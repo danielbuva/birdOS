@@ -1,0 +1,4 @@
+ LTO_CLANG_THIN n -> y
+ LTO_NONE y -> n
++LTO y
++LTO_CLANG y

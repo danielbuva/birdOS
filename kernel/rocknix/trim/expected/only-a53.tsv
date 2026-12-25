@@ -1,0 +1,19 @@
+# What bird-only-a53.config changes in a resolved config, and nothing else: symbol, before, after.
+ARCH_HAS_NONLEAF_PMD_YOUNG	y	gone
+ARCH_HAS_PKEYS	y	gone
+ARCH_HAS_USER_SHADOW_STACK	y	gone
+ARCH_USES_HIGH_VMA_FLAGS	y	gone
+ARM64_AMU_EXTN	y	n
+ARM64_BTI	y	n
+ARM64_CNP	y	n
+ARM64_E0PD	y	n
+ARM64_EPAN	y	n
+ARM64_ERRATUM_2457168	n	gone
+ARM64_GCS	y	n
+ARM64_HAFT	y	gone
+ARM64_HW_AFDBM	y	n
+ARM64_POE	y	n
+ARM64_PTR_AUTH	y	n
+ARM64_PTR_AUTH_KERNEL	y	gone
+ARM64_RAS_EXTN	y	n
+ARM64_TLB_RANGE	y	n

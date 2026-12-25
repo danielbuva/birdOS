@@ -4,8 +4,8 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 inputs=${BIRD_SOURCE_DIR:-$repo/kernel/work/composition}
-image=bird-source:2025.02.20
-volume=${BIRD_SOURCE_VOLUME:-bird-source-2025.02.20}
+image=bird-source:2025.02.21
+volume=${BIRD_SOURCE_VOLUME:-bird-source-2025.02.21}
 cmd=${1:-}
 [[ $volume =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]+$ ]] || exit 2
 selected=false
@@ -74,13 +74,15 @@ case "$cmd" in
     fetch-armhf|armhf|apps-armhf) volume=$volume-armhf ;;
     native-apps|providers|port-libs|reader|select-packs) ;;
     fetch-boot) mkdir -p "$inputs/boot" ;;
-    check|base|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|cores|saves|kernel|firmware|early|update-test|multilib-update-test|native-update-test|native-boot-test|boot-test) ;;
-    *) echo "usage: build.sh release-inputs PLAN|check-selection PLAN|compose-selection PLAN [NAME]|fetch-seed|check-seed|fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-native-apps|native-apps|fetch-providers|providers|port-libs|fetch-reader|reader|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|select-packs NAME [OPTION ...]|fetch-cores|cores [id ...]|saves|fetch-boot|kernel|firmware|early|update-test|multilib-update-test [--spare PREFIX OUTPUT]|native-update-test [PLAN]|native-boot-test [PLAN]|boot-test [FIXTURE]" >&2; exit 2 ;;
+    check|base|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|cores|saves|kernel|firmware|start|early|update-test|multilib-update-test|native-update-test|native-boot-test|boot-test) ;;
+    *) echo "usage: build.sh release-inputs PLAN|check-selection PLAN|compose-selection PLAN [NAME]|fetch-seed|check-seed|fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-native-apps|native-apps|fetch-providers|providers|port-libs|fetch-reader|reader|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|select-packs NAME [OPTION ...]|fetch-cores|cores [id ...]|saves|fetch-boot|kernel|firmware|start|early|update-test|multilib-update-test [--spare PREFIX OUTPUT]|native-update-test [PLAN]|native-boot-test [PLAN]|boot-test [FIXTURE]" >&2; exit 2 ;;
 esac
 cd "$inputs"
 archive() {
     local hash=$1 file=$2 url=$3
-    if [[ $cmd = fetch* && ! -e $file ]]; then
+    # An older download of the same name (a core's name has no version) is replaced
+    # once the right one is here. Any other step stops at it.
+    if [[ $cmd = fetch* ]] && ! { [[ -e $file ]] && echo "$hash  $file" | shasum -a 256 -c --status -; }; then
         curl --proto '=https' -fsSL --retry 3 "$url" -o "$file.part"
         echo "$hash  $file.part" | shasum -a 256 -c -
         mv "$file.part" "$file"
@@ -117,6 +119,12 @@ if [[ $selected = false ]]; then
     while read -r hash file url; do archive "$hash" "$file" "$url"; done <"$here/sources"
 fi
 [[ $cmd != check ]] || exit 0
+# The x86 files that replace Box64's and Box86's own (x86.tsv).
+case $cmd in
+    fetch-providers|providers|fetch-armhf|apps-armhf)
+        mkdir -p x86
+        while read -r hash file url; do archive "$hash" "x86/$file" "$url"; done < <(grep -v '^#' "$here/x86.lock") ;;
+esac
 case $cmd in
     fetch-armhf|apps-armhf)
         while read -r hash file url; do archive "$hash" "$file" "$url"; done <"$here/armhf.sources" ;;
@@ -126,16 +134,26 @@ case $cmd in
         while read -r hash file url; do
             if [[ $cmd == *native-apps ]]; then
                 case "$file" in
-                    ppsspp.tgz|openbor.tgz|oga.tgz|psp-*.tgz|cheat.db) ;;
+                    ppsspp-*|openbor.tgz|oga.tgz|cheat.db) ;;
                     *) continue ;;
                 esac
             fi
             archive "$hash" "providers/$file" "$url"
         done <"$here/$list.sources"
+        # The license texts of the old port libraries (compat.tsv). Their
+        # full sources are fetched by source-bundle.py.
+        if [[ $list == providers && $cmd != *native-apps ]]; then
+            mkdir -p providers/compat
+            while read -r hash file url; do
+                case "$file" in
+                    *.debian.tar.*|*.diff.gz|libogg_*.tar.gz|libxml2-*) archive "$hash" "providers/compat/$file" "$url" ;;
+                esac
+            done < <(grep -v '^#' "$here/compat.lock")
+        fi
         if [[ $cmd = fetch-reader ]]; then exit 0; fi ;;
 esac
 case "$cmd" in
-    fetch-boot|kernel|firmware|early|update-test|multilib-update-test|native-update-test|native-boot-test|boot-test|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test)
+    fetch-boot|kernel|firmware|start|early|update-test|multilib-update-test|native-update-test|native-boot-test|boot-test|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test)
         while read -r hash file url; do
             # Existing boot-test volumes already carry their linked archive.
             case "$file" in
@@ -144,7 +162,7 @@ case "$cmd" in
             esac
             archive "$hash" "boot/$file" "$url"
         done <"$here/boot.sources"
-        if [[ $cmd != system && $cmd != system-native && $cmd != system-full && $cmd != system-packs && $cmd != system-multilib ]]; then image=bird-source-boot:2025.02.20; fi
+        if [[ $cmd != system && $cmd != system-native && $cmd != system-full && $cmd != system-packs && $cmd != system-multilib ]]; then image=bird-source-boot:2025.02.21; fi
         if [[ $cmd = fetch-boot ]]; then
             docker build --platform linux/arm64 -f "$here/Boot.Dockerfile" -t "$image" "$here"
             exit
@@ -160,7 +178,7 @@ if [[ -n ${BIRD_ALPHA_PARTS:-} ]]; then
     extra+=(-e BIRD_ALPHA_PARTS=1 -e "BIRD_ALPHA_RELEASE=$alpha_release")
 fi
 case "$cmd" in
-    saves) extra+=(--tmpfs /run/bird:mode=1777 -e CHECK_DISPOSABLE_RUN=1) ;;
+    saves) extra+=(--tmpfs /run/bird:mode=1777 --tmpfs /storage:mode=1777 -e CHECK_DISPOSABLE_RUN=1) ;;
     # check-psp leaves a game's state there, as a closing PPSSPP does.
     providers|native-apps) extra+=(--tmpfs /run/bird:mode=1777) ;;
     kernel|apps|apps-armhf|system|system-native|system-full|system-multilib|system-packs)
@@ -168,19 +186,23 @@ case "$cmd" in
         python3 -B "$repo/generate-device-contract.py" "$repo/bird-device-contract.tsv" "$contract" --check
         extra+=(-v "$contract:/contract/bird-device-contract.h:ro"
                 -v "$repo/launcher/bird-menu-dim.h:/contract/bird-menu-dim.h:ro"
-                -v "$repo/launcher/bird-playlog.h:/contract/bird-playlog.h:ro")
+                -v "$repo/launcher/bird-playlog.h:/contract/bird-playlog.h:ro"
+                -v "$repo/launcher/bird-straight-word.h:/contract/bird-straight-word.h:ro"
+                -v "$repo/launcher/bird-charger-start.h:/contract/bird-charger-start.h:ro")
         # The app store draws with the app kit (docs/APPS.md), and so does
         # bird-playlimit, which counts with the playtime app's code.
         extra+=(-v "$repo/apps/kit:/kit/apps/kit:ro" -v "$repo/launcher:/kit/launcher:ro"
-                -v "$repo/apps/playtime:/kit/apps/playtime:ro")
+                -v "$repo/apps/playtime:/kit/apps/playtime:ro" -v "$repo/apps/game-menu:/kit/apps/game-menu:ro"
+                -v "$repo/apps/guide:/kit/apps/guide:ro" -v "$repo/apps/notes:/kit/apps/notes:ro"
+                -v "$repo/tools/phone:/kit/tools/phone:ro" -v "$repo/apps/scraper:/kit/apps/scraper:ro"
+                -v "$repo/apps/player:/kit/apps/player:ro" -v "$repo/apps/patches:/kit/apps/patches:ro"
+                -v "$repo/bird-patch.py:/kit/bird-patch.py:ro")
         # Tools > Import saves: three plain Python files, nothing compiled.
         for name in import_os_saves.py import_screen.py relocate.py; do
             extra+=(-v "$repo/kernel/rocknix/provision/$name:/import/$name:ro")
         done
         # Wi-Fi for a job and the phone form (docs/TRANSFER.md).
-        extra+=(-v "$repo/tools/phone:/phone:ro")
-        # The menu's words in other languages (docs/MENU.md).
-        extra+=(-v "$repo/generate-launcher-menu.py:/kit/generate-launcher-menu.py:ro") ;;
+        extra+=(-v "$repo/tools/phone:/phone:ro") ;;
 esac
 if [[ ${BIRD_LANGUAGES:-all} != all ]]; then
     case "$cmd" in
@@ -263,9 +285,11 @@ if [[ $cmd = system*-test ]]; then
                 sed -n "/I18n.cpp.o:/,+4p" build.ninja |
                     grep -E "^  (FLAGS|DEFINES|INCLUDES) =" | cut -d= -f2- >/tmp/flags
                 /work/root/host/bin/aarch64-linux-g++ @/tmp/flags /recipe/check-ppsspp.cpp \
-                    -o /tmp/probe -s -Llib -Wl,--start-group -lCommon -lnative -lcityhash \
+                    -o /tmp/probe -s -Llib -Wl,--start-group -lCommon -lcityhash \
                     -lxxhash -llibzip -lz -Wl,--end-group -ldl -lpthread
                 cat /tmp/probe' >"$guest/check-ppsspp"
+        # release.sh runs it again, on the signed parts build.
+        [[ -z ${BIRD_PPSSPP_PROBE:-} ]] || cp "$guest/check-ppsspp" "$BIRD_PPSSPP_PROBE"
     fi
     if [[ $cmd = system-native-test || $cmd = system-multilib-test ]]; then
         docker run --rm --network none --platform linux/arm64 --pull never -v "$volume:/work:ro" \
@@ -306,6 +330,14 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = multilib-update-test || $
         tar cf - -C root init.template -C /work/root/target usr/bin/busybox usr/lib/{ld-linux-aarch64.so.1,libc.so.6,libm.so.6,libresolv.so.2} \
             -C /work/boot firmware linux/{Image,Image.lz4,Image.zst,config,modules.builtin,rocknix-singleadc-joypad.c,sun50i-h700-anbernic-rg34xx-sp.dtb} early/{busybox,base.cpio.gz}' |
         extract_guest
+    if grep -q '^PANEL2 = 1' "$here/card.py"; then
+        docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
+            "$image" tar cf - -C /work/boot linux/sun50i-h700-anbernic-rg34xx-sp-v2-panel.dtb | extract_guest
+    fi
+    if grep -q '^START = 1' "$here/card.py"; then
+        docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
+            "$image" tar cf - -C /work/boot start/START | extract_guest
+    fi
     init_check
     if [[ $# = 1 ]]; then
         profile=console-full
@@ -400,9 +432,13 @@ if [[ $cmd = fetch* ]]; then
 fi
 docker run --platform linux/arm64 --rm --pull never --network "$network" --init \
     ${extra[@]+"${extra[@]}"} -v "$volume:/work" -v "$here:/recipe:ro" -v "$inputs:/inputs:ro" \
-    -v "$repo/kernel/rocknix/stock-root:/bird:ro" \
+    -v "$repo/kernel/rocknix/stock-root:/bird:ro" -e "BIRD_GUIDE_PAGES=${BIRD_GUIDE_PAGES:-1}" \
     -v "$repo/apps/achievements:/cheevos:ro" -e CHEEVOS=/cheevos \
+    -v "$repo/apps/game-menu:/game-menu:ro" -e GAME_MENU=/game-menu \
+    -v "$repo/launcher/bird-label.h:/bird-label.h:ro" -e BIRD_LABEL=/bird-label.h \
+    -v "$repo/LICENSE:/own/LICENSE:ro" -v "$repo/LICENSING.md:/own/LICENSING.md:ro" \
     -v "$repo/kernel/rocknix:/integration:ro" -v "$repo/kernel/uboot-fast:/loader:ro" \
+    -v "$repo/kernel/uboot-fast:/kernel/uboot-fast:ro" -v "$repo/kernel/bird-boot:/kernel/bird-boot:ro" \
     -v "$repo/tools/a53/bluez-probe.c:/tools/a53/bluez-probe.c:ro" \
     -v "$repo/tools/a53/core-probe.c:/tools/a53/core-probe.c:ro" \
     -v "$repo/tools/a53/core-observe.c:/tools/a53/core-observe.c:ro" \

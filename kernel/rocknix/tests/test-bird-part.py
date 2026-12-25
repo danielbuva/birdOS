@@ -98,7 +98,7 @@ with tempfile.TemporaryDirectory() as temporary:
     screen = tmp/"screen"
     screen.write_text(f'#!/bin/sh\necho "$@" >>{tmp}/screens\n')
     screen.chmod(0o755)
-    defines = dict(DATA=data, BIRD_RUN=tmp/"run", PART_SYSTEM=system, PART_CMDLINE=tmp/"cmdline",
+    defines = dict(DATA=data, PART_DATA=data, BIRD_RUN=tmp/"run", PART_SYSTEM=system, PART_CMDLINE=tmp/"cmdline",
                    PART_SCREEN=screen)
     subprocess.run([os.environ.get("CC", "clang"), "-Wall", "-Wextra", "-Werror", "-O1",
                     "-Wno-unused-function", f"-I{ROOT/'tools/system'}",
@@ -176,10 +176,13 @@ with tempfile.TemporaryDirectory() as temporary:
 
 # Every packed part of the recipe can be mounted by name, from a root it holds.
 import runpy
-layout = runpy.run_path(ROOT/"tools/system/alpha-parts.py")["PARTS"]
+layout = runpy.run_path(ROOT/"tools/system/alpha-parts.py")["EVERY"]
 source = (ROOT/"tools/system/bird-part.h").read_text()
 for name, (packed, _, _, roots) in layout.items():
-    if packed:
+    if name.startswith("core-"):  # no row: core_part() and part_ready() name the library
+        core = name[5:].replace("-", "_")
+        check(roots == (f"usr/lib/libretro/{core}_libretro.so",), f"{name} holds another file")
+    elif packed:
         row = next((line for line in source.splitlines() if f'{{ "{name}", ' in line), None)
         check(row and any(f'"/{root}"' in row for root in roots), f"bird-part.h lacks a root of {name}")
 

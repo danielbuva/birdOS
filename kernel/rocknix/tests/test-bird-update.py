@@ -15,7 +15,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[3]
-IMAGE = "bird-source:2025.02.20"
+IMAGE = "bird-source:2025.02.21"
 
 
 def outside():

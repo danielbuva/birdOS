@@ -51,7 +51,7 @@ static void close_track(void *handle)
 static void *open_track(const char *path, uint32_t wanted)
 {
     struct track *t = calloc(1, sizeof(*t)), best = {0};
-    char best_type[32] = "", text[256], type[32], sub[32], gap_type[32], gap_sub[32];
+    char best_type[32] = "", text[256] = "", type[32], sub[32], gap_type[32], gap_sub[32];
     const unsigned char *data;
     uint32_t file = 0, disc = 0;
     bool found = false;

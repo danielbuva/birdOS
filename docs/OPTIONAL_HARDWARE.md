@@ -21,7 +21,7 @@ storage, or when there is no other way to leave it out:
 | --- | --- | --- | --- |
 | Wi-Fi | No. Driver loads about 1 s after the menu on every card, radio on or off ([IDLE_POWER](IDLE_POWER.md)) | Over 1 MB of module memory, the driver load and the chip's idle draw. 4.2 MB pack, 8.7 MB unpacked ([pack-downloads](../configurator/pack-downloads.tsv), [pack-sizes](../configurator/pack-sizes.tsv)) | One mount after the menu, off the menu path (step W2) |
 | Bluetooth | No. Off already costs no driver, daemon or bus ([BLUETOOTH](BLUETOOTH.md#design)) | Storage only: 2.1 MB pack, 4.5 MB unpacked | One mount when Bluetooth is switched on, beside a chip start that takes 0.7 to 0.9 s on A |
-| HDMI | Yes. The panel tree switches HDMI off; the HDMI tree is a separate display tree ([HDMI](HDMI.md)) | HDMI setup at boot, about 10 ms (estimate in [options.json](../configurator/options.json), not measured), and the HDMI sound card | Nothing at run time. The question is how a card gets its tree (step H1) |
+| HDMI | Yes. The panel tree switches HDMI off, and the module that turns it on is in no build ([HDMI](HDMI.md)) | 281 KB of modules, and 74 KB of memory for `bird-tv` and its three helpers with no cable in | One mount and one module after the menu, none of it on the menu path |
 
 Wi-Fi and HDMI therefore pay for themselves in latency, memory or battery.
 Bluetooth pays only in storage, the lowest priority. It is still proposed as a
@@ -98,28 +98,18 @@ nothing a person can notice. Otherwise Bluetooth stays in every card.
 
 ## HDMI (owner: HDMI work and the update work)
 
-The display tree is a boot file, not part of SYSTEM, and the loader reads the
-selector (`extlinux/extlinux.conf`) before Linux starts. So HDMI cannot be a
-pack that is mounted later.
+Since 2026-12-24 TV output needs no display tree of its own ([HDMI](HDMI.md)):
+a module turns the HDMI parts on after start-up, on the ordinary panel tree. So it
+can be an ordinary part, mounted after the menu like Wi-Fi, and the earlier steps for
+two signed trees and two selectors (H1 to H3) are no longer needed.
 
-- **H1. Both trees in the one signed build.** The build signs the panel tree
-  and the HDMI tree. The selector names one of them. The installer, the
-  rescue tool and the updater accept exactly those two selector forms and
-  nothing else. **Decided by dani on 2026-12-22:** the selector may name
-  either of the two display trees signed in the same build. No other tree,
-  selector or unsigned file is accepted.
-- **H2. A fresh card.** The page already copies chosen packs into the image
-  ([compose.js](../site/compose.js)). It would also pick one of two prepared
-  selector blocks, both cut from the signed image, so the browser never writes
-  a selector of its own. Owner: alpha work.
-- **H3. An installed card.** Settings rewrites the selector's FDT line to the
-  other signed tree for the next boot, as the update tool already replaces
-  the selector last ([one-build design](ONE_BUILD_UPDATE.md)). Never probe
-  HDMI on a panel boot.
-- **H4. Sound route.** Done as dani decided on 2026-12-22, with no HDMI check in
+- **H1. The part.** The nine modules listed in [HDMI](HDMI.md#turning-it-on). Once it is
+  mounted, a replay of the display engine's device event loads `bird-tv`. To do after
+  the check on a TV, together with retiring the `dtb-hdmi-on` choice in the configurator
+  and `card.py`.
+- **H2. Sound route.** Done as dani decided on 2026-12-22, with no HDMI check in
   `bird-volume.sh`: the audio session ranks an attached TV above the codec
-  and follows the connector ([HDMI](HDMI.md#sound-the-audio-session)),
-  so the same signed SYSTEM and `bird-volume.sh` serve both trees.
+  and follows the plug ([HDMI](HDMI.md#sound)).
 
 ## USB host
 

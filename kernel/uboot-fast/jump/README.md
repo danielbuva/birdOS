@@ -44,6 +44,8 @@ matched between arms but not identical to a cold boot.
 * `device.sh` (on B): refuses unless Linux started at EL2 and only CPU0 is
   online, pins CPU0 at 1008 MHz, loads the module with the payload, arms it
   and requests a normal reboot.
+* `beside.py UNIT LAB put FILES OUT` copies a finished build beside the installed one on A, B or C, so that `trial.py` can start it,
+  and `remove` erases exactly that. It writes nothing before the unit has shown its own chip and card numbers, runs the build it selects and has room.
 * `run.py OUT LABEL=PAYLOAD ... --rounds N` (host): ABBA order, battery,
   USB, voltage and temperature checks before every trial, waits for the new
   boot and the closed-lid CPU0 state, collects `bird-bench boot-sample
@@ -416,6 +418,8 @@ The kernel read is now limited by the card bus (about 23.8 MB/s), so the next
 large gains are a smaller kernel and the 290 ms after handoff.
 
 ## One-use trial
+
+A lab item in no item list. [bird-boot's fallback](../../bird-boot/README.md#a-new-build-that-hangs) uses the same word and replaces it: don't build both into one loader.
 
 An ordinary boot cannot count attempts without a card write, and proper has
 no FAT write support. `trial-once.patch` uses an RTC scratch word instead
@@ -1029,8 +1033,11 @@ on p1 through collection, versus 9,316 on the matching normal layout.
 These totals include other Linux activity. They cannot time an SD command
 or attribute all the extra work to fsck.
 
-The [early helper](../../rocknix/stock-root/bird-wait-tf1.c) in development
-keeps the 50 ms event wait. If the whole disk exists at expiry it allows
+Since 2026-12-25 the [early helper](../../rocknix/stock-root/bird-wait-tf1.c) has one limit of 500 ms instead of
+the two below: [a faster start ran into them on A](../../../docs/KERNEL_SPLIT.md#the-card-came-too-late-for-the-shell).
+
+The helper before that
+kept the 50 ms event wait. If the whole disk exists at expiry it allows
 one more 32 ms for partition discovery. It still checks the block node and
 label in the caller. No polling or sleep was added to a normal arrival.
 A present disk with no partition can take up to 32 ms longer to fall back.
@@ -1552,6 +1559,8 @@ sample in `OUT/sample.json`. Run the hang test as
 is mounted, so the watchdog's hard restart cannot damage a partition.
 
 It writes that image to the data partition and nothing to BIRD or the loader area.
+
+`--installed` and `--way-back` try [bird-boot](../../bird-boot/README.md#before-a-unit) in U-Boot's place.
 
 ## Safety
 

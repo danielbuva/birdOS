@@ -1,48 +1,85 @@
 #!/bin/bash
 # The one build, from sources to a signed .birdupdate file.
 #
-#   release.sh OUT NUMBER FOLLOWS KEYS [STEP]
+#   release.sh OUT NUMBER FOLLOWS KEYS [STEP [LAST]]
 #
 # Run it from a clean checkout of a pushed commit. OUT gets one log per stage,
 # times.txt and the signed build in bNUMBER. KEYS holds key.pem and key.pub,
 # and apps.pub once there is a key for apps: without it the store adds none.
+# apps.pem beside it signs the looks made for this build, in OUT/along/apps. The
+# update file only lists them (docs/ONE_BUILD_UPDATE.md): a card gets a new version
+# of those it has, and nobody downloads the others. Without it a card's look stays behind.
 # An empty file named release beside them makes a release build, where Auto sleep
 # starts at 10 minutes. Without it the build is a development build and starts
 # with it off. Two keys in key.pub are release keys, so they need that file.
+# A folder named public beside them holds the update file of every build that was
+# ever given to people. A release build needs it, empty before the first one: the
+# own updater of each of them then has to install this build
+# (check-update-path.py). Put this one there once it is published.
 # FOLLOWS is the lowest build number this one may replace. With an unused
 # BIRD_SOURCE_VOLUME pair every stage is rebuilt. BIRD_CACHE_VOLUME names an
 # older pair to copy only the checked downloads from. STEP resumes a stopped
-# run: prepare fetch base boot cores apps providers system sign.
+# run: prepare fetch base boot cores apps providers system sign. LAST ends it after
+# that step. A later commit goes on in the same volumes with a new OUT and fetch.
+# changed-steps.py BUILT says which of the steps between it needs: fetch fetch, then
+# each of those as STEP STEP, then system. The volume keeps the commit that each step
+# was built from, and system refuses one that is out of date.
+# A release build also gets OUT/source, the source to offer beside it, and
+# OUT/newest, which goes into the same GitHub release: a console that is asked to
+# look online finds the update file through it. OUT/along/apps/*.birdapp have to be
+# in that release too, under their own names, or a card's look can't be renewed.
+# OUT/languages and OUT/*.birdlang go there too: the Language setting downloads them.
+# The signed SYSTEM holds the big emulators as parts that can be deleted and
+# added again (docs/CHOICES.md). It is made after the whole one has passed its
+# checks, and must be that one with files only moved.
 # Nothing here writes to a card or publishes anything.
 set -euo pipefail
-[[ $# = 4 || $# = 5 ]] || { sed -n '2,16s/^# \{0,1\}//p' "$0"; exit 2; }
+[[ $# -ge 4 && $# -le 6 ]] || { sed -n '2,35s/^# \{0,1\}//p' "$0"; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 mkdir -p "$1"
-out=$(cd "$1" && pwd); number=$2; follows=$3; keys=$(cd "$4" && pwd); from=${5:-prepare}
-case $from in prepare|fetch|base|boot|cores|apps|providers|system|sign) ;; *) exit 2 ;; esac
+out=$(cd "$1" && pwd); number=$2; follows=$3; keys=$(cd "$4" && pwd); from=${5:-prepare}; last=${6:-sign}
+for name in "$from" "$last"; do
+    case $name in prepare|fetch|base|boot|cores|apps|providers|system|sign) ;; *) exit 2 ;; esac
+done
 [[ $number =~ ^[0-9]+$ && $follows =~ ^[0-9]+$ && -f $keys/key.pem && -f $keys/key.pub ]] || exit 2
 if [[ $(grep -c '^-----BEGIN' "$keys/key.pub") -gt 1 && ! -f $keys/release ]]; then
     echo "release keys without the file $keys/release"; exit 2
 fi
+if [[ -f $keys/release && ! -d $keys/public ]]; then
+    echo "a release build needs $keys/public with the update files of all public builds, empty before the first"; exit 2
+fi
+# The test key for apps is for our own units (dani, 2026-12-24). Its private half
+# lies on a computer that is online, so no build for other people may trust it.
+if [[ -f $keys/release && -f $keys/apps.pub ]]; then
+    python3 -B - "$keys/apps.pub" <<'PY'
+import base64, hashlib, re, sys
+TEST = "512a5abe1e4f8f26f1b23a4057d1122fbea7eaaa6b2375d630d95bec5f384e38"
+found = re.findall(r"-----BEGIN PUBLIC KEY-----(.*?)-----END PUBLIC KEY-----", open(sys.argv[1]).read(), re.S)
+if not found or TEST in (hashlib.sha256(base64.b64decode(k)).hexdigest() for k in found):
+    sys.exit("a release build needs the real apps key, not the test one")
+PY
+fi
 export BIRD_SOURCE_VOLUME=${BIRD_SOURCE_VOLUME:?name the volume pair to build in}
-image=bird-source:2025.02.20
+image=bird-source:2025.02.21
 cd "$repo"
 [[ -z $(git status --porcelain --untracked-files=no) ]] || { echo 'commit or drop the local changes first'; exit 1; }
 git fetch -q origin main
 git merge-base --is-ancestor HEAD origin/main || { echo 'this commit is not on origin/main'; exit 1; }
 commit=$(git rev-parse HEAD)
-if [[ $from = prepare ]]; then echo "$commit" >"$out/commit"; fi
+if [[ $from = prepare || ! -e $out/commit ]]; then echo "$commit" >"$out/commit"; fi
 [[ $(cat "$out/commit") = "$commit" ]] || { echo 'the earlier steps used another commit'; exit 1; }
 
 on=
 step() {
+    if [[ -n ${ended:-} ]]; then echo "stopped after $last"; exit 0; fi
     if [[ $from = "$1" ]]; then on=1; fi
+    if [[ $last = "$1" ]]; then ended=1; fi
     [[ -n $on ]] || return 1
     echo "== $1 $(date +%T)"
 }
 run() {
-    local log=$out/$1.log start=$SECONDS
+    local log=$out/${LOG:-$1}.log start=$SECONDS
     "$here/build.sh" "$@" >"$log" 2>&1 || { echo "FAILED: $*, see $log"; tail -25 "$log"; return 1; }
     echo "$* $((SECONDS - start)) s" | tee -a "$out/times.txt"
 }
@@ -54,7 +91,46 @@ both() {
     wait "$other"
 }
 
+# Which commit an output in the volume comes from. Nothing says so while a step runs or after it failed.
+# Only the first volume of the pair keeps it.
+built() {
+    docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/work" "$image" \
+        bash -ec 'mkdir -p /work/built; rm -f "/work/built/$1"; if [[ -n $2 ]]; then echo "$2" >"/work/built/$1"; fi' built "$1" "${2:-}"
+}
+
+# The two volumes of a pair name it, so that neither is taken for another pair's.
+name_pair() {
+    local abi
+    for abi in '' -armhf; do
+        docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME$abi:/work" "$image" \
+            bash -ec 'mkdir -p /work/built; echo "$1" >/work/built/pair' pair "$BIRD_SOURCE_VOLUME"
+    done
+}
+# clear STEP FOLDER...: the recipes refuse to write into an older output, so it goes before the step runs again.
+# Only where this script has kept the base's record: in any other volume the recipe stops, as it always did.
+# Nothing goes while a container still has one of the volumes, or if they are not one pair.
+clear() {
+    local step=$1 abi busy; shift
+    for abi in '' -armhf; do
+        busy=$(docker ps -q --filter "volume=$BIRD_SOURCE_VOLUME$abi")
+        [[ -z $busy ]] || { echo "container ${busy//$'\n'/ } still works in $BIRD_SOURCE_VOLUME$abi"; exit 1; }
+    done
+    for abi in '' -armhf; do
+        docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/record:ro" -v "$BIRD_SOURCE_VOLUME$abi:/work:ro" \
+            "$image" bash -ec '[[ ! -s /record/built/base || $(cat /work/built/pair 2>/dev/null) = "$1" ]]' same "$BIRD_SOURCE_VOLUME" ||
+            { echo "$BIRD_SOURCE_VOLUME$abi does not say that it belongs to the pair $BIRD_SOURCE_VOLUME"; exit 1; }
+    done
+    built "$step"
+    for abi in '' -armhf; do
+        docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/record:ro" -v "$BIRD_SOURCE_VOLUME$abi:/work" "$image" \
+            bash -ec '[[ -s /record/built/base ]] || exit 0
+                cd /work; for folder; do rm -rf --one-file-system "./${folder:?}"; done' clear "$@"
+    done
+}
+
 if step prepare; then
+    # A new Buildroot has a new image, and fetch builds it only after this step.
+    docker build --platform linux/arm64 -t "$image" "$here" >"$out/image.log" 2>&1 || { tail -25 "$out/image.log"; exit 1; }
     for abi in '' -armhf; do
         docker volume create "$BIRD_SOURCE_VOLUME$abi" >/dev/null
         [[ -n ${BIRD_CACHE_VOLUME:-} ]] || continue
@@ -66,46 +142,126 @@ fi
 if step fetch; then
     for stage in fetch fetch-boot fetch-cores fetch-providers fetch-reader fetch-armhf check; do run $stage; done
 fi
-if step base; then both armhf base; fi
-if step boot; then run firmware; run kernel; run early; fi
-if step cores; then run cores; fi
-if step apps; then both apps-armhf apps; run clients; run saves; fi
-if step providers; then run providers; run port-libs; run reader; fi
+if step base; then built base; both armhf base; name_pair; built base "$commit"; fi
+if step boot; then clear boot boot; run firmware; run kernel; run early; if grep -q '^START = 1' "$here/card.py"; then run start; fi; built boot "$commit"; fi
+if step cores; then clear cores cores; run cores; built cores "$commit"; fi
+if step apps; then clear apps apps clients box86 compat; both apps-armhf apps; run clients; run saves; built apps "$commit"; fi
+if step providers; then clear providers providers port-libs reader; run providers; run port-libs; run reader; built providers "$commit"; fi
 if step system; then
+    # The system stage packs whatever is there, so an old output would be signed unseen.
+    from_commit=()
+    for one in base boot cores apps providers; do
+        from_commit+=("$one=$(docker run --rm --network none -v "$BIRD_SOURCE_VOLUME:/work:ro" "$image" \
+            bash -c 'cat "/work/built/$1" 2>/dev/null || true' cat "$one")")
+    done
+    python3 -B "$here/changed-steps.py" --check "$commit" "${from_commit[@]}" || {
+        echo 'run those steps first, each as STEP STEP'; exit 1; }
     docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/work" "$image" rm -rf /work/console-multilib
     rm -rf "${out:?}/guest" "$out/checked"
     run system-multilib
-    run system-multilib-test & checks=$!
+    rm -f "$out/check-ppsspp"
+    BIRD_PPSSPP_PROBE=$out/check-ppsspp run system-multilib-test & checks=$!
     BIRD_PROFILE=console-multilib BIRD_GUEST_DIR=$out/guest run boot-test || { wait "$checks" || true; exit 1; }
     wait "$checks"
+    docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/work" "$image" rm -rf /work/console-multilib-alpha-parts
+    LOG=system-parts BIRD_ALPHA_PARTS=1 run system-multilib
+    docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/work:ro" -v "$here:/recipe:ro" \
+        "$image" bash /recipe/check-parts.sh >"$out/check-parts.log" 2>&1 ||
+        { echo "FAILED: the parts are not the whole SYSTEM, see $out/check-parts.log"; tail -25 "$out/check-parts.log"; exit 1; }
+    docker run --rm --network none -v "$BIRD_SOURCE_VOLUME:/work:ro" "$image" \
+        tar cf - -C /work console-multilib-alpha-parts/SYSTEM console-multilib-alpha-parts/packs |
+        tar xf - -C "$out/guest"
+    if [[ -f $keys/release ]] && grep -q 'license texts are missing' "$out/system-multilib.log"; then
+        echo "a release needs every license text, see $out/system-multilib.log"; exit 1
+    fi
     echo "$commit" >"$out/checked"
 fi
 if step sign; then
     # Only what the system step built and checked from this commit.
     [[ -f $out/checked && $(cat "$out/checked") = "$commit" ]] || { echo 'the system step has not passed'; exit 1; }
     rm -rf "${out:?}/scratch" "$out/b$number"
-    mkdir "$out/b$number"
+    mkdir "$out/scratch"
     release=$(python3 -B "$here/version.py")
+    # Every look for this build's menu, and every language. A card takes what it has.
+    # The languages go into the update file, the looks are published beside it.
+    rm -rf "${out:?}/along"
+    mkdir -p "$out/along/languages"
+    python3 -B generate-launcher-menu.py --languages "$out/along/languages"
+    if [[ -f $keys/apps.pem ]]; then
+        python3 -B tools/apps/card-themes.py --number "$number" "$out/along/apps" "$keys/apps.pem" "$keys/key.pem"
+    fi
     PYTHONPATH=$here python3 -B - "$out" "$release" "$number" "$follows" "$keys" <<'PY'
+import json
+import shutil
 import sys
 from pathlib import Path
 import updates
 out, release, number, follows, keys = Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4], Path(sys.argv[5])
-build = out/("b" + number)
-updates.specialize(out/"guest", out/"scratch", release, build/"boot", build/"runtime",
-                   image="console-multilib", rescue_key=keys/"key.pub",
-                   apps_key=apps if (apps := keys/"apps.pub").is_file() else None,
-                   release_build=(keys/"release").is_file())
-# Start the exact files about to be signed, with their real storage mount.
-updates.start_release(out/"guest", out/"scratch/start", build/"boot", build/"runtime")
-updates.offline.sign_build(build, keys/"key.pem", int(number), int(follows))
+# Signed here first: it becomes bNUMBER only after it has started in a guest.
+guest, build = out/"guest", out/"scratch/signed"
+how = dict(rescue_key=keys/"key.pub", apps_key=apps if (apps := keys/"apps.pub").is_file() else None,
+           release_build=(keys/"release").is_file(), pack=bool(updates.payload.PACK_BIRD), along=out/"along")
+# The whole build's files are started first: the guest's checks use every emulator.
+whole = out/"scratch/whole"
+updates.specialize(guest, out/"scratch/first", release, whole/"boot", whole/"runtime",
+                   image="console-multilib", **how)
+updates.start_release(guest, out/"scratch/start", whole/"boot", whole/"runtime")
+# What is signed: the same build with the parts beside its SYSTEM.
+updates.specialize(guest, out/"scratch/parts", release, build/"boot", build/"runtime",
+                   image="console-multilib-alpha-parts", **how)
+packs = guest/"console-multilib-alpha-parts/packs"
+shutil.copytree(packs, build/"runtime/packs", ignore=shutil.ignore_patterns("*.json"))
+rows = {name: row for name, row in json.loads((packs/"alpha-layout.json").read_bytes())["parts"].items()
+        if row["packed"]}
+updates.offline.sign_build(build, keys/"key.pem", int(number), int(follows),
+                           {name: row["requires"] for name, row in rows.items()},
+                           [name for name, row in rows.items() if row.get("extra")])
 desc = updates.offline.verify_build(build, keys/"key.pub")
-print("signed", desc["release"], "build", desc["build"])
+print("signed", desc["release"], "build", desc["build"], "parts", " ".join(sorted(desc["packs"])))
 PY
+    # The guest starts its own image's kernel, so the signed one is compared here.
+    for file in KERNEL dtb.img; do
+        cmp "$out/scratch/whole/boot/$file" "$out/scratch/signed/boot/$file" || {
+            rm -rf "${out:?}/scratch/signed"
+            echo "FAILED: the parts build has another $file"; exit 1; }
+    done
+    # The parts files themselves, started before they count as a build: PID 1 is
+    # compiled for parts, so the whole build's start says nothing about it.
+    "$repo/tools/cloud/parts-guest-docker.sh" "$out/scratch/signed" "$BIRD_SOURCE_VOLUME" \
+        "$out/check-ppsspp" >"$out/parts-guest.log" 2>&1 || {
+        rm -rf "${out:?}/scratch/signed"
+        echo "FAILED: the signed parts build did not pass in the guest, see $out/parts-guest.log"
+        tail -25 "$out/parts-guest.log"; exit 1; }
+    mv "$out/scratch/signed" "$out/b$number"
     rm -rf "${out:?}/scratch" "$out/guest"
     file=$out/birdOS-${release#v}-build$number.birdupdate
     rm -f "$file"
-    python3 -B kernel/rocknix/provision/handheld.py pack "$out/b$number" "$file"
+    python3 -B kernel/rocknix/provision/handheld.py pack "$out/b$number" "$file" "$out/along"
     ls -l "$file"
+    # What is on people's cards can't be repaired later. Each has to take this one.
+    shopt -s nullglob
+    older=("$keys"/public/*.birdupdate)
+    shopt -u nullglob
+    if [[ ${#older[@]} -gt 0 ]]; then
+        python3 -B "$here/check-update-path.py" "$file" "${older[@]}" >"$out/update-path.log" 2>&1 || {
+            mv "$file" "$file.refused"
+            echo "FAILED: a public build's own updater does not take this one, see $out/update-path.log"
+            tail -25 "$out/update-path.log"; exit 1; }
+        cat "$out/update-path.log"
+    fi
+    # The source offered beside a release (docs/ALPHA_SOURCE_OFFER.md).
+    if [[ -f $keys/release ]]; then
+        rm -f "$out/newest"
+        python3 -B kernel/rocknix/provision/handheld.py announce "$file" \
+            "https://github.com/danielbuva/birdOS/releases/download/$release/${file##*/}" "$out/newest"
+        # What Manage > System > Language downloads (docs/LANGUAGES.md).
+        rm -f "$out"/*.birdlang "$out/languages"
+        cp "$out"/along/languages/*.birdlang "$out"
+        python3 -B tools/apps/app.py languages "$out" \
+            "https://github.com/danielbuva/birdOS/releases/download/$release" "$keys/key.pem" "$out/languages"
+        rm -rf "${out:?}/source"
+        python3 -B "$here/source-bundle.py" "$out/source" --commit "$commit" --fetch \
+            --volume "$BIRD_SOURCE_VOLUME" || echo "DO NOT PUBLISH: the source is incomplete, see $out/source/MISSING.txt"
+    fi
 fi
 echo "done $(date +%T)"

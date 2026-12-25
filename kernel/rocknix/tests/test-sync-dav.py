@@ -138,7 +138,7 @@ class Base(T.Base):
         self.one, self.two = self.card("one", games), self.card("two", games)
 
 
-class Dav(Base):
+class Dav(T.Emulators, Base):
     def sync(self, card):
         store = dav.Dav(self.lab.address + "/dav", "me", "pass word", card.home)
         self.addCleanup(store.web.close)
@@ -252,6 +252,7 @@ class Cloud(Base):
         T.os.environ["HOME"] = str(self.home)
         S.PHONE, S.DATA, S.RUN = str(phone), self.one.data, self.one.run
         S.ROUTES = (HERE.parents[2]/"kernel/rocknix/stock-root/run-content.sh",)
+        S.SHARED = self.top/"shared"
 
     def person(self, *answers):
         who = P.Person(*answers)

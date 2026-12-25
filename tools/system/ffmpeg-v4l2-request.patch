@@ -1,4 +1,4 @@
-V4L2 request decoding for FFmpeg 6.1.5. LGPL-2.1 or later.
+V4L2 request decoding for FFmpeg 6.1. LGPL-2.1 or later.
 docs/VIDEO_DECODE.md says what birdOS changed.
 
 From Kwiboo/FFmpeg, branch v4l2-request-n6.1.1 at 71a1f3f: Jonas Karlman,

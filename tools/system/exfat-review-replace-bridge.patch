@@ -1,0 +1,46 @@
+--- a/fs/exfat/namei.c
++++ b/fs/exfat/namei.c
+@@ -1213,7 +1213,7 @@
+ 	struct exfat_entry_set_cache old_es, new_es;
+ 	struct exfat_dentry file, stream, *ep;
+ 	struct inode *inode = &ei->vfs_inode;
+-	int ret, num_entries = exfat_calc_num_entries(p_uniname);
++	int ret, source_extra, target_extra, num_entries = exfat_calc_num_entries(p_uniname);
+ 
+ 	if (num_entries < 0)
+ 		return num_entries;
+@@ -1227,17 +1227,21 @@
+ 		exfat_put_dentry_set(&old_es, false);
+ 		return -EIO;
+ 	}
+-	/* Other secondary entries can own clusters. */
+-	if (new_es.num_entries != num_entries) {
++	/* Other secondary entries can own clusters. Let the reviewed ordinary
++	 * path preserve them rather than discard or free them during replacement.
++	 */
++	source_extra = exfat_count_extra_entries(&old_es);
++	target_extra = exfat_count_extra_entries(&new_es);
++	if (source_extra || target_extra || new_es.num_entries != num_entries) {
+ 		exfat_put_dentry_set(&new_es, false);
+ 		exfat_put_dentry_set(&old_es, false);
+-		return 1;
++		return source_extra < 0 || target_extra < 0 ? -EIO : 1;
+ 	}
+ 
+ 	file = *exfat_get_dentry_cached(&old_es, ES_IDX_FILE);
+ 	stream = *exfat_get_dentry_cached(&old_es, ES_IDX_STREAM);
+ 	file.dentry.file.attr |= cpu_to_le16(EXFAT_ATTR_ARCHIVE);
+-	exfat_remove_entries(parent_inode, &old_es, ES_IDX_FILE);
++	exfat_remove_entries(parent_inode, &old_es, ES_IDX_FILE, false);
+ 	ret = exfat_put_dentry_set(&old_es, true);
+ 	if (!ret)
+ 		ret = blkdev_issue_flush(sb->s_bdev);
+@@ -1250,7 +1254,7 @@
+ 	*exfat_get_dentry_cached(&new_es, ES_IDX_FILE) = file;
+ 	ep = exfat_get_dentry_cached(&new_es, ES_IDX_STREAM);
+ 	*ep = stream;
+-	exfat_init_ext_entry(&new_es, num_entries, p_uniname);
++	exfat_init_ext_entry(&new_es, num_entries, p_uniname, NULL, 0);
+ 	ret = exfat_put_dentry_set(&new_es, true);
+ 	if (!ret)
+ 		ret = blkdev_issue_flush(sb->s_bdev);

@@ -1,0 +1,133 @@
+Write the page records of free memory once, in the state they end up in.
+Linux walks over all of them three times: as in use, then twice to take that
+back. The start waits for it, 19 ms on A (docs/LINUX_BEFORE_MENU.md#slow-code).
+In a test program on A four cores take 19.8 ms this way, one core 7.2 ms the new
+way, which is all the memory can do.
+Only whole free blocks of 4 MB take the short way. tools/cloud/check-start-code.py
+compares every record with the one the old way gives.
+--- a/mm/internal.h
++++ b/mm/internal.h
+@@ -811,6 +811,8 @@
+ extern void __putback_isolated_page(struct page *page, unsigned int order,
+ 				    int mt);
+ extern void memblock_free_pages(unsigned long pfn, unsigned int order);
++bool __init fresh_pages_need_checks(void);
++void __init __free_fresh_pages_core(struct page *page, unsigned int order);
+ extern void __free_pages_core(struct page *page, unsigned int order,
+ 		enum meminit_context context);
+ 
+--- a/mm/mm_init.c
++++ b/mm/mm_init.c
+@@ -2043,6 +2043,45 @@
+ }
+ 
+ /*
++ * Initialize and free one naturally aligned block of the largest order in a
++ * single walk. __init_single_page() marks each page as in use, then
++ * __free_pages_core() and __free_pages_prepare() walk the records twice more to
++ * mark them as free. Here the first record is made by the usual functions and
++ * every other one is a copy of it that points to itself.
++ *
++ * Four pairs in rising order, and nothing read in between: only then does the
++ * Cortex-A53 write whole lines to memory without fetching them first, which
++ * takes 7.2 ms for 30 MB on the RG34XX-SP and is all its memory can do.
++ * Clearing a line first or stnp takes longer (tools/a53/page-records.c).
++ */
++static void __init deferred_init_free_block(struct zone *zone, unsigned long pfn)
++{
++	struct page *page = pfn_to_page(pfn), *end = page + MAX_ORDER_NR_PAGES, *p;
++	unsigned long w[8], i;
++
++	BUILD_BUG_ON(!IS_ENABLED(CONFIG_ARM64) || sizeof(*page) != sizeof(w) ||
++		     offsetof(struct page, lru) != 8);
++
++	__init_single_page(page, pfn, zone_idx(zone), zone_to_nid(zone));
++	set_page_count(page, 0);
++	memcpy(w, page, sizeof(w));
++
++	for (p = page + 1; p < end; p++)
++		asm volatile("stp	%[w0], %[lru], [%[p]]\n"
++			     "stp	%[lru], %x[w3], [%[p], #16]\n"
++			     "stp	%x[w4], %x[w5], [%[p], #32]\n"
++			     "stp	%[w6], %x[w7], [%[p], #48]"
++			     : "=m" (*p)
++			     : [p] "r" (p), [lru] "r" (&p->lru), [w0] "r" (w[0]),
++			       [w3] "rZ" (w[3]), [w4] "rZ" (w[4]), [w5] "rZ" (w[5]),
++			       [w6] "r" (w[6]), [w7] "rZ" (w[7]));
++
++	for (i = 0; i < MAX_ORDER_NR_PAGES; i += pageblock_nr_pages)
++		init_pageblock_migratetype(page + i, MIGRATE_MOVABLE, false);
++	__free_fresh_pages_core(page, MAX_PAGE_ORDER);
++}
++
++/*
+  * Initialize and free pages.
+  *
+  * At this point reserved pages and struct pages that correspond to holes in
+@@ -2059,6 +2098,7 @@
+ deferred_init_memmap_chunk(unsigned long start_pfn, unsigned long end_pfn,
+ 			   struct zone *zone, bool can_resched)
+ {
++	bool one_walk = !fresh_pages_need_checks();
+ 	int nid = zone_to_nid(zone);
+ 	unsigned long nr_pages = 0;
+ 	phys_addr_t start, end;
+@@ -2078,8 +2118,13 @@
+ 			unsigned long mo_pfn = ALIGN(spfn + 1, MAX_ORDER_NR_PAGES);
+ 			unsigned long chunk_end = min(mo_pfn, epfn);
+ 
+-			nr_pages += deferred_init_pages(zone, spfn, chunk_end);
+-			deferred_free_pages(spfn, chunk_end - spfn);
++			if (one_walk && chunk_end - spfn == MAX_ORDER_NR_PAGES) {
++				deferred_init_free_block(zone, spfn);
++				nr_pages += MAX_ORDER_NR_PAGES;
++			} else {
++				nr_pages += deferred_init_pages(zone, spfn, chunk_end);
++				deferred_free_pages(spfn, chunk_end - spfn);
++			}
+ 
+ 			spfn = chunk_end;
+ 
+@@ -2105,6 +2150,10 @@
+ static unsigned int __init
+ deferred_page_init_max_threads(const struct cpumask *node_cpumask)
+ {
++	/* One core already writes as fast as the memory takes it. */
++	if (!fresh_pages_need_checks())
++		return 1;
++
+ 	return max(cpumask_weight(node_cpumask), 1U);
+ }
+ 
+--- a/mm/page_alloc.c
++++ b/mm/page_alloc.c
+@@ -1671,6 +1671,29 @@
+ 	__free_pages_ok(page, order, FPI_TO_TAIL);
+ }
+ 
++#ifdef CONFIG_DEFERRED_STRUCT_PAGE_INIT
++/* Does anything want to look at, clear or mark each page as it is freed? */
++bool __init fresh_pages_need_checks(void)
++{
++	return IS_ENABLED(CONFIG_KASAN) || IS_ENABLED(CONFIG_KMSAN) ||
++	       IS_ENABLED(CONFIG_DEBUG_PAGEALLOC) || IS_ENABLED(CONFIG_PAGE_POISONING) ||
++	       IS_ENABLED(CONFIG_MEM_ALLOC_PROFILING) || IS_ENABLED(CONFIG_UNACCEPTED_MEMORY) ||
++	       is_check_pages_enabled() || want_init_on_free();
++}
++
++/*
++ * __free_pages_core() for records that were just written in their free state,
++ * so there is no count, flag or owner to take back.
++ */
++void __init __free_fresh_pages_core(struct page *page, unsigned int order)
++{
++	struct zone *zone = page_zone(page);
++
++	atomic_long_add(1 << order, &zone->managed_pages);
++	free_one_page(zone, page, page_to_pfn(page), order, FPI_TO_TAIL);
++}
++#endif
++
+ /*
+  * Check that the whole (or subset of) a pageblock given by the interval of
+  * [start_pfn, end_pfn) is valid and within the same zone, before scanning it

@@ -1,0 +1,11 @@
+birdapp	1
+id	lorikeet
+number	1
+version	0.1
+name	Lorikeet
+about	One strong color for each console, box art and details
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	LORIKEET
+menu	1

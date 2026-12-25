@@ -19,18 +19,20 @@ phase lead keeps this table true.
 | Console rates and 120 Hz ([DISPLAY_REFRESH](../../docs/DISPLAY_REFRESH_PROPOSAL.md)) | `--arm 59.73`, `--arm 119.46` | play-trace, with stays in ms so rates compare. The probe judges lateness by the session's own interval. [refresh-look](#a-look-at-another-refresh-isolated-lab-only) for the switch itself | |
 | RetroArch late reading ([FRAME_LATENCY](../../docs/FRAME_LATENCY.md#late-reading)) | `--arm late` | Probe: `read_to_next_queued_dispatch_ms`, the time from reading the pad to the picture. `runner_evidence` keeps the delay, slowest frame, lead and late flips that the frontend logs, and the report refuses a run without GPU times. play-trace for late pictures | |
 | Kiosk commit time | `--arm lead0` | [kiosk-latency](#kiosk-frame-queue-client-isolated-lab-only) | |
+| Keymap the kiosk hands out, with and without letters | | [kiosk-keymap.py](kiosk-keymap.py) | |
 | Kiosk without its own copy ([FRAME_PATH](../../docs/FRAME_PATH.md#the-kiosk-change)) | `--arm scanout` | kiosk-latency for the wait, play-trace for GPU awake and late pictures | |
 | Films on the video decoder ([VIDEO_DECODE](../../docs/VIDEO_DECODE.md#trial-on-b)) | `--arm decoder` | play-trace for core time and wakeups, MPV's own count of dropped pictures | The decoder's own clock and power |
 | RetroArch's cost per frame ([FRAME_LATENCY](../../docs/FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame)) | a build | [frame-cost](#cost-of-a-frame-offline): instructions and bytes, exact on any host | Time and cache misses: play-trace on B |
 | Only the pads that exist ([FRAME_LATENCY](../../docs/FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame)) | a build | frame-cost for the count. [check-input.py](../system/check-input.py): two builds read the same buttons, also with pads that come and go | Real pads: [B25](../../docs/HANDHELD_CHECKS.md#3-on-b-speed-and-power) |
-| RetroArch's vector sound code ([FRAME_LATENCY](../../docs/FRAME_LATENCY.md#what-retroarch-itself-costs-per-frame)) | `vector_sound=1` build | frame-cost for the count. [check-vector-sound.py](../system/check-vector-sound.py): the same samples | Ears and battery: B20 |
 | Preemptive frames ([RETROARCH_LATENCY](../../docs/RETROARCH_LATENCY.md#run-ahead-and-preemptive-frames)) | `--arm preempt` | [check-runahead.py](../system/check-runahead.py): is the core exact. Probe for press to picture, play-trace for late pictures at a press | |
 | PipeWire and press to sound ([AUDIO_SESSION](../../docs/AUDIO_SESSION.md)) | `--arm q256` | Probe: `W`, the first buffer with sound in it that RetroArch hands to PipeWire. play-trace for the sound threads' wakeups | Underruns inside a real game: press-sound plays its own programs |
 | Buffers under 64 ms, and SDL's sound ([steps](../../docs/AUDIO_SESSION.md#measuring-it-on-a-unit)) | `audio_latency`, `SDL_AUDIO_SAMPLES` | [press-sound](#press-to-sound-isolated-lab-only): button to the speaker's monitor through the whole server, gaps, card underruns, the least that was left. In a RetroArch core and in an SDL program | Headphones on a radio link |
 | Thread placement ([SCHEDULING](../../docs/SCHEDULING.md)) | `--place` | play-trace | |
 | Saturn's sound thread ([GAMING_STACK](../../docs/GAMING_STACK.md#saturns-sound-chip-in-batches)) | `--arm batch` | play-trace: CPU time and wakeups of each thread, late pictures. It marks a thread that never sleeps. In a batch run that means the game keeps the chip's interrupt on, so no gain is expected there | Whether the sound is the same: [check-saturn.py](../system/check-saturn.py) on the host, ears on B |
 | Page tables and page size, `va39=1` ([three levels](../../docs/KERNEL_SPECIALIZATION.md#three-level-page-tables)) | `--arm va39` | play-trace: `page_tables` in every run, `--tlb` for translation misses, late pictures, CPU time | How many misses walk the tables: the A53 has no counter for it |
-| Games ahead of the light, sound at their own rate ([PLAYING_GAMES](../../docs/PLAYING_GAMES.md)) | step 0, no build | [light-race](#drawing-ahead-of-the-light-isolated-lab-only): late lines and the time left. [codec-rate](#a-tone-at-a-games-own-rate-isolated-lab-only): the codec's real rate, gaps, and clicks from a recording | `bird-play` itself brings `--arm play` in step 1 |
+| Games ahead of the light, sound at their own rate ([PLAYING_GAMES](../../docs/PLAYING_GAMES.md)) | step 0, no build | [light-race](#drawing-ahead-of-the-light-isolated-lab-only): late lines and the time left. [codec-rate](#a-tone-at-a-games-own-rate-isolated-lab-only): the codec's real rate, gaps, and clicks from a recording | |
+| A game's rows shown while the frame is drawn ([AHEAD_OF_LIGHT](../../docs/AHEAD_OF_LIGHT.md)) | lab, no build | [ahead/core-race](ahead/README.md): a changed core against the panel's own clock, drawing nothing. Frames on screen, pictures a refresh late, torn refreshes, the gain, and how long each frame was kept from running | That a write reaches the glass at once: light-race's sweep, with eyes |
+| The small player ([bird-play](../../apps/player/README.md)) | `Bird/dev/small-player`, or the kit's mounts | Its own last line in `exec.log`: first picture and sound from power-on, late pictures, sound breaks. [check-player.py](../system/check-player.py): the same bytes as RetroArch. [guest/run.py](../../apps/player/guest/run.py): every refresh | Time and power, until C has run it |
 | First light, `panel_light=1` | a build | refresh-look `switch_ms`, and film | The boot log can't see light |
 | Start of birdOS, with [bird-ready](../../docs/BASELINE.md) | a build | `tune.py profile`: loader, kernel, menu, storage, apps | |
 | [First loader stage](../../docs/FIRST_STAGE_RESULTS.md) | a loader digest | `layout.py` for SPL and proper, [first_stage.py](#split-u-boot-text) for linked work, card transfers and BL31 messages, `tune.py profile` for the first proper marker and its seven intervals | No breakdown on old loaders. The final interval includes BL31 and early proper. |
@@ -38,6 +40,8 @@ phase lead keeps this table true.
 | Volume and brightness message without a shell | a build | Programs started for one key: `processes` in `/proc/stat` before and after twenty presses with the lab's pad helper, against the build before | Key to message on the screen |
 | [Recent games](../../docs/RECENT_GAMES.md) | a build | `bird-nav-latency.py --button menu`: press to the first and last changed pixel of opening and closing. `bird-bench.py` and `journey.py` for "selection to active scope", where the shorter write is, and for boot and return with the list shown and hidden | The reads behind the menu have no time of their own |
 | Idle cores that power down ([IDLE_POWER](../../docs/IDLE_POWER.md#idle-cores-that-power-down)) | `--arm rest`, `rest=1` | [core-wake](#core-wake-isolated-lab-only): what a wake costs with the state off, on and held. play-trace: `powered_down_pct`, which must be 0 in a game. `idle_power.py rest=1` for [the draw at the menu](../../docs/IDLE_POWER.md#measuring-it) | Milliwatts in a game |
+| A rest at the lowest voltage between frames ([FRAME_POWER](../../docs/FRAME_POWER.md)), a study: nothing is in a build | `frame-rest --arms top,frame,rest` | [frame-rest](#power-inside-a-frame-isolated-lab-only): the time of every step change, frames that began before the top step was back, the work's own time after a rest, and what each arm saves in busy cores by the chip's thermometer. [frame_power.py](frame_power.py) `read` gives the verdict | Milliwatts, and a real game: it plays a loop of its own |
+| Code for the A53 itself ([CORTEX_A53](../../docs/CORTEX_A53.md)) | `zstd_registers=1`, `only_a53=1`, a compiler flag | [why](#why-a-program-takes-its-cycles) for a core or a program outside a game, [core_model.py](#what-the-core-does-with-short-sequences) for a rule, [cycles.py](#where-a-program-would-lose-cycles) to find the line without a handheld. A complete start decides for the kernel | Kernel code by cause: `why` counts user time |
 | Lid, menu idle, memory | | `tune.py standby`, `power`, `memory` | |
 
 ## Build and review
@@ -180,15 +184,117 @@ describes instruction fetch, branch prediction, the two-way instruction
 cache and implementation options. [LLVM's A53 scheduling model](https://github.com/llvm/llvm-project/blob/main/llvm/lib/Target/AArch64/AArch64SchedA53.td)
 models in-order issue of up to two micro-ops and an optimistic three-cycle
 load latency. These inform placement and dependency experiments. They do
-not identify the cause of a timing delta. B exposes 32 KiB each L1I and
-L1D, 256 KiB unified L2 and 64-byte lines through Linux. Check the tested
-unit. [OpenTuner](https://dspace.mit.edu/entities/publication/22997d7b-f8bd-41a4-8c43-ec833e57bf96)
+not identify the cause of a timing delta. [What A really does](../../docs/CORTEX_A53.md)
+is measured: both models are wrong in places, and the second-level cache holds
+1 MB where Linux says 256 KiB. [OpenTuner](https://dspace.mit.edu/entities/publication/22997d7b-f8bd-41a4-8c43-ec833e57bf96)
 motivates domain-specific choices and directing more trials to promising
 options.
 
 For the firmware's overlapped card reads, use the [frame report](../../kernel/uboot-fast/jump/README.md#lz4-frame-choices).
 It compares the actual block boundaries and decoded Image with the last
 input the loader can see before transfer completion.
+
+## What the core does with short sequences
+
+`core_model.py` writes 11,776 short instruction sequences. Each asks one
+question that a compiler or our own scheduling answers with a guess: which two
+instructions start together, how long a result takes to reach each kind of
+reader, what a loop's address costs, and how memory answers. `core-model.c`
+runs them on one core with the processor's own counters and prints one JSON
+line each. It is plain user code: nothing is installed or changed.
+
+```sh
+python3 -B tools/a53/core_model.py emit "$out/core-model.S"
+"$cc" -O2 -Wall -Wextra -Werror -static -mcpu=cortex-a53 \
+  tools/a53/core-model.c "$out/core-model.S" -o "$out/core-model"
+"$out/core-model" --dry 1                         # any AArch64 host: do all of them run?
+core-model --core 3 --only loop/ >rows.jsonl      # on a unit from /tmp, clock held
+python3 -B tools/a53/core_model.py read rows.jsonl
+```
+
+A sequence is compared with a control that differs in one thing, so the cost of
+the loop around it cancels. A lab session holds the clock and puts it back.
+[CORTEX_A53](../../docs/CORTEX_A53.md) keeps the answers.
+
+## Why a program takes its cycles
+
+`why` runs a command three times, once for each set of counters, and prints the
+share of cycles in which the core started nothing, by its own cause: empty
+queue, instruction cache, a result not ready, an address not ready, a load
+miss, a full store buffer. What is left is `working`. The command must do the
+same work each time.
+
+```sh
+"$cc" -O2 -Wall -Wextra -Werror -static -mcpu=cortex-a53 tools/a53/why.c -o "$out/why"
+why --core 3 gambatte ./core-observe ./gambatte_libretro.so Frame.gb play 120 600 0
+```
+
+It covers user time only, and a cause is not yet a cure: `interlock` can mean a
+better order of instructions, or a chain that no order can shorten.
+
+## How fast memory takes Linux's page records
+
+`page-records` fills 30 MB the way Linux fills its page records at every start, and in
+other ways, with 1, 2 and 4 cores. Two more ways write only zeros, which is the floor the
+memory sets. `page-records.sh` runs it at 1416 and 1008 MHz and puts the clock back.
+
+```sh
+zig cc -target aarch64-linux-musl -mcpu=cortex_a53 -O2 -static tools/a53/page-records.c -o "$out/page-records"
+```
+
+## Where a program would lose cycles
+
+`cycles.c` runs a program in QEMU's user emulator and sends every executed
+instruction through a model of the core: which two start together, when each
+result is ready for which reader, taken branches, guesses and caches. The rules
+are the ones measured on A. `cycles.py` names the functions and lines that cost
+most, with the cause. No handheld is needed.
+
+```sh
+python3 -B tools/a53/cycles.py build "$out/cycles.so" --headers "$qemu/include/qemu"
+"$qemu/build/qemu-aarch64" -plugin "$out/cycles.so,out=$out/run" ./core-observe ./x_libretro.so Frame.md play 120 600 0
+python3 -B tools/a53/cycles.py report "$out/run"
+python3 -B tools/a53/cycles.py show "$out/run" render_bg_m5
+```
+
+**It ranks causes and candidates. It never decides.** Against A's counters
+seven runs of four cores came out 4 to 7% too fast, all on the same side, and a
+change came out within 3 points: the vectorized Game Boy resampler -26% against
+-25% on A, the profile-guided core -33% against -31%. On single sequences the mean error is 0.3%
+for loops, 2% for waits, 4% for pairs. Copies with `ldp` or `ldr q` and a moving base
+come out 9 to 24% too fast. It doesn't know the prefetcher, address translation,
+the store buffer, the other three cores or the kernel. One second of A's time takes
+about half a minute, so take a few hundred frames.
+
+`test-a53-cycles.py` compares 34 sequences with A's numbers when
+`QEMU_PLUGIN_HEADERS` names the folder with `qemu-plugin.h`.
+
+## Trying many forms of one function
+
+`variants.py` takes a hot function with a few choices written into it (`#if K_COPY == 1`),
+builds the combinations, throws out every one with a different result, asks the model above
+what each would cost and climbs to the best. Then a handheld runs them **all**, not only the
+best three, so it also finds what the model got wrong. Choices the model can't judge, such as
+prefetches, are marked and measured too.
+
+```sh
+python3 -B tools/a53/variants.py search spec.json --out "$out/forms" --plugin "$out/cycles.so" --qemu "$qemu/build/qemu-aarch64"
+python3 -B tools/a53/variants.py pack "$out/forms" --why "$out/why" --to "$out/kit"
+# on the unit, the kit under /tmp:  python3 -B try_all.py --hours 3
+python3 -B tools/a53/variants.py read "$out/forms" runs.jsonl --unit B --save
+```
+
+[try_all.py](try_all.py) runs a kit for hours with nobody there. It writes one line after each run, waits while the
+battery is under 22%, a sensor is over 72 °C or a game runs, goes on after a stop, holds the clock and
+puts it back. `read` compares each run with the present form in the same round, and shows what each choice alone changes.
+A unit measures the whole program, so `read` compares with the estimate for the whole and not for the counted functions
+alone. The kit must keep the search's arguments: two Dreamcast kits ran another scene and looked 6 to 19 points off, while
+the same run was 1 to 2 off.
+`--save` adds the best measured and the best estimated form to `predictions.jsonl`, so every later search
+says how far off the estimates usually are.
+
+The forms are ideas of whoever writes them. The loop finds out which of them pay together. It changes nothing in
+a recipe: the winner goes into the source by hand, without the choices, and through its own correctness check.
 
 ## Split U-Boot text
 
@@ -460,6 +566,11 @@ clang --target=aarch64-linux-gnu --sysroot="$TOOLCHAIN/aarch64-rocknix-linux-gnu
     tools/a53/refresh-look.c -o "$scratch/refresh-look"
 ```
 
+`--console` shows each console's rate in turn
+([check B5](../../docs/HANDHELD_CHECKS.md)). Those modes need not be in the
+panel's file: a mode that only moves mode 0's front porches is made on the spot,
+on the original panel only.
+
 The upper white block moves on every refresh, the lower one on every second
 refresh. At a real 120 Hz the upper one is clearly smoother. The twelve cells at
 the bottom light one per refresh, so a slow-motion film shows whether each
@@ -541,6 +652,75 @@ clang --target=aarch64-linux-gnu --sysroot="$TOOLCHAIN/aarch64-rocknix-linux-gnu
 
 Checked in [a four-core guest](../cloud/README.md#idle-cores-guest).
 
+### Power inside a frame (isolated lab only)
+
+[frame-rest.c](frame-rest.c) plays a game's loop without a game and asks what the
+chip saves at its lowest voltage: idle, with a rest between frames, and all the
+time. It reads no milliwatts. It compares each arm with what a known piece of work
+does to the chip's own thermometer, so every answer is in busy cores, and it needs
+no battery run. [FRAME_POWER](../../docs/FRAME_POWER.md#the-smallest-experiment) has
+the question and the marks. The study is closed and this has run on no handheld:
+a run is optional and not planned. It uses the kernel's `userspace` governor and
+only the steps the kernel offers, and a second process puts the governor and the
+cores back whatever ends it. Never put it in SYSTEM.
+
+```sh
+clang --target=aarch64-linux-gnu --sysroot="$TOOLCHAIN/aarch64-rocknix-linux-gnu/sysroot" \
+    -fuse-ld=lld -mcpu=cortex-a53 -O2 -static -pthread -Wall -Wextra -Werror \
+    tools/a53/frame-rest.c -o "$scratch/frame-rest"
+```
+
+As root over SSH, on the cable, the menu on the screen and idle for three minutes
+first (it has dimmed by then and the chip has settled), lid open, nobody touching it:
+
+```sh
+/tmp/frame-rest --label b-cable >>/tmp/frame-rest.jsonl          # 24 minutes: top, low, frame
+python3 -B tools/a53/frame_power.py read frame-rest.jsonl        # on the Mac: GO ON or KILLED
+/tmp/frame-rest --arms top,frame,rest >>/tmp/frame-rest.jsonl    # only after GO ON, 24 minutes
+/tmp/frame-rest --arms top,frame,cap >>/tmp/frame-rest.jsonl     # saver's own saving, beside it
+/tmp/frame-rest --arms top,park,frame >>/tmp/frame-rest.jsonl    # two cores switched off
+```
+
+- **Arms:** `top` and `low` are an idle chip at the top step and at the fastest
+  step of the lowest voltage, `park` the top step with cores 2 and 3 switched off,
+  `frame` the known work (`--work-us`, 2 ms of every refresh on core 1), `rest`
+  the same with the lowest voltage between frames, `cap` the same at the lowest
+  voltage all the time. A window is 75 seconds, of which the first 25 do not count.
+- **At most three arms in a run, in an order that favours none.** With three it
+  is the six orders ABC BCA CAB ACB CBA BAC after one window that is not kept:
+  every arm follows each of the others three times and has the same mean time.
+  So a room that warms, a case that warms slowly and the heat that the arm before
+  left behind cancel out of every comparison, settled thermometer or not. The
+  reader takes all the runs in one file together.
+- **`rest` changes the voltage 120 times a second**, for seven and a half minutes
+  of its run. Nothing here has done that before. On B or A first, and
+  [the coordinator's call](../../docs/FRAME_POWER.md#the-smallest-experiment).
+- **The meters** are read by a thread of their own, four times a second at moments
+  that have nothing to do with the frame: four thermometers, and once a second the
+  battery's and the cable's voltage. On the cable only the thermometer can be
+  believed, and `read` says when it can't: the known work must stand out from
+  its own repeats by eight standard errors.
+- **The answer** comes with its standard error. Within two of them of a mark it
+  is TOO CLOSE TO CALL, and `--rounds 2` or `3` decides. `read` also says how
+  much of the arm before a window still held on the thermometer. Over 30% it
+  gives no verdict and asks for longer windows.
+- **It refuses** while a game runs, above 65 °C, under 20% charge, without the
+  `userspace` governor, or when the offered steps are not a table
+  [bird-perf.h](../system/bird-perf.h) knows. It stops at 85 °C, and when a game
+  starts: that game keeps the governor its start set. A `kill -9` of both
+  processes leaves the `userspace` governor at one step until the next game or
+  restart.
+- **Unplugged** the same lines read the battery's voltage. `--arms top,low` with
+  `--rounds 3`, then `read --ohm 0.15`, turns its difference into milliwatts,
+  with the resistance that [idle_power.py](idle_power.py) finds.
+- `python3 tools/a53/frame_power.py` alone prints the model's table, `steps` what
+  each speed bin offers.
+
+Checked on a pretend handheld by
+[test-frame-power.py](../../kernel/rocknix/tests/test-frame-power.py), compiled for
+AArch64 with GCC 13 and run under user-mode emulation. That says nothing about a
+unit.
+
 ### Start cost (isolated lab only)
 
 [start-cost.c](start-cost.c) starts one program many times and prints one JSON
@@ -577,6 +757,8 @@ sound card and counts gaps, for RetroArch and SDL games. Build and steps:
 [AUDIO_SESSION](../../docs/AUDIO_SESSION.md#measuring-it-on-a-unit).
 
 ### Drawing ahead of the light (isolated lab only)
+
+The other half of this lab, with real cores, the rule for a late row and a kit for a unit, is [ahead/](ahead/README.md).
 
 [light-race.c](light-race.c) is step 0 of [how birdOS plays games](../../docs/PLAYING_GAMES.md#build-order).
 It plays a core that draws 160 lines into the one buffer on the panel, `--spare` milliseconds ahead of the

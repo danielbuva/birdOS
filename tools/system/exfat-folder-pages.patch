@@ -1,0 +1,41 @@
+Linux 7.0.11 with exfat-dir-plug. exFAT asks for up to 128 KB when it looks at
+the first name in a folder, and waits for them: 5.4 ms on A for each folder of a
+path. Our data partition has clusters of 128 KB, and nearly every folder fits in
+one page. Read one page, and the rest only when the walk goes on.
+docs/SD_CARD.md, "Folders on the data partition". SPDX-License-Identifier: GPL-2.0-or-later
+--- a/fs/exfat/dir.c
++++ b/fs/exfat/dir.c
+@@ -636,6 +636,7 @@
+ 	unsigned int page_ra_count = PAGE_SIZE >> sb->s_blocksize_bits;
+ 	unsigned int adj_ra_count = max(sbi->sect_per_clus, page_ra_count);
+ 	unsigned int ra_count = min(adj_ra_count, max_ra_count);
++	unsigned int offset;
+ 
+ 	/* Read-ahead is not required */
+ 	if (sbi->sect_per_clus == 1)
+@@ -647,9 +648,23 @@
+ 		return -EIO;
+ 	}
+ 
+-	/* Not sector aligned with ra_count, resize ra_count to page size */
+-	if ((sec - sbi->data_start_sector) & (ra_count - 1))
++	/*
++	 * Most folders fit in one page, and the caller waits for all that is
++	 * asked for here. So ask for one page where a folder may begin, and for
++	 * the rest of the window only when the walk goes on: at its second page,
++	 * or at its first one when the sector before it is there already.
++	 */
++	offset = (sec - sbi->data_start_sector) & (ra_count - 1);
++	if (ra_count > page_ra_count && offset == page_ra_count) {
++		ra_count -= page_ra_count;
++	} else if (offset) {
+ 		ra_count = page_ra_count;
++	} else {
++		bh = sb_find_get_block(sb, sec - 1);
++		if (!bh || !buffer_uptodate(bh))
++			ra_count = page_ra_count;
++		brelse(bh);
++	}
+ 
+ 	bh = sb_find_get_block(sb, sec);
+ 	if (!bh || !buffer_uptodate(bh)) {

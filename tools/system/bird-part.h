@@ -19,19 +19,32 @@
 #ifndef PART_CMDLINE
 #define PART_CMDLINE "/proc/cmdline"
 #endif
+/* The card's files by the mount that owns the partition. A part stays open
+ * until power off, and opened through /storage/bird-data it kept /storage from
+ * closing, and the card with it. */
+#ifndef PART_DATA
+#define PART_DATA "/run/bird-data"
+#endif
 #ifndef PART_SCREEN
 #define PART_SCREEN "/flash/bird/bird-input-tester"
 #endif
 
 enum { PART_DAMAGED = -1, PART_READY, PART_ABSENT };
 
-/* One path of each part in tools/system/alpha-parts.py, and what to call it. */
+/* One path of each part in tools/system/alpha-parts.py, and what to call it.
+ * The emulators that are a core alone have no row: core_part() names them. */
 static const struct part { const char *name, *path, *title; } parts[] = {
     { "koreader", "/usr/lib/koreader", "BOOKS" },
     { "compat32", "/usr/bin/box86", "32-BIT PORTS" },
     { "portmaster-runtime", "/usr/config/PortMaster", "PORTS" },
     { "ppsspp", "/usr/bin/ppsspp", "PSP" },
+    { "retroarch", "/usr/bin/retroarch", "RETROARCH" },
+    { "mpv", "/usr/bin/mpv", "THE PLAYER" },
+    { "openbor", "/usr/bin/OpenBOR", "OPENBOR" },
     { "arcade", "/usr/lib/libretro/fbneo_libretro.so", "ARCADE" },
+    { "scummvm", "/usr/lib/libretro/scummvm_libretro.so", "SCUMMVM" },
+    { "scummvm-cjk", "/usr/share/scummvm-cjk", "SCUMMVM FONTS" },
+    { "scummvm-ultima", "/usr/share/scummvm-ultima", "ULTIMA DATA" },
     { "ds", "/usr/config/drastic", "DS" },
     { "save-import", "/usr/lib/bird-import", "SAVE IMPORT" },
 };
@@ -55,18 +68,29 @@ static bool mount_archive(int fd, const char *dir)
     int control = open("/dev/loop-control", O_RDWR | O_CLOEXEC);
     if (control < 0)
         return false;
-    int number = ioctl(control, LOOP_CTL_GET_FREE);
-    close(control);
-    if (number < 0)
-        return false;
+    struct loop_config setup = { .fd = fd, .info.lo_flags = LO_FLAGS_READ_ONLY | LO_FLAGS_AUTOCLEAR };
     char path[40];
-    snprintf(path, sizeof(path), "/dev/loop%d", number);
-    int loop = open(path, O_RDONLY | O_CLOEXEC);
+    int loop = -1, number = 0;
+    /* Finding a free device and taking it are two steps, and another mount may
+     * take it in between. Ask again then, or a sound part reads as damaged. */
+    for (int attempt = 0; attempt < 8 && loop < 0; attempt++) {
+        number = ioctl(control, LOOP_CTL_GET_FREE);
+        if (number < 0)
+            break;
+        snprintf(path, sizeof(path), "/dev/loop%d", number);
+        loop = open(path, O_RDONLY | O_CLOEXEC);
+        if (loop >= 0 && ioctl(loop, LOOP_CONFIGURE, &setup)) {
+            bool taken = errno == EBUSY;
+            close(loop);
+            loop = -1;
+            if (!taken)
+                break;
+        }
+    }
+    close(control);
     if (loop < 0)
         return false;
-    struct loop_config setup = { .fd = fd, .info.lo_flags = LO_FLAGS_READ_ONLY | LO_FLAGS_AUTOCLEAR };
-    bool ok = !ioctl(loop, LOOP_CONFIGURE, &setup) &&
-              !mount(path, dir, "squashfs", MS_RDONLY | MS_NODEV | MS_NOSUID, NULL);
+    bool ok = !mount(path, dir, "squashfs", MS_RDONLY | MS_NODEV | MS_NOSUID, NULL);
     close(loop);
     if (ok)
         no_read_ahead(number);
@@ -133,7 +157,7 @@ static int part_mount(const char *name)
     snprintf(dir, sizeof(dir), PART_MOUNTS "/%s", name);
     if (part_header(dir, name, release))
         return PART_READY;
-    snprintf(path, sizeof(path), DATA "/Bird/runtime/%s/packs/%s.birdpack", release, name);
+    snprintf(path, sizeof(path), PART_DATA "/Bird/runtime/%s/packs/%s.birdpack", release, name);
     int fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
     if (fd < 0)
         return errno == ENOENT ? PART_ABSENT : PART_DAMAGED;
@@ -150,25 +174,49 @@ static int part_mount(const char *name)
     return result;
 }
 
+/* The part that holds a libretro core. */
+static const char *core_part(const char *core, char *name, size_t size)
+{
+    if (!strcmp(core, "fbneo") || !strcmp(core, "mame2003_plus"))
+        return "arcade";
+    if (!strcmp(core, "scummvm"))
+        return "scummvm";
+    snprintf(name, size, "core-%s", core);
+    for (char *c = name; *c; c++)
+        if (*c == '_')
+            *c = '-';
+    return name;
+}
+
 /* Mount one part if this build keeps it outside SYSTEM. */
 static int part_ready(const char *name)
 {
-    const struct part *part = NULL;
+    const char *probe = NULL;
     for (size_t i = 0; i < sizeof(parts) / sizeof(*parts); i++)
         if (!strcmp(parts[i].name, name))
-            part = &parts[i];
-    if (!part)
+            probe = parts[i].path;
+    char path[256], target[256], prefix[192], library[96];
+    /* A core's own part: "core-genesis-plus-gx" holds genesis_plus_gx. */
+    if (!probe && !strncmp(name, "core-", 5) && strlen(name) < 48 && !strchr(name, '/')) {
+        snprintf(library, sizeof(library), "/usr/lib/libretro/%s_libretro.so", name + 5);
+        for (char *c = library; *c; c++)
+            if (*c == '-')
+                *c = '_';
+        probe = library;
+    }
+    if (!probe)
         return PART_DAMAGED;
-    char path[256], target[256], prefix[192];
-    snprintf(path, sizeof(path), PART_SYSTEM "%s", part->path);
+    snprintf(path, sizeof(path), PART_SYSTEM "%s", probe);
     snprintf(prefix, sizeof(prefix), PART_MOUNTS "/%s/", name);
     ssize_t n = readlink(path, target, sizeof(target) - 1);
     if (n < 0 || (size_t)n < strlen(prefix) || strncmp(target, prefix, strlen(prefix)))
         return PART_READY;
     if (mkdir(PART_MOUNTS, 0755) && errno != EEXIST)
         return PART_DAMAGED;
-    /* Two launches of one part must not mount it twice. */
-    int lock = open(PART_MOUNTS "/.lock", O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    /* Two callers of one part must not mount it twice. One lock a part, so
+     * that a launch never waits for the attach of another. */
+    snprintf(path, sizeof(path), PART_MOUNTS "/.%s.lock", name);
+    int lock = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
     if (lock < 0 || flock(lock, LOCK_EX)) {
         if (lock >= 0)
             close(lock);
@@ -182,7 +230,7 @@ static int part_ready(const char *name)
 /* Say on the screen why nothing starts, until A or B. */
 static void part_screen(const char *name, int why)
 {
-    const char *title = "THIS PART";
+    const char *title = strncmp(name, "core-", 5) ? "THIS PART" : "THIS EMULATOR";
     for (size_t i = 0; i < sizeof(parts) / sizeof(*parts); i++)
         if (!strcmp(parts[i].name, name))
             title = parts[i].title;
@@ -196,6 +244,25 @@ static void part_screen(const char *name, int why)
     }
     if (pid > 0)
         waitpid(pid, NULL, 0);
+}
+
+/* Mount a part a launch can't do without, or say why not. */
+static bool part_needed(const char *name)
+{
+    int result = part_ready(name);
+    if (result != PART_READY)
+        part_screen(name, result);
+    return result == PART_READY;
+}
+
+/* What a few ScummVM games need beside the engine. A card without it still
+ * starts the others; a damaged one is said, and the game starts. */
+static void scummvm_extras(void)
+{
+    static const char *const extras[] = { "scummvm-cjk", "scummvm-ultima" };
+    for (size_t i = 0; i < sizeof(extras) / sizeof(*extras); i++)
+        if (part_ready(extras[i]) == PART_DAMAGED)
+            part_screen(extras[i], PART_DAMAGED);
 }
 
 /* PortMaster's own files, and the 32-bit libraries if the card has them. */

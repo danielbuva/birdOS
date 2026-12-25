@@ -1,5 +1,10 @@
 # Alpha source inventory
 
+**Since 24 December** the bundle command and the current gaps are in
+[ALPHA_SOURCE_OFFER](ALPHA_SOURCE_OFFER.md). All explicit locks, now 173,
+including `assets.tgz`, have a review record. The counts below are the history
+of that review.
+
 **Analysis / needs-owner-review.** This inventory does not grant release or
 redistribution approval. It is the review input for cloud board task 42.
 
@@ -25,6 +30,9 @@ join. Review the JSON before sharing it.
 archives/inputs** (158 common, boot, provider, reader, ABI and core inputs
 plus 13 port inputs), rejected unknown and stale review records and imported
 a synthetic legal-info manifest without exposing its local source path.
+
+**DraStic is no longer a build input (2026-12-25):** no build carries it, and
+what this page records about its archive is history.
 
 **DraStic notice:** DraStic emulator by **Exophase**. Redistribution
 permission is **unconfirmed**; credit is not permission. Keep this row
@@ -158,13 +166,13 @@ source, including file-specific exceptions; check the selected defaults
 and derivative-work terms before publication. No ROMs, target binaries,
 or release were built or distributed in this source review.
 
-## Verified host: PSP source and submodule archives
+## Verified host: PSP source
 
-Add `--review tools/system/psp-source-review.json`. The PPSSPP
-archive and all 17 separately locked submodule archives matched their
-digests. Five pinned ROCKNIX patches (including the DRM recount) and
-the birdOS patch applied in order to the exact upstream tree. Preserve
-the local headers, version and path normalization, build settings and
+Add `--review tools/system/psp-source-review.json`. PPSSPP's release
+archive holds all its submodules, and SDL3 and SDL3_ttf are two archives of
+their own. All three matched their digests, and birdOS's two PPSSPP patches
+and the SDL3 patch applied to the exact upstream trees. Preserve
+the local headers, path normalization, build settings and
 complete source for the selected binary. The recipe uses system FFmpeg
 and libpng; corresponding source for those libraries is a separate join.
 The OpenXR SDK header input is not evidence of a shipped XR runtime.

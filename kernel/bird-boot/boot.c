@@ -2,25 +2,13 @@
 /*
  * bird-boot: from the end of BL31 to the first instruction of Linux, for the
  * RG34XX-SP only. README.md says why each step is here and what is left out.
+ * lock.c comes first and decides. This is the part that knows a build: what its
+ * selector says, how its kernel is packed and what its Linux is told.
  */
 #include "boot.h"
-#include "uboot.h"		/* where build.sh put U-Boot, and its checksum */
 #include <libfdt.h>
 #include "bird-panel.h"
-
-/*
- * Unfinished starts, counted where U-Boot counts them (its safe patch), with
- * the same meaning. A start that this code did not finish is U-Boot's.
- */
-#define COUNT		0x07000118UL	/* an RTC word that survives a restart */
-#define COUNT_MAGIC	0x42534600u
-
-#define WATCHDOG	0x030090a0UL
-#define WATCHDOG_16S	0xb1
-#define WATCHDOG_HALF_S	1
-
-#define LED_PIN		11		/* port I */
-#define PORT_I		(SUNXI_PIO_BASE + 8 * 0x24)
+#include "pair.h"
 
 /* bird-bench.py reads U-Boot's slots. Ours mean the same or happen at once. */
 enum { T_ENTRY, T_ENTRY_DONE, T_SETUP, T_MAIN, T_CHOICE, T_KERNEL, T_ARCHIVE, T_TREE, T_FILE4,
@@ -31,66 +19,28 @@ static u64 ticks[T_COUNT];
 #define SPL_MARKS	0x00020068UL
 #define SPL_COUNT	6
 #define SPL_COMPLETE	0x31535042u
+/* How it fared with the boot ROM's card session (card-session.patch, bird_card_note.h). */
+#define CARD_NOTE	0x000200a0UL
+#define CARD_WORDS	9		/* the magic, then what Linux is told */
+#define CARD_MAGIC	0x31534342u
 
 bool bird_safe;				/* the panel wake asks. Never set: that start is U-Boot's. */
 static struct choice choice;
 static struct file kernel, archive;
 static u32 choice_bytes, tree_bytes;
 static bool panel_started;
+static enum { UNSEEN, KNOWN, FOREIGN } kernel_kind;
+static bool two_halves;			/* the kernel is pair.py's */
 static bool leave_archive;		/* Linux waits for it, not this program */
-static u8 text[4096] __attribute__((aligned(64), section(".noinit")));
 
-static void watchdog(u32 mode)
+#ifdef STRESS
+/* Before each round. One start has eight seconds for the card, many have more. */
+static void feed_watchdog(void)
 {
-	writel(1, WATCHDOG + 0x14);	/* resets the whole system */
-	writel(mode, WATCHDOG + 0x18);
-	writel(0x0a57 << 1 | 1, WATCHDOG + 0x10);
+	watchdog(WATCHDOG_16S);
+	card_renew();
 }
-
-static void __attribute__((noreturn)) go(u64 entry, u64 tree, u64 to, u64 from, u64 bytes)
-{
-	typeof(leave) *there = (void *)LEAVE;
-	u64 size = leave_end - (char *)leave;
-
-	memcpy(there, leave, size);
-	cache_write(LEAVE, LEAVE + size);
-	asm volatile("ic iallu; dsb sy; isb");
-	there(entry, tree, to, from, bytes);
-	__builtin_unreachable();
-}
-
-/*
- * With all: it may try everything, so the count goes. Not before U-Boot is
- * there: a restart in this read must not come back here.
- */
-static void __attribute__((noreturn)) uboot(bool all)
-{
-	u32 crc = ~0u, sectors = (UBOOT_BYTES + SECTOR - 1) / SECTOR, i, k;
-	const u8 *at = (const u8 *)UBOOT_COPY;
-
-	card_open();		/* a time limit of its own */
-	if (!card_read_slowly(UBOOT_SECTOR, UBOOT_COPY, sectors)) {
-		for (i = 0; i < UBOOT_BYTES; i++)
-			for (crc ^= at[i], k = 0; k < 8; k++)
-				crc = crc >> 1 ^ (crc & 1 ? 0xedb88320u : 0);
-		if (~crc == UBOOT_CRC) {
-			if (all)
-				writel(COUNT_MAGIC, COUNT);
-			go(BASE, 0, BASE, UBOOT_COPY, sectors * SECTOR);
-		}
-	}
-	/* Nothing can be read. After the second try stop, and blink to show it. */
-	if ((readl(COUNT) & ~0xffu) == COUNT_MAGIC && (readl(COUNT) & 0xff) < 3) {
-		writel(readl(COUNT) + 1, COUNT);
-		watchdog(WATCHDOG_HALF_S);
-		for (;;)
-			;
-	}
-	writel(0, WATCHDOG + 0x18);
-	for (;;)
-		clrsetbits_le32(PORT_I + 0x10, 1u << LED_PIN,
-				(counter() / (250 * TICKS_MS) & 1) << LED_PIN);
-}
+#endif
 
 /*
  * With nothing more to come the card would stand still while we unpack. The
@@ -100,7 +50,11 @@ static void behind(u64 bytes, u64 to_come)
 {
 	(void)bytes;
 	cpu_clock();
-	if (to_come)
+	if (!to_come)
+		return;
+	if (two_halves)
+		pair_unpack(~0UL, to_come);
+	else
 		unpack_behind(to_come);
 }
 
@@ -129,9 +83,15 @@ static u64 archive_list(void)
 	return leave_archive ? (archive_whole() + LIST_PIECE - 1) / LIST_PIECE * LIST_ENTRY : 0;
 }
 
+/* Up to a whole page: nothing of Linux's may share a cache line with the list. */
+static u64 archive_room(void)
+{
+	return leave_archive ? (archive_whole() + archive_list() + 4095) & ~4095UL : archive.bytes;
+}
+
 static u64 archive_at(void)
 {
-	return (ARCHIVE_END - (leave_archive ? archive_whole() + archive_list() : archive.bytes)) & ~0xfffffUL;
+	return (ARCHIVE_END - archive_room()) & ~0xfffffUL;
 }
 
 /* The whole word, anywhere in the arguments. */
@@ -150,53 +110,52 @@ static bool says(const char *want)
 	}
 }
 
-static int load(void)
+/* About 0.5 ms on the power chip's own bus, while the card sends the tree for 2. */
+static void tree_arriving(u64 bytes, u64 to_come)
+{
+	(void)to_come;
+	if (!bytes)
+		cpu_voltage();
+}
+
+static int load(const struct start_told *from)
 {
 	void *tree = (void *)TREE;
 	struct file file;
-	int err, kind;
+	int err;
 
-	card_open();
-	if ((err = files_open()) || (err = file_find("/extlinux/extlinux.conf", &file)))
+	card_resume(from->opened);
+	if ((err = files_take(from)) ||
+	    (err = choice_parse((const char *)from->selector, from->selector_bytes, &choice)))
 		return err;
-	if (file.bytes > sizeof(text))
-		return ODD;
-	if ((err = file_read(&file, (u64)text, NULL)) ||
-	    (err = choice_parse((char *)text, file.bytes, &choice)))
-		return err;
-	choice_bytes = file.bytes;
-	ticks[T_CHOICE] = counter();
-	cpu_clock();
+	choice_bytes = from->selector_bytes;
+	ticks[T_CHOICE] = from->chosen;
 
 	/* The tree first. It names the panel. */
 	if ((err = file_find(choice.tree, &file)))
 		return err;
 	if (file.bytes > TREE_ROOM / 2)
 		return ODD;
-	if ((err = file_read(&file, TREE, NULL)))
+	if ((err = file_read(&file, TREE, tree_arriving)))
 		return err;
 	tree_bytes = file.bytes;
 	if (fdt_check_header(tree) || fdt_totalsize(tree) > file.bytes ||
 	    fdt_open_into(tree, tree, TREE_ROOM))
 		return ODD;
-	if ((err = file_find(choice.kernel, &kernel)) || (err = file_find(choice.archive, &archive)))
+	if ((err = files_ahead(choice.kernel)) || (err = file_find(choice.kernel, &kernel)) ||
+	    (err = files_ahead(choice.archive)) || (err = file_find(choice.archive, &archive)))
 		return err;
 	if (kernel.bytes > STAGED_ROOM - SECTOR || archive.bytes > ARCHIVE_MAX)
-		return ODD;
-	/* Today's LZ4 kernels are U-Boot's. Look before the panel is touched. */
-	if ((err = card_read(kernel.at[0].sector, (u64)text, 1, NULL)))
-		return err;
-	kind = unpack_kind(text);
-	if (!kind)
 		return ODD;
 	/*
 	 * A failure after the jump leads to U-Boot only through the count, so the
 	 * build must clear it itself. A file in pieces needs somebody for the next.
 	 */
 	leave_archive = says("bird.unfinished=1") && says("bird.archive=late") && archive.extents == 1;
-	unpack_begin(STAGED, kernel.bytes, KERNEL, KERNEL_ROOM, kind == 2);
 	if ((err = file_read(&kernel, STAGED, arriving)))
 		return err;
+	if (kernel_kind != KNOWN)
+		return ODD;
 	ticks[T_KERNEL] = counter();
 	if (leave_archive)
 		err = card_leave(archive.at[0].sector, archive_at(), archive.at[0].sectors,
@@ -244,6 +203,19 @@ static int spl_report(void *tree, int node)
 		cells[i] = cpu_to_fdt64(now);
 	}
 	return fdt_setprop(tree, node, "bird,spl-ticks", cells, sizeof(cells));
+}
+
+/* A first stage without the session leaves zeros here, and the tree stays as it was. */
+static int card_report(void *tree, int node)
+{
+	fdt32_t cells[CARD_WORDS - 1];
+	int i;
+
+	if (readl(CARD_NOTE) != CARD_MAGIC)
+		return 0;
+	for (i = 1; i < CARD_WORDS; i++)
+		cells[i - 1] = cpu_to_fdt32(readl(CARD_NOTE + 4 * i));
+	return fdt_setprop(tree, node, "bird,spl-card", cells, sizeof(cells));
 }
 
 /*
@@ -295,7 +267,7 @@ static int tell_linux(void)
 	cells[1] = cpu_to_fdt64(0x80000000);
 	err = fdt_setprop_string(tree, node, "device_type", "memory") ||
 	      fdt_setprop(tree, node, "reg", cells, 16) ||
-	      fdt_add_mem_rsv(tree, at, leave_archive ? archive_whole() + archive_list() : archive.bytes);
+	      fdt_add_mem_rsv(tree, at, archive_room());
 	node = fdt_path_offset(tree, "/chosen");
 	if (err || node < 0)
 		return ODD;
@@ -306,7 +278,7 @@ static int tell_linux(void)
 	      fdt_setprop(tree, node, "bird,boot-safe", safe, sizeof(safe)) ||
 	      fdt_setprop(tree, node, "bird,boot-cpu", cells, CPU_REPORT) ||
 	      fdt_setprop(tree, node, "bird,boot-ticks", cells, sizeof(cells)) ||
-	      spl_report(tree, node);
+	      spl_report(tree, node) || card_report(tree, node);
 	cells[0] = cpu_to_fdt64(choice_bytes);
 	cells[1] = cpu_to_fdt64(kernel.bytes);
 	cells[2] = cpu_to_fdt64(archive.bytes);
@@ -317,6 +289,17 @@ static int tell_linux(void)
 	cells[0] = cpu_to_fdt64(archive_whole());
 	if (leave_archive && fdt_setprop(tree, node, "bird,late-archive", cells, 8))
 		return ODD;
+	if (pair_second_on()) {
+		/* Linux takes the second core from the page it waits in: held-core.patch. */
+		cells[0] = cpu_to_fdt64(1);
+		cells[1] = cpu_to_fdt64(PEN);
+		if (fdt_add_mem_rsv(tree, PEN, PEN_ROOM) || fdt_setprop(tree, node, "bird,held-core", cells, 16))
+			return ODD;
+	}
+#ifdef STRESS
+	if (fdt_setprop(tree, node, "bird,two-cores", cells, 64))
+		return ODD;
+#endif
 	if (panel_started)
 		tell_panel(tree);
 	if (fdt_pack(tree))
@@ -357,73 +340,83 @@ static int tell_rest(void)
 	return OK;
 }
 
-/* The kernel's first piece takes the card about 5 ms. */
+/* Today's LZ4 kernels are U-Boot's. Look before the panel is touched. */
+static bool begin_kernel(void)
+{
+	int kind = unpack_kind((void *)STAGED);
+
+	two_halves = pair_known((void *)STAGED);
+	if (two_halves)
+		return pair_begin((const struct pair_head *)STAGED, STAGED, kernel.bytes, KERNEL_ROOM);
+	if (kind)
+		unpack_begin(STAGED, kernel.bytes, KERNEL, KERNEL_ROOM, kind == 2);
+	return kind;
+}
+
+/* Its first piece says what it is. A read of its own for that would cost more than the wait for the piece. */
 static void arriving(u64 bytes, u64 to_come)
 {
 	cpu_clock();
-	if (!bytes) {
-		panel_started = bird_panel_start((void *)TREE);
-		told.err = tell_linux();
+	if (!bytes)
+		return;
+	if (kernel_kind == UNSEEN) {
+		kernel_kind = begin_kernel() ? KNOWN : FOREIGN;
+		if (kernel_kind == KNOWN) {
+			panel_started = bird_panel_start((void *)TREE);
+			told.err = tell_linux();
+		}
 	}
-	if (to_come)
+	if (!to_come || kernel_kind != KNOWN)
+		return;
+	if (two_halves)
+		pair_unpack(bytes, to_come);
+	else
 		unpack(bytes, to_come);
 }
 
-void __attribute__((noreturn)) boot(u64 entered, u32 tree)
+int start_linux(const struct start_told *from)
 {
-	u32 count = readl(COUNT);
+	u64 bytes;
 	int err;
 
-	setbits_le32(PORT_I + 0x10, 1u << LED_PIN);
-	clrsetbits_le32(PORT_I + 4, 0xfu << (LED_PIN % 8 * 4), SUNXI_GPIO_OUTPUT << (LED_PIN % 8 * 4));
-
-	if ((count & ~0xffu) == COUNT_MAGIC && count & 0xff)
-		uboot(false);
-	writel(COUNT_MAGIC | 1, COUNT);
-	if (readl(COUNT) != (COUNT_MAGIC | 1)) {
-		/* Without a count that works a restart could loop for ever. */
-		writel(0, WATCHDOG + 0x18);
-		uboot(false);
-	}
-	watchdog(WATCHDOG_16S);
-	ticks[T_ENTRY] = entered;
-	ticks[T_ENTRY_DONE] = ticks[T_SETUP] = ticks[T_MAIN] = counter();
-	cpu_voltage();
-
-	/*
-	 * Without the tree behind this program BL31 found no power chip, and the
-	 * unit could not be switched off. The read that lost it may work next time.
-	 */
-	if (tree != 0xedfe0dd0)
-		err = BROKEN;
-	else
-		err = two_gigabytes() ? load() : ODD;
+	ticks[T_ENTRY] = from->entered;
+	ticks[T_ENTRY_DONE] = ticks[T_SETUP] = ticks[T_MAIN] = from->opened;
+	err = two_gigabytes() ? load(from) : ODD;
 	if (!err) {
-		u64 bytes = unpack_end();
-
+		bytes = two_halves ? pair_end() : unpack_end();
+#ifdef STRESS
+		if (two_halves && bytes && !pair_stress(&kernel, fdt_getprop_w((void *)TREE, fdt_path_offset((void *)TREE, "/chosen"),
+									       "bird,two-cores", NULL), feed_watchdog))
+			bytes = 0;
+#endif
 		ticks[T_UNPACKED] = ticks[T_PLACED] = counter();
 		err = !bytes || !placed(bytes) ? ODD : told.err ? told.err : tell_rest();
+		/*
+		 * The archive is still arriving, so U-Boot can't be read now. Start again:
+		 * the count then leads to U-Boot with a card that is free.
+		 */
+		if (err && leave_archive)
+			err = BROKEN;
 	}
 	if (!err && leave_archive)
 		err = card_going();
 	/* Masked here, as Linux wants it. Linux would die of it without a word. */
 	if (!err && bus_error())
 		err = BROKEN;
-	if (err == BROKEN) {
-		watchdog(WATCHDOG_HALF_S);
-		for (;;)
-			;
-	}
-	if (err) {
-		watchdog(WATCHDOG_16S);		/* what came before took some of it */
-		uboot(true);
-	}
+	/* U-Boot's Linux could not switch on a core that is already on. */
+	if (err == ODD && pair_second_on())
+		err = BROKEN;
+	if (err)
+		return err;
 	/*
 	 * The watchdog runs on until Linux's driver takes it. A Linux that hangs
 	 * before it says it runs leaves the count, and U-Boot starts next. Builds
 	 * that can't say so don't have the word, and would end there every time.
+	 * A build with a START of its own always has it.
 	 */
+#ifndef TWO_PARTS
 	if (!says("bird.unfinished=1"))
 		writel(0, COUNT);
-	go(KERNEL, TREE, 0, 0, 0);
+#endif
+	go(KERNEL, TREE, 0, 0, 0, 1);
 }

@@ -60,7 +60,8 @@ class Picture(unittest.TestCase):
 
     def start(self):
         app = App([str(self.app)], {"BIRD_CONFIG": str(self.config), "BIRD_ROMS": str(self.top / "roms"),
-                                    "BIRD_CONFIG_USUAL": str(self.top / "usual.cfg")})
+                                    "BIRD_CONFIG_USUAL": str(self.top / "usual.cfg"),
+                                    "BIRD_LOOK": str(self.top / "picture-look")})
         time.sleep(0.3)
         return app
 
@@ -70,7 +71,7 @@ class Picture(unittest.TestCase):
             app.press(name)
         if shot and SHOTS:
             app.shot(f"{SHOTS}/{shot}.png")
-        for _ in range(2):
+        for _ in range(4):
             if app.process.poll() is None:
                 app.press("b")
         self.assertEqual(app.end(), 0)
@@ -106,6 +107,32 @@ class Picture(unittest.TestCase):
         self.assertFalse([x for x in lines if x.startswith(("n64.", "psp."))])
         lines = self.use("a", "y")
         self.assertEqual(sorted(x for x in lines if not x.startswith(("audio", "gb.shader"))), sorted(USUAL.split()))
+
+    def look(self):
+        path = self.top / "picture-look"
+        return path.read_text().splitlines() if path.exists() else []
+
+    def test_frame_and_effect(self):
+        before = self.config.read_bytes()
+        # All games: SHELL frame (down three rows, right twice), LCD GRID.
+        self.use("a", "down", "down", "down", "right", "right", "down", "right", "right", shot="picture-look")
+        self.assertEqual(self.look(), ["shell grid *"])
+        # SNES: no effect of its own, so "scanlines" and nothing about the frame.
+        self.use("up", "a", "down", "down", "down", "down", "right", "right", shot="picture-look-snes")
+        self.assertEqual(self.look(), ["shell grid *", "- scanlines SNES"])
+        # One game of GB: the last row of the page, the only game, frame OFF.
+        self.use("down", "a", "up", "a", "a", "right", shot="picture-look-game")
+        self.assertEqual(self.look(), ["shell grid *", "- scanlines SNES", "off - GB/game"])
+        self.assertEqual(self.config.read_bytes(), before)
+        # Y takes a system's and a game's line away again.
+        self.use("down", "a", "up", "a", "a", "y")
+        self.use("up", "a", "y")
+        self.assertEqual(self.look(), ["shell grid *"])
+        # Back to nothing: no line at all.
+        self.use("a", "y")
+        self.assertEqual(self.look(), [])
+        self.assertEqual(sorted(p.name for p in self.top.iterdir() if p.name.startswith("picture")),
+                         ["picture-look"])
 
     def test_waits_for_another_writer(self):
         """The volume keys edit the same file. Neither change may get lost."""

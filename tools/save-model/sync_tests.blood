@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace saves
+
+test "sync" { run_sync("sync", .{ moves: 4u8 }, true) }
+// One safeguard less each.
+test "sync, a game does not wait" { run_sync("sync, a game does not wait", .{ moves: 4u8, waits: false }, false) }
+test "sync, beside a game" { run_sync("sync, beside a game", .{ moves: 4u8, looks: false }, false) }
+test "sync, nothing kept" { run_sync("sync, nothing kept", .{ moves: 4u8, keeps: false }, false) }
+test "sync, nobody asked" { run_sync("sync, nobody asked", .{ moves: 4u8, asks: false, keeps: false }, false) }
+test "sync, a cut ended over newer play" { run_sync("sync, a cut ended over newer play", .{ moves: 4u8, sees_newer: false }, false) }

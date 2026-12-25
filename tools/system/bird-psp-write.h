@@ -18,24 +18,37 @@ static void BirdClaimClear(const std::string &claim) {
 // A point that was refused stays the person's: in the last slot while that is
 // free, else beside the slots. Never more than one slot, so that saves that come
 // from another handheld every day do not fill them.
-static bool BirdKeepPoint(const std::string &path, unsigned slots) {
+static bool BirdKeepPoint(const std::string &path, unsigned slots,
+                          const std::string &note) {
     const std::string tail = "_resume.ppst";
     if (path.size() <= tail.size() || path.compare(path.size() - tail.size(), tail.size(), tail))
         return false;
     std::string stem = path.substr(0, path.size() - tail.size()), to;
     struct stat st;
+    // An empty file, from a power cut, has nothing to keep, and bird_save_end()
+    // refuses one. Failing over it would hold up every later point.
+    if (!lstat(path.c_str(), &st) && S_ISREG(st.st_mode) && !st.st_size)
+        return true;
     if (slots) {
         to = stem + "_" + std::to_string(slots - 1) + ".ppst";
-        if (!lstat(to.c_str(), &st) || errno != ENOENT)
+        if (!lstat(to.c_str(), &st)) {
+            if (bird_save_same(path.c_str(), to.c_str()))
+                return true;    // copied by a run that was cut
             to.clear();
+        } else if (errno != ENOENT) {
+            to.clear();
+        }
     }
     if (to.empty())
         to = stem + "_kept.ppst";
-    int dir = bird_save_parent(to.data());
-    if (dir < 0)
-        return false;
-    bool ok = !rename(path.c_str(), to.c_str());
-    return bird_save_sync(dir) && ok;
+    // A copy, not a rename: exFAT can lose a file renamed to a new name. The
+    // new point replaces this one afterwards.
+    bird_save *out = bird_save_begin(to.c_str(), false);
+    if (out)    // before any byte, for a kill during the copy
+        bird_save_note(out, note.c_str());
+    bool ok = out && !stat(path.c_str(), &st) && BirdCopyState(path.c_str(), out->fd);
+    const timespec times[] = { st.st_atim, st.st_mtim };    // the date the list shows
+    return out && bird_save_end(out, ok && !futimens(out->fd, times), nullptr);
 }
 
 bool CChunkFileReader::BirdWritePoint(const std::string &claim) {
@@ -73,7 +86,7 @@ bool CChunkFileReader::BirdWritePoint(const std::string &claim) {
     const std::string kept = claim + "/kept";
     if (ok && job.keep && access(kept.c_str(), F_OK)) {
         // Nothing there means that an earlier run already moved it.
-        ok = lstat(path, &st) || BirdKeepPoint(path, job.slots);
+        ok = lstat(path, &st) || BirdKeepPoint(path, job.slots, claim + "/stage");
         ok = ok && bird_save_buffer(kept.c_str(), "1", 1, false);
     }
     bird_save *out = ok ? bird_save_begin(path, false) : nullptr;
@@ -104,6 +117,8 @@ bool CChunkFileReader::BirdWritePoint(const std::string &claim) {
         ok = false;
     }
     munmap(map, job.size);
+    if (ok && !stat((claim + "/job").c_str(), &st))
+        BirdPointSupersede(path, st.st_mtim);
     return ok;
 }
 

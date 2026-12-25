@@ -1,0 +1,147 @@
+Linux 7.0.11, after page-records.patch. Three pieces of memory set-up before
+Linux's clock runs. 64 MB of page records are made one by one, not 128: the rest
+come from the quicker walk, or earlier when memory runs short. Records of
+reserved memory above that are written as copies of the first in each block.
+The bounce buffer is cleared once, not twice. docs/LINUX_BEFORE_MENU.md, row 8.
+--- a/kernel/dma/swiotlb.c
++++ b/kernel/dma/swiotlb.c
+@@ -329,7 +329,11 @@
+ 	if (flags & SWIOTLB_ANY)
+ 		tlb = memblock_alloc(bytes, PAGE_SIZE);
+ 	else
+-		tlb = memblock_alloc_low(bytes, PAGE_SIZE);
++		/* birdOS: not cleared here, because swiotlb_init_io_tlb_pool() does. */
++		tlb = memblock_alloc_try_nid_raw(bytes, PAGE_SIZE,
++						 MEMBLOCK_LOW_LIMIT,
++						 ARCH_LOW_ADDRESS_LIMIT,
++						 NUMA_NO_NODE);
+ 
+ 	if (!tlb) {
+ 		pr_warn("%s: Failed to allocate %zu bytes tlb structure\n",
+--- a/mm/mm_init.c
++++ b/mm/mm_init.c
+@@ -730,18 +730,47 @@
+ 	}
+ 
+ 	/*
+-	 * We start only with one section of pages, more pages are added as
+-	 * needed until the rest of deferred pages are initialized.
++	 * birdOS: 64 MB first, not a section of 128. These records are written
++	 * one by one and walked over twice more, and those left to
++	 * deferred_init_free_block() once. More are added when they are needed.
++	 * Whole blocks of the largest order, so that no buddy is missing.
+ 	 */
+ 	nr_initialised++;
+-	if ((nr_initialised > PAGES_PER_SECTION) &&
+-	    (pfn & (PAGES_PER_SECTION - 1)) == 0) {
++	if (nr_initialised > PHYS_PFN(SZ_64M) &&
++	    IS_ALIGNED(pfn, MAX_ORDER_NR_PAGES)) {
+ 		NODE_DATA(nid)->first_deferred_pfn = pfn;
+ 		return true;
+ 	}
+ 	return false;
+ }
+ 
++/*
++ * Copies of the first record, each of which points to itself. Four pairs in
++ * rising order, and nothing read in between: only then does the Cortex-A53
++ * write whole lines to memory without fetching them first, which takes 7.2 ms
++ * for 30 MB on the RG34XX-SP and is all its memory can do. Clearing a line
++ * first or stnp takes longer (tools/a53/page-records.c).
++ */
++static void __meminit copy_page_records(struct page *page, struct page *end)
++{
++	unsigned long w[8];
++	struct page *p;
++
++	BUILD_BUG_ON(!IS_ENABLED(CONFIG_ARM64) || sizeof(*page) != sizeof(w) ||
++		     offsetof(struct page, lru) != 8);
++	memcpy(w, page, sizeof(w));
++
++	for (p = page + 1; p < end; p++)
++		asm volatile("stp	%[w0], %[lru], [%[p]]\n"
++			     "stp	%[lru], %x[w3], [%[p], #16]\n"
++			     "stp	%x[w4], %x[w5], [%[p], #32]\n"
++			     "stp	%[w6], %x[w7], [%[p], #48]"
++			     : "=m" (*p)
++			     : [p] "r" (p), [lru] "r" (&p->lru), [w0] "r" (w[0]),
++			       [w3] "rZ" (w[3]), [w4] "rZ" (w[4]), [w5] "rZ" (w[5]),
++			       [w6] "r" (w[6]), [w7] "rZ" (w[7]));
++}
++
+ static void __meminit __init_deferred_page(unsigned long pfn, int nid)
+ {
+ 	if (early_page_initialised(pfn, nid))
+@@ -781,10 +810,17 @@
+ void __meminit reserve_bootmem_region(phys_addr_t start,
+ 				      phys_addr_t end, int nid)
+ {
+-	unsigned long pfn;
++	unsigned long pfn = PFN_DOWN(start), end_pfn = PFN_UP(end), next;
+ 
+-	for_each_valid_pfn(pfn, PFN_DOWN(start), PFN_UP(end)) {
+-		struct page *page = pfn_to_page(pfn);
++	/* A block is in one zone, and is there as a whole or not at all. */
++	BUILD_BUG_ON(pageblock_nr_pages > PAGES_PER_SUBSECTION);
++	for (; pfn < end_pfn; pfn = next) {
++		struct page *page = pfn_to_page(pfn), *end;
++
++		next = min(pageblock_end_pfn(pfn), end_pfn);
++		if (!pfn_valid(pfn))
++			continue;
++		end = page + (next - pfn);
+ 
+ 		__init_deferred_page(pfn, nid);
+ 
+@@ -794,6 +830,12 @@
+ 		 * access it yet.
+ 		 */
+ 		__SetPageReserved(page);
++
++		if (!early_page_initialised(pfn, nid))
++			copy_page_records(page, end);
++		else
++			while (++page < end)
++				__SetPageReserved(page);
+ 	}
+ }
+ 
+@@ -2047,34 +2089,16 @@
+  * single walk. __init_single_page() marks each page as in use, then
+  * __free_pages_core() and __free_pages_prepare() walk the records twice more to
+  * mark them as free. Here the first record is made by the usual functions and
+- * every other one is a copy of it that points to itself.
+- *
+- * Four pairs in rising order, and nothing read in between: only then does the
+- * Cortex-A53 write whole lines to memory without fetching them first, which
+- * takes 7.2 ms for 30 MB on the RG34XX-SP and is all its memory can do.
+- * Clearing a line first or stnp takes longer (tools/a53/page-records.c).
++ * every other one is a copy of it.
+  */
+ static void __init deferred_init_free_block(struct zone *zone, unsigned long pfn)
+ {
+-	struct page *page = pfn_to_page(pfn), *end = page + MAX_ORDER_NR_PAGES, *p;
+-	unsigned long w[8], i;
+-
+-	BUILD_BUG_ON(!IS_ENABLED(CONFIG_ARM64) || sizeof(*page) != sizeof(w) ||
+-		     offsetof(struct page, lru) != 8);
++	struct page *page = pfn_to_page(pfn);
++	unsigned long i;
+ 
+ 	__init_single_page(page, pfn, zone_idx(zone), zone_to_nid(zone));
+ 	set_page_count(page, 0);
+-	memcpy(w, page, sizeof(w));
+-
+-	for (p = page + 1; p < end; p++)
+-		asm volatile("stp	%[w0], %[lru], [%[p]]\n"
+-			     "stp	%[lru], %x[w3], [%[p], #16]\n"
+-			     "stp	%x[w4], %x[w5], [%[p], #32]\n"
+-			     "stp	%[w6], %x[w7], [%[p], #48]"
+-			     : "=m" (*p)
+-			     : [p] "r" (p), [lru] "r" (&p->lru), [w0] "r" (w[0]),
+-			       [w3] "rZ" (w[3]), [w4] "rZ" (w[4]), [w5] "rZ" (w[5]),
+-			       [w6] "r" (w[6]), [w7] "rZ" (w[7]));
++	copy_page_records(page, page + MAX_ORDER_NR_PAGES);
+ 
+ 	for (i = 0; i < MAX_ORDER_NR_PAGES; i += pageblock_nr_pages)
+ 		init_pageblock_migratetype(page + i, MIGRATE_MOVABLE, false);

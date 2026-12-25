@@ -1,0 +1,2 @@
+# Every change of place or row cuts straight to its end: no wipe, no glide.
+cuts -DLO_WIPE_MS=0U -DLO_PILL_MS=0U

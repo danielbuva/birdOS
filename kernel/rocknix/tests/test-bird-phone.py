@@ -260,6 +260,49 @@ def forms(temporary, program, words, log):
     time.sleep(0.3)
     app.press("b")
     check("B leaves it", app.end() == 1)
+    until(lambda: words()[-1] == "stop")
+    drawn_elsewhere(program, form, words, log)
+
+
+def drawn_elsewhere(program, form, words, log):
+    """"form": no screen. The code comes out as a line, then the answers."""
+    log.write_text("")
+    job = subprocess.Popen([program, "form", str(form)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    word, host, code, kind = job.stdout.readline().split()
+    check("the caller gets the code to draw", word == "page" and len(code) == 8 and kind == "open")
+    conn = http.client.HTTPConnection("127.0.0.1", int(host.split(":")[1]) if ":" in host else 80, timeout=10)
+
+    def call(method, path, body=b"", headers=None):
+        conn.request(method, path, body or None, headers or {})
+        answer = conn.getresponse()
+        return answer.status, answer.read()
+
+    salt = call("GET", "/api/hello")[1].decode()
+    first = key = hashlib.sha256(f"bird-phone 1\n{salt}\n{code}".encode()).digest()
+    for _ in range(20000):
+        key = hashlib.sha256(key + first).digest()
+
+    def post(number, path, body=b""):
+        digest = hashlib.sha256(body).hexdigest()
+        text = f"0123456789abcdef\n{number}\nPOST\n{path}\n{len(body)}\n{digest}"
+        mac = hmac.new(key, text.encode(), hashlib.sha256).hexdigest()[:32]
+        return call("POST", path, body, {"X-Bird": f"0123456789abcdef.{number}.{mac}", "X-Body": digest, "Content-Length": str(len(body))})
+
+    check("the form comes to the phone", post(0, "/api/open") == (200, form.read_bytes()))
+    check("the caller hears of the phone", job.stdout.readline() == "phone\n")
+    answer = b"user\tdani\npass\tx\nwhat\tAll\n"
+    nonce = b"00112233aabbccdd"
+    stream = hmac.new(key, b"secret\n%s\n0" % nonce, hashlib.sha256).digest() + hmac.new(key, b"secret\n%s\n1" % nonce, hashlib.sha256).digest()
+    hidden = nonce + b"." + bytes(a ^ b for a, b in zip(answer, stream)).hex().encode()
+    check("the answer arrives there too", post(1, "/api/answer", hidden) == (200, b"ok"))
+    conn.close()
+    check("and comes out after its line", job.stdout.read().encode() == b"answers\n" + answer and job.wait(20) == 0)
+    check("and Wi-Fi goes", until(lambda: words() == ["start", "stop"]))
+    log.write_text("")
+    job = subprocess.Popen([program, "form", str(form)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    job.stdout.readline()
+    job.stdin.close()
+    check("closing its input ends it", job.wait(20) == 1 and until(lambda: words() == ["start", "stop"]))
 
 
 if __name__ == "__main__":

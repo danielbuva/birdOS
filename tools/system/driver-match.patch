@@ -1,0 +1,61 @@
+Look up a node's "compatible" once for a driver's whole table, not once for each
+of its entries, and leave the letter by letter comparison to entries that have
+the right length and last letter. Same answer for every driver and node.
+--- a/drivers/of/base.c
++++ b/drivers/of/base.c
+@@ -1116,17 +1116,55 @@
+ }
+ EXPORT_SYMBOL(of_find_node_with_property);
+ 
++/*
++ * A driver's entry can only fit a string of the same length, and nearly all
++ * others already differ in the last letter. Leave the full comparison, which
++ * ignores case, to the few that are left.
++ */
++static bool of_entry_may_match(const struct of_device_id *entry,
++			       const char *const *name, const size_t *len,
++			       unsigned int names)
++{
++	const char *compat = entry->compatible;
++	unsigned int i;
++
++	for (i = 0; i < names; i++) {
++		size_t n = len[i];
++
++		if (n && n < sizeof(entry->compatible) && !compat[n] &&
++		    !((compat[n - 1] ^ name[i][n - 1]) & ~0x20))
++			return true;
++	}
++	return false;
++}
++
+ static
+ const struct of_device_id *__of_match_node(const struct of_device_id *matches,
+ 					   const struct device_node *node)
+ {
+ 	const struct of_device_id *best_match = NULL;
++	const struct property *compat;
++	/* Read only below names */
++	const char *name[8] __uninitialized, *cp;
++	size_t len[ARRAY_SIZE(name)] __uninitialized;
++	unsigned int names = 0;
+ 	int score, best_score = 0;
+ 
+ 	if (!matches)
+ 		return NULL;
+ 
++	/* One look for the property and its strings, not one for each entry. */
++	compat = __of_find_property(node, "compatible", NULL);
++	for (cp = of_prop_next_string(compat, NULL); cp && names < ARRAY_SIZE(name);
++	     cp = of_prop_next_string(compat, cp)) {
++		name[names] = cp;
++		len[names++] = strlen(cp);
++	}
++
+ 	for (; matches->name[0] || matches->type[0] || matches->compatible[0]; matches++) {
++		if (!cp && matches->compatible[0] &&
++		    !of_entry_may_match(matches, name, len, names))
++			continue;
+ 		score = __of_device_is_compatible(node, matches->compatible,
+ 						  matches->type, matches->name);
+ 		if (score > best_score) {

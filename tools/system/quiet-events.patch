@@ -1,0 +1,46 @@
+Don't write the text of an event nobody listens to. Before PID 1 opens its
+socket Linux writes about 1,100 of them and throws them away. Whoever listens
+later asks for them through /sys/.../uevent, as bird-dev and udev do, and gets
+the same text (tools/cloud/check-start-code.py).
+--- a/lib/kobject_uevent.c
++++ b/lib/kobject_uevent.c
+@@ -463,6 +463,20 @@
+ 	}
+ }
+ 
++static bool uevent_has_listeners(void)
++{
++	bool found = IS_ENABLED(CONFIG_UEVENT_HELPER) || !IS_ENABLED(CONFIG_NET);
++#ifdef CONFIG_NET
++	struct uevent_sock *ue_sk;
++
++	mutex_lock(&uevent_sock_mutex);
++	list_for_each_entry(ue_sk, &uevent_sock_list, list)
++		found |= netlink_has_listeners(ue_sk->sk, 1);
++	mutex_unlock(&uevent_sock_mutex);
++#endif
++	return found;
++}
++
+ /**
+  * kobject_uevent_env - send an uevent with environmental data
+  *
+@@ -539,6 +553,18 @@
+ 		return 0;
+ 	}
+ 
++	/*
++	 * Before the first program runs nobody can listen, and every device and
++	 * driver of the kernel would still get its text written. Whoever starts
++	 * listening later asks for these events again.
++	 */
++	if (!uevent_has_listeners()) {
++		if (action == KOBJ_ADD)
++			kobj->state_add_uevent_sent = 1;
++		atomic64_inc(&uevent_seqnum);
++		return 0;
++	}
++
+ 	/* environment buffer */
+ 	env = kzalloc_obj(struct kobj_uevent_env);
+ 	if (!env)

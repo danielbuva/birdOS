@@ -22,7 +22,7 @@ sh "$HELPER" --contract final >"$TMP/final.actual"
 grep -Fq "input tester exceeded its binary budget" "$HELPER"
 {
 	printf '%s\n' 'final-launcher-compile\trelease\t--target=aarch64-linux-gnu -mcpu=cortex-a53 -O2 -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -Wno-unused-function -DROM_ROOT="/storage/roms" -DLIVE_STORAGE_ROOT="/storage" -DFAVORITES_PATH="/storage/bird-data/Bird/state/favorites.txt" -DFAVORITES_TEMP="/storage/bird-data/Bird/state/favorites.tmp" -DRECENT_PATH="/storage/bird-data/Bird/state/recent.txt" -DRECENT_TEMP="/storage/bird-data/Bird/state/recent.tmp" -DBIRD_STATIC_BASE_PATH="/flash/bird/launcher-base.xrgb" -DPERSIST_UI_STATE  -c launcher/bird-launcher.c'
-	printf '%s\n' 'final-launcher-link\trelease\t-static --gc-sections --build-id=none -z noexecstack -s -e _start'
+	printf '%s\n' 'final-launcher-link\trelease\t-static -O2 --gc-sections --build-id=none -z noexecstack -s -e _start'
 	printf '%s\n' 'bird-pidwait-compile\trelease\t--target=aarch64-linux-gnu -mcpu=cortex-a53 -Os -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -c launcher/bird-pidwait.c'
 	printf '%s\n' 'bird-fixed-controls-compile\trelease\t--target=aarch64-linux-gnu -mcpu=cortex-a53 -Os -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -I launcher -c kernel/rocknix/stock-root/bird-fixed-controls.c'
 	printf '%s\n' 'bird-mpv-controls-compile\trelease\t--target=aarch64-linux-gnu -mcpu=cortex-a53 -Os -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -I launcher -c kernel/rocknix/stock-root/bird-mpv-controls.c'
@@ -38,7 +38,7 @@ cmp "$TMP/final.expected" "$TMP/final.actual" || \
 sh "$HELPER" --contract early >"$TMP/early.actual"
 {
 	printf '%s\n' 'early-launcher-compile\trelease\t--target=aarch64-linux-gnu -mcpu=cortex-a53 -O2 -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -Wno-unused-function -DROM_ROOT="/storage/roms" -DLIVE_STORAGE_ROOT="/storage" -DFAVORITES_PATH="/storage/bird-data/Bird/state/favorites.txt" -DFAVORITES_TEMP="/storage/bird-data/Bird/state/favorites.tmp" -DRECENT_PATH="/storage/bird-data/Bird/state/recent.txt" -DRECENT_TEMP="/storage/bird-data/Bird/state/recent.tmp" -DHANDOFF_ACTION_PATH="/run/bird/bird-launch-action" -DSTORAGE_ANCHOR_MARKER="/run/bird/bird-storage-anchor-ready" -DSTORAGE_READY_SIGNAL="/run/bird/bird-storage-ready" -DPERSIST_UI_STATE -DDEVICE_WAIT_MS=20000UL   -DBIRD_STATIC_BASE_PATH="/opt/bird/launcher-base.xrgb" -c launcher/bird-launcher.c'
-	printf '%s\n' 'early-launcher-link\trelease\t-static --gc-sections --build-id=none -z noexecstack -s -e _start'
+	printf '%s\n' 'early-launcher-link\trelease\t-static -O2 --gc-sections --build-id=none -z noexecstack -s -e _start'
 } | sed 's/\\t/'"$(printf '\t')"'/g' >"$TMP/early.expected"
 cmp "$TMP/early.expected" "$TMP/early.actual" || \
 	fail 'early command contract changed during extraction'
@@ -64,7 +64,11 @@ cp "$ROOT/launcher/bird-launcher.c" "$ROOT/launcher/catalog.generated.h" \
 	"$ROOT/launcher/bird-device-contract.h" "$ROOT/launcher/theme.generated.h" \
 	"$ROOT/launcher/bird-menu-dim.h" "$ROOT/launcher/bird-battery-policy.h" \
 	"$ROOT/launcher/menu.generated.h" "$ROOT/launcher/bird-menu-tree.h" \
-	"$ROOT/launcher/bird-pictures.h" "$ROOT/apps/scraper/bird-art.h" "$OVERRIDE/"
+	"$ROOT/launcher/bird-pictures.h" "$ROOT/launcher/bird-search.h" "$ROOT/launcher/bird-choices.h" \
+	"$ROOT/launcher/emulators.generated.h" \
+	"$ROOT/launcher/bird-person.h" "$ROOT/launcher/bird-menu-extras.h" "$ROOT/launcher/bird-ahead.h" \
+	"$ROOT/launcher/bird-collections.h" "$ROOT/launcher/bird-quick.h" \
+	"$ROOT/launcher/bird-quick-style.h" "$ROOT/apps/scraper/bird-art.h" "$OVERRIDE/"
 BIRD_LOCAL_LAUNCHER_DIR=$OVERRIDE sh "$HELPER" --contract final \
 	>"$TMP/final.override-contract"
 BIRD_LOCAL_LAUNCHER_DIR=$OVERRIDE sh "$HELPER" --contract early \
@@ -94,7 +98,7 @@ grep -Fq 'final-launcher-compile' "$TMP/profile.contract" &&
 		"$TMP/profile.contract" || fail 'profile launcher contract changed'
 BIRD_REUSE_UBOOT_FRAME=1 sh "$HELPER" --contract early \
 	>"$TMP/reuse.contract"
-grep -Fq -- '-DBIRD_BOOT_FRAME_ASSET_ID=0xfca1176e4247c5b3UL' \
+grep -Fq -- '-DBIRD_BOOT_FRAME_ASSET_ID=0x2e3c6b4839e45bf0UL' \
 	"$TMP/reuse.contract" || fail 'verified frame-reuse contract changed'
 if grep -Fq 'BIRD_STATIC_BASE_PATH' "$TMP/reuse.contract"; then
 	fail 'verified frame-reuse contract retained the early static base'
@@ -118,7 +122,7 @@ done
 mkdir -p "$TMP/legacy" "$TMP/shared"
 
 legacy_link() {
-	"$LLD" -static --gc-sections --build-id=none -z noexecstack -s \
+	"$LLD" -static ${LINK_EXTRA:-} --gc-sections --build-id=none -z noexecstack -s \
 		-e _start -o "$2" "$1"
 }
 
@@ -151,7 +155,7 @@ legacy_launcher() {
 			;;
 	esac
 	"$CLANG" "$@" -c "$ROOT/launcher/bird-launcher.c" -o "$OBJECT"
-	legacy_link "$OBJECT" "$OUTPUT"
+	LINK_EXTRA=-O2 legacy_link "$OBJECT" "$OUTPUT"
 }
 
 legacy_worker() {
@@ -163,6 +167,7 @@ legacy_worker() {
 		bird-card-keys) SOURCE=$ROOT/launcher/bird-card-keys.c; INCLUDE=1 ;;
 		bird-early-fifo) SOURCE=$ROOT/kernel/rocknix/stock-root/bird-early-fifo.c; INCLUDE=0 ;;
 		bird-wait-tf1) SOURCE=$ROOT/kernel/rocknix/stock-root/bird-wait-tf1.c; INCLUDE=0 ;;
+		bird-hand-over) SOURCE=$ROOT/kernel/rocknix/stock-root/bird-hand-over.c; INCLUDE=0 ;;
 		bird-pidwait) SOURCE=$ROOT/launcher/bird-pidwait.c; INCLUDE=0 ;;
 		bird-powerstate) SOURCE=$ROOT/launcher/bird-powerstate.c; INCLUDE=0 ;;
 		bird-fixed-controls)
@@ -216,7 +221,7 @@ for COMPONENT in final-launcher early-launcher; do
 		--output "$TMP/shared/$COMPONENT-profile"
 done
 
-for COMPONENT in bird-early-fifo bird-card-keys bird-wait-tf1 bird-sha256 bird-pidwait bird-powerstate bird-fixed-controls \
+for COMPONENT in bird-early-fifo bird-card-keys bird-wait-tf1 bird-hand-over bird-sha256 bird-pidwait bird-powerstate bird-fixed-controls \
 	bird-mpv-controls bird-input-tester; do
 	legacy_worker "$COMPONENT" "$TMP/legacy/$COMPONENT.o" \
 		"$TMP/legacy/$COMPONENT"

@@ -14,6 +14,7 @@ import argparse
 import collections
 import concurrent.futures
 import json
+import os
 import pathlib
 import re
 import struct
@@ -67,8 +68,16 @@ def pictures(name, work):
     repository = name.replace(" ", "_")
     where = work / repository
     if not where.exists():
-        subprocess.run(["git", "clone", "-q", "--bare", "--depth", "1", "--filter=blob:none",
-                        THUMBNAILS + repository, str(where)], check=True)
+        got = subprocess.run(["git", "clone", "-q", "--bare", "--depth", "1", "--filter=blob:none",
+                              THUMBNAILS + repository, str(where)], stderr=subprocess.PIPE, text=True,
+                             env={**os.environ, "GIT_TERMINAL_PROMPT": "0"})
+        # GitHub asks for a name where there is no such project. Our list names a few
+        # systems (CHIP-8, Uzebox, Mega Duck) that have no pictures yet.
+        if got.returncode and re.search("could not read Username|Repository not found", got.stderr):
+            print(f"no collection: {name}", file=sys.stderr)
+            return b"none", {}
+        if got.returncode:
+            sys.exit(f"picture-index: {name}: {got.stderr.strip()}")
     files, links = {}, {}
     for line in git(where, "ls-tree", "-r", "-z", "HEAD").decode("utf-8", "replace").split("\0"):
         if "\t" not in line:

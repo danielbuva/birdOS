@@ -11,7 +11,7 @@ import tempfile
 import unicorn
 from unicorn import arm64_const as reg
 
-from spl_image import BASE, SIZE, linked
+from spl_image import BASE, linked
 
 PROPER, RECORD, COMPLETE = 0x4a000000, BASE + 0x68, 0x31535042
 
@@ -136,7 +136,7 @@ class Marks:
         boot.uc.mem_write(RECORD, boot.pkg.entry)
         boot.uc.hook_add(unicorn.UC_HOOK_MEM_READ | unicorn.UC_HOOK_MEM_WRITE, self.access,
                          begin=RECORD, end=RECORD + 55)
-        words = struct.unpack(f"<{SIZE // 4}I", boot.pkg.spl)
+        words = struct.unpack(f"<{len(boot.pkg.spl) // 4}I", boot.pkg.spl)
         sites = []
         for i, word in enumerate(words):
             if word & ~31 == 0xd53be020 and words[i - 1] == 0xd5033fdf:
@@ -169,7 +169,7 @@ class Marks:
             self.reads.append(len(b.transfers))
             assert not b.fifo and not b.host[0x38]
             if value == 0:
-                assert b.fail == len(b.transfers)
+                assert b.fail == len(b.transfers) - b.second
                 return
         assert value == self.samples[-1] and value > self.samples[0]
         if slot == 1:
@@ -177,7 +177,7 @@ class Marks:
         elif slot == 2:
             assert b.result is None and b.config == b.real
         elif slot == 3:
-            assert b.result == "done" and b.polls and not b.transfers
+            assert b.result == "done" and (b.polls or b.session) and not b.transfers  # a kept session polls nothing
         elif slot == 5:
             b.cache.finish(False)
 
@@ -186,14 +186,17 @@ class Marks:
         record = struct.unpack("<7Q", b.uc.mem_read(RECORD, 56))
         assert record[0] == self.samples[0]
         expected = [1, 2]
+        reads = list(range(1, len(b.transfers) + 1))
+        if b.second and b.fail:
+            reads.remove(b.fail)        # second-copy: only what arrived is marked, or that nothing did
         if not b.fel and b.transfers:
-            expected += [3] + [4] * len(b.transfers)
+            expected += [3] + [4] * len(reads)
             if b.pc == 0x40000000:
                 expected.append(5)
-                if not b.fail:
+                if not b.fail or b.second:
                     expected.append(6)
         assert self.slots == expected, (self.slots, expected)
-        assert self.reads == list(range(1, len(b.transfers) + 1))
+        assert self.reads == reads
         if 6 in expected:
             assert record == (*self.samples[:4], *self.samples[-2:], COMPLETE), record
         else:

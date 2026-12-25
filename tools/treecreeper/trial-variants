@@ -1,0 +1,2 @@
+leaves-after-apps-ready -DLOOK_ANIMATE_AFTER_APPS
+never-grows -DTC_GROW_MS=0U

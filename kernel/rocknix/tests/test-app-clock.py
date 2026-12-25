@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """The clock app: when things ring, on the screen, over a game and with the lid closed."""
+import errno
 import os
 import pathlib
 import shutil
@@ -126,6 +127,19 @@ class Clock(unittest.TestCase):
         self.assertGreater(self.next("Europe/Berlin", now, 2, 30), now, "02:30 doesn't exist that night")
         self.assertEqual(self.next("Asia/Kolkata", now, 17, 0), now + 1800)
 
+    def test_calendar_keeps_where_weeks_start(self):
+        app = App([str(self.build / "bin/clock"), "calendar"], env=self.env)
+        time.sleep(0.4)
+        first = app.pixels()
+        app.press("right")
+        self.assertNotEqual(app.pixels(), first, "the next month")
+        app.press("a")
+        self.assertEqual(app.pixels(), first, "today again")
+        app.press("y")
+        self.until(lambda: "week\t1" in self.saved(), 2)
+        app.press("b")
+        self.assertEqual(app.end(), 0)
+
     def test_timer_rings_on_screen(self):
         self.data("length\t1")
         app = App([str(self.build / "bin/clock"), "timer"], env=self.env)
@@ -159,8 +173,20 @@ class Clock(unittest.TestCase):
     def test_waits_alone_and_rings_over_a_game(self):
         self.soon()
         (self.run_folder / "osd-target").write_text("kiosk\n")
-        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as osd:
-            osd.bind(b"\0bird-kiosk-osd")
+        try:
+            osd = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+            try:
+                osd.bind(b"\0bird-kiosk-osd")
+            except BaseException:
+                osd.close()
+                raise
+        except OSError as e:
+            if e.errno in (errno.EPERM, errno.EACCES, errno.EAFNOSUPPORT, errno.EPROTONOSUPPORT):
+                why = f"host cannot open the AF_UNIX datagram OSD socket: {e.strerror}"
+                print(f"skip - {why}")
+                self.skipTest(why)
+            raise
+        with osd:
             osd.settimeout(5)
             waiter = self.start(self.build / "bin/clock-wait")
             time.sleep(0.3)
@@ -185,7 +211,8 @@ class Clock(unittest.TestCase):
         self.until(lambda: any(l.startswith("snooze") for l in self.saved()))
         when = int([l for l in self.saved() if l.startswith("snooze")][0].split("\t")[1])
         self.assertAlmostEqual(when - time.time(), 540, delta=3)
-        self.assertIn(f"real {when}\n", (self.home / "waiting").read_text())
+        # The waiter writes this a moment after it saved the alarm.
+        self.until(lambda: f"real {when}\n" in (self.home / "waiting").read_text())
 
     def test_nobody_answers(self):
         self.data("zone\tUTC", f"alarm\t1\t7\t30\t0\t{int(time.time())}", f"snooze\t{int(time.time()) - 1}\t3")

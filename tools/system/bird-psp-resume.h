@@ -15,12 +15,11 @@
 namespace SaveState {
 
 #define BIRD_POINT "bird-resume 1 "
-static std::atomic<bool> birdLoading;   // until then the game is not where it was left
 static bool birdKeep;                   // the point on the card was refused
 static const char *const birdTrying = BIRD_SAVE_RUN "/psp-resume-trying";
 
 static Path BirdPoint() {
-    return (GetSysDirectory(DIRECTORY_SAVESTATE) / "bird") /
+    return GetSysDirectory(DIRECTORY_SAVESTATE) /
         (BirdSlotPrefix(PSP_CoreParameter().fileToStart.ToString()) + "_resume.ppst");
 }
 
@@ -72,7 +71,8 @@ static std::string BirdPending(const std::string &point) {
         if (strncmp(e->d_name, "unsaved-", 8) || !BirdClaimName(e->d_name + 8))
             continue;
         const std::string claim = std::string(BIRD_SAVE_RUN "/") + e->d_name;
-        if ((lstat((claim + "/job").c_str(), &st) && lstat((claim + "/failed").c_str(), &st)) ||
+        if ((lstat((claim + "/job").c_str(), &st) &&
+             (!access((claim + "/superseded").c_str(), F_OK) || lstat((claim + "/failed").c_str(), &st))) ||
             BirdClaimRead(claim + "/0.path", path, sizeof(path)) != (ssize_t)point.size() ||
             memcmp(path, point.data(), point.size()))
             continue;
@@ -114,7 +114,7 @@ bool BirdResume() {
     }
     bird_save_buffer(birdTrying, point.c_str(), point.ToString().size(), false);
     birdLoading = true;
-    Load(from, -1, [fd](Status status, std::string_view message) {
+    Load(from, -1, [fd](Status status, std::string_view message, std::string_view metadata) {
         birdLoading = false;
         birdKeep = status == Status::FAILURE;
         unlink(birdTrying);

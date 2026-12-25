@@ -30,7 +30,7 @@
 #define APP_ADDRESS 40
 #define APP_TEXT 16384
 #define APP_LIST_TEXT 8192
-#define APP_MOST 32
+#define APP_MOST 64 /* apps, and rows: MAX_APPS in generate-launcher-menu.py */
 #define APP_FOOTER 32
 #define APP_FIELDS 12
 
@@ -122,7 +122,8 @@ static bool app_word(const char *s, size_t n)
 static bool app_id_ok(const char *id)
 {
     size_t n = strlen(id);
-    return n >= 2 && n <= APP_ID && app_word(id, n) && strcmp(id, "store");
+    /* store and languages are the menu's addresses for the store's screens. */
+    return n >= 2 && n <= APP_ID && app_word(id, n) && strcmp(id, "store") && strcmp(id, "languages");
 }
 
 /* A plain path below some folder. */
@@ -193,7 +194,7 @@ static bool app_list(char text[APP_LIST_TEXT + 1])
 
 static void app_file(char *path, size_t size, const char *id, unsigned long number)
 {
-    snprintf(path, size, APP_DIR "/%s-%lu.birdapp", id, number);
+    snprintf(path, size, APP_DIR "/%.*s-%lu.birdapp", APP_ID, id, number);
 }
 
 /* An installed app by its id: number and file size as they were checked. */

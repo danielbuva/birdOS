@@ -1,0 +1,214 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+
+// The birdOS converter turns a card with another system into a birdOS card
+// and back. One program, no installation. See docs/CONVERTER.md.
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+)
+
+const usage = `birdOS converter
+
+  bird-converter                      open the window in your browser
+  bird-converter cards                the cards in this computer's readers
+  bird-converter look CARD            what is on a card
+  bird-converter preview [options] CARD IMAGE BACKUP
+  bird-converter convert [options] CARD IMAGE BACKUP
+  bird-converter back [options] CARD BACKUP
+  bird-converter compare CARD BACKUP  every file against the backup
+  bird-converter verify BACKUP
+  bird-converter get [-part NAME] FOLDER   birdOS from its page
+
+CARD is a card image, or on a Mac a card such as disk6. To change a real card,
+use the longer name that "look" prints for it.
+
+  -same SYSTEM,...     the old system used birdOS's emulator for these
+  -folder NAME=SYSTEM  which console an unknown folder is for, - to leave it
+  -sha256 SUM          what the birdOS image must be
+  -keep FILE           back: first save the card as it is now
+  -report FILE         back: then compare every file and write what is the same
+  -drop                back: what was played on birdOS may go
+  -other               back: everything on the card may go, also when it is not from this backup
+`
+
+func main() {
+	if len(os.Args) > 1 {
+		console()
+	}
+	if err := command(os.Args[1:]); err != nil {
+		fmt.Fprintln(os.Stderr, "bird-converter:", err)
+		if e := (cardError{}); errors.As(err, &e) {
+			fmt.Fprintln(os.Stderr, e.detail())
+		}
+		os.Exit(1)
+	}
+}
+
+type pairs map[string]string
+
+func (p pairs) String() string { return "" }
+func (p pairs) Set(s string) error {
+	i := strings.LastIndex(s, "=")
+	if i < 1 {
+		return fmt.Errorf("expected NAME=SYSTEM")
+	}
+	p[s[:i]] = s[i+1:]
+	return nil
+}
+
+func command(args []string) error {
+	if len(args) == 0 {
+		return serve()
+	}
+	if args[0] == "open-disk" { // started by this program itself, see askOpen
+		return openFor(args[1:])
+	}
+	set := flag.NewFlagSet(args[0], flag.ContinueOnError)
+	set.Usage = func() { fmt.Fprint(os.Stderr, usage) }
+	job := Job{Answers: Answers{Folders: map[string]string{}, Cores: map[string]bool{}}}
+	same := set.String("same", "", "")
+	set.Var(pairs(job.Answers.Folders), "folder", "")
+	set.StringVar(&job.SHA256, "sha256", "", "")
+	keep := set.String("keep", "", "")
+	report := set.String("report", "", "")
+	part := set.String("part", "", "")
+	drop := set.Bool("drop", false, "")
+	other := set.Bool("other", false, "")
+	if err := set.Parse(args[1:]); err != nil {
+		return err
+	}
+	for _, s := range strings.Split(*same, ",") {
+		if s != "" {
+			job.Answers.Cores[s] = true
+		}
+	}
+	need, known := map[string]int{"cards": 0, "look": 1, "preview": 3, "convert": 3, "back": 2, "compare": 2, "verify": 1, "get": 1}[args[0]]
+	if !known || set.NArg() != need {
+		set.Usage()
+		return fmt.Errorf("don't know what to do")
+	}
+	stage, began, bytes := "", time.Now(), int64(0)
+	over := func() {
+		if t := time.Since(began); stage != "" {
+			fmt.Fprintf(os.Stderr, "%s: %s in %.0f s, %.0f MB/s\n", stage, human(bytes), t.Seconds(), float64(bytes)/1e6/t.Seconds())
+		}
+	}
+	defer func() { over() }()
+	say := func(name string) Progress {
+		start := time.Now()
+		return func(done, all int64) error {
+			if name != stage {
+				over()
+				stage, began = name, start
+			}
+			bytes = done
+			return nil
+		}
+	}
+	print := func(v any) error {
+		out := json.NewEncoder(os.Stdout)
+		out.SetIndent("", " ")
+		out.SetEscapeHTML(false)
+		return out.Encode(v)
+	}
+	switch args[0] {
+	case "cards":
+		all, err := disks()
+		if err != nil {
+			return err
+		}
+		for _, d := range all {
+			why := d.refuse(testImages)
+			if why != "" {
+				why = ", " + why
+			}
+			fmt.Printf("%s  %s  %s %q%s\n", d.Name, human(d.Size), d.Media, d.Volumes, why)
+		}
+		return nil
+	case "look":
+		card, err := openCard(set.Arg(0), false)
+		if err != nil {
+			return err
+		}
+		defer card.Close()
+		c, err := look(card, card.Size())
+		if err != nil {
+			return err
+		}
+		fmt.Printf("%s, %s, %s in use\n", detect(c), human(c.Size), human(total(c.Used)))
+		if c.Table != "" {
+			fmt.Println(c.Table)
+		}
+		for _, v := range c.Volumes {
+			fmt.Printf("%d %s %q %s, %d files %s\n", v.Number, v.Kind, v.Label, human(v.Span.Len), len(v.Files), v.Bad)
+		}
+		if id, half := whose(card, card.Size()); half {
+			fmt.Printf("Half converted. The backup is %s\n", id)
+		}
+		if d, ok := card.(*deviceCard); ok {
+			name, err := d.code()
+			if err != nil {
+				return err
+			}
+			fmt.Printf("To change this card, call it %s\n", name)
+		}
+		return nil
+	case "back":
+		lose := loseNothing
+		if *other {
+			lose = loseAny
+		} else if *drop {
+			lose = loseBird
+		}
+		return goBack(set.Arg(0), set.Arg(1), *keep, *report, lose, say)
+	case "compare":
+		card, err := openCard(set.Arg(0), false)
+		if err != nil {
+			return err
+		}
+		defer card.Close()
+		return compareWith(card, set.Arg(1), set.Arg(1)+".compare.txt", say)
+	case "get":
+		o, err := offered()
+		if err != nil {
+			return err
+		}
+		var needs []Need
+		for _, p := range strings.Split(*part, ",") {
+			needs = append(needs, Need{Part: p})
+		}
+		name, err := getImage(o, o.parts(needs), set.Arg(0), nil)
+		if err == nil {
+			fmt.Println(name)
+		}
+		return err
+	case "verify":
+		b, err := openBackup(set.Arg(0))
+		if err != nil {
+			return err
+		}
+		defer b.Close()
+		return b.verify(nil, say("verify"))
+	}
+	job.Card, job.Image, job.Backup = set.Arg(0), set.Arg(1), filepath.Clean(set.Arg(2))
+	if args[0] == "preview" {
+		p, err := job.preview()
+		if err != nil {
+			return err
+		}
+		return print(p)
+	}
+	plan, err := job.run(say)
+	if err != nil {
+		return err
+	}
+	return print(plan)
+}

@@ -5,9 +5,9 @@ the handheld (**Manage > Software > Applications**) or by copying one file to th
 (dani, 2026-12-23).
 
 State: **format 1 is a draft to build against. No app and no key is in any build, and nothing is published.**
-The tool that makes packages works on a computer. The handheld's side is on main after build 16: adding,
+The tool that makes packages works on a computer. The handheld's side is in build 17 (on A since 2026-12-24): adding,
 updating, removing, starting, the hooks and the store's screen. It is tested on a computer with real packages and
-in an ARM guest with the real start-up, on no unit. What is firm and what may still move: [the list](#what-may-still-change).
+in an ARM guest with the real start-up, not yet run on a unit. What is firm and what may still move: [the list](#what-may-still-change).
 
 **The store is switched off until dani says so.** Its row in `launcher/menu.tsv` is `later`, so the menu has no
 Applications page. No build holds `apps.pubs`, so it would refuse every package. Switching it on takes the apps key
@@ -45,13 +45,18 @@ beside the build's (`apps.pub`, see `tools/system/release.sh`) and `open	app:sto
 3. Check and pack it with [app.py](../tools/apps/app.py). A throwaway key will do:
 
    ```sh
-   openssl genrsa -out test.key 2048
+   openssl genrsa -out test.key 3072
    python3 -B tools/apps/app.py check clock/
    python3 -B tools/apps/app.py pack clock/ test.key clock-1.birdapp
    ```
 
 Recipes live in `apps/<id>/` on main: `app.tsv` and a `build.sh OUT` that fills the folder above.
 `app.py build ID KEY FOLDER` does all of it in one go. No built file goes into Git.
+
+**The whole store in one command:** `tools/apps/release.sh KEY FOLDER` builds and signs every app that
+[list.tsv](../tools/apps/list.tsv) offers and writes `apps.tsv`. It needs Docker and a connection, nothing of the
+system's build, and publishes nothing. All compilers are in [one pinned container](../tools/apps/toolbox/Dockerfile).
+An app that `list.tsv` holds back says why there. The browser's engine has a build of its own.
 
 ## Ours, or from upstream
 
@@ -87,13 +92,15 @@ installs into `$1`. Wrappers and our own files stay in `apps/<id>/`.
 | `row PAGE LABEL [WORD]` | A menu row, up to 8. `PAGE` is the id of a page or list in [menu.tsv](../launcher/menu.tsv), such as `tools`, `listen` or `create.music`. `WORD` (`a-z0-9-`, with the id at most 39 characters) becomes the program's first argument |
 | `needs sound` | Audio is up, with the saved volume, before the program starts |
 | `needs wifi` | The store says so. The app turns it on [for its own job](#wi-fi), and it is off again after the app |
+| `needs player` | The app uses the player (`mpv`) when the card has it, and starts either way |
 | `needs part NAME` | An [optional part](CHOICES.md) of birdOS, mounted first |
 | `folder PATH` | A folder of the person's under `MEDIA/` or `ROMS/`, made if missing. For example `folder CREATE/Kerf` is `MEDIA/CREATE/Kerf`. Inside `CREATE`, `LISTEN`, `READ`, `WATCH` or `ROMS`, or `PHOTOS`, which no media page lists |
-| `opens PATH` | Files below this media folder, one of the app's own, open in the app instead of the plain player, from every page, Recent and Favorites. The file's full path, such as `/storage/media/LISTEN/Radio/name.m3u`, is then the first argument. If two apps claim a folder, the first in the alphabet gets it |
+| `opens PATH` | Files below this media folder, one of the app's own, open in the app instead of the plain player, from every page, Recent and Favorites. The file's full path, such as `/storage/media/LISTEN/Radio/name.m3u`, is then the first argument. If two apps claim a folder, the first in the alphabet gets it. A music player with a folder of its own in Listen may claim all of `LISTEN` ([Warbler Deck](../apps/warbler/README.md)) |
 | `library` | The app can add games or media. When it did, it makes the file named by `BIRD_CHANGED` (`: >"$BIRD_CHANGED"`), and the lists are read again before the menu comes back. That costs about half a second, so don't make it when nothing changed |
 | `get GROUP LABEL FILE SIZE SHA256 URL` | A big download that isn't in the package. [Extra files](#extra-files) |
 | `job WORD`, `pick TEXT` | For [several apps that do the same](#ours-or-from-upstream): what they have in common, and in up to 60 characters when to take this one |
 | `on ...`, `use NAME` | [Hooks](#hooks) |
+| `menu 1` | This is a [theme](FRONTENDS.md#choosing-one-and-keeping-it): a whole menu for the start. It has one row, on `manage.appearance.themes`, and needs a second signature |
 
 An unknown line refuses the app, so an old birdOS never runs half of a newer format.
 Labels and names use the menu's letters: `A-Z 0-9 space ! % & ' ( ) * , . / : > ? -`.
@@ -169,7 +176,7 @@ download goes on where it stopped. For adding without Wi-Fi, the same file can l
 ### Wi-Fi
 
 An app never talks to NetworkManager itself. It runs [`bird-phone`](TRANSFER.md#wi-fi-for-a-job), an idle
-file of birdOS (host-tested, in the build recipe after build 16):
+file of birdOS (host-tested, in build 17):
 
 - `bird-phone online` joins the saved network, prints `ready ADDRESS open|locked` and keeps Wi-Fi on until its input closes or
   its parent dies. Exit 69: no Wi-Fi on this card. 75: couldn't connect. 78: no saved network yet.
@@ -190,6 +197,7 @@ Nothing of an app runs unless a person opened it. The exceptions are these, and 
 | `on waiting FILE PROGRAM` | While `HOME/FILE` exists and the app itself can't run: after the start, after the app was left, and while standby holds the app. No time limit, one per app. It should sleep on a kernel timer. SIGTERM ends it before the app opens or goes on. Games, the lid and standby neither freeze nor end it |
 | Stay awake | Not lines but locks (`flock`) that end with the app. Shared on `/run/bird/stay-on`: standby works, but the handheld doesn't switch itself off after 15 minutes. On `/run/bird/stay-awake`: closing the lid only darkens the screen. bird-standby's half belongs to the clock and radio threads |
 | `use play-log` | While an app with this line is installed, birdOS writes one short line for each session, and apps read those lines when they are opened. No app runs beside a game. The playtime thread owns the recorder and its file, which stays when the app goes |
+| `use battery-log` | While an app with this line is installed, birdOS writes one short line when the battery percent or charging changes, and at sleep and wake. The [battery app](../apps/battery/README.md) reads them when it is opened. Nothing wakes for it |
 
 All but `on wifi` run at idle priority for CPU and card. They start with the same variables as the app and no output kept.
 They work through `bird-scope hook start|online|after-game ADDRESS|waiting|wifi`, which returns when all of them have ended (at once for
@@ -219,11 +227,28 @@ end	4
   app is removed, that line waits, as for a missing game. Apps under Manage are in neither, like settings.
 - App rows stand after the page's own rows, in file order. On Listen, Read and Watch they come first, before the albums. A page birdOS doesn't have becomes the
   nearest one above it, or Tools. Never Quit or the home tiles. A page may have more than nine rows.
-- At most 8 KB, 32 rows and 32 apps.
+- At most 8 KB, 64 rows and 64 apps. Themes count too, one row each.
 - A on a row writes the address and a newline to `/run/bird/bird-launch-request` and leaves with action 23. The supervisor
   runs `bird-scope app REQUEST`. The store is a fixed row with the address `store`, so no app may have that id.
 
 The menu's half: [Rows of installed apps](MENU.md#rows-of-installed-apps).
+
+### What an installed app costs
+
+For File sharing and Scraper, which a person can add on the page. Measured on a computer on 2026-12-25, not on a
+handheld ([M3](HANDHELD_CHECKS.md) and A4 are owed):
+
+| When | Without apps | With both |
+| --- | --- | --- |
+| Before the first picture of a start | Nothing | Nothing |
+| The menu reads the list, behind the first picture, and before the picture when a game ends | One failed open, 4,000 instructions | 18,000 instructions. 202,000 with the list as the page writes it, padded to 8 KB |
+| A game is started | One failed open | One read of the list: 12 us on the computer, 138 with the padded one |
+| Once a start, well after the menu | One lookup | `bird-scope hook start` looks for hooks. These two have none |
+| Memory while closed | 0 | 8 KB in the menu |
+| Memory while open | | File sharing 2.6 MB. Scraper up to 52 MB with 5,700 pictures ([test](SCRAPER.md)) |
+| Card | 0 | File sharing 0.13 MB, Scraper 7 MB, and the box art it fetches |
+
+The first change in the store, or an update that carries looks, writes the list anew without the padding.
 
 ## On the card
 
@@ -244,8 +269,12 @@ name decides whether it is there.
 | The list is written again | A torn list is made again from the packages. The newest whole one wins |
 | The old package is removed | Both are there until the store is opened again |
 
+**Removing** goes the other way: its programs end, its extra files and (if asked) settings go, then the package, then the list. After a cut
+the app is still there, and removing it again finishes. Nothing stays behind without a row that can delete it.
+
 **When birdOS itself updates**, apps stay. They are outside the build's folder, so installing, going
-back and repairing never touch them.
+back and repairing never touch them. Only a menu look is replaced by the one
+[made for the new build](ONE_BUILD_UPDATE.md#looks-and-languages-that-come-along). Looks that aren't on the card are never added.
 
 ## The file
 
@@ -268,8 +297,15 @@ list, and no app can replace a file of birdOS. Apps need a signature of their ow
 than birdOS.
 
 **Decided (dani, 2026-12-23):** a separate **apps key**, with a spare, whose public halves are carried in the signed
-build. A stolen apps key could sign a bad app but never a birdOS, and the next build drops it. Until then
-the real key is made, shortly before the first app release and only when dani says so, everything uses throwaway test keys, and no build trusts any.
+build. A stolen apps key could sign a bad app but never a birdOS, and the next build drops it.
+
+**Made on 2026-12-25 (dani's OK):** the real key and its spare, RSA 3072. [apps.pub](../tools/apps/apps.pub) holds both
+public halves, release first. A build for other people gets that file in its keys folder. The private halves are only on
+dani's Mac, in `~/birdos-keys/apps`, without a passphrase. dani keeps a copy of the spare in another place. Nothing is
+signed with them until dani says so.
+
+**Decided (dani, 2026-12-24):** builds for our own units, from build 20 on, trust one **test apps key**. It lies beside the test
+signing key (`apps.pem`, `apps.pub`), its private half only on the Mac. `release.sh` refuses it in a build for other people.
 
 ## The store
 

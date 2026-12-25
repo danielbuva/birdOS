@@ -1,0 +1,184 @@
+Loading screens as fast as the processor can: RetroArch's half. PARKED, no build uses it.
+
+bird-loads.h has the idea: while a core says that the game waits for its disc, and there is
+no new sound, picture or button, time runs ahead. It goes back to the usual speed inside
+the run that brings the first of them, so nothing of it is lost. pcsx-loads.patch is the
+PlayStation core's half. After bird-order.patch, with bird-loads.h beside runloop.c.
+State 2026-12-24: compiles on x86, never run. Owed: a disc program that loads, shows and
+sounds, a run with the menu, pause and fast-forward in it, a real game on A.
+
+diff --git a/audio/audio_driver.c b/audio/audio_driver.c
+index 25857f1..420c3b5 100644
+--- a/audio/audio_driver.c
++++ b/audio/audio_driver.c
+@@ -31,6 +31,7 @@
+ #endif
+ 
+ #include "audio_driver.h"
++#include "../bird-loads.h"
+ 
+ #include <retro_assert.h>
+ #include <string/stdstring.h>
+@@ -1174,6 +1175,9 @@ size_t audio_driver_sample_batch(const int16_t *data, size_t frames)
+    if ((audio_st->flags & AUDIO_FLAG_SUSPENDED) || (frames < 1))
+       return frames;
+ 
++   bird_loads_sound(&bird_loads, data, frames);
++   if (bird_loads.ahead && bird_loads.heard)
++      bird_loads_speed(false);
+    runloop_flags                  = runloop_get_flags();
+    flush_audio                    = !((runloop_flags & RUNLOOP_FLAG_PAUSED)
+             || !(audio_st->flags & AUDIO_FLAG_ACTIVE)
+diff --git a/gfx/video_driver.c b/gfx/video_driver.c
+index 7961069..828b1ab 100644
+--- a/gfx/video_driver.c
++++ b/gfx/video_driver.c
+@@ -32,6 +32,7 @@
+ #include "../config.def.h"
+ 
+ #include "video_driver.h"
++#include "../bird-loads.h"
+ #include "video_filter.h"
+ #include "video_display_server.h"
+ 
+@@ -4431,6 +4432,11 @@ void video_driver_frame(const void *data, unsigned width,
+     * producer here, so there's no race for them to lose. */
+    video_driver_cached_frame_publish(data, width, height, pitch);
+ 
++   bird_loads_picture(&bird_loads, data, data != RETRO_HW_FRAME_BUFFER_VALID,
++         width * (video_driver_pix_fmt == RETRO_PIXEL_FORMAT_XRGB8888 ? 4 : 2), height, pitch);
++   if (bird_loads.ahead && bird_loads.seen)
++      bird_loads_speed(false);
++
+    if (
+             video_st->scaler_ptr
+          && data
+diff --git a/input/input_driver.c b/input/input_driver.c
+index 91a07b3..3423904 100644
+--- a/input/input_driver.c
++++ b/input/input_driver.c
+@@ -36,6 +36,7 @@
+ #endif
+ 
+ #include "input_driver.h"
++#include "../bird-loads.h"
+ #include "input_keymaps.h"
+ #include "input_remapping.h"
+ #include "input_osk.h"
+@@ -7639,6 +7640,8 @@ int16_t input_driver_state_wrapper(unsigned port, unsigned device,
+ 
+    /* Read input state */
+    result = input_state_internal(input_st, settings, port, device, idx, id);
++   if (device == RETRO_DEVICE_JOYPAD)
++      bird_loads_button(&bird_loads, port << 8 | id, result);
+ 
+    /* Register any analog stick input requests for
+     * this 'virtual' (core) port */
+diff --git a/runloop.c b/runloop.c
+index 9571244..953d6b4 100644
+--- a/runloop.c
++++ b/runloop.c
+@@ -109,6 +109,7 @@
+ #include "config.def.h"
+ 
+ #include "runtime_file.h"
++#include "bird-loads.h"
+ #include "runloop.h"
+ #include "camera/camera_driver.h"
+ #include "location_driver.h"
+@@ -1365,6 +1366,8 @@ static void core_performance_counter_stop(struct retro_perf_counter *perf)
+ }
+ 
+ 
++struct bird_loads bird_loads;
++
+ bool runloop_environment_cb(unsigned cmd, void *data)
+ {
+    unsigned p;
+@@ -1391,6 +1394,11 @@ bool runloop_environment_cb(unsigned cmd, void *data)
+ 
+       return true;
+    }
++   if (cmd == BIRD_ENVIRONMENT_LOADING)
++   {
++      bird_loads_told(&bird_loads, *(const bool*)data);
++      return true;
++   }
+ 
+    switch (cmd)
+    {
+@@ -4144,6 +4152,8 @@ void runloop_event_deinit_core(void)
+       RARCH_LOG("[Core] Unloading core...\n");
+       runloop_st->current_core.retro_deinit();
+    }
++   bird_loads_speed(false);
++   memset(&bird_loads, 0, sizeof(bird_loads));
+ 
+    /* retro_deinit() may call
+     * RETRO_ENVIRONMENT_SET_FASTFORWARDING_OVERRIDE
+@@ -7007,6 +7017,8 @@ static enum runloop_state_enum runloop_check_state(
+       if (check2 && !netplay_allow_timeskip)
+          check2 = false;
+ #endif
++      if (check2)
++         bird_loads_speed(false);
+ 
+       if (check2)
+       {
+@@ -7501,6 +7513,9 @@ int runloop_iterate(void)
+    bsv_movie_dequeue_next(input_st);
+ #endif
+ 
++   if (bird_loads.ahead && core_paused)
++      bird_loads_speed(false);
++
+    /* Tick deferred shader compilation (one pass per frame) */
+    video_driver_shader_deferred_tick();
+ 
+@@ -8379,6 +8394,37 @@ void core_reset(void)
+    bird_history_clear();
+ }
+ 
++/* At once, also in the middle of a run: the first sound and the first picture after a
++ * load go out like any other. The user's own fast-forward stays in charge. */
++void bird_loads_speed(bool ahead)
++{
++   runloop_state_t *runloop_st    = &runloop_state;
++   input_driver_state_t *input_st = input_state_get_ptr();
++   settings_t *settings           = config_get_ptr();
++   if (ahead == bird_loads.ahead
++         || (ahead && (runloop_st->flags & (RUNLOOP_FLAG_FASTMOTION | RUNLOOP_FLAG_SLOWMOTION))))
++      return;
++#ifdef HAVE_NETWORKING
++   if (ahead && netplay_driver_ctl(RARCH_NETPLAY_CTL_IS_ENABLED, NULL))
++      return;
++#endif
++   bird_loads.ahead = ahead;
++   if (ahead)
++   {
++      runloop_st->flags |= RUNLOOP_FLAG_FASTMOTION;
++      input_st->flags   |= INP_FLAG_NONBLOCKING;
++   }
++   else
++   {
++      bird_loads.calm    = 0;
++      runloop_st->flags &= ~RUNLOOP_FLAG_FASTMOTION;
++      input_st->flags   &= ~INP_FLAG_NONBLOCKING;
++   }
++   runloop_set_frame_limit(&video_state_get_ptr()->av_info, ahead ? 0.0f
++         : runloop_get_fastforward_ratio(settings, &runloop_st->fastmotion_override.current));
++   driver_set_nonblock_state();
++}
++
+ void core_run(void)
+ {
+    runloop_state_t *runloop_st = &runloop_state;
+@@ -8411,6 +8457,8 @@ void core_run(void)
+       current_core->flags &= ~RETRO_CORE_FLAG_INPUT_POLLED;
+ 
+    current_core->retro_run();
++   if (bird_loads.wait || bird_loads.calm)
++      bird_loads_speed(bird_loads_calm(&bird_loads));
+ 
+ #ifdef HAVE_GAME_AI
+    {

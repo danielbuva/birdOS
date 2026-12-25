@@ -4,6 +4,7 @@ import importlib
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import struct
 import subprocess
@@ -11,6 +12,7 @@ import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
 import offline as u
@@ -18,7 +20,7 @@ import rescue
 
 fixtures = importlib.import_module("test-offline-build")
 put = importlib.import_module("test-offline").put
-DONE, REFUSED, BROKEN, CUT = 0, 1, 2, 91
+DONE, REFUSED, BROKEN, NO_FILE, CUT = 0, 1, 2, 3, 91
 
 
 def build_host(public, work):
@@ -65,7 +67,7 @@ class Rescue(fixtures.BuildFixture):
 
     def damage(self):
         """Every class of file: missing, short, same-size wrong, torn metadata."""
-        (self.boot/"KERNEL").unlink()
+        (self.boot/"KERNEL").unlink(missing_ok=True)
         (self.boot/"bird/supervisor.sh").write_bytes(b"")
         (self.runtime/u.SYSTEM).write_bytes(b"xx")
         (self.boot/".complete").write_bytes(b"0"*64)
@@ -233,6 +235,9 @@ class Rescue(fixtures.BuildFixture):
         for body in (json.dumps(good).encode(), u.encode(good)+b"\n", u.encode(good)[:-1]):
             signed(body)
             self.refused("unsupported build description")
+        for name in ("model", "layout"):
+            signed(u.encode({**good, "contract": {k: v for k, v in good["contract"].items() if k != name}}))
+            self.refused("unsupported build description")
 
     def test_never_turns_one_variant_into_another(self):
         other = self.root/"variant"
@@ -265,7 +270,7 @@ class Rescue(fixtures.BuildFixture):
             f.seek(1080)
             f.write(b"\0\0")
             f.flush()
-            self.refused("damaged settings image")
+            self.refused("settings image damaged")
             f.seek(1080)
             f.write(b"\x53\xef")
         put(self.flash, u.SELECTOR, (self.boot/u.SELECTOR).read_bytes().replace(b"v1", b"v9"))
@@ -323,6 +328,26 @@ class Rescue(fixtures.BuildFixture):
         u.accept_build(self.flash, self.data, self.pub)
         self.assertEqual(self.run_tool("offered"), 1)
 
+    def sign_again(self, folder, prefix="", **changes):
+        body = folder/(prefix+"build.json")
+        body.write_bytes(u.encode({**json.loads(body.read_bytes()), **changes}))
+        subprocess.run(["openssl", "dgst", "-sha256", "-sign", self.key, "-out", folder/(prefix+"build.sig"), body], check=True)
+
+    def test_the_build_before_had_another_kernel(self):
+        self.sign_again(self.data/"Bird/runtime", "v1.", contract={**u.build_contract(), "kernel": "6.18.2", "state": 0})
+        u.install_build(self.flash, self.data, self.bundle("v2", 2, 1), self.pub)
+        self.assertEqual((self.run_tool("offered"), self.said), (0, "v1"))
+        self.assertEqual(self.run_tool("revert"), DONE, self.log)
+        self.assertEqual(self.active(), "v1")
+        # Never a build for another handheld or another kind of card.
+        for other in (dict(model="anbernic,rg35xx-sp"), dict(layout="bird-layout-v1-B")):
+            u.install_build(self.flash, self.data, self.root/"bundle-v2", self.pub)
+            self.sign_again(self.data/"Bird/runtime", "v1.", contract={**u.build_contract(), **other})
+            self.assertEqual(self.run_tool("offered"), 1)
+            self.assertRaisesRegex(ValueError, "incompatible build description", u.revert_build, self.flash, self.data, self.pub)
+            self.sign_again(self.data/"Bird/runtime", "v1.", contract=u.build_contract())
+            u.revert_build(self.flash, self.data, self.pub)
+
     def active_after_cut(self):
         return u.selected(self.flash/u.SELECTOR)
 
@@ -343,14 +368,15 @@ class Rescue(fixtures.BuildFixture):
         self.assertIn("nothing was damaged", self.log)
         self.assertEqual(self.card(), intact)
         # A held part is repaired even when no longer chosen. A chosen one that
-        # is missing comes with what it needs. An unreadable choice adds nothing.
+        # is missing comes with what it needs. An unreadable choice brings nothing
+        # back that may have been deleted.
         every = ["books", "compat32", "ports"]
         head = b"bird-choices 1\n"
         for choice, held in ((head+b"-books\ncompat32\n-ports\n", every),
                              (head+b"-compat32\nports\n", ["books", "ports"]),
                              (head+b"-compat32\n-ports\n", ["books"]), (head, every),
-                             (head+b"-compat32\n-ports", every), (b"other\n-ports\n", every),
-                             (head+b"-compat32\n-../x\n", every), (None, every)):
+                             (head+b"-compat32\n-ports", ["books"]), (b"other\n-ports\n", ["books"]),
+                             (head+b"-compat32\n-../x\n", ["books"]), (None, ["books"])):
             for extra in packs.iterdir():
                 if extra.name != "books.birdpack":
                     extra.unlink()
@@ -370,6 +396,16 @@ class Rescue(fixtures.BuildFixture):
                 (packs/"books.birdpack").write_bytes(b"rot")
                 u.repair_build(self.flash, self.data, v2, self.pub)
                 self.assertEqual(self.card(), ours)
+        # With the list a part is lost too: the log names it, and the next update asks.
+        put(self.data, u.CHOICES, b"\0"*40)
+        (packs/"books.birdpack").unlink()
+        self.offer_bundle(v2)
+        self.assertEqual(self.run_tool("repair", "v2"), DONE, self.log)
+        self.assertEqual(list(packs.iterdir()), [])
+        self.assertIn("".join(f"unreadable choices, left out: {n}\n" for n in ("books", "compat32", "ports")), self.log)
+        desc = json.loads(u.described(self.data, "v2")[0].read_bytes())
+        self.assertEqual(u.new_packs(self.data, desc, desc), ["books", "compat32", "ports"])
+        put(packs, "books.birdpack", b"rot")
         put(self.data, u.CHOICES, b"bird-choices 1\nbooks\n")
         (packs/"books.birdpack").unlink()
         self.offer_bundle(v2)
@@ -378,7 +414,7 @@ class Rescue(fixtures.BuildFixture):
 
     def test_a_brand_new_part_is_repaired_only_when_chosen_or_held(self):
         v2, packs = self.packed_card(["ports"])
-        (self.data/u.CHOICES).unlink()
+        put(self.data, u.CHOICES, b"bird-choices 1\nbooks\n")
         (packs/"books.birdpack").write_bytes(b"rot")
         self.offer_bundle(v2)
         self.assertEqual(self.run_tool("repair", "v2"), DONE, self.log)
@@ -391,6 +427,56 @@ class Rescue(fixtures.BuildFixture):
         self.assertEqual(self.run_tool("repair", "v2"), DONE, self.log)
         self.assertEqual(sorted(p.stem for p in packs.iterdir()), ["books"])
 
+    def test_more_parts_than_a_word_has_bits(self):
+        """Every emulator is a part, and RetroArch comes only with one that needs it."""
+        needs = {f"core-{n:03}": ["retroarch"] for n in range(100)} | {"retroarch": [], "zz": []}
+        put(self.data, u.CHOICES, "".join(["bird-choices 1\n", *(f"-core-{n:03}\n" for n in range(100))]).encode())
+        with patch.object(fixtures, "NEEDS", needs):
+            v2 = fixtures.Packs.packed(self, "v2", 2, 1)
+        u.install_build(self.flash, self.data, v2, self.pub)
+        u.accept_build(self.flash, self.data, self.pub)
+        self.incoming = self.data/"Bird/incoming/v2"
+        packs = u.paths(self.flash, self.data, "v2")[1]/"packs"
+        self.assertEqual([p.stem for p in packs.iterdir()], ["zz"])
+        for choice, held in ((b"retroarch\n", ["zz"]), (b"core-099\n", ["core-099", "retroarch", "zz"])):
+            put(self.data, u.CHOICES, (self.data/u.CHOICES).read_bytes().replace(b"-"+choice, choice))
+            (packs/"zz.birdpack").write_bytes(b"rot")
+            self.offer_bundle(v2)
+            self.assertEqual(self.run_tool("repair", "v2"), DONE, self.log)
+            self.assertEqual(sorted(p.stem for p in packs.iterdir()), held)
+            u.repair_build(self.flash, self.data, v2, self.pub)
+            self.assertEqual(sorted(p.stem for p in packs.iterdir()), held)
+
+    def test_repairs_every_layout_of_the_emulators(self):
+        """The list names emulators that this build has in SYSTEM: they are no parts of it."""
+        for layout, needs in fixtures.LAYOUTS.items():
+            for choice in ("-core-gb\n-psp\n-retroarch\n", "-arcade\n-core-gb\n-core-snes\n", None):
+                with self.subTest(layout=layout, choice=choice):
+                    self.setUp()
+                    with patch.dict(fixtures.NEEDS, needs, clear=True):
+                        v2 = fixtures.Packs.packed(self, "v2", 2, 1)
+                    put(self.data, u.CHOICES, b"bird-choices 1\n-psp\n")
+                    u.install_build(self.flash, self.data, v2, self.pub)
+                    u.accept_build(self.flash, self.data, self.pub)
+                    self.incoming = self.data/"Bird/incoming/v2"
+                    packs = u.paths(self.flash, self.data, "v2")[1]/"packs"
+                    put(self.data, u.CHOICES, f"bird-choices 1\n{choice}".encode() if choice else b"junk")
+
+                    def damage():
+                        shutil.rmtree(packs)
+                        put(packs, "arcade.birdpack", b"rot")
+                    damage()
+                    self.offer_bundle(v2)
+                    self.assertEqual(self.run_tool("repair", "v2"), DONE, self.log)
+                    ours = self.card()
+                    damage()
+                    u.repair_build(self.flash, self.data, v2, self.pub)
+                    self.assertEqual(self.card(), ours)
+                    held = sorted(p.stem for p in packs.iterdir())
+                    self.assertEqual("retroarch" in held, layout == "parts" and "-arcade" not in (choice or ""))
+                    self.assertEqual("core-snes" in held, choice == "-core-gb\n-psp\n-retroarch\n" and "core-snes" in needs)
+                    self.assertNotIn("core-gb", held)
+
     def test_goes_back_from_a_build_with_parts(self):
         v2, _ = self.packed_card()
         v3 = fixtures.Packs.packed(self, "v3", 3, 2)
@@ -398,6 +484,218 @@ class Rescue(fixtures.BuildFixture):
         self.assertEqual((self.run_tool("offered"), self.said), (0, "v2"))
         self.assertEqual(self.run_tool("revert"), DONE, self.log)
         self.assertEqual(self.active(), "v2")
+
+    def test_a_build_with_files_nobody_knows_yet(self):
+        """What lies beside the kernel is the signed list's to say: the loader's START, or anything later."""
+        def with_more(bundle):
+            desc = json.loads((bundle/"build.json").read_bytes())
+            for name, body in (("START", b"BIRDSTRT"*600), ("START2.BIN", b"y"), ("later/x", b"x")):
+                fixtures.put(bundle/"boot", name, body)
+                desc["boot"][name] = list(u.record(bundle/"boot"/name))
+            (bundle/"build.json").write_bytes(u.encode(desc))
+            (bundle/"build.sig").write_bytes(subprocess.check_output(
+                ["openssl", "dgst", "-sha256", "-sign", self.key], input=u.encode(desc)))
+            return desc
+        def on_card(bundle, name, desc):
+            """As its own updater leaves it: another list of names than ours."""
+            for tree, there in zip(("boot", "runtime"), u.paths(self.flash, self.data, name)):
+                shutil.copytree(bundle/tree, there, dirs_exist_ok=True)
+            for member in u.BUILD_MEMBERS:
+                shutil.copyfile(bundle/member, self.data/"Bird/runtime"/f"{name}.{member}")
+            put_back = (bundle/"boot"/u.SELECTOR).read_bytes()
+            (self.flash/u.SELECTOR).write_bytes(put_back)
+            self.assertEqual(self.active(), name)
+        on_card(self.v1, "v1", with_more(self.v1))
+        whole = self.card()
+        self.damage()
+        (self.boot/"START").write_bytes(b"torn")
+        (self.boot/"START2.BIN").unlink()
+        shutil.rmtree(self.boot/"later")
+        self.offer_bundle()
+        self.assertEqual(self.run_tool("repair", "v1"), DONE, self.log)
+        self.assert_repaired()
+        self.assertEqual(self.card(), whole)
+        # Going back from such a build, and to one: the tool, and the updater of today.
+        v2 = self.bundle("v2", 2, 1)
+        on_card(v2, "v2", with_more(v2))
+        self.assertEqual((self.run_tool("offered"), self.said), (0, "v1"))
+        self.assertEqual(self.run_tool("revert"), DONE, self.log)
+        self.assertEqual(self.active(), "v1")
+        # Today's updater deletes the newer one, files and all.
+        u.accept_build(self.flash, self.data, self.pub)
+        self.assertEqual(u.stored_builds(self.data), ["v1"])
+        self.assertFalse((self.flash/"bird-releases/v2").exists())
+        self.assertEqual(self.card(), whole)
+
+    def test_the_screen_picks_the_start_file(self):
+        """Both ways, at every cut, and never without a clear answer."""
+        self.with_panel2()
+        plain = (self.flash/u.SELECTOR).read_bytes()
+        other = plain.replace(b"/dtb.img", b"/update/panel2.img")
+        before = self.card()
+        original, revised = {"BIRD_RESCUE_SCREEN": "0"}, {"BIRD_RESCUE_SCREEN": "1"}
+        for env in ({}, original):
+            self.assertEqual(self.run_tool("screen", **env), BROKEN if not env else REFUSED, self.log)
+            self.assertEqual(self.card(), before)
+        for want, env in ((other, revised), (plain, original)):
+            old = (self.flash/u.SELECTOR).read_bytes()
+            for cut in range(1, 40):
+                (self.flash/u.SELECTOR).write_bytes(old)
+                status = self.run_tool("screen", BIRD_RESCUE_CUT=str(cut), **env)
+                self.assertIn((self.flash/u.SELECTOR).read_bytes(), (plain, other))
+                self.assertEqual(self.active(), "v1")
+                if status == DONE:
+                    break
+                self.assertEqual(status, CUT, self.log)
+            self.assertGreater(cut, 3)
+            self.assertEqual((self.flash/u.SELECTOR).read_bytes(), want)
+            self.assertEqual(self.run_tool("screen", **env), REFUSED, self.log)
+        # A tree that would not start is never chosen.
+        (self.boot/u.PANEL2_TREE).write_bytes(b"rot")
+        self.assertEqual(self.run_tool("screen", **revised), BROKEN)
+        self.assertIn("damaged: "+u.PANEL2_TREE, self.log)
+        self.assertEqual((self.flash/u.SELECTOR).read_bytes(), plain)
+
+    def test_a_build_with_one_tree_has_nothing_to_choose(self):
+        self.refused("", "screen", BIRD_RESCUE_SCREEN="1")
+
+    def test_repair_and_going_back_keep_the_screen(self):
+        self.with_panel2()
+        self.assertEqual(self.run_tool("screen", BIRD_RESCUE_SCREEN="1"), DONE, self.log)
+        chosen = (self.flash/u.SELECTOR).read_bytes()
+        (self.boot/"KERNEL").write_bytes(b"rot")
+        self.offer_bundle()
+        self.assertEqual(self.run_tool("repair", "v1"), DONE, self.log)
+        self.assertEqual((self.flash/u.SELECTOR).read_bytes(), chosen)
+        # A torn start file says nothing, so the repair asks the screen.
+        for answer, want in (("1", chosen), ("0", (self.boot/u.SELECTOR).read_bytes()),
+                             ("-1", (self.boot/u.SELECTOR).read_bytes()), ("1", chosen)):
+            (self.flash/u.SELECTOR).write_bytes(b"torn")
+            self.offer_bundle()
+            self.assertEqual(self.run_tool("repair", "v1", BIRD_RESCUE_SCREEN=answer), DONE, self.log)
+            self.assertEqual((self.flash/u.SELECTOR).read_bytes(), want)
+        # The update keeps it, and so does going back.
+        v2 = self.bundle("v2", 2, 1, panel2=True)
+        u.install_build(self.flash, self.data, v2, self.pub)
+        self.assertEqual(u.start_file(self.flash), u.PANEL2)
+        self.assertEqual(self.run_tool("revert"), DONE, self.log)
+        self.assertEqual((self.flash/u.SELECTOR).read_bytes(), chosen)
+
+    def test_never_back_to_a_build_that_stays_dark(self):
+        v2 = self.bundle("v2", 2, 1, panel2=True)
+        u.install_build(self.flash, self.data, v2, self.pub)
+        self.assertEqual(self.run_tool("screen", BIRD_RESCUE_SCREEN="1"), DONE, self.log)
+        self.refused("does not support this screen", "revert")
+
+    def update_file(self, bundle=None, name="birdOS-v1-build1.birdupdate", folder="."):
+        """What handheld.pack writes, minus its check for the updater's own files."""
+        path = self.data/folder/name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.unlink(missing_ok=True)
+        bundle = bundle or self.v1
+        with zipfile.ZipFile(path, "x", zipfile.ZIP_STORED) as archive:
+            for file in sorted(p for p in bundle.rglob("*") if p.is_file()):
+                with archive.open(zipfile.ZipInfo(file.relative_to(bundle).as_posix()), "w", force_zip64=True) as out:
+                    out.write(file.read_bytes())
+        return path
+
+    def from_file(self, **env):
+        return self.run_tool("file", "v1", **env)
+
+    def test_repairs_from_the_update_file(self):
+        """The same card as from a bundle, wherever the file lies, and the file stays."""
+        self.damage()
+        self.offer_bundle()
+        self.assertEqual(self.run_tool("repair", "v1"), DONE, self.log)
+        want = self.card()
+        for name, folder in (("birdOS-v1-build1.birdupdate", "."), ("X.BIRDUPDATE", "."), ("1.birdupdate", "Bird/update")):
+            path = self.update_file(name=name, folder=folder)
+            packed = path.read_bytes()
+            self.damage()
+            self.assertEqual((self.from_file(), self.said == "0"), (DONE, False), self.log)
+            self.assertEqual(path.read_bytes(), packed)
+            self.assertEqual((self.from_file(), self.said), (DONE, "0"), self.log)
+            self.assertIn("nothing was damaged", self.log)
+            path.unlink()
+            self.assertEqual({k: v for k, v in self.card().items() if k != "data/Bird/update"}, want)
+
+    def test_a_repair_from_the_file_interrupted_at_every_change(self):
+        self.update_file()
+        cuts = 0
+        for cut in range(1, 400):
+            self.damage()
+            status = self.from_file(BIRD_RESCUE_CUT=str(cut))
+            if status == DONE:
+                break
+            self.assertEqual(status, CUT, self.log)
+            cuts += 1
+            self.assertEqual(self.from_file(), DONE, f"cut {cut}: {self.log}")
+            self.assert_repaired()
+        self.assertEqual(status, DONE)
+        self.assertGreater(cuts, 20)
+
+    def test_an_update_file_that_can_not_repair(self):
+        frame = self.root/"frame"
+        def no(status, reason):
+            before = self.card()
+            frame.unlink(missing_ok=True)
+            self.assertEqual(self.from_file(BIRD_RESCUE_FRAME=str(frame)), status, self.log)
+            self.assertIn(reason, self.log)
+            self.assertEqual(self.card(), before)
+            self.assertEqual(frame.stat().st_size, 720*480*4)  # It says what to do.
+        self.damage()
+        no(NO_FILE, "")
+        self.update_file(name="._v1.birdupdate")  # macOS's companion
+        self.update_file(name="v1.zip")
+        no(NO_FILE, "")
+        other = self.update_file(self.bundle("v2", 2, 1), "v2.birdupdate")
+        no(REFUSED, "another version")
+        # Also one of a form that this tool can't read. Copying it again would not help.
+        later = shutil.copytree(self.root/"bundle-v2", self.root/"later")
+        self.sign_again(later, start=dict(needs=2))
+        self.update_file(later, "v2.birdupdate")
+        no(REFUSED, "another version")
+        # A copy that stopped, or rotted anywhere: never half a repair.
+        good = self.update_file()
+        body = good.read_bytes()
+        other.unlink()
+        for part in (body[:0], body[:21], body[:len(body)//2], body[:-1], body+b"x"):
+            good.write_bytes(part)
+            no(REFUSED, "the update file is damaged")
+        directory = struct.unpack("<I", body[-6:-2])[0]
+        places = [m.start()+at for m in re.finditer(b"PK\1\2", body[directory:]) for at in (0, 8, 10, 20, 24, 28, 30, 42, 46)]
+        for at in [directory+p for p in places] + [len(body)-22, len(body)-10, len(body)-6]:
+            rot = bytearray(body)
+            rot[at] ^= 0x41
+            good.write_bytes(rot)
+            self.damage()
+            status = self.from_file()
+            self.assertIn(status, (DONE, REFUSED), f"byte {at}: {self.log}")
+            if status == DONE:
+                self.assert_repaired()
+        kernel = (self.v1/"boot/KERNEL").read_bytes()
+        rot = bytearray(body)
+        rot[body.index(kernel)] ^= 1
+        good.write_bytes(rot)
+        self.damage()
+        no(REFUSED, "the update file is damaged")
+        # Another build under the same name is not a repair of this one.
+        good.write_bytes(body)
+        self.assertEqual(self.from_file(), DONE, self.log)
+
+    def test_repairs_from_the_file_after_a_real_pack(self):
+        """handheld.pack itself, and a file with more members than the build."""
+        import handheld
+        with patch.object(handheld, "parts", lambda: ()), patch.object(handheld, "ALONG_LIST", "none"):
+            put(self.v1, "boot/update/trust.pubs", b"x")
+            try:
+                handheld.pack(self.v1, self.data/"real.birdupdate")
+            finally:
+                (self.v1/"boot/update/trust.pubs").unlink()
+                (self.v1/"boot/update").rmdir()
+        self.damage()
+        self.assertEqual(self.from_file(), DONE, self.log)
+        self.assert_repaired()
 
     def test_buttons(self):
         event = lambda kind, code, value: struct.pack("<qqHHi", 0, 0, kind, code, value)
@@ -413,6 +711,22 @@ class Rescue(fixtures.BuildFixture):
         self.assertEqual(frame.stat().st_size, 720*480*4)
         pixels = set(memoryview(frame.read_bytes()).cast("I"))
         self.assertEqual(pixels, {0x102040, 0xffffff})
+
+    def test_every_reason_fits_the_screen(self):
+        """A longer one loses its end, and a sign the font lacks is a gap."""
+        source = (rescue.ROOT/"launcher/bird-rescue.c").read_text()
+        calls = re.findall(r"\b(?:refuse|broken)\((?!const)(.*?)\);", source, re.S)
+        # The ones that hand on what a function answered.
+        calls += re.findall(r"^static const char \*(?:load|other_variant)\(.*?^}", source, re.S | re.M)
+        self.assertEqual({re.match(r"\w+|", c)[0] for c in calls}, {"", "why", "update", "static"})
+        reasons = {text for call in calls for text in re.findall(r'"([^"]*)"', call) if " " in text}
+        self.assertGreater(len(reasons), 30)
+        lines = {text for call in re.findall(r"\b(?:screen|ask|switch_to_target|draw)\((.*?)\);", source, re.S)
+                 for text in re.findall(r'"([^"]*)"', call)}
+        self.assertIn("TO REPAIR THE SYSTEM", lines)
+        for text in lines | {r.rstrip(": ") for r in reasons}:
+            self.assertLessEqual(len(text), 40, text)
+            self.assertRegex(text.upper(), r"^[A-Z0-9 ./?_-]+$")
 
 
 TOOLS = {name: path for name, tool in (("CLANG", "clang"), ("LLD", "ld.lld"), ("READELF", "llvm-readelf"))
@@ -431,9 +745,10 @@ class Package(unittest.TestCase):
                 subprocess.run(["openssl", "pkey", "-in", root/name, "-pubout", "-out", root/(name+".pub")], check=True)
                 if name != "ok":
                     self.assertRaises(ValueError, rescue.header, root/(name+".pub"))
-            subprocess.run(["openssl", "genrsa", "-out", root/"spare", "3072"], check=True, capture_output=True)
-            subprocess.run(["openssl", "pkey", "-in", root/"spare", "-pubout", "-out", root/"spare.pub"], check=True)
-            (root/"ok.pub").write_bytes((root/"ok.pub").read_bytes() + (root/"spare.pub").read_bytes())
+            for name in ("spare", "retiring"):  # Three, as the first build with new keys has.
+                subprocess.run(["openssl", "genrsa", "-out", root/name, "3072"], check=True, capture_output=True)
+                subprocess.run(["openssl", "pkey", "-in", root/name, "-pubout", "-out", root/(name+".pub")], check=True)
+                (root/"ok.pub").write_bytes((root/"ok.pub").read_bytes() + (root/(name+".pub")).read_bytes())
             card, overlay, rows = root/"card", root/"overlay", []
             card.mkdir()
             overlay.mkdir()
@@ -441,7 +756,9 @@ class Package(unittest.TestCase):
             rescue.install(root/"ok.pub", root/"work", card, overlay, rows)
             size, sha = u.record(card/"bird-rescue")
             self.assertEqual(rows, [["file", "bird-rescue", "755", str(size), sha]])
-            self.assertLess(size, 32768)
+            # Only here is a limit, against growing unseen. No ordinary start reads the tool: card
+            # mode copies it from BIRD into RAM after L2+R2, and BIRD has megabytes to spare.
+            self.assertLessEqual(size, 45056)
             script = (overlay/"bird-card-mode.sh").read_text()
             self.assertIn(f"\nRESCUE_SHA={sha}\n", script)
             subprocess.run(["sh", "-n", overlay/"bird-card-mode.sh"], check=True)

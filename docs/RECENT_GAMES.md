@@ -1,14 +1,15 @@
 # Recent
 
-The root **Recent**, or **Menu** from anywhere, lists what was opened last, newest first:
+The root **Recent** lists what was opened last, newest first:
 games, songs, books, films and apps such as PortMaster. A opens one, a game where it was
-left. Menu or B closes the list again, on the row it was opened from. dani asked for it on
+left. B closes the list again, on the row it was opened from. The Menu button led here until
+2026-12-24 and now opens the [quick panel](MENU.md#the-quick-panel). dani asked for the list on
 2026-12-22, after PaperPlane's list, with both the showing and the number set on the
 handheld, and widened it from games to everything on 2026-12-23.
 
 - Opening something again moves it to the front. It is never there twice.
 - Moving through menus and changing settings are not activity.
-- An empty list is not shown: the root is quiet and Menu does nothing.
+- An empty list is not shown: the root is quiet.
 
 State: in the source, host-tested, on no unit. Check [B21](HANDHELD_CHECKS.md).
 
@@ -28,6 +29,9 @@ Songs, films and books go on where mpv and KOReader remember them.
 
 Coming back from something opened here returns to the list, with it first.
 
+[Menu held and Select tapped](GAME_SWITCH.md) walks the games of this list from inside a game (a
+trial, off).
+
 ## The setting
 
 **Manage > Content > RECENT LIST** changes it in place: 9, 18, 36, OFF.
@@ -37,7 +41,7 @@ Coming back from something opened here returns to the list, with it first.
 | In the file | Meaning |
 | --- | --- |
 | no file, or anything else | 9 |
-| `0` | Hidden. Menu does nothing |
+| `0` | Hidden |
 | `1` to `36` | How many things show |
 | above 36, two digits | 36 |
 
@@ -59,10 +63,10 @@ Coming back from something opened here returns to the list, with it first.
 | --- | --- | --- |
 | Starting a game | Create a temp file, two writes, close, rename | Open, one write, close |
 | Starting the newest game again | The same five | Nothing |
-| Pressing Menu | Nothing happened | One redraw, no file |
-| Menu after a game | | No read: the list travels in the return record under `/run` |
-| Menu after a start or a tool | | Two reads behind the menu, after input and Favorites |
-| Menu after a start, hidden | | One read |
+| Opening it | Nothing to open | One redraw, no file |
+| Recent after a game | | No read: the list travels in the return record under `/run` |
+| Recent after a start or a tool | | Two reads behind the menu, after input and Favorites |
+| A start, hidden | | One read |
 | Resting | | No wakeup |
 
 Operations, counted by the host test. Times are for B21. The menu program grows
@@ -110,6 +114,22 @@ first (so a game that hangs is not opened twice), selects the game in its list a
 [pending launch](../ACTIVE_PATH.md). It goes the way of any other A press. A game that is gone, or any button pressed or held during the
 start, means the menu. Without a note this is one failed open after the menu is usable. After the game the menu is on its row.
 
+**RESUME GAME: LAST** opens the last game at every start, also after quitting to the menu and an ordinary
+shutdown (dani, 2026-12-25). With a note the start is as above. Without one, the menu takes the newest game in
+this log, passing over songs, films, books and apps. A DS or DOS game or a port starts from its title screen,
+as A on its row would. The menu comes up instead with a button pressed or held, a locked menu, any player but
+the first, RECENT LIST off, an empty battery without a charger, or a newest game that the card no longer has.
+`Bird/state/resume-game` holds `always` (ON is no file or anything else, OFF is `off`).
+
+A game that freezes the handheld is not opened twice: before it opens a game by itself under LAST, the menu
+writes `Bird/state/resume-tried`, and the next menu that follows a game or a tool removes it. A start that finds
+it stays in the menu, and so does every start until a game has been left for the menu. So a hard power cut
+during play also means one trip through the menu. Cost: ON and OFF gain one failed open after the menu is
+usable. LAST adds one read of the log and one small synced write before the game starts, not before the menu.
+
+State: on `main`, host-tested, in no build, on no unit. The menu still shows before the game; starting on the
+game's last picture instead is designed and not built.
+
 Manage > Hardware > Sleep holds the choices, [plain rows](MENU.md): RESUME GAME, OFF AFTER (5 minutes to 4 hours, for
 menu and game alike; no "never", because an empty battery saves nothing) and AUTO SLEEP. It counts
 from the moment the menu dims with one timer, not on a cable, and wakes the menu no more often than before.
@@ -122,17 +142,59 @@ the file for off, so an off chosen there has to be chosen again if a release bui
 
 One-second hold, automatic sleep and the return at start are how [MinUI](https://github.com/ProClifo/MinUI-Auto) works. The code is ours.
 
-**On a handheld**, after build 16, on B and with a copy of a save:
+**On a handheld**, on build 17 or later (A), with a copy of a save:
 
 - **H1** Tap Power in a Game Boy Advance game: dark at once, a second tap brings it back. Same time to a lit screen as before.
 - **H2** Hold it until 1 second after dark, let go. Time until the light goes out. Start: the menu shows, then the game where it was. Film it for the time.
 - **H3** The same in a big Nintendo 64 or Dreamcast game: the save must finish well inside the 6 seconds in which someone may still hold the button. Hold 5 seconds on purpose.
 - **H4** Hold any button while it starts: it stays in the menu, and the next start does too. A port and DOS: saved as they are, then the menu.
 - **H5** Auto sleep 5 minutes on battery: no flash of light before it sleeps, a press wakes it on the same row. On a cable it stays awake. A development build nobody changed shows AUTO SLEEP: OFF.
+- **H7** RESUME GAME: LAST. Play a Game Boy game, quit to the menu, shut down, start: the game opens. Hold a button
+  while starting: the menu. Play a DS game last: its title screen. Film one start for the time to a playable game.
+- **H6** OFF AFTER 5 minutes, on battery: close the lid on a Game Boy Advance game. The light stays for 5 minutes, then goes out, and Power starts it back into the game. The same once from the menu. Set it to 1 HOUR and close the lid for 20 minutes: opening it brings the game back at once. Set it back to 15.
+
+## The last picture
+
+[bird-picture.h](../tools/system/bird-picture.h): the save
+writer behind the menu keeps the last game's thumbnail pixels as `Bird/state/resume-picture` (RGB565, at most
+320x240), after the state and its PNG are on the card. Off unless the card has `Bird/dev/resume-picture`. Only the
+first player, with the menu unlocked. It names the state it was made with, its size and date. The conversion is host-tested. RetroArch with the
+patch compiles for x86 and passes `check-handover.py` with the switch off and on (gambatte, 160x144 picture written);
+it is in no build and has not run on a handheld.
+
+## A start without the menu
+
+**In no build.** The menu program does this only when compiled with `-DBIRD_STRAIGHT`
+([bird-straight.h](../launcher/bird-straight.h)); without it the program is byte for byte as before. It costs the early
+menu 2.5 KB, so turning it on needs the size limit raised.
+
+- **The word.** With `Bird/dev/resume-picture`, bird-standby writes it just before it asks for the power off, and clears it if that fails, when a game was left
+  for the next start or RESUME GAME is LAST. It is [0x07000100](MENU.md#the-first-picture): half fixed, half from the release name.
+  Quit > Shutdown from the menu doesn't write it.
+- **The start.** The menu program clears the word first, and shows the menu if that fails. So one word gives one
+  black start at most. It also shows the menu for another release's word, during a new build's try (0x0700011c), and
+  after a start the loader counted as unfinished.
+- **Black.** The menu is drawn into memory, not onto the screen. `/run/bird/bird-black-ready` is written and
+  `black_frame_visible` logged, never `bird-first-frame-ready`. So the supervisor takes it for no drawn menu; it
+  runs the game all the same, and judges health by the next menu that draws.
+- **The end of black.** A button: the menu, and the game is dropped. No card after 1.0 s: the menu (the game still
+  opens from it when the card comes, as today). No game to open, or it can't be started: the menu. Otherwise the
+  picture, or the game's name without one, and the hand-over.
+- **After the hand-over** no program of ours listens, so a button can't cancel the game any more. If the game never
+  draws, the picture stays until its program ends and the menu starts again. There is no second time limit in the
+  menu program, which has ended by then: if applications never got ready, the picture would stay, as the menu
+  would after any press that early. A limit belongs to whoever starts the game.
+- **The early first game** ([bird-first.h](../tools/system/bird-first.h), off) takes a black start's game too: it
+  accepts the empty `bird-black-ready` where it wants the empty first-frame mark.
+
+Both sides use the clock's `nvmem` file. The word lasted over an ordinary restart on A, written from the running system.
+Not checked anywhere but the computer: opening the file this early and its cost, the word lasting over a switch-off, and how the
+picture's size sits against the game's own.
 
 ## PSP games go on too
 
-In the source for the build after 16, tested with the whole PPSSPP on a computer, on no unit.
+Build 17 has the code but never uses it: PPSSPP's environment ends before `BIRD_SAVE_WRITER=1`, so it neither keeps
+nor opens a point. The fix is tested with the whole PPSSPP on a computer and comes with build 19.
 
 Leaving a PSP game, by the buttons or by Exit in its own menu, copies its state to RAM. The
 [writer behind the menu](RETURN_PATH.md#saving-behind-the-menu) compresses it to `<game>_resume.ppst` beside the slots.
@@ -146,6 +208,10 @@ A point is used only when it fits, and one that doesn't is never deleted:
 - **One that can't be read** (damaged, or from another PPSSPP) costs one restart of the game, once. One that took PPSSPP
   down is not tried a second time.
 - The refused point moves to the last slot if that is free, else to `<game>_kept.ppst`.
+- **Up to build 20 the first PSP game on a card keeps no point,** nor does the first after one of nine lines was changed
+  in PPSSPP's own settings: the game started through the old script, which has no writer. Seen on C with 20 (2026-12-25),
+  in-game saves were whole. Since then the quick start puts the settings right itself. A card whose `system.cfg` sets
+  options for the PSP by hand still goes through the script.
 - No point is made without room in RAM, in network play, in hardcore achievements, or before the game runs. The one
   before stays.
 
@@ -153,7 +219,7 @@ The code is [bird-psp-resume.h](../tools/system/bird-psp-resume.h) and [bird-psp
 [check-psp-resume.py](../tools/cloud/check-psp-resume.py) plays a disc of our own through all of it and kills the writer
 60 times. The state is 40 MB in RAM and 0.7 MB on the card for that disc. A real game leaves more.
 
-**On a handheld**, after build 16, with a copy of the saves:
+**On a handheld**, on build 17 or later, with a copy of the saves:
 
 - **PR1** Leave and start a small and a large PSP game ten times each, with this and with the build before, ABBA: seconds from the
   buttons to the menu, and from A to the game. Leaving must not get slower: the copy costs time, but PPSSPP no longer

@@ -23,11 +23,10 @@ usage:
   build-bird-local-binary.sh --build COMPONENT --object PATH --output PATH
 
 COMPONENT is one of:
-  final-launcher early-launcher bird-pidwait bird-powerstate
-  bird-fixed-controls bird-mpv-controls mpv-position bird-input-tester
-  bird-early-fifo bird-early-init bird-wait-tf1 bird-sha256 bird-release-verify bird-release-verify-source bird-card-keys bird-fat-check
+  final-launcher early-launcher goodbye (in no build) bird-pidwait bird-powerstate
+  bird-fixed-controls bird-mpv-controls mpv-position bird-input-tester bird-click
+  bird-early-fifo bird-early-init bird-wait-tf1 bird-hand-over bird-sha256 bird-release-verify bird-release-verify-source bird-card-keys bird-fat-check
   bird-grow
-  bird-panel
   bird-rescue (needs BIRD_RESCUE_TRUST_DIR, see provision/rescue.py)
 EOF
 }
@@ -101,14 +100,14 @@ case "${BIRD_REUSE_UBOOT_FRAME:-0}" in
 		EARLY_STATIC_BASE_FLAGS='-DBIRD_STATIC_BASE_PATH="/opt/bird/launcher-base.xrgb"'
 		;;
 	1)
-		BOOT_FRAME_REUSE_FLAGS='-DBIRD_REUSE_UBOOT_FRAME -DBIRD_BOOT_FRAME_MANIFEST_VERIFIED -DBIRD_BOOT_FRAME_VISIBLE_HASH_A=0x849df1c7262d2e3eUL -DBIRD_BOOT_FRAME_VISIBLE_HASH_B=0x754469f5749caa71UL -DBIRD_BOOT_FRAME_ASSET_ID=0xfca1176e4247c5b3UL'
+		BOOT_FRAME_REUSE_FLAGS='-DBIRD_REUSE_UBOOT_FRAME -DBIRD_BOOT_FRAME_MANIFEST_VERIFIED -DBIRD_BOOT_FRAME_VISIBLE_HASH_A=0x29699fd5579acf60UL -DBIRD_BOOT_FRAME_VISIBLE_HASH_B=0xc4c85b93a6b6cc01UL -DBIRD_BOOT_FRAME_ASSET_ID=0x2e3c6b4839e45bf0UL'
 		;;
 	*) fail 'invalid BIRD_REUSE_UBOOT_FRAME mode' ;;
 esac
 
 FINAL_LAUNCHER_COMPILE="--target=aarch64-linux-gnu -mcpu=cortex-a53 -O2 -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -Wno-unused-function -DROM_ROOT=\"/storage/roms\" -DLIVE_STORAGE_ROOT=\"/storage\" -DFAVORITES_PATH=\"/storage/bird-data/Bird/state/favorites.txt\" -DFAVORITES_TEMP=\"/storage/bird-data/Bird/state/favorites.tmp\" -DRECENT_PATH=\"/storage/bird-data/Bird/state/recent.txt\" -DRECENT_TEMP=\"/storage/bird-data/Bird/state/recent.tmp\" -DBIRD_STATIC_BASE_PATH=\"/flash/bird/launcher-base.xrgb\" -DPERSIST_UI_STATE ${LAUNCHER_PROFILE_FLAGS:-}${LAUNCHER_THEME_FLAGS:+ $LAUNCHER_THEME_FLAGS} -c launcher/$LAUNCHER_SOURCE"
 EARLY_LAUNCHER_COMPILE="--target=aarch64-linux-gnu -mcpu=cortex-a53 -O2 -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror -Wno-unused-function -DROM_ROOT=\"/storage/roms\" -DLIVE_STORAGE_ROOT=\"/storage\" -DFAVORITES_PATH=\"/storage/bird-data/Bird/state/favorites.txt\" -DFAVORITES_TEMP=\"/storage/bird-data/Bird/state/favorites.tmp\" -DRECENT_PATH=\"/storage/bird-data/Bird/state/recent.txt\" -DRECENT_TEMP=\"/storage/bird-data/Bird/state/recent.tmp\" -DHANDOFF_ACTION_PATH=\"/run/bird/bird-launch-action\" -DSTORAGE_ANCHOR_MARKER=\"/run/bird/bird-storage-anchor-ready\" -DSTORAGE_READY_SIGNAL=\"/run/bird/bird-storage-ready\" -DPERSIST_UI_STATE -DDEVICE_WAIT_MS=20000UL ${LAUNCHER_PROFILE_FLAGS:-}${LAUNCHER_THEME_FLAGS:+ $LAUNCHER_THEME_FLAGS} ${BOOT_FRAME_REUSE_FLAGS:-} ${EARLY_STATIC_BASE_FLAGS:-}${CART_BOOT_FLAG:+ $CART_BOOT_FLAG} -c launcher/$LAUNCHER_SOURCE"
-LAUNCHER_LINK='-static --gc-sections --build-id=none -z noexecstack -s -e _start'
+LAUNCHER_LINK='-static -O2 --gc-sections --build-id=none -z noexecstack -s -e _start'
 SMALL_COMPILE='--target=aarch64-linux-gnu -mcpu=cortex-a53 -Os -ffreestanding -ffunction-sections -fdata-sections -fno-builtin -fno-stack-protector -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror'
 SMALL_LINK='-static --gc-sections --build-id=none -z noexecstack -s -e _start'
 MPV_COMPILE='--target=aarch64-linux-gnu -mcpu=cortex-a53 -Os -ffreestanding -fPIC -fstack-protector-strong -fno-unwind-tables -fno-asynchronous-unwind-tables -fno-ident -fvisibility=hidden -nostdlib -Wall -Wextra -Werror'
@@ -145,6 +144,16 @@ print_contract() {
 	esac
 }
 
+# The launcher limits below count for the compiler of our builds, LLVM 22. Others
+# write larger code from the same source (2026-12-25: clang 21 2.0 KB, clang 18
+# 4.3 KB), which never reaches a card, so a test with one gets that much room.
+other_compiler_bytes() {
+	case "$("$CLANG" --version 2>/dev/null)" in
+		*'clang version 22.'*) echo 0 ;;
+		*) echo 4600 ;;
+	esac
+}
+
 validate_binary() {
 	OUTPUT_PATH=$1
 	STATIC_ERROR=$2
@@ -176,6 +185,7 @@ compile_launcher() {
 			set -- "$@" '-DBIRD_STATIC_BASE_PATH="/flash/bird/launcher-base.xrgb"' \
 				-DPERSIST_UI_STATE
 			;;
+		goodbye) set -- "$@" -DBIRD_GOODBYE ;;
 		early-launcher)
 			set -- "$@" '-DHANDOFF_ACTION_PATH="/run/bird/bird-launch-action"' \
 				'-DSTORAGE_ANCHOR_MARKER="/run/bird/bird-storage-anchor-ready"' \
@@ -198,27 +208,39 @@ compile_launcher() {
 			1)
 				set -- "$@" -DBIRD_REUSE_UBOOT_FRAME \
 					-DBIRD_BOOT_FRAME_MANIFEST_VERIFIED \
-					-DBIRD_BOOT_FRAME_VISIBLE_HASH_A=0x849df1c7262d2e3eUL \
-					-DBIRD_BOOT_FRAME_VISIBLE_HASH_B=0x754469f5749caa71UL \
-					-DBIRD_BOOT_FRAME_ASSET_ID=0xfca1176e4247c5b3UL
+					-DBIRD_BOOT_FRAME_VISIBLE_HASH_A=0x29699fd5579acf60UL \
+					-DBIRD_BOOT_FRAME_VISIBLE_HASH_B=0xc4c85b93a6b6cc01UL \
+					-DBIRD_BOOT_FRAME_ASSET_ID=0x2e3c6b4839e45bf0UL
 				;;
 		esac
 	fi
 	[ -f "$LAUNCHER_DIR/$LAUNCHER_SOURCE" ] && \
 		[ ! -L "$LAUNCHER_DIR/$LAUNCHER_SOURCE" ] || \
 		fail 'Bird local launcher source is missing, unsafe, or symlinked'
+	# Only a private local launcher may carry a card's library.
+	[ "$LAUNCHER_DIR" != "$ROOT/launcher" ] || sh "$ROOT/tools/check-catalog.sh" || exit 1
 	"$CLANG" "$@" -c "$LAUNCHER_DIR/$LAUNCHER_SOURCE" -o "$OBJECT_PATH"
-	"$LLD" -static --gc-sections --build-id=none -z noexecstack -s \
+	# -O2 here only merges strings that end alike.
+	"$LLD" -static -O2 --gc-sections --build-id=none -z noexecstack -s \
 		-e _start -o "$OUTPUT_PATH" "$OBJECT_PATH"
 	chmod 0755 "$OUTPUT_PATH"
 	case "$VARIANT" in
+		goodbye)
+			validate_binary "$OUTPUT_PATH" 'goodbye is not static AArch64' \
+				'goodbye unexpectedly has an interpreter'
+			;;
 		final-launcher)
 			validate_binary "$OUTPUT_PATH" 'launcher is not static AArch64' \
 				'launcher unexpectedly has an interpreter'
 			# +10 KB: card catalogue loader and the runtime catalogue view.
 			# +8 KB: rows of installed apps.
 			# +13 KB: game pictures.
-			MAX_BYTES=632000
+			# +2 KB: the second card's row.
+			# +12 KB: search, emulator choices, profiles, sounds, screensaver,
+			# clips and collections, rarely run code compiled small.
+			# +1.3 KB: room for 64 rows of apps and themes, zeros.
+			# +4 KB: the quick panel.
+			MAX_BYTES=$((648800 + $(other_compiler_bytes)))
 			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=678000
 			# +16 KB: the cartridge shelf (pack validation, carousel, labels).
 			[ -z "$CART_THEME_FLAG" ] || MAX_BYTES=$((MAX_BYTES + 16000))
@@ -231,7 +253,15 @@ compile_launcher() {
 			# +10 KB: card catalogue loader and the runtime catalogue view.
 			# +8 KB: rows of installed apps.
 			# +13 KB: game pictures.
-			MAX_BYTES=637000
+			# +7 KB: the same features. This one is read before the first
+			# picture and is the menu until the first game: 11 KB more
+			# compressed than build 19's, about 0.5 ms of card reading.
+			# +1.3 KB: 64 rows of apps and themes, zeros that pack to nothing.
+			# +0.2 KB: the Emulators row.
+			# +4 KB: the quick panel. All that came after build 20 is 6.4 KB,
+			# 3.4 KB compressed, an estimated 0.15 ms of card reading.
+			# +0.7 KB: RESUME GAME: LAST.
+			MAX_BYTES=$((648200 + $(other_compiler_bytes)))
 			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=688000
 			[ -z "$CART_THEME_FLAG" ] || MAX_BYTES=$((MAX_BYTES + 16000))
 			[ "$(file_bytes "$OUTPUT_PATH")" -le "$MAX_BYTES" ] || \
@@ -246,7 +276,7 @@ compile_worker() {
 	OUTPUT_PATH=$3
 	INCLUDE_LAUNCHER=0
 	case "$COMPONENT" in
-		bird-early-fifo|bird-early-init|bird-wait-tf1)
+		bird-early-fifo|bird-early-init|bird-wait-tf1|bird-hand-over|bird-click)
 			SOURCE_PATH=$ROOT/kernel/rocknix/stock-root/$COMPONENT.c
 			STATIC_ERROR='early boot helper is not static AArch64'
 			INTERP_ERROR='early boot helper unexpectedly has an interpreter'
@@ -299,11 +329,6 @@ compile_worker() {
 			STATIC_ERROR='first-start grow tool is not static AArch64'
 			INTERP_ERROR='first-start grow tool unexpectedly has an interpreter'
 			;;
-		bird-panel)
-			SOURCE_PATH=$ROOT/launcher/bird-panel.c
-			STATIC_ERROR='panel check is not static AArch64'
-			INTERP_ERROR='panel check unexpectedly has an interpreter'
-			;;
 		bird-rescue)
 			SOURCE_PATH=$ROOT/launcher/bird-rescue.c
 			INCLUDE_LAUNCHER=1
@@ -342,7 +367,8 @@ compile_worker() {
 	chmod 0755 "$OUTPUT_PATH"
 	validate_binary "$OUTPUT_PATH" "$STATIC_ERROR" "$INTERP_ERROR"
 	if [ "$COMPONENT" = bird-input-tester ]; then
-		[ "$(file_bytes "$OUTPUT_PATH")" -le 40960 ] || \
+		# +5 KB: the screens' other languages. +6 KB: naming a collection.
+		[ "$(file_bytes "$OUTPUT_PATH")" -le 52224 ] || \
 			fail 'input tester exceeded its binary budget'
 	fi
 }
@@ -371,7 +397,7 @@ esac
 
 case "$COMPONENT" in
 	mpv-position) ;;
-	final-launcher|early-launcher|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-early-fifo|bird-early-init|bird-wait-tf1|bird-sha256|bird-release-verify|bird-release-verify-source|bird-card-keys|bird-fat-check|bird-grow|bird-panel|bird-rescue) ;;
+	final-launcher|early-launcher|goodbye|bird-pidwait|bird-powerstate|bird-fixed-controls|bird-mpv-controls|bird-input-tester|bird-click|bird-early-fifo|bird-early-init|bird-wait-tf1|bird-hand-over|bird-sha256|bird-release-verify|bird-release-verify-source|bird-card-keys|bird-fat-check|bird-grow|bird-rescue) ;;
 	*) fail "unknown Bird local binary component: $COMPONENT" ;;
 esac
 [ -n "$OBJECT" ] && [ -n "$OUTPUT" ] || fail 'empty object or output path'
@@ -382,7 +408,7 @@ esac
 [ -x "$READELF" ] || fail 'LLVM readelf missing'
 
 case "$COMPONENT" in
-	final-launcher|early-launcher) compile_launcher "$COMPONENT" "$OBJECT" "$OUTPUT" ;;
+	final-launcher|early-launcher|goodbye) compile_launcher "$COMPONENT" "$OBJECT" "$OUTPUT" ;;
 	mpv-position)
 		# Existing MPV and libavutil exports supply the client and MD5
 		# symbols. No host sysroot, SONAME dependency or interpreter.

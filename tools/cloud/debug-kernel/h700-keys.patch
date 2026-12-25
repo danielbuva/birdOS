@@ -1,0 +1,82 @@
+On top of h700-qemu.patch: with H700_KEYS=1 the PA buttons press, bounce and
+release, and raise their interrupt. Without it the board is unchanged.
+
+--- a/hw/arm/h700.c	2026-12-24 03:27:32.447108930 +0000
++++ b/hw/arm/h700.c	2026-12-24 03:27:32.448490004 +0000
+@@ -213,6 +213,40 @@
+     timer_mod(tcon_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + 16666667);
+ }
+ 
++/* debug-checks only: press and release the PA buttons, with bounces */
++static uint32_t pa_held;
++static QEMUTimer *key_timer;
++static unsigned key_step;
++#define PA_CTL 0x300b210
++#define PA_STA 0x300b214
++static void pa_irq(void)
++{
++    qemu_set_irq(spi_in[51], !!(REG(PA_STA) & REG(PA_CTL)));
++}
++static void key_tick(void *o)
++{
++    uint32_t en = REG(PA_CTL);
++    int64_t wait = 4 * 1000 * 1000;
++    if (en) {
++        unsigned n = 0, pin = (key_step / 6) * 5 % 32;
++        while (n++ < 32 && !(en >> pin & 1)) pin = (pin + 1) % 32;
++        /* press, bounce up, down, hold, release, rest */
++        switch (key_step % 6) {
++        case 0: pa_held |= 1u << pin; wait = 150 * 1000; break;
++        case 1: pa_held &= ~(1u << pin); wait = 100 * 1000; break;
++        case 2: pa_held |= 1u << pin; wait = 20 * 1000 * 1000; break;
++        case 4: pa_held &= ~(1u << pin); wait = 20 * 1000 * 1000; break;
++        default: break;
++        }
++        if (key_step % 6 != 3 && key_step % 6 != 5) {
++            REG(PA_STA) |= 1u << pin;
++            pa_irq();
++        }
++        key_step++;
++    }
++    timer_mod(key_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + wait);
++}
++
+ static uint64_t rd(void *o, hwaddr off, unsigned size)
+ {
+     uint64_t a = RBASE + off;
+@@ -228,6 +262,7 @@
+     case 0x300b0a0: case 0x300b0c4: case 0x300b0e8: case 0x300b10c:
+         w = 0xffffffff;
+         if ((a & ~3ULL) == 0x300b0c4) w &= ~(1u << 6);
++        if ((a & ~3ULL) == 0x300b010) w &= ~pa_held;
+         break;
+     case PI_DAT: w = pan_read(); break;
+     /* IOMMU self-clearing bits */
+@@ -337,6 +372,16 @@
+     uint32_t *w = &regs[off >> 2];
+ 
+     if (size == 4) {
++        if (a == PA_STA) {
++            *w &= ~v;
++            pa_irq();
++            return;
++        }
++        if (a == PA_CTL) {
++            *w = v;
++            pa_irq();
++            return;
++        }
+         if (a == 0x5070038) {               /* GPADC data irq status, W1C */
+             *w &= ~v;
+             if (!*w) qemu_irq_lower(spi_in[0x12]);
+@@ -442,6 +487,10 @@
+     memory_region_init_io(io, NULL, &reg_ops, NULL, "h700-regs", RSIZE);
+     memory_region_add_subregion_overlap(sys, RBASE, io, -10);
+     adc_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, adc_done, NULL);
++    if (getenv("H700_KEYS")) {
++        key_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, key_tick, NULL);
++        key_tick(NULL);
++    }
+     memory_region_add_subregion(sys, 0x40000000, m->ram);
+     /* The first stage's memory. U-Boot reads its header there. */
+     memory_region_init_ram(sram, NULL, "h700-sram", 0x38000, &error_fatal);

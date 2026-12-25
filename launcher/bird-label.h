@@ -118,6 +118,3 @@ static void label_bytes(int x, int y, const u8 *text, int length, int scale,
         label_character(x + index * 6 * scale, y, text[index], scale, color);
 }
 
-static void label_text(int x, int y, const char *text, int scale, u32 color) {
-    label_bytes(x, y, (const u8 *)text, string_length(text), scale, color);
-}

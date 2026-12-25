@@ -3,7 +3,7 @@ id	terminal
 number	1
 version	1.0
 name	Terminal
-about	A command line that works with the buttons
+about	A command line you can use with the buttons
 license	GPL-2.0-or-later AND MIT AND BSD-2-Clause
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/terminal

@@ -136,7 +136,8 @@ class Photos(unittest.TestCase):
 
     def open(self, *words):
         self.app = App([str(WORK / "bin/photos"), *words],
-                       env={"BIRD_MEDIA": str(self.media), "BIRD_APP": str(WORK), "HOME": str(self.media)})
+                       env={"BIRD_MEDIA": str(self.media), "BIRD_APP": str(WORK), "HOME": str(self.media),
+                            "BIRD_START_PICTURE": str(self.media / "start.rgb")})
 
     def pixel(self, x, y):
         at = (y * 720 + x) * 4
@@ -261,6 +262,27 @@ class Photos(unittest.TestCase):
         self.until(1, 1, BLUE)
         self.assertEqual([self.pixel(x, 1) for x in (0, 2, 3, 5, 6)], [BLUE, BLUE, WHITE, WHITE, BLUE])
         self.leave()
+
+    def test_the_screen_becomes_the_start_picture(self):
+        png(self.folder / "blue.png", 720, 480, bytes(BLUE) * (720 * 480))
+        self.open()
+        self.app.press("a")
+        self.until(1, 1, BLUE)
+        kept = self.media / "start.rgb"
+        end = time.time() + 8
+        while not kept.exists() and time.time() < end:  # until the sharp one is there
+            self.app.press("select", settle=0.3)
+            self.app.press("a", settle=0.3)             # YES, then the message's OK
+            self.app.press("a", settle=0.3)
+        self.assertEqual(kept.stat().st_size, 720 * 480 * 3)
+        data = kept.read_bytes()
+        # The whole picture, without the line at the bottom.
+        for at in (0, (475 * 720 + 5) * 3, len(data) - 3):
+            self.assertTrue(all(abs(a - b) < 8 for a, b in zip(data[at:at + 3], bytes(BLUE))), data[at:at + 3])
+        self.app.press("b")
+        self.app.press("b")
+        self.app.press("b")
+        self.app.end()
 
     def test_see_through_and_averaged(self):
         # Black and white in turn is grey when made smaller, not one of the two.

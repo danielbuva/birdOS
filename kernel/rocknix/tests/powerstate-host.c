@@ -35,7 +35,11 @@ static char queue[8][256];
 static int queue_len[8], queued;
 static void (*script)(int tenth);
 static jmp_buf done;
-static int led_writes, polls;
+static int led_writes, polls, refused;
+static int warnings, spawned;
+/* The clone's child side, and what it did before and at its exec. */
+static int as_child, execs, unblocked;
+static char sent_words[64];
 
 static int find(const char *path) {
     for (int i = 0; i < 40; i++)
@@ -74,6 +78,7 @@ static long syscall6(long number, long a0, long a1, long a2, long a3, long a4, l
     switch (number) {
     case 56: {
         int i = find((const char *)a1);
+        if (i >= 0 && (a2 & O_CREAT) && (a2 & 0200)) return -17; /* O_EXCL */
         if (i < 0 && (a2 & O_CREAT)) { put((const char *)a1, ""); i = find((const char *)a1); }
         return i < 0 ? -2 : 100 + i;
     }
@@ -85,7 +90,9 @@ static long syscall6(long number, long a0, long a1, long a2, long a3, long a4, l
             return 8;
         }
         if (a0 >= 100) {
-            long n = (long)strlen(files[a0 - 100].data);
+            /* The settings record is four bytes, one of them a zero. */
+            long n = strcmp(files[a0 - 100].path, BATTERY_POLICY_PATH) ?
+                     (long)strlen(files[a0 - 100].data) : 4;
             if (n > a2) n = a2;
             memcpy((void *)a1, files[a0 - 100].data, (size_t)n);
             return n;
@@ -95,6 +102,10 @@ static long syscall6(long number, long a0, long a1, long a2, long a3, long a4, l
         if (a0 < 100) return a2;
         if (strstr(files[a0 - 100].path, "/log/")) return a2;
         if (strstr(files[a0 - 100].path, "/leds/")) led_writes++;
+        if (refused && !strcmp(files[a0 - 100].path, BATTERY "voltage_max")) {
+            refused--;
+            return -5;
+        }
         assert(a2 < 64);
         memcpy(files[a0 - 100].data, (void *)a1, (size_t)a2);
         files[a0 - 100].data[a2] = 0;
@@ -137,6 +148,9 @@ static long syscall6(long number, long a0, long a1, long a2, long a3, long a4, l
         return 0;
     }
     case 198: return 11;
+    case 206: snprintf(sent_words, sizeof(sent_words), "%.*s", (int)a2, (const char *)a1); warnings++; return a2;
+    case 220: spawned++; return as_child ? 0 : 42;
+    case 221: execs++; return -2; /* the program is not there */
     case 207:
         if (!queued) return -11;
         {
@@ -151,11 +165,21 @@ static long syscall6(long number, long a0, long a1, long a2, long a3, long a4, l
         }
     case 26: return 14;
     case 74: return 15;
-    case 200: case 27: case 34: case 135: return 0;
+    case 135:
+        if (a0 == 2 /* SIG_SETMASK */ && !*(const u64 *)a1) unblocked = 1;
+        return 0;
+    case 200: case 27: case 34: return 0;
     case 35: drop((const char *)a1); return 0;
+    case 38: {
+        int i = find((const char *)a1);
+        if (i < 0) return -2;
+        drop((const char *)a3);
+        strcpy(files[i].path, (const char *)a3);
+        return 0;
+    }
+    case 267: return 0;
     case 93: longjmp(done, (int)a0 + 1);
     }
-    (void)a3;
     fprintf(stderr, "unexpected syscall %ld\n", number);
     exit(1);
 }
@@ -168,7 +192,15 @@ static void simulate(const char *label, int native, void (*steps)(int),
     memset(timers, 0, sizeof(timers));
     clock_ns = timer_count = stopped = queued = led_writes = polls = 0;
     discharging = capacity = -1;
-    low_state = flash_phase = saved_green = saved_red = leds_owed = 0;
+    warnings = spawned = execs = unblocked = 0;
+#if BIRD_BATTERY_EMPTY
+    battery_empty = (struct battery_empty){0};
+#endif
+    low_state = 0;
+    left = (struct bird_left){.percent = -1};
+    left_shown = -2;
+    restore_owed = 1;
+    refused = 0;
     charge = (struct charger){ .settings = {80, 0}, .enabled = -1, .last_capacity = -1,
         .check_initial = 1, .configured_ns = -1, .cable_ns = -1 };
     put(GREEN_LED, "1\n"); put(RED_LED, "0\n");
@@ -239,42 +271,43 @@ static void sleep_worker(int on) {
         drop(STANDBY_STATE);
     }
 }
+static int red(void) { return is(RED_LED, "1") && is(GREEN_LED, "0"); }
+static int green(void) { return is(RED_LED, "0") && is(GREEN_LED, "1"); }
+
+/* 30% is under the default 35: red at the start, and nothing written after. */
 static void awake(int t) {
-    if (t == 401) assert(is(RED_LED, "1") && is(GREEN_LED, "0"));
-    if (t == 440) { assert(is(RED_LED, "0") && is(GREEN_LED, "1")); finish(); }
+    if (t == 2) { assert(red()); led_writes = 0; }
+    if (t == 2000) { assert(red() && !led_writes); finish(); }
 }
-/* Close the lid during a flash, sleep for ten minutes, then open it. */
-static int woke;
-static void flash_then_sleep(int t) {
-    if (t == 403) { assert(is(RED_LED, "1")); sleep_worker(1); led_writes = 0; }
-    if (t > 415 && t < 6403) assert(is(RED_LED, "0") && is(GREEN_LED, "0"));
-    if (t == 6402) { woke = polls; assert(woke <= 25); }
-    if (t == 6403) { sleep_worker(0); assert(is(RED_LED, "1")); }
-    if (t == 6820) { assert(is(RED_LED, "0") && is(GREEN_LED, "1")); finish(); }
+/* The level falls while awake: red from 35, green again only from 37. */
+static void healthy(void) { unplugged(); put(BATTERY_CAPACITY, "36\n"); }
+static void crossing(int t) {
+    if (t == 2) assert(green());
+    if (t == 3) put(BATTERY_CAPACITY, "35\n");
+    if (t == 420) { assert(red()); put(BATTERY_CAPACITY, "36\n"); }
+    if (t == 840) { assert(red()); put(BATTERY_CAPACITY, "37\n"); }
+    if (t == 1260) { assert(green()); finish(); }
 }
-/* The charger arrives during that sleep and cancels the warning. */
-static void flash_sleep_charge(int t) {
-    if (t == 403) sleep_worker(1);
-    if (t == 1000) {
+/* The menu's choice, and an odd file. */
+static void chosen(void) { unplugged(); put(LOW_LIGHT_PATH, "20\n"); }
+static void stays_green(int t) { if (t == 500) { assert(green()); finish(); } }
+static void odd(void) { unplugged(); put(LOW_LIGHT_PATH, "x\n"); }
+static void stays_red(int t) { if (t == 500) { assert(red()); finish(); } }
+/* The cable doesn't turn it green. The level does. */
+static void charging(int t) {
+    if (t == 100) {
         put(ONLINE, "1\n"); put(STATUS, "Charging\n");
         event("axp20x-usb", "1");
     }
-    if (t > 415 && t < 3000) assert(is(RED_LED, "0") && is(GREEN_LED, "0"));
-    if (t == 3000) sleep_worker(0);
-    if (t == 3420) {
-        assert(is(RED_LED, "0") && is(GREEN_LED, "1"));
-        led_writes = polls = 0;
-    }
-    if (t == 9000) { assert(!led_writes); finish(); }
+    if (t == 600) { assert(red()); put(BATTERY_CAPACITY, "60\n"); }
+    if (t == 900) { assert(green()); finish(); }
 }
-/* The charger arrives while awake, in the middle of a flash. */
-static void flash_charge(int t) {
-    if (t == 403) {
-        put(ONLINE, "1\n"); put(STATUS, "Charging\n");
-        event("axp20x-usb", "1");
-    }
-    if (t == 410) { assert(is(RED_LED, "0") && is(GREEN_LED, "1")); led_writes = 0; }
-    if (t == 3000) { assert(!led_writes); finish(); }
+/* Standby keeps them dark and puts back what it found. */
+static void asleep(int t) {
+    if (t == 2) { sleep_worker(1); led_writes = 0; put(BATTERY_CAPACITY, "60\n"); }
+    if (t > 2 && t < 6000) assert(is(RED_LED, "0") && is(GREEN_LED, "0"));
+    if (t == 6000) { assert(!led_writes); sleep_worker(0); assert(red()); }
+    if (t == 6420) { assert(green()); finish(); }
 }
 
 /* Start-up and launches own the policy, before and after the contract. */
@@ -292,7 +325,140 @@ static void first_start(void) {
     put(GPU_GOVERNOR, "performance\n");
 }
 
+static void keeps_governor_end(int tenth) { if (tenth == 5) finish(); }
+/* What is left in the chip at power off. The stop's exit skips `finish`, so
+ * the cases below are judged after the run. */
+static const char *off_record;
+static const char *off_cell;
+static void off_setup(void) {
+    put(BATTERY "voltage_max", "4200000\n");
+    put(BATTERY "voltage_now", off_cell);
+    if (off_record) {
+        put(BATTERY_POLICY_PATH, "");
+        memcpy(files[find(BATTERY_POLICY_PATH)].data, off_record, 4);
+    }
+}
+static void off_steps(int tenth) { if (tenth == 5) stopped = 1; }
+/* A service restarted after a lowered voltage puts the full one back. */
+static void lowered(void) { put(BATTERY "voltage_max", "4000000\n"); }
+static void restored(int tenth) { if (tenth == 5) { assert(is(BATTERY "voltage_max", "4200000")); finish(); } }
+/* The chip refuses twice: the next powered ticks put it back anyway. */
+static void refusing(void) { lowered(); refused = 2; }
+static void retried(int tenth) {
+    if (tenth == 5) assert(is(BATTERY "voltage_max", "4000000"));
+    if (tenth == 300) { assert(is(BATTERY "voltage_max", "4200000") && !refused); finish(); }
+}
+
+/* Time left (bird-timeleft.h): a percent every two minutes, a number after
+ * five of them, none on the cable, and a sleep between two isn't counted. */
+static void left_percent(int percent) {
+    char text[8];
+    snprintf(text, sizeof(text), "%d\n", percent);
+    put(BATTERY_CAPACITY, text);
+    event("battery", 0);
+}
+static void time_left(int t) {
+    if (t % 1200 == 0 && t <= 7200) left_percent(30 - t / 1200);
+    if (t == 6100) assert(find("/run/bird/battery-left") < 0);
+    /* 24 percent at two minutes each is 48 minutes, shown to the ten. */
+    if (t == 7300) { assert(is("/run/bird/battery-left", "50")); assert(is(RATE_PATH, "120 5")); }
+    if (t == 7400) put("/run/bird/slept", "");
+    if (t == 9000) left_percent(23);
+    if (t == 9100) { assert(is(RATE_PATH, "120 5")); put(STATUS, "Charging\n"); put(ONLINE, "1\n"); event("axp20x-usb", "1"); }
+    if (t == 9200) { assert(find("/run/bird/battery-left") < 0); finish(); }
+}
+static void kept_rate(void) { unplugged(); put(RATE_PATH, "300 8\n"); }
+static void from_the_start(int t) { if (t == 5) { assert(is("/run/bird/battery-left", "150")); finish(); } }
+
+#if BIRD_CHARGER_START
+static const char *start_reason, *start_cable;
+static int start_marked;
+static void from_the_cable(void) {
+    unplugged();
+    put(ONLINE, start_cable);
+    put(STATUS, "Charging\n");
+    put(CHARGER_START_REASON, start_reason);
+    if (start_marked) put(CHARGER_START_MARK, "");
+}
+static void looked(int t) { if (t == 5) finish(); }
+static void charger_cases(void) {
+    static const struct { const char *name, *reason, *cable; int marked, native, sleeps, mark; } all[] = {
+        {"charger start", "on 0x04 off 0x02 fault 0x00\n", "1\n", 0, 1, 1, 1},
+        {"charger start: a restart after one", "on 0x04 off 0x02 fault 0x00\n", "1\n", 1, 1, 0, 1},
+        {"charger start: the button too", "on 0x05 off 0x02 fault 0x00\n", "1\n", 0, 1, 0, 0},
+        {"charger start: the button", "on 0x01 off 0x02 fault 0x00\n", "1\n", 0, 1, 0, 0},
+        {"charger start: cable already out", "on 0x04 off 0x02 fault 0x00\n", "0\n", 0, 1, 0, 1},
+        {"charger start: reference worker", "on 0x04 off 0x02 fault 0x00\n", "1\n", 0, 0, 0, 0},
+    };
+    for (unsigned i = 0; i < sizeof(all) / sizeof(*all); i++) {
+        start_reason = all[i].reason;
+        start_cable = all[i].cable;
+        start_marked = all[i].marked;
+        simulate(all[i].name, all[i].native, looked, from_the_cable);
+        assert(spawned == all[i].sleeps);
+        assert((find(CHARGER_START_MARK) >= 0) == all[i].mark);
+        printf("ok - %s\n", all[i].name);
+    }
+}
+#endif
+
+#if BIRD_BATTERY_EMPTY
+/* Readings 20 s apart once the first one hits: a warning at the second, "power
+ * empty" at the third. bird-standby removes the file when it stays on, and then
+ * one reading is enough. */
+static void run_down(int t) {
+    if (t == 100) {
+        put(BATTERY_CAPACITY, "4\n"); put(BATTERY "voltage_now", "3500000\n");
+        event("battery", 0);
+    }
+    if (t == 90) assert(find("/run/bird/battery-empty") < 0);
+    /* No game starts from the first reading that says empty. */
+    if (t == 250) assert(!warnings && !spawned && find("/run/bird/battery-empty") >= 0);
+    if (t == 350) assert(warnings == 1 && !spawned && !strcmp(sent_words, "SHOW_MSG Battery low. Plug in.\n"));
+    if (t == 550) {
+        assert(spawned == 1 && find(EMPTY_ASKED) >= 0);
+        assert(!strcmp(empty_argv[0], "/flash/bird/bird-suspend.sh") && !strcmp(empty_argv[2], "empty"));
+    }
+    if (t == 2000) { assert(spawned == 1); drop(EMPTY_ASKED); }
+    if (t == 2500) {
+        assert(spawned == 2 && warnings == 1);
+        put(STATUS, "Charging\n"); put(ONLINE, "1\n"); event("axp20x-usb", "1");
+    }
+    if (t == 2600) { assert(find("/run/bird/battery-empty") < 0); finish(); }
+}
+/* One bad reading, then a good one: nothing. */
+static void one_dip(int t) {
+    if (t == 100) { put(BATTERY_CAPACITY, "0\n"); event("battery", 0); }
+    if (t == 150) { put(BATTERY_CAPACITY, "60\n"); event("battery", 0); }
+    if (t == 3000) { assert(!warnings && !spawned); finish(); }
+}
+static void high_cell(void) { unplugged(); put(BATTERY "voltage_now", "3900000\n"); }
+/* The child that speaks: bird-standby must not inherit the blocked SIGTERM,
+ * and a program that cannot start is asked again. */
+static void the_child(int t) {
+    if (t == 100) {
+        put(BATTERY_CAPACITY, "4\n"); put(BATTERY "voltage_now", "3500000\n");
+        event("battery", 0);
+    }
+    assert(t < 1000);
+}
+#endif
+
 int main(int argc, char **argv) {
+#if BIRD_CHARGER_START
+    charger_cases();
+#endif
+#if BIRD_BATTERY_EMPTY
+    simulate("run down", 1, run_down, high_cell);
+    simulate("one dip", 1, one_dip, high_cell);
+    as_child = 1;
+    simulate("the child", 1, the_child, high_cell);
+    assert(execs == 1 && unblocked && find(EMPTY_ASKED) < 0);
+    as_child = 0;
+    printf("ok - empty battery\n");
+    (void)argc; (void)argv;
+    return 0;
+#endif
     static const struct {
         const char *name;
         int native;
@@ -303,18 +469,49 @@ int main(int argc, char **argv) {
         {"late detection", 1, late_detection, 0},
         {"later reduction", 1, reduction, 0},
         {"no configured host", 1, no_host, 0},
-        {"flash awake", 1, awake, unplugged},
-        {"flash then standby", 1, flash_then_sleep, unplugged},
-        {"reference worker, flash then standby", 0, flash_then_sleep, unplugged},
-        {"charger during standby", 1, flash_sleep_charge, unplugged},
-        {"reference worker, charger during standby", 0, flash_sleep_charge, unplugged},
-        {"charger during flash", 1, flash_charge, unplugged},
+        {"red below the default", 1, awake, unplugged},
+        {"crossing the level", 1, crossing, healthy},
+        {"the menu's level", 1, stays_green, chosen},
+        {"an odd level file", 1, stays_red, odd},
+        {"charging while red", 1, charging, unplugged},
+        {"standby", 1, asleep, unplugged},
+        {"reference worker, standby", 0, asleep, unplugged},
         {"first start leaves the policy alone", 1, keeps_governor, first_start},
         {"restart leaves the policy alone", 1, keeps_governor, restarted},
+        {"time left is learned", 1, time_left, unplugged},
+        {"a kept rate shows at once", 1, from_the_start, kept_rate},
     };
     for (unsigned i = 0; i < sizeof(cases) / sizeof(*cases); i++) {
         if (argc > 1 && strcmp(argv[1], cases[i].name)) continue;
         simulate(cases[i].name, cases[i].native, cases[i].steps, cases[i].begin);
         printf("ok - %s\n", cases[i].name);
+    }
+    static const struct { const char *name, *record, *cell, *left; int native; } off[] = {
+        {"off at the default 80", 0, "3900000\n", "4000000", 1},
+        {"off at 70", "B1\x46\0", "4100000\n", "4000000", 1},
+        {"off at 90", "B1\x5a\0", "3900000\n", "4100000", 1},
+        {"off at 100", "B1\x64\0", "3900000\n", "4200000", 1},
+        {"off with passthrough", "B1\x64\1", "3900000\n", "4000000", 1},
+        {"off with a full cell", "B1\x46\0", "4180000\n", "4100000", 1},
+        {"off with a cell at the top", "B1\x46\0", "4250000\n", "4200000", 1},
+        {"off, cell unreadable", "B1\x46\0", "x\n", "4200000", 1},
+        {"off, reference worker", "B1\x46\0", "3900000\n", "4200000", 0},
+    };
+    for (unsigned i = 0; i < sizeof(off) / sizeof(*off); i++) {
+        if (argc > 1 && strcmp(argv[1], off[i].name)) continue;
+        off_record = off[i].record;
+        off_cell = off[i].cell;
+        /* The reference worker has no stop descriptor: it runs, then ends here. */
+        simulate(off[i].name, off[i].native, off[i].native ? off_steps : keeps_governor_end, off_setup);
+        assert(is(BATTERY "voltage_max", off[i].left));
+        printf("ok - %s\n", off[i].name);
+    }
+    if (argc < 2 || !strcmp(argv[1], "restart restores the charge voltage")) {
+        simulate("restart restores the charge voltage", 1, restored, lowered);
+        printf("ok - restart restores the charge voltage\n");
+    }
+    if (argc < 2 || !strcmp(argv[1], "a refused restore is tried again")) {
+        simulate("a refused restore is tried again", 1, retried, refusing);
+        printf("ok - a refused restore is tried again\n");
     }
 }

@@ -12,3 +12,11 @@ CGO_ENABLED=0 GOFLAGS=-mod=readonly GOOS=linux GOARCH=${GOARCH:-arm64} go build 
 	-ldflags "-s -w -X $build.Version=$version -X $build.Host=birdos -X $build.User=birdos" -o "$out/bin/syncthing" ./cmd/syncthing
 install -m644 LICENSE "$out/LICENSES/syncthing-MPL-2.0.txt"
 install -m644 AUTHORS "$out/LICENSES/syncthing-AUTHORS.txt"
+# The notices of every module in the program.
+GOOS=linux GOARCH=${GOARCH:-arm64} CGO_ENABLED=0 GOFLAGS=-mod=readonly go list -deps -tags noupgrade,noassets,noquic \
+	-f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}} {{.Dir}}{{end}}{{end}}' ./cmd/syncthing | LC_ALL=C sort -u |
+	while read -r module number dir; do
+		printf '==== %s %s\n' "$module" "$number"
+		find "$dir" -maxdepth 1 -type f \( -iname 'license*' -o -iname 'licence*' -o -iname 'copying*' -o -iname 'notice*' \) \
+			-exec cat {} +
+	done >"$out/LICENSES/syncthing-modules.txt"

@@ -1,0 +1,73 @@
+Show a new file in /sys while the lock for adding it is still held. Linux let go
+of the lock, took it again and walked the file's empty tree of children, for
+each of the 14,000 files of a start.
+--- a/fs/kernfs/dir.c
++++ b/fs/kernfs/dir.c
+@@ -790,6 +790,21 @@
+ 	return NULL;
+ }
+ 
++static void kernfs_activate_one(struct kernfs_node *kn)
++{
++	lockdep_assert_held_write(&kernfs_root(kn)->kernfs_rwsem);
++
++	kn->flags |= KERNFS_ACTIVATED;
++
++	if (kernfs_active(kn) || (kn->flags & (KERNFS_HIDDEN | KERNFS_REMOVING)))
++		return;
++
++	WARN_ON_ONCE(rcu_access_pointer(kn->__parent) && RB_EMPTY_NODE(&kn->rb));
++	WARN_ON_ONCE(atomic_read(&kn->active) != KN_DEACTIVATED_BIAS);
++
++	atomic_sub(KN_DEACTIVATED_BIAS, &kn->active);
++}
++
+ /**
+  *	kernfs_add_one - add kernfs_node to parent without warning
+  *	@kn: kernfs_node to be added
+@@ -843,7 +858,6 @@
+ 	}
+ 
+ 	up_write(&root->kernfs_iattr_rwsem);
+-	up_write(&root->kernfs_rwsem);
+ 
+ 	/*
+ 	 * Activate the new node unless CREATE_DEACTIVATED is requested.
+@@ -851,9 +865,13 @@
+ 	 * activating the node with kernfs_activate().  A node which hasn't
+ 	 * been activated is not visible to userland and its removal won't
+ 	 * trigger deactivation.
++	 *
++	 * A new node has no children yet, so there is no tree to walk, and the
++	 * lock is still held.
+ 	 */
+-	if (!(kernfs_root(kn)->flags & KERNFS_ROOT_CREATE_DEACTIVATED))
+-		kernfs_activate(kn);
++	if (!(root->flags & KERNFS_ROOT_CREATE_DEACTIVATED))
++		kernfs_activate_one(kn);
++	up_write(&root->kernfs_rwsem);
+ 	return 0;
+ 
+ out_unlock:
+@@ -1414,21 +1432,6 @@
+ 	return kernfs_parent(pos);
+ }
+ 
+-static void kernfs_activate_one(struct kernfs_node *kn)
+-{
+-	lockdep_assert_held_write(&kernfs_root(kn)->kernfs_rwsem);
+-
+-	kn->flags |= KERNFS_ACTIVATED;
+-
+-	if (kernfs_active(kn) || (kn->flags & (KERNFS_HIDDEN | KERNFS_REMOVING)))
+-		return;
+-
+-	WARN_ON_ONCE(rcu_access_pointer(kn->__parent) && RB_EMPTY_NODE(&kn->rb));
+-	WARN_ON_ONCE(atomic_read(&kn->active) != KN_DEACTIVATED_BIAS);
+-
+-	atomic_sub(KN_DEACTIVATED_BIAS, &kn->active);
+-}
+-
+ /**
+  * kernfs_activate - activate a node which started deactivated
+  * @kn: kernfs_node whose subtree is to be activated

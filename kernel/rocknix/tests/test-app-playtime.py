@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""The playtime screens on a computer: history, a game with its box art and the
+year's picture as a PNG (docs/PLAYTIME.md)."""
+import atexit
+import os
+import pathlib
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+import zlib
+
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+CC = shutil.which(os.environ.get("CC", "clang")) or shutil.which("cc")
+if not sys.platform.startswith("linux") or not CC:
+    print("SKIP: the screens need Linux and a compiler")
+    sys.exit(77)
+NOON = 1797940800  # 2026-12-22 12:00:00 UTC
+GAME = "/storage/roms/GBA/Moss Kingdom (USA).zip"
+RED = 0xF800  # as the card stores it
+
+
+def fnv(text):
+    value = 14695981039346656037
+    for byte in text.encode():
+        value = (value ^ byte) * 1099511628211 % (1 << 64)
+    return value
+
+
+def art(folder):
+    """One 64x64 red picture, as the scraper writes it (bird-art.h)."""
+    body = struct.pack("<QQIHHB3sI", fnv(GAME), 1, 0, 64, 64, ord("B"), bytes(3), 0)
+    total = (14695981039346656037 ^ 1 ^ (1 << 32)) % (1 << 64)
+    for (word,) in struct.iter_unpack("<Q", body):
+        total = (total ^ word) * 1099511628211 % (1 << 64)
+        total ^= total >> 32
+    (folder / "GBA.a").write_bytes(struct.pack("<QQQII", 0x3154524144524942, 1, total, 1, 0) + body)
+    (folder / "GBA.pix").write_bytes(struct.pack("<HHI", RED, RED, 0) * 256)
+
+
+def read_png(path):
+    data = path.read_bytes()
+    assert data[:8] == b"\x89PNG\r\n\x1a\n"
+    at, chunks = 8, {}
+    while at < len(data):
+        size, kind = struct.unpack(">I4s", data[at:at + 8])
+        body = data[at + 8:at + 8 + size]
+        assert struct.unpack(">I", data[at + 8 + size:at + 12 + size])[0] == zlib.crc32(kind + body)
+        chunks[kind] = body
+        at += 12 + size
+    width, height = struct.unpack(">II", chunks[b"IHDR"][:8])
+    raw = zlib.decompress(chunks[b"IDAT"])
+    assert len(raw) == height * (width * 3 + 1)
+    return width, height, raw
+
+
+with tempfile.TemporaryDirectory() as folder:
+    folder = pathlib.Path(folder)
+    state, arts, media = folder / "state", folder / "art", folder / "media"
+    for new in (state, arts, media, folder / "players"):
+        new.mkdir()
+    art(arts)
+    (state / "play-log").write_text(
+        f"\ng aaaaaaaa 0 {NOON} {GAME}\n\ne aaaaaaaa 600 {NOON + 600} 0\n")
+    (folder / "players/names").write_text("1\tAL/EX\tplayer\n")
+    san = ["-fsanitize=address,undefined", "-fno-sanitize-recover"]
+    if subprocess.run([CC, *san, "-x", "c", "-", "-o", "/dev/null"], input=b"int main(void){return 0;}",
+                      capture_output=True).returncode:
+        san = []
+    subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-O1", *san, "-I", ROOT / "apps/kit",
+                    "-o", folder / "playtime", ROOT / "apps/playtime/screen.c", ROOT / "apps/kit/bird-kit.c",
+                    ROOT / "apps/kit/qrcodegen.c"], check=True)
+    sys.path.insert(0, str(ROOT / "apps/kit"))
+    import try_app
+
+    app = try_app.App([str(folder / "playtime"), "time"], env=dict(
+        TZ="UTC", BIRD_PLAYTIME_STATE=str(state), BIRD_HOME=str(state), BIRD_PLAYTIME_BOOT="ffffffff",
+        BIRD_PLAYTIME_UPTIME="10", BIRD_PLAYTIME_EPOCH=str(NOON + 3600), BIRD_PLAYTIME_ART=str(arts),
+        BIRD_MEDIA=str(media)))
+
+    atexit.register(app.process.kill)
+
+    def shown(color, what):
+        end = time.time() + 10
+        while time.time() < end:
+            if struct.pack("<I", color)[:3] in app.pixels():
+                return
+            time.sleep(0.05)
+        raise AssertionError(f"not on the screen: {what}")
+
+    shown(0xFFD24A, "the list")
+    app.press("a")
+    shown(0xFF0000, "the box art beside the game")
+    app.press("b")
+    for button in ("r1", "r1", "a", "x", "b", "x", "x", "r1"):  # history, a day, weeks, months, year
+        app.press(button, settle=0.2)
+    shown(0xFF0000, "the box art on the year")
+    app.press("a", settle=0.5)
+    picture = media / "Photos/My year/AL-EX 2026.png"
+    end = time.time() + 10
+    while not picture.exists() and time.time() < end:
+        time.sleep(0.05)
+    width, height, raw = read_png(picture)
+    assert (width, height) == (1440, 960) and b"\xff\x00\x00" * 4 in raw
+    assert picture.stat().st_size < 200_000
+    for button in ("a", "b"):  # the "saved" box, then out
+        app.press(button, settle=0.3)
+    status = app.end()
+    assert status == 0, status
+print("playtime screens ok")

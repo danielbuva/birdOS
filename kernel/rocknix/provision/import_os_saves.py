@@ -3,8 +3,9 @@
 
 Read-only on the old card. Copies each save into the managed v1 folder of
 the core birdOS uses for that game, only when the old card used the same
-core. Never replaces a file: an identical copy counts as done, anything
-else is reported as a conflict. Preview by default, --apply to copy.
+core. Never replaces a save, only the blank file of a game that never saved:
+an identical copy counts as done, anything else is reported as a conflict.
+Preview by default, --apply to copy.
 Each file is published on its own after a synced, verified copy, so an
 interrupted run is resumed by running it again. See docs/DATA_V1.md.
 """
@@ -194,8 +195,18 @@ class Report:
             {"source": str(source), "reason": reason, **({"dest": dest} if dest else {}), **extra})
 
 
+def plain_title(path):
+    """What a game's saves go by. SNES/.sd2/sfc/Game.sfc lies on the second
+    card and is SNES/Game.sfc (docs/SECOND_CARD.md)."""
+    top, second, rest = path.partition("/.sd2/")
+    return f"{top}/{rest.partition('/')[2]}" if second else path
+
+
 class Library:
-    """Games on the birdOS card, by folder and stem, read once."""
+    """Games on this handheld's card and on one attached beside it, by folder and
+    stem, read once."""
+
+    second = Path("/run/bird/second-card.json")
 
     def __init__(self, data, index):
         self.data, self.index, self.cache = data, index, {}
@@ -216,6 +227,18 @@ class Library:
                 for path in walk(top):
                     if path.suffix.lower() in exts:
                         rel = path.relative_to(self.data/"ROMS").as_posix()
+                        table.setdefault(nfc(path.stem), []).append(rel)
+            try:
+                roots = json.loads(self.second.read_text())["roots"]
+            except (OSError, ValueError):
+                roots = []
+            for root, directory, _, place, only in roots:
+                if (root, directory) != ("ROMS", folder):
+                    continue
+                files = walk(place) if only is None else sorted(p for p in Path(place).glob("[!.]*") if p.is_file())
+                for path in files:
+                    rel = f"{folder}/{path.relative_to(place).as_posix()}"
+                    if path.suffix.lower() in (only or exts) and rel not in table.get(nfc(path.stem), ()):
                         table.setdefault(nfc(path.stem), []).append(rel)
             self.cache[folder] = table
         return self.cache[folder]
@@ -247,24 +270,24 @@ def plan(data, sources, routes, *, source_cores=None, config=None, index=None):
                 folders = sorted(f for f, (c, _) in routes.items() if canonical(c) == core)
                 if not folders:
                     report.add("review", item.source,
-                               f"written by {item.system}, which birdOS doesn't use for any system")
+                               f"written by {item.system}, which this system doesn't use for any system")
                     continue
                 matches = [t for f in folders for t in library.games(f).get(nfc(item.stem), [])]
             else:
                 folder = library.folder_for(item.system)
                 if folder is None:
-                    report.add("skipped", item.source, f"birdOS has no folder for {item.system}")
+                    report.add("skipped", item.source, f"there is no folder here for {item.system}")
                     continue
                 if folder not in routes:
                     report.add("skipped", item.source,
-                               f"{folder} games don't use a RetroArch core on birdOS yet")
+                               f"{folder} games don't use a RetroArch core on this system yet")
                     continue
                 folders = [folder]
                 matches = library.games(folder).get(nfc(item.stem), [])
             title = choose(matches, item.rel)
             if not matches:
                 report.add("no-game", item.source,
-                           f"no game named {item.stem} in {', '.join(folders)} on the birdOS card")
+                           f"no game named {item.stem} in {', '.join(folders)} on this handheld's card")
                 continue
             if title is None:
                 report.add("ambiguous", item.source, "more than one game has this name: "
@@ -279,12 +302,12 @@ def plan(data, sources, routes, *, source_cores=None, config=None, index=None):
                 if said is None:
                     report.add("review", item.source,
                                f"the old card doesn't record which {item.system} core wrote it; "
-                               f"birdOS uses {dest_core} (--source-core {item.system}={dest_core} "
+                               f"this handheld uses {dest_core} (--source-core {item.system}={dest_core} "
                                f"if that is the core you used)",
                                system=item.system, core=dest_core, unrecorded=True)
                     continue
                 if canonical(said) != canonical(dest_core):
-                    report.add("review", item.source, f"written by {said}, birdOS uses {dest_core}")
+                    report.add("review", item.source, f"written by {said}, this handheld uses {dest_core}")
                     continue
             rom_stem = Path(title).stem
             dest = f"Saves/{managed[folder]}/{title}/{rom_stem}{item.suffix}"
@@ -301,18 +324,27 @@ def plan(data, sources, routes, *, source_cores=None, config=None, index=None):
             report.add("done", extra, "same save as another file on the old card", dest)
         target = safe(data, dest)
         clash = existing(data, dest, sha)
-        if target.exists():
+        if target.exists() and not blank(target):
             if target.is_file() and digest(target) == sha:
-                report.add("done", source, "already on the birdOS card", dest)
+                report.add("done", source, "already on this handheld's card", dest)
             else:
-                report.add("conflict", source, "birdOS already has a different save for this game", dest)
+                report.add("conflict", source, "this handheld's card already has a different save for this game", dest)
         elif clash:
-            report.add("conflict", source, f"birdOS already has a different save for this game in {clash}",
+            report.add("conflict", source, f"this handheld's card already has a different save for this game in {clash}",
                        dest)
         else:
             imports.append((source, sha, dest))
             report.add("import", source, "", dest)
     return report, imports
+
+
+def blank(path):
+    """The battery of a game that was opened and never saved: all 00 or all FF.
+    It is no progress, as in tools/system/bird-adopt.h."""
+    if path.is_symlink() or not path.is_file():
+        return False
+    data = path.read_bytes()
+    return not data or data in (b"\0"*len(data), b"\xff"*len(data))
 
 
 def existing(data, dest, sha):
@@ -325,8 +357,8 @@ def existing(data, dest, sha):
         if d.name != owner and re.fullmatch(r"[A-Za-z0-9_]+_p1_[0-9a-f]{64}_[0-9a-f]{64}", d.name):
             places.append((d.name, d/title_file))
     for label, path in places:
-        if os.path.lexists(path) and not (path.is_file() and not path.is_symlink()
-                                          and digest(path) == sha):
+        if os.path.lexists(path) and not blank(path) and not (path.is_file() and not path.is_symlink()
+                                                               and digest(path) == sha):
             return label
     return None
 
@@ -334,18 +366,18 @@ def existing(data, dest, sha):
 def apply(data, imports, report, checkpoint=lambda: None):
     need = sum(src.stat().st_size for src, _, _ in imports)
     free = shutil.disk_usage(data).free
-    check(need + (8 << 20) <= free, f"not enough space on the birdOS card: {need} bytes needed")
+    check(need + (8 << 20) <= free, f"not enough space on this handheld's card: {need} bytes needed")
     done = []
     for source, sha, dest in imports:
         profile(data)
         target = safe(data, dest)
         # Check again just before writing. Something may have saved since the preview.
-        if os.path.lexists(target) or existing(data, dest, sha):
+        if (os.path.lexists(target) and not blank(target)) or existing(data, dest, sha):
             if target.is_file() and digest(target) == sha:
                 sync_parents(data, target)
                 done.append(dest)
                 continue
-            report.add("conflict", source, "a save appeared on the birdOS card during the import", dest)
+            report.add("conflict", source, "a save appeared on this handheld's card during the import", dest)
             continue
         target.parent.mkdir(parents=True, exist_ok=True)
         # Stage beside the title, never inside it, so a cut-off copy is never
@@ -358,7 +390,11 @@ def apply(data, imports, report, checkpoint=lambda: None):
             checkpoint()
             check(digest(source) == sha, f"{source} changed during the import")
             check(not staged.is_symlink() and digest(staged) == sha, "copy failed")
-            publish_copy(data, staged, target)
+            if blank(target):
+                os.replace(staged, target)
+                sync_parents(data, target)
+            else:
+                publish_copy(data, staged, target)
         check(digest(target) == sha, "failed readback")
         done.append(dest)
     return done
@@ -381,7 +417,7 @@ def parse_core(text):
 
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
-    p.add_argument("data", type=Path, help="the birdOS card's data volume (ROMS, Saves, Bird)")
+    p.add_argument("data", type=Path, help="this handheld's card's data volume (ROMS, Saves, Bird)")
     p.add_argument("routes", type=Path, help="the installed release's bird/run-content.sh, "
                    "or bird/core-routes.tsv in a split build")
     p.add_argument("source", type=Path, nargs="+", help="root of the old card, read only")
@@ -398,7 +434,7 @@ def main(argv=None):
         routes = read_routes(args.routes)
         sources = [(s, args.kind or detect(s)) for s in args.source]
         for s in args.source:
-            check(s.resolve() != args.data.resolve(), "the old card and the birdOS card are the same")
+            check(s.resolve() != args.data.resolve(), "the old card and this handheld's card are the same")
         report, imports = plan(args.data, sources, routes, source_cores=dict(args.source_core),
                                config=args.config)
         if args.apply and imports:

@@ -1,5 +1,5 @@
 diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
-index de5042e..3845c2a 100644
+index de5042e..4cb24fa 100644
 --- a/gfx/drivers_context/drm_ctx.c
 +++ b/gfx/drivers_context/drm_ctx.c
 @@ -34,6 +34,14 @@
@@ -17,7 +17,7 @@ index de5042e..3845c2a 100644
  #include <lists/dir_list.h>
  #include <string/stdstring.h>
  
-@@ -85,8 +93,67 @@ struct drm_fb
+@@ -85,8 +93,72 @@ struct drm_fb
  {
     struct gbm_bo *bo;
     uint32_t fb_id;
@@ -31,6 +31,11 @@ index de5042e..3845c2a 100644
 +
 +/* The frame clock, shared with video_frame_delay(). */
 +struct bird_pace bird_pace;
++
++/* The picture queued last: its GPU work, and when the core and the drawing
++ * calls were done. With a spare picture its flip is over one loop later. */
++static int bird_pace_job = -1;
++static int64_t bird_pace_handed;
 +
 +static int64_t bird_pace_now(void)
 +{
@@ -85,7 +90,7 @@ index de5042e..3845c2a 100644
  /*
   * https://github.com/libretro/RetroArch/pull/11590
   * https://www.raspberrypi.org/documentation/configuration/config-txt/video.md
-@@ -471,6 +538,8 @@ static void drm_fb_destroy_callback(struct gbm_bo *bo, void *data)
+@@ -471,6 +543,8 @@ static void drm_fb_destroy_callback(struct gbm_bo *bo, void *data)
  
     if (fb && fb->fb_id)
        drmModeRmFB(g_drm_fd, fb->fb_id);
@@ -94,7 +99,7 @@ index de5042e..3845c2a 100644
  
     free(fb);
  }
-@@ -509,9 +578,9 @@ static void gfx_ctx_drm_swap_interval(void *data, int interval)
+@@ -509,9 +583,9 @@ static void gfx_ctx_drm_swap_interval(void *data, int interval)
  {
     gfx_ctx_drm_data_t *drm = (gfx_ctx_drm_data_t*)data;
     drm->interval           = interval;
@@ -107,7 +112,7 @@ index de5042e..3845c2a 100644
  }
  
  static void gfx_ctx_drm_check_window(void *data, bool *quit,
-@@ -527,6 +596,7 @@ static void drm_flip_handler(int fd, unsigned frame,
+@@ -527,6 +601,7 @@ static void drm_flip_handler(int fd, unsigned frame,
        unsigned sec, unsigned usec, void *data)
  {
     *(bool*)data = false;
@@ -115,7 +120,7 @@ index de5042e..3845c2a 100644
  }
  
  static bool gfx_ctx_drm_wait_flip(gfx_ctx_drm_data_t *drm, bool block)
-@@ -583,11 +653,34 @@ static bool gfx_ctx_drm_queue_flip(gfx_ctx_drm_data_t *drm)
+@@ -583,11 +658,49 @@ static bool gfx_ctx_drm_queue_flip(gfx_ctx_drm_data_t *drm)
     return false;
  }
  
@@ -140,55 +145,75 @@ index de5042e..3845c2a 100644
 +   return fence;
 +}
 +
++/* The flip of the picture queued last is over. */
++static void bird_pace_over(void)
++{
++   int64_t ready;
++   if (bird_pace_job < 0)
++      return;
++   ready = bird_pace_finished(bird_pace_job);
++   close(bird_pace_job);
++   bird_pace_job = -1;
++   if (ready > 0)
++      bird_pace_shown(&bird_pace, ready > bird_pace_handed ? ready : bird_pace_handed);
++   else if (ready < 0)
++      bird_pace.blind = true;
++}
++
  static void gfx_ctx_drm_swap_buffers(void *data)
  {
     gfx_ctx_drm_data_t        *drm = (gfx_ctx_drm_data_t*)data;
     settings_t *settings           = config_get_ptr();
     unsigned max_swapchain_images  = settings->uints.video_max_swapchain_images;
-+   int64_t gate, queued;
-+   int fence;
++   int64_t gate, handed;
++   bool ahead;
  
     /* Recreate the surface */
     if (switch_mode)
-@@ -631,14 +724,34 @@ static void gfx_ctx_drm_swap_buffers(void *data)
+@@ -623,6 +736,8 @@ static void gfx_ctx_drm_swap_buffers(void *data)
+    egl_swap_buffers(&drm->egl);
+ #endif
+ 
++   handed = bird_pace_now();
++
+    /* I guess we have to wait for flip to have taken
+     * place before another flip can be queued up.
+     *
+@@ -630,15 +745,26 @@ static void gfx_ctx_drm_swap_buffers(void *data)
+     * (nonblocking mode, so just drop the frame). */
     if (gfx_ctx_drm_wait_flip(drm, drm->interval))
        return;
- 
++   bird_pace_over();
++
 +   if ((gate = bird_pace_gate(&bird_pace)) > bird_pace_now())
 +      bird_pace_sleep(gate);
-+
-    drm->waiting_for_flip = gfx_ctx_drm_queue_flip(drm);
-+   queued                = bird_pace_now();
-+   fence                 = drm->waiting_for_flip ? bird_pace_queued(drm->next_bo) : -1;
+ 
+-   drm->waiting_for_flip = gfx_ctx_drm_queue_flip(drm);
++   /* Four images: birdOS keeps the third one spare only while the game needs it. */
++   ahead = max_swapchain_images == 3 || (max_swapchain_images > 3 && bird_pace_ahead(&bird_pace));
++   if ((drm->waiting_for_flip = gfx_ctx_drm_queue_flip(drm)))
++   {
++      bird_pace_handed = handed;
++      bird_pace_job    = bird_pace_queued(drm->next_bo);
++      bird_pace_sent(&bird_pace);
++   }
  
     /* Triple-buffered page flips */
-    if (     max_swapchain_images >= 3
-          && gbm_surface_has_free_buffers(drm->gbm_surface))
-+   {
-+      if (fence >= 0)
-+         close(fence);
-+      bird_pace_idle(&bird_pace);
+-   if (     max_swapchain_images >= 3
+-         && gbm_surface_has_free_buffers(drm->gbm_surface))
++   if (ahead && gbm_surface_has_free_buffers(drm->gbm_surface))
        return;
-+   }
  
     gfx_ctx_drm_wait_flip(drm, true);
-+
-+   if (fence >= 0)
-+   {
-+      int64_t ready = bird_pace_finished(fence);
-+      close(fence);
-+      if (ready > 0)
-+         bird_pace_shown(&bird_pace, ready > queued ? ready : queued);
-+      else if (ready < 0)
-+         bird_pace.blind = true;
-+   }
++   bird_pace_over();
  }
  
  static void gfx_ctx_drm_get_video_size(void *data,
-@@ -703,6 +816,12 @@ static void gfx_ctx_drm_destroy_resources(gfx_ctx_drm_data_t *drm)
+@@ -703,6 +829,13 @@ static void gfx_ctx_drm_destroy_resources(gfx_ctx_drm_data_t *drm)
  
     /* Make sure we acknowledge all page-flips. */
     gfx_ctx_drm_wait_flip(drm, true);
++   bird_pace_over();
 +   /* For a trial on a unit: only a game that had late reading on says this. */
 +   if (bird_pace.period && bird_pace.seen)
 +      fprintf(stderr, "Bird late reading: delay %d us, slowest frame %d us, lead %d us, late flips %u%s\n",
@@ -198,7 +223,7 @@ index de5042e..3845c2a 100644
  
  #ifdef HAVE_EGL
     egl_destroy(&drm->egl);
-@@ -1064,6 +1183,9 @@ static bool gfx_ctx_drm_set_video_mode(void *data,
+@@ -1064,6 +1197,9 @@ static bool gfx_ctx_drm_set_video_mode(void *data,
        configuration_set_float(settings, settings->floats.video_refresh_rate, hz);
        bird_moved = true;
     }
@@ -209,10 +234,10 @@ index de5042e..3845c2a 100644
     return true;
  
 diff --git a/gfx/video_driver.c b/gfx/video_driver.c
-index f83c3e7..4e24d6d 100644
+index f83c3e7..5414124 100644
 --- a/gfx/video_driver.c
 +++ b/gfx/video_driver.c
-@@ -5563,6 +5563,56 @@ static void video_frame_delay_auto(video_driver_state_t *video_st, video_frame_d
+@@ -5563,6 +5563,63 @@ static void video_frame_delay_auto(video_driver_state_t *video_st, video_frame_d
  #endif
  }
  
@@ -222,19 +247,22 @@ index f83c3e7..4e24d6d 100644
 +void bird_pace_sleep(int64_t until);
 +
 +/* birdOS: on the panel, automatic frame delay aims at the page flip itself
-+ * instead of the estimate below (docs/FRAME_LATENCY.md). It needs the short
-+ * queue: no video thread, and at most two images, so that this loop has just
-+ * come back from the flip. Returns false when the code below should run. */
++ * instead of the estimate below (docs/FRAME_LATENCY.md). It needs no video
++ * thread, and two images, so that this loop has just come back from the flip.
++ * With four, the most the setting takes, the third image is a spare one that
++ * is there only while the game needs it, with or without automatic delay.
++ * Returns false when the code below should run. */
 +static bool bird_pace_frame(video_driver_state_t *video_st, settings_t *settings)
 +{
 +   struct timespec now;
 +   int64_t until, cap       = settings->uints.video_frame_delay;
++   unsigned images          = settings->uints.video_max_swapchain_images;
 +   runloop_state_t *run     = runloop_state_get_ptr();
 +
-+   if (     !settings->bools.video_frame_delay_auto
++   if (     (!settings->bools.video_frame_delay_auto && images <= 3)
 +         || !bird_pace.period
 +         || VIDEO_DRIVER_IS_THREADED_INTERNAL(video_st)
-+         || settings->uints.video_max_swapchain_images >= 3)
++         || images == 3)
 +   {
 +      bird_pace_idle(&bird_pace);
 +      return false;
@@ -253,13 +281,17 @@ index f83c3e7..4e24d6d 100644
 +   /* As below: under 20 it is milliseconds, from 20 a share of the frame. */
 +   cap = cap < 20 ? cap * 1000000LL
 +      : bird_pace.refreshes * bird_pace.period * cap / 100;
++   if (!settings->bools.video_frame_delay_auto)
++      cap = 0;
++   else if (!cap)
++      cap = -1;
 +   clock_gettime(CLOCK_MONOTONIC, &now);
-+   until = bird_pace_read(&bird_pace, now.tv_sec * 1000000000LL + now.tv_nsec, cap);
++   until = bird_pace_read(&bird_pace, now.tv_sec * 1000000000LL + now.tv_nsec, images > 3 ? -1 : 0, cap);
 +   if (until)
 +   {
 +      /* For the statistics on screen. */
-+      video_st->frame_delay_target    = (cap ? cap : bird_pace.refreshes * bird_pace.period) / 1000000;
-+      video_st->frame_delay_effective = bird_pace.delay / 1000000;
++      video_st->frame_delay_target    = (cap >= 0 ? cap : bird_pace.refreshes * bird_pace.period) / 1000000;
++      video_st->frame_delay_effective = bird_pace.delay > 0 ? bird_pace.delay / 1000000 : 0;
 +      bird_pace_sleep(until);
 +   }
 +   return true;
@@ -269,7 +301,7 @@ index f83c3e7..4e24d6d 100644
  void video_frame_delay(video_driver_state_t *video_st,
        settings_t *settings)
  {
-@@ -5578,6 +5628,11 @@ void video_frame_delay(video_driver_state_t *video_st,
+@@ -5578,6 +5635,11 @@ void video_frame_delay(video_driver_state_t *video_st,
           || (runloop_st->flags & RUNLOOP_FLAG_FASTMOTION)
           || state_manager_frame_is_reversed();
  

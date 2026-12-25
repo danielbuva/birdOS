@@ -42,6 +42,9 @@ void bird_cheevos_finish(void);
 #define BC_NOTICE 101000001u     /* the site's notice about unknown clients, no achievement */
 
 static const char *bc_installed = "/storage/bird-data/Bird/apps/installed.tsv";
+/* There while someone other than the first person plays (docs/PLAYERS.md). The
+ * account is the first person's, and so is what it earns. */
+static const char *bc_player = "/run/bird/player";
 
 struct bc_job {
     struct bc_job *next;
@@ -76,6 +79,8 @@ bool bird_cheevos_on(void)
     bc.score = strtoul(bc_column(&line), NULL, 10);
     bc.casual = strtoul(bc_column(&line), NULL, 10);
     free(text);
+    if (!access(bc_player, F_OK))
+        return false;
     if (!*bc.user || strpbrk(bc.user, "\"\\") || !(text = bc_read(bc_installed, 65536, NULL)))
         return false;
     if (strstr(text, "\napp\tachievements\t"))

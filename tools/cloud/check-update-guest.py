@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run Tools > Update (provision/handheld.py) on a FAT32 + exFAT card in QEMU.
 
-usage: check-update-guest.py [--chain [--chain-parts]] KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
+usage: check-update-guest.py [--chain [--chain-parts] | --later [--since COMMIT]] KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
        check-update-guest.py --link COMMIT KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
        check-update-guest.py --chain-plan [--chain-parts] [--chain-step NAME]
        check-update-guest.py --chain [--chain-parts] --chain-step NAME KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
@@ -22,11 +22,19 @@ QEMU_GUEST_TIMEOUT use the shared rescue guest boot diagnostics. --chain-step
 prepares a separate fresh synthetic card from the signed host oracle, not
 a continuation of a prior guest or an independently replayed full chain.
 
---link is a card that got the second supported loader after its build, whose
-updater is COMMIT's and which was signed for the first loader only. Its own
-Tools > Update has to refuse, so bird-update.py brings the next build. Later
-ones come through Tools > Update again. Random bytes of the real lengths stand
-in for both loaders.
+--later is a build that does not exist yet: another kernel number, files and
+description words that today's updater has never heard of, made and signed by
+tools changed in the same way (test-update-path.py). Today's updater installs
+it, it goes back to today's, which installs it again, and it stays. With --since
+it is the updater of COMMIT, for example a build that is already out.
+
+--link is a card that got a newer loader after its build, whose updater is
+COMMIT's and which was signed for the loaders COMMIT knows. The card holds the
+first loader COMMIT does not know. With an older build beside it, its own Tools >
+Update has to refuse, so bird-update.py brings the next build. Later ones come
+through Tools > Update again. A build that knows only the first loader refuses
+alone too, a newer one lets the next build decide. Random bytes of the real
+lengths stand in for the loaders.
 """
 from concurrent.futures import ThreadPoolExecutor
 import argparse
@@ -41,6 +49,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path[:0] = [str(Path(__file__).parent), str(ROOT/"kernel/rocknix/tests"), str(ROOT/"kernel/rocknix/provision")]
@@ -51,6 +60,7 @@ from fat_cut_check import check_cut as check_disposable_cut
 rescue_guest = importlib.import_module("check-rescue-guest")
 put, fixture = rescue_guest.put, rescue_guest.fixture
 add_update = importlib.import_module("test-handheld").add_update
+start_file = importlib.import_module("test-offline-build").start_file
 sys.path.insert(0, str(ROOT))
 bird_update = importlib.import_module("bird-update")
 run, MIB = rescue_guest.run, rescue_guest.MIB
@@ -59,6 +69,7 @@ run, MIB = rescue_guest.run, rescue_guest.MIB
 REAL = dict(u.LOADERS)
 LOADERS = [random.Random(2+n).randbytes(size) for n, size in enumerate(REAL.values())]
 DIGESTS = [hashlib.sha256(loader).hexdigest() for loader in LOADERS]
+ARCHIVING = threading.Lock()
 STORAGE_SIZE = 256*MIB
 STORAGE_SEED = bytes(1080)+b"\x53\xef"+bytes(3000)
 CHAIN_STEPS = ("skip-v2", "install-v2", "switch-back-v1", "reinstall-v2",
@@ -72,9 +83,10 @@ mount -t devtmpfs dev /dev; mount -t proc proc /proc; mount -t sysfs sys /sys
 mkdir -p /run /flash /storage/bird-data /mnt/f /mnt/d
 mount -t tmpfs run /run
 for m in /modules/*; do [ ! -e "$m" ] || insmod "$m" || echo "GUEST insmod $m"; done
-i=0; until [ -b /dev/mmcblk0p2 ]; do i=$((i+1)); [ $i -lt 100 ] || { echo "GUEST no card"; poweroff -f; }; usleep 100000; done
-stage= at= keys= link=
-for a in $(cat /proc/cmdline); do case $a in stage=*) stage=${a#*=};; at=*) at=${a#*=};; keys=*) keys=${a#*=};; link=*) link=${a#*=};; esac; done
+named() { [ -b /dev/mmcblk0p2 ] || { [ -b /dev/vda2 ] && for n in "" 1 2; do mv /dev/vda$n /dev/mmcblk0${n:+p$n}; done; }; }
+i=0; until named; do i=$((i+1)); [ $i -lt 100 ] || { echo "GUEST no card"; poweroff -f; }; usleep 100000; done
+stage= at= keys= link= word= from=extlinux
+for a in $(cat /proc/cmdline); do case $a in stage=*) stage=${a#*=};; at=*) at=${a#*=};; keys=*) keys=${a#*=};; link=*) link=${a#*=};; word=*) word=${a#*=};; from=*) from=${a#*=};; esac; done
 : >/dev/fb0
 mount -t tmpfs power /sys/class/power_supply; mkdir /sys/class/power_supply/battery
 echo 80 >/sys/class/power_supply/battery/capacity
@@ -107,10 +119,28 @@ fi
 # As birdOS runs: BIRD read-only at /flash, running what the selector names.
 mount -t vfat -o ro,noatime /dev/mmcblk0p1 /flash || echo "GUEST flash"
 mount -t exfat -o noatime /dev/mmcblk0p2 /storage/bird-data || echo "GUEST data"
-release=$(sed -n 's/.*bird_release=//p' /flash/extlinux/extlinux.conf)
+[ -e /flash/extlinux/$from.conf ] || from=extlinux
+release=$(sed -n 's/.*bird_release=\([^ ]*\).*/\1/p' /flash/extlinux/$from.conf)
 echo "quiet bird_release=$release" >/run/cmdline; mount --bind /run/cmdline /proc/cmdline
 echo "RUNNING $release"
+# Its small files as one, read-only and in use while the updater works (docs/BIRD_PACK.md).
+pack=/flash/bird-releases/$release/bird.sqfs
+packed() { find /flash/bird -type f -exec sha256sum {} + | sort | sha256sum; }
+if [ -f $pack ]; then
+	losetup -r /dev/loop0 $pack && mount -t squashfs -o ro,nodev,nosuid /dev/loop0 /flash/bird && losetup -d /dev/loop0 &&
+		mount --bind ${pack%/*}/launcher-base.xrgb /flash/bird/launcher-base.xrgb || echo "GUEST pack"
+	before=$(packed)
+fi
 tool="python3 -B /flash/bird-releases/$release/update/handheld.py"
+# The clock chip's word of a loader that gives a build one try: 1 armed, 2 tried, 0 failed (prepare()).
+head -c 4096 /dev/zero >/run/word
+printf 'anbernic,rg34xx-sp\0' >/run/board
+word() { dd if=/run/word bs=1 skip=284 count=4 2>/dev/null | tr -d '\0'; }
+[ -z "$word" ] || printf ${word}RTB | dd of=/run/word bs=1 seek=284 conv=notrunc 2>/dev/null
+settled=0
+if [ -e /flash/extlinux/trial.conf ] && ! cmp -s /flash/extlinux/extlinux.conf /flash/extlinux/trial.conf; then
+	$tool trial; settled=$?  # As settle_selectors in supervisor.sh.
+fi
 [ -z "$link" ] || tool="/bin/sh /link/run $link"
 /press "$keys" &
 # A new uinput device may appear after the child starts. Do not launch the
@@ -131,7 +161,13 @@ if [ "$stage" = cut ]; then
 	/cut "${at%"${at#?}"}$w" $pid
 	echo "GUEST missed $at"; poweroff -f
 fi
-$tool; echo "RESULT $?"
+if [ "$stage" = start ]; then echo "RESULT $settled"; else $tool; echo "RESULT $?"; fi
+echo "WORD $(word)"
+if [ -f $pack ]; then
+	echo 3 >/proc/sys/vm/drop_caches  # From the card once more, as the updater left it.
+	[ "$(packed)" = "$before" ] && umount /flash/bird/launcher-base.xrgb && umount /flash/bird &&
+		[ -z "$(losetup -a)" ] && echo "PACK $release" || echo "GUEST pack changed or busy"
+fi
 echo "FRAME $(wc -c </dev/fb0)"
 echo "FLASH $(grep " /flash " /proc/1/mounts | cut -d" " -f4 | cut -d, -f1) $(grep -c mmcblk0p1 /proc/1/mounts)"
 umount /flash; umount /storage/bird-data
@@ -146,6 +182,9 @@ rm -rf $work/tool; mkdir -p $work/tool; cp /link/tool/* $work/tool/
 if [ $1 = install ]; then
 	python3 -B $work/tool/bird-update.py --device receive $work/tool/key.pub $incoming </link/bundle.tar || exit 1
 fi
+case $1 in old-*) exec python3 -B /link/old/bird-update.py --device ${1#old-} /link/old/key.pub $incoming ;; esac
+case $1 in part-*) part=${1#part-}; exec python3 -B $work/tool/handheld.py part ${part%%-*} ${part#*-} ;; esac
+case $1 in theme-*) exec python3 -B /link/theme.py ${1#theme-} ;; esac  # check-update-writes.py
 exec python3 -B $work/tool/bird-update.py --device $1 $work/tool/key.pub $incoming
 """
 
@@ -223,6 +262,12 @@ class Guest(rescue_guest.Guest):
         tool = self.root/"link/tool"
         tool.mkdir(parents=True)
         for name in bird_update.PARTS:
+            if name == "themes.py" and not (bundle/"boot/update"/name).exists():
+                # Builds up to 18 know no themes. bird-update.py asks which one is chosen.
+                (tool/name).write_text("def chosen(flash):\n    return None\n")
+                continue
+            if name == "wireless.py" and not (bundle/"boot/update"/name).exists():
+                continue  # Nor to look online, and their handheld.py does not ask for it.
             shutil.copy(bundle/"boot/update"/name, tool/name)  # They name the stand-ins.
         shutil.copy(ROOT/"bird-update.py", tool/"bird-update.py")
         shutil.copy(ROOT/"site/catalog.json", tool/"catalog.json")
@@ -238,7 +283,8 @@ class Guest(rescue_guest.Guest):
         with tempfile.TemporaryDirectory(dir=self.work) as temp:
             tree = Path(temp)
             handheld.pack(bundle, tree/(bundle.name+handheld.SUFFIX))
-            initrd = self.archive(tree, "offer.initrd")
+            with ARCHIVING:  # Several cards at once.
+                initrd = self.archive(tree, f"{tree.name}.initrd")
             try:
                 assert "OFFERED" in self.boot(card, "offer", initrd.name, label=label)
             finally:
@@ -310,12 +356,35 @@ def committed(commit, path):
     return found.stdout if found.returncode == 0 else None
 
 
-def prepare(work, count=2, *, parts=False, since=None, dress=None):
-    """since: the commit whose updater v1 and v2 carry, signed for the first loader only.
+def known(commit):
+    """How many of our loaders COMMIT's updater supports: the oldest ones."""
+    text = committed(commit, ROOT/"kernel/rocknix/provision/offline.py").decode()
+    has = [real in text for real in REAL]
+    assert has == sorted(has, reverse=True) and has[0], "COMMIT knows a newer loader only"
+    return sum(has)
+
+
+def with_fallback(text, chip=False):
+    """The updater as it will be once a loader gives a new build one try (docs/LOADER_SAFETY.md):
+    the guest's loader is one, and the clock chip's word is a file, unless the board has the chip."""
+    for old, new in (("FALLBACK_LOADERS = frozenset()", f"FALLBACK_LOADERS = {{{DIGESTS[0]!r}}}"),
+                     ("AT, OFFSET = 0x07000000, ", "AT, OFFSET = 0, "),
+                     ("/proc/device-tree/compatible", "/run/board"),
+                     ('"/dev/mem"', '"/run/word"'), ('"/dev/watchdog"', '"/dev/null"'))[:1 if chip else None]:
+        assert text.count(old) == 1, old
+        text = text.replace(old, new)
+    return text
+
+
+def prepare(work, count=2, *, parts=False, since=None, dress=None, packs=(), fallback=False):
+    """parts: every build has optional parts, those of CHAIN_PARTS or {release: ({part: needs}, extras)}.
+    since: the commit whose updater the first half of the builds carry, signed for the loaders it knows.
+    packs: the builds with bird/ as one file.
+    fallback: every build has a START, and an updater with_fallback(). "chip": on the emulated board.
     dress(name, boot, public) may change a release before it is signed."""
     u.LOADER, u.LOADER_BYTES = DIGESTS[0], len(LOADERS[0])
     supported = u.LOADERS = {digest: len(loader) for digest, loader in zip(DIGESTS, LOADERS)}
-    first = {u.LOADER: u.LOADER_BYTES}
+    first = dict(list(supported.items())[:known(since)]) if since else {}
     key = work/"release"
     run("openssl", "genrsa", "-out", key, "3072", stderr=subprocess.DEVNULL)
     run("openssl", "pkey", "-in", key, "-pubout", "-out", f"{key}.pub")
@@ -327,7 +396,8 @@ def prepare(work, count=2, *, parts=False, since=None, dress=None):
         name = f"v{number}"
         options = ["music"] if count == 2 or number == 1 else ["sys-gb"] if number == 2 else ["books"]
         fixture(work/name/"boot", work/name/"runtime", name, options,
-                kernel=noise.randbytes(2*MIB), system=noise.randbytes(8*MIB))
+                kernel=noise.randbytes(2*MIB), system=noise.randbytes(8*MIB), pack=name in packs or None,
+                start=start_file() if fallback else None)
         if count > 2 and number > 1:
             # Different signed paths as well as different kernel/SYSTEM
             # bytes and packs: v3 removes v2's extra file.
@@ -338,7 +408,7 @@ def prepare(work, count=2, *, parts=False, since=None, dress=None):
             size, sha = u.record(boot/extra)
             rows.write_text(rows.read_text() + f"file\t{extra}\t644\t{size}\t{sha}\n")
         add_update(work/name/"boot", public)
-        old = since is not None and number <= 2
+        old = since is not None and number <= count//2
         if old:
             for file, source in handheld.parts().items():
                 rewrite(work/name/"boot", "update/"+file, committed(since, source.resolve()))
@@ -348,6 +418,8 @@ def prepare(work, count=2, *, parts=False, since=None, dress=None):
         for real, digest in zip(REAL, DIGESTS):
             text = text.replace(real, digest)
         assert old or all(digest in text for digest in DIGESTS)
+        if fallback:
+            text = with_fallback(text, fallback == "chip")
         rewrite(work/name/"boot", "update/offline.py", text.encode())
         if dress:
             dress(name, work/name/"boot", public)
@@ -356,13 +428,14 @@ def prepare(work, count=2, *, parts=False, since=None, dress=None):
             runtime = work/name/"runtime"
             shutil.rmtree(runtime/"packs")
             (runtime/"components.json").unlink()
-            for part in CHAIN_PARTS[name]:
-                put(runtime, u.pack_file(part), part_payload(name, part))
-            u.sign_build(work/name, key, number, number-1,
-                         CHAIN_PARTS[name], CHAIN_EXTRAS[name])
+            needs, extras = (CHAIN_PARTS[name], CHAIN_EXTRAS[name]) if parts is True else parts[name]
+            for part in needs:
+                put(runtime, u.pack_file(part), part_payload(name, part) if parts is True else noise.randbytes(300000))
+            u.sign_build(work/name, key, number, number-1, needs, extras)
         else:
             u.sign_build(work/name, key, number, number-1)
     u.LOADERS = supported
+    (flash/"bird").mkdir(parents=True)  # Where a card's running build puts its small files.
     put(data, "Bird/layout", b"bird-layout-v1-A\n")
     put(data, "ROMS/GB/Test.sav", b"saved")
     if count > 2:
@@ -379,7 +452,7 @@ def prepare(work, count=2, *, parts=False, since=None, dress=None):
     boot, runtime = u.paths(flash, data, "v1")
     shutil.copytree(work/"v1/boot", boot)
     shutil.copytree(work/"v1/runtime", runtime)
-    if parts:
+    if parts is True:
         (runtime/u.pack_file("compat32")).unlink()
         put(data, u.CHOICES, INITIAL_CHOICES)
         put(data, "Bird/state/recent.txt", b"GB/Test.gb\n")
@@ -511,6 +584,9 @@ def main(kernel, python, busybox, *modules):
 def link(commit, kernel, python, busybox, *modules):
     """v1 and v2 stand for the two old builds on the card, v2 running. v3 comes
     over the developer link, v4 through v3's Tools > Update."""
+    count = known(commit)
+    assert count < len(REAL), "COMMIT knows every loader"
+    ours = DIGESTS[count]  # The one on the card.
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
         tree, public = prepare(work, 4, since=commit)
@@ -525,14 +601,14 @@ def link(commit, kernel, python, busybox, *modules):
         shutil.copytree(tree, after)
         os.truncate(data/u.STORAGE, len(STORAGE_SEED))
         states = []
-        for step in (u.accept_build, lambda *a: u.install_build(*a[:2], work/"v3", a[2], loader=DIGESTS[1]),
-                     u.accept_build, lambda *a: u.install_build(*a[:2], work/"v4", a[2], loader=DIGESTS[1])):
+        for step in (u.accept_build, lambda *a: u.install_build(*a[:2], work/"v3", a[2], loader=ours),
+                     u.accept_build, lambda *a: u.install_build(*a[:2], work/"v4", a[2], loader=ours)):
             step(after/"boot", after/"data", public)
             states.append(expected(after))
         accepted, installed, kept, later = states
         went_back = {**installed, "f/"+u.SELECTOR: accepted["f/"+u.SELECTOR]}
 
-        guest = Guest(work, kernel, python, busybox, modules, loader=LOADERS[1], link=(work/"v3", public))
+        guest = Guest(work, kernel, python, busybox, modules, loader=LOADERS[count], link=(work/"v3", public))
         fresh = guest.card("fresh", tree)
 
         def copy(name, source):
@@ -552,18 +628,24 @@ def link(commit, kernel, python, busybox, *modules):
 
         sent = {"d/Bird/incoming/update/"+name: sha for name, (_, sha) in u.inventory(work/"v3").items()}
         card = copy("card", fresh)
-        refuses(card, before, "this card does not hold the supported loader")
+        refuses(card, before, "supported loader")
         print("ok the old build's Tools > Update refuses, and changes nothing", flush=True)
         over_link(card, "install", 1, "v2", {**before, **sent}, "accept or switch back the previous update first")
         print("ok link install refuses while an older build is there", flush=True)
         over_link(card, "accept", 0, "v2", {**accepted, **sent}, '"action":"accepted"')
         print("ok link accept", flush=True)
         ready = copy("ready", card)
+        if count > 1:  # Builds since 16 leave the loader to the build that comes.
+            alone = copy("alone", card)
+            guest.offer(alone, work/"v3")
+            check(guest, alone, guest.press(alone, "A"), 10, "v2", installed, storage)
+            alone.unlink()
+            print("ok the old build alone takes the next one in Tools > Update", flush=True)
         over_link(card, "install", 0, "v2", installed, '"kernel_extents":1')
         print("ok link install", flush=True)
         back = copy("back", card)
         check(guest, back, guest.press(back, "BA"), 10, "v3", went_back, storage)
-        refuses(back, went_back, "this card does not hold the supported loader")
+        refuses(back, went_back, "supported loader")
         print("ok go back from Tools > Update, where the old build refuses again", flush=True)
         over_link(back, "install", 0, "v2", installed, '"action":"installed"')
         over_link(back, "revert", 0, "v3", went_back, '"action":"reverted"')
@@ -615,6 +697,51 @@ def link(commit, kernel, python, busybox, *modules):
         with ThreadPoolExecutor(rescue_guest.guest_jobs()) as pool:
             for line in pool.map(cut, jobs):
                 print(line, flush=True)
+
+
+def later(kernel, python, busybox, *modules, since=None):
+    path = importlib.import_module("test-update-path")
+    sys.path.insert(0, str(ROOT/"tools/system"))
+    steps = importlib.import_module("check-update-path")
+    with tempfile.TemporaryDirectory() as temp:
+        work = Path(temp)
+        ours = (path.PARTS, ())
+        tree, public = prepare(work, parts=dict(v1=ours, v2=ours), since=since)
+        bundle, tools = work/"v2", work/"tools"
+        for name in u.BUILD_MEMBERS:
+            (bundle/name).unlink()
+        shutil.copytree(bundle/"boot/update", tools)
+        path.make_later(bundle, tools)
+        rows = bundle/"boot/deploy-manifest.tsv"
+        real = {"KERNEL", "dtb.img", u.SYSTEM}
+        kept = [line for line in rows.read_text().splitlines(keepends=True)
+                if not line.startswith("input\t") or line.split("\t")[1] in real]
+        size, sha = u.record(bundle/"runtime"/u.SYSTEM)
+        kept += [f"input\t{name}\t644\t{size}\t{sha}\tfixture\n" for name in sorted(path.later_inputs() - real)]
+        rows.write_text("".join(kept))
+        path.seal(bundle, tools, work/"release", 2, 1)
+        # The same steps in folders say which files have to be on the card.
+        card = work/"oracle"
+        shutil.copytree(tree/"boot", card/"flash")
+        shutil.copytree(tree/"data", card/"data")
+        os.truncate(card/"data"/u.STORAGE, STORAGE_SIZE)
+        steps.around(card)
+        guest = Guest(work, kernel, python, busybox, modules)
+        disk = guest.card("later", tree)
+        for name, offer, keys, status, running in (
+                ("the older updater installs it", True, "A", 10, "v1"), ("it goes back to the older one", False, "BA", 10, "v2"),
+                ("the older one installs it over itself", True, "A", 10, "v1"), ("it stays", False, "AA", 0, "v2")):
+            if offer:
+                guest.offer(disk, bundle)
+                handheld.pack(bundle, card/"data"/("v2"+handheld.SUFFIX))
+            assert steps.running(card) == running
+            code, said = steps.step(card, DIGESTS[0], keys)
+            assert code == status, (name, said)
+            (card/"flash").rename(card/"boot")
+            want = expected(card)
+            (card/"boot").rename(card/"flash")
+            check(guest, disk, guest.press(disk, keys), status, running, want, storage_hash())
+            print("ok", name, flush=True)
 
 
 def snapshot_chain(state, destination, public, running, storage):
@@ -785,6 +912,8 @@ if __name__ == "__main__":
     cli.add_argument("--chain-plan", action="store_true", help="host oracle only; no guest")
     cli.add_argument("--chain-parts", action="store_true", help="use signed optional parts in chain mode")
     cli.add_argument("--chain-step", choices=CHAIN_STEPS, help="separate oracle-prepared selected step")
+    cli.add_argument("--later", action="store_true", help="a build of a time to come, on today's updater")
+    cli.add_argument("--since", metavar="COMMIT", help="with --later: on COMMIT's updater")
     cli.add_argument("--link", metavar="COMMIT", help="a card with the second loader, on COMMIT's updater")
     cli.add_argument("paths", type=Path, nargs="*")
     args = cli.parse_args()
@@ -792,6 +921,8 @@ if __name__ == "__main__":
         chain(selected=args.chain_step, parts=args.chain_parts)
     elif len(args.paths) < 3 or args.chain_plan or ((args.chain_step or args.chain_parts) and not args.chain):
         cli.error("provide KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...], or --chain-plan; --chain-step and --chain-parts require chain mode")
+    elif args.later:
+        later(*args.paths, since=args.since)
     elif args.link:
         link(args.link, *args.paths)
     elif args.chain:

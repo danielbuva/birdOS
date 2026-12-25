@@ -4,10 +4,12 @@
 The scripts run on an empty made-up card, with every absolute path moved into
 it. bird-ready must then find nothing to do, write the same values to the same
 controls and publish the same contracts. Any single difference must hand over."""
+import ctypes
 import hashlib
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -128,8 +130,8 @@ class Ready(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.root)
 
-    def run_tool(self, half):
-        return subprocess.run([self.tool, half], env={**self.sanitizer_env, "BIRD_ROOT": str(self.root)},
+    def run_tool(self, *how):
+        return subprocess.run([self.tool, *how], env={**self.sanitizer_env, "BIRD_ROOT": str(self.root)},
                               capture_output=True, text=True, timeout=20)
 
     def controls(self, root):
@@ -150,6 +152,9 @@ class Ready(unittest.TestCase):
             (self.root/name).write_text(value+"\n")
         before = {p.relative_to(self.root): p.read_bytes() for p in (self.root/"storage").rglob("*") if p.is_file()}
         (self.root/"run/bird/application-contract-ready").unlink()
+        words = self.root/"sys/devices/platform/soc/7000000.rtc/nvmem0/nvmem"    # the loader's count
+        words.parent.mkdir(parents=True, exist_ok=True)
+        words.write_bytes(b"-" * 24 + b"\1FSBkeep")
         for half in halves:
             done = self.run_tool(half)
             self.assertEqual(done.returncode, 0, done.stderr + (self.root/"var/log/boot.log").read_text())
@@ -159,6 +164,7 @@ class Ready(unittest.TestCase):
         self.assertEqual((self.root/"run/bird/profile-contract-ready").read_text(),
                          "contract_revision=bird-profiles-v1\npublished_uptime=1.50\n")
         self.assertFalse((self.root/"run/bird/profiles-prepared").exists())
+        self.assertEqual(words.read_bytes(), b"-" * 24 + b"\0\0\0\0keep")
         self.assertEqual(before, {p.relative_to(self.root): p.read_bytes()
                                   for p in (self.root/"storage").rglob("*") if p.is_file()})
         for _ in range(100):
@@ -237,6 +243,192 @@ class Ready(unittest.TestCase):
                 before = state()
                 self.assertEqual(self.run_tool("warm").returncode, 0)
                 self.assertEqual(state(), before)
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux page cache")
+    def test_first_and_last_game_in_memory(self):
+        """Every 128 KiB of the listed files, then the last game and its core. A bad list does no harm."""
+        libc = ctypes.CDLL(None, use_errno=True)
+        libc.mmap.restype = ctypes.c_void_p
+        libc.mmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t, *[ctypes.c_int]*3, ctypes.c_long]
+        libc.mincore.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_char_p]
+        page = os.sysconf("SC_PAGESIZE")
+
+        def blocks(file):
+            size = file.stat().st_size
+            seen = ctypes.create_string_buffer(size // page + 1)
+            with file.open("rb") as f:
+                at = libc.mmap(None, size, 1, 1, f.fileno(), 0)
+                self.assertEqual(libc.mincore(at, size, seen), 0)
+                libc.munmap(ctypes.c_void_p(at), ctypes.c_size_t(size))
+            return [seen.raw[k // page] & 1 for k in range(0, size, 128 << 10)]
+
+        def cool(file):
+            with file.open("rb") as f:
+                os.fsync(f.fileno())
+                os.posix_fadvise(f.fileno(), 0, 0, os.POSIX_FADV_DONTNEED)
+
+        # This assertion needs a real cold-to-warm page-cache transition.
+        # Probe it independently of bird-ready, not by observing its result.
+        cache_control = self.root/"cache-control"
+        cache_control.write_bytes(os.urandom(256 << 10))
+        cool(cache_control)
+        if any(blocks(cache_control)):
+            self.skipTest("host cannot evict independent page-cache control")
+        with cache_control.open("rb") as f:
+            self.assertEqual(len(os.pread(f.fileno(), 1, 0)), 1)
+        if not blocks(cache_control)[0]:
+            self.skipTest("host cannot observe independent page-cache read")
+
+        def made(name, size):
+            file = self.root/name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            with file.open("wb") as f:
+                # Materialize the sampled tail of the small test file:
+                # reading a hole need not add an actual page to the cache.
+                f.write(os.urandom(min(size, (1 << 20) + 5)))
+                f.truncate(size)
+            cool(file)
+            return file
+
+        one, two = made("usr/lib/one", (1 << 20) + 5), made("usr/lib/two", 3 << 17)
+        core, other = made("usr/lib/libretro/a_libretro.so", 1 << 20), made("usr/lib/libretro/b_libretro.so", 1 << 20)
+        game = made("storage/roms/GB/Sub (E)/A game.gb", 1 << 20)
+        kiosk, psp = made("usr/bin/bird-kiosk", 3 << 17), made("usr/bin/ppsspp", 1 << 20)
+        color, disc = made("storage/roms/GBC/A game.gbc", 1 << 20), made("storage/roms/GB/Disc.gb", (32 << 20) + 1)
+        files = [one, two, core, other, game, color, disc, kiosk, psp]
+        cold = not any(any(blocks(file)) for file in files)
+        order, recent = self.root/"usr/lib/bird/first-game", self.root/"storage/bird-data/Bird/state/recent.txt"
+
+        def check(way, *loaded):
+            for file in files:
+                cool(file)
+            self.assertEqual(self.run_tool(way).returncode, 0)
+            for file in files:
+                if file in loaded:
+                    self.assertTrue(all(blocks(file)), (way, file))
+                elif cold:
+                    self.assertFalse(any(blocks(file)), (way, file))
+
+        check("unpack")     # no list
+        order.parent.mkdir()
+        order.write_text("# /usr/lib/libretro/b_libretro.so\n\n/usr/lib/missing\nusr/lib/libretro/b_libretro.so\n/usr/lib\n"
+                         "/usr/lib/one\n/usr/lib/two\n"
+                         "GBC /usr/lib/libretro/b_libretro.so\nGB /usr/lib/libretro/a_libretro.so")
+        check("unpack", one, two)
+        for parts, wanted in (("0", {0}), ("0-2 5 7-8", {0, 1, 2, 5, 7, 8}), ("8", {8}), ("3-99", set(range(3, 9))),
+                              ("9 1", {1}), ("", {0}), ("x 1", {0}), ("2-1 4", {4})):
+            with self.subTest(parts):
+                cool(one)
+                order.write_text(f"/usr/lib/one {parts}\n")
+                self.assertEqual(self.run_tool("unpack").returncode, 0)
+                self.assertEqual({k for k, there in enumerate(blocks(one)) if there}, wanted)
+        order.write_text("/usr/lib/one\n/usr/lib/two\nGBC /usr/lib/libretro/b_libretro.so\nGB /usr/lib/libretro/a_libretro.so")
+        # Our own player's files too, once it is on (apps/player).
+        with order.open("a") as f:
+            f.write("\nsmall /usr/bin/bird-kiosk\n")
+        check("unpack", one, two)
+        # A file on the card, like the person's DraStic, is read in full: one byte of
+        # each 128 KiB would leave most of its pages out (read-ahead off here).
+        card = made("storage/bird-data/DraStic/drastic", 3 << 17)
+        cool(card)
+        kept = order.read_text()
+        order.write_text("kiosk /storage/bird-data/DraStic/drastic\n")
+        recent.parent.mkdir(parents=True, exist_ok=True)
+        recent.unlink(missing_ok=True)
+        self.assertEqual(self.run_tool("last").returncode, 0)
+        with card.open("rb") as f:
+            size = card.stat().st_size
+            seen = ctypes.create_string_buffer(size // page + 1)
+            at = libc.mmap(None, size, 1, 1, f.fileno(), 0)
+            libc.mincore(at, size, seen)
+            libc.munmap(ctypes.c_void_p(at), ctypes.c_size_t(size))
+        self.assertTrue(all(byte & 1 for byte in seen.raw[:size // page]))
+        order.write_text(kept)
+        small = self.root/"storage/bird-data/Bird/dev/small-player"
+        small.parent.mkdir(parents=True, exist_ok=True)
+        small.write_text("")
+        check("unpack", one, two, kiosk)
+        small.unlink()
+        recent.unlink(missing_ok=True)
+        check("last")       # nothing played yet
+        with order.open("a") as f:
+            f.write("\nkiosk /usr/bin/bird-kiosk\nPSP /usr/bin/ppsspp 0-3 4-7\nkiosk\nkiosk \nkiosks /usr/lib/one\n"
+                    "GB " + "/x"*300 + "\nGB /usr/lib/missing 1\nPSP /usr/bin/ppsspp 7")
+        check("last", kiosk)
+        recent.parent.mkdir(parents=True, exist_ok=True)
+        for text, loaded in (
+                ("", []), ("\n\napp:clock\n", []), ("/storage/roms/", []), ("/storage/roms//x\n", []),
+                ("/storage/roms/GBC/A game.gbc\n\n/storage/roms/GB/Sub (E)/A game.gb\n\napp:clock\n", [core, game]),
+                ("/storage/roms/GB/Sub (E)/A game.gb\n\n/storage/roms/GBC/A game.gbc", [other, color]),
+                ("/storage/roms/GB/Gone.gb\n", [core]), ("/storage/roms/GB/Disc.gb\n", [core]),
+                ("/storage/roms/PSP/Gone.iso\n", [psp]),
+                ("/storage/roms/G/x\n", []), ("/storage/roms/GB\n", [core]),
+                ("/storage/roms/GBC/A game.gbc\n\n" + "/storage/roms/GB/Sub (E)/A game.gb\n\n"*4000, [core, game]),
+                ("/storage/roms/GB/Sub (E)/A game.gb\n\n" + "app:clock\n\n"*4000, [])):
+            with self.subTest(text):
+                recent.write_text(text)
+                check("last", kiosk, *loaded)
+        # A game that starts needs the card for itself. What every game shares goes on.
+        lease = self.root/"run/bird/content-runner-1-2.state"
+        lease.parent.mkdir(parents=True, exist_ok=True)
+        recent.write_text("/storage/roms/GB/Sub (E)/A game.gb\n")
+        for name, stops in (("content-runner-1-2.state", True), ("content-runner.state", False),
+                            ("content-runner-1-2.tmp", False)):
+            lease = lease.with_name(name)
+            lease.write_text("")
+            check("last", *([] if stops else [core, game, kiosk]))
+            check("unpack", one, two)
+            lease.unlink()
+
+        # The switch of the next part is looked at once, here.
+        switch, mark = self.root/"storage/bird-data/Bird/dev/emulator-ahead", self.root/"run/bird/ahead-on"
+        self.assertFalse(mark.exists())
+        switch.parent.mkdir(parents=True, exist_ok=True)
+        switch.touch()
+        self.assertEqual(self.run_tool("unpack").returncode, 0)
+        self.assertFalse(mark.exists())
+        self.assertEqual(self.run_tool("last").returncode, 0)
+        self.assertTrue(mark.exists())
+        # A console somebody rests on: its lines, the kiosk's unless it is a core, and what all
+        # games share, as long as the menu's wish lies there and no game starts, and only into
+        # free memory.
+        wish = self.root/"run/bird/ahead"
+        def ahead(*names, loaded=()):
+            for file in files:
+                cool(file)
+            self.assertEqual(self.run_tool("ahead", *names).returncode, 0)
+            for file in files:
+                self.assertEqual(all(blocks(file)), file in loaded, (names, file))
+        ahead("GB")
+        wish.write_text("/storage/roms/GB/x.gb")
+        ahead("GB", loaded=[core, one, two])
+        ahead("PSP", loaded=[psp, kiosk, one, two])
+        ahead("G", loaded=[kiosk, one, two])
+        ahead("GB", "/usr/lib/libretro/b_libretro.so", loaded=[other, one, two])
+        ahead("GB", "/usr/lib/libretro/gone_libretro.so", loaded=[one, two])
+        lease = lease.with_name("content-runner-1-2.state")
+        lease.write_text("")
+        ahead("GB")
+        lease.unlink()
+        full = self.top/"bird-ready-full"    # a machine that never has that much free
+        subprocess.run([CC, "-std=gnu11", "-DBIRD_READY_TEST", "-DKEEP_FREE=(~0ull)", "-o", full,
+                        REPO/"tools/system/bird-ready.c"], check=True)
+        cool(core)
+        subprocess.run([full, "ahead", "GB"], env={"BIRD_ROOT": str(self.root)}, check=True, timeout=20)
+        self.assertFalse(any(blocks(core)))
+        # The wish goes, or another comes (TERM), while it reads: it ends at the next block. The
+        # signal was held back by bird-scope.
+        big = made("usr/lib/big", 33 << 20)
+        order.write_text("\n".join(["GB /usr/lib/big"]*40) + "\n")
+        for ends in (wish.unlink, None):
+            wish.write_text("x")
+            cool(big)
+            hold = lambda: signal.pthread_sigmask(signal.SIG_BLOCK, [signal.SIGTERM])
+            reader = subprocess.Popen([self.tool, "ahead", "GB"], env={**self.sanitizer_env, "BIRD_ROOT": str(self.root)},
+                                      preexec_fn=hold)
+            time.sleep(.02)
+            ends() if ends else reader.terminate()
+            self.assertEqual(reader.wait(5), 0 if ends else -signal.SIGTERM)
 
     def test_background_is_checked_after_the_start(self):
         folder = self.root/"flash/bird-releases/v1"
@@ -383,6 +575,31 @@ class Ready(unittest.TestCase):
         # A chip that has the step and still refuses is a fault.
         for stored, listed in ((None, has), (yes, has), (yes, None), (None, "")):
             self.assertEqual(self.boost(stored, listed, refuses=True), (42, None, stored))
+
+    def test_larger_pieces_of_memory(self):
+        """Only with the switch, only once games may start, and never a reason to hand over."""
+        pieces = self.root/"sys/kernel/mm/transparent_hugepage/hugepages-64kB/enabled"
+        pieces.parent.mkdir(parents=True, exist_ok=True)
+        pieces.write_text("never")
+        self.assertEqual(self.run_tool("start").returncode, 0)
+        self.assertEqual(pieces.read_text(), "never")
+        large = self.top/"bird-ready-large"
+        if not large.exists():
+            subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-g", "-DBIRD_READY_TEST",
+                            "-DBIRD_LARGE_PIECES", "-o", large, REPO/"tools/system/bird-ready.c"], check=True)
+        plain, type(self).tool = self.tool, large
+        try:
+            self.assertEqual(self.run_tool("prepare").returncode, 0)
+            self.assertEqual(pieces.read_text(), "never")
+            self.assertEqual(self.run_tool("finish").returncode, 0)
+            self.assertEqual(pieces.read_text(), "always")
+            pieces.unlink()
+            pieces.parent.rmdir()
+            self.assertEqual(self.run_tool("start").returncode, 0)
+            self.assertIn("small pieces", (self.root/"var/log/boot.log").read_text())
+        finally:
+            type(self).tool = plain
+        self.assertIn("\nlarge_pieces=0\n", (REPO/"tools/system/console.sh").read_text())
 
     def test_a_running_game_keeps_full_speed(self):
         (self.root/"run/bird/content-runner-1.state").write_text("x")

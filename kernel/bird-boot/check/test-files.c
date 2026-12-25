@@ -5,11 +5,18 @@
  *     test-files CARD PATH COPY     the file on the card is byte for byte COPY
  *     test-files CARD PATH -        it is refused
  *     test-files selector FILE      print what it names, or "odd"
+ *     test-files kernel FILE        the same for the first part of two, which looks for the kernel only
+ *     test-files steps              every answer of step.c
+ *     test-files trial WORD         the trial's next word, and what the start does
  *     test-files damage CARD PATH N N random damages: never a wild read, never a hang
  */
 #include "../boot.h"
 #include <stdio.h>
 #include <stdlib.h>
+
+int first_open(void);
+int first_find(const char *path, struct file *file);
+void first_give(struct start_told *told);
 
 static u8 *disk;
 static u32 disk_sectors, reads, broken_at;
@@ -66,6 +73,13 @@ int main(int argc, char **argv)
 	u32 bytes, i;
 	u8 *data;
 
+	if (argc == 3 && !strcmp(argv[1], "trial")) {
+		u32 word = strtoul(argv[2], NULL, 16);
+		int which = trial_step(&word);
+
+		printf("%08x %d\n", word, which);
+		return 0;
+	}
 	if (argc == 3 && !strcmp(argv[1], "selector")) {
 		static struct choice choice;
 		/* An exact allocation, so that a read past it is caught. */
@@ -78,6 +92,45 @@ int main(int argc, char **argv)
 			printf("%s\n%s\n%s\n%s\n", choice.kernel, choice.archive, choice.tree, choice.arguments);
 		free(text);
 		free(exact);
+		return 0;
+	}
+	if (argc == 3 && !strcmp(argv[1], "kernel")) {
+		char path[256];
+		u8 *text = whole(argv[2], &bytes), *exact = malloc(bytes ? bytes : 1);
+
+		memcpy(exact, text, bytes);
+		puts(choice_kernel((char *)exact, bytes, path) ? choice_edited((char *)exact, bytes) ? "edited" : "odd" : path);
+		free(text);
+		free(exact);
+		return 0;
+	}
+	if (argc == 3 && !strcmp(argv[1], "due")) {
+		u8 *text = whole(argv[2], &bytes), *exact = malloc(bytes ? bytes : 1);
+
+		memcpy(exact, text, bytes);
+		puts(choice_word((char *)exact, bytes, "bird.start=1") ? "due" : "none");
+		free(text);
+		free(exact);
+		return 0;
+	}
+	if (argc == 2 && !strcmp(argv[1], "steps")) {
+		static const int said[] = { OK, ODD, BROKEN };
+		u32 n;
+		int k, alone;
+#define SAY(what, answer) do { struct step s = answer; \
+			printf("%s %u %d %d: %d %d\n", what, n, said[k], alone, s.next, s.write ? (int)s.count : -1); } while (0)
+
+		for (n = 0; n < 256; n++)
+			for (k = 0; k < 3; k++)
+				for (alone = 0; alone < 2; alone++) {
+					SAY("begin", step_begin(n));
+					SAY("read", step_read(n, said[k], alone));
+					SAY("uncounted", step_uncounted(said[k], alone));
+					SAY("back", step_back(said[k], alone));
+					SAY("no-uboot", step_no_uboot(n));
+					SAY("spare", step_spare(n, said[k], alone, true) ? step_count_spare() : step_read(n, said[k], alone));
+					SAY("back-spare", step_back_spare(said[k], step_read(n, ODD, alone)));
+				}
 		return 0;
 	}
 	if (argc == 5 && !strcmp(argv[1], "damage")) {
@@ -101,6 +154,8 @@ int main(int argc, char **argv)
 			reads = 0;
 			broken_at = i % 5 ? 0 : 1 + rand() % 12;
 			err = files_open();
+			if (!err && i % 2)
+				err = files_ahead(argv[3]);
 			if (!err)
 				err = file_find(argv[3], &file);
 			if (!err) {
@@ -128,6 +183,27 @@ int main(int argc, char **argv)
 		return i ? 1 : 0;
 	if (!i)
 		return 1;
+	/* Two parts: what the first has read of the folders, the second does not read again. */
+	if (!first_open() && !first_find(argv[2], &file)) {
+		static struct start_told told;
+		struct file again;
+
+		first_give(&told);
+		reads = 0;
+		if (files_take(&told) || file_find(argv[2], &again) || memcmp(&file, &again, sizeof(file.at[0]) * file.extents + 8))
+			return 1;
+		if (file.extents == 1 && reads)
+			return 1;
+		/* Nothing kept: a file in one piece needs one read at most for its chain, and finds the same. */
+		told.kept_count = 0;
+		if (files_take(&told) || files_ahead(argv[2]))
+			return 1;
+		reads = 0;
+		if (file_find(argv[2], &again) || memcmp(&file, &again, sizeof(file.at[0]) * file.extents + 8))
+			return 1;
+		if (file.extents == 1 && file.bytes / 128 / SECTOR < 60 && reads > 1)
+			return 1;
+	}
 	data = aligned_alloc(64, (file.bytes + SECTOR + 63) & ~63UL);
 	if (file_read(&file, (u64)data, hear))
 		return 1;

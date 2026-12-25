@@ -71,8 +71,10 @@ static bool online_start(struct online *online)
     const char *const argv[] = {BIRD_PHONE, "online", NULL};
     memset(online, 0, sizeof(*online));
     online->pid = online_spawn(argv, &online->hold, &online->out);
-    if (online->pid < 0)
+    if (online->pid < 0) {
         online->status = ONLINE_NO_WIFI;
+        online->pid = 0; /* nothing runs: a caller must not wait for it */
+    }
     return online->pid > 0;
 }
 
@@ -124,12 +126,12 @@ static bool online_read(struct online *online)
 static void online_trouble(const char *title, int status)
 {
     kit_message(title, status == ONLINE_NO_NETWORK ? "No Wi-Fi network is saved yet. Join one in Manage > Network > Wi-Fi, then come back."
-                       : status == ONLINE_NO_WIFI  ? "This birdOS has no Wi-Fi."
+                       : status == ONLINE_NO_WIFI  ? "This system has no Wi-Fi."
                                                    : "Couldn't connect to Wi-Fi. Is the handheld near the router?");
 }
 
 /* The code to scan on the left, what to do on the right. */
-static void online_draw(const char *title, const char *host, const char *code, bool open, const char *text)
+__attribute__((unused)) static void online_draw(const char *title, const char *host, const char *code, bool open, const char *text)
 {
     char link[96], shown[16];
     snprintf(link, sizeof(link), "http://%s/#%s", host, code);

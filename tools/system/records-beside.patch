@@ -1,0 +1,82 @@
+Linux 7.0.11, after early-records.patch. The start waited for the records of
+all memory before the first device. It now goes on beside that walk and waits at
+the first subsys initcall. docs/LINUX_BEFORE_MENU.md, row 9.
+--- a/kernel/dma/contiguous.c
++++ b/kernel/dma/contiguous.c
+@@ -298,8 +298,14 @@
+ {
+ 	int ret;
+ 
+-	ret = cma_declare_contiguous(base, size, limit, 0, 0, fixed,
+-					"reserved", res_cma);
++	/*
++	 * birdOS: whole blocks of the largest order. They are freed beside
++	 * deferred_init_memmap(), and must not look for a buddy whose record
++	 * is not written yet.
++	 */
++	ret = cma_declare_contiguous(base, size, limit,
++				     PAGE_SIZE << MAX_PAGE_ORDER, 0, fixed,
++				     "reserved", res_cma);
+ 	if (ret)
+ 		return ret;
+ 
+--- a/mm/mm_init.c
++++ b/mm/mm_init.c
+@@ -2384,17 +2384,34 @@
+ static void __init mem_init_print_info(void);
+ void __init page_alloc_init_late(void)
+ {
+-	struct zone *zone;
+-	int nid;
+-
+ #ifdef CONFIG_DEFERRED_STRUCT_PAGE_INIT
++	int nid;
+ 
+ 	/* There will be num_node_state(N_MEMORY) threads */
+ 	atomic_set(&pgdat_init_n_undone, num_node_state(N_MEMORY));
+ 	for_each_node_state(nid, N_MEMORY) {
+-		kthread_run(deferred_init_memmap, NODE_DATA(nid), "pgdatinit%d", nid);
++		pg_data_t *pgdat = NODE_DATA(nid);
++
++		/* No zone grows while the walk runs: 32 MB have to be there. */
++		while (global_zone_page_state(NR_FREE_PAGES) < PHYS_PFN(SZ_32M))
++			if (!deferred_grow_zone(pgdat->node_zones + pgdat->nr_zones - 1, 0))
++				break;
++		kthread_run(deferred_init_memmap, pgdat, "pgdatinit%d", nid);
+ 	}
++#endif
++}
+ 
++/*
++ * birdOS: the start goes on while the records are written. The initcalls up to
++ * here take less than 2 MB. Everything that asks how much memory a zone has
++ * comes later, but for the watermarks, set once more below.
++ */
++static int __init page_alloc_init_finish(void)
++{
++	struct zone *zone;
++	int nid;
++
++#ifdef CONFIG_DEFERRED_STRUCT_PAGE_INIT
+ 	/* Block until all are initialised */
+ 	wait_for_completion(&pgdat_init_all_done_comp);
+ 
+@@ -2404,6 +2421,8 @@
+ 	 */
+ 	static_branch_disable(&deferred_pages);
+ 
++	init_per_zone_wmark_min();
++
+ 	/* Reinit limits that are based on free pages after the kernel is up */
+ 	files_maxfiles_init();
+ #endif
+@@ -2426,7 +2445,9 @@
+ 		page_ext_init();
+ 
+ 	page_alloc_sysctl_init();
++	return 0;
+ }
++subsys_initcall(page_alloc_init_finish);
+ 
+ /*
+  * Adaptive scale is meant to reduce sizes of hash tables on large memory

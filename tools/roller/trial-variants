@@ -1,0 +1,2 @@
+# Every press cuts straight to its end, no rolling ball.
+cuts -DRLROLL_MS=0U -DRLSERVE_MS=0U

@@ -9,6 +9,9 @@ LOG=${BIRD_NETWORK_LOG:-/storage/bird-data/Bird/log/network-latest.log}
 SYS_CLASS_NET=${BIRD_SYS_CLASS_NET:-/sys/class/net}
 SDIO_BUS=${BIRD_SDIO_BUS:-/sys/bus/sdio}
 WIFI_SDIO=$SDIO_BUS/devices/mmc2:0001:1
+# The controller the radio is soldered to, and nothing else is on it.
+CHIP_HOST=4021000.mmc
+MMC_DRIVER=${BIRD_MMC_DRIVER:-/sys/bus/platform/drivers/sunxi-mmc}
 SYSTEMCTL_PROGRAM=${BIRD_SYSTEMCTL_PROGRAM:-/usr/bin/systemctl}
 TIMEOUT_PROGRAM=${BIRD_TIMEOUT_PROGRAM:-/usr/bin/timeout}
 NMCLI_PROGRAM=${BIRD_NMCLI_PROGRAM:-/usr/bin/nmcli}
@@ -73,6 +76,7 @@ find_wifi_device() {
 # Boot 4f31f6b3 timed out downloading RTL8821CS firmware over SDIO. The
 # function and driver stayed registered but unbound. Never reset a card
 # controller or disturb a working radio to recover that case.
+# (A chip that is missing altogether is the other case, further down.)
 wifi_driver_unbound() {
 	local alias
 	[ ! -d "$SYS_CLASS_NET/wlan0" ] &&
@@ -93,6 +97,40 @@ retry_wifi_driver() {
 	fi
 	printf 'Bird network step=sdio-retry status=%s wlan0=unavailable\n' "$status"
 	return 1
+}
+
+# Linux asks a soldered-in chip for itself once, at start. If that one time
+# goes unanswered ("mmc2: Failed to initialize a non-removable card") there is
+# no Wi-Fi until the next start, and the failed try has switched the chip's
+# supply off, so Bluetooth has no chip either. muOS met this and power cycles
+# the chip (MustardOS/internal 31453974, Aleksei Reuk; idea only, no code).
+# Here, binding the controller again runs the power sequence and the scan again.
+wifi_chip_missing() {
+	[ -e "$MMC_DRIVER/$CHIP_HOST" ] && [ ! -e "$WIFI_SDIO" ]
+}
+
+# Costs a test of two paths while the chip is there. One try for each request.
+recover_wifi_chip() {
+	local round found=0 wlan=0
+	wifi_chip_missing || return 0
+	printf '%s\n' "$CHIP_HOST" >"$MMC_DRIVER/unbind" || :
+	printf '%s\n' "$CHIP_HOST" >"$MMC_DRIVER/bind" || :
+	for ((round = 0; round < 60; round++)); do
+		[ ! -e "$WIFI_SDIO" ] || { found=1; break; }
+		"$USLEEP_PROGRAM" 50000
+	done
+	# Its driver is a module that loads now, with firmware to send.
+	if [ "$found" = 1 ]; then
+		for ((round = 0; round < 100; round++)); do
+			find_wifi_device
+			[ -z "$WIFI_DEV" ] || { wlan=1; break; }
+			"$USLEEP_PROGRAM" 50000
+		done
+	fi
+	# Kept apart from the network log: this is how a unit tells that it happens.
+	printf 'Bird network step=chip-rescan found=%s wlan0=%s at=%(%F_%T)T\n' "$found" "$wlan" -1 |
+		tee -a "${LOG%/*}/wifi-chip.log"
+	[ "$found" = 1 ]
 }
 
 network_unit_summary() {
@@ -174,7 +212,7 @@ radio_stopped_confirmed() {
 	# A failed probe never creates an rfkill entry. Require independent
 	# proof of the exact unbound function before accepting an empty list.
 	if [ -z "$RADIO_OUTPUT" ] && [ "$NET_LIST_STATUS" = 0 ] &&
-		[ -z "$WIFI_DEV" ] && wifi_driver_unbound; then
+		[ -z "$WIFI_DEV" ] && { wifi_driver_unbound || wifi_chip_missing; }; then
 		return 0
 	fi
 	RADIO_SOFT_BLOCK_SEEN=0
@@ -215,7 +253,7 @@ wait_for_wifi() {
 	# retains recovery when an explicit command fails but Wi-Fi connects.
 	if [ "$LINK" = ready ] && [ -n "$WIFI_DEV" ]; then
 		WIFI_STATE_STATUS=0
-		WIFI_STATE=$(bounded_command 0.5s "$NMCLI_PROGRAM" \
+		WIFI_STATE=$(bounded_command 4s "$NMCLI_PROGRAM" \
 			-g GENERAL.STATE device show "$WIFI_DEV" 2>/dev/null) || \
 			WIFI_STATE_STATUS=$?
 		if [ "$WIFI_STATE_STATUS" -eq 0 ] && \
@@ -336,6 +374,7 @@ wait_until_joinable() {
 		"$USLEEP_PROGRAM" 200000
 	done
 	printf 'Bird network step=wifi-joinable result=%s rounds=%s\n' "$result" "$round"
+	[ "$result" = seen ]
 }
 
 # IWD joins a network it knows with its own copy of the password and never asks
@@ -558,7 +597,8 @@ wifi_join() {
 			printf 'Bird network wifi-join result=invalid reason=password\n'
 			return 2
 		fi
-		if [ "$kind" = psk ] && [ "${#password}" -lt 8 ]; then
+		# iwd takes no shorter passphrase, for WPA2 or WPA3.
+		if [ "${#password}" -lt 8 ]; then
 			printf 'Bird network wifi-join result=invalid reason=password\n'
 			return 2
 		fi
@@ -592,8 +632,11 @@ wifi_join() {
 			[ -z "$hidden" ] || printf '%s\n' 'hidden=true'
 			printf '\n'
 			if [ "$kind" != open ]; then
+				# Also for WPA3 alone: with iwd behind it, NetworkManager
+				# fails a "sae" profile before a frame is sent, and iwd uses
+				# SAE by itself where the network asks for it.
 				printf '%s\n' '[wifi-security]' \
-					"key-mgmt=$([ "$kind" = sae ] && printf sae || printf wpa-psk)" \
+					'key-mgmt=wpa-psk' \
 					"psk=$(wifi_keyfile_string "$password")" ''
 			fi
 			printf '%s\n' '[ipv4]' 'method=auto' '' '[ipv6]' 'method=auto'
@@ -612,7 +655,8 @@ wifi_join() {
 	# keeps autoconnect for PortMaster.
 	bounded_command 4s "$NMCLI_PROGRAM" device set "$WIFI_DEV" autoconnect no || status=$?
 	printf 'Bird network step=wifi-autoconnect-off status=%s\n' "$status"
-	wait_until_joinable "$hex" "$hidden"
+	local seen=1
+	wait_until_joinable "$hex" "$hidden" || seen=0
 	state=$(bounded_command 0.5s "$NMCLI_PROGRAM" -g GENERAL.STATE \
 		device show "$WIFI_DEV" 2>/dev/null) || state=
 	if [ "${state%% *}" = 100 ]; then
@@ -623,6 +667,14 @@ wifi_join() {
 	status=0
 	bounded_command 4s "$NMCLI_PROGRAM" connection load "$file" || status=$?
 	printf 'Bird network step=wifi-profile-load status=%s\n' "$status"
+	# NetworkManager also writes a loaded profile into IWD's store. A hidden
+	# network IWD then "knows" but has not seen, and NetworkManager fails the
+	# join before a frame is sent. Take that copy away again.
+	if [ -n "$hidden" ] && [ "$status" -eq 0 ]; then
+		"$USLEEP_PROGRAM" 500000
+		rm -f "$IWD_STATE_DIR/$IWD_COPY.psk" "$IWD_STATE_DIR/$IWD_COPY.open"
+		"$USLEEP_PROGRAM" 300000
+	fi
 	if [ "$status" -eq 0 ]; then
 		# A refused password takes IWD's 5 s handshake limit. A quicker
 		# failure never got that far (seen once in about 12 joins on C),
@@ -640,7 +692,8 @@ wifi_join() {
 	fi
 	connected=0
 	if [ "$status" -eq 0 ]; then
-		state=$(bounded_command 0.5s "$NMCLI_PROGRAM" -g GENERAL.STATE,GENERAL.CON-UUID \
+		# Generous: a slow answer here would throw away a join that worked.
+		state=$(bounded_command 4s "$NMCLI_PROGRAM" -g GENERAL.STATE,GENERAL.CON-UUID \
 			device show "$WIFI_DEV" 2>/dev/null) || state=
 		[ "${state%% *}" = 100 ] && [ "${state##*$'\n'}" = "$uuid" ] && connected=1
 	fi
@@ -648,6 +701,11 @@ wifi_join() {
 		bounded_command 4s "$NMCLI_PROGRAM" connection delete uuid "$uuid" \
 			>/dev/null 2>&1 || :
 		rm -f "$file"
+		# Out of range is not a wrong password, and the screen says so.
+		if [ "$seen" = 0 ] && [ -z "$hidden" ]; then
+			printf 'Bird network wifi-join result=failed reason=not-seen status=%s\n' "$status"
+			return 70
+		fi
 		printf 'Bird network wifi-join result=failed reason=no-connection status=%s\n' "$status"
 		return 1
 	fi
@@ -687,10 +745,11 @@ case "${1:-}" in
 			printf '%s\n' 'Bird network request failed stage=activation-policy'
 			exit 1
 		fi
+		recover_wifi_chip || :
 		network_unit_summary
 
-		if [ "$START_MODE" = start ] && wifi_driver_unbound; then
-			if ! retry_wifi_driver && wifi_driver_unbound; then
+		if [ "$START_MODE" = start ] && { wifi_driver_unbound || wifi_chip_missing; }; then
+			if wifi_chip_missing || { ! retry_wifi_driver && wifi_driver_unbound; }; then
 				# No radio to enable. The runner still requires a verified
 				# stop before opening PortMaster in offline mode.
 				printf 'Bird network request readiness=offline mode=start profile=not-probed activation=failed link=no-radio status=69 uptime='
@@ -974,6 +1033,11 @@ case "${1:-}" in
 		printf 'Bird network release ready request=removed uptime='
 		cut -d ' ' -f 1 "$UPTIME_PATH"
 		;;
+	chip)
+		# bird-bluetooth, before it loads its driver on a chip that is not there.
+		recover_wifi_chip
+		exit $?
+		;;
 	wifi-scan)
 		printf 'Bird network wifi-scan start uptime='
 		cut -d ' ' -f 1 "$UPTIME_PATH"
@@ -1001,7 +1065,7 @@ case "${1:-}" in
 		exit $?
 		;;
 	*)
-		printf 'usage: %s {start|start-interactive|stop|wifi-scan|wifi-start [picked]|wifi-join SSID_HEX open|psk|sae [hidden]|wifi-saved|wifi-forget SSID_HEX}\n' "$0" >&2
+		printf 'usage: %s {start|start-interactive|stop|wifi-scan|wifi-start [picked]|wifi-join SSID_HEX open|psk|sae [hidden]|wifi-saved|wifi-forget SSID_HEX|chip}\n' "$0" >&2
 		exit 2
 		;;
 esac

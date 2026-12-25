@@ -1,0 +1,2 @@
+# The birds and the doors jump, nothing slides.
+cuts -DLV_HOP_MS=0U -DLV_PAGE_MS=0U

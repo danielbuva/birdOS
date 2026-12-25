@@ -35,9 +35,13 @@ PRUNE_TOOL = ROOT / "kernel/rocknix/system-prune.py"
 PRUNE_POLICY = ROOT / "kernel/rocknix/system-prune.tsv"
 
 ARCADE = {"ATOMISWAVE", "CPS1", "CPS2", "CPS3", "FBNEO", "HBMAME", "MAME", "NAOMI", "NEOGEO"}
-COMPUTERS = {"AMIGA", "C64", "CPC", "TIC80", "ZXS"}
+COMPUTERS = {"AMIGA", "C64", "CPC", "EASYRPG", "SCUMMVM", "TIC80", "ZXS"}
 # Systems whose core cannot run without user-supplied BIOS files.
 BIOS = {
+    "ATARIST": ["tos.img"],
+    "CHANNELF": ["sl31253.bin", "sl31254.bin"],
+    "ODYSSEY2": ["o2rom.bin"],
+    "X68000": ["keropi/iplrom.dat", "keropi/cgrom.dat"],
     "DREAMCAST": ["dc/dc_boot.bin", "dc/dc_flash.bin"],
     "NAOMI": ["dc/naomi.zip"],
     "ATOMISWAVE": ["dc/awbios.zip"],
@@ -53,9 +57,15 @@ BIOS = {
 }
 # Systems wired up after the first device-tested set. They show an "untested"
 # pill until a device run confirms launch, input, audio, save and exit.
-UNTESTED = {"32X", "A5200", "A7800", "AMIGA", "C64", "COLECO", "CPC", "INTV", "LYNX", "MS", "NEOCD", "NEOGEO", "NGP", "PCECD", "POKEMINI", "PS", "SATURN", "SEGACD", "SG1000", "SGB", "SUPERVISION", "TIC80", "VB", "VECTREX", "WS", "ZXS"}
+UNTESTED = {"32X", "A5200", "A7800", "AMIGA", "ARDUBOY", "ATARI800", "ATARIST", "C64", "CAVESTORY", "CHANNELF", "CHIP8", "COLECO", "CPC", "DOOM", "EASYRPG", "INTV", "LYNX", "MEGADUCK", "MS", "NEOCD", "NEOGEO", "NGP", "ODYSSEY2", "PCECD", "POKEMINI", "PS", "QUAKE", "SATURN", "SCUMMVM", "SEGACD", "SEGAPICO", "SG1000", "SGB", "SUPERGRAFX", "SUPERVISION", "TIC80", "UZEBOX", "VB", "VECTREX", "VIRCON32", "WASM4", "WS", "X68000", "ZX81", "ZXS"}
 # Honest per-system notes, shown instead of the generic core line.
 NOTES = {
+    "ATARIST": "Hatari. Needs a TOS ROM (tos.img); the free EmuTOS works as one.",
+    "CAVESTORY": "NXEngine. Copy the free game's folder here, with Doukutsu.exe in it.",
+    "DOOM": "PrBoom. Copy a WAD here, for example the free Freedoom.",
+    "EASYRPG": "EasyRPG Player, for RPG Maker 2000 and 2003 games: one .zip or .easyrpg per game.",
+    "SCUMMVM": "ScummVM. One folder per game.",
+    "QUAKE": "TyrQuake. Copy the game's id1 folder here.",
     "PS": "PCSX ReARMed with its ARM64 dynarec. A real BIOS (scph1001.bin) is optional.",
     "SATURN": "YabaSanshiro. Honest warning: the H700 is too slow for most Saturn games; some 2D games are playable, 3D ones mostly are not.",
     "NEOCD": "NeoCD. Needs the Neo Geo CD BIOS in bios/neocd/.",
@@ -66,9 +76,15 @@ NOTES = {
 }
 # Non-RetroArch dispatcher folders and the hand-authored option that owns each.
 STANDALONE = {"NDS": "nds", "OPENBOR": "openbor", "PSP": "psp", "Ports": "portmaster"}
+SYSTEMS_SOURCE = ROOT / "generate-launcher-catalog.py"
 STATUSES = {"supported", "untested", "planned", "included"}
 SELECTABLE = {"supported", "untested"}
-PARTS = {"zip", "add", "source", "background", "styles", "menu", "apps"}
+PARTS = {"zip", "add", "source", "background", "menu", "apps"}
+LOOK = {"picture", "clip", "kind", "about", "like", "moves", "measured"}
+# The page's groups, one for each look.
+KINDS = {"lists", "tiles", "cards", "tech", "places", "friends"}
+TAGS = {"dark", "light", "calm", "colourful", "big", "old"}
+MEASURES = {"menu", "ready", "battery", "memory"}
 MENU_TOOL = ROOT / "generate-launcher-menu.py"
 # Without these rows a card could no longer be updated or switched off, and the
 # page is the only place that brings a hidden row back.
@@ -102,7 +118,9 @@ def title(name: str) -> str:
     return out.replace("Pico-8", "PICO-8").replace("Finalburn Neo", "FinalBurn Neo").replace(
         "NES Famicom", "NES / Famicom").replace("Naomi", "NAOMI").replace("Game And Watch", "Game & Watch").replace(
         "Playstation", "PlayStation").replace("Colecovision", "ColecoVision").replace(
-        "Pokemon", "Pokémon").replace("Wonderswan", "WonderSwan")
+        "Pokemon", "Pokémon").replace("Wonderswan", "WonderSwan").replace("Atari St", "Atari ST").replace(
+        "Rpg Maker", "RPG Maker").replace("Zx81", "ZX81").replace("Wasm-4", "WASM-4").replace(
+        "Supergrafx", "SuperGrafx").replace("Chip-8", "CHIP-8")
 
 
 def core_pack(core: str) -> str:
@@ -140,6 +158,11 @@ def build_model() -> dict:
     for directory, owner in STANDALONE.items():
         hand[owner]["folder"] = directory
     options += src["options"]
+    # What the library picks up from each folder, for the install steps.
+    types = {s.directory: list(s.extensions) for s in runpy.run_path(str(SYSTEMS_SOURCE))["SYSTEMS"]}
+    for o in options:
+        if o.get("folder") in types:
+            o["types"] = types[o["folder"]]
 
     ids = [o["id"] for o in options]
     if len(ids) != len(set(ids)):
@@ -212,31 +235,91 @@ def offer(model: dict) -> dict:
     if unknown or set(hidden) & set(tried):
         raise SystemExit("offer: unknown or both hidden and tried: " + ", ".join(unknown))
     for o in model["options"]:
-        if o["id"] not in hidden and set(o["requires"]) & set(hidden):
+        # Only the older page offers options with their own needs. Today's offers the
+        # build's parts, and choices() below checks what those need.
+        if parts["zip"] and o["id"] not in hidden and set(o["requires"]) & set(hidden):
             raise SystemExit(f"offer: {o['id']} is shown but needs a hidden option")
     version = VERSION.read_text().strip()
     if download is not None and (
-            set(download) != {"release", "sha256"} or not re.fullmatch(r"[0-9a-f]{64}", download["sha256"]) or
+            set(download) - {"build"} != {"release", "sha256"} or type(download.get("build", 1)) is not int or not re.fullmatch(r"[0-9a-f]{64}", download["sha256"]) or
             not re.fullmatch("v" + re.escape(version) + r"-i[0-9a-f]{7}", download["release"])):
         raise SystemExit("offer: the download must be a build of this version")
-    return {"stage": src["stage"], "version": version, "download": download, "parts": parts,
-            "base_bytes": src["base_bytes"], "choices": choices(src["choices"], by_id),
-            "hidden": sorted(hidden), "tried": tried}
+    later = src["later"]
+    if not set(later) <= {"apps", "themes", "tongues", "menu-layout"}:
+        raise SystemExit("offer: unknown row in later")
+    rows, shared, small, kept = choices(src["choices"], by_id, src["shared"])
+    tried = sorted({*tried, *(r["id"] for r in rows if set(r["covers"]) <= set(tried))})
+    # Each other menu look: its picture and clip, what it is, what it reminds of, whether
+    # it moves by itself (null until its maker says), and what A measured against our menu.
+    # Until then measured is null and the page says so. Never an estimate.
+    for name, look in src["looks"].items():
+        # "easy" marks a look made to be read with poor eyes, "ages" one made for those years.
+        # A look with other people's art (apps/ID/CREDITS*) names them beside its picture,
+        # "art" the words and "art_url" where the work and its license are.
+        if any((ROOT / "apps" / name).glob("CREDITS*")) and not (look.get("art") and look.get("art_url")):
+            raise SystemExit(f"offer: the look {name} needs art and art_url, its art is someone else's")
+        if not LOOK <= set(look) <= LOOK | {"easy", "ages", "art", "art_url", "off", "tags", "words"} or not set(look.get("tags", [])) <= TAGS or \
+                look["kind"] not in KINDS or look["moves"] not in (True, False, None) or not all(
+                # A look that is off keeps its files off the site, in configurator/held/.
+                (ROOT / ("configurator/held" if look.get("off") else "site") / (look[k].rsplit("/", 1)[-1] if look.get("off") else look[k])).is_file()
+                for k in ("picture", "clip") if look[k]) or not (
+                look["measured"] is None or set(look["measured"]) == MEASURES):
+            raise SystemExit("offer: a look needs " + ", ".join(sorted(LOOK)) + "; measured is null or " + ", ".join(sorted(MEASURES)))
+    return {"stage": src["stage"], "version": version, "download": download, "parts": parts, "later": later,
+            "base_bytes": src["base_bytes"] + kept, "shared": shared, "choices": rows, "emulators": small, "looks": src["looks"],
+            # A part whose every system is hidden is hidden with them.
+            "hidden": sorted({*hidden, *(r["id"] for r in rows if set(r["covers"]) <= set(hidden))}), "tried": tried}
 
 
-def choices(rows: list, by_id: dict) -> list:
-    """The parts a card can leave out. The build owns the list and what each needs."""
-    built = {k: v for k, v in runpy.run_path(str(ALPHA_PARTS))["PARTS"].items() if v[0]}
-    if len(rows) != len(built) or {r["part"] for r in rows} != set(built):
+def listed(names: list) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def core_rows(built: dict, by_id: dict) -> list:
+    """A row for each emulator that is a part of its own, by the systems it plays."""
+    sizes = {line.split("\t")[0]: int(line.split("\t")[1])
+             for line in DOWNLOADS.read_text().splitlines() if line and not line.startswith("#")}
+    rows = []
+    for part in built:
+        if not part.startswith("core-"):
+            continue
+        users = [o for o in by_id.values() if part in o["packs"]]
+        if not users:
+            raise SystemExit(f"offer: no system uses the part {part}")
+        rows.append({"id": part, "part": part, "bytes": sizes[part], "name": listed([o["name"] for o in users]),
+                     "desc": "", "covers": [o["id"] for o in users],
+                     "bios": sorted({b for o in users for b in o["bios"]})})
+    return sorted(rows, key=lambda r: r["name"].lower())
+
+
+def choices(hand: list, by_id: dict, shared: dict, built: dict | None = None) -> tuple:
+    """The parts a card can leave out. The build owns the list and what each needs.
+    An emulator that alpha-parts.py keeps in SYSTEM is on every card: the page
+    shows it and offers nothing, and its bytes are part of the base."""
+    every = built or runpy.run_path(str(ALPHA_PARTS))["PARTS"]
+    built = {k: v for k, v in every.items() if v[0]}
+    rows = hand + core_rows(every, by_id)
+    stay = [r for r in rows if r["part"] in every and r["part"] not in built]
+    rows = [r for r in rows if r not in stay]
+    # The player is no emulator, so the page does not list it among them.
+    small = [{"id": r["part"], "name": r["name"], "covers": r["covers"], "bios": r.get("bios", []),
+                 "untested": True} for r in stay if r["part"] != "mpv"]
+    kept = sum({r["part"]: r["bytes"] for r in stay}.values()) + \
+        sum(n for p, n in shared.items() if p not in built)
+    shared = {p: n for p, n in shared.items() if p in built}
+    if {r["part"] for r in rows} != set(built) - set(shared):
         raise SystemExit("offer: choices must be the packed parts of alpha-parts.py")
     part = {r["id"]: r["part"] for r in rows}
     covered = [i for r in rows for i in r["covers"]]
     if len(part) != len(rows) or len(covered) != len(set(covered)) or not set(covered) <= set(by_id):
         raise SystemExit("offer: a choice is repeated or covers an unknown option")
+    out = []
     for r in rows:
-        if {part[i] for i in r.get("requires", [])} != set(built[r["part"]][2]):
+        needs = set(built[r["part"]][2]) & set(built)
+        if {part[i] for i in r.get("requires", [])} != needs - set(shared):
             raise SystemExit(f"offer: {r['id']} must require what alpha-parts.py does")
-    return [{"requires": [], **r} for r in rows]
+        out.append({"requires": [], "bios": [], "shared": sorted(needs & set(shared)), **r})
+    return out, shared, small, kept
 
 
 def prune_rules():
@@ -333,7 +416,8 @@ def menu(offered: dict) -> dict:
     tool = importlib.util.module_from_spec(spec)
     sys.modules[spec.name] = tool
     spec.loader.exec_module(tool)
-    nodes = tool.live(*tool.parse(tool.SOURCE.read_text())[:2])[1:]
+    tree, settings = tool.parse(tool.SOURCE.read_text())[:2]
+    nodes = tool.live(tree, settings)[1:]
     if not MENU_KEEP <= {n.id for n in nodes}:
         raise SystemExit("menu: a row that must stay is gone")
 
@@ -362,7 +446,9 @@ def menu(offered: dict) -> dict:
     roots = [n for n in nodes if "." not in n.id]
     return {"roots": [{"id": n.id, "name": name(n.label)} for n in roots],
             "tiles": [n.id for n in roots[:tool.TILES]], "fixed": ["manage", "quit"],
-            "rows": [row for n in roots for row in rows(n.id, n.id)]}
+            "rows": [row for n in roots for row in rows(n.id, n.id)],
+            # Only languages a reader has checked have a line in menu.tsv. English is built in.
+            "languages": [value for _, value, _ in settings["language"].choices if value]}
 
 
 def source_choices(model: dict) -> dict:

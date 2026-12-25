@@ -1,0 +1,54 @@
+For check-start-code.py only, over tools/system/early-records.patch, in place of
+page-records-check.patch: that check, and the same for the records of reserved
+memory that are copies.
+--- a/mm/mm_init.c
++++ b/mm/mm_init.c
+@@ -831,8 +831,21 @@
+ 		 */
+ 		__SetPageReserved(page);
+ 
+-		if (!early_page_initialised(pfn, nid))
++		if (!early_page_initialised(pfn, nid)) {
++			static struct page fresh __initdata;
++			static int copies, bad;
++
+ 			copy_page_records(page, end);
++			for (unsigned long i = pfn + 1; i < next; i++) {
++				memcpy(&fresh, pfn_to_page(i), sizeof(fresh));
++				memset(pfn_to_page(i), 0x5a, sizeof(fresh));
++				__init_deferred_page(i, nid);
++				__SetPageReserved(pfn_to_page(i));
++				bad += !!memcmp(&fresh, pfn_to_page(i), sizeof(fresh));
++				copies++;
++			}
++			pr_info("reserved records: %d copies, %d differ\n", copies, bad);
++		}
+ 		else
+ 			while (++page < end)
+ 				__SetPageReserved(page);
+@@ -2100,6 +2113,25 @@
+ 	set_page_count(page, 0);
+ 	copy_page_records(page, page + MAX_ORDER_NR_PAGES);
+ 
++	{
++		static struct page fresh[MAX_ORDER_NR_PAGES] __initdata;
++		static DEFINE_SPINLOCK(lock);
++		static int blocks, bad;
++
++		spin_lock(&lock);
++		memcpy(fresh, page, sizeof(fresh));
++		for (i = 0; i < MAX_ORDER_NR_PAGES; i++) {
++			__init_single_page(page + i, pfn + i, zone_idx(zone), zone_to_nid(zone));
++			__ClearPageReserved(page + i);
++			set_page_count(page + i, 0);
++			page[i].flags.f &= ~PAGE_FLAGS_CHECK_AT_PREP;
++		}
++		bad += !!memcmp(fresh, page, sizeof(fresh));
++		blocks++;
++		pr_info("page records: %d blocks, %d differ\n", blocks, bad);
++		spin_unlock(&lock);
++	}
++
+ 	for (i = 0; i < MAX_ORDER_NR_PAGES; i += pageblock_nr_pages)
+ 		init_pageblock_migratetype(page + i, MIGRATE_MOVABLE, false);
+ 	__free_fresh_pages_core(page, MAX_PAGE_ORDER);

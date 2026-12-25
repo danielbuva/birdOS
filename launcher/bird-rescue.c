@@ -9,9 +9,18 @@
  *   bird-rescue          after the computer ejects: repair this build from
  *                        Bird/incoming/<release>/. 0 nothing to do or repaired,
  *                        1 refused before any change, 2 failed part-way (repeat).
- *   bird-rescue offer    before export: when an unaccepted update left the
- *                        previous build on the card, offer to go back to it.
- *                        0 switched back, 1 nothing chosen, 2 failed.
+ *   bird-rescue offer    L2+R2 held, before export: offer to go back to the
+ *                        previous build that an unaccepted update left, or to
+ *                        repair this one from its .birdupdate file on BIRD-DATA.
+ *                        0 the card changed or is whole: restart, 1 nothing
+ *                        chosen, 2 failed. After 1 and 2 the screen says how a
+ *                        computer can bring that file.
+ *   bird-rescue ejected  the same after the computer ejects: without a bundle,
+ *                        repair from such a file. 1 and 2 say what is wrong.
+ *   bird-rescue screen [/flash]  ask the screen which one it is, and start with
+ *                        its display tree from now on (docs/UNIT_SETUP.md).
+ *                        0 the start file changed: restart, 1 nothing to change,
+ *                        2 could not tell or failed: ask again.
  *
  * It never deletes a build, never touches STORAGE or user files, and is read
  * from the card only when the rescue keys are held or card mode was requested.
@@ -34,14 +43,17 @@ typedef unsigned long long u64;
 #define MAX_FILES 1024
 #define PER_FILE (128u << 10)
 #define MARGIN (4u << 20)
-#define STORAGE_BYTES (256u << 20)
+#define STORAGE_BYTES (256u << 20)  /* At least: a later build may let it grow. */
 #define SCRATCH ".bird-write"
 #define GAP SCRATCH "-gap"
 #define SELECTOR "extlinux/extlinux.conf"
-#define FAT_ATTRIBUTES 0x80047210  /* FAT_IOCTL_GET_ATTRIBUTES: only FAT answers. */
+/* The revised screen's tree and the start file that names it (offline.py). */
+#define PANEL2 "update/panel2.conf"
+#define PANEL2_TREE "update/panel2.img"
+#define FAT_ATTRIBUTES 0x80047210  /* FAT_IOCTL_GET_ATTRIBUTES: FAT and exFAT answer. */
 
 enum { ENTRY_FILE = 1, ENTRY_DIR = 2, ENTRY_OTHER = 3 };
-enum { NOTHING = 0, DONE = 0, REFUSED = 1, BROKEN = 2 };
+enum { NOTHING = 0, DONE = 0, REFUSED = 1, BROKEN = 2, NO_FILE = 3 };
 typedef int (*entry_fn)(void *context, const char *name);
 
 /* ---- system layer ---- */
@@ -95,11 +107,11 @@ static long sys_exchange(const char *one, const char *other) {
 static long sync_volume(const char *path) {
     int fd = open(path, O_RDONLY);
     if (fd < 0) return -1;
+    long result = 0;
 #ifdef __linux__
-    long result = syncfs(fd);
-#else
-    long result = fsync(fd);
+    result = syncfs(fd);
 #endif
+    if (result >= 0) result = fsync(fd);
     close(fd);
     return result;
 }
@@ -130,7 +142,9 @@ static long read_at(long fd, void *to, u64 n, u64 at) { return pread((int)fd, to
 /* Not FAT, so nothing is placed. The guest check covers it. */
 static long sys_ioctl(long fd, u64 request, void *to) { (void)fd; (void)request; (void)to; return -1; }
 static void sys_allocate(long fd, u64 n) { (void)fd; (void)n; }
+static long sys_length(long fd, u64 n) { change(); return ftruncate((int)fd, (off_t)n); }
 static void sys_empty(long fd) { (void)fd; }
+static int remount(const char *path, int writable) { (void)path; (void)writable; return 1; }
 static u64 cluster_bytes(const char *path) { (void)path; return 0; }
 #else
 static long call(long nr, long a, long b, long c, long d, long e) {
@@ -179,18 +193,18 @@ static long sys_rename(const char *from, const char *to) {
 static long sys_exchange(const char *one, const char *other) {
     return call(276, HERE, (long)one, HERE, (long)other, 2);
 }
+/* By its number. exFAT answers FAT's questions too since Linux 6, but refuses to exchange. */
 static int on_fat(const char *path) {
-    u32 attributes;
-    long result, fd = sys_open(path);
-    if (fd < 0) return 0;
-    result = call(29, fd, FAT_ATTRIBUTES, (long)&attributes, 0, 0);
-    sys_close(fd);
-    return result >= 0;
+    u64 s[15];
+    return call(43, (long)path, (long)s, 0, 0, 0) >= 0 && s[0] == 0x4d44;
 }
+/* syncfs leaves the card's own write cache alone on FAT and exFAT. fsync empties
+ * it, and does nothing on a card without one. */
 static long sync_volume(const char *path) {
     long result, fd = call(56, HERE, (long)path, 0, 0, 0);
     if (fd < 0) return fd;
     result = call(267, fd, 0, 0, 0, 0);
+    if (result >= 0) result = sys_fsync(fd);
     sys_close(fd);
     return result;
 }
@@ -218,7 +232,15 @@ static u64 cluster_bytes(const char *path) {
 static long sys_ioctl(long fd, u64 request, void *to) { return call(29, fd, (long)request, (long)to, 0, 0); }
 /* FALLOC_FL_KEEP_SIZE. A full volume gives what it has. */
 static void sys_allocate(long fd, u64 n) { (void)call(47, fd, 1, 0, (long)n, 0); }
-static void sys_empty(long fd) { (void)call(46, fd, 0, 0, 0, 0); }
+static long sys_length(long fd, u64 n) { return call(46, fd, (long)n, 0, 0, 0); }
+static void sys_empty(long fd) { (void)sys_length(fd, 0); }
+static int remount(const char *path, int writable) {
+    return call(40, 0, (long)path, 0, 1024 | 32 | !writable, 0) >= 0;
+}
+static void pause_ns(long ns) {
+    long wait[2] = { 0, ns };
+    (void)call(101, (long)wait, 0, 0, 0, 0);
+}
 static int each_entry(const char *path, entry_fn visit, void *context) {
     static u64 block[512];
     long fd = call(56, HERE, (long)path, 0, 0, 0);
@@ -245,6 +267,15 @@ static int same(const char *a, const char *b) {
     while (*a && *a == *b) { a++; b++; }
     return *a == *b;
 }
+#ifdef BIRD_RESCUE_HOST
+/* bird-panel.h has a test of its own. */
+enum { ORIGINAL_PANEL = 0, REVISED_PANEL = 1, UNKNOWN_PANEL = -1 };
+static int which_panel(void) {
+    return getenv("BIRD_RESCUE_SCREEN") ? atoi(getenv("BIRD_RESCUE_SCREEN")) : UNKNOWN_PANEL;
+}
+#else
+#include "bird-panel.h"
+#endif
 static int same_bytes(const void *a, const void *b, u64 n) {
     const u8 *x = a, *y = b;
     while (n--) if (*x++ != *y++) return 0;
@@ -265,7 +296,7 @@ static int join(char *to, const char *a, const char *b, const char *c, const cha
     return 1;
 }
 
-static char report[2048];
+static char report[8192];
 static u64 report_bytes;
 static void note(const char *a, const char *b) {
     const char *parts[3] = { a, b, "\n" };
@@ -273,8 +304,9 @@ static void note(const char *a, const char *b) {
         for (const char *s = parts[i]; s && *s; s++)
             if (report_bytes < sizeof(report)) report[report_bytes++] = *s;
 }
-static int refuse(const char *why, const char *what) { note(why, what); return REFUSED; }
-static int broken(const char *why, const char *what) { note(why, what); return BROKEN; }
+static const char *reason;  /* for the screen, which shows 40 characters */
+static int refuse(const char *why, const char *what) { note(reason = why, what); return REFUSED; }
+static int broken(const char *why, const char *what) { note(reason = why, what); return BROKEN; }
 
 #include "bird-sign.h"
 
@@ -287,10 +319,14 @@ static int signature_ok(const u8 *digest, const u8 *signature, u64 size) {
 }
 
 /* ---- the signed description, in offline.py's canonical JSON ---- */
-struct file { const char *name; u64 size; u8 digest[32]; u8 boot, write; };
+struct file { const char *name; u64 size, at; /* in the update file */ u8 digest[32]; u8 boot, write; };
 /* An optional part of a build (docs/CHOICES.md) and the parts it needs. */
-#define MAX_PACKS 32
-struct pack { const char *name; u32 wants; };
+#define MAX_PACKS 128
+typedef unsigned __int128 packset; /* one bit a pack */
+#define PACK(n) ((packset)1 << (n))
+struct pack { const char *name; packset wants; };
+/* Comes with the packs that need it and goes with the last (offline.AUTOMATIC). */
+#define AUTOMATIC "retroarch"
 struct build {
     char body[BODY_BYTES + 1];
     u8 sig[SIG_BYTES];
@@ -301,7 +337,7 @@ struct build {
     int count;
     struct pack packs[MAX_PACKS];
     int pack_count;
-    u32 extras; /* parts no older build had: only a card that chose one gets it */
+    packset extras; /* parts no older build had: only a card that chose one gets it */
     char *extra_names;
 };
 static struct build target, stored;
@@ -401,7 +437,7 @@ static int take_packs(struct build *b) {
             const char *name = take_string();
             int j = name ? pack_index(b, name, length(name)) : -1;
             if (j < 0) return 0;
-            b->packs[i].wants |= 1U << j;
+            b->packs[i].wants |= PACK(j);
         } while (take(","));
         if (!take("]")) return 0;
     }
@@ -419,7 +455,7 @@ static int take_extras(struct build *b) {
             const char *name = take_string();
             int j = name ? pack_index(b, name, length(name)) : -1;
             if (j < 0) return 0;
-            b->extras |= 1U << j;
+            b->extras |= PACK(j);
         } while (take(","));
         if (!take("]")) return 0;
     }
@@ -432,6 +468,14 @@ static int pack_of(const struct build *b, const struct file *f) {
     if (f->boot || n < 15 || !starts(f->name, "packs/") || !same(f->name + n - 9, ".birdpack")) return -1;
     return pack_index(b, f->name + 6, n - 15);
 }
+/* For this handheld and this card. The kernel's number and the rest of it may be
+ * another build's: the one before this has to stay startable. */
+static int take_contract(void) {
+    int known = 0;
+    if (!take("{")) return 0;
+    for (; *cursor && *cursor != '}'; cursor++) known |= starts(cursor, BIRD_RESCUE_CARD);
+    return take("}") && known;
+}
 static int parse(struct build *b) {
     u64 follows;
     cursor = b->body;
@@ -440,7 +484,7 @@ static int parse(struct build *b) {
     b->extra_names = 0;
     b->extras = 0;
     return take("{\"boot\":") && take_files(b, 1) && take(",\"build\":") && take_number(&b->number) &&
-        take(",\"contract\":" BIRD_RESCUE_CONTRACT) &&
+        take(",\"contract\":") && take_contract() &&
         (!take(",\"extras\":") || (b->extra_names = cursor, take_strings())) &&
         take(",\"follows\":") && take_number(&follows) &&
         follows <= b->number && take(",\"loaders\":") && take_strings() && take(",\"options\":") &&
@@ -459,42 +503,140 @@ static long read_file(const char *path, void *to, u64 limit) {
     sys_close(fd);
     return n < 0 ? -1 : (long)used;
 }
-static const char *load(struct build *b, const char *base) {
-    char path[PATH_BYTES];
+static const char UNSUPPORTED[] = "unsupported build description"; /* signed, but of a later form */
+/* Its bytes are in b->body and b->sig. */
+static const char *accept(struct build *b) {
     struct sha s;
     u8 digest[32];
-    long n;
-    join(path, base, "build.json", 0, 0);
-    if ((n = read_file(path, b->body, BODY_BYTES + 1)) <= 0 || n > BODY_BYTES) return "unreadable build.json";
-    b->body_bytes = (u64)n;
-    b->body[n] = 0;
-    join(path, base, "build.sig", 0, 0);
-    if ((n = read_file(path, b->sig, SIG_BYTES)) <= 0) return "unreadable build.sig";
-    b->sig_bytes = (u64)n;
+    b->body[b->body_bytes] = 0;
     sha_start(&s);
     sha_add(&s, (const u8 *)b->body, b->body_bytes);
     sha_end(&s, digest);
     if (!signature_ok(digest, b->sig, b->sig_bytes)) return "wrong signature";
-    return parse(b) ? 0 : "unsupported build description";
+    return parse(b) ? 0 : UNSUPPORTED;
+}
+static const char *load(struct build *b, const char *base) {
+    char path[PATH_BYTES];
+    long n;
+    join(path, base, "build.json", 0, 0);
+    if ((n = read_file(path, b->body, BODY_BYTES + 1)) <= 0 || n > BODY_BYTES) return "unreadable build.json";
+    b->body_bytes = (u64)n;
+    join(path, base, "build.sig", 0, 0);
+    if ((n = read_file(path, b->sig, SIG_BYTES)) <= 0) return "unreadable build.sig";
+    b->sig_bytes = (u64)n;
+    return accept(b);
 }
 
 /* ---- files ---- */
 static u8 buffer[1 << 18] __attribute__((aligned(8)));
 static char flash[PATH_BYTES / 4], data[PATH_BYTES / 4];
 
-/* 1 the exact bytes, 0 different, missing or unreadable. */
-static int matches(const char *path, u64 size, const u8 *digest) {
+/* Up to a buffer of the `size` bytes from `at` on, after `done` of them. */
+static long next_bytes(long fd, u64 at, u64 size, u64 done) {
+    u64 left = size - done;
+    return left ? read_at(fd, buffer, left < sizeof(buffer) ? left : sizeof(buffer), at + done) : 0;
+}
+static int holds(const char *path, u64 at, u64 size, const u8 *digest) {
     struct sha s;
     u64 found = 0;
     u8 actual[32];
-    long fd, n;
-    if (kind(path, &found) != ENTRY_FILE || found != size || (fd = sys_open(path)) < 0) return 0;
+    long fd = sys_open(path), n;
+    if (fd < 0) return 0;
     sha_start(&s);
-    while ((n = sys_read(fd, buffer, sizeof(buffer))) > 0) sha_add(&s, buffer, (u64)n);
+    while ((n = next_bytes(fd, at, size, found)) > 0) { sha_add(&s, buffer, (u64)n); found += (u64)n; }
     sys_close(fd);
-    found = s.bytes;
     sha_end(&s, actual);
     return !n && found == size && same_bytes(actual, digest, 32);
+}
+/* 1 the exact bytes, 0 different, missing or unreadable. */
+static int matches(const char *path, u64 size, const u8 *digest) {
+    u64 found = 0;
+    return kind(path, &found) == ENTRY_FILE && found == size && holds(path, 0, size, digest);
+}
+
+/* ---- an update file ---- */
+/* handheld.pack writes a .birdupdate: a ZIP that only stores, so every signed
+ * file is one run of bytes in it, and a repair reads them where they are. */
+static char update[PATH_BYTES];  /* empty: repair from Bird/incoming */
+static u8 members[1 << 18];
+static u64 members_bytes, update_bytes;
+static u32 little(const u8 *p, int n) {
+    u32 value = 0;
+    while (n--) value = value << 8 | p[n];
+    return value;
+}
+/* Where the bytes of folder/name start. 0: not in it. */
+static u64 member(const char *folder, const char *name, u64 *size) {
+    const u64 first = length(folder), all = first + length(name);
+    u8 head[30];
+    for (u64 at = 0; at + 46 <= members_bytes;) {
+        const u8 *p = members + at;
+        u64 n = little(p + 28, 2), start = little(p + 42, 4);
+        at += 46 + n + little(p + 30, 2) + little(p + 32, 2);
+        if (little(p, 4) != 0x02014b50 || at > members_bytes) return 0;
+        if (n != all || !same_bytes(p + 46, folder, first) || !same_bytes(p + 46 + first, name, n - first)) continue;
+        *size = little(p + 24, 4);
+        if (little(p + 8, 1) & 1 || little(p + 10, 2) || little(p + 20, 4) != *size) return 0;
+        long fd = sys_open(update), got = fd < 0 ? -1 : read_at(fd, head, sizeof(head), start);
+        if (fd >= 0) sys_close(fd);
+        if (got != sizeof(head) || little(head, 4) != 0x04034b50) return 0;
+        start += sizeof(head) + little(head + 26, 2) + little(head + 28, 2);
+        return start + *size <= update_bytes ? start : 0;
+    }
+    return 0;
+}
+static long read_member(const char *name, void *to, u64 limit) {
+    u64 size = 0, at = member("", name, &size);
+    long fd, n;
+    if (!at || size > limit || (fd = sys_open(update)) < 0) return -1;
+    n = read_at(fd, to, size, at);
+    sys_close(fd);
+    return n == (long)size ? n : -1;
+}
+/* The signed description in the file named by `update`, into `target`. 1 read, 0 damaged,
+ * -1 signed, but not for this tool to read: then it is another build's. */
+static int open_update(void) {
+    u8 end[22];
+    long fd, n;
+    members_bytes = 0;
+    if (kind(update, &update_bytes) != ENTRY_FILE || update_bytes < sizeof(end) || (fd = sys_open(update)) < 0) return 0;
+    if (read_at(fd, end, sizeof(end), update_bytes - sizeof(end)) == sizeof(end) && little(end, 4) == 0x06054b50 &&
+        little(end + 12, 4) <= sizeof(members) &&
+        read_at(fd, members, little(end + 12, 4), little(end + 16, 4)) == (long)little(end + 12, 4))
+        members_bytes = little(end + 12, 4);
+    sys_close(fd);
+    if ((n = read_member("build.json", target.body, BODY_BYTES)) <= 0) return 0;
+    target.body_bytes = (u64)n;
+    if ((n = read_member("build.sig", target.sig, SIG_BYTES)) <= 0) return 0;
+    target.sig_bytes = (u64)n;
+    const char *why = accept(&target);
+    return !why ? 1 : why == UNSUPPORTED ? -1 : 0;
+}
+struct search { const char *folder, *release; int others, damaged; };
+static int update_file(void *context, const char *name) {
+    static const char suffix[] = ".birdupdate";
+    struct search *s = context;
+    u64 n = length(name), m = sizeof(suffix) - 1;
+    int found;
+    if (*name == '.' || n <= m) return 0;
+    for (u64 i = 0; i < m; i++) if (lower(name[n - m + i]) != suffix[i]) return 0;
+    if (!join(update, data, s->folder, name, 0) || !(found = open_update())) s->damaged++;
+    else if (found > 0 && same(target.release, s->release)) return 1;
+    else s->others++;
+    return 0;
+}
+/* The file of this very build at the top of BIRD-DATA, or where a download puts
+ * it (wireless.FOLDER), into `update` and `target`. */
+static int find_update(const char *release) {
+    struct search s = { "/", release, 0, 0 };
+    char path[PATH_BYTES];
+    if (!release_ok(release)) return refuse("this version has no name", 0);
+    if (each_entry(data, update_file, &s) == 1) return DONE;
+    join(path, data, s.folder = "/Bird/update/", 0, 0);
+    if (kind(path, 0) == ENTRY_DIR && each_entry(path, update_file, &s) == 1) return DONE;
+    update[0] = 0;
+    return s.others ? refuse("the update file is another version", 0)
+         : s.damaged ? refuse("the update file is damaged", 0) : NO_FILE;
 }
 
 struct lookup { const char *name; int exact, other; };
@@ -581,10 +723,10 @@ static void note_pieces(const char *path) {
     for (; n; n /= 10) text[--at] = (char)('0' + n % 10);
     note("kernel pieces: ", text + at);
 }
-/* What the loader reads. */
+/* What every start reads whole. */
 static int placed(const char *path) {
-    static const char *const names[3] = { "/KERNEL", "/dtb.img", "/bird-initramfs.cpio.gz" };
-    for (int i = 0; i < 3; i++) {
+    static const char *const names[6] = { "/START", "/KERNEL", "/dtb.img", "/panel2.img", "/bird-initramfs.cpio.gz", "/bird.sqfs" };
+    for (int i = 0; i < 6; i++) {
         u64 n = length(path), m = length(names[i]);
         if (n > m && same(path + n - m, names[i])) return 1;
     }
@@ -622,6 +764,26 @@ static void place(long fd, const char *scratch, u64 size) {
     sys_close(hold);
     sys_unlink(gap);
 }
+
+/* Delete as offline.erase: Linux frees the blocks at the last
+ * close, so the names are off the card first. A cut then costs free space, and
+ * no new save gets blocks that a name still leads to. */
+static long held[256];
+static int holding;
+static __attribute__((noinline)) int let_go(void) {
+    int ok = !holding || (sync_volume(data) >= 0 && sync_volume(flash) >= 0);
+    while (holding) sys_close(held[--holding]);
+    return ok;
+}
+static __attribute__((noinline)) int erase(const char *path, int folder) {
+    long fd;
+    if (holding == sizeof(held) / sizeof(*held) && !let_go()) return 0;
+    if ((fd = sys_open(path)) < 0) return 0;
+    held[holding++] = fd;
+    return (folder ? sys_rmdir(path) : sys_unlink(path)) >= 0;
+}
+/* One reserved name, if a power cut left it. */
+static __attribute__((noinline)) int drop(const char *path) { return !kind(path, 0) || (erase(path, 0) && let_go()); }
 
 static int lost_file(void *context, const char *name) {
     static const char pattern[] = "fsck0000.rec";
@@ -661,32 +823,42 @@ static int ready(void) {
     return sys_unlink(paths[1]) >= 0 && ok;
 }
 
+static int rename_over(const char *from, const char *to) {
+    long old = sys_open(to);  /* Its blocks stay taken until its name is off the card. */
+    int ok = sys_rename(from, to) >= 0 && sync_volume(to) >= 0;
+    if (old >= 0) sys_close(old);
+    return ok;
+}
+
 /* Copy through the volume's one scratch name. The card must return the exact
  * bytes before the rename makes them visible. Same order as offline.publish. */
-static int publish(const char *source, const char *to, const char *scratch, u64 size, const u8 *digest) {
+static int publish(const char *source, u64 at, const char *to, const char *scratch, u64 size, const u8 *digest) {
     long in, out, n;
+    u64 copied = 0;
     int ok = 1;
-    if (kind(scratch, 0) && sys_unlink(scratch) < 0) return 0;
+    if (!drop(scratch)) return 0;
     if ((in = sys_open(source)) < 0) return 0;
     if ((out = sys_create(scratch)) < 0) { sys_close(in); return 0; }
     if (placed(to)) place(out, scratch, size);
-    while (ok && (n = sys_read(in, buffer, sizeof(buffer))) != 0) {
+    else if (!on_fat(scratch) && (sys_length(out, size) < 0 || sync_volume(scratch) < 0)) ok = 0;
+    while (ok && (n = next_bytes(in, at, size, copied)) != 0) {
         long done = 0;
         if (n < 0) ok = 0;
         while (ok && done < n) {
             long w = sys_write(out, buffer + done, (u64)(n - done));
             if (w <= 0) ok = 0; else done += w;
         }
+        copied += (u64)done;
     }
     sys_close(in);
     if (sys_fsync(out) < 0) ok = 0;
     sys_forget(out);
     sys_close(out);
     if (ok && (sync_volume(scratch) < 0 || !matches(scratch, size, digest))) ok = 0;
-    if (!ok) { sys_unlink(scratch); return 0; }
+    if (!ok) { drop(scratch); return 0; }
     /* A rename over a file on FAT frees the old one on the card before the name
      * points to the new one (docs/ONE_BUILD_UPDATE.md). */
-    if (!kind(to, 0) || !on_fat(scratch)) return sys_rename(scratch, to) >= 0 && sync_volume(to) >= 0;
+    if (!kind(to, 0) || !on_fat(scratch)) return rename_over(scratch, to);
     if (sys_exchange(scratch, to) < 0) { sys_unlink(scratch); return 0; }
     return sync_volume(to) >= 0 && sys_unlink(scratch) >= 0 && sync_volume(flash) >= 0;
 }
@@ -724,24 +896,38 @@ static int check_layout(void) {
     if (n < 0 || n != (long)length(BIRD_RESCUE_LAYOUT) || !same_bytes(text, BIRD_RESCUE_LAYOUT, (u64)n))
         return refuse("another card layout", 0);
     join(path, data, "/", BIRD_RESCUE_STORAGE, 0);
-    if (kind(path, &size) != ENTRY_FILE || size != STORAGE_BYTES || (fd = sys_open(path)) < 0)
-        return refuse("missing settings image: this is not an OS repair", 0);
+    if (kind(path, &size) != ENTRY_FILE || size < STORAGE_BYTES || (fd = sys_open(path)) < 0)
+        return refuse("not repairable - settings image missing", 0);
     n = read_at(fd, magic, 2, 1080);
     sys_close(fd);
     if (n != 2 || magic[0] != 0x53 || magic[1] != 0xef)
-        return refuse("damaged settings image: this is not an OS repair", 0);
+        return refuse("not repairable - settings image damaged", 0);
     join(path, flash, "/bird-releases", 0, 0);
     if (each_entry(flash, developer, 0) || each_entry(path, developer, 0))
         return refuse("developer files on BIRD", 0);
     return 0;
 }
 
+/* The start archive with an added theme (offline.plain_selector): the text after
+ * /bird-menu/RELEASE/ is one plain name and .cpio.gz. */
+static int theme_archive(const char *s) {
+    int n = 0, end = 0;
+    while (s[n] > ' ') n++;
+    end = n - 8;
+    if (end < 4 || end > 34 || !same_bytes(s + end, ".cpio.gz", 8)) return 0;
+    for (int i = 0; i < end; i++)
+        if (!((s[i] >= 'a' && s[i] <= 'z') || (s[i] >= '0' && s[i] <= '9') || s[i] == '-')) return 0;
+    return 1;
+}
 /* The release a readable selector starts. 0 when it is missing or torn. */
+static int themed; /* that selector starts it with an added theme */
+static int revised; /* and with the revised screen's tree. Nothing else records the screen. */
 static const char *selected(void) {
     static char text[8192], name[65], path[PATH_BYTES];
     long n;
     int count = 0;
     join(path, flash, "/" SELECTOR, 0, 0);
+    themed = revised = 0;
     if ((n = read_file(path, text, sizeof(text) - 1)) <= 0) return 0;
     text[n] = 0;
     for (long i = 0; i < n; i++) {
@@ -757,22 +943,37 @@ static const char *selected(void) {
         int found = 0;
         join(path, "/bird-releases/", name, files[f], 0);
         for (long i = 0; i < n; i++) found += starts(text + i, path) && text[i + (long)length(path)] <= ' ';
+        if (f == 1 && !found) {
+            join(path, "/bird-releases/", name, "/" PANEL2_TREE, 0);
+            for (long i = 0; i < n; i++) found += starts(text + i, path) && text[i + (long)length(path)] <= ' ';
+            revised = found == 1;
+        }
+        if (f == 2 && !found) {
+            join(path, "/bird-menu/", name, "/", 0);
+            for (long i = 0; i < n; i++) found += starts(text + i, path) && theme_archive(text + i + length(path));
+            themed = found == 1;
+        }
         if (found != 1) return 0;
     }
     return name;
 }
+static const struct file *boot_file(const struct build *b, const char *name) {
+    for (int i = 0; i < b->count; i++)
+        if (b->files[i].boot && same(b->files[i].name, name)) return &b->files[i];
+    return 0;
+}
+/* The signed start file for this handheld's screen. 0: the build has none. */
+static const struct file *start_of(const struct build *b) { return boot_file(b, revised ? PANEL2 : SELECTOR); }
 static int select_build(const struct build *b) {
-    char from[PATH_BYTES], to[PATH_BYTES], scratch[PATH_BYTES];
-    join(from, flash, "/bird-releases/", b->release, "/" SELECTOR);
+    char root[PATH_BYTES], from[PATH_BYTES], to[PATH_BYTES], scratch[PATH_BYTES];
+    const struct file *f = start_of(b);
+    if (!f) return 0;
+    join(root, flash, "/bird-releases/", b->release, "/");
+    join(from, root, f->name, 0, 0);
     join(to, flash, "/" SELECTOR, 0, 0);
     join(scratch, flash, "/extlinux/" SCRATCH, 0, 0);
-    for (int i = 0; i < b->count; i++) {
-        const struct file *f = &b->files[i];
-        if (!f->boot || !same(f->name, SELECTOR)) continue;
-        if (matches(to, f->size, f->digest)) return sync_volume(flash) >= 0;
-        return ready() && make_parents(to, length(flash) + 1) && publish(from, to, scratch, f->size, f->digest);
-    }
-    return 0;
+    if (matches(to, f->size, f->digest)) return sync_volume(flash) >= 0;
+    return ready() && make_parents(to, length(flash) + 1) && publish(from, 0, to, scratch, f->size, f->digest);
 }
 
 static void screen(const char *first, const char *second, const char *third, const char *fourth);
@@ -787,7 +988,7 @@ static const char *other_variant(const struct build *b, const char *stored_base,
     /* Both bodies were parsed, so both have the same bytes cut out. */
     if (!load(&stored, stored_base))
         return stored.body_bytes == b->body_bytes && same_bytes(stored.body, b->body, b->body_bytes)
-            ? 0 : "the installed build has another description";
+            ? 0 : "another description is installed";
     if (!known) return "the installed build is not this one";
     join(path, data, "/Bird/runtime/", b->release, "/components.json");
     n = read_file(path, text, sizeof(text) - 1);
@@ -798,78 +999,98 @@ static const char *other_variant(const struct build *b, const char *stored_base,
 }
 
 /* The card's unsigned choice: "bird-choices 1", then one line a part, its name
- * or -name when left out, with trailing space ignored. A missing or damaged file
- * leaves both masks empty. Names this build does not have are ignored. */
-static void chosen_packs(const struct build *b, u32 *chosen, u32 *left) {
+ * or -name when left out, with trailing space ignored. 0 for a missing or damaged
+ * file, with both sets empty. Names this build does not have are ignored. */
+static int chosen_packs(const struct build *b, packset *chosen, packset *left) {
     static char text[4098];
     char path[PATH_BYTES];
-    u32 yes = 0, no = 0;
+    packset yes = 0, no = 0;
     long n;
     *chosen = *left = 0;
     join(path, data, "/Bird/choices.txt", 0, 0);
     n = kind(path, 0) == ENTRY_FILE ? read_file(path, text, sizeof(text) - 1) : -1;
-    if (n <= 0 || n > 4096 || text[n-1] != '\n') return;
+    if (n <= 0 || n > 4096 || text[n-1] != '\n') return 0;
     for (long start = 0, i = 0; i < n; i++) {
         if (text[i] != '\n') continue;
         long end = i;
         while (end > start && (text[end-1] == ' ' || text[end-1] == '\t' || text[end-1] == '\r')) end--;
         if (!start) {
-            if (end != 14 || !same_bytes(text, "bird-choices 1", 14)) return;
+            if (end != 14 || !same_bytes(text, "bird-choices 1", 14)) return 0;
         } else if (end > start) {
             int out = text[start] == '-';
             long from = start + out;
-            if (end == from || end - from > 40) return;
+            if (end == from || end - from > 40) return 0;
             for (long k = from; k < end; k++) {
                 char c = text[k];
-                if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')) return;
+                if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')) return 0;
             }
             int j = pack_index(b, text + from, (u64)(end - from));
-            if (j >= 0) *(out ? &no : &yes) |= 1U << j;
+            if (j >= 0) *(out ? &no : &yes) |= PACK(j);
         }
         start = i + 1;
     }
     *chosen = yes & ~no;
     *left = no;
+    return 1;
 }
 /* What a repair restores, as offline.repair_build: the packs the card holds,
- * and every other it has not left out, with what they need. */
-static u32 packs_to_keep(const struct build *b) {
+ * and every other it has not left out, with what they need. When the card can't
+ * say, a pack that is not there may have been deleted: it stays away. */
+static packset packs_to_keep(const struct build *b) {
     char root[PATH_BYTES];
-    u32 held = 0, wanted, left, all = 0, before;
+    packset held = 0, wanted, left, all = 0, before;
+    int known, automatic = pack_index(b, AUTOMATIC, sizeof(AUTOMATIC) - 1);
     join(root, data, "/Bird/runtime/", b->release, 0);
     for (int i = 0; i < b->count; i++) {
         int p = pack_of(b, &b->files[i]);
         if (p < 0) continue;
-        if (tree_entry(root, b->files[i].name)) held |= 1U << p;
+        if (tree_entry(root, b->files[i].name)) held |= PACK(p);
     }
-    for (int i = 0; i < b->pack_count; i++) all |= 1U << i;
-    chosen_packs(b, &wanted, &left);
+    for (int i = 0; i < b->pack_count; i++) all |= PACK(i);
+    if (!(known = chosen_packs(b, &wanted, &left))) all = 0;
     wanted |= ((all & ~b->extras) | held) & ~left;
+    if (automatic >= 0) wanted &= ~PACK(automatic);
     do {
         before = wanted;
         for (int i = 0; i < b->pack_count; i++)
             if (wanted >> i & 1) wanted |= b->packs[i].wants;
     } while (wanted != before);
+    /* The person hears of it: here, and from the next update (offline.new_packs). */
+    for (int i = 0; !known && i < b->pack_count; i++)
+        if (i != automatic && !((held | wanted) >> i & 1))
+            note("unreadable choices, left out: ", b->packs[i].name);
     return held | wanted;
 }
 
+/* The file that holds `folder``name` of the build to write, and where in it. */
+static int find_source(char *path, u64 *at, const char *bundle, const char *folder, const char *name, u64 size) {
+    u64 found = 0;
+    *at = 0;
+    if (!update[0]) return join(path, bundle, folder, name, 0) && kind(path, &found) == ENTRY_FILE && found == size;
+    return join(path, update, 0, 0, 0) && (*at = member(folder, name, &found)) && found == size;
+}
+
+static int repaired;  /* files the last repair wrote */
+/* From Bird/incoming/<release>/, or from the update file that find_update found. */
 static int repair(const char *release) {
     char bundle[PATH_BYTES], base[PATH_BYTES], root[PATH_BYTES], path[PATH_BYTES], from[PATH_BYTES], scratch[PATH_BYTES];
     const char *why, *active;
     u64 need[2] = { 0, 0 };
     int changes = 0, known = 0, status;
-    u32 keep;
+    packset keep;
 
     if (!release_ok(release)) return refuse("unknown running build", 0);
     join(bundle, data, "/Bird/incoming/", release, "/");
     join(path, bundle, "build.json", 0, 0);
-    if (!kind(path, 0)) return NOTHING;
+    repaired = 0;
+    if (!update[0] && !kind(path, 0)) return NOTHING;
     note("repair ", release);
     screen("CHECKING THE INSTALLED BUILD", release, "KEEP THE DEVICE ON", 0);
-    if ((why = load(&target, bundle))) return refuse(why, 0);
+    if (!update[0] && (why = load(&target, bundle))) return refuse(why, 0);
     if (!same(target.release, release)) return refuse("the bundle is another build: ", target.release);
     if ((status = check_layout())) return status;
     if ((active = selected()) && !same(active, release)) return refuse("another build is selected: ", active);
+    if (!active) revised = boot_file(&target, PANEL2) && which_panel() == REVISED_PANEL;
     join(root, flash, "/bird-releases", 0, 0);
     join(path, data, "/Bird/runtime", 0, 0);
     if (entry(root, release) != 1 || entry(path, release) < 0) return refuse("missing or ambiguous build folder", 0);
@@ -896,16 +1117,17 @@ static int repair(const char *release) {
     for (int i = 0; i < target.count; i++) {
         struct file *f = &target.files[i];
         if (!f->write) continue;
-        join(path, bundle, f->boot ? "boot/" : "runtime/", f->name, 0);
-        if (!matches(path, f->size, f->digest)) return refuse("missing or damaged in the bundle: ", f->name);
+        if (!find_source(path, &f->at, bundle, f->boot ? "boot/" : "runtime/", f->name, f->size) ||
+            !holds(path, f->at, f->size, f->digest))
+            return refuse(update[0] ? "the update file is damaged" : "missing or damaged in the bundle: ", update[0] ? 0 : f->name);
     }
-    if (!ready()) return refuse("this system can not replace a file safely", 0);
+    if (!ready()) return refuse("can not replace a file safely", 0);
     /* A power cut may have left them: the old file of an exchange, and the one
      * that held KERNEL's place. They would count as used space. */
     file_root(root, &target, &(struct file){ .boot = 1 });
     for (int i = 0; i < 2; i++) {
         join(path, root, i ? "/" GAP : "/" SCRATCH, 0, 0);
-        if (kind(path, 0) && (sys_unlink(path) < 0 || sync_volume(root) < 0)) return broken("could not write ", root);
+        if (!drop(path)) return broken("could not write ", root);
     }
     if (need[0] && free_bytes(data) < need[0] + MARGIN) return refuse("not enough free space on BIRD-DATA", 0);
     if (need[1] && free_bytes(flash) < need[1] + MARGIN) return refuse("not enough free space on BIRD", 0);
@@ -918,29 +1140,38 @@ static int repair(const char *release) {
             if (!f->write || pass != (f->boot ? 1 + same(f->name, ".complete") : 0)) continue;
             file_root(root, &target, f);
             join(path, root, "/", f->name, 0);
-            join(from, bundle, f->boot ? "boot/" : "runtime/", f->name, 0);
+            if (update[0]) join(from, update, 0, 0, 0);
+            else join(from, bundle, f->boot ? "boot/" : "runtime/", f->name, 0);
             join(scratch, root, "/" SCRATCH, 0, 0);
             if (!make_parents(path, length(f->boot ? flash : data) + 1) ||
-                !publish(from, path, scratch, f->size, f->digest))
+                !publish(from, f->at, path, scratch, f->size, f->digest))
                 return broken("could not write ", f->name);
         }
     join(scratch, data, "/Bird/runtime/" SCRATCH, 0, 0);
     for (int i = 0; i < 2; i++) {
         const char *name = i ? "build.sig" : "build.json";
         u8 digest[32];
-        u64 size = i ? target.sig_bytes : target.body_bytes;
+        u64 size = i ? target.sig_bytes : target.body_bytes, at;
         /* Parsing cut the body into strings. Read it again and check the copy
          * against the signature once more below. */
-        join(from, bundle, name, 0, 0);
-        if (read_file(from, stored.body, BODY_BYTES) != (long)size) return broken("bundle changed", 0);
+        if (!find_source(from, &at, bundle, "", name, size) ||
+            (update[0] ? read_member(name, stored.body, BODY_BYTES) : read_file(from, stored.body, BODY_BYTES)) != (long)size)
+            return broken("bundle changed", 0);
         digest_of(stored.body, size, digest);
         join(path, base, name, 0, 0);
-        if (!matches(path, size, digest) && !publish(from, path, scratch, size, digest))
+        if (!matches(path, size, digest) && !publish(from, at, path, scratch, size, digest))
             return broken("could not write the build description", 0);
     }
     if ((why = load(&stored, base))) return broken(why, 0);
     if (!select_build(&target)) return broken("could not write the selector", 0);
     if (sync_volume(data) < 0 || sync_volume(flash) < 0) return broken("could not flush the card", 0);
+
+    repaired = changes;
+    note(changes ? "repaired" : "nothing was damaged", 0);
+    file_root(root, &target, &(struct file){ .boot = 1 });
+    join(path, root, "/KERNEL", 0, 0);
+    note_pieces(path);
+    if (update[0]) return DONE;  /* The person's own file, and Updates knows it. */
 
     /* The card now holds this build. Remove only what the description names;
      * build.json outlives every payload, so an interrupted cleanup is repeated.
@@ -948,27 +1179,23 @@ static int repair(const char *release) {
     for (int i = 0; i < target.count; i++) {
         struct file *f = &target.files[i];
         join(path, bundle, f->boot ? "boot/" : "runtime/", f->name, 0);
-        if (kind(path, 0) != ENTRY_FILE) continue;
-        sys_unlink(path);
+        erase(path, 0);  /* A part that the bundle does not carry is not there. */
     }
     for (int i = target.count - 1; i >= 0; i--) {
         struct file *f = &target.files[i];
         join(path, bundle, f->boot ? "boot/" : "runtime/", f->name, 0);
         for (u64 n = length(path); n > length(bundle); n--)
-            if (path[n] == '/') { path[n] = 0; if (kind(path, 0) == ENTRY_DIR) sys_rmdir(path); }
+            if (path[n] == '/') { path[n] = 0; if (kind(path, 0) == ENTRY_DIR) erase(path, 1); }
     }
-    sync_volume(data);
+    let_go();
     join(path, bundle, "build.json", 0, 0);
-    sys_unlink(path);
+    erase(path, 0);
     join(path, bundle, "build.sig", 0, 0);
-    sys_unlink(path);
+    erase(path, 0);
     bundle[length(bundle) - 1] = 0;
-    sys_rmdir(bundle);
+    erase(bundle, 1);
+    let_go();
     sync_volume(data);
-    file_root(root, &target, &(struct file){ .boot = 1 });
-    join(path, root, "/KERNEL", 0, 0);
-    note_pieces(path);
-    note(changes ? "repaired" : "nothing was damaged", 0);
     return DONE;
 }
 
@@ -1003,11 +1230,34 @@ static int previous(void) {
     join(path, data, "/Bird/runtime/", o.name, ".");
     return !load(&target, path) && same(target.release, o.name) && target.number < number;
 }
+/* The running build started with a theme: its own description, now in `target`.
+ * Selecting it writes the start file as it was signed, with our menu. */
+static int with_theme(void) {
+    char path[PATH_BYTES];
+    const char *active = selected();
+    if (!active || !themed) return 0;
+    join(path, data, "/Bird/runtime/", active, ".");
+    return !load(&target, path) && same(target.release, active);
+}
+/* Before that: our menu starts from the build's own archive, which a start with
+ * a theme never reads. Damaged, it would take away the last start that works. */
+static int check_own(void) {
+    char path[PATH_BYTES];
+    int status = check_layout();
+    join(path, flash, "/bird-releases/", target.release, "/bird-initramfs.cpio.gz");
+    for (int i = 0; !status && i < target.count; i++) {
+        const struct file *f = &target.files[i];
+        if (f->boot && same(f->name, "bird-initramfs.cpio.gz") && !matches(path, f->size, f->digest))
+            status = refuse("damaged: ", f->name);
+    }
+    return status;
+}
 /* Check the previous build completely. Changes nothing. */
 static int check_previous(void) {
     char root[PATH_BYTES], path[PATH_BYTES];
     int status = check_layout();
     if (status) return status;
+    if (!start_of(&target)) return refuse("old build does not support this screen", 0);
     for (int i = 0; i < target.count; i++) {
         struct file *f = &target.files[i];
         file_root(root, &target, f);
@@ -1019,6 +1269,32 @@ static int check_previous(void) {
     return 0;
 }
 
+/* Start with the tree of the screen this handheld has. The new start file is the
+ * build's own, so an added theme is left. What it starts is checked before. */
+static int fix_screen(void) {
+    char path[PATH_BYTES];
+    const char *active = selected();
+    int answer, status;
+    if (!active) return REFUSED;  /* damaged: a repair asks the screen itself */
+    join(path, data, "/Bird/runtime/", active, ".");
+    if (load(&target, path) || !same(target.release, active)) return broken("unreadable build description", 0);
+    if (!boot_file(&target, PANEL2)) return REFUSED;
+    if ((answer = which_panel()) == UNKNOWN_PANEL) return broken("the screen gave no answer", 0);
+    if (answer == revised) return REFUSED;
+    revised = answer;
+    const char *const names[2] = { answer ? PANEL2_TREE : "dtb.img", "bird-initramfs.cpio.gz" };
+    for (int i = 0; i < 2; i++) {
+        const struct file *f = boot_file(&target, names[i]);
+        join(path, flash, "/bird-releases/", active, "/");
+        join(path + length(path), names[i], 0, 0, 0);
+        if (!f || !matches(path, f->size, f->digest)) return broken("damaged: ", names[i]);
+    }
+    status = remount(flash, 1) && select_build(&target) ? DONE : broken("could not write the selector", 0);
+    if (!remount(flash, 0)) status = broken("BIRD stayed writable", 0);
+    note(answer ? "screen: revised" : "screen: original", 0);
+    return status;
+}
+
 /* ---- screen, buttons and entry ---- */
 #define WIDTH 720
 #define HEIGHT 480
@@ -1028,7 +1304,7 @@ static int check_previous(void) {
 #define TEXT 0x00ffffffu
 /* 5x7 columns, bit 0 on top, for ' ' to 'Z' and '_'. */
 static const u8 FONT[][5] = {
-    ['-'-' '] = {8,8,8,8,8}, ['.'-' '] = {0,96,96,0,0}, ['?'-' '] = {2,1,81,9,6},
+    ['-'-' '] = {8,8,8,8,8}, {0,96,96,0,0}, {32,16,8,4,2}, ['?'-' '] = {2,1,81,9,6},
     ['0'-' '] = {62,81,73,69,62}, {0,66,127,64,0}, {66,97,81,73,70}, {33,65,69,75,49}, {24,20,18,127,16},
     {39,69,69,69,57}, {60,74,73,73,48}, {1,113,9,5,3}, {54,73,73,73,54}, {6,73,73,41,30},
     ['A'-' '] = {126,17,17,17,126}, {127,73,73,73,54}, {62,65,65,65,34}, {127,65,65,34,28}, {127,73,73,73,65},
@@ -1038,14 +1314,13 @@ static const u8 FONT[][5] = {
     {99,20,8,20,99}, {7,8,112,8,7}, {97,81,73,69,67}, ['_'-' '] = {64,64,64,64,64},
 };
 static long framebuffer(void);
-static void screen(const char *first, const char *second, const char *third, const char *fourth) {
+static void draw(const char *const *lines, int count, int top, int step) {
     static u32 row[WIDTH];
-    const char *lines[4] = { first, second, third, fourth };
     long fd = framebuffer();
     if (fd < 0) return;
     for (int y = 0; y < HEIGHT; y++) {
-        int line = (y - 110) / 70, inside = (y - 110) % 70;
-        const char *s = y >= 110 && line < 4 && inside < 7 * SCALE ? lines[line] : 0;
+        int line = (y - top) / step, inside = (y - top) % step;
+        const char *s = y >= top && line < count && inside < 7 * SCALE ? lines[line] : 0;
         for (int x = 0; x < WIDTH; x++) row[x] = BACKGROUND;
         if (s) {
             int n = (int)length(s), left;
@@ -1062,6 +1337,16 @@ static void screen(const char *first, const char *second, const char *third, con
         if (sys_write(fd, row, sizeof(row)) != (long)sizeof(row)) break;
     }
     sys_close(fd);
+}
+static void screen(const char *first, const char *second, const char *third, const char *fourth) {
+    draw((const char *const[4]){ first, second, third, fourth }, 4, 110, 70);
+}
+/* While the computer has the card. `reason` says why the last try did not work. */
+static void connect_screen(const char *release) {
+    draw((const char *const[9]){ reason ? reason : "TO REPAIR THE SYSTEM", 0,
+        "1 ON A COMPUTER GET THE UPDATE FILE OF", release, "GITHUB.COM/DANIELBUVA/BIRDOS/RELEASES",
+        "2 CONNECT THE HANDHELD BY USB CABLE", "3 COPY THE FILE TO BIRD-DATA AND EJECT",
+        0, "YOUR GAMES AND SAVES STAY" }, 9, 44, 46);
 }
 
 struct event { long seconds, microseconds; u16 type, code; int value; };
@@ -1088,12 +1373,21 @@ int main(int argc, char **argv) {
     int status = 2;
     if (argc > 3) { join(flash, argv[2], 0, 0, 0); join(data, argv[3], 0, 0, 0); }
     if (argc == 5 && same(argv[1], "repair")) status = repair(argv[4]);
-    else if (argc == 4 && same(argv[1], "offered")) {
+    else if (argc == 5 && same(argv[1], "file")) {
+        if (!(status = find_update(argv[4]))) status = repair(argv[4]);
+        if (status) connect_screen(argv[4]);
+        printf("%d\n", repaired);
+    } else if (argc == 4 && same(argv[1], "offered")) {
         status = previous() ? offer_screen() : 1;
         if (!status) puts(target.release);
     } else if (argc == 4 && same(argv[1], "revert")) {
         status = previous() ? check_previous() : 1;
         if (!status) status = select_build(&target) ? 0 : 2;
+    } else if (argc == 4 && same(argv[1], "plain")) {
+        status = with_theme() ? check_own() : 1;
+        if (!status) status = select_build(&target) ? 0 : 2;
+    } else if (argc == 4 && same(argv[1], "screen")) {
+        status = fix_screen();
     } else if (argc == 2 && same(argv[1], "choice")) {
         struct event events[8];
         long n = read(0, events, sizeof(events));
@@ -1153,40 +1447,24 @@ static const char *running(void) {
     name[j] = 0;
     return name;
 }
+/* In publish's order: emptying the old log in place would free blocks that its
+ * name still leads to on the card. */
 static void publish_report(int writable) {
-    char path[PATH_BYTES];
-    long fd;
+    char path[PATH_BYTES], scratch[PATH_BYTES];
+    long out;
+    int ok;
     put("/dev/kmsg", report, report_bytes);
     if (!report_bytes || !writable) return;
     join(path, data, "/Bird/log", 0, 0);
     (void)sys_mkdir(path);
     join(path, data, "/Bird/log/rescue.txt", 0, 0);
-    if ((fd = call(56, HERE, (long)path, 01 | 0100 | 01000, 0644, 0)) < 0) return;
-    (void)sys_write(fd, report, report_bytes);
-    (void)sys_fsync(fd);
-    sys_close(fd);
-}
-static int after_eject(void) {
-    char path[PATH_BYTES];
-    const char *release = running();
-    int waiting, status;
-    if (!card_is_free() || !attach(DATA_DEVICE, data, "exfat", 0)) {
-        note("could not look for a bundle", 0);
-        publish_report(0);
-        return NOTHING;
-    }
-    join(path, data, "/Bird/incoming/", release, "/build.json");
-    waiting = kind(path, 0) == ENTRY_FILE;
-    if (!detach(data)) return waiting ? BROKEN : NOTHING;
-    if (!waiting) return NOTHING;
-    if (!attach_both(1)) return REFUSED;
-    status = repair(release);
-    note(status == DONE ? "result: ok" : status == REFUSED ? "result: refused, nothing changed"
-         : "result: stopped part-way, repeat it", 0);
-    publish_report(1);
-    if (sync_volume(flash) < 0 || sync_volume(data) < 0) status = BROKEN;
-    if (!detach(flash) || !detach(data)) status = BROKEN;
-    return status;
+    join(scratch, data, "/Bird/log/" SCRATCH, 0, 0);
+    if (!drop(scratch) || (out = sys_create(scratch)) < 0) return;
+    ok = sys_length(out, report_bytes) >= 0 && sync_volume(scratch) >= 0 &&
+         sys_write(out, report, report_bytes) == (long)report_bytes && sys_fsync(out) >= 0;
+    sys_close(out);
+    if (!ok || sync_volume(scratch) < 0) { drop(scratch); return; }
+    (void)rename_over(scratch, path);
 }
 static u64 now(void) {
     long t[2] = { 0, 0 };
@@ -1208,13 +1486,12 @@ static long gamepad(void) {
     return -1;
 }
 /* Without an answer continue to the computer, as card mode always did. */
-static int ask(void) {
+static int ask(const char *question, const char *name, const char *keys) {
     long fd = gamepad();
     u64 start = now();
     int answer = 0;
     if (fd < 0) return 0;
-    screen("GO BACK TO THE PREVIOUS BUILD?", target.release,
-           "A  GO BACK   B  CONNECT TO A COMPUTER", "SAVES AND SETTINGS ARE KEPT");
+    screen(question, name, keys, "SAVES AND SETTINGS ARE KEPT");
     while (!answer && now() - start < 60) {
         struct { int fd; u16 events, revents; } wait = { (int)fd, 1, 0 };
         long second[2] = { 1, 0 };
@@ -1227,25 +1504,91 @@ static int ask(void) {
     sys_close(fd);
     return answer == 'A';
 }
+/* Writes the start file of `target` once `status` says it may start. */
+static int switch_to_target(int status, const char *failed) {
+    if (!status && (!detach(flash) || !attach(BIRD_DEVICE, flash, "vfat", 1) || !select_build(&target)))
+        status = broken("could not write the selector", 0);
+    note(status ? "result: not switched" : "result: ok", 0);
+    publish_report(0);
+    if (status) {
+        long seconds[2] = { 5, 0 };
+        screen(failed, "THE CURRENT BUILD STAYS SELECTED", 0, 0);
+        call(101, (long)seconds, 0, 0, 0, 0);
+    }
+    return status;
+}
+/* An update file of this build, and a yes. BIRD-DATA is mounted. */
+static int offer_file(const char *release) {
+    int status = find_update(release);
+    if (status) return status;
+    return ask("REPAIR FROM THE UPDATE FILE?", release, "A  REPAIR   B  NO") ? DONE : NO_FILE;
+}
+/* Nothing is mounted. */
+static int write_repair(const char *release) {
+    int status;
+    if (!attach_both(1)) return refuse("the card can not be opened", 0);
+    status = repair(release);
+    note(status == DONE ? "result: ok" : status == REFUSED ? "result: refused, nothing changed"
+         : "result: stopped part-way, repeat it", 0);
+    publish_report(1);
+    if (sync_volume(flash) < 0 || sync_volume(data) < 0) status = BROKEN;
+    if (!detach(flash) || !detach(data)) status = BROKEN;
+    if (!status && update[0]) {
+        long seconds[2] = { 6, 0 };
+        screen(repaired ? "THE SYSTEM IS REPAIRED" : "NO SYSTEM FILE IS DAMAGED", release, "IT STARTS AGAIN NOW", 0);
+        call(101, (long)seconds, 0, 0, 0, 0);
+    }
+    return status;
+}
+static int after_eject(int held_keys) {
+    char path[PATH_BYTES];
+    const char *release = running();
+    int waiting, status;
+    if (!card_is_free() || !attach(DATA_DEVICE, data, "exfat", 0)) {
+        note("could not look for a bundle", 0);
+        publish_report(0);
+        return NOTHING;
+    }
+    join(path, data, "/Bird/incoming/", release, "/build.json");
+    waiting = kind(path, 0) == ENTRY_FILE;
+    status = held_keys && !waiting ? offer_file(release) : NO_FILE;
+    if (!detach(data)) return waiting || !status ? BROKEN : NOTHING;
+    if (waiting || !status) return write_repair(release);
+    return status == NO_FILE ? NOTHING : status;
+}
 static int offer(void) {
-    int status = REFUSED;
-    if (!card_is_free() || !attach_both(0)) return REFUSED;
-    if (previous() && ask()) {
+    const char *release = running();
+    int status = REFUSED, file = NO_FILE;
+    if (!card_is_free() || !attach_both(0)) {
+        refuse("the card can not be opened", 0);
+        connect_screen(release);
+        return REFUSED;
+    }
+    if (with_theme() && ask("START WITH THE BUILT-IN MENU?", "THE THEME STAYS INSTALLED", "A  YES   B  NO")) {
+        note("menu of ", target.release);
+        status = switch_to_target(check_own(), "COULD NOT CHANGE THE MENU");
+    } else if (previous() && ask("GO BACK TO THE PREVIOUS BUILD?", target.release,
+                                 "A  GO BACK   B  NO")) {
         note("switch back to ", target.release);
         screen("CHECKING THE PREVIOUS BUILD", target.release, "KEEP THE DEVICE ON", 0);
-        status = check_previous();
-        if (!status && (!detach(flash) || !attach(BIRD_DEVICE, flash, "vfat", 1) || !select_build(&target)))
-            status = broken("could not write the selector", 0);
-        note(status ? "result: not switched" : "result: ok", 0);
-        publish_report(0);
-        if (status) {
-            long seconds[2] = { 5, 0 };
-            screen("COULD NOT GO BACK", "THE CURRENT BUILD STAYS SELECTED", "CONNECT TO A COMPUTER", 0);
-            call(101, (long)seconds, 0, 0, 0, 0);
-        }
+        status = switch_to_target(check_previous(), "COULD NOT GO BACK");
     }
+    if (status) file = offer_file(release);
     if (sync_volume(flash) < 0 || !detach(flash)) status = status ? status : BROKEN;
-    detach(data);
+    if (detach(data) && !file) status = write_repair(release);
+    if (status) connect_screen(release);
+    return status;
+}
+/* `mounted` is BIRD on the first start, which goes on when nothing changes. */
+static int screen_start(const char *mounted) {
+    int status;
+    if (mounted) {
+        join(flash, mounted, 0, 0, 0);
+        if (!attach(DATA_DEVICE, data, "exfat", 0)) return BROKEN;
+    } else if (!card_is_free() || !attach_both(0)) return BROKEN;
+    status = fix_screen();
+    publish_report(0);
+    if (sync_volume(flash) < 0 || !detach(data) || (!mounted && !detach(flash))) status = BROKEN;
     return status;
 }
 static void start_c(const long *stack) __attribute__((used, noinline, noreturn));
@@ -1253,7 +1596,14 @@ static void start_c(const long *stack) {
     int status;
     join(flash, "/run/bird/rescue-bird", 0, 0, 0);
     join(data, "/run/bird/rescue-data", 0, 0, 0);
-    status = stack[0] == 2 && same((const char *)stack[2], "offer") ? offer() : after_eject();
+    if (stack[0] > 1 && same((const char *)stack[2], "screen"))
+        status = screen_start(stack[0] == 3 ? (const char *)stack[3] : 0);
+    else if (stack[0] == 2 && same((const char *)stack[2], "offer")) status = offer();
+    else {
+        int held_keys = stack[0] == 2 && same((const char *)stack[2], "ejected");
+        status = after_eject(held_keys);
+        if (status && held_keys) connect_screen(running());
+    }
     for (;;) call(93, status, 0, 0, 0, 0);
 }
 __attribute__((naked, noreturn)) void _start(void) {

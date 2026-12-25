@@ -4,6 +4,7 @@
 #     tools/cloud/build-proper.sh UBOOT_TGZ DIRECTORY [ITEM...]
 #
 # UBOOT_TGZ is the pinned v2026.01 archive. Extra ITEMs are jump/build.sh's.
+# small-kernel needs BROTLI_TGZ, the archive that kernel/bird-boot/build.sh names.
 # A distribution's cross compiler builds it, so its bytes are not the loader's
 # and it never goes on a card. For that there is only jump/build.sh.
 set -euo pipefail
@@ -45,8 +46,10 @@ for item in $items; do
     cfg:*) option=${item#cfg:}; scripts/config --set-val "${option%%=*}" "${option#*=}" ;;
     panel-wake)
         cp "$fast"/panel/bird-panel.[ch] "$fast/panel/bird-panel-hook.c" "$fast/panel/panel-files.h" board/sunxi/
-        cp "$fast/panel/bird_panel_hook.h" include/
+        # board.c includes it before anything that knows bool.
+        { echo '#include <linux/types.h>'; cat "$fast/panel/bird_panel_hook.h"; } >include/bird_panel_hook.h
         apply <"$fast/jump/patches/$item.patch" ;;
+    small-kernel) "$repo/kernel/bird-boot/uboot/add.sh" . "$BROTLI_TGZ" ;;
     *) apply <"$fast/jump/patches/$item.patch" ;;
     esac
 done

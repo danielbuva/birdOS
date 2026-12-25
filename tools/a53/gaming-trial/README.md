@@ -15,7 +15,7 @@ top of `pace2.py`: use your own files under those names.
 ## Setting up and taking back
 
 1. Build the preload helpers with the SDK of the installed build, on the Mac:
-   `CC -O2 -shared -fPIC -o NAME.so NAME.c -ldl` for `probe2`, `run`, `proof`, `glwait` and
+   `CC -O2 -shared -fPIC -o NAME.so NAME.c -ldl` for `probe2`, `run`, `glwait` and
    `glprof`. `dry-sound` is `../press-sound.c` with `dry-sound.patch`, built like
    `press-sound` in [AUDIO_SESSION](../../../docs/AUDIO_SESSION.md#measuring-it-on-a-unit).
    `play-trace` and `kiosk-latency` are in the folder above.
@@ -35,13 +35,11 @@ top of `pace2.py`: use your own files under those names.
 | In `fix/` | What it is |
 | --- | --- |
 | `flycast2021_libretro.so`, `wait/` | Flycast with only `flycast-range.patch`, and with `flycast-wait.patch` too |
-| `mupen64plus_next_libretro.so` | The N64 core with only `mupen-blit.patch` |
-| `repeat/` | The core with `mupen-repeat.patch` too, and `mupen-proof.so` |
 | `drv3/` | Mesa's `panfrost_dri.so` and `sun4i-drm_dri.so` with `mesa-readpixels.patch` |
 | `ra/`, `ra0/` | RetroArch with and without `bird-repeat.patch`, each named `retroarch` |
 | `kiosk/bird-kiosk` | The kiosk under test |
 
-`build.sh` makes the N64 core, the proof core and both RetroArchs.
+`build.sh` makes both RetroArchs.
 
 ## Loading a heavy scene and proving it loaded
 
@@ -60,11 +58,12 @@ cards as `vmu0/`; keep a copy on the host.
 
 | Program | Measures |
 | --- | --- |
+| `many-arms.sh`, then `many.py OUT GAMES ARM...`, then `manysum.py DIR SHEETS` on the host | **Before a new emulator replaces the installed one**: many games, each with both, played by a script for 85 s. Speed, the card's own count of sound breaks, crashes, seven pictures a game side by side, the way out and back into the position. A run below 60% speed ends after 24 s |
+| `drv.sh DRIVER LABEL START SECONDS COMMAND...` with `thr.py` | One run with another Mesa driver laid over the installed one, and each thread's share of a core, its waits and the memory meanwhile. Not yet tried on a unit |
 | `speed.py GAME LABEL` with `run.so` | **Game speed**: sound samples made per second against the core's rate. Also new pictures and repeats a second, and how many refreshes each picture stayed. `CFGADD` adds RetroArch lines |
 | `opt.py GAME LABEL` with `probe2.so` | Pictures queued in a quiet 20 s, CPU idle, presses, two screens. Shows the option set and hashes of what was loaded |
 | `pace2.py GAME PRESSES f1416`, then `pacing.py FILE` on the host | Press to picture. The checksum of the panel's buffer is off in `pace2.py` (its `Watch` is never started), so use `press.py` |
 | `scene2.py`, `gsum.py` on the host | One matched scene at several CPU speeds: pictures, late ones, CPU time a picture, memory, sound. `clocks.sh` runs all games |
-| `proof.py GAME LABEL` with `proof.so` | Compares every picture the core calls a repeat with the one before, over a minute of play |
 | `check.py GAME LABEL SECONDS` with `glwait.so` | Byte check of pictures read back on the GPU against the CPU path |
 | `glwait.c`, `glprof.c`, `glsum.py` | Tracers: which GL call waits for the GPU, and time by call. They cost time, so never quote their speed |
 | `pix.py` | The same position stepped picture by picture, for comparing two builds |
@@ -79,26 +78,39 @@ cards as `vmu0/`; keep a copy on the host.
 | `grab.py OUT` | The panel's current buffer |
 | `choppy.py GAME LABEL fix\|power`, then `choppy-sum.py DIR` on the host | **Sound breaks**: records the speaker's monitor for a minute, counts stretches of 2 ms or more that don't change, with speed, batch times and the card's counter beside them. `PAIRS=10` adds presses in the same launch |
 | `sound.py GAME LABEL` | Sound and speed with `dry-sound` only. Its `gaps` also count quiet sound: use `choppy.py` |
+| `visits.py planes\|rows\|open\|save\|keys GAME`, `now N`, `png FILE...` on the host | The [menu inside a game](../../../docs/GAME_MENU.md) and the [performance display](../../../docs/PERFORMANCE_DISPLAY.md) without hands: press to menu, closing to the game's next picture, saving, loading, Quit, what Menu does with other buttons, and pictures of all planes together. `mode` has to be empty. Tried against a pretend display only |
+| `late.py beside`, then `latesum.py` on the host | What both cost: the menu switched on but closed, the display small and large, each against off. Late pictures, press to picture, the work for a picture, ms a second of each thread, sound |
 | `press.py FILE...` on the host | Button to the first picture queued after RetroArch read it, from any run with presses. It does not check that the picture shows the answer |
 | `pipewire.py OUT I T T I` | Installed PipeWire against the trial in `/storage/pw`: the table in [AUDIO_SESSION](../../../docs/AUDIO_SESSION.md#pipewire-1612) |
 | `sched.c`, `slow.c`, `stall.sh LABEL...`, then `stallsum.py DIR LABEL [MS]` on the host | Soulcalibur from power-on: every switch between threads, a sample of the program counter each ms and card reads, beside graphics calls and reads over 5 ms. The reader takes each gap in the sound and says whether each thread ran, waited for a core or slept |
+| `n64list.py STATE` on the host | What an N64 game last sent to the graphics chip, read from a saved position of ParaLLEl: its graphics program, where it draws and what the TV shows, as text. For a picture that is wrong or missing |
 | `n64cmp.sh CORE GAME LABEL STEP...`, `n64sum.py DIR` on the host | One N64 game from power-on with today's core or ParaLLEl. Presses follow the **game's own clock**, so a slow core gets them at the same game moments. Speed, pictures, CPU by thread, memory, sound, presses, pictures, battery save. `n64sum.py sheet` puts pictures side by side |
 | `dc.sh CORE LABEL STEP...` | A Dreamcast game from power-on with presses by the game's own clock, for loading times |
 | `psppr.py OUT old\|new SECONDS COUNT [ROM]` | PR1 and PR2: starts and leaves a PSP game, with and without the resume point |
 | `midsave.sh CORE.so save`, then `load N LABEL` | Soulcalibur saved while a disc read is under way, and started again in either core |
 | `threads.py`, `keys.py` | Every thread's priority and cores. Every button of every device: `keys.py check` says which presses were a person's |
 | [flycast-ahead.patch](../../system/flycast-ahead.patch) | The fix for the stalls in Soulcalibur's intro, measured below |
-| `parallel-angrylion.patch` | ParaLLEl N64 without Angrylion: [build and findings](PARALLEL.md). Trial only |
+| [PARALLEL.md](PARALLEL.md) | ParaLLEl N64 without Angrylion: build, findings and what the switch needs |
+| `steps.c` | Every step behind one game start, with times: programs, files, waits, the first picture. Attach it to the program that starts games, then press A. `steps PID SECONDS`, needs nothing preloaded |
+| `dcsum.py RUN-FOLDER...`, on the host, after `many.py` with Dreamcast games | Speed by the sound samples, breaks, the two busiest threads beside the speed for each ten seconds, and what changed on the memory card. In `many.py` every Dreamcast run begins with the cards in `blank/`; `CARDS=1` also starts each core with the card the other one left, `PLAY=G` holds the right trigger after the menus |
+| `core-sound.py OLD.core.pcm NEW.core.pcm SECOND...`, on the host, after `many.py` with `SNDREC=1` | Whether a sound is missing in one of two cores: lays what both handed to RetroArch on each other by the game's own clock, then loudness in steps of 100 ms and the loudest frequencies. The recordings stay on the host |
+| `quiet.sh COMMAND...` | Runs a test muted, and puts mute, volume, governor and its limit back afterwards. Every game start unmutes, so it follows `pactl subscribe`: read every 20 ms, a GBA start was never unmuted. A look every 2 s alone let up to 1.6 s be heard |
+| `starts.py OUT N LABEL=SYSTEM/FILE=CORE...` | How long a game takes to start: the first of its system, a new game, the same again. Session, picture, sound, and leaving it |
+| `firsts.py` | A game's start from the A button in the menu, program, core, first picture, sound: warm, speaker asleep, out of memory, only packed, right after a restart, or loaded ahead by `preload` |
+| [`opening/run.sh STEP...`](opening/run.sh), then `opening/report.py OUT` on the host | Opening and leaving light games on build 20, with RetroArch and with the [small player](../../../apps/player/README.md), and SP1 and SP5. Copy `quiet.sh`, `shadow.sh`, `firsts.py`, `starts.py`, `grab.py`, [`rom.py`](../../system/save-count/rom.py), and that folder's files (it has a `drive.py` of its own) into `/run/bird-lab`, the player's trial into `small-player/`, and correct the names in `games.txt`. Not yet run on a unit |
+| `ahead.py OUT N GAME...` | An emulator read ahead by the real reader against a plain start, also when the game is chosen meanwhile, and what the menu would feel. Not yet run on a unit |
 | `probe3.c`, `pre.c` | Helpers of `kgame.py`: presses and pictures of an SDL game, and the static starter that adds it |
 | `drive.py STEP...` | Drives a game by hand: launch, keys, waits, screens, leave |
 
 | Script | Runs |
 | --- | --- |
 | `dreamcast.sh` | Soulcalibur and Crazy Taxi: shipped, range, wait, both. Then sound, pictures, saves |
-| `n64-proof.sh`, `n64-speed.sh`, `n64.sh` | The N64 fix: the premise, speed, then behaviour, press to picture and saves |
-| `step2.sh PART...` | December's short list by part: speed and sound per set, saves, controls, ROCKNIX's copy setting |
 | `kiosk-games.sh` | DS and PSP in a race with both kiosk timings |
 | `kiosk.sh` | The adaptive kiosk. `GAMES=1` adds the two games |
+
+A process moved into its own cgroup by a write to `cgroup.procs`, as bird-init and bird-scope do, waits 0.07 ms for it on A,
+0.17 after a pause. Born there with `CLONE_INTO_CGROUP` it is ready 0.01 to 0.09 ms sooner (2026-12-24, `cgspawn.c` in cdeedb94).
+Not worth a change while `rcu_expedited` is on.
 
 ## Traps
 

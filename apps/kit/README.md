@@ -42,6 +42,8 @@ kit_close();
   with "no" and the next wait says it again.
 - Names are UTF-8. Letters the menu's font lacks show without their accent, or as `?`.
 - Volume, brightness, the power button and the lid are not the app's. They work as always.
+- **Colours are not constants.** `KIT_BACK` and the others follow the [frontend in use](../../docs/GAME_MENU.md#a-frontends-own-look), so draw with them and not with numbers.
+- **Hints show round buttons.** `kit_help`, or `kit_hint` anywhere else, draws a button's name at the front of each part on a button. The drawing is [`bird-hint.h`](../../launcher/bird-hint.h), which the Wi-Fi and Bluetooth screens share.
 - **B goes back, A does it, START finishes.** Help lines are in capitals: `A OPEN   B BACK`.
 
 ## Build
@@ -85,7 +87,7 @@ its input closes.
 | `confirm TITLE TEXT YES NO` | `yes` or `no` |
 | `message TITLE TEXT` | `ok` |
 | `ask TITLE HINT TEXT` and `secret` as a fifth word | `text TEXT` or `back` |
-| `progress TITLE TEXT DONE ALL` | none, or `back` at once when B is pressed |
+| `progress TITLE TEXT DONE ALL [HINT]` | none, or `back` at once when B is pressed. HINT replaces "B STOP"; empty shows nothing |
 | `qr TITLE LINK CODE TEXT` | none, or `back` |
 
 Rows count from 0. A new line replaces a list, a progress bar or a QR code. A question, a box and

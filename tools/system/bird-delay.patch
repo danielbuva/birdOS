@@ -1,0 +1,99 @@
+SPDX-License-Identifier: GPL-2.0-or-later
+birdOS, test kernels only: make one step of the start slower and see what moves.
+
+--- a/init/main.c
++++ b/init/main.c
+@@ -1368,6 +1368,54 @@
+ }
+ #endif /* !TRACEPOINTS_ENABLED */
+ 
++/*
++ * birdOS, test kernels only: bird_delay=KIND:NAME:MS makes one step of the
++ * start slower. If the menu doesn't move, making that step faster gains
++ * nothing. KIND is init (NAME: hex offset of the function from _text), probe
++ * (the name of a driver, for all its devices, or of one device) or exec (the end of the program's path). MS with a
++ * trailing s sleeps, otherwise the core is kept busy.
++ */
++static char bird_delay_kind, bird_delay_name[48];
++static unsigned int bird_delay_ms;
++static bool bird_delay_sleep;
++
++static int __init bird_delay_setup(char *arg)
++{
++	char *name = strchr(arg, ':'), *ms = strrchr(arg, ':');
++
++	if (!name || ms == name || ms - name > sizeof(bird_delay_name))
++		return -EINVAL;
++	memcpy(bird_delay_name, name + 1, ms - name - 1);
++	bird_delay_ms = simple_strtoul(ms + 1, &ms, 10);
++	bird_delay_sleep = *ms == 's';
++	bird_delay_kind = arg[0];
++	return 0;
++}
++early_param("bird_delay", bird_delay_setup);
++
++void bird_delay(char kind, const char *name, const void *fn)
++{
++	unsigned long at;
++
++	if (likely(kind != bird_delay_kind))
++		return;
++	if (fn) {
++		if (kstrtoul(bird_delay_name, 16, &at) ||
++		    (unsigned long)fn - (unsigned long)_text != at)
++			return;
++	} else {
++		size_t have = strlen(name), want = strlen(bird_delay_name);
++
++		if (have < want || strcmp(name + have - want, bird_delay_name))
++			return;
++	}
++	pr_info("bird_delay: %c %s %u ms\n", kind, bird_delay_name, bird_delay_ms);
++	if (bird_delay_sleep)
++		msleep(bird_delay_ms);
++	else
++		mdelay(bird_delay_ms);
++}
++
+ int __init_or_module do_one_initcall(initcall_t fn)
+ {
+ 	int count = preempt_count();
+@@ -1378,6 +1426,7 @@
+ 		return -EPERM;
+ 
+ 	do_trace_initcall_start(fn);
++	bird_delay('i', NULL, fn);
+ 	ret = fn();
+ 	do_trace_initcall_finish(fn, ret);
+ 
+--- a/drivers/base/dd.c
++++ b/drivers/base/dd.c
+@@ -715,6 +715,8 @@
+ 		goto done;
+ 	}
+ 
++	bird_delay('p', drv->name, NULL);
++	bird_delay('p', dev_name(dev), NULL);
+ re_probe:
+ 	device_set_driver(dev, drv);
+ 
+--- a/fs/exec.c
++++ b/fs/exec.c
+@@ -1725,6 +1725,7 @@
+ {
+ 	int retval;
+ 
++	bird_delay('e', bprm->filename, NULL);
+ 	retval = prepare_bprm_creds(bprm);
+ 	if (retval)
+ 		return retval;
+--- a/include/linux/init.h
++++ b/include/linux/init.h
+@@ -134,6 +134,7 @@
+ 
+ /* Defined in init/main.c */
+ extern int do_one_initcall(initcall_t fn);
++void bird_delay(char kind, const char *name, const void *fn);
+ extern char __initdata boot_command_line[];
+ extern char *saved_command_line;
+ extern unsigned int saved_command_line_len;

@@ -68,6 +68,47 @@ that boots both types. They match the LPDDR3 set in Anbernic's current
 RG34XX-SP boot0 except for two trained delays, see
 [below](#compared-with-knullis-march-fix).
 
+## Trained once
+
+**Not used: on 2026-12-25 dani decided against it.** Every unit keeps the full search at every start. The patch stays here, off.
+
+**Written on 2026-12-24, in no loader, on no unit** (`spl:dram-known`,
+[dram-known.patch](../kernel/uboot-fast/jump/patches/dram-known.patch)). dani approved writing it.
+
+U-Boot sets the RAM up four times at every start: for ranks and width, for the columns, for the rows, then for good.
+That is 16 to 17 of the 22 ms on A (estimate). The patch does it once, with the layout A, B and C all have (10
+columns, 15 rows, two ranks, full width, 2 GiB), and then checks it. The training is live at every start, as before, and
+none of it is stored.
+
+**The size stands in the loader, not in a record on the card.** The search result would be the same on every unit we know:
+
+| Where | Read before RAM works | What can go wrong |
+| --- | --- | --- |
+| **In the loader (chosen)** | Costs nothing | A unit with another size searches at every start and is about 5 ms (estimate) slower than today |
+| A sector on the card | Needs a second card reader that lives in on-chip memory. 256 bytes are left there. The card's set-up would move ahead of the RAM's | A writer in Linux, power cuts while it writes, a card moved to another unit |
+| Inside the first stage on the card | Costs nothing | A torn write leaves no loader |
+| A word of the clock chip | Costs nothing, belongs to the unit, one write can't be torn | Nobody knows whether the ROM uses it ([M2](HANDHELD_CHECKS.md)). The best place if a unit with another size turns up |
+
+**The check** puts marks at the start of RAM and at the end of each rank. No address bit may lead back to the
+start, and all marks must still be there. Then it puts the old contents back, so the crash log survives. A
+failed training, a failed check or an unfinished last start (0x07000118 not 0) means today's full search.
+Not noticed: a chip with *more* columns or rows. A 4 GiB unit would run with 2 GiB. No RG34XX-SP with that is known.
+
+**Does the last training need the three before it?** In the registers, no: from 80 random starting states the end
+is the same. While it runs it sees switches the earlier ones left on, if the RAM block's reset does not clear them.
+Two matter: calibrated reads (PHY 0x04, bit 5) and the lane delays (PHY 0x08, bit 3). Today's *first* set-up runs
+without them and must pass for ranks and width to be found, and the new one writes exactly what that one writes, but
+for the address wiring. So it should train. It could still settle on another read timing than today's
+last pass, and the supply has had about 16 ms less to settle. Only a unit can show both.
+
+**Host result:** [dram-known.py](../kernel/uboot-fast/check/dram-known.py) runs the linked first stages with and
+without it, LPDDR4 and LPDDR3, eight other chips, a refused training, missing memory, a stuck bit and an unfinished
+start. It also passes on top of the current first-stage items. 40,704 of 40,960 bytes are then used.
+
+**A trial on A would have been:** `dram-training.py` after 20 restarts and 5 switch-ons against the same with today's
+loader, first on the read timing (`gate`), then the RAM row of the stage marks, then the memory copy check for an hour. If the read
+timing differs, setting the RAM up twice still saves half.
+
 ## Compared with Knulli's March fix
 
 Analysis, 2026-12-22. No loader change follows from it.
@@ -112,11 +153,19 @@ like trained values, and SenkOS reports that an LPDDR3 RG40XX H boots
 mainline with them. That is another board, so only an LPDDR3 RG34XX-SP
 can settle it.
 
-Two more differences, both unverified:
+**A sister model runs these settings** (read on 2026-12-24).
+[nerves_system_rgsp](https://github.com/kek/nerves_system_rgsp) starts an Anbernic RG SP, an LPDDR3 board, with
+mainline U-Boot at 672 MHz and 1.2 V, and its [`DRAM_VERIFIED`](https://github.com/kek/nerves_system_rgsp/tree/main/uboot)
+gives the header that unit's boot0 had trained: the drive and termination values, tpr6 and tpr10 of our table,
+tpr11 0x0f141213 and tpr12 0x0d0e0d0e. Ours are 0x10121013 and 0x0d0e0d0e, so they are trained values of
+a unit like it, not starting values. It is one unit of another model, with no long memory check
+and no word on its PH6.
 
-* **Mode registers.** Set 14 holds MR1 0xc3, MR2 0x06, MR3 0x01. Mainline
-  writes MR1 0x83, MR2 0x1c (RL 14, WL 8), MR3 0x01. boot0 may compute its
-  own at run time; we did not disassemble it.
+Two more differences:
+
+* **Mode registers: settled.** Set 14 holds MR1 0xc3, MR2 0x06, MR3 0x01, mainline
+  writes MR1 0x83, MR2 0x1c (RL 14, WL 8), MR3 0x01. The trained header of the RG SP holds
+  mainline's three, so boot0 computes them at run time.
 * **Strap.** The SPL decides on PH6 alone. boot0 picks LPDDR3 only for set 14.
   A board with PH6 low and another pin low would get LPDDR3 from us and DDR3
   or LPDDR4 from boot0. No shipping SP is known to do that, and both
@@ -196,6 +245,22 @@ restore this one in a reader. Nothing is written to the handheld.
    settings.
 
 Step 4 needs a spare 512 MB unit or a 1 GB unit from 2026.
+
+## Less memory after the loader
+
+Checked on 2026-12-24 for 1 GB and 512 MB, in the emulator and from source, on no unit:
+
+* **Addresses.** Every fixed one lies below 0x5a000000: the loader's buffers (0x40000000 to 0x50000000, all three
+  sizes in [headroom.py](../kernel/uboot-fast/headroom.py)) and the crash log at 0x58000000. Our U-Boot proper starts Linux with 2 GB,
+  1 GB and 512 MB, a 24 MB archive arrives undamaged, and Linux gets all of the RAM
+  ([check-other-units.py](../tools/cloud/check-other-units.py)).
+* **Fixed budgets.** Linux keeps 32 MB for devices (ordinary pages use it too) and about 61 MB free
+  ([IDLE_MEMORY](IDLE_MEMORY.md)). That is 3% of 2 GB but about 12% of 512 MB.
+* **Games.** 1 GB may be enough for all, and a trial on B with memory taken away is
+  [written](IDLE_MEMORY.md). 512 MB was never tried: expect the heavy systems (PSP, Dreamcast, N64, ports) to run short.
+* [bird-boot](../kernel/bird-boot/README.md) (experiment) assumes 2 GB. It notices less and leaves the start to U-Boot.
+* PortMaster is told 0 GB on a 512 MB unit, because its number is rounded ([portmaster-control.txt](../tools/system/portmaster-control.txt)).
+  Decide what ports get there once such a unit exists.
 
 A card with the old Linux device tree must not go into an LPDDR3 unit even
 with the new loader: Linux would lower its RAM to 1.1 V while running.

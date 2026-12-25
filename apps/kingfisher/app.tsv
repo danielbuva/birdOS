@@ -1,0 +1,11 @@
+birdapp	1
+id	kingfisher
+number	1
+version	0.1
+name	Kingfisher
+about	Glass tiles in an aquarium
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	KINGFISHER
+menu	1

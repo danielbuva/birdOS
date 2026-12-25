@@ -47,9 +47,10 @@ def archive(path, members):
 PATCHES = """
 h700-pad bird-session bird-resume bird-publish bird-exit rewind bird-media
 bird-pair bird-start bird-handover bird-compress bird-load-box bird-refresh
-bird-pipewire bird-pace bird-exact bird-input bird-repeat
+bird-pipewire bird-sound-gate bird-pace bird-exact bird-input bird-repeat bird-leave bird-arrive
+bird-lean bird-order
 """.split()
-HEADERS = "bird-session bird-resume bird-save bird-close bird-pair bird-handover bird-pace bird-input".split()
+HEADERS = "bird-session bird-resume bird-save bird-close bird-pair bird-handover bird-pace bird-input bird-arrive bird-udev bird-frame bird-plane-find bird-stats bird-stats-choice bird-recap bird-song bird-picture bird-menu bird-menu-plane bird-zoom".split()
 
 with tempfile.TemporaryDirectory() as tmp:
     checkout = Path(tmp) / "checkout"
@@ -89,14 +90,46 @@ with tempfile.TemporaryDirectory() as tmp:
         previous = following
     for name in HEADERS:
         (recipe / (name + ".h")).write_text(name + " header fixture\n")
+    for name in ("start-order.awk", "retroarch-start.txt"):
+        (recipe / name).write_text(name + " fixture\n")
     # The achievements app keeps its patch and headers beside its own source.
     cheevos = checkout / "cheevos"
     (cheevos / "emulator").mkdir(parents=True)
-    following = previous.replace("stage=bird-repeat", "stage=achievements")
+    following = previous.replace("stage=bird-order", "stage=achievements")
     (cheevos / "emulator/retroarch.patch").write_text(diff("notes.txt", previous, following))
     (cheevos / "emulator/bird-cheevos.h").write_text("cheevos fixture\n")
     (cheevos / "store.h").write_text("store fixture\n")
     previous = following
+    # Applied last, on top of the achievements patch.
+    following = previous.replace("stage=achievements", "stage=bird-frame")
+    (recipe / "bird-frame.patch").write_text(diff("notes.txt", previous, following))
+    previous = following
+    following = previous.replace("stage=bird-frame", "stage=bird-stats")
+    (recipe / "bird-stats.patch").write_text(diff("notes.txt", previous, following))
+    previous = following
+    following = previous.replace("stage=bird-stats", "stage=bird-song")
+    (recipe / "bird-song.patch").write_text(diff("notes.txt", previous, following))
+    previous = following
+    following = previous.replace("stage=bird-song", "stage=bird-menu")
+    (recipe / "bird-menu.patch").write_text(diff("notes.txt", previous, following))
+    previous = following
+    following = previous.replace("stage=bird-menu", "stage=bird-zoom")
+    (recipe / "bird-zoom.patch").write_text(diff("notes.txt", previous, following))
+    previous = following
+    following = previous.replace("stage=bird-zoom", "stage=bird-local")
+    (recipe / "bird-local.patch").write_text(diff("notes.txt", previous, following))
+    previous = following
+    following = previous.replace("stage=bird-local", "stage=bird-early")
+    (recipe / "bird-early.patch").write_text(diff("notes.txt", previous, following))
+    previous = following
+    following = previous.replace("stage=bird-early", "stage=bird-options")
+    (recipe / "bird-options.patch").write_text(diff("notes.txt", previous, following))
+    previous = following
+    (checkout / "game-menu").mkdir()
+    (checkout / "game-menu/game-menu.h").write_text("game menu fixture\n")
+    os.environ["GAME_MENU"] = str(checkout / "game-menu")
+    (checkout / "bird-label.h").write_text("label fixture\n")
+    os.environ["BIRD_LABEL"] = str(checkout / "bird-label.h")
     os.environ["CHEEVOS"] = str(cheevos)
     (contract / "bird-device-contract.h").write_text("contract fixture\n")
     # Trusted generator fixture verifies the input paths and the final
@@ -108,7 +141,7 @@ pad, settings, contract = map(Path, sys.argv[1:])
 assert pad.read_text() == 'pad fixture\\n'
 assert settings.read_text() == 'settings fixture\\n'
 assert contract.read_text() == 'contract fixture\\n'
-assert 'stage=achievements' in Path('notes.txt').read_text()
+assert 'stage=bird-options' in Path('notes.txt').read_text()
 print('generated fixture')
 """)
 
@@ -134,6 +167,17 @@ print('generated fixture')
         assert (retro / (name + ".h")).read_bytes() == (recipe / (name + ".h")).read_bytes()
     assert (retro / "bird-cheevos.h").read_text() == "cheevos fixture\n"
     assert (retro / "bird-cheevos-store.h").read_text() == "store fixture\n"
+
+    # Off, the click repair isn't even looked for. On, it comes last.
+    script = (recipe / "apps.sh").read_text()
+    assert script.count("\nsoft_edge=0\n") == 1
+    (recipe / "apps.sh").write_text(script.replace("\nsoft_edge=0\n", "\nsoft_edge=1\n"))
+    following = previous.replace("stage=bird-options", "stage=bird-options, sound-soft-edge")
+    (recipe / "sound-soft-edge.patch").write_text(diff("notes.txt", previous, following))
+    work = fresh("frontend-soft-edge")
+    stage_app(inputs, work, "frontend", recipe, contract, bird)
+    assert (work / "retroarch/notes.txt").read_text() == following
+    (recipe / "apps.sh").write_text(script)
 
     # Bad context must fail the real shared Git patch call and stop before
     # following patches or generation. No specially crafted input beyond

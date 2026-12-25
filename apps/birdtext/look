@@ -1,0 +1,12 @@
+back 000000
+text ffffff
+panel 000000
+quiet 00ffff
+bar ffff00
+bar-text 0000ff
+active 00ffff
+active-text 000000
+good 00ff00
+bad ff5050
+game-menu-border 2
+game-menu-edge 00ffff

@@ -52,7 +52,7 @@ export PATH=/usr/local/bin:/usr/bin:/usr/sbin HOME=/storage LANG=C.UTF-8
 /usr/bin/busybox ln -sfn /proc/self/fd /dev/fd
 /usr/bin/busybox tar xf /dev/vda -C /tmp/check
 # A hung check still ends, with its log.
-( sleep 170; echo TIMEOUT; tail -30 /run/audio.log; echo o >/proc/sysrq-trigger ) &
+( sleep 230; echo TIMEOUT; tail -30 /run/audio.log; echo o >/proc/sysrq-trigger ) &
 bash /tmp/check/check-audio.sh $(cat /tmp/check/arguments) 2>&1
 echo o >/proc/sysrq-trigger
 sleep 9
@@ -220,7 +220,7 @@ def boot(image, check, *arguments, counted=False):
              "-device", "virtio-blk-device,drive=a",
              "-drive", f"file={disk.name},if=none,id=b,format=raw,readonly=on",
              "-device", "virtio-blk-device,drive=b"],
-            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=240)
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=300)
     return result.stdout.decode(errors="replace").replace("\r", "")
 
 

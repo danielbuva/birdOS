@@ -13,7 +13,7 @@ from urllib.parse import quote, unquote, urlencode, urlsplit
 import xml.etree.ElementTree as xml
 
 import import_os_saves as ios
-from sync_engine import LARGEST, Moved, There, digest, md5, read_state, suffix_of, write_state
+from sync_engine import LARGEST, Moved, There, digest, md5, read_state, write_state
 from sync_web import Http, Offline, ServerError, exposed, reach  # noqa: F401 (the app asks exposed)
 
 TOP = "birdOS/saves"
@@ -175,22 +175,21 @@ class Dav:
         for folder in sorted(folders):
             names = self.list(f"{TOP}/{folder}/") or {}
             for name, facts in sorted(names.items()):
-                suffix = suffix_of(folder, name)
-                if facts[3] or not suffix or name.startswith(".") or not 0 < facts[1] <= LARGEST:
+                if facts[3] or name.startswith(".") or not 0 < facts[1] <= LARGEST:
                     continue
-                title = card.entry(folder, name.removesuffix(suffix))
-                if not title or (titles is not None and title not in titles):
+                found = card.save_of(folder, name)
+                if not found or (titles is not None and found[0] not in titles):
                     continue
-                if (title, suffix) not in items:
-                    items[title, suffix] = card.look(card.item(title, suffix))
-                item = items[title, suffix]
+                if found not in items:
+                    items[found] = card.look(card.item(*found))
+                item = items[found]
                 item.there = self.there(f"{TOP}/{folder}/{name}", facts, names, item.core)
         if self.path:
             write_state(self.path, {"server": self.identity, "tags": self.tags})
         for item in items.values():
             # Files there have no subfolders. Two games with one name have to
             # stay here, or one would get the save of the other.
-            if card.entry(item.system, item.name) == item.title:
+            if card.alone(item):
                 item.remote = item.there.key if item.there else f"{TOP}/{item.system}/{item.name}{item.suffix}"
         return [item for _, item in sorted(items.items())]
 
@@ -263,7 +262,7 @@ class Dav:
                 raise Moved
         self.folders(item.remote.rpartition("/")[0])
         if clock:
-            self.write(item.remote.removesuffix(item.suffix) + ".rtc", clock, when, unmoved)
+            self.write(item.remote.removesuffix(item.suffix) + item.clock, clock, when, unmoved)
         self.write(item.remote, data, when, unmoved, new=not item.there)
 
     def sign_out(self):

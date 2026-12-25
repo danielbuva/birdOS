@@ -1,0 +1,11 @@
+birdapp	1
+id	albatross
+number	1
+version	0.1
+name	Albatross
+about	The chosen game opens wide; long lists fold up
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	ALBATROSS
+menu	1

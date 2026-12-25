@@ -1,0 +1,147 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace loader
+
+test "the loader on A" { starts("the loader on A", .{ session: false }, false) }
+test "the card session as written" { starts("the card session as written", .{ asks_count: false }, true) }
+test "the session asks the count" { starts("the session asks the count", .{}, false) }
+test "the late archive, U-Boot while it arrives" { starts("the late archive, U-Boot while it arrives", .{ archive_late: true }, true) }
+test "the late archive, restarts when odd" { starts("the late archive, restarts when odd", .{ archive_late: true, restarts_sending: true }, false) }
+test "a session that hangs" { starts("a session that hangs", .{ hangs: true }, true) }
+test "a session that hangs, counted" { starts("a session that hangs, counted", .{ hangs: true, counts_session: true }, false) }
+test "a session with a word of its own" { starts("a session with a word of its own", .{ hangs: true, own_word: true }, false) }
+test "a session with its word, late archive" { starts("a session with its word, late archive", .{ hangs: true, own_word: true, archive_late: true, restarts_sending: true }, false) }
+test "its word without the watchdog" { starts("its word without the watchdog", .{ hangs: true, own_word: true, word_watched: false }, true) }
+test "its word, nobody asks" { starts("its word, nobody asks", .{ hangs: true, own_word: true, asks_count: false }, true) }
+// The model is tested: each safeguard removed has to be missed.
+test "a build without bird.unfinished" { starts("a build without bird.unfinished", .{ session: false, unfinished: false }, true) }
+test "without the count" { starts("without the count", .{ counts: false }, true) }
+test "without the watchdog" { starts("without the watchdog", .{ watches: false }, true) }
+test "without a second read" { starts("without a second read", .{ same_card_again: false }, true) }
+test "a U-Boot nobody checks" { starts("a U-Boot nobody checks", .{ archive_late: true, checks_uboot: false }, true) }
+
+// Two cores unpacking (kernel/bird-boot/pair.c, off).
+test "two cores" { cores("two cores", .{}, false) }
+test "two cores, waits for ever" { cores("two cores, waits for ever", .{ limit: false }, true) }
+test "two cores, does not look again" { cores("two cores, does not look again", .{ looks_again: false }, true) }
+test "two cores, reads before it says" { cores("two cores, reads before it says", .{ says_first: false }, true) }
+test "two cores, parked taken for done" { cores("two cores, parked taken for done", .{ asks_done: false }, true) }
+test "two cores, not in its page before Linux" { cores("two cores, not in its page before Linux", .{ parked_before_linux: false }, true) }
+test "two cores, bytes not there yet" { cores("two cores, bytes not there yet", .{ waits_for_bytes: false }, true) }
+test "two cores, its result unread" { cores("two cores, its result unread", .{ asks_result: false }, true) }
+test "two cores, U-Boot without a restart" { cores("two cores, U-Boot without a restart", .{ restart_for_uboot: false }, true) }
+test "two cores, a late core goes to work" { cores("two cores, a late core goes to work", .{ enters_page: false }, true) }
+
+// Writing a loader file, the power cut anywhere.
+test "write, bird-uboot-flash.sh as it was" { writes("in the file's order", .{ clears: false, two: false, other_uboot: false, must_start: false, must_fall_back: false }, true) }
+test "write, the first stage last" { writes("first stage last", .{ clears: false, stage_last: true, two: false, other_uboot: false, must_start: false, must_fall_back: false }, true) }
+test "write, header zeroed first" { writes("header zeroed first", .{ two: false, must_start: false, must_fall_back: false }, false) }
+test "write, header zeroed first, always starts" { writes("one copy always starts", .{ two: false, must_fall_back: false }, true) }
+test "write, two copies" { writes("two copies", .{}, false) }
+test "write, two copies, it ends" { writes("it ends", .{ says_done: true }, true) }
+test "write, two copies, header not zeroed" { writes("header not zeroed", .{ clears: false }, true) }
+test "write, two copies, U-Boot in its old place" { writes("U-Boot in its old place", .{ other_uboot: false }, true) }
+test "write, two copies, sectors tear" { writes("sectors tear", .{ whole_sectors: false }, true) }
+test "write, the other copy's images" { writes("the other copy's images", .{ borrows: true }, false) }
+test "write, the other copy's images, any whole ones" { writes("the other copy's images, any whole ones", .{ borrows: true, borrows_own: false }, true) }
+test "write, the first time on A" { writes("first time on A", .{ under: 1u8, must_fall_back: false }, false) }
+test "write, the first time on A, U-Boot too" { writes("first time on A, U-Boot too", .{ under: 1u8 }, true) }
+test "write, the first time over fe50103b" { writes("first time over fe50103b", .{ under: 2u8, must_start: false, must_fall_back: false }, false) }
+test "write, the first time over fe50103b, always starts" { writes("over fe50103b, always starts", .{ under: 2u8, must_fall_back: false }, true) }
+
+// One core unpacking (kernel/bird-boot/unpack.c).
+test "bytes" { eats("bytes", .{}, false) }
+test "bytes, with a mark in front" { eats("bytes, with a mark in front", .{ mark: 1u8 }, false) }
+test "bytes, below zero" { eats("bytes, below zero", .{ mark: 1u8, adds: false }, true) }
+test "bytes, below zero but no mark" { eats("bytes, below zero but no mark", .{ adds: false }, false) }
+
+// The loader that is to be locked: the locked part and START (docs/LOADER_LOCK.md).
+test "split, proven first" { split("proven first", .{}, false) }
+test "split, and a kernel U-Boot can't read" { split("and a kernel U-Boot can't read", .{ not_for_uboot: true }, false) }
+test "split, stops only after three" { split("stops only after three", .{ not_for_uboot: true, max_cuts: 1u8, may_stop: false }, false) }
+test "split, nothing can start" { split("nothing can start", .{ not_for_uboot: true, hopeless: true }, false) }
+test "split, nothing can start, never stops" { split("nothing can start, never stops", .{ not_for_uboot: true, hopeless: true, stops: false }, true) }
+test "split, stops for good" { split("stops for good", .{ not_for_uboot: true, starts_over: false }, true) }
+test "split, and the deeper sleep" { split("and the deeper sleep", .{ deep: true, not_for_uboot: true }, false) }
+test "split, a wake that always hangs" { split("a wake that always hangs", .{ deep: true, wake_hangs: true }, false) }
+test "split, new first" { split("new first", .{ proven_first: false }, true) }
+test "split, new first, no power cut" { split("new first, no power cut", .{ proven_first: false, max_cuts: 0u8 }, true) }
+test "split, new first, tries OLD again" { split("new first, tries OLD again", .{ proven_first: false, back_again: true, words_lost: false, second_runs: false }, false) }
+test "split, new first, words lost" { split("new first, words lost", .{ proven_first: false, back_again: true }, true) }
+test "split, new first, switched before armed" { split("new first, switched before armed", .{ proven_first: false, back_again: true, arms_first: false, words_lost: false }, true) }
+test "split, new first, OLD does not put itself back" { split("new first, OLD does not put itself back", .{ proven_first: false, back_again: true, puts_back: false, words_lost: false, tears: false }, true) }
+// Rows of the map of 43ded73e (docs/LOADER_PATHS.md) that were missing here.
+test "split, first stage's word in the count's place" { split("first stage's word in the count's place", .{ own_place: false }, false) }
+test "split, the count not 0 and unwatched" { split("the count not 0 and unwatched", .{ watched_with_count: false }, true) }
+test "split, memory never comes up" { split("memory never comes up", .{ stage_ill: 1u8 }, false) }
+test "split, memory never comes up, not counted" { split("memory never comes up, not counted", .{ stage_ill: 1u8, counts_giving_up: false }, true) }
+test "split, memory never comes up, word in the count's place" { split("memory never comes up, word in the count's place", .{ stage_ill: 1u8, own_place: false, deep: true }, true) }
+test "split, the first stage always hangs" { split("the first stage always hangs", .{ stage_ill: 2u8 }, false) }
+test "split, no word in the clock chip" { split("no word in the clock chip", .{ dead_clock: true, not_for_uboot: true, max_cuts: 1u8 }, false) }
+test "split, no word in the clock chip, only U-Boot" { split("no word in the clock chip, only U-Boot", .{ dead_clock: true, not_for_uboot: true, tries_unwatched: false }, true) }
+test "split, a failed read at the count's 2" { split("a failed read at the count's 2", .{ not_for_uboot: true, reads_again: false }, true) }
+test "split, U-Boot for the second selector" { split("U-Boot for the second selector", .{ second_is_alone: false }, true) }
+test "split, the second selector names the build to come" { split("the second selector names the build to come", .{ second_runs: false }, true) }
+test "split, Linux stops the watchdog" { split("Linux stops the watchdog", .{ linux_watched: false }, true) }
+// The spare build. OLD's START may be damaged while U-Boot can't start its kernel.
+test "split, no spare, damaged" { split("no spare, damaged", .{ not_for_uboot: true, damaged_alone: true, person_helps: true }, true) }
+test "split, a spare" { split("a spare", .{ kept: FINE, not_for_uboot: true, damaged_alone: true, person_helps: true }, false) }
+test "split, a spare, one failure" { split("a spare, one failure", .{ kept: FINE, not_for_uboot: true, max_cuts: 0u8 }, false) }
+test "split, a spare, switched off" { split("a spare, switched off", .{ kept: FINE, not_for_uboot: true, glitches: false }, false) }
+test "split, a spare that hangs" { split("a spare that hangs", .{ kept: HANGS, not_for_uboot: true, glitches: false }, false) }
+test "split, a spare that says unknown" { split("a spare that says unknown", .{ kept: UNKNOWN, not_for_uboot: true, glitches: false }, false) }
+test "split, a spare that says broken" { split("a spare that says broken", .{ kept: BROKEN, not_for_uboot: true, glitches: false }, false) }
+test "split, a bad spare, and everything else" { split("a bad spare, and everything else", .{ kept: HANGS, not_for_uboot: true, person_helps: true }, false) }
+test "split, a spare, and the deeper sleep" { split("a spare, and the deeper sleep", .{ kept: FINE, deep: true, not_for_uboot: true, max_cuts: 1u8, person_helps: true }, false) }
+test "split, a spare, START never read" { split("a spare, START never read", .{ kept: FINE, unread: true, not_for_uboot: true, person_helps: true }, false) }
+test "split, a bad spare, START never read" { split("a bad spare, START never read", .{ kept: HANGS, unread: true, not_for_uboot: true, glitches: false, person_helps: true, hopeless: true }, false) }
+// Nothing starts any more: START damaged, U-Boot no way out, and the spare no good either. Every round has to end and wait for a person, after 7 starts at most.
+test "split, nothing starts, a spare that hangs" { split("nothing starts, a spare that hangs", .{ kept: HANGS, not_for_uboot: true, damaged_alone: true, hopeless: true, person_helps: true, longest: 7u8 }, false) }
+test "split, nothing starts, a spare whose Linux hangs" { split("nothing starts, a spare whose Linux hangs", .{ kept: LINUX_HANGS, not_for_uboot: true, damaged_alone: true, hopeless: true, person_helps: true, longest: 7u8 }, false) }
+test "split, nothing starts, a spare that restarts" { split("nothing starts, a spare that restarts", .{ kept: RESTARTS, not_for_uboot: true, damaged_alone: true, hopeless: true, person_helps: true, longest: 7u8 }, false) }
+test "split, nothing starts, a spare that says unknown" { split("nothing starts, a spare that says unknown", .{ kept: UNKNOWN, not_for_uboot: true, damaged_alone: true, hopeless: true, person_helps: true, longest: 7u8 }, false) }
+test "split, nothing starts, a spare that says broken" { split("nothing starts, a spare that says broken", .{ kept: BROKEN, not_for_uboot: true, damaged_alone: true, hopeless: true, person_helps: true, longest: 7u8 }, false) }
+test "split, nothing starts, a spare that can't be read" { split("nothing starts, a spare that can't be read", .{ kept: UNREAD, not_for_uboot: true, damaged_alone: true, hopeless: true, person_helps: true, longest: 7u8 }, false) }
+test "split, a spare that restarts" { split("a spare that restarts", .{ kept: RESTARTS, not_for_uboot: true, person_helps: true }, false) }
+// The locked part's own read of the card ends every time, by an exception or in a loop.
+test "split, its read never ends" { split("its read never ends", .{ read_crashes: 1u8, person_helps: true }, false) }
+test "split, its read never ends, U-Boot no way out" { split("its read never ends, U-Boot no way out", .{ kept: FINE, read_crashes: 1u8, not_for_uboot: true, damaged_alone: true, person_helps: true, longest: 12u8 }, false) }
+test "split, its read never ends, not counted" { split("its read never ends, not counted", .{ read_crashes: 1u8, marks: false, person_helps: true }, true) }
+test "split, the spare's read never ends" { split("the spare's read never ends", .{ kept: FINE, read_crashes: 2u8, not_for_uboot: true, damaged_alone: true, person_helps: true, longest: 12u8 }, false) }
+test "split, the spare's read never ends, one mark each" { split("the spare's read never ends, one mark each", .{ kept: FINE, read_crashes: 2u8, marks_stay: false, not_for_uboot: true, damaged_alone: true, person_helps: true }, true) }
+test "split, U-Boot's read never ends" { split("U-Boot's read never ends", .{ read_crashes: 3u8, person_helps: true, longest: 12u8 }, false) }
+test "split, U-Boot's read never ends, a spare" { split("U-Boot's read never ends, a spare", .{ kept: FINE, read_crashes: 3u8, not_for_uboot: true, damaged_alone: true, person_helps: true, longest: 12u8 }, false) }
+test "split, U-Boot's read never ends, not counted" { split("U-Boot's read never ends, not counted", .{ read_crashes: 3u8, marks: false, person_helps: true }, true) }
+// Not the spare's doing: U-Boot clears the count right before Linux, so a Linux that panics there comes back for ever.
+test "split, damaged and its Linux restarts, no spare" { split("damaged and its Linux restarts, no spare", .{ damaged_restarts: true }, true) }
+test "split, damaged and its Linux restarts, a spare" { split("damaged and its Linux restarts, a spare", .{ kept: FINE, damaged_restarts: true, max_cuts: 0u8 }, false) }
+test "split, damaged and its Linux restarts, a spare that hangs" { split("damaged and its Linux restarts, a spare that hangs", .{ kept: HANGS, damaged_restarts: true, max_cuts: 0u8, glitches: false, person_helps: true }, true) }
+test "split, no spare, START never read" { split("no spare, START never read", .{ unread: true, not_for_uboot: true, person_helps: true }, true) }
+test "split, a spare for a build without START" { split("a spare for a build without START", .{ kept: FINE, spare_asks_word: false }, true) }
+test "split, a spare, not at U-Boot's 3" { split("a spare, not at U-Boot's 3", .{ kept: FINE, not_for_uboot: true, damaged_alone: true, person_helps: true, spare_at_three: false }, true) }
+test "split, a spare, not written down" { split("a spare, not written down", .{ kept: HANGS, spare_once: false }, true) }
+test "split, trial.conf's build as the spare" { split("trial.conf's build as the spare", .{ spare_is_second: true }, true) }
+test "split, a spare after any unfinished start" { split("a spare after any unfinished start", .{ kept: FINE, spare_after_any: true }, true) }
+test "split, a try goes to U-Boot" { split("a try goes to U-Boot", .{ not_for_uboot: true, try_restarts: false }, false) }
+// The model is tested: each rule left out has to be missed.
+test "split, a torn selector" { split("a torn selector", .{ reads_second: false }, true) }
+test "split, START's head doesn't say it" { split("START's head doesn't say it", .{ not_for_uboot: true, head_says: false }, true) }
+test "split, first stage watched once in a row" { split("first stage watched once in a row", .{ stage_tries: 1u8 }, true) }
+test "split, first stage not watched" { split("first stage not watched", .{ stage_tries: 0u8 }, true) }
+test "split, its word over the count" { split("its word over the count", .{ own_place: false, over_count: true }, true) }
+test "split, START not checked" { split("START not checked", .{ checks_file: false }, true) }
+test "split, the trial never ends" { split("the trial never ends", .{ one_trial: false }, true) }
+test "split, wake word cleared last" { split("wake word cleared last", .{ deep: true, wake_hangs: true, wake_cleared_first: false }, true) }
+test "split, wake doesn't check RAM" { split("wake doesn't check RAM", .{ deep: true, wake_checks_ram: false }, true) }
+test "split, wake doesn't check the card" { split("wake doesn't check the card", .{ deep: true, wake_checks_card: false }, true) }
+test "split, wake not watched" { split("wake not watched", .{ deep: true, wake_watched: false }, true) }
+test "split, wake leaves the first stage's word" { split("wake leaves the first stage's word", .{ deep: true, wake_clears_begun: false }, true) }
+
+// What steps.py compares with kernel/bird-boot/step.c.
+test "answers" {
+    for what: u8 in 0u8..7u8 { let _x = dbg("answers ${what}${every(what)}") }
+}
+test "where" {
+    for kept: u8 in 0u8..4u8 { for main: u8 in 0u8..3u8 { for second: u8 in 0u8..3u8 { for trial: u8 in 0u8..7u8 {
+        let _x = dbg("where ${kept}${main}${second}${trial}${where_to(main, second, trial, kept)}")
+    } } } }
+}

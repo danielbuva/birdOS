@@ -34,4 +34,12 @@ static inline int charge_enabled(struct battery_settings settings,
     return previous;
 }
 
+/* The charge voltage to leave in the power chip at power off, when nothing of
+ * ours runs. It offers 4.0, 4.1 and 4.2 V, about 73, 85 and 100 percent
+ * (tools/system/README.md), so most limits round down. */
+static inline int off_charge_uv(struct battery_settings settings) {
+    if (settings.passthrough || settings.limit <= 85) return 4000000;
+    return settings.limit < 100 ? 4100000 : 4200000;
+}
+
 #endif

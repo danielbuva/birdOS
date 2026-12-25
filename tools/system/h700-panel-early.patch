@@ -43,9 +43,9 @@
 +/*
 + * birdOS, trials only: the wait after the wake and the wait after the picture
 + * is switched on, in ms, on the kernel command line (panel_mipi.wake_ms=,
-+ * panel_mipi.light_ms=). Below zero, the default, keeps the panel file's
-+ * values. What a shorter wait looks like needs eyes; the status line cannot
-+ * show a flash.
++ * panel_mipi.light_ms=). Below zero, the default, keeps the driver's values.
++ * What a shorter wait looks like needs eyes; the status line cannot show a
++ * flash.
 + */
 +static int wake_ms = -1;
 +module_param(wake_ms, int, 0444);
@@ -55,7 +55,21 @@
  static inline struct panel_mipi *to_panel_mipi(struct drm_panel *panel)
  {
  	return container_of(panel, struct panel_mipi, panel);
-@@ -532,9 +578,15 @@
+@@ -425,6 +471,13 @@
+ 	mipi->init_delay = be16_to_cpu(firmware->config->init_delay);
+ 	mipi->sleep_delay = be16_to_cpu(firmware->config->sleep_delay);
+ 	mipi->backlight_delay = be16_to_cpu(firmware->config->backlight_delay);
++	/*
++	 * birdOS: the original panel's file waits 120 ms. Its first picture is
++	 * clean after 20, on film (unit A, docs/KERNEL_SPECIALIZATION.md). The
++	 * revised panel has another controller and keeps its file's wait.
++	 */
++	if (of_device_is_compatible(dev->of_node, "anbernic,rg34xx-sp-panel"))
++		mipi->backlight_delay = min(mipi->backlight_delay, 20U);
+ 
+ 	mipi->bus_flags = be32_to_cpu(firmware->config->bus_flags);
+ 
+@@ -532,9 +585,15 @@
  	if (err)
  		return err;
  
@@ -72,7 +86,7 @@
  	}
  
  	return 0;
-@@ -552,9 +604,9 @@
+@@ -552,9 +611,9 @@
  	return err;
  }
  
@@ -84,7 +98,7 @@
  	int err;
  
  	err = regulator_bulk_enable(ARRAY_SIZE(mipi->supplies), mipi->supplies);
-@@ -581,16 +633,72 @@
+@@ -581,16 +640,72 @@
  		err = panel_mipi_write(mipi, MIPI_DCS_EXIT_SLEEP_MODE);
  		if (err)
  			break;
@@ -160,7 +174,7 @@
  	return 0;
  }
  
-@@ -885,6 +993,14 @@
+@@ -885,6 +1000,14 @@
  
  	panel_mipi_debugfs_remove(mipi);
  
@@ -175,7 +189,7 @@
  	drm_panel_remove(&mipi->panel);
  
  	if (mipi->panel.enabled)
-@@ -954,6 +1070,7 @@
+@@ -954,6 +1077,7 @@
  static int panel_mipi_probe(struct device *dev, int connector_type)
  {
  	struct panel_mipi *mipi;
@@ -183,7 +197,7 @@
  	int err;
  
  	mipi = devm_kzalloc(dev, sizeof(*mipi), GFP_KERNEL);
-@@ -961,6 +1078,8 @@
+@@ -961,6 +1085,8 @@
  		return -ENOMEM;
  
  	mutex_init(&mipi->lock);
@@ -192,7 +206,7 @@
  
  	mipi->display_id = -1;
  
-@@ -976,7 +1095,9 @@
+@@ -976,7 +1102,9 @@
  	}
  
  	/* GPIO for /RESET */
@@ -203,7 +217,7 @@
  	if (IS_ERR(mipi->reset))
  		return dev_err_probe(dev, PTR_ERR(mipi->reset),
  				     "%pOF: Failed to get GPIO for RESET\n",
-@@ -1089,6 +1210,7 @@
+@@ -1089,6 +1217,7 @@
  {
  	struct panel_mipi *mipi;
  	struct gpio_desc *dc;
@@ -211,7 +225,7 @@
  	int err;
  
  	err = panel_mipi_probe(&spi->dev, DRM_MODE_CONNECTOR_DPI);
-@@ -1108,6 +1230,17 @@
+@@ -1108,6 +1237,17 @@
  	if (err)
  		return dev_err_probe(&spi->dev, err, "Failed to init SPI\n");
  

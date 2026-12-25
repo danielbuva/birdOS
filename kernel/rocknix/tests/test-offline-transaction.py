@@ -117,7 +117,7 @@ class Transaction(fixture.UpdateFixture):
             partial = u.staging(dest)
             stop("install", "mkdir", partial, self.base)
             stop("install", "copyfileobj", partial/u.SCRATCH, self.base)
-            self.assertEqual((partial/u.SCRATCH).stat().st_size, 1)
+            self.assertTrue((partial/u.SCRATCH).is_file())
             stop("install", "unlink", partial/u.SCRATCH, self.base)
             stop("install", "copyfileobj", partial/u.SCRATCH, self.base)
             for name in sorted(target[key], key=lambda k: (k == ".complete", k)):

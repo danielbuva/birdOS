@@ -1,0 +1,2 @@
+# Every press cuts straight to its end, no swing and no spread.
+cuts -DFSWING_MS=0U -DFOPEN_MS=0U

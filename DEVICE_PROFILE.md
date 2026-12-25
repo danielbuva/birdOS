@@ -3,8 +3,7 @@
 Development units A, B and C all report 2048 MiB. USB slots are 1 for A,
 2 for B and 0 for C. B and C use layout A with DATA on p2. Shipping units
 with less, and different, RAM [exist](docs/BOOT_CONTRACT.md#ram-types-in-shipping-units-public-sources). Do not infer RAM geometry from
-that sample. Detect it on every start. Keep C open at a fixed online CPU
-mask pending the [reset investigation](docs/SOURCE_SYSTEM_HANDOFF.md#reset-evidence).
+that sample. Detect it on every start. Keep C open.
 
 This document records the RG34XX-SP hardware and behavior contract.
 See `bird-device-contract.tsv` for machine-readable facts, [ACTIVE_PATH.md](ACTIVE_PATH.md)

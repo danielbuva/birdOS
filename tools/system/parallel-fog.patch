@@ -1,0 +1,33 @@
+Fog on a floor that reaches under the camera.
+
+gln64 works out a corner's fog from its depth divided by its distance. Behind the camera both are
+negative, so the result lay beyond the far side and that corner got all the fog. Hybrid Heaven's floors
+went dark at the player's feet (C, December 25, beside build 19's picture).
+
+The console's graphics program cuts such a shape off at the near side of the picture and works out the fog of
+the new corners there. So a corner nearer than that gets the near side's fog, as in GLideN64.
+
+Any game that gln64 draws with fog and large floors can gain from it. Check: tools/cloud/check-n64-commands.py,
+"fog on a floor under the camera". Before, gln64 was wrong, GLideN64 and Glide64 right. Now all three are.
+
+diff --git a/gles2n64/src/ShaderCombiner.c b/gles2n64/src/ShaderCombiner.c
+index 4b00661..126ca79 100644
+--- a/gles2n64/src/ShaderCombiner.c
++++ b/gles2n64/src/ShaderCombiner.c
+@@ -91,11 +91,14 @@ const char *_vert = "                                       \n"
+ "}                                                          \n"\
+ "                                                           \n";
+ 
+-/* The console's program puts the fog where a corner's alpha was. */
++/* The console's program puts the fog where a corner's alpha was. What reaches behind the
++ * camera it cuts off at the near side first, so such a corner has the fog of the near side.
++ * Divided, its depth would be beyond the far side: a floor dark at the player's feet. */
+ const char * _vertfog = "                                   \n"\
+ "if (uEnableFog && uRenderState == 1.0)                     \n"\
+ "{                                                          \n"\
+-"vShadeColor.a = clamp(max(-1.0, aPosition.z / aPosition.w) \n"\
++"vShadeColor.a = clamp((aPosition.z < -aPosition.w ? -1.0   \n"\
++"   : aPosition.z / aPosition.w)                            \n"\
+ "   * uFogScale + uFogOffset, 0.0, 1.0);                    \n"\
+ "}                                                          \n";
+ 

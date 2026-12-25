@@ -21,6 +21,7 @@ kernel = (ROOT/"tools/system/kernel.sh").read_text()
 assert 'recipe_patch "$recipe/h700-retime.patch" -p1 --fuzz=0' in kernel
 assert {l for l in patch.splitlines() if l.startswith("+++ ")} == {
     "+++ b/drivers/gpu/drm/sun4i/sun4i_crtc.c", "+++ b/drivers/gpu/drm/sun4i/sun4i_tcon.c",
+    "+++ b/drivers/gpu/drm/sun4i/sun4i_crtc.h",
     "+++ b/drivers/gpu/drm/sun4i/sun4i_tcon.h"}
 
 added = [l[1:] for l in patch.splitlines() if l.startswith("+") and not l.startswith("+++")]
@@ -29,14 +30,18 @@ end = start + added[start:].index("}") + 1
 function = "\n".join(added[start:end])
 text = "\n".join(added)
 # The CRTC clears mode_changed only for an active CRTC with the same outputs,
-# and flushes new totals in vertical blank instead of a modeset.
+# and hands the new totals to the interrupt handler instead of a modeset.
 for needle in ("crtc_state->mode_changed = false;", "!crtc_state->active_changed",
                "!crtc_state->connectors_changed", "old_state->active",
-               "drm_crtc_wait_one_vblank(crtc);",
-               "late = ktime_us_delta(ktime_get(), blank) > 300;", "} while (late && --tries);", "!drm_atomic_crtc_needs_modeset(crtc->state)",
-               "sun4i_tcon0_retime(scrtc->tcon, &crtc->state->adjusted_mode);"):
+               "!drm_atomic_crtc_needs_modeset(crtc->state)",
+               "scrtc->retime_mode = crtc->state->adjusted_mode;", "scrtc->retime = true;",
+               "sun4i_tcon_apply_retime(drm, scrtc);", "if (drm_crtc_vblank_get(crtc) == 0) {"):
     assert needle in text, needle
-assert "clk_set_rate" not in text
+# No task waits for a blank and then writes: it could be preempted between.
+assert "wait_one_vblank" not in text and "clk_set_rate" not in text
+# A full modeset drops a pending write, and every reference taken is given back.
+assert text.count("drm_crtc_vblank_put(") == 2
+assert patch.index("+\tsun4i_tcon_apply_retime(drm, scrtc);") < patch.index("drm_crtc_handle_vblank(&scrtc->crtc);")
 
 HARNESS = r"""
 #include <stdbool.h>

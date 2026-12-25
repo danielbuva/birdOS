@@ -156,7 +156,7 @@ Instrumentation is not a timing candidate.
 3. Any later *noninstrumented* candidate needs identical ordinary fixture
    pixels, same visual captures/frame pacing, sound and control timing,
    settings and progress, matched repeated ABBA runs against stock driver.
-   Record full distributions and slow tails with [frame-rate controls](PSP_FRAME_RATE.md).
+   Record full distributions and slow tails with [the race of the PSP runs](GAMING_STACK.md#wipeout-on-psp).
    No improvement in pictures/s can repair broken audio, inaccurate
    pictures, or a regression in other workloads. An absent counter,
    unsupported feature or guest-only pass is not hardware evidence.

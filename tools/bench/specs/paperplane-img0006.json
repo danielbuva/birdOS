@@ -1,0 +1,18 @@
+{
+ "note": "PaperPlane 0.1.0 on handheld B, filmed 2026-12 at 240 frames/s, handheld held by hand. The film is not in the repository.",
+ "events": [
+  {"name": "red_light", "kind": "red", "level": 90, "from": 2.0, "to": 3.2, "rect": [515, 848, 44, 34]},
+  {"name": "first_picture", "kind": "picture", "level": 14, "after": "red_light", "within": 2, "rect": [420, 390, 180, 110]},
+  {"name": "full_menu", "kind": "match", "ref": 3.95, "level": 0.8, "after": "first_picture", "within": 1, "rect": [260, 260, 380, 280]},
+  {"name": "launch_press", "kind": "click", "from": 6.2, "to": 6.6},
+  {"name": "game_picture", "kind": "lit", "level": 110, "after": "launch_press", "within": 2, "rect": [380, 320, 300, 260]},
+  {"name": "off_press", "kind": "click", "from": 15.0, "to": 15.4},
+  {"name": "screen_off", "kind": "dark", "level": 6, "after": "off_press", "within": 2, "rect": [350, 300, 200, 150]}
+ ],
+ "measures": [
+  {"name": "light_to_first_picture", "from": "red_light", "to": "first_picture"},
+  {"name": "light_to_menu", "from": "red_light", "to": "full_menu"},
+  {"name": "game_first", "from": "launch_press", "to": "game_picture"},
+  {"name": "off", "from": "off_press", "to": "screen_off"}
+ ]
+}

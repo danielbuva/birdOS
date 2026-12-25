@@ -2,1775 +2,417 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>birdOS</title>
-<meta name="description" content="A small, fast operating system for the Anbernic RG34XX-SP. Pick what goes on your card.">
-<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐦</text></svg>">
-<style>
-  :root {
-    --bg: #fbfaf7; --fg: #1c1b19; --muted: #6b6860; --line: #e4e1da;
-    --card: #ffffff; --accent: #2f6fde; --accent-soft: #e8effc; --warn: #9a6400;
-    color-scheme: light dark;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root { --bg: #141413; --fg: #ecebe6; --muted: #9a978f; --line: #2c2b28;
-            --card: #1c1b19; --accent: #7aa7ff; --accent-soft: #1f2a40; --warn: #e0b060; }
-  }
-  * { box-sizing: border-box; }
-  body {
-    margin: 0; background: var(--bg); color: var(--fg);
-    font: 16px/1.55 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  }
-  main { max-width: 46rem; margin: 0 auto; padding: 4rem 1.25rem 13rem; }
-  [hidden] { display: none !important; }
-  h1 { font-size: 2.5rem; letter-spacing: -0.03em; margin: 0 0 .25rem; }
-  h2.section { font-size: 1.35rem; letter-spacing: -0.01em; margin: 2.75rem 0 .35rem; }
-  .tagline { color: var(--muted); margin: 0 0 2rem; font-size: 1.1rem; }
-  .lede { color: var(--muted); margin: 0 0 1.25rem; }
-  a { color: var(--accent); text-decoration: none; }
-  a:hover { text-decoration: underline; }
-  .card {
-    background: var(--card); border: 1px solid var(--line);
-    border-radius: 12px; padding: 1.1rem 1.25rem 1rem; margin-bottom: 1rem;
-  }
-  .card h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .08em;
-             color: var(--muted); margin: 0 0 .5rem; font-weight: 600;
-             display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; }
-  .card h3 button { font: inherit; text-transform: none; letter-spacing: 0; font-size: .85rem;
-                    background: none; border: 0; color: var(--accent); cursor: pointer; padding: 0; }
-  .version { font-size: 1.15rem; font-weight: 600; margin: 0; }
-  .meta { color: var(--muted); font-size: .9rem; margin: .1rem 0 0; }
-
-  .presets { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: .6rem; margin-bottom: 1.25rem; }
-  .preset {
-    text-align: left; font: inherit; color: inherit; cursor: pointer;
-    background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: .7rem .8rem;
-  }
-  .preset strong { display: block; }
-  .preset span { display: block; color: var(--muted); font-size: .82rem; line-height: 1.35; margin-top: .15rem; }
-  .preset .sz { color: var(--fg); font-variant-numeric: tabular-nums; margin-top: .4rem; font-size: .85rem; }
-  .preset[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); background: var(--accent-soft); }
-
-  .opt { display: grid; grid-template-columns: 1.4rem 1fr auto; gap: 0 .5rem; align-items: start;
-         padding: .45rem 0; border-top: 1px solid var(--line); cursor: pointer; }
-  .opt:first-of-type { border-top: 0; }
-  .opt input { margin: .3rem 0 0; width: 1rem; height: 1rem; accent-color: var(--accent); cursor: pointer; }
-  .opt .name { font-weight: 500; }
-  .opt .desc { grid-column: 2 / 4; color: var(--muted); font-size: .85rem; line-height: 1.4; }
-  .opt .sz { color: var(--muted); font-size: .85rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
-  .opt.disabled { cursor: default; opacity: .55; }
-  .opt.disabled input { cursor: default; }
-  .pill { display: inline-block; font-size: .7rem; font-weight: 600; letter-spacing: .03em;
-          border: 1px solid currentColor; border-radius: 99px; padding: 0 .4rem; margin-left: .35rem;
-          color: var(--warn); vertical-align: 1px; }
-  .pill.soon { color: var(--muted); }
-  .needs { color: var(--muted); font-size: .8rem; }
-
-  .note { font-size: .9rem; color: var(--muted); border-left: 3px solid var(--line); padding-left: .7rem; margin: 0 0 1rem; }
-  #changes { min-height: 1.4rem; font-size: .88rem; color: var(--warn); margin: 0 0 .5rem; }
-
-  .bar {
-    position: fixed; left: 0; right: 0; bottom: 0; background: var(--card);
-    border-top: 1px solid var(--line); padding: .8rem 1.25rem calc(.8rem + env(safe-area-inset-bottom));
-  }
-  .bar-inner { max-width: 46rem; margin: 0 auto; display: flex; gap: 1rem; align-items: center; flex-wrap: wrap; }
-  .bar .what { flex: 1 1 14rem; min-width: 0; }
-  .bar .what strong { font-variant-numeric: tabular-nums; }
-  .bar .what div { color: var(--muted); font-size: .85rem; }
-  .btn {
-    display: inline-block; background: var(--accent); color: #fff; font: inherit; border: 0; cursor: pointer;
-    padding: .6rem 1.1rem; border-radius: 8px; font-weight: 600;
-  }
-  .btn.secondary { background: none; color: var(--accent); border: 1px solid var(--line); }
-  @media (prefers-color-scheme: dark) { .btn:not(.secondary) { color: #0b1530; } }
-  .btn:hover { text-decoration: none; opacity: .9; }
-  .btn[disabled] { opacity: .5; cursor: progress; }
-  #status { font-size: .85rem; color: var(--muted); flex-basis: 100%; }
-  #status:empty { display: none; }
-  .modes { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; margin: 0 0 1rem; }
-  .modes button { font: inherit; border: 0; background: var(--card); color: var(--fg); padding: .45rem .9rem; cursor: pointer; }
-  .modes button[aria-pressed="true"] { background: var(--accent); color: #fff; }
-  @media (prefers-color-scheme: dark) { .modes button[aria-pressed="true"] { color: #0b1530; } }
-  .addon-load { margin-bottom: 1rem; }
-  .modes { flex-wrap: wrap; max-width: 100%; }
-  .modes button { flex: 1 0 auto; }
-  .file-row { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: .5rem; }
-  .file-row button { font-size: .9rem; padding: .45rem .7rem; }
-  .language-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr)); gap: .2rem .65rem; }
-  .language-grid label { padding: .25rem 0; cursor: pointer; }
-  .language-grid small { display: block; margin-left: 1.5rem; color: var(--muted); }
-  .language-grid input { accent-color: var(--accent); margin: 0 .35rem 0 0; }
-  .language-grid, .meta, #status, .opt .name, .note { overflow-wrap: anywhere; }
-  .bar { max-height: 46vh; overflow: auto; }
-  html { scroll-padding-bottom: 13rem; }
-  @media (max-height: 26rem) { .bar { position: static; max-height: none; } main { padding-bottom: 2rem; } }
-  @media (max-width: 34rem) {
-    main { padding-top: 2rem; }
-    .modes button { padding: .5rem; font-size: .9rem; }
-    .bar-inner { gap: .55rem; }
-    .bar .what { flex: 1 1 9rem; }
-    .bar button { font-size: .9rem; padding: .6rem .75rem; }
-    .opt .sz { white-space: normal; text-align: right; max-width: 6rem; }
-  }
-  .addon-load[hidden], .presets[hidden], #background[hidden], #shelf[hidden], #shelf-preview[hidden], #shelf-shapes[hidden] { display: none; }
-  #shelf-preview { display: block; width: 100%; max-width: 480px; aspect-ratio: 3 / 2; border-radius: 8px; margin-top: .6rem; }
-  .pill.owned { color: var(--accent); }
-  .bg-modes { display: flex; gap: 1.25rem; margin: .2rem 0 .7rem; flex-wrap: wrap; }
-  .bg-modes label { display: flex; gap: .4rem; align-items: center; cursor: pointer; }
-  .bg-preview { position: relative; border-radius: 8px; overflow: hidden; border: 1px solid var(--line);
-                aspect-ratio: 3 / 2; background: #0a0e14; touch-action: none; }
-  .bg-preview canvas { display: block; width: 100%; height: 100%; }
-  .bg-preview.draggable { cursor: grab; }
-  .bg-tools { display: flex; gap: .8rem; align-items: center; margin-top: .6rem; flex-wrap: wrap; font-size: .9rem; color: var(--muted); }
-  .bg-tools input[type=range] { flex: 1 1 8rem; accent-color: var(--accent); }
-  .bg-tools[hidden] { display: none; }
-  .tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .5rem; margin: .7rem 0 .5rem; }
-  .tiles select { font: inherit; width: 100%; padding: .55rem .4rem; border: 1px solid var(--line);
-                  border-radius: 8px; background: var(--bg); color: var(--fg); }
-  @media (max-width: 34rem) { .tiles select { font-size: .85rem; padding: .6rem .2rem; } }
-  #menu-layout summary { cursor: pointer; margin-top: .8rem; font-weight: 500; }
-  .rows { columns: 2 15rem; margin-top: .5rem; }
-  .rows div { break-inside: avoid; margin-bottom: .6rem; }
-  .rows label { display: block; padding: .12rem 0; cursor: pointer; }
-  .rows input { accent-color: var(--accent); margin: 0 .4rem 0 0; }
-  .feedback { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: .6rem; }
-  .feedback a { display: block; border: 1px solid var(--line); border-radius: 10px; padding: .6rem .75rem; color: inherit; }
-  .feedback a:hover { border-color: var(--accent); text-decoration: none; }
-  .feedback strong { display: block; color: var(--accent); }
-  .feedback span { display: block; color: var(--muted); font-size: .82rem; line-height: 1.35; margin-top: .1rem; }
-  .steps { padding-left: 1.3rem; margin: 0 0 .75rem; }
-  .steps li { margin-bottom: .55rem; }
-  .phone-only { display: none; }
-  @media (pointer: coarse) and (max-width: 60rem) { .phone-only { display: block; } }
-  .bar progress { flex-basis: 100%; width: 100%; height: .4rem; accent-color: var(--accent); }
-  footer { margin-top: 2.5rem; color: var(--muted); font-size: .85rem; }
-  footer a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
-</style>
+<meta name="description" content="Coming soon: a new system for the folding Anbernic RG34XX-SP. Pick a theme, press the buttons, make it yours.">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" type="image/svg+xml" href="icon.svg">
+<link rel="preload" href="launcher.woff" as="font" type="font/woff" crossorigin>
+<meta property="og:title" content="birdOS">
+<meta property="og:description" content="A new system for the folding Anbernic RG34XX-SP. Pick a theme, press the buttons, make it yours.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="https://danielbuva.github.io/birdOS/social.png">
+<meta property="og:image:alt" content="The birdOS name beside an orange quail, with three smaller ones">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="site.css">
 </head>
 <body>
-<main>
-  <h1>birdOS</h1>
-  <p class="tagline">A small, fast operating system for the Anbernic RG34XX-SP.</p>
+<svg class="gone" aria-hidden="true" focusable="false">
+  <symbol id="bird" viewBox="0 -6 200 214">
+    <g fill="#FFD34D" stroke="#0B0D15" stroke-width="7"><ellipse cx="78" cy="192" rx="14" ry="8"/><ellipse cx="124" cy="192" rx="14" ry="8"/></g>
+    <path d="M20 140C20 131 18 125 12 119C9 116 11 114 15 114C25 113 34 105 42 95C51 84 57 76 62 66C68 54 68 44 74 32C84 8 112 -2 136 5C160 12 170 35 159 51C149 65 128 62 121 48C117 41 108 43 107 53C107 65 116 72 130 78C162 90 182 110 182 140C182 174 152 190 101 190C50 190 22 174 20 140Z" style="fill:var(--bird,#FF8A3C);stroke-dasharray:var(--dash,none)" stroke="#0B0D15" stroke-width="8" stroke-linejoin="round" stroke-linecap="round"/>
+    <g fill="none" stroke="#0B0D15" stroke-width="7" stroke-linecap="round" style="opacity:var(--wings,1)"><path d="M21 148Q41 148 41 166"/><path d="M181 146Q161 146 161 164"/></g>
+    <ellipse cx="87" cy="122" rx="5.6" ry="7" fill="#0B0D15"/><ellipse cx="151" cy="122" rx="5.6" ry="7" fill="#0B0D15"/>
+    <path d="M113 128C116 121 126 122 136 135C128 140 119 141 114 138C111 135 111 132 113 128Z" fill="#FFD34D" stroke="#0B0D15" stroke-width="5.5" stroke-linejoin="round"/>
+  </symbol>
+</svg>
+<a class="skip" href="#looks">Skip to the themes</a>
 
-  <section class="card" id="release" aria-live="polite">
-    <h3 id="release-title">First alpha</h3>
-    <div id="release-body"><p class="version">Not out yet</p>
-      <p class="meta">There is nothing to download or install yet.</p></div>
-  </section>
+<div id="soon" role="region" aria-label="Coming soon">
+  <p>Coming soon. Mostly untried on a console.</p>
+  <button type="button" id="soon-close" aria-label="Close this notice">&times;</button>
+</div>
+<script>/* Before the page is drawn, so a closed notice doesn't show for a moment. */
+(function () { var shut = history.state && history.state.shut; try { shut = shut || localStorage.getItem("birdos-soon") === "closed"; } catch (e) { /* no storage */ } document.getElementById("soon").hidden = !!shut; })();</script>
 
-  <h2 class="section">Plan your card</h2>
-  <div class="modes" id="modes" hidden role="group" aria-label="What are you doing">
-    <button type="button" id="mode-new" aria-pressed="true">New card</button>
-    <button type="button" id="mode-add" aria-pressed="false">Add to my card</button>
-    <button type="button" id="mode-source" aria-pressed="false">Source plan</button>
-  </div>
-  <p class="lede" id="lede-preview">A preview of choosing what goes into your birdOS. You can look around and share your choices,
-    but they don't make a download yet. Untested means nobody has tried it on a console with this version.</p>
-  <p class="lede" id="lede-image" hidden>Choose a preset and adjust the parts you want. Your browser puts the card image together,
-    and your choices stay on your computer. Untested means nobody has tried it on a console with this version.</p>
-  <p class="lede" id="lede-new" hidden>Choose a preset and adjust the parts you want. The page includes any required dependencies.
-    You can also open a saved plan to add or remove features. A plan or pack zip is not an installer.</p>
-  <p class="lede" id="lede-source" hidden>These are recipes for private birdOS builds, not downloads for the device.
-    Save your choices as <strong>bird-selection.json</strong>. No image is built here.</p>
-  <section id="restore" hidden>
-    <div class="file-row">
-      <button class="btn secondary" type="button" id="open-plan">Open bird-config.json</button>
-      <button class="btn secondary" type="button" id="save-settings">Save choices</button>
-      <input type="file" id="plan-file" accept=".json,application/json" hidden>
-      <button class="btn secondary" type="button" id="reset-plan" hidden>Restore original choices</button>
+<main id="flow">
+  <section id="top" class="play">
+    <header class="hello">
+      <a href="#top" class="logo"><img src="logo.svg" alt="birdOS" width="904" height="232"></a>
+      <h1 id="hello">A new system for the RG34XX&#8209;SP</h1>
+      <div id="guest" hidden></div>
+    </header>
+
+    <div class="console" id="console">
+      <div class="lid" id="lid"><div class="bezel"><div class="screen" id="screen" tabindex="0" role="application" aria-label="The handheld's screen. Arrow keys move, Enter is A, Backspace is B."></div></div><button type="button" class="up" id="up" hidden>&uarr; Buttons</button></div>
+      <div class="base" id="base" role="group" aria-label="Buttons of the handheld">
+        <div class="more-keys"><button type="button" data-key="l1">L</button><button type="button" data-key="select">Select</button><button type="button" data-key="start">Start</button><button type="button" data-key="r1">R</button></div>
+        <div class="dpad">
+          <button type="button" data-key="up" aria-label="Up"></button><button type="button" data-key="left" aria-label="Left"></button><button type="button" data-key="right" aria-label="Right"></button><button type="button" data-key="down" aria-label="Down"></button><i aria-hidden="true"></i>
+        </div>
+        <div class="faces">
+          <button type="button" data-key="x" class="xy">X</button><button type="button" data-key="y" class="xy">Y</button><button type="button" data-key="b" aria-label="B, back">B</button><button type="button" data-key="a" aria-label="A, open">A</button>
+        </div>
+      </div>
+      <div class="says" id="says"><p id="says-text"></p><p id="says-note"></p></div>
+      <p class="sr" id="says-sr" aria-live="polite"></p>
     </div>
-    <p class="meta" id="plan-status" aria-live="polite"></p>
-    <p class="note" id="plan-diff" aria-live="polite" hidden></p>
-  </section>
-  <section class="card addon-load" id="addon-load" hidden>
-    <h3>Add to my card</h3>
-    <p class="meta" style="margin-bottom:.7rem">Skipped something? Open <strong>bird-config.json</strong> from your card's BIRD drive.
-      Your existing choices stay locked. This checks the settings, not the card itself. For removals, edit a plan instead.</p>
-    <button class="btn secondary" type="button" id="addon-pick">Open bird-config.json</button>
-    <button class="btn secondary" type="button" id="edit-card" hidden>Edit as a plan</button>
-    <input type="file" id="addon-file" accept=".json,application/json" hidden>
-    <p class="meta" id="addon-status" aria-live="polite"></p>
-  </section>
-  <p class="note" id="card-note" hidden>RG34XX-SP only. Memory is configured on the device. Untested options are for planning only.
-    File budgets count the uncompressed base, packs and first-use expansion. They exclude games, themes and update space.</p>
-  <p class="note" id="source-note" hidden></p>
-  <div class="file-row" id="preview-only" hidden>
-    <span class="meta" id="preview-count"></span>
-    <button type="button" class="btn secondary" id="omit-untested">Leave out untested options</button>
-  </div>
 
-  <div class="presets" id="presets" role="group" aria-label="Presets"></div>
-  <section class="card" id="languages" hidden>
-    <h3>App interface languages</h3>
-    <p class="meta">For the book reader and PSP app only. English stays available offline.
-      This leaves launcher labels, game-language settings, keyboards, subtitles, dictionaries and fonts alone.
-      All resources also keeps legacy translations not listed here.</p>
-    <div class="bg-modes" role="radiogroup" aria-label="Language resources">
-      <label><input type="radio" name="languages" value="all" checked> All resources</label>
-      <label><input type="radio" name="languages" value="chosen"> Choose languages</label>
+    <div class="looks" id="looks" tabindex="-1">
+      <h2>Pick a theme</h2>
+      <div class="find" id="find" hidden>
+        <input type="search" id="look-find" placeholder="Try rain or pinball" aria-label="Find a theme" autocomplete="off">
+        <div class="chips" id="look-tags" role="group" aria-label="Show only"></div>
+      </div>
+      <div class="tiles" id="look-tiles" role="group" aria-label="Themes"></div>
+      <p class="acts"><button type="button" class="btn quiet" id="look-more"></button><button type="button" class="btn quiet" id="dice">Surprise me</button></p>
     </div>
-    <div class="language-grid" id="language-choices" hidden></div>
-  </section>
-  <p id="changes" aria-live="polite"></p>
-  <div id="groups"><p class="meta">Loading options…</p></div>
-  <section class="card" id="included" hidden>
-    <h3>On every card</h3>
-    <p class="meta" id="included-tried"></p>
-    <p class="meta" id="included-untried" style="margin-top:.6rem"></p>
   </section>
 
-  <section class="card" id="apps" hidden>
-    <h3>Apps</h3>
-    <p class="meta">None is on the card unless you pick it. You can add and remove them later on the handheld,
-      under Manage &gt; Software &gt; Applications &gt; App store.</p>
-    <div id="app-list"></div>
+  <section id="plays" class="scene">
+    <h2>What should it play?</h2>
+    <p class="count"><strong id="count"></strong> <span>systems</span></p>
+    <div class="choices" id="choices" role="group" aria-label="Builds to start from"></div>
+    <div id="extras" hidden></div>
+    <p class="fine" id="see-all"><a href="#systems">See them all</a></p>
   </section>
 
-  <section class="card" id="themes" hidden>
-    <h3>Themes</h3>
-    <p class="meta">Other looks for the menu. The card starts with birdOS's own menu.
-      Pick a theme on the handheld, under Manage &gt; Appearance &gt; Themes.</p>
-    <div id="theme-list"></div>
-  </section>
-
-  <section class="card" id="menu-layout" hidden>
-    <h3>Menu <button type="button" id="menu-usual">Usual order</button></h3>
-    <p class="meta">The nine entries of the home screen, in reading order. Picking one that is already there swaps the two.
-      You can change them later under Manage &gt; Appearance &gt; Home tiles.</p>
-    <div class="tiles" id="tiles" role="group" aria-label="Home screen"></div>
-    <p class="meta" id="tile-spare" aria-live="polite"></p>
-    <details>
-      <summary>Menu rows<span id="rows-count"></span></summary>
-      <p class="meta">Untick what you don't want to see. It only leaves the menu, nothing is removed.
-        To bring a row back later, delete its line in Bird/choices.txt on the card. Updates and Shutdown always stay.</p>
-      <div class="rows" id="rows"></div>
-    </details>
-  </section>
-
-  <section class="card" id="background" hidden>
-    <h3>Menu background</h3>
-    <div class="bg-modes" role="radiogroup" aria-label="Menu background">
-      <label><input type="radio" name="bg" value="default" checked> birdOS default</label>
-      <label><input type="radio" name="bg" value="custom"> Your picture</label>
-      <label><input type="radio" name="bg" value="color"> Solid color
-        <input type="color" id="bg-color" value="#1f3a5f" aria-label="Background color"></label>
-      <label><input type="radio" name="bg" value="none"> No background</label>
-      <input type="file" id="bg-file" accept="image/*" hidden>
+  <section id="more" class="scene">
+    <h2>A little more?</h2>
+    <div class="folds">
+      <details id="apps" name="more"><summary><b>Apps</b><span id="apps-is"></span></summary><div class="in">
+        <div class="tiles" id="app-tiles"></div><p class="warn" id="app-warn" role="status"></p><div id="app-rest"></div>
+        <p class="acts"><button type="button" class="btn quiet" id="app-more"></button></p></div></details>
+      <details id="home" name="more"><summary><b>Home screen</b><span id="home-is"></span></summary><div class="in">
+        <ol id="tiles"></ol>
+        <p class="acts"><button type="button" class="btn quiet" id="tiles-reset">Usual order</button></p></div></details>
+      <details id="language" name="more"><summary><b>Language</b><span id="language-is"></span></summary><div class="in"><div class="choices" id="tongues" role="group" aria-label="Language"></div></div></details>
     </div>
-    <div class="bg-preview" id="bg-preview"><canvas id="bg-canvas" width="720" height="480" aria-label="Menu preview"></canvas></div>
-    <div class="bg-tools" id="bg-tools" hidden>
-      <button class="btn secondary" type="button" id="bg-pick">Choose picture</button>
-      <span>Zoom</span><input type="range" id="bg-zoom" min="100" max="400" value="100" aria-label="Zoom">
-      <span>Drag the preview to move it.</span>
-    </div>
-    <p class="meta" id="bg-note">The menu covers the middle of the screen, so only the edges of the background show. Only those edges are stored and drawn.</p>
-    <p class="meta">Want a whole built-in theme? <a class="fb" data-template="theme-request.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=theme-request.yml">Request one</a>.</p>
   </section>
 
-  <section class="card" id="shelf" hidden>
-    <h3>Menu style</h3>
-    <div class="bg-modes" id="shelf-modes" role="radiogroup" aria-label="Menu style">
-      <label><input type="radio" name="shelf" value="list" checked> List (birdOS default)</label>
-    </div>
-    <div class="bg-modes" id="shelf-shapes" role="radiogroup" aria-label="Cartridge shape" hidden></div>
-    <img id="shelf-preview" alt="Preview of the cartridge shelf" hidden>
-    <p class="meta" id="shelf-note">Games, systems, favorites and media as a list.</p>
+  <section id="build" class="scene">
+    <h2 id="build-title" tabindex="-1">Yours</h2>
+    <canvas id="poster" width="1200" height="1500" role="img"></canvas>
+    <p class="name"><input id="build-name" type="text" maxlength="24" autocomplete="off" placeholder="Give it a name" aria-label="Give it a name"></p>
+    <p class="acts" id="build-acts"></p>
+    <p class="warn" id="build-warn" role="status"></p>
+    <progress id="progress" max="1" value="0" aria-label="Making your card" hidden></progress>
+    <p class="fine" id="build-fine"></p>
+    <p id="link-row" hidden><label for="share-link">Your link</label> <input id="share-link" type="text" readonly></p>
+    <details class="quiet-fold" id="what"><summary>What's in it</summary><div class="in"><dl id="what-list"></dl>
+      <p><label for="card-size">Card</label> <select id="card-size"><option value="8">8 GB</option><option value="16">16 GB</option><option value="32" selected>32 GB</option><option value="64">64 GB</option><option value="128">128 GB or more</option></select> <span id="room" aria-live="polite"></span></p></div></details>
   </section>
 
-  <h2 class="section" id="install-title">How installing works</h2>
-  <p class="lede">birdOS runs from its own memory card. Nothing on your console is changed.</p>
-  <p class="note phone-only">Writing a card needs a computer. Copy the link and open this page there.</p>
-  <ol class="steps" aria-labelledby="install-title">
-    <li><strong>Get a new microSD card</strong>, 8 GB or bigger. Everything on it will be erased.</li>
-    <li><strong>Write the birdOS file to it</strong> with <a href="https://www.raspberrypi.com/software/">Raspberry Pi Imager</a>
-      on Windows, Mac or Linux: choose <em>Use custom</em>, pick the file, pick your card. Don't unzip it first.</li>
-    <li><strong>Put the card in slot TF1</strong> with the console off, and turn it on.</li>
-    <li><strong>Add your games</strong> on a computer, in the folders under <em>ROMS</em> on the BIRD-DATA drive.
-      birdOS comes with none.</li>
-  </ol>
-  <p class="meta">To go back, put your console's own card in again.
-    <a href="https://github.com/danielbuva/birdOS/blob/main/docs/INSTALL.md">Full guide</a> ·
-    <a href="https://github.com/danielbuva/birdOS/blob/main/docs/ALPHA.md#known-problems">Known problems</a></p>
+  <section id="move" class="scene">
+    <h2>Bring your games</h2>
+    <p>Your card runs:</p>
+    <div class="chips" id="from" role="group" aria-label="What your card runs now"></div>
+    <div class="cards" id="cards" aria-hidden="true">
+      <div class="card"><b id="old-card"></b></div><div class="card new"><svg><use href="#bird"/></svg></div>
+      <ul><li>Games</li><li>Saves</li><li>Favorites</li><li>Box art</li><li>Music</li></ul>
+    </div>
+    <p id="move-says">Games, saves and favorites will come along. Your old card gets backed up first.</p>
+    <p class="fine"><a href="#moving">How it works</a></p>
+  </section>
 
-  <h2 class="section" id="feedback-title">Tell us what you think</h2>
-  <p class="lede">Links open GitHub forms and can include the options you picked, never a picture.</p>
-  <div class="feedback" aria-labelledby="feedback-title">
-    <a class="fb" data-template="theme-request.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=theme-request.yml"><strong>Request a theme</strong><span>A built-in menu look you'd like.</span></a>
-    <a class="fb" data-template="feature.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=feature.yml"><strong>Suggest a feature</strong><span>Something birdOS should do.</span></a>
-    <a class="fb" data-template="bug.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=bug.yml"><strong>Report a problem</strong><span>Broken, slow, or surprising.</span></a>
-    <a class="fb" data-template="feedback.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=feedback.yml"><strong>General feedback</strong><span>Anything else on your mind.</span></a>
-  </div>
+  <section id="speed" class="scene">
+    <h2>Restart it</h2>
+    <div class="race"><canvas id="race" width="720" height="480" aria-hidden="true"></canvas></div>
+    <p class="count"><strong id="clock" aria-live="off">0.00</strong> <span>seconds</span></p>
+    <p class="acts"><button type="button" class="btn" id="restart">Restart</button></p>
+    <p class="fine">Measured on our own console, with the original menu. <a href="#q-speed">How we measured</a></p>
+  </section>
 
-  <footer>
-    <a href="https://github.com/danielbuva/birdOS">Source</a> ·
-    Built on <a href="https://rocknix.org">ROCKNIX</a> · <a href="https://github.com/danielbuva/birdOS/blob/main/LICENSING.md">GPL licensed</a>
-  </footer>
+  <section id="news" class="scene">
+    <h2>What's next</h2>
+    <div class="next">
+      <article><h3>Play on a TV</h3><p>Your games on the big screen.</p></article>
+      <article><h3>Keep the last 30 seconds</h3><p>Something good just happened? Two buttons save it as a video.</p></article>
+      <article><h3>Close the lid for days</h3><p>Then go on right where you were.</p></article>
+    </div>
+    <p class="fine"><a href="#roadmap">News and roadmap</a></p>
+  </section>
+
+  <section id="ask" class="scene">
+    <svg class="quail" aria-hidden="true"><use href="#bird"/></svg>
+    <h2>Got a wish?</h2>
+    <p>Tell us. Or get help, or hear when it's out.</p>
+    <p class="acts"><a class="btn" data-discord>Join the Discord</a></p>
+  </section>
 </main>
 
-<div class="bar" role="region" aria-label="Your build">
-  <div class="bar-inner">
-    <div class="what"><strong id="sum-size">…</strong><div id="sum-detail"></div></div>
-    <button class="btn secondary" id="share" type="button" title="Copies options, not pictures or themes">Copy link</button>
-    <button class="btn" id="download" type="button" disabled hidden>Download</button>
-    <progress id="progress" max="1" hidden aria-label="Download progress"></progress>
-    <div id="status" aria-live="polite"></div>
-  </div>
-</div>
+<main id="read" hidden>
+  <p class="back"><a href="#top" id="back">Back</a></p>
 
+<article data-page="features" hidden>
+  <h1>What it does</h1>
+  <p data-soon>Planned for the first release. Much of it has not been tried on a real console yet.</p>
+  <h2>Playing</h2>
+  <ul><li><strong>Stop in mid-game.</strong> Hold Power for a second. The next start goes on from there.</li>
+  <li><strong>One menu inside every game.</strong> Save, load, a guide, notes and settings, always in the same place.</li>
+  <li><strong>Find a game by name,</strong> or let a button pick one for you.</li>
+  <li><strong>Two handhelds, one game.</strong> Linked over Wi-Fi, without a router or an account.</li>
+  <li><strong>Your way for each game.</strong> Press Start on it to choose its emulator and power mode.</li></ul>
+  <h2>Sharing it</h2>
+  <ul><li><strong>Seven players and a guest.</strong> Each has their own saves and favorites.</li>
+  <li><strong>A lock for children.</strong> Only play, or only the games you picked.</li></ul>
+  <h2>Looking after things</h2>
+  <ul><li><strong>Saves you can trust.</strong> A save is written completely or not at all, so a power cut should not cost you one.<span data-soon> Tested on computers so far.</span></li>
+  <li><strong>A kinder battery.</strong> Stop charging at 80 percent, or run from the cable alone.</li>
+  <li><strong>Updates without starting over.</strong> You can go back until you keep the new version. <a href="#q-update">How updating works</a></li>
+  <li><strong>A second card.</strong> Its games join the menu.</li></ul>
+  <h2>Making it yours</h2>
+  <ul><li><strong>Your own picture</strong> behind the menu, which can take its colors from it.</li>
+  <li><strong>Sounds and a screensaver,</strong> off until you want them.</li></ul>
+</article>
+
+<article data-page="systems" hidden>
+  <h1>Systems</h1>
+  <p>No games are included. Press a name to see where its games go.</p>
+  <p><input type="search" id="sys-find" placeholder="Find a system" aria-label="Find a system" autocomplete="off"></p>
+  <p id="sys-count" aria-live="polite"></p>
+  <div id="sys-list"></div>
+  <p>Music goes in MEDIA/LISTEN, videos in MEDIA/WATCH, books in MEDIA/READ and extra BIOS files in ROMS/bios.</p>
+</article>
+
+<article data-page="moving" hidden>
+  <h1>Bring your games</h1>
+  <p data-soon="converter">Not out yet, and no real card has been moved so far. This is the plan.</p>
+  <p>A small program for Windows, Mac and Linux. Put in the card you use now.</p>
+  <ol><li><h2>Check</h2><p>It tells you which system is on the card and what will come along. Nothing has happened yet.</p></li>
+  <li><h2>Back up</h2><p>It copies the whole card into one file on your computer and reads that file again to be sure. That needs as much free space as the card holds.</p></li>
+  <li><h2>Move</h2><p>Only then does it write over the card. If the computer stops halfway, run it again: the backup has everything.</p></li></ol>
+  <h2>It knows cards from</h2><p>muOS, Knulli, ROCKNIX, Anbernic's own system, and another card made here.</p>
+  <h2>What comes along</h2>
+  <ul><li>Games, with folders, box art and manuals</li><li>Saves from inside your games, where the same emulator is used</li><li>Favorites and collections</li><li>BIOS files and screenshots</li><li>Music, books, films and photos</li></ul>
+  <p>Save states, themes and settings stay in the backup. A list tells you about every file that stayed behind and why.</p>
+  <h2>Changed your mind?</h2><p>Press <strong>Go back to my old system</strong> and the card is again what it was.</p>
+  <h2>Rather start fresh?</h2><p><a href="#install">Use a second card</a> and keep the old one as it is.</p>
+  <p class="acts"><a class="btn" data-discord data-soon="converter">Tell me when it's out</a><a class="btn" data-converter hidden>Get the converter</a></p>
+</article>
+
+<article data-page="licenses" hidden>
+  <h1 id="licenses-title">Themes on this page</h1>
+  <div id="licenses-in"></div>
+</article>
+
+<article data-page="roadmap" hidden>
+  <h1>News and roadmap</h1>
+  <h2>A patched game becomes a game of its own</h2>
+  <p><time datetime="2026-12-25">25 December 2026</time></p>
+  <p>Put a fan translation or a hack beside its game and you get a second game, with saves of its own. The original is only read, never changed. Tested on a computer, not on a console yet.</p>
+  <h2>In development</h2>
+  <ul><li><strong>Picture and sound on a TV.</strong> Written. It still has to prove itself on real screens.</li>
+  <li><strong>The last 30 seconds as a video.</strong> Two buttons keep it.</li>
+  <li><strong>Deep sleep.</strong> Close the lid today, go on days later.</li>
+  <li><strong>An even faster start.</strong> The first half second is where we look now.</li></ul>
+  <h2>Later</h2>
+  <ul><li><strong>More languages.</strong> German, French, Italian, Japanese, Korean, Russian and Chinese are drafted. Each waits for somebody who reads it. <a data-discord>Is that you?</a></li>
+  <li><strong>Moving cards from any system to any other.</strong></li>
+  <li><strong>Every RG34XX-SP tried:</strong> 1 GB, 512 MB and the newer screen too.</li>
+  <li><strong>Longer play on one charge.</strong></li></ul>
+  <p>Not planned: other handhelds, or anything that slows down the menu.</p>
+  <p class="acts"><a class="btn" data-discord>Ask for something</a><a class="btn quiet" data-form="feature.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=feature.yml">Ask on GitHub</a></p>
+</article>
+
+<article data-page="about" hidden>
+  <h1>Good to know</h1>
+  <h2>Will it run on mine?</h2><p>On the folding RG34XX-SP, and on nothing else. <a href="#q-memory">Memory sizes and screens</a></p>
+  <h2>Is it free?</h2><p>Free and open source, by an independent project that doesn't belong to Anbernic. <a href="https://github.com/danielbuva/birdOS">Read the code</a> or <a href="https://github.com/danielbuva/birdOS/blob/main/LICENSING.md">the license</a>.</p>
+  <h2>What happens to my old system?</h2><p>Nothing on the console changes, so your old card still starts it.</p>
+  <div data-soon><h2>When is it out?</h2><p>There is no date yet. We say it on the <a data-discord>Discord</a>. Or <a href="https://github.com/danielbuva/birdOS/releases.atom">follow the release feed</a>.</p></div>
+  <h2>What is in it from others?</h2><p>It is built on <a href="https://rocknix.org">ROCKNIX</a>. For Nintendo DS you can add your own DraStic, by Exophase. It is not included. <a data-out hidden href="credits.txt">All licenses and credits</a></p>
+  <h2>Art in the themes</h2><ul id="credits"></ul><p><a href="#licenses">Licenses and source of each theme</a></p>
+</article>
+
+<article data-page="help" hidden>
+  <h1>Help</h1>
+  <p data-soon>How it will work once it is out. There is nothing to install yet.</p>
+  <h2>Before you start</h2>
+  <ul class="list"><li><a href="#q-memory">Will it run on my console?</a></li><li><a href="#moving">Bring my games</a></li><li><a href="#q-back">Go back to my old system</a></li><li><a href="#systems">Which systems, and where games go</a></li><li><a href="#q-experimental">What we have tried</a></li></ul>
+  <h2>Installing</h2>
+  <ul class="list"><li><a href="#install">Put it on a card</a></li><li><a href="#q-write">Writing the card failed</a></li><li><a href="#q-drive">There is no BIRD-DATA drive</a></li><li><a href="#q-start">The console doesn't start</a></li><li><a href="#q-files">"Could not open its files"</a></li><li><a href="#q-blue">The screen is plain blue</a></li><li><a href="#q-games">My games don't show up</a></li></ul>
+  <h2>Using it</h2>
+  <ul class="list"><li><a href="#q-change">Add or remove something later</a></li><li><a href="#q-looks">Switch the theme</a></li><li><a href="#q-update">Update</a></li><li><a href="#q-drastic">Add DraStic</a></li><li><a href="#q-undo">Go back to the old version</a></li><li><a href="#q-worked">It worked before and now it doesn't</a></li></ul>
+  <p class="acts"><a class="btn" data-discord>Ask on the Discord</a><a class="btn quiet" data-form="bug.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=bug.yml">Report a problem</a></p>
+</article>
+
+<article data-page="install" hidden>
+    <h1>Put it on a card</h1>
+    <p data-soon>There is no card file to write yet. This is how it will go.</p>
+    <p>It runs from its own memory card. Nothing on your console is changed.</p>
+    <p>Already using another system? <a href="#move">The converter</a> does all of this for you and brings your games and saves.</p>
+    <h2>What you need</h2>
+    <ul>
+      <li>The folding Anbernic RG34XX-SP. <a href="#q-memory">Will it run on mine?</a></li>
+      <li>A computer with a card reader.</li>
+      <li>A microSD card of 8 GB or more. Use a spare one and keep your old card as it is.</li>
+    </ul>
+    <ol>
+      <li><h2>Make your card file</h2>
+        <p><a href="#build">Put your build together</a> and press Make my card, at the computer. You also need <a href="https://www.raspberrypi.com/software/">Raspberry Pi Imager</a>, a free program for Windows, Mac and Linux that writes any memory card.</p></li>
+      <li><h2>Write it to the card</h2>
+        <p>This erases everything on the card.</p>
+        <ul>
+          <li>Device: <strong>No filtering</strong></li>
+          <li>Operating system: scroll to the end, choose <strong>Use custom</strong> and pick the card file. Don't unzip it.</li>
+          <li>Storage: your card. Check that it is not another drive.</li>
+          <li>Press Next, then Write. If it offers to change settings, say no.</li>
+        </ul>
+        <p>If the computer asks to repair or format the card, say no. <a href="#q-write">Didn't work?</a></p></li>
+      <li><h2>Start it</h2>
+        <p>With the console off, put the card in slot TF1 and leave the second slot empty. Turn it on. When you see the menu, it is ready.</p>
+        <p id="install-look" hidden></p>
+        <p><a href="#q-start">Didn't work?</a></p></li>
+      <li><h2>Add your games</h2>
+        <p>Choose Quit, then Shutdown. Put the card in the computer, open the <strong>BIRD-DATA</strong> drive and copy each game into its system's folder under ROMS. <a href="#systems">Which folder?</a></p>
+        <p>Nintendo DS games also need <a href="#q-drastic">your own DraStic</a>.</p>
+        <p>Leave the drive called BIRD alone. Eject, put the card back and turn it on. Your games are under Play. <a href="#q-games">They're not?</a></p></li>
+    </ol>
+    <p>Stuck? <a data-discord>Ask on the Discord</a>.</p>
+  </article>
+<article data-page="q-memory" hidden>
+  <p><a href="#help">Help</a></p><h1>Will it run on my console?</h1>
+  <p>Only on the folding Anbernic RG34XX-SP. Not on the RG34XX or any other handheld.</p>
+  <h2>Which memory size do you have?</h2><p>It is on the box or the shop listing.</p>
+  <ul><li><strong>2 GB:</strong> yes. This is the one we play on.</li><li><strong>1 GB or 512 MB:</strong> it is built for these too, but we have none to play on. Be one of the first and tell us how it goes.</li></ul>
+  <h2>The newer screen</h2><p>Some newer consoles have a different screen, which we haven't tried. If yours stays black, put your old card back: nothing on the console has changed. <a data-discord>Tell us</a> and you help us get it right.</p>
+</article>
+<article data-page="q-back" hidden>
+  <p><a href="#help">Help</a></p><h1>Can I go back to my old system?</h1>
+  <p>Yes. Only the card changes, never the console.</p>
+  <ul><li><strong>You used a second card:</strong> put your old one back.</li><li><strong>You used the converter</strong><span data-soon="converter"> (not out yet)</span><strong>:</strong> open it again and press Go back to my old system. It needs the backup file it made.</li><li><strong>You wrote over your only card:</strong> what was on it is gone. Write your old system to it again.</li></ul>
+</article>
+<article data-page="q-experimental" hidden>
+  <p><a href="#help">Help</a></p><h1>What does experimental mean?</h1>
+  <p id="exp-counts"></p>
+  <p>Experimental means that it has hardly been used on a real console, or not at all. So far it has at most been tried on a computer. <span data-soon>When it is out, please try it.</span><span data-out hidden>Please try it.</span> Every report, good or bad, helps, and when enough people say it runs well it isn't experimental any more.</p>
+  <div id="exp-lists"></div>
+  <p>Your saves are looked after in the same way as everywhere else. If something doesn't work, leave it out or switch it off again.</p>
+  <p><a data-discord>Tell us how it went</a> <a data-form="bug.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=bug.yml">Report on GitHub</a></p>
+</article>
+<article data-page="q-speed" hidden>
+  <p><a href="#help">Help</a></p><h1>How we measured</h1>
+  <p>On our own RG34XX-SP consoles with 2 GB, with timers inside the system and not with a camera<span data-soon>, on a development build</span>.</p>
+  <ul><li><strong>Restart to menu: 1.06 seconds.</strong> The middle of six restarts, from the chip starting its clock until the menu takes a button. A start from switched off takes longer.</li>
+  <li><strong>Leaving a Game Boy game: 0.11 seconds.</strong> The middle of six, from the game closing to the menu.</li>
+  <li><strong>Button to picture: 23 milliseconds.</strong> The middle of 11 presses in a SNES game and 20 in a Mega Drive game, until the picture on the panel changes. Bigger consoles take longer.</li></ul>
+  <p>Yours can differ with your card and games. </p>
+  <h2>Next to other systems</h2>
+  <div id="film"></div>
+</article>
+<article data-page="q-write" hidden>
+  <p><a href="#help">Help</a></p><h1>Writing the card failed</h1>
+  <p>Or the card isn't listed. Close other programs that use the card, put it in again, and write it again with Raspberry Pi Imager. Check that the reader shows the card. If it still fails, try another card.</p>
+</article>
+<article data-page="q-drive" hidden>
+  <p><a href="#help">Help</a></p><h1>There is no BIRD-DATA drive</h1>
+  <p>Choose Quit, then Shutdown before you take the card out of the console. Put it in the computer again. Don't accept an offer to format or repair it. If it still isn't there, try another reader.</p>
+</article>
+<article data-page="q-start" hidden>
+  <p><a href="#help">Help</a></p><h1>The console doesn't start</h1>
+  <p>Check that the card is in slot TF1. A card you have only just made can simply be written again.</p>
+  <p>"Verification failed" from a Mac's writing tool can be the Mac adding its own files. Use Raspberry Pi Imager.</p>
+  <p>If the screen stays black, see <a href="#q-memory">Will it run on my console?</a></p>
+</article>
+<article data-page="q-games" hidden>
+  <p><a href="#help">Help</a></p><h1>My games don't show up</h1>
+  <p>Check that each game is in <a href="#systems">its system's folder</a> under ROMS, and that any BIOS files are in ROMS/bios. Wait a minute, then choose Quit, then Restart.</p>
+  <p>Arcade, PSP, Nintendo DS, ports and ScummVM only play if they are in your build. <a href="#q-change">Add it later</a></p>
+</article>
+<article data-page="q-files" hidden>
+  <p><a href="#help">Help</a></p><h1>"THE SYSTEM COULD NOT OPEN ITS FILES"</h1>
+  <p>Older builds say "BIRDOS COULD NOT OPEN ITS FILES".</p>
+  <p>The menu started, but it couldn't read the rest of itself from the card. It switches off by itself.</p>
+  <ol><li>Turn it on again. If the menu works now, you are done.</li>
+  <li>If the message comes back, turn it on while holding L2 and R2. If you updated and haven't kept the new version yet, it offers the previous one: press A to go back.</li>
+  <li>If the screen turns plain blue instead, <a href="#q-blue">copy your saves off with a USB cable</a>.</li>
+  <li>With your saves safe, <a href="#install">make the card again</a> and <a href="#q-change">copy your things back</a>.</li></ol>
+  <p>Does it keep happening? The card may be worn out. Try another one, or <a data-discord>ask us</a>.</p>
+</article>
+<article data-page="q-blue" hidden>
+  <p><a href="#help">Help</a></p><h1>The screen is plain blue</h1>
+  <p>The console is waiting for a computer. It now works as a card reader, so you can copy your saves off without taking the card out.</p>
+  <ol><li>Connect it to your computer with a USB cable that carries data. Some only charge.</li>
+  <li>Open the drive called <strong>BIRD-DATA</strong>. Copy its <strong>Saves</strong> and <strong>States</strong> folders to your computer, and anything else you want to keep.</li>
+  <li>Say no if the computer offers to repair or format. Leave the drive called BIRD alone.</li>
+  <li>Eject the drives before you pull the cable.</li></ol>
+  <p>You get this screen when you hold L2 and R2 while turning on and there is no earlier version to go back to, or when you choose the computer there. If nobody answers its question for a minute, it turns blue too. Then turn it off and hold them again.</p>
+</article>
+<article data-page="q-update" hidden>
+  <p><a href="#help">Help</a></p><h1>How do I update?</h1>
+  <p>On the handheld, open Manage &gt; Software &gt; Updates. Nothing is erased: games, saves, settings and what you picked stay.</p>
+  <h2>Before you start</h2>
+  <ul><li><strong>Battery:</strong> at least 30 percent, or 20 while charging.</li>
+  <li><strong>Free space:</strong> roughly 1 GB on the card, more with everything on it. If there is too little, the handheld says how much to free up and changes nothing.</li></ul>
+  <h2>Install it</h2>
+  <ol><li>Open Updates. With Wi-Fi, press A and it looks for a new version. Without Wi-Fi, <a href="#update-file">copy the file yourself</a> first.</li>
+  <li>It shows the version. Press A to install. Don't turn it off while it says so. It restarts by itself.</li>
+  <li>Try your games. Then open Updates again. It asks "Keep this new version?"</li>
+  <li>Press <strong>A to keep it</strong>. To go back, press <strong>B, then A</strong>.</li></ol>
+  <p>Keeping it deletes the old version, and frees its space. After that you can't go back.</p>
+  <p>Over Wi-Fi, the themes on your card come along by themselves.</p>
+  <h2 id="update-file">Without Wi-Fi</h2>
+  <p>Get these files. They are not the card file.</p>
+  <ul class="files" id="update-files"></ul>
+  <p><select id="add-theme" aria-label="Add a theme on your card"></select></p>
+  <ol>
+  <li>On the handheld choose Quit, then Shutdown. Put the card in the computer. If it asks to repair or format, say no.</li>
+  <li>Copy all of them to the top of BIRD-DATA. Leave BIRD alone. Eject.</li>
+  <li>Start the handheld and open Updates.</li></ol>
+  <h2>Didn't work?</h2><p>Check that it is the update file and not the card file, that it is at the top of BIRD-DATA and that it copied completely. If a theme is missing afterwards, copy its file there and open Updates again. If the power went off halfway, open Updates and install it again. <a href="#q-undo">It doesn't start any more</a></p>
+</article>
+<article data-page="q-drastic" hidden>
+  <p><a href="#help">Help</a></p><h1>Add DraStic</h1>
+  <p>Nintendo DS games need DraStic, which is not included.</p>
+  <p>If you have your own copy, make a folder named <code>DraStic</code> on the BIRD-DATA drive, next to <code>ROMS</code>, and copy everything of your DraStic into it. The <code>drastic</code> program and its <code>system</code> folder sit directly inside.</p>
+  <p>It has to be version 2.5.2.2 for 64-bit Linux. Your copy stays as it is, and updates leave it alone.</p>
+</article>
+<article data-page="q-undo" hidden>
+  <p><a href="#help">Help</a></p><h1>An update failed, or you want the old version back</h1>
+  <p>You can go back as long as you haven't kept the new version. Saves and settings stay.</p>
+  <ul><li><strong>It starts:</strong> open Manage &gt; Software &gt; Updates. Press B, then A.</li>
+  <li><strong>It doesn't start:</strong> hold L2 and R2 while turning it on. It shows the previous version. Press A to go back.</li>
+  <li><strong>The screen is plain blue:</strong> there is most likely no previous version to go back to. <a href="#q-blue">Copy your saves off with a USB cable</a>, then <a href="#install">make a new card</a>.</li>
+  <li><strong>Nothing happens at all:</strong> L2 and R2 need a system that gets far enough to read them. Take the card out, copy BIRD-DATA on a computer and make a new card.</li></ul>
+  <p>Once you have kept the new version the old one is deleted. L2 and R2 can't bring it back then.</p>
+</article>
+<article data-page="q-change" hidden>
+  <p><a href="#help">Help</a></p><h1>Add or remove something later</h1>
+  <p>Do it on the handheld, over Wi-Fi: Manage &gt; Software &gt; Applications &gt; App store.<span data-soon> We are still finishing this.</span></p>
+  <p>Apps, themes and the extras from Games and books are all there. Your games and saves stay when you remove something. Languages are under Manage &gt; System &gt; Language, and your home screen under Manage &gt; Appearance &gt; Home tiles.</p>
+  <h2>Without Wi-Fi</h2><p>You can make the card again.</p>
+  <ol><li>Choose Quit, then Shutdown. Copy the BIRD-DATA drive, with your games and saves, to your computer. If it asks to repair or format, say no. If the drive can't be read, stop and <a data-discord>ask for help</a> first.</li>
+  <li>Open the link you kept, or <a href="#build">put your build together again</a>.</li>
+  <li><a href="#install">Make and write the card</a>. Start it once, then Quit and Shutdown.</li>
+  <li>Copy the ROMS, MEDIA, Saves and States folders back to BIRD-DATA. Not the Bird folder: it holds the new card's choices. Then set your settings and favorites again.</li></ol>
+</article>
+<article data-page="q-looks" hidden>
+  <p><a href="#help">Help</a></p><h1>Switching the theme</h1>
+  <p>On the handheld, open Manage &gt; Appearance &gt; Themes and pick one.</p>
+  <p>To go back, choose the one you are using: it asks "Go back to the birdOS menu?" To get another one, see <a href="#q-change">Add or remove something later</a>.</p>
+  <p>If a theme hangs, turn the handheld off. Turn it on while holding L2 and R2 and choose to start with the original menu. Then <a data-discord>tell us which one</a>.</p>
+</article>
+<article data-page="q-worked" hidden>
+  <p><a href="#help">Help</a></p><h1>It worked before and now it doesn't start</h1>
+  <ol><li>First copy your games and saves off the BIRD-DATA drive. Say no to repair or format. If the drive can't be read, stop and <a data-discord>ask for help</a>.</li>
+  <li>If it began after an update or after switching the theme, hold L2 and R2 while it starts, and go back. After an update that works only until you <a href="#q-undo">keep the new version</a>.</li>
+  <li>If the screen is plain blue, <a href="#q-blue">a USB cable gets your saves off</a>.</li>
+  <li>Only then <a href="#install">make the card again</a> and <a href="#q-change">copy your games and saves back</a>.</li></ol>
+</article>
+</main>
+
+<footer>
+  <p><a href="#features">What it does</a> <a href="#help">Help</a> <a href="#about">Good to know</a> <a href="https://github.com/danielbuva/birdOS">Source</a></p>
+  <p>Free and open source. Not made by Anbernic. No games are included.</p>
+</footer>
+<noscript><p class="fine">Trying it here needs JavaScript.</p></noscript>
 <script src="plans.js"></script>
 <script src="compose.js"></script>
-<script>
-(function () {
-  "use strict";
-  var REPO = "danielbuva/birdOS";
-  var RELEASES = "https://github.com/" + REPO + "/releases";
-  // Only estimate payloads with neither a release nor a measured local build.
-  var LZ4_RATIO = 0.42;
-
-  // What the page offers is decided in configurator/options.json ("offer").
-  // Without a download it is a preview: choices can be shared, not saved.
-  var catalog = null, offer = null, manifest = null, missingManifest = "", image = null, imageProblem = "";
-  var byId = Object.create(null), selected = new Set(), presetId = "standard";
-  // Keep the three drafts independent. None of the imported file is uploaded.
-  var sourceMode = false, sourceProfile = "native", languages = "all";
-  var drafts = { fresh: selected, addon: new Set(), source: new Set() };
-  var original = { fresh: null, source: null };
-  var fileRead = 0, needsPicture = false, needsMenu = false;
-  // The home tiles in order, and the menu rows this card leaves out.
-  var tiles = [], hide = new Set();
-  // Add-on mode: what the card already has, from its bird-config.json.
-  var addMode = false, owned = null, ownedPacks = new Set(), card = null;
-  var downloading = false;
-
-  function $(id) { return document.getElementById(id); }
-  function el(tag, attrs, text) {
-    var n = document.createElement(tag);
-    for (var k in attrs || {}) n.setAttribute(k, attrs[k]);
-    if (text != null) n.textContent = text;
-    return n;
-  }
-  function size(b) {
-    if (!b) return "0 B";
-    if (b >= 1e9) return (b / 1e9).toFixed(1) + " GB";
-    if (b >= 1e6) return (b >= 1e8 ? Math.round(b / 1e6) : (b / 1e6).toFixed(1)) + " MB";
-    return Math.max(1, Math.round(b / 1e3)) + " KB";
-  }
-
-  // ---------- The release ----------
-  function showOffer() {
-    var name = "birdOS " + offer.version, d = offer.download, body = $("release-body");
-    if (!d) {
-      body.querySelector(".version").textContent = name + " isn't out yet";
-      return;
-    }
-    $("release-title").textContent = "Latest " + offer.stage;
-    $("install-title").textContent = "Install it";
-    var how = el("p", { "class": "meta" }, "Choose below, then download. ");
-    how.append(el("a", { href: "https://github.com/" + REPO + "/blob/main/docs/INSTALL.md" }, "How to install it"));
-    body.replaceChildren(el("p", { "class": "version" }, name), how);
-  }
-
-  // ---------- Selection model ----------
-  function closureAdd(id, added) {
-    if (selected.has(id)) return;
-    byId[id].requires.forEach(function (r) { closureAdd(r, added); });
-    selected.add(id);
-    if (added) added.push(id);
-  }
-  function dependents(id) {
-    return catalog.options.filter(function (o) { return o.requires.indexOf(id) >= 0; });
-  }
-  function closureRemove(id, removed) {
-    if (!selected.has(id) || (owned && owned.has(id))) return;
-    selected.delete(id);
-    if (removed) removed.push(id);
-    dependents(id).forEach(function (o) { closureRemove(o.id, removed); });
-  }
-  function names(ids) { return ids.map(function (i) { return byId[i].name; }).join(", "); }
-
-  function toggle(id, on) {
-    var changed = [];
-    if (on) closureAdd(id, changed); else closureRemove(id, changed);
-    var extra = changed.filter(function (i) { return i !== id; });
-    $("changes").textContent = !extra.length ? "" : on
-      ? "Also added " + names(extra) + ", which " + byId[id].name + " needs."
-      : "Also removed " + names(extra) + ", which needed " + byId[id].name + ".";
-    render();
-  }
-  function choosePreset(id) {
-    presetId = id;
-    selected = new Set(catalog.presets.find(function (p) { return p.id === id; }).options);
-    $("changes").textContent = "";
-    render();
-  }
-
-  function packsFor(set) {
-    var packs = new Set();
-    set.forEach(function (id) { byId[id].packs.forEach(function (p) { packs.add(p); }); });
-    return packs;
-  }
-  function packBytes(p) {
-    if (!sourceMode && manifest && manifest.packs && manifest.packs[p]) return manifest.packs[p].bytes;
-    return catalog.packs[p].download_bytes || Math.round(catalog.packs[p].bytes * LZ4_RATIO);
-  }
-  function baseBytes() {
-    if (catalog.sizes.base_download) return catalog.sizes.base_download;
-    return manifest && manifest.base ? manifest.base.bytes : Math.round(catalog.sizes.base * LZ4_RATIO);
-  }
-  function totals(set) {
-    var dl = addMode ? 0 : baseBytes(), installed = catalog.sizes.base;
-    packsFor(set).forEach(function (p) {
-      var published = manifest && manifest.packs && manifest.packs[p];
-      var expanded = published && published.expanded_bytes != null ?
-        published.expanded_bytes : catalog.packs[p].expanded_bytes || 0;
-      installed += (published || catalog.packs[p].download_bytes ? packBytes(p) : catalog.packs[p].bytes) + expanded;
-      if (!addMode || !ownedPacks.has(p)) dl += packBytes(p);
-    });
-    return { download: dl, installed: installed };
-  }
-  function newPacks(set) {
-    return Array.from(packsFor(set)).filter(function (p) { return !ownedPacks.has(p); }).sort();
-  }
-  // The config is also the inventory for future add-ons. Never list a pack
-  // as installed when this release cannot supply it.
-  function downloadProblem() {
-    if (!addMode && needsMenu) return "This file records only a cartridge shape. Choose a menu style below.";
-    if (!addMode && (needsPicture || (bg.mode === "custom" && !bg.img)))
-      return "Pictures aren't in the settings file. Choose your picture or another background below.";
-    if (!addMode && customBackground() && !THEME) return "Menu layout unavailable. Check the connection or choose the default.";
-    if (!manifest) return "";
-    if (!manifest.release || !manifest.packs) return "The release manifest is incomplete.";
-    if (addMode && card && card.release !== manifest.release)
-      return "These add-ons require birdOS " + manifest.release + ". Update the card first.";
-    var missing = newPacks(selected).filter(function (id) { return !manifest.packs[id]; });
-    if (missing.length) return "Unavailable in this release: " + missing.slice(0, 4).join(", ") +
-      (missing.length > 4 ? " and " + (missing.length - 4) + " more" : "") + ".";
-    if (newPacks(selected).reduce(function (bytes, id) { return bytes + manifest.packs[id].bytes; }, 0) > 0xffffffff)
-      return "These packs need a larger archive than the browser supports. Choose a smaller set.";
-    var shelf = addMode ? card && card.menu && card.menu !== "list" : shelfInfo();
-    if (shelf && ["music", "movies", "books"].some(function (id) { return selected.has(id); }))
-      return "The cartridge menu only shows games. Edit the plan to use the list menu or omit media and books.";
-    if (Array.from(selected).some(function (id) { return byId[id].status !== "supported"; }))
-      return "Untested options are for plans only. Leave them out to download packs.";
-    return "";
-  }
-  function updateDownload(keepMessage) {
-    if (!offer.parts.zip && view() === "fresh") {
-      $("download").disabled = downloading || !image;
-      if (!downloading && !keepMessage) $("status").textContent = imageProblem;
-      return !$("download").disabled;
-    }
-    var empty = addMode && (!owned || !addedOptions().length);
-    var problem = addMode && !owned ? "" : downloadProblem();
-    var button = $("download");
-    button.textContent = manifest ? "Download packs" : "Download plan";
-    button.disabled = downloading || empty || !!problem;
-    if ($("save-settings")) $("save-settings").disabled = needsPicture || needsMenu || (bg.mode === "custom" && !bg.img);
-    if (!downloading && (!keepMessage || problem)) $("status").textContent = problem || missingManifest;
-    return !button.disabled;
-  }
-  // Build controls only when switching catalogs or loading a different
-  // card. Refreshing their state in place preserves focus and scroll position.
-  function renderPresets() {
-    var box = $("presets");
-    if (!box.querySelector("[data-preset]")) {
-      box.replaceChildren();
-      catalog.presets.forEach(function (p) {
-        var b = el("button", { type: "button", "class": "preset", "data-preset": p.id });
-        b.append(el("strong", null, p.name), el("span", null, p.desc),
-                 el("span", { "class": "sz" }, "about " + size(totals(new Set(p.options)).download)));
-        b.addEventListener("click", function () { choosePreset(p.id); });
-        box.append(b);
-      });
-    }
-    box.querySelectorAll("[data-preset]").forEach(function (b) {
-      b.setAttribute("aria-pressed", String(b.dataset.preset === presetId));
-    });
-  }
-
-  function packUsers() {
-    var users = new Map();
-    selected.forEach(function (id) {
-      byId[id].packs.forEach(function (p) {
-        if (!users.has(p)) users.set(p, []);
-        users.get(p).push(id);
-      });
-    });
-    return users;
-  }
-
-  // The incremental download of an unchecked option also includes any
-  // dependencies it pulls in. Count shared packs once, including MPV.
-  function rowUpdate(parent, o) {
-    var planned = o.status === "planned", included = o.status === "included";
-    var have = !!(owned && owned.has(o.id));
-    var row = el("label", { "class": "opt" + (planned || included || have ? " disabled" : "") });
-    var cb = el("input", { type: "checkbox", value: o.id });
-    cb.disabled = planned || included || have;
-    cb.addEventListener("change", function () { toggle(o.id, cb.checked); });
-    var name = el("span", { "class": "name" }, o.name);
-    if (o.status === "untested" || (o.packs.length && o.status === "supported" && !offer.tried.includes(o.id)))
-      name.append(el("span", { "class": "pill", title: "Not tried on a console with this version" }, "untested"));
-    if (planned) name.append(el("span", { "class": "pill soon" }, "planned"));
-    if (included) name.append(el("span", { "class": "pill soon" }, "always on"));
-    if (have) name.append(el("span", { "class": "pill owned" }, "in saved settings"));
-    var sz = el("span", { "class": "sz" }), desc = el("span", { "class": "desc" }, o.desc);
-    var sharing = el("span", { "class": "needs" });
-    if (o.requires.length) desc.append(el("span", { "class": "needs" }, " Needs " + names(o.requires) + "."));
-    if (o.bios.length) desc.append(el("span", { "class": "needs" }, " Needs BIOS files you supply."));
-    desc.append(sharing);
-    row.append(cb, name, sz, desc);
-    parent.append(row);
-    var all = new Set();
-    function collect(id) {
-      byId[id].packs.forEach(function (p) { all.add(p); });
-      byId[id].requires.forEach(collect);
-    }
-    collect(o.id);
-    return function (users) {
-      cb.checked = included || have || selected.has(o.id);
-      if (cb.disabled) return;
-      var bytes = 0, sharers = new Set();
-      // Checked entries show the unique contribution of their own packs;
-      // a dependency already selected has a separate row.
-      (cb.checked ? o.packs : all).forEach(function (p) {
-        var others = (users.get(p) || []).filter(function (id) { return id !== o.id; });
-        if (!others.length) bytes += packBytes(p);
-        else if (o.packs.includes(p)) others.forEach(function (id) { sharers.add(id); });
-      });
-      var text = bytes ? "+" + size(bytes) : sharers.size ? "shared" : "tiny";
-      if (sz.textContent !== text) sz.textContent = text;
-      var note = sharers.size ? " Shares " + (bytes ? "part of " : "") +
-        "its download with " + names(Array.from(sharers)) + "." : "";
-      if (sharing.textContent !== note) sharing.textContent = note;
-    };
-  }
-
-  var groupRows = [], groupView, groupOwned;
-  function renderGroups() {
-    var box = $("groups");
-    if (groupView !== view() || groupOwned !== owned) {
-      groupView = view(); groupOwned = owned;
-      box.replaceChildren();
-      groupRows = [];
-      catalog.groups.forEach(function (g) {
-        var opts = catalog.options.filter(function (o) {
-          return o.group === g.id && (!sourceMode || catalog.source.options.includes(o.id));
-        });
-        if (!opts.length) return;
-        var panel = el("section", { "class": "card", "data-group": g.id });
-        var h = el("h3", null, g.name);
-        var usable = opts.filter(function (o) {
-          return (o.status === "supported" || o.status === "untested") && !(owned && owned.has(o.id));
-        });
-        if (usable.length) {
-          var all = el("button", { type: "button" });
-          function allOn() { return usable.every(function (o) { return selected.has(o.id); }); }
-          all.addEventListener("click", function () {
-            var turnOff = allOn();
-            usable.forEach(function (o) { turnOff ? closureRemove(o.id) : closureAdd(o.id); });
-            $("changes").textContent = "";
-            render();
-          });
-          groupRows.push(function () { all.textContent = allOn() ? "None" : "All"; });
-          h.append(all);
-        }
-        panel.append(h);
-        opts.forEach(function (o) { groupRows.push(rowUpdate(panel, o)); });
-        box.append(panel);
-      });
-    }
-    var users = packUsers();
-    groupRows.forEach(function (update) { update(users); });
-  }
-
-  // ---------- Apps ----------
-  // They come with the image and not from the catalog, which knows no sizes.
-  var chosenApps = new Set();
-  function appsOffered() { return offer.parts.apps && image && image.apps || {}; }
-  function renderApps() {
-    // A theme is a package like any app, with a section of its own.
-    renderPackages("apps", "app-list", false);
-    renderPackages("themes", "theme-list", true);
-  }
-  function renderPackages(section, list, theme) {
-    var all = appsOffered(), box = $(list);
-    var ids = Object.keys(all).filter(function (id) { return !!all[id].menu === theme; });
-    $(section).hidden = !ids.length || view() !== "fresh";
-    if (!ids.length) return;
-    // Several for one job stand together, each with when to take it.
-    function key(id) {
-      var job = all[id].job;
-      return ids.filter(function (i) { return i === id || job && all[i].job === job; })
-        .map(function (i) { return all[i].name; }).sort()[0];
-    }
-    if (!box.childElementCount) {
-      ids.sort(function (a, b) { return key(a).localeCompare(key(b)) || all[a].name.localeCompare(all[b].name); });
-      ids.forEach(function (id) {
-        var a = all[id], row = el("label", { class: "opt" });
-        var cb = el("input", { type: "checkbox", value: id });
-        cb.addEventListener("change", function () {
-          if (cb.checked) chosenApps.add(id); else chosenApps.delete(id);
-          render();
-        });
-        var more = [a.about];
-        if (a.pick) more.push("Pick it for this: " + a.pick.toLowerCase());
-        if (a.needs.includes("wifi")) more.push("Needs Wi-Fi");
-        if (a.later) more.push("Fetches another " + size(a.later) + " on the handheld");
-        row.append(cb, el("span", { class: "name" }, a.name), el("span", { class: "sz" }, "+" + size(a.download)),
-          el("span", { class: "desc" }, more.join(". ") + "."));
-        box.append(row);
-      });
-    }
-    box.querySelectorAll("input").forEach(function (cb) { cb.checked = chosenApps.has(cb.value); });
-  }
-
-  // ---------- Menu ----------
-  function rootName(id) { return catalog.menu.roots.find(function (r) { return r.id === id; }).name; }
-  function menuParts() {
-    // A hidden page takes its rows with it, so they need no line of their own.
-    var out = {}, rows = catalog.menu.rows.filter(function (r) { return hide.has(r.id) && !rowAbove(r); });
-    if (tiles.join() !== catalog.menu.tiles.join()) out.tiles = tiles.slice();
-    if (rows.length) out.hide = rows.map(function (r) { return r.id; });
-    return out;
-  }
-  function rowAbove(row) {
-    return catalog.menu.rows.some(function (r) { return hide.has(r.id) && row.id.startsWith(r.id + "-"); });
-  }
-  function setMenu(from) {
-    tiles = (offer.parts.menu && from.tiles || catalog.menu.tiles).slice();
-    hide = new Set(offer.parts.menu && from.hide || []);
-  }
-  function renderMenu() {
-    if (!offer.parts.menu) return;
-    var box = $("tiles"), list = $("rows");
-    if (!box.childElementCount) {
-      tiles.forEach(function (_, at) {
-        var pick = el("select", { "aria-label": "Tile " + (at + 1) });
-        catalog.menu.roots.forEach(function (r) { pick.append(el("option", { value: r.id }, r.name)); });
-        pick.addEventListener("change", function () {
-          tiles = birdPlans.changeTile(tiles, at, pick.value);
-          render();
-        });
-        box.append(pick);
-      });
-      catalog.menu.roots.forEach(function (root) {
-        var rows = catalog.menu.rows.filter(function (r) { return r.root === root.id; });
-        if (!rows.length) return;
-        var group = el("div", { role: "group", "aria-label": root.name });
-        group.append(el("strong", null, root.name));
-        rows.forEach(function (r) {
-          var label = el("label", { style: "margin-left:" + r.depth * 1.4 + "rem" });
-          var cb = el("input", { type: "checkbox", value: r.id });
-          cb.addEventListener("change", function () {
-            if (cb.checked) hide.delete(r.id); else hide.add(r.id);
-            render();
-          });
-          label.append(cb, document.createTextNode(r.name));
-          group.append(label);
-        });
-        list.append(group);
-      });
-    }
-    box.querySelectorAll("select").forEach(function (pick, at) {
-      pick.value = tiles[at];
-      // The one without a tile can't take the place of Manage or Quit.
-      pick.querySelectorAll("option").forEach(function (o) {
-        o.disabled = !birdPlans.validTiles(birdPlans.changeTile(tiles, at, o.value), catalog.menu);
-      });
-    });
-    list.querySelectorAll("input").forEach(function (cb) {
-      var row = catalog.menu.rows.find(function (r) { return r.id === cb.value; });
-      cb.disabled = rowAbove(row);
-      cb.checked = !cb.disabled && !hide.has(row.id);
-    });
-    var spare = catalog.menu.roots.find(function (r) { return !tiles.includes(r.id); }).id;
-    $("tile-spare").textContent = rootName(spare) + " has no tile. You find it at the end of " +
-      (spare === "favorites" ? "Play." : "Manage.");
-    var left = (menuParts().hide || []).length;
-    $("rows-count").textContent = left ? " (" + left + " hidden)" : "";
-    $("menu-usual").hidden = !menuParts().tiles;
-  }
-
-  function matchingPreset() {
-    return catalog.presets.find(function (p) {
-      return p.options.length === selected.size && p.options.every(function (i) { return selected.has(i); });
-    });
-  }
-  function diffFromPreset(id) {
-    var base = new Set(catalog.presets.find(function (p) { return p.id === (id || presetId); }).options);
-    var add = [], del = [];
-    selected.forEach(function (i) { if (!base.has(i)) add.push(i); });
-    base.forEach(function (i) { if (!selected.has(i)) del.push(i); });
-    return { add: add.sort(), del: del.sort() };
-  }
-
-  function render() {
-    var preview = !sourceMode && catalog.options.filter(function (o) {
-      return o.status === "untested" && selected.has(o.id) && !(owned && owned.has(o.id));
-    });
-    $("preview-only").hidden = !offer.download || !offer.parts.zip || !preview || !preview.length;
-    if (preview && preview.length)
-      $("preview-count").textContent = preview.length + " untested " + (preview.length === 1 ? "choice" : "choices") + " in this plan.";
-    if (addMode) return renderAdd();
-    if (sourceMode) return renderSource();
-    renderDiff();
-    var exact = matchingPreset();
-    if (exact) presetId = exact.id;
-    renderPresets();
-    renderGroups();
-    renderApps();
-    renderMenu();
-    var menu = menuParts(), all = appsOffered();
-    var apps = Array.from(chosenApps).filter(function (id) { return Object.hasOwn(all, id); }).sort();
-    var t = totals(selected);
-    apps.forEach(function (id) { t.download += all[id].download; });
-    var d = diffFromPreset();
-    var label = catalog.presets.find(function (p) { return p.id === presetId; }).name;
-    var changes = d.add.length + d.del.length;
-    if (changes) label += " + " + changes + (changes === 1 ? " change" : " changes");
-    var themes = apps.filter(function (id) { return all[id].menu; }).length;
-    [[apps.length - themes, "app"], [themes, "theme"]].forEach(function (n) {
-      if (n[0]) label += " · " + n[0] + " " + n[1] + (n[0] === 1 ? "" : "s");
-    });
-    if (menu.tiles || menu.hide) label += " · own menu";
-    var systems = catalog.options.filter(function (o) { return selected.has(o.id) && o.folder; }).length;
-    $("sum-size").textContent = (image ? "" : "About ") + size(t.download) + " to download";
-    if (!offer.parts.zip) $("sum-detail").textContent = label + (offer.download ? "" : " · preview");
-    else $("sum-detail").textContent = label + " · " + systems + " systems" +
-      (offer.download ? " · ~" + size(t.installed) + " file budget" : " · preview");
-    var hash = "#p=" + presetId + (d.add.length ? "&add=" + d.add.join(",") : "") + (d.del.length ? "&del=" + d.del.join(",") : "") +
-      (menu.tiles ? "&tiles=" + menu.tiles.join(",") : "") + (menu.hide ? "&hide=" + menu.hide.join(",") : "") +
-      (apps.length ? "&apps=" + apps.join(",") : "");
-    history.replaceState(null, "", changes || apps.length || menu.tiles || menu.hide || presetId !== "standard" ? hash : location.pathname + location.search);
-    updateDownload();
-  }
-
-  function fromHash() {
-    var q = new URLSearchParams(location.hash.slice(1)), left = false;
-    // An old link keeps the choices that are still on the page.
-    function known(name) {
-      return (q.get(name) ? q.get(name).split(",") : []).filter(function (i) {
-        if (!offer.hidden.includes(i)) return true;
-        left = left || name === "add";
-        return false;
-      }).map(function (i, n, all) {
-        // Several old options can be one part now. Leave it out only if all were.
-        var id = catalog.alias && catalog.alias[i];
-        if (!id || i === id || name === "add") return id || i;
-        return offer.choices.find(function (c) { return c.id === id; })
-          .covers.every(function (c) { return all.includes(c); }) ? id : null;
-      }).filter(function (i) {
-        return i && !(catalog.included || []).some(function (o) { return o.id === i; });
-      });
-    }
-    try {
-      if (location.hash === "#add") return setView("addon");
-      if (q.has("source")) return sourceFromHash(q);
-      var p = q.get("p") || "standard";
-      if (catalog.merged && Object.hasOwn(catalog.merged, p)) p = catalog.merged[p];
-      var preset = catalog.presets.find(function (x) { return x.id === p; });
-      var add = known("add"), del = known("del");
-      if (!preset || add.concat(del).some(function (i) {
-        return !byId[i] || !["supported", "untested"].includes(byId[i].status);
-      })) throw new Error("Unknown preset or feature in this link");
-      var layout = {}, rows = q.get("hide") ? q.get("hide").split(",") : [];
-      if (offer.parts.menu) {
-        if (q.has("tiles")) layout.tiles = q.get("tiles").split(",");
-        if (layout.tiles && !birdPlans.validTiles(layout.tiles, catalog.menu)) throw new Error("Unknown home tiles in this link");
-        // A row that is gone from the menu needs no hiding.
-        layout.hide = rows.filter(function (id) { return catalog.menu.rows.some(function (r) { return r.id === id; }); });
-      }
-      if (addMode || sourceMode) setView("fresh");
-      setMenu(layout);
-      // An app that isn't offered any more is simply not there.
-      chosenApps = new Set(q.get("apps") ? q.get("apps").split(",") : []);
-      presetId = p;
-      selected = new Set(preset.options);
-      add.forEach(function (i) { closureAdd(i); });
-      del.forEach(function (i) { closureRemove(i); });
-      render();
-      if (left) $("status").textContent = "Left out choices that aren't available yet.";
-    } catch (e) {
-      render();
-      $("status").textContent = e.message + ". Link ignored.";
-    }
-  }
-
-  // ---------- Menu background ----------
-  // The launcher's wallpaper format (firmware/launcher_theme.py): only the
-  // screen regions the theme's opaque chrome leaves visible, stored as B,G,R,X
-  // rows padded to an even pixel count, in order, no header. The launcher mmaps
-  // and copies it with no decode.
-  // Filled from themes.json (generated from themes/*/theme.json), so the page
-  // always packs the same visible regions the compiled launcher copies.
-  var THEME = null, REGIONS = [], STATIC_BASE_BYTES = 0;
-  // Copied from firmware/assets/bird-launcher-backdrop.png by the Pages workflow.
-  var DEFAULT_BG = "default-background.png";
-  // mode: default | custom (picture) | color | none (black, nothing to see).
-  var bg = { mode: "default", img: null, defaultImg: null, zoom: 1, cx: 0.5, cy: 0.5, color: "#1f3a5f" };
-  var NOTE = "The menu covers the middle of the screen, so only the edges of the background show. Only those edges are stored and drawn.";
-
-  function loadImage(src) {
-    return new Promise(function (ok, bad) {
-      var i = new Image(); i.crossOrigin = "anonymous";
-      i.onload = function () { ok(i); }; i.onerror = bad; i.src = src;
-    });
-  }
-  // Render the picture to a 720x480 canvas exactly as the device will get it.
-  function renderBackground(ctx, img) {
-    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, 720, 480);
-    if (!img) return;
-    if (img.color) { ctx.fillStyle = img.color; ctx.fillRect(0, 0, 720, 480); return; }
-    var scale = Math.max(720 / img.naturalWidth, 480 / img.naturalHeight) * bg.zoom;
-    var w = img.naturalWidth * scale, h = img.naturalHeight * scale;
-    var x = Math.min(0, Math.max(720 - w, 360 - bg.cx * w)), y = Math.min(0, Math.max(480 - h, 240 - bg.cy * h));
-    ctx.imageSmoothingQuality = "high";
-    if (w === 720 && h === 480) ctx.drawImage(img, 0, 0); else ctx.drawImage(img, x, y, w, h);
-  }
-  function drawChrome(ctx) {
-    (THEME ? THEME.chrome : []).forEach(function (c) {
-      ctx.fillStyle = "rgb(" + c.fill.join(",") + ")"; ctx.fillRect(c.rect[0], c.rect[1], c.rect[2], c.rect[3]);
-    });
-    ctx.fillStyle = "rgb(36,10,18)"; ctx.font = "bold 16px ui-monospace, monospace"; ctx.fillText("HOME", 176, 62);
-    ctx.fillStyle = "rgb(239,226,217)"; ctx.fillRect(160, 104, 32, 288);
-    var rows = ["PLAY", "LISTEN", "READ", "WATCH"];
-    ctx.font = "bold 20px ui-monospace, monospace";
-    rows.forEach(function (r, n) {
-      if (n === 0) { ctx.fillStyle = "rgb(239,226,217)"; ctx.fillRect(196, 112, 356, 32); }
-      ctx.fillStyle = n === 0 ? "rgb(36,10,18)" : "rgb(205,170,169)"; ctx.fillText(r, 208, 136 + n * 32);
-    });
-  }
-  // Boot cost check: the wallpaper rides in the gzip early overlay that U-Boot
-  // reads at about 21.8 MB/s, so a picture that compresses worse costs boot time.
-  var U_BOOT_BYTES_PER_MS = 21800, defaultGz = null, costTimer = 0;
-  function gzBytes(u8) {
-    return new Response(new Blob([u8]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer()
-      .then(function (b) { return b.byteLength; });
-  }
-  function staticBaseOf(img) {
-    var c = document.createElement("canvas"); c.width = 720; c.height = 480;
-    var ctx = c.getContext("2d"); renderBackground(ctx, img);
-    return packStaticBase(ctx.getImageData(0, 0, 720, 480).data);
-  }
-  function updateCost() {
-    clearTimeout(costTimer);
-    costTimer = setTimeout(function () {
-      var note = $("bg-note");
-      if (!customBackground() || !bg.defaultImg) { note.textContent = NOTE; return; }
-      var saved = { zoom: bg.zoom, cx: bg.cx, cy: bg.cy };
-      var dflt = defaultGz || (bg.zoom = 1, bg.cx = bg.cy = 0.5, gzBytes(staticBaseOf(bg.defaultImg)));
-      bg.zoom = saved.zoom; bg.cx = saved.cx; bg.cy = saved.cy;
-      Promise.all([dflt, gzBytes(staticBaseOf(currentImage()))]).then(function (r) {
-        defaultGz = r[0];
-        var ms = (r[1] - r[0]) / U_BOOT_BYTES_PER_MS;
-        note.textContent = NOTE + " " + (Math.abs(ms) < 1 ? "Boot cost: the same as the default." : ms < 0
-          ? "Boot cost: about " + Math.round(-ms) + " ms faster than the default (it compresses smaller)."
-          : "Boot cost: about " + Math.round(ms) + " ms slower than the default, because busy detail compresses less. Simpler edges load faster.") +
-          (bg.mode === "custom" ? "" : " A plain color is the cheapest background there is.");
-      });
-    }, 250);
-  }
-  function currentImage() {
-    return bg.mode === "custom" ? bg.img : bg.mode === "color" ? { color: bg.color }
-      : bg.mode === "none" ? { color: "#000000" } : bg.defaultImg;
-  }
-  // True when the download carries a background other than the release default.
-  function customBackground() { return bg.mode === "color" || bg.mode === "none" || (bg.mode === "custom" && !!bg.img); }
-  function drawPreview() {
-    updateCost();
-    var ctx = $("bg-canvas").getContext("2d");
-    renderBackground(ctx, currentImage());
-    if (bg.mode === "custom" && !bg.img) {
-      ctx.fillStyle = "#555"; ctx.font = "24px system-ui"; ctx.fillText("Choose a picture", 60, 60);
-    }
-    drawChrome(ctx);
-  }
-  function setMode(mode) {
-    needsPicture = false;
-    bg.mode = mode;
-    $("bg-tools").hidden = mode !== "custom";
-    $("bg-preview").classList.toggle("draggable", mode === "custom");
-    document.querySelector('input[name=bg][value="' + mode + '"]').checked = true;
-    if (mode === "custom" && !bg.img) $("bg-file").click();
-    if (catalog && !addMode && !sourceMode) updateDownload();
-    drawPreview();
-  }
-  function initBackground() {
-    fetch("themes.json").then(function (r) { return r.json(); }).then(function (t) {
-      THEME = t.themes.find(function (x) { return x.id === t.default; });
-      REGIONS = THEME.regions; STATIC_BASE_BYTES = THEME.static_base_bytes;
-      drawPreview();
-      if (catalog && !addMode && !sourceMode) updateDownload();
-    }).catch(function () { $("bg-note").textContent = "Menu layout unavailable. Use the default background."; });
-    document.querySelectorAll("input[name=bg]").forEach(function (r) {
-      r.addEventListener("change", function () { setMode(r.value); });
-    });
-    $("bg-pick").addEventListener("click", function () { $("bg-file").click(); });
-    $("bg-color").addEventListener("input", function () { bg.color = $("bg-color").value; setMode("color"); });
-    $("bg-file").addEventListener("change", function () {
-      var f = $("bg-file").files[0];
-      if (!f) return;
-      var url = URL.createObjectURL(f);
-      var token = ++fileRead;
-      loadImage(url).then(function (img) {
-        if (token !== fileRead) return;
-        bg.img = img; bg.zoom = 1; bg.cx = bg.cy = 0.5; $("bg-zoom").value = 100;
-        setMode("custom");
-      }, function () { $("bg-note").textContent = "That file isn't a picture this browser can open."; })
-        .finally(function () { URL.revokeObjectURL(url); });
-    });
-    $("bg-zoom").addEventListener("input", function () { bg.zoom = $("bg-zoom").value / 100; drawPreview(); });
-    var drag = null, box = $("bg-preview");
-    box.addEventListener("pointerdown", function (e) {
-      if (bg.mode !== "custom" || !bg.img) return;
-      drag = { x: e.clientX, y: e.clientY, cx: bg.cx, cy: bg.cy }; box.setPointerCapture(e.pointerId);
-    });
-    box.addEventListener("pointermove", function (e) {
-      if (!drag) return;
-      var r = box.getBoundingClientRect(), img = bg.img;
-      var scale = Math.max(720 / img.naturalWidth, 480 / img.naturalHeight) * bg.zoom;
-      var px = 720 / r.width;
-      bg.cx = Math.min(1, Math.max(0, drag.cx - (e.clientX - drag.x) * px / (img.naturalWidth * scale)));
-      bg.cy = Math.min(1, Math.max(0, drag.cy - (e.clientY - drag.y) * px / (img.naturalHeight * scale)));
-      drawPreview();
-    });
-    box.addEventListener("pointerup", function () { drag = null; });
-    loadImage(DEFAULT_BG).then(function (img) { bg.defaultImg = img; drawPreview(); }, drawPreview);
-  }
-
-  function themeRGB() {
-    var c = document.createElement("canvas"); c.width = 720; c.height = 480;
-    var ctx = c.getContext("2d", { colorSpace: "srgb" });
-    renderBackground(ctx, currentImage());
-    return ctx.getImageData(0, 0, 720, 480).data;
-  }
-  function packStaticBase(rgba) {
-    var out = new Uint8Array(STATIC_BASE_BYTES), o = 0;
-    REGIONS.forEach(function (r) {
-      var padded = r[2] + (r[2] & 1);
-      for (var y = r[1]; y < r[1] + r[3]; y++) {
-        for (var x = r[0]; x < r[0] + r[2]; x++) {
-          var i = (y * 720 + x) * 4;
-          out[o++] = rgba[i + 2]; out[o++] = rgba[i + 1]; out[o++] = rgba[i]; out[o++] = 0;
-        }
-        o += (padded - r[2]) * 4;
-      }
-    });
-    if (o !== STATIC_BASE_BYTES) throw new Error("static base size " + o);
-    return out;
-  }
-  // 720x480 8-bit RGB PNG (colour type 2, filter 0): the build's exact input contract.
-  function encodePNG(rgba) {
-    var raw = new Uint8Array(480 * (1 + 720 * 3)), o = 0;
-    for (var y = 0; y < 480; y++) {
-      raw[o++] = 0;
-      for (var x = 0; x < 720; x++) { var i = (y * 720 + x) * 4; raw[o++] = rgba[i]; raw[o++] = rgba[i + 1]; raw[o++] = rgba[i + 2]; }
-    }
-    return new Response(new Blob([raw]).stream().pipeThrough(new CompressionStream("deflate"))).arrayBuffer()
-      .then(function (z) {
-        function chunk(type, data) {
-          var t = new TextEncoder().encode(type), c = new Uint8Array(12 + data.length), dv = new DataView(c.buffer);
-          dv.setUint32(0, data.length); c.set(t, 4); c.set(data, 8);
-          dv.setUint32(8 + data.length, crc32(c.subarray(4, 8 + data.length)));
-          return c;
-        }
-        var ihdr = new Uint8Array(13), dv = new DataView(ihdr.buffer);
-        dv.setUint32(0, 720); dv.setUint32(4, 480); ihdr[8] = 8; ihdr[9] = 2;
-        var parts = [new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr),
-                     chunk("IDAT", new Uint8Array(z)), chunk("IEND", new Uint8Array(0))];
-        var len = parts.reduce(function (s, p) { return s + p.length; }, 0), png = new Uint8Array(len), at = 0;
-        parts.forEach(function (p) { png.set(p, at); at += p.length; });
-        return png;
-      });
-  }
-  function themeEntries() {
-    if (!customBackground()) return Promise.resolve([]);
-    var kind = ({ custom: "picture", color: "color " + bg.color, none: "none" })[bg.mode];
-    var rgba = themeRGB(), base = packStaticBase(rgba);
-    return encodePNG(rgba).then(function (png) {
-      return Promise.all([crypto.subtle.digest("SHA-256", png), crypto.subtle.digest("SHA-256", base)]).then(function (h) {
-        var tsv = "schema\tbird-theme-v1\ntheme\t" + THEME.id + "\nbackground-kind\t" + kind +
-          "\nbackground\tbackground.png\nbackground-sha256\t" + hex(h[0]) +
-          "\nstatic-base\tlauncher-base.xrgb\nstatic-base-layout\tfixed-visible-regions-v1\nstatic-base-bytes\t" +
-          STATIC_BASE_BYTES + "\nstatic-base-sha256\t" + hex(h[1]) + "\n";
-        return [{ name: "BIRD/bird-theme/theme.tsv", data: tsv },
-                { name: "BIRD/bird-theme/background.png", data: png },
-                { name: "BIRD/bird-theme/launcher-base.xrgb", data: base }];
-      });
-    });
-  }
-  window.birdTheme = { packStaticBase: packStaticBase, themeEntries: themeEntries, state: bg };
-
-  // ---------- Zip (store only) ----------
-  var CRC = (function () {
-    var t = new Uint32Array(256);
-    for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[n] = c >>> 0; }
-    return t;
-  })();
-  function crc32(u8) {
-    var c = 0xFFFFFFFF;
-    for (var i = 0; i < u8.length; i++) c = CRC[(c ^ u8[i]) & 0xFF] ^ (c >>> 8);
-    return (c ^ 0xFFFFFFFF) >>> 0;
-  }
-  // Hand each checked file to the browser's Blob store. Avoid retaining
-  // every response ArrayBuffer until the final archive is constructed.
-  function checkedEntry(name, buf, info) {
-    if (buf.byteLength !== info.bytes) throw new Error(info.file + " has the wrong size");
-    var digest = crypto.subtle.digest("SHA-256", buf);
-    var crc = crc32(new Uint8Array(buf));
-    return digest.then(function (h) {
-      if (hex(h) !== info.sha256) throw new Error(info.file + " failed its checksum");
-      var data = new Blob([buf]);
-      if (typeof buf.transfer === "function") buf.transfer(0);
-      return { name: name, data: data, crc: crc };
-    });
-  }
-
-  function makeZip(entries) {
-    var enc = new TextEncoder(), parts = [], central = [], offset = 0;
-    // ZIP's earliest valid date. A repeated export shouldn't encode the
-    // owner's local clock in every local and central directory header.
-    var dosTime = 0, dosDate = 0x21; // 1980-01-01
-    entries.forEach(function (e) {
-      var name = enc.encode(e.name);
-      var data = e.data == null ? new Uint8Array(0) : typeof e.data === "string" ? enc.encode(e.data) : e.data;
-      var crc = e.crc === undefined ? crc32(data) : e.crc;
-      var len = data instanceof Blob ? data.size : data.length;
-      var h = new DataView(new ArrayBuffer(30));
-      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true);
-      h.setUint16(8, 0, true); h.setUint16(10, dosTime, true); h.setUint16(12, dosDate, true);
-      h.setUint32(14, crc, true); h.setUint32(18, len, true); h.setUint32(22, len, true);
-      h.setUint16(26, name.length, true); h.setUint16(28, 0, true);
-      parts.push(h, name, data);
-      var c = new DataView(new ArrayBuffer(46));
-      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 0x0314, true); c.setUint16(6, 20, true);
-      c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true); c.setUint16(12, dosTime, true);
-      c.setUint16(14, dosDate, true); c.setUint32(16, crc, true); c.setUint32(20, len, true);
-      c.setUint32(24, len, true); c.setUint16(28, name.length, true);
-      c.setUint32(38, (e.name.endsWith("/") ? 0x41ED0010 : 0x81A40000) >>> 0, true);
-      c.setUint32(42, offset, true);
-      central.push(c, name);
-      offset += 30 + name.length + len;
-    });
-    var cdSize = central.reduce(function (s, p) { return s + p.byteLength; }, 0);
-    if (offset + cdSize + 22 > 0xffffffff) throw new Error("Selection exceeds the ZIP size limit");
-    var end = new DataView(new ArrayBuffer(22));
-    end.setUint32(0, 0x06054b50, true); end.setUint16(8, entries.length, true); end.setUint16(10, entries.length, true);
-    end.setUint32(12, cdSize, true); end.setUint32(16, offset, true);
-    return new Blob(parts.concat(central, [end]), { type: "application/zip" });
-  }
-
-  function hex(buf) {
-    return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, "0"); }).join("");
-  }
-
-  function addedOptions() {
-    return catalog.options.filter(function (o) { return selected.has(o.id) && !(owned && owned.has(o.id)); });
-  }
-  function renderAdd() {
-    renderGroups();
-    updateDownload();
-    if (!owned) {
-      $("sum-size").textContent = "Open your card's settings";
-      $("sum-detail").textContent = "Add-ons need bird-config.json from the BIRD drive";
-      return;
-    }
-    var added = addedOptions(), t = totals(selected);
-    $("sum-size").textContent = added.length ? (manifest ? "" : "Est. ") + size(t.download) + " of extra packs" : "Nothing added yet";
-    $("sum-detail").textContent = added.length > 3 ? added.length + " new choices" :
-      added.length ? "Adds " + names(added.map(function (o) { return o.id; })) : "Tick anything to add it to your card";
-  }
-  function view() { return sourceMode ? "source" : addMode ? "addon" : "fresh"; }
-
-  function setView(next) {
-    if ((next === "addon" && !offer.parts.add) || (next === "source" && !offer.parts.source))
-      throw new Error("That part of the page isn't available yet");
-    drafts[view()] = selected;
-    fileRead++;
-    addMode = next === "addon";
-    sourceMode = next === "source";
-    selected = drafts[next];
-    owned = addMode && card ? new Set(card.options) : null;
-    ownedPacks = new Set(owned ? card.packs : []);
-    $("mode-new").setAttribute("aria-pressed", String(next === "fresh"));
-    $("mode-add").setAttribute("aria-pressed", String(addMode));
-    $("mode-source").setAttribute("aria-pressed", String(sourceMode));
-    $("addon-load").hidden = !addMode;
-    var zip = offer.parts.zip && !!offer.download;
-    $("restore").hidden = addMode || !(zip || sourceMode);
-    $("included").hidden = next !== "fresh" || !catalog.included;
-    $("lede-image").hidden = next !== "fresh" || !offer.download || offer.parts.zip;
-    $("lede-new").hidden = next !== "fresh" || !zip;
-    $("lede-preview").hidden = next !== "fresh" || !!offer.download;
-    $("lede-source").hidden = !sourceMode;
-    $("card-note").hidden = sourceMode || !zip;
-    $("download").hidden = !sourceMode && !offer.download;
-    $("source-note").hidden = !sourceMode;
-    $("presets").hidden = addMode;
-    $("languages").hidden = !sourceMode || sourceProfile === "packs";
-    $("groups").hidden = addMode && !card;
-    $("share").hidden = addMode;
-    $("background").hidden = next !== "fresh" || !offer.parts.background;
-    $("menu-layout").hidden = next !== "fresh" || !offer.parts.menu;
-    $("shelf").hidden = next !== "fresh" || !shelves.length;
-    $("changes").textContent = $("plan-status").textContent = $("status").textContent = "";
-    $("save-settings").hidden = sourceMode;
-    $("open-plan").textContent = sourceMode ? "Open bird-selection.json" : "Open bird-config.json";
-    if (addMode) history.replaceState(null, "", "#add");
-    render();
-  }
-
-  // ---------- Source recipes: distinct from release downloads and card inventories ----------
-  var profiles = {
-    native: ["Native apps", "Games, media, PSP, OpenBOR and books. No imported ports or DraStic."],
-    packs: ["Pick systems", "Select individual game systems and media players. No standalone apps or reader."],
-    full: ["Compatibility", "Adds the managed ports environment, DraStic and x86 compatibility."],
-    multilib: ["Extra 32-bit support", "Compatibility plus 32-bit libraries and Box86 for ports."]
-  };
-  function sourcePlan() {
-    var split = sourceProfile === "packs";
-    return { schema: catalog.source.schema, profile: sourceProfile,
-      options: split ? Array.from(selected).sort() : [], languages: split ? "all" : languages };
-  }
-
-  function languageName(tag) {
-    if (tag === "duri") return "Duri";
-    if (tag === "tl") return "Tagalog";
-    return languageNames ? languageNames.of(tag) || tag : tag;
-  }
-  var languageNames = typeof Intl !== "undefined" && Intl.DisplayNames ?
-    new Intl.DisplayNames(["en"], {type: "language"}) : null;
-  function showLanguages() {
-    var box = $("language-choices");
-    if (!box.childElementCount) {
-      var rows = catalog.source.languages;
-      var tags = Object.keys(rows).sort(function (a, b) {
-        return languageName(a).localeCompare(languageName(b), "en");
-      });
-      tags.splice(tags.indexOf("en"), 1);
-      tags.unshift("en");
-      tags.forEach(function (tag) {
-        var item = rows[tag], label = el("label", {});
-        var cb = el("input", { type: "checkbox", value: tag });
-        cb.disabled = tag === "en";
-        label.append(cb, document.createTextNode(" " + languageName(tag)));
-        var note = tag === "en" ? "Always included" :
-          item.reader === "saved" ? "PSP and saved reader preferences" :
-          !item.reader ? "PSP only" : !item.psp ? "Reader only" : "";
-        if (note) label.append(el("small", null, note));
-        box.append(label);
-      });
-    }
-    box.hidden = languages === "all";
-    document.querySelector('input[name=languages][value="' + (box.hidden ? "all" : "chosen") + '"]').checked = true;
-    if (box.hidden) return;
-    var tags = languages.split(",");
-    box.querySelectorAll("input").forEach(function (cb) { cb.checked = tags.includes(cb.value); });
-  }
-
-  function renderSource() {
-    var plan = sourcePlan(), split = plan.profile === "packs";
-    var box = $("presets");
-    if (!box.querySelector("[data-profile]")) {
-      box.replaceChildren();
-      catalog.source.profiles.forEach(function (id) {
-        var b = el("button", { type: "button", "class": "preset", "data-profile": id });
-        b.append(el("strong", null, profiles[id][0]), el("span", null, profiles[id][1]));
-        b.addEventListener("click", function () {
-          sourceProfile = id;
-          $("changes").textContent = "";
-          render();
-        });
-        box.append(b);
-      });
-    }
-    box.querySelectorAll("[data-profile]").forEach(function (b) {
-      b.setAttribute("aria-pressed", String(plan.profile === b.dataset.profile));
-    });
-    $("groups").hidden = !split;
-    $("languages").hidden = split;
-    $("source-note").textContent = split
-      ? "Only supported game and media routes are offered. Shared packs count once. Sizes use reference builds, not the source image. No separate app languages in this build."
-      : "Fixed app set. Prior builds with all languages used about " +
-        ({native:"225", full:"317", multilib:"355"})[plan.profile] + " MB for SYSTEM alone. Your build may differ." +
-        (plan.profile === "native" ? "" : " These profiles need restricted third-party inputs and are not cleared for distribution.");
-    if (split) {
-      renderGroups();
-      var packs = Array.from(packsFor(selected));
-      var bytes = packs.reduce(function (sum, p) { return sum + packBytes(p); }, 0);
-      $("sum-size").textContent = "About " + size(bytes) + " of packs";
-      $("sum-detail").textContent = selected.size + " choices · " + packs.length + " packs · excludes base system";
-    } else {
-      showLanguages();
-      $("sum-size").textContent = profiles[plan.profile][0];
-      var n = languages.split(",").length;
-      $("sum-detail").textContent = (languages === "all" ? "All language resources" :
-        n + " interface language" + (n === 1 ? "" : "s")) + " · recipe only";
-    }
-    renderDiff();
-    $("download").disabled = downloading;
-    $("download").textContent = "Save source plan";
-    $("status").textContent = "";
-    history.replaceState(null, "", "#source=" + plan.profile + "&languages=" + plan.languages +
-      "&options=" + plan.options.join(","));
-  }
-
-  function applySource(plan) {
-    sourceProfile = plan.profile;
-    if (sourceProfile === "packs") selected = new Set(plan.options);
-    else languages = plan.languages;
-    render();
-  }
-
-  function sourceFromHash(q) {
-    var list = q.get("options");
-    if (Array.from(q).length !== 3 || list === null) throw new Error("Incomplete source plan link");
-    var plan = birdPlans.source({ schema: catalog.source.schema, profile: q.get("source"),
-      languages: q.get("languages"), options: list ? list.split(",") : [] }, catalog);
-    if (!sourceMode) setView("source");
-    applySource(plan);
-  }
-
-  // ---------- Restore choices without changing the card ----------
-  function renderDiff() {
-    var baseline = original[view()], box = $("plan-diff");
-    box.hidden = $("reset-plan").hidden = !baseline;
-    if (!baseline) return;
-    var lines = [];
-    if (sourceMode) {
-      var plan = sourcePlan();
-      if (plan.profile !== baseline.profile) {
-        lines.push(profiles[baseline.profile][0] + " → " + profiles[plan.profile][0] + ". App sets differ.");
-      }
-      if (plan.profile !== "packs" && baseline.profile !== "packs" && plan.languages !== baseline.languages)
-        lines.push("App resources: " + baseline.languages + " → " + plan.languages + ".");
-    }
-    if (!sourceMode || (plan.profile === "packs" && baseline.profile === "packs")) {
-      var before = new Set(baseline.options);
-      var added = Array.from(selected).filter(function (i) { return !before.has(i); });
-      var removed = baseline.options.filter(function (i) { return !selected.has(i); });
-      if (added.length) lines.push("Add: " + names(added) + ".");
-      if (removed.length) lines.push("Leave out: " + names(removed) + ".");
-      if (added.length || removed.length) {
-        var oldPacks = packsFor(before), newSet = packsFor(selected);
-        function extra(a, b) {
-          var bytes = 0;
-          a.forEach(function (id) { if (!b.has(id)) bytes += packBytes(id); });
-          return bytes;
-        }
-        var get = extra(newSet, oldPacks), omit = extra(oldPacks, newSet);
-        lines.push(!get && !omit ? "Same packs, different choices." :
-          "Pack estimates: " + size(get) + " added, " + size(omit) + " omitted.");
-      }
-    }
-    if (!sourceMode && JSON.stringify(menuParts()) !== JSON.stringify(cardMenu(baseline))) lines.push("Menu changed.");
-    box.textContent = (lines.join(" ") || "Same features as the saved plan.") + " No card data is changed.";
-  }
-
-  function applyCard(cfg) {
-    var menu = cfg.menu || "list", id = "list", variant = "";
-    if (menu !== "list") {
-      var shelf = shelves.find(function (t) {
-        if (t.id === menu) return true;
-        return (t.variants || []).some(function (v) {
-          if (t.id + "-" + v.id !== menu) return false;
-          variant = v.id;
-          return true;
-        });
-      });
-      if (shelf) id = shelf.id;
-      // Older variants stored only a shape ("gb"), shared by several
-      // shelves. There is no safe way to guess the original artwork.
-      else if (!shelves.some(function (t) {
-        return (t.variants || []).some(function (v) { return v.id === menu; });
-      })) throw new Error("That menu style is unavailable. Keep your original file");
-    }
-    presetId = cfg.preset;
-    selected = new Set(cfg.options);
-    setMenu(cfg);
-    needsMenu = id === "list" && menu !== "list";
-    shelfId = id; shelfShape = variant;
-    document.querySelectorAll('input[name=shelf]').forEach(function (r) { r.checked = !needsMenu && r.value === id; });
-    showShelf();
-    if (cfg.backgroundColor && cfg.backgroundColor !== "none") bg.color = $("bg-color").value = cfg.backgroundColor;
-    setMode(cfg.backgroundColor ? (cfg.backgroundColor === "none" ? "none" : "color") : "default");
-    needsPicture = cfg.background === "bird-theme" && !cfg.backgroundColor;
-    if (needsPicture) {
-      bg.img = null;
-      document.querySelector("input[name=bg]:checked").checked = false;
-    }
-    render();
-  }
-
-  function restore(plan) {
-    if (sourceMode) applySource(plan); else applyCard(plan);
-    original[view()] = plan;
-    $("changes").textContent = "";
-    $("plan-status").textContent = sourceMode ? "Loaded the source recipe." :
-      "Loaded " + (plan.release ? "settings from " + plan.release : "a plan") + ". Keep the original files for rollback.";
-    renderDiff();
-  }
-
-  function loadCardConfig(text) {
-    var plan = birdPlans.parse(text);
-    if (sourceMode) return restore(birdPlans.source(plan, catalog));
-    var cfg = birdPlans.card(plan, catalog);
-    if (!addMode) return restore(cfg);
-    card = cfg;
-    owned = new Set(cfg.options);
-    ownedPacks = new Set(cfg.packs);
-    selected = new Set(owned);
-    $("groups").hidden = $("edit-card").hidden = false;
-    $("addon-status").textContent = "Loaded " + owned.size + " choices" +
-      (cfg.release ? " from " + cfg.release : " from an unpublished plan") + ".";
-    render();
-  }
-
-  function readSettings(input) {
-    var f = input.files[0], token = ++fileRead;
-    input.value = "";
-    if (!f) return;
-    var status = $(addMode ? "addon-status" : "plan-status");
-    if (f.size > (sourceMode ? 8192 : 65536)) { status.textContent = "That file is too large for a plan. Choose the JSON file, not the zip."; return; }
-    Promise.all([f.arrayBuffer(), sourceMode ? null : shelfReady]).then(function (values) {
-      if (token === fileRead) loadCardConfig(new TextDecoder("utf-8", {fatal:true, ignoreBOM:sourceMode}).decode(values[0]));
-    }).catch(function (e) {
-      if (token === fileRead) status.textContent = "Couldn't open this file. " + e.message + ". Your choices are unchanged.";
-    });
-  }
-
-  function readme(sel) {
-    if (addMode) {
-      var add = [
-        "birdOS add-on plan for the Anbernic RG34XX-SP",
-        "Not an installer. This is not a signed update or proof of the installed files.",
-        "",
-        "Release: " + (manifest ? manifest.release : "not published yet"),
-        "",
-        manifest ? "Use the installation instructions for this exact release." :
-          "This plan contains no packs. Keep your card's original bird-config.json.",
-        ""
-      ];
-      if (manifest && sel.has("rom-folders")) add.push("BIRD-DATA shows the new ROMS folders. Do not replace existing content.", "");
-      add.push("Adds:");
-      addedOptions().forEach(function (o) { add.push("  - " + o.name); });
-      return add.join("\n") + "\n";
-    }
-    var lines = [
-      "birdOS card plan for the Anbernic RG34XX-SP",
-      "Not an installer. No card contents were checked. Keep your original settings and files.",
-      "",
-      "Release: " + (manifest ? manifest.release : "not published yet"),
-      "Built from: " + $("sum-detail").textContent,
-      "",
-      manifest ? "Follow the installation instructions for this release and its matching base image." :
-        "This plan contains no packs or base image. Download again once the release is available.",
-      "To change features later, open BIRD/bird-config.json in the configurator.",
-      "Do not replace your original files with a plan. A checksum is not an install signature.",
-      "Options link (no pictures or themes): " + shareURL(),
-      ""
-    ];
-    if (customBackground()) {
-      lines.push("Menu background: " + ({ custom: "your picture", color: "solid color " + bg.color, none: "none (black)" })[bg.mode] + " (BIRD/bird-theme). Build with",
-        "  BIRD_BACKDROP=bird-theme/background.png BIRD_BACKDROP_STATIC_SHA256=<static-base-sha256 from theme.tsv>");
-      if (bg.mode !== "custom") lines.push("  BIRD_BACKGROUND_COLOR=" + (bg.mode === "none" ? "000000" : bg.color.slice(1).toLowerCase()) +
-        "   (the launcher fills the color itself and skips the background file)");
-      lines.push("");
-    }
-    if (!addMode && shelfInfo()) {
-      lines.push("The cartridge menu shows games only. Use List to reach media and books.");
-      lines.push("Menu style: " + shelfInfo().name + ". BIRD-DATA/Bird/themes/cart.birdtheme",
-        "requires a compatible launcher built with BIRD_CART_THEME=1;",
-        "without that, or without the file, the menu stays a list.", "");
-    }
-    lines.push("Selected:");
-    catalog.options.forEach(function (o) {
-      if (sel.has(o.id)) lines.push("  - " + o.name + (o.status === "untested" ? " (untested)" : ""));
-    });
-    return lines.join("\n") + "\n";
-  }
-
-  function save(blob, filename) {
-    var a = el("a", { href: URL.createObjectURL(blob), download: filename });
-    document.body.append(a); a.click(); a.remove();
-    setTimeout(function () { URL.revokeObjectURL(a.href); }, 60000);
-  }
-
-  function cardMenu(cfg) {
-    var out = {};
-    if (cfg.tiles) out.tiles = cfg.tiles;
-    if (cfg.hide) out.hide = cfg.hide;
-    return out;
-  }
-  function settings(sel, release) {
-    var d = diffFromPreset(addMode && card && card.preset || presetId);
-    var config = {
-      schema: 1, release: release,
-      preset: addMode && card ? card.preset : presetId,
-      add: d.add, remove: d.del,
-      background: addMode && card ? card.background || "default" : customBackground() ? "bird-theme" : "default",
-      menu: addMode && card ? card.menu || "list" : (shelfInfo() ? shelfInfo().id : "list"),
-      dtb: catalog.options.some(function (o) { return o.dtb === "hdmi-on" && sel.has(o.id); }) ? "hdmi-on" : "hdmi-off",
-      options: catalog.options.filter(function (o) { return sel.has(o.id); }).map(function (o) { return o.id; }),
-      packs: Array.from(packsFor(sel)).sort()
-    };
-    var color = addMode ? card.backgroundColor : bg.mode === "none" ? "none" : bg.mode === "color" ? bg.color : null;
-    if (color) config.backgroundColor = color;
-    return Object.assign(config, addMode && card ? cardMenu(card) : menuParts());
-  }
-  // ---------- The card image, joined from the parts of one build ----------
-  function getImage() {
-    return fetch("card/card.json").then(function (r) {
-      if (!r.ok) throw new Error();
-      return r.arrayBuffer();
-    }).then(function (buf) {
-      return crypto.subtle.digest("SHA-256", buf).then(function (h) {
-        if (hex(h) !== offer.download.sha256) throw new Error();
-        var plan = JSON.parse(new TextDecoder().decode(buf));
-        if (plan.name !== offer.download.release || !plan.tiles || !offer.choices.every(function (c) { return plan.packs[c.part]; }))
-          throw new Error();
-        return plan;
-      });
-    }).catch(function () { imageProblem = "The download isn't available right now. Reload to try again."; return null; });
-  }
-  function useImage(plan) {
-    image = plan;
-    if (!plan) return;
-    // Real sizes replace the estimates.
-    var sizes = { "": 0 };
-    plan.parts.forEach(function (p) { sizes[p.pack || ""] = (sizes[p.pack || ""] || 0) + p.bytes; });
-    catalog.sizes.base_download = sizes[""];
-    Object.keys(catalog.packs).forEach(function (p) { catalog.packs[p].download_bytes = sizes[p]; });
-    Object.keys(plan.apps || {}).forEach(function (id) { plan.apps[id].download = sizes["app:" + id]; });
-  }
-  // One part of the card. A dropped connection or a busy server gets two more
-  // tries, so a large download doesn't start over for one bad request.
-  function getPart(file, tries) {
-    return fetch("card/" + file).then(function (r) {
-      if (r.ok) return r.arrayBuffer();
-      var error = new Error(file + ": HTTP " + r.status);
-      error.final = r.status < 500 && r.status !== 429;
-      throw error;
-    }).catch(function (e) {
-      if (e.final || tries < 1) throw e;
-      return new Promise(function (ok) { setTimeout(ok, 1000 * (3 - tries)); })
-        .then(function () { return getPart(file, tries - 1); });
-    });
-  }
-  function keepOpen(e) { e.preventDefault(); e.returnValue = ""; }
-  function downloadImage() {
-    var parts = Array.from(packsFor(selected)), status = $("status"), progress = $("progress");
-    var apps = Object.keys(appsOffered()).filter(function (id) { return chosenApps.has(id); });
-    var texts = {
-      choices: birdPlans.choiceFile(Object.keys(image.packs), parts, menuParts().hide || []),
-      tiles: tiles.join(" ") + "\n"
-    };
-    if (image.apps) texts.list = birdCompose.apps(image, apps);
-    downloading = true;
-    updateDownload(true);
-    status.textContent = "Downloading…";
-    progress.value = 0;
-    progress.hidden = false;
-    // Closing the page would throw away everything fetched so far.
-    window.addEventListener("beforeunload", keepOpen);
-    return birdCompose.compose(image, parts.concat(apps.map(function (id) { return "app:" + id; })), texts,
-      function (file) { return getPart(file, 2); }, function (done, total) {
-      progress.value = done / total;
-      status.textContent = "Downloading… " + size(done) + " of " + size(total);
-    }).then(function (blob) {
-      save(blob, "birdOS-" + offer.version + ".img.gz");
-      status.textContent = "Saved your card image. Write it to a card as it is, without unpacking it.";
-    }, function (e) {
-      status.textContent = "Download failed: " + e.message + ". Try again.";
-    }).then(function () {
-      window.removeEventListener("beforeunload", keepOpen);
-      progress.hidden = true;
-      downloading = false;
-      updateDownload(true);
-    });
-  }
-  function showIncluded() {
-    if (!catalog.included) return;
-    function list(tried) {
-      return catalog.included.filter(function (o) { return offer.tried.includes(o.id) === tried; })
-        .map(function (o) { return o.name; }).join(", ") + ".";
-    }
-    $("included-tried").textContent = "Tried on a console: " + list(true);
-    $("included-untried").textContent = "In the system, but nobody has tried them on a console with this version: " + list(false);
-  }
-
-  function download() {
-    if (!offer.parts.zip && view() === "fresh") return updateDownload() && downloadImage();
-    if (sourceMode) {
-      try {
-        var plan = birdPlans.source(sourcePlan(), catalog);
-        save(new Blob([JSON.stringify(plan, null, 2) + "\n"], {type: "application/json"}), "bird-selection.json");
-        $("status").textContent = "Saved the recipe. This file cannot install or authorize an update.";
-      } catch (e) { $("status").textContent = e.message; }
-      return;
-    }
-    if (!updateDownload()) return;
-    var btn = $("download"), status = $("status");
-    var sel = new Set(selected), config = settings(sel, manifest ? manifest.release : null);
-    var fetchPacks = addMode ? newPacks(sel) : config.packs;
-    var entries = [];
-    entries.push({ name: "README.txt", data: readme(sel) });
-    entries.push({ name: "BIRD/bird-config.json", data: JSON.stringify(config, null, 1) + "\n" });
-    if (sel.has("rom-folders")) {
-      catalog.options.forEach(function (o) {
-        if (sel.has(o.id) && o.folder && !(owned && owned.has(o.id))) entries.push({ name: "BIRD-DATA/ROMS/" + o.folder + "/" });
-      });
-    }
-    if (sel.has("bios-guide")) {
-      var need = catalog.options.filter(function (o) { return sel.has(o.id) && o.bios.length; });
-      var text = need.length
-        ? "Put these files in this bios folder. birdOS can't include them.\n\n" + need.map(function (o) {
-            return o.name + ":\n" + o.bios.map(function (b) { return "  bios/" + b; }).join("\n");
-          }).join("\n\n") + "\n"
-        : "None of the systems you picked need BIOS files.\n";
-      entries.push({ name: "BIRD-DATA/ROMS/bios/README.txt", data: text });
-    }
-
-    var jobs = manifest ? fetchPacks : [];
-    var addon = addMode;
-    var suffix = addon ? "addon-" + addedOptions().map(function (o) { return o.id; }).join("-").slice(0, 60)
-                       : presetId + (config.add.length + config.remove.length ? "-custom" : "");
-    var i = 0;
-    var start = addon ? Promise.resolve() : Promise.all([themeEntries(), shelfEntries()])
-      .then(function (parts) { entries = entries.concat(parts[0], parts[1]); });
-    downloading = true;
-    btn.disabled = true;
-    function next() {
-      if (i >= jobs.length) return finish();
-      var p = jobs[i++], info = manifest.packs[p];
-      status.textContent = "Fetching " + p + " (" + i + " of " + jobs.length + ", " + size(info.bytes) + ")…";
-      return fetch("packs/" + info.file).then(function (r) {
-        if (!r.ok) throw new Error(p + ": HTTP " + r.status);
-        return r.arrayBuffer();
-      }).then(function (buf) {
-        return checkedEntry("BIRD-DATA/Bird/packs/" + info.file, buf, info)
-          .then(function (entry) { entries.push(entry); });
-      }).then(next);
-    }
-    function finish() {
-      status.textContent = "Building zip…";
-      var blob = makeZip(entries);
-      save(blob, "birdOS-" + (manifest ? manifest.release : "plan") + "-" + suffix + ".zip");
-      status.replaceChildren();
-      if (!manifest) {
-        status.textContent = "Saved your plan. Packs and the base image aren't published yet, so it has your choices, folders and BIOS list.";
-      } else {
-        status.append(document.createTextNode("Saved " + jobs.length + " checksum-checked pack(s). Not a signed installer. "));
-        if (manifest.base && !addon) status.append(document.createTextNode("Also get the base image: "),
-          el("a", { href: RELEASES + "/download/" + manifest.release + "/" + manifest.base.file },
-             manifest.base.file + " (" + size(manifest.base.bytes) + ")"));
-      }
-    }
-    return start.then(next).catch(function (e) {
-      status.textContent = "Download failed: " + e.message + ". Try again.";
-    }).finally(function () {
-      downloading = false;
-      if (sourceMode) renderSource(); else updateDownload(true);
-    });
-  }
-
-  // ---------- Menu style (cartridge shelf packs, configurator/build-shelves.py) ----------
-  var shelves = [], shelfId = "list", shelfShape = "";
-  function shelfTheme() { return shelves.find(function (x) { return x.id === shelfId; }) || null; }
-  // The pack to ship: the theme itself, or one of its variants (every system on one cartridge).
-  function shelfInfo() {
-    var t = shelfTheme();
-    if (!t || !shelfShape) return t;
-    var v = (t.variants || []).find(function (x) { return x.id === shelfShape; });
-    return v ? Object.assign({}, v, { id: t.id + "-" + v.id, licence: t.licence }) : t;
-  }
-  function initShelves() {
-    return fetch("shelves/index.json").then(function (r) { if (!r.ok) throw new Error(); return r.json(); }).then(function (idx) {
-      shelves = idx.shelves || [];
-      var modes = $("shelf-modes");
-      shelves.forEach(function (x) {
-        var label = el("label", {}, " " + x.name);
-        label.prepend(el("input", { type: "radio", name: "shelf", value: x.id }));
-        modes.append(label);
-      });
-      modes.addEventListener("change", function (e) {
-        needsMenu = false; shelfId = e.target.value; shelfShape = "";
-        showShelf();
-        if (catalog && !sourceMode && !addMode) updateDownload();
-      });
-      $("shelf-shapes").addEventListener("change", function (e) { shelfShape = e.target.value; showShelf(); });
-      $("shelf").hidden = addMode || sourceMode || !shelves.length;
-      showShelf();
-    }).catch(function () { shelves = []; $("shelf").hidden = true; });
-  }
-  function showShelf() {
-    var info = shelfInfo(), theme = shelfTheme(), img = $("shelf-preview"), shapes = $("shelf-shapes");
-    shapes.replaceChildren();
-    var variants = theme && theme.variants || [];
-    shapes.hidden = !variants.length;
-    [{ id: "", label: "each system on its own cartridge" }].concat(variants).forEach(function (v) {
-      var input = el("input", { type: "radio", name: "shelf-shape", value: v.id });
-      input.checked = v.id === shelfShape;
-      var label = el("label", {}, " " + v.label.charAt(0).toUpperCase() + v.label.slice(1));
-      label.prepend(input);
-      shapes.append(label);
-    });
-    img.hidden = !info;
-    if (!info) { $("shelf-note").textContent = "Games, systems, favorites and media as a list."; return; }
-    img.src = "shelves/" + info.preview;
-    $("shelf-note").textContent = "Its own menu: the device starts on a shelf of cartridges. L and R switch between Favorites and each system, " +
-      "left and right pick a game, Start opens Settings. Games only for now: Listen, Read and Watch are not in this style yet. " +
-      "One file on the card (" + size(info.bytes) + "). Licence: " + info.licence + ". " + shelfPerf(info.perf);
-  }
-  // Each theme says what it costs (dani, 2026-12-14): boot, memory, speed.
-  function shelfPerf(perf) {
-    if (!perf) return "";
-    var boot = perf.early_image
-      ? "Cartridges are the very first frame: the startup image grows by " + size(perf.gzip_bytes) + " compressed. "
-      : "Too big for the startup image (" + size(perf.gzip_bytes) + " compressed), so the cartridges appear once the card is read, about half a second after the first frame. ";
-    var d = perf.device;
-    if (!d) return boot + "Speed on the device: not measured yet.";
-    var parts = [];
-    if (d.boot_usable_ms) parts.push("usable " + d.boot_usable_ms + " ms after power-on" +
-      (d.default_boot_usable_ms ? " (list menu: " + d.default_boot_usable_ms + " ms)" : ""));
-    if (d.pss_mb) parts.push(d.pss_mb + " MB memory" + (d.default_pss_mb ? " (list menu: " + d.default_pss_mb + " MB)" : ""));
-    if (d.move_ms) parts.push(d.move_ms + " ms per move");
-    if (d.shelf_switch_ms) parts.push(d.shelf_switch_ms + " ms to switch shelves");
-    return boot + "Measured on the RG34XX-SP" + (d.measured ? " on " + d.measured : "") +
-      (d.release ? " (" + d.release + ")" : "") + ": " + parts.join(", ") + ".";
-  }
-  function shelfEntries() {
-    var info = shelfInfo();
-    if (addMode || !info) return Promise.resolve([]);
-    return fetch("shelves/" + info.file).then(function (r) {
-      if (!r.ok) throw new Error(info.id + ": HTTP " + r.status);
-      return r.arrayBuffer();
-    }).then(function (buf) {
-      return checkedEntry("BIRD-DATA/Bird/themes/cart.birdtheme", buf, info)
-        .then(function (entry) { return [entry]; });
-    });
-  }
-
-  // ---------- Start ----------
-  var shelfReady = null;
-  $("mode-new").addEventListener("click", function () { if (catalog && view() !== "fresh") setView("fresh"); });
-  $("mode-add").addEventListener("click", function () { if (catalog && !addMode) setView("addon"); });
-  $("mode-source").addEventListener("click", function () { if (catalog && !sourceMode) setView("source"); });
-  $("addon-pick").addEventListener("click", function () { $("addon-file").click(); });
-  $("open-plan").addEventListener("click", function () { $("plan-file").click(); });
-  $("save-settings").addEventListener("click", function () {
-    var plan = birdPlans.card(settings(selected, null), catalog);
-    save(new Blob([JSON.stringify(plan, null, 2) + "\n"], {type:"application/json"}), "bird-config.json");
-    $("plan-status").textContent = "Saved choices only, not a card inventory. Keep any custom picture separately.";
-  });
-  [$("addon-file"), $("plan-file")].forEach(function (input) {
-    input.addEventListener("change", function () { readSettings(input); });
-  });
-  $("edit-card").addEventListener("click", function () {
-    var combined = new Set(selected);
-    setView("fresh");
-    try { restore(card); selected = combined; render(); }
-    catch (e) { $("plan-status").textContent = e.message; }
-  });
-  $("reset-plan").addEventListener("click", function () { restore(original[view()]); });
-  $("omit-untested").addEventListener("click", function () {
-    catalog.options.forEach(function (o) { if (o.status === "untested") closureRemove(o.id); });
-    $("changes").textContent = "Left out untested choices and anything that needed them.";
-    render();
-  });
-  $("menu-usual").addEventListener("click", function () { tiles = catalog.menu.tiles.slice(); render(); });
-  $("languages").addEventListener("change", function () {
-    if (document.querySelector("input[name=languages]:checked").value === "all") languages = "all";
-    else {
-      var tags = new Set(["en"]);
-      $("language-choices").querySelectorAll("input:checked").forEach(function (cb) { tags.add(cb.value); });
-      languages = Array.from(tags).sort().join(",");
-    }
-    renderSource();
-  });
-  $("download").addEventListener("click", download);
-  $("share").addEventListener("click", function () {
-    var b = $("share");
-    (navigator.clipboard ? navigator.clipboard.writeText(shareURL()) : Promise.reject())
-      .then(function () { b.textContent = "Copied"; }, function () { b.textContent = "Copy the address bar"; })
-      .then(function () { setTimeout(function () { b.textContent = "Copy link"; }, 1800); });
-  });
-  // Feedback links: GitHub issue forms prefill fields by id from the query string.
-  function shareURL() { return location.origin + location.pathname + location.hash; }
-  function feedbackUrl(template) {
-    var q = new URLSearchParams({ template: template, config: shareURL() });
-    if (offer && offer.download && template !== "theme-request.yml" && template !== "feedback.yml") q.set("release", offer.version);
-    if (template === "feedback.yml" || sourceMode || addMode || original.fresh) q.delete("config");
-    return "https://github.com/" + REPO + "/issues/new?" + q.toString();
-  }
-  document.querySelectorAll("a.fb").forEach(function (a) {
-    function update() { a.href = feedbackUrl(a.dataset.template); }
-    a.addEventListener("click", update); a.addEventListener("focus", update); a.addEventListener("mouseenter", update);
-    a.target = "_blank"; a.rel = "noopener";
-  });
-  window.addEventListener("hashchange", function () { if (catalog) fromHash(); });
-
-  function checkManifest(m) {
-    function digestAndSize(info) {
-      return info && typeof info.sha256 === "string" && /^[a-f0-9]{64}$/.test(info.sha256) &&
-        Number.isSafeInteger(info.bytes) && info.bytes > 0;
-    }
-    if (!m || m.schema !== 1 || !birdPlans.validRelease(m.release) ||
-        !m.packs || typeof m.packs !== "object" || Array.isArray(m.packs) ||
-        (m.base && (!digestAndSize(m.base) || !birdPlans.validRelease(m.base.file)))) return false;
-    return Object.entries(m.packs).every(function (entry) {
-      var p = entry[0], info = entry[1];
-      return /^[a-z0-9-]+$/.test(p) && digestAndSize(info) && info.file === p + ".birdpack" &&
-        info.bytes < 100000000 && (info.expanded_bytes === undefined ||
-          Number.isSafeInteger(info.expanded_bytes) && info.expanded_bytes >= 0);
-    });
-  }
-  function getManifest() {
-    return fetch("packs/packs-manifest.json").then(function (r) {
-      if (r.status === 404) return null;
-      if (!r.ok) throw new Error();
-      return r.json().then(function (m) { if (!checkManifest(m)) throw new Error(); return m; });
-    }).catch(function () { missingManifest = "Pack information unavailable. Plans only."; return null; });
-  }
-  fetch("catalog.json").then(function (r) { return r.json(); }).then(function (c) {
-    if (!window.birdPlans || c.schema !== 1 || !c.source || c.source.schema !== "bird-selection-v1" || !c.offer)
-      throw new Error("Incomplete catalog");
-    offer = c.offer;
-    showOffer();
-    return Promise.all([birdPlans.offered(c), offer.download && offer.parts.zip ? getManifest() : null,
-      offer.download && !offer.parts.zip ? getImage() : null]);
-  }).then(function (values) {
-    var c = values[0];
-    catalog = c;
-    manifest = values[1];
-    useImage(values[2]);
-    showIncluded();
-    var order = {}; c.groups.forEach(function (g, n) { order[g.id] = n; });
-    c.options.sort(function (a, b) { return order[a.group] - order[b.group]; });
-    c.options.forEach(function (o) { byId[o.id] = o; });
-    if (manifest)
-      $("card-note").append(document.createTextNode(" Packs: " + manifest.release + ". Checksums do not authorize installation."));
-    selected = new Set(catalog.presets.find(function (p) { return p.id === "standard"; }).options);
-    drafts.source = new Set(catalog.presets.find(function (p) { return p.id === "ultra-minimal"; })
-      .options.filter(function (id) { return catalog.source.options.includes(id); }));
-    $("modes").hidden = !offer.parts.add && !offer.parts.source;
-    $("mode-add").hidden = !offer.parts.add;
-    $("mode-source").hidden = !offer.parts.source;
-    if (offer.parts.background) initBackground();
-    if (offer.parts.styles) shelfReady = initShelves();
-    var link = location.hash || location.pathname + location.search;
-    setMenu({});
-    setView("fresh"); // sets up the page, then the link decides
-    history.replaceState(null, "", link);
-    fromHash();
-  }).catch(function () {
-    catalog = null;
-    $("download").disabled = $("restore").hidden = true;
-    $("groups").hidden = false;
-    $("groups").replaceChildren(el("p", { "class": "meta" }, "Couldn't load the option list. Reload to try again."));
-  });
-})();
-</script>
+<script src="menu.js"></script>
+<script src="live.js"></script>
+<script src="screen.js"></script>
+<script src="build.js"></script>
+<script src="app.js"></script>
 </body>
 </html>

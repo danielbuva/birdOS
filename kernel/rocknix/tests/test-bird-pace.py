@@ -35,8 +35,10 @@ assert "         || !bird_pace.period" in added
 # asked for after, in that order.
 order = [added.index(l) for l in (
     "   if ((gate = bird_pace_gate(&bird_pace)) > bird_pace_now())",
-    "   queued                = bird_pace_now();",
-    "      int64_t ready = bird_pace_finished(fence);")]
+    "   if ((drm->waiting_for_flip = gfx_ctx_drm_queue_flip(drm)))",
+    "      bird_pace_job    = bird_pace_queued(drm->next_bo);",
+    "      bird_pace_sent(&bird_pace);",
+    "   if (ahead && gbm_surface_has_free_buffers(drm->gbm_surface))")]
 assert order == sorted(order)
 
 HARNESS = r"""
@@ -126,8 +128,20 @@ static bool loop(void)
 {
    bool own;
    slept = 0;
+   static int64_t handed;
    own = bird_pace_frame(&video, &settings);
    int64_t ready = clock_ns + 3 * MS, flip = bird_pace.flip + bird_pace.period;
+   if (bird_pace.ahead)
+   {
+      clock_ns = flip > ready ? flip : ready;
+      bird_pace_flip(&bird_pace, clock_ns);
+      bird_pace_shown(&bird_pace, handed);
+      flip += bird_pace.period;
+   }
+   handed = ready;
+   bird_pace_sent(&bird_pace);
+   if (settings.uints.video_max_swapchain_images > 3 && bird_pace_ahead(&bird_pace))
+      return own;
    clock_ns = flip > ready ? flip : ready;
    bird_pace_flip(&bird_pace, clock_ns);
    bird_pace_shown(&bird_pace, ready);
@@ -177,6 +191,20 @@ int main(void)
    video.threaded = true; CHECK(!loop()); video.threaded = false;
    settings.uints.video_max_swapchain_images = 3; CHECK(!loop());
    settings.uints.video_max_swapchain_images = 2;
+   /* Four images: a spare picture at first, none once the frames are quick,
+    * and no later read without automatic delay. */
+   settings.uints.video_max_swapchain_images = 4;
+   settings.uints.video_frame_delay = 0;
+   settings.bools.video_frame_delay_auto = false;
+   bird_pace_start(&bird_pace, 1000000LL * 813 * 533 / 26000, 1);
+   bird_pace_flip(&bird_pace, clock_ns);
+   CHECK(loop() && loop() && bird_pace.delay == -bird_pace.period && bird_pace_ahead(&bird_pace));
+   for (int i = 0; i < 600; i++) CHECK(loop() && bird_pace.delay <= 0 && !video.frame_delay_effective);
+   CHECK(bird_pace.delay == 0 && !bird_pace_ahead(&bird_pace));
+   settings.bools.video_frame_delay_auto = true;
+   for (int i = 0; i < 600; i++) CHECK(loop());
+   CHECK(bird_pace.delay > 11 * MS && bird_pace.late == 0);
+   menu.flags = MENU_ST_FLAG_ALIVE; CHECK(loop() && !slept && bird_pace_ahead(&bird_pace)); menu.flags = 0;
    bird_pace.period = 0; CHECK(!bird_pace_frame(&video, &settings));
    puts("ok");
    return 0;

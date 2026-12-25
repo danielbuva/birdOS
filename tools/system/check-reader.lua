@@ -63,6 +63,146 @@ if os.getenv("BIRD_READER_CACHE") then
     print("Reader cache ownership and reopen passed")
     return
 end
+-- What the reader keeps about a book is data. It can arrive with somebody
+-- else's book, so nothing in it may run. KO_HOME must be empty.
+if os.getenv("BIRD_READER_DATA") then
+    local lfs = require("libs/libkoreader-lfs")
+    local ffiutil = require("ffi/util")
+    local home = assert(os.getenv("KO_HOME"))
+    local books = home .. "/books"
+    assert(lfs.mkdir(books) and lfs.mkdir(books .. "/a.sdr"))
+    G_defaults = require("luadefaults"):open()
+    local LuaSettings = require("luasettings")
+    G_reader_settings = LuaSettings:open(home .. "/settings.reader.lua")
+    local DocSettings = require("docsettings")
+    local function put(path, text)
+        local f = assert(io.open(path, "wb"))
+        assert(f:write(text))
+        assert(f:close())
+        return path
+    end
+    local book = put(books .. "/a.epub", "book")
+    local notes = books .. "/a.sdr/metadata.epub.lua"
+    local custom = books .. "/a.sdr/custom_metadata.lua"
+
+    -- A position written by the reader comes back, also from its backup and
+    -- from files made by other versions.
+    local saved = DocSettings:open(book)
+    saved:saveSetting("last_xpointer", "/body/p[3]/text().7")
+    saved:saveSetting("percent_finished", 0.25)
+    saved:saveSetting("annotations", {{text="a \"quote\"\nand é", page=-3, on=true}})
+    assert(saved:flush())
+    local function same()
+        local again = DocSettings:open(book)
+        assert(again:readSetting("last_xpointer") == "/body/p[3]/text().7")
+        assert(again:readSetting("percent_finished") == 0.25)
+        local note = again:readSetting("annotations")[1]
+        assert(note.text == "a \"quote\"\nand é" and note.page == -3 and note.on == true)
+    end
+    same()
+    assert(os.rename(notes, notes .. ".old"))
+    same()
+    assert(os.rename(notes .. ".old", notes))
+    local f = assert(io.open(notes, "rb"))
+    local text = f:read("*a")
+    f:close()
+    put(notes, "-- we can read Lua syntax here!\n" .. text)
+    same()
+    put(notes, "\239\187\191" .. text)
+    same()
+
+    -- Each of these is refused and leaves no trace.
+    local refused = {
+        "_G.bird_ran = true return {a=1}",
+        "return {a=1, b=function() end}",
+        "local t = {a=1} function t.b() end return t",
+        "return {a=os.time()}",
+        "return {a=require('ffi')}",
+        "return 'text'",
+        string.dump(function() bird_ran = true return {a=1} end),
+        string.dump(function() return {a=1} end),
+    }
+    local function clean(data, what)
+        assert(rawget(_G, "bird_ran") == nil, "ran: " .. what)
+        assert(data.a == nil and data.b == nil, "accepted: " .. what)
+    end
+    for i, code in ipairs(refused) do
+        for _, path in ipairs({notes, notes .. ".old", books .. "/a.sdr/a.epub.lua",
+                               book .. ".kpdfview.lua"}) do
+            os.remove(notes)
+            put(path, code)
+            clean(DocSettings:open(book).data, i .. " " .. path)
+            os.remove(path)
+        end
+        put(custom, code)
+        clean(DocSettings.openSettingsFile(custom).data, i .. " custom")
+        os.remove(custom)
+        local plain = put(home .. "/plain.lua", code)
+        clean(LuaSettings:open(plain).data, i .. " settings")
+        put(plain .. ".old", code)
+        clean(LuaSettings:open(plain).data, i .. " settings backup")
+        os.remove(plain)
+        os.remove(plain .. ".old")
+    end
+
+    -- A name set by a file stays in that file.
+    put(notes, "bird_ran = true return {c=1}")
+    local kept = DocSettings:open(book).data
+    clean(kept, "a name")
+    assert(kept.c == 1)
+
+    -- Forgetting a book clears its page cache and no other file.
+    local cache = home .. "/cache/cr3cache"
+    assert(lfs.mkdir(cache))
+    local function forget(path)
+        put(notes, string.format("return {a=1, cache_file_path=%q}", path))
+        DocSettings.updateLocation(book)
+        assert(not lfs.attributes(notes))
+        lfs.mkdir(books .. "/a.sdr")
+    end
+    local page = put(cache .. "/a.epub.1.cr3", "page")
+    forget(page)
+    assert(not lfs.attributes(page))
+    local other = put(books .. "/other", "keep")
+    forget(other)
+    forget(cache .. "/../../books/other")
+    assert(lfs.attributes(other))
+
+    -- A dictionary may bring a function that tidies its text, and only that.
+    local tidy = put(home .. "/dict.lua", [[
+        local n = 0
+        return function(html)
+            n = n + 1
+            return (html:gsub("<hr>", string.format("<hr/>%d", n)))
+        end]])
+    assert(LuaSettings.readTextFunction(tidy)("a<hr>", "/") == "a<hr/>1")
+    put(tidy, "bird_ran = true return function(s) string.gsub = nil return tostring(os or io or require or _G or getmetatable) end")
+    assert(LuaSettings.readTextFunction(tidy)("") == "nil" and string.gsub)
+    assert(rawget(_G, "bird_ran") == nil)
+    put(tidy, string.dump(function() return tostring end))
+    assert(not LuaSettings.readTextFunction(tidy))
+
+    -- Plugins' own starting values are part of the reader and may be compiled.
+    -- A card can hold an untouched copy of them, which is made again as data.
+    local settings = require("datastorage"):getSettingsDir()
+    package.loaded.device = setmetatable({}, {__index=function()
+        return function() return false end
+    end})
+    for _, name in ipairs({"gestures", "hotkeys"}) do
+        local defaults = "plugins/" .. name .. ".koplugin/defaults.lua"
+        local copy = settings .. "/" .. name .. ".lua"
+        ffiutil.copyFile(defaults, copy)
+        local opened = LuaSettings:openWithDefaults(copy, defaults)
+        local expected = dofile(defaults)
+        assert(next(expected))
+        for mode in pairs(expected) do assert(type(opened.data[mode]) == "table") end
+        for mode in pairs(expected) do assert(type(LuaSettings:open(copy).data[mode]) == "table") end
+        put(copy, "return {mine=true}")
+        assert(LuaSettings:openWithDefaults(copy, defaults).data.mine)
+    end
+    print("Reader data is read as data")
+    return
+end
 if os.getenv("BIRD_READER_INPUT") then
     local gettext = require("gettext")
     local language = require("ui/language")

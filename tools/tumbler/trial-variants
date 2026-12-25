@@ -1,0 +1,2 @@
+# Every press cuts straight to its end, no turn.
+cuts -DTTURN_MS=0U

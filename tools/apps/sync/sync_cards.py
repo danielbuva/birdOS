@@ -92,7 +92,7 @@ class Disc:
         head = file.read(24)
         if head[:4] == b"CISO":
             _, _, size, self.block, version, self.shift = struct.unpack("<4sIQIBBxx", head)
-            check(version < 2 and 512 <= self.block <= 1 << 20, "this kind of CSO is not read")
+            check(version < 2 and self.shift <= 16 and 512 <= self.block <= 1 << 20, "this kind of CSO is not read")
             self.index = 24
 
     def read(self, at, size):
@@ -104,8 +104,10 @@ class Disc:
             self.file.seek(self.index + 4*block)
             here, after = struct.unpack("<II", self.file.read(8))
             start = (here & 0x7fffffff) << self.shift
+            packed = ((after & 0x7fffffff) << self.shift) - start
+            check(0 <= packed <= 2*self.block + (1 << self.shift), "the CSO is damaged")
             self.file.seek(start)
-            data = self.file.read(((after & 0x7fffffff) << self.shift) - start)
+            data = self.file.read(packed)
             out += data[:self.block] if here >> 31 else zlib.decompressobj(-15).decompress(data, self.block)
         return out[at % self.block:][:size]
 
@@ -117,6 +119,7 @@ def disc_id(path):
             if file.read(4) == b"\0PBP":
                 file.seek(8)
                 start, end = struct.unpack("<II", file.read(8))
+                check(start <= end, "the PBP is damaged")
                 file.seek(start)
                 name = sfo(file.read(min(end - start, 1 << 16))).get("DISC_ID", "")
             else:

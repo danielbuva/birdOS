@@ -1,0 +1,260 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// A theme the person converted, in the start and in the menu after a game. By hand from
+/// supervisor.sh (load_early_launcher, early_menu_stopped, leave_own_theme, menu_crashed)
+/// and themes.py (leave). Every order of a menu that works, crashes or hangs, a supervisor
+/// that crashes, a game chosen early, a card that refuses the change, and cuts of the power.
+namespace sm
+
+/// What the theme does. Bad ones passed the trial and still fail.
+@derive(Eq, Ord, Hash, Copy)
+pub enum Kind { Good, Crashes, NeverDraws, LaterCrashes }
+
+/// The start's menu: it ends with an action, or without one.
+@derive(Eq, Ord, Hash, Copy)
+pub enum Em { Off, Loads, Drawn, Ended }
+
+/// The supervisor: Judge is early_menu_stopped, Leave is `themes.py failed`.
+@derive(Eq, Ord, Hash, Copy)
+pub enum Sh { Off, Down, Up, Wait, Judge, Leave, Act, Game, Later, LeaveLater }
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct Th {
+    pub kind: Kind,
+    /// The selector names the theme's start.
+    pub own: bool,
+    /// This start was made with it.
+    pub shown: bool,
+    pub menu: Em,
+    pub action: bool,
+    pub judged: bool,
+    pub logged: bool,
+    pub sh: Sh,
+    /// The later menu is the theme's too.
+    pub later_own: bool,
+    pub faults: u8,
+    /// Starts in which the theme failed, was seen to and nothing else went wrong.
+    pub failed: u8,
+    pub troubled: bool,
+    pub starts: u8,
+    pub bad: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Ta { On, Draw, Fails, Choose, Next, Refused, LaterFails, LaterLeaves, Crash, Cut }
+
+@derive(Copy)
+pub struct ThemeRules {
+    /// The start's menu is judged once in each start (1e8372f8).
+    pub once: bool = true,
+    /// Until then the boot in the log said it, which is written once a menu is up.
+    pub by_log: bool = false,
+    /// Every row leaves its action (46543cc0).
+    pub acts: bool = true,
+    /// A failure takes the theme out of the start.
+    pub leaves: bool = true,
+    /// Supervisor crashes, power cuts and a card that refuses, together.
+    pub troubles: u8 = 3u8,
+}
+
+fn dropped(s: Th) -> Th {
+    let t = s
+    if s.own && s.kind == Kind.Good { t.bad = 1u8 }
+    t.own = false
+    t
+}
+
+fn turned_off(s: Th) -> Th {
+    let t = s
+    if s.failed != 0u8 && s.own && !s.troubled { t.bad = 2u8 }
+    t.failed = 0u8
+    t.troubled = false
+    t.shown = false
+    t.menu = Em.Off
+    t.action = false
+    t.judged = false
+    t.logged = false
+    t.later_own = false
+    t.sh = Sh.Off
+    t
+}
+
+fn then_next(m: ThemeRules, s: Th) -> Option<Th> {
+    let t = s
+    match (s.sh) {
+        Sh.Down => { t.sh = Sh.Up },
+        Sh.Up => { t.sh = Sh.Wait },
+        Sh.Wait => {
+            // It waits for the menu's end. One that does not draw is stopped after 20 s.
+            if s.menu == Em.Drawn { return Option.None }
+            if s.menu == Em.Loads {
+                if s.kind != Kind.NeverDraws || !s.shown { return Option.None }
+                t.menu = Em.Ended
+                t.failed = 1u8
+            }
+            t.sh = Sh.Judge
+        },
+        Sh.Judge => {
+            let skip = if m.by_log { s.logged } else { s.judged && m.once }
+            t.judged = true
+            t.sh = if skip || s.action || !s.own || !m.leaves { Sh.Act } else { Sh.Leave }
+        },
+        Sh.Leave => {
+            t = dropped(s)
+            t.sh = Sh.Act
+        },
+        Sh.Act => {
+            t.action = false
+            t.sh = if s.action { Sh.Game } else { Sh.Later }
+        },
+        Sh.Game => {
+            // Back from it: the theme's own later program draws the menu now.
+            t.sh = Sh.Later
+            t.later_own = s.shown && s.own
+        },
+        Sh.LeaveLater => {
+            t = dropped(s)
+            t.later_own = false
+            t.sh = Sh.Later
+        },
+        _ => { return Option.None },
+    }
+    if t.sh == Sh.Later && !(s.sh == Sh.LeaveLater) { t.logged = true }
+    Option.Some { value: t }
+}
+
+impl verify.Named<Ta> for ThemeRules {
+    fn action_name(_m: Self, a: Ta) -> str {
+        match (a) {
+            Ta.On => "the handheld is started",
+            Ta.Draw => "the start's menu draws",
+            Ta.Fails => "the theme stops the start's menu",
+            Ta.Choose => "something is chosen in the start's menu",
+            Ta.Next => "the supervisor's next step",
+            Ta.Refused => "the card refuses the change",
+            Ta.LaterFails => "the theme stops the menu after a game",
+            Ta.LaterLeaves => "a game is chosen in the later menu",
+            Ta.Crash => "the supervisor crashes",
+            Ta.Cut => "power off, or a cut",
+        }
+    }
+}
+
+impl verify.Model<Th, Ta> for ThemeRules {
+    fn init(_m: Self, mut out: Vec<Th>) {
+        let kinds = [Kind.Good, Kind.Crashes, Kind.NeverDraws, Kind.LaterCrashes]
+        for i in 0..kinds.len() {
+            out.push(Th { kind: kinds[i], own: true, shown: false, menu: Em.Off, action: false, judged: false, logged: false,
+                sh: Sh.Off, later_own: false, faults: 0u8, failed: 0u8, troubled: false, starts: 0u8, bad: 0u8 })
+        }
+    }
+
+    fn actions(m: Self, s: Th, mut out: Vec<Ta>) {
+        if s.bad != 0u8 { return }
+        if s.sh == Sh.Off {
+            if s.starts < 3u8 { out.push(Ta.On) }
+            return
+        }
+        let bad_early = s.shown && (s.kind == Kind.Crashes || s.kind == Kind.NeverDraws)
+        if s.menu == Em.Loads && !(s.shown && s.kind == Kind.NeverDraws) { out.push(Ta.Draw) }
+        if s.menu == Em.Drawn {
+            out.push(Ta.Choose)
+        }
+        if bad_early && s.kind == Kind.Crashes && (s.menu == Em.Loads || s.menu == Em.Drawn) { out.push(Ta.Fails) }
+        if then_next(m, s) is Option.Some { .. } { out.push(Ta.Next) }
+        if s.sh == Sh.Later {
+            if s.later_own && s.kind == Kind.LaterCrashes { out.push(Ta.LaterFails) }
+            out.push(Ta.LaterLeaves)
+        }
+        if s.faults < m.troubles {
+            if s.sh == Sh.Leave || s.sh == Sh.LeaveLater { out.push(Ta.Refused) }
+            if s.sh != Sh.Down { out.push(Ta.Crash) }
+        }
+        out.push(Ta.Cut)
+    }
+
+    fn step(m: Self, s: Th, a: Ta) -> Option<Th> {
+        let t = s
+        match (a) {
+            Ta.On => {
+                t.starts = s.starts + 1u8
+                t.shown = s.own
+                t.menu = Em.Loads
+                t.sh = Sh.Down
+            },
+            Ta.Draw => { t.menu = Em.Drawn },
+            Ta.Fails => {
+                t.menu = Em.Ended
+                t.failed = 1u8
+            },
+            Ta.Choose => {
+                t.menu = Em.Ended
+                t.action = m.acts
+            },
+            Ta.Next => { return then_next(m, s) },
+            Ta.Refused => {
+                t.faults = s.faults + 1u8
+                t.troubled = true
+                if s.sh == Sh.LeaveLater { t.later_own = false }
+                t.sh = if s.sh == Sh.LeaveLater { Sh.Later } else { Sh.Act }
+            },
+            Ta.LaterFails => {
+                t.failed = 1u8
+                t.sh = if m.leaves { Sh.LeaveLater } else { Sh.Later }
+                if !m.leaves { t.later_own = false }
+            },
+            Ta.LaterLeaves => { t.sh = Sh.Game },
+            Ta.Crash => {
+                t.faults = s.faults + 1u8
+                t.troubled = true
+                t.sh = Sh.Down
+                t.later_own = false
+            },
+            Ta.Cut => {
+                // Off before the supervisor has come to it: the next start sees the theme fail again.
+                let seen = s.sh == Sh.Later || s.sh == Sh.Game
+                if !seen { t.troubled = true }
+                return Option.Some { value: turned_off(t) }
+            },
+        }
+        Option.Some { value: t }
+    }
+
+    fn check(m: Self, s: Th, mut broken: Vec<verify.FailureId>) {
+        if s.bad == 1u8 { broken.push(verify.FailureId.invariant("healthy", verify.FailureKind.Custom("a theme that works was dropped"))) }
+        if s.bad == 2u8 { broken.push(verify.FailureId.invariant("again", verify.FailureKind.Custom("a theme that failed is still in the start"))) }
+        // Only a menu that waits for the person may stand still.
+        let out = Vec<Ta>.new()
+        verify.Model.actions(m, s, mut out)
+        let waits = s.sh == Sh.Off || s.sh == Sh.Later || s.menu == Em.Loads || s.menu == Em.Drawn
+        if s.bad == 0u8 && !waits && !(then_next(m, s) is Option.Some { .. }) {
+            broken.push(verify.FailureId.invariant("stuck", verify.FailureKind.Custom("no menu comes back")))
+        }
+    }
+}
+
+pub fn theme_holds(m: ThemeRules, name: str) -> bool needs { std.test.Asserts } {
+    let sp = verify.spec<ThemeRules, Th, Ta>(m)
+    match (sp.try_explore(.{ name: name.clone(), deadlock: false }).verdict.clone()) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, .. } { let _x = dbg("${name}: PROVED states=${states}") }
+            true
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(m, steps[i])}") }
+            }
+            false
+        },
+        _ => {
+            assert false
+            false
+        },
+    }
+}
+
+test "own theme: a good one stays, a bad one goes, a menu comes back" { assert theme_holds(.{}, "own theme") }
+test "own theme planted: judged by the boot in the log" { assert !theme_holds(.{ by_log: true }, "theme by log") }
+test "own theme planted: judged by every supervisor" { assert !theme_holds(.{ once: false }, "theme judged twice") }
+test "own theme planted: a row that leaves no action" { assert !theme_holds(.{ acts: false }, "theme no action") }
+test "own theme planted: a failure changes nothing" { assert !theme_holds(.{ leaves: false }, "theme stays") }

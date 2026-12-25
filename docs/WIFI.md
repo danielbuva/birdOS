@@ -27,7 +27,8 @@ Wi-Fi stays in the configurator's `hidden` list
    password, START joins. B on an empty password goes back to the list.
 3. "Connected to ..." and A to finish, or "Couldn't connect to ... Check the
    password, or move closer to the router", where A brings the keyboard back with the
-   password still typed.
+   password still typed. A network that was never seen in the 15 s before the join says
+   "Can't see ..." instead, and a radio that isn't there says "Wi-Fi didn't start".
 4. X opens MORE: "Join a hidden network", which asks for its exact name and then its password
    (empty for an open one), and the saved networks, where A asks once and then forgets one.
    In source since 2026-12-23, host-tested, on no unit.
@@ -76,16 +77,55 @@ loading the profile otherwise starts a connection that our `up` cancels. On C
 passwords were refused without the router being asked, until the stack
 restarted. NetworkManager reports that and a wrong password with the same
 words, so the screen can't tell them apart. A failure within 4 s never reached
-the password check, so the script tries again, three times at most. WPA3-only networks use SAE;
-WPA2/WPA3 transition networks use WPA-PSK.
+the password check, so the script tries again, three times at most. The profile
+says `wpa-psk` for WPA3-only networks too: NetworkManager's IWD backend failed a
+`sae` profile before a frame was sent, while IWD uses SAE by itself where the
+network asks for it. IWD takes no passphrase under 8 characters, for WPA3 either.
 
 A hidden network is the same join with `hidden` as a last word. The profile then says `hidden=true`, and NetworkManager
-(source of 1.46) asks IWD with `ConnectHiddenNetwork`, also when it connects by itself after a restart. IWD has to have
-looked around once, so the join waits up to about 7 s for any network to be listed.
+asks IWD with `ConnectHiddenNetwork`. IWD has to have looked around once, so the join waits up to about 7 s for any
+network to be listed. NetworkManager also copies each loaded profile into IWD's store, and then takes the hidden network
+for one IWD knows but hasn't seen and gives up at once, so the script removes that copy before joining. A hidden network
+probably doesn't reconnect by itself for PortMaster: NetworkManager's IWD backend connects by itself only to networks in
+its list (read in its 1.52 source, not tried).
 
 `wifi-saved` reads the names out of `bird-wifi-*` profiles and starts nothing. `wifi-forget SSID_HEX` removes those of one
 name and IWD's copies of its password. It talks to NetworkManager only when the stack is up. Profiles that something
 else wrote are not listed and not touched. `wifi-join`, `wifi-saved` and `wifi-forget` run only on a press.
+
+## A radio that didn't answer at start
+
+Linux asks the soldered-in radio for itself once, while it starts. If that one
+try goes unanswered, `dmesg` says `mmc2: Failed to initialize a non-removable
+card`, there is no `/sys/bus/sdio/devices/mmc2:0001:1`, and nothing asks again
+until the next start: a host marked `non-removable` is scanned once
+(`drivers/mmc/core/core.c`, `mmc_rescan`, Linux 7.0.11). Our deferred power-up
+keeps the same delays and the same single try, so it does not prevent this. The
+failed try also switches off `vcc-wifi`, which nothing else claims, so
+Bluetooth has no chip either (read from the source and device tree, not seen).
+Never seen on A, B or C. [muOS met it](https://github.com/MustardOS/internal/commit/31453974)
+(Aleksei Reuk) on its own kernel and power cycles the chip; we took the idea,
+no code.
+
+The recovery is `recover_wifi_chip` in `bird-network.sh`: it binds the radio's
+controller (`4021000.mmc`, which has nothing else on it) to its driver again,
+which runs the power sequence and the scan again. It runs when a person asks
+for Wi-Fi (the screen or PortMaster) and, as `bird-network.sh chip`, before
+`bird-bluetooth` loads its driver. Nothing runs at start for it, and with the
+chip there it is a test of two paths. One try for each request. Each time it
+runs, a line goes to `/storage/bird-data/Bird/log/wifi-chip.log`, so that file
+existing is how we know the fault happens. A unit whose Wi-Fi nobody uses
+writes nothing.
+
+A radio that is there but whose driver did not bind (a firmware download that
+timed out, seen once) is the other case, `retry_wifi_driver`, and unchanged.
+
+Tried in QEMU's Orange Pi PC (32-bit, the same `sunxi-mmc` driver from 7.0.11
+with our transform, `non-removable`, `mmc-pwrseq-simple`, the slot empty at
+start): the card put in later stayed unseen until `bird-network.sh chip`, then
+appeared as `mmc2` again, and a second call did nothing. QEMU has no SDIO card,
+so an SD card stood in for the radio. The host test covers the script. Owed on
+a handheld: [B41](HANDHELD_CHECKS.md#3-on-b-speed-and-power).
 
 ## Against the priorities
 
@@ -115,6 +155,14 @@ else wrote are not listed and not touched. `wifi-join`, `wifi-saved` and `wifi-f
 - **Correctness and data.** The password never appears in argv, the log or
   any file but the 0600 profile. The log says what happened, never which
   network. A failed join leaves the saved networks exactly as they were.
+
+## What others on the network can see
+
+Our own code opens no port on Wi-Fi unless sharing, SSH, network play or a sync
+app is on, and each says so on its screen. Builds up to 19 also answer name
+questions (LLMNR and mDNS) with the handheld's name; from 20 on the resolver
+only asks and never answers. A file in `/storage/.config/resolved.conf.d`
+changes that for one card.
 
 ## What was questioned and left for later
 
@@ -146,13 +194,28 @@ else wrote are not listed and not touched. `wifi-join`, `wifi-saved` and `wifi-f
   Where `nmcli` exists it also reads the written profile with
   `nmcli --offline` and checks it holds the same name and password
   (passes with NetworkManager 1.46; the device has 1.51.4).
-  Also IWD's copies stepping aside and coming back, and `wifi-start`.
+  Also IWD's copies stepping aside and coming back, `wifi-start`, and the
+  missing radio: left alone while there, bound again when not, noted.
 - `kernel/rocknix/tests/test-wifi-screen-c.sh`: a simulated kernel feeds the
   growing list (truncated answers, busy radio, security kinds). It also drives the real screen with
   scripted presses and a fake helper, checks the arguments, that the password
   goes only to stdin, the keyboard covers every printable character, and the
   AArch64 builds with and without Wi-Fi.
 - `test-launcher-runtime-c.sh`: Manage > Network > Wi-Fi hands off action 21.
+
+## On simulated radios
+
+2026-12-24, in a QEMU x86 guest: `mac80211_hwsim` radios with `hostapd` as routers, NetworkManager 1.52 and IWD 3.0
+built from source (the handheld has 1.51.4 and 3.0), this script as it is. Guest results, not device results.
+
+- Joined: WPA2, WPA3 only, WPA2/WPA3, open, a name with accents, a name with an emoji. A wrong password failed and the
+  right one then worked. Saved networks listed and one forgotten.
+- Before these fixes: WPA3 only never joined; a slow answer from `nmcli` (0.5 s limit) reported a join that had worked
+  as failed and deleted its profile.
+- Hidden: joined once, not every time. IWD's own `connect-hidden`, without our script, also failed most tries here, so
+  this says nothing about the handheld either way.
+- Not shown: PortMaster's own reconnect (`bird-network.sh start`). The emulated CPU is too slow for its time limits,
+  and with the limits raised it still did not connect, for a reason not found. It worked on C once (2026-12-23).
 
 ## Needs C (or B)
 
@@ -168,4 +231,10 @@ else wrote are not listed and not touched. `wifi-join`, `wifi-saved` and `wifi-f
 6. `bird-bench.py boot` before and after: no change at start or in the menu.
 7. No password or network name in `Bird/log`.
 8. X, forget the network, leave, open the screen again: it is not joined by itself and asks for the password.
-9. A hidden network, if a router or phone can make one: join it by name, leave, then PortMaster connects by itself.
+9. A hidden network, if a router or phone can make one: join it by name (three times), leave, then PortMaster.
+   Expected: the joins work; PortMaster may not reconnect by itself.
+10. A WPA3-only network (a phone hotspot set to WPA3): join it, wrong password first, then the right one.
+11. A name with an accent or emoji shows as one mark a letter in the list.
+12. Turn the router off after it is listed, then join it: a plain message, and the saved profile unchanged.
+13. Sleep with the Wi-Fi screen open, wake: Y lists again and a join works.
+14. A device with two saved networks, one absent: PortMaster connects to the present one.

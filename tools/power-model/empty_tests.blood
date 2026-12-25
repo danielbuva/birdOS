@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace pw
+
+test "empty" { empty_run("empty", .{}, false) }
+test "empty, one step less" { empty_run("empty, one step less", .{ reserve: 14u8 }, true) }
+test "empty, updates refuse" { empty_run("empty, updates refuse", .{ reserve: 12u8, update_refuses: true, holds_back: false }, false) }
+test "empty, updates refuse, one step less" { empty_run("empty, updates refuse, one step less", .{ reserve: 11u8, update_refuses: true, holds_back: false }, true) }
+test "empty, three readings after a cable" { empty_run("empty, three readings after a cable", .{ reserve: 15u8, update_refuses: true, holds_back: false, again_cost: 3u8 }, true) }
+test "empty, updates ignored" { empty_run("empty, updates ignored", .{ holds_back: false }, true) }
+test "empty, new readings after an update" { empty_run("empty, new readings after an update", .{ says_at_once: false }, true) }
+test "empty, any word wakes" { empty_run("empty, any word wakes", .{ words_told_apart: false }, true) }
+test "empty, not with the lid shut" { empty_run("empty, not with the lid shut", .{ passes_lid: false }, true) }
+test "empty, music does not hear" { empty_run("empty, music does not hear", .{ music_hears: false }, true) }
+test "empty, stays on after a failed save" { empty_run("empty, stays on after a failed save", .{ off_after_failure: false }, true) }
+test "empty, an older save blocks" { empty_run("empty, an older save blocks", .{ older_no_block: false }, true) }
+test "empty, a hanging game is left" { empty_run("empty, a hanging game is left", .{ kills_game: false }, true) }
+test "empty, no copy" { empty_run("empty, no copy", .{ copies: false }, true) }
+test "empty, nobody looks when lit" { empty_run("empty, nobody looks when lit", .{ looks_when_lit: false }, true) }
+test "empty, cancel does not forget" { empty_run("empty, cancel does not forget", .{ cancel_forgets: false }, true) }
+test "empty, cancel stays dark" { empty_run("empty, cancel stays dark", .{ cancel_wakes: false }, true) }
+test "empty, weak cable counts" { empty_run("empty, weak cable counts", .{ weak_is_none: false }, true) }
+test "empty, the note is used up" { empty_run("empty, the note is used up", .{ note_waits: false }, true) }
+test "empty, a game right after the start" { empty_run("empty, a game right after the start", .{ start_holds_games: false }, true) }

@@ -1,0 +1,14 @@
+#!/bin/bash
+# START, the part of the loader that belongs to a build and lies beside its KERNEL
+# (docs/LOADER_LOCK.md#bird-boot-in-two-parts). Offline, seconds. Nothing of the
+# locked part is kept, so the U-Boot it asks for is a stand-in.
+set -euo pipefail
+export CROSS_COMPILE=/work/root/host/bin/aarch64-birdos-linux-gnu-
+out=/work/boot/start
+rm -rf "$out"
+mkdir -p "$out/build"
+echo none >"$out/no-uboot"
+TWO_PARTS=1 sh /kernel/bird-boot/build.sh /inputs/boot/uboot.tgz "$out/no-uboot" 1024 "$out/build"
+cp "$out/build/START" "$out/START"
+rm -rf "$out/build" "$out/no-uboot"
+sha256sum "$out/START"

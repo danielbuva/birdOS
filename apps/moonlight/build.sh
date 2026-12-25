@@ -14,23 +14,9 @@ mkdir -p "$out/bin" "$out/LICENSES"
 # (docs/VIDEO_DECODE.md). There is one copy of it.
 patch -p1 --fuzz=0 --no-backup-if-mismatch -s -f -d ffmpeg -i "$root/tools/system/ffmpeg-v4l2-request.patch"
 
-net=()
-[ -z "${http_proxy:-}" ] || net=(--network host -e http_proxy)
-docker run --rm ${net[@]+"${net[@]}"} -v "$PWD:/src" -v "$out:/out" -v "$root:/birdos:ro" -e OWNER="$(id -u):$(id -g)" \
-    "$image" bash -euc '
+# The compile, the same in the toolbox (tools/apps/release.sh) and in a container of its own.
+compile='
     cross=aarch64-linux-gnu
-    if [ "$(dpkg --print-architecture)" != arm64 ]; then
-        # An x86 host takes the arm64 libraries from the ports mirror.
-        dpkg --add-architecture arm64
-        sed -i "s/^Types: deb$/Types: deb\nArchitectures: amd64/" /etc/apt/sources.list.d/ubuntu.sources
-        printf "Types: deb\nURIs: http://ports.ubuntu.com/ubuntu-ports\nSuites: noble noble-updates noble-security\nComponents: main universe\nArchitectures: arm64\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n" >/etc/apt/sources.list.d/arm64.sources
-    fi
-    apt-get update -qq
-    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
-        cmake make patch pkg-config gcc-$cross libdrm-dev:arm64 \
-        libssl-dev:arm64 libexpat1-dev:arm64 libopus-dev:arm64 libevdev-dev:arm64 >/dev/null 2>&1
-    # Installing libpulse-dev would want an arm64 Python. Linking wants its files only.
-    (cd /tmp && apt-get download -qq libpulse-dev:arm64 libpulse0:arm64 && for p in libpulse*.deb; do dpkg -x "$p" /; done)
     lib=/usr/lib/$cross
     mkdir -p /tmp/ffmpeg /tmp/curl /tmp/moonlight /tmp/static
     export PKG_CONFIG_LIBDIR=/opt/lib/pkgconfig:$lib/pkgconfig:/usr/share/pkgconfig
@@ -77,8 +63,35 @@ T
     # Which security fixes are in it
     dpkg-query -W -f "\${source:Package} \${Version}\n" \
         libssl-dev:arm64 libexpat1-dev:arm64 libopus-dev:arm64 libevdev-dev:arm64 | sort >/out/LICENSES/ubuntu-packages.txt
+'
+export compile
+
+if [ -n "${BIRD_TOOLBOX:-}" ]; then
+    ln -sfn "$PWD" /src
+    ln -sfn "$out" /out
+    ln -sfn "$root" /birdos
+    bash -euc "$compile"
+else
+net=()
+[ -z "${http_proxy:-}" ] || net=(--network host -e http_proxy)
+docker run --rm ${net[@]+"${net[@]}"} -v "$PWD:/src" -v "$out:/out" -v "$root:/birdos:ro" -e compile -e OWNER="$(id -u):$(id -g)" \
+    "$image" bash -euc '
+    if [ "$(dpkg --print-architecture)" != arm64 ]; then
+        # An x86 host takes the arm64 libraries from the ports mirror.
+        dpkg --add-architecture arm64
+        sed -i "s/^Types: deb$/Types: deb\nArchitectures: amd64/" /etc/apt/sources.list.d/ubuntu.sources
+        printf "Types: deb\nURIs: http://ports.ubuntu.com/ubuntu-ports\nSuites: noble noble-updates noble-security\nComponents: main universe\nArchitectures: arm64\nSigned-By: /usr/share/keyrings/ubuntu-archive-keyring.gpg\n" >/etc/apt/sources.list.d/arm64.sources
+    fi
+    apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends \
+        cmake make patch pkg-config gcc-aarch64-linux-gnu libdrm-dev:arm64 \
+        libssl-dev:arm64 libexpat1-dev:arm64 libopus-dev:arm64 libevdev-dev:arm64 >/dev/null 2>&1
+    # Installing libpulse-dev would want an arm64 Python. Linking wants its files only.
+    (cd /tmp && apt-get download -qq libpulse-dev:arm64 libpulse0:arm64 && for p in libpulse*.deb; do dpkg -x "$p" /; done)
+    bash -euc "$compile"
     chown -R "$OWNER" /out /src
 '
+fi
 
 cp moonlight/LICENSE "$out/LICENSES/Moonlight-GPL-3.0.txt"
 cp ffmpeg/COPYING.LGPLv2.1 "$out/LICENSES/FFmpeg-LGPL-2.1.txt"

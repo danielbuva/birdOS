@@ -3,7 +3,9 @@
  * No args inspects. A key supplies the percentage, boot adds "boot"
  * to preserve mute, a restore supplies the observed output and lease.
  * Standby remembers an audible output before muting that same index.
- * Resolve the default again after writing. Mutate only by server index. */
+ * Resolve the default again after writing. Mutate only by server index.
+ * release has the service let go of the sound chip, for a program that plays straight
+ * to it (apps/player). The next stream opens it again. */
 #include <pulse/pulseaudio.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -15,7 +17,10 @@
 #include <unistd.h>
 #include <sys/stat.h>
 
-#define STANDBY "/run/bird/standby.state"
+#ifndef ROOT /* tests only */
+#define ROOT ""
+#endif
+#define STANDBY ROOT "/run/bird/standby.state"
 
 struct sink {
     char name[256], id[544];
@@ -77,11 +82,15 @@ static void snapshot(pa_context *c, const pa_sink_info *i, int end, void *data)
     }
 }
 
+/* The output a wake restores when another one is in use by then. */
+static uint32_t only = PA_INVALID_INDEX;
+
 static bool current(struct sink *s)
 {
     s->channels = 0;
-    return complete(pa_context_get_sink_info_by_name(context, "@DEFAULT_SINK@", snapshot, s)) &&
-           s->channels;
+    return complete(only == PA_INVALID_INDEX ?
+                    pa_context_get_sink_info_by_name(context, "@DEFAULT_SINK@", snapshot, s) :
+                    pa_context_get_sink_info_by_index(context, only, snapshot, s)) && s->channels;
 }
 
 static void done(pa_context *c, int success, void *data)
@@ -162,7 +171,7 @@ static int percentage(const char *v)
 /* Retain the writer lock until this bounded helper exits. */
 static bool join_volume(void)
 {
-    int lock = open("/run/bird/volume.lock", O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    int lock = open(ROOT "/run/bird/volume.lock", O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
     return lock >= 0 && !flock(lock, LOCK_EX) && allowed(STANDBY);
 }
 
@@ -174,7 +183,7 @@ static int wake_level(void)
 {
     if (!join_volume())
         return -1;
-    FILE *f = fopen("/storage/.config/system/configs/system.cfg", "re");
+    FILE *f = fopen(ROOT "/storage/.config/system/configs/system.cfg", "re");
     if (!f)
         return -1;
     static const char *const keys[] = { "system.audio.volume", "audio.volume", "global.audio.volume" };
@@ -234,8 +243,9 @@ int main(int argc, char **argv)
     bool inspect = argc == 2 && !strcmp(argv[1], "audible");
     bool mute = argc == 3 && !strcmp(argv[1], "mute");
     bool wake = argc == 3 && !strcmp(argv[1], "wake");
+    bool release = argc == 2 && !strcmp(argv[1], "release");
     int percent = 0;
-    if (argc > 1 && !inspect && !mute && !wake) {
+    if (argc > 1 && !inspect && !mute && !wake && !release) {
         if (argc > 4 || (argc == 3 && strcmp(argv[2], "boot")) ||
             (argc == 4 && !strcmp(argv[3], STANDBY)) ||
             strlen(argv[1]) > 3 || (percent = percentage(argv[1])) < 0)
@@ -255,6 +265,10 @@ int main(int argc, char **argv)
     struct sink s;
     if (!current(&s))
         return 1;
+    if (release) {
+        bool ok = false;
+        return !complete(pa_context_suspend_sink_by_index(context, s.index, 1, done, &ok)) || !ok;
+    }
     if (inspect) {
         /* An admitted restore may still be releasing mute. Only this
          * ambiguous observation needs to join it. Never delay a mute of
@@ -272,8 +286,16 @@ int main(int argc, char **argv)
         return s.muted || strcmp(s.id, argv[2]) || !allowed(STANDBY) ||
                !complete(pa_context_set_sink_mute_by_index(context, s.index, true, done, &ok)) || !ok;
     }
-    if (wake)
+    if (wake) {
+        /* A headset came meanwhile: what standby muted is still its to
+         * release, or the speaker is silent once the headset goes. */
+        if (strcmp(s.id, argv[2])) {
+            only = (uint32_t)strtoul(argv[2], NULL, 10);
+            if (only == PA_INVALID_INDEX || !current(&s))
+                return 1;
+        }
         return !s.muted || strcmp(s.id, argv[2]) || !apply(&s, percent, STANDBY, false);
+    }
     if (argc == 1)
         printf("%s %s %d %s\n", s.name, s.id, s.percent, s.muted ? "yes" : "no");
     else if ((argc == 4 && strcmp(s.id, argv[2])) ||

@@ -48,6 +48,9 @@ summary, fsynced. The newest eight directories stay. RAM records are freed
 only after the card copy succeeds. `bird-usb.sh logs` already copies
 `Bird/log/`.
 
+A trial that ends by the watchdog timer writes a record each time, and only eight are kept: copy `Bird/log/crash`
+off the card first.
+
 Read the PMIC line with the [AXP717 datasheet](https://server7.whycan.com/files/members/3946/AXP717_Datasheet_V1.2_en.pdf).
 21H survives everything but a total loss of PMIC power. Bit 3 is VSYS
 undervoltage, 5 and 6 DCDC under and over voltage, 7 die over-temperature,

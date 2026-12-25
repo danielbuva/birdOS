@@ -1,8 +1,8 @@
 # Development workflow
 
 Every card gets the [independent build](docs/SOURCE_SYSTEM_HANDOFF.md#private-integration-at-08fe2b7).
-B and C run it today with [bird-init](docs/SUPERVISOR.md) as PID 1, and A is
-being moved to it. Read the local device lab guide and select the
+A and C run it today with [bird-init](docs/SUPERVISOR.md) as PID 1. B runs
+PaperPlane as the baseline to beat. Read the local device lab guide and select the
 matching wrapper before SSH. USB supports diagnostics and personal file
 checks. The boot and data filesystems need offline recovery. Keep C open
 and avoid CPU and sleep transitions. The stock ROCKNIX release tooling was
@@ -173,7 +173,8 @@ and let the limiter run. Tap Power again with the lid open, or open a closed
 lid, to restore the menu. The normal fake-suspend timeout waits while USB
 power and the limiter are both active, then returns to the usual timeout
 handling after USB power is removed. Quit → Shutdown still requests hardware
-power-off, where the PMIC manages charging independently.
+power-off, where the PMIC manages charging independently
+([the limit while off](tools/system/README.md#the-limit-while-switched-off)).
 
 Setup generates the policy from the pinned ROCKNIX suspend helper. A
 low-priority service activates it under `/run` after normal boot and control
@@ -192,9 +193,8 @@ three `evtest` processes and shell delay flag are specific to the
 reference provider. Do not weaken the reference lab checks when
 testing a native worker in isolation. Observe an actual wake and
 restore the original timer before leaving a reference device closed.
-After an [unexplained C restart](docs/SOURCE_SYSTEM_HANDOFF.md#reset-evidence),
-keep C's CPU mask fixed and avoid system sleep. Ordinary supervised
-powered work remains available. Use virtual inputs and mocked hotplug
+C's one [unexplained restart](docs/C_RESTART.md) sets no limits any more.
+Use virtual inputs and mocked hotplug
 for recovery. Check PLL ordering separately from clock gating, the
 USB PHY, PSCI, TF2 power and wake sources before any physical trial.
 
@@ -370,8 +370,7 @@ ran. A TF1 path alone does not prove that the direct checker ran. Extra
 mounts still require the stock dispatcher. Ambiguous or incomplete
 traces omit the split. Look at the counts as well as the medians.
 The development [TF1 helper](kernel/rocknix/stock-root/bird-wait-tf1.c)
-waits on device events for 50 ms. Only a present `/dev/mmcblk0` at
-expiry allows 32 ms more. These are wait budgets. The shell still
+waits on device events for up to 500 ms (50 and 32 ms up to build 20). That is a wait budget. The shell still
 rechecks the block node and label before deciding which path to use.
 
 The storage image mounts on loop1. Within `init_storage_image`,
@@ -485,6 +484,9 @@ Each counter metric requires coverage across all valid boots in the file.
 The raw bounds stay in the JSON.
 
 ### Recovering a failed game save
+
+From the build after 19 on, a power off copies such a folder to `Bird/unsaved/START-ID` on BIRD-DATA first
+([POWER_OFF](docs/POWER_OFF.md#after-a-game-that-crashed)), so look there too after a restart.
 
 On the independent system, status 74 or a refused ordinary shutdown
 can mean a [foreground save](tools/system/README.md#foreground-save-completion)

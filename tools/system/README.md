@@ -84,6 +84,13 @@ every OpenGL ES process, the kiosk and its client both. See
 [launch measurements](../../docs/BOOT_TO_GAME_HANDOFF.md#applications-beside-the-compositor).
 [mesa-readpixels.patch](mesa-readpixels.patch) reads pictures back
 [on the GPU](../../docs/GAMING_STACK.md#why-soulcalibur-and-f-zero-x-show-few-pictures).
+[mesa-order.patch](mesa-order.patch) puts what a start runs at the front of the
+driver, after the list in [mesa-start.txt](mesa-start.txt). See
+[laid out by use](../../docs/SD_CARD.md#programs-laid-out-by-use).
+[mesa-mapped-bo.patch](mesa-mapped-bo.patch) keeps a buffer mapped while it waits to be used again
+([measured on A](../../docs/UPSTREAM_FIXES.md#measure-before-deciding)).
+[mesa-upload.patch](mesa-upload.patch) is in no build: a program's picture goes to the GPU
+[without a copy](../../docs/MESA_UPLOAD.md).
 
 [sdl2-mappings.patch](sdl2-mappings.patch) indexes SDL's controller mappings by
 GUID. Upstream walks the whole list twice for each line of the controller
@@ -176,7 +183,8 @@ installed pack. See [C measurements](../../docs/BOOT_TO_GAME_HANDOFF.md#core-loa
 
 ## Firmware, kernel and early userspace
 
-After base, run each build step once on the same volume.
+After base, run each build step once on the same volume. A recipe refuses to write into an older output.
+`release.sh` removes it before a step runs again, but only in a volume where it has kept the base's record.
 
 ```sh
 tools/system/build.sh fetch-boot
@@ -220,6 +228,8 @@ Its test card has firmware and hardware rules of the owner's, so `/init` calls
 SYSTEM's overlay script. `--clean` leaves them out and requires the direct link
 instead. `release.sh` starts the files it is about to sign both ways.
 
+`changed-steps.py BUILT [NOW]` says which steps of `release.sh` a later commit needs, and why.
+
 Inspect `/work/boot`. TF-A v2.12.0, U-Boot v2026.01 and the H700 patches
 produce BL31, an SPL with live DRAM detection and a separate inline FIT.
 Keep the combined compiler output out of installers. The recipe normalizes
@@ -229,6 +239,13 @@ tools in a separate compressed archive. The independent build uses the
 [board gamepad driver](#h700-gamepad) and the pinned DTB.
 Boot sources also pin the Realtek Wi-Fi,
 Bluetooth and shared configuration blobs and their license.
+
+### START, the loader's part of a build
+
+On for build 22 (`START = 1` in card.py), host-tested, in no build yet. `build.sh start` compiles [START](../../docs/LOADER_LOCK.md#bird-boot-in-two-parts) in seconds, without
+the network. With `START = 1` a build and a trial put it beside KERNEL and add `bird.start=1` to the selector, from which the second selector is made too.
+A damaged file stops the build. It carries zstd alone: Brotli's archive has to become an input before a build may ship a kernel in two halves. `bird.unfinished=1`
+in the selector says that bird-ready clears the loader's count of unfinished starts once applications are ready.
 
 ### Early tools
 
@@ -332,6 +349,44 @@ actual binaries took 18.64 → 18.58 ms at 24 KiB PSS (16 per arm).
 [B resumed naturally at 68%](../../docs/SOURCE_SYSTEM_HANDOFF.md#installed-development-system-on-b)
 on the independent kernel. Verify IRQ delivery and physical current separately.
 
+#### The limit while switched off
+
+dani, 2026-12-24: the charge limit holds while the handheld is off too.
+On main, host-tested only, on no handheld.
+
+Stopping the charger does not last: the [AXP717 datasheet](https://dl.100ask.net/Hardware/MPU/R818-DshanPI-ROSx/AXP717_Datasheet_V1.0_en.pdf)
+gives its enable bit (REG 19H) a system reset, so it is on again at power
+off. The charge voltage (REG 64H) is kept as long as the chip has a cable or
+a cell. So on SIGTERM, which every shutdown sends, `bird-powerstate` lowers
+`battery/voltage_max`. No setting stops at a percentage.
+
+| Limit | Charge voltage left | Roughly, from [BU-808](https://batteryuniversity.com/article/bu-808-how-to-prolong-lithium-based-batteries) |
+| --- | --- | --- |
+| 50 to 85, or passthrough | 4.0 V, the lowest offered | 73% |
+| 90, 95 | 4.1 V | 85% |
+| 100 | 4.2 V, unchanged | 100% |
+
+The percentages are a general Li-ion figure, not measured on this cell. Our
+gauge's 70% has [read 4.10 V](../../docs/UPSTREAM_FIXES.md) with charging
+paused. If that holds, 4.0 V stops well below what the gauge calls 70, which
+is safe but not the number set. [B31 and B38](../../docs/HANDHELD_CHECKS.md)
+settle it. A flat battery still charges, up to that voltage. A cell already above it
+is left alone, never discharged. Above 104% of the setting the chip reports
+over-voltage, so a full cell gets the next setting up.
+
+The kernel's driver sets the board tree's 4.2 V as it probes, at every start
+of our kernel, as it always has. The worker also puts it back when it starts,
+and tries again at every charger tick until it reads back, for a restart of
+the service alone or a probe whose write failed. The voltage is never raised
+above 4.2 V, the value every start had before. Power off gains two reads and
+one write on the chip's bus, not timed.
+
+Where the full 4.2 V stays, and a cable can charge to full while off:
+
+- The power button held 6 s, a crash followed by a forced off, or an empty
+  battery that cuts before a shutdown: no software runs.
+- A chip that lost both cable and cell forgets the setting and starts at 4.2 V.
+
 #### Fault ownership
 
 Linux [reads HEALTH while preparing a uevent](https://github.com/gregkh/linux/blob/bb532bfaf7919c7c98caab81864e9ce2646e11e3/drivers/power/supply/power_supply_sysfs.c#L528-L594).
@@ -416,7 +471,7 @@ independent of CPU and GPU notifier order and USB role policy.
 The kernel build [tests the patched clock paths](check-phy.c) including
 each acquisition failure. These are host models and linked AArch64
 checks. C's installed kernel lacks debugfs clock counters. No reset,
-latency or energy inference. See [current limits on testing](../../docs/SOURCE_SYSTEM_HANDOFF.md#reset-evidence).
+latency or energy inference.
 
 ### Codec power-up
 
@@ -427,6 +482,13 @@ console cannot afford. [check-codec.c](check-codec.c) runs the patched clock
 request through a moved shared PLL and a failed request. The
 [measurements](../../docs/BOOT_TO_GAME_HANDOFF.md#first-sound) are from the
 installed kernel. Confirm onset and pops by ear before relying on it.
+
+### The sound's position
+
+[h700-dma-position.patch](h700-dma-position.patch) is Linux's own fix for the
+crackle in every game: [what happened](../../docs/AUDIO_SESSION.md#the-crackle-in-every-game).
+[check-dma.c](check-dma.c) asks the patched function for its position at every
+moment of three trips round a buffer.
 
 ### H700 gamepad
 
@@ -588,6 +650,17 @@ first Game Boy launch adds after that follow with priority 50 (one name per
 hard-linked Mesa driver): a cold launch reaches sound in 1.32 to 1.36 s
 against 1.36 to 1.40 s (n=3).
 
+The ten lines on top have a higher priority because applications wait for
+them or for a file they would share a block with. Files under 128 KiB share
+compressed blocks in this order, and Linux reads and unpacks a whole block
+for each. In build 18 the seven small files that hold up the start sat in
+six blocks (222 KB packed, 580 KB unpacked). Now they fill three, next to each
+other: PID 1 with two tiny files, `bird-ready` with `seatd`, and `bird-dev`
+with the library list. Checked with mksquashfs 4.6.1 and files of build 18's
+sizes, in no image yet. Keep these lines when you refresh the rest, and
+check the sums when one of the programs grows: each group must stay under
+131,072 bytes.
+
 ### Image size
 
 [prune.sh](prune.sh), the hwdb line in console.sh and assets.sh leave out
@@ -633,6 +706,17 @@ global RELR flag: from a RAM root FBNeo's load went from 137 to 127 ms and
 the others stayed within their spread. It did not include card reads, where
 these files are now 19, 10 and 4 MB shorter to unpack. Needs a unit: cold
 first launch of an arcade and a Mega Drive game, before and after.
+
+**An address of their own (2026-12-23, on `claude/project-thread-cjmaol`, its line in the C library on main).** Packed or
+not, the same pages were still read, unpacked, changed and copied at every start. On build 15 that is
+3,350 pages of 4 KB for FBNeo, 2,964 for MAME 2003-Plus, 1,517 for Flycast and 184 to 296 for mGBA,
+Genesis Plus GX, Stella, PUAE and Beetle WonderSwan. The recipe links these eight for one address, and
+[one line in the C library](buildroot.patch) skips the table when a library lies where it was linked for.
+If the place is taken, it loads elsewhere as before. ARM64 build with Ubuntu's GCC 13 and LLD, glibc 2.41, under
+QEMU's user mode on this x86 host, so counts and not times: page faults while loading 3,195 to 19 (MAME 2003-Plus)
+and 1,644 to 20 (Genesis Plus GX, before its option tables were cut). Those 12 and 6 MB also no longer
+count as the game's own memory. Address randomization is lost for these cores only. Owed on a unit:
+cold and warm start and memory of an arcade, a Dreamcast and a Mega Drive game.
 
 Looked at and kept: the SSH client and util-linux tools (the Terminal app is a
 command line), PipeWire's spare modules (audio checks need a guest first),
@@ -696,17 +780,31 @@ Neither has been observed on a handheld.
 | --- | --- | --- |
 | Charge enable, faults, health | Kernel AXP717 driver | Same |
 | Charge ceiling, passthrough, USB input limit | `bird-powerstate --charge-policy`, or a local charge-limit unit | Same |
-| Low-battery LEDs | `bird-powerstate` | `bird-standby` |
+| Power light | `bird-powerstate` | `bird-standby` |
 | Lid, power and volume keys, brightness | `bird-fixed-controls` | Lid and power only |
 | Panel power, mute, stick polling, online CPUs | Their normal defaults | `bird-standby`, from a RAM record |
 | CPU and GPU governor | `bird-ready` at startup, with the saved setting (the start-up scripts when it hands over), then the supervisor and the content runner | `bird-standby` |
 | CPU ceiling and GPU hold of a [power mode](../../docs/GAMING_STACK.md#modes-in-the-launch-owner) | `bird-scope run` during a game, restored from `/run/bird/perf.state` on exit or by `bird-scope recover` | Left in place; standby changes only governors |
 | Timed shutdown, or [deep sleep](../../docs/DEEP_SLEEP.md) in its place | None | `bird-standby` |
 
-`bird-powerstate` writes no LED while `/run/bird/standby.state` exists.
-It restores an interrupted warning on its next battery check, up to 40 s
-after wake. Before this a warning could relight a sleeping device and
-standby could save the warning colour as the normal one.
+The lid switch reports only changes. So that a start with the lid already shut
+goes to sleep, `bird-fixed-controls` also reads it once, 10 s after it starts,
+and sends a shut lid on as a close. Host-tested only.
+
+The power light is green, and red at or below a level: 35%, or the choice in
+Manage > Hardware > Battery > RED LIGHT AT (`Bird/state/low-light`). The charge
+alone decides, on the cable or off it, with one percent of slack on the way
+back to green. It is steady, as on the Game Boy Advance SP. Until the charging
+thread of 2026-12-24 it flashed red three times every 40 s at 41% and below.
+
+`bird-powerstate` writes no LED while `/run/bird/standby.state` exists, so
+standby can't save a colour that changed under it. The next battery check after
+a wake corrects the light, up to 40 s later on battery.
+
+At power-on the loader lights it. The source of both loaders now drives the
+green pin (PI12), so the next loader written shows green from the start, and
+blinks green if it cannot read its files. Loaders written before light red
+(PI11) until Linux's device tree turns on green.
 
 `bird-powerstate` writes neither governor. It used to set a default at its
 start, beside `bird-ready`, and could replace the saved setting.
@@ -730,7 +828,7 @@ This is scheduling work, not a measured battery saving.
   battery difference on B. A kernel pause that needs no restore was
   [guest-tested and not merged](../../docs/IDLE_POWER.md#sticks-rest-without-a-reader-not-merged).
 - Linux has no registered CPU idle driver and no qualified deep sleep.
-  Both wait on the [reset evidence](../../docs/SOURCE_SYSTEM_HANDOFF.md#reset-evidence).
+  Both need a [trial loader](../../docs/DEEP_SLEEP.md).
 
 The native handoff runs `check-charge.py` on the exact card binary
 with regular files in a second isolated root. No device mounts enter
@@ -1070,15 +1168,23 @@ Ports may bring X11 or probe the display, so they still wait for the panel.
 Build the kiosk and `bird-scope` together: an older kiosk ignores the socket.
 
 `start_ppsspp.sh` rewrites the same lines of `ppsspp.ini`
-on each launch. The owner only compares them, and declines when one differs
-or when `system.cfg` sets any PSP, performance, achievement, cloud backup or
-Bluetooth option (Bluetooth [can go](../../docs/BLUETOOTH.md#hooks-for-bird-init)). The script handles that launch, so the first PSP game on a
-new card always goes through it.
+on each launch. The owner does it too, once, when one differs, and copies the
+settings for the first PSP game on a card ([bird-psp-ready.h](bird-psp-ready.h)). It
+declines when `system.cfg` sets any PSP, performance, achievement, cloud backup or
+Bluetooth option (Bluetooth [can go](../../docs/BLUETOOTH.md#hooks-for-bird-init)). The script handles that launch, and such
+a game keeps no place when it is left. Up to build 20 that was so for the first
+PSP game on every card.
 
 DraStic runs [start_drastic.sh](start_drastic.sh) inside the scope. The owner
 supplies the environment and settings path, so the starter skips
 `/etc/profile`. Profiles, save folders and the five DS settings stay with the
 starter. A per-game DS entry, performance option or missing component declines.
+
+DSperate is the open second choice for DS ([bird-dsperate.h](bird-dsperate.h)). No build has it, and its
+program is the switch: without `/usr/bin/dsperate` nothing here changes. It plays when `play-choices`
+names it for the game or for DS, or when the card has no `DraStic` folder. It draws to the panel itself,
+so no compositor starts, and it uses the save file in the folder where DraStic has it. Two different saves
+of one game in DraStic's two old places start nothing, as with DraStic.
 
 A port is any `.sh` in `Ports`, with no list of known ports. The owner adds
 nothing to a port and changes none of its files. It declines until
@@ -1202,8 +1308,8 @@ tools/system/build.sh system-full-test
 ```
 
 This adds seven locked codec and SDL packages after the base so optional
-headers cannot change the baseline compile. It stages PPSSPP with the
-source FFmpeg, OpenBOR, Box64, gptokeyb, inputfilter, control-gen, list-guid,
+headers cannot change the baseline compile. It stages PPSSPP with SDL3 and
+SDL3_ttf linked in and the source FFmpeg, OpenBOR, Box64, gptokeyb, inputfilter, control-gen, list-guid,
 oga_controls and the DraStic touch shim. Buildroot must finalize SDL before
 checking each executable with the target loader. OpenBOR must omit the
 SDK RPATH. Check /work/providers/manifest.sha256 and /work/console-full.
@@ -1245,23 +1351,23 @@ metadata. Leave the existing installation and configurator packs unchanged.
 Keep the following artifacts private pending source, license and security
 review. A digest establishes identity only.
 
-* DraStic is the preferred DS emulator. Its closed package contains the
-  permission record. Its stripped executable matches the reference SHA-256.
-  Only the full provider set installs [start_drastic.sh](start_drastic.sh).
-  Use the verified executable from /usr/config with its matching shim.
-  Keep the working directory in the profile. New profiles use a symlink
-  for older launchers. Existing copies stay untouched.
+* DraStic is the preferred DS emulator and no build carries it: the person
+  [adds their own](../../docs/DSPERATE.md#adding-your-own-drastic). The build
+  fails if a file of it turns up ([check-no-drastic.py](check-no-drastic.py)).
+  Only the full provider set installs [start_drastic.sh](start_drastic.sh), our
+  settings and the touch library. Keep the working directory in the profile.
   Switching providers must never rely on replacing a player's profile.
-  The build checks its save directories, failures and mapper lifetime
+  The build checks the starter's save directories, failures and mapper lifetime
   with temporary files. [check-drastic-save.c](check-drastic-save.c)
-  exercises the arm64 glibc adapter built into the existing touch shim.
+  exercises the arm64 glibc adapter built into the touch shim.
   See [gameplay checks](../../docs/BOOT_TO_GAME_HANDOFF.md#drastic-on-the-full-system).
   Keep optional DS cores separate.
 * PortMaster's sealed payload includes precompiled helpers, libraries and
   runtimes. The separate /work/providers/reader tree reproduces the selected
   KOReader port import, including HarbourMaster's signature line. Never copy
   this over books or installed settings.
-* Box64's guest bash and x64lib files and 38 of the original 48 legacy
+* Box64's and Box86's guest bash and GCC libraries come from Ubuntu
+  packages (x86.tsv, x86-libs.sh); 38 of the original 48 legacy
   port libraries still use upstream binaries from the compatibility
   inputs. SDL comes from the source build.
 * Box86 also stages an i386 bash and five guest libraries from its pinned
@@ -1284,7 +1390,7 @@ tools/system/build.sh system-native
 tools/system/build.sh system-native-test
 ```
 
-The native stage selects 21 of the 28 provider inputs before download
+The native stage selects 6 of the 14 provider inputs before download
 and builds the same seven SDL and codec extensions. It skips the Box
 trees, x86 guests, legacy library bundle, proprietary DraStic, PortMaster
 archive and GUI source, and old KOReader import. Keep the native reader,
@@ -1456,11 +1562,11 @@ tools/system/build.sh system-full-test
 The list selects **availability**. English remains the offline fallback.
 It never sets a player's preferred UI or game language. Use en for
 English alone. Use all for the original multilingual repertoire, including
-languages unique to one provider. languages.py maps 52 private choices to
+languages unique to one provider. languages.py maps 54 private choices to
 the pinned identifiers. Each active reader menu choice and each PPSSPP INI
 has a route. A choice may have only one provider. Preserve an untranslated
 provider's English fallback. Use the internal key duri for the PPSSPP entry
-dr_ID. Spanish keeps both PPSSPP variants and Hebrew keeps both directions.
+dr_ID. Spanish keeps both PPSSPP variants.
 Keep Belarusian, Danish, Indonesian and Malay catalogs for saved reader
 preferences without activating hidden menu items. Eight more reader
 catalogs without menu entries or a corresponding PPSSPP resource remain
@@ -1491,14 +1597,11 @@ on boot, new processes at idle or changes to installed trust.
   Vietnamese menus offer the primary ID. The full menu stays unchanged.
   The full manifest gained one path, the same 185008-byte file, with
   no change in compressed size or the ext4 seed.
-* PPSSPP enumerates its available INI files. Preserve the existing path in
-  /usr/config. Generate a first-use template with hard-linked file bodies
-  and a link for assets/lang. The existing cp now installs that link. The
-  empty-profile rsync also links missing dictionaries. Older real language
-  directories, user overrides and game-language settings stay untouched.
-  Those directories can still contain the old set. Re-enabling a language
-  in SYSTEM restores its availability for linked profiles. Do not replace
-  arbitrary user-managed directories on upgrade.
+* PPSSPP enumerates its available INI files in /usr/config/ppsspp/assets,
+  so the languages in SYSTEM are the ones it offers. First use copies only
+  the settings and cheats. Cards from before build 18 hold a copy of the old
+  assets, which PPSSPP asks only for a file that SYSTEM lacks. Do not delete
+  it on upgrade. It can hold the owner's own translations.
 * RetroArch and the cores retain their compiled languages, including
   option fallback independent of catalog selection. The launcher still
   uses its own embedded labels. Preserve C.UTF-8, numeric locale, keyboard
@@ -1510,6 +1613,8 @@ on boot, new processes at idle or changes to installed trust.
   sharing fonts. Desktop translation, active preference propagation and
   physical glyph coverage are separate acceptance work.
   Avoid forwarding UI choice through LANG or an unconditional INI edit.
+  A game's console follows the menu's language since build 20, see
+  [Languages](../../docs/LANGUAGES.md#in-games).
   KOReader also derives keyboard and font defaults from its preference.
   PPSSPP's GetPSPLanguage uses sLanguageIni when GameLanguage is auto.
   RetroArch forwards user_language to RETRO_ENVIRONMENT_GET_LANGUAGE.
@@ -1518,7 +1623,7 @@ on boot, new processes at idle or changes to installed trust.
 See the [reader measurements](../a53/README.md#prepared-language-catalogs).
 
 Optional offline host reproduction, with the four existing SHA-pinned
-archives `providers/{ko.tgz,koreader-translations.tgz,ppsspp.tgz,reader-luajit.tar}`
+archives `providers/{ko.tgz,koreader-translations.tgz,ppsspp-2.0.2.tar.xz,reader-luajit.tar}`
 under the local source directory (no automatic fetch):
 
 ```sh
@@ -1692,7 +1797,7 @@ headers can affect feature detection. The subsequent **image** order
 is independent. Buildroot keeps optional packages installed in its
 target, so the fakeroot hook now chooses which runtime libraries go
 with each provider set. The base and packs roots need none of the
-seven extra packages. Native keeps SDL2_ttf for PPSSPP and the Ogg,
+seven extra packages. Native keeps SDL2_ttf and the Ogg,
 Vorbis decoder and VPX libraries for OpenBOR. Full and multilib keep
 every extension for ports, including dynamic lookup. Check literal
 library references before splitting the packs. Revisit the choices on

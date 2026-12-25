@@ -92,6 +92,14 @@ def main() -> int:
             assert after[offset + 24:] == before[offset:] + b"no-sdio\0no-mmc\0"
     print("ok - only the SD slot gains two protocol exclusions on both DTBs")
     print("ok - shipping DTB round trip")
+    revised = Path(guest) / "linux/sun50i-h700-anbernic-rg34xx-sp-v2-panel.dtb"
+    if revised.exists():
+        with tempfile.TemporaryDirectory() as tmp:
+            off_path, on_path = Path(tmp, "off.dtb"), Path(tmp, "on.dtb")
+            subprocess.run([sys.executable, str(TOOL), str(revised), str(off_path)], check=True)
+            subprocess.run([sys.executable, str(TOOL), "--restore", str(off_path), str(on_path)], check=True)
+            assert on_path.read_bytes() == revised.read_bytes()
+        print("ok - revised screen's DTB round trip")
     return 0
 
 

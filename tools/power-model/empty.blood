@@ -1,0 +1,479 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// "Power empty" (docs/LOW_BATTERY.md): bird-powerstate finds the battery nearly empty,
+/// tells bird-standby once, and that saves and switches off. Checked against everything
+/// that can happen meanwhile: the lid, the button, a cable, a hold already saving, a game
+/// that hangs, a save that fails, an update. Written from the design, before the code.
+namespace pw
+
+// What bird-standby's one owner is doing.
+pub const FREE: u8 = 0u8
+pub const SLEEPS: u8 = 1u8
+pub const MUSIC: u8 = 2u8
+pub const BEGINS: u8 = 3u8
+pub const LEAVES: u8 = 4u8
+pub const SAVES: u8 = 5u8
+pub const COPIES: u8 = 6u8
+pub const GOES: u8 = 7u8
+/// Lighting up again. It reads its pipe no more, and still holds the owner's lock.
+pub const LIGHTS: u8 = 8u8
+pub const IS_OFF: u8 = 9u8
+/// The battery ended first.
+pub const DEAD: u8 = 10u8
+
+// Limits in steps of about 20 s: a game's exit, its save, the copy to Bird/unsaved.
+pub const EXIT_COST: u8 = 2u8
+pub const SAVE_COST: u8 = 5u8
+pub const COPY_COST: u8 = 3u8
+pub const UPDATE_COST: u8 = 3u8
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct Low {
+    pub shut: bool,
+    /// 0 none, 1 one too weak to charge, 2 one that charges.
+    pub wire: u8,
+    /// 2 above P + 5, 1 at P + 5 or below, 0 at P or below.
+    pub fuel: u8,
+    /// What is left once the battery was called empty. `counts`: it was.
+    pub left: u8,
+    pub counts: bool,
+    pub wires: u8,
+    pub at: u8,
+    /// What it was doing before: 0 nothing, 1 asleep, 2 the button was held.
+    pub from: u8,
+    /// The owner knows that the battery is empty.
+    pub knows: bool,
+    /// A lid or button came while it knew.
+    pub woke: bool,
+    // The pipe.
+    pub says_wake: bool,
+    pub says_empty: bool,
+    pub says_off: bool,
+    /// bird-powerstate has said it.
+    pub said: bool,
+    /// 0 none, 1 plays, 2 does not leave when asked.
+    pub game: u8,
+    pub claim: bool,
+    /// A save of an earlier game that failed.
+    pub older: bool,
+    pub copied: bool,
+    pub refused: bool,
+    pub note: bool,
+    pub again: bool,
+    pub update: bool,
+    pub torn: bool,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Event {
+    Shut, ShutMusic, Open, Tap, Hold, Charger, Weak, Unplug,
+    Plays, Hangs, OlderFails, UpdateBegins, UpdateEnds,
+    Drains, Fills, SaysEmpty,
+    Reads, OffTimer, Goes, GameEnds, GameLimit, SaveDone, SaveLimit, CopyDone, CopyLimit, SwitchesOff, Lit,
+    StartsAgain,
+}
+
+@derive(Copy)
+pub struct Care {
+    /// P in steps of about 20 s.
+    pub reserve: u8 = 15u8,
+    /// Readings before it is said again after a cable went.
+    pub again_cost: u8 = 1u8,
+    /// Updates: held back while one writes, or none begins at P + 5.
+    pub holds_back: bool = true,
+    pub update_refuses: bool = false,
+    pub says_at_once: bool = true,
+    // Each rule. False is the mistake.
+    pub words_told_apart: bool = true,
+    pub passes_lid: bool = true,
+    pub music_hears: bool = true,
+    pub off_after_failure: bool = true,
+    pub older_no_block: bool = true,
+    pub kills_game: bool = true,
+    pub copies: bool = true,
+    pub looks_when_lit: bool = true,
+    pub cancel_forgets: bool = true,
+    pub cancel_wakes: bool = true,
+    pub weak_is_none: bool = true,
+    pub note_waits: bool = true,
+    pub start_holds_games: bool = true,
+}
+
+@derive(Copy)
+pub struct Flat { pub c: Care }
+
+fn charging(f: Flat, u: Low) -> bool { u.wire == 2u8 || u.wire == 1u8 && !f.c.weak_is_none }
+
+/// Time passes. Only an empty battery without a charger counts it.
+fn spend(u: Low, cost: u8) -> Low {
+    let t = u
+    if !u.counts || u.wire == 2u8 { return t }
+    if u.left < cost {
+        t.left = 0u8
+        t.at = DEAD
+    } else { t.left = u.left - cost }
+    t
+}
+
+/// Not switching off after all.
+fn stays(u: Low) -> Low {
+    let t = u
+    t.knows = false
+    t.at = if u.from == 1u8 && !u.woke { SLEEPS } else { LIGHTS }
+    t
+}
+
+fn after_exit(f: Flat, u: Low) -> Low {
+    let t = u
+    t.at = SAVES
+    if !u.claim && !u.older { t.at = GOES }
+    if u.older && !u.claim {
+        if u.knows && f.c.older_no_block { t.at = COPIES } else { t = stays(u) }
+    }
+    t
+}
+
+/// The word reaches bird-standby.
+fn say(f: Flat, u: Low) -> Low {
+    let t = u
+    t.said = true
+    if u.at == FREE {
+        if u.shut && !f.c.passes_lid { return t }
+        t.at = BEGINS
+        t.from = 0u8
+        t.knows = true
+        t.woke = false
+    } else if u.at == MUSIC && !f.c.music_hears {
+        // Lost.
+    } else if u.at < LIGHTS { t.says_empty = true }
+    t
+}
+
+impl verify.Named<Event> for Flat {
+    fn action_name(_f: Self, a: Event) -> str {
+        match (a) {
+            Event.Shut => "the lid closes",
+            Event.ShutMusic => "the lid closes, music plays on",
+            Event.Open => "the lid opens",
+            Event.Tap => "power pressed",
+            Event.Hold => "power held",
+            Event.Charger => "a charger goes in",
+            Event.Weak => "a cable too weak to charge goes in",
+            Event.Unplug => "the cable goes out",
+            Event.Plays => "a game starts",
+            Event.Hangs => "a game starts that will not leave",
+            Event.OlderFails => "a game's save failed earlier",
+            Event.UpdateBegins => "an update begins to write",
+            Event.UpdateEnds => "the update has written",
+            Event.Drains => "the battery drains",
+            Event.Fills => "the battery fills",
+            Event.SaysEmpty => "bird-powerstate says: empty",
+            Event.Reads => "standby reads its pipe",
+            Event.OffTimer => "standby's timer: switch off",
+            Event.Goes => "switching off begins",
+            Event.GameEnds => "the game leaves, its save in RAM",
+            Event.GameLimit => "the game has not left within the limit",
+            Event.SaveDone => "the save is on the card",
+            Event.SaveLimit => "the save fails at its limit",
+            Event.CopyDone => "the unsaved folder is copied to the card",
+            Event.CopyLimit => "that copy fails at its limit",
+            Event.SwitchesOff => "off",
+            Event.Lit => "the screen is lit, standby ends",
+            Event.StartsAgain => "started again",
+        }
+    }
+}
+
+impl verify.Model<Low, Event> for Flat {
+    fn init(_f: Self, mut out: Vec<Low>) {
+        out.push(Low {
+            shut: false, wire: 0u8, fuel: 2u8, left: 0u8, counts: false, wires: 0u8, at: FREE, from: 0u8,
+            knows: false, woke: false, says_wake: false, says_empty: false, says_off: false, said: false,
+            game: 0u8, claim: false, older: false, copied: false, refused: false, note: false, again: false,
+            update: false, torn: false,
+        })
+    }
+
+    fn actions(f: Self, u: Low, mut out: Vec<Event>) {
+        if u.at == DEAD { return }
+        if u.at == IS_OFF {
+            if !u.again { out.push(Event.StartsAgain) }
+            return
+        }
+        // The person. A cable may come and go twice once the battery is empty.
+        if u.wire == 0u8 {
+            if u.wires < 2u8 {
+                out.push(Event.Charger)
+                out.push(Event.Weak)
+            }
+        } else { out.push(Event.Unplug) }
+        if u.wire != 2u8 && u.fuel > 0u8 && !(u.update && f.c.update_refuses && u.fuel == 1u8) { out.push(Event.Drains) }
+        if u.wire == 2u8 && u.fuel < 2u8 && u.at < BEGINS { out.push(Event.Fills) }
+        let says = u.fuel == 0u8 && !u.said && !charging(f, u) && !(u.update && f.c.holds_back)
+        if says { out.push(Event.SaysEmpty) }
+        // Said again after one reading, which is sooner than any limit ends.
+        let soon = says && u.counts
+        if u.update {
+            out.push(Event.UpdateEnds)
+            if u.at == FREE { return }
+        }
+        if u.shut { out.push(Event.Open) } else {
+            out.push(Event.Shut)
+            if u.at == FREE && u.game == 0u8 { out.push(Event.ShutMusic) }
+            out.push(Event.Tap)
+            out.push(Event.Hold)
+        }
+        if u.at == FREE && !u.shut && u.game == 0u8 {
+            if !(f.c.start_holds_games && u.again && u.fuel == 0u8 && u.wire != 2u8) {
+                out.push(Event.Plays)
+                out.push(Event.Hangs)
+            }
+            if !u.older && !u.again { out.push(Event.OlderFails) }
+            if !(f.c.update_refuses && u.fuel < 2u8) { out.push(Event.UpdateBegins) }
+        }
+        if u.at != FREE && u.at != LEAVES && u.at != LIGHTS && (u.says_wake || u.says_empty || u.says_off) { out.push(Event.Reads) }
+        if u.at == SLEEPS && !charging(f, u) { out.push(Event.OffTimer) }
+        if u.at == BEGINS { out.push(Event.Goes) }
+        if u.at == LEAVES {
+            if u.game != 2u8 { out.push(Event.GameEnds) } else if !soon { out.push(Event.GameLimit) }
+        }
+        if u.at == SAVES {
+            out.push(Event.SaveDone)
+            if !soon { out.push(Event.SaveLimit) }
+        }
+        if u.at == COPIES {
+            out.push(Event.CopyDone)
+            out.push(Event.CopyLimit)
+        }
+        if u.at == GOES { out.push(Event.SwitchesOff) }
+        if u.at == LIGHTS { out.push(Event.Lit) }
+    }
+
+    fn step(f: Self, u: Low, a: Event) -> Option<Low> {
+        let t = u
+        match (a) {
+            Event.Shut => {
+                t.shut = true
+                if u.at == FREE {
+                    t.at = SLEEPS
+                    t.from = 1u8
+                    t.woke = false
+                }
+            },
+            Event.ShutMusic => {
+                t.shut = true
+                t.at = MUSIC
+                t.from = 1u8
+                t.woke = false
+            },
+            Event.Open => {
+                t.shut = false
+                if u.at != FREE { t.says_wake = true }
+            },
+            Event.Tap => {
+                if u.at == FREE {
+                    t.at = SLEEPS
+                    t.from = 1u8
+                    t.woke = false
+                } else { t.says_wake = true }
+            },
+            Event.Hold => {
+                if u.at == FREE {
+                    t.at = BEGINS
+                    t.from = 2u8
+                    t.woke = false
+                } else { t.says_off = true }
+            },
+            Event.Charger | Event.Weak => {
+                t.wire = if a == Event.Weak { 1u8 } else { 2u8 }
+                if u.counts { t.wires = u.wires + 1u8 }
+                // Accepted, not modelled: after such a start a game begun on a charger and
+                // unplugged at once has less than P. Here the charger brings P back.
+                if u.again && u.counts && a == Event.Charger { t.left = f.c.reserve }
+            },
+            Event.Unplug => { t.wire = 0u8 },
+            Event.Plays => { t.game = 1u8 },
+            Event.Hangs => { t.game = 2u8 },
+            Event.OlderFails => { t.older = true },
+            Event.UpdateBegins => { t.update = true },
+            Event.UpdateEnds => {
+                t.update = false
+                if u.fuel == 0u8 && !u.counts {
+                    // It was empty before this ended.
+                    t.counts = true
+                    t.left = f.c.reserve
+                    t = spend(t, UPDATE_COST)
+                    // The readings went on meanwhile. Only the word waited.
+                    if f.c.says_at_once && !charging(f, t) && t.at != DEAD { t = say(f, t) }
+                }
+            },
+            Event.Drains => { t.fuel = u.fuel - 1u8 },
+            Event.Fills => {
+                t.fuel = u.fuel + 1u8
+                t.counts = false
+                t.left = 0u8
+                t.wires = 0u8
+                // bird-powerstate saw the charger.
+                if u.at == FREE || u.at == SLEEPS || u.at == MUSIC { t.said = false }
+            },
+            Event.SaysEmpty => {
+                if u.update { t.torn = true }
+                if !u.counts {
+                    t.counts = true
+                    t.left = f.c.reserve
+                } else { t = spend(t, f.c.again_cost) }
+                if t.at != DEAD { t = say(f, t) }
+            },
+            Event.Reads => {
+                t.says_wake = false
+                t.says_empty = false
+                t.says_off = false
+                let wake = u.says_wake
+                if u.says_empty {
+                    if f.c.words_told_apart { t.knows = true } else { wake = true }
+                }
+                if u.at == SLEEPS || u.at == MUSIC {
+                    if t.knows {
+                        t.woke = wake
+                        t.at = BEGINS
+                    } else if u.says_off && !wake {
+                        t.from = 2u8
+                        t.at = BEGINS
+                    } else { t.at = LIGHTS }
+                } else if t.knows && f.c.words_told_apart {
+                    t.woke = u.woke || wake
+                } else {
+                    // A second hold ends the wait as well.
+                    t.woke = true
+                    t = stays(t)
+                }
+            },
+            Event.OffTimer => {
+                t.at = BEGINS },
+            Event.Goes => {
+                if u.knows && u.from != 2u8 && charging(f, u) {
+                    if f.c.cancel_forgets { t.said = false }
+                    if !f.c.cancel_wakes { t.woke = false }
+                    t = stays(t)
+                    if !f.c.cancel_wakes && u.woke && t.at == SLEEPS { t.woke = true }
+                } else if u.from == 1u8 && !u.knows && charging(f, u) { t = stays(t) } else if u.game != 0u8 { t.at = LEAVES } else { t = after_exit(f, t) }
+            },
+            Event.GameEnds => {
+                t.game = 0u8
+                t.claim = true
+                t.note = true
+                t = after_exit(f, t)
+            },
+            Event.GameLimit => {
+                t = spend(t, EXIT_COST)
+                // The word may have come meanwhile. It is read before anything is given up.
+                if u.says_empty && f.c.words_told_apart {
+                    t.knows = true
+                    t.says_empty = false
+                }
+                if t.at != DEAD {
+                    if t.knows && f.c.kills_game {
+                        t.game = 0u8
+                        t = after_exit(f, t)
+                    } else { t = stays(t) }
+                }
+            },
+            Event.SaveDone | Event.SaveLimit => {
+                if a == Event.SaveDone { t.claim = false } else { t = spend(t, SAVE_COST) }
+                if u.says_empty && f.c.words_told_apart {
+                    t.knows = true
+                    t.says_empty = false
+                }
+                if t.at != DEAD {
+                    if !t.claim && !t.older { t.at = GOES } else if t.knows && f.c.off_after_failure && (f.c.older_no_block || t.claim) {
+                        t.at = if f.c.copies { COPIES } else { GOES }
+                    } else { t = stays(t) }
+                }
+            },
+            Event.CopyDone => {
+                t.copied = true
+                t.at = GOES
+            },
+            Event.CopyLimit => {
+                t.at = GOES
+                t = spend(t, COPY_COST)
+                t.refused = t.at != DEAD
+            },
+            Event.SwitchesOff => { t.at = IS_OFF },
+            Event.Lit => {
+                t.at = FREE
+                t.from = 0u8
+                t.woke = false
+                t.knows = false
+                t.says_wake = false
+                t.says_empty = false
+                t.says_off = false
+                if u.said && f.c.looks_when_lit && !charging(f, u) { t = say(f, t) } else if u.shut {
+                    t.at = SLEEPS
+                    t.from = 1u8
+                }
+                if t.at != BEGINS && charging(f, u) { t.said = false }
+            },
+            Event.StartsAgain => {
+                t.at = FREE
+                t.from = 0u8
+                t.knows = false
+                t.woke = false
+                t.says_wake = false
+                t.says_empty = false
+                t.says_off = false
+                t.said = false
+                t.claim = false
+                t.older = false
+                t.copied = false
+                t.refused = false
+                t.game = 0u8
+                t.again = true
+                if u.wire == 2u8 && u.counts { t.left = f.c.reserve }
+                if u.note && !(f.c.note_waits && u.fuel == 0u8 && u.wire != 2u8) {
+                    t.note = false
+                    t.game = 1u8
+                }
+            },
+        }
+        Option.Some { value: t }
+    }
+
+    fn check(f: Self, u: Low, mut broken: Vec<verify.FailureId>) {
+        if u.at == DEAD && (u.game != 0u8 || (u.claim || u.older) && !u.copied && !u.refused) {
+            broken.push(broken_rule("too-late", move "the battery ended before the save was on the card"))
+        }
+        if u.at == IS_OFF && (u.claim || u.older) && !u.copied && !u.refused && u.counts && u.knows {
+            broken.push(broken_rule("not-kept", move "switched off empty, and nobody tried to keep the save"))
+        }
+        if u.said && u.fuel == 0u8 && u.wire != 2u8 && u.at < BEGINS && !u.says_empty {
+            broken.push(broken_rule("unheard", move "the battery is empty, it was said, and nobody acts on it"))
+        }
+        if u.at == SLEEPS && u.woke { broken.push(broken_rule("dark", move "the lid or the button was used, and the screen stays dark")) }
+        if u.torn { broken.push(broken_rule("torn", move "switching off began while an update writes")) }
+    }
+}
+
+pub fn empty_run(name: str, c: Care, bad: bool) needs { std.test.Asserts } {
+    let f = Flat { c }
+    let sp = verify.spec<Flat, Low, Event>(f)
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: false, max_states: .Some(60000000u64) })
+    match (found.verdict) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, edges, .. } {
+                let _x = dbg("${name}: PROVED states=${states} edges=${edges}")
+            }
+            assert !bad
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(f, steps[i])}") }
+            }
+            assert bad
+        },
+        _ => {
+            let _x = dbg("${name}: NO VERDICT")
+            assert false
+        },
+    }
+}

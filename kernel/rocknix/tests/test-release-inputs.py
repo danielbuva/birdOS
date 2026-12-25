@@ -34,7 +34,7 @@ class Graph(unittest.TestCase):
         public = json.loads((ROOT/"site/catalog.json").read_bytes())
         eligible = public["source"]["options"]
         self.assertEqual(len(eligible), 25)
-        self.assertEqual(len(public["options"]), 67)
+        self.assertEqual(len(public["options"]), 88)
         catalog_paths = {row["id"]:(row["folder"]+":"+row["core"], row["packs"][0])
                          for row in public["options"] if row["id"] in eligible and row.get("core")}
         catalog_paths.update(music=("LISTEN:mpv","mpv"), movies=("WATCH:mpv","mpv"))
@@ -139,10 +139,11 @@ class Graph(unittest.TestCase):
             self.assertNotEqual(run("cores", "gambatte").returncode, 0)  # legacy checks all
             for name in sorted(required | {"core/gambatte.tgz"}):
                 (cache/name).write_text("changed")
-                self.assertNotEqual(run("fetch-selected-cores", plan).returncode, 0)
+                # An offline step stops at it. A fetch puts the locked one back.
                 if name in required:
                     self.assertNotEqual(run("selected-cores", plan).returncode, 0)
-                shutil.copyfile(seed/name, cache/name)
+                self.assertEqual(run("fetch-selected-cores", plan).returncode, 0)
+                self.assertEqual((cache/name).read_bytes(), (seed/name).read_bytes())
             self.assertFalse(spy.exists())
 
     def test_stage_only_selected_compiled_core(self):
@@ -234,8 +235,8 @@ class Graph(unittest.TestCase):
         g = [r.compile_plan(choice(profile=p,language="be,en,es,he,tl,vi")) for p in
              ("native","full","multilib")]
         for result in g:
-            self.assertEqual(len(result["build_scope"]["requested_cores"]),36)
-            self.assertEqual(len(result["providers"]),37)
+            self.assertEqual(len(result["build_scope"]["requested_cores"]),54)
+            self.assertEqual(len(result["providers"]),55)
             self.assertEqual(result["routes"],[])
             self.assertFalse(result["build_scope"]["deferred_top_level_names"])
             lr = result["languages"]
@@ -244,9 +245,9 @@ class Graph(unittest.TestCase):
             self.assertEqual(lr["reader"]["saved_aliases"],{"vi_VN":"vi"})
             self.assertTrue({"be","vi","vi_VN"} <= set(lr["reader"]["catalog_ids"]))
             self.assertNotIn("be",lr["reader"]["menu_ids"])
-            self.assertTrue({"es_ES","es_LA","he_IL","he_IL_invert","tg_PH"} <= set(lr["ppsspp"]["ini_ids"]))
+            self.assertTrue({"es_ES","es_LA","he_IL","tg_PH"} <= set(lr["ppsspp"]["ini_ids"]))
         self.assertNotIn("drastic",{o["id"] for o in g[0]["optional_outputs"]})
-        self.assertIn("drastic",{o["id"] for o in g[1]["optional_outputs"]})
+        self.assertNotIn("drastic",{o["id"] for o in g[1]["optional_outputs"]})
         a32={x["id"] for x in g[2]["optional_outputs"] if x.get("abi")==r.ABI32}
         self.assertEqual(a32,{"box86"})
         a32_entries = {x["id"]: x["entry"] for x in g[2]["optional_outputs"] if x.get("abi") == r.ABI32}
@@ -260,7 +261,7 @@ class Graph(unittest.TestCase):
                     r.compile_plan(choice(profile=profile))["top_level_archives"]}
 
         opaque = {"providers/" + name for name in (
-            "drastic.tar.gz", "koreader.zip", "compat.tar.gz", "PortMaster.zip", "box64.tgz"
+            "koreader.zip", "compat.tar.gz", "PortMaster.zip", "box64.tgz"
         )}
         for profile in ("native", "full", "multilib"):
             with self.subTest(profile=profile):

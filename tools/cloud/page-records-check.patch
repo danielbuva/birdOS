@@ -1,0 +1,30 @@
+For check-start-code.py only, over tools/system/page-records.patch: make each
+block's records the old way too and count the blocks that differ.
+--- a/mm/mm_init.c
++++ b/mm/mm_init.c
+@@ -2076,6 +2076,25 @@
+ 			       [w3] "rZ" (w[3]), [w4] "rZ" (w[4]), [w5] "rZ" (w[5]),
+ 			       [w6] "r" (w[6]), [w7] "rZ" (w[7]));
+ 
++	{
++		static struct page fresh[MAX_ORDER_NR_PAGES] __initdata;
++		static DEFINE_SPINLOCK(lock);
++		static int blocks, bad;
++
++		spin_lock(&lock);
++		memcpy(fresh, page, sizeof(fresh));
++		for (i = 0; i < MAX_ORDER_NR_PAGES; i++) {
++			__init_single_page(page + i, pfn + i, zone_idx(zone), zone_to_nid(zone));
++			__ClearPageReserved(page + i);
++			set_page_count(page + i, 0);
++			page[i].flags.f &= ~PAGE_FLAGS_CHECK_AT_PREP;
++		}
++		bad += !!memcmp(fresh, page, sizeof(fresh));
++		blocks++;
++		pr_info("page records: %d blocks, %d differ\n", blocks, bad);
++		spin_unlock(&lock);
++	}
++
+ 	for (i = 0; i < MAX_ORDER_NR_PAGES; i += pageblock_nr_pages)
+ 		init_pageblock_migratetype(page + i, MIGRATE_MOVABLE, false);
+ 	__free_fresh_pages_core(page, MAX_PAGE_ORDER);

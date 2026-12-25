@@ -1,0 +1,11 @@
+birdapp	1
+id	cockatoo
+number	1
+version	0.1
+name	Cockatoo
+about	Ages 5 to 7: big pictures, small words, a bird that answers
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdos
+start	screen	bin/menu
+row	manage.appearance.themes	COCKATOO
+menu	1

@@ -12,12 +12,15 @@ import shutil
 from urllib.parse import quote
 
 import import_os_saves as ios
-from sync_engine import (KEEP, LARGEST, Moved, There, digest, md5, read_state, suffixes, sync_dir, write_new,
-                         write_state)
+from sync_engine import (KEEP, LARGEST, Moved, There, digest, md5, read_state, split_suffix, suffixes, sync_dir,
+                         write_new, write_state)
 from sync_web import Http, Offline, ServerError, exposed, file_name, reach, stamp  # noqa: F401 (the app asks exposed)
 
 SLOT = "autosave"           # what Grout and Argosy use for a game's own save
 CLOCK_SLOT = "birdos-clock" # apart, so no other client takes a clock for a save
+# Another emulator's saves, and a Sega CD's cartridge, are apart too, slot by slot: birdos-save-mgba and
+# birdos-clock-mgba. In "autosave" the newest one counts, whoever wrote it.
+OTHER_SLOT = "birdos-save-"
 SCOPES = ["me.read", "platforms.read", "roms.read", "assets.read", "assets.write",
           "devices.read", "devices.write"]
 PAGE = 250
@@ -90,6 +93,10 @@ def pair(origin, code, handheld):
 
 
 # ---- the store ----
+def clock_slot(tag):
+    return CLOCK_SLOT + (f"-{tag}" if tag else "")
+
+
 class Romm:
     def __init__(self, origin, token, device, home):
         self.web = Http(origin, token)
@@ -265,21 +272,29 @@ class Romm:
 
     # -- saves
     def newest(self, saves, folder):
-        """{suffix: There} of one game of a system."""
+        """{suffix: There} of one game of a system. A save's clock is in the slot
+        beside its own: two emulators can hold the same save."""
         out, clocks = {}, []
         for save in sorted(saves, key=lambda s: (stamp(s["updated_at"]), s["id"])):
-            suffix = "." + (save["file_extension"] or "").lower()
+            # RomM names all of "mgba.srm" the extension of Game.mgba.srm.
+            suffix = "." + (save["file_extension"] or "").rpartition(".")[2].lower()
             if save.get("missing_from_fs"):
                 continue
             if suffix == ".rtc":
                 clocks.append(save)
-            elif suffix in suffixes(folder) and (save.get("slot") or SLOT) == SLOT:
+                continue
+            slot = save.get("slot") or SLOT
+            if slot != SLOT:
+                # birdos-save-mgba is .mgba.srm, birdos-save-4Mbit_cart is .4Mbit_cart.brm
+                suffix = f".{slot.removeprefix(OTHER_SLOT)}{suffix}" if slot.startswith(OTHER_SLOT) else ""
+            if suffix and split_suffix(suffix)[1] in suffixes(folder):
                 out[suffix] = There(str(save["id"]), save.get("content_hash"), stamp(save["updated_at"]),
                                     core=save.get("emulator") or "", size=save["file_size_bytes"])
         for suffix, there in out.items():
             if there.digest is None:
                 there.digest = digest(suffix, self.get(there))
-            there.clock = next((c for c in reversed(clocks) if there.digest[:12] in c["file_name"]), None)
+            there.clock = next((c for c in reversed(clocks) if there.digest[:12] in c["file_name"]
+                                and (c.get("slot") or CLOCK_SLOT) == clock_slot(suffix[1:].rpartition(".")[0])), None)
         return out
 
     def attach(self, card, items, titles):
@@ -298,6 +313,8 @@ class Romm:
             if (titles is not None and title not in titles) or title in card.trouble or card.shut(title.split("/")[0]):
                 continue
             for suffix, there in self.newest(found.get(number, ()), title.split("/")[0]).items():
+                if suffix not in card.slots(title):
+                    continue            # an emulator this birdOS doesn't know
                 if (title, suffix) not in items:
                     items[title, suffix] = card.look(card.item(title, suffix))
                 items[title, suffix].there = there
@@ -340,13 +357,13 @@ class Romm:
         except (ServerError, Offline):
             pass
 
-    def upload(self, item, name, data, slot, over, keep):
+    def upload(self, item, name, data, slot, over, keep, clock=False):
         edge = "bird" + os.urandom(12).hex()
         name = name.replace("\\", "_").replace('"', "%22").replace("\r", "_").replace("\n", "_")
         body = (f'--{edge}\r\nContent-Disposition: form-data; name="saveFile"; filename="{name}"\r\n'
                 "Content-Type: application/octet-stream\r\n\r\n").encode() + data + f"\r\n--{edge}--\r\n".encode()
         query = {"rom_id": item.remote, "emulator": item.core, "core": item.core, "slot": slot,
-                 "device_id": self.device, "content_hash": digest(item.suffix if slot == SLOT else ".rtc", data), "overwrite": str(over).lower(),
+                 "device_id": self.device, "content_hash": digest(".rtc" if clock else item.suffix, data), "overwrite": str(over).lower(),
                  "autocleanup": "true", "autocleanup_limit": keep}
         return json.loads(self.web.ask("POST", "/api/saves", query, body, f"multipart/form-data; boundary={edge}"))
 
@@ -359,20 +376,20 @@ class Romm:
                 raise Moved
         if over:
             unmoved()
-        name = item.name + item.suffix
+        name, slot = item.name + item.suffix, OTHER_SLOT + item.tag if item.tag else SLOT
         try:
-            got = self.upload(item, name, data, SLOT, over, KEEP)
+            got = self.upload(item, name, data, slot, over, KEEP)
         except ServerError as error:
             if error.status != 409:
                 raise
             # Either somebody was quicker, or the server lost track of what
             # this handheld already has. Only the second may go on.
             unmoved()
-            got = self.upload(item, name, data, SLOT, True, KEEP)
+            got = self.upload(item, name, data, slot, True, KEEP)
         ios.check(got.get("content_hash") in (None, digest(item.suffix, data)), "the save arrived damaged")
         if clock:
             try:
-                self.upload(item, f"{item.name}.{md5(data)[:12]}.rtc", clock, CLOCK_SLOT, True, 5)
+                self.upload(item, f"{item.name}.{md5(data)[:12]}.rtc", clock, clock_slot(item.tag), True, 5, clock=True)
             except (ServerError, Offline):
                 pass
 

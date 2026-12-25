@@ -1,0 +1,698 @@
+Start a game while its file still comes in from the card.
+
+The core read all of the file, copied it, summed it (MD5) and swapped it before
+the first picture: 1.3 s for 32 MB at the card's 23.8 MB/s, before the work. Now
+a thread brings it in, from a plain file or the one file in a zip, and what the
+game asks for sooner is fetched at once. See rom.c.
+
+- The sum only told the game apart. The number in its header does that for every
+  game in the core's table but 20 entries, where two games share a number and
+  need different settings. These and unknown games are still summed. Positions
+  carry the number instead, which savestates.c knows from an older format.
+- Of the table's 450 KB only the sections with that number are read.
+- 70 MB for a 64DD disk are no longer cleared when there is no disk.
+- If the card fails later, the game closes, as a failed start did.
+
+Check: tools/cloud/check-n64-start.py.
+
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+index bacef42..82472f6 100644
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -3666,7 +3666,9 @@ static void format_saved_memory(void)
+                        DEFAULT_MEMPAK_VERSION);
+       }
+    }
+-   format_disk(saved_memory.disk);
++   /* birdOS: 70 MB that are zero until a 64DD disk was in the drive */
++   if (g_dd_disk)
++      format_disk(saved_memory.disk);
+ }
+ 
+ /* Reads the content at 'path' into one malloc'd buffer: a zip or 7z is
+@@ -3675,7 +3677,7 @@ static void format_saved_memory(void)
+  * rom inside an archive, a block_extract core is handed
+  * "archive#member"; that is split only when the whole path does not open,
+  * since '#' is legal in a filename. */
+-static bool load_content_path(const char* path, uint8_t** out, size_t* out_size)
++static bool load_content_whole(const char* path, uint8_t** out, size_t* out_size)
+ {
+    uint8_t     head[8];
+    char*       arc_path = NULL;
+@@ -3736,6 +3738,13 @@ done:
+    return ret;
+ }
+ 
++static bool load_content_path(const char* path, uint8_t** out, size_t* out_size)
++{
++   if ((*out = rom_stream_open(path, out_size)) != NULL)
++      return true;
++   return load_content_whole(path, out, out_size);
++}
++
+ bool retro_load_game(const struct retro_game_info *game)
+ {
+ #ifdef HAVE_GLIDEN64
+@@ -4076,6 +4085,14 @@ void retro_run (void)
+ {
+    static bool updated = false;
+ 
++   /* birdOS: the card failed after the game had started */
++   if (rom_stream_failed())
++   {
++      environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, NULL);
++      video_cb(NULL, screen_width, screen_height, 0);
++      return;
++   }
++
+    /* Per-frame run-ahead / rewind hidden-frame detection.  The frontend
+     * toggles RETRO_ENVIRONMENT_GET_AUDIO_VIDEO_ENABLE around every
+     * retro_run: when the video bit is clear, the frame this call produces
+diff --git a/mupen64plus-core/src/api/frontend.c b/mupen64plus-core/src/api/frontend.c
+index 7eb6850..e64ed8f 100644
+--- a/mupen64plus-core/src/api/frontend.c
++++ b/mupen64plus-core/src/api/frontend.c
+@@ -80,9 +80,6 @@ EXPORT m64p_error CALL CoreStartup(int APIVersion, const char *ConfigPath, const
+         return M64ERR_NO_MEMORY;
+     }
+ 
+-    /* The ROM database contains MD5 hashes, goodnames, and some game-specific parameters */
+-    romdatabase_open();
+-
+     workqueue_init();
+ 
+     l_CoreInit = 1;
+diff --git a/mupen64plus-core/src/device/cart/cart_rom.c b/mupen64plus-core/src/device/cart/cart_rom.c
+index e3cc7ec..f84ddbe 100644
+--- a/mupen64plus-core/src/device/cart/cart_rom.c
++++ b/mupen64plus-core/src/device/cart/cart_rom.c
+@@ -28,6 +28,7 @@
+ #include "device/memory/m64p_memory.h"
+ #include "device/r4300/r4300_core.h"
+ #include "device/rcp/pi/pi_controller.h"
++#include "main/rom.h"
+ 
+ #define __STDC_FORMAT_MACROS
+ #include <inttypes.h>
+@@ -64,6 +65,7 @@ void read_cart_rom(void* opaque, uint32_t address, uint32_t* value)
+     }
+     else
+     {
++        rom_wait(addr, 4);
+         *value = *(uint32_t*)(cart_rom->rom + addr);
+     }
+ }
+@@ -98,6 +100,7 @@ unsigned int cart_rom_dma_write(void* opaque, uint8_t* dram, uint32_t dram_addr,
+     const uint8_t* mem = cart_rom->rom;
+ 
+     cart_addr &= CART_ROM_ADDR_MASK;
++    rom_wait(cart_addr, length);
+ 
+     if (cart_addr + length < cart_rom->rom_size)
+     {
+diff --git a/mupen64plus-core/src/device/memory/m64p_memory.c b/mupen64plus-core/src/device/memory/m64p_memory.c
+index 1456596..0dbdb7a 100644
+--- a/mupen64plus-core/src/device/memory/m64p_memory.c
++++ b/mupen64plus-core/src/device/memory/m64p_memory.c
+@@ -27,6 +27,7 @@
+ #include "device/device.h"
+ #include "device/rcp/rsp/rsp_core.h"
+ #include "device/pif/pif.h"
++#include "main/rom.h"
+ 
+ #ifdef DBG
+ #include <string.h>
+@@ -287,6 +288,10 @@ uint32_t* mem_base_u32(void* mem_base, uint32_t address)
+ {
+     uint32_t* mem;
+ 
++    /* birdOS: code that runs from the cartridge is fetched through this */
++    if (address - MM_CART_ROM - 0x1000 < CART_ROM_MAX_SIZE - 0x1000)
++        rom_wait(0, CART_ROM_MAX_SIZE);
++
+     if (MEM_BASE_MODE(mem_base) == 0) {
+         /* In full mem base mode, use simple pointer arithmetic */
+         mem = (uint32_t*)((uint8_t*)mem_base + address);
+diff --git a/mupen64plus-core/src/device/r4300/new_dynarec/new_dynarec.c b/mupen64plus-core/src/device/r4300/new_dynarec/new_dynarec.c
+index 7dc5cc9..e56b8d7 100644
+--- a/mupen64plus-core/src/device/r4300/new_dynarec/new_dynarec.c
++++ b/mupen64plus-core/src/device/r4300/new_dynarec/new_dynarec.c
+@@ -2691,6 +2691,7 @@ static void tlb_speed_hacks()
+     }
+     uintptr_t rom_addr=(uintptr_t)g_dev.cart.cart_rom.rom;
+     if(addr) {
++      rom_wait(0,CART_ROM_MAX_SIZE);
+       for(n=0x7F000;n<0x80000;n++) {
+         g_dev.r4300.new_dynarec_hot_state.memory_map[n]=(((uintptr_t)(rom_addr+addr-0x7F000000))>>2)|WRITE_PROTECT;
+       }
+@@ -9600,6 +9601,7 @@ int new_recompile_block(int addr)
+      * windows before RDRAM is fully set up.  The ROM buffer uses the same
+      * host word order as RDRAM, so pass 1 can read it directly, and since
+      * the contents never change these blocks never need invalidation. */
++    rom_wait(0,CART_ROM_MAX_SIZE);
+     source = (u_int *)((uintptr_t)g_dev.cart.cart_rom.rom+(start&0x0FFFFFFF));
+     pagelimit = (start&0xF0000000)+(u_int)g_dev.cart.cart_rom.rom_size;
+   }
+diff --git a/mupen64plus-core/src/main/main.c b/mupen64plus-core/src/main/main.c
+index 6254bce..f64b279 100644
+--- a/mupen64plus-core/src/main/main.c
++++ b/mupen64plus-core/src/main/main.c
+@@ -888,7 +888,7 @@ m64p_error main_run(void)
+ #if !defined(MSB_FIRST)
+     if (g_RomWordsLittleEndian == 0)
+     {
+-        swap_buffer((uint8_t*)mem_base_u32(g_mem_base, MM_CART_ROM), 4, g_rom_size/4);
++        swap_buffer((uint8_t*)mem_base_u32(g_mem_base, MM_CART_ROM), 4, rom_file_order()/4);
+         g_RomWordsLittleEndian = 1;
+     }
+ #endif
+diff --git a/mupen64plus-core/src/main/rom.c b/mupen64plus-core/src/main/rom.c
+index 34550d9..ff213b1 100644
+--- a/mupen64plus-core/src/main/rom.c
++++ b/mupen64plus-core/src/main/rom.c
+@@ -21,6 +21,9 @@
+  * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * * */
+ 
+ #include <ctype.h>
++#include <errno.h>
++#include <fcntl.h>
++#include <pthread.h>
+ #include <stddef.h>
+ #include <stdint.h>
+ #include <stdio.h>
+@@ -29,6 +32,12 @@
+ 
+ #define __STDC_FORMAT_MACROS
+ #include <inttypes.h>
++#include <strings.h>
++#include <encodings/crc32.h>
++#include <encodings/deflate.h>
++#include <zip/rzip_archive.h>
++#include <sys/stat.h>
++#include <unistd.h>
+ 
+ #define M64P_CORE_PROTOTYPES 1
+ #include "api/callbacks.h"
+@@ -58,6 +67,7 @@ enum { DEFAULT_SI_DMA_DURATION = SI_DMA_DURATION_DEFAULT };
+ enum { DEFAULT_AI_DMA_MODIFIER = 100 };
+ 
+ static romdatabase_entry* ini_search_by_md5(md5_byte_t* md5);
++static romdatabase_entry* romdatabase_settled(unsigned int crc1, unsigned int crc2);
+ 
+ static _romdatabase g_romdatabase;
+ 
+@@ -98,6 +108,276 @@ static int is_valid_rom(const unsigned char *buffer, unsigned int size)
+         return 0;
+ }
+ 
++/* birdOS: a 32 MB cartridge takes 1.3 seconds to read from the card, and a game
++ * needs only the first of it to start. So the file, or the one file in a zip,
++ * comes in on a thread, piece by piece, straight into the cartridge's memory.
++ * Everything that reads that memory asks rom_wait() first, which fetches what the
++ * thread has not come to. The emulated machine sees no difference.
++ *
++ * The first piece is there before open_rom() returns, in .z64 order until
++ * main_run() swaps it, as for every other file. The others arrive swapped. */
++enum { PIECE = 128 * 1024, PIECES = CART_ROM_MAX_SIZE / PIECE };
++enum { MISSING, COMING, THERE };
++static struct {
++    pthread_mutex_t lock;
++    pthread_cond_t arrived;
++    pthread_t thread;
++    int fd, running, stop, failed;
++    unsigned int missing;                  /* pieces, read without the lock */
++    unsigned int next, pieces;
++    unsigned char imagetype;
++    size_t size;
++    uint64_t at;                           /* where the data starts, or goes on */
++    uint8_t *rom, *head;
++    void* inflate;                         /* a zip: only in order */
++    uint64_t packed;                       /* bytes of it still to read */
++    uint32_t crc, sum;
++    uint8_t in[64 * 1024];
++    uint8_t state[PIECES];
++} stream = { PTHREAD_MUTEX_INITIALIZER, PTHREAD_COND_INITIALIZER, .fd = -1 };
++
++static int64_t stream_pread(void* unused, uint64_t offset, void* to, size_t length)
++{
++    size_t done = 0;
++    (void)unused;
++    while (done < length)
++    {
++        ssize_t got = pread(stream.fd, (uint8_t*)to + done, length - done, offset + done);
++        if (got < 0 && errno == EINTR)
++            continue;
++        if (got <= 0)
++            break;
++        done += got;
++    }
++    return done;
++}
++
++static size_t piece_length(unsigned int piece)
++{
++    size_t left = stream.size - (size_t)piece * PIECE;
++    return left < PIECE ? left : PIECE;
++}
++
++/* A piece as it is in the file. */
++static int stream_read(unsigned int piece, uint8_t* to)
++{
++    size_t length = piece_length(piece), done = 0;
++
++    if (stream.inflate == NULL)
++        return stream_pread(NULL, stream.at + (size_t)piece * PIECE, to, length) == length;
++    rinflate_set_out(stream.inflate, to, length);
++    while (done < length)
++    {
++        size_t used, made;
++        int result = rinflate_process(stream.inflate, &used, &made);
++        done += made;
++        if (result == RDEFLATE_PROCESS_NEXT && done < length)
++        {
++            size_t part = stream.packed < sizeof(stream.in) ? stream.packed : sizeof(stream.in);
++            if (part == 0 || stream_pread(NULL, stream.at, stream.in, part) != part)
++                return 0;
++            stream.at += part;
++            stream.packed -= part;
++            rinflate_set_in(stream.inflate, stream.in, part);
++        }
++        else if (done < length)
++            return 0;
++    }
++    stream.sum = encoding_crc32(stream.sum, to, length);
++    return piece + 1 < stream.pieces || stream.sum == stream.crc;
++}
++
++/* With the lock held. */
++static void stream_fetch(unsigned int piece)
++{
++    uint8_t* to = stream.rom + (size_t)piece * PIECE;
++    size_t length = piece_length(piece);
++
++    stream.state[piece] = COMING;
++    pthread_mutex_unlock(&stream.lock);
++    if (!stream_read(piece, to))
++    {
++        memset(to, 0, length);
++        __atomic_store_n(&stream.failed, 1, __ATOMIC_RELEASE);
++    }
++    if (stream.imagetype == V64IMAGE)
++        swap_buffer(to, 2, length / 2);
++    if (stream.imagetype != N64IMAGE)
++        swap_buffer(to, 4, length / 4);
++    pthread_mutex_lock(&stream.lock);
++    stream.state[piece] = THERE;
++    stream.next = piece + 1;
++    __atomic_store_n(&stream.missing, stream.missing - 1, __ATOMIC_RELEASE);
++    pthread_cond_broadcast(&stream.arrived);
++}
++
++static void* stream_main(void* unused)
++{
++    pthread_mutex_lock(&stream.lock);
++    while (stream.missing > 0 && !stream.stop)
++    {
++        /* on from where the game last had to fetch for itself */
++        unsigned int i = 0, piece = stream.next % stream.pieces;
++        while (stream.state[piece] != MISSING && ++i < stream.pieces && stream.inflate == NULL)
++            piece = (piece + 1) % stream.pieces;
++        if (stream.state[piece] == MISSING)
++            stream_fetch(piece);
++        else
++            pthread_cond_wait(&stream.arrived, &stream.lock);
++    }
++    pthread_mutex_unlock(&stream.lock);
++    return unused;
++}
++
++void rom_wait(size_t offset, size_t length)
++{
++    size_t piece, end = offset + length;
++
++    if (__atomic_load_n(&stream.missing, __ATOMIC_ACQUIRE) == 0)
++        return;
++    if (end > stream.size)
++        end = stream.size;
++    pthread_mutex_lock(&stream.lock);
++    for (piece = offset / PIECE; piece * PIECE < end; ++piece)
++    {
++        while (stream.state[piece] != THERE)
++        {
++            unsigned int first = stream.inflate != NULL ? stream.next : piece;
++            if (stream.state[first] == MISSING)
++                stream_fetch(first);
++            else
++                pthread_cond_wait(&stream.arrived, &stream.lock);
++        }
++    }
++    pthread_mutex_unlock(&stream.lock);
++}
++
++static void stream_close(void)
++{
++    if (stream.running)
++    {
++        pthread_mutex_lock(&stream.lock);
++        stream.stop = 1;
++        pthread_cond_broadcast(&stream.arrived);
++        pthread_mutex_unlock(&stream.lock);
++        pthread_join(stream.thread, NULL);
++    }
++    if (stream.fd >= 0)
++        close(stream.fd);
++    if (stream.inflate != NULL)
++        rinflate_free(stream.inflate);
++    stream.fd = -1;
++    stream.inflate = NULL;
++    stream.head = NULL;
++    stream.running = stream.stop = stream.failed = 0;
++    stream.missing = stream.next = stream.sum = 0;
++    stream.at = stream.size = 0;
++}
++
++/* A zip that holds one file, a cartridge by its name. The core's own reader
++ * takes everything else: more files, arcade sets, 7z. */
++static int stream_zip(uint64_t size)
++{
++    rzip_archive_t* zip;
++    const rzip_entry_t* file;
++    const char* end;
++
++    if (rzip_archive_open(&zip, NULL, size, stream_pread, NULL) != RZIP_OK)
++        return 0;
++    if (rzip_archive_num_entries(zip) == 1 && (file = rzip_archive_entry(zip, 0)) != NULL
++     && file->method == RZIP_METHOD_DEFLATE && (end = strrchr(file->name, '.')) != NULL
++     && (strcasecmp(end, ".z64") == 0 || strcasecmp(end, ".n64") == 0 || strcasecmp(end, ".v64") == 0)
++     && (stream.inflate = rinflate_new(-15)) != NULL)
++    {
++        stream.at = file->data_off;
++        stream.packed = file->csize;
++        stream.crc = file->crc;
++        stream.size = file->size;
++    }
++    rzip_archive_close(zip);
++    return stream.inflate != NULL;
++}
++
++/* The first piece of a cartridge's file for a look at its header, or NULL if it
++ * has to come in whole. The caller frees it after open_rom(). */
++unsigned char* rom_stream_open(const char* path, size_t* size)
++{
++    struct stat st;
++    uint8_t first[4];
++
++    stream_close();
++    stream.fd = open(path, O_RDONLY | O_CLOEXEC);
++    if (stream.fd >= 0 && fstat(stream.fd, &st) == 0 && S_ISREG(st.st_mode)
++     && stream_pread(NULL, 0, first, sizeof(first)) == sizeof(first)
++     && (memcmp(first, "PK\3\4", sizeof(first)) != 0 || stream_zip(st.st_size)))
++    {
++        if (stream.inflate == NULL)
++            stream.size = st.st_size;
++        stream.pieces = (stream.size + PIECE - 1) / PIECE;
++        if (stream.size >= 4096 && stream.size <= CART_ROM_MAX_SIZE && stream.size % 4 == 0
++         && (stream.head = malloc(PIECE)) != NULL)
++        {
++            if (stream_read(0, stream.head)
++             && (memcmp(stream.head, Z64_SIGNATURE, sizeof(Z64_SIGNATURE)) == 0
++              || memcmp(stream.head, V64_SIGNATURE, sizeof(V64_SIGNATURE)) == 0
++              || memcmp(stream.head, N64_SIGNATURE, sizeof(N64_SIGNATURE)) == 0))
++            {
++                posix_fadvise(stream.fd, 0, 0, POSIX_FADV_SEQUENTIAL);
++                *size = stream.size;
++                return stream.head;
++            }
++            free(stream.head);
++        }
++    }
++    stream_close();
++    return NULL;
++}
++
++/* The first piece is in rom. */
++static void stream_start(uint8_t* rom, unsigned char imagetype)
++{
++    stream.rom = rom;
++    stream.imagetype = imagetype;
++    memset(stream.state, MISSING, sizeof(stream.state));
++    stream.state[0] = THERE;
++    stream.next = 1;
++    __atomic_store_n(&stream.missing, stream.pieces - 1, __ATOMIC_RELEASE);
++    /* Without a thread, rom_wait() fetches all of it as the game asks. */
++    stream.running = pthread_create(&stream.thread, NULL, stream_main, NULL) == 0;
++}
++
++int rom_stream_failed(void)
++{
++    return __atomic_load_n(&stream.failed, __ATOMIC_ACQUIRE);
++}
++
++/* How much of the cartridge's memory main_run() still has to swap. */
++size_t rom_file_order(void)
++{
++    return stream.head != NULL ? piece_length(0) : g_rom_size;
++}
++
++/* Of the whole image in .z64 order, before main_run(). */
++static void rom_md5(md5_byte_t* digest)
++{
++    const uint8_t* rom = (const uint8_t*)mem_base_u32(g_mem_base, MM_CART_ROM);
++    size_t swapped = rom_file_order(), at;
++    md5_state_t state;
++    uint32_t part[1024];
++
++    rom_wait(0, g_rom_size);
++    md5_init(&state);
++    md5_append(&state, rom, swapped);
++    for (at = swapped; at < g_rom_size; at += sizeof(part))
++    {
++        size_t length = g_rom_size - at < sizeof(part) ? g_rom_size - at : sizeof(part);
++        memcpy(part, rom + at, length);
++        swap_buffer(part, 4, length / 4);
++        md5_append(&state, (const md5_byte_t*)part, length);
++    }
++    md5_finish(&state, digest);
++}
++
+ /* Copies the source block of memory to the destination block of memory while
+  * switching the endianness of .v64 and .n64 images to the .z64 format, which
+  * is native to the Nintendo 64. The data extraction routines and MD5 hashing
+@@ -151,12 +431,10 @@ static void swap_copy_rom(void* dst, const void* src, size_t len, unsigned char*
+ 
+ m64p_error open_rom(const unsigned char* romimage, unsigned int size)
+ {
+-    md5_state_t state;
+     md5_byte_t digest[16];
+     romdatabase_entry* entry;
+     char buffer[256];
+     unsigned char imagetype;
+-    int i;
+ 
+     /* check input requirements */
+     if (romimage == NULL || !is_valid_rom(romimage, size))
+@@ -169,19 +447,18 @@ m64p_error open_rom(const unsigned char* romimage, unsigned int size)
+     g_RomWordsLittleEndian = 0;
+     /* allocate new buffer for ROM and copy into this buffer */
+     g_rom_size = size;
+-    swap_copy_rom((uint8_t*)mem_base_u32(g_mem_base, MM_CART_ROM), romimage, size, &imagetype);
++    if (romimage != stream.head)
++        stream_close();
++    swap_copy_rom((uint8_t*)mem_base_u32(g_mem_base, MM_CART_ROM), romimage, rom_file_order(), &imagetype);
++    if (stream.head != NULL)
++        stream_start((uint8_t*)mem_base_u32(g_mem_base, MM_CART_ROM), imagetype);
+     /* ROM is now in N64 native (big endian) byte order */
+ 
+     memcpy(&ROM_HEADER, (uint8_t*)mem_base_u32(g_mem_base, MM_CART_ROM), sizeof(m64p_rom_header));
+ 
+-    /* Calculate MD5 hash  */
+-    md5_init(&state);
+-    md5_append(&state, (const md5_byte_t*)((uint8_t*)mem_base_u32(g_mem_base, MM_CART_ROM)), g_rom_size);
+-    md5_finish(&state, digest);
+-    for ( i = 0; i < 16; ++i )
+-        sprintf(buffer+i*2, "%02X", digest[i]);
+-    buffer[32] = '\0';
+-    strcpy(ROM_SETTINGS.MD5, buffer);
++    /* birdOS: what a state calls its game, see the identity check in savestates.c */
++    snprintf(ROM_SETTINGS.MD5, sizeof(ROM_SETTINGS.MD5), "M64H%08X%08X%08X%04X", (unsigned)tohl(ROM_HEADER.CRC1),
++             (unsigned)tohl(ROM_HEADER.CRC2), size, ((const uint8_t*)&ROM_HEADER)[0x3e] << 8 | ((const uint8_t*)&ROM_HEADER)[0x3f]);
+ 
+     /* add some useful properties to ROM_PARAMS */
+     ROM_PARAMS.systemtype = rom_country_code_to_system_type(ROM_HEADER.Country_code);
+@@ -192,8 +469,18 @@ m64p_error open_rom(const unsigned char* romimage, unsigned int size)
+     trim(ROM_PARAMS.headername); /* Remove trailing whitespace from ROM name. */
+ 
+     /* Look up this ROM in the .ini file and fill in goodname, etc */
+-    if ((entry=ini_search_by_md5(digest)) != NULL ||
+-        (entry=ini_search_by_crc(tohl(ROM_HEADER.CRC1),tohl(ROM_HEADER.CRC2))) != NULL)
++    /* birdOS: the number in the header settles it for every game in the table but
++     * a handful. For these and for a game that is not in it, sum the whole file. */
++    if ((entry = romdatabase_settled(tohl(ROM_HEADER.CRC1), tohl(ROM_HEADER.CRC2))) == NULL)
++    {
++        romdatabase_close();
++        romdatabase_open(inifile);
++        rom_md5(digest);
++        entry = ini_search_by_md5(digest);
++        if (entry == NULL)
++            entry = ini_search_by_crc(tohl(ROM_HEADER.CRC1),tohl(ROM_HEADER.CRC2));
++    }
++    if (entry != NULL)
+     {
+         strncpy(ROM_SETTINGS.goodname, entry->goodname, 255);
+         ROM_SETTINGS.goodname[255] = '\0';
+@@ -264,6 +551,7 @@ m64p_error open_rom(const unsigned char* romimage, unsigned int size)
+ 
+ m64p_error close_rom(void)
+ {
++    stream_close();
+     /* Clear Byte-swapped flag, since ROM is now deleted. */
+     g_RomWordsLittleEndian = 0;
+     DebugMessage(M64MSG_STATUS, "Rom closed.");
+@@ -321,6 +609,10 @@ m64p_error open_disk(void)
+         fstorage->data = new_data;
+     }
+ 
++    /* birdOS: only a disk needs the whole table */
++    romdatabase_close();
++    romdatabase_open(inifile);
++
+     /* Calculate MD5 hash  */
+     md5_init(&state);
+     md5_append(&state, (const md5_byte_t*)(fstorage->data), fstorage->size);
+@@ -597,7 +889,7 @@ static void romdatabase_resolve(void)
+ /********************************************************************************************/
+ /* INI Rom database functions */
+ 
+-void romdatabase_open(void)
++void romdatabase_open(const char* text)
+ {
+     char buffer[256];
+     romdatabase_search* search = NULL;
+@@ -610,18 +902,16 @@ void romdatabase_open(void)
+      * dependency on an external mupen64plus.ini and no disk access. cursor
+      * walks the embedded text one line at a time, mirroring the previous
+      * fgets() loop. */
+-    const char *cursor = inifile;
++    const char *cursor = text;
+ 
+     if(g_romdatabase.have_database)
+         return;
+ 
+     g_romdatabase.have_database = 1;
+ 
+-    /* Clear premade indices. */
+-    for(counter = 0; counter < 255; ++counter)
+-        g_romdatabase.crc_lists[counter] = NULL;
+-    for(counter = 0; counter < 255; ++counter)
+-        g_romdatabase.md5_lists[counter] = NULL;
++    /* Clear premade indices. (birdOS: all 256, this is opened more than once now) */
++    for(counter = 0; counter < 256; ++counter)
++        g_romdatabase.crc_lists[counter] = g_romdatabase.md5_lists[counter] = NULL;
+     g_romdatabase.list = NULL;
+ 
+     next_search = &g_romdatabase.list;
+@@ -966,4 +1256,77 @@ romdatabase_entry* ini_search_by_crc(unsigned int crc1, unsigned int crc2)
+     return found_entry;
+ }
+ 
++/* birdOS: the table is 450 KB of text, and reading all of it line by line is most
++ * of what this core does before a game starts. Take only the sections with this
++ * number, and those they refer to. Returns the end of the text in out. */
++static size_t add_section(char* out, size_t length, const char* within)
++{
++    const char* end;
++
++    while (within > inifile && !(within[0] == '[' && within[-1] == '\n'))
++        --within;
++    end = strstr(within, "\n[");
++    end = end != NULL ? end + 1 : within + strlen(within);
++    memcpy(out + length, within, end - within);
++    out[length + (end - within)] = '\0';
++    return length + (end - within);
++}
++
++static char* some_sections(unsigned int crc1, unsigned int crc2)
++{
++    char* out = malloc(sizeof(inifile) + 1);
++    const char *p, *section;
++    size_t length = 1;
++
++    if (out == NULL)
++        return NULL;
++    strcpy(out, "\n");
++    for (p = inifile; (p = strstr(p, "\nCRC=")) != NULL; )
++    {
++        char* second;
++        p += 5;
++        if (strtoul(p, &second, 16) == crc1 && strtoul(second, NULL, 16) == crc2)
++            length = add_section(out, length, p);
++    }
++    for (p = out; (p = strstr(p, "\nRefMD5=")) != NULL; )
++    {
++        char name[36];
++        p += 8;
++        snprintf(name, sizeof(name), "\n[%.32s]", p);
++        if (strstr(out, name) == NULL && (section = strstr(inifile, name)) != NULL)
++            length = add_section(out, length, section + 1);
++    }
++    return out;
++}
++
++static int same_settings(const romdatabase_entry* a, const romdatabase_entry* b)
++{
++    return a->savetype == b->savetype && a->rumble == b->rumble && a->transferpak == b->transferpak
++        && a->mempak == b->mempak && a->biopak == b->biopak && a->countperop == b->countperop
++        && a->disableextramem == b->disableextramem && a->sidmaduration == b->sidmaduration
++        && a->aidmamodifier == b->aidmamodifier
++        && strcmp(a->cheats ? a->cheats : "", b->cheats ? b->cheats : "") == 0;
++}
++
++/* The entry with this number, if every entry with it says the same. */
++static romdatabase_entry* romdatabase_settled(unsigned int crc1, unsigned int crc2)
++{
++    char* text = some_sections(crc1, crc2);
++    romdatabase_search* search;
++    romdatabase_entry* found = NULL;
+ 
++    if (text == NULL)
++        return NULL;
++    romdatabase_close();
++    romdatabase_open(text);
++    free(text);
++    for (search = g_romdatabase.crc_lists[crc1 >> 24]; search != NULL; search = search->next_crc)
++    {
++        if (search->entry.crc1 != crc1 || search->entry.crc2 != crc2)
++            continue;
++        if (found != NULL && !same_settings(found, &search->entry))
++            return NULL;
++        found = &search->entry;
++    }
++    return found;
++}
+diff --git a/mupen64plus-core/src/main/rom.h b/mupen64plus-core/src/main/rom.h
+index 853fd3b..55d0a3a 100644
+--- a/mupen64plus-core/src/main/rom.h
++++ b/mupen64plus-core/src/main/rom.h
+@@ -41,6 +41,13 @@
+ m64p_error open_rom(const unsigned char* romimage, unsigned int size);
+ m64p_error close_rom(void);
+ 
++/* birdOS: the file comes into the cartridge's memory while the game
++ * already starts, see rom.c. */
++unsigned char* rom_stream_open(const char* path, size_t* size);
++void rom_wait(size_t offset, size_t length);
++size_t rom_file_order(void);
++int rom_stream_failed(void);
++
+ m64p_error open_disk(void);
+ m64p_error close_disk(void);
+ 
+@@ -152,7 +159,7 @@ typedef struct
+     romdatabase_search* list;
+ } _romdatabase;
+ 
+-void romdatabase_open(void);
++void romdatabase_open(const char* text);
+ void romdatabase_close(void);
+ /* Should be used by current cheat system (isn't), when cheat system is
+  * migrated to md5s, will be fully depreciated.

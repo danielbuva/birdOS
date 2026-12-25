@@ -1,0 +1,64 @@
+Look eight pixels up at a time. One at a time, each pixel waits for its own index.
+--- a/source/core/NstVideoFilterNone.cpp
++++ b/source/core/NstVideoFilterNone.cpp
+@@ -32,18 +32,34 @@
+ 	{
+ 		namespace Video
+ 		{
++			// An index that was just loaded waits three cycles on its way to the palette on a
++			// Cortex-A53. Eight pixels at a time have their lookups overlap.
++			template<typename T>
++			static inline void BlitPixels(const word* NST_RESTRICT src,T* NST_RESTRICT dst,const dword* NST_RESTRICT palette,uint count)
++			{
++				for (; count; count -= 8, src += 8, dst += 8)
++				{
++					unsigned long long a, b;
++					__builtin_memcpy( &a, src, 8 );
++					__builtin_memcpy( &b, src + 4, 8 );
++
++					const dword p0 = palette[a & 0xFFFF], p1 = palette[a >> 16 & 0xFFFF];
++					const dword p2 = palette[a >> 32 & 0xFFFF], p3 = palette[a >> 48];
++					const dword p4 = palette[b & 0xFFFF], p5 = palette[b >> 16 & 0xFFFF];
++					const dword p6 = palette[b >> 32 & 0xFFFF], p7 = palette[b >> 48];
++
++					dst[0] = p0; dst[1] = p1; dst[2] = p2; dst[3] = p3;
++					dst[4] = p4; dst[5] = p5; dst[6] = p6; dst[7] = p7;
++				}
++			}
++
+ 			template<typename T>
+ 			void Renderer::FilterNone::BlitAligned(const Input& input,const Output& output)
+ 			{
+ 				const Input::Pixel* NST_RESTRICT src = input.pixels;
+ 				T* NST_RESTRICT dst = static_cast<T*>(output.pixels);
+ 
+-				for (uint prefetched=*src++, i=PIXELS; i; --i)
+-				{
+-					const dword reg = input.palette[prefetched];
+-					prefetched = *src++;
+-					*dst++ = reg;
+-				}
++				BlitPixels( src, dst, input.palette, PIXELS );
+ 			}
+ 
+ 			template<typename T>
+@@ -54,15 +70,11 @@
+ 
+ 				const long pad = output.pitch - WIDTH * sizeof(T);
+ 
+-				for (uint prefetched=*src++, y=HEIGHT; y; --y)
++				for (uint y=HEIGHT; y; --y)
+ 				{
+-					for (uint x=WIDTH; x; --x)
+-					{
+-						const dword reg = input.palette[prefetched];
+-						prefetched = *src++;
+-						*dst++ = reg;
+-					}
+-
++					BlitPixels( src, dst, input.palette, WIDTH );
++					src += WIDTH;
++					dst += WIDTH;
+ 					dst = reinterpret_cast<T*>(reinterpret_cast<byte*>(dst) + pad);
+ 				}
+ 			}

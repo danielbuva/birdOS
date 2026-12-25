@@ -141,6 +141,7 @@ int main(int argc, char **argv)
 	FILE *place;
 	if (argc == 4 && !strcmp(argv[1], "--rows")) {
 		card = argv[2], lists = strtoul(argv[3], 0, 0), card_known = 1;
+		menu_lock = read_menu_lock();
 		read_menu_from_card();
 		print_rows(0, 0);
 		return 0;
@@ -154,7 +155,8 @@ int main(int argc, char **argv)
 	wait[1].fd = openat(run, "bird-storage-ready", O_RDONLY | O_NONBLOCK | O_CLOEXEC);
 #else
 	card_known = 1, lists = 1U << MENU_LIST_SYSTEMS;
-	read_menu_from_card();
+	menu_lock = read_menu_lock();
+		read_menu_from_card();
 #endif
 	if ((place = fdopen(openat(run, PLACE, O_RDONLY | O_CLOEXEC), "r"))) {
 		if (fscanf(place, "%d %d", &from, &node) != 2 || from < 0 || node < 0 ||
@@ -179,7 +181,8 @@ int main(int argc, char **argv)
 		if (wait[1].fd >= 0 && wait[1].revents) {
 			close(wait[1].fd), wait[1].fd = -1;
 			card_known = 1, lists = 1U << MENU_LIST_SYSTEMS;
-			read_menu_from_card();
+			menu_lock = read_menu_lock();
+		read_menu_from_card();
 			publish("bird-storage-anchor-ready", "ready\n");
 			go(page, row[selected]);
 			draw();

@@ -10,20 +10,26 @@ configuration parser is involved.
 | Location | Owner and compatibility |
 | --- | --- |
 | ROMS/<system>/, ROMS/bios/, ROMS/Ports/ | User content. Preserve exact filenames and sidecars. Use the existing [library aliases](LIBRARY_INDEX.md) only on import. No MUOS folder required on new media. |
+| DraStic/ | The person's own copy of DraStic, if they added one. Never written, replaced or removed. |
 | MEDIA/LISTEN, MEDIA/READ, MEDIA/WATCH | User music, books and video. Keep book sidecars with the book, KOReader settings under STORAGE .config/koreader, both MPV watch_later trees and the private bird-positions tree. |
 | Saves/[owner/]<ROM-relative path>/ | User SRAM and related files. The final directory includes the ROM extension. Share only across providers with a compatible format. |
 | States/<owner or legacy core>/<ROM-relative path>/ | User snapshots. Never implicitly import into another core or an incompatible serialization version. Keep old files on core removal. |
 | ROMS/screenshots/ | User captures. The fixed RetroArch default points here. |
 | Bird/state/save-profile | The bird-saves-v1 line on new media opts RetroArch into Saves and States. Absent means preserve the legacy path, unknown version stops that launch. |
 | Bird/state/favorites.txt and recent.txt | UTF-8 absolute application paths, one per line. Recent is a [log of launches](RECENT_GAMES.md#the-log), newest last, with blank lines. Match the full path. Preserve unavailable paths when editing. |
+| Bird/state/collections/NAME.txt | A collection, in the form of favorites.txt. Written by the menu and the [converter](CONVERTER.md). Preserve it. |
+| Bird/state/perf-look | Which games show the [performance display](PERFORMANCE_DISPLAY.md), one `<size> <scope>` line each. Absent means off. |
+| Bird/state/last-time, Bird/state/keep-song | `on` turns on [Last time](LAST_TIME.md) and [Keep this song](KEEP_SONG.md). Absent means off. A film lies beside its state as `.auto.film` and may always be deleted. |
+| Bird/notes/FOLDER/GAME.txt | A person's [notes](../apps/notes/README.md) for a game, one a line. User data: preserve it. |
+| Bird/state/player, Bird/players/ | Who plays, and the saves and lists of everyone but the first person: [players](PLAYERS.md#how-it-works). Absent means the first person. Preserve both |
 | Bird/state/recent-games | How many [recent games](RECENT_GAMES.md#the-setting) show, 0 to 36 in plain text. Absent means 9. |
 | Bird/state/battery-policy | User power preferences in their existing provider format. Keep separate from live capacity and unit calibration. |
 | Bird/state/library.catalog and Bird/library/ | Derived catalog v1 and index-state.json v1. A schema, generator or identity mismatch triggers rebuild in the background. Preserve moves.tsv and keep-layout. |
 | Bird/runtime/<release>/ | Immutable per release. Signed components.json, when present, records the installed option closure. Replace SYSTEM and packs as a set; retire only verified, accepted predecessors. The sibling storage.ext4 on A is irreplaceable. |
 | Bird/Themes/ and Bird/Config/ | Reserved user assets and exports, including personal presets. Preserve them independently of installed selections. Runtime themes remain built in; no dynamic theme or config loading. |
 | STORAGE .config/, remappings/, playlists/, .local/ | User preferences, accessibility, core options, controller overrides, play history, application data, system.cfg and its backup. Keep unknown keys and files. Fixed suspend and swap policy is managed. |
-| STORAGE .config/ppsspp/assets/lang | A first-use link follows immutable provider dictionaries. Never replace a real directory of custom translations with that link. Missing languages must not reset user choices. |
-| STORAGE .config/drastic/ | Keep settings, custom files, old executables and real or linked backup and savestates directories. The source starter runs the executable from SYSTEM. It links missing stores to ROMS/nds (or the only NDS directory) and ROMS/savestates/nds. Keep both stores on conflict. Cartridge and slot names use the outer filename stem. Never merge by stem or assume compatibility with another DS provider. |
+| STORAGE .config/ppsspp/assets | PPSSPP reads its assets from SYSTEM, because they must match the program. Cards set up before build 18 hold a copy here, which nothing updates or deletes. Only a file that SYSTEM lacks is still found in it, such as an extra translation. |
+| STORAGE .config/drastic/ | Keep settings, custom files, old executables and real or linked backup and savestates directories. The starter runs the person's own DraStic from DATA `DraStic/`, which it only reads, and copies its game database, logos, cheat list and BIOS stand-ins here when missing. It links missing stores to ROMS/nds (or the only NDS directory) and ROMS/savestates/nds. Keep both stores on conflict. Cartridge and slot names use the outer filename stem. Never merge by stem or assume compatibility with another DS provider. |
 | STORAGE .cache/ | Regenerate incompatible shader and tuple caches only. Preserve private network profiles (including iwd), Bluetooth bonds (bluetooth) and USB host identity (bird-usb). Exclude sensitive and device-bound state from portable exports. |
 | Bird/dev/, Bird/log/, /run/bird/ | Owner-authorized development access, diagnostics and temporary launch state respectively. UI and frame resume are session-only and rejected on mismatch. |
 | Raw SPL and unit calibration | Device-owned. Keep out of user exports. Check SID and record version before use. Run full detection on a miss or transfer. |
@@ -108,6 +114,8 @@ save, then leaves `Bird/state/saves-p2`. For each game:
   an older build changes them, the game is never compared again, so a clock that
   was wrong and then corrected can't put the old save back over newer play.
 - Games no longer in the library are brought over too.
+
+`Saves/.cores/TITLE` names the core that ran a game last, once somebody [switched its emulator](SAVE_CARRY.md).
 
 A game chosen before that pass ends first brings over its own files. After
 it, a launch pays one name lookup beside the save profile. If the copy fails,
@@ -378,7 +386,8 @@ copied only when all of these hold:
   build of one (stella2014, puae, flycast) or an unknown one is listed for
   review, never converted.
 - No different file is already there, in that folder, under another build
-  of the core, or at the legacy `Saves/<title>/` path. Two old cards with
+  of the core, or at the legacy `Saves/<title>/` path. A file of only 00 or FF,
+  left by a game that was opened and never saved, doesn't count. Two old cards with
   different saves for one game are both listed as conflicts.
 
 An identical destination counts as done, so running it again resumes an
@@ -438,31 +447,8 @@ scripts that bypass RetroArch still own their native paths. Keep
 ROMS/savestates for legacy cards. Do not opt existing cards into
 this profile by writing a marker. Import former ext4 and adjacent
 saves only with confirmed ownership, a backup and provider testing.
-Second-card ingestion, per-core serialization compatibility, standalone
-providers and theme export remain open. Reserve a separate source
-namespace for removable libraries, mounted after first frame, with
-no automatic deletion on removal.
+Per-core serialization compatibility, standalone providers and theme
+export remain open.
 
-## Optional TF2 experiment
-
-The fixed single-card binds avoided discovery before input. Keep them.
-The local secondary.py maintenance helper runs only on request after
-the application marker. On a separate exFAT content volume with ROMS or
-MEDIA, use --mark PATH once to create Bird/library-id. It refuses a
-recognized OS layout or existing ID. A cloned library retains its save
-identity. Assign unrelated libraries separate IDs.
-
-On the v1 save trial, run the trusted helper from RAM at an idle menu
-with --attach. It checks the fixed TF2 controller and p1, mounts read-only,
-and binds supported RetroArch and MPV folders under TF2-<library UUID>
-in both DATA and application views. BIOS, executable ports and native
-providers remain on TF1. The index lock excludes concurrent indexing.
-A forced refresh and Quit → Reload make changes visible. Use --detach at
-idle before removal, then reload. No hotplug daemon or boot hook is
-installed. An interrupted maintenance session may require reboot and
-re-index. Never pull a card during content.
-
-Tests simulate the two directory views and removal with duplicate
-names. Physical TF2 naming, mount propagation, hot removal, mixed
-save routing and add/remove timings remain unverified. The helper
-is a trial tool. Keep it outside the production payload.
+Games on a card in the second slot, and whose save it is when two games
+share a name: [SECOND_CARD](SECOND_CARD.md).

@@ -1,0 +1,63 @@
+SPDX-License-Identifier: GPL-2.0-only
+birdOS: take over the core that helped bird-boot unpack this kernel.
+
+A kernel file from kernel/bird-boot/pair.py is two halves for two cores.
+bird-boot switches the second core on through BL31 and never off again, because
+CPU_OFF is not proven on this chip (docs/C_RESTART.md). Linux finds the core in
+the page that /chosen/bird,held-core names. Any later start of a core goes
+through BL31 as before. Without the property nothing changes.
+
+--- a/arch/arm64/kernel/psci.c
++++ b/arch/arm64/kernel/psci.c
+@@ -18,6 +18,7 @@
+ #include <uapi/linux/psci.h>
+ 
+ #include <asm/cpu_ops.h>
++#include <asm/cacheflush.h>
+ #include <asm/errno.h>
+ #include <asm/smp_plat.h>
+ 
+@@ -36,10 +37,42 @@
+ 	return 0;
+ }
+ 
++/*
++ * bird-boot unpacked half of this kernel on the second core. BL31 calls it on
++ * since then, so it can't be switched on again. It waits in a reserved page,
++ * at EL2 with its MMU and caches off, as BL31 would hand it over. Once.
++ */
++static bool bird_take_held_core(unsigned int cpu, phys_addr_t entry)
++{
++	static bool taken;
++	struct device_node *chosen;
++	u64 held[2];
++	__le64 *release;
++	int err;
++
++	if (taken)
++		return false;
++	chosen = of_find_node_by_path("/chosen");
++	err = of_property_read_u64_array(chosen, "bird,held-core", held, 2);
++	of_node_put(chosen);
++	if (err || held[0] != cpu_logical_map(cpu))
++		return false;
++	taken = true;
++	release = __va(held[1] + 64);
++	WRITE_ONCE(*release, cpu_to_le64(entry));
++	dcache_clean_inval_poc((unsigned long)release, (unsigned long)(release + 1));
++	sev();
++	return true;
++}
++
+ static int cpu_psci_cpu_boot(unsigned int cpu)
+ {
+ 	phys_addr_t pa_secondary_entry = __pa_symbol(secondary_entry);
+-	int err = psci_ops.cpu_on(cpu_logical_map(cpu), pa_secondary_entry);
++	int err;
++
++	if (bird_take_held_core(cpu, pa_secondary_entry))
++		return 0;
++	err = psci_ops.cpu_on(cpu_logical_map(cpu), pa_secondary_entry);
+ 	if (err && err != -EPERM)
+ 		pr_err("failed to boot CPU%d (%d)\n", cpu, err);
+ 

@@ -130,6 +130,71 @@ This leaves proper's separate `card-quick` item in place. The linked
 waits on retry, including re-identification during DMA recovery. See
 [short card waits](../../docs/FIRST_STAGE_RESULTS.md#short-card-waits).
 
+`spl:card-25mhz` goes after `spl:card-waits` and is in no loader. The first setup leaves
+400 kHz for 25 MHz once the card has its address (CMD3), where the SD rules allow it.
+Every answer after that carries a CRC. The first wrong or missing one ends the attempt,
+and the second one runs at 400 kHz with the full waits, as before. The linked check then
+reads the clock of every command and breaks each one after CMD3 in turn: wrong CRC, no
+answer, bad end, and for the three with data also a bad start, bad data and none, always
+with noise as the content. **Not covered:** an answer that is wrong and still has a right
+CRC. The capacity is the only such answer that matters, and its CRC finds every error of
+up to three bits.
+
+`spl:card-session` goes after `spl:card-waits` and is in no loader. The boot ROM leaves its card
+selected; the first stage copies the ROM's two words about it before anything else, asks the card to
+confirm them and sets it up from there, without CMD0 or the power-up wait
+([why and what it saves](../../docs/BOOT_ROM.md#keep-the-roms-card-session)). The linked check then
+runs [74 hand-overs](check/spl_session.py): the card as the ROM leaves it, every other state, and
+each command of the new script failing in each way it can.
+
+`spl:stage-watchdog` goes after it and is in no loader. The 16 s watchdog then runs from the first stage's
+first lines at every start from a card, so a hang there or in BL31 restarts, where today only a kept
+card session is watched. The stage counts the starts in a row that ended before bird-boot in a clock chip's
+word of its own (`0x07000104`), which bird-boot clears. After three, the next start runs without the watchdog
+and stops where it fails, so a fault that lasts does not restart for ever, and the one after that is watched
+again. A start over USB is not watched. The linked check adds seven hand-overs for it and lets the stage give up
+once before and once after the third start.
+
+`spl:silent` leaves the serial port driver and every text out of the first stage, 5.4 KB
+([silent.config](jump/patches/silent.config)). It is in no loader. A dead start then says nothing on the serial pads,
+the notes in on-chip memory stay.
+
+`spl:fixed-places` goes after `spl:card-session` and is in no loader. The first stage reads BL31, then bird-boot with its
+tree, from sectors that [package.py](../bird-boot/package.py) writes into the finished file, and no image format any more.
+Without package.py's numbers it starts nothing. The package keeps its image format for the tools that read it on a computer.
+
+`spl:second-copy` goes after that and is in no loader. BL31 or bird-boot's piece that can't be read, the driver's own retry included,
+is read from the loader's other copy, 496 sectors on or back, and taken only if its CRC-32 is the one this first stage was packed
+with. Without such a copy it stops as before. The linked check reads each piece from a good, a missing, an unreadable and a damaged copy.
+
+`spl:opening` goes after `spl:stage-watchdog` and `spl:card-idma` and is in no loader, `program-bl31` goes after `restart-bl31` and is
+in no loader either. Both are [ways in for a build's own deep sleep](../../docs/LOADER_LOCK.md#deep-sleep-what-it-really-costs) and hold no sleep code.
+[spl_opening.py](check/spl_opening.py) and [bl31_program.py](check/bl31_program.py) check them, the second also alone:
+`python3 -B kernel/uboot-fast/check/bl31_program.py bl31-reference.elf`.
+
+### Does the ROM's time follow the first stage's length?
+
+A smaller first stage is a rewrite, so ask first. [rom-length.py](check/rom-length.py) makes
+the one file that answers it: the same loader with 8 KB of zeros after the first
+stage, which the ROM has to read too. Two header words change, length and checksum. The package
+moves 8 KB, U-Boot behind `bird-boot` stays at its sector.
+
+```sh
+python3 -B kernel/uboot-fast/check/rom-length.py LOADER 49152 OUTPUT
+```
+
+Take the loader that is on the card at the time as LOADER. The linked check runs OUTPUT when an empty file
+`rom-length` lies beside it as `loader.bin`, with the original's `spl.elf` and `items`.
+
+- **Before a write:** 49,152 is U-Boot's limit for this chip. That this ROM takes it is unproven. Read the same header word (byte 16) of Anbernic's
+  own boot0 for this board ([where](../../docs/LPDDR3.md#compared-with-knullis-march-fix)). If that is shorter, use its length, or don't try.
+- **It is a loader write:** dani's typed words for that file's SHA-256, on A only, with dani beside it.
+- **Read:** the first number of `bird,spl-ticks`, 24 ticks a microsecond, 20 restarts before and 20 with the file. Nothing after it may change by more than the starts differ.
+- **Answer:** the difference divided by 8 is the time for 1 KB. Leaving out the 3 KB of padding saves three times that, a stage of 20 KB twenty times.
+  **Below 0.1 ms per KB the rewrite is worth under 2 ms and is dropped.**
+- **Way back, always at the end:** write the original file again. Over USB if A starts. If A stays dark, its card goes into the Mac's reader
+  (`restore-mac.sh`). The updater knows the file's digest as no loader of ours and refuses updates until then.
+
 The [stage marks](../../docs/BOOT_CONTRACT.md#boot-report-abi-verified)
 need both `spl:stage-marks` and `stage-marks`. For these packages the
 check also runs the AArch32 entry in QEMU, follows the record through
@@ -166,8 +231,9 @@ Before a write on a unit:
 2. Run [strap.py](check/strap.py) and check that Linux's `vdd-dram` range is
    1.1 to 1.2 V. See [LPDDR3](../../docs/LPDDR3.md#before-writing-a-unit).
 3. Read the first 16 MiB twice, compare, and keep a copy on the Mac.
-4. Write only the pages that differ, the first stage last. Reread all 16 MiB
-   before restarting.
+4. Zero sector 16, then write what differs, read it back, and write sector 16 last. A power cut then
+   leaves no first stage with half written images ([why](../../tools/loader-model/README.md#writing-a-loader-file)).
+   Reread all 16 MiB before restarting.
 
 [bird-uboot-flash.sh](../../firmware/bird-uboot-flash.sh) writes and restores
 the area on the device or on a card in the Mac's reader. It saves the current

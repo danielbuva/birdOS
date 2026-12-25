@@ -19,13 +19,12 @@ psp=$dest/config/ppsspp
 install -m755 ppsspp/build/PPSSPPSDL "$dest/bin/ppsspp"
 mkdir -p "$psp"
 cp -r ppsspp/build/assets "$psp/"
-cp -r "$board/ppsspp-sa/config/." "$psp/"
+cp -r "$board/ppsspp-sa/config/PSP" "$psp/"
 cp "$board"/ppsspp-sa/sources/H700/* "$psp/PSP/SYSTEM/"
 cp "$inputs/cheat.db" "$psp/PSP/Cheats/"
-rm "$psp/assets/gamecontrollerdb.txt"
-test -s "$psp/assets/NotoSansJP-Regular.ttf"
-ln -sf NotoSansJP-Regular.ttf "$psp/assets/Roboto-Condensed.ttf"
-ln -s /storage/.config/ppsspp/assets "$dest/bin/assets"
+# SDL reads birdOS's list of controllers. The debugger is a web page for a
+# computer's browser.
+rm -r "$psp"/assets/{gamecontrollerdb.txt,debugger}
 
 optional=()
 if [[ $1 == providers ]]; then
@@ -34,23 +33,21 @@ if [[ $1 == providers ]]; then
     python3 -B /recipe/check-drastic.py "$dest/bin/start_drastic.sh"
     nds=$dest/config/drastic
     mkdir -p "$nds"/{config,microphone}
-    cp -r drastic/drastic_aarch64/. "$nds/"
     cp "$board"/drastic-sa/config/H700/* "$nds/config/"
     cp "$board/drastic-sa/config/drastic.gptk" "$nds/"
     cp "$board/drastic-sa/sources/microphone.wav" "$nds/microphone/"
-    "$strip" "$nds/drastic"
-    echo "d54980a36c5e0b5cc46868bf25acd5d33b4c5337334fd0c417255a36942feb95  $nds/drastic" | sha256sum -c -
 
     mkdir -p "$dest/share/box64/lib" root/etc/binfmt.d
     cp box64/x64lib/* "$dest/share/box64/lib/"
     cp box64/build/box64 "$dest/bin/"
     cp box64/tests/box64-bash "$dest/bin/bash-x64"
+    bash /recipe/x86-libs.sh x86-64 "$dest/bin" "$dest/share/box64/lib"
     cp box64/system/box64.box64rc "$dest/config/"
     ln -s /storage/.config/box64.box64rc root/etc/box64.box64rc
     cp compat/box64/config/box64.conf root/etc/binfmt.d/
     tar -xf "$inputs/compat.tar.gz" --exclude='compat/libSDL2-2.0.so.0*' -C "$dest/lib"
 
-    optional=("$dest/bin/box64" "$dest/lib/libdrastouch.so" "$nds/drastic")
+    optional=("$dest/bin/box64" "$dest/lib/libdrastouch.so")
 fi
 
 # Refuse a successful link that still needs the builder's libraries.

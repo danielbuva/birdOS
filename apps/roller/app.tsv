@@ -1,0 +1,11 @@
+birdapp	1
+id	roller
+number	1
+version	0.1
+name	roller
+about	The menu as a pinball table
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	ROLLER
+menu	1

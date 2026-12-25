@@ -14,7 +14,7 @@ checks the output digest. Investigate any mismatch rather than updating the
 pin to match the host. Never replace an installed filesystem with this seed.
 
 The independent builder alone passes `--source`. Its blank STORAGE
-(`42cc4a726efe`, 22,020,096 bytes used) starts with the fixed panel
+(`5abb9fca7fde`, 21,889,024 bytes used) starts with the fixed panel
 profiles, preferred display mode, RetroArch menu commands and Gambatte
 default. The machine-ID file is empty. PID 1 creates a local ID on the
 first boot. The [source rehearsal](../tools/system/updates.py) pins this
@@ -66,6 +66,7 @@ Never apply this step to an existing filesystem.
 | Password-disabled seed, 6d3953bc | 22,003,712 B | 72 / 16,384 |
 | The same with core parking off, d6d63598 | 22,003,712 B | 72 / 16,384 |
 | Without the unread swap policy, 9df578fa | 21,999,616 B | 71 / 16,384 |
+| Without `orphan_file`, 9f427051 | 21,868,544 B | 70 / 16,384 |
 | Captured after offline reclamation | 101,314,560 B | 1,481 / 4,096 |
 
 The seed includes the system settings and backup, fixed suspend
@@ -134,6 +135,49 @@ a0d3b7b changed them again (stock `d6d63598` to `9df578fa`, source `df0e74fa`
 to `42cc4a72`): `.config/swap.conf` is no longer seeded, because only
 ROCKNIX's memory manager read it and nothing starts that. It is the one
 seeded file that changed, 4096 bytes and one inode fewer.
+
+On 2026-12-24 they changed to `9f427051` (stock) and `5abb9fca` (source): no `orphan_file`, 32 blocks and
+one inode fewer, the same files. The old recipe still gave both old digests on the same computer that day.
+A card image for build 18 or older needs that build's own checkout and seed.
+
+## `/storage` without `orphan_file`
+
+ext4 keeps a list of files that are deleted but still open, so that a start after a power cut can free them. Our
+images keep it in a file of 128 KB, made for servers that delete on many cores at once. Linux reads all of
+it at every mount: 13 ms on A, 13 to 15 ms to gain (estimate). Without that file the list is in the superblock, as in every
+ext4 before 2021. What a power cut can cost is the same.
+
+**New cards** (on `main`, in no build yet): the seed is made without it.
+
+**Cards in use: way A is on for the build after 20 (`closed_list` in [kernel.sh](../tools/system/kernel.sh)), installed nowhere.** It touches how a file system
+with settings in it is opened, so it first passed the check of every recorded write below and eight clean starts [on A](SD_CARD.md#all-three-together-on-a).
+
+| Way | What happens to the card | Judgement |
+| --- | --- | --- |
+| **A. Linux skips the empty list** | **Nothing is converted.** ext4 has a flag, `orphan_present`, which is set while the file system is in use and cleared when it is closed cleanly. Clear means that the list is empty. [A few lines](../tools/system/ext4-closed-list.patch) in the mount leave the file unread then, and Linux falls back to the list in the superblock by itself, code that is already there for a full file. After a power cut the flag is set, and that one start reads the file as today | **Recommended.** Works on every card, can be taken back with the kernel. Tried in a test Linux, see below |
+| B. `tune2fs -O ^orphan_file` once | Several blocks of the file system change, while `/storage` is closed. A power cut in the middle needs an undo file and a repair at the next start. Can't run from the updater's screen, where `/storage` is open | Same gain, more that can go wrong |
+| C. Leave it | | 13 ms at every start |
+
+**Tried on 2026-12-24** with two test Linuxes ([check-ext4-orphans.py](../tools/cloud/check-ext4-orphans.py)): the mount reads 17 KB instead of 145. After 60 cuts
+while open files were deleted, 15 of them with two more cuts during the next starts, the kernel with and the one without the change, in turn, opened the volume and freed those files. `e2fsck -fn` found
+nothing. The flag is set before the first write, so the first idea, to ask for it where the list is read, came too late: the
+mount itself has set it by then. These cuts keep all writes in order, which a card need not.
+
+**With writes missing, repairs, a full volume and errors** (2026-12-24, emulator, [check-storage-list.py](../tools/cloud/check-storage-list.py)): no file damaged and no space
+lost on 8,325 cards, each opened by both kernels, from 120 volumes that went through five sessions with either kernel. Up to three writes since the last flush were missing.
+A kernel that never reads the list, made for a control, was caught at once. A [model](../tools/save-model/list.blood) of the list goes through
+every order of these steps for two files, with either kernel at each start (2,724 states, three planted faults found). It holds for these reasons:
+
+- The mark is written and flushed before the first commit, and taken away after the last one. Both kernels do so, so going back is safe.
+- A volume that has the mark, a list in the superblock or a journal to replay is read as today.
+- After the patch, deleted files go to the list in the superblock. That is journaled, and it is what new cards always do.
+- An entry that stays in the file through an ext4 error can cost space until `e2fsck -f`, with or without the patch. It never deletes a file that a folder still names.
+
+Found beside it, with or without the patch: after a cut, `e2fsck -p` 1.47.0 without `-f` frees the files on the list but leaves them on it, and Linux then notes an
+error on the volume. Nothing of ours runs it on a used card. On a computer use `e2fsck -f`.
+
+Limits: the cuts are at random writes, not at every one, and the volume lay on the emulated card itself, not in a file on exFAT as on ours.
+What A still has to show: the mount reads no block of the list after a clean power off.
 
 ## Fresh-account audit
 

@@ -33,6 +33,9 @@ printf '%s\n' "$*" >>"$STATE/nmcli"
 case "$*" in
 	'radio wifi on'|'device set wlan0 managed yes'|'device set wlan0 autoconnect no managed yes') exit 0 ;;
 	'-w 5 device wifi rescan ifname wlan0') exit 0 ;;
+	'-t -f SSID-HEX device wifi list ifname wlan0 --rescan no')
+		[ ! -e "$STATE/visible" ] || cat "$STATE/visible"
+		;;
 	'-t -f IN-USE,SIGNAL,SECURITY,SSID-HEX device wifi list ifname wlan0 --rescan no')
 		# As on the handheld: nothing to list until the scan has ended.
 		[ "$BIRD_WIFI_TEST_MODE" = no-scan ] || [ -e "$STATE/scan-ended" ] || exit 0
@@ -42,11 +45,14 @@ case "$*" in
 	'connection load '*)
 		[ -f "$3" ] || exit 10
 		cp "$3" "$STATE/loaded"
+		# As NetworkManager does: a copy for IWD. IWD takes a hidden
+		# network it has one of for known and never looks for it.
+		! grep -Fxq 'hidden=true' "$3" || { mkdir -p "$BIRD_IWD_STATE_DIR"; : >"$BIRD_IWD_STATE_DIR/Hi.psk"; }
 		;;
 	'-w 30 connection up uuid '*' ifname wlan0')
 		# IWD would use its own copy and never look at the new password.
 		[ -z "$(ls -A "$BIRD_IWD_STATE_DIR" 2>/dev/null)" ] || printf 'iwd copy\n' >>"$STATE/ups-with-copy"
-		[ "$BIRD_WIFI_TEST_MODE" != join-fail ] || exit 4
+		case "$BIRD_WIFI_TEST_MODE" in join-fail|gone) exit 4 ;; esac
 		# As on the handheld: a profile that also connects by itself is
 		# cancelled by this "up", and the join fails.
 		[ -e "$STATE/autoconnect-off" ] || exit 4
@@ -95,9 +101,18 @@ cat >"$TMP/bin/sync" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >>"$BIRD_WIFI_TEST_STATE/sync"
 EOF
+# A chip that answers only when its controller is bound again: the card and
+# wlan0 appear then, if the case says the chip answers.
+cat >"$TMP/bin/usleep" <<'EOF'
+#!/bin/sh
+case_dir=${BIRD_WIFI_TEST_STATE%/state}
+[ -e "$case_dir/state/chip-answers" ] && [ -s "$case_dir/mmc-driver/bind" ] || exit 0
+mkdir -p "$case_dir/sdio/devices/mmc2:0001:1" "$case_dir/sys-net/wlan0"
+EOF
 chmod 0755 "$TMP/bin"/*
 
-# run CASE MODE EXPECTED_STATUS ARGS... (stdin passes through)
+# run CASE MODE EXPECTED_STATUS ARGS... (stdin passes through). A network being
+# joined is in range unless the mode is "gone".
 run() {
 	CASE=$TMP/$1
 	MODE=$2
@@ -107,6 +122,9 @@ run() {
 	[ "$MODE" = no-device ] || mkdir -p "$CASE/sys-net/wlan0"
 	printf '1.00 0.00\n' >"$CASE/uptime"
 	[ -e "$CASE/state/scan" ] || : >"$CASE/state/scan"
+	if [ "${1:-}" = wifi-join ] && [ "$MODE" != gone ]; then
+		printf '%s\n' "$2" >"$CASE/state/visible"
+	fi
 	[ -e "$CASE/uuid" ] || printf '%s\n' 0d4c9a5e-7b1f-4c2a-9e3d-5f6a7b8c9d0e >"$CASE/uuid"
 	STATUS=0
 	"$TIMEOUT_PROGRAM" 20s env \
@@ -120,6 +138,7 @@ run() {
 		BIRD_UPTIME_PATH="$CASE/uptime" \
 		BIRD_SYS_CLASS_NET="$CASE/sys-net" \
 		BIRD_SDIO_BUS="$CASE/sdio" \
+		BIRD_MMC_DRIVER="$CASE/mmc-driver" \
 		BIRD_TIMEOUT_PROGRAM="$TIMEOUT_PROGRAM" \
 		BIRD_SYSTEMCTL_PROGRAM="$TMP/bin/systemctl" \
 		BIRD_NMCLI_PROGRAM="$TMP/bin/nmcli" \
@@ -128,7 +147,7 @@ run() {
 		BIRD_RFKILL_PROGRAM="$TMP/bin/rfkill" \
 		BIRD_SYNC_PROGRAM="$TMP/bin/sync" \
 		BIRD_LS_PROGRAM=/bin/ls BIRD_HEAD_PROGRAM=head \
-		BIRD_USLEEP_PROGRAM=true \
+		BIRD_USLEEP_PROGRAM="$TMP/bin/usleep" \
 		"$SCRIPT" "$@" >"$CASE/out" || STATUS=$?
 	if [ "$STATUS" -ne "$EXPECTED" ]; then
 		printf 'case %s: status %s, expected %s\n' "${CASE##*/}" "$STATUS" "$EXPECTED" >&2
@@ -293,9 +312,16 @@ grep -Fxq 11111111-2222-4333-8444-555555555555 "$TMP/replace/state/deleted" || f
 ! grep -Fq '[wifi-security]' "$TMP/replace/conn/bird-wifi-0d4c9a5e-7b1f-4c2a-9e3d-5f6a7b8c9d0e.nmconnection" || \
 	fail 'open network has no security section'
 
-# WPA3-only networks use SAE.
-printf '%s\n' 'abc' | run sae ready 0 wifi-join "$(hex Sae)" sae
-grep -Fxq 'key-mgmt=sae' "$TMP/sae/conn/bird-wifi-0d4c9a5e-7b1f-4c2a-9e3d-5f6a7b8c9d0e.nmconnection" || fail 'sae'
+# WPA3 alone is written as wpa-psk too: NetworkManager fails "sae" with iwd.
+printf '%s\n' 'sae-password' | run sae ready 0 wifi-join "$(hex Sae)" sae
+grep -Fxq 'key-mgmt=wpa-psk' "$TMP/sae/conn/bird-wifi-0d4c9a5e-7b1f-4c2a-9e3d-5f6a7b8c9d0e.nmconnection" || fail 'sae'
+printf '%s\n' 'sevench' | run sae-short ready 2 wifi-join "$(hex Sae)" sae
+
+# A network that went away is not a wrong password.
+printf '%s\n' 'rightpass' | run gone gone 70 wifi-join "$(hex Hi)" psk
+: # gone never connects
+[ -z "$(ls -A "$TMP/gone/conn")" ] || fail 'a network out of range leaves no profile'
+
 
 # Refused before anything is written.
 for input in 'short:psk' "$(printf 'tab\there!'):psk" ':sae' \
@@ -310,6 +336,7 @@ run join-no-device no-device 69 wifi-join "$(hex Hi)" open </dev/null
 
 # A hidden network: said so in the profile, and not waited for in the list.
 printf '%s\n' 'rightpass' | run hidden ready 0 wifi-join "$(hex Hi)" psk hidden
+grep -Fq 'result=connected' "$TMP/hidden/network.log" || fail 'hidden joins'
 grep -Fxq 'hidden=true' "$TMP/hidden/conn/bird-wifi-0d4c9a5e-7b1f-4c2a-9e3d-5f6a7b8c9d0e.nmconnection" || fail 'hidden profile'
 ! grep -Fq hidden "$PROFILE" || fail 'a visible one is not marked hidden'
 run bad-hidden ready 2 wifi-join "$(hex Hi)" open maybe </dev/null
@@ -339,5 +366,25 @@ for up in no yes; do
 	fi
 done
 run forget-bad ready 2 wifi-forget 'x*'
+
+# A radio that did not answer at start: its controller, which has nothing else,
+# is bound again. Never while the card is there.
+mkdir -p "$TMP/chip-there/mmc-driver/4021000.mmc" "$TMP/chip-there/sdio/devices/mmc2:0001:1"
+run chip-there ready 0 chip
+[ ! -e "$TMP/chip-there/mmc-driver/unbind" ] && [ ! -e "$TMP/chip-there/mmc-driver/bind" ] &&
+	[ ! -e "$TMP/chip-there/wifi-chip.log" ] || fail 'a chip that is there is left alone'
+mkdir -p "$TMP/chip-late/mmc-driver/4021000.mmc" "$TMP/chip-late/state"
+: >"$TMP/chip-late/state/chip-answers"
+run chip-late no-device 0 chip
+[ "$(cat "$TMP/chip-late/mmc-driver/unbind")" = 4021000.mmc ] &&
+	[ "$(cat "$TMP/chip-late/mmc-driver/bind")" = 4021000.mmc ] || fail 'the controller is bound again'
+grep -q 'chip-rescan found=1 wlan0=1 at=' "$TMP/chip-late/wifi-chip.log" || fail 'a late chip is noted'
+mkdir -p "$TMP/chip-gone/mmc-driver/4021000.mmc"
+run chip-gone no-device 1 chip
+grep -q 'chip-rescan found=0 wlan0=0 at=' "$TMP/chip-gone/wifi-chip.log" || fail 'a missing chip is noted'
+# Without a chip the screen gets "no radio".
+mkdir -p "$TMP/scan-no-chip/mmc-driver/4021000.mmc"
+run scan-no-chip no-device 69 wifi-scan
+[ ! -s "$TMP/scan-no-chip/out" ] || fail 'no chip prints nothing'
 
 printf '%s\n' 'bird-network wifi: ok'

@@ -1,0 +1,76 @@
+diff --git a/command.h b/command.h
+index 113bec4..b4a3167 100644
+--- a/command.h
++++ b/command.h
+@@ -447,6 +447,7 @@ bool command_write_ram(command_t *cmd, const char *arg);
+ bool command_read_memory(command_t *cmd, const char *arg);
+ bool command_write_memory(command_t *cmd, const char *arg);
+ bool command_load_core(command_t *cmd, const char* arg);
++bool command_bird_menu(command_t *cmd, const char *arg);
+ 
+ static const struct cmd_action_map action_map[] = {
+ #if defined(HAVE_CG) || defined(HAVE_GLSL) || defined(HAVE_SLANG) || defined(HAVE_HLSL)
+@@ -456,6 +457,7 @@ static const struct cmd_action_map action_map[] = {
+    { "GET_STATUS",       command_get_status,       "No argument" },
+    { "GET_CONFIG_PARAM", command_get_config_param, "<param name>" },
+    { "SHOW_MSG",         command_show_osd_msg,     "No argument" },
++   { "BIRD_MENU",        command_bird_menu,        "<game or guide>" }, /* birdOS */
+ #if defined(HAVE_CHEEVOS)
+    /* These functions use achievement addresses and only work if a game with achievements is
+     * loaded. READ_CORE_MEMORY and WRITE_CORE_MEMORY are preferred and use system addresses. */
+diff --git a/gfx/drivers_context/drm_ctx.c b/gfx/drivers_context/drm_ctx.c
+index 4be3ad2..07ec90c 100644
+--- a/gfx/drivers_context/drm_ctx.c
++++ b/gfx/drivers_context/drm_ctx.c
+@@ -140,6 +140,27 @@ struct dma_buf_export_sync_file { __u32 flags; __s32 fd; };
+ /* The frame clock, shared with video_frame_delay(). */
+ struct bird_pace bird_pace;
+ 
++/* birdOS: the in-game menu's picture (bird-menu.h). */
++#include "../../bird-menu-plane.h"
++int bird_menu_panel_open(void)
++{
++   if (!g_drm_mode)
++      return -1;
++   return bird_menu_plane_open(g_crtc_id ? g_drm_fd : -1, g_crtc_id,
++         g_drm_mode->hdisplay, g_drm_mode->vdisplay);
++}
++
++bool bird_menu_panel_show(int x, int y, int w, int h)
++{
++   return bird_menu_plane_show(x, y, w, h);
++}
++
++void bird_menu_panel_close(void)
++{
++   bird_menu_plane_close();
++   bird_pace_idle(&bird_pace);
++}
++
+ /* The picture queued last: its GPU work, and when the core and the drawing
+  * calls were done. With a spare picture its flip is over one loop later. */
+ static int bird_pace_job = -1;
+diff --git a/runloop.c b/runloop.c
+index 5ddbae2..60e7049 100644
+--- a/runloop.c
++++ b/runloop.c
+@@ -7460,6 +7460,9 @@ end:
+  * button input in order to wake up the loop,
+  * -1 if we forcibly quit out of the RetroArch iteration loop.
+  **/
++/* birdOS: one menu for every game. */
++#include "bird-menu.h"
++
+ int runloop_iterate(void)
+ {
+    input_driver_state_t         *input_st = input_state_get_ptr();
+@@ -7509,6 +7512,9 @@ int runloop_iterate(void)
+    bsv_movie_dequeue_next(input_st);
+ #endif
+ 
++   if (bird_menu_wanted)
++      bird_menu_open(runloop_st, settings);
++
+    /* Tick deferred shader compilation (one pass per frame) */
+    video_driver_shader_deferred_tick();
+ 

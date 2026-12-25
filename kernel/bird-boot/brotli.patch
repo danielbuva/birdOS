@@ -1,0 +1,248 @@
+birdOS: the decoder without a function call or a trip to memory for each step of a usual command.
+Made for the Cortex-A53, docs/BOOT_TECHNIQUES.md "Brotli". MIT, as Brotli itself. The output and every refusal
+stay the same: kernel/rocknix/tests/test-brotli-patch.py. Applies to v1.1.0 inside c/.
+
+--- a/dec/decode.c
++++ b/dec/decode.c
+@@ -1198,6 +1198,9 @@
+   s->literal_htree = s->literal_hgroup.htrees[s->context_map_slice[0]];
+   context_mode = s->context_modes[block_type] & 3;
+   s->context_lookup = BROTLI_CONTEXT_LUT(context_mode);
++  for (trivial = 0; trivial < 64; ++trivial) {
++    s->literal_trees[trivial] = s->literal_hgroup.htrees[s->context_map_slice[trivial]];
++  }
+ }
+ 
+ /* Decodes the block type and updates the state for literal context.
+@@ -1899,6 +1902,182 @@
+     }                                             \
+   }
+ 
++
++/* birdOS: the usual command with everything in registers. It stops before anything rare: the end of the input,
++   of a block, of the meta-block or of the ring buffer, and tells ProcessCommandsInternal where to go on.
++   A copy waits until the next command is read, so its source has time to come from memory.
++   Between two looks at guard_in it reads at most 23 bytes, fewer than BROTLI_FAST_INPUT_SLACK. */
++enum { FAST_BEGIN, FAST_COMMAND, FAST_DISTANCE, FAST_COPY, FAST_INPUT };
++
++#define FAST_FILL { val |= BROTLI_UNALIGNED_LOAD64LE(next) << bits; next += (63 - bits) >> 3; bits |= 56; }
++#define FAST_DROP(N) { val >>= (N) & 63; bits -= (uint8_t)(N); }
++#define FAST_MASK(N) (~(~(uint64_t)0 << ((N) & 63)))
++#define FAST_SYMBOL(E, TREE) { \
++  const HuffmanCode* table_ = (TREE) + (val & 255); \
++  E = *(const uint32_t*)table_; \
++  if (BROTLI_PREDICT_FALSE((uint8_t)E > 8)) { \
++    FAST_DROP(8); \
++    E = *(const uint32_t*)(table_ + (E >> 16) + (val & FAST_MASK((uint8_t)E - 8))); \
++  } \
++  FAST_DROP(E); \
++  E >>= 16; }
++
++static BROTLI_NOINLINE int ProcessUsualCommands(BrotliDecoderState* s, int* pos, int* count) {
++  uint64_t val = s->br.val_, bits = s->br.bit_pos_, v;
++  const uint8_t *next = s->br.next_in, *guard = s->br.guard_in, *from;
++  uint8_t *out = s->ringbuffer + *pos, *to = out, *const ring = s->ringbuffer;
++  const HuffmanCode *commands = s->htree_command, *const *literals = (const HuffmanCode* const*)s->literal_trees;
++  const uint8_t* lookup = s->context_lookup;
++  int room = s->ringbuffer_size - *pos, left = s->meta_block_remaining_len;
++  int slack = room < left ? left - room : 0, copy = 0, where = FAST_BEGIN, index = s->dist_rb_idx;
++  const int64_t window = s->max_backward_distance;
++  uint32_t insert = 0, code, literal_block = (uint32_t)s->block_length[0], command_block = (uint32_t)s->block_length[1];
++
++  /* The first two bytes of a ring have their context at its end. */
++  if (*pos < 2) return FAST_BEGIN;
++  /* FAST_FILL can't start from 64 bits. No other bytes go back: they may be from the last piece of input. */
++  if (bits == 64) {
++    --next;
++    bits = 56;
++  }
++  val &= FAST_MASK(bits);
++  left -= slack;
++  from = out;
++  for (;;) {
++    int distance;
++    if (next >= guard || !command_block) break;
++    FAST_FILL;
++    FAST_SYMBOL(code, commands);
++    v = BROTLI_UNALIGNED_LOAD64LE(&kCmdLut[code]);
++    {
++      int length = copy;
++      const uint8_t* f = from;
++      uint8_t* t = to;
++      insert = (uint8_t)v;
++      copy = (int)(v >> 8 & 255);
++      if (BROTLI_PREDICT_FALSE(insert + (uint32_t)copy > 41)) FAST_FILL;
++      code = (uint32_t)(val & FAST_MASK(insert));
++      FAST_DROP(insert);
++      insert = code + (uint32_t)(v >> 32 & 0xffff);
++      code = (uint32_t)(val & FAST_MASK(copy));
++      FAST_DROP(copy);
++      copy = (int)(code + (uint32_t)(v >> 48));
++      /* The last command's copy. Its source is at least 8 bytes back, or the same place when there is nothing to do. */
++      for (;;) {
++        uint64_t a = BROTLI_UNALIGNED_LOAD64LE(f);
++        BROTLI_UNALIGNED_STORE64LE(t, a);
++        a = BROTLI_UNALIGNED_LOAD64LE(f + 8);
++        BROTLI_UNALIGNED_STORE64LE(t + 8, a);
++        if (BROTLI_PREDICT_TRUE((length -= 16) <= 0)) break;
++        f += 16;
++        t += 16;
++      }
++    }
++    --command_block;
++    if (BROTLI_PREDICT_FALSE((int64_t)insert + copy >= left)) goto too_much;
++    if (insert) {
++      uint32_t p1 = out[-1], p2 = lookup[256 + out[-2]];
++      if (BROTLI_PREDICT_FALSE(insert > literal_block)) goto too_much;
++      left -= (int)insert;
++      literal_block -= insert;
++      for (;;) {
++        FAST_FILL;
++#define FAST_LITERAL \
++        p2 |= lookup[p1]; \
++        FAST_SYMBOL(code, literals[p2]); \
++        p2 = lookup[256 + p1]; \
++        p1 = (uint8_t)code; \
++        *out++ = (uint8_t)code; \
++        if (--insert == 0) break;
++        FAST_LITERAL
++        FAST_LITERAL
++        FAST_LITERAL
++        if (BROTLI_PREDICT_FALSE(next >= guard)) {
++          literal_block += insert;
++          left += (int)insert;
++          goto too_much;
++        }
++      }
++    }
++    /* The last distance again leaves the ring of distances as it is, and so does a word of the dictionary. */
++    distance = s->dist_rb[(index - 1) & 3];
++    insert = 0;
++    if ((int8_t)(v >> 16) < 0) {
++      if (BROTLI_PREDICT_FALSE(!s->block_length[2])) {
++        where = FAST_DISTANCE;
++        goto before_distance;
++      }
++      --s->block_length[2];
++      FAST_FILL;
++      FAST_SYMBOL(code, s->distance_hgroup.htrees[s->dist_context_map_slice[v >> 24 & 255]]);
++      insert = code;
++      if (code >= 16) {
++        uint32_t extra = s->arena.body.dist_extra_bits[code];
++        distance = (int)(s->arena.body.dist_offset[code] + ((val & FAST_MASK(extra)) << s->distance_postfix_bits));
++        FAST_DROP(extra);
++      } else if (code) {
++        s->distance_code = (int)code;
++        s->dist_rb_idx = index;
++        TakeDistanceFromRingBuffer(s);
++        distance = s->distance_code;
++      }
++    }
++    if (BROTLI_PREDICT_FALSE((uint32_t)distance - 1 >= (uint32_t)(out - ring < window ? out - ring : window))) {
++      s->distance_code = distance;
++      s->distance_context = !insert;
++      if (!insert) --index;
++      where = FAST_COPY;
++      goto before_distance;
++    }
++    if (insert) s->dist_rb[index++ & 3] = distance;
++    to = out;
++    out += copy;
++    left -= copy;
++    if (BROTLI_PREDICT_FALSE(distance < 8)) {
++      /* Eight bytes one by one. From there the same pattern is also found 8 or more bytes back. */
++      const uint8_t* end = to + 8;
++      const int period = distance;
++      do *to = to[-distance]; while (++to != end);
++      copy -= 8;
++      while (distance < 8) distance += period;
++      if (copy <= 0) distance = 0;
++    }
++    from = to - distance;
++    __builtin_prefetch(from);
++    __builtin_prefetch(from + copy);
++    continue;
++too_much:
++    where = FAST_COMMAND;
++before_distance:
++    if (where != FAST_COPY) {
++      s->distance_code = (int8_t)(v >> 16);
++      s->distance_context = (int)(v >> 24 & 255);
++      s->dist_htree_index = s->dist_context_map_slice[s->distance_context];
++      if (where == FAST_DISTANCE && next >= guard) where = FAST_INPUT;
++    }
++    s->copy_length = copy;
++    copy = 0;
++    break;
++  }
++  while (copy > 0) {
++    uint64_t a = BROTLI_UNALIGNED_LOAD64LE(from);
++    BROTLI_UNALIGNED_STORE64LE(to, a);
++    from += 8;
++    to += 8;
++    copy -= 8;
++  }
++  s->br.val_ = val & FAST_MASK(bits);
++  s->br.bit_pos_ = bits;
++  s->br.next_in = next;
++  s->dist_rb_idx = index;
++  s->block_length[0] = literal_block;
++  s->block_length[1] = command_block;
++  s->meta_block_remaining_len = left + slack;
++  *pos = (int)(out - ring);
++  *count = (int)insert;
++  return where;
++}
++
+ static BROTLI_INLINE BrotliDecoderErrorCode ProcessCommandsInternal(
+     int safe, BrotliDecoderState* s) {
+   int pos = s->pos;
+@@ -1937,6 +2116,22 @@
+     result = BROTLI_DECODER_NEEDS_MORE_INPUT;
+     goto saveStateAndReturn;
+   }
++  if (!safe) {
++    switch (ProcessUsualCommands(s, &pos, &i)) {
++      case FAST_COMMAND: goto CommandKnown;
++      case FAST_DISTANCE: goto CommandPostDecodeLiterals;
++      case FAST_COPY: goto CommandCopy;
++      case FAST_INPUT:
++        s->state = BROTLI_STATE_COMMAND_POST_DECODE_LITERALS;
++        result = BROTLI_DECODER_NEEDS_MORE_INPUT;
++        goto saveStateAndReturn;
++    }
++    if (!CheckInputAmount(safe, br)) {
++      s->state = BROTLI_STATE_COMMAND_BEGIN;
++      result = BROTLI_DECODER_NEEDS_MORE_INPUT;
++      goto saveStateAndReturn;
++    }
++  }
+   if (BROTLI_PREDICT_FALSE(s->block_length[1] == 0)) {
+     BROTLI_SAFE(DecodeCommandBlockSwitch(s));
+     goto CommandBegin;
+@@ -1945,6 +2140,7 @@
+   BROTLI_SAFE(ReadCommand(s, br, &i));
+   BROTLI_LOG(("[ProcessCommandsInternal] pos = %d insert = %d copy = %d\n",
+               pos, i, s->copy_length));
++CommandKnown:
+   if (i == 0) {
+     goto CommandPostDecodeLiterals;
+   }
+@@ -2050,6 +2246,7 @@
+     }
+     BROTLI_SAFE(ReadDistance(s, br));
+   }
++CommandCopy:
+   BROTLI_LOG(("[ProcessCommandsInternal] pos = %d distance = %d\n",
+               pos, s->distance_code));
+   if (s->max_distance != s->max_backward_distance) {
+--- a/dec/state.h
++++ b/dec/state.h
+@@ -310,6 +310,7 @@
+   brotli_reg_t num_dist_htrees;
+   uint8_t* dist_context_map;
+   HuffmanCode* literal_htree;
++  HuffmanCode* literal_trees[64];  /* for each context of this block */
+ 
+   /* For partial write operations. */
+   size_t rb_roundtrips;  /* how many times we went around the ring-buffer */

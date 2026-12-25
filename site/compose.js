@@ -24,17 +24,21 @@ var birdCompose = (function () {
     }));
   }
 
-  // Apps are cut out of the image like packs, as app:ID.
+  // Apps and languages are cut out of the image like packs, as app:ID and lang:CODE.
   function pieces(plan) {
     var all = Object.assign({}, plan.packs);
     Object.keys(plan.apps || {}).forEach(function (id) { all["app:" + id] = plan.apps[id]; });
+    Object.keys(plan.languages || {}).forEach(function (id) { all["lang:" + id] = plan.languages[id]; });
     return all;
   }
 
   // Bird/apps/installed.tsv for these apps (docs/APPS.md). A line nobody reads
-  // fills the room, since the last one has to be the count.
+  // fills the room, since the last one has to be the count. The page may offer more
+  // apps than a card takes, so the limit is on what is chosen: APP_MOST in bird-app.h.
   function apps(plan, ids) {
     var lines = [].concat.apply([], ids.slice().sort().map(function (id) { return plan.apps[id].lines; }));
+    if (Math.max(ids.length, lines.filter(function (line) { return line.startsWith("row"); }).length) > 64)
+      fail("Too many apps and looks for one card");
     var text = "bird-apps 1\n" + lines.concat("pad\t").join("\n"), end = "\nend\t" + (lines.length + 1) + "\n";
     return text.padEnd(plan.list[1] - end.length) + end;
   }
@@ -63,7 +67,7 @@ var birdCompose = (function () {
     });
   }
 
-  // chosen: packs, and apps as app:ID. texts is { choices, tiles, list }: what
+  // chosen: packs, apps as app:ID and languages as lang:CODE. texts is { choices, tiles, list, language, look }: what
   // goes into those files of the card.
   // read(file) resolves to an ArrayBuffer. Resolves to the .img.gz as a Blob.
   function compose(plan, chosen, texts, read, progress) {

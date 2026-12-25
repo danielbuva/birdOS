@@ -1,0 +1,5 @@
+#!/bin/sh
+# A game asked for from the menu inside a game: nothing started the job then.
+# It starts in a group of its own, so ending this one leaves it.
+[ -e "${BIRD_HOME:-/storage/.config/bird-apps/patches}/queue" ] && exec bird-scope hook waiting patches
+exit 0

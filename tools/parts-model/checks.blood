@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace parts
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Expect { Holds, Unsafe, Hangs }
+
+fn say_attach(m: Attach, what: str, v: verify.Proof<Do>) -> bool {
+    match (v) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, edges, .. } { let _x = dbg("${what}: PROVED states=${states} edges=${edges}") }
+            true
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${what}: VIOLATED ${detail}")
+            match (witness) {
+                verify.Witness.Trace { steps, .. } => {
+                    for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(m, steps[i])}") }
+                },
+                verify.Witness.Lasso { stem, cycle, .. } => {
+                    for i in 0..stem.len() { let _y = dbg("    ${verify.Named.action_name(m, stem[i])}") }
+                    let _z = dbg("    -- then for ever:")
+                    for i in 0..cycle.len() { let _y = dbg("    ${verify.Named.action_name(m, cycle[i])}") }
+                },
+                _ => {},
+            }
+            false
+        },
+        _ => {
+            let _x = dbg("${what}: NO VERDICT")
+            assert false
+            false
+        },
+    }
+}
+
+pub fn attaching(name: str, m: Attach, expect: Expect) needs { std.test.Asserts } {
+    let sp = verify.spec<Attach, Seen, Do>(m)
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: false, max_states: .Some(60000000u64) })
+    let safe = say_attach(m, "${name} safety", found.verdict)
+    if expect == Expect.Unsafe {
+        assert !safe
+        return
+    }
+    assert safe
+    let still = m
+    still.idle = true
+    let lp = verify.spec<Attach, Seen, Do>(still)
+    let walked = lp.try_explore(.{ name: name.clone(), max_states: .Some(60000000u64) })
+    let live = say_attach(m, "${name} progress", lp.try_liveness(walked.space.clone(), .{ name: name.clone() }))
+    assert live == (expect == Expect.Holds)
+}
+
+pub fn card(name: str, m: Store, safe: bool) needs { std.test.Asserts } {
+    let sp = verify.spec<Store, Card, Act>(m)
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: false, max_states: .Some(60000000u64) })
+    match (found.verdict) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, edges, .. } { let _x = dbg("${name}: PROVED states=${states} edges=${edges}") }
+            assert safe
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(m, steps[i])}") }
+            }
+            assert !safe
+        },
+        _ => {
+            let _x = dbg("${name}: NO VERDICT")
+            assert false
+        },
+    }
+}

@@ -1,0 +1,313 @@
+From: birdOS
+Subject: No click where a program's sound stops or goes on
+
+Off: no build applies this yet. License: MIT, as PipeWire.
+
+PSP, DS and ports play through the PulseAudio server. Where such a program was
+late, paused, closed its sound or ended, the sound broke off in the middle of a
+wave and began again the same way. Each of these edges is a click. The last value
+now falls to silence in 5 ms, and what comes next is blended in over 2 ms, as in
+RetroArch (sound-soft-edge.patch). Nothing is held back, and the program is
+answered at once: the stream rests, or goes, when its fade is over.
+docs/AUDIO_SESSION.md, "Clicks at a game's edges".
+--- a/src/modules/module-protocol-pulse/client.c
++++ b/src/modules/module-protocol-pulse/client.c
+@@ -49,6 +49,7 @@ struct client *client_new(struct server *server)
+ 	spa_list_init(&client->out_messages);
+ 	spa_list_init(&client->operations);
+ 	spa_list_init(&client->pending_samples);
++	spa_list_init(&client->leaving);
+ 	spa_hook_list_init(&client->listener_list);
+ 
+ 	spa_list_append(&server->clients, &client->link);
+@@ -61,7 +62,7 @@ static int client_free_stream(void *item, void *data)
+ {
+ 	struct stream *s = item;
+ 
+-	stream_free(s);
++	stream_leave(s);
+ 	return 0;
+ }
+ 
+@@ -128,12 +129,19 @@ void client_free(struct client *client)
+ 	struct pending_sample *p;
+ 	struct message *msg;
+ 	struct operation *o;
++	struct stream *s;
+ 
+ 	pw_log_debug("client %p: free", client);
+ 
+ 	client_detach(client);
+ 	client_disconnect(client);
+ 
++	/* birdOS: only when the server itself ends */
++	spa_list_consume(s, &client->leaving, leaving) {
++		spa_list_remove(&s->leaving);
++		stream_free(s);
++	}
++
+ 	/* remove from the `impl->cleanup_clients` list */
+ 	spa_list_remove(&client->link);
+ 
+--- a/src/modules/module-protocol-pulse/client.h
++++ b/src/modules/module-protocol-pulse/client.h
+@@ -83,6 +83,8 @@ struct client {
+ 
+ 	struct spa_list pending_samples;
+ 
++	struct spa_list leaving;	/* birdOS: streams that fade out before they go */
++
+ 	unsigned int disconnect:1;
+ 	unsigned int new_msg_since_last_flush:1;
+ 	unsigned int authenticated:1;
+--- a/src/modules/module-protocol-pulse/pulse-server.c
++++ b/src/modules/module-protocol-pulse/pulse-server.c
+@@ -1145,6 +1145,10 @@ static void stream_state_changed(void *data, enum pw_stream_state old,
+ 	struct impl *impl = client->impl;
+ 	bool destroy_stream = false;
+ 
++	/* birdOS: it goes by itself after its fade, see stream_leave() */
++	if (stream->channel == SPA_ID_INVALID)
++		return;
++
+ 	switch (state) {
+ 	case PW_STREAM_STATE_ERROR:
+ 		reply_error(client, -1, stream->create_tag, -errno);
+@@ -1295,6 +1299,7 @@ struct process_data {
+ 	uint32_t quantum;
+ 	unsigned int underrun:1;
+ 	unsigned int idle:1;
++	unsigned int silent:1;
+ };
+ 
+ static int
+@@ -1320,6 +1325,8 @@ do_process_done(struct spa_loop *loop,
+ 
+ 		stream->read_index += pd->read_inc;
+ 		if (stream->corked) {
++			if (pd->silent)
++				stream_set_paused(stream, true, "cork request");
+ 			if (stream->underrun_for != (uint64_t)-1)
+ 				stream->underrun_for += pd->underrun_for;
+ 			stream->playing_for = 0;
+@@ -1422,6 +1429,77 @@ do_process_done(struct spa_loop *loop,
+ }
+ 
+ 
++/* birdOS: a program's sound never breaks off or starts again in the middle of a
++ * wave, which is heard as a click. Where it comes too late, pauses or ends, the
++ * last value falls to silence, and what comes after the gap is blended in.
++ * Nothing waits for either. The same as in RetroArch, docs/AUDIO_SESSION.md,
++ * "Clicks at a game's edges". */
++#define EDGE_FALL_MS	5
++#define EDGE_RISE_MS	2
++
++static inline float edge_get(const struct stream *s, const void *p, uint32_t i)
++{
++	return s->ss.format == SPA_AUDIO_FORMAT_S16 ?
++		((const int16_t *)p)[i] : ((const float *)p)[i];
++}
++
++static inline void edge_put(const struct stream *s, void *p, uint32_t i, float v)
++{
++	if (s->ss.format == SPA_AUDIO_FORMAT_S16)
++		((int16_t *)p)[i] = (int16_t)v;
++	else
++		((float *)p)[i] = v;
++}
++
++static inline float edge_left(struct edge *e, uint32_t fall)
++{
++	return e->fallen < fall ? 1.0f - (float)++e->fallen / fall : 0.0f;
++}
++
++/* p holds got frames of sound and then silence, want frames in all. True when
++ * nothing of it is heard. */
++static bool stream_edge(struct stream *s, void *p, uint32_t got, uint32_t want)
++{
++	struct edge *e = &s->edge;
++	uint32_t i, c, n = s->ss.channels;
++	uint32_t fall = s->ss.rate * EDGE_FALL_MS / 1000;
++	uint32_t rise = s->ss.rate * EDGE_RISE_MS / 1000;
++	bool silent = got == 0 && e->gap && e->fallen >= fall;
++
++	if (n > EDGE_CHANNELS || (s->ss.format != SPA_AUDIO_FORMAT_S16 &&
++	    s->ss.format != SPA_AUDIO_FORMAT_F32))
++		return got == 0;
++
++	if (got > 0 && e->gap) {
++		if (e->rise == 0)
++			e->rise = rise;
++		for (i = 0; i < got && e->rise > 0; i++, e->rise--) {
++			float old = (float)e->rise / (rise + 1);
++			float left = edge_left(e, fall) * old;
++			for (c = 0; c < n; c++)
++				edge_put(s, p, i * n + c, edge_get(s, p, i * n + c) *
++						(1.0f - old) + e->from[c] * left);
++		}
++		e->gap = e->rise > 0;
++	}
++	if (got > 0)
++		for (c = 0; c < n; c++)
++			e->last[c] = edge_get(s, p, (got - 1) * n + c);
++	if (got == want || silent)
++		return silent;
++	if (!e->gap || e->rise > 0) {
++		memcpy(e->from, e->last, sizeof(e->from));
++		e->fallen = e->rise = 0;
++		e->gap = true;
++	}
++	for (i = got; i < want && e->fallen < fall; i++) {
++		float left = edge_left(e, fall);
++		for (c = 0; c < n; c++)
++			edge_put(s, p, i * n + c, e->from[c] * left);
++	}
++	return false;
++}
++
+ static void stream_process(void *data)
+ {
+ 	struct stream *stream = data;
+@@ -1453,6 +1531,7 @@ static void stream_process(void *data)
+ 	if (stream->direction == PW_DIRECTION_OUTPUT) {
+ 		int32_t avail = spa_ringbuffer_get_read_index(&stream->ring, &index);
+ 		bool empty = false;
++		uint32_t got = 0;
+ 
+ 		minreq = buffer->requested * stream->frame_size;
+ 		if (minreq == 0)
+@@ -1482,6 +1561,7 @@ static void stream_process(void *data)
+ 						index % MAXLENGTH,
+ 						p, avail);
+ 					empty = false;
++					got = avail;
+ 				}
+ 				if (-avail < INT32_MAX - (int32_t)size)
+ 					index += size;
+@@ -1520,7 +1600,12 @@ static void stream_process(void *data)
+ 
+ 			pd.playing_for = size;
+ 			pd.underrun = false;
++			got = size;
+ 		}
++		pd.silent = stream_edge(stream, p, got / stream->frame_size,
++				size / stream->frame_size);
++		if (empty)
++			empty = pd.silent;
+ 		d->chunk->offset = 0;
+ 		d->chunk->stride = stream->frame_size;
+ 		d->chunk->size = size;
+@@ -2208,7 +2293,7 @@ static int do_delete_stream(struct client *client, uint32_t command, uint32_t ta
+ 	    stream->type != STREAM_TYPE_UPLOAD)
+ 		return -ENOENT;
+ 
+-	stream_free(stream);
++	stream_leave(stream);
+ 
+ 	return reply_simple_ack(client, tag);
+ }
+--- a/src/modules/module-protocol-pulse/stream.c
++++ b/src/modules/module-protocol-pulse/stream.c
+@@ -79,6 +79,7 @@ struct stream *stream_new(struct client *client, enum stream_type type, uint32_t
+ 	stream->map = *map;
+ 	stream->attr = *attr;
+ 	spa_ringbuffer_init(&stream->ring);
++	stream->edge.gap = true; /* birdOS: the first sound is blended in as well */
+ 
+ 	stream->peer_index = SPA_ID_INVALID;
+ 
+@@ -166,6 +167,42 @@ void stream_free(struct stream *stream)
+ 	free(stream);
+ }
+ 
++/* birdOS: a program closes its sound, or ends, in the middle of a wave. Its
++ * stream fades out before it goes, for at most this long. The program is told
++ * at once, and the client stays until then. */
++#define STREAM_LEAVE_TIMEOUT	(100 * SPA_NSEC_PER_MSEC)
++
++static void stream_left(void *user_data)
++{
++	struct stream *stream = user_data;
++	struct client *client = stream->client;
++
++	spa_list_remove(&stream->leaving);
++	stream_free(stream);
++	client_unref(client);
++}
++
++void stream_leave(struct stream *stream)
++{
++	struct client *client = stream->client;
++	struct impl *impl = client->impl;
++
++	if (stream->type != STREAM_TYPE_PLAYBACK || stream->is_paused ||
++	    stream->killed || stream->drain_tag || stream->stream == NULL ||
++	    pw_stream_get_state(stream->stream, NULL) != PW_STREAM_STATE_STREAMING ||
++	    pw_timer_queue_add(impl->timer_queue, &stream->timer, NULL,
++			STREAM_LEAVE_TIMEOUT, stream_left, stream) < 0) {
++		stream_free(stream);
++		return;
++	}
++	pw_work_queue_cancel(impl->work_queue, stream, SPA_ID_INVALID);
++	pw_map_remove(&client->streams, stream->channel);
++	stream->channel = SPA_ID_INVALID;
++	stream->corked = true;
++	spa_list_append(&client->leaving, &stream->leaving);
++	client->ref++;
++}
++
+ void stream_flush(struct stream *stream)
+ {
+ 	pw_stream_flush(stream->stream, false);
+@@ -249,6 +286,11 @@ void stream_set_corked(struct stream *stream, bool cork)
+ 	pw_stream_update_properties(stream->stream,
+ 			&SPA_DICT_ITEMS(
+ 				SPA_DICT_ITEM("pulse.corked", cork ? "true" : "false")));
++	/* birdOS: a pause fades out first, then do_process_done lets the stream
++	 * rest. The program's answer doesn't wait for that. */
++	if (cork && stream->type == STREAM_TYPE_PLAYBACK &&
++	    pw_stream_get_state(stream->stream, NULL) == PW_STREAM_STATE_STREAMING)
++		return;
+ 	stream_set_paused(stream, cork, "cork request");
+ }
+ 
+--- a/src/modules/module-protocol-pulse/stream.h
++++ b/src/modules/module-protocol-pulse/stream.h
+@@ -33,6 +33,16 @@ enum stream_type {
+ 	STREAM_TYPE_UPLOAD,
+ };
+ 
++/* birdOS: how a gap in a program's sound begins and ends, for the data thread */
++#define EDGE_CHANNELS	8
++struct edge {
++	uint32_t fallen;		/* frames since the gap began */
++	uint32_t rise;			/* frames of the blend that are left */
++	bool gap;			/* in a gap, or in the blend after one */
++	float from[EDGE_CHANNELS];	/* what the gap began with */
++	float last[EDGE_CHANNELS];	/* the last frame that was played */
++};
++
+ struct stream {
+ 	uint32_t create_tag;
+ 	uint32_t channel;	/* index in map */
+@@ -51,10 +61,12 @@ struct stream {
+ 	struct pw_stream *stream;
+ 	struct spa_hook stream_listener;
+ 	struct pw_timer timer;
++	struct spa_list leaving;	/* birdOS: in client.leaving while it fades out */
+ 
+ 	struct spa_io_position *position;
+ 	struct spa_ringbuffer ring;
+ 	void *buffer;
++	struct edge edge;
+ 
+ 	int64_t read_index;
+ 	int64_t write_index;
+@@ -109,6 +121,7 @@ struct stream *stream_new(struct client *client, enum stream_type type, uint32_t
+ 			  const struct buffer_attr *attr);
+ void stream_created(struct stream *stream);
+ void stream_free(struct stream *stream);
++void stream_leave(struct stream *stream);
+ void stream_flush(struct stream *stream);
+ uint32_t stream_pop_missing(struct stream *stream);
+ 

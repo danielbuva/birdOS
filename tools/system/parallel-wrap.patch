@@ -1,0 +1,148 @@
+gln64: a texture held to its edge for a rectangle is let go of afterwards.
+
+A rectangle that stays inside its texture is drawn with the texture held to its edge, so that the filter
+does not mix in the opposite one. The next drawing put the tile's own rule back, because it set up every
+texture again. Since parallel-textures.patch an unchanged texture is left alone, and with it stayed the
+hold: a rectangle after it that reached outside, where the tile repeats or mirrors, got the edge's
+colour drawn out instead.
+
+Now the texture remembers in which directions it is held. A rectangle sets what it needs, a triangle or
+a line puts the tile's own rule back, and nothing is set that is in force already.
+
+Found in ISS 2000 on C, December 25: boxes in the menus, drawn from a mirrored texture, lacked parts.
+
+Check: tools/cloud/check-n64-commands.py, "a texture mirrored after 512 dots". gln64 was wrong before,
+now right. tools/cloud/check-n64-drawing.py finds as much as before.
+
+--- a/gles2n64/src/OpenGL.c
++++ b/gles2n64/src/OpenGL.c
+@@ -282,8 +282,14 @@
+       /* A picture drawn before may have changed without a word */
+       if (tile != last_tile[t] || (tile->textureMode != TEXTUREMODE_NORMAL && tile->textureMode != TEXTUREMODE_TEXRECT))
+          stale |= 1u << t;
+-      if (!(stale & 1u << t) || !(t ? scProgramCurrent->usesT1 : scProgramCurrent->usesT0))
++      if (!(t ? scProgramCurrent->usesT1 : scProgramCurrent->usesT0))
+          continue;
++      if (!(stale & 1u << t))
++      {
++         if (!OGL.texturedRect && cache.current[t])
++            TextureCache_Hold(t, cache.current[t], false, false);
++         continue;
++      }
+ 
+       TextureCache_Update(t);
+       stale &= ~(1u << t);
+@@ -917,8 +923,9 @@
+    bool updateArrays;
+ 
+    OGL.dotForDot = _dotForDot(_params);
++   OGL.texturedRect = true;
+    _updateStates();
+-   OGL.dotForDot = false;
++   OGL.dotForDot = OGL.texturedRect = false;
+ 
+    updateArrays = OGL.renderState != RS_TEXTUREDRECT;
+    if (updateArrays || scProgramChanged)
+@@ -998,13 +1005,9 @@
+          OGL.rect[0].t0 = 0.0f;
+       }
+ 
+-      glActiveTexture( GL_TEXTURE0);
+-
+-      if (MIN(OGL.rect[0].s0, OGL.rect[3].s0) >= 0.0f && MAX(OGL.rect[0].s0, OGL.rect[3].s0) <= cache.current[0]->width)
+-         glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
+-
+-      if (MIN(OGL.rect[0].t0, OGL.rect[3].t0) >= 0.0f && MAX(OGL.rect[0].t0, OGL.rect[3].t0) <= cache.current[0]->height)
+-         glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
++      TextureCache_Hold(0, cache.current[0],
++            MIN(OGL.rect[0].s0, OGL.rect[3].s0) >= 0.0f && MAX(OGL.rect[0].s0, OGL.rect[3].s0) <= cache.current[0]->width,
++            MIN(OGL.rect[0].t0, OGL.rect[3].t0) >= 0.0f && MAX(OGL.rect[0].t0, OGL.rect[3].t0) <= cache.current[0]->height);
+ 
+       OGL.rect[0].s0 *= cache.current[0]->scaleS;
+       OGL.rect[0].t0 *= cache.current[0]->scaleT;
+@@ -1031,12 +1034,9 @@
+          OGL.rect[0].t1 = 0.0f;
+       }
+ 
+-      glActiveTexture( GL_TEXTURE1);
+-      if (MIN(OGL.rect[0].s1, OGL.rect[3].s1) >= 0.0f && MAX(OGL.rect[0].s1, OGL.rect[3].s1) <= cache.current[1]->width)
+-         glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE );
+-
+-      if (MIN(OGL.rect[0].t1, OGL.rect[3].t1) >= 0.0f && MAX(OGL.rect[0].t1, OGL.rect[3].t1) <= cache.current[1]->height)
+-         glTexParameteri( GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE );
++      TextureCache_Hold(1, cache.current[1],
++            MIN(OGL.rect[0].s1, OGL.rect[3].s1) >= 0.0f && MAX(OGL.rect[0].s1, OGL.rect[3].s1) <= cache.current[1]->width,
++            MIN(OGL.rect[0].t1, OGL.rect[3].t1) >= 0.0f && MAX(OGL.rect[0].t1, OGL.rect[3].t1) <= cache.current[1]->height);
+ 
+       OGL.rect[0].s1 *= cache.current[1]->scaleS;
+       OGL.rect[0].t1 *= cache.current[1]->scaleT;
+--- a/gles2n64/src/OpenGL.h
++++ b/gles2n64/src/OpenGL.h
+@@ -75,6 +75,7 @@
+     int     frame_prevdl;
+     int     mustRenderDlist;
+     int     renderingToTexture;
++    bool    texturedRect; /* a rectangle is about to be drawn, and holds its texture itself */
+     bool    dotForDot; /* the rectangle about to be drawn mixes no texels: see _dotForDot() */
+ 
+     uint32_t heightOffset;
+--- a/gles2n64/src/Textures.c
++++ b/gles2n64/src/Textures.c
+@@ -1130,6 +1130,27 @@
+    return crc;
+ }
+ 
++static GLint _outside(uint32_t clamp, uint32_t mirror)
++{
++   return clamp ? GL_CLAMP_TO_EDGE : mirror ? GL_MIRRORED_REPEAT : GL_REPEAT;
++}
++
++/* A rectangle that stays inside its texture is held to the edge there, so that the filter doesn't
++ * fetch from the opposite one. What is drawn next with the same texture may well reach outside,
++ * where the tile's own rule counts again. */
++void TextureCache_Hold( uint32_t t, CachedTexture *_pTexture, bool holdS, bool holdT )
++{
++   if (_pTexture->heldS == holdS && _pTexture->heldT == holdT)
++      return;
++   glActiveTexture( GL_TEXTURE0 + t );
++   if (_pTexture->heldS != holdS)
++      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, _outside(holdS || _pTexture->clampS, _pTexture->mirrorS));
++   if (_pTexture->heldT != holdT)
++      glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, _outside(holdT || _pTexture->clampT, _pTexture->mirrorT));
++   _pTexture->heldS = holdS;
++   _pTexture->heldT = holdT;
++}
++
+ void TextureCache_ActivateTexture( uint32_t t, CachedTexture *_pTexture )
+ {
+    bool bUseBilinear;
+@@ -1178,8 +1199,9 @@
+ #endif
+ 
+    /* Set clamping modes */
+-   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, _pTexture->clampS ? GL_CLAMP_TO_EDGE : _pTexture->mirrorS ? GL_MIRRORED_REPEAT : GL_REPEAT);
+-   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, _pTexture->clampT ? GL_CLAMP_TO_EDGE : _pTexture->mirrorT ? GL_MIRRORED_REPEAT : GL_REPEAT);
++   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, _outside(_pTexture->clampS, _pTexture->mirrorS));
++   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, _outside(_pTexture->clampT, _pTexture->mirrorT));
++   _pTexture->heldS = _pTexture->heldT = 0;
+ 
+    if (OGL.renderState == RS_TRIANGLE && config.texture.maxAnisotropy > 0)
+    {
+--- a/gles2n64/src/Textures.h
++++ b/gles2n64/src/Textures.h
+@@ -41,6 +41,7 @@
+    uint32_t     lastDList;
+    uint8_t      max_level;
+    uint8_t		frameBufferTexture;
++   uint8_t      heldS, heldT;              // Held to its edge for a rectangle, see TextureCache_Hold()
+ } CachedTexture;
+ 
+ #define TEXTURECACHE_MAX (8 * 1024 * 1024)
+@@ -111,6 +112,7 @@
+ void TextureCache_Destroy();
+ void TextureCache_Update( uint32_t t );
+ void TextureCache_ActivateTexture( uint32_t t, CachedTexture *texture );
++void TextureCache_Hold( uint32_t t, CachedTexture *texture, bool holdS, bool holdT );
+ void TextureCache_ActivateNoise( uint32_t t );
+ void TextureCache_ActivateDummy( uint32_t t );
+ bool TextureCache_Verify();

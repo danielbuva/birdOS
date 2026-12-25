@@ -1,0 +1,206 @@
+N64: shader files go to the cache folder, and no settings file is written.
+
+gln64 wrote gles2n64.conf among the player's BIOS files at the first game and
+read it back ever after, so a card would keep the values of the version that
+wrote it. With a full card it wrote to a file it had failed to open, which ends
+the emulator. Its values are fixed now. The lists of shaders a game uses can be
+made again, so they move out of the BIOS folder as well.
+
+--- a/gles2n64/src/glN64Config.c
++++ b/gles2n64/src/glN64Config.c
+@@ -87,26 +87,6 @@ static Option configOptions[] =
+ 
+ static const int configOptionsSize = sizeof(configOptions) / sizeof(Option);
+ 
+-static void Config_WriteConfig(const char *filename)
+-{
+-   FILE *f;
+-   int i;
+-   config.version = CONFIG_VERSION;
+-   f = (FILE*)fopen(filename, "w");
+-   if (!f && log_cb)
+-      log_cb(RETRO_LOG_ERROR, "Could Not Open %s for writing\n", filename);
+-
+-   for(i = 0; i < configOptionsSize; i++)
+-   {
+-      Option *o = &configOptions[i];
+-      fprintf(f, "%s", o->name);
+-      if (o->data) fprintf(f,"=%i", *(o->data));
+-      fprintf(f, "\n");
+-   }
+-
+-   fclose(f);
+-}
+-
+ static void Config_SetDefault(void)
+ {
+    int i;
+@@ -117,31 +97,9 @@ static void Config_SetDefault(void)
+    }
+ }
+ 
+-static void Config_SetOption(char* line, char* val)
+-{
+-   int i;
+-   for(i = 0; i < configOptionsSize; i++)
+-   {
+-      Option *o = &configOptions[i];
+-      if (strcasecmp(line, o->name) == 0)
+-      {
+-         if (o->data)
+-         {
+-            int v = atoi(val);
+-            *(o->data) = v;
+-            if (log_cb)
+-               log_cb(RETRO_LOG_INFO, "Config Option: %s = %i\n", o->name, v);
+-         }
+-         break;
+-      }
+-   }
+-}
+-
+ void Config_gln64_LoadRomConfig(unsigned char* header)
+ {
+-   char line[4096];
+    int i;
+-   FILE *f;
+ 
+    // get the name of the ROM
+    for (i = 0; i < 20; i++)
+@@ -181,109 +139,17 @@ void Config_gln64_LoadRomConfig(unsigned char* header)
+ 
+    if (log_cb)
+       log_cb(RETRO_LOG_INFO, "Rom is %s\n", config.romPAL ? "PAL" : "NTSC");
+-
+-   f = (FILE*)fopen(ConfigGetSharedDataFilepath("gles2n64rom.conf"),"r");
+-   if (!f)
+-   {
+-      if (log_cb)
+-         log_cb(RETRO_LOG_INFO, "Could not find Rom settings file, using global.\n");
+-      return;
+-   }
+-   else
+-   {
+-      bool isRom = false;
+-      if (log_cb)
+-         log_cb(RETRO_LOG_INFO, "[gles2N64]: Searching Database for \"%s\" ROM\n", config.romName);
+-      while (!feof(f))
+-      {
+-         if (fgets(line, sizeof(line), f) == NULL)
+-            fputs("glN64 ROM config stream read error.\n", stderr);
+-         if (line[0] == '\n') continue;
+-
+-         if (strncmp(line,"rom name=", 9) == 0)
+-         {
+-            //Depending on the editor, end lines could be terminated by "LF" or "CRLF"
+-            char* lf = strchr(line, '\n'); //Line Feed
+-            char* cr = strchr(line, '\r'); //Carriage Return
+-            if (lf) *lf='\0';
+-            if (cr) *cr='\0';
+-            isRom = (strcasecmp(config.romName, line+9) == 0);
+-         }
+-         else
+-         {
+-            if (isRom)
+-            {
+-               char* val = strchr(line, '=');
+-               if (!val) continue;
+-               *val++ = '\0';
+-               Config_SetOption(line,val);
+-               if (log_cb)
+-                  log_cb(RETRO_LOG_INFO, "%s = %s", line, val);
+-            }
+-         }
+-      }
+-   }
+-
+-   fclose(f);
+ }
+ 
+ extern uint32_t screen_width;
+ extern uint32_t screen_height;
+ 
++/* No settings file: it would keep the values of the version that wrote it. */
+ void Config_gln64_LoadConfig(void)
+ {
+-   FILE *f;
+-   char line[4096];
+-   const char *filename = ConfigGetSharedDataFilepath("gles2n64.conf");
+-
+    // default configuration
+    Config_SetDefault();
+ 
+    config.screen.width = screen_width;
+    config.screen.height = screen_height;
+-
+-   // read configuration
+-   f = (FILE*)fopen(filename, "r");
+-   if (!f)
+-   {
+-      if (log_cb)
+-      {
+-         log_cb(RETRO_LOG_WARN, "[gles2N64]: Couldn't open config file '%s' for reading: %s\n", filename, strerror( errno ) );
+-         log_cb(RETRO_LOG_WARN, "[gles2N64]: Attempting to write new Config \n");
+-      }
+-      Config_WriteConfig(filename);
+-   }
+-   else
+-   {
+-      if (log_cb)
+-         log_cb(RETRO_LOG_INFO, "[gles2n64]: Loading Config from %s \n", filename);
+-
+-      while (!feof( f ))
+-      {
+-         char *val;
+-
+-         if (fgets(line, sizeof(line), f) == NULL)
+-            fputs("glN64 config stream read error.\n", stderr);
+-
+-         if (line[0] == '#' || line[0] == '\n')
+-            continue;
+-
+-         val = strchr( line, '=' );
+-         if (!val) continue;
+-
+-         *val++ = '\0';
+-
+-         Config_SetOption(line,val);
+-      }
+-
+-      if (config.version < CONFIG_VERSION)
+-      {
+-         if (log_cb)
+-            log_cb(RETRO_LOG_WARN, "[gles2N64]: Wrong config version, rewriting config with defaults\n");
+-         Config_SetDefault();
+-         Config_WriteConfig(filename);
+-      }
+-
+-      fclose(f);
+-   }
+ }
+--- a/mupen64plus-video-gliden64/src/CombinerKeyPath.h
++++ b/mupen64plus-video-gliden64/src/CombinerKeyPath.h
+@@ -22,10 +22,9 @@ static INLINE void combiner_key_path(char *path, size_t size, const char *plugin
+ {
+    char dir[PATH_MAX_LENGTH];
+    char name[64];
+-   const char *system = retro_get_system_directory();
+ 
+-   fill_pathname_join(dir, system ? system : "", "ParallelN64", sizeof(dir));
+-   fill_pathname_join(dir, dir, "shaders", sizeof(dir));
++   /* They can be made again, so not among the player's BIOS files. */
++   fill_pathname_join(dir, "/storage/.cache/ParallelN64", "shaders", sizeof(dir));
+    path_mkdir(dir);
+    snprintf(name, sizeof(name), "%s_%08x%08x.keys", plugin,
+          *(const uint32_t*)(header + 0x10), *(const uint32_t*)(header + 0x14));
+--- a/mupen64plus-video-gliden64/src/PluginAPI.c
++++ b/mupen64plus-video-gliden64/src/PluginAPI.c
+@@ -50,7 +50,7 @@ void gli_api_user_data_path(char * _strPath, size_t _size)
+ 
+ void gli_api_user_cache_path(char * _strPath, size_t _size)
+ {
+-	_getRetroArchDir(_strPath, _size);
++	strlcpy(_strPath, "/storage/.cache/ParallelN64", _size);
+ }
+ 
+ /* ---- the plugin ---- */

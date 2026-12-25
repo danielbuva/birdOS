@@ -68,7 +68,7 @@ assert trial[-5:] == blob[-5:] and len(trial) == len(blob) + 32
 one = panel(record(26_000), preferred=0)
 assert decode(append(one, best))[1][1]["khz"] == 26_200
 
-# The records kernel.sh builds when panel_rates=1: today's 26 MHz clock, sync
+# The records kernel.sh builds (panel_rates=1): today's 26 MHz clock, sync
 # widths and back porches, only the front porches moved (so the switch is a
 # retime, h700-retime.patch), within 50 ppm with the smallest porch change.
 RATES = {

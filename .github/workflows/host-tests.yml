@@ -11,8 +11,10 @@ permissions:
   contents: read
   actions: read
 
+# One group per branch: a newer waiting run replaces only its own branch's.
+# The file of the branch being run decides, so a branch gets this with main.
 concurrency:
-  group: host-tests
+  group: host-tests-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -45,8 +47,14 @@ jobs:
   test:
     needs: check
     if: needs.check.outputs.run == 'true'
-    runs-on: ubuntu-latest
+    # Pinned: ubuntu-latest became 26.04 on 2026-12-24, whose clang 21 and
+    # multi-call coreutils fail tests that pass everywhere else.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -55,8 +63,9 @@ jobs:
       - name: Install toolchain and test dependencies
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q clang lld llvm libclang-rt-18-dev squashfs-tools e2fsprogs exfatprogs libarchive-tools
-          python3 -m pip install 'tuf==7.0.1' 'securesystemslib[crypto]==1.3.1' 'playwright==1.62.0'
+          sudo apt-get install -y -q clang lld llvm libclang-rt-18-dev squashfs-tools e2fsprogs exfatprogs libarchive-tools \
+            libsystemd-dev libcurl4-openssl-dev libpng-dev libjpeg-dev libwebp-dev zlib1g-dev mtools dosfstools device-tree-compiler
+          python3 -m pip install 'tuf==7.0.1' 'securesystemslib[crypto]==1.3.1' 'playwright==1.62.0' numpy 'z3-solver==5.5.0.0'
           python3 -m playwright install --with-deps chromium
       # The hermetic-system test builds a linux/arm64 container.
       - uses: docker/setup-qemu-action@v3
@@ -64,11 +73,13 @@ jobs:
           platforms: arm64
       - name: Run host tests
         run: |
-          BIRD_TEST_LOGS="$RUNNER_TEMP/test-logs" ./run-host-tests.sh
+          BIRD_TEST_PART=${{ matrix.part }}/4 BIRD_TEST_LOGS="$RUNNER_TEMP/test-logs" ./run-host-tests.sh
           # These suites have no device or externally supplied fixtures.
           # Missing dependencies must not turn distribution CI green.
-          for suite in test-add-to-card.py test_chooser.py test-data-preservation.py test-delivery.py test-retention.py; do
+          for suite in test_chooser.py test-data-preservation.py test-delivery.py test-retention.py; do
             log="$RUNNER_TEMP/test-logs/$suite.log"
+            ls kernel/rocknix/tests/"$suite" configurator/"$suite" 2>/dev/null | grep -q .
+            [ -e "$log" ] || continue  # In another part.
             test -s "$log"
             if grep -Eq '^SKIP:|^skip -|^OK .*skipped=' "$log"; then
               echo "::error::Required suite skipped coverage: $suite"
@@ -80,6 +91,34 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: host-test-logs
+          name: host-test-logs-${{ matrix.part }}
           path: ${{ runner.temp }}/test-logs
           if-no-files-found: ignore
+
+  # The C we ship, with compilers the tests don't use: GCC 14 for AArch64 as the
+  # SDK has, and a recent clang as the Mac has. Compiled only, warnings as errors.
+  compilers:
+    needs: check
+    if: needs.check.outputs.run == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - which: gcc
+            runner: ubuntu-24.04
+            packages: gcc-14-aarch64-linux-gnu
+          - which: clang
+            runner: ubuntu-26.04
+            packages: clang lld llvm gcc-aarch64-linux-gnu
+    runs-on: ${{ matrix.runner }}
+    # Ubuntu's mirror alone has taken 8 minutes.
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install the compiler and headers
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q ${{ matrix.packages }} libsystemd-dev libpipewire-0.3-dev libpulse-dev \
+            libdbus-1-dev libavformat-dev libavcodec-dev libavutil-dev
+      - name: Compile
+        run: python3 -B tools/compilers/check.py ${{ matrix.which }}

@@ -2,7 +2,9 @@
 """Make and check birdOS apps (docs/APPS.md).
 
 app.py check FOLDER                 read app.tsv and look at the programs
-app.py pack FOLDER KEY OUT          make a signed .birdapp
+app.py pack FOLDER KEY OUT [BUILD_KEY]
+                                    make a signed .birdapp. A theme also needs a key of the
+                                    build it starts with (docs/FRONTENDS.md)
 app.py show FILE [PUBLIC_KEY]       what a .birdapp says, and whether it is whole
 app.py build ID KEY OUTFOLDER       fetch, patch, build and pack apps/ID
 app.py try ID NAME VERSION [REF]    does a newer upstream version still take our patches?
@@ -32,6 +34,7 @@ GLYPHS = r"[A-Z0-9 !%&'()*,./:>?-]"
 WORD = r"[a-z0-9](?:[a-z0-9-]*[a-z0-9])?"
 PLACE = r"[a-z0-9]+(?:\.[a-z0-9]+)*"
 NUMBER = r"[1-9][0-9]{0,8}"
+THEMES = "manage.appearance.themes"
 ONCE = ("id", "number", "version", "name", "about", "license", "source", "start")
 
 
@@ -69,7 +72,7 @@ def parse(text, packed=False):
             key, *value = line.split("\t")
             count = {"start": (2,), "row": (2, 3), "needs": (1, 2), "get": (6,), "on": (2, 3), "library": (0,)}
             count.update({"size": (1,), "sha256": (1,)} if packed else {})
-            count.update({k: (1,) for k in (*ONCE, "folder", "use", "opens", "job", "pick") if k not in count})
+            count.update({k: (1,) for k in (*ONCE, "folder", "use", "opens", "job", "pick", "menu") if k not in count})
             need(key in count, f"unknown line {key!r}")
             need(len(value) in count[key], f"{key} has {len(value)} values")
             if key == "library":
@@ -101,14 +104,16 @@ def parse(text, packed=False):
         need(len(address(app, word)) <= 40, "id and word together are too long")
     need(len({address(app, r[2:]) for r in app["row"]}) == len(app["row"]), "two rows open the same thing")
     for kind, *rest in app["needs"]:
-        need((kind in ("sound", "wifi") and not rest) or (kind == "part" and rest and re.fullmatch(WORD, rest[0])),
+        need((kind in ("sound", "wifi", "player") and not rest) or (kind == "part" and rest and re.fullmatch(WORD, rest[0])),
              f"unknown need {kind!r}")
     for folder, in app["folder"]:
         need(inside(folder).split("/")[0] in ("CREATE", "LISTEN", "READ", "WATCH", "ROMS") and "/" in folder
              or folder.split("/")[0] == "PHOTOS",
              f"folder must be PHOTOS or inside CREATE, LISTEN, READ, WATCH, PHOTOS or ROMS: {folder}")
     for folder, in app["opens"]:
-        need(any(folder == f or folder.startswith(f + "/") for f, in app["folder"]) and not folder.startswith("ROMS/"),
+        # A music player may take all of Listen; an app named earlier in the alphabet keeps its folder.
+        need(any(folder == f or folder.startswith(f + "/") for f, in app["folder"]) and not folder.startswith("ROMS/")
+             or folder == "LISTEN" and any(f.startswith("LISTEN/") for f, in app["folder"]),
              f"opens needs one of the app's own media folders: {folder}")
         inside(folder)
     names = {}
@@ -125,11 +130,20 @@ def parse(text, packed=False):
     for stays in ("waiting", "wifi"):
         need(sum(event == stays for event, *_ in app["on"]) <= 1, f"an app has one {stays} program")
     for name, in app["use"]:
-        need(name == "play-log", f"unknown use {name!r}")
+        need(name in ("play-log", "battery-log"), f"unknown use {name!r}")
     need(("job" in app) == ("pick" in app), "job and pick belong together")
     if "job" in app:
         need(re.fullmatch(WORD, app["job"]), "bad job")
         readable(app["pick"], 60, "pick")
+    if "menu" in app:
+        need(app["menu"] == "1", "menu is not a contract this birdOS knows")
+        need([r[0] for r in app["row"]] == [THEMES] and len(app["row"][0]) == 2,
+             f"a theme has one row, on {THEMES}")
+        need(app["start"][0] == "screen" and not app["library"] and
+             not any(app[k] for k in ("needs", "folder", "get", "on", "use", "opens")),
+             "a theme is a menu and nothing else")
+    else:
+        need(all(r[0] != THEMES for r in app["row"]), f"{THEMES} is for themes")
     if packed:
         need(re.fullmatch(NUMBER + r"[0-9]{0,3}", app["size"]) and int(app["size"]) % 4096 == 0
              and re.fullmatch(r"[0-9a-f]{64}", app["sha256"]), "bad size or sha256")
@@ -199,33 +213,75 @@ def look(folder, app):
                  f"{name} starts with a program birdOS does not promise")
 
 
+def look_early(folder, app):
+    """The part of a theme that starts before the card is there."""
+    files = sorted((folder/"early").iterdir()) if (folder/"early").is_dir() else []
+    need(all(p.is_file() and not p.is_symlink() for p in files), "early/ holds plain files only")
+    program = next((p for p in files if p.name == "menu"), None)
+    need(program and libraries(program) and not libraries(program)[0], "early/menu is not a static program")
+    need(app["id"].encode() in program.read_bytes(), "early/menu does not write the theme's id into its marker")
+    sys.path.insert(0, str(ROOT/"kernel/rocknix/provision"))
+    import themes
+    try:
+        themes.sound_bank(folder, app["id"])
+    except ValueError as error:
+        need(False, str(error))
+    need(not (folder/"early.tsv").exists() and not (folder/"early.sig").exists(), "early.tsv is made here")
+    return {p.name: p.read_bytes() for p in files}
+
+
 def load(folder):
     app = parse((folder/"app.tsv").read_text())
     look(folder, app)
+    if "menu" in app:
+        look_early(folder, app)
     return app
 
 
 # ---- the file ----
-def pack(folder, key, out):
+def signature(text, key):
+    out = subprocess.run(["openssl", "dgst", "-sha256", "-sign", key], input=text,
+                         stdout=subprocess.PIPE, check=True).stdout
+    need(len(out) in (256, 384, 512), "the key is not RSA with 2048, 3072 or 4096 bits")
+    return out
+
+
+def with_early(folder, app, key, copy):
+    """The folder with a list of what starts early, signed for the build."""
+    sys.path.insert(0, str(ROOT/"kernel/rocknix/provision"))
+    import themes
+    files = look_early(folder, app)
+    need(all(themes.FILE.fullmatch(name) for name in files), "odd file name in early/")
+    need(sum(map(len, files.values())) <= themes.UNPACKED_LIMIT, "early/ is too big")
+    text = themes.listing(app["id"], app["number"], files, themes.contract(app["menu"]))
+    shutil.copytree(folder, copy, symlinks=True)
+    (copy/"early.tsv").write_bytes(text)
+    (copy/"early.sig").write_bytes(signature(text, key))
+    return copy
+
+
+def pack(folder, key, out, build_key=None):
     app = load(folder)
     need(shutil.which("mksquashfs"), "needs mksquashfs (squashfs-tools)")
+    need(("menu" in app) == bool(build_key), "a theme, and only a theme, needs a key of the build")
     with tempfile.TemporaryDirectory(dir=out.parent) as tmp:
         image = Path(tmp)/"image"
+        if build_key:
+            folder = with_early(folder, app, build_key, Path(tmp)/"theme")
+        listed = (folder/"app.tsv").read_text()
         # One owner, no times, a fixed order: the same folder gives the same bytes.
         subprocess.run(["mksquashfs", folder, image, "-comp", "lz4", "-Xhc", "-all-root", "-no-xattrs",
                         "-all-time", "0", "-mkfs-time", "0", "-no-progress", "-quiet"],
                        check=True, stdout=subprocess.DEVNULL)
         body = image.read_bytes()
     body += bytes(-len(body) % 4096)
-    text = ((folder/"app.tsv").read_text() +
+    text = (listed +
             f"size\t{len(body)}\nsha256\t{hashlib.sha256(body).hexdigest()}\n").encode()
     need(len(text) <= TEXT_LIMIT, "app.tsv is too long")
     parse(text.decode(), True)
-    signature = subprocess.run(["openssl", "dgst", "-sha256", "-sign", key], input=text,
-                               stdout=subprocess.PIPE, check=True).stdout
-    need(len(signature) in (256, 384, 512), "the key is not RSA with 2048, 3072 or 4096 bits")
+    signed = signature(text, key)
     part = out.with_name("."+out.name+".part")
-    part.write_bytes(body + text + signature + FOOTER.pack(MAGIC, len(text), len(signature), len(body), 0))
+    part.write_bytes(body + text + signed + FOOTER.pack(MAGIC, len(text), len(signed), len(body), 0))
     part.replace(out)
     return app
 
@@ -405,6 +461,22 @@ def attempt(app_id, name, version, ref):
     return bool(failed)
 
 
+# ---- languages ----
+def languages(folder, url, key, out):
+    """The list a release build looks at (docs/LANGUAGES.md): each language file
+    of the folder, then the signature, with the key updates are signed with."""
+    lines = ["bird-languages\t1"]
+    for path in sorted(folder.glob("*.birdlang")):
+        data = path.read_bytes()
+        need(re.fullmatch(r"[a-z]{2,3}", path.stem) and data[:8] == b"BIRDLANG", f"{path.name} is not a language file")
+        lines.append("\t".join(["language", path.stem, str(len(data)), hashlib.sha256(data).hexdigest(),
+                                url.rstrip("/")+"/"+path.name]))
+    need(len(lines) > 1, "no language file in the folder")
+    lines.append(f"end\t{len(lines) - 1}")
+    text = ("\n".join(lines) + "\n").encode()
+    out.write_bytes(text + signature(text, key))
+
+
 # ---- the store's list ----
 def catalogue(folder, url, out):
     """One static file. Every line but the first is found by its app's id."""
@@ -429,10 +501,10 @@ def catalogue(folder, url, out):
 
 def main(argv):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("command", choices=("check", "pack", "show", "build", "try", "pins", "catalogue"))
+    ap.add_argument("command", choices=("check", "pack", "show", "build", "try", "pins", "catalogue", "languages"))
     ap.add_argument("words", nargs="*")
     args = ap.parse_args(argv)
-    sizes = dict(check=(1,), pack=(3,), show=(1, 2), build=(3,), pins=(0,), catalogue=(3,))
+    sizes = dict(check=(1,), pack=(3, 4), show=(1, 2), build=(3,), pins=(0,), catalogue=(3,), languages=(4,))
     sizes["try"] = (3, 4)
     if len(args.words) not in sizes[args.command]:
         ap.error("wrong number of words for " + args.command)
@@ -441,7 +513,7 @@ def main(argv):
         if args.command == "check":
             show(load(Path(w[0])))
         elif args.command == "pack":
-            show(pack(Path(w[0]), w[1], Path(w[2])))
+            show(pack(Path(w[0]), w[1], Path(w[2]), w[3] if w[3:] else None))
         elif args.command == "show":
             show(read(Path(w[0]), *w[1:]))
             print("whole" + (", signed by that key" if w[1:] else ", signature not checked"))
@@ -454,6 +526,8 @@ def main(argv):
                 for s in upstream(path.parent.name):
                     print("\t".join([path.parent.name, s["kind"], s["name"], s["url"], s["version"], s["pin"],
                                      str(len(s["patches"]))]))
+        elif args.command == "languages":
+            languages(Path(w[0]), w[1], w[2], Path(w[3]))
         else:
             catalogue(Path(w[0]), w[1], Path(w[2]))
     except (Bad, OSError, subprocess.CalledProcessError) as error:

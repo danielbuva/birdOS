@@ -8,7 +8,7 @@ test "$#" = 2 || { echo "Usage: $0 PACKAGE UBOOT_TGZ" >&2; exit 2; }
 package=$(cd "$1" && pwd -P)
 archive=$(cd "$(dirname "$2")" && pwd -P)/$(basename "$2")
 out=$root/kernel/work/loader-web/bird
-image=$(docker image inspect --format '{{.Id}}' bird-source-boot:2025.02.20)
+image=$(docker image inspect --format '{{.Id}}' bird-source-boot:2025.02.21)
 pins=$root/tools/loader-web/inputs/bird-boot-tools.sha256
 verify() {
     [ "$(shasum -a 256 "$2" | cut -d' ' -f1)" = "$1" ] || { echo "SHA-256 mismatch $2" >&2; exit 1; }

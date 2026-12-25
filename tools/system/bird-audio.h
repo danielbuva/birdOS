@@ -103,9 +103,9 @@ static int bird_priority(bool capture, int device, const char *profile)
  * Bluetooth headset (1010, WirePlumber's bluez monitor), so those still
  * take sound from the TV as they take it from the speaker. */
 #define BIRD_HDMI_PRIORITY 1005
-/* The display engine is card1 (bird-dev-table). Only the HDMI display tree
- * has this connector. */
-#define BIRD_HDMI_STATUS "/sys/class/drm/card1-HDMI-A-1/status"
+/* "connected" while a TV that takes sound shows the picture. The kernel's
+ * bird-tv module answers it, and only a card with the TV part has that. */
+#define BIRD_HDMI_STATUS "/sys/module/bird_tv/parameters/sound"
 
 /* The test ROCKNIX's hdmi_sense made on sink names, without regard to case. */
 static bool bird_hdmi_name(const char *s)
@@ -116,7 +116,7 @@ static bool bird_hdmi_name(const char *s)
     return false;
 }
 
-/* The connector's status attribute. "unknown" and anything else is not a TV. */
+/* The module's answer. "disconnected" and anything else is not a TV. */
 static bool bird_hdmi_connected(const char *text, size_t length)
 {
     if (length && text[length - 1] == '\n')
@@ -134,7 +134,7 @@ static bool bird_uevent_drm(const char *buffer, size_t length)
 }
 
 /* Whether an output may be the default. The HDMI codec reports no jack, so
- * an HDMI output counts only while the connector reads connected. Any other
+ * an HDMI output counts only while a TV that takes sound is attached. Any other
  * counts unless its route reports it unplugged. */
 static bool bird_output_usable(bool hdmi, bool tv, bool unplugged)
 {

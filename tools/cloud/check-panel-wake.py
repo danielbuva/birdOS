@@ -92,7 +92,7 @@ def when(steps, what, nth=0):
     return [at for at, said in steps if said.startswith(what)][nth]
 
 
-def judge(name, text, steps, awake, wait):
+def judge(name, text, steps, awake, wait, light):
     """The rules every case keeps. Returns its times in emulated ms."""
     said = [what for _, what in steps]
     bad = [what for what in said if what.startswith('BAD')]
@@ -115,6 +115,8 @@ def judge(name, text, steps, awake, wait):
     status = re.search(r'panel-mipi.*woke (-?\d+) ms.*power mode (\w+) \((-?\d+)\), self-test (\w+)', text)
     if not status or status[2] != '9c' or status[4] != 'c0':
         bad.append(f'status {status and status[0]}')
+    if f' waits 120 and {light} ms' not in text and 'trial waits' not in name:
+        bad.append(f'not the wait before the light: {light}')
     if awake and status and int(status[1]) != -AWAKE_MS:
         bad.append(status[0])
     if 'off 0' not in text or 'on 0' not in text:
@@ -149,15 +151,15 @@ def main():
         subprocess.run(['fdtput', '-t', 'u', woken, '/spi/panel@0', 'bird,awake-ms', str(AWAKE_MS)], check=True)
         subprocess.run(['fdtput', '-t', 'x', woken, '/regulator-gpio-lcd-vdd', 'regulator-boot-on'], check=True)
         cases = {
-            'old order': (dtb, 'panel_mipi.early_wake=0', 0, 120),
-            'early wake': (dtb, '', 0, 120),
-            'early wake, revised panel': (revised, '', 0, 120),
-            'early wake, trial waits': (dtb, 'panel_mipi.wake_ms=5 panel_mipi.light_ms=0', 0, 5),
-            'woken by the loader': (woken, '', 1, 120),
-            'woken by the loader, light without waiting': (woken, 'panel_mipi.light_ms=0', 1, 120),
+            'old order': (dtb, 'panel_mipi.early_wake=0', 0, 120, 20),
+            'early wake': (dtb, '', 0, 120, 20),
+            'early wake, revised panel': (revised, '', 0, 120, 120),
+            'early wake, trial waits': (dtb, 'panel_mipi.wake_ms=5 panel_mipi.light_ms=0', 0, 5, 0),
+            'woken by the loader': (woken, '', 1, 120, 20),
+            'woken by the loader, light without waiting': (woken, 'panel_mipi.light_ms=0', 1, 120, 0),
         }
-        for name, (tree, options, awake, wait) in cases.items():
-            runs = [judge(name, *boot(qemu, image, tree, work, options, awake), awake, wait)
+        for name, (tree, options, awake, wait, light) in cases.items():
+            runs = [judge(name, *boot(qemu, image, tree, work, options, awake), awake, wait, light)
                     for _ in range(3)]
             print(f'ok {name}: ' + ', '.join(
                 f'{key} {statistics.median(r[key] for r in runs):.0f}'

@@ -1,0 +1,13 @@
+mask	basis	early_B_M_proxy	delta_B_M_proxy	executed_intervals_G	description
+base	marked	5007491	570966	-	nameless tables model
+dot	base	4513830	493661	114	first set neighborhoods
+ext4	dot	4319003	194827	0	ext4 and JBD2
+overlay	dot	4477933	35897	0	overlayfs
+squash	dot	4501182	12648	0	SquashFS
+config	dot	4475966	37864	0	embedded config blob
+hid	dot	4496475	17355	2	HID core and generic
+qrtr	dot	4508030	5800	10	QRTR and tunnel
+diag	dot	4509182	4648	1	INET and TCP diagnostics
+modules	dot	4448121	65709	13	config + hid + qrtr + diag
+stream	dot	4269760	244070	0	ext4 + squash + overlay
+mapping	dot	4277545	236285	0	whole interior pages of stream

@@ -29,7 +29,7 @@ def prepare(mesa, buildroot, work):
     tree = work / "mesa-24.0.9"
     with tarfile.open(buildroot, "r:xz") as f:
         names = sorted(n for n in f.getnames()
-                       if n.startswith("buildroot-2025.02.20/package/mesa3d/") and n.endswith(".patch"))
+                       if n.startswith("buildroot-2025.02.21/package/mesa3d/") and n.endswith(".patch"))
         if len(names) != 10:
             raise ValueError("Buildroot Mesa patch inventory changed")
         for name in names:

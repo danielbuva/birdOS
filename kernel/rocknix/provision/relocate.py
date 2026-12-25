@@ -129,23 +129,31 @@ def inspect_move(root, old, new):
     check(old_path.suffix.lower() == new_path.suffix.lower(), "changed content type")
     check(max(len(s.encode()) for s in (old,new)) + len("/storage/roms/") <= 4095, "path too long")
     game = game_identity(root, old, new)
-    sources = [root/"Saves"]
-    # Neither managed RAM nor a state depends on the other existing,
-    # including after a failed write. Older builds left _p1_ folders.
-    for provider in sorted((root/"Saves").iterdir()):
-        if re.fullmatch(r"[A-Za-z0-9_]+(_p2|_p1_[0-9a-f]{64}_[0-9a-f]{64})", provider.name):
-            check(not provider.is_symlink() and provider.is_dir(), "unexpected save provider")
-            sources.append(provider)
-    for core in sorted((root/"States").iterdir()):
-        check(not core.is_symlink(), "linked core")
-        if core.is_dir():
-            sources.append(core)
+    # Other players keep the same folders and lists under their own (docs/PLAYERS.md).
+    others = safe(root, "Bird/players")
+    players = [p for p in sorted(others.iterdir()) if p.is_dir()] if others.exists() else []
+    sources = []
+    for home in [root, *players]:
+        check(not home.is_symlink(), "linked player")
+        batteries, states = home/"Saves", home/"States"
+        if batteries.exists():
+            sources.append(batteries)
+        # Neither managed RAM nor a state depends on the other existing,
+        # including after a failed write. Older builds left _p1_ folders.
+        for provider in sorted(batteries.iterdir()) if batteries.exists() else ():
+            if re.fullmatch(r"[A-Za-z0-9_]+(_p2|_p1_[0-9a-f]{64}_[0-9a-f]{64})", provider.name):
+                check(not provider.is_symlink() and provider.is_dir(), "unexpected save provider")
+                sources.append(provider)
+        for core in sorted(states.iterdir()) if states.exists() else ():
+            check(not core.is_symlink(), "linked core")
+            if core.is_dir():
+                sources.append(core)
     saves, copies, changes = {}, [], []
     for base in sources:
         src, dest = safe(base, old), safe(base, new)
         if not src.exists() and not dest.exists():
             continue
-        snapshots = base.parent == root/"States"
+        snapshots = base.parent.name == "States"
         check(not snapshots or re.fullmatch(r"[a-zA-Z0-9_]+", base.name), "unknown core layout")
         check((not src.exists() or src.is_dir()) and (not dest.exists() or dest.is_dir()),
               "unexpected save path")
@@ -168,8 +176,7 @@ def inspect_move(root, old, new):
                           for n, (_, sha) in expected.items()), "destination save conflict")
         elif expected:
             copies.append(dest)
-    for name in ("favorites.txt", "recent.txt"):
-        file = safe(state, name)
+    for file in (safe(home, name) for home in [state, *players] for name in ("favorites.txt", "recent.txt")):
         if not file.exists():
             continue
         check(file.is_file(), "unexpected reference path")
@@ -208,7 +215,7 @@ def relocate(root, old, new, *, apply=False, checkpoint=lambda stage: None):
             check(game_identity(root, old, new) == game, "game changed")
             publish_copy(root, staged, dest)
         checkpoint("copy")
-    # Reconcile only this title and its two lists, not the whole card.
+    # Reconcile only this title and its lists, not the whole card.
     # Include already completed copies and detect new or missing providers.
     if copies:
         check(inspect_move(root, old, new) == (game, saves, [], changes), "move inputs changed")

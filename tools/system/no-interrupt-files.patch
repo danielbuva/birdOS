@@ -1,0 +1,38 @@
+Subject: no folder with eight files for every interrupt in /sys
+
+340 interrupts, most of them pins nobody uses as one, make 2,729 files and
+folders in /sys/kernel/irq before the menu. No program on the system reads them.
+/proc/interrupts and /proc/irq stay.
+
+diff -Nru a/kernel/irq/irqdesc.c b/kernel/irq/irqdesc.c
+--- a/kernel/irq/irqdesc.c
++++ b/kernel/irq/irqdesc.c
+@@ -383,23 +383,11 @@
+ 		kobject_del(&desc->kobj);
+ }
+ 
+-static int __init irq_sysfs_init(void)
+-{
+-	struct irq_desc *desc;
+-	int irq;
+-
+-	/* Prevent concurrent irq alloc/free */
+-	guard(mutex)(&sparse_irq_lock);
+-	irq_kobj_base = kobject_create_and_add("irq", kernel_kobj);
+-	if (!irq_kobj_base)
+-		return -ENOMEM;
+-
+-	/* Add the already allocated interrupts */
+-	for_each_irq_desc(irq, desc)
+-		irq_sysfs_add(irq, desc);
+-	return 0;
+-}
+-postcore_initcall(irq_sysfs_init);
++/*
++ * birdOS: no /sys/kernel/irq. It is eight files for each of 340 interrupts, made
++ * before the menu, and nothing on the system reads them: /proc/interrupts and
++ * /proc/irq say the same. Without the folder irq_sysfs_add() adds nothing.
++ */
+ 
+ #else /* !CONFIG_SYSFS */
+ 

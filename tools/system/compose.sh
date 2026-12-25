@@ -9,22 +9,28 @@ exec 9<.
 flock -n 9 || { echo "Source volume already in use" >&2; exit 1; }
 dpkg-query -W >host-packages
 case $1 in
-    kernel|firmware|early) hosthash=e7cd5331fffded55b49d33f1a81e27d78626e3cfa620d257c73ce56e94e4e19a ;;
+    kernel|firmware|start|early) hosthash=e7cd5331fffded55b49d33f1a81e27d78626e3cfa620d257c73ce56e94e4e19a ;;
     *) hosthash=cc381105c3e64a146b49c96e81d91121a1956372a1e489b96fefc98d415d82ca ;;
 esac
 echo "$hosthash  host-packages" | sha256sum -c -
 config=/recipe/rg34xx_sp_defconfig
-lock=6a39e956eb10374c3572893674c88f87aa7d3b2001030d5cf419f3176b9b85ad
+lock=ff5f22b80043c9a188c4aa16b4f212d87df4abe7abc9f7303210ecddbb750555
 if [[ $1 = *armhf ]]; then
     config=/recipe/armhf_defconfig
-    lock=e3e8acc35da3f4ea30e1e21e41489fe02f0e0d55943b9adafa2345d8848fa55d
+    lock=4f5755d24316e1b6e4d70f5529af52460cdcbe333c372d9ff9a01f648061ec38
 fi
-fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkbcommon-compose.patch,prepare-compose.c,mesa-builtins.patch,mesa-readpixels.patch,sdl2-mappings.patch,sdl2-wayland.patch,pipewire-alloca.patch,pipewire-midi.patch,pipewire-tables.patch} \
+fingerprint=$(sha256sum /recipe/{Dockerfile,buildroot.patch,busybox.fragment,xkbcommon-compose.patch,systemd-syspath.patch,prepare-compose.c,mesa-builtins.patch,mesa-readpixels.patch,mesa-order.patch,mesa-start.txt,start-order.awk,mesa-mapped-bo.patch,sdl2-mappings.patch,sdl2-wayland.patch,pipewire-alloca.patch,pipewire-midi.patch,pipewire-tables.patch,wlroots-class.patch} \
     "$config" /inputs/buildroot.tar.xz)
 if [[ $1 = *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/armhf.mk)
 else
     fingerprint+=$(sha256sum /recipe/sdl2-gamepad.patch)
+fi
+# The C library's half of kernel.sh's copy_ahead (docs/CORTEX_A53.md#copies-that-ask-early).
+# On, the base needs a fresh volume. Off, nothing here changes.
+libc_copy_ahead=0
+if [[ $libc_copy_ahead = 1 && $1 != *armhf ]]; then
+    fingerprint+=$(sha256sum /recipe/glibc-copy.patch)
 fi
 if [[ $1 == port-libs ]]; then
     [[ $(cat /base/prepared) = "$fingerprint" ]]
@@ -37,12 +43,27 @@ if [[ ! -f prepared ]]; then
     patch -d fresh -p1 --fuzz=0 </recipe/buildroot.patch
     cp /recipe/mesa-builtins.patch fresh/package/mesa3d/0099-bird-builtins.patch
     cp /recipe/mesa-readpixels.patch fresh/package/mesa3d/0100-bird-readpixels.patch
+    # The driver laid out by use, with its two new files.
+    {
+        cat /recipe/mesa-order.patch
+        for file in mesa-start.txt start-order.awk; do
+            printf -- '--- /dev/null\n+++ b/src/gallium/targets/dri/%s\n@@ -0,0 +1,%d @@\n' \
+                "$file" "$(wc -l <"/recipe/$file")"
+            sed 's/^/+/' "/recipe/$file"
+        done
+    } >fresh/package/mesa3d/0101-bird-order.patch
+    cp /recipe/mesa-mapped-bo.patch fresh/package/mesa3d/0102-bird-mapped-bo.patch
     cp /recipe/sdl2-wayland.patch fresh/package/sdl2/0003-wayland-recreate.patch
     cp /recipe/sdl2-mappings.patch fresh/package/sdl2/0002-index-mappings.patch
     cp /recipe/pipewire-alloca.patch fresh/package/pipewire/0001-bound-alloca.patch
     cp /recipe/pipewire-midi.patch fresh/package/pipewire/0002-midi-finalize.patch
     cp /recipe/pipewire-tables.patch fresh/package/pipewire/0003-buffer-tables.patch
+    cp /recipe/wlroots-class.patch fresh/package/wlroots/0001-xwm-wm-class-bounds.patch
     cp /recipe/xkbcommon-compose.patch fresh/package/libxkbcommon/0001-bird-compose.patch
+    cp /recipe/systemd-syspath.patch fresh/package/systemd/0100-bird-syspath.patch
+    if [[ $libc_copy_ahead = 1 && $1 != *armhf ]]; then
+        cp /recipe/glibc-copy.patch fresh/package/glibc/0002-bird-copy-ahead.patch
+    fi
     if [[ $1 = *armhf ]]; then
         # Include after package definitions and before building targets.
         echo 'include /recipe/armhf.mk' >>fresh/Makefile
@@ -73,7 +94,7 @@ case $1 in
     system|system-native|system-full|system-multilib|system-packs) exec bash /recipe/image.sh "$1" ;;
     clients) exec python3 -B /tools/system/clients.py ;;
     apps-armhf) exec bash /recipe/armhf.sh ;;
-    apps|reader|kernel|firmware|early) exec bash "/recipe/$1.sh" ;;
+    apps|reader|kernel|firmware|start|early) exec bash "/recipe/$1.sh" ;;
     cores) shift; exec bash /recipe/cores.sh "$@" ;;
     saves)
         # The built frontend and core, stopped before every file change.
@@ -84,6 +105,7 @@ case $1 in
         "${build[@]}" /recipe/check-stop.c -o /tmp/stop.so -ldl
         python3 -B /recipe/check-handover.py /tmp/stop.so /work/cores/core-gambatte/usr/lib/libretro/gambatte_libretro.so "${run[@]}"
         python3 -B /recipe/check-pairs.py /tmp/stop.so /work/cores/core-gambatte/usr/lib/libretro/gambatte_libretro.so "${run[@]}"
+        python3 -B /recipe/check-song.py /tmp/stop.so /work/cores/core-gambatte/usr/lib/libretro/gambatte_libretro.so "${run[@]}"
         # Link the same objects with four menu actions on test hotkeys.
         # Leave the production frontend, bindings and core API unchanged.
         PATH=/work/root/host/bin:$PATH make -s -C /work/apps/retroarch -f Makefile -f - \

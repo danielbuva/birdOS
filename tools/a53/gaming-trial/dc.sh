@@ -5,7 +5,7 @@ cd /run/bird-lab; so=/usr/lib/libretro/flycast2021_libretro.so; core=$1; label=$
 : > env; echo run.so:/run/bird-lab/probe2.so > mode; rm -f ahead.txt
 [ $core = shipped ] || mount --bind $core $so || exit
 [ -z "$ROM" ] || mount --bind "$ROM" $R || exit
-sync; echo 3 > /proc/sys/vm/drop_caches
+sync; python3 -c 'import os,sys; os.posix_fadvise(os.open(sys.argv[1], os.O_RDONLY), 0, 0, os.POSIX_FADV_DONTNEED)' "${ROM:-$R}"   # only the game out of memory
 SRM=none timeout -s TERM -k 40 400 python3 -B n64cmp.py DC $label "$@" >> dc.jsonl 2>> dc.err || echo "failed: $label" >> dc.err
 [ ! -e ahead.txt ] || mv ahead.txt ahead-$label.txt
 for f in $so $R; do while mountpoint -q $f; do umount $f || sleep 1; done; done; : > mode

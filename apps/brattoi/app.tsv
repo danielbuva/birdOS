@@ -3,7 +3,7 @@ id	brattoi
 number	1
 version	0.14
 name	Brattoi
-about	A tiny AI potato. It runs on your handheld, offline.
+about	A tiny AI potato to chat with, all offline
 license	MIT
 source	https://github.com/Habbening/Brattoi
 start	window	birdos.py

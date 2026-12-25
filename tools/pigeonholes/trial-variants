@@ -1,0 +1,4 @@
+# Pigeonholes, each difference from the look as built (tools/look/trial.py).
+one-press -DPIGEON_PREVIEW=0
+no-zoom -DPIGEON_ZOOM_MS=0
+still-tiles -DPIGEON_SCENE_MS=0

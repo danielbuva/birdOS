@@ -1,0 +1,9 @@
+# Ubuntu packages x86-libs.sh takes files from (x86.tsv).
+543fc0be88d2cf33ada88fe0cf82e1ec3fdcdd56e411dd2958eb3ef6e1a3d2fa bash_5.1-6ubuntu1_amd64.deb https://archive.ubuntu.com/ubuntu/pool/main/b/bash/bash_5.1-6ubuntu1_amd64.deb
+04ee1cb423d16c3a86661e4f790631a64956e38186bbfa9f3a6ba30602cc1407 bash_5.1-6ubuntu1_i386.deb https://archive.ubuntu.com/ubuntu/pool/main/b/bash/bash_5.1-6ubuntu1_i386.deb
+c2b7a0c246b4bb41d2a3fe00f440737c6fd78764fb19daadbbbfdaf6967d0ba0 libgcc-s1_10-20200411-0ubuntu1_i386.deb https://archive.ubuntu.com/ubuntu/pool/main/g/gcc-10/libgcc-s1_10-20200411-0ubuntu1_i386.deb
+2fb4d81c14fdf34251639ae82f5181f9f98480ea16125d535571ac1be9db3065 libgcc-s1_16-20260322-1ubuntu1_amd64.deb https://archive.ubuntu.com/ubuntu/pool/main/g/gcc-16/libgcc-s1_16-20260322-1ubuntu1_amd64.deb
+ff4e1d028cabfe04ae627ed17289ab7cf3acd7660dee313ed550c780d4d15de7 libstdc++5_3.3.6-30ubuntu2_amd64.deb https://archive.ubuntu.com/ubuntu/pool/universe/g/gcc-3.3/libstdc++5_3.3.6-30ubuntu2_amd64.deb
+cfb0e2db802c863026ec32dcac2edcbe76a509853c9a91cae500ad1f7af1dda0 libstdc++5_3.3.6-30ubuntu2_i386.deb https://archive.ubuntu.com/ubuntu/pool/universe/g/gcc-3.3/libstdc++5_3.3.6-30ubuntu2_i386.deb
+f38999040759ae8d44a78820fdf47c30beefab116e6ec44de4e93fa11f20d344 libstdc++6_10-20200411-0ubuntu1_i386.deb https://archive.ubuntu.com/ubuntu/pool/main/g/gcc-10/libstdc++6_10-20200411-0ubuntu1_i386.deb
+a32b9ad585e39bdc7bd15d1eae6293461e6d466859a1dd2f7862d1e40f89b9d8 libstdc++6_16-20260322-1ubuntu1_amd64.deb https://archive.ubuntu.com/ubuntu/pool/main/g/gcc-16/libstdc++6_16-20260322-1ubuntu1_amd64.deb

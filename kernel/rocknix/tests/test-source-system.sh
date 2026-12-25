@@ -228,6 +228,17 @@ EOF
     cc -std=c11 -Wall -Wextra -Werror -I. "$OLDPWD/$dir/check-codec.c" -o check-codec
     ./check-codec
 )
+# The sound engine's position must be right at a block's end, where Linux 7.0.11's is not.
+(
+    cd "$BIRD_SOURCE_DIR"
+    for side in + -; do
+        sed -n "/^@@/,\$s/^[ $side]//p" "$OLDPWD/$dir/h700-dma-position.patch" |
+            sed -n '/^static size_t sun6i_get_chan_size(/,/^}/p' >dma-position.inc
+        cc -std=c11 -Wall -Wextra -Werror -I. "$OLDPWD/$dir/check-dma.c" -o "check-dma$side"
+    done
+    ./check-dma+
+    ! ./check-dma-
+)
 # Exercise the actual dual-route decisions with simulated ID, power
 # and ADC reads. A refcount imbalance must fail even on error paths.
 (
@@ -357,7 +368,7 @@ static int value(const char *path) {
     return online;
 }
 static bool get(const char *path, char *out, size_t size) {
-    if (!strcmp(path, "/sys/class/drm/card1-HDMI-A-1/status"))
+    if (!strcmp(path, "/sys/module/bird_tv/parameters/picture"))
         return tv && (size_t)snprintf(out, size, "%s", tv) < size;
     assert(!strcmp(path, "/mock/battery/status"));
     return status && (size_t)snprintf(out, size, "%s", status) < size;
@@ -519,6 +530,26 @@ EOF
             "$OLDPWD/$dir/drastic-save.c" "$OLDPWD/$dir/check-drastic-save.c" -ldl -lz -o check-drastic
         mkdir drastic
         (cd drastic && ../check-drastic)
+        cc -std=gnu11 -D_GNU_SOURCE -Wall -Wextra -Werror -Wno-unused-function \
+            -Wno-missing-field-initializers "$OLDPWD/$dir/check-claims.c" -lz -o claims
+        mkdir claimed
+        (cd claimed && ../claims)
+        mkdir -p commit-stubs/dynamic
+        touch commit-stubs/{dynamic/dylib.h,lrc_hash.h,configuration.h,core_option_manager.h}
+        cc -std=gnu11 -D_GNU_SOURCE -Wall -Wextra -Werror -Wno-unused-function -Wno-unused-parameter \
+            -Wno-missing-field-initializers -Icommit-stubs -I. -I"$OLDPWD/$dir" "$OLDPWD/$dir/check-commit.c" \
+            -lz -o commit
+        mkdir committed
+        (cd committed && ../commit)
+        sed -n '/^static std::string BirdPending(/,/^}$/p' "$OLDPWD/$dir/bird-psp-resume.h" >psp-pending.h
+        mkdir -p Common/Crypto   # BirdPending asks nothing of the hash
+        printf '%s\n' '#include <cstdint>' 'struct sha256_context {};' \
+            'void sha256_starts(sha256_context *), sha256_update(sha256_context *, const uint8_t *, size_t),' \
+            '    sha256_finish(sha256_context *, uint8_t *);' >Common/Crypto/sha256.h
+        c++ -std=gnu++17 -Wall -Wextra -Werror -Wno-unused-function -I. -I"$OLDPWD/$dir" \
+            "$OLDPWD/$dir/check-claims-psp.cpp" -o claims-psp
+        mkdir claimed-psp
+        (cd claimed-psp && ../claims-psp)
     else
         echo 'skip - DraStic stdio adapter needs Linux glibc and zlib headers'
     fi
@@ -533,6 +564,7 @@ EOF
     CONTENT='/storage/roms/GB/A & B.gb' RUN_CONTENT=/flash/bird/run-content.sh
     RETROARCH_CONFIG=base.cfg OSD_TARGET=osd
     get_setting() { :; }
+    missing_bios() { false; }
     run_managed() { printf '%s\n' "$@" >launched; }
     mkdir -p data/Bird/state retroarch/config/Gambatte
     echo bird-saves-v1 >data/Bird/state/save-profile
@@ -645,7 +677,7 @@ done
     printf '#!/bin/sh\nexit 0\n' >"$stub/docker"
     chmod +x "$stub/"*
     for mode in native-apps providers; do
-        PATH="$stub:$PATH" "$dir/build.sh" "$mode" | awk '$2 ~ /^providers\// {print $2}' >"$stub/$mode"
+        PATH="$stub:$PATH" "$dir/build.sh" "$mode" | awk '$2 ~ /^providers\/[^/]*$/ {print $2}' >"$stub/$mode"
     done
     awk '{print "providers/" $2}' "$dir/providers.sources" | cmp - "$stub/providers"
     grep -Ev '/(PortMaster.zip|PortMaster-GUI.tgz|drastic.tar.gz|box64.tgz|box86.tgz|compat.tar.gz|koreader.zip|openal-soft.tgz)$' \
@@ -691,10 +723,6 @@ assert {f"core-{name.replace('_', '-')}" for name in entries} == {
     line.split()[0] for line in sizes if line.startswith("core-")
 }
 PY
-mkdir -p "$BIRD_SOURCE_DIR/core"
-echo damaged >"$BIRD_SOURCE_DIR/core/gambatte.tgz"
-if "$dir/build.sh" fetch-cores gambatte >"$BIRD_SOURCE_DIR/log" 2>&1; then exit 1; fi
-grep -q 'gambatte.tgz: FAILED' "$BIRD_SOURCE_DIR/log"
 for name in unsupported '../source' 'gambatte puae2021'; do
     if "$dir/build.sh" cores "$name"; then exit 1; else test "$?" = 2; fi
 done
@@ -786,11 +814,11 @@ root = Path("tools/system")
 langs = runpy.run_path(str(root / "languages.py"))
 assert langs["selection"]("all") is None
 assert langs["selection"]("en") == ({"C"}, {"en_US"})
-assert langs["selection"]("es,he") == ({"C", "es", "he"}, {"en_US", "es_ES", "es_LA", "he_IL", "he_IL_invert"})
+assert langs["selection"]("es,he") == ({"C", "es", "he"}, {"en_US", "es_ES", "es_LA", "he_IL"})
 assert langs["selection"]("lt,el,gl,nb,bg") == (
     {"C","lt_LT","el","gl","nb_NO","bg_BG"}, {"en_US","lt-LT","gr_EL","gl_ES","no_NO","bg_BG"})
 assert langs["selection"]("eo,az,da,ro-MD") == ({"C","eo","da","ro_MD"}, {"en_US","az_AZ","da_DK","ro_RO"})
-assert len(langs["CATALOGS"]) == 52
+assert len(langs["CATALOGS"]) == 54
 for bad in ("", "en,", "es,es", "all,fr", "../es", "*", "ja/es"):
     try:
         langs["selection"](bad)
@@ -881,7 +909,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert img.read_bytes() == data + bytes(512)
 packs = runpy.run_path(str(root / "packs.py"))
 providers = packs["split"].providers()
-assert len(providers) == 73 and providers["usr/bin/mpv"] == "mpv"
+assert len(providers) == 109 and providers["usr/bin/mpv"] == "mpv"
 assert packs["components"].resolve(["movies", "music"])[1] == ["mpv"]
 for options in (["hdmi"], ["sys-unknown"]):
     try:
@@ -957,12 +985,12 @@ with tempfile.TemporaryDirectory() as work:
             transform.side_effect = lambda cmd, check: cmd[-1].write_bytes(b"panel")
             if mode == "invalid":
                 try:
-                    fixture["display"](card, dtb, mode)
+                    fixture["display"](card / "dtb.img", dtb, mode)
                 except ValueError:
                     assert not transform.called
                     continue
                 raise AssertionError(mode)
-            fixture["display"](card, dtb, mode)
+            fixture["display"](card / "dtb.img", dtb, mode)
             assert (card / "dtb.img").read_bytes() == (b"board" if mode == "on" else b"panel")
             assert volume.read_bytes() == (fixture["STOCK"] / volume.name).read_bytes()
 for name in fixture["dev"]["RUNTIME_FILES"]:
@@ -1028,7 +1056,7 @@ done
         rm -rf "$tree"/*
         mkdir -p etc "$lib" usr/bin usr/sbin usr/lib/udev/rules.d \
             usr/share/keymaps/i386 usr/share/consoletrans usr/share/unimaps usr/share/consolefonts/partialfonts \
-            usr/lib/python3.12/{ensurepip,turtledemo} usr/share/{hwdata,fonts/dejavu}
+            usr/lib/python3.12/{ensurepip,turtledemo} usr/share/{hwdata,fonts/dejavu,libinput}
         for file in usr/bin/{udevadm,systemd-hwdb,journalctl,loginctl,busctl,systemd-cat,systemd-id128,systemd-notify} \
             "$lib"/systemd-{resolved,timesyncd,rfkill,journald,logind,sysctl,shutdown,executor}; do
             echo " 0x1 (NEEDED)             Shared library: [libsystemd-shared-256.so]" >"$file"
@@ -1052,6 +1080,7 @@ done
             usr/lib/libnl-{3,genl-3}.so.200
         touch usr/lib/python3.12/{turtle.pyc,ensurepip/bundled.whl} usr/share/hwdata/{pci,pnp,usb}.ids \
             usr/share/fonts/dejavu/DejaVu{Serif,Serif-Bold,Sans,SansMono,Sans-ExtraLight}.ttf
+        touch usr/share/libinput/{10-generic-keyboard,10-generic-mouse,50-system-asus}.quirks
         ln -s pw-cat usr/bin/pw-play
     }
     prune() { sh "$recipe" "$BIRD_SOURCE_DIR/readelf"; }
@@ -1067,7 +1096,8 @@ done
     test "$(ls usr/lib/udev | tr '\n' ' ')" = 'ata_id rules.d scsi_id '
     test "$(ls usr/lib/udev/rules.d)" = 60-evdev.rules
     test "$(find usr/share -type f | LC_ALL=C sort)" = "$(printf 'usr/share/%s\n' consolefonts/default8x16.psfu.gz \
-        fonts/dejavu/DejaVuSans.ttf fonts/dejavu/DejaVuSansMono.ttf hwdata/pnp.ids)"
+        fonts/dejavu/DejaVuSans.ttf fonts/dejavu/DejaVuSansMono.ttf hwdata/pnp.ids \
+        libinput/10-generic-keyboard.quirks)"
     test -z "$(ls usr/sbin)"
     # Something left still links to a library that goes, or a set has no file left.
     fill; echo ' 0x1 (NEEDED) Shared library: [libnl-3.so.200]' >usr/lib/libuser.so.1
@@ -1147,12 +1177,10 @@ if bash "$BIRD_SOURCE_DIR/seed" 2>/dev/null; then exit 1; fi
 test ! -e "$BIRD_SOURCE_DIR/storage/.configured"
 if command -v rsync >/dev/null; then
     mkdir -p "$BIRD_SOURCE_DIR/defaults/PortMaster/release"
-    lang=ppsspp/assets/lang
-    mkdir -p "$BIRD_SOURCE_DIR/defaults/$lang"
-    mkdir -p "$BIRD_SOURCE_DIR/defaults/drastic/config"
-    echo program >"$BIRD_SOURCE_DIR/defaults/drastic/drastic"
+    mkdir -p "$BIRD_SOURCE_DIR/defaults/"{drastic/config,ppsspp/{assets/lang,PSP}}
     echo controls >"$BIRD_SOURCE_DIR/defaults/drastic/config/drastic.cfg"
-    echo Einstellungen >"$BIRD_SOURCE_DIR/defaults/$lang/de_DE.ini"
+    echo Einstellungen >"$BIRD_SOURCE_DIR/defaults/ppsspp/assets/lang/de_DE.ini"
+    echo psp >"$BIRD_SOURCE_DIR/defaults/ppsspp/PSP/ppsspp.ini"
     echo data >"$BIRD_SOURCE_DIR/defaults/PortMaster/release/PortMaster.zip"
     echo stock >"$BIRD_SOURCE_DIR/defaults/settings"
     echo new >"$BIRD_SOURCE_DIR/defaults/missing"
@@ -1163,36 +1191,25 @@ if command -v rsync >/dev/null; then
     grep -qx new "$BIRD_SOURCE_DIR/storage/.config/missing"
     # Compose the available resources independently of the preferences.
     cfg=$BIRD_SOURCE_DIR/storage/.config
-    test -L "$cfg/drastic/drastic"
-    grep -qx program "$cfg/drastic/drastic"
+    test ! -e "$cfg/drastic/drastic"
     grep -qx controls "$cfg/drastic/config/drastic.cfg"
-    test -L "$cfg/$lang"
-    grep -qx Einstellungen "$cfg/$lang/de_DE.ini"
+    # PPSSPP finds its assets in SYSTEM, so no copy can fall behind.
+    grep -qx psp "$cfg/ppsspp/PSP/ppsspp.ini"
+    test ! -e "$cfg/ppsspp/assets"
     echo de_DE >"$cfg/ppsspp/language"
     echo saved >"$cfg/PortMaster/user-setting"
-    mv "$BIRD_SOURCE_DIR/defaults" "$BIRD_SOURCE_DIR/all"
-    mkdir -p "$BIRD_SOURCE_DIR/defaults/$lang"
-    echo Settings >"$BIRD_SOURCE_DIR/defaults/$lang/en_US.ini"
-    bash "$BIRD_SOURCE_DIR/seed"
-    test ! -e "$cfg/$lang/de_DE.ini"
-    grep -qx Settings "$cfg/$lang/en_US.ini"
-    mv "$BIRD_SOURCE_DIR/defaults" "$BIRD_SOURCE_DIR/limited"
-    mv "$BIRD_SOURCE_DIR/all" "$BIRD_SOURCE_DIR/defaults"
     echo later >"$BIRD_SOURCE_DIR/defaults/later"
     bash "$BIRD_SOURCE_DIR/seed"
-    grep -qx Einstellungen "$cfg/$lang/de_DE.ini"
     grep -qx de_DE "$cfg/ppsspp/language"
     grep -qx saved "$cfg/PortMaster/user-setting"
     test ! -e "$BIRD_SOURCE_DIR/storage/.config/later"
     mv "$BIRD_SOURCE_DIR/storage" "$BIRD_SOURCE_DIR/linked"
-    mkdir -p "$cfg/$lang"
-    mkdir -p "$cfg/drastic"
+    mkdir -p "$cfg"/{drastic,ppsspp/assets/lang}
     echo prior >"$cfg/drastic/drastic"
-    echo custom >"$cfg/$lang/de_DE.ini"
+    echo custom >"$cfg/ppsspp/assets/lang/de_DE.ini"
     bash "$BIRD_SOURCE_DIR/seed"
     grep -qx prior "$cfg/drastic/drastic"
-    test ! -L "$cfg/$lang"
-    grep -qx custom "$cfg/$lang/de_DE.ini"
+    grep -qx custom "$cfg/ppsspp/assets/lang/de_DE.ini"
 fi
 for option in arm ARM_EABIHF cortex_a53 PACKAGE_LIBPCAP PACKAGE_PIPEWIRE PACKAGE_SDL2_KMSDRM PACKAGE_LIBXKBCOMMON DOWNLOAD_FORCE_CHECK_HASHES; do
     grep -qx "BR2_$option=y" "$dir/armhf_defconfig"
@@ -1200,7 +1217,7 @@ done
 awk '
     NF != 3 || length($1) != 64 || $1 !~ /^[a-f0-9]+$/ || seen[$2]++ { exit 1 }
     $2 !~ /^[A-Za-z0-9][A-Za-z0-9._-]+$/ || $3 !~ /^https:\/\// { exit 1 }
-    END { if (!seen["ppsspp.tgz"] || !seen["psp-OpenXR-SDK.tgz"] || !seen["drastic.tar.gz"] ||
+    END { if (!seen["ppsspp-2.0.2.tar.xz"] || !seen["ppsspp-sdl3-3.4.18.tar.gz"] ||
               !seen["koreader.zip"] || !seen["PortMaster.zip"] || !seen["compat.tar.gz"]) exit 1 }
 ' "$dir/providers.sources"
 archive=$(awk '$1=="archive"{print $3}' kernel/rocknix/stock-root/portmaster-provider.manifest.tsv)
@@ -1364,3 +1381,28 @@ check_keys(names + ["PortMaster.zip"], False)
 check_keys(names + names[:1], False)
 check_keys(sorted(stock["EXPECTED_INPUTS"]), False, True)
 PY
+
+# A download folder of an older build holds other bytes under the same name. Only a
+# fetch replaces them, and only by the locked ones.
+(
+    old=$BIRD_SOURCE_DIR/downloads
+    mkdir -p "$old/bin"
+    printf '#!/bin/bash\necho curl >>calls\nprintf %%s "$SERVED" >"${@: -1}"\n' >"$old/bin/curl"
+    chmod +x "$old/bin/curl"
+    cd "$old"
+    # As build.sh runs it: the first wrong checksum ends everything.
+    { echo 'set -euo pipefail; cmd=$1 hash=$2'
+      sed -n '/^archive() {$/,/^}$/p' "$OLDPWD/$dir/build.sh"
+      echo 'archive "$hash" lib.tar https://x'; } >run.sh
+    export PATH=$old/bin:$PATH
+    hash=$(printf new | shasum -a 256 | cut -d' ' -f1)
+    printf old >lib.tar
+    if SERVED=new bash run.sh reader "$hash" >/dev/null 2>&1; then exit 1; fi
+    [[ $(cat lib.tar) = old && ! -e calls ]]
+    if SERVED=bad bash run.sh fetch-reader "$hash" >/dev/null 2>&1; then exit 1; fi
+    [[ $(cat lib.tar) = old ]]
+    for again in 1 2; do
+        SERVED=new bash run.sh fetch-reader "$hash" >/dev/null
+        [[ $(cat lib.tar) = new && $(wc -l <calls) -eq 2 ]]
+    done
+)

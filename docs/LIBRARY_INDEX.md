@@ -24,11 +24,13 @@ Files on the card (`BIRD-DATA`, seen as `/storage/bird-data` on device):
 - `Bird/state/library.catalog`: the runtime catalogue (binary, written atomically).
 - `Bird/library/index-state.json` stores per-folder mtimes, matching names and
   the identity of the catalogue produced from them.
-- `Bird/library/inventory.tsv`: same format as `launcher/library.inventory.tsv`.
+- `Bird/library/inventory.tsv`: the card's list as text.
 - `Bird/library/report.txt`: last summary, files it could not place, conflicts.
 - `Bird/library/moves.tsv`: every rename the indexer made (from, to), for undo.
 - `Bird/library/keep-layout`: create it to stop the indexer moving anything.
 - `Bird/dev/no-library-index`: create it to stop the background run entirely.
+
+A patch dropped beside a game is made into a game of its own in the same run ([PATCHES](PATCHES.md)).
 
 ## Converting other layouts
 
@@ -45,6 +47,9 @@ is removed.
 
 Case differences need no rename on exFAT (case-insensitive), so `roms/snes`
 already works as `ROMS/SNES`.
+
+A card in the second slot is listed as it is. Nothing on it is renamed or
+moved ([SECOND_CARD](SECOND_CARD.md)).
 
 ## Incremental updates
 
@@ -132,10 +137,13 @@ PortMaster would have been skipped. `start_portmaster.sh` leaves that one call o
 ```sh
 ./bird-library-index.py /Volumes/BIRD-DATA            # convert + index the card
 ./bird-library-index.py --dry-run /Volumes/BIRD-DATA  # show planned moves only
-./generate-launcher-catalog.py --from-inventory launcher/library.inventory.tsv  # rebuild the header
+mkdir -p /tmp/none && ./generate-launcher-catalog.py --allow-empty --media-root /tmp/none \
+  --output launcher/catalog.generated.h /tmp/none       # the committed header: empty
 ```
 
 ## Unavailable favorites
+
+A renamed file is found again where it can be told apart: [renamed files](COLLECTIONS.md#renamed-files).
 
 Favorites v1 remains a newline-separated list of exact absolute catalog
 paths, and since 2026-12-23 also of the [other addresses](MENU.md#addresses). Previously a save serialized only the visible bitmap, dropping

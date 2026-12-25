@@ -1,0 +1,2 @@
+# Every press cuts straight to its end, no zoom.
+cuts -DGZOOM_MS=0U

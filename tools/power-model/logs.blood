@@ -1,0 +1,5 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// Empty here. replay.py writes what it recorded over this file in its copy.
+namespace pw
+
+pub fn recorded(_n: u32) -> str { "" }

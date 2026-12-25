@@ -62,7 +62,8 @@ def release_overlay(boot, fixture, handoff=None):
         # Always boot the new overlay, never the fixture's own initramfs.
         tmp = Path(working)
         (tmp / "card").mkdir()
-        for name in ("deploy-manifest.tsv", "card/bird", "card/post-flash.sh", "card/mount-storage.sh"):
+        packed = [name for name in ("card/bird.sqfs", "card/launcher-base.xrgb") if (fixture / name).is_file()]
+        for name in ("deploy-manifest.tsv", *(packed or ["card/bird"]), "card/post-flash.sh", "card/mount-storage.sh"):
             (tmp / name).symlink_to((fixture / name).resolve())
         archive = "card/bird-initramfs.cpio.gz"
         (tmp / archive).symlink_to((boot / "overlay" / archive).resolve())

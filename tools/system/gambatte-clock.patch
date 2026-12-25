@@ -1,0 +1,56 @@
+Keep a game with a clock running when the handheld's own clock went back.
+
+gambatte counts the seconds since the game's clock stood at 0 without a sign. If that moment lies
+ahead, which takes no more than a handheld whose clock went back an hour, the first look at the
+clock counts down from 2^64 in steps of 511 days and the game stands still. The clock now stands at
+0 until the handheld's has caught up, and is right again after that. If the game sets it in between,
+it starts from what the game set.
+
+A game with its clock stopped is judged by the moment it stopped, as before. The saved clock and the
+state keep their form. tools/cloud/check-gambatte-clock.py shows it.
+
+diff --git a/libgambatte/src/mem/rtc.cpp b/libgambatte/src/mem/rtc.cpp
+index 765300b..b119e75 100644
+--- a/libgambatte/src/mem/rtc.cpp
++++ b/libgambatte/src/mem/rtc.cpp
+@@ -40,7 +40,9 @@ namespace gambatte
+ 
+    void Rtc::doLatch()
+    {
+-      uint64_t tmp = ((dataDh_ & 0x40) ? haltTime_ : std::time(0)) - baseTime_;
++      /* The clock's start lies ahead if the handheld's own clock went back since. It stands at 0 then
++       * and is right again as soon as the handheld's is. */
++      uint64_t tmp = now() > baseTime_ ? now() - baseTime_ : 0;
+ 
+       while (tmp > 0x1FF * 86400)
+       {
+diff --git a/libgambatte/src/mem/rtc.h b/libgambatte/src/mem/rtc.h
+index 6dc8f57..875efc4 100644
+--- a/libgambatte/src/mem/rtc.h
++++ b/libgambatte/src/mem/rtc.h
+@@ -71,6 +71,13 @@ namespace gambatte
+ 
+          void write(const unsigned data)
+          {
++            /* The clock starts now if the game sets it to something else. */
++            if (baseTime_ > now())
++            {
++               if (data == *activeData_)
++                  return;
++               baseTime_ = now();
++            }
+             (this->*activeSet_)(data);
+             *activeData_ = data;
+          }
+@@ -89,6 +96,11 @@ namespace gambatte
+          bool enabled_;
+          bool lastLatchData_;
+ 
++         uint64_t now() const
++         {
++            return (dataDh_ & 0x40) ? haltTime_ : std::time(0);
++         }
++
+          void doLatch();
+          void doSwapActive();
+          void setDh(unsigned new_dh);

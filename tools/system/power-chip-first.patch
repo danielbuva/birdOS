@@ -1,0 +1,144 @@
+Linux 7.0.11, for the RG34XX-SP only, after boot-order.patch. The power chip
+took its place among the devices in tree order, and everything behind it waited
+for its slow bus before the device initcalls. Its bus, and what the bus and the
+chip's regulators need, now come first. The chip answers on another core while
+the rest of the tree is made. pmic_ready_initcall() still waits for it, so the
+order after that stays as it was. docs/LINUX_BEFORE_MENU.md, row 6.
+--- a/drivers/clk/sunxi-ng/ccu-sun50i-h6-r.c
++++ b/drivers/clk/sunxi-ng/ccu-sun50i-h6-r.c
+@@ -258,7 +258,7 @@
+ {
+ 	return platform_driver_register(&sun50i_h6_r_ccu_driver);
+ }
+-subsys_initcall(sun50i_h6_r_ccu_driver_init);
++arch_initcall(sun50i_h6_r_ccu_driver_init);
+ 
+ MODULE_IMPORT_NS("SUNXI_CCU");
+ MODULE_DESCRIPTION("Support for the Allwinner H6 and H616 PRCM CCU");
+--- a/drivers/clk/sunxi-ng/ccu-sun50i-h616.c
++++ b/drivers/clk/sunxi-ng/ccu-sun50i-h616.c
+@@ -1276,7 +1276,7 @@
+ {
+ 	return platform_driver_register(&sun50i_h616_ccu_driver);
+ }
+-subsys_initcall(sun50i_h616_ccu_driver_init);
++arch_initcall(sun50i_h616_ccu_driver_init);
+ 
+ MODULE_IMPORT_NS("SUNXI_CCU");
+ MODULE_DESCRIPTION("Support for the Allwinner H616 CCU");
+--- a/drivers/i2c/busses/i2c-mv64xxx.c
++++ b/drivers/i2c/busses/i2c-mv64xxx.c
+@@ -1110,7 +1110,7 @@
+ {
+ 	return platform_driver_register(&mv64xxx_i2c_driver);
+ }
+-subsys_initcall_sync(mv64xxx_i2c_driver_init);
++arch_initcall(mv64xxx_i2c_driver_init);
+ 
+ MODULE_AUTHOR("Mark A. Greer <mgreer@mvista.com>");
+ MODULE_DESCRIPTION("Marvell mv64xxx host bridge i2c ctlr driver");
+--- a/drivers/input/input.c
++++ b/drivers/input/input.c
+@@ -2749,5 +2749,5 @@
+ 	class_unregister(&input_class);
+ }
+ 
+-subsys_initcall(input_init);
++arch_initcall(input_init);
+ module_exit(input_exit);
+--- a/drivers/input/misc/axp20x-pek.c
++++ b/drivers/input/misc/axp20x-pek.c
+@@ -432,7 +432,7 @@
+ {
+ 	return platform_driver_register(&axp20x_pek_driver);
+ }
+-subsys_initcall_sync(axp20x_pek_driver_init);
++arch_initcall(axp20x_pek_driver_init);
+ 
+ MODULE_DESCRIPTION("axp20x Power Button");
+ MODULE_AUTHOR("Carlo Caione <carlo@caione.org>");
+--- a/drivers/mfd/axp20x-i2c.c
++++ b/drivers/mfd/axp20x-i2c.c
+@@ -117,7 +117,7 @@
+ {
+ 	return i2c_add_driver(&axp20x_i2c_driver);
+ }
+-subsys_initcall(axp20x_i2c_driver_init);
++arch_initcall(axp20x_i2c_driver_init);
+ 
+ MODULE_DESCRIPTION("PMIC MFD I2C driver for AXP20X");
+ MODULE_AUTHOR("Carlo Caione <carlo@caione.org>");
+--- a/drivers/of/platform.c
++++ b/drivers/of/platform.c
+@@ -311,6 +311,14 @@
+ 	return NULL;
+ }
+ 
++/*
++ * birdOS: what the power chip needs, then its bus, before the rest of the SoC. The
++ * chip then answers on another core while the other devices are being made.
++ */
++static const char *const power_chip_first[] = {
++	"clock@3001000", "clock@7010000", "pinctrl@7022000", "i2c@7081400",
++};
++
+ /**
+  * of_platform_bus_create() - Create a device for a node and its children.
+  * @bus: device node of the bus to instantiate
+@@ -371,6 +379,12 @@
+ 	if (!dev || !of_match_node(matches, bus))
+ 		return 0;
+ 
++	/* The loop below passes over devices that exist. */
++	for (int i = 0; of_node_name_eq(bus, "soc") && i < ARRAY_SIZE(power_chip_first); i++)
++		for_each_child_of_node_scoped(bus, child)
++			if (!strcmp(kbasename(child->full_name), power_chip_first[i]))
++				of_platform_bus_create(child, matches, lookup, &dev->dev, strict);
++
+ 	for_each_child_of_node_scoped(bus, child) {
+ 		pr_debug("   create child: %pOF\n", child);
+ 		rc = of_platform_bus_create(child, matches, lookup, &dev->dev, strict);
+@@ -588,6 +602,13 @@
+ 			of_platform_device_create(node, NULL, NULL);
+ 			of_node_put(node);
+ 		}
++
++		/* The power chip's own supply, so that its always-on rails find it. */
++		node = of_find_node_by_path("/regulator-vcc5v");
++		if (node) {
++			of_platform_device_create(node, NULL, NULL);
++			of_node_put(node);
++		}
+ 
+ 		/* Populate everything else. */
+ 		of_platform_default_populate(NULL, NULL, NULL);
+--- a/drivers/pinctrl/sunxi/pinctrl-sun50i-h616-r.c
++++ b/drivers/pinctrl/sunxi/pinctrl-sun50i-h616-r.c
+@@ -55,4 +55,4 @@
+ {
+ 	return platform_driver_register(&sun50i_h616_r_pinctrl_driver);
+ }
+-subsys_initcall_sync(sun50i_h616_r_pinctrl_driver_init);
++arch_initcall(sun50i_h616_r_pinctrl_driver_init);
+--- a/drivers/regulator/axp20x-regulator.c
++++ b/drivers/regulator/axp20x-regulator.c
+@@ -1755,7 +1755,7 @@
+ {
+ 	return platform_driver_register(&axp20x_regulator_driver);
+ }
+-subsys_initcall(axp20x_regulator_driver_init);
++arch_initcall(axp20x_regulator_driver_init);
+ 
+ MODULE_LICENSE("GPL v2");
+ MODULE_AUTHOR("Carlo Caione <carlo@caione.org>");
+--- a/drivers/regulator/fixed.c
++++ b/drivers/regulator/fixed.c
+@@ -392,7 +392,7 @@
+ {
+ 	return platform_driver_register(&regulator_fixed_voltage_driver);
+ }
+-subsys_initcall(regulator_fixed_voltage_init);
++arch_initcall(regulator_fixed_voltage_init);
+ 
+ static void __exit regulator_fixed_voltage_exit(void)
+ {

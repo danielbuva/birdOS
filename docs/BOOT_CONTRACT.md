@@ -217,6 +217,8 @@ With neither sizing probe seeing an alias, the full-width, two-rank
 model returned 16 GiB. The later 4 GiB limit in U-Boot proper cannot
 establish that this memory exists. None of these failures was seen on B.
 
+(`spl:dram-known`, which [trains once](LPDDR3.md#trained-once), is not used: dani, 2026-12-25.)
+
 For a future SPL decision, keep the initial geometry search. Require
 each subsequent initialization to succeed before accessing DRAM or
 publishing a size. This stop rule passed in the host model. Also require
@@ -302,6 +304,15 @@ sample still come from `bird,boot-ticks`. The bench accepts the six
 only in increasing order between zero and proper's first reading at
 24 MHz. The intervals subdivide the time to that reading. The final
 interval also includes early code in proper.
+
+A first stage with [`spl:card-session`](BOOT_ROM.md#written-splcard-session)
+(in no loader yet) also leaves nine 32-bit words at `0x200a0`, behind the
+marks and in the header's skipped bytes: a magic, the outcome, the ROM's
+OCR and RCA words as found, the card's CMD13 status and four of the ROM's
+counter readings (low words). `bird-boot` passes the last eight on as
+`bird,spl-card`, big-endian cells. The 56-byte mark record is unchanged.
+Without the magic, which is how every other first stage leaves it, the
+property is absent. Nothing needs it: it says what a trial did.
 
 ## Cold start of the candidate on B (Experimental)
 
@@ -628,7 +639,7 @@ restore. Check watchdog ownership through Linux startup. Safe mode
 covers only part of that interval and cannot revert an OS release.
 The update verifier must recognize the exact tested combination.
 
-Decide the loader, BIRD size and future loader replacement path together.
+BIRD stays at 128 MiB (dani, 2026-12-25), and [each build gets at most 56 of it](UPDATE_SPACE_BUDGET.md#a-builds-half-of-bird).
 An ordinary update cannot replace the prefix or resize BIRD. Today's
 roughly 10 MB kernels fit. On the [two-tree space fixture](OFFLINE_UPDATE.md#two-kernel-builds-on-layout-a)
 a maximum-size tree on 128 MiB BIRD left 66,153,472 bytes free, short
@@ -674,7 +685,8 @@ What one image for both would need, in order:
    rail. Either the SPL patches the DTB from the strap, or the DTB stops
    setting DCDC3 and Linux only leaves it as found.
 4. **Smaller RAM.** The [crash log](CRASH_LOG.md) window and handoff map
-   fit 512 MiB. Memory budgets, CMA, zram and cores need a 512 MiB check.
+   fit 512 MiB, and Linux [starts with it](LPDDR3.md#less-memory-after-the-loader) in the emulator.
+   Memory budgets and cores at 512 MiB need the unit.
    RAM size stays probed live and geometry may be cached, per the RAM rules.
 5. **Recovery.** A wrong strap reading leaves a dark unit, so the strap
    read needs a recovery path (card swap or FEL) proven before release.
@@ -687,7 +699,7 @@ What one image for both would need, in order:
 
 | Decision | Label | Notes |
 |---|---|---|
-| RAM type | Owner review | Installed SPLs support LPDDR4 only. LPDDR3 units ship ([public evidence](#ram-types-in-shipping-units-public-sources)) and stay dark. A [loader for both](LPDDR3.md) is ready for a device trial. |
+| RAM type | Needs a unit | The [loader for both](LPDDR3.md) is on B and C, its successor on A. No LPDDR3 unit ([public evidence](#ram-types-in-shipping-units-public-sources)) has run it. |
 | Put the packaged candidate on another unit | Owner review | It stays on B's card, per dani on 2026-12-18. [Result](#cold-start-of-the-candidate-on-b-experimental) |
 | One-use boot trial | Owner review | Separate patch, not packaged. One register word, no card write. 4 of 4 harness cases correct, but no second system was tried and power-off is unknown. [Design](../kernel/uboot-fast/jump/README.md#one-use-trial) |
 | zstd or LZ4 kernel | Coordinate | P1b, only with an adopted loader that reads zstd |

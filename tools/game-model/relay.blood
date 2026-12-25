@@ -1,0 +1,182 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// The Bluetooth link of Play > Together (bird-linkd's carry()). The guest's game may leave and
+/// connect again at any time, the host's may hang up, and messages wait on the way.
+namespace game
+
+/// What a message is, each with room for three connections. The code can't see which one a 'D' is of.
+pub const NONE: u8 = 0u8
+pub const DATA: u8 = 1u8
+pub const OPEN: u8 = 4u8
+pub const REFUSED: u8 = 7u8
+pub const GONE: u8 = 10u8
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct L {
+    /// Which connection each game has: 0 none. The guest's, the host's.
+    pub guest: u8,
+    pub host: u8,
+    /// How many the guest's game has made.
+    pub made: u8,
+    pub answered: bool,
+    /// The one message each relay holds until the radio takes it.
+    pub guest_out: u8,
+    pub host_out: u8,
+    /// On the air, oldest first.
+    pub to_host: (u8, u8),
+    pub to_guest: (u8, u8),
+    pub listens: bool,
+    pub cut: bool,
+    pub bad: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum C {
+    Connects, GuestLeaves, HostLeaves, GuestSays, HostSays, GuestSends, HostSends, GuestHears, HostHears, HostListens, Cut,
+}
+
+@derive(Copy)
+pub struct Relay {
+    /// The guest drops what comes before the host has answered its 'O'.
+    pub waits: bool = true,
+    /// The 'O' and its answer have a number.
+    pub numbers: bool = true,
+}
+
+pub fn data(connection: u8) -> u8 { DATA + connection - 1u8 }
+
+pub fn put(q: (u8, u8), what: u8) -> (u8, u8) { if q.0 == NONE { (what, NONE) } else { (q.0, what) } }
+
+impl verify.Named<C> for Relay {
+    fn action_name(_m: Self, a: C) -> str {
+        match (a) {
+            C.Connects => "the guest's game connects",
+            C.GuestLeaves => "the guest's game leaves",
+            C.HostLeaves => "the host's game hangs up",
+            C.GuestSays => "the guest's game sends a byte",
+            C.HostSays => "the host's game sends a byte",
+            C.GuestSends => "the guest's relay gives it to the radio",
+            C.HostSends => "the host's relay gives it to the radio",
+            C.GuestHears => "the guest's relay hears a message",
+            C.HostHears => "the host's relay hears a message",
+            C.HostListens => "the host's game starts or stops listening",
+            C.Cut => "the radio link is lost",
+        }
+    }
+}
+
+impl verify.Model<L, C> for Relay {
+    fn init(m: Self, mut out: Vec<L>) {
+        out.push(L { guest: 0u8, host: 0u8, made: 0u8, answered: true, guest_out: NONE, host_out: NONE,
+            to_host: (NONE, NONE), to_guest: (NONE, NONE), listens: true, cut: false, bad: 0u8 })
+    }
+
+    fn actions(m: Self, s: L, mut out: Vec<C>) {
+        if s.bad != 0u8 || s.cut { return }
+        if s.guest == 0u8 && s.made < 3u8 { out.push(C.Connects) }
+        if s.guest != 0u8 {
+            // A relay looks at its game only with nothing of its own left to send.
+            if s.guest_out == NONE {
+                out.push(C.GuestLeaves)
+                out.push(C.GuestSays)
+            }
+        }
+        if s.host != 0u8 {
+            if s.host_out == NONE {
+                out.push(C.HostLeaves)
+                out.push(C.HostSays)
+            }
+        }
+        if s.guest_out != NONE && s.to_host.1 == NONE { out.push(C.GuestSends) }
+        if s.host_out != NONE && s.to_guest.1 == NONE { out.push(C.HostSends) }
+        if s.to_guest.0 != NONE { out.push(C.GuestHears) }
+        if s.to_host.0 != NONE { out.push(C.HostHears) }
+        out.push(C.HostListens)
+        out.push(C.Cut)
+    }
+
+    fn step(m: Self, s: L, a: C) -> Option<L> {
+        let t = s
+        match (a) {
+            C.Connects => {
+                t.made = s.made + 1u8
+                t.guest = t.made
+                t.guest_out = OPEN + t.made - 1u8
+                t.answered = !m.waits
+            },
+            C.GuestLeaves => {
+                t.guest = 0u8
+                t.guest_out = GONE
+            },
+            C.HostLeaves => {
+                t.host = 0u8
+                t.host_out = GONE
+            },
+            C.GuestSays => { t.guest_out = data(s.guest) },
+            C.HostSays => { t.host_out = data(s.host) },
+            C.GuestSends => {
+                t.to_host = put(s.to_host, s.guest_out)
+                t.guest_out = NONE
+            },
+            C.HostSends => {
+                t.to_guest = put(s.to_guest, s.host_out)
+                t.host_out = NONE
+            },
+            C.GuestHears => {
+                let what = s.to_guest.0
+                t.to_guest = (s.to_guest.1, NONE)
+                if what == GONE {
+                    if s.guest != 0u8 && s.answered {
+                        t.guest = 0u8
+                        t.guest_out = NONE
+                    }
+                } else {
+                    if what >= OPEN {
+                        let refused = what >= REFUSED
+                        let of = what - if refused { REFUSED } else { OPEN } + 1u8
+                        if s.guest != 0u8 && (of == s.guest || !m.numbers) {
+                            t.answered = true
+                            if refused {
+                                t.guest = 0u8
+                                t.guest_out = NONE
+                            }
+                        }
+                    } else {
+                        if s.guest != 0u8 && s.answered && what != data(s.guest) { t.bad = 1u8 }
+                    }
+                }
+            },
+            C.HostHears => {
+                let what = s.to_host.0
+                t.to_host = (s.to_host.1, NONE)
+                if what >= OPEN && what < REFUSED {
+                    t.host = if s.listens { what - OPEN + 1u8 } else { 0u8 }
+                    t.host_out = if s.listens { what } else { what + 3u8 }
+                } else {
+                    if what == GONE {
+                        t.host = 0u8
+                        if s.host != 0u8 { t.host_out = NONE }
+                    } else {
+                        if s.host != 0u8 && what != data(s.host) { t.bad = 2u8 }
+                    }
+                }
+            },
+            C.HostListens => { t.listens = !s.listens },
+            C.Cut => {
+                t.cut = true
+                t.guest = 0u8
+                t.host = 0u8
+            },
+        }
+        .Some(t)
+    }
+
+    fn check(m: Self, s: L, mut broken: Vec<verify.FailureId>) {
+        if s.bad == 1u8 { broken.push(rule("late", move "a byte of the old connection reaches the guest's new one")) }
+        if s.bad == 2u8 { broken.push(rule("late-host", move "a byte of the old connection reaches the host's new one")) }
+        let quiet = s.guest_out == NONE && s.host_out == NONE && s.to_host.0 == NONE && s.to_guest.0 == NONE
+        if quiet && !s.cut && (s.guest == 0u8) != (s.host == 0u8) {
+            broken.push(rule("alone", move "one game is connected, the other is not, and nobody will say so"))
+        }
+        if quiet && s.guest != 0u8 && !s.answered { broken.push(rule("deaf", move "the guest waits for an answer that never comes")) }
+    }
+}

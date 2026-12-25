@@ -1,0 +1,143 @@
+{
+  "gcc": [
+    {
+      "entry_cpu": 0,
+      "core0": 53775261,
+      "all_cores": 92294541,
+      "button-event": 4559,
+      "wayland-message": 5314,
+      "event-wait": 2638,
+      "timer": 4065,
+      "udp-packet": 8499,
+      "file-cached-48k": 24504,
+      "card-read-64k": 515952,
+      "file-open": 4344,
+      "screen-ioctl": 907,
+      "gpu-buffer": 103511
+    },
+    {
+      "entry_cpu": 2,
+      "core0": 49837397,
+      "all_cores": 92241995,
+      "button-event": 4559,
+      "wayland-message": 5307,
+      "event-wait": 2638,
+      "timer": 4073,
+      "udp-packet": 8499,
+      "file-cached-48k": 24504,
+      "card-read-64k": 515992,
+      "file-open": 4344,
+      "screen-ioctl": 907,
+      "gpu-buffer": 103350
+    },
+    {
+      "entry_cpu": 1,
+      "core0": 49277497,
+      "all_cores": 92455868,
+      "button-event": 4559,
+      "wayland-message": 5307,
+      "event-wait": 2638,
+      "timer": 4065,
+      "udp-packet": 8499,
+      "file-cached-48k": 24504,
+      "card-read-64k": 2969493,
+      "file-open": 4344,
+      "screen-ioctl": 907,
+      "gpu-buffer": 103422
+    }
+  ],
+  "clang": [
+    {
+      "entry_cpu": 2,
+      "core0": 40489135,
+      "all_cores": 87003488,
+      "button-event": 4302,
+      "wayland-message": 4693,
+      "event-wait": 2623,
+      "timer": 3942,
+      "udp-packet": 7275,
+      "file-cached-48k": 24449,
+      "card-read-64k": 1565113,
+      "file-open": 3938,
+      "screen-ioctl": 830,
+      "gpu-buffer": 95187
+    },
+    {
+      "entry_cpu": 3,
+      "core0": 39769923,
+      "all_cores": 86905230,
+      "button-event": 4302,
+      "wayland-message": 4693,
+      "event-wait": 2623,
+      "timer": 3942,
+      "udp-packet": 7275,
+      "file-cached-48k": 24449,
+      "card-read-64k": 1565106,
+      "file-open": 3938,
+      "screen-ioctl": 830,
+      "gpu-buffer": 95297
+    },
+    {
+      "entry_cpu": 3,
+      "core0": 38836263,
+      "all_cores": 87130227,
+      "button-event": 4302,
+      "wayland-message": 4693,
+      "event-wait": 2623,
+      "timer": 3942,
+      "udp-packet": 7275,
+      "file-cached-48k": 24449,
+      "card-read-64k": 1565034,
+      "file-open": 3938,
+      "screen-ioctl": 830,
+      "gpu-buffer": 95642
+    }
+  ],
+  "lto": [
+    {
+      "entry_cpu": 3,
+      "core0": 29247161,
+      "all_cores": 89215177,
+      "button-event": 4338,
+      "wayland-message": 4770,
+      "event-wait": 2681,
+      "timer": 3967,
+      "udp-packet": 7496,
+      "file-cached-48k": 24580,
+      "card-read-64k": 515347,
+      "file-open": 4057,
+      "screen-ioctl": 835,
+      "gpu-buffer": 100282
+    },
+    {
+      "entry_cpu": 0,
+      "core0": 32243253,
+      "all_cores": 89382574,
+      "button-event": 4338,
+      "wayland-message": 4770,
+      "event-wait": 2681,
+      "timer": 3967,
+      "udp-packet": 7496,
+      "file-cached-48k": 24580,
+      "card-read-64k": 515340,
+      "file-open": 4057,
+      "screen-ioctl": 835,
+      "gpu-buffer": 97031
+    },
+    {
+      "entry_cpu": 0,
+      "core0": 30459022,
+      "all_cores": 89229741,
+      "button-event": 4338,
+      "wayland-message": 4770,
+      "event-wait": 2681,
+      "timer": 3967,
+      "udp-packet": 7496,
+      "file-cached-48k": 24580,
+      "card-read-64k": 515302,
+      "file-open": 4057,
+      "screen-ioctl": 835,
+      "gpu-buffer": 97071
+    }
+  ]
+}

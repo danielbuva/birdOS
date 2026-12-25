@@ -13,6 +13,8 @@
  *   bird-ready finish    the rest, up to application-contract-ready
  *   bird-ready start     prepare and finish in one go, as every start does
  *   bird-ready picture   the rest of the release check: the menu's background
+ *   bird-ready unpack    the files of any first game, in memory before one is chosen
+ *   bird-ready last      the program and the file of the game played last, then the kiosk
  *
  * test-bird-ready.py runs the scripts and this on the same card and compares. */
 #define _GNU_SOURCE
@@ -20,6 +22,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/if_alg.h>
+#include <signal.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -30,9 +33,12 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <sys/sysinfo.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include "bird-player.h"
+#include "bird-unfinished.h"
 
 #define FLASH "/flash/bird/"
 #define CONFIG "/storage/.config/"
@@ -45,10 +51,15 @@
 #define APPS_READY "/run/bird/application-contract-ready"
 #define VOLUME_PENDING "/run/bird/boot-volume-pending"
 #define BOOTLOG "/var/log/boot.log"
+#define FIRST_GAME "/usr/lib/bird/first-game"   /* first-game.txt and a line for each folder */
+#define RECENT DATA "Bird/state/recent.txt"
+#define PLAYER DATA "Bird/state/player"     /* only when it is not the first person (docs/PLAYERS.md) */
+#define GAMES "/storage/roms/"
 #define REVISION "bird-fixed-autostart-v2\n"
 #define CPU "/sys/devices/system/cpu/"
 #define GPU "/sys/devices/platform/soc/1800000.gpu/"
 #define GOVERNOR CPU "cpufreq/policy0/scaling_governor"
+#define PIECES "/sys/kernel/mm/transparent_hugepage/hugepages-64kB/enabled"
 
 static const struct { const char *path, *text; } fixed[] = {
     { PROFILE "001-device_config",
@@ -543,6 +554,12 @@ static void finish(void)
     start_volume();
     step("volume");
     contract(APPS_READY, "bird-application-v1");
+#ifdef BIRD_LARGE_PIECES
+    /* A game gets its memory in pieces of 64 KB instead of 4 (docs/CORTEX_A53.md). Only from
+     * here on: the start's small programs use too little of one to pay for clearing it. */
+    if (!put(PIECES, "always"))
+        note("bird-ready: memory stays in small pieces\n");
+#endif
     /* Past this point a game can run. It holds full speed, and the
      * supervisor settles the governor back at the menu. */
     if (!any("/run/bird", "content-runner-", ".state")) {
@@ -667,7 +684,10 @@ static const char *picture_fault(void)
     snprintf(name, sizeof name, "/flash/bird-releases/%s/deploy-manifest.tsv", release);
     size = load(name, manifest, sizeof manifest - 1);
     manifest[size > 0 ? size : 0] = 0;
-    char *row = strstr(manifest, "\nfile\tbird/launcher-base.xrgb\t"), *end = row ? strchr(row + 1, '\n') : NULL;
+    char *row = strstr(manifest, "\nfile\tbird/launcher-base.xrgb\t");
+    if (!row)    /* Beside bird.sqfs, bound to the same place (docs/BIRD_PACK.md). */
+        row = strstr(manifest, "\nfile\tlauncher-base.xrgb\t");
+    char *end = row ? strchr(row + 1, '\n') : NULL;
     if (!end || end - row < 65 || end[-65] != '\t')
         return "not in the manifest";
     if (!digest(PICTURE, have))
@@ -688,12 +708,148 @@ static int picture(void)
     return 1;
 }
 
+/* SYSTEM is packed in blocks of 128 KiB. A program that starts from it stops at every
+ * block it touches first, about 200 times for RetroArch, and waits for the card and the
+ * unpacking (docs/SD_CARD.md). One byte of a block brings all of it into memory. That is
+ * page cache, so whatever needs the memory takes it back. "last" stops at a game. */
+static bool ahead;    /* for a game that somebody may choose: also FBNeo and ScummVM, which gain most */
+
+/* The menu takes this file away when anything is chosen (launcher/bird-ahead.h).
+ * Reading only into memory that is free pushes nothing out of it. */
+#define AHEAD "/run/bird/ahead"
+#define AHEAD_ON "/run/bird/ahead-on"
+#ifndef KEEP_FREE
+#define KEEP_FREE (64ull << 20)
+#endif
+static bool give_way(void)
+{
+    struct sysinfo now;
+    return ahead && (access(path(AHEAD), F_OK) || sysinfo(&now) ||
+                     (unsigned long long)now.freeram * now.mem_unit < KEEP_FREE);
+}
+
+static void in_memory(const char *name, size_t each, bool last, const char *parts)
+{
+    static char block[128 << 10];
+    struct stat st;
+    if (give_way()) return;
+    int file = open(path(name), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
+    if (file < 0)
+        return;
+    if (!fstat(file, &st) && S_ISREG(st.st_mode) && (!last || ahead || st.st_size <= 32 << 20)) {
+        long from = 0, to = st.st_size >> 17;
+        do {
+            if (parts) {
+                char *end;
+                from = to = strtol(parts, &end, 10);
+                if (*end == '-')
+                    to = strtol(end + 1, &end, 10);
+                parts = *end == ' ' && end > parts ? end + 1 : NULL;
+            }
+            for (off_t at = (off_t)from << 17; at < st.st_size && at >> 17 <= to; at += sizeof block)
+                if (give_way() || (last && at % (1 << 20) == 0 && any("/run/bird", "content-runner-", ".state")) ||
+                    pread(file, block, each, at) <= 0)
+                    break;
+        } while (parts);
+    }
+    close(file);
+}
+
+/* The files of any first game: the lines of the list that begin with a path. The blocks a
+ * start needs may follow, "/usr/bin/retroarch 0-11 60" (start-blocks.py). */
+static void unpack(char *list)
+{
+    for (char *line; (line = strsep(&list, "\n"));)
+        if (*line == '/')
+            in_memory(strsep(&line, " "), 1, ahead, line);
+}
+
+/* The files on the lines that begin with this name, "GB /usr/lib/...". They only help some
+ * games, so they give way when one starts. */
+static void group(const char *list, const char *name, size_t length)
+{
+    for (size_t n; *list; list += n + !!list[n]) {
+        char line[512], *parts = line;
+        n = strcspn(list, "\n");
+        if (n > length + 1 && n - length <= sizeof line && !strncmp(list, name, length) && list[length] == ' ') {
+            snprintf(line, sizeof line, "%.*s", (int)(n - length - 1), list + length + 1);
+            /* One byte brings a whole block of SYSTEM, but from the card only the
+             * pages around it: a file there is read in full. */
+            const char *file = strsep(&parts, " ");
+            in_memory(file, strncmp(file, "/storage/", 9) ? 1 : 128 << 10, true, parts);
+        }
+    }
+}
+
+/* What the game played last needs on top: the program of its folder and the game itself.
+ * One above 32 MB is a disc, which a core reads as it goes. Then what all the others show
+ * their picture with: the kiosk. */
+static void last_game(char *list)
+{
+    char recent[8193], *rest = recent, *game = NULL;    /* newest last, the menu's own limit */
+    char id[PLAYER_ID + 1] = "", theirs[96];
+    snprintf(theirs, sizeof theirs, DATA "Bird/players/%s/recent.txt", player_read(path(PLAYER), id) ? id : (*id = 0, ""));
+    int file = open(path(*id ? theirs : RECENT), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
+    ssize_t size = 0;
+    if (file >= 0) {
+        if (lseek(file, 1 - (off_t)sizeof recent, SEEK_END) < 0)
+            lseek(file, 0, SEEK_SET);
+        size = read(file, recent, sizeof recent - 1);
+        close(file);
+    }
+    recent[size > 0 ? size : 0] = 0;
+    for (char *line; (line = strsep(&rest, "\n"));)
+        if (!strncmp(line, GAMES, strlen(GAMES)))
+            game = line;
+    size_t folder = game ? strcspn(game + strlen(GAMES), "/") : 0;
+    if (folder) {
+        group(list, game + strlen(GAMES), folder);
+        in_memory(game, 128 << 10, true, NULL);
+    }
+    group(list, "kiosk", 5);
+}
+
 int main(int argc, char **argv)
 {
     static const char *const ways[] = { "storage", "prepare", "finish", "start" };
     unsigned way = 0;
+    if ((argc == 3 || argc == 4) && !strcmp(argv[1], "ahead")) {
+        static char list[16384];
+        sigset_t none;
+        ahead = true;
+        sigemptyset(&none);
+        sigprocmask(SIG_SETMASK, &none, NULL);    /* bird-scope held TERM back */
+        ssize_t size = load(FIRST_GAME, list, sizeof list - 1);
+        list[size > 0 ? size : 0] = 0;
+        if (argc == 4)    /* another emulator than the usual one was chosen, a core */
+            in_memory(argv[3], 1, true, NULL);
+        else {
+            char core[64];
+            group(list, argv[2], strlen(argv[2]));
+            snprintf(core, sizeof core, "\n%s /usr/lib/libretro/", argv[2]);
+            if (!strstr(list, core))
+                group(list, "kiosk", 5);
+        }
+        /* The start read what all games share. A long game may have pushed it out since,
+         * and while it is still there this costs microseconds. */
+        unpack(list);
+        return 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "warm")) {
         warm();
+        return 0;
+    }
+    if (argc == 2 && (!strcmp(argv[1], "unpack") || !strcmp(argv[1], "last"))) {
+        static char list[16384];
+        ssize_t size = load(FIRST_GAME, list, sizeof list - 1);
+        list[size > 0 ? size : 0] = 0;
+        if (*argv[1] == 'u' && !access(path(DEV "small-player"), F_OK))
+            group(list, "small", 5);    /* apps/player starts first then, and needs little */
+        /* The switch of "ahead" is on the card. Looked at once and here, so that neither
+         * PID 1 nor the menu ever waits for the card to learn that it is off. */
+        if (*argv[1] == 'l' && !access(path(DEV "emulator-ahead"), F_OK))
+            close(open(path(AHEAD_ON), O_WRONLY | O_CREAT | O_CLOEXEC, 0600));
+        (*argv[1] == 'u' ? unpack : last_game)(list);
         return 0;
     }
     while (argc == 2 && way < COUNT(ways) && strcmp(argv[1], ways[way]))
@@ -725,7 +881,10 @@ int main(int argc, char **argv)
     if (prepare)
         prepare_profiles();
     prepare = false;
-    if (way != 1)
+    if (way != 1) {
         finish();
+        /* Only now, so nobody waits for it. The next start need not go through U-Boot. */
+        (void)clear_unfinished(path(""));
+    }
     return 0;
 }

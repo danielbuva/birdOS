@@ -2,13 +2,14 @@ QEMU 8.2.2: a throwaway Allwinner H700 board for check-boot-order.py. It gives
 the kernel what it touches before /init and times each power-chip byte
 (H700_SLOW multiplies that). Its panel reports what it is told, for
 check-panel-wake.py. The card delivers at the real one's speed, for
-check-loader-start.py. Its crypto engine makes random numbers, for
+check-loader-start.py, and keeps its state when the board restarts, for
+check-bird-boot.py. Its crypto engine makes random numbers, for
 check-random-ready.py. Not a general H700 model.
 Configure with --target-list=aarch64-softmmu --without-default-features
 --enable-tcg --enable-fdt=system.
 --- /dev/null
 +++ b/hw/arm/h700.c
-@@ -0,0 +1,526 @@
+@@ -0,0 +1,527 @@
 +/* Allwinner H700 (RG34XX-SP) board model: enough hardware for the
 + * birdOS kernel to probe its real device tree in its real order. */
 +#include "qemu/osdep.h"
@@ -103,7 +104,8 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +
 +/*
 + * On the maker's own register pages 0x10, 0x11, 0x28 and 0x29 are registers.
-+ * They always bring a value there, and the commands never do.
++ * They always bring a value there, and the commands never do. The timer is
++ * long because a busy host may stop between a register and its value.
 + */
 +static void pan_do(void *o)
 +{
@@ -139,10 +141,10 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +        if (v == 0x11 || v == 0x29 || v == 0x28 || v == 0x10) {
 +            pan.asked = v;
 +            pan.asked_at = now;
-+            timer_mod(pan.timer, now + 3000000);
++            timer_mod(pan.timer, now + 60000000);
 +        }
 +        /* The host only reads it by letting go of the data line. */
-+        pan.answer = v == 0x0a ? (pan.woke && now - pan.woke >= 5000000 && !pan.deaf ? 0x98 : 0x08) | (pan.on ? 4 : 0) :
++        pan.answer = v == 0x0a ? (pan.woke && now - pan.woke >= WAITED(5000000) && !pan.deaf ? 0x98 : 0x08) | (pan.on ? 4 : 0) :
 +                     v == 0x0f ? 0xc0 : 0;
 +    }
 +    pan.sum = (pan.sum ^ pan.value) * 16777619u;
@@ -420,12 +422,12 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +#define R(a) regs[((a) - RBASE) >> 2]
 +static void regs_reset(void)
 +{
-+    uint32_t word = R(0x7000118), i;
++    uint32_t word = R(0x7000118), trial = R(0x700011c), i;
 +
 +    /* Most of it was never touched and takes no memory. */
 +    for (i = 0; i < RSIZE / 4; i++)
 +        if (regs[i]) regs[i] = 0;
-+    R(0x7000118) = word;
++    R(0x7000118) = word; R(0x700011c) = trial;
 +    R(0x3001020) = 0xb8003100; R(0x3001010) = 0xb8003100; R(0x3001000) = 0xb8002900;
 +    R(0x3001028) = 0xb8003100; R(0x3001030) = 0xb8002301; R(0x3001040) = 0xb8006203;
 +    R(0x3001048) = 0xb8006203; R(0x3001060) = 0xb8002301; R(0x3001078) = 0xb8002301;
@@ -639,7 +641,32 @@ Configure with --target-list=aarch64-softmmu --without-default-features
  #include "qapi/error.h"
  #include "sysemu/blockdev.h"
  #include "sysemu/dma.h"
-@@ -312,8 +313,9 @@
+@@ -229,6 +230,15 @@
+     allwinner_sdhost_update_irq(s);
+ }
+ 
++/* H700_CARD_DEAD=SECTOR: the card answers no read over it, however it is asked. */
++static bool allwinner_sdhost_dead(AwSdHostState *s)
++{
++    const char *dead = getenv("H700_CARD_DEAD");
++    uint32_t at = dead ? strtoul(dead, NULL, 0) : 0, id = s->command & SD_CMDR_CMDID_MASK;
++
++    return at && (id == 17 || id == 18) && at >= s->command_arg && at < s->command_arg + s->byte_count / 512;
++}
++
+ static void allwinner_sdhost_send_command(AwSdHostState *s)
+ {
+     SDRequest request;
+@@ -246,7 +256,7 @@
+         request.arg = s->command_arg;
+ 
+         /* Send request to SD bus */
+-        rlen = sdbus_do_command(&s->sdbus, &request, resp);
++        rlen = allwinner_sdhost_dead(s) ? -1 : sdbus_do_command(&s->sdbus, &request, resp);
+         if (rlen < 0) {
+             goto error;
+         }
+@@ -312,8 +322,9 @@
                      MEMTXATTRS_UNSPECIFIED);
      desc->status = le32_to_cpu(desc_words[0]);
      desc->size = le32_to_cpu(desc_words[1]);
@@ -651,7 +678,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
  }
  
  static void write_descriptor(AwSdHostState *s, hwaddr desc_addr,
-@@ -322,12 +324,14 @@
+@@ -322,12 +333,14 @@
      uint32_t desc_words[4];
      desc_words[0] = cpu_to_le32(desc->status);
      desc_words[1] = cpu_to_le32(desc->size);
@@ -668,7 +695,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
  static uint32_t allwinner_sdhost_process_desc(AwSdHostState *s,
                                                hwaddr desc_addr,
                                                TransferDescriptor *desc,
-@@ -371,7 +375,7 @@
+@@ -371,7 +384,7 @@
          /* Read from SD bus */
          } else {
              sdbus_read_data(&s->sdbus, buf, buf_bytes);
@@ -677,7 +704,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
                               (desc->addr & DESC_SIZE_MASK) + num_done, buf,
                               buf_bytes, MEMTXATTRS_UNSPECIFIED);
          }
-@@ -385,12 +389,38 @@
+@@ -385,12 +398,38 @@
      return num_done;
  }
  
@@ -719,7 +746,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
  
      /* Check if DMA can be performed */
      if (s->byte_count == 0 || s->block_size == 0 ||
-@@ -406,23 +436,41 @@
+@@ -406,23 +445,41 @@
          return;
      }
  
@@ -776,7 +803,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
      }
  
      /* Raise IRQ to signal DMA is completed */
-@@ -436,6 +484,8 @@
+@@ -436,6 +493,8 @@
      } else {
          s->dmac_status |= SD_IDST_RECEIVE_IRQ;
      }
@@ -785,7 +812,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
  }
  
  static uint32_t allwinner_sdhost_fifo_read(AwSdHostState *s)
-@@ -648,7 +698,8 @@
+@@ -648,7 +707,8 @@
          if (value & SD_CMDR_LOAD) {
              allwinner_sdhost_send_command(s);
              allwinner_sdhost_dma(s);
@@ -795,7 +822,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
          }
          allwinner_sdhost_update_irq(s);
          break;
-@@ -818,6 +869,7 @@
+@@ -818,6 +878,7 @@
  {
      AwSdHostState *s = AW_SDHOST(obj);
  
@@ -803,7 +830,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
      qbus_init(&s->sdbus, sizeof(s->sdbus),
                TYPE_AW_SDHOST_BUS, DEVICE(s), "sd-bus");
  
-@@ -844,6 +896,7 @@
+@@ -844,6 +905,7 @@
      AwSdHostState *s = AW_SDHOST(dev);
      AwSdHostClass *sc = AW_SDHOST_GET_CLASS(s);
  
@@ -811,6 +838,39 @@ Configure with --target-list=aarch64-softmmu --without-default-features
      s->global_ctl = REG_SD_GCTL_RST;
      s->clock_ctl = REG_SD_CKCR_RST;
      s->timeout = REG_SD_TMOR_RST;
+--- a/hw/sd/sd.c
++++ b/hw/sd/sd.c
+@@ -625,6 +625,21 @@
+     sd->multi_blk_cnt = 0;
+ }
+ 
++/*
++ * A restart of the board does not touch the card: its supply stays on, and it
++ * goes on from where it was until a command 0. H700_CARD_STATE=1 says where.
++ */
++static void sd_board_reset(DeviceState *dev)
++{
++    SDState *sd = SD_CARD(dev);
++
++    if (sd->state == sd_idle_state) {
++        sd_reset(dev);
++    } else if (getenv("H700_CARD_STATE")) {
++        fprintf(stderr, "card at restart: %s\n", sd_state_name(sd->state));
++    }
++}
++
+ static bool sd_get_inserted(SDState *sd)
+ {
+     return sd->blk && blk_is_inserted(sd->blk);
+@@ -2260,7 +2275,7 @@
+     dc->realize = sd_realize;
+     device_class_set_props(dc, sd_properties);
+     dc->vmsd = &sd_vmstate;
+-    dc->reset = sd_reset;
++    dc->reset = sd_board_reset;
+     dc->bus_type = TYPE_SD_BUS;
+     set_bit(DEVICE_CATEGORY_STORAGE, dc->categories);
+ 
 --- a/include/hw/sd/allwinner-sdhost.h
 +++ b/include/hw/sd/allwinner-sdhost.h
 @@ -109,6 +109,9 @@

@@ -1,0 +1,11 @@
+birdapp	1
+id	artbook
+number	1
+version	0.1
+name	Art Book Next
+about	Anthony Caccese's coffee table book layouts
+license	GPL-2.0-or-later, art CC BY-NC-SA 2.0
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	ART BOOK NEXT
+menu	1

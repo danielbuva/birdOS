@@ -1,0 +1,210 @@
+mGBA: a state brings back everything that the next frames depend on.
+
+A game that went on from a state played slightly differently: the sound chip's phase,
+the audio converter, the turbo buttons, the sound queue's transfers and what the
+emulator had learned of the game's waiting loop were not in the state, and a load made
+the picture memory slow until the next line and forgot the speed a game had set for the
+work memory. In 9 of 82 free games the difference reached the game itself. The missing words now follow the state in a block of their
+own. States without it load as before, and other builds of mGBA pass over it.
+
+Found and checked with tools/system/check-back.c and check-runahead.py --mended. Its switch
+in cores.sh is mgba_rest.
+
+diff --git a/src/gba/io.c b/src/gba/io.c
+index 658036e..7a596bf 100644
+--- a/src/gba/io.c
++++ b/src/gba/io.c
+@@ -1038,7 +1038,10 @@ void GBAIODeserialize(struct GBA* gba, const struct GBASerializedState* state) {
+ 		}
+ 	}
+ 	if (state->versionMagic >= 0x01000006) {
+-		GBAIOWrite(gba, GBA_REG_EXWAITCNT_HI, gba->memory.io[GBA_REG(INTERNAL_EXWAITCNT_HI)]);
++		// birdOS: the speed of the work memory was stored in the state, but never read back.
++		uint16_t reg;
++		LOAD_16(reg, GBA_REG_INTERNAL_EXWAITCNT_HI, state->io);
++		GBAIOWrite(gba, GBA_REG_EXWAITCNT_HI, reg);
+ 	}
+ 
+ 	uint32_t when;
+diff --git a/src/gba/video.c b/src/gba/video.c
+index 28f072e..6614fdd 100644
+--- a/src/gba/video.c
++++ b/src/gba/video.c
+@@ -484,7 +484,11 @@ void GBAVideoDeserialize(struct GBAVideo* video, const struct GBASerializedState
+ 		break;
+ 	case 2:
+ 		video->event.callback = _startHblank;
+-		video->stallMask = _calculateStallMask(video->p, state->io[GBA_REG(DISPCNT)]);
++		// birdOS: only while a line is drawn, as in _startHdraw. A state is made in the
++		// blank below the picture, and a game that writes there was held up after a load.
++		if (state->io[GBA_REG(VCOUNT)] < GBA_VIDEO_VERTICAL_PIXELS) {
++			video->stallMask = _calculateStallMask(video->p, state->io[GBA_REG(DISPCNT)]);
++		}
+ 		break;
+ 	case 3:
+ 		video->event.callback = _startHdraw;
+diff --git a/src/platform/libretro/libretro.c b/src/platform/libretro/libretro.c
+index 01ef3b3..6076a22 100644
+--- a/src/platform/libretro/libretro.c
++++ b/src/platform/libretro/libretro.c
+@@ -2165,6 +2165,119 @@ void retro_unload_game(void) {
+ 	savedata = 0;
+ }
+ 
++#ifdef M_CORE_GBA
++/* birdOS: what a GBA state leaves out or its loading moves, as one more block behind
++ * the last byte of it: the four old sound channels, the sound still on its way through
++ * the converter, the turbo buttons, the sound queue's transfers, and what is known of
++ * the game's idle loop, which decides how many cycles it takes. A state without it loads as before, and other
++ * builds pass over it. All of them are 32-bit words in the machine's order. */
++#define BIRD_REST_TAG 0x31414742 /* "BGA1" */
++
++#define BIRD_ENVELOPE(X, E) \
++	X(E.length) X(E.duty) X(E.stepTime) X(E.initialVolume) X(E.currentVolume) X(E.direction) X(E.dead) X(E.nextStep)
++#define BIRD_SQUARE(X, C) \
++	BIRD_ENVELOPE(X, C.envelope) X(C.control.frequency) X(C.control.length) X(C.control.stop) \
++	X(C.lastUpdate) X(C.index) X(C.sample)
++#define BIRD_FOUR(X, N) \
++	X(g->cachedRegisters[N]) X(g->cachedRegisters[N + 1]) X(g->cachedRegisters[N + 2]) X(g->cachedRegisters[N + 3]) \
++	X(g->taintedRegisters[N]) X(g->taintedRegisters[N + 1]) X(g->taintedRegisters[N + 2]) X(g->taintedRegisters[N + 3])
++#define BIRD_REST(X) \
++	X(a->psg.ch1.sweep.shift) X(a->psg.ch1.sweep.time) X(a->psg.ch1.sweep.step) X(a->psg.ch1.sweep.direction) \
++	X(a->psg.ch1.sweep.enable) X(a->psg.ch1.sweep.occurred) X(a->psg.ch1.sweep.realFrequency) \
++	BIRD_SQUARE(X, a->psg.ch1) BIRD_SQUARE(X, a->psg.ch2) \
++	X(a->psg.ch3.size) X(a->psg.ch3.bank) X(a->psg.ch3.enable) X(a->psg.ch3.sample) X(a->psg.ch3.length) \
++	X(a->psg.ch3.volume) X(a->psg.ch3.rate) X(a->psg.ch3.stop) X(a->psg.ch3.window) X(a->psg.ch3.readable) \
++	X(a->psg.ch3.nextUpdate) \
++	BIRD_ENVELOPE(X, a->psg.ch4.envelope) X(a->psg.ch4.ratio) X(a->psg.ch4.frequency) X(a->psg.ch4.power) \
++	X(a->psg.ch4.stop) X(a->psg.ch4.length) X(a->psg.ch4.lfsr) X(a->psg.ch4.nSamples) X(a->psg.ch4.samples) \
++	X(a->psg.ch4.lastEvent) X(a->psg.ch4.sample) \
++	X(a->psg.playingCh1) X(a->psg.playingCh2) X(a->psg.playingCh3) X(a->psg.playingCh4) \
++	X(a->psg.frame) X(a->psg.skipFrame) \
++	X(audioConverter.prevLeft) X(audioConverter.prevRight) X(audioConverter.havePrev) \
++	X(audioConverter.accLeft) X(audioConverter.accRight) X(audioConverter.accCount) X(audioConverter.phase) \
++	X(audioLowPassLeftPrev) X(audioLowPassRightPrev) X(turboclock) X(indownstate) X(luxLevelIndex) \
++	X(g->idleOptimization) X(g->idleLoop) X(g->lastJump) X(g->haltPending) X(g->idleDetectionStep) \
++	X(g->idleDetectionFailures) X(c->shifterOperand) X(c->shifterCarryOut) \
++	X(g->memory.dma[1].reg) X(g->memory.dma[1].destOffset) X(g->memory.dma[2].reg) X(g->memory.dma[2].destOffset) \
++	X(g->memory.dma[0].cycles) X(g->memory.dma[1].cycles) X(g->memory.dma[2].cycles) X(g->memory.dma[3].cycles) \
++	BIRD_FOUR(X, 0) BIRD_FOUR(X, 4) BIRD_FOUR(X, 8) BIRD_FOUR(X, 12)
++
++#define BIRD_ONE(F) + 1
++enum { BIRD_REST_WORDS = 3 BIRD_REST(BIRD_ONE), BIRD_REST_SIZE = BIRD_REST_WORDS * 4 };
++
++static bool _birdHasRest(void) {
++	return core->platform(core) == mPLATFORM_GBA;
++}
++
++static void _birdSaveRest(void* out) {
++	const struct GBA* g = core->board;
++	const struct ARMCore* c = core->cpu;
++	const struct GBAAudio* a = &g->audio;
++	uint32_t words[BIRD_REST_WORDS];
++	size_t i = 0;
++#define BIRD_PUT(F) words[i++] = (uint32_t) (F);
++	BIRD_REST(BIRD_PUT)
++#undef BIRD_PUT
++	words[i++] = a->chA.fifoRead | a->chB.fifoRead << 8;
++	words[i++] = audioConverter.inputRate;
++	words[i] = BIRD_REST_TAG;
++	memcpy(out, words, sizeof(words));
++}
++
++/* A load puts the sound queue's next sample first. Turn it back to where it stood. */
++static void _birdTurnFIFO(struct GBAAudioFIFO* f, unsigned read) {
++	uint32_t fifo[GBA_AUDIO_FIFO_SIZE];
++	memcpy(fifo, f->fifo, sizeof(fifo));
++	for (unsigned i = 0; i < GBA_AUDIO_FIFO_SIZE; ++i) {
++		f->fifo[(i + read) % GBA_AUDIO_FIFO_SIZE] = fifo[i];
++	}
++	f->fifoRead = (f->fifoRead + read) % GBA_AUDIO_FIFO_SIZE;
++	f->fifoWrite = (f->fifoWrite + read) % GBA_AUDIO_FIFO_SIZE;
++}
++
++/* After the state itself. A block with a value that no game can reach is left alone. */
++static void _birdLoadRest(const void* in) {
++	struct GBA* g = core->board;
++	struct ARMCore* c = core->cpu;
++	struct GBAAudio* a = &g->audio;
++	uint32_t words[BIRD_REST_WORDS];
++	size_t i = 0;
++	memcpy(words, in, sizeof(words));
++	if (words[BIRD_REST_WORDS - 1] != BIRD_REST_TAG) {
++		return;
++	}
++	_birdTurnFIFO(&a->chA, words[BIRD_REST_WORDS - 3] & 0xFF);
++	_birdTurnFIFO(&a->chB, words[BIRD_REST_WORDS - 3] >> 8 & 0xFF);
++	struct GBAAudio before = *a;
++	if (words[BIRD_REST_WORDS - 2] != audioConverter.inputRate) {
++		audioConverterReset(&audioConverter, words[BIRD_REST_WORDS - 2]);
++	}
++	struct LibretroAudioConverter converter = audioConverter;
++#define BIRD_GET(F) F = words[i++];
++	BIRD_REST(BIRD_GET)
++#undef BIRD_GET
++	if (a->psg.ch1.index > 7 || a->psg.ch2.index > 7 ||
++	    (unsigned) a->psg.ch1.envelope.duty > 3 || (unsigned) a->psg.ch2.envelope.duty > 3 ||
++	    (unsigned) a->psg.ch1.sweep.shift > 7 || (unsigned) a->psg.ch1.sweep.time > 8 ||
++	    (unsigned) a->psg.ch1.control.frequency > 2047 || (unsigned) a->psg.ch2.control.frequency > 2047 ||
++	    (unsigned) a->psg.ch3.rate > 2047 || (unsigned) a->psg.ch3.window > 31 ||
++	    (unsigned) a->psg.ch4.ratio > 7 || (unsigned) a->psg.ch4.frequency > 15 || (unsigned) a->psg.frame > 7) {
++		*a = before;
++	}
++	if (audioConverter.accCount >= audioConverter.factor || audioConverter.phase >= 0x10000 + audioConverter.inputRate) {
++		audioConverter = converter;
++	}
++	if (g->idleOptimization < IDLE_LOOP_IGNORE || g->idleOptimization > IDLE_LOOP_DETECT) {
++		g->idleOptimization = IDLE_LOOP_REMOVE;
++	}
++	turboclock &= 1;
++	indownstate = !!indownstate;
++	if (luxLevelIndex < 0 || luxLevelIndex > 10) {
++		luxLevelIndex = 0;
++	}
++}
++#endif
++
+ size_t retro_serialize_size(void) {
+ 	if (deferredSetup) {
+ 		_doDeferredSetup();
+@@ -2173,6 +2286,11 @@ size_t retro_serialize_size(void) {
+ 	mCoreSaveStateNamed(core, vfm, SAVESTATE_SAVEDATA | SAVESTATE_RTC);
+ 	size_t size = vfm->size(vfm);
+ 	vfm->close(vfm);
++#ifdef M_CORE_GBA
++	if (_birdHasRest()) {
++		size += BIRD_REST_SIZE;
++	}
++#endif
+ 	return size;
+ }
+ 
+@@ -2183,6 +2301,16 @@ bool retro_serialize(void* data, size_t size) {
+ 	_settleRom(true);
+ 	struct VFile* vfm = VFileMemChunk(NULL, 0);
+ 	mCoreSaveStateNamed(core, vfm, SAVESTATE_SAVEDATA | SAVESTATE_RTC);
++#ifdef M_CORE_GBA
++	if (_birdHasRest()) {
++		if (size < BIRD_REST_SIZE) {
++			vfm->close(vfm);
++			return false;
++		}
++		size -= BIRD_REST_SIZE;
++		_birdSaveRest((uint8_t*) data + size);
++	}
++#endif
+ 	if ((ssize_t) size > vfm->size(vfm)) {
+ 		size = vfm->size(vfm);
+ 	} else if ((ssize_t) size < vfm->size(vfm)) {
+@@ -2202,6 +2330,11 @@ bool retro_unserialize(const void* data, size_t size) {
+ 	struct VFile* vfm = VFileFromConstMemory(data, size);
+ 	bool success = mCoreLoadStateNamed(core, vfm, SAVESTATE_RTC);
+ 	vfm->close(vfm);
++#ifdef M_CORE_GBA
++	if (success && _birdHasRest() && size > BIRD_REST_SIZE) {
++		_birdLoadRest((const uint8_t*) data + size - BIRD_REST_SIZE);
++	}
++#endif
+ 	return success;
+ }
+ 

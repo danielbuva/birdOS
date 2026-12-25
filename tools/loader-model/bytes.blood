@@ -1,0 +1,96 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// One core unpacks the kernel while the card sends it (kernel/bird-boot/unpack.c). Bytes count in small pieces:
+/// a mark of `mark` in front, then blocks of one or two.
+namespace loader
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct Bytes {
+    pub there: u8,
+    pub used: u8,
+    /// Core 0 has seen the end of the read, or a fault in it.
+    pub ended: bool,
+    pub done: bool,
+    pub bad: bool,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Bite { Comes, Fails, Unpack { need: u8 }, Ends, Over }
+
+@derive(Copy)
+pub struct Eats {
+    pub whole: u8 = 6u8,
+    pub mark: u8 = 0u8,
+    /// "arrived < used + need". Planted: "arrived - used < need", which goes below zero while the mark counts and nothing has come.
+    pub adds: bool = true,
+}
+
+impl verify.Named<Bite> for Eats {
+    fn action_name(_m: Self, a: Bite) -> str {
+        match (a) {
+            Bite.Comes => "a piece comes",
+            Bite.Fails => "the read fails",
+            Bite.Unpack { need } => "a block of ${need} is unpacked",
+            Bite.Ends => "all is unpacked",
+            Bite.Over => "Linux, or U-Boot",
+        }
+    }
+}
+
+impl verify.Model<Bytes, Bite> for Eats {
+    fn init(m: Self, mut out: Vec<Bytes>) { out.push(Bytes { there: 0u8, used: m.mark, ended: false, done: false, bad: false }) }
+
+    fn actions(m: Self, s: Bytes, mut out: Vec<Bite>) {
+        if s.done || s.ended {
+            out.push(Bite.Over)
+            return
+        }
+        if s.there < m.whole {
+            out.push(Bite.Comes)
+            out.push(Bite.Fails)
+        }
+        if s.used == m.whole { out.push(Bite.Ends) }
+        for need: u8 in 1..3 {
+            let waits = if m.adds || s.there >= s.used { s.there < s.used + need } else { false }
+            if s.used + need <= m.whole && !waits { out.push(Bite.Unpack { need }) }
+        }
+    }
+
+    fn step(_m: Self, s: Bytes, a: Bite) -> Option<Bytes> {
+        let t = s
+        match (a) {
+            Bite.Comes => { t.there = s.there + 1u8 },
+            Bite.Fails => { t.ended = true },
+            Bite.Unpack { need } => {
+                t.used = s.used + need
+                if t.used > s.there { t.bad = true }
+            },
+            Bite.Ends => { t.done = true },
+            Bite.Over => {},
+        }
+        Option.Some { value: t }
+    }
+
+    fn check(_m: Self, s: Bytes, mut broken: Vec<verify.FailureId>) {
+        if s.bad { broken.push(verify.FailureId.invariant("early-bytes", verify.FailureKind.Custom("bytes are unpacked that have not come"))) }
+    }
+}
+
+pub fn eats(name: str, m: Eats, finds: bool) needs { std.test.Asserts } {
+    let sp = verify.spec<Eats, Bytes, Bite>(m)
+    // With the check for a state that has no next step: with all bytes there it never waits.
+    let found = sp.try_explore(.{ name: name.clone() })
+    match (found.verdict.clone()) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, .. } { let _x = dbg("${name}: PROVED states=${states}") }
+            assert !finds
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(sp.model, steps[i])}") }
+            }
+            assert finds
+        },
+        _ => { assert false },
+    }
+}

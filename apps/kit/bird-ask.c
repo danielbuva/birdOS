@@ -133,7 +133,8 @@ static int screen(int count)
         if (strcmp(shown, title)) {
             snprintf(shown, sizeof(shown), "%s", title);
             kit_page(title);
-            kit_help("B STOP");
+            /* A fifth field replaces the hint; an empty one offers nothing. */
+            kit_help(count > 5 - 1 ? field(count, 4) : "B STOP");
         }
         kit_fill(0, 180, KIT_W, 40, KIT_BACK);
         kit_text_cut(50, 184, 620, 3, KIT_TEXT, field(count, 1));

@@ -63,6 +63,8 @@ mkdir "$KO_HOME"
 printf 'hello\n' >/tmp/book.txt
 "${loader[@]}" ./luajit reader.lua --help
 BIRD_READER_CACHE=1 "${loader[@]}" ./luajit /recipe/check-reader.lua
+mkdir /tmp/reader-notes
+KO_HOME=/tmp/reader-notes BIRD_READER_DATA=1 "${loader[@]}" ./luajit /recipe/check-reader.lua
 BIRD_READER_PIXELS=/tmp/page.raw BIRD_READER_INPUT=1 "${loader[@]}" ./luajit /recipe/check-reader.lua /tmp/book.txt
 echo "394bb24cae063e6bdc7f66fb62f97b9ad548021935a0aee50742afe4cfba790f  /tmp/page.raw" | sha256sum -c -
 sha256sum -c --quiet /work/reader/manifest.sha256

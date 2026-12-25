@@ -2,7 +2,7 @@
 """Tell the player why a port did not run.
 
 supervisor.sh starts this only after a port that closed at once, or when
-prepare-ports.sh left word in /run/bird/port-notice. The text comes from the
+prepare-ports.sh or bird-run.h left word in /run/bird/port-notice. The text comes from the
 port's own port.json, which PortMaster's ports carry: "rtr" says it is ready to
 run, "inst" which files the player must add, "runtime" what it runs on. Without
 a reason to show it exits quietly and the menu returns.
@@ -48,6 +48,9 @@ def prepared(word):
         return ("birdOS does not recognise the PortMaster folder on this card, so it changed nothing "
                 "and ports can't start.\n\n"
                 "Rename ROMS/Ports/PortMaster on a computer, then start the port again.")
+    if kind == "unready":
+        return ("The game could not start: the handheld was still getting ready after half a minute.\n\n"
+                "Try it again. If this comes back, switch the handheld off and on.")
     if kind == "failed":
         return ("PortMaster could not be set up, so ports can't start.\n\n"
                 "Check that BIRD-DATA has free space, then try again.")
@@ -96,7 +99,7 @@ def message(script, started, now, notice=NOTICE, ports=PORTS, log=EXIT_LOG):
     try:
         text = prepared(notice.read_text(errors="replace"))
         if text:
-            return "PORTS", text
+            return ("GAMES" if text.startswith("The game") else "PORTS"), text
     except OSError:
         pass
     if not script or left_by_player(started, log):

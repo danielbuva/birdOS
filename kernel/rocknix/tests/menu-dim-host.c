@@ -18,13 +18,14 @@
 
 _Static_assert(BIRD_DEVICE_INPUT_PREFERRED_EVENT == 4U, "the pad below is event4");
 
-enum { FB = 10, PAD, RUN, PANEL, LIGHT, RECORD, SETTING, SOCKET, OTHER, STORE, STATE, WATCH, LIST, SLEEP_SETTING, USB };
+enum { FB = 10, PAD, RUN, PANEL, LIGHT, RECORD, SETTING, SOCKET, OTHER, STORE, STATE, WATCH, LIST, SLEEP_SETTING, USB, STANDBY };
 struct step { u64 at; void (*act)(void); };
 
 static u64 clock_ms = 5000;
 static int brightness = 250;
 static char record[16], setting[16], power[128], auto_sleep[4], usb[4] = "0\n";
 static u64 sleeps_at;
+static int asleep; /* bird-standby's record is there */
 static u64 power_bytes;
 static struct input_event pad[8];
 static u32 pad_count, pad_at;
@@ -129,6 +130,7 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
         if (ends(path, "bird-data/Bird/state/menu-dim")) return setting[0] ? SETTING : -ENOENT;
         if (ends(path, "bird-data/Bird/state/auto-sleep")) return auto_sleep[0] ? SLEEP_SETTING : -ENOENT;
         if (ends(path, "axp20x-usb/online")) return USB;
+        if (ends(path, "run/bird/standby.state")) return asleep ? STANDBY : -ENOENT;
         if (a0 == RUN && !strcmp(path, MENU_DIM_NAME)) {
             if (a2 & O_CREAT) strcpy(record, "?");
             return record[0] ? RECORD : -ENOENT;
@@ -243,6 +245,10 @@ static void sleep_after_10(void) { sleeps_at = 65000 + 10 * 60000; }
 static void later(void) { sleeps_at = clock_ms + 6 * 60000; press_down(); }
 static void on_cable(void) { strcpy(usb, "1\n"); sleeps_at = 0; }
 static void off_cable(void) { strcpy(usb, "0\n"); sleeps_at = 65000 + 15 * 60000; }
+/* The lid or the power button, which the menu doesn't see. Asking for sleep
+ * now would wake the handheld. */
+static void fall_asleep(void) { asleep = 1; sleeps_at = 0; }
+static void wake_up(void) { asleep = 0; light_elsewhere(); sleeps_at = 760000 + 5 * 60000; }
 static void looked_twice(void) { expect(wakeups <= 2, "a cable keeps the menu busy"); }
 static void break_waiting(void) { broken = 1; stick(); }
 
@@ -287,6 +293,8 @@ static const struct { const char *name; const struct step *steps; } cases[] = {
     CASE("auto sleep without dimming", {6000, sleep_after_5}, {6001, turn_off}, {364000, lit}),
     CASE("auto sleep waits for the cable to go", {6000, sleep_after_5}, {6001, on_cable},
          {66000, dimmed}, {800000, looked_twice}, {800001, off_cable}),
+    CASE("auto sleep leaves a sleeping handheld alone", {6000, sleep_after_5}, {30000, fall_asleep},
+         {700000, wake_up}),
     CASE("a menu that has to give up", {66000, dimmed}, {70000, break_waiting}),
     CASE("auto sleep turned off by hand", {6000, chose_off}, {66000, dimmed}, {4000000, quiet}, {4000001, done}),
 #endif

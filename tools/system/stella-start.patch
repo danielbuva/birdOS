@@ -1,0 +1,618 @@
+Start an Atari 2600 game with a third to a ninth of the work, and draw with less.
+
+To tell PAL from NTSC the core plays 61 pictures of the game before it shows the first.
+- Stop once the pictures left cannot change the answer (after 36 of an ordinary game),
+  and draw none of them: only the guesses for PAL-60 and NTSC-50 look at colors, and
+  both are off. Drawing for the detector also switched off the reuse of equal lines.
+- Look for the controller's code with the C library's search.
+The picture chip was worked out clock by clock. Where no register write or movement is
+due, move an object that draws nothing on in one step and fill playfield and background
+in groups of four. Audio::tick(clocks) is from Stella 8 (29a7375), as is the idea to
+run through a line that repeats the last one.
+Pictures, sound and states stay the same, clock for clock.
+
+--- a/src/emucore/Console.cxx
++++ b/src/emucore/Console.cxx
+@@ -296,7 +296,9 @@
+   const bool fastscbios = settings.getBool("fastscbios");
+   settings.setValue("fastscbios", true);
+ 
+-  FrameLayoutDetector frameLayoutDetector;
++  // birdOS: only the PAL-60 and NTSC-50 guesses look at colors.
++  FrameLayoutDetector frameLayoutDetector(
++    settings.getBool("detectpal60") || settings.getBool("detectntsc50"));
+   myTIA->setFrameManager(&frameLayoutDetector, true);
+ 
+   if (reset) {
+@@ -312,7 +314,8 @@
+   myTIA->update();
+   FrameLayoutDetector::simulateInput(*myRiot, myOSystem.eventHandler(), false);
+ 
+-  for(int i = 0; i < 40; ++i)
++  // birdOS: stop once the frames left can no longer change the answer.
++  for(int i = 40; i > 0 && !frameLayoutDetector.isDecided(i); --i)
+     myTIA->update();
+ 
+   switch(frameLayoutDetector.detectedLayout(
+--- a/src/emucore/ControllerDetector.cxx
++++ b/src/emucore/ControllerDetector.cxx
+@@ -102,24 +102,10 @@
+ bool ControllerDetector::searchForBytes(const ByteBuffer& image, size_t imagesize,
+                                         const uInt8* signature, uInt32 sigsize)
+ {
+-  if(imagesize >= sigsize)
+-    for(uInt32 i = 0; i < imagesize - sigsize; ++i)
+-    {
+-      uInt32 matches = 0;
+-      for(uInt32 j = 0; j < sigsize; ++j)
+-      {
+-        if(image[i + j] == signature[j])
+-          ++matches;
+-        else
+-          break;
+-      }
+-      if(matches == sigsize)
+-      {
+-        return true;
+-      }
+-    }
+-
+-  return false;
++  // birdOS: the same answer from the C library. A match at the very end of the
++  // image has never counted.
++  return imagesize > sigsize &&
++    memmem(image.get(), imagesize - 1, signature, sigsize) != nullptr;
+ }
+ 
+ // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+--- a/src/emucore/tia/Audio.hxx
++++ b/src/emucore/tia/Audio.hxx
+@@ -45,7 +45,8 @@
+     #endif
+     }
+ 
+-    FORCE_INLINE void tick();
++    // birdOS: from Stella 8, many clocks at once
++    FORCE_INLINE void tick(uInt32 colorClocks);
+ 
+     AudioChannel& channel0() { return myChannel0; }
+ 
+@@ -95,33 +96,60 @@
+ // ############################################################################
+ 
+ // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+-void Audio::tick()
++void Audio::tick(uInt32 colorClocks)
+ {
+-  // Volume for each channel is sampled every color clock. the average of
+-  // these samples will be taken twice a scanline in the phase1() function
+-  mySumChannel0 += static_cast<uInt32>(myChannel0.actualVolume());
+-  mySumChannel1 += static_cast<uInt32>(myChannel1.actualVolume());
+-  mySumCt++;
+-
+-  switch (myCounter) {
+-    case 9:
+-    case 81:
+-      myChannel0.phase0();
+-      myChannel1.phase0();
+-      break;
+-
+-    case 37:
+-    case 149:
+-      myChannel0.phase1();
+-      myChannel1.phase1();
+-	  createSample();
+-      break;
+-
+-    default:
+-      break;
++  // Volume for each channel is sampled every color clock; the average of
++  // these samples is taken twice a scanline when phase1() fires. The volume
++  // is constant between phase clocks, so each segment accumulates as a
++  // single multiply instead of clock-by-clock.
++  while (colorClocks > 0)
++  {
++    // Clocks up to and including the next phase event, or to the end of the
++    // line when no event remains. Phase 0 fires at counters 9 and 81,
++    // phase 1 at 37 and 149; the counter wraps after 227.
++    enum class Event: uInt8 { phase0, phase1, lineWrap };
++    uInt32 toEvent;  // NOLINT(cppcoreguidelines-init-variables)
++    Event event;     // NOLINT(cppcoreguidelines-init-variables)
++
++    if (myCounter < 10)       { toEvent = 10 - myCounter;  event = Event::phase0; }
++    else if (myCounter < 38)  { toEvent = 38 - myCounter;  event = Event::phase1; }
++    else if (myCounter < 82)  { toEvent = 82 - myCounter;  event = Event::phase0; }
++    else if (myCounter < 150) { toEvent = 150 - myCounter; event = Event::phase1; }
++    else                      { toEvent = 228 - myCounter; event = Event::lineWrap; }
++
++    const uInt32 chunk = std::min(colorClocks, toEvent);
++
++    mySumChannel0 += static_cast<uInt32>(myChannel0.actualVolume()) * chunk;
++    mySumChannel1 += static_cast<uInt32>(myChannel1.actualVolume()) * chunk;
++    mySumCt += chunk;
++    myCounter = static_cast<uInt8>(myCounter + chunk);
++    colorClocks -= chunk;
++
++    // The event only fires if the batch actually reached it
++    if (chunk == toEvent)
++    {
++      switch (event)
++      {
++        case Event::phase0:
++          myChannel0.phase0();
++          myChannel1.phase0();
++          break;
++
++        case Event::phase1:
++          myChannel0.phase1();
++          myChannel1.phase1();
++          createSample();
++          break;
++
++        case Event::lineWrap:
++          myCounter = 0;
++          break;
++
++        default:
++          break;
++      }
++    }
+   }
+-
+-  if (++myCounter == 228) myCounter = 0;
+ }
+ 
+ #endif // TIA_AUDIO_HXX
+--- a/src/emucore/tia/Ball.hxx
++++ b/src/emucore/tia/Ball.hxx
+@@ -175,6 +175,13 @@
+      */
+     FORCE_INLINE void tick(bool isReceivingRegularClock = true);
+ 
++    /**
++      birdOS: true if the coming clocks only move the counter, because no copy is
++      being drawn. Lowers 'clocks' to how long that lasts. skip() then runs them.
++     */
++    FORCE_INLINE bool isIdle(uInt32& clocks) const;
++    FORCE_INLINE void skip(uInt32 clocks);
++
+   public:
+ 
+     /**
+@@ -417,4 +424,22 @@
+       myCounter = 0;
+ }
+ 
++// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
++bool Ball::isIdle(uInt32& clocks) const
++{
++  if (myIsRendering || (myUseInvertedPhaseClock && myInvertedPhaseClock)) return false;
++  const uInt32 next = (156 + TIAConstants::H_PIXEL - myCounter) % TIAConstants::H_PIXEL;
++  if (next == 0) return false;
++  clocks = std::min(clocks, next);
++  return true;
++}
++
++// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
++void Ball::skip(uInt32 clocks)
++{
++  mySignalActive = false;
++  collision = myCollisionMaskDisabled;
++  myCounter = static_cast<uInt8>((myCounter + clocks) % TIAConstants::H_PIXEL);
++}
++
+ #endif // TIA_BALL
+--- a/src/emucore/tia/DelayQueue.hxx
++++ b/src/emucore/tia/DelayQueue.hxx
+@@ -44,6 +44,10 @@
+ 
+     template<typename T> void execute(T executor);
+ 
++    // birdOS: nothing waits, and 'clocks' executes of such a queue at once
++    bool empty() const { return myPending == 0; }
++    void skip(uInt32 clocks) { myIndex = smartmod<length>(myIndex + clocks); }
++
+     /**
+       Serializable methods (see that class for more information).
+     */
+@@ -53,6 +57,7 @@
+   private:
+     std::array<DelayQueueMember<capacity>, length> myMembers;
+     uInt8 myIndex{0};
++    uInt32 myPending{0};
+     std::array<uInt8, 0xFF> myIndices{};
+ 
+   private:
+@@ -82,11 +87,15 @@
+ 
+   const uInt8 currentIndex = myIndices[address];
+ 
+-  if (currentIndex < length)
++  if (currentIndex < length) {
++    myPending -= myMembers[currentIndex].mySize;
+     myMembers[currentIndex].remove(address);
++    myPending += myMembers[currentIndex].mySize;
++  }
+ 
+   const uInt8 index = smartmod<length>(myIndex + delay);
+   myMembers[index].push(address, value);
++  ++myPending;
+ 
+   myIndices[address] = index;
+ }
+@@ -98,6 +107,7 @@
+   for (uInt32 i = 0; i < length; ++i)
+     myMembers[i].clear();
+ 
++  myPending = 0;
+   myIndex = 0;
+   myIndices.fill(0xFF);
+ }
+@@ -114,6 +124,7 @@
+     myIndices[currentMember.myEntries[i].address] = 0xFF;
+   }
+ 
++  myPending -= currentMember.mySize;
+   currentMember.clear();
+ 
+   myIndex = smartmod<length>(myIndex + 1);
+@@ -150,8 +161,11 @@
+   {
+     if (in.getInt() != length) throw runtime_error("delay queue length mismatch");
+ 
+-    for (uInt32 i = 0; i < length; ++i)
++    myPending = 0;
++    for (uInt32 i = 0; i < length; ++i) {
+       myMembers[i].load(in);
++      myPending += myMembers[i].mySize;
++    }
+ 
+     myIndex = in.getByte();
+     in.getByteArray(myIndices.data(), myIndices.size());
+--- a/src/emucore/tia/DrawCounterDecodes.cxx
++++ b/src/emucore/tia/DrawCounterDecodes.cxx
+@@ -54,6 +54,15 @@
+   myDecodes4[60] = 2;                     // TJ: two copies wide (+64)
+   myDecodes6[28] = 2; myDecodes6[60] = 3; // TJ: three copies medium (+32, +64)
+ 
++  // birdOS: the second half says how many clocks are left to the next copy.
++  for (auto* decodes: decodeTables)
++    for (int i = 0; i < 160; ++i)
++    {
++      int next = 0;
++      while (!decodes[(i + next) % 160]) ++next;
++      decodes[160 + i] = static_cast<uInt8>(next);
++    }
++
+   // TJ: assigning decodes to players
+   myPlayerDecodes[0] = myDecodes0;
+   myPlayerDecodes[1] = myDecodes1;
+--- a/src/emucore/tia/DrawCounterDecodes.hxx
++++ b/src/emucore/tia/DrawCounterDecodes.hxx
+@@ -41,8 +41,8 @@
+     uInt8* myMissileDecodes[8]{}; // TJ: one per NUSIZ number and size
+ 
+     // TJ: 6 scanline pixel arrays, one for each copy pattern
+-    uInt8 myDecodes0[160]{}, myDecodes1[160]{}, myDecodes2[160]{},
+-          myDecodes3[160]{}, myDecodes4[160]{}, myDecodes6[160]{};
++    uInt8 myDecodes0[320]{}, myDecodes1[320]{}, myDecodes2[320]{},
++          myDecodes3[320]{}, myDecodes4[320]{}, myDecodes6[320]{};
+ 
+     static DrawCounterDecodes myInstance;
+ 
+--- a/src/emucore/tia/Missile.hxx
++++ b/src/emucore/tia/Missile.hxx
+@@ -82,6 +82,13 @@
+ 
+     FORCE_INLINE void tick(uInt8 hclock, bool isReceivingMclock = true);
+ 
++    /**
++      birdOS: true if the coming clocks only move the counter, because no copy is
++      being drawn. Lowers 'clocks' to how long that lasts. skip() then runs them.
++     */
++    FORCE_INLINE bool isIdle(uInt32& clocks) const;
++    FORCE_INLINE void skip(uInt32 clocks);
++
+   public:
+ 
+     uInt32 collision{0};
+@@ -217,4 +224,23 @@
+   if (++myCounter >= TIAConstants::H_PIXEL) myCounter = 0;
+ }
+ 
++// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
++bool Missile::isIdle(uInt32& clocks) const
++{
++  if (myIsRendering || (myUseInvertedPhaseClock && myInvertedPhaseClock)) return false;
++  if (myResmp) return true;
++  const uInt32 next = myDecodes[TIAConstants::H_PIXEL + myCounter];
++  if (next == 0) return false;
++  clocks = std::min(clocks, next);
++  return true;
++}
++
++// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
++void Missile::skip(uInt32 clocks)
++{
++  myIsVisible = false;
++  collision = myCollisionMaskDisabled;
++  myCounter = static_cast<uInt8>((myCounter + clocks) % TIAConstants::H_PIXEL);
++}
++
+ #endif // TIA_MISSILE
+--- a/src/emucore/tia/Player.hxx
++++ b/src/emucore/tia/Player.hxx
+@@ -93,6 +93,13 @@
+ 
+     FORCE_INLINE void tick();
+ 
++    /**
++      birdOS: true if the coming clocks only move the counter, because no copy is
++      being drawn. Lowers 'clocks' to how long that lasts. skip() then runs them.
++     */
++    FORCE_INLINE bool isIdle(uInt32& clocks) const;
++    FORCE_INLINE void skip(uInt32 clocks);
++
+   public:
+ 
+     uInt32 collision{0};
+@@ -229,4 +236,21 @@
+   if (++myCounter >= TIAConstants::H_PIXEL) myCounter = 0;
+ }
+ 
++// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
++bool Player::isIdle(uInt32& clocks) const
++{
++  if (myIsRendering || (myUseInvertedPhaseClock && myInvertedPhaseClock)) return false;
++  const uInt32 next = myDecodes[TIAConstants::H_PIXEL + myCounter];
++  if (next == 0) return false;
++  clocks = std::min(clocks, next);
++  return true;
++}
++
++// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
++void Player::skip(uInt32 clocks)
++{
++  collision = myCollisionMaskDisabled;
++  myCounter = static_cast<uInt8>((myCounter + clocks) % TIAConstants::H_PIXEL);
++}
++
+ #endif // TIA_PLAYER
+--- a/src/emucore/tia/TIA.cxx
++++ b/src/emucore/tia/TIA.cxx
+@@ -1521,8 +1521,18 @@
+ // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+ void TIA::cycle(uInt32 colorClocks)
+ {
+-  for (uInt32 i = 0; i < colorClocks; ++i)
++#ifdef SOUND_SUPPORT
++  myAudio.tick(colorClocks);
++#endif
++
++  while (colorClocks > 0)
+   {
++    if (const uInt32 done = runAhead(colorClocks); done > 0)
++    {
++      colorClocks -= done;
++      continue;
++    }
++
+     myDelayQueue.execute(
+       [this] (uInt8 address, uInt8 value) {delayedWrite(address, value);}
+     );
+@@ -1544,11 +1554,116 @@
+     if (++myHctr >= TIAConstants::H_CLOCKS)
+       nextLine();
+ 
+-  #ifdef SOUND_SUPPORT
+-    myAudio.tick();
+-  #endif
+-
+     ++myTimestamp;
++    --colorClocks;
++  }
++}
++
++// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
++uInt32 TIA::runAhead(uInt32 clocks)
++{
++  if (!myDelayQueue.empty() || myCollisionUpdateScheduled) return 0;
++
++  clocks = std::min(clocks, static_cast<uInt32>(TIAConstants::H_CLOCKS - myHctr));
++  bool drawing = false;
++
++  if (myLinesSinceChange < 2)
++  {
++    if (myMovementInProgress || myHctrDelta != 0) return 0;
++
++    if (myHstate == HState::blank)
++    {
++      // tickHblank() acts on the first clock and from the last one on.
++      if (myHctr == 0 || myHctr >= TIAConstants::H_BLANK_CLOCKS - 1) return 0;
++      clocks = std::min(clocks, static_cast<uInt32>(TIAConstants::H_BLANK_CLOCKS - 1 - myHctr));
++    }
++    else
++    {
++      // The layout detector counts every pixel.
++      if (myIsLayoutDetector && myFrameManager->isRendering()) return 0;
++      runHframe(clocks);
++      drawing = true;
++    }
++  }
++
++  myCollisionUpdateRequired = drawing;
++  myDelayQueue.skip(clocks);
++  myTimestamp += clocks;
++  myHctr = static_cast<uInt8>(myHctr + clocks);
++  if (myHctr >= TIAConstants::H_CLOCKS)
++    nextLine();
++
++  return clocks;
++}
++
++// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
++// The same as tickHframe() and updateCollision() clock by clock, but an object
++// that draws nothing is moved on in one step.
++void TIA::runHframe(uInt32 clocks)
++{
++  const bool vblank = myFrameManager->vblank();
++  const bool rendering = myFrameManager->isRendering();
++  const uInt32 y = myFrameManager->getY();
++  uInt32 x = myHctr - TIAConstants::H_BLANK_CLOCKS;
++
++  while (clocks > 0)
++  {
++    uInt32 run = clocks;
++    const bool idleM0 = myMissile0.isIdle(run), idleM1 = myMissile1.isIdle(run),
++               idleP0 = myPlayer0.isIdle(run),  idleP1 = myPlayer1.isIdle(run),
++               idleBL = myBall.isIdle(run);
++    const bool idle = idleM0 && idleM1 && idleP0 && idleP1 && idleBL;
++
++    if (!idle) run = std::min(run, 8U);
++    if (idleM0) myMissile0.skip(run);
++    if (idleM1) myMissile1.skip(run);
++    if (idleP0) myPlayer0.skip(run);
++    if (idleP1) myPlayer1.skip(run);
++    if (idleBL) myBall.skip(run);
++
++    const uInt32 end = x + run;
++    clocks -= run;
++
++    if (idle)
++    {
++      // Playfield and background only, which cannot collide. The playfield
++      // changes with every fourth clock and looks at its last one (79).
++      while (x < end)
++      {
++        const uInt32 last = std::min(end, (x | 3U) + 1) - 1;
++
++        myPlayfield.tick(x);
++        if (rendering)
++        {
++          const uInt8 color = vblank ? 0 :
++            myPlayfield.isOn() ? myPlayfield.getColor() : myBackground.getColor();
++          uInt8* pixel = myBackBuffer.data() + y * TIAConstants::H_PIXEL + x;
++
++          if (last - x == 3)
++          {
++            const uInt32 four = color * 0x01010101U;
++            memcpy(pixel, &four, 4);
++          }
++          else
++            for (uInt32 i = x; i <= last; ++i) *pixel++ = color;
++        }
++        if (last != x) myPlayfield.tick(last);
++        x = last + 1;
++      }
++    }
++    else
++      for (; x < end; ++x)
++      {
++        myPlayfield.tick(x);
++        if (!idleM0) myMissile0.tick(static_cast<uInt8>(TIAConstants::H_BLANK_CLOCKS + x));
++        if (!idleM1) myMissile1.tick(static_cast<uInt8>(TIAConstants::H_BLANK_CLOCKS + x));
++        if (!idleP0) myPlayer0.tick();
++        if (!idleP1) myPlayer1.tick();
++        if (!idleBL) myBall.tick();
++
++        if (rendering) renderPixel(x, y);
++        if (!vblank) updateCollision();
++      }
+   }
+ }
+ 
+@@ -1713,6 +1828,8 @@
+ {
+   if(myIsLayoutDetector)
+   {
++    if(!myFrameManager->isRendering()) return;  // birdOS: nobody counts colors
++
+     // y is always 0 in FrameLayoutDetector
+     for(uInt32 i = 0 ; i < TIAConstants::H_PIXEL; ++i)
+       myFrameManager->pixelColor(myBackBuffer[i]);
+--- a/src/emucore/tia/TIA.hxx
++++ b/src/emucore/tia/TIA.hxx
+@@ -673,6 +673,13 @@
+     void tickHframe();
+ 
+     /**
++     * birdOS: run up to 'clocks' color clocks in which no register write or
++     * movement is due. Returns how many it ran, 0 if this clock is not one.
++     */
++    uInt32 runAhead(uInt32 clocks);
++    void runHframe(uInt32 clocks);
++
++    /**
+      * Update the collision bitfield.
+      */
+     void updateCollision();
+--- a/src/emucore/tia/frame-manager/FrameLayoutDetector.cxx
++++ b/src/emucore/tia/frame-manager/FrameLayoutDetector.cxx
+@@ -145,19 +145,27 @@
+ }
+ 
+ // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+-FrameLayoutDetector::FrameLayoutDetector()
++FrameLayoutDetector::FrameLayoutDetector(bool countColors)
++  : myCountColors{countColors}
+ {
+   reset();
+ }
+ 
+ // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
++bool FrameLayoutDetector::isDecided(uInt32 updates) const
++{
++  return !myCountColors &&
++    std::abs(myPalFrameSum - myNtscFrameSum) > static_cast<double>(updates);
++}
++
++// - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+ void FrameLayoutDetector::onReset()
+ {
+   myState = State::waitForVsyncStart;
+   myNtscFrameSum = myPalFrameSum = 0;
+   myLinesWaitingForVsyncToStart = 0;
+   myColorCount.fill(0);
+-  myIsRendering = true;
++  myIsRendering = myCountColors;
+ }
+ 
+ // - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+--- a/src/emucore/tia/frame-manager/FrameLayoutDetector.hxx
++++ b/src/emucore/tia/frame-manager/FrameLayoutDetector.hxx
+@@ -33,7 +33,11 @@
+ {
+   public:
+ 
+-    FrameLayoutDetector();
++    /**
++      birdOS: 'countColors' is false when nothing asks for the color statistics.
++      The TIA then draws no pixels for the detector.
++    */
++    explicit FrameLayoutDetector(bool countColors = true);
+     ~FrameLayoutDetector() override = default;
+ 
+   public:
+@@ -46,6 +50,13 @@
+                                string_view name = EmptyString) const;
+ 
+     /**
++      birdOS: true if 'updates' more TIA updates cannot change detectedLayout().
++      An update ends with the frame it completes, and a frame moves the
++      difference between the two sums by 1 at most.
++    */
++    bool isDecided(uInt32 updates) const;
++
++    /**
+      * Simulate some input to pass a potential title screen.
+     */
+     static void simulateInput(M6532& riot, EventHandler& eventHandler,
+@@ -112,6 +123,8 @@
+     void finalizeFrame();
+ 
+   private:
++    const bool myCountColors{true};
++
+     /**
+      * The current state.
+      */

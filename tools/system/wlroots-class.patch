@@ -1,0 +1,17 @@
+Xwayland: stay inside the WM_CLASS value (CVE-2026-121604)
+
+WM_CLASS holds two strings. After the first one the pointer moved on but the
+length did not, so the second copy could read past the value an X11 program
+set. The line is wlroots 0.20.2's own (MIT). Drop this with a wlroots that
+has it.
+
+--- a/xwayland/xwm.c
++++ b/xwayland/xwm.c
+@@ -660,6 +660,7 @@
+ 	if (len > 0 && instance_len < len) {
+ 		surface->instance = strndup(class, instance_len);
+ 		class += instance_len + 1;
++		len -= instance_len + 1;
+ 	} else {
+ 		surface->instance = NULL;
+ 	}

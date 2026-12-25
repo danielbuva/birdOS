@@ -7,9 +7,9 @@ estimate. Linux waits before it unpacks, and the card's driver before it
 resets the controller. A read that failed restarts the unit, and the count of
 unfinished starts leads to U-Boot. A loader that waited itself leaves no
 bird,late-archive, and then nothing here waits.
-It needs boot-order.patch: nobody in Linux uses the card's clock yet, and
-unused clocks go off at late_initcall_sync. deferred_probe_settle waits for
-the card's probe before that, and the probe waits for the archive.
+Nobody in Linux uses the card's clock yet, and unused clocks go off at
+late_initcall_sync, so one step before that waits for the archive too.
+Before the restart the card is told to stop sending.
 tools/cloud/check-bird-boot.py tests it. bird-archive.c is GPL-2.0-or-later.
 
 --- a/drivers/mmc/host/Makefile
@@ -25,7 +25,7 @@ tools/cloud/check-bird-boot.py tests it. bird-archive.c is GPL-2.0-or-later.
  obj-$(CONFIG_MMC_BCM2835)	+= bcm2835.o
 --- /dev/null
 +++ b/drivers/mmc/host/bird-archive.c
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,159 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * birdOS: the early archive may still be on its way when Linux starts.
@@ -42,8 +42,10 @@ tools/cloud/check-bird-boot.py tests it. bird-archive.c is GPL-2.0-or-later.
 +#include <linux/cacheflush.h>
 +#include <linux/completion.h>
 +#include <linux/delay.h>
++#include <linux/init.h>
 +#include <linux/initrd.h>
 +#include <linux/io.h>
++#include <linux/iopoll.h>
 +#include <linux/ktime.h>
 +#include <linux/of.h>
 +#include <linux/reboot.h>
@@ -51,9 +53,18 @@ tools/cloud/check-bird-boot.py tests it. bird-archive.c is GPL-2.0-or-later.
 +
 +/* As in kernel/bird-boot/card.c, which wrote the list. */
 +#define MMC0		0x04020000
++#define GCTRL		0x00
++#define CMD		0x18
++#define ARG		0x1c
 +#define RESPONSE	0x20
 +#define RINT		0x38
++#define STATUS		0x3c
++#define DMAC		0x80
 +#define IDST		0x88
++#define GCTRL_RESETS	(BIT(2) | BIT(1))	/* its copying, its buffer */
++#define STATUS_BUSY	BIT(9)
++/* start, stop a transfer, response and its CRC: CMD12 */
++#define STOP		(BIT(31) | BIT(14) | BIT(8) | BIT(6) | 12)
 +#define RINT_DONE	(BIT(14) | BIT(2))	/* stopped by itself, and answered */
 +#define RINT_ERRORS	0xbfc2
 +#define IDST_ERRORS	(BIT(9) | BIT(5) | BIT(4) | BIT(2))
@@ -114,6 +125,24 @@ tools/cloud/check-bird-boot.py tests it. bird-archive.c is GPL-2.0-or-later.
 +	return NULL;
 +}
 +
++/*
++ * The card may be in the middle of its answer. The boot ROM's first command
++ * should end that too, but nobody has seen it do so. Nothing here waits for long.
++ */
++static void __init stop_card(void __iomem *mmc)
++{
++	u32 now;
++
++	writel(0, mmc + DMAC);
++	writel(readl(mmc + GCTRL) | GCTRL_RESETS, mmc + GCTRL);
++	readl_poll_timeout_atomic(mmc + GCTRL, now, !(now & GCTRL_RESETS), 1, 1000);
++	writel(~0u, mmc + RINT);
++	writel(0, mmc + ARG);
++	writel(STOP, mmc + CMD);
++	readl_poll_timeout_atomic(mmc + RINT, now, now & (BIT(2) | RINT_ERRORS), 1, 10000);
++	readl_poll_timeout_atomic(mmc + STATUS, now, !(now & STATUS_BUSY), 1, 250000);
++}
++
 +/* Before anything looks at the archive. */
 +void __init bird_archive_finish(void)
 +{
@@ -129,6 +158,8 @@ tools/cloud/check-bird-boot.py tests it. bird-archive.c is GPL-2.0-or-later.
 +			"the loader's count is wrong" : wait_for_it(mmc, initrd_start, bytes);
 +		if (wrong) {
 +			pr_emerg("bird-archive: %s, starting over with U-Boot\n", wrong);
++			if (mmc)
++				stop_card(mmc);
 +			emergency_restart();
 +		}
 +		iounmap(mmc);
@@ -143,6 +174,17 @@ tools/cloud/check-bird-boot.py tests it. bird-archive.c is GPL-2.0-or-later.
 +{
 +	wait_for_completion(&finished);
 +}
++
++/*
++ * Nobody in Linux has claimed the card's clock yet, and unused clocks go off
++ * right after this level. An archive that is still arriving needs it.
++ */
++static int __init bird_archive_keep_clock(void)
++{
++	bird_archive_wait();
++	return 0;
++}
++late_initcall(bird_archive_keep_clock);
 --- /dev/null
 +++ b/drivers/mmc/host/bird-archive.h
 @@ -0,0 +1,10 @@

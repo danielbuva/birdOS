@@ -56,7 +56,7 @@ pipewire = services["pipewire"]
 assert "exec /usr/bin/pipewire -c bird.conf" in pipewire, pipewire
 assert '.after = "bird-mounts bird-dev"' in pipewire, pipewire
 command = "".join(re.findall(r'"((?:[^"\\]|\\.)*)"', pipewire[pipewire.index("ARGV("):pipewire.index(".restart")]))
-assert re.search(r"/dev/null & export BIRD_CODEC_JOB=\$!; .*exec /usr/bin/pipewire", command), command
+assert re.search(r"/dev/null & h=\$!; \}; export BIRD_CODEC_JOB=\$h; .*exec /usr/bin/pipewire", command), command
 assert 'getenv("BIRD_CODEC_JOB")' in (SYSTEM / "bird-audio.c").read_text()
 assert "bird-codec" not in services
 # Applications are ready without sound.
@@ -128,5 +128,175 @@ int main(void)
     probe = Path(tmp) / "sizes"
     subprocess.run([os.environ.get("CC", "clang"), "-std=c11", "-Wall", "-Wextra", "-Werror",
                     "-fsanitize=undefined", "-fno-sanitize-recover=all", "-o", probe, source], check=True)
+    subprocess.run([probe], check=True)
+# How the sound of a game that goes on begins (bird-pipewire.patch): the driver's
+# own functions, fed
+# with the times at which Flycast handed over sound on A (Soulcalibur going on from a
+# saved position, 512 frames at 44.1 kHz each, microseconds). Today that is a
+# burst, a 116 ms hole and more breaks.
+begin = re.search(r"^#define PWIRE_QUICK_MS.*?^static void pwire_begin_shape\(.*?^\}", added, re.M | re.S)[0]
+batches = """0 128592 141867 151658 173111 180623 187725 200976 210367 215958 229414 246560 273041 288174
+304187 313283 321229 335686 347058 353122 370811 382829 388151 407872 421526 426171 436501 452164 462149 469086
+487501 497677 503103 517253 528563 533500 546666 560774 566224""".split()
+assert "spa_ringbuffer" not in begin
+with tempfile.TemporaryDirectory() as tmp:
+    source = Path(tmp) / "begin.c"
+    source.write_text("""#include <assert.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+""" + begin + """
+static const int batch[] = { """ + ", ".join(batches) + """ };
+#define BATCHES (int)(sizeof(batch) / sizeof(*batch))
+struct result { int holes, first, left, lost; float step; };
+
+static int cycle = 512, half = 1536, room = 3072;   /* of 64 ms */
+
+/* A graph cycle against size a batch at 48 kHz. gap: the time
+ * between batches once the recording ends, or from the start without it. */
+static struct result play(bool gate, bool recorded, int size, int gap, int phase, int seconds)
+{
+    struct pwire_begin b = { .on = gate };
+    struct result r = { .first = -1 };
+    int ring = 0, next = 0;
+    double due = 0;
+    bool sounding = false;
+    float last = 0;
+    for (int64_t t = phase; t < seconds * 1000000LL; t += cycle * 125 / 6) {
+        b.full = false;
+        while (due <= t) {
+            if (ring + size > room) {   /* a full ring makes the game wait */
+                b.full = true;
+                break;
+            }
+            ring += size;
+            next++;
+            due = recorded && next < BATCHES ? batch[next] : due + gap;
+        }
+        float out[512];
+        bool hold = b.on && pwire_begin_hold(&b, 48000, ring, cycle, half);
+        if (b.on && !hold)
+        {
+            uint32_t skip = pwire_begin_skip(&b, 48000, ring, half);
+            ring -= skip;
+            r.lost += skip;
+        }
+        int n = hold ? 0 : ring < cycle ? ring : cycle;
+        ring -= n;
+        for (int i = 0; i < cycle; i++)
+            out[i] = i < n ? 0.5f : 0.0f;
+        if (b.on && n && b.steady < 7200)
+            r.lost += n;
+        if (b.on && n)
+            pwire_begin_shape(&b, 48000, out, n, 1);
+        for (int i = 0; i < cycle; i++) {
+            if (out[i] != 0 && r.first < 0)
+                r.first = t / 1000 + i / 48;
+            if (sounding && out[i] == 0 && last != 0)
+                r.holes++;
+            sounding |= out[i] != 0;
+            float step = out[i] > last ? out[i] - last : last - out[i];
+            r.step = step > r.step ? step : r.step;
+            last = out[i];
+        }
+    }
+    r.left = ring;
+    return r;
+}
+
+int main(void)
+{
+    int most[5] = { 0 };
+    for (int phase = 0; phase < 10667; phase += 97) {
+        struct result old = play(false, true, 557, 11610, phase, 3), now = play(true, true, 557, 11610, phase, 3);
+        assert(old.holes >= 2 && old.step == 0.5f);
+        assert(!now.holes && now.step < 0.001f);
+        assert(now.first >= 250 && now.first <= 700);
+        /* No more is waiting in play than the half, a picture and a batch. */
+        assert(now.left <= 1536 + 800 + 557);
+        /* A game that keeps up loses nothing and starts with its second picture.
+         * Batch and gap: Flycast, a Game Boy, 60 Hz, 50 Hz, 30 Hz. */
+        static const int light[][2] = { { 557, 11604 }, { 803, 16729 }, { 800, 16666 }, { 960, 20000 }, { 1602, 33375 } };
+        for (int i = 0; i < 5; i++) {
+            old = play(false, false, light[i][0], light[i][1], phase, 3);
+            now = play(true, false, light[i][0], light[i][1], phase, 3);
+            assert(!now.lost && now.step < 0.001f + 0.5f * (now.holes > 0));
+            assert(now.holes <= old.holes);
+            int later = now.first - old.first;
+            assert(later >= 0 && later <= (i == 0 ? 33 : i == 4 ? 44 : 23));
+            most[i] = later > most[i] ? later : most[i];
+        }
+        /* One that never keeps up is heard after the limit. */
+        struct result slow = play(true, false, 557, 23220, phase, 3);
+        assert(slow.first >= 0 && slow.first <= 1050);
+    }
+    /* A batch that finds no room must not wait for the limit. */
+    struct pwire_begin b = { .on = true, .behind = true };
+    assert(pwire_begin_hold(&b, 48000, 1500, 512, 1536));
+    b.full = true;
+    assert(!pwire_begin_hold(&b, 48000, 1500, 512, 1536));
+    struct result now = play(true, true, 557, 11610, 0, 3);
+    /* 48 ms, for light systems: a game that keeps up loses nothing there either. */
+    cycle = 256, half = 1152, room = 2688;
+    for (int phase = 0; phase < 5333; phase += 97) {
+        static const int light[][2] = { { 803, 16742 }, { 799, 16639 }, { 800, 16666 }, { 960, 20000 } };
+        for (int i = 0; i < 4; i++) {
+            struct result low = play(true, false, light[i][0], light[i][1], phase, 3);
+            assert(!low.lost && !low.holes && low.step < 0.001f && low.left <= 1152 + 800 + 960);
+        }
+    }
+    cycle = 512, half = 1536, room = 3072;
+    printf("sound begins %d ms after the first batch when Flycast goes on\\n", now.first);
+    printf("one that keeps up begins at most %d, %d, %d, %d, %d ms later than without\\n",
+           most[0], most[1], most[2], most[3], most[4]);
+    return 0;
+}
+""")
+    probe = Path(tmp) / "begin"
+    subprocess.run([os.environ.get("CC", "clang"), "-std=c11", "-Wall", "-Wextra", "-Werror",
+                    "-fsanitize=undefined,address", "-fno-sanitize-recover=all", "-o", probe, source], check=True)
+    subprocess.run([probe], check=True)
+# Only a game that goes on asks for this.
+assert re.findall(r"begin\.on\s*=\s*true", added) == ["begin.on     = true"]
+resume = (SYSTEM / "bird-resume.h").read_text()
+assert 'Resume applied.\\n");\n#ifdef HAVE_PIPEWIRE\n      pwire_resumed = true;' in resume
+# Buffers below 64 ms are for the handheld's own outputs only.
+settle = re.search(r"^static void pwire_settle\(.*?^\}", added, re.M | re.S)[0]
+with tempfile.TemporaryDirectory() as tmp:
+    source = Path(tmp) / "settle.c"
+    source.write_text("""#include <assert.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <string.h>
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
+struct string_list { struct { const char *data; } elems[2]; size_t size; };
+typedef struct { struct string_list *devicelist; } core;
+typedef struct { core *pw; unsigned latency; bool settled; } pipewire_audio_t;
+""" + settle + """
+static unsigned with(const char *second, unsigned latency)
+{
+    struct string_list list = { { { "alsa_output.platform-5096000.codec" }, { second } }, second ? 2 : 1 };
+    core pw = { &list };
+    pipewire_audio_t audio = { &pw, latency, false };
+    pwire_settle(&audio);
+    list.elems[0].data = "bluez_output.later";   /* a new connection keeps the size */
+    pwire_settle(&audio);
+    return audio.latency;
+}
+int main(void)
+{
+    assert(with(NULL, 48) == 48 && with(NULL, 64) == 64 && with("alsa_output.platform-hdmi", 48) == 48);
+    assert(with("bluez_output.00_11", 48) == 64 && with("alsa_output.usb-Headset", 48) == 64);
+    assert(with("bluez_output.00_11", 80) == 80);
+    core none = { NULL };
+    pipewire_audio_t audio = { &none, 48, false };
+    pwire_settle(&audio);
+    assert(audio.latency == 48);
+    return 0;
+}
+""")
+    probe = Path(tmp) / "settle"
+    subprocess.run([os.environ.get("CC", "clang"), "-std=c11", "-Wall", "-Wextra", "-Werror", "-o", probe, source], check=True)
     subprocess.run([probe], check=True)
 print("PASS bird-audio")

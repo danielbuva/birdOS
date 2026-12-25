@@ -75,7 +75,7 @@ struct impl {
     char chosen[2][256];            /* default.audio.{sink,source} */
     float level;                    /* linear volume of every ACP route */
 
-    char hdmi_status[256];          /* the connector's status attribute */
+    char hdmi_status[256];          /* whether a TV takes sound */
     struct spa_source *hdmi;        /* kernel uevents, once an HDMI output exists */
     bool tv, tv_arrived;
 };
@@ -742,7 +742,7 @@ static void headset_add(struct impl *impl, struct pw_impl_device *device)
 /* ---- HDMI ---- */
 
 /* The kernel announces a connector change on the drm device. Nothing here
- * runs on the panel tree: the watch starts with the first HDMI output, and
+ * runs before the first TV: the watch starts with the HDMI output it brings, and
  * the socket wakes the daemon only for kernel device events. */
 static bool tv_attached(struct impl *impl)
 {
@@ -774,7 +774,8 @@ static void hdmi_event(void *data, int fd, uint32_t mask)
     /* A message from anyone only makes us read the connector again. */
     while ((n = recv(fd, buffer, sizeof(buffer), MSG_DONTWAIT)) > 0)
         drm |= bird_uevent_drm(buffer, (size_t)n);
-    if (drm)
+    /* ENOBUFS: more came than the socket holds, and ours may be among the lost. */
+    if (drm || (n < 0 && errno == ENOBUFS))
         tv_check(impl);
 }
 
@@ -1133,9 +1134,10 @@ static void place_stream(struct node *stream)
         drop_links(stream);
         stream->failures++;
     }
-    if (stream->failures > LINK_RETRIES)
-        return;
     struct node *target = choose_target(stream);
+    /* Given up on this output, not on the next one. */
+    if (target == stream->target && stream->failures > LINK_RETRIES)
+        return;
     if (target != stream->target) {
         /* A stream that must not move keeps its first output while it lives. */
         if (stream->target && !stream->wanted[0] && flag(stream, PW_KEY_NODE_DONT_RECONNECT))

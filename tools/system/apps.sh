@@ -43,6 +43,9 @@ apps_prepare_frontend_inputs() {
     tar -xOf "$inputs/patches.tgz" --wildcards \
         '*/projects/ROCKNIX/packages/rocknix/sources/scripts/setsettings.sh' >setsettings.sh
 }
+# A game's sound falls to silence and rises again instead of breaking off (docs/AUDIO_SESSION.md, "Clicks at a
+# game's edges"). Off until a build with it has been heard on C and leaving a game was timed.
+soft_edge=0
 # The caller has changed into the extracted RetroArch directory.
 apps_patch_frontend() {
     local recipe=$1 contract=$2 patch
@@ -64,14 +67,39 @@ apps_patch_frontend() {
     recipe_git_apply "$recipe/bird-load-box.patch"
     recipe_git_apply "$recipe/bird-refresh.patch"
     recipe_git_apply "$recipe/bird-pipewire.patch"
+    recipe_git_apply "$recipe/bird-sound-gate.patch"
     recipe_git_apply "$recipe/bird-pace.patch"
     recipe_git_apply "$recipe/bird-exact.patch"
     recipe_git_apply "$recipe/bird-input.patch"
     recipe_git_apply "$recipe/bird-repeat.patch"
+    recipe_git_apply "$recipe/bird-leave.patch"
+    recipe_git_apply "$recipe/bird-arrive.patch"
+    recipe_git_apply "$recipe/bird-lean.patch"
+    recipe_git_apply "$recipe/bird-order.patch"
     recipe_git_apply "$cheevos/emulator/retroarch.patch"
+    # A frame and a screen effect on a display plane (docs/PICTURE_FRAMES.md).
+    recipe_git_apply "$recipe/bird-frame.patch"
+    # The performance display on a plane of its own (docs/PERFORMANCE_DISPLAY.md).
+    recipe_git_apply "$recipe/bird-stats.patch"
+    # Last time and Keep this song (docs/LAST_TIME.md, docs/KEEP_SONG.md).
+    recipe_git_apply "$recipe/bird-song.patch"
+    # The in-game menu, on the highest plane while it is open (docs/GAME_MENU.md).
+    recipe_git_apply "$recipe/bird-menu.patch"
+    # Zoom in a game, after the frame's plane and the menu (docs/ZOOM.md).
+    recipe_git_apply "$recipe/bird-zoom.patch"
+    # Commands only from this handheld (docs/NETPLAY.md#who-can-reach-it).
+    recipe_git_apply "$recipe/bird-local.patch"
+    # A closing arcade game's state is copied beside the closing (docs/RETURN_PATH.md).
+    recipe_git_apply "$recipe/bird-early.patch"
+    # Only the core options somebody chose are written down (docs/GAMING_STACK.md#core-options-on-a-card).
+    recipe_git_apply "$recipe/bird-options.patch"
+    if (( soft_edge )); then recipe_git_apply "$recipe/sound-soft-edge.patch"; fi
+    cp "$recipe/bird-menu.h" "$recipe/bird-menu-plane.h" "$recipe/bird-zoom.h" .
+    cp "${GAME_MENU:-$recipe/../../apps/game-menu}/game-menu.h" bird-game-menu.h
     cp "$cheevos/emulator/bird-cheevos.h" .
     cp "$cheevos/store.h" bird-cheevos-store.h
-    cp "$recipe/bird-session.h" "$recipe/bird-resume.h" "$recipe/bird-save.h" "$recipe/bird-close.h" "$recipe/bird-pair.h" "$recipe/bird-handover.h" "$recipe/bird-pace.h" "$recipe/bird-input.h" .
+    cp "$recipe/bird-session.h" "$recipe/bird-resume.h" "$recipe/bird-save.h" "$recipe/bird-close.h" "$recipe/bird-pair.h" "$recipe/bird-handover.h" "$recipe/bird-pace.h" "$recipe/bird-input.h" "$recipe/bird-arrive.h" "$recipe/bird-udev.h" "$recipe/bird-frame.h" "$recipe/bird-plane-find.h" "$recipe/bird-stats.h" "$recipe/bird-stats-choice.h" "$recipe/bird-recap.h" "$recipe/bird-song.h" "$recipe/bird-picture.h" "$recipe/start-order.awk" "$recipe/retroarch-start.txt" .
+    cp "${BIRD_LABEL:-$recipe/../../launcher/bird-label.h}" bird-label.h
     python3 -B "$recipe/h700-pad.py" "../retroarch-joypads/gamepads/H700 Gamepad.cfg" ../setsettings.sh \
         "$contract/bird-device-contract.h" >tasks/bird_h700.h
 }
@@ -140,24 +168,17 @@ kiosk() (
     xdg=$sdk/usr/share/wayland-protocols/stable/xdg-shell/xdg-shell.xml
     wayland-scanner server-header "$xdg" xdg-shell-protocol.h
     wayland-scanner client-header "$xdg" xdg-shell-client-protocol.h
-    libs=(wlroots-0.19 wayland-server xkbcommon)
+    libs=(wlroots-0.19 wayland-server xkbcommon libinput libdrm)
     flags=$(pkg-config --cflags --libs "${libs[@]}")
     # Keep the launcher's freestanding objects separate from the kiosk.
     "$cc" --sysroot="$sdk" -mcpu=cortex-a53 -O2 -std=c11 -ffunction-sections -fdata-sections \
-        -Wall -Wextra -Werror -I. /bird/bird-kiosk.c $flags \
+        -Wall -Wextra -Werror -I. -I"${GAME_MENU:-/project/apps/game-menu}" -I/recipe /bird/bird-kiosk.c $flags \
         -Wl,-z,now,-z,relro,--gc-sections,--as-needed -o "$dest/usr/bin/bird-kiosk"
 )
 frontend() (
     # GCC 14.4 needs more than the Docker default stack in cunrolli.
     ulimit -s 65536
     export CC=$cc CXX=$cxx CFLAGS="--sysroot=$sdk -mcpu=cortex-a53 -O2 -DUDEV_TOUCH_SUPPORT" LDFLAGS="--sysroot=$sdk"
-    # Trial: RetroArch's vector sound code, 19,000 to 23,000 fewer instructions a
-    # frame (docs/FRAME_LATENCY.md). The define alone picks it for 64-bit.
-    # --enable-neon would add 32-bit compiler flags. Off until B20 has run on B.
-    vector_sound=0
-    if [ "$vector_sound" = 1 ]; then
-        CFLAGS+=" -D__ARM_NEON__"
-    fi
     export CXXFLAGS="$CFLAGS" PKG_CONFIG=$host/bin/pkg-config PKG_CONF_PATH=$host/bin/pkg-config
     export PKG_CONFIG_SYSROOT_DIR=$sdk PKG_CONFIG_LIBDIR=$sdk/usr/lib/pkgconfig:$sdk/usr/share/pkgconfig
     apps_prepare_frontend_inputs /inputs

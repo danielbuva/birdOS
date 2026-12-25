@@ -11,6 +11,7 @@
 #include <string.h>
 #include <sys/syscall.h>
 #include <sys/types.h>
+#include <time.h>
 #include <unistd.h>
 
 static int seen, quitting, syncing_battery;
@@ -34,7 +35,16 @@ static void step(const char *name, const char *path)
       close(fd);
    }
    if (stop && n == atoi(stop))
-      kill(getpid(), SIGKILL);
+      kill(getpid(), getenv("CHECK_TERM") ? SIGTERM : SIGKILL);
+   /* Stay in this step long enough for the test to ask for another exit. */
+   if (log && (stop = getenv("CHECK_PAUSE")) && n == atoi(stop))
+   {
+      struct timespec left = { 1, 0 };
+      snprintf(line, sizeof(line), "%s.paused", log);
+      if ((fd = real_open(line, O_WRONLY | O_CREAT, 0600)) >= 0)
+         close(fd);
+      while (nanosleep(&left, &left) && errno == EINTR) { }
+   }
 }
 
 static void step_fd(const char *name, int fd)
@@ -159,6 +169,14 @@ int rename(const char *from, const char *to)
    if (getenv("CHECK_BATTERY_SYNC") && (strstr(to, "/Pair.srm") || strstr(to, "/Pair.state.auto")))
       __atomic_store_n(&syncing_battery, strstr(to, "/Pair.srm") != NULL, __ATOMIC_RELAXED);
    return real(from, to);
+}
+
+int linkat(int from_dir, const char *from, int to_dir, const char *to, int flags)
+{
+   typedef int (*call)(int, const char*, int, const char*, int);
+   NEXT(call, "linkat");
+   step("linkat", to);
+   return real(from_dir, from, to_dir, to, flags);
 }
 
 int unlink(const char *path)

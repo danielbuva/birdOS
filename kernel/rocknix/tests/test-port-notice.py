@@ -55,9 +55,10 @@ with tempfile.TemporaryDirectory() as tmp:
     assert said(needs)
 
     for word, part in (("replaced PortMaster-old2\n", "ROMS/Ports/PortMaster-old2"), ("kept\n", "changed nothing"),
-                       ("failed\n", "free space")):
+                       ("failed\n", "free space"), ("unready\n", "switch the handheld off and on")):
         notice.write_text(word)
         assert part in said("")[1]
+        assert said("")[0] == ("GAMES" if word == "unready\n" else "PORTS")
     notice.write_text("unknown\n")
     assert said("") is None
 

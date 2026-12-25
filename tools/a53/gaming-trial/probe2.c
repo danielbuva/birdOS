@@ -14,7 +14,7 @@
 #include <unistd.h>
 
 struct point { uint64_t ns; uint32_t arg; char kind; };
-static struct point points[32768];
+static struct point points[65536];
 static _Atomic unsigned used;
 static int output = -1;
 static pid_t owner;
@@ -75,8 +75,35 @@ int drmModePageFlip(int fd, uint32_t crtc, uint32_t fb, uint32_t flags, void *co
     return rc;
 }
 
+/* A flip's own time, from the kernel's event ('V', its number the refresh count). The
+ * program may read the event much later: with a spare picture, not before its next
+ * one ('D'). */
+struct context {    /* drmEventContext up to version 2 */
+    int version;
+    void (*vblank)(int, unsigned, unsigned, unsigned, void *);
+    void (*flipped)(int, unsigned, unsigned, unsigned, void *);
+};
+static void (*flipped)(int, unsigned, unsigned, unsigned, void *);
+
+static void on_flip(int fd, unsigned frame, unsigned sec, unsigned usec, void *data)
+{
+    struct timespec up, mono;
+    unsigned i = atomic_fetch_add_explicit(&used, 1, memory_order_relaxed);
+    clock_gettime(CLOCK_BOOTTIME, &up);    /* the marks' clock; events have the monotonic one */
+    clock_gettime(CLOCK_MONOTONIC, &mono);
+    if (i < sizeof(points) / sizeof(*points))
+        points[i] = (struct point){1000000000ULL * sec + 1000ULL * usec + 1000000000LL * (up.tv_sec - mono.tv_sec)
+                                   + (up.tv_nsec - mono.tv_nsec), frame, 'V'};
+    flipped(fd, frame, sec, usec, data);
+}
+
 int drmHandleEvent(int fd, void *context)
 {
+    struct context *c = context;
+    if (c->version >= 2 && c->flipped && c->flipped != on_flip) {
+        flipped = c->flipped;
+        c->flipped = on_flip;
+    }
     int rc = handle(fd, context);
     mark(rc ? 'E' : 'D');
     return rc;

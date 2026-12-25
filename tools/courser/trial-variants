@@ -1,0 +1,2 @@
+# Every press cuts straight to its end, no glide.
+cuts -DCOURSER_GLIDE_MS=0U

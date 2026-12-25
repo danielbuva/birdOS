@@ -1,0 +1,2 @@
+5b9b92888c693746  docs/KERNEL_SPLIT.md:The changed design
+0c436806040f1a0b  tools/system/kernel-split.patch

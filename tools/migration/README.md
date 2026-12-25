@@ -1,5 +1,8 @@
 # Desktop migration utility (experimental)
 
+**Replaced by the [converter](../../docs/CONVERTER.md)**, which works without Linux tools. This prototype stays until
+what only it knows has moved there. Don't add to it.
+
 The goal is a reversible, mostly automatic migration between H700 firmware
 families, eventually including installation. This initial desktop prototype
 works on **disposable card-directory projections and simulated regular-file

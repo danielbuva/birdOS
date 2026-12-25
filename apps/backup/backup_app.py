@@ -71,20 +71,43 @@ class Backup(App):
             spare.unmount(self.top)
             self.top = None
 
+    # -- everybody who shares the handheld, each in a folder of their own
+    def people(self):
+        import sync_people
+        from sync_spare import write_on_card
+        return sync_people.people(sync_screen.DATA, write_on_card)
+
     # -- a run
-    def records(self):
-        return self.home/"cards"/self.state.get("card", "none")
+    def records(self, person=None):
+        place = self.home/"cards"/self.state.get("card", "none")
+        return place/"players"/person.key if person and person.folder else place
+
+    def before(self, note):
+        self.backups = []
 
     def sync_of(self, card):
+        import sync_people
         import sync_spare as spare
-        self.backup = spare.Backup(card, spare.Spare(self.top), self.records())
-        return self.backup
+        if card.person and card.person.folder:
+            sync_people.note_person(self.top/"birdOS/players", card.person, spare.write_on_card)
+        self.backups.append(spare.Backup(card, spare.Spare(self.top, card.person), self.records(card.person)))
+        return self.backups[-1]
 
     def after(self, note):
+        """Everyone's states, after everyone's saves."""
+        import sync_people
         import sync_spare as spare
-        self.backup.store.close()
-        _, left = spare.back_up_states(sync_screen.DATA, self.top, note, self.titles)
-        return f"The card is full. {left} save states were not copied. All saves came first." if left else None
+        for backup in self.backups:
+            backup.store.close()
+        left = sum(spare.back_up_states(sync_screen.DATA, self.top, note, self.titles, b.card.person)[1] for b in self.backups)
+        if left:
+            return f"The card is full. {left} save states were not copied. All saves came first."
+        if self.titles is None and not self.state.get("last"):
+            others = sync_people.strangers(self.top/"birdOS/players", self.people())
+            if others:
+                return ", ".join(p.name for p, _ in others[:3]) + (" and others" if others[3:] else "") + \
+                    " can come back from this card too. Pick BRING BACK A PLAYER."
+        return None
 
     def sync(self, titles=None):
         try:
@@ -101,19 +124,63 @@ class Backup(App):
         try:
             self.settled()
             self.online()
-            names = self.work(lambda note: spare.missing_states(sync_screen.DATA, self.top))
-            if not names:
+            missing = self.work(lambda note: [(p, spare.missing_states(sync_screen.DATA, self.top, p)) for p in self.people()])
+            count = sum(len(names) for _, names in missing)
+            if not count:
                 self.screen.message("SAVE STATES", "Every save state on the card is here too.")
-            elif self.screen.confirm("SAVE STATES", f"{len(names)} on the card are not on this handheld, also those you deleted. "
+            elif self.screen.confirm("SAVE STATES", f"{count} on the card are not on this handheld, also those you deleted. "
                                      "None here is replaced.", "BRING BACK", "NO"):
-                done = self.work(lambda note: spare.bring_states(sync_screen.DATA, self.top, names, note))
+                done = self.work(lambda note: sum(spare.bring_states(sync_screen.DATA, self.top, names, note, p)
+                                                  for p, names in missing))
                 self.screen.message("SAVE STATES", f"{done} brought back.")
+        finally:
+            self.offline()
+
+    def bring_person(self):
+        """Somebody from another birdOS card, with their saves and states."""
+        import sync_people
+        import sync_spare as spare
+        data = sync_screen.DATA
+        try:
+            self.settled()
+            self.online()
+            others = self.work(lambda note: sync_people.strangers(self.top/"birdOS/players", self.people()))
+            if not others:
+                self.screen.message("PLAYERS", "Everyone on this card is on this handheld too.")
+                return
+            got = self.screen.list("WHO COMES BACK?", [(p.name, sync_screen.day(when)) for p, when in others], 0,
+                                   "A BRING BACK   B BACK")
+            if not got or got[0] != "row":
+                return
+            person = others[got[1]][0]
+            if why := sync_people.room_for(data, person):
+                raise Trouble(why)
+            if not self.screen.confirm(person.name, "They get a place of their own on this handheld, with their saves and "
+                                       "save states. Nobody else's change.", "BRING BACK", "NO"):
+                return
+
+            def job(note):
+                self.before(note)
+                here = sync_people.bring(data, person, spare.write_on_card)
+                result = self.sync_of(self.card(here)).run(None, lambda action, n=0, all=0, name="":
+                                                           note("Bringing back saves", max(0, n - 1), all))
+                self.backups[0].store.close()
+                names = spare.missing_states(data, self.top, here)
+                return (len(result.fetched), spare.bring_states(data, self.top, names, note, here),
+                        len(result.failed) + len(result.asked))
+            try:
+                saves, states, left = self.work(job)
+            except Stopped:
+                self.work(self.finish)
+                raise
+            self.screen.message(person.name, f"{saves} saves and {states} save states are here."
+                                + (f" {left} need a look: pick BACK UP NOW." if left else ""))
         finally:
             self.offline()
 
     def rows(self):
         rows = super().rows()
-        return rows[:3] + [("BRING BACK SAVE STATES", "", self.bring)] + rows[3:]
+        return rows[:3] + [("BRING BACK SAVE STATES", "", self.bring), ("BRING BACK A PLAYER", "", self.bring_person)] + rows[3:]
 
     def worth(self, card, title):
         """The state changes with every game, and no Wi-Fi has to come on."""

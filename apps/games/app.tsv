@@ -1,0 +1,12 @@
+birdapp	1
+id	games
+number	1
+version	1.0
+name	Free Games
+about	Download free games that their authors share
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/games
+row	manage.content	FREE GAMES
+needs	wifi
+library

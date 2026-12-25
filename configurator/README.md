@@ -1,11 +1,9 @@
 # birdOS release configurator
 
-The [configurator](../site/index.html) has three independent drafts:
-**New card**, **Add to my card** and **Source plan**. No choice writes
-to a device. A settings file, same-origin checksum or ZIP is **not** a
-signed installer. The [public page](https://danielbuva.github.io/birdOS/)
-can differ from this checkout. See the separate private build and
-[offline update contract](../docs/OFFLINE_UPDATE.md).
+The [site](../site/index.html) is where a person puts their own birdOS together. No choice
+writes to a device, and a same-origin checksum is **not** a signed installer. The
+[public page](https://danielbuva.github.io/birdOS/) can differ from this checkout. See the
+separate private build and [offline update contract](../docs/OFFLINE_UPDATE.md).
 
 For switching from another CFW, the experimental [desktop migration utility](../tools/migration/README.md) separately inventories and verifies user data before a simulated restore. It does not write real media or authenticate production releases.
 
@@ -14,6 +12,48 @@ per-unit variation out of the picker. The [loader](../kernel/uboot-fast/README.m
 detects RAM at every start. SD card power-up and identity checks
 remain live even with the [SD-only slot candidate](../kernel/rocknix/trim/README.md#sd-only-boot-slot-experiment).
 
+## The page as one visit
+
+One HTML file. A long page to scroll (`#flow`): the handheld and its looks, what it plays, a little more (apps, home screen,
+language), the build, bring your games, restart it, what's next. Short texts are one tap away (`#read`): what it does,
+systems, moving, licenses, roadmap, help and its questions. The address after `#` says which place. All of it comes from
+`catalog.json`, `apps.json` and `menu-data.json`.
+
+How do I update? lists what somebody who copies files needs: the update file and a file for each theme on the card.
+With the optional `build` number beside `download.release`, each one is a link.
+
+| File in `site/` | What it does |
+| --- | --- |
+| `app.js` | The page: draws every part, makes the card, knows the addresses |
+| `build.js` | What a person chose, as a text and a link |
+| `screen.js` | The handheld's screen: the menu, a look that runs, or its clip |
+| `menu.js` | Draws the original menu by the launcher's rules |
+| `live.js` | Which looks run here, their licenses and source |
+| `launcher.woff` | The handheld's letters as a font, made by `make-font.py` |
+
+    python3 -B tools/look-web/build.py LOOKS        # the looks that run on the page: clang, wasm-ld, Pillow, a minute
+    python3 -B site/publish.py OUT --looks LOOKS    # the whole site as plain files in OUT
+    python3 -m http.server -d OUT                   # look at it
+
+Without `--looks`, or for a look that isn't in it, the page plays its clip. The page links the checked out commit as the
+source of the running looks, so what goes online has to be committed and pushed.
+
+Nothing in `site/` is served as it lies there: [pages.yml](../.github/workflows/pages.yml) checks the catalog, fetches a
+release's files if there is one, builds the looks, runs `publish.py` and puts only its folder online. A new page file goes
+into its `PAGE` list. It also runs when `launcher/`, `apps/` or `tools/look*` change on `main`, since a look's screen may
+have changed with them. A look that can't be built stops it, and the page that is online stays.
+What the page says that isn't true yet is in [CLAIMS](../site/CLAIMS.md). Read it before the download goes up.
+
+- **Choices** live in one short text, `#p=standard&add=...`, in the browser and in every shared link.
+- **Every choice works at once** and moves nothing. No message lies over the page, and there is no Undo.
+- **Somebody's link** shows their build and leaves one's own alone until Make it mine or the first change.
+- **Old addresses** still work: `OLD` in `app.js`.
+- **Addresses other tools read** keep their place and form: `catalog.json` and `card/` (the [converter](../docs/CONVERTER.md)),
+  `update/newest` and `update/languages` (the handheld).
+
+`test_configurator.py` checks the published files and `test_chooser.py` uses them in a browser; it needs
+`PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` where Playwright's own browser is missing.
+
 ## What the public page shows
 
 The `offer` block in `options.json` decides it. The rest of the catalog
@@ -21,43 +61,47 @@ stays complete, so switching something on is one line there.
 
 | Field | Meaning |
 | --- | --- |
-| `download` | `null` until dani says go: the page says the version isn't out and offers no files. Then `release`, the build name, and `sha256` of that release's `card.json` |
+| `download` | `null` until dani says go: the page says it is coming soon and offers no files. Then `release`, the build name, and `sha256` of that release's `card.json` |
 | `choices` | The parts a card can leave out, one per packed row of [alpha-parts.py](../tools/system/alpha-parts.py), with the older options each covers |
-| `parts` | `zip`, the older ZIP of packs, and `add`, `source`, `background` and `styles`, which need it. Those are off. `menu`, the [tiles and rows](#home-tiles-and-menu-rows), is on |
-| `hidden` | Option and the reason. It leaves the list, the presets, old links and opened files |
-| `tried` | Options tried on a console with birdOS's own build. The rest show as untested |
+| `parts` | `menu`, the [tiles and languages](#home-tiles-and-menu-rows), is on. `background` publishes the files of the [menu background](#menu-background-theme-schema-1). The page has no place for it, nor for `zip`, `add` and `source`, which are off, and it doesn't read `apps`: it shows every app and look |
+| `hidden` | Option and the reason. It leaves the list, the presets and old links |
+| `looks` | For each other menu look (a package with `menu`): `picture` and `clip` (360x240, a few seconds, no sound; `clip` may be empty) in `site/looks/`, `about` in the words of someone using it, `like` (what it reminds of, or empty), `moves` (does it move with no button pressed, `null` until known) `kind` (its group on the page: lists, tiles, cards, tech, places or friends), `tags` (the page's filters: dark, light, calm, colourful, big for large words or pictures, old for one like an old console or computer), `words` (more words search should find it by), `off` (true takes the look out of the gallery, for art that may change; move its files from `site/looks/` to `configurator/held/`, which is not published; to put it back, move them again and drop `off`), `easy` (true for a look made for poor eyes), `ages` (such as `"5 to 7"`) and `measured`, which is `null` until A has timed it, then `menu`, `ready`, `battery` and `memory` as words (the page doesn't show them now). One entry adds a look to the gallery; `python3 configurator/build-catalog.py` after |
+| `tried` | Options tried on a console with birdOS's own build. The page names the rest as waiting for their first player |
+| `later` | Rows (`apps`, `themes`, `tongues`, `menu-layout`) the handheld can really change after the card is written. The page doesn't use it now |
 
-With `zip` off, the page offers only what a card can really leave out. Every
-other working system is listed under "On every card". Presets that come out the same show
+The page offers only what a card can really leave out. Small emulators are on every card (`emulators` in the catalog):
+under Custom they are quiet ticked names with nothing to press, eight of the best known in sight and the rest behind
+one "+44", and a screen reader hears "included". No sentence says it. Every other working system is in every build and listed under Systems. Presets that come out the same show
 once. Old links still work: a system inside a part selects that part.
 
-**Download** fetches `card/card.json`, checks it against `download.sha256`, then
+**Make my card** fetches `card/card.json`, checks it against `download.sha256`, then
 joins the parts with [compose.js](../site/compose.js) and saves one `.img.gz`. To put a
 version online, cut the finished image with
 [card_parts.py](../kernel/rocknix/provision/card_parts.py), attach the files to the
 release named after the build, and set `download`. The workflow copies them to the
 site and `check-card.py` refuses a missing, changed or oversized file.
 
-Under the choices, "How installing works" gives the four steps of
-[INSTALL.md](../docs/INSTALL.md), and on a phone it says that writing a card needs a
-computer. Change both together. A download shows its progress, asks before the page is
+"Put it on a card" gives the four steps of
+[INSTALL.md](../docs/INSTALL.md). Change both together. On a phone the first button sends the build to
+the computer. Making the card shows its progress, asks before the page is
 closed, and tries a part again after a dropped connection or a server error.
 
-Apps in the image ([APPS](../docs/APPS.md)) are listed while `parts.apps` is on. A
-package with a `menu` line is a theme and gets a section of its own. It goes onto the
-card the same way, and the person picks it on the handheld.
+Apps come from `apps/*/app.tsv` ([APPS](../docs/APPS.md)), and from the card's own list once there is one. A
+package with a `menu` line is a look and shows under Looks. One the card hasn't got yet is said and left out of the file.
+
+Each app on [the store's first list](../tools/apps/list.tsv) has a picture of its real screen, 720x480, in
+`configurator/held/apps/ID.png`. `publish.py` puts it online as `apps/ID.png`.
 
 Unhide an option only when it changes what ends up on the card. The
-release page workflow leaves out the files of parts that are off. The
+publisher leaves out the files of parts that are off. The
 page never reads GitHub's latest release, so publishing one announces nothing.
 
 ## Home tiles and menu rows
 
 `build-catalog.py` copies the roots and rows of [menu.tsv](../launcher/menu.tsv) into the
-catalog, so a new row appears here by itself. The page sets the nine tiles and leaves out
-rows, which end up in `Bird/state/home-tiles` and `Bird/choices.txt` of the card image
-([what they mean](../docs/MENU.md#tiles)). The link and `bird-config.json` (`tiles`, `hide`)
-carry them too. The older ZIP only has them in that file.
+catalog, so a new row appears here by itself. The page sets the nine tiles. It has no list to leave out
+rows, but a link with `hide` still does, and "What's in it" can bring them back. Both end up in `Bird/state/home-tiles` and `Bird/choices.txt` of the card image
+([what they mean](../docs/MENU.md#tiles)). The link carries them (`tiles`, `hide`).
 
 - Manage and Quit keep a tile. Updates and Shutdown, and the pages above them, can't be hidden.
 - A row of a part in `hidden`, such as Wi-Fi, isn't listed.
@@ -86,29 +130,28 @@ must leave user data intact. Label unverified support accurately.
 | `pack-sizes.tsv` | Measured uncompressed sizes; regenerate with `--measure <SYSTEM output-inventory.tsv>` |
 | `pack-downloads.tsv` | Measured pack downloads and additional first-use storage |
 | `build-packs.py` | Builds `*.birdpack` files and `packs-manifest.json` from an unpacked SYSTEM tree |
-| `../site/plans.js` | Boundaries between old card settings and source recipes |
-| `selection-vectors.json` | Shared browser and source-checker acceptance cases |
-| `test_configurator.py` | Catalog, route parity, parser, download and pack build checks |
-| `test_chooser.py` | Offline Chromium interaction, ZIP and browser-to-source checks |
+| `../site/publish.py` | Writes the public site to a folder |
+| `../site/plans.js` | What of the catalog is offered, and the rules for old card settings and source recipes |
+| `selection-vectors.json` | Shared `plans.js` and source-checker acceptance cases |
+| `test_configurator.py` | Catalog, route parity, parser, published files and pack build checks |
+| `test_chooser.py` | The published site in an offline Chromium: every place, old links, a look that runs, and the bytes of a card made from choices |
+| `test_selection.py` | Source plans through the real checker, pack builder and assembly |
 
 Regenerate after changing options, the dispatcher or the language recipe:
 
     python3 configurator/build-catalog.py
     python3 configurator/test_configurator.py
     python3 configurator/test_chooser.py
+    python3 configurator/test_selection.py
 
-The last check uses Python Playwright with Chromium. Set
-`PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` for a separate headless shell.
-The harness intercepts all requests, uses repository files and synthetic
-pack fixtures, and needs no server. The SquashFS round trip also needs
-`mksquashfs` and `unsquashfs`. Missing browser coverage is a skip, not a pass.
+`test_chooser.py` uses Python Playwright with Chromium. It intercepts all requests,
+serves the published files and a made-up release, and needs no server. It builds one running look and skips
+that part without clang and `wasm-ld`. The SquashFS
+round trip needs `mksquashfs` and `unsquashfs`. Missing browser coverage is a skip, not a pass.
 
 ## Source plans
 
-**Save source plan** writes `bird-selection.json`. Open it again in the
-same mode, switch profiles or change features and compare with the
-imported choices. The link reproduces the chosen profile and options.
-Use the file, not the URL, at the private builder boundary:
+`bird-selection.json` is written by hand. The page before 2026-12-25 could save one. The present page can't.
 
     tools/system/build.sh check-selection bird-selection.json
 
@@ -132,7 +175,7 @@ It can narrow eligible signed updates, never authorize a payload.
 * Keep all resources, including extra legacy catalogs, or supply a sorted
   comma-separated UI language list with `en`. The catalog derives provider
   coverage and saved-only reader support from
-  [the language recipe](../tools/system/languages.py). The 52 choices
+  [the language recipe](../tools/system/languages.py). The 54 choices
   control availability in KOReader and PPSSPP, not preferred language,
   game locale, launcher labels, keyboards, fonts or user content. Re-enable
   resources by recomposing the read-only system, not by replacing profiles.
@@ -140,8 +183,8 @@ It can narrow eligible signed updates, never authorize a payload.
 ## Options and dependencies
 
 An option is what a person ticks. It names the packs it needs and the options
-it `requires`. The page keeps the selection closed: ticking PortMaster adds
-Wi-Fi, unticking Wi-Fi removes PortMaster, and it says so. Two options can share
+it `requires`. The page keeps the selection closed: ticking 32-bit ports adds
+PortMaster, unticking PortMaster removes 32-bit ports, and it says so. Two options can share
 a pack (music and movies both use `mpv`; Game Boy and Game Boy Color both use
 `core-gambatte`), so sizes are counted per pack, once.
 
@@ -156,9 +199,7 @@ pack must be the only place they exist. USB core and MUSB dual-role stay built
 in for the USB-C gadget. The Tier 1 SYSTEM inventory measures this pack at
 1,565,624 bytes uncompressed. The built LZ4 squashfs is 573,440 bytes.
 
-HDMI is a DTB choice. Only Full selects it by default. The page records
-`hdmi-on` or `hdmi-off` in `bird-config.json` and requests the
-`dtb-hdmi-on` pack when selected. Builds use `BIRD_HDMI=on` to include
+HDMI is a DTB choice, hidden on the page. Only Full selects it by default. Builds use `BIRD_HDMI=on` to include
 the HDMI tree and boot audio routing. Panel builds omit the HDMI route and disable those DTB nodes.
 The future installer must pair the tree with the matching verified runtime.
 To switch an installed card, pin both trees in the release and let the device
@@ -213,12 +254,46 @@ and exit to menu.
 | A5200, A7800, COLECO, INTV, VECTREX | Atari 5200/7800, ColecoVision, Intellivision, Vectrex | a5200, prosystem, gearcoleco, freeintv, vecx | 5200.rom, colecovision.rom, exec.bin + grom.bin |
 | SATURN | Saturn | yabasanshiro (libretro) | optional; most games too slow on the H700 |
 | AMIGA, C64, ZXS, CPC, TIC80 | Amiga, C64, ZX Spectrum, Amstrad CPC, TIC-80 (computers group) | puae2021, vice_x64, fuse, cap32, tic80 | kick34005.A500 for most Amiga games |
+| ARDUBOY, CHIP8, WASM4, UZEBOX, VIRCON32 | Arduboy, CHIP-8, WASM-4, Uzebox, Vircon32 | arduous, jaxe, wasm4, uzem, vircon32 | none |
+| MEGADUCK, SUPERGRAFX, SEGAPICO, ATARI800, ZX81 | Mega Duck, SuperGrafx, Sega Pico, Atari 8-bit, ZX81 | sameduck, beetle_supergrafx, genesis_plus_gx, atari800, 81 | none |
+| DOOM, QUAKE, CAVESTORY | the three games' own engines, with the game's files | prboom, tyrquake, nxengine | none |
+| EASYRPG | RPG Maker 2000 and 2003 games | easyrpg | none |
+| SCUMMVM | point-and-click adventures (computers group), its own part that a card can leave out | scummvm | none |
+| ATARIST, X68000, ODYSSEY2, CHANNELF | Atari ST, Sharp X68000, Odyssey 2, Channel F | hatari, px68k, o2em, freechaf | tos.img, keropi/iplrom.dat and cgrom.dat, o2rom.bin, sl31253.bin and sl31254.bin |
 
 Cost: the new cores add 29.5 MB uncompressed to the release SYSTEM until the
 lazy pack mount exists. They cost no boot or menu time: the launcher's
 generated catalog only holds folders that have games, so it is byte-identical
 on a card without them, and `rocknix_tuple` is one more line per folder in a
 `case` that runs once per launch.
+
+The 16 cores added on 2026-12-24 (ARDUBOY down to CHANNELF above, without
+Sega Pico, which Genesis Plus GX already plays) add about 18.5 MB uncompressed,
+about 5.7 MB packed. All 16 cross-compile for the Cortex-A53; CHIP-8, WASM-4
+and Doom also ran frames under emulation. None is built into a SYSTEM or tried
+on a handheld, and their pack sizes are from the cloud's compiler.
+
+ScummVM needs one folder per game in `ROMS/SCUMMVM`. A folder with no `.scummvm` file gets an empty one
+from the card's index, after boot, and the core then finds out which game it is (`scummvm-hook.patch`); a
+file that holds a game ID still works. Folders on a second card are not touched. The core also
+takes its themes, fonts and engine files from the system (`scummvm-data.patch`), so a card needs none; a
+`scummvm/theme` or `scummvm/extra` folder in the bios folder still wins.
+
+A game whose core refuses to start without a BIOS file the card lacks now shows the file's name
+instead of dropping back to the menu (`missing_bios` in `run-content.sh`).
+
+ScummVM is much the largest core: 136 MB, and 89 MB of engine data, about 130 MB packed (cross-compiled in
+the cloud, gzip). That is why it is a part of its own, off in every preset. It cross-compiles and loads under
+emulation; no game was started with it.
+
+EasyRPG is one `.zip` or `.easyrpg` per game, about 5 MB packed with the libraries built into it. A game
+that needs the RPG Maker runtime files looks for them in `bios/rtp/2000` and `bios/rtp/2003`; nothing is
+downloaded. Its saves go to the save folder, one folder per game (`easyrpg-saves.patch`). It is built
+without ICU, so text in Japanese or another non-Latin encoding shows wrong. It ran EasyRPG's own test game
+on a computer, not on a handheld.
+
+Not added: Thomson (the theodore core carries Thomson's ROMs, and no permission
+for them was found).
 
 PlayStation uses the 64-bit `pcsx_rearmed`, not ROCKNIX's default
 `pcsx_rearmed32`, so it doesn't need the 32-bit `compat32` libraries.
@@ -236,17 +311,6 @@ PlayStation uses the 64-bit `pcsx_rearmed`, not ROCKNIX's default
   e718324). Reported results on the RG34XX-SP: a handful of light games at
   35 to 60 fps, most at 10 to 25 fps, some at 0 to 5 fps in busy scenes. Not
   shippable, and not a good experience on this chip.
-* **ScummVM.** 190 MB with engine data. Direct launch is possible: one folder
-  per game with a `Name.scummvm` file beside the data holding the game ID. The
-  core rejects an empty file, so pass its folder to autodetect. Seed
-  `bios/scummvm.ini` with the theme and extra paths. Never run on a device.
-* **EasyRPG.** 6 MB. Launch the core directly with `RPG2K_RTP_PATH` and
-  `RPG2K3_RTP_PATH` set to card folders, so nothing downloads. One `.zip` or
-  `.easyrpg` per game. Never fall back to `runemu.sh`. Never run on a device.
-* **Doom (prboom).** 1.7 MB with `prboom.wad` from
-  [libretro-prboom](https://github.com/libretro/libretro-prboom/tree/535b8315e42f22887f36715de3ffc72b34d2dad5),
-  which ROCKNIX omits. The core finds it in `bios/prboom/`. IWADs only, PWAD
-  mods are unsupported. Never run on a device.
 * **3DO, Jaguar, PC-FX, other computers.** In the SYSTEM, but slow on the H700
   (3DO, Jaguar) or niche. Easy to add the same way if wanted.
 
@@ -259,7 +323,7 @@ dani's call. Sizes are uncompressed.
 
 | Candidate | What it runs | Size |
 | --- | --- | --- |
-| ScummVM (standalone, data, libretro core) | point-and-click adventures | 350 MB |
+| ScummVM (standalone and its data; the core is offered above) | point-and-click adventures | 350 MB |
 | DuckStation (standalone) | PlayStation | 82 MB |
 | Wine | Windows games | 558 MB |
 | MAME (current, libretro) | arcade (birdOS uses mame2003_plus and fbneo) | 382 MB |
@@ -286,8 +350,7 @@ as well; they aren't packs because birdOS has nothing that would use them.
 * A pack only works with the release it was built for (`release` must match).
 
 `packs-manifest.json` (a release asset) lists every pack's file, bytes and
-SHA-256, and optionally the base image. The page checks file names,
-lengths and SHA-256 before putting packs in the ZIP. A same-origin manifest is not an
+SHA-256, and optionally the base image. A same-origin manifest is not an
 independent authentication channel. Only the trusted installer can
 check a signed transition and real card contents.
 
@@ -345,53 +408,30 @@ it from a complete candidate build, since a partial build replaces those
 measurements with just the packs it built. A published manifest takes
 precedence. Local measurements never make a pack available for download.
 
-## The older ZIP download (`parts.zip`, off)
+## Gone from the page (2026-12-25)
 
-Without a valid manifest, only a plan is available (null release and no
-packs). With one, **Download packs** checks the supported selection and
-prepares files. Untested routes, unavailable packs or a games-only shelf
-paired with media block the pack download. **Save choices** always writes
-a plan, not an inventory. The browser makes a store-only ZIP:
-
-    README.txt                      what to do, what's included
-    BIRD/bird-config.json           preset, add/remove diff, options, packs
-    BIRD-DATA/Bird/packs/<id>.birdpack   one per selected pack
-    BIRD-DATA/ROMS/<FOLDER>/        empty folder per system (if picked)
-    BIRD-DATA/ROMS/bios/README.txt   BIOS files the picked systems need (if picked)
-
-plus a link to the base image if the manifest names one. Browsers can't fetch GitHub release
-assets cross-origin, so the Pages workflow copies the latest release's packs onto
-the site (Pages caps files at 100 MB and sites at about 1 GB; today's largest
-pack, FBNeo, is 72 MB before compression).
-
-The share link encodes options as `#p=<preset>&add=a,b&del=c`, not
-pictures or menu style. For exact choices across preset changes, reopen
-the JSON. New settings retain solid colors and the full shelf variant.
-Old shape-only IDs need an explicit menu choice. Pictures remain separate:
-keep the ZIP and reselect the image or choose another background.
-ZIP dates use 1980-01-01 instead of the computer clock. A repeated
-Ultra minimal export after reopening its JSON matched byte-for-byte
-in the same browser. Different inputs, page links or image encoders
-can still change the archive.
+The page that took this one's place has no ZIP of packs, no **Add to my card**, no opening or saving of `bird-config.json`,
+no source plans and no menu background. All were hidden from the public. Git has them (`site/index.html` before that day), and
+[apps and looks](../docs/APPS.md) can be added on the handheld instead. Cards that hold a `bird-config.json` keep it through updates.
+`birdPlans.card` and `birdPlans.source` in `plans.js` still say what a valid file is.
 
 ## Menu background (theme schema 1)
 
-The page can replace the launcher's menu background. The launcher already
+A build can replace the launcher's menu background. The launcher already
 reads its wallpaper as a headerless file that it mmaps and copies: only the
 nine screen regions left visible around the opaque menu chrome, B,G,R,X rows
 padded to an even width, 852,848 bytes (`fixed-visible-regions-v1`, see
 `launcher/README.md`). Pixels behind the menu are never stored or drawn, and
 navigation redraws only dirty rows, so the renderer needed no change.
 
-The browser crops and scales the picture to 720x480 (cover, zoom, drag),
-then writes `BIRD/bird-theme/` into the zip:
+The page before 2026-12-25 cropped and scaled a picture to 720x480 and wrote `BIRD/bird-theme/`:
 
     theme.tsv            schema bird-theme-v1, file names, both SHA-256s
     background.png       720x480 8-bit RGB PNG, the build's exact input contract
     launcher-base.xrgb   the packed static base, byte-identical to the build's
 
-Byte identity is checked: feeding the default backdrop through the page gives
-the pinned `e6f9ca8e…` static base, and a custom photo's `background.png` run
+Byte identity was checked: feeding the default backdrop through that page gave
+the pinned `20ab4aa8…` static base, and a custom photo's `background.png` run
 through `generate-launcher-bootlogo.py` reproduces the page's
 `launcher-base.xrgb` exactly.
 
@@ -408,51 +448,14 @@ verified identity is the default frame's.
 
 Latency: the first frame copies the same 852,848 bytes either way. The only
 difference is how well the edges compress in the gzip early overlay that U-Boot
-reads at about 21.8 MB/s. The page measures that and shows it: a flat color is
-about 18 ms faster than the default, pure noise about 16 ms slower. Device
+reads at about 21.8 MB/s: a flat color is
+about as fast as the default (a simple drawing), a photo up to about 16 ms slower, pure noise about 33 ms. Device
 timing of a custom-background release is still to be done.
 
 Themes: the visible regions are no longer hard-coded. Each theme in
 `themes/<id>/theme.json` declares its opaque chrome, and the build derives the
-regions, the launcher's copy table and the page's packing from it (see
+regions, the launcher's copy table from it (see
 `themes/README.md`). `theme.tsv` names the theme the picture was packed for.
-
-## Add-ons and removals
-
-Open the card's `BIRD/bird-config.json` under **Add to my card**. Existing
-options are locked. Selecting a new option includes its dependencies
-(PortMaster brings Wi-Fi). The zip includes the merged config, new folders
-and only the packs the card lacks.
-
-When packs are published, the page blocks incomplete selections and cards
-with a missing or different release ID before fetching any packs. A plan
-cannot serve as proof of installed packs. Keep the original config until
-a matching release and its installation instructions are available.
-
-**Edit as a plan** or open the file in **New card** to remove choices.
-The page checks the complete saved option set, its dependency closure,
-the pack list and display-tree choice before replacing the draft. Old
-add/remove hints do not override the saved options. Unknown formats and
-mismatched lists fail without changing the draft. Compare added and omitted
-packs, then restore or save. No user files are deleted. Actual removal or
-reinstallation needs a new compatible set and the
-[verified update path](../docs/COMPONENTS.md).
-
-## Browser measurements
-
-On cloud Chromium 156, five alternating page pairs against `027e9ec`,
-20 warmups then 100 Wi-Fi checkbox clicks per page: synchronous median
-1.8 → 0.5 ms, p95 2.8 → 0.7 ms. Reusing controls preserves focus and
-avoids replacing each row. Median JS heap after collection rose from
-2.124 to 2.182 MB. This excludes paint, network and device timing.
-
-For three alternating pairs of six synthetic 4 MB packs, sampling JS heap
-after each response and at object-URL creation gave a median sampled high
-of 26.35 → 6.52 MB. Checksum and ZIP CRC now run on the same response
-before moving the bytes into an immutable Blob and releasing its buffer
-where supported. Blob storage still exists outside JS; this is not total
-browser memory. All archives passed CRC readback. Failed downloads
-produce no partial ZIP; retry refetches the selected files.
 
 ## Original device contract (partial implementation)
 
@@ -505,8 +508,7 @@ Latency first: a pack must cost nothing at boot whether present or absent.
 
 ### Solid-color backgrounds
 
-For the color and none modes, the download README also gives
-`BIRD_BACKGROUND_COLOR=rrggbb`. That build fills the menu background directly in
+`BIRD_BACKGROUND_COLOR=rrggbb` makes a build that fills the menu background directly in
 the launcher instead of reading `launcher-base.xrgb` (device timing not measured
 yet). It can't be combined with `BIRD_REUSE_UBOOT_FRAME=1`.
 
@@ -514,7 +516,6 @@ yet). It can't be combined with `BIRD_REUSE_UBOOT_FRAME=1`.
 
 The page links to GitHub issue forms in `.github/ISSUE_TEMPLATE/` (theme
 request, feature, problem, general feedback). Links prefill the `config` field
-with the page's share link and `release` with the latest release tag (GitHub
+with the page's share link, once there is a build, and `release` with the offered version (GitHub
 issue forms prefill a field from a query parameter named after its `id`).
-Imported settings, add-on cards and source plans omit the configuration
-from feedback links. Filing an issue needs a GitHub account.
+Filing an issue needs a GitHub account.

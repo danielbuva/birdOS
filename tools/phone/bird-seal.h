@@ -17,6 +17,7 @@
 #define SEAL_ROUNDS 20000 /* 40 bits of code times this many hashes a guess */
 #define SEAL_CODE 8
 #define SEAL_MAC 32 /* hex digits sent, 128 bits */
+#define SEAL_CLIENTS 256 /* pages opened with one code. One more needs a new code. */
 
 struct sha256 {
     uint32_t h[8];
@@ -169,14 +170,12 @@ static void seal_key(const char *code, const char *salt, uint8_t key[32])
 struct seal_client {
     char name[17];
     uint64_t newest, seen; /* seen: a bit for each of the 64 numbers up to newest */
-    uint64_t used;         /* when, to give up the oldest */
 };
 
 struct seal {
     uint8_t key[32];
     char salt[33];
-    struct seal_client clients[8];
-    uint64_t clock;
+    struct seal_client clients[SEAL_CLIENTS]; /* none is ever forgotten: its recordings would count again */
     int wrong;
 };
 
@@ -202,7 +201,7 @@ static bool seal_check(struct seal *seal, const char *proof, const char *what)
     char name[17], mac[SEAL_MAC + 1], want[65], text[4096];
     unsigned long long number;
     uint8_t raw[32];
-    struct seal_client *client = NULL, *oldest = seal->clients;
+    struct seal_client *client = NULL, *unused = NULL;
     int end = 0, n;
     if (sscanf(proof, "%16[0-9a-f].%19llu.%32[0-9a-f]%n", name, &number, mac, &end) != 3 ||
         proof[end] || !seal_name_ok(name) || strlen(mac) != SEAL_MAC)
@@ -216,21 +215,19 @@ static bool seal_check(struct seal *seal, const char *proof, const char *what)
         seal->wrong++;
         return false;
     }
-    for (int i = 0; i < 8; i++) {
+    for (int i = 0; i < SEAL_CLIENTS && !client && !unused; i++) {
         if (!strcmp(seal->clients[i].name, name))
             client = &seal->clients[i];
-        if (seal->clients[i].used < oldest->used)
-            oldest = &seal->clients[i];
+        else if (!seal->clients[i].name[0])
+            unused = &seal->clients[i];
     }
     if (!client) {
         /* A replayed introduction gets no further than this line. */
-        if (number)
+        if (number || !unused)
             return false;
-        client = oldest;
-        memset(client, 0, sizeof(*client));
+        client = unused;
         strcpy(client->name, name);
     }
-    client->used = ++seal->clock;
     if (!number)
         return true;
     if (number > client->newest) {

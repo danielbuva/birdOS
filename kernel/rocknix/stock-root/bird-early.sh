@@ -236,8 +236,9 @@ case "${1:-}" in
 		COUNT=0
 		READY=no
 		# The opt-in native archive has an immutable shell continuation.
-		# Keep this process's FIFO open and its disarm/timeout authority;
-		# native code only waits for the same nonempty marker.
+		# Keep this process's FIFO open and its timeout authority;
+		# native code only waits for the same nonempty marker. PID1
+		# disarms the watchdog after the successful storage move.
 		if [ -x /bird-init-shell ]; then
 			/init --bird-native-wait-storage
 			case "$?" in

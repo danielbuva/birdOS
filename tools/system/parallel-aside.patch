@@ -1,0 +1,104 @@
+Keep a small picture beside the screen off the screen.
+
+For a shadow, a mirror or a portrait a game draws into a small picture of its own and lays that on
+something later. glN64 has one window and drew everything into it: the small picture lay in the
+upper left corner of the screen, and clearing it cleared the whole screen, with whatever the game
+had drawn up to then.
+
+A picture with a byte for each point, which the TV can't show, and one up to 200 points wide when
+the screen is wider, now go beside: fills are written into the console's memory, where the game
+takes them from as a texture, and shapes and textured pieces are left out. Drawing those there as
+well needs a second buffer and is not done. A picture as wide as the screen is drawn as before,
+because a game may show it a moment later.
+
+tools/cloud/check-n64-commands.py, "a small picture beside the screen" and "as a texture": both
+wrong before, right now, as with Angrylion. Not run on a handheld, and which games gain is open.
+
+The first author of gles2n64 had an option of this kind, "ignore offscreen rendering"; its name is
+still in OpenGL.h, the code was gone.
+
+diff --git a/gles2n64/src/OpenGL.c b/gles2n64/src/OpenGL.c
+index a9960d8..52b10c9 100644
+--- a/gles2n64/src/OpenGL.c
++++ b/gles2n64/src/OpenGL.c
+@@ -462,7 +462,7 @@ void OGL_DrawLLETriangle(uint32_t _numVtx)
+    struct FrameBuffer * pCurrentBuffer;
+    float scaleX, scaleY;
+    uint32_t i;
+-	if (_numVtx == 0)
++	if (_numVtx == 0 || OGL.renderingToTexture)
+ 		return;
+ 
+ 	gSP.changed &= ~CHANGED_GEOMETRYMODE; // Don't update cull mode
+@@ -556,7 +556,7 @@ void OGL_AddTriangle(int v0, int v1, int v2)
+ 
+ void OGL_DrawDMATriangles(uint32_t _numVtx)
+ {
+-   if (_numVtx == 0)
++   if (_numVtx == 0 || OGL.renderingToTexture)
+       return;
+ 
+    OGL_prepareDrawTriangle(true);
+@@ -567,6 +567,11 @@ void OGL_DrawTriangles(void)
+ {
+    if (OGL.triangles.num == 0)
+       return;
++   if (OGL.renderingToTexture)
++   {
++      OGL.triangles.num = 0;
++      return;
++   }
+ 
+    OGL_prepareDrawTriangle(false);
+ 
+@@ -578,6 +583,9 @@ void OGL_DrawLine(int v0, int v1, float width )
+ {
+    unsigned short elem[2];
+ 
++   if (OGL.renderingToTexture)
++      return;
++
+    _updateStates();
+ 
+    if (OGL.renderState != RS_LINE || scProgramChanged)
+@@ -878,6 +886,8 @@ void OGL_DrawTexturedRect(const struct TexturedRectParams *_params)
+       gSP.changed |= CHANGED_GEOMETRYMODE;
+       return;
+    }
++   if (OGL.renderingToTexture)
++      return;
+ 
+    pCurrentBuffer = FrameBuffer_GetCurrent();
+ 
+diff --git a/gles2n64/src/gDP_gles2n64.c b/gles2n64/src/gDP_gles2n64.c
+index 6b8c3a7..eb596ae 100644
+--- a/gles2n64/src/gDP_gles2n64.c
++++ b/gles2n64/src/gDP_gles2n64.c
+@@ -178,6 +178,12 @@ void gln64gDPSetColorImage( uint32_t format, uint32_t size, uint32_t width, uint
+    gDP.colorImage.size    = size;
+    gDP.colorImage.width   = width;
+    gDP.colorImage.address = RSP_SegmentToPhysical(addr);
++
++   /* The TV shows neither a picture with a byte for each point nor one this narrow. What a game draws
++    * there is a shadow, a mirror or a portrait, which it lays on something later. Drawn like the rest it
++    * would lie on the screen, and clearing it would clear the screen. */
++   OGL.renderingToTexture = size == G_IM_SIZ_8b ||
++      (width <= 200 && width < *(uint32_t*)gfx_info.VI_WIDTH_REG);
+ }
+ 
+ void gln64gDPSetTextureImage( uint32_t format, uint32_t size, uint32_t width, uint32_t address )
+@@ -814,6 +820,14 @@ void gln64gDPFillRectangle( int32_t ulx, int32_t uly, int32_t lrx, int32_t lry )
+          ++lry;
+    }
+ 
++   if (OGL.renderingToTexture)
++   {
++      if (cycleType == G_CYC_FILL)
++         gln64gDPFillRDRAM(gDP.colorImage.address, ulx, uly, lrx, lry,
++               gDP.colorImage.width, gDP.colorImage.size, gDP.fillColor.color, true);
++      return;
++   }
++
+    buffer = (DepthBuffer*)DepthBuffer_FindBuffer( gDP.colorImage.address );
+    if (buffer)
+       buffer->cleared = true;

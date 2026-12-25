@@ -1,0 +1,14 @@
+birdapp	1
+id	warbler-deck
+number	1
+version	0.1
+name	Warbler Deck
+about	Plays your music in three classic windows
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/warbler-deck
+row	listen	WARBLER DECK
+needs	sound
+needs	player
+folder	LISTEN/Warbler
+opens	LISTEN

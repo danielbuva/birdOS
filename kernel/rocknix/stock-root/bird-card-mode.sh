@@ -25,6 +25,8 @@ CMDLINE=${BIRD_CARD_CMDLINE:-/proc/cmdline}
 # provision/rescue.py fills this in for a build that carries bird-rescue.
 RESCUE_SHA=
 HOST_WAIT=${BIRD_CARD_HOST_WAIT:-120}
+# With L2 and R2 the tool draws what to do, and a computer or a cable is not at hand yet.
+HELD=
 UNPLUG_WAIT=15
 GADGET=$CONFIGFS/usb_gadget/birdcard
 
@@ -67,7 +69,24 @@ grow() {
 	fi
 	$BUSYBOX rm -f "$RUN/bird-grow"
 	note "fill the card: $GROW"
-	[ "$GROW" -ne 0 ] || consume "$FLASH/bird-grow" || note 'bird-grow could not be removed'
+	[ "$GROW" -eq 0 ] && ask_screen || return 0
+	consume "$FLASH/bird-grow" || note 'bird-grow could not be removed'
+}
+
+# The same first start asks once which screen this handheld has, when the build
+# carries a second display tree (docs/UNIT_SETUP.md). Without an answer bird-grow
+# stays, and so the next start asks again.
+ask_screen() {
+	for SCREEN in "$FLASH"/bird-releases/*/update/panel2.conf; do
+		[ -e "$SCREEN" ] || return 0
+	done
+	load_rescue "$FLASH/bird-releases" ''
+	[ -n "$RESCUE_SHA" ] && [ -x "$UPDATE" ] || return 0
+	SCREEN=0
+	"$UPDATE" screen "$FLASH" || SCREEN=$?
+	note "screen: $SCREEN"
+	[ "$SCREEN" -ne 0 ] || finish 'start file for this screen' reboot
+	[ "$SCREEN" -eq 1 ]
 }
 
 stop_process() {
@@ -218,12 +237,12 @@ return_duplicates() {
 apply_update() {
 	[ -x "$UPDATE" ] || return 0
 	UPDATE_RESULT=0
-	"$UPDATE" || UPDATE_RESULT=$?
+	"$UPDATE" $HELD || UPDATE_RESULT=$?
 	note "card update: $UPDATE_RESULT"
 	[ "$UPDATE_RESULT" -ne 0 ] || return 0
 	printf '%s\n' "$DISK" >"$GADGET/functions/mass_storage.0/lun.0/file" ||
 		finish 'card update failed and the card could not be returned' reboot
-	show_color '\000\000\300\000'
+	[ -n "$HELD" ] || show_color '\000\000\300\000'
 	return 1
 }
 
@@ -272,12 +291,17 @@ enter() {
 	note 'entering'
 	load_rescue "$FLASH/bird-releases" ''
 	release_card || finish 'card is still writable here' "$1"
-	# Held keys only. The tool asks only when an unaccepted update left the
-	# previous build on the card, and 0 means it was selected again.
-	if [ "$1" = poweroff ] && [ -n "$RESCUE_SHA" ] && [ -x "$UPDATE" ] && "$UPDATE" offer; then
-		finish 'previous build selected' reboot
+	# Held keys only. First the way out of a dark screen: a card from a handheld
+	# with the other one. Then the tool offers what this card can do: go back to
+	# the build that an unaccepted update left, or repair from an update file. 0
+	# means the next start is worth a try. Otherwise its screen says what to copy.
+	if [ "$1" = poweroff ] && [ -n "$RESCUE_SHA" ] && [ -x "$UPDATE" ]; then
+		! "$UPDATE" screen || finish 'start file for this screen' reboot
+		! "$UPDATE" offer || finish 'gone back or repaired' reboot
+		HELD=ejected
+		HOST_WAIT=${BIRD_CARD_HOST_WAIT:-900}
 	fi
-	show_color '\240\100\000\000'
+	[ -n "$HELD" ] || show_color '\240\100\000\000'
 	start_gadget || finish 'USB setup failed' "$1"
 	serve_card "$1"
 }

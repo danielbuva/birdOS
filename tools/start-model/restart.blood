@@ -1,0 +1,218 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// The supervisor (essway) ending and starting again: a crash, the emergency
+/// recovery's `systemctl restart`, a power off, and the menu that came from the
+/// early start. Copied by hand from bird-init.c (control, stop, exited, timer,
+/// schedule) and supervisor.sh (the adoption of the early launcher).
+namespace sm
+
+/// st: 0 waiting, 1 running, 2 stopping, 3 restarting, 4 stopped.
+@derive(Eq, Ord, Hash, Copy)
+pub struct W {
+    pub st: u8,
+    /// bird-init has the pid of a supervisor.
+    pub cur: bool,
+    /// Its foreground program does not end on TERM.
+    pub busy: bool,
+    /// A supervisor bird-init has lost track of, and whether it is busy.
+    pub old: bool,
+    pub old_busy: bool,
+    /// bird-scope recover, run after the supervisor ended.
+    pub post: bool,
+    /// The menu of the early start, outside the supervisor's cgroup.
+    pub early: bool,
+    /// A menu the supervisor started, inside it.
+    pub own: bool,
+    pub shut: bool,
+    pub faults: u8,
+    /// A supervisor was started during a power off.
+    pub late: bool,
+    /// bird-init's start_after_stop.
+    pub again: bool,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum C { Menu, EarlyExits, Busy, Crash, Restart, OldExits, PowerOff, Ends, Killed, PostDone, Timer }
+
+@derive(Copy)
+pub struct N3 {
+    /// Planted mistake: the restart command as it was until 9ee4a6b1, which
+    /// did not wait for the old one to end.
+    pub unordered: bool = false,
+    /// Planted mistake: the supervisor starts a menu beside the early one.
+    pub no_adopt: bool = false,
+    /// Is the emergency recovery pressed?
+    pub recovery: bool = false,
+}
+
+/// bird-init.c, start().
+pub fn launch(s: W) -> W {
+    let t = s
+    if t.cur {
+        t.old = true
+        t.old_busy = t.busy
+    }
+    t.st = 1u8
+    t.cur = true
+    t.busy = false
+    if t.shut { t.late = true }
+    t
+}
+
+/// bird-init.c, schedule(): not while the clean-up of the last run goes on.
+pub fn sched(s: W) -> W { if !s.shut && s.st == 0u8 && !s.post { launch(s) } else { s } }
+
+/// The process bird-init tracks has ended: the cgroup is cleared and the
+/// clean-up runs.
+pub fn ended(s: W, next: u8) -> W {
+    let t = s
+    t.cur = false
+    t.busy = false
+    t.old = false
+    t.old_busy = false
+    t.own = false
+    t.post = true
+    t.st = next
+    t
+}
+
+impl verify.Named<C> for N3 {
+    fn action_name(_m: Self, a: C) -> str {
+        match (a) {
+            C.Menu => "the supervisor starts a menu",
+            C.EarlyExits => "the early menu leaves",
+            C.Busy => "the supervisor runs a program that ignores TERM",
+            C.Crash => "the supervisor crashes",
+            C.Restart => "emergency recovery: systemctl restart essway",
+            C.OldExits => "the old supervisor ends",
+            C.PowerOff => "power off begins",
+            C.Ends => "the stopping supervisor ends",
+            C.Killed => "20 s: the stopping supervisor is killed",
+            C.PostDone => "bird-scope recover is done",
+            C.Timer => "the pause is over (1 to 30 s): the supervisor starts again",
+        }
+    }
+}
+
+impl verify.Model<W, C> for N3 {
+    fn init(_m: Self, mut out: Vec<W>) {
+        out.push(W { st: 1u8, cur: true, busy: false, old: false, old_busy: false, post: false,
+            early: true, own: false, shut: false, faults: 0u8, late: false, again: false })
+    }
+    fn actions(m: Self, s: W, mut out: Vec<C>) {
+        if s.st == 1u8 && !s.busy && !s.own && (!s.early || m.no_adopt) { out.push(C.Menu) }
+        if s.early { out.push(C.EarlyExits) }
+        if s.st == 1u8 && !s.busy { out.push(C.Busy) }
+        if s.st == 1u8 && s.faults < 2u8 { out.push(C.Crash) }
+        if m.recovery && s.faults < 2u8 { out.push(C.Restart) }
+        if s.old && !s.old_busy { out.push(C.OldExits) }
+        if !s.shut { out.push(C.PowerOff) }
+        if s.st == 2u8 && !s.busy { out.push(C.Ends) }
+        if s.st == 2u8 && s.busy { out.push(C.Killed) }
+        if s.post { out.push(C.PostDone) }
+        if s.st == 3u8 && !s.post { out.push(C.Timer) }
+    }
+    fn step(m: Self, s: W, a: C) -> Option<W> {
+        let t = s
+        match (a) {
+            C.Menu => { t.own = true },
+            C.EarlyExits => { t.early = false },
+            C.Busy => { t.busy = true },
+            C.Crash => {
+                t.faults = t.faults + 1u8
+                t = ended(t, if t.shut { 4u8 } else { 3u8 })
+            },
+            C.Restart => {
+                t.faults = t.faults + 1u8
+                // bird-emergency-recover.sh ends the early menu first.
+                t.early = false
+                // control(): stop(), TERM to the whole cgroup, then start when
+                // it has ended.
+                if t.st == 1u8 {
+                    t.st = 2u8
+                    t.own = false
+                } else if t.st == 3u8 {
+                    t.st = 4u8
+                }
+                if m.unordered {
+                    t.st = 0u8
+                    if !t.cur { t = launch(t) }
+                    t = if t.shut { t } else if t.st == 0u8 { launch(t) } else { t }
+                } else if t.st == 2u8 {
+                    t.again = true
+                } else {
+                    t.st = 0u8
+                    t = sched(t)
+                }
+            },
+            C.OldExits => { t.old = false },
+            C.PowerOff => {
+                t.shut = true
+                if t.st == 1u8 {
+                    t.st = 2u8
+                    t.own = false
+                } else if t.st == 3u8 {
+                    t.st = 4u8
+                }
+            },
+            C.Ends => { t = stopped(t) },
+            C.Killed => { t = stopped(t) },
+            C.PostDone => {
+                t.post = false
+                t = sched(t)
+            },
+            C.Timer => { t = launch(t) },
+        }
+        Option.Some { value: t }
+    }
+    fn check(_m: Self, s: W, mut broken: Vec<verify.FailureId>) {
+        if s.cur && s.old {
+            broken.push(verify.FailureId.invariant("two", verify.FailureKind.Custom("two supervisors")))
+        }
+        if s.own && s.early {
+            broken.push(verify.FailureId.invariant("menus", verify.FailureKind.Custom("two menus")))
+        }
+        if s.st == 4u8 && !s.shut {
+            broken.push(verify.FailureId.invariant("down", verify.FailureKind.Custom("stopped with nothing to start it")))
+        }
+        if s.late {
+            broken.push(verify.FailureId.invariant("late", verify.FailureKind.Custom("a supervisor started during a power off")))
+        }
+    }
+}
+
+/// bird-init.c, exited(), of a supervisor that was stopping: one asked to come
+/// back does, after its clean-up; a power off keeps it down.
+pub fn stopped(s: W) -> W {
+    let t = ended(s, if s.again && !s.shut { 0u8 } else { 4u8 })
+    t.again = false
+    t
+}
+
+pub fn restart_holds(m: N3, name: str) -> bool needs { std.test.Asserts } {
+    let sp = verify.spec<N3, W, C>(m)
+    match (sp.try_explore(.{ name: name.clone(), deadlock: false }).verdict.clone()) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, edges, .. } {
+                let _x = dbg("${name}: PROVED states=${states} edges=${edges}")
+            }
+            true
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(m, steps[i])}") }
+            }
+            false
+        },
+        _ => {
+            assert false
+            false
+        },
+    }
+}
+
+test "a crash starts one supervisor and one menu, never in a power off" { assert restart_holds(.{}, "crash") }
+test "planted: the early menu is not adopted" { assert !restart_holds(.{ no_adopt: true }, "no adopt") }
+// The command emergency recovery uses.
+test "the restart command starts one at a time, never in a power off" { assert restart_holds(.{ recovery: true }, "recovery") }
+test "planted: the restart command as it was" { assert !restart_holds(.{ recovery: true, unordered: true }, "old restart") }

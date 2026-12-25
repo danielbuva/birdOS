@@ -1,0 +1,11 @@
+birdapp	1
+id	weaver
+number	1
+version	0.1
+name	weaver
+about	The menu as a technical drawing of the handheld
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	WEAVER
+menu	1

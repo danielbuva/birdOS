@@ -4,6 +4,7 @@
 #define BOOT_H
 
 #include "compat.h"
+#include "agreement.h"
 
 /*
  * Memory. BL31 is at the bottom of RAM and bird-boot at 0x4a000000, where BL31
@@ -25,11 +26,28 @@
 #define STAGED_ROOM	(BASE - STAGED)
 
 #define SECTOR		512UL
+/* Not cleared at the start. The host test builds on macOS too, which has no such section. */
+#ifdef __ELF__
+#define NOINIT		__attribute__((aligned(64), section(".noinit")))
+#else
+#define NOINIT		__attribute__((aligned(64)))
+#endif
 #define LINE		64UL
 
+/*
+ * Unfinished starts, counted where U-Boot counts them (its safe patch), with
+ * the same meaning. A start that this code did not finish is U-Boot's.
+ */
+#define COUNT		0x07000118UL	/* an RTC word that survives a restart */
+#define COUNT_MAGIC	0x42534600u
+
 /* start.S */
-void leave(u64 entry, u64 tree, u64 to, u64 from, u64 bytes) __attribute__((noreturn));
+void leave(u64 entry, u64 tree, u64 to, u64 from, u64 bytes, u64 icache) __attribute__((noreturn));
 extern char leave_end[];
+/* go.c */
+void go(u64 entry, u64 tree, u64 to, u64 from, u64 bytes, u64 icache) __attribute__((noreturn));
+/* boot.c: all but the first part. Here it is a call, with TWO_PARTS a file of its own. */
+start_fn start_linux;
 
 #ifdef __aarch64__
 /* Caches. Every reader of the card needs them. */
@@ -50,6 +68,17 @@ static inline u64 counter(void)
 	asm volatile("isb; mrs %0, cntpct_el0" : "=r" (v));
 	return v;
 }
+
+#define WATCHDOG	0x030090a0UL
+#define WATCHDOG_16S	0xb1
+#define WATCHDOG_HALF_S	1
+
+static inline void watchdog(u32 mode)
+{
+	writel(1, WATCHDOG + 0x14);	/* resets the whole system */
+	writel(mode, WATCHDOG + 0x18);
+	writel(0x0a57 << 1 | 1, WATCHDOG + 0x10);
+}
 #endif
 #define TICKS_MS	24000UL
 #define TICKS_US	24UL
@@ -64,6 +93,7 @@ enum { OK = 0, ODD = -1, BROKEN = -2 };
 
 /* card.c */
 typedef void arrived_fn(u64 bytes, u64 to_come);
+void card_renew(void);				/* check/stress.h */
 int card_read(u32 sector, u64 to, u32 sectors, arrived_fn *arrived);
 int card_leave(u32 sector, u64 to, u32 sectors, u64 at);
 int card_going(void);
@@ -71,17 +101,27 @@ int card_going(void);
 #define LIST_PIECE	0x10000UL
 int card_read_slowly(u32 sector, u64 to, u32 sectors);
 void card_open(void);
+u64 card_opened(void);
+void card_resume(u64 opened);			/* its time limit began in the first part */
+void card_slowly(bool slowly);			/* whole reads without DMA, after a failed start */
 
 /* files.c, also built for the host's tests */
 struct extent { u32 sector, sectors; };
 #define EXTENTS 64
 struct file { u32 bytes, extents; struct extent at[EXTENTS]; };
 int files_open(void);
+void files_give(struct start_told *told);	/* what was read of the folders so far */
+int files_take(const struct start_told *told);
+/* Reads what file_find() is about to need, in one go. Leaving it out changes nothing but the time. */
+int files_ahead(const char *path);
 int file_find(const char *path, struct file *file);
 int file_read(const struct file *file, u64 to, arrived_fn *arrived);
 
 /* choice.c, also built for the host's tests */
 struct choice { char kernel[256], archive[256], tree[256], arguments[1024]; };
+int choice_kernel(const char *text, u32 bytes, char path[256]);
+bool choice_edited(const char *text, u32 bytes);
+bool choice_word(const char *text, u32 bytes, const char *word);
 int choice_parse(const char *text, u32 bytes, struct choice *choice);
 
 /* cpu.c */
@@ -91,6 +131,7 @@ void cpu_clock(void);
 void cpu_report(void *to);
 
 /* unpack.c */
+#define ARRIVING	1041UL		/* 24 MHz ticks in which the card delivers 1 KiB */
 int unpack_kind(const void *start);	/* 0 unknown, 1 zstd, 2 zstd of branch.py's Image */
 void unpack_begin(u64 from, u32 bytes, u64 to, u64 room, bool marked);
 /* Unpack what has arrived, but start nothing that would outlast to_come. */

@@ -1,0 +1,125 @@
+diff --git a/src/core/gpu/render3d.cpp b/src/core/gpu/render3d.cpp
+index bc1e76d..b12c888 100644
+--- a/src/core/gpu/render3d.cpp
++++ b/src/core/gpu/render3d.cpp
+@@ -3776,7 +3776,9 @@ void Renderer3D::seed_active(s32 y) {
+       // Cursors only walk down. This instance may have stepped the edge past y
+       // already (the previous bin's overlap lines, across a vertex): restart it
+       // from the top, or its segment starts below y and extrapolates garbage.
+-      if (gx_->vertex(p.vtx[e.cur_vl]).sy > y || gx_->vertex(p.vtx[e.cur_vr]).sy > y) rewind_edge(e);
++      // Where the cursors stand does not tell: on a crossed or concave polygon
++      // the vertex stepped to can lie above y again.
++      if (rendered_upto_ > y) rewind_edge(e);
+       setup_left_edge(e, y); setup_right_edge(e, y);
+     }
+   }
+@@ -3800,8 +3802,8 @@ void Renderer3D::render_band(s32 y0, s32 y1, u32* dst) {
+     for (u32 i = bucket_[first]; i < bucket_[hi]; ++i)
+       if (edge_is_built(order_[i])) rewind_edge(edges_[order_[i]]);   // an unbuilt edge is built at ytop when entered
+   }
++  seed_active(first);   // reads how far this instance has drawn
+   if (last > rendered_upto_) rendered_upto_ = last;
+-  seed_active(first);
+   if (y0 == 0) { DS_PROF(R3D_CLEAR); clear_border(-1); }
+   // The stage timers are accumulated in locals and flushed once per band
+   // rather than scoped per line: a scope per line is two clock reads per
+diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+index 65e8b57..330b835 100644
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -268,3 +268,7 @@ endif()
+ add_executable(test_i18n i18n_test.cpp)
+ target_link_libraries(test_i18n PRIVATE dsperate_i18n)
+ add_test(NAME i18n COMMAND test_i18n)
++
++# Not a test by itself: its lines from two builds are compared.
++add_executable(render3d_scenes render3d_scenes.cpp)
++target_link_libraries(render3d_scenes PRIVATE dsperate_core)
+diff --git a/tests/render3d_scenes.cpp b/tests/render3d_scenes.cpp
+new file mode 100644
+index 0000000..a9f701a
+--- /dev/null
++++ b/tests/render3d_scenes.cpp
+@@ -0,0 +1,82 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// Random 3D scenes through the geometry engine and the software rasteriser,
++// one hash a picture: two builds must print the same lines.
++//   render3d_scenes FIRST_SEED SEEDS
++// Textures of every format with random palettes, every blend mode, shadows,
++// Z and W depth, edge marking, fog, anti-aliasing, toon and clear image.
++#include "core/nds.h"
++
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++
++using namespace ds;
++
++int main(int argc, char** argv) {
++  const u32 first = argc > 1 ? static_cast<u32>(std::atoi(argv[1])) : 1, seeds = argc > 2 ? static_cast<u32>(std::atoi(argv[2])) : 4;
++  for (u32 seed = first; seed < first + seeds; ++seed) {
++    u32 x = seed * 2654435761u + 1;
++    auto rnd = [&x](u32 n) { x ^= x << 13; x ^= x >> 17; x ^= x << 5; return (x >> 3) % n; };
++    auto word = [&] { return rnd(0x10000) | (rnd(0x10000) << 16); };
++    NDS nds;
++    auto w32 = [&](u32 a, u32 v) { nds.bus.dma_write32(Cpu::ARM9, a, v); };
++    auto w16 = [&](u32 a, u32 v) { nds.bus.dma_write16(Cpu::ARM9, a, static_cast<u16>(v)); };
++    auto w8 = [&](u32 a, u32 v) { nds.bus.write8(Cpu::ARM9, a, static_cast<u8>(v)); };
++    auto cmd = [&](u32 c, u32 v) { w32(0x04000400 + c * 4, v); };
++    w16(0x04000304, 0x820F);
++    // Banks A-D: texture slots 0-3 by way of the CPU's own window; E: texture palette.
++    for (u32 b = 0; b < 4; ++b) w8(0x04000240 + b, 0x80);
++    w8(0x04000244, 0x80);
++    const bool noise = rnd(2);
++    for (u32 a = 0; a < 0x80000; a += 4) { const u32 v = noise ? word() : (a >> 5) * 0x01010101u ^ (rnd(64) ? 0 : word()); w32(0x06800000 + a, v); }
++    for (u32 a = 0; a < 0x10000; a += 4) w32(0x06880000 + a, word());
++    for (u32 b = 0; b < 4; ++b) w8(0x04000240 + b, 0x83 | (b << 3));
++    w8(0x04000244, 0x83);
++    for (u32 frame = 0; frame < 6; ++frame) {
++      u32 ctl = 1 | (rnd(2) << 1) | (rnd(2) << 2) | (rnd(4) ? 8 : 0) | (rnd(2) << 4) | (rnd(2) << 5) | (rnd(2) << 6) | (rnd(2) << 7) | (rnd(11) << 8);
++      if (!rnd(8)) ctl |= 1 << 14;
++      w16(0x04000060, ctl);
++      w16(0x04000340, rnd(32));
++      w32(0x04000350, word() & 0x3F1FFFFF); w32(0x04000354, rnd(4) ? 0x7FFF : word() & 0xFFFF7FFF);
++      w32(0x04000358, word() & 0x1F7FFF); w16(0x0400035C, rnd(0x8000));
++      for (u32 i = 0; i < 16; i += 4) w32(0x04000330 + i, word() & 0x7FFF7FFF);
++      for (u32 i = 0; i < 32; i += 4) w32(0x04000360 + i, word() & 0x7F7F7F7F);
++      for (u32 i = 0; i < 64; i += 4) w32(0x04000380 + i, word() & 0x7FFF7FFF);
++      cmd(0x10, 0); cmd(0x15, 0);
++      const bool persp = rnd(4);
++      if (persp) {   // w = 1/2 - z
++        static const u32 m[16] = {0x1000, 0, 0, 0, 0, 0x1555, 0, 0, 0, 0, 0xFFFFF000u, 0xFFFFF000u, 0, 0, 0xFFFFFF00u, 0x800};
++        for (u32 v : m) cmd(0x16, v);
++      }
++      cmd(0x10, 1); cmd(0x15, 0); cmd(0x60, 0xBFFF0000);
++      const u32 polys = rnd(3) ? 20 + rnd(300) : 300 + rnd(1200);
++      const u32 size = polys > 300 ? 0x500 : 0x1C00;
++      for (u32 p = 0; p < polys; ++p) {
++        const u32 mode = rnd(8) ? rnd(3) : 3;
++        const u32 alpha = rnd(3) ? 31 : rnd(32);
++        cmd(0x29, 0xC0 | (mode << 4) | (rnd(2) << 11) | (rnd(8) ? 0 : 1 << 14) | (rnd(2) << 15) | (alpha << 16) | (rnd(64) << 24));
++        cmd(0x2A, (rnd(0x4000) & 0x3FF0) | (rnd(16) << 16) | (rnd(5) << 20) | (rnd(5) << 23) | (rnd(8) << 26) | (rnd(2) << 29));
++        cmd(0x2B, rnd(0x1000));
++        const u32 kind = rnd(4), verts = kind == 0 ? 3 : kind == 1 ? 4 : 4 + 2 * rnd(3);
++        const bool flat = rnd(2);
++        cmd(0x40, kind);
++        const s32 cx = static_cast<s32>(rnd(0x2400)) - 0x1200, cy = static_cast<s32>(rnd(0x2000)) - 0x1000, cz = static_cast<s32>(rnd(0x1400)) - 0x1200;
++        cmd(0x20, rnd(0x8000));
++        for (u32 v = 0; v < verts; ++v) {
++          if (!flat) cmd(0x20, rnd(0x8000));
++          cmd(0x22, word());
++          const u32 vx = static_cast<u32>(cx + static_cast<s32>(rnd(size)) - static_cast<s32>(size / 2)) & 0xFFFF, vy = static_cast<u32>(cy + static_cast<s32>(rnd(size)) - static_cast<s32>(size / 2)) & 0xFFFF;
++          const u32 vz = static_cast<u32>(cz + (rnd(3) ? static_cast<s32>(rnd(0x600)) - 0x300 : 0)) & 0xFFFF;
++          cmd(0x23, vx | (vy << 16)); cmd(0x23, vz);
++        }
++        cmd(0x41, 0);
++      }
++      cmd(0x50, rnd(4));
++      nds.sched.run_until(nds.sched.now() + 560190 * 2);
++      const auto r = nds.gpu3d.frame_ref(false);
++      u64 h = 1469598103934665603ull; u32 set = 0;
++      for (u32 y = 0; y < SCREEN_H; ++y) { const u32* l = nds.gpu3d.line(r, y); for (u32 i = 0; i < SCREEN_W; ++i) { h = (h ^ l[i]) * 1099511628211ull; set += l[i] != l[0]; } }
++      std::printf("seed %u picture %u: control %04x polygons %u, %u dots apart from the corner's, %016llx\n", seed, frame, ctl, nds.gpu3d.render_polygon_count(), set, static_cast<unsigned long long>(h));
++    }
++  }
++}

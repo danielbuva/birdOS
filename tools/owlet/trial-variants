@@ -1,0 +1,2 @@
+# The joint start-time trial (tools/look/trial.py): the scene held still.
+still -DOWLET_REST_MS=0U

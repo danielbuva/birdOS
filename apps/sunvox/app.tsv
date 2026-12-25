@@ -3,7 +3,7 @@ id	sunvox
 number	1
 version	2.1.4d
 name	SunVox
-about	Modular synth and tracker by Alexander Zolotov
+about	A studio of synths for making whole songs
 license	Freeware
 source	https://github.com/warmplace/sunvox
 start	window	bin/sunvox.sh

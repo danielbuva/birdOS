@@ -431,11 +431,12 @@ def check_gain():
                     change("wake", b, stdin=receipt, status=1)
                     assert inspect(two) == (b, 100, "yes")
                 SYSTEM_CFG.write_text("audio.volume=30\nsystem.audio.volume=35\n")
+                # Another output is in use by now: only the one standby muted is released.
                 assert select(one) == a
-                change("wake", b, stdin=receipt, status=1)
+                change("wake", b, stdin=receipt)
                 assert inspect(one) == (a, -1, "yes")
                 assert select(two) == b
-                assert inspect(two) == (b, 100, "yes")
+                assert inspect(two) == (b, 35, "no")
                 for setting, percent in (("system.audio.volume=35\naudio.volume=30", 35),
                                          ("audio.volume=30\naudio.volume=00025\nglobal.audio.volume=0", 25),
                                          ("global.audio.volume=0\naudio.volume=", 0)):
@@ -747,6 +748,8 @@ def check_psp(client, helper):
     fixed = subprocess.run([client, "environment"], capture_output=True, text=True, check=True).stdout
     expected = dict(x.split("=", 1) for x in fixed.splitlines())
     expected["DRIRC_CONFIGDIR"] = "/dev/null"
+    if NATIVE:
+        expected["BIRD_SAVE_WRITER"] = "1"      # without it no game goes on where it was left
     for name in ("PWD", "SHLVL", "_", "OLDPWD", "INVOCATION_ID"):
         env.pop(name, None)
     assert env == expected, sorted(set(env.items()) ^ set(expected.items()))
@@ -804,10 +807,12 @@ def check_psp(client, helper):
             SYSTEM_CFG.write_text(settings + line + "\n")
             declined()
         SYSTEM_CFG.write_text(settings)
+        # Changed in PPSSPP's own menu: bird-run puts it right, or the game would lose its place.
         for old, new in (("VSyncInterval = False", "VSyncInterval = True"), ("CPUSpeed = 0", "CPUSpeed = 222")):
             assert old in ini
             PSP_INI.write_text(ini.replace(old, new))
-            declined()
+            assert start("exit 0").wait(10) == 0 and PSP_INI.read_text() == ini
+            clean()
         PSP_INI.unlink()
         declined()
     finally:
@@ -824,7 +829,19 @@ def check_psp(client, helper):
     assert start("exit 0").wait(10) == 0
     SYSTEM_CFG.write_text(settings)
     clean()
-    print("PASS PSP declined settings, files and displays", flush=True)
+    # The first PSP game on a card: no settings and no folder for positions yet.
+    folder, places = PSP_INI.parents[2], Path("/storage/roms/savestates/psp/ppsspp-sa")
+    folder.rename(str(folder) + ".kept")
+    places.rename(str(places) + ".kept")
+    assert start("exit 0").wait(10) == 0 and "VSyncInterval = False" in PSP_INI.read_text() and places.is_dir()
+    env = (WORK / "env").read_text()
+    assert not NATIVE or "\nBIRD_SAVE_WRITER=1\n" in "\n" + env
+    clean()
+    shutil.rmtree(folder)
+    places.rmdir()
+    Path(str(folder) + ".kept").rename(folder)
+    Path(str(places) + ".kept").rename(places)
+    print("PASS PSP declined settings, files and displays, and the first game on a card", flush=True)
 
 
 DS_GAME = Path("/storage/roms/NDS/A (1) & B.nds")
@@ -832,9 +849,23 @@ DS_GAME = Path("/storage/roms/NDS/A (1) & B.nds")
 
 def check_ds(client, helper):
     """DraStic's own starter is in check-drastic.py. Here it is a stand-in."""
-    if not os.access("/usr/config/drastic/drastic", os.X_OK):
+    if not os.access("/usr/bin/start_drastic.sh", os.X_OK):
         print("skip - DraStic session: the optional component is absent", flush=True)
         return
+    # No build holds DraStic. Without a copy on the card, files that pass for one:
+    # the owner looks at sizes and the build ID, and the starter is a stand-in.
+    copy = Path("/storage/bird-data/DraStic")
+    made = not copy.exists()
+    if made:
+        (copy / "system").mkdir(parents=True)
+        # The build ID, and a section table inside the file.
+        build = (bytes(40) + (64).to_bytes(8, "little") + bytes(10) + (64).to_bytes(2, "little") +
+                 (1).to_bytes(2, "little") + bytes(558) + bytes.fromhex("7a5e0e5fc6e52e6e8f5499c3d4d667ef51db0748"))
+        for name, size in (("drastic", 1581200), ("system/drastic_bios_arm7.bin", 16384),
+                           ("system/drastic_bios_arm9.bin", 4096), ("drastic_logo_0.raw", 120000),
+                           ("drastic_logo_1.raw", 120000), ("game_database.xml", 1)):
+            (copy / name).write_bytes((build if name == "drastic" else b"").ljust(size, b"\0"))
+        (copy / "drastic").chmod(0o755)
     stand_in, target = RUN / "check-ds", "/usr/bin/start_drastic.sh"
     stand_in.write_text(FRONTEND.replace('"$1" = @FIRST@', f'"$1" = "{DS_GAME}"'))
     stand_in.chmod(0o755)
@@ -856,7 +887,8 @@ def check_ds(client, helper):
         for code in (0, 3):
             assert start(f"exit {code}").wait(10) == code, LATEST.read_text()
             clean()
-        assert f"J_CONF={SYSTEM_CFG}" in (WORK / "env").read_text().splitlines()
+        given = (WORK / "env").read_text().splitlines()
+        assert f"J_CONF={SYSTEM_CFG}" in given and "SDL_JOYSTICK_DISABLE_UDEV=1" in given
         job = start(STAY)
         until(lambda: (WORK / "ready").exists() and KIOSK_READY.exists(), "DraStic did not start")
         assert subprocess.run(["/bin/sh", helper], timeout=12).returncode == 0
@@ -870,6 +902,8 @@ def check_ds(client, helper):
         SYSTEM_CFG.write_text(settings)
         subprocess.run(["umount", target], check=True)
         DS_GAME.unlink()
+        if made:
+            shutil.rmtree(copy)
     print("PASS DraStic session, settings, exit control and declined overrides", flush=True)
 
 
@@ -904,6 +938,7 @@ def check_port(client, helper):
     assert (WORK / "args").read_text() == f"{PORT}\n"
     env = (WORK / "env").read_text()
     assert "PYTHONPYCACHEPREFIX=/run/bird/portmaster-pycache\n" in env and "DRIRC_CONFIGDIR" not in env
+    assert "SDL_JOYSTICK_DISABLE_UDEV=1\n" in env
     # Anything else that is still running keeps the session, and the mapper.
     begin = time.monotonic()
     assert start("(sleep 2; echo saved >/run/bird/check-run/saved) & exit 0").wait(10) == 0
@@ -1054,11 +1089,11 @@ def prepare_port():
 def prepare_psp():
     """What the script's first PSP launch leaves behind."""
     if not Path("/storage/.config/ppsspp").is_dir():
-        # Match start_ppsspp.sh, including the immutable translation link.
+        # Match start_ppsspp.sh.
         # Creating just the INI directory suppresses real first-use setup.
         subprocess.run(["cp", "-rf", "/usr/share/ppsspp-defaults", "/storage/.config/ppsspp"], check=True)
     text = PSP_INI.read_text()
-    for line in ("AutoFrameSkip = False", "VSyncInterval = False"):
+    for line in ("AutoFrameSkip = True", "VSyncInterval = False"):
         text, count = re.subn(rf"(?m)^{line.split()[0]} =.*$", line, text)
         assert count == 1
     PSP_INI.write_text(text)

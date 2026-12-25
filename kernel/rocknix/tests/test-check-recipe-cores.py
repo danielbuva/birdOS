@@ -97,7 +97,7 @@ with tempfile.TemporaryDirectory() as tmp:
     sound = before.replace("stage=raw", "stage=sound")
     state = sound.replace("stage=sound", "stage=state")
     core_archive("yabasanshiro", "yabasanshiro-lr", ".",
-                 {"yabause/src/yabause.c": before.replace("\n", "\r\n")}, revision)
+                 {"yabause/src/yabause.c": before.replace("\n", "\r\n"), "yabause/src/vidogl.c": "old\r\n"}, revision)
     (recipe / "saturn-sound.patch").write_text(diff("yabause/src/yabause.c", before, sound))
     state_file = recipe / "saturn-state.patch"
     state_file.write_text(diff("yabause/src/yabause.c", sound, state))
@@ -107,20 +107,109 @@ with tempfile.TemporaryDirectory() as tmp:
     after_options = before.replace("stage=raw", "stage=options")
     after_state = after_options.replace("stage=options", "stage=state")
     core_archive("nestopia", "nestopia-lr", ".",
-                 {"source/core/NstApu.cpp": before.replace("\n", "\r\n")}, revision)
+                 {f"source/core/{name}": before.replace("\n", "\r\n") for name in (
+                     "NstApu.cpp", "NstVideoFilterNone.cpp", "NstCartridge.cpp", "NstCartridgeInes.cpp",
+                     "NstCrc32.cpp", "NstImageDatabase.cpp", "NstImageDatabase.hpp",
+                     "api/NstApiCartridge.cpp", "api/NstApiCartridge.hpp")}, revision)
     (recipe / "core-options.sh").write_text('#!/bin/bash\nset -eu\n[[ $1 == nestopia ]]\nsed -i s/stage=raw/stage=options/ source/core/NstApu.cpp\n')
     (recipe / "nestopia-state.patch").write_text(diff("source/core/NstApu.cpp", after_options, after_state))
+    (recipe / "nestopia-pixels.patch").write_text(diff("source/core/NstVideoFilterNone.cpp", before, after_options))
+    (recipe / "nestopia-start.patch").write_text("".join(
+        diff(f"source/core/{name}", before, after_options) for name in ("NstCrc32.cpp", "api/NstApiCartridge.hpp")))
 
     core_archive("fbneo", "fbneo-lr", ".",
-                 {"src/burner/libretro/Makefile": "FLAGS=-static-libgcc -static-libstdc++\n"}, revision)
-    core_archive("mupen64plus_next", "mupen64plus_next-lr", ".",
-                 {f"mupen64plus-rsp-paraLLEl/rsp_disasm.{ext}": "#include <string>\n" for ext in ("cpp", "hpp")}
-                 | {"notes.txt": before}, revision)
-    blit = before.replace("stage=raw", "stage=blit")
-    repeat = blit.replace("stage=blit", "stage=repeat")
-    (recipe / "mupen-blit.patch").write_text(diff("notes.txt", before, blit))
-    (recipe / "mupen-repeat.patch").write_text(diff("notes.txt", blit, repeat))
+                 {"src/burner/libretro/Makefile": "FLAGS=-static-libgcc -static-libstdc++\n",
+                  "src/dep/generated/driverlist.h": before}, revision)
+    # The real one, which numbers the names in the real list, asserts 20,000 of them.
+    (recipe / "fbneo-names.py").write_text(
+        "import sys\nfrom pathlib import Path\nlist = Path(sys.argv[1])\n"
+        "list.write_text(list.read_text().replace('stage=patched', 'stage=numbered'))\n")
+    (recipe / "fbneo-start.patch").write_text(diff(
+        "src/dep/generated/driverlist.h", before, before.replace("stage=raw", "stage=patched")))
+    GLIDEN = "mupen64plus-video-gliden64/src/"
+    GL_FUNCTIONS = GLIDEN + "Graphics/OpenGLContext/GLFunctions.h"
+    core_archive("mupen64plus_next", "parallel-n64", ".",
+                 {f"mupen64plus-{part}/part.c": "\n" for part in (
+                     "core", "video-angrylion", "video-paraLLEl", "rsp-paraLLEl")}
+                 | {"notes.txt": before}
+                 | dict.fromkeys((GL_FUNCTIONS, GLIDEN + "PluginAPI.c"), before.replace("\n", "\r\n")), revision)
+    without = before.replace("stage=raw", "stage=without")
+    (recipe / "parallel-angrylion.patch").write_text(diff("notes.txt", before, without))
+    started = before.replace("stage=raw", "stage=start")
+    (recipe / "parallel-start.patch").write_text(diff("notes.txt", without, started))
+    bright = before.replace("stage=raw", "stage=gamma")
+    (recipe / "parallel-gamma.patch").write_text(diff("notes.txt", started, bright))
+    again = before.replace("stage=raw", "stage=repeat")
+    (recipe / "parallel-repeat.patch").write_text(diff("notes.txt", bright, again))
+    known = before.replace("stage=raw", "stage=microcode")
+    (recipe / "parallel-microcode.patch").write_text(diff("notes.txt", again, known))
+    renderer = before.replace("stage=raw", "stage=renderer")
+    (recipe / "parallel-renderer.patch").write_text(
+        diff("notes.txt", known, renderer) + diff(GL_FUNCTIONS, before, renderer))
+    files = before.replace("stage=raw", "stage=files")
+    (recipe / "parallel-files.patch").write_text(
+        diff("notes.txt", renderer, files) + diff(GLIDEN + "PluginAPI.c", before, files))
+    backgrounds = before.replace("stage=raw", "stage=backgrounds")
+    (recipe / "parallel-backgrounds.patch").write_text(diff("notes.txt", files, backgrounds))
+    textures = before.replace("stage=raw", "stage=textures")
+    (recipe / "parallel-textures.patch").write_text(diff("notes.txt", backgrounds, textures))
+    commands = before.replace("stage=raw", "stage=commands")
+    (recipe / "parallel-commands.patch").write_text(diff("notes.txt", textures, commands))
+    drawing = before.replace("stage=raw", "stage=drawing")
+    (recipe / "parallel-drawing.patch").write_text(diff("notes.txt", commands, drawing))
+    lookups = before.replace("stage=raw", "stage=lookups")
+    (recipe / "parallel-lookups.patch").write_text(diff("notes.txt", drawing, lookups))
+    memory = before.replace("stage=raw", "stage=memory")
+    (recipe / "parallel-memory.patch").write_text(diff("notes.txt", lookups, memory))
+    rectangles = before.replace("stage=raw", "stage=rectangles")
+    (recipe / "parallel-rectangles.patch").write_text(diff("notes.txt", memory, rectangles))
+    readback = before.replace("stage=raw", "stage=readback")
+    (recipe / "parallel-readback.patch").write_text(diff("notes.txt", rectangles, readback))
+    programs = before.replace("stage=raw", "stage=programs")
+    (recipe / "parallel-programs.patch").write_text(diff("notes.txt", readback, programs))
+    colours = before.replace("stage=raw", "stage=colours")
+    (recipe / "parallel-colours.patch").write_text(diff("notes.txt", programs, colours))
+    direct = before.replace("stage=raw", "stage=direct")
+    (recipe / "parallel-direct.patch").write_text(diff("notes.txt", colours, direct))
+    aside = before.replace("stage=raw", "stage=aside")
+    (recipe / "parallel-aside.patch").write_text(diff("notes.txt", direct, aside))
+    small = before.replace("stage=raw", "stage=small")
+    (recipe / "parallel-small.patch").write_text(diff("notes.txt", aside, small))
+    screen = before.replace("stage=raw", "stage=screen")
+    (recipe / "parallel-screen.patch").write_text(diff("notes.txt", small, screen))
+    again = before.replace("stage=raw", "stage=again")
+    (recipe / "parallel-again.patch").write_text(diff("notes.txt", screen, again))
+    edges = before.replace("stage=raw", "stage=edges")
+    (recipe / "parallel-edges.patch").write_text(diff("notes.txt", again, edges))
+    ordinary = before.replace("stage=raw", "stage=ordinary")
+    (recipe / "parallel-ordinary.patch").write_text(diff("notes.txt", edges, ordinary))
+    fog = before.replace("stage=raw", "stage=fog")
+    (recipe / "parallel-fog.patch").write_text(diff("notes.txt", ordinary, fog))
+    (recipe / "parallel-factor5.patch").write_text(diff("factor5.txt", "", "read by GLideN64\n"))
+    pixels = before.replace("stage=raw", "stage=pixels")
+    (recipe / "parallel-pixels.patch").write_text(diff("notes.txt", fog, pixels))
+    (recipe / "parallel-return.patch").write_text(diff("page.txt", "", "kept\n"))
+    (recipe / "parallel-late.patch").write_text(diff("late.txt", "", "left alone\n"))
+    for name in ("interrupts", "joined"):
+        (recipe / f"parallel-{name}.patch").write_text(diff(f"{name}.txt", "", "shorter\n"))
+    (recipe / "parallel-leave.patch").write_text(diff("leave.txt", "", "at once\n"))
+    (recipe / "parallel-boss.patch").write_text(diff("boss.txt", "", "applied\n"))
+    (recipe / "parallel-second.patch").write_text(diff("second.txt", "", "applied\n"))
+    (recipe / "parallel-left.patch").write_text(diff("left.txt", "", "applied\n"))
+    (recipe / "parallel-nearer.patch").write_text(diff("nearer.txt", "", "applied\n"))
+    (recipe / "parallel-border.patch").write_text(diff("border.txt", "", "applied\n"))
+    (recipe / "parallel-turn.patch").write_text(diff("turn.txt", "", "applied\n"))
+    (recipe / "parallel-mask.patch").write_text(diff("mask.txt", "", "applied\n"))
+    (recipe / "parallel-sky.patch").write_text(diff("sky.txt", "", "applied\n"))
+    (recipe / "parallel-wrap.patch").write_text(diff("wrap.txt", "", "applied\n"))
+    (recipe / "parallel-rows.patch").write_text(diff("rows.txt", "", "applied\n"))
+    (recipe / "parallel-twice.patch").write_text(diff("twice.txt", "", "applied\n"))
+    (recipe / "parallel-dots.patch").write_text(diff("dots.txt", "", "applied\n"))
+    (recipe / "parallel-haze.patch").write_text(diff("haze.txt", "", "applied\n"))
+    (recipe / "parallel-area.patch").write_text(diff("area.txt", "", "applied\n"))
     (recipe / "cores.lock").write_text("\n".join(rows) + "\n")
+    (recipe / "disc").mkdir()
+    (recipe / "disc/disc-fast.py").write_text('import sys\nopen(sys.argv[1] + "/disc-fast", "x").close()\n')
 
     # The archive helper adds the distribution-test directory. Its
     # remaining path matches the production ROCKNIX extraction globs.
@@ -148,6 +237,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert out.stdout.splitlines()[-1] == "picodrive-lr " + revision
     assert "patches/0001-test.patch" in out.stderr and "patches/aarch64/0001-test.patch" in out.stderr
     assert (work / "notes.txt").read_text() == arm
+    assert (work / "disc-fast").exists()
     assert (work / "pico/a/version").read_text() == "outer slot\n"
     assert (work / "pico/a/deeper/version").read_text() == "inner slot\n"
 
@@ -158,6 +248,35 @@ with tempfile.TemporaryDirectory() as tmp:
     work = fresh("saturn")
     stage_core(inputs, work, vendor, "yabasanshiro", recipe)
     assert (work / "yabause/src/yabause.c").read_bytes() == state.encode()
+    # Off: the recipe takes nuubOS's three patches and ours, in this order, only with saturn_nuub=1.
+    last = state
+    for name in ("nuub-atlas", "nuub-dirty-bitmap", "nuub-scsp-idle", "wait-loop"):
+        following = last.replace("stage=", f"stage={name}+")
+        (recipe / f"saturn-{name}.patch").write_text(diff("yabause/src/yabause.c", last, following))
+        last = following
+    cores = recipe / "cores.sh"
+    off = cores.read_text()
+    assert off.count("\nsaturn_nuub=0\n") == 1
+    cores.write_text(off.replace("\nsaturn_nuub=0\n", "\nsaturn_nuub=1\n"))
+    work = fresh("saturn-nuub")
+    stage_core(inputs, work, vendor, "yabasanshiro", recipe)
+    assert (work / "yabause/src/yabause.c").read_bytes() == last.encode()
+    # Our translator comes after them, only with its own switch.
+    assert off.count("\nsaturn_sh2=0\n") == 1
+    ours = last.replace("stage=", "stage=sh2+")
+    (recipe / "saturn-sh2.patch").write_text(diff("yabause/src/yabause.c", last, ours))
+    cores.write_text(off.replace("\nsaturn_nuub=0\n", "\nsaturn_nuub=1\n").replace("\nsaturn_sh2=0\n", "\nsaturn_sh2=1\n"))
+    work = fresh("saturn-sh2")
+    stage_core(inputs, work, vendor, "yabasanshiro", recipe)
+    assert (work / "yabause/src/yabause.c").read_bytes() == ours.encode()
+    # Tiles and sprites have a switch of their own.
+    assert off.count("\nsaturn_draw=0\n") == 1
+    (recipe / "saturn-draw.patch").write_text(diff("yabause/src/vidogl.c", "old\n", "eight at a time\n"))
+    cores.write_text(off.replace("\nsaturn_draw=0\n", "\nsaturn_draw=1\n"))
+    work = fresh("saturn-draw")
+    stage_core(inputs, work, vendor, "yabasanshiro", recipe)
+    assert (work / "yabause/src/vidogl.c").read_text() == "eight at a time\n"
+    cores.write_text(off)
     state_file.write_text(state_file.read_text().replace(" begin", " absent"))
     work = fresh("saturn-wrong-context")
     try:
@@ -171,14 +290,45 @@ with tempfile.TemporaryDirectory() as tmp:
     work = fresh("nestopia")
     stage_core(inputs, work, vendor, "nestopia", recipe)
     assert (work / "source/core/NstApu.cpp").read_bytes() == after_state.encode()
+    assert not (work / "disc-fast").exists()
+    assert (work / "source/core/NstVideoFilterNone.cpp").read_bytes() == after_options.encode()
     work = fresh("fbneo")
     stage_core(inputs, work, vendor, "fbneo", recipe)
     assert (work / "src/burner/libretro/Makefile").read_text() == "FLAGS=-static-libgcc\n"
-    work = fresh("mupen")
+    assert (work / "src/dep/generated/driverlist.h").read_text() == before.replace("stage=raw", "stage=numbered")
+    work = fresh("parallel")
     stage_core(inputs, work, vendor, "mupen64plus_next", recipe)
-    assert (work / "notes.txt").read_text() == repeat
-    for ext in ("cpp", "hpp"):
-        assert (work / f"mupen64plus-rsp-paraLLEl/rsp_disasm.{ext}").read_text() == "#include <string>\n#include <cstdint>\n"
+    assert (work / "notes.txt").read_text() == pixels
+    assert (work / "leave.txt").read_text() == "at once\n"
+    assert (work / "factor5.txt").read_text() == "read by GLideN64\n"
+    assert (work / "late.txt").read_text() == "left alone\n"
+    assert (work / "border.txt").read_text() == "applied\n"
+    assert (work / "turn.txt").read_text() == "applied\n"
+    assert (work / "wrap.txt").read_text() == "applied\n"
+    assert (work / "rows.txt").read_text() == "applied\n"
+    assert (work / "twice.txt").read_text() == "applied\n"
+    assert (work / "dots.txt").read_text() == "applied\n"
+    assert (work / "haze.txt").read_text() == "applied\n"
+    # Off: the repairs written after build 20, Boss's lists read by GLideN64, the picture in a position, and the
+    # translator's shorter ways.
+    later = ("second", "area", "sky", "mask", "nearer", "left", "boss")
+    assert not any((work / f"{name}.txt").exists() for name in (*later, "page", "interrupts", "joined"))
+    on = off
+    for switch in (*(f"n64_{name}" for name in later), "n64_page", "n64_shorter"):
+        assert off.count(f"\n{switch}=0\n") == 1
+        on = on.replace(f"\n{switch}=0\n", f"\n{switch}=1\n")
+    cores.write_text(on)
+    work = fresh("parallel-switches")
+    stage_core(inputs, work, vendor, "mupen64plus_next", recipe)
+    assert all((work / f"{name}.txt").read_text() == "applied\n" for name in later)
+    assert (work / "page.txt").read_text() == "kept\n"
+    assert all((work / f"{name}.txt").read_text() == "shorter\n" for name in ("interrupts", "joined"))
+    assert (work / "notes.txt").read_text() == pixels
+    cores.write_text(off)
+    assert (work / GL_FUNCTIONS).read_bytes() == renderer.encode()
+    assert (work / GLIDEN / "PluginAPI.c").read_bytes() == files.encode()
+    assert sorted(p.name for p in work.glob("mupen64plus-*")) == [
+        "mupen64plus-core", "mupen64plus-video-gliden64", "mupen64plus-video-paraLLEl"]
 
     # Real CLI verifies *all* selected root/submodule archives before any
     # work directory, regardless of the first missing/mismatched one.

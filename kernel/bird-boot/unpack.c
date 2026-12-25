@@ -13,12 +13,10 @@
 #define ZSTD_STATIC_LINKING_ONLY
 #include <linux/zstd_lib.h>
 
-/* 24 MHz ticks for 1 KiB: what the card delivers, and what one takes to unpack. */
-#define ARRIVING	1041UL
-#define UNPACKING	460UL
+#define UNPACKING	460UL		/* as ARRIVING */
 #define BLOCK_KB	128UL
 
-static u64 work[0x30000 / 8] __attribute__((aligned(64), section(".noinit")));
+static u64 work[0x30000 / 8] NOINIT;
 static ZSTD_DCtx *zstd;
 static const u8 *source;
 static u8 *target;
@@ -92,7 +90,8 @@ void unpack(u64 arrived, u64 to_come)
 				place();
 			return;
 		}
-		if (arrived - used < need)
+		/* used begins behind the mark, before anything has arrived. */
+		if (arrived < used + need)
 			return;
 		if (to_come && counter() + BLOCK_KB * UNPACKING > until)
 			return;

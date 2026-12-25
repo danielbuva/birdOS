@@ -80,7 +80,7 @@ drop 'keymap tools' usr/bin/chvt usr/bin/deallocvt usr/bin/dumpkeys usr/bin/fgco
     usr/bin/getkeycodes usr/bin/kbd* usr/bin/loadkeys usr/bin/loadunimap usr/bin/mapscrn \
     usr/bin/openvt usr/bin/psf* usr/bin/setkeycodes usr/bin/setleds usr/bin/setmetamode \
     usr/bin/setvtrgb usr/bin/showconsolefont usr/bin/showkey usr/bin/unicode_*
-drop 'Bluetooth test tools' usr/bin/bluemoon usr/bin/btattach usr/bin/hex2hcd usr/bin/isotest \
+drop 'Bluetooth test tools' usr/bin/bluemoon usr/bin/btattach usr/bin/btmon usr/bin/hex2hcd usr/bin/isotest \
     usr/bin/l2ping usr/bin/l2test usr/bin/mpris-proxy usr/bin/rctest
 drop 'PipeWire test tools' usr/bin/spa-* usr/bin/pw-cat usr/bin/pw-play usr/bin/pw-record \
     usr/bin/pw-midi* usr/bin/pw-dsdplay usr/bin/pw-encplay usr/bin/pw-reserve usr/bin/pw-dot \
@@ -105,6 +105,11 @@ drop 'pip installer and turtle' usr/lib/python3.12/ensurepip usr/lib/python3.12/
 drop 'hardware name lists' usr/share/hwdata/pci.ids usr/share/hwdata/usb.ids
 drop 'serif and thin fonts' usr/share/fonts/dejavu/DejaVuSerif* \
     usr/share/fonts/dejavu/DejaVuSans-ExtraLight.ttf
+
+# Only bird-kiosk uses libinput, for keyboards alone, and libinput parses every
+# file of exceptions for mice, touchpads and laptops when it opens its first device.
+test -f usr/share/libinput/10-generic-keyboard.quirks
+find usr/share/libinput -type f ! -name 10-generic-keyboard.quirks -delete
 
 # There is no console login, so nothing loads a keymap or a console font.
 # Keep setfont's default for a diagnostic tty.

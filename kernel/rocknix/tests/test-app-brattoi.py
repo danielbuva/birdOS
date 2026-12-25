@@ -77,7 +77,7 @@ with tempfile.TemporaryDirectory() as tmp:
     app.pop()
     check(type(app.screen).__name__ == "Menu" and app.screen.title == "Brattoi needs a brain", "no model yet")
     app.pop()
-    check(app.home_items()[0] == "Ask birdOS", "menu name")
+    check(app.home_items()[0] == "Ask the handheld", "menu name")
 
     for name in chat.AUTO_FILES.values():
         (files/name).write_bytes(b"")
@@ -97,7 +97,7 @@ with tempfile.TemporaryDirectory() as tmp:
     app.draw()
     gui.sdl.flip()
     said = "\n".join(text for _, text in app.screen.entries)
-    check("birdOS docs as of" in said and "muOS" not in said and "Source: How do I add games?" in said, f"answer: {said!r}")
+    check("the handheld docs as of" in said and "muOS" not in said and "Source: How do I add games?" in said, f"answer: {said!r}")
     app.close()
     gui.sdl.quit()
 print("ok - Brattoi on birdOS")

@@ -5,15 +5,17 @@
  */
 #include "boot.h"
 
+#ifndef FIRST
 #define FIRST		32768u		/* the one place BIRD ever starts */
+#endif
 #define END		0x0ffffff8u
 
-static struct { u32 fat, fat_sectors, data, cluster, root, clusters; } fs;
+static struct { u32 first, fat, fat_sectors, data, cluster, root, clusters; } fs;
 
 /* Directories and the FAT, eight sectors at a time. */
 #define KEPT 16
 #define KEEP 8
-static u8 kept[KEPT][KEEP * SECTOR] __attribute__((aligned(64), section(".noinit")));
+static u8 kept[KEPT][KEEP * SECTOR] NOINIT;
 static u32 kept_at[KEPT], kept_next;
 
 static u32 le16(const u8 *p) { return p[0] | p[1] << 8; }
@@ -38,14 +40,13 @@ found:
 	return OK;
 }
 
-int files_open(void)
+static int layout(u32 first)
 {
 	const u8 *s;
 	u32 reserved, total;
 	int err;
 
-	memset(kept_at, 0, sizeof(kept_at));
-	err = sector(FIRST, &s);
+	err = sector(first, &s);
 	if (err)
 		return err;
 	reserved = le16(s + 14);
@@ -59,12 +60,48 @@ int files_open(void)
 	    fs.fat_sectors > 0x200000 || total > 0x80000000u ||
 	    total <= reserved + s[16] * fs.fat_sectors)
 		return ODD;
-	fs.fat = FIRST + reserved;
+	fs.fat = first + reserved;
+	fs.first = first;
 	fs.data = fs.fat + s[16] * fs.fat_sectors;
 	fs.clusters = (total - reserved - s[16] * fs.fat_sectors) / fs.cluster;
 	if ((fs.clusters + 2 + 127) / 128 > fs.fat_sectors)
 		return ODD;
 	return OK;
+}
+
+int files_open(void)
+{
+	memset(kept_at, 0, sizeof(kept_at));
+	return layout(FIRST);
+}
+
+void files_give(struct start_told *told)
+{
+	told->kept = (u64)kept;
+	told->kept_at = (u64)kept_at;
+	told->kept_count = KEPT;
+	told->kept_sectors = KEEP;
+	told->first = fs.first;
+}
+
+/* The other part may keep more, less or other pieces than this one. */
+int files_take(const struct start_told *told)
+{
+	const u32 *at = (const u32 *)told->kept_at;
+	u32 i;
+
+	if (told->kept == (u64)kept)
+		return OK;		/* it is the same program */
+	memset(kept_at, 0, sizeof(kept_at));
+	kept_next = 0;
+	for (i = 0; told->kept_sectors == KEEP && i < told->kept_count && kept_next < KEPT; i++) {
+		if (!at[i])
+			continue;
+		memcpy(kept[kept_next], (const u8 *)told->kept + i * KEEP * SECTOR, KEEP * SECTOR);
+		kept_at[kept_next++] = at[i];
+	}
+	kept_next %= KEPT;
+	return layout(told->first);
 }
 
 static int real(u32 cluster)
@@ -271,5 +308,46 @@ int file_read(const struct file *file, u64 to, arrived_fn *arrived)
 			return err;
 		before += file->at[i].sectors * SECTOR;
 	}
+	return OK;
+}
+
+/*
+ * With clusters of 1 KiB a kernel's chain is 40 sectors of the FAT, and every
+ * command costs more than its eight sectors do. So the sectors that a file in one piece
+ * needs come at once, before file_find(), which decides. Of any other file it reads some for nothing.
+ */
+int files_ahead(const char *path)
+{
+	u32 cluster = fs.root, bytes = 0, from, to, n;
+	int err;
+
+	while (*path == '/') {
+		for (path++, n = 0; path[n] && path[n] != '/'; n++)
+			;
+		if ((err = look(&cluster, path, n, path[n] == '/', &bytes)))
+			return err;
+		path += n;
+	}
+	if (!bytes)
+		return ODD;
+	from = (fs.fat + cluster / 128) / KEEP;
+	to = (fs.fat + (cluster + (bytes - 1) / SECTOR / fs.cluster) / 128) / KEEP;
+	for (n = 0; n < KEPT; n++)		/* the file before this one brought it */
+		if (kept_at[n] == from * KEEP + 1) {
+			from++;
+			n = ~0u;
+		}
+	n = (fs.fat + fs.fat_sectors - 1) / KEEP;	/* of a damaged length */
+	if (to > n)
+		to = n;
+	if (from >= to || kept_next >= KEPT)
+		return OK;
+	n = to - from + 1;
+	if (n > KEPT - kept_next)
+		n = KEPT - kept_next;
+	if ((err = card_read(from * KEEP, (u64)kept[kept_next], n * KEEP, NULL)))
+		return err;
+	while (n--)
+		kept_at[kept_next++] = from++ * KEEP + 1;
 	return OK;
 }

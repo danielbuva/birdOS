@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Boot a real kernel Image and device tree on an emulated RG34XX-SP.
 
-    check-boot-order.py [--all-devices] QEMU DTB IMAGE [IMAGE...]
+    check-boot-order.py [--all-devices] [--tree OTHER.dtb] QEMU DTB IMAGE [IMAGE...]
 
 QEMU is qemu-system-aarch64 8.2.2 with h700-qemu.patch. The board has the
 clocks, pins, power chip, SD slot and other registers the kernel's drivers
@@ -14,6 +14,8 @@ Needs aarch64-linux-gnu-gcc (or CC) and cpio.
 --all-devices additionally compares every reported sysfs number/path and
 class mapping with the first image of each matched run, not just the
 fixed table. The first argument must be the control kernel.
+--tree starts the first image with another device tree as one more trial, and
+lists the kernel messages that only one of the two trees gives.
 """
 import gzip
 import argparse
@@ -117,12 +119,16 @@ def inventory_differences(control, observed):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--all-devices", action="store_true")
+    parser.add_argument("--tree")
     parser.add_argument("qemu")
     parser.add_argument("dtb")
     parser.add_argument("images", nargs="+")
     args = parser.parse_args()
     qemu, dtb, images = args.qemu, args.dtb, args.images
-    if args.all_devices and len(images) < 2:
+    trials = [(image, dtb, image) for image in images]
+    if args.tree:
+        trials.append((args.tree, args.tree, images[0]))
+    if args.all_devices and len(trials) < 2:
         parser.error("--all-devices needs a control and at least one trial")
     want = {}
     for line in TABLE.read_text().splitlines():
@@ -141,12 +147,14 @@ def main():
         (work / 'initrd').write_bytes(gzip.compress(archive))
         with open(work / 'card', 'wb') as card:
             card.truncate(64 << 20)
-        times = {image: [] for image in images}
+        times = {name: [] for name, _, _ in trials}
+        said = {name: set() for name in times}
         for slow in SLOW:
             for _ in range(3):
                 control = None
-                for image in images:
-                    text = boot(qemu, dtb, image, work, slow)
+                for name_of, tree, kernel in trials:
+                    text = boot(qemu, tree, kernel, work, slow)
+                    said[name_of].update(re.findall(r'^<\d+>\[ *[\d.]+\] (.*)$', text, re.M))
                     have = dict(re.findall(r'^NODE (\S+) (\S+)$', text, re.M))
                     if args.all_devices:
                         if control is None:
@@ -154,16 +162,20 @@ def main():
                         else:
                             for name, old, new in inventory_differences(control, have):
                                 failed = True
-                                print(f'{image}: bus x{slow}: inventory {name}: {old} -> {new}')
+                                print(f'{name_of}: bus x{slow}: inventory {name}: {old} -> {new}')
                     for name, path in want.items():
                         if not have.get(name, '').startswith(path):
                             failed = True
-                            print(f'{image}: bus x{slow}: {name} is {have.get(name)}, not {path}')
+                            print(f'{name_of}: bus x{slow}: {name} is {have.get(name)}, not {path}')
                     if slow == 5:
-                        times[image].append({
+                        times[name_of].append({
                             mark: float(found[1]) * 1000 if (found := re.search(
                                 rf'\[ *([\d.]+)\][^\n]*{pattern}', text)) else float('nan')
                             for mark, pattern in MARKS.items()})
+    if args.tree:
+        for one, other in ((images[0], args.tree), (args.tree, images[0])):
+            for line in sorted(said[one] - said[other]):
+                print(f'only with {dtb if one == images[0] else one}: {line}')
     for image, runs in times.items():
         print(image, ', '.join(f'{mark} {statistics.median(r[mark] for r in runs):.0f}'
                                for mark in MARKS), '(emulated ms)')

@@ -10,6 +10,7 @@ start	screen	bin/radio
 row	listen	RADIO
 needs	sound
 needs	wifi
+needs	player
 folder	LISTEN/Radio
 opens	LISTEN/Radio
 library

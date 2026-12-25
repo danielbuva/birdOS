@@ -1,0 +1,11 @@
+birdapp	1
+id	roost
+number	1
+version	0.1
+name	Roost
+about	A flock of starlings takes the shape of what is lit
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	ROOST
+menu	1

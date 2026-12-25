@@ -1,0 +1,677 @@
+Do what the games' own graphics programs do with their less usual commands.
+
+glN64 took a few programs for the ordinary one. GLideN64, in the same tree, tells them apart,
+and this takes over what it knows, for every game at once:
+
+- Mario Kart 64 counts the corners that hide a list as Fast3D does. glN64 read them as its
+  successor does, so it judged by other corners.
+- The Zelda games choose between the near and the far shape of a thing by distance, not depth.
+- F-Zero X takes the shine of its cars from a table, by how much a corner faces a light. glN64
+  drew a reflection there, with the texture spread over the car the wrong way.
+- GoldenEye has a second command that sets a word, which glN64 took for "drop a matrix".
+- Turok 2 and 3, Armorines and South Park have lights at a place that reach so far. There were none.
+- Kirby 64 and others say themselves when two matrices are multiplied.
+
+And for all games:
+
+- A list is hidden when all its corners are beside the picture. The first one wasn't looked at,
+  so things vanished at the edges.
+- Numbers put into a matrix lost their sign and their fraction.
+- A matrix that was forced stayed when the game went back to its own.
+- An evenly spread reflection was mirrored: left was right.
+- The height of a texture was scaled by the number for its width, the second texture's width by
+  the one for its height, and a new scale waited for the next change of colours.
+- Without the correction for depth the drawing chip reads half of each place in the texture.
+- A triangle with both sides hidden was drawn from the front. Reject programs do draw it.
+- The program in use was remembered only the first time it was seen.
+
+Upstream's master of 2026-12-23 has the same mistakes. Test: tools/cloud/check-n64-commands.py,
+whose 13 scenes all came out wrong before. GLideN64 gets them all right too.
+
+diff --git a/Graphics/RSP/gSP_state.h b/Graphics/RSP/gSP_state.h
+index 8a77056..a4ab48d 100644
+--- a/Graphics/RSP/gSP_state.h
++++ b/Graphics/RSP/gSP_state.h
+@@ -92,6 +92,7 @@ struct gSPInfo
+ 	uint32_t changed;
+ 
+ 	uint32_t status[4];
++	uint32_t DMAIO_address;
+ 
+ 	struct
+ 	{
+diff --git a/gles2n64/src/F3D.c b/gles2n64/src/F3D.c
+index 272a773..cd792ee 100644
+--- a/gles2n64/src/F3D.c
++++ b/gles2n64/src/F3D.c
+@@ -232,3 +232,10 @@ void F3D_Init(void)
+    GBI_SetGBI( G_TRI4,                 F3D_TRI4,               F3D_Tri4 );
+ 
+ }
++
++/* GoldenEye: where others drop a matrix, it sets a word. */
++void F3DGOLDEN_Init(void)
++{
++   F3D_Init();
++   GBI.cmd[F3D_POPMTX] = F3D_MoveWord;
++}
+diff --git a/gles2n64/src/F3D.h b/gles2n64/src/F3D.h
+index 48b6efa..7eee5bb 100644
+--- a/gles2n64/src/F3D.h
++++ b/gles2n64/src/F3D.h
+@@ -100,6 +100,7 @@ void F3D_RDPHalf_2( uint32_t w0, uint32_t w1 );
+ void F3D_RDPHalf_Cont( uint32_t w0, uint32_t w1 );
+ void F3D_Tri4( uint32_t w0, uint32_t w1 );
+ void F3D_Init();
++void F3DGOLDEN_Init(void);
+ 
+ #ifdef __cplusplus
+ }
+diff --git a/gles2n64/src/F3DEX.c b/gles2n64/src/F3DEX.c
+index 43cd983..b60c60e 100644
+--- a/gles2n64/src/F3DEX.c
++++ b/gles2n64/src/F3DEX.c
+@@ -91,3 +91,10 @@ void F3DEX_Init(void)
+    GBI_SetGBI( G_BRANCH_Z,             F3DEX_BRANCH_Z,         F3DEX_Branch_Z );
+    GBI_SetGBI( G_LOAD_UCODE,           F3DEX_LOAD_UCODE,       F3DEX_Load_uCode );
+ }
++
++/* Mario Kart 64: 0.95 names the corners a list is hidden by as Fast3D does. */
++void F3DEX095_Init(void)
++{
++   F3DEX_Init();
++   GBI.cmd[F3D_CULLDL] = F3D_CullDL;
++}
+diff --git a/gles2n64/src/F3DEX.h b/gles2n64/src/F3DEX.h
+index 8c4fad5..3767f76 100644
+--- a/gles2n64/src/F3DEX.h
++++ b/gles2n64/src/F3DEX.h
+@@ -54,6 +54,7 @@ void F3DEX_Tri2( uint32_t w0, uint32_t w1 );
+ void F3DEX_Branch_Z( uint32_t w0, uint32_t w1 );
+ void F3DEX_Load_uCode( uint32_t w0, uint32_t w1 );
+ void F3DEX_Init();
++void F3DEX095_Init(void);
+ 
+ #ifdef __cplusplus
+ }
+diff --git a/gles2n64/src/F3DEX2.c b/gles2n64/src/F3DEX2.c
+index cd06131..3b31a3f 100644
+--- a/gles2n64/src/F3DEX2.c
++++ b/gles2n64/src/F3DEX2.c
+@@ -18,6 +18,8 @@
+ #include "Config.h"
+ 
+ #include "../../Graphics/RSP/gSP_funcs_C.h"
++#include "../../Graphics/RDP/gDP_state.h"
++#include "../../Graphics/RSP/gSP_state.h"
+ 
+ void F3DEX2_Mtx( uint32_t w0, uint32_t w1 )
+ {
+@@ -85,7 +87,10 @@ void F3DEX2_MoveWord( uint32_t w0, uint32_t w1 )
+    switch (_SHIFTR( w0, 16, 8 ))
+    {
+       case G_MW_FORCEMTX:
+-         /* Handled in movemem */
++         if (w1 == 0)
++            gSP.changed |= CHANGED_MATRIX;
++         else
++            gSP.changed &= ~CHANGED_MATRIX;
+          break;
+       case G_MW_MATRIX:
+          gln64gSPInsertMatrix( _SHIFTR( w0, 0, 16 ), w1 );
+@@ -145,11 +150,15 @@ void F3DEX2_GeometryMode( uint32_t w0, uint32_t w1 )
+ 
+ void F3DEX2_DMAIO( uint32_t w0, uint32_t w1 )
+ {
++   gSP.DMAIO_address = RSP_SegmentToPhysical( w1 );
+ }
+ 
+ void F3DEX2_Special_1( uint32_t w0, uint32_t w1 )
+ {
+-	gln64gSPDlistCount(_SHIFTR( w0, 0, 8 ), w1);
++   if (!GBI.current->combineMatrices)
++      gln64gSPDlistCount( _SHIFTR( w0, 0, 8 ), w1 );
++   else if (_SHIFTR( w0, 0, 8 ) == 1)
++      gln64gSPCombineMatrices();
+ }
+ 
+ void F3DEX2_Special_2( uint32_t w0, uint32_t w1 )
+@@ -209,3 +218,51 @@ void F3DEX2_Init(void)
+    GBI_SetGBI( G_QUAD,                 F3DEX2_QUAD,                F3DEX2_Quad );
+    GBI_SetGBI( G_LINE3D,               F3DEX2_LINE3D,              F3DEX2_Line3D );
+ }
++
++/* The Zelda games choose a list by how far away a corner is, not by its depth. */
++static void F3DZEX2_Branch_W( uint32_t w0, uint32_t w1 )
++{
++   gln64gSPBranchLessW( gDP.half_1, _SHIFTR( w0, 1, 7 ), w1 );
++}
++
++void F3DZEX2_Init(void)
++{
++   F3DEX2_Init();
++   GBI.cmd[F3DEX2_BRANCH_Z] = F3DZEX2_Branch_W;
++}
++
++/* F-Zero X: the second direction to look at is a light that sets how clear a corner is. */
++static void F3DFLX2_MoveMem( uint32_t w0, uint32_t w1 )
++{
++   const uint32_t n = (_SHIFTR( w0, 5, 11 ) & 0x7F8) / 24;
++
++   if (_SHIFTR( w0, 0, 8 ) != G_MV_LIGHT)
++      F3DEX2_MoveMem( w0, w1 );
++   else if (n == 1)
++      gln64gSPAlphaLight( w1 );
++   else
++      gln64gSPLight( w1, n - 1 );
++}
++
++void F3DFLX2_Init(void)
++{
++   F3DEX2_Init();
++   GBI.cmd[F3DEX2_MOVEMEM] = F3DFLX2_MoveMem;
++}
++
++/* Acclaim's games have up to eight lights that shine from a place, in 16 bytes each. */
++static void F3DEX2ACCLAIM_MoveMem( uint32_t w0, uint32_t w1 )
++{
++   const uint32_t offset = _SHIFTR( w0, 5, 11 ) & 0x7F8;
++
++   if (_SHIFTR( w0, 0, 8 ) == G_MV_LIGHT && offset > 24 * 3)
++      gln64gSPLightAcclaim( w1, 2 + (offset - 24 * 4) / 16 );
++   else
++      F3DEX2_MoveMem( w0, w1 );
++}
++
++void F3DEX2ACCLAIM_Init(void)
++{
++   F3DEX2_Init();
++   GBI.cmd[F3DEX2_MOVEMEM] = F3DEX2ACCLAIM_MoveMem;
++}
+diff --git a/gles2n64/src/F3DEX2.h b/gles2n64/src/F3DEX2.h
+index a0bd7eb..3fcf8f5 100644
+--- a/gles2n64/src/F3DEX2.h
++++ b/gles2n64/src/F3DEX2.h
+@@ -88,6 +88,9 @@ void F3DEX2_Special_2( uint32_t w0, uint32_t w1 );
+ void F3DEX2_Special_3( uint32_t w0, uint32_t w1 );
+ void F3DEX2_Quad( uint32_t w0, uint32_t w1 );
+ void F3DEX2_Init();
++void F3DZEX2_Init(void);
++void F3DFLX2_Init(void);
++void F3DEX2ACCLAIM_Init(void);
+ 
+ #ifdef __cplusplus
+ }
+diff --git a/gles2n64/src/GBI.c b/gles2n64/src/GBI.c
+index 77fc03c..763985f 100644
+--- a/gles2n64/src/GBI.c
++++ b/gles2n64/src/GBI.c
+@@ -29,6 +29,8 @@
+ #include "ZSort.h"
+ # include "convert.h"
+ #include "Common.h"
++#include "gSP.h"
++#include "../../Graphics/RSP/gSP_state.h"
+ 
+ #include "Debug.h"
+ 
+@@ -41,15 +43,21 @@ SpecialMicrocodeInfo specialMicrocodes[] =
+ {
+ 	{ F3D,		false,	0xe62a706d, "Fast3D" },
+ 	{ F3D,		false,	0x7d372819, "Fast3D" },
++	{ F3D,		true,	0x16c3a775, "Fast3D" }, /* AeroFighters */
++	{ F3D,		false,	0x1f24cc84, "Fast3D" }, /* Wayne Gretzky's 3D Hockey */
++	{ F3D,		true,	0x77195a68, "Fast3D" }, /* Dark Rift */
++	{ F3D,		false,	0xd3ab59b2, "Fast3D" }, /* Cruise'n USA */
+ 	{ F3D,		false,	0x2edee7be, "Fast3D" },
+ 	{ F3D,		false,	0xe01e14be, "Fast3D" },
+    { F3D,		false,	0x4AED6B3B, "Fast3D" }, /* Vivid Dolls [ALECK64] */
+ 
+ 	{ F3DWRUS,	false,	0xd17906e2, "RSP SW Version: 2.0D, 04-01-96" },
+ 	{ F3DWRUS,	false,	0x94c4c833, "RSP SW Version: 2.0D, 04-01-96" }, /* Shadows of the Empire, as in GLideN64 */
++	{ F3DEX095,	false,	0x0ace4c3f, "RSP SW Version: 2.0D, 04-01-96" }, /* Mario Kart 64 */
+ 	{ F3DEX,	true,	0x637b4b58, "RSP SW Version: 2.0D, 04-01-96" },
++	{ L3D,		true,	0x771ce0c4, "RSP SW Version: 2.0D, 04-01-96" }, /* Blast Corps */
+ 	{ F3D,		true,	0x54c558ba, "RSP SW Version: 2.0D, 04-01-96" }, // Pilot Wings
+-   { F3D,		true,	0x302bca09, "RSP SW Version: 2.0G, 09-30-96" }, // GoldenEye
++   { F3DGOLDEN,	true,	0x302bca09, "RSP SW Version: 2.0G, 09-30-96" }, // GoldenEye
+ 
+ 	{ S2DEX,	false,	0x9df31081, "RSP Gfx ucode S2DEX  1.06 Yoshitaka Yasumoto Nintendo." },
+ 
+@@ -57,6 +65,9 @@ SpecialMicrocodeInfo specialMicrocodes[] =
+ 	{ F3DDKR,	false,	0x6e6fc893, "Diddy Kong Racing" },
+ 	{ F3DJFG,	false,	0xbde9d1fb, "Jet Force Gemini" },
+ 	{ F3DPD,	true,	0x1c4f7869, "Perfect Dark" },
++	{ F3DEX2ACCLAIM, true,	0xe44df568, "Acclaim: Turok 2 and 3, Armorines, South Park" },
++	{ F3DZEX2,	true,	0xd39a0d4f, "Animal Forest" },
++	{ S2DEX2,	false,	0x02c399dd, "Animal Forest" },
+ 	{ Turbo3D,	false,	0x2bdcfc8a, "Turbo3D" },
+ 	{ F3DEX2CBFD, true, 0x1b4ace88, "Conker's Bad Fur Day" }
+ };
+@@ -222,6 +233,8 @@ MicrocodeInfo *GBI_DetectMicrocode( uint32_t uc_start, uint32_t uc_dstart, uint1
+    current->dataSize = uc_dsize;
+    current->NoN = false;
+    current->type = NONE;
++   current->cullBoth = true;
++   current->combineMatrices = false;
+ 
+    // See if we can identify it by CRC
+    /* The table holds plain CRC-32 sums: this function takes 0 to begin one. */
+@@ -266,13 +279,25 @@ MicrocodeInfo *GBI_DetectMicrocode( uint32_t uc_start, uint32_t uc_dstart, uint1
+          else if (strncmp( &uc_str[4], "Gfx", 3 ) == 0)
+          {
+             current->NoN = (strncmp( &uc_str[20], ".NoN", 4 ) == 0);
++            if (strncmp( &uc_str[14], "F3DLX.Rej", 9 ) == 0)
++               current->cullBoth = false;
+ 
+             if (strncmp( &uc_str[14], "F3D", 3 ) == 0)
+             {
+ 					if (uc_str[28] == '1' || strncmp(&uc_str[28], "0.95", 4) == 0 || strncmp(&uc_str[28], "0.96", 4) == 0)
+ 						type = F3DEX;
+ 					else if (uc_str[31] == '2')
++					{
+ 						type = F3DEX2;
++						current->combineMatrices = (uc_str[35] == 'H');
++					}
++					if (strncmp( &uc_str[14], "F3DFLX", 6 ) == 0)
++						type = F3DFLX2;
++					else if (strncmp( &uc_str[14], "F3DZEX", 6 ) == 0)
++					{
++						type = F3DZEX2;
++						current->combineMatrices = false;
++					}
+             }
+             else if (strncmp( &uc_str[14], "L3D", 3 ) == 0)
+             {
+@@ -352,6 +377,11 @@ void GBI_MakeCurrent( MicrocodeInfo *current )
+       GBI.top = current;
+    }
+ 
++   /* A game goes back and forth between programs, and each is looked at only once. */
++   current_type = current->type;
++   if (GBI.current && GBI.current->cullBoth != current->cullBoth)
++      gSP.changed |= CHANGED_GEOMETRYMODE;
++
+    if (!GBI.current || (GBI.current->type != current->type))
+    {
+ 
+@@ -364,6 +394,11 @@ void GBI_MakeCurrent( MicrocodeInfo *current )
+          case F3D:       F3D_Init();     break;
+          case F3DEX:     F3DEX_Init();   break;
+          case F3DEX2:    F3DEX2_Init();  break;
++         case F3DEX095:  F3DEX095_Init(); break;
++         case F3DGOLDEN: F3DGOLDEN_Init(); break;
++         case F3DZEX2:   F3DZEX2_Init(); break;
++         case F3DFLX2:   F3DFLX2_Init(); break;
++         case F3DEX2ACCLAIM: F3DEX2ACCLAIM_Init(); break;
+          case L3D:       L3D_Init();     break;
+          case L3DEX:     L3DEX_Init();   break;
+          case L3DEX2:    L3DEX2_Init();  break;
+diff --git a/gles2n64/src/GBI.h b/gles2n64/src/GBI.h
+index 7beb8f5..87d5175 100644
+--- a/gles2n64/src/GBI.h
++++ b/gles2n64/src/GBI.h
+@@ -26,6 +26,12 @@ extern "C" {
+ #define Turbo3D		14
+ #define ZSortp		15
+ #define NONE		16
++/* Each differs from the one it is named after in a command or two, as in GLideN64 */
++#define F3DEX095	17
++#define F3DGOLDEN	18
++#define F3DZEX2		19
++#define F3DFLX2		20
++#define F3DEX2ACCLAIM	21
+ 
+ #define F3DCBFD_MV_VIEWPORT     8
+ #define F3DCBFD_MV_LIGHT        10
+@@ -82,6 +88,7 @@ static const int numMicrocodeTypes = 11;
+ // These are all the constant flags
+ #define G_ZBUFFER               0x00000001
+ #define G_SHADE                 0x00000004
++#define G_ACCLAIM_LIGHTING      0x00000080
+ #define G_FOG                   0x00010000
+ #define G_LIGHTING              0x00020000
+ #define G_TEXTURE_GEN           0x00040000
+@@ -722,6 +729,8 @@ typedef struct MicrocodeInfo
+     uint32_t NoN;
+     uint32_t crc;
+     uint32_t *text;
++    uint32_t cullBoth; /* hides a triangle when both its sides are to be hidden */
++    uint32_t combineMatrices; /* G_SPECIAL_1 multiplies the matrices */
+ 
+     struct MicrocodeInfo *higher, *lower;
+ } MicrocodeInfo;
+diff --git a/gles2n64/src/OpenGL.c b/gles2n64/src/OpenGL.c
+index ad41a14..49feba8 100644
+--- a/gles2n64/src/OpenGL.c
++++ b/gles2n64/src/OpenGL.c
+@@ -133,7 +133,9 @@ static void _updateCullFace(void)
+    {
+       glEnable( GL_CULL_FACE );
+ 
+-      if (gSP.geometryMode & G_CULL_BACK)
++      if ((gSP.geometryMode & G_CULL_BOTH) == G_CULL_BOTH && GBI.current && GBI.current->cullBoth)
++         glCullFace(GL_FRONT_AND_BACK);
++      else if (gSP.geometryMode & G_CULL_BACK)
+          glCullFace(GL_BACK);
+       else
+          glCullFace(GL_FRONT);
+@@ -415,10 +417,13 @@ static void _updateStates(void)
+ 
+    if (gSP.changed & CHANGED_FOGPOSITION)
+    {
+-      SC_SetUniform1f(uFogScale, (float) gSP.fog.multiplier / 255.0f);
++      SC_SetUniform1f(uFogScale, (float) gSP.fog.multiplier / 256.0f);
+       SC_SetUniform1f(uFogOffset, (float) gSP.fog.offset / 255.0f);
+    }
+ 
++   if (scProgramCurrent)
++      ShaderCombiner_UpdateTexScale(false);
++
+    if ((gSP.changed & CHANGED_TEXTURE) || (gDP.changed & CHANGED_TILE) || (gDP.changed & CHANGED_TMEM))
+    {
+       //For some reason updating the texture cache on the first frame of LOZ:OOT causes a NULL Pointer exception...
+diff --git a/gles2n64/src/ShaderCombiner.c b/gles2n64/src/ShaderCombiner.c
+index 03ed69a..51f0eb5 100644
+--- a/gles2n64/src/ShaderCombiner.c
++++ b/gles2n64/src/ShaderCombiner.c
+@@ -76,10 +76,10 @@ const char *_vert = "                                       \n"
+ "                                                           \n"\
+ "if (uRenderState == 1.0)                                   \n"\
+ "{                                                          \n"\
+-"vTexCoord0 = (aTexCoord0 * (uTexScale[0] *                 \n"\
++"vTexCoord0 = (aTexCoord0 * (uTexScale *                    \n"\
+ "           uCacheShiftScale[0]) + (uCacheOffset[0] -       \n"\
+ "           uTexOffset[0])) * uCacheScale[0];               \n"\
+-"vTexCoord1 = (aTexCoord0 * (uTexScale[1] *                 \n"\
++"vTexCoord1 = (aTexCoord0 * (uTexScale *                    \n"\
+ "           uCacheShiftScale[1]) + (uCacheOffset[1] -       \n"\
+ "           uTexOffset[1])) * uCacheScale[1];               \n"\
+ "}                                                          \n"\
+@@ -244,6 +244,21 @@ static void locate_uniforms(ShaderProgram *p)
+    LocateUniform(uCacheOffset[1]);
+ }
+ 
++/* How far a step of a corner's place goes in the texture. Without the correction for
++ * depth the console's drawing chip reads half of what its program writes. */
++void ShaderCombiner_UpdateTexScale(bool force)
++{
++   const float part = gDP.otherMode.texturePersp ? 1.0f : 0.5f;
++   const float s = gSP.texture.scales * part, t = gSP.texture.scalet * part;
++   float *last = scProgramCurrent->uniforms.uTexScale.val;
++
++   if (!force && last[0] == s && last[1] == t)
++      return;
++   last[0] = s;
++   last[1] = t;
++   SC_ForceUniform2f(uTexScale, s, t);
++}
++
+ static void force_uniforms(void)
+ {
+    SC_ForceUniform1i(uTex0, 0);
+@@ -260,7 +275,7 @@ static void force_uniforms(void)
+    SC_ForceUniform1f(uFogScale, (float) gSP.fog.multiplier / 256.0f);
+    SC_ForceUniform1f(uFogOffset, (float) gSP.fog.offset / 255.0f);
+    SC_ForceUniform1f(uAlphaRef, (gDP.otherMode.cvgXAlpha) ? 0.5f : gDP.blendColor.a);
+-   SC_ForceUniform2f(uTexScale, gSP.texture.scales, gSP.texture.scalet);
++   ShaderCombiner_UpdateTexScale(true);
+ 
+    if (gSP.textureTile[0])
+       SC_ForceUniform2f(uTexOffset[0], gSP.textureTile[0]->fuls, gSP.textureTile[0]->fult);
+diff --git a/gles2n64/src/ShaderCombiner.h b/gles2n64/src/ShaderCombiner.h
+index 5a806da..81d340f 100644
+--- a/gles2n64/src/ShaderCombiner.h
++++ b/gles2n64/src/ShaderCombiner.h
+@@ -70,6 +70,7 @@ void ShaderCombiner_UpdateEnvColor(void);
+ void ShaderCombiner_UpdateFogColor(void);
+ void ShaderCombiner_UpdatePrimColor(void);
+ void ShaderCombiner_UpdateKeyColor(void);
++void ShaderCombiner_UpdateTexScale(bool force);
+ void ShaderCombiner_UpdateLightParameters(void);
+ void ShaderCombiner_UpdateConvertColor(void);
+ 
+diff --git a/gles2n64/src/gSP.h b/gles2n64/src/gSP.h
+index 05d0e94..41467d4 100644
+--- a/gles2n64/src/gSP.h
++++ b/gles2n64/src/gSP.h
+@@ -35,6 +35,9 @@ void gln64gSPNoOp();
+ void gln64gSPMatrix( uint32_t matrix, uint8_t param );
+ void gln64gSPDMAMatrix( uint32_t matrix, uint8_t index, uint8_t multiply );
+ void gln64gSPLight( uint32_t l, int32_t n );
++void gln64gSPLightAcclaim( uint32_t l, uint32_t n );
++void gln64gSPAlphaLight( uint32_t l );
++void gln64gSPCombineMatrices(void);
+ void gln64gSPLightCBFD( uint32_t l, int32_t n );
+ void gln64gSPVertex( uint32_t v, uint32_t n, uint32_t v0 );
+ void gln64gSPCIVertex( uint32_t v, uint32_t n, uint32_t v0 );
+@@ -44,6 +47,7 @@ void gln64gSPDisplayList( uint32_t dl );
+ void gln64gSPDMADisplayList( uint32_t dl, uint32_t n );
+ void gln64gSPBranchList( uint32_t dl );
+ void gln64gSPBranchLessZ( uint32_t branchdl, uint32_t vtx, float zval );
++void gln64gSPBranchLessW( uint32_t branchdl, uint32_t vtx, uint32_t wval );
+ void gln64gSPDlistCount(uint32_t count, uint32_t v);
+ void gln64gSPSprite2DBase( uint32_t base );
+ void gln64gSPDMATriangles( uint32_t tris, uint32_t n );
+diff --git a/gles2n64/src/gSP_gles2n64.c b/gles2n64/src/gSP_gles2n64.c
+index 39f9415..6f74630 100644
+--- a/gles2n64/src/gSP_gles2n64.c
++++ b/gles2n64/src/gSP_gles2n64.c
+@@ -321,6 +321,28 @@ void gln64gSPClipVertex(uint32_t v)
+    if (vtx->w < 0.01f)      vtx->clip |= CLIP_Z;
+ }
+ 
++static void gln64gSPLightVertexAcclaim(struct SPVertex *vtx)
++{
++   unsigned l;
++
++   for (l = 2; l < 10; l++)
++   {
++      const struct SPLight *light = &gSP.lights[l];
++      const float distance = fabsf(light->posx - vtx->x) + fabsf(light->posy - vtx->y)
++         + fabsf(light->posz - vtx->z) - light->ca;
++
++      if (light->ca < 0.0f || distance >= 0.0f)
++         continue;
++      vtx->r -= light->r * distance * light->la;
++      vtx->g -= light->g * distance * light->la;
++      vtx->b -= light->b * distance * light->la;
++   }
++
++   vtx->r = MIN(1.0f, vtx->r);
++   vtx->g = MIN(1.0f, vtx->g);
++   vtx->b = MIN(1.0f, vtx->b);
++}
++
+ void gln64gSPProcessVertex(uint32_t v)
+ {
+    
+@@ -357,7 +379,18 @@ void gln64gSPProcessVertex(uint32_t v)
+       else
+ 			gln64gSPLightVertex(vtx);
+ 
+-      if (/* GBI.isTextureGen() && */ gSP.geometryMode & G_TEXTURE_GEN)
++      if (gSP.geometryMode & G_ACCLAIM_LIGHTING)
++         gln64gSPLightVertexAcclaim(vtx);
++
++      if ((gSP.geometryMode & G_TEXTURE_GEN) && GBI.current->type == F3DFLX2)
++      {
++         /* The table of 256 the game sent along, by how much the corner faces the light */
++         const int16_t at = (int16_t)(DotProduct(&gSP.lookat[0].x, &vtx->nx) * 128.0f);
++         const uint32_t address = gSP.DMAIO_address + 128 + at;
++         if (address < RDRAMSize)
++            vtx->a = gfx_info.RDRAM[address ^ 3] * 0.0039215689f;
++      }
++      else if (gSP.geometryMode & G_TEXTURE_GEN)
+       {
+ 			float fLightDir[3] = {vtx->nx, vtx->ny, vtx->nz};
+ 			float x, y;
+@@ -375,8 +408,10 @@ void gln64gSPProcessVertex(uint32_t v)
+ 
+          if (gSP.geometryMode & G_TEXTURE_GEN_LINEAR)
+          {
+-            vtx->s = acosf(x) * 325.94931f;
+-            vtx->t = acosf(y) * 325.94931f;
++            x = MAX(-1.0f, MIN(1.0f, x));
++            y = MAX(-1.0f, MIN(1.0f, y));
++            vtx->s = acosf(-x) * 325.94931f;
++            vtx->t = acosf(-y) * 325.94931f;
+          }
+          else /* G_TEXTURE_GEN */
+          {
+@@ -386,7 +421,11 @@ void gln64gSPProcessVertex(uint32_t v)
+       }
+    }
+    else
++   {
+ 		vtx->HWLight = 0;
++      if (gSP.geometryMode & G_ACCLAIM_LIGHTING)
++         gln64gSPLightVertexAcclaim(vtx);
++   }
+ }
+ 
+ void gln64gSPLoadUcodeEx( uint32_t uc_start, uint32_t uc_dstart, uint16_t uc_dsize )
+@@ -534,7 +573,7 @@ void gln64gSPLight( uint32_t l, int32_t n )
+ 
+ 	light = (Light*)&gfx_info.RDRAM[addrByte];
+ 
+-	if (n < 8)
++	if (n >= 0 && n < 8)
+    {
+       uint32_t addrShort;
+ 
+@@ -595,6 +634,39 @@ void gln64gSPLightCBFD( uint32_t l, int32_t n )
+ 		gSP.changed |= CHANGED_LIGHT;
+ }
+ 
++void gln64gSPLightAcclaim( uint32_t l, uint32_t n )
++{
++   const uint32_t address = RSP_SegmentToPhysical( l );
++   const int16_t *half = (const int16_t*)&gfx_info.RDRAM[address];
++   struct SPLight *light = &gSP.lights[n];
++
++   if ((address + 16) > RDRAMSize || n >= 10)
++      return;
++
++   light->posx = half[1];
++   light->posy = half[0];
++   light->posz = half[3];
++   light->r = gfx_info.RDRAM[(address + 6) ^ 3] * 0.0039215689f;
++   light->g = gfx_info.RDRAM[(address + 7) ^ 3] * 0.0039215689f;
++   light->b = gfx_info.RDRAM[(address + 8) ^ 3] * 0.0039215689f;
++   light->ca = half[4]; /* how far it shines */
++   light->la = _FIXED2FLOAT( (uint16_t)half[7], 16 ); /* how much for each step nearer */
++}
++
++void gln64gSPAlphaLight( uint32_t l )
++{
++   const uint32_t address = RSP_SegmentToPhysical( l );
++   const int16_t *half = (const int16_t*)&gfx_info.RDRAM[address];
++
++   if ((address + 16) > RDRAMSize)
++      return;
++
++   gSP.lookat[0].x = half[4 ^ 1];
++   gSP.lookat[0].y = half[5 ^ 1];
++   gSP.lookat[0].z = half[6 ^ 1];
++   NormalizeVector( &gSP.lookat[0].x );
++}
++
+ void gln64gSPLookAt( uint32_t _l, uint32_t _n )
+ {
+ 	Light *light;
+@@ -848,6 +920,17 @@ void gln64gSPDlistCount(uint32_t count, uint32_t v)
+ 	__RSP.count = count + 1;
+ }
+ 
++void gln64gSPBranchLessW( uint32_t branchdl, uint32_t vtx, uint32_t wval )
++{
++   const uint32_t address = RSP_SegmentToPhysical( branchdl );
++
++   if ((address + 8) > RDRAMSize)
++      return;
++
++   if (OGL.triangles.vertices[vtx].w < (float)wval)
++      __RSP.PC[__RSP.PCi] = address;
++}
++
+ void gln64gSPSetDMAOffsets( uint32_t mtxoffset, uint32_t vtxoffset )
+ {
+    gSP.DMAOffsets.mtx = mtxoffset;
+@@ -948,7 +1031,7 @@ bool gln64gSPCullVertices( uint32_t v0, uint32_t vn )
+       vn = v;
+    }
+ 
+-   for (i = v0 + 1; i <= vn; i++)
++   for (i = v0; i <= vn; i++)
+    {
+       clip |= (~OGL.triangles.vertices[i].clip) & CLIP_ALL;
+       if (clip == CLIP_ALL)
+@@ -1165,45 +1248,37 @@ void gln64gSPClipRatio( uint32_t r )
+ 
+ void gln64gSPInsertMatrix( uint32_t where, uint32_t num )
+ {
+-   float fraction, integer;
++   /* The three matrices lie one after the other: in place, the whole way, then the lens */
++   const uint32_t at = (where + 0x80) & 0xFFFF;
++   float *mtx;
++   unsigned i;
+ 
+    if (gSP.changed & CHANGED_MATRIX)
+       gln64gSPCombineMatrices();
+ 
+-   if ((where & 0x3) || (where > 0x3C))
++   if ((where & 0x3) || at >= 0xC0)
+       return;
+ 
+-   if (where < 0x20)
+-   {
+-      fraction = modff( gSP.matrix.combined[0][where >> 1], &integer );
+-      gSP.matrix.combined[0][where >> 1]
+-       = (float)_SHIFTR( num, 16, 16 ) + abs( (int)fraction );
+-
+-      fraction = modff( gSP.matrix.combined[0][(where >> 1) + 1], &integer );
+-      gSP.matrix.combined[0][(where >> 1) + 1]
+-       = (float)_SHIFTR( num, 0, 16 ) + abs( (int)fraction );
+-   }
++   if (at < 0x40)
++      mtx = &gSP.matrix.modelView[gSP.matrix.modelViewi][0][0];
++   else if (at < 0x80)
++      mtx = &gSP.matrix.projection[0][0];
+    else
+-   {
+-      float newValue;
+-
+-      fraction = modff( gSP.matrix.combined[0][(where - 0x20) >> 1], &integer );
+-      newValue = integer + _FIXED2FLOAT( _SHIFTR( num, 16, 16 ), 16);
++      mtx = &gSP.matrix.combined[0][0];
++   mtx += (at & 0x1F) >> 1;
+ 
+-      // Make sure the sign isn't lost
+-      if ((integer == 0.0f) && (fraction != 0.0f))
+-         newValue = newValue * (fraction / abs( (int)fraction ));
+-
+-      gSP.matrix.combined[0][(where - 0x20) >> 1] = newValue;
+-
+-      fraction = modff( gSP.matrix.combined[0][((where - 0x20) >> 1) + 1], &integer );
+-      newValue = integer + _FIXED2FLOAT( _SHIFTR( num, 0, 16 ), 16 );
+-
+-      // Make sure the sign isn't lost
+-      if ((integer == 0.0f) && (fraction != 0.0f))
+-         newValue = newValue * (fraction / abs( (int)fraction ));
++   /* A number has its whole part in the first half of a matrix and its fraction in the
++    * second. Each command sets one of the two for two numbers. */
++   for (i = 0; i < 2; i++)
++   {
++      const uint32_t half = _SHIFTR( num, (i ? 0 : 16), 16 );
++      uint32_t value = (uint32_t)(int32_t)(mtx[i] * 65536.0f);
+ 
+-      gSP.matrix.combined[0][((where - 0x20) >> 1) + 1] = newValue;
++      if (at & 0x20)
++         value = (value & 0xFFFF0000) | half;
++      else
++         value = (value & 0xFFFF) | (half << 16);
++      mtx[i] = (float)(int32_t)value * 1.5258789e-05f;
+    }
+ }
+ 

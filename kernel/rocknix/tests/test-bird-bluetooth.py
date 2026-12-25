@@ -85,7 +85,7 @@ with tempfile.TemporaryDirectory() as tmp:
         print("skip - bird-bluetooth.c compile and screen: no libdbus headers on this host")
 
 console = (SYSTEM / "console.sh").read_text()
-assert "-I/contract \\\n    -o usr/bin/bird-bluetooth /recipe/bird-bluetooth.c -ldbus-1" in console
+assert "-I/contract -I/kit/launcher \\\n    -o usr/bin/bird-bluetooth /recipe/bird-bluetooth.c -ldbus-1" in console
 # Manage > Network > Bluetooth: the launcher's handoff reaches the screen, which is the
 # same program, so nothing new is resident or started at boot.
 menu = (REPO / "launcher/menu.generated.h").read_text()

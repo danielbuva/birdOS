@@ -3,6 +3,7 @@
 """Exercise loader replay checks without an emulator or build."""
 import hashlib
 from pathlib import Path
+import runpy
 import struct
 import sys
 import unittest
@@ -12,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "uboot-fast/check")
 import bl31
 import bl31_restart
 from spl_idma import chain
-from spl_waits import Attempt
+from spl_waits import READY, Attempt, faults
 
 
 class Descriptors(unittest.TestCase):
@@ -147,6 +148,58 @@ class Notices(unittest.TestCase):
                          set(range(code["SITE"], code["SITE"] + 20, 4)))
         with self.assertRaises(ValueError):
             code["swap"](after, sha(after), code["BEFORE"], code["AFTER"])
+
+    def test_every_answer_at_25_mhz_has_its_faults(self):
+        slow, fast = faults(False), faults(True)
+        self.assertEqual(max(fast.values()), len(READY))
+        self.assertEqual({n for name, n in fast.items() if name.startswith("none@")}, set(range(7, 15)))
+        self.assertEqual({READY[n - 1] for name, n in fast.items() if name.startswith("data-crc@")}, {51, 6})
+        self.assertFalse([name for name in slow if "@" in name])
+
+
+class RomLength(unittest.TestCase):
+    """A first stage of another length: two header words, and the package behind it."""
+    tool = runpy.run_path(str(Path(bl31.__file__).with_name("rom-length.py")))
+
+    def loader(self, used, proper=b""):
+        spl = bytearray(range(1, 256)) * 160
+        spl = spl[:used].ljust(40960, b"\0")
+        spl[4:12], spl[0x14:0x18] = b"eGON.BT0", bytes(4)
+        struct.pack_into("<2I", spl, 12, 0x5f0a6c39, 40960)
+        struct.pack_into("<I", spl, 12, sum(struct.unpack("<10240I", spl)) & 0xffffffff)
+        names = b"data-offset\0data-size\0"
+        cell = lambda name, value: struct.pack(">4I", 3, 4, name, value)
+        tree = (struct.pack(">I4x", 1) + struct.pack(">I", 1) + b"images\0\0" + struct.pack(">I", 1) + b"atf\0" +
+                cell(0, 0) + cell(12, 700) + struct.pack(">4I", 2, 2, 2, 9))
+        head = struct.pack(">10I", 0xd00dfeed, 40 + len(tree) + 24, 40, 40 + len(tree), 0, 17, 16, 0, 24, len(tree))
+        fit = (head + tree + names.ljust(24, b"\0"))
+        fit = (fit + b"\x5a" * 700).ljust(1024, b"\0")
+        return bytes(spl) + (fit.ljust(20480, b"\0") + proper if proper else fit)
+
+    def test_only_the_header_changes_and_u_boot_stays(self):
+        for proper in (b"", b"U-Boot" * 100):
+            old = self.loader(37800, proper)
+            for length in (37888, 38400, 45056, 49152):
+                new = self.tool["resize"](old, length)
+                self.assertEqual({i & ~3 for i in range(37800) if new[i] != old[i]}, {12, 16})
+                self.assertFalse(any(new[37800:length]))
+                self.assertEqual(new[length:length + 1024], old[40960:41984])
+                self.assertEqual(self.tool["FEL"]["spl_header"](new)[0], length)
+                if proper:
+                    self.assertEqual(new[61440:], old[61440:])
+                else:
+                    self.assertEqual(len(new) - length, 1024)
+
+    def test_refusals(self):
+        for length in (0, 32768, 37376, 40000, 49664):
+            with self.assertRaises(ValueError):
+                self.tool["resize"](self.loader(37800), length)
+        full = self.loader(37800, b"U-Boot")
+        near = full[:40960 + 1024] + bytes(4096) + b"U-Boot"
+        with self.assertRaises(ValueError):
+            self.tool["resize"](near, 49152)
+        with self.assertRaises(ValueError):
+            self.tool["resize"](self.tool["resize"](full, 45056), 49152)
 
 
 if __name__ == "__main__":

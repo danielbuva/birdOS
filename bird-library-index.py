@@ -19,6 +19,11 @@ the library a property of the card instead:
 3. Write ``Bird/state/library.catalog`` atomically, and only when its content
    identity changed. The launcher compares that identity with the catalogue
    compiled into it and reads nothing more when they match.
+4. Follow renamed files in the lists a person keeps (favorites, recent and
+   collections): see ``follow_renames``.
+5. Make a game of its own from a patch dropped beside a game (docs/PATCHES.md,
+   ``bird-patch.py``). Only a folder that is listed is looked at, so an
+   unchanged library pays nothing.
 
 The catalogue model, display names, ordering and binary format all come from
 ``generate-launcher-catalog.py``; this tool only replaces its full-tree walk.
@@ -35,9 +40,12 @@ import importlib.util
 import json
 import os
 import pathlib
+import re
 import struct
 import sys
 import time
+import typing
+import unicodedata
 from collections.abc import Iterator
 
 HERE = pathlib.Path(__file__).resolve().parent
@@ -63,7 +71,7 @@ def load_generator():
 
 CATALOG = load_generator()
 
-STATE_VERSION = 2
+STATE_VERSION = 3
 # A folder modified this close to the scan start may change again within the
 # filesystem's timestamp granularity (10 ms on exFAT, 2 s on FAT). Never trust
 # such an mtime for the next run.
@@ -77,14 +85,23 @@ ROM_ALIASES: dict[str, tuple[str, ...]] = {
     "A2600": ("atari2600", "atari 2600", "2600"),
     "A5200": ("atari5200", "atari 5200", "5200"),
     "A7800": ("atari7800", "atari 7800", "7800"),
-    "AMIGA": ("commodore amiga",),
+    "AMIGA": ("commodore amiga", "amiga500", "amiga1200"),
+    "ARDUBOY": (),
+    "ATARI800": ("atari 800", "atari 8-bit", "eighthundred", "xegs"),
+    "ATARIST": ("atari st", "atari-st"),
     "ATOMISWAVE": ("atomiswave", "awave"),
     "C64": ("commodore 64", "commodore64"),
+    "CAVESTORY": ("cave story",),
+    "SCUMMVM": ("scumm",),
+    "EASYRPG": ("rpg maker", "rpgmaker"),
+    "CHANNELF": ("channel f", "fairchild"),
+    "CHIP8": ("chip-8", "chip 8", "chai", "schip"),
     "COLECO": ("colecovision",),
     "CPC": ("amstradcpc", "amstrad cpc", "amstrad"),
     "CPS1": ("cps-1", "capcom cps1", "capcom cps i"),
     "CPS2": ("cps-2", "capcom cps2", "capcom cps ii"),
     "CPS3": ("cps-3", "capcom cps3", "capcom cps iii"),
+    "DOOM": ("prboom",),
     "DOS": ("msdos", "ms-dos", "dosbox"),
     "DREAMCAST": ("dc", "sega dreamcast"),
     "FBNEO": ("fba", "finalburn", "finalburn neo", "fbalpha", "fb neo"),
@@ -99,32 +116,44 @@ ROM_ALIASES: dict[str, tuple[str, ...]] = {
     "LYNX": ("atarilynx", "atari lynx"),
     "MAME": ("mame2003", "mame2003plus", "mame2003-plus", "mame 2003 plus"),
     "MD": ("megadrive", "mega drive", "genesis", "sega genesis", "smd"),
+    "MEGADUCK": ("mega duck", "duck"),
     "MS": ("sms", "mastersystem", "master system", "sega master system"),
-    "MSX": ("msx1", "msx2"),
+    "MSX": ("msx1", "msx2", "msx2+", "msxturbor"),
     "N64": ("nintendo 64", "nintendo64"),
     "NAOMI": (),
     "NDS": ("ds", "nintendo ds"),
     "NEOCD": ("neogeocd", "neo geo cd", "neo-geo cd"),
     "NEOGEO": ("neo geo", "neo-geo"),
     "NGP": ("ngpc", "neo geo pocket", "neogeo pocket", "neo geo pocket color"),
+    "ODYSSEY2": ("odyssey", "o2em", "videopac", "magnavox odyssey 2"),
     "OPENBOR": (),
-    "PCE": ("pcengine", "pc engine", "tg16", "tg-16", "turbografx16", "turbografx-16"),
-    "PCECD": ("pcenginecd", "pc engine cd", "tg16cd", "turbografx-cd", "turbografx cd"),
+    "PCE": ("pcengine", "pc engine", "tg16", "tg-16", "turbografx16", "turbografx-16", "turbografx"),
+    "PCECD": ("pcenginecd", "pc engine cd", "tg16cd", "turbografx-cd", "turbografx cd",
+              "turbografxcd", "tgcd"),
     "PICO": ("pico8", "pico-8"),
-    "POKEMINI": ("pokemon mini", "pokémon mini"),
+    "POKEMINI": ("pokemon mini", "pokémon mini", "poke", "pkm"),
     "PS": ("psx", "ps1", "playstation", "sony playstation"),
     "PSP": ("playstation portable",),
     "Ports": (),
+    "QUAKE": ("tyrquake",),
     "SATURN": ("sega saturn",),
-    "SEGACD": ("sega cd", "megacd", "mega cd", "mega-cd"),
+    "SEGACD": ("sega cd", "megacd", "mega cd", "mega-cd", "mdcd"),
+    "SEGAPICO": ("sega pico",),
     "SG1000": ("sg-1000", "sega sg-1000"),
     "SGB": ("super game boy", "supergameboy"),
-    "SNES": ("sfc", "super nintendo", "super famicom", "supernintendo"),
+    "SNES": ("sfc", "super nintendo", "super famicom", "supernintendo",
+             "satellaview", "snes-msu1"),
+    "SUPERGRAFX": ("super grafx", "sgfx", "sgx"),
     "SUPERVISION": ("supa", "watara", "watara supervision"),
     "TIC80": ("tic-80",),
+    "UZEBOX": (),
     "VB": ("virtualboy", "virtual boy"),
     "VECTREX": (),
-    "WS": ("wonderswan", "wsc", "wonderswan color"),
+    "VIRCON32": (),
+    "WASM4": ("wasm-4",),
+    "WS": ("wonderswan", "wsc", "wonderswan color", "wonderswancolor", "wswan", "wswanc"),
+    "X68000": ("sharp x68000", "x68k"),
+    "ZX81": ("zx-81", "sinclair zx81"),
     "ZXS": ("zxspectrum", "zx spectrum", "spectrum"),
 }
 MEDIA_ALIASES: dict[str, tuple[str, ...]] = {
@@ -150,14 +179,209 @@ def unique_extension_routes(
     }
 
 
+# Folders people choose: of their endings only these place a loose file, so a
+# shared ending keeps its usual home (.pak OpenBOR, .pce PC Engine, .tzx ZX).
+ROUTE_ONLY = {
+    # A loose Game Boy game belongs in GB.
+    "SGB": (".sgb",), "SUPERGRAFX": (".sgx",), "QUAKE": (), "CAVESTORY": (),
+    "SEGAPICO": (), "EASYRPG": (".easyrpg",), "ATARI800": (".atr", ".xex", ".xfd", ".atx"),
+    "X68000": (".xdf", ".hdf", ".2hd"), "ATARIST": (".msa", ".stx"),
+}
 ROM_ROUTES = unique_extension_routes(
-    # A loose Game Boy game belongs in GB. SGB is a folder people choose.
-    [(system.directory, system.extensions if system.directory != "SGB" else (".sgb",))
+    [(system.directory, ROUTE_ONLY.get(system.directory, system.extensions))
      for system in CATALOG.SYSTEMS]
 )
 MEDIA_ROUTES = unique_extension_routes(
     [(kind.directory, kind.extensions) for kind in CATALOG.MEDIA_KINDS]
 )
+
+# ---- a card made for another system, or by hand (docs/SECOND_CARD.md) ----
+DEVICE_DATA = pathlib.Path("/storage/bird-data")
+SECOND_CARD = pathlib.Path("/run/bird/second-card.json")
+GAME_ROOTS = ("roms", "games", "retropie/roms", "batocera/roms")
+MAKERS = re.compile(r"^(?:nintendo|sega|sony|nec|atari|snk|bandai|commodore|sinclair|mattel|gce|coleco|amstrad)"
+                    r"(?: - | )")
+ROM_NAMES = {alias.casefold(): directory for directory, aliases in ROM_ALIASES.items()
+             for alias in (directory, *aliases)}
+MEDIA_NAMES = {alias.casefold(): directory for directory, aliases in MEDIA_ALIASES.items()
+               for alias in (directory, *aliases)}
+
+
+def system_for(name: str) -> str | None:
+    """The birdOS folder for a system folder of any other card."""
+
+    folded = unicodedata.normalize("NFC", name).casefold().strip()
+    if folded in ROM_NAMES:
+        return ROM_NAMES[folded]
+    tag = re.search(r"\(([^()]+)\)$", folded)      # MinUI: Game Boy (GB)
+    if tag and tag[1] in ROM_NAMES:
+        return ROM_NAMES[tag[1]]
+    return ROM_NAMES.get(MAKERS.sub("", folded))   # No-Intro: Nintendo - Game Boy
+
+
+class Found(typing.NamedTuple):
+    root: str                               # ROMS or MEDIA
+    directory: str                          # the birdOS folder
+    label: str                              # what it is called over there
+    path: pathlib.Path
+    extensions: tuple[str, ...] | None      # loose files only: these, not deeper
+
+
+def find_libraries(top: pathlib.Path) -> list[Found]:
+    """Every folder of games or media on a card, as it is. Nothing is moved.
+    Ports are left out: they are programs that write beside themselves."""
+
+    def folders(path: pathlib.Path) -> list[os.DirEntry]:
+        return sorted((e for e in list_dir(path) if not hidden(e.name) and e.is_dir(follow_symlinks=False)),
+                      key=lambda e: e.name)
+
+    def below(path: pathlib.Path, name: str) -> list[pathlib.Path]:
+        places = [path]
+        for part in name.split("/"):
+            places = [pathlib.Path(e.path) for p in places for e in folders(p) if e.name.casefold() == part]
+        return places
+
+    found: list[Found] = []
+    games = [place for name in GAME_ROOTS for place in below(top, name)]
+    for root, places, name_of, routes in (
+        ("ROMS", games + [top], system_for, ROM_ROUTES),
+        ("MEDIA", below(top, "media") + [top], lambda n: MEDIA_NAMES.get(n.casefold()), MEDIA_ROUTES),
+    ):
+        for place in places:
+            for entry in folders(place):
+                directory = name_of(entry.name)
+                if directory is None and root == "ROMS" and place != top and entry.name.casefold() == "arcade":
+                    directory = "FBNEO"     # its owner can't rename it for us
+                if directory not in (None, "Ports"):
+                    found.append(Found(root, directory, entry.name.casefold(), pathlib.Path(entry.path), None))
+            loose: dict[str, set[str]] = {}
+            for entry in list_dir(place):
+                suffix = os.path.splitext(entry.name)[1].lower()
+                if suffix in routes and not hidden(entry.name) and entry.is_file(follow_symlinks=False):
+                    loose.setdefault(routes[suffix], set()).add(suffix)
+            found += [Found(root, directory, "files", place, tuple(sorted(suffixes)))
+                      for directory, suffixes in sorted(loose.items())]
+    return found
+
+
+def fingerprint(path: pathlib.Path, depth: int = 0) -> bytes:
+    """A game's size and eight pieces of it, and the same of the first file a
+    disc's list names: the lists of two discs can read the same. bird-owner.h
+    judges a save's owner by the same facts."""
+
+    with open(path, "rb", buffering=0) as file:
+        size = os.fstat(file.fileno()).st_size
+        pieces = [struct.pack("<Q", size)]
+        for piece in range(8):
+            file.seek(max(0, size - 4096) * piece // 7)
+            pieces.append(file.read(4096))
+    name = {".cue": rb'"([^"\r\n]+)', ".m3u": rb"^([^#\r\n][^\r\n]*)"}.get(path.suffix.lower())
+    named = name and depth < 2 and re.search(name, pieces[1], re.M)
+    if named and (other := path.parent / os.fsdecode(named[1])).is_file():
+        pieces.append(fingerprint(other, depth + 1))
+    return b"".join(pieces)
+
+
+class SecondCard:
+    """What is attached now. Its folders are read again each time: Windows
+    leaves a folder's time alone when a file is copied into it on such a card."""
+
+    def __init__(self, source: pathlib.Path | None, state: dict, gate, started_ns: int) -> None:
+        self.id, self.roots = None, []
+        try:
+            facts = json.loads(source.read_text(encoding="utf-8")) if source else {}
+        except (OSError, ValueError):
+            facts = {}
+        if facts.get("roots"):
+            self.id, self.roots = facts["id"], facts["roots"]
+        old = state.get("second") if isinstance(state.get("second"), dict) else {}
+        old = old if old.get("id") == self.id else {}
+        self.old = old.get("dirs", {})
+        self.scanner = Scanner({}, gate, started_ns)
+        self.scanner.links = False
+        self.gate = gate
+        # Which games on both cards are the same one: found out once.
+        self.compared = old.get("compared", {})
+        self.twins: dict[str, list] = {}
+        self.unlisted: list[str] = old.get("unlisted", [])
+        self.listed, self.said = 0, old.get("said")
+        self.row = source and source.with_suffix(".txt")
+        self.trouble = [] if facts.get("readable", True) else [
+            "everything: only exFAT, FAT32 and ext4 cards can be read"]
+        self.found = []
+        for root, directory, label, path, only in self.roots:
+            kinds = CATALOG.SYSTEMS if root == "ROMS" else CATALOG.MEDIA_KINDS
+            extensions = next(kind.extensions for kind in kinds if kind.directory == directory)
+            self.found.append((root, directory, label, pathlib.Path(path), self.scanner.walk(
+                pathlib.Path(path), f"{root}/{directory}/{label}", tuple(only or extensions), not only)))
+
+    def names(self) -> dict:
+        return {key: names for key, (_, *names) in self.scanner.new.items()}
+
+    def state(self) -> dict | None:
+        return self.id and {"id": self.id, "dirs": self.names(), "unlisted": self.unlisted, "said": self.said,
+                            "compared": self.twins or self.compared}
+
+    def sum_up(self) -> None:
+        """What the row in Manage > Storage says."""
+        if self.unlisted and self.unlisted[0].startswith("everything"):
+            self.said = "full"
+        elif self.listed or self.unlisted:
+            self.said = f"{'some' if self.unlisted else 'files'} {self.listed}"
+        else:
+            self.said = "same" if any(files for *_, files in self.found) else "empty"
+
+    def tell(self) -> None:
+        if self.id and self.said:
+            CATALOG.write_atomic(self.row, f"{self.said}\n".encode())
+
+    def same_game(self, name: str, mine: pathlib.Path, theirs: pathlib.Path) -> bool:
+        a, b = os.stat(mine), os.stat(theirs)
+        facts = [a.st_size, a.st_mtime_ns, b.st_size, b.st_mtime_ns]
+        old = self.compared.get(name)
+        if not (isinstance(old, list) and old[:4] == facts and len(old) == 5):
+            self.gate.wait()
+            old = facts + [a.st_size == b.st_size and fingerprint(mine) == fingerprint(theirs)]
+        self.twins[name] = old
+        return old[4]
+
+    def unchanged(self, state: dict) -> bool:
+        return (state.get("second") or {}).get("id") == self.id and self.names() == self.old
+
+    def files(self, root: str, directory: str, taken: dict[str, pathlib.Path], by_name: bool = False):
+        """(file, path inside the birdOS folder). A game that is on both cards
+        is there once. by_name: this system's saves go by file name alone."""
+
+        def key(name: str) -> str:
+            name = unicodedata.normalize("NFC", name).casefold()
+            return os.path.splitext(name.rsplit("/", 1)[-1])[0] if by_name else name
+
+        first = {key(name): path for name, path in taken.items()}
+        second: set[str] = set()
+        for at_root, at_directory, label, top, files in self.found:
+            if (at_root, at_directory) != (root, directory):
+                continue
+            for path in files:
+                rest = path.relative_to(top).as_posix()
+                name = key(rest)
+                where = f"{root}/{directory}/.sd2/{label}/{rest}"
+                try:
+                    CATALOG.checked_catalog_path(where, "second card")
+                    if name in second:
+                        self.unlisted.append(f"{label}/{rest} (this card has it twice)")
+                        continue
+                    if name in first:
+                        if self.same_game(f"{root}/{directory}/{name}", first[name], path):
+                            continue
+                        if by_name:
+                            self.unlisted.append(f"{label}/{rest} (another game on the first card has its name)")
+                            continue
+                except (OSError, UnicodeError, SystemExit):
+                    self.unlisted.append(f"{label}/{rest!a} (can't be read)")
+                    continue
+                second.add(name)
+                self.listed += 1
+                yield path, f".sd2/{label}/{rest}", name in first
 
 
 def schema_digest() -> str:
@@ -343,6 +567,65 @@ class Normalizer:
         )
 
 
+PATCHER = pathlib.Path("/usr/share/bird/bird-patch.py")
+PATCH_SUFFIXES = (".ips", ".bps", ".ups", ".xdelta", ".vcdiff", ".ppf")
+
+
+class Patcher:
+    """Calls bird-patch.py for a folder that holds a patch, and keeps what it
+    said in Bird/library/patches.tsv, for the screens that show it."""
+
+    def __init__(self, paths, gate: ContentGate) -> None:
+        self.paths, self.gate = paths, gate
+        self.table = paths.library / "patches.tsv"
+        self.said: dict[str, list] = {}
+        self.module = None
+
+    def __call__(self, directory: pathlib.Path, key: str, files: list[str], patches: list[str],
+                 extensions: tuple[str, ...]) -> tuple[list[str], bool]:
+        parts = key.split("/")
+        if parts[0] != "ROMS" or parts[-1] == "patches":
+            return files, False
+        if self.module is None:
+            # In SYSTEM on a handheld, beside this file in the source tree.
+            program = next((p for p in (HERE / "bird-patch.py", PATCHER) if p.is_file()), None)
+            if program is None:
+                return files, False
+            spec = importlib.util.spec_from_file_location("bird_patch", program)
+            self.module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(self.module)
+        if parts[1] in self.module.NOT_PATCHED:
+            return files, False
+        made, rows, again = self.module.folder(
+            directory, files, patches, extensions, len(parts) > 2, self.gate.wait,
+            parts[1])
+        self.said[key] = rows
+        return sorted(files + made), again or bool(made)
+
+    def save(self) -> None:
+        """A patch that was moved away keeps its row, as long as its folder is there."""
+        if not self.said:
+            return
+        rows = {}
+        try:
+            for line in self.table.read_text(encoding="utf-8", errors="surrogateescape").splitlines():
+                fields = line.split("\t")
+                if len(fields) == 5 and (self.paths.data_root / fields[0]).is_dir():
+                    rows[fields[0], fields[1]] = fields[2:]
+        except OSError:
+            pass
+        for key, said in self.said.items():
+            for patch, state, game, sentence in said:
+                if not any(c in patch + game for c in "\t\r\n"):
+                    old = rows.get((key, patch))
+                    if (state == "asks" and old and old[0].startswith("refused:")
+                            and old[0] == self.module.stamp(self.paths.data_root / key / patch)):
+                        continue            # already unpacked once: it does not fit
+                    rows[key, patch] = [state, game, sentence]
+        text = "".join("\t".join((*key, *value)) + "\n" for key, value in sorted(rows.items()))
+        CATALOG.write_atomic(self.table, text.encode("utf-8", "surrogateescape"))
+
+
 class Scanner:
     """Walk the canonical folders, re-listing only folders whose mtime moved."""
 
@@ -353,6 +636,8 @@ class Scanner:
         self.started_ns = started_ns
         self.listed = 0
         self.reused = 0
+        self.links = True       # off for another system's card: ext4 can link in circles
+        self.patcher = None     # only for this card's own games
 
     def walk(
         self,
@@ -379,17 +664,24 @@ class Scanner:
                 subdirectories, files = cached[1], cached[2]
                 self.reused += 1
             else:
-                subdirectories, files = [], []
+                subdirectories, files, patches = [], [], []
                 for entry in list_dir(directory):
-                    if hidden(entry.name):
+                    if hidden(entry.name) or not (self.links or entry.name.isprintable()):
                         continue
-                    if entry.is_dir():
+                    if entry.is_dir(follow_symlinks=self.links):
                         subdirectories.append(entry.name)
-                    elif entry.is_file():
-                        if os.path.splitext(entry.name)[1].lower() in extensions:
+                    elif entry.is_file(follow_symlinks=self.links):
+                        suffix = os.path.splitext(entry.name)[1].lower()
+                        if suffix in extensions:
                             files.append(entry.name)
+                        elif suffix in PATCH_SUFFIXES:
+                            patches.append(entry.name)
                 subdirectories.sort()
                 files.sort()
+                if patches and self.patcher:
+                    files, again = self.patcher(directory, directory_key, files, sorted(patches), extensions)
+                    if again:           # it wrote here: the time read above is old
+                        mtime = self.started_ns
                 self.listed += 1
             trusted = mtime if self.started_ns - mtime > RACY_MTIME_NS else None
             self.new[directory_key] = [trusted, subdirectories, files]
@@ -405,6 +697,35 @@ class Scanner:
                     yield folder / name
 
         return paths()
+
+
+def scummvm_hooks(paths: Paths, scanner: Scanner) -> int:
+    """A ScummVM game is a folder, and the menu lists files. Leave an empty
+    .scummvm file in a game folder that has none: the core then finds out what
+    the game is (scummvm-hook.patch). Only folders without one are looked into,
+    and nothing that exists is written over."""
+
+    key = "ROMS/SCUMMVM"
+    made = 0
+    for name in scanner.new.get(key, [None, [], []])[1]:
+        if any(files for folder, (_, _, files) in scanner.new.items()
+               if folder == f"{key}/{name}" or folder.startswith(f"{key}/{name}/")):
+            continue
+        folder = paths.roms / "SCUMMVM" / name
+        # An archive often unpacks as a folder inside a folder of the same game.
+        for _ in range(3):
+            entries = [e for e in list_dir(folder) if not hidden(e.name)]
+            if len(entries) != 1 or not entries[0].is_dir(follow_symlinks=False):
+                break
+            folder = folder / entries[0].name
+        if not any(e.is_file(follow_symlinks=False) for e in entries):
+            continue
+        try:
+            with open(folder / f"{name}.scummvm", "xb"):
+                made += 1
+        except OSError:
+            pass                            # there already, or a name too long
+    return made
 
 
 def scan_folders(paths: Paths, scanner: Scanner):
@@ -423,12 +744,18 @@ def scan_folders(paths: Paths, scanner: Scanner):
     return games, media
 
 
-def build_model(paths: Paths, game_files, media_files):
+# Saves in one folder for all games, named after the game's file.
+BY_NAME = ("NDS", "OPENBOR")
+
+
+def build_model(paths: Paths, game_files, media_files, second: SecondCard):
     systems = []
     for system in CATALOG.SYSTEMS:
         root = paths.roms / system.directory
         entries = []
+        taken = {}
         for path in game_files[system.directory]:
+            taken[path.relative_to(root).as_posix()] = path
             relative_path = pathlib.PurePosixPath(
                 CATALOG.composed(
                     pathlib.PurePosixPath(system.directory, *path.relative_to(root).parts)
@@ -445,6 +772,10 @@ def build_model(paths: Paths, game_files, media_files):
                 f"/storage/roms/{catalog_relative}", f"game entry {relative!r}"
             )
             entries.append((CATALOG.display_name(path), catalog_path, relative))
+        for path, inside, twice in second.files("ROMS", system.directory, taken, system.directory in BY_NAME):
+            relative = f"{system.directory}/{inside}"
+            entries.append((CATALOG.display_name(path) + (" (CARD 2)" if twice else ""),
+                            f"/storage/roms/{relative}", relative))
         entries.sort(key=lambda entry: (entry[0], entry[1]))
         if entries:
             systems.append((system, entries))
@@ -453,8 +784,10 @@ def build_model(paths: Paths, game_files, media_files):
     for kind in CATALOG.MEDIA_KINDS:
         root = paths.media / kind.directory
         grouped: dict[str, list] = {}
+        taken = {}
         for path in media_files[kind.directory]:
             relative_to_kind = path.relative_to(root)
+            taken[relative_to_kind.as_posix()] = path
             category_name = (
                 CATALOG.display_name(pathlib.Path(relative_to_kind.parts[0]))
                 if len(relative_to_kind.parts) > 1
@@ -469,6 +802,13 @@ def build_model(paths: Paths, game_files, media_files):
             grouped.setdefault(category_name, []).append(
                 CATALOG.MediaEntry(CATALOG.display_name(path), catalog_path, relative)
             )
+        for path, inside, twice in second.files("MEDIA", kind.directory, taken):
+            parts = inside.split("/")[2:]
+            relative = f"{kind.directory}/{inside}"
+            grouped.setdefault(
+                CATALOG.display_name(pathlib.Path(parts[0])) if len(parts) > 1 else "ALL", []
+            ).append(CATALOG.MediaEntry(CATALOG.display_name(path) + (" (CARD 2)" if twice else ""),
+                                        f"/storage/media/{relative}", relative))
         for category_name in sorted(grouped):
             entries = tuple(
                 sorted(grouped[category_name], key=lambda entry: (entry.name, entry.path))
@@ -521,9 +861,152 @@ def append_moves(paths: Paths, moves: list[tuple[str, str]]) -> None:
         os.fsync(handle.fileno())
 
 
+# The lists that hold addresses, under Bird/state and each Bird/players/ID.
+ADDRESS_LISTS = ("favorites.txt", "recent.txt", "collections/*.txt")
+ADDRESS_ROOTS = (("/storage/roms/", "roms"), ("/storage/media/", "media"))
+MARK_BLOCK = 1 << 20
+MARK_WHOLE = 64 << 20   # every cartridge game; larger are disc images and films
+MARK_SAMPLES = 32
+
+
+def address_file(paths: Paths, address: str) -> pathlib.Path | None:
+    """Where on this card an address's file would be."""
+    for prefix, root in ADDRESS_ROOTS:
+        if address.startswith(prefix):
+            parts = address[len(prefix):].split("/")
+            if parts[0] == "ports" and root == "roms":
+                parts[0] = "Ports"
+            if any(part in ("", ".", "..") for part in parts):
+                return None
+            return getattr(paths, root).joinpath(*parts)
+    return None
+
+
+def file_digest(path: pathlib.Path, size: int, gate: ContentGate) -> str:
+    """The whole file, or for a very large one evenly spaced blocks of it."""
+    digest = hashlib.sha256()
+    if size <= MARK_WHOLE:
+        offsets = range(0, size, MARK_BLOCK)
+    else:
+        offsets = [(size - MARK_BLOCK) * index // (MARK_SAMPLES - 1) for index in range(MARK_SAMPLES)]
+    with open(path, "rb") as handle:
+        for offset in offsets:
+            gate.wait()
+            handle.seek(offset)
+            digest.update(handle.read(MARK_BLOCK))
+    return digest.hexdigest()
+
+
+def renamed_to(paths: Paths, address: str, mark: list, files, gate: ContentGate) -> str | None:
+    """The address of the one file that is what `address` was. None if no
+    file is, or more than one: a guess could open another game's save."""
+    prefix, root = next(pair for pair in ADDRESS_ROOTS if address.startswith(pair[0]))
+    top = getattr(paths, root)
+    found = []
+    for folder in files[0 if root == "roms" else 1].values():
+        for path in folder:
+            try:
+                if path.stat().st_size != mark[0]:
+                    continue
+                if file_digest(path, mark[0], gate) != mark[2]:
+                    continue
+            except OSError:
+                continue
+            parts = list(path.relative_to(top).parts)
+            if parts[0] == "Ports" and root == "roms":
+                parts[0] = "ports"
+            found.append(prefix + CATALOG.composed("/".join(parts)))
+    return found[0] if len(found) == 1 else None
+
+
+def follow_renames(paths: Paths, files, gate: ContentGate) -> int:
+    """Lists keep a file's path, so a file renamed on a computer would drop out
+    of them. Each listed file's size and digest are noted while it is there;
+    when it is gone, the one file that matches takes over its lines. `files`
+    (games, media) is None when no folder changed, so nothing can have moved.
+    """
+    bird = paths.data_root / "Bird"
+    lists = []
+    # The first player's, then everybody else's (docs/PLAYERS.md).
+    for folder in [bird / "state", *sorted((bird / "players").glob("*/"))]:
+        for path in sorted(found for pattern in ADDRESS_LISTS for found in folder.glob(pattern)):
+            if path.name.startswith("."):
+                continue
+            try:
+                lists.append((path, path.read_bytes()))
+            except OSError:
+                pass
+    store = paths.library / "address-marks.json"
+    try:
+        old = json.loads(store.read_text(encoding="utf-8"))
+        assert isinstance(old, dict)
+    except (OSError, ValueError, AssertionError):
+        old = {}
+    marks: dict = {}
+    moved: dict[bytes, bytes] = {}
+    for _path, data in lists:
+        for line in data.split(b"\n"):
+            try:
+                address = line.rstrip(b"\r").decode("utf-8")
+            except UnicodeError:
+                continue
+            source = address_file(paths, address)
+            if source is None or address in marks or line.rstrip(b"\r") in moved:
+                continue
+            mark = old.get(address)
+            if not (isinstance(mark, list) and len(mark) == 3):
+                mark = None
+            try:
+                status = source.stat()
+                if mark is None or mark[:2] != [status.st_size, status.st_mtime_ns]:
+                    mark = [status.st_size, status.st_mtime_ns,
+                            file_digest(source, status.st_size, gate)]
+                marks[address] = mark
+                continue
+            except FileNotFoundError:
+                pass
+            except OSError:
+                if mark:
+                    marks[address] = mark
+                continue
+            if mark is None:
+                continue
+            target = renamed_to(paths, address, mark, files, gate) if files else None
+            if target is None:
+                marks[address] = mark
+                continue
+            moved[address.encode("utf-8")] = target.encode("utf-8")
+            marks[target] = mark
+    for path, data in lists:
+        lines, seen = [], set()
+        for line in data.split(b"\n"):
+            bare = line.rstrip(b"\r")
+            new = moved.get(bare, bare)
+            # The new name may be in the list already.
+            if new and new in seen:
+                continue
+            seen.add(new)
+            lines.append(line if new == bare else new)
+        written = b"\n".join(lines)
+        if written == data or not any(line.rstrip(b"\r") in moved for line in data.split(b"\n")):
+            continue
+        try:
+            # The menu may have changed the list meanwhile. The next run sees it.
+            if path.read_bytes() == data:
+                CATALOG.write_atomic(path, written)
+        except OSError:
+            pass
+    if marks != old:
+        CATALOG.write_atomic(store, json.dumps(marks, ensure_ascii=False).encode("utf-8"))
+    append_moves(paths, [(a.decode(), b.decode()) for a, b in moved.items()])
+    return len(moved)
+
+
 def write_report(paths: Paths, normalizer: Normalizer | None, summary: str,
-                 changed: bool) -> None:
+                 changed: bool, unlisted: list[str] = ()) -> None:
     lines = [summary]
+    if unlisted:
+        lines += ["", "On the second card but not in the menu:", *(f"  {line}" for line in unlisted)]
     if normalizer is not None:
         if normalizer.conflicts:
             lines.append("")
@@ -548,12 +1031,12 @@ def write_report(paths: Paths, normalizer: Normalizer | None, summary: str,
     CATALOG.write_atomic(paths.report, ("\n".join(lines) + "\n").encode("utf-8"))
 
 
-def acquire_lock(paths: Paths):
+def acquire_lock(paths: Paths, wait: bool = False):
     import fcntl
 
     handle = open(paths.lock, "a+")
     try:
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
     except OSError as error:
         handle.close()
         if error.errno in (errno.EAGAIN, errno.EACCES, errno.EWOULDBLOCK):
@@ -584,7 +1067,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     if not args.dry_run:
         paths.library.mkdir(parents=True, exist_ok=True)
         paths.catalog.parent.mkdir(parents=True, exist_ok=True)
-        lock = acquire_lock(paths)
+        lock = acquire_lock(paths, args.wait)
         if lock is None:
             print("library index already running")
             return 0
@@ -601,20 +1084,47 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     schema = schema_digest()
     state = load_state(paths, args.force, schema)
     scanner = Scanner(state.get("dirs", {}), gate, started_ns)
+    patcher = None
+    if not args.dry_run and args.patches and not (paths.library / "keep-patches").exists():
+        patcher = scanner.patcher = Patcher(paths, gate)
     sources = scan_folders(paths, scanner)
+    if patcher:
+        patcher.save()
+    # A card that keeps its own layout is left as it is.
+    if normalizer and not args.dry_run and scummvm_hooks(paths, scanner):
+        scanner = Scanner(scanner.old, gate, time.time_ns())
+        sources = scan_folders(paths, scanner)
+    second_file = args.second
+    if second_file is None and args.data_root == DEVICE_DATA:
+        second_file = SECOND_CARD
+    second = SecondCard(second_file, state, gate, started_ns)
     previous = read_catalog_summary(paths.catalog)
+    files = None
     # Comparing the complete folder set also catches deleted roots. The
     # state is committed last, so an interrupted update cannot pair old
     # folder data with another catalogue and skip the rebuild.
     inventory_missing = not paths.inventory.is_file()
     if (previous and state.get("catalog_id") == previous[0].hex()
-            and scanner.new == scanner.old and not inventory_missing and not args.header_output):
+            and scanner.new == scanner.old and second.unchanged(state) and not inventory_missing and not args.header_output):
         new_id, system_count, games, media = previous
         changed = False
     else:
-        systems, categories = build_model(paths, *sources)
-        gate.wait()
-        binary = CATALOG.render_binary(systems, categories)
+        # Twice only when both cards together are more than a list can hold.
+        first = [{name: list(found) for name, found in part.items()} for part in sources]
+        files = first
+        second.unlisted, second.listed = [], 0
+        try:
+            systems, categories = build_model(paths, *first, second)
+            gate.wait()
+            binary = CATALOG.render_binary(systems, categories)
+        except SystemExit as error:
+            if not second.id:
+                raise
+            second.found = []
+            second.unlisted = [f"everything: both cards together are too much ({error})"]
+            systems, categories = build_model(paths, *first, second)
+            binary = CATALOG.render_binary(systems, categories)
+        second.sum_up()
         new_id = CATALOG.catalog_binary_id(binary)
         changed = previous is None or previous[0] != new_id
         if args.force and not changed:
@@ -650,17 +1160,24 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
             paths.inventory,
             CATALOG.render_inventory(systems, categories).encode("utf-8"),
         )
-    if changed or scanner.new != scanner.old or state.get("catalog_id") != new_id.hex():
+    # Before the folder state: an interrupted run looks for the files again.
+    renamed = follow_renames(paths, files if scanner.new != scanner.old else None, gate)
+    if renamed:
+        print(f"library index followed {renamed} renamed files in lists")
+    if (changed or scanner.new != scanner.old or not second.unchanged(state)
+            or state.get("catalog_id") != new_id.hex()):
         CATALOG.write_atomic(
             paths.state,
             json.dumps(
                 {"version": STATE_VERSION, "schema": schema,
-                 "catalog_id": new_id.hex(), "dirs": scanner.new},
+                 "catalog_id": new_id.hex(), "dirs": scanner.new,
+                 "second": second.state()},
                 separators=(",", ":"),
                 ensure_ascii=False,
             ).encode("utf-8"),
         )
-    write_report(paths, normalizer, summary, changed)
+    write_report(paths, normalizer, summary, changed, second.trouble + second.unlisted)
+    second.tell()
     if args.header_output:
         args.header_output.write_text(
             CATALOG.render(systems, categories), encoding="utf-8", newline="\n"
@@ -675,7 +1192,7 @@ def main(argv: list[str] | None = None) -> int:
         "data_root",
         type=pathlib.Path,
         nargs="?",
-        default=pathlib.Path("/storage/bird-data"),
+        default=DEVICE_DATA,
         help="the card's data volume (holds ROMS/, MEDIA/ and Bird/)",
     )
     parser.add_argument("--catalog", type=pathlib.Path, help="catalogue file to write")
@@ -686,7 +1203,12 @@ def main(argv: list[str] | None = None) -> int:
         help="index in place without moving anything into birdOS folders",
     )
     parser.add_argument("--dry-run", action="store_true", help="report only, write nothing")
+    parser.add_argument("--second", type=pathlib.Path, metavar="FILE",
+                        help="what bird-second-card.py attached (on the handheld: known)")
+    parser.add_argument("--wait", action="store_true", help="wait for another run to end")
     parser.add_argument("--force", action="store_true", help="ignore the folder cache")
+    parser.add_argument("--no-patches", dest="patches", action="store_false",
+                        help="do not make games from patches")
     parser.add_argument(
         "--pause-while",
         metavar="GLOB",

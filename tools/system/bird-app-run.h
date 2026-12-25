@@ -69,6 +69,11 @@ static int package_open(struct package *p, const char *id, const char *word)
     p->sound = false;
     for (at = p->file.text; (n = app_line(&at, "needs", line, sizeof(line), f)); ) {
         p->sound |= !strcmp(f[1], "sound");
+        /* An app that uses the player when the card has it: the radio, the
+         * decks, the scraper's film clips. It starts either way, and a build
+         * without parts ignores the line. */
+        if (!strcmp(f[1], "player"))
+            part_ready("mpv");
         if (n == 3 && !strcmp(f[1], "part") && part_ready(f[2]) != PART_READY) {
             result = PACKAGE_PART;
             goto out;
@@ -90,6 +95,31 @@ static int package_open(struct package *p, const char *id, const char *word)
 out:
     close(fd);
     return result;
+}
+
+/* bird-scope menu ID: a theme's menu for after the start (docs/FRONTENDS.md).
+ * Mounts the package and prints the program. Any other app is refused. Its look, if
+ * it has one, goes where birdOS's own screens find it (apps/kit/bird-look.h). */
+#ifndef BIRD_LOOK
+#define BIRD_LOOK "/run/bird/look"
+#endif
+static bool package_menu(const struct package *p)
+{
+    char contract[8];
+    return app_value(p->file.text, "menu", contract, sizeof(contract));
+}
+
+static int menu_program(const char *id)
+{
+    static struct package p;
+    char look[sizeof(p.dir) + 8];
+    unlink(BIRD_LOOK);
+    if (package_open(&p, id, NULL) != PACKAGE_READY || !package_menu(&p))
+        return 1;
+    snprintf(look, sizeof(look), "%s/look", p.dir);
+    if (!access(look, R_OK) && symlink(look, BIRD_LOOK))
+        perror(BIRD_LOOK);
+    return printf("%s/%s\n", p.dir, p.program) < 0 || fflush(stdout);
 }
 
 /* A file in Listen, Watch or Read that an installed app opens. Without such an

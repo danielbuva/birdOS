@@ -128,38 +128,130 @@ class IndexerTests(unittest.TestCase):
         self.assertNotIn("helper.sh", inventory)
         self.assertNotIn("Zelda.png", inventory)
 
-    def test_optional_secondary_library(self) -> None:
-        tf2 = load("secondary", ROOT / "kernel/rocknix/provision/secondary.py")
-        other = self.card.parent/"secondary"
-        touch(self.card/"ROMS/GB/Duplicate.gb")
-        touch(other/"ROMS/GB/Duplicate.gb")
-        touch(other/"ROMS/Ports/Do not import.sh")
-        touch(other/"MEDIA/LISTEN/Album/song.mp3")
-        self.assertRaises(ValueError, list, tf2.plan(CATALOG, other, self.card))
-        tf2.mark(other)
-        self.assertRaises(FileExistsError, tf2.mark, other)
-        views = list(tf2.plan(CATALOG, other, self.card))
-        self.assertEqual(len(views), 2)
-        self.assertEqual(views[0][1].name, views[1][1].name)
-        # Simulate the two visible read-only directory trees at the indexer.
-        for source, dest, app in views:
-            self.assertEqual(app.name, dest.name)
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            dest.symlink_to(source)
-        run_index("--no-normalize", "--force", str(self.card))
-        before = self.catalog.read_bytes()
-        self.assertIn(views[0][1].name.encode(), before)
-        self.assertIn(b"/storage/roms/GB/Duplicate.gb", before)
-        self.assertNotIn(b"Do not import", before)
-        state = self.card/"Bird/state"
-        favorite = f"/storage/roms/GB/{views[0][1].name}/Duplicate.gb\n"
-        (state/"favorites.txt").write_text(favorite)
-        for _, dest, _ in views:
-            dest.unlink()
-        run_index("--no-normalize", "--force", str(self.card))
-        self.assertNotIn(views[0][1].name.encode(), self.catalog.read_bytes())
-        self.assertEqual((state/"favorites.txt").read_text(), favorite)
-        self.assertTrue((other/"ROMS/GB/Duplicate.gb").exists())
+    def second_card(self, top: pathlib.Path) -> str:
+        """What bird-second-card.py writes once it has attached a card."""
+        facts = self.card.parent / "second-card.json"
+        facts.write_text(json.dumps({"id": "one", "roots": [
+            [f.root, f.directory, f.label, str(f.path), f.extensions]
+            for f in INDEX.find_libraries(top)]}))
+        return f"--second={facts}"
+
+    def said(self) -> str:
+        return (self.card.parent / "second-card.txt").read_text().strip()
+
+    def test_folder_names_of_other_systems(self) -> None:
+        for name, directory in {
+            "sfc": "SNES", "SNES": "SNES", "gb": "GB", "Game Boy (GB)": "GB", "Game Boy Color (GBC)": "GBC",
+            "Super Nintendo Entertainment System (SFC)": "SNES", "Sega Genesis (MD)": "MD",
+            "Nintendo - Game Boy Advance": "GBA", "Nintendo 64": "N64", "psx": "PS", "PlayStation": "PS",
+            "tg16": "PCE", "MDCD": "SEGACD", "megadrive": "MD", "pok\u00e9mon mini": "POKEMINI",
+            "poke\u0301mon mini": "POKEMINI", "arcade": None, "saves": None, "Photos": None, "3do": None,
+        }.items():
+            self.assertEqual(INDEX.system_for(name), directory, name)
+
+    def test_second_card_as_another_system_left_it(self) -> None:
+        other = self.card.parent / "other"
+        for name in ("Roms/SFC/Zelda.sfc", "Roms/SFC/hacks/Zelda.sfc", "Roms/ports/Run me.sh", "Roms/arcade/pacman.zip",
+                     "Roms/gb/._Tetris.gb", "Loose.gba", "music/Album/song.mp3", "DCIM/holiday.jpg",
+                     "BIOS/gba_bios.bin", "Roms/SFC/media/cover.png"):
+            touch(other / name)
+        before = sorted(other.rglob("*"))
+        found = {(f.directory, f.label) for f in INDEX.find_libraries(other)}
+        self.assertLessEqual({("SNES", "sfc"), ("GB", "gb"), ("FBNEO", "arcade"), ("GBA", "files"),
+                              ("LISTEN", "music")}, found)
+        self.assertNotIn("Ports", {directory for directory, _ in found})
+        touch(self.card / "ROMS/SNES/A.sfc")
+        second = self.second_card(other)
+        run_index(second, str(self.card))
+        inventory = (self.card / "Bird/library/inventory.tsv").read_text()
+        for path in ("SNES/.sd2/sfc/Zelda.sfc", "SNES/.sd2/sfc/hacks/Zelda.sfc", "SNES/A.sfc", "FBNEO/.sd2/arcade/pacman.zip",
+                     "GBA/.sd2/files/Loose.gba", "LISTEN/.sd2/music/Album/song.mp3"):
+            self.assertIn(path, inventory)
+        for path in ("Run me", "Tetris", "cover", "bios"):
+            self.assertNotIn(path, inventory)
+        self.assertEqual(sorted(other.rglob("*")), before)
+        self.assertEqual(self.said(), "files 5")
+
+        # Nothing new: nothing is written.
+        age_tree(self.card)
+        run_index(second, str(self.card))
+        with patch.object(INDEX, "build_model", side_effect=AssertionError("rebuilt model")):
+            (self.card.parent / "second-card.txt").unlink()     # the next start, the same card
+            run_index(second, str(self.card))
+            self.assertEqual(self.said(), "files 5")
+        # A new file is found although its folder's time didn't move.
+        when = (other / "Roms/SFC").stat()
+        touch(other / "Roms/SFC/New.sfc")
+        os.utime(other / "Roms/SFC", ns=(when.st_atime_ns, when.st_mtime_ns))
+        run_index(second, str(self.card))
+        self.assertIn(b"New.sfc", self.catalog.read_bytes())
+        # A card nothing can be read from says so, with and without old rows.
+        facts = self.card.parent / "junk.json"
+        facts.write_text('{"id": "two", "readable": false, "roots": []}')
+        for _ in range(2):
+            run_index(f"--second={facts}", str(self.card))
+            self.assertIn("only exFAT", (self.card / "Bird/library/report.txt").read_text())
+        # Without the card its rows are gone, the favourite stays.
+        favorites = self.card / "Bird/state/favorites.txt"
+        favorites.write_text("/storage/roms/SNES/.sd2/sfc/Zelda.sfc\n")
+        run_index("--second=/nowhere", str(self.card))
+        self.assertNotIn(b".sd2", self.catalog.read_bytes())
+        self.assertIn(b"A.sfc", self.catalog.read_bytes())
+        self.assertEqual(favorites.read_text(), "/storage/roms/SNES/.sd2/sfc/Zelda.sfc\n")
+
+    def test_game_on_both_cards(self) -> None:
+        other = self.card.parent / "other"
+        def game(path: pathlib.Path, content: bytes) -> None:
+            touch(path)
+            path.write_bytes(content)
+        game(self.card / "ROMS/SNES/Same.sfc", b"s" * 9000)
+        game(other / "roms/snes/same.sfc", b"s" * 9000)
+        game(self.card / "ROMS/SNES/Hack.sfc", b"1" * 9000)
+        game(other / "roms/snes/Hack.sfc", b"2" * 9000)
+        game(self.card / "ROMS/NDS/Mario.nds", b"1" * 9000)
+        game(other / "roms/nds/deep/Mario.nds", b"2" * 9000)
+        for top, disc in (self.card / "ROMS/PS", b"1"), (other / "roms/psx", b"2"):
+            game(top / "Disc.cue", b'FILE "Track.bin" BINARY\n')
+            game(top / "Track.bin", disc)
+        game(other / "roms/snes/x/Twice.sfc", b"1")
+        game(other / "roms/sfc/x/Twice.sfc", b"2")
+        second = self.second_card(other)
+        run_index(second, str(self.card))
+        catalog = self.catalog.read_bytes()
+        self.assertIn(b"SNES/Same.sfc", catalog)
+        self.assertNotIn(b"same.sfc", catalog)
+        self.assertIn(b"HACK (CARD 2)", catalog)
+        self.assertIn(b"DISC (CARD 2)", catalog)
+        self.assertNotIn(b"NDS/.sd2", catalog)
+        self.assertEqual(catalog.count(b"Twice.sfc"), 1)
+        report = (self.card / "Bird/library/report.txt").read_text()
+        self.assertIn("another game on the first card has its name", report)
+        self.assertIn("this card has it twice", report)
+        self.assertEqual(self.said(), f"some {catalog.count(b'.sd2/')}")
+        # Which one is the same game is not worked out again.
+        touch(other / "roms/snes/More.sfc")
+        with patch.object(INDEX, "fingerprint", side_effect=AssertionError("compared again")):
+            run_index(second, str(self.card))
+        self.assertIn(b"More.sfc", self.catalog.read_bytes())
+        shutil.rmtree(other)
+        game(other / "roms/snes/same.sfc", b"s" * 9000)
+        run_index(self.second_card(other), str(self.card))
+        self.assertEqual(self.said(), "same")
+
+    def test_two_cards_too_large_together(self) -> None:
+        other = self.card.parent / "other"
+        touch(self.card / "ROMS/SNES/A.sfc")
+        for n in range(5):
+            touch(other / f"snes/{n}.sfc")
+        render = CATALOG.render_binary
+        def small(systems, categories):
+            if sum(len(entries) for _, entries in systems) > 3:
+                raise SystemExit("too many games")
+            return render(systems, categories)
+        with patch.object(CATALOG, "render_binary", small):
+            run_index(self.second_card(other), str(self.card))
+        self.assertIn(b"A.sfc", self.catalog.read_bytes())
+        self.assertNotIn(b".sd2", self.catalog.read_bytes())
 
     def test_unchanged_library_reuses_every_folder(self) -> None:
         touch(self.card / "ROMS/SNES/A.sfc")
@@ -275,6 +367,51 @@ index["main"](["--no-normalize", str(card)])
                         self.assertEqual((self.card / name).read_bytes(), new[name], name)
                     self.assertEqual(user.read_bytes(), b"original content")
                     self.assertEqual(new_user.read_bytes(), b"new content")
+
+    def test_lists_follow_renamed_files(self) -> None:
+        state = self.card / "Bird" / "state"
+        snes = self.card / "ROMS" / "SNES"
+        songs = self.card / "MEDIA" / "LISTEN"
+        for folder in (state / "collections", snes, songs):
+            folder.mkdir(parents=True, exist_ok=True)
+        big = b"a" * 200000
+        (snes / "Old.sfc").write_bytes(big)
+        (snes / "Twin.sfc").write_bytes(b"twin")
+        (songs / "song.mp3").write_bytes(b"song")
+        favorites = state / "favorites.txt"
+        favorites.write_text("system:SNES\n/storage/roms/SNES/Old.sfc\n")
+        rpg = state / "collections" / "rpg.txt"
+        rpg.write_text("/storage/roms/SNES/Twin.sfc\n/storage/roms/SNES/Old.sfc\n"
+                       "/storage/media/LISTEN/song.mp3\n/storage/roms/SNES/never-there.sfc\n")
+        friend = self.card / "Bird" / "players" / "2" / "collections"
+        friend.mkdir(parents=True)
+        (friend / "mine.txt").write_text("/storage/roms/SNES/Old.sfc\n")
+        run_index(str(self.card))
+
+        # A rename, a move into a folder, and a game copied twice before the
+        # first copy went: that one is a guess, so its line stays.
+        (snes / "RPG").mkdir()
+        (snes / "Old.sfc").rename(snes / "RPG" / "New name.sfc")
+        (snes / "Other.sfc").write_bytes(b"a" * 100000 + b"b" + b"a" * 99999)
+        (snes / "Copy 1.sfc").write_bytes(b"twin")
+        (snes / "Copy 2.sfc").write_bytes(b"twin")
+        (snes / "Twin.sfc").unlink()
+        (songs / "song.mp3").rename(songs / "Song.mp3.mp3")
+        output = run_index(str(self.card))
+
+        self.assertIn("followed 2 renamed files", output)
+        new = "/storage/roms/SNES/RPG/New name.sfc"
+        self.assertEqual(favorites.read_text(), f"system:SNES\n{new}\n")
+        self.assertEqual(rpg.read_text(),
+                         f"/storage/roms/SNES/Twin.sfc\n{new}\n"
+                         "/storage/media/LISTEN/Song.mp3.mp3\n/storage/roms/SNES/never-there.sfc\n")
+        self.assertEqual((friend / "mine.txt").read_text(), f"{new}\n")
+        moves = (self.card / "Bird" / "library" / "moves.tsv").read_text()
+        self.assertIn(f"/storage/roms/SNES/Old.sfc\t{new}\n", moves)
+        # One copy goes, and what is left is no guess any more.
+        (snes / "Copy 2.sfc").unlink()
+        run_index(str(self.card))
+        self.assertTrue(rpg.read_text().startswith("/storage/roms/SNES/Copy 1.sfc\n"))
 
     def test_added_and_removed_files_are_picked_up(self) -> None:
         touch(self.card / "ROMS/SNES/A.sfc")
@@ -460,6 +597,32 @@ index["main"](["--no-normalize", str(card)])
         counts = struct.unpack_from("<IIII", data, 20)
         self.assertEqual(counts, (0, 0, 0, 0))
 
+    def test_scummvm_folder_without_a_hook_still_shows(self) -> None:
+        games = self.card / "ROMS/SCUMMVM"
+        touch(games / "Beneath a Steel Sky/sky.dsk")
+        touch(games / "Flight of the Amazon Queen/queen/queen.1")     # unpacked twice deep
+        (games / "Own").mkdir(parents=True)
+        (games / "Own/mine.scummvm").write_text("monkey")
+        touch(games / "Own/monkey.000")
+        (games / "Still copying").mkdir()
+        run_index(str(self.card))
+        hooks = sorted(p.relative_to(games).as_posix() for p in games.rglob("*.scummvm"))
+        self.assertEqual(hooks, ["Beneath a Steel Sky/Beneath a Steel Sky.scummvm",
+                                 "Flight of the Amazon Queen/queen/Flight of the Amazon Queen.scummvm",
+                                 "Own/mine.scummvm"])
+        self.assertEqual((games / "Own/mine.scummvm").read_text(), "monkey")
+        data = self.catalog.read_bytes()
+        self.assertEqual(struct.unpack_from("<IIII", data, 20)[1], 3)
+        age_tree(self.card)
+        run_index(str(self.card))
+        self.assertEqual(sorted(p.relative_to(games).as_posix() for p in games.rglob("*.scummvm")), hooks)
+
+    def test_scummvm_hooks_respect_a_kept_layout(self) -> None:
+        touch(self.card / "ROMS/SCUMMVM/Game/data")
+        touch(self.card / "Bird/library/keep-layout")
+        run_index(str(self.card))
+        self.assertEqual(list((self.card / "ROMS/SCUMMVM").rglob("*.scummvm")), [])
+
     def test_header_output_compiles_the_same_identity(self) -> None:
         touch(self.card / "ROMS/SNES/A.sfc")
         age_tree(self.card)
@@ -489,13 +652,6 @@ class BinaryFormatTests(unittest.TestCase):
         import hashlib
 
         self.assertEqual(hashlib.sha256(bytes(zeroed)).digest()[:16], data[64:80])
-
-    def test_committed_header_matches_inventory(self) -> None:
-        systems, media = CATALOG.load_inventory(ROOT / "launcher/library.inventory.tsv")
-        self.assertEqual(
-            CATALOG.render(systems, media),
-            (ROOT / "launcher/catalog.generated.h").read_text(),
-        )
 
     def test_empty_catalogue_header_compiles_shape(self) -> None:
         rendered = CATALOG.render([], [])

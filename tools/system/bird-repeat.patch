@@ -1,9 +1,9 @@
 --- a/gfx/drivers_context/drm_ctx.c
 +++ b/gfx/drivers_context/drm_ctx.c
-@@ -672,6 +672,19 @@
+@@ -692,6 +692,19 @@
+       bird_pace_shown(&bird_pace, ready > bird_pace_handed ? ready : bird_pace_handed);
+    else if (ready < 0)
        bird_pace.blind = true;
-    }
-    return fence;
 +}
 +
 +/* A run whose picture is the one before (video_driver.c, bird_repeat). Only
@@ -20,14 +20,6 @@
  }
  
  static void gfx_ctx_drm_swap_buffers(void *data)
-@@ -730,6 +743,7 @@
-    drm->waiting_for_flip = gfx_ctx_drm_queue_flip(drm);
-    queued                = bird_pace_now();
-    fence                 = drm->waiting_for_flip ? bird_pace_queued(drm->next_bo) : -1;
-+   bird_pace_new(&bird_pace);
- 
-    /* Triple-buffered page flips */
-    if (     max_swapchain_images >= 3
 --- a/gfx/drivers/gl3.c
 +++ b/gfx/drivers/gl3.c
 @@ -738,6 +738,10 @@
@@ -94,12 +86,37 @@
  #ifdef HAVE_GFX_WIDGETS
  #include "gfx_widgets.h"
  #endif
-@@ -4328,11 +4329,53 @@
- #endif
- 
+@@ -3204,6 +3205,10 @@
     return true;
-+}
+ }
+ 
++/* birdOS: video_driver_cached_frame wants the picture drawn, also when it is
++ * the one before: a thumbnail is read from what this draws (bird_repeat). */
++static bool bird_redraw;
 +
+ /**
+  * video_driver_cached_frame:
+  *
+@@ -3220,6 +3225,7 @@
+    /* Cannot allow recording when pushing duped frames. */
+    recording_st->data             = NULL;
+ 
++   bird_redraw                    = true;
+    if (runloop_st->current_core.flags & RETRO_CORE_FLAG_INITED)
+       cbs->frame_cb(
+             (frame_cache_data != RETRO_HW_FRAME_BUFFER_VALID)
+@@ -3229,6 +3235,7 @@
+             frame_cache_height,
+             frame_cache_pitch);
+ 
++   bird_redraw                    = false;
+    recording_st->data             = recording;
+ }
+ 
+@@ -4330,9 +4337,51 @@
+    return true;
+ }
+ 
 +#ifdef HAVE_KMS
 +bool bird_pace_skip(void *data);
 +extern bool bird_drawn_over; /* gl3.c */
@@ -135,10 +152,10 @@
 +         && !*msg && !RBUF_LEN(anim->list) && !RBUF_LEN(anim->pending);
 +   width  = info->width;
 +   height = info->height;
-+   return !data && shown && *plain && bird_pace_skip(video_st->context_data);
- }
++   return !data && shown && *plain && !bird_redraw && bird_pace_skip(video_st->context_data);
++}
 +#endif
- 
++
  void video_driver_frame(const void *data, unsigned width,
        unsigned height, size_t pitch)
  {
@@ -148,7 +165,7 @@
     char status_text[256];
     settings_t *settings = config_get_ptr();
     static char video_driver_msg[256];
-@@ -5063,6 +5106,12 @@
+@@ -5063,6 +5112,12 @@
        video_driver_scanline_before_frame(video_st,
              video_info.refresh_rate, video_info.frame_time_target, runloop_st->core_run_time);
  
@@ -161,7 +178,7 @@
     if (render_frame && vid && vid->frame)
     {
        video_info.current_subframe = 0;
-@@ -5082,6 +5131,9 @@
+@@ -5082,6 +5137,9 @@
        else
           video_st->flags &= ~VIDEO_FLAG_ACTIVE;
     }

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Does a menu keep the frontend contract (docs/FRONTENDS.md)? Runs it in an emulated handheld.
 
-usage: check.py KERNEL MODULES EARLY LATER OUT PLAN... [--with FILE]... [--app ID:PLACE:LABEL]...
+usage: check.py KERNEL MODULES EARLY LATER OUT PLAN... [--with FILE]... [--theme FILE]... [--card FILE:PLACE]... [--app ID:PLACE:LABEL]...
 
 KERNEL   an arm64 kernel with ext4, virtio-blk and uinput. Ubuntu 24.04's generic one works
 MODULES  the folder of its virtio_dma_buf.ko and virtio-gpu.ko, unpacked
@@ -10,6 +10,8 @@ OUT      gets log.txt and a PNG of each step
 PLAN     KEYS=STATUS: from the first screen these keys must end the menu with that status, such
          as aaaa=10 for a game. u d l r a b x y, m is Menu, s Start, e Select, L and R
 --with   a file the early program needs beside it in /opt/bird
+--theme  a file it needs in /opt/bird/theme, where an added theme's early files are
+--card   FILE:PLACE, a file on the card, with its place under bird-data/Bird
 
 Times come from an emulator and say nothing about a handheld."""
 import argparse
@@ -50,6 +52,8 @@ def main():
         parser.add_argument(name, type=pathlib.Path)
     parser.add_argument("plan", nargs="+")
     parser.add_argument("--with", dest="files", action="append", default=[], type=pathlib.Path)
+    parser.add_argument("--theme", action="append", default=[], type=pathlib.Path)
+    parser.add_argument("--card", action="append", default=[])
     parser.add_argument("--app", action="append", default=[])
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
@@ -66,11 +70,18 @@ def main():
             (root / target / "bird-launcher").chmod(0o755)
         for file in args.files:
             shutil.copy(file, root / "opt/bird")
+        for file in args.theme:
+            (root / "opt/bird/theme").mkdir(exist_ok=True)
+            shutil.copy(file, root / "opt/bird/theme")
         (root / "plans").write_text("\n".join(args.plan) + "\n")
         names = b"\0".join(str(p.relative_to(root)).encode() for p in sorted(root.rglob("*")))
         with open(tmp / "initrd", "wb") as file:
             subprocess.run(["cpio", "-0", "-o", "-H", "newc", "--quiet"], input=names, stdout=file, cwd=root, check=True)
         make_card(card, args.app)
+        for file, _, place in (each.partition(":") for each in args.card):
+            target = card / "bird-data/Bird" / place
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(file, target)
         for name, size in (("card.img", "64M"), ("shots", str(200 * SHOT))):
             subprocess.run(["truncate", "-s", size, tmp / name], check=True)
         subprocess.run(["mke2fs", "-q", "-F", "-t", "ext4", "-d", card, tmp / "card.img"], check=True)

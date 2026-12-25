@@ -57,4 +57,44 @@ assert "mute" in read("/run/calls"), read("/run/calls")
 print("unlocked but still open: noticed within seconds")
 assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
 os.close(lock)
+# A TV holds the picture (docs/HDMI.md): the lid does nothing until it lets go.
+tv, light = "/sys/module/bird_tv/parameters/picture", "/sys/class/backlight/backlight/bl_power"
+put(tv, "connected")
+assert standby("lid", "close").wait(5) == 0 and read(light) == "0"
+put(tv, "disconnected")
+s = standby("lid", "still"); time.sleep(0.5)
+assert s.poll() is None and read(light) == "4"
+assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0 and read(light) == "0"
+assert standby("lid", "still").wait(5) == 0 and read(light) == "0"
+print("TV unplugged behind a shut lid: sleeps, but not once the lid is open")
+# Power held in a game, the lid shut while its save is written, and the save
+# fails: it sleeps on. With the lid open the screen comes back.
+open(TMP + "/scope.c", "w").write('#include <string.h>\n#include <unistd.h>\nint main(int c,char**v){if(c>1&&!strcmp(v[1],"save"))while(access("/run/failed",F_OK))usleep(9999);return 0;}\n')
+subprocess.run(["gcc", "-static", TMP + "/scope.c", "-o", root + "/usr/bin/bird-scope"], check=True)
+put("/run/bird/unsaved-1", "")
+for shut in (True, False):
+    s = standby("power", "hold"); time.sleep(0.5)
+    assert not shut or standby("lid", "close").wait(5) == 0
+    put("/run/failed", ""); time.sleep(1)
+    assert (s.poll() is None) == shut and read("/sys/class/backlight/backlight/bl_power") == ("4" if shut else "0"), shut
+    if shut:
+        os.remove(root + "/run/failed")
+        assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
+    assert read("/sys/class/backlight/backlight/bl_power") == "0"
+print("switching off failed: asleep behind a shut lid, lit with an open one")
+# bird-init ends everything before systemctl has answered. That is the switch-off:
+# the note that brings the person back into the game stays.
+os.remove(root + "/run/bird/unsaved-1")
+open(TMP + "/ends.c", "w").write('#include <signal.h>\n#include <unistd.h>\nint main(void){kill(getppid(),SIGTERM);sleep(5);return 0;}\n')
+os.makedirs(root + "/flash/bird", exist_ok=True)
+subprocess.run(["gcc", "-static", TMP + "/ends.c", "-o", root + "/usr/bin/systemctl"], check=True)
+open(TMP + "/exit.c", "w").write('#include <unistd.h>\nint main(void){return unlink("/run/bird/content-session.pid");}\n')
+subprocess.run(["gcc", "-static", TMP + "/exit.c", "-o", root + "/flash/bird/bird-fixed-control-exit.sh"], check=True)
+put("/storage/bird-data/Bird/state/recent.txt", "/storage/roms/GB/Game.gb")
+put("/run/bird/osd-target", "retroarch")
+put("/run/bird/content-session.pid", "1")
+assert standby("power", "hold").wait(10) == 0
+assert read("/storage/bird-data/Bird/state/resume") == "/storage/roms/GB/Game.gb"
+assert read("/sys/class/backlight/backlight/bl_power") == "4"
+print("ended while asking to switch off: the game's note stays")
 shutil.rmtree(TMP)

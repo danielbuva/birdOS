@@ -502,27 +502,104 @@ The fresh-read divergence therefore is not explained solely by the
 active button pulse. Do not turn off keyboard reconciliation or change
 the save format to make the cloud probe pass.
 
-### Task 92: proposed libretro-only cheat-database work elimination
+### Super Nintendo start without fingerprints
 
-The **unselected** [experimental patch](../tools/system/snes9x-cheat-db-experimental.patch)
-was dry-run checked against the exact prepared pinned Snes9x source.
-`libretro/Makefile` supplies `__LIBRETRO__`; the ROM SHA value's only
-reader is the standalone cheat database importer. Its GTK/Qt/Win32
-callers are outside that selected frontend; ordinary libretro cheat
-APIs and file loading are separate. The proposal guards both digest
-calls and the standalone-only importer with that build distinction,
-so a future accidental libretro caller fails to build rather than
-quietly using an uncomputed digest. Non-libretro import, CRC/checksum,
-content checks, and all signed distribution verification remain intact.
-There is no change to the selected recipe or installed system.
+snes9x made a SHA-256, a CRC and a sum of the whole game at every start. The SHA-256 looks
+the game up in the cheat list of the GTK, Qt and Windows programs, the CRC names it in a
+message and in recorded movies, and the sum colors a text. libretro uses none of them. It
+also cleared the 12 MB for the cartridge three times.
+[snes9x-start.patch](../tools/system/snes9x-start.patch) leaves both out. An accidental
+libretro caller of the cheat list fails to build. It takes the place of the cheat list
+patch that waited here as task 92.
 
-Needs owner/Mac: compare exact baseline and candidate using the same
-SDK, normal authored workloads (including different ordinary ROM sizes),
-metadata/CRC, picture, sound, input, save/reload and ordinary cheats;
-also check standalone cheat database import. Collect matched instruction
-counts and guest memory, not hardware latency estimates. No validation
-beyond exact-source patch application is claimed. The buffer ownership
-and initialization proposal remains separate.
+| Host, x86 | Before | After |
+| --- | --- | --- |
+| Load and first picture, 6 MB game | 574 million instructions, 49 ms | 16 million, 7 ms |
+| Load and first picture, 32 KB game | 55 million, 6 ms | 15 million, 3 ms |
+| Memory with the 6 MB game | 28.0 MB | 21.8 MB |
+
+Pictures, sound and saved positions are the same byte for byte for seven made-up cartridges
+from 32 KB to 6 MB, one with a copier header and one of an odd size, played, reset and loaded
+twice in one session. Positions load both ways. On A about 220 ms of processor time went into
+these sums for a 6 MB game. The new core has not run on a unit.
+
+### Mega Drive start with tables made sixteen at a time
+
+Genesis Plus GX added up a game's bytes, swapped them for its 68000 and worked out ten tables
+for layers and flags, all one entry at a time, at every start. All of it is needed, in games
+that check their own sum too. [genesis-start.patch](../tools/system/genesis-start.patch)
+writes the same work so that the compiler does sixteen at once.
+
+| Host, x86 | Before | After |
+| --- | --- | --- |
+| Load and first picture, 4 MB game | 61 million instructions | 26 million |
+| Load and first picture, small game | 32 million | 20 million |
+
+The tables and the header are the same byte for byte for six made-up games from 24 KB to
+4 MB, on x86 and built for the A53 in QEMU. Pictures, sound and saved positions are the same,
+played, reset and loaded twice, for the Master System too. Not run on a unit.
+
+### Master System, Game Gear and PC Engine: the sum in one instruction
+
+Gearsystem names a game by its CRC and made it twice a start, Beetle PCE Fast once, a byte at a time. With the
+processor's CRC instruction ([gearsystem-start.patch](../tools/system/gearsystem-start.patch),
+[pce-start.patch](../tools/system/pce-start.patch)) eight bytes cost what one did. Estimated at six cycles a
+byte, 512 KB start 4 ms sooner on a Game Gear and 2 ms on a PC Engine, not measured on a unit. 3,000 random pieces give the same sums as
+the plain definition, on ARM in QEMU, with the instruction and without. RetroArch's own sum has used it already.
+
+### Atari 2600: 61 hidden pictures before the first
+
+Stella tells PAL from NTSC by playing 61 pictures of the game before it shows one, and drew them clock by clock.
+[stella-start.patch](../tools/system/stella-start.patch) stops when the pictures left cannot change the answer
+(after 36 of an ordinary game) and draws none of them. In play an object that draws nothing moves on in one step
+and playfield and background go four pixels at a time. The sound's batch is taken from Stella 8.
+
+| Instructions on x86, millions | Before | Now |
+| --- | --- | --- |
+| Start and first picture, 4 KB program | 939 | 83 |
+| Start and first picture, 32 to 64 KB programs | 845 to 1,179 | 108 to 440 |
+| One picture in play, light and heavy program | 8.6 and 19.1 | 4.7 and 14.9 |
+
+On a unit that should be most of a second sooner, not measured yet. Pictures, sound, memory and saved positions are
+the same in the project's five test programs, 40 random ones and 48 that write to every register of the picture chip
+at random, and positions go both ways. The answer is the same in 140 programs that change their picture height
+midway. `check-continuity.py stella` passes built for the A53 in QEMU.
+
+### MAME 2003-Plus: graphics read bit by bit
+
+The core of the MAME folder unpacked a board's graphics one bit at a time on one processor and took a SHA-1 of every
+file it had already checked by CRC. [mame-start.patch](../tools/system/mame-start.patch) reads eight or four pixels of
+a plane, or all planes of a pixel, at once and on four processors, and trusts the CRC.
+
+| Start and first picture, board with made-up contents | Instructions on x86, millions | Seconds on x86 |
+| --- | --- | --- |
+| Galaga | 46 to 29 | 0.013 to 0.011 |
+| Street Fighter II | 1,049 to 488 | 0.14 to 0.05 |
+| TMNT | 1,317 to 320 | 0.19 to 0.03 |
+| Mortal Kombat | 1,725 to 220 | 0.11 to 0.04 |
+| Metal Slug | 824 to 350 | 0.10 to 0.07 |
+| Psikyo SH-2 (Sol Divide) | 21,386 to 3,490 | 3.0 to 0.16 |
+
+Not measured on a unit, where the CRC and the pens also take instructions x86 lacks. One board of every driver file
+(701) and a second of 322, filled with random bytes: all memory regions, characters and pens are the same, and so are
+pictures and sound for 20 frames. A made-up program runs into memory that isn't its own, so old and new must have the
+same memory layout for that comparison (`GLIBC_TUNABLES` with everything on the heap, `setarch -R`). Built for the
+A53, regions, characters and pens are the same in QEMU too.
+
+### C64 and Amiga: the wait for the disk drive
+
+Both cores emulate the drive at its real speed and showed the wait in full. They can ask RetroArch to run ahead while
+the drive works and no sound plays, which leaves the machine's own timing alone. Both had that off by default, and the
+C64 core never passed it on ([vice-load.patch](../tools/system/vice-load.patch),
+[puae-load.patch](../tools/system/puae-load.patch), lines of the projects' later versions).
+
+| From start to the program on the disk | Before | Now, with a handheld taken as 7 times slower than this x86 |
+| --- | --- | --- |
+| C64, 38 KB program on a D64 | 99.8 s | 17 s |
+| Amiga, 200 KB read by a boot block, built-in AROS | 24.8 s | 15.9 s, 8 of them the machine's own start |
+
+A card that has started one of these cores keeps the setting it wrote down then: Automatic Load Warp or Automatic Load
+Fast-Forward in the core's options. Not tried on a unit.
 
 ### Task 90: multiple ordinary input/starting-scene controls (QEMU-user)
 
@@ -676,29 +753,6 @@ No format/default changes or rejection of malformed data claimed.
 Needs Mac: exact integrated binaries and broader ordinary title/save
 coverage, using the same supported-state controls.
 
-### Task 92: first ordinary candidate comparison (QEMU-user)
-
-The unselected cheat-database experiment now builds in a clean separate
-root with Debian AArch64 GCC/G++14.2 and the same recipe options as its
-baseline. All 845 ordinary source-file identities were checked; exactly
-the three proposal files differ. The resulting ELF is 2,436,776 bytes
-versus 2,436,920 bytes (144 bytes smaller, same build/strip treatment).
-No installed recipe changed.
-
-On the existing 32 KiB original `Frame.sfc` diagnostic, QEMU-user
-10.0.13, fresh ordinary play, write and read arms per binary all
-closed. Each arm observed 240 distinct pictures, 127,949 nonzero stereo
-frames, 3,840 input queries and 32 pressed replies. Baseline versus
-candidate matched **240/240 entire callback rows on each arm**. Both
-normal generated states were 823,407 bytes and byte-identical
-(SHA-256 `15aea29ca9ebc2dd2bb8e29563a2fde2f3e9a631b309f409be5965146cdb9560`).
-
-This is one normal authored workload, not a speed claim or coverage of
-large titles, standalone importer, cheat operations, CRC metadata or
-actual installed frontend path. Keep the candidate unselected until
-those normal comparisons and matched instruction/memory observations
-are available. No buffer-architecture change accompanies it.
-
 ### Further authentic state pairs (task 84, QEMU-user)
 
 Rootless Debian AArch64 GCC 14.2 and independent exact pre-continuity
@@ -722,17 +776,6 @@ stopped without covering the remaining scenarios. This establishes
 that the read was refused, not that a running game would be untouched.
 No synthetic/damaged state input or production state-format change.
 Needs Mac: exact integrated binaries and supported-state compatibility.
-
-### Task 92: bounded load dispatch attempt
-
-The test-only non-PIE observer and existing bounded QEMU-user trace
-reader were tried on the normal authored Snes9x workload, with the
-same original baseline and unselected candidate as above. The stream
-hit the existing record limit before producing a complete matched
-comparison. No partial count was accepted; no cap was raised, and the
-existing boot/menu/production paths remain unchanged. The ordinary
-callback/state comparison and 144-byte ELF difference remain valid;
-load instruction cost, memory and standalone/cheat checks remain open.
 
 The updated ordinary compatibility runner `65ac133` distinguishes only
 an explicit older-reader refusal from a completed continuation, leaving

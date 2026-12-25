@@ -1,0 +1,728 @@
+Mix, cut and lay pixels over each other as the drawing chip does.
+
+Compared, shape by shape, with Angrylion, which works the chip out bit by bit (on a computer
+only, it is never shipped). glN64 differed for every game:
+
+- How a pixel goes over the picture came from a short list of OpenGL's settings, one for both
+  passes, and what wasn't in it counted as covering or as see-through. Now each pass is read from
+  the game's own numbers and done by OpenGL's blender or in the shader. Fog is one of these ways.
+- Pixels are cut by the game's alpha limit in the shader, and by noise where the game asks.
+- The colour the chip keeps for blending was missing.
+- 4-bit textures of grey with alpha had the two swapped in memory's order.
+- How much of a smaller copy of a texture is mixed in was none where there is no such copy. The
+  chip takes all of it.
+- Rectangles lay in the middle of the depth, whatever depth the game had set.
+
+Upstream's master of 2026-12-23 has the same. Test: tools/cloud/check-n64-drawing.py. Of 2,112
+random shapes 920 were wrong and 356 are, GLideN64 has 370. Left as they are: sums that run
+over, which the chip starts from zero again, and soft edges, cut at half.
+
+diff --git a/gles2n64/src/Combiner.h b/gles2n64/src/Combiner.h
+index 66ea903..e785d6d 100644
+--- a/gles2n64/src/Combiner.h
++++ b/gles2n64/src/Combiner.h
+@@ -151,10 +151,34 @@ extern "C" {
+ #define SC_IGNORE_RGB1      (1<<2)
+ #define SC_IGNORE_ALPHA1    (1<<3)
+ 
+-#define SC_FOGENABLED           0x1
+-#define SC_ALPHAENABLED         0x2
+-#define SC_ALPHAGREATER         0x4
++#define SC_ALPHACOMPARE         0x1     /* a pixel is drawn from an alpha on */
++#define SC_ALPHANOISE           0x2     /* the more alpha the more of its pixels */
++#define SC_ALPHACOVERAGE        0x4     /* the alpha tells how much it covers */
+ #define SC_2CYCLE               0x8
++#define SC_LOD_WHOLE            0x400000 /* the share of a smaller copy of the texture is 1 */
++
++/* The blender works out P * A + M * B, with two cycles twice. A cycle takes nine bits
++ * of the flags; no bits set is the pixel as it is. */
++#define SC_BLEND_SHIFT(CYCLE)   (4 + 9 * (CYCLE))
++#define SC_BLEND_BITS           (0x3FFFFu << SC_BLEND_SHIFT(0))
++#define SC_BLEND_PASS           ((uint32_t)BLEND_ONE << 2 | BLEND_ZERO << 7)
++enum { BLEND_PIXEL, BLEND_MEMORY, BLEND_BLEND, BLEND_FOG };                 /* P and M */
++enum { BLEND_ALPHA, BLEND_FOG_ALPHA, BLEND_SHADE_ALPHA, BLEND_NONE, BLEND_ONE }; /* A */
++enum { BLEND_INVERSE, BLEND_MEMORY_ALPHA, BLEND_WHOLE, BLEND_ZERO };        /* B: 1 - A, ... */
++
++typedef struct
++{
++   uint32_t p, a, m, b;
++} BlendCycle;
++
++#define SC_BLEND_PACK(C)        (((C).p | (C).a << 2 | (C).m << 5 | (C).b << 7) ^ SC_BLEND_PASS)
++
++/* How the result goes over the picture: factors of glBlendFunc, or @enable false */
++typedef struct
++{
++   bool enable;
++   uint32_t source, target;
++} BlendState;
+ 
+ struct CombineCycle
+ {
+@@ -180,6 +204,7 @@ extern int ACEncodeD[];
+ void Combiner_Init(void);
+ void Combiner_Destroy(void);
+ void Combiner_Set(uint64_t mux, int flags);
++const BlendState *Combiner_BlendState(void);
+ 
+ void ShaderCombiner_Init(void);
+ void ShaderCombiner_Destroy(void);
+diff --git a/gles2n64/src/Combiner_gles2n64.c b/gles2n64/src/Combiner_gles2n64.c
+index ffd7113..143e6f3 100644
+--- a/gles2n64/src/Combiner_gles2n64.c
++++ b/gles2n64/src/Combiner_gles2n64.c
+@@ -123,10 +123,12 @@ static bool mux_replace(DecodedMux *dmux, int cycle, int src, int dest)
+  * used to be heap-allocated and freed by the only caller within the
+  * same call (and dereferenced before any NULL check - issue #543);
+  * the struct is small and short-lived, so build it on the stack. */
+-#define COMBINER_JOURNAL_VERSION 1u
++#define COMBINER_JOURNAL_VERSION 2u
+ 
+-static void mux_init(DecodedMux *mux, uint64_t dmux, bool cycle2)
++static void mux_init(DecodedMux *mux, uint64_t dmux, int flags)
+ {
++   const bool cycle2 = (flags & SC_2CYCLE) != 0;
++   const int lod = flags & SC_LOD_WHOLE ? ONE : ZERO;
+    int i;
+ 
+    mux->combine.mux = dmux;
+@@ -169,8 +171,8 @@ static void mux_init(DecodedMux *mux, uint64_t dmux, bool cycle2)
+    }
+ 
+    //simplifying mux:
+-   if (mux_replace(mux, G_CYC_1CYCLE, LOD_FRACTION, ZERO) || mux_replace(mux, G_CYC_2CYCLE, LOD_FRACTION, ZERO))
+-      LOG(LOG_VERBOSE, "SC Replacing LOD_FRACTION with ZERO\n");
++   mux_replace(mux, G_CYC_1CYCLE, LOD_FRACTION, lod);
++   mux_replace(mux, G_CYC_2CYCLE, LOD_FRACTION, lod);
+ #if 1
+    if (mux_replace(mux, G_CYC_1CYCLE, K4, ZERO) || mux_replace(mux, G_CYC_2CYCLE, K4, ZERO))
+       LOG(LOG_VERBOSE, "SC Replacing K4 with ZERO\n");
+@@ -242,7 +244,7 @@ static void Combiner_PrebuildKey(void *ctx, uint64_t key, unsigned flags)
+ {
+    DecodedMux dmux;
+    (void)ctx;
+-   mux_init(&dmux, key, (int)flags & SC_2CYCLE);
++   mux_init(&dmux, key, (int)flags);
+    ShaderCombiner_Prebuild(&dmux, (int)flags);
+ }
+ 
+@@ -261,6 +263,158 @@ void Combiner_Destroy(void)
+    ShaderCombiner_Destroy();
+ }
+ 
++/* What the blender of the drawing chip does, from the bits a game sets. A pixel covers its
++ * place whole here, and so does what is behind it: the chip then takes both for 1. */
++static BlendState blend;
++
++static bool blend_uses(const BlendCycle *cycle, uint32_t color)
++{
++   return (cycle->p == color && cycle->a != BLEND_NONE) || (cycle->m == color && cycle->b != BLEND_ZERO);
++}
++
++static BlendCycle blend_cycle(uint32_t shift)
++{
++   const uint32_t mode = gDP.otherMode.l >> shift;
++   BlendCycle cycle;
++
++   cycle.p = mode >> 12 & 3;
++   cycle.a = mode >> 8 & 3;
++   cycle.m = mode >> 4 & 3;
++   cycle.b = mode & 3;
++
++   if (cycle.b == BLEND_MEMORY_ALPHA)
++      cycle.b = BLEND_WHOLE;
++   /* The coverage in place of the pixel's alpha */
++   if (cycle.a == BLEND_ALPHA && gDP.otherMode.alphaCvgSel && !gDP.otherMode.cvgXAlpha)
++      cycle.a = BLEND_ONE;
++   if (cycle.b == BLEND_INVERSE && (cycle.a == BLEND_NONE || cycle.a == BLEND_ONE))
++      cycle.b = cycle.a == BLEND_NONE ? BLEND_WHOLE : BLEND_ZERO;
++   if (cycle.p == cycle.m && cycle.b == BLEND_INVERSE)
++   {
++      cycle.a = BLEND_ONE;
++      cycle.b = BLEND_ZERO;
++   }
++   return cycle;
++}
++
++/* One way to write each: what isn't used is 0, and a single colour is P */
++static void blend_simplify(BlendCycle *cycle)
++{
++   if (cycle->a == BLEND_NONE && cycle->b == BLEND_WHOLE)
++   {
++      cycle->p = cycle->m;
++      cycle->a = BLEND_ONE;
++      cycle->b = BLEND_ZERO;
++   }
++   if (cycle->a == BLEND_NONE)
++      cycle->p = 0;
++   if (cycle->b == BLEND_ZERO)
++      cycle->m = 0;
++}
++
++/* Fog and the like are worked out by the shader. What is behind the pixel only OpenGL's own
++ * blending knows. Its usual ways need no word of the shader. For the others the shader gives
++ * all but the picture's part, and in its alpha how much of the picture stays. */
++static uint32_t blend_flags(void)
++{
++   static uint32_t known_mode, known_cycle = ~0u, known_flags;
++   static const struct { BlendCycle cycle; uint32_t source, target; } simple[] = {
++      { { BLEND_PIXEL,  BLEND_ALPHA, BLEND_MEMORY, BLEND_INVERSE }, GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA },
++      { { BLEND_PIXEL,  BLEND_ALPHA, BLEND_MEMORY, BLEND_WHOLE },   GL_SRC_ALPHA, GL_ONE },
++      { { BLEND_PIXEL,  BLEND_ONE,   BLEND_MEMORY, BLEND_WHOLE },   GL_ONE, GL_ONE },
++      { { BLEND_MEMORY, BLEND_ALPHA, BLEND_PIXEL,  BLEND_INVERSE }, GL_ONE_MINUS_SRC_ALPHA, GL_SRC_ALPHA },
++      { { BLEND_MEMORY, BLEND_ONE,   0,            BLEND_ZERO },    GL_ZERO, GL_ONE },
++   };
++   const uint32_t mode = gDP.otherMode.l & 0xFFFF7000;
++   static const BlendCycle whole = { BLEND_PIXEL, BLEND_ONE, 0, BLEND_ZERO };
++   BlendCycle first = whole, last;
++   uint32_t flags;
++   unsigned i;
++
++   if (mode == known_mode && gDP.otherMode.cycleType == known_cycle)
++      return known_flags;
++   known_mode  = mode;
++   known_cycle = gDP.otherMode.cycleType;
++   known_flags = 0;
++   blend.enable = false;
++   if (known_cycle >= G_CYC_COPY)
++      return 0;
++
++   if (known_cycle == G_CYC_2CYCLE)
++   {
++      first = blend_cycle(18);
++      last  = blend_cycle(16);
++   }
++   else
++      last = blend_cycle(18);
++   if (!gDP.otherMode.forceBlender)
++   {
++      /* Only at the edges of a shape, which OpenGL doesn't tell */
++      last.a = BLEND_ONE;
++      last.b = BLEND_ZERO;
++   }
++   blend_simplify(&first);
++   blend_simplify(&last);
++   if (!blend_uses(&last, BLEND_PIXEL))
++      first = whole;
++
++   flags = SC_BLEND_PACK(first) << SC_BLEND_SHIFT(0);
++   if (!blend_uses(&first, BLEND_MEMORY))
++   {
++      for (i = 0; i < sizeof(simple) / sizeof(*simple); i++)
++         if (!memcmp(&simple[i].cycle, &last, sizeof(last)))
++         {
++            blend.enable = true;
++            blend.source = simple[i].source;
++            blend.target = simple[i].target;
++            return known_flags = flags;
++         }
++   }
++   flags |= SC_BLEND_PACK(last) << SC_BLEND_SHIFT(1);
++   if (blend_uses(&first, BLEND_MEMORY) || blend_uses(&last, BLEND_MEMORY))
++   {
++      blend.enable = true;
++      blend.source = GL_ONE;
++      blend.target = GL_SRC_ALPHA;
++   }
++   return known_flags = flags;
++}
++
++const BlendState *Combiner_BlendState(void)
++{
++   blend_flags();
++   return &blend;
++}
++
++/* Which pixels aren't drawn at all for their alpha */
++static uint32_t alpha_flags(void)
++{
++   const uint32_t compare = gDP.otherMode.alphaCompare;
++
++   if (gDP.otherMode.cycleType == G_CYC_FILL)
++      return 0;
++   if (gDP.otherMode.cycleType == G_CYC_COPY)
++      return compare & G_AC_THRESHOLD ? SC_ALPHACOMPARE : 0;
++   /* The coverage in place of the alpha: whole */
++   if (gDP.otherMode.alphaCvgSel && !gDP.otherMode.cvgXAlpha)
++      return 0;
++   if (compare == G_AC_DITHER)
++      return SC_ALPHANOISE;
++   return (compare == G_AC_THRESHOLD && gDP.blendColor.a > 0.0f ? SC_ALPHACOMPARE : 0) |
++      (gDP.otherMode.cvgXAlpha ? SC_ALPHACOVERAGE : 0);
++}
++
++/* How far a pixel is between a texture and its next smaller copy. With copies that is
++ * taken as 0, the large one. Without any the chip gives 1. */
++static bool reads_lod(uint64_t mux, bool two)
++{
++   struct gDPCombine combine;
++
++   combine.mux = mux;
++   return mRGBExpanded[combine.mRGB0] == LOD_FRACTION || mAExpanded[combine.mA0] == LOD_FRACTION ||
++      (two && (mRGBExpanded[combine.mRGB1] == LOD_FRACTION || mAExpanded[combine.mA1] == LOD_FRACTION));
++}
++
+ void Combiner_Set(uint64_t mux, int flags)
+ {
+    DecodedMux dmux;
+@@ -268,27 +422,15 @@ void Combiner_Set(uint64_t mux, int flags)
+    //determine flags
+    if (flags == -1)
+    {
+-      flags = 0;
+-      if ((gSP.geometryMode & G_FOG))
+-         flags |= SC_FOGENABLED;
+-
+-      if ((gDP.otherMode.alphaCompare == G_AC_THRESHOLD) && !(gDP.otherMode.alphaCvgSel))
+-      {
+-         flags |= SC_ALPHAENABLED;
+-         if (gDP.blendColor.a > 0.0f)
+-            flags |= SC_ALPHAGREATER;
+-      }
+-      else if (gDP.otherMode.cvgXAlpha)
+-      {
+-         flags |= SC_ALPHAENABLED;
+-         flags |= SC_ALPHAGREATER;
+-      }
++      flags = blend_flags() | alpha_flags();
+ 
+       if (gDP.otherMode.cycleType == G_CYC_2CYCLE)
+          flags |= SC_2CYCLE;
++      if (gSP.texture.level == 0 && reads_lod(mux, (flags & SC_2CYCLE) != 0))
++         flags |= SC_LOD_WHOLE;
+    }
+ 
+-   mux_init(&dmux, mux, flags & SC_2CYCLE);
++   mux_init(&dmux, mux, flags);
+ 
+    ShaderCombiner_Set(&dmux, flags);
+ }
+diff --git a/gles2n64/src/OpenGL.c b/gles2n64/src/OpenGL.c
+index 49feba8..d612f45 100644
+--- a/gles2n64/src/OpenGL.c
++++ b/gles2n64/src/OpenGL.c
+@@ -208,113 +208,15 @@ static void _updateScissor(struct FrameBuffer *_pBuffer)
+ 
+ static void _setBlendMode(void)
+ {
+-	const uint32_t blendmode = gDP.otherMode.l >> 16;
+-	// 0x7000 = CVG_X_ALPHA|ALPHA_CVG_SEL|FORCE_BL
+-	if (gDP.otherMode.alphaCvgSel != 0 && (gDP.otherMode.l & 0x7000) != 0x7000) {
+-		switch (blendmode) {
+-		case 0x4055: // Mario Golf
+-		case 0x5055: // Paper Mario intro clr_mem * a_in + clr_mem * a_mem
+-			glEnable(GL_BLEND);
+-			glBlendFunc(GL_ZERO, GL_ONE);
+-			break;
+-		default:
+-			glDisable(GL_BLEND);
+-		}
+-		return;
+-	}
++   const BlendState *blend = Combiner_BlendState();
+ 
+-	if (gDP.otherMode.forceBlender != 0 && gDP.otherMode.cycleType < G_CYC_COPY) {
+-		glEnable( GL_BLEND );
+-
+-		switch (blendmode)
+-		{
+-			// Mace objects
+-			case 0x0382:
+-			// Mace special blend mode, see GLSLCombiner.cpp
+-			case 0x0091:
+-			// 1080 Sky
+-			case 0x0C08:
+-			// Used LOTS of places
+-			case 0x0F0A:
+-			//DK64 blue prints
+-			case 0x0302:
+-			// Bomberman 2 special blend mode, see GLSLCombiner.cpp
+-			case 0xA500:
+-			//Sin and Punishment
+-			case 0xCB02:
+-			// Battlezone
+-			// clr_in * a + clr_in * (1-a)
+-			case 0xC800:
+-			// Conker BFD
+-			// clr_in * a_fog + clr_fog * (1-a)
+-			// clr_in * 0 + clr_in * 1
+-			case 0x07C2:
+-			case 0x00C0:
+-			//ISS64
+-			case 0xC302:
+-			// Donald Duck
+-			case 0xC702:
+-				glBlendFunc(GL_ONE, GL_ZERO);
+-				break;
+-
+-			case 0x0F1A:
+-				if (gDP.otherMode.cycleType == G_CYC_1CYCLE)
+-					glBlendFunc(GL_ONE, GL_ZERO);
+-				else
+-					glBlendFunc(GL_ZERO, GL_ONE);
+-				break;
+-
+-			//Space Invaders
+-			case 0x0448: // Add
+-			case 0x055A:
+-				glBlendFunc( GL_ONE, GL_ONE );
+-				break;
+-
+-			case 0xc712: // Pokemon Stadium?
+-			case 0xAF50: // LOT in Zelda: MM
+-			case 0x0F5A: // LOT in Zelda: MM
+-			case 0x0FA5: // Seems to be doing just blend color - maybe combiner can be used for this?
+-			case 0x5055: // Used in Paper Mario intro, I'm not sure if this is right...
+-				//clr_in * 0 + clr_mem * 1
+-				glBlendFunc( GL_ZERO, GL_ONE );
+-				break;
+-
+-			case 0x5F50: //clr_mem * 0 + clr_mem * (1-a)
+-				glBlendFunc( GL_ZERO, GL_ONE_MINUS_SRC_ALPHA );
+-				break;
+-
+-			case 0xF550: //clr_fog * a_fog + clr_mem * (1-a)
+-			case 0x0150: // spiderman
+-			case 0x0550: // bomberman 64
+-			case 0x0D18: //clr_in * a_fog + clr_mem * (1-a)
+-				glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+-				break;
+-
+-			case 0xC912: //40 winks, clr_in * a_fog + clr_mem * 1
+-				glBlendFunc(GL_SRC_ALPHA, GL_ONE);
+-				break;
+-
+-			case 0x0040: // Fzero
+-			case 0xC810: // Blends fog
+-			case 0xC811: // Blends fog
+-			case 0x0C18: // Standard interpolated blend
+-			case 0x0C19: // Used for antialiasing
+-			case 0x0050: // Standard interpolated blend
+-			case 0x0051: // Standard interpolated blend
+-			case 0x0055: // Used for antialiasing
+-				glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
+-				break;
+-
+-         case 0x5000: // V8 explosions
+-            glBlendFunc(GL_ONE_MINUS_SRC_ALPHA, GL_SRC_ALPHA);
+-            break;
+-
+-			default:
+-				LOG(LOG_VERBOSE, "Unhandled blend mode=%x", gDP.otherMode.l >> 16);
+-				glBlendFunc( GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA );
+-				break;
+-		}
+-	}
++   if (blend->enable)
++   {
++      glEnable(GL_BLEND);
++      glBlendFunc(blend->source, blend->target);
++   }
++   else if (gDP.otherMode.forceBlender && gDP.otherMode.cycleType < G_CYC_COPY)
++      glDisable(GL_BLEND);
+    else if ((config.generalEmulation.hacks & hack_pilotWings) != 0 && (gDP.otherMode.l & 0x80) != 0) { //CLR_ON_CVG without FORCE_BL
+ 		glEnable(GL_BLEND);
+ 		glBlendFunc(GL_ZERO, GL_ONE);
+@@ -344,6 +246,8 @@ static void _updateStates(void)
+    if (gSP.changed & CHANGED_GEOMETRYMODE)
+    {
+       _updateCullFace();
++      if (scProgramCurrent)
++         SC_SetUniform1i(uEnableFog, (gSP.geometryMode & G_FOG) != 0);
+ 		gSP.changed &= ~CHANGED_GEOMETRYMODE;
+    }
+ 
+@@ -403,9 +307,6 @@ static void _updateStates(void)
+       }
+    }
+ 
+-   if ((gDP.changed & CHANGED_RENDERMODE))
+-      SC_SetUniform1f(uAlphaRef, (gDP.otherMode.cvgXAlpha) ? 0.5f : gDP.blendColor.a);
+-
+    if (gDP.changed & CHANGED_SCISSOR)
+       _updateScissor(FrameBuffer_GetCurrent());
+ 
+@@ -422,7 +323,10 @@ static void _updateStates(void)
+    }
+ 
+    if (scProgramCurrent)
++   {
+       ShaderCombiner_UpdateTexScale(false);
++      ShaderCombiner_UpdateAlphaRef(false);
++   }
+ 
+    if ((gSP.changed & CHANGED_TEXTURE) || (gDP.changed & CHANGED_TILE) || (gDP.changed & CHANGED_TMEM))
+    {
+@@ -469,7 +373,7 @@ void OGL_DrawTriangle(struct SPVertex *vertices, int v0, int v1, int v2)
+ 
+ static void OGL_SetColorArray(void)
+ {
+-   if (scProgramCurrent->usesCol || gDP.otherMode.c1_m1b == 2)
++   if (scProgramCurrent->usesCol)
+       glEnableVertexAttribArray(SC_COLOR);
+    else
+       glDisableVertexAttribArray(SC_COLOR);
+@@ -706,8 +610,7 @@ void OGL_DrawRect( int ulx, int uly, int lrx, int lry, float *color)
+ 
+    if (updateArrays)
+    {
+-      glVertexAttrib4f(SC_POSITION, 0, 0, gSP.viewport.nearz, 1.0);
+-      glVertexAttribPointer(SC_POSITION, 2, GL_FLOAT, GL_FALSE, sizeof(GLVertex), &OGL.rect[0].x);
++      glVertexAttribPointer(SC_POSITION, 4, GL_FLOAT, GL_FALSE, sizeof(GLVertex), &OGL.rect[0].x);
+       OGL.renderState = RS_RECT;
+    }
+ 
+@@ -924,7 +827,7 @@ void OGL_DrawTexturedRect(const struct TexturedRectParams *_params)
+    if (updateArrays)
+    {
+       glVertexAttrib4f(SC_COLOR, 0, 0, 0, 0);
+-      glVertexAttribPointer(SC_POSITION, 2, GL_FLOAT, GL_FALSE, sizeof(GLVertex), &OGL.rect[0].x);
++      glVertexAttribPointer(SC_POSITION, 4, GL_FLOAT, GL_FALSE, sizeof(GLVertex), &OGL.rect[0].x);
+       glVertexAttribPointer(SC_TEXCOORD0, 2, GL_FLOAT, GL_FALSE, sizeof(GLVertex), &OGL.rect[0].s0);
+       glVertexAttribPointer(SC_TEXCOORD1, 2, GL_FLOAT, GL_FALSE, sizeof(GLVertex), &OGL.rect[0].s1);
+    }
+diff --git a/gles2n64/src/ShaderCombiner.c b/gles2n64/src/ShaderCombiner.c
+index 51f0eb5..521f74f 100644
+--- a/gles2n64/src/ShaderCombiner.c
++++ b/gles2n64/src/ShaderCombiner.c
+@@ -27,12 +27,12 @@ const char *_frag_header = "                                \n"
+ "uniform lowp vec4 uEnvColor;                               \n"\
+ "uniform lowp vec4 uPrimColor;                              \n"\
+ "uniform lowp vec4 uFogColor;                               \n"\
++"uniform lowp vec4 uBlendColor;                             \n"\
+ "uniform highp float uAlphaRef;                             \n"\
+ "uniform lowp float uPrimLODFrac;                           \n"\
+ "uniform lowp float uK4;                                    \n"\
+ "uniform lowp float uK5;                                    \n"\
+ "                                                           \n"\
+-"varying lowp float vFactor;                                \n"\
+ "varying lowp vec4 vShadeColor;                             \n"\
+ "varying mediump vec2 vTexCoord0;                           \n"\
+ "varying mediump vec2 vTexCoord1;                           \n"\
+@@ -64,7 +64,6 @@ const char *_vert = "                                       \n"
+ "uniform mediump vec2 	uCacheScale[2];                     \n"\
+ "uniform mediump vec2 	uCacheOffset[2];                    \n"\
+ "                                                           \n"\
+-"varying lowp float     vFactor;                            \n"\
+ "varying lowp vec4 		vShadeColor;                        \n"\
+ "varying mediump vec2 	vTexCoord0;                         \n"\
+ "varying mediump vec2 	vTexCoord1;                         \n"\
+@@ -90,12 +89,12 @@ const char *_vert = "                                       \n"
+ "}                                                          \n"\
+ "                                                           \n";
+ 
++/* The console's program puts the fog where a corner's alpha was. */
+ const char * _vertfog = "                                   \n"\
+-"if (uEnableFog)                                            \n"\
++"if (uEnableFog && uRenderState == 1.0)                     \n"\
+ "{                                                          \n"\
+-"vFactor = max(-1.0, aPosition.z / aPosition.w)             \n"\
+-"   * uFogScale + uFogOffset;                          \n"\
+-"vFactor = clamp(vFactor, 0.0, 1.0);                        \n"\
++"vShadeColor.a = clamp(max(-1.0, aPosition.z / aPosition.w) \n"\
++"   * uFogScale + uFogOffset, 0.0, 1.0);                    \n"\
+ "}                                                          \n";
+ 
+ const char * _vertzhack = "                                 \n"\
+@@ -228,6 +227,7 @@ static void locate_uniforms(ShaderProgram *p)
+    LocateUniform(uK4);
+    LocateUniform(uK5);
+    LocateUniform(uFogColor);
++   LocateUniform(uBlendColor);
+    LocateUniform(uEnableFog);
+    LocateUniform(uRenderState);
+    LocateUniform(uFogScale);
+@@ -259,6 +259,18 @@ void ShaderCombiner_UpdateTexScale(bool force)
+    SC_ForceUniform2f(uTexScale, s, t);
+ }
+ 
++void ShaderCombiner_UpdateAlphaRef(bool force)
++{
++   /* Alpha has steps of 1/255: half a step below, so that an equal one is drawn */
++   const float ref = (gDP.otherMode.cycleType == G_CYC_COPY ? 0.5f : gDP.blendColor.a) - 0.5f / 255.0f;
++   float *last = &scProgramCurrent->uniforms.uAlphaRef.val;
++
++   if (!force && *last == ref)
++      return;
++   *last = ref;
++   SC_ForceUniform1f(uAlphaRef, ref);
++}
++
+ static void force_uniforms(void)
+ {
+    SC_ForceUniform1i(uTex0, 0);
+@@ -270,11 +282,12 @@ static void force_uniforms(void)
+    SC_ForceUniform1f(uK4, gDP.convert.k4);
+    SC_ForceUniform1f(uK5, gDP.convert.k5);
+    SC_ForceUniform4fv(uFogColor, &gDP.fogColor.r);
++   SC_ForceUniform4fv(uBlendColor, &gDP.blendColor.r);
+    SC_ForceUniform1i(uEnableFog, ((gSP.geometryMode & G_FOG)));
+    SC_ForceUniform1f(uRenderState, (float) OGL.renderState);
+    SC_ForceUniform1f(uFogScale, (float) gSP.fog.multiplier / 256.0f);
+    SC_ForceUniform1f(uFogOffset, (float) gSP.fog.offset / 255.0f);
+-   SC_ForceUniform1f(uAlphaRef, (gDP.otherMode.cvgXAlpha) ? 0.5f : gDP.blendColor.a);
++   ShaderCombiner_UpdateAlphaRef(true);
+    ShaderCombiner_UpdateTexScale(true);
+ 
+    if (gSP.textureTile[0])
+@@ -318,7 +331,55 @@ static combiner_journal_t *sc_journal = NULL;
+ 
+ void ShaderCombiner_OpenJournal(const char *path)
+ {
+-   sc_journal = combiner_journal_open(path, 1u);
++   sc_journal = combiner_journal_open(path, 2u);
++}
++
++/* A term of the blender: what is behind the pixel only counts how much of it stays. */
++static char *blend_term(char *buffer, uint32_t color, const char *share)
++{
++   static const char *colors[] = { "lPixel", "", "uBlendColor.rgb", "uFogColor.rgb" };
++
++   if (color == BLEND_MEMORY)
++      return buffer + sprintf(buffer, "lStay += %s;\n", share);
++   buffer += sprintf(buffer, "lSum += %s * %s;\n", colors[color], share);
++   if (color == BLEND_PIXEL)
++      buffer += sprintf(buffer, "lStay += lBehind * %s;\n", share);
++   return buffer;
++}
++
++static char *blend_write(char *buffer, ShaderProgram *prog, uint32_t flags)
++{
++   static const char *share[] = { "gl_FragColor.a", "uFogColor.a", "vShadeColor.a", "0.0", "1.0" };
++   int i;
++
++   if (!(flags & SC_BLEND_BITS))
++      return buffer;
++
++   buffer += sprintf(buffer, "gl_FragColor = clamp(gl_FragColor, 0.0, 1.0);\n"
++         "lowp vec3 lPixel = gl_FragColor.rgb, lSum;\nlowp float lBehind = 0.0, lStay;\n");
++   for (i = 0; i < 2; i++)
++   {
++      const uint32_t bits = (flags >> SC_BLEND_SHIFT(i) & 0x1FF) ^ SC_BLEND_PASS;
++      const uint32_t p = bits & 3, a = bits >> 2 & 7, m = bits >> 5 & 3, b = bits >> 7;
++      char inverse[32];
++
++      if (bits == SC_BLEND_PASS)
++         continue;
++      if ((a == BLEND_SHADE_ALPHA))
++         prog->usesCol = 1;
++      buffer += sprintf(buffer, "lSum = vec3(0.0); lStay = 0.0;\n");
++      if (a != BLEND_NONE)
++         buffer = blend_term(buffer, p, share[a]);
++      sprintf(inverse, "(1.0 - %s)", share[a]);
++      if (b != BLEND_ZERO)
++         buffer = blend_term(buffer, m, b == BLEND_INVERSE ? inverse : "1.0");
++      buffer += sprintf(buffer, "lPixel = lSum; lBehind = lStay;\n");
++   }
++   /* The last cycle in the shader: see blend_flags() */
++   buffer += sprintf(buffer, "gl_FragColor.rgb = lPixel;\n");
++   if (flags & SC_BLEND_BITS & ~0u << SC_BLEND_SHIFT(1))
++      buffer += sprintf(buffer, "gl_FragColor.a = lBehind;\n");
++   return buffer;
+ }
+ 
+ static ShaderProgram *ShaderCombiner_Compile(DecodedMux *dmux, int flags)
+@@ -339,6 +400,10 @@ static ShaderProgram *ShaderCombiner_Compile(DecodedMux *dmux, int flags)
+    prog->flags = flags;
+    prog->vertex = _vertex_shader;
+ 
++   /* What compares the alpha of a pixel reads that of the first cycle */
++   if (flags & (SC_ALPHACOMPARE | SC_ALPHANOISE))
++      dmux->flags &= ~SC_IGNORE_ALPHA0;
++
+    for(i = 0; i < ((flags & SC_2CYCLE) ? 4 : 2); i++)
+    {
+       //make sure were not ignoring cycle:
+@@ -398,22 +463,24 @@ static ShaderProgram *ShaderCombiner_Compile(DecodedMux *dmux, int flags)
+                );
+       }
+       buffer += sprintf(buffer, "gl_FragColor = lFragColor; \n");
++      if (i == 0 && (flags & (SC_ALPHACOMPARE | SC_ALPHANOISE)))
++         buffer += sprintf(buffer, "highp float lCompare = lFragColor.a;\n");
+    };
+ 
+-   //fog
+-   if (flags&SC_FOGENABLED)
+-   {
+-      buffer += sprintf(buffer, "gl_FragColor = mix(gl_FragColor, uFogColor, vFactor); \n");
+-   }
+-
+    //alpha function
+-   if (flags&SC_ALPHAENABLED)
+    {
+-      if (flags&SC_ALPHAGREATER)
+-         buffer += sprintf(buffer, "if (gl_FragColor.a < uAlphaRef) %s;\n", config.hackAlpha ? "gl_FragColor.a = 0" : "discard");
+-      else
+-         buffer += sprintf(buffer, "if (gl_FragColor.a <= uAlphaRef) %s;\n", config.hackAlpha ? "gl_FragColor.a = 0" : "discard");
++      const char *away = config.hackAlpha ? "gl_FragColor.a = 0.0" : "discard";
++
++      if (flags & SC_ALPHACOMPARE)
++         buffer += sprintf(buffer, "if (lCompare < uAlphaRef) %s;\n", away);
++      if (flags & SC_ALPHANOISE)
++         buffer += sprintf(buffer, "if (lCompare < fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) %s;\n", away);
++      /* The console mixes a pixel that covers less with those beside it. Half is where that looks cut. */
++      if (flags & SC_ALPHACOVERAGE)
++         buffer += sprintf(buffer, "if (gl_FragColor.a < 0.5) %s;\n", away);
+    }
++
++   buffer = blend_write(buffer, prog, flags);
+    buffer += sprintf(buffer, "} \n\n");
+    *buffer = 0;
+ 
+@@ -451,7 +518,8 @@ static ShaderProgram *ShaderCombiner_Compile(DecodedMux *dmux, int flags)
+ 
+ void ShaderCombiner_UpdateBlendColor(void)
+ {
+-   SC_SetUniform1f(uAlphaRef, (gDP.otherMode.cvgXAlpha) ? 0.5f : gDP.blendColor.a);
++   ShaderCombiner_UpdateAlphaRef(false);
++   SC_SetUniform4fv(uBlendColor, &gDP.blendColor.r);
+ }
+ 
+ void ShaderCombiner_UpdateEnvColor(void)
+diff --git a/gles2n64/src/ShaderCombiner.h b/gles2n64/src/ShaderCombiner.h
+index 81d340f..3c33e6d 100644
+--- a/gles2n64/src/ShaderCombiner.h
++++ b/gles2n64/src/ShaderCombiner.h
+@@ -38,7 +38,7 @@ typedef struct
+     struct iUniform uTex0, uTex1, uTexNoise;
+     struct iUniform uEnableFog;
+     struct fUniform uFogScale, uFogOffset, uAlphaRef, uPrimLODFrac, uRenderState, uK4, uK5;
+-    struct fv4Uniform uEnvColor, uPrimColor, uFogColor;
++    struct fv4Uniform uEnvColor, uPrimColor, uFogColor, uBlendColor;
+     struct fv2Uniform  uTexScale, uTexOffset[2], uCacheShiftScale[2],
+         uCacheScale[2], uCacheOffset[2];
+ } UniformLocation;
+@@ -71,6 +71,7 @@ void ShaderCombiner_UpdateFogColor(void);
+ void ShaderCombiner_UpdatePrimColor(void);
+ void ShaderCombiner_UpdateKeyColor(void);
+ void ShaderCombiner_UpdateTexScale(bool force);
++void ShaderCombiner_UpdateAlphaRef(bool force);
+ void ShaderCombiner_UpdateLightParameters(void);
+ void ShaderCombiner_UpdateConvertColor(void);
+ 
+diff --git a/gles2n64/src/convert.h b/gles2n64/src/convert.h
+index 76da183..54157c4 100644
+--- a/gles2n64/src/convert.h
++++ b/gles2n64/src/convert.h
+@@ -185,7 +185,7 @@ static INLINE uint32_t IA31_RGBA8888( uint8_t color )
+ {
+    uint8_t i = Three2Eight[color >> 1];
+    uint8_t a = One2Eight[color & 0x01];
+-   return (i << 24) | (i << 16) | (i << 8) | a;
++   return (a << 24) | (i << 16) | (i << 8) | i;
+ }
+ 
+ static INLINE uint16_t I8_RGBA4444( uint8_t color )
+diff --git a/gles2n64/src/gDP_gles2n64.c b/gles2n64/src/gDP_gles2n64.c
+index 5420096..7674f21 100644
+--- a/gles2n64/src/gDP_gles2n64.c
++++ b/gles2n64/src/gDP_gles2n64.c
+@@ -239,6 +239,8 @@ void gln64gDPSetBlendColor( uint32_t r, uint32_t g, uint32_t b, uint32_t a )
+    gDP.blendColor.a = a * 0.0039215689f;
+ 
+    ShaderCombiner_UpdateBlendColor();
++
++   gDP.changed |= CHANGED_ALPHACOMPARE;
+ }
+ 
+ void gln64gDPSetFogColor( uint32_t r, uint32_t g, uint32_t b, uint32_t a )

@@ -1,0 +1,31 @@
+gln64: a texture that ends after it was laid out twice is laid out again, not mirrored.
+
+A tile says how large its texture is and how far it goes on. Where that was exactly twice as far, gln64
+mirrored the second half, whether the game asked for it or not. The console mirrors only when told to, as
+do Glide64 and GLideN64 as it is now.
+
+Found while looking for the broken boxes in the menus of ISS 2000 (C, December 25).
+
+Check: tools/cloud/check-n64-commands.py, "a texture laid out twice". gln64 had 16 of 60 fields wrong
+before, now none, and tools/cloud/check-n64-drawing.py finds as much as before.
+
+--- a/gles2n64/src/Textures.c
++++ b/gles2n64/src/Textures.c
+@@ -874,7 +874,7 @@
+    if (tmptex->maskS > 0) {
+       clampSClamp = tmptex->clampS ? tmptex->clampWidth - 1 : (tmptex->mirrorS ? (tmptex->width << 1) - 1 : tmptex->width - 1);
+       maskSMask = (1 << tmptex->maskS) - 1;
+-      mirrorSBit = (tmptex->mirrorS != 0 || tmptex->realWidth / MAX(tmptex->width, 1) == 2) ? 1 << tmptex->maskS : 0;
++      mirrorSBit = tmptex->mirrorS != 0 ? 1 << tmptex->maskS : 0;
+    } else {
+       clampSClamp = MIN(tmptex->clampWidth, tmptex->width) - 1;
+       maskSMask = 0xFFFF;
+@@ -884,7 +884,7 @@
+    if (tmptex->maskT > 0) {
+       clampTClamp = tmptex->clampT ? tmptex->clampHeight - 1 : (tmptex->mirrorT ? (tmptex->height << 1) - 1 : tmptex->height - 1);
+       maskTMask = (1 << tmptex->maskT) - 1;
+-      mirrorTBit = (tmptex->mirrorT != 0 || tmptex->realHeight / MAX(tmptex->height, 1) == 2) ? 1 << tmptex->maskT : 0;
++      mirrorTBit = tmptex->mirrorT != 0 ? 1 << tmptex->maskT : 0;
+    } else {
+       clampTClamp = MIN(tmptex->clampHeight, tmptex->height) - 1;
+       maskTMask = 0xFFFF;

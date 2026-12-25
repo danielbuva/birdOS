@@ -157,5 +157,26 @@ if grep -Eq '^--(term-osd=no|msg-level=all=warn)$' "$TMP/args"; then
 fi
 [ ! -e /tmp/mpvsocket ]
 
+# A collection's songs: the list that starts with the file is played and
+# removed, and one left by another start is only removed.
+play_with_list() {
+	printf '%s\n' "$1" "$TMP/second.mp3" >"$TMP/playlist"
+	BIRD_PLAYLIST=$TMP/playlist \
+	BIRD_MPV_CONTROLS=$TMP/controls \
+	BIRD_MPV_PROGRAM=$TMP/mpv \
+	BIRD_PROFILE_PATH=$TMP/profile \
+	BIRD_TEST_EVENTS=$TMP/events \
+	BIRD_TEST_ARGS=$TMP/args \
+		"$PLAYER" "$TMP/movie.mkv" kiosk
+}
+play_with_list "$TMP/movie.mkv"
+[ "$(tail -1 "$TMP/args")" = "--playlist=$TMP/playlist.playing" ]
+# The chosen song starts, not one further on that has a saved position.
+grep -Fxq -- --playlist-start=0 "$TMP/args"
+[ ! -e "$TMP/playlist" ] && [ ! -e "$TMP/playlist.playing" ]
+play_with_list "$TMP/other.mp3"
+[ "$(tail -1 "$TMP/args")" = "$TMP/movie.mkv" ]
+[ ! -e "$TMP/playlist" ]
+
 "$ROOT/kernel/rocknix/tests/test-mpv-controls-c.sh"
 printf '%s\n' 'stock-root MPV controls tests: PASS'

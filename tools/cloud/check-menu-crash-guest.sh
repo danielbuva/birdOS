@@ -23,6 +23,7 @@ build() {
     ln -s bin "$root/usr/sbin"
     cp -L "$from"/usr/bin/{bash,busybox,coreutils} "$root/usr/bin/"
     cp -L "$from"/usr/lib/{ld-linux-aarch64.so.1,libc.so.6,libresolv.so.2} "$root/usr/lib/"
+    cp -L "$from"/usr/lib/libtinfo.so.6 "$root/usr/lib/" 2>/dev/null || :  # A distribution's Bash needs it.
     for name in sh cat rm mkdir ls sleep usleep grep cp readlink mount poweroff; do
         ln -s busybox "$root/usr/bin/$name"
     done
@@ -32,7 +33,7 @@ build() {
     ln -s ../lib/systemd/systemd "$root/usr/bin/systemctl"
     install -m755 "${SUPERVISOR:-$repo/kernel/rocknix/stock-root/supervisor.sh}" "$root/flash/bird/supervisor.sh"
     install -m755 "$repo/kernel/rocknix/stock-root/first-frame-prep.sh" "$root/flash/bird/"
-    printf '#!/bin/sh\nexit 0\n' >"$root/flash/bird/fixed-storage.sh"
+    printf '#!/bin/sh\nexit 0\n' | tee "$root/flash/bird/fixed-storage.sh" >"$root/usr/bin/bird-ready"
     printf '#!/bin/sh\necho "GUEST game" >/dev/console\n' >"$root/flash/bird/run-content.sh"
     printf '#!/bin/sh\necho "GUEST screen $2" >/dev/console\n' >"$root/flash/bird/bird-input-tester"
     # plan= on the command line: what the first, second, ... menu does.
@@ -60,9 +61,10 @@ case $step in
 esac
 exec sleep 1000
 GUEST
-    # The program for later of another menu, whose early one has just left.
-    mkdir "$root/usr/lib/bird-frontends"
-    cp "$root/flash/bird/bird-launcher" "$root/usr/lib/bird-frontends/other"
+    # The program for later of a theme, whose early one has just left, and a
+    # stand-in for bird-scope, which mounts its package and says where it is.
+    cp "$root/flash/bird/bird-launcher" "$root/usr/bin/other"
+    printf '#!/bin/sh\n[ "$1 $2" != "menu other" ] || echo /usr/bin/other\n' >"$root/usr/bin/bird-scope"
     cat >"$root/init" <<'GUEST'
 #!/bin/sh
 mount -t devtmpfs dev /dev
@@ -88,7 +90,7 @@ fi
 ) &
 exec /usr/lib/systemd/systemd
 GUEST
-    chmod 755 "$root/init" "$root"/flash/bird/* "$root"/usr/lib/bird-frontends/*
+    chmod 755 "$root/init" "$root"/flash/bird/* "$root"/usr/bin/{other,bird-scope,bird-ready}
     (cd "$root" && find . -print0 | cpio -0 -o -H newc --quiet --owner=0:0 | gzip -n) >"$out"
 }
 

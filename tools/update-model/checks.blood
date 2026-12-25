@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace up
+
+/// Walk every reachable state and print the verdict with the steps that lead to it.
+pub fn run(name: str, m: M, safe: bool) needs { std.test.Asserts } {
+    let sp = verify.spec<M, S, A>(m)
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: false, max_states: .Some(40000000u64) })
+    match (found.verdict.clone()) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, edges, .. } {
+                let _x = dbg("${name}: PROVED states=${states} edges=${edges}")
+            }
+            assert safe
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            show(sp, witness)
+            assert !safe
+        },
+        _ => {
+            let _x = dbg("${name}: NO VERDICT")
+            assert false
+        },
+    }
+}
+
+pub fn field(f: u8) -> str {
+    if f == SEL { "selector" } else if f == SELOK { "selector readable" } else if f == INC { "update folder" }
+    else if f == INCU { "update folder's blocks" } else if f == BAD { "damage mask" } else {
+        let k = f % 7u8
+        let what = if k == BT { "boot folder" } else if k == BU { "boot blocks" } else if k == RT { "runtime folder" }
+            else if k == RU { "runtime blocks" } else if k == J { "build.json" } else if k == SG { "build.sig" } else { "theme file" }
+        "${what} of ${f / 7u8}"
+    }
+}
+
+/// Replay the witness so that every write is named.
+pub fn show(sp: verify.Spec<M, S, A, verify.Exact<M, S>>, w: verify.Witness<A>) {
+    let m = sp.model
+    match (w) {
+        verify.Witness.Trace { steps, .. } => {
+            let init: Vec<S> = []
+            verify.Model.init(m, mut init)
+            let s = init[0]
+            for i in 0..steps.len() {
+                if steps[i] == A.Step {
+                    let was = s
+                    was.c = s.start
+                    was.share = s.start_share
+                    let ins: Vec<I> = []
+                    let _ok = script(m, was, s.start, s.op, mut ins)
+                    let _x = match (ins[s.pc.to_u64()]) {
+                        I.W { f, v } => dbg("        ${field(f)} = ${v}"),
+                        I.F { bird } => dbg(if bird { "        flush BIRD" } else { "        flush DATA" }),
+                        I.Prec { b } => dbg("        (way back: ${b})"),
+                        I.Aside { bit } => dbg("        (moved to .lost: ${bit})"),
+                    }
+                } else if (match (steps[i]) { A.Cut { .. } => true, _ => false }) {
+                    let f: Vec<u8> = []
+                    dirty(s, mut f)
+                    let keep = match (steps[i]) { A.Cut { keep } => keep, _ => 0u32 }
+                    let _x = dbg("    POWER LOST")
+                    for k in 0..f.len() {
+                        let reached = (keep & (1u32 << k.to_u32())) != 0u32
+                        let _y = dbg("        unflushed: ${field(f[k])} = ${get(s.c, f[k])} ${if reached { "reached the card" } else { "did not" }}")
+                    }
+                } else {
+                    let _x = dbg("    ${verify.Named.action_name(m, steps[i])}")
+                }
+                match (verify.Model.step(m, s, steps[i])) {
+                    Option.Some(t) => { s = t },
+                    Option.None => {},
+                }
+            }
+        },
+        _ => {},
+    }
+}

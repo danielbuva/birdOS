@@ -164,7 +164,9 @@ read in detail, the first read was answered, then the link was silent until it
 timed out. The controller reconnected by itself and the gamepad came then. In
 round 3 A's side closed the link and none came. So the order of pairing and
 input service is not the whole cause. Next: record the radio traffic with
-`btmon` during a pairing.
+`btmon` during a pairing. SYSTEM leaves `btmon` out (nothing on the handheld
+runs it, CVE-2026-105460), so copy it over from the build tree for that trace,
+with BlueZ patched for that fault first if the other end is not our own pad.
 
 ## Hooks for bird-init
 

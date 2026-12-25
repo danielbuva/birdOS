@@ -147,7 +147,7 @@ def child(arm):
     mount('/usr/lib/kernel-overlays/base/lib/modules/7.0.11', root/'trial/modules', None, BIND)
     if arm == 'installed':
         mount('/flash', root/'flash', None, BIND)
-        for s, d in (('/flash/bird', 'flash/bird'), ('/flash/mount-storage.sh', 'flash/mount-storage.sh')): mount(s, root/d, None, BIND)
+        for s, d, f in (('/flash/bird', 'flash/bird', BIND | REC), ('/flash/mount-storage.sh', 'flash/mount-storage.sh', BIND)): mount(s, root/d, None, f)
         release = next(w[13:] for w in read('/proc/cmdline').split() if w.startswith('bird_release='))
         (root/'trial/release').write_text(release)
     else:

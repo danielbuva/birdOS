@@ -1,0 +1,6 @@
+Package {
+    name: "sm"
+    version: "0.1.0"
+    entry: "sm.main"
+    test_deps: [Dep { name: "verify", source: .Blood }]
+}

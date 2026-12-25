@@ -1,0 +1,101 @@
+mode	cpu	rank	group	file	function	elf_symbol	modeled_cycles	percent_of_thread	leading_losses
+step	0	1	diagnostic/harness	check-saturn	main	0x2fdc0	1538918537	49.301	load_miss 42.7%, interlock 8.2%, address 8.2%
+step	0	2	diagnostic/harness	check-saturn	crc32	0x340c0	529005576	16.947	interlock 26.8%, address 12.2%
+step	0	3	library/loader	libc.so.6	?	0x0	455543682	14.594	load_miss 60.1%, interlock 5.9%, address 2.5%
+step	0	4	other/unclassified	check-saturn	CompileBlocks::opcodeIndex(unsigned short)	0xe3010	48150198	1.543	busy/other
+step	0	5	other/unclassified	check-saturn	DynarecSh2::ExecuteCount(unsigned int)	0xe4b50	35930717	1.151	interlock 14.9%, address 13.7%, port 4.4%
+step	0	6	video bookkeeping (no draw)	check-saturn	Vdp2HBlankOUT	0xfdfa0	35152591	1.126	address 18.3%, interlock 14.8%, load_miss 11.1%
+step	0	7	video bookkeeping (no draw)	check-saturn	Vdp2RamReadLong	0xfc660	28715090	0.920	address 41.5%, interlock 17.2%
+step	0	8	diagnostic/harness	check-saturn	__wrap_setM68kCounter	0x34320	26325699	0.843	interlock 31.1%, taken_branch 7.0%, wrong_guess 6.9%
+step	0	9	sound scheduling/sync	check-saturn	YaGetQueueSize	0xf79e0	13760087	0.441	interlock 24.7%, port 8.2%
+step	0	10	other/unclassified	check-saturn	_init	0x2eb38	12057981	0.386	interlock 23.2%, address 22.3%, load_miss 5.1%
+step	0	11	other/unclassified	check-saturn	Cs2Exec	0x46310	11807144	0.378	interlock 18.8%, address 8.3%, port 2.7%
+step	0	12	other/unclassified	check-saturn	YabauseEmulate	0x12b2a0	11315258	0.362	interlock 17.8%, taken_branch 5.4%, wrong_guess 5.1%
+step	0	13	other/unclassified	check-saturn	FRTExec	0xec540	10151288	0.325	interlock 12.4%, address 12.4%, port 6.2%
+step	0	14	other/unclassified	check-saturn	SucDmaCheck	0xdf720	9552022	0.306	interlock 40.3%
+step	0	15	other/unclassified	check-saturn	ScuExec	0xe0970	9067467	0.290	address 28.9%, interlock 18.1%, port 3.5%
+step	0	16	other/unclassified	check-saturn	DMAProc	0xecdd0	7924612	0.254	address 19.9%, interlock 16.3%
+step	0	17	diagnostic/harness	check-saturn	__wrap_ScspClock	0x343c8	7316730	0.234	interlock 21.6%, port 8.6%
+step	0	18	library/loader	ld-linux-aarch64.so.1	?	0x0	6616502	0.212	load_miss 72.7%, interlock 3.8%, taken_branch 2.4%
+step	0	19	other/unclassified	check-saturn	SmpcExec	0xf6860	6420971	0.206	address 25.6%, interlock 20.2%, port 4.9%
+step	0	20	other/unclassified	check-saturn	WDTExec	0xec6f0	6314975	0.202	address 25.0%, interlock 20.0%, port 5.0%
+step	0	21	other/unclassified	check-saturn	CompileBlocks::setDirty(unsigned int)	0xe6bf0	6300337	0.202	load_miss 59.4%, port 6.3%, interlock 5.4%
+step	0	22	other/unclassified	check-saturn	SH2Exec	0xeceb0	5115403	0.164	address 13.0%, interlock 6.8%
+step	0	23	other/unclassified	check-saturn	memSetLong	0xe6250	4614661	0.148	address 14.7%, interlock 10.1%, taken_branch 6.6%
+step	0	24	sound scheduling/sync	check-saturn	ScspClock	0xd4810	4450599	0.143	interlock 29.0%, address 7.1%
+step	0	25	other/unclassified	check-saturn	LoadBios	0x7ad50	3785114	0.121	load_miss 58.2%
+step	1	1	sound chip/DSP	check-saturn	generate_sample	0xd19d0	227870407	20.976	taken_branch 8.9%, interlock 8.1%, address 6.4%
+step	1	2	sound scheduling/sync	check-saturn	ScspAsynMainCpuTime	0xd62c0	197962049	18.223	interlock 21.4%, taken_branch 3.3%
+step	1	3	sound scheduling/sync	check-saturn	getM68KCounter	0x34520	123965012	11.412	address 49.8%
+step	1	4	sound chip/DSP	check-saturn	ScspDspExec	0xda990	63903002	5.883	interlock 11.1%, taken_branch 7.6%, address 7.2%
+step	1	5	68000 / bus	check-saturn	c68k_word_read	0xd40b0	49614899	4.567	address 31.9%, taken_branch 15.3%
+step	1	6	sound chip/DSP	check-saturn	op2	0xd0290	42515579	3.914	interlock 27.4%, taken_branch 12.7%, port 6.6%
+step	1	7	sound chip/DSP	check-saturn	op7	0xd0870	42482016	3.911	taken_branch 13.3%, address 6.7%
+step	1	8	68000 / bus	check-saturn	m68k_execute	0x7f280	41524789	3.823	wrong_guess 45.1%, address 19.1%, interlock 5.5%
+step	1	9	sound chip/DSP	check-saturn	op5	0xd0780	39849935	3.668	interlock 22.2%, taken_branch 15.7%, wrong_guess 2.5%
+step	1	10	sound chip/DSP	check-saturn	get_sdl_shift	0xd19b0	26291516	2.420	interlock 17.4%
+step	1	11	68000 / bus	check-saturn	m68k_read_memory_16	0x78c00	21679283	1.996	address 36.6%, interlock 12.2%, wrong_guess 8.8%
+step	1	12	sound chip/DSP	check-saturn	op1	0xd0190	21182717	1.950	interlock 25.9%, address 15.9%, taken_branch 4.7%
+step	1	13	sound chip/DSP	check-saturn	get_panning	0xd1990	17661202	1.626	busy/other
+step	1	14	sound chip/DSP	check-saturn	op3	0xd0430	17078698	1.572	address 18.2%, interlock 16.5%, wrong_guess 6.7%
+step	1	15	sound chip/DSP	check-saturn	op4	0xd0600	16913774	1.557	interlock 19.5%, address 16.7%, taken_branch 5.0%
+step	1	16	68000 / bus	check-saturn	m68k_read_memory_32	0x78c20	7071571	0.651	wrong_guess 39.8%, interlock 21.8%, address 8.7%
+step	1	17	68000 / bus	check-saturn	m68k_op_eor_32_d	0x9a150	6842439	0.630	taken_branch 26.5%, address 19.3%, interlock 7.8%
+step	1	18	68000 / bus	check-saturn	m68k_op_move_32_d_d	0xa3850	6605070	0.608	taken_branch 35.9%, address 20.1%, interlock 4.0%
+step	1	19	sound chip/DSP	check-saturn	new_scsp_run_sample	0xd4e50	6357003	0.585	load_miss 22.6%, interlock 6.9%, address 6.9%
+step	1	20	68000 / bus	check-saturn	c68k_word_write	0xd3f20	6094962	0.561	address 34.1%, taken_branch 10.8%, wrong_guess 3.0%
+step	1	21	68000 / bus	check-saturn	m68k_op_lsr_32_s	0x9c300	5928639	0.546	taken_branch 43.4%, interlock 9.0%, address 8.9%
+step	1	22	diagnostic/harness	check-saturn	crc32	0x340c0	5674601	0.522	interlock 25.2%, address 12.4%
+step	1	23	sound chip/DSP	check-saturn	scsp_update_timer	0xd22d0	5194272	0.478	taken_branch 30.9%, wrong_guess 5.0%, interlock 3.5%
+step	1	24	68000 / bus	check-saturn	m68k_op_move_16_di_di	0xa2330	5141531	0.473	taken_branch 46.0%, interlock 5.5%, address 5.4%
+step	1	25	68000 / bus	check-saturn	m68k_op_lsl_32_s	0x9c9c0	5113132	0.471	taken_branch 31.0%, interlock 10.4%, address 10.3%
+batch	0	1	diagnostic/harness	check-saturn	main	0x2fdc0	1538927819	49.236	load_miss 42.7%, interlock 8.2%, address 8.2%
+batch	0	2	diagnostic/harness	check-saturn	crc32	0x340c0	528911981	16.922	interlock 26.8%, address 12.2%
+batch	0	3	library/loader	libc.so.6	?	0x0	348208575	11.140	load_miss 77.8%, taken_branch 2.3%, interlock 2.0%
+batch	0	4	other/unclassified	check-saturn	CompileBlocks::opcodeIndex(unsigned short)	0xe3010	48150563	1.541	busy/other
+batch	0	5	sound chip/DSP	check-saturn	generate_sample	0xd19d0	43058201	1.378	taken_branch 9.0%, interlock 8.0%, address 6.4%
+batch	0	6	other/unclassified	check-saturn	DynarecSh2::ExecuteCount(unsigned int)	0xe4b50	36130882	1.156	interlock 15.5%, address 13.6%, port 4.4%
+batch	0	7	video bookkeeping (no draw)	check-saturn	Vdp2HBlankOUT	0xfdfa0	35412682	1.133	address 18.2%, interlock 14.7%, load_miss 11.1%
+batch	0	8	video bookkeeping (no draw)	check-saturn	Vdp2RamReadLong	0xfc660	28724967	0.919	address 41.5%, interlock 17.3%
+batch	0	9	other/unclassified	check-saturn	YabauseEmulate	0x12b2a0	13648382	0.437	taken_branch 19.8%, wrong_guess 18.8%, interlock 15.0%
+batch	0	10	sound chip/DSP	check-saturn	ScspDspExec	0xda990	13156511	0.421	taken_branch 10.8%, interlock 9.9%, load_miss 6.6%
+batch	0	11	other/unclassified	check-saturn	Cs2Exec	0x46310	11940059	0.382	interlock 18.7%, address 8.2%, port 2.9%
+batch	0	12	68000 / bus	check-saturn	m68k_execute	0x7f280	10705154	0.342	wrong_guess 45.3%, load_miss 17.3%, address 14.5%
+batch	0	13	other/unclassified	check-saturn	FRTExec	0xec540	10164247	0.325	interlock 12.6%, address 12.4%, port 6.2%
+batch	0	14	other/unclassified	check-saturn	SucDmaCheck	0xdf720	9554569	0.306	interlock 40.4%
+batch	0	15	68000 / bus	check-saturn	c68k_word_read	0xd40b0	9389601	0.300	address 32.1%, taken_branch 15.7%
+batch	0	16	other/unclassified	check-saturn	ScuExec	0xe0970	9211138	0.295	address 29.4%, interlock 17.9%, port 3.4%
+batch	0	17	sound chip/DSP	check-saturn	op7	0xd0870	8758990	0.280	taken_branch 12.1%, load_miss 7.6%, address 6.1%
+batch	0	18	sound scheduling/sync	check-saturn	ScspClock	0xd4810	8592325	0.275	interlock 20.0%, taken_branch 9.7%, wrong_guess 9.6%
+batch	0	19	other/unclassified	check-saturn	DMAProc	0xecdd0	7988562	0.256	address 19.8%, interlock 17.2%
+batch	0	20	sound chip/DSP	check-saturn	op2	0xd0290	7857305	0.251	interlock 28.3%, taken_branch 11.2%, port 6.8%
+batch	0	21	sound chip/DSP	check-saturn	op5	0xd0780	7599671	0.243	interlock 21.7%, taken_branch 15.8%, wrong_guess 2.5%
+batch	0	22	diagnostic/harness	check-saturn	__wrap_ScspClock	0x343c8	6740430	0.216	interlock 18.8%, port 9.4%
+batch	0	23	library/loader	ld-linux-aarch64.so.1	?	0x0	6625555	0.212	load_miss 72.8%, interlock 3.8%, taken_branch 2.4%
+batch	0	24	other/unclassified	check-saturn	SmpcExec	0xf6860	6545485	0.209	address 26.6%, interlock 20.3%, port 4.8%
+batch	0	25	other/unclassified	check-saturn	CompileBlocks::setDirty(unsigned int)	0xe6bf0	6387722	0.204	load_miss 59.6%, port 6.2%, interlock 4.7%
+batch	1	1	sound chip/DSP	check-saturn	generate_sample	0xd19d0	197906873	29.930	taken_branch 8.6%, interlock 8.1%, address 6.4%
+batch	1	2	sound chip/DSP	check-saturn	ScspDspExec	0xda990	55662350	8.418	interlock 11.2%, address 7.2%, taken_branch 6.7%
+batch	1	3	68000 / bus	check-saturn	c68k_word_read	0xd40b0	42633984	6.448	address 32.4%, taken_branch 14.0%
+batch	1	4	sound chip/DSP	check-saturn	op7	0xd0870	37294490	5.640	taken_branch 13.2%, address 6.6%
+batch	1	5	68000 / bus	check-saturn	m68k_execute	0x7f280	36944014	5.587	wrong_guess 45.6%, address 18.7%, interlock 5.4%
+batch	1	6	sound chip/DSP	check-saturn	op2	0xd0290	35586421	5.382	interlock 28.5%, taken_branch 9.2%, port 6.9%
+batch	1	7	sound chip/DSP	check-saturn	op5	0xd0780	34780005	5.260	interlock 22.2%, taken_branch 15.9%, wrong_guess 2.7%
+batch	1	8	sound chip/DSP	check-saturn	get_sdl_shift	0xd19b0	22853131	3.456	interlock 17.3%
+batch	1	9	sound chip/DSP	check-saturn	op1	0xd0190	19654305	2.972	interlock 30.2%, address 15.0%, taken_branch 4.4%
+batch	1	10	68000 / bus	check-saturn	m68k_read_memory_16	0x78c00	19086148	2.886	address 36.3%, interlock 12.7%, wrong_guess 8.7%
+batch	1	11	sound chip/DSP	check-saturn	get_panning	0xd1990	15374602	2.325	busy/other
+batch	1	12	sound chip/DSP	check-saturn	op4	0xd0600	15017364	2.271	interlock 18.3%, address 16.4%, wrong_guess 6.9%
+batch	1	13	sound chip/DSP	check-saturn	op3	0xd0430	14725356	2.227	address 18.4%, interlock 16.7%, wrong_guess 5.4%
+batch	1	14	68000 / bus	check-saturn	m68k_read_memory_32	0x78c20	6185433	0.935	wrong_guess 29.2%, interlock 21.7%, address 8.7%
+batch	1	15	68000 / bus	check-saturn	m68k_op_eor_32_d	0x9a150	5968899	0.903	taken_branch 26.5%, address 19.3%, interlock 7.8%
+batch	1	16	68000 / bus	check-saturn	m68k_op_move_32_d_d	0xa3850	5761714	0.871	taken_branch 35.9%, address 20.1%, interlock 4.0%
+batch	1	17	diagnostic/harness	check-saturn	crc32	0x340c0	5675205	0.858	interlock 25.2%, address 12.4%
+batch	1	18	sound chip/DSP	check-saturn	new_scsp_run_sample	0xd4e50	5608974	0.848	load_miss 24.9%, interlock 6.8%, address 6.8%
+batch	1	19	68000 / bus	check-saturn	c68k_word_write	0xd3f20	5278051	0.798	address 34.4%, taken_branch 10.2%, wrong_guess 2.3%
+batch	1	20	sound chip/DSP	check-saturn	need_envelope_step	0xd0490	4807592	0.727	interlock 33.6%, load_miss 23.4%, address 10.2%
+batch	1	21	68000 / bus	check-saturn	m68k_op_lsl_32_s	0x9c9c0	4460088	0.675	taken_branch 31.0%, interlock 10.4%, address 10.3%
+batch	1	22	68000 / bus	check-saturn	m68k_op_lsr_32_s	0x9c300	4309255	0.652	taken_branch 32.1%, interlock 10.8%, address 10.7%
+batch	1	23	68000 / bus	check-saturn	m68k_op_cmp_32_di	0x93000	4076372	0.616	taken_branch 17.0%, interlock 15.1%, address 13.2%
+batch	1	24	68000 / bus	check-saturn	m68k_op_andi_16_d	0x872a0	3339485	0.505	taken_branch 22.1%, interlock 14.7%, address 9.7%
+batch	1	25	68000 / bus	check-saturn	m68k_op_move_16_di_di	0xa2330	3290539	0.498	taken_branch 21.2%, interlock 10.0%, address 10.0%

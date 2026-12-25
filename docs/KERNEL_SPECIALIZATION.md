@@ -281,7 +281,7 @@ the power chip over a 100 kHz bus while the other CPUs had nothing to do.
 | --- | --- | ---: |
 | Clocks, RTC, DMA and the power chip's pins and bus register at `subsys_initcall`. The bus probes on its own thread beside the fs initcalls | Their own suppliers come first in that order | 38 ms on the critical path |
 | Bus at 400 kHz, not Linux's 100 kHz default | The [loader](../kernel/uboot-fast/base.config) already runs this bus at 400 kHz | same 38 ms |
-| No device initcall runs before the power chip's regulators exist | A pin controller that appears halfway through a driver's devices would number them by luck | none, it is the guard |
+| No device initcall runs before the power chip's regulators exist | Without them nearly every driver would be put off, and numbers would come by luck | none, it is the guard |
 | Module parameters enter sysfs on another thread | `kernel_init` waits for it before `/init` | about 6 ms |
 | 24 virtual DMA channels, not 100 | Any channel serves any request. Each was also a sysfs device | about 4 ms |
 | TF1 waits 1 ms twice before the first command, not 10 ms | SD asks for 1 ms and 74 clocks. The rail is always on and the loader has just read the card | 18 ms of storage, not `/init` |
@@ -301,6 +301,10 @@ with the HDMI-off and HDMI-on trees. `/init` came 16% earlier with HDMI off
 runs. Both kernels were built with Ubuntu GCC 13.3 on top of
 [small-tables.patch](../tools/system/small-tables.patch).
 The uncompressed Image is the same size. The modules were not built.
+
+**With [`drivers_beside`](BOOT_TECHNIQUES.md#drivers-side-by-side), on for build 20,** the pin controller probes on another core and can appear halfway
+through another driver's devices. What protects the numbers then is the wait before the input drivers: whoever hands out a number a program knows
+starts only when all earlier drivers and their retries are through.
 
 An earlier version let retries start as soon as the power chip was up. With a
 slow bus it gave the console UART `ttyS1`. That is why the guard exists and
@@ -332,15 +336,29 @@ before `/init`. On C, with the canonical build:
 
 ### First light
 
-**Two opt-in trials. The early wake [passes on the emulated
-board](../tools/cloud/README.md#boot-order-guest) and has started on A from
-memory, in no build.** Figures from A, 2026-12-23, n=5 each, kernel time:
+**On for the build after 18 (`panel_early=1`), in no build yet.** Filmed on A at 240 pictures
+a second, from memory, 2026-12-24, one start each. Time the screen is dark:
+
+| Wake | Light after the picture | Dark |
+| --- | ---: | ---: |
+| Linux, build 15's kernel | 120 ms | 867 ms |
+| Loader | 120 | 713 |
+| Loader | 60 | 655 |
+| Loader | **20** | **630** |
+| Loader | 0 | 638 |
+
+No flash, noise, stripes or second blink in any. So the original panel now waits 20 ms, and the revised one keeps
+its file's 120. Without a loader's wake the light comes about 115 ms sooner than today (estimate). In starts from memory the old
+picture shows shifted for 15 to 45 ms, with build 15's kernel too. Ordinary restarts don't have it: on this chip `sun8i_mixer_bind`
+neither resets nor clears the display engine, so it still holds the last kernel's layer. Owed: more filmed starts, and
+a start after switching off.
+
+The early wake alone [passes on the emulated board](../tools/cloud/README.md#boot-order-guest). Figures from A, 2026-12-23, n=5 each, kernel time:
 wake sent at 128 ms instead of 138, picture on at 250 (250 to 253) instead of
 263 (260 to 263), menu usable at 127 to 129 either way. Applications ready at a
 median of 790 ms either way, but two early starts were slow (850 and 930; the
 others 780 to 810). Slow starts of 870 also occur without the option (two of ten
-under Loader 2), so the cause is open. The shorter waits have run on no
-unit. The menu
+under Loader 2), so the cause is open. The menu
 draws into memory about 0.14 s into the kernel, but the panel needs longer to
 show it. The original panel's controller is an NV3052C, set up over a GPIO
 serial bus by the generic `panel-mipi` driver with the values of its panel
@@ -361,8 +379,8 @@ between picture on and backlight.
   wait is shorter. `panel_mipi.early_wake=0` on the command line puts the wake
   back into the mode switch, so one kernel measures both.
 - **Settable waits, for trials.** `panel_mipi.wake_ms=` and
-  `panel_mipi.light_ms=` replace the two 120 ms waits. Without them the panel
-  file's values hold. `wake_ms=5` is what `panel_light=1` and its older patch
+  `panel_mipi.light_ms=` replace the two waits. Without them the first is 120 ms and
+  the second 20 (original panel) or 120 (revised). `wake_ms=5` is what `panel_light=1` and its older patch
   did, so the two switches exclude each other.
 - **What the panel says.** Half a second after the first picture the driver
   reads the panel's power mode (0x10 awake, 0x04 picture on) and its self-test
@@ -418,8 +436,77 @@ A crash log then holds addresses. [kernel-names.py](../tools/system/kernel-names
 `System.map` that kernel.sh keeps beside each Image, so keep that file with every build that leaves the Mac.
 Lab kernels for initcall reports should be built with names.
 
+**Packed in [two halves](BOOT_TECHNIQUES.md#brotli) (cloud, 2026-12-25)**, on top of `small_parts`: 4,724,010 to 4,179,143 bytes, **23 ms less reading** (E). It starts
+in the emulator, but build 18's modules are refused: the kernel's record of a module has another size without names, so 1,417 of
+2,166 checksums changed. With `unused_calls_off` and `only_a53` too: **3,892,212 bytes, 35 ms less** (E), 4,545,588 as zstd. A trial from memory on an installed build is therefore not possible. It needs a whole build with its own modules.
+
 `TRIM_UNUSED_KSYMS` leaves only the exports this build's own modules use. MODVERSIONS stays, because a trial from
 memory runs a new kernel with the installed modules, and a module that doesn't fit must be refused.
+
+## Rarely run parts for size
+
+`small_parts=1` in [kernel.sh](../tools/system/kernel.sh) is **on for the build after 20, installed nowhere** ([A's trial](#a-with-the-smaller-kernel)). Every start reads the whole
+kernel before the menu, so [one patch](../tools/system/small-parts.patch) builds what a start and a game hardly run with `-Os`:
+drivers, sound, network, file systems and a few parts a game never calls. The patch lists what keeps `-O2`: graphics, card, buttons, sound's data path,
+sockets, squashfs, exFAT, ext4, FAT, overlays and the files behind open, read, poll and pipes. Modules, the scheduler, memory and `lib/` are not touched.
+
+Two more switches go with it, both off. `unused_calls_off=1` leaves out BPF_SYSCALL and io_uring. `only_a53=1` leaves out
+code for [newer processors](CORTEX_A53.md#a-kernel-for-this-processor-only). Counted on 2026-12-24 in the cloud with GCC 13.3 (the build uses 14.4), main's
+recipe and patches, packed with `branch.py` and zstd 19. Card time at 23.8 MB/s:
+
+| Kernel | Packed bytes | Less | Card time | Boot core to the first program |
+| --- | ---: | ---: | ---: | ---: |
+| As today | 5,564,316 | | | 37.8 million |
+| `small_parts=1` | 5,154,393 | 409,923 | **17 ms** | 37.6 |
+| and `unused_calls_off=1` and `only_a53=1` | 4,806,460 | 757,856 | **32 ms** | 36.5 |
+
+Every device keeps its number in three starts each. [play-calls.c](../tools/a53/play-calls.c) makes the calls a game makes and counts them in the emulator.
+Instructions for each call:
+
+| | Today | `small_parts` | All three |
+| --- | ---: | ---: | ---: |
+| Button event | 4,612 | 4,763 | 4,524 |
+| Message to the compositor | 5,545 | 5,546 | 5,261 |
+| Wait for an event | 2,760 | 2,762 | 2,599 |
+| 48 KB from memory | 19,245 | 19,250 | 19,099 |
+| Buffer for the GPU | 107,169 | 107,558 | 103,857 |
+| Open a file on FAT | 4,357 | 4,551 | 4,325 |
+| Network packet | 7,935 | 8,859 | 8,507 |
+
+**Does anything need the two calls that `unused_calls_off` leaves out?** Searched on 2026-12-24 in SYSTEM's programs and in the sources of what a person can add. Nothing found:
+
+| | BPF_SYSCALL | io_uring |
+| --- | --- | --- |
+| SYSTEM | nothing calls it. Sandboxes use the older seccomp filters, which stay | nothing |
+| Tailscale 1.106.8 | only in its relay server (`derp/xdp`), which we don't run | nothing |
+| Syncthing, PortMaster and its ports' scripts, Godot, WebKit | nothing | nothing |
+| SDL 3 and libuv, inside a port | nothing | both ask first and go on with threads |
+| Our browser's box | [refused already](../apps/browser/starter.c) | refused already |
+
+A port with a closed program can't be searched. It would have to ask for a call that many kernels refuse.
+
+**Trial kernels** of build 19's recipe with GCC 14.2 passed a complete start each on the emulated board (menu, storage, applications ready, every one of the 93 modules).
+With `small_parts` alone all 12,039 symbol checksums stay the same, so modules of the installed build fit. With `unused_calls_off` or `only_a53` too, 8,567 of them change, and the kernel needs the modules of its own build.
+
+### A with the smaller kernel
+
+2026-12-24, from memory with build 19's parts, the drivers' list and `early_warm=2`, eight starts each, alternated, medians (ranges) in ms. The gain is in the loader's read,
+which a start from memory doesn't show. It had to show no loss:
+
+| | Menu | Storage | Applications ready | Shell takes over |
+| --- | ---: | ---: | ---: | ---: |
+| As today | 91 (90–94) | 308 (308–312) | 375 (370–380) | 550 (540–570) |
+| `small_parts` | 92 (91–94) | 312 (308–342) | 375 (360–410) | 560 (550–590) |
+
+Same devices, numbers, modules and kernel lines. A Game Boy game opened, ran at 60 pictures a second with sound and closed as usual. Not tried there: a demanding game.
+
+So with all three only the network packet costs more, 7 percent. Everything else is even or lower.
+
+**Who needs what is left out:** of the 887 arm64 programs in build 18's SYSTEM, only `ip` and systemd's shared library contain a `bpf()` call, and none contains
+io_uring's. systemd isn't PID 1 here and CGROUP_BPF is already out. Packet filters and seccomp filters (the browser's closed box) don't
+use the call and stay. **Not searched:** programs outside SYSTEM, which are ports with their own libraries, PortMaster and Tailscale. A program that asks for either gets "not available", as on an older Linux.
+
+Owed: the complete guest, then eight starts each way from memory on A, a game's frame times on C before and after, and a file copy over Wi-Fi and USB.
 
 ## Overlays without a write
 
@@ -595,7 +682,7 @@ two rows; exact pinned public source files for additional rows):
 | --- | --- |
 | PCSX-ReARMed (`228c14e1`) | H700 selects ARM64 ari64 and NEON GPU. The private anonymous allocator already advises large pages for allocations of at least 2 MiB (`libpcsxcore/psxmem.c`). This covers nominal main RAM plus 64 KiB, nominal GPU memory plus 4 KiB, and the 16 MiB ARM64 pointer lookup allocation (`libpcsxcore/new_dynarec/pcsxmem.c`, `plugins/gpulib/gpu.c`). Smaller BIOS/scratch allocations do not qualify. The separate nominal 16 MiB code area is not evidence of additional large-page coverage. |
 | Flycast 2021 (`603814c9`) | The libretro virtual-memory allocator uses shared mapped backing and mirrored views (`core/libretro/vmem_utils.cpp`). Dreamcast RAM/VRAM/ARAM total nominally 26 MiB (16+8+2); the backing has 56 MiB logical capacity. Capacity is not RSS. The active sizes are multiples of 2 MiB, but reservation alignment is only 64 KiB and the views do not prove 2 MiB eligibility. No large-page advice was found in the reviewed core sources; the separate nominal 16 MiB code cache is not evidence of additional coverage. |
-| PPSSPP (`afbc66a3`) | `Core/MemMap.h:75–83` declares 32/64 MiB RAM, 2 MiB VRAM and 16 KiB scratch; `Core/MemMap.cpp:86–111,138–185,306–317` splits the ordinary RAM views (31+1 or 31+31+2 MiB) and reuses backing offsets for aliases. Unique normal backing is 34/66 MiB plus scratch (optional null page 64 KiB), not the sum of virtual views. `Common/MemArenaPosix.cpp:54–98,112–128,138–159` shares a temporary shm/file backing and places the view base on a 4 GiB virtual boundary; reservation capacity is not RSS. No large-page advice in the reviewed mapping path. |
+| PPSSPP (read in 1.20.2, `afbc66a3`) | `Core/MemMap.h:75–83` declares 32/64 MiB RAM, 2 MiB VRAM and 16 KiB scratch; `Core/MemMap.cpp:86–111,138–185,306–317` splits the ordinary RAM views (31+1 or 31+31+2 MiB) and reuses backing offsets for aliases. Unique normal backing is 34/66 MiB plus scratch (optional null page 64 KiB), not the sum of virtual views. `Common/MemArenaPosix.cpp:54–98,112–128,138–159` shares a temporary shm/file backing and places the view base on a 4 GiB virtual boundary; reservation capacity is not RSS. No large-page advice in the reviewed mapping path. |
 | Mupen64Plus-Next (`7c7f1106`) | `mupen64plus-core/src/device/memory/memory.c:221–310` first attempts a 512 MiB POSIX backing arena (allocation/virtual capacity, not RSS) aligned to 64 KiB for RDRAM host-pointer import, then falls back to compressed ordinary allocation. `main/main.c:1421–1437,1682–1692` selects 4/8 MiB of active RDRAM depending on title/expansion setting; `device/rdram/rdram.c:126–141` zeros exactly that capacity at power-on. No large-page advice in reviewed data allocation path. |
 
 **Additional Mupen data-only analysis, `9729e94`:** the selected H700

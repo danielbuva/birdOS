@@ -38,6 +38,7 @@ struct part {
     int fd;
     uint64_t size, got;
     uint64_t used;
+    struct batch *owner; /* the request filling it now */
 };
 
 struct batch {
@@ -84,10 +85,24 @@ static bool saving(void)
     return any;
 }
 
+/* The request that filled this part stops: its number may soon be another file's. */
+static void part_leave(struct part *part)
+{
+    struct batch *batch = part->owner;
+    part->owner = NULL;
+    if (!batch)
+        return;
+    batch->fd = -1;
+    batch->part = NULL;
+    batch->last = false;
+    batch->items[batch->count - 1].result = FILES_CHANGED;
+}
+
 static void part_drop(struct part *part)
 {
     if (!part->path)
         return;
+    part_leave(part);
     close(part->fd);
     files_drop(&files, part->stage);
     free(part->path);
@@ -187,6 +202,8 @@ static void record_start(struct batch *batch)
     }
     batch->last = offset + here == size;
     if (part) {
+        part_leave(part);
+        part->owner = batch;
         part->used = ++clock_ticks;
         batch->part = part;
         batch->fd = part->fd;
@@ -213,6 +230,7 @@ static void record_end(struct batch *batch)
             memset(batch->part, 0, sizeof(*batch->part));
         }
     } else if (batch->part) {
+        batch->part->owner = NULL;
         if (item->result != FILES_OK)
             part_drop(batch->part);
     } else if (batch->fd >= 0) {
@@ -310,6 +328,8 @@ static void on_gone(struct http *http, struct http_conn *conn)
     if (!batch)
         return;
     /* The piece under way may be short. Its part knows how far it got. */
+    if (batch->part)
+        batch->part->owner = NULL;
     if (batch->fd >= 0 && !batch->part) {
         close(batch->fd);
         files_drop(&files, batch->items[batch->count - 1].stage);
@@ -536,7 +556,7 @@ static void on_request(struct http *http, struct http_conn *conn)
         ;
     else if (!strcmp(conn->path, "/api/open")) {
         int clients = 0;
-        for (int i = 0; i < 8; i++)
+        for (int i = 0; i < SEAL_CLIENTS; i++)
             clients += http->seal->clients[i].name[0] != 0;
         char line[32];
         struct stat info;
@@ -593,7 +613,7 @@ static void on_request(struct http *http, struct http_conn *conn)
         else if (rename ? files_move(files.root, text, to) : files_remove(files.root, text))
             fprintf(out, "%s\n", failure());
         else
-            fputs(syncfs(files.root) ? "failed\n" : "ok\n", out);
+            fputs(files_settle(files.root) ? "failed\n" : "ok\n", out);
     } else
         known = false;
     if (out)
@@ -659,7 +679,7 @@ static int serve(const char *root, const char *address, int port)
     http_stop(&http);
     for (int i = 0; i < PARTS; i++)
         part_drop(&parts[i]);
-    syncfs(files.root);
+    files_settle(files.root);
     return seal.wrong >= TRIES ? 5 : 0;
 }
 
@@ -688,7 +708,7 @@ static struct {
 static const char *amount(unsigned long long n, char *out, size_t room)
 {
     if (n >= 1000000000)
-        snprintf(out, room, "%llu.%llu GB", n / 1000000000, n / 100000000 % 10);
+        snprintf(out, room, kit_word("%llu.%llu GB"), n / 1000000000, n / 100000000 % 10);
     else
         snprintf(out, room, "%llu %s", n >= 1000000 ? n / 1000000 : (n + 999) / 1000, n >= 1000000 ? "MB" : "KB");
     return out;

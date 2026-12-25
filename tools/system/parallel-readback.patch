@@ -1,0 +1,112 @@
+GLideN64: fetch a picture read back from the graphics chip in wide loads.
+
+Why: some games need the finished picture back in the console's memory.
+GLideN64 reads it out of the buffer the driver mapped, one pixel at a time.
+Panfrost maps every buffer without a cache, so each pixel is a trip to the
+memory of its own. That one load took 20 to 70 % of the main thread's
+samples in Rogue Squadron, Battle for Naboo, World Driver Championship and
+Stunt Racer 64 on a handheld.
+
+What: a row is copied to the stack in pairs of vector loads, 256 pixels at a
+time, and converted there. What is written stays the same, byte for byte.
+
+Numbers, 320x240 pixels of 32 bits to 16 bits, from such a buffer on a
+handheld at 1416 MHz: 16.9 ms before, 3.8 ms with memcpy, 2.9 ms like this.
+From ordinary memory it stays at 0.9 ms. The project's own
+test_gliden64_write_rdram passes under the address sanitizer (16,000 cases).
+The gain inside a game is not measured yet.
+
+From: written for birdOS against parallel-n64 7c5fcd0. No code taken from
+elsewhere. License as the file it changes.
+
+--- a/mupen64plus-video-gliden64/src/RdramWrite.c
++++ b/mupen64plus-video-gliden64/src/RdramWrite.c
+@@ -1,4 +1,5 @@
+ #include <math.h>
++#include <string.h>
+ 
+ #include <retro_inline.h>
+ 
+@@ -9,6 +10,29 @@
+ #include "gli_textures.h"
+ #include "gli_rdram_write.h"
+ 
++/* The rows can lie in memory the driver mapped without a cache (Panfrost
++ * maps every buffer so). There each load is a trip to the memory, however
++ * small, so a row is fetched in wide loads, FETCH pixels at a time, and
++ * converted from the stack. A 320x240 picture of 32 bits on a Cortex-A53:
++ * 16.9 ms by the pixel, 3.8 ms with memcpy, 2.9 ms with pairs of vectors. */
++#define FETCH 256
++
++static INLINE void fetch(void *_dst, const void *_src, size_t _n)
++{
++#if defined(__aarch64__) && defined(__GNUC__)
++	for (; _n >= 64; _n -= 64)
++		__asm__ __volatile__(
++			"ldp q0, q1, [%1]\n\t"
++			"ldp q2, q3, [%1, #32]\n\t"
++			"add %1, %1, #64\n\t"
++			"stp q0, q1, [%0]\n\t"
++			"stp q2, q3, [%0, #32]\n\t"
++			"add %0, %0, #64"
++			: "+r"(_dst), "+r"(_src) : : "v0", "v1", "v2", "v3", "memory");
++#endif
++	memcpy(_dst, _src, _n);
++}
++
+ /* One loop per format with its conversion inlined, so a pixel costs no
+  * call. A copy starting mid-row writes the rest of that row first; an
+  * odd start backs up a pixel to keep the swapped pairs whole */
+@@ -18,30 +42,39 @@
+ 	TDst *dst = (TDst *)(RDRAM + _w->startAddress); \
+ 	u32 numPixels = _w->numPixels; \
+ 	u32 chunkStart = ((_w->startAddress - _w->bufferAddress) >> (_w->size - 1)) % _w->width; \
+-	u32 numStored = 0, y = 0, dsty = 0, x; \
+-	TSrc c; \
++	u32 numStored = 0, y = 0, dsty = 0, x, end, n, i; \
++	TSrc row[FETCH], c; \
+ 	if (chunkStart % 2 != 0) { \
+ 		--chunkStart; \
+ 		--dst; \
+ 		++numPixels; \
+ 	} \
+ 	if (chunkStart > 0) { \
+-		for (x = chunkStart; x < _w->width; ++x) { \
+-			c = _src[x]; \
+-			if (c != (TEST)) \
+-				dst[numStored ^ (XOR)] = CONV(c); \
+-			++numStored; \
++		for (x = chunkStart; x < _w->width; x += n) { \
++			n = _w->width - x < FETCH ? _w->width - x : FETCH; \
++			fetch(row, _src + x, n * sizeof(TSrc)); \
++			for (i = 0; i < n; ++i) { \
++				c = row[i]; \
++				if (c != (TEST)) \
++					dst[numStored ^ (XOR)] = CONV(c); \
++				++numStored; \
++			} \
+ 		} \
+ 		++y; \
+ 		dst += numStored; \
+ 	} \
+-	for (; y < _w->height; ++y) { \
+-		for (x = 0; x < _w->width && numStored < numPixels; ++x) { \
+-			c = _src[x + y * _w->srcStride]; \
+-			if (c != (TEST)) \
+-				dst[(x + dsty * _w->width) ^ (XOR)] = CONV(c); \
+-			++numStored; \
++	for (; y < _w->height && numStored < numPixels; ++y) { \
++		end = numPixels - numStored < _w->width ? numPixels - numStored : _w->width; \
++		for (x = 0; x < end; x += n) { \
++			n = end - x < FETCH ? end - x : FETCH; \
++			fetch(row, _src + x + y * _w->srcStride, n * sizeof(TSrc)); \
++			for (i = 0; i < n; ++i) { \
++				c = row[i]; \
++				if (c != (TEST)) \
++					dst[(x + i + dsty * _w->width) ^ (XOR)] = CONV(c); \
++			} \
+ 		} \
++		numStored += end; \
+ 		++dsty; \
+ 	} \
+ }

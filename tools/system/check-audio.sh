@@ -280,6 +280,29 @@ if [ "$arm" = bird ]; then
     ok "the stream comes back" until_ok 100 stream_on game "$codec"
     "$here/check-uevent"
     ok "another device event changes nothing" sink_is "$codec"
+
+    # A TV whose sound can't be opened, for as long as something holds its PCM.
+    sleep 6
+    aplay -q -N -D hw:HDMI,0 -t raw -r 48000 -c 2 -f S16_LE /dev/zero & hold=$!
+    until_ok 100 grep -q RUNNING /proc/asound/card1/pcm0p/sub0/status
+    tv_event connected
+    until_ok 100 sink_is "$tv"
+    sleep 1
+    tv_event disconnected
+    ok "the speaker takes over from a TV that took no sound" until_ok 100 stream_on game "$codec"
+    ok "and plays" until_ok 100 running
+    kill $hold $client; wait $hold $client 2>/dev/null
+    play game & client=$!
+    until_ok 150 stream_on game "$codec"
+
+    # More device events than the socket holds: the TV's own is lost.
+    kill -STOP "${pids[0]}"
+    for ((n = 0; n < 1000; n++)); do echo change >/sys/class/mem/null/uevent; done
+    tv_event connected
+    kill -CONT "${pids[0]}"
+    ok "a TV is seen when its event was lost" until_ok 100 stream_on game "$tv"
+    tv_event disconnected
+    ok "and its unplugging" until_ok 100 stream_on game "$codec"
     kill $client; wait $client 2>/dev/null
 
     # Start-up with a TV attached, then without.

@@ -49,6 +49,14 @@ A rootless build uses another compiler than the pinned Buildroot SDK. Its
 bytes and sizes are evidence about the recipe, not the canonical output.
 Say so wherever a result is recorded.
 
+## Does a core start a game
+
+[core-try.py](core-try.py) loads one libretro core built on the PC with one file and saves a picture. On
+2026-12-24 it showed ScummVM, EasyRPG, Atari ST (EmuTOS), Atari 8-bit, Quake, ZX81, Uzebox, Arduboy,
+CHIP-8, WASM-4 and Doom drawing. Not shown drawing: X68000, Odyssey 2 and Channel F (no free BIOS), Cave
+Story, SuperGrafx, Sega Pico and Mega Duck (no free test content fetched), Vircon32 (needs the GPU).
+LibreQuake's `full` release does not start in our Quake core as it ships.
+
 ## Recipe source-preparation audit
 
 From a Linux host with GNU tar/patch, rsync, host C/C++ compilers, Python
@@ -162,6 +170,16 @@ To include the native `bird-scope` client in the same check, set
 also have `libm.so.6`. The client and those libraries are copied only
 into the disposable guest.
 
+## Charger start guest
+
+Starts and power offs around the [charger start](../../docs/CHARGER_START.md), with its switch off and on, in about
+a minute. The kernel needs PL011, PCI SDHCI, FAT, inotify and cgroups built in: an `allnoconfig` with those, built
+from the pinned version in a few minutes, is enough.
+
+```sh
+python3 tools/cloud/check-charger-start-guest.py IMAGE AARCH64_STATIC_BUSYBOX
+```
+
 ## Page-table guest
 
 `check-va39-guest.sh IMAGE48 IMAGE39` boots two kernels that differ only in
@@ -270,6 +288,23 @@ refused the browser download; CI runs them) and the macOS-only `lockf`
 section of `test-bird-usb-host.sh`. `test-powerstate.sh` fails on Linux on
 untouched `main`.
 
+## App store guests
+
+`check-apps-guest.py IMAGE ROOT` adds, opens, updates and removes a small app on an emulated card, with lost
+connections, a hanging server, a full card and 22 cuts of the power. `run-apps-guest.py IMAGE ROOT SYSTEM PACKAGES
+KEY.pub OUT` does it with what `tools/apps/release.sh` built: each app has a machine of its own, is added in the
+store, opened from there, used with buttons, and leaves pictures. Neither says anything about speed, sound, the
+graphics chip or a real network. The unknown pad and Wi-Fi chip are stand-ins.
+
+IMAGE is Linux with `grow-guest.config` and `apps-guest.config` together and `kernel/rocknix/trim/exfat-dir-plug.patch`,
+`make ARCH=arm64 LLVM=1`. ROOT and SYSTEM are arm64 packages of Ubuntu 24.04 unpacked over each other with
+`apt-get --download-only` and `dpkg-deb -x`. ROOT: bash, busybox-static, coreutils, curl, libsystemd-dev. SYSTEM: xvfb,
+libsdl2-2.0-0, python3-minimal, libpython3-stdlib, libdrm2, libpulse0, xkb-data, x11-xkb-utils, libstdc++6, mpv.
+
+`check-store-writes.py IMAGE BUSYBOX` (those of [Update writes](#update-writes), ten seconds) cuts the power after every
+write of an update and a removal, and fails if a name is ever on the card while its blocks are marked free. Run it when
+`bird-store.h` creates, renames or deletes differently.
+
 ## Rescue guest
 
 [check-rescue-guest.py](check-rescue-guest.py) runs the shipped `bird-rescue`
@@ -282,11 +317,13 @@ four cores.
 ## Update writes
 
 [check-update-writes.py](check-update-writes.py) loses power after every single card write of
-an install, a go back, a keep and a repair, and checks what the loader, the check at start and
+an install, a go back, a keep and a repair, the same with an added
+[theme](../../docs/FRONTENDS.md#choosing-one-and-keeping-it) chosen, and choosing, changing, renewing and leaving one, and deleting and adding an [optional part](../../docs/CHOICES.md#delete-or-add-one-part-on-the-handheld) (`part-delete`, `part-delete-last`, `part-add`, `part-install`), and an update that moves the emulators into SYSTEM or out of it (`part-into-system`, `part-out-of-system`), and an update whose file brings a look and a language (`along-install`). It checks what the loader, the check at start and
 the next update make of each card
 ([results](../../docs/ONE_BUILD_UPDATE.md#power-cuts-between-two-writes)). Run it for every change
 to how the updater or the rescue tool writes. With `--start` it also starts Linux from the worst
-cards through our own U-Boot proper. About 25 minutes on four cores with it, 10 without:
+cards through our own U-Boot proper, or with `--bird-boot DIRECTORY` through [bird-boot](../../kernel/bird-boot/README.md)
+in front of it. About 25 minutes on four cores with it, 10 without:
 
 ```sh
 python3 -B tools/cloud/check-update-writes.py \
@@ -298,7 +335,24 @@ IMAGE is Linux 7.0.11 from allnoconfig with [grow-guest.config](grow-guest.confi
 [update-guest.config](update-guest.config), everything built in. It also serves the two guests
 above. BOARD_IMAGE adds [board-guest.config](board-guest.config). QEMU and UBOOT_DIRECTORY are
 those of the [boot order guest](#boot-order-guest). `--only NAME` checks some of the runs,
-`--keep DIR` leaves the cards and logs.
+`--keep DIR` leaves the cards and logs. `--shuffle` is another check: the guest gets a card with a
+write cache, and the host builds the cards with one or two writes since the last flush missing, or
+one there too early. It takes hours for all cases, so name them with `--only`. `--pack new` (or `old`, `both`) makes
+[bird/ one file](../../docs/BIRD_PACK.md#power-cuts-while-it-is-mounted), mounted while the updater works. `--since COMMIT` gives the old
+build the updater and rescue tool of COMMIT, and adds what it does by itself.
+
+The `try-` cases have a loader that gives a new build one try and an updater that knows it
+([LOADER_SAFETY](../../docs/LOADER_SAFETY.md)). The clock chip's word is a file there.
+[check-trial-guest.py](check-trial-guest.py) looks at the other half: when does the new build count as
+running? The emulated board has the real watchdog, word and card, and bird-init, supervisor.sh and the updater are
+the real ones:
+
+```sh
+python3 -B tools/cloud/check-trial-guest.py QEMU TRIAL_IMAGE RG35XX_SP_DTB SHELL_ROOT IMAGE PYTHON_ROOT BUSYBOX
+```
+
+TRIAL_IMAGE is BOARD_IMAGE with [trial-watchdog.patch](../system/trial-watchdog.patch), WATCHDOG, SUNXI_WATCHDOG,
+WATCHDOG_OPEN_TIMEOUT=90, DEVMEM, CGROUPS, MEMCG, FHANDLE and MULTIUSER.
 
 With **real signed builds** it is one command, on the Mac too. It needs Docker and nothing else:
 
@@ -311,6 +365,64 @@ again, kept and repaired with its own rescue tool. The bundles are mounted read-
 card is emulated. The last line of a pass is `PASS`, and no line begins with `FAIL`. A build up
 to 15 fails: its updater and its rescue tool have the
 [old faults](../../docs/ONE_BUILD_UPDATE.md#power-cuts-between-two-writes).
+
+## First press
+
+[check-first-press.py](check-first-press.py) starts a finished build on the emulated handheld and opens Recent and presses A
+as soon as the card's files are there, for the early first game (B42 in the [handheld checks](../../docs/HANDHELD_CHECKS.md)).
+It goes through the build's own Linux, early archive, release folder, SYSTEM and supervisor to the menu, the game and
+back: without the early game, with it, with a power cut in it, and with a press before the files are there. On the
+Mac it is one command with Docker, after the build is signed:
+
+```sh
+tools/cloud/first-press-docker.sh BUILD STORAGE
+```
+
+BUILD is the signed folder, STORAGE the Docker volume it was built in. The build's files are only read:
+[early-press.c](../bench/early-press.c) and the check's other files go behind the early archive in the emulator's
+memory. Every case prints a line `PASS` or `FAIL`, and the last line is the result. The board has no GPU, so a small
+stand-in takes RetroArch's place and counts how often its game was played. Its clock counts instructions of all
+four cores, so times show the order and not the handheld's speed. About ten minutes on a cloud machine with four
+cores, half of them for filling the card once. The five cases passed there on 2026-12-24 with build 18's Linux
+and SYSTEM and main's programs, with `bird/` as a folder and packed, also inside a container. A missing switch
+file and a save that is not written each gave `FAIL`. Passed again on 2026-12-25 with PSP as a part and Recent opened from Home,
+since the Menu button opens the quick panel after build 20. No run on a Mac or with build 20 yet.
+
+[check-emulator-ahead.py](check-emulator-ahead.py) uses the same board and card for an
+[emulator read ahead](../../docs/APPS_READY_PATH.md#an-emulator-before-its-game-is-chosen), with a build that has PSP as a part. The arguments are the same. Passed on
+2026-12-25 with build 18's Linux and SYSTEM, main's programs and PPSSPP moved into a part.
+
+## A build through one loader file
+
+[check-loader-build.py](check-loader-build.py) starts a finished build from an emulated card through exactly the loader
+files it is given, before a build or a loader goes onto a handheld. bird-boot is taken out of the file itself, and
+everything after it comes from the card: the build's Linux, early archive, SYSTEM and supervisor, up to ready
+applications. Nothing is added, so no button is pressed. Not in it: the boot ROM, the first stage, BL31. On the Mac,
+with the inputs of [the first press](#first-press):
+
+```sh
+tools/cloud/loader-build-docker.sh BUILD STORAGE LOADER...
+```
+
+Each line says whether bird-boot or U-Boot started Linux. A loader in two parts needs `START=FILE` for a build that brings no `START` of its
+own; without it the check wants U-Boot. A loader with a second copy is started from each copy.
+
+## Parts guest
+
+[check-parts-guest.py](check-parts-guest.py) starts a signed build whose big emulators are parts
+([CHOICES](../../docs/CHOICES.md)) on the same emulated card, up to the menu, and plays, deletes and loses parts.
+`release.sh` runs it on the files it has signed, before they count as a build. By hand it is one command with Docker:
+
+```sh
+tools/cloud/parts-guest-docker.sh BUILD STORAGE [PROBE]
+```
+
+Four starts of one card, each a line `PASS` or `FAIL`: `menu`; `all` (PSP played last: only its part is attached, no
+service failed, PPSSPP finds its libraries, a Game Boy and an arcade game run, then PSP is deleted and says so);
+`gone` (the next start without PSP); `lost` (a part's file is missing). PROBE is `check-ppsspp` of
+`system-multilib-test`. No core and no PSP game runs, since the board has no GPU and RetroArch's program is a stand-in.
+Passed on 2026-12-25 in the cloud, without the container and without PROBE, with `ef074e63` merged with `main`, build 20's emulators and
+its Linux. With a damaged PSP part it gave `FAIL`. No run in Docker or on a Mac yet.
 
 ## Play trace guest
 
@@ -341,6 +453,23 @@ bash tools/cloud/check-cpu-idle-guest.sh IMAGE
 
 No core loses power there, so it says nothing about energy or time.
 
+## Kernel bug checkers
+
+[debug-kernel](debug-kernel/README.md) builds the release's kernel with KASAN and lockdep, or with KCSAN,
+and drives its drivers on the emulated board. Run it for a change to a kernel patch or the gamepad driver.
+
+## TV guest
+
+[h700-tv.patch](h700-tv.patch), on top of the board patch below, adds the HDMI port, a TV and the
+sound hub to that board. [check-tv.py](check-tv.py) plugs the TV in and out while a program draws
+on the panel, and compares what two kernels tell the display when no module is loaded:
+
+```sh
+python3 tools/cloud/check-tv.py QEMU DTB IMAGE MODULE_TREE OLD_IMAGE
+```
+
+About three minutes. DTB is the ordinary panel tree, IMAGE has `tv_out=1` ([HDMI](../../docs/HDMI.md)).
+
 ## Boot order guest
 
 [h700-qemu.patch](h700-qemu.patch) adds an RG34XX-SP board to QEMU 8.2.2. It
@@ -360,6 +489,15 @@ It fails when a built-in device gets another number than
 [dev-table.txt](../system/dev-table.txt) records, at any of three bus speeds.
 Run it for every change to driver order, probing or the device tree. Its times
 rank two kernels. They are not device latency.
+
+For the quicker pieces of Linux's start (`start_code` in kernel.sh) a second script compares
+memory, `/sys` and events. RECORDS_IMAGE is the new kernel's tree built once more with
+[page-records-check.patch](page-records-check.patch), or
+[early-records-check.patch](early-records-check.patch) if it has `early_records=1`, and checks every page record:
+
+```sh
+python3 tools/cloud/check-start-code.py QEMU DTB OLD_IMAGE NEW_IMAGE [RECORDS_IMAGE]
+```
 
 The board also has the panel, an NV3052C on its GPIO bus. For any change to the
 panel driver, or to how a loader hands the panel over, build with
@@ -384,9 +522,10 @@ python3 tools/cloud/check-loader-start.py QEMU DIRECTORY IMAGE DTB REVISED_PANEL
 
 Not in it: the boot ROM, the first stage, BL31, the pinned compiler's bytes.
 
-[bird-boot](../../kernel/bird-boot/README.md) has the same check with nine more
+[bird-boot](../../kernel/bird-boot/README.md) has the same check with more
 ways to go wrong. The board's watchdog restarts it, and `H700_CARD_FAULT=SECTOR`
-makes a read stop. It takes about ten minutes:
+makes a read stop. The card keeps its state over a restart, as a real one does.
+It takes about ten minutes, or three with `ONLY=REGEX` in four processes:
 
 ```sh
 python3 tools/cloud/check-bird-boot.py QEMU DIRECTORY UBOOT_TGZ IMAGE DTB REVISED_PANEL_DTB
@@ -468,6 +607,82 @@ Keep sources in one verified cache and builds in `kernel/work` or a
 temporary directory. Remove extracted trees and build directories when a
 result is recorded. Commit hashes and sizes, never binaries.
 
+## exFAT replace check
+
+`check-exfat-replace.py IMAGE` loses power while a save is replaced the way
+[bird-save.h](../system/bird-save.h) does it, with that file's own code: a new file, `fsync`, rename over the old one, `fsync`
+of the folder. IMAGE is the Linux of the [update checks](#update-writes) with the exFAT
+driver under test. 24 folders hold a save behind 6 to 17 other files, half of them with a hole
+before it, and each save is replaced twice. The host then builds every card with up to two writes
+since the last flush missing. The save has to be there once, whole, old or new, on blocks marked
+used. The worst cards go on in the guest with three more saves. About a minute. Result (guest, Linux
+7.0.11, 2026-12-24; in brackets with every write in order, as cards without a write cache store them):
+
+| Driver | Cards | No save of the name | Two of them | On blocks marked free | A new file on such blocks | Later saves, then an older one is read |
+| --- | --- | --- | --- | --- | --- | --- |
+| Builds up to 18 | 3,135 | 39 (8) | 38 (1) | 90 (2) | 102 (49) | 0 of 24 |
+| One flush before the old name goes ([proposal](../save-model/README.md#power-cuts)) | 3,116 | 0 | 204 (101) | 75 (1) | not looked at | 18 of 24 |
+| [exfat-replace.patch](../system/exfat-replace.patch), builds 19 and 20 | 3,026 | 0 | 0 | 0 | 108 (51) | none to try |
+| The same with [exfat-new-file.patch](../system/exfat-new-file.patch), after build 20 | [below](#exfat-replace-check) | 0 | 0 | 0 | 0 | none to try |
+
+With two files of one name Linux reads the first one it meets, and a later save replaces only that
+one. The other, older one can come first the next time.
+
+The patch writes two sectors of the folder at the rename and waits for them, where the `fsync` of
+the folder wrote most of that anyway: 390 card writes instead of 333 for 48 saves. Not timed on a
+handheld. States and saves are written by a program of their own after the menu is back. A file that
+its program never synced is replaced as before.
+
+**A new file on blocks marked free** (found 2026-12-25). Linux wrote a new file's own entry before the map of used
+blocks. A cut in between leaves the half-made save under its own name (`.srm.bird-save-…`) on blocks that the next
+file gets too. PPSSPP's saver deletes such a leftover when it opens the folder, and that marks the other file's blocks free. The third file then shares them.
+Nothing of this was seen on a handheld. `exfat-new-file.patch` puts the map first for every program that calls `fsync`,
+without a write more. A file that never gets an `fsync`, or whose entry Linux writes by itself before it, is as before.
+
+**A program that empties its file and writes it again** is in the check since then: `Settings.ini` in each folder,
+48 times, with the saves of the table (534 card writes, 630 with the first version of the patch):
+
+| Driver | Cards | A new file on blocks marked free | Emptied file left empty | Emptied file on blocks marked free |
+| --- | --- | --- | --- | --- |
+| exfat-replace.patch alone, builds 19 and 20 | 3,392 | 96 (48) | 0 | 228 (57) |
+| The first version, for some hours on `main`: the emptied entry went first too | 3,342 | 0 | **204 (101)** | 96 (3) |
+| exfat-new-file.patch | 3,092 | 0 | 0 | 108 (55) |
+
+The last column, and a mix of old and new bytes (8 cards, 4 in order, with each of these versions), are gone with the patch below. One
+thing no driver can do: a cut after the file was emptied and before its new content is written leaves it empty. Such a
+program has to write beside its file and rename, as ours do.
+
+**A file deleted just before a save** (`Deleted 1.gba`, 48 times, and 100 more at once; and 48 that were moved,
+renamed or replaced without a sync first, 16 of each). Its freed blocks reached the card
+before its name went, so a cut could bring the name back on free blocks. It harms when another file got the blocks and the
+returned one is then deleted or written over, for example a state slot that came back: that frees the other file's blocks.
+[exfat-deleted-name.patch](../system/exfat-deleted-name.patch) frees the blocks only when the changed entry is on the card.
+Every `fsync` and `sync` writes all entries anyway, so it needs no order of its own: the blocks follow in the background,
+or after 40 seconds when nothing is synced. (Guest, 2026-12-25; without the patch first, last the one in the recipe.)
+
+| Driver | Card writes | Name back, blocks marked free | Name back, blocks already another file's | Emptied file on blocks marked free, or damaged |
+| --- | --- | --- | --- | --- |
+| with exfat-new-file.patch | 790 | 1,376 (374) | 4 (2) | yes, see above |
+| its first form, which wrote the folder's block before the map (c9b91de7, in no build) | 845 | 0 | 0 | the same |
+| exfat-deleted-name.patch | 717 | 0 | 0 | 0 |
+
+The first form was timed on A from memory (14 starts, medians): the same small save again took 50 ms instead of 18, 100 deletes 29 ms
+instead of 7. This one waits for nothing. It writes less here because a replaced save's blocks go with the next save's.
+After a single save or delete the map of used blocks is written once more later, in the background.
+
+- **What a cut costs now:** the blocks of files deleted since the last sync stay marked used until a disk check. `fsck.exfat` 1.2 says nothing about
+  them, so the check counts them itself: after a clean end, and after six programs that write, empty, cut, rename, delete and sync at once for 40 seconds, none is lost.
+- **A full card:** deleted files count as free space at once, and the writer that needs them puts the names on the card first.
+- **A refused block:** the check has the card refuse the block of a deleted name once. The next save says so, the three after it go through, and those blocks stay used. The same when a `sync` or `syncfs` meets the refusal first: it or the next `fsync` says so (f09e3916 told nobody; found by the supervisor).
+- **A sync or power off** right after a delete takes one step more, first the names and then the map.
+- **With our own programs** (2026-12-25, one kernel with this patch and `exfat-folder-pages.patch`): this check, whose saves are written by `bird-save.h` itself, the code RetroArch and PPSSPP save with, and the [updater's](#update-writes) install, keep, add and delete an emulator pass, and an update that brings a look, about 90,000 cuts together.
+  A copy of the whole trial build 8d04ab9c with the patched kernel also passed in the guest: all 94 modules, four starts with parts, one of them deleting
+  the PSP part, and five starts with a press right after the menu, one with a power cut and the earlier save still there.
+
+**A save must not hold up a game that loads.** The first version on `main` kept the partition's lock during its writes. With a card
+of 20 writes a second, a program that looked for files during 20 saves waited 2,028 ms together, against 1,036 without the patch.
+The lock is not held any more: 1,021 ms (guest, once each, a throwaway program).
+
 ## exFAT rename check
 
 `check-exfat-rename.sh LINUX` uses scratch exFAT images under User-mode
@@ -533,3 +748,28 @@ observed unchanged identities; no scheduler wakeup count, latency,
 physical battery or GPU measurement follows. Retain the existing richer
 play-trace sampling when perf/trace access is appropriate. Do not install
 this observer into SYSTEM or add work to boot.
+
+## Themes
+
+`check-themes-guest.py` chooses an added [theme](../../docs/FRONTENDS.md#choosing-one-and-keeping-it) on a FAT and exFAT card.
+Every start boots the archive that the card's own selector names. It covers going back, a crash in the start and later, an update and
+a removal of the theme, a damaged archive, a theme file the person converted (tried first, left for good after a crash), a look's digits, and power cuts
+while choosing. About eight minutes. PYTHON_ROOT must not share symbolic links with ROOT (`cp -rL`).
+
+## PPSSPP's sound buffer
+
+`check-psp-sound.py PPSSPP-TREE` plays eight made-up games through the tree's own `StereoResampler.cpp`, steady ones and
+ones that stumble. It counts how often the sound runs dry and how much of it is held. Ten seconds, no PSP file needed.
+
+## What a game's start runs
+
+`no-gpu.c` and `start-list.py` record the functions of a RetroArch start on Panfrost, without
+a GPU, for the layout of both programs:
+[Programs laid out by use](../../docs/SD_CARD.md#programs-laid-out-by-use).
+
+## Carrying a save to another emulator
+
+`save-carry/check.py CORES [WORD]` takes a folder with this computer's builds of gambatte, mgba, gearsystem, genesis_plus_gx and
+picodrive, made from [cores.sh](../system/cores.sh)'s sources and patches. Self-made cartridges fill their save memory with a numbered pattern, the
+real `bird-carry` brings it over, and the other core checks it, there and back ([SAVE_CARRY](../../docs/SAVE_CARRY.md)). Under a minute.
+Needs `z80asm` and `binutils-m68k-linux-gnu`. WORD picks cases by name. Run it when one of these cores or its save patches change.

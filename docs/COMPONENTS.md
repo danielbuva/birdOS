@@ -35,8 +35,8 @@ ports and saves even when no installed provider can open them.
 
 ## Saved plans and updates
 
-The configurator generates two different documents. Keep the older
-`bird-config.json` for the release chooser, shelves and add-ons. The
+Two different documents exist. No page writes either now. Cards from before may hold the older
+`bird-config.json`, which updates keep. The
 separate `bird-selection.json` is a small, **untrusted request**, not a
 signature or proof that an installation is available. For example:
 
@@ -92,7 +92,7 @@ These tests do not authorize redistribution.
 local producer and the independent chooser plan. Before admitting a new
 private contract it reads back the SquashFS: the complete expected core
 and info inventory, AArch64 load segments and libretro exports, provider
-executability, defaults link and fallback, language menus, regional INIs,
+executability, defaults and fallback, language menus, regional INIs,
 hidden catalogs and saved Vietnamese alias. It checks projected hashes
 against the builder manifest and separately checks 128 provider inputs
 at their original build paths, including the 35 core pairs, wrappers and
@@ -407,10 +407,10 @@ portmaster-runtime, which waits for task 44.
 
 | Verdict | Components | Unpacked size | Not sized yet |
 | --- | ---: | ---: | ---: |
-| ours | 14 | ≈0.0 MB | 14 |
+| ours | 17 | ≈0.0 MB | 17 |
 | own | 8 | ≈3.8 MB | 2 |
-| keep | 43 | ≈256 MB | 6 |
-| part | 30 | ≈476 MB | 4 |
+| keep | 40 | ≈151 MB | 5 |
+| part | 36 | ≈581 MB | 8 |
 | remove | 27 | ≈53.7 MB | 5 |
 
 ### Started by PID 1 and birdOS's own programs
@@ -421,7 +421,11 @@ portmaster-runtime, which waits for task 44.
 | bird-dev | ? | PID 1 at start, then resident | ours | Writes the built-in devices' records, runs udevd only around device events |
 | bird-scope | ? | Supervisor, each launch, save and return | ours | Owns a game's processes |
 | bird-gain | ? | bird-volume.sh, boot and each volume key | ours | Sets volume without pactl |
+| bird-clip, bird-clip-save, bird-clip-ve.ko | ? | bird-scope beside a game, only while clips are on; the saver by Menu + B | ours | [Clips](CLIPS.md). Off until C has found the encoder's colour number |
+| bird-game-menu | ? | RetroArch or the kiosk, when Menu is tapped in a game. Gone when it closes | ours | The menu inside a game ([GAME_MENU](GAME_MENU.md)) |
+| bird-chime | ? | Supervisor, only with menu sounds chosen | ours | Clicks and music in the menu. Its music player is mpv, only when the card has files in `Bird/music` |
 | bird-store | ? | Supervisor, only when the App store row is opened | ours | Adds, updates and removes apps. Nothing of it runs while it is closed |
+| bird-emulators | ? | Supervisor, only when the Emulators row is opened | ours | Deletes and adds the big emulators. Nothing of it runs while it is closed |
 | bird-standby, bird-dim | ? | Lid, power key, menu dimming | ours | Software standby |
 | bird-playlimit | ? | supervisor.sh, only with the playtime app and a limit set | ours | Screen limits |
 | bird-crashlog | ? | PID 1 after the coldplug, Manage > System > Diagnostics | ours | Crash log |
@@ -430,7 +434,6 @@ portmaster-runtime, which waits for task 44.
 | bird-phone | ? | An app or the store, for its own job | ours | Wi-Fi for a job and the form on the phone |
 | bird-kiosk copy | ? | Nobody. Every launch path runs /flash/bird/bird-kiosk | remove | A second copy of the compositor |
 | Audio session | ? | The pipewire process, at start | ours | Session and routes inside the daemon |
-| Menu languages | ? | The menu, only when another language is chosen | ours | Its words, 2 KB each |
 | Import saves | 0.0 MB | Manage > Content > Saves | part | Already the save-import part |
 | Core identities, first-use copy | ? | Each RetroArch launch; first start of a card | ours | One small read for each core; seeds settings |
 
@@ -438,14 +441,17 @@ portmaster-runtime, which waits for task 44.
 
 | Component | Size | Started or loaded by, and when | Verdict | Why, and what next |
 | --- | ---: | --- | --- | --- |
-| RetroArch, 64-bit | ? | bird-scope, each 64-bit core game | keep | The direct display path. Its settings use KMS, udev and PipeWire, and it no longer links SDL2, Pulse or ALSA. Fontconfig serves only messages without a font file. Wayland stays while the script path can join an open kiosk |
-| RetroArch media module | ? | RetroArch, only for a film, recording or camera | keep | Keeps FFmpeg out of every game start |
+| RetroArch, 64-bit | ? | bird-scope, each 64-bit core game | part | The retroarch part, on a card with any RetroArch emulator. The direct display path. Its settings use KMS, udev and PipeWire, and it no longer links SDL2, Pulse or ALSA. Fontconfig serves only messages without a font file. Wayland stays while the script path can join an open kiosk |
+| RetroArch media module | ? | RetroArch, only for a film, recording or camera | part | In the retroarch part. Keeps FFmpeg out of every game start |
 | Arcade cores | ≈111 MB | RetroArch, arcade games | part | Already the arcade part |
-| Other cores | ≈104 MB | RetroArch, one per game | keep | Each is under 5 MB packed, so a part would cost a mount and save little |
-| MPV, placebo, LuaJIT | ≈2.1 MB | bird-mpv-player.sh, Listen and Watch | keep | Films and music. Lua serves only MPV's own scripts: check an MPV without it |
+| ScummVM | ? | RetroArch, point-and-click games | part | The scummvm part: core and engine data, about 130 MB packed |
+| Other cores | ≈104 MB | RetroArch, one per game | part | A part each, so that a card holds only the emulators it was made with |
+| MPV | ? | bird-mpv-player.sh, Listen and Watch | part | The mpv part: left out when the card has no music or video player |
+| MPV, placebo, LuaJIT | ≈2.1 MB | bird-mpv-player.sh, Listen and Watch | keep | Lua serves only MPV's own scripts: check an MPV without it |
 | PPSSPP | ≈57.2 MB | bird-scope, PSP | part | Already the ppsspp part |
-| DraStic | 17.5 MB | bird-scope through start_drastic.sh, DS | part | Already the ds part. DSperate is the planned replacement |
-| OpenBOR | ≈1.3 MB | bird-scope, OpenBOR | keep | About 0.7 MB packed, too small for a part |
+| DraStic | 17.5 MB | bird-scope through start_drastic.sh, DS | part | No build holds it: the person adds their own (DSPERATE.md). Here: our settings, touch library and starter |
+| OpenBOR | ≈1.3 MB | bird-scope, OpenBOR | part | The openbor part, so that it can be left out |
+| OpenBOR starter and settings | ? | bird-scope, OpenBOR | keep | Under 10 KB |
 | KOReader | ≈109 MB | bird-scope, Read | part | Already the koreader part. Carries its own libraries |
 | PortMaster | ≈24.1 MB | Library > PortMaster, and once to prepare ports | part | Already the portmaster-runtime part |
 | Box64, Box86 | ? | x86 ports, through binfmt or the port's script | part | Already the compat32 part |
@@ -455,7 +461,7 @@ portmaster-runtime, which waits for task 44.
 | list-guid, control-gen | ? | list-guid: PortMaster's control.txt for an extra pad. control-gen: nobody | remove | control-gen's one caller was replaced. Move list-guid to the PortMaster part |
 | SDL2 | ≈2.0 MB | PPSSPP, DraStic, OpenBOR, ports, and today every RetroArch start | keep | The kiosk games' toolkit. Drop its X11 half with XWayland |
 | SDL2 image, mixer, net | ≈0.4 MB | PortMaster's screens and ports | part | No program in the base opens them |
-| SDL2 ttf | ≈0.1 MB | PPSSPP and PortMaster | part | Two parts use it, so it can move only when a part may bring a shared file |
+| SDL2 ttf | ≈0.1 MB | PortMaster | part | PPSSPP has its own SDL3 and SDL3_ttf inside since 2.0.2 |
 | JPEG | ≈0.9 MB | SDL2 image; MPV's screenshots if its build found it | part | Goes with SDL2 image after MPV is built without it |
 | Ogg, Vorbis, VPX | ≈3.8 MB | OpenBOR music and films, ports | keep | Small. vorbisenc has no user in the base |
 

@@ -11,6 +11,22 @@ body:
     validations:
       required: true
   - type: dropdown
+    id: often
+    attributes:
+      label: How often does it happen?
+      options:
+        - Every time
+        - Sometimes
+        - Once
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did this version get on your console?
+      options:
+        - I wrote a new card
+        - Manage > Software > Updates
+        - Not sure
+  - type: dropdown
     id: area
     attributes:
       label: Where?
@@ -51,7 +67,7 @@ body:
     attributes:
       label: Anything else
       description: >-
-        Photos of the screen, the game and system, how often it happens. Attach
+        Photos of the screen, and the game and system. Attach
         the file Manage > System > Diagnostics > Problem report saves in Bird/reports on the BIRD-DATA
         drive; it leaves out game and network names. Do not post the whole log
         folder. It can name your games and nearby Wi-Fi networks.

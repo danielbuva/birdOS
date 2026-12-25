@@ -3,12 +3,30 @@
  * or twice, program it, then return to the original with and without writeback. */
 #include <mgba/internal/gba/gba.h>
 #include <mgba/internal/gba/savedata.h>
+#include <mgba/core/core.h>
 #include <mgba/core/timing.h>
+#include <mgba/gb/core.h>
 #include <mgba-util/vfs.h>
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
 static void cmd(struct GBASavedata*s,uint8_t c){GBASavedataWriteFlash(s,0x5555,0xAA);GBASavedataWriteFlash(s,0x2AAA,0x55);GBASavedataWriteFlash(s,0x5555,c);}
+/* A Game Boy cartridge whose own chip keeps 512 half bytes, less than one bank (MBC2). It writes 5 and
+ * 9 to the first two and reads them back into its working memory. */
+static int half_bytes(void){
+  static uint8_t rom[0x8000],save[0x20000];
+  static const uint8_t code[]={0x3E,0x0A,0xEA,0,0, 0x3E,0x05,0xEA,0,0xA0, 0x3E,0x09,0xEA,1,0xA0,
+    0xFA,0,0xA0,0xEA,0,0xC0, 0xFA,1,0xA0,0xEA,1,0xC0, 0x18,0xFE};
+  memcpy(rom+0x100,"\x00\xC3\x50\x01",4);memcpy(rom+0x150,code,sizeof code);rom[0x147]=6;
+  struct mCore*core=GBCoreCreate();static mColor picture[256*224];
+  if(!core||!core->init(core))return 1;
+  mCoreInitConfig(core,NULL);core->setVideoBuffer(core,picture,256);
+  int bad=!core->loadROM(core,VFileFromConstMemory(rom,sizeof rom));
+  if(!bad){core->reset(core);bad=!core->loadSave(core,VFileFromMemory(save,sizeof save));} /* the order of libretro.c */
+  if(!bad){for(int i=0;i<4;i++)core->runFrame(core);
+    bad=save[0]!=0x95||core->rawRead8(core,0xC000,-1)!=0xF5||core->rawRead8(core,0xC001,-1)!=0xF9;}
+  mCoreConfigDeinit(&core->config);core->deinit(core);
+  fprintf(stderr,"half bytes: %s\n",bad?"wrong":"ok");return bad;}
 int main(void){
   int bad=0,total=0;
   for(int bank=0;bank<2;bank++)for(int wb=0;wb<2;wb++)for(int twice=0;twice<2;twice++)for(int clean=0;clean<2;clean++){
@@ -30,4 +48,4 @@ int main(void){
     if(clean){cmd(&s,0xA0);GBASavedataWriteFlash(&s,0x3000,0x55);want[bank*0x10000+0x3000]=0x55;ok&=!memcmp(real,want,sizeof real);}
     total++;bad+=!ok;
   }
-  fprintf(stderr,"flash bank: %d of %d cases wrong\n",bad,total);return bad||total!=16;}
+  fprintf(stderr,"flash bank: %d of %d cases wrong\n",bad,total);return half_bytes()||bad||total!=16;}

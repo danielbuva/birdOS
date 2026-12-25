@@ -158,6 +158,20 @@ class Import(unittest.TestCase):
         report, imports = self.run_plan(self.muos)
         self.assertIn(("conflict", "Pokemon Crystal.rtc"), self.statuses(report))
 
+    def test_a_game_only_looked_at_takes_the_save(self):
+        """Opening a game once leaves a battery file of all 00 or FF."""
+        mine = self.dest(GAMBATTE, "GBC/Pokemon Crystal.gbc", "Pokemon Crystal.srm")
+        old = (self.muos/"MUOS/save/file/Gambatte/Pokemon Crystal.srm").read_bytes()
+        for fill in (b"\xff"*32768, b"\0"*32768, b""):
+            put(mine, fill)
+            report, imports = self.run_plan(self.muos)
+            self.assertIn("Pokemon Crystal.srm", [Path(d).name for _, _, d in imports])
+            ios.apply(self.data, imports, report)
+            self.assertEqual(mine.read_bytes(), old)
+        put(mine, b"\xff"*32767 + b"1")
+        report, _ = self.run_plan(self.muos)
+        self.assertIn(("conflict", "Pokemon Crystal.srm"), self.statuses(report))
+
     def test_two_old_cards_disagree(self):
         put(self.muos/"MUOS/save/file/mGBA/Advance Wars.srm", b"other")
         report, imports = self.run_plan(self.muos, self.knulli)

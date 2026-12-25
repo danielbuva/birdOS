@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace saves
+
+test "list" { run_list("list", .{}, true) }
+// One safeguard less each.
+test "list, never read" { run_list("list, never read", .{ asks: false }, false) }
+test "list, marked late" { run_list("list, marked late", .{ marks: false }, false) }
+test "list, unmarked before the last commit" { run_list("list, unmarked before the last commit", .{ last: false }, false) }

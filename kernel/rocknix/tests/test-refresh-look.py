@@ -4,9 +4,11 @@
 The program must leave the panel in the mode it found, whatever ends it, and
 must not touch the panel of a unit that has not said it is the original one.
 """
+from fractions import Fraction
 from pathlib import Path
 import json
 import os
+import runpy
 import shutil
 import signal
 import subprocess
@@ -224,8 +226,24 @@ try:
     panel.write_text("305201\n")
     untouched(start(TAKEN="1"), "Go back to the menu")
     untouched(start("--look", "52000:824x525"), "does not list")
+    untouched(start("--look", "26000:700x525"), "does not list")    # porches too far
     untouched(subprocess.Popen([work/"look", "--pad", "/nothing"], text=True, stderr=subprocess.PIPE,
                                stdout=subprocess.PIPE, env={"NOTES": str(notes), "PANEL": str(panel)}), "buttons")
+    # Each console's rate in turn: modes this build doesn't list, made from mode 0.
+    out, _, log = finish(start("--console", "--seconds", 1))
+    stays = json.loads(out)["stays"]
+    totals = [s["totals"] for s in stays if s["khz"] == 26000 and s["totals"] != "813x533"]
+    tool = runpy.run_path(str(ROOT/"tools/system/panel-timing.py"))
+    stock = dict(hactive=720, hfp=47, hslen=4, hbp=42, vactive=480, vfp=33, vslen=4, vbp=16,
+                 khz=26_000, flags=0x0a)
+    wanted = (ROOT/"tools/system/kernel.sh").read_text().split("for hz in ", 1)[1].split("; do", 1)[0]
+    records = [tool["pick"](stock, Fraction(x))[1] for x in wanted.replace("\\", " ").split()]
+    assert totals == ["%dx%d" % tool["totals"](t) for t in records], totals
+    assert len(stays) == 13 and log[-2:] == BACK
+    # A retime is for the original panel only, like 120 Hz.
+    panel.write_text("000000\n")
+    untouched(start("--console"), "original panel")
+    panel.write_text("305201\n")
     print("PASS refresh-look always goes back to the mode it found")
 finally:
     shutil.rmtree(work)

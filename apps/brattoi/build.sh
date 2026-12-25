@@ -5,6 +5,8 @@ set -euo pipefail
 out=$1
 recipe=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 jobs=${JOBS:-$(nproc 2>/dev/null || echo 4)}
+# Only the handheld's libraries: a build host's x86 ones are found by name and don't link.
+export PKG_CONFIG_LIBDIR=/usr/aarch64-linux-gnu/lib/pkgconfig:/usr/lib/aarch64-linux-gnu/pkgconfig
 cross=(-DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64
 	-DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc -DCMAKE_CXX_COMPILER=aarch64-linux-gnu-g++
 	-DCMAKE_BUILD_TYPE=Release)
@@ -17,7 +19,7 @@ cmake -S llama -B build/llama "${cross[@]}" -DGGML_NATIVE=OFF -DGGML_CPU_ARM_ARC
 cmake --build build/llama -j"$jobs" --target llama-completion
 
 # SDL2_ttf with its own FreeType. SDL2 is built only to link against: birdOS has it.
-cmake -S sdl -B build/sdl "${cross[@]}" -DSDL_STATIC=OFF -DSDL_TEST=OFF -DSDL_X11=OFF -DSDL_WAYLAND=OFF
+cmake -S sdl -B build/sdl "${cross[@]}" -DSDL_STATIC=OFF -DSDL_TEST=OFF -DSDL_X11=OFF -DSDL_WAYLAND=OFF -DSDL_LIBSAMPLERATE=OFF
 cmake --build build/sdl -j"$jobs"
 cmake --install build/sdl --prefix "$PWD/build/sysroot"
 cmake -S ttf -B build/ttf "${cross[@]}" -DSDL2_DIR="$PWD/build/sysroot/lib/cmake/SDL2" \

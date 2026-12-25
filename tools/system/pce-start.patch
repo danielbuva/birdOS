@@ -1,0 +1,34 @@
+Sum the game up with the processor's own CRC instruction.
+
+The core looks at the CRC for one game, "Order of the Griffon", and made it at every start,
+a byte at a time through a table. The Cortex-A53 takes 8 bytes with one instruction.
+
+--- a/libretro-common/encodings/encoding_crc32.c
++++ b/libretro-common/encodings/encoding_crc32.c
+@@ -24,6 +24,10 @@
+ #include <stddef.h>
+ #include <encodings/crc32.h>
+ #include <stdlib.h>
++#ifdef __ARM_FEATURE_CRC32
++#include <arm_acle.h>
++#include <string.h>
++#endif
+ 
+ static const uint32_t crc32_table[256] = {
+   0x00000000L, 0x77073096L, 0xee0e612cL, 0x990951baL, 0x076dc419L,
+@@ -84,6 +88,15 @@
+ {
+    crc = crc ^ 0xffffffff;
+ 
++#ifdef __ARM_FEATURE_CRC32
++   for (; len >= 8; len -= 8, buf += 8)
++   {
++      uint64_t v;
++      memcpy(&v, buf, 8);
++      crc = __crc32d(crc, v);
++   }
++#endif
++
+    while (len--)
+       crc = crc32_table[(crc ^ (*buf++)) & 0xff] ^ (crc >> 8);
+ 

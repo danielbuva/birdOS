@@ -3,7 +3,7 @@ id	files
 number	1
 version	1.0
 name	Files
-about	Copy, move, rename, delete, and sort downloads
+about	Copy, move, rename and delete files on the card
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/files

@@ -3,6 +3,7 @@
 
   bluetooth_guest.py check   exercise a classic HID controller
   bluetooth_guest.py le [0|4000|silent]  run all or one HID report map case
+  bluetooth_guest.py link    two adapters: Play > Together's Bluetooth link
 
 The guest is Ubuntu 25.04 with BlueZ 5.79, the version SYSTEM builds, and the
 adapter and pad come from BlueZ's own emulator (check-bluetooth-pad.c). It says
@@ -95,6 +96,9 @@ def compose(root):
              "-o", check / "bird-bluetooth", SYSTEM / "bird-bluetooth.c",
              "-L", libs, "-Wl,--allow-shlib-undefined", "-ldbus-1")
     emulator(bluez(), check / "check-bluetooth-pad", SYSTEM / "check-bluetooth-pad.c")
+    emulator(bluez(), check / "check-bluetooth-air", SYSTEM / "check-bluetooth-air.c")
+    for name in ("bird-linkd", "bird-linkprobe"):
+        guest.cc("-static", "-o", check / name, SYSTEM / f"{name}.c")
     shutil.copy(SYSTEM / "check-bluetooth.sh", check)
     image.unlink(missing_ok=True)
     guest.run("mke2fs", "-q", "-t", "ext4", "-d", tree, "-E", "root_owner=0:0", image, "700M",
@@ -106,11 +110,11 @@ def compose(root):
 def main():
     argv = sys.argv[1:]
     responses = ("0", "4000", "silent")
-    if argv not in (["check"], ["le"], *(["le", r] for r in responses)):
+    if argv not in (["check"], ["link"], ["le"], *(["le", r] for r in responses)):
         raise SystemExit(__doc__)
     image, check = compose(guest.fetch())
-    if argv[0] == "check":
-        out = guest.boot(image, check, "check")
+    if argv[0] in ("check", "link"):
+        out = guest.boot(image, check, argv[0])
         print(out)
         raise SystemExit("PASS bluetooth" not in out)
     results = []

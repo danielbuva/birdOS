@@ -1,0 +1,150 @@
+Find a cached texture by its sum instead of walking through all of them.
+
+glN64 keeps up to 8 MB of textures in one list. A texture that isn't in it was compared with
+every one of them, and 8 MB hold 16,000 of 16x16 points, each somewhere else in memory. So a
+game slowed down the longer it ran, and the more small textures it made: 600 pictures with
+60 new ones each took 16.5 s on x86 and take 1.35 s, with the same pictures. The list by age
+stays, it says what goes first. Beside it there are 1024 short lists by sum, which every
+comparison began with anyway.
+
+Upstream's master of 2026-12-23 walks the list too.
+
+diff --git a/gles2n64/src/Textures.c b/gles2n64/src/Textures.c
+index 8551e7b..8b86238 100644
+--- a/gles2n64/src/Textures.c
++++ b/gles2n64/src/Textures.c
+@@ -408,6 +408,7 @@ void TextureCache_Init(void)
+    cache.current[1] = NULL;
+    cache.top = NULL;
+    cache.bottom = NULL;
++   memset(cache.bySum, 0, sizeof(cache.bySum));
+    cache.numCached = 0;
+    cache.cachedBytes = 0;
+ 
+@@ -493,6 +494,28 @@ bool TextureCache_Verify(void)
+    return true;
+ }
+ 
++/* Found by the sum of what it shows. 8 MB hold up to 16,000 small textures, and
++ * the walk through all of them for each new one was most of a frame. */
++static void TextureCache_List( CachedTexture *texture, uint32_t crc )
++{
++   CachedTexture **first = &cache.bySum[crc & (TEXTURECACHE_LISTS - 1)];
++
++   texture->crc = crc;
++   texture->next = *first;
++   *first = texture;
++}
++
++/* Of the dummy and a frame buffer's texture there is nothing to take out. */
++static void TextureCache_Unlist( CachedTexture *texture )
++{
++   CachedTexture **at = &cache.bySum[texture->crc & (TEXTURECACHE_LISTS - 1)];
++
++   while (*at && *at != texture)
++      at = &(*at)->next;
++   if (*at)
++      *at = texture->next;
++}
++
+ void TextureCache_RemoveBottom(void)
+ {
+    CachedTexture *newBottom = cache.bottom->higher;
+@@ -503,6 +526,8 @@ void TextureCache_RemoveBottom(void)
+    if (cache.bottom == cache.top)
+       cache.top = NULL;
+ 
++   TextureCache_Unlist( cache.bottom );
++
+    free( cache.bottom );
+ 
+    cache.bottom = newBottom;
+@@ -542,6 +567,7 @@ void TextureCache_Remove( CachedTexture *texture )
+ 
+    glDeleteTextures( 1, &texture->glName );
+    cache.cachedBytes -= texture->textureBytes;
++   TextureCache_Unlist( texture );
+    free( texture );
+ 
+    cache.numCached--;
+@@ -1179,7 +1205,7 @@ void _updateBackground(void)
+       return;
+    }
+ 
+-   current = (CachedTexture*)cache.top;
++   current = cache.bySum[crc & (TEXTURECACHE_LISTS - 1)];
+    while (current)
+    {
+       if (_background_compare(current, crc))
+@@ -1190,7 +1216,7 @@ void _updateBackground(void)
+          cache.hits++;
+          return;
+       }
+-      current = current->lower;
++      current = current->next;
+    }
+    cache.misses++;
+ 
+@@ -1201,7 +1227,7 @@ void _updateBackground(void)
+    glBindTexture( GL_TEXTURE_2D, pCurrent->glName );
+ 
+    pCurrent->address = gSP.bgImage.address;
+-   pCurrent->crc = crc;
++   TextureCache_List( pCurrent, crc );
+ 
+    pCurrent->format = gSP.bgImage.format;
+    pCurrent->size = gSP.bgImage.size;
+@@ -1333,7 +1359,7 @@ void TextureCache_Update( uint32_t _t )
+       return;
+    }
+ 
+-   current = cache.top;
++   current = cache.bySum[crc & (TEXTURECACHE_LISTS - 1)];
+    while (current)
+    {
+       if (_texture_compare(_t, current, crc, params.width, params.height, params.clampWidth, params.clampHeight))
+@@ -1343,7 +1369,7 @@ void TextureCache_Update( uint32_t _t )
+          cache.hits++;
+          return;
+       }
+-      current = current->lower;
++      current = current->next;
+    }
+    cache.misses++;
+ 
+@@ -1355,7 +1381,7 @@ void TextureCache_Update( uint32_t _t )
+ 
+    pCurrent->address = gDP.textureImage.address;
+ 
+-   pCurrent->crc = crc;
++   TextureCache_List( pCurrent, crc );
+ 
+    pCurrent->format = gSP.textureTile[_t]->format;
+    pCurrent->size   = gSP.textureTile[_t]->size;
+diff --git a/gles2n64/src/Textures.h b/gles2n64/src/Textures.h
+index 03b9efe..9c8466a 100644
+--- a/gles2n64/src/Textures.h
++++ b/gles2n64/src/Textures.h
+@@ -37,12 +37,14 @@ typedef struct CachedTexture
+    uint32_t     textureBytes;
+ 
+    struct CachedTexture   *lower, *higher;
++   struct CachedTexture   *next;         // another with a sum of the same TEXTURECACHE_LISTS
+    uint32_t     lastDList;
+    uint8_t      max_level;
+    uint8_t		frameBufferTexture;
+ } CachedTexture;
+ 
+ #define TEXTURECACHE_MAX (8 * 1024 * 1024)
++#define TEXTURECACHE_LISTS 1024 /* a power of two */
+ #define TEXTUREBUFFER_SIZE (512 * 1024)
+ 
+ typedef struct TextureCache
+@@ -50,6 +52,7 @@ typedef struct TextureCache
+     CachedTexture   *current[2];
+     CachedTexture   *bottom, *top;
+     CachedTexture   *dummy;
++    CachedTexture   *bySum[TEXTURECACHE_LISTS];
+ 
+     uint32_t             cachedBytes;
+     uint32_t             numCached;

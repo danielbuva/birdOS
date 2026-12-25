@@ -1,0 +1,33 @@
+--- a/backends/platform/libretro/src/libretro-core.cpp
++++ b/backends/platform/libretro/src/libretro-core.cpp
+@@ -1182,24 +1182,18 @@
+ 				return false;
+ 			}
+ 
+-			// Load the file data.
+-			if (filestream_gets(gamefile, target_id, sizeof(target_id)) == NULL) {
+-				filestream_close(gamefile);
+-				retro_log_cb(RETRO_LOG_ERROR, "[scummvm] Failed to load contents of game file '%s'.\n", game->path);
+-				return false;
+-			}
++			// Load the file data. birdOS: an empty file is what the card's index leaves
++			// in a game folder that has none, so it asks ScummVM what the game is.
++			if (filestream_gets(gamefile, target_id, sizeof(target_id)) == NULL)
++				target_id[0] = 0;
+ 			filestream_close(gamefile);
+ 
+ 			Common::String tmp = target_id;
+ 			tmp.trim();
+ 			strcpy(target_id, tmp.c_str());
+ 
+-			if (strlen(target_id) == 0) {
+-				retro_log_cb(RETRO_LOG_ERROR, "[scummvm] Game file '%s' does not contain any target id.\n", game->path);
+-				return false;
+-			}
+-
+-			test_game_status = LIBRETRO_G_SYSTEM->testGame(target_id, false);
++			test_game_status = strlen(target_id) ? LIBRETRO_G_SYSTEM->testGame(target_id, false)
++			                                     : LIBRETRO_G_SYSTEM->testGame(parent_dir.getPath().toString().c_str(), true);
+ 		} else {
+ 			if (detect_target.isDirectory()) {
+ 				parent_dir = detect_target;

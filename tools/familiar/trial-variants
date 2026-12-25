@@ -1,0 +1,2 @@
+# The bar under the pictures slides to its new place instead of jumping.
+slide -DFAMILIAR_SLIDE_MS=100U

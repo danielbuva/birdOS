@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""The battery history app: what it counts from the journals, and its pages."""
+import os
+import pathlib
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "apps/kit"))
+sys.dont_write_bytecode = True
+from try_app import App  # noqa: E402
+
+if sys.platform != "linux":
+    print("SKIP: the app kit needs Linux")
+    sys.exit(77)
+CC = os.environ.get("CC", "cc")
+SHOTS = os.environ.get("SHOTS")
+T = 1760000000
+BOOT = "0a1b2c3d"
+
+
+def mark(kind, up, percent, state="d"):
+    return f"\n{kind} {BOOT} {up} {T + up} {percent} {state}\n"
+
+
+class Battery(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.folder = tempfile.TemporaryDirectory(prefix="bird-battery-")
+        cls.app = pathlib.Path(cls.folder.name) / "battery"
+        subprocess.run([CC, "-std=gnu11", "-g", "-O1", "-Wall", "-Wextra", "-Werror", "-o", cls.app,
+                        ROOT / "apps/battery/battery.c", ROOT / "apps/kit/bird-kit.c",
+                        ROOT / "apps/kit/qrcodegen.c"], check=True)
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.folder.cleanup()
+
+    def setUp(self):
+        top = tempfile.TemporaryDirectory(prefix="bird-state-")
+        self.addCleanup(top.cleanup)
+        self.top = pathlib.Path(top.name)
+        (self.top / "capacity").write_text("60\n")
+        (self.top / "status").write_text("Discharging\n")
+        self.env = {"BIRD_BATTERY_STATE": str(self.top), "BIRD_BATTERY_SYS": str(self.top),
+                    "BIRD_BATTERY_EPOCH": str(T + 40000), "HOME": str(self.top)}
+
+    def journals(self):
+        log, play = "", ""
+        # A charger until 1000 s, then ten minutes a percent in the menu.
+        log += mark("a", 500, 90, "c") + mark("a", 1000, 90)
+        for i in range(1, 11):
+            log += mark("a", 1000 + 600 * i, 90 - i)
+        # A game: five minutes a percent for twelve percent.
+        play += f"\ng {BOOT} 7000 {T + 7000} /storage/roms/PS/Long Game (USA).chd\n"
+        for i in range(1, 13):
+            log += mark("a", 7000 + 300 * i, 80 - i)
+        play += f"\ne {BOOT} 10700 {T + 10700} 0\n"
+        # Eight hours asleep for two percent, then a step too long to be real.
+        log += mark("s", 10800, 68) + mark("w", 39600, 66) + mark("a", 39900, 65)
+        log += f"\na {BOOT} 45000 {T + 45000} 60 d\n" + "a torn li"
+        (self.top / "battery-log").write_text(log)
+        (self.top / "play-log").write_text(play)
+
+    def report(self):
+        out = subprocess.run([self.app, "report"], env={**os.environ, **self.env}, check=True,
+                             capture_output=True, text=True).stdout
+        return [line.split("\t") for line in out.splitlines()]
+
+    def test_counts(self):
+        self.journals()
+        rows = {r[0]: r[1:] for r in self.report()}
+        self.assertEqual(rows["percent"], ["60", "battery"])
+        # The game's twelve steps, and the 200 s up to its end without one.
+        self.assertEqual(rows["games"], ["3800", "12"])
+        # Ten steps of ten minutes, and five minutes after the sleep.
+        self.assertEqual(rows["menu"], ["6300", "11"])
+        self.assertEqual(rows["asleep"], ["28800", "2"])
+        self.assertEqual(rows["title"], ["3800", "12", "/storage/roms/PS/Long Game (USA).chd"])
+
+    def test_no_journal(self):
+        rows = {r[0]: r[1:] for r in self.report()}
+        self.assertEqual(rows["games"], ["0", "0"])
+
+    def test_a_long_journal_loses_its_older_half(self):
+        log = self.top / "battery-log"
+        log.write_text("".join(mark("a", i, 50) for i in range(1, 12000)))
+        before = log.stat().st_size
+        self.assertGreater(before, 256 * 1024)
+        self.report()
+        self.assertLess(log.stat().st_size, 132 * 1024)
+        self.assertIn(f" {11999} ", log.read_text()[-60:])
+        self.assertTrue(log.read_text().startswith("\n"))
+
+    def test_pages(self):
+        self.journals()
+        app = App([str(self.app)], env=self.env)
+        time.sleep(0.4)
+        pictures = []
+        for name in ("now", "day", "games"):
+            pictures.append(app.pixels())
+            if SHOTS:
+                app.shot(f"{SHOTS}/battery-{name}.png")
+            app.press("r1", settle=0.2)
+        app.press("b")
+        self.assertEqual(app.process.wait(5), 0)
+        self.assertEqual(len(set(pictures)), 3)
+
+
+if __name__ == "__main__":
+    unittest.main()

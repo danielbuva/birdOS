@@ -26,7 +26,7 @@ two-tree fixture margins.
 | Signed Layout A update, exact base and approved loader/kernel/DTB/SYSTEM combination | Stage new boot and runtime trees; switch the selector last. Never write the raw prefix or partition map. | Before accept, explicitly revert to the verified previous trees. After retirement, repair needs the exact retained signed inventory and bytes; this is not automatic fallback. |
 | Any loader that is not [supported](ONE_BUILD_UPDATE.md#supported-loaders) | Refused before anything is written. | Write the supported loader in a card reader, then update. |
 | Same supported STORAGE and pack epochs | Keep the existing ext4 image and user DATA, including saves and settings. A rebuilt core keeps its [save folder](DATA_V1.md#managed-core-ownership). | Keep edits made under either release; never restore a STORAGE snapshot as part of OS rollback. Provider save import requires explicit compatibility and copies, not an implicit merge. |
-| Add-on plan, same release | The browser exports missing advertised packs and merged `BIRD/bird-config.json`. The export describes intent, not signed installed state or proof of live pack bytes. | The OTA does not rewrite the plan. Keep it byte-for-byte through update, reversion, and repair. Accepted signed selection remains authoritative. Do not reuse an old plan as proof of compatibility on a newer release. |
+| Add-on plan, same release | Older cards may hold a `BIRD/bird-config.json` from the page before 2026-12-25. It describes intent, not signed installed state or proof of live pack bytes. | The OTA does not rewrite the plan. Keep it byte-for-byte through update, reversion, and repair. Accepted signed selection remains authoritative. Do not reuse an old plan as proof of compatibility on a newer release. |
 | Unknown STORAGE schema, pack epoch, loader, geometry, or base | Refuse unknown combinations before writing. The maintenance path cannot repartition, install another loader or reseed `/storage`. | Stop and keep the original. A future epoch migration needs a separate copy, free-space and rollback proof, and review before activation. |
 | Missing or damaged selector | No guessed fallback, raw-sector repair, or write on an ambiguous base. | Recover with Linux and the exact verified inventory if on-device maintenance cannot boot; see [external repair](#external-selector-repair). |
 
@@ -35,8 +35,7 @@ signed fixtures, interruption/retry, and user edits on both sides of
 reversion. The preservation test reads a disposable ext4 profile if
 e2fsprogs is available and checks that a changed card export survives.
 Host and guest results do not establish physical SD durability. See the
-[pack release handoff](PACK_RELEASE_HANDOFF.md) and
-[configurator add-on handoff](ADD_TO_CARD_HANDOFF.md) for separate host gates.
+[pack release handoff](PACK_RELEASE_HANDOFF.md) for separate host gates.
 
 **Proposed.** Preserve a no-reflash path for supported migrations by
 validating a detached copy and keeping both readers compatible over the

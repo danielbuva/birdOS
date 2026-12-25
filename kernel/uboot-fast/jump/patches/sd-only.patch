@@ -1,0 +1,39 @@
+SPDX-License-Identifier: GPL-2.0+
+Leave eMMC out of the first stage. The handheld has two SD slots and no eMMC,
+so the compiler may drop what only an eMMC would reach: about 1.7 KB. An SD
+card sees the same commands. A slot that answers no SD command fails without
+being asked whether it is an eMMC.
+
+--- a/include/mmc.h
++++ b/include/mmc.h
+@@ -74,8 +74,8 @@
+ 
+ #define SD_DATA_4BIT	0x00040000
+ 
+-#define IS_SD(x)	((x)->version & SD_VERSION_SD)
+-#define IS_MMC(x)	((x)->version & MMC_VERSION_MMC)
++#define IS_SD(x)	1	/* birdOS: this handheld has no eMMC */
++#define IS_MMC(x)	0
+ 
+ #define CID_MANFID_MICRON       0x13
+ #define CID_MANFID_SAMSUNG      0x15
+--- a/drivers/mmc/mmc.c
++++ b/drivers/mmc/mmc.c
+@@ -3130,7 +3130,7 @@
+ 	}
+ 
+ 	/* If the command timed out, we check for an MMC card */
+-	if (err == -ETIMEDOUT) {
++	if (err == -ETIMEDOUT && !IS_SD(mmc)) {
+ 		err = mmc_send_op_cond(mmc);
+ 
+ 		if (err) {
+@@ -3208,7 +3208,7 @@
+ 	int err = 0;
+ 
+ 	mmc->init_in_progress = 0;
+-	if (mmc->op_cond_pending)
++	if (!IS_SD(mmc) && mmc->op_cond_pending)
+ 		err = mmc_complete_op_cond(mmc);
+ 
+ 	if (!err)

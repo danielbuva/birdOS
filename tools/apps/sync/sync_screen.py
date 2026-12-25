@@ -20,10 +20,13 @@ import subprocess
 import time
 from urllib.parse import urlsplit
 
-DATA = Path("/storage/bird-data")
+# The card itself, not /storage/bird-data: while someone else plays, that shows their
+# saves (docs/PLAYERS.md), and the account here is the first person's.
+DATA = Path("/run/bird-data")
 # A split build has the first, every build the second.
 ROUTES = (Path("/flash/bird/core-routes.tsv"), Path("/flash/bird/run-content.sh"))
 RUN = Path("/run/bird")
+SHARED = Path("/storage/.config/bird-sync")     # one journal for all of these apps
 PHONE = "/usr/bin/bird-phone"
 PATIENCE = 10                   # seconds a server may take to be reachable after Wi-Fi
 SAVING = 30                     # seconds a finished game may still be writing
@@ -323,13 +326,38 @@ class App:
         return dict(line.split("\t", 1) for line in got.stdout.splitlines() if "\t" in line)
 
     # -- the card
-    def card(self):
+    def people(self):
+        """Whose saves this way takes along. [None]: the first person's, where
+        they always were."""
+        return [None]
+
+    def cards(self):
+        return [self.card(person) for person in self.people()]
+
+    def finish(self, note=None):
+        """End what a stop or a power cut left half done."""
+        for card in self.cards():
+            card.finish()
+
+    def unfinished(self):
+        """Say once what a run, maybe one after a game or another app's, moved aside."""
+        for path in [SHARED/"unfinished.json", *SHARED.glob("players/*/unfinished.json")]:
+            if not path.exists():
+                continue
+            from sync_engine import read_state
+            if places := read_state(path, []):
+                self.screen.message("A SAVE WAS NOT FINISHED", "The power went out while it was replaced, and a game may miss its "
+                                    f"save now. What was there is on the card, in {Path(places[-1]).parent}.")
+                path.unlink()
+
+    def card(self, person=None):
         import import_os_saves as ios
-        from sync_engine import Card
+        from sync_engine import Card, other_cores
         if not (DATA/"Bird/state/saves-p2").exists():
             raise Trouble("birdOS is still bringing over saves from an older version. Try again in a minute.")
         routes = ios.read_routes(next(p for p in ROUTES if p.exists()))
-        return Card(DATA, routes, ios.load_index(), self.home, RUN, self.own)
+        return Card(DATA, routes, ios.load_index(), self.home, RUN, self.own, person=person, more=other_cores(ROUTES[-1]),
+                    shared=SHARED)
 
     def store(self):
         raise NotImplementedError
@@ -362,6 +390,7 @@ class App:
 
     # -- one run
     def sync(self, titles=None):
+        from sync_engine import Result
         self.titles = titles
         self.settled()
         self.online()
@@ -370,13 +399,16 @@ class App:
             def told(action, n=0, all=0, name=""):
                 note(f"{self.WORDS[action]} {name}" if n else "Comparing", max(0, n - 1), all)
             self.before(note)
-            sync = self.sync_of(self.card())
-            result = sync.run(titles, told)
-            for item in result.asked[:20]:      # one short question each
-                try:
-                    sync.store.describe(item)
-                except (OSError, ValueError):
-                    pass
+            result = Result()
+            for card in self.cards():
+                sync = self.sync_of(card)
+                part = sync.run(titles, told)
+                for item in part.asked[:20]:    # one short question each
+                    try:
+                        sync.store.describe(item)
+                    except (OSError, ValueError):
+                        pass
+                result.add(part)
             result.note = self.after(note) or ""
             return result
         try:
@@ -384,7 +416,7 @@ class App:
         except Stopped:
             # Ending it is safe at any point. Tidy up now, so a game started
             # next finds one save and not half a change.
-            self.work(lambda note: self.card().finish())
+            self.work(self.finish)
             raise
         self.remember(last=int(time.time()), waiting=len(result.asked))
         if result.asked:
@@ -424,6 +456,8 @@ class App:
 
     # -- two saves, one place
     def conflicts(self, result):
+        def key(item):
+            return item.person, item.title, item.suffix
         waiting, at = result.asked, 0
         while waiting:
             rows = [(i.said, i.system) for i in waiting]
@@ -444,16 +478,18 @@ class App:
 
             def job(note):
                 self.before(note)
-                sync, done = self.sync_of(self.card()), []
+                syncs, done = {}, []
                 for n, item in enumerate(chosen, 1):
                     note(item.said, n, len(chosen))
                     try:
                         if mine and not item.here:
                             continue            # nothing here to keep
-                        sync.answer(item, mine)
-                        done.append((item.title, ""))
+                        if item.person not in syncs:
+                            syncs[item.person] = self.sync_of(self.card(item.person))
+                        syncs[item.person].answer(item, mine)
+                        done.append((key(item), ""))
                     except Exception as error:
-                        done.append((item.title, explain(error)))
+                        done.append((key(item), explain(error)))
                         if isinstance(error, OSError):
                             break
                 self.after(note)
@@ -463,12 +499,12 @@ class App:
             try:
                 done = dict(self.work(job))
             except Stopped:
-                self.work(lambda note: self.card().finish())
+                self.work(self.finish)
                 return
             for item in chosen:
-                if done.get(item.title) == "":
+                if done.get(key(item)) == "":
                     (result.sent if mine else result.fetched).append(item)
-            waiting[:] = [i for i in waiting if done.get(i.title) != ""]
+            waiting[:] = [i for i in waiting if done.get(key(i)) != ""]
             self.remember(waiting=len(waiting))
             trouble = [text for text in done.values() if text]
             if trouble:
@@ -489,9 +525,25 @@ class App:
     # -- what was replaced
     def older(self):
         """Every save a sync replaced can come back."""
+        people, at = self.work(lambda note: self.people()), 0
+        while (person := self.whose(people, at)) is not None:
+            self.older_of(*person)
+            if len(people) == 1:
+                return
+            at = people.index(*person)
+
+    def whose(self, people, at=0):
+        """(the person picked,), or None for back. No question for one."""
+        if len(people) == 1:
+            return (people[0],)
+        got = self.screen.list("WHOSE SAVES?", [(p.name, "") for p in people], at, "A OPEN   B BACK")
+        return (people[got[1]],) if got and got[0] == "row" else None
+
+    def older_of(self, person):
+        from sync_engine import Card, which
         at = 0
         while True:
-            names = self.work(lambda note: {t: card.called(t) for card in [self.card()] for t in card.kept_titles()})
+            names = self.work(lambda note: {t: card.called(t) for card in [self.card(person)] for t in card.kept_titles()})
             titles = list(names)
             if not titles:
                 self.screen.message("OLDER SAVES", "Nothing was replaced yet. When a sync replaces a save, the old one waits here.")
@@ -501,24 +553,27 @@ class App:
             if got is None:
                 return
             at, title = got[1], titles[got[1]]
-            copies = self.work(lambda note: self.card().copies(title))
-            got = self.screen.list(names[title], [(day(when), "FROM HERE" if who == "here" else "FROM " + self.SERVER)
-                                                      for _, when, who in copies], 0, "A USE THIS ONE   B BACK")
+            copies = self.work(lambda note: self.card(person).copies(title))
+            # Each goes back to the emulator that wrote it. The usual one isn't named.
+            wrote = [which(Card.kept_suffix(name)) for name, _, _ in copies]
+            got = self.screen.list(names[title], [(day(when), ("FROM HERE" if who == "here" else "FROM " + self.SERVER)
+                                                   + (f", {core.upper()}" if core else ""))
+                                                  for (_, when, who), core in zip(copies, wrote)], 0, "A USE THIS ONE   B BACK")
             if got is None or got[0] != "row":
                 continue
-            name = copies[got[1]][0]
-            if self.screen.confirm(names[title], f"Go back to the save of {day(copies[got[1]][1])}? "
+            name, core = copies[got[1]][0], wrote[got[1]]
+            if self.screen.confirm(names[title], f"Go back to the save of {day(copies[got[1]][1])}{core and f' ({core})'}? "
                                    "The one you have now is kept here too.", "GO BACK TO IT", "NO"):
                 self.settled()
-                self.work(lambda note: self.card().restore(title, name))
+                self.work(lambda note: self.card(person).restore(title, name))
                 self.screen.message(names[title], "Done. The next sync sends it on.")
 
     def worth(self, card, title):
         """Did the game that just ended change its save?"""
-        from sync_engine import agreed, suffixes
+        from sync_engine import agreed
         if title.split("/")[0] in self.LEAVES:
             return False
-        items = [card.look(card.item(t, suffix)) for t in card.entries(title) for suffix in suffixes(title.split("/")[0])]
+        items = [card.look(card.item(t, suffix)) for t in card.entries(title) for suffix in card.slots(t)]
         return any(i.here and i.here != agreed(self.records(), i) for i in items)
 
     # -- the app
@@ -600,6 +655,7 @@ class App:
         at = 0
         while True:
             try:
+                self.unfinished()
                 if not self.state.get("token"):
                     if not self.sign_in():
                         return
@@ -668,7 +724,8 @@ def in_background(app, title=None):
     running = app(None, home)
     if not (running.state.get("token") and running.state.get("after") and (title is None or title.startswith(prefix))):
         return 0
-    from sync_engine import playing
+    from import_os_saves import plain_title
+    from sync_engine import Result, playing
     with open(home/"lock", "w") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -683,14 +740,17 @@ def in_background(app, title=None):
             card = running.card()
             card.finish()
             if title:
-                title = title.removeprefix(prefix)
+                title = plain_title(title.removeprefix(prefix))
                 if title.split("/")[0] not in card.routes or not running.worth(card, title):
                     return 0        # Wi-Fi stays off when nothing changed
             running.titles = [title] if title else None
             try:
                 if running.join():
                     running.before(lambda *a: None)
-                    result = running.sync_of(card).run(running.titles)
+                    result = Result()
+                    # Somebody else may be playing by now, so it is looked for with everyone.
+                    for each in running.cards():
+                        result.add(running.sync_of(each).run(running.titles))
                     running.after(lambda *a: None)
                     if title is None:
                         running.remember(last=int(time.time()), waiting=len(result.asked))

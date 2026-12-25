@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 #ifndef __BIRD_PANEL_HOOK_H
 #define __BIRD_PANEL_HOOK_H
+#include <stdbool.h>
 
 /* birdOS: see board/sunxi/bird-panel-hook.c. U-Boot proper only. */
 #if defined(CONFIG_ARCH_SUNXI) && !defined(CONFIG_XPL_BUILD)

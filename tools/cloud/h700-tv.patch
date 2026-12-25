@@ -1,0 +1,150 @@
+QEMU 8.2.2, after h700-qemu.patch: a TV on the emulated RG34XX-SP's HDMI plug,
+for check-tv.py. The guest plugs it itself. It has the plug and data lines of
+dw-hdmi, the TV's timing controller and, for comparing two kernels, a record of
+every write to the display. Sound registers only remember what they are told.
+--- a/hw/arm/h700.c
++++ b/hw/arm/h700.c
+@@ -213,6 +213,102 @@
+     timer_mod(tcon_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + 16666667);
+ }
+ 
++/*
++ * A TV on the HDMI plug, for check-tv.py. The guest itself plugs it: a write to
++ * 0x1fffffc, where the chip has nothing, says 0 no cable, 1 a TV, 2 a TV in
++ * standby, which holds the plug line up but does not answer, 3 a TV that only
++ * lets go of the plug line. Enough of dw-hdmi's plug, data line and PHY, and
++ * the TV's timing controller. That one blanks 50 times a second on purpose:
++ * a picture's pace then tells which controller it follows.
++ */
++#define TV_PLUG 0x1fffffc
++#define TV_GCTL 0x6515000
++#define TV_GINT0 0x6515004
++#define TV_SPI 66
++#define HDMI 0x6000000
++#define HB(r) ((uint8_t *)&REG(HDMI))[r]
++static QEMUTimer *tv_timer;
++static uint8_t tv_edid[256];
++
++static void tv_irq(void)
++{
++    uint32_t w = REG(TV_GINT0);
++    qemu_set_irq(spi_in[TV_SPI], ((w >> 31 & w >> 15) | (w >> 30 & w >> 14)) & 1);
++}
++static void tv_tick(void *o)
++{
++    if (REG(TV_GCTL) >> 31) REG(TV_GINT0) |= (REG(TV_GINT0) >> 16) & (3u << 14);
++    tv_irq();
++    timer_mod(tv_timer, qemu_clock_get_ns(QEMU_CLOCK_VIRTUAL) + 20000000);
++}
++static void hdmi_irq(void)
++{
++    bool on = (HB(0x104) & ~HB(0x184)) || (HB(0x105) & ~HB(0x185));
++    qemu_set_irq(spi_in[63], on && !(HB(0x1ff) & 3));
++}
++/* A plug line at the level its polarity asks for sets its flag. */
++static void hdmi_lines(uint8_t changed)
++{
++    uint8_t set = changed & ~(HB(0x3004) ^ HB(0x3007)) & ~HB(0x3006);
++
++    HB(0x104) |= (set & 0xf0) >> 2 | (set & 2) >> 1;    /* the flags are packed tighter */
++    hdmi_irq();
++}
++static void tv_plugged(unsigned how)
++{
++    uint8_t is = how == 0 ? 0 : how == 3 ? 0xf0 : 0xf2, was = HB(0x3004);
++
++    HB(0x3004) = is | (was & 1);
++    hdmi_lines((is ^ was) & 0xf2);
++}
++static void hdmi_write(unsigned r, uint8_t v, uint8_t old)
++{
++    static uint8_t address;
++
++    switch (r) {
++    case 0x104: case 0x105: case 0x108: HB(r) = old & ~v; break;
++    case 0x3000: HB(0x3004) = (HB(0x3004) & ~1) | (v >> 3 & 1); break;  /* powered, locked */
++    case 0x3004: HB(r) = old; break;
++    case 0x3006: case 0x3007: hdmi_lines(0xf2); break;
++    case 0x3026: HB(0x108) |= 2; break;
++    case 0x7e04:
++        address = HB(0x7e01);
++        if (REG(TV_PLUG) == 1 && HB(0x7e00) == 0x50 && v & 3) {
++            HB(0x7e03) = tv_edid[address];
++            HB(0x105) |= 2;
++        } else HB(0x105) |= 1;
++        break;
++    }
++    hdmi_irq();
++}
++static void tv_start(void)
++{
++    const char *name = getenv("H700_TV_EDID");
++    FILE *f = name ? fopen(name, "rb") : NULL;
++
++    if (f) { if (!fread(tv_edid, 1, sizeof tv_edid, f)) error_report("empty EDID"); fclose(f); }
++    tv_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, tv_tick, NULL);
++    tv_tick(NULL);
++}
++
++/*
++ * H700_DISPLAY=FILE: every write to the display engine, the timing controllers
++ * and the display's clocks. Two kernels can be compared by what they tell them.
++ */
++static void display_log(uint64_t a, uint32_t v)
++{
++    static FILE *log;
++    static bool open;
++
++    if (!open) { const char *name = getenv("H700_DISPLAY"); open = true; if (name) log = fopen(name, "w"); }
++    if (log && ((a < 0x1400000 && a != TV_PLUG) || (a >= 0x6500000 && a < 0x6520000) ||
++                (a >= 0x3001040 && a < 0x3001058) || (a >= 0x3001600 && a < 0x3001610) ||
++                (a >= 0x3001b00 && a < 0x3001c00))) {
++        fprintf(log, "%07x %08x\n", (unsigned)a, v);
++        fflush(log);
++    }
++}
++
+ static uint64_t rd(void *o, hwaddr off, unsigned size)
+ {
+     uint64_t a = RBASE + off;
+@@ -235,7 +331,7 @@
+         w = 0; break;
+     /* DW-HDMI identity */
+     case 0x6000000: w = 0x01a01a21; break;
+-    case 0x6000004: w = 0x00f300c2; break;
++    case 0x6000004: w = 0x00f300d2; break;
+     /* Mali: reset complete, everything powered */
+     case 0x1800000: w = 0x70930000; break;
+     case 0x1800004: w = 0x07100206; break;
+@@ -336,6 +432,14 @@
+     uint64_t a = RBASE + off;
+     uint32_t *w = &regs[off >> 2];
+ 
++    display_log(a, v);
++    if (a >= HDMI && a < HDMI + 0x10000 && size == 1) {
++        uint8_t old = HB(a - HDMI);
++        HB(a - HDMI) = v;
++        hdmi_write(a - HDMI, v, old);
++        return;
++    }
++
+     if (size == 4) {
+         if (a == 0x5070038) {               /* GPADC data irq status, W1C */
+             *w &= ~v;
+@@ -348,6 +452,8 @@
+         if (a >= 0x30090b0 && a <= 0x30090b8) wdt_write(a);
+         if (a >= PI_CFG && a <= PI_DAT) pan_pins();
+         if (a == TCON_GINT0) tcon_irq();
++        if (a == TV_GINT0) tv_irq();
++        if (a == TV_PLUG) tv_plugged(v);
+         if (a >= CE && a <= CE + 0x10) ce_write(a, v);
+         if (a == 0x5070004 && (v & (1 << 16))) {
+             *w &= ~(1 << 16);
+@@ -439,6 +545,7 @@
+     pan_start();
+     tcon_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, tcon_tick, NULL);
+     tcon_tick(NULL);
++    tv_start();
+     memory_region_init_io(io, NULL, &reg_ops, NULL, "h700-regs", RSIZE);
+     memory_region_add_subregion_overlap(sys, RBASE, io, -10);
+     adc_timer = timer_new_ns(QEMU_CLOCK_VIRTUAL, adc_done, NULL);

@@ -1,0 +1,83 @@
+# Can the split kernel's waiting rules lock up?
+
+A model of [the changed design](../../../docs/KERNEL_SPLIT.md#the-changed-design), checked over every
+order of events with [Blood](https://github.com/anomalyco/blood)'s `pkg/verify`. **A side check: no
+birdOS build or test depends on it, and nothing in Blood ships.** It checks the design, not C code.
+
+## Result, 2026-12-24 (host)
+
+**No lock-up in the waiting rules.** Every reachable state of up to 4 CPUs with 2 blocks of late code,
+and of 2 CPUs with 3 blocks, with a Linux lock, a stop_machine-like request, a core still starting, a
+panic, a card that stops and a wrong block: no CPU runs a block that isn't checked and sealed, two
+never unpack at once, and whoever waits for a block or a lock gets through or the unit restarts.
+The largest run has 11.1 million states and 66 million steps. All runs took 1.5 minutes and about 4.3 GB of memory.
+
+Controls: Codex's case is found (a waiter with interrupts off, a publisher that calls it), and so are
+five planted mistakes, among them publishing under a lock a waiter can hold.
+
+**Two gaps in the failure rules.** The page's only limit is "no arrival within 3 s, or a wrong sum".
+
+1. **A miss inside the unpacker hangs.** The CPU waits for a flag it holds, and the bytes did arrive, so
+   the 3 s limit never applies. Only the loader's 16 s watchdog ends it. Cure: the flag holds its
+   owner's number and a CPU that finds its own restarts at once. A wait for the flag should also have
+   the 3 s limit, for a holder that hangs any other way.
+2. **A card that stops while nobody waits is not noticed.** A waiter checks the time, but perhaps there
+   is none. The background steps need to check it too. Until then the 16 s watchdog is what ends it.
+
+## Version A as built
+
+[built.blood](built.blood) follows the built code ([kernel-split.patch](../../system/kernel-split.patch) at 6b2866c81, off) where it differs from the design. Up to 3 cores
+with 2 blocks and 2 cores with 3, a card that stops, a damaged piece, and a step that needs missing code (up to 531,000 states each).
+**It holds, and both gaps above are closed**: the core that finds its own flag restarts, and the thread has the 3 s limit too.
+
+- Code runs only when it is complete and right, and no restart comes without a fault.
+- **The drivers start when all packed bytes are checked, before the code is in place.** Three things have to come first, in this order, each found when left out:
+  the archive's own wait is over (it can sleep between two looks, so the call doesn't cover it), `coming` is 0, and every core has answered a call. Then nobody
+  reads the controller or stops the card any more.
+- **After the drivers one restart is left: a step that needs missing code itself.** It would hit a mounted card, and the other cores
+  run on for the watchdog's half second, so to the card it is a pulled battery (271ffc345 tries it in the emulator). Only `order.py` rules it out, by keeping all of the step in
+  front. Without that fault no restart comes after the drivers (125,000 states).
+- **The thread unpacks without the flag and with interrupts on**, so a core in missing code may bring in the same block meanwhile. That is safe
+  because of two rules, each found when left out: the thread has memory of its own, and with the flag it looks again whether the block is there
+  already. Otherwise it would write over code that runs.
+- Each run ends: with all code, the drivers and the spare stacks given back, or with a restart.
+- The other rules left out are found too: the last piece counting before controller and card say so (the card's driver then comes while the read still ends),
+  "was all of it sent" asked after reading instead of before (a restart for nothing), one try only, the message before the timer, drivers at once,
+  no limit for the thread, stacks given back without the second call.
+- **The first call has a second job:** a core that begins a restart never answers it, so nothing is mounted in the watchdog's last half second.
+
+A core that needs missing code while it waits for some restarts too, and the thread never runs on core 0. Read, not modelled: the held drivers
+register in the order of their calls, and the stacks may go only because every core is up before the thread starts. Assumed: checked bytes stay right in memory and
+unpack (`split.py` tries that), and a core that waits gets the flag within its 3 s, since whoever has it has interrupts off and does one block.
+
+## How progress is judged
+
+Blood lets a run stand still only where no action is possible, so an optional action, such as one more CPU
+running into a late page, would count as one that must come and could hide a hang. The progress pass
+therefore adds "nothing happens" to every state (`Rules.idle`). The safety pass runs without it, so that a
+state with no action still shows. All results above are with it; adding it changed none of them.
+
+## Run it
+
+Blood 0.0.21 (tag `v0.0.21`, early pre-alpha). In a container or throwaway directory, not on a handheld:
+
+```sh
+blood pkg lock
+blood test --show-output --timeout='ks.design, 4 cpus everything=600'
+```
+
+`Expect.Unsafe` and `Expect.Hangs` are runs that have to fail.
+
+## Assumed or left out
+
+- **Memory ordering, caches and TLBs.** Steps happen in program order and every CPU sees them at once.
+  [The module test](../publish/publish.c) and a handheld answer that.
+- **Time.** "Restarts" is checked, never "within 3 s". The limit is taken to pass only when the card
+  has stopped. A step's 1.3 ms is not checked.
+- Entry, the exception path, the unpacker, panic and restart are all in front. That list is taken as
+  complete, apart from the planted miss inside the unpacker.
+- Each block is published as soon as it is unpacked. One sum over the whole late part was not modelled.
+- Blocks are unpacked in order. Pages that straddle two blocks, the decoder's history, SError and FIQ,
+  DMA and the card driver are not in it.
+- "Whoever waits gets through" assumes that a lock is released, interrupts come back on, and a CPU that
+  keeps finding the flag free takes it sooner or later.

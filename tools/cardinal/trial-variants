@@ -1,0 +1,2 @@
+# Every press cuts straight to its end, no flight.
+cuts -DCMOVE_MS=0U -DCOPEN_MS=0U

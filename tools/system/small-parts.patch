@@ -1,0 +1,55 @@
+Linux 7.0.11, birdOS's own patch. SPDX-License-Identifier: GPL-2.0
+Built-in drivers, sound, network, file systems and a few other parts are built
+with -Os, except the lists below. The numbers are in docs/KERNEL_SPECIALIZATION.md,
+"Rarely run parts for size".
+--- a/scripts/Makefile.lib
++++ b/scripts/Makefile.lib
+@@ -150,10 +150,47 @@
+ part-of-module = $(if $(filter $(basename $@).o, $(real-obj-m)),y)
+ quiet_modtag = $(if $(part-of-module),[M],   )
+ 
++# birdOS: every start reads the whole Image from the card, 42 ms for each MB. Built-in
++# drivers, sound, network and file systems are built for size, except what works in every
++# frame of a game and what the start itself runs most. Of the rest of Linux only what a
++# game never calls. Modules, scheduler, memory, timers and lib/ stay as they are.
++bird-cold := drivers/% sound/% net/% fs/% io_uring/% ipc/% security/% crypto/% \
++	kernel/bpf/% kernel/cgroup/% kernel/module/% kernel/power/% block/partitions/%
++# Whole directories.
++bird-fast := drivers/gpu/drm/panfrost/% drivers/gpu/drm/scheduler/% drivers/gpu/drm/sun4i/% \
++	drivers/dma-buf/% drivers/iommu/% drivers/dma/% drivers/block/% drivers/mmc/host/% \
++	drivers/input/joystick/% drivers/clocksource/% drivers/cpuidle/% \
++	drivers/base/power/% drivers/pinctrl/sunxi/% drivers/iio/% sound/soc/sunxi/% \
++	net/unix/% fs/squashfs/% fs/exfat/% fs/ext4/% fs/jbd2/% fs/fat/% fs/overlayfs/% \
++	fs/iomap/% fs/kernfs/% fs/sysfs/%
++# The files of a directory, without its subdirectories.
++bird-fast-here := drivers/base/ drivers/of/
++# Single files.
++bird-fast-files := $(addprefix drivers/gpu/drm/,drm_ioctl drm_file drm_gem drm_gem_shmem_helper \
++	drm_prime drm_mm drm_syncobj drm_atomic drm_atomic_uapi drm_atomic_helper \
++	drm_atomic_state_helper drm_modeset_lock drm_mode_object drm_plane drm_framebuffer \
++	drm_vblank drm_vblank_work)
++bird-fast-files += $(addprefix drivers/mmc/core/,block queue core sdio_ops sdio_io sdio_irq)
++bird-fast-files += $(addprefix drivers/input/,input evdev)
++bird-fast-files += $(addprefix drivers/irqchip/,irq-gic irq-gic-common)
++bird-fast-files += $(addprefix drivers/gpio/,gpiolib gpio-mmio)
++bird-fast-files += $(addprefix drivers/cpufreq/,cpufreq freq_table)
++bird-fast-files += $(addprefix drivers/clk/,clk clk-gate)
++bird-fast-files += $(addprefix drivers/base/regmap/,regmap regmap-mmio)
++bird-fast-files += $(addprefix sound/core/,pcm_native pcm_lib pcm_dmaengine)
++bird-fast-files += $(addprefix sound/soc/,soc-pcm soc-component soc-dai)
++bird-fast-files += $(addprefix net/,socket)
++bird-fast-files += $(addprefix net/core/,sock skbuff datagram scm stream)
++bird-fast-files += $(addprefix fs/,read_write open namei dcache inode file file_table fcntl ioctl \
++	select eventpoll eventfd timerfd pipe buffer mpage stat readdir sync fs-writeback)
++bird-size = $(if $(filter $(bird-cold),$(obj)/),$(if \
++	$(filter $(bird-fast),$(obj)/)$(filter $(bird-fast-here),$(obj)/)$(filter \
++	$(bird-fast-files),$(obj)/$(target-stem)),,-Os))
++
+ modkern_cflags =                                          \
+ 	$(if $(part-of-module),                           \
+ 		$(KBUILD_CFLAGS_MODULE) $(CFLAGS_MODULE), \
+-		$(KBUILD_CFLAGS_KERNEL) $(CFLAGS_KERNEL) $(modfile_flags))
++		$(KBUILD_CFLAGS_KERNEL) $(CFLAGS_KERNEL) $(modfile_flags) $(bird-size))
+ 
+ modkern_rustflags =                                              \
+ 	$(if $(part-of-module),                                   \

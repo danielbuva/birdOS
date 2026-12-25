@@ -105,6 +105,10 @@ for dir in logind resolved sleep timesyncd; do
     ln -s "/storage/.config/$dir.conf.d" "etc/systemd/$dir.conf.d"
 done
 ln -s /storage/.config/modprobe.d etc/modprobe.d
+# By itself the resolver tells everyone on the Wi-Fi this handheld's name, on
+# two ports nothing here needs open. Looking up .local names keeps working.
+mkdir -p usr/lib/systemd/resolved.conf.d
+printf '%s\n' '[Resolve]' LLMNR=resolve MulticastDNS=resolve >usr/lib/systemd/resolved.conf.d/00-bird.conf
 ln -s ../libexec/iwd usr/lib/iwd
 ln -s ../../libexec/sftp-server usr/lib/openssh/sftp-server
 install -m644 "$vendor/network/networkmanager/config/NetworkManager.conf" etc/NetworkManager/
@@ -187,7 +191,9 @@ install -m644 "$vendor"/regdb/regulatory.db{,.p7s} "$base/firmware/"
 install -m644 "$vendor/regdb/LICENSE" "$base/firmware/LICENSE.wireless-regdb"
 for item in modules firmware; do ln -s "/run/kernel-overlays/$item" "usr/lib/$item"; done
 sed '/^USER_FIRMWARE_DIR=/r /recipe/overlay-base.sh' "$busy/scripts/kernel-overlays-setup" >usr/sbin/kernel-overlays-setup
-grep -q '^base=' usr/sbin/kernel-overlays-setup
+# On an ordinary card /init makes this script's one link itself (bird-hand-over.c),
+# without looking at the script. Other bytes here: read them, then both sides change.
+echo 'b115765a044add3a0fd707a6e6179bcdac8c963420218accb60367e2712f2d7f  usr/sbin/kernel-overlays-setup' | sha256sum -c --quiet
 chmod 755 usr/sbin/kernel-overlays-setup
 
 # Socket activation and the same root session as the fixed volume worker.
@@ -260,10 +266,11 @@ install -m644 "$vendor"/emulators/libretro/{beetle-supafaust,flycast,parallel-n6
 install -Dm644 /inputs/hiscore.dat usr/config/retroarch/savefiles/mame/hi/hiscore.dat
 mkdir -p usr/config/{gptokeyb,SDL-GameControllerDB}
 tar -xOf /inputs/hotkey.tgz --wildcards '*/configs/default.gptk' >usr/config/gptokeyb/default.gptk
+# Every SDL program reads this list at its start and uses the lines for Linux: a third of it.
 {
     cat "$vendor/apps/gamecontrollerdb/config/gamecontrollerdb.txt"
     tar -xOf /inputs/controllers.tgz --wildcards '*/gamecontrollerdb.txt'
-} >usr/config/SDL-GameControllerDB/gamecontrollerdb.txt
+} | grep -F platform:Linux >usr/config/SDL-GameControllerDB/gamecontrollerdb.txt
 install -Dm644 "$vendor/multimedia/mpv/config/input.conf" usr/config/mpv/input.conf
 cp -a --no-preserve=ownership "$vendor/rocknix/config/system" usr/config/
 install -m644 "$ra/tmpfiles.d/retroarch-userdirs.conf" usr/lib/tmpfiles.d/
@@ -296,7 +303,6 @@ for key, data in (("stock", source), ("policy", guard(source)), ("native", guard
         raise SystemExit(f"unreviewed standby input: {key}")
 PY_CHECK
 mkdir -p usr/share/libretro
-cp -a --no-preserve=ownership "$ra/sounds" usr/share/libretro/
 cp -a --no-preserve=ownership /work/apps/root/usr/. usr/
 # Scope ownership is common to every provider. Keep the client next to
 # the exact systemd ABI, outside the early launcher and selectable packs.
@@ -304,17 +310,79 @@ mkdir -p /tmp/scope
 scope_flags=()
 if [[ $2 == console-packs ]]; then scope_flags+=(-DBIRD_SPLIT); fi
 bash /recipe/content-tuples.sh /bird/run-content.sh >/tmp/scope/content-tuples.h
+bash /recipe/content-tuples.sh /bird/run-content.sh others >/tmp/scope/content-others.h
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     "${scope_flags[@]}" -I/tmp/scope -o usr/bin/bird-scope /recipe/bird-scope.c -lsystemd
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -o usr/bin/bird-gain /recipe/bird-gain.c -lpulse
+# Our own player for the light consoles (apps/player/README.md), off without its file.
+BIRD_RECIPE=/recipe sh /kit/apps/player/build.sh usr/bin/bird-play "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -O2 \
+    -s -fpie -pie -Wl,-z,relro,-z,now
+# The menu's sounds and music (docs/MENU.md). Started only when chosen.
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -fno-asynchronous-unwind-tables -fno-unwind-tables \
+    -o usr/bin/bird-chime /recipe/bird-chime.c -lpulse
 # Manage > Software > Applications (docs/APPS.md). Idle until it is opened.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-store /recipe/bird-store.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
+# One message on the panel, for run-content.sh: a game's BIOS file is missing.
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-ask /kit/apps/kit/bird-ask.c \
+    /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
+# Play > Together (docs/NETPLAY.md). Idle until its row is opened.
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-together /recipe/bird-together.c \
+    /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
+install -m755 /recipe/bird-link.sh usr/bin/bird-link
+install -m755 /recipe/emulators.py usr/bin/bird-emulators
+# The last 30 seconds of a game (docs/CLIPS.md): the recorder, which runs beside
+# a game only while the setting is on, and the saver, which a button starts.
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -O2 -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now -D_REENTRANT \
+    -isystem "$sdk/usr/include/spa-0.2" -isystem "$sdk/usr/include/pipewire-0.3" \
+    -o usr/bin/bird-clip /recipe/bird-clip.c -lpipewire-0.3
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -O2 -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -o usr/bin/bird-clip-save /recipe/bird-clip-save.c -lavformat -lavcodec -lavutil
+# The Bluetooth link's relay. bird-link starts it for one session.
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now -o usr/bin/bird-linkd /recipe/bird-linkd.c
+# Manage > Players (docs/PLAYERS.md). Runs from its row, and once behind the menu
+# when someone other than the first person plays.
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-players /recipe/bird-players.c \
+    /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
+# A game starts with another emulator than last time (docs/SAVE_CARRY.md).
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -I/kit/apps/kit -I/kit/apps/player -I/kit/launcher -I/kit/tools/phone -I/tmp/scope -o usr/bin/bird-carry /recipe/bird-carry.c \
+    /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c -lz
+# PDF, EPUB and picture guides: bird-page, a program of its own, from the MuPDF
+# source the reader stage already pins (apps/guide). The download stays out.
+# BIRD_GUIDE_PAGES=0 leaves it out, should this step fail: text guides still work.
+if [[ ${BIRD_GUIDE_PAGES:-1} = 1 && -f /inputs/providers/reader-mupdf.tar ]]; then
+    mkdir /tmp/mupdf
+    (cd /tmp/mupdf && "$host/cmake" -E tar xf /inputs/providers/reader-mupdf.tar)
+    CC="$host/aarch64-birdos-linux-gnu-gcc" bash /kit/apps/guide/page.sh usr/share/bird/guide /tmp/mupdf/mupdf-*-source
+    rm -rf /tmp/mupdf
+else
+    echo "Game guides: no bird-page in this image, text guides only" >&2
+fi
+# The menu inside a game (docs/GAME_MENU.md). It starts when Menu is tapped, with
+# the game's guide reader compiled in (apps/guide).
+menu_flags=(/kit/apps/guide/guide.c -lm)
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now -ffunction-sections -fdata-sections -Wl,--gc-sections \
+    -I/kit/apps/kit -I/kit/launcher -I/kit/tools/phone -o usr/bin/bird-game-menu /kit/apps/game-menu/game-menu.c \
+    /kit/apps/notes/notes.c /kit/apps/patches/patches.c /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c "${menu_flags[@]}"
 # The audio session, a module of the PipeWire daemon (docs/AUDIO_SESSION.md).
 # bird-init's table starts "pipewire -c bird.conf", the one audio process.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
@@ -326,14 +394,14 @@ install -m644 /recipe/bird-pipewire.conf usr/share/pipewire/bird.conf
 # The Bluetooth switch and pairing (docs/BLUETOOTH.md).
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
-    -isystem "$sdk/usr/include/dbus-1.0" -isystem "$sdk/usr/lib/dbus-1.0/include" -I/contract \
+    -isystem "$sdk/usr/include/dbus-1.0" -isystem "$sdk/usr/lib/dbus-1.0/include" -I/contract -I/kit/launcher \
     -o usr/bin/bird-bluetooth /recipe/bird-bluetooth.c -ldbus-1
+# Games from patches (docs/PATCHES.md). Here and not in bird/, which every start reads and hashes.
+install -Dm644 /kit/bird-patch.py usr/share/bird/bird-patch.py
 # Tools > Import saves (docs/DATA_V1.md). The supervisor runs it with the
 # system's python3; a card made without that choice leaves the folder out.
 install -d usr/lib/bird-import
 install -m644 /import/import_os_saves.py /import/import_screen.py /import/relocate.py usr/lib/bird-import/
-# The menu's words in other languages, read by the menu when one is chosen (docs/MENU.md).
-python3 -B /kit/generate-launcher-menu.py --languages usr/share/bird-menu
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
@@ -356,7 +424,11 @@ source /recipe/alone.sh
 alone_prepare
 # Their only library goes with them.
 install -Dm644 "$alone_musl/COPYRIGHT" usr/share/licenses/musl/COPYRIGHT
-alone -Os -o usr/bin/bird-ready /recipe/bird-ready.c
+# A game's memory in pieces of 64 KB (docs/CORTEX_A53.md#memory-in-larger-pieces). Off until
+# whole starts and full memory have been tried with it.
+large_pieces=0
+[ "$large_pieces" = 0 ] || pieces=-DBIRD_LARGE_PIECES
+alone -Os ${pieces:+"$pieces"} -o usr/bin/bird-ready /recipe/bird-ready.c
 # Wi-Fi for an app's job and the form on the phone (docs/TRANSFER.md). An idle
 # file: no app, no run.
 mkdir -p /tmp/phone
@@ -369,7 +441,12 @@ python3 -B /phone/make-ask.py /tmp/phone/ask.generated.h
 # bird-init is PID 1 (docs/SUPERVISOR.md). The same program answers
 # systemctl and systemd-run; bird-dev replays the recorded device set and
 # runs udevd only around device events. bird-scope picks its native backend.
-alone -O2 -o usr/lib/systemd/systemd /recipe/bird-init.c
+# input_scan_time=1: a port with its own SDL finds the buttons although the
+# clock starts at 1970 (docs/BASEOS_BOOT.md#the-patch). Off until tried on A.
+input_scan_time=0
+alone -O2 -I/contract $([ "$input_scan_time" = 0 ] || echo -DINPUT_SCAN_TIME) \
+    $([[ ${BIRD_ALPHA_PARTS:-} != 1 ]] || echo -DBIRD_PARTS) \
+    -o usr/lib/systemd/systemd /recipe/bird-init.c
 for link in usr/bin/systemctl usr/bin/systemd-run usr/sbin/bird-init; do
     rm -f "$link"
     ln -s ../lib/systemd/systemd "$link"
@@ -389,6 +466,21 @@ check_session() {
 }
 check_session usr/bin/retroarch
 bash /recipe/assets.sh "$vendor"
+# The notices of what this image carries, one file a part, for Manage > System >
+# Information > Licenses. Read by nothing else.
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-licenses /recipe/bird-licenses.c \
+    /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
+notices=(--tree "Buildroot=/work/root/legal-info/licenses" --tree "birdOS apps stage=/work/apps/licenses")
+case $2 in
+    console-native|console-full|console-multilib)
+        notices+=(--require-all --tree "Buildroot extensions=/work/root/extension-legal-info/licenses") ;;
+esac
+case $2 in console-full|console-multilib) notices+=(--tree "port libraries=/work/port-libs/licenses") ;; esac
+[[ $2 != console-multilib ]] || notices+=(--tree "Buildroot (32-bit)=/armhf/root/legal-info/licenses")
+/usr/bin/python3 -B /recipe/licenses.py usr/share/bird-licenses --inputs /inputs "${notices[@]}" \
+    --front /recipe/credits.txt --front /own/LICENSING.md --front /own/LICENSE
 for core in /work/cores/core-*; do cp -a --no-preserve=ownership "$core/usr/." usr/; done
 test "$(find usr/lib/libretro -name '*_libretro.so' | wc -l)" = "$(awk '$4=="."{n++} END{print n}' /recipe/cores.lock)"
 for file in usr/bin/{retroarch,mpv,bird-kiosk,evtest,nm-online,iwctl,pactl,wpctl} \
@@ -423,7 +515,7 @@ if [[ $2 != console && $2 != console-packs ]]; then
         test -e usr/lib/libncurses.so.6
         ln -s libncurses.so.6 usr/lib/libtinfo.so.6
         for file in usr/bin/{box64,start_portmaster.sh} \
-            usr/config/{drastic/drastic,PortMaster/release/PortMaster.zip}; do test -s "$file"; done
+            usr/config/{drastic/config/drastic.cfg,PortMaster/release/PortMaster.zip}; do test -s "$file"; done
         # Share identical payloads through SquashFS. The provider stage
         # already checked this configurator archive against the pinned tree.
         (cd usr/config/PortMaster/release
@@ -436,13 +528,18 @@ if [[ $2 != console && $2 != console-packs ]]; then
     for file in usr/bin/{ppsspp,OpenBOR,oga_controls}; do test -s "$file"; done
     test -x usr/lib/koreader/luajit && test -s usr/lib/koreader/reader.lua || exit 1
     python3 -B /recipe/languages.py "$(<"$vendor/languages")"
-    # First use still takes one cp. Hard links share file bodies in
-    # SquashFS. Point only translations at their existing immutable path.
-    cp -al usr/config/ppsspp usr/share/ppsspp-defaults
-    rm -r usr/share/ppsspp-defaults/assets/lang
-    ln -s /usr/config/ppsspp/assets/lang usr/share/ppsspp-defaults/assets/lang
+    # First use copies the settings. PPSSPP reads its assets from SYSTEM.
+    # Hard links share file bodies in SquashFS.
+    mkdir usr/share/ppsspp-defaults
+    cp -al usr/config/ppsspp/PSP usr/share/ppsspp-defaults/
     sed -i 's|^SOURCE_DIR="/usr/config/ppsspp"$|SOURCE_DIR="/usr/share/ppsspp-defaults"|' usr/bin/start_ppsspp.sh
     grep -Fxq 'SOURCE_DIR="/usr/share/ppsspp-defaults"' usr/bin/start_ppsspp.sh
+    # Pictures are skipped only when the game falls behind, FrameSkip of them at most, and the
+    # sound comes from PPSSPP 2's own mixer: 1.20 wrote its older one into every card's file.
+    sed -i -e 's/^\tif \[ "${ASKIP}" = "1" \]; then$/\tif [ "${ASKIP}" != "0" ]; then/' \
+        -e "/^  #Graphics Backend$/i\\\\tsed -i '/^AudioSyncMode =/c\\\\AudioSyncMode = 0' \${CONF_DIR}/\${PPSSPP_INI}\\n" usr/bin/start_ppsspp.sh
+    grep -Fq '"${ASKIP}" != "0"' usr/bin/start_ppsspp.sh
+    grep -Fq 'c\AudioSyncMode = 0' usr/bin/start_ppsspp.sh
 fi
 
 sh /recipe/prune.sh "$host/aarch64-birdos-linux-gnu-readelf"
@@ -499,11 +596,37 @@ if [[ $2 != console-packs ]]; then
         printf '%s_%s\n' "${first%% *}" "${second%% *}" >"usr/lib/bird/core-id/${name%_libretro.so}"
     done
 fi
+# A program's start asks its libraries for every symbol, one library after the other. The most
+# asked ones first: 1.6 ms less for RetroArch and 2.6 for PPSSPP on B, of `--version` alone
+# (docs/CORTEX_A53.md#programs-find-their-libraries-sooner). All 40 programs passed on B, but no game start got measurably shorter: off.
+library_order=0
+[ "$library_order" = 0 ] || python3 -B /recipe/library-order.py . --write
+# What bird-ready has in memory before a first game: these files, the program of the game
+# played last, by its folder ("GB /usr/lib/libretro/gambatte_libretro.so"), and the kiosk's.
+mkdir -p usr/lib/bird
+{
+    python3 -B /recipe/start-blocks.py . </recipe/first-game.txt
+    sed -nE 's|^ *\{ "([^"]+)", "[^"]*", "([^"]+)", "retroarch",.*|\1 /usr/lib/libretro/\2_libretro.so|p' /tmp/scope/content-tuples.h
+} >usr/lib/bird/first-game
+grep -q '^/usr/bin/retroarch 0-' usr/lib/bird/first-game
+grep -q '^PSP /usr/bin/ppsspp 0-' usr/lib/bird/first-game
+sed -nE 's|^([A-Za-z0-9_-]+ )?(/[^ ]*).*|\2|p' usr/lib/bird/first-game |
+    while read -r file; do [[ $file == /storage/* || -e .$file || -L .$file ]]; done
+# No build holds a file of DraStic: the person adds their own copy (docs/DSPERATE.md).
+python3 -B /recipe/check-no-drastic.py .
 sh /recipe/units.sh "$units"
 # bird-init mounts these itself; its table must say what ROCKNIX's units say.
 while read -r _ where _ options _; do
     grep -qF "{ \"$where\", \"${options#X-mount.mkdir,}\" }" /recipe/bird-init.h
 done <"$units/bird-mounts.fstab"
+# Nor does it look up its folders' owners or the modules' device nodes.
+sed -nE 's/^    \{ "[^"]*", 0[0-7]+, ([0-9]+), ([0-9]+) \}, \/\* ([a-z-]+).*/\3:x:\1:\2:/p' \
+    /recipe/bird-init.h | sort -u >/tmp/bird-owners
+[ "$(wc -l </tmp/bird-owners)" = 2 ]
+[ "$(grep -cE '", 0[0-7]+, [0-9]+, [0-9]+ \}' /recipe/bird-init.h)" = 3 ]
+while read -r owner; do grep -q "^$owner" etc/passwd; done </tmp/bird-owners
+diff <(sed -nE 's/^    \{ "\/dev\/([^"]*)", ([0-9]+), ([0-9]+), 0[0-7]+ \},$/\1 c\2:\3/p' /recipe/bird-init.h | sort) \
+    <(awk '!/^#/ { print $2, $3 }' usr/lib/kernel-overlays/base/lib/modules/7.0.11/modules.devname | sort)
 [ "$(wc -l <"$units/bird-mounts.fstab")" = "$(grep -c '^    { "/tmp/[a-z]*", "lowerdir=' /recipe/bird-init.h)" ]
 if [[ ${BIRD_ALPHA_PARTS:-} == 1 ]]; then
     [[ $2 = console-multilib && $vendor = /work/console-multilib-alpha-parts ]]

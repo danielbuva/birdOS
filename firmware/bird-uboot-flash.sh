@@ -23,6 +23,11 @@ set -eu
 OFFSET_SECTORS=16          # 8192 bytes, where the Allwinner BROM looks for SPL
 AREA_SECTORS=2048          # 1 MiB backup/restore window
 SECTOR=512
+CONV=notrunc
+# fsync also empties the card's own cache, which sync does not. Mac: a raw device.
+[ "$(uname)" = Darwin ] || CONV=notrunc,fsync
+COPY=496                   # sector 512 of the card: the BROM's second place
+BEHIND=1008                # sector 1024: U-Boot behind a bird-boot with a copy
 
 fail() { printf 'bird-uboot-flash: %s\n' "$*" >&2; exit 1; }
 say() { printf 'bird-uboot-flash: %s\n' "$*"; }
@@ -62,6 +67,21 @@ prepare_dev() {
 		fail "first partition starts at sector $P1, inside the U-Boot window"
 }
 
+has_header() { [ "$(od -An -c -j4 -N8 "$1" | tr -d ' ')" = eGON.BT0 ]; }
+
+# For a card without a loader, as a write that was cut short leaves it: the
+# newest whole backup beside the image, or the one that was named.
+earlier_backup() { # newest, or "first"
+	found=
+	for old in "$(dirname "$FILE")"/uboot-backup-*.bin ${BIRD_UBOOT_BACKUP:+"$BIRD_UBOOT_BACKUP"}; do
+		[ -f "$old" ] && [ "$(bytes "$old")" -eq $((AREA_SECTORS * SECTOR)) ] && has_header "$old" || continue
+		found=$old
+		[ "${1:-}" != first ] || break
+	done
+	echo "$found"
+}
+
+
 read_area() { dd if="$DEV" of="$1" bs=$SECTOR skip=$OFFSET_SECTORS count=$AREA_SECTORS 2>/dev/null; }
 
 flush() {
@@ -69,14 +89,128 @@ flush() {
 	[ -w /proc/sys/vm/drop_caches ] && echo 3 > /proc/sys/vm/drop_caches || true
 }
 
-write_area() {
-	# $1: file whose size is a multiple of 512 and at most 1 MiB.
-	count=$(( $(bytes "$1") / SECTOR ))
-	dd if="$1" of="$DEV" bs=$SECTOR seek=$OFFSET_SECTORS count=$count conv=notrunc 2>/dev/null || \
+put() {
+	# FILE FIRST COUNT, in sectors from the start of the area
+	skip=$2
+	[ "$1" != /dev/zero ] || skip=0
+	dd if="$1" of="$DEV" bs=$SECTOR skip="$skip" seek=$((OFFSET_SECTORS + $2)) count="$3" conv="$CONV" 2>/dev/null || \
 		fail "write failed; restore with: $0 restore $DEV $BACKUP"
 	flush
-	dd if="$DEV" of="$TMP/readback" bs=$SECTOR skip=$OFFSET_SECTORS count=$count 2>/dev/null
-	cmp -s "$1" "$TMP/readback" || fail "readback differs; restore with: $0 restore $DEV $BACKUP"
+}
+
+holds() {
+	dd if="$1" of="$TMP/wanted" bs=$SECTOR skip="$2" count="$3" 2>/dev/null
+	dd if="$DEV" of="$TMP/readback" bs=$SECTOR skip=$((OFFSET_SECTORS + $2)) count="$3" 2>/dev/null
+	cmp -s "$TMP/wanted" "$TMP/readback"
+}
+
+same() {
+	holds "$1" "$2" "$3" || fail "readback differs; restore with: $0 restore $DEV $BACKUP"
+}
+
+place() {
+	# As put, but only what the card does not hold yet, and read back.
+	holds "$1" "$2" "$3" && return 0
+	put "$1" "$2" "$3"
+	same "$1" "$2" "$3"
+}
+
+place_copy() {
+	# As place, for sectors from COPY on: a header there always has a whole copy behind it.
+	holds "$1" $COPY "$2" && return 0
+	dd if="$DEV" of="$TMP/header" bs=$SECTOR skip=$((OFFSET_SECTORS + COPY)) count=1 2>/dev/null
+	! has_header "$TMP/header" || put /dev/zero $COPY 1
+	place "$1" $((COPY + 1)) $(($2 - 1))
+	place "$1" $COPY 1
+}
+
+copy_header() { dd if="$1" of="$TMP/header" bs=$SECTOR skip=$COPY count=1 2>/dev/null; has_header "$TMP/header"; }
+
+# Whether an ordinary start needs nothing from sector 512 on: bird-boot does not,
+# a loader with U-Boot alone does.
+alone() {
+	copy_header "$1" || locked "$1" || LC_ALL=C grep -aq 'bird-boot 1' "$TMP/front"
+}
+
+# bird-boot's locked part, which has START beside the kernel. Only its first stage
+# also finds its images behind sector 512.
+locked() {
+	dd if="$1" of="$TMP/front" bs=$SECTOR count=$COPY 2>/dev/null
+	LC_ALL=C grep -aq 'bird\.start=1' "$TMP/front"
+}
+
+# U-Boot behind bird-boot is replaced first. bird-boot needs it after a start
+# that did not end, so the running start has to have said that it is fine.
+finished() {
+	command -v devmem >/dev/null 2>&1 || return 0    # a Mac
+	case $(devmem 0x07000118) in
+	0x42534600) ;;
+	0x425346??) return 1 ;;
+	esac
+}
+
+write_area() {
+	# $1: file whose size is a multiple of 512 and at most 1 MiB. $TMP/area: what the card holds.
+	# Nothing checks what the first stage loads, so a power cut must leave no
+	# first stage without its images (tools/loader-model/writes.blood). The
+	# header's sector is zeroed first and written last, once the rest has been
+	# read back. With a second copy of the loader on the card one of the two is
+	# whole at every moment, and the boot ROM finds it.
+	count=$(( $(bytes "$1") / SECTOR ))
+	ahead=no old=no
+	copy_header "$1" && ahead=yes
+	copy_header "$TMP/area" && old=yes
+	if alone "$TMP/area" && ! finished; then
+		[ $ahead = no ] || fail "this start still counts as unfinished; nothing written"
+		# The way back is never refused.
+		say "warning: this start still counts as unfinished. If power is lost during this write, the next start may find no U-Boot"
+	fi
+	if [ $ahead = no ] && has_header "$TMP/area" && locked "$TMP/area" && [ "$count" -gt $COPY ] && ! holds "$1" 0 $COPY; then
+		# The way back. A cut may have left no copy or an odd one: the card's own front once more, to start until the old one is there.
+		dd if="$TMP/area" of="$TMP/again" bs=$SECTOR seek=$COPY count=$COPY 2>/dev/null
+		trap '' HUP INT TERM PIPE
+		sync # the backup
+		place_copy "$TMP/again" $COPY
+		old=yes
+	fi
+	# Ctrl-C or a lost SSH connection must not leave it half way either.
+	trap '' HUP INT TERM PIPE
+	sync # the backup, before the card has no loader
+	if [ $ahead = yes ] && [ "$count" -gt $BEHIND ]; then
+		if has_header "$TMP/area" && alone "$TMP/area"; then
+			# The old front starts until the copy is there.
+			place "$1" $BEHIND $((count - BEHIND))
+			place_copy "$1" $((BEHIND - COPY))
+			put /dev/zero 0 1
+		elif has_header "$TMP/area" || [ $old = no ]; then
+			# The old loader reaches over sector 512: a moment without any.
+			put /dev/zero 0 1
+			place "$1" $BEHIND $((count - BEHIND))
+			place_copy "$1" $((BEHIND - COPY))
+		fi # else only the copy starts: the front goes before it
+		place "$1" 1 $((COPY - 1))
+		place "$1" 0 1
+		place "$1" $BEHIND $((count - BEHIND))
+		place_copy "$1" $((BEHIND - COPY))
+	elif [ "$count" -gt $COPY ] && alone "$1" && { [ $old = yes ] || holds "$1" 0 $COPY; }; then
+		# The copy starts until the front is there. After a cut it may be there already.
+		holds "$1" 0 $COPY || put /dev/zero 0 1
+		place "$1" 1 $((COPY - 1))
+		place "$1" 0 1
+		place_copy "$1" $((count - COPY))
+	elif [ "$count" -gt $COPY ] && [ $old = yes ]; then
+		# The new loader reaches over the copy, which starts until its turn comes.
+		put /dev/zero 0 1
+		place "$1" 1 $((COPY - 1))
+		place_copy "$1" $((count - COPY))
+		place "$1" 0 1
+	else
+		put /dev/zero 0 1
+		put "$1" 1 $((count - 1))
+		same "$1" 1 $((count - 1))
+		put "$1" 0 1
+	fi
+	same "$1" 0 $count
 }
 
 [ $# -eq 3 ] || { sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
@@ -85,7 +219,8 @@ DEV=$(resolve_dev "$2")
 FILE=$3
 [ "$(id -u)" = 0 ] || fail "run as root (sudo on the Mac)"
 TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-uboot-flash.XXXXXX")
-trap 'rm -rf "$TMP"' EXIT HUP INT TERM
+trap 'rm -rf "$TMP"' EXIT
+trap 'exit 1' HUP INT TERM
 
 case $ACTION in
 backup)
@@ -98,14 +233,22 @@ write)
 	[ -f "$FILE" ] || fail "missing image $FILE"
 	size=$(bytes "$FILE")
 	[ "$size" -gt 40960 ] && [ "$size" -le $((AREA_SECTORS * SECTOR)) ] || fail "implausible image size $size"
-	[ "$(od -An -c -j4 -N8 "$FILE" | tr -d ' ')" = eGON.BT0 ] || fail "$FILE has no Allwinner SPL header"
+	has_header "$FILE" || fail "$FILE has no Allwinner SPL header"
 	prepare_dev
 	BACKUP=${BIRD_UBOOT_BACKUP:-$(dirname "$FILE")/uboot-backup-$(date -u +%Y%m%dT%H%M%SZ).bin}
-	[ ! -e "$BACKUP" ] || fail "$BACKUP exists"
-	read_area "$BACKUP"
-	[ "$(bytes "$BACKUP")" -eq $((AREA_SECTORS * SECTOR)) ] || fail "short backup read"
-	say "backup of the current U-Boot: $BACKUP"
-	if head -c "$size" "$BACKUP" | cmp -s - "$FILE"; then
+	read_area "$TMP/area"
+	[ "$(bytes "$TMP/area")" -eq $((AREA_SECTORS * SECTOR)) ] || fail "short backup read"
+	if has_header "$TMP/area"; then
+		[ ! -e "$BACKUP" ] || fail "$BACKUP exists"
+		first=$(earlier_backup first)
+		cp "$TMP/area" "$BACKUP"
+		say "backup of the current U-Boot: $BACKUP"
+	else
+		BACKUP=$(earlier_backup)
+		say "the card holds no loader (was an earlier write cut short?), so no new backup"
+		say "newest earlier backup here: ${BACKUP:-none}"
+	fi
+	if head -c "$size" "$TMP/area" | cmp -s - "$FILE"; then
 		say "card already holds this image; nothing written"
 		exit 0
 	fi
@@ -113,18 +256,24 @@ write)
 	# image changes.
 	padded=$(( (size + SECTOR - 1) / SECTOR * SECTOR ))
 	cp "$FILE" "$TMP/write"
-	tail -c +$((size + 1)) "$BACKUP" | head -c $((padded - size)) >> "$TMP/write"
+	if [ "$padded" -gt "$size" ]; then # macOS's head refuses -c 0
+		tail -c +$((size + 1)) "$TMP/area" | head -c $((padded - size)) >> "$TMP/write"
+	fi
 	write_area "$TMP/write"
 	say "wrote and verified $size bytes at $DEV byte 8192"
+	[ -n "$BACKUP" ] || exit 0
 	say "if the next boot fails, put the card in the Mac and run:"
 	say "  sudo $0 restore /dev/rdiskN $BACKUP"
+	# After a write that was cut short the card's U-Boot may be half a one, and this backup with it.
+	[ -z "${first:-}" ] || say "or, if an earlier write here was cut short, with the first backup: $first"
 	;;
 restore)
 	[ -f "$FILE" ] || fail "missing backup $FILE"
 	[ "$(bytes "$FILE")" -eq $((AREA_SECTORS * SECTOR)) ] || fail "$FILE is not a 1 MiB backup"
-	[ "$(od -An -c -j4 -N8 "$FILE" | tr -d ' ')" = eGON.BT0 ] || fail "$FILE has no Allwinner SPL header"
+	has_header "$FILE" || fail "$FILE has no Allwinner SPL header"
 	prepare_dev
 	BACKUP=$FILE
+	read_area "$TMP/area"
 	write_area "$FILE"
 	say "restored and verified $FILE on $DEV"
 	;;

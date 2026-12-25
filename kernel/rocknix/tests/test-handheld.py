@@ -2,6 +2,7 @@
 """The on-console updater (provision/handheld.py) on disposable directories."""
 import tempfile
 import contextlib
+import errno
 import importlib
 import hashlib
 import io
@@ -10,6 +11,7 @@ import os
 from pathlib import Path
 import shutil
 import struct
+import subprocess
 import sys
 import unittest
 from unittest.mock import patch
@@ -31,7 +33,7 @@ class Answers:
     def show(self, *lines):
         self.shown.append(" / ".join(x for x in lines if x))
 
-    def ask(self, *lines):
+    def ask(self, *lines, seconds=120):
         self.show(*lines)
         return self.answers.pop(0)
 
@@ -42,10 +44,12 @@ class Answers:
         self.counted = getattr(self, "counted", 0) + count
 
 
-def add_update(boot, trust):
+def add_update(boot, trust, along=None):
     """What card.py and finalize_layout put in a release."""
     rows = (boot/"deploy-manifest.tsv").read_text()
     files = {name: source.read_bytes() for name, source in h.parts().items()}
+    if along:
+        files["along.tsv"] = h.list_along(along)
     for name, body in {**files, "trust.pubs": trust.read_bytes()}.items():
         put(boot, "update/"+name, body)
         size, sha = u.record(boot/"update"/name)
@@ -54,17 +58,33 @@ def add_update(boot, trust):
     (boot/".complete").write_text(u.record(boot/"deploy-manifest.tsv")[1]+"\n")
 
 
+class Word:
+    """The RTC word and the watchdog. The loader's steps are bird-boot's trial_step()."""
+    def __init__(self):
+        self.value, self.stopped = 0, 0
+
+    def get(self):
+        return self.value
+
+    def set(self, value):
+        self.value = value
+
+    def stop_watchdog(self):
+        self.stopped += 1
+
+
 class Handheld(built.BuildFixture):
-    def bundle(self, release, number, follows, *, key=None, options=("music",), trust=None, needs=None):
+    def bundle(self, release, number, follows, *, key=None, options=("music",), trust=None, needs=None,
+               extras=(), panel2=False, along=None):
         path = self.root/f"bundle-{release}"
-        built.fixture(path/"boot", path/"runtime", release, list(options))
-        add_update(path/"boot", trust or self.trusted)
+        built.fixture(path/"boot", path/"runtime", release, list(options), panel2=panel2)
+        add_update(path/"boot", trust or (self.keys("foreign", key) if key == self.other else self.trusted), along)
         if needs is not None:
             shutil.rmtree(path/"runtime/packs")
             (path/"runtime/components.json").unlink()
             for name in needs:
                 put(path/"runtime", u.pack_file(name), (name+release).encode())
-        u.sign_build(path, key or self.key, number, follows, needs)
+        u.sign_build(path, key or self.key, number, follows, needs, extras)
         return path
 
     def setUp(self):
@@ -96,7 +116,7 @@ class Handheld(built.BuildFixture):
 
     def copy(self, release, number, follows, **kwargs):
         out = self.data/f"birdos-{release}{h.SUFFIX}"
-        h.pack(self.bundle(release, number, follows, **kwargs), out)
+        h.pack(self.bundle(release, number, follows, **kwargs), out, kwargs.get("along"))
         return out
 
     def press(self, *answers):
@@ -125,9 +145,381 @@ class Handheld(built.BuildFixture):
         self.assertFalse(update.exists())
         self.assertFalse((self.data/"Bird/incoming/update").exists())
         self.assertEqual(u.stored_builds(self.data), ["v1", "v2"])
-        self.assertEqual(self.press(True)[0], 0)  # keep it, then no file
+        status, shown = self.press(True)
+        self.assertEqual(status, 0)
+        self.assertIn("THE NEW VERSION IS KEPT", shown[-1])  # not "no update file found"
         self.assertEqual(u.stored_builds(self.data), ["v2"])
         self.assertFalse((self.flash/"bird-releases/v1").exists())
+
+    # ---- a loader that gives a new build one try (docs/LOADER_SAFETY.md) ----
+    def fallback(self):
+        self.word = Word()
+        board = self.root/"compatible"
+        board.write_bytes(b"anbernic,rg34xx-sp\0allwinner,sun50i-h700\0")
+        named = patch.object(u, "BOARD", board)
+        named.start()
+        self.addCleanup(named.stop)
+        for owner, name, stand_in in ((u, "FALLBACK_LOADERS", {hashlib.sha256(self.loaders[1]).hexdigest()}),
+                                      (u, "Word", lambda: self.word)):
+            patcher = patch.object(owner, name, stand_in)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def selects(self):
+        return tuple(u.selected(self.flash/name) for name in (u.SELECTOR, u.SECOND))
+
+    def settle(self, running):
+        with contextlib.redirect_stdout(io.StringIO()):
+            h.settle_trial(self.card(running=running))
+
+    def tried(self):
+        """Install v2 and restart: the loader marks the word tried."""
+        self.fallback()
+        self.copy("v2", 2, 1)
+        status, shown = self.press(True)
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual((self.selects(), self.word.value), (("v1", "v2"), u.TRIAL_ARMED))
+        self.settle("v1")  # The restart has not happened yet: nothing is taken back.
+        self.assertEqual((self.selects(), self.word.value), (("v1", "v2"), u.TRIAL_ARMED))
+        self.word.value = u.TRIAL_TRIED
+
+    def test_a_try_that_starts_is_promoted(self):
+        self.tried()
+        self.settle("v2")
+        self.assertEqual((self.selects(), self.word.value, self.word.stopped), (("v2", "v2"), 0, 1))
+        self.assertEqual((self.flash/u.SELECTOR).read_bytes(), (self.flash/u.SECOND).read_bytes())
+        put(self.flash, u.SPARE_SELECTOR, b"a later updater's")
+        status, shown = self.press(True)  # Keep.
+        self.assertEqual(status, 0, shown)
+        self.assertEqual(u.stored_builds(self.data), ["v2"])
+        self.assertEqual(self.selects(), ("v2", "v2"))
+        self.assertFalse((self.flash/u.SPARE_SELECTOR).exists())
+
+    def test_the_menu_promotes_before_it_keeps(self):
+        self.tried()  # The start's own step did not run: Tools > Update does it first.
+        card = self.card(True, running="v2")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(h.run(card, []), 0, card.console.shown)
+        self.assertEqual((u.stored_builds(self.data), self.selects()), (["v2"], ("v2", "v2")))
+
+    def test_a_try_that_fails_or_is_lost(self):
+        for word in (u.TRIAL_FAILED, u.TRIAL_TRIED, 0):  # Switched off, or the clock lost power.
+            with self.subTest(word=word):
+                if not hasattr(self, "word"):
+                    self.tried()
+                else:
+                    shutil.rmtree(self.root/"bundle-v2")
+                    self.copy("v2", 2, 1)
+                    self.assertEqual(self.press(True)[0], h.RESTART)
+                self.word.value = word
+                stopped = self.word.stopped + (word == u.TRIAL_TRIED)
+                self.settle("v1")
+                self.assertEqual((self.selects(), self.word.value, self.word.stopped), (("v1", "v1"), 0, stopped))
+                card = self.card(running="v1")
+                with contextlib.redirect_stdout(io.StringIO()):
+                    h.run(card, [])
+                # With the word gone nothing says whether it was ever tried.
+                self.assertEqual("THE LAST UPDATE DID NOT START" in card.console.shown[0], bool(word))
+                self.assertFalse((self.data/h.NOT_STARTED).exists())
+
+    def test_a_try_that_ends_in_the_old_build_stops_the_watchdog(self):
+        self.tried()  # U-Boot started the old build with the word still at tried.
+        self.settle("v1")
+        self.assertEqual((self.selects(), self.word.value, self.word.stopped), (("v1", "v1"), 0, 1))
+
+    def test_a_promotion_that_fails_stops_the_watchdog(self):
+        self.tried()
+        with patch.object(u, "promote", side_effect=OSError(errno.EROFS, "read-only")):
+            with self.assertRaises(OSError):
+                self.settle("v2")
+        self.assertEqual((self.selects(), self.word.stopped), (("v1", "v2"), 1))
+
+    def test_a_full_card_promotes_without_a_spare(self):
+        self.tried()
+        publish = u.publish
+
+        def full(source, target, *rest):
+            if target.name == "spare.conf":
+                raise OSError(errno.ENOSPC, "No space left on device")
+            return publish(source, target, *rest)
+        with patch.object(u, "publish", full):
+            self.settle("v2")
+        self.assertEqual((self.selects(), self.word.value), (("v2", "v2"), 0))
+
+    def test_deleting_or_going_back_takes_the_try_back(self):
+        for step in (u.accept_build, u.revert_build):
+            with self.subTest(step=step.__name__):
+                if not hasattr(self, "word"):
+                    self.fallback()
+                else:
+                    shutil.rmtree(self.root/"bundle-v2")
+                self.copy("v2", 2, 1)
+                self.assertEqual(self.press(True)[0], h.RESTART)
+                self.assertEqual(self.word.value, u.TRIAL_ARMED)
+                step(self.flash, self.data, self.pub)
+                self.assertEqual((self.selects(), self.word.value), (("v1", "v1"), 0))
+
+    def test_a_second_selector_left_behind_changes_nothing(self):
+        self.tried()
+        self.settle("v2")
+        second = (self.flash/u.SECOND).read_bytes()
+        # An updater that knows no second selector goes back and writes only the first.
+        first = (self.flash/"bird-releases/v1/extlinux/extlinux.conf").read_bytes()
+        put(self.flash, u.SELECTOR, first)
+        self.settle("v2")  # Not restarted yet: it is not undone.
+        self.assertEqual((self.selects(), (self.flash/u.SECOND).read_bytes()), (("v1", "v2"), second))
+        self.settle("v1")  # After the restart. v2 had run, so nothing is said.
+        self.assertEqual(self.selects(), ("v1", "v1"))
+        self.assertFalse((self.data/h.NOT_STARTED).exists())
+        # The other way round: the second one is the older build.
+        put(self.flash, u.SELECTOR, second)
+        self.word.value = u.TRIAL_FAILED
+        self.settle("v2")
+        self.assertEqual(self.selects(), ("v2", "v2"))
+        self.assertFalse((self.data/h.NOT_STARTED).exists())
+
+    def test_going_back_after_a_try_names_the_old_build_twice(self):
+        self.tried()
+        self.settle("v2")
+        status, shown = self.press(False, True)  # Not keep, go back.
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual((self.selects(), self.word.value), (("v1", "v1"), 0))
+
+    def test_keeping_never_leaves_a_second_selector_to_a_deleted_build(self):
+        self.fallback()
+        self.copy("v2", 2, 1)
+        self.press(True)  # v2 waits for its try, and v1 still runs.
+        u.accept_build(self.flash, self.data, self.pub)
+        self.assertEqual((u.stored_builds(self.data), self.selects()), (["v1"], ("v1", "v1")))
+
+    def test_another_loader_switches_as_before(self):
+        self.fallback()
+        self.put_loader(self.loaders[0])
+        self.copy("v2", 2, 1)
+        self.assertEqual(self.press(True)[0], h.RESTART)
+        self.assertFalse((self.flash/u.SECOND).exists())
+        self.assertEqual((self.active(), self.word.value), ("v2", 0))
+
+    def along(self, files):
+        folder = self.root/"along"
+        shutil.rmtree(folder, ignore_errors=True)
+        for name, body in files.items():
+            put(folder, name, body)
+        return folder
+
+    def store(self, *refused):
+        """A bird-store that lists the newest look of each name and deletes the
+        others. Those refused it passes over and still says that all is well."""
+        path = self.root/"bird-store"
+        path.write_text(f"""#!{sys.executable}
+import os, re
+os.chdir({str(self.data/"Bird/apps")!r})
+found = sorted((m[1], int(m[2]), n) for n in os.listdir() if (m := re.fullmatch(r"(.+)-([0-9]+)[.]birdapp", n)))
+open({str(self.root/"indexed")!r}, "w").write("".join(n+"\\n" for _, _, n in found))
+newest = {{i: (k, n) for i, k, n in found if n not in {list(refused)!r}}}
+rows = "".join(f"app\\t{{i}}\\t{{k}}\\t1.0\\t3\\tA LOOK\\n" for i, (k, n) in newest.items())
+open("installed.tsv", "w").write("bird-apps 1\\n"+rows+f"end\\t{{len(newest)}}\\n")
+for i, k, n in found:
+    if i in newest and k < newest[i][0]:
+        os.unlink(n)
+""")
+        path.chmod(0o755)
+        return patch.object(h, "STORE", str(path))
+
+    def beside(self, *names):
+        """The person copied these looks to the top of the drive."""
+        for name in names:
+            shutil.copy(self.root/"along/apps"/name, self.data/name)
+
+    def test_looks_and_languages_come_along(self):
+        """Only what the card has, and only what is newer."""
+        for name, body in {"apps/linnet-1.birdapp": b"old", "apps/tern-9.birdapp": b"newer", "apps/clock-1.birdapp": b"app",
+                           "languages/es.birdlang": b"viejo", "languages/xx.birdlang": b"theirs"}.items():
+            put(self.data/"Bird", name, body)
+        files = {"apps/linnet-2.birdapp": b"new", "apps/tern-2.birdapp": b"x", "apps/jay-2.birdapp": b"x",
+                 "languages/es.birdlang": b"nuevo", "languages/pt.birdlang": b"novo"}
+        update = self.copy("v2", 2, 1, along=self.along(files))
+        with zipfile.ZipFile(update) as archive:  # Nobody downloads a look they didn't add.
+            self.assertEqual([n for n in archive.namelist() if n.startswith(h.ALONG)],
+                             ["along/languages/es.birdlang", "along/languages/pt.birdlang"])
+        self.beside("linnet-2.birdapp", "tern-2.birdapp", "jay-2.birdapp")
+        with self.store():
+            self.assertEqual(self.press(True)[0], h.RESTART)
+        (self.data/"Bird/apps/installed.tsv").unlink()
+        # Every file was there when the list of apps was written.
+        self.assertIn("linnet-1.birdapp\nlinnet-2.birdapp", (self.root/"indexed").read_text())
+        self.assertEqual({p.relative_to(self.data/"Bird").as_posix(): p.read_bytes()
+                          for n in ("apps", "languages") for p in (self.data/"Bird"/n).iterdir()},
+                         {"apps/linnet-2.birdapp": b"new", "apps/tern-9.birdapp": b"newer", "apps/clock-1.birdapp": b"app",
+                          "languages/es.birdlang": b"nuevo", "languages/xx.birdlang": b"theirs"})
+        # Ours is in its place, what this card has no use for is the person's.
+        self.assertEqual(sorted(p.name for p in self.data.glob("*.birdapp")), ["jay-2.birdapp", "tern-2.birdapp"])
+        # A cut before they came: the same file finishes it, without a restart.
+        self.press(True)
+        self.assertFalse(update.exists())
+        h.pack(self.root/"bundle-v2", update, self.root/"along")
+        self.assertIn("THIS CARD IS UP TO DATE", self.press()[1][-1])
+        put(self.data/"Bird", "languages/es.birdlang", b"viejo")
+        status, shown = self.press(True)
+        self.assertEqual((status, shown[0].split(" / ")[0], shown[-1]), (0, "FINISH THIS UPDATE?", "THE UPDATE IS FINISHED"))
+        self.assertEqual((self.data/"Bird/languages/es.birdlang").read_bytes(), b"nuevo")
+        self.assertEqual(self.active(), "v2")
+        # A cut before the list of apps named the look: its file alone is not enough.
+        listed = "bird-apps 1\napp\tlinnet\t{}\t1.0\t3\tLINNET\nend\t1\n"
+        put(self.data/"Bird", "apps/installed.tsv", listed.format(1).encode())
+        h.pack(self.root/"bundle-v2", update, self.root/"along")
+        self.beside("linnet-2.birdapp")
+        (self.root/"indexed").unlink()
+        with self.store():
+            self.assertEqual(self.press(True)[1][-1], "THE UPDATE IS FINISHED")
+        self.assertTrue((self.root/"indexed").exists())
+        put(self.data/"Bird", "apps/installed.tsv", listed.format(2).encode())
+        h.pack(self.root/"bundle-v2", update, self.root/"along")
+        self.assertIn("THIS CARD IS UP TO DATE", self.press()[1][-1])
+
+    def test_a_look_that_is_not_here_holds_nothing_up(self):
+        """The update goes on and its file goes. Later the look alone is enough."""
+        put(self.data/"Bird", "apps/linnet-1.birdapp", b"old")
+        update = self.copy("v2", 2, 1, along=self.along({"apps/linnet-2.birdapp": b"new", "apps/jay-2.birdapp": b"x"}))
+        put(self.data, "linnet-2.birdapp", b"bad")  # Not the signed one.
+        status, shown = self.press(True)
+        self.assertEqual((status, self.active(), update.exists()), (h.RESTART, "v2", False), shown)
+        self.assertFalse(any("DID NOT COME" in x for x in shown), shown)
+        status, shown = self.press(True)  # Keep it.
+        self.assertEqual((status, shown[-1]),
+                         (0, "1 THEME NEEDS A NEW VERSION / linnet-2.birdapp / COPY TO THE TOP OF BIRD-DATA"))
+        self.assertEqual((self.data/"linnet-2.birdapp").read_bytes(), b"bad")
+        self.beside("linnet-2.birdapp", "jay-2.birdapp")
+        before = u.inventory(self.data)
+        self.assertEqual(self.press(False)[0], 0)
+        self.assertEqual(u.inventory(self.data), before)
+        # The list of apps can't be written: the file stays where it is and is offered again.
+        with patch.object(h, "STORE", shutil.which("false")):
+            self.assertIn("COULD NOT BE WRITTEN", self.press(True)[1][-1])
+        self.assertTrue((self.data/"linnet-2.birdapp").exists())
+        (self.data/"Bird/apps/linnet-2.birdapp").unlink()
+        with self.store():
+            status, shown = self.press(True)
+        self.assertEqual((status, shown[0].split(" / ")[0]), (0, "NEW VERSION OF 1 THEME"), shown)
+        self.assertIn("THE NEW VERSIONS ARE ADDED", shown[-1])
+        self.assertEqual((self.data/"Bird/apps/linnet-2.birdapp").read_bytes(), b"new")
+        self.assertEqual([p.name for p in self.data.glob("*.birdapp")], ["jay-2.birdapp"])
+        self.assertFalse((self.data/"Bird/apps/jay-2.birdapp").exists())
+        self.assertIn("NO UPDATE FILE FOUND", self.press()[1][-1])
+
+    def test_a_look_that_the_list_of_apps_does_not_take(self):
+        """The old build's bird-store doesn't know the key of the new looks, and says nothing."""
+        put(self.data/"Bird", "apps/linnet-1.birdapp", b"old")
+        update = self.copy("v2", 2, 1, along=self.along({"apps/linnet-2.birdapp": b"new"}))
+        self.beside("linnet-2.birdapp")
+        with self.store("linnet-2.birdapp"):
+            status, shown = self.press(True)
+        self.assertEqual((status, self.active()), (h.RESTART, "v2"), shown)
+        self.assertIn("THE NEW VERSION STARTS NOW / FOR THE NEW VERSION OF 1 THEME / OPEN UPDATES AFTER THE RESTART", shown)
+        self.assertFalse(any("DID NOT" in x for x in shown), shown)
+        self.assertEqual((self.data/"linnet-2.birdapp").read_bytes(), b"new")
+        self.assertTrue((self.data/"Bird/apps/linnet-1.birdapp").exists())
+        self.assertFalse(update.exists())  # Nothing in it is missing.
+        self.press(True, False)  # Keep it. It offers the look at once.
+        # The new build's takes it, also without the copy: it is in its place already.
+        saved = self.root/"saved"
+        shutil.copytree(self.data, saved)
+        for copy in (True, False):
+            shutil.rmtree(self.data)
+            shutil.copytree(saved, self.data)
+            if not copy:
+                (self.data/"linnet-2.birdapp").unlink()
+            with self.store(), patch.object(u, "publish", side_effect=AssertionError("written twice")):
+                status, shown = self.press(True)
+            self.assertEqual((status, shown[-1].split(" / ")[0]), (0, "THE NEW VERSIONS ARE ADDED"), shown)
+            self.assertEqual(sorted(p.name for p in self.data.rglob("*.birdapp")), ["linnet-2.birdapp"])
+            self.assertTrue((self.data/"Bird/apps/linnet-2.birdapp").exists())
+        # One that is never taken does not stand in the way of the rest of Updates.
+        shutil.rmtree(self.data)
+        shutil.copytree(saved, self.data)
+        self.copy("v3", 3, 1)
+        self.assertEqual(self.press(True)[0], h.RESTART)
+        self.assertEqual(self.active(), "v3")
+
+    def test_a_copy_that_can_not_be_deleted_does_not_fail_the_update(self):
+        put(self.data/"Bird", "apps/linnet-1.birdapp", b"old")
+        self.copy("v2", 2, 1, along=self.along({"apps/linnet-2.birdapp": b"new"}))
+        self.beside("linnet-2.birdapp")
+        erase = u.erase
+
+        def failing(paths, *rest, **more):
+            paths = list(paths)
+            if any(Path(p).suffix == ".birdapp" and Path(p).parent == self.data for p in paths):
+                raise OSError(errno.EIO, "x")
+            return erase(paths, *rest, **more)
+        with self.store(), patch.object(u, "erase", failing):
+            status, shown = self.press(True)
+        self.assertEqual((status, self.active(), shown[-1]), (h.RESTART, "v2", "RESTARTING"), shown)
+        self.assertFalse(any("DID NOT" in x for x in shown), shown)
+
+    def test_a_damaged_list_never_keeps_updates_from_opening(self):
+        put(self.data/"Bird", "apps/linnet-1.birdapp", b"old")
+        self.copy("v2", 2, 1, along=self.along({"apps/linnet-2.birdapp": b"new"}))
+        self.press(True)
+        listed = self.flash/"bird-releases/v2"/h.ALONG_LIST
+        listed.write_bytes(b"\xff" + listed.read_bytes()[1:])
+        self.assertEqual(h.running_list(self.card()), "")
+
+    def test_says_when_not_everything_came_along(self):
+        """A full card: the update is in, its file stays and finishes it later."""
+        for name in ("es", "pt"):
+            put(self.data/"Bird", f"languages/{name}.birdlang", b"old")
+        update = self.copy("v2", 2, 1, along=self.along({f"languages/{n}.birdlang": b"new "+n.encode() for n in ("es", "pt")}))
+        publish = u.publish
+
+        def failing(error):
+            def one(source, target, *rest):
+                if target.name == "es.birdlang":
+                    raise error
+                return publish(source, target, *rest)
+            return patch.object(u, "publish", one)
+        full = OSError(errno.ENOSPC, "No space left on device")
+        with failing(full):
+            status, shown = self.press(True)
+        self.assertEqual((status, self.active()), (h.RESTART, "v2"))
+        self.assertTrue(any("DID NOT COME ALONG / THE CARD IS FULL" in x for x in shown), shown)
+        self.assertTrue(update.exists())
+        # One that fails does not keep the others away.
+        self.assertEqual((self.data/"Bird/languages/pt.birdlang").read_bytes(), b"new pt")
+        kept = [True]  # The first time Keep comes before it, then it goes on.
+        for error, why in ((full, "THE CARD IS FULL"), (OSError(errno.EIO, "x"), "THEY COULD NOT BE WRITTEN"),
+                           (zipfile.BadZipFile("x"), "THE UPDATE FILE IS DAMAGED")):
+            with failing(error):
+                status, shown = self.press(*kept, True)
+            self.assertEqual(status, 0)
+            self.assertTrue(any(x.startswith("FINISH THIS UPDATE?") for x in shown), shown)
+            kept = []
+            self.assertIn(f"DID NOT COME ALONG / {why}", shown[-1])
+            self.assertIn("COPY THE FILE" if "DAMAGED" in why else "OPEN UPDATES", shown[-1])
+            self.assertTrue(update.exists())
+        self.assertEqual(self.press(True)[1][-1], "THE UPDATE IS FINISHED")
+        self.assertFalse(update.exists())
+        self.assertEqual((self.data/"Bird/languages/es.birdlang").read_bytes(), b"new es")
+
+    def test_what_comes_along_never_fails_an_update(self):
+        put(self.data/"Bird", "apps/linnet-1.birdapp", b"old")
+        put(self.data/"Bird", "languages/es.birdlang", b"old")
+        update = self.copy("v2", 2, 1, along=self.along({"apps/linnet-2.birdapp": b"new", "languages/es.birdlang": b"a-new-text"}))
+        body = update.read_bytes()
+        self.assertEqual(body.count(b"a-new-text"), 1)
+        update.write_bytes(body.replace(b"a-new-text", b"a-bad-text"))
+        self.assertEqual(self.press(True)[0], h.RESTART)
+        self.assertEqual(self.active(), "v2")
+        self.assertEqual(os.listdir(self.data/"Bird/apps"), ["linnet-1.birdapp"])
+        self.assertEqual((self.data/"Bird/languages/es.birdlang").read_bytes(), b"old")
+
+    def test_only_what_was_signed_can_come_along(self):
+        folder = self.along({"languages/es.birdlang": b"a"})
+        bundle = self.bundle("v2", 2, 1, along=folder)
+        put(folder, "languages/es.birdlang", b"b")
+        self.assertRaisesRegex(ValueError, "not what was signed", h.pack, bundle, self.root/"x"/h.SUFFIX, folder)
+        self.assertRaisesRegex(ValueError, "not what was signed", h.pack, bundle, self.root/"x"/h.SUFFIX)
+        self.assertRaisesRegex(ValueError, "odd file", h.list_along, self.along({"state/x": b"a"}))
 
     def test_go_back_then_a_newer_file(self):
         self.copy("v2", 2, 1)
@@ -141,6 +533,35 @@ class Handheld(built.BuildFixture):
         self.assertEqual((status, self.active()), (h.RESTART, "v3"), shown)
         self.assertEqual(u.stored_builds(self.data), ["v1", "v3"])
         self.assertFalse((self.flash/"bird-releases/v2").exists())
+
+    def half_a_description(self, missing):
+        self.copy("v2", 2, 1)
+        self.press(True)
+        self.press(False, True)
+        (self.data/f"Bird/runtime/v2.{missing}").unlink()
+        self.copy("v3", 3, 1)
+        status, shown = self.press(True)
+        self.assertEqual((status, self.active()), (h.RESTART, "v3"), shown)
+        self.assertEqual(u.stored_builds(self.data), ["v1", "v3"])
+        self.assertFalse((self.flash/"bird-releases/v2").exists())
+
+    def test_a_newer_file_after_a_description_without_signature(self):
+        self.half_a_description("build.sig")
+
+    def test_a_newer_file_after_only_a_signature(self):
+        self.half_a_description("build.json")
+
+    def test_the_same_file_after_a_cut_deletion(self):
+        """Gone back, then the power went while the newer build was being deleted."""
+        update = self.copy("v2", 2, 1)
+        kept = update.read_bytes()
+        self.press(True)
+        self.press(False, True)
+        (self.flash/"bird-releases/v2/KERNEL").unlink()
+        update.write_bytes(kept)
+        status, shown = self.press(True)
+        self.assertEqual((status, self.active()), (h.RESTART, "v2"), shown)
+        self.assertEqual(u.stored_builds(self.data), ["v1", "v2"])
 
     def test_cancel_changes_nothing(self):
         self.copy("v2", 2, 1)
@@ -160,20 +581,58 @@ class Handheld(built.BuildFixture):
     def test_what_is_not_offered(self):
         self.refused("NO UPDATE FILE FOUND")
         put(self.data, "junk"+h.SUFFIX, b"not a zip")
-        self.refused("THIS UPDATE CAN NOT BE USED")
+        self.refused("copy it again")
+        (self.data/("junk"+h.SUFFIX)).unlink()
         self.copy("v2", 2, 1, key=self.other)
-        self.refused("THIS UPDATE CAN NOT BE USED")
+        self.refused("not an official update")
         self.copy("v0", 0, 0)
         self.refused("THIS CARD IS UP TO DATE")
 
-    def test_newest_file_wins_and_a_skipped_build_is_refused(self):
+    def test_a_strange_zip_does_not_hide_a_good_update(self):
         self.copy("v2", 2, 1)
-        self.copy("v3", 3, 2)
+        plain = io.BytesIO()
+        with zipfile.ZipFile(plain, "w") as archive:
+            for name in ("build.json", "build.sig"):
+                archive.writestr(name, b"x"*64)
+        central = plain.getvalue().index(b"PK\1\2")
+        # Encrypted, unknown, not really packed in three ways, from a later ZIP.
+        for i, (field, value) in enumerate(((8, 1), (10, 77), (10, 8), (10, 12), (10, 14), (6, 250))):
+            raw = bytearray(plain.getvalue())
+            struct.pack_into("<H", raw, central + field, value)
+            struct.pack_into("<H", raw, field - 2, value)
+            put(self.data, f"a{i}"+h.SUFFIX, bytes(raw))
+            with self.assertRaises((ValueError, OSError, EOFError, zipfile.BadZipFile)):
+                h.read_update(self.data/f"a{i}{h.SUFFIX}", self.trusted)
+        self.assertEqual(h.newest(self.card())[0][0], 2)
+
+    def test_newest_file_wins_and_a_skipped_build_is_refused(self):
+        first, second = self.copy("v2", 2, 1), self.copy("v3", 3, 2)
+        first.rename(self.root/"v2")
         stray = self.data/"Bird/runtime/half"
         stray.mkdir()
         # Refused without a question, before the clean-up of an install.
         self.assertEqual(self.refused("INSTALL AN EARLIER ONE FIRST"), 0)
         self.assertTrue(stray.is_dir())
+        # With the one in between beside it, that one first and then the newest.
+        (self.root/"v2").rename(first)
+        self.assertEqual((self.press(True)[0], self.active()), (h.RESTART, "v2"))
+        self.assertEqual((self.press(True, True)[0], self.active()), (h.RESTART, "v3"))
+        self.assertFalse(first.exists() or second.exists())
+
+    def test_a_build_without_this_screen_deletes_nothing(self):
+        """Gone back on a revised screen: the newer build is still there after the refusal."""
+        self.copy("v2", 2, 1, panel2=True)
+        self.press(True)
+        self.press(False, True)
+        put(self.data, "Bird/runtime/half/file", b"x")
+        self.copy("v3", 3, 1)
+        before = u.inventory(self.flash), u.inventory(self.data)
+        with patch.object(u, "start_file", lambda flash: u.PANEL2):
+            status, shown = self.press()
+        self.assertEqual((status, self.active()), (0, "v1"), shown)
+        self.assertIn("SUPPORT THIS SCREEN", shown[-1])
+        self.assertEqual((u.inventory(self.flash), u.inventory(self.data)), before)
+        self.assertEqual(u.stored_builds(self.data), ["v1", "v2"])
 
     def test_battery_and_space(self):
         self.copy("v2", 2, 1)
@@ -182,7 +641,8 @@ class Handheld(built.BuildFixture):
         put(self.root, "power/status", b"Charging\n")
         full = shutil._ntuple_diskusage(1 << 30, 1 << 30, 1 << 20)
         with patch.object(h.shutil, "disk_usage", lambda path: full):
-            self.refused("free up", True)
+            # What is missing, not all of what an update takes.
+            self.refused(f"free up {h.SPARE >> 20} mb more", True)
         self.assertEqual(self.press(True)[0], h.RESTART)
 
     def test_damaged_download(self):
@@ -214,6 +674,152 @@ class Handheld(built.BuildFixture):
         self.assertIn("THE PARTS ARE ADDED", shown[-1])
         self.assertEqual(sorted(os.listdir(runtime/"packs")), ["books.birdpack", "ports.birdpack"])
 
+    def part(self, *args, **patches):
+        """(status, last line) of `handheld.py part ...`."""
+        card, said = self.card(), io.StringIO()
+        card.parts, card.loops = self.root/"run/packs", self.root/"block"
+        for name, stand_in in patches.items():
+            setattr(card, name, stand_in)
+        with contextlib.redirect_stdout(said):
+            status = h.part(card, *args)
+        self.assertEqual(card.console.shown, [])
+        return status, said.getvalue().splitlines()[-1]
+
+    def test_delete_and_add_one_part(self):
+        needs = {"core-gb": ["retroarch"], "psp": [], "retroarch": []}
+        self.copy("v2", 2, 1, needs=needs)
+        self.assertEqual(self.press(True)[0], h.RESTART)
+        self.assertEqual(self.part("delete", "psp"), (h.WAITING, "keep the update first, or go back"))
+        self.assertEqual(self.part("forget")[0], h.WAITING)
+        self.press(True)  # Keep it.
+        runtime = self.data/"Bird/runtime/v2"
+        held = lambda: sorted(p.stem for p in (runtime/"packs").iterdir())
+        mount = self.root/"run/packs/core-gb"
+        mount.mkdir(parents=True)
+        self.assertEqual(self.part("delete", "core-gb"), (0, "deleted: core-gb retroarch"))
+        self.assertEqual((held(), mount.exists()), (["psp"], False))
+        self.assertEqual(self.part("add", "core-gb"), (h.NO_FILE, "no update file with this part"))
+        h.pack(self.root/"bundle-v2", self.data/("birdos-v2"+h.SUFFIX))
+        self.assertEqual(self.part("add", "retroarch"), (1, "not a part of this build"))
+        self.assertEqual(self.part("add", "core-gb"), (0, "added: retroarch core-gb"))
+        self.assertEqual(held(), sorted(needs))
+        self.assertIn("UP TO DATE", self.press()[1][-1])
+        self.faults = [("shared", "ROMS/a", "Bird/runtime/v2/packs/psp.birdpack")]
+        self.assertEqual(self.part("delete", "psp")[0], 1)
+        self.faults = []
+        # After going back the newer one goes first.
+        self.copy("v3", 3, 2, needs=needs)
+        self.assertEqual(self.press(True)[0], h.RESTART)
+        self.assertEqual(self.press(False, True)[0], h.RESTART)
+        self.assertEqual(self.part("delete", "psp")[0], h.RETURNED)
+        self.assertEqual(self.part("forget"), (0, "deleted: v3"))
+        self.assertEqual(self.part("forget"), (0, "there is no other version"))
+        self.assertEqual(self.part("delete", "psp"), (0, "deleted: psp"))
+        self.assertEqual(held(), ["core-gb", "retroarch"])
+
+    def test_a_part_that_is_held_stays(self):
+        self.copy("v2", 2, 1, needs={"books": [], "psp": [], "snes": [], "ppsspp": []})
+        self.press(True)
+        self.press(True)
+        scope, waits = self.root/"bird-scope", self.root/"run/unsaved-1"
+
+        def scope_saves(verb):
+            put(self.root/"run", "unsaved-1/job", b"")
+            scope.write_text(f"#!/bin/sh\n[ $1 = {verb} ] && rm -r {waits}\nexit 0\n")
+            scope.chmod(0o755)
+        with patch.object(h, "SCOPE", str(scope)):
+            # The card refused a save. Its program stays, another part makes room for it.
+            scope_saves("save-again")
+            self.assertEqual(self.part("delete", "ppsspp"), (1, "a save is not on the card yet, it may need more room"))
+            self.assertTrue(waits.is_dir())
+            self.assertEqual(self.part("delete", "psp"), (0, "deleted: psp"))
+            self.assertFalse(waits.exists())
+            scope_saves("save")
+            self.assertEqual(self.part("delete", "ppsspp"), (0, "deleted: ppsspp"))
+            # Too slow: the part is gone all the same, and that is what it says.
+            put(self.root/"run", "unsaved-1/job", b"")
+            with patch.object(h.subprocess, "run", side_effect=subprocess.TimeoutExpired("scope", 100)):
+                self.assertEqual(self.part("delete", "books"), (0, "deleted: books"))
+            shutil.rmtree(waits)
+            scope.unlink()
+        h.pack(self.root/"bundle-v2", self.data/("birdos-v2"+h.SUFFIX))
+        self.assertEqual(self.part("add", "psp")[0], 0)
+        before = (self.data/u.CHOICES).read_bytes()
+        put(self.root/"block", "loop7/loop/backing_file", b"/x/Bird/runtime/v2/packs/psp.birdpack\n")
+        with patch.object(h.time, "sleep"), patch.object(h.time, "monotonic", iter(range(99)).__next__):
+            self.assertEqual(self.part("delete", "psp"), (1, "psp is in use"))
+        self.assertEqual((self.data/u.CHOICES).read_bytes(), before)
+        self.assertEqual(self.part("delete", "snes")[0], 0)
+
+    OLD = {"psp": []}
+    NEW = {"core-gb": ["retroarch"], "ds": [], "psp": [], "retroarch": []}
+
+    def update_with_new_parts(self, *answers):
+        """v2, kept, then v3 with two emulators no build had before."""
+        self.copy("v2", 2, 1, needs=self.OLD)
+        self.press(True)
+        self.press(True)
+        self.copy("v3", 3, 2, needs=self.NEW, extras=("core-gb", "ds"))
+        status, shown = self.press(True, *answers)
+        self.assertEqual(status, h.RESTART, shown)
+        return " ".join(shown), sorted(p.stem for p in (self.data/"Bird/runtime/v3/packs").iterdir())
+
+    def test_an_update_offers_what_is_new(self):
+        shown, held = self.update_with_new_parts(True)
+        self.assertIn("NEW IN THIS VERSION / gb - Nintendo DS / ADD ALL 2? 1 MB / A  YES / B  NO", shown)
+        self.assertEqual(held, sorted(self.NEW))
+
+    def test_a_no_is_not_asked_again(self):
+        self.assertEqual(self.update_with_new_parts(False)[1], ["psp"])
+        self.press(True)
+        self.copy("v4", 4, 3, needs=self.NEW, extras=("core-gb", "ds"))
+        self.assertEqual(self.press(True)[0], h.RESTART)
+        self.assertEqual(os.listdir(self.data/"Bird/runtime/v4/packs"), ["psp.birdpack"])
+
+    def test_a_part_and_the_list_are_lost_at_once(self):
+        """What is missing is asked about, and never written down as a choice unasked."""
+        self.copy("v2", 2, 1, needs=self.NEW)
+        self.press(True)
+        self.press(True)
+        packs = self.data/"Bird/runtime/v2/packs"
+        for number, answer in (3, False), (4, True):
+            (packs/"ds.birdpack").unlink()
+            (self.data/u.CHOICES).write_bytes(b"\0"*40)
+            release = f"v{number}"
+            self.copy(release, number, number-1, needs=self.NEW)
+            status, shown = self.press(True, answer)
+            self.assertEqual(status, h.RESTART, shown)
+            self.assertIn("NOT ON THIS CARD / Nintendo DS / ADD IT? 1 MB / A  YES / B  NO", " ".join(shown).replace(" /  / ", " / "))
+            packs = self.data/f"Bird/runtime/{release}/packs"
+            self.assertEqual((packs/"ds.birdpack").exists(), answer)
+            self.assertIn(b"\nds\n" if answer else b"\n-ds\n", (self.data/u.CHOICES).read_bytes())
+            self.press(True)
+            if not answer:  # For the second round.
+                put(packs, "ds.birdpack", b"")
+
+    def test_lost_parts_without_room_are_named(self):
+        self.copy("v2", 2, 1, needs=self.NEW)
+        self.press(True)
+        self.press(True)
+        (self.data/"Bird/runtime/v2/packs/ds.birdpack").unlink()
+        (self.data/u.CHOICES).unlink()
+        card = self.card()
+        desc, archive = h.read_update(self.copy("v3", 3, 2, needs=self.NEW), card.trust())
+        self.assertEqual(h.offer_new(card, desc, archive, lambda add: False), [])
+        self.assertIn("Nintendo DS", card.console.shown[-1])
+        self.assertIn("NO ROOM TO ADD THEM NOW", card.console.shown[-1])
+
+    def test_new_parts_without_room_are_not_offered(self):
+        with patch.object(h, "offer_new", lambda card, desc, archive, fits, **time: self.fits(fits)):
+            self.assertEqual(self.update_with_new_parts()[1], ["psp"])
+        self.assertEqual(self.asked, True)
+
+    def fits(self, fits):
+        self.asked = fits(["ds"])
+        with patch.object(shutil, "disk_usage", lambda path: type("", (), dict(free=1000))):
+            self.assertFalse(fits(["ds"]))
+        return []
+
     def press_newer_file_again(self, needs):
         """Keep v2, then offer its own file with nothing missing."""
         (self.data/("birdos-v2"+h.SUFFIX)).unlink(missing_ok=True)
@@ -226,7 +832,7 @@ class Handheld(built.BuildFixture):
         before = sorted(p for p in self.data.rglob("*"))
         self.faults = [("shared", "/Saves/a.srm", "/ROMS/b.gb")]
         status, shown = self.press()
-        self.assertEqual((status, shown), (1, ["THE UPDATE DID NOT HAPPEN / check the card on a computer first"]))
+        self.assertEqual((status, shown), (1, ["THE UPDATE DID NOT HAPPEN / copy saves off, then check on a computer"]))
         self.assertEqual(before, sorted(p for p in self.data.rglob("*")))
         self.assertTrue(update.is_file())
 
@@ -241,7 +847,7 @@ class Handheld(built.BuildFixture):
             return ([mine] if left.exists() else []) + self.faults
         with patch.object(h.card_map, "look", look):
             self.faults = [other]
-            self.assertIn("check the card on a computer first", self.press()[1][-1])
+            self.assertIn("copy saves off, then check on a computer", self.press()[1][-1])
             self.assertFalse(left.exists())
             self.assertEqual((self.data/"Bird/.lost-1/update/boot/KERNEL").read_bytes(), b"half")
             put(left.parent, left.name, b"half")
@@ -274,9 +880,11 @@ class Handheld(built.BuildFixture):
             self.assertEqual(self.active(), "v1")
             h.pack(self.root/"bundle-v2", update)
         self.press(True)
+        # Both started on this card. A loader that this build never heard of
+        # must not leave them there for ever, with no room for the next one.
         self.put_loader(bytes(5000))
-        self.assertIn("supported loader", self.press()[1][-1])  # Neither kept nor gone back.
-        self.assertEqual(u.stored_builds(self.data), ["v1", "v2"])
+        self.assertEqual(self.press(True)[0], 0)
+        self.assertEqual(u.stored_builds(self.data), ["v2"])
 
     def test_a_build_signed_for_the_other_loader(self):
         digests = dict(u.LOADERS)
@@ -320,8 +928,30 @@ class Handheld(built.BuildFixture):
         self.assertEqual(self.press(True)[0], h.RESTART)
         self.assertEqual(self.press(True)[0], 0)  # v1 was signed by the dropped key
         self.assertEqual(u.stored_builds(self.data), ["v2"])
-        self.copy("v3", 3, 2, key=self.key, trust=after)
+        self.copy("v3", 3, 2, key=self.key)
         self.assertIn("CAN NOT BE USED", self.press()[1][-1])
+
+    def test_the_same_key_written_another_way(self):
+        """Two builds' key files may differ in a line break and hold the same keys."""
+        other = self.root/"other.pubs"
+        text = self.trusted.read_text()
+        lines = text.split("\n")
+        other.write_text("\n".join([lines[0], "".join(lines[1:3]), *lines[3:]]).rstrip("\n"))
+        self.assertEqual(u.public_keys(other), u.public_keys(self.trusted))
+        self.copy("v2", 2, 1, trust=other)
+        self.assertEqual(self.press(True)[0], h.RESTART)
+        both = self.card().both_keys("v1")
+        self.assertEqual(u.public_keys(both), u.public_keys(self.trusted))
+        self.assertEqual(self.press(True)[0], 0)
+        self.assertEqual(u.stored_builds(self.data), ["v2"])
+
+    def test_what_signing_refuses(self):
+        """A build that would never take another update, or that L2+R2 can't read."""
+        with self.assertRaisesRegex(ValueError, "keep that key as its third"):
+            self.bundle("v2", 2, 1, key=self.other, trust=self.trusted)
+        for n, more in enumerate((dict(later={"start": 1}), dict(loader="between layout and model")), 3):
+            with patch.dict(u.CONTRACT, more), self.assertRaisesRegex(ValueError, "can't read this contract"):
+                self.bundle(f"v{n}", n, 1)
 
     def test_a_power_cut_at_any_step(self):
         """Cut at each write, then use Tools > Update until the new build is kept."""
@@ -401,8 +1031,8 @@ class Handheld(built.BuildFixture):
 
 class Screen(unittest.TestCase):
     def test_version_names(self):
-        self.assertEqual(h.label("v0.1.0-alpha.1-iabd7fa4"), ("birdOS 0.1.0-alpha.1", "build abd7fa4"))
-        self.assertEqual(h.label("v6.23-i3fca818"), ("birdOS 6.23", "build 3fca818"))
+        self.assertEqual(h.label("v0.1.0-alpha.1-iabd7fa4"), ("version 0.1.0-alpha.1", "build abd7fa4"))
+        self.assertEqual(h.label("v6.23-i3fca818"), ("version 6.23", "build 3fca818"))
         self.assertEqual(h.label("v2"), ("v2",))
 
     def test_a_long_check_shows_the_amount_rising(self):

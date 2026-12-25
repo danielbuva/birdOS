@@ -26,9 +26,13 @@ prune	usr/lib/udev/hwdb.d/20-acpi-vendor.hwdb
 prune	usr/lib/udev/hwdb.d/80-ieee1394-unit-function.hwdb
 
 # RetroArch cores birdOS dispatches.
+keep-core	81
 keep-core	a5200
+keep-core	arduous
+keep-core	atari800
 keep-core	beetle_ngp
 keep-core	beetle_pce_fast
+keep-core	beetle_supergrafx
 keep-core	beetle_vb
 keep-core	beetle_wswan
 keep-core	cap32
@@ -37,6 +41,7 @@ keep-core	fake08
 keep-core	fbneo
 keep-core	flycast2021
 keep-core	fmsx
+keep-core	freechaf
 keep-core	freeintv
 keep-core	fuse
 keep-core	gambatte
@@ -45,22 +50,35 @@ keep-core	gearsystem
 keep-core	genesis_plus_gx
 keep-core	gw
 keep-core	handy
+keep-core	hatari
+keep-core	jaxe
 keep-core	mame2003_plus
 keep-core	mgba
 keep-core	mupen64plus_next
 keep-core	neocd
 keep-core	nestopia
+keep-core	nxengine
+keep-core	scummvm
+keep-core	easyrpg
+keep-core	o2em
 keep-core	pcsx_rearmed
 keep-core	picodrive
 keep-core	pokemini
 keep-core	potator
+keep-core	prboom
 keep-core	prosystem
 keep-core	puae2021
+keep-core	px68k
+keep-core	sameduck
 keep-core	snes9x
 keep-core	stella
 keep-core	tic80
+keep-core	tyrquake
+keep-core	uzem
 keep-core	vecx
 keep-core	vice_x64
+keep-core	vircon32
+keep-core	wasm4
 keep-core	yabasanshiro
 
 # Windows games (Wine). box64/box86 stay: PortMaster ports use them.

@@ -1,0 +1,105 @@
+gln64: what a game draws into its memory for depth is a mask, not a picture.
+
+A round blend: the game clears the depth to "far", chooses that same memory as its picture and draws the
+hole there, in a colour whose number means "near". Then black goes over everything that is "far", and the
+scene stays in the hole. gln64 has one buffer for colour and one for depth. The hole's depth went into the
+right one, but its colour onto the screen, over the scene.
+
+Now nothing of the colour is drawn while the picture is the memory that the same list has cleared as
+depth. In the same list, because some games use this memory as an ordinary picture in between
+(parallel-screen.patch) and never say when it is depth again.
+
+Found in Snowboard Kids 2 on C, December 25, by reading the list of its position. Not yet tried there.
+GLideN64 has a buffer of its own for such a picture and was right.
+
+Check: tools/cloud/check-n64-commands.py, "a hole drawn into the depth".
+
+--- a/gles2n64/src/Aside.c
++++ b/gles2n64/src/Aside.c
+@@ -47,6 +47,29 @@
+    uint16_t copy[WIDEST * HIGHEST];
+ } screen;
+ 
++/* Where the current list cleared the depth, 0: nowhere. And if colours are left out now. */
++static uint32_t depth_at;
++static bool colourless;
++
++static void _leaveColoursOut(bool out)
++{
++   if (colourless == out)
++      return;
++   colourless = out;
++   glColorMask(!out, !out, !out, !out);
++}
++
++void Aside_Depth(uint32_t address)
++{
++   depth_at = address;
++}
++
++void Aside_List(void)
++{
++   depth_at = 0;
++   _leaveColoursOut(false);
++}
++
+ void Aside_Init(void)
+ {
+    memset(&aside, 0, sizeof(aside));
+@@ -73,6 +96,7 @@
+ 
+ static void bind(bool on)
+ {
++   _leaveColoursOut(false);
+    if (aside.bound == on)
+       return;
+    aside.bound = on;
+@@ -366,6 +390,8 @@
+ 
+ bool Aside_Draw(void)
+ {
++   _leaveColoursOut(!OGL.renderingToTexture && depth_at != 0 &&
++         gDP.colorImage.address == depth_at && gDP.depthImageAddress == depth_at);
+    if (!OGL.renderingToTexture)
+    {
+       choose_wide();
+--- a/gles2n64/src/Aside.h
++++ b/gles2n64/src/Aside.h
+@@ -19,6 +19,13 @@
+  * False if there is no room for it: then it is left out. */
+ bool Aside_Draw(void);
+ 
++/* The game cleared the memory at this place as depth. What it draws there in the same list is a mask
++ * for what comes after, not a picture. */
++void Aside_Depth(uint32_t address);
++
++/* A list of the game begins or has ended */
++void Aside_List(void);
++
+ /* All of a picture as wide as the screen is cleared, in the memory too */
+ void Aside_Clear(uint32_t color);
+ 
+--- a/gles2n64/src/gDP_gles2n64.c
++++ b/gles2n64/src/gDP_gles2n64.c
+@@ -851,6 +851,9 @@
+          ++lry;
+    }
+ 
++   if (cycleType == G_CYC_FILL && gDP.fillColor.color == gles2n64_DepthClearColor)
++      Aside_Depth(gDP.colorImage.address);
++
+    if (gDP.depthImageAddress == gDP.colorImage.address && cycleType == G_CYC_FILL)
+    {
+       const bool whole = lrx - ulx >= gDP.scissor.lrx - gDP.scissor.ulx && lry - uly >= gDP.scissor.lry - gDP.scissor.uly;
+--- a/gles2n64/src/gles2N64.c
++++ b/gles2n64/src/gles2N64.c
+@@ -39,7 +39,9 @@
+ {
+     OGL.frame_dl++;
+ 
++    Aside_List();
+     RSP_ProcessDList();
++    Aside_List();
+     OGL.mustRenderDlist = true;
+ }
+ 

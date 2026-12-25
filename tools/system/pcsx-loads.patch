@@ -1,0 +1,85 @@
+Tell the frontend when a game waits for the disc: the PlayStation core's half of
+bird-loads.patch. PARKED, no build uses it. The drive's own timing does not change.
+
+diff --git a/frontend/libretro.c b/frontend/libretro.c
+index 407253e..3d2000c 100644
+--- a/frontend/libretro.c
++++ b/frontend/libretro.c
+@@ -3377,6 +3377,11 @@ void retro_run(void)
+        vout_width, vout_height, vout_pitch_b);
+    vout_fb_dirty = 0;
+ 
++   /* birdOS's frontend runs ahead while nothing can be seen or heard, tools/system/bird-loads.h.
++    * Others don't know the number and do nothing. */
++   bool waiting = cdrWaiting();
++   environ_cb(0x20b1d, &waiting);
++
+ #ifdef HAVE_CDROM
+    int inserted;
+    if (cdra_check_eject(&inserted) > 0) {
+diff --git a/libpcsxcore/cdrom.c b/libpcsxcore/cdrom.c
+index 50255c8..0f82e7c 100644
+--- a/libpcsxcore/cdrom.c
++++ b/libpcsxcore/cdrom.c
+@@ -1665,6 +1665,18 @@ void cdrWrite3(unsigned char rt) {
+ 		cdr.FifoOffset = DATA_SIZE; // fifo empty
+ }
+ 
++/* Does the program wait for the disc? Data was taken from it or it seeks. A film also
++ * takes data all the time, but nobody waits for it. Not part of a saved position. */
++int cdrTaken, cdrFilm;
++
++int cdrWaiting(void) {
++	int waiting = cdrTaken || cdr.DriveState == DRIVESTATE_SEEK;
++	cdrTaken = 0;
++	if (cdrFilm)
++		cdrFilm--;
++	return waiting && !cdrFilm;
++}
++
+ void psxDma3(u32 madr, u32 bcr, u32 chcr) {
+ 	u32 cdsize, max_words, cycles;
+ 	int size;
+@@ -1705,6 +1717,7 @@ void psxDma3(u32 madr, u32 bcr, u32 chcr) {
+ 			{
+ 				memcpy(ptr, cdr.Transfer + cdr.FifoOffset, size);
+ 				cdr.FifoOffset += size;
++				cdrTaken = 1;
+ 			}
+ 			if (size < cdsize) {
+ 				CDR_LOG_I("cdrom: dma3 %d/%d\n", size, cdsize);
+diff --git a/libpcsxcore/cdrom.h b/libpcsxcore/cdrom.h
+index b762738..b7f1a80 100644
+--- a/libpcsxcore/cdrom.h
++++ b/libpcsxcore/cdrom.h
+@@ -23,6 +23,10 @@
+ #ifdef __cplusplus
+ extern "C" {
+ #endif
++extern int cdrTaken, cdrFilm;
++int cdrWaiting(void);
++#ifdef __cplusplus
++#endif
+ 
+ #include "psxcommon.h"
+ #include "decode_xa.h"
+diff --git a/libpcsxcore/mdec.c b/libpcsxcore/mdec.c
+index f42e67b..ba36384 100644
+--- a/libpcsxcore/mdec.c
++++ b/libpcsxcore/mdec.c
+@@ -19,6 +19,7 @@
+  ***************************************************************************/
+ 
+ #include "mdec.h"
++#include "cdrom.h"
+ 
+ /* memory speed is 1 byte per MDEC_BIAS psx clock
+  * That mean (PSXCLK / MDEC_BIAS) B/s
+@@ -568,6 +569,7 @@ void psxDma1(u32 adr, u32 bcr, u32 chcr) {
+ 	u8 * image;
+ 	int size;
+ 
++	cdrFilm = 60;
+ 	if (chcr != 0x01000200) {
+ 		log_unhandled("mdec1: invalid dma %08x\n", chcr);
+ 		return;

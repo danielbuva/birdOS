@@ -58,7 +58,7 @@ typedef unsigned long u64;
 #define K1 0x9e3779b97f4a7c15ul
 #define K2 0xc2b2ae3d27d4eb4ful
 
-static const u8 MAGIC[12] = "BIRDFATSEAL\1";
+static const u8 MAGIC[12] = { 'B', 'I', 'R', 'D', 'F', 'A', 'T', 'S', 'E', 'A', 'L', 1 };
 static u8 fat[MAX_FAT_BYTES];
 static u8 block[MAX_CLUSTER];
 static u32 dirs[MAX_DIRS];

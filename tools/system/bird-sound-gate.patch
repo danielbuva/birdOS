@@ -1,0 +1,44 @@
+diff --git a/audio/drivers/pipewire.c b/audio/drivers/pipewire.c
+index b326e35..c679a9b 100644
+--- a/audio/drivers/pipewire.c
++++ b/audio/drivers/pipewire.c
+@@ -24,6 +24,8 @@
+ #include <retro_endianness.h>
+ #include <features/features_cpu.h>
+ #include <rthreads/rthreads.h>
++#include <retro_timers.h>
++#include <unistd.h>
+ 
+ #include "../common/pipewire.h"
+ #include "../audio_driver.h"
+@@ -934,6 +936,22 @@ static void pwire_free(void *data)
+    free(audio);
+ }
+ 
++/* birdOS: a game may start while the sound server is still coming up. Its
++ * owner (bird-run.h) names a file that it makes once the server answers and
++ * the saved volume is back, or when it gives up. Nothing plays before it, so
++ * the game loses no sound. The wait ends by itself if the owner is gone. */
++static void pwire_wait_server(void)
++{
++   const char *gate = getenv("BIRD_SOUND_GATE");
++   retro_time_t end;
++   if (!gate)
++      return;
++   end = cpu_features_get_time_usec() + 4000000;
++   while (access(gate, F_OK) && cpu_features_get_time_usec() < end)
++      retro_sleep(5);
++   unsetenv("BIRD_SOUND_GATE");
++}
++
+ static void *pwire_init(const char *device, unsigned rate,
+       unsigned latency,
+       unsigned block_frames,
+@@ -946,6 +964,7 @@ static void *pwire_init(const char *device, unsigned rate,
+    audio->device  = device ? strdup(device) : NULL;
+    audio->rate    = rate;
+    audio->latency = latency;
++   pwire_wait_server();
+    if (pwire_open(audio))
+    {
+       *new_rate = audio->info.rate;

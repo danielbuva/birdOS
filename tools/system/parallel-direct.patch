@@ -1,0 +1,107 @@
+Draw a list the game gives the drawing chip itself, and tell the game when it is done.
+
+Most games hand their lists to the signal processor. A few write a list's place into the
+drawing chip's own registers and sleep until its signal comes. Three faults kept such a game
+waiting for good, or its picture away:
+
+- gln64ProcessRDPList compared the places of the two registers instead of what is in them.
+  The end always lay below the start, so it returned at once: the list was never drawn and the
+  signal at its end never given. It also moved the pointers instead of the numbers.
+- write_dpc_regs passed the signal on only when Angrylion had raised it, a renderer that isn't
+  in this core. With the others it stayed in a register until something else looked.
+- gln64UpdateScreen shows a picture only after a list from the signal processor.
+
+A triangle with a colour of its own and without depth read a depth that isn't in the command.
+
+tools/cloud/check-n64-direct.py gives nine lists, each after the signal of the one before, whole,
+cut inside a command, continued, and from the signal processor's memory. Before, glN64, Glide64
+and GLideN64 showed none of them, now all nine, as Angrylion does. Harvest Moon 64 stood still
+with glN64 on C on December 24, 2026, waiting for a signal; whether it starts now is not tried.
+
+The model for reading the registers is GLideN64's gli_RDP_ProcessRDPList in the same archive
+(GPL-2.0), and Glide64's.
+
+diff --git a/gles2n64/src/RDP.c b/gles2n64/src/RDP.c
+index d98e368..1fc2429 100644
+--- a/gles2n64/src/RDP.c
++++ b/gles2n64/src/RDP.c
+@@ -11,6 +11,7 @@
+ #include "Common.h"
+ #include "gSP.h"
+ #include "RDP.h"
++#include "OpenGL.h"
+ 
+ #include "../../Graphics/RSP/gSP_state.h"
+ #include "../../Graphics/RDP/RDP_state.h"
+@@ -440,7 +441,7 @@ void RDP_TriTxtrZBuff(uint32_t w0, uint32_t w1)
+ 
+ void RDP_TriShade(uint32_t _w0, uint32_t _w1)
+ {
+-	gln64gDPTriShadeZ(_w0, _w1);
++	gln64gDPTriShade(_w0, _w1);
+ }
+ 
+ void RDP_TriShadeZBuff(uint32_t w0, uint32_t w1)
+@@ -633,11 +634,14 @@ void gln64ProcessRDPList(void)
+ {
+    uint32_t i;
+    bool set_zero = true;
+-   const uint32_t length = gfx_info.DPC_END_REG - gfx_info.DPC_CURRENT_REG;
++   /* The chip keeps 24 bits of a place */
++   const uint32_t current = *(uint32_t*)gfx_info.DPC_CURRENT_REG & 0xFFFFFF;
++   const uint32_t end = *(uint32_t*)gfx_info.DPC_END_REG & 0xFFFFFF;
++   const uint32_t length = end - current;
+ 
+    (*(uint32_t*)gfx_info.DPC_STATUS_REG) &= ~0x0002;
+ 
+-   if (gfx_info.DPC_END_REG <= gfx_info.DPC_CURRENT_REG)
++   if (end <= current)
+       return;
+ 
+    __RSP.bLLE = true;
+@@ -645,7 +649,7 @@ void gln64ProcessRDPList(void)
+    /* load command data */
+    for (i = 0; i < length; i += 4)
+    {
+-      __RDP.cmd_data[__RDP.cmd_ptr] = rdp_read_data(*gfx_info.DPC_CURRENT_REG + i);
++      __RDP.cmd_data[__RDP.cmd_ptr] = rdp_read_data(current + i);
+       __RDP.cmd_ptr = (__RDP.cmd_ptr + 1) & maxCMDMask;
+    }
+ 
+@@ -682,6 +686,9 @@ void gln64ProcessRDPList(void)
+ 
+    __RSP.bLLE = false;
+    gSP.changed |= CHANGED_COLORBUFFER;
++   /* gln64UpdateScreen shows a picture only after a list */
++   OGL.frame_dl++;
++   OGL.mustRenderDlist = true;
+ 
+-   gfx_info.DPC_START_REG = gfx_info.DPC_CURRENT_REG = gfx_info.DPC_END_REG;
++   *(uint32_t*)gfx_info.DPC_START_REG = *(uint32_t*)gfx_info.DPC_CURRENT_REG = end;
+ }
+diff --git a/gles2n64/src/gDP.h b/gles2n64/src/gDP.h
+index 8607ff9..b9b7fbf 100644
+--- a/gles2n64/src/gDP.h
++++ b/gles2n64/src/gDP.h
+@@ -83,6 +83,7 @@ void gln64gDPNoOp(void);
+ 
+ void gln64gDPTriFill(uint32_t w0, uint32_t w1);
+ void gln64gDPTriFillZ(uint32_t w0, uint32_t w1);
++void gln64gDPTriShade(uint32_t w0, uint32_t w1);
+ void gln64gDPTriShadeZ(uint32_t w0, uint32_t w1);
+ void gln64gDPTriTxtrZ(uint32_t w0, uint32_t w1);
+ void gln64gDPTriTxtr(uint32_t w0, uint32_t w1);
+diff --git a/mupen64plus-core/src/device/rcp/rdp/rdp_core.c b/mupen64plus-core/src/device/rcp/rdp/rdp_core.c
+index 97f312d..ccf6c66 100644
+--- a/mupen64plus-core/src/device/rcp/rdp/rdp_core.c
++++ b/mupen64plus-core/src/device/rcp/rdp/rdp_core.c
+@@ -195,7 +195,8 @@ void write_dpc_regs(void* opaque, uint32_t address, uint32_t value, uint32_t mas
+         gfx.processRDPList();
+         g_rsp_task_consumes_dp = 0;
+         protect_framebuffers(&dp->fb);
+-        if (angrylion_sync_full_seen)
++        /* The other renderers say so by the bit itself */
++        if (angrylion_sync_full_seen || (dp->mi->regs[MI_INTR_REG] & MI_INTR_DP))
+             signal_rcp_interrupt(dp->mi, MI_INTR_DP);
+         break;
+     }

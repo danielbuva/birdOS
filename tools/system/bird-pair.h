@@ -3,9 +3,9 @@
  * made with, in a block ordinary readers skip. Most cores already store
  * those bytes whole, so the block only points at them. Otherwise it carries
  * a copy. Battery files are published
- * first, then the state. Each part also names the file it replaced, so a
- * later launch can tell unfinished publication from newer progress without
- * timestamps. Manual slots keep the original encoder. */
+ * first, then the state. A part whose file could not be written names the one
+ * still there, so a later launch can tell unfinished publication from newer
+ * progress without timestamps. Manual slots keep the original encoder. */
 #include <dirent.h>
 #include <zlib.h>
 #include <dynamic/dylib.h>
@@ -28,7 +28,7 @@ struct bird_part
 {
    uint32_t type, size, flags;
    uint32_t inside;     /* offset of the bytes in the state, or 0 */
-   char old[72];        /* file this replaced, empty when unchanged */
+   char old[72];        /* file still on the card, empty once ours is there */
    uint8_t data[];      /* padded to eight bytes, absent when inside */
 };
 
@@ -650,8 +650,13 @@ bool bird_record_publish(struct bird_record *record, bool closing)
          ok = false;
       }
       else
+      {
          RARCH_LOG("[SRAM] %s \"%s\"%s.\n", msg_hash_to_str(MSG_SAVED_SUCCESSFULLY_TO), path,
                *part->old ? "" : " (unchanged, skipping write)");
+         /* It is on the card. Should the older file stand there again, a
+          * person has put it back, and this state is not to undo that. */
+         memset(part->old, 0, sizeof(part->old));
+      }
       p += sizeof(*part) + BIRD_PAD(part->size);
    }
    return ok;
@@ -660,30 +665,38 @@ bool bird_record_publish(struct bird_record *record, bool closing)
 /* The menu and --entryslot can recover 1..999. A positive bound
  * searches up from that slot. A negative bound searches down from 999
  * without entering the player's rotation. Zero means no safe range. */
-int bird_state_keep(const char *path, int bound)
+static int bird_state_slot(const char *path, const char *from, int bound, bool copy,
+      const char *note)
 {
    char name[PATH_MAX_LENGTH + 4], image[sizeof(name) + 4];
    size_t n = strlen(path);
    struct stat st;
    int slot;
    if (!bound || bound < -999 || n < 6 || n >= PATH_MAX_LENGTH ||
-         strcmp(path + n - 5, ".auto") || lstat(path, &st) || !S_ISREG(st.st_mode))
+         strcmp(path + n - 5, ".auto") || lstat(from, &st) || !S_ISREG(st.st_mode))
       return -1;
    for (slot = bound < 0 ? 999 : bound; slot <= 999 && slot >= -bound;
          slot += bound < 0 ? -1 : 1)
    {
       snprintf(name, sizeof(name), "%.*s%d", (int)(n - 5), path, slot);
-      if (!lstat(name, &st))
-         continue;
-      if (errno != ENOENT)
-         return -1;
       snprintf(image, sizeof(image), "%s.png", name);
-      if (!lstat(image, &st))
-         continue;
-      if (errno != ENOENT || rename(path, name))
-         return -1;
+      if (!lstat(name, &st))
+      {
+         /* Copied by a run that was cut: this slot, not one more. */
+         if (!copy || !bird_save_same(from, name))
+            continue;
+      }
+      else
+      {
+         if (errno != ENOENT)
+            return -1;
+         if (!lstat(image, &st))
+            continue;
+         if (errno != ENOENT || (copy ? !bird_save_copy(from, name, note) : rename(from, name)))
+            return -1;
+      }
       snprintf(name, sizeof(name), "%s.png", path);
-      if (!lstat(name, &st) && S_ISREG(st.st_mode))
+      if (from == path && !lstat(name, &st) && S_ISREG(st.st_mode))
          rename(name, image);
       int dir = bird_save_parent(name);
       if (dir < 0 || !bird_save_sync(dir))
@@ -691,6 +704,19 @@ int bird_state_keep(const char *path, int bound)
       return slot;
    }
    return -1;
+}
+
+/* Moves the automatic state to a slot without writing it again. */
+int bird_state_keep(const char *path, int bound)
+{
+   return bird_state_slot(path, path, bound, false, NULL);
+}
+
+/* For the writer behind the menu, which can wait: the state stays where it is
+ * until the next one replaces it, and the slot gets a copy. */
+int bird_state_keep_copy(const char *path, int bound, const char *note)
+{
+   return bird_state_slot(path, path, bound, true, note);
 }
 
 int bird_keep_slot(void)
@@ -732,6 +758,26 @@ static void bird_record_shrink(struct bird_record *record, const uint8_t *state,
    memset(to, 0, sizeof(struct bird_tail));
 }
 
+/* What was done with a closing game's state while its core still closed
+ * (bird-handover.h): the checksum of its first `size` bytes, and a file
+ * without a name that holds them. */
+static struct
+{
+   const void *state;
+   size_t size;
+   uLong crc;
+   int fd;
+} bird_early = { NULL, 0, 0, -1 };
+
+/* Used once. Later the same address may hold another state. */
+static void bird_early_drop(void)
+{
+   if (bird_early.fd >= 0)
+      close(bird_early.fd);
+   bird_early.fd    = -1;
+   bird_early.state = NULL;
+}
+
 /* Make the record final. A second call only repeats the size. */
 static bool bird_record_seal(const void *state, size_t *length, struct bird_record *record)
 {
@@ -753,38 +799,71 @@ static bool bird_record_seal(const void *state, size_t *length, struct bird_reco
       if (!bird_files_hash(record->files, hash))
          strcpy(hash, "unknown");
    }
-   crc = crc32_z(0, (const Bytef*)state, size);
+   crc = bird_early.state == state && bird_early.size == size ? bird_early.crc :
+         crc32_z(0, (const Bytef*)state, size);
    crc = crc32_z(crc, record->block, record->length - sizeof(*tail));
    tail->crc = (uint32_t)crc;
    memcpy(tail->end, "END \0\0\0", 8);
    return record->sealed = true;
 }
 
+bool bird_state_held(const char *path);
+
 bool bird_record_commit(const char *path, const void *state, size_t size,
       struct bird_record *record, bool compress, bool worker)
 {
    struct bird_save *save;
+   struct stat st;
+   char copy[96] = "";
    bool ok;
    if (!bird_record_seal(state, &size, record))
       return false;
    if (record->keep)
    {
-      int slot = bird_state_keep(path, record->slot);
-      if (slot < 0)
-         goto failed;
+      /* Without a state on the card there is nothing to keep. */
+      if (!lstat(path, &st) || errno != ENOENT)
+      {
+         int slot = bird_state_keep(path, record->slot);
+         if (slot < 0)
+            goto failed;
+         RARCH_LOG("[State] Kept the earlier automatic state in slot %d.\n", slot);
+      }
       /* A failed move must keep blocking replacement on the next
        * interval. The exit worker never changes a live session. */
       if (!worker)
          bird_keep_auto = false;
-      RARCH_LOG("[State] Kept the earlier automatic state in slot %d.\n", slot);
+   }
+   /* An older state that the card would not take still waits in RAM. A kill
+    * between publishing this one and marking that one would let it win, so
+    * this one waits there too, newer, until both are done. */
+   if (record->closing && *bird_pending && bird_state_held(path))
+   {
+      snprintf(copy, sizeof(copy), "%s/0.path", bird_pending);
+      if (!access(copy, F_OK))
+         *copy = 0;
+      else if (!bird_rescue_write(0, path, state, size,
+               record->block, record->length, compress))
+      {
+         unlink(copy);
+         *copy = 0;
+      }
    }
    save = bird_save_begin(path, compress);
    ok = bird_save_chunk(save, state, size) &&
          bird_save_chunk(save, record->block, record->length);
    if (bird_save_end(save, ok, NULL))
+   {
+      bird_claim_supersede(path, NULL, *copy ? bird_pending : NULL);
+      if (*copy)
+      {
+         unlink(copy);
+         snprintf(copy, sizeof(copy), "%s/0.data", bird_pending);
+         unlink(copy);
+      }
       return true;
+   }
 failed:
-   if (record->closing && *bird_pending &&
+   if (!*copy && record->closing && *bird_pending &&
          !bird_rescue(0, path, state, size, record->block, record->length, compress))
       RARCH_ERR("[State] Failed to retain a RAM recovery copy.\n");
    return false;
@@ -1028,8 +1107,8 @@ void bird_pair_check(struct bird_pair *pair, const void *state, size_t size)
          ok = true;  /* no progress in the file */
       else if (part)
       {
-         /* The state names the very file it was about to replace, so
-          * publication stopped halfway and the state is newer. */
+         /* The state names the very file it could not replace, so it is
+          * newer. */
          char now[72];
          bird_sha256(now, (const uint8_t*)disk, length);
          ok = !strcmp(now, part->old);

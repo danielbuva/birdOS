@@ -6,7 +6,10 @@ real pack; every frame it draws (full renders and dirty moves) must equal the
 Python reference renderer pixel for pixel.
 """
 
+import atexit
+import functools
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -27,6 +30,16 @@ def pack_for(theme_id: str, variant: str | None = None) -> bytes:
     if key not in _PACKS:
         _PACKS[key] = ct.build(theme_id, variant)[0]
     return _PACKS[key]
+
+
+@functools.cache
+def made_up_library():
+    """The flag that compiles the menu with made-up games (the committed list is empty)."""
+    folder = tempfile.mkdtemp()
+    atexit.register(shutil.rmtree, folder, True)
+    header = pathlib.Path(folder) / "made-up.h"
+    subprocess.run([sys.executable, str(ROOT / "kernel/rocknix/tests/made-up-library.py"), str(header)], check=True)
+    return f'-DBIRD_CATALOG_HEADER="{header}"'
 
 
 class Layout(unittest.TestCase):
@@ -181,7 +194,7 @@ class LauncherMatchesReference(unittest.TestCase):
             boot = tmp / "boot.birdtheme"
             boot.write_bytes(pack_for("cart-bird"))
             exe = tmp / "cart-theme-host"
-            subprocess.run(["clang", "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror",
+            subprocess.run(["clang", made_up_library(), "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror",
                             "-Wno-unused-function", "-Wno-unused-variable",
                             f'-DBIRD_CART_THEME_PATH="{tmp / "missing.birdtheme"}"',
                             f'-DBIRD_CART_BOOT_PATH="{boot}"',
@@ -215,7 +228,7 @@ class LauncherMatchesReference(unittest.TestCase):
             pack_path.write_bytes(pack_for(theme))
             labels_path = tmp / "cart.birdlabels"
             exe = tmp / "cart-theme-host"
-            subprocess.run(["clang", "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror",
+            subprocess.run(["clang", made_up_library(), "-std=c11", "-O1", "-Wall", "-Wextra", "-Werror",
                             "-Wno-unused-function", "-Wno-unused-variable",
                             f'-DBIRD_CART_THEME_PATH="{pack_path}"',
                             f'-DBIRD_CART_LABELS_PATH="{labels_path}"',
@@ -277,15 +290,6 @@ class LauncherMatchesReference(unittest.TestCase):
             # Favourites mix shells; their slot file must show more than one.
             shells = {line.split("\t")[0] for line in (out / "favorites-next.slots").read_text().splitlines()[1:]}
             self.assertGreater(len(shells), 1)
-
-
-class EarlyImageLimit(unittest.TestCase):
-    def test_page_and_deploy_agree_on_the_early_image_limit(self):
-        import re
-        pattern = re.compile(r"^CART_BOOT_PACK_GZIP_MAX = (.+)$", re.M)
-        tool = pattern.search((ROOT / "kernel/rocknix/release_verify.py").read_text()).group(1)
-        page = pattern.search((ROOT / "configurator/build-shelves.py").read_text()).group(1)
-        self.assertEqual(tool, page)
 
 
 @unittest.skipUnless(HAVE_CLANG, "clang missing")

@@ -1,0 +1,11 @@
+birdapp	1
+id	treecreeper
+number	1
+version	0.1
+name	Treecreeper
+about	A tree in text characters that grows as you play
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	TREECREEPER
+menu	1

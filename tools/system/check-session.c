@@ -58,6 +58,13 @@ struct retro_keybind {
    char *joykey_label, *joyaxis_label;
    bool valid;
 };
+enum { RETRO_LANGUAGE_FRENCH = 2, RETRO_LANGUAGE_SPANISH, RETRO_LANGUAGE_GERMAN,
+   RETRO_LANGUAGE_ITALIAN, RETRO_LANGUAGE_PORTUGUESE_BRAZIL = 7 };
+#define BIRD_LANGUAGE bird_test_language
+#define BIRD_GAME_LANGUAGE bird_test_game_language
+static char bird_test_language[64] = "/nonexistent", bird_test_game_language[64] = "/nonexistent";
+#define BIRD_LOCK bird_test_lock
+static char bird_test_lock[64] = "/nonexistent";
 #include "bird-session.h"
 static bool cheevos;
 bool bird_cheevos_on(void) { return cheevos; }
@@ -176,6 +183,63 @@ static void check_hotkeys(void)
    bird_game = (struct bird_session){0};
 }
 
+/* Locked, nothing opens the menu, whoever names a button for it. */
+static void check_lock(void)
+{
+   config_file_t cfg = {0};
+   struct retro_keybind pad[BINDS];
+   int fd;
+   for (int i = 0; i < BINDS; i++)
+      pad[i] = (struct retro_keybind){.joykey = i, .joyaxis = AXIS_NONE, .valid = true};
+   strcpy(bird_test_lock, "/tmp/bird-lock-XXXXXX");
+   assert((fd = mkstemp(bird_test_lock)) >= 0 && !close(fd));
+   config_set_string(&cfg, "input_menu_toggle_btn", "2");
+   assert(bird_hotkey_config(&cfg));
+   EXPECT("input_menu_toggle", "nul");
+   EXPECT("input_menu_toggle_btn", "nul");
+   EXPECT("input_menu_toggle_gamepad_combo", "0");
+   bird_pad_hotkeys(pad);
+   assert(!pad[RARCH_MENU_TOGGLE].valid && pad[RARCH_QUIT_KEY].valid);
+   assert(!unlink(bird_test_lock));
+   cfg = (config_file_t){0};
+   assert(bird_hotkey_config(&cfg) && !cfg.n);
+}
+
+/* The menu's language, unless RetroArch has one of its own. */
+static void check_language(void)
+{
+   static const struct { const char *file, *before, *after, *games; } tries[] = {
+      {"es\n", NULL, NULL, "off\n"}, {"es\n", NULL, "3", "on\n"}, {"es\n", "4", "4", "off"},
+      {"es      \n", NULL, "3", NULL}, {"        \n", NULL, NULL, NULL}, {"es\n", NULL, "3", NULL},
+      {"pt", "0", "7", NULL}, {"fr\n", "", "2", NULL}, {"es\n", "4", "4", NULL},
+      {"ja\n", NULL, NULL, NULL}, {"", NULL, NULL, NULL}, {"spanish\n", "0", "0", NULL}
+   };
+   char name[] = "/tmp/bird-language-XXXXXX";
+   int fd = mkstemp(name);
+   assert(fd >= 0 && !close(fd));
+   strcpy(bird_test_language, name);
+   snprintf(bird_test_game_language, sizeof(bird_test_game_language), "%s.games", name);
+   for (size_t i = 0; i < sizeof(tries) / sizeof(*tries); i++) {
+      config_file_t cfg = {0};
+      FILE *f = fopen(name, "w");
+      assert(f && fputs(tries[i].file, f) >= 0 && !fclose(f));
+      if (tries[i].games) {
+         f = fopen(bird_test_game_language, "w");
+         assert(f && fputs(tries[i].games, f) >= 0 && !fclose(f));
+      }
+      if (tries[i].before)
+         config_set_string(&cfg, "user_language", tries[i].before);
+      assert(bird_language(&cfg));
+      if (tries[i].after)
+         EXPECT("user_language", tries[i].after);
+      else
+         assert(!cfg.n);
+      if (tries[i].games)
+         assert(!unlink(bird_test_game_language));
+   }
+   assert(!unlink(name));
+}
+
 int main(int argc, char **argv)
 {
    config_file_t cfg = {0};
@@ -188,6 +252,8 @@ int main(int argc, char **argv)
       return 0;
    }
    check_hotkeys();
+   check_lock();
+   check_language();
    assert(bird_session_apply(&cfg) && !cfg.n);
    assert(!setenv("BIRD_PROVIDER_DIR", "/verified", 1));
    assert(!bird_provider_settings(&cfg));

@@ -381,7 +381,7 @@ static const char *net_text(void)
     return net == NET_JOINING ? "Joining Wi-Fi..." :
            net == NET_NONE_SAVED ? "Set up Wi-Fi in Manage > Network > Wi-Fi" :
            net == NET_FAILED ? "Couldn't join Wi-Fi. X tries again" :
-           net == NET_NO_WIFI ? "This birdOS has no Wi-Fi" : NULL;
+           net == NET_NO_WIFI ? "This system has no Wi-Fi" : NULL;
 }
 
 /* False: the person left with the exit chord. */
@@ -576,7 +576,7 @@ static void watch_stream(char *result, size_t size)
                 enum verdict v = judge(&j, &s, dbm, mhz, FPS);
                 if (set.details && v == ALL_WELL) {
                     unsigned delay = s.host_us + s.rtt_ms * 500 + s.total_us;
-                    snprintf(text, sizeof(text), "%u MS   %u FPS   NET %u   DECODE %u.%u   LOST %u   %d DBM", delay / 1000,
+                    snprintf(text, sizeof(text), kit_word("%u MS   %u FPS   NET %u   DECODE %u.%u   LOST %u   %d DBM"), delay / 1000,
                              s.shown, s.rtt_ms, s.decode_us / 1000, s.decode_us / 100 % 10, s.lost, dbm);
                     notice(text);
                 } else if (v != shown || total.seconds == 5)

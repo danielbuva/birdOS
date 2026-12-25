@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Which Blood models describe code that has changed since?
+
+usage: model-marks.py               list the changed pieces of each model
+       model-marks.py --mark MODEL  the model now follows the code: note it
+
+The models are written by hand. Each names the code it describes, below, and
+its marks.txt holds a hash of every piece. A change there means: read it, put
+it into the model, run the model and its replay, then --mark it. A side check
+like the models: nothing in birdOS builds with it.
+"""
+import hashlib
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools/start-model"))
+import gen  # noqa: E402
+
+SYSTEM, PROVISION = "tools/system/", "kernel/rocknix/provision/"
+CONTROLS = "kernel/rocknix/stock-root/bird-fixed-controls.c"
+# file: kind of piece, names. f C function, s shell function, p Python function, g Go function, h heading of a page, a the whole file.
+MODELS = {
+    "tools/save-model": {
+        SYSTEM + "bird-pair.h": ("f", """bird_ram_read bird_ram_write bird_record_capture bird_record_publish bird_state_slot
+            bird_keep_slot bird_record_commit bird_pair_check bird_pair_loaded bird_slot_begin bird_slot_end bird_held_take"""),
+        SYSTEM + "bird-close.h": ("f", "bird_save_start bird_claim_supersede bird_save_finish bird_rescue"),
+        SYSTEM + "bird-handover.h": ("f", """bird_claim_find bird_state_settle bird_state_open bird_record_handover bird_state_refused
+            bird_job_run bird_write_save"""),
+        SYSTEM + "bird-resume.h": ("f", "bird_resume_keep bird_resume_apply"),
+        SYSTEM + "bird-adopt.h": ("f", "saves_quiet"),
+        SYSTEM + "bird-owner.h": ("f", "gone game_mark note_owner owner_tag copy_saves own_place keep_was owned_saves"),
+        SYSTEM + "bird-carry.c": ("f", """main settle has_some who_had_it on_its_way resume_knows_more look_cd half_synced convert carry
+            unfinished keep resume_aside"""),
+        SYSTEM + "bird-carry.h": ("f", "carried carry_command"),
+        "tools/apps/sync/sync_engine.py": ("p", """decide playing replace place settle finish unfinished begun
+            set_aside alike note_newer cd_memory fetch send answer"""),
+        "apps/player/play-saves.h": ("f", "battery_copy battery_step command_event resume_begin state_load saves_close"),
+        SYSTEM + "bird-save-queue.h": ("f", "next_save write_save claim_part claim_target newest_claim requeue_failed nobody_plays drain_saves"),
+        SYSTEM + "bird-handover.patch": ("a", ""),
+        SYSTEM + "ext4-closed-list.patch": ("a", ""),
+        SYSTEM + "bird-run.h": ("f", "drop_claim recover"),
+        "kernel/rocknix/stock-root/supervisor.sh": ("s", """claim_running card_work claim_settled game_refused_once
+            select_shutdown_mode finish_saves use_start_look close_game request_reboot request_poweroff player_enter player_may_start
+            run_players"""),
+        SYSTEM + "bird-players.c": ("f", """uncover nobody in_place after_the_writer cover put_in_place chosen enter only_for_rescue saves_waiting saves_finished
+            change_to"""),
+        "tools/system/check-claims-psp.cpp": ("a", ""),
+    },
+    "tools/power-model": {
+        SYSTEM + "bird-standby.c": ("f", """hdmi hear waking held stay_awake stay_on protected saves_complete poweroff standby
+            restore resume main charging forget_asked unsaid keep_saves"""),
+        SYSTEM + "bird-deep.h": ("f", "deep_allowed deep_unwatched deep_sleep"),
+        SYSTEM + "bird-dev.c": ("f", "picture_moved"),
+        CONTROLS: ("f", """run_suspend queue_power_suspend queue_lid_suspend handle_power process_power_hold handle_lid
+            process_resume_transition process_boot_lid"""),
+        "launcher/bird-powerstate.c": ("f", """charger_control update_charger lower_charge_voltage restore_charge_voltage
+            charge_stop charge_tick mark_empty say_empty look_for_empty"""),
+        "launcher/bird-battery-empty.h": ("a", ""),
+    },
+    "tools/converter-model": {
+        "converter/convert.go": ("g", "whose mark finish writeBird putBack runOn goBackOn"),
+        "converter/backup.go": ("g", "makeBackup verify"),
+    },
+    "tools/update-model": {
+        PROVISION + "offline.py": ("p", """half_deleted sync_volume erase drop put_over exchange tidy tidy_themes ready clear
+            publish retire installed_build publish_description select_build install_build accept_build revert_build
+            repair_build start_file fits_screen"""),
+        PROVISION + "handheld.py": ("p", "settle offer clear_strays apply run"),
+        "bird-update.py": ("p", "receive device"),
+        "launcher/bird-rescue.c": ("a", ""),
+    },
+    "tools/sound-model": {
+        "kernel/rocknix/stock-root/bird-click.c": ("f", "claim_codec listen play run_clicks click_main"),
+        SYSTEM + "bird-chime.c": ("f", "keep_level note_level apply heard on_datagram on_run_changed on_second_look take_socket"),
+        SYSTEM + "bird-audio.c": ("f", "choose_profile level_routes codec_done wait_for_codec find_cards tv_check hdmi_event hdmi_watch place_stream node_available"),
+        SYSTEM + "h700-tv.patch": ("a", ""),
+        SYSTEM + "bird-gain.c": ("f", "current allowed apply main"),
+        SYSTEM + "bird-standby.c": ("f", "mute unmute restore"),
+        SYSTEM + "bird-amp.h": ("f", "amp_off amp_back"),
+    },
+    "tools/game-model": {
+        "apps/kit/bird-kit.c": ("f", "try_grab fill_queue in_standby"),
+        SYSTEM + "bird-run.h": ("f", "wait_empty clip_start clip_gone clip_stop run_game"),
+        SYSTEM + "bird-switch.h": ("f", "switch_limit confirm_switch"),
+        SYSTEM + "bird-save-queue.h": ("f", "write_films start_saves"),
+        SYSTEM + "bird-clip-save.c": ("f", "leave_game list_clip main"),
+        SYSTEM + "bird-players.c": ("f", "stop_films change_to"),
+        SYSTEM + "bird-menu.h": ("f", "bird_menu_run bird_menu_open"),
+        "kernel/rocknix/stock-root/bird-kiosk.c": ("f", "game_menu_open"),
+        "kernel/rocknix/stock-root/supervisor.sh": ("s", "run_games take_switch run_players run_together tidy_link"),
+        SYSTEM + "bird-linkd.c": ("f", "carry host knock find visible"),
+        SYSTEM + "bird-link.sh": ("s", "saves_written resume_back session stop relay bt_wait"),
+        "kernel/rocknix/stock-root/run-content.sh": ("s", "retroarch_netplay"),
+    },
+    "tools/loader-model": {
+        "kernel/uboot-fast/jump/patches/card-session.patch": ("a", ""),
+        "kernel/uboot-fast/jump/patches/safe.patch": ("a", ""),
+        "kernel/bird-boot/boot.c": ("f", "load start_linux"),
+        "kernel/bird-boot/lock.c": ("a", ""),
+        "kernel/bird-boot/choice.c": ("a", ""),
+        "kernel/bird-boot/agreement.h": ("a", ""),
+        "kernel/bird-boot/step.c": ("a", ""),
+        "kernel/bird-boot/card.c": ("f", "card_leave card_read_slowly"),
+        "kernel/bird-boot/pair.c": ("a", ""),
+        "kernel/bird-boot/unpack.c": ("f", "unpack_begin unpack"),
+        "kernel/bird-boot/halves.h": ("a", ""),
+        "kernel/bird-boot/start.S": ("a", ""),
+        "tools/system/late-archive.patch": ("a", ""),
+        "firmware/bird-uboot-flash.sh": ("a", ""),
+        "docs/LOADER_LOCK.md": ("h", ["The agreement"]),
+    },
+    "tools/parts-model": {
+        SYSTEM + "bird-part.h": ("f", "mount_archive part_mount part_ready"),
+        SYSTEM + "bird-run.h": ("f", "show_parts attach_last"),
+        SYSTEM + "bird-init.c": ("f", "unmount_packages detach_free_loops"),
+        PROVISION + "offline.py": ("p", """closure wanted_packs note_choices only_build delete_part add_parts erase publish install_build add_packs accept_build
+            revert_build"""),
+        PROVISION + "handheld.py": ("p", "settle missing_parts apply part detached let_go"),
+        "launcher/bird-rescue.c": ("f", "packs_to_keep"),
+    },
+    "tools/kernel-split/model": {
+        "docs/KERNEL_SPLIT.md": ("h", ["The changed design"]),
+        "tools/system/kernel-split.patch": ("a", ""),
+    },
+}
+
+
+def piece(path, kind, name):
+    if kind in "fa":
+        return gen.piece(f"{path}:{name}", kind)
+    body = gen.text(path)
+    if kind == "s":
+        found = re.search(rf"^{name}\(\) \{{.*?^\}}", body, re.M | re.S)
+    elif kind == "g":
+        found = re.search(rf"^func (?:\([^)]*\) )?{name}\(.*?^\}}", body, re.M | re.S)
+    elif kind == "p":
+        found = re.search(rf"^def {name}\(.*?(?=^[^\s#)]|\Z)", body, re.M | re.S) or \
+            re.search(rf"^    def {name}\(.*?(?=^ {{0,4}}[^\s#)]|\Z)", body, re.M | re.S)    # of a class
+    else:
+        found = re.search(rf"^(#+) {re.escape(name)}\n.*?(?=^#{{1,2}} |\Z)", body, re.M | re.S)
+    if not found:
+        raise SystemExit(f"{path}: {name}")
+    return found[0]
+
+
+def marks(model):
+    """Hash of every piece. None: it is no longer there."""
+    out = {}
+    for path, (kind, names) in MODELS[model].items():
+        for name in (names.split() or [""]) if isinstance(names, str) else names:
+            try:
+                out[f"{path}:{name}".rstrip(":")] = hashlib.sha256(piece(path, kind, name).encode()).hexdigest()[:16]
+            except (SystemExit, FileNotFoundError):
+                out[f"{path}:{name}".rstrip(":")] = "gone"
+    return out
+
+
+def main():
+    if sys.argv[1:2] == ["--mark"] and len(sys.argv) == 3:
+        model = sys.argv[2].rstrip("/")
+        if model == "tools/start-model":
+            sys.exit("use gen.py, then gen.py --marks")
+        now = marks(model)
+        if gone := [k for k, v in now.items() if v == "gone"]:
+            sys.exit("not found: " + ", ".join(gone))
+        (ROOT / model / "marks.txt").write_text("".join(f"{v}  {k}\n" for k, v in now.items()))
+        return 0
+    if sys.argv[1:]:
+        sys.exit(__doc__)
+    stale = 0
+    for model in MODELS:
+        old = dict(reversed(line.split("  ", 1)) for line in (ROOT / model / "marks.txt").read_text().splitlines())
+        for k, v in marks(model).items():
+            if old.get(k) != v:
+                print(f"{model}: changed: {k}{' (gone)' if v == 'gone' else ''}")
+                stale = 1
+    sys.argv[1:] = ["--check"]
+    print("tools/start-model:", "changed" if (start := gen.main()) else "current")
+    return stale or start
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,5 +1,9 @@
 # P1: First game after power-on (analysis, host, guest-slice)
 
+**Closed.** Main now reads the first game's files by exact list and unpacks them, after a game
+can start ([SD_CARD](SD_CARD.md#needs-c)). This page keeps the trial of an earlier read of
+SYSTEM's first 20 MB, which was rejected.
+
 [Board P1](https://github.com/danielbuva/birdOS/issues/5#issuecomment-7978701102),
 review branch `dot/first-game` based on `c14b54f`. Main's next build is
 frozen; the loader, panel and production kernel memory settings stay out

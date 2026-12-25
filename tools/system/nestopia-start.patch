@@ -1,0 +1,335 @@
+Start a game without reading a list of three thousand.
+
+The core carries a list that corrects games with a wrong header. At every start it read all
+of that XML into a tree, built a second list from it and kept both: 140 million instructions.
+Then it fetched the game byte by byte through a C++ stream to sum it, and summed it twice
+more for a profile that libretro never shows.
+
+The list stays as text now. The game's CRC picks its entries out of it, and the SHA-1 still
+confirms a match. A list of the owner's own in the BIOS folder is read whole, as before. The
+sum uses the processor's CRC instruction.
+
+diff --git a/libretro/libretro.cpp b/libretro/libretro.cpp
+index 8df4488..e66869b 100644
+--- a/libretro/libretro.cpp
++++ b/libretro/libretro.cpp
+@@ -1559,10 +1559,7 @@ bool retro_load_game(const struct retro_game_info *info)
+    }
+    else
+    {
+-      size_t db_size = sizeof(nst_db_xml)/sizeof(unsigned char);
+-      std::string db_buf((const char*)nst_db_xml, db_size);
+-      std::istringstream *db_baked = new std::istringstream(db_buf);
+-      database.Load(*db_baked);
++      database.Load((const char*)nst_db_xml, sizeof(nst_db_xml));
+       if (log_cb)
+          log_cb(RETRO_LOG_INFO, "Using baked in XML database\n");
+    }
+diff --git a/source/core/NstCartridge.cpp b/source/core/NstCartridge.cpp
+index 8fe9bef..aeff080 100644
+--- a/source/core/NstCartridge.cpp
++++ b/source/core/NstCartridge.cpp
+@@ -25,6 +25,7 @@
+ #include <cstdlib>
+ #include <cstring>
+ #include "NstLog.hpp"
++#include "NstCrc32.hpp"
+ #include "NstChecksum.hpp"
+ #include "NstImageDatabase.hpp"
+ #include "board/NstBoard.hpp"
+@@ -346,14 +347,20 @@ namespace Nes
+ 					}
+ 				}
+ 
++				#ifndef __LIBRETRO__ // nobody asks for the profile's hashes there
+ 				Profile::Board::Roms& roms = (i ? profile.board.chr : profile.board.prg);
+ 
+ 				for (dword j=0, k=0, n=roms.size(); j < n; k += roms[j].size, ++j)
+ 					roms[j].hash.Compute( (i ? chr : prg).Mem(k), roms[j].size );
++				#endif
+ 			}
+ 
+ 			if (!readOnly)
+ 			{
++				#ifdef __LIBRETRO__
++				if (prgCrc) // in states
++					*prgCrc = Crc32::Compute( prg.Mem(), prg.Size() );
++				#else
+ 				Checksum checksum;
+ 
+ 				checksum.Compute( prg.Mem(), prg.Size() );
+@@ -363,6 +370,7 @@ namespace Nes
+ 
+ 				checksum.Compute( chr.Mem(), chr.Size() );
+ 				profile.hash.Assign( checksum.GetSha1(), checksum.GetCrc() );
++				#endif
+ 			}
+ 
+ 			if (board)
+diff --git a/source/core/NstCartridgeInes.cpp b/source/core/NstCartridgeInes.cpp
+index 06b8079..729d7c2 100644
+--- a/source/core/NstCartridgeInes.cpp
++++ b/source/core/NstCartridgeInes.cpp
+@@ -26,6 +26,7 @@
+ #include "NstLog.hpp"
+ #include "NstPatcher.hpp"
+ #include "NstStream.hpp"
++#include "NstCrc32.hpp"
+ #include "NstChecksum.hpp"
+ #include "NstImageDatabase.hpp"
+ #include "NstCartridge.hpp"
+@@ -681,34 +682,30 @@ namespace Nes
+ 						stream.Seek( TRAINER_LENGTH );
+ 
+ 					const dword romLength = profile.board.GetPrg() + profile.board.GetChr();
+-					dword count = 0;
++					const dword count = NST_MIN(stream.Length(),ulong(MAX_DB_SEARCH_LENGTH));
+ 
+-					for (Checksum it, checksum;;)
++					if (count)
+ 					{
+-						const uint data = stream.SafeRead8();
+-
+-						if (data <= 0xFF)
+-						{
+-							const byte in = data;
+-							it.Compute( &in, 1 );
+-
+-							if (++count % MIN_DB_SEARCH_STRIDE == 0)
+-								checksum = it;
+-						}
++						Vector<byte> data( count );
++						stream.Read( data.Begin(), count );
+ 
+-						const bool stop = (data > 0xFF || count == MAX_DB_SEARCH_LENGTH);
++						// The size the header says first, then the whole file, both in full strides.
++						// The SHA-1 only confirms a CRC that the list has.
++						const dword lengths[2] = { romLength && romLength < count ? romLength : count, count };
+ 
+-						if (stop || count == romLength)
++						for (uint i=0; i < (lengths[0] == count ? 1U : 2U) && !entry; ++i)
+ 						{
+-							entry = database->Search( Profile::Hash(checksum.GetSha1(),checksum.GetCrc()), favoredSystem );
++							const dword length = lengths[i] - lengths[i] % MIN_DB_SEARCH_STRIDE;
+ 
+-							if (stop || entry)
+-								break;
++							if (length && database->Knows( Crc32::Compute( data.Begin(), length ) ))
++							{
++								const Checksum checksum( data.Begin(), length );
++								entry = database->Search( Profile::Hash(checksum.GetSha1(),checksum.GetCrc()), favoredSystem );
++							}
+ 						}
+-					}
+ 
+-					if (count)
+ 						stream.Seek( -idword(count) + (trainerSetup == TRAINER_NONE ? 0 : -TRAINER_LENGTH)  );
++					}
+ 				}
+ 
+ 				return entry;
+diff --git a/source/core/NstCrc32.cpp b/source/core/NstCrc32.cpp
+index 6ed4de8..a36ca52 100644
+--- a/source/core/NstCrc32.cpp
++++ b/source/core/NstCrc32.cpp
+@@ -25,6 +25,11 @@
+ #include "NstCore.hpp"
+ #include "NstCrc32.hpp"
+ 
++#ifdef __ARM_FEATURE_CRC32
++#include <arm_acle.h>
++#include <cstring>
++#endif
++
+ namespace Nes
+ {
+ 	namespace Core
+@@ -65,7 +70,18 @@ namespace Nes
+ 			{
+ 				crc ^= 0xFFFFFFFF;
+ 
+-				for (const byte* const end=data+length; data != end; ++data)
++				const byte* const end = data + length;
++
++				#ifdef __ARM_FEATURE_CRC32
++				for (; end - data >= 8; data += 8)
++				{
++					uint64_t v;
++					std::memcpy( &v, data, 8 );
++					crc = __crc32d( crc, v );
++				}
++				#endif
++
++				for (; data != end; ++data)
+ 					crc = Iterate( *data, crc );
+ 
+ 				crc ^= 0xFFFFFFFF;
+diff --git a/source/core/NstImageDatabase.cpp b/source/core/NstImageDatabase.cpp
+index 4b1c107..58fb344 100644
+--- a/source/core/NstImageDatabase.cpp
++++ b/source/core/NstImageDatabase.cpp
+@@ -22,8 +22,11 @@
+ //
+ ////////////////////////////////////////////////////////////////////////////////////////
+ 
++#include <cstdio>
+ #include <cstring>
+ #include <cwchar>
++#include <sstream>
++#include <string>
+ #include <new>
+ #include <vector>
+ #include <set>
+@@ -1000,7 +1003,7 @@ namespace Nes
+ 		};
+ 
+ 		ImageDatabase::ImageDatabase()
+-		: enabled(true)
++		: enabled(true), text(NULL), textSize(0), textCrc(0)
+ 		{
+ 			items.begin = NULL;
+ 			items.end = NULL;
+@@ -1012,9 +1015,66 @@ namespace Nes
+ 			Unload();
+ 		}
+ 
++		void ImageDatabase::Load(const char* const t,const ulong size)
++		{
++			Unload();
++
++			text = t;
++			textSize = size;
++		}
++
++		// Can the list have a game with this CRC? Of a list in text form it reads just those
++		// games, so a start does not build and drop a tree of three thousand.
++		bool ImageDatabase::Knows(const dword crc) const
++		{
++			if (!text)
++				return items.begin;
++
++			if (items.begin && textCrc == crc)
++				return true;
++
++			char key[16];
++			std::sprintf( key, "crc=\"%08X\"", uint(crc) );
++
++			const std::string open("<game>"), close("</game>");
++			const char* const end = text + textSize;
++			std::string games;
++
++			for (const char* at=text; (at = static_cast<const char*>(::memmem( at, end - at, key, 14 ))); )
++			{
++				const char* const first = std::find_end( text, at, open.begin(), open.end() );
++				const char* last = std::search( first, end, close.begin(), close.end() );
++
++				if (last == end)
++					break;
++
++				last += close.size();
++
++				if (first != at && last > at) // otherwise a comment
++					games.append( first, last );
++
++				at = std::max( last, at + 14 );
++			}
++
++			if (games.empty())
++				return false;
++
++			std::istringstream stream( "<?xml version=\"1.0\" encoding=\"UTF-8\"?><database version=\"1.0\" conformance=\"loose\">" + games + "</database>" );
++
++			ImageDatabase& self = const_cast<ImageDatabase&>(*this);
++			const char* const t = text;
++
++			const bool loaded = NES_SUCCEEDED(self.Load( stream, NULL )); // forgets the text
++
++			self.text = t;
++			self.textCrc = crc;
++
++			return loaded && items.begin;
++		}
++
+ 		ImageDatabase::Entry ImageDatabase::Search(const Hash& hash,const FavoredSystem favoredSystem) const
+ 		{
+-			if (items.begin)
++			if (Knows( hash.GetCrc32() ))
+ 			{
+ 				const Hash searchHash
+ 				(
+@@ -1636,6 +1696,7 @@ namespace Nes
+ 			}
+ 
+ 			items.hashing = HASHING_DETECT;
++			text = NULL;
+ 
+ 			strings.Destroy();
+ 
+diff --git a/source/core/NstImageDatabase.hpp b/source/core/NstImageDatabase.hpp
+index 7267cd8..a950658 100644
+--- a/source/core/NstImageDatabase.hpp
++++ b/source/core/NstImageDatabase.hpp
+@@ -100,6 +100,7 @@ namespace Nes
+ 			};
+ 
+ 			Entry Search(const Hash&,FavoredSystem) const;
++			bool Knows(dword crc) const;
+ 
+ 		private:
+ 
+@@ -133,8 +134,15 @@ namespace Nes
+ 
+ 			Strings strings;
+ 
++			// The baked list as text. Only the games of one CRC are ever read from it.
++			const char* text;
++			ulong textSize;
++			dword textCrc;
++
+ 		public:
+ 
++			void Load(const char*,ulong);
++
+ 			Result Load(std::istream& stream)
+ 			{
+ 				return Load( stream, NULL );
+diff --git a/source/core/api/NstApiCartridge.cpp b/source/core/api/NstApiCartridge.cpp
+index 8daf47e..78f0fd9 100644
+--- a/source/core/api/NstApiCartridge.cpp
++++ b/source/core/api/NstApiCartridge.cpp
+@@ -383,6 +383,15 @@ namespace Nes
+ 			return Create() ? emulator.imageDatabase->Load( stream ) : RESULT_ERR_OUT_OF_MEMORY;
+ 		}
+ 
++		Result Cartridge::Database::Load(const char* text,ulong size) throw()
++		{
++			if (!Create())
++				return RESULT_ERR_OUT_OF_MEMORY;
++
++			emulator.imageDatabase->Load( text, size );
++			return RESULT_OK;
++		}
++
+ 		Result Cartridge::Database::Load(std::istream& baseStream,std::istream& overloadStream) throw()
+ 		{
+ 			return Create() ? emulator.imageDatabase->Load( baseStream, overloadStream ) : RESULT_ERR_OUT_OF_MEMORY;
+diff --git a/source/core/api/NstApiCartridge.hpp b/source/core/api/NstApiCartridge.hpp
+index 569f298..299409e 100644
+--- a/source/core/api/NstApiCartridge.hpp
++++ b/source/core/api/NstApiCartridge.hpp
+@@ -1011,6 +1011,15 @@ namespace Nes
+ 				*/
+ 				Result Load(std::istream& stream) throw();
+ 
++				/**
++				* Resets and takes an XML database that stays in memory. Each game is looked up when needed.
++				*
++				* @param text database, every <game> with upper case CRCs
++				* @param size its size
++				* @return result code
++				*/
++				Result Load(const char* text,ulong size) throw();
++
+ 				/**
+ 				* Resets and loads internal <b>and</b> external XML databases.
+ 				*

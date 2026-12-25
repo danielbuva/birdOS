@@ -11,7 +11,7 @@ import tempfile
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 MESAHASH = "51aa686ca4060e38711a9e8f60c8f1efaa516baf411946ed7f2c265cd582ca4c"
-BRHASH = "fa79fa606387b3d485a6cfd30eb2302b2cc30775ffb668f2a1269ff4c9674b6b"
+BRHASH = "858c945fd98894e68c0ee92ed70fe3f083eff32776da25c42605394993ac0a07"
 HEADER = "src/gallium/auxiliary/util/u_bird_index_diag.h"
 FILES = (
     "src/gallium/auxiliary/util/u_vbuf.c",
@@ -72,7 +72,7 @@ def main():
             verify(args.buildroot, BRHASH)
             with tarfile.open(args.buildroot, "r:xz") as source:
                 patches = [name for name in source.getnames()
-                           if name.startswith("buildroot-2025.02.20/package/mesa3d/")
+                           if name.startswith("buildroot-2025.02.21/package/mesa3d/")
                            and name.endswith(".patch")]
                 if len(patches) != 10:
                     raise ValueError("Buildroot Mesa patch inventory changed")

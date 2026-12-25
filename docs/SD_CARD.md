@@ -7,6 +7,31 @@ from an emulated guest unless they say C.
 SYSTEM is a zstd squashfs file on the exFAT data partition, mounted through
 a loop device. A program start goes page fault, squashfs, loop, exFAT, card.
 
+## What one card request costs
+
+Measured on A, build 20 at its menu, 2026-12-25: 200 direct reads of each kind with
+[card-request](../tools/bench/card-request.c), twice, equal to a few µs. Medians in µs.
+"In a row" starts where the read before it ended.
+
+| One request | 4 KB | 16 KB | 64 KB | 128 KB |
+| --- | ---: | ---: | ---: | ---: |
+| In a row, whole | 444 | 976 | 3,128 | 5,901 |
+| Scattered, whole | 601 | 1,128 | 3,276 | 6,044 |
+| of it the bytes on the bus | 170 | 678 | 2,776 | 5,485 |
+| Another request already waits, in a row | 397 | 916 | 3,050 | 5,799 |
+
+- **The card itself takes most of it:** 0.21 ms from the command to the first byte in a row, 0.36 ms elsewhere.
+  The bytes then come at 24 MB/s, close to the bus's limit.
+- **Linux takes 32 µs of a small request** (12 to ask, 3 to the answer, 3 for the interrupt, 14 back), and 12 µs between two when the next one
+  waits. A request path of our own could save at most that, about 5 ms of a game's 245 reads.
+- **An idle core adds about 40 µs:** the same read is that much shorter while another program keeps the handheld awake.
+- **So fewer requests is what pays:** a small read that joins its neighbour saves 0.24 ms, and 0.38 ms if it lay elsewhere. For a first game with
+  2.7 MB in 245 reads the bytes take 0.11 s and the requests 0.06 to 0.09 s on top (calculated, if nothing else could run meanwhile). In one piece in
+  play order those 0.06 to 0.09 s are the most there is to win from the card.
+
+The guest results below assumed 0.15 and 0.5 ms for a request. The real ones are 0.22 to 0.27 and 0.38 to 0.43 ms: an emulated card charges too
+little for reads in a row and too much for the others.
+
 ## What changed
 
 | Change | Why |
@@ -65,6 +90,147 @@ The card runs in High Speed: 50 MHz, four bits, 25 MB/s in theory, 23.8 MB/s
 pin banks H and I. No driver or device tree option changes that. What is
 left is reading fewer bytes, in longer runs, while something else happens.
 
+## Folders on the data partition
+
+**Found on 2026-12-24. The fix is on for the build after 20 (`folder_pages` in [kernel.sh](../tools/system/kernel.sh)), [measured on A](#all-three-together-on-a), installed nowhere.**
+[card-line](../tools/bench/card-line.c) wrote down on A what the card does in each millisecond of a start. Between the menu and
+applications (92 to 375 ms) it is busy most of the time and brings about 3.5 MB, much of it in single reads of exactly 128 KB, 6 ms each.
+Those are folders. When Linux's exFAT looks at the first name in a folder it asks for the whole cluster, up to 128 KB, and
+the caller waits for all of it. Our clusters are 128 KB, and nearly every folder's names fit in 4 KB. So each folder of
+a path costs 5.4 ms the first time, at the start and in front of every game, save and cover.
+
+[exfat-folder-pages.patch](../tools/system/exfat-folder-pages.patch) asks for 4 KB, and for the rest only when the walk reaches the second
+page. In a test Linux on a new volume with 128 KB clusters ([check-exfat-folders.c](../tools/cloud/check-exfat-folders.c)), same files found, volume clean afterwards:
+
+| Read from the card | Before | After |
+| --- | ---: | ---: |
+| Mount | 142 KB | 18 KB |
+| `Bird/runtime/RELEASE/SYSTEM`, three folders | 384 KB | 12 KB |
+| `MUOS/runtime/STORAGE`, two folders | 256 KB | 8 KB |
+| A folder with 120 games | 256 KB | 132 KB |
+| The last of 3,000 games | 642 KB | 518 KB |
+
+The large folder needs one request more than before, all others fewer or the same. Before the fix had run on A, [folder-first](../tools/bench/folder-first.c)
+showed a part of it without a new kernel: it brings the first 4 KB of each folder into memory in the form that makes Linux leave out the 128.
+
+On A with the parts of build 19, started from memory, medians of 8, 2026-12-24: applications ready at 360 ms instead of 375, storage at 304 instead of 312,
+menu unchanged at 92. Reads of 128 KB until 375 ms fall from 11 to 4, the whole from 3.86 to 3.23 MB. The helper itself reads one sector
+at a time for about 40 ms, which the kernel fix does not, so that should gain more (estimate, 20 to 35 ms).
+
+**No risk for data found (2026-12-24, emulator).** The patch only changes what is asked for early. Every name is still read before Linux uses it.
+[check-folder-writes.py](../tools/cloud/check-folder-writes.py) does the same work with both kernels on copies of one card: folders that grow and get holes,
+full volumes, memory dropped in between, clusters from 512 bytes to 128 KB. In 60 rounds both ended the same byte for byte, but for times.
+
+## The FAT read for nothing
+
+**Found on 2026-12-24. The fix is on for the build after 20 (`loop_read_only` in [kernel.sh](../tools/system/kernel.sh)), [measured on A](#all-three-together-on-a), installed nowhere.** The same recording shows
+506 KB more at 180 to 205 ms of every start, 21 ms of the card, just before the data partition opens. No program asks for them.
+When a file is attached as a loop device, Linux asks its file system for the block size, for discards. FAT answers together with its
+free space, and if nobody has counted that yet, it reads the whole table. Here the files are `bird.sqfs` and SYSTEM, attached read-only, which never discard.
+[loop-read-only.patch](../tools/system/loop-read-only.patch) leaves the question out for a read-only device.
+
+In a test Linux with a FAT of about the same size ([check-loop-fat.c](../tools/cloud/check-loop-fat.c)), attaching the file reads 507 KB before and nothing after.
+The mount option `usefree` has the same effect and showed the gain on A without a new kernel: parts of build 19 with the folder helper, from memory,
+medians of 8 each, alternated, 2026-12-24, in ms. The 506 KB are gone, no new kernel message.
+
+| | Menu | Storage | Applications ready | Shell takes over |
+| --- | ---: | ---: | ---: | ---: |
+| As before | 92 | 305 | 360 (360–370) | 535 |
+| With `usefree` | 92 | 280 | 340 (330–390) | 515 |
+
+`usefree` is not the fix: it trusts the free space noted on the
+card, which another system may have left wrong, and the updater writes there. The first `df` of BIRD after a start then takes the 21 ms.
+
+**No risk for data found**, in the same 60 rounds, where an update then wrote to BIRD, also until it was full. Linux doesn't trust the
+free space noted on the card without `usefree`: whoever asks for room makes it count then, and a full table is noticed while writing. One thing differs: a wrong
+note stays wrong until somebody asks, or until the start's `fsck.fat` corrects it after a change.
+
+**A's card is slower than a new one here.** The check of BIRD reads each folder by itself, about 0.42 ms. A has 31 folders there: 4 of build 18, 4 of 17, 3 of the
+trial, 4 above them, and 16 that macOS left (`.Spotlight-V100`, `.fseventsd`), about 7 ms.
+
+## All three together, on A
+
+The two fixes above and [`/storage` without its empty list](STORAGE.md#storage-without-orphan_file) (`closed_list`) in one kernel, against the same kernel without them.
+2026-12-24, parts of build 19 with drivers side by side and `early_warm=2`, from memory, eight starts each, nobody beside it, 70 % and 46 °C. Medians (ranges):
+
+| | Without | With the three |
+| --- | ---: | ---: |
+| Menu, ms | 92 (91–98) | 92 (91–94) |
+| Storage ready, ms | 312 (308–362) | **240 (239–242)** |
+| Applications ready, ms | 380 (360–420) | **300 (290–300)** |
+| Shell takes over the menu, ms | 560 (550–590) | **500 (480–510)** |
+| Read at 180 to 205 ms, KB | 669 | 98 |
+| Read while `/storage` opens, KB | 428 | 186 |
+| Reads of 120 KB or more until 375 ms | 18 | 10 |
+| All reads until 375 ms | 183, 3,672 KB | 222, 3,392 KB |
+
+The whole falls little because work that waited now fits in front of the 375 ms. No new kernel message, no recovery of `/storage`, and the card check afterwards found nothing.
+
+## The order of files in SYSTEM
+
+**Done, installed with build 18, and what is left is small** (2026-12-25, worked out from build 18's image and its [recorded reads](BOOT_AUDIT.md), on a computer). The build sorts SYSTEM by
+[system-boot-order.txt](../tools/system/system-boot-order.txt): first what the start reads, then what a first game opens. On C that gave (n=3, 2026-12-21) 1740 instead of about 1820 ms to applications
+and about 40 ms to a game's sound ([how](../tools/system/README.md)).
+
+| Build 18 | Until applications are ready | A first Game Boy game, all its files |
+| --- | ---: | ---: |
+| Blocks read, packed | 18 blocks, 0.66 MB | 315 blocks, 13.9 MB |
+| Pieces they lie in | 11, ten of them in the first 15 MB | 22, twenty of them in the first 27 MB |
+| Gain if all lay in one piece and were asked for at once, at 0.24 to 0.38 ms a request | at most 4 ms (E) | at most 8 ms (E) |
+| Packed bytes that belong to files nobody asked for | in the blocks that applications wait for: gone on `main`, three full blocks instead of six | 0.25 MB of 13.9, 11 ms (E) |
+| Size of SYSTEM | the same | the same |
+
+- **Lying together joins nothing by itself.** Linux asks for each block of SYSTEM when a program needs it. Only somebody who asks for a whole stretch saves the commands, and for a game `bird-ready unpack` reads ahead anyway: once that has run, the order no longer counts for a game.
+- **The larger gain was inside the programs:** blocks that hold a few used functions among many unused ones, next section.
+- **Two files of a first game are missing in the list** and lie 80 MB behind the rest: `libpipewire-module-session-manager.so` and `libspa-dbus.so`. Add them when the list is recorded again, under 1 ms (E).
+
+## Programs laid out by use
+
+**Development build, not on a unit yet.** A cold Game Boy start on A (build 15) takes 14.4 MB
+of packed blocks. RetroArch is 3.5 MB of that and Panfrost 2.6 MB, because both keep the code
+of a start in small pieces between code it never runs, and one byte of a block brings all
+128 KiB. English menu words even lay in the translations: the linker folds a word into the
+tail of a foreign sentence.
+
+[start-order.awk](../tools/system/start-order.awk) puts the functions of a start into one
+stretch, the section `.start`, by the lists [retroarch-start.txt](../tools/system/retroarch-start.txt),
+[mesa-start.txt](../tools/system/mesa-start.txt) and [psp-start.txt](../tools/system/psp-start.txt). The translations get a section of their
+own, `.later`, and address fix-ups are packed. Nothing is left out, no function changes.
+
+| One start, x86-64 | Blocks touched | Packed | Memory for them |
+| --- | ---: | ---: | ---: |
+| RetroArch before | 63 of 133 | 3.3 MB | 7.8 MB |
+| RetroArch now | 30 of 129 | 1.5 MB | 3.7 MB |
+| Panfrost before | 73 of 109 | 3.3 MB | 9.0 MB |
+| Panfrost now, shaders cached | 35 of 105 | 1.3 MB | 4.4 MB |
+| Panfrost now, shaders new | 45 of 109 | 1.7 MB | 5.5 MB |
+
+Counted with `mincore` after a start with read-ahead off, each program alone, blocks packed
+with zlib 9. **PPSSPP** is larger: 21 MB of code, of which a start runs 1.6 MB. Those functions lay in 121 of
+168 blocks, about 7 MB packed, and now in 25, ten of them only for x86. Here the functions of a callgrind recording were
+counted, because this kernel reads ahead for code in any case. Behind them come whole files that a
+real game uses and the tiny test game doesn't, 4.8 MB in all. Code that nothing calls is left out, 1.5 MB. The kiosk and every other GPU program use the same driver.
+
+`bird-ready unpack` reads both programs too. [start-blocks.py](../tools/system/start-blocks.py)
+finds the blocks worth reading from those sections and the build adds them to the list, so it
+reads 3.0 instead of 10.0 MB of the two and keeps 10.5 instead of 30.1 MB of page cache.
+
+**Record a list again** when RetroArch or Mesa changes version, or when the settings pick
+another driver. A stale name costs nothing, a missing one costs a block.
+
+1. Build RetroArch on x86-64 with `-O2 -ffunction-sections`, for C and C++, and Mesa with
+   `-Dgallium-drivers=panfrost,kmsro -Dtools=drm-shim -Dplatforms=wayland`.
+2. Run a game with `--max-frames=30` in a headless Weston under
+   `valgrind --tool=callgrind --demangle=no`, on Mesa's stand-in for the GPU:
+   [no-gpu.c](../tools/cloud/no-gpu.c). Once with an empty shader cache, once with a full one.
+3. [start-list.py](../tools/cloud/start-list.py) turns each recording into names.
+
+For PPSSPP: build it and SDL as `providers.sh` does, on x86-64, and start the disc that
+[check-psp-resume.py](../tools/cloud/check-psp-resume.py) makes, under the same callgrind for 90 seconds.
+
+RetroArch's list also names whole files for what this run cannot see: PipeWire, pads,
+messages, saved places. On A the page tables of a running game tell what is missing.
+
 ## Needs C
 
 1. **The new kernel.** `bird-bench.py boot` and a cold first game launch,
@@ -87,6 +253,48 @@ left is reading fewer bytes, in longer runs, while something else happens.
    and 23.0 at normal priority (n=360 each). The read takes 0.67 s after a
    restart, 0.39 s at normal priority. Not measured in the boot itself, or
    before a large game.
+   **On main, in no build: by exact list, and unpacked.** That read left the unpacking to
+   the game's start, and stopped before the driver's end. `bird-ready unpack` now reads one
+   byte of every 128 KiB of the [files a first game opens](../tools/system/first-game.txt),
+   which leaves them unpacked in memory (53 MB of page cache, dropped when memory is short).
+   It runs as soon as a game can start, before `bird-coldplug`, so Wi-Fi, Bluetooth and a
+   Bluetooth controller come a second later. A read that hangs holds them back 4 seconds and no
+   longer. If a game is chosen meanwhile, `bird-coldplug` waits its usual 4 seconds after the read.
+   `bird-ready last` then reads the program and the file
+   of the game played last, up to 32 MB, and the kiosk that shows every program but RetroArch.
+   It stops when a game starts. A, 1416 MHz, press to the game's own first frame, medians of 4 in ms. SNES
+   and N64 on build 17 with `bird-ready` itself, 2026-12-24, Game Boy on build 15 with a stand-in. Game Boy
+   begins with a picture, the other two with black:
+
+   | | SNES, 6 MB | N64, 8 MB | Game Boy |
+   | --- | ---: | ---: | ---: |
+   | Nothing in memory | 1602 | 1638 | 1087 |
+   | After `unpack` | 848 | 914 | 288 |
+   | After `unpack` and `last` | 559 | 476 | |
+   | Second start | 499 | 448 | 242 |
+   | Pressed as `unpack` and `last` begin, another game played last | 1296 | 1434 | 779 |
+
+   Which blocks of a program [laid out by use](../tools/system/start-order.awk) count is worked out from its sections at each
+   build, by [start-blocks.py](../tools/system/start-blocks.py). It stops the build if a new version has left its list behind.
+   `unpack` takes 0.9 to 1.0 s and `last` 0.3 to 0.5 s. `last` ends within 1 ms of a game's start. `unpack`
+   goes on for what the game itself needs next and ends before its first frame. Nothing is left running. Two
+   processes are no faster, since the card is the limit, and only the blocks a start really touches (42 MB) save 50 ms.
+
+   PSP on A, build 17 with its own PPSSPP, the lines `PSP` and `kiosk` of the list, a stand-in again,
+   medians in ms. The whole list takes 2.3 s to read and holds 58 MB until memory is short:
+
+   | | Nothing in memory | Files unpacked ahead |
+   | --- | ---: | ---: |
+   | First buffer of the kiosk | 652 | 131 |
+   | Sound opens | 930 | 348 |
+   | First picture of the game | 1969 | 1300 |
+
+   **Its idle priority has no effect on SYSTEM.** That is a loop device over the page cache, and the kernel's loop
+   worker reads the card at normal priority, whatever the reader's is ([loop.c](https://github.com/torvalds/linux/blob/v7.0/drivers/block/loop.c#L391)
+   passes it on for direct I/O only). But one block at a time is on its way, so the harm is small: 4 KiB random
+   reads beside it take 0.64 ms in the median instead of 0.60, and one in six waits for a whole block, 6.5 ms at
+   p95 and 11.6 at worst (0.67 and 4.0 alone). With normal priority it is the same. Owed: the read after a
+   real restart, and the time to Wi-Fi.
 3. **Card read-ahead: keep 128.** 256 in `/sys/block/mmcblk0/queue/read_ahead_kb`
    gave 1.33 s against 1.34 (n=4, caches dropped). Large ROMs not tried.
 4. **Write-back limit: rejected, keep the kernel's defaults.** A copy over USB

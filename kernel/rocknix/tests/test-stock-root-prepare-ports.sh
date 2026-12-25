@@ -194,10 +194,20 @@ if prepare; then exit 1; fi
 [ "$(cat "$NOTICE")" = kept ] && [ -L "$PROVIDER" ]
 rm "$PROVIDER"
 mv "$TMP/linked" "$PROVIDER"
-# A mark of another birdOS build is kept too.
+# A mark that no birdOS build writes is kept too.
 printf 'bird-portmaster-v3:other\n' >"$PROVIDER/.bird-release-complete"
 if prepare; then exit 1; fi
 [ "$(cat "$NOTICE")" = kept ] && [ -f "$PROVIDER/player file" ]
+# Another birdOS build's installation is ours: used where it is, with its own
+# mark, and nothing moved. The fixture has no PortMaster.sh, so it ends early.
+OTHER=bird-portmaster-v3:2026.01.02-0304:$(printf other | sha256sum | awk '{print $1}')
+printf '%s\n' "$OTHER" >"$PROVIDER/.bird-release-complete"
+rm "$NOTICE" "$VERIFY_CALLED" 2>/dev/null || :
+prepare || :
+grep -Fq 'Bird Ports prepare start uptime=' "$TMP/foreign.out"
+[ ! -e "$NOTICE" ] && [ ! -e "$VERIFY_CALLED" ] && [ ! -e "$PROVIDER-old" ]
+[ "$(cat "$PROVIDER/.bird-release-complete")" = "$OTHER" ]
+[ "$(cat "$PROVIDER/player file")" = own ]
 rm "$PROVIDER/.bird-release-complete"
 # An earlier set-aside folder is not overwritten. The fixture has no gptokeyb,
 # so the run still ends early, after the exchange.
@@ -213,6 +223,26 @@ printf other >"$PROVIDER-old2/libs/godot.squashfs"
 prepare || :
 [ "$(cat "$PROVIDER/libs/godot.squashfs")" = godot ]
 [ "$(cat "$PROVIDER-old2/libs/godot.squashfs")" = other ]
+
+# The copy is on the card before it gets its name: the whole file system, then an
+# fsync for the card's cache. A sync that fails installs nothing.
+cat >"$TMP/commands/sync" <<EOFSYNC
+#!/bin/sh
+[ ! -e "$PROVIDER" ] || exit 1
+printf '%s\n' "\$*" >>"$TMP/synced"
+[ ! -e "$TMP/sync-fails" ]
+EOFSYNC
+chmod 755 "$TMP/commands/sync"
+rm -rf "$PROVIDER" "$NOTICE"
+: >"$TMP/sync-fails"
+if prepare; then exit 1; fi
+[ "$(cat "$NOTICE")" = failed ] && [ ! -e "$PROVIDER" ]
+rm "$TMP/sync-fails" "$TMP/synced"
+prepare || :
+[ -f "$PROVIDER/.bird-release-complete" ]
+[ "$(cat "$TMP/synced")" = "-f $STAGING
+$STAGING/PortMaster/.bird-release-complete" ]
+rm "$TMP/commands/sync"
 
 # Run the shipped verifier, including spaces, dash prefixes and optional files.
 TREE="$TMP/provider with spaces"

@@ -1,0 +1,10 @@
+--- a/tools/cloud/check-bird-boot.py
++++ b/tools/cloud/check-bird-boot.py
+@@ -266,6 +266,7 @@
+                 ('the second half damaged', spoiled(middle + 65536 + 1000), {}, None, 2),
+                 ('sizes of the halves damaged', spoiled(24), {}, None, 2),
+                 ('the cut damaged', spoiled(21), {}, None, 2),
++                ('two halves short', {'KERNEL': pair[:-1]}, {}, None, 2),
+             )
+         only = os.environ.get('ONLY')
+         for name, change, options, who, restarts in cases:

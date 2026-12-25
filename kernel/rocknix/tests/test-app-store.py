@@ -71,7 +71,7 @@ class Store(unittest.TestCase):
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory()
         cls.at = Path(cls.temp.name)
-        for name in ("key", "bad"):
+        for name in ("key", "bad", "build"):
             subprocess.run(["openssl", "genrsa", "-out", cls.at/name, "3072"], check=True, stderr=subprocess.DEVNULL)
         cls.web = cls.at/"web"
         cls.web.mkdir()
@@ -85,6 +85,10 @@ class Store(unittest.TestCase):
         pub = subprocess.run(["openssl", "rsa", "-in", cls.at/"key", "-pubout"], check=True, stdout=subprocess.PIPE,
                              stderr=subprocess.DEVNULL).stdout
         (update/"apps.pubs").write_bytes(pub)
+        (update/"trust.pubs").write_bytes(subprocess.run(
+            ["openssl", "rsa", "-in", cls.at/"build", "-pubout"], check=True, stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL).stdout)
+        (update/"newest").write_text(cls.url+"/newest\n")
         (cls.at/"cmdline").write_text("quiet bird_release=v1-iabc rw\n")
         defines = dict(DATA=cls.card, STORAGE=cls.storage, APP_MOUNTS=cls.at/"mounts", STORE_CMDLINE=cls.at/"cmdline",
                        STORE_RELEASES=cls.at/"releases", STORE_URL=cls.url+"/apps.tsv", STORE_PROTO="=http",
@@ -195,13 +199,13 @@ class Store(unittest.TestCase):
     def test_refuses(self):
         source = self.copy(self.package("evil", 1, "bad"))
         self.assertEqual(self.run_tool("add", source), 1)
-        self.assertEqual(self.said, "NOT SIGNED BY BIRDOS")
+        self.assertEqual(self.said, "NOT SIGNED FOR THIS SYSTEM")
         self.assertTrue(source.exists(), "a refused file stays the person's")
         data = self.one.read_bytes()
         for at in (100, len(data)//2, len(data)-20):
             source.write_bytes(data[:at] + bytes([data[at] ^ 1]) + data[at+1:])
             self.assertEqual(self.run_tool("add", source), 1)
-            self.assertIn(self.said, ("THE FILE IS DAMAGED", "NOT SIGNED BY BIRDOS"))
+            self.assertIn(self.said, ("THE FILE IS DAMAGED", "NOT SIGNED FOR THIS SYSTEM"))
             self.assertEqual([n for n in self.names() if n != "installed.tsv"], [])
         source.write_bytes(data[:-1])
         self.assertEqual(self.run_tool("add", source), 1)
@@ -220,11 +224,11 @@ class Store(unittest.TestCase):
 
     def test_too_many(self):
         rows = "".join(f"row\ttools\tR{i}\tr{i}\n" for i in range(6))
-        for i in range(4):
+        for i in range(8):
             self.assertEqual(self.run_tool("add", self.copy(self.package(f"many{i}", 1, more=rows, size=1000))), 0, self.said)
         self.assertEqual(self.run_tool("add", self.copy(self.one)), 1)
         self.assertEqual(self.said, "TOO MANY APPS")
-        self.assertEqual(len(self.installed()), 4)
+        self.assertEqual(len(self.installed()), 8)
         self.assertNotIn("clock-1.birdapp", self.names())
 
     def cuts(self, start, action, states, finish):
@@ -267,6 +271,30 @@ class Store(unittest.TestCase):
     def test_power_cut_while_removing(self):
         self.cuts(lambda: self.run_tool("add", self.copy(self.one)), lambda: ("remove", "clock"),
                   [{"clock": 1}, {}], {})
+
+    def test_a_cut_removal_leaves_nothing_without_its_app(self):
+        """A removed app has no row to remove its files or settings with."""
+        left = [self.card/"Bird/app-files/clock", self.storage/".config/bird-apps/clock"]
+        for n in range(1, 40):
+            self.setUp()
+            self.run_tool("add", self.copy(self.one))
+            for folder in left:
+                folder.mkdir(parents=True)
+                (folder/"x").write_text("x")
+            code = self.run_tool("remove", "clock", "settings", STORE_CUT=str(n))
+            self.run_tool("index")
+            if self.installed():
+                self.assertEqual(self.run_tool("remove", "clock", "settings"), 0, self.said)
+            self.assertEqual([f for f in left if f.exists()], [], f"cut {n}")
+            if code != CUT:
+                break
+        self.assertGreater(n, 5)
+
+    def test_a_copy_that_was_cut_goes_with_the_next_version(self):
+        self.run_tool("add", self.copy(self.one), STORE_CUT="4")
+        self.assertIn(".get-clock-1.birdapp", self.names())
+        self.assertEqual(self.run_tool("add", self.copy(self.two)), 0, self.said)
+        self.assertEqual(self.names(), ["clock-2.birdapp", "installed.tsv"])
 
     def test_download(self):
         for package in (self.one, self.photos):
@@ -318,15 +346,21 @@ class Store(unittest.TestCase):
         self.assertEqual((self.card/"Bird/app-files/chat/models/s.bin").read_bytes(), self.model)
         self.assertFalse((self.card/"s.bin").exists())
         self.assertEqual(self.run_tool("extra", "chat", "Small"), 0)
+        # An update with the same file keeps it. One that changed goes, although its size is the same.
+        extra = self.card/"Bird/app-files/chat/models/s.bin"
+        for number, digest, there in ((2, digest, True), (3, "0"*64, False)):
+            self.assertEqual(self.run_tool("add", self.copy(self.package("chat", number, more=
+                f"get\tmodel\tSmall\tmodels/s.bin\t{len(self.model)}\t{digest}\thttps://example.org/s.bin\n"))), 0, self.said)
+            self.assertEqual(extra.exists(), there)
         self.assertEqual(self.run_tool("remove", "chat"), 0)
         self.assertFalse((self.card/"Bird/app-files/chat").exists())
         (self.web/"m.bin").unlink()
 
     # ---- the screen ----
-    def screen(self, phone="echo 'ready 192.0.2.1 open'; read x"):
+    def screen(self, phone="echo 'ready 192.0.2.1 open'; read x", word=None):
         (self.at/"phone").write_text("#!/bin/sh\n" + phone + "\n")
         (self.at/"phone").chmod(0o755)
-        self.app = APP.App([self.tool], stderr=subprocess.PIPE, text=True)
+        self.app = APP.App([self.tool, *([word] if word else [])], stderr=subprocess.PIPE, text=True)
         self.addCleanup(self.close)
         time.sleep(0.6)
 
@@ -343,8 +377,15 @@ class Store(unittest.TestCase):
             self.app.shot(Path(os.environ["BIRD_SHOTS"])/f"store-{name}.png")
 
     def until(self, check, seconds=6):
+        """Looks while the store is at work: a removal takes the package first, then writes the list
+        (bird-store.h), so for a moment the list names a file that is gone. That has to end."""
+        def done():
+            try:
+                return check()
+            except FileNotFoundError:
+                return False
         end = time.monotonic() + seconds
-        while not check():
+        while not done():
             self.assertLess(time.monotonic(), end, "nothing happened")
             time.sleep(0.02)
         time.sleep(0.3)
@@ -357,6 +398,97 @@ class Store(unittest.TestCase):
             shutil.copy(package, folder)
             shutil.copy(package, self.web)
         A.catalogue(folder, self.url, self.web/"apps.tsv")
+
+    def language(self, code="es", words="HELLO\tHOLA\n", key="build"):
+        """A released language as published: in the signed list."""
+        parts = [b"\0\0\0\0", words.encode() + b"\0", b"\0"]
+        data = b"BIRDLANG" + b"".join(len(p).to_bytes(4, "little") for p in parts) + b"".join(parts)
+        (self.web/f"{code}.birdlang").write_bytes(data)
+        A.languages(self.web, self.url, self.at/key, self.web/"languages")
+        return self.web/f"{code}.birdlang"
+
+    def test_language(self):
+        chosen = self.card/"Bird/state/language"
+        chosen.parent.mkdir(parents=True)
+        there = self.card/"Bird/languages/es.birdlang"
+        published = self.language()
+        self.assertEqual(self.run_tool("language", "refresh"), 0, self.said)
+        Server.drop = 1
+        self.assertEqual(self.run_tool("language", "get", "es"), 0, self.said)
+        self.assertEqual(there.read_bytes(), published.read_bytes())
+        self.assertEqual(self.installed(), {})
+        # It goes with the choice of it; another choice stays.
+        chosen.write_text("pt\n")
+        self.assertEqual(self.run_tool("language", "remove", "es"), 0, self.said)
+        self.assertFalse(there.exists())
+        self.assertTrue(chosen.exists())
+        chosen.write_text("es      \n")
+        self.assertEqual(self.run_tool("language", "remove", "es"), 0, self.said)
+        self.assertFalse(chosen.exists())
+        # A list signed by somebody else, the apps' key too, or changed, is not taken.
+        for key in ("bad", "key"):
+            self.language(words="HELLO\tMAL\n", key=key)
+            self.assertEqual(self.run_tool("language", "refresh"), 1)
+            self.assertEqual(self.said, "NOT SIGNED FOR THIS SYSTEM")
+        self.language()
+        listed = self.web/"languages"
+        listed.write_bytes(listed.read_bytes().replace(b"language\tes", b"language\tpt"))
+        self.assertEqual(self.run_tool("language", "refresh"), 1)
+        # A file that is not the listed one does not arrive.
+        published = self.language()
+        self.assertEqual(self.run_tool("language", "refresh"), 0, self.said)
+        published.write_bytes(published.read_bytes().replace(b"HOLA", b"ADIO"))
+        self.assertEqual(self.run_tool("language", "get", "es"), 1)
+        self.assertEqual(sorted(p.name for p in there.parent.iterdir()), [])
+        # A power cut at any change leaves a whole file or none.
+        published = self.language()
+        self.assertEqual(self.run_tool("language", "refresh"), 0, self.said)
+        for n in range(1, 40):
+            shutil.rmtree(there.parent, ignore_errors=True)
+            code = self.run_tool("language", "get", "es", STORE_CUT=str(n))
+            self.assertTrue(not there.exists() or there.read_bytes() == published.read_bytes(), n)
+            if code != CUT:
+                break
+        self.assertEqual(code, 0)
+
+    def test_released_languages(self):
+        screen = (ROOT/"tools/system/bird-store-screen.h").read_text()
+        table = screen.split("released[] = {")[1].split("};")[0]
+        import re
+        menu = (ROOT/"launcher/menu.tsv").read_text()
+        choices = [(v, label) for label, v in re.findall(r"^language\tword\t([^\t]+)\t([^\t]*)\t", menu, re.M)]
+        self.assertEqual(re.findall(r'\{ "(\w*)", "([^"]+)" \}', table), choices)
+
+    def test_screen_languages(self):
+        self.language()
+        there = self.card/"Bird/languages/es.birdlang"
+        chosen = self.card/"Bird/state/language"
+        self.screen("exit 78", word="languages")
+        self.look("languages-without-wifi")
+        self.close()
+        # Added from the screen, it is the choice, and the screen is done.
+        self.screen(word="languages")
+        self.until(lambda: (self.storage/".cache/bird-store/languages").exists())
+        self.app.press("down")
+        self.look("languages")
+        self.app.press("a")
+        self.assertEqual(self.app.end(), 0)
+        self.assertEqual(chosen.read_text(), "es")
+        self.assertTrue(there.exists())
+        # On the card it is chosen without Wi-Fi, and English is always there.
+        self.screen("exit 78", word="languages")
+        self.look("language-added")
+        self.app.press("up")
+        self.app.press("a")
+        self.assertEqual(self.app.end(), 0)
+        self.assertFalse(chosen.exists())
+        self.screen("exit 78", word="languages")
+        self.app.press("down")
+        self.app.press("x")
+        self.look("language-remove")
+        self.app.press("a")
+        self.until(lambda: not there.exists())
+        self.app.press("b")
 
     def test_screen_add_open_remove(self):
         self.release(self.two, self.photos)

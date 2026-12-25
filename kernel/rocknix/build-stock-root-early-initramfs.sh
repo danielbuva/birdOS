@@ -44,7 +44,7 @@ if [ -n "${BIRD_BACKDROP:-}" ]; then
 	printf '%s\n' "$BIRD_STATIC_BASE_SHA256" | grep -Eqx '[0-9a-f]{64}' || \
 		fail 'BIRD_BACKDROP needs BIRD_BACKDROP_STATIC_SHA256 (theme.tsv static-base-sha256)'
 else
-	BIRD_STATIC_BASE_SHA256=e6f9ca8ef4100cdf384bc2f8f3f7b902bc83cee6c4bc36e82fbc666328b382de
+	BIRD_STATIC_BASE_SHA256=20ab4aa8a93f8e22862d264129ae37599e69c9f355ead33c4834d915ff39af5a
 fi
 
 # This explicit test entry writes only a new directory in the private
@@ -90,7 +90,7 @@ validate_early_launcher_static_assets() {
 		[ "$(stat -c %s "$EARLY_BASE" 2>/dev/null || stat -f %z "$EARLY_BASE")" \
 			-eq 852848 ] || fail 'early launcher fallback base size changed'
 		[ "$(sha256 "$EARLY_BASE")" = \
-			${BIRD_STATIC_BASE_SHA256:-e6f9ca8ef4100cdf384bc2f8f3f7b902bc83cee6c4bc36e82fbc666328b382de} ] || \
+			${BIRD_STATIC_BASE_SHA256:-20ab4aa8a93f8e22862d264129ae37599e69c9f355ead33c4834d915ff39af5a} ] || \
 			fail 'early launcher fallback base digest changed'
 	elif [ -e "$EARLY_BASE" ] || [ -L "$EARLY_BASE" ]; then
 		fail 'verified U-Boot reuse retained a duplicate early wallpaper'
@@ -173,7 +173,7 @@ python3 "$ROOT/firmware/generate-launcher-bootlogo.py" "$BOOT_FRAME_BMP" \
 	--early-static-asset-bytes "$EARLY_STATIC_ASSET_BYTES" "$@"
 set --
 [ -n "${BIRD_BACKDROP:-}" ] || [ "$(sha256 "$BOOT_FRAME_BMP")" = \
-	fca1176e4247c5b358df495cf062e88ff53c3aa781c54325545a02b26a9fcb15 ] || \
+	2e3c6b4839e45bf0b95b65be7c6a9ed20d17e425a4856f6e9882ecb36732f859 ] || \
 	fail 'generated boot-frame asset digest changed'
 chmod 0644 "$BOOT_FRAME_CONTRACT"
 [ -f "$BOOT_FRAME_CONTRACT" ] && [ ! -L "$BOOT_FRAME_CONTRACT" ] || \
@@ -185,7 +185,7 @@ BOOT_FRAME_VISIBLE_HASH_A=$(awk -F '\t' '$1 == "visible-hash-a" {print $2}' \
 BOOT_FRAME_VISIBLE_HASH_B=$(awk -F '\t' '$1 == "visible-hash-b" {print $2}' \
 	"$BOOT_FRAME_CONTRACT")
 case "$BOOT_FRAME_ASSET_SHA:$BOOT_FRAME_VISIBLE_HASH_A:$BOOT_FRAME_VISIBLE_HASH_B" in
-	fca1176e4247c5b358df495cf062e88ff53c3aa781c54325545a02b26a9fcb15:849df1c7262d2e3e:754469f5749caa71) ;;
+	2e3c6b4839e45bf0b95b65be7c6a9ed20d17e425a4856f6e9882ecb36732f859:29699fd5579acf60:c4c85b93a6b6cc01) ;;
 	*) [ -n "${BIRD_BACKDROP:-}" ] || fail 'generated boot-frame contract identity changed' ;;
 esac
 # U-Boot frame reuse is verified against the default frame's identity only.
@@ -289,7 +289,8 @@ CLANG="$CLANG" LLD="$LLD" READELF="$READELF" \
 	sh "$ROOT/kernel/rocknix/build-bird-local-binary.sh" \
 	--build early-launcher --object "$OBJECT" --output "$LAUNCHER"
 
-for WORKER in bird-early-fifo bird-card-keys bird-fat-check bird-sha256 bird-release-verify bird-wait-tf1; do
+for WORKER in bird-early-fifo bird-card-keys bird-fat-check bird-sha256 bird-release-verify bird-wait-tf1 bird-hand-over; do
+	[ "$WORKER" != bird-hand-over ] || [ "$SOURCE_OVERLAY" = 1 ] || continue
 	WORKER_COMPONENT=$WORKER
 	if [ "$SOURCE_OVERLAY" = 1 ] && [ "$WORKER" = bird-release-verify ]; then
 		WORKER_COMPONENT=bird-release-verify-source
@@ -368,6 +369,9 @@ awk -v source_overlay="${SOURCE_OVERLAY:-0}" '
 		print "fi >/etc/resolv.conf"
 		next
 	}
+	# Our archive has no console font, and BIRD never holds a Raspberry Pi
+	# update or a boot menu file, so these three steps only cost their start.
+	source_overlay == 1 && /^    (set_consolefont|cleanup_flash|update_bootmenu) \\$/ { next }
 	# Only the fixed single-page panel skips the stock fbset query.
 	/^    hres=.*fbset .*geometry/ {
 		print "    if IFS= read -r hres </sys/class/graphics/fb0/virtual_size && [ \"$hres\" = 720,480 ]; then"
@@ -571,30 +575,41 @@ awk -v source_overlay="${SOURCE_OVERLAY:-0}" '
 		print "fi"
 		next
 	}
-	$0 == "  rm -f /sysroot/dev/init.log" { print $0 " /sysroot/storage/init.log"; next }
+	# Both are missing at every ordinary start, so no program runs for them.
+	$0 == "  rm -f /sysroot/dev/init.log" {
+		print "  for BIRD_LOG in /sysroot/dev/init.log /sysroot/storage/init.log; do"
+		print "    if [ -e \"$BIRD_LOG\" ] || [ -L \"$BIRD_LOG\" ]; then rm -f \"$BIRD_LOG\"; fi"
+		print "  done"
+		next
+	}
 	$0 == "  rm -f /sysroot/storage/init.log" { next }
+	# One program does the whole hand-over (bird-hand-over.c). What it
+	# answers says how much of the old lines is left to do.
 	$0 == "# move some special filesystems" {
 		print "printf \"bird-handoff mark=before-handoff\\n\" >/dev/kmsg || :"
+		if (source_overlay == 1) {
+			print "/opt/bird/bird-hand-over /sysroot"
+			print "BIRD_HAND_OVER=$?"
+			print "if [ \"$BIRD_HAND_OVER\" -gt 1 ]; then"
+		}
 		print "/bird-early.sh handoff"
 		print "printf \"bird-handoff mark=before-moves\\n\" >/dev/kmsg || :"
 		print ""
 	}
+	source_overlay == 1 && $0 == "# setup kernel overlays" { print "fi" }
 	# SYSTEM links /bin/sh to Bash. The pinned overlay script and its
 	# BusyBox utilities can share one executable on the cold squashfs path.
 	$0 == "/usr/bin/busybox chroot /sysroot /usr/sbin/kernel-overlays-setup" {
+		if (source_overlay == 1) print "if [ \"$BIRD_HAND_OVER\" -ne 0 ]; then"
 		print "[ ! -c /sysroot/dev/kmsg ] || printf \"bird-handoff mark=overlays-enter\\n\" >/sysroot/dev/kmsg || :"
-		if (source_overlay == 1) {
-			print "if [ -r /bird-overlay-base.sh ] && . /bird-overlay-base.sh && bird_overlay_base /sysroot; then"
-			print "  [ ! -c /sysroot/dev/kmsg ] || printf \"bird-handoff mark=overlays-direct\\n\" >/sysroot/dev/kmsg || :"
-			print "else"
-		}
 		print "/usr/bin/busybox chroot /sysroot /usr/bin/busybox sh /usr/sbin/kernel-overlays-setup"
-		if (source_overlay == 1) print "fi"
 		print "[ ! -c /sysroot/dev/kmsg ] || printf \"bird-handoff mark=overlays-exit\\n\" >/sysroot/dev/kmsg || :"
+		if (source_overlay == 1) print "fi"
 		next
 	}
 	$0 == "exec /usr/bin/busybox switch_root /sysroot /usr/lib/systemd/systemd ${INIT_ARGS} ${INIT_UNIT}" {
 		print "[ ! -c /sysroot/dev/kmsg ] || printf \"bird-handoff mark=switch-root\\n\" >/sysroot/dev/kmsg || :"
+		if (source_overlay == 1) print "[ ! -x /opt/bird/bird-hand-over ] || exec /opt/bird/bird-hand-over /sysroot /usr/lib/systemd/systemd ${INIT_ARGS} ${INIT_UNIT}"
 	}
 	{ print }
 ' "$OFFICIAL_INIT" >"$PAYLOAD/init"
@@ -723,10 +738,6 @@ done
 
 cp -fp "$ROOT/kernel/rocknix/stock-root/bird-early.sh" \
 	"$PAYLOAD/bird-early.sh"
-if [ "$SOURCE_OVERLAY" = 1 ]; then
-	cp -fp "$ROOT/kernel/rocknix/stock-root/bird-overlay-base.sh" "$PAYLOAD/bird-overlay-base.sh"
-	bash -n "$PAYLOAD/bird-overlay-base.sh" || fail 'Bird direct overlay helper syntax failed'
-fi
 # bird-early.sh loads no module: the pad driver must be in the kernel.
 [ "$EMBED_JOYPAD" -eq 0 ] || fail 'this kernel has no built-in joypad driver'
 cp -fp "$ROOT/kernel/rocknix/stock-root/bird-card-mode.sh" \
@@ -798,7 +809,7 @@ cmp "$PAYLOAD/bird-early.sh" "$VERIFY/bird-early.sh" || \
 cmp "$PAYLOAD/bird-release-loader.sh" "$VERIFY/bird-release-loader.sh" || \
 	fail 'verified release loader changed'
 if [ "$SOURCE_OVERLAY" = 1 ]; then
-	cmp "$PAYLOAD/bird-overlay-base.sh" "$VERIFY/bird-overlay-base.sh" || fail 'verified direct overlay helper changed'
+	cmp "$PAYLOAD/opt/bird/bird-hand-over" "$VERIFY/opt/bird/bird-hand-over" || fail 'verified hand-over changed'
 fi
 cmp "$PAYLOAD/bird-card-mode.sh" "$VERIFY/bird-card-mode.sh" || \
 	fail 'verified card mode changed'

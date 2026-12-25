@@ -1,0 +1,126 @@
+# What any first game reads from SYSTEM, in the order it needs it: a recorded start on A
+# (tools/a53/gaming-trial/warm-start-list.txt on the trial branch), without what
+# bird-lean.patch leaves out. bird-ready reads these files once the menu can start a game.
+# Names a program asks for, not versions. A missing file costs nothing. The build adds a
+# line for each system's core, "GB /usr/lib/libretro/...".
+#
+# After those come the lines with a name in front. PSP: PPSSPP and what it opens before its
+# first picture, when a PSP game was played last (psp-start-list.txt, same branch).
+# NDS: the person's own DraStic on the card, if they added one, our touch library and SDL2.
+# kiosk: what shows every program but RetroArch.
+# small: our own player (apps/player), read before all others while it is on.
+/usr/bin/bird-scope
+/usr/bin/retroarch
+/usr/bin/timeout
+/usr/lib/libc.so.6
+/usr/lib/libstdc++.so.6
+/usr/lib/libm.so.6
+/usr/lib/libmvec.so.1
+/usr/lib/libgcc_s.so.1
+/usr/lib/liblzma.so.5
+/usr/lib/libz.so.1
+/usr/lib/libbz2.so.1.0
+/usr/lib/libcap.so.2
+/usr/lib/libffi.so.8
+/usr/lib/libexpat.so.1
+/usr/lib/libpng16.so.16
+/usr/lib/libfreetype.so.6
+/usr/lib/libfontconfig.so.1
+/usr/lib/libxkbcommon.so.0
+/usr/lib/libudev.so.1
+/usr/lib/libwayland-client.so.0
+/usr/lib/libwayland-cursor.so.0
+/usr/lib/libwayland-egl.so.1
+/usr/lib/libwayland-server.so.0
+/usr/lib/libgbm.so.1
+/usr/lib/libdrm.so.2
+/usr/lib/libglapi.so.0
+/usr/lib/libEGL.so.1
+/usr/lib/libGLESv2.so.2
+/usr/lib/libpipewire-0.3.so.0
+/usr/lib/libsystemd.so.0
+/usr/lib/dri/sun4i-drm_dri.so
+/usr/lib/libzstd.so.1
+/usr/bin/awk
+/usr/lib/libresolv.so.2
+/usr/bin/amixer
+/usr/lib/libasound.so.2
+/usr/share/alsa/alsa.conf
+/usr/bin/bird-gain
+/usr/lib/libpulse.so.0
+/usr/lib/pulseaudio/libpulsecommon-17.0.so
+/usr/lib/libdbus-1.so.3
+/usr/lib/libsndfile.so.1
+/usr/bin/flock
+/usr/lib/spa-0.2/support/libspa-support.so
+/usr/lib/spa-0.2/support/libspa-dbus.so
+/usr/share/pipewire/client.conf
+/usr/lib/pipewire-0.3/libpipewire-module-rt.so
+/usr/lib/pipewire-0.3/libpipewire-module-protocol-native.so
+/usr/lib/pipewire-0.3/libpipewire-module-client-node.so
+/usr/lib/pipewire-0.3/libpipewire-module-client-device.so
+/usr/lib/pipewire-0.3/libpipewire-module-adapter.so
+/usr/lib/pipewire-0.3/libpipewire-module-metadata.so
+/usr/lib/pipewire-0.3/libpipewire-module-session-manager.so
+/usr/lib/spa-0.2/audioconvert/libspa-audioconvert.so
+/usr/share/retroarch-assets/xmb/monochrome/font.ttf
+small /usr/bin/bird-scope
+small /usr/bin/bird-play
+small /usr/lib/libc.so.6
+small /usr/lib/libm.so.6
+small /usr/lib/libz.so.1
+PSP /usr/bin/ppsspp
+PSP /usr/lib/libfribidi.so.0
+PSP /usr/lib/libavformat.so.60
+PSP /usr/lib/libavcodec.so.60
+PSP /usr/lib/libswscale.so.7
+PSP /usr/lib/libavutil.so.58
+PSP /usr/lib/libssl.so.3
+PSP /usr/lib/libcrypto.so.3
+PSP /usr/lib/libswresample.so.4
+PSP /usr/lib/libopus.so.0
+PSP /usr/config/SDL-GameControllerDB/gamecontrollerdb.txt
+PSP /usr/config/ppsspp/assets/lang/en_US.ini
+PSP /usr/share/X11/locale/locale.alias
+PSP /usr/share/X11/locale/compose.dir
+PSP /usr/config/ppsspp/assets/ui_images/icon.png
+PSP /usr/config/ppsspp/assets/sfx_back.wav
+PSP /usr/config/ppsspp/assets/sfx_select.wav
+PSP /usr/config/ppsspp/assets/sfx_confirm.wav
+PSP /usr/config/ppsspp/assets/sfx_toggle_on.wav
+PSP /usr/config/ppsspp/assets/sfx_toggle_off.wav
+PSP /usr/config/ppsspp/assets/sfx_achievement_unlocked.wav
+PSP /usr/config/ppsspp/assets/sfx_leaderbord_submitted.wav
+PSP /usr/config/ppsspp/assets/themes/1995.ini
+PSP /usr/config/ppsspp/assets/themes/alpine.ini
+PSP /usr/config/ppsspp/assets/themes/defaultthemes.ini
+PSP /usr/config/ppsspp/assets/themes/slateforest.ini
+PSP /usr/config/ppsspp/assets/themes/strawberry.ini
+PSP /usr/config/ppsspp/assets/themes/vinewood.ini
+PSP /usr/config/ppsspp/assets/compat.ini
+PSP /usr/config/ppsspp/assets/langregion.ini
+PSP /usr/config/ppsspp/assets/ui_images/images.svg
+PSP /usr/config/ppsspp/assets/ui_images/bg.png
+PSP /usr/config/ppsspp/assets/ui_images/drop_shadow.png
+PSP /usr/config/ppsspp/assets/ui_images/icon_gold.png
+PSP /usr/config/ppsspp/assets/ui_images/psp_display.png
+PSP /usr/config/ppsspp/assets/ui_images/retroachievements_logo.png
+NDS /storage/bird-data/DraStic/drastic
+NDS /usr/lib/libdrastouch.so
+NDS /usr/lib/libSDL2-2.0.so.0
+kiosk /usr/lib/libwlroots-0.19.so
+kiosk /usr/lib/libpixman-1.so.0
+kiosk /usr/lib/libseat.so.1
+kiosk /usr/lib/libdisplay-info.so.2
+kiosk /usr/lib/libinput.so.10
+kiosk /usr/lib/libxcb.so.1
+kiosk /usr/lib/libxcb-composite.so.0
+kiosk /usr/lib/libxcb-ewmh.so.2
+kiosk /usr/lib/libxcb-icccm.so.4
+kiosk /usr/lib/libxcb-render.so.0
+kiosk /usr/lib/libxcb-res.so.0
+kiosk /usr/lib/libxcb-xfixes.so.0
+kiosk /usr/lib/libmtdev.so.1
+kiosk /usr/lib/libevdev.so.2
+kiosk /usr/lib/libXau.so.6
+kiosk /usr/lib/libXdmcp.so.6

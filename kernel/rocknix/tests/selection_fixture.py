@@ -103,9 +103,7 @@ def native_stage(root, plan, *, source=None, compile_po=None):
     fixture.put(tree, "usr/bin/start_ppsspp.sh", b'SOURCE_DIR="/usr/config/ppsspp"\n')
     for name in ("start_ppsspp.sh", "start_OpenBOR.sh"):
         (tree / "usr/bin" / name).chmod(0o755)
-    defaults = tree / "usr/share/ppsspp-defaults/assets/lang"
-    defaults.parent.mkdir(parents=True)
-    defaults.symlink_to("/usr/config/ppsspp/assets/lang")
+    fixture.put(tree, "usr/share/ppsspp-defaults/PSP/SYSTEM/ppsspp.ini", b"[General]\n")
     ko = tree / "usr/lib/koreader"
     if source is not None:
         shutil.copytree(source, tree / "usr", dirs_exist_ok=True)
@@ -275,7 +273,7 @@ def check_pinned_languages(directory, *, sysroot=None):
             make.extend(["HOST_CC=gcc", "CROSS=aarch64-linux-gnu-", "TARGET_SYS=Linux", "TARGET_FLAGS=-mcpu=cortex-a53"])
         subprocess.run(make, cwd=build, stdout=subprocess.DEVNULL, check=True)
         binary = build / "src/luajit"
-        for name in ("ko.tgz", "koreader-translations.tgz", "ppsspp.tgz"):
+        for name in ("ko.tgz", "koreader-translations.tgz", "ppsspp-2.0.2.tar.xz"):
             with archive(name) as tar:
                 for item in tar:
                     path = item.name.partition("/")[2]
@@ -285,10 +283,10 @@ def check_pinned_languages(directory, *, sysroot=None):
                         target = "lib/koreader/" + path
                     elif name == "koreader-translations.tgz" and path.count("/") == 1 and path.endswith("/koreader.po"):
                         target = "lib/koreader/l10n/" + path
-                    elif name == "ppsspp.tgz" and path == "assets/langregion.ini":
+                    elif name == "ppsspp-2.0.2.tar.xz" and path == "assets/langregion.ini":
                         region = tar.extractfile(item).read().decode("utf-8-sig").splitlines()
                         continue
-                    elif name == "ppsspp.tgz" and path.startswith("assets/lang/") and path.endswith(".ini"):
+                    elif name == "ppsspp-2.0.2.tar.xz" and path.startswith("assets/lang/") and path.endswith(".ini"):
                         target = "config/ppsspp/" + path
                     else:
                         continue

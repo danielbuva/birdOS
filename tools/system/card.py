@@ -5,6 +5,7 @@ import runpy
 import shutil
 import subprocess
 import sys
+import zlib
 
 ROOT = Path(__file__).resolve().parents[2]
 INTEGRATION = ROOT / "kernel/rocknix"
@@ -31,6 +32,15 @@ dev["EXPECTED_INPUTS"].clear()
 dev["EXPECTED_INPUTS"].update(INPUT_PATHS)
 dev["OPTIONAL_SOURCE_KERNEL_INPUTS"].clear()
 digest = dev["sha256_file"]
+# 1 leaves out of dtb.img what Linux only reads to skip it (small_tree.py). Has run on no handheld.
+SMALL_TREE = 0
+# 1 also ships the tree of the revised screen (docs/UNIT_SETUP.md). A first start
+# and L2+R2 then ask the screen which it is. No unit with that screen was tried.
+PANEL2 = 0
+# 1 puts START beside KERNEL, the part of the loader that comes with a build (start.sh,
+# docs/LOADER_LOCK.md), and says so in the selector. Needs "build.sh start" first. Older
+# loaders pass over the file and the word. No loader on a card reads it yet.
+START = 1
 
 
 def source_input_header():
@@ -66,15 +76,17 @@ def install(src, dest, executable=False):
     dest.chmod(0o755 if executable else 0o644)
 
 
-def display(card, dtb, hdmi):
+def display(target, dtb, hdmi):
     if hdmi not in ("on", "off"):
         raise ValueError("expected HDMI on or off")
-    target = card / "dtb.img"
     # The existing transform checks both input and panel-only hashes.
     subprocess.run([sys.executable, INTEGRATION / "trim/make-hdmi-off-dtb.py", dtb, target], check=True)
     # The audio session routes HDMI sound itself (docs/HDMI.md).
     if hdmi == "on":
         install(dtb, target)
+    if SMALL_TREE:
+        import small_tree
+        target.write_bytes(small_tree.shrink(target.read_bytes())[0])
 
 
 def native_player(path):
@@ -106,6 +118,17 @@ def manifest_rows(work, release, profile, identity):
                                     str(path.stat().st_size), digest(path)]))
     return lines
 
+def start_part(work, card, selector):
+    """The loader's part of this build, and the word that tells the locked part it is there."""
+    body = (work / "start/START").read_bytes()
+    if body[:4] != b"STRT" or int.from_bytes(body[4:8], "little") != zlib.crc32(body[8:]):
+        raise ValueError("damaged START")
+    install(work / "start/START", card / "START")
+    text = selector.read_text()
+    if text.count(" bird.unfinished=1 ") != 1:
+        raise ValueError("a build with a START has to say when it runs")
+    selector.write_text(text.replace(" bird.unfinished=1 ", " bird.unfinished=1 bird.start=1 "))
+
 def compose(work, release, hdmi, profile="console-full"):
     if profile not in ("console-full", "console-native", "console-multilib"):
         raise ValueError("unknown boot fixture")
@@ -120,8 +143,8 @@ def compose(work, release, hdmi, profile="console-full"):
     for name in ("mount-storage.sh", "post-flash.sh"):
         install(STOCK / name, card / name, True)
     bind_inputs(card / "post-flash.sh")
-    for name in ("bird-log-prune.py", "bird-port-notice.py", "bird-library-index.py", "generate-launcher-catalog.py",
-                 "bird-device-contract.tsv"):
+    for name in ("bird-log-prune.py", "bird-port-notice.py", "bird-library-index.py", "bird-second-card.py",
+                 "generate-launcher-catalog.py", "bird-device-contract.tsv"):
         install(ROOT / name, bird / name, name.startswith("bird-") and name.endswith(".py"))
     # Tools > Update. Outside bird/, so no boot reads or hashes it.
     (card / "update").mkdir()
@@ -132,6 +155,8 @@ def compose(work, release, hdmi, profile="console-full"):
     install(STOCK / "extlinux.conf", card / "extlinux/extlinux.conf")
     selector = card / "extlinux/extlinux.conf"
     selector.write_text(selector.read_text().replace("v0.0.0-unbuilt", release))
+    if START:
+        start_part(work, card, selector)
     supervisor = bird / "supervisor.sh"
     default = "RELEASE_ID=v0.0.0-unbuilt\n"
     if supervisor.read_text().count(default) != 1:
@@ -139,7 +164,7 @@ def compose(work, release, hdmi, profile="console-full"):
     supervisor.write_text(supervisor.read_text().replace(default, f"RELEASE_ID={release}\n"))
     dev["verify_selector_for_release"]((card / "extlinux/extlinux.conf").read_bytes(), release)
     for name in ("bird-launcher", "bird-pidwait", "bird-fixed-controls",
-                 "bird-powerstate", "bird-input-tester", "bird-mpv-controls"):
+                 "bird-powerstate", "bird-input-tester", "bird-mpv-controls", "bird-click"):
         subprocess.run(["sh", INTEGRATION / "build-bird-local-binary.sh", "--build",
                         "final-launcher" if name == "bird-launcher" else name,
                         "--object", work / (name + ".o"), "--output", bird / name], check=True)
@@ -149,7 +174,11 @@ def compose(work, release, hdmi, profile="console-full"):
     install(work / "overlay/build/boot-frame/launcher-base.xrgb", bird / "launcher-base.xrgb")
     dev["verify_boot_frame_static_asset"](bird / "boot-frame.contract", bird / "launcher-base.xrgb")
     install(work / "linux/Image.zst", card / "KERNEL", True)
-    display(card, work / "linux/sun50i-h700-anbernic-rg34xx-sp.dtb", hdmi)
+    display(card / "dtb.img", work / "linux/sun50i-h700-anbernic-rg34xx-sp.dtb", hdmi)
+    if PANEL2:
+        import offline
+        display(card / offline.PANEL2_TREE, work / "linux/sun50i-h700-anbernic-rg34xx-sp-v2-panel.dtb", hdmi)
+        (card / offline.PANEL2).write_bytes(offline.second_panel(selector.read_bytes(), release))
     (card / "SYSTEM").touch()
     base = (work / "early/base.cpio.gz").read_bytes()
     overlay = (work / "overlay/card/bird-initramfs.cpio.gz").read_bytes()

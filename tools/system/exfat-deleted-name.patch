@@ -1,0 +1,390 @@
+The blocks of a deleted file were marked free at once, and could reach the card so before
+the missing name did. After a power cut the file was back, on blocks marked free. Whoever
+then deletes that file or saves over it frees the blocks of another file, which may be a save.
+The same for a file that a program empties to write it again, as several emulators do with a
+save: after a cut its old name led to blocks that were free or already held something else.
+Here such blocks stay marked used until the changed entry is on the card. Every fsync and
+every sync writes all of those entries anyway. The blocks are freed right after it, in the
+background, or 40 seconds later when nothing is synced. So nobody waits, and a save that
+replaces another has one write less to wait for. The map of used blocks goes to the card
+with the next save, or once more later when none follows. What the card refuses stays used.
+df counts them as free at once. On a full card the next writer puts them on the card and
+gets them. A power cut in between costs free space until a disk check, and no file.
+A sync takes one step more when files were deleted since the last one: names, then blocks.
+Not covered: a program that empties its file still loses it if the cut comes before its new
+content is written. It has to write beside it and rename.
+Nor are blocks that belong to an entry of another maker beside a file: they are freed at once.
+Goes after exfat-replace.patch and exfat-new-file.patch. tools/cloud/check-exfat-replace.py shows it.
+
+--- a/fs/exfat/exfat_fs.h
++++ b/fs/exfat/exfat_fs.h
+@@ -10,6 +10,7 @@
+ #include <linux/ratelimit.h>
+ #include <linux/nls.h>
+ #include <linux/blkdev.h>
++#include <linux/workqueue.h>
+ #include <uapi/linux/exfat.h>
+ 
+ #define EXFAT_ROOT_INO		1
+@@ -274,6 +275,13 @@
+ 
+ 	struct mutex s_lock; /* superblock lock */
+ 	struct mutex bitmap_lock; /* bitmap lock */
++	/* clusters to free once no entry on the card leads to them, see fatent.c */
++	struct super_block *sb;
++	spinlock_t gone_lock;
++	struct list_head gone;
++	unsigned int gone_last, gone_safe; /* the newest one, and the newest to free */
++	unsigned int gone_clusters; /* how many, also in used_clusters, bitmap_lock */
++	struct delayed_work gone_work;
+ 	struct exfat_mount_options options;
+ 	struct nls_table *nls_io; /* Charset used for input and display */
+ 	struct ratelimit_state ratelimit;
+@@ -440,6 +448,11 @@
+ int exfat_alloc_cluster(struct inode *inode, unsigned int num_alloc,
+ 		struct exfat_chain *p_chain, bool sync_bmap);
+ int exfat_free_cluster(struct inode *inode, struct exfat_chain *p_chain);
++int exfat_free_cluster_later(struct inode *inode, struct exfat_chain *p_chain);
++unsigned int exfat_gone_last(struct super_block *sb);
++void exfat_gone_written(struct super_block *sb, unsigned int last, int err);
++void exfat_sync_gone(struct super_block *sb);
++void exfat_init_gone(struct exfat_sb_info *sbi);
+ int exfat_ent_get(struct super_block *sb, unsigned int loc,
+ 		unsigned int *content, struct buffer_head **last);
+ int exfat_ent_set(struct super_block *sb, unsigned int loc,
+--- a/fs/exfat/fatent.c
++++ b/fs/exfat/fatent.c
+@@ -175,9 +175,9 @@
+ }
+ 
+ /* This function must be called with bitmap_lock held */
+-static int __exfat_free_cluster(struct inode *inode, struct exfat_chain *p_chain)
++static int __exfat_free_cluster(struct super_block *sb, struct exfat_chain *p_chain,
++		bool dirsync)
+ {
+-	struct super_block *sb = inode->i_sb;
+ 	struct exfat_sb_info *sbi = EXFAT_SB(sb);
+ 	int cur_cmap_i, next_cmap_i;
+ 	unsigned int num_clusters = 0;
+@@ -221,7 +221,7 @@
+ 				cur_cmap_i = next_cmap_i;
+ 			}
+ 
+-			err = exfat_clear_bitmap(sb, clu, (sync && IS_DIRSYNC(inode)));
++			err = exfat_clear_bitmap(sb, clu, sync && dirsync);
+ 			if (err)
+ 				break;
+ 			clu++;
+@@ -249,7 +249,7 @@
+ 				cur_cmap_i = next_cmap_i;
+ 			}
+ 
+-			if (exfat_clear_bitmap(sb, clu, (sync && IS_DIRSYNC(inode))))
++			if (exfat_clear_bitmap(sb, clu, sync && dirsync))
+ 				break;
+ 
+ 			if (sbi->options.discard) {
+@@ -288,12 +288,162 @@
+ 	int ret = 0;
+ 
+ 	mutex_lock(&EXFAT_SB(inode->i_sb)->bitmap_lock);
+-	ret = __exfat_free_cluster(inode, p_chain);
++	ret = __exfat_free_cluster(inode->i_sb, p_chain, IS_DIRSYNC(inode));
+ 	mutex_unlock(&EXFAT_SB(inode->i_sb)->bitmap_lock);
+ 
+ 	return ret;
+ }
+ 
++/*
++ * The clusters of a file that was deleted, emptied or cut shorter stay marked
++ * used until its changed entry is on the card. Otherwise a crash could leave a
++ * name on clusters that are free, or that another file got since, and whoever
++ * then deletes or overwrites that name frees the clusters of the other one.
++ *
++ * Nobody waits for it: every fsync and sync writes all of the metadata anyway,
++ * and the clusters are freed after it, in the background. Without one that
++ * happens after EXFAT_GONE_DELAY, when Linux has written the entry by itself.
++ * A crash in between costs their space until fsck, and no file.
++ */
++#define EXFAT_GONE_DELAY	(40 * HZ)
++
++struct exfat_gone {
++	struct list_head list;
++	unsigned int number;
++	struct exfat_chain chain;
++};
++
++int exfat_free_cluster_later(struct inode *inode, struct exfat_chain *p_chain)
++{
++	struct exfat_sb_info *sbi = EXFAT_SB(inode->i_sb);
++	struct exfat_gone *gone;
++
++	if (!p_chain->size || !is_valid_cluster(sbi, p_chain->dir))
++		return exfat_free_cluster(inode, p_chain);
++
++	gone = kmalloc_obj(*gone, GFP_NOFS | __GFP_NOFAIL);
++	gone->chain = *p_chain;
++	mutex_lock(&sbi->bitmap_lock);
++	sbi->gone_clusters += p_chain->size;
++	spin_lock(&sbi->gone_lock);
++	gone->number = ++sbi->gone_last;
++	list_add_tail(&gone->list, &sbi->gone);
++	spin_unlock(&sbi->gone_lock);
++	mutex_unlock(&sbi->bitmap_lock);
++	queue_delayed_work(system_freezable_wq, &sbi->gone_work, EXFAT_GONE_DELAY);
++	return 0;
++}
++
++/* The entries of those up to this one were changed before now. */
++unsigned int exfat_gone_last(struct super_block *sb)
++{
++	struct exfat_sb_info *sbi = EXFAT_SB(sb);
++	unsigned int last;
++
++	spin_lock(&sbi->gone_lock);
++	last = sbi->gone_last;
++	spin_unlock(&sbi->gone_lock);
++	return last;
++}
++
++/* The next one up to last, or none. */
++static struct exfat_gone *exfat_next_gone(struct exfat_sb_info *sbi, unsigned int last)
++{
++	struct exfat_gone *gone;
++
++	spin_lock(&sbi->gone_lock);
++	gone = list_first_entry_or_null(&sbi->gone, struct exfat_gone, list);
++	if (gone && (int)(gone->number - last) > 0)
++		gone = NULL;
++	if (gone)
++		list_del(&gone->list);
++	spin_unlock(&sbi->gone_lock);
++	return gone;
++}
++
++/* lost: their entries may still be on the card as they were, so they stay used. */
++static bool exfat_free_gone(struct super_block *sb, unsigned int last, bool lost)
++{
++	struct exfat_sb_info *sbi = EXFAT_SB(sb);
++	struct exfat_gone *gone;
++	bool some = false;
++
++	do {
++		mutex_lock(&sbi->bitmap_lock);
++		gone = exfat_next_gone(sbi, last);
++		if (gone) {
++			some = true;
++			if (!lost)
++				__exfat_free_cluster(sb, &gone->chain, false);
++			sbi->gone_clusters -= gone->chain.size;
++		}
++		mutex_unlock(&sbi->bitmap_lock);
++		kfree(gone);
++	} while (gone);
++	return some;
++}
++
++/* What was changed before exfat_gone_last() gave this number is on the card, or err. */
++void exfat_gone_written(struct super_block *sb, unsigned int last, int err)
++{
++	struct exfat_sb_info *sbi = EXFAT_SB(sb);
++
++	if (!READ_ONCE(sbi->gone_clusters))
++		return;
++	if (err) {
++		/* With two at once it can be about an entry that only the other one counts. */
++		exfat_free_gone(sb, exfat_gone_last(sb), true);
++		return;
++	}
++	spin_lock(&sbi->gone_lock);
++	if ((int)(last - sbi->gone_safe) > 0)
++		sbi->gone_safe = last;
++	spin_unlock(&sbi->gone_lock);
++	mod_delayed_work(system_freezable_wq, &sbi->gone_work, 0);
++}
++
++/* Free them now: this is a sync or the end, or the card is full. */
++void exfat_sync_gone(struct super_block *sb)
++{
++	unsigned int last = exfat_gone_last(sb);
++	int err;
++
++	if (!READ_ONCE(EXFAT_SB(sb)->gone_clusters))
++		return;
++	err = sync_blockdev(sb->s_bdev);
++	if (!err)
++		err = blkdev_issue_flush(sb->s_bdev);
++	if (err) {
++		/* Told only once: the sync or fsync that comes next has to hear of it. */
++		mapping_set_error(sb->s_bdev->bd_mapping, err);
++		last = exfat_gone_last(sb);
++	}
++	exfat_free_gone(sb, last, err || sb_rdonly(sb) || exfat_forced_shutdown(sb));
++}
++
++static void exfat_gone_work(struct work_struct *work)
++{
++	struct exfat_sb_info *sbi = container_of(to_delayed_work(work),
++			struct exfat_sb_info, gone_work);
++	struct super_block *sb = sbi->sb;
++
++	if (sb_rdonly(sb) || exfat_forced_shutdown(sb))
++		return;
++	if (!exfat_free_gone(sb, READ_ONCE(sbi->gone_safe), false)) {
++		exfat_sync_gone(sb);
++		sync_blockdev_nowait(sb->s_bdev);
++	}
++	if (READ_ONCE(sbi->gone_clusters))
++		queue_delayed_work(system_freezable_wq, &sbi->gone_work, EXFAT_GONE_DELAY);
++}
++
++void exfat_init_gone(struct exfat_sb_info *sbi)
++{
++	spin_lock_init(&sbi->gone_lock);
++	INIT_LIST_HEAD(&sbi->gone);
++	INIT_DELAYED_WORK(&sbi->gone_work, exfat_gone_work);
++}
++
+ int exfat_find_last_cluster(struct super_block *sb, struct exfat_chain *p_chain,
+ 		unsigned int *ret_clu)
+ {
+@@ -383,6 +533,8 @@
+ 	}
+ 
+ 	if (num_alloc > total_cnt - sbi->used_clusters)
++		exfat_sync_gone(sb);
++	if (num_alloc > total_cnt - sbi->used_clusters)
+ 		return -ENOSPC;
+ 
+ 	mutex_lock(&sbi->bitmap_lock);
+@@ -475,7 +627,7 @@
+ 		}
+ 	}
+ free_cluster:
+-	__exfat_free_cluster(inode, p_chain);
++	__exfat_free_cluster(sb, p_chain, IS_DIRSYNC(inode));
+ unlock:
+ 	mutex_unlock(&sbi->bitmap_lock);
+ 	return ret;
+--- a/fs/exfat/file.c
++++ b/fs/exfat/file.c
+@@ -236,7 +236,7 @@
+ 	ei->hint_femp.eidx = EXFAT_HINT_NONE;
+ 
+ 	/* free the clusters */
+-	if (exfat_free_cluster(inode, &clu))
++	if (exfat_free_cluster_later(inode, &clu))
+ 		return -EIO;
+ 
+ 	return 0;
+@@ -607,26 +607,32 @@
+ int exfat_file_fsync(struct file *filp, loff_t start, loff_t end, int datasync)
+ {
+ 	struct inode *inode = filp->f_mapping->host;
++	struct super_block *sb = inode->i_sb;
++	unsigned int gone;
+ 	int err;
+ 
+-	if (unlikely(exfat_forced_shutdown(inode->i_sb)))
++	if (unlikely(exfat_forced_shutdown(sb)))
+ 		return -EIO;
+ 
+ 	err = file_write_and_wait_range(filp, start, end);
+-	if (!err)
+-		err = exfat_sync_new_clusters(inode);
+ 	if (err)
+ 		return err;
+-
+-	err = __generic_file_fsync(filp, start, end, datasync);
++	gone = exfat_gone_last(sb);
++	err = exfat_sync_new_clusters(inode);
+ 	if (err)
+-		return err;
++		goto out;
+ 
+-	err = sync_blockdev(inode->i_sb->s_bdev);
++	err = __generic_file_fsync(filp, start, end, datasync);
+ 	if (err)
+ 		return err;
+ 
+-	return blkdev_issue_flush(inode->i_sb->s_bdev);
++	err = sync_blockdev(sb->s_bdev);
++	if (!err)
++		err = blkdev_issue_flush(sb->s_bdev);
++out:
++	/* An error is told only once, and it may be about one of their entries. */
++	exfat_gone_written(sb, gone, err);
++	return err;
+ }
+ 
+ static int exfat_extend_valid_size(struct inode *inode, loff_t new_valid_size)
+--- a/fs/exfat/namei.c
++++ b/fs/exfat/namei.c
+@@ -1290,7 +1290,7 @@
+ 				EXFAT_B_TO_CLU_ROUND_UP(i_size_read(new_inode),
+ 				sbi), new_ei->flags);
+ 
+-			if (exfat_free_cluster(new_inode, &new_clu_to_free)) {
++			if (exfat_free_cluster_later(new_inode, &new_clu_to_free)) {
+ 				/* just set I/O error only */
+ 				ret = -EIO;
+ 			}
+--- a/fs/exfat/super.c
++++ b/fs/exfat/super.c
+@@ -45,6 +45,8 @@
+ {
+ 	struct exfat_sb_info *sbi = EXFAT_SB(sb);
+ 
++	cancel_delayed_work_sync(&sbi->gone_work);
++	exfat_sync_gone(sb);
+ 	mutex_lock(&sbi->s_lock);
+ 	exfat_clear_volume_dirty(sb);
+ 	exfat_free_bitmap(sbi);
+@@ -52,6 +54,14 @@
+ 	mutex_unlock(&sbi->s_lock);
+ }
+ 
++/* The entries go first. What is freed then goes with the sync that follows. */
++static int exfat_sync_fs(struct super_block *sb, int wait)
++{
++	if (wait)
++		exfat_sync_gone(sb);
++	return 0;
++}
++
+ static int exfat_statfs(struct dentry *dentry, struct kstatfs *buf)
+ {
+ 	struct super_block *sb = dentry->d_sb;
+@@ -61,7 +71,7 @@
+ 	buf->f_type = sb->s_magic;
+ 	buf->f_bsize = sbi->cluster_size;
+ 	buf->f_blocks = sbi->num_clusters - 2; /* clu 0 & 1 */
+-	buf->f_bfree = buf->f_blocks - sbi->used_clusters;
++	buf->f_bfree = buf->f_blocks - sbi->used_clusters + sbi->gone_clusters;
+ 	buf->f_bavail = buf->f_bfree;
+ 	buf->f_fsid = u64_to_fsid(id);
+ 	/* Unicode utf16 255 characters */
+@@ -212,6 +222,7 @@
+ 	.write_inode	= exfat_write_inode,
+ 	.evict_inode	= exfat_evict_inode,
+ 	.put_super	= exfat_put_super,
++	.sync_fs	= exfat_sync_fs,
+ 	.statfs		= exfat_statfs,
+ 	.show_options	= exfat_show_options,
+ 	.shutdown	= exfat_shutdown,
+@@ -665,6 +676,7 @@
+ 	struct exfat_chain root_clu;
+ 	int err;
+ 
++	sbi->sb = sb;
+ 	if (opts->allow_utime == (unsigned short)-1)
+ 		opts->allow_utime = ~opts->fs_dmask & 0022;
+ 
+@@ -823,6 +835,7 @@
+ 
+ 	mutex_init(&sbi->s_lock);
+ 	mutex_init(&sbi->bitmap_lock);
++	exfat_init_gone(sbi);
+ 	ratelimit_state_init(&sbi->ratelimit, DEFAULT_RATELIMIT_INTERVAL,
+ 			DEFAULT_RATELIMIT_BURST);
+ 

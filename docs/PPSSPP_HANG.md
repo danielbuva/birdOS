@@ -1,7 +1,8 @@
 # PPSSPP early-game hang
 
 **Fixed and installed; the result is in the [gaming stack](GAMING_STACK.md#first-baselines-on-b).
-This page keeps the analysis.** The board reports WipEout
+This page keeps the analysis,** made with 1.20.2. 2.0.2 still returns zero there, so
+`ppsspp.patch` carries the same line for it and the provider build checks it with `check-movie.c`. The board reports WipEout
 Pure hung twice and Burnout Legends once on B, with a hot PPSSPP thread
 and idle GPU. WipEout Pulse ran. The source audit used no game, firmware, or device.
 The host replay below uses only original synthetic content. The single busy thread does

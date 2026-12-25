@@ -42,6 +42,8 @@ CASES = {
     "ra-48-miss": [f"ra 48 {MISS}"], "ra-40-miss": [f"ra 40 {MISS}"], "ra-32-miss": [f"ra 32 {MISS}"],
     "ra-64-busy": ["load", f"ra 64 {WORK_US}"], "ra-48-busy": ["load", f"ra 48 {WORK_US}"],
     "ra-48-busy-miss": ["load", f"ra 48 {WORK_US} {MISS}"], "ra-40-busy": ["load", f"ra 40 {WORK_US}"],
+    # Keeps the buffer of 64 ms: compare with ra-64.
+    "ra-48-headset": ["headset", "ra 48"],
     "sdl-default": ["sdl 48000 0"], "sdl-2048": ["sdl 48000 2048"],
     "sdl-1024": ["sdl 48000 0 SDL_AUDIO_SAMPLES=1024"], "sdl-512": ["sdl 48000 0 SDL_AUDIO_SAMPLES=512"],
     "sdl-1024-busy": ["load", "sdl 48000 0 SDL_AUDIO_SAMPLES=1024"],
@@ -139,7 +141,7 @@ def boot(name, image, check, out):
     shutil.copytree(out, folder, dirs_exist_ok=True)
     shutil.copy(SYSTEM / "check-press.sh", folder / "check-audio.sh")   # what the image's init runs
     (folder / "arguments").write_text("")
-    (folder / "cases").write_text("".join(f"{'-' if line == 'load' else name} {line}\n" for line in lines))
+    (folder / "cases").write_text("".join(f"{'-' if line in ('load', 'headset') else name} {line}\n" for line in lines))
     disk = folder.with_suffix(".tar")
     run("tar", "cf", disk, "--owner=0", "--group=0", "--mtime=@0", "-C", folder, ".")
     os.truncate(disk, (disk.stat().st_size + 511) // 512 * 512)

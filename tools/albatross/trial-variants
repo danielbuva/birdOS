@@ -1,0 +1,2 @@
+# Every change of place or row cuts straight to its end: no fold.
+cuts -DAL_FOLD_MS=0U

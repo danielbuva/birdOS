@@ -6,6 +6,9 @@ the plan the same day: "we aren't just building a player we are building birdOS 
 the player can be completely reimagined to fit our goals and priorities because we control
 the whole stack." [What needs dani](#decisions-for-dani) is at the end.
 
+**2026-12-24:** a first [`bird-play`](../apps/player/README.md) is on `main`, off: whole pictures, both save formats shared with
+RetroArch, today's menu and launch. It is steps 1 and 4 without drawing ahead of the light, which still waits for step 0.
+
 Labels: **source** was read, **host** ran on an x86 PC, **guest** in an emulated machine,
 **device** was measured on a unit, **model** and **estimate** are arithmetic. A host time
 is never a handheld time.
@@ -123,6 +126,12 @@ menu (always alive) ───────────> menu layer ────�
 
 ### Drawing ahead of the light
 
+**Since 2026-12-25 [AHEAD_OF_LIGHT](AHEAD_OF_LIGHT.md) has worked this out with real cores.** The table below is for
+frames of 5 to 15 ms. The games of the light systems take 1.3 to 6 (counted from 316 of them), so there the gain over
+late reading is 1 to 4 ms. Two things below no longer hold. A line that is not ready must not tear: the frame stays
+off the screen and the picture before it is shown whole. And one buffer without a flip leaves a hole in that promise,
+so a frame goes on screen with a flip.
+
 `bird-pace.h` already predicts the slowest recent frame and reads the pad that long before the
 flip. The change is what it waits for: **the first line, not the whole picture.** A few time marks
 in each frame replace the one at its end. The core reads the pad, then runs flat out. It writes each line after the
@@ -234,7 +243,7 @@ build, not a setting. Going back is one line in that table, because the saves ar
 
 | | Step | Ships | Measured against | Passes if | Way back |
 | ---: | --- | --- | --- | --- | --- |
-| 0 | **[Two lab programs](#step-0-the-two-lab-programs)**, on A because B keeps PaperPlane. One draws a moving pattern a set distance ahead of the light, on the [scaled layer](PLANE_DISPLAY.md). One plays a tone straight into the codec at 32,040, 32,768, 44,100, 48,000 and 65,536 Hz and changes the rate | Nothing, it decides the rest. Checks [B6 and B6b](HANDHELD_CHECKS.md) run beside it, in RetroArch | - | No tear with 1.5 ms spare in ten minutes, also with busy loops. No click or gap, right pitch | Nothing installed |
+| 0 | **[Two lab programs](#step-0-the-two-lab-programs)**, on A or B. One draws a moving pattern a set distance ahead of the light, on the [scaled layer](PLANE_DISPLAY.md). One plays a tone straight into the codec at 32,040, 32,768, 44,100, 48,000 and 65,536 Hz and changes the rate | Nothing, it decides the rest. Checks [B6 and B6b](HANDHELD_CHECKS.md) run beside it, in RetroArch | - | No tear with 1.5 ms spare in ten minutes, also with busy loops. No click or gap, right pitch | Nothing installed |
 | 1 | **`bird-play` for GBA** (Mac). It is the best first core: line by line already, and on the slow queue today | GBA with less delay and memory | RetroArch as shipped (35.5 ms on B) and with two images and late reading. `play-trace --arm play`, press-sound, PSS | Press to picture at least 15 ms better than shipped and 3 ms better than any RetroArch setting that keeps every picture, no more late or torn pictures in ten minutes in three games, no sound gap, saves cross over | Table line |
 | 2 | **The menu stays** (Mac: launcher, launch owner, exit helper) | Leaving and pausing at once, birdOS's own menu over a game, for moved cores | Build 12: 111 ms to return, 0.10 s to start, 3.3 ms menu press | Return under 40 ms, start no slower, menu press unchanged, 100 killed games all end at the menu | The menu exits at launch as today |
 | 3 | **On-device settings record** | Game settings on the handheld, no settings work at launch | Launch time | Every carried setting shows its old value | RetroArch's files are left as they were |

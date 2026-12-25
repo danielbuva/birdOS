@@ -1,0 +1,100 @@
+SPDX-License-Identifier: GPL-2.0+
+Train the RAM once instead of four times. U-Boot runs the whole set-up for
+rank and width, for the columns, for the rows and then for good. Every
+RG34XX-SP measured so far has the same size and layout, so start with that,
+check it, and search only if it doesn't fit or the last start didn't finish.
+
+The training itself runs live at every start and nothing about it is stored
+or changed. In no loader. See docs/LPDDR3.md "Trained once".
+
+--- a/arch/arm/mach-sunxi/dram_sun50i_h616.c
++++ b/arch/arm/mach-sunxi/dram_sun50i_h616.c
+@@ -1363,6 +1363,66 @@
+ 	return tries ? CONFIG_AXP_DCDC3_VOLT : 1200;
+ }
+ 
++/*
++ * birdOS: the size and layout every RG34XX-SP has. A, B and C all measured
++ * it. mctl_auto_detect_rank_width() tries this rank and width first as well,
++ * so a chip with fewer ranks or half the width fails its calibration here.
++ */
++static const struct dram_config known_config = {
++	.cols = 10,
++	.rows = 15,
++	.ranks = 2,
++	.bus_full_width = 1,
++};
++
++/* An RTC word that U-Boot proper and bird-boot count unfinished starts in. */
++#define BIRD_UNFINISHED		0x07000118UL
++#define BIRD_CHECK_WORDS	16
++
++/*
++ * Is all of the configured memory there, once? Marks go to the start of RAM
++ * and to the end of each rank. No single address bit may lead back to the
++ * start, and all marks must still be there afterwards. That covers columns,
++ * banks, rows and ranks. The memory keeps its contents, for the crash log.
++ */
++static bool bird_check_config(const struct dram_config *config)
++{
++	ulong size = mctl_calc_size(config), base = CFG_SYS_SDRAM_BASE;
++	ulong at[3] = { base, 0, base + size - BIRD_CHECK_WORDS * 4 };
++	u32 saved[3][BIRD_CHECK_WORDS];
++	bool good = true;
++	ulong bit;
++	int i, n;
++
++	at[1] = config->ranks == 2 ? at[2] - size / 2 : at[2];
++	for (n = 0; n < 3; n++)
++		for (i = 0; i < BIRD_CHECK_WORDS; i++)
++			saved[n][i] = readl(at[n] + i * 4);
++	for (n = 0; n < 3; n++)
++		for (i = 0; i < BIRD_CHECK_WORDS; i++)
++			writel(i & 1 ? ~(at[n] + i * 4) : at[n] + i * 4, at[n] + i * 4);
++	dsb();
++
++	for (bit = BIRD_CHECK_WORDS * 4; bit < size; bit <<= 1) {
++		for (i = 0; i < BIRD_CHECK_WORDS; i++)
++			if (readl(base + bit + i * 4) != readl(base + i * 4))
++				break;
++		if (i == BIRD_CHECK_WORDS)
++			good = false;
++	}
++	for (n = 0; n < 3; n++)
++		for (i = 0; i < BIRD_CHECK_WORDS; i++)
++			if (readl(at[n] + i * 4) !=
++			    (u32)(i & 1 ? ~(at[n] + i * 4) : at[n] + i * 4))
++				good = false;
++
++	for (n = 0; n < 3; n++)
++		for (i = 0; i < BIRD_CHECK_WORDS; i++)
++			writel(saved[n][i], at[n] + i * 4);
++	dsb();
++	return good;
++}
++
+ unsigned long sunxi_dram_init(void)
+ {
+ 	void *const prcm = (void *)SUNXI_PRCM_BASE;
+@@ -1372,10 +1432,18 @@
+ 	setbits_le32(prcm + CCU_PRCM_RES_CAL_CTRL, BIT(8));
+ 	clrbits_le32(prcm + CCU_PRCM_OHMS240, 0x3f);
+ 
+-	mctl_auto_detect_rank_width(dram_para, &config);
+-	mctl_auto_detect_dram_size(dram_para, &config);
++	/*
++	 * Train once with the known layout. After an unfinished start, or when
++	 * the training or the check fails, search as U-Boot does.
++	 */
++	config = known_config;
++	if (readl(BIRD_UNFINISHED) || !mctl_core_init(dram_para, &config) ||
++	    !bird_check_config(&config)) {
++		mctl_auto_detect_rank_width(dram_para, &config);
++		mctl_auto_detect_dram_size(dram_para, &config);
+ 
+-	mctl_core_init(dram_para, &config);
++		mctl_core_init(dram_para, &config);
++	}
+ 
+ 	size = mctl_calc_size(&config);
+ 

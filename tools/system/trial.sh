@@ -17,12 +17,14 @@ cmd=${1:-}; shift || :
 case "$cmd" in
 compose)
     [[ $# = 1 && -d $1 ]] || exit 2
-    guest=$(cd "$1" && pwd) volume=${BIRD_SOURCE_VOLUME:-bird-source-2025.02.20} profile=console-multilib
-    from() { docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" bird-source:2025.02.20 tar cf - "$@" | tar --ignore-zeros -xf - -C "$guest"; }
+    guest=$(cd "$1" && pwd) volume=${BIRD_SOURCE_VOLUME:-bird-source-2025.02.21} profile=console-multilib
+    from() { docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" bird-source:2025.02.21 tar cf - "$@" | tar --ignore-zeros -xf - -C "$guest"; }
     # Keep the boot-test oracle with this exact fixture.
     from -C /work/root init.template -C /work/root/target usr/bin/busybox usr/lib/{ld-linux-aarch64.so.1,libc.so.6,libm.so.6,libresolv.so.2} \
         -C /work/boot firmware linux/{Image,Image.lz4,Image.zst,config,modules.builtin,rocknix-singleadc-joypad.c,sun50i-h700-anbernic-rg34xx-sp.dtb} \
         early/{busybox,base.cpio.gz}
+    if grep -q '^PANEL2 = 1' "$here/card.py"; then from -C /work/boot linux/sun50i-h700-anbernic-rg34xx-sp-v2-panel.dtb; fi
+    if grep -q '^START = 1' "$here/card.py"; then from -C /work/boot start/START; fi
     from -C /work "$profile"/{SYSTEM,STORAGE} -C apps/root/usr/bin bird-kiosk
     BIRD_RELEASE_ID=source-test sh "$repo/kernel/rocknix/build-stock-root-early-initramfs.sh" --source-overlay "$guest"
     python3 -B "$here/card.py" "$guest" off "$profile" ;;
@@ -52,7 +54,7 @@ with tempfile.TemporaryDirectory() as tmp:
     stock = Path(tmp) / "STORAGE"
     subprocess.run(["unsquashfs", "-no-progress", "-d", tree, root / "SYSTEM", "usr/config"], check=True)
     storage_seed.build(stock, tree)
-    if storage_seed.digest(stock) != "9df578fae375290dbca3110e32517652ed476348782a004357f1ca5ffaa3c2b4":
+    if storage_seed.digest(stock) != "9f42705173771952f13a839e491497c8df9c5d3a26d61eadea0504df0726acde":
         raise SystemExit("unexpected stock STORAGE seed")
     subprocess.run(["zstd", "-q", stock, "-o", out / "installed.zst"], check=True)
 PYTHON

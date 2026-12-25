@@ -84,11 +84,11 @@ def card(work, dtb):
     return image
 
 
-def boot(qemu, uboot, work, image, slow, unfinished):
+def boot(qemu, uboot, work, image, slow, unfinished, memory=2048):
     out, trace = work / 'console', work / 'panel'
     out.unlink(missing_ok=True)
     trace.unlink(missing_ok=True)
-    command = [qemu, '-M', 'h700', '-m', '2G', '-display', 'none', '-monitor', 'none',
+    command = [qemu, '-M', 'h700', '-m', str(memory), '-display', 'none', '-monitor', 'none',
                '-serial', f'file:{out}', '-drive', f'if=sd,index=0,format=raw,file={image}',
                '-device', f'loader,file={work / "sram"},addr={SRAM:#x},force-raw=on',
                '-device', f'loader,file={uboot},addr={PROPER:#x},force-raw=on',

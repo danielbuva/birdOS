@@ -38,12 +38,26 @@ BACKGROUND, TEXT = struct.pack("<I", 0x102040), struct.pack("<I", 0xffffff)
 BTN_B, BTN_A = 304, 305
 
 
+def wrapped(lines, width=WIDTH//(6*SCALE)):
+    """Lines that fit the screen, broken at spaces. A message is never cut off."""
+    out = []
+    for line in lines:
+        while len(line) > width:
+            cut = line.rfind(" ", 0, width + 1)
+            cut = cut if cut > 0 else width
+            out.append(line[:cut])
+            line = line[cut:].lstrip(" ")
+        out.append(line)
+    return out[:HEIGHT//44]
+
+
 def frame(lines):
+    lines = wrapped(lines)
     out = bytearray(BACKGROUND * (WIDTH*HEIGHT))
     advance = 6*SCALE
-    top = max(0, (HEIGHT - 44*len(lines))//2)
-    for n, line in enumerate(lines[:HEIGHT//44]):
-        line = line.upper()[:WIDTH//advance]
+    top = (HEIGHT - 44*len(lines))//2
+    for n, line in enumerate(lines):
+        line = line.upper()
         left = (WIDTH - len(line)*advance)//2
         for row in range(7*SCALE):
             at = ((top + 44*n + row)*WIDTH + left)*4
@@ -162,11 +176,11 @@ def session(console, data, sources, routes, index):
             asked.add(system.lower())
             # Knulli and ROCKNIX keep no record of the default core, so the owner says.
             if console.ask(f"WHICH {system} CORE WROTE", f"{n} SAVE{'S' if n > 1 else ''} ON THE OLD CARD?",
-                           "", f"BIRDOS USES {core}.", f"WAS IT {core}?", "", "A YES   B NO OR NOT SURE"):
+                           "", f"THIS HANDHELD USES {core}.", f"WAS IT {core}?", "", "A YES   B NO OR NOT SURE"):
                 cores[system] = core
     summary = [f"{len(imports)} SAVE{'S' if len(imports) != 1 else ''} TO COPY",
                f"{count(report, 'done')} ALREADY HERE",
-               f"{count(report, 'conflict')} KEPT AS THEY ARE ON BIRDOS",
+               f"{count(report, 'conflict')} KEPT AS THEY ARE ON THIS CARD",
                f"{count(report, 'review', 'ambiguous')} NEED A CHECK",
                "SAVE STATES STAY ON THE OLD CARD"]
     if not imports:
@@ -181,7 +195,7 @@ def session(console, data, sources, routes, index):
     report.items["copied"] = [i for i in report.items.pop("import") if i["dest"] in done]
     write_report(data, report)
     console.tell(f"COPIED {len(done)} SAVE{'S' if len(done) != 1 else ''}",
-                 f"{count(report, 'conflict')} KEPT AS THEY ARE ON BIRDOS",
+                 f"{count(report, 'conflict')} KEPT AS THEY ARE ON THIS CARD",
                  f"{count(report, 'review', 'ambiguous')} NEED A CHECK",
                  "LIST IN BIRD/LOG/SAVE-IMPORT.TXT")
     return report
@@ -207,7 +221,7 @@ def main():
         return 0
     except (OSError, ValueError) as error:
         print(f"bird import saves: {error}", flush=True)
-        console.tell("SAVES WERE NOT IMPORTED", str(error)[:40])
+        console.tell("SAVES WERE NOT IMPORTED", str(error))
         return 1
     finally:
         os.sync()

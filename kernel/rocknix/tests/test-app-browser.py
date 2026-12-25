@@ -145,6 +145,11 @@ class Page(unittest.TestCase):
         if not shutil.which("node") or subprocess.run(["node", "-e", "require('playwright')"], capture_output=True).returncode:
             self.skipTest("needs node with Playwright")
         done = subprocess.run(["node", "-e", DRIVE, PAGE, HERE/"page.js"], capture_output=True, text=True, timeout=60)
+        # The Node package can be present without the Chromium binary.
+        # Only Playwright's explicit missing-executable launch failure is
+        # a missing facility; other launch and page behavior errors fail.
+        if done.returncode and "browserType.launch: Executable doesn't exist at " in done.stderr:
+            self.skipTest("Chromium is not installed")
         self.assertEqual(done.returncode, 0, done.stderr)
         said = json.loads(done.stdout)
         # Sideways and back, over the disabled button, the covered link and the section; the far one asks for a scroll.

@@ -1,0 +1,241 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// ext4's list of files that are deleted but open, on /storage: in a file of its own (orphan_file) and in the superblock.
+/// Linux with ext4-closed-list.patch and without, in any order, with cuts, repairs, a freeze and ext4 errors.
+/// What the card has changes only by whole commits, and by the two writes of the superblock at opening and closing.
+namespace saves
+
+/// Two files. In `gone` is one that is deleted and still has its space, in `there` one that a folder names.
+@derive(Eq, Ord, Hash, Copy)
+pub struct Vol {
+    pub there: u8,
+    pub gone: u8,
+    pub list: u8,
+    pub head: u8,
+    pub flag: bool,
+    pub err: bool,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct ExtSt {
+    pub card: Vol,
+    pub mem: Vol,
+    pub up: bool,
+    /// It read the file, and so uses it.
+    pub uses: bool,
+    pub held: u8,
+    /// Something else brought an error in: an ext4 error, or a repair that left the list as it was.
+    pub hurt: bool,
+    pub bad: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Ext { Open { patched: bool }, Make { f: u8 }, Delete { f: u8, full: bool }, Let { f: u8 }, Commit, Freeze, Readonly, Close, Cut, Fault, Repair, Half }
+
+@derive(Copy)
+pub struct ListRules {
+    /// The patched Linux asks whether the volume was closed.
+    pub asks: bool = true,
+    /// Opening writes the mark before anything else.
+    pub marks: bool = true,
+    /// Closing takes the mark away only after the last commit.
+    pub last: bool = true,
+}
+
+fn bare(v: u8, f: u8) -> u8 { if (v & f) != 0u8 { v - f } else { v } }
+
+/// ext4_orphan_cleanup()
+fn tidy(s: ExtSt) -> ExtSt {
+    let t = s
+    if t.mem.err {
+        t.mem.head = 0u8
+        return t
+    }
+    t.mem.gone = bare(bare(t.mem.gone, t.mem.head & 1u8), t.mem.head & 2u8)
+    t.mem.head = 0u8
+    if t.uses {
+        for i: u8 in 1..3 {
+            if (t.mem.list & i) != 0u8 {
+                if (t.mem.there & i) == 0u8 && (t.mem.gone & i) == 0u8 {
+                    // "bad orphan inode": the entry stays.
+                    t.mem.err = true
+                    if !t.hurt { t.bad = 2u8 }
+                } else {
+                    // One that a folder names is only cut to its own size.
+                    t.mem.gone = bare(t.mem.gone, i)
+                    t.mem.list = bare(t.mem.list, i)
+                }
+            }
+        }
+    }
+    if t.mem.gone != 0u8 && !t.hurt { t.bad = 1u8 }
+    t
+}
+
+fn shut(s: ExtSt) -> ExtSt {
+    let t = s
+    t.up = false
+    t.uses = false
+    t.held = 0u8
+    t.mem = Vol { there: 0u8, gone: 0u8, list: 0u8, head: 0u8, flag: false, err: false }
+    t
+}
+
+fn let_file(s: ExtSt, f: u8) -> ExtSt {
+    let t = s
+    t.held = bare(t.held, f)
+    t.mem.gone = bare(t.mem.gone, f)
+    t.mem.head = bare(t.mem.head, f)
+    // An entry that was there before, for the same file, is another one.
+    t.mem.list = bare(t.mem.list, f)
+    t
+}
+
+impl verify.Named<Ext> for ListRules {
+    fn action_name(_m: Self, a: Ext) -> str {
+        match (a) {
+            Ext.Open { patched } => if patched { "Linux with the patch opens it" } else { "Linux without the patch opens it" },
+            Ext.Make { f } => "file ${f} is made",
+            Ext.Delete { f, full } => if full { "file ${f} is deleted while open, the file with the list is full" } else { "file ${f} is deleted while open" },
+            Ext.Let { f } => "file ${f} is closed",
+            Ext.Commit => "commit",
+            Ext.Freeze => "a freeze, and the power goes",
+            Ext.Readonly => "forced to read-only with files open",
+            Ext.Close => "clean close",
+            Ext.Cut => "power cut",
+            Ext.Fault => "ext4 finds an error",
+            Ext.Repair => "e2fsck -f",
+            Ext.Half => "e2fsck -p, which leaves the list",
+        }
+    }
+}
+
+impl verify.Model<ExtSt, Ext> for ListRules {
+    fn init(_m: Self, mut out: Vec<ExtSt>) {
+        let v = Vol { there: 0u8, gone: 0u8, list: 0u8, head: 0u8, flag: false, err: false }
+        out.push(ExtSt { card: v, mem: v, up: false, uses: false, held: 0u8, hurt: false, bad: 0u8 })
+    }
+
+    fn actions(_m: Self, s: ExtSt, mut out: Vec<Ext>) {
+        if s.bad != 0u8 { return }
+        if !s.up {
+            out.push(Ext.Open { patched: true })
+            out.push(Ext.Open { patched: false })
+            out.push(Ext.Repair)
+            if s.card.flag { out.push(Ext.Half) }
+            return
+        }
+        for f: u8 in 1..3 {
+            if (s.held & f) != 0u8 { out.push(Ext.Let { f }) }
+            else if (s.mem.there & f) != 0u8 {
+                out.push(Ext.Delete { f, full: false })
+                if s.uses { out.push(Ext.Delete { f, full: true }) }
+            }
+            else if (s.mem.gone & f) == 0u8 { out.push(Ext.Make { f }) }
+        }
+        out.push(Ext.Commit)
+        out.push(Ext.Freeze)
+        out.push(Ext.Readonly)
+        out.push(Ext.Close)
+        out.push(Ext.Cut)
+        out.push(Ext.Fault)
+    }
+
+    fn step(m: Self, s: ExtSt, a: Ext) -> Option<ExtSt> {
+        let t = s
+        match (a) {
+            Ext.Open { patched } => {
+                let closed = !s.card.flag && s.card.head == 0u8
+                t.up = true
+                t.mem = s.card
+                t.uses = !(patched && (closed || !m.asks))
+                // ext4_setup_super(): this write comes before every commit.
+                // A commit carries the superblock only when something in it changed.
+                if m.marks {
+                    t.mem.flag = true
+                    t.card.flag = true
+                }
+                t = tidy(t)
+            },
+            Ext.Make { f } => { t.mem.there = s.mem.there | f },
+            Ext.Delete { f, full } => {
+                t.mem.there = bare(s.mem.there, f)
+                t.mem.gone = s.mem.gone | f
+                t.held = s.held | f
+                if s.uses && !full { t.mem.list = s.mem.list | f } else { t.mem.head = s.mem.head | f }
+            },
+            Ext.Let { f } => { t = let_file(s, f) },
+            Ext.Commit => {
+                t.card = s.mem
+            },
+            Ext.Freeze => {
+                t.card = s.mem
+                t.card.flag = s.uses && s.mem.list != 0u8
+                t = shut(t)
+            },
+            Ext.Readonly => {
+                t.card = s.mem
+                if s.uses && s.mem.list != 0u8 {
+                    // "Orphan file not empty on read-only fs"
+                    t.card.err = true
+                    t.hurt = true
+                } else { t.card.flag = false }
+                t = shut(t)
+            },
+            Ext.Close => {
+                t = let_file(let_file(s, s.held & 1u8), s.held & 2u8)
+                if m.last { t.card = t.mem }
+                t.card.flag = false
+                t = shut(t)
+            },
+            Ext.Cut => { t = shut(s) },
+            Ext.Fault => {
+                t.mem.err = true
+                t.card.err = true
+                t.hurt = true
+            },
+            Ext.Repair => {
+                t.card = Vol { there: s.card.there, gone: 0u8, list: 0u8, head: 0u8, flag: false, err: false }
+                t.hurt = false
+            },
+            Ext.Half => {
+                if s.card.err {
+                    t.card = Vol { there: s.card.there, gone: 0u8, list: 0u8, head: 0u8, flag: false, err: false }
+                    t.hurt = false
+                } else {
+                    t.card.gone = bare(bare(s.card.gone, (s.card.head | s.card.list) & 1u8), (s.card.head | s.card.list) & 2u8)
+                    t.card.head = 0u8
+                    if s.card.list != 0u8 { t.hurt = true }
+                }
+            },
+        }
+        Option.Some { value: t }
+    }
+
+    fn check(_m: Self, s: ExtSt, mut broken: Vec<verify.FailureId>) {
+        if s.bad == 1u8 { broken.push(verify.FailureId.invariant("space", verify.FailureKind.Custom("the space of a deleted file is lost"))) }
+        if s.bad == 2u8 { broken.push(verify.FailureId.invariant("error", verify.FailureKind.Custom("ext4 finds an error that nothing brought in"))) }
+        if (s.mem.there & s.mem.gone) != 0u8 { broken.push(verify.FailureId.invariant("both", verify.FailureKind.Custom("a file is there and deleted"))) }
+        if !s.up && !s.hurt && !s.card.flag && s.card.list != 0u8 {
+            broken.push(verify.FailureId.invariant("mark", verify.FailureKind.Custom("the volume says that the list is empty, and it is not")))
+        }
+    }
+}
+
+pub fn run_list(name: str, m: ListRules, holds: bool) needs { std.test.Asserts } {
+    let sp = verify.spec<ListRules, ExtSt, Ext>(m)
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: false, max_states: .Some(60000000u64) })
+    match (found.verdict.clone()) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, .. } { let _x = dbg("${name}: PROVED states=${states}") }
+            assert holds
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: VIOLATED ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(sp.model, steps[i])}") }
+            }
+            assert !holds
+        },
+        _ => { assert false },
+    }
+}

@@ -21,8 +21,14 @@ APP_INPUTS = {"mpv": ("mpv.tgz",), "frontend": ("source.tgz", "patches.tgz")}
 PROFILES = {
     "default": ("0", "0", "0"),
     "panel-rates": ("1", "0", "0"),
+    "panel-doubled": ("2", "0", "0"),
     "panel-light": ("0", "1", "0"),
     "panel-early": ("0", "0", "1"),
+    "tv": ("0", "0", "1", "1"),
+    "tv-plain": ("0", "0", "0", "1"),
+    "tv-light": ("0", "1", "0", "1"),
+    "tv-rates": ("1", "0", "1", "1"),
+    "tv-doubled": ("2", "0", "1", "1"),
 }
 
 

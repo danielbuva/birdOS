@@ -1,0 +1,288 @@
+#!/usr/bin/env python3
+"""The game guide reader (apps/guide): the download, what belongs to a game, the
+buttons and the place. Needs Linux and a compiler; Spleen once from the network."""
+import http.server
+import json
+import os
+import pathlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+import urllib.parse
+
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+GUIDE = ROOT / "apps/guide"
+sys.dont_write_bytecode = True
+sys.path[:0] = [str(ROOT / "apps/kit"), str(ROOT / "tools/apps"), str(GUIDE)]
+import app as birdapp  # noqa: E402
+import get  # noqa: E402
+import index  # noqa: E402
+from try_app import KEYS, App  # noqa: E402
+
+CC = shutil.which("clang") or shutil.which("gcc")
+if sys.platform != "linux" or not CC:
+    print("SKIP: the guide reader needs Linux and a compiler")
+    sys.exit(77)
+WORK = pathlib.Path(tempfile.mkdtemp(prefix="bird-guide-"))
+SPLEEN = pathlib.Path(os.environ["SPLEEN"]) if "SPLEEN" in os.environ else WORK / "spleen"
+if not SPLEEN.is_dir():
+    try:
+        for source in birdapp.upstream("guide"):
+            if source["name"] == "spleen":
+                birdapp.fetch(source, SPLEEN)
+    except (OSError, subprocess.CalledProcessError):
+        shutil.rmtree(WORK)
+        print("SKIP: could not fetch Spleen")
+        sys.exit(77)
+
+PAGES = {
+    "Cave Quest": "{{Header Nav|game=Cave Quest}}\nA game about a '''cave'''.<!-- hidden -->\n\n"
+                  "== Controls ==\n*{{snes|A}}: [[Cave Quest/Jumping|jump]]\n[[File:Map.png|thumb|a [[map]]]]\n",
+    "Template:Cave Quest": "{{#if:x|}}[[Cave Quest/Walkthrough|Walkthrough]] [[/Jumping/]]",
+    "Cave Quest/Jumping": "{{Footer Nav|game=Cave Quest}}\nPress jump twice to jump &amp; climb higher up the wall.",
+    "Cave Quest/Walkthrough": "==First cave==\nTake the torch at the start of the first cave.\n"
+                              "{| class=wikitable\n! Item !! Where\n|-\n| style=\"x\" | Torch || Cave 1\n|}\n",
+    "Cave Quest/Secrets": "There is a secret room behind the waterfall, to the left.",
+}
+
+
+def page(title):
+    return {"title": title, "revisions": [{"slots": {"main": {"content": PAGES[title]}}}]}
+
+
+def answer(params):
+    if params.get("list") == "allpages":
+        if "apcontinue" not in params:
+            return {"query": {"allpages": [{"title": "Cave Quest"}, {"title": "Cave Quest/Jumping"}]},
+                    "continue": {"apcontinue": "D", "continue": "-||"}}
+        return {"query": {"allpages": [{"title": "Lone page"}, {"title": "Gone/Sub"}]}}
+    if "titles" in params:
+        return {"query": {"pages": [page(t) for t in params["titles"].split("|") if t in PAGES]}}
+    under = [t for t in PAGES if t.startswith(params["gapprefix"])]
+    if "gapcontinue" not in params:
+        return {"query": {"pages": [page(t) for t in under[:2]]}, "continue": {"gapcontinue": "x", "continue": "g||"}}
+    return {"query": {"pages": [page(t) for t in under[2:]]}}
+
+
+class Api(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        params = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(self.path).query))
+        body = json.dumps(answer(params)).encode()
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *args):
+        pass
+
+
+class Download(unittest.TestCase):
+    def test_wikitext(self):
+        text = get.plain(PAGES["Cave Quest"])
+        self.assertEqual(text, "A game about a cave.\n\n== Controls ==\n- A: jump")
+        table = get.plain(PAGES["Cave Quest/Walkthrough"])
+        self.assertIn("== First cave ==", table)
+        self.assertIn("  Item | Where\n  Torch | Cave 1", table)
+
+    def test_guide_is_whole_in_the_sidebars_order(self):
+        get.PAUSE = 0
+        said = []
+        real = get.ask
+        get.ask = answer
+        try:
+            text = get.guide("Cave Quest", said.append)
+        finally:
+            get.ask = real
+        self.assertIn("CC BY-SA 4.0", text)
+        self.assertIn("https://strategywiki.org/wiki/Cave_Quest\n", text)
+        order = [text.index(f"== {name} ==") for name in ("Cave Quest", "Walkthrough", "Jumping", "Secrets")]
+        self.assertEqual(order, sorted(order))
+        self.assertIn("jump & climb", text)
+        self.assertNotIn("{{", text)
+        self.assertTrue(said and said[0].startswith("pages "))
+
+    def test_index_keeps_pages_with_pages_below(self):
+        self.assertEqual(index.titles(answer, 0), ["Cave Quest"])
+
+
+def pdf(pages):
+    """A small real PDF, a line of words a page."""
+    kids = " ".join(f"{4 + 2 * i} 0 R" for i in range(len(pages)))
+    objects = ["<</Type/Catalog/Pages 2 0 R>>", f"<</Type/Pages/Count {len(pages)}/Kids[{kids}]>>",
+               "<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>"]
+    for i, words in enumerate(pages):
+        text = f"BT /F 24 Tf 40 700 Td ({words}) Tj ET"
+        objects.append(f"<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Resources<</Font<</F 3 0 R>>>>"
+                       f"/Contents {5 + 2 * i} 0 R>>")
+        objects.append(f"<</Length {len(text)}>>stream\n{text}\nendstream")
+    out, at = bytearray(b"%PDF-1.4\n"), []
+    for number, body in enumerate(objects, 1):
+        at.append(len(out))
+        out += f"{number} 0 obj {body} endobj\n".encode()
+    table = len(out)
+    out += f"xref\n0 {len(objects) + 1}\n0000000000 65535 f \n".encode()
+    out += "".join(f"{a:010} 00000 n \n" for a in at).encode()
+    out += f"trailer <</Size {len(objects) + 1}/Root 1 0 R>>\nstartxref\n{table}\n%%EOF".encode()
+    return bytes(out)
+
+
+def setUpModule():
+    out = subprocess.run([sys.executable, "-B", str(ROOT / "apps/terminal/font.py"), str(SPLEEN)],
+                         check=True, stdout=subprocess.PIPE).stdout
+    (WORK / "guide-font.h").write_bytes(out)
+    phone = WORK / "bird-phone"
+    phone.write_text("#!/bin/sh\necho 'ready 127.0.0.1 locked'\nexec cat\n")
+    phone.chmod(0o755)
+    subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-g", "-O1", "-fsanitize=address,undefined",
+                    f'-DBIRD_PHONE="{phone}"', "-I", str(WORK), "-I", str(ROOT / "apps/kit"),
+                    "-o", str(WORK / "bird-guide"), str(GUIDE / "guide-main.c"), str(GUIDE / "guide.c"),
+                    str(ROOT / "apps/kit/bird-kit.c"), str(ROOT / "apps/kit/qrcodegen.c"), "-lm"], check=True)
+    # The page drawer with the computer's own MuPDF, which lists its parts apart.
+    if pathlib.Path("/usr/include/mupdf/fitz.h").exists():
+        parts = "mupdf-third freetype harfbuzz jpeg openjp2 jbig2dec gumbo mujs z m".split()
+        subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-O1", "-o", str(WORK / "bird-page"),
+                        str(GUIDE / "page.c"), "-lmupdf", *(f"-l{p}" for p in parts)], stderr=subprocess.DEVNULL)
+
+
+def tearDownModule():
+    shutil.rmtree(WORK)
+
+
+class Reader(unittest.TestCase):
+    def setUp(self):
+        self.card = pathlib.Path(tempfile.mkdtemp(prefix="bird-guide-card-"))
+        (self.card / "roms/snes").mkdir(parents=True)
+        self.media = self.card / "media"
+        (self.media / "READ/Guides").mkdir(parents=True)
+        self.game = self.card / "roms/snes/Cave Quest (USA).sfc"
+        self.game.touch()
+        self.share = self.card / "share"
+        self.share.mkdir()
+        shutil.copy(GUIDE / "get.py", self.share)
+        (self.share / "titles.txt").write_text("Cave Quest\nCave Quest II\nOther\n")
+        self.state = self.card / "state/places"
+        self.env = {"BIRD_MEDIA": str(self.media), "BIRD_GUIDE_STATE": str(self.state),
+                    "BIRD_GUIDE_SHARE": str(self.share), "BIRD_PYTHON": sys.executable}
+
+    def tearDown(self):
+        shutil.rmtree(self.card)
+
+    def start(self, *words, env=None):
+        app = App([str(WORK / "bird-guide"), str(self.game), *words], env={**self.env, **(env or {})})
+        time.sleep(0.4)
+        return app
+
+    def has(self):
+        return subprocess.run([str(WORK / "bird-guide"), str(self.game), "has"],
+                              env={**os.environ, **self.env}).returncode == 0
+
+    def places(self):
+        lines = self.state.read_text().splitlines()
+        return {l.split("\t")[1]: l.split("\t")[2:] for l in lines if l[0] == "P"}
+
+    def long_guide(self, name="cave quest.txt", folder=None):
+        path = (folder or self.media / "READ/Guides") / name
+        path.write_text("== One ==\n" + "".join(f"line {i} of the way\n" for i in range(100)) +
+                        "== Two ==\n" + "".join(f"more {i}\n" for i in range(100)))
+        return path
+
+    def test_which_files_are_a_games_guide(self):
+        self.assertFalse(self.has())
+        (self.media / "READ/Guides/Cave Quest II.txt").touch()
+        (self.game.parent / "Cave Quest (USA).png").touch()     # box art, not a guide
+        self.assertFalse(self.has())
+        self.long_guide("Cave Quest (StrategyWiki).txt")
+        self.assertTrue(self.has())
+        (self.media / "READ/Guides/Cave Quest (StrategyWiki).txt").unlink()
+        (self.game.parent / "Cave Quest (USA).txt").write_text("beside, as ROCKNIX does\n")
+        self.assertTrue(self.has())
+
+    def test_place_is_kept_while_open_and_after(self):
+        path = str(self.long_guide())
+        app = self.start()
+        for _ in range(3):
+            app.press("down")
+        time.sleep(1.0)                                         # settled, not closed
+        at = int(self.places()[path][0])
+        self.assertEqual(path and pathlib.Path(path).read_bytes()[at:at + 14], b"line 2 of the ")
+        app.press("r2")                                         # the next section
+        app.press("b")
+        self.assertEqual(app.end(), 0)
+        at = int(self.places()[path][0])
+        self.assertTrue(pathlib.Path(path).read_bytes()[at:].startswith(b"== Two =="))
+        app = self.start()                                      # and it opens there
+        app.press("b")
+        self.assertEqual(app.end(), 0)
+        self.assertEqual(int(self.places()[path][0]), at)
+
+    def test_menu_that_opened_it_does_not_close_it(self):
+        self.long_guide()
+        app = self.start()
+        app.send(1, KEYS["menu"], 0)                            # the chord's Menu, let go
+        time.sleep(0.3)
+        self.assertIsNone(app.process.poll())
+        app.send(1, KEYS["menu"], 1)
+        app.press("y")                                          # Menu + Y: back to the game
+        self.assertEqual(app.end(), 0)
+
+    def test_download(self):
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Api)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        app = self.start(env={"BIRD_GUIDE_API": f"http://127.0.0.1:{server.server_port}/w/api.php",
+                              "BIRD_GUIDE_PAUSE": "0", "no_proxy": "127.0.0.1"})
+        if os.environ.get("BIRD_GUIDE_SHOTS"):
+            app.shot(os.environ["BIRD_GUIDE_SHOTS"] + "/find.png")
+        app.press("a")                                          # the first title offered
+        got = self.media / "READ/Guides/snes/Cave Quest (USA) (StrategyWiki).txt"
+        for _ in range(100):
+            if got.exists():
+                break
+            time.sleep(0.1)
+        self.assertIn("secret room", got.read_text())
+        time.sleep(0.5)
+        if os.environ.get("BIRD_GUIDE_SHOTS"):
+            app.shot(os.environ["BIRD_GUIDE_SHOTS"] + "/read.png")
+            app.press("x")
+            app.shot(os.environ["BIRD_GUIDE_SHOTS"] + "/contents.png")
+            app.press("b")
+        app.press("b")
+        app.end()
+        self.assertTrue(self.has())
+        self.assertFalse(list(got.parent.glob("*.part")))
+
+    def test_a_pdf_guide(self):
+        if not (WORK / "bird-page").exists():
+            self.skipTest("MuPDF isn't installed")
+        path = self.media / "READ/Guides/Cave Quest.pdf"
+        path.write_bytes(pdf(["The first cave", "A secret behind the waterfall", "The end"]))
+        app = self.start(env={"BIRD_PAGE": str(WORK / "bird-page")})
+        app.press("r2", settle=0.5)
+        app.press("r1", settle=0.5)                             # nearer
+        if os.environ.get("BIRD_GUIDE_SHOTS"):
+            app.shot(os.environ["BIRD_GUIDE_SHOTS"] + "/pdf.png")
+        app.press("b")
+        self.assertEqual(app.end(), 0)
+        at, zoom = self.places()[str(path)]
+        self.assertEqual((int(at) // 100000, zoom), (1, "1"))
+
+    def test_search_in_a_pdf(self):
+        if not (WORK / "bird-page").exists():
+            self.skipTest("MuPDF isn't installed")
+        path = WORK / "search.pdf"
+        path.write_bytes(pdf(["The first cave", "A secret behind the waterfall", "The end"]))
+        said = subprocess.run([str(WORK / "bird-page"), str(path)], input=b"count\nfind 0 waterfall\nfind 0 dragon\n",
+                              check=True, stdout=subprocess.PIPE).stdout.decode().splitlines()
+        self.assertEqual(said[0], "count 3")
+        self.assertTrue(said[1].startswith("at 1 "))
+        self.assertEqual(said[2], "none")
+
+
+if __name__ == "__main__":
+    unittest.main()

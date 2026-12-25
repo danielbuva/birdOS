@@ -1,0 +1,2 @@
+# Every press cuts straight to its end, no travelling letters.
+cuts -DCWFLY_MS=0U

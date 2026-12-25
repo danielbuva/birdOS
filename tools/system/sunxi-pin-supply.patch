@@ -1,0 +1,64 @@
+The pin driver takes a bank's supply for the first pin in use and gives it back after
+the last. It counts the pins without a lock, so two drivers that start on two cores and
+ask for pins of one bank can both take the supply and leave the count one short. Then a
+pin given back, as every driver that has to come again does, says "refcount_t:
+underflow", and in a rare order leaves a bank in use without its supply. Seen in the
+emulator with drivers_beside=1. The error path also gave back the wrong pointer.
+
+--- a/drivers/pinctrl/sunxi/pinctrl-sunxi.c
++++ b/drivers/pinctrl/sunxi/pinctrl-sunxi.c
+@@ -17,6 +17,7 @@
+ #include <linux/io.h>
+ #include <linux/irqchip/chained_irq.h>
+ #include <linux/irqdomain.h>
++#include <linux/mutex.h>
+ #include <linux/of.h>
+ #include <linux/of_clk.h>
+ #include <linux/platform_device.h>
+@@ -884,6 +885,12 @@
+ 	return 0;
+ }
+ 
++/*
++ * Drivers on several cores ask for pins of one bank at the same time. Without this both
++ * take the bank's regulator, and the count of users is one short when a pin is given back.
++ */
++static DEFINE_MUTEX(sunxi_pinctrl_regulator_lock);
++
+ static int sunxi_pmx_request(struct pinctrl_dev *pctldev, unsigned offset)
+ {
+ 	struct sunxi_pinctrl *pctl = pinctrl_dev_get_drvdata(pctldev);
+@@ -891,13 +898,15 @@
+ 	unsigned short bank_offset = bank - pctl->desc->pin_base /
+ 					    PINS_PER_BANK;
+ 	struct sunxi_pinctrl_regulator *s_reg = &pctl->regulators[bank_offset];
+-	struct regulator *reg = s_reg->regulator;
++	struct regulator *reg;
+ 	char supply[16];
+ 	int ret;
+ 
+ 	if (WARN_ON_ONCE(bank_offset >= ARRAY_SIZE(pctl->regulators)))
+ 		return -EINVAL;
+ 
++	guard(mutex)(&sunxi_pinctrl_regulator_lock);
++	reg = s_reg->regulator;
+ 	if (reg) {
+ 		refcount_inc(&s_reg->refcount);
+ 		return 0;
+@@ -925,7 +934,7 @@
+ 	return 0;
+ 
+ out:
+-	regulator_put(s_reg->regulator);
++	regulator_put(reg);
+ 
+ 	return ret;
+ }
+@@ -938,6 +947,7 @@
+ 					    PINS_PER_BANK;
+ 	struct sunxi_pinctrl_regulator *s_reg = &pctl->regulators[bank_offset];
+ 
++	guard(mutex)(&sunxi_pinctrl_regulator_lock);
+ 	if (!refcount_dec_and_test(&s_reg->refcount))
+ 		return 0;
+ 

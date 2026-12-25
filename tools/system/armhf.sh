@@ -21,6 +21,7 @@ mkdir -p "$usr"/{bin,config,lib,share/box86/lib} "$lib"/{pulseaudio,dri} "$dest/
 arm-linux-strip -o "$usr/bin/box86" box86/build/box86
 cp box86/tests/bash "$usr/bin/bash-x86"
 cp box86/x86lib/* "$usr/share/box86/lib/"
+bash /recipe/x86-libs.sh i386 "$usr/bin" "$usr/share/box86/lib"
 cp box86/system/box86.box86rc "$usr/config/"
 ln -s /storage/.config/box86.box86rc "$dest/etc/box86.box86rc"
 tar -xOf /inputs/patches.tgz --wildcards '*/projects/ROCKNIX/packages/compat/box86/config/box86.conf' >"$dest/etc/binfmt.d/box86.conf"

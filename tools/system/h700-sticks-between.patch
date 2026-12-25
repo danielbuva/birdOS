@@ -1,0 +1,233 @@
+diff --git a/tools/system/check-gamepad.c b/tools/system/check-gamepad.c
+index ec7447f8..5c19216a 100644
+--- a/tools/system/check-gamepad.c
++++ b/tools/system/check-gamepad.c
+@@ -15,6 +15,7 @@ typedef uint8_t u8;
+ typedef uint16_t u16;
+ typedef int irqreturn_t;
+ typedef int spinlock_t;
++typedef int64_t ktime_t;
+ struct hrtimer { int held, delay; };
+ struct work_struct { int pending; };
+ struct pwm_device { int level; };
+@@ -22,7 +23,7 @@ struct pwm_state { int duty; bool enabled; };
+ struct mutex { int held; };
+ struct gpio_desc { int value, fail, reads; };
+ struct iio_channel { int raw[4], count; };
+-struct input_dev { void *data; int abs[6], keys[18], frames; };
++struct input_dev { void *data; int abs[6], keys[18], frames, interval; };
+ struct device { void *data; };
+ struct device_attribute { int unused; };
+ struct attribute { int unused; };
+@@ -72,6 +73,7 @@ static inline int pwm_apply_might_sleep(struct pwm_device *d, struct pwm_state *
+ #define spin_unlock_irqrestore(l, f) (assert(!(f) && *(l) == 1), --*(l), --spins)
+ #define mutex_lock(m) (assert(!spins && !(m)->held), ++(m)->held)
+ #define mutex_unlock(m) (assert(!spins && (m)->held), --(m)->held)
++#define mutex_trylock(m) (assert(!spins), (m)->held ? 0 : ++(m)->held)
+ #define READ_ONCE(p) (p)
+ #define WRITE_ONCE(p,v) ((p) = (v))
+ #define BIT(i) (1U << (i))
+@@ -87,12 +89,16 @@ static inline int pwm_apply_might_sleep(struct pwm_device *d, struct pwm_state *
+ #define dev_get_drvdata(d) ((d)->data)
+ #define ms_to_ktime(ms) (ms)
+ #define HRTIMER_MODE_REL 1
++#define HRTIMER_MODE_ABS 2
++#define ktime_get() ((ktime_t)5000000)
++#define ktime_add_ns(t, ns) ((t) + (ns))
++#define input_get_poll_interval(d) ((d)->interval)
+ #define hrtimer_start(t,ms,m) ((t)->held=(m), (t)->delay=(ms))
+ #define hrtimer_cancel(t) (assert(!spins), (t)->held=0)
+ #define IRQ_HANDLED 1
+ #define enable_irq(i) (assert(!spins && !irq[i]), irq[i]=1)
+ #define disable_irq(i) (assert(!spins && irq[i]), irq[i]=0)
+-#define schedule_work(w) (assert(spins), (w)->pending=1)
++#define schedule_work(w) ((w)->pending=1)
+ #define cancel_work_sync(w) (assert(!spins), (w)->pending=0)
+ #define pwm_disable(m) (assert(!spins), (m)->level=0)
+ #define pwm_get_state(m,p) ((p)->duty=(m)->level)
+@@ -212,7 +218,7 @@ static void check_edges(struct input_dev *input, struct button *key)
+ int main(void)
+ {
+ 	struct gamepad pad = { .a = &a, .b = &b, .rumble = true };
+-	struct input_dev input = { .data = &pad };
++	struct input_dev input = { .data = &pad, .interval = 3 };
+ 	struct device dev = { .data = &pad };
+ 	struct gpio_desc lines[BUTTONS] = {0};
+ 	struct iio_channel adc = { .raw = { 2021, 2010, 2030, 2000 } };
+@@ -239,10 +245,10 @@ int main(void)
+ 	assert(input.keys[1] && pad.center[0] == 4042 && pad.center[1] == 4060 &&
+ 	       pad.center[2] == 4020 && pad.center[3] == 4000);
+ 	poll_sticks(&input);
+-	assert(input.frames == 1 && adc.count == 12);
++	assert(input.frames == 1 && adc.count == 12 && !pad.half.held);
+ 	adc.raw[0] += 64; /* inclusive boundary */
+ 	poll_sticks(&input);
+-	assert(input.frames == 1);
++	assert(input.frames == 1 && !pad.half.held);
+ 	adc.raw[0] += 256;
+ 	adc.raw[2] -= 240;
+ 	adc.raw[1] = 4095;
+@@ -251,6 +257,24 @@ int main(void)
+ 	assert(input.frames == 2 && input.abs[ABS_RY] == reference(640, 800));
+ 	assert(input.abs[ABS_RX] == reference(-480, 800));
+ 	assert(input.abs[ABS_Y] == -1800 && input.abs[ABS_X] == 1800);
++
++	/* Held out: one more scan half way to the next poll, and only one. */
++	assert(pad.half.held == HRTIMER_MODE_ABS && pad.half.delay == 5000000 + BETWEEN_NS);
++	pad.half.held = 0;
++	assert(half_way(&pad.half) == HRTIMER_NORESTART && pad.between.pending && !pad.half.held);
++	int scans = adc.count;
++	pad.scan.held = 1;	/* a late poll is scanning */
++	scan_between(&pad.between);
++	assert(adc.count == scans);
++	pad.scan.held = 0;
++	scan_between(&pad.between);
++	assert(adc.count == scans + 4 && !pad.scan.held && !pad.half.held && input.frames == 2);
++	input.interval = 10;	/* slowed through sysfs */
++	poll_sticks(&input);
++	assert(!pad.half.held && input.frames == 2);
++	input.interval = 3;
++	poll_sticks(&input);
++	assert(pad.half.held);
+ 	adc.raw[0] = -1;
+ 	adc.raw[2] = 1030;
+ 	poll_sticks(&input);
+@@ -279,8 +303,10 @@ int main(void)
+ 	assert(!play_effect(&input, NULL, &ff) && pad.level == 9);
+ 	assert(!gamepad_suspend(&dev) && !motor.level && !pad.play.pending);
+ 	int count = adc.count;
++	assert(!pad.half.held && !pad.between.pending);
+ 	poll_sticks(&input);
+-	assert(adc.count == count && !pad.active);
++	scan_between(&pad.between);
++	assert(adc.count == count && !pad.active && !pad.half.held);
+ 	for (int i = 0; i < BUTTONS; i++) {
+ 		button_irq(0, &pad.buttons[i]);
+ 		assert(!irq[i + 1] && !pad.buttons[i].debounce.held);
+diff --git a/tools/system/h700-gamepad.c b/tools/system/h700-gamepad.c
+index ba3cbb79..2664d0b9 100644
+--- a/tools/system/h700-gamepad.c
++++ b/tools/system/h700-gamepad.c
+@@ -28,6 +28,7 @@
+ #define DEAD_ZONE 128
+ #define SETTLE_MS 5
+ #define EARLY_READS 4
++#define BETWEEN_NS 3333333	/* one tick, half of the poll below */
+ 
+ struct button {
+ 	struct gpio_desc *line;
+@@ -45,6 +46,9 @@ struct gamepad {
+ 	struct iio_channel *adc;
+ 	struct button buttons[BUTTONS];
+ 	int center[AXES];
++	struct hrtimer half;
++	struct work_struct between;
++	struct mutex scan;	/* one scan at a time: they share the mux */
+ 	spinlock_t frame;
+ 	bool active;
+ 
+@@ -87,13 +91,14 @@ static int scale_axis(int value, int magnitude)
+ 	return -clamp(projected * 70 / 100, -LIMIT, LIMIT);
+ }
+ 
+-static void report_sticks(struct gamepad *pad, bool publish)
++/* Returns whether a stick is out of its dead zone. */
++static bool report_sticks(struct gamepad *pad, bool publish)
+ {
+ 	static const u8 code[AXES] = { ABS_RY, ABS_RX, ABS_Y, ABS_X };
+ 	int value[AXES], i;
+ 	unsigned int valid = 0;
+ 	unsigned long flags;
+-	bool changed = false;
++	bool changed = false, held = false;
+ 
+ 	for (i = 0; i < AXES; i += 2) {
+ 		int x, y, magnitude;
+@@ -109,6 +114,7 @@ static void report_sticks(struct gamepad *pad, bool publish)
+ 		magnitude = int_sqrt(x * x + y * y);
+ 		value[i] = scale_axis(x, magnitude);
+ 		value[i + 1] = scale_axis(y, magnitude);
++		held |= magnitude > DEAD_ZONE;
+ 		valid |= 3U << i;
+ 	}
+ 
+@@ -125,14 +131,47 @@ static void report_sticks(struct gamepad *pad, bool publish)
+ 	if (publish && changed)
+ 		input_sync(pad->input);
+ 	spin_unlock_irqrestore(&pad->frame, flags);
++	return held;
++}
++
++static enum hrtimer_restart half_way(struct hrtimer *timer)
++{
++	schedule_work(&container_of(timer, struct gamepad, half)->between);
++	return HRTIMER_NORESTART;
+ }
+ 
++/* The scan between two polls. A poll that is late has already done it. */
++static void scan_between(struct work_struct *work)
++{
++	struct gamepad *pad = container_of(work, struct gamepad, between);
++
++	if (!READ_ONCE(pad->active) || !mutex_trylock(&pad->scan))
++		return;
++	report_sticks(pad, true);
++	mutex_unlock(&pad->scan);
++}
++
++/* Poll work can't run on every tick. While a stick is held out, a timer adds
++ * one scan between two polls. With the sticks at rest, polls slowed through
++ * sysfs or none at all, nothing more runs. */
+ static void poll_sticks(struct input_dev *input)
+ {
+ 	struct gamepad *pad = input_get_drvdata(input);
++	ktime_t start = ktime_get();
++	unsigned long flags;
++	bool held;
+ 
+-	if (READ_ONCE(pad->active))
+-		report_sticks(pad, true);
++	if (!READ_ONCE(pad->active))
++		return;
++	mutex_lock(&pad->scan);
++	held = report_sticks(pad, true);
++	mutex_unlock(&pad->scan);
++	if (!held || input_get_poll_interval(input) > 3)
++		return;
++	spin_lock_irqsave(&pad->frame, flags);
++	if (pad->active)
++		hrtimer_start(&pad->half, ktime_add_ns(start, BETWEEN_NS), HRTIMER_MODE_ABS);
++	spin_unlock_irqrestore(&pad->frame, flags);
+ }
+ 
+ static void report_button(struct button *key, bool down)
+@@ -324,6 +363,8 @@ static void buttons(struct gamepad *pad, bool active)
+ 			disable_irq(pad->buttons[i].irq);
+ 		for (i = 0; i < BUTTONS; i++)
+ 			hrtimer_cancel(&pad->buttons[i].debounce);
++		hrtimer_cancel(&pad->half);
++		cancel_work_sync(&pad->between);
+ 	}
+ }
+ 
+@@ -508,6 +549,9 @@ static int gamepad_probe(struct platform_device *pdev)
+ 	input->open = gamepad_open;
+ 	input->close = gamepad_close;
+ 	mutex_init(&pad->control);
++	mutex_init(&pad->scan);
++	hrtimer_setup(&pad->half, half_way, CLOCK_MONOTONIC, HRTIMER_MODE_ABS);
++	INIT_WORK(&pad->between, scan_between);
+ 	spin_lock_init(&pad->effects);
+ 	spin_lock_init(&pad->frame);
+ 
+--- a/kernel/rocknix/tests/gamepad/init.c
++++ b/kernel/rocknix/tests/gamepad/init.c
+@@ -244,7 +244,7 @@
+ 	}
+ 	put(BENCH "sample", 2000);
+ 	if (CHECK_SCANS)
+-		need(period < 8 && fast < 8);
++		need(period > 6 && period < 8 && fast < 4.5);
+ 	printf("%d rounds repeated after a stall\n", redone);
+ 	puts("PASS gamepad guest");
+ 	reboot(RB_POWER_OFF);

@@ -57,6 +57,17 @@ class Relocation(unittest.TestCase):
         self.assertEqual((self.state/"recent.txt").read_bytes(), self.after+b"\n")
         self.assertEqual(relocate(*self.args, apply=True), [])
 
+    def test_other_players(self):
+        theirs = self.root/"Bird/players/2"
+        put(theirs/"Saves"/self.old/"Before.srm", b"theirs")
+        put(theirs/"States/gambatte"/self.old/"Before.state", b"their state")
+        put(theirs/"recent.txt", b"\n/storage/roms/"+self.old.encode()+b"\n")
+        relocate(*self.args, apply=True)
+        self.assertEqual((theirs/"Saves"/self.new/"鳥 & #2's.srm").read_bytes(), b"theirs")
+        self.assertEqual((theirs/"States/gambatte"/self.new/"鳥 & #2's.state").read_bytes(), b"their state")
+        self.assertEqual((theirs/"recent.txt").read_text(), "\n/storage/roms/"+self.new+"\n")
+        self.assertNotEqual(self.dest.read_bytes(), b"theirs")
+
     def test_conflict(self):
         put(self.dest, b"another game")
         self.assertRaises(ValueError, relocate, *self.args, apply=True)

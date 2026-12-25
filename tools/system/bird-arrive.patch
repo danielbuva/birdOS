@@ -1,0 +1,97 @@
+Start a game while its file still comes in from the card.
+
+RetroArch reads, unzips and sums the whole file before the core sees it, and the
+core then copies it. When the core has said that it leaves its game where it is
+(persistent_data) and no patch file lies beside the game, bird-arrive.h hands out the
+address at once and a thread fills it. Touching a part that isn't there yet waits for
+exactly that part. A zip's sum comes from its directory, any other file's is made
+when something asks. Anything unusual (media, patches, a damaged directory, a small
+file) goes the old way.
+Test: tools/cloud/check-arrive.py.
+
+diff --git a/tasks/task_content.c b/tasks/task_content.c
+index 1c74616..41f6ca5 100644
+--- a/tasks/task_content.c
++++ b/tasks/task_content.c
+@@ -53,6 +53,7 @@
+ #include <boolean.h>
+ 
+ #include <encodings/crc32.h>
++#include "../bird-arrive.h"
+ #include <compat/strl.h>
+ #include <compat/posix_string.h>
+ #include <file/file_path.h>
+@@ -296,7 +297,8 @@ static void content_file_list_free_transient_data(
+       if (file_info->data &&
+           !file_info->persistent_data)
+       {
+-         free((void*)file_info->data);
++         if (!bird_arrive_free(file_info->data))
++            free((void*)file_info->data);
+ 
+          file_info->data      = NULL;
+          file_info->data_size = 0;
+@@ -354,7 +356,8 @@ static void content_file_list_free_entry(
+ 
+    if (file_info->data)
+    {
+-      free((void*)file_info->data);
++      if (!bird_arrive_free(file_info->data))
++         free((void*)file_info->data);
+       file_info->data = NULL;
+    }
+    file_info->data_size       = 0;
+@@ -614,6 +617,8 @@ static bool content_file_list_set_info(
+          file_info->name      = strdup(name);
+    }
+ 
++   file_info->meta                = bird_arrive_meta(file_info->data);
++
+    /* Assign retro_game_info pointers */
+    game_info->path                = file_info->full_path;
+    game_info->data                = file_info->data;
+@@ -806,10 +811,35 @@ static size_t content_file_load_into_memory(
+ {
+    uint8_t *content_data = NULL;
+    int64_t content_size  = 0;
++   uint32_t content_crc  = 0;
++   const content_file_override_t *override = NULL;
+ 
+    RARCH_LOG("[Content] %s: \"%s\".\n",
+          msg_hash_to_str(MSG_LOADING_CONTENT_FILE), content_path);
+ 
++   /* The core keeps the data in place, and no patch needs all of it first:
++    * let it arrive while the game starts. */
++   if (     idx == 0
++         && first_content_type == RARCH_CONTENT_NONE
++         && content_file_override_get_ext(p_content, path_get_extension(content_path), &override)
++         && override->persistent_data
++         && (    (content_ctx->flags & CONTENT_INFO_FLAG_PATCH_IS_BLOCKED)
++              || !(  path_is_valid(content_ctx->name_ips) || path_is_valid(content_ctx->name_bps)
++                  || path_is_valid(content_ctx->name_ups) || path_is_valid(content_ctx->name_xdelta)))
++         && (content_data = bird_arrive(content_path, content_compressed, &content_size, &content_crc)))
++   {
++      if (content_compressed)
++         p_content->rom_crc = content_crc;
++      else
++      {
++         strlcpy(p_content->pending_rom_crc_path, content_path,
++               sizeof(p_content->pending_rom_crc_path));
++         p_content->flags |= CONTENT_ST_FLAG_PENDING_ROM_CRC;
++      }
++      *data = content_data;
++      return (size_t)content_size;
++   }
++
+    /* Read content from file into memory buffer */
+ #ifdef HAVE_COMPRESSION
+    if (content_compressed)
+@@ -1261,7 +1291,7 @@ static bool content_file_load(
+             ((content->elems[i].attr.i & BLCK_PERSISTENT) != 0), i))
+       {
+          RARCH_LOG("[Content] Failed to process content file: \"%s\".\n", content_path);
+-         if (content_data)
++         if (content_data && !bird_arrive_free(content_data))
+             free((void*)content_data);
+          *error_enum = MSG_FAILED_TO_LOAD_CONTENT;
+          return false;

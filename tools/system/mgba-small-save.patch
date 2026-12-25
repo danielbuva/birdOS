@@ -1,0 +1,25 @@
+Don't crash with a Game Boy cartridge whose save is smaller than one bank (MBC2).
+
+Its chip keeps 512 half bytes. The bank was never set for a save that small once the save arrives
+after the start, which is the order libretro.c has, and the first look at it read from nowhere.
+All such chips have their own way to the save, so its start is the bank.
+
+check-mgba.c plays such a cartridge with each build of the core.
+
+diff --git a/src/gb/mbc.c b/src/gb/mbc.c
+index 8f41902..f6ead94 100644
+--- a/src/gb/mbc.c
++++ b/src/gb/mbc.c
+@@ -266,7 +266,11 @@ static enum GBMemoryBankControllerType _detectUnlMBC(const uint8_t* mem, size_t
+ 
+ void GBMBCSwitchSramBank(struct GB* gb, int bank) {
+ 	size_t bankStart = bank * GB_SIZE_EXTERNAL_RAM;
+-	if (bankStart + GB_SIZE_EXTERNAL_RAM > gb->sramSize) {
++	if (gb->sramSize && gb->sramSize < GB_SIZE_EXTERNAL_RAM) {
++		// The chips that keep less than a bank mind their own size
++		bankStart = 0;
++		bank = 0;
++	} else if (bankStart + GB_SIZE_EXTERNAL_RAM > gb->sramSize) {
+ 		mLOG(GB_MBC, GAME_ERROR, "Attempting to switch to an invalid RAM bank: %0X", bank);
+ 		if (gb->sramSize == 0) {
+ 			return;

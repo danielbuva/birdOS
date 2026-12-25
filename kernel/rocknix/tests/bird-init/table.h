@@ -1,11 +1,12 @@
 /* Shared host and minimal QEMU PID 1 test table. */
 static const char *const common_env[] = { "PATH=/usr/bin:/bin", "T=" TROOT, NULL };
 static const struct { const char *what, *where, *type, *opts; unsigned long flags; } mounts[] = { { 0 } };
-static const struct { const char *path; mode_t mode; const char *owner; } directories[] = {
+static const struct { const char *path; mode_t mode; unsigned uid, gid; } directories[] = {
     { "/run", 0755 }, { "/run/bird", 0755 }, { "/run/bird/log", 0750 },
     { "/sys", 0755 }, { "/sys/fs", 0755 }, { "/sys/fs/cgroup", 0755 },
     { "/run/bird/mask", 0755 }, { "/run/bird/mask/masked", 0755 }, { "/storage", 0755 }, { "/storage/.cache", 0755 },
 };
+static const struct { const char *path; unsigned major, minor; mode_t mode; } nodes[] = { { "/dev/uhid", 10, 239, 0600 } };
 static const struct { const char *path, *target; } links[] = { { "/var-run", "run" } };
 static const struct { const char *file, *value; } sysctls[] = { { 0 } };
 static const struct { const char *where, *options; } overlays[] = { { 0 } };
@@ -35,6 +36,26 @@ static const struct service services[] = {
     /* Fails twice, then succeeds: restarted on failure only. */
     { .name = "flaky", .kind = SIMPLE, .restart = ON_FAILURE, .restart_ms = 50,
       .argv = SH("echo x >>$T/flaky; [ $(wc -l <$T/flaky) -ge 3 ] && exec sleep 100; exit 1") },
+#ifndef BIRD_INIT_GUEST
+    /* Dies once. It starts again only after its clean-up, which may hang. */
+    { .name = "crashy", .kind = SIMPLE, .restart = ON_FAILURE, .restart_ms = 50,
+      .post = SH("[ ! -e $T/hang-post ] || exec sleep 100; sleep 0.3; " MARK("cleaned")),
+      .argv = SH("echo x >>$T/crashy; [ $(wc -l <$T/crashy) -ge 2 ] || exit 1; "
+                 "[ -e $T/cleaned ] || " MARK("too-early") "; exec sleep 100") },
+#endif
+#ifndef BIRD_INIT_GUEST
+    /* Dies five times at once, then once after it stayed up a while, then stays. */
+    { .name = "backs-off", .kind = SIMPLE, .restart = ON_FAILURE, .restart_ms = 100, .restart_backs_off = true,
+      .argv = SH("date +%s%N >>$T/backs-off; n=$(wc -l <$T/backs-off); [ $n -ge 6 ] || exit 1; "
+                 "[ $n -ge 7 ] || { sleep 1.5; date +%s%N >$T/settled; exit 1; }; exec sleep 100") },
+    /* Ends well on TERM, as the menu's supervisor does. Only a stop is final. */
+    { .name = "stays", .kind = SIMPLE, .restart = ALWAYS, .restart_ms = 50,
+      .argv = SH("trap 'exit 0' TERM; echo $$ >>$T/stays; while :; do sleep 0.05; done") },
+    /* Slow to end and slow to clean up. Two at once, or a start before the clean-up, leaves "two". */
+    { .name = "single", .kind = SIMPLE, .post = SH("sleep 0.3; rmdir $T/single-here"),
+      .argv = SH("mkdir $T/single-here || " MARK("two") "; trap 'sleep 0.3; exit 0' TERM; "
+                 "echo x >>$T/single; while :; do sleep 0.05; done") },
+#endif
     { .name = "broken", .kind = ONESHOT, .argv = SH("exit 3") },
     { .name = "needs-broken", .kind = ONESHOT, .requires = "broken", .argv = SH(MARK("ran-needs")) },
     { .name = "skip", .kind = ONESHOT, .if_exists = "/no/such", .argv = SH(MARK("ran-skip")) },
@@ -55,6 +76,15 @@ static const struct service services[] = {
     { .name = "needs-bus", .kind = SIMPLE, .on_demand = true, .after = "bus", .requires = "bus",
       .argv = SH("[ -e $T/bus-ready ] && exec sleep 100") },
 #ifndef BIRD_INIT_GUEST
+    /* Never ends. The next one waits for it 0.4 s, and it is left running. */
+    { .name = "hangs", .kind = ONESHOT, .wait_ms = 400, .argv = SH("exec sleep 100") },
+    { .name = "after-hangs", .kind = ONESHOT, .after = "hangs", .argv = SH(MARK("after-hangs")) },
+    /* Ends after its limit. */
+    { .name = "late", .kind = ONESHOT, .wait_ms = 200, .argv = SH("sleep 1") },
+    { .name = "after-late", .kind = ONESHOT, .after = "late", .argv = SH("echo x >>$T/after-late") },
+    /* Ends in time: its limit starts nothing twice. */
+    { .name = "in-time", .kind = ONESHOT, .wait_ms = 400, .argv = SH("sleep 0.1") },
+    { .name = "after-in-time", .kind = ONESHOT, .after = "in-time", .argv = SH("echo x >>$T/after-in-time") },
     /* Up once its name is on the bus, asked through a fake dbus-send. */
     { .name = "named", .kind = SIMPLE, .on_demand = true, .ready_bus = "test.named",
       .argv = SH("sleep 0.3; " MARK("name-test.named") "; exec sleep 100") },

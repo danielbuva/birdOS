@@ -59,8 +59,16 @@ cp "$root/LICENSE" "$to/LICENSES/GPL-2.0.txt"
 sed -n '1,/\*\//p' "$root/apps/kit/qrcodegen.h" >"$to/LICENSES/qrcodegen-MIT.txt"
 cat "$webkit/Source/WebCore/LICENSE-LGPL-2.1" "$webkit/Source/WebCore/LICENSE-APPLE" >"$to/LICENSES/WebKit.txt"
 cp "$webkit/Source/ThirdParty/skia/LICENSE" "$to/LICENSES/Skia.txt"
+# The license of an Ubuntu package, and which source it was built from, for
+# tools/system/source-bundle.py --ubuntu.
+noted() {
+    cp -L "$sysroot/usr/share/doc/$1/copyright" "$to/LICENSES/$1.txt"
+    local log=$sysroot/usr/share/doc/$1/changelog.Debian.gz
+    [ -e "$log" ] || log=$sysroot/usr/share/doc/$1/changelog.gz
+    zcat "$log" | sed -n '1s/^\([^ ]*\) (\([^)]*\)).*/\1 \2/p' | grep . >>"$to/LICENSES/ubuntu-sources.txt"
+}
 for package in glib-networking fonts-liberation fonts-dejavu-core; do
-    cp -L "$sysroot/usr/share/doc/$package/copyright" "$to/LICENSES/$package.txt"
+    noted "$package"
 done
 for file in "$to"/lib/*.so.*; do
     name=$(basename "$file")
@@ -79,6 +87,6 @@ for file in "$to"/lib/*.so.*; do
         done
     done
     [ -n "$package" ] || { echo "no license found for $name" >&2; exit 1; }
-    cp -L "$sysroot/usr/share/doc/$package/copyright" "$to/LICENSES/$package.txt"
+    noted "$package"
 done
 cp -a "$to/." "$out/"

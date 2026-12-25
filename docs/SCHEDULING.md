@@ -185,8 +185,7 @@ no more late pictures in two games.
 
 ## Trial on B
 
-Never on C while its [restart](C_RESTART.md) is open. Placement is not hotplug,
-but it changes who runs where. Build the tool as its
+Build the tool as its
 [section](../tools/a53/README.md#play-trace-isolated-lab-only) says.
 
 1. **Its own cost.** `play-trace --cost` at the menu. Then in one Dreamcast game

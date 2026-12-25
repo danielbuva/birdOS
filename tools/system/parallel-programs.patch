@@ -1,0 +1,107 @@
+GLideN64: build at the start only what a game draws with.
+
+It added about 3 s to every start on the RG34XX-SP, the second as well as the first. Three reasons:
+
+- The core opened the renderer, closed it and opened it again on the first start, so all of the
+  below was built twice. It is opened once now, still in the frontend's context.
+- 36 large programs that can draw anything stand in while the driver compiles a game's own on the
+  side. Mesa names that extension for every driver, but only some do it. Panfrost has a program
+  ready as soon as it is asked for, so these never drew. GLIDEN64_UBERSHADER=1 still builds them.
+- 32 programs for copy and fill mode, half of them for lighting the core has switched off. A game
+  uses a few. Those are built when it first draws with one, kept, and there at its next start.
+
+On x86 with Mesa's software renderer, a test cartridge from start to the twelfth picture: 0.89 s
+before, 0.37 now; the second start 0.45 and 0.18. The same pictures. Not measured on a handheld.
+
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+index d7d9901..8a62e19 100644
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -1418,8 +1418,12 @@ extern void gliden64RomClosed();
+ static void EmuThreadInit(void);
+ void reinit_gfx_plugin(void)
+ {
++    /* birdOS: the first time EmuThreadInit opens the renderer, in this very
++     * context. Opened again, it built every program twice. */
++    bool just_opened = false;
+     if(first_context_reset)
+     {
++        just_opened = initializing;
+         first_context_reset = false;
+         /* Runs emu_step_initialize before the plugin RomOpen calls below:
+          * GLideN64's RomOpen dereferences core state (RSP, memory) that
+@@ -1441,8 +1445,11 @@ void reinit_gfx_plugin(void)
+           break;
+        case GFX_GLIDEN64:
+ #ifdef HAVE_GLIDEN64
+-          gliden64RomClosed();
+-          gliden64RomOpen();
++          if (!just_opened)
++          {
++             gliden64RomClosed();
++             gliden64RomOpen();
++          }
+ #endif
+           break;
+        case GFX_RICE:
+diff --git a/mupen64plus-video-gliden64/src/Combiner.c b/mupen64plus-video-gliden64/src/Combiner.c
+index 437597e..088214a 100644
+--- a/mupen64plus-video-gliden64/src/Combiner.c
++++ b/mupen64plus-video-gliden64/src/Combiner.c
+@@ -50,31 +50,6 @@ gli_cprog *gli_combiner_compile(u64 _key, bool _mayDefer)
+ 	return gli_ctx.ops->createCombinerProgram(gli_ctx.impl, &color, &alpha, _key);
+ }
+ 
+-/* Copy and fill modes use one combine each, so every key they can make is
+- * known: build them all here rather than when a game first draws one. */
+-static void build_fixed_keys(void)
+-{
+-	static const u64 muxes[2][2] = {
+-		{ G_CYC_COPY, EncodeCombineMode(0, 0, 0, TEXEL0, 0, 0, 0, TEXEL0, 0, 0, 0, TEXEL0, 0, 0, 0, TEXEL0) },
+-		{ G_CYC_FILL, EncodeCombineMode(0, 0, 0, SHADE, 0, 0, 0, SHADE, 0, 0, 0, SHADE, 0, 0, 0, SHADE) }
+-	};
+-	const bool hwl = gli_GBI_hwlSupported;
+-	u32 mode, bits;
+-	for (mode = 0; mode < 2; ++mode)
+-		for (bits = 0; bits < 16; ++bits) {
+-			/* bits: rect, two of bilerp, hardware lighting */
+-			const u32 flags = (bits & 1) | ((u32)muxes[mode][0] << 1) | ((bits & 6) << 2) | ((bits & 8) << 2);
+-			gDPCombine combine;
+-			combine.mux = muxes[mode][1];
+-			combine.muxs0 |= flags << 24;
+-			if (gli_combiners_find(&gli_cmb.table, combine.mux) != NULL)
+-				continue;
+-			gli_GBI_hwlSupported = (bits & 8) != 0;
+-			program_keep(gli_combiner_compile(combine.mux, 0));
+-		}
+-	gli_GBI_hwlSupported = hwl;
+-}
+-
+ static void journal_key(void *_ctx, uint64_t _key, unsigned _hwl)
+ {
+ 	bool hwl;
+@@ -127,8 +102,6 @@ void gli_combiner_init(void)
+ 			gli_combiners_clear(&gli_cmb.table);
+ 	}
+ 
+-	build_fixed_keys();
+-
+ 	if (config.generalEmulation.enableShadersStorage != 0)
+ 		open_keys_journal();
+ 
+diff --git a/mupen64plus-video-gliden64/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramBuilder.cpp b/mupen64plus-video-gliden64/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramBuilder.cpp
+index bade80e..2361e30 100644
+--- a/mupen64plus-video-gliden64/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramBuilder.cpp
++++ b/mupen64plus-video-gliden64/src/Graphics/OpenGLContext/GLSL/glsl_CombinerProgramBuilder.cpp
+@@ -2820,8 +2820,10 @@ CombinerProgramBuilder::CombinerProgramBuilder(const opengl::GLInfo & _glinfo, g
+ 	// For tools/ci: "off" compiles everything as ever, "delay" holds each program
+ 	// back for a while, as a driver compiling slowly would, anything else draws
+ 	// everything with the ubershader.
++	// birdOS: off. Mesa names the extension for every driver, but Panfrost has a
++	// program ready as soon as it is asked for, so none of these ever drew.
+ 	const char * uberEnv = getenv("GLIDEN64_UBERSHADER");
+-	if (uberEnv != nullptr && strcmp(uberEnv, "off") == 0)
++	if (uberEnv == nullptr || strcmp(uberEnv, "off") == 0)
+ 		m_uberOff = true;
+ 	else if (uberEnv != nullptr && strcmp(uberEnv, "delay") == 0)
+ 		m_uberDelay = 3;

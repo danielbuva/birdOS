@@ -1,0 +1,71 @@
+Look eight pixels up at a time. One at a time, each pixel waits for its own index.
+--- a/core/vdp_render.c
++++ b/core/vdp_render.c
+@@ -954,13 +954,38 @@
+ /* Pixel layer merging function                                             */
+ /*--------------------------------------------------------------------------*/
+ 
++/* A result that is an index waits three cycles on its way to the lookup on a Cortex-A53.
++   Eight pixels at a time have their lookups overlap, and are written with one store. */
++typedef uint8_t pixels8 __attribute__((vector_size(8)));
++typedef uint8_t pixels16 __attribute__((vector_size(16)));
++
+ INLINE void merge(uint8 *srca, uint8 *srcb, uint8 *dst, uint8 *table, int width)
+ {
+-  do
++  for (; width >= 8; width -= 8)
+   {
+-    *dst++ = table[(*srcb++ << 8) | (*srca++)];
++    pixels8 a, b;
++    uint64_t low, high;
++    union { pixels16 both; uint64_t half[2]; } index;
++    __builtin_memcpy(&a, srca, 8);
++    __builtin_memcpy(&b, srcb, 8);
++    index.both = __builtin_shufflevector(a, b, 0, 8, 1, 9, 2, 10, 3, 11, 4, 12, 5, 13, 6, 14, 7, 15);
++    low = index.half[0];
++    high = index.half[1];
++    uint64_t out = table[low & 0xffff];
++    out |= (uint64_t)table[(low >> 16) & 0xffff] << 8;
++    out |= (uint64_t)table[(low >> 32) & 0xffff] << 16;
++    out |= (uint64_t)table[low >> 48] << 24;
++    out |= (uint64_t)table[high & 0xffff] << 32;
++    out |= (uint64_t)table[(high >> 16) & 0xffff] << 40;
++    out |= (uint64_t)table[(high >> 32) & 0xffff] << 48;
++    out |= (uint64_t)table[high >> 48] << 56;
++    __builtin_memcpy(dst, &out, 8);
++    srca += 8;
++    srcb += 8;
++    dst += 8;
+   }
+-  while (--width);
++  for (; width > 0; width--)
++    *dst++ = table[(*srcb++ << 8) | (*srca++)];
+ }
+ 
+ 
+@@ -4977,11 +5002,22 @@
+     }
+     else
+     {
+-      do
++      /* Eight at a time, for the same reason as in merge() */
++      for (; sizeof(*dst) == 2 && width >= 8; width -= 8)
+       {
+-        *dst++ = pixel[*src++];
++        uint64_t in, four;
++        __builtin_memcpy(&in, src, 8);
++        four = pixel[in & 0xff] | ((uint64_t)pixel[(in >> 8) & 0xff] << 16) |
++               ((uint64_t)pixel[(in >> 16) & 0xff] << 32) | ((uint64_t)pixel[(in >> 24) & 0xff] << 48);
++        __builtin_memcpy(dst, &four, 8);
++        four = pixel[(in >> 32) & 0xff] | ((uint64_t)pixel[(in >> 40) & 0xff] << 16) |
++               ((uint64_t)pixel[(in >> 48) & 0xff] << 32) | ((uint64_t)pixel[in >> 56] << 48);
++        __builtin_memcpy(dst + 4, &four, 8);
++        src += 8;
++        dst += 8;
+       }
+-      while (--width);
++      for (; width > 0; width--)
++        *dst++ = pixel[*src++];
+     }
+  #endif
+   }

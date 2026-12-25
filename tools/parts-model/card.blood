@@ -1,0 +1,385 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// Deleting and adding an emulator on the handheld: what the card holds after a power cut at any write, while an update
+/// waits for Keep, and after going back. After offline.py, handheld.py and the design for the build after 20.
+namespace parts
+
+/// Parts: 0 RetroArch, 1 and 2 emulators on it, 3 an emulator that only the newer build has. Builds 0 and 1.
+/// A part's file: 0 none, 1 under a temporary name, 2 whole under its own. `used`: its blocks are marked used.
+pub fn file(b: u8, p: u8) -> u8 { b * 4u8 + p }
+pub fn used(b: u8, p: u8) -> u8 { 8u8 + b * 4u8 + p }
+/// A build and its description: 0 none, 1 there, 2 being deleted.
+pub fn tree(b: u8) -> u8 { 16u8 + b }
+/// Two bits a part in choices.txt: 0 no line, 1 `name`, 2 `-name`. LOST: no file that can be read.
+pub const NOTE: u8 = 18u8
+pub const SELECTED: u8 = 19u8
+pub const FIELDS: u8 = 20u8
+pub const LOST: u8 = 255u8
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Write { Set { f: u8, v: u8 }, Flush }
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Job { Delete { p: u8 }, Add { p: u8 }, Update, Keep, GoBack, None }
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct Card {
+    /// On the card, as the system sees it, and as the job found it.
+    pub d: [u8; 24],
+    pub c: [u8; 24],
+    pub from: [u8; 24],
+    pub runs: u8,
+    pub job: Job,
+    pub pc: u8,
+    pub cuts: u8,
+    /// What the person last asked for, for parts 1 to 3: 0 not there, 1 there, 2 a job was cut off.
+    pub will: [u8; 4],
+    /// Blocks of a named file now belong to a save as well.
+    pub shared: bool,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Act { Begin { job: Job }, Goes, Cut { keep: u32 }, Save }
+
+@derive(Copy)
+pub struct Store {
+    /// The build on the card already has parts. If not, its emulators are all in SYSTEM (build 20).
+    pub split: bool = true,
+    /// The emulators the card was made with, one bit each: 2 and 4.
+    pub first: u8 = 6u8,
+    pub cuts: u8 = 2u8,
+    /// `-name` is written before the file goes.
+    pub note_first: bool = true,
+    /// `-retroarch` goes with its last emulator.
+    pub last_takes: bool = true,
+    /// Deleting: the emulator, then RetroArch. Adding: RetroArch, then the emulator.
+    pub in_order: bool = true,
+    /// Adding: the file, then its line.
+    pub file_first: bool = true,
+    /// A new file is flushed before it gets its name's line; offline.erase takes the name off before the blocks.
+    pub names_first: bool = true,
+    /// No deleting or adding while the previous build waits for Keep.
+    pub refuses: bool = true,
+    /// After going back the newer build goes first, or nothing could be deleted.
+    pub drops_newer: bool = true,
+    /// A new emulator is marked `extra`.
+    pub extra: bool = true,
+    /// Writing choices.txt can lose it in a power cut.
+    pub loses: bool = true,
+    /// Delete and add write a line for every part of the build, as offline.note_choices does, not only the one they change.
+    pub all_lines: bool = true,
+    /// With choices.txt lost, an update goes by the parts that the running build has on the card.
+    pub files_tell: bool = true,
+}
+
+fn of(c: [u8; 24], f: u8) -> u8 { c[f.to_u64()] }
+fn whole(c: [u8; 24], b: u8, p: u8) -> bool { of(c, file(b, p)) == 2u8 }
+fn line(c: [u8; 24], p: u8) -> u8 { if of(c, NOTE) == LOST { 0u8 } else { of(c, NOTE) / (1u8 << (p * 2u8)) % 4u8 } }
+fn has_part(m: Store, b: u8, p: u8) -> bool { if b == 0u8 { m.split && p != 3u8 } else { true } }
+fn noted(note: u8, p: u8, v: u8) -> u8 {
+    let n = if note == LOST { 0u8 } else { note }
+    let bit = 1u8 << (p * 2u8)
+    n - n / bit % 4u8 * bit + v * bit
+}
+
+fn set(mut out: Vec<Write>, f: u8, v: u8) { out.push(Write.Set { f, v }) }
+
+fn write_note(m: Store, mut out: Vec<Write>, note: u8) {
+    if m.loses { set(mut out, NOTE, LOST) }
+    set(mut out, NOTE, note)
+    out.push(Write.Flush)
+}
+
+fn erases(m: Store, mut out: Vec<Write>, b: u8, p: u8) {
+    if m.names_first {
+        set(mut out, file(b, p), 0u8)
+        out.push(Write.Flush)
+        set(mut out, used(b, p), 0u8)
+    } else {
+        set(mut out, used(b, p), 0u8)
+        set(mut out, file(b, p), 0u8)
+    }
+    out.push(Write.Flush)
+}
+
+/// offline.publish.
+fn publishes(m: Store, c: [u8; 24], mut out: Vec<Write>, b: u8, p: u8) {
+    if of(c, file(b, p)) == 1u8 { erases(m, mut out, b, p) }
+    set(mut out, used(b, p), 1u8)
+    out.push(Write.Flush)
+    set(mut out, file(b, p), 1u8)
+    out.push(Write.Flush)
+    set(mut out, file(b, p), 2u8)
+    out.push(Write.Flush)
+}
+
+/// offline.wanted_packs for build 1, as a mask.
+fn wanted(m: Store, c: [u8; 24]) -> u8 {
+    let w = 0u8
+    if of(c, NOTE) == LOST && m.split && m.files_tell {
+        for p: u8 in 0..3u8 { if whole(c, 0u8, p) { w = w | (1u8 << p) } }
+        return w
+    }
+    for p: u8 in 0..4u8 {
+        let default = p != 3u8 || !m.extra
+        let held = m.split && whole(c, 0u8, p)
+        if line(c, p) == 1u8 || ((default || held) && line(c, p) != 2u8) { w = w | (1u8 << p) }
+    }
+    if w >= 2u8 { w = w | 1u8 }
+    w
+}
+
+/// The lines before a job changes its own.
+fn lines(m: Store, c: [u8; 24], b: u8) -> u8 {
+    let note = of(c, NOTE)
+    if !m.all_lines { return note }
+    for p: u8 in 0..4u8 {
+        if has_part(m, b, p) && (note == LOST || line(c, p) == 0u8) { note = noted(note, p, if whole(c, b, p) { 1u8 } else { 2u8 }) }
+    }
+    note
+}
+
+/// All writes of a job. False: it isn't offered or refuses.
+fn writes(m: Store, runs: u8, c: [u8; 24], job: Job, mut out: Vec<Write>) -> bool {
+    let b = runs
+    let other = of(c, tree(1u8 - b))
+    match (job) {
+        Job.None => false,
+        Job.Delete { p } => {
+            if !has_part(m, b, p) || of(c, file(b, p)) == 0u8 { return false }
+            if other != 0u8 {
+                if b == 0u8 {
+                    if !m.drops_newer && m.refuses { return false }
+                    if m.drops_newer { removes(m, c, mut out, 1u8) }
+                } else if m.refuses { return false }
+            }
+            let last = true
+            for q: u8 in 1..4u8 { if q != p && of(c, file(b, q)) != 0u8 { last = false } }
+            let note = noted(lines(m, c, b), p, 2u8)
+            if last && m.last_takes { note = noted(note, 0u8, 2u8) }
+            if m.note_first { write_note(m, mut out, note) }
+            let runner = last && m.last_takes && of(c, file(b, 0u8)) != 0u8
+            if runner && !m.in_order { erases(m, mut out, b, 0u8) }
+            erases(m, mut out, b, p)
+            if runner && m.in_order { erases(m, mut out, b, 0u8) }
+            if !m.note_first { write_note(m, mut out, note) }
+            true
+        },
+        Job.Add { p } => {
+            if !has_part(m, b, p) || (whole(c, b, p) && line(c, p) != 2u8) { return false }
+            if other != 0u8 {
+                if b == 0u8 {
+                    if !m.drops_newer && m.refuses { return false }
+                    if m.drops_newer { removes(m, c, mut out, 1u8) }
+                } else if m.refuses { return false }
+            }
+            let note = noted(noted(lines(m, c, b), p, 1u8), 0u8, 1u8)
+            if !m.file_first { write_note(m, mut out, note) }
+            if !m.in_order && !whole(c, b, p) { publishes(m, c, mut out, b, p) }
+            if !whole(c, b, 0u8) { publishes(m, c, mut out, b, 0u8) }
+            if m.in_order && !whole(c, b, p) { publishes(m, c, mut out, b, p) }
+            if m.file_first { write_note(m, mut out, note) }
+            true
+        },
+        Job.Update => {
+            if b != 0u8 || other == 2u8 { return false }
+            let w = wanted(m, c)
+            let note = of(c, NOTE)
+            for p: u8 in 0..4u8 { note = noted(note, p, if (w & (1u8 << p)) != 0u8 { 1u8 } else { 2u8 }) }
+            if note != of(c, NOTE) { write_note(m, mut out, note) }
+            for p: u8 in 0..4u8 {
+                if (w & (1u8 << p)) != 0u8 && !whole(c, 1u8, p) { publishes(m, c, mut out, 1u8, p) }
+                // What a cut left of a part that is no longer wanted.
+                if (w & (1u8 << p)) == 0u8 && of(c, tree(1u8)) == 0u8 && of(c, file(1u8, p)) != 0u8 { erases(m, mut out, 1u8, p) }
+            }
+            set(mut out, tree(1u8), 1u8)
+            out.push(Write.Flush)
+            set(mut out, SELECTED, 1u8)
+            out.push(Write.Flush)
+            true
+        },
+        Job.Keep => {
+            if b != 1u8 || other == 0u8 { return false }
+            removes(m, c, mut out, 0u8)
+            true
+        },
+        Job.GoBack => {
+            if b != 1u8 || other != 1u8 { return false }
+            set(mut out, SELECTED, 0u8)
+            out.push(Write.Flush)
+            true
+        },
+    }
+}
+
+/// offline.accept_build for one other build.
+fn removes(m: Store, c: [u8; 24], mut out: Vec<Write>, b: u8) {
+    set(mut out, tree(b), 2u8)
+    out.push(Write.Flush)
+    for p: u8 in 0..4u8 { if of(c, file(b, p)) != 0u8 { erases(m, mut out, b, p) } }
+    set(mut out, tree(b), 0u8)
+    out.push(Write.Flush)
+}
+
+fn unflushed(s: Card, mut out: Vec<u8>) { for f: u8 in 0..FIELDS { if of(s.d, f) != of(s.c, f) { out.push(f) } } }
+
+/// A named file whose blocks are marked free: the next save takes them.
+fn open_blocks(c: [u8; 24]) -> bool {
+    for b: u8 in 0..2u8 { for p: u8 in 0..4u8 { if of(c, file(b, p)) != 0u8 && of(c, used(b, p)) == 0u8 { return true } } }
+    false
+}
+
+fn all_jobs(mut out: Vec<Job>) {
+    for p: u8 in 1..4u8 {
+        out.push(Job.Delete { p })
+        out.push(Job.Add { p })
+    }
+    out.push(Job.Update)
+    out.push(Job.Keep)
+    out.push(Job.GoBack)
+}
+
+fn rests(mut s: Card) {
+    s.job = Job.None
+    s.pc = 0u8
+    s.from = [0u8; 24]
+}
+
+impl verify.Named<Act> for Store {
+    fn action_name(_m: Self, a: Act) -> str {
+        match (a) {
+            Act.Begin { job } => match (job) {
+                Job.Delete { p } => "delete emulator ${p}",
+                Job.Add { p } => "add emulator ${p}",
+                Job.Update => "install the newer build",
+                Job.Keep => "Keep",
+                Job.GoBack => "go back to the old build",
+                Job.None => "nothing",
+            },
+            Act.Goes => "  write",
+            Act.Cut { keep } => "POWER LOST (of the unflushed writes, these reach the card: ${keep})",
+            Act.Save => "a game saves",
+        }
+    }
+}
+
+impl verify.Model<Card, Act> for Store {
+    fn init(m: Self, mut out: Vec<Card>) {
+        let c: [u8; 24] = [0u8; 24]
+        c[tree(0u8).to_u64()] = 1u8
+        let will: [u8; 4] = [0u8; 4]
+        let parts = if m.first == 0u8 { 0u8 } else { m.first | 1u8 }
+        for p: u8 in 0..3u8 {
+            let there = (parts & (1u8 << p)) != 0u8
+            if p != 0u8 { will[p.to_u64()] = if there { 1u8 } else { 0u8 } }
+            // A card without parts has no line about them.
+            if m.split {
+                if there {
+                    c[file(0u8, p).to_u64()] = 2u8
+                    c[used(0u8, p).to_u64()] = 1u8
+                }
+                c[NOTE.to_u64()] = noted(of(c, NOTE), p, if there { 1u8 } else { 2u8 })
+            }
+        }
+        out.push(Card { d: c, c, from: [0u8; 24], runs: 0u8, job: Job.None, pc: 0u8, cuts: 0u8, will, shared: false })
+    }
+
+    fn actions(m: Self, s: Card, mut out: Vec<Act>) {
+        if s.shared { return }
+        if s.cuts < m.cuts && s.job != Job.None {
+            let f: Vec<u8> = []
+            unflushed(s, mut f)
+            for keep: u32 in 0u32..(1u32 << f.len().to_u32()) { out.push(Act.Cut { keep }) }
+        }
+        if s.job != Job.None {
+            out.push(Act.Goes)
+            return
+        }
+        if open_blocks(s.c) { out.push(Act.Save) }
+        let jobs: Vec<Job> = []
+        all_jobs(mut jobs)
+        for k in 0..jobs.len() {
+            let w: Vec<Write> = []
+            if writes(m, s.runs, s.c, jobs[k], mut w) { out.push(Act.Begin { job: jobs[k] }) }
+        }
+    }
+
+    fn step(m: Self, s: Card, a: Act) -> Option<Card> {
+        let t = s
+        match (a) {
+            Act.Begin { job } => {
+                t.job = job
+                t.pc = 0u8
+                t.from = s.c
+                let _x = match (job) {
+                    Job.Delete { p } => { t.will[p.to_u64()] = 2u8 },
+                    Job.Add { p } => { t.will[p.to_u64()] = 2u8 },
+                    _ => {},
+                } },
+            Act.Goes => {
+                let w: Vec<Write> = []
+                let _ok = writes(m, s.runs, s.from, s.job, mut w)
+                let _x = match (w[s.pc.to_u64()]) {
+                    Write.Set { f, v } => { t.c[f.to_u64()] = v },
+                    Write.Flush => { t.d = s.c },
+                }
+                t.pc = s.pc + 1u8
+                if t.pc.to_u64() == w.len() {
+                    let _y = match (s.job) {
+                        Job.Delete { p } => { t.will[p.to_u64()] = 0u8 },
+                        Job.Add { p } => { t.will[p.to_u64()] = 1u8 },
+                        _ => {},
+                    }
+                    rests(mut t)
+                    t.runs = of(t.c, SELECTED)
+                } },
+            Act.Cut { keep } => {
+                let f: Vec<u8> = []
+                unflushed(s, mut f)
+                for k in 0..f.len() { if (keep & (1u32 << k.to_u32())) != 0u32 { t.d[f[k].to_u64()] = of(s.c, f[k]) } }
+                t.c = t.d
+                t.cuts = s.cuts + 1u8
+                rests(mut t)
+                t.runs = of(t.c, SELECTED)
+                },
+            Act.Save => { t.shared = true },
+        }
+        Option.Some { value: t }
+    }
+
+    fn check(m: Self, s: Card, mut broken: Vec<verify.FailureId>) {
+        if s.shared { broken.push(rule("shared", "a save gets the blocks of a part's file")) }
+        if s.job != Job.None { return }
+        let c = s.c
+        let b = s.runs
+        for p: u8 in 1..4u8 {
+            if !has_part(m, b, p) { continue }
+            let w = s.will[p.to_u64()]
+            if of(c, NOTE) != LOST && line(c, p) != 2u8 && !whole(c, b, p) {
+                broken.push(rule("claim", "the card says that it has an emulator which isn't there"))
+            }
+            if whole(c, b, p) && !whole(c, b, 0u8) { broken.push(rule("alone", "an emulator without the RetroArch it runs on")) }
+            if w == 0u8 && of(c, file(b, p)) != 0u8 { broken.push(rule("returns", "an emulator is there that was deleted or never asked for")) }
+            if w == 1u8 && !whole(c, b, p) { broken.push(rule("gone", "an emulator is gone that nobody deleted")) }
+        }
+        let sure = s.will[1u64] != 2u8 && s.will[2u64] != 2u8 && s.will[3u64] != 2u8
+        if sure && has_part(m, b, 0u8) && of(c, file(b, 0u8)) != 0u8 {
+            let any = false
+            for p: u8 in 1..4u8 { if of(c, file(b, p)) != 0u8 { any = true } }
+            if !any { broken.push(rule("orphan", "RetroArch is there without an emulator")) }
+        }
+        // A person who finished a deletion gets the space, in every build on the card.
+        for p: u8 in 1..4u8 {
+            if s.will[p.to_u64()] == 0u8 && of(c, file(1u8 - b, p)) != 0u8 && of(c, tree(1u8 - b)) != 0u8 {
+                broken.push(rule("space", "a deleted emulator still fills the card, in the other build"))
+            }
+        }
+        if of(c, tree(1u8 - b)) == 1u8 && b == 0u8 && m.split {
+            let any = false
+            for p: u8 in 1..4u8 {
+                let w: Vec<Write> = []
+                if writes(m, b, c, Job.Delete { p }, mut w) || writes(m, b, c, Job.Add { p }, mut w) { any = true }
+            }
+            if !any { broken.push(rule("stuck", "after going back nothing can be deleted or added until another update comes")) }
+        }
+    }
+}

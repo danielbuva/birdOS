@@ -3,7 +3,7 @@ id	cloud
 number	1
 version	1.0
 name	Own cloud
-about	Saves on your own Nextcloud, NAS or WebDAV server
+about	Keeps your saves on your own cloud or NAS
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/cloud

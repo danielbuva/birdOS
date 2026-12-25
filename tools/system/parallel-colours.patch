@@ -1,0 +1,276 @@
+Mix colours as the drawing chip does, also where a sum runs over and with all its numbers.
+
+- The chip keeps nine bits of (a - b) * c + d. A sum more than half above white comes out black, one
+  more than half below black white, and what the first pass made counts as negative above white when
+  the second multiplies by it. glN64 stopped at white and black. The rule is GLideN64's
+  (glsl_CombinerProgramBuilder.cpp), written here only for formulas whose sum can get that far.
+  Blending and multiplying, nearly all of what games use, can't, so their programs stay as they were.
+- "One" is 256 where white is 255. As a factor from the first pass it is minus one.
+- K4, K5 and the key's middle and scale were replaced with zero, and K4 and K5 were kept without
+  their scale. Films use them, and any effect can.
+
+tools/cloud/check-n64-drawing.py, against Angrylion, wrong of 192 cells: one pass 31 before, 0 now
+(GLideN64: 14), two passes 57 and 1 (31), those numbers ("keys") 150 and 0 (8), everything at once
+63 and 54 (60).
+
+diff --git a/gles2n64/src/Combiner_gles2n64.c b/gles2n64/src/Combiner_gles2n64.c
+index 143e6f3..416e68d 100644
+--- a/gles2n64/src/Combiner_gles2n64.c
++++ b/gles2n64/src/Combiner_gles2n64.c
+@@ -173,20 +173,6 @@ static void mux_init(DecodedMux *mux, uint64_t dmux, int flags)
+    //simplifying mux:
+    mux_replace(mux, G_CYC_1CYCLE, LOD_FRACTION, lod);
+    mux_replace(mux, G_CYC_2CYCLE, LOD_FRACTION, lod);
+-#if 1
+-   if (mux_replace(mux, G_CYC_1CYCLE, K4, ZERO) || mux_replace(mux, G_CYC_2CYCLE, K4, ZERO))
+-      LOG(LOG_VERBOSE, "SC Replacing K4 with ZERO\n");
+-
+-   if (mux_replace(mux, G_CYC_1CYCLE, K5, ZERO) || mux_replace(mux, G_CYC_2CYCLE, K5, ZERO))
+-      LOG(LOG_VERBOSE, "SC Replacing K5 with ZERO\n");
+-#endif
+-
+-   if (mux_replace(mux, G_CYC_1CYCLE, CENTER, ZERO) || mux_replace(mux, G_CYC_2CYCLE, CENTER, ZERO))
+-      LOG(LOG_VERBOSE, "SC Replacing CENTER with ZERO\n");
+-
+-   if (mux_replace(mux, G_CYC_1CYCLE, SCALE, ZERO) || mux_replace(mux, G_CYC_2CYCLE, SCALE, ZERO))
+-      LOG(LOG_VERBOSE, "SC Replacing SCALE with ZERO\n");
+-
+    //Combiner has initial value of zero in cycle 0
+    if (mux_replace(mux, G_CYC_1CYCLE, COMBINED, ZERO))
+       LOG(LOG_VERBOSE, "SC Setting CYCLE1 COMBINED to ZERO\n");
+diff --git a/gles2n64/src/ShaderCombiner.c b/gles2n64/src/ShaderCombiner.c
+index 521f74f..4b00661 100644
+--- a/gles2n64/src/ShaderCombiner.c
++++ b/gles2n64/src/ShaderCombiner.c
+@@ -32,6 +32,8 @@ const char *_frag_header = "                                \n"
+ "uniform lowp float uPrimLODFrac;                           \n"\
+ "uniform lowp float uK4;                                    \n"\
+ "uniform lowp float uK5;                                    \n"\
++"uniform lowp vec4 uKeyCenter;                              \n"\
++"uniform lowp vec4 uKeyScale;                               \n"\
+ "                                                           \n"\
+ "varying lowp vec4 vShadeColor;                             \n"\
+ "varying mediump vec2 vTexCoord0;                           \n"\
+@@ -114,8 +116,8 @@ static const char * _color_param_str(int param)
+       case PRIMITIVE:         return "uPrimColor.rgb";
+       case SHADE:             return "vShadeColor.rgb";
+       case ENVIRONMENT:       return "uEnvColor.rgb";
+-      case CENTER:            return "vec3(0.0)";
+-      case SCALE:             return "vec3(0.0)";
++      case CENTER:            return "uKeyCenter.rgb";
++      case SCALE:             return "uKeyScale.rgb";
+       case COMBINED_ALPHA:    return "vec3(lFragColor.a)";
+       case TEXEL0_ALPHA:      return "vec3(lTex0.a)";
+       case TEXEL1_ALPHA:      return "vec3(lTex1.a)";
+@@ -127,7 +129,7 @@ static const char * _color_param_str(int param)
+       case NOISE:             return "lNoise.rgb";
+       case K4:                return "vec3(uK4)";
+       case K5:                return "vec3(uK5)";
+-      case ONE:               return "vec3(1.0)";
++      case ONE:               return "vec3(1.00392)"; /* 256 where white is 255 */
+       case ZERO:              return "vec3(0.0)";
+       default:
+                               return "vec3(0.0)";
+@@ -157,7 +159,7 @@ static const char * _alpha_param_str(int param)
+       case NOISE:             return "lNoise.a";
+       case K4:                return "uK4";
+       case K5:                return "uK5";
+-      case ONE:               return "1.0";
++      case ONE:               return "1.00392";
+       case ZERO:              return "0.0";
+       default:
+                               return "0.0";
+@@ -226,6 +228,8 @@ static void locate_uniforms(ShaderProgram *p)
+    LocateUniform(uPrimLODFrac);
+    LocateUniform(uK4);
+    LocateUniform(uK5);
++   LocateUniform(uKeyCenter);
++   LocateUniform(uKeyScale);
+    LocateUniform(uFogColor);
+    LocateUniform(uBlendColor);
+    LocateUniform(uEnableFog);
+@@ -279,8 +283,8 @@ static void force_uniforms(void)
+    SC_ForceUniform4fv(uEnvColor, &gDP.envColor.r);
+    SC_ForceUniform4fv(uPrimColor, &gDP.primColor.r);
+    SC_ForceUniform1f(uPrimLODFrac, gDP.primColor.l);
+-   SC_ForceUniform1f(uK4, gDP.convert.k4);
+-   SC_ForceUniform1f(uK5, gDP.convert.k5);
++   ShaderCombiner_UpdateConvertColor();
++   ShaderCombiner_UpdateKeyColor();
+    SC_ForceUniform4fv(uFogColor, &gDP.fogColor.r);
+    SC_ForceUniform4fv(uBlendColor, &gDP.blendColor.r);
+    SC_ForceUniform1i(uEnableFog, ((gSP.geometryMode & G_FOG)));
+@@ -382,11 +386,91 @@ static char *blend_write(char *buffer, ShaderProgram *prog, uint32_t flags)
+    return buffer;
+ }
+ 
++/* The least and the most a colour or its alpha can come to. */
++typedef struct { float least, most; } Range;
++
++static Range source_range(int source, int alpha, const Range *last)
++{
++   static const Range none = { 0.0f, 0.0f }, whole = { 1.00392f, 1.00392f }, any = { 0.0f, 1.0f }, factor = { -1.0f, 1.0f }, taken = { -0.5f, 1.5f };
++
++   switch (source)
++   {
++      case COMBINED:       return last[alpha];
++      case COMBINED_ALPHA: return last[1];
++      case ONE:            return whole;
++      case K4:             return taken;
++      case K5:             return factor;
++      case ZERO:
++      case LOD_FRACTION:   return none;
++      default:             return any;
++   }
++}
++
++/* (sa - sb) * m + a. Blending from one source to another stays between the two. */
++static Range formula_range(const DecodedMux *dmux, int stage, const Range *last)
++{
++   const int alpha = stage & 1;
++   const Range a = source_range(dmux->decode[stage].sa, alpha, last);
++   const Range b = source_range(dmux->decode[stage].sb, alpha, last);
++   const Range d = source_range(dmux->decode[stage].a, alpha, last);
++   Range c = source_range(dmux->decode[stage].m, alpha, last), r;
++   float low = a.least - b.most, high = a.most - b.least, part[4];
++   int i;
++
++   if (c.least < 0.0f || c.most > 1.0f)
++      c.least = -1.0f, c.most = 1.0f; /* as the chip reads it: see second_factor() */
++   if (dmux->decode[stage].sa == dmux->decode[stage].sb)
++      return d;
++   if (dmux->decode[stage].sb == dmux->decode[stage].a && c.least >= 0.0f)
++   {
++      r.least = MIN(a.least, d.least);
++      r.most  = MAX(MIN(a.most, 1.0f), d.most); /* a factor stops short of one */
++      return r;
++   }
++   part[0] = low * c.least, part[1] = low * c.most, part[2] = high * c.least, part[3] = high * c.most;
++   r.least = r.most = part[0];
++   for (i = 1; i < 4; i++)
++   {
++      r.least = MIN(r.least, part[i]);
++      r.most  = MAX(r.most, part[i]);
++   }
++   r.least += d.least;
++   r.most  += d.most;
++   return r;
++}
++
++/* The chip keeps nine bits of a sum: more than half above white comes out far below black, and
++ * the other way round. Written only where a sum can get there, which blending and multiplying can't. */
++static char *keep_nine_bits(char *buffer, const char *part, const char *type, Range *range)
++{
++   if (range->least >= -0.5f && range->most <= 1.5f)
++      return buffer;
++   range->least = -0.5f;
++   range->most  = 1.5f;
++   return buffer + sprintf(buffer, "%s += 2.0 * step(%s, %s(-0.504)) - 2.0 * step(%s(1.504), %s); \n",
++         part, part, type, type, part);
++}
++
++/* What the first pass made, as the factor of the second: above white it counts as negative. */
++static const char *second_factor(int source, int alpha, const Range *last, char *buffer)
++{
++   const char *name = alpha ? _alpha_param_str(source) : _color_param_str(source);
++
++   if (source == ONE) /* LOD_FRACTION with the largest picture only */
++      return alpha ? "1.0" : "vec3(1.0)";
++   if ((source != COMBINED && source != COMBINED_ALPHA) || source_range(source, alpha, last).most <= 1.0f)
++      return name;
++   sprintf(buffer, "(%s - 2.0 * step(%s, %s))", name, alpha ? "1.002" : "vec3(1.002)", name);
++   return buffer;
++}
++
+ static ShaderProgram *ShaderCombiner_Compile(DecodedMux *dmux, int flags)
+ {
++   Range last[2] = { { 0.0f, 1.0f }, { 0.0f, 1.0f } }, made[2];
++   char factor[96];
+    int i, j;
+    GLint success, len[1];
+-   char frag[4096], *src[1], *buffer;
++   char frag[8192], *src[1], *buffer;
+    ShaderProgram *prog;
+ 
+    buffer = (char*)frag;
+@@ -443,14 +527,16 @@ static ShaderProgram *ShaderCombiner_Compile(DecodedMux *dmux, int flags)
+ 
+    for(i = 0; i < ((flags & SC_2CYCLE) ? 2 : 1); i++)
+    {
++      made[0] = last[0], made[1] = last[1];
+       if ((dmux->flags&(1<<(i*2))) == 0)
+       {
+          buffer += sprintf(buffer, "lFragColor.rgb = (%s - %s) * %s + %s; \n",
+                _color_param_str(dmux->decode[i*2].sa),
+                _color_param_str(dmux->decode[i*2].sb),
+-               _color_param_str(dmux->decode[i*2].m),
++               second_factor(dmux->decode[i*2].m, 0, last, factor),
+                _color_param_str(dmux->decode[i*2].a)
+                );
++         made[0] = formula_range(dmux, i*2, last);
+       }
+ 
+       if ((dmux->flags&(1<<(i*2+1))) == 0)
+@@ -458,10 +544,14 @@ static ShaderProgram *ShaderCombiner_Compile(DecodedMux *dmux, int flags)
+          buffer += sprintf(buffer, "lFragColor.a = (%s - %s) * %s + %s; \n",
+                _alpha_param_str(dmux->decode[i*2+1].sa),
+                _alpha_param_str(dmux->decode[i*2+1].sb),
+-               _alpha_param_str(dmux->decode[i*2+1].m),
++               second_factor(dmux->decode[i*2+1].m, 1, last, factor),
+                _alpha_param_str(dmux->decode[i*2+1].a)
+                );
++         made[1] = formula_range(dmux, i*2+1, last);
+       }
++      last[0] = made[0], last[1] = made[1];
++      buffer = keep_nine_bits(buffer, "lFragColor.rgb", "vec3", &last[0]);
++      buffer = keep_nine_bits(buffer, "lFragColor.a", "float", &last[1]);
+       buffer += sprintf(buffer, "gl_FragColor = lFragColor; \n");
+       if (i == 0 && (flags & (SC_ALPHACOMPARE | SC_ALPHANOISE)))
+          buffer += sprintf(buffer, "highp float lCompare = lFragColor.a;\n");
+@@ -489,7 +579,7 @@ static ShaderProgram *ShaderCombiner_Compile(DecodedMux *dmux, int flags)
+    //Compile:
+ 
+    src[0] = frag;
+-   len[0] = MIN(4096, strlen(frag));
++   len[0] = strlen(frag);
+    prog->fragment = glCreateShader(GL_FRAGMENT_SHADER);
+ 
+    glShaderSource(prog->fragment, 1, (const char**) src, len);
+@@ -534,8 +624,11 @@ void ShaderCombiner_UpdateFogColor(void)
+ 
+ void ShaderCombiner_UpdateConvertColor(void)
+ {
+-   SC_SetUniform1f(uK4, gDP.convert.k4);
+-   SC_SetUniform1f(uK5, gDP.convert.k5);
++   /* What is taken away counts as negative only from half above white on, a factor from white on */
++   if (scProgramCurrent->uniforms.uK4.loc >= 0)
++      SC_SetUniform1f(uK4, (gDP.convert.k4 < -128 ? gDP.convert.k4 + 512 : gDP.convert.k4) / 255.0f);
++   if (scProgramCurrent->uniforms.uK5.loc >= 0)
++      SC_SetUniform1f(uK5, gDP.convert.k5 / 255.0f);
+ }
+ 
+ void ShaderCombiner_UpdatePrimColor(void)
+@@ -546,6 +639,10 @@ void ShaderCombiner_UpdatePrimColor(void)
+ 
+ void ShaderCombiner_UpdateKeyColor(void)
+ {
++   if (scProgramCurrent->uniforms.uKeyCenter.loc >= 0)
++      SC_SetUniform4fv(uKeyCenter, &gDP.key.center.r);
++   if (scProgramCurrent->uniforms.uKeyScale.loc >= 0)
++      SC_SetUniform4fv(uKeyScale, &gDP.key.scale.r);
+ }
+ 
+ void ShaderCombiner_UpdateLightParameters(void)
+diff --git a/gles2n64/src/ShaderCombiner.h b/gles2n64/src/ShaderCombiner.h
+index 3c33e6d..1ad2ce2 100644
+--- a/gles2n64/src/ShaderCombiner.h
++++ b/gles2n64/src/ShaderCombiner.h
+@@ -38,7 +38,7 @@ typedef struct
+     struct iUniform uTex0, uTex1, uTexNoise;
+     struct iUniform uEnableFog;
+     struct fUniform uFogScale, uFogOffset, uAlphaRef, uPrimLODFrac, uRenderState, uK4, uK5;
+-    struct fv4Uniform uEnvColor, uPrimColor, uFogColor, uBlendColor;
++    struct fv4Uniform uEnvColor, uPrimColor, uFogColor, uBlendColor, uKeyCenter, uKeyScale;
+     struct fv2Uniform  uTexScale, uTexOffset[2], uCacheShiftScale[2],
+         uCacheScale[2], uCacheOffset[2];
+ } UniformLocation;

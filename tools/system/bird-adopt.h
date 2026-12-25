@@ -168,11 +168,26 @@ static bool set_aside(const char *path)
     return false;
 }
 
+/* Set in the process that copies old saves aside (bird-owner.h), which works beside
+ * a start and has a lock and a staging name of its own. */
+static bool beside;
+#define STAGED_NAME (beside ? DATA "/Saves/.bird-was" : STAGED)
+
+/* For anyone but the first person Saves and States are mounts of their own
+ * (docs/PLAYERS.md), and a rename can't leave one. */
+static const char *staging(const char *to)
+{
+    static const char states[] = DATA "/States/";
+    return strncmp(to, states, sizeof(states) - 1) || access(BIRD_RUN "/player", F_OK) ? STAGED_NAME :
+           beside ? DATA "/States/.bird-was" : DATA "/States/.bird-adopt";
+}
+
 /* The copy keeps its time, so a later look still knows which is newer. The
  * caller holds the lock, so one staging name is enough and a cut leaves
  * nothing beside the saves. */
 static bool place(const char *from, const char *to, bool replace)
 {
+    const char *staged = staging(to);
     char data[65536];
     struct stat st, old;
     ssize_t n = -1;
@@ -185,7 +200,7 @@ static bool place(const char *from, const char *to, bool replace)
     }
     /* A power cut can leave a name without its bytes. That is no save. */
     ok = ok && (there || errno == ENOENT) &&
-         (out = open(STAGED, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644)) >= 0;
+         (out = open(staged, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644)) >= 0;
     while (ok && (n = read(in, data, sizeof(data))) > 0)
         ok = write(out, data, n) == n;
     ok = ok && !n && !futimens(out, (struct timespec[]){ st.st_mtim, st.st_mtim }) && !fsync(out);
@@ -193,11 +208,11 @@ static bool place(const char *from, const char *to, bool replace)
         close(in);
     if (out >= 0 && close(out))
         ok = false;
-    ok = ok && (!there || !old.st_size || blank(to) || set_aside(to)) && !rename(STAGED, to) && sync_parent(to);
+    ok = ok && (!there || !old.st_size || blank(to) || set_aside(to)) && !rename(staged, to) && sync_parent(to);
     if (ok)
         printf("Bird save brought over from=%s\n", from);
     else
-        unlink(STAGED);
+        unlink(staged);
     return ok;
 }
 
@@ -383,10 +398,10 @@ static bool adopt_title(const struct tuple *t, const char *title)
     return !adopting.failed;
 }
 
-static int adopt_lock(void)
+static int one_at_a_time(const char *lock)
 {
     mkdir(BIRD_RUN, 0755);
-    int fd = open(BIRD_RUN "/save-adopt.lock", O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    int fd = open(lock, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
     while (fd >= 0 && flock(fd, LOCK_EX))
         if (errno != EINTR) {
             close(fd);
@@ -395,11 +410,29 @@ static int adopt_lock(void)
     return fd;
 }
 
+static int adopt_lock(void)
+{
+    return one_at_a_time(BIRD_RUN "/save-adopt.lock");
+}
+
+/* A sync puts a save in place under this lock, and only while no game has its
+ * lease. Ours stands by now: once nobody holds the lock, no save changes any
+ * more. Nobody has used it since the start in most cases, so no file. */
+static void saves_quiet(void)
+{
+    int fd = open(BIRD_RUN "/save-adopt.lock", O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    while (fd >= 0 && flock(fd, LOCK_SH) && errno == EINTR)
+        ;
+    if (fd >= 0)
+        close(fd);
+}
+
 /* Before a game starts. Once the card is done this is one failed or
  * successful name lookup beside the save profile just read. */
 static bool adopted(const struct tuple *t, const char *title)
 {
-    if (!access(ADOPTED, F_OK))
+    /* Only the first person has saves of older builds (docs/PLAYERS.md). */
+    if (!access(ADOPTED, F_OK) || !access(BIRD_RUN "/player", F_OK))
         return true;
     int lock = adopt_lock();
     bool ok = lock >= 0 && adopt_title(t, title);
@@ -491,7 +524,7 @@ static int adopt_all(void)
     static const char *const roots[] = { DATA "/Saves", DATA "/States" };
     char path[4096];
     bool ok = true;
-    if (!access(ADOPTED, F_OK))
+    if (!access(ADOPTED, F_OK) || !access(BIRD_RUN "/player", F_OK))
         return 0;
     if (load(SAVE_PROFILE, path, sizeof(path)) < 0 || strcmp(path, "bird-saves-v1\n"))
         return 0;
@@ -513,7 +546,7 @@ static int adopt_all(void)
         return 1;
     /* The marker must not reach the card before the copies. */
     int fd = open(DATA, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-    ok = fd >= 0 && !syncfs(fd);
+    ok = fd >= 0 && !syncfs(fd) && !fsync(fd);  /* syncfs leaves the card's own cache. */
     if (fd >= 0)
         close(fd);
     fd = ok ? open(ADOPTED, O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0644) : -1;

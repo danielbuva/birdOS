@@ -1,0 +1,2 @@
+# Every change of place or row cuts straight to its end: no turn.
+cuts -DSW_TURN_MS=0U
