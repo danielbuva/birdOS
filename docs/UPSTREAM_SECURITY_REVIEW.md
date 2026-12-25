@@ -52,6 +52,7 @@ pins of builds up to 20.
 | glibc 2.41-194 | Buildroot's e6cc93e60b: CVE-2026-121757, -136270, -145112, -146837, -148716. Each needs a hostile setting or a failed allocation, taken because the volumes are rebuilt anyway | `elf/dynamic-link.h` is unchanged, our relocation patch applies |
 | libarchive 3.8.12 | Not on Buildroot's branch, which has 3.8.10. mpv reads a file by its content, so a "video" that is an archive reaches it | Release signature of key 659C84C0…2B36, which also signed 3.8.10 |
 | Book reader: MuPDF 1.25.6 | CVE-2026-3308, a very wide image in a PDF overran its row buffer. Two size checks in [reader.patch](../tools/system/reader.patch), after MuPDF 1.28.6's | On x86-64, with MuPDF's own library: the old code accepted a row that wraps, the new one refuses it, and four normal depths decode to the same bytes. The reader stage built with it |
+| Book reader: libarchive 3.8.12 | It had its own 3.7.9 (`reader.sources`), which reads CBR, CB7 and CBT books: faults fixed since include out-of-bounds reads and double frees in the RAR readers. **Not in the `8d04ab9c` build** | x86-64 with the reader's cmake options: both versions read the 210 ZIP, RAR, 7-Zip and tar files of libarchive's own tests. The new one refuses more broken files, and lists non-ASCII names as the old one does. ABI and soname unchanged |
 | `btmon` left out | [prune.sh](../tools/system/prune.sh): nothing runs it, and leaving it out answers CVE-2026-105460. The Bluetooth guest check uses Ubuntu's own | By reading the callers |
 | Linux: two backports | [bluetooth-index-list.patch](../tools/system/bluetooth-index-list.patch) (CVE-2026-143781, from 7.3.8) and [rtw88-sdio-tx-padding.patch](../tools/system/rtw88-sdio-tx-padding.patch) (CVE-2026-139688, from 7.3.6). Both faults are in 7.0.11; 7.0.y ended at 7.0.14 without either | Apply with zero fuzz (no vendor patch touches the two files), and the kernel built with them. Not booted on a handheld |
 
@@ -93,7 +94,7 @@ Not taken, on purpose:
   by that; it is the same for CVE-2026-121604.
 - The reader's other libraries (MuPDF's smaller faults, LibreSSL 4.1.0) are as
   they were.
-- The book reader builds its own zstd 1.5.7, libarchive 3.7.9 and others from
+- The book reader builds its own zstd 1.5.7 and others from
   `reader.sources`, which Buildroot does not touch. CVE-2026-124851 (zstd up to
   1.5.7, leftover memory in unpacked output) covers that copy; the reader has no
   network service that would send the output back.
@@ -119,20 +120,23 @@ every start cut measured again on A.
 
 `8d04ab9c` holds every change in the table, and the build checks what it
 downloads against the two archive locks in `compose.sh`, which are the ones
-computed for these versions. That is from the sources and the pass; the built
-files themselves were not opened.
+computed for these versions. That is from the sources and the pass. The built
+files themselves were then opened on the Mac: `btmon` is absent, both libcurl
+libraries say 8.24.0, `libarchive.so.13.8.12` is there, the reader's MuPDF has
+the new check, and SYSTEM without parts is 427,237,376 bytes against build 20's
+427,024,384 (213 KB more, with everything else on main since).
 
 Still to show:
 
-1. `load-map.py --system` accepts the image; SYSTEM's size against the build
-   before.
+1. `load-map.py --system` accepts the image. A new reader stage for its
+   libarchive.
 2. Guest tests of the boot and update stages.
 3. On C, with the first build that may go on it: applications ready and Game Boy hand-over to sound, 8 starts each,
    against the build before; an SSH and SFTP login, and a wrong password; a
    PortMaster download over TLS (ports find the new libraries); Wi-Fi and a
    Bluetooth gamepad with the new kernel patches; a film; a PSP
    game with a movie (WipEout Pure or Burnout Legends on B); one X11 port; a PDF
-   with pictures in the book reader.
+   with pictures in the book reader, and a CBR comic with accented page names.
 
 ## Linux 7.0 stable follow-up — analysis / needs-owner-review
 
