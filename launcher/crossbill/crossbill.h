@@ -666,3 +666,56 @@ static void look_service(void) {
     (void)sys_ioctl(fb_fd, INK_VSYNC, &unused);
     cw_frame_at(now);
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+
+/* A small grid of its own: every row is a word in letter squares with its clue
+ * number, the chosen one pencilled in. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    char text[64], one[8];
+    int h = 108 + v->count * 42, x0 = 110, x1 = 610, top = (INK_SH - h) / 2, bottom = top + h;
+    ink_into((u32 *)(void *)fb, INK_SW, INK_SH);
+    ink_fill(x0, top, x1, bottom, INK_TEXT, 256U);
+    ink_fill(x0 + 3, top + 3, x1 - 3, bottom - 3, INK_PAPER, 256U);
+    ink_text(&ink_mid, x0 + 26, top + 30, v->title, INK_TEXT, 280);
+    if (v->battery[0])
+        ink_text(&ink_small, x1 - 26 - ink_width(&ink_small, v->battery), top + 30, v->battery, INK_SOFT, 80);
+    ink_fill(x0 + 20, top + 50, x1 - 20, top + 52, INK_TEXT, 256U);
+    for (int row = 0; row < v->count; row++) {
+        int y = top + 60 + row * 42, x = x0 + 52, lit = row == v->at;
+        const char *at = v->label[row];
+        one[0] = (char)('1' + row), one[1] = 0;
+        ink_text(&ink_small, x0 + 26, y + 18, one, lit ? INK_TEXT : INK_SOFT, 20);
+        if (ink_coded(at)) { /* other languages: the word on one strip */
+            ink_fill(x, y + 2, x + 300, y + 36, lit ? 0xffd75aU : CWWHITE, 256U);
+            ink_text(&ink_mid, x + 8, y + 19, at, INK_TEXT, 284);
+        } else {
+            for (; *at && x < x1 - 40; x += 24) {
+                u32 code = ink_utf8(&at), n = 0U;
+                if (code < 0x80U) {
+                    one[n++] = (char)code;
+                } else {
+                    one[n++] = (char)(0xc0U | code >> 6);
+                    one[n++] = (char)(0x80U | (code & 63U));
+                }
+                one[n] = 0;
+                ink_fill(x, y + 2, x + 26, y + 36, INK_TEXT, 256U);
+                if (code == ' ') continue; /* a black square */
+                ink_fill(x + 2, y + 4, x + 24, y + 34, lit ? 0xffd75aU : CWWHITE, 256U);
+                ink_text(&ink_mid, x + 13 - ink_width(&ink_mid, one) / 2, y + 19, one, INK_TEXT, 24);
+            }
+        }
+        if (row == v->light) { /* after the word */
+            int end = x1 - 20, from = end - 14 - ink_width(&ink_small, v->value);
+            ink_text(&ink_small, from, y + 19, v->value, INK_TEXT, 70);
+            ink_text(&ink_small, from - 14, y + 19, "<", INK_SOFT, 20);
+            ink_text(&ink_small, end - 10, y + 19, ">", INK_SOFT, 20);
+        }
+    }
+    int x = x0 + 26, y = bottom - 26;
+    x = ink_text(&ink_small, x, y, "A  ", INK_TEXT, 40);
+    x = ink_text(&ink_small, x, y, ink_note(v->open, text, sizeof(text)), INK_SOFT, 150) + 24;
+    x = ink_text(&ink_small, x, y, "B  ", INK_TEXT, 40);
+    ink_text(&ink_small, x, y, ink_note(v->back, text, sizeof(text)), INK_SOFT, 150);
+    return (struct quick_rect){x0, top, x1, bottom};
+}

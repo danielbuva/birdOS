@@ -5,8 +5,6 @@
  * all other drawing goes to a copy, which is put back when it closes. Closed it
  * costs nothing. Its colours and shape are the in-game menu's (bird-look.h). */
 
-#define QUICK_RANDOM 0U       /* the other rows are nodes of the menu */
-#define QUICK_BRIGHTNESS 255U
 
 #include "bird-quick-style.h"
 
@@ -41,6 +39,50 @@ static __attribute__((noinline, minsize)) void quick_percent_text(char *out, u64
     (void)append_text(out, length, after);
 }
 
+#if defined LOOK_PANEL_DRAWS || defined LOOK_PANEL_SURPRISE
+/* Only the panel's rectangle goes from the page to the screen. */
+static __attribute__((noinline, minsize)) void quick_show(struct quick_rect at) {
+    for (int y = at.y0; y < at.y1; y++)
+        for (int x = at.x0; x < at.x1; x++)
+            ((volatile u32 *)saver_display)[y * (int)RG34XX_FB_WIDTH + x] =
+                quick_page[y * (int)RG34XX_FB_WIDTH + x];
+    framebuffer_barrier();
+}
+#endif
+
+#ifdef LOOK_PANEL_DRAWS
+static __attribute__((noinline, minsize)) const char *quick_label(u32 what) {
+    return what == QUICK_RANDOM ? menu_word[WORD_RANDOM_GAME]
+           : what == QUICK_BRIGHTNESS ? menu_word[WORD_BRIGHTNESS]
+                                      : menu_node_label(what);
+}
+
+/* The look draws all of it. */
+static __attribute__((noinline, minsize)) void quick_draw(int whole) {
+    struct quick_view v;
+    volatile u8 *hold = fb;
+    (void)whole;
+    v.title = menu_word[WORD_QUICK_TITLE];
+    v.open = menu_word[quick_row[quick_at] == QUICK_BRIGHTNESS ? WORD_CHANGE : WORD_OPEN];
+    v.back = menu_word[WORD_BACK];
+    v.count = (u8)quick_count;
+    v.at = (u8)quick_at;
+    v.light = QUICK_ROWS;
+    v.value[0] = v.battery[0] = 0;
+    for (u32 row = 0U; row < quick_count; row++) {
+        v.label[row] = quick_label(quick_row[row]);
+        v.what[row] = quick_row[row];
+        if (quick_row[row] != QUICK_BRIGHTNESS) continue;
+        v.light = (u8)row;
+        quick_percent_text(v.value, quick_light_percent(), "%");
+    }
+    if (battery_percent >= 0) quick_percent_text(v.battery, (u64)battery_percent, "%");
+    copy_screen(quick_page, (volatile u32 *)saver_hold);
+    fb = (volatile u8 *)quick_page;
+    quick_show(look_panel_draw(&v));
+    fb = hold;
+}
+#else
 static __attribute__((noinline, minsize)) void quick_style_now(struct quick_style *s) {
     *s = (struct quick_style){
         .back = 0x0a0e14U, .edge = 0xffd24aU, .title_bar = 0xefe2d9U, .title = 0x240a12U,
@@ -176,6 +218,15 @@ static __attribute__((noinline, minsize)) void quick_draw(int whole) {
     char text[12];
     volatile u8 *hold = fb;
     int height, top, left, inner, rows_y, y, x, badge_w;
+#ifdef LOOK_PANEL_SURPRISE
+    if (menu_lock) {
+        copy_screen(quick_page, (volatile u32 *)saver_hold);
+        fb = (volatile u8 *)quick_page;
+        quick_show(look_panel_surprise());
+        fb = hold;
+        return;
+    }
+#endif
     quick_style_now(&s);
     height = 16 + s.title_h + (int)quick_count * s.row_h + s.foot_h;
     top = ((int)RG34XX_FB_HEIGHT - height) / 2;
@@ -256,12 +307,11 @@ static __attribute__((noinline, minsize)) void quick_draw(int whole) {
     fb = hold;
 }
 
-/* 0: nothing to open here. A kid's menu has Search, Random game and
- * Brightness; a look for children who can't read has none there yet. */
-static __attribute__((noinline, minsize)) int quick_open(void) {
-#ifdef LOOK_NO_KID_PANEL
-    if (menu_lock == MENU_LOCK_KIDS) return 0;
 #endif
+
+/* 0: nothing to open here. A kid's menu has Search, Random game and
+ * Brightness; a look for children who can't read, only a surprise. */
+static __attribute__((noinline, minsize)) int quick_open(void) {
 #ifdef LOOK_GUEST /* an emulated screen, for tools/frontend/check.py */
     if (fb_fix.line_length == RG34XX_FB_STRIDE && fb_var.bits_per_pixel == 32U)
         framebuffer_path = FRAMEBUFFER_PATH_RG34XX_XRGB8888;
@@ -277,6 +327,9 @@ static __attribute__((noinline, minsize)) int quick_open(void) {
     quick_at = 0U;
     for (u32 i = 0U; i < sizeof(quick_offer); i++) {
         u32 what = quick_offer[i];
+#ifdef LOOK_PANEL_SURPRISE
+        if (menu_lock && what != QUICK_RANDOM) continue;
+#endif
         if (what == QUICK_RANDOM ? !catalog.entry_count
             : what == QUICK_BRIGHTNESS ? !quick_has_light()
             /* The kid lock takes the Search row, not the panel's search. */
@@ -311,14 +364,18 @@ static __attribute__((noinline, minsize)) void quick_search(void) {
     preserve_early_handoff_state();
 }
 
+static __attribute__((noinline, minsize)) int quick_favorite(u32 game) {
+    return is_favorite(game) || is_item_favorite(ITEM_SYSTEM | catalog_entry_system(game));
+}
+
 /* Random in a kid's menu picks what that menu shows, and stays inside it: the
  * game's row in Favorites, or in its favorite system, where B leads back. */
 static __attribute__((noinline, minsize)) void quick_kid_random(void) {
     u32 count = 0U, pick, game, system, row = 0U;
-    for (game = 0U; game < catalog.entry_count; game++) count += kid_may_play(game);
+    for (game = 0U; game < catalog.entry_count; game++) count += (u32)quick_favorite(game);
     if (!count) return;
     pick = random_below(count);
-    for (game = 0U; !kid_may_play(game) || pick--; game++) {}
+    for (game = 0U; !quick_favorite(game) || pick--; game++) {}
     if (selected_note()) pending_render_invalid |= RENDER_INVALID_PENDING_STATUS;
     view = VIEW_FAVORITES;
     favorite_exit = 0U;
@@ -377,7 +434,12 @@ static __attribute__((noinline, minsize)) int quick_press(u32 code) {
     } else if (code == BTN_EAST) {
         stop_saver();
         chime(CHIME_SELECT);
-        if (what == QUICK_RANDOM && menu_lock == MENU_LOCK_KIDS) {
+#ifdef LOOK_PANEL_SURPRISE
+        int shown_only = menu_lock != 0U;
+#else
+        int shown_only = menu_lock == MENU_LOCK_KIDS;
+#endif
+        if (what == QUICK_RANDOM && shown_only) {
             quick_kid_random();
         } else if (what == QUICK_RANDOM) {
             /* From the games or the system on the screen, else any game. */

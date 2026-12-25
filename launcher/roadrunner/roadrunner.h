@@ -549,3 +549,42 @@ static void look_service(void) {
     (void)sys_ioctl(fb_fd, INK_VSYNC, &unused);
     rr_frame_at(now);
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+
+/* A sign by the road: the sunset across its top, a neon tube round the chosen
+ * row. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    char text[64];
+    int h = 118 + v->count * 46, x0 = 140, x1 = 580, top = (INK_SH - h) / 2, bottom = top + h;
+    ink_into((u32 *)(void *)fb, INK_SW, INK_SH);
+    ink_box(x0, top, x1, bottom, 16, RR_CYAN);
+    ink_box(x0 + 3, top + 3, x1 - 3, bottom - 3, 14, INK_PAPER);
+    for (int i = 0; i < 52; i += 2)
+        ink_fill(x0 + 8, top + 8 + i, x1 - 8, top + 9 + i + (i < 34),
+                 ink_mix(RR_GOLD, RR_PINK, (u32)i * 5U), 256U);
+    ink_text(&ink_mid, x0 + 28, top + 34, v->title, INK_BACK, 280);
+    if (v->battery[0])
+        ink_text(&ink_small, x1 - 28 - ink_width(&ink_small, v->battery), top + 34, v->battery, INK_BACK, 80);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 92 + row * 46, lit = row == v->at;
+        u32 tone = lit ? INK_TEXT : INK_SOFT;
+        if (lit) {
+            ink_box(x0 + 20, mid - 21, x1 - 20, mid + 21, 21, RR_PINK);
+            ink_box(x0 + 24, mid - 17, x1 - 24, mid + 17, 17, INK_BACK);
+        }
+        ink_text(&ink_mid, x0 + 46, mid, ink_title(v->label[row], text, sizeof(text)), tone, 250);
+        if (row == v->light) {
+            int at = x1 - 62 - ink_width(&ink_small, v->value);
+            ink_text(&ink_small, at, mid, v->value, tone, 80);
+            ink_text(&ink_small, at - 16, mid, "<", RR_CYAN, 20);
+            ink_text(&ink_small, x1 - 56, mid, ">", RR_CYAN, 20);
+        }
+    }
+    int x = x0 + 28, y = bottom - 24;
+    x = ink_text(&ink_small, x, y, "A  ", RR_GOLD, 40);
+    x = ink_text(&ink_small, x, y, ink_note(v->open, text, sizeof(text)), INK_SOFT, 150) + 24;
+    x = ink_text(&ink_small, x, y, "B  ", RR_GOLD, 40);
+    ink_text(&ink_small, x, y, ink_note(v->back, text, sizeof(text)), INK_SOFT, 150);
+    return (struct quick_rect){x0, top, x1, bottom};
+}

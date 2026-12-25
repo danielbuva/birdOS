@@ -426,6 +426,9 @@ func writeBird(card Card, base *baseImage, v *volume, id string, say func(string
 		return err
 	}
 	le.PutUint32(first[446+16+12:], uint32(v.bytes/sector))
+	if err := say("write")(0, 1); err != nil { // the last moment to stop with nothing changed
+		return err
+	}
 	if err := mark(card, id); err != nil {
 		return err
 	}
@@ -483,6 +486,9 @@ func putBack(card Card, b *Backup, say func(string) Progress) error {
 	}
 	if len(b.rows) == 0 || b.rows[0].off != 0 {
 		return errors.New("the backup has no start")
+	}
+	if err := say("write")(0, 1); err != nil {
+		return err
 	}
 	if err := mark(card, b.ID); err != nil {
 		return err

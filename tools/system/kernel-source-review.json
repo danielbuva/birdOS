@@ -83,6 +83,7 @@
       "kernel/rocknix/trim/omit-slab-sysfs.patch",
       "tools/system/exfat-rename.patch",
       "tools/system/exfat-replace.patch",
+      "tools/system/exfat-new-file.patch",
       "kernel/rocknix/transform-sunxi-mmc-deferred-wifi.py (defer SD/Wi-Fi)",
       "kernel/rocknix/transform-arm64-fixed-xor.py",
       "kernel/rocknix/transform-dw-uart-fixed-type.py",

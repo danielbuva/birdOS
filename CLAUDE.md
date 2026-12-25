@@ -20,6 +20,7 @@ only what the task needs:
 | --- | --- |
 | Launcher, readiness and runtime contracts | [ACTIVE_PATH.md](ACTIVE_PATH.md) |
 | PID 1, services, device events | [SUPERVISOR](docs/SUPERVISOR.md) |
+| The build after 20 as a whole: what must be built, what each change costs, clashes, what the freeze owes | [NEXT_BUILD](docs/NEXT_BUILD.md) |
 | The public alpha: decisions, checklist, known problems | [ALPHA](docs/ALPHA.md) |
 | Every menu row and app a tester can see, how each was tried, what a handheld still has to show | [TESTER_PASS](docs/TESTER_PASS.md) |
 | Making the menu interchangeable: the contract, adding a frontend or a look and its check, what is still a proposal | [FRONTENDS](docs/FRONTENDS.md) |

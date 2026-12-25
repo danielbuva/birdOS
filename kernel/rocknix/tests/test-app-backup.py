@@ -216,6 +216,7 @@ class Screens(T.Base):
         os.environ["HOME"] = str(self.home)
         S.PHONE, S.DATA, S.RUN = "/nowhere/bird-phone", self.one.data, self.one.run
         S.ROUTES = (ROOT/"kernel/rocknix/stock-root/run-content.sh",)
+        S.SHARED = self.top/"shared"
         self.slot = self.top/"slot"
         self.mounted, self.locked = [], False
         for name, new in (("alone", lambda: None), ("partitions", lambda: ["sd"] if (self.slot/"0").exists() else []),

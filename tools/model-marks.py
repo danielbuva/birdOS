@@ -34,7 +34,8 @@ MODELS = {
         SYSTEM + "bird-carry.c": ("f", """main settle has_some who_had_it on_its_way resume_knows_more look_cd half_synced convert carry
             unfinished keep resume_aside"""),
         SYSTEM + "bird-carry.h": ("f", "carried carry_command"),
-        "tools/apps/sync/sync_engine.py": ("p", "decide playing replace settle finish fetch send answer"),
+        "tools/apps/sync/sync_engine.py": ("p", """decide playing replace place settle finish unfinished begun
+            set_aside alike note_newer cd_memory fetch send answer"""),
         "apps/player/play-saves.h": ("f", "battery_copy battery_step command_event resume_begin state_load saves_close"),
         SYSTEM + "bird-save-queue.h": ("f", "next_save write_save claim_part claim_target newest_claim requeue_failed nobody_plays drain_saves"),
         SYSTEM + "bird-handover.patch": ("a", ""),

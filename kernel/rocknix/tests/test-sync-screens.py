@@ -83,6 +83,7 @@ class Screens(T.Server):
         S.PHONE = str(bin_/"bird-phone")
         S.DATA, S.RUN = self.one.data, self.one.run
         S.ROUTES = (ROOT/"kernel/rocknix/stock-root/run-content.sh",)
+        S.SHARED = self.top/"shared"
 
     def person(self, *answers, signed_in=True, **state):
         if signed_in:
@@ -189,6 +190,18 @@ class Screens(T.Server):
         self.assertTrue((self.home/"changed").exists())
         self.assertEqual((self.one.data/"ROMS/GBA/New One.gba").read_bytes(), T.save(5, 90000))
         self.assertEqual(self.path(self.one, "GBA/New One.gba").read_bytes(), T.save(6))
+
+    def test_says_what_was_set_aside(self):
+        """Found by a run without a screen, said once by the next app that has one."""
+        self.put(self.one, T.GAME, T.save(1))
+        (self.one.stage/"0-old").mkdir(parents=True)
+        (self.one.stage/"0-old/DATA.BIN").write_bytes(b"hers")
+        self.after("/storage/roms/" + T.GAME)
+        kept, = (self.one.kept/"unfinished").glob("*/0-old/DATA.BIN")
+        self.assertEqual(kept.read_bytes(), b"hers")
+        who = self.person(("A SAVE WAS NOT FINISHED", "back"), ("SYNC NOW", "back"))
+        self.assertIn(kept.parents[2].relative_to(self.one.data).as_posix() + ".", str(who.pages[0]))
+        self.person(("SYNC NOW", "back"))
 
     def after(self, title, **state):
         T.engine.write_state(self.home/"sign-in.json", {
