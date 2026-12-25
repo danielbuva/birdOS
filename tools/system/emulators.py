@@ -171,11 +171,15 @@ def delete(screen, release_dir, name, title):
             return
         erase = answer == "row\t1"
     screen.back = False
-    if not change(screen, release_dir, "delete", name, title):
-        return
-    for extra in WITH.get(name, ()):
-        if (DATA / f"Bird/runtime/{release_name()}/packs/{extra}.birdpack").is_file():
-            run_part(release_dir, "delete", extra)
+    # Its data first: after a power cut the row still says ON CARD, and deleting
+    # it again finishes the job.
+    extras = [e for e in WITH.get(name, ())
+              if (DATA / f"Bird/runtime/{release_name()}/packs/{e}.birdpack").is_file()]
+    for index, part in enumerate([*extras, name]):
+        if not change(screen, release_dir, "delete", part, title):
+            if index:
+                screen.tell("PART OF IT IS DELETED", "Delete it again to finish.")
+            return
     # The last look before the only step that can't be undone.
     if screen.stopped() and erase:
         screen.tell("SAVE FILES KEPT", f"You pressed B. {title} is deleted, its save files stayed.")

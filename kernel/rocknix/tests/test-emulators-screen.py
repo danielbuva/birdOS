@@ -120,6 +120,11 @@ with tempfile.TemporaryDirectory() as directory:
     del os.environ["FAILS"]
     assert asked == ["add scummvm", "add scummvm-cjk"] and "PART OF IT IS MISSING" in shown, shown
 
+    # ScummVM's data goes first, so a cut leaves a row that can still be deleted.
+    (data / "Bird/runtime/v1/packs/scummvm-cjk.birdpack").write_text("x")
+    asked, _ = run(tmp, data, release, "row\t1", "yes")
+    assert asked == ["delete scummvm-cjk", "delete scummvm"], asked
+
     # A guest changes nothing.
     (data / "Bird/state").mkdir(parents=True, exist_ok=True)
     (data / "Bird/state/player").write_text("guest\n")
