@@ -54,7 +54,7 @@ pub struct X {
     pub second: u8,        // the other selector
     // In the clock chip.
     pub count: u8,
-    pub begun: u8,         // the first stage's own word, in the count's place: starts that ended in there
+    pub begun: u8,         // the first stage's own word: starts that ended in there
     pub trial: u8,
     pub wake: bool,
     // This start.
@@ -113,8 +113,18 @@ pub struct Split {
     pub may_stop: bool = true,
     /// The first stage starts the watchdog (F5) for so many starts in a row that end in there.
     pub stage_tries: u8 = 3u8,
-    /// That word goes over the count as well.
+    /// It has a place of its own (the wake's word, which is cleared before). False: the count's place, as card-session.patch.
+    pub own_place: bool = true,
+    /// In the count's place it goes over an unfinished count as well.
     pub over_count: bool = false,
+    /// The first stage is also watched when the count is not 0.
+    pub watched_with_count: bool = true,
+    /// The first stage never gets through: 1 it gives up and restarts by itself (memory, a rail), 2 it hangs.
+    pub stage_ill: u8 = 0u8,
+    pub counts_giving_up: bool = true,
+    /// The clock chip keeps no word at all.
+    pub dead_clock: bool = false,
+    pub tries_unwatched: bool = true,
     pub deep: bool = false,
     /// The wake program on the card hangs every time.
     pub wake_hangs: bool = false,
@@ -171,10 +181,41 @@ fn tries(s: X, name: u8, count: u8) -> X {
     t
 }
 
+/// The first stage's first instructions: its word, and the watchdog. The start that is not watched any more clears the
+/// word, so that the next switch-on is watched again.
+fn begins(m: Split, s: X) -> X {
+    let t = s
+    if m.dead_clock {
+        t.watched = false
+        return t
+    }
+    if !m.own_place && s.count != 0u8 && !m.over_count {
+        t.watched = m.watched_with_count
+        return t
+    }
+    if !m.own_place { t.count = 0u8 }
+    t.watched = s.begun < m.stage_tries && (m.watched_with_count || s.count == 0u8)
+    t.begun = if s.begun >= m.stage_tries { 0u8 } else { s.begun + 1u8 }
+    t
+}
+
 /// The words, and what they say.
 fn lock(m: Split, s: X) -> X {
     let t = s
+    t.begun = 0u8 // the first stage got through
     let usual = if s.main == B_NONE && m.reads_second { s.second } else { s.main }
+    if m.dead_clock {
+        // Without a count a restart could go round for ever, so nothing is watched.
+        t.count = 0u8
+        t.trial = T_NO
+        if m.tries_unwatched && usual != B_NONE && ill(s, usual) >= NOT_FOR_UBOOT {
+            t = tries(t, usual, 0u8)
+            t.watched = false
+            return t
+        }
+        t.watched = false
+        return to_uboot(t, true)
+    }
     if s.trial == T_ARMED {
         t.trial = if m.one_trial { T_TRIED } else { T_ARMED }
         return tries(t, if m.proven_first { s.second } else { usual }, 1u8)
@@ -237,11 +278,12 @@ fn goes_on(m: Split, s: X) -> X {
     let t = s
     if s.at == X_RUNS { return again(s) } // somebody restarts it, or switches off and on
     if s.at == X_STAGE {
-        t.watched = s.begun < m.stage_tries
-        if s.count == 0u8 || m.over_count {
-            t.begun = if s.begun >= 3u8 { 3u8 } else { s.begun + 1u8 }
-            t.count = 0u8
+        t = begins(m, s)
+        if m.stage_ill == 1u8 && !t.watched && m.counts_giving_up || m.stage_ill == 2u8 && !t.watched {
+            t.at = X_STOPS
+            return t
         }
+        if m.stage_ill != 0u8 { return again(t) }
         if s.wake {
             if m.wake_cleared_first { t.wake = false }
             t.watched = m.wake_watched
@@ -275,7 +317,7 @@ fn goes_on(m: Split, s: X) -> X {
     if s.at == X_UBOOT {
         let b = there(s, s.main)
         let tried = if s.count >= 3u8 { 3u8 } else { s.count + 1u8 }
-        t.watched = s.count < 2u8
+        t.watched = s.count < 2u8 && !m.dead_clock
         t.build = b
         if b == B_NONE || ill(s, b) == BAD_KERNEL || ill(s, b) >= NOT_FOR_UBOOT {
             t.count = tried
@@ -396,6 +438,10 @@ impl verify.Model<X, Y> for Split {
             out.push(X { at: X_RUNS, old, new, written: false, old_there: true, main: B_OLD, second: B_NONE, count: 0u8, begun: 0u8,
                 trial: T_NO, wake: false, build: B_OLD, watched: false, from_start: false, ram: false, card_same: true, slept: B_NONE, todo: 0u8,
                 starts: 0u8, glitch: false, cuts: 0u8 })
+            // It breaks after a start that did not finish.
+            if m.stage_ill != 0u8 { out.push(X { at: X_STAGE, old, new, written: false, old_there: true, main: B_OLD, second: B_NONE, count: 1u8, begun: 0u8,
+                trial: T_NO, wake: false, build: B_OLD, watched: false, from_start: false, ram: false, card_same: true, slept: B_NONE, todo: 0u8,
+                starts: 0u8, glitch: false, cuts: 0u8 }) }
         } }
     }
 
@@ -409,7 +455,7 @@ impl verify.Model<X, Y> for Split {
         if s.cuts < m.max_cuts && s.at == X_RUNS && s.todo > 0u8 && m.words_lost { out.push(Y { does: CUT_LOST, from: s }) }
         if m.tears && s.cuts < m.max_cuts && writes_main(m, s) { out.push(Y { does: TEARS, from: s }) }
         // Once, a step hangs or a read fails.
-        if !s.glitch && s.at != X_RUNS && s.at != X_SLEEPS && s.at != X_LOCK && s.at != X_SAYS && s.at != X_STOPS {
+        if !s.glitch && !m.dead_clock && s.at != X_RUNS && s.at != X_SLEEPS && s.at != X_LOCK && s.at != X_SAYS && s.at != X_STOPS {
             out.push(Y { does: FAILS, from: s })
             if s.at == X_FILE || s.at == X_UBOOT || s.at == X_WAKES { out.push(Y { does: READS_BADLY, from: s }) }
         }
@@ -475,11 +521,8 @@ impl verify.Model<X, Y> for Split {
         if a.does == FAILS {
             if s.at == X_STAGE {
                 // It hangs after it has started the watchdog.
-                t.watched = s.begun < m.stage_tries || s.wake && m.wake_watched
-                if s.count == 0u8 || m.over_count {
-                    t.begun = if s.begun >= 3u8 { 3u8 } else { s.begun + 1u8 }
-                    t.count = 0u8
-                }
+                t = begins(m, t)
+                if s.wake && m.wake_watched { t.watched = true }
                 if s.wake && m.wake_cleared_first { t.wake = false }
             }
             return .Some(stops(t))
@@ -500,9 +543,9 @@ impl verify.Model<X, Y> for Split {
     }
 
     fn check(m: Self, s: X, mut broken: Vec<verify.FailureId>) {
-        if s.at == X_DARK { broken.push(rule("dark", move "it hangs with nothing to restart it")) }
+        if s.at == X_DARK && m.stage_ill == 0u8 { broken.push(rule("dark", move "it hangs with nothing to restart it")) }
         if s.at == X_BLINKS { broken.push(rule("blinks", move "it gives up, though a build could start")) }
-        if s.at == X_STOPS && (!m.may_stop || !m.starts_over && !m.hopeless) { broken.push(rule("stops", move "it stops, and every later start does too or it was too soon")) }
+        if s.at == X_STOPS && m.stage_ill == 0u8 && (!m.may_stop || !m.starts_over && !m.hopeless) { broken.push(rule("stops", move "it stops, and every later start does too or it was too soon")) }
         if s.at == X_WRONG { broken.push(rule("wrong", move "Linux goes on with wrong memory or a changed card: saves can be damaged")) }
         if s.starts > 9u8 { broken.push(rule("loops", move "it restarts again and again")) }
     }
