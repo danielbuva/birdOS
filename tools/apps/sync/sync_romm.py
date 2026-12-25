@@ -37,6 +37,7 @@ FOLDERS = {
     "turbografx16--1": "PCE", "wonderswan-color": "WS", "zxs": "ZXS", "pokemon-mini": "POKEMINI",
     "sega-master-system": "MS", "genesis-slash-megadrive": "MD", "sega-cd": "SEGACD",
     "watara-slash-quickshot-supervision": "SUPERVISION",
+    "pc-8800-series": "PC88", "pc-9800-series": "PC98", "c-plus-4": "PLUS4", "cpet": "PET",
 }
 ARCADE = ("FBNEO", "MAME", "CPS1", "CPS2", "CPS3", "NEOGEO")
 

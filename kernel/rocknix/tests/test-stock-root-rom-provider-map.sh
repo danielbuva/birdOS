@@ -80,6 +80,16 @@ CAVESTORY	cavestory retroarch nxengine
 SCUMMVM	scummvm retroarch scummvm
 EASYRPG	easyrpg retroarch easyrpg
 CHANNELF	channelf retroarch freechaf
+PC88	pc88 retroarch quasi88
+PC98	pc98 retroarch np2kai
+X1	x1 retroarch x1
+SAMCOUPE	samcoupe retroarch simcp
+VIC20	vic20 retroarch vice_xvic
+PLUS4	plus4 retroarch vice_xplus4
+C128	c128 retroarch vice_x128
+PET	pet retroarch vice_xpet
+3DO	3do retroarch opera
+J2ME	j2me retroarch nano_j2me
 CHIP8	chip8 retroarch jaxe
 DOOM	doom retroarch prboom
 MEGADUCK	megaduck retroarch sameduck

@@ -35,10 +35,13 @@ PRUNE_TOOL = ROOT / "kernel/rocknix/system-prune.py"
 PRUNE_POLICY = ROOT / "kernel/rocknix/system-prune.tsv"
 
 ARCADE = {"ATOMISWAVE", "CPS1", "CPS2", "CPS3", "FBNEO", "HBMAME", "MAME", "NAOMI", "NEOGEO"}
-COMPUTERS = {"AMIGA", "C64", "CPC", "EASYRPG", "SCUMMVM", "TIC80", "ZXS"}
+COMPUTERS = {"PC88", "PC98", "X1", "SAMCOUPE", "VIC20", "PLUS4", "C128", "PET", "AMIGA", "C64", "CPC", "EASYRPG", "SCUMMVM", "TIC80", "ZXS"}
 # Systems whose core cannot run without user-supplied BIOS files.
 BIOS = {
     "ATARIST": ["tos.img"],
+    "PC88": ["quasi88/n88.rom"],
+    "PC98": ["np2kai/bios.rom", "np2kai/font.bmp"],
+    "3DO": ["panafz10.bin"],
     "CHANNELF": ["sl31253.bin", "sl31254.bin"],
     "ODYSSEY2": ["o2rom.bin"],
     "X68000": ["keropi/iplrom.dat", "keropi/cgrom.dat"],
@@ -57,10 +60,20 @@ BIOS = {
 }
 # Systems wired up after the first device-tested set. They show an "untested"
 # pill until a device run confirms launch, input, audio, save and exit.
-UNTESTED = {"32X", "A5200", "A7800", "AMIGA", "ARDUBOY", "ATARI800", "ATARIST", "C64", "CAVESTORY", "CHANNELF", "CHIP8", "COLECO", "CPC", "DOOM", "EASYRPG", "INTV", "LYNX", "MEGADUCK", "MS", "NEOCD", "NEOGEO", "NGP", "ODYSSEY2", "PCECD", "POKEMINI", "PS", "QUAKE", "SATURN", "SCUMMVM", "SEGACD", "SEGAPICO", "SG1000", "SGB", "SUPERGRAFX", "SUPERVISION", "TIC80", "UZEBOX", "VB", "VECTREX", "VIRCON32", "WASM4", "WS", "X68000", "ZX81", "ZXS"}
+UNTESTED = {"32X", "A5200", "A7800", "AMIGA", "ARDUBOY", "ATARI800", "ATARIST", "C64", "CAVESTORY", "PC88", "PC98", "X1", "SAMCOUPE", "VIC20", "PLUS4", "C128", "PET", "3DO", "J2ME", "CHANNELF", "CHIP8", "COLECO", "CPC", "DOOM", "EASYRPG", "INTV", "LYNX", "MEGADUCK", "MS", "NEOCD", "NEOGEO", "NGP", "ODYSSEY2", "PCECD", "POKEMINI", "PS", "QUAKE", "SATURN", "SCUMMVM", "SEGACD", "SEGAPICO", "SG1000", "SGB", "SUPERGRAFX", "SUPERVISION", "TIC80", "UZEBOX", "VB", "VECTREX", "VIRCON32", "WASM4", "WS", "X68000", "ZX81", "ZXS"}
 # Honest per-system notes, shown instead of the generic core line.
 NOTES = {
     "ATARIST": "Hatari. Needs a TOS ROM (tos.img); the free EmuTOS works as one.",
+    "PC88": "QUASI88. Add the machine's ROM files in bios/quasi88/ (n88.rom and its companions).",
+    "PC98": "Neko Project II kai. Needs the PC-98 ROM and font files in bios/np2kai/.",
+    "X1": "X Millennium.",
+    "SAMCOUPE": "SimCoupe.",
+    "VIC20": "VICE.",
+    "PLUS4": "VICE: Commodore Plus/4 and C16.",
+    "C128": "VICE.",
+    "PET": "VICE.",
+    "3DO": "Opera. Needs a 3DO BIOS (panafz10.bin). Only some games run well on the H700.",
+    "J2ME": "nano_j2me: Java phone games, one .jar each. No Java to install.",
     "CAVESTORY": "NXEngine. Copy the free game's folder here, with Doukutsu.exe in it.",
     "DOOM": "PrBoom. Copy a WAD here, for example the free Freedoom.",
     "EASYRPG": "EasyRPG Player, for RPG Maker 2000 and 2003 games: one .zip or .easyrpg per game.",

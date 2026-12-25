@@ -123,9 +123,13 @@ cores_prepare_source() {
         puae2021)
             recipe_patch "$recipe/puae-refuse.patch" -p1 --fuzz=0
             recipe_patch "$recipe/puae-load.patch" -p1 --fuzz=0 ;;
-        vice_x64)
+        vice_x64|vice_xvic|vice_xplus4|vice_x128|vice_xpet)
             sed -i 's/\r$//' libretro/libretro-core.c
             recipe_patch "$recipe/vice-load.patch" -p1 --fuzz=0 ;;
+        # The PC-98's ADPCM-B sources are missing from upstream's list: the core would not load.
+        np2kai)
+            sed -i 's/\r$//' sdl/Makefile.common
+            recipe_patch "$recipe/np2kai-adpcm.patch" -p1 --fuzz=0 ;;
         nestopia)
             sed -i 's/\r$//' source/core/NstApu.cpp source/core/NstVideoFilterNone.cpp \
                 source/core/Nst{Cartridge,CartridgeInes,Crc32,ImageDatabase}.cpp source/core/NstImageDatabase.hpp \
@@ -458,6 +462,15 @@ one() (
         a5200|cap32|dosbox_pure|freeintv|neocd|pokemini|prosystem) ;;
         atari800|freechaf|nxengine|o2em|prboom|px68k|tyrquake) ;;
         81|hatari|jaxe|uzem) args=(-f Makefile.libretro) ;;
+        opera|quasi88) args=(platform=unix) ;;
+        x1) args=(-C libretro -f Makefile.libretro platform=unix) ;;
+        # Upstream asks Git for the version.
+        np2kai) args=(-C sdl -f Makefile.libretro platform=unix "NP2KAI_VERSION=rev" "NP2KAI_HASH=${sha:0:7}") ;;
+        vice_xvic|vice_xplus4|vice_x128|vice_xpet) args=(EMUTYPE="${core#vice_}") ;;
+        nano_j2me)
+            cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
+                -DCMAKE_BUILD_TYPE=Release -DNJ_BUILD_TESTS=OFF -DNJ_BUILD_CLI=OFF -DNJ_BUILD_SDL2=OFF -DNJ_BUILD_EMBEDDED_PORTS=OFF
+            args=(-C build nano_j2me_libretro) ;;
         sameduck) args=(-C libretro) ;;
         # The Makefile wants the archive mode inside AR, and a later assignment wins.
         scummvm) args=(-C backends/platform/libretro platform=unix FORCE_OPENGLES2=1 "AR=$AR cru") ;;
@@ -469,6 +482,8 @@ one() (
             # Pin the version even when the archive sits inside another Git checkout.
             args=("GIT_VERSION=\" ${sha:0:7}\"") ;;
         beetle_*) output=${core/beetle/mednafen}_libretro; metadata=$output ;;
+        # SimCoupe's file is named the other way around.
+        simcp) output=libretro-simcp; metadata=simcp_libretro; args=(platform=unix) ;;
         fuse|genesis_plus_gx|gw) args=(-f Makefile.libretro) ;;
         gambatte) args=(-f Makefile.libretro platform=unix "GIT_VERSION=\" ${sha:0:10}\"") ;;
         fake08) args=(-C platform/libretro) ;;
@@ -583,6 +598,8 @@ one() (
     esac
     info="$work/info/$metadata.info"
     if [[ $core = fake08 ]]; then info=platform/libretro/fake08_libretro.info; fi
+    # Newer than the pinned info files, which ship their own.
+    if [[ $core = nano_j2me ]]; then info=src/port/libretro/nano_j2me_libretro.info; fi
     dest="$work/pack/usr/lib/libretro"
     mkdir -p "$dest"
     "$STRIP" -o "$dest/${core}_libretro.so" "$so"

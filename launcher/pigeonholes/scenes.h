@@ -796,6 +796,8 @@ static u32 sc_of_system(const char *name) {
         {"DOS", SC_COMPUTER}, {"AMSTRAD", SC_COMPUTER}, {"ATARI ST", SC_COMPUTER},
         {"ATARI 800", SC_COMPUTER}, {"MSX", SC_COMPUTER}, {"SHARP", SC_COMPUTER},
         {"COMMODORE", SC_COMPUTER}, {"AMIGA", SC_COMPUTER}, {"SPECTRUM", SC_COMPUTER},
+        {"PC-88", SC_COMPUTER}, {"PC-98", SC_COMPUTER}, {"SAM COUPE", SC_COMPUTER}, {"VIC-20", SC_COMPUTER},
+        {"PLUS 4", SC_COMPUTER}, {"C128", SC_COMPUTER}, {"3DO", SC_POLYGON}, {"JAVA PHONE", SC_HANDHELD},
     };
     for (u32 i = 0U; i < sizeof(table) / sizeof(table[0]); i++)
         if (sc_has(name, table[i].part)) return table[i].kind;

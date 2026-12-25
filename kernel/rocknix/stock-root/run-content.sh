@@ -1230,6 +1230,10 @@ missing_bios() {
 		freechaf)
 			bios_any sl31253.bin sl90025.bin && bios_any sl31254.bin || BIOS_NEEDED='sl31253.bin and sl31254.bin' ;;
 		freeintv) bios_any exec.bin && bios_any grom.bin || BIOS_NEEDED='exec.bin and grom.bin' ;;
+		quasi88)
+			bios_any quasi88/n88.rom n88.rom || BIOS_NEEDED='quasi88/n88.rom' ;;
+		np2kai) bios_any np2kai/bios.rom && bios_any np2kai/font.bmp np2kai/FONT.ROM np2kai/font.rom || BIOS_NEEDED='np2kai/bios.rom and np2kai/font.bmp' ;;
+		opera) bios_any panafz1.bin panafz10.bin panafz10-norsa.bin panafz10e-anvil.bin panafz10e-anvil-norsa.bin panafz1j.bin panafz1j-norsa.bin goldstar.bin sanyotry.bin 3do_arcade_saot.bin || BIOS_NEEDED='panafz10.bin' ;;
 		handy) bios_any lynxboot.img || BIOS_NEEDED='lynxboot.img' ;;
 		gearcoleco) bios_any colecovision.rom || BIOS_NEEDED='colecovision.rom' ;;
 		beetle_pce_fast)
@@ -2273,6 +2277,16 @@ rocknix_tuple() {
 		/storage/roms/ATOMISWAVE/*) printf '%s %s %s\n' atomiswave retroarch flycast2021 ;;
 		/storage/roms/C64/*)        printf '%s %s %s\n' c64 retroarch vice_x64 ;;
 		/storage/roms/CAVESTORY/*)  printf '%s %s %s\n' cavestory retroarch nxengine ;;
+		/storage/roms/PC88/*)    printf '%s %s %s\n' pc88 retroarch quasi88 ;;
+		/storage/roms/PC98/*)    printf '%s %s %s\n' pc98 retroarch np2kai ;;
+		/storage/roms/X1/*)      printf '%s %s %s\n' x1 retroarch x1 ;;
+		/storage/roms/SAMCOUPE/*) printf '%s %s %s\n' samcoupe retroarch simcp ;;
+		/storage/roms/VIC20/*)   printf '%s %s %s\n' vic20 retroarch vice_xvic ;;
+		/storage/roms/PLUS4/*)   printf '%s %s %s\n' plus4 retroarch vice_xplus4 ;;
+		/storage/roms/C128/*)    printf '%s %s %s\n' c128 retroarch vice_x128 ;;
+		/storage/roms/PET/*)     printf '%s %s %s\n' pet retroarch vice_xpet ;;
+		/storage/roms/3DO/*)     printf '%s %s %s\n' 3do retroarch opera ;;
+		/storage/roms/J2ME/*)    printf '%s %s %s\n' j2me retroarch nano_j2me ;;
 		/storage/roms/CHANNELF/*)   printf '%s %s %s\n' channelf retroarch freechaf ;;
 		/storage/roms/CHIP8/*)      printf '%s %s %s\n' chip8 retroarch jaxe ;;
 		/storage/roms/COLECO/*)     printf '%s %s %s\n' colecovision retroarch gearcoleco ;;

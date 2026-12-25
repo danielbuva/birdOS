@@ -134,7 +134,7 @@
       "patches.tgz: pinned ROCKNIX package directory has no common or ABI-specific patches for this core",
       "tools/system/cores.lock: exact nested libs/z8lua input; exact FAKE-08 platform/libretro/Makefile.common lists eris.c, lpico8lib.c and Lua sources; source-file notices reviewed, no separate top-level license document found in nested archive"
     ],
-    "license": "MIT Lua 5.2.4 and Eris 2013\u20132015 persistence; separate WTFPL-2 Zepto8 lpico8lib.c notice; match candidate file-level terms",
+    "license": "MIT Lua 5.2.4 and Eris 2013–2015 persistence; separate WTFPL-2 Zepto8 lpico8lib.c notice; match candidate file-level terms",
     "patches": [],
     "restriction": "none-recorded",
     "sha256": "3a1eda788e024de36dbaef930fc24eb12eb9c1f4f9467b40f9d703a3bcd9b053"
@@ -1162,7 +1162,7 @@
     "license": "GPL-3.0-or-later; bundled fonts, soundfont (GPL-3, deemster) and engine files under their own notices in LICENSES and dists",
     "patches": [
       "tools/system/scummvm-data.patch: finds the engine data in the system",
-        "tools/system/scummvm-hook.patch: an empty hook file autodetects the game"
+      "tools/system/scummvm-hook.patch: an empty hook file autodetects the game"
     ],
     "restriction": "none-recorded",
     "sha256": "2f87ca94ce79af39571951f797712e350870c3e56f5b5d288328f377f73d15f9"
@@ -1300,5 +1300,140 @@
     ],
     "restriction": "none-recorded",
     "sha256": "7ec6730ac551a549b42e1cc027604b57c274d97850889bb9d5521d038aa38d39"
+  },
+  "core/quasi88.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/quasi88.tgz:LICENSE, sha256:896d15f1e275cd94bf854038030ad53795f64eaa9166ba84ca913f14c900464d",
+      "core/quasi88.tgz:README.md, sha256:6ab62f4a0d2ff505b32395365ed10f09acb8650f176f0a4f5a89fa3ddfe5c6d8",
+      "core/quasi88.tgz:src/LIBRETRO/pseudo_bios.h, sha256:e4f96bc3a1acaf31a2f5ded4fa3f33905f1e32eabbb17222cf241fe7cce5a4db"
+    ],
+    "license": "BSD-3-Clause; fmgen and MAME sound sources keep their authors' terms; a pseudo BIOS credited to cisc (M88), no NEC ROM",
+    "patches": [
+      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "8915f37555154dea6bc8b5801a03f21289ea9e8a876041546e0d6364ba16213b"
+  },
+  "core/x1.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/x1.tgz:LICENSE, sha256:42402264712cf2c39fa28c8bead160b75b30622d8e387615469009d94ca04f4a",
+      "core/x1.tgz:README.MD, sha256:f2ad29348dc19d1800a353021c48ecb8268d1b883b20bedc377e8805a05aeca7",
+      "core/x1.tgz:font/font.c, sha256:7e722fa6879f36eb0b79a822d8dcedc2647fb73b6bd20a597cdc02e59d89f528"
+    ],
+    "license": "BSD-3-Clause (X Millennium); no Sharp ROM file",
+    "patches": [
+      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "a40246ac5fa2ef669e30ed4f6be14aa65a2b3f3ce0c08022258ecd46a7773d4e"
+  },
+  "core/np2kai.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/np2kai.tgz:LICENSE, sha256:4dcb041b83a1bee1cfb542dc8f815c731f3c5b8dbb5268b2eb7fc932c3ff63fe",
+      "core/np2kai.tgz:LICENSES/fmgen/fmgen_readme.txt, sha256:45022797065ff63aa856d224758231eae0d10fa332896590355b5dba722f7be7",
+      "core/np2kai.tgz:LICENSES/fmgen/fmgen_readme_kai.txt, sha256:50f16ce53c3e5e0928716efccfceab250d06add45c6a7f387ce90fdcd1130801",
+      "core/np2kai.tgz:LICENSES/mame/LICENSE-MAME-GPL.TXT, sha256:86e19cf7fb785cc6b720beaf0b51f7315dc2a72ba3ce746cb95c54d07e5a2d1f",
+      "core/np2kai.tgz:README.md, sha256:950c5b9229e17d680f0a2f943822d1c7717c09d751dcd1dd31588e43cdb45750"
+    ],
+    "license": "MIT, with fmgen and old MAME parts under non-commercial terms (LICENSES/); no NEC ROM",
+    "patches": [
+      "tools/system/np2kai-adpcm.patch"
+    ],
+    "restriction": "non-commercial",
+    "sha256": "ba8fc9ac89a05b4b4e9278cc15b4d41827a81085f11919e2906341bd01065bbb"
+  },
+  "core/opera.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/opera.tgz:LICENSE, sha256:dac6ad7df46b22fd1db6cba0ec3b9d91329126c292cc4b6db6f1ec9b112499fb",
+      "core/opera.tgz:README.md, sha256:2917f4e05330c780e44310362e1b40e6b29bde7740c542d78dbeea351357e7e0"
+    ],
+    "license": "FreeDO modified LGPL: non-commercial use only; no 3DO BIOS",
+    "patches": [
+      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+    ],
+    "restriction": "non-commercial",
+    "sha256": "19acd85d486c7133f39281d6815925d9cfdd74af346c76eb14ba80800dc9b03e"
+  },
+  "core/nano_j2me.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/nano_j2me.tgz:LICENSE, sha256:af7fa1ad5a599aed29e97dfff1404be551801a7835cf264210c98512a43e0e98",
+      "core/nano_j2me.tgz:README.md, sha256:4e55f3b25706705612c5e0695cbc3f662c59e33d44d4309abbc76f3481c48a3f"
+    ],
+    "license": "MIT, with MIT, Apache-2.0 and SIL OFL 1.1 third-party notices",
+    "patches": [
+      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "0b4b944ae633d13841ebed70c2d672691de76190f790772d35c27cb42b69319e"
+  },
+  "core/vice_xvic.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/vice_xvic.tgz:COPYING, sha256:b8a2f73f743dc1a51aff23f1aacbca4b868564db52496fa3c0caba755bfd1eaf",
+      "core/vice_xvic.tgz:vice/README, sha256:f4c7077517c8273e0c19af51fda8292993a8b55e2de7c78159260a81b284aadf"
+    ],
+    "license": "GPL-2.0 VICE plus separate reSID GPL-3.0, reSIDfp GPL-2.0, GTK novte LGPL notices; separately copyrighted Commodore system ROMs and C64DTV multi-owner ROMs; exact grant for ROMs not established; same archive as the x64 core, this build takes another machine's ROMs from it",
+    "patches": [
+      "tools/system/vice-load.patch"
+    ],
+    "restriction": "redistribution-unconfirmed",
+    "sha256": "bb2d86206c7890fe036be79ecbf75cb83051e01ecf6b5b140f4950c0e6304356"
+  },
+  "core/vice_xplus4.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/vice_xplus4.tgz:COPYING, sha256:b8a2f73f743dc1a51aff23f1aacbca4b868564db52496fa3c0caba755bfd1eaf",
+      "core/vice_xplus4.tgz:vice/README, sha256:f4c7077517c8273e0c19af51fda8292993a8b55e2de7c78159260a81b284aadf"
+    ],
+    "license": "GPL-2.0 VICE plus separate reSID GPL-3.0, reSIDfp GPL-2.0, GTK novte LGPL notices; separately copyrighted Commodore system ROMs and C64DTV multi-owner ROMs; exact grant for ROMs not established; same archive as the x64 core, this build takes another machine's ROMs from it",
+    "patches": [
+      "tools/system/vice-load.patch"
+    ],
+    "restriction": "redistribution-unconfirmed",
+    "sha256": "bb2d86206c7890fe036be79ecbf75cb83051e01ecf6b5b140f4950c0e6304356"
+  },
+  "core/vice_x128.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/vice_x128.tgz:COPYING, sha256:b8a2f73f743dc1a51aff23f1aacbca4b868564db52496fa3c0caba755bfd1eaf",
+      "core/vice_x128.tgz:vice/README, sha256:f4c7077517c8273e0c19af51fda8292993a8b55e2de7c78159260a81b284aadf"
+    ],
+    "license": "GPL-2.0 VICE plus separate reSID GPL-3.0, reSIDfp GPL-2.0, GTK novte LGPL notices; separately copyrighted Commodore system ROMs and C64DTV multi-owner ROMs; exact grant for ROMs not established; same archive as the x64 core, this build takes another machine's ROMs from it",
+    "patches": [
+      "tools/system/vice-load.patch"
+    ],
+    "restriction": "redistribution-unconfirmed",
+    "sha256": "bb2d86206c7890fe036be79ecbf75cb83051e01ecf6b5b140f4950c0e6304356"
+  },
+  "core/vice_xpet.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/vice_xpet.tgz:COPYING, sha256:b8a2f73f743dc1a51aff23f1aacbca4b868564db52496fa3c0caba755bfd1eaf",
+      "core/vice_xpet.tgz:vice/README, sha256:f4c7077517c8273e0c19af51fda8292993a8b55e2de7c78159260a81b284aadf"
+    ],
+    "license": "GPL-2.0 VICE plus separate reSID GPL-3.0, reSIDfp GPL-2.0, GTK novte LGPL notices; separately copyrighted Commodore system ROMs and C64DTV multi-owner ROMs; exact grant for ROMs not established; same archive as the x64 core, this build takes another machine's ROMs from it",
+    "patches": [
+      "tools/system/vice-load.patch"
+    ],
+    "restriction": "redistribution-unconfirmed",
+    "sha256": "bb2d86206c7890fe036be79ecbf75cb83051e01ecf6b5b140f4950c0e6304356"
+  },
+  "core/simcp.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/simcp.tgz:SimCoupe/License.txt, sha256:ab15fd526bd8dd18a9e77ebc139656bf4d33e97fc7238cd11bf60e2b9b8666c6",
+      "core/simcp.tgz:SimCoupe/SimCoupe.txt, sha256:b6d9b460d2a614756d4f0ee8d6b638b628ae84537d683dd569d5f40e85a85d13"
+    ],
+    "license": "GPL-2.0-or-later (SimCoupe); SAM ROMs built in, its manual records permission to distribute them from Dr Andy Wright",
+    "patches": [
+      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+    ],
+    "restriction": "redistribution-limited",
+    "sha256": "0ff2c1663dd46ae8d88e6449b13a7bf368fc3f91866fa3f54ce4179a967fa0c8"
   }
 }

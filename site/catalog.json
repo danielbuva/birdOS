@@ -161,6 +161,143 @@
     "covers": [
      "save-import"
     ]
+   },
+   {
+    "requires": [],
+    "bios": [
+     "panafz10.bin"
+    ],
+    "shared": [],
+    "id": "core-opera",
+    "part": "core-opera",
+    "bytes": 303104,
+    "name": "3do",
+    "desc": "",
+    "covers": [
+     "sys-3do"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [],
+    "id": "core-vice-x128",
+    "part": "core-vice-x128",
+    "bytes": 1474560,
+    "name": "C128",
+    "desc": "",
+    "covers": [
+     "sys-c128"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [],
+    "id": "core-vice-xpet",
+    "part": "core-vice-xpet",
+    "bytes": 987136,
+    "name": "Commodore Pet",
+    "desc": "",
+    "covers": [
+     "sys-pet"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [],
+    "id": "core-nano-j2me",
+    "part": "core-nano-j2me",
+    "bytes": 1716224,
+    "name": "Java Phone",
+    "desc": "",
+    "covers": [
+     "sys-j2me"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [
+     "quasi88/n88.rom"
+    ],
+    "shared": [],
+    "id": "core-quasi88",
+    "part": "core-quasi88",
+    "bytes": 614400,
+    "name": "Pc-88",
+    "desc": "",
+    "covers": [
+     "sys-pc88"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [
+     "np2kai/bios.rom",
+     "np2kai/font.bmp"
+    ],
+    "shared": [],
+    "id": "core-np2kai",
+    "part": "core-np2kai",
+    "bytes": 933888,
+    "name": "Pc-98",
+    "desc": "",
+    "covers": [
+     "sys-pc98"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [],
+    "id": "core-vice-xplus4",
+    "part": "core-vice-xplus4",
+    "bytes": 1044480,
+    "name": "Plus 4",
+    "desc": "",
+    "covers": [
+     "sys-plus4"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [],
+    "id": "core-simcp",
+    "part": "core-simcp",
+    "bytes": 380928,
+    "name": "Sam Coupe",
+    "desc": "",
+    "covers": [
+     "sys-samcoupe"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [],
+    "id": "core-x1",
+    "part": "core-x1",
+    "bytes": 167936,
+    "name": "Sharp X1",
+    "desc": "",
+    "covers": [
+     "sys-x1"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [],
+    "id": "core-vice-xvic",
+    "part": "core-vice-xvic",
+    "bytes": 1073152,
+    "name": "Vic-20",
+    "desc": "",
+    "covers": [
+     "sys-vic20"
+    ]
    }
   ],
   "emulators": [
@@ -1971,6 +2108,27 @@
    "requires": []
   },
   {
+   "id": "sys-3do",
+   "group": "consoles",
+   "name": "3do",
+   "desc": "Opera. Needs a 3DO BIOS (panafz10.bin). Only some games run well on the H700.",
+   "packs": [
+    "core-opera"
+   ],
+   "folder": "3DO",
+   "core": "opera",
+   "bios": [
+    "panafz10.bin"
+   ],
+   "status": "untested",
+   "types": [
+    ".iso",
+    ".chd",
+    ".cue"
+   ],
+   "requires": []
+  },
+  {
    "id": "sys-a2600",
    "group": "consoles",
    "name": "Atari 2600",
@@ -2135,6 +2293,31 @@
    "status": "supported",
    "types": [
     ".zip"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-c128",
+   "group": "computers",
+   "name": "C128",
+   "desc": "VICE.",
+   "packs": [
+    "core-vice-x128"
+   ],
+   "folder": "C128",
+   "core": "vice_x128",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".d64",
+    ".d71",
+    ".d81",
+    ".t64",
+    ".tap",
+    ".prg",
+    ".crt",
+    ".zip",
+    ".m3u"
    ],
    "requires": []
   },
@@ -2555,6 +2738,23 @@
    "requires": []
   },
   {
+   "id": "sys-j2me",
+   "group": "consoles",
+   "name": "Java Phone",
+   "desc": "nano_j2me: Java phone games, one .jar each. No Java to install.",
+   "packs": [
+    "core-nano-j2me"
+   ],
+   "folder": "J2ME",
+   "core": "nano_j2me",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".jar"
+   ],
+   "requires": []
+  },
+  {
    "id": "sys-lynx",
    "group": "consoles",
    "name": "Atari Lynx",
@@ -2786,6 +2986,65 @@
    "requires": []
   },
   {
+   "id": "sys-pc88",
+   "group": "computers",
+   "name": "Pc-88",
+   "desc": "QUASI88. Add the machine's ROM files in bios/quasi88/ (n88.rom and its companions).",
+   "packs": [
+    "core-quasi88"
+   ],
+   "folder": "PC88",
+   "core": "quasi88",
+   "bios": [
+    "quasi88/n88.rom"
+   ],
+   "status": "untested",
+   "types": [
+    ".d88",
+    ".u88",
+    ".m3u",
+    ".t88",
+    ".cmt",
+    ".zip"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-pc98",
+   "group": "computers",
+   "name": "Pc-98",
+   "desc": "Neko Project II kai. Needs the PC-98 ROM and font files in bios/np2kai/.",
+   "packs": [
+    "core-np2kai"
+   ],
+   "folder": "PC98",
+   "core": "np2kai",
+   "bios": [
+    "np2kai/bios.rom",
+    "np2kai/font.bmp"
+   ],
+   "status": "untested",
+   "types": [
+    ".d88",
+    ".88d",
+    ".d98",
+    ".98d",
+    ".fdi",
+    ".fdd",
+    ".hdm",
+    ".xdf",
+    ".2hd",
+    ".tfd",
+    ".hdi",
+    ".thd",
+    ".nhd",
+    ".hdd",
+    ".m3u",
+    ".zip"
+   ],
+   "requires": []
+  },
+  {
    "id": "sys-pce",
    "group": "consoles",
    "name": "PC Engine",
@@ -2825,6 +3084,30 @@
    "requires": []
   },
   {
+   "id": "sys-pet",
+   "group": "computers",
+   "name": "Commodore Pet",
+   "desc": "VICE.",
+   "packs": [
+    "core-vice-xpet"
+   ],
+   "folder": "PET",
+   "core": "vice_xpet",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".d64",
+    ".d80",
+    ".d82",
+    ".t64",
+    ".tap",
+    ".prg",
+    ".zip",
+    ".m3u"
+   ],
+   "requires": []
+  },
+  {
    "id": "sys-pico",
    "group": "consoles",
    "name": "PICO-8",
@@ -2840,6 +3123,30 @@
     ".zip",
     ".p8",
     ".png"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-plus4",
+   "group": "computers",
+   "name": "Plus 4",
+   "desc": "VICE: Commodore Plus/4 and C16.",
+   "packs": [
+    "core-vice-xplus4"
+   ],
+   "folder": "PLUS4",
+   "core": "vice_xplus4",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".d64",
+    ".t64",
+    ".tap",
+    ".prg",
+    ".crt",
+    ".bin",
+    ".zip",
+    ".m3u"
    ],
    "requires": []
   },
@@ -2895,6 +3202,26 @@
    "status": "untested",
    "types": [
     ".pak"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-samcoupe",
+   "group": "computers",
+   "name": "Sam Coupe",
+   "desc": "SimCoupe.",
+   "packs": [
+    "core-simcp"
+   ],
+   "folder": "SAMCOUPE",
+   "core": "simcp",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".sad",
+    ".dsk",
+    ".mgt",
+    ".zip"
    ],
    "requires": []
   },
@@ -3142,6 +3469,34 @@
    "requires": []
   },
   {
+   "id": "sys-vic20",
+   "group": "computers",
+   "name": "Vic-20",
+   "desc": "VICE.",
+   "packs": [
+    "core-vice-xvic"
+   ],
+   "folder": "VIC20",
+   "core": "vice_xvic",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".d64",
+    ".t64",
+    ".tap",
+    ".prg",
+    ".crt",
+    ".20",
+    ".40",
+    ".60",
+    ".a0",
+    ".b0",
+    ".zip",
+    ".m3u"
+   ],
+   "requires": []
+  },
+  {
    "id": "sys-vircon32",
    "group": "consoles",
    "name": "Vircon32",
@@ -3192,6 +3547,32 @@
     ".zip",
     ".ws",
     ".wsc"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-x1",
+   "group": "computers",
+   "name": "Sharp X1",
+   "desc": "X Millennium.",
+   "packs": [
+    "core-x1"
+   ],
+   "folder": "X1",
+   "core": "x1",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".dx1",
+    ".2d",
+    ".2hd",
+    ".tfd",
+    ".d88",
+    ".88d",
+    ".hdm",
+    ".xdf",
+    ".dup",
+    ".zip"
    ],
    "requires": []
   },
@@ -3658,6 +4039,10 @@
    "bytes": 3822304,
    "download_bytes": 1871872
   },
+  "core-nano-j2me": {
+   "bytes": 4266024,
+   "download_bytes": 1716224
+  },
   "core-neocd": {
    "bytes": 1383707,
    "download_bytes": 675840
@@ -3666,6 +4051,10 @@
    "bytes": 5380681,
    "download_bytes": 884736
   },
+  "core-np2kai": {
+   "bytes": 2820280,
+   "download_bytes": 933888
+  },
   "core-nxengine": {
    "bytes": 918937,
    "download_bytes": 307200
@@ -3673,6 +4062,10 @@
   "core-o2em": {
    "bytes": 363955,
    "download_bytes": 131072
+  },
+  "core-opera": {
+   "bytes": 677688,
+   "download_bytes": 303104
   },
   "core-pcsx-rearmed": {
    "bytes": 1717460,
@@ -3706,6 +4099,10 @@
    "bytes": 1432859,
    "download_bytes": 442368
   },
+  "core-quasi88": {
+   "bytes": 2392032,
+   "download_bytes": 614400
+  },
   "core-sameduck": {
    "bytes": 135311,
    "download_bytes": 49152
@@ -3713,6 +4110,10 @@
   "core-scummvm": {
    "bytes": 170907224,
    "download_bytes": 76000000
+  },
+  "core-simcp": {
+   "bytes": 747720,
+   "download_bytes": 380928
   },
   "core-snes9x": {
    "bytes": 2244030,
@@ -3738,9 +4139,25 @@
    "bytes": 172012,
    "download_bytes": 57344
   },
+  "core-vice-x128": {
+   "bytes": 4296200,
+   "download_bytes": 1474560
+  },
   "core-vice-x64": {
    "bytes": 3525730,
    "download_bytes": 1601536
+  },
+  "core-vice-xpet": {
+   "bytes": 2632360,
+   "download_bytes": 987136
+  },
+  "core-vice-xplus4": {
+   "bytes": 2762592,
+   "download_bytes": 1044480
+  },
+  "core-vice-xvic": {
+   "bytes": 2921192,
+   "download_bytes": 1073152
   },
   "core-vircon32": {
    "bytes": 1317079,
@@ -3749,6 +4166,10 @@
   "core-wasm4": {
    "bytes": 199856,
    "download_bytes": 61440
+  },
+  "core-x1": {
+   "bytes": 462112,
+   "download_bytes": 167936
   },
   "core-yabasanshiro": {
    "bytes": 1570640,
@@ -3849,6 +4270,7 @@
    "desc": "All consoles, arcade, PSP and DS, music, video and books.",
    "options": [
     "sys-32x",
+    "sys-3do",
     "sys-a2600",
     "sys-a5200",
     "sys-a7800",
@@ -3875,6 +4297,7 @@
     "sys-gw",
     "sys-hbmame",
     "sys-intv",
+    "sys-j2me",
     "sys-lynx",
     "sys-mame",
     "sys-md",
@@ -3927,6 +4350,7 @@
    "desc": "Everything you can pick, including older computers.",
    "options": [
     "sys-32x",
+    "sys-3do",
     "sys-a2600",
     "sys-a5200",
     "sys-a7800",
@@ -3935,6 +4359,7 @@
     "sys-atari800",
     "sys-atarist",
     "sys-atomiswave",
+    "sys-c128",
     "sys-c64",
     "sys-cavestory",
     "sys-channelf",
@@ -3957,6 +4382,7 @@
     "sys-gw",
     "sys-hbmame",
     "sys-intv",
+    "sys-j2me",
     "sys-lynx",
     "sys-mame",
     "sys-md",
@@ -3969,12 +4395,17 @@
     "sys-neogeo",
     "sys-ngp",
     "sys-odyssey2",
+    "sys-pc88",
+    "sys-pc98",
     "sys-pce",
     "sys-pcecd",
+    "sys-pet",
     "sys-pico",
+    "sys-plus4",
     "sys-pokemini",
     "sys-ps",
     "sys-quake",
+    "sys-samcoupe",
     "sys-saturn",
     "sys-scummvm",
     "sys-segacd",
@@ -3988,9 +4419,11 @@
     "sys-uzebox",
     "sys-vb",
     "sys-vectrex",
+    "sys-vic20",
     "sys-vircon32",
     "sys-wasm4",
     "sys-ws",
+    "sys-x1",
     "sys-x68000",
     "sys-zx81",
     "sys-zxs",

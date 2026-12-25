@@ -54,6 +54,16 @@ core-hatari	Atari ST
 core-px68k	Sharp X68000
 core-o2em	Odyssey 2
 core-freechaf	Channel F
+core-quasi88	PC-88
+core-x1	Sharp X1
+core-np2kai	PC-98
+core-opera	3DO
+core-nano-j2me	Java phone games
+core-vice-xvic	VIC-20
+core-vice-xplus4	Plus/4
+core-vice-x128	Commodore 128
+core-vice-xpet	Commodore PET
+core-simcp	SAM Coupe
 core-uzem	Uzebox
 core-vircon32	Vircon32
 core-atari800	Atari 800

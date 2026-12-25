@@ -145,7 +145,8 @@ class IndexerTests(unittest.TestCase):
             "Super Nintendo Entertainment System (SFC)": "SNES", "Sega Genesis (MD)": "MD",
             "Nintendo - Game Boy Advance": "GBA", "Nintendo 64": "N64", "psx": "PS", "PlayStation": "PS",
             "tg16": "PCE", "MDCD": "SEGACD", "megadrive": "MD", "pok\u00e9mon mini": "POKEMINI",
-            "poke\u0301mon mini": "POKEMINI", "arcade": None, "saves": None, "Photos": None, "3do": None,
+            "poke\u0301mon mini": "POKEMINI", "arcade": None, "saves": None, "Photos": None, "3do": "3DO",
+            "jaguar": None,
         }.items():
             self.assertEqual(INDEX.system_for(name), directory, name)
 
