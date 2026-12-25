@@ -23,12 +23,14 @@ copy written at a time a cut leaves the old or the new loader. What stays unsafe
 | A read error behind the first stage | The ROM does not know. It does not try the copy |
 | The first such write over `fe50103b` | Its images cover sector 512, so one cut there can still leave a dark unit |
 
-**Written since (2026-12-25), on no card:** the copy can be part of the final file ([order of the writes](../firmware/bird-uboot-flash.sh)), because `spl:second-copy` then also
-uses it for images that can't be read. dani decides with that file.
+**Recommendation** (changed 2026-12-25, when the boot and audit threads wrote `spl:second-copy`): no normal update writes the
+raw area, ever. **The final file carries the locked part** (first stage, BL31, bird-boot) **a second time at sector 512** from
+the start. With F8 a bad sector under the first copy then no longer leaves a dark unit, and a start reads nothing more. It
+doesn't protect against a first stage that hangs. Before, this said to write no copy and keep the sectors free.
 
-**Recommendation before that:** no normal update writes the raw area, ever. Write no spare copy now. **Keep the sectors from 512 free** in the
-locked layout (first stage, BL31 and the locked part end near sector 210, U-Boot begins at 1024), so a copy can be added by a later,
-deliberate tool. It costs a start nothing and needs no decision before the lock.
+[bird-uboot-flash.sh](../firmware/bird-uboot-flash.sh) writes in this order (tested with a cut in every write, on a file): U-Boot at 1024, the copy at 512, zeros in sector 16, the rest of the front, sector 16 last. Over a loader
+whose own U-Boot lies across sector 512 (`1c9d2aa6` on A) only an ordinary start works until that write ends, and over
+`fe50103b` a short window stays dark in any order (the first write in the table above).
 
 ## A new build that hangs
 
