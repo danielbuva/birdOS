@@ -148,6 +148,7 @@ only what the task needs:
 | Languages: one optional file each, adding a text, releasing one | [LANGUAGES](docs/LANGUAGES.md) |
 | The menu's tree: roots, rows, settings, home tiles, favorites, for every frontend | [MENU](docs/MENU.md) |
 | Collections, "Add to" on Y, the random game on X | [COLLECTIONS](docs/COLLECTIONS.md) |
+| Carrying an in-game save to another emulator after a switch: which pairs can, when it asks, safety | [SAVE_CARRY](docs/SAVE_CARRY.md) |
 | Players: several people and a guest, each with their own saves and lists | [PLAYERS](docs/PLAYERS.md) |
 | Recent, from its root and the Menu button | [RECENT_GAMES](docs/RECENT_GAMES.md) |
 | From one game straight to another without the menu (Menu held, Select tapped), off until C has tried it | [GAME_SWITCH](docs/GAME_SWITCH.md) |

@@ -36,7 +36,7 @@ with half written images runs into them and stays dark until the card is in a re
 
 The second copy needs no new code: the ROM looks there by itself, today's first stage then reads its images 496 sectors further on
 (U-Boot's own code, and [the linked replay](../../kernel/uboot-fast/check/spl_session.py) runs it), and it costs no time at a start. It needs
-U-Boot behind bird-boot at sector 1024 instead of 384, and at another place (2048) in every second file, so that
+U-Boot behind bird-boot at sector 1024 (since 2026-12-25, for the next file), and at another place (2048) in every second file, so that
 the old file's U-Boot is never overwritten. The first such write on A only loses U-Boot for its length. Over `fe50103b`, whose
 images cover sector 512, the first write can still leave a dark unit. A new layout is dani's decision.
 

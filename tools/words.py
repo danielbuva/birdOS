@@ -36,6 +36,7 @@ SCREENS = {
     "apps/sunvox/pad.c": "SunVox", "apps/terminal/terminal.c": "Terminal",
     "launcher/bird-input-tester.c": "Button test and messages", "launcher/bird-wifi-screen.h": "Wi-Fi",
     "tools/system/bird-bluetooth.c": "Bluetooth", "tools/system/bird-licenses.c": "Licenses",
+    "tools/system/bird-carry-screen.h": "Saves and emulators",
     "tools/system/bird-part.h": "Messages", "tools/system/bird-pair.h": "Play together",
     "tools/system/bird-playlimit.c": "Screen time limit", "tools/system/bird-players.c": "Players",
     "tools/system/bird-run.h": "Messages",

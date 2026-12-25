@@ -1,0 +1,293 @@
+#!/usr/bin/python3 -B
+"""Makes the games the owner asked for in Translations (docs/PATCHES.md).
+
+Runs as the app's `on waiting` program, at idle priority, while its queue
+exists. It waits while a game runs, and birdOS ends it while the app is open.
+Everything it makes is in <game's folder>/.patching/ until it is whole, so a
+power cut costs the last pieces only."""
+import contextlib
+import fcntl
+import importlib.util
+import os
+import pathlib
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+
+def setting(name, otherwise):
+    return os.environ.get(name, otherwise)
+
+
+HOME = pathlib.Path(setting("BIRD_HOME", "/storage/.config/bird-apps/patches"))
+APP = pathlib.Path(setting("BIRD_APP", str(pathlib.Path(__file__).resolve().parents[1])))
+QUEUE = HOME / "queue"
+PROGRESS = HOME / "progress"
+RECORDS = pathlib.Path(setting("BIRD_PATCH_RECORDS", "/storage/bird-data/Bird/library/patches.tsv"))
+UNPACK = setting("BIRD_CHD_UNPACK", str(APP / "bin/chd-unpack"))
+GAMES = setting("BIRD_GAME_GROUPS", "/sys/fs/cgroup/system.slice/bird-content-*.scope")
+CHUNK = int(setting("BIRD_CHUNK", "4096"))     # sectors: 8 to 10 MB
+DURABLE = 4                     # chunks between two records on the card
+WORK = ".patching"
+
+spec = importlib.util.spec_from_file_location("bird_patch", setting("BIRD_PATCHER", "/flash/bird/bird-patch.py"))
+bird = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(bird)
+
+
+class Stopped(Exception):
+    """The owner took the request back."""
+
+
+def queue():
+    try:
+        text = QUEUE.read_text(encoding="utf-8", errors="surrogateescape")
+    except OSError:
+        return []
+    return [line for line in text.splitlines() if line.count("\t") == 1]
+
+
+def keep_queue(lines):
+    if lines:
+        bird.whole(QUEUE, "".join(n + "\n" for n in lines).encode("utf-8", "surrogateescape"))
+    else:
+        QUEUE.unlink(missing_ok=True)       # without it nothing starts this again
+
+
+def playing():
+    directory, _, pattern = GAMES.rpartition("/")
+    for group in pathlib.Path(directory).glob(pattern):
+        try:
+            if "populated 1" in (group / "cgroup.events").read_text():
+                return True
+        except OSError:
+            pass
+    return False
+
+
+class Job:
+    def __init__(self, line):
+        self.line = line
+        patch, game = line.split("\t")
+        self.patch, self.game = pathlib.Path(patch), pathlib.Path(game)
+        self.folder = self.game.parent
+        self.work = self.folder / WORK / self.patch.stem
+        self.asked = 0.0
+
+    def gate(self):
+        """Between two pieces: wait out a game, notice a stop."""
+        now = time.monotonic()
+        if now - self.asked < 0.5:
+            return
+        while True:
+            if self.line not in queue():
+                raise Stopped
+            if not playing():
+                break
+            time.sleep(2)
+        self.asked = time.monotonic()
+
+    def percent(self, done):
+        PROGRESS.write_text(f"{self.patch}\t{done}\n", encoding="utf-8", errors="surrogateescape")
+
+    def tracks(self):
+        said = subprocess.run([UNPACK, "list", self.game], capture_output=True, text=True)
+        if said.returncode:
+            raise bird.Refused("This packed disc can't be read.")
+        tracks = []
+        for line in said.stdout.splitlines():
+            f = line.split()
+            if f[0] == "dvd":
+                tracks.append((0, "DVD", int(f[1]) // 2048, 0, "", 0))
+            else:
+                tracks.append((int(f[1]), f[2], int(f[3]), int(f[4]), f[5], int(f[6])))
+        return tracks
+
+    def unpack(self):
+        """The disc as files under work/in, carried on from where it was."""
+        source = self.work / "in"
+        source.mkdir(parents=True, exist_ok=True)
+        tracks = self.tracks()
+        size = {"DVD": 2048, "MODE1": 2048}
+        total = sum(t[2] * size.get(t[1], 2352) for t in tracks)
+        stem = self.patch.stem
+        names = [f"{stem}.iso" if t[1] == "DVD" else
+                 f"{stem}.bin" if len(tracks) == 1 else f"{stem} (Track {t[0]}).bin" for t in tracks]
+        have = sum((source / n).stat().st_size for n in names if (source / n).is_file())
+        # What is left to unpack, and a patched first track beside it.
+        bird.room(self.work, total - have + tracks[0][2] * size.get(tracks[0][1], 2352))
+        before = 0
+        for name, track in zip(names, tracks):
+            path, sectors, each = source / name, track[2], size.get(track[1], 2352)
+            record = source / (name + ".done")     # sectors that are surely on the card
+            try:
+                done = min(int(record.read_text()), sectors, path.stat().st_size // each)
+            except (OSError, ValueError):
+                done = 0
+            if done < sectors or path.stat().st_size != sectors * each:
+                with open(path, "r+b" if path.exists() else "wb") as out:
+                    out.truncate(done * each)
+                    out.seek(done * each)
+                    chunk = 0
+                    while done < sectors:
+                        self.gate()
+                        count = min(CHUNK, sectors - done)
+                        piece = subprocess.run([UNPACK, "cat", self.game, str(track[0]), str(done), str(count)],
+                                               capture_output=True)
+                        if piece.returncode or len(piece.stdout) != count * each:
+                            raise bird.Refused("This packed disc is damaged.")
+                        out.write(piece.stdout)
+                        done += count
+                        chunk += 1
+                        if chunk % DURABLE == 0 or done == sectors:
+                            out.flush()
+                            os.fsync(out.fileno())
+                            bird.whole(record, str(done).encode())
+                        self.percent(70 * (before + done * each) // total)
+            before += sectors * each
+        if tracks[0][1] == "DVD" or (len(tracks) == 1 and tracks[0][1] == "MODE1"):
+            if tracks[0][1] == "MODE1":
+                iso = source / f"{stem}.iso"
+                os.replace(source / names[0], iso)
+                return iso, [iso.name]
+            return source / names[0], names
+        cue = source / f"{stem}.cue"
+        cue.write_text(cue_text(names, tracks), encoding="utf-8", errors="surrogateescape")
+        return cue, names
+
+    def make(self):
+        """work/out holds the new game's files. Returns them, the data track
+        first, and whether the patch proved the game."""
+        if self.game.suffix.lower() == ".chd":
+            unpacked, names = self.unpack()
+        else:
+            unpacked, names = self.game, None
+        kind = unpacked.suffix.lower()
+        game, skip = bird.pick(self.patch, bird.mapped(self.patch), [unpacked], (kind,), True, self.gate)
+        out = self.work / "out"
+        out.mkdir(parents=True, exist_ok=True)
+        data = game.data_path
+        self.percent(75)
+        proved = bird.make(self.patch, game, skip, out / data.name, self.gate)
+        files = [out / data.name]
+        if kind == ".cue":
+            others = [data.parent / n for n in names if n != data.name]
+            return files + others, proved, unpacked
+        return files, proved, unpacked
+
+    def publish(self, files, unpacked):
+        """Moves the whole game into its folder, the disc's list last."""
+        games = [p for p in self.folder.iterdir()
+                 if p.suffix.lower() in (".chd", ".cue", ".iso") and not p.name.startswith(".")]
+        stem = bird.new_stem(self.patch, [self.game, *games])
+        suffix = files[0].suffix
+        for number in range(1, 100):
+            name = bird.free_name(self.folder, stem, [".cue", suffix])
+            finals = [name + suffix if len(files) == 1 else f"{name} (Track {i}){f.suffix}"
+                      for i, f in enumerate(files, 1)]
+            if not any(os.path.lexists(self.folder / f) for f in finals):
+                break
+            stem = f"{stem} {number + 1}"
+        if unpacked.suffix.lower() == ".cue":
+            text = unpacked.read_text(encoding="utf-8", errors="surrogateescape")
+            old = [files[0].name] + [f.name for f in files[1:]]
+            for before, after in zip(old, finals):
+                text = text.replace(f'"{before}"', f'"{after}"')
+            made = name + ".cue"
+        else:
+            text, made = None, finals[0]
+        marker = self.folder / f".{made}.making"
+        if text is not None:
+            marker.write_text(text, encoding="utf-8", errors="surrogateescape")
+        for file, final in zip(files, finals):
+            os.replace(file, self.folder / final)
+        if text is not None:
+            with open(marker, "rb") as written:
+                os.fsync(written.fileno())
+            os.replace(marker, self.folder / made)
+        bird.sync_folder(self.folder)
+        return made
+
+    def clear(self):
+        shutil.rmtree(self.work, ignore_errors=True)
+        with contextlib.suppress(OSError):
+            self.work.parent.rmdir()
+
+    def run(self):
+        if not self.patch.is_file() or not self.game.is_file():
+            return                              # moved or made already
+        files, proved, unpacked = self.make()
+        self.gate()
+        with bird.locked(True):
+            made = self.publish(files, unpacked)
+            bird.move_away(self.patch)
+        record(self.patch, "made" if proved else "unproven", made,
+               "Ready as a game of its own." if proved else
+               "Made. This patch can't say which version it is for, so try it.")
+        changed = os.environ.get("BIRD_CHANGED")
+        if changed:
+            pathlib.Path(changed).touch()
+
+
+def cue_text(names, tracks):
+    modes = {"MODE1": "MODE1/2048", "MODE1_RAW": "MODE1/2352", "MODE2_RAW": "MODE2/2352", "AUDIO": "AUDIO"}
+    lines = []
+    for name, (number, kind, _, pregap, pgtype, postgap) in zip(names, tracks):
+        lines += [f'FILE "{name}" BINARY', f"  TRACK {number:02d} {modes[kind]}"]
+        at = f"{pregap // 75 // 60:02d}:{pregap // 75 % 60:02d}:{pregap % 75:02d}"
+        if pregap and pgtype.startswith("V"):   # the gap is in the file
+            lines += ["    INDEX 00 00:00:00", f"    INDEX 01 {at}"]
+        else:
+            lines += ([f"    PREGAP {at}"] if pregap else []) + ["    INDEX 01 00:00:00"]
+        if postgap:
+            lines.append(f"    POSTGAP {postgap // 75 // 60:02d}:{postgap // 75 % 60:02d}:{postgap % 75:02d}")
+    return "\n".join(lines) + "\n"
+
+
+def record(patch, state, game, sentence):
+    """The row the screens read (the indexer's table)."""
+    try:
+        roms = next(p for p in patch.parents if p.name.casefold() == "roms")
+        key = "ROMS/" + patch.parent.relative_to(roms).as_posix()
+        lines = RECORDS.read_text(encoding="utf-8", errors="surrogateescape").splitlines()
+    except StopIteration:
+        return
+    except OSError:
+        lines = []
+    lines = [n for n in lines if n.split("\t")[:2] != [key, patch.name]]
+    lines.append("\t".join((key, patch.name, state, re.sub(r"[\t\r\n]", " ", game), sentence)))
+    RECORDS.parent.mkdir(parents=True, exist_ok=True)
+    bird.whole(RECORDS, "".join(n + "\n" for n in sorted(lines)).encode("utf-8", "surrogateescape"))
+
+
+def main():
+    HOME.mkdir(parents=True, exist_ok=True)
+    try:                                        # keep the handheld from switching itself off
+        stay = os.open(setting("BIRD_STAY_ON", "/run/bird/stay-on"), os.O_RDWR | os.O_CREAT, 0o600)
+        fcntl.flock(stay, fcntl.LOCK_SH)
+    except OSError:
+        pass
+    while lines := queue():
+        job = Job(lines[0])
+        try:
+            job.gate()
+            job.run()
+        except Stopped:
+            job.clear()
+            continue
+        except bird.Refused as error:
+            said = str(error)
+            state = "refused" if said.startswith("Not enough room") else bird.stamp(job.patch)
+            record(job.patch, state, job.game.name, said)
+        except OSError as error:
+            record(job.patch, "refused", job.game.name, f"It could not be written: {error.strerror}.")
+        job.clear()
+        keep_queue([n for n in queue() if n != job.line])
+    PROGRESS.unlink(missing_ok=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
