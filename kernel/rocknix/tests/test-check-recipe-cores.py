@@ -185,10 +185,9 @@ with tempfile.TemporaryDirectory() as tmp:
     (recipe / "parallel-ordinary.patch").write_text(diff("notes.txt", edges, ordinary))
     fog = before.replace("stage=raw", "stage=fog")
     (recipe / "parallel-fog.patch").write_text(diff("notes.txt", ordinary, fog))
-    factor5 = before.replace("stage=raw", "stage=factor5")
-    (recipe / "parallel-factor5.patch").write_text(diff("notes.txt", fog, factor5))
+    (recipe / "parallel-factor5.patch").write_text(diff("factor5.txt", "", "read by GLideN64\n"))
     pixels = before.replace("stage=raw", "stage=pixels")
-    (recipe / "parallel-pixels.patch").write_text(diff("notes.txt", factor5, pixels))
+    (recipe / "parallel-pixels.patch").write_text(diff("notes.txt", fog, pixels))
     (recipe / "cores.lock").write_text("\n".join(rows) + "\n")
     (recipe / "disc").mkdir()
     (recipe / "disc/disc-fast.py").write_text('import sys\nopen(sys.argv[1] + "/disc-fast", "x").close()\n')
@@ -281,6 +280,14 @@ with tempfile.TemporaryDirectory() as tmp:
     work = fresh("parallel")
     stage_core(inputs, work, vendor, "mupen64plus_next", recipe)
     assert (work / "notes.txt").read_text() == pixels
+    # Off: Factor 5's lists read by GLideN64.
+    assert not (work / "factor5.txt").exists()
+    assert off.count("\nn64_factor5=0\n") == 1
+    cores.write_text(off.replace("\nn64_factor5=0\n", "\nn64_factor5=1\n"))
+    work = fresh("parallel-factor5")
+    stage_core(inputs, work, vendor, "mupen64plus_next", recipe)
+    assert (work / "factor5.txt").read_text() == "read by GLideN64\n" and (work / "notes.txt").read_text() == pixels
+    cores.write_text(off)
     assert (work / GL_FUNCTIONS).read_bytes() == renderer.encode()
     assert (work / GLIDEN / "PluginAPI.c").read_bytes() == files.encode()
     assert sorted(p.name for p in work.glob("mupen64plus-*")) == [

@@ -303,6 +303,11 @@ GLideN64. **Owed on C:** the farm's speed, and these games' pictures against 19'
 
 ## Factor 5's own program
 
+**Off on main** (`n64_factor5=0` in `cores.sh`) since December 25, and not in build 20. With it Rogue Squadron stands still on C:
+black from the moment a level is chosen ("Ambush at Mos Eisley"), two runs of two, up to 94 seconds, the emulator at full
+speed. With build 19 the text "Chapter 1" comes. On B, with other presses, the text came. It stays off until the cause is
+repaired and both games have been played into a level.
+
 [parallel-factor5.patch](../../system/parallel-factor5.patch) sends the graphics lists of Rogue Squadron, Battle for Naboo and
 Indiana Jones to GLideN64, which reads them itself, when GLideN64 draws. Any other renderer keeps the interpreter.
 [parallel-pixels.patch](../../system/parallel-pixels.patch) goes on top: pictures go to the console's memory and back sixteen
