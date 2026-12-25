@@ -172,6 +172,7 @@ cores_prepare_source() {
             recipe_patch "$recipe/parallel-fog.patch" -p1 --fuzz=0
             if (( n64_factor5 )); then recipe_patch "$recipe/parallel-factor5.patch" -p1 --fuzz=0; fi
             recipe_patch "$recipe/parallel-pixels.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-return.patch" -p1 --fuzz=0
             rm -rf mupen64plus-video-angrylion mupen64plus-rsp-paraLLEl ;;
         mame2003_plus)
             recipe_patch "$recipe/mame-start.patch" -p1 --fuzz=0 ;;
