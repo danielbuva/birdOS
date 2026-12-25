@@ -138,7 +138,8 @@ takes over at the next border.
 All numbers are from the cycle model in QEMU, on the optimizer's test disc `BIRDTEST`, an
 original diagnostic with no game or BIOS code. Kept code was made from a run of the same
 kind of work, which is the best case. The patched core without kept code needs the same
-cycles as the optimizer's (within 0.05% on every kind).
+cycles as the optimizer's (within 0.05% on every kind). The table is from the patch as it
+is on main.
 
 | Kind of work | Translated code, million cycles | With kept code | Instructions | Whole program | Covered |
 | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -163,7 +164,8 @@ blocks.**
 | Proof of the eight files | 25 of 25 pieces proven: 17,696 claims settled by rewriting, 170 by the solver, 178 accesses to the game's memory |
 | Wrong on purpose (kind 1) | 300 changed pieces: 269 refused. The 31 accepted give the same result in the real core |
 | Random programs, kept code for every block | 24 of 24 the same: 1,001 pieces of 6,276 blocks, put in place 101,409 times and taken out 100,412 times, 4,938 times the code area was emptied |
-| The same, made to meet hardware registers | 24 of 24 the same: 773 pieces of 6,948 blocks, 131 accesses done the slow way |
+| The same, made to meet hardware registers | 24 of 24 the same on QEMU's Cortex-A53 and again, with the last build of the patch, on its default processor with the longer vector registers: 773 pieces of 6,948 blocks, 131 accesses done the slow way |
+| The same, with a saved position loaded back three times in the middle of a run | 8 of 8 the same: 240 pieces of 2,226 blocks, put in place 135,845 times, 28 accesses done the slow way |
 | A new process | The file is found again at other addresses. A changed program drops the piece with the change |
 | Does the processor do what the prover believes? | 1,804 of 1,804 different instructions in the eight kinds' blocks and kept code, four starts each, on QEMU's Cortex-A53. Three wrong beliefs put in on purpose are noticed |
 
@@ -176,7 +178,7 @@ kind of memory, a timer's interrupts and code that is written over while it runs
 | --- | --- | --- |
 | Code that changes itself | A block whose bytes changed is translated anew and its sums no longer fit: the piece stays out. A block in memory the core cannot watch is never part of a piece | Yes, in the random programs |
 | The code area is elsewhere, or fills in another order | A piece holds no address. It finds its blocks by the console's address and the two sums | Yes |
-| A saved position is loaded | The core empties the code area. Every piece goes out and comes back as its blocks are translated again | The emptying yes, a real load no |
+| A saved position is loaded | The core empties the code area. Every piece goes out and comes back as its blocks are translated again | Yes: a position loaded back three times in the middle of each of 8 random programs |
 | A saved position is written | Positions are written between time slices, where the homes are in memory. The state is the same byte for byte, apart from the core's own pointers | Yes, compared in every random program |
 | Another version or region of the game | Other bytes at an address give other sums: nothing fits, nothing is used | Yes, with a changed program |
 | Another version of the core, other core options | The quick translation differs, the sums do not fit. No version number is needed for safety | By construction |
