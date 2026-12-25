@@ -98,13 +98,33 @@ static void wb_blit(u32 *fb, const struct wb_skin *skin, int sheet, int sx, int 
     if (sx < 0 || sy < 0 || sx >= width || sy >= height) return;
     if (w > width - sx) w = width - sx;
     if (h > height - sy) h = height - sy;
-    for (int row = 0; row < h * 2; row++) {
-        int at = y + row;
+    int left = x < 0 ? -x : 0, right = x + w * 2 > WB_W ? WB_W - x : w * 2;
+    int first = y < 0 ? -y : 0, last = y + h * 2 > WB_H ? WB_H - y : h * 2;
+    if (left >= right) return;
+    /* The 2x nearest-neighbor image has identical pairs in both axes.
+     * Clip once and expand each source pixel into its visible pair. */
+    for (int row = first; row < last; ) {
         const u32 *line = from + (sy + row / 2) * width + sx;
-        if (at < 0 || at >= WB_H) continue;
-        for (int column = 0; column < w * 2; column++)
-            if (x + column >= 0 && x + column < WB_W)
-                fb[at * WB_W + x + column] = line[column / 2];
+        u32 *out = fb + (y + row) * WB_W + (x + left);
+        int rows = !(row & 1) && row + 1 < last ? 2 : 1;
+        int column = left;
+        if (rows == 2) {
+            u32 *next = out + WB_W;
+            if (column & 1) { u32 p = line[column / 2]; out[column - left] = next[column - left] = p; column++; }
+            for (; column + 1 < right; column += 2) {
+                u32 p = line[column / 2];
+                out[column - left] = out[column + 1 - left] = next[column - left] = next[column + 1 - left] = p;
+            }
+            if (column < right) out[column - left] = next[column - left] = line[column / 2];
+        } else {
+            if (column & 1) { out[column - left] = line[column / 2]; column++; }
+            for (; column + 1 < right; column += 2) {
+                u32 p = line[column / 2];
+                out[column - left] = out[column + 1 - left] = p;
+            }
+            if (column < right) out[column - left] = line[column / 2];
+        }
+        row += rows;
     }
 }
 
