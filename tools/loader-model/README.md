@@ -154,15 +154,17 @@ with half written images runs into them and stays dark until the card is in a re
 `python3 -B write-cuts.py` runs `write_area()` itself on a card of ten sectors. A cut leaves any part of what was written between two flushes, and from every card that comes
 out each file is written again: the same, another new one, or the way back. It goes on until no new card comes out, so there is no limit on the cuts. 2026-12-25, 4,700 writes:
 
+The writer of that day had two faults, both repaired since:
+
 | Found | Needs |
 | --- | --- |
 | **On the way back to a loader without a copy that lies across sector 512** (`fe50103b`), the copy's header stays while its images are written over. A cut there starts a mixture | One cut |
 | **The copy is half written, then the way back to a loader without one.** The script takes a copy with a header for a whole one and clears the front, which was the only whole one | Two cuts, with another file in between |
 
-With the repair of both, none of these cards starts a mixture, and none is dark unless `fe50103b` is the old file or the new one. It has only one place, so a moment
+Now a half copy has no header, and the way back begins with the card's own whole front at sector 512. In 2,800 writes none of these cards starts a mixture, and none is dark unless `fe50103b` is the old file or the new one. It has only one place, so a moment
 without any loader stays. U-Boot can be missing behind a first stage that starts, until the write is done.
 **Not covered:** a header sector that tears (`--torn` shows it), and the backup. A second try saves the card as the first one left it, so its newest backup may have
-a broken U-Boot behind a good first stage. The first backup is the way back.
+a broken U-Boot behind a good first stage. The first backup is the way back, and the writer names it.
 
 The second copy needs no new code: the ROM looks there by itself, today's first stage then reads its images 496 sectors further on
 (U-Boot's own code, and [the linked replay](../../kernel/uboot-fast/check/spl_session.py) runs it), and it costs no time at a start. It needs

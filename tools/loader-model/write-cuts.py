@@ -37,7 +37,7 @@ def sector(what):
     if name == "card":
         return f"nothing of ours {at}".encode().ljust(SECTOR, b".")
     kind = KINDS[name][at]
-    return ((b"jumpeGON.BT0" if kind == "head" else b"") + f"{name} {at} {kind} ".encode() + (b"bird-boot 1 " if kind == "boot" else b"")).ljust(SECTOR, b".")
+    return ((b"jumpeGON.BT0" if kind == "head" else b"") + f"{name} {at} {kind} ".encode() + (b"" if kind != "boot" else b"bird-boot 1 " if name == "A" else b"bird.start=1 ")).ljust(SECTOR, b".")
 
 
 def script(tree, folder):
