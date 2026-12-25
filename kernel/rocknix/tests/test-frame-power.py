@@ -28,11 +28,11 @@ CPU = "sys/devices/system/cpu/cpufreq/policy0/"
 OFFERED = "480000 720000 1008000 1104000 1200000 1320000 1416000"
 CORE_MW, MC_PER_MW, SWITCH_US, CHANGE_US = 350.0, 25.0, 900.0, 100.0
 
-# Time is the pretend handheld's own: it moves with the processor time the
-# working thread really uses between its calls into the system, stretched when
-# the clock is low, and jumps when every thread sleeps. What this computer
-# spends inside a call does not count, so a slow disk here is not a late frame. Heat follows the draw with a delay and is read in the real
-# sensor's steps of 0.081 degrees. A voltage is read at one instant: it sags
+# Time belongs to the pretend handheld: each spin spends a fixed number of
+# virtual cycles at the current step, and time jumps when every thread sleeps.
+# The real loop still compiles unmodified below, but its host CPU timing is not
+# a model of the handheld's cycle cost. A slow disk is not a late frame.
+# Heat follows the draw with a delay and is read in the real sensor's steps of 0.081 degrees. A voltage is read at one instant: it sags
 # only if the work was running just then.
 FAKE = r"""
 #define _GNU_SOURCE
@@ -49,7 +49,7 @@ FAKE = r"""
 #define TOP 1416000.0
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t moved = PTHREAD_COND_INITIALIZER;
-static long long virtual_ns, last_cpu, born, targets[8], busy_from, busy_to;
+static long long virtual_ns, born, targets[8], busy_from, busy_to;
 static int threads, sleeping, speed_fd = -1;
 static pid_t owner;
 static __thread int me = -1;
@@ -72,12 +72,6 @@ static void describe(void)
     chip.cable_ohm = env("FAKE_CABLE_OHM", 0.3); chip.game_at = env("FAKE_GAME_AT_S", 0); chip.set = 1;
 }
 static double noise(void) { seed ^= seed << 13; seed ^= seed >> 7; seed ^= seed << 17; return (double)(seed >> 11) / 9007199254740992.0; }
-static long long cpu_ns(void)
-{
-    struct timespec t;
-    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &t);
-    return t.tv_sec * 1000000000ll + t.tv_nsec;
-}
 static double power(int busy)
 {
     int low = khz < TOP;
@@ -93,28 +87,26 @@ static void advance(long long ns, int busy)
     if (sleeping)
         pthread_cond_broadcast(&moved);
 }
-/* With the lock. The first thread is the game: the processor time it used was
- * work at the step in force. The meters' thread is the instrument and free. */
+/* With the lock. The first thread is the game; the meters' thread is free. */
 static void enter(void)
 {
     if (owner != getpid()) {
         if (!owner) { describe(); virtual_ns = born = 1000000000; heat_mw = power(0); }
         owner = getpid();
-        last_cpu = cpu_ns();
     }
     if (me < 0)
         me = threads++;
-    if (me)
-        return;
-    long long now = cpu_ns();
-    advance((long long)((now - last_cpu) * TOP / khz), 1);
-    last_cpu = now;
 }
-/* Whatever this computer spent inside the call is not the program's work. */
-static void leave(void)
+/* A test-only substitute for the real arithmetic loop. Calibration and all
+ * window, clock, meter, restoration and verdict code still run unchanged.
+ * One nanosecond per loop turn at TOP is an arbitrary fixed model unit. */
+void fake_spin(long long loops)
 {
-    if (!me)
-        last_cpu = cpu_ns();
+    pthread_mutex_lock(&lock);
+    enter();
+    if (me != 0 || loops < 0) abort();
+    advance((long long)(loops * TOP / khz), 1);
+    pthread_mutex_unlock(&lock);
 }
 static void sleep_to(long long target)
 {
@@ -141,7 +133,6 @@ int fake_clock_gettime(clockid_t id, struct timespec *t)
     t->tv_sec = virtual_ns / 1000000000;
     t->tv_nsec = virtual_ns % 1000000000;
     pthread_mutex_unlock(&lock);
-    leave();
     return 0;
 }
 int fake_clock_nanosleep(clockid_t id, int flags, const struct timespec *t, struct timespec *left)
@@ -150,7 +141,6 @@ int fake_clock_nanosleep(clockid_t id, int flags, const struct timespec *t, stru
     enter();
     sleep_to(t->tv_sec * 1000000000ll + t->tv_nsec);
     pthread_mutex_unlock(&lock);
-    leave();
     return 0;
 }
 /* A step change: some work of its own, then the wait for voltage and clock. */
@@ -178,7 +168,6 @@ ssize_t fake_pwrite(int fd, const void *from, size_t size, off_t at)
         pthread_mutex_unlock(&lock);
     }
     ssize_t done = pwrite(fd, from, size, at);
-    leave();
     return done;
 }
 static void renew(const char *path, long long value)
@@ -229,7 +218,6 @@ int fake_open(const char *path, int flags, ...)
     int fd = openat(AT_FDCWD, path, flags, mode);
     if (fd >= 0 && (flags & O_ACCMODE) == O_WRONLY && strstr(path, "scaling_setspeed"))
         speed_fd = fd;
-    leave();
     return fd;
 }
 """
@@ -350,10 +338,32 @@ class Lab(unittest.TestCase):
         work = Path(cls.temp.name)
         (work / "fake.c").write_text(FAKE)
         subprocess.run([cc, "-c", "-O1", "-w", work / "fake.c", "-o", work / "fake.o"], check=True)
+        # Adapt only the known arithmetic loop, in a disposable test copy.
+        # Fail on source changes instead of silently replacing other code.
+        source = (ROOT / "tools/a53/frame-rest.c").read_text()
+        spin = """static void spin(long long loops)
+{
+    unsigned long long x = 88172645463325252ull;
+    for (long long i = 0; i < loops; i++) {
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+    }
+    sink = x;
+}"""
+        if source.count(spin) != 1:
+            raise AssertionError("frame-rest work loop changed; review the model")
+        model = """extern void fake_spin(long long loops);
+static void spin(long long loops)
+{
+    fake_spin(loops);
+    sink = (unsigned long long)loops;
+}"""
+        (work / "frame-rest-model.c").write_text(source.replace(spin, model, 1))
         subprocess.run([cc, "-c", "-O2", "-U_FORTIFY_SOURCE", "-Wall", "-Wextra", "-Werror",
                         "-Dopen=fake_open", "-Dpwrite=fake_pwrite", "-Dclock_gettime=fake_clock_gettime",
-                        "-Dclock_nanosleep=fake_clock_nanosleep",
-                        ROOT / "tools/a53/frame-rest.c", "-o", work / "rest.o"], check=True)
+                        "-Dclock_nanosleep=fake_clock_nanosleep", f"-I{ROOT / 'tools/a53'}",
+                        work / "frame-rest-model.c", "-o", work / "rest.o"], check=True)
         subprocess.run([cc, work / "fake.o", work / "rest.o", "-pthread", "-lm", "-o", work / "frame-rest"], check=True)
         # And as it is built for a unit: every warning an error, nothing renamed.
         subprocess.run([cc, "-O2", "-pthread", "-Wall", "-Wextra", "-Werror", ROOT / "tools/a53/frame-rest.c",
