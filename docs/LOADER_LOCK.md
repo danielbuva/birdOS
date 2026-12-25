@@ -31,7 +31,7 @@ or runs on a unit.** `43ded73e` itself has not been written to one either.
 
 F2 to F4 are separate items, so each can fall out alone. The RAM code stays byte for byte the source it is, and its register trace must not change.
 With F2, F4 and F5 the first stage is 33.3 instead of 40.9 KB, so the ROM reads 14 sectors less: 1.2 ms (E). With F3 too it is 27.8 KB: 25 sectors less, 2.2 ms (E),
-and three read commands less, 0.7 ms (E). The memory set-up's writes and waits are the same
+and three read commands less, 0.7 ms (E). F7 and F8 take two sectors of it back. The memory set-up's writes and waits are the same
 ones in all fourteen emulated cases (seven memory shapes, both supplies), and the card replays pass. In no loader file.
 Also in the final file: the [fallback for a build that hangs](LOADER_SAFETY.md). That page also answers the second copy of the loader.
 
@@ -236,16 +236,16 @@ In this order. "Done" needs a result behind it, not a plan. 2026-12-25:
 | 2 | Split and fallback read by the safety thread and the supervisor, then on `main` | Yes from both for `c2d2fb9dc`. The change after it needs their yes too | Safety thread, supervisor |
 | 3 | F2, F4, F5: every card replay passes, memory set-up writes the same | Done with the cloud's compiler | Boot audit thread |
 | 4 | F3 and F8, or left out | **Written, all linked replays pass** | Boot audit thread |
-| 5 | F6 and F7, off, or left out: an ordinary start is unchanged | **Written, all linked replays pass** for F7 and the call's own test for F6. Both together in one file: open | Boot audit thread |
+| 5 | F6 and F7, off, or left out: an ordinary start is unchanged | **Written, off.** F2 to F8 together in one first stage pass every linked replay with the cloud's compiler, 28.8 KB | Boot audit thread |
 | 6 | One final file from the pinned compiler, all replays and emulated starts again with exactly that file and a signed build | Open | Boot thread builds, boot audit thread checks |
 | 7 | [Every path of that file mapped again](LOADER_PATHS.md), and the model compared with it | Open. Done for `43ded73e` | Boot audit thread, models thread |
-| 8 | The boot ROM takes the shorter first stage ([brom.py](../kernel/uboot-fast/check/brom.py)) | Open, needs the ROM dump on the Mac | Boot thread |
+| 8 | The boot ROM takes the shorter first stage ([brom.py](../kernel/uboot-fast/check/brom.py)) | In the replay with a cut stand-in: it takes the length, checks the checksum, enters at the same place, and tries sector 512 if the first copy is bad. 7,680 bytes less are 1.30 ms less on the bus. **Owed with the exact file** | Boot thread |
 | 9 | Updater: `START` in its file lists, `trial.conf` before `extlinux.conf`, a `START` for a newer locked part refused. Linux: watchdog kept through a new build's try | Open | Updater and safety threads |
-| 10 | A build for this loader carries `START` and `bird.unfinished=1` | Open, `START` is in no build | Boot thread |
+| 10 | A build for this loader carries `START`, and `bird.unfinished=1` and `bird.start=1` in both signed selectors | Open, `START` is in no build | Boot thread |
 | 10b | Any file in **one** part from this source is a new file too: its own emulated starts and trial on A. `43ded73e` stays as it is | Rule | Boot thread |
 | **On A** | | | |
 | 11 | The [card-cut trial](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives) | **Done** 2026-12-25: 3 of 3, back by itself after about 23 s each time | - |
-| 12 | The new bird-boot with `START` from memory: ten starts, then a missing, a damaged and a hanging `START`, and a build that hangs on its one try | Open | Boot thread |
+| 12 | The new bird-boot with `START` from memory: ten starts, then a missing, a damaged and a hanging `START`, and a build that hangs on its one try | A first round with an earlier version runs. **Again with the last version,** and a damaged `START` with a spare build | Boot thread |
 | 13 | The file written: 20 starts and 5 from off, read back, times noted. Power off and restart. A start with 1, 2 and 3 unfinished before it | Open | Boot thread, dani for "from off" |
 | 14 | An ordinary update and going back, over the new loader | Open | Updater thread |
 | **On B, then C** | | | |
