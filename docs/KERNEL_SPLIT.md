@@ -20,11 +20,12 @@ It needs `bird-boot` in the loader and the [late archive](../tools/system/late-a
 What differs from the design further down:
 
 - **The late code rides at the end of the archive's file**, from a page's start on. So no loader changes and U-Boot starts the same two files. A table in the front has each block's place, size and sum.
-- **Three drivers register only when all late code is there and checked**: the card's, the watchdog's, and the step that turns unused clocks off. So a restart for bad data can
-  only come while nothing is mounted, the loader's watchdog still runs, and nobody takes the card from the loader's read.
+- **Three drivers register only when all late code is there and checked**, but not yet unpacked: the card's, the watchdog's, and the step that turns unused clocks off. So a restart for bad data can
+  only come while nothing is mounted, the loader's watchdog still runs, and nobody takes the card from the loader's read. The sums are over the packed bytes. That they unpack to the
+  right code is tested when split.py makes the files.
 - **A piece counts when the controller has finished the one after it.** The last one counts when controller and card say so.
 - **The thread unpacks and checks a block in memory of its own, with interrupts on.** Only the copy into place, the cache work and the page entries have them off, well under
-  a millisecond (E). It stays off core 0, where the devices' interrupts go. A core that runs into missing code still does the whole block itself. Until 2026-12-25 the thread
+  a millisecond (E). Since 2026-12-25 it runs only when a core has nothing else to do. It stays off core 0, where the devices' interrupts go. A core that runs into missing code still does the whole block itself. Until 2026-12-25 the thread
   had interrupts off for the whole block, and [A showed the price](#on-a).
 - The restart stops the card, sets the watchdog to half a second and only then prints why. All of it goes around Linux's drivers.
 
@@ -94,8 +95,13 @@ to the menu with today's halves (M), 81 from the jump to the menu, 208 from ther
   together are 0.40 MB larger than whole ones, 17 ms.
 - Weakest numbers: the 10 and the 50, which rest on build 18's programs and an older kernel, and that nobody has read a card across the jump on a unit yet.
 
-**Next:** find the 10 ms. The thread that unpacks has the same priority as the start's own work, and the card's driver waits for code it doesn't need, only to be sure that it is right.
-So a trial kernel whose thread gives way to everything, and whose drivers wait for checked bytes instead of unpacked code. Then the late archive's card-cut trial, and a loader file.
+**Against the 10 and the 50, 2026-12-25, not yet on A:** the thread that unpacks had the same priority as the start's own work, and the card's driver waited for code it doesn't need, only to be sure
+that it is right. Now the thread gives way to everything, and the drivers wait for checked bytes. The price: code that is needed before its turn is unpacked by whoever needs it, about 2 ms
+each time. All 18 emulated cases pass, and a complete start with nothing missed.
+
+**Next:** that kernel's rehearsal on A. Then the late archive's card-cut trial, and a loader file.
+
+**The later cut of the halves on A (M, 2026-12-25):** both cores done 3.1 to 3.3 ms after the last byte instead of 4.9 to 5.2, five runs of 200 rounds each, 0 wrong. The table counts on 2.5.
 
 **What it takes:** `held_core=1` beside `kernel_split=1`, and `split.py --halves`. Late blocks stay in zstd, which Linux unpacks itself. bird-boot is unchanged.
 All 18 emulated cases pass in this form, with late, short and damaged late code, and so does a complete start with build 18's card.
