@@ -16,7 +16,7 @@ import sys
 import tempfile
 
 RESTART = "1b540370fce84d45cf0606d3cef8dc777dfd5851b1beed0cd9f6affcf8a2a79f"
-PROGRAM = "45a15927c4505b91a05359686fcb663e2b49c844a0efe669964b1d1664747b87"
+PROGRAM = "9b847da47aaabc689826be66ba4960049736568f09cea9e901100a84c769827e"
 HOLE, END = 0x8680, 0x8800          # the vectors begin at END
 SITE = 0x7174                       # std_svc_smc_handler: not PSCI
 BEFORE = 0x529fe021                 # mov w1, #0xff01

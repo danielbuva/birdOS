@@ -20,6 +20,7 @@ HERE = Path(__file__).resolve().parent
 PATCHES = HERE.parent / "jump/patches"
 PATCH = runpy.run_path(str(PATCHES / "program-bl31.py"))
 HANDLER, PLACE = 0x40007134, 0x0e000000
+LOSES = 0x0a000000         # empty virtio slots: they take a write and forget it
 CALL, UNKNOWN, REFUSED = 0xc4004257, 2 ** 64 - 1, 2 ** 64 - 2
 FLASH_BL31, FLASH_PROGRAM = 0x100000, 0x200000
 
@@ -98,6 +99,7 @@ def check(reference):
     here = PATCH["program"](reference, f"-DPLACE={PLACE:#x}")
     differs = [i for i in range(0, len(image), 4) if image[i:i + 4] != here[i:i + 4]]
     assert len(differs) == 2, differs
+    forgets = PATCH["program"](reference, f"-DPLACE={LOSES:#x}")
     with tempfile.TemporaryDirectory() as tmp:
         tmp = Path(tmp)
         good = package(assemble(tmp, "handed", SOURCE, PLACE + 16))
@@ -127,7 +129,10 @@ def check(reference):
             "a PSCI call, before PSCI is set up": (0x84000000, 0, good, UNKNOWN),
         }
         for name, (call, address, program, want) in cases.items():
-            for blob, answer in ((here, want), (reference, want if call != CALL else UNKNOWN)):
+            tries = [(here, want), (reference, want if call != CALL else UNKNOWN)]
+            if name == "runs":
+                tries.append((forgets, REFUSED))        # good in RAM, but the copy isn't
+            for blob, answer in tries:
                 probe = assemble(tmp, "probe", (HERE / "bl31-program.S").read_text(), 0,
                                  f"-DFID={call:#x}", f"-DADDRESS={address:#x}", f"-DWHERE={address if address >= 0x40000000 and not address & 63 else at:#x}",
                                  f"-DWANT={answer:#x}", f"-DHANDLER={HANDLER:#x}",
@@ -136,7 +141,7 @@ def check(reference):
                 result = subprocess.run(["qemu-system-aarch64", "-machine", "virt,secure=on,gic-version=3", "-cpu", "cortex-a53", "-nodefaults",
                                          "-nographic", "-nic", "none", "-semihosting-config", "enable=on,target=native", "-bios", tmp / "flash"],
                                         timeout=20, stdin=subprocess.DEVNULL)
-                assert result.returncode == 0, (name, "with the program" if blob is here else "without")
+                assert result.returncode == 0, (name, "with the program" if blob is here else "without" if blob is reference else "a copy that is wrong")
     print(f"PASS BL31 with a program handed over: {len(cases)} calls, each also without the change. Same length, one branch and "
           f"{len(changed) - 1} words in a hole.")
     return image

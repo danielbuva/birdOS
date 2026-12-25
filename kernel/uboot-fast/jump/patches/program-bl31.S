@@ -8,9 +8,12 @@
  *   x0 comes back: the program's answer, -2 if it was refused, -1 from a loader
  *   without this. x1 = 0 only asks.
  *
+ * Every sleep hands it over anew, so nothing needs to be locked after a first one.
+ * PSCI doesn't know of it: Linux never lists "deep" because of this loader.
+ *
  * The program: whole 16 bytes, 48 to 24576 of them, at a multiple of 64 above
  * BL31's 256 KiB. "BSP1", the number of bytes, 8 bytes of its own, code from
- * byte 16, and at the end the CRC-32 of all before it.
+ * byte 16, and at the end the CRC-32 of all before it, taken over the copy that will run.
  *
  * The caller runs on the only core that is on, and has written the program back
  * to RAM. Entered with interrupts and SError masked, translation and data cache
@@ -74,7 +77,8 @@ bird_program:
 2:	ldr	w9, [x1], #4
 	subs	w10, w10, #4
 	b.eq	3f
-	str	w9, [x12], #4
+	str	w9, [x12]
+	ldr	w9, [x12], #4		/* the sum is over the copy */
 	crc32w	w13, w13, w9
 	b	2b
 3:	mvn	w13, w13

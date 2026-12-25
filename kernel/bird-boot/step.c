@@ -66,13 +66,15 @@ struct step step_read(u32 unfinished, int read, bool alone)
  * Never because of an unfinished start alone: a person who switches off says
  * nothing about the build. Only if that START is proven bad, before U-Boot. Or
  * if all tries are used up, before the last one: it can't be read, or U-Boot
- * can't start its kernel. From LAST on a START that is proven bad leads to
- * U-Boot: the spare had its turn, or U-Boot did.
+ * can't start its kernel. At LAST too a START that is proven bad leads to
+ * the spare: its last start may have been switched off, and U-Boot makes a SPARED
+ * a LAST. That can't loop, as U-Boot runs without its watchdog and then stops
+ * with the light. Only a person's next start comes back here.
  */
 bool step_spare(u32 unfinished, int read, bool alone, bool due)
 {
 	if (read == ODD)
-		return due && unfinished < LAST;
+		return due && unfinished < SPARED;
 	return due && unfinished == LAST && (read == BROKEN || alone);
 }
 

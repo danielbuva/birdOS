@@ -214,12 +214,13 @@ def two_parts(start, damaged, lz4, update):
          {'trial': ARMED, 'after': FAILED}, ours, 1),
         ('a new build on trial, and START hangs', {**update, 'second': other,
                                                    'new/START': hangs}, {'trial': ARMED, 'after': FAILED}, ours, 1),
-        # Only a START that is proven bad leads to the spare, and only once.
+        # Only a START that is proven bad leads to the spare, and only once until somebody switches on again.
         ('START is damaged, with a spare', {'START': spoiled(len(start) // 2), **spared}, {'count': 0x42534604, 'new': True}, ours, 0),
         ('no START after two unfinished starts, with a spare', {'START': None, **spared}, {'unfinished': 2, 'count': 0x42534604, 'new': True}, ours, 0),
         ('a build from before the split, with a spare', {'selector': SELECTOR.replace('bird.start=1 ', '').encode(), 'START': None, **spared}, {}, theirs, 0),
         ('no selector names a kernel, with a spare', {'selector': None, **spared}, {'count': 0x42534604, 'new': True}, ours, 0),
-        ('START never arrives after three, with a spare', spared, {'lost': 'START', 'unfinished': 3, 'count': 0x42534604, 'new': True}, ours, 0),
+        ('no START after three, with a spare', {'START': None, **spared}, {'unfinished': 3, 'count': 0x42534604, 'new': True}, ours, 0),
+        ("START can't be read after three, with a spare", spared, {'dead': 'START', 'unfinished': 3, 'count': 0x42534604, 'new': True}, ours, 0),
         ('START is damaged, and the spare has had its turn', {'START': None, **spared}, {'unfinished': 4}, theirs, 0),
         ('START is damaged, and the spare hangs', {'START': None, **spared, 'new/START': hangs}, {}, theirs, 1),
         ('START is damaged, and the spare too', {'START': None, **spared, 'new/START': spoiled(17)}, {}, theirs, 0),
@@ -293,7 +294,7 @@ def late_code(linked, late, work):
     )
 
 
-def boot(qemu, work, image, unfinished, fault, lost, deaf, patience, lab=None, on=False, stage='stage'):
+def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=None, on=False, stage='stage'):
     out, trace = work / 'console', work / 'panel'
     out.unlink(missing_ok=True)
     trace.write_text('')
@@ -306,7 +307,7 @@ def boot(qemu, work, image, unfinished, fault, lost, deaf, patience, lab=None, o
         stdin=subprocess.DEVNULL, stderr=open(work / 'card-state', 'w'), env={
             **os.environ, 'H700_CARD_STATE': '1', 'H700_PANEL': str(trace), 'H700_CARD_SLOW': '10',
             'H700_UNFINISHED': str(unfinished), 'H700_CARD_FAULT': str(fault),
-            'H700_CARD_LOST': str(lost), **({'H700_PANEL_DEAF': '1'} if deaf else {})})
+            'H700_CARD_LOST': str(lost), 'H700_CARD_DEAD': str(dead), **({'H700_PANEL_DEAF': '1'} if deaf else {})})
     try:
         end, text = time.monotonic() + patience, ''
         while time.monotonic() < end and guest.poll() is None and (on or '\nEND' not in text):
@@ -488,13 +489,14 @@ def main():
                 image_file, start, pieces = card(work, files, options.get('scattered'))
             fault = start[options['fault']] + options.get('at', len(files[options['fault']]) // 2) // 512 if options.get('fault') else 0
             lost = start[options['lost']] if options.get('lost') else 0
+            dead = start[options['dead']] if options.get('dead') else 0
             if options.get('lab'):
                 trial(work, image_file, files, options['lab'], 'stress' if options.get('stress') else 'lab')
             stage = 'stage'
             if options.get('trial'):
                 stage = 'stage-trial'
                 build_stage(stage, f'-DTRIAL={options["trial"]:#x}')
-            text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, lost,
+            text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, lost, dead,
                               options.get('deaf'), 90 if who else 100, options.get('lab'), options.get('on'), stage)
             found = {key: bytes.fromhex(re.search(f'^{key}=(.*)$', text, re.M)[1]) if '\nEND' in text else b''
                      for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count', 'trial', 'supply', 'held', 'cores', 'rounds', 'args')}

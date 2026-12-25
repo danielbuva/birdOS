@@ -87,8 +87,8 @@ class BirdBoot(unittest.TestCase):
             what, count, said, alone = asked.split()
             count, said, alone = int(count), int(said), alone == '1'
             got = tuple(map(int, answer.split()))        # what next, and the count to write or -1
-            if what == 'spare' and (said == odd and count < 3 or count == 3 and (said == broken or said == ok and alone)):
-                want = (start, 4)       # the spare build, and never a second time
+            if what == 'spare' and (said == odd and count < 4 or count == 3 and (said == broken or said == ok and alone)):
+                want = (start, 4)       # the spare build, and never a second time in one chain
             elif what == 'back-spare':
                 want = (uboot, -1) if said == odd else (restart, -1)
             elif what == 'begin':

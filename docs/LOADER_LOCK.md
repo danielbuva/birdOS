@@ -25,7 +25,7 @@ or runs on a unit.** `43ded73e` itself has not been written to one either.
 | F3 | **Two reads for BL31 and bird-boot, from fixed places,** instead of five reads through a general image format. Our packer writes the places into the first stage. **Written as `spl:fixed-places`,** with two reads: one for both would need a new kind of descriptor list for 0.2 ms | 1 ms for four commands, 0.8 for 4.5 KB less in the ROM's read (E) | Medium: a new way to load, where a fault means a dark unit | The linked replays with each piece missing, late or damaged. If it isn't clean, F3 stays out and the rest goes ahead |
 | F4 | **No error texts for the serial pads** in the first stage. **Written as `spl:silent`**: driver, texts and their timers are left out of the build, the pads' clock and pins stay set | 0.9 ms (E), 5.4 KB (R) | Low. The notes in on-chip memory stay. Nobody has pads soldered | Same replays, same register trace for RAM |
 | F5 | **The 16 s watchdog from the first instruction on,** at every start and not only when the card's session is kept. Not in a USB recovery start, and at most three times in a row, or a broken card would restart for ever. It counts a failed memory set-up too, which today restarts twice a second without end | 0. For safety: today a hang in the first stage **or in BL31** stays dark | Low | **Written as [`spl:stage-watchdog`](../kernel/uboot-fast/README.md), replayed, in no loader file.** [Loader model](../tools/loader-model/README.md) and the replays |
-| F6 | **BL31 runs a sleep program that the system hands over.** The loader holds none, so both kinds of deep sleep, or neither, come with a build. **Written as [`program-bl31`](#the-hook-in-bl31)** | 0: 280 bytes in a hole that BL31 already has, and one branch. Nothing moves (R) | Low: no start and no power off comes past it | BL31's own handler on an emulated A53 with 25 calls, each with and without it. Power off and restart on A |
+| F6 | **BL31 runs a sleep program that the system hands over.** The loader holds none, so both kinds of deep sleep, or neither, come with a build. **Written as [`program-bl31`](#the-hook-in-bl31)** | 0: 288 bytes in a hole that BL31 already has, and one branch. Nothing moves (R) | Low: no start and no power off comes past it | BL31's own handler on an emulated A53 with 25 calls, each with and without it. Power off and restart on A |
 | F7 | **[An opening](#an-opening-for-the-deeper-kind) for the deeper sleep's wake. Written as `spl:opening`** | costs 872 bytes, 0.15 ms (E) | Low while nothing sets the word | All replays pass, and 39 with the word unset, set, and set with a bad program: RAM set-up is the same, write for write |
 | F8 | **Images that can't be read twice are read from the loader's second copy.** Found by the [map of the failures](LOADER_PATHS.md). **Written as `spl:second-copy`.** Without a second copy, or with another version in it, the first stage stops as today. The checksum is asked for on that path alone | 0. For safety: without it the second copy helps only if the first stage itself is damaged | Low: runs only where today's start stops | Replays with each image unreadable in one copy and in both |
 
@@ -83,8 +83,9 @@ The one thing that is frozen between the two. Agreed on 2026-12-25 with the thre
     is never taken for a broken one. No selector that names a kernel at all counts like the word.
   - With it two things lead there. The selected `START` is proven bad (missing, damaged, refused). Or three tries are used up, because `START` can't be read or U-Boot can't start the build.
     Never an unfinished start alone, because switching off says nothing about the build.
-  - It comes before U-Boot, or before the light where U-Boot is no way out. Its start writes the count 4, read back. After that a bad `START` leads to U-Boot and never to the spare again.
-    U-Boot makes the 4 a 3, which says the same.
+  - It comes before U-Boot, or before the light where U-Boot is no way out. Its start writes the count 4, read back. After that a bad `START` leads to U-Boot, and nothing comes back to the spare by itself.
+    U-Boot makes the 4 a 3 and, if it can't start the build, stops with the light. **A person's next switch-on may take the spare again,** because the last one may just have been switched off
+    too early ([model](../tools/loader-model/README.md): without that a good spare was lost). With a spare that hangs, each switch-on ends at U-Boot or at the light, never in a loop.
   - Missing, empty, damaged, without a `START` of its own, or a word that doesn't take the 4: as if there were none, without a restart.
   - Not in a new build's try, not for a selector that a person changed, and not if the clock chip keeps no count.
   - **For whoever writes it later:** only a build that reached its menu and cleared the count, with `bird.unfinished=1` in its line. Delete it, synced, before that build is deleted.
@@ -158,7 +159,16 @@ remaining code misses its page there, the price is 4 KB, 0.17 ms.
 ### The hook in BL31
 
 [`program-bl31`](../kernel/uboot-fast/jump/patches/program-bl31.S), off, in no loader. A new call to BL31 (`0xc4004257`, with the program's address) checks the program's head, length and CRC-32,
-switches translation and the data cache off, copies it to on-chip memory and runs it there. When it returns, everything is as before and Linux gets its answer. A wrong or damaged program is refused.
+switches translation and the data cache off, copies it to on-chip memory, takes the checksum over that copy and runs it there. When it returns, everything is as before and Linux gets its answer. A wrong or damaged program is refused.
+
+The supervisor's rules for it (2026-12-25), and how each is met:
+
+1. **BL31 never says by itself that it can sleep.** It is no part of PSCI, so Linux lists no `deep` because of this loader, and builds 17 to 20 can't try it. Only a kernel with a driver of its own makes the call.
+2. **The copy that runs is the one checked:** mark with version, length from 48 to 24,576 bytes, checksum. The entry is always byte 16. It always runs at 0x20000. Linux does name the address it is read from, any 64 bytes above BL31's own 256 KiB.
+   A fixed one would take that memory from every build for good, and the copy is checked anyway.
+3. **A refusal is an answer to the call,** before anything went to sleep. Handing over and sleeping are one call, so there is no later point where BL31 finds a bad program and can't return, and nothing left over from an earlier hand-over.
+4. **BL31 knows no RAM type and no power chip.** All that is in the program.
+5. **Power off and restart run the same instructions as today:** PSCI calls branch away before the one changed instruction. Owed: the map of the final file, and both on A.
 
 - **Why not the [older design](DEEP_SLEEP.md) with the program inside BL31:** it adds 24 KB to every start, fits one RAM type, and a fault in it would be locked.
 - **What it leaves to a build:** the program itself (today's stub needs a small frame around it), a small Linux driver that switches the other cores off and makes the call, and for the deeper kind keeping
@@ -197,7 +207,7 @@ the RAM controller up without erasing RAM, and jumps back into BL31.
 - **The wake program checks that RAM is whole and that the card is the same with the same contents.** Linux remembers the old folders, so a card changed on a computer meanwhile could damage saves.
   Any difference is an ordinary start. The planned kind has the same question.
 
-**Decided (dani, 2026-12-25): both kinds, off until each is proven, and a person can choose.** F6 and the opening go into the final loader as two items, 0.15 ms together (E). Either falls out alone if its
+**Decided (dani, 2026-12-25): both kinds, off until each is proven, and a person can choose.** F6 and the opening go into the final loader as two items: F6 costs no time, the opening 0.15 ms (E). Either falls out alone if its
 checks fail. No wake program now, and no trial of either kind without dani's yes to exactly that file.
 
 **The opening's two words** in the clock chip: `0x07000104` says wake (shared with F5's count, below), `0x07000108` is the program's sector. Length and checksum are in the program's own head. Nobody but birdOS's loader uses them: not the ROM, the
@@ -232,7 +242,7 @@ In this order. "Done" needs a result behind it, not a plan. 2026-12-25:
 | # | Condition | State | Owed by |
 | --- | --- | --- | --- |
 | **On a computer** | | | |
-| 1 | The split and the fallback agree with the [model](../tools/loader-model/README.md), and pass every emulated start | Done for `c2d2fb9dc`: 450,500 runs of `lock.c`, `step.c` and `choice.c` on a PC, none ends elsewhere, and every emulated start. **Open again** for the supervisor's points 1 to 3, now written: one spare build, no loop with a faulty clock chip, a restart after a failed try | Models thread, boot audit thread |
+| 1 | The split and the fallback agree with the [model](../tools/loader-model/README.md), and pass every emulated start | Done for `c2d2fb9dc`: 450,500 runs of `lock.c`, `step.c` and `choice.c` on a PC, none ends elsewhere, and every emulated start. The later rules (one spare build, no loop with a faulty clock chip, a restart after a failed try): 11.9 million runs agree with them in the model, on a PC. **Open:** their emulated starts | Models thread, boot audit thread |
 | 2 | Split and fallback read by the safety thread and the supervisor, then on `main` | Yes from both for `c2d2fb9dc`. The change after it needs their yes too | Safety thread, supervisor |
 | 3 | F2, F4, F5: every card replay passes, memory set-up writes the same | Done with the cloud's compiler | Boot audit thread |
 | 4 | F3 and F8, or left out | **Written, all linked replays pass** | Boot audit thread |
