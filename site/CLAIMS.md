@@ -43,7 +43,7 @@ The list `COMING` in `menu.js` does the same for the menu on the page.
 | Free space for updates, "roughly 1 GB" and the figure in What's in it | Not measured. The updater's rule: the update file with every extra, and two copies of what the card has, from estimated sizes |
 | L2 + R2 goes back while the previous version is kept | Worked on A. With a menu that hangs, host-tested |
 | Plain blue screen: the console is a card reader over USB | Card mode worked on A. On no other computer than ours |
-| "BIRDOS COULD NOT OPEN ITS FILES" | The text of `launcher/bird-card-keys.c`. If it changes, change `#q-files` |
+| "THE SYSTEM COULD NOT OPEN ITS FILES", or "BIRDOS ..." up to build 20 | The text of `launcher/bird-card-keys.c`. If it changes, change `#q-files` |
 | A build begins with Minimal | It has none of the extras, so nothing untried among them. Its systems still hold untried ones. `BEST` in `build.js` |
 | Systems that are not supported, by name | `NOT_PLAYED` in `app.js`. Take a name out when birdOS plays it |
 
