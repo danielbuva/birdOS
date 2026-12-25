@@ -415,3 +415,4 @@ mmc_pwrseq_unregister
 mmc_pwrseq_simple_remove
 mmc_pwrseq_emmc_remove
 of_reserved_mem_device_release
+woken_wake_function

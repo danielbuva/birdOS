@@ -75,31 +75,44 @@ Three of the five missed one function each, `sun8i_irq_thread` twice and `of_res
 so most of the 10 ms has another cause. **In two halves through bird-boot,** the first two starts: four cores, all 35 blocks, menu 97 and 100. So core 1 and
 missing code get on together on real caches. Everything on the six early pages is in front now, not only the first function of each (18 KB, 0.3 ms).
 
+**The rehearsal whose unpacking gives way, 2026-12-25 (M, medians of five each):** menu 90 (89 to 93) against 92 (91 to 101), so the split costs Linux nothing there any more. In the two
+starts that found the card in time, storage came at 346 and 349 against 310 and applications at 450 and 460 against 420. In two halves through bird-boot, one start: 91, 345, 460. That is the
+card's driver, which waits 40 ms for the last byte. Two starts missed `woken_wake_function` for 1.6 ms; it is in front now.
+
+### The card came too late for the shell
+
+In the other three of those five starts the shell had given up on the card. `bird-wait-tf1` in the early archive waited 50 ms for it, and here the shell comes sooner and the card 40 ms later.
+`check_disks` then went on with `LABEL=BIRD`: a full check of BIRD, after half a second of sleep if the card still wasn't there. Storage came at 469, 972 and 976 ms. Nothing was read wrong,
+and the seal of the quick check was never asked. The logs of A show it: these three lack "Checking disk(s): /dev/mmcblk0p1".
+
+**It isn't the split's alone:** whatever brings Linux to the shell sooner, or the card later, runs into the same limit. The helper with a limit of 500 ms waits for the supervisor's review.
+In the emulator, with the split kernel's card held back 0.9 s, the old helper takes the general path at both starts, the new one takes the quick path and skips the check at the second.
+
 ### Against the two-half kernel
 
 From bird-boot's first instruction, ms, for the build after 20: Linux's own start 13 ms shorter ([four cuts](LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a), M), three fewer card reads,
 the faster decoder, and both cores done 2.5 ms after the last byte. File sizes are G (cloud, GCC 14.2), read at 23.45 MB/s. All times are E, built from A's: 332 from the first instruction
-to the menu with today's halves (M), 81 from the jump to the menu, 208 from there to applications, and what the rehearsal lost by Linux's clock, 10 at the menu and 50 at applications.
+to the menu with today's halves (M), 81 from the jump to the menu, 208 from there to applications, and what the rehearsal lost by Linux's clock, nothing at the menu and 40 at applications.
 
 | Kernel, always two halves | Read before Linux | Jump | **Menu** | Applications | Needs the card-cut trial |
 | --- | ---: | ---: | ---: | ---: | --- |
 | Main today | 4.72 MB and the archive | 240 | 319 | 527 | no |
 | With `nameless`, `unused_calls_off`, `only_a53` | 3.90 MB and the archive | 205 | 284 | 492 | no |
 | The same and the late archive | 3.90 MB | 171 | 252 | 460 | yes |
-| **The same and the split** | 2.58 MB | 114 | **205** | 453 | yes |
+| **The same and the split** | 2.58 MB | 114 | **195** | 443 | yes |
 
-- **The split still wins the menu, by about 47 ms. Applications come out level,** 7 ms sooner by this sum, which is less than its error.
+- **The split still wins the menu, by about 57 ms. Applications come out level or a little sooner,** 17 ms by this sum. A shows their time in steps of 10.
 - **The smaller kernel helps the split too.** Its front falls from 3.60 to 2.58 MB, because the names and what newer processors need lie mostly there. So it saves 57 ms of reading
   before the jump, where it saved 48. All that comes after the jump falls from 2.83 to 2.57 MB.
 - **What applications pay:** the card's driver would begin about 86 ms after the jump, but the last byte comes at 110, and then the last blocks are unpacked and checked. Both files
   together are 0.40 MB larger than whole ones, 17 ms.
-- Weakest numbers: the 10 and the 50, which rest on build 18's programs and an older kernel, and that nobody has read a card across the jump on a unit yet.
+- Weakest numbers: the 0 and the 40, which rest on build 18's programs and an older kernel, and that nobody has read a card across the jump on a unit yet.
 
-**Against the 10 and the 50, 2026-12-25, not yet on A:** the thread that unpacks had the same priority as the start's own work, and the card's driver waited for code it doesn't need, only to be sure
+**What took the 10 at the menu away, 2026-12-25:** the thread that unpacks had the same priority as the start's own work, and the card's driver waited for code it doesn't need, only to be sure
 that it is right. Now the thread gives way to everything, and the drivers wait for checked bytes. The price: code that is needed before its turn is unpacked by whoever needs it, about 2 ms
 each time. All 18 emulated cases pass, and a complete start with nothing missed.
 
-**Next:** that kernel's rehearsal on A. Then the late archive's card-cut trial, and a loader file.
+**Next:** the helper that waits longer for the card, in the archive of any further trial. Then the late archive's card-cut trial, and a loader file.
 
 **The later cut of the halves on A (M, 2026-12-25):** both cores done 3.1 to 3.3 ms after the last byte instead of 4.9 to 5.2, five runs of 200 rounds each, 0 wrong. The table counts on 2.5.
 

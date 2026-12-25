@@ -67,7 +67,7 @@ Times are guesses.
    [boot roadmap](BOOT_STAGES.md#next-boot-work)**, with PaperPlane filmed the same way.
 
 **Beside A, first starts from memory, nothing installed** (each comes back to the installed build with the power button if it hangs)
-- The split's next rehearsal, whose thread gives way to the start's own work ([why](KERNEL_SPLIT.md#against-the-two-half-kernel)), five against five, then in two halves through bird-boot.
+- The split's rehearsal once more, with an archive whose helper waits 500 ms for the card ([why](KERNEL_SPLIT.md#the-card-came-too-late-for-the-shell)): every start has to say "Checking disk(s): /dev/mmcblk0p1".
 
 **With headphones, a USB headset and a Bluetooth headset, about 10 minutes**
 7. Plug in and pull out during play: the sound moves each time and never jumps in
