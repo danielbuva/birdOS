@@ -210,6 +210,13 @@ progress { width: 100%; accent-color: var(--act); }
 .included-more summary { width: fit-content; min-height: 2.75rem; margin: .75rem auto .25rem; padding: .625rem 1rem; font-weight: 600; text-decoration: underline; }
 .included-more summary span:last-of-type, .included-more[open] summary span:first-of-type { display: none; }
 .included-more[open] summary span:last-of-type { display: inline; }
+.files { margin: 0 0 1rem; padding: 0; list-style: none; }
+.files li { display: flex; align-items: center; gap: .75rem; min-height: 3.25rem; }
+.files li > span { flex: 1; min-width: 0; line-height: 1.3; overflow-wrap: anywhere; }
+.files b, .files li > span small { display: block; }
+.files small { color: var(--soft); }
+.files button { flex: none; width: 2.75rem; height: 2.75rem; border: 0; border-radius: 50%; background: var(--paper); font-size: 1.25rem; cursor: pointer; }
+.how { margin: -.75rem 0 0; padding: 0 .25rem; text-align: left; }
 .quiet-fold > summary { display: inline-block; padding: .75rem; text-decoration: underline; text-underline-offset: .2em; }
 #what .in { text-align: left; }
 dl { display: grid; grid-template-columns: auto 1fr; gap: .75rem 1.25rem; margin: 0 0 1.5rem; }

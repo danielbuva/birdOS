@@ -314,7 +314,7 @@ GLideN64. **Owed on C:** the farm's speed, and these games' pictures against 19'
 
 ## Factor 5's own program
 
-**Off on main** (`n64_factor5=0` in `cores.sh`), in build 20 as a commit of its own. Without the repair of [late pictures](#late-pictures)
+In build 20 and on main. Without the repair of [late pictures](#late-pictures)
 Rogue Squadron stood still with it. On C with both (December 25, 1416 MHz, muted), percent of full speed over the first 84 seconds:
 
 | Game | Build 19 | Interpreter | With both |
@@ -347,9 +347,27 @@ films and opening text, which look right, and no level was played. Twelve positi
 fresh start, all went on. World Driver, Stunt Racer and Mario Tennis show the same scenes before and after. **Owed on
 C:** 19's pictures from inside both levels, to lay beside ours.
 
+## Boss Game Studios' program
+
+**Off on main** (`n64_boss=0` in `cores.sh`). World Driver Championship and Stunt Racer 64 run a graphics program that speaks with
+the game: twice a list it stops until the game has answered. They ran in the interpreter with every renderer.
+[parallel-boss.patch](../../system/parallel-boss.patch) lets GLideN64 read the lists, which it always could (`ZSortBOSS.c`):
+this copy of it was handed the wrong status register, and the emulator called each task finished at its first stop.
+[check-n64-boss.py](../../cloud/check-n64-boss.py) has a cartridge that uses such lists; GLideN64 and Angrylion draw the same.
+
+The low-level folder of this archive has a second reader of the program, which writes the chip's own commands. It lies among
+Angrylion's files, which name no license and are neither built nor passed on, so it is no choice here.
+
+**Owed on C,** `n64_boss=1` against `0` in otherwise the same core: the pictures of both games beside the interpreter's (cars, road,
+sky, menus), the sound, which this program mixes too, three positions a game saved in a race and loaded in a fresh start, and speed.
+
+A fault of gln64 came to light with it: it lost every triangle given to the drawing chip itself whose long edge lies at the right
+([parallel-left.patch](../../system/parallel-left.patch), on). That is what games in the interpreter send, Gauntlet Legends among
+them. Whether it is right now has not been seen.
+
 ## Late pictures
 
-[parallel-late.patch](../../system/parallel-late.patch) (`n64_late=0`, **off on main**) repairs a crash that any game drawn by
+[parallel-late.patch](../../system/parallel-late.patch) (in build 20 and on main) repairs a crash that any game drawn by
 GLideN64 with the copy back can meet when it changes pages. The console has a picture in its memory when the game hears that it is
 finished. This core copies it there at the end of a later list, and to the place it was drawn. If the game has given that memory
 away in between, the copy lands on the new owner. 19's older GLideN64 writes the older picture to the current one's place
@@ -439,6 +457,12 @@ buffers without a cache: 20 to 70 % of the main thread on C.
 [parallel-readback.patch](../../system/parallel-readback.patch) fetches a row in wide loads first. For a 320x240 picture
 on C, outside a game: 16.9 ms before, 2.9 ms now, the same bytes. What the four games gain is not measured yet.
 
+**The depth.** For games that read it, GLideN64 draws each triangle's depth a second time on the processor, in every game on its
+list. Each point went through a table of 512 KB. [parallel-nearer.patch](../../system/parallel-nearer.patch) works the console's
+number out instead, eight points at a time. The same bytes in 60,000 random triangles
+([check-n64-pixels.py](../../cloud/check-n64-pixels.py)). In the build after 20, not in 20. **Owed on C:** Perfect Dark's hall and
+Mario Tennis, speed and the share of `gli_Rasterize`, with and without it.
+
 ## What the games' own graphics programs do differently
 
 [parallel-commands.patch](../../system/parallel-commands.patch). Instead of repairing one game after the other,
@@ -517,6 +541,8 @@ most of these. Each fault was then rebuilt in a cartridge of our own, repaired a
 | Vigilante 8: trails and old pictures in the sky | A corner with W = 0 is lost in the handheld's driver, and its triangle with it | [parallel-sky](../../system/parallel-sky.patch) | owed |
 | Snowboard Kids 2: one colour in the round blend before a race | The hole, drawn into the memory for depth, came onto the screen | [parallel-mask](../../system/parallel-mask.patch) | owed |
 | GoldenEye: turned words on the tabs of the briefing page are faint boxes | gln64 swapped the steps of a turned rectangle | [parallel-turn](../../system/parallel-turn.patch) | owed |
+| GoldenEye, BattleTanx, Jet Force Gemini: a thin line at the right or lower edge | The game leaves out column 319 or row 239, which the N64's video chip hides and our window shows | [parallel-border](../../system/parallel-border.patch) | owed |
+| Perfect Dark: no glow at the lamps | The game reads its own depth back to learn whether a lamp is hidden; gln64 never writes it to the console's memory | GLideN64's list | words, pictures and cable right, glow owed |
 | Choro Q 64 2 with GLideN64: torn signs | GLideN64 took the frontend's row length for its own | [parallel-rows](../../system/parallel-rows.patch) | right |
 
 All but the last are scenes of [check-n64-commands.py](../../cloud/check-n64-commands.py), that is
@@ -529,6 +555,10 @@ Of 19 kept positions only Vigilante 8's have corners at W = 0. parallel-sky and 
 What gln64 kept from an earlier shape was missed because each shape of check-n64-drawing.py came with everything set anew.
 Its group "carried on" now changes one to three things from shape to shape: 29 of 2880 wrong before parallel-wrap, 0 after.
 Still open, seen in no game so far: gln64 draws a texture without a filter half a texel off on triangles.
+
+Also open: the console blends the corners' colours evenly across the screen. gln64 and Glide64 blend them with the distance,
+which differs on large shapes that reach close to the camera. GLideN64 blends evenly, and is off only where such a shape was
+cut behind the camera. The shapes themselves are right in all three (150 random ones with corners behind the camera).
 
 ## Lists without a graphics program
 
