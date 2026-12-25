@@ -6,3 +6,4 @@
 #define LOOK_PICTURES 1
 #define LOOK_MOVES 1 /* Home is a row of four to a page */
 #define LOOK_FILM_COST(wave) ((void)(wave), wx_redraw())
+#define LOOK_PANEL 1 /* the quick panel in its colours and letters */

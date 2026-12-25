@@ -76,25 +76,32 @@ static void xmb_mask(int x, int y, const u8 *mask, int mask_w, int mask_h,
     if (w <= 0 || h <= 0 || !alpha) return;
     step_x = ((u32)mask_w << 16) / (u32)w;
     step_y = ((u32)mask_h << 16) / (u32)h;
-    for (int row = 0; row < h; row++) {
+    int first = x < 0 ? -x : 0, end = x + w > XW ? XW - x : w;
+    if (first >= end) return;
+    /* Horizontal interpolation is invariant across every visible row. */
+    struct { u32 x0, x1, fx; } columns[XW];
+    for (int column = first; column < end; column++) {
+        u32 u = (u32)column * step_x, x0 = u >> 16;
+        columns[column - first].x0 = x0;
+        columns[column - first].x1 = x0 + 1U < (u32)mask_w ? x0 + 1U : x0;
+        columns[column - first].fx = u >> 8 & 255U;
+    }
+    int top = clip_top > 0 ? clip_top : 0, bottom = clip_bottom < XH ? clip_bottom : XH;
+    int first_row = y < top ? top - y : 0, end_row = y + h > bottom ? bottom - y : h;
+    for (int row = first_row; row < end_row; row++) {
         int at = y + row;
         u32 v, fy, color_here = tone;
         const u8 *upper, *lower;
         u32 *out;
-        if (at < clip_top || at >= clip_bottom || at < 0 || at >= XH) continue;
         v = (u32)row * step_y;
         fy = v >> 8 & 255U;
         upper = mask + (v >> 16) * (u32)mask_w;
         lower = (int)(v >> 16) + 1 < mask_h ? upper + mask_w : upper;
         if (shade) color_here = xmb_mix(tone, xmb_colors[at], (u32)row * 80U / (u32)h);
         out = xmb_back + (u32)at * XW;
-        for (int column = 0; column < w; column++) {
-            u32 u, fx, x0, x1, a;
-            if (x + column < 0 || x + column >= XW) continue;
-            u = (u32)column * step_x;
-            fx = u >> 8 & 255U;
-            x0 = u >> 16;
-            x1 = x0 + 1U < (u32)mask_w ? x0 + 1U : x0;
+        for (int column = first; column < end; column++) {
+            u32 fx = columns[column - first].fx, x0 = columns[column - first].x0;
+            u32 x1 = columns[column - first].x1, a;
             a = ((upper[x0] * (256U - fx) + upper[x1] * fx) * (256U - fy) +
                  (lower[x0] * (256U - fx) + lower[x1] * fx) * fy) >> 16;
             if (!a) continue;
@@ -116,13 +123,19 @@ static void xmb_icon(int cx, int cy, u32 icon, int size, u32 alpha) {
 /* A soft light behind what is lit. */
 static void xmb_glow(int cx, int cy, int radius, u32 strength) {
     int square = radius * radius;
+    int edge = -1;
     for (int y = cy - radius; y < cy + radius; y++) {
-        if (y < clip_top || y >= clip_bottom || y < 0 || y >= XH) continue;
-        for (int x = cx - radius; x < cx + radius; x++) {
-            int d = (x - cx) * (x - cx) + (y - cy) * (y - cy);
-            u32 fall;
-            if (d >= square || x < 0 || x >= XW) continue;
-            fall = (u32)(square - d) * 256U / (u32)square;
+        int dy = y - cy, remaining = square - dy * dy;
+        while ((edge + 1) * (edge + 1) < remaining) edge++;
+        while (edge >= 0 && edge * edge >= remaining) edge--;
+        if (y < clip_top || y >= clip_bottom || y < 0 || y >= XH || edge < 0) continue;
+        int x0 = cx - edge, x1 = cx + edge;
+        if (x0 < 0) x0 = 0;
+        if (x1 >= XW) x1 = XW - 1;
+        if (x0 > x1) continue;
+        int dx = x0 - cx, d2 = dx * dx;
+        for (int x = x0; x <= x1; x++, d2 += 2 * dx + 1, dx++) {
+            u32 fall = (u32)(remaining - d2) * 256U / (u32)square;
             xmb_back[y * XW + x] = xmb_mix(xmb_back[y * XW + x], 0xffffffU,
                                            (fall * fall >> 8) * strength >> 8);
         }
@@ -433,6 +446,20 @@ static void xmb_wave(void) {
             if (y < first) first = y;
             if (y > last) last = y;
         }
+        /* A group entirely outside this ribbon contributes zero light.
+         * Derive its vertical bounds once, then skip its blend. */
+        int upper[XW / 4U], lower[XW / 4U];
+        int reach = depth * 16 > 40 ? depth * 16 : 40;
+        for (u32 x = 0U; x < XW / 4U; x++) {
+            int lo = top[x * 4U], hi = lo;
+            for (u32 lane = 1U; lane < 4U; lane++) {
+                int at = top[x * 4U + lane];
+                if (at < lo) lo = at;
+                if (at > hi) hi = at;
+            }
+            upper[x] = lo;
+            lower[x] = hi + reach;
+        }
         if (first < from) first = from;
         if (last + depth > to) last = to - depth;
         for (int y = first; y < last + depth; y++) {
@@ -440,6 +467,8 @@ static void xmb_wave(void) {
             int body = ribbon[i].light, edge = ribbon[i].crest;
             int fade = (body << 16) / (depth * 16); /* a step down the body */
             for (u32 x = 0U; x < XW / 4U; x++) {
+                int at = y * 16 + 16;
+                if (at <= upper[x] || at >= lower[x]) continue;
                 /* How far below the crest, in sixteenths. */
                 xmb_four d = y * 16 + 16 - ((const xmb_four *)top)[x];
                 xmb_four share = (body - (d * fade >> 16)) & (d > 0) & (d < depth * 16);

@@ -6,14 +6,15 @@ usage: replay.py [--runs N] [--steps N] [--seed S]
 Random orders of installs, Keep, going back and starts, on disposable folders,
 with the updater's own code: handheld.py behind the menu, offline.py as
 bird-update.py calls it over USB. Half of them lose power before one of their
-writes. What is in the folders after each has to be what the model allows
-(replay.blood). The same logs then have to refute the model with one of its
+writes, or find the card full from there on. What is in the folders after each has
+to be what the model allows (replay.blood). The same logs then have to refute the model with one of its
 rules left out. Blocks, flushes and their order are not in it: a folder has
 none (tools/cloud/check-update-writes.py has them). Needs Linux and Blood.
 """
 import argparse
 import concurrent.futures
 import contextlib
+import errno
 import importlib
 import io
 import os
@@ -39,7 +40,7 @@ class Cut(BaseException):
 
 class Power:
     """Ends everything before the n-th write of an operation."""
-    left, root, before = None, "/nowhere", None
+    left, root, before, full, card = None, "/nowhere", None, False, ()
 
     def __call__(self, event, args):
         if self.left is None:
@@ -54,9 +55,14 @@ class Power:
             return
         if isinstance(path, int) or not os.fsdecode(path).startswith(self.root):
             return
+        if self.full and not os.fsdecode(path).startswith(self.card):
+            return
         self.left -= 1
         if self.left <= 0 or self.before and event == "os.rename" and str(args[1]).endswith(self.before):
-            raise Cut
+            if not self.full:
+                raise Cut
+            if event in ("open", "os.mkdir"):       # names can still change and go
+                raise OSError(errno.ENOSPC, "No space left on device")
 
 
 def history(t, u, power, dice, steps, log):
@@ -82,7 +88,7 @@ def history(t, u, power, dice, steps, log):
         bundles = [None, card.bundle("v2", 2, 1, panel2=fits[1]), card.bundle("v3", 3, 1, panel2=fits[2])]
         files = {n: sum(1 for p in root.rglob("*") if p.is_file()) for n, root in
                  (("v1", card.flash/"bird-releases/v1"), ("v2", bundles[1]/"boot"), ("v3", bundles[2]/"boot"))}
-        power.root = str(card.root)
+        power.root, power.card = str(card.root), (str(card.flash), str(card.data))
         while steps > 0:
             steps -= 1
             what, usb = dice.choice((KEEP, BACK, BACK, INSTALL + 1, INSTALL + 2)), dice.random() < .3
@@ -93,15 +99,17 @@ def history(t, u, power, dice, steps, log):
                     else pack(t.h, bundles[what - INSTALL], card.root/f"pack-{what}", card.data/"new.birdupdate")
             power.left = int(2 ** dice.uniform(0, 8)) if dice.random() < .5 else None
             # Half a description takes a cut between two late writes, which chance finds too seldom.
-            power.before = None
+            power.before, power.full = None, dice.random() < .3
             if dice.random() < .08:
-                power.left, power.before = 1 << 30, ".sig"
+                power.left, power.before, power.full = 1 << 30, ".sig", False
             cut = False
             try:
                 with contextlib.redirect_stdout(io.StringIO()):
                     (over_usb if usb else at_menu)(t, card, u, what, bundles)
             except Cut:
                 cut = True
+            if power.full and power.left is not None and power.left <= 0:
+                cut = 2                 # it stopped by itself, and could tidy up
             power.left = None
             log += [what, usb, cut, *look(card, u, names, files)]
             if log[-EVENT + 3] == 2 and not any(log[-13:-5]):

@@ -1,0 +1,32 @@
+A new file's name was put on the card before the blocks it leads to were marked used:
+fsync writes the file's own entry first, and the map of used blocks and the FAT after
+it. A power cut in between left a file on blocks that the next file gets as well.
+Every save starts as such a file, under a name of its own. PPSSPP deletes one that a
+cut left behind, which then frees blocks that another save may hold by now.
+Here the map and the FAT go first, with a flush for a card that has a write cache.
+One more write for each save. A cut in between then costs free space at most.
+tools/cloud/check-exfat-replace.py shows it. torvalds/linux of December 2026 (7.4)
+has the old order too, read only.
+
+--- a/fs/exfat/file.c
++++ b/fs/exfat/file.c
+@@ -577,6 +577,19 @@
+ 	if (unlikely(exfat_forced_shutdown(inode->i_sb)))
+ 		return -EIO;
+ 
++	/*
++	 * The clusters of a new file are marked used before its name leads to
++	 * them. A crash in between then loses them until fsck, instead of
++	 * giving them to the next file as well.
++	 */
++	err = file_write_and_wait_range(filp, start, end);
++	if (!err)
++		err = sync_blockdev(inode->i_sb->s_bdev);
++	if (!err)
++		err = blkdev_issue_flush(inode->i_sb->s_bdev);
++	if (err)
++		return err;
++
+ 	err = __generic_file_fsync(filp, start, end, datasync);
+ 	if (err)
+ 		return err;

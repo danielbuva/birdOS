@@ -82,6 +82,27 @@ class Screen(unittest.TestCase):
         self.game.write_bytes(content[::-1])
         self.assertNotEqual(self.run_screen("b")[1][0], found)
 
+    def test_a_game_made_only_when_asked(self):
+        folder = self.roms / "PSP"
+        folder.mkdir()
+        (folder / "Trip.iso").write_bytes(bytes(30 << 20))
+        (folder / "Trip.ppf").write_bytes(b"PPF30")
+        self.records.write_text("ROMS/PSP\tTrip.ppf\tasks\tTrip.iso\tOpen Translations to make it.\n")
+        queue = self.work / "home/queue"
+        self.env["BIRD_PATCH_QUEUE"] = str(queue)
+        game = folder / "Trip.iso"
+        self.run_screen("a", "b", "b", game=game, shots=((0, "not-made"), (1, "make-it")))
+        self.assertFalse(queue.exists())                # looking asks for nothing
+        self.run_screen("a", "a", "b", game=game, shots=((2, "waiting"),))
+        self.assertEqual(queue.read_text(), f"{folder / 'Trip.ppf'}\t{game}\n")
+        left = folder / ".patching/Trip/in"
+        left.mkdir(parents=True)
+        (left / "Trip.iso").write_bytes(b"half")
+        self.run_screen("a", "a", "b", game=game, shots=((1, "stop-it"),))
+        self.assertFalse(queue.exists())
+        self.assertFalse((folder / ".patching").exists())
+        self.assertTrue((folder / "Trip.ppf").exists())
+
     def test_nothing_known(self):
         self.records.write_text("")
         self.game.write_bytes(b"another" * 10000)

@@ -36,12 +36,16 @@ END
 clang -I"$ROOT" -o "$TMP/look" "$TMP/look.c"
 "$TMP/look" "$TMP/theme/look"
 # Long names and a card of 10,000 games, under the compiler's memory checks.
-if echo 'int main(void){return 0;}' | clang -fsanitize=address,undefined -xc - -o "$TMP/checks" 2>/dev/null; then
+# The card's pictures are drawn with Pillow (tools/cockatoo/card.py).
+if ! python3 -c "import PIL" 2>/dev/null; then
+	echo "skip - no Pillow, the memory checks did not run"
+elif echo 'int main(void){return 0;}' | clang -fsanitize=address,undefined -xc - -o "$TMP/checks" 2>/dev/null; then
 	python3 -B "$ROOT/tools/cloud/theme-host-matrix.py" "$ROOT" "$TMP/checked" cockatoo --sanitizers --expect-head ""
 else
 	echo "skip - no sanitizer runtime, the memory checks did not run"
 fi
 command -v ffmpeg >/dev/null || { echo "skip - no ffmpeg, the tour did not run"; exit 0; }
+python3 -c "import PIL" 2>/dev/null || { echo "skip - no Pillow, the tour did not run"; exit 0; }
 python3 -B "$ROOT/tools/look/demo.py" cockatoo "$TMP/out" >"$TMP/log"
 grep -q 'frame .* 17-home-end' "$TMP/log"
 [ -s "$TMP/out/10-add-to.png" ]

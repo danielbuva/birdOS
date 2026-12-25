@@ -18,7 +18,7 @@
 
 #include "bird-kit.h"
 
-enum { KNOWN = 1024, FOUND = 256, PATH = 512 };
+enum { KNOWN = 1024, FOUND = 256, PATH = 512, ASKS = 32 };
 
 struct known {                  /* one line of the list */
     uint32_t crc, out_crc;
@@ -27,12 +27,17 @@ struct known {                  /* one line of the list */
 };
 struct row {
     char label[64], value[24], title[64], about[200], page[92];
+    int ask;                    /* which of p.asks, plus one; 0: nothing to make */
+};
+struct ask {                    /* a game made only when its owner asks */
+    char patch[PATH], game[PATH];
 };
 static struct {
     struct known *known;
     int count;
     struct row *rows;
-    int shown;
+    struct ask *asks;
+    int shown, asked;
     bool menu_down, stop, to_game;
 } p;
 
@@ -45,6 +50,8 @@ static const char *setting(const char *name, const char *otherwise)
 #define INDEX setting("BIRD_PATCH_INDEX", "/storage/bird-data/Bird/patches/patch-index.tsv")
 #define RECORDS setting("BIRD_PATCH_RECORDS", "/storage/bird-data/Bird/library/patches.tsv")
 #define ROMS setting("BIRD_ROMS", "/storage/roms")
+/* bin/patches-job's list of games to make, and how far it is. */
+#define QUEUE setting("BIRD_PATCH_QUEUE", "/storage/.config/bird-apps/patches/queue")
 
 static void capitals(char *text)
 {
@@ -215,6 +222,7 @@ static void add(const char *label, const char *value, const char *title, const c
     if (p.shown == FOUND)
         return;
     struct row *r = p.rows + p.shown++;
+    r->ask = 0;
     snprintf(r->label, sizeof(r->label), "%s", label);
     snprintf(r->value, sizeof(r->value), "%s", value);
     snprintf(r->title, sizeof(r->title), "%s", title);
@@ -320,11 +328,189 @@ static void look_everywhere(void)
     }
 }
 
+/* How far the job is with this patch: -2 not asked for, -1 waiting. */
+static int making(const struct ask *a)
+{
+    char line[2 * PATH + 4], want[2 * PATH + 4], progress[PATH];
+    const char *slash = strrchr(QUEUE, '/');
+    FILE *file = fopen(QUEUE, "re");
+    int done = -2;
+    if (!file)
+        return done;
+    snprintf(want, sizeof(want), "%s\t%s\n", a->patch, a->game);
+    while (done == -2 && fgets(line, sizeof(line), file))
+        if (!strcmp(line, want))
+            done = -1;
+    fclose(file);
+    snprintf(progress, sizeof(progress), "%.*s/progress", slash ? (int)(slash - QUEUE) : 0, QUEUE);
+    if (done == -1 && (file = fopen(progress, "re"))) {
+        size_t n = strlen(a->patch);
+        if (fgets(line, sizeof(line), file) && !strncmp(line, a->patch, n) && line[n] == '\t')
+            done = atoi(line + n + 1);
+        fclose(file);
+    }
+    return done;
+}
+
+static void state_of(struct row *r)
+{
+    int done = making(p.asks + r->ask - 1);
+    if (done == -2)
+        snprintf(r->value, sizeof(r->value), "NOT MADE");
+    else if (done < 0)
+        snprintf(r->value, sizeof(r->value), "WAITING");
+    else
+        snprintf(r->value, sizeof(r->value), "%d%%", done);
+}
+
+/* Adds or removes this patch's line. The file goes with its last line. */
+static bool ask_for(const struct ask *a, bool wanted)
+{
+    static char kept[ASKS * (2 * PATH + 4)];
+    char line[2 * PATH + 4], want[2 * PATH + 4], temporary[PATH], folder[PATH];
+    size_t n = 0;
+    FILE *file = fopen(QUEUE, "re");
+    snprintf(want, sizeof(want), "%s\t%s\n", a->patch, a->game);
+    while (file && fgets(line, sizeof(line), file))
+        if (strcmp(line, want) && n + strlen(line) < sizeof(kept))
+            n += (size_t)snprintf(kept + n, sizeof(kept) - n, "%s", line);
+    if (file)
+        fclose(file);
+    if (wanted && n + strlen(want) < sizeof(kept))
+        n += (size_t)snprintf(kept + n, sizeof(kept) - n, "%s", want);
+    if (!n)
+        return !unlink(QUEUE);
+    snprintf(folder, sizeof(folder), "%s", QUEUE);
+    char *slash = strrchr(folder, '/');
+    if (slash) {
+        *slash = 0;
+        mkdir(folder, 0755);
+    }
+    snprintf(temporary, sizeof(temporary), "%s.new", QUEUE);
+    if (!(file = fopen(temporary, "we")))
+        return false;
+    int bad = fwrite(kept, 1, n, file) != n || fflush(file) || fsync(fileno(file));
+    if (fclose(file) || bad || rename(temporary, QUEUE)) {
+        unlink(temporary);
+        return false;
+    }
+    return true;
+}
+
+/* Removes a folder of the job's, with what is one level down. */
+static void remove_work(const char *folder, int depth)
+{
+    DIR *dir = opendir(folder);
+    struct dirent *entry;
+    while (dir && (entry = readdir(dir))) {
+        char path[PATH];
+        if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..") ||
+            snprintf(path, sizeof(path), "%s/%s", folder, entry->d_name) >= PATH)
+            continue;
+        if (unlink(path) && depth)
+            remove_work(path, depth - 1);
+    }
+    if (dir)
+        closedir(dir);
+    rmdir(folder);
+}
+
+static void stop_making(const struct ask *a)
+{
+    char work[2 * PATH + 16], stem[PATH];
+    const char *slash = strrchr(a->game, '/');
+    ask_for(a, false);
+    snprintf(stem, sizeof(stem), "%s", strrchr(a->patch, '/') + 1);
+    char *dot = strrchr(stem, '.');
+    if (dot)
+        *dot = 0;
+    if (!slash || !*stem)
+        return;
+    snprintf(work, sizeof(work), "%.*s/.patching/%s", (int)(slash - a->game), a->game, stem);
+    remove_work(work, 1);
+    *strrchr(work, '/') = 0;
+    rmdir(work);
+}
+
+/* Bytes of the game once it is unpacked: a CHD says so in its header. */
+static long long unpacked_size(const char *game)
+{
+    unsigned char head[64];
+    const char *ending = strrchr(game, '.');
+    struct stat st;
+    if (!ending || strcasecmp(ending, ".chd"))
+        return stat(game, &st) ? 0 : st.st_size;
+    int fd = open(game, O_RDONLY | O_CLOEXEC);
+    ssize_t n = fd < 0 ? 0 : read(fd, head, sizeof(head));
+    if (fd >= 0)
+        close(fd);
+    if (n != sizeof(head) || memcmp(head, "MComprHD", 8) || head[15] != 5)
+        return 0;
+    uint64_t logical = 0, unit = 0;
+    for (int i = 0; i < 8; i++)
+        logical = logical << 8 | head[32 + i];
+    for (int i = 0; i < 4; i++)
+        unit = unit << 8 | head[60 + i];
+    return (long long)(unit == 2448 ? logical / 2448 * 2352 : logical);
+}
+
+/* Said before anything is made: the time, the space, and for a PSP game what
+ * the copy does to saves. True: on to the game. */
+static bool offer(struct row *r)
+{
+    const struct ask *a = p.asks + r->ask - 1;
+    char text[520], folder[PATH];
+    const char *name;
+    if (making(a) != -2) {
+        if (kit_confirm(r->label, "It is being made. It waits while a game runs or this screen is open.",
+                        "STOP IT", "BACK"))
+            stop_making(a);
+    } else {
+        long long size = unpacked_size(a->game), mb = (size >> 20) + 1;
+        const char *ending = strrchr(a->game, '.');
+        bool packed = ending && !strcasecmp(ending, ".chd");
+        /* 15 MB a second, not yet measured on the handheld. */
+        long long minutes = size * (packed ? 3 : 2) / (15 << 20) / 60 + 1;
+        bool psp = split(a->game, folder, sizeof(folder), &name) && !strncmp(folder, "PSP", 3);
+        int n = snprintf(text, sizeof(text),
+                         "About %lld min, in the background. It starts when you leave this screen and waits "
+                         "while you play. Needs %lld MB free, keeps %lld MB.",
+                         minutes, mb * (packed ? 2 : 1) + 64, mb);
+        if (psp)
+            snprintf(text + n, sizeof(text) - (size_t)n,
+                     " The copy uses the same saves as the original. A hack that changes how saves work "
+                     "can break them.");
+        if (kit_confirm(r->label, text, "MAKE IT", "BACK"))
+            ask_for(a, true);
+    }
+    state_of(r);
+    return false;
+}
+
 /* What became of a patch file. */
 static void one_record(char *const field[5])
 {
-    bool refused = !strcmp(field[2], "refused");
+    bool refused = !strncmp(field[2], "refused", 7);
     char label[64], about[200];
+    if (!strcmp(field[2], "asks")) {
+        struct ask *a = p.asks + p.asked;
+        if (p.asked == ASKS || p.shown == FOUND || strlen(field[0]) < 6 ||
+            snprintf(a->patch, PATH, "%s/%s/%s", ROMS, field[0] + 5, field[1]) >= PATH ||
+            snprintf(a->game, PATH, "%s/%s/%s", ROMS, field[0] + 5, field[3]) >= PATH ||
+            access(a->patch, F_OK) || access(a->game, F_OK))
+            return;
+        short_name(field[1], label, sizeof(label));
+        add(label, "", "", "", "");
+        p.rows[p.shown - 1].ask = ++p.asked;
+        state_of(p.rows + p.shown - 1);
+        return;
+    }
+    if (!refused) {             /* a game that was deleted since is not told of */
+        char path[PATH];
+        snprintf(path, sizeof(path), "%s/%s/%s", ROMS, field[0] + 5, field[3]);
+        if (strlen(field[0]) < 6 || access(path, F_OK))
+            return;
+    }
     short_name(refused ? field[1] : field[3], label, sizeof(label));
     snprintf(about, sizeof(about), "%s. %s", field[1], field[4]);
     add(label, refused ? "NOT MADE" : "MADE", refused ? "NOT MADE" : "MADE FROM A PATCH", about, "");
@@ -383,6 +569,7 @@ int patches_open(const char *game)
 {
     static struct known known[KNOWN];
     static struct row rows[FOUND];
+    static struct ask asks[ASKS];
     struct kit_list list = { .label = label_of, .value = value_of, .scale = 3 };
     char folder[PATH], system[8];
     const char *name;
@@ -390,6 +577,7 @@ int patches_open(const char *game)
     memset(&p, 0, sizeof(p));
     p.known = known;
     p.rows = rows;
+    p.asks = asks;
     load();
     if (game) {
         if (split(game, folder, sizeof(folder), &name)) {
@@ -430,7 +618,8 @@ int patches_open(const char *game)
             if (e.code == KIT_B)
                 goto out;
             if (e.code == KIT_A && p.shown) {
-                if (details(p.rows + list.selected)) {
+                struct row *chosen = p.rows + list.selected;
+                if (chosen->ask ? offer(chosen) : details(chosen)) {
                     to = PATCHES_TO_GAME;
                     goto out;
                 }

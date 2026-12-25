@@ -65,7 +65,8 @@ Times are guesses.
    [boot roadmap](BOOT_STAGES.md#next-boot-work)**, with PaperPlane filmed the same way.
 
 **Beside A, first starts from memory, nothing installed** (each comes back to the installed build with the power button if it hangs)
-- The kernel split's test module ([publish](../tools/kernel-split/publish/README.md)), before anything is mounted.
+- The kernel split's test module once more, in the version that sees stray writes ([publish](../tools/kernel-split/publish/README.md)), before anything is mounted. The first version passed on A.
+- The split's second trial kernel, five starts against five of the control ([why](KERNEL_SPLIT.md#on-a)).
 
 **With headphones, a USB headset and a Bluetooth headset, about 10 minutes**
 7. Plug in and pull out during play: the sound moves each time and never jumps in
@@ -182,14 +183,20 @@ yet.
   6. Start with and without `launcher/bird-pictures.h` in the early menu: about 0.35 ms is expected.
 - **M6 Chevrons around values:** Manage > Content, Battery and Home tiles show `<` and `>` around each value, clear at arm's length, also on the longest row in each language.
 - **M7 Kid and kiosk mode:** [the rules](MENU.md#locking-the-menu). L1 L2 R1 R2 and Select locks and unlocks, also with the card just in; in Kids only Favorites and Quit, B never reaches a full list; still locked after a restart and after a game. In a RetroArch, a PSP and a DS game the menu button opens nothing while locked. Set an unlock code: a wrong one stays locked, the right one unlocks.
-- **M8 Search:** [the rules](MENU.md#search). Play > Search: type a few letters quickly and watch that every press shows at once, with the whole library. Play a result and leave the game: the same letters and row are back. Menu from the keyboard and back. Do the letters read well at arm's length?
+- **M8 Search:** [the rules](MENU.md#search). Menu > Search: type a few letters quickly and watch that every press shows at once, with the whole library. Play a result and leave the game: the same letters and row are back. Menu from the keyboard and B back. Do the letters read well at arm's length?
+- **M10 Quick panel:** [the rules](MENU.md#the-quick-panel). Menu opens it at once on Home, in a game list with pictures and over one theme; B leaves the screen exactly as it was. Brightness changes in the panel and by Menu + volume. Search and B come back to the same row. Wi-Fi and Sleep from the panel return to that row. Press Menu as early as the buttons work after power on. With Screensaver on, leave the panel open for two minutes.
 - **M9 Collections:** [the rules](COLLECTIONS.md). Host-tested only.
   1. Against the build before: first picture, step in a list and return from a game, no change expected.
   2. Does the printed Y open "Add to" and the printed X pick a random game? In the keyboard, which printed button is "Y PAGE"? The Wi-Fi screen numbers X and Y the other way round from the menu, so one of them may name the wrong one.
   3. Make, fill, rename and delete a collection. Restart: all is there. How long from A on New collection to the keyboard, and from START back to the menu?
   4. Start a song from a collection with several: it plays on, the bumpers skip, and the chosen song is first.
   5. Rename a listed game on a computer after one start with it listed, start twice: it is still in the list.
-- **M9 Emulator and power:** [the rules](MENU.md#emulator-and-power). Start on Game Boy, choose mGBA, play: the old save is not there; save, go back to Gambatte: the old save is. Start on one game, choose Saver, and see `scaling_max_freq` drop in it and not in the next game. Mega Drive with PicoDrive and one arcade game with the other core start. Also from a search result and after a restart.
+- **M9 Emulator and power:** [the rules](MENU.md#emulator-and-power). Start on Game Boy, choose mGBA, play: it offers to bring the save (SC1). Start on one game, choose Saver, and see `scaling_max_freq` drop in it and not in the next game. Mega Drive with PicoDrive and one arcade game with the other core start. Also from a search result and after a restart.
+- **SC1 to SC3 [Saves that move with the emulator](SAVE_CARRY.md)**, a build after 20, a test game only. **SC1** Game Boy with a save: choose mGBA,
+  BRING IT ALONG, the save is there. Play on and save, go back to Gambatte: WHICH SAVE DO YOU WANT? with two dates, mGBA lit, and its save loads.
+  B at a question returns to the menu and it asks again. Leave a game right after its
+  first save, switch the emulator at once and start it again: the save is offered. Also as the very first game after a start. **SC2** An arcade game with a save: THE SAVE STAYS BEHIND,
+  and it is back after switching back. Power off while a question stands, once for a game that `run-content.sh` starts: how long does it take? **SC3** Time from A to the first picture of a game nobody switched, before and after.
 - **PL1 to PL10 Players:** [the list](PLAYERS.md#on-a-handheld). PL2 (each system keeps two people's saves apart) comes first: it guards saves.
 - **M5 Languages:** [the rules](LANGUAGES.md). The card needs `Bird/languages/es.birdlang` and `pt.birdlang`, from `generate-launcher-menu.py --languages`.
   1. In English, against the build before: first picture, step in a list and return from a game, no change expected.
@@ -248,6 +255,7 @@ yet.
 - **P1 Panel ID only in setup (h700-panel-id.patch, default kernel):** the canonical kernel build ends with both display trees at their pinned hashes. On A, B and C the picture comes up as before, `cat /sys/bus/spi/devices/spi0.0/panel_id` prints 305201 with the screen on, and the start log has no "MIPI Display ID" line. Compare `bird-bench.py boot` with the baseline. Open the file twenty times during a game: no glitch. Setup does not use it yet ([PROVISIONING](PROVISIONING.md#which-panel-source-and-host-only)).
 - **P3 Built-in inputs without checks (default build):** the menu takes buttons at the first picture and its log says `input /dev/input/event4`. The same after leaving a game, and with a USB pad plugged in from the start. Lid closed and opened, volume and power keys in a game, buttons in a film, L2 and R2 at power-on. With the HDMI tree: a TV keeps standby away, and without one the lid still works. Every new kernel first passes `tools/cloud/check-boot-order.py`, because the numbers now stand alone.
 - **P4 Saves right after a rename (exfat-rename.patch, default kernel):** the patch applies with no fuzz and the canonical build ends. On B, save a state in a game whose state name is shorter than its temporary name by a [15-character step](CLOUD_SAVE_BOUNDARIES.md#cause-and-fix-2026-12-22), hold power until off within 5 seconds, put the card in the Mac and run `diskutil unmount` and `fsck_exfat -n` on BIRD-DATA: no file is reported. Do the same once on build 12 to see it fail. Until this kernel is on a unit, answer no when a repair tool offers to delete a file on its card: birdOS can still read it, and a clean shutdown puts it right.
+- **P4b What a save costs (exfat-replace.patch, exfat-new-file.patch):** with the build after 20 and with 19 or 20 on the same unit and card: the time of one save and one state, 20 times each, and from leaving a game to the menu. Expected: one more card write a save, nothing at the menu.
 - **P2 First light (separate trial build, `panel_light=1`, dani watching):** film ten cold starts of the baseline and ten of the trial in slow motion with the power light in view. Compare the first readable menu, and look for a white flash, lines or a fade. Then `refresh-look --swaps 5 --seconds 5` on both builds: `switch_ms` should drop by about 115. Lid closed and opened ten times. Any flash that the baseline doesn't have: the trial is rejected ([why](KERNEL_SPECIALIZATION.md#first-light)).
 - **P2b Panel woken at driver start (separate trial build, `panel_early=1`):** the steps are in [BOOT_STAGES](BOOT_STAGES.md#next-boot-work). The status line can be read without a person. The shorter waits need dani watching for a flash, lines or a fade.
 - **P5 Start checks and zstd kernel (default build):** after an update `kernel_pieces` is 1. On the second start `/dev/fsck.latest` says "fsck.fat skipped". Compare `bird-bench.py boot` with build 13: menu about 90 ms sooner, storage ready about 135 ms sooner (estimate). After BIRD was written in a card reader, the next start runs the full check once.
@@ -301,8 +309,8 @@ yet.
   4. Save in the game, leave, start again: the save is there. Suspend and resume once.
   5. Genesis Plus GX and mGBA refuse it, whatever the setting: one start with it on plays normally and the log says why.
 - **B21 Recent (default build):** [what to expect](RECENT_GAMES.md).
-  1. Play three games, one started from Favorites. Menu lists them, newest first. A on the third goes on at the frame it was left. After it the list is back with that game first, and B goes Home. A song, a book and PortMaster join the same list.
-  2. Menu from a row deep in a system, then B: the same row. Menu and volume up twice, from the same row: the brightness changes and the row is back.
+  1. Play three games, one started from Favorites. Recent lists them, newest first. A on the third goes on at the frame it was left. After it the list is back with that game first, and B goes Home. A song, a book and PortMaster join the same list.
+  2. Menu and volume up twice from a row deep in a system: the brightness changes and the row is back.
   3. Manage > Content > RECENT LIST through 18, 36, OFF and 9, with a restart at OFF: Menu does nothing. At 9 the games played meanwhile are there.
   4. Start a game and hold power until it is off within two seconds. The earlier games are all listed.
   5. `bird-nav-latency.py -n 40 --button menu` against the D-pad on the same build. Then `bird-bench.py` for boot, launch and return against build 12, with the list shown and hidden: no change expected, launch perhaps a little shorter.

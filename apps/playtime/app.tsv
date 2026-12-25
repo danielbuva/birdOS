@@ -3,7 +3,7 @@ id	playtime
 number	1
 version	1.0
 name	Playtime
-about	Play history, your year, screen time and daily limits
+about	See what you played, and set daily limits
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/playtime

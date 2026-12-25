@@ -9,8 +9,7 @@
 700 a
 40 p 02-opening
 1100 p 03-play
-500 d
-600 a
+1100 a
 1100 p 04-systems
 600 a
 1100 p 05-games-picture
@@ -23,8 +22,8 @@
 700 b
 600 b
 600 b
-500 u
-600 a
+300 m
+1100 a
 500 d
 250 r
 250 r

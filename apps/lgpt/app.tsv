@@ -3,7 +3,7 @@ id	lgpt
 number	1
 version	1.0-bacon20
 name	LittleGPTracker
-about	The classic handheld music tracker
+about	Make music in the classic handheld tracker
 license	GPL-3.0
 source	https://github.com/djdiskmachine/LittleGPTracker
 start	window	bin/lgpt.sh

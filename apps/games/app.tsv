@@ -3,7 +3,7 @@ id	games
 number	1
 version	1.0
 name	Free Games
-about	Free games by their authors, straight onto your card
+about	Download free games that their authors share
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/games

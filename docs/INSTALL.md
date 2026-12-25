@@ -84,10 +84,31 @@ Games not showing? Wait a minute, then choose **Quit**, then **Restart**.
 | Change brightness | Menu + volume buttons |
 | Turn off | **Quit**, then **Shutdown** in the menu |
 
+## Update to a newer version
+
+An update keeps your games, saves, settings and the parts you chose.
+
+1. Download the file that ends in `.birdupdate` from the version's
+   [release page](https://github.com/danielbuva/birdOS/releases). It is not the
+   card file, and you don't unzip it.
+2. On the console, choose **Quit**, then **Shutdown**. Put the card in your computer.
+3. Copy the file to the top of **BIRD-DATA**, next to the ROMS folder, not inside
+   it. Eject the card.
+4. On the console, choose **Manage**, **Software**, **Updates**. It shows the new
+   version. Press **A** to install it. This takes a few minutes and needs a
+   battery of 30% or more. The console restarts by itself.
+5. Try your games. Then open **Updates** again. **A** keeps the new version and
+   frees the space of the old one. If something is wrong, press **B**, then **A**
+   to go back to the old version.
+
+If the power goes off during an update, turn the console on again. It starts the
+version that was complete. Open **Updates** and install again.
+
 ## Keep your saves safe
 
-This is an early test version. A new version may ask you to install again,
-which erases the card. **First copy everything on BIRD-DATA to your computer.**
+This is an early test version. From time to time, copy the folders **Saves**,
+**States** and **ROMS** from BIRD-DATA to your computer. A later version may
+still need a fresh install, which erases the card. We will say so when it does.
 
 ## Go back to how it was
 
@@ -100,6 +121,18 @@ That is all.
   Imager. Other apps can show this on a Mac even when the card is fine, because
   the Mac adds its own files to it. If Raspberry Pi Imager shows it too, try
   another card.
-- **Black screen:** check the card is in slot TF1. If it is, install again.
+- **"This update can not be used" or "No update file found":** copy the
+  `.birdupdate` file again, to the top of BIRD-DATA, and wait until the computer
+  has ejected the card.
+- **It doesn't start after an update:** turn it off, then hold **L2 and R2** while
+  you turn it on. It asks to go back to the previous version. Press **A**.
+- **A plain blue screen after holding L2 and R2:** there is no previous version to
+  go back to. The console now works as a card reader: connect it to a computer
+  with a USB cable and copy your games and saves off BIRD-DATA. Then eject, and
+  [install](#install) again.
+- **"birdOS could not open its files", or a black screen:** check the card is in
+  slot TF1 and try once more. If it comes back, copy your games and saves to
+  your computer first. Then install again, which erases the card.
+- **A new game doesn't start and the card is full:** delete something from it.
 - **Anything else:** look at the [known problems](ALPHA.md#known-problems), then
   [tell us](ALPHA.md#report-a-problem).
