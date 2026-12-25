@@ -477,8 +477,8 @@ most of these. Each fault was then rebuilt in a cartridge of our own, repaired a
 
 | Seen in | Cause | Repair | On C |
 | --- | --- | --- | --- |
-| BattleTanx - Global Assault, Vigilante 8, Castlevania: haze too weak | gln64 took the haze for 256ths of its strength, it is counted in 255ths | [parallel-haze](../../system/parallel-haze.patch) | owed |
-| BattleTanx, Choro Q 64 2: rings around every dot of a sign | gln64 smoothed pictures that are laid out dot for dot | [parallel-dots](../../system/parallel-dots.patch) | right in Choro Q |
+| BattleTanx - Global Assault, Vigilante 8, Castlevania: haze too weak | gln64 took the haze for 256ths of its strength, it is counted in 255ths | [parallel-haze](../../system/parallel-haze.patch) | right in BattleTanx |
+| BattleTanx, Choro Q 64 2: rings around every dot of a sign | gln64 smoothed pictures that are laid out dot for dot | [parallel-dots](../../system/parallel-dots.patch) | right in both |
 | ISS 2000: boxes with parts missing | gln64 held a texture to its edge for a rectangle and never let go | [parallel-wrap](../../system/parallel-wrap.patch) | owed |
 | Found on the way | gln64 mirrored what was laid out exactly twice | [parallel-twice](../../system/parallel-twice.patch) | |
 | Choro Q 64 2 with GLideN64: torn signs | GLideN64 took the frontend's row length for its own | [parallel-rows](../../system/parallel-rows.patch) | owed |
@@ -488,8 +488,7 @@ The first four are scenes of [check-n64-commands.py](../../cloud/check-n64-comma
 
 What gln64 kept from an earlier shape was missed because each shape of check-n64-drawing.py came with everything set anew.
 Its group "carried on" now changes one to three things from shape to shape: 29 of 2880 wrong before parallel-wrap, 0 after.
-Still open, in both renderers and in no game seen so far: gln64 draws a texture without a filter half a texel off on
-triangles.
+Still open, seen in no game so far: gln64 draws a texture without a filter half a texel off on triangles.
 
 ## Lists without a graphics program
 
