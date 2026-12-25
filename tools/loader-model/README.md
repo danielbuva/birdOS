@@ -37,7 +37,7 @@ step and two power cuts, which may empty the clock chip's words. **Rule:** every
 | --- | --- |
 | **`extlinux.conf` names the old build until the new one has started once.** The trial reads a second selector. The new build then writes `extlinux.conf` | See below |
 | The trial word is used up before the new build is read | It is tried for ever |
-| `extlinux.conf` can't be read: the locked part reads the second selector. So the second one is always written first | U-Boot reads the same broken file and gives up |
+| `extlinux.conf` can't be read: the locked part reads the second selector. **Before `extlinux.conf` is written, the second one names the build that runs now**, not the one to come | U-Boot reads the same broken file and gives up. With the build to come in both: going back to a build from before the split, and a cut in that write. It has no `START`, so nothing starts |
 | A build started from the second selector counts as one that U-Boot can't start, whatever its head says | An unfinished start goes to U-Boot, which reads the broken `extlinux.conf` |
 | `START`'s head says if U-Boot can't start this kernel. Then an unfinished start tries `START` again | One failed read ends in the blinking light |
 | Such a build stops with the blinking light at the third unfinished start in a row, and the count is cleared first, so the next switch-on starts over | Cleared never: every later start stops at once. No stop: a build that can't start restarts for ever |
@@ -52,6 +52,8 @@ step and two power cuts, which may empty the clock chip's words. **Rule:** every
 
 **A second copy of the loader:** a first stage that can't read its own images may take the other copy's only if they are its own file's, so it carries their checksum.
 Between the two writes the copies differ, and with "any whole ones" it can start another file's images.
+
+The thread for the loader's safety took this order, with its loader part written in 2cdb5043 ([its design](../../docs/LOADER_LOCK.md)). Read against the model: the same, apart from the second row.
 
 **The other order, `extlinux.conf` = new and `previous.conf` = old,** ends dark if the new build hangs and then one start of the old one fails: U-Boot only knows
 `extlinux.conf`. It holds if the locked part then stays with `previous.conf`, the old build puts itself back before it clears the words, and arming comes before switching.
@@ -97,6 +99,7 @@ Only a handheld shows whether the words survive a power-off, whether a card that
 - The old build ran on this handheld. Its kernel and archive are not damaged. A build whose `START` and kernel are both damaged needs L2+R2 or a reader.
 - A checksum finds every damaged `START`. A file is there whole before a selector names it, which the [update model](../update-model/README.md) covers.
 - A write of a selector leaves the old text, the new text or none. FAT's own tables stay whole.
+- Linux keeps the loader's watchdog going until it says that it runs. **Today its driver stops it**, so a Linux that hangs later stays dark until somebody switches it off and on.
 - Linux says that it runs only when it does. A build that starts and is bad later is for a person to send back.
 - The game was saved before the deeper sleep, because a wake that fails loses what was in RAM. BL31's planned sleep is not in it.
 
