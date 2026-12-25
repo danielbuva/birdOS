@@ -1,0 +1,593 @@
+diff --git a/src/core/spu/spu.cpp b/src/core/spu/spu.cpp
+index 83d47905..75e783d4 100644
+--- a/src/core/spu/spu.cpp
++++ b/src/core/spu/spu.cpp
+@@ -9,6 +9,9 @@
+ #include <cstdio>
+ #include <cstdlib>
+ #include <cstring>
++#if defined(__ARM_NEON)
++#include <arm_neon.h>
++#endif
+ 
+ namespace ds::spu {
+ 
+@@ -33,6 +36,7 @@ void Spu::reset() {
+   for (auto& c : ch_) c = Channel{};
+   for (auto& cp : cap_) cp = Capture{};
+   cnt_ = 0; bias_ = 0; master_ = 0; muted_ = true;
++  known_ = false;
+   rd_ = wr_ = 0; silence_cycles_ = 0;
+   mix_period_ = MIX_PERIOD; timer_step_ = TIMER_STEP;
+   batch_ = nds_.dsi ? 1 : 16;   // DSi: slice-aligned mix events
+@@ -91,6 +95,7 @@ u32 Spu::read(u32 addr, u32 width) {
+ 
+ void Spu::write(u32 addr, u32 width, u32 value) {
+   catch_up();
++  known_ = false;
+   if (dbg_ && (addr >= 0x04000500 || (width == 32 && (addr & 0xC) == 0 && (value & 0x80000000u)))) std::fprintf(stderr, "[spu] mix %llu f%llu line %u w%u %08x = %08x\n", (unsigned long long)(mix_at_ / mix_period_), (unsigned long long)nds_.frame_count, nds_.gpu.line(), width, addr, value);
+   // Merge narrower writes into the 32-bit register image first; the side
+   // effects below see the whole word.
+@@ -163,7 +168,17 @@ void Spu::fifo_fill(Channel& c) {
+   }
+   u32 burst = 16;
+   if (c.fifo_off + 16 > total) burst = total - c.fifo_off;
+-  const bool readable = (c.src + c.fifo_off) >= 0x00004000;   // the SPU cannot read the ARM7 BIOS
++  const u32 from = c.src + c.fifo_off;
++  const bool readable = from >= 0x00004000;   // the SPU cannot read the ARM7 BIOS
++  if (burst == 16 && readable && !(c.fifo_wr & 3) && (from & 0xFF) <= 0xF0) {   // within a page, one place in the FIFO
++    if (const u8* const p = nds_.cpu(Cpu::ARM7).page_table.read_ptr(from)) {
++      std::memcpy(&c.fifo[c.fifo_wr], p, 16);
++      c.fifo_off += 16;
++      c.fifo_wr = (c.fifo_wr + 4) & 7;
++      c.fifo_level += 16;
++      return;
++    }
++  }
+   for (u32 i = 0; i < burst; i += 4) {
+     c.fifo[c.fifo_wr] = readable ? nds_.bus.dma_read32(Cpu::ARM7, c.src + c.fifo_off) : 0;
+     c.fifo_off += 4;
+@@ -201,7 +216,7 @@ void Spu::next_pcm8(Channel& c) {
+   if (static_cast<u32>(c.pos) >= c.loop + c.len) {
+     const u32 rep = c.repeat();
+     if (rep & 1) c.pos = static_cast<s32>(c.loop);
+-    else if (rep & 2) { c.cur = 0; c.cnt &= ~0x80000000u; return; }
++    else if (rep & 2) { c.cur = 0; c.cnt &= ~0x80000000u; known_ = false; return; }
+   }
+   c.cur = static_cast<s16>(fifo_read<s8>(c) << 8);
+ }
+@@ -211,7 +226,7 @@ void Spu::next_pcm16(Channel& c) {
+   if (static_cast<u32>(c.pos << 1) >= c.loop + c.len) {
+     const u32 rep = c.repeat();
+     if (rep & 1) c.pos = static_cast<s32>(c.loop >> 1);
+-    else if (rep & 2) { c.cur = 0; c.cnt &= ~0x80000000u; return; }
++    else if (rep & 2) { c.cur = 0; c.cnt &= ~0x80000000u; known_ = false; return; }
+   }
+   c.cur = fifo_read<s16>(c);
+ }
+@@ -233,7 +248,7 @@ void Spu::next_adpcm(Channel& c) {
+       c.pos = static_cast<s32>(c.loop << 1);
+       c.adpcm_val = c.adpcm_val_loop; c.adpcm_idx = c.adpcm_idx_loop;
+       c.adpcm_byte = fifo_read<u8>(c);
+-    } else if (rep & 2) { c.cur = 0; c.cnt &= ~0x80000000u; return; }
++    } else if (rep & 2) { c.cur = 0; c.cnt &= ~0x80000000u; known_ = false; return; }
+   } else {
+     if (!(c.pos & 1)) c.adpcm_byte = fifo_read<u8>(c); else c.adpcm_byte >>= 4;
+     const u32 step = ADPCM_TABLE[c.adpcm_idx];
+@@ -283,6 +298,18 @@ s32 Spu::run_channel(Channel& c, u32 n) {
+ // ---- capture ----------------------------------------------------------------
+ 
+ void Spu::cap_flush(Capture& cp) {
++  const u32 to = cp.dst + cp.fifo_off;
++  if (!cp.fifo_rd && cp.fifo_level >= 16 && cp.fifo_off + 16 <= cp.len && (to & 0xFF) <= 0xF0) {   // the usual one, within a page
++    bool code = false;
++    u8* const p = nds_.cpu(Cpu::ARM7).page_table.write_ptr(to, &code);
++    if (p && !code) {
++      std::memcpy(p, cp.fifo, 16);
++      cp.fifo_level -= 16;
++      cp.fifo_off += 16;
++      if (cp.fifo_off >= cp.len) cp.fifo_off = 0;
++      return;
++    }
++  }
+   for (u32 i = 0; i < 4; ++i) {
+     nds_.bus.dma_write32(Cpu::ARM7, cp.dst + cp.fifo_off, cp.fifo[cp.fifo_rd]);
+     cp.fifo_rd = (cp.fifo_rd + 1) & 3;
+@@ -320,6 +347,36 @@ void Spu::cap_run(Capture& cp, s32 sample) {
+   }
+ }
+ 
++// cap_run for k samples in a row.
++void Spu::cap_block(Capture& cp, const s16* in, u32 k) {
++  const u32 size = cp.cnt & 0x08 ? 1 : 2, last = cp.timer + k * TIMER_STEP, period = 0x10000u - cp.timer_reload;
++  if ((cp.cnt & 0x04) || cp.timer >> 16 || cp.fifo_level >= 16 || ((cp.fifo_wr | cp.fifo_level) & (size - 1)) || timer_step_ != TIMER_STEP) {
++    for (u32 j = 0; j < k && (cp.cnt & 0x80); ++j) cap_run(cp, in[j]);
++    return;
++  }
++  u32 turns = last < 0x10000 ? 0 : 1 + (last - 0x10000) / period, due = 0xFFFF - cp.timer;   // as in hold_block
++  cp.timer = last - turns * period;
++  u8* const bytes = reinterpret_cast<u8*>(cp.fifo);
++  while (turns) {
++    const u32 room = cp.fifo_level < 16 ? (16 - cp.fifo_level) / size : 1, left = cp.pos < cp.len ? (cp.len - cp.pos + size - 1) / size : 1;
++    const u32 n = std::min(turns, std::min(room, left));
++    u32 at = cp.fifo_wr;
++    for (u32 i = 0; i < n; ++i, due += period, at = (at + size) & 0xF) {
++      const s16 v = in[due / TIMER_STEP];
++      if (size == 2) std::memcpy(bytes + at, &v, 2); else bytes[at] = static_cast<u8>(v >> 8);
++    }
++    cp.fifo_wr = at;
++    cp.fifo_level += n * size;
++    cp.pos += n * size;
++    turns -= n;
++    if (cp.fifo_level >= 16) cap_flush(cp);
++    if (cp.pos >= cp.len) {
++      if (cp.fifo_level >= 4) cap_flush(cp);
++      cp.pos = 0;
++    }
++  }
++}
++
+ // ---- mixer ------------------------------------------------------------------
+ 
+ // Rescheduled from the nominal time, not now(), so CPU overshoot doesn't
+@@ -454,18 +511,71 @@ bool Spu::runs(const Channel& c) const {   // run_channel's own conditions
+   return c.format() == 3 ? (&c - ch_.data()) >= 8 : c.loop + c.len >= 16;
+ }
+ 
+-u32 Spu::block_size(u32 most) const {
+-  if (nds_.dsi) return 1;   // the microphone and the DSP go sample by sample
+-  if (!(cnt_ & 0x8000)) return most;
++// Does the echo player `c` read each word of the capture buffer before `cp` writes
++// it again, for as long as the two go on like this? The usual reverb: a looped
++// channel over the capture's own buffer, on the same timer, a burst or two ahead.
++bool Spu::reads_first(const Channel& c, const Capture& cp, u32 bytes_read) {
++  const u32 size = cp.cnt & 0x08 ? 1 : 2, len = cp.len;
++  if (c.src != cp.dst || c.loop || c.len != len || (len & 15) || c.format() != size - 1 || !(c.repeat() & 1)) return false;
++  if (c.timer_reload != cp.timer_reload || c.key_on || c.pos < 0 || (cp.cnt & 0x04)) return false;
++  if ((c.fifo_off & 15) || (cp.fifo_off & 15) || c.fifo_off > len || cp.fifo_off >= len) return false;
++  if (c.fifo_level <= 16 || c.fifo_level > 32 || cp.fifo_level >= 16 || cp.pos != cp.fifo_off + cp.fifo_level) return false;
++  if (((c.fifo_level | cp.fifo_level) & (size - 1)) || c.timer >> 16 || cp.timer >> 16) return false;
++  const u32 rd = c.fifo_off == len ? 0 : c.fifo_off, wr = cp.fifo_off, ahead = rd >= wr ? rd - wr : rd + len - wr;
++  // At least a burst ahead, it is always first: its next refill is at most 16 bytes of
++  // samples away, the write of that place one to 16 bytes and a whole burst. Both go on alike.
++  return ahead && ahead + bytes_read <= len;
++}
++
++// What the registers say, until one of them changes: the channels that run, whether
++// they and the captures keep to RAM, and which channels play from a capture's buffer.
++void Spu::look() {
++  known_ = true;
++  on_ = 0;
++  plain_ = !nds_.dsi;   // the microphone and the DSP go sample by sample
+   // Channels read RAM ahead of the sample that needs it, and a different order of
+   // those reads shows only where a read does something: anywhere but RAM.
+-  for (const Channel& c : ch_)
+-    if (runs(c) && c.format() != 3 && ((c.src >> 24) - 2 > 1 || ((c.src + c.loop + c.len + 16) >> 24) - 2 > 1)) return 1;
+-  // A capture writes RAM that a channel may be playing (an echo). Within a sample
+-  // the channels come first, so a block may end with a write but not go past one.
+-  for (const Capture& cp : cap_) {
++  const auto ram = [](u32 from, u32 size) { return (from >> 24) - 2 <= 1 && ((from + size + 16) >> 24) - 2 <= 1; };
++  for (u32 i = 0; i < 16; ++i) {
++    const Channel& c = ch_[i];
++    if (!runs(c)) continue;
++    on_ |= 1u << i;
++    if (c.format() != 3 && !ram(c.src, c.loop + c.len)) plain_ = false;
++  }
++  for (u32 n = 0; n < 2; ++n) {
++    const Capture& cp = cap_[n];
++    cap_near_[n] = 0;
++    cap_far_[n] = !(cp.cnt & 0x04) && ram(cp.dst, cp.len);
++    const bool main = cp.dst >> 24 == 2;   // 4 MB over and over; the other RAM is one place here
++    const u32 from = main ? cp.dst & 0x3FFFFF : 0, to = main ? from + cp.len + 16 : ~0u;
++    for (u32 i = 0; i < 16; ++i) {
++      const Channel& c = ch_[i];
++      if (!(on_ >> i & 1) || c.format() == 3 || (c.src >> 24 == 2) != main) continue;
++      const u32 cf = main ? c.src & 0x3FFFFF : 0, ct = main && c.repeat() ? cf + c.loop + c.len + 16 : ~0u;   // repeat 0 reads on and on
++      if (ct > 0x400000 || to > 0x400000 || (ct > from && to > cf)) cap_near_[n] |= 1u << i;
++    }
++  }
++}
++
++// 0: only mix() can do it.
++u32 Spu::block_size(u32 most) {
++  if (!known_) look();
++  if (!plain_) return nds_.dsi || (cnt_ & 0x8000) ? 0 : most;
++  if (!(cnt_ & 0x8000)) return most;
++  // A capture writes RAM that a channel may be playing (an echo). Within a sample the
++  // channels come first, so a block may end with a write. It may go past one when no
++  // channel would have read what was written.
++  for (u32 n = 0; n < 2; ++n) {
++    const Capture& cp = cap_[n];
+     if (!(cp.cnt & 0x80)) continue;
+     const u32 size = cp.cnt & 0x08 ? 1 : 2;
++    bool apart = cap_far_[n] && cp.fifo_off < cp.len;   // (the length may have shrunk under it)
++    for (u32 m = apart ? cap_near_[n] : 0; m; m &= m - 1) {
++      const Channel& c = ch_[static_cast<u32>(__builtin_ctz(m))];
++      const u32 bytes = c.timer_reload <= 0x10000u - TIMER_STEP ? most * size : most * TIMER_STEP * size;   // it reads at most that
++      if (!reads_first(c, cp, bytes + 2 * size + 16)) { apart = false; break; }
++    }
++    if (apart) continue;
+     const u32 to_flush = cp.fifo_level < 16 ? (16 - cp.fifo_level + size - 1) / size : 1;
+     const u32 to_end = cp.pos < cp.len ? (cp.len - cp.pos + size - 1) / size : 1;
+     const u64 steps = std::min(to_flush, to_end);
+@@ -475,13 +585,117 @@ u32 Spu::block_size(u32 most) const {
+   return most;
+ }
+ 
+-// run_channel over k samples. KIND: the formats 0 to 2, 3 a square wave, 4 noise.
+-template <int KIND> void Spu::run_block(Channel& c, u32 k, s32* out) {
++// ---- many samples of a channel at once ----------------------------------------
++
++// An ADPCM step for each index and nibble: what it adds (high half) and the next index times 8.
++struct AdpcmSteps {
++  u32 at[89 * 8];
++  AdpcmSteps(const u16 (&table)[89], const s8 (&index)[8]) {
++    for (int i = 0; i < 89; ++i)
++      for (int n = 0; n < 8; ++n) {
++        const u32 step = table[i], diff = (step >> 3) + (n & 1 ? step >> 2 : 0) + (n & 2 ? step >> 1 : 0) + (n & 4 ? step : 0);
++        at[i * 8 + n] = diff << 16 | static_cast<u32>(std::clamp(i + index[n], 0, 88)) << 3;
++      }
++  }
++};
++static const AdpcmSteps STEPS(Spu::ADPCM_TABLE, Spu::ADPCM_INDEX);
++
++// The next `n` samples of T out of the FIFO, as fifo_read gives them one by one.
++template <typename T> void Spu::fifo_take(Channel& c, T* to, u32 n) {
++  const u8* const bytes = reinterpret_cast<const u8*>(c.fifo);
++  u8* out = reinterpret_cast<u8*>(to);
++  while (n) {
++    const u32 most = std::min<u32>(n, 16 / sizeof(T));   // (the level can be far off: a loop of no length)
++    const u32 now = c.fifo_level > 16 ? std::min<u32>(most, (c.fifo_level - 17) / sizeof(T) + 1) : 1;
++    const u32 size = now * sizeof(T), first = std::min<u32>(size, sizeof c.fifo - c.fifo_rd);
++    if (size <= 16 && c.fifo_rd <= 16) std::memcpy(out, bytes + c.fifo_rd, 16);   // `to` has room for that
++    else { std::memcpy(out, bytes + c.fifo_rd, first); std::memcpy(out + first, bytes, size - first); }
++    c.fifo_rd = (c.fifo_rd + size) & 0x1F;
++    c.fifo_level -= size;
++    if (c.fifo_level <= 16) fifo_fill(c);
++    out += size; n -= now;
++  }
++}
++
++// The channel's next `m` samples into to[], one for each turn of its timer.
++template <int FORMAT> void Spu::next_samples(Channel& c, s16* to, u32 m) {
++  alignas(16) u8 raw[(MOST_TURNS + 16) * 2];
++  const s64 end = FORMAT == 0 ? s64{c.loop} + c.len : FORMAT == 1 ? (s64{c.loop} + c.len + 1) >> 1 : (s64{c.loop} + c.len) << 1;
++  while (m) {
++    const s64 next = s64{c.pos} + 1;
++    if (next < (FORMAT == 2 ? 8 : 0) || next >= end || (FORMAT == 2 && c.adpcm_val < -0x7FFF)) {   // a header, a loop, silence
++      if constexpr (FORMAT == 0) next_pcm8(c); else if constexpr (FORMAT == 1) next_pcm16(c); else next_adpcm(c);
++      *to++ = c.cur; --m;
++      continue;
++    }
++    u32 n = static_cast<u32>(std::min<s64>(m, end - next));
++    if constexpr (FORMAT == 0) {
++      fifo_take(c, raw, n);
++      for (u32 i = 0; i < n; ++i) to[i] = static_cast<s16>(raw[i] << 8);
++    } else if constexpr (FORMAT == 1) {
++      s16* const words = reinterpret_cast<s16*>(raw);
++      fifo_take(c, words, n);
++      std::memcpy(to, words, n * 2);
++    } else {
++      const s64 loop = s64{c.loop} << 1;   // what the loop goes on with is noted there
++      if (loop >= next) n = static_cast<u32>(std::min<s64>(n, loop - next + 1));
++      const u32 odd = next & 1;
++      raw[0] = c.adpcm_byte;
++      fifo_take(c, raw + odd, (n + 1 - odd) >> 1);
++      s32 v = c.adpcm_val;
++      u32 at = static_cast<u32>(c.adpcm_idx) << 3, nibble = 0;
++      for (u32 i = odd; i < n + odd; ++i) {
++        nibble = raw[i >> 1] >> ((i & 1) << 2);
++        const u32 e = STEPS.at[at | (nibble & 7)];
++        at = e & 0xFFFF;
++        const s32 diff = static_cast<s32>(e >> 16);
++        v = std::clamp(v + (nibble & 8 ? -diff : diff), -0x7FFF, 0x7FFF);
++        *to++ = static_cast<s16>(v);
++      }
++      c.adpcm_byte = static_cast<u8>(nibble);
++      c.adpcm_val = v; c.adpcm_idx = static_cast<s32>(at >> 3);
++      if (next + n - 1 == loop) { c.adpcm_val_loop = v; c.adpcm_idx_loop = c.adpcm_idx; }
++    }
++    if constexpr (FORMAT != 2) to += n;
++    c.pos += static_cast<s32>(n);
++    c.cur = to[-1];
++    m -= n;
++  }
++}
++
++// run_channel over k samples: what the channel shows at each, written up to 16 samples
++// past the end. False: run_block has to do it.
++template <int FORMAT> [[gnu::noinline]] bool Spu::hold_block(Channel& c, u32 k, s16* out) {
++  if (c.key_on) { start(c); c.key_on = false; }
++  const u32 period = 0x10000u - c.timer_reload, last = c.timer + k * TIMER_STEP;
++  if (c.timer >> 16 || timer_step_ != TIMER_STEP) return false;
++  const u32 turns = last < 0x10000 ? 0 : 1 + (last - 0x10000) / period;
++  if (turns > MOST_TURNS) return false;
++  if (c.repeat() == 2) {   // does it end in here?
++    const s64 next = s64{c.pos} + turns;
++    if ((FORMAT == 0 ? next : FORMAT == 1 ? next * 2 : next >> 1) >= s64{c.loop} + c.len) return false;
++  }
++  u32 due = 0xFFFF - c.timer;   // ticks from the first sample to the turn, rounded so that a shift finds its sample
++  c.timer = last - turns * period;
++  alignas(16) s16 seen[MOST_TURNS + 16];
++  const s16 before = c.cur;
++  for (u32 i = 0; i < BLOCK; ++i) out[i] = before;
++  if (!turns) return true;
++  next_samples<FORMAT>(c, seen, turns);
++  // Each turn's sample from where it is first heard to the end; the next turn writes over it.
++  if (period <= 8 * TIMER_STEP)
++    for (u32 t = 0; t < turns; ++t, due += period) { s16* const to = out + due / TIMER_STEP; const s16 v = seen[t]; for (u32 i = 0; i < 8; ++i) to[i] = v; }
++  else
++    for (u32 t = 0; t < turns; ++t, due += period) { s16* const to = out + due / TIMER_STEP; const s16 v = seen[t]; for (u32 i = 0; i < BLOCK; ++i) to[i] = v; }
++  return true;
++}
++
++// The same turn by turn. KIND: the formats 0 to 2, 3 a square wave, 4 noise.
++template <int KIND> void Spu::run_block(Channel& c, u32 k, s16* out) {
+   if (c.key_on) { start(c); c.key_on = false; }
+-  const s32 mul = (1 << c.vol_shift) * c.volume;
+   const u32 step = timer_step_, reload = c.timer_reload;
+   u32 timer = c.timer;
+-  s32 v = c.cur * mul;
++  s16 v = c.cur;
+   for (u32 i = 0; i < k; ++i) {
+     timer += step;
+     if (timer >> 16) {
+@@ -495,62 +709,136 @@ template <int KIND> void Spu::run_block(Channel& c, u32 k, s32* out) {
+         else                  { c.noise >>= 1;                      c.cur =  0x7FFF; }
+         if (KIND < 3 && !(c.cnt & 0x80000000u)) {   // played out: silent from here on
+           c.timer = timer;
+-          out[i] = c.cur * mul;
++          out[i] = c.cur;
+           for (++i; i < k; ++i) out[i] = 0;
+           return;
+         }
+       } while (timer >> 16);
+-      v = c.cur * mul;
++      v = c.cur;
+     }
+     out[i] = v;
+   }
+   c.timer = timer;
+ }
+ 
++// Eight samples at a time, always a whole number of them.
++static constexpr u32 ROW = 40;   // samples between two channels
++#if defined(__ARM_NEON)
++static inline int32x4_t scaled(int32x4_t v, s32 by) { return vqdmulhq_n_s32(v, by); }   // v * by >> 31, exactly
++// Adds up channels: row n of `in` (ROW apart) by its two factors, of which the result drops 10 bits.
++static void add_up(s32* left, s32* right, const s16* in, const s32 (*by)[2], u32 rows, u32 k) {
++  for (u32 j = 0; j < k; j += 8) {
++    int32x4_t la = vdupq_n_s32(0), lb = la, ra = la, rb = la;
++    const s16* row = in + j;
++    for (u32 n = 0; n < rows; ++n, row += ROW) {
++      const int16x8_t s = vld1q_s16(row);
++      const int32x2_t f = vld1_s32(by[n]);   // times 32: v << 16 times that, >> 31, is what s * factor >> 10 is
++      const int32x4_t a = vshll_n_s16(vget_low_s16(s), 16), b = vshll_high_n_s16(s, 16);
++      la = vaddq_s32(la, vqdmulhq_lane_s32(a, f, 0)); lb = vaddq_s32(lb, vqdmulhq_lane_s32(b, f, 0));
++      ra = vaddq_s32(ra, vqdmulhq_lane_s32(a, f, 1)); rb = vaddq_s32(rb, vqdmulhq_lane_s32(b, f, 1));
++    }
++    vst1q_s32(left + j, la); vst1q_s32(left + j + 4, lb);
++    vst1q_s32(right + j, ra); vst1q_s32(right + j + 4, rb);
++  }
++}
++static void to_16(s16* out, const s32* in, u32 k) {
++  for (u32 j = 0; j < k; j += 8) vst1q_s16(out + j, vcombine_s16(vqshrn_n_s32(vld1q_s32(in + j), 8), vqshrn_n_s32(vld1q_s32(in + j + 4), 8)));
++}
++static void to_output(s16* out, const s32* left, const s32* right, u32 k, s32 master, s32 centre, s32 mask) {
++  const int32x4_t c = vdupq_n_s32(centre);
++  const int16x8_t m = vdupq_n_s16(static_cast<s16>(mask));
++  for (u32 j = 0; j < k; j += 8) {
++    int16x8x2_t o;
++    const s32* const side[2] = {left + j, right + j};
++    for (int n = 0; n < 2; ++n)
++      o.val[n] = vandq_s16(m, vcombine_s16(vqmovn_s32(vaddq_s32(scaled(vld1q_s32(side[n]), master << 16), c)),
++                                           vqmovn_s32(vaddq_s32(scaled(vld1q_s32(side[n] + 4), master << 16), c))));
++    vst2q_s16(out + j * 2, o);
++  }
++}
++#else
++static void add_up(s32* left, s32* right, const s16* in, const s32 (*by)[2], u32 rows, u32 k) {
++  for (u32 j = 0; j < k; ++j) {
++    left[j] = right[j] = 0;
++    for (u32 n = 0; n < rows; ++n) {
++      left[j]  += static_cast<s32>((s64{in[n * ROW + j]} * by[n][0]) >> 15);
++      right[j] += static_cast<s32>((s64{in[n * ROW + j]} * by[n][1]) >> 15);
++    }
++  }
++}
++static void to_16(s16* out, const s32* in, u32 k) {
++  for (u32 j = 0; j < k; ++j) out[j] = static_cast<s16>(std::clamp(in[j] >> 8, -0x8000, 0x7FFF));
++}
++static void to_output(s16* out, const s32* left, const s32* right, u32 k, s32 master, s32 centre, s32 mask) {
++  for (u32 j = 0; j < k; ++j) {
++    out[j * 2]     = static_cast<s16>(std::clamp(static_cast<s32>((s64{left[j]} * master) >> 15) + centre, -0x8000, 0x7FFF) & mask);
++    out[j * 2 + 1] = static_cast<s16>(std::clamp(static_cast<s32>((s64{right[j]} * master) >> 15) + centre, -0x8000, 0x7FFF) & mask);
++  }
++}
++#endif
++
+ void Spu::mix_block(u32 k) {
+   DS_PROF(SPU);
+-  alignas(16) s32 left[BLOCK] = {}, right[BLOCK] = {}, one[2][BLOCK] = {}, v[BLOCK];
+-  s16 out[BLOCK * 2] = {};
++  static_assert(ROW >= 2 * BLOCK + 8 && ROW % 8 == 0);
++  alignas(16) s32 left[BLOCK] = {}, right[BLOCK] = {};
++  alignas(16) s16 rows[16 * ROW], out[BLOCK * 2] = {};
+   if (cnt_ & 0x8000) {
+-    for (int i = 0; i < 16; ++i) {
++    s32 by[16][2];
++    const s16* own[2] = {nullptr, nullptr};   // channels 1 and 3, which can go around the mixer
++    u32 used = 0;
++    for (u32 m = on_; m; m &= m - 1) {
++      const u32 i = static_cast<u32>(__builtin_ctz(m));
+       Channel& c = ch_[i];
+-      if (!runs(c)) continue;
+-      s32* const o = i == 1 ? one[0] : i == 3 ? one[1] : v;
++      s16* const o = rows + used * ROW;
+       switch (c.format()) {
+-      case 0: run_block<0>(c, k, o); break;
+-      case 1: run_block<1>(c, k, o); break;
+-      case 2: run_block<2>(c, k, o); break;
++      case 0: if (!hold_block<0>(c, k, o)) run_block<0>(c, k, o); break;
++      case 1: if (!hold_block<1>(c, k, o)) run_block<1>(c, k, o); break;
++      case 2: if (!hold_block<2>(c, k, o)) run_block<2>(c, k, o); break;
+       default: if (i < 14) run_block<3>(c, k, o); else run_block<4>(c, k, o); break;
+       }
+-      if ((i == 1 && (cnt_ & 0x1000)) || (i == 3 && (cnt_ & 0x2000))) continue;   // these two can bypass the mixer
+-      const s32 pl = 128 - c.pan, pr = c.pan;
+-      for (u32 j = 0; j < k; ++j) {
+-        left[j]  += static_cast<s32>((static_cast<s64>(o[j]) * pl) >> 10);
+-        right[j] += static_cast<s32>((static_cast<s64>(o[j]) * pr) >> 10);
++      const bool alone = i == 1 || i == 3;
++      if (alone) own[i >> 1] = o;
++      const s32 volume = alone && (cnt_ >> (12 + (i >> 1)) & 1) ? 0 : (c.volume << c.vol_shift) * 32;
++      if (!volume && !alone) continue;
++      by[used][0] = volume * (128 - c.pan); by[used][1] = volume * c.pan;
++      ++used;
++    }
++    add_up(left, right, rows, by, used, k);
++    if ((cap_[0].cnt | cap_[1].cnt) & 0x80) {
++      alignas(16) s16 heard[2][BLOCK];   // before the side selection below
++      to_16(heard[0], left, k); to_16(heard[1], right, k);
++      const auto clear_of = [](const Capture& a, const Capture& b) { return a.fifo_off < a.len && a.dst + a.len + 16 <= b.dst; };
++      if (!((cap_[0].cnt & cap_[1].cnt) & 0x80) || k == 1 || clear_of(cap_[0], cap_[1]) || clear_of(cap_[1], cap_[0])) {
++        for (u32 n = 0; n < 2; ++n)
++          if (cap_[n].cnt & 0x80) cap_block(cap_[n], heard[n], k);
++      } else {   // into the same bytes: the later one wins
++        for (u32 j = 0; j < k; ++j)
++          for (u32 n = 0; n < 2; ++n)
++            if (cap_[n].cnt & 0x80) cap_run(cap_[n], heard[n][j]);
+       }
+     }
+-    if ((cap_[0].cnt | cap_[1].cnt) & 0x80)
+-      for (u32 j = 0; j < k; ++j)
+-        for (int n = 0; n < 2; ++n)
+-          if (cap_[n].cnt & 0x80) cap_run(cap_[n], std::clamp((n ? right : left)[j] >> 8, -0x8000, 0x7FFF));
+     for (int side = 0; side < 2; ++side) {
+       s32* const mixed = side ? right : left;
+       const u32 sel = (cnt_ >> (side ? 10 : 8)) & 3;
+       if (!sel) continue;
+-      const s32 p1 = side ? ch_[1].pan : 128 - ch_[1].pan, p3 = side ? ch_[3].pan : 128 - ch_[3].pan;
+-      for (u32 j = 0; j < k; ++j)
+-        mixed[j] = (sel & 1 ? static_cast<s32>((static_cast<s64>(one[0][j]) * p1) >> 10) : 0)
+-                 + (sel & 2 ? static_cast<s32>((static_cast<s64>(one[1][j]) * p3) >> 10) : 0);
++      std::fill_n(mixed, BLOCK, 0);
++      for (u32 n = 0; n < 2; ++n) {
++        if (!(sel >> n & 1) || !own[n]) continue;
++        const Channel& c = ch_[n * 2 + 1];
++        const s32 factor[1][2] = {{(c.volume << c.vol_shift) * 32 * (side ? c.pan : 128 - c.pan), 0}};
++        alignas(16) s32 one[BLOCK], none[BLOCK];
++        add_up(one, none, own[n], factor, 1, k);
++        for (u32 j = 0; j < BLOCK; ++j) mixed[j] += one[j];
++      }
+     }
+   }
+-  const s32 centre = apply_bias_ ? (bias_ << 6) - 0x8000 : 0;
+-  const s32 mask = ten_bit_ && apply_bias_ ? ~0x3F : ~0;
+-  if (!muted_)
+-    for (u32 j = 0; j < k; ++j) {
+-      out[j * 2]     = static_cast<s16>(std::clamp((static_cast<s32>((static_cast<s64>(left[j]) * master_) >> 7) >> 8) + centre, -0x8000, 0x7FFF) & mask);
+-      out[j * 2 + 1] = static_cast<s16>(std::clamp((static_cast<s32>((static_cast<s64>(right[j]) * master_) >> 7) >> 8) + centre, -0x8000, 0x7FFF) & mask);
+-    }
+-  for (u32 j = 0; j < k; ++j) push(out[j * 2], out[j * 2 + 1]);
++  if (!muted_) to_output(out, left, right, k, master_, apply_bias_ ? (bias_ << 6) - 0x8000 : 0, ten_bit_ && apply_bias_ ? ~0x3F : ~0);
++  if (wr_ + k < RING_FRAMES && (rd_ <= wr_ || rd_ > wr_ + k)) {
++    std::memcpy(&ring_[wr_ * 2], out, k * 4);
++    wr_ += k;
++  } else {
++    for (u32 j = 0; j < k; ++j) push(out[j * 2], out[j * 2 + 1]);
++  }
+ }
+ 
+ 
+@@ -575,7 +863,7 @@ template <class S> void Spu::sync_state(S& s) {
+     if (mix_period_ != MIX_PERIOD && mix_period_ != MIX_PERIOD_47K) { mix_period_ = MIX_PERIOD; s.fail("sound mix period"); return; }
+     batch_ = std::clamp<u32>(batch_, 1, 16);
+   }
+-  if constexpr (S::reading) timer_step_ = mix_period_ / 4;
++  if constexpr (S::reading) { timer_step_ = mix_period_ / 4; known_ = false; }
+   if constexpr (S::reading) { rd_ = wr_ = 0; silence_cycles_ = 0; nds_.sched.rebind(EventId::Spu, ev_mix); }
+ }
+ template void Spu::sync_state<state::Writer>(state::Writer&);
+diff --git a/src/core/spu/spu.h b/src/core/spu/spu.h
+index c89cc36d..c758b6d1 100644
+--- a/src/core/spu/spu.h
++++ b/src/core/spu/spu.h
+@@ -31,8 +31,8 @@ public:
+   // observes/changes SPU state between events. Capture forces batch size 1.
+   void run_to(u64 t) {
+     while (mix_at_ <= t) {
+-      const u32 k = by_block_ && mix_at_ + mix_period_ <= t ? block_size(static_cast<u32>(std::min<u64>((t - mix_at_) / mix_period_ + 1, BLOCK))) : 1;
+-      if (k > 1) mix_block(k); else mix();
++      u32 k = by_block_ ? block_size(static_cast<u32>(std::min<u64>((t - mix_at_) / mix_period_ + 1, BLOCK))) : 0;
++      if (k) mix_block(k); else { mix(); k = 1; }
+       mix_at_ += u64{k} * mix_period_;
+     }
+   }
+@@ -112,17 +112,29 @@ private:
+   void cap_flush(Capture& cp);
+   template <typename T> void cap_write(Capture& cp, T v);
+   void cap_run(Capture& cp, s32 sample);
++  void cap_block(Capture& cp, const s16* in, u32 k);
+ 
+   static void ev_mix(NDS& nds, u32);
+   void mix();
+   // Up to BLOCK samples at once, one channel after the other: the same reads,
+   // writes and output as mix() called for each. block_size() says how many of
+-  // `most` samples that holds for (1: mix() has to do it).
++  // `most` samples that holds for (0: mix() has to do it).
+   static constexpr u32 BLOCK = 16;
+   bool by_block_ = true;
+-  u32  block_size(u32 most) const;
++  u32  block_size(u32 most);
++  static bool reads_first(const Channel& c, const Capture& cp, u32 bytes_read);
+   void mix_block(u32 k);
+-  template <int KIND> void run_block(Channel& c, u32 k, s32* out);
++  template <int KIND> void run_block(Channel& c, u32 k, s16* out);
++  static constexpr u32 MOST_TURNS = 64;            // timer turns of a channel in a block; more go one by one
++  template <int FORMAT> bool hold_block(Channel& c, u32 k, s16* out);
++  template <int FORMAT> void next_samples(Channel& c, s16* to, u32 m);
++  template <typename T> void fifo_take(Channel& c, T* to, u32 n);
++  // Worked out by look() from the registers, and again once known_ is false.
++  void look();
++  bool known_ = false, plain_ = false;             // plain: by blocks at all
++  u32  on_ = 0;                                    // the channels that run, a bit each
++  u32  cap_near_[2] = {};                          // the running channels that may play from a capture's buffer
++  bool cap_far_[2] = {};                           // the capture loops, in RAM
+   bool runs(const Channel& c) const;               // a channel that is on and can sound
+   u64 silence_cycles_ = 0;   // output pacing only; not emulated channel state
+   void push(s16 l, s16 r);
+diff --git a/tests/spu_test.cpp b/tests/spu_test.cpp
+index 46828c28..999a1323 100644
+--- a/tests/spu_test.cpp
++++ b/tests/spu_test.cpp
+@@ -206,8 +206,10 @@ static void test_blocks(u32 seed0, u32 seeds) {
+       w(at + 12, rnd(12) ? 4 + rnd(rnd(2) ? 40 : 500) : rnd(5));
+       w(at, 0x80000000u | (fmt << 29) | ((rnd(4) ? 1 : rnd(4)) << 27) | (rnd(8) << 24) | (rnd(128) << 16) | (rnd(4) << 8) | rnd(128));
+     };
++    u32 last_len[2] = {4, 4};
+     auto capture = [&](u32 k) {
+-      const u32 dst = BASE + (rnd(SIZE - 0x900) & ~3u), len = 1 + rnd(rnd(2) ? 6 : 200);
++      const u32 dst = BASE + (rnd(SIZE - 0x900) & ~3u), len = rnd(2) ? 4 * (4 + rnd(50)) : 1 + rnd(rnd(2) ? 6 : 200);
++      last_len[k] = len;
+       w(0x04000510 + k * 8, dst); w(0x04000514 + k * 8, len);
+       const u32 i = k * 2 + 1;   // its timer is this channel's, which plays it back, as an echo does
+       if (rnd(3)) {
+@@ -219,9 +221,16 @@ static void test_blocks(u32 seed0, u32 seeds) {
+       for (NDS* n : both) n->bus.dma_write8(Cpu::ARM7, 0x04000508 + k, on);
+       ++captured;
+     };
++    auto echo = [&](u32 k) {   // the player over a capture's buffer starts again, wherever the capture is by now
++      const u32 at = 0x04000410 + k * 32, cnt = a.bus.dma_read8(Cpu::ARM7, 0x04000508 + k);
++      w(at, 0); w(at + 4, a.bus.dma_read32(Cpu::ARM7, 0x04000510 + k * 8));
++      w(at + 8, 0x10000 - 512 + (rnd(2) ? 0 : rnd(300))); w(at + 12, last_len[k]);
++      w(at, 0x88000000u | (cnt & 8 ? 0 : 1u << 29) | (rnd(128) << 16) | 100);
++    };
+     for (u32 i = 0; i < 16; ++i) if (rnd(3)) channel(i);
+     for (u32 step = 0; step < 300; ++step) {
+-      switch (rnd(12)) {
++      switch (rnd(14)) {
++      case 12: case 13: echo(rnd(2)); break;
+       case 0: case 1: channel(rnd(16)); break;
+       case 2: capture(rnd(2)); break;
+       case 3: w(0x04000400 + rnd(16) * 16, 0); break;
