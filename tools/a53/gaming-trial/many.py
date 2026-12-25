@@ -136,6 +136,7 @@ PICS = [int(t) for t in os.environ.get('PICS', '').split(',') if t]   # more pic
 KEYS = {int(k.split(':')[0]): k.split(':')[1] for k in os.environ.get('KEYS', '').split(',') if k}   # second:press, S Start, A, B, u d l r the cross, U D L R the stick one step, - nothing; from the first on nothing else is pressed
 WALK = int(os.environ.get('WALK', 0))   # second from which to walk about instead of forward
 PAUSE = int(os.environ.get('PAUSE', 0))   # second at which to press Start and leave the buttons alone
+PLAY = os.environ.get('PLAY', '')   # what is pressed after MENU instead of A and forward
 LONG = int(os.environ.get('LONG', 0))   # seconds of a run instead of the usual 85
 RECORD = {int(k.split(':')[0]): k.split(':')[1] for k in os.environ.get('RECORD', '').split(',') if k}   # second:name, eight seconds of ./whole from there into rec/, with the emulator's maps
 
@@ -188,6 +189,10 @@ def play(o, name, psp):
             if WALK and s >= WALK and not (PAUSE and s >= PAUSE):   # about in all four ways, mostly down, with one press of A at each turn
                 if (s-WALK) % 4 == 0: walk(0, 0); time.sleep(.1); tap(A); walk(*((0, 1), (-1, 0), (0, 1), (1, 0), (0, 1), (-1, 0), (0, -1), (1, 0))[(s-WALK)//4 % 8])
                 shots.append((s, panel())) if s % 10 else None
+            if PLAY and s > menu:   # G: the right trigger held, about as in a race, steering now and then. Y: that button and A by turns, going forward
+                if PLAY == 'G': held.get(313) or key(313, 1); s % 4 == 2 and walk((1, 0, -1, 0)[s//4 % 4], 0)
+                else: s < menu+3 and walk(0, -1); tap(307); time.sleep(.3); tap(A)
+                continue
             if s == menu+1 and not WALK:
                 stick(True)
                 if scene: key(A, 1)
@@ -217,6 +222,11 @@ def fresh():   # each arm finds the card's own PSP saves, not what the arm befor
 
 def kept(rel):   # the position and the in-game saves of a RetroArch game
     q = '/storage/bird-data/Saves/*/'+glob.escape(rel); return [f for d in glob.glob(q) for f in glob.glob(glob.escape(d)+'/**', recursive=True) if os.path.isfile(f)]
+
+
+def cards(src):   # Dreamcast: all four memory cards as in this folder, so that every run finds the same ones
+    d = ROMS+'bios/dc/'; assert any('bird-shadow' in l and l.split()[4] == d[:-1] for l in open('/proc/self/mountinfo')), 'the memory cards are not covered'
+    for f in glob.glob(src+'/vmu_save_*.bin'): shutil.copyfile(f, d+os.path.basename(f))
 
 
 def card():   # Dreamcast: what lies on the first memory card, file: [blocks, checksum of its blocks]
@@ -269,12 +279,15 @@ def pak(f):   # an N64 save file holds all kinds at once: EEPROM, four Controlle
     return [dict(zip(('eeprom', 'pak1', 'pak2', 'pak3', 'pak4', 'sram', 'flash'), (hashlib.sha256(b[x:y]).hexdigest()[:6] for x, y in zip(at, at[1:]))))] if len(b) == at[-1] else []
 
 
-def once(rel, arm, cross=False, seed=False):   # seed: the installed core plays once, briefly, so that the next arm begins with a save of its. cross: this arm opens what the arm CROSS saved, and nothing else
+def once(rel, arm, cross=False, seed=False, given=False):   # seed: the installed core plays once, briefly, so that the next arm begins with a save of its. cross: this arm opens what the arm CROSS saved, and nothing else
     psp = rel.startswith('PSP/'); name = short(rel)+'-'+arm; o = dict(game=rel, arm=arm, heat=gate()); assert not busy() and not claims() and not sounds(), 'something is open'; assert not [l for l in open('/proc/self/mountinfo') if '/bird-lab/' in l and ('/usr/lib/libretro/' in l or '/usr/bin/ppsspp' in l)], 'a trial file is still mounted'
     if SCENES: o['scene'] = f'{SCENES}/{short(rel)}.ppst'
     open(L+'scene', 'w').write(o.get('scene', ''))   # the arms' wrapper reads it
     if cross: name += '-cross'; o['arm'] = arm+'-cross'
     if seed: name = short(rel)+'-seed'; o['arm'] = 'seed'
+    if given: name += '-card'; o['arm'] = arm+'-card'   # Dreamcast: this core from power-on with the memory cards the arm GIVEN left behind. Its pictures show whether the game finds its file
+    dream = rel.startswith('DREAMCAST/'); src = L+(f'{cross or given}-cards' if cross or given else 'blank')
+    if dream and os.path.isdir(src): cards(src)   # a position opens only with the cards it was made with
     for f in positions(rel)+(kept(rel) if cross or os.environ.get('SEED') == 'none' else [])+(glob.glob(PSPS+'*') if psp else []): os.path.isfile(f) and os.unlink(f)
     if psp: fresh()
     if os.environ.get('POS') and not cross and rel.startswith('N64/'):   # begin where another run left: a position from the Mac, for this one game
@@ -295,7 +308,8 @@ def once(rel, arm, cross=False, seed=False):   # seed: the installed core plays 
         if not cross: o['start'] = launch(rel); keep = play(o, name, psp); LOG and not os.environ.get('KEEP') == 'now' and emulator() and inside(o, name, rel)
         if 'crash' not in o and not cross:
             o['leave'] = leave(); wait(lambda: not busy() and not claims(), 60, 'the save stayed'); wait(lambda: not sounds(), 20, 'the sound stayed'); o['saves left'] = saves(rel)   # nothing is played after this, so the end has to find the same
-            if arm in ('old', 'new') and 'stopped' not in o and not psp and not seed:   # before going on: these are what this core saved
+            if dream and arm in ('old', 'new') and not given: shutil.rmtree(f'{L}{arm}-cards', ignore_errors=True); os.mkdir(f'{L}{arm}-cards'); [shutil.copy2(f, f'{L}{arm}-cards') for f in glob.glob(ROMS+'bios/dc/vmu_save_*.bin')]
+            if arm in ('old', 'new') and 'stopped' not in o and not psp and not seed and not given:   # before going on: these are what this core saved
                 shutil.rmtree(L+arm+'-pos', ignore_errors=True)
                 for f in ([] if rel.startswith('N64/') else positions(rel))+kept(rel): os.path.isfile(f) and (os.makedirs(os.path.dirname(f'{L}{arm}-pos{f[18:]}'), exist_ok=True), shutil.copy2(f, f'{L}{arm}-pos{f[18:]}'))
         if 'crash' not in o:
@@ -338,6 +352,8 @@ for n, rel in enumerate(x.strip() for x in open(games) if x.strip()):
         if (rel, arm) not in done: once(rel, arm)
     if not SCENES and not rel.startswith('PSP/'):
         for arm, other in ('new', 'old'), ('old', 'new'):
-            if arm in arms and os.path.isdir(L+other+'-pos') and (arm == 'new' or rel.startswith('N64/')) and (rel, arm+'-cross') not in done: once(rel, arm, other)
-        for x in 'old', 'new': shutil.rmtree(L+x+'-pos', ignore_errors=True)
+            if arm in arms and os.path.isdir(L+other+'-pos') and (arm == 'new' or rel.startswith(('N64/', 'DREAMCAST/'))) and (rel, arm+'-cross') not in done: once(rel, arm, other)
+        for arm, other in (('new', 'old'), ('old', 'new')) if os.environ.get('CARDS') and rel.startswith('DREAMCAST/') else ():
+            if arm in arms and os.path.isdir(L+other+'-cards') and (rel, arm+'-card') not in done: once(rel, arm, given=other)
+        for x in 'old', 'new': shutil.rmtree(L+x+'-pos', ignore_errors=True); shutil.rmtree(L+x+'-cards', ignore_errors=True)
 open(out+'.done', 'w').close()
