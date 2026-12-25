@@ -918,13 +918,16 @@ class Card:
         sync_dir(journal.parent)
 
     def set_aside(self, paths):
-        """What only a person can judge: whole, and never deleted by us."""
+        """What only a person can judge: whole, and never deleted by us. The next
+        app on the screen says so (App.unfinished), as a game may now lack its save."""
         folder = self.kept/"unfinished"
         folder.mkdir(parents=True, exist_ok=True)
         day, n = time.strftime("%Y%m%d-%H%M%S"), 1
         while (place := folder/f"{day}-{n}").exists():
             n += 1
         place.mkdir()
+        told = self.journal.with_name("unfinished.json")
+        write_state(told, read_state(told, []) + [place.relative_to(self.data).as_posix()])
         for path in paths:
             os.rename(path, place/path.name)
         at = place

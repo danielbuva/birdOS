@@ -339,6 +339,17 @@ class App:
         for card in self.cards():
             card.finish()
 
+    def unfinished(self):
+        """Say once what a run, maybe one after a game or another app's, moved aside."""
+        for path in [SHARED/"unfinished.json", *SHARED.glob("players/*/unfinished.json")]:
+            if not path.exists():
+                continue
+            from sync_engine import read_state
+            if places := read_state(path, []):
+                self.screen.message("A SAVE WAS NOT FINISHED", "The power went out while it was replaced, and a game may miss its "
+                                    f"save now. What was there is on the card, in {places[-1]}.")
+                path.unlink()
+
     def card(self, person=None):
         import import_os_saves as ios
         from sync_engine import Card, other_cores
@@ -644,6 +655,7 @@ class App:
         at = 0
         while True:
             try:
+                self.unfinished()
                 if not self.state.get("token"):
                     if not self.sign_in():
                         return

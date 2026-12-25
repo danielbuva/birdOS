@@ -191,6 +191,18 @@ class Screens(T.Server):
         self.assertEqual((self.one.data/"ROMS/GBA/New One.gba").read_bytes(), T.save(5, 90000))
         self.assertEqual(self.path(self.one, "GBA/New One.gba").read_bytes(), T.save(6))
 
+    def test_says_what_was_set_aside(self):
+        """Found by a run without a screen, said once by the next app that has one."""
+        self.put(self.one, T.GAME, T.save(1))
+        (self.one.stage/"0-old").mkdir(parents=True)
+        (self.one.stage/"0-old/DATA.BIN").write_bytes(b"hers")
+        self.after("/storage/roms/" + T.GAME)
+        kept, = (self.one.kept/"unfinished").glob("*/0-old/DATA.BIN")
+        self.assertEqual(kept.read_bytes(), b"hers")
+        who = self.person(("A SAVE WAS NOT FINISHED", "back"), ("SYNC NOW", "back"))
+        self.assertIn(kept.parents[1].relative_to(self.one.data).as_posix() + ".", str(who.pages[0]))
+        self.person(("SYNC NOW", "back"))
+
     def after(self, title, **state):
         T.engine.write_state(self.home/"sign-in.json", {
             "origin": self.lab.address, "token": "secret", "device": "one", "after": True, **state})
