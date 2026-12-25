@@ -79,7 +79,7 @@ def split(words):
     return flags, sources
 
 
-def stage(work):
+def stage(work, headers_root):
     """What the recipes mount or generate, and the libraries' headers."""
     contract = work / "contract"
     contract.mkdir()
@@ -98,13 +98,13 @@ def stage(work):
     sdk.mkdir()
     # Never all of /usr/include: it is this host's C library.
     for name in ("systemd", "pulse", "spa-0.2", "pipewire-0.3", "dbus-1.0", "libavformat", "libavcodec", "libavutil"):
-        found = next((p for p in (Path("/usr/include") / name, Path("/usr/include/x86_64-linux-gnu") / name)
+        found = next((p for p in (headers_root / "usr/include" / name, headers_root / "usr/include/x86_64-linux-gnu" / name)
                       if p.is_dir()), None)
         if not found:
             raise SystemExit(f"no headers for {name}: install its -dev package")
         shutil.copytree(found, sdk / name)
     (sdk / "dbus-arch/dbus").mkdir(parents=True)
-    shutil.copy(next(Path("/usr/lib").glob("*/dbus-1.0/include/dbus/dbus-arch-deps.h")), sdk / "dbus-arch/dbus")
+    shutil.copy(next((headers_root / "usr/lib").glob("*/dbus-1.0/include/dbus/dbus-arch-deps.h")), sdk / "dbus-arch/dbus")
     return {"/recipe": SYSTEM, "/kit": ROOT, "/phone": ROOT / "tools/phone", "/contract": contract,
             "/tmp/scope": scope, "/tmp/phone": phone, "/sdk": sdk}
 
@@ -121,6 +121,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("which", choices=("gcc", "clang"))
     parser.add_argument("--cc", help="default: aarch64-linux-gnu-gcc-14, or clang")
+    parser.add_argument("--headers-root", type=Path, default=Path("/"),
+                        help="root containing usr/include and usr/lib dependency headers (default: /)")
     args = parser.parse_args()
     clang = args.which == "clang"
     cc = shutil.which(args.cc or ("clang" if clang else "aarch64-linux-gnu-gcc-14"))
@@ -142,7 +144,7 @@ def main():
     print(subprocess.check_output([cc, "--version"], text=True).splitlines()[0])
     with tempfile.TemporaryDirectory(prefix="bird-compilers.") as tmp:
         work = Path(tmp)
-        where = stage(work)
+        where = stage(work, args.headers_root)
         # Ours, not the recipes': clang needs the target, and both see the SDK stand-ins.
         first = ["--target=aarch64-linux-gnu", "-Wno-unused-command-line-argument"] if clang else []
         for recipe, name, words in commands():
