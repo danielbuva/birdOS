@@ -145,7 +145,8 @@ characters from commercial games, and nearly all show console makers' logos.
 
 Early files need a build key's signature, and a converted theme has none. dani allowed it on 2026-12-24, after build 20.
 Tested on a computer and in an ARM guest, in no build. Both files of the pack go to `Bird/app-files/plumage/`, and the
-installed package's row on Manage > Appearance > Themes takes them. With no `start.bird` there it starts what the package brings.
+installed package's row on Manage > Appearance > Themes takes them. With no `start.bird` there it starts what the package brings:
+the one we give out brings no theme and shows the plain menu.
 
 1. **Size.** `start.bird` is at most 512 KB, and the finished start grows by no more than a [start picture](START_PICTURE.md#what-it-costs-a-start) may. The card checks both.
 2. **Work.** A frame has an end to what it may draw.

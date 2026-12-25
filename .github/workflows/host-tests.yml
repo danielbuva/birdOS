@@ -11,8 +11,10 @@ permissions:
   contents: read
   actions: read
 
+# One group per branch: a newer waiting run replaces only its own branch's.
+# The file of the branch being run decides, so a branch gets this with main.
 concurrency:
-  group: host-tests
+  group: host-tests-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -109,7 +111,8 @@ jobs:
             runner: ubuntu-26.04
             packages: clang lld llvm gcc-aarch64-linux-gnu
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
+    # Ubuntu's mirror alone has taken 8 minutes.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Install the compiler and headers

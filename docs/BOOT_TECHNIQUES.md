@@ -79,6 +79,16 @@ The boot core runs 5.2 of 37.9 million instructions less, so up to about 5 ms (E
 | Each listed driver made to fail for good | The same devices missing as today, 14 of 14 (two that Linux never starts side by side were still listed then) |
 | Sleep and wake up to the devices' own calls | Every call answers 0. The order varies more than today, but among the 19 devices checked against pins, I2C, DMA, regulators, ADC and PWM none that sleeps before its supplier today slept after it. One exception with random delays: the GPU after the pins, which it doesn't use |
 
+**The display sometimes needs a second try, and always gets it.** In 2 of 71 starts on A with this list (0 of 480 without it) Linux wrote
+"Couldn't bind all pipelines components" at 77 ms. The picture came at 88 and 93 ms instead of about 80, the menu at 98 and 102 instead of 92 (M). Read in the source of the kernel and its patches (nothing was tried):
+
+- `sun50i-planes`, from ROCKNIX's display patch, needs the display's clock driver to have finished. That one now runs on another core, so planes can come too early and is put on Linux's list to try again.
+  If the panel is ready before that second try, the mixers find no planes and the display goes on the same list. Of the errors a mixer can return, only this one fits: others that aren't "try again" print a line, and none did.
+- Both answers are "try again" (`EPROBE_DEFER`), never a final error. Linux repeats the list after every driver that succeeds, notices one that succeeded in between, and empties it once more before `/init` starts.
+  So the picture can come about 10 ms late, but this order can't make it stay away.
+- The failed try leaves the mixer's two clocks counted once too often (the patch returns without giving them back). They then can't be switched off, which nothing on the handheld does today.
+- To try next: `sun50i-de2-bus` and `sunxi-de2-clks` back in line, so planes always finds its clocks. It saves about 0.3 ms on average (2 in 71 times 10) and costs what these two probes take, not yet known. Only worth it if that is less.
+
 ### Brotli
 
 Main's kernel, 15.1 MB unpacked, after [branch.py](../kernel/bird-boot/README.md#a-smaller-kernel-file) (G):

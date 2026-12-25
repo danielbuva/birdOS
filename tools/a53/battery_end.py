@@ -16,7 +16,7 @@ import time
 
 BATTERY = "sys/class/power_supply/battery/"
 HEAD = "seconds\tpercent\tmillivolts\tstatus\n"
-OFF_IN = 240  # seconds for three readings, a save and an ordinary switch-off, with room (docs/LOW_BATTERY.md)
+OFF_IN = 300  # seconds for the readings, the exit, save and copy at their limits, with room (docs/LOW_BATTERY.md)
 
 
 def record(out, root="/", sleep=time.sleep, clock=lambda: time.clock_gettime(time.CLOCK_BOOTTIME)):

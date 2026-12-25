@@ -20,7 +20,7 @@ import gen  # noqa: E402
 
 SYSTEM, PROVISION = "tools/system/", "kernel/rocknix/provision/"
 CONTROLS = "kernel/rocknix/stock-root/bird-fixed-controls.c"
-# file: kind of piece, names. f C function, s shell function, p Python function, h heading of a page, a the whole file.
+# file: kind of piece, names. f C function, s shell function, p Python function, g Go function, h heading of a page, a the whole file.
 MODELS = {
     "tools/save-model": {
         SYSTEM + "bird-pair.h": ("f", """bird_ram_read bird_ram_write bird_record_capture bird_record_publish bird_state_slot
@@ -53,6 +53,10 @@ MODELS = {
             process_resume_transition process_boot_lid"""),
         "launcher/bird-powerstate.c": ("f", """charger_control update_charger lower_charge_voltage restore_charge_voltage
             charge_stop charge_tick"""),
+    },
+    "tools/converter-model": {
+        "converter/convert.go": ("g", "whose mark finish writeBird putBack runOn goBackOn"),
+        "converter/backup.go": ("g", "makeBackup verify"),
     },
     "tools/update-model": {
         PROVISION + "offline.py": ("p", """half_deleted sync_volume erase drop put_over exchange tidy tidy_themes ready clear
@@ -118,6 +122,8 @@ def piece(path, kind, name):
     body = gen.text(path)
     if kind == "s":
         found = re.search(rf"^{name}\(\) \{{.*?^\}}", body, re.M | re.S)
+    elif kind == "g":
+        found = re.search(rf"^func (?:\([^)]*\) )?{name}\(.*?^\}}", body, re.M | re.S)
     elif kind == "p":
         found = re.search(rf"^def {name}\(.*?(?=^[^\s#)]|\Z)", body, re.M | re.S) or \
             re.search(rf"^    def {name}\(.*?(?=^ {{0,4}}[^\s#)]|\Z)", body, re.M | re.S)    # of a class

@@ -27,7 +27,7 @@ FILE = "birdOS/saves/GBA/Test Quest (USA).srm"
 STATE = f"States/mgba_p2_s2/{GAME}/Test Quest (USA).state.auto"
 
 
-class Rules(T.Base):
+class Rules(T.Emulators, T.Base):
     def setUp(self):
         super().setUp()
         self.one, self.two = self.card("one"), self.card("two")
@@ -56,6 +56,19 @@ class Rules(T.Base):
         self.assertEqual(self.run_(self.two), (0, 2, 0, 0))
         self.assertEqual(self.path(self.two, CLOCKED).with_suffix(".rtc").read_bytes(), b"clock")
         self.assertFalse([p for p in self.sd.rglob(".*")])
+
+    def test_a_backup_from_before(self):
+        """Made when only the usual emulator counted: nothing moves, nothing is asked, the rest is added."""
+        now, self.one.more = self.one.more, {}
+        self.put(self.one, CLOCKED, save(1), b"clock")
+        self.run_(self.one)
+        old = {p.name: p.read_bytes() for p in self.sd.rglob("*.*") if p.name != "sums.json"}
+        self.one.more = now
+        self.put(self.one, CLOCKED, save(2), suffix=T.MGBA)
+        self.assertEqual(self.run_(self.two), (0, 1, 0, 0))         # it restores as it is
+        self.assertEqual(self.run_(self.one), (1, 0, 0, 1))
+        new = {p.name: p.read_bytes() for p in self.sd.rglob("*.*") if p.name != "sums.json"}
+        self.assertEqual(new, {**old, "Block Drop.mgba.srm": save(2)})
 
     def test_what_was_on_the_card_is_kept_here(self):
         for n in range(1, 25):
@@ -332,6 +345,29 @@ class Screens(T.Base):
         self.assertEqual(S.in_background(A.Backup, "/storage/roms/" + GAME), 0)
         self.assertEqual((self.folder("2")/name).read_bytes(), save(9))
         self.assertEqual((self.slot/"0"/FILE).read_bytes(), save(1))
+
+    def test_every_player_and_every_emulator(self):
+        """Someone else's mGBA save, of a game on a second card, found after the game."""
+        self.players(self.one, ("2", "SARA", "player"))
+        away = "GB/Away.gb"
+        listed = self.one.data/"Bird/library/inventory.tsv"
+        listed.parent.mkdir(parents=True, exist_ok=True)
+        listed.write_text("head\na\tb\tc\tROMS/GB/.sd2/gb/Away.gb\te\tf\n")
+        path = self.one.data/"Bird/players/2"/self.one.item(away, T.MGBA).path
+        path.parent.mkdir(parents=True)
+        path.write_bytes(save(1))
+        self.ready()
+        self.assertEqual(S.in_background(A.Backup, "/storage/roms/GB/.sd2/gb/Away.gb"), 0)
+        self.assertEqual([p.name for p in (self.folder("2")/"saves").rglob("*.srm")], ["Away.mgba.srm"])
+        self.assertFalse(list((self.slot/"0/birdOS").glob("saves/**/*.srm")))
+        # And back from the second card, as Older saves shows it.
+        path.write_bytes(save(2))
+        S.in_background(A.Backup, "/storage/roms/GB/.sd2/gb/Away.gb")
+        who = self.person(("BACK UP NOW", row(2)), ("WHOSE SAVES?", row(1)), ("OLDER SAVES", row(0)),
+                          ("Away", row(0)), ("Away", "yes"), ("Away", "ok"), ("OLDER SAVES", "back"),
+                          ("WHOSE SAVES?", "back"), ("BACK UP NOW", "back"))
+        self.assertTrue(any("FROM THE CARD, MGBA" in map(str, p) for p in who.pages))
+        self.assertEqual(path.read_bytes(), save(1))
 
     def test_a_new_guest_does_not_get_the_last_ones_saves(self):
         self.players(self.one, ("guest", "GUEST", "guest"))

@@ -218,11 +218,11 @@ with tempfile.TemporaryDirectory() as tmp:
     work = fresh("saturn")
     stage_core(inputs, work, vendor, "yabasanshiro", recipe)
     assert (work / "yabause/src/yabause.c").read_bytes() == state.encode()
-    # Off: the recipe takes nuubOS's three patches, in this order, only with saturn_nuub=1.
+    # Off: the recipe takes nuubOS's three patches and ours, in this order, only with saturn_nuub=1.
     last = state
-    for name in ("atlas", "dirty-bitmap", "scsp-idle"):
+    for name in ("nuub-atlas", "nuub-dirty-bitmap", "nuub-scsp-idle", "wait-loop"):
         following = last.replace("stage=", f"stage={name}+")
-        (recipe / f"saturn-nuub-{name}.patch").write_text(diff("yabause/src/yabause.c", last, following))
+        (recipe / f"saturn-{name}.patch").write_text(diff("yabause/src/yabause.c", last, following))
         last = following
     cores = recipe / "cores.sh"
     off = cores.read_text()

@@ -133,13 +133,13 @@ going back (card A); the crash log; the image privacy sweep, once, on a test ima
 | M9 | **That image can update itself**: install, keep, go back, a power cut on a real card, and one update over Wi-Fi | The updater works with development keys. Over Wi-Fi ran on no unit, and the first image must carry it | Design updates and recovery for one build | [On C](ONE_BUILD_UPDATE.md#on-c) and [over Wi-Fi](ONE_BUILD_UPDATE.md#over-wi-fi), with the release build | For the power cut and buttons |
 | M10 | **A stranger's path works on a new card**: Raspberry Pi Imager, first start, copy games, saves, an update | Never done. There is no spare card or card reader | A thread prepares, dani does it | [INSTALL](INSTALL.md) followed word for word | Yes |
 | M11 | **A way back**: L2 + R2 to the previous build, and the original card for a black screen | Going back worked on A. Repair of a damaged build ran only in the emulator | Design updates and recovery for one build | Steps 3 of [what needs a person](HANDHELD_CHECKS.md#what-needs-a-person) | Yes, holds the buttons |
-| M12 | **Source and license texts** go with the download | On `main`. The [bundle command](ALPHA_SOURCE_OFFER.md) never ran on a real build. Files added since the license review (systems, sounds, filters, fonts, themes, menu designs) are unchecked, also for names and looks copied from other products | Prepare licenses and source download | `MISSING.txt` absent, no `01 MISSING.txt` on the console | No |
+| M12 | **Source and license texts** go with the download | On `main`. 24 December: the [bundle command](ALPHA_SOURCE_OFFER.md) ran on `main` in the cloud; it lacks what only a build has, plus two archives whose hosts the cloud cannot reach. It has not run on a real build. Looks, fonts and art added up to then carry their licenses and credits. Names and looks that imitate other products wait for a lawyer | Prepare licenses and source download | `MISSING.txt` absent, no `01 MISSING.txt` on the console | No |
 | M13 | The default menu background's origin is known, or it is replaced | Replaced on `main` by our own drawing, the quail (dani, 2026-12-24), for the build after 20. Build 20 and older still carry the old one | Design a cute birdOS quail character | Seen on a handheld ([SP6](START_PICTURE.md)) | No |
 | M14 | Testers are told what was never run: the newer screen and the LPDDR3 consoles (512 MB, 1 GB) | Done, in [known problems](#known-problems). No such unit exists here | | Only the hardware can prove they work | No |
 | M15 | The configurator makes the download a person chose (dani, 2026-12-22) | Works in host tests. No build with parts ran on a handheld; the download is off | Make the birdOS page easy to use | [Steps 3 to 7](CHOICES.md#order-to-build-it) | No |
 | M16 | A few themes (dani, 2026-12-22) | Adding and choosing one is on `main`, on no unit. Styles not picked | dani picks | One look on a handheld | Yes, the pick |
 | M17 | [Apps and the app store](#apps-in-the-alpha) (dani, 2026-12-24) | Store off, no apps key, no app ran on a handheld | Try every app like a tester | Checks A1 to A7, then each listed app once | The key and publishing |
-| M18 | Our quail and the name birdOS are not someone else's | Text searches found no such quail; two small, old projects are also called birdOS (2012, 2015). Trademark registers and a search by picture not done | Design a cute birdOS quail character | A reverse-image search of `brand/svg/mark.svg` and a look in the EU, US and WIPO registers | Yes, decides if something close turns up |
+| M18 | Our quail and the name birdOS are not someone else's | 24 December, web search: no quail like ours turned up. The US register has no BIRDOS and no live BIRD OS; Bird Rides holds BIRD there for software (class 9, serial 88120346), as do others. The name is used by others: Bird, the scooter company, calls its own operating system [Bird OS](https://techcrunch.com/2021/05/27/next-gen-bird-three-scooter-comes-with-bigger-battery-and-better-software/) (2021); there are small projects called [BirdOS](https://sourceforge.net/projects/birdos/), [Bird OS](https://sourceforge.net/projects/birdoperatingsystem/) and [birdos](https://github.com/fospesoftware-eng/birdos) (not looked into). EU and WIPO registers and a search by picture not done: the sites block automated visits | Prepare licenses and source download | By hand: a reverse-image search of `brand/svg/mark.svg`, and birdos in [TMview](https://www.tmdn.org/tmview/) and the [WIPO database](https://branddb.wipo.int/). A lawyer on the name before the public release | Yes, decides about the name and anything close |
 
 M15 to M17 are there because dani asked for them, not because a tester could be harmed without them.
 
@@ -203,29 +203,39 @@ still switched off. In order:
 | Make the apps key and its spare | dani |
 | Build the alpha with `apps.pub` beside the build's key ([release.sh](../tools/system/release.sh)), so it trusts the packages | A build |
 | Open the store: its `menu.tsv` row from `later` to `open app:store` | One line, once the key exists |
-| Build every package with the system's own compiler, its musl compiler and Docker, and make the list (`app.py catalogue`). No one command does this yet | A thread, on a machine with the system's SDK |
+| Build every package and the list: `tools/apps/release.sh KEY FOLDER` (Docker, about 20 minutes on four cores) | Whoever holds the apps key, so the Mac |
 | Publish the packages and `apps.tsv` as the GitHub release `apps` | dani says when |
 | Store checks A1 to A7 ([APPS](APPS.md#on-a-handheld)), then each app once on a handheld, or leave it out of the list | A person with a unit |
 
 An app left out of `apps.tsv` is not offered, so one that isn't ready does not hold the alpha.
 
-**Built on 2026-12-24 from `main`, with a throwaway key.** 21 recipes make a package, the store's
-own code adds all 21 to a folder card, and their rows show in the emulated menu. The browser was not
-rebuilt (hours; a package was built on 2026-12-23). Where the system's SDK or musl compiler is named
-below, Ubuntu's compiler stood in, so those packages are not ones to publish. **No app has run on a
-handheld.**
+**Built on 2026-12-25 from `main`, with a throwaway key.** [One command](APPS.md#an-app-in-one-minute) makes all 26
+packages of [the first list](../tools/apps/list.tsv), 41 MB together, and `apps.tsv`. Each was added, opened, used and
+left in the emulated handheld ([what was seen](TESTER_PASS.md#apps)). **No app has run on a handheld.** The scraper's
+picture index comes from 66 GitHub projects the cloud can't read, so that run used a small one: build the
+real one on the Mac.
 
-| App | Built with | Before it goes on the list, beyond its handheld try |
-| --- | --- | --- |
-| Clock, Photos, Game picture, Shortcuts, Terminal | Its own recipe | |
-| Moonlight | Its own recipe | A PC with Sunshine |
-| Kerf, SunVox | Its own recipe | |
-| LittleGPTracker | Its own recipe, after a fix (the container lacked Pillow) | Silent until a person adds drum samples |
-| Brattoi | Its own recipe, after a fix (took the build host's libraries) | The logo's OK for birdOS |
-| File sharing, Files, Playtime, Scraper | Stand-in for musl | Screen limits do not cover installed apps |
-| Backup, Own cloud, RomM, Radio, Syncthing, Tailscale | Stand-in for the SDK | A real server or account |
-| Achievements | Ubuntu's compiler and libcurl | An SDK build of RetroArch and PPSSPP with its patches, and RetroAchievements told about birdOS-Offline |
-| Web browser | Not rebuilt | Never drawn on the real graphics chip |
+| App | Before it goes on the list, beyond its handheld try |
+| --- | --- |
+| Moonlight | A PC with Sunshine |
+| Own cloud, RomM, Tailscale, Syncthing | A real server, account or second device |
+| LittleGPTracker | Silent until a person adds drum samples |
+| Playtime | Screen limits do not cover installed apps |
+| Held back: Achievements | RetroAchievements told about birdOS-Offline, and a build of RetroArch and PPSSPP with its patches |
+| Held back: Brattoi | The logo's OK for birdOS |
+| Held back: Web browser | Hours to build, never drawn on the real graphics chip |
+
+**What the store looks like is dani's to go through.** What a new owner stumbles over, nothing changed yet:
+
+| Seen | Idea |
+| --- | --- |
+| 26 apps in one list from A to Z. Battery stands beside Backup, music apps are spread out | Groups named like the menu: Play, Listen, Create, Tools, Manage |
+| Nearly every size is 0.1 MB | Show a size from 5 MB on |
+| No pictures, only names and one line | The picture that the page has, or a small icon in the package |
+| A full card: "11 MB FREE ON THE CARD, NOT ENOUGH" for an app of 0.1 MB | Say that some room is kept free for saves, and how much to delete |
+| Version and license stand above what matters | Below, or behind a button |
+| "THE CONNECTION WAS LOST" also when there never was one | "The store can't be reached" |
+| Some apps write in capitals, others in small letters | One way for all |
 
 ### Beta
 
