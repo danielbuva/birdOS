@@ -23,7 +23,7 @@ with a Python package's cores. With the cores as birdOS patches them, a session 
 
 | Where | What differed | Now |
 | --- | --- | --- |
-| Game Boy Advance | mGBA forgets some things in every state: where the old sound channels stood in a wave, the transfers to the sound queue, and what it had learned of the game's waiting loop. After a load it also held up the first writes to picture memory, and lost the speed a game had set for the work memory. In 9 of 82 games the game itself then ran differently | Mended by [mgba-rest.patch](../tools/system/mgba-rest.patch), which **no recipe uses yet**. **Without it, refuse the console.** A state grows by 532 bytes. Older states load |
+| Game Boy Advance | mGBA forgets some things in every state: where the old sound channels stood in a wave, the transfers to the sound queue, and what it had learned of the game's waiting loop. After a load it also held up the first writes to picture memory, and lost the speed a game had set for the work memory. In 9 of 82 games the game itself then ran differently | Mended by [mgba-rest.patch](../tools/system/mgba-rest.patch), whose switch in the recipe is [off until build 22](#the-repair-alone). **Without it, refuse the console.** A state grows by 532 bytes. Older states load |
 | Game Boy, NES | Rapid fire (X, Y) counts frames outside the state | No state is taken while such a button is held |
 | Mega Drive | A battery's size changes while the game writes to it | The recorder leaves room and keeps the size |
 | Mega Drive, some others | The first pictures after power-on | The first state is taken a second into the game |
@@ -101,10 +101,39 @@ A smaller limit costs no speed in play, only longer waits for old moments.
 - **Race yourself**, a ghost of the best run, needs just what is recorded here: a state and the buttons after it.
   Two machines would then have to run at once.
 
+## The repair alone
+
+`mgba-rest.patch` helps without the recorder: every Game Boy Advance game that goes on from a state does so just as it was.
+Its switch is `mgba_rest` in [cores.sh](../tools/system/cores.sh), **off**, meant for build 22. It is in no build and on no unit.
+
+**Going back a build is safe.** Played in 82 free games on a computer (2026-12-25), the emulator with and without the repair:
+
+- A state is the same up to the 532 bytes at its end. The emulator without the repair opens it, and 600 frames later picture, sound,
+  battery, memory and state are the same as from its own state. It passes over the end.
+- The emulator with the repair opens a state without the end. So `state-formats.tsv` keeps number 1.
+- This was the emulator's own interface, not RetroArch with a file on the card. GB4 below is that.
+
+**Speed.** The same count of instructions for 300 frames of two games (778,538,474 and 778,538,563, and 1,370,183,766 twice), and the same picture
+and sound over 600 frames. Built for the A53 with the recipe's flags (GCC 13, not the build's own compiler), only the functions that load and
+save a state and those around a frame differ. The code is 3 KB bigger.
+
+**Checks in the build**, with the switch on: `check-runahead.py --mended` (exact but for the battery while running ahead, which mGBA may not do) and the
+two directions above in `check-mgba-state.c`. Both passed here, the first with emulated ARM code.
+
+**On C, ten minutes, the first build with it.** Any game with music, and one more:
+
+| | What | Good is |
+| --- | --- | --- |
+| GB1 | Before the update: a state in a numbered slot and a resume point, in both games | - |
+| GB2 | After it: load both | The game goes on, music in tune, no crackle that wasn't there |
+| GB3 | Save a new state, load it five times while music plays. Leave the game, come back | The same each time. Leaving is no slower than before (`bird-bench.py`) |
+| GB4 | Go back to the build before. Load the state of GB3 and the resume point | Both open. The game's own save is unchanged |
+
+If GB4 fails, the switch stays off and number 2 in `state-formats.tsv` would mend it: each build then keeps states of its own.
+
 ## Next
 
-1. Put `mgba-rest.patch` in the recipe, with its rows in `check-runahead.py` and `state-formats.tsv`. It helps on its own: sound after loading a GBA state,
-   and [run-ahead](GAMING_STACK.md).
+1. [The repair for the Game Boy Advance](#the-repair-alone) goes on alone, in build 22.
 2. Connect the recorder to RetroArch, then the row in the menu. mGBA finds out what kind of battery a game has only when the
    game uses it, and its state grows then: ask for the size again and start a new record.
 3. On C: time of a state for each console, late pictures and the pad's read time with it on and off, in a real game.

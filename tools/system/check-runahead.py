@@ -43,6 +43,11 @@ CORES = {
     "mgba": ("gba", 0xdfd, ("audio", "battery", "state")),
     "genesis_plus_gx": ("md", 0xfff, ("battery",)),
 }
+# The same with a repair that has a switch in cores.sh, for --mended. A row moves up
+# to CORES when its switch goes on for good.
+MENDED = {
+    "mgba": ("gba", 0xdfd, ("battery",)),     # mgba_rest
+}
 
 
 def name_of(path):
@@ -52,7 +57,7 @@ def name_of(path):
 
 def play(args, core, mode, rom):
     # Some cores write next to the game or into the current folder.
-    keys = args.keys if args.keys is not None else CORES[name_of(core)][1]
+    keys = args.keys if args.keys is not None else args.table[name_of(core)][1]
     with tempfile.TemporaryDirectory(prefix="bird-runahead.") as folder:
         game = Path(folder) / ("game" + rom.suffix)
         game.write_bytes(rom.read_bytes())
@@ -103,6 +108,7 @@ def main(argv=None):
     p.add_argument("--state-every", type=int, default=20)
     p.add_argument("--seed", type=int, default=7, help="of the buttons")
     p.add_argument("--keys", type=lambda s: int(s, 0), help="mask of libretro pad buttons")
+    p.add_argument("--mended", action="store_true", help="the core has the repair that cores.sh has a switch for")
     p.add_argument("--slow", action="store_true", help="ordinary states, not fast ones")
     p.add_argument("--jobs", type=int, default=os.cpu_count())
     p.add_argument("--timeout", type=int, default=600)
@@ -111,7 +117,8 @@ def main(argv=None):
     args.probe = argv[cut + 1:]
     if not args.probe:
         p.error("the probe command goes after --")
-    unknown = [c.name for c in args.cores if name_of(c) not in CORES]
+    args.table = {**CORES, **MENDED} if args.mended else CORES
+    unknown = [c.name for c in args.cores if name_of(c) not in args.table]
     if unknown and not (args.rom and args.keys is not None):
         p.error(f"{', '.join(unknown)}: give --rom and --keys")
     if args.rom and len(args.cores) > 1:
@@ -120,10 +127,10 @@ def main(argv=None):
     failed = 0
     with tempfile.TemporaryDirectory(prefix="bird-roms.") as folder, ThreadPoolExecutor(args.jobs) as pool:
         roms = frame_roms.write(folder)
-        jobs = [(core, mode, args.rom or roms[CORES[name_of(core)][0]]) for core in args.cores for mode in modes]
+        jobs = [(core, mode, args.rom or roms[args.table[name_of(core)][0]]) for core in args.cores for mode in modes]
         rows = list(pool.map(lambda job: play(args, *job), jobs))
     for row in rows:
-        known = () if args.rom or row["mode"] == "plain" else CORES[row["core"]][2]
+        known = () if args.rom or row["mode"] == "plain" else args.table[row["core"]][2]
         wrong = problems(row, known)
         failed += bool(wrong)
         if args.json:
@@ -137,7 +144,7 @@ def main(argv=None):
     if not args.rom and not args.mode:
         for core in dict.fromkeys(row["core"] for row in rows):
             seen = {kind for row in rows if row["core"] == core for kind in KINDS if row[kind]["different"]}
-            if stale := set(CORES[core][2]) - seen:
+            if stale := set(args.table[core][2]) - seen:
                 failed += 1
                 print(f"FAIL {core}: {', '.join(sorted(stale))} is exact now, update CORES", file=sys.stderr)
     return int(failed > 0)

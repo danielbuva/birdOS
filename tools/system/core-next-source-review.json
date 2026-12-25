@@ -319,6 +319,7 @@
       "tools/system/mgba-arrive.patch",
       "tools/system/mgba-bank.patch",
       "tools/system/mgba-fast.patch",
+      "tools/system/mgba-rest.patch",
       "tools/system/mgba-settle.patch",
       "tools/system/mgba-small-save.patch"
     ],

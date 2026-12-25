@@ -7,8 +7,8 @@ the picture memory slow until the next line and forgot the speed a game had set 
 work memory. In 9 of 82 free games the difference reached the game itself. The missing words now follow the state in a block of their
 own. States without it load as before, and other builds of mGBA pass over it.
 
-Found and checked with tools/system/check-back.c and check-runahead.py. No recipe uses it yet:
-with it, the mgba row in check-runahead.py lists only the battery.
+Found and checked with tools/system/check-back.c and check-runahead.py --mended. Its switch
+in cores.sh is mgba_rest.
 
 diff --git a/src/gba/io.c b/src/gba/io.c
 index 658036e..7a596bf 100644
