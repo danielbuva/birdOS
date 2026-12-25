@@ -2,7 +2,7 @@
 
 A player of our own for the light consoles: Game Boy, Color and Advance, NES, SNES, Mega Drive, Master System, Game Gear
 and SG-1000. It runs the same emulator cores as RetroArch, draws straight to the display and plays straight into the
-sound chip. **It is off, in no build and has run on no handheld** (2026-12-24). RetroArch stays the default.
+sound chip. **It is off.** Since 2026-12-25 it has run on a handheld ([results](#results-on-a-handheld-2026-12-25)). RetroArch stays the default.
 
 Why: the first game after power-on. RetroArch, Mesa and the sound client have to come off the card first
 ([study](../../docs/GAME_LAUNCH.md#the-first-game-after-power-on)). It is also the first piece of
@@ -47,15 +47,34 @@ These start RetroArch instead, by themselves:
 
 These are missing or different in play:
 
+- The in-game menu has no rows for ZOOM and PERFORMANCE, and Menu + R3 does nothing.
+- A bezel or a performance display chosen for one game sends every game to RetroArch: only the file is looked for, not its lines.
 - A pad or headset that connects after the start is not used until the next one. Headphones in the socket work.
 - All settings are a restart away: about as long as a RetroArch start, and only with automatic saving on. RetroArch's
   menu then has to be opened again. Cheats are there only.
 - The sound chip belongs to the game: the menu's own sounds, or a second program's, wait until it ends.
 - RetroArch's own play-time log and history are not written. birdOS keeps its own.
-- The processor draws each picture, 1.4 MB, where RetroArch uses the GPU. What that costs in time and battery is not known.
+- The processor draws each picture, 1.4 MB, where RetroArch uses the GPU. What that costs in battery is not known.
 - On a slow moment the sound has at most 53 ms, RetroArch 64 and PipeWire behind it. Breaks have to be counted on a handheld.
 
-## Results, 2026-12-24
+## Results on a handheld, 2026-12-25
+
+One unit, build 20, laid over RetroArch with [trial.sh](trial.sh). Medians in ms from the press of A in the menu, ten starts in memory, three of
+the others. RetroArch behind the slash.
+
+| | First buffer | Picture | Sound |
+| --- | --- | --- | --- |
+| Game Boy, in memory | 46/83 | 46/151 | 82/137 |
+| Game Boy, first game after a start | 70/177 | 70/293 | 110/254 |
+| Game Boy, nothing in memory | 146/520 | 146/720 | 181/675 |
+| SNES, in memory | 74/109 | 1442/1544 | 98/158 |
+| SNES, first game after a start | 209/286 | 1575/1786 | 200/364 |
+| SNES, nothing in memory | 274/623 | 1640/2206 | 275/767 |
+
+The SNES game shows a dark start of its own first. The counting games on six cores, ten seconds each and RetroArch and this player by
+turns: 52 of 52 rounds whole, no save lost or older. Late pictures, sound breaks, delay of a press, sleep and battery are not measured yet.
+
+## Results on a computer, 2026-12-24
 
 **Host** (x86, [check-player.py](../../tools/system/check-player.py), a counting game on each core, against birdOS's RetroArch):
 

@@ -1,0 +1,67 @@
+diff --git a/src/frontend/sdl/audio.cpp b/src/frontend/sdl/audio.cpp
+index 01612f69..e0f48476 100644
+--- a/src/frontend/sdl/audio.cpp
++++ b/src/frontend/sdl/audio.cpp
+@@ -188,19 +188,23 @@ void Audio::push(NDS& nds, bool drop) {
+         queued = 0;
+       }
+     }
+-    // SDL's device likewise after a start, a pause or a flush: from empty the rate alone took ten seconds to reach the
+-    // target, and any late picture in them was a gap.
+-    if (dev_ && depth_ < 0 && !queued && !drop && !paused_) {
+-      queue_silence(target_frames_ * FRAME_MS);
+-      queued = out_queued();
+-    }
+     const bool empty = alsa_.active() ? ran_dry : queued == 0;
++    // SDL's device likewise after a start, a pause, a flush or a standstill: from empty the rate alone took ten seconds
++    // to reach the target, and any late picture in them was one more gap. Empty is a gap already, so it is filled there.
++    if (empty && !drop && depth_ >= 0) {   // (not after a pause or a flush, nor while sound is dropped on purpose)
++      ++stats_.dry;
++      if (stood_) ++auto_dry_mark_;   // no larger buffer for that
++    }
++    if (dev_ && !drop && !paused_ && (!queued || stood_)) {
++      const double missing = target_frames_ - static_cast<double>(queued) / frame_bytes_;
++      if (missing > 0) { queue_silence(missing * FRAME_MS); queued = out_queued(); depth_ = -1.0; trim_ = 0.0; }
++    }
++    if (!drop) stood_ = false;
+     const double now = static_cast<double>(queued) / frame_bytes_;
+     depth_ = depth_ < 0 ? now : depth_ + (now - depth_) * DRC_SMOOTH;
+     if (now > target_frames_ + MAX_FRAMES) over_ = true;
+     else if (now <= target_frames_) over_ = false;
+     ++stats_.frames;
+-    if (empty) ++stats_.dry;
+     if (now < 0.5) ++stats_.under_half;
+     if (now < 1.0) ++stats_.under_one;
+     if (now < stats_.min_depth) stats_.min_depth = now;
+diff --git a/src/frontend/sdl/audio.h b/src/frontend/sdl/audio.h
+index 7d983dd7..e8bbaef0 100644
+--- a/src/frontend/sdl/audio.h
++++ b/src/frontend/sdl/audio.h
+@@ -101,6 +101,7 @@ public:
+   void set_muted(bool m) { muted_ = m; }
+   bool muted() const { return muted_; }
+   void pause(bool p);       // stop the device and drop what is queued
++  void stood_still() { stood_ = true; }   // the game waited for something (a state written): the queue is filled up with the next push
+   void clear();
+ 
+   // Microphone: default capture device at the SPU rate, mono. Opened
+@@ -165,6 +166,7 @@ private:
+   // an otherwise-fine machine, and those are exactly the hitches depth is for.
+   static constexpr int AUTO_ON_TIME_PCT = 90;
+ 
++  bool stood_ = false;
+   double target_frames_ = DEFAULT_MS / FRAME_MS;   // fractional: ms target doesn't land on whole frames
+   bool auto_ = false;
+   double auto_floor_ = 0.0;   // ms; the target is not lowered under it
+diff --git a/src/frontend/sdl/main.cpp b/src/frontend/sdl/main.cpp
+index 6ff92680..25d861ea 100644
+--- a/src/frontend/sdl/main.cpp
++++ b/src/frontend/sdl/main.cpp
+@@ -5288,6 +5288,7 @@ sdl_ready:
+         if (save_state_file(nds, state_path(nds, session.states_dir, state_slot), display.current_layout())) {
+           flush_save();   // the .sav and the state never diverge
+           pacer.reset();  // the time it took is not made up for
++          audio.stood_still();
+           fs_debt_ms = 0;
+           show_slot(trf("STATE {1} SAVED", {std::to_string(state_slot)}));
+         }

@@ -295,7 +295,8 @@ class Ready(unittest.TestCase):
         game = made("storage/roms/GB/Sub (E)/A game.gb", 1 << 20)
         kiosk, psp = made("usr/bin/bird-kiosk", 3 << 17), made("usr/bin/ppsspp", 1 << 20)
         color, disc = made("storage/roms/GBC/A game.gbc", 1 << 20), made("storage/roms/GB/Disc.gb", (32 << 20) + 1)
-        files = [one, two, core, other, game, color, disc, kiosk, psp]
+        whole = made("storage/roms/N64/Big.z64", (32 << 20) + 1)    # a core reads all of it at once
+        files = [one, two, core, other, game, color, disc, kiosk, psp, whole]
         cold = not any(any(blocks(file)) for file in files)
         order, recent = self.root/"usr/lib/bird/first-game", self.root/"storage/bird-data/Bird/state/recent.txt"
 
@@ -361,6 +362,7 @@ class Ready(unittest.TestCase):
                 ("/storage/roms/GBC/A game.gbc\n\n/storage/roms/GB/Sub (E)/A game.gb\n\napp:clock\n", [core, game]),
                 ("/storage/roms/GB/Sub (E)/A game.gb\n\n/storage/roms/GBC/A game.gbc", [other, color]),
                 ("/storage/roms/GB/Gone.gb\n", [core]), ("/storage/roms/GB/Disc.gb\n", [core]),
+                ("/storage/roms/N64/Big.z64\n", [whole]),
                 ("/storage/roms/PSP/Gone.iso\n", [psp]),
                 ("/storage/roms/G/x\n", []), ("/storage/roms/GB\n", [core]),
                 ("/storage/roms/GBC/A game.gbc\n\n" + "/storage/roms/GB/Sub (E)/A game.gb\n\n"*4000, [core, game]),
@@ -418,6 +420,7 @@ class Ready(unittest.TestCase):
         files.extend([small, disc])
         ahead("GB", "-", "/storage/roms/GB/small.gb", loaded=[core, one, two, small])
         ahead("GB", "-", "/storage/roms/GB/disc.chd", loaded=[core, one, two])
+        ahead("N64", "-", "/storage/roms/N64/Big.z64", loaded=[kiosk, one, two, whole])
         del files[-2:]
         full = self.top/"bird-ready-full"    # a machine that never has that much free
         subprocess.run([CC, "-std=gnu11", "-DBIRD_READY_TEST", "-DKEEP_FREE=(~0ull)", "-o", full,
