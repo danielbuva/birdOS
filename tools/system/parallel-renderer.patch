@@ -24,6 +24,12 @@ GLideN64 shows the lines a game asks for. The core's default always showed 240, 
 menus of Rogue Squadron stood whatever the memory held there: noise, or a torn piece of the picture
 before (C, December 25). Off, as in build 19's core. Check: tools/cloud/check-n64-lines.py.
 
+GLideN64 leaves the depth of a pixel to the graphics chip, as in build 19's core. The core's default
+had the shader write it, and on the Mali-G31 what a shader reads as its depth lacks the polygon
+offset that lifts a shape off the floor it lies on. Kirby 64 lost its path, its feet and its shadow, Mario
+Tennis a line of the court (C, December 25, beside build 19's picture). Resident Evil 2 needs the
+other way and still has it from the list of games in GLideN64.
+
 Two build lines: our SDK has no desktop OpenGL headers, so GLideN64 takes its own copy.
 
 diff --git a/Makefile.common b/Makefile.common
@@ -109,7 +115,7 @@ index 3a5f6fa..6bd9d3d 100644
     
     var.key = CORE_NAME "-OverrideSaveType";
 diff --git a/libretro/libretro_core_options.h b/libretro/libretro_core_options.h
-index 80a77c2..4ba997c 100644
+index 80a77c2..3a0f102 100644
 --- a/libretro/libretro_core_options.h
 +++ b/libretro/libretro_core_options.h
 @@ -139,15 +139,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
@@ -137,7 +143,26 @@ index 80a77c2..4ba997c 100644
      },
      {
          CORE_NAME "-gliden64-BilinearMode",
-@@ -1435,7 +1427,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+@@ -1127,15 +1119,10 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+             {"True", "enabled"},
+             { NULL, NULL },
+         },
+-/* GLES2 only. GLSL ES 1.00 has no gl_FragDepth without GL_EXT_frag_depth, and
+- * GLideN64 declines to emit writeDepth() there at all, so the setting cannot
+- * work on GLES2. GLSL ES 3.00 makes gl_FragDepth core, and a GLES 3.x target is
+- * no less capable than the desktop one this already defaults to True for. */
+-#ifdef HAVE_OPENGLES2
++/* birdOS: on the Mali-G31 the depth a shader reads lacks the polygon offset,
++ * so with True whatever lies on a floor sinks into it: paths, court lines,
++ * shadows (Kirby 64, Mario Tennis). It also costs the early depth test. */
+         "False"
+-#else
+-        "True"
+-#endif
+     },
+     {
+         CORE_NAME "-gliden64-API",
+@@ -1435,7 +1422,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
              { "enabled", NULL },
              { NULL, NULL },
          },

@@ -126,6 +126,12 @@ menu (always alive) ───────────> menu layer ────�
 
 ### Drawing ahead of the light
 
+**Since 2026-12-25 [AHEAD_OF_LIGHT](AHEAD_OF_LIGHT.md) has worked this out with real cores.** The table below is for
+frames of 5 to 15 ms. The games of the light systems take 1.3 to 6 (counted from 316 of them), so there the gain over
+late reading is 1 to 4 ms. Two things below no longer hold. A line that is not ready must not tear: the frame stays
+off the screen and the picture before it is shown whole. And one buffer without a flip leaves a hole in that promise,
+so a frame goes on screen with a flip.
+
 `bird-pace.h` already predicts the slowest recent frame and reads the pad that long before the
 flip. The change is what it waits for: **the first line, not the whole picture.** A few time marks
 in each frame replace the one at its end. The core reads the pad, then runs flat out. It writes each line after the

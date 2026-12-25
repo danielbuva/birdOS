@@ -1,0 +1,1260 @@
+SH-2 code: a translator for the Cortex-A53
+
+The core's own translator copies a fixed piece of ARM64 code for every SH-2
+instruction: registers come from memory and go back to it, every access to
+memory is a call, and every block returns to C++ to find the next one.
+bird_sh2.h keeps the sixteen registers and T in processor registers, also from
+block to block, reads and writes the 1 MB of work RAM directly and jumps from
+one block to the next itself. Blocks, their cycles, the ends of time slices and
+the state are the old translator's to the last bit, which also still translates
+what the new one does not know. tools/cloud/check-saturn-translator.py runs
+both side by side. Needs saturn-nuub-dirty-bitmap.patch (its bits answer
+whether a write hits code).
+
+Also a table for the cache's addresses is no longer written past its end when a
+game uses an address above its 32 KB.
+
+License: GPL-2.0-or-later, as the core.
+Upstream-Status: Pending
+--- a/yabause/src/sh2_dynarec_devmiyax/DynarecSh2.cpp
++++ b/yabause/src/sh2_dynarec_devmiyax/DynarecSh2.cpp
+@@ -719,10 +719,13 @@
+   opNULL
+ }; 
+ 
++#include <algorithm>
++#include <cstddef>
++#include "bird_sh2.h"
++
+ void CompileBlocks::Init()
+ {
+-  dCode = (Block*)ALLOCATE(sizeof(Block)*NUMOFBLOCKS);
+-  memset((void*)dCode, 0, sizeof(Block)*NUMOFBLOCKS);
++  bird::start(*this);
+ 
+   memset(LookupTable, 0, sizeof(LookupTable));
+   memset(LookupTableRom, 0, sizeof(LookupTableRom));
+@@ -732,10 +735,6 @@
+   blockCount = 0;
+   LastMakeBlock = 0;
+ 
+-  g_CompleBlock = dCode;
+-  for (int i = 0; i < NUMOFBLOCKS; i++ ) {
+-    g_CompleBlock[i].id = i;
+-  }
+   return;
+ }
+ 
+@@ -776,28 +775,29 @@
+     LastMakeBlock &= (NUMOFBLOCKS-1);
+   }
+   
+-  if (g_CompleBlock[blockCount].b_addr != 0x00) {
++  const Block * last = bird::made[blockCount];
++  if (last != NULL && last->b_addr != 0x00) {
+     
+-    if ((g_CompleBlock[blockCount].b_addr & 0xFF000000) == 0xC0000000) {
+-      LookupTableC[(g_CompleBlock[blockCount].b_addr & 0x000FFFFF) >> 1] = NULL;
++    if ((last->b_addr & 0xFF000000) == 0xC0000000) {
++      LookupTableC[(last->b_addr & 0x7FFF) >> 1] = NULL;
+     }
+     else {
+-      switch (g_CompleBlock[blockCount].b_addr & 0x0FF00000) {
++      switch (last->b_addr & 0x0FF00000) {
+       case 0x00000000:
+         if (yabsys.emulatebios) {
+           //return NULL; do nothing
+         }
+         else {
+-          LookupTableRom[(g_CompleBlock[blockCount].b_addr & 0x000FFFFF) >> 1] = NULL;
++          LookupTableRom[(last->b_addr & 0x000FFFFF) >> 1] = NULL;
+         }
+         break;
+       case 0x00200000:
+-        LookupTableLow[(g_CompleBlock[blockCount].b_addr & 0x000FFFFF) >> 1] = NULL;
++        LookupTableLow[(last->b_addr & 0x000FFFFF) >> 1] = NULL;
+         break;
+       case 0x06000000:
+         /*case 0x06100000:*/
+-        LookupTable[(g_CompleBlock[blockCount].b_addr & 0x000FFFFF) >> 1] = NULL;
+-        //LOG("%d, %08X is removed due to overflow", blockCount, g_CompleBlock[blockCount].b_addr);
++        LookupTable[(last->b_addr & 0x000FFFFF) >> 1] = NULL;
++        //LOG("%d, %08X is removed due to overflow", blockCount, last->b_addr);
+         break;
+       default:
+         break;
+@@ -805,15 +805,7 @@
+     }
+   }
+ 
+-  g_CompleBlock[blockCount].b_addr = pc;
+-
+-
+-  //LOG("%d,%08X is compiled",blockCount,pc );
+-  if (EmmitCode(&g_CompleBlock[blockCount], ParentT) != 0) {
+-    return NULL;
+-  }
+-
+-  return &g_CompleBlock[blockCount];
++  return bird::make(*this, blockCount, pc, ParentT);
+ }
+ 
+ void CompileBlocks::ShowStatics() {
+@@ -896,7 +888,7 @@
+   u32 calsize;
+   std::unordered_map<u32, uintptr_t> addr_map;
+ 
+-  startptr = ptr = page->code;
++  startptr = ptr = page->code + bird::OLD_AT;
+ 
+   i = 0;
+   j = 0;
+@@ -1248,7 +1240,7 @@
+ #endif 
+ 
+ #if defined(ARCH_IS_LINUX)
+-  cacheflush((uintptr_t)page->code,(uintptr_t)ptr,0);
++  cacheflush((uintptr_t)startptr,(uintptr_t)ptr,0);
+ #endif
+ 
+ #if 0 //defined(BUILD_INFO) // Dump code
+@@ -1268,8 +1260,7 @@
+   return 0;
+ }
+ 
+-DynarecSh2::DynarecSh2() {
+-  m_pDynaSh2     = new tagSH2;
++DynarecSh2::DynarecSh2() : m_pDynaSh2(new tagSH2()), memcycle_(m_pDynaSh2->memcycle) {
+   m_pDynaSh2->getmembyte = (uintptr_t)memGetByte;
+   m_pDynaSh2->getmemword = (uintptr_t)memGetWord;
+   m_pDynaSh2->getmemlong = (uintptr_t)memGetLong;
+@@ -1339,6 +1330,10 @@
+ #endif
+ 
+   m_pDynaSh2->exitcount = targetcnt;
++  m_pDynaSh2->table = m_pCompiler->LookupTable;
++  m_pDynaSh2->bits = m_pCompiler->parent_bits_;
++  m_pDynaSh2->high = HighWram;
++  m_pDynaSh2->low = LowWram;
+ 
+   //if ((GET_SR() & 0xF0) < GET_ICOUNT()) {
+   //  this->CheckInterupt();
+@@ -1417,11 +1412,11 @@
+ 
+   if ((GET_PC() & 0xFF000000) == 0xC0000000)
+   {
+-    pBlock = m_pCompiler->LookupTableC[(GET_PC() & 0x000FFFFF) >> 1];
++    pBlock = m_pCompiler->LookupTableC[(GET_PC() & 0x7FFF) >> 1];
+     if (pBlock == NULL)
+     {
+       pBlock = Compile();
+-      m_pCompiler->LookupTableC[(GET_PC() & 0x000FFFFF) >> 1] = pBlock;
++      m_pCompiler->LookupTableC[(GET_PC() & 0x7FFF) >> 1] = pBlock;
+       if (pBlock == NULL) {
+         Undecoded();
+         return IN_INFINITY_LOOP;
+@@ -1457,7 +1452,7 @@
+         return 0;
+       }
+       pBlock = m_pCompiler->LookupTableRom[(GET_PC() & 0x000FFFFF) >> 1];
+-      if (pBlock == NULL)
++      if (pBlock == NULL || (pBlock->b_addr != GET_PC() && !(pBlock->flags & BLOCK_OLD)))
+       {
+         pBlock = Compile();
+         if (pBlock == NULL) {
+@@ -1471,7 +1466,7 @@
+       // Low Memory
+     case 0x00200000:
+       pBlock = m_pCompiler->LookupTableLow[(GET_PC() & 0x000FFFFF) >> 1];
+-      if (pBlock == NULL)
++      if (pBlock == NULL || (pBlock->b_addr != GET_PC() && !(pBlock->flags & BLOCK_OLD)))
+       {
+         pBlock = Compile();
+         if (pBlock == NULL) {
+@@ -1487,7 +1482,8 @@
+       /*case 0x06100000:*/
+ 
+       pBlock = m_pCompiler->LookupTable[(GET_PC() & 0x000FFFFF) >> 1];
+-      if (pBlock == NULL)
++      // Our blocks hold their address. The same code under another one is the old translator's.
++      if (pBlock == NULL || (pBlock->b_addr != GET_PC() && !(pBlock->flags & BLOCK_OLD)))
+       {
+         pBlock = Compile(m_pCompiler->LookupParentTable);
+         if (pBlock == NULL) {
+@@ -1540,7 +1536,7 @@
+     ((dynaFunc)((void*)(pBlock->code)))(m_pDynaSh2);
+   }
+ #else
+-  ((dynaFunc)((void*)(pBlock->code)))(m_pDynaSh2);
++  pBlock = bird::run(m_pDynaSh2, pBlock);
+ #endif
+   
+   if ((GET_SR() & 0xF0) < GET_ICOUNT()) {
+--- a/yabause/src/sh2_dynarec_devmiyax/DynarecSh2.h
++++ b/yabause/src/sh2_dynarec_devmiyax/DynarecSh2.h
+@@ -96,15 +96,18 @@
+ 
+ struct Block
+ {
+-  u8  code[MAXBLOCKSIZE];
+   u32 b_addr; //beginning PC
+   u32 e_addr; //ending PC
+   u32 id;
+   u32 flags;
++  u8  code[MAXBLOCKSIZE];
+ };
+ 
++#define CODE_STORE  (16 << 20)
++
+ #define BLOCK_LOOP  (0x01)
+ #define BLOCK_WRITE (0x02)
++#define BLOCK_OLD   (0x04)   // made by the old translator, see bird_sh2.h
+ 
+ #define IN_INFINITY_LOOP (-1)
+ 
+@@ -114,6 +117,7 @@
+   u32 GenReg[16];
+   u32 CtrlReg[3];
+   u32 SysReg[6];
++  u32 memcycle;             // cycles that accesses to devices took
+   uintptr_t getmembyte;
+   uintptr_t getmemword;
+   uintptr_t getmemlong;
+@@ -122,6 +126,8 @@
+   uintptr_t setmemlong;
+   uintptr_t eachclock;
+   u32 exitcount;
++  void *table, *bits;       // for bird_sh2.h
++  u8 *high, *low;
+ };
+ 
+ // Instruction
+@@ -207,7 +213,7 @@
+     remove_count_ = 0;
+   }
+   ~CompileBlocks(){
+-    FREEMEM(dCode, sizeof(Block)*NUMOFBLOCKS);
++    if (dCode != NULL) munmap(dCode, CODE_STORE);
+   }
+   static CompileBlocks * instance_;
+   bool show_code_ = false;
+@@ -223,7 +229,6 @@
+   int blockCount;
+   int LastMakeBlock; 
+   bool debug_mode_;
+-  Block * g_CompleBlock;
+   
+   u8 dsh2_instructions[MAX_INSTSIZE];
+   Block* LookupTable[0x100000>>1];    
+@@ -232,7 +237,7 @@
+   Block* LookupTableRom[0x80000>>1];
+   Block* LookupTableLow[0x100000>>1];
+   Block* LookupTableC[0x8000>>1];
+-  Block * dCode;
++  u8 * dCode = NULL;       // CODE_STORE bytes of blocks, see bird_sh2.h
+   
+   std::unordered_map<u32, int> self_modify_block;
+ 
+@@ -354,7 +359,7 @@
+   u32 * CyclesAhead() { return &pre_exe_count_; }
+ 
+   u32 addcycle_ = 0;
+-  u32 memcycle_ = 0;
++  u32 & memcycle_;
+   void ShowStatics();
+   void ShowCompileInfo();
+   void ResetCompileInfo();
+--- a/yabause/src/sh2_dynarec_devmiyax/DynarecSh2CInterface.cpp
++++ b/yabause/src/sh2_dynarec_devmiyax/DynarecSh2CInterface.cpp
+@@ -373,7 +373,7 @@
+     // Cache
+   default:
+     if ((start & 0xFF000000) == 0xC0000000){
+-      block->LookupTableC[ (start&0x000FFFFF)>>1 ] = NULL;
++      block->LookupTableC[ (start&0x7FFF)>>1 ] = NULL;
+     }
+     break;
+   }
+@@ -434,7 +434,7 @@
+   default:
+     if ((addr & 0xFF000000) == 0xC0000000)
+     {
+-      block->LookupTableC[ (addr&0x000FFFFF)>>1] = NULL;
++      block->LookupTableC[ (addr&0x7FFF)>>1] = NULL;
+     }
+   }
+   MappedMemoryWriteByte(addr, data, &cycle);
+@@ -476,7 +476,7 @@
+   default:
+     if ((addr & 0xFF000000) == 0xC0000000)
+     {
+-      block->LookupTableC[ (addr&0x000FFFFF) >> 1] = NULL;
++      block->LookupTableC[ (addr&0x7FFF) >> 1] = NULL;
+     }
+   }
+   MappedMemoryWriteWord(addr, data, &cycle);
+@@ -521,7 +521,7 @@
+   default:
+     if ((addr & 0xFF000000) == 0xC0000000)
+     {
+-      block->LookupTableC[ (addr&0x000FFFFF)>>1 ] = NULL;
++      block->LookupTableC[ (addr&0x7FFF)>>1 ] = NULL;
+     }
+   }
+   MappedMemoryWriteLong(addr, data, &cycle);
+--- /dev/null
++++ b/yabause/src/sh2_dynarec_devmiyax/bird_sh2.h
+@@ -0,0 +1,953 @@
++// birdOS: SH-2 to ARM64, written for the Cortex-A53. GPL-2.0-or-later, as the core.
++//
++// The translator this core comes with copies a fixed piece of ARM64 code for every SH-2
++// instruction. Each piece loads its registers from memory and stores them again, every access to
++// memory is a call, and every block returns to C++ to find the next. Here
++//   - the sixteen registers, T, the rest of SR and the cycles left stay in processor registers,
++//     also from one block to the next;
++//   - the 1 MB of work RAM that most accesses go to is read and written directly;
++//   - a block jumps to the next one itself.
++// What a block is, what it costs in cycles, where a time slice can end and what the state then
++// holds are the old translator's to the last bit: its table and its sizes decide, so both can run
++// the same game side by side (tools/cloud/check-saturn-translator.py). A block this one does not know
++// (SLEEP, a branch in a delay slot) is translated by the old one.
++//
++// Included by DynarecSh2.cpp, after its instruction table.
++
++namespace bird {
++
++// ---- registers -----------------------------------------------------------------------------
++// Those a C function keeps hold what every block needs; w0-w4 and w30 are free inside an
++// instruction, and w4 outlives a call. x18 is the platform's.
++enum { CTX = 19, REM = 20, T = 21, S = 22, JUMP = 14, HIGH = 15, BITS = 16, TABLE = 17, ZR = 31 };
++static const u8 home[16] = { 23, 24, 25, 26, 27, 28, 29, 5, 6, 7, 8, 9, 10, 11, 12, 13 };
++static inline int R(int n) { return home[n & 15]; }
++
++// Offsets into tagSH2
++enum { O_SR = 64, O_GBR = 68, O_VBR = 72, O_MACH = 76, O_MACL = 80, O_PR = 84, O_PC = 88, O_COUNT = 92, O_ICOUNT = 96, O_MEMCYCLE = 100,
++	O_GETB = 104, O_GETW = 112, O_GETL = 120, O_SETB = 128, O_SETW = 136, O_SETL = 144, O_EXIT = 160, O_TABLE = 168, O_BITS = 176, O_HIGH = 184, O_LOW = 192 };
++
++enum Cond { EQ, NE, CS, CC, MI, PL, VS, VC, HI, LS, GE, LT, GT, LE };
++
++// ---- writing instructions --------------------------------------------------------------------
++static u32 *out;
++static inline void put(u32 x) { *out++ = x; }
++static inline void rrr(u32 op, int d, int n, int m) { put(op | m << 16 | n << 5 | d); }
++static inline void mov(int d, int m) { if (d != m) rrr(0x2a000000, d, ZR, m); }
++static inline void add(int d, int n, int m, int lsl = 0) { rrr(0x0b000000 | lsl << 10, d, n, m); }
++static inline void sub(int d, int n, int m) { rrr(0x4b000000, d, n, m); }
++static inline void subs(int d, int n, int m) { rrr(0x6b000000, d, n, m); }
++static inline void addi(int d, int n, u32 i) { put(0x11000000 | i << 10 | n << 5 | d); }          // i < 4096
++static inline void subi(int d, int n, u32 i) { put(0x51000000 | i << 10 | n << 5 | d); }
++static inline void subsi(int d, int n, u32 i) { put(0x71000000 | i << 10 | n << 5 | d); }
++static inline void addsi(int d, int n, u32 i) { put(0x31000000 | i << 10 | n << 5 | d); }
++static inline void addx_high(int d, int n, u32 i) { put(0x91400000 | i << 10 | n << 5 | d); }     // 64-bit, i << 12
++static inline void cset(int d, int c) { put(0x1a9f07e0 | (c ^ 1) << 12 | d); }
++static inline void ubfx(int d, int n, int lsb, int width) { put(0x53000000 | lsb << 16 | (lsb + width - 1) << 10 | n << 5 | d); }
++static inline void lsr(int d, int n, int s) { ubfx(d, n, s, 32 - s); }
++static inline void lsl(int d, int n, int s) { put(0x53000000 | (32 - s) << 16 | (31 - s) << 10 | n << 5 | d); }
++static inline void asr(int d, int n, int s) { put(0x13000000 | s << 16 | 31 << 10 | n << 5 | d); }
++static inline void bfi(int d, int n, int lsb, int width) { put(0x33000000 | ((32 - lsb) & 31) << 16 | (width - 1) << 10 | n << 5 | d); }
++static inline void extr(int d, int n, int m, int s) { put(0x13800000 | m << 16 | s << 10 | n << 5 | d); }
++static inline void ror(int d, int n, int s) { extr(d, n, n, s); }
++static inline void uxtb(int d, int n) { ubfx(d, n, 0, 8); }
++static inline void uxth(int d, int n) { ubfx(d, n, 0, 16); }
++static inline void sxtb(int d, int n) { put(0x13001c00 | n << 5 | d); }
++static inline void sxth(int d, int n) { put(0x13003c00 | n << 5 | d); }
++static inline void ldrw(int d, int n, u32 o) { put(0xb9400000 | o / 4 << 10 | n << 5 | d); }
++static inline void strw(int d, int n, u32 o) { put(0xb9000000 | o / 4 << 10 | n << 5 | d); }
++static inline void ldrx(int d, int n, u32 o) { put(0xf9400000 | o / 8 << 10 | n << 5 | d); }
++static inline void ldpw(int a, int b, int n, int o) { put(0x29400000 | (o / 4 & 127) << 15 | b << 10 | n << 5 | a); }
++static inline void stpw(int a, int b, int n, int o) { put(0x29000000 | (o / 4 & 127) << 15 | b << 10 | n << 5 | a); }
++static inline void ldpx(int a, int b, int n, int o) { put(0xa9400000 | (o / 8 & 127) << 15 | b << 10 | n << 5 | a); }
++static inline void stpx(int a, int b, int n, int o) { put(0xa9000000 | (o / 8 & 127) << 15 | b << 10 | n << 5 | a); }
++
++static void movi(int d, u32 v)
++{
++	const u32 lo = v & 0xffff, hi = v >> 16;
++	if (hi == 0) put(0x52800000 | lo << 5 | d);
++	else if (hi == 0xffff) put(0x12800000 | (lo ^ 0xffff) << 5 | d);
++	else
++	{
++		put(0x52a00000 | hi << 5 | d);
++		if (lo != 0) put(0x72800000 | lo << 5 | d);
++	}
++}
++// An and, or, exclusive or, test with a number, where the processor has a form for it
++static bool pattern(u32 v, u32 &bits)
++{
++	if (v == 0 || v == ~0u) return false;
++	for (int size = 2; size <= 32; size *= 2)
++	{
++		const u32 mask = size == 32 ? ~0u : (1u << size) - 1, e = v & mask;
++		bool same = true;
++		for (int i = size; i < 32; i += size) same &= ((v >> i) & mask) == e;
++		if (!same || e == 0 || e == mask) continue;
++		for (int r = 0; r < size; r++)
++		{
++			const u32 x = r == 0 ? e : ((e << r) | (e >> (size - r))) & mask;
++			if ((x & (x + 1)) == 0)
++			{
++				const int ones = __builtin_popcount(x);
++				bits = r << 16 | ((~(size * 2 - 1) & 63) | (ones - 1)) << 10;
++				return true;
++			}
++		}
++		return false;
++	}
++	return false;
++}
++enum { AND = 0x0a000000, ORR = 0x2a000000, EOR = 0x4a000000, ANDS = 0x6a000000 };
++static void logic(u32 op, int d, int n, u32 v, int spare)
++{
++	u32 bits;
++	if (pattern(v, bits)) put(op + 0x08000000 + (bits | n << 5 | d));
++	else { movi(spare, v); rrr(op, d, n, spare); }
++}
++
++// ---- jumps to places not yet written ---------------------------------------------------------
++struct Fix { u32 *at; };
++static inline Fix jump(int cond) { Fix f = { out }; put(cond < 0 ? 0x14000000 : 0x54000000 | cond); return f; }
++static inline Fix jump_zero(int r, bool nonzero) { Fix f = { out }; put(0x34000000 | (u32)nonzero << 24 | r); return f; }
++static inline Fix jump_bit(int r, int bit, bool set) { Fix f = { out }; put(0x36000000 | (u32)set << 24 | bit << 19 | r); return f; }
++static void aim(Fix f, const u32 *to)
++{
++	const intptr_t n = to - f.at;
++	if ((*f.at & 0x7c000000) == 0x14000000) *f.at |= n & 0x3ffffff;
++	else if ((*f.at & 0x7e000000) == 0x36000000) *f.at |= (n & 0x3fff) << 5;
++	else *f.at |= (n & 0x7ffff) << 5;
++}
++static inline void land(Fix f) { aim(f, out); }
++static inline void go(const u32 *to) { aim(jump(-1), to); }
++static inline void call(const u32 *to) { put(0x94000000 | ((to - out) & 0x3ffffff)); }
++
++// ---- memory ----------------------------------------------------------------------------------
++// The way through C++ for whatever is not work RAM stands behind the block
++enum { BYTE, WORD, LONG };
++static u32 *slow[2][3], *leave, *enter_at;
++struct Slow { Fix from; u32 *back; u8 kind, size, addr, value; };
++static Slow pending[512];
++static int pendings;
++static bool memory;   // the block so far can have cost the game cycles in a device
++
++static void later(Fix from, int kind, int size, int addr, int value)
++{
++	Slow &s = pending[pendings++];
++	memory = true;
++	s.from = from; s.back = out; s.kind = kind; s.size = size; s.addr = addr; s.value = value;
++}
++// w[value] = memory[w[addr]], sign extended. addr may be value. Takes w1, w2.
++static void read(int size, int value, int addr)
++{
++	lsr(1, addr, 20);
++	if (size == BYTE)
++	{
++		logic(EOR, 2, addr, 1, 2);
++		subsi(ZR, 1, 0x60);
++		ubfx(2, 2, 0, 20);
++		put(0x38e06800 | 2 << 16 | HIGH << 5 | 2);              // ldrsb w2, [HIGH, x2]
++	}
++	else
++	{
++		ubfx(2, addr, 0, 20);
++		subsi(ZR, 1, 0x60);
++		put((size == WORD ? 0x78e06800 : 0xb8606800) | 2 << 16 | HIGH << 5 | 2);
++	}
++	Fix f = jump(NE);
++	if (size == LONG) ror(value, 2, 16); else mov(value, 2);
++	later(f, 0, size, addr, value);
++}
++// memory[w[addr]] = w[value]. A halfword that code was made from goes the slow way, which
++// throws the code away. Takes w1, w2, w3.
++static void write(int size, int addr, int value)
++{
++	ubfx(1, addr, 4, 16);
++	lsr(2, addr, 20);
++	put((size == LONG ? 0x78606800 : 0x38606800) | 1 << 16 | BITS << 5 | 1);   // ldrh or ldrb w1, [BITS, x1]
++	ubfx(3, addr, 1, 3);
++	subsi(ZR, 2, 0x60);
++	rrr(0x1ac02400, 1, 1, 3);                                      // lsr w1, w1, w3
++	logic(AND, 1, 1, size == LONG ? 3 : 1, 1);
++	put(0x7a400800 | EQ << 12 | 1 << 5);                           // ccmp w1, #0, #0, eq
++	Fix f = jump(NE);
++	int from = value;
++	if (size == BYTE)
++	{
++		logic(EOR, 1, addr, 1, 1);
++		ubfx(1, 1, 0, 20);
++	}
++	else
++		ubfx(1, addr, 0, 20);
++	if (size == LONG) ror(from = 2, value, 16);
++	put((size == LONG ? 0xb8206800 : size == WORD ? 0x78206800 : 0x38206800) | 1 << 16 | HIGH << 5 | from);
++	later(f, 1, size, addr, value);
++}
++// The same places, a call each: w0 address, w1 value, answer in w0
++static void slow_paths()
++{
++	for (int i = 0; i < pendings; i++)
++	{
++		const Slow &s = pending[i];
++		land(s.from);
++		mov(0, s.addr);
++		if (s.kind == 1) mov(1, s.value);
++		call(slow[s.kind][s.size]);
++		if (s.kind == 0)
++		{
++			if (s.size == BYTE) sxtb(s.value, 0); else if (s.size == WORD) sxth(s.value, 0); else mov(s.value, 0);
++		}
++		go(s.back);
++	}
++	pendings = 0;
++}
++// A number after an instruction, at an address known now. Not a constant: the game may write there.
++static void read_at(int size, int value, u32 addr)
++{
++	if (addr >> 20 == 0x60 || addr >> 20 == 0x002)
++	{
++		const bool low = addr >> 20 == 2;
++		const u32 o = addr & 0xfffff;
++		int base = HIGH;
++		if (low) { ldrx(0, CTX, O_LOW); base = 0; }
++		if (o >> 12) { addx_high(0, base, o >> 12); base = 0; }
++		if (size == LONG) { ldrw(value, base, o & 0xffc); ror(value, value, 16); }
++		else put(0x79c00000 | (o & 0xffe) / 2 << 10 | base << 5 | value);    // ldrsh w
++		return;
++	}
++	memory = true;
++	movi(0, addr);
++	call(slow[0][size]);
++	if (size == WORD) sxth(value, 0); else mov(value, 0);
++}
++
++// ---- one instruction -------------------------------------------------------------------------
++// What an instruction does to T: 1 reads, 2 sets
++static int uses_t(u16 op)
++{
++	switch (op >> 12)
++	{
++	case 0x0:
++		if (op == 0x0008 || op == 0x0018 || op == 0x0019) return 2;
++		if ((op & 0xf0ff) == 0x0029 || (op & 0xf0ff) == 0x0002) return 1;
++		return op == 0x002b ? 2 : 0;
++	case 0x2: return (op & 15) == 7 || (op & 15) == 8 || (op & 15) == 12 ? 2 : 0;
++	case 0x3:
++		switch (op & 15) { case 0: case 2: case 3: case 6: case 7: case 11: case 15: return 2; case 4: case 10: case 14: return 3; }
++		return 0;
++	case 0x4:
++		switch (op & 0xff)
++		{
++		case 0x00: case 0x01: case 0x04: case 0x05: case 0x10: case 0x11: case 0x15: case 0x20: case 0x21: case 0x1b: case 0x07: case 0x0e: return 2;
++		case 0x24: case 0x25: return 3;
++		case 0x03: return 1;
++		}
++		return 0;
++	case 0x6: return (op & 15) == 10 ? 3 : 0;
++	case 0x8: return (op >> 8) == 0x88 ? 2 : (op >> 8) >= 0x89 ? 1 : 0;
++	case 0xc: return (op >> 8) == 0xc8 || (op >> 8) == 0xcc ? 2 : (op >> 8) == 0xc3 ? 1 : 0;
++	}
++	return 0;
++}
++
++// Everything but jumps. pc: where the instruction stands, or for a slot behind a jump two before
++// its target. known: pc is a number, else it is w[JUMP] - 2. t: someone still looks at T.
++// False: not known here.
++static bool plain(u16 op, u32 pc, bool known, bool t)
++{
++	const int n = op >> 8 & 15, m = op >> 4 & 15, N = R(n), M = R(m), R0 = R(0);
++	const u32 d8 = op & 255, d4 = op & 15;
++	const s32 i8 = (signed char)op;
++	switch (op >> 12)
++	{
++	case 0x0:
++		switch (op & 15)
++		{
++		case 0x2:   // stc
++			if (m == 0) rrr(ORR, N, S, T); else if (m == 1) ldrw(N, CTX, O_GBR); else if (m == 2) ldrw(N, CTX, O_VBR); else return false;
++			return true;
++		case 0x4: case 0x5: case 0x6: add(0, N, R0); write(d4 - 4, 0, M); return true;
++		case 0x7: rrr(0x1b007c00, 0, M, N); strw(0, CTX, O_MACL); return true;          // mul.l
++		case 0x8:
++			if (op == 0x0008) movi(T, 0);
++			else if (op == 0x0018) movi(T, 1);
++			else if (op == 0x0028) stpw(ZR, ZR, CTX, O_MACH);
++			else return false;
++			return true;
++		case 0x9:
++			if (op == 0x0009) return true;
++			if (op == 0x0019) { logic(AND, S, S, ~0x300u, 0); movi(T, 0); return true; }     // div0u
++			if (m == 2) { mov(N, T); return true; }
++			return false;
++		case 0xa:
++			if (m > 2) return false;
++			ldrw(N, CTX, m == 0 ? O_MACH : m == 1 ? O_MACL : O_PR); return true;
++		case 0xc: case 0xd: case 0xe: add(0, M, R0); read(d4 - 12, N, 0); return true;
++		case 0xf:   // mac.l @Rm+,@Rn+
++		{
++			read(LONG, 4, N); addi(N, N, 4);
++			read(LONG, 3, M); addi(M, M, 4);
++			ldpw(1, 2, CTX, O_MACH);
++			put(0x9b237c80);                     // smull x0, w4, w3
++			put(0xaa018041);                     // orr x1, x2, x1, lsl #32
++			put(0x8b000021);                     // add x1, x1, x0
++			Fix f = jump_bit(S, 1, false);
++			put(0xd2d00002);                     // mov x2, #1 << 47
++			put(0xcb020022);                     // sub x2, x1, x2
++			put(0x92e00023);                     // mov x3, #~(1 << 48)
++			put(0xeb03005f);                     // cmp x2, x3
++			Fix g = jump(HI);
++			put(0xf100001f);                     // cmp x0, #0
++			movi(2, 0x7fff);
++			put(0x5a82a041);                     // csinv w1, w2, w2, ge
++			put(0x5a9fb3e0);                     // csinv w0, wzr, wzr, lt
++			stpw(1, 0, CTX, O_MACH);
++			Fix h = jump(-1);
++			land(f); land(g);
++			put(0xd360fc20);                     // lsr x0, x1, #32
++			stpw(0, 1, CTX, O_MACH);
++			land(h);
++			return true;
++		}
++		}
++		return false;
++	case 0x1: addi(0, N, d4 * 4); write(LONG, 0, M); return true;
++	case 0x2:
++		switch (op & 15)
++		{
++		case 0x0: case 0x1: case 0x2: write(d4, N, M); return true;
++		case 0x4: case 0x5: case 0x6:
++			if (m == n) { mov(4, M); subi(N, N, 1 << (d4 - 4)); write(d4 - 4, N, 4); }
++			else { subi(N, N, 1 << (d4 - 4)); write(d4 - 4, N, M); }
++			return true;
++		case 0x7:   // div0s
++			lsr(0, N, 31); lsr(1, M, 31); bfi(S, 0, 8, 1); bfi(S, 1, 9, 1); rrr(EOR, T, 0, 1); return true;
++		case 0x8: if (t) { rrr(ANDS, ZR, N, M); cset(T, EQ); } return true;
++		case 0x9: rrr(AND, N, N, M); return true;
++		case 0xa: rrr(EOR, N, N, M); return true;
++		case 0xb: rrr(ORR, N, N, M); return true;
++		case 0xc:   // cmp/str
++			if (t)
++			{
++				rrr(EOR, 0, N, M); movi(1, 0x01010101); sub(1, 0, 1); rrr(0x0a200000, 1, 1, 0);   // bic
++				logic(ANDS, ZR, 1, 0x80808080, 2); cset(T, NE);
++			}
++			return true;
++		case 0xd: extr(N, M, N, 16); return true;
++		case 0xe: uxth(0, N); uxth(1, M); rrr(0x1b007c00, 0, 0, 1); strw(0, CTX, O_MACL); return true;
++		case 0xf: sxth(0, N); sxth(1, M); rrr(0x1b007c00, 0, 0, 1); strw(0, CTX, O_MACL); return true;
++		}
++		return false;
++	case 0x3:
++	{
++		static const s8 cond[16] = { EQ, -1, CS, GE, -1, -1, HI, GT, -1, -1, -1, -1, -1, -1, -1, -1 };
++		if (cond[d4] >= 0) { if (t) { subs(ZR, N, M); cset(T, cond[d4]); } return true; }
++		switch (d4)
++		{
++		case 0x4:   // div1
++			lsr(2, N, 31);
++			ubfx(0, S, 8, 1);                                                      // Q
++			rrr(ORR | 1 << 10, N, T, N);                                              // Rn = Rn << 1 | T
++			ubfx(1, S, 9, 1);                                                      // M
++			rrr(EOR, 0, 0, 1);                                                     // 0: subtract, 1: add
++			subi(3, 0, 1);
++			rrr(EOR, 3, 3, M);
++			subs(ZR, ZR, 0);                                                       // carry for the subtraction
++			rrr(0x3a000000, N, N, 3);                                                // adcs
++			cset(T, CS);
++			rrr(EOR, 2, 2, 0);
++			rrr(EOR, T, T, 2);
++			rrr(0x4a200000, 2, T, 1);                                                // eon: Q = !(T ^ M)
++			bfi(S, 2, 8, 1);
++			return true;
++		case 0x5: case 0xd:
++			put((d4 == 5 ? 0x9ba07c00 : 0x9b207c00) | M << 16 | N << 5 | 0);
++			put(0xd360fc01);                                                       // lsr x1, x0, #32
++			stpw(1, 0, CTX, O_MACH); return true;
++		case 0x8: sub(N, N, M); return true;
++		case 0xa: subs(ZR, ZR, T); rrr(0x7a000000, N, N, M); if (t) cset(T, CC); return true;    // subc
++		case 0xb: subs(N, N, M); if (t) cset(T, VS); return true;
++		case 0xc: add(N, N, M); return true;
++		case 0xe: subsi(ZR, T, 1); rrr(0x3a000000, N, N, M); if (t) cset(T, CS); return true;    // addc
++		case 0xf: rrr(0x2b000000, N, N, M); if (t) cset(T, VS); return true;
++		}
++		return false;
++	}
++	case 0x4:
++		switch (op & 0xff)
++		{
++		case 0x00: case 0x20: if (t) lsr(T, N, 31); lsl(N, N, 1); return true;
++		case 0x01: if (t) logic(AND, T, N, 1, 0); lsr(N, N, 1); return true;
++		case 0x21: if (t) logic(AND, T, N, 1, 0); asr(N, N, 1); return true;
++		case 0x04: if (t) lsr(T, N, 31); ror(N, N, 31); return true;
++		case 0x05: if (t) logic(AND, T, N, 1, 0); ror(N, N, 1); return true;
++		case 0x24: lsr(0, N, 31); rrr(ORR | 1 << 10, N, T, N); mov(T, 0); return true;
++		case 0x25: logic(AND, 0, N, 1, 0); extr(N, T, N, 1); mov(T, 0); return true;
++		case 0x10: subsi(N, N, 1); if (t) cset(T, EQ); return true;
++		case 0x11: if (t) { rrr(0x2a200000, T, ZR, N); lsr(T, T, 31); } return true;
++		case 0x15: if (t) { subsi(ZR, N, 0); cset(T, GT); } return true;
++		case 0x08: lsl(N, N, 2); return true;
++		case 0x18: lsl(N, N, 8); return true;
++		case 0x28: lsl(N, N, 16); return true;
++		case 0x09: lsr(N, N, 2); return true;
++		case 0x19: lsr(N, N, 8); return true;
++		case 0x29: lsr(N, N, 16); return true;
++		case 0x1b:   // tas.b
++			read(BYTE, 4, N); uxtb(4, 4); subsi(ZR, 4, 0); cset(T, EQ); logic(ORR, 4, 4, 128, 0); write(BYTE, N, 4); return true;
++		case 0x02: case 0x12: case 0x22: ldrw(4, CTX, m == 0 ? O_MACH : m == 1 ? O_MACL : O_PR); subi(N, N, 4); write(LONG, N, 4); return true;
++		case 0x03: rrr(ORR, 4, S, T); subi(N, N, 4); write(LONG, N, 4); return true;
++		case 0x13: case 0x23: ldrw(4, CTX, m == 1 ? O_GBR : O_VBR); subi(N, N, 4); write(LONG, N, 4); return true;
++		case 0x06: case 0x16: case 0x26: case 0x17: case 0x27:
++			read(LONG, 0, N); addi(N, N, 4);
++			strw(0, CTX, d4 == 7 ? (m == 1 ? O_GBR : O_VBR) : m == 0 ? O_MACH : m == 1 ? O_MACL : O_PR); return true;
++		case 0x07: case 0x0e:
++			if (d4 == 7) { read(LONG, 0, N); addi(N, N, 4); } else mov(0, N);
++			movi(1, 0x3f3); rrr(AND, S, 0, 1); logic(AND, T, S, 1, 1); logic(AND, S, S, ~1u, 1); return true;
++		case 0x0a: case 0x1a: case 0x2a: strw(N, CTX, m == 0 ? O_MACH : m == 1 ? O_MACL : O_PR); return true;
++		case 0x1e: case 0x2e: strw(N, CTX, m == 1 ? O_GBR : O_VBR); return true;
++		}
++		if (d4 == 15)   // mac.w @Rm+,@Rn+
++		{
++			read(WORD, 4, M); addi(M, M, 2);
++			read(WORD, 3, N); addi(N, N, 2);
++			rrr(0x1b007c00, 0, 4, 3);
++			put(0xb9800000 | O_MACL / 4 << 10 | CTX << 5 | 1);   // ldrsw x1, MACL
++			put(0x8b20c021);                     // add x1, x1, w0, sxtw
++			Fix f = jump_bit(S, 1, false);
++			put(0xeb21c03f);                     // cmp x1, w1, sxtw
++			Fix g = jump(EQ);
++			ldrw(2, CTX, O_MACH); logic(ORR, 2, 2, 1, 1); strw(2, CTX, O_MACH);
++			movi(1, 0x7fffffff);
++			put(0x0b407c21);                     // add w1, w1, w0, lsr #31
++			land(g);
++			strw(1, CTX, O_MACL);
++			Fix h = jump(-1);
++			land(f);
++			put(0xd360fc20);
++			stpw(0, 1, CTX, O_MACH);
++			land(h);
++			return true;
++		}
++		return false;
++	case 0x5: addi(0, M, d4 * 4); read(LONG, N, 0); return true;
++	case 0x6:
++		switch (d4)
++		{
++		case 0x0: case 0x1: case 0x2: read(d4, N, M); return true;
++		case 0x4: case 0x5: case 0x6: read(d4 - 4, N, M); if (m != n) addi(M, M, 1 << (d4 - 4)); return true;
++		case 0x3: mov(N, M); return true;
++		case 0x7: rrr(0x2a200000, N, ZR, M); return true;
++		case 0x8: put(0x5ac00400 | M << 5 | 0); mov(N, M); bfi(N, 0, 0, 16); return true;   // rev16, swap.b
++		case 0x9: ror(N, M, 16); return true;
++		case 0xa: subs(ZR, ZR, T); rrr(0x7a000000, N, ZR, M); if (t) cset(T, CC); return true;     // negc
++		case 0xb: sub(N, ZR, M); return true;
++		case 0xc: uxtb(N, M); return true;
++		case 0xd: uxth(N, M); return true;
++		case 0xe: sxtb(N, M); return true;
++		case 0xf: sxth(N, M); return true;
++		}
++		return false;
++	case 0x7: if (i8 >= 0) addi(N, N, i8); else subi(N, N, -i8); return true;
++	case 0x8:
++		switch (n)
++		{
++		case 0x0: addi(0, M, d4); write(BYTE, 0, R0); return true;
++		case 0x1: addi(0, M, d4 * 2); write(WORD, 0, R0); return true;
++		case 0x4: addi(0, M, d4); read(BYTE, R0, 0); return true;
++		case 0x5: addi(0, M, d4 * 2); read(WORD, R0, 0); return true;
++		case 0x8: if (t) { if (i8 >= 0) subsi(ZR, R0, i8); else addsi(ZR, R0, -i8); cset(T, EQ); } return true;
++		}
++		return false;
++	case 0x9:
++		if (known) read_at(WORD, N, pc + 4 + d8 * 2);
++		else { addi(0, JUMP, 2 + d8 * 2); read(WORD, N, 0); }
++		return true;
++	case 0xc:
++		switch (n)
++		{
++		case 0x0: case 0x1: case 0x2: ldrw(0, CTX, O_GBR); addi(0, 0, d8 << n); write(n, 0, R0); return true;
++		case 0x4: case 0x5: case 0x6: ldrw(0, CTX, O_GBR); addi(0, 0, d8 << (n - 4)); read(n - 4, R0, 0); return true;
++		case 0x7:
++			if (known) movi(R0, ((pc + 4) & ~3u) + d8 * 4);
++			else { addi(0, JUMP, 2); logic(AND, 0, 0, ~3u, 1); addi(R0, 0, d8 * 4); }
++			return true;
++		case 0x8: if (t) { logic(ANDS, ZR, R0, d8, 0); cset(T, EQ); } return true;
++		case 0x9: if (d8 == 0) movi(R0, 0); else logic(AND, R0, R0, d8, 0); return true;
++		case 0xa: logic(EOR, R0, R0, d8, 0); return true;
++		case 0xb: logic(ORR, R0, R0, d8, 0); return true;
++		case 0xc: ldrw(0, CTX, O_GBR); add(0, 0, R0); read(BYTE, 0, 0); if (t) { logic(ANDS, ZR, 0, d8, 1); cset(T, EQ); } return true;
++		case 0xd: case 0xe: case 0xf:
++			ldrw(0, CTX, O_GBR); add(0, 0, R0); read(BYTE, 4, 0);
++			logic(n == 13 ? AND : n == 14 ? EOR : ORR, 4, 4, d8, 1);
++			ldrw(0, CTX, O_GBR); add(0, 0, R0); write(BYTE, 0, 4); return true;
++		}
++		return false;
++	case 0xd:
++		if (known) read_at(LONG, N, ((pc + 4) & ~3u) + d8 * 4);
++		else { addi(0, JUMP, 2); logic(AND, 0, 0, ~3u, 1); addi(0, 0, d8 * 4); read(LONG, N, 0); }
++		return true;
++	case 0xe: movi(N, (u32)i8); return true;
++	}
++	return false;
++}
++
++// ---- blocks ------------------------------------------------------------------------------------
++struct Step
++{
++	u32 pc, target;     // target: 0 when it is not a number, or when the number is 0
++	u16 op, slot;
++	u8 delay, cost;     // as in the instruction table; cost: the cycles added after it
++	bool inside, label, live;
++};
++static Step steps[2048];
++static int count_steps;
++static int steps_at(u32 pc) { int k = 0; while (steps[k].pc != pc) k++; return k; }
++static Block *none;     // what ran last, when nobody can say
++
++// Jumps to C++ and back. leave: w0 the console's next address, x1 the block that ran last.
++static void frame()
++{
++	const int size = 208;
++	enter_at = out;
++	put(0xa9800000 | (-size / 8 & 127) << 15 | 30 << 10 | 31 << 5 | 29);  // stp x29, x30, [sp, #-size]!
++	for (int i = 19; i < 29; i += 2) stpx(i, i + 1, 31, 16 + (i - 19) * 8);
++	put(0xaa0003e0 | CTX);
++	for (int i = 0; i < 16; i += 2) ldpw(R(i), R(i + 1), CTX, i * 4);
++	ldrw(S, CTX, O_SR);
++	ldrw(0, CTX, O_EXIT); ldrw(2, CTX, O_COUNT); sub(REM, 0, 2);
++	ldpx(TABLE, BITS, CTX, O_TABLE); ldrx(HIGH, CTX, O_HIGH);
++	logic(AND, T, S, 1, 3); logic(AND, S, S, ~1u, 3);
++	put(0xd61f0020);                                       // br x1
++	leave = out;
++	strw(0, CTX, O_PC);
++	for (int i = 0; i < 16; i += 2) stpw(R(i), R(i + 1), CTX, i * 4);
++	rrr(ORR, S, S, T); strw(S, CTX, O_SR);
++	ldrw(2, CTX, O_EXIT); sub(2, 2, REM); strw(2, CTX, O_COUNT);
++	put(0xaa0103e0);                                       // mov x0, x1
++	for (int i = 19; i < 29; i += 2) ldpx(i, i + 1, 31, 16 + (i - 19) * 8);
++	put(0xa8c00000 | (size / 8 & 127) << 15 | 30 << 10 | 31 << 5 | 29);          // ldp x29, x30, [sp], #size
++	put(0xd65f03c0);
++	for (int kind = 0; kind < 2; kind++) for (int width = 0; width < 3; width++)
++	{
++		slow[kind][width] = out;
++		put(0xf9000000 | 96 / 8 << 10 | 31 << 5 | 30);                          // str x30, [sp, #96]
++		ldrx(2, CTX, (kind ? O_SETB : O_GETB) + width * 8);
++		for (int i = 4; i < 14; i += 2) stpw(i, i + 1, 31, 104 + (i - 4) * 4);
++		strw(JUMP, 31, 144);
++		put(0xd63f0040);                                     // blr x2
++		for (int i = 4; i < 14; i += 2) ldpw(i, i + 1, 31, 104 + (i - 4) * 4);
++		ldrw(JUMP, 31, 144);
++		ldpx(TABLE, BITS, CTX, O_TABLE); ldrx(HIGH, CTX, O_HIGH);
++		put(0xf9400000 | 96 / 8 << 10 | 31 << 5 | 30);
++		put(0xd65f03c0);
++	}
++}
++
++struct Stub { Fix from; u8 kind; u32 cost, pc, other; };
++enum { TO, TO_JUMP, EITHER };       // the address is a number, w[JUMP], or one of two by T
++static Stub stubs[1024];
++static int count_stubs;
++static void stub(Fix from, int kind, u32 cost, u32 pc, u32 other = 0) { Stub &s = stubs[count_stubs++]; s.from = from; s.kind = kind; s.cost = cost; s.pc = pc; s.other = other; }
++
++static void leave_block(const Block *page)
++{
++	put(0x10000000 | ((((const u8 *)page - (const u8 *)out) >> 2) & 0x7ffff) << 5 | 1);   // adr x1, page
++	go(leave);
++}
++static bool inside_loop(const Block *page, u32 pc) { return (page->flags & BLOCK_LOOP) && pc < page->e_addr && pc >= page->b_addr; }
++
++// The end of a block: the same questions in the same order as between two blocks in C++. An
++// interrupt that may come, the time slice, the next block. pc 0: w[JUMP].
++static void finish(CompileBlocks &c, const Block *page, u32 pc, u32 cost)
++{
++	const bool number = pc != 0;
++	uintptr_t slot = 0;
++	if (number)
++	{
++		if (pc >> 20 == 0x60) slot = (uintptr_t)&c.LookupTable[(pc & 0xfffff) >> 1];
++		else if (pc >> 20 == 2) slot = (uintptr_t)&c.LookupTableLow[(pc & 0xfffff) >> 1];
++		else if (pc >> 15 == 0xc0000000u >> 15) slot = (uintptr_t)&c.LookupTableC[(pc & 0x7fff) >> 1];
++	}
++	if (number && (slot == 0 || (pc & 1) || inside_loop(page, pc)))
++	{
++		if (cost) subi(REM, REM, cost);
++		movi(0, pc);
++		leave_block(page);
++		return;
++	}
++	const int kind = number ? TO : TO_JUMP;
++	if (memory) ldpw(0, 1, CTX, O_ICOUNT); else ldrw(0, CTX, O_ICOUNT);
++	logic(AND, 2, S, 0xf0, 3);
++	subs(ZR, 0, 2);
++	stub(jump(HI), kind, cost, pc);
++	if (memory)
++	{
++		subi(REM, REM, cost);
++		subs(2, REM, 1);
++		stub(jump(LE), kind, 0, pc);
++		mov(REM, 2);
++		strw(ZR, CTX, O_MEMCYCLE);
++	}
++	else
++	{
++		subsi(REM, REM, cost);
++		stub(jump(LE), kind, 0, pc);
++	}
++	if (number)
++	{
++		const u32 o = slot - (uintptr_t)c.LookupTable;
++		if (o >> 12) addx_high(0, TABLE, o >> 12);
++		ldrx(0, o >> 12 ? 0 : TABLE, o & 0xfff);
++	}
++	else
++	{
++		if (page->flags & BLOCK_LOOP) { stub(jump(-1), kind, 0, pc); return; }
++		ubfx(1, JUMP, 1, 19);
++		lsr(2, JUMP, 20);
++		subsi(ZR, 2, 0x60);
++		put(0xf8606800 | 1 << 16 | 1 << 12 | TABLE << 5 | 0);       // ldr x0, [TABLE, x1, lsl #3]
++		stub(jump(NE), kind, 0, pc);
++	}
++	Fix f = { out }; put(0xb4000000);                                 // cbz x0
++	stub(f, kind, 0, pc);
++	put(0x91000000 | offsetof(Block, code) << 10);                       // add x0, x0, #code
++	put(0xd61f0000);                                                  // br x0
++}
++static void finish_stubs(const Block *page)
++{
++	for (int i = 0; i < count_stubs; i++)
++	{
++		const Stub &s = stubs[i];
++		land(s.from);
++		if (s.cost) subi(REM, REM, s.cost);
++		if (s.kind == TO) movi(0, s.pc);
++		else if (s.kind == TO_JUMP) mov(0, JUMP);
++		else
++		{
++			movi(0, s.pc); movi(1, s.other);
++			subsi(ZR, T, 0);
++			put(0x1a800000 | 1 << 16 | NE << 12 | 0 << 5 | 0);         // csel w0, w0, w1, ne
++		}
++		leave_block(page);
++	}
++	count_stubs = 0;
++}
++
++// Reads the block as the old translator does, with its sizes: the same instructions, flags and
++// end. 0: known here, 1: for the old translator, -1: no instruction.
++static int look(CompileBlocks &c, Block *page, addrs *parents)
++{
++	const u32 start = page->b_addr;
++	u32 addr = start, writes = 0;
++	size_t used = PROLOGSIZE;
++	int answer = 0;
++	static u32 where[0x1000];             // step at this address, by the low bits
++	page->flags = 0;
++	count_steps = 0;
++	bool first = true;
++	auto note = [&](u32 a) {
++		if (!parents) return;
++		const u32 keep = adress_mask(a);
++		parents[keep].push_back(adress_mask(start));
++		parents[keep].unique();
++		c.noteParent(keep);
++	};
++	auto at = [&](u32 a) { const u32 k = where[a >> 1 & 0xfff]; return k < (u32)count_steps && steps[k].pc == a ? (int)k : -1; };
++	for (;;)
++	{
++		const u16 op = MappedMemoryReadWord(addr, NULL);
++		note(addr);
++		const int i = c.dsh2_instructions[op];
++		if (asm_list[i].func == 0) return -1;
++		const u8 delay = asm_list[i].delay;
++		size_t size;
++		if (delay == 0 || delay == 0xff) size = used + *asm_list[i].size + SEPERATORSIZE_NORMAL + EPILOGSIZE;
++		else if (delay == 1 || delay == 5) size = used + *asm_list[i].size + SEPERATORSIZE_NORMAL + std::max<int>(internal_jmp_size, DELAYJUMPSIZE) + EPILOGSIZE;
++		else
++			size = used + *asm_list[i].size + *asm_list[c.dsh2_instructions[MappedMemoryReadWord(addr + 2, NULL)]].size + SEPERATORSIZE_DELAY_SLOT +
++				std::max<int>(internal_delay_jmp_size, SEPERATORSIZE_DELAY_AFTER) + EPILOGSIZE;
++		if (size >= MAXBLOCKSIZE) break;
++		if (op == 0x1b) { page->flags |= BLOCK_LOOP; answer = 1; }
++		if (first && (op & 0xf00f) == 0x6000)
++		{
++			const u32 next = MappedMemoryReadLong(addr + 2, NULL);
++			if ((next & 0xff00ffff) == 0xc80089fc || (next & 0xf00fffff) == 0x20088dfc) page->flags |= BLOCK_LOOP;
++		}
++		first = false;
++		if (count_steps == (int)(sizeof(steps) / sizeof(steps[0]))) return 1;
++		where[addr >> 1 & 0xfff] = count_steps;
++		Step &s = steps[count_steps++];
++		s = Step();
++		s.pc = addr; s.op = op; s.delay = delay; s.cost = delay == 0xff ? 1 : 1 | asm_list[i].cycle;
++		addr += 2;
++		writes += asm_list[i].write_count;
++		u32 jump_to = 0xffffffff;
++		if (delay != 0 && delay != 0xff)
++		{
++			if (delay == 1 || delay == 3) jump_to = addr + ((signed char)(op & 0xff) << 1) + 2;
++			else if (delay == 2) jump_to = addr + ((signed)(op & 0xfff) << 1) + 2;      // the old one's, without the sign
++			const int k = at(jump_to);
++			if (k >= 0 && writes != 0) { s.inside = true; steps[k].label = true; }
++		}
++		if (delay == 0 || delay == 0xff) used += *asm_list[i].size + SEPERATORSIZE_NORMAL;
++		else if (delay == 1 || delay == 5)
++		{
++			s.target = delay == 1 ? jump_to : 0;
++			used += *asm_list[i].size + SEPERATORSIZE_NORMAL + (s.inside ? internal_jmp_size : DELAYJUMPSIZE);
++			if (s.inside) { writes = 0; continue; }
++		}
++		else
++		{
++			s.slot = MappedMemoryReadWord(addr, NULL);
++			note(addr);
++			addr += 2;
++			const int j = c.opcodeIndex(s.slot);
++			writes += asm_list[j].write_count;
++			if (asm_list[j].func == 0) return -1;
++			writes += asm_list[j].write_count;
++			if ((asm_list[j].delay != 0 && asm_list[j].delay != 0xff) || s.slot == 0x1b) answer = 1;
++			if (delay == 3) s.target = jump_to;
++			else if (delay == 2) s.target = s.pc + 4 + (((s32)(op << 20)) >> 19);
++			used += *asm_list[i].size + SEPERATORSIZE_DELAY_SLOT + *asm_list[j].size + (s.inside ? internal_delay_jmp_size : SEPERATORSIZE_DELAY_AFTER);
++			if (s.inside) { writes = 0; continue; }
++		}
++		if (delay != 0xff && delay != 0)
++		{
++			if (jump_to >= start && jump_to < addr) { if (writes == 0) page->flags |= BLOCK_LOOP; }
++			else if (jump_to < start && writes == 0)
++			{
++				Block *before = NULL;
++				const u32 a = jump_to & 0x0ff00000, b = start & 0x0ff00000, k = (jump_to & 0xfffff) >> 1;
++				if (a == 0x06000000 && b == a) before = c.LookupTable[k];
++				else if (a == 0x00200000 && b == a) before = c.LookupTableLow[k];
++				else if (a == 0 && b == a) before = c.LookupTableRom[k];
++				if (before != NULL && (before->flags & BLOCK_WRITE) == 0 && before->e_addr + 2 == page->b_addr) page->flags |= BLOCK_LOOP;
++			}
++			writes = 0;
++			break;
++		}
++		if ((op & 0xf0ff) == 0x400e || (op & 0xf0ff) == 0x4007) break;
++	}
++	page->e_addr = addr - 2;
++	if (writes > 0) page->flags |= BLOCK_WRITE;
++	return answer;
++}
++
++// Writes the block's code at page->code. False: something not known here.
++static bool translate(CompileBlocks &c, Block *page)
++{
++	static u32 *place[2048];
++	struct Late { Fix from; u32 cost, pc; bool memory; } late[256];
++	int lates = 0;
++	bool live = true;
++	for (int k = count_steps; k-- > 0;)
++	{
++		Step &s = steps[k];
++		s.live = live;
++		if (s.delay != 0 && s.delay != 0xff) { live = true; continue; }
++		const int t = uses_t(s.op);
++		if (t & 1) live = true; else if (t & 2) live = false;
++	}
++	out = (u32 *)page->code;
++	pendings = count_stubs = 0;
++	memory = false;
++	u32 owed = 0;        // cycles not yet taken from REM
++	bool open = true;
++	for (int k = 0; k < count_steps && open; k++)
++	{
++		const Step &s = steps[k];
++		if (pendings > 480 || count_stubs > 1000 || lates > 250) return false;
++		if (s.label) { if (owed) subi(REM, REM, owed); owed = 0; }
++		place[k] = out;
++		if (s.delay == 0 || s.delay == 0xff)
++		{
++			if (!plain(s.op, s.pc, true, s.live)) return false;
++			owed += s.cost;
++			if (owed > 3000) { subi(REM, REM, owed); owed = 0; }
++			continue;
++		}
++		if (s.delay == 1)         // bt, bf
++		{
++			const bool when = (s.op >> 8) == 0x89;
++			if (s.target == 0) return false;
++			if (s.inside)
++			{
++				subsi(REM, REM, owed + s.cost); owed = 0;
++				stub(jump(LT), EITHER, 0, when ? s.target : s.pc + 2, when ? s.pc + 2 : s.target);
++				const int to = steps_at(s.target);
++				aim(jump_zero(T, when), place[to]);
++				continue;
++			}
++			Fix f = jump_zero(T, !when);
++			finish(c, page, s.target, owed + s.cost);
++			land(f);
++			finish(c, page, s.pc + 2, owed + s.cost);
++			open = false;
++			break;
++		}
++		if (s.delay == 5)         // trapa
++		{
++			rrr(ORR, 4, S, T); subi(0, R(15), 4); write(LONG, 0, 4);
++			subi(R(15), R(15), 8); movi(4, s.pc + 2); write(LONG, R(15), 4);
++			ldrw(0, CTX, O_VBR); addi(0, 0, (s.op & 255) * 4); read(LONG, JUMP, 0);
++			Fix f = jump_zero(JUMP, true);
++			movi(JUMP, s.pc + 2);
++			land(f);
++			finish(c, page, 0, owed + s.cost);
++			open = false;
++			break;
++		}
++		const int n = s.op >> 8 & 15;
++		bool number = true;
++		switch (s.op >> 12)
++		{
++		case 0x8:                // bt/s, bf/s
++			late[lates].from = jump_zero(T, (s.op >> 8) == 0x8f);
++			late[lates].cost = owed + 1; late[lates].pc = s.pc + 2; late[lates++].memory = memory;
++			break;
++		case 0xa: break;
++		case 0xb: movi(0, s.pc + 4); strw(0, CTX, O_PR); break;
++		case 0x0:
++			number = false;
++			if (s.op == 0x000b) ldrw(JUMP, CTX, O_PR);
++			else if (s.op == 0x002b)
++			{
++				read(LONG, JUMP, R(15)); addi(R(15), R(15), 4);
++				read(LONG, 0, R(15)); addi(R(15), R(15), 4);
++				movi(1, 0x3f3); rrr(AND, S, 0, 1); logic(AND, T, S, 1, 1); logic(AND, S, S, ~1u, 1);
++			}
++			else
++			{
++				movi(0, s.pc + 4); add(JUMP, R(n), 0);
++				if ((s.op & 0xff) == 0x03) strw(0, CTX, O_PR);
++			}
++			break;
++		case 0x4:
++			number = false;
++			if ((s.op & 0xff) == 0x0b) { movi(0, s.pc + 4); strw(0, CTX, O_PR); }
++			mov(JUMP, R(n));
++			break;
++		default: return false;
++		}
++		if (number && s.target == 0) return false;
++		if (!number)
++		{
++			late[lates].from = jump_zero(JUMP, false);
++			late[lates].cost = owed + 1; late[lates].pc = s.pc + 2; late[lates++].memory = memory;
++		}
++		if (!plain(s.slot, s.target - 2, number, true)) return false;
++		if (s.inside)
++		{
++			subsi(REM, REM, owed);
++			stub(jump(LT), TO, s.cost, s.target);
++			subi(REM, REM, s.cost);
++			go(place[steps_at(s.target)]);
++		}
++		else finish(c, page, number ? s.target : 0, owed + s.cost);
++		open = false;
++	}
++	if (open) finish(c, page, page->e_addr + 2, owed);
++	for (int i = 0; i < lates; i++)
++	{
++		land(late[i].from);
++		memory = late[i].memory;
++		finish(c, page, late[i].pc, late[i].cost);
++	}
++	finish_stubs(page);
++	slow_paths();
++	return true;
++}
++
++// ---- the store of blocks ------------------------------------------------------------------------
++const size_t OLD_AT = 64;
++static u8 *store_next, *store_start;
++static Block *made[NUMOFBLOCKS];
++static u32 room[NUMOFBLOCKS];          // bytes this block's place has
++
++static void start(CompileBlocks &c)
++{
++	if (c.dCode == NULL)
++	{
++		c.dCode = (u8 *)ALLOCATE(CODE_STORE);
++		if (c.dCode == (u8 *)MAP_FAILED) { c.dCode = NULL; return; }
++		out = (u32 *)c.dCode;
++		frame();
++		none = (Block *)(((uintptr_t)out + 15) & ~(uintptr_t)15);
++		memset(none, 0, 32);
++		store_start = (u8 *)none + 32;
++		__builtin___clear_cache((char *)c.dCode, (char *)store_start);
++	}
++	store_next = store_start;
++	memset(made, 0, sizeof(made));
++	memset(room, 0, sizeof(room));
++}
++
++// Everything goes when the store is full. Nothing runs in it then: only C++ asks for blocks.
++static void clear(CompileBlocks &c)
++{
++	memset(c.LookupTable, 0, sizeof(c.LookupTable));
++	memset(c.LookupTableRom, 0, sizeof(c.LookupTableRom));
++	memset(c.LookupTableLow, 0, sizeof(c.LookupTableLow));
++	memset(c.LookupTableC, 0, sizeof(c.LookupTableC));
++	c.self_modify_block.clear();
++	start(c);
++}
++static bool ours(u32 pc) { return !(pc & 1) && (pc >> 20 == 0x60 || pc >> 20 == 2 || pc >> 20 == 0 || pc >> 15 == 0xc0000000u >> 15); }
++
++// The block at pc in place number i. NULL: the console met something that is no instruction.
++static Block *make(CompileBlocks &c, int i, u32 pc, addrs *parents)
++{
++	if (store_next + 80 * 1024 > c.dCode + CODE_STORE) clear(c);
++	Block *page = (Block *)store_next;
++	page->b_addr = pc; page->id = i;
++#ifdef BIRD_SH2_CHECK
++	static const bool only_old = getenv("BIRD_SH2_OLD") != NULL;
++#else
++	const bool only_old = false;
++#endif
++	bool old = only_old || c.debug_mode_ || !ours(pc);
++	if (!old)
++	{
++		const int answer = look(c, page, parents);
++		if (answer < 0) return NULL;
++		old = answer > 0 || !translate(c, page);
++	}
++#ifdef BIRD_SH2_CHECK
++	static struct Seen { u32 whole = 0, lent = 0, step[256] = {}, slot[256] = {};
++		~Seen() { fprintf(stderr, "blocks %u ours %u old\n", whole, lent); for (int k = 0; k < 256 && opcode_list[k].mnem; k++) fprintf(stderr, "op %d %s: %u, in a slot %u\n", k, opcode_list[k].mnem, step[k], slot[k]); } } seen;
++	if (old) seen.lent++; else seen.whole++;
++	if (!old) for (int k = 0; k < count_steps; k++) { seen.step[c.dsh2_instructions[steps[k].op]]++; if (steps[k].delay != 0 && steps[k].delay != 0xff && steps[k].delay != 1 && steps[k].delay != 5) seen.slot[c.dsh2_instructions[steps[k].slot]]++; }
++#endif
++	if (old)
++	{
++		// Reached by a jump from one of our blocks: back to C++, which calls it
++		out = (u32 *)page->code;
++		movi(0, (pc >> 20 & 0xff) == 0x60 ? 0x06000000 | (pc & 0xfffff) : (pc >> 20 & 0xff) == 2 ? 0x00200000 | (pc & 0xfffff) : pc);
++		leave_block(none);
++		if (c.EmmitCode(page, parents) != 0) return NULL;
++		page->flags |= BLOCK_OLD;
++		out = (u32 *)(page->code + OLD_AT + MAXBLOCKSIZE);
++	}
++	u32 size = ((u8 *)out - (u8 *)page + 15) & ~15u;
++	if (!old && made[i] != NULL && size <= room[i])
++	{
++		// A game that changes its code gets the same place again
++		const u32 flags = page->flags, end = page->e_addr;
++		page = made[i];
++		page->b_addr = pc; page->e_addr = end; page->id = i; page->flags = flags;
++		translate(c, page);
++	}
++	else
++	{
++		store_next += size;
++		made[i] = page; room[i] = size;
++	}
++	__builtin___clear_cache((char *)page, (char *)out);
++	return page;
++}
++
++static inline Block *run(tagSH2 *sh, Block *page)
++{
++	if (__builtin_expect(page->flags & BLOCK_OLD, 0)) { ((dynaFunc)(page->code + OLD_AT))(sh); return page; }
++	return ((Block *(*)(tagSH2 *, const void *))enter_at)(sh, page->code);
++}
++}

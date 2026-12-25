@@ -1151,6 +1151,25 @@ nuubOS's three patches: 24 of 24 starts on B, and all 12 save files come back un
 and more games for the pictures. Virtua Fighter 2 and Sega Rally are still far from
 full speed.
 
+**Next step, on main, off, not timed yet:** `saturn_sh2=1` beside `saturn_nuub=1` puts
+[our own SH-2 translator](../tools/system/saturn-sh2.patch) into the core. After the three
+patches about half of the game's thread is translated code of the console's two processors.
+The core's translator copies a fixed piece of code for each instruction: registers come
+from memory and go back, each memory access is a call, each block returns to C++ to find
+the next one. Ours keeps all sixteen registers in processor registers, also from block to
+block, reads and writes the work RAM directly, and jumps on by itself. What a block costs
+the game, where a time slice ends and what a saved position holds stay the same to the bit.
+
+[check-saturn-translator.py](../tools/cloud/check-saturn-translator.py) runs both side by
+side in the emulator: random programs on both processors, all instructions covered, and the
+whole console with its test program and a saved position. 240 runs with
+109,000 translated blocks and four consoles: the same everywhere, emulated, no measure of speed.
+Two faults of the core turned up. Its table for code in the cache was written past its end
+when a game used an address above the cache's 32 KB: fixed in the patch. `mac.w` without
+saturation loses the upper half of the sum: kept as it is, so that both give the same
+results, and to be corrected in both at once. **Owed:** Sega Rally, Virtua Fighter 2 and
+NiGHTS on B, speed and pictures.
+
 ## Saturn's sound chip in batches
 
 2026-12-22. **In the core, off by default.** [saturn-sound.patch](../tools/system/saturn-sound.patch)

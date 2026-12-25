@@ -63,7 +63,9 @@ on a unit.
 - **1 and 2 add up:** with both, a light system goes from 41.6 to 15.0 to the start of the picture, one that
   almost fills the frame to 27 (model).
 - **Nothing left to win:** the button driver, the event queue and RetroArch's own work (0.1 ms a picture).
-- **Parked by dani:** drawing just ahead of the screen. It is the only idea that beats 2.
+- **Drawing just ahead of the screen** is the only idea that beats 2: by 0.9 to 3.5 ms with a flip and 2.3 to 4.7
+  with a copy, on five cores in our own player (model, [the study](AHEAD_OF_LIGHT.md), 2026-12-25). Its lab ran on a
+  computer and a kit for a unit is ready. dani parked building it.
 
 What others do: [GNOME's window system](https://gitlab.gnome.org/GNOME/mutter/-/merge_requests/1441) adds a third
 image only while the last picture was late, which gave the idea for 1. No code was taken. RetroArch has a fixed
