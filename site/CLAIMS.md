@@ -2,8 +2,8 @@
 
 The page is made to be public before the release. Until `offer.download` in the catalog is set, everything can be tried,
 nothing is made or saved but the picture of a build. The banner says so, no button leads nowhere: where one is still missing, its place has one that works (share, or our Discord). One line
-in each section with unfinished features says that we are still finishing them. There is no mark on each item, so **before the page goes
-public, read the tables below against those lines.**
+in each section with unfinished features says what has not run on a console yet, so it reads honestly with the banner closed.
+There is no mark on each item.
 Checked against the documents on 2026-12-25. "On no unit" means only tests on a computer or an emulated handheld.
 
 **The day `offer.download` is set, everything with `data-soon` goes away** and the text with `data-out` shows. Before that,
@@ -32,7 +32,7 @@ The list `COMING` in `menu.js` does the same for the menu on the page.
 | A card file with exactly your parts | Never run on a handheld ([M15](../docs/ALPHA.md#what-blocks-each-release)) |
 | 63 looks and 29 apps to put on it | No package is published, no app has run on a handheld, no look is measured |
 | "The ones we play ourselves" (Systems) and the counts in `#q-experimental` | `offer.tried` in the catalog. The start page counts from it too: 10 of 72 now. No other system, part, look or app was tried. Said once, on that page with every name, and as one line with the build's own count on Your build. No badge on each row |
-| Experimental: "It works in our tests" | True for host tests and emulation only. Untried parts need a first run |
+| Experimental: "at most tried on a computer" | Untried parts need a first run |
 | Four steps with Raspberry Pi Imager | A stranger's first install was never done (M10) |
 | Works on 2 GB | Tried on our three units, few cards |
 | Add and remove apps and looks on the handheld | App store is written and off |

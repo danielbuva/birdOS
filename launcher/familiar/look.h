@@ -15,3 +15,5 @@
             fam_compose(FAM_FOOT_Y, FH); \
         } else fam_compose(0, FH); \
     } while (0)
+/* The quick panel in the look's own drawing. */
+#define LOOK_PANEL_DRAWS 1
