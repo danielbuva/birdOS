@@ -3,7 +3,7 @@ name: Release page
 on:
   push:
     branches: [main]
-    paths: ["site/**", "configurator/**", "firmware/assets/bird-launcher-backdrop.png", "tools/system/VERSION", "tools/system/credits.txt", "tools/system/alpha-parts.py", ".github/workflows/pages.yml"]
+    paths: ["site/**", "configurator/**", "firmware/assets/bird-launcher-backdrop.png", "apps/*/app.tsv", "launcher/menu.tsv", "launcher/menu-text/**", "launcher/bird-launcher.c", "generate-launcher-*.py", "tools/system/VERSION", "tools/system/credits.txt", "tools/system/alpha-parts.py", ".github/workflows/pages.yml"]
   release:
     types: [published]
   workflow_dispatch:
@@ -25,27 +25,17 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      # configurator/options.json ("offer") decides what is public. Files of a
-      # part that is off never reach the site.
+      # configurator/options.json ("offer") decides what is public. publish.py
+      # leaves out the files of a part that is off.
       - name: Read what the page offers
         id: offer
         run: |
           python3 -c '
           import json
           o = json.load(open("configurator/options.json"))["offer"]
-          print(f"background={str(o["parts"]["background"]).lower()}")
           print("download=" + str(o["download"] is not None).lower())
           print("release=" + (o["download"] or {}).get("release", ""))
           ' >> "$GITHUB_OUTPUT"
-      - name: Add the credits the page links to
-        if: steps.offer.outputs.download == 'true'
-        run: cp tools/system/credits.txt site/credits.txt
-      - name: Add the default menu background
-        if: steps.offer.outputs.background == 'true'
-        run: cp firmware/assets/bird-launcher-backdrop.png site/default-background.png
-      - name: Leave out the menu background data
-        if: steps.offer.outputs.background != 'true'
-        run: rm site/themes.json
       - name: Check the configurator catalog
         run: |
           python3 configurator/build-catalog.py --check
@@ -79,9 +69,12 @@ jobs:
             read -r url; read -r size
             test "$(curl -fsSLI "$url" | tr -d '\r' | awk 'tolower($1) == "content-length:" { n = $2 } END { print n }')" = "$size"
           }
+      # Only what publish.py names goes online, never the sources beside it.
+      - name: Put the site together
+        run: python3 -B site/publish.py "$RUNNER_TEMP/public"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: ${{ runner.temp }}/public
       - id: deployment
         uses: actions/deploy-pages@v4

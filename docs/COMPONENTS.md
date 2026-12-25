@@ -35,8 +35,8 @@ ports and saves even when no installed provider can open them.
 
 ## Saved plans and updates
 
-The configurator generates two different documents. Keep the older
-`bird-config.json` for the release chooser, shelves and add-ons. The
+Two different documents exist. No page writes either now. Cards from before may hold the older
+`bird-config.json`, which updates keep. The
 separate `bird-selection.json` is a small, **untrusted request**, not a
 signature or proof that an installation is available. For example:
 

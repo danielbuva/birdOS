@@ -76,7 +76,7 @@ jobs:
           BIRD_TEST_PART=${{ matrix.part }}/4 BIRD_TEST_LOGS="$RUNNER_TEMP/test-logs" ./run-host-tests.sh
           # These suites have no device or externally supplied fixtures.
           # Missing dependencies must not turn distribution CI green.
-          for suite in test-add-to-card.py test_chooser.py test-data-preservation.py test-delivery.py test-retention.py; do
+          for suite in test_chooser.py test-data-preservation.py test-delivery.py test-retention.py; do
             log="$RUNNER_TEMP/test-logs/$suite.log"
             ls kernel/rocknix/tests/"$suite" configurator/"$suite" 2>/dev/null | grep -q .
             [ -e "$log" ] || continue  # In another part.

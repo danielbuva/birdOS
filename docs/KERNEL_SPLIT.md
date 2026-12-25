@@ -240,7 +240,7 @@ nobody, so the background steps check the time too.
 
 1. **Done, 2026-12-24** ([as built](#version-a-as-built)). **Emulator:** A's link with the late pages absent, and the steps above. Pass: no late page touched before the menu, on both panels. Then arrivals from 0 to 300 ms with a miss forced
    from a task, an interrupt, with a lock held, on the CPU that is unpacking and on two CPUs at once. Then damaged, short and missing data into U-Boot.
-2. **The module test on A.** Passed 2026-12-24, but blind for stray writes ([why](../tools/kernel-split/publish/README.md)). The version that sees them is owed.
+2. **The module test on A.** Passed 2026-12-24, and again 2026-12-25 in a version that also [sees stray writes](../tools/kernel-split/publish/README.md).
 3. **A, from memory**, after the late archive has passed there. Ten starts against ten.
 4. B, if A holds.
 
