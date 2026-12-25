@@ -243,6 +243,11 @@ def two_parts(start, damaged, lz4, update):
          {'unfinished': 3, 'stops': True}, None, 1),
         ('no selector but the second, after an unfinished start', {'selector': None, 'second': SELECTOR.encode()},
          {'unfinished': 1, 'count': 0x42534602}, ours, 0),
+        # A program error at every start, as an unknown card could cause it. The count goes to U-Boot all the same.
+        ('looking for a file goes wrong', {}, {'wrong': ('file_find', 0)}, theirs, 3),
+        ('looking for a file never ends', {}, {'wrong': ('file_find', endless)}, theirs, 3),
+        ('looking for a file goes wrong after two', {}, {'wrong': ('file_find', 0), 'unfinished': 2}, theirs, 2),
+        ('looking for a file goes wrong on a trial', update, {'wrong': ('file_find', 0), 'trial': ARMED, 'after': FAILED}, theirs, 4),
         ('no selector but the second, after three', {'selector': None, 'second': SELECTOR.encode()}, {'unfinished': 3, 'stops': True}, None, 0),
     )
 
@@ -357,6 +362,8 @@ def main():
         loader = b''.join((work / 'build' / name).read_bytes() for name in ('bird-boot.bin', 'bird-boot.dtb'))
         if os.environ.get('LOADER') and (loader.rstrip(b'\0') not in Path(os.environ['LOADER']).read_bytes() or proper not in Path(os.environ['LOADER']).read_bytes()):
             sys.exit('FAIL not the bird-boot or the U-Boot of that file')
+        symbols = {name: int(at, 16) for at, _, name in (line.split() for line in run(
+            'aarch64-linux-gnu-nm', '--defined-only', work / 'build/bird-boot.elf', stdout=subprocess.PIPE, text=True).stdout.splitlines())}
         def build_stage(name, *more):
             run(cc, '-O2', '-ffreestanding', '-nostdlib', '-static', '-mgeneral-regs-only', '-fno-stack-protector', *more,
                 '-Wl,-e,begin', f'-Wl,-Ttext={STAGE:#x}', '-Wl,--build-id=none', BOOT / 'check/first-stage.c', '-o', work / name)
@@ -491,6 +498,8 @@ def main():
                     files['START'] = signed(files['START'], at=files['START'].index(ARRIVE) + at, instruction=instruction)
                 else:
                     struct.pack_into('<I', program, program.index(ARRIVE) + at, instruction)
+            if options.get('wrong'):    # an undefined instruction in the first part, or an endless loop
+                struct.pack_into('<I', program, symbols[options['wrong'][0]] - 0x4a000000, options['wrong'][1])
             (work / 'bird-boot.bin').write_bytes(program)
             if 'KERNEL' not in files:
                 files['KERNEL-old'] = kernel

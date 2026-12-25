@@ -39,11 +39,25 @@ static char kernel[256 + 6] NOINIT;	/* what it names. START lies beside it */
 static bool on_trial;		/* this start is a new build's one try */
 static struct start_told told = { .version = AGREED_VERSION, .bytes = sizeof(told) };
 
-static u32 unfinished(void)
+/*
+ * Above the count: how often in a row a start after an unfinished one ended while
+ * it read a selector and START, by an exception or in a loop. That read comes before
+ * U-Boot, so without this a program error in it would come back for ever. Once can
+ * be a person who switches off. U-Boot never sees these bits.
+ */
+#define ENDED_READING	0x10u
+#define ENDED_TWICE	(2 * ENDED_READING)
+
+static u32 counted(void)
 {
 	u32 count = readl(COUNT);
 
 	return (count & ~0xffu) == COUNT_MAGIC ? count & 0xff : 0;
+}
+
+static u32 unfinished(void)
+{
+	return counted() % ENDED_READING;
 }
 
 /* Has the clock chip kept it? */
@@ -167,7 +181,7 @@ static u32 crc32(u64 at, u64 end)
 }
 
 /* START lies beside the kernel. */
-static int start_take(bool spare)
+static int start_read(bool spare)
 {
 	const struct start_head *head = (const void *)START_PLACE;
 	char *name = kernel, *at;
@@ -195,6 +209,20 @@ static int start_take(bool spare)
 	asm volatile("ic iallu; dsb sy; isb");
 	files_give(&told);
 	return OK;
+}
+
+/* See ENDED_READING. */
+static int start_take(bool spare)
+{
+	u32 word = readl(COUNT);
+	int err;
+
+	if (told.unfinished)
+		writel(word + ENDED_READING, COUNT);
+	err = start_read(spare);
+	if (told.unfinished)
+		writel(COUNT_MAGIC | word % ENDED_READING, COUNT);
+	return err;
 }
 
 static bool head_alone(void)
@@ -257,7 +285,7 @@ void __attribute__((noreturn)) boot(u64 entered, u32 tree)
 {
 	int which = which_build(), err;
 	/* A count from before neither uses up a try nor sends the start after a failed one to U-Boot. */
-	u32 count = which == TRIAL_NONE ? unfinished() : 0;
+	u32 word = which == TRIAL_NONE ? counted() : 0, count = word % ENDED_READING;
 	struct step step = step_begin(count);
 	bool alone;
 
@@ -289,6 +317,10 @@ void __attribute__((noreturn)) boot(u64 entered, u32 tree)
 		uboot(step);
 	}
 	watchdog(WATCHDOG_16S);
+	if (word >= ENDED_TWICE) {
+		writel(COUNT_MAGIC | count, COUNT);
+		uboot(step);
+	}
 
 	/*
 	 * Without the tree behind this program BL31 found no power chip, and the
