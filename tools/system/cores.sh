@@ -95,7 +95,9 @@ cores_prepare_source() {
     # docs/CORTEX_A53.md. The others mend what a core loses.
     # Preserve cartridge flash through reopening, snapshots and remaps.
     case "$core" in
-        arq_gba) recipe_patch "$recipe/arqgba-crc.patch" -p1 --fuzz=0 ;;
+        arq_gba)
+            recipe_patch "$recipe/arqgba-crc.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/arqgba-arrive.patch" -p1 --fuzz=0 ;;
         beetle_ngp) recipe_patch "$recipe/ngp-flash.patch" -p1 --fuzz=0; recipe_patch "$recipe/ngp-lineage.patch" -p1 --fuzz=0 ;;
         mgba)
             recipe_patch "$recipe/mgba-bank.patch" -p1 --fuzz=0
