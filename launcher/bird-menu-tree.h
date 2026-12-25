@@ -470,13 +470,23 @@ static __attribute__((noinline, minsize)) void read_menu_from_card(void) {
     read_home_tiles();
     if (read_small_file(CARD_CHOICES_PATH, text, sizeof(text)) <= 0 ||
         !string_starts_with(text, "bird-choices 1\n"))
-        return;
+        text[0] = 0;
     /* Roots stay: their tile is set in Home tiles. */
-    for (u32 node = MENU_ROOTS + 1U; node < MENU_NODE_COUNT; node++)
+    for (u32 node = MENU_ROOTS + 1U; text[0] && node < MENU_NODE_COUNT; node++)
         if (choices_leave_out(text, menu_node[node].key) ||
             (menu_node[node].part &&
              choices_leave_out(text, menu_node[node].part)))
             menu_hidden |= HIDDEN_BIT(node);
+    /* A row for something a person adds to the card themselves. */
+    for (u32 node = MENU_ROOTS + 1U; node < MENU_NODE_COUNT; node++) {
+        const char *part = menu_node[node].part;
+        int fd;
+        if (!part || !string_starts_with(part, "own:")) continue;
+        (void)append_text(text, append_text(text, 0U, "/storage/bird-data/"), part + 4);
+        fd = (int)fixed_open(text, O_RDONLY | O_CLOEXEC);
+        if (fd < 0) menu_hidden |= HIDDEN_BIT(node);
+        else sys_close(fd);
+    }
 }
 
 #endif

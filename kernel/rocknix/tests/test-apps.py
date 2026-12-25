@@ -93,6 +93,19 @@ class Format(unittest.TestCase):
             (folder/"lib/libodd.so.1").unlink()
             self.assertRaisesRegex(A.Bad, "needs libodd.so.1", A.load, folder)
 
+    def test_vulkan(self):
+        """What every port gets comes from one app and is a fixed list."""
+        self.assertRaisesRegex(A.Bad, "only the Vulkan add-on", A.parse, TEXT + "use\tvulkan\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = make(Path(tmp)/"a", TEXT.replace("id\tclock", "id\tvulkan") + "use\tvulkan\n")
+            self.assertRaisesRegex(A.Bad, "goes to every port", A.load, folder)
+            (folder/"lib").mkdir()
+            for name in A.VULKAN:
+                (folder/"lib"/name).touch()
+            A.load(folder)
+            (folder/"lib/libz.so.1").touch()
+            self.assertRaisesRegex(A.Bad, "goes to every port", A.load, folder)
+
 
 @unittest.skipUnless(shutil.which("mksquashfs") and shutil.which("openssl"), "needs mksquashfs and openssl")
 class File(unittest.TestCase):
