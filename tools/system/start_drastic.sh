@@ -122,6 +122,20 @@ if [[ ! -e own-3d-settings ]]; then
         printf 'The 3D settings in %s could not be changed, the next start tries again.\n' "$profile" >&2
 fi
 
+# Manage > Content > DS 3D. Only a change there is written, once, so a choice made in
+# DraStic since then stays. The file holds the word that was written last.
+sharp= shaped=
+{ read -r sharp </storage/bird-data/Bird/state/ds-3d; } 2>/dev/null
+{ read -r shaped <3d-from-menu; } 2>/dev/null
+if [[ $sharp != "$shaped" ]]; then
+    hires=0
+    if [[ $sharp == sharper ]]; then hires=1; fi
+    { file=$(readlink -f config/drastic.cfg) &&
+        sed -i "s/^hires_3d = .*/hires_3d = $hires/" "$file" &&
+        printf '%s\n' "$sharp" >3d-from-menu; } 2>/dev/null ||
+        printf 'DS 3D could not be written to %s, the next start tries again.\n' "$profile" >&2
+fi
+
 # After that DraStic's own menu decides about its 3D, unless system.cfg has a line
 # for it. A line for one game stays in force for the next one too.
 # Read the five settings together in get_setting order. Match the game
