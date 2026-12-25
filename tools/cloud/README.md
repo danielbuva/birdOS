@@ -301,6 +301,10 @@ IMAGE is Linux with `grow-guest.config` and `apps-guest.config` together and `ke
 `apt-get --download-only` and `dpkg-deb -x`. ROOT: bash, busybox-static, coreutils, curl, libsystemd-dev. SYSTEM: xvfb,
 libsdl2-2.0-0, python3-minimal, libpython3-stdlib, libdrm2, libpulse0, xkb-data, x11-xkb-utils, libstdc++6, mpv.
 
+`check-store-writes.py IMAGE BUSYBOX` (those of [Update writes](#update-writes), ten seconds) cuts the power after every
+write of an update and a removal, and fails if a name is ever on the card while its blocks are marked free. Run it when
+`bird-store.h` creates, renames or deletes differently.
+
 ## Rescue guest
 
 [check-rescue-guest.py](check-rescue-guest.py) runs the shipped `bird-rescue`

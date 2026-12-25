@@ -507,3 +507,47 @@ static void look_service(void) {
     (void)sys_ioctl(fb_fd, INK_VSYNC, &unused);
     jy_frame_at(now);
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+
+/* A piece torn out of the paper: its own masthead, a story a row, and the red
+ * pencil round the chosen one. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    char text[64];
+    int h = 116 + v->count * 44, x0 = 130, x1 = 590, top = (INK_SH - h) / 2, bottom = top + h;
+    ink_into((u32 *)(void *)fb, INK_SW, INK_SH);
+    for (int x = x0; x < x1; x++) { /* torn above and below */
+        u32 n = (u32)x * 2654435761U;
+        int a = (int)(n >> 29), b = (int)(n >> 26 & 7U);
+        ink_fill(x + 6, top + a + 6, x + 7, bottom - b + 6, 0x6b6456U, 256U);
+        ink_fill(x, top + a, x + 1, bottom - b, INK_PAPER, 256U);
+    }
+    ink_text(&jy_mast, x0 + 22, top + 36, ink_title(v->title, text, sizeof(text)), INK_TEXT, 300);
+    if (v->battery[0])
+        ink_text(&jy_note, x1 - 22 - ink_width(&jy_note, v->battery), top + 36, v->battery, INK_SOFT, 80);
+    ink_fill(x0 + 18, top + 62, x1 - 18, top + 65, JRULE, 256U);
+    ink_fill(x0 + 18, top + 68, x1 - 18, top + 69, JRULE, 256U);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 94 + row * 44;
+        if (row == v->at) { /* the pencil went round twice */
+            ink_box(x0 + 22, mid - 21, x1 - 26, mid + 20, 20, JRED);
+            ink_box(x0 + 26, mid - 18, x1 - 29, mid + 17, 17, INK_PAPER);
+            ink_segment((float)(x0 + 40), (float)(mid + 21), (float)(x1 - 60), (float)(mid + 17), 1.2f, JRED);
+        } else if (row) {
+            ink_fill(x0 + 40, mid - 23, x1 - 40, mid - 22, JGREY, 256U);
+        }
+        ink_text(&jy_head, x0 + 46, mid, ink_title(v->label[row], text, sizeof(text)), INK_TEXT, 290);
+        if (row == v->light) {
+            int at = x1 - 50 - ink_width(&jy_text, v->value);
+            ink_text(&jy_text, at, mid, v->value, INK_TEXT, 90);
+            ink_text(&jy_text, at - 18, mid, "<", JRED, 20);
+            ink_text(&jy_text, x1 - 44, mid, ">", JRED, 20);
+        }
+    }
+    int x = x0 + 22, y = bottom - 26;
+    x = ink_text(&jy_note, x, y, "A ", JRED, 40);
+    x = ink_text(&jy_note, x, y, ink_note(v->open, text, sizeof(text)), INK_SOFT, 150) + 24;
+    x = ink_text(&jy_note, x, y, "B ", JRED, 40);
+    ink_text(&jy_note, x, y, ink_note(v->back, text, sizeof(text)), INK_SOFT, 150);
+    return (struct quick_rect){x0, top, x1 + 7, bottom + 8};
+}

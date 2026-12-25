@@ -150,7 +150,7 @@ only what the task needs:
 | Collections, "Add to" on Y, the random game on X | [COLLECTIONS](docs/COLLECTIONS.md) |
 | Carrying an in-game save to another emulator after a switch: which pairs can, when it asks, safety | [SAVE_CARRY](docs/SAVE_CARRY.md) |
 | Players: several people and a guest, each with their own saves and lists | [PLAYERS](docs/PLAYERS.md) |
-| Recent, from its root and the Menu button | [RECENT_GAMES](docs/RECENT_GAMES.md) |
+| Recent, from its root | [RECENT_GAMES](docs/RECENT_GAMES.md) |
 | From one game straight to another without the menu (Menu held, Select tapped), off until C has tried it | [GAME_SWITCH](docs/GAME_SWITCH.md) |
 | The last 30 seconds of a game as a video: recorder, encoder driver, saver, what C must find first | [CLIPS](docs/CLIPS.md) |
 | Bluetooth switch, pairing and controllers | [BLUETOOTH](docs/BLUETOOTH.md) |

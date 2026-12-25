@@ -463,6 +463,81 @@ class Romm(T.Server):
 
 
 class Cuts(Handhelds):
+    def between(self, name):
+        """A PSP save whose old folder is out of the way and whose new one isn't in place."""
+        card = self.card(name)
+        self.psp(card, "ULUS10064DATA00", 1, extra={"._DATA.BIN": b"dot"})
+        top = card.data/"ROMS/PSP/PSP/SAVEDATA/ULUS10064DATA00"
+        (top/"more").mkdir()
+        (top/"more/x").write_bytes(b"in a folder")
+        whole = {p.relative_to(top): p.read_bytes() for p in top.rglob("*") if p.is_file()}
+        two = self.card(name + "-other")
+        self.psp(two, "ULUS10064DATA00", 2)
+        new = two.current(two.item(RALLY, ".zip"))[0]
+        real = os.rename
+
+        def rename(a, b):
+            if Path(b) == top:
+                raise T.Cut
+            real(a, b)
+        with mock.patch.object(os, "rename", rename), self.assertRaises(T.Cut):
+            card.replace(card.look(card.item(RALLY, ".zip")), new, 1e9)
+        self.assertFalse(top.exists())
+        self.assertEqual({p.name for p in card.stage.iterdir()}, {"0", "0-old"})
+        return self.again(card), top, whole
+
+    def aside(self, card):
+        """What was set aside, by the name it had in the stage."""
+        return {p.name: {f.relative_to(p): f.read_bytes() for f in p.rglob("*") if f.is_file()} if p.is_dir() else p.read_bytes()
+                for p in (card.kept/"unfinished").glob("*/*")}
+
+    def test_psp_between_the_renames(self):
+        card, top, whole = self.between("ends")
+        card.finish()
+        self.assertEqual((top/"DATA.BIN").read_bytes(), save(2))
+        self.assertEqual(list(card.stage.iterdir()), [])
+
+        card, top, whole = self.between("gone")         # the note is lost
+        card.journal.unlink()
+        card.finish()
+        self.assertEqual(self.aside(card), {"0-old": whole})
+        self.assertEqual(list(card.stage.iterdir()), [])
+
+        for n, text in enumerate(('[["0", "ROMS', '{}', '[["0"]]', '[["0", "../../x", "y", null]]', "\0\0")):
+            card, top, whole = self.between(f"damaged{n}")
+            card.journal.write_text(text)
+            card.finish()
+            found = self.aside(card)
+            self.assertEqual((found["0-old"], found["0"][Path("DATA.BIN")]), (whole, save(2)), text)
+            self.assertEqual(card.journal.with_suffix(".damaged").read_text(), text)
+            self.assertFalse(card.journal.exists())
+            card.finish()                               # nothing more to do
+            self.assertEqual(len(list((card.kept/"unfinished").iterdir())), 1)
+
+        card, top, whole = self.between("new")          # the new folder is damaged: the old one comes back
+        (card.stage/"0/DATA.BIN").write_bytes(b"")
+        card.finish()
+        self.assertEqual({p.relative_to(top): p.read_bytes() for p in top.rglob("*") if p.is_file()}, whole)
+
+    def test_psp_between_the_renames_under_the_older_version(self):
+        """Each app had a note of its own. Another app, already updated, runs first."""
+        for person in (None, T.engine_person()):
+            card, top, whole = self.between(f"older{bool(person)}")
+            if person:      # only the place of the note differs
+                own = engine.Card(card.data, T.ROUTES, T.INDEX, card.home, card.run, person=person).journal
+                own.parent.mkdir(parents=True)
+                os.rename(card.journal, own)
+                card.stage.parent.mkdir(exist_ok=True)
+            new = engine.Card(card.data, T.ROUTES, T.INDEX, card.home.parent/"another", card.run, more=T.MORE,
+                              person=person, shared=self.top/"shared")
+            if person:
+                new.stage.parent.mkdir(parents=True, exist_ok=True)
+                os.rename(card.stage, new.stage)
+            self.assertEqual(len(new.journals()), 1)
+            new.finish()
+            self.assertEqual((top/"DATA.BIN").read_bytes(), save(2))
+            self.assertEqual((new.journals(), list(new.stage.iterdir())), ([], []))
+
     def every(self, setup, title, suffix, new, look):
         """Cut a replacement before each change on the disk. Then finish()."""
         step, seen = 0, set()

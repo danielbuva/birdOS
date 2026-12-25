@@ -760,3 +760,26 @@ static void look_service(void) {
     rb_next_ms = now + RB_FRAME_MS;
     rb_move_things();
 }
+
+/* ---- the quick panel (bird-quick-style.h) ---- */
+
+static void look_panel(struct quick_style *s) {
+    const struct rb_colors *c = &rb_colors[rb_season];
+    s->back = s->title_bar = s->badge = c->panel;
+    s->edge_px = 0;
+    s->radius = 14;
+    s->row_radius = 7;
+    s->row_h = 36;
+    s->title = s->badge_ink = c->accent;
+    s->line = quick_mix(c->accent, c->panel, 6U);
+    s->text = RB_TEXT;
+    s->lit = s->lit_bar = c->accent;
+    s->lit_ink = RB_INK;
+    s->quiet = RB_QUIET;
+    s->letters = 1;
+}
+
+static int look_panel_glyph(int small, u8 c, struct quick_glyph *g) {
+    const struct rb_font *font = small ? &rb_small : &rb_mid;
+    QUICK_XMB_GLYPH(g, font->glyphs, font->bits, font->ascent, c);
+}

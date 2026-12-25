@@ -68,6 +68,13 @@ static __attribute__((noinline, minsize)) u32 search_rank(const char *name) {
     return rank;
 }
 
+/* A kid's menu finds only what it shows: favorite games and the games of a
+ * favorite system. */
+static __attribute__((noinline, minsize)) int kid_may_play(u32 game) {
+    return menu_lock != MENU_LOCK_KIDS || is_favorite(game) ||
+           is_item_favorite(ITEM_SYSTEM | catalog_entry_system(game));
+}
+
 /* Best matches first, each kind in the library's own order. */
 static __attribute__((noinline, minsize)) void search_run(void) {
     static u8 ranks[CATALOG_ENTRY_CAPACITY];
@@ -76,7 +83,7 @@ static __attribute__((noinline, minsize)) void search_run(void) {
     search_count = 0U;
     if (!search_length) return;
     for (u32 i = 0U; i < count; i++)
-        ranks[i] = (u8)search_rank(catalog_entry_name(i));
+        ranks[i] = (u8)(kid_may_play(i) ? search_rank(catalog_entry_name(i)) : 3U);
     for (u32 rank = 0U; rank < 3U; rank++)
         for (u32 i = 0U; i < count; i++)
             if (ranks[i] == rank) search_result[search_count++] = (u16)i;
