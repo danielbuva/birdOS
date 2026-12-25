@@ -922,3 +922,50 @@ static void look_service(void) {
             abn_compose(0, ABN_H);
     }
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void abn_qfill(int x, int y, int w, int h, u32 tone) {
+    for (int row = y; row < y + h; row++)
+        for (int column = x; column < x + w; column++) abn_back[row * 720 + column] = tone;
+}
+
+static void abn_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        abn_qfill(x0 + in, y, x1 - x0 - 2 * in, 1, tone);
+    }
+}
+
+/* The art book's list: a dark page, large type, the chosen line on a white band. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 4;
+    abn_top = 0, abn_bottom = ABN_H;
+    abn_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, 0x5a5a62U);
+    abn_slab(x0, top, x1, bottom, r, 0x141418U);
+    abn_qfill(x0 + 26, top + 56, x1 - x0 - 52, 2, 0x5a5a62U);
+    (void)abn_text(abn_logo, x0 + 26, top + 30, v->title, 0xffffffffU, 220);
+    if (v->battery[0])
+        (void)abn_text(abn_help, x1 - 26 - abn_width(abn_help, v->battery), top + 30, v->battery, 0xffa0a0aaU, 90);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? 0xff141418U : 0xffe6e6eaU;
+        if (lit) abn_qfill(x0 + 18, mid - 21, x1 - x0 - 36, 42, 0xf2f2f4U);
+        if (row == v->light) {
+            (void)abn_text(abn_bold, end - 10, mid, ">", tone, 20), end -= 22;
+            end -= abn_width(abn_bold, v->value);
+            (void)abn_text(abn_bold, end, mid, v->value, tone, 90);
+            (void)abn_text(abn_bold, end - 20, mid, "<", tone, 20), end -= 34;
+        }
+        (void)abn_text(abn_bold, x0 + 44, mid, v->label[row], tone, end - x0 - 44);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = abn_text(abn_help, x, y, "A ", 0xffffffffU, 40) + 8;
+    x = abn_text(abn_help, x, y, v->open, 0xffa0a0aaU, 130) + 24;
+    x = abn_text(abn_help, x, y, "B ", 0xffffffffU, 40) + 8;
+    (void)abn_text(abn_help, x, y, v->back, 0xffa0a0aaU, 130);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    quick_swap(abn_back, at);
+    return at;
+}
