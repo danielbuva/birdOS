@@ -45,12 +45,9 @@ idle() { ! $B pidof bird-ready bird-scope >/dev/null; }
 from_part() { $B grep -l " $PART/\| /usr/bin/ppsspp" /proc/[0-9]*/maps 2>/dev/null | $B cut -d / -f 3 | $B grep .; }
 # quiet: until the card has given nothing for a second
 quiet() { until s=$(sectors); $B sleep 1; [ "$s" = "$(sectors)" ]; do :; done; }
-# open_consoles: from Home through Play to the list of consoles
-open_consoles() {
-	press A; $B sleep 1
-	for try in 1 2 3; do press A; $B sleep 1; [ ! -e /run/bird/ahead ] || return 0; press B; $B sleep 1; press DOWN; $B sleep 1; done
-	end FAIL no list of consoles
-}
+# open_consoles: from Home through Play to the list of consoles, the first row of both. Only with
+# the switch does anything tell that it is open, so the second start proves it for the first.
+open_consoles() { press 305; $B sleep 1; press 305; $B sleep 1; }
 wait_for 90 has 'bird adopted persistent initramfs launcher' $LOG || end FAIL no shell took over
 wait_for 60 [ -e /run/bird/application-contract-ready ] || end FAIL applications never ready
 wait_for 120 [ -s $DATA/Bird/state/library.catalog ] || end FAIL no list of games
@@ -62,12 +59,14 @@ case $CASE in
 off)
 	for i in 1 2 3 4 5; do press DOWN; $B sleep 1; done
 	$B sleep 1
-	say read $(($(sectors) - before)) sectors, asked $($B grep -c "bird-ahead skipped" /run/bird/log/init)
+	[ ! -e /run/bird/ahead-on ] && ! resting || end FAIL asked without its file
+	say read $(($(sectors) - before)) sectors, asked $($B grep -c "bird-ahead" /run/bird/log/init)
 	mounted && end FAIL a part was mounted
 	[ $(ahead) = 0 ] || end FAIL it ran without its file
 	$B mkdir -p ${SWITCH%/*}; : >$SWITCH
 	end OK ;;
 on)
+	resting >/dev/null || end FAIL no list of consoles
 	# Which rows GB and PSP are on, by looking at every console once.
 	psp=0 gb=
 	until resting | $B grep -q /PSP/; do
@@ -143,6 +142,7 @@ def main():
                 base.fine(text)
                 if case == "off":
                     need(number(r"read (\d+) sectors", text, "count") == 0, "the card was read for it")
+                    need("asked 0" in text, "PID 1 was asked for it")
                 else:
                     need(number(r"looked again (\d+) sectors", text, "count") == 0, "a second look read the card")
                     need(", 0 asked" in text, "a console passed quickly was read")
