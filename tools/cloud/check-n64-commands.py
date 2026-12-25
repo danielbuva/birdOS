@@ -518,6 +518,23 @@ def foggy(scene):
     scene.want(90, 45, 140, 50, RED, "a wall at the end, all fog")
 
 
+def haze(scene):
+    """BattleTanx - Global Assault: fog only over the last two hundredths of the depth. Its two numbers are so large
+    that the end is far from all fog if they aren't taken in the same measure."""
+    scene.cmd(0xDA380000 | 7, scene.keep(scene.at.matrix([[1, 0, 0, 0], [0, 4 / 3, 0, 0], [0, 0, 1, 0], [0, 0, 0, 160]])))
+    scene.cmd(0xF8000000, int.from_bytes(bytes(RED) + b"\xFF", "big"))
+    scene.cmd(0xE7000000)
+    scene.cmd(0xEF000000 | 1 << 20 | 6 << 9, 3 << 30 | 2 << 26 | SOLID & 0x33330000 | SOLID & 0xFFFF)
+    scene.mode(SMOOTH | 0x10000)
+    scene.cmd(0xDB080000, 25600 << 16 | -25344 & 0xFFFF)
+    scene.shape(16, 40, 64, 64, GREEN, depth=158)           # 158 of 160
+    scene.shape(128, 40, 64, 64, GREEN, depth=159)
+    scene.shape(240, 40, 64, 64, GREEN, depth=160)
+    scene.want(16, 40, 64, 64, GREEN, "a shape before the haze")
+    scene.want(128, 40, 64, 64, tuple(r * 96 // 255 + g * 159 // 255 for r, g in zip(RED, GREEN)), "one within the haze")
+    scene.want(240, 40, 64, 64, RED, "one at the end, all haze")
+
+
 def words(scene):
     """GoldenEye: a second command sets a word, here where a part of the memory begins."""
     scene.cmd(0xBD000000 | 5 << 2 << 8 | 6, 0x200000)
@@ -558,6 +575,7 @@ SCENES = {
     "a table of light, F-Zero X": (shining, {"name": named(b"F3DFLX.Rej  fifo 2.04H")}),
     "lights at a place, Turok 2": (near_lights, {"total": 0xE44DF568}),
     "fog on a floor under the camera, Hybrid Heaven": (foggy, {}),
+    "haze over the last bit of the depth, BattleTanx": (haze, {}),
     "Nintendo's F3DEX 2.06, Harvest Moon 64": (mirrored, {"name": named(b"F3DEX       fifo 2.06 "), "adds": 0x28B9E}),
     "words, GoldenEye": (words, {"name": b"RSP SW Version: 2.0G, 09-30-96", "old": True, "total": 0x302BCA09}),
 }
