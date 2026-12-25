@@ -398,16 +398,19 @@ Two patches to the translated code itself (`n64_shorter=0`, **off on main**):
 - [parallel-joined.patch](../../system/parallel-joined.patch): a conditional branch to another block looked its target up every time,
   because its reach is too short to be joined. Now it goes through a plain branch, which can be.
 
-Measured on B (December 25), six games from their start, 9,060 pictures, processor time of the game's thread a picture, one run each so far:
+Measured on B (December 25), six games from their start, 9,060 pictures, processor time of the game's thread a picture:
 
 | Game | Before | Interrupts | Both |
 | --- | --- | --- | --- |
-| Battle for Naboo | 24.99 ms | 18.31 ms | **18.05 ms** (28 % less) |
-| Rogue Squadron | 16.53 ms | 14.50 ms | **13.32 ms** (19 % less) |
-| Kirby 64 | 7.51 ms | 7.42 ms | 7.06 ms (6 % less) |
-| World Driver Championship | 19.93 ms | 19.87 ms | 19.06 ms (4 % less) |
-| Stunt Racer 64 | 10.28 ms | 10.23 ms | 10.01 ms (3 % less) |
-| Mario Tennis | 19.60 ms | 19.37 ms | 19.13 ms (2 % less) |
+| Battle for Naboo | 25.0, 25.0 ms | 18.3, 18.3 ms | **18.1, 18.1 ms** (28 % less) |
+| Rogue Squadron | 14.7 ms | 14.5, 14.5 ms | **13.3, 13.4 ms** (9 % less) |
+| Kirby 64 | 7.5 ms | 7.4 ms | 7.1 ms (6 % less) |
+| World Driver Championship | 19.9 ms | 19.9, 19.8 ms | 19.1, 19.1 ms (4 % less) |
+| Stunt Racer 64 | 10.3 ms | 10.2 ms | 10.0 ms (3 % less) |
+| Mario Tennis | 19.6, 19.6 ms | 19.4, 19.4 ms | 19.1, 19.1 ms (2 % less) |
+
+Two rounds, the second ended early. Rogue Squadron's first run before the change (16.5 ms) is left out: it was the first after a
+change of core and played other scenes, as its speeds along the way show.
 
 Naboo runs at 41 instead of 33 pictures a second over the whole run. The first column is build 20's core with Factor 5's lists read by
 GLideN64. The last also had a larger table for returns, which alone brought nothing in any game and was dropped.
@@ -435,6 +438,12 @@ console's memory. GLideN64 read it out of the graphics chip's buffer one pixel a
 buffers without a cache: 20 to 70 % of the main thread on C.
 [parallel-readback.patch](../../system/parallel-readback.patch) fetches a row in wide loads first. For a 320x240 picture
 on C, outside a game: 16.9 ms before, 2.9 ms now, the same bytes. What the four games gain is not measured yet.
+
+**The depth.** For games that read it, GLideN64 draws each triangle's depth a second time on the processor, in every game on its
+list. Each point went through a table of 512 KB. [parallel-nearer.patch](../../system/parallel-nearer.patch) works the console's
+number out instead, eight points at a time. The same bytes in 60,000 random triangles
+([check-n64-pixels.py](../../cloud/check-n64-pixels.py)). In the build after 20, not in 20. **Owed on C:** Perfect Dark's hall and
+Mario Tennis, speed and the share of `gli_Rasterize`, with and without it.
 
 ## What the games' own graphics programs do differently
 
@@ -514,6 +523,8 @@ most of these. Each fault was then rebuilt in a cartridge of our own, repaired a
 | Vigilante 8: trails and old pictures in the sky | A corner with W = 0 is lost in the handheld's driver, and its triangle with it | [parallel-sky](../../system/parallel-sky.patch) | owed |
 | Snowboard Kids 2: one colour in the round blend before a race | The hole, drawn into the memory for depth, came onto the screen | [parallel-mask](../../system/parallel-mask.patch) | owed |
 | GoldenEye: turned words on the tabs of the briefing page are faint boxes | gln64 swapped the steps of a turned rectangle | [parallel-turn](../../system/parallel-turn.patch) | owed |
+| GoldenEye, BattleTanx, Jet Force Gemini: a thin line at the right or lower edge | The game leaves out column 319 or row 239, which the N64's video chip hides and our window shows | [parallel-border](../../system/parallel-border.patch) | owed |
+| Perfect Dark: no glow at the lamps | The game reads its own depth back to learn whether a lamp is hidden; gln64 never writes it to the console's memory | GLideN64's list | words, pictures and cable right, glow owed |
 | Choro Q 64 2 with GLideN64: torn signs | GLideN64 took the frontend's row length for its own | [parallel-rows](../../system/parallel-rows.patch) | right |
 
 All but the last are scenes of [check-n64-commands.py](../../cloud/check-n64-commands.py), that is
@@ -526,6 +537,10 @@ Of 19 kept positions only Vigilante 8's have corners at W = 0. parallel-sky and 
 What gln64 kept from an earlier shape was missed because each shape of check-n64-drawing.py came with everything set anew.
 Its group "carried on" now changes one to three things from shape to shape: 29 of 2880 wrong before parallel-wrap, 0 after.
 Still open, seen in no game so far: gln64 draws a texture without a filter half a texel off on triangles.
+
+Also open: the console blends the corners' colours evenly across the screen. gln64 and Glide64 blend them with the distance,
+which differs on large shapes that reach close to the camera. GLideN64 blends evenly, and is off only where such a shape was
+cut behind the camera. The shapes themselves are right in all three (150 random ones with corners behind the camera).
 
 ## Lists without a graphics program
 

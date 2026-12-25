@@ -235,6 +235,9 @@ class Rescue(fixtures.BuildFixture):
         for body in (json.dumps(good).encode(), u.encode(good)+b"\n", u.encode(good)[:-1]):
             signed(body)
             self.refused("unsupported build description")
+        for name in ("model", "layout"):
+            signed(u.encode({**good, "contract": {k: v for k, v in good["contract"].items() if k != name}}))
+            self.refused("unsupported build description")
 
     def test_never_turns_one_variant_into_another(self):
         other = self.root/"variant"
