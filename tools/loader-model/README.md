@@ -26,18 +26,19 @@ needs works. **The loader on A always gets to Linux**, in at most a few restarts
 
 ## The loader that is to be locked, 2026-12-25
 
-**A design on paper. None of it is code yet.** One update from an old build to a new one, over as many starts as it takes: the locked part, each build's `START`, the count,
+**A design on paper. Its [decisions are written](#does-the-code-follow-it) since 10:49 UTC, off and on a branch.** One update from an old build to a new one, over as many starts as it takes: the locked part, each build's `START`, the count,
 the trial word, both selectors, an update or a selector cut anywhere, and the wake from the deeper sleep. The new build's `START` can be missing, damaged, refused,
 give up or hang, its Linux can hang (always, or only behind `START`), its kernel can be damaged. The old one's `START` can break later. On top come one failure of any
 step and two power cuts, which may empty the clock chip's words. **Rule:** every start ends in a running build, and nothing goes on with wrong memory.
 
-**It holds, in at most 271,000 states, with these rules.** Each one left out is found:
+**It holds, in at most 330,000 states, with these rules.** Each one left out is found:
 
 | Rule | Without it |
 | --- | --- |
 | **`extlinux.conf` names the old build until the new one has started once.** The trial reads a second selector. The new build then writes `extlinux.conf` | See below |
 | The trial word is used up before the new build is read | It is tried for ever |
 | `extlinux.conf` can't be read: the locked part reads the second selector. So the second one is always written first | U-Boot reads the same broken file and gives up |
+| A build started from the second selector counts as one that U-Boot can't start, whatever its head says | An unfinished start goes to U-Boot, which reads the broken `extlinux.conf` |
 | `START`'s head says if U-Boot can't start this kernel. Then an unfinished start tries `START` again | One failed read ends in the blinking light |
 | Such a build stops with the blinking light at the third unfinished start in a row, and the count is cleared first, so the next switch-on starts over | Cleared never: every later start stops at once. No stop: a build that can't start restarts for ever |
 | First stage under the watchdog from the start, up to three starts in a row that end in it | Once is too few: switched off in there, then one hang, and it stays dark |
@@ -81,7 +82,9 @@ In the model and not in the map, as it isn't in this file: both selectors, the t
 The model is written by hand, so a proof here says nothing about a loader file until these are done:
 
 1. **Path by path against the [map](../../docs/LOADER_WEB.md) of the exact file:** each branch that ends in a restart, U-Boot, another selector or a stop has its step here, or a reason why not.
-2. **The decision as one plain function** of the words and what could be read. A host test compares it with `lock()` for every input.
+2. **The decisions as plain functions** (`step.c`, 96d6739ef, not on main yet). [steps.py](steps.py) asks both for every count, result and kind of build: **7,680 answers, 2 differ**,
+   both the same case. An unfinished start at the count's 2 can't read `START`. The code goes to U-Boot, which has no watchdog there: with a build that U-Boot can't start
+   the light blinks, and the next switch-on stops too. The model restarts once more. Proposed, not in the code. The trial and the second selector aren't in the code yet.
 3. **Each kind of start on the emulated board,** with the built file: the words and the fault put in, and who starts and which words are left compared with the model.
    [check-bird-boot.py](../cloud/check-bird-boot.py) has a part of these cases for today's bird-boot.
 4. **Updates as in [replay.py](../update-model/replay.py):** the real updater ended before each write, the folders compared.

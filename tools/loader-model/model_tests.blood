@@ -78,6 +78,8 @@ test "split, memory never comes up, word in the count's place" { split("memory n
 test "split, the first stage always hangs" { split("the first stage always hangs", .{ stage_ill: 2u8 }, false) }
 test "split, no word in the clock chip" { split("no word in the clock chip", .{ dead_clock: true, not_for_uboot: true, max_cuts: 1u8 }, false) }
 test "split, no word in the clock chip, only U-Boot" { split("no word in the clock chip, only U-Boot", .{ dead_clock: true, not_for_uboot: true, tries_unwatched: false }, true) }
+test "split, a failed read at the count's 2" { split("a failed read at the count's 2", .{ not_for_uboot: true, reads_again: false }, true) }
+test "split, U-Boot for the second selector" { split("U-Boot for the second selector", .{ second_is_alone: false }, true) }
 // The model is tested: each rule left out has to be missed.
 test "split, a torn selector" { split("a torn selector", .{ reads_second: false }, true) }
 test "split, START's head doesn't say it" { split("START's head doesn't say it", .{ not_for_uboot: true, head_says: false }, true) }
@@ -91,3 +93,8 @@ test "split, wake doesn't check RAM" { split("wake doesn't check RAM", .{ deep: 
 test "split, wake doesn't check the card" { split("wake doesn't check the card", .{ deep: true, wake_checks_card: false }, true) }
 test "split, wake not watched" { split("wake not watched", .{ deep: true, wake_watched: false }, true) }
 test "split, wake leaves the first stage's word" { split("wake leaves the first stage's word", .{ deep: true, wake_clears_begun: false }, true) }
+
+// What steps.py compares with kernel/bird-boot/step.c.
+test "answers" {
+    for what: u8 in 0u8..5u8 { let _x = dbg("answers ${what}${every(what)}") }
+}
