@@ -84,7 +84,7 @@ python3 -B "$ROOT/generate-launcher-menu.py" --languages "$TMP/languages"
 	-o "$TMP/recent-games-host"
 "$TMP/recent-games-host"
 # The same with a charger start that leaves the note alone (switched off today).
-"$CC" -std=c11 -O1 -Wall -Wextra -Werror \
+"$CC" -std=c11 -O1 -Wall -Wextra -Werror -DBIRD_CATALOG_HEADER=\"$TMP/made-up.h\" \
 	-Wno-unused-function -Wno-unused-variable -DBIRD_CHARGER_START=1 \
 	-DBIRD_TEST_LANGUAGES=\"$TMP/languages\" \
 	"$ROOT/kernel/rocknix/tests/recent-games-host.c" \
@@ -98,7 +98,7 @@ python3 -B "$ROOT/generate-launcher-menu.py" --languages "$TMP/languages"
 	-o "$TMP/recent-games-host-empty"
 "$TMP/recent-games-host-empty"
 # A start straight into a game, which no build has yet (launcher/bird-straight.h).
-"$CC" -std=c11 -O1 -Wall -Wextra -Werror \
+"$CC" -std=c11 -O1 -Wall -Wextra -Werror -DBIRD_CATALOG_HEADER=\"$TMP/made-up.h\" \
 	-Wno-unused-function -Wno-unused-variable -DBIRD_STRAIGHT \
 	-DSTORAGE_READY_SIGNAL=\"/run/bird/bird-storage-ready\" \
 	-DBIRD_TEST_LANGUAGES=\"$TMP/languages\" \
