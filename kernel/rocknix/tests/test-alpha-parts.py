@@ -135,6 +135,8 @@ with tempfile.TemporaryDirectory() as d:
     # Every core is a part or in one, and brings RetroArch with it.
     cores = {row.split()[1] for row in (ROOT/"tools/system/cores.lock").read_text().splitlines()
              if row.split()[3] == "."}
+    # The second GBA emulator has no part of its own: it is in SYSTEM, on every card.
+    cores.remove("arq_gba")
     held = {path for row in parts.values() for path in row[3]}
     assert cores and all(f"usr/lib/libretro/{core}_libretro.so" in held for core in cores)
     assert all(p[name]["requires"] == ["retroarch"] for name in p
