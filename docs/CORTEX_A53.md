@@ -70,7 +70,7 @@ Two faults of the r0p4 design make compilers insert extra code: 835769 (a 64-bit
 memory access) and 843419 (`adrp` at the end of a page). **Ours has both repaired, so no recipe needs
 `-mfix-cortex-a53-835769` or `--fix-cortex-a53-843419`.** Arm's
 [errata notice](https://documentation-service.arm.com/static/5fa29fddb209f547eebd361d) (section 2.2.5) says that bit 7 and
-bit 8 of `REVIDR_EL1` mark a chip with the repair. B reads `0x380` on all four cores, so both bits are set (measured
+bit 8 of `REVIDR_EL1` mark a chip with the repair. B and C read `0x380` on all four cores, so both bits are set (measured
 2026-12-24). Linux agrees: it looks for 843419 and reports only 845719. TF-A tests the same bits.
 
 - Read it again on a unit from another batch: `/sys/devices/system/cpu/cpu0/regs/identification/revidr_el1`. Without bit 7 or 8
