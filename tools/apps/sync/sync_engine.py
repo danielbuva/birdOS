@@ -265,7 +265,8 @@ THEIRS = {"ROMS/NDS": "nds", PSP_SAVES: "SAVEDATA", VMU: "dc/vmu_save_A1.bin", "
 class Card:
     """The games on the birdOS card, and one person's saves."""
 
-    def __init__(self, data, routes, index, home, run=RUN, own=(), drastic=DRASTIC, person=None, more=None):
+    def __init__(self, data, routes, index, home, run=RUN, own=(), drastic=DRASTIC, person=None, more=None,
+                 shared=None):
         ios.profile(data)
         self.own, self.drastic, self.person = own, drastic, person
         self.routes = {**routes, **{f: (core, None) for f, (_, core) in OTHERS.items()}}
@@ -278,7 +279,10 @@ class Card:
         self.library = ios.Library(data, index)
         self.kept = data/self.at("Bird/sync/kept")
         self.stage = data/self.at("Bird/sync/stage")
-        self.journal = (home/"players"/person.key if person and person.folder else home)/"replacing.json"
+        # Every app that syncs has the same one, as they share the stage: whichever
+        # runs next ends what another left, and none clears what another needs.
+        shared = shared or home
+        self.journal = (shared/"players"/person.key if person and person.folder else shared)/"replacing.json"
         self._titles = None
         self.second = {}        # {title: where a game on the second card is}
 
@@ -692,6 +696,7 @@ class Card:
             fcntl.flock(lock, fcntl.LOCK_EX)
             if playing(self.run, self.own) or self.copying():
                 raise Busy
+            self.unfinished()
             before = item.here
             if self.look(item).here != before:
                 raise Busy
@@ -816,7 +821,10 @@ class Card:
         with open(self.run/"save-adopt.lock", "a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             before = item.here
-            if playing(self.run, self.own) or self.copying() or self.look(item).here != before:
+            if playing(self.run, self.own) or self.copying():
+                return
+            self.unfinished()
+            if self.look(item).here != before:
                 return
             data, when = self.cd_memory(item)
             self.place(self.parts(item, data, when), "resume point stays")
@@ -899,13 +907,20 @@ class Card:
 
     def finish(self):
         """The first thing every run does: end a replacement a power cut left."""
-        note = read_state(self.journal, [])
-        if note:
+        if self.journal.exists() or self.stage.is_dir() and any(self.stage.iterdir()):
             with open(self.run/"save-adopt.lock", "a") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 if playing(self.run, self.own) or self.copying():
                     raise Busy
-                self.settle(note)
+                self.unfinished()
+
+    def unfinished(self):
+        """With save-adopt.lock held. Staged copies that no note names are left over from
+        a cut after the last step. bird-carry would take one for a half-done change."""
+        if note := read_state(self.journal, []):
+            self.settle(note)
+        for path in self.stage.iterdir() if self.stage.is_dir() else ():
+            self.clear(path)
 
 
 # ---- one run ----

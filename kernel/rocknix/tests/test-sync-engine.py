@@ -512,6 +512,35 @@ class Replace(Base):
         self.assertGreater(self.cuts(False, CLOCKED, MGBA), 20)
         self.assertGreater(self.cuts(True, CLOCKED, MGBA), 20)
 
+    def test_another_app_ends_what_one_began(self):
+        """Backup, RomM and the others share the stage and the journal, not their records."""
+        first = self.card("a")
+        apps = [engine.Card(first.data, ROUTES, INDEX, self.top/name, first.run, more=MORE, shared=self.top/"shared")
+                for name in ("backup", "romm")]
+        self.put(first, GAME, save(1))
+        self.put(first, OTHER, save(5))
+        item = apps[0].look(apps[0].item(GAME, ".srm"))
+        with unittest.mock.patch.object(os, "replace", lambda a, b, real=os.replace: real(a, b) if "Saves" not in str(b)
+                                        else (_ for _ in ()).throw(Cut())):
+            with self.assertRaises(Cut):
+                apps[0].replace(item, save(2), 1e9)
+        self.assertEqual(self.path(first, GAME).read_bytes(), save(1))
+        other = apps[1].look(apps[1].item(OTHER, ".srm"))
+        apps[1].replace(other, save(6), 1e9)                # even without its finish() first
+        self.assertEqual(self.path(first, GAME).read_bytes(), save(2))
+        self.assertEqual(self.path(first, OTHER).read_bytes(), save(6))
+        self.assertEqual(list(first.stage.iterdir()), [])
+        # A copy left after the last step goes when the next run starts, but not beside a game.
+        (first.stage/"0").write_bytes(save(6))
+        game = first.run/"content-runner-1.state"
+        game.touch()
+        with self.assertRaises(engine.Busy):
+            apps[0].finish()
+        self.assertTrue((first.stage/"0").exists())
+        game.unlink()
+        apps[0].finish()
+        self.assertEqual(list(first.stage.iterdir()), [])
+
     def test_a_cut_while_the_regions_become_alike(self):
         """Three files that differ, or two, one kept by the person, a cut before every change to the card."""
         for keep, gone in ((0, None), (1, None), (2, None), (1, 0), (2, 0)):

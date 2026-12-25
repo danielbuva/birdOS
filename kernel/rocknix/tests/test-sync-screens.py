@@ -83,6 +83,7 @@ class Screens(T.Server):
         S.PHONE = str(bin_/"bird-phone")
         S.DATA, S.RUN = self.one.data, self.one.run
         S.ROUTES = (ROOT/"kernel/rocknix/stock-root/run-content.sh",)
+        S.SHARED = self.top/"shared"
 
     def person(self, *answers, signed_in=True, **state):
         if signed_in:

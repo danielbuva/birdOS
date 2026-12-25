@@ -26,6 +26,7 @@ DATA = Path("/run/bird-data")
 # A split build has the first, every build the second.
 ROUTES = (Path("/flash/bird/core-routes.tsv"), Path("/flash/bird/run-content.sh"))
 RUN = Path("/run/bird")
+SHARED = Path("/storage/.config/bird-sync")     # one journal for all of these apps
 PHONE = "/usr/bin/bird-phone"
 PATIENCE = 10                   # seconds a server may take to be reachable after Wi-Fi
 SAVING = 30                     # seconds a finished game may still be writing
@@ -344,7 +345,8 @@ class App:
         if not (DATA/"Bird/state/saves-p2").exists():
             raise Trouble("birdOS is still bringing over saves from an older version. Try again in a minute.")
         routes = ios.read_routes(next(p for p in ROUTES if p.exists()))
-        return Card(DATA, routes, ios.load_index(), self.home, RUN, self.own, person=person, more=other_cores(ROUTES[-1]))
+        return Card(DATA, routes, ios.load_index(), self.home, RUN, self.own, person=person, more=other_cores(ROUTES[-1]),
+                    shared=SHARED)
 
     def store(self):
         raise NotImplementedError

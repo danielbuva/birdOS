@@ -38,7 +38,8 @@ fetches and sends.
 - An empty save (all 00 or FF) counts as none, so a game opened once can't wipe real progress.
 - A save written by another emulator is always asked about first.
 - A power cut at any step leaves the old save or the new one. The new file is complete under another name
-  and a note on ext4 says what goes where, before the first rename. The next run ends what was begun.
+  and a note on ext4 says what goes where, before the first rename. The next run ends what was begun, whichever of these apps it is:
+  they share the note, `/storage/.config/bird-sync/replacing.json`, and the copies in `Bird/sync/stage`. `bird-carry` looks for the copy named `0` there.
 - Never beside a running game, and not before its save is on the card. A game started while a save is being put in place
   waits for that one save, a moment. Checked over every order with a [model](../tools/save-model/README.md).
 - A game goes on from the save that was brought in. A resume point that belongs to another save moves to a slot.
