@@ -57,7 +57,7 @@ test "bytes, below zero but no mark" { eats("bytes, below zero but no mark", .{ 
 // The loader that is to be locked: the locked part and START (docs/LOADER_LOCK.md).
 test "split, proven first" { split("proven first", .{}, false) }
 test "split, and a kernel U-Boot can't read" { split("and a kernel U-Boot can't read", .{ not_for_uboot: true }, false) }
-test "split, stops only after three" { split("stops only after three", .{ spare: SPARE_NEVER, not_for_uboot: true, max_cuts: 1u8, may_stop: false }, false) }
+test "split, stops only after three" { split("stops only after three", .{ not_for_uboot: true, max_cuts: 1u8, may_stop: false }, false) }
 test "split, nothing can start" { split("nothing can start", .{ not_for_uboot: true, hopeless: true }, false) }
 test "split, nothing can start, never stops" { split("nothing can start, never stops", .{ not_for_uboot: true, hopeless: true, stops: false }, true) }
 test "split, stops for good" { split("stops for good", .{ not_for_uboot: true, starts_over: false }, true) }
@@ -82,15 +82,24 @@ test "split, a failed read at the count's 2" { split("a failed read at the count
 test "split, U-Boot for the second selector" { split("U-Boot for the second selector", .{ second_is_alone: false }, true) }
 test "split, the second selector names the build to come" { split("the second selector names the build to come", .{ second_runs: false }, true) }
 test "split, Linux stops the watchdog" { split("Linux stops the watchdog", .{ linux_watched: false }, true) }
-// A START that is no good after an unfinished start: another build's.
-test "split, any spare" { split("any spare", .{ spare: SPARE_ANY }, true) }
-test "split, any spare, every Linux watched" { split("any spare, every Linux watched", .{ spare: SPARE_ANY, linux_always: true }, false) }
-test "split, any spare, stops only after three" { split("any spare, stops only after three", .{ spare: SPARE_ANY, linux_always: true, max_cuts: 1u8, may_stop: false }, true) }
-test "split, not one that failed" { split("not one that failed", .{ spare: SPARE_KNOWN }, true) }
-test "split, any spare, no word in the clock chip" { split("any spare, no word in the clock chip", .{ spare: SPARE_ANY, linux_always: true, dead_clock: true, max_cuts: 1u8 }, true) }
-test "split, no spare" { split("no spare", .{ spare: SPARE_NEVER }, false) }
-test "split, no spare, damaged and not for U-Boot" { split("no spare, damaged and not for U-Boot", .{ spare: SPARE_NEVER, not_for_uboot: true, damaged_alone: true }, true) }
-test "split, damaged and not for U-Boot" { split("damaged and not for U-Boot", .{ not_for_uboot: true, damaged_alone: true, max_cuts: 1u8 }, false) }
+// The spare build. OLD's START may be damaged while U-Boot can't start its kernel.
+test "split, no spare, damaged" { split("no spare, damaged", .{ not_for_uboot: true, damaged_alone: true, person_helps: true }, true) }
+test "split, a spare" { split("a spare", .{ kept: FINE, not_for_uboot: true, damaged_alone: true, person_helps: true }, false) }
+test "split, a spare, one failure" { split("a spare, one failure", .{ kept: FINE, not_for_uboot: true, max_cuts: 0u8 }, false) }
+test "split, a spare, switched off" { split("a spare, switched off", .{ kept: FINE, not_for_uboot: true, glitches: false }, false) }
+test "split, a spare that hangs" { split("a spare that hangs", .{ kept: HANGS, not_for_uboot: true, glitches: false }, false) }
+test "split, a spare that says unknown" { split("a spare that says unknown", .{ kept: UNKNOWN, not_for_uboot: true, glitches: false }, false) }
+test "split, a spare that says broken" { split("a spare that says broken", .{ kept: BROKEN, not_for_uboot: true, glitches: false }, false) }
+test "split, a bad spare, and everything else" { split("a bad spare, and everything else", .{ kept: HANGS, not_for_uboot: true, person_helps: true }, false) }
+test "split, a spare, and the deeper sleep" { split("a spare, and the deeper sleep", .{ kept: FINE, deep: true, not_for_uboot: true, max_cuts: 1u8, person_helps: true }, false) }
+test "split, a spare, START never read" { split("a spare, START never read", .{ kept: FINE, unread: true, not_for_uboot: true, person_helps: true }, false) }
+test "split, a bad spare, START never read" { split("a bad spare, START never read", .{ kept: HANGS, unread: true, not_for_uboot: true, glitches: false, person_helps: true, hopeless: true }, false) }
+test "split, no spare, START never read" { split("no spare, START never read", .{ unread: true, not_for_uboot: true, person_helps: true }, true) }
+test "split, a spare for a build without START" { split("a spare for a build without START", .{ kept: FINE, spare_asks_word: false }, true) }
+test "split, a spare, not at U-Boot's 3" { split("a spare, not at U-Boot's 3", .{ kept: FINE, not_for_uboot: true, damaged_alone: true, person_helps: true, spare_at_three: false }, true) }
+test "split, a spare, not written down" { split("a spare, not written down", .{ kept: HANGS, spare_once: false }, true) }
+test "split, trial.conf's build as the spare" { split("trial.conf's build as the spare", .{ spare_is_second: true }, true) }
+test "split, a spare after any unfinished start" { split("a spare after any unfinished start", .{ kept: FINE, spare_after_any: true }, true) }
 test "split, a try goes to U-Boot" { split("a try goes to U-Boot", .{ not_for_uboot: true, try_restarts: false }, false) }
 // The model is tested: each rule left out has to be missed.
 test "split, a torn selector" { split("a torn selector", .{ reads_second: false }, true) }
@@ -108,10 +117,10 @@ test "split, wake leaves the first stage's word" { split("wake leaves the first 
 
 // What steps.py compares with kernel/bird-boot/step.c.
 test "answers" {
-    for what: u8 in 0u8..5u8 { let _x = dbg("answers ${what}${every(what)}") }
+    for what: u8 in 0u8..7u8 { let _x = dbg("answers ${what}${every(what)}") }
 }
 test "where" {
-    for rule in [SPARE_NEVER, SPARE_ANY] { for main: u8 in 0u8..3u8 { for second: u8 in 0u8..3u8 { for trial: u8 in 0u8..7u8 {
-        let _x = dbg("where ${rule}${main}${second}${trial}${where_to(main, second, trial, rule)}")
+    for kept: u8 in 0u8..4u8 { for main: u8 in 0u8..3u8 { for second: u8 in 0u8..3u8 { for trial: u8 in 0u8..7u8 {
+        let _x = dbg("where ${kept}${main}${second}${trial}${where_to(main, second, trial, kept)}")
     } } } }
 }
