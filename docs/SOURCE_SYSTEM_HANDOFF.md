@@ -39,8 +39,9 @@ were not opened on B and C. **These theme packages must not be published:** they
 
 **The four sync apps are on no unit.** Backup, Cloud, RomM and Syncthing are started after every game, also when none is set up. On B that made
 the way back from Metroid Fusion to the menu about 7 ms longer: median 130 ms with them against 123 without (measured, 44 returns each, 12 blocks
-with a restart before each; block medians 122 to 136 against 121 to 129). They came off B again. Their start should wait until the menu is drawn, or not
-happen while an app isn't set up.
+with a restart before each; block medians 122 to 136 against 121 to 129). They came off B again. The first
+return after a restart is the same with and without them (135 ms, n=6 each); only later ones are slower, and the time is already lost when the
+game's own process ends. So something left over from their run before is likelier than their start itself. What it is has not been looked for.
 
 B's clock had never been set and said January 1970. It was set from the Mac and kept its time over a restart.
 
