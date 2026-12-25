@@ -51,7 +51,7 @@ with tempfile.TemporaryDirectory() as folder:
     words = folder / "words"
     subprocess.run([sys.executable, ROOT / "generate-launcher-menu.py", "--languages", words], check=True)
     env = {"KIT_WORDS": str(words), "KIT_LANGUAGE": "", "KIT_LOOK": str(folder / "no-look"),
-           "WELCOME_STILL": "1", "WELCOME_SOUND_FILE": str(folder / "sound")}
+           "WELCOME_STILL": "1", "WELCOME_CATALOG": str(folder / "no-list"), "WELCOME_SOUND_FILE": str(folder / "sound")}
 
     def run(flags, presses):
         """The exit status (None: still up), what it printed and each screen."""
@@ -70,47 +70,70 @@ with tempfile.TemporaryDirectory() as folder:
         status = app.end()
         return None if running else status, app.process.stdout.read(), screens
 
-    # Hi, MENU tried, then the rest to Bye: ten lines on a bare card.
-    path = ["a", "menu"] + ["a"] * 8
+    # MENU tried, then on with A: nine lines on a bare card with no list of games yet.
+    path = ["a", "menu"] + ["a"] * 7
     status, said, screens = run([], path)
     assert status == 0 and said == "" and len(set(screens[:-1])) == len(path), status
     assert run([], path[:-1])[0] is None
-    # MENU left for later is as long, and says something else.
-    later = run([], ["a", "a", "a"])[2]
-    assert later[2] != screens[2] and later[3] == screens[3]
+    # MENU left alone is one line shorter.
+    later = run([], ["a", "a"])[2]
+    assert later[2] == screens[3] and later[2] != screens[2]
     # B goes back one line.
     back = run([], ["a", "menu", "b"])[2]
     assert back[3] == screens[1]
     to_save = path[:-2]
-    # With Wi-Fi and its screen the quail asks. Yes runs the screen and hears how it went, No does not run it.
+    # With Wi-Fi and its screen the quail asks, its one question. Yes runs the screen and hears how
+    # it went, No does not run it.
     ran = folder / "ran"
     wifi = ["--has", "wifi", "--wifi-screen"]
-    to_wifi = ["a", "menu", "a", "a", "a"]
-    yes = run([*wifi, f"touch {ran}"], to_wifi + ["a", "a"])[2]
+    to_wifi = ["a", "menu", "a", "a", "a", "a"]
+    yes = run([*wifi, f"touch {ran}"], to_wifi + ["a"])[2]
     assert ran.exists()
     ran.unlink()
-    failed = run([*wifi, f"touch {ran}; exit 1"], to_wifi + ["a", "a"])[2]
+    failed = run([*wifi, f"touch {ran}; exit 1"], to_wifi + ["a"])[2]
     ran.unlink()
-    no = run([*wifi, f"touch {ran}"], to_wifi + ["a", "right", "a"])[2]
+    no = run([*wifi, f"touch {ran}"], to_wifi + ["right", "a"])[2]
     assert not ran.exists()
-    assert len({yes[7], failed[7], no[8]}) == 3 and yes[6] == failed[6], "the question, then three answers"
-    assert run([*wifi, "true"], ["a", "menu"] + ["a"] * 10)[0] == 0
-    assert run([*wifi, f"touch {ran}"], to_wifi + ["a", "skip"])[0] == 0 and not ran.exists()
-    # No games: it offers to show how to add them, and takes no for an answer.
-    status = run(["--games"], to_save + ["a", "a", "a", "a", "a", "a"])[0]
-    assert status == 0, status
-    assert run(["--games"], to_save + ["a", "right", "a", "a", "a"])[0] == 0
+    assert len({yes[-1], failed[-1], no[-1]}) == 3 and yes[-2] == failed[-2], "the question, then three answers"
+    assert run([*wifi, "true"], path + ["a", "a"])[0] == 0
+    assert run([*wifi, f"touch {ran}"], to_wifi + ["skip"])[0] == 0 and not ran.exists()
+    # Without Wi-Fi chosen for the card there is nothing about it, also when the caller has its screen.
+    assert run(["--wifi-screen", "true"], path)[2] == screens
+    # The store only on a card that has it: one more line, worded by whether there is Wi-Fi.
+    assert run(["--has", "store"], path)[0] is None
+    stored = run(["--has", "store"], path + ["a"])
+    assert stored[0] == 0
+    with_wifi = run(["--has", "store,wifi"], path[:6])[2]
+    assert stored[2][6] != screens[6] and stored[2][6] != with_wifi[6]
+    # The games: the quail looks in the menu's own list of them. No list yet: not a word (above).
+    # Empty: the steps, all on one screen, with File sharing's way only on a card that has it
+    # and Wi-Fi. Games there: one line.
+    catalog = folder / "catalog"
+
+    def listed(games, flags=()):
+        catalog.write_bytes(b"BIRDCAT\0" + bytes(16) + games.to_bytes(4, "little") + bytes(100))
+        status, _, screens = run(list(flags), path + ["a"])
+        assert status == 0, status
+        return screens[-3]          # the line before Bye
+
+    env["WELCOME_CATALOG"] = str(catalog)
+    steps, some = listed(0), listed(7)
+    assert len({steps, some, screens[-2]}) == 3
+    assert listed(0, ["--has", "sharing"]) == steps
+    catalog.write_bytes(b"not a list")
+    assert run([], path)[0] == 0
+    env["WELCOME_CATALOG"] = str(folder / "no-list")
     # The language on the first line: printed with the reply.
     assert run(["--language"], ["right", "a"])[1] == "language es\n"
     assert run(["--language"], ["a"])[1] == "language \n"
     # Skip is SELECT + START, neither one alone.
-    assert run(["--games"], ["skip"])[:2] == (0, "")
-    assert run(["--games"], ["start", "select"])[0] is None
+    assert run([], ["skip"])[:2] == (0, "")
+    assert run([], ["start", "select"])[0] is None
     # A part the card lacks is never mentioned.
     full = run(["--has", "wifi,books"], path)[2]
-    assert [a != b for a, b in zip(full[:-1], screens[:-1])].count(True) == 2
+    assert [a != b for a, b in zip(full[:-1], screens[:-1])].count(True) == 1
     # Read again: the two full lists, B on the first one leaves.
-    status, said, again = run(["--again", "--language", "--games"], ["a"])
+    status, said, again = run(["--again", "--language"], ["a"])
     assert status is None and said == "" and again[0] != again[1]
     assert run(["--again"], ["a", "a"])[:2] == (0, "") and run(["--again"], ["b"])[:2] == (0, "")
     assert run(["--again", "--has", "wifi,bluetooth,books,wifi-update"], [])[2][0] != again[0]
@@ -128,7 +151,7 @@ with tempfile.TemporaryDirectory() as folder:
     samples = memoryview(sound.read_bytes()).cast("h")
     assert 0 < max(samples) <= 7000 and min(samples) >= -7000, (max(samples), min(samples))
     assert run([], ["a", "a", "a", "menu", "a", "a", "a", "b", "a", "a"])[0] is None
-    assert run(["--games"], ["skip"])[0] == 0
+    assert run([], ["skip"])[0] == 0
     env["WELCOME_STILL"] = "1"
     # A card without a language file has nothing to ask.
     for file in words.iterdir():

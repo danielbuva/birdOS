@@ -1081,45 +1081,32 @@ BLUETOOTH PADS MAY NOT CONNECT	UN MANDO BLUETOOTH PUEDE FALLAR
 NOTHING SHOWS ON A TV YET	TODAVÍA NO SE VE EN LA TELE
 SAVE IN THE GAME, AND KEEP A COPY	GUARDA EN EL JUEGO Y HAZ UNA COPIA
 Oh, hi! I'm %s, and this is birdOS.	¡Anda, hola! Soy %s, y esto es birdOS.
-Hi!	¡Hola!
 Press MENU for a second. I'll wait.	Pulsa MENU un momento. Te espero.
-Later	Luego
 See? The quick stuff lives there.	¿Ves? Ahí tienes lo rápido.
-Nice!	¡Genial!
-No worries. It'll be there.	Tranqui, ahí estará.
 In a game, Select and Start bring you back to me.	En un juego, con Select y Start vuelves conmigo.
-Got it	Entendido
 Done playing? Just switch me off. I'll remember where you were.	¿Ya está? Apágame sin más. Me acuerdo de dónde ibas.
-Sweet	¡Qué bien!
 I can do music, films and bedtime books, too.	También me sé música, pelis y libros en la cama.
 I do music and films, too.	También me sé música y pelis.
-Cool	¡Guay!
-Want to connect to Wi-Fi?	¿Conectamos el Wi-Fi?
 Yes	Sí
 No	No
 We're online! Nice one.	¡Ya estamos en línea! Muy bien.
-Great	¡Bien!
 No luck this time. It's under %s whenever you like.	Esta vez no. Lo tienes en %s cuando quieras.
 No worries. It's under %s when you want it.	Sin problema. Está en %s para cuando quieras.
-Honestly? I'm fresh out of the egg.	La verdad: acabo de salir del cascarón.
-Go on	Cuenta
-Wi-Fi can be moody, and I might restart on you.	El Wi-Fi se me resiste, y a veces me reinicio sin avisar.
-Now and then I might restart on you.	A veces me reinicio sin avisar.
-Okay	Vale
 So save inside your games too, okay?	Así que guarda también dentro del juego, ¿vale?
-Will do	¡Hecho!
+Want to connect to Wi-Fi? It's still new, so be patient.	¿Conectamos el Wi-Fi? Aún está verde, ten paciencia.
+There's an app store under %s. Apps come over Wi-Fi.	Hay una tienda de apps en %s. Las apps bajan por Wi-Fi.
+There's an app store under %s. Put apps at the top of my games drive.	Hay una tienda de apps en %s. Pon las apps arriba del todo en mi unidad de juegos.
+Honestly? I'm fresh out of the egg, so I might restart on you.	¿La verdad? Acabo de salir del huevo, a lo mejor me reinicio.
+Ooh, you've got games on me already!	¡Anda, ya traes juegos!
+I don't see any games yet, here's how to add them:	Aún no veo juegos. Se ponen así:
+Switch me off and take out my card	Apágame y saca mi tarjeta
+Put the card in your computer	Mete la tarjeta en tu ordenador
+Copy your games to BIRD-DATA/ROMS	Copia tus juegos a BIRD-DATA/ROMS
+Card back in, switch me on	Tarjeta dentro y me enciendes
+Or send them over Wi-Fi, from	O mándalos por Wi-Fi, desde
+MANAGE > SOFTWARE > APPLICATIONS	AJUSTES > SOFTWARE > APLICACIONES
 Is this for a little one? Hold L1 L2 R1 R2 and press Select.	¿Es para peques? Mantén L1 L2 R1 R2 y pulsa Select.
-Alright. Shall we get you some games?	Bueno, ¿vamos a por unos juegos?
-Show me	Enséñame
-Send them over Wi-Fi! Open %s.	¡Mándalos por Wi-Fi! Abre %s.
-Switch me off and put my card in a computer.	Apágame y mete mi tarjeta en un ordenador.
-Then?	¿Y luego?
-Copy your games to BIRD-DATA, in the ROMS folder.	Copia tus juegos a BIRD-DATA, en la carpeta ROMS.
-And then?	¿Y ya?
-Card back in, switch me on, and we play!	Tarjeta dentro, me enciendes ¡y a jugar!
-No rush. BIRD-DATA/ROMS is where they go.	Sin prisa. Van en BIRD-DATA/ROMS.
 Have fun!	¡Pásalo bien!
-Bye!	¡Chao!
 A ANSWER  SELECT + START SKIP INTRODUCTION	A DECIR  SELECT + START SALTAR INTRODUCCIÓN
 A ANSWER  B BACK  SELECT + START SKIP INTRODUCTION	A OK  B ATRÁS  SELECT + START SALTAR INTRODUCCIÓN
 MANAGE > NETWORK > WI-FI	AJUSTES > RED > WI-FI

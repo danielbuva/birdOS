@@ -21,3 +21,4 @@ static const struct card_line foot_lines[] = {
 };
 #define TRAIL_WIFI "MANAGE > NETWORK > WI-FI"
 #define TRAIL_SHARING "MANAGE > NETWORK > FILE SHARING"
+#define TRAIL_STORE "MANAGE > SOFTWARE > APPLICATIONS"

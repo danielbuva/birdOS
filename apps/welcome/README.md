@@ -1,22 +1,22 @@
 # Welcome: the first start of a new card
 
-A short talk with Tangi, the quail (said tan-jee). It says one thought at a time in a bubble and the person answers: a
-reply, pressing Menu when asked, or a choice of two where it matters. It is dani's way of 2026-12-25, grown from
+A short talk with Tangi, the quail (said tan-jee). It says one thought at a time, its words typed straight on the
+background, and hops to another place on the screen for each. A goes on. It asks one thing, whether to connect to
+Wi-Fi, and only on a card set up with it. It is dani's way of 2026-12-25, grown from
 [the plan](https://claude.ai/artifact/Q67z6LGeB615aKyLYRaVjN). The first line is the one place on the handheld that
 says birdOS. It takes the colours of the look in use.
 
 **State: the screens only. Nothing opens it, and it is in no build.** Seen and heard on a computer.
 
 ```sh
-welcome [--language] [--games] [--child] [--has PART,PART] [--wifi-screen COMMAND] [--again] [--flat]
+welcome [--language] [--child] [--has PART,PART] [--wifi-screen COMMAND] [--again] [--flat]
 ```
 
 | Flag | Meaning |
 | --- | --- |
 | `--language` | Left and right on the first line change the language, when the card holds one besides English. Prints `language CODE`; the caller writes the setting |
-| `--games` | Tangi offers to show how to add games |
 | `--child` | Adds how to lock the menu |
-| `--has` | What this card holds: `wifi`, `bluetooth`, `books`, `sharing`, `wifi-update`. A part not named is never mentioned |
+| `--has` | What was chosen for this card: `wifi`, `bluetooth`, `books`, `store`, `sharing`, `wifi-update`. A part not named is never mentioned, and without `wifi` nothing that goes over it. `store` only while the store's row is live in the menu |
 | `--wifi-screen` | A shell command that opens the Wi-Fi screen and exits 0 when connected. With `--has wifi`, Tangi asks, and Yes runs it |
 | `--again` | No talk: the full lists of what it can do and what is being tested |
 | `--flat` | The flat quail in place of the 3D one, for a look that draws it so |
@@ -27,7 +27,11 @@ Nothing is half set: the language is printed only when answered, and Wi-Fi is it
 - **The words** are in `welcome.c`, the two full lists in `cards.tsv` (`cards.py` makes `cards.h`, with the places
   Tangi names taken from the menu's tree). What it admits to is tied to [ALPHA](../../docs/ALPHA.md): the test fails
   when the words there are gone. The Spanish and Portuguese are unread by a native speaker.
-- **The words type in** as Tangi speaks. A press shows them all, the next one answers. B goes back a line, quiet.
+- **The words type in** as Tangi speaks. A press shows them all, the next one goes on. B goes back a line, quiet.
+- **Where it stands** is a table in `welcome.c` (`spots`, `stands`), which also places the words, clear of the quail.
+- **The games**: Tangi reads the count in the header of the menu's own list (`Bird/state/library.catalog`) when the talk
+  gets there, so nothing is scanned. None: the steps to add some, all on one screen. Some: one glad line. No list
+  yet: nothing about games.
 - **The voice** (`voice.c`) is a chirp a letter, worked out from numbers: no recording, nothing from a game. It is as
   low as a coo, with overtones for the small speaker. A thread plays it through the sound server, so it follows volume
   and mute, and the text never waits for it.
