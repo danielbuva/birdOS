@@ -117,6 +117,25 @@ class Rules(T.Emulators, T.Base):
         self.run_(self.one)
         self.assertEqual(self.run_(self.two), (0, 0, 1, 0))
 
+    def test_a_list_on_the_card_that_makes_no_sense(self):
+        """It never ends the app or lets a save in unasked."""
+        self.put(self.one, GAME, save(1))
+        self.run_(self.one)
+        sums = self.sd/"birdOS/sums.json"
+        for n, wrong in enumerate((5, None, True, [], [5], [None, {}], {"a": 1}, "", "x", [["y"], "z"]), 2):
+            with self.subTest(wrong=wrong):
+                sums.write_text(json.dumps({"GBA/Test Quest (USA).srm": wrong, "GBA/x.srm": wrong}))
+                self.put(self.one, GAME, save(n))
+                self.assertEqual(self.run_(self.one), (1, 0, 0, 0))
+                sums.write_text(json.dumps({"GBA/Test Quest (USA).srm": wrong}))
+                (self.sd/FILE).write_bytes(save(99))
+                self.assertEqual(self.run_(self.one), (0, 0, 1, 0))
+                self.assertEqual(self.path(self.one, GAME).read_bytes(), save(n))
+                (self.sd/FILE).write_bytes(save(n))
+        for wrong in ("[]", "5", "{", ""):
+            sums.write_text(wrong)
+            self.assertEqual(self.run_(self.one), (0, 0, 0, 1))
+
     def test_an_old_copy_of_the_card_never_wins(self):
         """Put back from a computer, or copied to another card and played on there."""
         self.put(self.one, GAME, save(1))

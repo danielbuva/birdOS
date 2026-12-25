@@ -92,8 +92,9 @@ class Spare(Mirror):
             self.top = self.root/"players"/person.key
         super().__init__(self.top/"saves", self.id)
         self.identity = f"spare|{self.id}"
-        # {"GBA/Game.srm": [MD5 of what birdOS wrote, the ones it went on from]}
-        self.sums = {k: v if isinstance(v, list) else [v] for k, v in read_state(self.top/"sums.json", {}).items()}
+        # {"GBA/Game.srm": [MD5 of what birdOS wrote, the ones it went on from]}. Anyone can write to the card.
+        self.sums = {k: [d for d in (v if isinstance(v, list) else [v]) if isinstance(d, str)]
+                     for k, v in read_state(self.top/"sums.json", {}).items()}
         self.changed = False
 
     def begin(self):
