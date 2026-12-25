@@ -102,6 +102,7 @@ row	manage-appearance-tiles-7
 row	manage-appearance-tiles-8
 row	manage-appearance-tiles-9
 row	manage-content
+row	manage-content-ahead
 row	manage-content-recent
 row	manage-content-saves
 row	manage-content-saves-import
@@ -185,6 +186,7 @@ setting	plug-in off
 setting	plug-in on
 setting	power-mode performance
 setting	power-mode saver
+setting	read-ahead on
 setting	recent-games 0
 setting	recent-games 18
 setting	recent-games 36
