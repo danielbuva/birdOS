@@ -9,6 +9,7 @@ calls, integer and float work, and reads and writes of every size to work memory
 video memory, sound memory and the store queues, under a timer's interrupts. A few
 rarer pieces are mixed in: double numbers, register banks, traps, cache instructions
 and code that is written over while the program runs (slow: the core then starts over).
+After the first round there is more than 256 KB of translated code, so links are long.
 Every block folds all registers into a hash. Both cores must end with the same hash, sound and saved state. Works
 on any build for ARM64; OpenGL is answered with zeros. Needs SH4 binutils. The
 programs are our own and temporary.
@@ -167,6 +168,10 @@ def program(seed, rare_ones=.08, kinds=range(13)):
         e(f' mov #{R.randrange(2, 6)},r13')
         top = L(); e(top + ':')
         ops(R.randrange(2, 14))
+        if b % 3 == 0:
+            # The first round goes round this piece. When it is translated, the places it goes to are far behind.
+            x, y, z = L(), L(), g(); e(f' mov.l @r14,r0\n tst r0,r0\n bt {x}'); alu(True); e(f' mov {z},r0\n tst #1,r0\n {R.choice(["bt", "bf"])} {y}'); alu(True)
+            e(x + ':'); alu(True); e(y + ':')
         for _ in range(R.randrange(1, 5)):
             k = R.randrange(7); t = L()
             if k < 2: e(f' {R.choice(["bt", "bf"])} {t}'); ops(R.randrange(1, 6)); e(t + ':')
@@ -180,7 +185,9 @@ def program(seed, rare_ones=.08, kinds=range(13)):
         out_ = L(); e(f' dt r13\n bt {out_}\n mov.l ={top},r0\n jmp @r0\n nop'); pool(); e(out_ + ':')
         e(' mov.l =fold,r0\n jsr @r0\n nop')
         if 1: t = L(); e(f' bra {t}\n nop'); pool(); e(t + ':')
-    e(' mov.l @r14,r0\n add #1,r0\n mov.l r0,@r14\n mov.l =B0,r0\n jmp @r0\n nop'); pool()
+    # After the first round 8,000 short pieces (bra, nop), so that translated code is far more than 256 KB
+    e(' mov.l @r14,r0\n tst r0,r0\n bf again\n mov.l =0x8c240000,r0\n mov r0,r2\n mov.l =8000,r3\n mov.l =0x0009a000,r1\n1: mov.l r1,@r0\n add #4,r0\n dt r3\n bf 1b')
+    e(' mov.l =0x0009000b,r1\n mov.l r1,@r0\n jsr @r2\n nop\nagain:\n mov.l @r14,r0\n add #1,r0\n mov.l r0,@r14\n mov.l =B0,r0\n jmp @r0\n nop'); pool()
     # r14: results. word 1 is a running hash over every register, then the registers themselves
     e(' .align 2\nfold:\n mov.l r1,@(8,r14)\n mov.l r2,@(12,r14)\n mov.l r3,@(16,r14)\n mov.l r4,@(20,r14)\n mov.l r5,@(24,r14)\n mov.l r6,@(28,r14)\n mov.l r7,@(32,r14)\n mov.l r8,@(36,r14)\n mov.l r9,@(40,r14)\n mov.l r10,@(44,r14)')
     e(' movt r0\n mov.l r0,@(48,r14)\n sts mach,r0\n mov.l r0,@(52,r14)\n sts macl,r0\n mov.l r0,@(56,r14)\n sts fpul,r0\n mov.l r0,@(60,r14)\n mov r14,r0\n add #112,r0\n add #16,r0')
@@ -191,7 +198,24 @@ def program(seed, rare_ones=.08, kinds=range(13)):
     e(' mov.l @r15+,r3\n mov.l @r15+,r2\n rts\n mov.l @r15+,r1'); pool()
     e(' .align 5\nvectors: .space 0x100\n mov.l =0x8c210008,r0\n mov.l @r0,r1\n add #1,r1\n mov.l r1,@r0\n rte\n nop'); pool()
     e(' .org vectors + 0x600\n mov.l =0x8c210000,r0\n mov.l @r0,r1\n add #1,r1\n mov.l r1,@r0\n stc spc,r2\n mov.l @(4,r0),r3\n rotl r3\n xor r2,r3\n mov.l r3,@(4,r0)')
-    e(' mov.l =0xffd80010,r0\n mov.w @r0,r1\n mov #0x20,r1\n mov.w r1,@r0\n rte\n nop'); pool()
+    e(' mov.l =0xffd80010,r0\n mov.w @r0,r1\n mov #0x20,r1\n mov.w r1,@r0')
+    if seed & 1:
+        # As games do it: everything goes to the stack and comes back, the return address too
+        floats = [f'fr{i}' for i in range(16)]
+        e(' stc.l ssr,@-r15\n stc.l spc,@-r15\n sts.l pr,@-r15\n stc.l gbr,@-r15\n stc.l vbr,@-r15\n sts.l mach,@-r15\n sts.l macl,@-r15')
+        e(' stc sr,r0\n mov.l =0xdfffffff,r1\n and r1,r0\n ldc r0,sr')
+        for i in range(14, -1, -1): e(f' mov.l r{i},@-r15')
+        e(' stc.l sr,@-r15\n sts.l fpul,@-r15\n sts.l fpscr,@-r15')
+        for _ in 'ab': [e(f' fmov.s {x},@-r15') for x in reversed(floats)]; e(' frchg')
+        e(' mov.l =serve,r0\n jsr @r0\n nop')
+        for _ in 'ab': e(' frchg'); [e(f' fmov.s @r15+,{x}') for x in floats]
+        e(' lds.l @r15+,fpscr\n lds.l @r15+,fpul\n ldc.l @r15+,sr')
+        for i in range(15): e(f' mov.l @r15+,r{i}')
+        e(' lds.l @r15+,macl\n lds.l @r15+,mach\n ldc.l @r15+,vbr\n ldc.l @r15+,gbr\n lds.l @r15+,pr\n ldc.l @r15+,spc\n ldc.l @r15+,ssr')
+        e(' rte\n nop'); pool()
+        e('serve:'); [e(f' mov.l =0x3f8{i}0000,r{i}\n lds r{i},fpul\n fsts fpul,fr{i}') for i in range(8)]
+        e(' add #1,r8\n add #1,r9\n mov r8,r10\n rts\n nop'); pool()
+    else: e(' rte\n nop'); pool()
     RAM = [0x8c310000, 0x8c320000, 0xac330000, 0x0c340000]
     ODD = [0xa5000000, 0xe0000000, 0xa4010000, 0xa0810000, 0xa5700000, 0x8d350000, 0xa0820000]
     t = RAM + [R.choice(ODD if R.random() < .7 else RAM) for _ in range(4)]

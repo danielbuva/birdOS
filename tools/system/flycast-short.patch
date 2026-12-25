@@ -145,7 +145,7 @@ sees no difference: the same results, timer ticks and saved positions.
  		Finalize();
  	}
  
-@@ -1205,16 +1252,37 @@
+@@ -1205,16 +1252,42 @@
  				// if (*jdyn == 0)
  				//   next_pc = branch_pc_value;
  
@@ -167,15 +167,20 @@ sees no difference: the same results, timer ticks and saved positions.
 +						// In reach. Every form is three instructions, so that a new link fits.
 +						Label target;
 +						BindToOffset(&target, offset);
-+						if (on_one)
-+							Cbnz(cond, &target);
-+						else
-+							Cbz(cond, &target);
++						{
++							// Not Cbz and Cbnz: beyond 256 KB they are two instructions, although one reaches 1 MB
++							vixl::ExactAssemblyScope scope(this, kInstructionSize);
++							if (on_one)
++								cbnz(cond, &target);
++							else
++								cbz(cond, &target);
++						}
 +						if (block->pNextBlock != NULL)
 +							GenBranch(block->pNextBlock->code);
 +						else
 +							GenCallRuntime(ngen_LinkBlock_cond_Next_stub);
 +						Nop();
++						verify(GetBuffer()->GetCursorOffset() - start_offset == 3 * kInstructionSize);
 +						break;
 +					}
 +				}
@@ -190,7 +195,7 @@ sees no difference: the same results, timer ticks and saved positions.
  				if (block->pBranchBlock != NULL)
  					GenBranch(block->pBranchBlock->code);
  				else
-@@ -1415,28 +1483,36 @@
+@@ -1415,28 +1488,36 @@
  
  		Bind(&intc_sched);
  
@@ -235,7 +240,7 @@ sees no difference: the same results, timer ticks and saved positions.
  		Mov(w29, w0);
  
  		B(&no_update);
-@@ -1458,10 +1534,57 @@
+@@ -1458,10 +1539,57 @@
  		Ldp(x19, x20, MemOperand(sp, 160, PostIndex));
  		Ret();
  
@@ -293,7 +298,7 @@ sees no difference: the same results, timer ticks and saved positions.
  
  		// Flush and invalidate caches
  		vmem_platform_flush_cache(
-@@ -1526,6 +1649,9 @@
+@@ -1526,6 +1654,9 @@
  		if (GenReadMemoryImmediate(op))
  			return;
  
@@ -303,7 +308,7 @@ sees no difference: the same results, timer ticks and saved positions.
  		GenMemAddr(op, call_regs[0]);
  		if (mmu_enabled())
  			Mov(*call_regs[2], block->vaddr + op.guest_offs - (op.delay_slot ? 2 : 0));	// pc
-@@ -1698,6 +1824,119 @@
+@@ -1698,6 +1829,119 @@
  		return true;
  	}
  
@@ -423,7 +428,7 @@ sees no difference: the same results, timer ticks and saved positions.
  	bool GenReadMemoryFast(const shil_opcode& op, size_t opid)
  	{
  		// Direct memory access. Need to handle SIGSEGV and rewrite block as needed. See ngen_Rewrite()
-@@ -1747,6 +1986,9 @@
+@@ -1747,6 +1991,9 @@
  		if (GenWriteMemoryImmediate(op))
  			return;
  
@@ -433,7 +438,7 @@ sees no difference: the same results, timer ticks and saved positions.
  		GenMemAddr(op, call_regs[0]);
  		if (mmu_enabled())
  			Mov(*call_regs[2], block->vaddr + op.guest_offs - (op.delay_slot ? 2 : 0));	// pc
-@@ -2152,6 +2394,8 @@
+@@ -2152,6 +2399,8 @@
  		0x78206800,		// Strh
  		0xB8206800,		// Str w
  		0xF8206800,		// Str x
@@ -442,7 +447,7 @@ sees no difference: the same results, timer ticks and saved positions.
  };
  static const bool read_ops[] = {
  		true,
-@@ -2162,6 +2406,8 @@
+@@ -2162,6 +2411,8 @@
  		false,
  		false,
  		false,
@@ -451,7 +456,7 @@ sees no difference: the same results, timer ticks and saved positions.
  };
  static const u32 op_sizes[] = {
  		1,
-@@ -2172,6 +2418,8 @@
+@@ -2172,6 +2423,8 @@
  		2,
  		4,
  		8,
@@ -460,7 +465,7 @@ sees no difference: the same results, timer ticks and saved positions.
  };
  bool ngen_Rewrite(unat& host_pc, unat, unat)
  {
-@@ -2194,6 +2442,17 @@
+@@ -2194,6 +2447,17 @@
  	}
  	verify(found);
  

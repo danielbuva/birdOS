@@ -251,6 +251,18 @@ No test had noticed, because the test programs ran without interrupts. They run 
 timer's interrupts now: the first form stops in 12 of 12 programs, the repaired one
 ends the same as the old core in 142 of 142 (emulated).
 
+**The second form went wrong at picture 1,076** and stopped at 2,505, four times out of
+four on B. The jump at the end of a block has a fixed size, three instructions, because
+the way out for the time slice follows it. The assembler library makes two instructions
+of `Cbz` and `Cbnz` when the target is more than 256 KB away, although one reaches 1 MB.
+So a link over that distance became four, and the last one overwrote the first
+instruction behind it, which loads the block's address. After an interrupt there the game
+went on somewhere else. A lab core that compares the address given at each interrupt with
+the one in the code named the place. The jump is one instruction now, and the core stops
+at once when the size is not three. The test programs had too little code for this. They now
+have more than 256 KB: four of six stop with the second form, and 82 of 82 end the
+same with the repaired one (emulated).
+
 The order alone, with the same instructions, was never compared on its own: the last
 step also removes 6 to 14% of the instructions. The data of these programs mostly fits
 the caches. In a game part of the thread is not translated code and part waits for
