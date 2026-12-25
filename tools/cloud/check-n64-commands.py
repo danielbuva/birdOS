@@ -221,7 +221,8 @@ def aside(scene, shown=False):
     cmd(0xED000000, 1280 << 12 | 960)
     scene.pixels(SHADE)
     scene.shape(150, 40, 32, 32, BLUE)
-    scene.want(0, 0, 32, 32, BACK, "the place where the small picture would lie on the screen")
+    # GLideN64 leaves the first four columns black, as a console does
+    scene.want(4, 0, 28, 32, BACK, "the place where the small picture would lie on the screen")
     scene.want(150, 40, 32, 32, BLUE, "a shape from after it")
     if shown:
         scene.pixels(TEXTURE)
@@ -365,6 +366,28 @@ def deep(scene):
     scene.want(200, 120, 32, 32, GREEN, "the picture as a texture")
 
 
+def wiped(scene):
+    """A fill that leaves out what a console never shows, as in Ogre Battle 64: nothing may stay there."""
+    cmd = scene.cmd
+
+    def fill(color, right, bottom):
+        cmd(0xF7000000, color)
+        cmd(0xF6000000 | right * 4 << 12 | bottom * 4)
+        cmd(0xE7000000)
+
+    cmd(0xE7000000)
+    cmd(0xE3000A01, 3 << 20)
+    fill(0xF801F801, 319, 239)                              # red everywhere
+    cmd(0xED000000, 319 * 4 << 12 | 239 * 4)
+    fill(0x00010001, 319, 239)                              # black, but for a column and a row
+    fill(0xF801F801, 99, 99)                                # and a red corner, which wipes nothing else
+    cmd(0xED000000, 1280 << 12 | 960)
+    scene.want(4, 0, 92, 96, RED, "a corner filled")
+    scene.want(104, 0, 216, 240, (0, 0, 0), "the rest")
+    scene.want(317, 0, 5, 240, (0, 0, 0), "the last column")    # which starts two pixels further in
+    scene.want(0, 237, 320, 5, (0, 0, 0), "the last row")
+
+
 def forced(scene):
     """A matrix used in place of the two multiplied, and back to those."""
     other = scene.matrix(48, 0)
@@ -500,6 +523,7 @@ SCENES = {
     "the screen as a texture": (screen, {}),
     "a hidden picture as wide as the screen": (hidden, {}),
     "a picture in the memory for depth": (deep, {}),
+    "a wipe but for the last column and row": (wiped, {}),
     "matrices multiplied by command": (multiplied, {"name": named(b"F3DEX.NoN   fifo 2.04H")}),
     "both sides hidden": (both_sides, {}),
     "a texture, wider and higher": (textured, {}),
