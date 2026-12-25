@@ -58,7 +58,8 @@ def browse(game, reading, seconds=300):
         while now()-t < .3 and at is None: at = now() if see() != was else None
         key(545, 0); took += [(at-t)*1000] if at else []; missed += not at
         if reader: reader.end(True); reader = None
-        time.sleep(.2); reading and (reader := Reader(folder(game)+'/'+names[i % len(names)])); time.sleep(.8); amps.append(power()[1])
+        one = folder(game)+'/'+names[i % len(names)]; cache('/storage/roms/'+one, False)     # as on a list not browsed yet
+        time.sleep(.2); reading and (reader := Reader(one)); time.sleep(.8); amps.append(power()[1])
     if reader: reader.end(True)
     took.sort(); note(kind='browse', reading=reading, game=folder(game), presses=i, missed=missed, ms=[round(took[len(took)//2], 2), round(took[len(took)*95//100], 2), round(took[-1], 2)] if took else None,
                       card_mb=round(card()-c, 1), current_ua=round(sum(amps)/max(1, len(amps))), status=power()[0], percent=power()[2])
