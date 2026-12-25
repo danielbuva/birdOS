@@ -29,6 +29,9 @@ n64_page=0
 # A picture copied into the N64's memory late leaves alone what the game has written there since: the cause of that
 # standstill. Off until C has played its recipe and every GLideN64 game (PARALLEL.md, "Late pictures").
 n64_late=0
+# The N64 translator's shorter ways: interrupts off and on, and conditional branches joined to their target.
+# Off until build 20 is signed and C has played with it (PARALLEL.md, "Shorter ways for the translator").
+n64_shorter=0
 # Pinned core source preparation. Production supplies its existing aarch64
 # vendor work tree; the audit supplies a disposable tree with the same paths.
 cores_vendor_inputs() {
@@ -188,6 +191,12 @@ cores_prepare_source() {
             recipe_patch "$recipe/parallel-rows.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-wrap.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-sky.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-mask.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-turn.patch" -p1 --fuzz=0
+            if (( n64_shorter )); then
+                recipe_patch "$recipe/parallel-interrupts.patch" -p1 --fuzz=0
+                recipe_patch "$recipe/parallel-joined.patch" -p1 --fuzz=0
+            fi
             rm -rf mupen64plus-video-angrylion mupen64plus-rsp-paraLLEl ;;
         mame2003_plus)
             recipe_patch "$recipe/mame-start.patch" -p1 --fuzz=0 ;;

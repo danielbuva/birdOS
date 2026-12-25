@@ -388,6 +388,36 @@ memory the game had changed. Without the patch each of them writes over somethin
 On C the presses that stood still three times out of three went on in four runs out of four, five times past the place, into the
 first level. **Owed on C:** every GLideN64 game through several changes of page.
 
+## Shorter ways for the translator
+
+Two patches to the translated code itself (`n64_shorter=0`, **off on main**):
+
+- [parallel-interrupts.patch](../../system/parallel-interrupts.patch): a game's system turns interrupts off and on around nearly
+  everything it does, and each time the translator went through the interpreter. In Battle for Naboo that was about 32 % of the
+  game's thread (samples on B). Now the control registers are read where they lie, and the usual write to Status takes a short way.
+- [parallel-joined.patch](../../system/parallel-joined.patch): a conditional branch to another block looked its target up every time,
+  because its reach is too short to be joined. Now it goes through a plain branch, which can be.
+
+Measured on B (December 25), six games from their start, 9,060 pictures, processor time of the game's thread a picture, one run each so far:
+
+| Game | Before | Interrupts | Both |
+| --- | --- | --- | --- |
+| Battle for Naboo | 24.99 ms | 18.31 ms | **18.05 ms** (28 % less) |
+| Rogue Squadron | 16.53 ms | 14.50 ms | **13.32 ms** (19 % less) |
+| Kirby 64 | 7.51 ms | 7.42 ms | 7.06 ms (6 % less) |
+| World Driver Championship | 19.93 ms | 19.87 ms | 19.06 ms (4 % less) |
+| Stunt Racer 64 | 10.28 ms | 10.23 ms | 10.01 ms (3 % less) |
+| Mario Tennis | 19.60 ms | 19.37 ms | 19.13 ms (2 % less) |
+
+Naboo runs at 41 instead of 33 pictures a second over the whole run. The first column is build 20's core with Factor 5's lists read by
+GLideN64. The last also had a larger table for returns, which alone brought nothing in any game and was dropped.
+
+The same: from two saved positions of Naboo and of Mario Tennis the memory stays the same to the byte for 930 pictures (18 sums, the
+interrupts patch, on B). From the start even the old core never plays the same twice, so that says nothing. Without a game,
+[check-n64-jumps.py](../../cloud/check-n64-jumps.py) runs two cartridges of our own that try interrupts, exceptions, the timer and
+every kind of branch, while code is rewritten and mapped to other places: whole memory the same, two planted faults found.
+**Owed on C** after build 20: the N64 list with the switch on.
+
 ## Leaving in the middle of a picture
 
 Until December 25 the core played one more picture when a game was left, from the time when it had a thread of its own to bring to
@@ -482,6 +512,8 @@ most of these. Each fault was then rebuilt in a cartridge of our own, repaired a
 | ISS 2000: boxes with parts missing | gln64 held a texture to its edge for a rectangle and never let go | [parallel-wrap](../../system/parallel-wrap.patch) | right |
 | Found on the way | gln64 mirrored what was laid out exactly twice | [parallel-twice](../../system/parallel-twice.patch) | |
 | Vigilante 8: trails and old pictures in the sky | A corner with W = 0 is lost in the handheld's driver, and its triangle with it | [parallel-sky](../../system/parallel-sky.patch) | owed |
+| Snowboard Kids 2: one colour in the round blend before a race | The hole, drawn into the memory for depth, came onto the screen | [parallel-mask](../../system/parallel-mask.patch) | owed |
+| GoldenEye: turned words on the tabs of the briefing page are faint boxes | gln64 swapped the steps of a turned rectangle | [parallel-turn](../../system/parallel-turn.patch) | owed |
 | Choro Q 64 2 with GLideN64: torn signs | GLideN64 took the frontend's row length for its own | [parallel-rows](../../system/parallel-rows.patch) | right |
 
 All but the last are scenes of [check-n64-commands.py](../../cloud/check-n64-commands.py), that is
@@ -489,8 +521,7 @@ All but the last are scenes of [check-n64-commands.py](../../cloud/check-n64-com
 
 Vigilante 8 stays on GLideN64's list: gln64 is faster there (91 against 82 %) but still draws noise under the title's sign,
 cause not found.
-Of 19 kept positions only Vigilante 8's have corners at W = 0. Snowboard Kids 2 shows one colour instead of the scene in the
-round blend before a race, for two seconds with gln64: open.
+Of 19 kept positions only Vigilante 8's have corners at W = 0. parallel-sky and parallel-mask come with the build after 20.
 
 What gln64 kept from an earlier shape was missed because each shape of check-n64-drawing.py came with everything set anew.
 Its group "carried on" now changes one to three things from shape to shape: 29 of 2880 wrong before parallel-wrap, 0 after.
