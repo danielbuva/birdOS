@@ -316,7 +316,9 @@ package.py join loader.bin DIRECTORY new-loader.bin
 `loader.bin` comes from `uboot-fast/jump/build.sh` with `fit-direct`. Its first
 stage and BL31 stay as they are, to the byte. U-Boot moves to sector 1024 of the
 card (384 in A's file `1c9d2aa6`). With the two cores' decoder the front ends at sector 417, so 384 is too near,
-and 1024 also leaves sector 512 free for the [second copy](../../tools/loader-model/README.md#writing-a-loader-file), should dani want it.
+and 1024 also leaves sector 512 free for the [second copy](../../tools/loader-model/README.md#writing-a-loader-file). `package.py copy`, the last step
+of a loader file, puts it there. [bird-uboot-flash.sh](../../firmware/bird-uboot-flash.sh) then writes in such an order that one of the two is whole at every moment, also
+coming from 1c9d2aa6 and back to it. In no loader on a card, tested with a cut in each write on a file.
 A normal start never reads U-Boot, so the place costs nothing. The file grows to about 945 KB, inside the writer's 1 MiB. Add `,bird-boot` to the `items` file next to the new loader, then run
 `fel-image.py` and `spl-read.py --linked` on it as for every loader.
 
