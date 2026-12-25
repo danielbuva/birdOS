@@ -43,17 +43,17 @@ index 00000000..2c886243
 +
 +} // namespace ds::sdl
 diff --git a/src/frontend/sdl/main.cpp b/src/frontend/sdl/main.cpp
-index b56d097e..b6b228ea 100644
+index b56d097e..d0aad1c6 100644
 --- a/src/frontend/sdl/main.cpp
 +++ b/src/frontend/sdl/main.cpp
-@@ -70,6 +70,7 @@ using ds::i18n::trf;
- #include "host_hold.h"
- #include "rom_ahead.h"
- #include "pacer.h"
+@@ -43,6 +43,7 @@
+ #include "audio.h"
+ #include "config.h"
+ #include "features.h"
 +#include "frame_end.h"
- #include "present_thread.h"
- #include "rt_budget.h"
- 
+ #include "core/io/dsi_nand_synth.h"
+ #include "display.h"
+ #include "input.h"
 @@ -3365,7 +3366,9 @@ sdl_ready:
    bool net_live = false;
    const bool panel_pacing = cfg.str("emu.pacing", "auto") == "panel";
