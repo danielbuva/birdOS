@@ -831,7 +831,7 @@ static void game_menu_open(struct kiosk *kiosk, bool guide) {
 	int panel;
 	pid_t pid;
 	if (!kiosk->game || kiosk->menu_pid || !kiosk->panel ||
-			!wlr_output_is_drm(kiosk->panel) || access(BIRD_PICK_SWITCH, F_OK) ||
+			!wlr_output_is_drm(kiosk->panel) ||
 			!(pid = game_pid(kiosk)))
 		return;
 	int fd = wlr_backend_get_drm_fd(kiosk->panel->backend);
