@@ -65,7 +65,7 @@ test "split, and the deeper sleep" { split("and the deeper sleep", .{ deep: true
 test "split, a wake that always hangs" { split("a wake that always hangs", .{ deep: true, wake_hangs: true }, false) }
 test "split, new first" { split("new first", .{ proven_first: false }, true) }
 test "split, new first, no power cut" { split("new first, no power cut", .{ proven_first: false, max_cuts: 0u8 }, true) }
-test "split, new first, tries OLD again" { split("new first, tries OLD again", .{ proven_first: false, back_again: true, words_lost: false }, false) }
+test "split, new first, tries OLD again" { split("new first, tries OLD again", .{ proven_first: false, back_again: true, words_lost: false, second_runs: false }, false) }
 test "split, new first, words lost" { split("new first, words lost", .{ proven_first: false, back_again: true }, true) }
 test "split, new first, switched before armed" { split("new first, switched before armed", .{ proven_first: false, back_again: true, arms_first: false, words_lost: false }, true) }
 test "split, new first, OLD does not put itself back" { split("new first, OLD does not put itself back", .{ proven_first: false, back_again: true, puts_back: false, words_lost: false, tears: false }, true) }
@@ -80,6 +80,8 @@ test "split, no word in the clock chip" { split("no word in the clock chip", .{ 
 test "split, no word in the clock chip, only U-Boot" { split("no word in the clock chip, only U-Boot", .{ dead_clock: true, not_for_uboot: true, tries_unwatched: false }, true) }
 test "split, a failed read at the count's 2" { split("a failed read at the count's 2", .{ not_for_uboot: true, reads_again: false }, true) }
 test "split, U-Boot for the second selector" { split("U-Boot for the second selector", .{ second_is_alone: false }, true) }
+test "split, the second selector names the build to come" { split("the second selector names the build to come", .{ second_runs: false }, true) }
+test "split, Linux stops the watchdog" { split("Linux stops the watchdog", .{ linux_watched: false }, true) }
 // The model is tested: each rule left out has to be missed.
 test "split, a torn selector" { split("a torn selector", .{ reads_second: false }, true) }
 test "split, START's head doesn't say it" { split("START's head doesn't say it", .{ not_for_uboot: true, head_says: false }, true) }

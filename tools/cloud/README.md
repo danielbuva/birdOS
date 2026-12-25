@@ -649,7 +649,9 @@ After a single save or delete the map of used blocks is written once more later,
 - **A full card:** deleted files count as free space at once, and the writer that needs them puts the names on the card first.
 - **A refused block:** the check has the card refuse the block of a deleted name once. The next save says so, the three after it go through, and those blocks stay used. The same when a `sync` or `syncfs` meets the refusal first: it or the next `fsync` says so (f09e3916 told nobody; found by the supervisor).
 - **A sync or power off** right after a delete takes one step more, first the names and then the map.
-- **With our own programs** (2026-12-25, one kernel with this patch and `exfat-folder-pages.patch`): this check, whose saves are written by `bird-save.h` itself, the code RetroArch and PPSSPP save with, and the [updater's](#update-writes) install, keep, add and delete an emulator pass, and an update that brings a look, about 90,000 cuts together. Not run: a whole SYSTEM on such a kernel, owed before the switch goes on.
+- **With our own programs** (2026-12-25, one kernel with this patch and `exfat-folder-pages.patch`): this check, whose saves are written by `bird-save.h` itself, the code RetroArch and PPSSPP save with, and the [updater's](#update-writes) install, keep, add and delete an emulator pass, and an update that brings a look, about 90,000 cuts together.
+  A copy of the whole trial build 8d04ab9c with the patched kernel also passed in the guest: all 94 modules, four starts with parts, one of them deleting
+  the PSP part, and five starts with a press right after the menu, one with a power cut and the earlier save still there.
 
 **A save must not hold up a game that loads.** The first version on `main` kept the partition's lock during its writes. With a card
 of 20 writes a second, a program that looked for files during 20 saves waited 2,028 ms together, against 1,036 without the patch.
