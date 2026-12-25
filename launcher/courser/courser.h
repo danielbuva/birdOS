@@ -584,8 +584,8 @@ static const struct cr_path cr_paths[MENU_TILES] = {
 };
 
 /* One straight piece of track, level, upright or at 45 degrees. */
-static void cr_segment(int x0, int y0, int x1, int y1, int wide, u32 stripe, u32 hue,
-                       u32 light, int *run) {
+static void cr_segment(int x0, int y0, int x1, int y1, int wide, u32 hue,
+                       const u32 (*pattern)[16], int *run) {
     int dx = x1 - x0, dy = y1 - y0;
     int ax = dx < 0 ? -dx : dx, ay = dy < 0 ? -dy : dy;
     int ux = dx > 0 ? 1 : dx < 0 ? -1 : 0, uy = dy > 0 ? 1 : dy < 0 ? -1 : 0;
@@ -606,16 +606,23 @@ static void cr_segment(int x0, int y0, int x1, int y1, int wide, u32 stripe, u32
             if (middle - reach > from) from = middle - reach;
             if (middle + reach < to) to = middle + reach;
         }
-        for (int x = from; x <= to; x++) {
-            int px = x - x0, py = y - y0;
-            int along = (px * ux + py * uy) * scale;
-            int across = (py * ux - px * uy) * scale;
+        if (from < 0) from = 0;
+        if (to >= cr_w) to = cr_w - 1;
+        int px = from - x0, py = y - y0;
+        int along = (px * ux + py * uy) * scale;
+        int across = (py * ux - px * uy) * scale;
+        int step_a = ux * scale, step_c = -uy * scale;
+        u32 *out = cr_to + y * cr_stride;
+        for (int x = from; x <= to; x++, along += step_a, across += step_c) {
             int off = across < 0 ? -across : across;
             int cover = half + 128 - off;
             if (along < -128 || along > length + 128 || cover <= 0) continue;
-            int a = *run + (along >> 8), c = (across + half) >> 8;
-            u32 tone = cr_stripe(stripe, hue, light, a < 0 ? 0 : a, c < 0 ? 0 : c, wide);
-            cr_dot(x, y, tone, cover >= 256 ? 256U : (u32)cover);
+            u32 tone = hue;
+            if (pattern) {
+                int a = *run + (along >> 8), c = (across + half) >> 8;
+                tone = pattern[c < 0 ? 0 : c][(a < 0 ? 0 : a) & 15];
+            }
+            out[x] = cover >= 256 ? tone : cr_mix(out[x], tone, (u32)cover);
         }
     }
     *run += length >> 8;
@@ -624,12 +631,22 @@ static void cr_segment(int x0, int y0, int x1, int y1, int wide, u32 stripe, u32
 static void cr_track(u32 slot, int wide, u32 stripe, u32 hue, u32 light) {
     const struct cr_path *path = &cr_paths[slot];
     int run = 0;
+    /* Each stripe repeats in at most sixteen pixels along the track.
+     * Build the small table for its actual width once, not per segment. */
+    u32 pattern[wide + 1][16];
+    const u32 (*colours)[16] = 0;
+    if (stripe != STRIPE_SOLID) {
+        for (int c = 0; c <= wide; c++)
+            for (int a = 0; a < 16; a++)
+                pattern[c][a] = cr_stripe(stripe, hue, light, a, c, wide);
+        colours = pattern;
+    }
     for (u32 i = 0U; i + 1U < path->points; i++) {
         /* The corner first, so the two pieces meet round. */
         if (i)
             cr_disc(path->at[i][0], path->at[i][1], wide * 2, 0, hue);
         cr_segment(path->at[i][0], path->at[i][1], path->at[i + 1U][0], path->at[i + 1U][1], wide,
-                   stripe, hue, light, &run);
+                   hue, colours, &run);
     }
 }
 
@@ -724,8 +741,8 @@ static void cr_locator(u32 root, u32 level) {
                     int n = ax < ay ? ax : ay;
                     x1 = x0 + (x1 > x0 ? n : -n), y1 = y0 + (y1 > y0 ? n : -n);
                 }
-                cr_segment(x0, y0, x1, y1, on ? 6 : 2, STRIPE_SOLID,
-                           on ? line->hue : cr_mix(line->hue, CWHITE, 110U), CWHITE, &run);
+                cr_segment(x0, y0, x1, y1, on ? 6 : 2,
+                           on ? line->hue : cr_mix(line->hue, CWHITE, 110U), 0, &run);
             }
             if (on) {
                 int x = ox + path->at[0][0] / 4, y = oy + path->at[0][1] / 4;
@@ -920,8 +937,8 @@ static void cr_track_band(u32 root, u32 level, u32 ends) {
     }
     if ((ends & 1U) && level) {
         int run = 0, from = 34 + 20 * (int)((level < 2U ? level : 2U) - 1U);
-        cr_segment(from, -4, from, 2, 14, STRIPE_SOLID, line->hue, CPAPER, &run);
-        cr_segment(from, 2, rail, 2 + rail - from, 14, STRIPE_SOLID, line->hue, CPAPER, &run);
+        cr_segment(from, -4, from, 2, 14, line->hue, 0, &run);
+        cr_segment(from, 2, rail, 2 + rail - from, 14, line->hue, 0, &run);
     }
     for (int y = (ends & 1U) ? (level ? 22 : CROW / 2) : 0;
          y < ((ends & 2U) ? CROW / 2 : CROW); y++)

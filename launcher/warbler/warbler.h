@@ -380,13 +380,15 @@ static __attribute__((noinline, minsize)) void wb_strip(void) {
 }
 
 static __attribute__((noinline, minsize)) void wb_copy(int top, int end) {
-    const u32 *from = wb_back + (u32)top * WB_W;
-    volatile u32 *to = (volatile u32 *)(fb + (u64)(u32)top * RG34XX_FB_STRIDE);
+    const xrgb_quad *from = (const xrgb_quad *)(wb_back + (u32)top * WB_W);
+    volatile xrgb_quad *to = (volatile xrgb_quad *)(fb + (u64)(u32)top * RG34XX_FB_STRIDE);
     u32 ignored = 0U;
     (void)sys_ioctl(fb_fd, WB_FBIO_WAIT_VSYNC, &ignored);
     BIRD_PROFILE_RECTANGLE(0, top, WB_W, end - top);
-    for (u32 n = (u32)(end - top) * WB_W / 2U; n; n--, from += 2, to += 2)
-        *(volatile u64 *)to = *(const u64 *)from;
+    for (u32 n = (u32)(end - top) * WB_W / 4U; n; n -= 2U, from += 2, to += 2) {
+        to[0] = from[0];
+        to[1] = from[1];
+    }
     framebuffer_barrier();
 }
 
@@ -401,7 +403,11 @@ static __attribute__((noinline, minsize)) void wb_compose(void) {
     wb_read_state();
     wb_read_title();
     wb_read_place();
-    for (u32 i = 0U; i < WB_W * WB_H; i++) wb_back[i] = 0U;
+    xrgb_quad *clear = (xrgb_quad *)wb_back;
+    for (u32 i = 0U; i < WB_W * WB_H / 4U; i += 2U) {
+        clear[i] = 0U;
+        clear[i + 1U] = 0U;
+    }
     wb_main(wb_back, &wb_skin, &wb_state);
     fb = (volatile u8 *)wb_back;
     wb_strip();
