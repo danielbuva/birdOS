@@ -92,6 +92,7 @@ both() {
 }
 
 # Which commit an output in the volume comes from. Nothing says so while a step runs or after it failed.
+# Only the first volume of the pair keeps it, so an exchanged -armhf volume gives no warning.
 built() {
     docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/work" "$image" \
         bash -ec 'mkdir -p /work/built; rm -f "/work/built/$1"; if [[ -n $2 ]]; then echo "$2" >"/work/built/$1"; fi' built "$1" "${2:-}"
