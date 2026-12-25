@@ -122,13 +122,11 @@ static const struct { const char *where, *options; } overlays[] = {
     { "/tmp/shaders", "lowerdir=/usr/share/common-shaders:/usr/share/glsl-shaders:/usr/share/slang-shaders,upperdir=/storage/shaders,workdir=/storage/.tmp/shaders-workdir" },
 };
 
-/* A build split into parts (BIRD_ALPHA_PARTS=1) mounts emulators at start. A whole
- * build has none: it runs neither program, and the reads ahead wait for neither. */
+/* A build split into parts (BIRD_ALPHA_PARTS=1) mounts the last game's emulator
+ * before that game is read ahead. A whole build has nothing to wait for. */
 #ifdef BIRD_PARTS
-#define READAHEAD_AFTER "rocknix-autostart bird-retroarch"
-#define LAST_GAME_AFTER "bird-parts"
+#define LAST_GAME_AFTER "bird-readahead bird-parts"
 #else
-#define READAHEAD_AFTER "rocknix-autostart"
 #define LAST_GAME_AFTER "bird-readahead"
 #endif
 
@@ -211,10 +209,11 @@ static const struct service services[] = {
       .binds = ARGV("/dev/null /dev/console"),
       .argv = ARGV("/usr/bin/bird-ready", "start") },
 #ifdef BIRD_PARTS
-    /* RetroArch's program, in a build split into parts, for the read-ahead
-     * below. A game mounts it itself if this has not. */
-    { .name = "bird-retroarch", .kind = ONESHOT, .after = "rocknix-autostart", .ignore_failure = true,
-      .wait_ms = 2000, .argv = ARGV("/usr/bin/bird-ready", "retroarch") },
+    /* The emulator of the game played last, where the build keeps them in parts.
+     * Beside the read ahead, at normal priority: a launch may wait for the same
+     * mount. */
+    { .name = "bird-parts", .kind = ONESHOT, .after = "rocknix-autostart", .ignore_failure = true,
+      .wait_ms = 4000, .argv = ARGV("/usr/bin/bird-scope", "parts") },
 #endif
     /* A game chosen before the shell (essway) is there (bird-first.h). Off until
      * it is measured on a unit: only a card with this file starts it. It stands
@@ -228,14 +227,8 @@ static const struct service services[] = {
      * memory first (docs/SD_CARD.md). The other devices can wait a second.
      * It reads block by block, so other card reads hardly wait for it. It takes
      * a second. If a read hangs, the drivers below are loaded without it. */
-    { .name = "bird-readahead", .kind = ONESHOT, .after = READAHEAD_AFTER, .nice = 19, .idle_io = true,
+    { .name = "bird-readahead", .kind = ONESHOT, .after = "rocknix-autostart", .nice = 19, .idle_io = true,
       .ignore_failure = true, .wait_ms = 4000, .argv = ARGV("/usr/bin/bird-ready", "unpack") },
-#ifdef BIRD_PARTS
-    /* The emulators of the systems with games, where the build keeps them in
-     * parts. At normal priority: a launch may wait for the same mount. */
-    { .name = "bird-parts", .kind = ONESHOT, .after = "bird-readahead", .ignore_failure = true,
-      .wait_ms = 4000, .argv = ARGV("/usr/bin/bird-scope", "parts") },
-#endif
     /* Then what most people start again: the game played last, and its core.
      * The second card waits for it, but not for a read that hangs. */
     { .name = "bird-last-game", .kind = ONESHOT, .after = LAST_GAME_AFTER, .nice = 19, .idle_io = true,
