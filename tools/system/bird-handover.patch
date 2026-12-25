@@ -139,10 +139,12 @@
           bird_save_failed();
 --- a/tasks/task_screenshot.c
 +++ b/tasks/task_screenshot.c
-@@ -823,9 +823,93 @@
+@@ -823,9 +823,99 @@
     return state;
  }
  
++#include "bird-picture.h"
++
 +static unsigned bird_pixel_size(unsigned format, bool bgr24)
 +{
 +   return bgr24 ? 3 : format == RETRO_PIXEL_FORMAT_XRGB8888 ? 4 : 2;
@@ -220,6 +222,10 @@
 +      snprintf(destination, sizeof(destination), "/proc/self/fd/%d", out->fd);
 +      ok = bird_save_end(out, screenshot_encode(state, destination), NULL);
 +   }
++   /* The state and its thumbnail are on the card: the same pixels, plain. */
++   if (ok)
++      bird_picture_write(path, image->format, image->bgr24, image->width, image->height,
++            image->out_width, image->out_height, pixels);
 +   free(state);
 +   return ok;
 +}

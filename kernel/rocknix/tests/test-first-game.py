@@ -103,7 +103,7 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
 
     def scene(name, action="10\n", kind=1, frame="", apps=None, claim=None, pid=None, program=menu,
               menu_s=0.2, game_ms=0, status=0, shells=0, binary=None, there=None, switch=None,
-              game="/storage/roms/GB/a.gb"):
+              game="/storage/roms/GB/a.gb", black=None):
         run = tmp / name
         (run / "state").mkdir(parents=True)
         binary = binary or build(run)
@@ -113,6 +113,8 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
             (run / "switch-next").write_text(switch)
         if frame is not None:
             (run / "bird-first-frame-ready").write_text(frame)
+        if black is not None:
+            (run / "bird-black-ready").write_text(black)
         if apps is not None:
             (run / "apps").write_text(apps)
         if claim is not None:
@@ -165,6 +167,8 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
             "state/player", "player", "netplay", "state/link-resume", "state/link-bt-was-off", "psp", "battery-empty")),
         lambda: left("port", kind=3), lambda: left("settings", action="15\n"), lambda: left("torn", action="10"),
         lambda: left("crashed", action=None), lambda: left("no-frame", frame=None),
+        # A start straight into a game never drew a menu.
+        lambda: taken("black", frame=None, black=""),
         lambda: left("theme", frame="carousel\n"), lambda: left("journal", apps="use\tplaytime\tplay-log\n"),
         lambda: left("sync", apps="use\tsync\tafter-game\tx\n"), lambda: left("large", apps="x" * 70000),
         lambda: left("claimed", claim=""), lambda: left("claimed-by-other", claim="1 2 3.00\n"),

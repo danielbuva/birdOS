@@ -95,7 +95,8 @@ wait_for() {
 	n=$(($1 * 10)); shift
 	until "$@"; do n=$((n - 1)); [ $n -gt 0 ] || return 1; $B usleep 100000; done
 }
-recent() { for key in BACK BACK RISE RISE RISE PLAY; do press $key; $B sleep 1; done; }
+# Four times back: early presses may have opened two levels, and the main page goes to its first row only on one more.
+recent() { for key in BACK BACK BACK BACK RISE RISE RISE PLAY; do press $key; $B sleep 1; done; }
 has() { $B grep -q "$1" "$2" 2>/dev/null; }
 menu() { ! playing && $B pidof bird-launcher >/dev/null && [ -e /run/bird/bird-first-frame-ready ]; }
 playing() { $B pidof retroarch game >/dev/null; }

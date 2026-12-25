@@ -659,6 +659,9 @@ def parse_boot(log, application_contract=None, profile_contract=None):
                         r"^input /dev/input/event[0-9]+ name=.+ map=\S+ ready_boot_ms=([0-9]+)$"),
         "first_frame_visible": (r"^first_frame_visible\b",
                                 r"^first_frame_visible boot_ms=([0-9]+) input_ready=1(?: |$)"),
+        # A start straight into a game draws no menu: not the same as usable.
+        "black_frame_visible": (r"^black_frame_visible\b",
+                                r"^black_frame_visible boot_ms=([0-9]+) input_ready=1(?: |$)"),
         "storage_ready": (r"^storage_ready\b", r"^storage_ready boot_ms=([0-9]+)(?: |$)"),
     }
     values = {}
@@ -672,8 +675,11 @@ def parse_boot(log, application_contract=None, profile_contract=None):
     visible = values.pop("first_frame_visible", None)
     if visible is not None and "input_ready" in values:
         values["usable"] = max(visible, values["input_ready"])
+    black = values.pop("black_frame_visible", None)
     missing = [name for name in BOOT_METRICS if name not in values]
     metrics = {name: values[name] for name in BOOT_METRICS if name in values}
+    if black is not None:
+        metrics["black_usable"] = black
     # 999-export reads /proc/uptime (centiseconds) just before publishing.
     # Early samples can precede this independent, later readiness boundary.
     contract = re.fullmatch(
