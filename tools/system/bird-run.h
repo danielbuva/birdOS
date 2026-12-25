@@ -1135,9 +1135,11 @@ static bool left_behind(int events)
 static void child(struct game *g, int gate)
 {
     const size_t fixed = sizeof(profile) / sizeof(*profile);
-    const char *env[sizeof(profile) / sizeof(*profile) + 11] = {0};
-    char id[33], program[64], extra[7][4200], song[4200];
+    const char *env[sizeof(profile) / sizeof(*profile) + 15] = {0};
+    char id[33], program[64], extra[7][4200], song[4200], vulkan[VULKAN_ENV][256];
     size_t used = 0;
+    /* While the compositor starts */
+    int vulkans = g->app == PORT ? package_vulkan(vulkan) : 0;
     for (ssize_t n; used < sizeof(id); used += n)
         if ((n = read(gate, id + used, sizeof(id) - used)) <= 0)
             _exit(125);
@@ -1169,6 +1171,8 @@ static void child(struct game *g, int gate)
         /* Ports bring engines that the workaround file may name. */
         *more++ = "PYTHONPYCACHEPREFIX=" PORT_CACHE;
         *more++ = "PYTHONDONTWRITEBYTECODE=1";
+        for (int i = 0; i < vulkans; i++)
+            *more++ = vulkan[i];
     } else if (g->app == READER) {
         *more++ = "KO_HOME=/storage/.config/koreader";
         *more++ = "KO_MULTIUSER=1";
