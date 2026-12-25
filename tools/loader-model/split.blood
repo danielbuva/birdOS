@@ -101,6 +101,7 @@ pub const SLEEPS: u8 = 8u8
 pub const RAM_LOST: u8 = 9u8
 pub const CARD_CHANGED: u8 = 10u8
 pub const READS_BADLY: u8 = 11u8
+pub const ENDS: u8 = 13u8      // switched off or restarted in order before Linux said that it runs: bird-init clears the count
 pub const TEARS_BACK: u8 = 12u8 // the same, while a person goes back
 
 @derive(Eq, Ord, Hash, Copy)
@@ -618,7 +619,7 @@ impl verify.Named<Y> for Split {
         }
         let what = match (a.does) {
             0u8 => "goes on", 1u8 => "HANGS ONCE", 2u8 => "POWER CUT", 3u8 => "POWER CUT, WORDS LOST", 4u8 => "POWER CUT IN THE SELECTOR", 5u8 => "update step ${s.todo}",
-            6u8 => "keep", 7u8 => "go back", 8u8 => "sleep", 9u8 => "RAM is lost", 10u8 => "CARD CHANGED ELSEWHERE", 12u8 => "go back, POWER CUT IN THE SELECTOR", _ => "READ FAILS ONCE",
+            6u8 => "keep", 7u8 => "go back", 8u8 => "sleep", 9u8 => "RAM is lost", 10u8 => "CARD CHANGED ELSEWHERE", 12u8 => "go back, POWER CUT IN THE SELECTOR", 13u8 => "switched off in order", _ => "READ FAILS ONCE",
         }
         "old=${s.old} new=${s.new} | conf=${build_name(s.main)} second=${build_name(s.second)} count=${s.count} trial=${s.trial} begun=${s.begun} reading=${s.reading} | ${place}: ${what}"
     }
@@ -654,6 +655,7 @@ impl verify.Model<X, Y> for Split {
         if s.cuts < m.max_cuts && s.at != X_RUNS && s.at != X_SLEEPS && s.at != X_STOPS && s.at != X_BLINKS && s.at != X_DARK {
             out.push(Y { does: CUT, from: s })
             if m.words_lost { out.push(Y { does: CUT_LOST, from: s }) }
+            if s.at == X_LINUX || s.at == X_SAYS { out.push(Y { does: ENDS, from: s }) }
         }
         if s.cuts < m.max_cuts && s.at == X_RUNS && s.todo > 0u8 && m.words_lost { out.push(Y { does: CUT_LOST, from: s }) }
         if m.tears && s.cuts < m.max_cuts && writes_main(m, s) { out.push(Y { does: TEARS, from: s }) }
@@ -685,6 +687,13 @@ impl verify.Model<X, Y> for Split {
         let t = s
         if a.does == GOES { return .Some(goes_on(m, s)) }
         if a.does == CUT { return .Some(powered_off(s, false)) }
+        if a.does == ENDS {
+            t = powered_off(s, false)
+            t.count = 0u8
+            t.reading = 0u8
+            t.spared = false // its Linux worked well enough for that
+            return .Some(t)
+        }
         if a.does == CUT_LOST { return .Some(powered_off(s, true)) }
         if a.does == TEARS {
             // Whoever writes extlinux.conf has written the second selector before it.

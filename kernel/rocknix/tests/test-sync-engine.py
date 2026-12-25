@@ -359,6 +359,33 @@ class Choices(Base):
         self.assertEqual(self.path(card, CLOCKED).read_bytes(), save(150))
 
 
+class Cut_Answer(unittest.TestCase):
+    """A line that drops after the headers must not pass for a short answer."""
+
+    def test_a_part_is_never_the_whole(self):
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Length", "8192")
+                self.end_headers()
+                self.wfile.write(b"x" * 100)
+                self.close_connection = True
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        link = web.Http(f"http://127.0.0.1:{server.server_port}")
+        self.addCleanup(link.close)
+        with self.assertRaises(web.Offline):
+            link.ask("GET", "/save")
+
+
 class Rules(unittest.TestCase):
     def test_every_case(self):
         a, b, c = "a", "b", "c"

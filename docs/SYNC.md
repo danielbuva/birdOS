@@ -212,6 +212,8 @@ A store has `identity`, `attach`, `refresh`, `describe`, `get`, `get_clock`, `ha
 and ending the child is as safe as a power cut. Each package carries its own copy of these files.
 
 Several emulators ran against a real RomM 5.5.2 too, on a PC with made-up saves (2026-12-24).
+A line cut while sending and while fetching a save, and during a game download, lost nothing against the same
+server (2026-12-25): the next run finished the job. It found that a cut answer could pass for a whole, shorter one; fixed.
 
 Tests: `./run-host-tests.sh sync`. One recipe, [build.sh](../tools/apps/sync/build.sh), makes every package.
 

@@ -94,6 +94,7 @@ Even so **it can't hold when the words are lost** (an empty or pulled battery): 
 | Locked part: all rows | `split`. [steps.py](steps.py) runs this `lock.c`: 0 of 11.9 million runs differ |
 | BL31 found no power chip | Read only: one restart. The next start has a count and goes on without asking for the chip |
 | `START`: gives up, restarts, hangs, its Linux hangs | `split`. The second core is in `cores` |
+| Switched off in order before Linux has said that it runs (`bird-init` clears the count, since 539b21993) | `split`, at any start, also in a try and with the spare. The trial's word stays, so a try that was switched off counts as failed |
 | U-Boot at the count 0, 1 and 2 | `split`. From 2 on it isn't watched, so what hangs there stays dark until a person switches off and on |
 | The opening for the deeper sleep | `split`, with a wake program that isn't written. One difference: a bad program goes on into an ordinary start here, and restarts first in the model |
 
