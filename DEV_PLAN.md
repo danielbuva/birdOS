@@ -191,7 +191,7 @@ latest build, then boot latency again.
 | --- | --- |
 | A | [Build 20](docs/SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i1bb4ab6) (`1bb4ab6a`) since 25 December, with 18 (`52d1f6ba`) beside it as the way back until dani says keep, 20 themes and 9 apps. The loader with [bird-boot](kernel/bird-boot/README.md) (`1c9d2aa6`), on trial |
 | C | Build 20 since 25 December, with 17 (`9d5b19a8`) beside it as the way back until dani says keep, 20 themes and 12 apps. Loader `fe50103b` |
-| B | Build 20 since 25 December, with 18 beside it as the way back until dani says keep, 19 themes and 12 apps. Loader `fe50103b`. PaperPlane was wiped, its [measurements](docs/PAPERPLANE_BOOT.md) stay the baseline |
+| B | Build 20 since 25 December, with 18 beside it as the way back until dani says keep, 19 themes and 8 apps. Loader `fe50103b`. PaperPlane was wiped, its [measurements](docs/PAPERPLANE_BOOT.md) stay the baseline |
 | Build 18 (`52d1f6ba`) | The way back on A and B. Applications ready 470 ms, menu 131, storage 343, Linux time (measured, one ordinary start, n=1). From memory before, ten starts each: 490 against 620 with build 17. Its [power-cut check](docs/SOURCE_SYSTEM_HANDOFF.md) passed except Keep: remove 17 only over USB with `main`'s `bird-update.py accept`, once dani says keep. Keep with that updater passes at every cut; repair fails at one, on its own log only |
 | Build 20 (`1bb4ab6a`) | On A, B and C, a development build. Menu 93 ms, applications ready 360 to 390 ms, Linux time ([measured](docs/BASELINE.md)) |
 

@@ -33,9 +33,15 @@ each handheld's own menu. A development build for these three only, never for ot
 | B | Metroid Fusion, Mario Kart 64, Mario Kart DS |
 | C | Crazy Taxi from its saved position, Mario Kart DS, Banjo-Kazooie, the port 6 Feet Under, Kerf, LittleGPTracker, SunVox |
 
-**Themes and apps**, signed with the test key: 20 themes and 9 apps on A, 19 and 12 on B, 20 and 12 on C. 20 has room for 32 packages
+**Themes and apps**, signed with the test key: 20 themes and 9 apps on A, 19 and 8 on B, 20 and 12 on C. 20 has room for 32 packages
 and 32 rows. They don't change the start's times by more than the spread, and none runs at the menu after a start. The other themes and apps
 were not opened on B and C. **These theme packages must not be published:** they carry a private list. The ones for a release are built anew.
+
+**The four sync apps are on no unit.** Backup, Cloud, RomM and Syncthing are started after every game, also when none is set up. On B that made
+the way back from Metroid Fusion to the menu about 7 ms longer: median 130 ms with them against 123 without (measured, 44 returns each, 12 blocks
+with a restart before each; block medians 122 to 136 against 121 to 129). They came off B again. The first
+return after a restart is the same with and without them (135 ms, n=6 each); only later ones are slower, and the time is already lost when the
+game's own process ends. So something left over from their run before is likelier than their start itself. What it is has not been looked for.
 
 B's clock had never been set and said January 1970. It was set from the Mac and kept its time over a restart.
 
