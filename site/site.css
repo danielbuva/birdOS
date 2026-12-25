@@ -203,6 +203,8 @@ summary::-webkit-details-marker { display: none; }
 #poster { width: 100%; max-width: 20rem; height: auto; margin: 0 auto; border-radius: 1.75rem; display: block; }
 .name input { width: 100%; max-width: 20rem; text-align: center; }
 progress { width: 100%; accent-color: var(--act); }
+.included { display: flex; flex-wrap: wrap; gap: .4rem; justify-content: center; margin: 1.25rem 0 0; padding: 0; list-style: none; }
+.included li { padding: .3rem .7rem; border-radius: 1rem; background: var(--act); color: var(--on-act); font-size: .8125rem; font-weight: 600; line-height: 1.35; }
 .quiet-fold > summary { display: inline-block; padding: .75rem; text-decoration: underline; text-underline-offset: .2em; }
 #what .in { text-align: left; }
 dl { display: grid; grid-template-columns: auto 1fr; gap: .75rem 1.25rem; margin: 0 0 1.5rem; }

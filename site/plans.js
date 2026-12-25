@@ -75,6 +75,7 @@ var birdPlans = (function () {
     Object.keys(offer.shared).forEach(function (p) {
       packs[p] = { download_bytes: offer.shared[p], bytes: offer.shared[p] };
     });
+    var split = [].concat.apply([], choices.map(function (c) { return c.covers; }));
     // The small emulators are on every card: shown, and never a choice.
     return Object.assign({}, catalog, {
       groups: [{ id: "choices", name: "Optional parts", note: "Left out, these make the card smaller." }],
