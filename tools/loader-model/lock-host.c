@@ -100,6 +100,10 @@ static u32 crc32(u64 at, u64 end)
 	return ~crc;
 }
 
+#ifndef AT
+#define AT(where)	((void)0)	/* lock-crash.c ends a start here */
+#endif
+
 #define TWO_PARTS
 #include LOCK_C
 
@@ -118,13 +122,14 @@ static const char *said(int n)
 	return text[n];
 }
 
-void card_open(void) { }
+void card_open(void) { AT(OPENS); }
 void card_slowly(bool slowly) { }
 u64 card_opened(void) { return 0; }
 void files_give(struct start_told *to) { }
 
 int files_open(void)
 {
+	AT(FOLDERS);
 	return read_fails && place == 0 ? BROKEN : OK;
 }
 
@@ -134,6 +139,7 @@ int file_find(const char *path, struct file *file)
 	static const char *const files[] = { SELECTOR, SECOND, SPARE, "/old/START", "/new/START", "/kept/START" };
 	int n;
 
+	AT(strstr(path, "/kept/") || !strcmp(path, SPARE) ? FINDS_SPARE : FINDS);
 	/* The spare: what came before took some of the 16 s. */
 	if (!strcmp(path, SPARE))
 		spare_late = late;
@@ -170,6 +176,7 @@ int file_read(const struct file *file, u64 to, arrived_fn *arrived)
 	int n = file->extents;
 	u64 at = n == 3 ? (u64)start_old : n == 4 ? (u64)start_new : (u64)start_kept;
 
+	AT(n == 2 || n == 5 ? READS_SPARE : READS);
 	late = true;		/* some of the watchdog's 16 s are gone */
 	if (read_fails && (place == (n < 3 ? 2 : 3) || place == 4 && n > 2 && n < 5 || place == 5 && n < 2))
 		return BROKEN;
@@ -202,6 +209,7 @@ int file_read(const struct file *file, u64 to, arrived_fn *arrived)
 
 int card_read_slowly(u32 sector, u64 to, u32 sectors)
 {
+	AT(READS_UBOOT);
 	return uboot_fails ? BROKEN : OK;	/* U-Boot is zeros here, and so is the memory */
 }
 

@@ -248,6 +248,9 @@ def two_parts(start, damaged, lz4, update):
         ('looking for a file never ends', {}, {'wrong': ('file_find', endless)}, theirs, 3),
         ('looking for a file goes wrong after two', {}, {'wrong': ('file_find', 0), 'unfinished': 2}, theirs, 2),
         ('looking for a file goes wrong on a trial', update, {'wrong': ('file_find', 0), 'trial': ARMED, 'after': FAILED}, theirs, 4),
+        ('looking for the spare goes wrong', {'START': None, **spared}, {'wrong': ('spare', 0)}, theirs, 3),
+        # Not even U-Boot can be read: the light, and all tries again for the next switch-on.
+        ('opening the card goes wrong', {}, {'wrong': ('card_open', 0), 'stops': True}, None, 6),
         ('no selector but the second, after three', {'selector': None, 'second': SELECTOR.encode()}, {'unfinished': 3, 'stops': True}, None, 0),
     )
 
@@ -364,6 +367,11 @@ def main():
             sys.exit('FAIL not the bird-boot or the U-Boot of that file')
         symbols = {name: int(at, 16) for at, _, name in (line.split() for line in run(
             'aarch64-linux-gnu-nm', '--defined-only', work / 'build/bird-boot.elf', stdout=subprocess.PIPE, text=True).stdout.splitlines())}
+        if TWO:    # where boot() begins with the spare: the first call of card_slowly() behind the one of step_spare()
+            word = lambda at: struct.unpack_from('<I', loader, at - 0x4a000000)[0]
+            calls = lambda at, name: word(at) == 0x94000000 | (symbols[name] - at) // 4 & 0x3ffffff
+            at = next(at for at in range(symbols['boot'], symbols['step_begin'], 4) if calls(at, 'step_spare'))
+            symbols['spare'] = next(at for at in range(at, symbols['step_begin'], 4) if calls(at, 'card_slowly'))
         def build_stage(name, *more):
             run(cc, '-O2', '-ffreestanding', '-nostdlib', '-static', '-mgeneral-regs-only', '-fno-stack-protector', *more,
                 '-Wl,-e,begin', f'-Wl,-Ttext={STAGE:#x}', '-Wl,--build-id=none', BOOT / 'check/first-stage.c', '-o', work / name)
