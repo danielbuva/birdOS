@@ -314,7 +314,9 @@ the build on the Mac, bird-boot by GCC 13.3 from the commit that added this sect
   had closed, so the decoders heard of the last bytes 3 to 5 ms late (E).
 
 Passed: 42 register replays, 126 card faults, 47 set-ups and 75 sessions of the linked first stage; complete emulated starts of build 18 and of a kernel in halves with
-the whole file on the card; all 37 cases of [check-bird-boot.py](../../tools/cloud/check-bird-boot.py); a second reader's own 1,500 replayed reads. **On A from memory,**
+the whole file on the card; all 37 cases of [check-bird-boot.py](../../tools/cloud/check-bird-boot.py); a second reader's own 1,500 replayed reads. **The signed build 20**
+with its real SYSTEM, through exactly this file and through `1c9d2aa6`: two complete emulated starts each, up to ready applications
+([check](../../tools/cloud/README.md#a-build-through-one-loader-file)). The Mac built the file again to the same bytes. **On A from memory,**
 exactly this bird-boot: ten clean starts of ten with build 18, menu 130, storage 356.5, applications 490 ms.
 200 rounds of its stress form: 0 wrong in the caches, 0 wrong in RAM, the second half ready 4.9 to 5.2 ms after the last byte instead of 8.2 to 8.5. The menu stays the
 same (347.7 against 348.0, eight each), because the archive read hides the wait; the 3 ms count only with `late_archive`. What is left is the second half's last turn, which the card sends last.
