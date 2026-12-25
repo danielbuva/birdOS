@@ -95,7 +95,7 @@ stages() { build "$1" $tune -DDSPERATE_HEADLESS=ON -DDSPERATE_SDL=OFF || { tail 
 stages stages
 finish stages headless/dsperate-headless
 
-for change in short-memory calls-and-constants headless-layout geometry-thread sound-blocks background-rows polygon-lines press-to-picture panel-pace line-layers frame-end crossed-edges spans span-setup geometry-late io-short sound-runs; do git -C "$src" apply "$recipe/$change.patch"; done
+for change in short-memory calls-and-constants headless-layout geometry-thread sound-blocks background-rows polygon-lines press-to-picture panel-pace line-layers frame-end crossed-edges spans span-setup geometry-late io-short sound-runs start-fast status-early; do git -C "$src" apply "$recipe/$change.patch"; done
 build fast $tune || { tail -30 "$work/fast.log" >&2; exit 1; }
 finish fast
 stages fast-stages

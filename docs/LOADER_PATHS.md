@@ -1,10 +1,10 @@
 # The candidate loader, path by path
 
-File `677cf337`, 943,616 bytes, in two parts, on no unit. Mapped on 2026-12-25 from the exact bytes: first stage, BL31, bird-boot's locked part, and the U-Boot behind it as far as the locked part reaches it.
-**One more file follows:** the map found [a gap](#what-the-map-found) in the locked part. Its repair (76b4c0971) changes only that part, and the counts are taken again from the file that has it.
+File `da698e313fec`, 943,616 bytes, in two parts, on no unit. Mapped on 2026-12-25 from the exact bytes: first stage, BL31, bird-boot's locked part, and the U-Boot behind it as far as the locked part reaches it.
+It follows `677cf337`, whose map found [a gap](#what-the-map-found) in the locked part. Only that part and the checksums over it differ, so the first stage's and BL31's counts, taken from `677cf337`, hold for both.
 Counts are instructions run in an emulator (G) or bytes of code. No time here is measured on a handheld.
 
-How: 375 replays of the linked first stage (register, card, session, second copy and read faults), the checks that compare BL31 with the mapped one, and 97 complete emulated starts
+How: 375 replays of the linked first stage (register, card, session, second copy and read faults), the checks that compare BL31 with the mapped one, and 105 complete emulated starts
 with a counter on every instruction of the locked part ([check-bird-boot.py](../tools/cloud/check-bird-boot.py) with `LOADER` set to the file). All pass.
 
 ## What runs
@@ -13,7 +13,7 @@ with a counter on every instruction of the locked part ([check-bird-boot.py](../
 | --- | ---: | ---: | ---: | ---: | --- |
 | First stage | 26,440 bytes | 18,268 | 21,420 | 25,448 | 36,348 bytes, 75,712 instructions |
 | BL31 | 357 functions and the hook's 288 bytes | 191 | 238, with 14 at restart and 33 at power off. The hook only in [its own check](../kernel/uboot-fast/check/bl31_program.py) | 177,254 | The same without the hook |
-| Locked part of bird-boot | 10,016 bytes | 6,392 | 8,928 | 4.2 million, 3.9 million of them wait for the card, 122,000 write the cache back, 95,000 check `START` | One part, 96,936 bytes |
+| Locked part of bird-boot | 10,248 bytes | 6,400 | 9,184 | 3.5 to 4.8 million, all but 0.3 million of them wait for the card, 122,000 write the cache back, 95,000 check `START` | One part, 96,936 bytes |
 | `START`, the build's own file | 120,264 bytes | Not mapped again: bird-boot of `43ded73e` was, and most of its source is the same | | Most of it unpacks Linux | - |
 
 - **First stage:** the 50,000 instructions that looked up names are gone (F3), and so is the text for the serial pads (F4). Most of what is left is memory set-up and waiting.
@@ -103,6 +103,6 @@ It may come back to the locked part or restart. The [agreement](LOADER_LOCK.md#t
 
 ## Open
 
-- The counts again from the file with 76b4c0971. [The model](../tools/loader-model/README.md) has the three crashes in it and agrees: at most 12 starts without a person.
-- The emulated screen said twice, in some 300 starts, that U-Boot's first command came 2 ms too early after its reset. U-Boot waits by the clock and reads right, and 81 repeats with the emulator's clock written down beside it were all clean.
-  So the cause isn't known. Each time it was U-Boot's part, which is on every unit today.
+- [The model](../tools/loader-model/README.md) has the three crashes of the locked part in it and agrees: at most 12 starts without a person.
+- The emulated screen said twice, in some 400 starts, that U-Boot's first command came 2 ms too early after its reset. U-Boot waits by the clock and reads right, and 81 repeats with the emulator's clock written down beside it were all clean.
+  So the cause isn't known, and nobody looks for it now. Each time it was U-Boot's part, which is on every unit today.

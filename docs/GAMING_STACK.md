@@ -540,121 +540,27 @@ its rhythm. Total CPU is not what limits them. The causes and fixes are below.
 
 ## Why Soulcalibur and F-Zero X show few pictures
 
-B, 1416 MHz, balanced, 2026-12-22, against build 12. **The N64 fix is on `main`
-since 2026-12-23**, for the build after 13. [It passed on A](#the-n64-fix-on-a), run
-from memory. The Dreamcast fix is on `main` since the same day, [with a second one for its sound](#soulcaliburs-sound).
+B, 1416 MHz, balanced, 2026-12-22, with the old Nintendo 64 core, Mupen64Plus-Next. Builds up to 19 have it. In 20
+[ParaLLEl N64](../tools/a53/gaming-trial/PARALLEL.md) took its place, with every game's numbers. What stays from this
+work is in the graphics driver and in RetroArch, and every core has it:
 
-| Speed, from sound samples | Build 12 | With the fixes | Runs |
-| --- | ---: | ---: | --- |
-| Super Mario 64 | 50% | **100%** | 3 / 2 |
-| Mario Kart 64 | not measured, 90% without the repeat fix | **99%** | 1 |
-| F-Zero X | 26% | **56 to 57%** | 3 / 4 |
-| Soulcalibur | 100%, 38.2 to 39.1 pictures a second | 100%, **57.5 to 57.6 pictures** | 3 / 3, speed 1 / 1 |
-| Crazy Taxi | 100%, 34.2 pictures | 98.6%, 40.9 pictures. On A 100%, 35.8 | 1 / 1, 2 |
+- **[mesa-readpixels.patch](../tools/system/mesa-readpixels.patch): a picture is read back by the graphics chip.** The CPU
+  read it through uncached memory, 15 ms a picture in F-Zero X, now 0.4. Three traps in Mesa 24.0.9, each silent. A texel
+  buffer holds 65,536 pixels on Panfrost and 320 x 224 has 71,680, so Mesa fell back to the CPU (read in bands of rows).
+  Panfrost gave the shader the whole buffer's size in a 16-bit field, which wrapped (use the bound range). Mesa's shader
+  never named the type it stores, so the Mali compiler took 16-bit floats and wrote green pixels (name it). It runs only
+  for 8-bit RGBA into a buffer. 2,250 pictures read back in three games equalled the old path's.
+- **`glCopyImageSubData` is a copy by the CPU on Panfrost**, 43 ms a picture there with the wait for the graphics chip.
+  ROCKNIX hides it from every program ([pull request 3363](https://github.com/ROCKNIX/distribution/pull/3363)). A blit does the same.
+- **The same picture is not drawn twice.** Super Mario 64 makes a picture for every second refresh. The one between was
+  drawn again, took a place in the queue and rounded two refreshes up to three. A core now says "same picture"
+  ([parallel-repeat.patch](../tools/system/parallel-repeat.patch) for the N64), and `bird-repeat.patch` with the gate in
+  `bird-pace.h` draws and queues nothing, holding the next flip back so that each picture keeps its refreshes. A menu,
+  message, shader, pause or fast forward draws as before. All 1,251 pictures of Super Mario 64 then stayed for exactly two refreshes.
+- Holding the graphics chip at full clock gained nothing: it was at 600 MHz and 99 % busy both ways.
 
-**F-Zero X runs at about a quarter speed** (15 to 19 pictures a second by scene;
-its race clock moved 3.8 s in 15.3 s). It already draws at the N64's own
-320 x 240, so a lower resolution is not available. A trace of one scene at 15
-pictures a second, 67 ms each:
-
-| Step, once per picture | Time | What it is |
-| --- | ---: | --- |
-| `glCopyImageSubData` | 43 ms | 26.5 waiting for the GPU, 16 copying: Panfrost always does this copy on the CPU |
-| `glReadPixels` into a buffer | 15 ms | Unpacking the picture through uncached memory, on the CPU |
-| Drawing | 3 ms | |
-
-The GPU is busy 47% of the time, because the CPU waits for it and then it waits
-for the CPU. Two changes, which only help together:
-
-- `mupen-blit.patch`: copy with a GPU blit. Alone it gives 20 a second, since
-  the wait moves into `glReadPixels`.
-- `mesa-readpixels.patch`: let a shader write the buffer. Three traps in Mesa
-  24.0.9 were found on the way, each silent. A texel buffer holds 65,536 pixels
-  on Panfrost and 320 x 224 has 71,680, so Mesa fell back to the CPU (read in
-  bands of rows). Panfrost gave the shader the whole buffer's size in a 16-bit
-  field, which wrapped (use the bound range). Mesa's shader never named the type
-  it stores, so the Mali compiler took 16-bit floats and wrote green pixels
-  (name it). It runs only for 8-bit RGBA into a buffer.
-
-**With both, isolated on B** (build 12, one traced launch each, same scene):
-33.5 pictures a second against 14.9, the picture copy 0.7 ms against 42.8, the
-read 0.4 ms against 15.0, and the GPU 98.8% busy at 600 MHz. Every picture read
-back was compared with the old path: 0 differed in F-Zero X (525), Super Mario
-64 (400) and Mario Kart 64's demo races (1,325; its trackside screen was not
-seen). Super Mario 64 goes from 15.0 to 20.0 game frames a second, 50% to 67% of
-full speed with these two alone.
-
-**The same picture was drawn twice.** Super Mario 64 makes a picture for every
-second refresh. GLideN64 drew the unchanged one again in between, and RetroArch
-queued it like a new one. The GPU needs 27 to 30 ms a picture and full speed
-allows 33.3, so the work fits, but the repeat waited for it, took a place in the
-queue and rounded two refreshes up to three. Two patches, needed together:
-
-- `mupen-repeat.patch`: the core says "same picture" when the buffer, the video
-  registers and the picture's place are unchanged and nothing drew into it. In
-  any doubt, and every fourth time, it draws.
-- `bird-repeat.patch` and the gate in `bird-pace.h`: RetroArch then draws and
-  queues nothing, and holds the next flip back so that each picture keeps its
-  refreshes. A menu, message, shader, pause or fast forward draws as before.
-
-All 1,251 pictures of Super Mario 64 then stayed for exactly two refreshes. In
-Mario Kart 64 584 of 619 did, 31 stayed for four. F-Zero X has no repeats. With
-skipping off, 364 of 367 repeats in Super Mario 64 and 475 of 478 in Mario Kart
-64 equalled the picture before. The other three come 7 to 24 pictures after the
-start in both games, probably RetroArch's message about the loaded position,
-which the real fix never skips. Not confirmed.
-
-With the copy back to N64 memory off (`EnableCopyColorToRDRAM`) the F-Zero X
-scene gives 34.4 a second. The copy now costs less than one picture a second, so
-turning it off, which breaks games that read their picture back, is not worth it.
-
-Holding the GPU at full clock gains nothing in F-Zero X either: 33.4 to 34.0
-pictures a second against 33.4 to 33.8 on automatic (one launch each, copy fixes
-only). It was at 600 MHz and 99% busy both ways.
-
-### The N64 fix on A
-
-A, build 13's own files against the four patches, 1416 MHz, PipeWire 1.2.8, one 60 s
-run each, 2026-12-23. The first 20 s, while the saved position loads, are left out: sound
-breaks up there with the fix too. A break is 2 ms or more of one unchanging value
-with audible sound beside it.
-
-| Game | Speed | Sound breaks a minute | Sound lost a minute |
-| --- | --- | --- | --- |
-| Super Mario 64 | 50% → **100%** | 1,409 → **0** | 29.9 s → 0 |
-| Mario Kart 64 | 56% → **99%** | 1,287 → **9** | 26.6 s → 0.7 s |
-| F-Zero X | 25% → **56%** | 892 → 1,830 | 44.9 s → 26.1 s |
-
-Below full speed the core makes too few samples, so sound has to break up whatever
-plays it. dani heard this in Super Mario 64 on A (shipped). **F-Zero X still sounds bad.**
-[ParaLLEl N64](../tools/a53/gaming-trial/PARALLEL.md) replaced it on `main`.
-
-| Press to the first picture after it, in play | Median | Slowest tenth from | Worst | Presses |
-| --- | --- | --- | --- | --- |
-| Super Mario 64, without → with the repeat patches | 62 → 60 ms | 74 → 78 ms | 75 → 78 ms | 20 |
-| Mario Kart 64, shipped → fixed | 74 → 82 ms | 110 → 132 ms | 110 → 132 ms | 10 |
-| F-Zero X, shipped → fixed | 133 → **72 ms** | 209 → 95 ms | 209 → 95 ms | 10 |
-
-Ten presses in one launch can't tell 74 from 82 ms.
-
-- **Repeats are repeats:** of 836 pictures the core skipped in Super Mario 64 and Mario
-  Kart 64, 831 equal the one before. The other five differ only where RetroArch's "state
-  loaded" message fades, checked by eye.
-- **Saves** in Super Mario 64: a position from the fixed core loads in the shipped one and
-  the other way round, and the battery save stays the same.
-- **Behaviour** in Mario Kart 64: volume message, menu, pause, fast forward, save and load.
-- **Other systems with the new driver and RetroArch:** Vagrant Story and V-Rally 3 at 100%
-  speed with the same pictures at 12 points. V-Rally 3 had two sound breaks in a minute
-  (19 ms) against none.
-- **Soulcalibur with the new driver:** four pairs of pictures by eye, no fault seen. It never
-  draws the same picture twice, even shipped against shipped, so no exact comparison exists.
-
-ROCKNIX hides the copy-image extensions from every program on the H700
-([pull request 3363](https://github.com/ROCKNIX/distribution/pull/3363)), for the same reason
-as `mupen-blit.patch`. In place of that patch it gives the same speed: 55.9% against 56.2%
-in F-Zero X, 66.7% both in Super Mario 64 (without the repeat patches). Alone, without
-our driver patch, F-Zero X stays at 33.9%. The core patch touches one program, so it stays.
-The setting gained nothing in [WipEout Pulse](#wipeout-on-psp) either.
+Together they brought Super Mario 64 from half to full speed (A, 60 s of play: 1,409 breaks of sound a minute became none) and
+Mario Kart 64 from 56 to 99 %. F-Zero X stayed at 56 % until ParaLLEl N64 (97 %).
 
 ### Soulcalibur
 
@@ -711,7 +617,7 @@ A, build 15, 1416 MHz, two runs or more each, same day. The build measured is th
 
 ### WipEout on PSP
 
-**PPSSPP 2.0.2 replaces 1.20.2** (its recipe is in source, in no build yet). A at 1416 MHz, the same race with
+**PPSSPP 2.0.2 replaced 1.20.2** in build 20. A at 1416 MHz, the same race with
 the accelerator held, 2026-12-23 and 24. Speed is the race clock against real time.
 
 | Race | Version and skip | Speed | Pictures a second | Sound breaks a minute | Press, median and slowest tenth |
@@ -756,53 +662,30 @@ the accelerator held, 2026-12-23 and 24. Speed is the race clock against real ti
   [bird-psp.h](../tools/system/bird-psp.h), checked in the provider build). It happens on PPSSPP's own save thread, so the game doesn't
   wait. Owed on A: one real save, left, and loaded again. Homebrew that writes files by itself is not covered.
 
-### Before build 20
+### What came with build 20
 
-`main` has these since 2026-12-24, after 19 was closed at acc80a67. Each stays out of a signed build until its row has passed on a
-unit. What it replaces is one revert away.
+Signed 2026-12-25 at 1bb4ab6a, on A and C. The proof of each part is in its own document. Still owed on a unit:
 
 | Change | Passed | Owed on C |
 | --- | --- | --- |
-| [PPSSPP 2.0.2](#wipeout-on-psp) | 15 games, two races. On C seven games go on from their own and from 19's position, and Ridge Racer's own save works both ways between the two (2026-12-24) | The sound reserve in a saved Ridge Racer race, own saves of a second game |
-| [ParaLLEl N64](../tools/a53/gaming-trial/PARALLEL.md) in place of Mupen64Plus-Next | Three games on A | 36 games old against new, battery saves with progress both ways with a Controller Pak |
-| [The sound's position read right](AUDIO_SESSION.md#the-crackle-in-every-game) in the kernel | On A with 19's recipe: 10 stops in 15 minutes of three N64 games became none | V-Rally 3 on C, three times four minutes, no stop. dani's ears |
-| Less work at a PSP start: no names for functions, no filling of the translator's 24 MB, branches looked up only where one can be | Every branch word gives the same target, all resume checks. On C the same replaced functions in God of War as without it, five games right | Passed: seven games, and [the ten timed starts](#wipeout-on-psp) |
-| [The lean RetroArch start](#what-a-retroarch-start-leaves-out), [starting while the file comes in](#starting-while-the-file-comes-in) | Host | Ten warm starts each, pads and a USB keyboard, the first message, a save and a normal close |
-| A saved position's preview picture is drawn again before it is read. Since `bird-repeat.patch` it could be black in games drawn by the GPU | Compiles, the RetroArch path read | Leave Super Mario 64 and Soulcalibur in play: the picture beside the position shows the game |
-| [The menu's language](LANGUAGES.md#in-games) in PSP, DS and Dreamcast games and in RetroArch | Host | Spanish: one PSP, DS and Dreamcast game that has it, RetroArch's menu and its letters, then English again |
-| Kiosk: 13 keys, keyboards after the first picture | Host | Eight starts each of a DS and a PSP game, a USB keyboard, the volume box, gptokeyb in a port |
-| SDL looks for pads itself in DS and ports | Host | Buttons in both, a pad plugged in later |
-| [Compressed discs read faster](CORTEX_A53.md) in eight cores | Same bytes from good and damaged blocks. Its unpacking part 29% fewer cycles on B | One Dreamcast and one PlayStation load before and after, Soulcalibur's fight |
-| [Dreamcast's sound channels and display lists](CORTEX_A53.md) | Same samples, memory and saved states as the old code. About 44% and 34% fewer cycles, estimated | Soulcalibur's fight, pictures and speed, before and after |
+| [PPSSPP 2.0.2](#wipeout-on-psp) | 15 games, two races, positions and an own save both ways with 19's, [the ten timed starts](#wipeout-on-psp) | The sound reserve in a saved Ridge Racer race, own saves of a second game |
+| [ParaLLEl N64](../tools/a53/gaming-trial/PARALLEL.md#build-20s-core-on-c) | 17 games beside 19 on C, right but for Yoshi's Story | The rest of the list |
+| [The sound's position read right](AUDIO_SESSION.md#the-crackle-in-every-game) in the kernel | On A: 10 stops in 15 minutes became none | V-Rally 3, three times four minutes. dani's ears |
+| [The lean RetroArch start](#what-a-retroarch-start-leaves-out), [starting while the file comes in](#starting-while-the-file-comes-in) | Host, and every start of the rounds on C | Ten warm starts each, pads and a USB keyboard, the first message |
+| A saved position's preview picture is drawn again before it is read. It could be black in games drawn by the graphics chip | Compiles, the path read | Leave Super Mario 64 and Soulcalibur in play: the picture beside the position shows the game |
+| [The menu's language](LANGUAGES.md#in-games) in PSP, DS and Dreamcast games and in RetroArch | Host | Spanish: one game of each that has it, RetroArch's menu and its letters, then English again |
+| Kiosk: 13 keys, keyboards after the first picture. SDL looks for pads itself in DS and ports | Host | Eight starts each of a DS and a PSP game, a USB keyboard, the volume box, gptokeyb in a port, a pad plugged in later |
+| [Compressed discs read faster](CORTEX_A53.md) in eight cores, [Dreamcast's sound channels and display lists](CORTEX_A53.md) | Same bytes, samples and states as the old code | One Dreamcast and one PlayStation load, Soulcalibur's fight: pictures and speed, before and after |
 | Light cores: quicker starts (NES, SNES, Mega Drive, Master System, PC Engine, 2600, GBA, arcade, C64, Amiga) | Same pictures, sound and memory on a computer | One game each: start, sound, own save, old position |
 
-**One build for all of it.** Network play, frames and effects, the performance display, the game switcher, the
-in-game menu, Keep this song, the choice of core and the languages all change the same RetroArch or the same launch
-program, so they go into one build and one round on C. All 26 RetroArch patches apply together and the whole program
-compiles and links on a computer (2026-12-24). After 19 is out, from one commit of `main`:
-
-1. `fetch-cores` and `fetch-providers`: the N64 core and 18 new ones come from their projects' own pages.
-2. `apps`: RetroArch once, with the launch programs. Its own checks run here.
-3. `cores` with the 17 that changed: `fbneo mame2003_plus mgba genesis_plus_gx snes9x nestopia gambatte gearsystem
-   beetle_pce_fast stella vice_x64 puae2021 flycast2021`, and for the [faster disc reader](CORTEX_A53.md) also
-   `pcsx_rearmed yabasanshiro picodrive neocd`. Then `mupen64plus_next`, then the 18 new ones, `easyrpg` and `scummvm` last:
-   scummvm is long (9,700 files). All 36 compiled with the recipe on a cloud computer on 2026-12-24. The other cores stay as they are.
-   `flycast2021` and `mupen64plus_next` are also kept with their symbols, for [the optimizer](../tools/a53/README.md).
-4. `providers`: PPSSPP, the kiosk and DraStic's parts. `port-libs` after it, for the SDL that ports use.
-5. `kernel` for the module of [clips](CLIPS.md), and `bird-clip-trial` with the SDK. Neither has met the SDK yet: if one
-   stops the build, it comes out and the rest goes on.
-6. `clients`, `saves`, then `system-multilib`, which also builds the launch programs and the in-game menu, and its
-   test. The start's file order is taken again from this SYSTEM.
-   If the [guide pages](../apps/guide/README.md) stop it, `BIRD_GUIDE_PAGES=0` leaves them out.
-
-On C, all from memory first, in this order: what can lose a save (a normal close, two stops during a save, old saves
-both ways), then speed and sound of the games above, then each new feature's own list in
-[HANDHELD_CHECKS](HANDHELD_CHECKS.md). A feature that costs a game start, a frame or the way back to the menu
-anything while it is off comes out again. Then the switches that are still off are decided one by one.
+**The order on C for any such build**, all from memory first: what can lose a save (a normal close, two stops during a
+save, old saves both ways), then speed and sound, then each new feature's own list in [HANDHELD_CHECKS](HANDHELD_CHECKS.md).
+A feature that costs a game start, a frame or the way back to the menu anything while it is off comes out again.
+What is planned for the build after it stands in [NEXT_BUILD](NEXT_BUILD.md).
 
 ### Resume here
 
-Written 2026-12-24. A belongs to the start, B to the optimizer, C runs these trials in one long row by itself.
+Written 2026-12-25. A belongs to the start, B to the optimizer, C runs these trials in one long row by itself.
 [PaperPlane's numbers](PAPERPLANE_GAMES.md) are the bar in the same games and scenes. For every game where birdOS is
 behind in speed, late pictures or press to picture, look for the cause in this order:
 
@@ -819,12 +702,12 @@ installed one in memory, loads the same scene and takes it all back.
 
 | Work | State | Next |
 | --- | --- | --- |
-| Everything of [Before build 20](#before-build-20) | On `main` | Its rows on C |
+| [What came with build 20](#what-came-with-build-20) | On A and C | Its rows on C |
 | [Crackling in every game](AUDIO_SESSION.md#the-crackle-in-every-game) | Fixed for 20: 10 stops in 15 minutes on A became none | V-Rally 3 on C, dani's ears |
-| [N64 in ParaLLEl](../tools/a53/gaming-trial/PARALLEL.md) | F-Zero X 97% instead of 53% on A. Conker and Majora's Mask draw with Glide64, Kirby 64, Mario Tennis, Harvest Moon 64 and a few more with GLideN64, the rest with gln64. **Donkey Kong 64** loses letters and parts of the floor. Build 20 gets the head of `claude/n64-build-20` once [every N64 game was seen beside 19 on C](../tools/a53/gaming-trial/PARALLEL.md#build-20s-core-on-c). Only Battle for Naboo is known to be slower than in 19. [every S2DEX background](../tools/a53/gaming-trial/PARALLEL.md#nintendos-program-for-flat-pictures), black before, is repaired, and so are [the commands of the games' own graphics programs](../tools/a53/gaming-trial/PARALLEL.md#what-the-games-own-graphics-programs-do-differently) and [what the drawing chip does with a pixel](../tools/a53/gaming-trial/PARALLEL.md#against-the-drawing-chip-itself), palettes that were mixed up and loads that ran past the memory included | 36 games on C, old against new |
+| [N64 in ParaLLEl](../tools/a53/gaming-trial/PARALLEL.md) | In build 20. F-Zero X 97 % instead of 53 on A. Known: Yoshi's Story's texts are bands of dots (repaired for 21), Battle for Naboo is slower than in 19 | The rest of the list on C, then [nine repairs that are off](HANDHELD_CHECKS.md#n64-repairs-one-at-a-time), one a build |
 | [Short picture queue for GBA and PlayStation](FRAME_LATENCY.md#heavier-games-with-the-fixed-short-queue) | About 16 ms sooner in three games on C | Again with the kernel's own flip times, with a queue that shrinks |
-| [PSP, 2.0.2](#wipeout-on-psp) | 15 games and two races passed, on C also seven games' positions and an own save both ways with 19's | Longer play, own saves of a second game |
-| [Dreamcast pictures and sound](#soulcaliburs-sound) | In build 18 (A and B), not in the 17 on C | A disc change. The breaks after loading a position |
+| [PSP, 2.0.2](#wipeout-on-psp) | In build 20 | Longer play, own saves of a second game |
+| [Dreamcast pictures and sound](#soulcaliburs-sound) | In build 20 | A disc change. The breaks after loading a position |
 | [Clicks at a pause and a game's end](AUDIO_SESSION.md#clicks-at-a-games-edges) | Written for RetroArch and, since they play through the sound server, for PSP, DS and ports. Off, after 20 | A build with both, dani's ears |
 | Mario Kart DS | 40 to 55 pictures a second in a race on A, the CPU mostly idle | [DSperate](DSPERATE.md) beside DraStic |
 | [Full memory](IDLE_MEMORY.md#the-trial) | Not started | With dani beside the unit |

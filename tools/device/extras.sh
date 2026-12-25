@@ -4,7 +4,7 @@
 #   sh extras.sh on menu switch song film   (name only what has passed its check)
 #   sh extras.sh off
 #   sh extras.sh status
-# menu   = birdOS menu on the Menu button in games (GM1-GM13)
+# menu   = birdOS menu on the Menu button in games (GM1-GM13). Always on from build 21, this word does nothing there
 # switch = Menu held + Select tapped goes to the game before (GS1-GS7)
 # song   = Keep this song (KS4, KS5; needs menu)
 # film   = "Last time" film after a week away (LT3, LT4, LT6)
@@ -60,13 +60,15 @@ on)
         fi
         {
             echo "$MARK: $*"
-            echo 'done=0'
-            echo "[ ! -e '$CHARGING' ] || sh '$CHARGING' \"\$@\" || done=\$?"
+            echo '# busybox runs this already. Another shell or sleep would be read from the card'
+            echo '# in the middle of the start.'
+            echo 'done=0 bb=/usr/bin/busybox; [ -x $bb ] || bb='
+            echo "[ ! -e '$CHARGING' ] || \$bb sh '$CHARGING' \"\$@\" || done=\$?"
             echo '[ "${1:-}" = activate ] || exit $done'
             echo "[ -e '$R/storage/bird-data/Bird/dev/no-extras' ] && exit \$done"
             echo '# Wait until apps are ready (at most a minute). Never fail a start.'
             echo "n=0; while [ ! -e '$R/run/bird/application-contract-ready' ]; do"
-            echo '    n=$((n + 1)); [ "$n" -le 60 ] || exit $done; sleep 1'
+            echo '    n=$((n + 1)); [ "$n" -le 60 ] || exit $done; $bb sleep 1'
             echo 'done'
             for p in $files; do echo ": 2>/dev/null > '$R$p'"; done
             echo 'exit $done'

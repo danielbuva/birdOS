@@ -174,12 +174,16 @@ have them, applied in this order.
 | [line-layers](../tools/dsperate/line-layers.patch) | One pass over the line for each 2D layer becomes one pass for all (`engine2d.cpp`, kernels), with the colour tables read four dots abreast and two lists asked for before they are needed. Also: memory for translated code is fetched a step ahead by a helper (`runtime.cpp`), and the console's square root uses the processor's | 600 random stacks of up to 8 layers with windows, 1.8 million roots, against the old ways |
 | [frame-end](../tools/dsperate/frame-end.patch) | Nothing at first: `emu.frame_end = auto` goes back to upstream's end of a picture while a game needs every millisecond | Made-up runs of slow and fast pictures, and the real program held up on purpose |
 | [crossed-edges](../tools/dsperate/crossed-edges.patch), by the optimizer thread | A fault of upstream's own (`render3d.cpp`): with edge marking on, a thread that draws two bins in a row walked the lines they share twice, and a crossed or concave polygon could go on from the wrong corner. A picture in a few hundred of our random scenes, differing from run to run. Brings `render3d_scenes`, random 3D scenes with one checksum a picture | 960 pictures the same in one piece, in eight bins by one drawer and in eight by fresh ones. Before, at least 5 differed |
-| [spans](../tools/dsperate/spans.patch), by the optimizer thread | The inner loops of 3D drawing (`render3d.cpp`, `kernels_neon.cpp`): perspective, depth test and attributes eight dots at a time, a short way for eight opaque dots, texels asked for ahead, and the lines beside a bin drawn only when edge marking needs them | The same 960 pictures, 575 million perspective factors against exact division; five planted faults were caught. Not timed on B yet |
-| [span-setup](../tools/dsperate/span-setup.patch), by the optimizer thread | What is worked out for each line of a polygon before its dots (`render3d.cpp`, `kernels_neon.cpp`): the ends' colour, texture place and W in one step instead of twelve, depth without a loop, depth along a line stepped instead of multiplied, and the depth test of a line's last dots in the same loop | The same 960 pictures; three planted faults were caught. Not timed on B yet |
-| [geometry-late](../tools/dsperate/geometry-late.patch) | Who waits for the 3D commands (`gpu3d.*`): the end of a picture (VBlank) and the start of the 3D drawing at line 215 waited for the last of them. Now the registers are copied and the game goes on; the geometry thread settles which list is drawn and starts the drawing itself. Needed at line 0 at the latest. When a picture ends at the VBlank, the main thread draws parts of the 3D instead of only waiting. Also a fault of upstream's: a crash when a game shows 3D within its very first picture | 160 random 3D scenes with and without it, also with registers written, results read and commands half sent between the VBlank and line 215; four of six planted faults are caught (the other two change nothing the scenes show); no new report under ThreadSanitizer. Not timed on B yet |
-| [io-short](../tools/dsperate/io-short.patch) | The way from translated code to a register of the console (`runtime.cpp`, `io.cpp`), about 5,000 times a picture in Mario Kart: the 3D command port first, then one switch, instead of the page table and up to four calls | 480,000 random accesses by both processors against the long way. Not timed on B yet |
-| [texel-records](../tools/dsperate/texel-records.patch), by the optimizer thread | How decoded textures are kept for drawing on the processor (`texcache.*`, `render3d.*`): as finished dots instead of a colour and an alpha to be unpacked each time. A polygon of one colour takes one multiply-add a dot, a white one a copy, and a texture without holes no alpha test | The 960 pictures and 480 more like a game's, on top of all the patches above, on one core and for 20 seeds with threads; the texture formats against the plain decoder; planted faults were caught. **Not in the build list:** counted by the emulator it saves 3% of the drawing in game-like scenes, nothing in random ones, and decoding a texture costs 4% more. It goes in only if a run on B shows a gain |
-| [sound-runs](../tools/dsperate/sound-runs.patch) | Sound mixing (`spu.cpp`) once more, 0.6 to 0.9 ms of every picture on B: a channel's next samples decoded in one go, each written from where it is first heard, all channels added up in one pass. With an echo (the game records its own sound and plays it back) blocks had ended at every eighth sample; they go on when the player is ahead of the recorder | 1,400 random runs against sample by sample, with players started anywhere behind a recorder; five planted faults caught; clean with address checks. The A53 estimate: 1,126 to 529 cycles a sample with an echo, 745 to 440 without. Not timed on B yet |
+| [spans](../tools/dsperate/spans.patch), by the optimizer thread | The inner loops of 3D drawing (`render3d.cpp`, `kernels_neon.cpp`): perspective, depth test and attributes eight dots at a time, a short way for eight opaque dots, texels asked for ahead, and the lines beside a bin drawn only when edge marking needs them | The same 960 pictures, 575 million perspective factors against exact division; five planted faults were caught |
+| [span-setup](../tools/dsperate/span-setup.patch), by the optimizer thread | What is worked out for each line of a polygon before its dots (`render3d.cpp`, `kernels_neon.cpp`): the ends' colour, texture place and W in one step instead of twelve, depth without a loop, depth along a line stepped instead of multiplied, and the depth test of a line's last dots in the same loop | The same 960 pictures; three planted faults were caught |
+| [geometry-late](../tools/dsperate/geometry-late.patch) | Who waits for the 3D commands (`gpu3d.*`): the end of a picture (VBlank) and the start of the 3D drawing at line 215 waited for the last of them. Now the registers are copied and the game goes on; the geometry thread settles which list is drawn and starts the drawing itself. Needed at line 0 at the latest. Also a fault of upstream's: a crash when a game shows 3D within its very first picture | 160 random 3D scenes with and without it, also with registers written, results read and commands half sent between the VBlank and line 215; four of six planted faults are caught (the other two change nothing the scenes show); no new report under ThreadSanitizer |
+| [io-short](../tools/dsperate/io-short.patch) | The way from translated code to a register of the console (`runtime.cpp`, `io.cpp`), about 5,000 times a picture in Mario Kart: the 3D command port first, then one switch, instead of the page table and up to four calls | 480,000 random accesses by both processors against the long way |
+| [sound-runs](../tools/dsperate/sound-runs.patch) | Sound mixing (`spu.cpp`) once more, 0.6 to 0.9 ms of every picture on B: a channel's next samples decoded in one go, each written from where it is first heard, all channels added up in one pass. With an echo (the game records its own sound and plays it back) blocks had ended at every eighth sample; they go on when the player is ahead of the recorder | 1,400 random runs against sample by sample, with players started anywhere behind a recorder; five planted faults caught; clean with address checks. The A53 estimate: 1,126 to 529 cycles a sample with an echo, 745 to 440 without. On B (slot8, mean of two or three runs), ms a picture: Pokemon Black 2 4.73 to 4.43, Chrono Trigger 3.51 to 3.45, Mario Kart 6.71 to 6.67, which is within the spread |
+| [start-fast](../tools/dsperate/start-fast.patch) | How long a game's empty beginning takes (`main.cpp`, `gpu.*`, `spu.*`): while a game shows one colour on both screens and plays nothing, its pictures run as fast as they can, 900 at the most. A picture, a sound or a press ends it. `emu.start_fast = false` turns it off. [start.py](../tools/dsperate/start.py) measures any program from its start to its first pictures on the panel | The real program with two test cartridges, emulated. Not timed on B yet |
+| [status-early](../tools/dsperate/status-early.patch) | Reading DISP3DCNT (`gpu3d.*`), which Mario Kart does 1.6 times a picture, waited until every 3D command had run, 0.3 ms a picture on B. The commands decide only one bit, that the polygon or vertex memory is full; when what is queued cannot fill it, the read does not wait. Also a fault of our geometry thread: an overflow could be reported a picture late, or again after the game had cleared it | 180 random 3D scenes with 1,700 of these reads, 140 of them after an overflow; five planted faults were caught. Not timed on B yet |
+
+Tried and dropped: keeping decoded textures as finished dots (860a5028). Identical pictures, but
+no game got faster on B: Mario Kart 6.70, Chrono Trigger 3.46, Pokemon Black 2 4.50 ms.
 
 Measured on B (2026-12-25, 1416 MHz, pictures 1,800 to 3,600 from power-on, no screen,
 threads on fixed cores, mean time a picture; every picture and the sound were
@@ -204,9 +208,31 @@ because the drawing threads finish while the game's thread has nothing to do; it
 for with a picture less of delay. 3D spans are now 46% of all work, 2D backgrounds a third
 of what they were.
 
+With everything up to io-short (2 or 3 rounds, all pictures and sound identical again):
+
+| | Up to polygon-lines | Up to io-short | The same, ending at the VBlank |
+| --- | --- | --- | --- |
+| Mario Kart DS | 7.91 ms | 6.71 (35% less than upstream) | 8.16 |
+| Chrono Trigger | 3.57 | 3.52 | 3.74 |
+| Pokemon Black 2 | 4.98 | 4.73 | 4.87 |
+
+geometry-late gives 0.87 ms of that in Mario Kart. What then holds a picture up is the game's
+own thread, no longer the 3D drawing: 59% of it is DSperate's code, 37% the translated game.
+
+Press to picture on B's own screen, from the pad's A to the buffer the panel shows, with the
+[test cartridge](../tools/dsperate/key-test.c), 60 presses each. All pictures reached the
+panel. DraStic is still to be measured the same way.
+
+| | Mean | Slowest tenth |
+| --- | --- | --- |
+| Upstream | 50.0 ms | 57.8 |
+| The flip as soon as a picture is ready | 37.8 | 46.0 |
+| Pictures ending at the VBlank as well | 23.3 | 30.9 |
+| The same, paced by the panel | 29.2 | 35.1 |
+
 For DraStic's side see the measured baseline below: its own benchmark numbers cover other
 pictures than ours, and 5.1 to 5.75 ms is the fair figure for these. The geometry thread takes
-pictures 0 to 3,600 from 9.22 to 8.29 ms. The last three rows are not timed on B's screen yet. Fixed cores alone, against threads left to the
+pictures 0 to 3,600 from 9.22 to 8.29 ms. Fixed cores alone, against threads left to the
 system, took upstream from 12.1 to 10.6 ms. Compiled with `-O2` instead of `-O3` most of the
 gain is lost. Memory in 64 KB pieces changes nothing here.
 
