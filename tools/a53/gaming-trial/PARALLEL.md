@@ -369,6 +369,16 @@ Measured on B (December 25), Rogue Squadron from the page before the level's, 1,
 It costs 0.63 ms a picture in this game, whose pictures are large (347 KB).
 **Owed on C:** its failing presses three times, every GLideN64 game through several changes of page.
 
+## Leaving in the middle of a picture
+
+Until December 25 the core played one more picture when a game was left, from the time when it had a thread of its own to bring to
+an end. The graphics context is gone by then. A graphics program that waits for the chip to take its list, as Factor 5's does, was
+started again and again until the picture's time was up: on a computer 2,561 times for one picture. Battle for Naboo once did not
+end within 20 seconds on C (drawn by the interpreter, 6981ab5f).
+[parallel-leave.patch](../../system/parallel-leave.patch) takes that picture out, so every N64 game is also left about one picture
+sooner. RetroArch has written the battery save and the position before. [check-n64-leave.py](../../cloud/check-n64-leave.py) stages
+the case: 607 ms before, 6 ms after, on a computer. C still has to leave Battle for Naboo with it.
+
 ## Pictures a game wants back
 
 Rogue Squadron, Battle for Naboo, World Driver Championship and Stunt Racer 64 need the finished picture in the

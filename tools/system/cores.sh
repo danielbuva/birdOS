@@ -180,6 +180,7 @@ cores_prepare_source() {
             recipe_patch "$recipe/parallel-pixels.patch" -p1 --fuzz=0
             if (( n64_page )); then recipe_patch "$recipe/parallel-return.patch" -p1 --fuzz=0; fi
             if (( n64_late )); then recipe_patch "$recipe/parallel-late.patch" -p1 --fuzz=0; fi
+            recipe_patch "$recipe/parallel-leave.patch" -p1 --fuzz=0
             rm -rf mupen64plus-video-angrylion mupen64plus-rsp-paraLLEl ;;
         mame2003_plus)
             recipe_patch "$recipe/mame-start.patch" -p1 --fuzz=0 ;;

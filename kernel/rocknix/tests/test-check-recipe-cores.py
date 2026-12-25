@@ -190,6 +190,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (recipe / "parallel-pixels.patch").write_text(diff("notes.txt", fog, pixels))
     (recipe / "parallel-return.patch").write_text(diff("page.txt", "", "kept\n"))
     (recipe / "parallel-late.patch").write_text(diff("late.txt", "", "left alone\n"))
+    (recipe / "parallel-leave.patch").write_text(diff("leave.txt", "", "at once\n"))
     (recipe / "cores.lock").write_text("\n".join(rows) + "\n")
     (recipe / "disc").mkdir()
     (recipe / "disc/disc-fast.py").write_text('import sys\nopen(sys.argv[1] + "/disc-fast", "x").close()\n')
@@ -282,6 +283,7 @@ with tempfile.TemporaryDirectory() as tmp:
     work = fresh("parallel")
     stage_core(inputs, work, vendor, "mupen64plus_next", recipe)
     assert (work / "notes.txt").read_text() == pixels
+    assert (work / "leave.txt").read_text() == "at once\n"
     # Off: Factor 5's lists read by GLideN64, the picture in a position, and the late copy's look at what it lands on.
     assert not any((work / name).exists() for name in ("factor5.txt", "page.txt", "late.txt"))
     on = off
