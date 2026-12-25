@@ -65,6 +65,34 @@ struct cd_face {
     u32 hue, item, number, muted, star, chevrons, front, art, inner;
 };
 
+/* The ordinary glyphs are drawn at their native mask size. The generic
+ * sampler's bilinear coordinates reduce to the exact source pixel. */
+static int cd_text(const struct ink_font *font, int x, int y, const char *text, u32 tone, int limit) {
+    if (limit <= 0) return x;
+    if (ink_coded(text)) return ink_text(font, x, y, text, tone, limit);
+    int top = y - font->ascent * 55 / 100 - 2;
+    int end = x + limit, pen = x, cut = ink_width(font, text) > limit;
+    if (cut) end -= 3 * font->glyphs['.' - 32].advance;
+    while (*text) {
+        const struct xmb_glyph *g = ink_next_glyph(font, &text);
+        if (pen + g->advance > end) break;
+        int left = pen + g->left, y0 = top + g->top;
+        int from = left < 0 ? -left : 0;
+        int to = left + g->width > ink_w ? ink_w - left : g->width;
+        int first = y0 < ink_top ? ink_top - y0 : 0;
+        int last = y0 + g->height > ink_end ? ink_end - y0 : g->height;
+        for (int row = first; row < last; row++) {
+            u32 *out = ink_to + (y0 + row) * ink_w;
+            const u8 *in = font->bits + g->at + row * g->width;
+            for (int col = from; col < to; col++)
+                if (in[col]) out[left+col] = ink_mix(out[left+col], tone, in[col]);
+        }
+        pen += g->advance;
+    }
+    if (cut) pen = cd_text(font, pen, y, "...", tone, limit);
+    return pen;
+}
+
 static void cd_round(u32 *px, int r) {
     for (int y = 0; y < CH; y++) {
         int d = y < r ? r - y : CH - 1 - y < r ? y - (CH - 1 - r) : 0;
@@ -141,7 +169,7 @@ static void cd_inside(const struct cd_face *f, int x, int w) {
         for (u32 i = 0U; i < count && i < 5U; i++) {
             int y = CBAND + 32 + (int)i * 36;
             ink_disc((float)x + 6.0f, (float)y, 4.0f, f->hue);
-            (void)ink_text(&ink_mid, x + 20, y,
+            (void)cd_text(&ink_mid, x + 20, y,
                            ink_title(menu_node[behind[i]].label, words, sizeof(words)), 0x3a2c36U, w - 20);
         }
     } else if (node && node->kind == MENU_KIND_LIST && node->target != MENU_LIST_SEARCH &&
@@ -149,12 +177,12 @@ static void cd_inside(const struct cd_face *f, int x, int w) {
         u32 n = append_number(small, 0U, list_count(node->target));
         small[n] = 0;
         ink_disc((float)(x + w / 2), (float)(CBAND + 108), 34.0f, ink_mix(CCREAM, f->hue, 60U));
-        (void)ink_text(&ink_big, x + (w - ink_width(&ink_big, small)) / 2, CBAND + 108, small,
+        (void)cd_text(&ink_big, x + (w - ink_width(&ink_big, small)) / 2, CBAND + 108, small,
                        0x3a2c36U, w);
     } else if (item < ITEM_MEDIA) {
         const char *system = ink_system(catalog_system_name(catalog_entry_system(item)), words,
                                         sizeof(words));
-        (void)ink_text(ink_width(&ink_mid, system) > w ? &ink_small : &ink_mid, x, CBAND + 44, system,
+        (void)cd_text(ink_width(&ink_mid, system) > w ? &ink_small : &ink_mid, x, CBAND + 44, system,
                        0x3a2c36U, w);
         /* The whole name, on two lines if it takes them. */
         const char *at = f->name;
@@ -169,12 +197,45 @@ static void cd_inside(const struct cd_face *f, int x, int w) {
             }
             if (at[n] && cut && line < 2) n = cut;
             part[n] = 0;
-            (void)ink_text(&ink_small, x, CBAND + 86 + line * 24, part, 0x6e5c68U, w);
+            (void)cd_text(&ink_small, x, CBAND + 86 + line * 24, part, 0x6e5c68U, w);
             at += n;
             while (*at == ' ') at++;
         }
     } else if (node && node->kind == MENU_KIND_INFO && f->value) {
-        (void)ink_text(&ink_mid, x, CBAND + 110, f->value, 0x3a2c36U, w);
+        (void)cd_text(&ink_mid, x, CBAND + 110, f->value, 0x3a2c36U, w);
+    }
+}
+
+/* The feather bars all run 60 pixels right and at least 80 up, with
+ * radius 9. A pixel within 9.5 of the segment also lies within 20
+ * columns of the clamped x at its row. Keep the original distance test. */
+static void cd_feather(float ax, float ay, float bx, float by, u32 tone) {
+    float dx = bx - ax, dy = by - ay, len = dx * dx + dy * dy;
+    float inv = 1.0f / len;
+    int x0 = (int)(ax - 10.0f), x1 = (int)(bx + 11.0f);
+    int y0 = (int)(by - 10.0f), y1 = (int)(ay + 11.0f);
+    if (x0 < 0) x0 = 0;
+    if (y0 < ink_top) y0 = ink_top;
+    if (x1 > ink_w) x1 = ink_w;
+    if (y1 > ink_end) y1 = ink_end;
+    for (int y = y0; y < y1; y++) {
+        u32 *row = ink_to + y * ink_w;
+        float py = (float)y + 0.5f - ay;
+        float t0 = py / dy;
+        t0 = t0 < 0.0f ? 0.0f : t0 > 1.0f ? 1.0f : t0;
+        int mid = (int)(ax + t0 * dx);
+        int left = mid - 20 > x0 ? mid - 20 : x0;
+        int right = mid + 21 < x1 ? mid + 21 : x1;
+        for (int x = left; x < right; x++) {
+            float px = (float)x + 0.5f - ax;
+            float t = (px * dx + py * dy) * inv;
+            t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
+            float ex = px - t * dx, ey = py - t * dy;
+            float d = ex * ex + ey * ey;
+            if (d >= 90.25f) continue;
+            if (d <= 72.25f) row[x] = tone;
+            else row[x] = ink_mix(row[x], tone, (u32)((9.5f - ink_sqrt(d)) * 256.0f));
+        }
     }
 }
 
@@ -205,14 +266,14 @@ static struct cd_slot *cd_card(const struct cd_face *f) {
         int width = ink_width(&ink_mid, f->value);
         if (width > 160) width = 160;
         if (f->chevrons) {
-            (void)ink_text(&ink_mid, right - 14, CBAND / 2, ">", CCREAM, 16);
-            (void)ink_text(&ink_mid, right - 34 - width, CBAND / 2, "<", CCREAM, 16);
+            (void)cd_text(&ink_mid, right - 14, CBAND / 2, ">", CCREAM, 16);
+            (void)cd_text(&ink_mid, right - 34 - width, CBAND / 2, "<", CCREAM, 16);
             right -= 20;
         }
-        (void)ink_text(&ink_mid, right - width, CBAND / 2, f->value, CCREAM, width + 4);
+        (void)cd_text(&ink_mid, right - width, CBAND / 2, f->value, CCREAM, width + 4);
         right -= width + (f->chevrons ? 24 : 14);
     }
-    int end = ink_text(&ink_big, x, CBAND / 2, f->name, CCREAM, right - x - (f->star ? 28 : 0));
+    int end = cd_text(&ink_big, x, CBAND / 2, f->name, CCREAM, right - x - (f->star ? 28 : 0));
     if (f->star) ink_icon(end + 18, CBAND / 2, XI_STAR, 22, 0xffe27aU);
     /* The window on the left: a picture, a made cover, or a sign. */
     int wx = 14, wy = CBAND + 16, ww = 188, wh = CH - CBAND - 30;
@@ -231,8 +292,8 @@ static struct cd_slot *cd_card(const struct cd_face *f) {
         ink_top = wy, ink_end = wy + wh;
         for (int i = 0; i < 3; i++) {
             float at = (float)(wx + 30 + (int)((seed >> (i * 5)) % 130U));
-            ink_segment(at, (float)(wy + wh + 10), at + 60.0f, (float)(wy + wh - 70 - i * 34),
-                        9.0f, ink_mix(ground, CCREAM, 34U + (u32)i * 16U));
+            cd_feather(at, (float)(wy + wh + 10), at + 60.0f, (float)(wy + wh - 70 - i * 34),
+                       ink_mix(ground, CCREAM, 34U + (u32)i * 16U));
         }
         ink_top = 0, ink_end = CH;
         if (game) cd_initials(wx + ww / 2, wy + wh / 2, f->name, CCREAM);
@@ -319,19 +380,20 @@ struct cd_hole { int x0, x1, y0, y1; }; /* what a nearer card will cover */
  * from the narrow band that may require four samples. */
 static inline __attribute__((always_inline)) void cd_stand_span(
         const struct cd_slot *slot, u32 *out, int from, int till, int y16,
-        const int *top16, const int *step, const int *column,
-        u32 dim, u32 haze, u32 share, int nearest) {
+        const int *top16, const int *step, const int *column, const int *nearest_column,
+        u32 dim, u32 haze, u32 share, int nearest, int full_row) {
     u32 keep = 256U - dim, rb = (haze & 0xff00ffU) * dim, g = (haze & 0x00ff00U) * dim;
     for (int x = from; x < till; x++) {
         int d = y16 - top16[x];
-        if (d < 0) continue;
+        if (!full_row && d < 0) continue;
         u32 v = (u32)(((u64)(u32)d * (u32)step[x]) >> 16);
-        if (v >= (u32)CH << 16) continue;
-        u32 u = (u32)column[x], p;
+        if (!full_row && v >= (u32)CH << 16) continue;
+        u32 p;
         if (nearest || v >= (u32)CBAND << 16) {
-            p = slot->px[(v >> 16) * CW + ((u + 32768U) >> 16)];
+            p = slot->px[(v >> 16) * CW + (u32)nearest_column[x]];
             if (!p) continue;
         } else {
+            u32 u = (u32)column[x];
             u32 iv = v >> 16, iu = u >> 16;
             const u32 *a = slot->px + iv * CW + iu;
             u32 right = iu + 1U < CW, down = iv + 1U < CH ? CW : 0U;
@@ -358,9 +420,11 @@ static void cd_stand(const struct cd_slot *slot, float cx, float foot, float s, 
     float tall = (float)CH * s;
     int x0 = (int)left, x1 = (int)(left + wide);
     static int top16[INK_SW], step[INK_SW], column[INK_SW];
+    int nearest_column[INK_SW];
     int from = x0 < 0 ? 0 : x0, till = x1 > INK_SW ? INK_SW : x1;
     if (from >= till || tall < 2.0f) return;
     float inv = 1.0f / wide;
+    int latest_top = -2147483647, earliest_end = 2147483647, latest_band = -2147483647;
     for (int x = from; x < till; x++) {
         float t = ((float)x + 0.5f - left) * inv; /* 0..1 across the screen */
         if (t < 0.0f) t = 0.0f;
@@ -370,8 +434,19 @@ static void cd_stand(const struct cd_slot *slot, float cx, float foot, float s, 
         float high = tall * near;
         float middle = foot - tall * 0.5f;
         column[x] = (int)(u * (float)(CW - 1) * 65536.0f);
+        nearest_column[x] = (int)(((u32)column[x] + 32768U) >> 16);
         top16[x] = (int)((middle - high * 0.5f) * 65536.0f);
         step[x] = (int)((float)CH / high * 65536.0f);
+        if (top16[x] > latest_top) latest_top = top16[x];
+        if (step[x] > 0) {
+            /* Strict v < CH<<16 implies d*step < CH<<32. */
+            u64 limit = ((u64)CH << 32) / (u32)step[x];
+            long end = (long)top16[x] + (long)limit;
+            if (end < earliest_end) earliest_end = (int)end;
+            u64 next_band = (((u64)CBAND << 32) + (u32)step[x] - 1U) / (u32)step[x];
+            long band = (long)top16[x] + (long)next_band;
+            if (band > latest_band) latest_band = band < 2147483647L ? (int)band : 2147483647;
+        } else { earliest_end = -2147483647; latest_band = 2147483647; }
     }
     int y0 = (int)(foot - tall) - 1, y1 = (int)foot + 1;
     if (mirror) y0 = (int)foot + 3, y1 = y0 + 34;
@@ -394,14 +469,26 @@ static void cd_stand(const struct cd_slot *slot, float cx, float foot, float s, 
             if (left_end < from) left_end = from;
             right_start = hole->x1 > from ? hole->x1 : from;
         }
-        int nearest = rough || mirror || s == 1.0f;
-        if (nearest) {
-            cd_stand_span(slot, out, from, left_end, y16, top16, step, column, dim, haze, share, 1);
-            cd_stand_span(slot, out, right_start, till, y16, top16, step, column, dim, haze, share, 1);
-        } else {
-            cd_stand_span(slot, out, from, left_end, y16, top16, step, column, dim, haze, share, 0);
-            cd_stand_span(slot, out, right_start, till, y16, top16, step, column, dim, haze, share, 0);
-        }
+        int nearest = rough || mirror || s == 1.0f || y16 >= latest_band;
+        /* The steady scene has fully opaque cards. Specialize the common
+         * solid path so the per-pixel loop need not test dim or share. */
+#define CD_SPANS_MODE(DIM, SHARE, NEAREST, FULL) do { \
+    cd_stand_span(slot, out, from, left_end, y16, top16, step, column, nearest_column, DIM, haze, SHARE, NEAREST, FULL); \
+    cd_stand_span(slot, out, right_start, till, y16, top16, step, column, nearest_column, DIM, haze, SHARE, NEAREST, FULL); \
+} while (0)
+#define CD_SPANS(DIM, SHARE, NEAREST) do { \
+    if (y16 >= latest_top && y16 < earliest_end) CD_SPANS_MODE(DIM, SHARE, NEAREST, 1); \
+    else CD_SPANS_MODE(DIM, SHARE, NEAREST, 0); \
+} while (0)
+        if (share >= 256U) {
+            if (nearest) {
+                if (!dim) CD_SPANS(0U, 256U, 1);
+                else CD_SPANS(dim, 256U, 1);
+            } else CD_SPANS(dim, 256U, 0);
+        } else if (nearest) CD_SPANS(dim, share, 1);
+        else CD_SPANS(dim, share, 0);
+#undef CD_SPANS
+#undef CD_SPANS_MODE
     }
 }
 
@@ -495,14 +582,14 @@ static void cd_header(u32 root, u32 level, u32 hue) {
     (void)ink_status(INK_SW - 16, 24, INK_TEXT);
     if (view == VIEW_ADD || view == VIEW_CHOICES || view == VIEW_SEARCH) return;
     if (!level) {
-        (void)ink_text(&ink_big, 18, 30, ink_title(menu_node[MENU_NODE_HOME].label, words, sizeof(words)), INK_TEXT, 200);
+        (void)cd_text(&ink_big, 18, 30, ink_title(menu_node[MENU_NODE_HOME].label, words, sizeof(words)), INK_TEXT, 200);
     } else {
         if (level > 1U) {
             const char *s = ink_title(menu_node[root].label, crumb, sizeof(crumb));
             ink_box(18, 8, 30, 20, 3, hue);
-            (void)ink_text(&ink_small, 38, 14, s, INK_SOFT, 220);
+            (void)cd_text(&ink_small, 38, 14, s, INK_SOFT, 220);
         }
-        (void)ink_text(&ink_big, 18, level > 1U ? 42 : 30, ink_place(root, words, sizeof(words)),
+        (void)cd_text(&ink_big, 18, level > 1U ? 42 : 30, ink_place(root, words, sizeof(words)),
                        INK_TEXT, 260);
     }
     if (count > 1U) {
@@ -510,7 +597,7 @@ static void cd_header(u32 root, u32 level, u32 hue) {
         words[length++] = ' ', words[length++] = '/', words[length++] = ' ';
         length = append_number(words, length, count);
         words[length] = 0;
-        (void)ink_text(&ink_small, 18, level > 1U ? 74 : 62, words, INK_SOFT, 120);
+        (void)cd_text(&ink_small, 18, level > 1U ? 74 : 62, words, INK_SOFT, 120);
     }
 }
 
@@ -543,7 +630,7 @@ static void cd_compose(int off, int arrive) {
         }
         if (!current_count() && view != VIEW_MENU) {
             char words[48];
-            (void)ink_text(&ink_mid, 120, 240, ink_note(menu_word[WORD_LOADING], words, sizeof(words)),
+            (void)cd_text(&ink_mid, 120, 240, ink_note(menu_word[WORD_LOADING], words, sizeof(words)),
                            INK_SOFT, 300);
         }
         const char *note = selected_note();
@@ -553,7 +640,7 @@ static void cd_compose(int off, int arrive) {
             int width = ink_width(&ink_small, shown);
             if (width > 320) width = 320;
             ink_box(INK_SW - width - 30, INK_FOOT - 34, INK_SW - 8, INK_FOOT - 6, 9, INK_BACK);
-            (void)ink_text(&ink_small, INK_SW - width - 19, INK_FOOT - 20, shown, INK_TEXT, 320);
+            (void)cd_text(&ink_small, INK_SW - width - 19, INK_FOOT - 20, shown, INK_TEXT, 320);
         }
     }
     cd_header(root, level, hue);
@@ -687,27 +774,27 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     ink_box(x0, top, x1, bottom, 18, CCREAM);
     ink_box(x0, top, x1, top + 58, 18, red);
     ink_fill(x0, top + 40, x1, top + 58, red, 256U);
-    ink_text(&ink_big, x0 + 24, top + 29, v->title, CCREAM, 220);
+    cd_text(&ink_big, x0 + 24, top + 29, v->title, CCREAM, 220);
     if (v->battery[0])
-        ink_text(&ink_small, x1 - 22 - ink_width(&ink_small, v->battery), top + 29, v->battery, CCREAM, 80);
+        cd_text(&ink_small, x1 - 22 - ink_width(&ink_small, v->battery), top + 29, v->battery, CCREAM, 80);
     for (int row = 0; row < v->count; row++) {
         int mid = top + 88 + row * 46, lit = row == v->at;
         u32 tone = lit ? CCREAM : INK_BACK;
         if (lit) ink_box(x0 + 10, mid - 21, x1 - 10, mid + 21, 10, red);
         else ink_fill(x0 + 24, mid + 22, x1 - 24, mid + 23, 0xd8ccc0U, 256U);
-        ink_text(&ink_mid, x0 + 28, mid, ink_title(v->label[row], text, sizeof(text)), tone, 200);
+        cd_text(&ink_mid, x0 + 28, mid, ink_title(v->label[row], text, sizeof(text)), tone, 200);
         if (row == v->light) {
             int at = x1 - 20 - 16 - ink_width(&ink_small, v->value);
-            ink_text(&ink_small, at, mid, v->value, tone, 80);
-            ink_text(&ink_small, at - 16, mid, "<", tone, 20);
-            ink_text(&ink_small, x1 - 20 - 10, mid, ">", tone, 20);
+            cd_text(&ink_small, at, mid, v->value, tone, 80);
+            cd_text(&ink_small, at - 16, mid, "<", tone, 20);
+            cd_text(&ink_small, x1 - 20 - 10, mid, ">", tone, 20);
         }
     }
     int x = x0 + 24, y = bottom - 24;
-    x = ink_text(&ink_small, x, y, "A  ", red, 40);
-    x = ink_text(&ink_small, x, y, ink_note(v->open, text, sizeof(text)), 0x6a5a64U, 130) + 24;
-    x = ink_text(&ink_small, x, y, "B  ", red, 40);
-    ink_text(&ink_small, x, y, ink_note(v->back, text, sizeof(text)), 0x6a5a64U, 130);
+    x = cd_text(&ink_small, x, y, "A  ", red, 40);
+    x = cd_text(&ink_small, x, y, ink_note(v->open, text, sizeof(text)), 0x6a5a64U, 130) + 24;
+    x = cd_text(&ink_small, x, y, "B  ", red, 40);
+    cd_text(&ink_small, x, y, ink_note(v->back, text, sizeof(text)), 0x6a5a64U, 130);
     return (struct quick_rect){x0 - 2, top - 26, x1 + 48, bottom + 2};
 }
 
@@ -716,7 +803,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
 static void look_goodbye(void) {
     if (!look_startup()) return;
     ink_into(cd_back[1], INK_SW, INK_FOOT);
-    (void)ink_text(&ink_big, 360 - ink_width(&ink_big, goodbye_title()) / 2, 250, goodbye_title(), 0x1c2a22U, 640);
+    (void)cd_text(&ink_big, 360 - ink_width(&ink_big, goodbye_title()) / 2, 250, goodbye_title(), 0x1c2a22U, 640);
     ink_show(cd_back[1], 0, INK_FOOT);
     goodbye_foot(INK_FOOT);
 }

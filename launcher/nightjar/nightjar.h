@@ -78,15 +78,35 @@ static void nj_light(int cx, int cy, int radius, u32 tone, u32 strength) {
     int square = radius * radius;
     if (radius <= 0) return;
     u32 step = 65536U * 256U / (u32)square;
+    int extent = 0;
     for (int y = cy - radius; y <= cy + radius; y++) {
         if ((u32)y >= NH) continue;
-        for (int x = cx - radius; x <= cx + radius; x++) {
-            int d = (x - cx) * (x - cx) + (y - cy) * (y - cy);
-            u32 fall;
-            if (d >= square || (u32)x >= NW) continue;
-            fall = (u32)(square - d) * step >> 16;
+        int dy = y - cy, dy2 = dy * dy;
+        if (dy2 >= square) continue;
+        /* The strict circle is one exact row span; the edge moves
+         * monotonically on either side of its middle. */
+        while (extent * extent + dy2 >= square) extent--;
+        while ((extent + 1) * (extent + 1) + dy2 < square) extent++;
+        int x = cx - extent, end = cx + extent + 1;
+        if (x < 0) x = 0;
+        if (end > NW) end = NW;
+        u32 *out = nj_back + y * NW;
+        typedef u32 nj_four __attribute__((vector_size(16), aligned(4), may_alias));
+        nj_four dx = {(u32)(x - cx), (u32)(x - cx + 1), (u32)(x - cx + 2), (u32)(x - cx + 3)};
+        for (; x + 4 <= end; x += 4, dx += 4U) {
+            nj_four fall = (((u32)square - (dx * dx + (u32)dy2)) * step) >> 16;
+            fall = (fall * fall) >> 8;
+            nj_four share = fall * strength >> 8, keep = 256U - share;
+            nj_four under = *(const nj_four *)(out + x);
+            nj_four rb = ((under & 0xff00ffU) * keep + (tone & 0xff00ffU) * share) >> 8 & 0xff00ffU;
+            nj_four g = ((under & 0x00ff00U) * keep + (tone & 0x00ff00U) * share) >> 8 & 0x00ff00U;
+            *(nj_four *)(out + x) = rb | g;
+        }
+        for (; x < end; x++) {
+            int d = (x - cx) * (x - cx) + dy2;
+            u32 fall = (u32)(square - d) * step >> 16;
             fall = fall * fall >> 8;
-            nj_back[y * NW + x] = nj_mix(nj_back[y * NW + x], tone, fall * strength >> 8);
+            out[x] = nj_mix(out[x], tone, fall * strength >> 8);
         }
     }
 }
@@ -376,7 +396,16 @@ static void nj_ground(u32 top, u32 bottom, u32 cloud, u32 t) {
             u32 right = upper[b] * (32U - fy) + lower[b] * fy;
             u32 value = left * (32U - u) + right * u;
             int step = (int)right - (int)left;
-            for (; u < 32U && x < NW; u++, x++, value += (u32)step) out[x] = tone[value >> 12];
+            u32 n = 32U - u;
+            if (n > NW - x) n = NW - x;
+            u32 end = x + n, advance = (u32)step;
+            for (; x + 3U < end; x += 4U, value += 4U * advance) {
+                out[x] = tone[value >> 12];
+                out[x + 1U] = tone[(value + advance) >> 12];
+                out[x + 2U] = tone[(value + 2U * advance) >> 12];
+                out[x + 3U] = tone[(value + 3U * advance) >> 12];
+            }
+            for (; x < end; x++, value += advance) out[x] = tone[value >> 12];
             u = 0U;
             column++;
         }

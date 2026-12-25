@@ -436,6 +436,22 @@ static void refresh_time_left(void) {
     replace_file(LEFT_NEW, LEFT_PATH, put_number(p, (unsigned)minutes));
 }
 
+#if BIRD_CHARGER_START || BIRD_BATTERY_EMPTY
+/* In a child of ours: bird-standby, outside our group. bird-init ends all of
+ * the group should we fail, and it may be saving a game, or holding the screen
+ * dark. Returns only when the program can't be started. */
+static void run_outside(const char *const *argv, const char *const *envp) {
+    u64 none = 0; /* SIGTERM is blocked here and must reach bird-standby. */
+    syscall6(135, 2 /* SIG_SETMASK */, (long)&none, 0, sizeof(none), 0, 0);
+    long group = sys_open("/sys/fs/cgroup/cgroup.procs", O_WRONLY, 0);
+    if (group >= 0) {
+        sys_write((int)group, "0", 1);
+        sys_close((int)group);
+    }
+    syscall6(221 /* execve */, (long)argv[0], (long)argv, (long)envp, 0, 0, 0);
+}
+#endif
+
 #if BIRD_CHARGER_START
 /* A start the cable made goes dark and only charges (docs/CHARGER_START.md).
  * Asked once, after the menu. The mark is on the card before anything goes
@@ -453,16 +469,7 @@ static void charger_start(void) {
     if (kept < 0 || read_integer(CHARGER_START_CABLE) != 1) return;
     log_text("start=charger\n");
     if (syscall6(220 /* clone */, 17 /* SIGCHLD */, 0, 0, 0, 0, 0) == 0) {
-        u64 none = 0; /* SIGTERM is blocked here and must reach the sleeper. */
-        syscall6(135, 2 /* SIG_SETMASK */, (long)&none, 0, sizeof(none), 0, 0);
-        /* Out of our group: bird-init ends all of it should we fail, and a
-         * killed sleeper would leave the screen dark. */
-        long group = sys_open("/sys/fs/cgroup/cgroup.procs", O_WRONLY, 0);
-        if (group >= 0) {
-            sys_write((int)group, "0", 1);
-            sys_close((int)group);
-        }
-        syscall6(221 /* execve */, (long)argv[0], (long)argv, (long)envp, 0, 0, 0);
+        run_outside(argv, envp);
         sys_exit(127);
     }
 }
@@ -509,9 +516,7 @@ static void say_empty(void) {
     if (fd >= 0) sys_close((int)fd);
     log_text("battery=empty\n");
     if (syscall6(220 /* clone */, 17 /* SIGCHLD */, 0, 0, 0, 0, 0) == 0) {
-        u64 none = 0; /* SIGTERM is blocked here and must reach bird-standby. */
-        syscall6(135, 2 /* SIG_SETMASK */, (long)&none, 0, sizeof(none), 0, 0);
-        syscall6(221 /* execve */, (long)empty_argv[0], (long)empty_argv, (long)empty_envp, 0, 0, 0);
+        run_outside(empty_argv, empty_envp);
         /* Nobody heard it: it is said again. */
         syscall6(35 /* unlinkat */, AT_FDCWD, (long)EMPTY_ASKED, 0, 0, 0, 0);
         sys_exit(127);

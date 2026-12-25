@@ -185,7 +185,7 @@ static void mp_oval(int cx, int cy, int rx, int ry, u32 tone, u32 share) {
 }
 
 /* One of our pictures. half: at half size. twice: doubled. */
-static void mp_sprite_at(u32 which, int x, int y, int mirrored, int half, int twice) {
+static inline __attribute__((always_inline)) void mp_sprite_mode(u32 which, int x, int y, int mirrored, int half, int twice) {
     const struct mp_sprite *s = &mp_sprite[which];
     int width = half ? s->width / 2 : twice ? s->width * 2 : s->width;
     int height = half ? s->height / 2 : twice ? s->height * 2 : s->height;
@@ -205,9 +205,24 @@ static void mp_sprite_at(u32 which, int x, int y, int mirrored, int half, int tw
             if (half) alpha = (alpha + mp_alpha[index + 1U] + mp_alpha[index + s->width] +
                                mp_alpha[index + s->width + 1U]) / 4U;
             if (!alpha) continue;
-            out[x + column] = mp_mix(out[x + column], mp_palette[mp_colour[index]],
-                                     alpha + (alpha >> 7));
+            u32 tone = mp_palette[mp_colour[index]];
+            out[x + column] = alpha == 255U ? tone & 0xffffffU
+                : mp_mix(out[x + column], tone, alpha + (alpha >> 7));
         }
+    }
+}
+
+/* The scale and direction are constant across a sprite, not per pixel. */
+static void mp_sprite_at(u32 which, int x, int y, int mirrored, int half, int twice) {
+    if (half) {
+        if (mirrored) mp_sprite_mode(which, x, y, 1, 1, 0);
+        else mp_sprite_mode(which, x, y, 0, 1, 0);
+    } else if (twice) {
+        if (mirrored) mp_sprite_mode(which, x, y, 1, 0, 1);
+        else mp_sprite_mode(which, x, y, 0, 0, 1);
+    } else {
+        if (mirrored) mp_sprite_mode(which, x, y, 1, 0, 0);
+        else mp_sprite_mode(which, x, y, 0, 0, 0);
     }
 }
 

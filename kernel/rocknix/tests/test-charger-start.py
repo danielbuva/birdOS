@@ -42,9 +42,11 @@ for d in ("/usr/bin", "/dev/input", "/storage/bird-data/Bird/log"):
 shutil.copy(TMP + "/bird-standby", root + "/usr/bin/bird-standby")
 # One static program stands in for bird-gain and systemctl.
 Path(TMP + "/stub.c").write_text(
-    '#include <fcntl.h>\n#include <string.h>\n#include <unistd.h>\nint main(int c,char**v){'
+    '#include <fcntl.h>\n#include <signal.h>\n#include <string.h>\n#include <unistd.h>\nint main(int c,char**v){'
     'int f=open("/run/calls",O_WRONLY|O_CREAT|O_APPEND,0600);for(int i=1;i<c;i++){(void)!write(f,v[i],strlen(v[i]));'
-    '(void)!write(f," ",1);}(void)!write(f,"\\n",1);if(c>1&&!strcmp(v[1],"audible"))(void)!write(1,"sink",4);return 0;}\n')
+    '(void)!write(f," ",1);}(void)!write(f,"\\n",1);if(c>1&&!strcmp(v[1],"audible"))(void)!write(1,"sink",4);'
+    # bird-init ending everything before systemctl has answered.
+    'if(c>1&&!strcmp(v[1],"--no-block")&&!access("/run/ending",F_OK)){kill(getppid(),SIGTERM);sleep(5);}return 0;}\n')
 subprocess.run(["gcc", "-static", TMP + "/stub.c", "-o", root + "/usr/bin/bird-gain"], check=True)
 shutil.copy(root + "/usr/bin/bird-gain", root + "/usr/bin/systemctl")
 # The framebuffer: a file of the menu's own pixels.
@@ -211,3 +213,13 @@ put(asked, "")
 assert standby("power", "empty").wait(30) == 0 and child.wait(30) == 0
 assert "start poweroff.target" in read("/run/calls") and screen() == MENU
 print("ok - empty said during the battery picture: straight on to off")
+
+# The same, ended by bird-init while it asks: that is the switch-off, so nothing is
+# taken back. The screen stays dark and the note of the cable stays for bird-init.
+weak()
+child = picture_then_dark()
+put("/run/ending", "")
+put(asked, "")
+assert standby("power", "empty").wait(30) == 0 and child.wait(30) == 0
+assert os.path.exists(root + "/run/bird/standby.charger") and read(light) == "4" and os.path.exists(root + going)
+print("ok - ended while asking to switch off: still a switch-off")

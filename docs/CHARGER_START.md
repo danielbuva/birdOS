@@ -61,7 +61,7 @@ it on. With it off, the one change on a unit is that `bird-suspend.sh` ignores t
 | Cable gone for 10 s: switch off, also with OFF AFTER off; it is asked before any deep sleep | `bird-standby` |
 | Woken by hand: an ordinary session, pulling the cable switches nothing off | `bird-standby` |
 | The sleeper leaves `bird-powerstate`'s group, so it lives on if that fails | `bird-powerstate` |
-| Power off removes the mark, unless the battery is empty; a restart writes into it | `bird-init` |
+| Power off removes the mark, unless the battery is empty with a cable; a restart writes into it | `bird-init` |
 | A game saved by holding Power stays unopened at a charger start; playing something else drops it. RESUME GAME on LAST opens nothing then either | the menu |
 
 Left as an ordinary start: the power button pressed with the cable (the chip records both), a TV, a game already
@@ -91,14 +91,24 @@ cable still in is not known. The lower charge voltage at power off stays, under 
 With the [empty-battery switch-off](LOW_BATTERY.md) also on, a cable too weak for an empty cell starts the handheld and
 the empty battery switches it off. Said while dark, or during the battery picture, it goes off with the cable still in.
 **This must not become a loop**, so a power off while the battery reads empty (`/run/bird/battery-empty`) keeps the mark,
-or makes it: every later start the cable makes is an ordinary one, until a shutdown with a battery that is not empty.
-What software can't stop is a chip that itself starts again because the cable is there; [B38](HANDHELD_CHECKS.md) and
-B46 look for that. With both on in the guest, three such starts in a row each switched off again, only the first dark.
+or makes it, if the cable is in, or if the cable made this start and nobody has woken it (a weak cable may read 0 for a
+moment): every later start the cable makes is then an ordinary one, until a shutdown with a battery that is not empty.
+Played until empty with no cable, the mark goes as at any shutdown, so the charger an hour later starts dark: that is
+when holding the limit matters. What software can't stop is a chip that itself starts again because the cable is there;
+[B38](HANDHELD_CHECKS.md) and B46 look for that. In the guest, with both on, three weak-cable starts in a row each
+switched off again, only the first dark.
+
+`bird-init` can end `bird-standby` while it is still asking for the power off. It took that for a failed power off: the
+screen came back on, the note of the cable went (and with it, sometimes, the mark) and a game's resume note too (6 of 18
+guest runs). A SIGTERM at that point is now read as the switch-off it is.
+
+`bird-standby` for an empty battery leaves `bird-powerstate`'s group as the charger's sleeper does, so a
+`bird-powerstate` that dies does not take a save with it.
 
 ## Before it can be switched on
 
 - **A clean Shutdown with the cable in must stay off.** A clean power off removes the mark, except for an empty
-  battery (above). If the chip then started again because of the cable, it would go round: start, empty, off, start. The chip
+  battery with a cable (above). If the chip then started again because of the cable, it would go round: start, empty, off, start. The chip
   decides that, so [B38](HANDHELD_CHECKS.md) step 1 has to pass first, and once more with a nearly empty battery and a
   weak cable.
 - [B46](HANDHELD_CHECKS.md) on a unit, and [standby-draw.sh](../tools/system/standby-draw.sh) for what standby draws.

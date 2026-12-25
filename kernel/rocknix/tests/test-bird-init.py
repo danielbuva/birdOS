@@ -225,6 +225,10 @@ def main():
         session.parent.mkdir(parents=True)
         note = f"running {boot} v0.1.0-alpha.1-iabd7fa4".ljust(127) + "\n"
         session.write_text(note)
+        # The loader's count, in the clock chip. No bird-crashlog runs here, so only the ordered stop can clear it.
+        words = root / "sys/devices/platform/soc/7000000.rtc/nvmem0/nvmem"
+        words.parent.mkdir(parents=True)
+        words.write_bytes(b"BGM1" + b"-" * 20 + b"\1FSBkeep")
         init = subprocess.Popen([binary], env=env)
         try:
             order = root / "order"
@@ -432,6 +436,7 @@ def main():
             took = time.monotonic() - started
             assert (root / "post").exists(), "post command did not run"
             assert session.read_text() == note.replace("running", "clean  "), session.read_text()
+            assert words.read_bytes() == b"BGM1" + b"-" * 20 + b"\0\0\0\0keep", words.read_bytes()
             # A note another boot left is not this boot's to change.
             other = note.replace(boot, boot[::-1])
             session.write_text(other)
