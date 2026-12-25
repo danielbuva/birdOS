@@ -319,8 +319,9 @@ black from the moment a level is chosen ("Ambush at Mos Eisley"), two runs of tw
 speed. With build 19 the text "Chapter 1" comes. The cause is not this patch but [late pictures](#late-pictures). It stays off
 until both games have been played into a level with that repaired.
 
-[parallel-factor5.patch](../../system/parallel-factor5.patch) sends the graphics lists of Rogue Squadron, Battle for Naboo and
-Indiana Jones to GLideN64, which reads them itself, when GLideN64 draws. Any other renderer keeps the interpreter.
+[parallel-factor5.patch](../../system/parallel-factor5.patch) sends the graphics lists of Rogue Squadron and Battle for Naboo
+to GLideN64, which reads them itself, when GLideN64 draws. Any other renderer keeps the interpreter, and so does Indiana Jones: it
+has such a program too, but we don't have the game to see it drawn.
 [parallel-pixels.patch](../../system/parallel-pixels.patch) goes on top: pictures go to the console's memory and back sixteen
 pixels at a time ([check](../../cloud/check-n64-pixels.py): 53 million pixels, none different).
 
@@ -338,7 +339,7 @@ for a picture, main's core with parallel-ordinary against the same with one and 
 The games run faster, so the same buttons land in other places: the two Star Wars games are judged by their menus,
 films and opening text, which look right, and no level was played. Twelve positions, six a game, saved while such games ran and loaded into a
 fresh start, all went on. World Driver, Stunt Racer and Mario Tennis show the same scenes before and after. **Owed on
-C:** a level of both, Indiana Jones, their pictures beside 19's, and the speed over 19's 84 seconds.
+C:** a level of both, their pictures beside 19's, and the speed over 19's 84 seconds.
 
 ## Late pictures
 
