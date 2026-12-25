@@ -187,7 +187,7 @@ Being cancelled matters in two rows only: the last one, which already stops for 
 
 ### An emulator before its game is chosen
 
-Written for the build after 20 and **off**: only a card with the file `Bird/dev/emulator-ahead` on BIRD-DATA has it, from the next start on. On no handheld yet.
+Written for the build after 20. **Off unless the person turns on Manage > Content > Read ahead** (dani, 2026-12-25: a user option, off by default). It holds from that press on; off, nothing is read or started for it. The setting is `Bird/state/read-ahead`.
 
 **What there is to gain** (C, 2026-12-25, first start with nothing in memory, the emulator as a part, without against with its files read before):
 
@@ -232,8 +232,11 @@ Its times say nothing about the handheld.
 
 ### The game under the cursor
 
-Behind the same switch (2026-12-25). Resting 0.2 s on a game asks for its own file after the emulator's: the menu writes the path with a
-second line, `game`, and `bird-ready ahead` reads the file if it is at most 32 MB (a bigger one is a disc, read as the game goes). Moving
+Behind the same setting (2026-12-25). Resting 0.2 s on a game asks for its own file after the emulator's: the menu writes the path with a
+second line, `game`, and `bird-ready ahead` reads the file if it is at most 32 MB (a bigger one is a disc, read as the game goes). Arcade sets
+(CPS1 to 3, FBNeo, HBMAME, MAME, Neo Geo) and N64 games are read up to 192 MB, here and by `bird-ready last` for the game
+played last: their cores read all of such a file before the first picture, so there is no smaller part to read. On C with build 20 a
+CPS3 game showed its picture after 3.95 s from the card, 3.55 s with programs in memory and 1.03 s with its own file there too. Moving
 off the game takes the request away, so the reader stops within one block, and scrolling never rests long enough to ask. On A with build 17
 a SNES game not read before took 848 ms to its picture and 559 read ahead, N64 914 and 476 ([the table](GAME_LAUNCH.md#the-everyday-case-beside-it-a)).
 A Game Boy file is too small to matter.
@@ -241,11 +244,9 @@ A Game Boy file is too small to matter.
 | Price | |
 | --- | --- |
 | Menu | One timer wake-up for each rest on a game, one write in memory, one `unlink` when moving off. About 150 to 200 bytes of program |
-| Card and battery | Every game rested on is read once, up to 32 MB (about 1.3 s of card). Not measured |
+| Card and battery | Every game rested on is read once, up to 32 MB (about 1.3 s of card), an arcade or N64 game up to 192 MB. Not measured |
 | Processor | A new `bird-scope` process for each rest, at idle priority. Not measured |
 | Memory | Page cache only, and only while 64 MB are free |
-
-Nothing of it has run on a unit. **Owed:** B48.
 
 ### The test
 
