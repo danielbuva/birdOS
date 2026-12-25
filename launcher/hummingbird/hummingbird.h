@@ -96,7 +96,19 @@ static void hb_round(int x, int y, int w, int h, int radius, u32 top, u32 foot, 
         }
         if (left < hb_clip.x0) left = hb_clip.x0;
         if (right > hb_clip.x1) right = hb_clip.x1;
-        for (int column = left; column < right; column++) out[column] = hb_mix(out[column], tone, share);
+        if (share == 256U) {
+            for (int column = left; column < right; column++) out[column] = tone & 0xffffffU;
+        } else {
+            typedef u32 hb_run4 __attribute__((vector_size(16), aligned(4), may_alias));
+            u32 keep = 256U - share, rb = (tone & 0xff00ffU) * share, g = (tone & 0x00ff00U) * share;
+            int column = left;
+            for (; column + 4 <= right; column += 4) {
+                hb_run4 px = *(const hb_run4 *)(out + column);
+                *(hb_run4 *)(out + column) = ((((px & 0xff00ffU) * keep + rb) >> 8) & 0xff00ffU) |
+                                             ((((px & 0x00ff00U) * keep + g) >> 8) & 0x00ff00U);
+            }
+            for (; column < right; column++) out[column] = hb_mix(out[column], tone, share);
+        }
     }
 }
 
@@ -120,22 +132,40 @@ static void hb_paper(void) {
         {260, 316, 3}, {470, 330, 4}, {118, 148, 2}, {604, 212, 2}, {352, 464, 2}, {704, 330, 3}};
     static const u32 sheen[3] = {0xfff6fbU, 0xd8f4ffU, 0xfff3d6U};
     /* The bands run slantwise: what each slant takes is worked out once. */
-    static u32 shine[HW + HH], part[HW + HH];
+    typedef u32 hb_four __attribute__((vector_size(16), aligned(4), may_alias));
+    static u32 keep_of[HW + HH], rb_of[HW + HH], g_of[HW + HH];
     static int made;
     if (!made) {
-        for (int slant = 0; slant < HW + HH; slant++)
+        for (int slant = 0; slant < HW + HH; slant++) {
+            u32 shine = 0U, part = 0U;
             for (int band = 0; band < 3; band++) {
                 int far = slant - (210 + band * 370);
                 if (far < 0) far = -far;
-                if (far < 128) shine[slant] = sheen[band], part[slant] = (u32)(128 - far);
+                if (far < 128) shine = sheen[band], part = (u32)(128 - far);
             }
+            keep_of[slant] = 256U - part;
+            rb_of[slant] = (shine & 0xff00ffU) * part;
+            g_of[slant] = (shine & 0x00ff00U) * part;
+        }
         made = 1;
     }
     for (int y = hb_clip.y0; y < hb_clip.y1; y++) {
         u32 base = y < 240 ? hb_mix(0xddd0f6U, 0xf7ddf0U, (u32)(y * 256 / 240))
                            : hb_mix(0xf7ddf0U, 0xffdfe2U, (u32)((y - 240) * 256 / 240));
         u32 *out = hb_back + y * HW;
-        for (int x = hb_clip.x0; x < hb_clip.x1; x++) out[x] = hb_mix(base, shine[x + y], part[x + y]);
+        u32 rb = base & 0xff00ffU, g = base & 0x00ff00U;
+        int x = hb_clip.x0;
+        for (; x + 4 <= hb_clip.x1; x += 4) {
+            hb_four keep = *(const hb_four *)(keep_of + x + y);
+            hb_four r = ((rb * keep + *(const hb_four *)(rb_of + x + y)) >> 8) & 0xff00ffU;
+            hb_four green = ((g * keep + *(const hb_four *)(g_of + x + y)) >> 8) & 0x00ff00U;
+            *(hb_four *)(out + x) = r | green;
+        }
+        for (; x < hb_clip.x1; x++) {
+            u32 keep = keep_of[x + y];
+            out[x] = (((rb * keep + rb_of[x + y]) >> 8) & 0xff00ffU) |
+                     (((g * keep + g_of[x + y]) >> 8) & 0x00ff00U);
+        }
     }
     for (u32 i = 0U; i < sizeof(dust) / sizeof(dust[0]); i++)
         hb_twinkle(dust[i].x, dust[i].y, dust[i].r + 2, 220U);
@@ -242,9 +272,13 @@ static void hb_hang(const struct hb_piece *p, int du, int dv, int shadow, struct
             int iu = u >> 16, iv = v >> 16;
             if ((u32)iu >= (u32)(size - 1) || (u32)iv >= (u32)(size - 1)) continue;
             const u32 *at = art + iv * size + iu;
+            if (shadow && (at[0] >> 24)) {
+                *out = hb_mix(*out, 0x6b3f86U, (at[0] >> 24) * 56U >> 8);
+                continue;
+            }
             if (!((at[0] | at[1] | at[size] | at[size + 1]) >> 24)) continue;
             if (shadow) {
-                *out = hb_mix(*out, 0x6b3f86U, (at[0] >> 24) * 56U >> 8);
+                *out = hb_mix(*out, 0x6b3f86U, 0U);
                 continue;
             }
             u32 fu = (u32)u >> 8 & 255U, fv = (u32)v >> 8 & 255U;
