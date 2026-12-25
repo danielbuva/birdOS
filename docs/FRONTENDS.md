@@ -149,7 +149,7 @@ keep our menu and offer the other as a row. Hand over by itself only if they cho
 
 A theme is an [app package](APPS.md) with the line `menu 1`. The store, a file on the card or the configurator add it like
 any app. Its one row is on Manage > Appearance > Themes, a page that shows only when a theme is installed. Opening the row asks
-"USE PLAIN?", or for the one in use "GO BACK TO THE BIRDOS MENU?", then writes the choice and restarts.
+"USE PLAIN?", or for the one in use "GO BACK TO THE BUILT-IN MENU?", then writes the choice and restarts.
 
 | On BIRD | What it is |
 | --- | --- |
@@ -179,7 +179,7 @@ the start file. **With our menu every byte that starts is the same as without th
   (`MENU_TREE` in `themes.py`, kept by `generate-launcher-menu.py`). So the update file
   [brings the card's looks](ONE_BUILD_UPDATE.md#looks-and-languages-that-come-along) made for its tree. One that
   can't come along, as Art Book Next, gives our menu after a changed tree, until its new version is added from the page.
-* **Going back to the older build and repairing** always end in our menu. So does **L2+R2** at the start, which asks "START WITH THE BIRDOS MENU?"
+* **Going back to the older build and repairing** always end in our menu. So does **L2+R2** at the start, which asks "START WITH THE BUILT-IN MENU?"
   first. That is the way out of a theme that hangs.
 * **A theme the person converted** is data without a signature. The start takes it only under
   [four rules](ES_THEMES.md#a-persons-own-theme-in-the-start). Its archive is `own-theme-NUMBER`, a number made from the file and the package.

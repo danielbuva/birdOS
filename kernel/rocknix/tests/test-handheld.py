@@ -301,7 +301,7 @@ class Handheld(built.BuildFixture):
         self.refused("copy it again")
         (self.data/("junk"+h.SUFFIX)).unlink()
         self.copy("v2", 2, 1, key=self.other)
-        self.refused("not an official birdos update")
+        self.refused("not an official update")
         self.copy("v0", 0, 0)
         self.refused("THIS CARD IS UP TO DATE")
 
@@ -719,8 +719,8 @@ class Handheld(built.BuildFixture):
 
 class Screen(unittest.TestCase):
     def test_version_names(self):
-        self.assertEqual(h.label("v0.1.0-alpha.1-iabd7fa4"), ("birdOS 0.1.0-alpha.1", "build abd7fa4"))
-        self.assertEqual(h.label("v6.23-i3fca818"), ("birdOS 6.23", "build 3fca818"))
+        self.assertEqual(h.label("v0.1.0-alpha.1-iabd7fa4"), ("version 0.1.0-alpha.1", "build abd7fa4"))
+        self.assertEqual(h.label("v6.23-i3fca818"), ("version 6.23", "build 3fca818"))
         self.assertEqual(h.label("v2"), ("v2",))
 
     def test_a_long_check_shows_the_amount_rising(self):

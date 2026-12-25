@@ -134,7 +134,8 @@ That is all.
   now works as a card reader: connect it to a computer
   with a USB cable and copy your games and saves off BIRD-DATA. Then eject, and
   [install](#install) again.
-- **"birdOS could not open its files", or a black screen:** check the card is in
+- **"The system could not open its files" (build 20 and older: "birdOS could not open its files"), or a black
+  screen:** check the card is in
   slot TF1 and try once more. If it comes back, hold L2 and R2 as above. If nothing shows then
   either, copy your games and saves to
   your computer first. Then install again, which erases the card.

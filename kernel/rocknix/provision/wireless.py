@@ -274,7 +274,7 @@ def get(card, url):
                 return None
             desc, address, size, archive = found
             if number < desc["follows"]:
-                console.tell("THE NEW VERSION CAN NOT FOLLOW THIS ONE", "SEE THE BIRDOS PAGE")
+                console.tell("THE NEW VERSION CAN NOT FOLLOW THIS ONE", "SEE THE DOWNLOAD PAGE")
                 return None
             missing = need(card, desc, archive, size) - shutil.disk_usage(card.data).free
             u.require(missing <= 0, f"free up {-(-missing >> 20)} mb more on the card")

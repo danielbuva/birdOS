@@ -716,7 +716,7 @@ static void restart_chime(void);
 static void haptic_set(u32 strength);
 static void haptic_tick(void);
 static void clip_stop(void);
-static const char *selected_status = "DIRECT FRAMEBUFFER READY";
+__attribute__((unused)) static const char *selected_status = "DIRECT FRAMEBUFFER READY";
 
 #define MENU_SEARCH_IN_PANEL 1
 #include "bird-menu-tree.h"

@@ -481,7 +481,7 @@ one or deletes a build. Those stay in `offline.py`.
 - **Hold L2+R2 with an update on trial.** It shows the previous build: A goes
   back and restarts, B goes on to the next line. No answer for 60 s means B.
   The old build is checked completely before the selector changes.
-- **With an [added theme](FRONTENDS.md#choosing-one-and-keeping-it) chosen it asks first "START WITH THE BIRDOS MENU?"** (host-tested, not in build 17).
+- **With an [added theme](FRONTENDS.md#choosing-one-and-keeping-it) chosen it asks first "START WITH THE BUILT-IN MENU?"** (host-tested, not in build 17).
   A writes the build's own signed start file and restarts. The build's description, that file and the build's own start
   archive are checked for this. A start with a theme never reads that archive, so nothing else would notice damage to it
   before our menu needed it. Then nothing changes, and it goes on to the next line.

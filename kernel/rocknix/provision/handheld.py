@@ -242,7 +242,7 @@ class Console:
 def label(release):
     """What a tester reads: the version, then the commit that tells builds apart."""
     named = re.fullmatch(r"v(.+)-i([0-9a-f]+)", release)
-    return (f"birdOS {named[1]}", f"build {named[2]}") if named else (release,)
+    return (f"version {named[1]}", f"build {named[2]}") if named else (release,)
 
 
 # ---- the card ----
@@ -403,7 +403,7 @@ def plain(error):
     if isinstance(error, zipfile.BadZipFile):  # Half copied, or something else renamed.
         return "it is incomplete or no update. copy it again"
     if "verification failed" in str(error):
-        return "it is not an official birdos update"
+        return "it is not an official update"
     return str(error)
 
 
