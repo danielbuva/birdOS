@@ -82,11 +82,12 @@ for name in $zstd; do build "-Dmemcpy=__builtin_memcpy -Dmemset=__builtin_memset
 for name in entropy_common error_private fse_decompress zstd_common; do build "" "$s/lib/zstd/common/$name.c"; done
 build "" "$s/lib/xxhash.c"
 if [ -n "$pair" ]; then
-    # It has its own words for two of ours, and pair.c gives it its memory.
+    # It has its own words for two of ours, and pair.c gives it its memory. Its many copies of 16 bytes are
+    # two instructions each, not a call: that alone is a fifth of the time.
     printf '%s\n' '#undef noinline' '#undef __always_inline' '#define malloc(n) ((void)(n), NULL)' \
         '#define free(p) ((void)(p))' >"$out/headers/brotli.h"
     for name in common/constants common/context common/dictionary common/platform common/shared_dictionary common/transform \
-        dec/bit_reader dec/decode dec/huffman dec/state; do build "-include $out/headers/brotli.h" "$s/brotli/$name.c"; done
+        dec/bit_reader dec/decode dec/huffman dec/state; do build "-include $out/headers/brotli.h -Dmemcpy=__builtin_memcpy -Dmemset=__builtin_memset" "$s/brotli/$name.c"; done
 fi
 for name in fdt fdt_ro fdt_rw fdt_wip fdt_strerror; do build "" "$s/scripts/dtc/libfdt/$name.c"; done
 # shellcheck disable=SC2086

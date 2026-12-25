@@ -341,7 +341,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +core_initcall_sync(bird_late_test);
 --- /dev/null
 +++ b/arch/arm64/mm/bird-late.c
-@@ -0,0 +1,503 @@
+@@ -0,0 +1,522 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * birdOS: kernel code that no start needs arrives after the jump.
@@ -442,21 +442,40 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +static unsigned long missed[32];
 +static u64 longest;
 +
-+#ifdef BIRD_LATE_TEST
-+#include "bird-late-test.h"
-+#else
-+static __always_inline bool test_held(u64 bytes) { return false; }
-+static __always_inline void test_step(void) { }
-+static __always_inline void test_serve(void) { }
-+static __always_inline void test_setup(void) { }
-+static __always_inline void test_say(const char *why) { }
-+#endif
-+
 +static __always_inline u64 now(void)
 +{
 +	isb();
 +	return read_sysreg(cntvct_el0);
 +}
++
++#ifdef BIRD_LATE_TEST
++#include "bird-late-test.h"
++#else
++#ifdef BIRD_LATE_REHEARSE
++/*
++ * Trial kernels from memory only, in no build. Everything is there, but it counts as arrived
++ * at the card's speed: 23,800 bytes a millisecond, 8 ms of them before the jump, and
++ * a piece only with the one after it. So the times are those of a real start, and
++ * every function that comes too early shows up as a miss.
++ */
++static u64 test_begin;
++static __always_inline bool test_held(u64 bytes)
++{
++	return bytes + SZ_64K > (div64_u64((now() - READ_ONCE(test_begin)) * 1000, 24000) + 8000) * 238 / 10;
++}
++#else
++static __always_inline bool test_held(u64 bytes) { return false; }
++#endif
++static __always_inline void test_step(void) { }
++static __always_inline void test_serve(void) { }
++static __always_inline void test_setup(void)
++{
++#ifdef BIRD_LATE_REHEARSE
++	test_begin = now();
++#endif
++}
++static __always_inline void test_say(const char *why) { }
++#endif
 +
 +static __always_inline u64 ticks(u64 us)
 +{
@@ -767,10 +786,9 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	return wait ? 0 : call();
 +}
 +
-+/* The next block, by the thread. False: it has not arrived. */
-+static bool bird_late_next(void)
++/* Block i, by the thread. False: it has not arrived. */
++static bool bird_late_next(unsigned int i)
 +{
-+	unsigned int i = find_first_zero_bit(done, table.blocks);
 +	void *ready = spare + workspace_size;
 +	unsigned long flags;
 +
@@ -792,10 +810,11 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	u64 limit = now() + ticks(LIMIT_S * USEC_PER_SEC);
 +	unsigned int i;
 +
-+	while (find_first_zero_bit(done, table.blocks) < table.blocks) {
++	/* Looked up once a turn: a core in missing code may finish the last one at any time. */
++	while ((i = find_first_zero_bit(done, table.blocks)) < table.blocks) {
 +		if (now() > limit)
 +			bird_late_restart("it did not arrive in time");
-+		if (bird_late_next())
++		if (bird_late_next(i))
 +			cond_resched();
 +		else
 +			usleep_range(200, 400);

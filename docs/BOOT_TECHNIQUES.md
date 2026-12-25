@@ -129,7 +129,16 @@ has nothing to win while the archive hides the wait.
 
 The denser kernel leaves the decoder more to do for each byte, so now it is the last to finish. **`late_archive` would win nothing on top of this:** the
 35 ms it saves are the ones that hide the decoder. Its [card-cut trial](../kernel/bird-boot/README.md#a-card-that-was-still-sending), the riskiest one, can wait until
-Brotli decodes faster. A decoder that needs a sixth less time (240 to 200 ms a core) would give about 5 ms today, and up to 35 more with `late_archive` (E).
+Brotli decodes faster, as far as the halves go. With zstd after branch.py it would win more than the halves do, and the kernel split needs it: [all six compared](KERNEL_SPLIT.md#against-the-two-half-kernel). A decoder that needs a sixth less time (240 to 200 ms a core) would give about 5 ms today, and up to 35 more with `late_archive` (E).
+
+**The decoder alone on B (M, 2026-12-25),** bird-boot's own `halves.h` on today's smaller kernel already in memory, 1,416 MHz, medians of 24 in turn, always the same Image, ms:
+
+| | First half | Second half |
+| --- | ---: | ---: |
+| As it was | 237.2 | 221.6 |
+| Copies of 16 bytes as two instructions, as in zstd's files | 195.9 | 180.1 |
+
+bird-boot is built with `-fno-builtin`, so each `memcpy` of a fixed 16 bytes was a call. The setting is on for Brotli's files.
 
 ### The power chip
 
