@@ -272,6 +272,7 @@
     ],
     "license": "GPL-3.0-or-later; bundled notice scope requires candidate matching",
     "patches": [
+      "tools/system/gearsystem-old-modes.patch",
       "tools/system/gearsystem-start.patch",
       "tools/system/gearsystem-state.patch"
     ],
