@@ -299,6 +299,20 @@ def check_empty(tmp, image, initrd):
         print(f"ok - both switches: {name} (mark/standby/panel {'/'.join(r['state'])}, mark {mark(card)!r})", flush=True)
         return card, r
 
+    # A weak cable that reads 0 at an ordinary start's power off: dark and ordinary
+    # starts would alternate without the guard.
+    card = disk(tmp, "alternate")
+    for name, cable, want in (("weak cable: dark", 1, ("yes", "yes", "4")),
+                              ("then ordinary, the cable read as 0", 0, ("yes", "no", "0")),
+                              ("still ordinary after that", 1, ("yes", "no", "0"))):
+        r = start(tmp, image, initrd, card, "04", "wait", cable, "battery=empty")
+        assert r["state"] == want and r["how"] == "Power down" and mark(card) == "e\n", (name, r["state"], mark(card))
+        print(f"ok - both switches: {name} (mark/standby/panel {'/'.join(r['state'])}, mark {mark(card)!r})", flush=True)
+    # A reading above 10 % ends the guard. A restart then writes "r", which it would not over a guard.
+    r = start(tmp, image, initrd, card, "01", "reboot", 0)
+    assert r["how"] == "Restarting" and mark(card) == "r\n", (mark(card), r["text"][-3000:])
+    print("ok - both switches: charged past 10 %: the guard is gone")
+
     card, _ = other("played until empty, no cable: off and no mark", "01", "wait", 0, "battery=empty",
                     ("no", "no", "0"))
     assert mark(card) is None, mark(card)
