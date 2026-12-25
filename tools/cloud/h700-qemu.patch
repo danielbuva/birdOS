@@ -9,7 +9,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 --enable-tcg --enable-fdt=system.
 --- /dev/null
 +++ b/hw/arm/h700.c
-@@ -0,0 +1,526 @@
+@@ -0,0 +1,527 @@
 +/* Allwinner H700 (RG34XX-SP) board model: enough hardware for the
 + * birdOS kernel to probe its real device tree in its real order. */
 +#include "qemu/osdep.h"
@@ -104,7 +104,8 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +
 +/*
 + * On the maker's own register pages 0x10, 0x11, 0x28 and 0x29 are registers.
-+ * They always bring a value there, and the commands never do.
++ * They always bring a value there, and the commands never do. The timer is
++ * long because a busy host may stop between a register and its value.
 + */
 +static void pan_do(void *o)
 +{
@@ -140,7 +141,7 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +        if (v == 0x11 || v == 0x29 || v == 0x28 || v == 0x10) {
 +            pan.asked = v;
 +            pan.asked_at = now;
-+            timer_mod(pan.timer, now + 3000000);
++            timer_mod(pan.timer, now + 60000000);
 +        }
 +        /* The host only reads it by letting go of the data line. */
 +        pan.answer = v == 0x0a ? (pan.woke && now - pan.woke >= WAITED(5000000) && !pan.deaf ? 0x98 : 0x08) | (pan.on ? 4 : 0) :
