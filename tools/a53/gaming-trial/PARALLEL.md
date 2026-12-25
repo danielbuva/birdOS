@@ -479,15 +479,16 @@ most of these. Each fault was then rebuilt in a cartridge of our own, repaired a
 | --- | --- | --- | --- |
 | BattleTanx - Global Assault, Vigilante 8, Castlevania: haze too weak | gln64 took the haze for 256ths of its strength, it is counted in 255ths | [parallel-haze](../../system/parallel-haze.patch) | right in BattleTanx |
 | BattleTanx, Choro Q 64 2: rings around every dot of a sign | gln64 smoothed pictures that are laid out dot for dot | [parallel-dots](../../system/parallel-dots.patch) | right in both |
-| ISS 2000: boxes with parts missing | gln64 held a texture to its edge for a rectangle and never let go | [parallel-wrap](../../system/parallel-wrap.patch) | owed |
+| ISS 2000: boxes with parts missing | gln64 held a texture to its edge for a rectangle and never let go | [parallel-wrap](../../system/parallel-wrap.patch) | right |
 | Found on the way | gln64 mirrored what was laid out exactly twice | [parallel-twice](../../system/parallel-twice.patch) | |
+| Vigilante 8: trails and old pictures in the sky | A corner with W = 0 is lost in the handheld's driver, and its triangle with it | [parallel-sky](../../system/parallel-sky.patch) | owed |
 | Choro Q 64 2 with GLideN64: torn signs | GLideN64 took the frontend's row length for its own | [parallel-rows](../../system/parallel-rows.patch) | owed |
 
-The first four are scenes of [check-n64-commands.py](../../cloud/check-n64-commands.py), the last is
+All but the last are scenes of [check-n64-commands.py](../../cloud/check-n64-commands.py), that is
 [check-n64-rows.py](../../cloud/check-n64-rows.py).
 
-Vigilante 8 stays on GLideN64's list: gln64 is faster there (91 against 82 %) but still draws noise under the title's sign
-and leaves the upper part of the sky uncleared. The causes are not found.
+Vigilante 8 stays on GLideN64's list: gln64 is faster there (91 against 82 %) but still draws noise under the title's sign,
+cause not found.
 
 What gln64 kept from an earlier shape was missed because each shape of check-n64-drawing.py came with everything set anew.
 Its group "carried on" now changes one to three things from shape to shape: 29 of 2880 wrong before parallel-wrap, 0 after.

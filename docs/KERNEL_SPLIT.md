@@ -8,7 +8,7 @@ then [Codex's study](#codexs-study-whole-file-systems-as-modules) of moving whol
 **A whole start with build 18's system reaches menu and applications and never waits for late code.** 3.87 of 9.7 MB of code
 arrive after the jump. The kernel read before it shrinks from 4.55 to 3.08 MB, **62 ms less** (E, at 23,800 bytes a millisecond, both files M).
 Late code in blocks of its own packs worse, so both files together grow by 0.28 MB, 12 ms (E): storage gains about 50 ms, not 62, if it waits for the card at all.
-It needs `bird-boot` in the loader and the [late archive](../tools/system/late-archive.patch), and neither is on a unit.
+It needs `bird-boot` in the loader and the [late archive](../tools/system/late-archive.patch), which A has run from memory only.
 
 | Part | Where |
 | --- | --- |
@@ -91,7 +91,7 @@ In the emulator, with the split kernel's card held back 0.9 s, the old helper ta
 
 ### Where the split stands
 
-**It stops here, off, until the late archive's card-cut trial and the loader file it needs. No more rehearsals on A before that.** The last ones, from memory, by Linux's own clock (M, medians, ms):
+**It stops here, off, until the loader file it needs is on A. The late archive's card-cut trial has passed (2026-12-25). No more rehearsals on A before that file.** The last ones, from memory, by Linux's own clock (M, medians, ms):
 
 | | Starts | Menu | Storage | Applications |
 | --- | ---: | ---: | ---: | ---: |
@@ -130,7 +130,7 @@ to the menu with today's halves (M), 81 from the jump to the menu, 208 from ther
 that it is right. Now the thread gives way to everything, and the drivers wait for checked bytes. The price: code that is needed before its turn is unpacked by whoever needs it, about 2 ms
 each time. All 18 emulated cases pass, and a complete start with nothing missed.
 
-**Next:** the late archive's card-cut trial, and a loader file.
+**Next:** a loader file on A. The late archive's card-cut trial has passed.
 
 **The later cut of the halves on A (M, 2026-12-25):** both cores done 3.1 to 3.3 ms after the last byte instead of 4.9 to 5.2, five runs of 200 rounds each, 0 wrong. The table counts on 2.5.
 

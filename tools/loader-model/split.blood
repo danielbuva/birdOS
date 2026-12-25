@@ -30,6 +30,7 @@ pub const T_NO: u8 = 0u8
 pub const T_ARMED: u8 = 1u8
 pub const T_TRIED: u8 = 2u8
 pub const T_BACK: u8 = 3u8
+pub const T_FAILED: u8 = 4u8 // starts nothing else, only says it
 
 /// What is wrong with a build, the same at every start.
 pub const FINE: u8 = 0u8
@@ -193,7 +194,7 @@ pub fn step_begin(unfinished: u8) -> Step { if unfinished != 0u8 { kept(NEXT_UBO
 
 pub fn step_read(unfinished: u8, read: u8, alone: bool, again: bool) -> Step {
     if unfinished == 0u8 { return if read == S_OK { kept(NEXT_START) } else { step_back(read, false) } }
-    // Proposed: whether U-Boot could start it is not known, and U-Boot would stop here for good, so once more.
+    // Whether U-Boot could start it is not known, and U-Boot would stop here for good, so once more.
     if again && read == S_BROKEN && unfinished == 2u8 { return counted(NEXT_RESTART, 3u8) }
     if read != S_OK || !alone { return kept(NEXT_UBOOT) }
     if unfinished < 3u8 { counted(NEXT_START, unfinished + 1u8) } else { counted(NEXT_STOP, 0u8) }
@@ -207,9 +208,9 @@ pub fn step_no_uboot(unfinished: u8) -> Step {
     if unfinished != 0u8 && unfinished < 3u8 { counted(NEXT_RESTART, unfinished + 1u8) } else { counted(NEXT_STOP, 0u8) }
 }
 
-/// U-Boot can't start this build: START's head says so, or its selector is one that U-Boot doesn't read.
+/// U-Boot can't start this build: START's head says so, or its selector is one that U-Boot doesn't read. In a try U-Boot is the way to the old one.
 fn alone(m: Split, s: X) -> bool {
-    m.head_says && s.build != B_NONE && ill(s, s.build) >= NOT_FOR_UBOOT || m.second_is_alone && s.main == B_NONE
+    m.head_says && s.build != B_NONE && ill(s, s.build) >= NOT_FOR_UBOOT || m.second_is_alone && s.main == B_NONE && s.trial != T_TRIED
 }
 
 /// What lock.c does with an answer.
@@ -284,10 +285,11 @@ fn lock(m: Split, s: X) -> X {
     }
     if s.trial == T_ARMED {
         t.trial = if m.one_trial { T_TRIED } else { T_ARMED }
-        return tries(t, if m.proven_first { s.second } else { usual }, 0u8)
+        // No second selector: nothing to try, so the usual one.
+        return tries(t, if m.proven_first && s.second != B_NONE { s.second } else { usual }, 0u8)
     }
     if s.trial == T_TRIED {
-        t.trial = if m.proven_first { T_NO } else { T_BACK }
+        t.trial = if m.proven_first { T_FAILED } else { T_BACK }
         return tries(t, if m.proven_first { usual } else { s.second }, 0u8)
     }
     if s.trial == T_BACK && m.back_again { return tries(t, s.second, 0u8) }
@@ -364,6 +366,8 @@ fn goes_on(m: Split, s: X) -> X {
     }
     if s.at == X_START {
         let how = ill(s, s.build)
+        // Nothing counts restarts then.
+        if m.dead_clock && (how == UNKNOWN || how == BAD_KERNEL || how == BROKEN) { return obeys(m, s, kept(NEXT_UBOOT)) }
         if how == UNKNOWN || how == BAD_KERNEL { return obeys(m, s, step_back(S_ODD, alone(m, s))) }
         if how == BROKEN { return obeys(m, s, step_back(S_BROKEN, alone(m, s))) }
         if how == HANGS || how == HANGS_ALONE { return stops(s) }
@@ -609,4 +613,31 @@ impl verify.Model<X, Y> for Split {
         if s.at == X_WRONG { broken.push(rule("wrong", move "Linux goes on with wrong memory or a changed card: saves can be damaged")) }
         if s.starts > 9u8 { broken.push(rule("loops", move "it restarts again and again")) }
     }
+}
+
+/// The locked part from its first instruction to where it gives the machine away, for steps.py.
+fn locked(m: Split, from: X, read_fails: bool, uboot_fails: bool) -> X {
+    let s = lock(m, from)
+    s = if read_fails { was_read(m, s, S_BROKEN) } else { goes_on(m, s) }
+    if s.at == X_START && (ill(s, s.build) == UNKNOWN || ill(s, s.build) == BROKEN) { s = goes_on(m, s) }
+    if s.at == X_COPY { s = if uboot_fails { obeys(m, s, step_no_uboot(s.count)) } else { goes_on(m, s) } }
+    s
+}
+
+/// Where it ends, the count, the trial's word and the watchdog. For every kind of both builds, count and failed read.
+pub fn where_to(main: u8, second: u8, trial: u8) -> str {
+    let m: Split = .{ dead_clock: trial == 4u8 }
+    let all = ""
+    for old in [FINE, NO_START, UNKNOWN, BROKEN, NOT_FOR_UBOOT] { for new in [FINE, NO_START, UNKNOWN, BROKEN, NOT_FOR_UBOOT] {
+        for count: u8 in 0u8..5u8 { for fails: u8 in 0u8..4u8 {
+            let s = locked(m, X { at: X_LOCK, old, new, written: true, old_there: true, main, second, count, begun: 0u8,
+                trial: if trial == 3u8 { T_FAILED } else if trial == 4u8 { T_NO } else { trial }, wake: false, build: B_NONE, before: 0u8,
+                watched: !m.dead_clock, from_start: false, ram: false, card_same: true, slept: B_NONE, todo: 0u8, starts: 0u8, glitch: false, cuts: 0u8 },
+                fails == 1u8 || fails == 3u8, fails >= 2u8)
+            // A restart is the watchdog's.
+            let end = if s.at == X_START { if s.build == B_OLD { "So" } else { "Sn" } } else if s.at == X_UBOOT { "U-" } else if s.at == X_STAGE { "R-" } else { "B-" }
+            all = "${all} ${end}${s.count}${if s.trial == T_FAILED { 3u8 } else { s.trial }}${if s.watched || s.at == X_STAGE { "w" } else { "-" }}"
+        } }
+    } }
+    all
 }
