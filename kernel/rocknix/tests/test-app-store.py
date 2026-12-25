@@ -230,6 +230,18 @@ class Store(unittest.TestCase):
         self.assertEqual(self.said, "TOO MANY APPS")
         self.assertEqual(len(self.installed()), 8)
         self.assertNotIn("clock-1.birdapp", self.names())
+        # Nor may a package laid there by hand push out one that is in, by the alphabet.
+        before = self.installed()
+        listed = (self.apps/"installed.tsv").read_bytes()
+        shutil.copy(self.one, self.apps/"clock-1.birdapp")
+        self.assertEqual(self.run_tool("index"), 1)
+        self.assertEqual(self.said, "TOO MANY APPS")
+        self.assertEqual(self.installed(), before)
+        self.assertEqual((self.apps/"installed.tsv").read_bytes(), listed)
+        # It comes in once there is room.
+        self.assertEqual(self.run_tool("remove", "many7"), 0, self.said)
+        self.assertEqual(self.run_tool("index"), 0, self.said)
+        self.assertEqual(sorted(self.installed()), ["clock"] + [f"many{i}" for i in range(7)])
 
     def cuts(self, start, action, states, finish):
         """Stop at every change. What is left must be one of `states`, and doing
