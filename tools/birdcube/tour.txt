@@ -14,8 +14,7 @@
 330 p 05-squares
 250 p 06-settling
 900 p 07-play
-500 d
-600 a
+1100 a
 1500 p 08-systems
 600 d
 600 a

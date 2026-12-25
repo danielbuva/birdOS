@@ -5,8 +5,7 @@
 900 p 02-read
 600 l
 500 l
-700 d
-500 a
+1200 a
 900 p 03-systems
 500 a
 900 p 04-games
