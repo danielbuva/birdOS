@@ -5,8 +5,11 @@ Lab only. Each seed is one run of random presses, with pads, a keyboard and a mo
 that come and go, against one of the button layouts below. check-input.c is the pretend
 hardware and the game. Both builds must write down the same for every frame.
 
+With --commands each build is asked something over its command port during the same presses, and the
+second must answer in the frame after the question, also while the hotkey button is held.
+
     check-input.py --work DIR --check check-input.so --core input-core.so --before RETROARCH --after RETROARCH \\
-        --seed-config retroarch.cfg --pad-profile 'H700 Gamepad.cfg' [--run 'qemu-aarch64 -E ...']
+        --seed-config retroarch.cfg --pad-profile 'H700 Gamepad.cfg' [--commands] [--run 'qemu-aarch64 -E ...']
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
@@ -58,6 +61,9 @@ def play(a, build, binary, layout, seed):
     work.mkdir(parents=True, exist_ok=True)
     settings = dict(re.findall(r'^(\w+) *= *"(.*)"$', a.seed_config.read_text(), re.M))
     settings.update(FIXED, joypad_autoconfig_dir=work / "pads", **LAYOUTS[layout])
+    port = 56000 + 2 * seed + (build == "after")
+    if a.commands:
+        settings.update(network_cmd_enable="true", network_cmd_port=port)
     (work / "pads").mkdir(exist_ok=True)
     profile = a.pad_profile.read_text()
     for name, product in {"H700 Gamepad": 0x14df, "Second pad": 0x2002, "Third pad": 0x2003, "Fourth pad": 0x2004}.items():
@@ -70,7 +76,7 @@ def play(a, build, binary, layout, seed):
     (work / "input.cfg").write_text("".join(f'{k} = "{v}"\n' for k, v in settings.items()))
     log = work / "seen"
     values = dict(LD_PRELOAD=a.check.resolve(), BIRD_INPUT_DIR=work, BIRD_INPUT_LOG=log, BIRD_INPUT_SEED=seed,
-                  BIRD_INPUT_TICKS=a.frames, BIRD_INPUT_MODIFIER=LAYOUTS[layout].get("input_enable_hotkey_btn", "10"), HOME=work, XDG_CONFIG_HOME=work, LANG="C")
+                  BIRD_INPUT_TICKS=a.frames, BIRD_INPUT_MODIFIER=LAYOUTS[layout].get("input_enable_hotkey_btn", "10"), HOME=work, XDG_CONFIG_HOME=work, LANG="C", **({"BIRD_INPUT_PORT": port} if a.commands else {}))
     run = shlex.split(a.run)
     command = [*run, *(x for k, v in values.items() for x in ("-E", f"{k}={v}"))] if run else ["env", *(f"{k}={v}" for k, v in values.items())]
     command += [binary.resolve(), "-c", work / "input.cfg", "-L", a.core.resolve(), "-v"]
@@ -94,18 +100,31 @@ def compare(a, seed):
         f"loaded {kinds[' loaded']}, fast-forward {kinds[' run 1']}{note}"
 
 
+def answers(a, seed):
+    layout = list(LAYOUTS)[seed % len(LAYOUTS)]
+    text, good = [], False
+    for name, build in (("before", a.before), ("after", a.after)):
+        found = [re.search(r"answer after (\d+)(, modifier)?", x) for x in play(a, name, build, layout, seed)]
+        waits = [(int(m[1]), bool(m[2])) for m in found if m]
+        held = [n for n, h in waits if h]
+        good = bool(waits) and max(n for n, _ in waits) <= 1
+        text.append(f"{name} {len(waits)} answers, {len(held)} with the hotkey button held, longest {max((n for n, _ in waits), default=0)} frames")
+    return good, f"seed {seed}, {layout}: {'; '.join(text)}{'' if good else ' FAIL'}"
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     for name in ("work", "check", "core", "before", "after", "seed-config", "pad-profile"):
         p.add_argument(f"--{name}", type=Path, required=True)
     p.add_argument("--run", default="", help="emulator and its arguments, if the builds need one")
     p.add_argument("--seeds", type=int, default=2 * len(LAYOUTS))
+    p.add_argument("--commands", action="store_true", help="how long the command port waits, instead of what is read")
     p.add_argument("--only", default="", help="layouts whose name has this")
     p.add_argument("--frames", type=int, default=3000)
     p.add_argument("--jobs", type=int, default=os.cpu_count())
     a = p.parse_args()
     with ThreadPoolExecutor(a.jobs) as pool:
-        results = list(pool.map(lambda s: compare(a, s), [s for s in range(a.seeds) if a.only in list(LAYOUTS)[s % len(LAYOUTS)]]))
+        results = list(pool.map(lambda s: (answers if a.commands else compare)(a, s), [s for s in range(a.seeds) if a.only in list(LAYOUTS)[s % len(LAYOUTS)]]))
     for _, text in results:
         print(text)
     sys.exit(not all(ok for ok, _ in results))

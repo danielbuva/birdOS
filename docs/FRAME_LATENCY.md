@@ -481,7 +481,7 @@ What became of the five largest costs:
    pads, a keyboard and a mouse that come and go, against the builds with
    and without the patch: 238 runs of 3,000 frames in 17 button layouts, and the game and the
    hotkeys saw the same in every frame (**guest**). Two
-   deliberately broken builds were caught. Left for a unit:
+   deliberately broken builds were caught. With `--commands` it times the command port instead. Left for a unit:
    [check B25](HANDHELD_CHECKS.md#3-on-b-speed-and-power).
 2. **The resampler, 50,000 to 72,000: stays in RetroArch, and no core changes for it.**
    A core that gives 48 kHz saves nothing. Nestopia already does, and pays the
