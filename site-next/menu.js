@@ -218,6 +218,8 @@ var birdMenu = (function () {
       set(next) { Object.assign(S, next, { tiles: next.tiles.slice() }); if (page && !rows(page).length) { page = ""; at = 0; trail = []; } draw(); },
       watch(f) { onDraw = f; }, tiles(f) { onTiles = f; },
       where: () => page,
+      // The middle of the chosen row in the picture.
+      rowY: () => 120 + at % ROWS * 32,
       // What a screen reader is told.
       says() { if (off) return "The screen is off"; const n = rows(page)[at]; return n ? shown(n).replace(/  /, ": ") + ", " + (at + 1) + " of " + rows(page).length : ""; }
     };

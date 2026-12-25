@@ -75,10 +75,12 @@
   // What is an addition to what. Where the catalog doesn't say that one needs the other, this does.
   const UNDER = { "port-compat": "portmaster", "scummvm-cjk": "scummvm", "scummvm-ultima": "scummvm" };
   const PRESETS = {
-    "ultra-minimal": { name: "Minimal", line: "Classic consoles, and nothing extra", birds: ["#FF8FB1"] },
-    standard: { name: "Standard", line: "Adds PSP, DS, arcade, ports and books", best: true, birds: ["#FF8A3C"] },
+    "ultra-minimal": { name: "Minimal", line: "Classic consoles, music and video", best: true, birds: ["#FF8FB1"] },
+    standard: { name: "Standard", line: "Adds PSP, DS, arcade, ports and books", birds: ["#FF8A3C"] },
     full: { name: "Full", line: "All of it, with point-and-click adventures", birds: ["#B79CF5", "#FFD34D", "#5B7DE8"] }
   };
+  // The one that adds nothing untried (offer.tried). Someone without a build starts from it too.
+  const BEST = "ultra-minimal";
   const presetName = p => PRESETS[p.id] ? PRESETS[p.id].name : p.name;
 
   // Every look of the catalog and every app of apps.json (publish.py) is shown. What a card's own list says comes first.
@@ -245,6 +247,7 @@
     box.replaceChildren(h("span", null, said));
     if (undo) box.append(h("button", { type: "button", onclick: () => {
       S = read(undoText).s;
+      swap = null; setGuided(false);
       box.replaceChildren();
       box.classList.remove("on");
       changed();
@@ -254,10 +257,15 @@
     box.classList.add("on");
     toastTimer = setTimeout(() => box.classList.remove("on"), undo ? 9000 : 5000);
   }
+  // What Undo brings back. While a build from somebody's link shows, that is the person's own.
+  function replaced() {
+    const own = guest && stored("birdos-choices");
+    return own && read(own) ? own : started ? text() : "";
+  }
   // Pressing a ready-made build takes the place of what was there. The look stays on, and the page says so with an Undo.
   let swap = null;
   function choose(id) {
-    const before = started ? text() : "", was = S.name ? "\u201c" + S.name + "\u201d" : "your " + kindName() + " build", on = started ? S.look : tryOn;
+    const before = replaced(), was = guest && before !== text() ? "your own build" : S.name ? "\u201c" + S.name + "\u201d" : "your " + kindName() + " build", on = started ? S.look : tryOn;
     S = fresh(id);
     tryOn = on;
     putOn();
@@ -271,11 +279,17 @@
     if (tryOn && pkgs[tryOn]) { S.apps.add(tryOn); S.look = tryOn; }
     tryOn = "";
   }
-  // Custom goes on with choices already made, or starts with nothing extra on the card.
+  // Custom starts with nothing extra on the card. A build that was there comes back with Undo.
+  let onArrival = null;
   function custom() {
-    if (!started) { S = fresh(catalog.presets.reduce((a, b) => a.options.length <= b.options.length ? a : b).id); putOn(); }
+    const before = replaced();
+    S = fresh(catalog.presets.reduce((a, b) => a.options.length <= b.options.length ? a : b).id);
+    if (!started) putOn();
     S.own = true;
     setGuided(true);
+    arrived = "";
+    swap = before && before !== text() ? { text: before, said: "This fresh build took the place of the one you had." } : null;
+    if (swap) { undoText = before; onArrival = "A fresh start. Your earlier build is set aside."; }
     changed();
     open(steps()[0][0]);
   }
@@ -302,11 +316,11 @@
   const MENU_LABEL = "The birdOS menu. Arrow keys move, Enter opens, Backspace goes back.";
   function buildStage(data, art) {
     const glow = h("canvas", { class: "glow", width: "24", height: "16", "aria-hidden": "true" });
-    const scr = h("div", { class: "scr" }), says = h("p", { "aria-live": "polite", class: "sr" }), foot = h("p"), pause = h("button", { type: "button", class: "pause" });
+    const scr = h("div", { class: "scr" }), says = h("p", { "aria-live": "polite", class: "sr" }), foot = h("p"), pause = h("button", { type: "button", class: "pause", hidden: true });
     const frame = h("div", { class: "frame", tabindex: "0", role: "application", "aria-label": MENU_LABEL }, scr);
     const perch = bird("#FF8A3C");
     perch.setAttribute("class", "perch"); perch.setAttribute("viewBox", "0 -6 200 208");
-    Object.assign(stage, { glow, scr, says, foot, pause, frame, perch, el: h("div", { class: "stage" }, glow, perch, frame, h("div", { class: "stage-foot" }, foot, pause), says) });
+    Object.assign(stage, { glow, scr, says, foot, pause, frame, perch, el: h("div", { class: "stage" }, glow, perch, h("div", { class: "frame-box" }, frame, pause), h("div", { class: "stage-foot" }, foot), says) });
     const menu = stage.menu = birdMenu.make(data, art, t => { stage.said = t; footnote(); });
     menu.canvas.setAttribute("aria-hidden", "true");
     menu.watch(() => { if (stage.what === "menu") light(menu.canvas); });
@@ -315,7 +329,11 @@
     menu.canvas.addEventListener("click", e => { const r = menu.canvas.getBoundingClientRect(); moved(menu.tap((e.clientX - r.left) * 720 / r.width, (e.clientY - r.top) * 480 / r.height)); });
     const KEYS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "a", " ": "a", Backspace: "b", Escape: "b" };
     frame.addEventListener("keydown", e => { if (stage.what === "menu" && KEYS[e.key] && !e.altKey && !e.ctrlKey && !e.metaKey && moved(menu.press(KEYS[e.key]))) e.preventDefault(); });
-    pause.addEventListener("click", () => { const v = scr.querySelector("video"); if (v) { if (v.paused) play(v); else v.pause(); } });
+    // A look is a film. A press on it, or on the button, stops it or lets it go on.
+    const flip = () => { const v = scr.querySelector("video"); if (v) { if (v.paused) play(v); else v.pause(); } };
+    pause.addEventListener("click", flip);
+    scr.addEventListener("click", e => { if (e.target.tagName === "VIDEO") flip(); });
+    all("[data-key]").forEach(b => b.addEventListener("click", () => { menu.press(b.dataset.key); says.textContent = menu.says(); }));
   }
   function light(from) {
     const c = stage.glow.getContext("2d");
@@ -339,23 +357,24 @@
         if (l.clip) {
           const v = h("video", { src: l.clip, poster: l.picture, playsinline: true, preload: STILL ? "none" : "auto", "aria-hidden": "true", tabindex: "-1", class: "fresh" });
           v.muted = v.loop = true;
-          const say = () => { pause.textContent = v.paused ? "Play" : "Pause"; };
+          const say = () => { pause.className = "pause" + (v.paused ? " off" : ""); pause.replaceChildren(h("span", null, v.paused ? "Play film" : "Pause film")); };
           v.addEventListener("play", say); v.addEventListener("pause", say); say();
           scr.replaceChildren(v);
           if (!STILL) play(v);
         } else scr.replaceChildren(still);
       }
       if (what === "menu") { frame.tabIndex = 0; frame.setAttribute("role", "application"); frame.setAttribute("aria-label", MENU_LABEL); }
-      else { frame.removeAttribute("tabindex"); frame.setAttribute("role", "img"); frame.setAttribute("aria-label", "The " + pkgs[id].name + " look: " + lookAbout(id)); }
+      else { frame.removeAttribute("tabindex"); frame.setAttribute("role", "img"); frame.setAttribute("aria-label", "A film of the " + pkgs[id].name + " look. " + lookAbout(id)); }
     }
     pause.hidden = what === "menu" || !look(id).clip;
+    $("keys").hidden = what !== "menu";
     footnote();
   }
   function footnote() {
     if (!stage.foot) return;
     const id = stage.what;
-    stage.foot.textContent = stage.said || (id !== "menu" ? here.name === "home" ? "This is " + pkgs[id].name + "." : pkgs[id].name + ", filmed in the usual order and in English."
-      : CHOSEN[here.name] ? "Your " + CHOSEN[here.name] + ", in the birdOS menu." : (real() ? "It works. " : "Try it. ") + (PHONE ? "Tap a row." : "Click a row. After that, the arrow keys work too."));
+    stage.foot.textContent = stage.said || (id !== "menu" ? "A film of " + pkgs[id].name + (here.name === "home" ? ". Its buttons don't work here." : ", in the usual order and in English.")
+      : CHOSEN[here.name] ? "Your " + CHOSEN[here.name] + ", in the birdOS menu." : (real() ? "It works. " : "Try it. ") + (PHONE ? here.name === "home" ? "Tap a row, or use the buttons." : "Tap a row." : "Click a row. After that, the arrow keys work too."));
   }
   // A small second screen beside the large one, with a word about it.
   function aside(picture, name, says) {
@@ -374,7 +393,7 @@
   }
   function noDemo() { $("demo").hidden = true; $("demo-scr").replaceChildren(); $("side").classList.remove("with-demo"); }
   // Puts the screen on the page that shows. RIGHT is the page about what the menu has. Everywhere else the chosen look stays on.
-  const CHOSEN = { "home-screen": "order", language: "language" };
+  const CHOSEN = { "fine-tune": "order and language" };
   const RIGHT = Object.assign({ features: 1 }, CHOSEN);
   function dock() {
     const at = document.querySelector((MAKER.includes(here.name) ? "#side" : '[data-screen="' + here.name + '"]') + " [data-stage]");
@@ -418,8 +437,8 @@
   }
 
   // ---------- Pages ----------
-  const steps = () => [lookIds().length && ["looks", "Look"], ["parts", "Parts"], appIds().length && ["apps", "Apps"],
-    offer.parts.menu && ["home-screen", "Home screen"], tongues().length && ["language", "Language"]].filter(Boolean);
+  const steps = () => [lookIds().length && ["looks", "Look"], ["parts", "Games and books"], appIds().length && ["apps", "Apps"],
+    (offer.parts.menu || tongues().length > 0) && ["fine-tune", "Fine-tune"]].filter(Boolean);
   let here = { name: "home" };
   // After a redraw the keyboard is where it was: the same control has the same data-k.
   function redraw(box, ...kids) {
@@ -442,6 +461,7 @@
       $("resume").hidden = !started;
       if (started) $("resume").replaceChildren(h("a", { href: "#build" }, h("strong", null, (guest ? "Back to the build you were sent" : "Go on with " + (S.name || "your " + kindName() + " build" + withLook()))), h("span", null, ...describe())));
       drawWearing();
+      if (!$("feats").querySelector("a")) drawFeats();
       const ids = lookIds();
       if (!ids.length) return;
       const mini = (id, name, pic) => h("button", { type: "button", class: "mini", "data-k": "mini" + id, "aria-pressed": String(worn() === id), onclick: () => wear(id) }, pic, name);
@@ -451,8 +471,6 @@
       // Two more real screens peek out from behind the one in front. A press swaps them.
       const front = worn(), peeks = [...(front ? [""] : []), "roadrunner", "magpie", ...ids].filter((id, i, all) => id !== front && all.indexOf(id) === i).slice(0, 2);
       redraw($("peeks"), peeks.map((id, i) => h("button", { type: "button", class: "peek", "data-k": "peek" + i, "aria-label": "Try " + (id ? pkgs[id].name : "the birdOS menu"), onclick: () => wear(id) }, h("img", { src: id ? look(id).picture : "menu.png", alt: "", width: "360", height: "240" }))));
-      if (!$("app-pics").firstChild) $("app-pics").append(...["playtime", "warbler-deck", "file-transfer"].filter(id => pkgs[id] && pkgs[id].picture).map(id =>
-        h("a", { href: "#apps" }, h("img", { src: pkgs[id].picture, alt: "", width: "720", height: "480", loading: "lazy" }), h("strong", null, pkgs[id].name), h("span", { class: "desc" }, pkgs[id].about + "."))));
     },
     start() { drawWearing(); },
     build() {
@@ -472,7 +490,7 @@
       const others = looks.filter(id => id !== S.look).map(id => pkgs[id].name).concat(S.look ? "birdOS" : []);
       $("build-rows").replaceChildren(...[
         lookIds().length && row("looks", "Look", (S.look ? pkgs[S.look].name : "birdOS") + (others.length && looks.length > 1 ? ". Also on the card: " + words(others) : "")),
-        row("parts", "Parts", S.sel.size ? cap(words(catalog.options.filter(o => S.sel.has(o.id)).map(o => short(o.id)))) : "Only what every build has"),
+        row("parts", "Games and books", S.sel.size ? cap(words(catalog.options.filter(o => S.sel.has(o.id)).map(o => short(o.id)))) : "Only what every build has"),
         appIds().length && row("apps", "Apps", apps.length ? words(apps.map(i => pkgs[i].name)) : "None"),
         offer.parts.menu && row("home-screen", "Home screen", (S.tiles.join() === catalog.menu.tiles.join() ? "The usual order" : words(shownTiles(S.tiles, S.apps).slice(0, 3).map(rootName)) + " first") +
           (hidden ? ". " + hidden + (hidden === 1 ? " entry" : " entries") + " hidden" : "")),
@@ -487,13 +505,13 @@
         h("button", { type: "button", class: "linkish", onclick: () => { swap = null; DRAW.build(); focusOn($("build-title")); } }, "OK"));
       else if (!box.hidden) box.replaceChildren(h("p", null, arrived), h("button", { type: "button", class: "linkish", onclick: () => { arrived = ""; DRAW.build(); focusOn($("build-title")); } }, "OK"));
       // Said once in the whole build, here, with what is really in it. #q-experimental has the lists.
-      const news = [[[...S.sel].filter(i => !UNDER[i] && experimental(i)).length, "part"], [looks.length, "look"], [apps.length, "app"]].filter(x => x[0]).map(x => plural(x[0], x[1]));
+      const news = [[[...S.sel].filter(i => !UNDER[i] && experimental(i)).length, "extra"], [looks.length, "look"], [apps.length, "app"]].filter(x => x[0]).map(x => plural(x[0], x[1]));
       $("exp-line").replaceChildren(news.length ? "You'd be one of the first to try " + words(news) + " in here. " : "", h("a", { href: "#q-experimental" }, "What we have tried, and how you can help"));
       drawShare();
     },
     looks() { drawLooks(); },
     parts() {
-      $("parts-lead").textContent = "Every build plays " + baseSystems().length + " systems, music and video. These come on top.";
+      $("parts-lead").textContent = "Every build plays " + baseSystems().length + " systems, music and video. These extras come on top: more to play, and a book reader.";
       const one = o => {
         const on = S.sel.has(o.id);
         const own = o.packs.reduce((n, p) => n + (catalog.packs[p].download_bytes || 0), 0);
@@ -530,47 +548,13 @@
       redraw($("app-list"), first.length && [h("h2", null, "Good ones to start with"), h("div", { class: "app-cards" }, first.map(one(true)))], rest.length && h("h2", null, "And " + rest.length + " more"),
         GROUPS.concat([["More", []]]).map((g, n) => {
           const mine = rest.filter(id => (group(id) < 0 ? GROUPS.length : group(id)) === n).sort((a, b) => pkgs[a].name.localeCompare(pkgs[b].name));
-          return mine.length && fold("apps" + n, g[0], mine.filter(id => S.apps.has(id)).length, mine.map(one(false)), words(mine.map(id => pkgs[id].name)));
+          return mine.length && fold("apps" + n, g[0], mine.filter(id => S.apps.has(id)).length, mine.map(one(false)), mine.map(id => h("span", null, h("b", null, pkgs[id].name), " " + pkgs[id].about.replace(/\.+$/, "") + ".")));
         }));
     },
-    "home-screen"() {
-      const shown = shownTiles(S.tiles, S.apps), last = S.tiles.length - 1;
-      const move = (at, by) => { const t = S.tiles, id = t[at]; [t[at], t[at + by]] = [t[at + by], t[at]]; changed(); demo("", id); stage.says.textContent = rootName(id) + " is number " + (at + by + 1) + "."; };
-      redraw($("tile-list"), S.tiles.map((id, at) => {
-        const name = rootName(id), btn = (by, label, sign) => h("button", { type: "button", class: "mv", "data-k": "mv" + by + id, "aria-label": "Move " + name + " " + label,
-          "aria-disabled": String(at + by < 0 || at + by > last), onclick: () => { if (at + by >= 0 && at + by <= last) move(at, by); } }, sign);
-        return h("li", null, h("span", { class: "t-name" }, name, !shown.includes(id) && h("small", null, "Shows once you have an app for it")), btn(-1, "up", "\u2191"), btn(1, "down", "\u2193"));
-      }));
-      const free = catalog.menu.roots.map(r => r.id).filter(r => !S.tiles.includes(r));
-      redraw($("spare"), free.map(id => {
-        const s = h("select", { id: "swap-" + id, "data-k": "swap" + id, onchange: () => { if (s.value) { S.tiles[S.tiles.indexOf(s.value)] = id; changed(rootName(id) + " is on your home screen."); demo("", id); } } },
-          h("option", { value: "" }, "choose"), S.tiles.filter(t => !catalog.menu.fixed.includes(t)).map(t => h("option", { value: t }, rootName(t))));
-        return h("p", { class: "fit" }, h("label", { for: "swap-" + id }, "Put " + rootName(id) + " in place of"), " ", s);
-      }));
-      $("tiles-reset").hidden = S.tiles.join() === catalog.menu.tiles.join();
-      const hidden = hiddenRows();
-      $("rows-count").textContent = hidden.length ? " (" + hidden.length + " hidden)" : "";
-      redraw($("rows"), catalog.menu.roots.map(root => {
-        const rows = catalog.menu.rows.filter(r => r.root === root.id);
-        return rows.length && h("fieldset", null, h("legend", null, root.name), rows.map(r => {
-          const stays = r.id === "menu-manage-appearance" && pickedLooks().length > 0, off = rowAbove(r), node = r.id.slice(5).replace(/-/g, ".");
-          return h("label", { class: "mini-pick", style: "--in:" + r.depth }, h("input", { type: "checkbox", "data-k": "row" + r.id, checked: !off && !S.hide.has(r.id), disabled: off || stays,
-            onchange: e => { const now = e.target.checked; if (now) S.hide.delete(r.id); else S.hide.add(r.id); changed(); demo(node.slice(0, node.lastIndexOf(".")), now ? node : ""); } }), r.name, stays && h("small", null, "stays: you switch looks there"));
-        }));
-      }));
-    },
-    language() {
-      const can = tongues();
-      const set = (c, on) => { if (on) { if (!S.langs.size) S.start = c; S.langs.add(c); } else { S.langs.delete(c); if (S.start === c) S.start = ""; } changed(); demo("", ""); };
-      redraw($("lang-list"), pick({ k: "lang-en", on: true, fixed: true, name: "English", desc: "Always there." }),
-        can.map(c => pick({ k: "lang-" + c, on: S.langs.has(c), name: tongue(c), lang: c, desc: tongue(c, "en") + ".", run: on => set(c, on) })));
-      const sel = $("start-in");
-      $("start-row").hidden = !S.langs.size;
-      sel.replaceChildren(...[""].concat(can.filter(c => S.langs.has(c))).map(c => h("option", { value: c }, tongue(c))));
-      sel.value = S.start;
-      const want = ((navigator.languages || [navigator.language || ""])[0] || "").slice(0, 2).toLowerCase(), hint = $("lang-hint");
-      hint.hidden = !can.includes(want) || S.langs.has(want);
-      if (!hint.hidden) hint.replaceChildren("Your browser is set to " + tongue(want, "en") + ". ", h("button", { type: "button", class: "linkish", onclick: () => { S.langs.add(want); S.start = want; changed(); demo("", ""); focusOn($("start-in")); } }, "Start in " + tongue(want)));
+    "fine-tune"() {
+      $("tune-home").hidden = !offer.parts.menu; $("tune-language").hidden = !tongues().length;
+      if (offer.parts.menu) drawTiles();
+      if (tongues().length) drawTongues();
     },
     card() { if (goAhead && real() && !cannot() && (job.state !== "done" || job.of !== text())) { goAhead = false; make(); } goAhead = false; drawCard(); },
     features() { stage.menu.go("", ""); all(".see").forEach(b => b.setAttribute("aria-pressed", "false")); },
@@ -582,6 +566,84 @@
       if (name) $("install-look").textContent = "The first time it is the birdOS menu. " + name + " takes over after you first use Quit > Shutdown or Restart. That one time takes longer, with the screen dark, so let it finish.";
     }
   };
+  // The start page's pictures: the menu as the launcher draws it, cut to the row that is meant, and apps as they ran.
+  function drawFeats() {
+    all("#feats [data-shot]").forEach(c => {
+      const m = birdMenu.make(stage.data, stage.art, () => {}), at = c.dataset.shot.split(" ");
+      m.set(Object.assign(menuState(), { tiles: catalog.menu.tiles, lang: "", hide: new Set(), apps: [] }));
+      m.go(at[0], at[1]);
+      c.width = 402; c.height = 268; c.setAttribute("aria-hidden", "true");
+      c.getContext("2d").drawImage(m.canvas, 160, m.rowY() < 270 ? 30 : 104, 402, 268, 0, 0, 402, 268);
+    });
+    $("feats").append(...["playtime", "warbler-deck", "photos", "file-transfer"].filter(id => pkgs[id] && pkgs[id].picture).map(id =>
+      h("li", null, h("img", { src: pkgs[id].picture, alt: "", width: "720", height: "480", loading: "lazy" }), h("h3", null, h("a", { href: "#apps" }, pkgs[id].name)), h("p", null, pkgs[id].about + "."))));
+  }
+  function drawTiles() {
+    const shown = shownTiles(S.tiles, S.apps), last = S.tiles.length - 1;
+    const move = (at, by) => { const t = S.tiles, id = t[at]; [t[at], t[at + by]] = [t[at + by], t[at]]; changed(); demo("", id); stage.says.textContent = rootName(id) + " is number " + (at + by + 1) + "."; };
+    redraw($("tile-list"), S.tiles.map((id, at) => {
+      const name = rootName(id), btn = (by, label, sign) => h("button", { type: "button", class: "mv", "data-k": "mv" + by + id, "aria-label": "Move " + name + " " + label,
+        "aria-disabled": String(at + by < 0 || at + by > last), onclick: () => { if (at + by >= 0 && at + by <= last) move(at, by); } }, sign);
+      return h("li", { "data-tile": id }, h("span", { class: "grip", "aria-hidden": "true", onpointerdown: drag }, "\u2261"), h("span", { class: "t-name" }, name, !shown.includes(id) && h("small", null, "Shows once you have an app for it")), btn(-1, "up", "\u2191"), btn(1, "down", "\u2193"));
+    }));
+    const free = catalog.menu.roots.map(r => r.id).filter(r => !S.tiles.includes(r));
+    redraw($("spare"), free.map(id => {
+      const s = h("select", { id: "swap-" + id, "data-k": "swap" + id, onchange: () => { if (s.value) { S.tiles[S.tiles.indexOf(s.value)] = id; changed(rootName(id) + " is on your home screen."); demo("", id); } } },
+        h("option", { value: "" }, "choose"), S.tiles.filter(t => !catalog.menu.fixed.includes(t)).map(t => h("option", { value: t }, rootName(t))));
+      return h("p", { class: "fit" }, h("label", { for: "swap-" + id }, "Put " + rootName(id) + " in place of"), " ", s);
+    }));
+    $("tiles-reset").hidden = S.tiles.join() === catalog.menu.tiles.join();
+    const hidden = hiddenRows();
+    $("rows-count").textContent = hidden.length ? " (" + hidden.length + " hidden)" : "";
+    redraw($("rows"), catalog.menu.roots.map(root => {
+      const rows = catalog.menu.rows.filter(r => r.root === root.id);
+      return rows.length && h("fieldset", null, h("legend", null, root.name), rows.map(r => {
+        const stays = r.id === "menu-manage-appearance" && pickedLooks().length > 0, off = rowAbove(r), node = r.id.slice(5).replace(/-/g, ".");
+        return h("label", { class: "mini-pick", style: "--in:" + r.depth }, h("input", { type: "checkbox", "data-k": "row" + r.id, checked: !off && !S.hide.has(r.id), disabled: off || stays,
+          onchange: e => { const now = e.target.checked; if (now) S.hide.delete(r.id); else S.hide.add(r.id); changed(); demo(node.slice(0, node.lastIndexOf(".")), now ? node : ""); } }), r.name, stays && h("small", null, "stays: you switch looks there"));
+      }));
+    }));
+  }
+  // A row follows the finger or the mouse. Its neighbours step aside, so it stays in the page and keeps the pointer.
+  function drag(e) {
+    if (e.button) return;
+    e.preventDefault();
+    const li = e.target.closest("li"), list = li.parentNode, grip = e.target;
+    let from = e.clientY;
+    const shift = y => { li.style.transform = "translateY(" + y + "px)"; };
+    const move = ev => {
+      if (ev.clientY > innerHeight - 110) window.scrollBy(0, 8); else if (ev.clientY < 130) window.scrollBy(0, -8);
+      const next = li.nextElementSibling, prev = li.previousElementSibling, tall = li.offsetHeight;
+      if (next && ev.clientY - from > tall / 2) { list.insertBefore(next, li); from += tall; }
+      else if (prev && from - ev.clientY > tall / 2) { list.insertBefore(prev, li.nextSibling); from -= tall; }
+      shift(ev.clientY - from);
+    };
+    const end = ev => {
+      ["pointermove", "pointerup", "pointercancel"].forEach(t => grip.removeEventListener(t, t === "pointermove" ? move : end));
+      const now = [...list.children].map(x => x.dataset.tile), id = li.dataset.tile;
+      if (ev.type === "pointerup" && now.join() !== S.tiles.join()) {
+        S.tiles = now; changed(); demo("", id);
+        stage.says.textContent = rootName(id) + " is number " + (now.indexOf(id) + 1) + ".";
+      } else drawTiles();
+    };
+    grip.setPointerCapture(e.pointerId);
+    li.classList.add("held");
+    grip.addEventListener("pointermove", move); grip.addEventListener("pointerup", end); grip.addEventListener("pointercancel", end);
+  }
+  function drawTongues() {
+    const can = tongues();
+    const set = (c, on) => { if (on) { if (!S.langs.size) S.start = c; S.langs.add(c); } else { S.langs.delete(c); if (S.start === c) S.start = ""; } changed(); demo("", ""); };
+    redraw($("lang-list"), pick({ k: "lang-en", on: true, fixed: true, name: "English", desc: "Always there." }),
+      can.map(c => pick({ k: "lang-" + c, on: S.langs.has(c), name: tongue(c), lang: c, desc: tongue(c, "en") + ".", run: on => set(c, on) })));
+    const sel = $("start-in");
+    $("start-row").hidden = !S.langs.size;
+    sel.replaceChildren(...[""].concat(can.filter(c => S.langs.has(c))).map(c => h("option", { value: c }, tongue(c))));
+    sel.value = S.start;
+    const want = ((navigator.languages || [navigator.language || ""])[0] || "").slice(0, 2).toLowerCase(), hint = $("lang-hint");
+    hint.hidden = !can.includes(want) || S.langs.has(want);
+    if (!hint.hidden) hint.replaceChildren("Your browser is set to " + tongue(want, "en") + ". ", h("button", { type: "button", class: "linkish", onclick: () => { S.langs.add(want); S.start = want; changed(); demo("", ""); focusOn($("start-in")); } }, "Start in " + tongue(want)));
+  }
+  let sending = false;
   function drawShare() {
     if (document.activeElement !== $("build-name")) $("build-name").value = S.name;
     $("share-link").value = link();
@@ -589,18 +651,21 @@
     $("link-row").hidden = true;
     $("share-lead").textContent = (PHONE ? lead("On your computer it is still yours. Anyone else gets a copy of their own.", "Making the card needs a computer. Anyone else gets a copy of their own.")
       : "Whoever opens it gets a copy of their own.") + " The link holds your choices and nothing about you.";
-    const mail = "mailto:?subject=" + encodeURIComponent(buildName() + " (birdOS)") + "&body=" + encodeURIComponent(lead("My birdOS build. Cards can be made once birdOS is out.", "Open this on a computer to make the card:") + "\n\n" + link() + "&to=me");
-    redraw($("share-acts"), h("button", { type: "button", class: "btn", "data-k": "sh-a", onclick: shareIt }, "Share"),
-      PHONE && h("a", { class: "btn quiet", href: mail, "data-k": "sh-c" }, "Send to my computer"),
+    redraw($("share-acts"), h("button", { type: "button", class: "btn", "data-k": "sh-a", onclick: e => shareIt(e.currentTarget) }, "Share"),
+      PHONE && h("button", { type: "button", class: "btn quiet", "data-k": "sh-c", "aria-expanded": String(sending), "aria-controls": "send", onclick: () => { sending = !sending; drawShare(); } }, "Send to my computer"),
       PHONE && real() && h("a", { class: "more", href: "#card" }, "Make the card file on this phone instead"));
+    // An app for mail may not be there, so copying comes first.
+    $("send").hidden = !PHONE || !sending;
+    const mine = link() + "&to=me", mail = "mailto:?subject=" + encodeURIComponent(buildName() + " (birdOS)") + "&body=" + encodeURIComponent(lead("My birdOS build. Cards can be made once birdOS is out.", "Open this on a computer to make the card:") + "\n\n" + mine);
+    redraw($("send-acts"), h("button", { type: "button", class: "btn", "data-k": "sh-d", onclick: e => copy(e.currentTarget, mine) }, "Copy link"), h("a", { class: "btn quiet", href: mail, "data-k": "sh-e" }, "Email it"));
     drawPoster();
   }
   // The phone's own way to send a link, or else the link is copied.
-  function shareIt() {
-    if (!navigator.share) { copy(); return; }
+  function shareIt(from) {
+    if (!navigator.share) { copy(from); return; }
     let p;
     try { p = navigator.share({ title: buildName(), text: "My birdOS. Open it, change it, make it yours.", url: link() }); } catch (e) { p = Promise.reject(e); }
-    p.catch(e => { if (e.name !== "AbortError") copy(); });
+    p.catch(e => { if (e.name !== "AbortError") copy(from); });
   }
   // A build that is new here hatches once. Without motion its picture is simply there.
   let hatched = "";
@@ -634,10 +699,13 @@
   function describe() {
     return [cap(about(total().file)), h("span", { class: "extra" }, sizeUnknown() ? ". Looks and apps add a little more" : "")];
   }
+  // As the updater counts (handheld.py): the update file with every extra in it, and two copies of what this card has.
+  const updateRoom = () => bytes(new Set(catalog.options.map(o => o.id))) + 2 * bytes(S.sel);
   function drawRoom() {
     const left = room();
     $("room").textContent = left < 0 ? "it is too big by " + size(-left) + ". Pick a bigger card or leave something out."
-      : "it leaves about " + (left / 1e9).toFixed(left < 1e11 ? 1 : 0) + " GB for your games." + (sizeUnknown() ? " Looks and apps take a little of that." : "");
+      : "it leaves about " + (left / 1e9).toFixed(left < 1e11 ? 1 : 0) + " GB for your games." + (sizeUnknown() ? " Looks and apps take a little of that." : "") +
+      " Keep roughly " + (updateRoom() / 1e9).toFixed(1) + " GB of it free, because updates need room.";
     $("room").className = left < 0 ? "warn" : "";
   }
   const baseSystems = () => (catalog.included || []).filter(o => o.folder);
@@ -737,12 +805,12 @@
     const list = systems.filter(o => !q || [o.name, sysName(o), o.folder].some(t => plain(t).includes(q)));
     const tried = list.filter(o => !experimental(o.id)), rest = list.filter(o => experimental(o.id)), extra = systems.length - baseSystems().length;
     $("sys-count").replaceChildren(...(q ? [list.length ? plural(list.length, "system") : "Nothing by that name. ", !list.length && h("a", { href: DISCORD_URL, target: "_blank", rel: "noopener" }, "Ask for it")]
-      : [systems.length + " in all: " + baseSystems().length + " in every build, and " + extra + " that come with a part you add."]).filter(Boolean));
+      : [systems.length + " in all: " + baseSystems().length + " in every build, and " + extra + " that come with an extra you add."]).filter(Boolean));
     const item = o => h("details", { class: "sys", open: q !== "" && list.length < 4 }, h("summary", null, sysName(o)), h("div", null,
       h("p", null, "Games go in ", h("code", null, "ROMS/" + o.folder), (o.types || []).length > 0 && ", as " + words(o.types), "."),
       (SYS_SAYS[o.id] || !(o.id in SYS_SAYS) && !/^(RetroArch .* core|Standalone \w+)\.$/.test(o.desc) && o.desc) && h("p", null, SYS_SAYS[o.id] || o.desc),
       o.bios.length > 0 && h("p", null, "BIOS file: ", h("code", null, o.bios.join(", "))),
-      part[o.id] && h("p", null, "Comes with the part ", h("a", { href: "#parts" }, part[o.id].name), S.sel.has(part[o.id].id) && started ? ", which is in your build." : ".")));
+      part[o.id] && h("p", null, "Comes with the extra ", h("a", { href: "#parts" }, part[o.id].name), S.sel.has(part[o.id].id) && started ? ", which is in your build." : ".")));
     const group = (name, of) => of.length > 0 && h("section", null, h("h3", null, name), h("div", { class: "systems" }, of.map(item)));
     const order = (ids, of) => ids.map(i => of.find(o => o.id === "sys-" + i || o.id === i)).filter(Boolean);
     const known = MAKERS.map(m => [m[0], order(m[1].split(" "), rest)]), seen = known.flatMap(m => m[1]);
@@ -835,9 +903,9 @@
     $("card-lead").textContent = buildName() + ", " + about(total().file) + (sizeUnknown() ? " and a little more for looks and apps" : "") + ". Cards can be made once birdOS is out. There is no date yet.";
     $("walk").hidden = $("card-next").hidden = true;
     $("card-status").textContent = STORES ? "Your build is kept in this browser. Its link brings it back anywhere." : "This browser keeps nothing. Your build's link brings it back.";
-    redraw($("card-acts"), h("a", { class: "btn", href: DISCORD_URL, target: "_blank", rel: "noopener", "data-k": "card-c" }, "Hear on Discord when it's out"),
-      h("button", { type: "button", class: "btn off", "aria-disabled": "true", "data-k": "card-b", onclick: () => toast("birdOS isn't out yet. Your build is ready for the day it is.") }, "Make my card", h("small", null, "coming soon")));
-    $("card-hint").textContent = "Then your browser puts the card file together right here, from exactly the parts you picked.";
+    redraw($("card-acts"), h("a", { class: "btn", href: "#share", "data-k": "card-b" }, "Share my build"),
+      h("a", { class: "btn quiet", href: DISCORD_URL, target: "_blank", rel: "noopener", "data-k": "card-c" }, "Tell me on Discord when it's out"));
+    $("card-hint").textContent = "Once it is out, your browser puts the card file together right here, from exactly what you picked.";
   }
   function drawCard(focus) {
     if (!real()) { drawSoon(); return; }
@@ -944,23 +1012,28 @@
     const base = location.origin && location.origin !== "null" ? location.origin + location.pathname : location.href.split("#")[0];
     return base + text();
   }
-  function said(ok) {
-    if (ok) toast("The link to your build is copied.");
+  // Said where it was pressed: the button itself changes for a moment, and nothing lies over the page.
+  function said(ok, from) {
     $("link-row").hidden = ok;
-    $("share-said").textContent = ok ? "" : "This browser didn't allow it. Copy the link yourself.";
-    if (!ok) { $("share-link").focus(); $("share-link").select(); }
+    $("share-said").textContent = ok ? "The link to your build is copied." : "This browser didn't allow it. Copy the link yourself.";
+    if (!ok) { $("share-link").focus(); $("share-link").select(); return; }
+    const was = from.dataset.was = from.dataset.was || from.textContent;
+    from.textContent = "Link copied";
+    clearTimeout(from.timer);
+    from.timer = setTimeout(() => { from.textContent = was; }, 3000);
   }
-  function copy() {
+  function copy(from, what) {
     let p;
-    try { p = navigator.clipboard.writeText(link()); } catch (e) { p = Promise.reject(e); }
-    p.then(() => said(true), () => { $("link-row").hidden = false; $("share-link").focus(); $("share-link").select(); let ok = false; try { ok = document.execCommand("copy"); } catch (e) { /* not allowed */ } said(ok); });
+    $("share-link").value = what || link();
+    try { p = navigator.clipboard.writeText($("share-link").value); } catch (e) { p = Promise.reject(e); }
+    p.then(() => said(true, from), () => { $("link-row").hidden = false; $("share-link").focus(); $("share-link").select(); let ok = false; try { ok = document.execCommand("copy"); } catch (e) { /* not allowed */ } said(ok, from); if (ok) from.focus(); });
   }
 
   // ---------- Which page ----------
-  const OLD = { "": "home", top: "home", get: "build", make: "build", summary: "build", themes: "looks", look: "looks", converter: "move", "q-move": "move", folders: "systems", included: "systems", languages: "language", tiles: "home-screen", "menu-layout": "home-screen", source: "build", add: "build", share: "build", send: "build", roadmap: "news", making: "news", "good-to-know": "home" };
+  const OLD = { "": "home", top: "home", get: "build", make: "build", summary: "build", themes: "looks", look: "looks", converter: "move", "q-move": "move", folders: "systems", included: "systems", languages: "fine-tune", language: "fine-tune", tiles: "fine-tune", "menu-layout": "fine-tune", "home-screen": "fine-tune", "update-file": "q-update", source: "build", add: "build", share: "build", send: "build", roadmap: "news", making: "news", "good-to-know": "home" };
   // Places on a page.
-  const WITHIN = { roadmap: "roadmap", making: "making", share: "share", send: "share", "good-to-know": "good-to-know" };
-  const MAKER = ["build", "looks", "parts", "apps", "home-screen", "language"];
+  const WITHIN = { roadmap: "roadmap", making: "making", share: "share", send: "share", "good-to-know": "good-to-know", language: "tune-language", languages: "tune-language", "update-file": "update-file" };
+  const MAKER = ["build", "looks", "parts", "apps", "fine-tune"];
   const TITLE = document.title;
   // The start of a change from a link: what it said, for the notice on the build.
   let arrived = "", goAhead = false;
@@ -1000,7 +1073,7 @@
       if (!lookIds().length) return { name: started ? "build" : "start" };
       return { name: "looks", look: one && pkgs[one[1]] && pkgs[one[1]].menu ? one[1] : "", tag: kind && KINDS.some(k => k[0] === kind[1]) ? kind[1] : "" };
     }
-    if (id === "apps" && !appIds().length || id === "language" && !tongues().length || id === "home-screen" && !offer.parts.menu) return { name: started ? "build" : "start" };
+    if (id === "apps" && !appIds().length || id === "fine-tune" && !offer.parts.menu && !tongues().length) return { name: started ? "build" : "start" };
     if (document.querySelector('[data-screen="' + CSS.escape(id) + '"]')) return { name: id, to };
     return { name: /^q-/.test(id) ? "help" : "home" };
   }
@@ -1045,7 +1118,8 @@
     shrink();
     if (here.name === "build" && !here.to) hatch();
     title();
-    if (!first) { const t = here.to ? $(here.to).querySelector("h2, .btn") : document.querySelector(".screen.on h1"); if (t) focusOn(t); }
+    if (onArrival) { toast(onArrival, true); onArrival = null; }
+    if (!first) { const t = here.to ? $(here.to).querySelector("h2, .btn") || $(here.to) : document.querySelector(".screen.on h1"); if (t) focusOn(t); }
   }
   function render() {
     const maker = MAKER.includes(here.name);
@@ -1075,10 +1149,10 @@
     $("bar-name").textContent = pick ? tryOn ? pkgs[tryOn].name + " is on" : "Nothing on yet" : buildName();
     $("bar-size").replaceChildren(...(pick ? [tryOn ? "Next, what goes with it" : "Press one to try it"] : describe()));
     $("bar-what").href = pick ? "#start" : "#build";
-    go.classList.toggle("off", soon);
+    // Before the release there is no card to make, so the button does what already works.
+    go.hidden = soon; $("bar-share").hidden = !soon;
     if (soon) {
-      go.replaceChildren("Make my card", h("small", null, "coming soon"));
-      go.href = "#card";
+      $("bar-size").textContent = "You can't make the card yet";
     } else if (n === "build") {
       const have = job.state === "done" && job.of === text();
       go.textContent = job.state === "making" ? "Making\u2026 " + Math.floor(job.done / job.total * 100) + "%" : have ? "Your card file" : PHONE ? "Send to my computer" : "Make my card";
@@ -1091,9 +1165,11 @@
   }
   // On a phone the screen gets small once the list below it is being read. Its place keeps its height, so nothing jumps.
   const narrow = matchMedia("(max-width: 59.99rem)");
-  function unshrink() { $("side").classList.remove("small"); $("side").style.height = ""; }
+  // It does so as soon as it would lie over the text.
+  const sides = () => [$("side"), document.querySelector(".feat-side")];
+  function unshrink() { sides().forEach(s => { s.classList.remove("small"); s.style.height = ""; }); }
   function shrink() {
-    const side = $("side"), on = narrow.matches && MAKER.includes(here.name) && here.name !== "build" && window.scrollY > side.parentNode.offsetTop + 70;
+    const side = sides()[here.name === "features" ? 1 : 0], on = narrow.matches && (here.name === "features" || MAKER.includes(here.name) && here.name !== "build") && window.scrollY > side.parentNode.offsetTop + 4;
     if (on === side.classList.contains("small")) return;
     if (!on) { unshrink(); return; }
     side.style.height = side.offsetHeight + "px";
@@ -1102,6 +1178,7 @@
   window.addEventListener("scroll", shrink, { passive: true });
   narrow.addEventListener("change", () => { unshrink(); shrink(); });
   $("bar-go").addEventListener("click", () => { goAhead = $("bar-go").getAttribute("href") === "#card"; if (!started && here.name !== "looks") changed(); });
+  $("bar-share").addEventListener("click", e => shareIt(e.currentTarget));
   $("bar-what").addEventListener("click", () => { if (!started && here.name !== "looks") changed(); });
 
   // ---------- Start ----------
@@ -1113,6 +1190,7 @@
     all('[data-count="apps"]').forEach(e => { e.textContent = appIds().length; });
     all('[data-count="systems"]').forEach(e => { e.textContent = systems.length; });
     all("[data-soon]").forEach(e => { e.hidden = e.dataset.soon === "converter" ? !!CONVERTER_URL : real(); });
+    all('[data-count="tried"]').forEach(e => { e.textContent = systems.filter(o => !experimental(o.id)).length; });
     all("[data-out]").forEach(e => { e.hidden = !real(); });
     if (real()) $("soon-bar").hidden = true;
     if (real()) all("[data-release]").forEach(a => { a.href = REPO + "/releases/tag/" + encodeURIComponent(offer.download.release); });
@@ -1147,10 +1225,7 @@
     all(".see").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
     hop();
   }));
-  all("[data-converter]").forEach(b => {
-    if (CONVERTER_URL) { b.classList.remove("off"); b.removeAttribute("aria-disabled"); b.textContent = "Get the converter"; }
-    b.addEventListener("click", () => { if (CONVERTER_URL) window.open(CONVERTER_URL, "_blank", "noopener"); else toast("The converter isn't out yet. We'll say so on the Discord."); });
-  });
+  all("[data-converter]").forEach(b => { b.hidden = !CONVERTER_URL; b.addEventListener("click", () => window.open(CONVERTER_URL, "_blank", "noopener")); });
   $("film").classList.toggle("standin", !FILM_URL);
   $("film").replaceChildren(FILM_URL ? h("a", { href: FILM_URL, target: "_blank", rel: "noopener" }, "Watch them side by side") : h("div", null, h("strong", null, "The film is still to come"), h("p", null, "We will film birdOS next to other systems on the same handheld: starting, opening a game and going back.")));
   let shut = $("soon-bar").hidden;
@@ -1199,7 +1274,7 @@
     refresh();
     const seen = stored("birdos-guest") || history.state && history.state.guest, mine = seen || stored("birdos-choices") || history.state && history.state.c;
     const r = mine && /^#p/.test(mine) && read(mine);
-    S = r ? r.s : fresh(preset("standard") ? "standard" : catalog.presets[0].id);
+    S = r ? r.s : fresh(preset(BEST) ? BEST : catalog.presets[0].id);
     started = !!r;
     guest = !!r && !!seen;
     buildStage(stage.data, stage.art);
