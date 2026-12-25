@@ -67,7 +67,7 @@ measured speed, "handheld" is a unit. Nothing with "no" in the last column goes 
 | --- | --- | --- | --- |
 | Save carry-over | one lookup that finds nothing at each game start; the program itself only runs after a switch | counted | told |
 | Saves safe from a power cut on a new file (`exfat-new-file.patch`) | none in writes: the same 534 card writes for the same saves. A game that loads does not wait for a save longer than on 20 | counted; on A no difference beyond the spread, two runs each ([P4b](HANDHELD_CHECKS.md)) | nothing to agree to |
-| Deleted files stay deleted after a power cut (`exfat-deleted-name.patch`) | one small card write more for a save that follows a delete in the same folder, none otherwise | counted, 39 for 148 deletes and 48 saves; time not measured | **no** |
+| Deleted files stay deleted after a power cut (`exfat-deleted-name.patch`) | one small card write more for a save that follows a delete in the same folder, none otherwise | counted, 55 for 196 deletes and 48 saves; 36 bytes more for each open file in memory; time not measured | **no** |
 | Quick panel and patch rows in the menu program | 2.5 KB more in the early archive, about 0.1 ms | counted, estimate | **no** (inside the 370 KB saved below) |
 | Supervisor's new notices | 4 KB more in the file every start reads and hashes, about 0.2 ms; a few lookups in RAM at each start and game | counted, estimate | **no** (same) |
 | `start-look` | one lookup that finds nothing at power off | counted | **no**, far below 0.1 ms |

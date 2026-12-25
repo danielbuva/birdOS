@@ -588,20 +588,26 @@ without a write more. A file that never gets an `fsync`, or whose entry Linux wr
 | The first version, for some hours on `main`: the emptied entry went first too | 3,342 | 0 | **204 (101)** | 96 (3) |
 | exfat-new-file.patch | 3,092 | 0 | 0 | 108 (55) |
 
-The last column has no cure in the driver. Such a program has to write beside its file and rename, as ours do.
+The last column has no cure in the driver, nor has a mix of old and new bytes: the new ones can land in the blocks just
+given up while the old name still leads there (8 cards, 4 in order, with every version). Such a program has to write beside its file and rename, as ours do.
 
-**A file deleted just before a save** (`Deleted 1.gba`, 48 times, and 100 more at once). Its freed blocks reached the card
+**A file deleted just before a save** (`Deleted 1.gba`, 48 times, and 100 more at once; and 48 that were moved,
+renamed or replaced without a sync first, 16 of each). Its freed blocks reached the card
 before its name went, so a cut could bring the name back on free blocks. It harms when another file got the blocks and the
 returned one is then deleted or written over, for example a state slot that came back: that frees the other file's blocks.
 [exfat-deleted-name.patch](../system/exfat-deleted-name.patch) writes the folder's block before the map:
 
 | Driver | Card writes | Name back, blocks marked free | Name back, blocks already another file's |
 | --- | --- | --- | --- |
-| exfat-replace.patch alone, builds 19 and 20 | 570 | 530 (105) | 8 (3) |
-| with exfat-new-file.patch | 570 | 429 (280) | 2 (2) |
-| with exfat-deleted-name.patch too | 609 | 0 | 0 |
+| with exfat-new-file.patch | 790 | 1,376 (374) | 4 (2) |
+| with the first exfat-deleted-name.patch, which did not know of renames (4d9297d2, in no build) | 845 | 84 (68) | 0 |
+| with exfat-deleted-name.patch | 845 | 0 | 0 |
 
-The 39 writes more are the price where a save and a delete just before it share 512 bytes of their folder, which
+A renamed file keeps the place of its old name in memory and the driver writes that block only once the file is deleted. Writing it
+at the rename could take the old name off the card before the new one is there. The check also has the card refuse the
+block of a deleted name once: the next save says so and the three after it go through. With the first version all four failed.
+
+The 55 writes more are the price where a save and a delete just before it share 512 bytes of their folder, which
 this check does nearly every time. A save without a delete before it costs nothing. The updater and
 the app store take the name off, sync, and free the blocks then, with any driver.
 
