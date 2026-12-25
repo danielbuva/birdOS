@@ -1,0 +1,636 @@
+diff --git a/src/core/cpu/cpu.h b/src/core/cpu/cpu.h
+index dfae4401..c9f8dead 100644
+--- a/src/core/cpu/cpu.h
++++ b/src/core/cpu/cpu.h
+@@ -39,6 +39,10 @@ struct CpuContext {
+   u8   _pad0[5];
+ 
+   JitHot hot;
++  // Where translated code goes back to after a call, by the guest stack pointer at the call: the host
++  // address and the guest one (Thumb in bit 0). Belongs to the recompiler; never part of a state.
++  static constexpr u32 RET_SLOTS = 64;
++  u64  ret_slots[RET_SLOTS][2] = {};
+ 
+   // Banked registers, indexed by bank {USR/SYS, FIQ, IRQ, SVC, ABT, UND}.
+   u32 bank_r8_r12[2][5];   // USR and FIQ only
+diff --git a/src/core/cpu/jit/a32/stubs.cpp b/src/core/cpu/jit/a32/stubs.cpp
+index 6b543d12..5329875c 100644
+--- a/src/core/cpu/jit/a32/stubs.cpp
++++ b/src/core/cpu/jit/a32/stubs.cpp
+@@ -486,6 +486,7 @@ bool fastmem_capable() { return true; }
+ void patch_link(u8* site, const u8* target) {
+   Emitter::patch(site, 0xEA000000u | Emitter::rel24_from(site, target));
+ }
++void patch_call(u8* site, const u8* target) { patch_link(site, target); }   // no calls here: never used
+ 
+ } // namespace backend
+ } // namespace ds::jit
+diff --git a/src/core/cpu/jit/a64/convention.h b/src/core/cpu/jit/a64/convention.h
+index 2518664e..aede73c5 100644
+--- a/src/core/cpu/jit/a64/convention.h
++++ b/src/core/cpu/jit/a64/convention.h
+@@ -34,6 +34,8 @@ constexpr u32 R_BUDGET = 8, R_PT = 14, R_TIM = 15, R_ARENA = 18, R_CTX = 29, R_L
+ constexpr u32 SCRATCH0 = 0, SCRATCH1 = 1, SCRATCH2 = 2, SCRATCH3 = 3, SCRATCH4 = 4, SCRATCH5 = 5, SCRATCH6 = 6, SCRATCH7 = 7;
+ constexpr u32 R_FN = 16;        // function address for the call stubs
+ 
++constexpr u32 CALL_BACK_BYTES = 12;   // what emit_call_back puts after a call
++
+ inline constexpr u32 host_reg(u32 guest) {
+   return guest < 8 ? 19 + guest : guest < 13 ? 9 + (guest - 8) : guest == 13 ? 27 : 28;
+ }
+diff --git a/src/core/cpu/jit/a64/emit.h b/src/core/cpu/jit/a64/emit.h
+index c05c8e28..7d41edd9 100644
+--- a/src/core/cpu/jit/a64/emit.h
++++ b/src/core/cpu/jit/a64/emit.h
+@@ -257,6 +257,7 @@ public:
+   void tbnz(u32 rt, u32 bit, const void* target) { emit(0x37000000u | ((bit >> 5) << 31) | ((bit & 31) << 19) | (imm14(target) << 5) | rt); }
+   void br(u32 xn) { emit(0xD61F0000u | (xn << 5)); }
+   void blr(u32 xn) { emit(0xD63F0000u | (xn << 5)); }
++  void adr(u32 rd, s32 off) { emit(0x10000000u | ((static_cast<u32>(off) & 3) << 29) | (((static_cast<u32>(off) >> 2) & 0x7FFFF) << 5) | rd); }
+   void ret(u32 xn = 30) { emit(0xD65F0000u | (xn << 5)); }
+ 
+   // Forward branches: emit a placeholder, patch when the target is known.
+diff --git a/src/core/cpu/jit/a64/stubs.cpp b/src/core/cpu/jit/a64/stubs.cpp
+index cff18e73..db604b7a 100644
+--- a/src/core/cpu/jit/a64/stubs.cpp
++++ b/src/core/cpu/jit/a64/stubs.cpp
+@@ -295,6 +295,15 @@ void emit_stubs(Runtime& rt) {
+     e.bl(rt.call_pure);
+     e.br(0);
+ 
++    // link_call: `bl link_call`, then the way back (emit_call_back), then `.word key`
++    jc.link_call = e.cur();
++    e.ldr_w(1, 30, CALL_BACK_BYTES);
++    e.sub_imm(2, 30, 4, true);
++    e.mov(0, R_CTX, true);
++    e.mov_imm64(R_FN, reinterpret_cast<u64>(&jit_h_link_call));
++    e.bl(rt.call_pure);
++    e.br(0);
++
+     // fallback: `bl fallback; .word instr; .word key`; interprets one instruction.
+     jc.fallback = e.cur();
+     {
+@@ -479,6 +488,27 @@ void emit_stubs(Runtime& rt) {
+     refill_body();
+     e.b(dispatch_miss);
+ 
++    // branch_return: w0 = target | T, from ARM (0) or Thumb (1) code. A return to where the call with this
++    // stack pointer came from goes to the host code after that call, by a `ret` the processor has predicted.
++    for (u32 t = 0; t < 2; ++t) {
++      jc.branch_return[t] = e.cur();
++      e.ubfx(1, host_reg(13), 2, 6);
++      static_assert(CpuContext::RET_SLOTS == 64);
++      e.add_reg(1, R_CTX, 1, LSL, 4, true);
++      e.ldp_x(2, 3, 1, OFF_RET);
++      e.eor_reg(3, 3, 0);
++      const size_t other = e.cbnz_fwd(3);
++      const size_t turns = t ? e.tbz_fwd(0, 0) : e.tbnz_fwd(0, 0);
++      e.ret(2);
++      e.bind(turns);
++      e.ldr_w(1, R_CTX, OFF_CPSR);
++      e.eor_imm(1, 1, 0x20);
++      e.str_w(1, R_CTX, OFF_CPSR);
++      e.ret(2);
++      e.bind(other);
++      e.b(jc.branch_indirect);
++    }
++
+     // branch_indirect_poll: the refill, then the interpreter's per-instruction IRQ
+     // check: an exception return (SUBS pc, lr / MOVS pc) may unmask a pending IRQ,
+     // taken before the target's first instruction.
+@@ -516,5 +546,9 @@ void patch_link(u8* site, const u8* target) {
+   Emitter::patch(site, w);
+ }
+ 
++void patch_call(u8* site, const u8* target) {
++  Emitter::patch(site, 0x94000000u | (static_cast<u32>((target - site) >> 2) & 0x03FFFFFFu));
++}
++
+ } // namespace backend
+ } // namespace ds::jit
+diff --git a/src/core/cpu/jit/a64/translate.cpp b/src/core/cpu/jit/a64/translate.cpp
+index 21f043e0..fb3a4f0e 100644
+--- a/src/core/cpu/jit/a64/translate.cpp
++++ b/src/core/cpu/jit/a64/translate.cpp
+@@ -386,6 +386,7 @@ private:
+   u32 code_region7_ = 0;
+   // Static lr after a Thumb BL prefix at the previous address.
+   bool bl_prefix_valid_ = false;
++  bool bl_prefix_only_ = false;   // r14 not written for it
+   u32  bl_prefix_lr_ = 0;
+ 
+   // ---- hot / cold sections ------------------------------------------------------------
+@@ -753,7 +754,31 @@ private:
+   void emit_trace(u32 instr) { emit_call2(reinterpret_cast<const void*>(&jit_h_trace), instr, make_key(pc_, thumb_)); }
+ 
+   // ---- branches ----------------------------------------------------------------------------------
+-  void emit_branch_static(u32 target, bool to_thumb, bool refill) {
++  // ---- calls and returns (birdOS) ----
++  // A guest call notes, in the slot its stack pointer names, the host address right after it, and calls the
++  // target with `bl`. A return with the same stack pointer to the same address goes there with `ret`: the
++  // processor's own return stack predicts it, and no table is searched. The address is compared, so a slot
++  // another call has taken or a return that goes elsewhere costs a search as before, never a wrong jump.
++  // What follows the call only charges the jump back and goes to the block of the return address, by key.
++  static bool calls_direct() { return g_fast_timing; }
++  // r14 holds the return address, with Thumb in bit 0. The call is the instruction after this.
++  void emit_note_call() {
++    static_assert(CpuContext::RET_SLOTS == 64);
++    e().ubfx(SCRATCH2, host_reg(13), 2, 6);
++    e().add_reg(SCRATCH2, R_CTX, SCRATCH2, LSL, 4, true);
++    e().adr(SCRATCH1, 12);
++    e().stp_x(SCRATCH1, host_reg(14), SCRATCH2, OFF_RET);
++  }
++  void emit_call_back(u32 ret) {
++    const size_t at = hot_.size();
++    e().sub_imm(R_BUDGET, R_BUDGET, refill_cycles(cpu_, ret, thumb_));
++    call_stub(jc_.link);
++    e().word(make_key(ret, thumb_));
++    assert(hot_.size() - at == CALL_BACK_BYTES); (void)at;
++  }
++
++  // `ret`: for a call, the guest address after it.
++  void emit_branch_static(u32 target, bool to_thumb, bool refill, u32 ret = 0) {
+     if (refill) {
+       if (a9_) {   // pages refill_cycles reads
+         if (!to_thumb) { note_dep(target, mem::Timing::RETIME_CODE); note_dep(target + 4, mem::Timing::RETIME_CODE); }
+@@ -768,18 +793,28 @@ private:
+       e().eor_imm(SCRATCH0, SCRATCH0, 0x20);
+       e().str_w(SCRATCH0, R_CTX, OFF_CPSR);
+     }
+-    call_stub(jc_.link);
++    if (ret && calls_direct() && !in_cold()) {
++      emit_note_call();
++      call_stub(jc_.link_call);
++      emit_call_back(ret);
++    } else call_stub(jc_.link);
+     e().word(make_key(target, to_thumb));
+     ended_ = true;
+   }
+-  void emit_branch_indirect(u32 wtarget, bool interwork, bool cdi = false, bool poll = false) {
++  // `returns`: the jump may well be a return (to the r14 of a call). `ret`: as for a static branch.
++  void emit_branch_indirect(u32 wtarget, bool interwork, bool cdi = false, bool poll = false, bool returns = false, u32 ret = 0) {
+     flush_pending();
+     if (wtarget != SCRATCH0) e().mov(SCRATCH0, wtarget);
+     if (!interwork) {
+       if (thumb_) e().orr_imm(SCRATCH0, SCRATCH0, 1);
+       else e().and_imm(SCRATCH0, SCRATCH0, ~1u);
+     }
+-    jump_stub(cdi ? jc_.branch_indirect_cdi : poll ? jc_.branch_indirect_poll : jc_.branch_indirect);
++    if (ret && calls_direct() && !in_cold()) {
++      emit_note_call();
++      call_stub(jc_.branch_indirect);
++      emit_call_back(ret);
++    } else if (returns && calls_direct()) jump_stub(jc_.branch_return[thumb_]);
++    else jump_stub(cdi ? jc_.branch_indirect_cdi : poll ? jc_.branch_indirect_poll : jc_.branch_indirect);
+     ended_ = true;
+   }
+ 
+@@ -1254,6 +1289,8 @@ private:
+   static constexpr u32 ANCHORS = 3;
+   Anchor anchors_[ANCHORS] = {{15}, {16}, {17}};
+   u32 cur_idx_ = 0;
++  u32 span_lo_ = 0, span_hi_ = 0;   // the guest bytes this translation depends on
++  bool bake_ = false;        // literal() may add to them
+   u32 cur_writes_ = 0;       // guest registers this instruction leaves with a value no anchor can follow
+   bool in_arm_ = false;      // inside a conditional instruction's body
+   u32 outer_ = 0;            // cycles pending from before that body
+@@ -1362,6 +1399,21 @@ private:
+     else anchors_kill(cur_writes_);
+   }
+ 
++  // A word of the block's own literal pool, for baking its value in. The block then watches the word as it
++  // watches its code: a write there kills it. Only in a page the block is in already, so that no page of
++  // data turns into a page of code, and not for a block that keeps being written to.
++  bool literal(u32 addr, u32& v) {
++    if ((addr & 3) || !bake_) return false;
++    const u32 page = addr / mem::PAGE_SIZE;
++    if (page < span_lo_ / mem::PAGE_SIZE || page > span_hi_ / mem::PAGE_SIZE) return false;
++    const u8* p = cpu_.page_table.read_ptr(addr);
++    if (!p) return false;
++    std::memcpy(&v, p, 4);
++    span_lo_ = std::min(span_lo_, addr);
++    span_hi_ = std::max(span_hi_, addr + 3);
++    return true;
++  }
++
+   static u32 access_op(Mem m) {
+     switch (m) {
+     case Mem::Ld32: return 0xB9400000u; case Mem::Ld16: return 0x79400000u; case Mem::Ld8: return 0x39400000u;
+@@ -1419,6 +1471,11 @@ private:
+     const u32 charge = numC_internal() + fast_data(cpu_, cur_raw_, thumb_);
+     const u32 base = a.rn == 15 ? 0 : host_reg(a.rn);
+     const s32 step = a.reg ? 0 : (a.up ? static_cast<s32>(a.imm) : -static_cast<s32>(a.imm));
++    if (u32 v; m == Mem::Ld32 && a.rn == 15 && !a.reg && literal((thumb_ ? (pc_ + 4) & ~3u : pc_ + 8) + static_cast<u32>(step), v)) {
++      e().mov_imm(dst, v);
++      pending_ += charge;
++      return;
++    }
+     if (fm_fast()) {
+       size_t patch = 0;
+       auto fault = [&] { fm_fault_here(); };
+@@ -1600,7 +1657,7 @@ private:
+       cold_end_jump(join);
+     }
+     pending_ += charge;
+-    if (to_pc) emit_branch_indirect(SCRATCH0, interwork_pc);
++    if (to_pc) emit_branch_indirect(SCRATCH0, interwork_pc, false, false, true);
+   }
+   // x3 = host address of the first word; all of them within one page the table serves. Clobbers w1, w2, w5.
+   void emit_block_walk(u32 base, s32 low, s32 bytes, bool load, FailList& fail) {
+@@ -2075,7 +2132,7 @@ void Translator::translate_arm(u32 instr) {
+       s32 off = static_cast<s32>(instr << 8) >> 6;
+       off |= (instr >> 23) & 2;
+       e().mov_imm(host_reg(14), pc_ + 4);
+-      emit_branch_static((pc_ + 8 + static_cast<u32>(off)) & ~1u, true, true);
++      emit_branch_static((pc_ + 8 + static_cast<u32>(off)) & ~1u, true, true, pc_ + 4);
+       return;
+     }
+     if (arm::is_pld(instr)) { add_pending(numC(pc_)); return; }   // PLD
+@@ -2156,20 +2213,20 @@ void Translator::translate_arm(u32 instr) {
+   case AOp::B: case AOp::Bl: {
+     const s32 off = static_cast<s32>(instr << 8) >> 6;
+     if (op == AOp::Bl) e().mov_imm(host_reg(14), pc_ + 4);
+-    emit_branch_static(pc_ + 8 + static_cast<u32>(off), false, true);
++    emit_branch_static(pc_ + 8 + static_cast<u32>(off), false, true, op == AOp::Bl ? pc_ + 4 : 0);
+     break;
+   }
+   case AOp::Bx: {
+     const u32 rm = instr & 0xF;
+     if (rm == 15) e().mov_imm(SCRATCH0, pc_ + 8); else e().mov(SCRATCH0, host_reg(rm));
+-    emit_branch_indirect(SCRATCH0, true);
++    emit_branch_indirect(SCRATCH0, true, false, false, true);
+     break;
+   }
+   case AOp::BlxReg: {
+     const u32 rm = instr & 0xF;
+     if (rm == 15) e().mov_imm(SCRATCH0, pc_ + 8); else e().mov(SCRATCH0, host_reg(rm));
+     e().mov_imm(host_reg(14), pc_ + 4);
+-    emit_branch_indirect(SCRATCH0, true);
++    emit_branch_indirect(SCRATCH0, true, false, false, false, pc_ + 4);
+     break;
+   }
+   case AOp::Clz: {
+@@ -2417,7 +2474,7 @@ void Translator::translate_thumb(u16 instr) {
+       if (rd == 15) {
+         add_pending(numC(pc_));
+         if (b.imm) e().mov_imm(SCRATCH0, b.value); else e().mov(SCRATCH0, b.reg);
+-        emit_branch_indirect(SCRATCH0, false);
++        emit_branch_indirect(SCRATCH0, false, false, false, true);
+         return;
+       }
+       add_pending(numC(pc_));
+@@ -2434,11 +2491,11 @@ void Translator::translate_thumb(u16 instr) {
+       if (!a9_) { emit_fallback(instr, true); return; }
+       if (rs == 15) e().mov_imm(SCRATCH0, pc_ + 4); else e().mov(SCRATCH0, host_reg(rs));
+       e().mov_imm(host_reg(14), (pc_ + 2) | 1);
+-      emit_branch_indirect(SCRATCH0, true);
++      emit_branch_indirect(SCRATCH0, true, false, false, false, pc_ + 2);
+       return;
+     }
+     if (rs == 15) e().mov_imm(SCRATCH0, pc_ + 4); else e().mov(SCRATCH0, host_reg(rs));
+-    emit_branch_indirect(SCRATCH0, true);
++    emit_branch_indirect(SCRATCH0, true, false, false, true);
+     return;
+   }
+   case TOp::LdrPcRel: case TOp::LdrStrReg: case TOp::LdrStrImm5: case TOp::LdrStrHImm5: case TOp::LdrStrSpRel:
+@@ -2512,7 +2569,9 @@ void Translator::translate_thumb(u16 instr) {
+     const s32 off = static_cast<s32>(static_cast<u32>(instr) << 21) >> 9;
+     add_pending(numC(pc_));
+     bl_prefix_lr_ = pc_ + 4 + static_cast<u32>(off);
+-    e().mov_imm(host_reg(14), bl_prefix_lr_);
++    // The other half of the call sets r14 again: nothing in between can leave the block, unless every instruction may.
++    bl_prefix_only_ = short_mem() && !rt().strict && !rt().trace && !rt().cyclog && cur_idx_ + 1 < instrs_.size() && (instrs_[cur_idx_ + 1].raw & (a9_ ? 0xE800 : 0xF800)) == (a9_ ? 0xE800 : 0xF800);
++    if (!bl_prefix_only_) e().mov_imm(host_reg(14), bl_prefix_lr_);
+     bl_prefix_valid_ = true;
+     return;
+   }
+@@ -2523,14 +2582,14 @@ void Translator::translate_thumb(u16 instr) {
+     if (was_prefix) {
+       u32 target = bl_prefix_lr_ + ((instr & 0x7FF) << 1);
+       e().mov_imm(host_reg(14), ret);
+-      if (blx) emit_branch_static(target & ~3u, false, true);
+-      else emit_branch_static(target & ~1u, true, true);
++      if (blx) emit_branch_static(target & ~3u, false, true, pc_ + 2);
++      else emit_branch_static(target & ~1u, true, true, pc_ + 2);
+       return;
+     }
+     e().add_imm_any(SCRATCH0, host_reg(14), (instr & 0x7FF) << 1, SCRATCH2);
+     e().mov_imm(host_reg(14), ret);
+     if (blx) e().and_imm(SCRATCH0, SCRATCH0, ~3u); else e().orr_imm(SCRATCH0, SCRATCH0, 1);
+-    emit_branch_indirect(SCRATCH0, true);
++    emit_branch_indirect(SCRATCH0, true, false, false, false, pc_ + 2);
+     return;
+   }
+   case TOp::Swi: emit_fallback(instr, false); return;
+@@ -2559,8 +2618,12 @@ bool Translator::run() {
+ 
+   phase(prof::JIT_TX_DECODE);
+   // Backward flag liveness, from what the static successors need at the exit.
+-  u32 span_lo = start, span_hi = addr - 1;
+-  u32 live = exit_flag_live(addr, span_lo, span_hi);
++  span_lo_ = start; span_hi_ = addr - 1;
++  u32 live = exit_flag_live(addr, span_lo_, span_hi_);
++  {
++    const auto it = jc_.parked.find(key_);
++    bake_ = short_mem() && (it == jc_.parked.end() || it->second.size() < 3);
++  }
+   for (size_t i = instrs_.size(); i-- > 0;) {
+     instrs_[i].live_out = rt().trace ? F_ALL : live;   // a traced run prints the CPSR at every instruction: no flag is dead to it
+     const FlagUse u = thumb_ ? thumb_flag_use(static_cast<u16>(instrs_[i].raw), a9_) : arm_flag_use(instrs_[i].raw, a9_);
+@@ -2659,7 +2722,7 @@ bool Translator::run() {
+   u32 end_addr = addr;
+   for (size_t i = 0; i < instrs_.size(); ++i) {
+     const Instr& in = instrs_[i];
+-    if (i > 0 && hot_.size() + cold_.size() > BLOCK_LIMIT) { end_addr = in.addr; break; }
++    if (i > 0 && !bl_prefix_only_ && hot_.size() + cold_.size() > BLOCK_LIMIT) { end_addr = in.addr; break; }
+     // Room for one instruction: the hot and cold sections come out of the same gap.
+     if (hot_.remaining() < cold_.size() + SPLIT_ROOM || cold_.remaining() < 4096) return false;
+     pc_ = in.addr;
+@@ -2682,7 +2745,7 @@ bool Translator::run() {
+     }
+   }
+   blk_.guest_len = end_addr - start;
+-  if (span_lo != start || span_hi != addr - 1) { blk_.span_lo = span_lo; blk_.span_hi = span_hi; }
++  if (span_lo_ != start || span_hi_ != addr - 1) { blk_.span_lo = span_lo_; blk_.span_hi = span_hi_; }
+   if (!ended_) emit_branch_static(end_addr, thumb_, false);
+   phase(prof::JIT_TX_EMIT);
+   const bool ok = finish();
+diff --git a/src/core/cpu/jit/jit_internal.h b/src/core/cpu/jit/jit_internal.h
+index 49252889..b061fa72 100644
+--- a/src/core/cpu/jit/jit_internal.h
++++ b/src/core/cpu/jit/jit_internal.h
+@@ -25,6 +25,7 @@ constexpr u32 OFF_BUDGET   = offsetof(CpuContext, hot) + offsetof(JitHot, cycle_
+ constexpr u32 OFF_IRQ      = offsetof(CpuContext, hot) + offsetof(JitHot, irq_pending);
+ constexpr u32 OFF_ALERTS   = offsetof(CpuContext, hot) + offsetof(JitHot, alerts);
+ constexpr u32 OFF_JIT      = offsetof(CpuContext, jit);
++constexpr u32 OFF_RET      = offsetof(CpuContext, ret_slots);
+ constexpr u32 OFF_JC_PT    = 0;                    // JitCpuHot::pt
+ constexpr u32 OFF_JC_TIM   = sizeof(void*);        // JitCpuHot::timing
+ constexpr u32 OFF_JC_ARENA = 2 * sizeof(void*);    // JitCpuHot::arena
+@@ -159,6 +160,8 @@ struct JitCpu {
+   u8*   link = nullptr;                      // `bl link; .word key`: patches the bl into `b block`
+   u8*   fallback = nullptr;                  // `bl fallback; .word instr; .word key`: interpret one instr, poll, dispatch
+   u8*   branch_indirect = nullptr;           // w0 = target (bit 0 = T): updates T, charges refill, dispatches
++  u8*   branch_return[2] = {};               // branch_indirect from ARM or Thumb code that likely returns: tries ret_slots first
++  u8*   link_call = nullptr;                 // `bl link_call`: link for a call, whose key follows the way back (emit_call_back)
+   u8*   branch_indirect_cdi = nullptr;       // same, plus LDM/POP pc's CDI charge: w1 = numD, w2 = data address
+   u8*   branch_indirect_poll = nullptr;      // same as branch_indirect, then leaves if an IRQ is now takeable (exception return)
+ };
+@@ -305,6 +308,7 @@ bool translate_block(JitCpu& jc, u32 key, u8* buf, u8* cold_top, Block& b);
+ void write_entry_redirect(u8* entry, u32 key, const u8* dispatch);
+ bool fastmem_capable();
+ void patch_link(u8* site, const u8* target);
++void patch_call(u8* site, const u8* target);     // the same for a `bl` that calls
+ }
+ 
+ // Helpers called from translated code (through the stubs).
+@@ -319,6 +323,7 @@ bool bios_sha1_run(CpuContext& cpu);
+ constexpr u32 WAIT_LOOP_MARKER = 0xE7F5A1F1;
+ const void* jit_h_lookup(CpuContext* cpu, u32 key);
+ const void* jit_h_link(CpuContext* cpu, u32 key, u8* patch_site);
++const void* jit_h_link_call(CpuContext* cpu, u32 key, u8* patch_site);
+ void        jit_h_trace(CpuContext* cpu, u32 instr, u32 key);
+ void        jit_h_cyclog(CpuContext* cpu, u32 instr, u32 key);
+ void        jit_h_msr_cpsr(CpuContext* cpu, u32 value, u32 mask);
+diff --git a/src/core/cpu/jit/runtime.cpp b/src/core/cpu/jit/runtime.cpp
+index b6c6994a..f4d054b9 100644
+--- a/src/core/cpu/jit/runtime.cpp
++++ b/src/core/cpu/jit/runtime.cpp
+@@ -186,10 +186,18 @@ void remove_from_page_lists(Block* b) {
+ 
+ JitCpu& jc_of(Block* b) { return g_rt.cpus[b->owner]; }
+ 
++// Forget every return address: the code they point into goes. An empty slot leads to the stub for any
++// jump, so a guest address that happens to match one is still right.
++static void clear_returns(JitCpu& jc) {
++  if (!jc.ctx) return;
++  for (auto& s : jc.ctx->ret_slots) { s[0] = reinterpret_cast<uintptr_t>(jc.branch_indirect); s[1] = LUT_EMPTY_KEY; }
++}
++
+ void reset_arena() {
+   if (churn::on()) ++churn::resets;
+   Runtime& r = g_rt;
+   for (JitCpu& jc : r.cpus) {
++    clear_returns(jc);
+     jc.all_blocks.clear();
+     jc.pieces.clear();
+     jc.blocks.clear();
+@@ -330,14 +338,19 @@ static void copy_guest_bytes(JitCpu& jc, u32 pc, u8* dst, u32 len) {
+     done += room;
+   }
+ }
+-// FNV-1a over the block's watched range, page by page (unmapped bytes as zero).
++// A hash of the block's watched range, page by page (unmapped bytes as zero), eight bytes at a time.
+ static u64 span_hash(JitCpu& jc, const Block* b) {
+   u64 h = 1469598103934665603ull;
+   u32 a = b->span_lo;
+   while (a <= b->span_hi) {
+     const u32 room = std::min<u32>(b->span_hi - a + 1, mem::PAGE_SIZE - (a & (mem::PAGE_SIZE - 1)));
+     const u8* p = jc.ctx->page_table.read_ptr(a);
+-    for (u32 i = 0; i < room; ++i) h = (h ^ (p ? p[i] : 0)) * 1099511628211ull;
++    for (u32 i = 0; i < room; i += 8) {
++      u64 w = 0;
++      if (p) { if (room - i >= 8) std::memcpy(&w, p + i, 8); else std::memcpy(&w, p + i, room - i); }
++      h = (h ^ w) * 0x9E3779B97F4A7C15ull;
++      h ^= h >> 32;
++    }
+     a += room;
+   }
+   return h;
+@@ -481,6 +494,7 @@ static void reclaim() {
+     }
+   }
+   for (JitCpu& jc : r.cpus) {
++    clear_returns(jc);
+     std::vector<Block*>& v = jc.all_blocks;
+     v.erase(std::remove_if(v.begin(), v.end(), [](const Block* b) { return b->reclaimed; }), v.end());
+   }
+@@ -738,7 +752,7 @@ extern "C" const void* jit_h_lookup(CpuContext* cpu, u32 key) {
+   return g_rt.flush_exit;   // arena full
+ }
+ 
+-extern "C" const void* jit_h_link(CpuContext* cpu, u32 key, u8* patch_site) {
++static const void* link_site(CpuContext* cpu, u32 key, u8* patch_site, bool call) {
+   JitCpu& jc = *static_cast<JitCpu*>(cpu->jit);
+   if (is_cold(jc, key)) { cpu->hot.regs[15] = key_r15(key); return g_rt.exit_r15; }   // unpatched: linked once the target is warm
+   Runtime& r = g_rt;
+@@ -750,10 +764,12 @@ extern "C" const void* jit_h_link(CpuContext* cpu, u32 key, u8* patch_site) {
+   if (r.stretches[from].gen != from_gen || r.stretches[from].free) return native;
+   u32 orig; std::memcpy(&orig, patch_site, 4);
+   r.stretches[r.stretch_at(native)].links_in.push_back({patch_site, orig, from, from_gen});
+-  backend::patch_link(patch_site, native);
++  if (call) backend::patch_call(patch_site, native); else backend::patch_link(patch_site, native);
+   sync_icache(patch_site, 4);
+   return native;
+ }
++extern "C" const void* jit_h_link(CpuContext* cpu, u32 key, u8* patch_site) { return link_site(cpu, key, patch_site, false); }
++extern "C" const void* jit_h_link_call(CpuContext* cpu, u32 key, u8* patch_site) { return link_site(cpu, key, patch_site, true); }
+ 
+ extern "C" void jit_h_cyclog(CpuContext* cpu, u32 instr, u32 key) {
+   (void)instr;
+@@ -921,6 +937,7 @@ bool attach(NDS& nds, bool arm9, bool arm7) {
+     backend::emit_stubs(r);
+     r.cold_pos = r.next = r.pos;
+     r.stubs_fast = g_fast_timing;
++    for (JitCpu& jc : r.cpus) clear_returns(jc);
+   }
+   if (!r.arena) {
+     // Hot code spans over a megabyte of the arena, far past the instruction
+@@ -1002,6 +1019,7 @@ bool attach(NDS& nds, bool arm9, bool arm7) {
+     jc.all_blocks.reserve(1u << 15);
+     r.code_pages.reserve(1u << 13);
+     ctx.jit = &jc;
++    clear_returns(jc);
+     ctx.jit_timing_changed = &on_timing_changed;
+     (c == 0 ? nds.run_arm9 : nds.run_arm7) = &run;
+   }
+diff --git a/tests/jit_test.cpp b/tests/jit_test.cpp
+index f4c6c338..28032f75 100644
+--- a/tests/jit_test.cpp
++++ b/tests/jit_test.cpp
+@@ -410,6 +410,10 @@ bool run_both(Machine& mi, Machine& mj, const Trial& tr, bool a9, u32 seed, bool
+ struct Directed { Cpu which; bool thumb; std::vector<u32> code; u32 regs[15]; };
+ 
+ void directed() {
++  std::vector<u32> far_literal{0xE59F4118, 0xE59F0114, 0xE2800001, 0xE58F010C, 0xE2522001, 0x1AFFFFFA, 0xE58F4100, 0xEA000040};
++  far_literal.resize(72, 0xE1A00000);
++  far_literal.push_back(0x01234567);
++  far_literal.push_back(0xE1A03000);
+   const Directed cases[] = {
+     // Pending fetch cycles of the MOV must survive the LDR taking its slow path
+     // (unmapped address through a register offset).
+@@ -676,6 +680,13 @@ void directed() {
+     // SMLALBB / SMLALTT r4 (lo), r5 (hi), r1, r2: a carry out of the low word, and a negative product.
+     {Cpu::ARM9, false, {0xE1454281, 0xE2800001}, {0, 0x7FFF8000u, 0x00028001u, 0, 0xFFFFFFF0u, 0x10, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+     {Cpu::ARM9, false, {0xE14542E1, 0xE2800001}, {0, 0x7FFF8000u, 0x80018001u, 0, 0x10, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
++    // A literal whose value is baked in, written by the code itself: each of six rounds must read the last one's.
++    // It lies 64 words on, past what the exit flag liveness reads. The code puts the first value back, because a
++    // trial that leaves its own bytes changed is not judged.
++    {Cpu::ARM9, false, far_literal, {0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
++    {Cpu::ARM7, false, far_literal, {0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
++    // The same with a byte of it written, and the literal ahead of the loop.
++    {Cpu::ARM9, false, {0xEA000000, 0x01234567, 0xE51F400C, 0xE51F0010, 0xE2800001, 0xE54F0018, 0xE2522001, 0x1AFFFFFA, 0xE50F4024, 0xE1A03000}, {0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}},
+   };
+   u32 n = 0;
+   for (const Directed& d : cases) {
+@@ -699,6 +710,91 @@ void directed() {
+   std::printf("jit directed: %u cases ok\n", n);
+ }
+ 
++// A main loop in ARM code and up to eight functions, each calling only later ones: calls and returns in all
++// their forms, between ARM and Thumb on the ARM9, with frames that make far-apart calls share a slot of
++// CpuContext::ret_slots, and now and then a function that returns past the instruction after the call.
++std::vector<u32> gen_calls(Rng& r, bool a9) {
++  struct Fix { size_t at; u32 to; u32 kind; };   // kind: 0 BL, 1 BLX (to Thumb), 2 Thumb BL, 3 Thumb BLX, 4 address in r12, BLX
++  const u32 n = 2 + r.below(7);
++  std::vector<u32> code;
++  std::vector<u16> half;
++  std::vector<size_t> start(n);
++  std::vector<bool> thumb(n), skips(n);
++  std::vector<Fix> fixes;
++  for (u32 i = 0; i < n; ++i) { thumb[i] = a9 && i > 0 && r.coin(45); skips[i] = i > 0 && r.coin(15); }
++  auto alu = [&] { static const u32 ops[6] = {0xE0800001, 0xE0211002, 0xE2822011, 0xE0433000, 0xE1A000E1, 0xE0922003}; return ops[r.below(6)]; };
++  auto alu16 = [&] { static const u16 ops[6] = {0x1840, 0x4051, 0x3211, 0x1A1B, 0x0909, 0x4042}; return ops[r.below(6)]; };
++  for (u32 i = 0; i < n; ++i) {
++    start[i] = code.size();
++    const u32 calls = i + 1 < n ? r.below(3) + (i == 0) : 0;
++    const bool leaf = i > 0 && calls == 0;
++    static const u32 frames[5] = {0, 8, 120, 248, 56};
++    const u32 frame = frames[r.below(5)];
++    if (thumb[i]) {
++      half.clear();
++      if (!leaf) { half.push_back(0xB510); if (frame) half.push_back(static_cast<u16>(0xB080 | (frame >> 2))); }
++      std::vector<Fix> tf;
++      for (u32 c = 0; c < calls; ++c) {
++        half.push_back(alu16());
++        const u32 to = i + 1 + r.below(n - i - 1);
++        if (!thumb[to] && (half.size() & 1)) half.push_back(alu16());
++        tf.push_back({half.size(), to, thumb[to] ? 2u : 3u});
++        half.push_back(0); half.push_back(0);
++        for (u32 k = 0; k < 3; ++k) half.push_back(alu16());
++      }
++      half.push_back(alu16());
++      const u32 how = r.below(3);
++      if (leaf) { if (skips[i]) { half.push_back(0x4670); half.push_back(0x3004); half.push_back(0x4700); } else half.push_back(0x4770); }   // mov r0, lr; add r0, #4; bx r0
++      else {
++        if (frame) half.push_back(static_cast<u16>(0xB000 | (frame >> 2)));
++        if (how == 0 && !skips[i]) half.push_back(0xBD10);   // pop {r4, pc}
++        else { half.push_back(0xBC10); half.push_back(0xBC08); if (skips[i]) half.push_back(0x3304); half.push_back(0x4718); }   // pop {r4}; pop {r3}; bx r3
++      }
++      if (half.size() & 1) half.push_back(0x46C0);
++      for (Fix f : tf) fixes.push_back({(code.size() * 2) + f.at, f.to, f.kind});
++      for (size_t k = 0; k < half.size(); k += 2) code.push_back(half[k] | (static_cast<u32>(half[k + 1]) << 16));
++      continue;
++    }
++    size_t loop = 0;
++    if (i == 0) { code.push_back(0xE3A07000 | (2 + r.below(4))); loop = code.size(); }   // mov r7, #rounds
++    else if (!leaf) { code.push_back(0xE92D4010); if (frame) code.push_back(0xE24DD000 | frame); }
++    for (u32 c = 0; c < calls; ++c) {
++      code.push_back(alu());
++      const u32 to = i + 1 + r.below(n - i - 1);
++      if (a9 && r.coin(25)) {
++        fixes.push_back({code.size(), to, 4});
++        code.push_back(0); code.push_back(thumb[to] ? 0xE38CC001 : alu()); code.push_back(0xE12FFF3C);
++      } else { fixes.push_back({code.size(), to, thumb[to] ? 1u : 0u}); code.push_back(0); }
++      code.push_back(alu()); code.push_back(alu());
++    }
++    code.push_back(alu());
++    if (i == 0) {
++      code.push_back(0xE2577001);   // subs r7, r7, #1
++      code.push_back(0x1A000000 | (static_cast<u32>(static_cast<s32>(loop) - static_cast<s32>(code.size()) - 2) & 0xFFFFFF));
++      fixes.push_back({code.size(), n, 5});
++      code.push_back(0);
++    } else if (leaf) { if (skips[i]) code.push_back(0xE28EE004); code.push_back(r.coin(50) || a9 ? 0xE12FFF1E : 0xE1A0F00E); }
++    else {
++      if (frame) code.push_back(0xE28DD000 | frame);
++      if (r.coin(50) && !skips[i]) code.push_back(0xE8BD8010);
++      else { code.push_back(0xE8BD4010); if (skips[i]) code.push_back(0xE28EE004); code.push_back(0xE12FFF1E); }
++    }
++  }
++  for (const Fix& f : fixes) {
++    if (f.kind == 2 || f.kind == 3) {
++      const s32 at = static_cast<s32>(f.at * 2), off = static_cast<s32>(start[f.to] * 4) - ((at + 4) & (f.kind == 3 ? ~3 : ~0));
++      auto put = [&](size_t h, u32 v) { u32& w = code[h / 2]; w = (h & 1) ? (w & 0xFFFF) | (v << 16) : (w & 0xFFFF0000u) | v; };
++      put(f.at, 0xF000 | ((static_cast<u32>(off) >> 12) & 0x7FF));
++      put(f.at + 1, (f.kind == 2 ? 0xF800u : 0xE800u) | ((static_cast<u32>(off) >> 1) & 0x7FF));
++      continue;
++    }
++    const u32 words = static_cast<u32>((f.kind == 5 ? code.size() : start[f.to]) - f.at - 2);
++    code[f.at] = f.kind == 0 ? 0xEB000000 | words : f.kind == 1 ? 0xFA000000 | words : f.kind == 5 ? 0xEA000000 | words : 0xE28FCF00 | words;   // add r12, pc, #words * 4
++  }
++  return code;
++}
++bool g_calls = false;       // the trials are gen_calls programs
++
+ void fuzz(Cpu which, bool thumb, u32 trials, u32 seed0) {
+   const bool a9 = which == Cpu::ARM9;
+   Machine mi(which), mj(which);
+@@ -710,7 +806,8 @@ void fuzz(Cpu which, bool thumb, u32 trials, u32 seed0) {
+     Trial t;
+     t.thumb = thumb;
+     const u32 len = 1 + r.below(24);
+-    for (u32 i = 0; i < len; ++i) {
++    if (g_calls) t.code = gen_calls(r, a9);
++    else for (u32 i = 0; i < len; ++i) {
+       if (!thumb && r.coin(12)) { gen_user_bank(r, t.code); continue; }
+       t.code.push_back(thumb ? gen_thumb(r) : gen_arm(r));
+     }
+@@ -759,6 +856,7 @@ int main(int argc, char** argv) {
+     const int set = argc > 3 ? std::atoi(argv[3]) : (seed >= 3000 ? 2 : 0) + ((seed / 1000) % 2 == 0 ? 1 : 0);
+     ds::g_fast_timing = std::getenv("DS_TEST_EXACT") == nullptr;
+     g_wide = set & 4;
++    g_calls = set & 8;
+     fuzz((set & 2) ? Cpu::ARM7 : Cpu::ARM9, set & 1, trials, seed);
+     return 0;
+   }
+@@ -776,6 +874,10 @@ int main(int argc, char** argv) {
+     fuzz(Cpu::ARM9, false, trials * 2, 5000);
+     fuzz(Cpu::ARM7, false, trials * 2, 6000);
+     g_wide = false;
++    g_calls = true;
++    fuzz(Cpu::ARM9, false, trials, 7000);
++    fuzz(Cpu::ARM7, false, trials, 8000);
++    g_calls = false;
+   }
+   const jit::Stats& s = jit::stats();
+   std::printf("jit: %llu blocks, %llu inline instrs, %llu fallbacks\n",

@@ -12,7 +12,7 @@
 #   dsperate-a53              the same with -mcpu=cortex-a53
 #   dsperate-a53-noprofile    -mcpu=cortex-a53, no profile
 #   dsperate-stages           a53-noprofile without SDL, for DS_PROFILE's time per stage
-#   dsperate-fast             a53-noprofile with our speed patches (short-memory.patch)
+#   dsperate-fast             a53-noprofile with our speed patches (docs/DSPERATE.md)
 #   dsperate-fast-stages      dsperate-fast without SDL, for the same
 #   libSDL2-2.0.so.0          SDL with only its dummy drivers, for ds-bench.sh:
 #                             the system's SDL has no screenless driver
@@ -95,7 +95,7 @@ stages() { build "$1" $tune -DDSPERATE_HEADLESS=ON -DDSPERATE_SDL=OFF || { tail 
 stages stages
 finish stages headless/dsperate-headless
 
-for change in short-memory; do git -C "$src" apply "$recipe/$change.patch"; done
+for change in short-memory calls-and-constants; do git -C "$src" apply "$recipe/$change.patch"; done
 build fast $tune || { tail -30 "$work/fast.log" >&2; exit 1; }
 finish fast
 stages fast-stages

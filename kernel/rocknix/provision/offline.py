@@ -1220,9 +1220,23 @@ def sign_build(bundle, key, number, follows, packs=None, extras=()):
     room = boot_room(target["boot"])
     require(room <= BOOT_ROOM, f"the start files need {-(-room >> 20)} MB of BIRD, a build may take "
                                f"{BOOT_ROOM >> 20}: no card could hold it beside the build before")
-    body = encode(dict(target, schema=BUILD_SCHEMA, contract=build_contract(), build=number,
+    contract = build_contract()
+    # bird-rescue.c looks for these two side by side, before the first closing brace.
+    card = encode({k: contract[k] for k in ("layout", "model")})[1:-1]
+    text = encode(contract)
+    require(card in text and text.index(b"}") == len(text)-1, "the repair with L2+R2 can't read this contract")
+    body = encode(dict(target, schema=BUILD_SCHEMA, contract=contract, build=number,
                        follows=follows, loaders=sorted(LOADERS)))
     signature = subprocess.check_output(["openssl", "dgst", "-sha256", "-sign", key], input=body)
+    trusted = bundle/"boot/update/trust.pubs"
+    if "update/trust.pubs" in target["boot"]:
+        # The next update checks this build with this build's own keys. Without the
+        # one that signs it, it would install, stay, and never take another update.
+        require(len(public_keys(trusted)) <= 3, "a build trusts at most three keys")
+        try:
+            check_signature(body, signature, trusted)
+        except ValueError:
+            raise ValueError("this build doesn't trust the key that signs it: keep that key as its third") from None
     for name, buf in zip(BUILD_MEMBERS, (body, signature)):
         with (bundle/name).open("xb") as f:
             f.write(buf)

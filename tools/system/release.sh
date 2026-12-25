@@ -6,8 +6,9 @@
 # Run it from a clean checkout of a pushed commit. OUT gets one log per stage,
 # times.txt and the signed build in bNUMBER. KEYS holds key.pem and key.pub,
 # and apps.pub once there is a key for apps: without it the store adds none.
-# apps.pem beside it signs the looks that the update file carries along
-# (docs/ONE_BUILD_UPDATE.md). Without it a card's look stays behind.
+# apps.pem beside it signs the looks made for this build, in OUT/along/apps. The
+# update file only lists them (docs/ONE_BUILD_UPDATE.md): a card gets a new version
+# of those it has, and nobody downloads the others. Without it a card's look stays behind.
 # An empty file named release beside them makes a release build, where Auto sleep
 # starts at 10 minutes. Without it the build is a development build and starts
 # with it off. Two keys in key.pub are release keys, so they need that file.
@@ -22,14 +23,15 @@
 # that step. A later commit goes on in the same volumes with a new OUT and fetch.
 # A release build also gets OUT/source, the source to offer beside it, and
 # OUT/newest, which goes into the same GitHub release: a console that is asked to
-# look online finds the update file through it. OUT/languages and OUT/*.birdlang
-# go there too: the Language setting downloads them.
+# look online finds the update file through it. OUT/along/apps/*.birdapp have to be
+# in that release too, under their own names, or a card's look can't be renewed.
+# OUT/languages and OUT/*.birdlang go there too: the Language setting downloads them.
 # The signed SYSTEM holds the big emulators as parts that can be deleted and
 # added again (docs/CHOICES.md). It is made after the whole one has passed its
 # checks, and must be that one with files only moved.
 # Nothing here writes to a card or publishes anything.
 set -euo pipefail
-[[ $# -ge 4 && $# -le 6 ]] || { sed -n '2,29s/^# \{0,1\}//p' "$0"; exit 2; }
+[[ $# -ge 4 && $# -le 6 ]] || { sed -n '2,32s/^# \{0,1\}//p' "$0"; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 mkdir -p "$1"
@@ -133,6 +135,7 @@ if step sign; then
     mkdir "$out/scratch"
     release=$(python3 -B "$here/version.py")
     # Every look for this build's menu, and every language. A card takes what it has.
+    # The languages go into the update file, the looks are published beside it.
     rm -rf "${out:?}/along"
     mkdir -p "$out/along/languages"
     python3 -B generate-launcher-menu.py --languages "$out/along/languages"
@@ -205,7 +208,7 @@ PY
             "https://github.com/danielbuva/birdOS/releases/download/$release/${file##*/}" "$out/newest"
         # What Manage > System > Language downloads (docs/LANGUAGES.md).
         rm -f "$out"/*.birdlang "$out/languages"
-        python3 -B generate-launcher-menu.py --languages "$out"
+        cp "$out"/along/languages/*.birdlang "$out"
         python3 -B tools/apps/app.py languages "$out" \
             "https://github.com/danielbuva/birdOS/releases/download/$release" "$keys/key.pem" "$out/languages"
         rm -rf "${out:?}/source"

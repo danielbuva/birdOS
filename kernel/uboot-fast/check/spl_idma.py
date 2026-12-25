@@ -291,7 +291,8 @@ class Engine:
         assert not self.h[0x80] and not self.h[0] & (RESET | ENABLE) and not self.h[0x8c]
         assert b.inits == b.first_inits + failed
         expected = []
-        for part in range(1, len(b.transfers) + 1):
+        # second-copy: a lost card never sees the read of the other copy.
+        for part in range(1, len(b.transfers) + 1 - (b.lost and b.second)):
             engine = part in self.bulk and (not failed or part <= n)
             if not (part == n and self.mode in SETUP):
                 expected.append((part, engine))
@@ -333,7 +334,8 @@ def faults(Boot, pkg, sd, tables, landed):
         if fail:
             assert 5000 <= elapsed <= 5001 and boot.now - boot.dma.pio_start < DELAYED_PIO[mode]
         else:
-            assert 4200 <= elapsed < 5000
+            slow = len(boot.transfers) - parts[0] + 1
+            assert 1400 * slow <= elapsed < 5000
     print(f"PASS {len(cases) + len(tables) - 1} IDMA replays. Descriptor bounds, completion order, "
           "errors, timeouts, reset escalation, card identity and a single bounded CPU recovery."
           + (f" A piece that never reached RAM is noticed in all {sum(n for _, n, *_ in tables)} places." if landed else ""))

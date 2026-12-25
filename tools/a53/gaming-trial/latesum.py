@@ -38,6 +38,7 @@ for name in sys.argv[1:]:
         o = read(d); R.setdefault(d['game'], collections.OrderedDict()).setdefault(d['mode'], []).append(o); s = o['sound']
         print(f"{d['game'][:22]:22} {d['mode']:9} press {tail(o['press'])} | change {tail(o['change'])} | late {o['late']} of {o['flips']} shown for {' '.join(f'{k}x{v}' for k, v in sorted(o['hold'].items()))} refreshes p99 {o['p99']:.1f} burst {o['burst']} | gaps {s.get('gaps')} dry {s.get('card_xrun_ms')} | {o['pace'] or '-'} idle {d['idle']:.0%} {d['mC']/1000:.0f}C"
               + ('' if o['ok'] else ' TRACE CUT') + (f" unread {o['unread']}" if o['unread'] else '') + (f" not still {o['unstill']}, rows {o['rows']}" if o['unstill'] else '')); bad += not o['ok']
+        if any(m in ('closed', 'small', 'medium', 'large') for m in R[d['game']]): print(f"{'':32} ms a second: " + ', '.join(f'{n} {v}' for n, v in sorted(d.get('ran', {}).items(), key=lambda x: -x[1]) if v >= 5 or n == 'bird-stats'))
         print(f"{'':32} ready after, median and p99: at the presses {o['ready'][0][0]:.1f} {o['ready'][0][1]:.1f}, in play {o['ready'][1][0]:.1f} {o['ready'][1][1]:.1f}" + ''.join('\n'+' '*34+x for x in o['why'][:6]))
 print()
 all_ = lambda a, k: [x for o in a for x in o[k]]; most = lambda a, k: max(o[k] for o in a); dry = lambda a: sum(o['sound'].get('card_xrun_ms') or 0 for o in a); gaps = lambda a: sum(o['sound'].get('gaps') or 0 for o in a)
@@ -47,10 +48,15 @@ for game, arms in R.items():
     for arm, a in arms.items():
         if arm == 'off': continue
         why = []; k = 'change' if arm in ('hidden', 'both') or min(len(all_(base, 'change')), len(all_(a, 'change'))) >= 10 else 'press'; x, y = all_(base, k), all_(a, k); gain = S.median(x)-S.median(y) if x and y else None
+        beside = arm in ('closed', 'small', 'medium', 'large')   # these may cost nothing. Two medians of 40 answers differ by a millisecond or two by themselves
         if arm == 'sound': pass   # heard sooner, not seen sooner
+        elif beside:
+            work = [S.mean(o['ready'][1][0] for o in v) for v in (base, a)]; print(f"{game} {arm}: {work[1]-work[0]:+.2f} ms from a flip to the next picture")
+            if gain is None or gain < -2.5: why.append('answers later')
+            if work[1]-work[0] > .2: why.append('more work for each picture')
         elif gain is None: why.append('no answer seen')
         elif gain < (8 if k == 'change' else 3): why.append('gains too little')
-        if arm != 'sound' and x and y and sorted(y)[int(len(y)*.9)] > sorted(x)[int(len(x)*.9)]: why.append('slowest tenth is slower')
+        if arm != 'sound' and x and y and sorted(y)[int(len(y)*.9)] > sorted(x)[int(len(x)*.9)] + 2.5*beside: why.append('slowest tenth is slower')
         if most(a, 'p99') > max(17.0, most(base, 'p99')): why.append('p99 over a refresh')
         if sum(o['late'] for o in a) > sum(o['late'] for o in base)+1: why.append('more late pictures')
         if most(a, 'burst') > most(base, 'burst')+1: why.append('worse in the burst')
