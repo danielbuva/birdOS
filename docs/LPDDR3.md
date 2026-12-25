@@ -70,9 +70,10 @@ RG34XX-SP boot0 except for two trained delays, see
 
 ## Trained once
 
+**Not used: on 2026-12-25 dani decided against it.** Every unit keeps the full search at every start. The patch stays here, off.
+
 **Written on 2026-12-24, in no loader, on no unit** (`spl:dram-known`,
-[dram-known.patch](../kernel/uboot-fast/jump/patches/dram-known.patch)). dani approved writing it. A trial on A
-needs its own OK, after our own loader stage is settled there.
+[dram-known.patch](../kernel/uboot-fast/jump/patches/dram-known.patch)). dani approved writing it.
 
 U-Boot sets the RAM up four times at every start: for ranks and width, for the columns, for the rows, then for good.
 That is 16 to 17 of the 22 ms on A (estimate). The patch does it once, with the layout A, B and C all have (10
@@ -104,7 +105,7 @@ last pass, and the supply has had about 16 ms less to settle. Only a unit can sh
 without it, LPDDR4 and LPDDR3, eight other chips, a refused training, missing memory, a stuck bit and an unfinished
 start. It also passes on top of the current first-stage items. 40,704 of 40,960 bytes are then used.
 
-**Trial on A, when dani allows it:** `dram-training.py` after 20 restarts and 5 switch-ons against the same with today's
+**A trial on A would have been:** `dram-training.py` after 20 restarts and 5 switch-ons against the same with today's
 loader, first on the read timing (`gate`), then the RAM row of the stage marks, then the memory copy check for an hour. If the read
 timing differs, setting the RAM up twice still saves half.
 
