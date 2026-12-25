@@ -1,0 +1,193 @@
+card-request on A, build 20 (i1bb4ab6), at its menu, 2026-12-25. Reads only.
+
+===== run 1
+MHz: 1008000 ondemand
+without watching
+1 reader    4 KB in a row  : each 444, 9.2 MB/s, watched 0 of 200; read 434 (404-463)
+1 reader    4 KB scattered : each 601, 6.8 MB/s, watched 0 of 200; read 595 (578-617)
+1 reader   16 KB in a row  : each 976, 16.8 MB/s, watched 0 of 200; read 978 (948-987)
+1 reader   16 KB scattered : each 1128, 14.5 MB/s, watched 0 of 200; read 1132 (1102-1140)
+1 reader   64 KB in a row  : each 3128, 21.0 MB/s, watched 0 of 200; read 3127 (3097-3137)
+1 reader   64 KB scattered : each 3276, 20.0 MB/s, watched 0 of 200; read 3278 (3249-3289)
+1 reader  128 KB in a row  : each 5901, 22.2 MB/s, watched 0 of 200; read 5892 (5864-5909)
+1 reader  128 KB scattered : each 6044, 21.7 MB/s, watched 0 of 200; read 6045 (6015-6055)
+2 readers   4 KB in a row  : each 397, 10.3 MB/s, watched 0 of 200; read 794 (736-823)
+2 readers   4 KB scattered : each 553, 7.4 MB/s, watched 0 of 200; read 1099 (1064-1131)
+2 readers  16 KB in a row  : each 916, 17.9 MB/s, watched 0 of 200; read 1822 (1805-1865)
+2 readers  16 KB scattered : each 1072, 15.3 MB/s, watched 0 of 200; read 2141 (2111-2172)
+2 readers  64 KB in a row  : each 3050, 21.5 MB/s, watched 0 of 200; read 6090 (6061-6124)
+2 readers  64 KB scattered : each 3198, 20.5 MB/s, watched 0 of 200; read 6397 (6363-6427)
+2 readers 128 KB in a row  : each 5799, 22.6 MB/s, watched 0 of 200; read 11572 (11542-11697)
+2 readers 128 KB scattered : each 5939, 22.1 MB/s, watched 0 of 200; read 11877 (11842-11909)
+watched
+1 reader    4 KB in a row  : each 406, 10.1 MB/s, watched 197 of 200; read 409 (379-413) ask 12 (11-14) answer 3 (3-3) first 207 (177-210) data 170 (170-171) irq 3 (3-3) back 14 (14-16)
+1 reader    4 KB scattered : each 551, 7.4 MB/s, watched 200 of 200; read 559 (530-564) ask 12 (12-13) answer 3 (3-3) first 357 (327-360) data 170 (170-171) irq 3 (3-3) back 14 (14-16)
+1 reader   16 KB in a row  : each 914, 17.9 MB/s, watched 199 of 200; read 919 (889-923) ask 14 (14-15) answer 3 (3-3) first 205 (175-207) data 678 (678-678) irq 4 (4-4) back 15 (15-17)
+1 reader   16 KB scattered : each 1065, 15.4 MB/s, watched 197 of 200; read 1072 (1042-1076) ask 14 (14-15) answer 3 (3-3) first 357 (327-360) data 678 (678-679) irq 4 (4-4) back 15 (15-17)
+1 reader   64 KB in a row  : each 3035, 21.6 MB/s, watched 199 of 200; read 3036 (3007-3038) ask 24 (23-24) answer 3 (3-3) first 207 (178-209) data 2776 (2776-2777) irq 7 (7-7) back 20 (18-20)
+1 reader   64 KB scattered : each 3194, 20.5 MB/s, watched 198 of 200; read 3187 (3157-3192) ask 24 (24-24) answer 3 (3-3) first 358 (328-362) data 2776 (2776-2777) irq 7 (7-7) back 20 (19-20)
+1 reader  128 KB in a row  : each 5766, 22.7 MB/s, watched 200 of 200; read 5762 (5732-5766) ask 35 (35-35) answer 3 (3-3) first 205 (175-208) data 5485 (5484-5485) irq 12 (12-12) back 23 (23-24)
+1 reader  128 KB scattered : each 5907, 22.2 MB/s, watched 200 of 200; read 5914 (5884-5917) ask 35 (35-35) answer 3 (3-3) first 357 (326-360) data 5485 (5484-5485) irq 12 (12-12) back 23 (23-24)
+2 readers   4 KB in a row  : each 385, 10.6 MB/s, watched 198 of 200; read 779 (724-787) ask 381 (352-385) answer 3 (3-3) first 206 (177-210) data 170 (170-171) irq 3 (2-3) back 18 (18-21) gap 12 (11-13)
+2 readers   4 KB scattered : each 535, 7.7 MB/s, watched 199 of 200; read 1060 (1031-1091) ask 532 (503-537) answer 3 (3-3) first 358 (328-361) data 170 (170-171) irq 3 (2-3) back 18 (18-22) gap 12 (11-13)
+2 readers  16 KB in a row  : each 896, 18.3 MB/s, watched 199 of 200; read 1777 (1772-1808) ask 890 (861-896) answer 3 (3-3) first 205 (177-210) data 678 (678-678) irq 3 (3-4) back 21 (20-24) gap 14 (13-16)
+2 readers  16 KB scattered : each 1047, 15.7 MB/s, watched 199 of 200; read 2086 (2075-2112) ask 1042 (1012-1047) answer 3 (3-3) first 358 (328-361) data 678 (678-678) irq 3 (3-4) back 21 (20-24) gap 14 (14-16)
+2 readers  64 KB in a row  : each 3034, 21.6 MB/s, watched 199 of 200; read 6044 (6040-6073) ask 3020 (2992-3023) answer 3 (3-3) first 232 (204-235) data 2776 (2776-2776) irq 7 (7-7) back 31 (28-31) gap 24 (22-24)
+2 readers  64 KB scattered : each 3180, 20.6 MB/s, watched 199 of 200; read 6351 (6337-6381) ask 3173 (3143-3177) answer 3 (3-3) first 385 (355-388) data 2776 (2776-2776) irq 7 (7-7) back 30 (29-32) gap 23 (23-24)
+2 readers 128 KB in a row  : each 5749, 22.8 MB/s, watched 199 of 200; read 11461 (11457-11637) ask 5725 (5698-5729) answer 3 (3-3) first 222 (194-224) data 5485 (5484-5485) irq 12 (12-12) back 40 (39-41) gap 34 (34-35)
+2 readers 128 KB scattered : each 5890, 22.3 MB/s, watched 199 of 200; read 11784 (11751-11798) ask 5878 (5848-5883) answer 3 (3-3) first 374 (345-379) data 5485 (5484-5485) irq 12 (12-12) back 40 (39-41) gap 34 (34-35)
+rc=0
+
+===== run 2 (10 s later)
+MHz: 1104000 ondemand
+without watching
+1 reader    4 KB in a row  : each 443, 9.2 MB/s, watched 0 of 200; read 436 (404-463)
+1 reader    4 KB scattered : each 598, 6.8 MB/s, watched 0 of 200; read 597 (577-616)
+1 reader   16 KB in a row  : each 976, 16.8 MB/s, watched 0 of 200; read 979 (948-990)
+1 reader   16 KB scattered : each 1128, 14.5 MB/s, watched 0 of 200; read 1132 (1101-1140)
+1 reader   64 KB in a row  : each 3127, 21.0 MB/s, watched 0 of 200; read 3126 (3096-3134)
+1 reader   64 KB scattered : each 3275, 20.0 MB/s, watched 0 of 200; read 3279 (3249-3286)
+1 reader  128 KB in a row  : each 5901, 22.2 MB/s, watched 0 of 200; read 5891 (5863-5912)
+1 reader  128 KB scattered : each 6043, 21.7 MB/s, watched 0 of 200; read 6044 (6014-6054)
+2 readers   4 KB in a row  : each 398, 10.3 MB/s, watched 0 of 200; read 793 (736-820)
+2 readers   4 KB scattered : each 553, 7.4 MB/s, watched 0 of 200; read 1097 (1064-1131)
+2 readers  16 KB in a row  : each 920, 17.8 MB/s, watched 0 of 200; read 1823 (1808-1854)
+2 readers  16 KB scattered : each 1072, 15.3 MB/s, watched 0 of 200; read 2142 (2108-2170)
+2 readers  64 KB in a row  : each 3050, 21.5 MB/s, watched 0 of 200; read 6087 (6059-6123)
+2 readers  64 KB scattered : each 3197, 20.5 MB/s, watched 0 of 200; read 6395 (6365-6424)
+2 readers 128 KB in a row  : each 5798, 22.6 MB/s, watched 0 of 200; read 11571 (11541-11700)
+2 readers 128 KB scattered : each 5937, 22.1 MB/s, watched 0 of 200; read 11873 (11841-11905)
+watched
+1 reader    4 KB in a row  : each 407, 10.1 MB/s, watched 197 of 200; read 409 (379-418) ask 12 (12-16) answer 3 (3-3) first 207 (177-210) data 170 (170-171) irq 3 (3-3) back 14 (14-20)
+1 reader    4 KB scattered : each 551, 7.4 MB/s, watched 200 of 200; read 559 (528-563) ask 12 (12-12) answer 3 (3-3) first 357 (327-360) data 170 (170-171) irq 3 (3-3) back 14 (14-16)
+1 reader   16 KB in a row  : each 914, 17.9 MB/s, watched 200 of 200; read 919 (889-922) ask 14 (14-15) answer 3 (3-3) first 205 (175-207) data 678 (678-678) irq 4 (4-4) back 15 (15-17)
+1 reader   16 KB scattered : each 1065, 15.4 MB/s, watched 199 of 200; read 1072 (1042-1075) ask 15 (14-15) answer 3 (3-3) first 357 (327-360) data 678 (678-678) irq 4 (4-4) back 15 (15-17)
+1 reader   64 KB in a row  : each 3034, 21.6 MB/s, watched 199 of 200; read 3036 (3007-3038) ask 24 (23-24) answer 3 (3-3) first 207 (178-208) data 2776 (2776-2777) irq 7 (7-7) back 20 (18-20)
+1 reader   64 KB scattered : each 3201, 20.5 MB/s, watched 199 of 200; read 3187 (3158-3192) ask 24 (24-24) answer 3 (3-3) first 358 (328-362) data 2776 (2776-2776) irq 7 (7-8) back 20 (19-21)
+1 reader  128 KB in a row  : each 5766, 22.7 MB/s, watched 200 of 200; read 5762 (5732-5767) ask 35 (35-35) answer 3 (3-3) first 205 (175-208) data 5485 (5484-5485) irq 12 (12-12) back 23 (23-24)
+1 reader  128 KB scattered : each 5922, 22.1 MB/s, watched 200 of 200; read 5914 (5884-5918) ask 35 (35-35) answer 3 (3-3) first 357 (327-360) data 5485 (5484-5485) irq 12 (12-12) back 23 (23-24)
+2 readers   4 KB in a row  : each 385, 10.6 MB/s, watched 198 of 200; read 780 (725-787) ask 381 (352-385) answer 3 (3-3) first 206 (177-210) data 170 (170-171) irq 3 (2-3) back 18 (18-21) gap 12 (11-13)
+2 readers   4 KB scattered : each 536, 7.6 MB/s, watched 200 of 200; read 1059 (1026-1092) ask 532 (502-537) answer 3 (3-3) first 358 (328-361) data 170 (170-171) irq 3 (2-3) back 18 (18-22) gap 12 (11-14)
+2 readers  16 KB in a row  : each 897, 18.3 MB/s, watched 199 of 200; read 1777 (1772-1808) ask 890 (860-896) answer 3 (3-3) first 206 (177-210) data 678 (678-678) irq 3 (3-4) back 21 (20-24) gap 14 (13-16)
+2 readers  16 KB scattered : each 1047, 15.6 MB/s, watched 199 of 200; read 2083 (2074-2111) ask 1042 (1012-1047) answer 3 (3-3) first 358 (328-361) data 678 (678-678) irq 3 (3-4) back 21 (20-24) gap 14 (14-16)
+2 readers  64 KB in a row  : each 3034, 21.6 MB/s, watched 200 of 200; read 6044 (6040-6074) ask 3020 (2992-3024) answer 3 (3-3) first 232 (205-235) data 2776 (2776-2776) irq 7 (7-7) back 30 (28-31) gap 23 (22-24)
+2 readers  64 KB scattered : each 3180, 20.6 MB/s, watched 198 of 200; read 6352 (6338-6380) ask 3173 (3143-3177) answer 3 (3-3) first 385 (355-389) data 2776 (2776-2776) irq 7 (7-7) back 31 (30-31) gap 24 (23-24)
+2 readers 128 KB in a row  : each 5749, 22.8 MB/s, watched 199 of 200; read 11461 (11458-11638) ask 5725 (5698-5728) answer 3 (3-3) first 222 (194-224) data 5485 (5484-5485) irq 12 (12-12) back 40 (39-41) gap 34 (34-35)
+2 readers 128 KB scattered : each 5890, 22.3 MB/s, watched 199 of 200; read 11786 (11751-11798) ask 5878 (5849-5883) answer 3 (3-3) first 374 (345-379) data 5485 (5484-5485) irq 12 (12-12) back 40 (39-41) gap 34 (34-35)
+rc=0
+power/control before and after: auto
+
+===== second part (USB gadget MAC lines left out)
+## nvmem
+-r--r--r-- 1 root root 256 Dec 25 13:28 /sys/bus/nvmem/devices/sunxi-sid0/nvmem
+
+/sys/bus/nvmem/devices/:
+total 0
+lrwxrwxrwx 1 root root 0 Dec 25 13:28 sunxi-sid0 -> ../../../devices/platform/soc/3006000.efuse/sunxi-sid0
+/sys/bus/nvmem/devices/sunxi-sid0/nvmem 256 bytes
+## dmesg
+[    0.000000] Linux version 7.0.11 (bird@rg34xxsp) (aarch64-birdos-linux-gnu-gcc.br_real (Buildroot 2025.02.20) 14.4.0, GNU ld (GNU Binutils) 2.43.1) #1 SMP PREEMPT 2026-07-01 04:53:00 UTC
+[    0.000000] Kernel command line: boot=LABEL=BIRD disk=FILE=BIRD-STORAGE bird_release=v0.1.0-alpha.1-i1bb4ab6 quiet fbcon=map:1 vt.global_cursor_default=0 panic=5 pty.legacy_count=0 8250.nr_uarts=2 video=HDMI-A-1:720x480@60
+[    0.000000] Unknown kernel command line parameters "boot=LABEL=BIRD disk=FILE=BIRD-STORAGE bird_release=v0.1.0-alpha.1-i1bb4ab6", will be passed to user space.
+[    0.030548] sun6i-rtc 7000000.rtc: registered as rtc0
+[    0.030566] sun6i-rtc 7000000.rtc: setting system clock to 2026-12-25T13:19:47 UTC (1798204787)
+[    0.086886]     boot=LABEL=BIRD
+[    0.086890]     disk=FILE=BIRD-STORAGE
+[    0.086894]     bird_release=v0.1.0-alpha.1-i1bb4ab6
+[    0.098971] bird-init step=load_modules
+[    0.099101] bird-init step=recovery_mode
+[    0.101492] bird-init step=check_disks
+[    0.146552] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.147211] bird-init step=mount_flash
+[    0.150398] bird-init step=card_mode
+[    0.150572] bird-init step=release_loader
+[    0.160416] bird-init release=mount_setup
+[    0.161488] bird-init release=inventory
+[    0.213379] bird-init release=wait_images
+[    0.235644] bird-init release=bind
+[    0.245734] bird-init step=release_loader_done
+[    0.245834] bird-init step=mount_sysroot
+[    0.250904] bird-init step=mount_storage
+[    0.251118] bird-init step=storage_image
+[    0.279827] bird-init step=storage_namespace
+[    0.307799] bird-init step=storage_done
+[    0.308289] bird-init step=load_splash
+[    0.308475] bird-init step=check_update
+[    0.313549] bird-init step=prepare_sysroot
+[    0.343999] bird-init step=done
+[    0.344065] bird-handoff mark=before-handoff
+[    0.344866] bird-handoff mark=before-moves
+[    0.347450] bird-handoff mark=overlays-enter
+[    0.347687] bird-handoff mark=overlays-direct
+[    0.347694] bird-handoff mark=overlays-exit
+[    0.348909] bird-handoff mark=switch-root
+[    0.368854] bird-fixed-controls: start
+[    0.368961] bird-fixed-controls: gamepad-ready
+[    0.368986] bird-fixed-controls: volume-ready
+[    0.369010] bird-fixed-controls: power-ready
+[    0.369042] bird-fixed-controls: lid-ready
+[    1.126298] configfs-gadget.birdlink gadget.0 gadget: renamed from usb0
+## rtc nvmem 0-64
+/sys/bus/nvmem/devices/*rtc*
+hexdump: /sys/bus/nvmem/devices/*rtc*/nvmem: No such file or directory
+hexdump: all input file arguments failed
+## cmdline
+boot=LABEL=BIRD disk=FILE=BIRD-STORAGE bird_release=v0.1.0-alpha.1-i1bb4ab6 quiet fbcon=map:1 vt.global_cursor_default=0 panic=5 pty.legacy_count=0 8250.nr_uarts=2 video=HDMI-A-1:720x480@60
+## launcher
+8
+0.008 bird-init pid 1
+0.008 userconfig skipped: /storage/.configured exists
+0.009 bird-mounts start pid 130
+0.009 bird-warm start pid 131
+0.009 bird-dev start pid 132
+0.009 seatd start pid 133
+0.010 rocknix-automount start pid 134
+0.010 boot-mark main-entry uptime_us=351551
+0.010 boot-mark early-mounts-done uptime_us=352776
+0.010 boot-mark directories-done uptime_us=358698
+0.010 boot-mark links-done uptime_us=358757
+0.010 boot-mark controls-done uptime_us=359128
+0.010 boot-mark seed-dispatched uptime_us=359470
+0.010 boot-mark machine-id-done uptime_us=360238
+0.010 boot-mark control-setup-done uptime_us=360369
+0.010 boot-mark initial-schedule-done uptime_us=361816
+0.013 bird-dev exit code 0 after 3 ms
+0.013 bird-dev-watch start pid 135
+0.013 input start pid 136
+0.014 bird-warm exit code 0 after 4 ms
+0.020 rocknix-automount exit code 0 after 10 ms
+0.020 bird-screen-off-charge skipped: no /storage/.config/bird-screen-off-charge/activate.sh
+0.020 powerstate start pid 138
+0.020 essway start pid 139
+0.021 rocknix-autostart start pid 140
+0.021 bird-first-game skipped: no /storage/bird-data/Bird/dev/first-game
+0.051 bird-mounts exit code 0 after 42 ms
+0.051 pipewire start pid 144
+0.158 bird-usb-link start pid 151
+0.159 rocknix-autostart exit code 0 after 138 ms
+0.159 bird-readahead start pid 153
+0.159 bird-usb-hosts start pid 154
+0.160 bird-hwdb start pid 155
+0.169 bird-hwdb exit code 0 after 9 ms
+0.251 systemd-udevd start pid 184
+0.398 bird-usb-hosts exit code 0 after 238 ms
+0.842 bird-usb-dhcp start pid 203
+0.845 bird-usb-sshd start pid 205
+0.848 bird-usb-link exit code 0 after 690 ms
+1.181 bird-readahead exit code 0 after 1022 ms
+1.182 bird-last-game start pid 206
+1.182 bird-coldplug start pid 207
+1.490 bird-last-game exit code 0 after 307 ms
+1.490 bird-chime skipped: no /storage/bird-data/Bird/state/menu-sound
+1.620 bird-coldplug exit code 0 after 438 ms
+1.621 bird-picture start pid 241
+1.621 bird-second-card start pid 242
+1.621 bird-crashlog start pid 243
+1.622 bird-bluetooth start pid 244
+1.624 bird-second-card exit code 0 after 3 ms
+1.639 bird-bluetooth exit code 0 after 17 ms
+1.722 bird-crashlog exit code 0 after 101 ms
+1.735 bird-picture exit code 0 after 114 ms
+31.644 systemd-udevd stop
+31.646 systemd-udevd exit code 0 after 31395 ms
+## bird-bench boot sample, ms: launcher_start 89, input_ready 89, usable 91, storage_ready 308, application_ready 370
