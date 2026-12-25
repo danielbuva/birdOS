@@ -14,22 +14,37 @@ remain live even with the [SD-only slot candidate](../kernel/rocknix/trim/README
 
 ## The page as one visit
 
-One HTML file holds every screen, and the address after `#` says which one shows: start, builds, looks, games and
-books, apps, fine-tune, your build, the card, switching over, what it does, systems, news and help. `site/app.js` draws
-them from `catalog.json` and `apps.json`. `site/menu.js` draws the menu by the launcher's rules.
+One HTML file. A long page to scroll (`#flow`): the handheld and its looks, what it plays, a little more (apps, home screen,
+language), the build, bring your games, restart it, what's next. Short texts are one tap away (`#read`): what it does,
+systems, moving, licenses, roadmap, help and its questions. The address after `#` says which place. All of it comes from
+`catalog.json`, `apps.json` and `menu-data.json`.
 
-    python3 -B site/publish.py OUT          # the whole site as plain files in OUT
-    python3 -m http.server -d OUT           # look at it
+| File in `site/` | What it does |
+| --- | --- |
+| `app.js` | The page: draws every part, makes the card, knows the addresses |
+| `build.js` | What a person chose, as a text and a link |
+| `screen.js` | The handheld's screen: the menu, a look that runs, or its clip |
+| `menu.js` | Draws the original menu by the launcher's rules |
+| `live.js` | Which looks run here, their licenses and source |
+| `launcher.woff` | The handheld's letters as a font, made by `make-font.py` |
+
+    python3 -B tools/look-web/build.py LOOKS        # the looks that run on the page: clang, wasm-ld, Pillow, a minute
+    python3 -B site/publish.py OUT --looks LOOKS    # the whole site as plain files in OUT
+    python3 -m http.server -d OUT                   # look at it
+
+Without `--looks`, or for a look that isn't in it, the page plays its clip. The page links the checked out commit as the
+source of the running looks, so what goes online has to be committed and pushed.
 
 Nothing in `site/` is served as it lies there: [pages.yml](../.github/workflows/pages.yml) checks the catalog, fetches a
-release's files if there is one, runs `publish.py` and puts only its folder online. A new page file goes into its `PAGE` list.
+release's files if there is one, builds the looks, runs `publish.py` and puts only its folder online. A new page file goes
+into its `PAGE` list. It also runs when `launcher/`, `apps/` or `tools/look*` change on `main`, since a look's screen may
+have changed with them. A look that can't be built stops it, and the page that is online stays.
 What the page says that isn't true yet is in [CLAIMS](../site/CLAIMS.md). Read it before the download goes up.
 
 - **Choices** live in one short text, `#p=standard&add=...`, in the browser and in every shared link.
-- **A look tried on** is kept at once, also before there is a build. Whatever starts the build, the look is on it.
-  Whatever takes the place of a look or a build says so and has an Undo.
+- **Every choice works at once** and moves nothing. No message lies over the page, and there is no Undo.
 - **Somebody's link** shows their build and leaves one's own alone until Make it mine or the first change.
-- **Old addresses** still work: `OLD` and `WITHIN` in `app.js`.
+- **Old addresses** still work: `OLD` in `app.js`.
 - **Addresses other tools read** keep their place and form: `catalog.json` and `card/` (the [converter](../docs/CONVERTER.md)),
   `update/newest` and `update/languages` (the handheld).
 
@@ -45,13 +60,14 @@ stays complete, so switching something on is one line there.
 | --- | --- |
 | `download` | `null` until dani says go: the page says it is coming soon and offers no files. Then `release`, the build name, and `sha256` of that release's `card.json` |
 | `choices` | The parts a card can leave out, one per packed row of [alpha-parts.py](../tools/system/alpha-parts.py), with the older options each covers |
-| `parts` | `menu`, the [tiles and rows](#home-tiles-and-menu-rows), is on. `background` publishes the files of the [menu background](#menu-background-theme-schema-1). The page has no screen for it, nor for `zip`, `add` and `source`, which are off, and it doesn't read `apps`: it shows every app and look |
+| `parts` | `menu`, the [tiles and languages](#home-tiles-and-menu-rows), is on. `background` publishes the files of the [menu background](#menu-background-theme-schema-1). The page has no place for it, nor for `zip`, `add` and `source`, which are off, and it doesn't read `apps`: it shows every app and look |
 | `hidden` | Option and the reason. It leaves the list, the presets and old links |
-| `looks` | For each other menu look (a package with `menu`): `picture` and `clip` (360x240, a few seconds, no sound; `clip` may be empty) in `site/looks/`, `about` in the words of someone using it, `like` (what it reminds of, or empty), `moves` (does it move with no button pressed, `null` until known) `kind` (its group on the page: lists, tiles, cards, tech, places or friends), `tags` (the page's filters: dark, light, calm, colourful, big for large words or pictures, old for one like an old console or computer), `words` (more words search should find it by), `off` (true takes the look out of the gallery, for art that may change; move its files from `site/looks/` to `configurator/held/`, which is not published; to put it back, move them again and drop `off`), `easy` (true for a look made for poor eyes), `ages` (such as `"5 to 7"`) and `measured`, which is `null` until A has timed it, then `menu`, `ready`, `battery` and `memory` as the words to show against our menu. One entry adds a look to the gallery; `python3 configurator/build-catalog.py` after |
+| `looks` | For each other menu look (a package with `menu`): `picture` and `clip` (360x240, a few seconds, no sound; `clip` may be empty) in `site/looks/`, `about` in the words of someone using it, `like` (what it reminds of, or empty), `moves` (does it move with no button pressed, `null` until known) `kind` (its group on the page: lists, tiles, cards, tech, places or friends), `tags` (the page's filters: dark, light, calm, colourful, big for large words or pictures, old for one like an old console or computer), `words` (more words search should find it by), `off` (true takes the look out of the gallery, for art that may change; move its files from `site/looks/` to `configurator/held/`, which is not published; to put it back, move them again and drop `off`), `easy` (true for a look made for poor eyes), `ages` (such as `"5 to 7"`) and `measured`, which is `null` until A has timed it, then `menu`, `ready`, `battery` and `memory` as words (the page doesn't show them now). One entry adds a look to the gallery; `python3 configurator/build-catalog.py` after |
 | `tried` | Options tried on a console with birdOS's own build. The page names the rest as waiting for their first player |
 | `later` | Rows (`apps`, `themes`, `tongues`, `menu-layout`) the handheld can really change after the card is written. The page doesn't use it now |
 
-The page offers only what a card can really leave out. Every
+The page offers only what a card can really leave out. Small emulators that stay on every card can be switched off, in a
+closed list under Custom (`switches` in the catalog). Every
 other working system is in every build and listed under Systems. Presets that come out the same show
 once. Old links still work: a system inside a part selects that part.
 
@@ -63,8 +79,8 @@ release named after the build, and set `download`. The workflow copies them to t
 site and `check-card.py` refuses a missing, changed or oversized file.
 
 "Put it on a card" gives the four steps of
-[INSTALL.md](../docs/INSTALL.md), and on a phone the build says that making the card needs a
-computer. Change both together. Making the card shows its progress, asks before the page is
+[INSTALL.md](../docs/INSTALL.md). Change both together. On a phone the first button sends the build to
+the computer. Making the card shows its progress, asks before the page is
 closed, and tries a part again after a dropped connection or a server error.
 
 Apps come from `apps/*/app.tsv` ([APPS](../docs/APPS.md)), and from the card's own list once there is one. A
@@ -80,9 +96,9 @@ page never reads GitHub's latest release, so publishing one announces nothing.
 ## Home tiles and menu rows
 
 `build-catalog.py` copies the roots and rows of [menu.tsv](../launcher/menu.tsv) into the
-catalog, so a new row appears here by itself. The page sets the nine tiles and leaves out
-rows, which end up in `Bird/state/home-tiles` and `Bird/choices.txt` of the card image
-([what they mean](../docs/MENU.md#tiles)). The link carries them too (`tiles`, `hide`).
+catalog, so a new row appears here by itself. The page sets the nine tiles. It has no list to leave out
+rows, but a link with `hide` still does, and "What's in it" can bring them back. Both end up in `Bird/state/home-tiles` and `Bird/choices.txt` of the card image
+([what they mean](../docs/MENU.md#tiles)). The link carries them (`tiles`, `hide`).
 
 - Manage and Quit keep a tile. Updates and Shutdown, and the pages above them, can't be hidden.
 - A row of a part in `hidden`, such as Wi-Fi, isn't listed.
@@ -115,7 +131,7 @@ must leave user data intact. Label unverified support accurately.
 | `../site/plans.js` | What of the catalog is offered, and the rules for old card settings and source recipes |
 | `selection-vectors.json` | Shared `plans.js` and source-checker acceptance cases |
 | `test_configurator.py` | Catalog, route parity, parser, published files and pack build checks |
-| `test_chooser.py` | The published site in an offline Chromium: every screen, old links, looks, and the bytes of a card made from choices |
+| `test_chooser.py` | The published site in an offline Chromium: every place, old links, a look that runs, and the bytes of a card made from choices |
 | `test_selection.py` | Source plans through the real checker, pack builder and assembly |
 
 Regenerate after changing options, the dispatcher or the language recipe:
@@ -126,7 +142,8 @@ Regenerate after changing options, the dispatcher or the language recipe:
     python3 configurator/test_selection.py
 
 `test_chooser.py` uses Python Playwright with Chromium. It intercepts all requests,
-serves the published files and a made-up release, and needs no server. The SquashFS
+serves the published files and a made-up release, and needs no server. It builds one running look and skips
+that part without clang and `wasm-ld`. The SquashFS
 round trip needs `mksquashfs` and `unsquashfs`. Missing browser coverage is a skip, not a pass.
 
 ## Source plans

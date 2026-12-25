@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""Use the published site in an offline browser: site/publish.py writes it, and only its files are served."""
+"""Use the published site in an offline browser: site/publish.py writes it, and only its files are served.
+
+One look, LIVE, runs on the page here as all do online (tools/look-web, needs clang and wasm-ld). The others are clips."""
 import gzip
 import hashlib
 import importlib.util
@@ -26,6 +28,7 @@ except ImportError:
 ROOT = Path(__file__).resolve().parent.parent
 BASE = "http://localhost/"
 USUAL = "play listen read watch create tools recent manage quit"
+LIVE, CLIP = "weaver", "courser"
 
 
 def every_emulator_a_part(catalog):
@@ -41,13 +44,25 @@ def every_emulator_a_part(catalog):
     return catalog
 
 
+def can_run_looks():
+    if not shutil.which("clang") or not shutil.which("wasm-ld"):
+        return False
+    return "wasm32" in subprocess.run(["clang", "--print-targets"], capture_output=True, text=True).stdout
+
+
 class Chooser(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         folder = tempfile.TemporaryDirectory()
         cls.addClassCleanup(folder.cleanup)
         cls.site = Path(folder.name) / "site"
-        subprocess.run([sys.executable, "-B", ROOT / "site/publish.py", cls.site], check=True)
+        cls.runs, looks = can_run_looks(), Path(folder.name) / "looks"
+        if cls.runs:
+            subprocess.run([sys.executable, "-B", ROOT / "tools/look-web/build.py", looks, LIVE], check=True, stdout=subprocess.DEVNULL)
+        else:
+            print("skip - clang with wasm32 and wasm-ld are needed for a look that runs on the page")
+        subprocess.run([sys.executable, "-B", ROOT / "site/publish.py", cls.site, *(["--looks", looks] if cls.runs else [])],
+                       check=True, stderr=subprocess.DEVNULL)
         engine = sync_playwright().start()
         cls.addClassCleanup(engine.stop)
         name = os.environ.get("PLAYWRIGHT_BROWSER", "chromium")
@@ -73,7 +88,7 @@ class Chooser(unittest.TestCase):
 
     def visit(self, **context):
         """A browser that was never here before."""
-        options = dict(viewport={"width": 390, "height": 844}, service_workers="block") | context
+        options = dict(viewport={"width": 390, "height": 844}, service_workers="block", reduced_motion="reduce") | context
         self.context = self.browser.new_context(**options)
         self.addCleanup(self.context.close)
         self.page = self.context.new_page()
@@ -119,46 +134,60 @@ class Chooser(unittest.TestCase):
         self.assertFalse(self.page.evaluate("document.documentElement.scrollWidth > innerWidth"), self.page.url)
 
     def go(self, name):
-        self.page.evaluate("name => { location.hash = name }", name)
-        self.page.locator(f'.screen.on[data-screen="{name}"]').wait_for()
+        """As if a link to it was pressed. A changed address alone is the browser's Back."""
+        self.page.evaluate("""name => { const a = document.createElement("a"); a.href = "#" + name;
+            document.body.append(a); a.click(); a.remove() }""", name)
 
-    def on(self):
-        return self.page.locator(".screen.on").get_attribute("data-screen")
+    def texts(self):
+        return self.page.locator("[data-page]").evaluate_all("e => e.map(a => a.dataset.page)")
+
+    def reads(self, name):
+        """The short text with this name shows, or with "" the long page."""
+        self.page.wait_for_function("name => (document.querySelector('[data-page]:not([hidden])')?.dataset.page || '') === name", arg=name)
+        expect(self.page.locator("#flow" if not name else "#read")).to_be_visible()
+        expect(self.page.locator("#read" if not name else "#flow")).to_be_hidden()
+
+    def sees(self, name):
+        """The long page shows this place."""
+        self.reads("")
+        if name == "top":
+            self.page.wait_for_function("scrollY === 0")
+        else:
+            self.page.wait_for_function("""id => { const at = document.getElementById(id).getBoundingClientRect().top;
+                return scrollY > 0 && at > -5 && at < innerHeight - 40 }""", arg=name)
 
     def key(self, name):
         return self.page.locator(f'[data-k="{name}"]')
 
-    def part(self, name):
-        return self.key("part-" + name)
+    def on(self, name):
+        expect(self.key(name)).to_have_attribute("aria-pressed", "true")
 
     def unfold(self):
-        self.page.evaluate("document.querySelectorAll('.screen.on details').forEach(d => { d.open = true })")
+        self.page.evaluate("document.querySelectorAll('#flow details').forEach(d => { d.name = ''; d.open = true })")
+
+    def wear(self, name):
+        while not self.key("l-" + name).count():
+            self.page.locator("#look-more").click()
+        self.key("l-" + name).click()
+        self.on("l-" + name)
 
     def picked(self):
-        self.go("parts")
-        return [i for i in self.page.locator("#part-list input:checked").evaluate_all("e => e.map(i => i.dataset.k.slice(5))")
+        self.key("p-custom").click()
+        return [i for i in self.page.locator("#extras input:checked").evaluate_all("e => e.map(i => i.dataset.k.slice(2))")
                 if i not in self.switches()]
 
     def switches(self):
         """The emulators that are on every card and can only be switched off (LAYOUT in alpha-parts.py)."""
         return [c["id"] for c in self.offer["switches"]]
 
-    def pick(self, wanted):
-        self.go("parts")
-        self.unfold()
-        for box in self.page.locator("#part-list input").evaluate_all("e => e.map(i => i.dataset.k.slice(5))"):
-            if box not in self.switches():
-                self.part(box).set_checked(False)
-        for name in wanted:
-            self.part(name).set_checked(True)
+    def mine(self):
+        return self.page.evaluate("localStorage.getItem('birdos-choices')")
 
     def make(self):
         """Presses the button and returns the card file."""
-        self.go("card")
-        self.key("card-a").click()
-        expect(self.page.locator("#card-title")).to_have_text("It's ready")
+        self.key("make").click()
         with self.page.expect_download() as event:
-            self.key("card-save").click()
+            self.key("get").click()
         self.assertEqual(event.value.suggested_filename, f"birdOS-{self.offer['version']}.img.gz")
         return event.value.path().read_bytes()
 
@@ -166,64 +195,93 @@ class Chooser(unittest.TestCase):
 
     def test_nothing_downloads_before_the_release(self):
         self.assertIsNone(self.offer["download"], "dani decides when the download goes up")
-        raw = (self.site / "index.html").read_text()
-        self.assertIn("nothing downloads yet", raw)  # also without JavaScript
-        screens = self.page_names()
-        for width in (390, 1280):
-            self.visit(viewport={"width": width, "height": 900})
+        for context in (dict(), dict(viewport={"width": 1280, "height": 900}), dict(is_mobile=True, has_touch=True)):
+            if context.get("is_mobile") and self.browser.browser_type.name == "firefox":
+                continue
+            self.visit(**context)
             self.open("#p=full&to=me")
-            for name in screens:
-                with self.subTest(name, width=width):
-                    self.go(name)
+            for name in [""] + self.texts():
+                with self.subTest(name, **context):
+                    self.go(name or "top")
+                    self.reads(name)
                     self.unfold()
-                    heading = self.page.locator(".screen.on h1")
-                    expect(heading.first).to_be_visible()
-                    self.assertTrue(heading.first.inner_text().strip())
+                    if name:
+                        heading = self.page.locator("[data-page]:not([hidden]) h1")
+                        self.assertTrue(heading.inner_text().strip())
                     self.fits()
                     self.assertEqual(self.page.locator("[data-out]:visible, a[download]").count(), 0)
-                    self.assertEqual(self.page.get_by_role("button", name="Make my card").count(), 0)
+                    self.assertEqual(self.page.get_by_role("button", name="Make").count(), 0)
             self.go("build")
-            expect(self.page.locator("#bar-size")).to_have_text("You can't make the card yet")
-            self.go("card")
-            expect(self.page.locator("#card-title")).to_have_text("No card to make yet")
-            self.assertEqual(self.page.locator("#card-acts").locator("a, button").all_inner_texts(),
-                             ["Share my build", "Tell me on Discord when it's out"])
+            expect(self.page.locator("#build-fine")).to_contain_text("Not out yet.")
+            keys = self.page.locator("#build-acts button").evaluate_all("e => e.map(b => b.dataset.k)")
+            self.assertEqual(keys, ["share", "send" if context.get("is_mobile") else "save"])
         self.assertEqual(self.downloads, [])
         self.assertFalse([r for r in self.requests if r.startswith(("card/", "update/", "packs/"))])
+        # The picture of a build is no card. It is all that can be saved.
+        self.visit()
+        self.open("#p=standard&to=me")
+        with self.page.expect_download() as event:
+            self.key("save").click()
+        self.assertEqual(event.value.suggested_filename, "my-build.png")
 
-    def page_names(self):
+    def test_the_notice_stays_closed(self):
         self.open()
-        return self.page.locator("[data-screen]").evaluate_all("e => e.map(s => s.dataset.screen)")
+        expect(self.page.locator("#soon")).to_contain_text("Coming soon")
+        self.page.locator("#soon-close").click()
+        self.page.reload()
+        self.ready()
+        expect(self.page.locator("#soon")).to_be_hidden()
+
+    # ---------- Addresses ----------
 
     def test_every_link_on_the_page_leads_somewhere(self):
-        names = self.page_names()
-        self.open("#p=full")
-        links = set()
-        for name in names:
-            self.go(name)
+        self.open("#p=full&to=me")
+        texts, links = self.texts(), set()
+        for name in [""] + texts:
+            self.go(name or "top")
+            self.reads(name)
             links |= set(self.page.locator('a[href^="#"]').evaluate_all("e => e.map(a => a.getAttribute('href').slice(1))"))
         self.assertGreater(len(links), 20)
-        for link in sorted(links - {"content"}):
+        for link in sorted(links - {"top"}):
             with self.subTest(link):
-                self.go("news")
-                self.page.evaluate("name => { location.hash = name }", link)
-                if link == "home" or link == "good-to-know":
-                    self.assertEqual(self.on(), "home")
-                elif link in ("roadmap", "making", "news"):
-                    self.assertEqual(self.on(), "news")
+                self.go("ask")
+                self.sees("ask")
+                self.go(link)
+                if link.startswith("license-"):
+                    self.reads("licenses")
+                elif link in texts:
+                    self.reads(link)
+                elif link == "update-file":
+                    self.reads("q-update")
                 else:
-                    self.assertNotIn(self.on(), ("news", "home"))
+                    self.sees({"parts": "plays", "home-screen": "home"}.get(link, link))
 
-    def test_addresses_of_the_page_before_this_one(self):
+    def test_back_goes_to_where_the_page_was(self):
+        self.open()
+        self.go("speed")
+        self.sees("speed")
+        was = self.page.evaluate("scrollY")
+        self.page.locator('#speed a[href="#q-speed"]').click()
+        self.reads("q-speed")
+        self.page.locator("#back").click()
+        self.reads("")
+        self.page.wait_for_function("was => Math.abs(scrollY - was) < 3", arg=was)
+
+    def test_addresses_of_the_pages_before_this_one(self):
         """They are in posts, in issues and in people's bookmarks."""
-        for old, now in dict(top="home", get="start", make="start", summary="start", themes="looks", install="install", help="help",
-                             converter="move", folders="systems", add="start", source="start", nonsense="home",
-                             **{"q-" + q: "q-" + q for q in "change drive games looks memory start update write".split()},
-                             **{"q-move": "move", "q-gone": "help", "source=packs&languages=all&options=": "start"}).items():
+        flow = dict(top="top", home="top", start="plays", get="build", make="build", summary="build", build="build", card="build", share="build",
+                    send="build", source="build", themes="looks", looks="looks", look="looks", converter="move", move="move", add="plays",
+                    parts="plays", apps="apps", tiles="home", language="language", languages="language", news="news", nonsense="top",
+                    **{"fine-tune": "home", "menu-layout": "home", "home-screen": "home", "source=packs&languages=all&options=": "top"})
+        texts = dict(install="install", help="help", features="features", systems="systems", folders="systems", included="systems", roadmap="roadmap",
+                     making="roadmap", **{"good-to-know": "about", "q-move": "moving", "update-file": "q-update", "q-gone": "help"},
+                     **{"q-" + q: "q-" + q for q in
+                        "back blue change drive experimental files games looks memory speed start undo update worked write".split()})
+        for old, now in (flow | texts).items():
             with self.subTest(old):
                 self.visit()
                 self.open("#" + old)
-                self.assertEqual(self.on(), now)
+                self.reads(now) if old in texts else self.sees(now)
 
     def test_old_links_name_systems_inside_a_part(self):
         for fragment, chosen, gone in [
@@ -233,77 +291,196 @@ class Chooser(unittest.TestCase):
                 ("#p=standard&del=sys-cps1,sys-cps2,sys-cps3,sys-fbneo,sys-hbmame,sys-mame,sys-neogeo", ["books", "psp", "nds", "portmaster"], 0)]:
             with self.subTest(fragment):
                 self.visit()
-                self.open(fragment)
-                self.assertEqual(self.on(), "build")
+                self.open(fragment + "&to=me")
                 if gone:
-                    expect(self.page.locator("#guest")).to_contain_text("One choice in it isn't available" if gone == 1 else f"{gone} choices in it aren't available")
+                    expect(self.page.locator("#guest")).to_contain_text("1 choice in that link isn't here" if gone == 1 else f"{gone} choices in that link aren't here")
                 self.assertCountEqual(self.picked(), chosen)
+        # One that can't be read changes nothing.
         for bad in ("#p=nonsense", "#p=full&tiles=play,listen"):
             self.visit()
             self.open(bad)
-            self.assertEqual(self.on(), "start")
-            expect(self.page.locator("#toast")).to_contain_text("could not be read")
+            self.on("p-ultra-minimal")
+            expect(self.page.locator("#guest")).to_be_hidden()
+            self.assertIsNone(self.mine())
 
-    def test_only_what_is_ready_is_offered(self):
-        self.open()
-        self.assertEqual(self.page.locator(".screen.on [data-preset]").evaluate_all("e => e.map(i => i.dataset.preset)"),
-                         ["ultra-minimal", "standard", "full", "custom"])
-        self.go("start")
-        self.page.locator('.screen.on [data-preset="standard"]').click()
-        self.page.locator(".screen.on .resume a").click()
-        expect(self.page.locator("#build-title")).to_have_text("Your Standard build")
-        # ScummVM is added by whoever wants it (dani): no preset most people take has it.
-        self.assertEqual(self.picked(), ["books", "arcade", "psp", "nds", "portmaster"])
-        self.assertEqual(self.page.locator("#part-list input").evaluate_all("e => e.map(i => i.dataset.k.slice(5))"),
-                         [c["id"] for c in self.offer["choices"] if c["id"] not in self.offer["hidden"]] + self.switches())
-        self.go("fine-tune")
-        self.unfold()
-        rows = self.page.locator("#rows input").evaluate_all("e => e.map(i => i.dataset.k.slice(3))")
-        self.assertEqual(rows, [r["id"] for r in self.catalog["menu"]["rows"]])
+    # ---------- Looks ----------
 
     def test_a_look_that_is_off_is_nowhere(self):
         off = [i for i, look in self.offer["looks"].items() if look.get("off")]
         self.assertTrue(off)
+        self.assertFalse([p for p in self.site.rglob("*") for name in off if name in p.name])
         self.open()
-        self.go("looks")
-        self.page.locator("#look-all").click()
-        shown = self.page.locator("#look-out [data-look]").evaluate_all("e => e.map(b => b.dataset.look)")
+        while self.page.locator("#look-more").is_visible():
+            self.page.locator("#look-more").click()
+        shown = self.page.locator("#look-tiles button").evaluate_all("e => e.map(b => b.dataset.k.slice(2))")
         self.assertCountEqual(shown, [""] + [i for i in self.offer["looks"] if i not in off])
-        for name in off:
-            self.page.locator("#look-find").fill(name)
-            expect(self.page.locator("#look-count")).to_contain_text("No look like that")
-            self.open(f"#p=standard&apps={name}&look={name}")
-            expect(self.page.locator("#build-title")).to_have_text("A Standard build")
-            self.open("#look-" + name)
-            expect(self.page.locator("#look-info h2")).to_have_text("birdOS")
-        self.assertFalse([r for r in self.requests for name in off if name in r])
         # Whoever drew the art of a look is named with it.
         drawn = {i: look["art"] for i, look in self.offer["looks"].items() if look.get("art") and i not in off}
         self.assertTrue(drawn)
         for name, art in drawn.items():
+            expect(self.key("l-" + name).locator("small")).to_have_text("Art: " + art)
+        self.key("l-" + next(iter(drawn))).click()
+        expect(self.page.locator("#says-note")).to_contain_text("Art: " + next(iter(drawn.values())))
+        for name in off:
+            self.page.locator("#look-find").fill(name)
+            expect(self.page.locator("#look-tiles")).to_contain_text("No look like that")
             self.visit()
+            self.open(f"#p=standard&apps={name}&look={name}&to=me")
+            self.assertNotIn(name, self.mine())
             self.open("#look-" + name)
-            expect(self.page.locator("#look-info .credit")).to_have_text("Art: " + art)
+            self.open("#license-" + name)
+            expect(self.page.locator("#licenses-title")).to_have_text("Looks on this page")
+        self.assertFalse([r for r in self.requests for name in off if name in r])
 
-    def test_start_page_numbers_and_cards(self):
-        for width in (390, 1280):
-            self.visit(viewport={"width": width, "height": 900})
-            self.open()
-            quick = self.page.locator(".quick")
-            self.assertEqual(quick.locator("dt").all_inner_texts(), ["About 1 second", "About 0.1 seconds"])
-            stage = self.page.locator('[data-screen="home"] .stage').bounding_box()
-            self.assertGreaterEqual(quick.bounding_box()["y"], stage["y"] + stage["height"] - 1)
-            self.assertLess(quick.bounding_box()["y"], stage["y"] + stage["height"] + 100)
-            for card in self.page.locator(".screen.on .preset").all():
-                expect(card.locator(".sz")).to_be_visible()
-                self.assertRegex(card.locator(".sz").inner_text(), r"^(about|from) \d+ MB$")
-            best = self.page.locator(".screen.on .preset", has_text="Recommended")
-            expect(best).to_have_count(1)
-            expect(best).to_contain_text("No untried extras")
-            # It is true: nothing in it waits for a first player.
-            preset = next(p for p in self.catalog["presets"] if p["id"] == best.get_attribute("data-preset"))
-            extras = {c["id"]: c["covers"] for c in self.offer["choices"]}
-            self.assertFalse([i for i, covers in extras.items() if i not in self.offer["tried"] and set(covers) & set(preset["options"])])
+    def test_find_a_look(self):
+        self.open()
+        self.page.locator("#look-more").click()
+        self.page.locator("#look-find").fill("pinball")
+        expect(self.key("l-roller")).to_be_visible()
+        self.page.locator("#look-find").fill("")
+        self.key("t-kids").click()
+        young = [i for i, look in self.offer["looks"].items() if not look.get("off") and look.get("ages") and int(look["ages"].split()[0]) < 13]
+        self.assertCountEqual(self.page.locator("#look-tiles button").evaluate_all("e => e.map(b => b.dataset.k.slice(2))"), young)
+
+    def test_playing_with_choices_moves_nothing_and_opens_nothing(self):
+        self.open()
+        for name in ("", "gannet", CLIP):
+            self.wear(name)
+        self.go("plays")
+        self.sees("plays")
+        at = self.page.evaluate("[scrollY, location.hash]")
+        for name in ("standard", "full", "ultra-minimal"):
+            self.key("p-" + name).click()
+            self.on("p-" + name)
+            self.assertEqual(self.page.evaluate("[scrollY, location.hash]"), at)
+        self.assertEqual(self.page.locator("dialog, #toast, [role=alert]").count(), 0)
+        self.assertEqual(self.mine(), f"#p=ultra-minimal&apps={CLIP}&look={CLIP}")
+        self.page.reload()
+        self.ready()
+        self.on("l-" + CLIP)
+        # The screen shows the look that is on, and the original takes the buttons at once.
+        expect(self.page.locator("#console")).to_have_attribute("data-mode", "clip")
+        self.wear("")
+        expect(self.page.locator("#console")).to_have_attribute("data-mode", "menu")
+        self.page.locator('[data-key="a"]').click()
+        expect(self.page.locator("#says-sr")).not_to_be_empty()
+
+    def test_on_a_phone_the_way_back_to_the_buttons_lies_on_no_link(self):
+        if self.browser.browser_type.name == "firefox":
+            self.skipTest("no touch screen in Firefox")
+        self.visit(is_mobile=True, has_touch=True)
+        self.open("#look-shrike")
+        up = self.page.locator("#up")
+        expect(up).to_be_hidden()
+        places = self.page.evaluate("""async () => { const out = [];
+            for (let y = 200; y < 1000; y += 8) {
+              scrollTo(0, y);
+              await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+              const cue = document.getElementById("up"), at = cue.getBoundingClientRect();
+              if (cue.hidden) continue;
+              let hit = false;
+              for (let x = 4; x < innerWidth; x += 4) for (const h of [at.bottom - 12, at.bottom - 2])
+                hit = hit || !document.elementFromPoint(x, h).closest("#lid");
+              out.push(hit);
+            } return out; }""")
+        self.assertGreater(len(places), 20)
+        self.assertNotIn(True, places)
+        up.tap()
+        self.page.wait_for_function("scrollY === 0")
+
+    # ---------- A look that runs ----------
+
+    def frame(self):
+        return self.page.evaluate("document.querySelector('#screen canvas').toDataURL()")
+
+    def changes(self, was):
+        self.page.wait_for_function("was => document.querySelector('#screen canvas').toDataURL() !== was", arg=was)
+
+    def test_a_look_runs_and_takes_the_buttons(self):
+        if not self.runs:
+            self.skipTest("clang with wasm32 and wasm-ld are needed")
+        self.open()
+        self.assertFalse([r for r in self.requests if r.endswith((".wasm", ".mjs"))], "fetched only when somebody picks it")
+        self.wear(LIVE)
+        expect(self.page.locator("#console")).to_have_attribute("data-mode", "live")
+        self.page.wait_for_function("""() => { const c = document.querySelector('#screen canvas'), d = c.getContext('2d').getImageData(0, 0, 720, 480).data;
+            return new Set(new Uint32Array(d.buffer)).size > 3 }""")
+        self.page.wait_for_timeout(1500)  # its lines draw themselves first
+        still = self.frame()
+        self.page.locator('[data-key="down"]').click()
+        self.changes(still)
+        was = self.frame()
+        self.page.locator("#screen").focus()
+        self.page.keyboard.press("ArrowUp")
+        self.changes(was)
+        # A tool of the handheld is not here, and the page says so.
+        for _ in range(9):
+            if "on the handheld, not here" in self.page.locator("#says-text").inner_text():
+                break
+            self.page.keyboard.press("Enter")
+            self.page.wait_for_timeout(900)
+        expect(self.page.locator("#says-sr")).to_contain_text("on the handheld, not here")
+        # What it is made of, one press away.
+        made = json.loads((self.site / "looks-live/looks.json").read_text())
+        self.assertEqual(list(made["looks"]), [LIVE])
+        self.page.locator("#says-note a", has_text="About this look").click()
+        self.reads("licenses")
+        links = self.page.locator("#licenses-in a").evaluate_all("e => e.map(a => a.getAttribute('href'))")
+        for file in made["looks"][LIVE]:
+            self.assertIn(f"looks-live/licenses/{LIVE}/{file}", links)
+            self.assertTrue((self.site / "looks-live/licenses" / LIVE / file).stat().st_size)
+        head = subprocess.run(["git", "-C", ROOT, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+        for source in ("launcher", "apps/" + LIVE, "tools/look-web"):
+            self.assertIn(f"https://github.com/danielbuva/birdOS/tree/{head}/{source}", links)
+            self.assertTrue((ROOT / source).is_dir())
+
+    def test_a_look_that_cannot_run_is_a_clip(self):
+        if not self.runs:
+            self.skipTest("clang with wasm32 and wasm-ld are needed")
+        for broken in (None, b"not a program"):
+            with self.subTest(broken):
+                self.files[f"looks-live/{LIVE}.wasm"] = broken
+                self.visit()
+                self.open()
+                self.wear(LIVE)
+                expect(self.page.locator("#console")).to_have_attribute("data-mode", "clip")
+                expect(self.page.locator("#says-text")).to_contain_text("A recording.")
+
+    # ---------- What is in it ----------
+
+    def test_only_what_is_ready_is_offered(self):
+        self.open()
+        self.assertEqual(self.page.locator("#choices button").evaluate_all("e => e.map(i => i.dataset.k.slice(2))"),
+                         ["ultra-minimal", "standard", "full", "custom"])
+        # A build begins with the one that adds nothing untried.
+        self.on("p-ultra-minimal")
+        preset = next(p for p in self.catalog["presets"] if p["id"] == "ultra-minimal")
+        extras = {c["id"]: c["covers"] for c in self.offer["choices"]}
+        self.assertFalse([i for i, covers in extras.items() if i not in self.offer["tried"] and set(covers) & set(preset["options"])])
+        self.key("p-standard").click()
+        # ScummVM is added by whoever wants it (dani): no preset most people take has it.
+        self.assertEqual(self.picked(), ["books", "arcade", "psp", "nds", "portmaster"])
+        self.visit()
+        self.open("#p=full&to=me")
+        self.key("p-custom").click()
+        self.assertEqual(self.page.locator("#extras input").evaluate_all("e => e.map(i => i.dataset.k.slice(2))"),
+                         [c["id"] for c in self.offer["choices"] if c["id"] not in self.offer["hidden"]] + self.switches())
+
+    def test_a_part_goes_with_what_it_belongs_to_and_custom_comes_back(self):
+        self.open("#p=ultra-minimal&to=me")
+        self.key("p-custom").click()
+        expect(self.key("x-port-compat")).to_have_count(0)
+        # By keyboard, and the focus stays where it was.
+        for name in ("x-portmaster", "x-port-compat"):
+            self.key(name).focus()
+            self.page.keyboard.press("Space")
+            expect(self.key(name)).to_be_checked()
+            expect(self.key(name)).to_be_focused()
+        self.key("p-full").click()
+        self.assertEqual(self.picked(), ["portmaster", "port-compat"])
+        self.key("x-portmaster").uncheck()
+        expect(self.key("x-port-compat")).to_have_count(0)
+        self.assertEqual(self.mine(), "#p=ultra-minimal&own=1")
 
     def test_find_a_system(self):
         self.open("#systems")
@@ -312,138 +489,40 @@ class Chooser(unittest.TestCase):
                             ("sms", "Master System"), ("gg", "Game Gear"), ("ngp", "Neo Geo Pocket"), ("pce", "PC Engine"), ("ps1", "PlayStation"),
                             ("pico8", "PICO-8"), ("pokemon", "Pok\u00e9mon Mini"), ("nes", "NES / Famicom"), ("gba", "Game Boy Advance")):
             find.fill(typed)
-            self.assertIn(name, self.page.locator("#sys-list summary").all_inner_texts(), typed)
+            names = self.page.locator("#sys-list summary").evaluate_all("e => e.map(s => s.firstChild.textContent)")
+            self.assertIn(name, names, typed)
         for typed, name in (("ps2", "PlayStation 2"), ("PlayStation 2", "PlayStation 2"), ("game cube", "GameCube"), ("wii", "Wii"), ("3ds", "Nintendo 3DS")):
             find.fill(typed)
             expect(count).to_contain_text(name + " is not supported")
             expect(self.page.locator("#sys-list summary")).to_have_count(0)
         find.fill("zzz")
-        expect(count).to_contain_text("Nothing here is called \u201czzz\u201d. A system that isn't on this page is not supported.")
-
-    # ---------- The build and its look ----------
-
-    def try_on(self, name):
-        self.go("looks")
-        if not self.page.locator(f'[data-look="{name}"]').count():
-            self.page.locator("#look-all").click()
-        self.page.locator(f'[data-look="{name}"]').click()
-        expect(self.page.locator(f'[data-look="{name}"]')).to_have_attribute("aria-pressed", "true")
-
-    def test_a_tried_look_is_in_the_build_from_every_entrance(self):
-        def psp_of_the_systems():
-            self.go("features")
-            self.page.locator('.screen.on a[href="#systems"]').click()
-            self.page.locator("#sys-find").fill("psp")
-            self.page.locator('#sys-list a[href="#parts"]').first.click()
-            self.part("psp").check()
-            self.page.locator("#bar-go").click()
-
-        def an_app():
-            self.go("apps")
-            self.key("app-clock").check()
-            self.page.locator("#bar-go").click()
-
-        def the_home_screen():
-            self.go("fine-tune")
-            self.key("mv1play").click()
-            self.page.locator("#bar-what").click()
-
-        def nothing_else():
-            self.go("parts")
-            self.page.locator("#bar-go").click()
-
-        def ready_made(where, name):
-            def run():
-                self.go(where)
-                self.page.locator(f'.screen.on [data-preset="{name}"]').click()
-                self.page.locator('.screen.on .resume a').click()
-            return run
-
-        def custom():
-            self.go("start")
-            self.page.locator('.screen.on [data-preset="custom"]').click()
-            self.go("build")
-
-        for how in (psp_of_the_systems, an_app, the_home_screen, nothing_else, ready_made("home", "full"), ready_made("start", "standard"), custom):
-            for reload in (False, True):
-                with self.subTest(getattr(how, "__qualname__", how), reload=reload):
-                    self.visit()
-                    self.open()
-                    self.try_on("courser")
-                    if reload:
-                        self.page.reload()
-                        self.ready()
-                        expect(self.page.locator('[data-look="courser"]')).to_have_attribute("aria-pressed", "true")
-                    how()
-                    self.page.locator('.screen.on[data-screen="build"]').wait_for()
-                    expect(self.page.locator('#build-rows a[href="#looks"] .row-is')).to_have_text("Courser")
-                    self.assertIn("&look=courser", self.page.url)
-
-    def test_choosing_shows_as_chosen_and_nothing_pops_up(self):
-        for started in (False, True):
-            with self.subTest(started=started):
-                self.visit()
-                self.open("#p=standard&to=me" if started else "")
-                self.try_on("courser")
-                self.try_on("gannet")
-                expect(self.page.locator("#toast")).not_to_have_class("toast on")
-                expect(self.page.locator('[data-look="gannet"]')).to_have_attribute("aria-pressed", "true")
-        # A link to one look shows it, and leaves the chosen one alone.
-        self.open("#look-condor")
-        expect(self.page.locator("#look-info h2")).to_have_text("Condor")
-        self.go("build")
-        expect(self.page.locator("#build-title")).to_have_text("Your Standard build with Gannet")
-
-    def test_ready_made_builds_can_all_be_pressed_and_custom_comes_back(self):
-        self.open("#p=standard&del=psp&to=me")
-        own = self.picked()
-        self.go("home")
-        for name in ("ultra-minimal", "full", "standard", "custom"):
-            button = self.page.locator(f'.screen.on [data-preset="{name}"]')
-            button.click()
-            expect(button).to_have_attribute("aria-pressed", "true")
-            self.assertNotIn("#build", self.page.url)
-        expect(self.page.locator("#toast")).not_to_have_class("toast on")
-        self.go("build")
-        self.assertEqual(self.picked(), own)
+        expect(count).to_contain_text("Nothing here is called \u201czzz\u201d.")
 
     def test_somebody_elses_build_leaves_mine_alone(self):
-        mine = lambda: self.page.evaluate("localStorage.getItem('birdos-choices')")
         self.open("#p=ultra-minimal&add=psp&to=me")
-        own = mine()
+        own = self.mine()
         self.assertIn("add=psp", own)
-        self.page.evaluate("location.hash = '#p=standard'")
-        expect(self.page.locator("#guest")).to_be_visible()
+        self.go("p=standard&name=Robin")
+        expect(self.page.locator("#hello")).to_have_text("Robin")
         self.page.reload()
         self.ready()
-        expect(self.page.locator("#build-title")).to_have_text("A Standard build")
-        self.assertEqual(mine(), own)
-        self.page.get_by_role("button", name="Go back to my own build").click()
-        self.assertEqual(self.picked(), ["psp"])
-        expect(self.page.locator("#linked")).to_be_hidden()
-        # Made mine, or just changed: the build is one's own, and nothing pops up.
-        for change in ("Make it mine", "look"):
+        self.on("p-standard")
+        expect(self.page.locator("#build-title")).to_have_text("Theirs")
+        self.assertEqual(self.mine(), own)
+        self.key("back").click()
+        expect(self.page.locator("#guest")).to_be_hidden()
+        self.assertEqual(self.mine(), own)
+        # Made mine, or just changed: the build is one's own.
+        for change in ("mine", "keep", "l-gannet"):
             with self.subTest(change):
-                self.page.evaluate("link => { location.hash = link }", "#p=standard" if change == "Make it mine" else "#p=full")
-                expect(self.page.locator("#guest")).to_be_visible()
-                if change == "look":
-                    self.try_on("courser")
-                    self.go("build")
-                else:
-                    self.page.get_by_role("button", name=change).click()
-                self.assertNotEqual(mine(), own)
-
-    def test_a_tried_look_and_somebody_elses_build(self):
-        for link, title in (("#p=standard", "Your Standard build with Courser"),
-                                  ("#p=standard&apps=gannet&look=gannet", "Your Standard build with Courser")):
-            with self.subTest(link):
                 self.visit()
-                self.open()
-                self.try_on("courser")
-                self.page.evaluate("link => { location.hash = link }", link)
-                self.page.get_by_role("button", name="Make it mine").click()
-                expect(self.page.locator("#build-title")).to_have_text(title)
-                expect(self.page.locator("#toast")).not_to_have_class("toast on")
+                self.open("#p=ultra-minimal&add=psp&to=me")
+                self.go("p=standard")
+                expect(self.page.locator("#guest")).to_be_visible()
+                self.key(change).click()
+                expect(self.page.locator("#guest")).to_be_hidden()
+                expect(self.page.locator("#build-title")).to_have_text("Yours")
+                self.assertEqual(self.mine(), "#p=standard" + ("&apps=gannet&look=gannet" if change == "l-gannet" else ""))
 
     # ---------- A made-up release ----------
 
@@ -496,10 +575,9 @@ class Chooser(unittest.TestCase):
     def assert_card(self, ids, plan, wanted, hidden=(), tiles=USUAL):
         """Makes the card and compares every byte that a choice writes or leaves alone."""
         parts = [p for p in plan["parts"] if not p.get("pack") or p["pack"] in wanted]
-        self.go("card")
         size = sum(p["bytes"] for p in parts)
         self.assertLess(size, 1_000_000)
-        expect(self.page.locator("#card-lead")).to_contain_text(f", {max(1, (size + 500) // 1000)} KB.")
+        expect(self.page.locator("#build-fine")).to_contain_text(f"One file, {max(1, (size + 500) // 1000)} KB.")
         self.requests.clear()
         raw = gzip.decompress(self.make())
         self.assertEqual(len(raw), plan["raw"])
@@ -525,7 +603,7 @@ class Chooser(unittest.TestCase):
     def test_choice_matrix_uses_exact_parts_and_sizes(self):
         ids = self.card(varied=True)
         choices = {c["id"]: c for c in self.offer["choices"] if c["id"] not in self.offer["hidden"]}
-        # An extra brings what it belongs to, also where only the page says so (UNDER in app.js).
+        # An extra brings what it belongs to, also where only the page says so (UNDER in build.js).
         needs = {i: set(c["requires"]) for i, c in choices.items()}
         for extra in ("scummvm-cjk", "scummvm-ultima"):
             needs[extra].add("scummvm")
@@ -534,57 +612,36 @@ class Chooser(unittest.TestCase):
         cases += [{name for name in choices if rng.getrandbits(1)} for _ in range(4)]
         for case in cases:
             with self.subTest(requested=sorted(case)):
-                self.open("#p=ultra-minimal&to=me")
-                self.pick(sorted(case))
+                self.open("#p=ultra-minimal&own=1&add=" + ",".join(sorted(case)) + "&to=me")
                 selected = set(case)
                 while more := {n for i in selected for n in needs[i]} - selected:
                     selected |= more
                 self.assertEqual(set(self.picked()), selected)
                 self.assert_card(ids, self.plan(), {choices[i]["part"] for i in selected})
 
-    def test_a_part_goes_with_what_needed_it(self):
-        self.open("#p=ultra-minimal&to=me")
-        self.go("parts")
-        self.unfold()
-        # By keyboard, and the focus stays where it was.
-        self.part("port-compat").focus()
-        self.page.keyboard.press("Space")
-        expect(self.part("port-compat")).to_be_focused()
-        expect(self.part("portmaster")).to_be_checked()
-        expect(self.page.locator("#toast")).to_contain_text("Also added")
-        self.part("portmaster").focus()
-        self.page.keyboard.press("Space")
-        expect(self.part("port-compat")).not_to_be_checked()
-        for choice in self.offer["choices"]:
-            if choice["id"] in self.offer["hidden"]:
-                continue
-            box = self.page.get_by_role("checkbox", name=choice["name"])
-            self.assertGreaterEqual(box.count(), 1, choice["name"])
-
     def test_an_emulator_on_every_card_is_only_switched_off(self):
         ids = self.card()
         self.open("#p=standard&to=me")
-        size = self.page.locator("#bar-size").inner_text()
         self.assertTrue(self.switches())
-        self.go("parts")
-        expect(self.part("core-gambatte")).to_be_hidden()  # in a closed list, not in the way
-        self.unfold()
+        size = self.page.locator("#build-fine").inner_text()
+        self.key("p-custom").click()
+        expect(self.key("x-core-gambatte")).to_be_hidden()  # in a closed list, not in the way
+        self.page.locator("#emulators summary").click()
         for name in self.switches():
-            expect(self.part(name)).to_be_checked()
-        expect(self.page.locator("#part-list")).to_contain_text("they stay on the card, so it isn't any smaller")
-        self.part("core-gambatte").uncheck()
-        expect(self.page.locator("#bar-size")).to_have_text(size)
-        self.go("build")
-        expect(self.page.locator('#build-rows a[href="#parts"]')).to_contain_text("1 emulator switched off")
-        self.assertIn("&del=core-gambatte", self.page.url)
+            expect(self.key("x-" + name)).to_be_checked()
+        expect(self.page.locator("#emulators")).to_contain_text("Switching one off saves no room")
+        self.key("x-core-gambatte").uncheck()
+        expect(self.key("x-core-gambatte")).to_be_visible()  # the list stays open
+        expect(self.page.locator("#build-fine")).to_have_text(size)
+        expect(self.page.locator("#what-list")).to_contain_text("1 emulator switched off")
+        self.assertIn("&del=core-gambatte", self.mine())
         parts = {c["part"] for c in self.offer["choices"] if c["id"] in self.picked()}
         self.assert_card(ids, self.plan(), parts, ["core-gambatte"])
         # An old link that leaves out the two systems of one emulator says the same.
         self.visit()
         self.open("#p=standard&del=sys-gb,sys-gbc&to=me")
-        self.go("parts")
-        self.unfold()
-        expect(self.part("core-gambatte")).not_to_be_checked()
+        self.key("p-custom").click()
+        expect(self.key("x-core-gambatte")).not_to_be_checked()
 
     def test_every_emulator_a_part(self):
         """The layout that isn't shipped: each emulator adds its own size, and brings RetroArch."""
@@ -593,50 +650,50 @@ class Chooser(unittest.TestCase):
         self.assertEqual(self.offer["switches"], [])
         ids = self.card()
         self.assertIn("retroarch", ids)
-        self.open("#p=ultra-minimal&to=me")
-        self.pick(["core-gambatte", "psp", "music"])
-        self.assertCountEqual(self.picked(), ["core-gambatte", "psp", "music"])
-        self.assertNotIn("retroarch", self.page.locator("#part-list input").evaluate_all("e => e.map(i => i.dataset.k)"))
-        self.assert_card(ids, self.plan(), {"core-gambatte", "retroarch", "ppsspp", "mpv"})
-        self.visit()
-        self.open("#p=ultra-minimal&to=me")
-        self.pick(["books"])
-        self.assert_card(ids, self.plan(), {"koreader"})
+        for wanted, parts in ((["core-gambatte", "psp", "music"], {"core-gambatte", "retroarch", "ppsspp", "mpv"}), (["books"], {"koreader"})):
+            self.open("#p=ultra-minimal&to=me")
+            self.key("p-custom").click()
+            self.page.evaluate("document.querySelector('#emulators').open = true")
+            for box in self.picked():
+                self.key("x-" + box).uncheck()
+            for box in wanted:
+                self.key("x-" + box).check()
+            self.assertCountEqual(self.picked(), wanted)
+            expect(self.key("x-retroarch")).to_have_count(0)
+            self.assert_card(ids, self.plan(), parts)
 
-    def test_menu_reaches_the_card(self):
+    def test_the_home_screen_reaches_the_card(self):
         ids = self.card()
         self.open("#p=standard&to=me")
-        self.go("fine-tune")
         self.unfold()
-        order = lambda: self.page.locator("#tile-list li").evaluate_all("e => e.map(i => i.dataset.tile)")
+        order = lambda: self.page.locator("#tiles li:not(.off) [data-k^=u-]").evaluate_all("e => e.map(i => i.dataset.k.slice(2))")
         usual = order()
         self.assertEqual(" ".join(usual), USUAL)
-        self.key("mv1play").click()
-        self.key("swapfavorites").select_option("create")
-        wanted = ["listen", "play", "read", "watch", "favorites", *usual[5:]]
-        self.assertEqual(order(), wanted)
-        # Manage and Quit can move, but not lose their tile.
-        offered = self.key("swapcollections").locator("option").evaluate_all("e => e.map(o => o.value)")
-        self.assertFalse({"manage", "quit"} & set(offered))
-        for row in ("menu-manage-hardware-tester", "menu-manage-hardware", "menu-quit-sleep"):
-            self.key("row" + row).uncheck()
-        expect(self.key("rowmenu-manage-hardware-battery")).to_be_disabled()
-        expect(self.page.locator("#rows-count")).to_have_text(" (2 hidden)")
+        self.key("d-play").click()
+        self.assertEqual(order(), ["listen", "play", *usual[2:]])
+        # One from below comes onto the screen, and what has to stay on it stays.
+        spare = self.page.locator("#tiles li.off [data-k^=u-]").first
+        name = spare.get_attribute("data-k")[2:]
+        spare.click()
+        wanted = order()
+        self.assertIn(name, wanted)
+        self.assertEqual(len(wanted), 9)
+        self.assertLessEqual({"manage", "quit"}, set(wanted))
+        # Rows that an older link hides stay hidden, one that is gone is skipped, and they can all come back.
         hidden = ["menu-manage-hardware", "menu-quit-sleep"]
-        self.go("build")
-        link = self.page.evaluate("location.hash")
-        parts = {c["part"] for c in self.offer["choices"] if c["id"] in self.picked()}
+        link = self.mine() + "&hide=menu-gone,menu-manage-hardware-tester," + ",".join(hidden) + "&to=me"
+        self.visit()
+        self.open(link)
+        self.unfold()
+        self.assertEqual(order(), wanted)
+        parts = {c["part"] for c in self.offer["choices"] if c["id"] in {"books", "arcade", "psp", "nds", "portmaster"}}
         self.assert_card(ids, self.plan(), parts, hidden, " ".join(wanted))
-        # The link carries it, and a row that is gone is skipped.
-        for fragment, tiles, rows in ((link, wanted, 2), ("#p=full&hide=menu-gone,menu-quit-sleep", usual, 1)):
-            self.visit()
-            self.open(fragment + "&to=me")
-            self.go("fine-tune")
-            self.assertEqual(order(), tiles)
-            expect(self.page.locator("#rows-count")).to_have_text(f" ({rows} hidden)")
-        self.key("mv1play").click()
+        self.unfold()
+        expect(self.page.locator("#what-list")).to_contain_text("2 menu entries hidden")
+        self.page.get_by_role("button", name="Show hidden entries again").click()
         self.page.locator("#tiles-reset").click()
         self.assertEqual(order(), usual)
+        self.assertEqual(self.mine(), "#p=standard")
 
     def test_apps_and_looks_reach_the_card(self):
         self.card()
@@ -659,15 +716,12 @@ class Chooser(unittest.TestCase):
         self.republish(plan)
         # A look that this release's card hasn't got is said and left out, never fetched.
         self.open("#p=ultra-minimal&apps=tiny,gone,courser&to=me")
-        expect(self.page.locator("#linked")).to_contain_text("One choice in it isn't available here")
-        self.go("apps")
+        expect(self.page.locator("#guest")).to_contain_text("1 choice in that link isn't here")
         self.unfold()
-        expect(self.key("app-tiny")).to_be_checked()
-        expect(self.key("app-aweb")).not_to_be_checked()
-        expect(self.page.locator("#app-list")).to_contain_text("Fast, but no video")
-        expect(self.page.locator("#app-list")).to_contain_text("Fetches another 5.0 MB on the handheld")
-        self.go("card")
-        expect(self.page.locator("#card-lead")).to_contain_text("Not in this release yet, so left out: Courser.")
+        self.page.locator("#app-more").click()
+        expect(self.key("a-tiny")).to_be_checked()
+        expect(self.key("a-aweb")).not_to_be_checked()
+        expect(self.page.locator("#build-fine")).to_contain_text("Not in this release yet: Courser.")
         self.requests.clear()
         out = gzip.decompress(self.make())
         self.assertIn("card/tiny", self.requests)
@@ -678,17 +732,14 @@ class Chooser(unittest.TestCase):
         self.assertTrue(text.endswith("  \nend\t3\n"))
         self.assertEqual(out[at + 1004:at + 1036], b" " * 31 + b"\n")  # the birdOS menu starts
         self.assertEqual(out[at + 1036:], b"tiny" * 1000 + bytes(4000) + bytes(5000))
-        self.go("looks")
+        self.page.locator("#look-more").click()
         self.page.locator("#look-find").fill("night")
-        self.page.locator('[data-look="night"]').click()
-        self.go("card")
-        expect(self.page.locator("#card-title")).to_have_text("Your card file has earlier choices")
+        self.key("l-night").click()
+        # The file that is there has the earlier choices, so it is offered no more.
+        expect(self.key("get")).to_have_count(0)
+        expect(self.key("make")).to_have_text("Make it again")
         out = gzip.decompress(self.make())
         self.assertEqual(out[at + 1004:at + 1036], b"night".ljust(31) + b"\n")
-        # The page that switches looks stays while there is one to switch to.
-        self.go("fine-tune")
-        self.unfold()
-        expect(self.key("rowmenu-manage-appearance")).to_be_disabled()
         self.go("install")
         expect(self.page.locator("#install-look")).to_contain_text("Night takes over after you first use Quit > Shutdown or Restart")
 
@@ -707,26 +758,19 @@ class Chooser(unittest.TestCase):
             plan["languages"][code] = dict(bytes=200, entries=[4000 + (len(ids) + 7) // 8 + len(ids) + n], bits=[4000, 0, 0])
             plan["raw"] += 200
         self.republish(plan)
-        self.visit(locale="pt-BR")
         self.open("#p=ultra-minimal&to=me")
-        self.go("fine-tune")
-        # The browser's language is offered, not chosen.
-        expect(self.page.locator("#lang-list input:checked")).to_have_count(1)
-        self.page.locator("#lang-hint button").click()
-        start = self.page.locator("#start-in")
-        expect(start).to_have_value("pt")
-        self.key("lang-es").check()
-        expect(start).to_have_value("pt")
-        start.select_option("es")
-        self.key("lang-pt").uncheck()
+        self.unfold()
+        self.on("s-")
+        self.key("s-pt").click()
+        self.key("s-es").click()
+        self.on("s-es")
         self.requests.clear()
         out = gzip.decompress(self.make())
         self.assertIn("card/es", self.requests)
         self.assertNotIn("card/pt", self.requests)
         self.assertEqual(out[at:at + 16], b"es" + b" " * 13 + b"\n")
         self.assertEqual(out[at + 16:], b"es" * 100 + bytes(200))
-        self.go("build")
-        self.assertIn("&lang=es&start=es", self.page.url)
+        self.assertIn("&lang=es&start=es", self.mine())
 
     def test_a_damaged_or_missing_part_makes_no_file(self):
         self.card()
@@ -741,14 +785,14 @@ class Chooser(unittest.TestCase):
         name = "card/" + next(p["file"] for p in self.plan()["parts"] if p.get("pack") == "ppsspp")
         good, self.files[name] = self.files[name], self.files[name][::-1]
         self.open("#card")
-        self.key("card-a").click()
-        expect(self.page.locator("#card-lead")).to_contain_text("arrived damaged")
-        expect(self.key("card-save")).to_have_count(0)
+        self.key("make").click()
+        expect(self.page.locator("#build-warn")).to_contain_text("arrived damaged")
+        expect(self.key("get")).to_have_count(0)
         # A dropped connection is tried again before it gives up.
         self.files[name] = None
         before = self.requests.count(name)
-        self.key("card-a").click()
-        expect(self.page.locator("#card-lead")).to_contain_text("The connection was lost", timeout=9000)
+        self.key("make").click()
+        expect(self.page.locator("#build-warn")).to_contain_text("The connection was lost", timeout=9000)
         self.assertEqual(self.requests.count(name) - before, 3)
         self.assertEqual(len(self.downloads), 1)
         self.files[name] = good
@@ -758,9 +802,9 @@ class Chooser(unittest.TestCase):
         self.card()
         self.files["card/card.json"] += b" "
         self.open("#p=standard&to=me")
-        self.go("card")
-        expect(self.page.locator("#card-status")).to_contain_text("can't be reached right now")
-        expect(self.key("card-a")).to_have_text("Look again")
+        expect(self.page.locator("#build-warn")).to_contain_text("can't be reached right now")
+        expect(self.key("again")).to_have_text("Look again")
+        expect(self.key("make")).to_have_count(0)
 
 
 if __name__ == "__main__":
