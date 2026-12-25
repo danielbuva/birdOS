@@ -161,10 +161,14 @@ QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id,
         begin == end)
         return -1;
     if (argc >= 3) {
-        if (strncmp(argv[2], "barrier=", 8) || !address(argv[2] + 8, &barrier) ||
-            barrier == begin || barrier == end)
-            return -1;
-        have_barrier = true;
+        if (argc == 3 && !strcmp(argv[2], "series=1")) {
+            series = true;
+        } else {
+            if (strncmp(argv[2], "barrier=", 8) || !address(argv[2] + 8, &barrier) ||
+                barrier == begin || barrier == end)
+                return -1;
+            have_barrier = true;
+        }
     }
     if (argc == 4) {
         if (strcmp(argv[3], "series=1")) return -1;
