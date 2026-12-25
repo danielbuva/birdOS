@@ -49,6 +49,34 @@ static struct {
 
 /* ---- drafting ---- */
 
+/* The ordinary glyphs are drawn at their native mask size. The generic
+ * sampler's bilinear coordinates reduce to the exact source pixel. */
+static int wv_text(const struct ink_font *font, int x, int y, const char *text, u32 tone, int limit) {
+    if (limit <= 0) return x;
+    if (ink_coded(text)) return ink_text(font, x, y, text, tone, limit);
+    int top = y - font->ascent * 55 / 100 - 2;
+    int end = x + limit, pen = x, cut = ink_width(font, text) > limit;
+    if (cut) end -= 3 * font->glyphs['.' - 32].advance;
+    while (*text) {
+        const struct xmb_glyph *g = ink_next_glyph(font, &text);
+        if (pen + g->advance > end) break;
+        int left = pen + g->left, y0 = top + g->top;
+        int from = left < 0 ? -left : 0;
+        int to = left + g->width > ink_w ? ink_w - left : g->width;
+        int first = y0 < ink_top ? ink_top - y0 : 0;
+        int last = y0 + g->height > ink_end ? ink_end - y0 : g->height;
+        for (int row = first; row < last; row++) {
+            u32 *out = ink_to + (y0 + row) * ink_w;
+            const u8 *in = font->bits + g->at + row * g->width;
+            for (int col = from; col < to; col++)
+                if (in[col]) out[left+col] = ink_mix(out[left+col], tone, in[col]);
+        }
+        pen += g->advance;
+    }
+    if (cut) pen = wv_text(font, pen, y, "...", tone, limit);
+    return pen;
+}
+
 static void wv_line(int x0, int y0, int x1, int y1, u32 tone, int thick) {
     if (y0 == y1)
         ink_fill(x0 < x1 ? x0 : x1, y0, (x0 < x1 ? x1 : x0) + 1, y0 + thick, tone, 256U);
@@ -117,7 +145,7 @@ static void wv_centre(const struct ink_font *font, int cx, int y, const char *te
                       int limit) {
     int width = ink_width(font, text);
     if (width > limit) width = limit;
-    (void)ink_text(font, cx - width / 2, y, text, tone, limit);
+    (void)wv_text(font, cx - width / 2, y, text, tone, limit);
 }
 
 /* The title block: the name of the sheet, the clock and the battery. */
@@ -127,9 +155,9 @@ static void wv_block(const char *name, const char *note) {
     wv_frame(x0, y0, x1, y1, 0, WLINE, 2);
     wv_line(x0, y0 + 40, x1, y0 + 40, WLINE, 1);
     wv_line(x0, y0 + 62, x1, y0 + 62, WLINE, 1);
-    (void)ink_text(ink_width(&ink_big, name) > x1 - x0 - 16 ? &ink_mid : &ink_big, x0 + 8, y0 + 21,
+    (void)wv_text(ink_width(&ink_big, name) > x1 - x0 - 16 ? &ink_mid : &ink_big, x0 + 8, y0 + 21,
                    name, INK_TEXT, x1 - x0 - 16);
-    (void)ink_text(&ink_small, x0 + 8, y0 + 52, note, INK_SOFT, x1 - x0 - 16);
+    (void)wv_text(&ink_small, x0 + 8, y0 + 52, note, INK_SOFT, x1 - x0 - 16);
     (void)ink_status(x1 - 8, y0 + 74, INK_TEXT);
 }
 
@@ -197,8 +225,8 @@ static void wv_home(void) {
     char words[64];
     if (count > 10U) count = 10U;
     wv_handheld();
-    (void)ink_text(&ink_big, 18, 30, ink_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24), INK_TEXT, 200);
-    (void)ink_text(&ink_small, 130, 32, "GENERAL ARRANGEMENT", INK_SOFT, 260);
+    (void)wv_text(&ink_big, 18, 30, ink_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24), INK_TEXT, 200);
+    (void)wv_text(&ink_small, 130, 32, "GENERAL ARRANGEMENT", INK_SOFT, 260);
     (void)ink_status(INK_SW - 18, 30, INK_TEXT);
     for (u32 i = 0U; i < count; i++) {
         int left = i < wv_left(count), lit = i == selection;
@@ -217,9 +245,9 @@ static void wv_home(void) {
         ink_fill(x, y, x + 156, y + 36, lit ? WRED : INK_PAPER, 256U);
         wv_frame(x, y, x + 156, y + 36, 0, tone, 2);
         words[append_number(words, 0U, i + 1U)] = 0;
-        (void)ink_text(&ink_mid, x + 9, y + 18, words, lit ? INK_PAPER : INK_SOFT, 20);
+        (void)wv_text(&ink_mid, x + 9, y + 18, words, lit ? INK_PAPER : INK_SOFT, 20);
         wv_line(x + 28, y, x + 28, y + 35, tone, 1);
-        (void)ink_text(&ink_mid, x + 36, y + 18, menu_node[node].label,
+        (void)wv_text(&ink_mid, x + 36, y + 18, menu_node[node].label,
                        lit ? INK_PAPER : tone, 116);
         if (lit) {
             wv_ring(tx, ty, 16, 2, WRED);
@@ -235,17 +263,17 @@ static void wv_home(void) {
         if (at->kind == MENU_KIND_PAGE) n = menu_page_rows(node, behind, &muted);
         else if (at->kind == MENU_KIND_LIST && list_known(at->target)) n = list_count(at->target);
         if (y > INK_FOOT - 30) return;
-        (void)ink_text(&ink_small, 548, y, at->label, WRED, 160);
+        (void)wv_text(&ink_small, 548, y, at->label, WRED, 160);
         if (at->kind == MENU_KIND_PAGE) {
             for (u32 j = 0U; j < n && y + 20 < INK_FOOT - 14; j++) {
                 y += 20;
-                (void)ink_text(&ink_small, 548, y, menu_node[behind[j]].label, INK_SOFT, 160);
+                (void)wv_text(&ink_small, 548, y, menu_node[behind[j]].label, INK_SOFT, 160);
             }
         } else if (n && y + 56 < INK_FOOT - 14) {
             u32 length = append_number(words, 0U, n);
             words[length] = 0;
-            (void)ink_text(&ink_big, 548, y + 30, words, INK_TEXT, 160);
-            (void)ink_text(&ink_small, 548, y + 56, "ON THIS SHEET", INK_SOFT, 160);
+            (void)wv_text(&ink_big, 548, y + 30, words, INK_TEXT, 160);
+            (void)wv_text(&ink_small, 548, y + 56, "ON THIS SHEET", INK_SOFT, 160);
         }
     }
 }
@@ -329,8 +357,8 @@ static void wv_list(u32 level) {
     wv_frame(36, WTOP, WLIST, WTOP + 24 + WROWS * WROW, 0, WLINE, 2);
     wv_line(36, WTOP + 24, WLIST, WTOP + 24, WLINE, 2);
     wv_line(84, WTOP, 84, WTOP + 24 + WROWS * WROW, WDIM, 1);
-    (void)ink_text(&ink_small, 46, WTOP + 12, "ITEM", INK_SOFT, 40);
-    (void)ink_text(&ink_small, 96, WTOP + 12, "DESCRIPTION", INK_SOFT, 200);
+    (void)wv_text(&ink_small, 46, WTOP + 12, "ITEM", INK_SOFT, 40);
+    (void)wv_text(&ink_small, 96, WTOP + 12, "DESCRIPTION", INK_SOFT, 200);
     if (selection >= 4U) first = selection - 4U;
     if (count > WROWS && first > count - WROWS) first = count - WROWS;
     if (count <= WROWS) first = 0U;
@@ -359,7 +387,7 @@ static void wv_list(u32 level) {
         ink = lit ? INK_PAPER : muted ? WDIM : INK_TEXT;
         length = append_number(number, 0U, row + 1U);
         number[length] = 0;
-        (void)ink_text(&ink_small, 74 - ink_width(&ink_small, number), middle, number,
+        (void)wv_text(&ink_small, 74 - ink_width(&ink_small, number), middle, number,
                        lit ? INK_PAPER : INK_SOFT, 48);
         if (value) {
             char value_words[64];
@@ -368,11 +396,11 @@ static void wv_list(u32 level) {
             int chevrons = lit && view == VIEW_MENU && selected_kind() == MENU_KIND_SETTING;
             if (width > 160) width = 160;
             if (chevrons) {
-                (void)ink_text(&ink_mid, right - 12, middle, ">", ink, 16);
-                (void)ink_text(&ink_mid, right - 30 - width, middle, "<", ink, 16);
+                (void)wv_text(&ink_mid, right - 12, middle, ">", ink, 16);
+                (void)wv_text(&ink_mid, right - 30 - width, middle, "<", ink, 16);
                 right -= 15;
             }
-            (void)ink_text(&ink_mid, right - width, middle, text, ink, width + 4);
+            (void)wv_text(&ink_mid, right - width, middle, text, ink, width + 4);
             right -= width + (chevrons ? 26 : 12);
         } else if (item >= ITEM_SYSTEM ||
                    (item >= ITEM_NODE && (menu_node[item & ITEM_INDEX].kind == MENU_KIND_PAGE ||
@@ -383,7 +411,7 @@ static void wv_list(u32 level) {
             right -= 22;
         }
         {
-            int end = ink_text(&ink_mid, 96, middle, name, ink, right - 96 - (star ? 24 : 0));
+            int end = wv_text(&ink_mid, 96, middle, name, ink, right - 96 - (star ? 24 : 0));
             if (star) ink_icon(end + 14, middle, XI_STAR, 16, lit ? INK_PAPER : WRED);
         }
     }
@@ -416,16 +444,16 @@ static void wv_compose(u32 *to) {
         return;
     }
     if (level > 1U) {
-        int end = ink_text(&ink_mid, 36, 40, menu_node[root].label, INK_SOFT, 180) + 10;
-        end = ink_text(&ink_mid, end, 40, "/", INK_SOFT, 20) + 10;
-        (void)ink_text(&ink_big, end, 38, ink_place(root, words, sizeof(words)), INK_TEXT,
+        int end = wv_text(&ink_mid, 36, 40, menu_node[root].label, INK_SOFT, 180) + 10;
+        end = wv_text(&ink_mid, end, 40, "/", INK_SOFT, 20) + 10;
+        (void)wv_text(&ink_big, end, 38, ink_place(root, words, sizeof(words)), INK_TEXT,
                        WLIST - end);
     } else {
-        (void)ink_text(&ink_big, 36, 38, ink_place(root, words, sizeof(words)), INK_TEXT, WLIST - 36);
+        (void)wv_text(&ink_big, 36, 38, ink_place(root, words, sizeof(words)), INK_TEXT, WLIST - 36);
     }
     wv_list(level);
     if (!count && view != VIEW_MENU)
-        (void)ink_text(&ink_mid, 100, WTOP + 60,
+        (void)wv_text(&ink_mid, 100, WTOP + 60,
                        ink_note(menu_word[WORD_LOADING], words, sizeof(words)), INK_SOFT, 300);
     length = append_number(note, 0U, count ? selection + 1U : 0U);
     note[length++] = ' ', note[length++] = 'O', note[length++] = 'F', note[length++] = ' ';
@@ -436,7 +464,7 @@ static void wv_compose(u32 *to) {
         const char *told = selected_note();
         if (told) {
             const char *shown = ink_note(told, words, sizeof(words));
-            (void)ink_text(&ink_small, 36, INK_FOOT - 20, shown, WRED, 420);
+            (void)wv_text(&ink_small, 36, INK_FOOT - 20, shown, WRED, 420);
         }
     }
 }
@@ -465,8 +493,35 @@ static void wv_open(int t) {
     if (r > 4) wv_ring(wv_at.cx, wv_at.cy, r, 3, WRED);
 }
 
+/* Compare exact scanline damage in eight-pixel groups. */
+static int wv_same_line(const u32 *a, const u32 *b) {
+    const xrgb_quad *left = (const xrgb_quad *)a, *right = (const xrgb_quad *)b;
+    for (int i = 0; i < INK_SW / 4; i += 2)
+        if ((left[i] ^ right[i]) | (left[i+1] ^ right[i+1])) return 0;
+    return 1;
+}
+
+static void wv_draw_changed(const u32 *to, const u32 *was, int shown) {
+    for (int y = 0; y < INK_FOOT;) {
+        if (shown && wv_same_line(to + y * INK_SW, was + y * INK_SW)) {
+            y++;
+            continue;
+        }
+        int from = y++;
+        while (y < INK_FOOT &&
+               (!shown || !wv_same_line(to + y * INK_SW, was + y * INK_SW))) y++;
+        const xrgb_quad *in = (const xrgb_quad *)(to + from * INK_SW);
+        volatile xrgb_quad *out = (volatile xrgb_quad *)(fb + (u64)from * RG34XX_FB_STRIDE);
+        for (int i = 0; i < INK_SW * (y - from) / 4; i += 2) {
+            out[i] = in[i]; out[i+1] = in[i+1];
+        }
+        BIRD_PROFILE_RECTANGLE(0, from, INK_SW, y - from);
+    }
+    framebuffer_barrier();
+}
+
 static void wv_present(int shown) {
-    ink_present(wv_back[!wv_at.flip], wv_back[wv_at.flip], shown);
+    wv_draw_changed(wv_back[!wv_at.flip], wv_back[wv_at.flip], shown);
     wv_at.flip = !wv_at.flip;
 }
 
@@ -602,9 +657,9 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
         ink_fill(x0 + in, top + in, x0 + in + t, bottom - in, WLINE, 256U);
         ink_fill(x1 - in - t, top + in, x1 - in, bottom - in, WLINE, 256U);
     }
-    ink_text(&ink_mid, x0 + 26, top + 34, v->title, INK_TEXT, 280);
+    wv_text(&ink_mid, x0 + 26, top + 34, v->title, INK_TEXT, 280);
     if (v->battery[0])
-        ink_text(&ink_small, x1 - 26 - ink_width(&ink_small, v->battery), top + 34, v->battery, WDIM, 80);
+        wv_text(&ink_small, x1 - 26 - ink_width(&ink_small, v->battery), top + 34, v->battery, WDIM, 80);
     ink_fill(x0 + 8, top + 56, x1 - 8, top + 58, WLINE, 256U);
     for (int row = 0; row < v->count; row++) {
         int mid = top + 82 + row * 42, lit = row == v->at;
@@ -612,26 +667,26 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
         number[0] = (char)('1' + row), number[1] = 0;
         ink_disc((float)(x0 + 48), (float)mid, 15.0f, lit ? WRED : WLINE);
         if (!lit) ink_disc((float)(x0 + 48), (float)mid, 13.0f, INK_PAPER);
-        ink_text(&ink_small, x0 + 48 - ink_width(&ink_small, number) / 2, mid, number,
+        wv_text(&ink_small, x0 + 48 - ink_width(&ink_small, number) / 2, mid, number,
                  lit ? INK_PAPER : WLINE, 20);
         if (lit) { /* the leader line, its dot on the part */
             ink_segment((float)(x0 + 64), (float)mid, (float)(x0 + 82), (float)(mid + 17), 1.0f, WRED);
             ink_segment((float)(x0 + 82), (float)(mid + 17), (float)(x1 - 40), (float)(mid + 17), 1.0f, WRED);
             ink_disc((float)(x1 - 40), (float)(mid + 17), 4.0f, WRED);
         }
-        ink_text(&ink_mid, x0 + 92, mid, v->label[row], tone, 250);
+        wv_text(&ink_mid, x0 + 92, mid, v->label[row], tone, 250);
         if (row == v->light) {
             int at = x1 - 50 - ink_width(&ink_small, v->value);
-            ink_text(&ink_small, at, mid, v->value, tone, 80);
-            ink_text(&ink_small, at - 16, mid, "<", tone, 20);
-            ink_text(&ink_small, x1 - 44, mid, ">", tone, 20);
+            wv_text(&ink_small, at, mid, v->value, tone, 80);
+            wv_text(&ink_small, at - 16, mid, "<", tone, 20);
+            wv_text(&ink_small, x1 - 44, mid, ">", tone, 20);
         }
     }
     int x = x0 + 26, y = bottom - 26;
-    x = ink_text(&ink_small, x, y, "A  ", WRED, 40);
-    x = ink_text(&ink_small, x, y, v->open, WDIM, 150) + 24;
-    x = ink_text(&ink_small, x, y, "B  ", WRED, 40);
-    ink_text(&ink_small, x, y, v->back, WDIM, 150);
+    x = wv_text(&ink_small, x, y, "A  ", WRED, 40);
+    x = wv_text(&ink_small, x, y, v->open, WDIM, 150) + 24;
+    x = wv_text(&ink_small, x, y, "B  ", WRED, 40);
+    wv_text(&ink_small, x, y, v->back, WDIM, 150);
     return (struct quick_rect){x0, top, x1, bottom};
 }
 
@@ -640,7 +695,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
 static void look_goodbye(void) {
     if (!look_startup()) return;
     ink_into(wv_back[1], INK_SW, INK_FOOT);
-    (void)ink_text(&ink_big, 360 - ink_width(&ink_big, goodbye_title()) / 2, 34, goodbye_title(), INK_TEXT, 640);
+    (void)wv_text(&ink_big, 360 - ink_width(&ink_big, goodbye_title()) / 2, 34, goodbye_title(), INK_TEXT, 640);
     ink_show(wv_back[1], 0, INK_FOOT);
     goodbye_foot(INK_FOOT);
 }
