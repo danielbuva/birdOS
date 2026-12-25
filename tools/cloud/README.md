@@ -391,6 +391,9 @@ with the inputs of [the first press](#first-press):
 tools/cloud/loader-build-docker.sh BUILD STORAGE LOADER...
 ```
 
+Each line says whether bird-boot or U-Boot started Linux. A loader in two parts needs `START=FILE` for a build that brings no `START` of its
+own; without it the check wants U-Boot. A loader with a second copy is started from each copy.
+
 ## Parts guest
 
 [check-parts-guest.py](check-parts-guest.py) starts a signed build whose big emulators are parts
