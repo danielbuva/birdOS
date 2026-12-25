@@ -12,3 +12,7 @@ ${CC:-cc} -std=gnu11 -O1 -Wall -Wextra -Werror -Wno-unused-function -I"$TMP" -I"
 	"$ROOT/kernel/rocknix/tests/powerstate-host.c" -o "$TMP/power"
 shift $(( $# > 0 ))
 "$TMP/power" "$@"
+# The empty battery, which no build has on yet (docs/LOW_BATTERY.md).
+${CC:-cc} -std=gnu11 -O1 -Wall -Wextra -Werror -Wno-unused-function -DBIRD_BATTERY_EMPTY=1 -I"$TMP" -I"$ROOT/launcher" \
+	"$ROOT/kernel/rocknix/tests/powerstate-host.c" -o "$TMP/power-empty"
+"$TMP/power-empty"

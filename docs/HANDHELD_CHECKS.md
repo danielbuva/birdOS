@@ -403,6 +403,10 @@ change Buildroot, FFmpeg, two kernel files and the reader. A Docker trial build 
 
   With a build that has it: put the file `Bird/dev/emulator-ahead` on BIRD-DATA, start again (it is read once at the start), rest on PSP for two seconds, start a game. `/run/bird/log/init` says `bird-ahead start`
   once for each console, and `/proc/mounts` has the part. Scroll the list with box art while it reads. Delete an emulator right after resting on it: no refusal.
+- **B45 Sleep, wake and Power held after the empty-battery change (the first build with it, any unit, by hand):** the switch is
+  off, but [bird-standby](LOW_BATTERY.md#where-it-stands) changed for everybody. In a game: a short press sleeps and another
+  wakes, the same with the lid; two quick presses leave it awake with sound and buttons; hold Power and it saves, goes off,
+  and the next start goes on there. At the menu: sleep, wake and hold once each.
 
 ## 4. Checks kept with their subject
 Not repeated above. Each page holds the steps and what would reject the change.
