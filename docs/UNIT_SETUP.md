@@ -107,6 +107,8 @@ It has the RG34XX-SP's buttons, lid pin, second card slot and revised screen, th
 - **Open: how a card tells the two apart.** The screen, its name in Anbernic's trees (`rg34xxsp_v1` for both) and the pins
   are the same. The sticks' ADC readings are the first thing to compare on a unit. Until that is known, no card
   chooses this tree. `PANEL2 = 2` makes a trial card for an RG SP only, with this tree in the revised one's place.
+- **That trial card never takes an ordinary update.** A build with `PANEL2 = 0` is refused, but one with 1 would be accepted, because
+  both trees have the same file name in a release, and put the tree with sticks on it. The RG SP's needs a name of its own before a real build has it.
 
 ## Rejected
 
