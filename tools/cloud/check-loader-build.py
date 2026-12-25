@@ -9,7 +9,7 @@ to its own copy of the card at sector 16, as on a handheld. bird-boot is taken o
 of that file and started from there. It reads the build's own Linux, early archive,
 device tree and command line from the card. Nothing is added or changed, so unlike
 check-first-press.py no button is pressed. What the start came to is read from the
-handheld's memory at the end: the shell has taken over the menu, and
+handheld's memory while it runs: the shell has taken over the menu, and
 applications are ready. The board has no boot ROM, runs neither the file's first stage nor its
 BL31, and has no GPU.
 
@@ -83,39 +83,36 @@ def start(options, work, name, card, sram, boot, stage, release):
         "-device", f"loader,file={work/'bird-boot'},addr=0x4a000000,force-raw=on",
         "-device", f"loader,file={stage},cpu-num=0")],
         env={**os.environ, "H700_PANEL": "/dev/null"}, stdin=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    taken = ready = b""
+    right = False
     try:
+        # A real build is quiet on the console, so only the memory shows how far it is.
         end = time.monotonic()+options.limit
-        # The controls come up beside the shell. Then it gets time for the applications.
-        while guest.poll() is None and time.monotonic() < end:
-            time.sleep(1)
-            if console.exists() and b"bird-fixed-controls: lid-ready" in console.read_bytes():
-                end = min(end, time.monotonic()+options.settle)
-                break
-        while guest.poll() is None and time.monotonic() < end:
-            time.sleep(1)
+        while not (taken and ready) and time.monotonic() < end:
+            time.sleep(15)
+            if guest.poll() is not None:
+                return ["the handheld restarted or switched off"], ""
+            with socket.socket(socket.AF_UNIX) as ask:
+                ask.connect(str(talk))
+                ask.settimeout(600)
+                ask.sendall(f'stop\npmemsave 0x40000000 0x80000000 "{memory}"\ncont\ninfo status\n'.encode())
+                said = b""
+                while b"VM status" not in said:
+                    said += ask.recv(4096)
+            taken, ready = (max(now-old, default=b"") for now, old in zip(lines(memory), before))
+            with memory.open("rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as body:
+                right = right or body.find(f"bird_release={release} ".encode()) >= 0
+        time.sleep(options.settle)
         if guest.poll() is not None:
-            return ["the handheld restarted or switched off"], ""
-        with socket.socket(socket.AF_UNIX) as ask:
-            ask.connect(str(talk))
-            ask.settimeout(600)
-            ask.sendall(f'stop\npmemsave 0x40000000 0x80000000 "{memory}"\ninfo status\n'.encode())
-            said = b""
-            while b"VM status" not in said:
-                said += ask.recv(4096)
+            return ["the handheld restarted or switched off once applications were ready"], ""
     finally:
         guest.kill()
         guest.wait()
+        memory.unlink(missing_ok=True)
     said = console.read_text(errors="replace").replace("\r", "")
-    held = lines(memory)
-    with memory.open("rb") as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_READ) as body:
-        right = body.find(f"bird_release={release} ".encode()) >= 0
-    memory.unlink()
     problems = [f"the console says: {line}" for line in said.splitlines() if re.search(r"Kernel panic|\bOops\b|fatal", line)]
-    if "bird-init step=done" not in said:
-        problems.append("the early start never finished")
     if not right:
         problems.append(f"it is not {release}")
-    taken, ready = (max(now-old, default=b"") for now, old in zip(held, before))
     if not taken:
         problems.append("the shell never took the menu over")
     if not ready:
@@ -132,8 +129,8 @@ def main():
     parser.add_argument("--card", type=Path)
     parser.add_argument("--release")
     parser.add_argument("--starts", type=int, default=2)
-    parser.add_argument("--limit", type=int, default=600, help="seconds until the controls have to be there")
-    parser.add_argument("--settle", type=int, default=90, help="seconds from there to the look at the memory")
+    parser.add_argument("--limit", type=int, default=600, help="seconds until applications have to be ready")
+    parser.add_argument("--settle", type=int, default=20, help="seconds it has to stay up after that")
     parser.add_argument("--fill-qemu", default="qemu-system-aarch64")
     parser.add_argument("inputs", nargs="+", type=lambda x: Path(x).resolve())
     options = parser.parse_args()
