@@ -314,10 +314,16 @@ GLideN64. **Owed on C:** the farm's speed, and these games' pictures against 19'
 
 ## Factor 5's own program
 
-**Off on main** (`n64_factor5=0` in `cores.sh`) since December 25, and not in build 20. With it Rogue Squadron stands still on C:
-black from the moment a level is chosen ("Ambush at Mos Eisley"), two runs of two, up to 94 seconds, the emulator at full
-speed. With build 19 the text "Chapter 1" comes. The cause is not this patch but [late pictures](#late-pictures). It stays off
-until both games have been played into a level with that repaired.
+**Off on main** (`n64_factor5=0` in `cores.sh`), in build 20 as a commit of its own. Without the repair of [late pictures](#late-pictures)
+Rogue Squadron stood still with it. On C with both (December 25, 1416 MHz, muted), percent of full speed over the first 84 seconds:
+
+| Game | Build 19 | Interpreter | With both |
+| --- | --- | --- | --- |
+| Rogue Squadron | 71 | 47 | 79 |
+| Battle for Naboo | 50 | 33 | 42 |
+
+Both play into their first level, are left there and come back. Naboo's films stay behind 19: about a third of the emulator's thread
+goes into switching the console's interrupts off and on. That repair is for the build after 20.
 
 [parallel-factor5.patch](../../system/parallel-factor5.patch) sends the graphics lists of Rogue Squadron and Battle for Naboo
 to GLideN64, which reads them itself, when GLideN64 draws. Any other renderer keeps the interpreter, and so does Indiana Jones: it
@@ -339,7 +345,7 @@ for a picture, main's core with parallel-ordinary against the same with one and 
 The games run faster, so the same buttons land in other places: the two Star Wars games are judged by their menus,
 films and opening text, which look right, and no level was played. Twelve positions, six a game, saved while such games ran and loaded into a
 fresh start, all went on. World Driver, Stunt Racer and Mario Tennis show the same scenes before and after. **Owed on
-C:** a level of both, their pictures beside 19's, and the speed over 19's 84 seconds.
+C:** 19's pictures from inside both levels, to lay beside ours.
 
 ## Late pictures
 
@@ -364,11 +370,23 @@ Measured on B (December 25), Rogue Squadron from the page before the level's, 1,
 | --- | --- | --- |
 | at 0 | **stands still** | goes on |
 | 13 later | goes on, 3 late pictures met changed memory | |
-| 26 later | **stands still** | being played |
-| 39 later | **stands still** | being played |
+| 26 later | **stands still** | goes on |
+| 39 later | **stands still** | goes on |
 
-It costs 0.63 ms a picture in this game, whose pictures are large (347 KB).
-**Owed on C:** its failing presses three times, every GLideN64 game through several changes of page.
+Then every N64 game on B from its start with the patch, 9,060 pictures each (2.5 minutes at full speed), counting the late pictures that met
+memory the game had changed. Without the patch each of them writes over something, whether the game still needs it or not. None stood still.
+
+| Game | Late pictures on changed memory | Cost of looking, a picture |
+| --- | --- | --- |
+| Kirby 64 | **11** | 0.24 ms |
+| Rogue Squadron | 4 | 0.66 ms |
+| Battle for Naboo | 3 | 0.71 ms |
+| World Driver Championship | 1 | 0.47 ms |
+| Mario Tennis, Stunt Racer 64 | 0 | 0.30 ms |
+| F-Zero X, Mario Kart 64, Super Mario 64 (gln64) | not affected | none |
+
+On C the presses that stood still three times out of three went on in four runs out of four, five times past the place, into the
+first level. **Owed on C:** every GLideN64 game through several changes of page.
 
 ## Leaving in the middle of a picture
 
