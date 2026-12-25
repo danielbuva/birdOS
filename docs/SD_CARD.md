@@ -176,13 +176,13 @@ and about 40 ms to a game's sound ([how](../tools/system/README.md)).
 | --- | ---: | ---: |
 | Blocks read, packed | 18 blocks, 0.66 MB | 315 blocks, 13.9 MB |
 | Pieces they lie in | 11, ten of them in the first 15 MB | 22, twenty of them in the first 27 MB |
-| Gain if all lay in one piece, at 0.25 ms for a read command | at most 2.5 ms (E) | at most 5 ms (E) |
+| Gain if all lay in one piece and were asked for at once, at 0.24 to 0.38 ms a request | at most 4 ms (E) | at most 8 ms (E) |
 | Packed bytes that belong to files nobody asked for | in the blocks that applications wait for: gone on `main`, three full blocks instead of six | 0.25 MB of 13.9, 11 ms (E) |
 | Size of SYSTEM | the same | the same |
 
 - **Lying together joins nothing by itself.** Linux asks for each block of SYSTEM when a program needs it. Only somebody who asks for a whole stretch saves the commands, and for a game `bird-ready unpack` reads ahead anyway: once that has run, the order no longer counts for a game.
 - **The larger gain was inside the programs:** blocks that hold a few used functions among many unused ones, next section.
-- **Two files of a first game are missing in the list** and lie 80 MB behind the rest: `libpipewire-module-session-manager.so` and `libspa-dbus.so`. Add them when the list is recorded again, about 0.5 ms (E).
+- **Two files of a first game are missing in the list** and lie 80 MB behind the rest: `libpipewire-module-session-manager.so` and `libspa-dbus.so`. Add them when the list is recorded again, under 1 ms (E).
 
 ## Programs laid out by use
 

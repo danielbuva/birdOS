@@ -14,10 +14,10 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[3]
 SYSTEM = ROOT/"tools/system"
 
-# A study: no recipe takes it yet.
+# A study: no recipe takes the recorder yet.
 for recipe in ("apps.sh", "cores.sh"):
     text = (SYSTEM/recipe).read_text()
-    assert "bird-back" not in text and "mgba-rest" not in text, recipe
+    assert "bird-back" not in text, recipe
 
 compiler = shutil.which("gcc") or shutil.which("clang")
 if sys.platform != "linux" or not compiler:

@@ -6,13 +6,13 @@ This page is the one list. Each idea that would change the loader and is not in 
 or runs on a unit.** `43ded73e` itself has not been written to one either.
 
 **M** measured on A unless it says B, **R** read or counted in code, **E** estimate. Bytes are taken at the card's 23.8 MB/s (M), so 1 KB is
-0.04 ms, and one more read command at 0.23 to 0.25 ms (M, [B](LOADER_START.md#the-estimate)). What the boot ROM reads is slower: 1 KB is 0.17 ms (R).
+0.04 ms, and one more read command at 0.24 ms in a row and 0.38 ms elsewhere (M, [A](SD_CARD.md#what-one-card-request-costs)). What the boot ROM reads is slower: 1 KB is 0.17 ms (R).
 
 ## In short
 
 1. **The loader can be locked and birdOS can still get faster.** [bird-boot splits in two](#bird-boot-in-two-parts): a small part that is locked, and the
-   rest as a file of each build, replaced by ordinary updates. It costs no time and even saves about 1.5 ms (E).
-2. **Then only the first stage and BL31 have to be final.** What is left there is 3 to 4 ms (E), all in the first stage, listed as F1 to F5.
+   rest as a file of each build, replaced by ordinary updates. The split alone is about 1.6 ms later, and what its second part already does better gives about 2.4 ms back (both calculated).
+2. **Then only the first stage and BL31 have to be final.** What is left there is about 3 ms (E), all in the first stage, listed as F1 to F5.
 3. **Everything larger is on the other side of that line:** 29 to 33 ms from the late archive (M, from memory), the kernel split, denser packing.
 4. **Both kinds of [deep sleep](#deep-sleep-what-it-really-costs) stay possible** (dani, 2026-12-25), off: a hook in BL31 for free and an opening in the first stage for 0.15 ms (E).
 
@@ -20,7 +20,7 @@ or runs on a unit.** `43ded73e` itself has not been written to one either.
 
 | # | Change | Gain | Risk | What proves it |
 | --- | --- | ---: | --- | --- |
-| F1 | **[bird-boot in two parts](#bird-boot-in-two-parts)** | 1.5 ms (E), and no loader write for any later idea on this page | Medium. A frozen agreement between the two parts | Every fault case of `check-bird-boot.py` again, with a missing, old, damaged and hanging second part. Ten starts on A from memory |
+| F1 | **[bird-boot in two parts](#bird-boot-in-two-parts)** | About 1 ms with [what `START` does better since](#not-in-the-loader-any-more-each-can-come-with-an-ordinary-update) (calculated), and no loader write for any later idea on this page | Medium. A frozen agreement between the two parts | Every fault case of `check-bird-boot.py` again, with a missing, old, damaged and hanging second part. Ten starts on A from memory |
 | F2 | **No eMMC code in the first stage** ([`spl:sd-only`](BOOT_ROM.md#could-the-first-stage-be-smaller), written), and a header that names the shorter length ([rom-length.py](../kernel/uboot-fast/check/rom-length.py) with `used`) | 0.4 ms (R for the bytes) | Low. All card replays pass. New is only the length | The ROM under [brom.py](../kernel/uboot-fast/check/brom.py) with the exact file, then the ROM's own time marks on A |
 | F3 | **Two reads for BL31 and bird-boot, from fixed places,** instead of five reads through a general image format. Our packer writes the places into the first stage. **Written as `spl:fixed-places`,** with two reads: one for both would need a new kind of descriptor list for 0.2 ms | 1 ms for four commands, 0.8 for 4.5 KB less in the ROM's read (E) | Medium: a new way to load, where a fault means a dark unit | The linked replays with each piece missing, late or damaged. If it isn't clean, F3 stays out and the rest goes ahead |
 | F4 | **No error texts for the serial pads** in the first stage. **Written as `spl:silent`**: driver, texts and their timers are left out of the build, the pads' clock and pins stay set | 0.9 ms (E), 5.4 KB (R) | Low. The notes in on-chip memory stay. Nobody has pads soldered | Same replays, same register trace for RAM |
@@ -31,7 +31,7 @@ or runs on a unit.** `43ded73e` itself has not been written to one either.
 
 F2 to F4 are separate items, so each can fall out alone. The RAM code stays byte for byte the source it is, and its register trace must not change.
 With F2, F4 and F5 the first stage is 33.3 instead of 40.9 KB, so the ROM reads 14 sectors less: 1.2 ms (E). With F3 too it is 27.8 KB: 25 sectors less, 2.2 ms (E),
-and three read commands less, 0.7 ms (E). F7 and F8 take two sectors of it back. The memory set-up's writes and waits are the same
+and three read commands less, 0.7 to 1.1 ms (E). F7 and F8 take two sectors of it back. The memory set-up's writes and waits are the same
 ones in all fourteen emulated cases (seven memory shapes, both supplies), and the card replays pass. In no loader file.
 Also in the final file: the [fallback for a build that hangs](LOADER_SAFETY.md). That page also answers the second copy of the loader.
 

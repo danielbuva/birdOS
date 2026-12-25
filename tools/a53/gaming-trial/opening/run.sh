@@ -2,13 +2,13 @@
 # On C, build 20, at the menu:  cd /run/bird-lab && bash quiet.sh bash run.sh [step...]
 # Steps in order: sp save build20 player exits. No restart, no kernel start. Nothing is installed.
 # Results: /run/bird-lab/out/. Copy it off, then: python3 report.py out
-set -u
+set -u; MADE=
 L=/run/bird-lab; cd $L; O=$L/out; S=/run/bird-shadow; STATE=/storage/bird-data/Bird/state; mkdir -p $O
 steps=${*:-sp save build20 player exits}
 say() { echo "$(date -u +%T) $*" | tee -a $O/run.log; }
 stop() { say "STOP: $*"; exit 1; }
 end() { sh small-player/trial.sh off >/dev/null 2>&1; rm -f /run/bird/quick-close
-    for p in /storage/roms/*/ZZTEST-count.*; do [ ! -f "$p" ] || rm -f "$p"; done
+    for p in /storage/roms/*/ZZTEST-count.*; do [ ! -f "$p" ] || rm -f "$p"; done; for p in $MADE; do rmdir /storage/roms/$p; done
     mountpoint -q $STATE && umount $STATE; bash shadow.sh off | tee -a $O/run.log; }
 [ -e $S ] && stop "shadow is already on"
 bash shadow.sh on || stop "shadow"
@@ -29,7 +29,7 @@ sp) sh small-player/trial.sh on || stop "small player"
     done
     sh small-player/trial.sh off ;;
 save) python3 -B rom.py write $O/count
-    for e in gb:GB gba:GBA nes:FC sfc:SNES md:MD sms:MS; do cp $O/count/ZZTEST-count.${e%:*} /storage/roms/${e#*:}/ || stop "no folder ${e#*:}"; done
+    for e in gb:GB gba:GBA nes:FC sfc:SNES md:MD sms:MS; do [ -d /storage/roms/${e#*:} ] || { mkdir /storage/roms/${e#*:} && MADE="$MADE ${e#*:}"; }; cp $O/count/ZZTEST-count.${e%:*} /storage/roms/${e#*:}/ || stop "no folder ${e#*:}"; done
     python3 -B drive.py sp5 50 2>&1 | tee -a $O/run.log; [ ${PIPESTATUS[0]} = 0 ] || stop "SP5" ;;
 build20) games 'time|both' | while read -r core rel; do say "step 2 $rel"; times build20 "$core" "$rel" warm:1 cold:3 ready:3 readylast:3 warm:10 </dev/null; done ;;
 player) sh small-player/trial.sh on || stop "small player"
