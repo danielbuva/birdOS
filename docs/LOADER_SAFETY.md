@@ -28,7 +28,7 @@ raw area, ever. **The final file carries the locked part** (first stage, BL31, b
 the start. With F8 a bad sector under the first copy then no longer leaves a dark unit, and a start reads nothing more. It
 doesn't protect against a first stage that hangs. Before, this said to write no copy and keep the sectors free.
 
-The write order: U-Boot at 1024, the copy at 512, zeros in sector 16, the rest of the front, sector 16 last. Over a loader
+[bird-uboot-flash.sh](../firmware/bird-uboot-flash.sh) writes in this order (tested with a cut in every write, on a file): U-Boot at 1024, the copy at 512, zeros in sector 16, the rest of the front, sector 16 last. Over a loader
 whose own U-Boot lies across sector 512 (`1c9d2aa6` on A) only an ordinary start works until that write ends, and over
 `fe50103b` a short window stays dark in any order (the first write in the table above).
 
