@@ -88,6 +88,7 @@ nothing after it would be taken at every restart, and after three starts the lig
    If the first stage or BL31 stops anywhere after that, the unit restarts by itself and that start takes no session. bird-boot takes both over at its first
    steps: it doesn't know the word, so it begins its count anew, and it sets the watchdog again. This is for what the replays can't show, since the first run on
    a unit is the loader write itself.
+   [`spl:stage-watchdog`](../kernel/uboot-fast/README.md) replaces this step: the watchdog runs at every start and has a word of its own.
 1. Host at 25 MHz. CMD13 with the ROM's address: **transfer state, ready, unlocked, no error bit**.
 2. One line, deselect, then the usual set-up from where the address is known: CID by address (CMD10), CSD (it must be
    version 2, which is what block addressing means), select, SCR, the high-speed check, four lines, the high-speed switch.

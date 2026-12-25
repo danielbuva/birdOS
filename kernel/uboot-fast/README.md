@@ -147,6 +147,14 @@ confirm them and sets it up from there, without CMD0 or the power-up wait
 runs [74 hand-overs](check/spl_session.py): the card as the ROM leaves it, every other state, and
 each command of the new script failing in each way it can.
 
+`spl:stage-watchdog` goes after it and is in no loader. The 16 s watchdog then runs from the first stage's
+first lines at every start from a card, so a hang there or in BL31 restarts, where today only a kept
+card session is watched. The stage counts the starts in a row that ended before bird-boot in a clock chip's
+word of its own (`0x07000104`), which bird-boot clears. After three, the next start runs without the watchdog
+and stops where it fails, so a fault that lasts does not restart for ever, and the one after that is watched
+again. A start over USB is not watched. The linked check adds seven hand-overs for it and lets the stage give up
+once before and once after the third start.
+
 ### Does the ROM's time follow the first stage's length?
 
 A smaller first stage is a rewrite, so ask first. [rom-length.py](check/rom-length.py) makes

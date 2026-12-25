@@ -1,0 +1,112 @@
+SPDX-License-Identifier: GPL-2.0+
+RG34XX-SP legacy SPL only, after card-session, whose own watchdog it replaces.
+The 16 s watchdog runs from the stage's first lines, at every start from a card
+and whatever bird-boot's count of unfinished starts says. Before it, a hang in
+this stage or in BL31 stayed dark, and a failed memory set-up restarted without
+end. The word has a place of its own: bird-boot has to clear 0x07000104.
+
+--- a/arch/arm/mach-sunxi/board.c
++++ b/arch/arm/mach-sunxi/board.c
+@@ -470,6 +470,42 @@
+ 	return result;
+ }
+ 
++/* stage-watchdog: starts in a row that ended in this stage or in BL31 are
++ * counted in a clock chip's word, and the 16 s watchdog runs from here on.
++ * bird-boot, which starts it again, clears the word. After three of them
++ * this stage goes on without the watchdog and stops where it fails: a fault
++ * that lasts must not restart for ever. The word is cleared here then,
++ * because a stage that hangs can't, so the next start is watched again.
++ */
++#define BIRD_STAGE_WORD		((void *)0x07000104)
++#define BIRD_STAGE_BEGUN	0x42435300U
++#define BIRD_STAGE_TRIES	3
++bool bird_first __section(".data");		/* watched, and none before it ended here */
++static bool bird_last __section(".data");	/* stop, don't restart */
++
++static void bird_watch(void)
++{
++	u32 word = readl(BIRD_STAGE_WORD);
++	u32 begun = (word & ~0xffU) == BIRD_STAGE_BEGUN ? word & 0xff : 0;
++
++	/* A start over USB takes as long as a person does. */
++	if (sunxi_get_boot_device() != BOOT_DEVICE_MMC1)
++		return;
++	if (begun >= BIRD_STAGE_TRIES) {
++		bird_last = true;
++		writel(0, BIRD_STAGE_WORD);
++		return;
++	}
++	word = BIRD_STAGE_BEGUN | (begun + 1);
++	writel(word, BIRD_STAGE_WORD);
++	if (readl(BIRD_STAGE_WORD) != word)
++		return;
++	writel(1, (void *)0x030090b4);
++	writel(0xb1, (void *)0x030090b8);
++	writel(0x0a57 << 1 | 1, (void *)0x030090b0);
++	bird_first = !begun;
++}
++
+ void board_init_f(ulong dummy)
+ {
+ 	/* card-session: what the ROM knows of its card, and the 24 MHz
+@@ -483,6 +519,7 @@
+ 	BIRD_CARD_NOTE->rom_tick[2] = readl((void *)0x54fec);	/* header read */
+ 	BIRD_CARD_NOTE->rom_tick[3] = readl((void *)0x5505c);	/* first stage read */
+ 	BIRD_CARD_NOTE->magic = BIRD_CARD_MAGIC;
++	bird_watch();
+ 
+ 	sunxi_sram_init();
+ 
+@@ -508,6 +545,8 @@
+ #if !CONFIG_IS_ENABLED(SYSRESET)
+ void reset_cpu(void)
+ {
++	while (bird_last)
++		;
+ #if defined(CONFIG_SUNXI_GEN_SUN4I) || defined(CONFIG_MACH_SUN8I_R40)
+ 	static const struct sunxi_wdog *wdog =
+ 		 &((struct sunxi_timer_reg *)SUNXI_TIMER_BASE)->wdog;
+--- a/drivers/mmc/mmc.c
++++ b/drivers/mmc/mmc.c
+@@ -2914,25 +2914,16 @@
+ 	BIRD_CARD_NOTE->outcome = BIRD_CARD_UNCLAIMED;
+ 	/* A start before this one did not finish (the low byte of the RTC word
+ 	 * bird-boot and U-Boot count in), maybe because a session served this
+-	 * stage's reads and no later one. Taken again it would every time.
++	 * stage's reads and no later one. Taken again it would every time. Nor
++	 * after one that ended in this stage, which the session may have done.
+ 	 */
+-	if (readl((void *)0x07000118) & 0xff)
++	if (!bird_first || readl((void *)0x07000118) & 0xff)
+ 		return false;
+ 	/* booted from this card, which is ready and block addressed */
+ 	if (!(BIRD_CARD_NOTE->rca & 0xffff) ||
+ 	    (BIRD_CARD_NOTE->ocr & (OCR_BUSY | OCR_HCS)) != (OCR_BUSY | OCR_HCS) ||
+ 	    sunxi_get_boot_device() != BOOT_DEVICE_MMC1)
+ 		return false;
+-	/* Should this stage stop anywhere after this, the watchdog restarts it in
+-	 * 16 s, and the word keeps that start from a session. bird-boot takes both
+-	 * over: the word isn't its count, so it begins that anew.
+-	 */
+-	writel(BIRD_CARD_BEGUN, (void *)0x07000118);
+-	if (readl((void *)0x07000118) != BIRD_CARD_BEGUN)
+-		return false;
+-	writel(1, (void *)0x030090b4);
+-	writel(0xb1, (void *)0x030090b8);
+-	writel(0x0a57 << 1 | 1, (void *)0x030090b0);
+ 	return true;
+ }
+ 
+--- a/include/bird_card_note.h
++++ b/include/bird_card_note.h
+@@ -14,8 +14,7 @@
+ #define BIRD_CARD_NOTE	((volatile struct bird_card_note *) \
+ 			 (CONFIG_SUNXI_SRAM_ADDRESS + 0xa0))
+ #define BIRD_CARD_MAGIC	0x31534342U	/* BCS1 */
+-/* In the RTC word while a session has not led to bird-boot. Not its count. */
+-#define BIRD_CARD_BEGUN	0x42435301U
++extern bool bird_first;		/* stage-watchdog, in board.c */
+ 
+ /* outcome: how far the session got. Anything but TAKEN then ran the full setup. */
+ enum {

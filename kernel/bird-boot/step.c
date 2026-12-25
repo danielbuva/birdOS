@@ -29,6 +29,12 @@ struct step step_read(u32 unfinished, int read, bool alone)
 {
 	if (!unfinished)
 		return read == OK ? keep(NEXT_START) : step_back(read, false);
+	/*
+	 * Nobody knows then if U-Boot can start this build. It would run without its
+	 * watchdog and leave a count that stops the next start as well. Look once more.
+	 */
+	if (read == BROKEN && unfinished == LAST - 1)
+		return count(NEXT_RESTART, LAST);
 	if (read != OK || !alone)
 		return keep(NEXT_UBOOT);
 	return unfinished < LAST ? count(NEXT_START, unfinished + 1) : count(NEXT_STOP, 0);

@@ -19,6 +19,8 @@
 # spl:card-landed, after spl:card-idma, notices data that never reached RAM.
 # spl:card-25mhz, after spl:card-waits, leaves 400 kHz once the card has its address. In no loader.
 # spl:card-session, after spl:card-waits, keeps the card as the boot ROM left it (docs/BOOT_ROM.md). In no loader.
+# spl:stage-watchdog, after spl:card-session, runs the watchdog from the first stage's first lines at every start.
+# bird-boot has to clear its word, 0x07000104, which only the one with lock.c does. In no loader.
 # spl:dram-known sets the RAM up once, not four times. dani decided against it (docs/LPDDR3.md).
 # spl:sd-only leaves eMMC out of the first stage (docs/BOOT_ROM.md). In no loader.
 # `panel-wake` (../panel/README.md) goes last.
@@ -70,6 +72,10 @@ for spec in "$@"; do
     case ",${spec#*=}," in
         *,spl:card-waits,*spl:card-session,*) ;;
         *,spl:card-session,*) fail 'spl:card-session needs spl:card-waits before it' ;;
+    esac
+    case ",${spec#*=}," in
+        *,spl:card-session,*spl:stage-watchdog,*) ;;
+        *,spl:stage-watchdog,*) fail 'spl:stage-watchdog needs spl:card-session before it' ;;
     esac
     case ",${spec#*=}," in
         *,package,*) ;;

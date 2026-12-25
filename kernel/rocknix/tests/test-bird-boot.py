@@ -79,6 +79,8 @@ class BirdBoot(unittest.TestCase):
                 want = (uboot, -1) if count else (start, 1)
             elif what == 'read' and not count:
                 want = {ok: (start, -1), odd: (uboot, 0), broken: (restart, -1)}[said]
+            elif what == 'read' and count == 2 and said == broken:
+                want = (restart, 3)
             elif what == 'read':
                 want = (uboot, -1) if said or not alone else (start, count + 1) if count < 3 else (stop, 0)
             elif what == 'uncounted':
