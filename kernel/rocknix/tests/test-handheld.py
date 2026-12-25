@@ -129,7 +129,9 @@ class Handheld(built.BuildFixture):
         self.assertFalse(update.exists())
         self.assertFalse((self.data/"Bird/incoming/update").exists())
         self.assertEqual(u.stored_builds(self.data), ["v1", "v2"])
-        self.assertEqual(self.press(True)[0], 0)  # keep it, then no file
+        status, shown = self.press(True)
+        self.assertEqual(status, 0)
+        self.assertIn("THE NEW VERSION IS KEPT", shown[-1])  # not "no update file found"
         self.assertEqual(u.stored_builds(self.data), ["v2"])
         self.assertFalse((self.flash/"bird-releases/v1").exists())
 
@@ -259,9 +261,10 @@ class Handheld(built.BuildFixture):
     def test_what_is_not_offered(self):
         self.refused("NO UPDATE FILE FOUND")
         put(self.data, "junk"+h.SUFFIX, b"not a zip")
-        self.refused("THIS UPDATE CAN NOT BE USED")
+        self.refused("copy it again")
+        (self.data/("junk"+h.SUFFIX)).unlink()
         self.copy("v2", 2, 1, key=self.other)
-        self.refused("THIS UPDATE CAN NOT BE USED")
+        self.refused("not an official birdos update")
         self.copy("v0", 0, 0)
         self.refused("THIS CARD IS UP TO DATE")
 
@@ -313,7 +316,8 @@ class Handheld(built.BuildFixture):
         put(self.root, "power/status", b"Charging\n")
         full = shutil._ntuple_diskusage(1 << 30, 1 << 30, 1 << 20)
         with patch.object(h.shutil, "disk_usage", lambda path: full):
-            self.refused("free up", True)
+            # What is missing, not all of what an update takes.
+            self.refused(f"free up {h.SPARE >> 20} mb more", True)
         self.assertEqual(self.press(True)[0], h.RESTART)
 
     def test_damaged_download(self):

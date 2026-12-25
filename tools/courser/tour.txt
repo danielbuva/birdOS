@@ -10,8 +10,7 @@
 700 l
 900 a
 900 p 04-play-line
-600 d
-500 a
+1100 a
 900 p 05-systems
 700 a
 900 p 06-games
@@ -64,6 +63,7 @@
 600 l
 900 p 20-map-play
 600 a
+300 m
 600 a
 900 p 21-search
 300 a

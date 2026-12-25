@@ -8,3 +8,6 @@
 #define LOOK_MOVES 1
 /* "full" draws the whole screen anew, "wave" one frame of a glide. */
 #define LOOK_FILM_COST(wave) ((wave) ? cr_blit_glide(96U) : (cr_forget(), cr_compose()))
+
+/* The panel on the Menu button, in this look's own character. */
+#define LOOK_PANEL_DRAWS 1

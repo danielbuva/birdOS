@@ -18,6 +18,51 @@
 
 struct unix_address { u16 family; char path[108]; };
 
+/* Haptics (docs/MENU.md): the pad's motor, a force feedback device in Linux.
+ * Off, nothing here is opened. On, one effect is uploaded once and a press
+ * writes one event: the driver starts the motor from a worker and the kernel
+ * stops it when the effect's time is up, so the menu waits for neither. The
+ * effect belongs to this descriptor, so leaving for a game stops the motor. */
+#define EVIOCSFF_RUMBLE 0x40304580UL
+struct haptic_effect { /* struct ff_effect with its rumble member */
+    u16 type;
+    short id;
+    u16 direction, button, interval, length, delay, pad;
+    u16 strong, weak, rest[14];
+};
+_Static_assert(sizeof(struct haptic_effect) == 48U, "the kernel's ff_effect");
+static u16 haptic_id;
+
+static __attribute__((noinline, minsize)) void haptic_set(u32 strength) {
+    /* Light, medium, strong: milliseconds and power. Not yet felt on a unit. */
+    static const u16 length[3] = {16U, 22U, 40U};
+    static const u16 power[3] = {0xa000U, 0xffffU, 0xffffU};
+    struct haptic_effect effect = {0};
+    if (haptic_fd >= 0) sys_close(haptic_fd);
+    haptic_fd = -1;
+    if (!strength || strength > 3U) return;
+    haptic_fd = (int)fixed_open(BIRD_DEVICE_INPUT_NODE, 1 /* O_WRONLY */ | O_NONBLOCK | O_CLOEXEC);
+    if (haptic_fd < 0) return;
+    effect.type = 0x50U; /* FF_RUMBLE */
+    effect.id = -1;
+    effect.length = length[strength - 1U];
+    effect.strong = power[strength - 1U];
+    if (sys_ioctl(haptic_fd, EVIOCSFF_RUMBLE, &effect) < 0) {
+        sys_close(haptic_fd);
+        haptic_fd = -1;
+        return;
+    }
+    haptic_id = (u16)effect.id;
+}
+
+static __attribute__((noinline, minsize)) void haptic_tick(void) {
+    struct input_event event = {0};
+    event.type = 0x15U; /* EV_FF */
+    event.code = haptic_id;
+    event.value = 1;
+    (void)sys_write(haptic_fd, &event, sizeof(event));
+}
+
 static __attribute__((noinline, minsize)) int extras_socket(void) {
     return (int)sys_socket(1, 2 | O_CLOEXEC | O_NONBLOCK, 0);
 }
@@ -35,7 +80,12 @@ static __attribute__((noinline, minsize)) void extras_send(int fd, const struct 
 static __attribute__((noinline, minsize)) void chime(char what) {
     static const struct unix_address address = {1, "\0bird-chime"};
     static int fd = -1;
-    if (chime_known && !chime_mode) return;
+    if (chime_known) {
+        if (!chime_mode) return;
+        /* 'h', 'g' and '2' (a find in Magpie) are not presses. */
+        if (haptic_fd >= 0 && what != CHIME_HERE && what != CHIME_GONE && what != '2') haptic_tick();
+        if (!(chime_mode & CHIME_SOUND)) return;
+    }
     if (fd < 0) fd = extras_socket();
     if (fd >= 0) extras_send(fd, &address, sizeof("\0bird-chime") - 1U, &what, 1U);
 }
@@ -62,6 +112,12 @@ _Static_assert(RG34XX_FB_STRIDE == RG34XX_FB_WIDTH * 4U, "the copy has the scree
 static u32 saver_hold[RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT]
     __attribute__((aligned(RETURN_PAGE)));
 static volatile u8 *saver_display;
+#if defined LOOK_PANEL_DRAWS || defined LOOK_PANEL_SURPRISE
+/* Where a look draws the quick panel: blending on the screen itself would read
+ * it back, which is slow. Whole pages, so giving it back takes nothing else. */
+static u32 quick_page[(RG34XX_FB_BYTES + RETURN_PAGE - 1U) / RETURN_PAGE * RETURN_PAGE / 4U]
+    __attribute__((aligned(RETURN_PAGE)));
+#endif
 static u64 saver_due_ms;
 static u32 saver_seed;
 
@@ -115,7 +171,7 @@ static __attribute__((noinline, minsize)) int start_saver(void) {
     copy_screen(saver_hold, (volatile u32 *)fb);
     saver_display = fb;
     fb = (volatile u8 *)saver_hold;
-    saver = 1;
+    saver = SAVER_PICTURE;
     saver_seed = (u32)boot_ms();
     draw_saver();
     return 1;
@@ -128,20 +184,23 @@ static __attribute__((noinline, minsize)) void stop_saver(void) {
     copy_screen((volatile u32 *)fb, saver_hold);
     framebuffer_barrier();
     discard_pages(saver_hold, sizeof(saver_hold));
+#if defined LOOK_PANEL_DRAWS || defined LOOK_PANEL_SURPRISE
+    discard_pages(quick_page, sizeof(quick_page));
+#endif
     forget_pictures();
     menu_dim_deadline_ms = 0U;
 }
 
 static __attribute__((noinline, minsize)) u64 saver_poll_timeout(u64 timeout_ms) {
     u64 now, wait;
-    if (!saver || menu_dim_level) return timeout_ms;
+    if (saver != SAVER_PICTURE || menu_dim_level) return timeout_ms;
     now = boot_ms();
     wait = saver_due_ms > now ? saver_due_ms - now : 0U;
     return wait < timeout_ms ? wait : timeout_ms;
 }
 
 static __attribute__((noinline, minsize)) int service_saver(long poll_result) {
-    if (poll_result != 0 || !saver || menu_dim_level || boot_ms() < saver_due_ms)
+    if (poll_result != 0 || saver != SAVER_PICTURE || menu_dim_level || boot_ms() < saver_due_ms)
         return 0;
     draw_saver();
     return 1;

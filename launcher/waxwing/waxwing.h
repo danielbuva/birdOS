@@ -123,17 +123,25 @@ static const struct { float x, y, r, ax, ay, rate, phase; } wx_drift[] = {
 /* The field: each drop adds (r*r / distance*distance) squared, so its surface is
  * at r and two that come close run together. */
 static void wx_field(const struct wx_ball *ball, int count) {
+    /* Horizontal distance is the same for every row. Keep the subtraction
+     * separate from the original denominator arithmetic. */
+    float dx_of[WX_BALLS][WX_GX];
+    for (int b = 0; b < count; b++) {
+        float from = ball[b].x, till = from + ball[b].stretch;
+        for (int i = 0; i < WX_GX; i++) {
+            float x = (float)(i * WX_CELL);
+            float near = x < from ? from : x > till ? till : x;
+            dx_of[b][i] = x - near;
+        }
+    }
     for (int j = 0; j < WX_GY; j++) {
         float y = (float)(j * WX_CELL);
         float *line = wx_grid[j];
         for (int i = 0; i < WX_GX; i++) line[i] = 0.0f;
         for (int b = 0; b < count; b++) {
             float r2 = ball[b].r * ball[b].r, dy = y - ball[b].y, dy2 = dy * dy;
-            float from = ball[b].x, till = from + ball[b].stretch;
             for (int i = 0; i < WX_GX; i++) {
-                float x = (float)(i * WX_CELL);
-                float near = x < from ? from : x > till ? till : x;
-                float dx = x - near;
+                float dx = dx_of[b][i];
                 float q = r2 / (dx * dx + dy2 + 1.0f);
                 q = q > 1.6f ? 1.6f : q;
                 line[i] += q * q;
@@ -153,10 +161,34 @@ static void wx_paint(u32 *to) {
             int left = (int)((a[0] + (b[0] - a[0]) * t) * 32768.0f);
             for (int i = 1; i < WX_GX; i++) {
                 int right = (int)((a[i] + (b[i] - a[i]) * t) * 32768.0f);
+                if (left < 40 * 256 && right < 40 * 256) {
+                    out[0] = out[1] = out[2] = out[3] = lut[0];
+                    out += WX_CELL;
+                    left = right;
+                    continue;
+                }
                 int v = left, step = (right - left) >> 2;
-                for (int n = 0; n < WX_CELL; n++, v += step) {
-                    int f = v >> 8;
-                    *out++ = lut[f < 0 ? 0 : f >= WX_SHADES ? WX_SHADES - 1 : f];
+                int f0 = v >> 8, f3 = (v + 3 * step) >> 8;
+                int lo = f0 < f3 ? f0 : f3, hi = f0 > f3 ? f0 : f3;
+                /* The four samples are monotone. These LUT ranges have
+                 * exactly one colour, including the clamped end ranges. */
+                if (hi < 40 || lo >= 232 || (lo >= 136 && hi < 168)) {
+                    u32 colour = lut[hi < 40 ? 0 : lo >= 232 ? 232 : 136];
+                    out[0] = out[1] = out[2] = out[3] = colour;
+                    out += WX_CELL;
+                } else if (lo >= 0 && hi < WX_SHADES) {
+                    /* The end samples are in the LUT's middle and imply
+                     * the two interior samples are too. */
+                    out[0] = lut[f0];
+                    out[1] = lut[(v + step) >> 8];
+                    out[2] = lut[(v + 2 * step) >> 8];
+                    out[3] = lut[f3];
+                    out += WX_CELL;
+                } else {
+                    for (int n = 0; n < WX_CELL; n++, v += step) {
+                        int f = v >> 8;
+                        *out++ = lut[f < 0 ? 0 : f >= WX_SHADES ? WX_SHADES - 1 : f];
+                    }
                 }
                 left = right;
             }
@@ -521,4 +553,46 @@ static void look_service(void) {
     wx_at.next = now + WX_FRAME_MS;
     (void)sys_ioctl(fb_fd, INK_VSYNC, &unused);
     wx_frame_at(now);
+}
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+
+/* The lamp's glass: the chosen row lies on a bar of wax with a drip under it. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    static const u32 wax = 0xff6a2bU;
+    char text[64];
+    int h = 114 + v->count * 48, x0 = 160, x1 = 560, top = (INK_SH - h) / 2, bottom = top + h;
+    ink_into((u32 *)(void *)fb, INK_SW, INK_SH);
+    ink_box(x0 - 3, top - 3, x1 + 3, bottom + 3, 63, 0x7a4a40U);
+    for (int y = top; y < bottom; y++) {
+        int d = y - top < 60 ? top + 60 - y : bottom - 1 - y < 60 ? y - (bottom - 61) : 0, in = 0;
+        while (d && (60 - in) * (60 - in) + d * d > 60 * 60 + 60) in++;
+        ink_fill(x0 + in, y, x1 - in, y + 1,
+                 ink_mix(INK_BACK, WX_DARK, (u32)((y - top) * 256 / h)), 256U);
+    }
+    ink_text(&ink_mid, (INK_SW - ink_width(&ink_mid, v->title)) / 2, top + 30, v->title, INK_TEXT, 280);
+    if (v->battery[0])
+        ink_text(&ink_small, (INK_SW - ink_width(&ink_small, v->battery)) / 2, top + 54, v->battery, INK_SOFT, 80);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 92 + row * 48, lit = row == v->at;
+        u32 tone = lit ? INK_BACK : INK_TEXT;
+        if (lit) {
+            ink_segment((float)(x0 + 46), (float)mid, (float)(x1 - 46), (float)mid, 21.0f, wax);
+            ink_segment((float)(x0 + 70), (float)(mid + 14), (float)(x0 + 70), (float)(mid + 24), 4.0f, wax);
+            ink_disc((float)(x0 + 70), (float)(mid + 27), 6.0f, wax);
+        }
+        ink_text(&ink_mid, x0 + 50, mid, ink_title(v->label[row], text, sizeof(text)), tone, 220);
+        if (row == v->light) {
+            int at = x1 - 62 - ink_width(&ink_small, v->value);
+            ink_text(&ink_small, at, mid, v->value, tone, 80);
+            ink_text(&ink_small, at - 16, mid, "<", tone, 20);
+            ink_text(&ink_small, x1 - 56, mid, ">", tone, 20);
+        }
+    }
+    int x = x0 + 74, y = bottom - 24;
+    x = ink_text(&ink_small, x, y, "A  ", wax, 40);
+    x = ink_text(&ink_small, x, y, ink_note(v->open, text, sizeof(text)), INK_SOFT, 130) + 24;
+    x = ink_text(&ink_small, x, y, "B  ", wax, 40);
+    ink_text(&ink_small, x, y, ink_note(v->back, text, sizeof(text)), INK_SOFT, 130);
+    return (struct quick_rect){x0 - 3, top - 3, x1 + 3, bottom + 3};
 }

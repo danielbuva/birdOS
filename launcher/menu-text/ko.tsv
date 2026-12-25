@@ -93,7 +93,7 @@ IN ROWS	줄마다
 THE LAST 9 THINGS YOU OPENED	최근에 연 9개
 THE LAST 18 THINGS YOU OPENED	최근에 연 18개
 THE LAST 36 THINGS YOU OPENED	최근에 연 36개
-NO LIST, NO MENU BUTTON	목록도 메뉴 버튼도 없음
+NO RECENT LIST	최근 목록 없음
 THE MENU DIMS AFTER A MINUTE	1분 뒤 화면이 어두워짐
 THE MENU STAYS LIT	화면이 계속 밝음
 FROM THE NEXT GAME	다음 게임부터
@@ -115,6 +115,9 @@ SWAPS PLACES IF IT HAS A TILE	이미 있으면 자리 바꿈
 #
 # What the menu says besides its rows
 LOADING	불러오는 중
+MENU	메뉴
+BRIGHTNESS	밝기
+RANDOM GAME	무작위 게임
 SELECT	선택
 CHANGE	변경
 OPEN	열기
@@ -210,3 +213,13 @@ ONLY THE MENU DIMS	어두워지기만
 AT 1 MIN, DIMS AT 5 MIN	1분 후, 5분에 어둡게
 ONLY THE PICTURE	그림만
 A SHORT VIDEO BESIDE THE LIST	목록 옆에 짧은 영상
+
+# Haptics
+HAPTICS	진동
+THE MENU DOES NOT BUZZ	메뉴는 진동하지 않음
+LIGHT	약하게
+A LIGHT TICK AS YOU MOVE	움직일 때 살짝 진동
+MEDIUM	보통
+A TICK AS YOU MOVE	움직일 때 진동
+STRONG	강하게
+A STRONG TICK AS YOU MOVE	움직일 때 강한 진동

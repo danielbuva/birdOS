@@ -188,7 +188,7 @@ exit {status}
     def test_a_build_without_a_place_never_looks(self):
         self.publish()
         with patch.object(w, "NEWEST", "update/none"):
-            self.assertEqual(self.press()[1], ["NO UPDATE FILE FOUND / COPY IT TO THE CARD FIRST"])
+            self.assertEqual(self.press()[1], ["NO UPDATE FILE FOUND / IT GOES AT THE TOP OF BIRD-DATA"])
         self.assertEqual((Page.asked, self.wifi.exists()), ([], False))
 
     def test_a_copied_file_comes_first(self):

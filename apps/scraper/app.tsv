@@ -3,7 +3,7 @@ id	scraper
 number	1
 version	1.0
 name	Scraper
-about	Finds the box art for every game, with one press
+about	Finds the box art for all your games
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/scraper

@@ -48,6 +48,15 @@ static void replace(int dir, int version)
         end("replace");
 }
 
+/* What other programs do: empty the file, write it again. */
+static void rewrite(int dir, int version)
+{
+    fill(version);
+    int fd = openat(dir, "Settings.ini", O_WRONLY | O_CREAT | O_TRUNC, 0644);
+    if (fd < 0 || write(fd, body, SIZE) != SIZE || fsync(fd) || close(fd))
+        end("rewrite");
+}
+
 static int version(int dir)
 {
     int fd = openat(dir, NAME, O_RDONLY);
@@ -136,14 +145,17 @@ int main(int argc, char **argv)
                 else
                     put(dir, name);
             }
+            rewrite(dir, 0);
             for (int i = 1; n & 1 && i < 4; i++) {
                 snprintf(name, sizeof name, i & 1 ? "A longer state's name number %d.state" : "%d.st", i);
                 unlinkat(dir, name, 0);
             }
             fsync(dir);
         }
-        for (int v = first; first && v <= last; v++)
+        for (int v = first; first && v <= last; v++) {
             replace(dir, v);
+            rewrite(dir, v);
+        }
         close(dir);
     }
     if (first == 6)

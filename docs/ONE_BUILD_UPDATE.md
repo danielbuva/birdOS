@@ -458,9 +458,9 @@ one or deletes a build. Those stay in `offline.py`.
   archive are checked for this. A start with a theme never reads that archive, so nothing else would notice damage to it
   before our menu needed it. Then nothing changes, and it goes on to the next line.
 - **Hold L2+R2 with the update file of the running build on BIRD-DATA** (after build 20, host and guest). It asks "REPAIR
-  BIRDOS FROM THE UPDATE FILE?". A checks every file of the build and writes only what is missing or damaged, straight
-  from that file, so there is no second copy and the card needs room only for what it writes. It ends with "BIRDOS IS
-  REPAIRED" or "NO FILE OF BIRDOS IS DAMAGED", and restarts. The update file stays. Another build's file, a damaged one or
+  FROM THE UPDATE FILE?". A checks every file of the build and writes only what is missing or damaged, straight
+  from that file, so there is no second copy and the card needs room only for what it writes. It ends with "THE SYSTEM IS
+  REPAIRED" or "NO SYSTEM FILE IS DAMAGED", and restarts. The update file stays. Another build's file, a damaged one or
   one that stopped half-way changes nothing.
 - **Without such a file, or after B, the screen names the version to get, where, and to copy it to BIRD-DATA over
   the USB cable.** Above that stands why a file on the card can't be used. After the computer ejects, it looks again and asks the same
@@ -552,8 +552,8 @@ rescue tool the new pair. Until it is accepted, the trust file given to
 
 **Needs C** (or a disposable card, layout A, with a test-key build):
 
-1. L2+R2 with one build and no update file: the screen says which file to get. Copy it over the cable, eject, A: "NO FILE OF
-   BIRDOS IS DAMAGED". Is every line inside the screen and readable? Then again with one damaged file.
+1. L2+R2 with one build and no update file: the screen says which file to get. Copy it over the cable, eject, A: "NO SYSTEM
+   FILE IS DAMAGED". Is every line inside the screen and readable? Then again with one damaged file.
 2. L2+R2 with an update on trial: the question is readable and upright, A
    and B match the printed buttons, and the old build starts.
 3. Damage one file in `bird/` and SYSTEM, copy the bundle over USB from the

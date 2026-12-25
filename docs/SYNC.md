@@ -38,15 +38,61 @@ fetches and sends.
 - An empty save (all 00 or FF) counts as none, so a game opened once can't wipe real progress.
 - A save written by another emulator is always asked about first.
 - A power cut at any step leaves the old save or the new one. The new file is complete under another name
-  and a note on ext4 says what goes where, before the first rename. The next run ends what was begun.
+  and a note on ext4 says what goes where, before the first rename. The next run ends what was begun, whichever of these apps it is:
+  they share the note, `/storage/.config/bird-sync/replacing.json`, and the copies in `Bird/sync/stage`. `bird-carry` looks for the copy named `0` there.
+  A note that an app from before 2026-12-25 left in its own folder is ended first. If a note can't be read, all copies move whole to
+  `Bird/sync/kept/unfinished/DATE`; if it is gone, only the old folder of a PSP save does. We never delete those, and nothing puts them back by itself.
+  The next of these apps that is opened says so once and names the folder.
 - Never beside a running game, and not before its save is on the card. A game started while a save is being put in place
   waits for that one save, a moment. Checked over every order with a [model](../tools/save-model/README.md).
 - A game goes on from the save that was brought in. A resume point that belongs to another save moves to a slot.
 
 What syncs: the battery save of every RetroArch system (`.srm`, `.flash`, `.eep`, `.eeprom`), with its clock, and
 [DS, PSP and Dreamcast saves](#ds-psp-and-dreamcast).
-**Not yet:** save states (another build or emulator may not read them) and ports. Also not, and no way to sync says so: the save
-of a game played with [another emulator than the usual one](MENU.md#emulator-and-power), and Sega CD saves of the usual one (`scd_*.brm`).
+**Not yet:** save states (another build or emulator may not read them) and ports.
+
+## Several emulators
+
+Some systems have [more than one emulator](MENU.md#emulator-and-power), and each keeps a save of its own. **Every one is an item of its own**, with
+its own last agreed save, its own question and its own 20 older saves. The rules above don't change, and nothing is ever mixed or translated here.
+
+| | The usual emulator | One the person chose, such as mGBA for GB |
+| --- | --- | --- |
+| Here | `Saves/gambatte_p2/GB/Game.gb/Game.srm` | `Saves/mgba_p2/GB/Game.gb/Game.srm` |
+| Own cloud, Syncthing, second card | `GB/Game.srm`, `Game.rtc` | `GB/Game.mgba.srm`, `Game.mgba.rtc` |
+| RomM, slot | `autosave`, clock in `birdos-clock` | `birdos-save-mgba`, clock in `birdos-clock-mgba` |
+| `agreed.json` | `GB/Game.gb\|.srm` | `GB/Game.gb\|.mgba.srm` |
+| On the screen | `Game` | `Game (mGBA)` |
+
+- **The usual one's names are as before**, so older backups and servers go on without a question, and other programs find `Game.srm`. RomM's
+  clients take the newest save of the slot `autosave`, whoever wrote it, so the others must not lie there.
+- The list of emulators is `other_cores()` in [run-content.sh](../kernel/rocknix/stock-root/run-content.sh). Any other folder in `Saves` is left alone, and
+  so is `Saves/.cores`, the note which emulator ran last. It and the chosen emulator stay on their card.
+- **Which save the game opens.** The chosen emulator doesn't travel, so on a new card a game opens the usual one's save even if mGBA's is newer. Then
+  a run leaves the note `?`: nobody knows who ran last. The next start asks, whichever emulator it is, as after any [change of the emulator](MENU.md#emulator-and-power). Only
+  without a note, or over one whose emulator has no save here, and not if the usual one's save is over an hour newer. Dates decide here only whether to ask. No other start gets slower.
+- An emulator that birdOS knows but this card lacks: its save is brought here too and waits. One that this birdOS doesn't know: its file stays where it is, unread.
+- If a game is really called `Game.mgba.gb`, `Game.mgba.srm` is that game's. mGBA's save of `Game.gb` then stays here and is listed, as with two games of one name.
+- After a game all its emulators' saves are looked at, so it doesn't matter which one ran.
+- The other way round, a handheld with `Game.gb` that shares a store with one that has `Game.mgba.gb` takes that save for mGBA's. The replaced one is kept.
+- After going back to a birdOS from before this, "Older saves" there also lists mGBA's and would put one in the usual emulator's place. The one it replaces is kept.
+- **If a build ever makes another emulator the usual one**, `Game.srm` in every store and record would change its meaning. That build needs
+  a step that renames first. A test holds the usual ones and fails until then.
+
+## Sega CD
+
+Genesis GX, the usual emulator, keeps a game's memory in a file for each region of the console (`scd_U`, `scd_E` and `scd_J.brm`). **The three are one save**,
+`Game.brm` in a store. A backup cartridge is another, `Game.4Mbit_cart.brm` and RomM's slot `birdos-save-4Mbit_cart`. PicoDrive's save is `Game.picodrive.srm`.
+
+- The one played last is sent. What comes in is written to all three with one date, because the region is only known once the game runs. So one that differs from two
+  equal ones was played since, whatever its date. Otherwise the newest counts. [`bird-carry`](SAVE_CARRY.md) has the same rule.
+- Otherwise it is a guess, for example when the file played last is empty or gone and the two others hold an older save. **A guess never goes over
+  another save unasked**: the person picks, and what they keep is written to all three. Only a store without any save of the game gets it as it is.
+- Every file that loses and differs is kept first. A cut can leave files of two saves until the next run ends the replacement, with all of them kept.
+- A memory that is only formatted counts as empty, for both emulators.
+- **A resume point holds this memory too, and RetroArch doesn't know these files**, so it would put the old memory back. Before a save is put in
+  place the resume point is copied to a free slot and removed.
+- Files with the game's name, from Genesis GX's own setting "Per-Game", stay here.
 
 ## DS, PSP and Dreamcast
 
@@ -160,6 +206,8 @@ A store has `identity`, `attach`, `refresh`, `describe`, `get`, `get_clock`, `ha
 [sync_screen.py](../tools/apps/sync/sync_screen.py). Work runs in a child process, so B answers at once,
 and ending the child is as safe as a power cut. Each package carries its own copy of these files.
 
+Several emulators ran against a real RomM 5.5.2 too, on a PC with made-up saves (2026-12-24).
+
 Tests: `./run-host-tests.sh sync`. One recipe, [build.sh](../tools/apps/sync/build.sh), makes every package.
 
 ## On a handheld
@@ -178,3 +226,6 @@ process is left after the app, after a game and after Wi-Fi off.
 6. A DS, a PSP and a Dreamcast game: save, sync, change it on a second handheld, sync back, load. For Dreamcast also with a second
    game's save on the card, which must still load.
 7. Play a game with a synced-in save and go on from its resume point.
+8. A Game Boy game with a save in gambatte and another in mGBA: back up, bring both to a second handheld, load each with its emulator. Then
+   with an mGBA save that is newer: the second handheld asks at the game's first start.
+9. A Sega CD game with a resume point: bring in a newer save. The game starts from it, and the old point is in a slot.

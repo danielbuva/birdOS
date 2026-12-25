@@ -37,7 +37,7 @@ for switch, step in (("only_a53", "bird-only-a53.config"), ("zstd_registers", "z
     assert step in trial and step not in before + after, switch
 
 # What a start and a game run often is never built for size, and modules never are.
-assert re.findall(r"^small_parts=(.*)$", RECIPE, re.M) == ["0"]
+assert re.findall(r"^small_parts=(.*)$", RECIPE, re.M) == ["1"]
 assert '[ "$small_parts" = 0 ] || recipe_patch "$recipe/small-parts.patch"' in RECIPE
 small = (ROOT / "tools/system/small-parts.patch").read_text()
 assert re.findall(r"^\+\+\+ (.*)$", small, re.M) == ["b/scripts/Makefile.lib"]

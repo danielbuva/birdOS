@@ -144,6 +144,8 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     }
     if (number == 233) {
         int safe = (a0 == (long)return_strip && a1 == sizeof(return_strip)) ||
+                   /* the copy behind the screensaver and the quick panel */
+                   (a0 == (long)saver_hold && a1 == sizeof(saver_hold)) ||
                    ((a0 == (long)catalog_runtime_storage[0] ||
                      a0 == (long)catalog_runtime_storage[1]) &&
                     a0 != (long)catalog_runtime_storage[catalog_runtime_slot] &&
@@ -2811,7 +2813,7 @@ static int run_full_render_golden_tests(void) {
     setup_full_render_golden();
     open_test_page(MENU_NODE_PLAY, 0U);
     selected_status = "PLAY SYSTEMS READY";
-    ok &= check_full_render_golden(0x13281c10f0844ae0UL,
+    ok &= check_full_render_golden(0x4574c87caa0980c8UL,
                                    "Phase 9 Play-view pixels changed");
 
     setup_full_render_golden();
@@ -3006,10 +3008,11 @@ static int run_search_tests(void) {
     pending_launch.kind = PENDING_LAUNCH_NONE;
     pending_replacement = PENDING_REPLACEMENT_NONE;
     storage_ready = 0;
-    open_test_page(MENU_NODE_PLAY, MENU_NODE_PLAY_SEARCH);
-    ok &= check(selected_node() == MENU_NODE_PLAY_SEARCH,
-                "Search is not on the Play page");
-    (void)select_current();
+    open_test_page(MENU_NODE_PLAY, MENU_NODE_PLAY_SYSTEMS);
+    for (u32 row = 0U; row < menu_row_count; row++)
+        ok &= check(menu_row[row] != MENU_NODE_PLAY_SEARCH, "Search is still on the Play page");
+    open_place(ITEM_NODE | MENU_NODE_PLAY_SEARCH);
+    show_view();
     ok &= check(view == VIEW_SEARCH && selection == SEARCH_KEYS && !search_count,
                 "Search did not open on its keyboard");
     draw_screen();
@@ -3096,20 +3099,14 @@ static int run_search_tests(void) {
                     "the search did not come back");
     }
 
-    /* The Menu button leads to Recent and back to the keyboard. */
+    /* The Menu button opens the quick panel over the keyboard and closes it. */
     selection = SEARCH_KEYS;
-    recent_loaded = 1;
-    recent_count = 1U;
-    recent_items[0] = 0U;
-    recent_limit = RECENT_DEFAULT;
     draw_screen();
     (void)search_press(BTN_MODE);
-    ok &= check(view == VIEW_RECENT, "Menu did not open Recent from Search");
-    (void)handle_back();
-    ok &= check(view == VIEW_SEARCH && selection == SEARCH_KEYS,
-                "closing Recent lost the search");
-    recent_count = 0U;
-    recent_loaded = 0;
+    ok &= check(saver == SAVER_PANEL && view == VIEW_SEARCH, "Menu did not open the panel over Search");
+    (void)quick_press(BTN_MODE);
+    ok &= check(!saver && view == VIEW_SEARCH && selection == SEARCH_KEYS && search_length == 3U,
+                "closing the panel lost the search");
 
     /* B erases, and leaves once nothing is left. */
     ok &= search_step(BTN_SOUTH, "erasing differs");
@@ -3118,9 +3115,8 @@ static int run_search_tests(void) {
     search_press(BTN_SOUTH);
     ok &= check(!search_length && !search_count, "the query did not empty");
     search_press(BTN_SOUTH);
-    ok &= check(view == VIEW_MENU && menu_page == MENU_NODE_PLAY &&
-                    selected_node() == MENU_NODE_PLAY_SEARCH,
-                "B on an empty search did not return to its row");
+    ok &= check(view == VIEW_MENU && menu_page == MENU_NODE_PLAY,
+                "B on an empty search did not return to Play");
     view = VIEW_SEARCH;
     search_open();
     search_key = 25U; /* Z */
@@ -3263,8 +3259,9 @@ static int run_recent_render_tests(void) {
     setup_test_framebuffer(1U, fake_framebuffer);
     draw_screen();
     reset_fake_file(-ENOENT, 0, 0);
-    ok &= check(toggle_recent() && view == VIEW_RECENT,
-                "Menu did not open a list that is still being read");
+    open_recent();
+    show_view();
+    ok &= check(view == VIEW_RECENT, "a list that is still being read did not open");
     ok &= dirty_framebuffer_matches_full(1U, "the unread recent list differs");
     /* What load_recent() leaves behind, on more than one page. */
     setup_test_framebuffer(1U, fake_framebuffer);
@@ -3293,11 +3290,12 @@ static int run_recent_render_tests(void) {
     /* A list that turns out empty is left again, and then stays shut. */
     recent_loaded = 0;
     recent_count = 0U;
-    (void)toggle_recent();
+    open_recent();
+    show_view();
     recent_loaded = 1;
     setup_test_framebuffer(1U, fake_framebuffer);
     refresh_menu();
-    ok &= check(view == VIEW_GAMES && selection == 3U && !toggle_recent() &&
+    ok &= check(view == VIEW_GAMES && selection == 3U &&
                     view == VIEW_GAMES,
                 "an empty recent list stayed open or opened");
     ok &= dirty_framebuffer_matches_full(1U, "leaving the empty list differs");
@@ -5336,7 +5334,6 @@ static int run_menu_lock_tests(void) {
     refresh_menu(); /* as when the card arrives */
     ok &= check(menu_lock == MENU_LOCK_KIDS && home_is(kids, 2U),
                 "kids did not get Favorites and Quit alone");
-    ok &= check(!toggle_recent() && view == VIEW_MENU, "kids reached Recent");
     /* A favorite system whose way back was lost does not lead to all of them. */
     view = VIEW_GAMES;
     active_system = 0U;

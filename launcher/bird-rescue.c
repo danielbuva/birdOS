@@ -1331,7 +1331,7 @@ static void screen(const char *first, const char *second, const char *third, con
 }
 /* While the computer has the card. `reason` says why the last try did not work. */
 static void connect_screen(const char *release) {
-    draw((const char *const[9]){ reason ? reason : "TO REPAIR BIRDOS", 0,
+    draw((const char *const[9]){ reason ? reason : "TO REPAIR THE SYSTEM", 0,
         "1 ON A COMPUTER GET THE UPDATE FILE OF", release, "GITHUB.COM/DANIELBUVA/BIRDOS/RELEASES",
         "2 CONNECT THE HANDHELD BY USB CABLE", "3 COPY THE FILE TO BIRD-DATA AND EJECT",
         0, "YOUR GAMES AND SAVES STAY" }, 9, 44, 46);
@@ -1509,7 +1509,7 @@ static int switch_to_target(int status, const char *failed) {
 static int offer_file(const char *release) {
     int status = find_update(release);
     if (status) return status;
-    return ask("REPAIR BIRDOS FROM THE UPDATE FILE?", release, "A  REPAIR   B  NO") ? DONE : NO_FILE;
+    return ask("REPAIR FROM THE UPDATE FILE?", release, "A  REPAIR   B  NO") ? DONE : NO_FILE;
 }
 /* Nothing is mounted. */
 static int write_repair(const char *release) {
@@ -1523,7 +1523,7 @@ static int write_repair(const char *release) {
     if (!detach(flash) || !detach(data)) status = BROKEN;
     if (!status && update[0]) {
         long seconds[2] = { 6, 0 };
-        screen(repaired ? "BIRDOS IS REPAIRED" : "NO FILE OF BIRDOS IS DAMAGED", release, "IT STARTS AGAIN NOW", 0);
+        screen(repaired ? "THE SYSTEM IS REPAIRED" : "NO SYSTEM FILE IS DAMAGED", release, "IT STARTS AGAIN NOW", 0);
         call(101, (long)seconds, 0, 0, 0, 0);
     }
     return status;
