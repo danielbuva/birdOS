@@ -3,9 +3,9 @@
 dani, 2026-12-24: Menu opens one birdOS menu in every game instead of the emulator's own. It offers
 everything the emulator's menu had, and what birdOS adds: song, guide, notes, the last 30 seconds.
 
-**State: written for RetroArch, PSP, DS and ports. RetroArch's half was tried with the real RetroArch on a computer,
-[the others](#psp-ds-and-ports) only by host tests. In no build, on no unit, and off** until C has run it: it works only while
-`/run/bird/game-menu` exists (one start).
+**State: written for RetroArch, PSP, DS and ports. RetroArch's half ran on C with build 20 (2026-12-25, below).
+[The others](#psp-ds-and-ports) had only host tests. Off in 20**, where it works only while
+`/run/bird/game-menu` exists (one start). Planned to be on in 21.
 
 ## Buttons in a game
 
@@ -119,6 +119,19 @@ The performance row, Keep this song and undo are RetroArch's only.
 | The real RetroArch on a PC, a small test core, memory in place of the plane | Freeze and go on, save, load, undo, three slots, restart, all settings and back, guide, power off with the menu open and with a hung menu, a killed menu, 60 times in a row, threaded video. Repeated by hand, no test in the repo |
 | PSP, DS and ports | `test-kiosk-menu.py`: the kiosk's own lines with a real stopped process, rows, picks, power off, killed game. DraStic's wrapper by hand with SDL and pretended buttons. PPSSPP's changed file compiles on a PC, the program was not built |
 | Not at all yet | The plane, sound and buttons of a handheld, and any time |
+
+## On C with build 20
+
+2026-12-25, 88 visits in five games, buttons sent over USB, every picture looked at. No crash, no lost save, no stuck button,
+nothing left over. The menu was whole, centered and readable, all rows with their help.
+
+| | Game Boy | SNES | N64 | PlayStation | GBA |
+| --- | --- | --- | --- | --- | --- |
+| Press to menu, middle and worst, ms | 54, 65 | 54, 64 | 54, 62 | 87, 100 | 88, 99 |
+
+Closing takes 16 ms, and the game's next picture comes after 34 ms (a game with 30 pictures a second: 50). Save in place 1,
+play on, load, undo, Quit and start again: all four games tried went on where they were. Quit takes 181 ms, N64 393 ms.
+The old button pairs did what they did. Switched on and not opened, the menu [costs nothing](PERFORMANCE_DISPLAY.md#on-c-with-build-20).
 
 ## On a handheld
 

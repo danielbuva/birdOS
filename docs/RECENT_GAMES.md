@@ -208,6 +208,10 @@ A point is used only when it fits, and one that doesn't is never deleted:
 - **One that can't be read** (damaged, or from another PPSSPP) costs one restart of the game, once. One that took PPSSPP
   down is not tried a second time.
 - The refused point moves to the last slot if that is free, else to `<game>_kept.ppst`.
+- **Up to build 20 the first PSP game on a card keeps no point,** nor does the first after one of nine lines was changed
+  in PPSSPP's own settings: the game started through the old script, which has no writer. Seen on C with 20 (2026-12-25),
+  in-game saves were whole. Since then the quick start puts the settings right itself. A card whose `system.cfg` sets
+  options for the PSP by hand still goes through the script.
 - No point is made without room in RAM, in network play, in hardcore achievements, or before the game runs. The one
   before stays.
 

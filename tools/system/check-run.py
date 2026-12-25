@@ -807,10 +807,12 @@ def check_psp(client, helper):
             SYSTEM_CFG.write_text(settings + line + "\n")
             declined()
         SYSTEM_CFG.write_text(settings)
+        # Changed in PPSSPP's own menu: bird-run puts it right, or the game would lose its place.
         for old, new in (("VSyncInterval = False", "VSyncInterval = True"), ("CPUSpeed = 0", "CPUSpeed = 222")):
             assert old in ini
             PSP_INI.write_text(ini.replace(old, new))
-            declined()
+            assert start("exit 0").wait(10) == 0 and PSP_INI.read_text() == ini
+            clean()
         PSP_INI.unlink()
         declined()
     finally:
@@ -827,7 +829,19 @@ def check_psp(client, helper):
     assert start("exit 0").wait(10) == 0
     SYSTEM_CFG.write_text(settings)
     clean()
-    print("PASS PSP declined settings, files and displays", flush=True)
+    # The first PSP game on a card: no settings and no folder for positions yet.
+    folder, places = PSP_INI.parents[2], Path("/storage/roms/savestates/psp/ppsspp-sa")
+    folder.rename(str(folder) + ".kept")
+    places.rename(str(places) + ".kept")
+    assert start("exit 0").wait(10) == 0 and "VSyncInterval = False" in PSP_INI.read_text() and places.is_dir()
+    env = (WORK / "env").read_text()
+    assert not NATIVE or "\nBIRD_SAVE_WRITER=1\n" in "\n" + env
+    clean()
+    shutil.rmtree(folder)
+    places.rmdir()
+    Path(str(folder) + ".kept").rename(folder)
+    Path(str(places) + ".kept").rename(places)
+    print("PASS PSP declined settings, files and displays, and the first game on a card", flush=True)
 
 
 DS_GAME = Path("/storage/roms/NDS/A (1) & B.nds")

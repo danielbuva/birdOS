@@ -57,6 +57,26 @@ pays one failed `open`. On, the plane is set once, which waits for up to one
 refresh, at the start and after each visit to the menu. With a frame chosen the
 panel has no plane or buffer of its own, and the frame's plane is set once for both.
 
+## On C with build 20
+
+2026-12-25, nobody there. The panel was whole and in its place at every size, alone, with the menu open and after 20 visits
+to it, in Game Boy, SNES, PlayStation, GBA and Nintendo 64. No plane and no process was left.
+
+Press to picture, the middle of 40 presses in ms, both runs of each (order: off, closed, small, large, and back). "Closed" is
+the in-game menu switched on and not opened:
+
+| | Off | Closed | Small | Large |
+| --- | --- | --- | --- | --- |
+| Game Boy | 25.3, 24.6 | 24.4, 25.5 | 25.3, 24.4 | 25.2, 25.1 |
+| SNES | 24.3, 23.6 | 23.9, 24.6 | 24.1, 25.4 | 24.2, 23.6 |
+| PlayStation | 36.9, 35.1 | 39.4, 37.0 | 35.0, 32.1 | 40.0, 37.1 |
+
+No late picture in any of the 24 runs, the sound card never ran dry, and the time from a refresh to the game's next picture
+moved by at most 0.05 ms. PlayStation spreads by 5 ms between runs with the same setting, so its 2 ms say nothing yet; it is
+measured again with more presses. One of eight Game Boy runs had 0.8 s of silence in short pieces, also to be repeated.
+
+Not covered: PSP, DS, Dreamcast, heat and battery against another reading, the lid.
+
 ## On a handheld
 
 On C, with the next RetroArch build. The in-game menu that holds the row works

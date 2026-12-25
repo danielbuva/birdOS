@@ -52,7 +52,6 @@
 #define DISPLAY_SOCKET "/var/run/0-runtime-dir/wayland-1"
 #define DRASTIC "/usr/bin/start_drastic.sh"
 #define SYSTEM_CFG "/storage/.config/system/configs/system.cfg"
-#define PSP_CONFIG "/storage/.config/ppsspp/PSP/SYSTEM/ppsspp.ini"
 #define PORTS ROMS "ports/"
 #define PORT_PROVIDER PORTS "PortMaster/.bird-release-complete"
 #define PORTS_READY BIRD_RUN "/ports-ready"
@@ -539,6 +538,9 @@ static bool save_paths(struct game *g)
            (size_t)snprintf(g->states, sizeof(g->states), DATA "/States/%s/%s", g->tuple->states, title) < 1024;
 }
 
+static pid_t spawn(char *const args[]);
+#include "bird-psp-ready.h"
+
 /* Only a managed save profile with a reviewed core identity comes here.
  * PPSSPP and ports have one provider each and keep their own save layout. */
 static bool provider(struct game *g)
@@ -560,7 +562,7 @@ static bool provider(struct game *g)
         return filled(g->path) && !access(PLAYER, X_OK) && !access("/usr/bin/mpv", X_OK) &&
                !access("/flash/bird/bird-mpv-controls", X_OK);
     if (g->app == PSP)
-        return present("/storage/roms/savestates/psp/ppsspp-sa");
+        return psp_states();
     /* An optional component. Its starter owns the profile and save folders. */
     if (g->app == DS)
         return filled(g->path) && !access(DRASTIC, X_OK) && !access(DRASTIC_COPY "drastic", X_OK) &&
@@ -757,26 +759,6 @@ static bool default_settings(const char *platform)
             if (!strcmp(line, names[i]))
                 return false;
     }
-    return true;
-}
-
-/* The script rewrites these lines at each launch from the same settings. Skip
- * it only while both sides already agree. */
-static bool psp_ready(void)
-{
-    static char text[1 << 18];
-    static const char *const forced[] = {
-        "AutoFrameSkip = True", "AudioSyncMode = 0", "GraphicsBackend = 0 (OPENGL)", "InternalResolution = 1",
-        "iShowStatusFlags = 0", "SkipBufferEffects = False", "VSyncInterval = False",
-        "CPUSpeed = 0", "AchievementsEnable = False",
-    };
-    if (load(PSP_CONFIG, text, sizeof(text)) < 0)
-        return false;
-    for (char *line = strtok(text, "\r\n"); line; line = strtok(NULL, "\r\n"))
-        for (size_t i = 0; i < sizeof(forced) / sizeof(*forced); i++)
-            if (!strncmp(line, forced[i], strcspn(forced[i], " ")) &&
-                strchr(" =", line[strcspn(forced[i], " ")]) && strcmp(line, forced[i]))
-                return false;
     return true;
 }
 

@@ -38,7 +38,8 @@ starts while more than five wait for a handheld. dani can't help by hand for a w
 | Updater: knows `START`, lets files of later builds pass (`cc3f2268`) | on | The update itself | |
 | `bird-ready` clears the loader's count of unfinished starts after applications are ready (`eb08b7cb`) | on; nothing to clear before 22 | The time to ready applications, which must not move | |
 | Gearsystem: one Master System game no longer crashes (`889b15ba`) | on | That game | |
-| In-game menu, performance display, with the repairs of `1c7638e5` | **on if gaming's cost numbers from C are fine** | GM1 to GM12 as far as C can alone | How they look and feel |
+| In-game menu, performance display, with the repairs of `1c7638e5` | on. **C's numbers with 20 are fine:** [no late picture and no later press](PERFORMANCE_DISPLAY.md#on-c-with-build-20) in 24 runs, 88 visits without a fault | The three repairs, GM10 to GM13 | How they look and feel |
+| The first PSP game on a card, or after its settings were changed, keeps its place (found on C with 20) | on | With PPSSPP's settings folder moved away: start, leave, start again, it goes on | |
 | Saves that move with the emulator | on | SC1 to SC3, with a test game | |
 | Quick panel, notices, patches, new background | on | M10, PA1 to PA3, a broken game file, SP6 | How the panel feels |
 | Haptics | off until chosen, as built | The motor's times | Whether it feels good |
