@@ -198,6 +198,7 @@ Nothing of an app runs unless a person opened it. The exceptions are these, and 
 | Stay awake | Not lines but locks (`flock`) that end with the app. Shared on `/run/bird/stay-on`: standby works, but the handheld doesn't switch itself off after 15 minutes. On `/run/bird/stay-awake`: closing the lid only darkens the screen. bird-standby's half belongs to the clock and radio threads |
 | `use play-log` | While an app with this line is installed, birdOS writes one short line for each session, and apps read those lines when they are opened. No app runs beside a game. The playtime thread owns the recorder and its file, which stays when the app goes |
 | `use battery-log` | While an app with this line is installed, birdOS writes one short line when the battery percent or charging changes, and at sleep and wake. The [battery app](../apps/battery/README.md) reads them when it is opened. Nothing wakes for it |
+| `use vulkan` | While an app with this line is installed, ports find the driver, loader and SDL in its `lib/` before the system's, and keep compiled shaders in its home folder (32 MB at most). For the Vulkan add-on. Read when a port opens and at no other time. A damaged package leaves the port as it was |
 
 All but `on wifi` run at idle priority for CPU and card. They start with the same variables as the app and no output kept.
 What a `start`, `online` or `after-game` program had mounted, its own package too, is gone when it ends.
