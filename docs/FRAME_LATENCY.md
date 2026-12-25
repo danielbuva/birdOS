@@ -202,7 +202,7 @@ python3 -B latesum.py late.jsonl                        # on the host: a row for
   no longer than a refresh, at most one more late flip, at most one more in the burst, and no new sound gap or dry card. `sound` has only the last
   two to pass: how much sooner it is heard is [press-sound.c's](AUDIO_SESSION.md#measuring-it-on-a-unit) to say.
 - `no GPU time` means Panfrost gave no fence and the delay stayed off: that is a bug. A lead that ends at 4000 us says the commit is slower than assumed.
-- A core that passes goes into `bird-session.h` beside the short queue. Then ten minutes in a heavy scene of each, and dani plays.
+- A core that passes goes into `bird-session.h` beside the short queue. Then ten minutes in a heavy scene of each, and the owner plays.
 
 **First run, on C, build 17, 2026-12-24 (measured by the gaming thread, two starts each way, 40 presses a start):** sooner, but less than
 the model says, and not free. No core is switched on.

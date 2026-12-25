@@ -172,7 +172,7 @@ A disposable build next to the baseline, never the default.
    say the size, the filter and, at the end, flips, late flips and copied bytes.
 4. **Look.** Game Boy, GBA, SNES, NES and Mega Drive next to the old build: white is
    white, no column missing, no line at an edge, colors equal. Then the same with
-   smoothing on. dani picks nearest or blended for uneven scales.
+   smoothing on. The owner picks nearest or blended for uneven scales.
 5. **Flashes.** Film 20 starts, 20 returns to the menu, opening and closing the RetroArch
    menu, a message, and an SNES game that changes width. Any flash of an old
    picture means the queued-register series is needed first.

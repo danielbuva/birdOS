@@ -85,5 +85,5 @@ Both from their [boot-speed log](https://github.com/pvaibhav/BaseOS/blob/9ec61bc
 - **The ROM tries sector 512 when the checksum at sector 16 is wrong.** They saw it on an RG34XX-SP. With a good first stage there, and the header at
   sector 16 written last, most power cuts during a loader write would still start. Not all: they found that a header torn in the middle can stop
   the ROM before it tries the second place. Our loader file covers sector 512 today, so this is a new layout and
-  dani's decision. It is about safety, not speed.
+  the owner's decision. It is about safety, not speed.
 - **The ROM takes a first stage of up to 128 KiB**, not 40. Ours gains nothing from more: every byte is read without our card speed.

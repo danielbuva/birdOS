@@ -32,7 +32,9 @@ from pinned source with Buildroot. A small birdOS program,
 in place of systemd. Development units A and C run this build with an
 experimental fast loader. There is no public image yet.
 The [roadmap](ROADMAP.md) lists features, and the [dev plan](DEV_PLAN.md) has
-the ranked work, open decisions and checks that need a person.
+the vision and the engineering rules.
+
+Where a page names handhelds A, B and C, they are our three test units.
 
 ## Build and test
 

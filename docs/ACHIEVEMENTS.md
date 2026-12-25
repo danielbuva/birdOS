@@ -24,7 +24,7 @@ With several [players](PLAYERS.md) the account is the first player's, and nobody
 
 **We say who we are.** Unlocks go in under the name of the emulator that earned them with `birdOS-Offline/0.1` behind
 it. The site knows a list of offline clients and birdOS is not on it, so until it is, the account may show the
-site's notice about an unknown client. Asking to be listed is dani's to do before any release.
+site's notice about an unknown client. Asking to be listed is the owner's to do before any release.
 
 ## Who does this already
 
@@ -131,7 +131,7 @@ untouched. The first build with our SDK still has to repeat its own checks.
 | --- | --- | --- |
 | R1 | One game each of GB, SNES, PS and PSP, 10 starts without the app and 10 with it, ABBA | The same start time |
 | R2 | `play-trace` in Mario Kart 64, Soulcalibur, WipEout Pulse and one SNES game, off and on, ABBA, five minutes each | No more late pictures. Note the CPU time |
-| R3 | Sign in on the phone with a test account of dani's, play with Wi-Fi off, earn one, exit chord at once | `queue` has the line. The menu is back as fast as before |
+| R3 | Sign in on the phone with a test account of the owner's, play with Wi-Fi off, earn one, exit chord at once | `queue` has the line. The menu is back as fast as before |
 | R4 | Earn one and pull the power | The line is there after the restart |
 | R5 | Turn Wi-Fi on for something else | It is handed in, with the right time on the site |
 | R6 | One game for each console with a list | The first easy achievement comes. Otherwise the folder leaves the table |
@@ -149,7 +149,7 @@ the whole way, clocks, the queue cut at every byte, kills during a hand-in, a fu
 
 ## Next
 
-1. The site lists birdOS as an offline client (dani).
+1. The site lists birdOS as an offline client.
 2. The checks above, then the package in the store.
 3. Names and badges of what was earned, on the app's page. Pictures only while online.
 

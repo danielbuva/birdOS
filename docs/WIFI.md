@@ -3,11 +3,11 @@
 State: **Wi-Fi in the menu is installed since build 12, but builds 12 and 13 answer
 "No networks found" to the first scan.** The script read the list before the scan had ended.
 They also refused correct passwords. Both are fixed in source, not installed yet.
-With the fixed script on C from RAM (2026-12-23), dani joined a WPA2 network
+With the fixed script on C from RAM (2026-12-23), the owner joined a WPA2 network
 at the first try in 6 s. Afterwards `bird-network.sh start`, as PortMaster runs
 it, connected with the saved network by itself in 5.0 s, with an address, name
 lookup and HTTPS working (n=1 each). With the growing list and the new join steps, also from RAM
-on C, dani joined at the first try in 7 s (n=1). A real join picked within
+on C, the owner joined at the first try in 7 s (n=1). A real join picked within
 the first 2 s is not confirmed yet. Until the installed build passes the same
 Wi-Fi stays in the configurator's `hidden` list
 ([what it needs](CHOICES.md#before-an-option-appears-on-the-page)) and

@@ -1,14 +1,14 @@
 # Is every technique for a faster start used up?
 
-Study, 2026-12-24, for dani's question, and the trials that followed the same day. On paper, on a computer and in the emulator. **Nothing here ran on a handheld and
+Study, 2026-12-24, for the owner's question, and the trials that followed the same day. On paper, on a computer and in the emulator. **Nothing here ran on a handheld and
 nothing here is installed.** **M** measured on A, **G** counted in the emulator or on a computer, **E** an estimate.
 
 **No, not all.** Most of the large ones are found, and many of those are written but not switched on yet. Fourteen techniques had
-never been judged here. dani asked for all of them to be tried, and [the table below](#never-judged-before-today) says how far each one is. The four best: **a smaller kernel**
+never been judged here. The owner asked for all of them to be tried, and [the table below](#never-judged-before-today) says how far each one is. The four best: **a smaller kernel**
 (32 ms, built), a tighter packing on two cores (19, or about 16 on the smaller kernel), the ROM's card session (10) and drivers side by side (7, measured).
 They overlap with each other and with the kernel split. What is already written or planned and waiting is worth more: about 125 to 160 ms (E).
 
-Left out because dani said no: a faster card clock and deep sleep. RAM training stays live.
+Left out because the owner said no: a faster card clock and deep sleep. RAM training stays live.
 
 ## Each stage and its floor
 
@@ -44,7 +44,7 @@ Ranked by what they could give for their risk.
 | # | Technique | Gain, E | Verdict | Risk | What proves it |
 | ---: | --- | ---: | --- | --- | --- |
 | 1 | **Build the rarely used parts of the kernel for size**, and leave out two unused system calls and code for newer processors | **32 ms**, everything (G) | **`small_parts` is on for the build after 20 (17 to 19 ms of it), the others are built, off.** `small_parts`, `unused_calls_off` and `only_a53` in kernel.sh | Low to medium: hot drivers must stay fast for games | G: 0.76 MB less, no more work at the start, a game's calls even or cheaper ([numbers](KERNEL_SPECIALIZATION.md#rarely-run-parts-for-size)). Owed: eight starts from memory on A, and frame times on C |
-| 2 | **Keep the ROM's card session** | about 10 ms, everything | **Try**, with the next first stage | Medium: a loader file, dani's typed words | Written and replayed in the emulator as [`spl:card-session`](BOOT_ROM.md#written-splcard-session), off, in no loader |
+| 2 | **Keep the ROM's card session** | about 10 ms, everything | **Try**, with the next first stage | Medium: a loader file, the owner's typed words | Written and replayed in the emulator as [`spl:card-session`](BOOT_ROM.md#written-splcard-session), off, in no loader |
 | 3 | **Start drivers side by side** (Android, i.MX: `driver_async_probe`) | 7 ms to the menu, 10 to applications (M) | **On for build 20.** `drivers_beside` in kernel.sh, no loader file | Low by what was tested | G: [below](#drivers-side-by-side). On A, build 19 from memory (n=8). Owed: sleep and wake |
 | 4 | **Brotli instead of zstd** for the kernel, unpacked by two cores | about 16 ms (from A's numbers), 12 if Linux already starts before the archive is here | **Written, off**, works on the emulated board. Waits for a loader file | Medium: new code in the loader | [Below](#brotli), [the code](../kernel/bird-boot/README.md#two-halves-on-two-cores) |
 | 5 | **Loader's idle cores do Linux's pure memory work** while the card reads (page records, clearing) | up to 10 ms | After the kernel split, not before | High: loader and kernel must agree on Linux's inner formats | Every record compared in the emulator, as for `page_records` |

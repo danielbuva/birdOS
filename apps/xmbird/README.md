@@ -38,7 +38,7 @@ Spanish and Portuguese (those words use the plain menu's letters).
 | Memory | About 2 MB more than the plain menu (two screens' worth of buffer and the letters) |
 
 Built with `-DLOOK_ANIMATE_AFTER_APPS` the wave stands still and the clock's zone stays unread until applications
-are ready. Both ways are to be measured; dani decides. xmbird is a [look](../../docs/FRONTENDS.md#adding-a-look).
+are ready. Both ways are to be measured; the owner decides. xmbird is a [look](../../docs/FRONTENDS.md#adding-a-look).
 
 ### On a handheld
 
@@ -74,7 +74,7 @@ periodic wake-ups while idle: `check.py` sees the wave as such until the minute 
 
 ## Legal
 
-This is dani's decision (2026-12-24) and not legal advice. What remains:
+This is the owner's decision (2026-12-24) and not legal advice. What remains:
 
 * **Look and layout.** The arrangement is recognisably Sony's menu.
 * **Patents.** [US7681128](https://patents.google.com/patent/US7681128) is listed as expired.

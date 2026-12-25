@@ -56,6 +56,14 @@ class Rules(T.Emulators, T.Base):
         self.assertIn(save(4), self.kept(self.two))
         self.assertFalse([p for p in self.files.rglob("*") if p.name.startswith(".")])
 
+    def test_an_older_copy_from_another_device(self):
+        for seed in (1, 2):
+            self.put(self.one, GAME, save(seed))
+            self.run_(self.one)
+        (self.files/"GBA/Test Quest (USA).srm").write_bytes(save(1))
+        self.assertEqual(self.run_(self.one), (0, 0, 1, 0))
+        self.assertEqual(self.path(self.one, GAME).read_bytes(), save(2))
+
     def test_the_other_version_is_shown_and_never_lost(self):
         """Syncthing chose by date. The person still gets to see both."""
         for mine in (True, False):

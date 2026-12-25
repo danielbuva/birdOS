@@ -45,7 +45,7 @@ static void lease(struct radio_player *p, bool hold)
         int fd = open(p->lease_path, O_WRONLY | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
         /* bird-standby looks at the lock by taking it for an instant. */
         int locked = -1;
-        for (int i = 0; fd >= 0 && i < 20 && (locked = flock(fd, LOCK_EX | LOCK_NB)); i++)
+        for (int i = 0; fd >= 0 && i < 20 && (locked = flock(fd, (p->shared_lease ? LOCK_SH : LOCK_EX) | LOCK_NB)); i++)
             usleep(1000);
         if (fd >= 0 && locked) {
             close(fd);
@@ -66,6 +66,11 @@ static void send_line(struct radio_player *p, const char *line)
         close(p->fd);
         p->fd = -1;
     }
+}
+
+void radio_send(struct radio_player *p, const char *line)
+{
+    send_line(p, line);
 }
 
 static void quit_player(struct radio_player *p)
@@ -101,19 +106,24 @@ static bool start_player(struct radio_player *p)
     strcpy(addr.sun_path, p->ipc);
     snprintf(ipc, sizeof(ipc), "--input-ipc-server=%s", p->ipc);
     unlink(p->ipc);
+    /* Audio only: no window, scripts, config or saved positions. A small
+     * first buffer starts sound sooner; a larger one then fills up and
+     * rides out short gaps with the radio. */
+    static const char *const radio[] = {
+        "--no-video", "--ao=pipewire,", "--cache=yes", "--cache-pause-initial=no", "--cache-pause-wait=1",
+        "--demuxer-max-bytes=2MiB", "--demuxer-max-back-bytes=0", "--demuxer-lavf-analyzeduration=0.1",
+        "--network-timeout=8", "--stream-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_delay_max=2",
+        "--audio-display=no", "--user-agent=birdOS-radio/1", NULL,
+    };
+    const char *args[48] = { p->mpv, "--idle=yes", "--no-config", "--no-terminal", "--load-scripts=no",
+                             "--ytdl=no", "--input-default-bindings=no" };
+    int n = 7;
+    for (const char *const *o = p->options ? p->options : radio; *o && n < 46; o++)
+        args[n++] = *o;
+    args[n++] = ipc;
     p->pid = fork();
     if (!p->pid) {
-        /* Audio only: no window, scripts, config or saved positions. A small
-         * first buffer starts sound sooner; a larger one then fills up and
-         * rides out short gaps with the radio. */
-        execl(p->mpv, p->mpv, "--idle=yes", "--no-config", "--no-video", "--no-terminal",
-              "--load-scripts=no", "--ytdl=no", "--input-default-bindings=no",
-              "--audio-display=no", "--ao=pipewire,", "--cache=yes",
-              "--cache-pause-initial=no", "--cache-pause-wait=1",
-              "--demuxer-max-bytes=2MiB", "--demuxer-max-back-bytes=0",
-              "--demuxer-lavf-analyzeduration=0.1", "--network-timeout=8",
-              "--stream-lavf-o=reconnect=1,reconnect_streamed=1,reconnect_delay_max=2",
-              "--user-agent=birdOS-radio/1", ipc, (char *)NULL);
+        execv(p->mpv, (char *const *)args);
         _exit(127);
     }
     if (p->pid < 0) {
@@ -144,6 +154,13 @@ static bool start_player(struct radio_player *p)
     return false;
 }
 
+static long stall(const struct radio_player *p)
+{
+    /* A slow network gets longer each time, or it would be cut off for ever. */
+    long ms = p->stall_ms ? p->stall_ms : STALL_MS;
+    return ms + ms * (p->attempt < 3 ? p->attempt : 3) / 2;
+}
+
 static bool load(struct radio_player *p)
 {
     char cmd[2 * sizeof(p->url) + 64];
@@ -159,8 +176,10 @@ static bool load(struct radio_player *p)
         if (!start_player(p))
             return false;
     }
+    if (p->before)
+        send_line(p, p->before);
     send_line(p, cmd);
-    p->stall_at = now_ms() + STALL_MS;
+    p->stall_at = now_ms() + stall(p);
     p->retry_at = 0;
     return p->fd >= 0;
 }
@@ -287,6 +306,8 @@ static void sounding(struct radio_player *p)
 
 static void event(struct radio_player *p, const char *line)
 {
+    if (p->heard)
+        p->heard(p, line);
     /* A quick stream swap may leave core-idle looking unchanged, so the
      * end of the load counts too. */
     if (strstr(line, "\"event\":\"playback-restart\"")) {
@@ -297,7 +318,7 @@ static void event(struct radio_player *p, const char *line)
         } else if (p->state == RADIO_PLAYING) {
             /* The buffer ran dry. mpv's own reconnect gets a chance first. */
             p->state = RADIO_RECONNECTING;
-            p->stall_at = now_ms() + STALL_MS;
+            p->stall_at = now_ms() + stall(p);
         }
     } else if (strstr(line, "\"name\":\"media-title\"")) {
         const char *d = strstr(line, "\"data\":\"");
@@ -311,7 +332,11 @@ static void event(struct radio_player *p, const char *line)
     } else if (strstr(line, "\"event\":\"end-file\"")) {
         /* A radio stream only ends when something went wrong. Our own
          * stop and replace say so and are not that. */
-        if ((strstr(line, "\"reason\":\"error\"") || strstr(line, "\"reason\":\"eof\"")) &&
+        if (p->ends && strstr(line, "\"reason\":\"eof\"")) {
+            p->state = RADIO_STOPPED;
+            p->stall_at = p->retry_at = 0;
+            lease(p, false);
+        } else if ((strstr(line, "\"reason\":\"error\"") || strstr(line, "\"reason\":\"eof\"")) &&
             p->state != RADIO_PAUSED && p->state != RADIO_STOPPED)
             retry_later(p);
     }

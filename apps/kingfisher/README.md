@@ -37,7 +37,7 @@ part of the water.
 
 The first two differ in one thing at a start nobody touches: whether the opening bubbles (at most 2 s of small copies,
 30 a second) run while applications are getting ready, or after. Whether that costs anything has **not been measured**;
-the joint trial has both (dani, 2026-12-24: build both, decide afterwards).
+the joint trial has both (2026-12-24: build both, decide afterwards).
 
 ## The glass is made ahead
 

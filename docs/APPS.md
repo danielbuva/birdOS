@@ -2,14 +2,14 @@
 
 Nothing here is preinstalled. A person adds an app in the configurator, in the app store on
 the handheld (**Manage > Software > Applications**) or by copying one file to the card
-(dani, 2026-12-23).
+(2026-12-23).
 
 State: **format 1 is a draft to build against. No app and no key is in any build, and nothing is published.**
 The tool that makes packages works on a computer. The handheld's side is in build 17 (on A since 2026-12-24): adding,
 updating, removing, starting, the hooks and the store's screen. It is tested on a computer with real packages and
 in an ARM guest with the real start-up, not yet run on a unit. What is firm and what may still move: [the list](#what-may-still-change).
 
-**The store is switched off until dani says so.** Its row in `launcher/menu.tsv` is `later`, so the menu has no
+**The store is switched off until the owner says so.** Its row in `launcher/menu.tsv` is `later`, so the menu has no
 Applications page. No build holds `apps.pubs`, so it would refuse every package. Switching it on takes the apps key
 beside the build's (`apps.pub`, see `tools/system/release.sh`) and `open	app:store` in that row. In the configurator it is
 `offer.parts.apps`. A card without apps pays one failed open in the menu and one lookup after it.
@@ -61,7 +61,7 @@ An app that `list.tsv` holds back says why there. The browser's engine has a bui
 ## Ours, or from upstream
 
 Core apps are our own. The others are a pinned upstream version, a few small patches and a birdOS
-wrapper, so a new version is a changed pin and not a merge (dani, 2026-12-23). `apps/<id>/upstream.tsv` says it all:
+wrapper, so a new version is a changed pin and not a merge (2026-12-23). `apps/<id>/upstream.tsv` says it all:
 
 ```text
 upstream	1
@@ -306,19 +306,19 @@ id, like [SYSTEM and the parts](CHOICES.md#the-launch-path-task-44-built-on-no-u
 
 ## Who may sign
 
-dani decided on one build with one signature that covers all its parts. That stays as it is: no app is in a build's
+The owner decided on one build with one signature that covers all its parts. That stays as it is: no app is in a build's
 list, and no app can replace a file of birdOS. Apps need a signature of their own, because they change on other days
 than birdOS.
 
-**Decided (dani, 2026-12-23):** a separate **apps key**, with a spare, whose public halves are carried in the signed
+**Decided (2026-12-23):** a separate **apps key**, with a spare, whose public halves are carried in the signed
 build. A stolen apps key could sign a bad app but never a birdOS, and the next build drops it.
 
-**Made on 2026-12-25 (dani's OK):** the real key and its spare, RSA 3072. [apps.pub](../tools/apps/apps.pub) holds both
+**Made on 2026-12-25 (the owner's OK):** the real key and its spare, RSA 3072. [apps.pub](../tools/apps/apps.pub) holds both
 public halves, release first. A build for other people gets that file in its keys folder. The private halves are only on
-dani's Mac, in `~/birdos-keys/apps`, without a passphrase. dani keeps a copy of the spare in another place. Nothing is
-signed with them until dani says so.
+the owner's Mac, in `~/birdos-keys/apps`, without a passphrase. The owner keeps a copy of the spare in another place. Nothing is
+signed with them until the owner says so.
 
-**Decided (dani, 2026-12-24):** builds for our own units, from build 20 on, trust one **test apps key**. It lies beside the test
+**Decided (2026-12-24):** builds for our own units, from build 20 on, trust one **test apps key**. It lies beside the test
 signing key (`apps.pem`, `apps.pub`), its private half only on the Mac. `release.sh` refuses it in a build for other people.
 
 ## The store

@@ -1,9 +1,9 @@
 # Interchangeable frontends
 
-dani asked on 2026-12-23 how frontends could be made
+The owner asked on 2026-12-23 how frontends could be made
 interchangeable, the early menu included, and whether that needs `switch_root`.
 
-**Decided by dani on 2026-12-23:** the menu stays in the early start, and themes are downloaded or added from the
+**Decided by the owner on 2026-12-23:** the menu stays in the early start, and themes are downloaded or added from the
 configurator. There is no separate build for a theme.
 
 **State: in the source, on no unit.** Themes can be added, [chosen](#choosing-one-and-keeping-it), updated and removed. The
@@ -38,7 +38,7 @@ The interface exists. It is spread over the launcher, `bird-early.sh` and `super
 | Usable | Create `/run/bird/bird-first-frame-ready` after input is open and the first frame is complete. A menu that isn't ours writes its name into it, one line of `a-z`, `0-9` and `-` | yes | yes, within 20 s |
 | Card ready | Wait on the pipe `bird-storage-ready`, open the folders under `/storage`, write `bird-storage-anchor-ready` within 0.5 s. **From that answer on `/storage` moves, soon after the root does, and every path stops working for this process.** Only folders it holds open stay good, `/run/bird` too | yes | already mounted |
 | Library | Read `library.catalog` ([format](LIBRARY_INDEX.md)) | yes | yes, or an export of it. No scan of its own |
-| Menu structure | One tree that almost all frontends inherit (dani, 2026-12-23): [`menu.tsv`](../launcher/menu.tsv) and the C tables generated from it. Our menu uses it, the slot menu does not yet. What another frontend must keep: [MENU](MENU.md#for-another-frontend) | the generated C tables | the same tables, or the `.tsv` when it isn't C |
+| Menu structure | One tree that almost all frontends inherit (2026-12-23): [`menu.tsv`](../launcher/menu.tsv) and the C tables generated from it. Our menu uses it, the slot menu does not yet. What another frontend must keep: [MENU](MENU.md#for-another-frontend) | the generated C tables | the same tables, or the `.tsv` when it isn't C |
 | Open something | Write `bird-launch-request`, then exit with 10. Tools and power are 11 to 21. The early kind also writes `bird-launch-action` | yes | through a small helper |
 | Come back | Started again, restores its own page from a file of its own in `/run/bird` | yes | the same, or stays in RAM |
 | Always | Give up screen and pad on exit, no periodic wakeups, dim when idle, show the battery | yes | yes |
@@ -94,7 +94,7 @@ games and rebuild its pictures. **Its start time and memory on this handheld are
 
 ## Without an early archive, as PaperPlane does it
 
-dani asked on 2026-12-23 whether to drop the archive, wait for the card and show a richer menu. Nothing here
+The owner asked on 2026-12-23 whether to drop the archive, wait for the card and show a richer menu. Nothing here
 is built. **Estimate** from C's build 13 log ([marks](../kernel/boot-logs/README.md#linux-from-its-own-time-0)), with everything counted in favour of that way.
 The start on A is 690 ms on the counter, 140 of them in Linux, so Linux starts near 550.
 
@@ -289,7 +289,7 @@ return `ms` unchanged: no periodic wake-ups.
 **Shared helpers:** `look_screen()`, and for anything that moves by itself `look_may_animate()`,
 `look_hold_timeout(now, ms)` and `look_hold_over(now)` ([bird-look-run.h](../launcher/bird-look-run.h)).
 `look_may_animate()` is true once the card is open. Built with `-DLOOK_ANIMATE_AFTER_APPS` it waits until
-applications are ready, so that both can be measured on a handheld (dani, 2026-12-24: build both, decide
+applications are ready, so that both can be measured on a handheld (2026-12-24: build both, decide
 afterwards). With `LOOK_PICTURES` the launcher reads the selected game's picture (`picture_item`, `picture_width`,
 `picture_blocks`, drawn with `art_draw`). `look_read_picture(item, small, blocks, &w, &h)` reads any game's. With
 `LOOK_PICTURES 2` the launcher reads none itself, for a look that asks for each one it shows.
@@ -380,6 +380,6 @@ open("th5.cpio.gz", "wb").write(themes.with_theme(whole, {"menu": menu, "noise":
 | What | Proof |
 | --- | --- |
 | The runs above | A |
-| [xmbird](../apps/xmbird/README.md) is the first real second menu (dani, 2026-12-24): a [look](#adding-a-look), so it has the whole tree. The shelf lacks the [menu's work since then](../launcher/README.md#after-a-move) | TH runs with xmbird on A. It is in no build |
+| [xmbird](../apps/xmbird/README.md) is the first real second menu (2026-12-24): a [look](#adding-a-look), so it has the whole tree. The shelf lacks the [menu's work since then](../launcher/README.md#after-a-move) | TH runs with xmbird on A. It is in no build |
 | [Converted ES-DE and Batocera themes](ES_THEMES.md): thirteen tried on a computer | A signed package, then A |
 | Only if wanted: the hand-over and one GPU frontend | Its start, memory and return on A, beside ours |

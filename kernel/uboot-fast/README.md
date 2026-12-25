@@ -33,7 +33,7 @@ On the Mac, with Docker. The inputs, each checked by digest or name:
 | U-Boot and TF-A archives | `composition/boot`, downloaded by `tools/system/build.sh fetch-boot` |
 | ROCKNIX's patch archive | `composition/patches.tgz` |
 | Container | `ghcr.io/rocknix/rocknix-build`, pinned by digest in the script |
-| Compiler | ROCKNIX's own toolchain in `kernel/work/reusable/rocknix-uboot-toolchain-20260701.sparseimage`, attached with `hdiutil attach`. **The only copy is on dani's Mac: keep it.** Without it, ROCKNIX's `toolchain` package at `3e4ee5852e` has to be built again |
+| Compiler | ROCKNIX's own toolchain in `kernel/work/reusable/rocknix-uboot-toolchain-20260701.sparseimage`, attached with `hdiutil attach`. **The only copy is on the owner's Mac: keep it.** Without it, ROCKNIX's `toolchain` package at `3e4ee5852e` has to be built again |
 
 
 ```sh
@@ -42,7 +42,7 @@ OUT=$PWD/kernel/work/loader/build sh kernel/uboot-fast/jump/build.sh \
 shasum -a 256 kernel/work/loader/build/loader/loader.bin
 ```
 
-The build adds 0110 and 0103 to the reference first stage. A changed digest is a new loader, and that is dani's
+The build adds 0110 and 0103 to the reference first stage. A changed digest is a new loader, and that is the owner's
 decision. Keep the current file at `kernel/work/loader/loader.bin`, where the
 image builder and the tests look for it. It is not in Git, because this build
 gives the same file again (checked 2026-12-22).
@@ -188,7 +188,7 @@ Take the loader that is on the card at the time as LOADER. The linked check runs
 
 - **Before a write:** 49,152 is U-Boot's limit for this chip. That this ROM takes it is unproven. Read the same header word (byte 16) of Anbernic's
   own boot0 for this board ([where](../../docs/LPDDR3.md#compared-with-knullis-march-fix)). If that is shorter, use its length, or don't try.
-- **It is a loader write:** dani's typed words for that file's SHA-256, on A only, with dani beside it.
+- **It is a loader write:** the owner's typed words for that file's SHA-256, on A only, with the owner beside it.
 - **Read:** the first number of `bird,spl-ticks`, 24 ticks a microsecond, 20 restarts before and 20 with the file. Nothing after it may change by more than the starts differ.
 - **Answer:** the difference divided by 8 is the time for 1 KB. Leaving out the 3 KB of padding saves three times that, a stage of 20 KB twenty times.
   **Below 0.1 ms per KB the rewrite is worth under 2 ms and is dropped.**

@@ -5,7 +5,7 @@ blade whose tab stands at a side of the screen and sweeps across, and lists open
 It is our own work and takes nothing from Microsoft: no icons, sounds, font, pictures, logos or
 names of theirs.
 
-State: in the source, **on no unit**. Host runs and the emulated handheld only. dani has seen a film.
+State: in the source, **on no unit**. Host runs and the emulated handheld only. The owner has seen a film.
 
 ## Buttons
 
@@ -53,7 +53,7 @@ tearing; the look on the real screen.
 
 ## Legal
 
-This is dani's decision (2026-12-24) and not legal advice. What remains:
+This is the owner's decision (2026-12-24) and not legal advice. What remains:
 
 * **Look and layout.** The arrangement, motion and colours are recognisably Microsoft's dashboard,
   as was asked for. Copyright in the look, or trade dress, could be claimed.

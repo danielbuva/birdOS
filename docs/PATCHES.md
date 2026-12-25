@@ -1,6 +1,6 @@
 # Translations and hacks
 
-dani, 2026-12-24: fan translations and hacks that just work when the patch is dropped next to the game, a lookup in the
+Decided 2026-12-24: fan translations and hacks that just work when the patch is dropped next to the game, a lookup in the
 menu inside a game, and one for every game on the card. Patches only, never games.
 
 **State: tested on a computer. In no build, on no unit.** The patching comes with the next build's card files. The lookup
@@ -25,7 +25,7 @@ screens show only once the Patches app has been added and started.
 | Switching it off | A file `Bird/library/keep-patches` |
 
 Cost: nothing at start, in the menu or at a game's launch, and nothing for a library without patches (only a folder that
-is listed again is looked at). **The price is storage**, a second copy of each patched game, and it is dani's to decide.
+is listed again is looked at). **The price is storage**, a second copy of each patched game, and it is the owner's to decide.
 
 ### A copy against patching in memory at each launch
 

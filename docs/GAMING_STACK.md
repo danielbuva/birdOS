@@ -71,10 +71,9 @@ Consequences:
 
 ## RetroArch: upstream now, and later
 
-**Direction (dani, 2026-12-22).** RetroArch stays easy to pull in, and so do future
-ROCKNIX patches, "that we can judge as beneficial or not". dani also expects the end
-product to be "very different than our current product". So being close to upstream
-is a way to take good work, not the goal.
+**Direction (2026-12-22).** RetroArch stays easy to pull in, and so do future
+ROCKNIX patches, wherever we judge them beneficial. The end product is expected to differ a great deal from
+today's, so being close to upstream is a way to take good work, not the goal.
 
 How we apply that to a change today (our reading):
 
@@ -87,7 +86,7 @@ How we apply that to a change today (our reading):
 - What is fixed on this handheld belongs in the C code or the build, not in a script
   that checks it at each launch.
 
-**A player of our own is [planned](PLAYING_GAMES.md)** (dani asked for the plan on 2026-12-22,
+**A player of our own is [planned](PLAYING_GAMES.md)** (the owner asked for the plan on 2026-12-22,
 building it is not decided). It is not a smaller RetroArch: it "can be completely reimagined to fit our
 goals and priorities" ([the vision](../DEV_PLAN.md#the-vision)). RetroArch stays as the
 control for speed and correct behavior, and saves, states and settings must keep working.
@@ -113,7 +112,7 @@ values predate the new [audio session](AUDIO_SESSION.md).
 | `audio_driver` | alsathread on B; managed sessions write `pipewire` in the development build | Native PipeWire stream; no ALSA plugin or extra worker | Check routes, underruns and first sound on C |
 | PPSSPP frame skip | Automatic, at most 3 | A late picture is left out, so sound and speed hold | Fixed at 1 if more games run better that way |
 | DraStic frame skip | automatic, 3 | Same | Off where the game holds speed |
-| DraStic `hires_3d` | 0, written by our starter at every start up to build 21, once for each profile from 22 | Four times the 3D pixels, 2.5 to 3.5 ms more a picture | dani picks from a pair of pictures |
+| DraStic `hires_3d` | 0, written by our starter at every start up to build 21, once for each profile from 22 | Four times the 3D pixels, 2.5 to 3.5 ms more a picture | The owner picks from a pair of pictures |
 | DraStic `threaded_3d` | 0, written like `hires_3d` | 1 saves about 2 ms a picture in Mario Kart, and shows a press 13 ms later in 3D | Keep 0 |
 | CPU governor in play | performance | 1416 MHz for a Game Boy game and a Dreamcast game alike | Per profile |
 
@@ -571,7 +570,7 @@ one. Mesa scans every index list through slow memory, which makes that thread la
 
 ### Soulcalibur's sound
 
-**Cause.** dani heard it choppy from power-on. Flycast unpacked each compressed disc read at once,
+**Cause.** The owner heard it choppy from power-on. Flycast unpacked each compressed disc read at once,
 on the thread that also makes the sound. In 11 stalls of 57 to 225 ms that thread was running 93 to
 99% of the time, never waiting for the card, a core or the graphics thread. The option
 behind it is `gdrom_fast_loading`, "inaccurate" and on by default.
@@ -634,7 +633,7 @@ the accelerator held, 2026-12-23 and 24. Speed is the race clock against real ti
   busy 25 to 34% of the time. With skip 0, 31% of that thread searched the list of textures at each write to memory,
   and Mesa read every index of a draw that came without a range. 2.0.2 has both fixes (nuubOS's
   patches gave the older version 100% at skip 3), a faster translator, and keeps its translated code when a position loads.
-- **Skipping can flash.** dani filmed WipEout Pure's Load window flashing (2026-12-23). The game swaps its buffers
+- **Skipping can flash.** The owner filmed WipEout Pure's Load window flashing (2026-12-23). The game swaps its buffers
   between its own picture and the PSP's dialog, and PPSSPP decides about skipping at the swap. `ppsspp.patch` now
   draws every picture while a dialog is up. On A the old version flashed in about 30 of 120 looks, 2.0.2 in none.
   [The check](../tools/cloud/check-psp-dialog.py) fails without the change.
@@ -671,7 +670,7 @@ Signed 2026-12-25 at 1bb4ab6a, on A and C. The proof of each part is in its own 
 | --- | --- | --- |
 | [PPSSPP 2.0.2](#wipeout-on-psp) | 15 games, two races, positions and an own save both ways with 19's, [the ten timed starts](#wipeout-on-psp) | The sound reserve in a saved Ridge Racer race, own saves of a second game |
 | [ParaLLEl N64](../tools/a53/gaming-trial/PARALLEL.md#build-20s-core-on-c) | 17 games beside 19 on C, right but for Yoshi's Story | The rest of the list |
-| [The sound's position read right](AUDIO_SESSION.md#the-crackle-in-every-game) in the kernel | On A: 10 stops in 15 minutes became none | V-Rally 3, three times four minutes. dani's ears |
+| [The sound's position read right](AUDIO_SESSION.md#the-crackle-in-every-game) in the kernel | On A: 10 stops in 15 minutes became none | V-Rally 3, three times four minutes. a person listening |
 | [The lean RetroArch start](#what-a-retroarch-start-leaves-out), [starting while the file comes in](#starting-while-the-file-comes-in) | Host, and every start of the rounds on C | Ten warm starts each, pads and a USB keyboard, the first message |
 | A saved position's preview picture is drawn again before it is read. It could be black in games drawn by the graphics chip | Compiles, the path read | Leave Super Mario 64 and Soulcalibur in play: the picture beside the position shows the game |
 | [The menu's language](LANGUAGES.md#in-games) in PSP, DS and Dreamcast games and in RetroArch | Host | Spanish: one game of each that has it, RetroArch's menu and its letters, then English again |
@@ -704,14 +703,14 @@ installed one in memory, loads the same scene and takes it all back.
 | Work | State | Next |
 | --- | --- | --- |
 | [What came with build 20](#what-came-with-build-20) | On A and C | Its rows on C |
-| [Crackling in every game](AUDIO_SESSION.md#the-crackle-in-every-game) | Fixed for 20: 10 stops in 15 minutes on A became none | V-Rally 3 on C, dani's ears |
+| [Crackling in every game](AUDIO_SESSION.md#the-crackle-in-every-game) | Fixed for 20: 10 stops in 15 minutes on A became none | V-Rally 3 on C, a person listening |
 | [N64 in ParaLLEl](../tools/a53/gaming-trial/PARALLEL.md) | In build 20. F-Zero X 97 % instead of 53 on A. Known: Yoshi's Story's texts are bands of dots (repaired for 21), Battle for Naboo is slower than in 19 | The rest of the list on C, then nine repairs that are off, one a build |
 | [Short picture queue for GBA and PlayStation](FRAME_LATENCY.md#heavier-games-with-the-fixed-short-queue) | About 16 ms sooner in three games on C | Again with the kernel's own flip times, with a queue that shrinks |
 | [PSP, 2.0.2](#wipeout-on-psp) | In build 20 | Longer play, own saves of a second game |
 | [Dreamcast pictures and sound](#soulcaliburs-sound) | In build 20 | A disc change. The breaks after loading a position |
-| [Clicks at a pause and a game's end](AUDIO_SESSION.md#clicks-at-a-games-edges) | Written for RetroArch and, since they play through the sound server, for PSP, DS and ports. Off, after 20 | A build with both, dani's ears |
+| [Clicks at a pause and a game's end](AUDIO_SESSION.md#clicks-at-a-games-edges) | Written for RetroArch and, since they play through the sound server, for PSP, DS and ports. Off, after 20 | A build with both, a person listening |
 | Mario Kart DS | 40 to 55 pictures a second in a race on A, the CPU mostly idle | [DSperate](DSPERATE.md) beside DraStic |
-| [Full memory](IDLE_MEMORY.md#the-trial) | Not started | With dani beside the unit |
+| [Full memory](IDLE_MEMORY.md#the-trial) | Not started | With the owner beside the unit |
 
 **Option names, checked on B's cores.** `retroarch-core-options.cfg` ships 12
 Dreamcast lines as `flycast_…`, but the core reads only `flycast2021_…`, so none
@@ -1097,7 +1096,7 @@ of the same scenes, `saturn_nuub` and `saturn_sh2` in both. Time of the game's o
 | 7 | 60,000 pictures (17 min) in one go: no standstill, memory use does not grow | NiGHTS | 20 min | queued |
 | 8 | Pictures of old and new side by side, looked at one by one | all | none | after 1 |
 | 9 | Speed no lower than the old core in any game of 1, with the driver of the build it goes into | all | 5 min a game | after 1 |
-| 10 | Somebody listens: music and effects in three games, two minutes each, and after going on from a position | three | 15 min | needs dani |
+| 10 | Somebody listens: music and effects in three games, two minutes each, and after going on from a position | three | 15 min | needs the owner |
 
 1 to 7 take about three hours and run by themselves. A single difference in 1, 3 or 6 is a fault to find first, not a
 matter of taste. The console's sound chip runs [in batches](#saturns-sound-chip-in-batches) for 1 to 4, because only

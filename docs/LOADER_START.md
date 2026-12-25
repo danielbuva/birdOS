@@ -1,11 +1,11 @@
 # A faster loader start
 
 **Host only, 2026-12-22.** Built on the Mac, never written to a card or started on
-a unit. **Saved for a later cycle:** it needs dani at B, and dani has not been
+a unit. **Saved for a later cycle:** it needs the owner at B, and the owner has not been
 asked yet. It has nothing to do with [deep sleep](DEEP_SLEEP.md): either can be
 taken without the other, and this one is tried first.
 
-## The decision for dani
+## The decision for the owner
 
 **The question:** may this one loader be written to B's card, to measure it?
 
@@ -23,11 +23,11 @@ taken without the other, and this one is tried first.
 | B misses updates | B refuses birdOS updates while another loader is on its card | The same, or over USB while B still starts |
 | The card has a slow spell | A start that is already 1 to 2.6 s late may lose the gain | None needed |
 
-**What dani needs to do:** say yes to this digest, press power for five cold
+**What the owner needs to do:** say yes to this digest, press power for five cold
 starts, and put B's card in the Mac's reader if B stays dark. A and C are not
 touched.
 
-**If it works,** dani decides separately whether it becomes the loader of every
+**If it works,** the owner decides separately whether it becomes the loader of every
 unit.
 
 ## Why it is slow today
@@ -98,7 +98,7 @@ The emulator does not model time, the real card or RAM.
 ## Trial on B
 
 **The trial moves to A** (2026-12-23), as B ran PaperPlane then. Read A for B in the
-steps here and in the request above. It still needs dani's approval of the exact file. The five power-ons in step 4 are B's, so take
+steps here and in the request above. It still needs the owner's approval of the exact file. The five power-ons in step 4 are B's, so take
 A's own with `fe50103b` first.
 
 First rebuild the file on the Mac. This is the item list of the
@@ -121,9 +121,9 @@ the trial falls back to.
 
 1. **Before:** with `fe50103b`, run `bird-bench.py boot -n 20 --clock` and
    `dram-training.py` on B's current build.
-2. **Write**, only after dani approves the digest above, under the
+2. **Write**, only after the owner approves the digest above, under the
    [usual rules](../kernel/uboot-fast/README.md#writing-a-card).
-3. **After:** the same two commands, then 5 power-ons by dani.
+3. **After:** the same two commands, then 5 power-ons by the owner.
 4. **Compare the first firmware marker.** Restarts against step 1. Power-ons
    against the five on B with `fe50103b`, 491.5 ms [489.9 to 508.3]
    ([LPDDR3](LPDDR3.md)): the marker comes before Linux, so the older system
@@ -132,7 +132,7 @@ the trial falls back to.
    unchanged, and the marker comes earlier in both kinds of start, with ranges
    that do not overlap. Otherwise write `fe50103b` back.
 
-If dani then takes it, its digest replaces `fe50103b` in the updater, the card
+If the owner then takes it, its digest replaces `fe50103b` in the updater, the card
 image and the loader page in one change. [Deep sleep](DEEP_SLEEP.md#trial-on-b)
 is tried only after this trial has ended.
 
@@ -181,9 +181,9 @@ keep their GPL-2.0 terms, the same as U-Boot. Check each patch's own header
 before copying it.
 
 **Proposed 2026-12-23:** try `fit-direct`, the instruction cache and the 2 ms wait as
-one file, so dani is needed once.
+one file, so the owner is needed once.
 
-A new first stage still needs dani's approval of its exact digest, as above.
+A new first stage still needs the owner's approval of its exact digest, as above.
 Deep sleep's loader ([DEEP_SLEEP](DEEP_SLEEP.md)) is the next time the first
 stage is rebuilt, so 2007 and 2009 would ride with it rather than make a third
 loader request.

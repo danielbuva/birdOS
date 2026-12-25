@@ -1,6 +1,6 @@
 # The loader, rearranged
 
-A study of 2026-12-23, asked for by dani: with [every call mapped](LOADER_WEB.md), what can be
+A study of 2026-12-23, asked for by the owner: with [every call mapped](LOADER_WEB.md), what can be
 reordered, overlapped, merged or questioned, beyond removing things. **Nothing here is built.** The
 [boot roadmap](BOOT_STAGES.md#next-boot-work) stays the plan and its thread owns the loader.
 
@@ -66,8 +66,8 @@ Gains are to the usable menu unless they say otherwise. Bytes are taken at 23.8 
 | 1 | **Jump while the archive is still being copied** ([below](#1-the-card-runs-on-across-the-jump)) | **about 35 ms** | Medium | Emulated: a late, a failed and a missing piece. Then A from memory, 20 starts | **Yes** |
 | 2 | **A start kernel, the rest as modules in the same stream** ([below](#2-a-kernel-in-two-parts)) | 28 for the first set, **up to about 120** | Medium. Every module must be there before its first user | Guest with all device numbers, then A from memory | The first set is Dot's. The scale and the stream are new |
 | 3 | **Files for storage and applications in the same stream**: BIRD's 70 as one pack, PID 1, `bird-ready` | 0 to the menu, **50 to 90 to a game** | Medium. The release check must cover the pack before anything in it is used | Guest, then A | The one pack is the boot thread's idea (about 50). Reading it across the jump is new |
-| 4 | **Train the RAM once with the known size**, then check it. Now four times | 16 | High. It is still live training at every start, but it touches the RAM code | Register trace, then many starts and a copy test | [Written, in no loader](LPDDR3.md#trained-once). A trial needs dani's OK |
-| 5 | **Card set-up beside RAM training** | about 7 after idea 6, 11 without | High. Needs a card routine in on-chip memory and register writes during training, which today's rule excludes | As 4 | Rejected before for that rule. **dani decides** |
+| 4 | **Train the RAM once with the known size**, then check it. Now four times | 16 | High. It is still live training at every start, but it touches the RAM code | Register trace, then many starts and a copy test | [Written, in no loader](LPDDR3.md#trained-once). A trial needs the owner's OK |
+| 5 | **Card set-up beside RAM training** | about 7 after idea 6, 11 without | High. Needs a card routine in on-chip memory and register writes during training, which today's rule excludes | As 4 | Rejected before for that rule. **The owner decides** |
 | 6 | **Leave 400 kHz as soon as the card has its address.** 1,614 of 2,230 clocks come after that point, and the card rules allow up to 25 MHz there | **about 4** | Low to medium. Old cards. The existing second attempt can keep the slow clock | Linked replay, then A with several cards | **Written, in no loader** ([`spl:card-25mhz`](../kernel/uboot-fast/README.md#build)) |
 | 7 | **A smaller first stage**, so the ROM reads less. A stage written for this board needs no general image format or tree library | unknown, perhaps 5 to 10 | High, it is a rewrite | First a test: does the ROM's time follow the length in the file's header? [One file answers it](../kernel/uboot-fast/README.md#does-the-roms-time-follow-the-first-stages-length) | **Yes** |
 | 8 | **A boot record with the sectors of the files**, instead of selector and directories | 2 to 3 | Medium. The updater must keep it right | Host and emulated | [Known](BOOT_STAGES.md#to-the-menu), worth less since `bird-boot` |
@@ -148,7 +148,7 @@ filter and 5.03 in four parts for four cores. That is 22 ms of card time at best
 | and ideas 1 and 6 | 442 E |
 | and the first set of modules (about 28) | **about 415 E** |
 | and a start kernel of 3 MB instead | **about 360 E** |
-| and ideas 4 and 5, if dani allows them | about 335 E |
+| and ideas 4 and 5, if the owner allows them | about 335 E |
 
 These add estimates from different runs, so they show a direction. ROM, RAM training and the power chip alone are about 55 ms. PaperPlane's first frame
 is at 1366 ms and its full menu near 1460 (measured on B).

@@ -251,7 +251,7 @@ Harness on B, ABBA, n=4 each, 20 boots, no hang or slow read, median
   yet. SPL runs before this patch and stays exposed on a restart.
 * `rodata=noalias` lets the kernel map RAM with large blocks. It weakens the
   write protection of the kernel's read-only data through its second mapping,
-  which dani accepted on 2026-12-21. The [kernel recipe](../../../docs/IDLE_MEMORY.md#large-pages-for-the-ram-map)
+  which the owner accepted on 2026-12-21. The [kernel recipe](../../../docs/IDLE_MEMORY.md#large-pages-for-the-ram-map)
   now does it by default. The rows above without it are the older kernel.
 * Each megabyte of compressed kernel costs about 42 ms of reading.
 

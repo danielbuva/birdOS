@@ -341,7 +341,7 @@ over. The press is heard sooner by the same 1 to 4 ms, no more. Shorter sound is
 
 ## What it costs
 
-Against late reading in our own player, for dani to weigh:
+Against late reading in our own player, for the owner to weigh:
 
 | | Price | How it is known |
 | --- | --- | --- |

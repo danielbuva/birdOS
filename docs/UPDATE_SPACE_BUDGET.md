@@ -1,6 +1,6 @@
 # Layout A update space budget
 
-**BIRD is 128 MiB for good. Decided by dani on 2026-12-25.** 192 MiB is only a
+**BIRD is 128 MiB for good. Decided by the owner on 2026-12-25.** 192 MiB is only a
 fresh-image trial geometry. An update must never resize BIRD, move DATA or write
 the reserved 16 MiB prefix. The rest of this page accounts for the two trees an
 update needs there.

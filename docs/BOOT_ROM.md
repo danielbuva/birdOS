@@ -132,7 +132,7 @@ stamps](#the-roms-own-time-stamps). `bird-boot` passes the eight words on as `/c
 ([contract](BOOT_CONTRACT.md)), and `rom-facts.py` reads them out. Without the session the property is absent. U-Boot
 proper, the fall-back from `bird-boot`, does not pass it on.
 
-It is a loader write: dani's typed words for the file, on A, with dani beside it.
+It is a loader write: the owner's typed words for the file, on A, with the owner beside it.
 
 A **small stub** that the ROM loads and that reads the rest faster saves less: today's first stage is nearly all RAM,
 power and card code, which the stub would need too.
