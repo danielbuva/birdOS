@@ -227,6 +227,8 @@ Its test card has firmware and hardware rules of the owner's, so `/init` calls
 SYSTEM's overlay script. `--clean` leaves them out and requires the direct link
 instead. `release.sh` starts the files it is about to sign both ways.
 
+`changed-steps.py BUILT [NOW]` says which steps of `release.sh` a later commit needs, and why.
+
 Inspect `/work/boot`. TF-A v2.12.0, U-Boot v2026.01 and the H700 patches
 produce BL31, an SPL with live DRAM detection and a separate inline FIT.
 Keep the combined compiler output out of installers. The recipe normalizes

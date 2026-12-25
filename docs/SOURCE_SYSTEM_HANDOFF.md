@@ -780,9 +780,10 @@ only its `cache` folder of checked downloads carries over to an empty pair. Othe
 can be reused while its recipe and everything below it are unchanged.
 
 **No stage after the base checks the recipe an earlier output came from.**
-`system-multilib` packs whatever is there. Before building, compare the
-recipe's inputs with the commit that made each output and remove stale ones.
-A core built with `bird-save.h` or a patch needs the same check. Don't take
+`system-multilib` packs whatever is there. `tools/system/changed-steps.py BUILT` names the steps of
+`release.sh` to run again since the commit the outputs were built from, in about two seconds. It follows the
+names in the recipes in both commits, and a file it can't place counts as changed for every step that could read it.
+It works on whole steps, so a single core or package is still chosen by eye. Don't take
 cores from `bird-source-clean` or `bird-source-replay`. Their Flycast cannot
 resume Dreamcast games.
 
