@@ -75,7 +75,7 @@ class Word:
 
 class Handheld(built.BuildFixture):
     def bundle(self, release, number, follows, *, key=None, options=("music",), trust=None, needs=None,
-               extras=(), panel2=False, along=None):
+               extras=(), panel2=False, along=None, sizes={}):
         path = self.root/f"bundle-{release}"
         built.fixture(path/"boot", path/"runtime", release, list(options), panel2=panel2)
         add_update(path/"boot", trust or (self.keys("foreign", key) if key == self.other else self.trusted), along)
@@ -83,7 +83,7 @@ class Handheld(built.BuildFixture):
             shutil.rmtree(path/"runtime/packs")
             (path/"runtime/components.json").unlink()
             for name in needs:
-                put(path/"runtime", u.pack_file(name), (name+release).encode())
+                put(path/"runtime", u.pack_file(name), (name+release).encode().ljust(sizes.get(name, 0)))
         u.sign_build(path, key or self.key, number, follows, needs, extras)
         return path
 
@@ -644,6 +644,32 @@ for i, k, n in found:
             # What is missing, not all of what an update takes.
             self.refused(f"free up {h.SPARE >> 20} mb more", True)
         self.assertEqual(self.press(True)[0], h.RESTART)
+
+    def test_no_room_for_what_left_system_changes_nothing(self):
+        """A card with ports gets compat32 with the update (offline.MOVED). Without
+        room for it, that is said before anything on the card is touched."""
+        needs = {"compat32": ["portmaster-runtime"], "portmaster-runtime": []}
+        put(self.data, u.CHOICES, b"bird-choices 1\n-compat32\nportmaster-runtime\n")
+        older = {name: source for name, source in h.parts().items() if name != "lib32-in-part"}
+        with patch.object(h, "parts", lambda: older):  # A build from before the move.
+            self.copy("v2", 2, 1, needs=needs)
+        self.press(True)
+        self.press(True)
+        big = 8 << 20
+        update = self.copy("v3", 3, 2, needs=needs, sizes={"compat32": big})
+        with zipfile.ZipFile(update) as archive:
+            rest = sum(i.file_size for i in archive.infolist()) - big
+        before = u.inventory(self.flash), u.inventory(self.data)
+        # Room for all of the update but the libraries.
+        short = shutil._ntuple_diskusage(1 << 30, 1 << 30, h.SPARE + 2*rest)
+        with patch.object(h.shutil, "disk_usage", lambda path: short):
+            status, shown = self.press(True)
+        self.assertIn("free up ", shown[-1])
+        self.assertEqual((self.active(), u.inventory(self.flash)), ("v2", before[0]), shown)
+        self.assertEqual(u.inventory(self.data), before[1])
+        status, shown = self.press(True)  # With room: the part comes along.
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual(sorted(p.stem for p in (self.data/"Bird/runtime/v3/packs").iterdir()), sorted(needs))
 
     def test_damaged_download(self):
         update = self.copy("v2", 2, 1)

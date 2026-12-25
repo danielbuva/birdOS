@@ -213,6 +213,13 @@ packs = guest/"console-multilib-alpha-parts/packs"
 shutil.copytree(packs, build/"runtime/packs", ignore=shutil.ignore_patterns("*.json"))
 rows = {name: row for name, row in json.loads((packs/"alpha-layout.json").read_bytes())["parts"].items()
         if row["packed"]}
+# The marker and the libraries go together (offline.MOVED): a card with ports gets
+# compat32 by the marker, and needs it only when the libraries are in there.
+missing = [what for what, there in (
+    ("update/lib32-in-part in the boot files", (build/"boot/update/lib32-in-part").is_file()),
+    ("usr/lib32 in compat32", "usr/lib32" in rows.get("compat32", {}).get("roots", ()))) if not there]
+if missing:
+    sys.exit("not signed, the build lacks " + " and ".join(missing))
 updates.offline.sign_build(build, keys/"key.pem", int(number), int(follows),
                            {name: row["requires"] for name, row in rows.items()},
                            [name for name, row in rows.items() if row.get("extra")])
