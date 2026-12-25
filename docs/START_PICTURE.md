@@ -29,9 +29,8 @@ row again and take the same photo.
 * **Credit:** coloring a whole interface from its wallpaper is an idea of end-4's
   [dots-hyprland](https://github.com/end-4/dots-hyprland) (GPL-3.0). The code is ours and takes nothing from theirs.
 
-The release page has the same choice under **Menu background** (hidden on the public page, like the rest of that
-section). It does the same sums ([menu-colors.js](../site/menu-colors.js), the test compares), shows them in its
-preview and writes them to `bird-theme/theme.tsv` as `menu-colors`. No build reads that section's files yet.
+The release page has no such choice. The page before 2026-12-25 had one, hidden from the public. Its sums are still
+in [menu-colors.js](../site/menu-colors.js), and the test compares them with the handheld's.
 
 `python3 -B tools/start-picture/film.py OUT [PICTURE ...]` films our menu on a computer with drawn pictures or your own.
 

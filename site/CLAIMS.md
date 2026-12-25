@@ -45,6 +45,7 @@ The list `COMING` in `menu.js` does the same for the menu on the page.
 | Plain blue screen: the console is a card reader over USB | Card mode worked on A. On no other computer than ours |
 | "BIRDOS COULD NOT OPEN ITS FILES" | The text of `launcher/bird-card-keys.c`. If it changes, change `#q-files` |
 | Minimal is recommended | It has none of the extras, so nothing untried among them. Its 61 systems still hold untried ones. `BEST` and `PRESETS` in `app.js` |
+| Systems that are not supported, by name | `NOT_PLAYED` in `app.js`. Take a name out when birdOS plays it |
 
 ## The converter
 
@@ -76,8 +77,8 @@ The list `COMING` in `menu.js` does the same for the menu on the page.
 
 | Shown | Source | To do |
 | --- | --- | --- |
-| About 1 second, restart to menu | 1056 ms, C, build 12, n=6, [BASELINE](../docs/BASELINE.md) | Measure the release. It is a menu in memory, not light on the panel |
-| About 0.1 seconds, leaving a Game Boy game | 111 ms, C, build 12, n=6 | The same |
+| About 1 second, restart to menu (twice on the start page) | 1056 ms, C, build 12, n=6, [BASELINE](../docs/BASELINE.md) | Measure the release. It is a menu in memory, not light on the panel |
+| About 0.1 seconds, leaving a Game Boy game (twice too) | 111 ms, C, build 12, n=6 | The same |
 | 23 ms, button to picture | 22.9 (Mega Drive, n=20) and 23.1 (SNES, n=11), B, build 12, [PAPERPLANE_GAMES](../docs/PAPERPLANE_GAMES.md) | The same. Read inside the handheld, not filmed |
 | 8 GB card, room for games | Calculated from estimated sizes | Check with a real card |
 
@@ -94,15 +95,11 @@ The list `COMING` in `menu.js` does the same for the menu on the page.
 
 ## Publishing
 
-- `python3 site-next/publish.py OUT` writes the whole site as plain files. The invite is `DISCORD_URL` in `app.js`.
-- `pages.yml` uploads `site/`. Either OUT's files take the place of the page's files there, or the workflow runs `publish.py`
-  after its other steps and uploads OUT. Then it also has to start on changes to `site-next/`, `apps/` and `launcher/`.
-- `configurator/test_configurator.py`, which the workflow runs, reads the script of the old `site/index.html`. It has to
-  change before the new page takes that place.
+- `python3 -B site/publish.py OUT` writes the whole site as plain files. The invite is `DISCORD_URL` in `app.js`.
+- `pages.yml` runs it after its other steps and uploads only OUT ([how](../configurator/README.md#the-page-as-one-visit)).
 - An addition such as 32-bit ports or the ScummVM ones brings what it belongs to (`UNDER` in `app.js`). The catalog says so only for 32-bit ports.
 - A link greets whoever opens it as somebody else's build until Make it mine. `to=me`, from Send to my computer, skips that.
 - A build begun with Custom carries `own=1` in its link and keeps that name.
 - A look with `"off": true` keeps its entry in `catalog.json`. The page doesn't show it and its files are not published.
 - The name shown for the file is `offer.version`, now `0.1.0-alpha.1`.
-- After a change to the menu run `python3 site-next/publish.py --menu`.
 - In a closed frame the link that is shared is the frame's own address.

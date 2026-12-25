@@ -75,7 +75,7 @@
   // What is an addition to what. Where the catalog doesn't say that one needs the other, this does.
   const UNDER = { "port-compat": "portmaster", "scummvm-cjk": "scummvm", "scummvm-ultima": "scummvm" };
   const PRESETS = {
-    "ultra-minimal": { name: "Minimal", line: "Classic consoles, music and video", best: true, birds: ["#FF8FB1"] },
+    "ultra-minimal": { name: "Minimal", line: "Classic consoles, music and video", best: true, why: "No untried extras", birds: ["#FF8FB1"] },
     standard: { name: "Standard", line: "Adds PSP, DS, arcade, ports and books", birds: ["#FF8A3C"] },
     full: { name: "Full", line: "All of it, with point-and-click adventures", birds: ["#B79CF5", "#FFD34D", "#5B7DE8"] }
   };
@@ -119,7 +119,12 @@
   // ---------- The build ----------
   // S is what the person chose. text() and read() turn it into a link and back.
   // guest: S came from somebody's link, and the build this browser keeps is still the person's own.
-  let S, started = false, tryOn = "", guest = false;
+  // Until the first choice (started) S is a ready-made build, and a look tried on is already in it. So whatever
+  // starts the build, that look is on it. A reload keeps it too.
+  let S, started = false, guest = false;
+  const isLook = id => !!(id && Object.hasOwn(pkgs, id) && pkgs[id].menu);
+  function putOn(id) { S.apps.add(id); S.look = id; }
+  function keepTry() { stored("birdos-look", S.look || null); keep({ look: S.look }); }
   const preset = id => catalog.presets.find(p => p.id === id);
   function fresh(id) {
     return { preset: id, own: false, sel: new Set(preset(id).options), apps: new Set(), look: "", langs: new Set(), start: "",
@@ -229,28 +234,31 @@
 
   // Every change goes through here.
   let undoText = null;
-  function changed(said, undo) {
+  function changed(said, undo, step) {
+    const now = text(), own = guest && stored("birdos-choices");
+    // The first change to somebody's build makes it one's own.
+    if (own && own !== now && !swap && read(own)) swap = { text: own, said: "This is your build now, in place of the one you had." };
     started = true;
-    guest = false; stored("birdos-guest", null);
-    const now = text();
+    guest = false; stored("birdos-guest", null); stored("birdos-look", null);
     stored("birdos-choices", now);
     if (here.name === "build") keep({ c: now, build: true }, now); else keep({ c: now });
     hop();
     if (undo) undoText = undo;
-    if (said) toast(said, undo);
+    if (said) toast(said, undo, step);
     render();
   }
   let toastTimer = 0;
-  function toast(said, undo) {
+  // step: Undo takes back one step, not the build, so the way through the steps goes on.
+  function toast(said, undo, step) {
     const box = $("toast");
     clearTimeout(toastTimer);
     box.replaceChildren(h("span", null, said));
     if (undo) box.append(h("button", { type: "button", onclick: () => {
       S = read(undoText).s;
-      swap = null; setGuided(false);
+      if (!step) { swap = null; setGuided(false); }
       box.replaceChildren();
       box.classList.remove("on");
-      changed();
+      if (started) changed(); else { keepTry(); render(); }
       const at = document.querySelector(".screen.on h1");
       if (at) focusOn(at);
     } }, "Undo"));
@@ -265,26 +273,21 @@
   // Pressing a ready-made build takes the place of what was there. The look stays on, and the page says so with an Undo.
   let swap = null;
   function choose(id) {
-    const before = replaced(), was = guest && before !== text() ? "your own build" : S.name ? "\u201c" + S.name + "\u201d" : "your " + kindName() + " build", on = started ? S.look : tryOn;
+    const before = replaced(), was = guest && before !== text() ? "your own build" : S.name ? "\u201c" + S.name + "\u201d" : "your " + kindName() + " build", on = S.look;
     S = fresh(id);
-    tryOn = on;
-    putOn();
+    // A look goes along with whatever is picked.
+    if (isLook(on)) putOn(on);
     setGuided(false);
     swap = before && before !== text() ? { text: before, said: presetName(preset(id)) + " took the place of " + was + "." + (S.look ? " " + pkgs[S.look].name + " stayed on." : "") } : null;
     arrived = "";
     changed();
   }
-  // A look tried on before there was a build goes along with whatever is picked.
-  function putOn() {
-    if (tryOn && pkgs[tryOn]) { S.apps.add(tryOn); S.look = tryOn; }
-    tryOn = "";
-  }
   // Custom starts with nothing extra on the card. A build that was there comes back with Undo.
   let onArrival = null;
   function custom() {
-    const before = replaced();
+    const before = replaced(), on = started ? "" : S.look;
     S = fresh(catalog.presets.reduce((a, b) => a.options.length <= b.options.length ? a : b).id);
-    if (!started) putOn();
+    if (isLook(on)) putOn(on);
     S.own = true;
     setGuided(true);
     arrived = "";
@@ -294,12 +297,23 @@
     open(steps()[0][0]);
   }
 
+  // Somebody's build becomes one's own, in a browser that had none. A look tried on before goes along if there is room for one.
+  function mineNow() {
+    const tried = stored("birdos-look"), before = text(), theirs = S.look;
+    if (!isLook(tried) || tried === theirs || !S.apps.has(tried) && !fits(tried)) { changed("It's yours. Change anything you like."); return; }
+    if (theirs) {
+      S.apps.delete(theirs); putOn(tried);
+      const other = text();
+      S = read(before).s;
+      changed("It's yours, with " + pkgs[theirs].name + " in place of " + pkgs[tried].name + ", which you tried on.", other, true);
+    } else { putOn(tried); changed("It's yours, with " + pkgs[tried].name + ", which you tried on.", before, true); }
+  }
+
   // ---------- The screen ----------
   // One screen for the whole site. It moves to the page that shows, and holds the menu or a look.
   const stage = {};
   let peek = "";
-  const worn = () => started ? S.look : tryOn;
-  const showing = () => peek || worn();
+  const showing = () => peek || S.look;
   const partFolders = () => {
     const out = new Set(baseSystems().map(o => o.folder));
     offer.choices.forEach(c => { if (S.sel.has(c.id)) c.covers.forEach(id => { const o = systems.find(x => x.id === id); if (o) out.add(o.folder); }); });
@@ -425,7 +439,7 @@
       box.replaceChildren(...catalog.presets.map(p => h("button", { type: "button", class: "preset", "data-preset": p.id,
         onclick: () => { choose(p.id); open("build"); } },
         tileOf((PRESETS[p.id] || { birds: ["#A9D8B8"] }).birds),
-        h("strong", null, presetName(p)), PRESETS[p.id] && PRESETS[p.id].best && h("span", { class: "best" }, "Recommended"), h("span", { class: "line" }, presetLine(p)), h("span", { class: "sz" }, about(bytes(new Set(p.options)))))),
+        h("strong", null, presetName(p)), PRESETS[p.id] && PRESETS[p.id].best && h("span", { class: "best" }, "Recommended"), h("span", { class: "line" }, presetLine(p), PRESETS[p.id] && PRESETS[p.id].why && h("span", { class: "why" }, PRESETS[p.id].why)), h("span", { class: "sz" }, about(bytes(new Set(p.options)))))),
         h("button", { type: "button", class: "preset own", "data-preset": "custom", onclick: custom }, egg(),
           h("strong", null, "Custom"), h("span", { class: "line" }, "Make it your own, step by step"), h("span", { class: "sz" }, "from " + size(Math.min(...catalog.presets.map(p => bytes(new Set(p.options))))))));
     });
@@ -464,12 +478,12 @@
       if (!$("feats").querySelector("a")) drawFeats();
       const ids = lookIds();
       if (!ids.length) return;
-      const mini = (id, name, pic) => h("button", { type: "button", class: "mini", "data-k": "mini" + id, "aria-pressed": String(worn() === id), onclick: () => wear(id) }, pic, name);
+      const mini = (id, name, pic) => h("button", { type: "button", class: "mini", "data-k": "mini" + id, "aria-pressed": String(S.look === id), onclick: () => wear(id) }, pic, name);
       const box = $("strip"), at = box.scrollLeft;
       redraw(box, mini("", "birdOS", h("img", { src: "menu.png", alt: "", width: "360", height: "240" })), ids.slice(0, 14).map(id => mini(id, pkgs[id].name, h("img", { src: look(id).picture, alt: "", width: "360", height: "240", loading: "lazy" }))));
       box.scrollLeft = at;
       // Two more real screens peek out from behind the one in front. A press swaps them.
-      const front = worn(), peeks = [...(front ? [""] : []), "roadrunner", "magpie", ...ids].filter((id, i, all) => id !== front && all.indexOf(id) === i).slice(0, 2);
+      const front = S.look, peeks = [...(front ? [""] : []), "roadrunner", "magpie", ...ids].filter((id, i, all) => id !== front && all.indexOf(id) === i).slice(0, 2);
       redraw($("peeks"), peeks.map((id, i) => h("button", { type: "button", class: "peek", "data-k": "peek" + i, "aria-label": "Try " + (id ? pkgs[id].name : "the birdOS menu"), onclick: () => wear(id) }, h("img", { src: id ? look(id).picture : "menu.png", alt: "", width: "360", height: "240" }))));
     },
     start() { drawWearing(); },
@@ -482,8 +496,8 @@
       if (guest) {
         const mine = stored("birdos-choices"), kept = mine && read(mine);
         $("guest").replaceChildren(h("p", { class: "lead" }, S.name ? "Somebody put this birdOS together and sent it to you." : "Somebody sent you their birdOS.", " Have a look at what's in it. If you like it, take it from here and change whatever you want." + (arrived ? " " + arrived : "")),
-          h("p", { class: "acts" }, h("button", { type: "button", class: "btn", onclick: () => { const was = kept ? mine : ""; guest = false; arrived = ""; swap = was ? { text: was, said: "This is your build now, in place of the one you had." } : null; changed(was ? "" : "It's yours. Change anything you like."); focusOn($("build-title")); hatched = ""; hatch(); } }, "Make it mine"),
-            kept && h("button", { type: "button", class: "linkish", onclick: () => { S = kept.s; arrived = ""; changed(); focusOn($("build-title")); } }, "Go back to my own build")));
+          h("p", { class: "acts" }, h("button", { type: "button", class: "btn", onclick: () => { arrived = ""; if (kept) changed(); else mineNow(); focusOn($("build-title")); hatched = ""; hatch(); } }, "Make it mine"),
+            kept && h("button", { type: "button", class: "linkish", onclick: () => { S = kept.s; guest = false; arrived = ""; changed(); focusOn($("build-title")); } }, "Go back to my own build")));
       }
       $("build-line").textContent = lead("All yours. Everything here can still change, and sizes are estimates until the release.", "Ready to go as it is. Everything here can still change.");
       const row = (id, what, says) => h(own ? "a" : "div", { class: "row", href: own && "#" + id }, h("span", { class: "row-what" }, what), h("span", { class: "row-is" }, says), own && h("span", { class: "row-go" }, "Change"));
@@ -734,11 +748,21 @@
     peek = "";
     // On the start page the screen may have left the window. What changes has to be seen.
     if (here.name === "home" && stage.el.getBoundingClientRect().top < -80) stage.el.scrollIntoView({ block: "start", behavior: STILL ? "auto" : "smooth" });
-    if (!started) { tryOn = id; hop(); render(); return; }
-    if (S.look === id) return;
-    if (id && !S.apps.has(id)) { if (S.look) S.apps.delete(S.look); if (!fits(id)) { S.apps.add(S.look); return; } S.apps.add(id); }
+    const was = S.look, before = text(), off = id && was && id !== was && !S.apps.has(id);
+    if (id === was) { render(); return; }
+    if (id && !S.apps.has(id)) {
+      if (was) S.apps.delete(was);
+      if (!fits(id)) { if (was) S.apps.add(was); return; }
+      S.apps.add(id);
+    }
+    if (!started && was) S.apps.delete(was);
     S.look = id;
-    changed();
+    const said = off && pkgs[id].name + " took the place of " + pkgs[was].name + ".";
+    if (started) { changed(said, off && before, true); return; }
+    keepTry();
+    hop();
+    if (off) { undoText = before; toast(said, true, true); }
+    render();
   }
   // More looks on the same card, to switch between on the handheld.
   function bring(id, on) {
@@ -748,8 +772,8 @@
   }
   function drawWearing() {
     [$("wearing"), $("wearing-2")].forEach(box => {
-      box.hidden = started || !tryOn;
-      if (!box.hidden) box.replaceChildren(pkgs[tryOn].name + " goes with whichever you pick.", h("button", { type: "button", class: "linkish", onclick: () => wear("") }, "Back to the birdOS menu"));
+      box.hidden = started || !S.look;
+      if (!box.hidden) box.replaceChildren(pkgs[S.look].name + " goes with whichever you pick.", h("button", { type: "button", class: "linkish", onclick: () => wear("") }, "Back to the birdOS menu"));
     });
   }
   function drawLooks() {
@@ -797,14 +821,24 @@
     "sys-easyrpg": "For RPG Maker 2000 and 2003 games, one file for each game.", "sys-neocd": "Needs the Neo Geo CD BIOS, in the folder neocd.", "sys-ps": "Works without a BIOS. A real one is optional.", "sys-quake": "Copy the game's id1 folder here.",
     "sys-saturn": "Most Saturn games are too heavy for this handheld. Some 2D games are playable, 3D ones mostly are not.", "sys-segacd": "Needs a Sega CD BIOS for each region you play.", "sys-sgb": "Game Boy games with the border and colors they bring.", "sys-vb": "In red and black, as on the original.",
     psp: "", nds: "", portmaster: "PC games that people have made fit. Getting them needs Wi-Fi." };
+  // What else people call them. Spaces, hyphens and accents don't matter.
+  const ALSO = { "sys-md": "genesis,sega", "sys-ps": "ps1,psx,psone,playstation 1", "sys-fc": "nintendo entertainment system", "sys-snes": "super nes,super nintendo,super famicom,sfc", "sys-n64": "n64", nds: "ds,drastic",
+    psp: "ppsspp,playstation portable", "sys-pce": "turbografx,tg16", "sys-pcecd": "turbografx cd", "sys-ms": "sms,sega", "sys-gg": "sega", "sys-segacd": "mega cd,scd", "sys-32x": "mega 32x", "sys-dreamcast": "dc,sega", "sys-ngp": "ngpc,snk",
+    "sys-neogeo": "snk,aes,mvs", "sys-a2600": "vcs", "sys-zxs": "spectrum,sinclair", "sys-zx81": "sinclair", "sys-ws": "wsc,swan", "sys-gw": "gnw,game and watch", "sys-mame": "arcade", "sys-fbneo": "fba,arcade", "sys-cps1": "arcade,cps1",
+    "sys-cps2": "arcade,cps2", "sys-cps3": "arcade,cps3", "sys-naomi": "arcade", "sys-atomiswave": "arcade", "sys-hbmame": "arcade", "sys-dos": "msdos,pc", portmaster: "ports,pc" };
+  // Asked for often, and not played. What isn't here gets an answer that also holds for a misspelt name.
+  const NOT_PLAYED = { "PlayStation 2": "ps2", "PlayStation 3": "ps3", "PlayStation 4": "ps4", "PlayStation 5": "ps5", "PlayStation Vita": "ps vita,vita,psv", GameCube: "gamecube,nintendo gamecube,gc,ngc", Wii: "wii,nintendo wii", "Wii U": "wii u,wiiu",
+    "Nintendo 3DS": "3ds,n3ds,new 3ds", "Nintendo Switch": "switch,nsw,switch 2", Xbox: "xbox,original xbox", "Xbox 360": "xbox 360,x360", "Atari Jaguar": "jaguar,jag", "3DO": "3do", "PC-FX": "pcfx", "CD-i": "cdi" };
   const sysName = o => SYS_NAMES[o.id] || o.name;
   function drawSystems() {
     const part = {}, q0 = $("sys-find").value;
     offer.choices.forEach(c => c.covers.forEach(i => { part[i] = c; }));
     const plain = s => s.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, ""), q = plain(q0);
-    const list = systems.filter(o => !q || [o.name, sysName(o), o.folder].some(t => plain(t).includes(q)));
+    // "ps2" is also in CPS2. Whoever types it means the console.
+    const not = Object.keys(NOT_PLAYED).find(n => [n].concat(NOT_PLAYED[n].split(",")).some(t => plain(t) === q));
+    const list = not ? [] : systems.filter(o => !q || [o.name, sysName(o), o.folder].concat((ALSO[o.id] || "").split(",")).some(t => plain(t).includes(q)));
     const tried = list.filter(o => !experimental(o.id)), rest = list.filter(o => experimental(o.id)), extra = systems.length - baseSystems().length;
-    $("sys-count").replaceChildren(...(q ? [list.length ? plural(list.length, "system") : "Nothing by that name. ", !list.length && h("a", { href: DISCORD_URL, target: "_blank", rel: "noopener" }, "Ask for it")]
+    $("sys-count").replaceChildren(...(q ? [list.length ? plural(list.length, "system") : not ? not + " is not supported. birdOS doesn't play its games." : "Nothing here is called \u201c" + q0.trim() + "\u201d. A system that isn't on this page is not supported. ", !list.length && !not && h("a", { href: DISCORD_URL, target: "_blank", rel: "noopener" }, "Ask for it")]
       : [systems.length + " in all: " + baseSystems().length + " in every build, and " + extra + " that come with an extra you add."]).filter(Boolean));
     const item = o => h("details", { class: "sys", open: q !== "" && list.length < 4 }, h("summary", null, sysName(o)), h("div", null,
       h("p", null, "Games go in ", h("code", null, "ROMS/" + o.folder), (o.types || []).length > 0 && ", as " + words(o.types), "."),
@@ -1044,14 +1078,14 @@
       if (!started) toast("That link could not be read.");
       return;
     }
-    S = r.s; tryOn = "";
+    S = r.s;
     const now = text();
     started = true;
     guest = !toMe && mine !== now;
     arrived = r.gone.length ? (r.gone.length === 1 ? "One choice in it isn't" : r.gone.length + " choices in it aren't") + " available here and left out." : toMe ? "Here it is, just as you left it on the other device." : "";
     swap = toMe && mine && mine !== now && /^#p/.test(mine) ? { text: mine, said: "Your build from the other device is here, in place of the one in this browser." } : null;
     stored("birdos-guest", guest ? now : null);
-    if (!guest) stored("birdos-choices", now);
+    if (!guest) { stored("birdos-choices", now); stored("birdos-look", null); }
     keep({ c: now });
   }
   function keep(more, url) {
@@ -1106,12 +1140,13 @@
     const again = history.state && history.state.n;
     if (here.name === "build") setGuided(false);
     peek = "";
-    if (here.look && here.look !== worn()) { if (started) peek = here.look; else tryOn = here.look; }
+    if (here.look && here.look !== S.look) { if (started || S.look) peek = here.look; else { putOn(here.look); keepTry(); } }
     if (here.tag) tag = here.tag;
     if (stage.menu) stage.menu.go("", "");
     render();
     if (here.name === "build") keep({ build: true }, text());
     if (!again) keep({ n: ++entry });
+    if (!started && S.look) keep({ look: S.look });
     if (shut) keep({ shut });
     window.scrollTo(0, again ? places[again] || 0 : 0);
     if (here.to && !again) $(here.to).scrollIntoView();
@@ -1146,8 +1181,8 @@
     bar.hidden = !(n === "build" && !guest || n === "looks" || at >= 0);
     if (bar.hidden) return;
     const go = $("bar-go"), soon = n === "build" && !real();
-    $("bar-name").textContent = pick ? tryOn ? pkgs[tryOn].name + " is on" : "Nothing on yet" : buildName();
-    $("bar-size").replaceChildren(...(pick ? [tryOn ? "Next, what goes with it" : "Press one to try it"] : describe()));
+    $("bar-name").textContent = pick ? S.look ? pkgs[S.look].name + " is on" : "Nothing on yet" : buildName();
+    $("bar-size").replaceChildren(...(pick ? [S.look ? "Next, what goes with it" : "Press one to try it"] : describe()));
     $("bar-what").href = pick ? "#start" : "#build";
     // Before the release there is no card to make, so the button does what already works.
     go.hidden = soon; $("bar-share").hidden = !soon;
@@ -1277,6 +1312,8 @@
     S = r ? r.s : fresh(preset(BEST) ? BEST : catalog.presets[0].id);
     started = !!r;
     guest = !!r && !!seen;
+    const tried = stored("birdos-look") || history.state && history.state.look;
+    if (!r && isLook(tried)) putOn(tried);
     buildStage(stage.data, stage.art);
     window.addEventListener("hashchange", () => go(false));
     go(true);
