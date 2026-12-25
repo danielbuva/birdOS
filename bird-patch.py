@@ -14,7 +14,7 @@ It can be run by hand: ``bird-patch.py PATCH GAME OUT``.
 
 from __future__ import annotations
 
-import io
+import filecmp
 import lzma
 import mmap
 import os
@@ -495,13 +495,19 @@ class Game:
             return archive.read(self.member)
 
 
-def tracks(cue: pathlib.Path) -> list[str]:
+def tracks_named(cue: pathlib.Path) -> list[str]:
     try:
         text = cue.read_text(encoding="utf-8", errors="surrogateescape")
     except OSError:
         return []
     names = re.findall(r'^\s*FILE\s+"([^"\r\n]+)"', text, re.M | re.I)
-    return [n for n in names if "/" not in n and "\\" not in n and (cue.parent / n).is_file()]
+    return [n for n in names if "/" not in n and "\\" not in n]
+
+
+def tracks(cue: pathlib.Path) -> list[str]:
+    """The files of a disc, if all are there."""
+    names = tracks_named(cue)
+    return names if all((cue.parent / n).is_file() for n in names) else []
 
 
 def named_for(patch_stem: str, game_stem: str) -> bool:
@@ -560,6 +566,109 @@ def free_name(folder: pathlib.Path, stem: str, suffixes: list[str]) -> str:
     raise Refused("There are too many games with this name.")
 
 
+def room(folder: pathlib.Path, need: int) -> None:
+    if shutil.disk_usage(folder).free < need + SPARE_BYTES:
+        raise Refused(f"Not enough room on the card. It needs {(need >> 20) + 1} MB.")
+
+
+def sync_folder(folder: pathlib.Path) -> None:
+    """So that a new name is on the card before the patch is moved away."""
+    try:
+        handle = os.open(folder, os.O_RDONLY)
+    except OSError:
+        return                              # Windows
+    try:
+        os.fsync(handle)
+    except OSError:
+        pass
+    finally:
+        os.close(handle)
+
+
+def whole(path: pathlib.Path, data: bytes) -> None:
+    """The file appears with all of data or not at all."""
+    temporary = path.parent / f".{path.name}.making"
+    with open(temporary, "wb") as file:
+        file.write(data)
+        file.flush()
+        os.fsync(file.fileno())
+    os.replace(temporary, path)
+
+
+def copy_track(source: pathlib.Path, target: pathlib.Path, pause) -> None:
+    temporary = target.parent / f".{target.name}.making"
+    with open(source, "rb") as old, open(temporary, "wb") as new:
+        while block := old.read(STEP):
+            pause()
+            new.write(block)
+        new.flush()
+        os.fsync(new.fileno())
+    os.replace(temporary, target)
+
+
+def twin(games: list[pathlib.Path], new: pathlib.Path) -> pathlib.Path | None:
+    """A game here that is already what was just made: the power went before the
+    patch was moved away. A disc is the same when all its tracks are."""
+    def files(game: pathlib.Path) -> list[pathlib.Path]:
+        return [game.parent / t for t in tracks(game)] if game.suffix.lower() == ".cue" else [game]
+
+    mine = files(new)
+    for other in games:
+        if other == new or other.suffix.lower() != new.suffix.lower():
+            continue
+        theirs = files(other)
+        if len(theirs) == len(mine) and all(filecmp.cmp(a, b, shallow=False) for a, b in zip(mine, theirs)):
+            return other
+    return None
+
+
+def disc(patch_path: pathlib.Path, game: Game, skip: int, stem: str, pause) -> tuple[str, bool]:
+    """A new .cue with tracks of its own, so that the original can be deleted.
+    The .cue appears last. Its unfinished form says what to clear away after a
+    power cut (clean())."""
+    folder = game.path.parent
+    names = tracks(game.path)
+    for number in range(1, 100):
+        name = free_name(folder, stem, [".cue", game.suffix])
+        files = {t: name + game.suffix if t == game.track else
+                 f"{name} (Track {names.index(t) + 1}){pathlib.Path(t).suffix}" for t in names}
+        if not any(os.path.lexists(folder / f) for f in files.values()):
+            break
+        stem = f"{stem} {number + 1}"
+    text = game.path.read_bytes()
+    for old, new in files.items():
+        text = text.replace(f'"{old}"'.encode("utf-8", "surrogateescape"),
+                            f'"{new}"'.encode("utf-8", "surrogateescape"))
+    cue = folder / (name + ".cue")
+    unfinished = folder / f".{cue.name}.making"
+    room(folder, sum((folder / t).stat().st_size for t in names))
+    unfinished.write_bytes(text)
+    try:
+        proved = make(patch_path, game, skip, folder / files[game.track], pause)
+        for old, new in files.items():
+            if old != game.track:
+                copy_track(folder / old, folder / new, pause)
+        with open(unfinished, "rb") as file:
+            os.fsync(file.fileno())
+        os.replace(unfinished, cue)
+    except BaseException:
+        clean(folder)
+        raise
+    return cue.name, proved
+
+
+def clean(folder: pathlib.Path) -> None:
+    """Removes what a run that was cut off left half made."""
+    for unfinished in folder.glob(".*.cue.making"):
+        cue = folder / unfinished.name[1:-len(".making")]
+        if not cue.exists():
+            for name in tracks_named(unfinished):
+                if name.startswith(cue.stem):
+                    (folder / name).unlink(missing_ok=True)
+    for left in folder.glob(".*.making"):
+        left.unlink(missing_ok=True)
+
+
 def make(patch_path: pathlib.Path, game: Game, skip: int, out: pathlib.Path, pause=nothing) -> bool:
     """Writes out. True if the patch itself proved that the game was the right
     one. The copy appears whole or not at all."""
@@ -571,9 +680,9 @@ def make(patch_path: pathlib.Path, game: Game, skip: int, out: pathlib.Path, pau
         source = bytes(source[skip:])
     need = max(len(source), beat_number(patch, beat_number(patch, 4)[1])[0]
                if suffix in (".bps", ".ups") else 0)
-    if shutil.disk_usage(out.parent).free < need + len(patch) + SPARE_BYTES:
-        raise Refused(f"Not enough room on the card. It needs {(need >> 20) + 1} MB.")
     temporary = out.parent / f".{out.name}.making"
+    temporary.unlink(missing_ok=True)       # left by a power cut: it would count as used
+    room(out.parent, need + len(patch))
     try:
         with open(temporary, "w+b") as file:
             proved = FORMATS[suffix](patch, source, file, pause)
@@ -596,20 +705,18 @@ def one(patch_path: pathlib.Path, games: list[pathlib.Path], extensions, own_fol
     if any(stem.casefold() == g.stem.casefold() for g in (game, *games)):
         stem += " (Patched)"
     if game.track:
-        suffixes = [".cue", game.suffix]
-        name = free_name(folder, stem, suffixes)
-        data, cue = folder / (name + game.suffix), folder / (name + ".cue")
-        proved = make(patch_path, game, skip, data, pause)
-        text = game.path.read_bytes().replace(f'"{game.track}"'.encode("utf-8", "surrogateescape"),
-                                              f'"{data.name}"'.encode("utf-8", "surrogateescape"))
-        temporary = folder / f".{cue.name}.making"
-        temporary.write_bytes(text)
-        os.replace(temporary, cue)
-        made = cue.name
+        made, proved = disc(patch_path, game, skip, stem, pause)
     else:
         name = free_name(folder, stem, [game.suffix])
         made = name + game.suffix
         proved = make(patch_path, game, skip, folder / made, pause)
+    before = twin([g for g in games if g != game.path], folder / made)
+    if before:
+        for extra in ([folder / t for t in tracks(folder / made)] if game.track else []):
+            extra.unlink()
+        (folder / made).unlink()
+        made = before.name
+    sync_folder(folder)
     done = folder / DONE_FOLDER
     done.mkdir(exist_ok=True)
     kept = free_name(done, patch_path.stem, [patch_path.suffix])
@@ -625,11 +732,13 @@ def folder(path: pathlib.Path, names: list[str], patches: list[str], extensions:
     it made, a row (patch, state, game, sentence) for each patch, and whether a
     later run should look again although nothing changed."""
     made, rows, again = [], [], False
+    clean(path)
     for name in patches:
         pause()
         try:
             state, game, new, said = one(path / name, [path / n for n in names], extensions, own_folder, pause)
-            made.append(new)
+            if new not in names:
+                made.append(new)
         except Refused as error:
             state, game, new, said = "refused", "", "", str(error)
             again |= said.startswith("Not enough room")
