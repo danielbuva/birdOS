@@ -275,7 +275,24 @@ def screen(tmp: Path, mpv: str) -> None:
         if ui.process.poll() is None:
             ui.process.terminate()
             ui.process.wait(10)
+    # A trial's measuring: the file asks for it, the app goes round by itself and writes numbers only.
+    (files / "measure").write_text("2\n")
+    ui = App([str(app)], env=env)
+    try:
+        wait("the tour", lambda: len((files / "times.txt").read_text().splitlines()) == 4, limit=30)
+        ui.press("b")
+        assert ui.end(8) == 0
+    finally:
+        if ui.process.poll() is None:
+            ui.process.terminate()
+            ui.process.wait(10)
+    times = (files / "times.txt").read_text()
+    rows = [dict(part.split("=") for part in line.split()) for line in times.splitlines()]
+    assert [row["channel"] for row in rows] == ["1", "2", "1", "2"], times
+    assert all(int(row["picture_ms"]) >= 0 and row["size"] != "0x0" and row["codec"] == "h264" for row in rows), times
+    assert "http" not in times and "Sizes" not in times, times
     print("ok - screen: list from a link, guide, size chosen, next, back, favorite, from the menu")
+    print("ok - measuring: a tour of every channel twice, timed, with no name or address written")
 
 
 def main() -> None:
