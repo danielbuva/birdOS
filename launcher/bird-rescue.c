@@ -43,7 +43,7 @@ typedef unsigned long long u64;
 #define MAX_FILES 1024
 #define PER_FILE (128u << 10)
 #define MARGIN (4u << 20)
-#define STORAGE_BYTES (256u << 20)
+#define STORAGE_BYTES (256u << 20)  /* At least: a later build may let it grow. */
 #define SCRATCH ".bird-write"
 #define GAP SCRATCH "-gap"
 #define SELECTOR "extlinux/extlinux.conf"
@@ -468,6 +468,14 @@ static int pack_of(const struct build *b, const struct file *f) {
     if (f->boot || n < 15 || !starts(f->name, "packs/") || !same(f->name + n - 9, ".birdpack")) return -1;
     return pack_index(b, f->name + 6, n - 15);
 }
+/* For this handheld and this card. The kernel's number and the rest of it may be
+ * another build's: the one before this has to stay startable. */
+static int take_contract(void) {
+    int known = 0;
+    if (!take("{")) return 0;
+    for (; *cursor && *cursor != '}'; cursor++) known |= starts(cursor, BIRD_RESCUE_CARD);
+    return take("}") && known;
+}
 static int parse(struct build *b) {
     u64 follows;
     cursor = b->body;
@@ -476,7 +484,7 @@ static int parse(struct build *b) {
     b->extra_names = 0;
     b->extras = 0;
     return take("{\"boot\":") && take_files(b, 1) && take(",\"build\":") && take_number(&b->number) &&
-        take(",\"contract\":" BIRD_RESCUE_CONTRACT) &&
+        take(",\"contract\":") && take_contract() &&
         (!take(",\"extras\":") || (b->extra_names = cursor, take_strings())) &&
         take(",\"follows\":") && take_number(&follows) &&
         follows <= b->number && take(",\"loaders\":") && take_strings() && take(",\"options\":") &&
@@ -495,6 +503,7 @@ static long read_file(const char *path, void *to, u64 limit) {
     sys_close(fd);
     return n < 0 ? -1 : (long)used;
 }
+static const char UNSUPPORTED[] = "unsupported build description"; /* signed, but of a later form */
 /* Its bytes are in b->body and b->sig. */
 static const char *accept(struct build *b) {
     struct sha s;
@@ -504,7 +513,7 @@ static const char *accept(struct build *b) {
     sha_add(&s, (const u8 *)b->body, b->body_bytes);
     sha_end(&s, digest);
     if (!signature_ok(digest, b->sig, b->sig_bytes)) return "wrong signature";
-    return parse(b) ? 0 : "unsupported build description";
+    return parse(b) ? 0 : UNSUPPORTED;
 }
 static const char *load(struct build *b, const char *base) {
     char path[PATH_BYTES];
@@ -584,7 +593,8 @@ static long read_member(const char *name, void *to, u64 limit) {
     sys_close(fd);
     return n == (long)size ? n : -1;
 }
-/* The signed description in the file named by `update`, into `target`. */
+/* The signed description in the file named by `update`, into `target`. 1 read, 0 damaged,
+ * -1 signed, but not for this tool to read: then it is another build's. */
 static int open_update(void) {
     u8 end[22];
     long fd, n;
@@ -599,17 +609,19 @@ static int open_update(void) {
     target.body_bytes = (u64)n;
     if ((n = read_member("build.sig", target.sig, SIG_BYTES)) <= 0) return 0;
     target.sig_bytes = (u64)n;
-    return !accept(&target);
+    const char *why = accept(&target);
+    return !why ? 1 : why == UNSUPPORTED ? -1 : 0;
 }
 struct search { const char *folder, *release; int others, damaged; };
 static int update_file(void *context, const char *name) {
     static const char suffix[] = ".birdupdate";
     struct search *s = context;
     u64 n = length(name), m = sizeof(suffix) - 1;
+    int found;
     if (*name == '.' || n <= m) return 0;
     for (u64 i = 0; i < m; i++) if (lower(name[n - m + i]) != suffix[i]) return 0;
-    if (!join(update, data, s->folder, name, 0) || !open_update()) s->damaged++;
-    else if (same(target.release, s->release)) return 1;
+    if (!join(update, data, s->folder, name, 0) || !(found = open_update())) s->damaged++;
+    else if (found > 0 && same(target.release, s->release)) return 1;
     else s->others++;
     return 0;
 }
@@ -884,7 +896,7 @@ static int check_layout(void) {
     if (n < 0 || n != (long)length(BIRD_RESCUE_LAYOUT) || !same_bytes(text, BIRD_RESCUE_LAYOUT, (u64)n))
         return refuse("another card layout", 0);
     join(path, data, "/", BIRD_RESCUE_STORAGE, 0);
-    if (kind(path, &size) != ENTRY_FILE || size != STORAGE_BYTES || (fd = sys_open(path)) < 0)
+    if (kind(path, &size) != ENTRY_FILE || size < STORAGE_BYTES || (fd = sys_open(path)) < 0)
         return refuse("not repairable - settings image missing", 0);
     n = read_at(fd, magic, 2, 1080);
     sys_close(fd);

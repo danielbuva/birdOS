@@ -122,14 +122,32 @@ matching DraStic's average is not to be counted on.
 
 ## Open risks
 
-- **Origin.** The author calls it clean-room, but the
-  [method notes](https://github.com/beebono/DSperate/blob/main/docs/techniques/00-method-and-measurements.md)
-  describe decompiling a DraStic build with symbols, and show no separation
-  between that work and the new code. They say Exophase approved that build for
-  distribution. We have not confirmed it. dani should know this before it ships.
+- **Origin.** The author calls it clean-room. It is not in the usual sense:
+  the [method notes](https://github.com/beebono/DSperate/blob/main/docs/techniques/00-method-and-measurements.md)
+  describe decompiling DraStic with Ghidra, and the same person wrote the code,
+  with commits that say a kernel "takes DraStic's shape". No copied code or data
+  was found ([check](#the-copy-check)). The "approval" the notes cite is, in the
+  license file DraStic's package carries, a 2017 forum reply by Exophase letting
+  RetroPie keep installing the Raspberry Pi beta. It says nothing about taking
+  the program apart. birdOS's own shipping of DraStic cites that same thread.
+  dani should know both before either ships. This is not legal advice.
 - **Author.** Nearly all commits are one person's, written largely with AI
   tools, several releases a month. Pin a commit and rerun our checks per update.
 - **Accuracy.** Its default CPU timing is `fast`, not `exact`.
+
+### The copy check
+
+Run on 2026-12-25: the pinned AArch64 DraStic (unstripped, 274,840 instructions)
+against the `a53-noprofile` DSperate build, comparing instructions with register
+numbers and constants removed.
+
+- No sequence of 16 instructions is shared. At 10, there are 39, all in CRC-32 code.
+  Against a small SDL build there are 6, against libc and libstdc++ none.
+- Identical data blocks of 64 bytes or more: the standard CRC-32 and ADPCM tables only.
+
+It would see copied assembly or copied tables. It cannot see C written after reading
+decompiled code, which is the way the notes describe, so it narrows the question and
+does not settle it.
 
 ## Plan to replace DraStic
 

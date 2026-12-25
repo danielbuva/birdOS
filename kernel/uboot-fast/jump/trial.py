@@ -6,6 +6,7 @@
   --kernel FILE   start FILE instead of BOOT's KERNEL, on the installed build too
   --initrd FILE   start with FILE as the early archive, on the installed build too
   --append TEXT   add kernel arguments, after the ones in the selector
+  --start FILE    put a START beside the kernel, for a bird-boot in two parts
   --sample        keep bird-bench's boot sample of the trial in OUT/sample.json
 
   trial.py BOOT PAYLOAD OUT --installed [--times N]    bird-boot starts the card's own build
@@ -65,7 +66,7 @@ def device_tree(blob):
         return path.read_bytes()
 
 
-def image(boot, kernel=None, extra="", initrd=None, uboot=None):
+def image(boot, kernel=None, extra="", initrd=None, uboot=None, start=None):
     """A one-piece FAT volume with what the loader reads. Nothing else uses it.
     Returns the release, its bytes and the sector in it where the U-Boot lies."""
     fat32 = runpy.run_path(str(ROOT / "kernel/rocknix/trim/check-release-boot.py"))["fat32_prefix"]
@@ -82,7 +83,7 @@ def image(boot, kernel=None, extra="", initrd=None, uboot=None):
     for name, data in ((b"KERNEL     ", (kernel or boot / "KERNEL").read_bytes()),
                        (b"INITRD     ", (initrd or boot / "bird-initramfs.cpio.gz").read_bytes()),
                        (b"BOARD   DTB", device_tree((boot / "dtb.img").read_bytes())),
-                       (b"TRIAL   CON", conf), *([(b"UBOOT   BIN", uboot)] if uboot else [])):
+                       (b"TRIAL   CON", conf), *([(b"START      ", start)] if start else []), *([(b"UBOOT   BIN", uboot)] if uboot else [])):
         count = max(1, (len(data) + 1023) // 1024)
         first, free = free, free + count
         for i in range(first, free):
@@ -305,6 +306,7 @@ def main():
     parser.add_argument("--minutes", type=float, default=2, help="how long the trial has to stay healthy")
     parser.add_argument("--kernel", type=Path, help="start this kernel instead of BOOT's")
     parser.add_argument("--initrd", type=Path, help="start with this early archive instead of BOOT's")
+    parser.add_argument("--start", type=Path, help="the START of a bird-boot in two parts")
     parser.add_argument("--append", default="", help="kernel arguments added after the selector's")
     parser.add_argument("--sample", action="store_true", help="keep bird-bench's boot sample")
     parser.add_argument("--installed", action="store_true", help="an exact bird-boot starts the card's own build")
@@ -324,7 +326,8 @@ def main():
     if args.way_back and payload.count(UBOOT) != 1:
         raise SystemExit("this payload has no way back: make it with a U-Boot")
     release, disk, uboot_at = image(args.boot, args.kernel, args.append, args.initrd,
-                                    args.way_back.read_bytes() if args.way_back else None)
+                                    args.way_back.read_bytes() if args.way_back else None,
+                                    args.start.read_bytes() if args.start else None)
     stops = "rdinit=/none" in args.append.split()
     if stops and not args.hang:
         raise SystemExit("rdinit=/none never answers: it is for --hang")
