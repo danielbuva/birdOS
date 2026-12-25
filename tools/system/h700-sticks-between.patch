@@ -1,5 +1,18 @@
+diff --git a/kernel/rocknix/tests/gamepad/init.c b/kernel/rocknix/tests/gamepad/init.c
+index 6617aff3..ae5f3500 100644
+--- a/kernel/rocknix/tests/gamepad/init.c
++++ b/kernel/rocknix/tests/gamepad/init.c
+@@ -294,7 +294,7 @@ int main(void)
+ 	}
+ 	put(BENCH "sample", 2000);
+ 	if (CHECK_SCANS)
+-		need(period < 8 && fast < 8);
++		need(period > 6 && period < 8 && fast < 4.5);
+ 	printf("%d rounds repeated after a stall\n", redone);
+ 	puts("PASS gamepad guest");
+ 	reboot(RB_POWER_OFF);
 diff --git a/tools/system/check-gamepad.c b/tools/system/check-gamepad.c
-index ec7447f8..5c19216a 100644
+index a9e8acc7..755134a9 100644
 --- a/tools/system/check-gamepad.c
 +++ b/tools/system/check-gamepad.c
 @@ -15,6 +15,7 @@ typedef uint8_t u8;
@@ -27,7 +40,7 @@ index ec7447f8..5c19216a 100644
  #define READ_ONCE(p) (p)
  #define WRITE_ONCE(p,v) ((p) = (v))
  #define BIT(i) (1U << (i))
-@@ -87,12 +89,16 @@ static inline int pwm_apply_might_sleep(struct pwm_device *d, struct pwm_state *
+@@ -87,13 +89,17 @@ static inline int pwm_apply_might_sleep(struct pwm_device *d, struct pwm_state *
  #define dev_get_drvdata(d) ((d)->data)
  #define ms_to_ktime(ms) (ms)
  #define HRTIMER_MODE_REL 1
@@ -37,6 +50,7 @@ index ec7447f8..5c19216a 100644
 +#define input_get_poll_interval(d) ((d)->interval)
  #define hrtimer_start(t,ms,m) ((t)->held=(m), (t)->delay=(ms))
  #define hrtimer_cancel(t) (assert(!spins), (t)->held=0)
+ #define hrtimer_is_queued(t) ((t)->held)
  #define IRQ_HANDLED 1
  #define enable_irq(i) (assert(!spins && !irq[i]), irq[i]=1)
  #define disable_irq(i) (assert(!spins && irq[i]), irq[i]=0)
@@ -45,7 +59,7 @@ index ec7447f8..5c19216a 100644
  #define cancel_work_sync(w) (assert(!spins), (w)->pending=0)
  #define pwm_disable(m) (assert(!spins), (m)->level=0)
  #define pwm_get_state(m,p) ((p)->duty=(m)->level)
-@@ -212,7 +218,7 @@ static void check_edges(struct input_dev *input, struct button *key)
+@@ -273,7 +279,7 @@ static void check_edges(struct input_dev *input, struct button *key)
  int main(void)
  {
  	struct gamepad pad = { .a = &a, .b = &b, .rumble = true };
@@ -54,7 +68,7 @@ index ec7447f8..5c19216a 100644
  	struct device dev = { .data = &pad };
  	struct gpio_desc lines[BUTTONS] = {0};
  	struct iio_channel adc = { .raw = { 2021, 2010, 2030, 2000 } };
-@@ -239,10 +245,10 @@ int main(void)
+@@ -300,10 +306,10 @@ int main(void)
  	assert(input.keys[1] && pad.center[0] == 4042 && pad.center[1] == 4060 &&
  	       pad.center[2] == 4020 && pad.center[3] == 4000);
  	poll_sticks(&input);
@@ -67,7 +81,7 @@ index ec7447f8..5c19216a 100644
  	adc.raw[0] += 256;
  	adc.raw[2] -= 240;
  	adc.raw[1] = 4095;
-@@ -251,6 +257,24 @@ int main(void)
+@@ -312,6 +318,24 @@ int main(void)
  	assert(input.frames == 2 && input.abs[ABS_RY] == reference(640, 800));
  	assert(input.abs[ABS_RX] == reference(-480, 800));
  	assert(input.abs[ABS_Y] == -1800 && input.abs[ABS_X] == 1800);
@@ -92,7 +106,7 @@ index ec7447f8..5c19216a 100644
  	adc.raw[0] = -1;
  	adc.raw[2] = 1030;
  	poll_sticks(&input);
-@@ -279,8 +303,10 @@ int main(void)
+@@ -341,8 +365,10 @@ int main(void)
  	assert(!play_effect(&input, NULL, &ff) && pad.level == 9);
  	assert(!gamepad_suspend(&dev) && !motor.level && !pad.play.pending);
  	int count = adc.count;
@@ -105,18 +119,18 @@ index ec7447f8..5c19216a 100644
  		button_irq(0, &pad.buttons[i]);
  		assert(!irq[i + 1] && !pad.buttons[i].debounce.held);
 diff --git a/tools/system/h700-gamepad.c b/tools/system/h700-gamepad.c
-index ba3cbb79..2664d0b9 100644
+index 8e2f7b1a..2cf9e030 100644
 --- a/tools/system/h700-gamepad.c
 +++ b/tools/system/h700-gamepad.c
-@@ -28,6 +28,7 @@
- #define DEAD_ZONE 128
+@@ -30,6 +30,7 @@
  #define SETTLE_MS 5
+ #define HELD_MS 50
  #define EARLY_READS 4
 +#define BETWEEN_NS 3333333	/* one tick, half of the poll below */
  
  struct button {
  	struct gpio_desc *line;
-@@ -45,6 +46,9 @@ struct gamepad {
+@@ -48,6 +49,9 @@ struct gamepad {
  	struct iio_channel *adc;
  	struct button buttons[BUTTONS];
  	int center[AXES];
@@ -126,7 +140,7 @@ index ba3cbb79..2664d0b9 100644
  	spinlock_t frame;
  	bool active;
  
-@@ -87,13 +91,14 @@ static int scale_axis(int value, int magnitude)
+@@ -90,13 +94,14 @@ static int scale_axis(int value, int magnitude)
  	return -clamp(projected * 70 / 100, -LIMIT, LIMIT);
  }
  
@@ -143,7 +157,7 @@ index ba3cbb79..2664d0b9 100644
  
  	for (i = 0; i < AXES; i += 2) {
  		int x, y, magnitude;
-@@ -109,6 +114,7 @@ static void report_sticks(struct gamepad *pad, bool publish)
+@@ -112,6 +117,7 @@ static void report_sticks(struct gamepad *pad, bool publish)
  		magnitude = int_sqrt(x * x + y * y);
  		value[i] = scale_axis(x, magnitude);
  		value[i + 1] = scale_axis(y, magnitude);
@@ -151,7 +165,7 @@ index ba3cbb79..2664d0b9 100644
  		valid |= 3U << i;
  	}
  
-@@ -125,14 +131,47 @@ static void report_sticks(struct gamepad *pad, bool publish)
+@@ -128,14 +134,47 @@ static void report_sticks(struct gamepad *pad, bool publish)
  	if (publish && changed)
  		input_sync(pad->input);
  	spin_unlock_irqrestore(&pad->frame, flags);
@@ -201,7 +215,7 @@ index ba3cbb79..2664d0b9 100644
  }
  
  static void report_button(struct button *key, bool down)
-@@ -324,6 +363,8 @@ static void buttons(struct gamepad *pad, bool active)
+@@ -352,6 +391,8 @@ static void buttons(struct gamepad *pad, bool active)
  			disable_irq(pad->buttons[i].irq);
  		for (i = 0; i < BUTTONS; i++)
  			hrtimer_cancel(&pad->buttons[i].debounce);
@@ -210,7 +224,7 @@ index ba3cbb79..2664d0b9 100644
  	}
  }
  
-@@ -508,6 +549,9 @@ static int gamepad_probe(struct platform_device *pdev)
+@@ -536,6 +577,9 @@ static int gamepad_probe(struct platform_device *pdev)
  	input->open = gamepad_open;
  	input->close = gamepad_close;
  	mutex_init(&pad->control);
@@ -220,14 +234,3 @@ index ba3cbb79..2664d0b9 100644
  	spin_lock_init(&pad->effects);
  	spin_lock_init(&pad->frame);
  
---- a/kernel/rocknix/tests/gamepad/init.c
-+++ b/kernel/rocknix/tests/gamepad/init.c
-@@ -244,7 +244,7 @@
- 	}
- 	put(BENCH "sample", 2000);
- 	if (CHECK_SCANS)
--		need(period < 8 && fast < 8);
-+		need(period > 6 && period < 8 && fast < 4.5);
- 	printf("%d rounds repeated after a stall\n", redone);
- 	puts("PASS gamepad guest");
- 	reboot(RB_POWER_OFF);
