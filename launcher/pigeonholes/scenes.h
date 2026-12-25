@@ -129,19 +129,46 @@ static void sc_shape(const int *point, int count, u32 tone, u32 alpha) {
         sc_span(row, &from, &to);
         if (from < left >> 4) from = left >> 4;
         if (to > (right >> 4) + 1) to = (right >> 4) + 1;
-        for (int column = from; column < to; column++) {
+        /* For each of the same four subpixel centers the intersection
+         * of all oriented edge half-planes is one interval. Clip those
+         * intervals once per row; coverage changes only at their ends. */
+        if (from >= to) continue;
+        int lo[4], hi[4];
+        for (int s = 0; s < 4; s++) {
+            int l = from, h = to;
+            int py = row * 16 + 4 + 8 * (s >> 1);
+            int offset = 4 + 8 * (s & 1);
+            for (int i = 0; i < count && l < h; i++) {
+                int j = i + 1 == count ? 0 : i + 1;
+                long long a = (long long)(x[j] - x[i]) * turn;
+                long long b = (long long)(y[j] - y[i]) * turn;
+                long long step = -16 * b;
+                long long first = a * (py - y[i]) - b * (l * 16 + offset - x[i]);
+                long long last = first + step * (h - l - 1);
+                if (first < 0) {
+                    if (last < 0 || step <= 0) { l = h; break; }
+                    l += (int)((-first + step - 1) / step);
+                } else if (last < 0) {
+                    h = l + (int)(first / -step) + 1;
+                }
+            }
+            lo[s] = l; hi[s] = h;
+        }
+        u32 *out = pg_back + row * PW;
+        for (int column = from; column < to;) {
+            int end = to;
             u32 in = 0U;
             for (int s = 0; s < 4; s++) {
-                int px = column * 16 + 4 + 8 * (s & 1), py = row * 16 + 4 + 8 * (s >> 1), i = 0;
-                for (; i < count; i++) {
-                    int j = i + 1 == count ? 0 : i + 1;
-                    long long z = (long long)(x[j] - x[i]) * (py - y[i]) -
-                                  (long long)(y[j] - y[i]) * (px - x[i]);
-                    if (z * turn < 0) break;
+                if (lo[s] >= hi[s]) continue;
+                if (column < lo[s]) {
+                    if (lo[s] < end) end = lo[s];
+                } else if (column < hi[s]) {
+                    in++;
+                    if (hi[s] < end) end = hi[s];
                 }
-                in += i == count;
             }
-            if (in) sc_put(column, row, tone, alpha * in >> 2);
+            if (in) pg_run(out + column, end - column, tone, alpha * in >> 2);
+            column = end;
         }
     }
 }
