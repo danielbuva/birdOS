@@ -50,6 +50,9 @@ Until the freeze says otherwise 21 may replace 15 and newer, as 20 does.
   patch. Everything after it is built again for that reason.
 - **Kernel:** `folder_pages`, `loop_read_only`, `closed_list`, `small_parts`, `zstd_registers` and `copy_ahead` on; the watchdog's driver
   last; two security patches, the pin supply patch, `exfat-new-file.patch`. All other start switches stay off.
+  Three more save reading but change the modules' checksums, so only a whole build can try them on A: `nameless`
+  ([23 ms](KERNEL_SPECIALIZATION.md#names-and-unused-exports)), `unused_calls_off` and `only_a53`. A build of our own for A with
+  all three on, before the freeze, would settle them together.
 - **RetroArch:** `bird-early.patch` and the changed save headers. **Reader:** `reader.patch`.
 - **Cores:** mGBA, Gambatte, N64 (`parallel-*.patch`), Saturn (switch off), ScummVM and its two new parts.
 - **SYSTEM:** new `bird-carry` and `usr/share/bird/bird-patch.py`; `bird-scope`, `bird-ready`, `bird-store`,
