@@ -5,9 +5,8 @@
     pair.py BROTLI_TGZ IMAGE OUTPUT
 
 BROTLI_TGZ is the v1.1.0 archive that build.sh takes. Its encoder is built here
-without the word list, which bird-boot doesn't have. The halves get the same
-packed size, not the same Image size, so that both cores finish with the last
-byte. IMAGE has to be a kernel with held-core.patch. Takes about two minutes.
+without the word list, which bird-boot doesn't have. The halves get about the
+same packed size, not the same Image size, so that both cores finish together. IMAGE has to be a kernel with held-core.patch. Takes about two minutes.
 """
 from concurrent.futures import ThreadPoolExecutor
 import ctypes
@@ -25,7 +24,10 @@ HERE = Path(__file__).resolve().parent
 ARCHIVE = 'e720a6ca29428b803f4ad165371771f5398faba397edf6778837a18599ea13ff'
 MARK = struct.pack('<2I8s', 0x184d2a5b, 56, b'arm64-2\0')
 TURN = 1 << 16
-EVEN = 1 << 14          # packed bytes, 0.7 ms of the card
+# Packed bytes. The second half's turns come last, so its core would finish 4 ms after the first.
+# With so much less to do both are done about 3 ms after the last byte (README.md).
+LEAD = 48 << 10
+EVEN = 1 << 13          # how near is near enough
 
 
 def encoder(archive, work):
@@ -80,20 +82,20 @@ size_t pack(const uint8_t* from, size_t bytes, uint8_t* to, size_t room) {
 
 
 def halves(pack, data):
-    """Where to cut so that both sides pack to the same size."""
+    """Where to cut so that the first side packs to LEAD more than the second."""
     low, high, share = 0, len(data), 0.46
     with ThreadPoolExecutor(2) as pool:
         for _ in range(8):
             cut = min(max(int(low + (high - low) * share), low + 4), high - 4) & ~3
             packed = list(pool.map(pack, (data[:cut], data[cut:])))
-            ahead = len(packed[0]) - len(packed[1])
+            ahead = len(packed[0]) - len(packed[1]) - LEAD
             if abs(ahead) <= EVEN:
                 break
             if ahead > 0:
                 high = cut
             else:
                 low = cut
-            # Half of what is ahead has to move, at this place's own ratio.
+            # Half of what is too much has to move, at this place's own ratio.
             side = 0 if ahead > 0 else 1
             size = cut if side == 0 else len(data) - cut
             aim = cut - ahead / 2 * size / len(packed[side])
