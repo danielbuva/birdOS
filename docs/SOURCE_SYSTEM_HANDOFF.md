@@ -785,8 +785,10 @@ can be reused while its recipe and everything below it are unchanged.
 names in the recipes in both commits, and a file it can't place counts as changed for every step that could read it.
 It works on whole steps, so a single core or package is still chosen by eye. `release.sh` keeps the
 commit of each finished step in the volume (`/work/built/STEP`) and refuses to pack an old one. The record lies
-only in the first volume of the pair, so nothing warns if somebody exchanges the `-armhf` one.
-A base without a record gets one by hand only if its log proves the commit. Don't take
+in the first volume of the pair, and both volumes name their pair (`/work/built/pair`). A step runs again only if both
+names fit and no container has either volume, because its older output is deleted first. One writer for each pair.
+A base without a record gets one by hand only if its log proves the commit,
+and then both volumes get the name as well. Don't take
 cores from `bird-source-clean` or `bird-source-replay`. Their Flycast cannot
 resume Dreamcast games.
 

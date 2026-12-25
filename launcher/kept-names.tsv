@@ -186,5 +186,6 @@ setting	recent-games 0
 setting	recent-games 18
 setting	recent-games 36
 setting	recent-games 9
+setting	resume-game always
 setting	resume-game off
 setting	screensaver on
