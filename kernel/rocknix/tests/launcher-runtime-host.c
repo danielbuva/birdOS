@@ -3133,6 +3133,33 @@ static int run_search_tests(void) {
     return ok;
 }
 
+/* DS: DraStic is the usual one where a person added it, DSperate where a build has it. */
+static int run_ds_choice_tests(void) {
+    const struct play_system *ds = 0;
+    int ok = 1;
+    for (u32 i = 0U; i < PLAY_SYSTEM_COUNT; i++)
+        if (!strcmp(play_systems[i].folder, "NDS")) ds = &play_systems[i];
+    ok &= check(ds && ds->cores[0] == PLAY_CORE_DRASTIC && ds->cores[1] == PLAY_CORE_DSPERATE,
+                "DS does not offer DraStic and DSperate");
+    if (!ds) return 0;
+    for (u32 there = 0U; there < 4U; there++) {
+        reset_fake_file(FAKE_FD, "", 0);
+        fake_open_script[0] = there & 1U ? FAKE_FD : -ENOENT;
+        fake_open_script[1] = there & 2U ? FAKE_FD : -ENOENT;
+        fake_open_script_count = 2U;
+        choices_offer(ds);
+        ok &= check(!strcmp(fake_open_path[0], "/storage/bird-data/DraStic") &&
+                        strstr(fake_open_path[1], "/usr/bin/dsperate") && fake_open_calls == 2U,
+                    "the DS programs were looked for elsewhere");
+        ok &= check((there == 3U) == (choices.emulators != 0),
+                    "DS offers a choice without both programs");
+    }
+    selection = 0U;
+    ok &= check(!choices_note(), "one shared save was called two");
+    choices.emulators = 0;
+    return ok;
+}
+
 /* A press on the choices page, with the file as it is on the card. */
 static void choices_step(u16 code, const char *file) {
     fake_payload = file;
@@ -7109,6 +7136,7 @@ int main(void) {
     ok &= run_recent_render_tests();
     ok &= run_search_tests();
     ok &= run_choices_tests();
+    ok &= run_ds_choice_tests();
     ok &= run_pending_launch_ui_tests();
     ok &= run_navigation_batch_tests();
     ok &= run_resume_diagnostic_tests();

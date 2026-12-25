@@ -135,13 +135,34 @@ static void ln_picture(const struct ln_picture *p, int x, int y, int mirrored) {
         u32 count = ln_digit(at[2]);
         place += ln_digit(at[0]) * 90U + ln_digit(at[1]);
         at += 3;
-        for (u32 i = 0U; i < count; i++, place++, at += 2) {
-            int column = (int)(place % p->width), row = (int)(place / p->width);
-            int px = x + (mirrored ? (int)p->width - 1 - column : column), py = y + row;
-            u32 cover = ln_digit(at[1]);
-            if (px < 0 || px >= LW || py < 0 || py >= LH) continue;
-            ln_back[py * LW + px] =
-                ln_mix(ln_back[py * LW + px], p->colours[ln_digit(at[0])], cover * 256U / 15U);
+        if (!count) continue;
+        /* One division per encoded run; split only where it crosses a
+         * source row. Clip the contiguous visible portion before blending. */
+        int column = (int)(place % p->width), row = (int)(place / p->width);
+        place += count;
+        while (count) {
+            int take = p->width - column;
+            if ((u32)take > count) take = (int)count;
+            int px = x + (mirrored ? (int)p->width - 1 - column : column);
+            int py = y + row, step = mirrored ? -1 : 1;
+            int first = mirrored ? px - (LW - 1) : -px;
+            int end = mirrored ? px + 1 : LW - px;
+            if (first < 0) first = 0;
+            if (end > take) end = take;
+            if (py >= 0 && py < LH && first < end) {
+                u32 *out = ln_back + py * LW;
+                int where = px + first * step;
+                const char *data = at + 2 * first;
+                for (int i = first; i < end; i++, data += 2, where += step) {
+                    u32 cover = ln_digit(data[1]);
+                    u32 tone = p->colours[ln_digit(data[0])];
+                    out[where] = cover == 15U ? tone : ln_mix(out[where], tone, cover * 256U / 15U);
+                }
+            }
+            at += 2 * take;
+            count -= (u32)take;
+            column = 0;
+            row++;
         }
     }
 }
@@ -153,12 +174,17 @@ static void ln_make_blank(u32 root) {
     const u8 *wash = root & 1U ? ln_wash1 : ln_wash0;
     /* The 128-period grain has only 256 values. Work out the unwashed
      * paper and signed tooth once, and the wash colours before applying it. */
-    u32 paper[256], washed[256], binding[14];
+    u32 paper[256], washed[32][64], binding[14];
     signed char lift[256];
     for (int i = 0; i < 256; i++) {
         lift[i] = (signed char)((i - 128) * 9 / 16);
         paper[i] = ln_lift(LN_PAPER, lift[i]);
-        washed[i] = ln_mix(LN_PAPER, r->wash, (u32)i * 190U >> 8);
+    }
+    /* generate-assets.py quantizes wash to multiples of eight and grain
+     * to multiples of four. Cover the entire quantized byte domains. */
+    for (u32 i = 0; i < 32U; i++) {
+        u32 tone = ln_mix(LN_PAPER, r->wash, i * 8U * 190U >> 8);
+        for (u32 j = 0; j < 64U; j++) washed[i][j] = ln_lift(tone, lift[j * 4U]);
     }
     for (int i = 0; i < 14; i++)
         binding[i] = ln_mix(LN_PAPER, 0x6a5848U, (u32)(14 - i) * 7U);
@@ -179,9 +205,9 @@ static void ln_make_blank(u32 root) {
             for (int x = 360; x < LW; x += 2) {
                 int sx = (x - 360) >> 1;
                 if (root & 2U) sx = 179 - sx;
-                u32 tone = washed[row[sx]];
-                out[x] = ln_lift(tone, lift[grain[x & 127]]);
-                out[x + 1] = ln_lift(tone, lift[grain[(x + 1) & 127]]);
+                const u32 *colours = washed[row[sx] >> 3];
+                out[x] = colours[grain[x & 127] >> 2];
+                out[x + 1] = colours[grain[(x + 1) & 127] >> 2];
             }
         }
     }

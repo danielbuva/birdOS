@@ -91,11 +91,8 @@ static int switch_games(char *text, char *games[], int limit)
 static const struct tuple *switch_request(const char *path, char *name, size_t size, char *kind)
 {
     const char *title = path + sizeof(ROMS) - 1, *base = strrchr(path, '/') + 1, *dot = strrchr(base, '.');
-    size_t folder = strcspn(title, "/"), used = 0;
-    const struct tuple *t = NULL;
-    for (size_t i = 0; i < sizeof(tuples) / sizeof(*tuples); i++)
-        if (strlen(tuples[i].folder) == folder && !strncmp(tuples[i].folder, title, folder))
-            t = &tuples[i];
+    size_t used = 0;
+    const struct tuple *t = folder_tuple(title);
     if (!t)
         return NULL;
     *kind = !strcmp(t->program, "retroarch") ? '1' : !strcmp(t->program, "ppsspp") ? '2' :

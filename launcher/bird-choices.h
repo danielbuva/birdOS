@@ -27,21 +27,30 @@ static struct {
     char text[CHOICES_BYTES];
 } choices;
 
-/* A core that isn't on the card is not offered. The first is the usual one. */
+/* A core that isn't on the card is not offered. The first is the usual one,
+ * which every card has, except DraStic: a person adds that themselves. */
 static __attribute__((noinline, minsize)) void choices_offer(
     const struct play_system *system) {
     choices.offered = *system;
-    choices.offered.count = 1U;
-    for (u32 i = 1U; i < system->count; i++) {
-        char path[128];
-        u32 length = append_text(path, 0U, LIVE_ROOT "/usr/lib/libretro/");
-        int fd;
-        length = append_text(path, length, play_cores[system->cores[i]]);
-        length = append_text(path, length, "_libretro.so");
-        path[length] = 0;
-        fd = (int)fixed_open(path, O_RDONLY | O_CLOEXEC);
-        if (fd < 0) continue;
-        sys_close(fd);
+    choices.offered.count = 0U;
+    for (u32 i = 0U; i < system->count; i++) {
+        u32 core = system->cores[i];
+        if (i || core == PLAY_CORE_DRASTIC) {
+            char path[128];
+            int program = core == PLAY_CORE_DSPERATE;
+            u32 length = append_text(path, 0U, core == PLAY_CORE_DRASTIC
+                ? "/storage/bird-data/DraStic" : program
+                ? LIVE_ROOT "/usr/bin/" : LIVE_ROOT "/usr/lib/libretro/");
+            int fd;
+            if (core != PLAY_CORE_DRASTIC)
+                length = append_text(path, length, play_cores[core]);
+            if (core != PLAY_CORE_DRASTIC && !program)
+                length = append_text(path, length, "_libretro.so");
+            path[length] = 0;
+            fd = (int)fixed_open(path, O_RDONLY | O_CLOEXEC);
+            if (fd < 0) continue;
+            sys_close(fd);
+        }
         choices.offered.cores[choices.offered.count++] = system->cores[i];
     }
     choices.emulators = choices.offered.count > 1U ? &choices.offered : 0;
@@ -171,7 +180,9 @@ static void choices_behind(u32 *under_view, u32 *under_selection) {
 static const char *choices_note(void) {
     if (choices.failed) return menu_word[WORD_NOT_SAVED];
     if (!selection) {
-        if (!choices.emulators) return 0;
+        /* DraStic and DSperate play on one save, so there is nothing to say. */
+        if (!choices.emulators || choices.emulators->cores[0] == PLAY_CORE_DRASTIC)
+            return 0;
         return menu_word[choices.emulators->arcade ? WORD_ROM_SET_NOTE
                                                    : WORD_SAVES_NOTE];
     }

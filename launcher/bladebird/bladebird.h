@@ -404,16 +404,28 @@ static void blade_make_tables(void) {
         int glow = r < 260U ? (int)(260U - r) * 34 / 260 : 0;
         rings[i] = (u8)(112 + wave + glow);
     }
+    /* The squared distances separate into a column and a row term.
+     * The first index is at most 1111 at 720x480; the second only
+     * increases down and across the page. Its saturated tail is constant. */
+    u32 dx[BW / 2], ex[BW / 2];
+    signed char swirl[2048];
+    for (int x = 0; x < BW; x += 2) {
+        dx[x / 2] = (u32)((x - 360) * (x - 360) * 3 / 5);
+        ex[x / 2] = (u32)((x + 120) * (x + 120) / 3);
+    }
+    for (u32 i = 0; i < sizeof(rings); i++) swirl[i] = (signed char)((rings[i] - 124) / 2);
+    int split = BW / 2;
     for (int y = 0; y < BH; y += 2) {
         int dy = y - 225, ey = y + 190;
+        u32 dy2 = (u32)(dy * dy), ey2 = (u32)(ey * ey);
         u8 *out = blade_light + (y / 2) * (BW / 2);
-        for (int x = 0; x < BW; x += 2) {
-            u32 d = (u32)((x - 360) * (x - 360) * 3 / 5 + dy * dy) >> 7;
-            u32 e = (u32)((x + 120) * (x + 120) / 3 + ey * ey) >> 7;
-            int lum = rings[d < sizeof(rings) ? d : sizeof(rings) - 1U] +
-                      (rings[e < sizeof(rings) ? e : sizeof(rings) - 1U] - 124) / 2;
-            out[x / 2] = (u8)(lum < 0 ? 0 : lum > 255 ? 255 : lum);
-        }
+        while (split > 0 && ex[split - 1] + ey2 >= (sizeof(rings) - 1U) * 128U) split--;
+        /* Even the full short sine range makes rings 90..167 and
+         * swirl -17..21, so the sum cannot require saturation. */
+        for (int x = 0; x < split; x++)
+            out[x] = (u8)(rings[(dx[x] + dy2) >> 7] + swirl[(ex[x] + ey2) >> 7]);
+        for (int x = split; x < BW / 2; x++)
+            out[x] = (u8)(rings[(dx[x] + dy2) >> 7] + swirl[sizeof(rings) - 1U]);
     }
 }
 
@@ -437,7 +449,10 @@ static void blade_page(int left, int right, u32 tone) {
         u32 *out = blade_back + (u32)y * BW;
         if (from < 0) from = 0;
         if (to > BW) to = BW;
-        for (int x = from; x < to; x++) out[x] = tones[lum[x / 2]];
+        int x = from;
+        if (x < to && (x & 1)) { out[x] = tones[lum[x / 2]]; x++; }
+        for (; x + 1 < to; x += 2) out[x] = out[x + 1] = tones[lum[x / 2]];
+        if (x < to) out[x] = tones[lum[x / 2]];
     }
 }
 
