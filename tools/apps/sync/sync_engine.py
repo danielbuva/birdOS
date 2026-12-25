@@ -843,7 +843,7 @@ class Card:
             if playing(self.run, self.own):
                 return False
             try:
-                known = path.read_text().split("\n")[0]
+                known = path.read_text(errors="replace").split("\n")[0]
             except FileNotFoundError:
                 known = ""
             if known == NOBODY or known in {i.core for i in saves}:

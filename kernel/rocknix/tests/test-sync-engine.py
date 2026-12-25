@@ -275,6 +275,9 @@ class Choices(Base):
         self.path(card, CLOCKED).unlink()
         card.note_newer(CLOCKED)
         self.assertEqual(note.read_text(), "?\n")
+        note.write_bytes(b"\xff\xfe")                                # damaged
+        card.note_newer(CLOCKED)
+        self.assertEqual(note.read_text(), "?\n")
         note.write_text("mgba\n")
         card.note_newer(CLOCKED)
         self.assertEqual(note.read_text(), "mgba\n")
@@ -510,17 +513,19 @@ class Replace(Base):
         self.assertGreater(self.cuts(True, CLOCKED, MGBA), 20)
 
     def test_a_cut_while_the_regions_become_alike(self):
-        """Three files that differ, one kept by the person, a cut before every change to the card."""
-        for keep in range(3):
+        """Three files that differ, or two, one kept by the person, a cut before every change to the card."""
+        for keep, gone in ((0, None), (1, None), (2, None), (1, 0), (2, 0)):
             step, done = 0, False
             while not done:
                 step += 1
-                card = self.card(f"alike-{keep}-{step}")
+                card = self.card(f"alike-{keep}-{gone}-{step}")
                 paths = [self.path(card, DISC, CD).with_name(name) for name in engine.REGIONS]
                 paths[0].parent.mkdir(parents=True)
                 for n, path in enumerate(paths):
                     path.write_bytes(cd_memory(b"%d" % n))
                     os.utime(path, (1e9 + (n == keep), 1e9 + (n == keep)))
+                    if n == gone:
+                        path.unlink()
                 state = card.data/"States/genesis_plus_gx_p2_s3"/DISC/"Disc Hero (USA).state.auto"
                 state.parent.mkdir(parents=True)
                 state.write_bytes(b"goes with it")
@@ -542,13 +547,13 @@ class Replace(Base):
                 except Cut:
                     pass
                 want = cd_memory(b"%d" % keep)
-                mixed = len({p.read_bytes() for p in paths}) == 2
-                if mixed:       # bird-carry sees that nothing is settled yet
+                files = [p.read_bytes() for p in paths if p.exists()]
+                if 0 < files.count(want) - 1 < 2:       # bird-carry sees that nothing is settled yet
                     self.assertEqual((card.stage/"0").read_bytes(), want)
                 card.finish()
                 card.look(item)
                 self.assertEqual(item.here, engine.md5(want), (keep, step))
-                self.assertIn(len({p.read_bytes() for p in paths}), (1, 3), (keep, step))
+                self.assertIn([p.read_bytes() for p in paths if p.exists()].count(want), (1, 3), (keep, step))
                 self.assertEqual([p.name for p in state.parent.iterdir()], [state.name])
             self.assertGreater(step, 15)
 
