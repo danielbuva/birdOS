@@ -4,6 +4,7 @@
 
     package.py split LOADER UBOOT_BIN
     package.py join LOADER BIRD_BOOT_DIRECTORY OUTPUT
+    package.py copy LOADER OUTPUT
 
 LOADER is a loader.bin of uboot-fast/jump/build.sh made with fit-direct. split
 writes its U-Boot proper with its device tree, as build.sh wants it. join keeps
@@ -11,7 +12,11 @@ LOADER's first stage and BL31 to the byte, puts bird-boot and its small tree in
 the places of U-Boot proper and its tree, and U-Boot at UBOOT_SECTOR of the card.
 A first stage with spl:fixed-places reads BL31 and bird-boot with its tree in two
 pieces. join writes into it where they lie.
-Nothing is written to a card.
+copy is the last step, after rom-length.py. It puts the first stage, BL31 and
+bird-boot into the file a second time, at sector 512 of the card. The boot ROM
+goes there by itself when sector 16 holds no first stage, and spl:second-copy when
+an image can't be read. bird-uboot-flash.sh uses it so that a power cut while it
+writes always leaves one of the two whole. Nothing is written to a card.
 """
 from pathlib import Path
 import re
@@ -22,9 +27,11 @@ import zlib
 
 HERE = Path(__file__).resolve().parent
 nodes = runpy.run_path(str(HERE.parent / "uboot-fast/jump/fit-payload.py"))["fdt_nodes"]
+LENGTH = runpy.run_path(str(HERE.parent / "uboot-fast/check/rom-length.py"))
 CARD = 16               # the file's first sector on the card
 SPL = 40960
 UBOOT_SECTOR = 1024     # 512 KiB in: today's BL31 and two-core bird-boot end at 417 (README.md)
+COPY_SECTOR = 512       # the boot ROM's second place
 FIRST_PARTITION = 32768
 ORDER = "uboot", "atf", "fdt-1"
 PLACES = struct.pack("<8I", 0x434c5042, *[0] * 7)       # fixed-places.patch: struct bird_places
@@ -89,6 +96,18 @@ def join(loader, program, tree, proper):
     return out
 
 
+def copy(loader):
+    """The same file with what lies before COPY_SECTOR a second time there."""
+    length, = struct.unpack_from("<I", loader, 16)
+    assert loader[4:12] == b"eGON.BT0" and PLACES[:4] in loader[:length], "the copy needs spl:fixed-places"
+    package = max(length, LENGTH["SMALLEST"])
+    end = package + LENGTH["package_end"](loader[package:])
+    at, room = (COPY_SECTOR - CARD) * 512, (UBOOT_SECTOR - CARD) * 512
+    assert end <= at and at + end <= room, "no room for a second copy"
+    assert not any(loader[end:room]), "something lies behind bird-boot already"
+    return loader[:at] + loader[:end] + loader[at + end:]
+
+
 def place(fit, image, key):
     """Where the number of one property of /images/IMAGE is."""
     _, _, struct_at, strings_at = struct.unpack_from(">4I", fit)
@@ -120,8 +139,15 @@ if __name__ == "__main__":
         folder = Path(sys.argv[3])
         out = join(Path(sys.argv[2]).read_bytes(), (folder / "bird-boot.bin").read_bytes(),
                    (folder / "bird-boot.dtb").read_bytes(), (folder / "uboot.bin").read_bytes())
-        assert re.search(rb"bird-boot 1\0", out)
+        # In two parts its name is in START, which goes beside a build's kernel and not in here.
+        start = folder / "START"
+        parts = [out, start.read_bytes()] if start.exists() else [out]
+        assert [b"bird-boot 1\0" in part for part in parts] == [False] * (len(parts) - 1) + [True], "bird-boot and START do not belong together"
         Path(sys.argv[4]).write_bytes(out)
         print(f"{len(out)} bytes, U-Boot at sector {UBOOT_SECTOR}")
+    elif len(sys.argv) == 4 and sys.argv[1] == "copy":
+        out = copy(Path(sys.argv[2]).read_bytes())
+        Path(sys.argv[3]).write_bytes(out)
+        print(f"{len(out)} bytes, second copy at sector {COPY_SECTOR}")
     else:
         sys.exit(__doc__)

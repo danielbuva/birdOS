@@ -22,7 +22,9 @@ def wait(f, s, why):
 def once(i):
     o = dict(arm=arm, n=i, rom=rom, heat=gate()); assert not os.path.exists(REC) and not claims(), 'something is open'; o['points0'] = points(); t0 = now()
     for n, b in (('bird-launch-request', f'1\nx\nG\n{GAME}\n'), ('bird-launch-action', '10\n')): open(P+n+'.lab', 'w').write(b); os.rename(P+n+'.lab', P+n)
-    e = r(P+'initramfs-launcher.pid'); os.kill(int(e), signal.SIGTERM)
+    e = r(P+'initramfs-launcher.pid')   # only the first start after a boot has one
+    if e: os.kill(int(e), signal.SIGTERM)
+    else: sp.run(['systemctl', 'restart', 'essway'], timeout=20)
     try:
         wait(lambda: re.search('^control_group=/', r(REC), re.M), 20, 'no session'); o['start'] = round((wait(lambda: 'RUNNING' in r('/proc/asound/card0/pcm0p/sub0/status'), 40, 'no sound')-t0)*1000)
         pid = wait(lambda: comm('ppsspp-'+arm), 5, 'no emulator') and comm('ppsspp-'+arm)[0]; time.sleep(secs); sp.run([sys.executable, '-B', L+'grab.py', L+f'pr-{arm}-{os.path.basename(rom)[:6] or "large"}-{i}'], capture_output=True)

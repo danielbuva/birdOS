@@ -44,6 +44,9 @@ n64_page=0
 # The N64 translator's shorter ways: interrupts off and on, and conditional branches joined to their target.
 # Off until build 20 is signed and C has played with it (PARALLEL.md, "Shorter ways for the translator").
 n64_shorter=0
+# A loaded Game Boy Advance state goes on just as it did when it was saved (docs/GO_BACK.md, "The repair alone").
+# For build 22, off until then. The build then checks it with check-runahead.py --mended.
+mgba_rest=0
 # Pinned core source preparation. Production supplies its existing aarch64
 # vendor work tree; the audit supplies a disposable tree with the same paths.
 cores_vendor_inputs() {
@@ -98,7 +101,8 @@ cores_prepare_source() {
             recipe_patch "$recipe/mgba-settle.patch" -p1 --fuzz=0
             recipe_patch "$recipe/mgba-arrive.patch" -p1 --fuzz=0
             recipe_patch "$recipe/mgba-fast.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/mgba-small-save.patch" -p1 --fuzz=0 ;;
+            recipe_patch "$recipe/mgba-small-save.patch" -p1 --fuzz=0
+            if (( mgba_rest )); then recipe_patch "$recipe/mgba-rest.patch" -p1 --fuzz=0; fi ;;
         # Keep the copy unit and the bank of a loaded state inside their memory.
         potator) recipe_patch "$recipe/potator-bounds.patch" -p1 --fuzz=0 ;;
         pokemini|handy) recipe_patch "$recipe/$core-battery.patch" -p1 --fuzz=0 ;;
@@ -230,7 +234,11 @@ cores_prepare_source() {
         # Gearsystem's sound chip.
         stella|fuse|gearsystem)
             recipe_patch "$recipe/$core-state.patch" -p1 --fuzz=0
-            if [[ $core = gearsystem ]]; then recipe_patch "$recipe/gearsystem-start.patch" -p1 --fuzz=0; fi
+            # Registers as they are after switching on must not lead outside the picture memory.
+            if [[ $core = gearsystem ]]; then
+                recipe_patch "$recipe/gearsystem-start.patch" -p1 --fuzz=0
+                recipe_patch "$recipe/gearsystem-old-modes.patch" -p1 --fuzz=0
+            fi
             if [[ $core = stella ]]; then recipe_patch "$recipe/stella-start.patch" -p1 --fuzz=0; fi ;;
         # A sound thread that can sleep, off by default.
         yabasanshiro)
@@ -626,6 +634,11 @@ one() (
     if grep -q "\"$core\"" /recipe/bird-exact.patch; then
         "$CC" -O2 -rdynamic -I"$work" -I/tools/a53 /recipe/check-runahead.c -ldl -o "$work/check-runahead"
         python3 -B /recipe/check-runahead.py --frames 1000 "$dest/${core}_libretro.so" -- "${loader[@]}" "$work/check-runahead"
+    fi
+    # It may not run ahead, but a loaded state has to go on exactly.
+    if [[ $core = mgba ]] && (( mgba_rest )); then
+        "$CC" -O2 -rdynamic -I"$work" -I/tools/a53 /recipe/check-runahead.c -ldl -o "$work/check-runahead"
+        python3 -B /recipe/check-runahead.py --mended --frames 1000 "$dest/mgba_libretro.so" -- "${loader[@]}" "$work/check-runahead"
     fi
     sha256sum "$core"_libretro.*
     cd "$work"

@@ -333,6 +333,37 @@ class BirdBoot(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 package['join'](loader, bad[0], tree, bad[1])
 
+        # The name that Linux reads is in the loader file, or in START beside it. Never in both, never in none.
+        name = b'bird-boot 1\0'
+        named = program[:-len(name)] + name
+        for inside, start, fine in ((named, None, True), (program, name, True), (named, name, False),
+                                    (program, None, False), (program, b'another', False)):
+            with self.subTest(start=start, fine=fine), tempfile.TemporaryDirectory() as folder:
+                folder = Path(folder)
+                for file, data in (('loader.bin', loader), ('bird-boot.bin', inside), ('bird-boot.dtb', tree), ('uboot.bin', proper)):
+                    (folder / file).write_bytes(data)
+                if start:
+                    (folder / 'START').write_bytes(start)
+                done = subprocess.run([sys.executable, '-B', BOOT / 'package.py', 'join', folder / 'loader.bin', folder, folder / 'new.bin'],
+                                      capture_output=True)
+                self.assertEqual((done.returncode == 0, (folder / 'new.bin').exists()), (fine, fine), done.stderr)
+
+    def test_second_copy(self):
+        package = runpy.run_path(str(BOOT / 'package.py'))
+        first = bytearray(b'\x16\0\0\xeaeGON.BT0' + os.urandom(28672 - 12))
+        first[16:20], first[2000:2004] = struct.pack('<I', len(first)), b'BPLC'
+        front = bytes(first).ljust(32768, b'\0') + fit({'uboot': os.urandom(20808), 'atf': os.urandom(41065), 'fdt-1': os.urandom(336)})
+        front = front.ljust(-(-len(front) // 512) * 512, b'\0')
+        proper = os.urandom(5120)
+        loader = front.ljust((1024 - 16) * 512, b'\0') + proper
+        out, at = package['copy'](loader), (512 - 16) * 512
+        self.assertEqual(out[at:at + len(front)], front)
+        self.assertEqual(out[:at] + bytes(len(front)) + out[at + len(front):], loader)
+        with self.assertRaises(AssertionError):
+            package['copy'](out)                                    # it has one
+        with self.assertRaises(AssertionError):
+            package['copy'](loader.replace(b'BPLC', b'none'))       # its images' places are not relative to it
+
 
 def fit(parts):
     """A minimal FIT with its data behind it, as build.sh packs a loader."""

@@ -37,7 +37,7 @@ Other cores	-	part	RetroArch, one per game	A part each, so that a card holds onl
 MPV	-	part	bird-mpv-player.sh, Listen and Watch	The mpv part: left out when the card has no music or video player	usr/bin/mpv
 MPV, placebo, LuaJIT	-	keep	bird-mpv-player.sh, Listen and Watch	Lua serves only MPV's own scripts: check an MPV without it	usr/lib/libplacebo.so* usr/lib/libluajit-5.1.so* usr/config/mpv/* etc/mpv/* usr/share/applications/mpv.desktop usr/share/icons/*
 PPSSPP	-	part	bird-scope, PSP	Already the ppsspp part	usr/bin/ppsspp usr/bin/start_ppsspp.sh usr/config/ppsspp/* usr/share/ppsspp-defaults/*
-DraStic	-	part	bird-scope through start_drastic.sh, DS	Already the ds part. DSperate is the planned replacement	usr/config/drastic/* usr/lib/libdrastouch.so usr/bin/start_drastic.sh
+DraStic	-	part	bird-scope through start_drastic.sh, DS	No build holds it: the person adds their own (DSPERATE.md). Here: our settings, touch library and starter	usr/config/drastic/* usr/lib/libdrastouch.so usr/bin/start_drastic.sh
 OpenBOR	-	part	bird-scope, OpenBOR	The openbor part, so that it can be left out	usr/bin/OpenBOR
 OpenBOR starter and settings	-	keep	bird-scope, OpenBOR	Under 10 KB	usr/bin/start_OpenBOR.sh usr/config/openbor/*
 KOReader	-	part	bird-scope, Read	Already the koreader part. Carries its own libraries	usr/lib/koreader/*

@@ -232,7 +232,35 @@ whatever lies at the same depth as what is already drawn. To try with the next c
 
 ### Build 20's core on C
 
-December 25, build 17 with the file of build 20 mounted over its own, own settings, nothing saved before, muted, 1416 MHz. The same presses for
+**The signed file** (`94e531e0`), December 25, one run each of about 85 s with its start, own settings, muted, 1416 MHz. Mounted over build 17. Build 19's
+core played the same presses up to a day earlier. No crash, no hang and no lost save; every game closed by itself and went on where it was left. "Silent" is
+the share of the run without sound, a game's own pauses included.
+
+| Game | Renderer | Speed, 20 (19) | Silent, 20 (19) | First picture, 20 (19), s | Leaving in play, 20 (19), ms | Leaving after coming back, 20 (19), ms | Picture beside 19's |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GoldenEye 007 | gln64 | 98 (81) | 1.5 (18) | 0.49 (0.85) | 422 (1510) | 396 (532) | right |
+| Perfect Dark | GLideN64 | 87 (70) | 6.3 (24) | 0.61 (1.07) | 382 (802) | 372 (515) | right |
+| Jet Force Gemini | gln64 | 100 (97) | 0.1 (2.0) | 0.48 (1.06) | 263 (737) | 262 (463) | right |
+| Wave Race 64 | gln64 | 99 (70) | 1.5 (28) | 0.46 (0.60) | 354 (696) | 272 (516) | right |
+| 1080 Snowboarding | gln64 | 99 (96) | 0.1 (2.8) | 0.75 (0.65) | 309 (973) | 253 (536) | right |
+| Shadows of the Empire | gln64 | 97 (55) | 0.2 (18) | 0.44 (0.91) | 416 (800) | 619 (586) | right in play, a thin bright line right and below in the pause menu |
+| Yoshi's Story | gln64 | 99 (64) | 1.0 (31) | 0.47 (0.72) | 366 (1378) | 238 (407) | **texts of two pages are bands of dots** |
+| Pokemon Stadium 2 | gln64 | 99 (59) | 0.5 (37) | 0.51 (1.95) | 424 (1820) | 270 (519) | right |
+| Mario Party 3 | gln64 | 99 (92) | 0.2 (6.7) | 0.95 (1.09) | 326 (803) | 275 (557) | right |
+| Turok: Rage Wars | gln64 | 98 (80) | 1.5 (18) | 0.52 (0.58) | 459 (2628) | 230 (539) | menus right, in play another arena |
+| Ridge Racer 64 | gln64 | 99 (91) | 0.9 (7.1) | 0.48 (1.43) | 405 (1267) | 347 (730) | right |
+| Paper Mario | gln64 | 98 (69) | 0.8 (22) | 0.44 (1.70) | 264 (859) | 270 (504) | right |
+| Banjo-Tooie | gln64 | 100 (99) | 0.1 (0.6) | 0.64 (0.98) | 281 (756) | 421 (488) | right |
+| Conker's Bad Fur Day | Glide64 | 98 (94) | 1.6 (5.2) | 0.66 (1.97) | 313 (721) | 293 (498) | right where the scenes match |
+| Majora's Mask | Glide64 | 98 (95) | 0.3 (2.7) | 0.60 (0.72) | 484 (1555) | 280 (448) | right where the scenes match |
+| Pokemon Stadium | GLideN64 | 81 (69) | 18 (28) | 0.60 (1.20) | 422 (3494) | 260 (3009) | right |
+| Kirby 64 | GLideN64 | 93 (94) | 26 (22) | 0.70 (1.05) | 372 (791) | 361 (406) | right |
+
+**Kirby 64 is the one that got no better.** Its two films run at 59 to 89 %, in play both cores are at 96 to 100 %. Ours does everything in one thread,
+95 to 98 % of a core in the first film. 19 spreads the same over two, up to 164 % together. So a second thread for the drawing is the lever for
+GLideN64's games, more than any smaller function. About 15 s of the silence are the game's own.
+
+**Before the signed file**, with files that differ from it in single games, December 25, mounted over build 17's, own settings, nothing saved before, muted, 1416 MHz. The same presses for
 both, one every two seconds, one run each (Mario Tennis four). No crash and no fault of the graphics chip in any run. Speed is the mean of the whole
 run with its start. "Silent" is the share of a run in which the sound broke off.
 
@@ -560,6 +588,15 @@ Still open, seen in no game so far: gln64 draws a texture without a filter half 
 Also open: the console blends the corners' colours evenly across the screen. gln64 and Glide64 blend them with the distance,
 which differs on large shapes that reach close to the camera. GLideN64 blends evenly, and is off only where such a shape was
 cut behind the camera. The shapes themselves are right in all three (150 random ones with corners behind the camera).
+
+## The crash that build 19's emulator had
+
+Three times on C (Yoshi's Story after 16 s, Majora's Mask after 34 s, Shadows of the Empire after coming back) the
+emulator of builds 17 and 19, Mupen64Plus-Next, ended in play with a bad read. The return address and the length in the
+registers name the place: `wrDrawArrays` in its GLideN64's threaded drawing copies `(count + 1)` vertices where there are
+`count`, 19 for 18 and 28 for 27. Where a list ends at the edge of its memory, the one too many isn't there. Any game of that
+core could meet it. The core of build 20 has an older GLideN64 without that layer, and the function isn't in it (searched in
+its symbols and disassembly).
 
 ## Lists without a graphics program
 

@@ -112,6 +112,8 @@ swept:
 	.globl	second
 second:
 	msr	daifset, #0xf
+	ldr	x0, =0x4bff1000			/* PEN */
+	ldr	x2, [x0, #144]			/* MAP: the other core's, in two parts the locked part's */
 	adr	x0, vectors
 	msr	vbar_el2, x0
 	ic	iallu
@@ -122,8 +124,7 @@ second:
 	msr	mair_el2, x0
 	ldr	x0, =0x80813519
 	msr	tcr_el2, x0
-	adr	x0, map
-	msr	ttbr0_el2, x0
+	msr	ttbr0_el2, x2
 	isb
 	ldr	x0, =0x30c51835
 	msr	sctlr_el2, x0
@@ -278,6 +279,7 @@ leave:
 	.balign	64
 leave_end:
 
+#ifndef START_FILE
 	.section .rodata.map, "a"
 	.balign	4096
 map:
@@ -285,3 +287,4 @@ map:
 	.quad	0x40000000 | 0x745		/* RAM: write-back, inner shareable */
 	.quad	0x80000000 | 0x745
 	.fill	509, 8, 0
+#endif

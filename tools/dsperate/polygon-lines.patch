@@ -1,0 +1,53 @@
+diff --git a/src/core/gpu/render3d.cpp b/src/core/gpu/render3d.cpp
+index 9a469827..bc1e76d4 100644
+--- a/src/core/gpu/render3d.cpp
++++ b/src/core/gpu/render3d.cpp
+@@ -3740,19 +3740,21 @@ void Renderer3D::build_edges() {
+   for (u32 i = 0; i < list_count_; ++i) {
+     if (polys[i]->degenerate) continue;
+     edges_[n].poly = polys[i];
++    // A polygon above the screen starts at line 0.
++    edge_top_[n] = static_cast<s16>(std::clamp(polys[i]->ytop, 0, 0x7FFF));
++    edge_bot_[n] = static_cast<s16>(std::clamp(polys[i]->ybot, -1, 0x7FFF));
+     edge_list_[n++] = static_cast<u16>(i);
+   }
+   edge_built_.fill(0);
+   edge_count_ = n;
+   rendered_upto_ = 0;   // cursors are fresh at ytop again; nothing re-entered yet
+   // Bucket the polygons by their top line (counting sort, list order kept).
+-  // A polygon above the screen starts at line 0; one below it is dropped.
+-  auto top_line = [&](const Polygon& p) { return p.ytop < 0 ? 0 : p.ytop; };
++  // One below the screen is dropped.
+   bucket_.fill(0);
+-  for (u32 i = 0; i < n; ++i) { const s32 t = top_line(*edges_[i].poly); if (t < 192) ++bucket_[t + 1]; }
++  for (u32 i = 0; i < n; ++i) { const s32 t = edge_top_[i]; if (t < 192) ++bucket_[t + 1]; }
+   for (int y = 0; y < 193; ++y) bucket_[y + 1] = static_cast<u16>(bucket_[y + 1] + bucket_[y]);
+   std::array<u16, 194> fill = bucket_;
+-  for (u32 i = 0; i < n; ++i) { const s32 t = top_line(*edges_[i].poly); if (t < 192) order_[fill[t]++] = static_cast<u16>(i); }
++  for (u32 i = 0; i < n; ++i) { const s32 t = edge_top_[i]; if (t < 192) order_[fill[t]++] = static_cast<u16>(i); }
+ }
+ 
+ // The active set as it stands at the *start* of line y: every polygon that
+@@ -3766,9 +3768,8 @@ void Renderer3D::seed_active(s32 y) {
+   active_count_ = 0;
+   if (y <= 0) return;
+   for (u32 i = 0; i < edge_count_; ++i) {
++    if (edge_top_[i] >= y || y >= edge_bot_[i]) continue;
+     const Polygon& p = *edges_[i].poly;
+-    const s32 t = p.ytop < 0 ? 0 : p.ytop;
+-    if (t >= y || y >= p.ybot) continue;
+     active_[active_count_++] = static_cast<u16>(i);
+     Edge& e = built_edge(i);
+     if (p.ytop != p.ybot) {
+diff --git a/src/core/gpu/render3d.h b/src/core/gpu/render3d.h
+index 854c081f..71f94246 100644
+--- a/src/core/gpu/render3d.h
++++ b/src/core/gpu/render3d.h
+@@ -236,6 +236,7 @@ private:
+   // Per-line active set: polygons enter at their top line (bucketed by ytop),
+   // leave after their last; kept in list order (blending rules depend on it).
+   std::array<u16, 2048> order_{};        // edge indices sorted by ytop, stable
++  std::array<s16, 2048> edge_top_{}, edge_bot_{};   // each edge's polygon's lines, clamped: ytop at 0 and above, ybot. Read for every polygon by every bin.
+   std::array<u16, 194> bucket_{};        // order_ offset where ytop == y starts (193 = end)
+   std::array<u16, 2048> active_buf_[2]{};
+   std::array<u16, 2048> enter_{};   // chunk's entering polygons, re-sorted into list order

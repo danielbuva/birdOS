@@ -1342,16 +1342,15 @@ metadata. Leave the existing installation and configurator packs unchanged.
 Keep the following artifacts private pending source, license and security
 review. A digest establishes identity only.
 
-* DraStic is the preferred DS emulator. Its closed package contains the
-  permission record. Its stripped executable matches the reference SHA-256.
-  Only the full provider set installs [start_drastic.sh](start_drastic.sh).
-  Use the verified executable from /usr/config with its matching shim.
-  Keep the working directory in the profile. New profiles use a symlink
-  for older launchers. Existing copies stay untouched.
+* DraStic is the preferred DS emulator and no build carries it: the person
+  [adds their own](../../docs/DSPERATE.md#adding-your-own-drastic). The build
+  fails if a file of it turns up ([check-no-drastic.py](check-no-drastic.py)).
+  Only the full provider set installs [start_drastic.sh](start_drastic.sh), our
+  settings and the touch library. Keep the working directory in the profile.
   Switching providers must never rely on replacing a player's profile.
-  The build checks its save directories, failures and mapper lifetime
+  The build checks the starter's save directories, failures and mapper lifetime
   with temporary files. [check-drastic-save.c](check-drastic-save.c)
-  exercises the arm64 glibc adapter built into the existing touch shim.
+  exercises the arm64 glibc adapter built into the touch shim.
   See [gameplay checks](../../docs/BOOT_TO_GAME_HANDOFF.md#drastic-on-the-full-system).
   Keep optional DS cores separate.
 * PortMaster's sealed payload includes precompiled helpers, libraries and

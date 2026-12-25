@@ -92,11 +92,19 @@ class Card:
         self.put("usr/lib/libretro/snes9x_libretro.info")
         self.put("usr/lib/bird/core-id/snes9x", "0" * 64 + "_" + "0" * 64 + "\n")
         for name in ("usr/bin/retroarch", "usr/bin/ppsspp", "usr/bin/start_drastic.sh", "usr/bin/bash", "usr/bin/mpv",
-                     "usr/config/drastic/drastic", "flash/bird/bird-mpv-player.sh", "flash/bird/bird-mpv-controls",
+                     "flash/bird/bird-mpv-player.sh", "flash/bird/bird-mpv-controls",
                      "flash/bird/bird-input-tester", "usr/lib/koreader/luajit"):
             self.program(name)
         self.put("usr/lib/koreader/reader.lua")
         self.put("usr/lib/libdrastouch.so")
+        # The person's own DraStic (bird-drastic.h): its sizes and build ID.
+        for name, size in (("drastic", 1581200), ("system/drastic_bios_arm7.bin", 16384),
+                           ("system/drastic_bios_arm9.bin", 4096), ("drastic_logo_0.raw", 120000),
+                           ("drastic_logo_1.raw", 120000), ("game_database.xml", 1)):
+            # The build ID, and a section table inside the file.
+            build = (bytes(40) + struct.pack("<Q10xHH", 64, 64, 1) + bytes(558) +
+                     bytes.fromhex("7a5e0e5fc6e52e6e8f5499c3d4d667ef51db0748")) if name == "drastic" else b""
+            self.put(f"storage/bird-data/DraStic/{name}", build.ljust(size, b"\0")).chmod(0o755)
         self.put("storage/roms/ports/PortMaster/.bird-release-complete", "one\n")
         self.put("run/bird/ports-ready", "one\n")
         self.put("flash/bird/bird-kiosk", f'#!/bin/sh\n: >"{self.top}/run/bird/kr"\n'
@@ -114,7 +122,7 @@ class Card:
         self.put(f"run/bird/apps/{name}-1/app.tsv", text)
         self.program(f"run/bird/apps/{name}-1/bin/run", "app")
 
-    def open(self, request, command="run"):
+    def open(self, request, command="run", want=0):
         """What was started, or why nothing was."""
         opened, asked = self.top / "opened", self.put("run/bird/bird-launch-request", request)
         opened.unlink(missing_ok=True)
@@ -124,7 +132,7 @@ class Card:
         with (self.top / "said").open("w+") as said:
             status = subprocess.run([self.scope, command, asked], stdout=said, stderr=said, timeout=30).returncode
         assert not list((self.top / "run/bird").glob("content-runner-*")), f"{request!r} left its lease, status {status}"
-        assert status == 0, (request, status, (self.top / "said").read_text(),
+        assert status == want, (request, status, (self.top / "said").read_text(),
                              "".join(p.read_text() for p in logs.iterdir()))
         assert not asked.exists(), f"{request!r} would start again"
         return opened.read_text().replace(f"{self.top}/", "/").rstrip("\n") if opened.exists() else None
@@ -166,3 +174,23 @@ with tempfile.TemporaryDirectory(prefix="bird-open.") as tmp:
         print(f"ok - {what}")
     assert card.open("reader\n", "app") == "app"
     print("ok - an app")
+
+    # In a build with parts these paths lead nowhere until the part is attached. Nothing can be
+    # attached here, so each has to name its own part. A book went on without, and never opened.
+    def away(path, part):
+        path = card.top / path
+        path.rename(path.with_name(path.name + ".whole"))
+        path.symlink_to(f"{card.top}/run/bird/packs/{part}/{path.name}")
+
+    for part, path, title, opens in (
+            ("koreader", "usr/lib/koreader", "BOOKS", ("a book", "a comic")),
+            ("mpv", "usr/bin/mpv", "THE PLAYER", ("a film", "a song")),
+            ("ppsspp", "usr/bin/ppsspp", "PSP", ("a PSP game",)),
+            ("retroarch", "usr/bin/retroarch", "RETROARCH", ("a game",))):
+        away(path, part)
+        for what, kind, path, data, _ in everything:
+            if what in opens:
+                file = card.put(path, data)
+                opened = card.open(f"{kind}\n-\nNAME\n{file}\n", want=76)
+                assert opened == f"bird-input-tester --part-damaged {title}", (what, opened)
+                print(f"ok - {what} asks for its part")
