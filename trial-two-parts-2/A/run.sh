@@ -1,5 +1,5 @@
 # sh run.sh NAME [trial.py options]. One case of trial-two-parts-2 on A, then the stop checks. Exit 1 = stop.
-R=/Users/dani/birdOS; U=$R/bird-usb.sh; K=/Users/dani/.codex/worktrees/savefix/birdOS/trial-two-parts-2
+R=$HOME/birdOS; U=$R/bird-usb.sh; K=$HOME/.codex/worktrees/savefix/birdOS/trial-two-parts-2
 export BIRD_USB_SLOT=1 BIRDJUMP_KO=$R/kernel/work/loader/next-b/birdjump.ko
 B=$R/kernel/work/release-main/b20g/b20/boot
 cd $R/kernel/work/device-lab/results/A-20-two2
