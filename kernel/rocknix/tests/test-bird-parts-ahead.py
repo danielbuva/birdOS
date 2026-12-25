@@ -81,6 +81,12 @@ with tempfile.TemporaryDirectory() as temporary:
     import handheld
     card = handheld.Card.__new__(handheld.Card)
     card.parts, card.loops, card.running = run/"packs", tmp/"no-loops", "v0.1.0-alpha.1-i1234567"
+    # A service's own copy of the mounts still holds the part's file: not yet.
+    held = card.loops/"loop7/loop/backing_file"
+    held.parent.mkdir(parents=True)
+    held.write_text(f"/run/bird-data/Bird/runtime/{card.running}/packs/core-mgba.birdpack\n")
+    assert not card.let_go("core-mgba")
+    held.unlink()
     assert card.let_go("core-mgba") and not (run/"packs/core-mgba").exists()
     # Anything with bytes in it is not ours to remove.
     (run/"packs/other/usr").mkdir(parents=True)

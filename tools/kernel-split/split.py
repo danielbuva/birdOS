@@ -21,32 +21,7 @@ import sys
 BLOCK, BLOCKS, PAGE = 128 << 10, 64, 4096     # as in bird-late.c
 PAIR = Path(__file__).resolve().parents[2] / 'kernel/bird-boot/pair.py'
 branch = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'kernel/bird-boot/branch.py'))
-
-
-def xxh64(data):
-    """As in the kernel's lib/xxhash.c, with seed 0."""
-    a, b, c, d = 11400714785074694791, 14029467366897019727, 1609587929392839161, 9650029242287828579
-    m = (1 << 64) - 1
-
-    def turn(x, n):
-        return (x << n | x >> 64 - n) & m
-    assert len(data) >= 32 and not len(data) % 8
-    v, words = [a + b & m, b, 0, -a & m], struct.unpack(f'<{len(data) // 8}Q', data)
-    whole = len(words) & ~3
-    for i, lane in enumerate(v):
-        for word in words[i:whole:4]:
-            lane = lane + word * b & m
-            lane = (lane << 31 | lane >> 33) * a & m
-        v[i] = lane
-    h = sum(map(turn, v, (1, 7, 12, 18))) & m
-    for lane in v:
-        h = ((h ^ turn(lane * b & m, 31) * a & m) * a + d) & m
-    h = h + len(data) & m
-    for word in words[whole:]:
-        h = (turn(h ^ turn(word * b & m, 31) * a & m, 27) * a + d) & m
-    h = (h ^ h >> 33) * b & m
-    h = (h ^ h >> 29) * c & m
-    return h ^ h >> 32
+xxh64 = runpy.run_path(str(PAIR))['xxh64']    # as in the kernel's lib/xxhash.c, with seed 0
 
 
 def pack(data, *more):
@@ -68,9 +43,12 @@ def split(linked, archive):
     changed = branch['change'](image, 1)
     with ThreadPoolExecutor() as pool:
         frames = list(pool.map(lambda i: pack(changed[cuts[i]:cuts[i + 1]], '--no-check'), range(len(cuts) - 1)))
+    # Linux checks the packed bytes only, so here is where the finished code is compared.
+    plain = b''.join(subprocess.run(['zstd', '-qdc'], input=frame, stdout=subprocess.PIPE, check=True).stdout for frame in frames)
+    assert branch['change'](changed[:start] + plain + changed[end:], -1) == image
     rows, place = [], 0
-    for i, frame in enumerate(frames):
-        rows.append(struct.pack('<2IQ', place, len(frame), xxh64(image[cuts[i]:cuts[i + 1]])))
+    for frame in frames:
+        rows.append(struct.pack('<2IQ', place, len(frame), xxh64(frame)))
         place += len(frame)
     words = struct.pack('<2I', place, len(frames)) + b''.join(rows)
     front = image[:start] + bytes(end - start) + image[end:]

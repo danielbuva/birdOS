@@ -99,7 +99,7 @@ def record(job):
     demand = [s["name"] for s in gen.table() if s["on_demand"]]
     while time.monotonic() < end and seed % 2:
         time.sleep(min(rnd.uniform(0, 0.4), max(0, end - time.monotonic())))
-        verb = rnd.choice(("start", "start", "start", "stop"))
+        verb = rnd.choice(("start", "start", "start", "restart", "stop"))
         asked.append(subprocess.Popen(["./systemctl", verb, rnd.choice(demand)], env=env, cwd=root,
                                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
     time.sleep(max(0, end - time.monotonic()))
@@ -113,7 +113,7 @@ def record(job):
         client.kill()
         client.wait()
     log = (root / "run/bird/log/init").read_text()
-    shutil.rmtree(root)
+    shutil.rmtree(root, ignore_errors=True)  # A killed one may still write here.
     return log
 
 
@@ -231,7 +231,7 @@ def main():
             print(f"---- log {n}\n{texts[n]}")
         return found.returncode
     finally:
-        shutil.rmtree(tmp)
+        shutil.rmtree(tmp, ignore_errors=True)
 
 
 if __name__ == "__main__":

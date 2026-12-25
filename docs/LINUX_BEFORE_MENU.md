@@ -24,7 +24,7 @@ A: use them to compare two variants, not as a forecast.
 | 6 | The power chip starts first. **On for the build after 20** (`power_chip_first=1`) | 4 ms, with `packet_numbers` (M) | Medium: driver order | Boot thread, on A | [Below](#four-cuts-that-wait-for-a). Filling the wait with other work stays **dropped**: Dot's branch `dot/pmic-overlap-review` moves under 0.1 ms, and all steps nearby add up to 1 ms |
 | 7 | Device-tree files in `/sys` on another core, all there before `/init`. **Written, off**, one start in eight was late (`tree_files_late=1`) | 3 ms (M) | Low | Boot thread, on A | [Below](#four-cuts-that-wait-for-a) |
 | 8 | Less memory set-up before the clock. **On for the build after 20** (`early_records=1`) | 4 ms (M) | Low to medium | As above | [Below](#four-cuts-that-wait-for-a) |
-| 9 | Go on while the page records are written. **Written, off** (`records_beside=1`) | 3 to 5 ms (E) | **High**: memory | As above | [Below](#four-cuts-that-wait-for-a) |
+| 9 | Go on while the page records are written. **On for the build after 20** (`records_beside=1`) | 6 to 7 ms (M) | **High**: memory | As above | [Below](#four-cuts-that-wait-for-a) |
 
 Rows 3, 4 and 7 overlap a little and row 2 shares memory bandwidth with the
 rest, so the sum is not exact: about 35 ms without row 2 and 45 to 50 with it
@@ -150,7 +150,7 @@ the loader would end that, but it is a question of trust, not of speed.
 
 ## Four cuts that wait for A
 
-Written on 2026-12-24, in no build. [Three are on](#four-cuts-that-wait-for-a) since A tried them, two are off. One switch each in [kernel.sh](../tools/system/kernel.sh). All of it is work after
+Written on 2026-12-24, in no build. Since A tried them [all but `tree_files_late` are on](#four-cuts-that-wait-for-a) for the build after 20. One switch each in [kernel.sh](../tools/system/kernel.sh). All of it is work after
 the jump, so it still counts after the [kernel split](KERNEL_SPLIT.md). Instructions are counted on one emulated core (G), gains on A are estimates (E).
 
 | Switch | Before | Now | Counted |
@@ -171,7 +171,7 @@ the jump, so it still counts after the [kernel split](KERNEL_SPLIT.md). Instruct
 | Applications | 430 | 430 | 430 | 440 |
 
 `power_chip_first`, `packet_numbers` and `early_records` are **on for the build after 20**: about 4 ms each way, devices, numbers, regulators, Wi-Fi, sound and buttons as before,
-nothing new in the log. The first two together still owe one kernel with everything on, and a standby and wake-up. `tree_files_late` stays **off**: in one of its
+nothing new in the log. `tree_files_late` stays **off**: in one of its
 eight starts the mixer found no reset line, the display's parts were bound a second time and the menu came 10 ms late.
 
 The gains don't add up: together 10 to 15 ms (E). The walk fills the memory's bandwidth alone, so what runs beside it gets slower.
@@ -200,8 +200,13 @@ the next one is written. The boot core has about 20 million instructions to do b
 but no one has tried it. Try each alone from memory with `early_marks=1` in two starts, `records_beside` last.
 
 **`records_beside` on A (M, 2026-12-25),** on top of `early_records`, eight starts each in turn with a control: jump to the menu 383.3 (381.8–385.2) to **373.2 ms** (370.8–375.6),
-menu by Linux's clock 92 to 88, applications 430 both. No new line in the log, the same devices and free memory. It stays **off** until twenty starts with
-all gains together, each followed by filling and checking most of the memory, have passed.
+menu by Linux's clock 92 to 88, applications 430 both. No new line in the log, the same devices and free memory. It is **on for the build after 20** since
+twenty clean starts with everything together, each followed by filling 1.6 GB of memory and checking it three times, 0 wrong.
+
+**Everything together on A,** eight each in turn: this kernel's switches as they were on 24 December, then with `power_chip_first`, `packet_numbers`, `early_records` and the two exFAT
+patches, then with `records_beside` too. Jump to the menu 384 → 377.9 → **370.6 ms**. Menu by Linux's clock 92.5 → 91 → **84.5** (twenty starts: 85.5, 82–91). Storage 278.5 → 275 → 270.5. The same kernel in
+[two halves](../kernel/bird-boot/README.md#two-halves-on-two-cores) on both cores: **334.8 ms** (331–337.7, ten starts), storage 270, applications 440, memory test 0 wrong. The halves need the loader file that is written nowhere yet.
+Three standbys and wake-ups with the power chip's bus in its new order passed, started by the button's event over USB. The button and the lid themselves are owed by hand.
 
 ## The rows
 

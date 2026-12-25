@@ -195,6 +195,10 @@ def late_code(linked, late, work):
         ('late code after four seconds', files('bird.late_hold=4000 '), {**none, 'why': 'did not arrive in time'}, None, 2),
         ('missing code where code is brought in', files('bird.late_own=1 '), {**none, 'why': 'bringing in code needs missing code'}, None, 2),
         ('missing code where a core waits for code', files('bird.late_own=2 '), {**none, 'why': 'waiting for code needs missing code'}, None, 2),
+        # With the card's driver at work, so the restart meets a card in use. Linux may
+        # finish its start in the half second before the watchdog bites.
+        ('missing code where code is brought in, after the drivers', files('bird.late_own=3 '), {**none, 'why': 'bringing in code needs missing code', 'on': True}, None, 2),
+        ('missing code where a core waits for code, after the drivers', files('bird.late_own=4 '), {**none, 'why': 'waiting for code needs missing code', 'on': True}, None, 2),
         ('the first block damaged', files(data=spoiled(first + 1000)), damaged, None, 2),
         ('the last block damaged', files(data=spoiled(len(both) - 1000)), damaged, None, 2),
         ('the file is short', files(data=both[:-5000]), damaged, None, 2),
@@ -202,7 +206,7 @@ def late_code(linked, late, work):
     )
 
 
-def boot(qemu, work, image, unfinished, fault, lost, deaf, patience, lab=None):
+def boot(qemu, work, image, unfinished, fault, lost, deaf, patience, lab=None, on=False):
     out, trace = work / 'console', work / 'panel'
     out.unlink(missing_ok=True)
     trace.write_text('')
@@ -218,7 +222,7 @@ def boot(qemu, work, image, unfinished, fault, lost, deaf, patience, lab=None):
             'H700_CARD_LOST': str(lost), **({'H700_PANEL_DEAF': '1'} if deaf else {})})
     try:
         end, text = time.monotonic() + patience, ''
-        while time.monotonic() < end and guest.poll() is None and '\nEND' not in text:
+        while time.monotonic() < end and guest.poll() is None and (on or '\nEND' not in text):
             time.sleep(0.1)
             text = out.read_text(errors='replace').replace('\r', '') if out.exists() else ''
         return text, ([line.split(' ', 1)[1] for line in trace.read_text().splitlines()] +
@@ -369,11 +373,11 @@ def main():
             if options.get('lab'):
                 trial(work, image_file, files, options['lab'], 'stress' if options.get('stress') else 'lab')
             text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, lost,
-                              options.get('deaf'), 90 if who else 100, options.get('lab'))
+                              options.get('deaf'), 90 if who else 100, options.get('lab'), options.get('on'))
             found = {key: bytes.fromhex(re.search(f'^{key}=(.*)$', text, re.M)[1]) if '\nEND' in text else b''
                      for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count', 'supply', 'held', 'cores', 'rounds')}
             bad = []
-            started = None if '\nEND' not in text else ours if found['loader'].startswith(b'bird-boot') else theirs
+            started = None if options.get('on') or '\nEND' not in text else ours if found['loader'].startswith(b'bird-boot') else theirs
             if started != who:
                 bad.append(f'started by {started}')
             if said.count('watchdog') < restarts or (who and said.count('watchdog') > restarts):

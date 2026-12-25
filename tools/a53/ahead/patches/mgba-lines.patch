@@ -1,0 +1,52 @@
+--- a/src/gba/video.c
++++ b/src/gba/video.c
+@@ -16,6 +16,9 @@
+ 
+ #include <mgba-util/memory.h>
+ 
++// Lab (docs/AHEAD_OF_LIGHT.md): the libretro layer hands the row to the frontend
++void (*GBAVideoRowDrawn)(int y);
++
+ mLOG_DEFINE_CATEGORY(GBA_VIDEO, "GBA Video", "gba.video");
+ 
+ static void GBAVideoDummyRendererInit(struct GBAVideoRenderer* renderer);
+@@ -212,6 +215,10 @@
+ 	dispstat = GBARegisterDISPSTATFillInHblank(dispstat);
+ 	if (video->vcount < GBA_VIDEO_VERTICAL_PIXELS && video->frameskipCounter <= 0) {
+ 		video->renderer->drawScanline(video->renderer, video->vcount);
++		// Lab (docs/AHEAD_OF_LIGHT.md): nothing draws this row again
++		if (GBAVideoRowDrawn) {
++			GBAVideoRowDrawn(video->vcount);
++		}
+ 	}
+ 
+ 	if (video->vcount < GBA_VIDEO_VERTICAL_PIXELS) {
+--- a/src/platform/libretro/libretro.c
++++ b/src/platform/libretro/libretro.c
+@@ -1314,6 +1314,26 @@
+ 	videoCallback = video;
+ }
+ 
++/* Lab (docs/AHEAD_OF_LIGHT.md). A frontend that finds retro_set_bird_line gives a
++ * function here. Rows first to first + count - 1 of the picture this retro_run will
++ * show are final. A call without rows: what was handed over in this run does not
++ * hold, take the whole picture. */
++static void (*birdLine)(unsigned first, unsigned count, const void* pixels, unsigned width, size_t pitch);
++extern void (*GBAVideoRowDrawn)(int y);
++
++static void _birdRow(int y) {
++	/* A second pass over the whole picture (colours, blending of frames) changes rows later */
++	if (!birdLine || videoPostProcess || core->platform(core) != mPLATFORM_GBA) {
++		return;
++	}
++	birdLine(y, 1, outputBuffer + y * VIDEO_WIDTH_MAX, GBA_VIDEO_HORIZONTAL_PIXELS, VIDEO_WIDTH_MAX * sizeof(mColor));
++}
++
++void retro_set_bird_line(void (*line)(unsigned, unsigned, const void*, unsigned, size_t)) {
++	birdLine = line;
++	GBAVideoRowDrawn = line ? _birdRow : NULL;
++}
++
+ void retro_set_audio_sample(retro_audio_sample_t audio) {
+ 	UNUSED(audio);
+ }

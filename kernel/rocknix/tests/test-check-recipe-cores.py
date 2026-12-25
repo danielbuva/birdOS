@@ -97,7 +97,7 @@ with tempfile.TemporaryDirectory() as tmp:
     sound = before.replace("stage=raw", "stage=sound")
     state = sound.replace("stage=sound", "stage=state")
     core_archive("yabasanshiro", "yabasanshiro-lr", ".",
-                 {"yabause/src/yabause.c": before.replace("\n", "\r\n")}, revision)
+                 {"yabause/src/yabause.c": before.replace("\n", "\r\n"), "yabause/src/vidogl.c": "old\r\n"}, revision)
     (recipe / "saturn-sound.patch").write_text(diff("yabause/src/yabause.c", before, sound))
     state_file = recipe / "saturn-state.patch"
     state_file.write_text(diff("yabause/src/yabause.c", sound, state))
@@ -235,6 +235,21 @@ with tempfile.TemporaryDirectory() as tmp:
     work = fresh("saturn-nuub")
     stage_core(inputs, work, vendor, "yabasanshiro", recipe)
     assert (work / "yabause/src/yabause.c").read_bytes() == last.encode()
+    # Our translator comes after them, only with its own switch.
+    assert off.count("\nsaturn_sh2=0\n") == 1
+    ours = last.replace("stage=", "stage=sh2+")
+    (recipe / "saturn-sh2.patch").write_text(diff("yabause/src/yabause.c", last, ours))
+    cores.write_text(off.replace("\nsaturn_nuub=0\n", "\nsaturn_nuub=1\n").replace("\nsaturn_sh2=0\n", "\nsaturn_sh2=1\n"))
+    work = fresh("saturn-sh2")
+    stage_core(inputs, work, vendor, "yabasanshiro", recipe)
+    assert (work / "yabause/src/yabause.c").read_bytes() == ours.encode()
+    # Tiles and sprites have a switch of their own.
+    assert off.count("\nsaturn_draw=0\n") == 1
+    (recipe / "saturn-draw.patch").write_text(diff("yabause/src/vidogl.c", "old\n", "eight at a time\n"))
+    cores.write_text(off.replace("\nsaturn_draw=0\n", "\nsaturn_draw=1\n"))
+    work = fresh("saturn-draw")
+    stage_core(inputs, work, vendor, "yabasanshiro", recipe)
+    assert (work / "yabause/src/vidogl.c").read_text() == "eight at a time\n"
     cores.write_text(off)
     state_file.write_text(state_file.read_text().replace(" begin", " absent"))
     work = fresh("saturn-wrong-context")

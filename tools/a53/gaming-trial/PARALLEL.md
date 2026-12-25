@@ -186,6 +186,11 @@ broken sound, against 92.6 %, 64 % and 5.3 s with 19. Its opening film runs at 8
 left over from an older trial (`ParaLLEl N64.opt` in RetroArch's config folder) wins over the core's own: with 640x480 in it the
 same file gave 89.8 %.
 
+**What lies on a floor.** GLideN64's shader wrote the depth of each pixel by default. On the Mali-G31 the depth a shader reads
+lacks the polygon offset, the small push that lifts a shape off the floor it lies on. So the floor won: Kirby 64's first level had no
+path, feet or shadow. 19's settings had the option off (`EnableFragmentDepthWrite`), and it is off here now. No check on a computer shows it, because there the offset is part of what a shader
+reads. It was found by laying 19's picture beside the new one. **A picture judged alone looks right.**
+
 **Only the lines a game asks for.** Rogue Squadron's menus are about 170 lines high. The core's option `RemoveFBBlackBars`, on by
 default, showed 240 lines all the same, and below the menu stood what the memory held: noise, or a torn piece of the picture before.
 It is off now, as in 19's core ([check](../../cloud/check-n64-lines.py)). The other two renderers stretch a picture of fewer lines
@@ -216,30 +221,41 @@ whatever lies at the same depth as what is already drawn. To try with the next c
 
 ### Build 20's core on C
 
-December 25, build 17 with the file of build 20 mounted over its own, own settings, muted, 1416 MHz. Runs of 85 to 102 s with one press every
-two seconds, one run each. 19's runs are 85 s, so breaks in the sound are per run and not comparable to a second. No crash and no fault of the
-graphics chip in any run. All pictures seen are right, but for the line in Ogre Battle 64.
+December 25, build 17 with the file of build 20 mounted over its own, own settings, nothing saved before, muted, 1416 MHz. The same presses for
+both, one every two seconds, one run each (Mario Tennis four). No crash and no fault of the graphics chip in any run. Speed is the mean of the whole
+run with its start. "Silent" is the share of a run in which the sound broke off.
 
-| Game | Speed, whole run (19) | Sound breaks (19) | Pause page |
+| Game | Speed, 20 (19) | Silent, 20 (19) | Picture beside 19's |
 | --- | --- | --- | --- |
-| Super Mario 64 | 99.4 % (100, middle) | 0.0 s | right |
-| Mario Kart 64 | 99.0 % (99, middle) | 1.6 s | right |
-| F-Zero X | 97.6 % (58, middle) | 2.3 s | right |
-| Mario Tennis | 87.7 % (67) | 11.2 s (23.6) | right |
-| Stunt Racer 64 | 78 % (76) | 17.0 s (17.7) | right |
-| Majora's Mask | 98.8 %, 19 crashed there once | 0.5 s | not reached |
-| Banjo-Kazooie | 99.7 % | 0.3 s | not reached |
-| Smash Bros. | 99.6 % (87, middle) | 2.3 s | not reached |
-| Ogre Battle 64 | 99.3 % (92, middle) | 1.4 s (10.1) | none in this scene |
-| Harvest Moon 64 | 95.3 % (92.6) | 3.3 s (5.3) | not reached |
-| Kirby 64 | 94.3 % (93) | 8.7 s (6 to 7) | not reached |
-| World Driver Championship | 62 % (59) | 36.2 s (31.0) | not reached |
-| Rogue Squadron | **58 %** (71) | 38.4 s (25.7) | not reached |
-| Battle for Naboo | **27 %** (48) | 57.4 s (32.1) | not reached, only its film |
+| Super Mario 64 ¹ | 99 % (98) | 0 % (0.7) | right |
+| Mario Kart 64 ¹ | 99 % (96) | 2 % (3) | right |
+| F-Zero X ¹ | 97 % (66) | 2 % (32) | right |
+| Smash Bros. ¹ | 99 % (77) | 2 % (19) | right |
+| Ogre Battle 64 ¹ | 98 % (85) | 1 % (5) | a thin line at two edges, see below |
+| Mario Tennis | 85 % (69) | 13 % (28) | right |
+| Majora's Mask, 3 min | 98 % (94) | 0.3 % (3) | right |
+| Banjo-Kazooie, 3 min | 99 % (90) | 0.1 % (8) | right |
+| Kirby 64, first level | 95 % (96) | 16 % (13) | right |
+| Harvest Moon 64 | 94 % (91) | 4 % (6) | right |
+| Harvest Moon 64, farm, 3 min | 93 % (93) | 6 % (5) | right, but 87 % among the stones (98) |
+| World Driver Championship | 63 % (59) | 34 % (37) | better: 19's cars are grey |
+| Stunt Racer 64 | 77 % (74) | 21 % (21) | better: 19's car is a white shape ² |
+| Rogue Squadron | **59 %** (71) | 37 % (31) | right |
+| Battle for Naboo | **29 %** (49) | 56 % (38) | right, only its film seen |
 
-The last two are slower than in 19. Over a longer run of 142 s Rogue Squadron has 54 % against 60 %; its black moments at 70 and 84 s are the game's
-own, 19 shows them too. 19 makes every graphics call on a second thread, this core has one for everything: in Naboo it is
-busy 98 % of the time. How much of that is the driver decides the repair, and is being recorded on B.
+¹ The file before the last, 39bba11d. The code is the same, and the one default that differs doesn't reach these games.
+The figures of Kirby 64 and Harvest Moon 64 come from it too, their pictures from the last file.
+
+² In the race the track has two dark stretches: a regular grid of beams with the blue lane marks on it and snow between, the same in three runs and with
+either setting. It looks like a bridge, but 19 never got that far, so nothing is beside it yet.
+
+**Depth left to the graphics chip costs nothing.** Mario Tennis in the order off, on, on, off: 84.4, 82.9, 82.9, 85.0 %. Harvest Moon 64's farm: 93.5
+off, 93.4 on.
+
+**Why Rogue Squadron and Battle for Naboo are slower** (recorded on B, December 25): not the driver, which has 6 to 9 % of the thread. About 40 % goes
+to cxd4, which works out their graphics program one instruction at a time. `mupen64plus-rsp-hle/src/hle.c` sends them there, and Indiana Jones, World
+Driver and Stunt Racer too, because it knows a short way only for Angrylion, which we take out. GLideN64 has a short way of its own for all five.
+Trying it is under way, for the build after 20. So the second thread that 19 uses for its graphics calls would win 10 to 15 % at most.
 
 **The line in Ogre Battle 64.** Its picture is 320 by 240, but it draws and wipes only up to column 319 and row 239: a console never shows
 lines 237 to 239, and blanks about three columns at each side. gln64 shows them all, so what an earlier scene had left there stayed.

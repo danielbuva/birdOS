@@ -1,0 +1,255 @@
+--- a/cpuexec.cpp
++++ b/cpuexec.cpp
+@@ -405,7 +405,10 @@
+ 
+ 		case HC_RENDER_EVENT:
+ 			if (CPU.V_Counter >= FIRST_VISIBLE_LINE && CPU.V_Counter <= PPU.ScreenHeight)
++			{
+ 				RenderLine((uint8) (CPU.V_Counter - FIRST_VISIBLE_LINE));
++				S9xBirdLine();
++			}
+ 
+ 			S9xReschedule();
+ 
+--- a/gfx.cpp
++++ b/gfx.cpp
+@@ -24,6 +24,12 @@
+ 
+ static void SetupOBJ (void);
+ static void DrawOBJS (int);
++
++// Lab (docs/AHEAD_OF_LIGHT.md): see S9xBirdLine
++static uint32	bird_drawn;
++static bool8	bird_spoiled;
++void (*S9xBirdRows) (uint32 rows);
++uint32	S9xBirdStrip = 1;
+ static void DisplayTime (void);
+ static void DisplayFrameRate (void);
+ static void DisplayPressedKeys (void);
+@@ -175,6 +181,10 @@
+ 		PPU.MosaicStart = 0;
+ 		PPU.RecomputeClipWindows = TRUE;
+ 		IPPU.PreviousLine = IPPU.CurrentLine = 0;
++		bird_drawn = 0;
++		bird_spoiled = FALSE;
++		if (S9xBirdRows)
++			S9xBirdRows(0);
+ 
+ 		memset(GFX.ZBuffer, 0, GFX.ScreenSize);
+ 		memset(GFX.SubZBuffer, 0, GFX.ScreenSize);
+@@ -219,7 +229,14 @@
+ 				S9xDoScreenshot(IPPU.RenderedScreenWidth, IPPU.RenderedScreenHeight);
+ 
+ 			if (Settings.AutoDisplayMessages)
++			{
++				// Text over the finished picture changes rows that were handed over
++				if (Settings.DisplayTime || Settings.DisplayFrameRate || Settings.DisplayWatchedAddresses ||
++					Settings.DisplayPressedKeys || Settings.DisplayMovieFrame || !GFX.InfoString.empty())
++					bird_spoiled = TRUE;
++
+ 				S9xDisplayMessages(GFX.Screen, GFX.RealPPL, IPPU.RenderedScreenWidth, IPPU.RenderedScreenHeight, 1);
++			}
+ 
+ 			S9xDeinitUpdate(IPPU.RenderedScreenWidth, IPPU.RenderedScreenHeight);
+ 		}
+@@ -433,6 +450,45 @@
+ 	DrawBackdrop();
+ }
+ 
++// Lab (docs/AHEAD_OF_LIGHT.md). Rows can be drawn before the core itself would draw
++// them, so a frontend gets them while the frame is still running. IPPU.PreviousLine
++// stays what it is in the core as pinned: every redraw a game causes then happens
++// when it did before and does to the game what it did before (the sprite flags a
++// game can read are gathered there). It only finds its rows already drawn.
++static void DrawLines (void);
++
++void S9xBirdLine (void)
++{
++	if (!S9xBirdRows || !IPPU.RenderThisFrame || GFX.DoInterlace || IPPU.Interlace)
++		return;
++
++	uint32	line = IPPU.CurrentLine;
++
++	if (line > bird_drawn && (line - bird_drawn >= S9xBirdStrip || line >= PPU.ScreenHeight))
++	{
++		if (IPPU.OBJChanged || IPPU.InterlaceOBJ)
++			SetupOBJ();
++
++		const uint32	end = GFX.EndY;
++
++		GFX.StartY = bird_drawn;
++		if ((GFX.EndY = line - 1) >= PPU.ScreenHeight)
++			GFX.EndY = PPU.ScreenHeight - 1;
++
++		DrawLines();
++
++		GFX.EndY = end;
++		bird_drawn = line;
++	}
++
++	S9xBirdRows(bird_drawn);
++}
++
++bool8 S9xBirdSpoiled (void)
++{
++	return (bird_spoiled);
++}
++
+ void S9xUpdateScreen (void)
+ {
+ 	if (IPPU.OBJChanged || IPPU.InterlaceOBJ)
+@@ -445,6 +501,21 @@
+ 	if ((GFX.EndY = IPPU.CurrentLine - 1) >= PPU.ScreenHeight)
+ 		GFX.EndY = PPU.ScreenHeight - 1;
+ 
++	// Rows drawn ahead are not drawn again
++	if (GFX.StartY < bird_drawn)
++		GFX.StartY = bird_drawn;
++
++	if (GFX.StartY <= GFX.EndY)
++		DrawLines();
++
++	IPPU.PreviousLine = IPPU.CurrentLine;
++
++	if (bird_drawn < (uint32) IPPU.CurrentLine)
++		bird_drawn = IPPU.CurrentLine;
++}
++
++static void DrawLines (void)
++{
+ 	if (!PPU.ForcedBlanking)
+ 	{
+ 		// If force blank, may as well completely skip all this. We only did
+@@ -506,8 +577,6 @@
+ 			for (int x = 0; x < IPPU.RenderedScreenWidth; x++)
+ 				GFX.S[x] = black;
+ 	}
+-
+-	IPPU.PreviousLine = IPPU.CurrentLine;
+ }
+ 
+ static void SetupOBJ (void)
+--- a/gfx.h
++++ b/gfx.h
+@@ -204,6 +204,12 @@
+ void S9xEndScreenRefresh (void);
+ void S9xBuildDirectColourMaps (void);
+ void RenderLine (uint8);
++
++// Lab (docs/AHEAD_OF_LIGHT.md)
++void S9xBirdLine (void);
++bool8 S9xBirdSpoiled (void);
++extern void (*S9xBirdRows) (uint32 rows);
++extern uint32 S9xBirdStrip;
+ void S9xComputeClipWindows (void);
+ void S9xDisplayChar (uint16 *, uint8);
+ void S9xGraphicsScreenResize (void);
+--- a/libretro/libretro.cpp
++++ b/libretro/libretro.cpp
+@@ -79,6 +79,10 @@
+ 
+ static snes_ntsc_t *snes_ntsc = NULL;
+ static int blargg_filter = 0;
++
++/* Lab (docs/AHEAD_OF_LIGHT.md): see retro_set_bird_line */
++static unsigned bird_given, bird_height;
++static int bird_offset;
+ static uint16 *ntsc_screen_buffer, *snes_ntsc_buffer;
+ 
+ const int MAX_SNES_WIDTH_NTSC = ((SNES_NTSC_OUT_WIDTH(256) + 3) / 4) * 4;
+@@ -2138,11 +2142,95 @@
+     return true;
+ }
+ 
++/* Lab (docs/AHEAD_OF_LIGHT.md). A frontend that finds retro_set_bird_line gives a
++ * function here. Rows first to first + count - 1 of the next picture shown are
++ * final. A row can come at 256 pixels and stand in the picture at 512 with
++ * every pixel twice: the console changed to its fine mode further down. A call
++ * without rows: what was handed over for the coming picture does not hold, take
++ * the whole picture. Rows belong to the next picture shown, which is not always in
++ * the same retro_run: a long copy by the console can carry a run into the next frame.
++ * retro_set_bird_strip: how many lines are drawn at a time. */
++static void (*bird_line)(unsigned first, unsigned count, const void *pixels, unsigned width, size_t pitch);
++
++/* Only the usual picture: 224 rows, 239 cut to 224, and no second pass over the picture */
++static bool bird_shape(int height, int *offset)
++{
++    *offset = 0;
++    if (crop_overscan_mode != OVERSCAN_CROP_ON || blargg_filter)
++        return false;
++    if (height > SNES_HEIGHT)
++    {
++        if (height > SNES_HEIGHT_EXTENDED)
++            return false;
++        *offset = 7;
++    }
++    return true;
++}
++
++static void bird_rows(uint32 rows)
++{
++    int offset;
++
++    /* A new picture begins. Rows of one that was never shown do not hold: a long
++     * copy by the console can run over the end of a frame, and so can a change of
++     * the picture's height. */
++    if (!rows)
++    {
++        if (bird_given)
++            bird_line(0, 0, NULL, 0, 0);
++        bird_given = 0;
++        return;
++    }
++    if (rows <= bird_given)
++        return;
++    if (!bird_shape(IPPU.RenderedScreenHeight, &offset))
++        return;
++    if (!bird_given)
++    {
++        bird_offset = offset;
++        bird_height = SNES_HEIGHT < IPPU.RenderedScreenHeight ? SNES_HEIGHT : IPPU.RenderedScreenHeight;
++    }
++
++    unsigned first = bird_given, last = rows;
++    bird_given = rows;
++    if (first < (unsigned)bird_offset)
++        first = bird_offset;
++    if (last > bird_offset + bird_height)
++        last = bird_offset + bird_height;
++    if (first < last)
++        bird_line(first - bird_offset, last - first, (uint8 *)GFX.Screen + first * GFX.Pitch,
++            IPPU.RenderedScreenWidth, GFX.Pitch);
++}
++
++extern "C" void retro_set_bird_line(void (*line)(unsigned, unsigned, const void *, unsigned, size_t))
++{
++    bird_line = line;
++    S9xBirdRows = line ? bird_rows : NULL;
++}
++
++extern "C" void retro_set_bird_strip(unsigned lines)
++{
++    S9xBirdStrip = lines ? lines : 1;
++}
++
+ bool8 S9xDeinitUpdate(int width, int height)
+ {
+     static int burst_phase = 0;
+     int overscan_offset = 0;
+ 
++    if (bird_given)
++    {
++        int offset;
++        /* The picture got another shape, text was written over it, or its fine rows get blended */
++        if (!bird_shape(height, &offset) || offset != bird_offset || S9xBirdSpoiled() ||
++            (unsigned)(height > SNES_HEIGHT ? SNES_HEIGHT : height) != bird_height ||
++            (width == MAX_SNES_WIDTH && hires_blend))
++            bird_line(0, 0, NULL, 0, 0);
++        else
++            bird_rows(height);
++        bird_given = 0;
++    }
++
+     if (crop_overscan_mode == OVERSCAN_CROP_ON)
+     {
+         if (height > SNES_HEIGHT * 2)

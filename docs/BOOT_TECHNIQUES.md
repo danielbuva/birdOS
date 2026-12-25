@@ -144,6 +144,7 @@ The loop ([brotli.patch](../kernel/bird-boot/README.md#brotlis-own-loop)) spends
 
 **Whole starts on A with that decoder (M, 2026-12-25),** the same kernel in halves, eight each in turn: first instruction to the menu 339.4 to **332.1 ms**.
 Nothing is left to wait for after the archive, so `late_archive`'s 35 ms count again. Against the zstd kernel that makes **about 31 ms** in all.
+These sums, and the table above, leave out the 15 to 20 ms between the hand-over and the start of Linux's clock, the same for all.
 200 rounds of the [stress run](../kernel/bird-boot/README.md): 0 wrong, the same sum as without the loop, the second half ready 8.2 to 8.5 ms after the last byte instead of 34 to 36.
 
 **Denser, same decoder (cloud, 2026-12-25).** 40% of the packed file says how far back a copy starts, 15 bits each, and most copies are one instruction.

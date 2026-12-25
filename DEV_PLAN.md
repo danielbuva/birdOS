@@ -297,6 +297,8 @@ for menu, game, picture, sound and saves in place of RetroArch: the menu stays a
 screen layer, and a small program draws each game just ahead of the panel's light. dani approved
 step 0 on 2026-12-23: two [lab programs](docs/PLAYING_GAMES.md#step-0-the-two-lab-programs), written and tried off the handheld. They run on A after
 the next install and the start-up work ([A1](docs/HANDHELD_CHECKS.md#3-on-b-speed-and-power)). Their result decides whether drawing ahead of the light follows.
+Since 2026-12-25 [a study with its lab](docs/AHEAD_OF_LIGHT.md) says what that would gain: 1 to 4 ms over late reading on five
+cores, with a flip so that a late row can never show. Its kit for a unit (AL1 to AL4) draws and installs nothing. Building it stays parked.
 A first [`bird-play`](apps/player/README.md) with whole pictures is on `main` since 2026-12-24, off, for the light consoles: it aims at a first
 game under one second. Host and guest tests pass. **C owes [SP1 to SP9](docs/HANDHELD_CHECKS.md#the-small-player)**, not for build 20.
 
@@ -389,7 +391,7 @@ No build uses these. Keep each file until its fix lands or dani drops it.
 | `flycast-wait.patch` | Waits for a Dreamcast picture instead of dropping it | [A reason](docs/GAMING_STACK.md#soulcaliburs-sound): it adds nothing beside the range patch |
 | `sound-ports.patch` | [1,024 samples for ports](docs/AUDIO_SESSION.md#review-of-the-smaller-buffers) that name no sound buffer: about 85 ms sooner in the guest | A trial on a unit, headphones by a person |
 | `h700-sticks-between.patch` | [A held stick is read twice as often](docs/INPUT_LATENCY.md#sticks): 1.6 ms sooner, guest-tested | The next kernel built for a trial |
-| `flycast-kept.patch` | The laboratory core for [kept code](docs/KEPT_CODE.md), on top of the optimizer's shorter Dreamcast translation: 25% fewer cycles in translated code in the model, 27% of a picture's cycles on B, both with test programs only | The counting kit on B: how much of a real game it covers |
+| `flycast-kept.patch` | The laboratory core for [kept code](docs/KEPT_CODE.md), on top of the optimizer's shorter Dreamcast translation: 25% fewer cycles in translated code in the model, 27% of a picture's cycles on B, both with test programs only. Counted on B, it could replace 48 to 63% of the work in three games' openings, where half was the line to go on | Stopped (dani, 2026-12-25), stays off. It comes back only if the 15 Dreamcast games on C show one that its game thread holds back; [the order then](docs/KEPT_CODE.md#what-a-handheld-has-to-show) |
 
 Settled for now: no silent audio prewake, no signed-offset opcode tables, no
 O3 launcher, no OpenSSL digest in the service path, no global early-ready
