@@ -707,7 +707,7 @@ static void lk_captions(int shift) {
 static void lk_heading(void) {
     char title[96], line[64];
     u32 root, level, count = lk_count(), length = 0U;
-    const char *name = "birdOS";
+    const char *name;
     lk_where(&root, &level);
     if (view == VIEW_GAMES && active_system != ports_system(&catalog))
         name = lk_item_title(ITEM_SYSTEM | active_system, title, sizeof(title));
@@ -721,7 +721,7 @@ static void lk_heading(void) {
         name = lk_item_title(choices.item, title, sizeof(title));
     else if (view != VIEW_MENU)
         name = lk_title(menu_node[view_node()].label, title, sizeof(title));
-    else if (menu_page)
+    else
         name = lk_title(menu_node[menu_page].label, title, sizeof(title));
     (void)lk_text(&lk_mid, LK_TEXT_X, 62, name, LK_BRASS, 256U, 320);
     if (count <= LK_CARD) return;

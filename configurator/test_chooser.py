@@ -4,10 +4,12 @@
 One look, LIVE, runs on the page here as all do online (tools/look-web, needs clang and wasm-ld). The others are clips."""
 import gzip
 import hashlib
+import importlib.util
 import json
 import os
 import random
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
@@ -27,6 +29,19 @@ ROOT = Path(__file__).resolve().parent.parent
 BASE = "http://localhost/"
 USUAL = "play listen read watch create tools recent manage quit"
 LIVE, CLIP = "weaver", "courser"
+
+
+def every_emulator_a_part(catalog):
+    """The catalogue of the "parts" layout (alpha-parts.py LAYOUT). The committed one is of the layout that ships."""
+    spec = importlib.util.spec_from_file_location("build_catalog", ROOT / "configurator/build-catalog.py")
+    builder = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(builder)
+    alpha = runpy.run_path(str(ROOT / "tools/system/alpha-parts.py"))
+    built, choices = alpha["lay_out"](alpha["EVERY"], "parts"), builder.choices
+    builder.choices = lambda hand, by_id, shared: choices(hand, by_id, shared, built)
+    catalog["offer"] = builder.offer(builder.build_model())
+    catalog["menu"] = builder.menu(catalog["offer"])
+    return catalog
 
 
 def can_run_looks():
@@ -158,7 +173,12 @@ class Chooser(unittest.TestCase):
 
     def picked(self):
         self.key("p-custom").click()
-        return self.page.locator("#extras input:checked").evaluate_all("e => e.map(i => i.dataset.k.slice(2))")
+        return [i for i in self.page.locator("#extras input:checked").evaluate_all("e => e.map(i => i.dataset.k.slice(2))")
+                if i not in self.switches()]
+
+    def switches(self):
+        """The emulators that are on every card and can only be switched off (LAYOUT in alpha-parts.py)."""
+        return [c["id"] for c in self.offer["switches"]]
 
     def mine(self):
         return self.page.evaluate("localStorage.getItem('birdos-choices')")
@@ -444,7 +464,7 @@ class Chooser(unittest.TestCase):
         self.open("#p=full&to=me")
         self.key("p-custom").click()
         self.assertEqual(self.page.locator("#extras input").evaluate_all("e => e.map(i => i.dataset.k.slice(2))"),
-                         [c["id"] for c in self.offer["choices"] if c["id"] not in self.offer["hidden"]])
+                         [c["id"] for c in self.offer["choices"] if c["id"] not in self.offer["hidden"]] + self.switches())
 
     def test_a_part_goes_with_what_it_belongs_to_and_custom_comes_back(self):
         self.open("#p=ultra-minimal&to=me")
@@ -522,13 +542,14 @@ class Chooser(unittest.TestCase):
             parts.append(row)
             self.files["card/" + row["file"]] = data
             at += len(body)
-        ids = [c["part"] for c in self.offer["choices"]]
+        # Two rows can be one part (the players), and some parts have no row.
+        ids = list(dict.fromkeys([*(c["part"] for c in self.offer["choices"]), *self.offer["shared"]]))
         wide = (len(ids) + 7) // 8
         # Edited cluster: a bitmap bit per part, one directory entry per part, 1000 bytes for the choices, 128 for the tiles.
         add(b"base" * 1000)
         # The matrix needs distinguishable download sizes even after KB
         # rounding. Keep the small original fixture for the PSP/retry check.
-        bodies = {pack: (hashlib.shake_256(pack.encode()).digest(4096 * (n+1))
+        bodies = {pack: (hashlib.shake_256(pack.encode()).digest(min(4096, 40000 // len(ids)) * (n+1))
                          if varied else (pack.encode() * 3000)[:3000])
                   for n, pack in enumerate(ids)}
         for n, pack in enumerate(ids):
@@ -597,6 +618,49 @@ class Chooser(unittest.TestCase):
                     selected |= more
                 self.assertEqual(set(self.picked()), selected)
                 self.assert_card(ids, self.plan(), {choices[i]["part"] for i in selected})
+
+    def test_an_emulator_on_every_card_is_only_switched_off(self):
+        ids = self.card()
+        self.open("#p=standard&to=me")
+        self.assertTrue(self.switches())
+        size = self.page.locator("#build-fine").inner_text()
+        self.key("p-custom").click()
+        expect(self.key("x-core-gambatte")).to_be_hidden()  # in a closed list, not in the way
+        self.page.locator("#emulators summary").click()
+        for name in self.switches():
+            expect(self.key("x-" + name)).to_be_checked()
+        expect(self.page.locator("#emulators")).to_contain_text("Switching one off saves no room")
+        self.key("x-core-gambatte").uncheck()
+        expect(self.key("x-core-gambatte")).to_be_visible()  # the list stays open
+        expect(self.page.locator("#build-fine")).to_have_text(size)
+        expect(self.page.locator("#what-list")).to_contain_text("1 emulator switched off")
+        self.assertIn("&del=core-gambatte", self.mine())
+        parts = {c["part"] for c in self.offer["choices"] if c["id"] in self.picked()}
+        self.assert_card(ids, self.plan(), parts, ["core-gambatte"])
+        # An old link that leaves out the two systems of one emulator says the same.
+        self.visit()
+        self.open("#p=standard&del=sys-gb,sys-gbc&to=me")
+        self.key("p-custom").click()
+        expect(self.key("x-core-gambatte")).not_to_be_checked()
+
+    def test_every_emulator_a_part(self):
+        """The layout that isn't shipped: each emulator adds its own size, and brings RetroArch."""
+        self.catalog = every_emulator_a_part(self.catalog)
+        self.offer = self.catalog["offer"]
+        self.assertEqual(self.offer["switches"], [])
+        ids = self.card()
+        self.assertIn("retroarch", ids)
+        for wanted, parts in ((["core-gambatte", "psp", "music"], {"core-gambatte", "retroarch", "ppsspp", "mpv"}), (["books"], {"koreader"})):
+            self.open("#p=ultra-minimal&to=me")
+            self.key("p-custom").click()
+            self.page.evaluate("document.querySelector('#emulators').open = true")
+            for box in self.picked():
+                self.key("x-" + box).uncheck()
+            for box in wanted:
+                self.key("x-" + box).check()
+            self.assertCountEqual(self.picked(), wanted)
+            expect(self.key("x-retroarch")).to_have_count(0)
+            self.assert_card(ids, self.plan(), parts)
 
     def test_the_home_screen_reaches_the_card(self):
         ids = self.card()

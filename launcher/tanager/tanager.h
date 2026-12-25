@@ -909,7 +909,7 @@ static const char *tn_heading(char *title, u32 size) {
         return tn_name(catalog_media_category_name(active_media_category), title, size);
     if (view == VIEW_COLLECTION) return collection_label[0] ? tn_name(open_name, title, size) : 0;
     node = tn_node();
-    return node ? tn_case(menu_node[node].label, title, size, 0) : "birdOS";
+    return tn_case(menu_node[node].label, title, size, 0);
 }
 
 static void tn_head(void) {

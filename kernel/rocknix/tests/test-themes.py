@@ -346,6 +346,28 @@ class Themes(console.Handheld):
         self.assertEqual(self.started("v2"), ("plain", "1"))
         self.assertEqual(u.stored_builds(self.data), ["v2"])
 
+    def test_the_look_of_the_new_build_comes_along(self):
+        """The new build has another list of menu rows, so the old look can't start it."""
+        self.theme()
+        self.use()
+        put(self.data, "Bird/apps/plain-1.birdapp", b"old")
+        folder = self.along({"apps/plain-2.birdapp": b"new"})
+        self.copy("v2", 2, 1, along=folder)
+        run, listed = subprocess.run, []
+
+        def index(argv, **kwargs):
+            if argv[0] != h.STORE:
+                return run(argv, **kwargs)
+            listed.append(sorted(os.listdir(self.data/"Bird/apps")))
+            with patch.object(t, "contract", lambda menu: "1.newtree"):
+                self.theme(number=2)
+        with patch.object(subprocess, "run", index), patch.object(t, "CONTRACTS", ("1.newtree",)):
+            status, shown = self.press(True)
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual(listed, [["installed.tsv", "plain-1.birdapp", "plain-2.birdapp"]])
+        self.assertEqual(self.started("v2"), ("plain", "2"))
+        self.assertFalse(any("OFF FOR NOW" in x for x in shown), shown)
+
     def test_going_back_starts_our_menu(self):
         self.theme()
         self.use()
@@ -493,7 +515,7 @@ class Themes(console.Handheld):
         self.assertNotEqual(self.started(), before)
         self.assertEqual((self.root/"tried").read_text().count("\n"), tries+1)
         status, shown = self.choose(True, argv=(t.OWN_APP,))
-        self.assertEqual((status, shown[0].split(" / ")[0]), (h.RESTART, "GO BACK TO THE BIRDOS MENU?"))
+        self.assertEqual((status, shown[0].split(" / ")[0]), (h.RESTART, "GO BACK TO THE BUILT-IN MENU?"))
         self.assertIsNone(self.started())
         # Without the file its row is the signed package's again.
         (self.data/t.OWN_FILE).unlink()
@@ -562,7 +584,7 @@ class Themes(console.Handheld):
                 put(self.data, "Bird/state/theme-choice-plain", bad)
             self.use()
             self.assertNotIn("choice", self.in_the_start())
-            self.assertEqual(self.choose(False)[1][0].split(" / ")[0], "GO BACK TO THE BIRDOS MENU?")
+            self.assertEqual(self.choose(False)[1][0].split(" / ")[0], "GO BACK TO THE BUILT-IN MENU?")
         digits.write_bytes(b"2071\n")
         before = (self.flash/u.SELECTOR).read_bytes()
         self.assertEqual(self.choose(False, False)[0], 0)

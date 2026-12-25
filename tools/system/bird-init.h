@@ -200,6 +200,10 @@ static const struct service services[] = {
       .after = "userconfig bird-dev rocknix-automount seatd powerstate essway",
       .binds = ARGV("/dev/null /dev/console"),
       .argv = ARGV("/usr/bin/bird-ready", "start") },
+    /* RetroArch's program, in a build split into parts, for the read-ahead
+     * below. A game mounts it itself if this has not. */
+    { .name = "bird-retroarch", .kind = ONESHOT, .after = "rocknix-autostart", .ignore_failure = true,
+      .wait_ms = 2000, .argv = ARGV("/usr/bin/bird-ready", "retroarch") },
     /* A game chosen before the shell (essway) is there (bird-first.h). Off until
      * it is measured on a unit: only a card with this file starts it. It stands
      * below bird-ready, which then never waits for the look at that file. */
@@ -212,11 +216,15 @@ static const struct service services[] = {
      * memory first (docs/SD_CARD.md). The other devices can wait a second.
      * It reads block by block, so other card reads hardly wait for it. It takes
      * a second. If a read hangs, the drivers below are loaded without it. */
-    { .name = "bird-readahead", .kind = ONESHOT, .after = "rocknix-autostart", .nice = 19, .idle_io = true,
+    { .name = "bird-readahead", .kind = ONESHOT, .after = "rocknix-autostart bird-retroarch", .nice = 19, .idle_io = true,
       .ignore_failure = true, .wait_ms = 4000, .argv = ARGV("/usr/bin/bird-ready", "unpack") },
     /* Then what most people start again: the game played last, and its core.
      * The second card waits for it, but not for a read that hangs. */
-    { .name = "bird-last-game", .kind = ONESHOT, .after = "bird-readahead", .nice = 19, .idle_io = true,
+    /* The emulators of the systems with games, where the build keeps them in
+     * parts. At normal priority: a launch may wait for the same mount. */
+    { .name = "bird-parts", .kind = ONESHOT, .after = "bird-readahead", .ignore_failure = true,
+      .wait_ms = 4000, .argv = ARGV("/usr/bin/bird-scope", "parts") },
+    { .name = "bird-last-game", .kind = ONESHOT, .after = "bird-parts", .nice = 19, .idle_io = true,
       .ignore_failure = true, .wait_ms = 10000, .argv = ARGV("/usr/bin/bird-ready", "last") },
     /* The menu's sounds and music, when the person chose them (docs/MENU.md).
      * After applications are ready and their files are in memory. The menu

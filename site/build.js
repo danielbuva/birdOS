@@ -34,9 +34,11 @@ var birdBuild = (function () {
     const systems = raw.options.filter(o => o.folder && !offer.hidden.includes(o.id) && ["supported", "untested"].includes(o.status));
     catalog.options.forEach(o => { byId[o.id] = o; });
     Object.keys(UNDER).forEach(id => { const o = byId[id]; if (o && byId[UNDER[id]] && !o.requires.includes(UNDER[id])) o.requires = o.requires.concat(UNDER[id]); });
-    const base = (catalog.included || []).filter(o => o.folder);
+    // The small emulators are on every card (offer.switches). One can only be switched off there, which saves no room.
+    const extras = catalog.options.filter(o => !o.off_only);
+    const base = systems.filter(o => !extras.some(c => c.covers.includes(o.id)));
     const listeners = [];
-    const B = { catalog, offer, byId, systems, base, image: null, S: null, guest: false, gone: 0, UNDER, stored, keep,
+    const B = { catalog, offer, byId, systems, extras, image: null, S: null, guest: false, gone: 0, UNDER, stored, keep,
       real: () => !!offer.download, tried: id => offer.tried.includes(id), on: f => listeners.push(f) };
 
     // ---------- Looks and apps ----------
@@ -106,7 +108,7 @@ var birdBuild = (function () {
           if (offer.hidden.includes(i)) { if (k === "add") gone.push(i); return null; }
           if (split.has(i)) return null;
           const part = catalog.alias && catalog.alias[i];
-          if (part && part !== i && k === "del" && !offer.choices.find(c => c.id === part).covers.every(c => ids.includes(c))) return null;
+          if (part && part !== i && k === "del" && !byId[part].covers.every(c => ids.includes(c))) return null;
           if (part || Object.hasOwn(byId, i)) return part || i;
           gone.push(i);
           return null;
@@ -211,9 +213,11 @@ var birdBuild = (function () {
     // As the updater counts (handheld.py): the update file with every extra in it, and two copies of what this card has.
     B.updateRoom = () => bytes(new Set(catalog.options.map(o => o.id))) + 2 * bytes(B.S.sel);
     B.mySystems = function (sel) {
-      const covers = new Set(offer.choices.filter(c => (sel || B.S.sel).has(c.id)).flatMap(c => c.covers));
-      return systems.filter(o => base.some(b => b.id === o.id) || covers.has(o.id));
+      const covers = new Set(extras.filter(c => (sel || B.S.sel).has(c.id)).flatMap(c => c.covers));
+      return systems.filter(o => base.includes(o) || covers.has(o.id));
     };
+    B.myExtras = () => extras.filter(o => B.S.sel.has(o.id)).map(o => o.id);
+    B.switchedOff = () => catalog.options.filter(o => o.off_only && !B.S.sel.has(o.id)).map(o => o.id);
     B.presetSystems = id => B.mySystems(new Set(preset(id).options));
     B.menuState = function () {
       const S = B.S;

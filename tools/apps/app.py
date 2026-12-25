@@ -104,7 +104,7 @@ def parse(text, packed=False):
         need(len(address(app, word)) <= 40, "id and word together are too long")
     need(len({address(app, r[2:]) for r in app["row"]}) == len(app["row"]), "two rows open the same thing")
     for kind, *rest in app["needs"]:
-        need((kind in ("sound", "wifi") and not rest) or (kind == "part" and rest and re.fullmatch(WORD, rest[0])),
+        need((kind in ("sound", "wifi", "player") and not rest) or (kind == "part" and rest and re.fullmatch(WORD, rest[0])),
              f"unknown need {kind!r}")
     for folder, in app["folder"]:
         need(inside(folder).split("/")[0] in ("CREATE", "LISTEN", "READ", "WATCH", "ROMS") and "/" in folder

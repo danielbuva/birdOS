@@ -197,7 +197,7 @@ static void wv_home(void) {
     char words[64];
     if (count > 10U) count = 10U;
     wv_handheld();
-    (void)ink_text(&ink_big, 18, 30, "birdOS", INK_TEXT, 200);
+    (void)ink_text(&ink_big, 18, 30, ink_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24), INK_TEXT, 200);
     (void)ink_text(&ink_small, 130, 32, "GENERAL ARRANGEMENT", INK_SOFT, 260);
     (void)ink_status(INK_SW - 18, 30, INK_TEXT);
     for (u32 i = 0U; i < count; i++) {

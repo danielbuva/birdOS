@@ -75,6 +75,8 @@ int main(int argc, char **argv)
     (void)argc;
     if (!strcmp(argv[1], "ports"))
         return !ports_ready();
+    if (!strcmp(argv[1], "emulator"))
+        return !emulator_wanted(argv[2]);
     int result = part_ready(argv[1]);
     printf("%d\n", result);
     return 0;
@@ -98,8 +100,8 @@ with tempfile.TemporaryDirectory() as temporary:
     screen = tmp/"screen"
     screen.write_text(f'#!/bin/sh\necho "$@" >>{tmp}/screens\n')
     screen.chmod(0o755)
-    defines = dict(DATA=data, BIRD_RUN=tmp/"run", PART_SYSTEM=system, PART_CMDLINE=tmp/"cmdline",
-                   PART_SCREEN=screen)
+    defines = dict(DATA=data, PART_DATA=data, BIRD_RUN=tmp/"run", PART_SYSTEM=system, PART_CMDLINE=tmp/"cmdline",
+                   PART_SCREEN=screen, PART_ASK=tmp/"ask")
     subprocess.run([os.environ.get("CC", "clang"), "-Wall", "-Wextra", "-Werror", "-O1",
                     "-Wno-unused-function", f"-I{ROOT/'tools/system'}",
                     *(f'-D{k}="{v}"' for k, v in defines.items()),
@@ -174,12 +176,43 @@ with tempfile.TemporaryDirectory() as temporary:
     check(run("ports").returncode == 1, "damaged 32-bit libraries")
     check((tmp/"screens").read_text().splitlines()[-1] == "--part-damaged 32-BIT PORTS", "damaged screen")
 
+    ask, choices = tmp/"ask", data/"Bird/choices.txt"
+    ask.write_text(f'#!/bin/sh\necho "$2" >>{tmp}/asked\nexit ${{ANSWER:-0}}\n')
+    ask.chmod(0o755)
+
+    def emulator(core, answer=0):
+        (tmp/"asked").unlink(missing_ok=True)
+        code = subprocess.run([tmp/"harness", "emulator", core],
+                              env={**os.environ, "ANSWER": str(answer)}).returncode
+        return code == 0, (tmp/"asked").exists()
+
+    check(emulator("gambatte") == (True, False), "a card without choices runs everything")
+    card = "bird-choices 1\n-core-genesis-plus-gx\n-arcade\nds\n-core-81 \n-openbor\n   \n"
+    choices.write_text(card)
+    check(emulator("gambatte") == (True, False), "an emulator that was not switched off asked")
+    check(emulator("genesis_plus") == (True, False), "half a name switched an emulator off")
+    check(emulator("genesis_plus_gx", 1) == (False, True) and choices.read_text() == card,
+          "going back must not start the game or change the card")
+    check(emulator("genesis_plus_gx", 3) == (True, True) and choices.read_text() == card,
+          "a screen that can't be shown must not stop the game")
+    check(emulator("genesis_plus_gx") == (True, True), "switching on")
+    check(choices.read_text() == card.replace("-core-genesis-plus-gx", " "*len("-core-genesis-plus-gx")),
+          "switching on must blank that line only")
+    check(emulator("genesis_plus_gx") == (True, False), "it stays switched on")
+    check(emulator("81", 1) == (False, True), "a line with a space after the name")
+    check(emulator("OpenBOR", 1) == (False, True), "OpenBOR has no core- in its name")
+    choices.write_text("bird-choices 2\n-core-gambatte\n")
+    check(emulator("gambatte") == (True, False), "an unknown file switches nothing off")
+
 # Every packed part of the recipe can be mounted by name, from a root it holds.
 import runpy
-layout = runpy.run_path(ROOT/"tools/system/alpha-parts.py")["PARTS"]
+layout = runpy.run_path(ROOT/"tools/system/alpha-parts.py")["EVERY"]
 source = (ROOT/"tools/system/bird-part.h").read_text()
 for name, (packed, _, _, roots) in layout.items():
-    if packed:
+    if name.startswith("core-"):  # no row: core_part() and part_ready() name the library
+        core = name[5:].replace("-", "_")
+        check(roots == (f"usr/lib/libretro/{core}_libretro.so",), f"{name} holds another file")
+    elif packed:
         row = next((line for line in source.splitlines() if f'{{ "{name}", ' in line), None)
         check(row and any(f'"/{root}"' in row for root in roots), f"bird-part.h lacks a root of {name}")
 

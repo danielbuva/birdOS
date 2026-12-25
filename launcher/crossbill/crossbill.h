@@ -254,7 +254,7 @@ static void cw_home(void) {
     u32 lit = selection < cw_grid.count ? selection : 0U;
     int status = ink_status(INK_SW - 16, 27, INK_TEXT);
     (void)status;
-    (void)ink_text(&ink_big, 16, 28, "birdOS", INK_TEXT, 200);
+    (void)ink_text(&ink_big, 16, 28, ink_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24), INK_TEXT, 200);
     if (view != VIEW_MENU || !menu_row_count) return;
     /* Every word, the chosen one last so that its colour has the crossings. */
     for (u32 pass = 0U; pass < 2U; pass++)

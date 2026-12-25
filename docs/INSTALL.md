@@ -126,12 +126,17 @@ That is all.
   has ejected the card.
 - **It doesn't start after an update:** turn it off, then hold **L2 and R2** while
   you turn it on. It asks to go back to the previous version. Press **A**.
-- **A plain blue screen after holding L2 and R2:** there is no previous version to
-  go back to. The console now works as a card reader: connect it to a computer
+- **It doesn't start, and there is no previous version to go back to:** hold **L2 and
+  R2** while you turn it on. The screen says which update file to get. Connect the
+  console to a computer with a USB cable, copy that file to the top of BIRD-DATA and
+  eject. Then press **A** on the console. It repairs only what is damaged. Your games and saves stay.
+- **A plain blue screen after holding L2 and R2:** the repair itself is damaged. The console
+  now works as a card reader: connect it to a computer
   with a USB cable and copy your games and saves off BIRD-DATA. Then eject, and
   [install](#install) again.
 - **"birdOS could not open its files", or a black screen:** check the card is in
-  slot TF1 and try once more. If it comes back, copy your games and saves to
+  slot TF1 and try once more. If it comes back, hold L2 and R2 as above. If nothing shows then
+  either, copy your games and saves to
   your computer first. Then install again, which erases the card.
 - **A new game doesn't start and the card is full:** delete something from it.
 - **Anything else:** look at the [known problems](ALPHA.md#known-problems), then

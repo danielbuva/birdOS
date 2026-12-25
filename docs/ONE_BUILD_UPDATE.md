@@ -194,8 +194,10 @@ file in a half-written build is now written again.
 **Optional parts** ([choices](CHOICES.md#updates-and-the-signature-approved)). A
 build signed with `--packs alpha-layout.json` lists every pack and what each
 needs. An update drops only the parts a card left out
-([the rule](CHOICES.md#what-an-update-keeps)). After choosing more, copy the
-same update file again and **Manage > Software > Updates** adds them. Builds without packs
+([the rule](CHOICES.md#what-an-update-keeps)) and offers the ones that are
+[new](CHOICES.md#new-parts-in-an-update). After choosing more, copy the
+same update file again and **Manage > Software > Updates** adds them, without unpacking the rest.
+[Deleting or adding one part](CHOICES.md#delete-or-add-one-part-on-the-handheld) uses the same code. Builds without packs
 work as before.
 
 Long checks show the amount read, so the screen never stands still. **Keep**
@@ -219,6 +221,51 @@ and a death at every write.
 [check-update-guest.py](../tools/cloud/check-update-guest.py) runs it on an
 emulated card with real buttons and power cuts, with Linux 7.0.11 (Ubuntu's 6.8 before
 2026-12-23) and Ubuntu's Python rather than ours.
+
+### Looks and languages that come along
+
+*For the build after 20. Host tests and emulator, in no build.*
+
+A menu look fits one [menu tree](FRONTENDS.md#choosing-one-and-keeping-it), and a language file one set of English texts.
+So the update file carries every look and every language made for its build, in `along/`, and a card takes only what it has:
+
+| On the card | Taken from the update |
+| --- | --- |
+| A look with a smaller number | The new one. `bird-store index` then names it in the list of apps and deletes the older one |
+| A look that isn't there, or has this number or a higher one | Nothing |
+| A language file | The new one, if it differs |
+| Any other app, a language or look of somebody else | Nothing |
+
+- **What counts is signed.** `update/along.tsv` in the signed build lists each file with its size and SHA-256. The looks also
+  have the apps key's signature inside, as from the store. Their number is the build's number, so it always goes up.
+- **They come last,** once the new build is the one that starts, and just before the chosen look is made part of its start. Nothing
+  about them can fail the update: a look that did not come gives the birdOS menu, a language some English.
+- **If one did not come,** a full card for example, the screen says so and why, the others still come, and the update file stays.
+  Updates then asks "FINISH THIS UPDATE?" until everything is there. Only then does it say "THE UPDATE IS FINISHED".
+- **After a cut** in between, Updates asks "FINISH THIS UPDATE?" as long as the file is on the card. A look whose file is there
+  but not yet in the list of apps counts as missing. Over Wi-Fi the same question comes from a new look at the page. The menu
+  is ours then, and the look has to be chosen again.
+- **Going back** to the older build starts our menu, as always. The older look is gone by then. The card has the look again
+  with the next update.
+- **A look that doesn't come along** (Art Book Next, whose art can't be passed on) goes on working while the menu tree is the
+  same. Otherwise the update says that the theme is off for now and that the birdOS page has its new version.
+- **Size:** about 0.9 MB a look. All 64 that may be passed on are 55 MB (built 2026-12-25). A card without looks copies none of it.
+- **Over Wi-Fi** a build up to 20 calls such a file's length wrong and refuses it, so no public release may be older than this.
+
+`release.sh` makes them in its `sign` step, looks only when KEYS holds `apps.pem`. By hand: `card-themes.py --number BUILD`,
+`generate-launcher-menu.py --languages`, `finalize_layout(along=...)` and the folder as the last word of `handheld.py pack`,
+which refuses files other than the signed ones. The power-cut check is case `along-install`.
+
+### Names a card has written down
+
+A card keeps names of ours in its own files: roots in `Bird/state/home-tiles`, values of a setting, parts and
+hidden rows in `Bird/choices.txt`, cores in `Bird/state/play-choices`. A build that no longer knows such a name ignores it, and
+for tiles the whole line, so the person's choice would be silently gone. Therefore:
+
+- **The name stays, the label changes.** What people read is a column of its own in `launcher/menu.tsv`.
+- [launcher/kept-names.tsv](../launcher/kept-names.tsv) lists every name. `test-kept-names.py` fails when one is gone,
+  until its line says what carries an old card over, or why nothing is lost.
+- Carrying over is built with the first name that needs it. None does so far, so no start pays for a map.
 
 ### Over Wi-Fi
 
@@ -366,16 +413,21 @@ selector, after checking the old build's files. Three ways in, in this order:
 
 1. The running new build, from the update screen or over SSH.
 2. L2+R2 at power-on, if the new early archive runs. It goes back only to a build with a
-   lower number, and only while the current build's files are intact. When two builds are
+   lower number that is whole, and only while the current build's description and its rescue
+   tool are. Its other files may be damaged: seen in a guest with build 20's code. When two builds are
    present, the [rescue tool](#rescue-tool) offers to go back before the card
    is exported.
 3. A Linux card reader, using today's `revert`.
 
 ### Repairing the installed build
 
-Available at any time with the exact bundle for the installed build. Copy it
-to `Bird/incoming/` over the L2+R2 USB connection and eject. The device
+Available at any time with the update file of the installed build: the `.birdupdate` at the
+top of BIRD-DATA. Hold L2+R2 at power-on. With that file on the card it asks at once,
+otherwise the screen says which file to copy over the USB cable, and it goes on when the
+computer ejects the card. The device
 verifies it and rewrites only missing or damaged files, then the selector.
+Builds up to 20 have no such way: L2+R2 repaired only from a bundle that our own tools copy to
+`Bird/incoming/`, and otherwise showed an empty blue screen.
 Saves, settings, STORAGE and unknown files are not touched. If the computer
 cannot be used, the running system can do the same when it still starts.
 
@@ -391,15 +443,15 @@ cannot be used, the running system can do the same when it still starts.
 | New SYSTEM does not mount or storage never becomes ready | Boot stops with a recorded reason, then the [early watchdog](../kernel/rocknix/stock-root/bird-early.sh) shows a message, keeps a record and powers off within about 50 s (on `main`, not in build 13) | L2+R2, switch back or repair |
 | Menu works, a game or service does not | A regression | Switch back before acceptance, a newer build after it |
 | Boot file in `bird/` damaged later | Boot stops and writes `bird-loader-failure.txt` | L2+R2, repair |
-| SYSTEM damaged later | Read errors or failed launches. Boot does not detect it | "Check this build" on request, then repair |
-| Kernel, archive, DTB or selector damaged later | No menu and no rescue screen | Reader, repair |
+| SYSTEM damaged later | Read errors or failed launches. Boot does not detect it | L2+R2 checks every file and repairs what is damaged |
+| Kernel, archive, DTB or selector damaged later | No menu and no rescue screen | Reader, repair. [A design](#an-automatic-way-back) |
 | BIRD filesystem or loader damaged, dead card | No start | Reader and the card's own backup, or a new card |
 | STORAGE or DATA filesystem damaged | Settings or games missing | Data recovery. An OS repair never reseeds STORAGE |
 | Accepting is interrupted | New build runs, part of the old remains | Repeat accept |
 
 **The remaining hole** is a kernel or early archive that does not start. No
 code from the new build can fix that, and the loader cannot choose the
-old one. Until that changes, start every kernel, DTB, archive or loader-limit
+old one ([a design for it](#an-automatic-way-back)). Until that changes, start every kernel, DTB, archive or loader-limit
 change from cold on C before publishing it, with a reader at hand.
 
 ### Rescue tool
@@ -412,12 +464,21 @@ installed build and switches back. It never installs a newer build, accepts
 one or deletes a build. Those stay in `offline.py`.
 
 - **Hold L2+R2 with an update on trial.** It shows the previous build: A goes
-  back and restarts, B connects to a computer. No answer for 60 s means B.
+  back and restarts, B goes on to the next line. No answer for 60 s means B.
   The old build is checked completely before the selector changes.
 - **With an [added theme](FRONTENDS.md#choosing-one-and-keeping-it) chosen it asks first "START WITH THE BIRDOS MENU?"** (host-tested, not in build 17).
   A writes the build's own signed start file and restarts. The build's description, that file and the build's own start
   archive are checked for this. A start with a theme never reads that archive, so nothing else would notice damage to it
-  before our menu needed it. Then nothing changes, and the card is offered to a computer for a repair.
+  before our menu needed it. Then nothing changes, and it goes on to the next line.
+- **Hold L2+R2 with the update file of the running build on BIRD-DATA** (after build 20, host and guest). It asks "REPAIR
+  FROM THE UPDATE FILE?". A checks every file of the build and writes only what is missing or damaged, straight
+  from that file, so there is no second copy and the card needs room only for what it writes. It ends with "THE SYSTEM IS
+  REPAIRED" or "NO SYSTEM FILE IS DAMAGED", and restarts. The update file stays. Another build's file, a damaged one or
+  one that stopped half-way changes nothing.
+- **Without such a file, or after B, the screen names the version to get, where, and to copy it to BIRD-DATA over
+  the USB cable.** Above that stands why a file on the card can't be used. After the computer ejects, it looks again and asks the same
+  question. Without a computer for 15 minutes the handheld turns off. In these steps the screen never turns plain
+  blue or red. It does when BIRD's copy of the tool itself is damaged, and for a developer's own card mode.
 - **Eject after copying the exact bundle to `Bird/incoming/<id>/`.** It checks
   the signature, that the bundle is the running and selected build with the
   same options, the space, and every replacement byte. Only then does it write
@@ -441,7 +502,8 @@ its repair byte for byte with `build-repair`, stops it at every change, and
 covers wrong keys, signed but malformed descriptions, other variants, layouts
 and selections, low space and ambiguous names.
 [check-rescue-guest.py](../tools/cloud/check-rescue-guest.py) runs the shipped
-AArch64 program on an emulated SD card with FAT32 and exFAT: repair, both
+AArch64 program on an emulated SD card with FAT32 and exFAT: repair from a bundle and from an
+update file that is there, comes over the cable or is damaged, both
 buttons, and power cuts inside each write and after each point of no return.
 The kernel there is Linux 7.0.11 without our other drivers, and USB export is not emulated.
 
@@ -503,7 +565,8 @@ rescue tool the new pair. Until it is accepted, the trust file given to
 
 **Needs C** (or a disposable card, layout A, with a test-key build):
 
-1. L2+R2 with one build: straight to the blue screen, no question.
+1. L2+R2 with one build and no update file: the screen says which file to get. Copy it over the cable, eject, A: "NO SYSTEM
+   FILE IS DAMAGED". Is every line inside the screen and readable? Then again with one damaged file.
 2. L2+R2 with an update on trial: the question is readable and upright, A
    and B match the printed buttons, and the old build starts.
 3. Damage one file in `bird/` and SYSTEM, copy the bundle over USB from the
@@ -585,6 +648,26 @@ start file and the theme's, the new build starts with our menu, and the theme ha
 choosing one, 82 cut points; an update with it chosen, 44,415; the digits written over the archive that the start names, 440. Every
 cut leaves an old or a new start that is whole, and doing the step again ends right. The eight steps above and the repair
 were run once more with this code, all whole. On a card that stores writes in another order: 87, 7,617 and 231 cards, all whole.
+
+**More than 32 parts.** The rescue tool reads up to 128 of them from the build after 20 on, build 20's own 32. That one never needs
+a later build's description: it repairs only the build that runs, with that build's own file. After going back to 20 it
+looks whether an older build lies beside it, can't read the newer description, and offers nothing, which is
+what it should do. The updater has no such limit.
+
+**Optional parts**, for the build after 20, in no build yet (guest, small builds, 2026-12-24). None of these cards was started:
+
+| Run | Cut points |
+| --- | ---: |
+| Delete a part | 11 |
+| Delete the last emulator, RetroArch goes too | 14 |
+| Add a part and what it needs | 1,196 |
+| Install an update with a new part, which is taken | 49,282 |
+| Install, the same over Wi-Fi, L2+R2 repair, again with this code | 44,507, 65,853, 20,626 |
+
+Every cut leaves both volumes sound and each part whole or absent, and doing the step again ends right. The check found
+one fault: a cut while `Bird/choices.txt` is written can leave its scratch file on blocks marked free, and then every later
+update stopped with "two files share a place". The scratch file now counts as the updater's own and is
+[moved away](#two-files-on-one-block). Builds up to 20 have that window of one write, when an update writes the list.
 
 **A card that stores writes in another order.** Between two flushes a card with a cache of its own may store them as it likes, and a cut
 then loses any of them. `--shuffle` gives the guest such a card and looks at the cards with one or two of the writes since the last flush missing, or one stored
@@ -792,6 +875,27 @@ H700 system, Unslot, is reported to go back by itself when a new version never
 starts (its code was not read). The one-use trial is birdOS's way to the same
 result. A
 loader change is never part of a build bundle and needs its own recovery plan.
+
+### An automatic way back
+
+**Design only, nothing built (2026-12-25).** Today's rule is no automatic way back. dani decides with a later loader file.
+
+It would close the remaining hole: a kernel or start archive that never comes up. A good start pays nothing, because the
+loader does it only once it knows that a start failed. It belongs in U-Boot. bird-boot already hands every bad start there.
+By the boot thread's estimate it is about 30 lines.
+
+When the normal selector can't be loaded, or the count of unfinished starts reaches 3, U-Boot reads one more file,
+such as `extlinux/previous.conf`, and starts that build once, without changing the card. Switching off early counts as an unfinished start too.
+
+It needs all of this:
+
+- `bird.unfinished=1` in the build's selector, so that a hang inside Linux counts until the build says it is up
+  ([when U-Boot starts instead](../kernel/bird-boot/README.md#when-u-boot-starts-instead)). No build has the word yet. It gets a trial of its own first.
+- The updater writes `previous.conf` only after it has checked the previous build whole, and takes it away before it
+  deletes the first file of that build. The power-cut check gets both as cases.
+- The old build says on the screen that it came back and why. Going back for good stays the person's choice.
+- The old build opens `/storage` as the new one left it. Settings have to stay readable one build back, with a test.
+- Without a previous build nothing is tried. bird-boot can already blink the power light.
 
 ### BIRD size
 
