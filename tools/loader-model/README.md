@@ -121,7 +121,7 @@ The model is written by hand, so a proof here says nothing about a loader file u
    | 19f01c78c | 11.9 million runs, 29,696 end elsewhere for one reason: at the count 3 a `START` that is no good doesn't lead to the [spare build](#a-spare-build). With `unfinished < SPARED` in `step_spare()` none do |
    | db629e847 | That line is in. 0 of 11.9 million runs differ |
    | 487da0ee5 | A program error in the locked part's own read is counted, and leads to U-Boot after two starts. **A read of the spare that never ends still came back for ever,** as the read before it took the mark away. Mended in 76b4c0971 |
-   | 76b4c0971 | 0 differ. In the model a read that never ends (a `START`, the spare, U-Boot) comes to a build, U-Boot or the light after at most 12 starts, with one failure and two power cuts on top |
+   | 76b4c0971, on main | 0 differ. In the model a read that never ends (a `START`, the spare, U-Boot) comes to a build, U-Boot or the light after at most 12 starts, with one failure and two power cuts on top |
 3. **Each kind of start on the emulated board,** with the built file: the words and the fault put in, and who starts and which words are left compared with the model.
    [check-bird-boot.py](../cloud/check-bird-boot.py) has a part of these cases for today's bird-boot.
 4. **Updates as in [replay.py](../update-model/replay.py):** the real updater ended before each write, the folders compared.
@@ -166,7 +166,7 @@ without any loader stays. U-Boot can be missing behind a first stage that starts
 **Not covered:** a header sector that tears (`--torn` shows it), and the backup. A second try saves the card as the first one left it, so its newest backup may have
 a broken U-Boot behind a good first stage. The first backup is the way back, and the writer names it.
 
-The second copy needs no new code: the ROM looks there by itself, today's first stage then reads its images 496 sectors further on
+The second copy needs no new code: the ROM looks there by itself, a first stage without fixed places then reads its images 496 sectors further on
 (U-Boot's own code, and [the linked replay](../../kernel/uboot-fast/check/spl_session.py) runs it), and it costs no time at a start. It needs
 U-Boot behind bird-boot at sector 1024 (since 2026-12-25, for the next file), and at another place (2048) in every second file, so that
 the old file's U-Boot is never overwritten. The first such write on A only loses U-Boot for its length. Over `fe50103b`, whose
