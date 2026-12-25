@@ -9,7 +9,7 @@
 # OUT gets: speed every 2 s and pictures a second (RetroArch, from run.so), breaks = holes in the recorded sound with the second and ms, dry = the sound card's own count (its gaps also count silence, card_xrun_ms is real), crash lines, the leave and the way back in.
 # shots/GAME-ARM-SECOND: a quarter-size picture of the panel. For the PSP also shots/…-speed, the corner with PPSSPP's own speed (iShowStatusFlags = 6). manysum.py reads all of it.
 import array, hashlib
-import ctypes, fcntl, glob, gzip, json, mmap, os, re, shutil, signal, struct, subprocess as sp, sys, time
+import ctypes, fcntl, glob, gzip, json, mmap, os, re, shutil, signal, struct, subprocess as sp, sys, time, zlib
 sys.path.insert(0, '/run/bird-lab'); import axis
 L = '/run/bird-lab/'; P = '/run/bird/'; REC = P+'content-session.pid'; ROMS = '/storage/roms/'; STATES = '/storage/bird-data/States/'; PSPS = ROMS+'savestates/'
 out, games, arms = sys.argv[1], sys.argv[2], sys.argv[3:]; now = time.monotonic; held = {}; mounts = []; signal.signal(signal.SIGTERM, lambda *a: sys.exit(1))
@@ -135,6 +135,7 @@ KEYS = {int(k.split(':')[0]): k.split(':')[1] for k in os.environ.get('KEYS', ''
 WALK = int(os.environ.get('WALK', 0))   # second from which to walk about instead of forward
 PAUSE = int(os.environ.get('PAUSE', 0))   # second at which to press Start and leave the buttons alone
 LONG = int(os.environ.get('LONG', 0))   # seconds of a run instead of the usual 85
+RECORD = {int(k.split(':')[0]): k.split(':')[1] for k in os.environ.get('RECORD', '').split(',') if k}   # second:name, eight seconds of ./whole from there into rec/, with the emulator's maps
 
 
 def crashed(o):   # at once: what the kernel wrote (needs debug.exception-trace), which core it was, and for ten seconds what stays marked as open
@@ -160,13 +161,14 @@ def play(o, name, psp):
             if not emulator(): o['crash'] = tick*2; crashed(o); break
             c = clock(); t = now()
             if tick*2 == 22 and r(L+'env') and emulator(): o['env'] = [x for x in r(emulator()[0]+'/environ').split('\0') if x.split('=')[0] in r(L+'env')]
-            if not psp and tick*2 in (22, (end-7)//2*2): o.setdefault('threads', []).append([now(), threads()])
+            if not psp and (tick*2 in (22, (end-7)//2*2) or o['game'][:5] == 'DREAM' and tick*2 % 10 == 2 and tick*2 > 22): o['pid'] = (emulator() or [''])[0]; o.setdefault('threads', []).append([now(), threads()])
             if not psp and emulator(): v = r(emulator()[0]+'/stat').rsplit(')', 1)[-1].split(); o.setdefault('busy', []).append([round(t-t0, 2), int(v[11]), int(v[12])])   # processor time so far in 10 ms, own and the kernel's
             if GPU and tick*2 in (8, end-6): o.setdefault('work', []).append(work())
             if c and last and c[4]: speed.append(round((c[0]-last[0])/c[4]/(t-at)*100, 1)); o['pictures'] = o.get('pictures', [])+[round((c[2]-last[2])/(t-at), 1)]
             last, at, s = c, t, tick*2
             if s in (SCENE if scene else PSP if psp else SHOTS) or LONG and s > 90 and s % 10 == 0: shots.append((s, panel()))
             if psp: corners.append(corner(panel()))
+            if s in RECORD and emulator(): os.makedirs(L+'rec', exist_ok=True); n = L+'rec/'+RECORD[s]; open(n+'.maps', 'w').write(r(emulator()[0]+'/maps')); sp.Popen(['sh', '-c', f'{L}whole 8 2> {n}.err | gzip -1 > {n}.txt.gz'])
             if s == 24 and not LOG and speed and sorted(speed)[len(speed)//2] < 60: o['stopped'] = 'below 60%'; break
             for k in range(2 if psp else 1) if 25 < s < menu else ():
                 if k: time.sleep(.9)
@@ -212,6 +214,19 @@ def kept(rel):   # the position and the in-game saves of a RetroArch game
     q = '/storage/bird-data/Saves/*/'+glob.escape(rel); return [f for d in glob.glob(q) for f in glob.glob(glob.escape(d)+'/**', recursive=True) if os.path.isfile(f)]
 
 
+def card():   # Dreamcast: what lies on the first memory card, file: [blocks, checksum of its blocks]
+    f = ROMS+'bios/dc/vmu_save_A1.bin'; b = open(f, 'rb').read() if os.path.exists(f) else b''; q = {}
+    if len(b) != 131072: return None
+    fat = struct.unpack_from('<256H', b, 254*512)
+    for i in range(253*512+480, 241*512-1, -32):
+        for e in (b[i:i+32],):
+            if e[0] not in (0x33, 0xcc): continue
+            k, d = struct.unpack_from('<H', e, 2)[0], b''
+            while k < 256 and len(d) < 131072: d += b[k*512:k*512+512]; k = fat[k]
+            q[e[4:16].decode('latin1').strip('\0 ')] = [struct.unpack_from('<H', e, 24)[0], '%08x' % zlib.crc32(d)]
+    return q
+
+
 def inside(o, name, rel):
     pid = emulator()[0][6:]
     with open(f'{L}shots/{name}.sched', 'w') as f: sp.run([L+'sched', pid, '5'], stdout=f, timeout=30)
@@ -255,13 +270,15 @@ def once(rel, arm, cross=False, seed=False):   # seed: the installed core plays 
     open(L+'scene', 'w').write(o.get('scene', ''))   # the arms' wrapper reads it
     if cross: name += '-cross'; o['arm'] = arm+'-cross'
     if seed: name = short(rel)+'-seed'; o['arm'] = 'seed'
-    for f in positions(rel)+(kept(rel) if cross else [])+(glob.glob(PSPS+'*') if psp else []): os.path.isfile(f) and os.unlink(f)
+    for f in positions(rel)+(kept(rel) if cross or os.environ.get('SEED') == 'none' else [])+(glob.glob(PSPS+'*') if psp else []): os.path.isfile(f) and os.unlink(f)
     if psp: fresh()
     if cross and os.path.isdir(L+cross+'-pos'): shutil.copytree(L+cross+'-pos', '/storage/bird-data', dirs_exist_ok=True)
-    o['saves before'] = saves(rel)
+    o['saves before'] = saves(rel); o['card before'] = card() if rel[:5] == 'DREAM' else None
     mark = r('/proc/uptime').split()[0]; keep = [], []; shot = None
     try:
-        for l in (r(f'{L}arms/{arm}/binds@{short(rel)}') or r(f'{L}arms/{arm}/binds')).splitlines():   # a game can have its own
+        lay = (r(f'{L}arms/{arm}/binds@{short(rel)}') or r(f'{L}arms/{arm}/binds')).splitlines()   # a game can have its own
+        if arm != 'old' and lay and not any(l.split()[0] == rel.split('/')[0] for l in lay): sys.exit(f'arm {arm} lays nothing over for {rel}: it would be the installed build')
+        for l in lay:
             s, a, b = (x.replace('%20', ' ') for x in l.split())
             if rel.startswith(s+'/'): sp.run(['mount', '--bind', a if a[0] == '/' else L+a, b], check=True); mounts.append(b)
         open(L+'env', 'w').write(r(f'{L}arms/{arm}/env')+'\n' if r(f'{L}arms/{arm}/env') else '')   # read by the wrapper around RetroArch
@@ -290,7 +307,7 @@ def once(rel, arm, cross=False, seed=False):   # seed: the installed core plays 
             while mounts: sp.run(['umount', '-l', mounts[-1]], check=True); mounts.pop()
         open(L+'mode', 'w').write(''); open(L+'scene', 'w').close(); open(L+'env', 'w').close()
     if os.path.exists(L+'many.pcm') and not cross: o['breaks'] = breaks(L+'many.pcm')
-    o['saves'] = saves(rel)
+    o['saves'] = saves(rel); o['card'] = card() if rel[:5] == 'DREAM' else None
     if arm == 'old' and not cross and 'crash' not in o and o['saves']: s = json.loads(r(L+'seeds') or '{}'); s[rel] = o['saves']; open(L+'seeds', 'w').write(json.dumps(s))   # the installed core's own, for SEED=keep
     o['kernel'] = [l[:200] for l in sp.run(['dmesg'], capture_output=True, text=True).stdout.splitlines() if re.match(r'\[ *([\d.]+)\]', l) and float(re.match(r'\[ *([\d.]+)\]', l)[1]) > float(mark) and re.search('segfault|unhandled|panfrost|gpu|oom|killed', l, re.I)][:6]
     for s, d in keep[0]: write(f'{name}-{s}', d)
@@ -302,8 +319,8 @@ def once(rel, arm, cross=False, seed=False):   # seed: the installed core plays 
 assert not SCENES or os.path.isdir(SCENES), 'no positions'; os.makedirs(L+'shots', exist_ok=True); done = {(d['game'], d['arm']) for d in map(json.loads, open(out))} if os.path.exists(out) else set()
 for n, rel in enumerate(x.strip() for x in open(games) if x.strip()):
     if SCENES and not (rel.startswith('PSP/') and os.path.isfile(f'{SCENES}/{short(rel)}.ppst')): print('no position for', rel, short(rel), file=sys.stderr); continue
-    # SEED=1: the installed core plays first. SEED=keep: only when the save here is no longer the one it left
-    if os.environ.get('SEED') and (rel, 'seed') not in done and not (os.environ['SEED'] == 'keep' and saves(rel) and json.loads(r(L+'seeds') or '{}').get(rel) == json.loads(json.dumps(saves(rel)))): once(rel, 'old', seed=True)
+    # SEED=1: the installed core plays first. SEED=none: every arm begins with nothing saved. SEED=keep: only when the save here is no longer the one it left
+    if os.environ.get('SEED', 'none') != 'none' and (rel, 'seed') not in done and not (os.environ['SEED'] == 'keep' and saves(rel) and json.loads(r(L+'seeds') or '{}').get(rel) == json.loads(json.dumps(saves(rel)))): once(rel, 'old', seed=True)
     for arm in arms if n % 2 == 0 or os.environ.get('SEED') else arms[::-1]:
         if not os.path.exists(f'{L}arms/{arm}/binds'): sys.exit('nothing to lay over for '+arm)
         if os.path.exists(L+'stop'): sys.exit('stopped')

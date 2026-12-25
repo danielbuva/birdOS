@@ -37,7 +37,7 @@ H='/storage/roms/N64/Harvest Moon 64 (USA).zip'; [ ! -e fix/n64.so ] || [ ! -e f
 [ ! -e fix/flycast.so ] || echo "DREAMCAST fix/flycast.so /usr/lib/libretro/flycast2021_libretro.so" >> arms/old/binds   # main: a unit's build may be older than the fixes there
 [ ! -e fix/flycast-${FAST:-order}.so ] || echo "DREAMCAST fix/flycast-${FAST:-order}.so /usr/lib/libretro/flycast2021_libretro.so" >> arms/new/binds
 # The optimizer's Dreamcast core with every picture waited for: arm new; newoff is the same core with the settings as they are.
-F=/storage/.config/retroarch/config/Flycast/Flycast.opt; [ ! -e fix/flycast-opt.so ] || { mkdir -p arms/newoff; echo "DREAMCAST fix/flycast-opt.so /usr/lib/libretro/flycast2021_libretro.so" | tee arms/new/binds > arms/newoff/binds
+F=/storage/.config/retroarch/config/Flycast/Flycast.opt; [ ! -e fix/flycast-opt.so ] || { mkdir -p arms/newoff; sed -i /^DREAMCAST/d arms/new/binds; echo "DREAMCAST fix/flycast-opt.so /usr/lib/libretro/flycast2021_libretro.so" | tee -a arms/new/binds > arms/newoff/binds
     sed 's/^flycast2021_synchronous_rendering = .*/flycast2021_synchronous_rendering = "enabled"/' "$F" > arms/new/opt; grep -q '^flycast2021_synchronous_rendering = "enabled"' arms/new/opt || exit 1; cp "$F" arms/newoff/opt; for g in new newoff; do echo "DREAMCAST arms/$g/opt $F" >> arms/$g/binds; done; }
 [ -e fix/flycast-${FAST:-order}.so ] || [ -e fix/n64.so ] || echo 'arms/new: PSP only'
 grep . arms/*/binds; cat arms/new/ppsspp
