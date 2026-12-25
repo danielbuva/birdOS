@@ -66,9 +66,9 @@ stays complete, so switching something on is one line there.
 | `tried` | Options tried on a console with birdOS's own build. The page names the rest as waiting for their first player |
 | `later` | Rows (`apps`, `themes`, `tongues`, `menu-layout`) the handheld can really change after the card is written. The page doesn't use it now |
 
-The page offers only what a card can really leave out. Small emulators that stay on every card can be switched off, in a
-closed list under Custom (`switches` in the catalog). Every
-other working system is in every build and listed under Systems. Presets that come out the same show
+The page offers only what a card can really leave out. Small emulators are on every card (`emulators` in the catalog):
+under Custom they show as filled marks with nothing to press, and a screen reader hears "included". No sentence says
+it. Every other working system is in every build and listed under Systems. Presets that come out the same show
 once. Old links still work: a system inside a part selects that part.
 
 **Make my card** fetches `card/card.json`, checks it against `download.sha256`, then
