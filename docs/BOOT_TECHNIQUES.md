@@ -43,7 +43,7 @@ Ranked by what they could give for their risk.
 
 | # | Technique | Gain, E | Verdict | Risk | What proves it |
 | ---: | --- | ---: | --- | --- | --- |
-| 1 | **Build the rarely used parts of the kernel for size**, and leave out two unused system calls and code for newer processors | **32 ms**, everything (G) | **Built, off.** `small_parts`, `unused_calls_off` and `only_a53` in kernel.sh | Low to medium: hot drivers must stay fast for games | G: 0.76 MB less, no more work at the start, a game's calls even or cheaper ([numbers](KERNEL_SPECIALIZATION.md#rarely-run-parts-for-size)). Owed: eight starts from memory on A, and frame times on C |
+| 1 | **Build the rarely used parts of the kernel for size**, and leave out two unused system calls and code for newer processors | **32 ms**, everything (G) | **`small_parts` is on for the build after 20 (17 to 19 ms of it), the others are built, off.** `small_parts`, `unused_calls_off` and `only_a53` in kernel.sh | Low to medium: hot drivers must stay fast for games | G: 0.76 MB less, no more work at the start, a game's calls even or cheaper ([numbers](KERNEL_SPECIALIZATION.md#rarely-run-parts-for-size)). Owed: eight starts from memory on A, and frame times on C |
 | 2 | **Keep the ROM's card session** | about 10 ms, everything | **Try**, with the next first stage | Medium: a loader file, dani's typed words | Written and replayed in the emulator as [`spl:card-session`](BOOT_ROM.md#written-splcard-session), off, in no loader |
 | 3 | **Start drivers side by side** (Android, i.MX: `driver_async_probe`) | 7 ms to the menu, 10 to applications (M) | **On for build 20.** `drivers_beside` in kernel.sh, no loader file | Low by what was tested | G: [below](#drivers-side-by-side). On A, build 19 from memory (n=8). Owed: sleep and wake |
 | 4 | **Brotli instead of zstd** for the kernel, unpacked by two cores | about 16 ms (from A's numbers), 12 if Linux already starts before the archive is here | **Written, off**, works on the emulated board. Waits for a loader file | Medium: new code in the loader | [Below](#brotli), [the code](../kernel/bird-boot/README.md#two-halves-on-two-cores) |
@@ -87,6 +87,9 @@ The boot core runs 5.2 of 37.9 million instructions less, so up to about 5 ms (E
 - Both answers are "try again" (`EPROBE_DEFER`), never a final error. Linux repeats the list after every driver that succeeds, notices one that succeeded in between, and empties it once more before `/init` starts.
   So the picture can come about 10 ms late, but this order can't make it stay away.
 - The failed try leaves the mixer's two clocks counted once too often (the patch returns without giving them back). They then can't be switched off, which nothing on the handheld does today.
+- **A second thing two cores can get wrong is fixed for the build after 20.** The pin driver counts the users of a pin bank's supply without a lock. One start in the emulator said
+  "refcount_t: underflow" from `sunxi_pmx_free`, no start on A did. The supply was then taken twice and given back once, so it stays on, and build 20 doesn't need the fix.
+  [sunxi-pin-supply.patch](../tools/system/sunxi-pin-supply.patch) adds the lock. Eight emulated starts with it came up as before. The fault could not be forced, so the proof is the code.
 - To try next: `sun50i-de2-bus` and `sunxi-de2-clks` back in line, so planes always finds its clocks. It saves about 0.3 ms on average (2 in 71 times 10) and costs what these two probes take, not yet known. Only worth it if that is less.
 
 ### Brotli
