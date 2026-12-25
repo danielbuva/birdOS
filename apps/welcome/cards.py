@@ -1,28 +1,42 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""cards.h from cards.tsv: python3 -I apps/welcome/cards.py [--check]"""
+"""cards.h from cards.tsv and the menu's tree: python3 -I apps/welcome/cards.py [--check]"""
 import pathlib
 import sys
 
 HERE = pathlib.Path(__file__).resolve().parent
+# The places the quail names, by their ids in the menu's own tree, so a moved or
+# renamed row is named right.
+TRAILS = {"TRAIL_WIFI": "manage.network.wifi", "TRAIL_SHARING": "manage.network.sharing"}
+
+
+def labels():
+    menu = (HERE.parents[1] / "launcher/menu.tsv").read_text()
+    return dict(line.split("\t")[:2] for line in menu.splitlines() if "\t" in line and not line.startswith("#"))
+
+
+def trail(identity, names):
+    parts = identity.split(".")
+    return " > ".join(names[".".join(parts[:n + 1])] for n in range(len(parts)))
 
 
 def rows():
     for line in (HERE / "cards.tsv").read_text().splitlines():
         if line and not line.startswith("#"):
-            card, needs, when, text, source = line.split("\t")
-            assert when in ("first", "more"), line
+            card, needs, text, source = line.split("\t")
             assert card in ("can", "new", "foot") and text.isascii() and '"' not in text, line
-            yield card, needs, when, text, source
+            yield card, needs, text, source
 
 
 def header():
     out = ["/* Made by cards.py from cards.tsv. Don't edit. */"]
     for card in ("can", "new", "foot"):
         out.append(f"static const struct card_line {card}_lines[] = {{")
-        out += [f'    {{ "{"" if needs == "-" else needs}", {str(when == "first").lower()}, "{text}" }},'
-                for kind, needs, when, text, _ in rows() if kind == card]
+        out += [f'    {{ "{"" if needs == "-" else needs}", "{text}" }},'
+                for kind, needs, text, _ in rows() if kind == card]
         out.append("};")
+    names = labels()
+    out += [f'#define {name} "{trail(identity, names)}"' for name, identity in TRAILS.items()]
     return "\n".join(out) + "\n"
 
 

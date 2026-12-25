@@ -60,13 +60,15 @@ int voice_time(const char *text, int n)
 
 /* ---- The chirps ---- */
 
-static const struct {
-    float pitch, ms, bend, second, third, wobble, wobbles, attack;
-} voices[VOICE_COUNT] = {
-    { 1250, 42, 1.35f, 0.18f, 0, 0, 0, 4 },          /* 1, chirp: high and quick */
-    { 760, 60, 1.12f, 0.06f, 0, 0, 0, 12 },          /* 2, peep: round and soft */
-    { 470, 72, 0.86f, 0.35f, 0.15f, 0.04f, 32, 8 },  /* 3, coo: low, with a warble */
-};
+/* One voice, dani's pick: a round, soft peep that bends up a little, as low as a
+ * coo. The handheld's speaker gives little below 500 Hz, so overtones carry it:
+ * the ear still hears the low note. */
+#define PITCH 470.0f
+#define LENGTH_MS 60
+#define ATTACK_MS 12
+#define BEND 1.12f
+#define SECOND 0.45f
+#define THIRD 0.2f
 
 /* Vowels sit where they do in a mouth, the other letters around them. */
 static int semitones(unsigned c)
@@ -86,9 +88,8 @@ static bool sounds(unsigned c)
     return (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
 }
 
-int voice_render(int voice, enum voice_mood mood, const char *text, int16_t *out, int room)
+int voice_render(enum voice_mood mood, const char *text, int16_t *out, int room)
 {
-    int which = voice >= 1 && voice <= VOICE_COUNT ? voice - 1 : 0;
     const char *at = text;
     int ms = 0, end = 0;
     memset(out, 0, (size_t)room * sizeof(*out));
@@ -102,19 +103,18 @@ int voice_render(int voice, enum voice_mood mood, const char *text, int16_t *out
             const char *after = at;
             unsigned follows = *after ? next(&after) : 0;
             bool up = follows == '!' || follows == '?';
-            float pitch = voices[which].pitch * powf(2, (float)(semitones(c) + (mood == VOICE_GLAD ? 3 : 0) + (up ? 4 : 0)) / 12);
-            float bend = voices[which].bend * (mood == VOICE_GLAD ? 1.08f : 1) * (up ? 1.2f : 1);
-            int from = ms * (VOICE_RATE / 1000), length = (int)(voices[which].ms * (VOICE_RATE / 1000));
-            int attack = (int)(voices[which].attack * (VOICE_RATE / 1000));
+            float pitch = PITCH * powf(2, (float)(semitones(c) + (mood == VOICE_GLAD ? 3 : 0) + (up ? 4 : 0)) / 12);
+            float bend = BEND * (mood == VOICE_GLAD ? 1.08f : 1) * (up ? 1.2f : 1);
+            int from = ms * (VOICE_RATE / 1000), length = LENGTH_MS * (VOICE_RATE / 1000);
+            int attack = ATTACK_MS * (VOICE_RATE / 1000);
             float phase = 0;
             for (int i = 0; i < length && from + i < room; i++) {
                 float along = (float)i / (float)length;
-                float wobble = 1 + voices[which].wobble * sinf(6.2831853f * voices[which].wobbles * (float)i / VOICE_RATE);
-                phase += 6.2831853f * pitch * (1 + (bend - 1) * along) * wobble / VOICE_RATE;
+                phase += 6.2831853f * pitch * (1 + (bend - 1) * along) / VOICE_RATE;
                 float loud = i < attack ? (float)i / (float)attack
                                         : 0.5f + 0.5f * cosf(3.1415927f * (float)(i - attack) / (float)(length - attack));
-                float wave = (sinf(phase) + voices[which].second * sinf(2 * phase) + voices[which].third * sinf(3 * phase)) /
-                             (1 + voices[which].second + voices[which].third);
+                float wave = (sinf(phase) + SECOND * sinf(2 * phase) + THIRD * sinf(3 * phase)) /
+                             (1 + SECOND + THIRD);
                 int sum = out[from + i] + (int)(PEAK * loud * wave);
                 out[from + i] = (int16_t)(sum > PEAK ? PEAK : sum < -PEAK ? -PEAK : sum);
                 if (from + i >= end)
@@ -203,14 +203,14 @@ static void *player(void *unused)
     }
 }
 
-void voice_say(int voice, enum voice_mood mood, const char *text)
+void voice_say(enum voice_mood mood, const char *text)
 {
     static bool started;
     const char *file = getenv("WELCOME_SOUND_FILE");    /* tests listen here */
     if (!said && !(said = malloc(ROOM * sizeof(*said))))
         return;
     pthread_mutex_lock(&lock);
-    length = voice_render(voice, mood, text, said, ROOM);
+    length = voice_render(mood, text, said, ROOM);
     began = now_ms();
     turn++;
     pthread_cond_signal(&wake);

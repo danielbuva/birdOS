@@ -1,23 +1,22 @@
 # What the welcome says the handheld can do, and what is still being tested.
 # card: can, new (still being tested) or foot (the line under the second card).
 # needs: "-", or a part the card must hold (welcome --has). A line whose part is missing is not shown.
-# when: first (on the welcome itself, at most four to a card) or more (only when read again).
 # source: for new and foot, words that stand in docs/ALPHA.md. The test fails when they leave it,
 # so a problem that is fixed or proven is taken off this card too.
 # After a change: python3 -I apps/welcome/cards.py
 #
-# card	needs	when	text	source
-can	-	first	SWITCH OFF MID-GAME, GO ON LATER	-
-can	-	more	FIND ANY GAME BY NAME	-
-can	-	first	PLAY YOUR MUSIC AND FILMS	-
-can	books	more	READ BOOKS IN BED	-
-can	-	first	SHARE IT, EACH WITH THEIR OWN SAVES	-
-can	-	more	PUT YOUR PICTURE BEHIND THE MENU	-
-can	wifi-update	first	GET NEW VERSIONS OVER WI-FI	-
-new	-	first	IT MAY RESTART BY ITSELF	may restart by itself
-new	-	first	SOME SYSTEMS WERE NEVER TRIED	Many game systems were never tried
-new	-	first	A FEW GAMES FAIL TO RESUME	Resume points can fail
-new	wifi	first	WI-FI IS BARELY TESTED	Joining Wi-Fi is barely tested
-new	bluetooth	more	BLUETOOTH PADS MAY NOT CONNECT	Bluetooth controllers can connect late
-new	-	more	NOTHING SHOWS ON A TV YET	There is no TV output yet
-foot	-	first	SAVE IN THE GAME, AND KEEP A COPY	Save inside the game as well
+# card	needs	text	source
+can	-	SWITCH OFF MID-GAME, GO ON LATER	-
+can	-	FIND ANY GAME BY NAME	-
+can	-	PLAY YOUR MUSIC AND FILMS	-
+can	books	READ BOOKS IN BED	-
+can	-	SHARE IT, EACH WITH THEIR OWN SAVES	-
+can	-	PUT YOUR PICTURE BEHIND THE MENU	-
+can	wifi-update	GET NEW VERSIONS OVER WI-FI	-
+new	-	IT MAY RESTART BY ITSELF	may restart by itself
+new	-	SOME SYSTEMS WERE NEVER TRIED	Many game systems were never tried
+new	-	A FEW GAMES FAIL TO RESUME	Resume points can fail
+new	wifi	WI-FI IS BARELY TESTED	Joining Wi-Fi is barely tested
+new	bluetooth	BLUETOOTH PADS MAY NOT CONNECT	Bluetooth controllers can connect late
+new	-	NOTHING SHOWS ON A TV YET	There is no TV output yet
+foot	-	SAVE IN THE GAME, AND KEEP A COPY	Save inside the game as well

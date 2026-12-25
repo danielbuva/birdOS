@@ -1043,23 +1043,7 @@ START puts %d item here, SELECT forgets it	START COLA %d ITEM AQUI, SELECT ESQUE
 START puts %d items here, SELECT forgets them	START COLA %d ITENS AQUI, SELECT ESQUECE
 GAME DID NOT START	O JOGO NÃO INICIOU
 Its file may be damaged, or be of a kind this system cannot read.	O arquivo pode estar danificado ou este sistema não consegue lê-lo.
-FOR A CHILD, LOCK THE MENU:	PARA UMA CRIANÇA, TRAVE O MENU:
-QUIT, THEN SHUTDOWN	SAIR, DEPOIS DESLIGAR
-PUT THE CARD IN A COMPUTER	PONHA O CARTÃO NO PC
-COPY GAMES INTO BIRD-DATA/ROMS	COPIE JOGOS PARA BIRD-DATA/ROMS
-CARD BACK, TURN IT ON	PONHA DE VOLTA E LIGUE
 A DONE  B BACK	A PRONTO  B VOLTAR
-SEND THEM OVER WI-FI	ENVIE PELO WI-FI
-MANAGE > NETWORK > FILE SHARING	AJUSTES > REDE > COMPARTILHAR ARQUIVOS
-OR PUT THE CARD IN A COMPUTER AND COPY THEM INTO	OU PONHA O CARTÃO NO PC E COPIE PARA
-HELLO!	OLÁ!
-THIS IS YOUR HANDHELD.	ESTE É O SEU CONSOLE.
-A HELLO  SELECT + START SKIP INTRODUCTION	A OLÁ  SELECT + START PULAR INTRODUÇÃO
-THAT'S THE QUICK PANEL.	ESSE É O PAINEL RÁPIDO.
-SEARCH, RANDOM GAME, BRIGHTNESS, WI-FI, SLEEP	BUSCA, JOGO ALEATÓRIO, BRILHO, WI-FI, REPOUSO
-IN A GAME, SELECT + START BRINGS YOU HOME.	NO JOGO, SELECT + START TRAZ VOCÊ DE VOLTA.
-TRY IT: PRESS MENU	TENTE: APERTE MENU
-NOW, SOME GAMES	AGORA, JOGOS
 WHICH SAVE DO YOU WANT?	QUAL SAVE VOCÊ QUER?
 THE SAVE STAYS BEHIND	O SAVE FICA PARA TRÁS
 ONE STEP FIRST	ANTES, UM PASSO
@@ -1081,7 +1065,6 @@ This game now runs with %s. %s has another save of it. The one you don't pick is
 There are several saves of this game from %s, and it is not clear which is the last. They stay there.	Há vários saves deste jogo de %s, e não está claro qual é o último. Eles continuam lá.
 WHAT YOU CAN DO	O QUE DÁ PRA FAZER
 STILL BEING TESTED	AINDA EM TESTES
-SEARCH, RANDOM GAME, BRIGHTNESS, SLEEP	BUSCA, JOGO ALEATÓRIO, BRILHO, REPOUSO
 A NEXT  B BACK	A PRÓXIMO  B VOLTAR
 SWITCH OFF MID-GAME, GO ON LATER	DESLIGUE NO MEIO E CONTINUE DEPOIS
 FIND ANY GAME BY NAME	ACHE QUALQUER JOGO PELO NOME
@@ -1097,5 +1080,47 @@ WI-FI IS BARELY TESTED	O WI-FI FOI POUCO TESTADO
 BLUETOOTH PADS MAY NOT CONNECT	CONTROLE BLUETOOTH PODE FALHAR
 NOTHING SHOWS ON A TV YET	AINDA NÃO APARECE NA TV
 SAVE IN THE GAME, AND KEEP A COPY	SALVE NO JOGO E FAÇA UMA CÓPIA
-A NEXT  B BACK  SELECT + START SKIP INTRODUCTION	A SEGUIR  B VOLTAR  SELECT + START PULAR INTRODUÇÃO
-THE REST: MANAGE > SYSTEM > WELCOME	O RESTO: AJUSTES > SISTEMA > BOAS-VINDAS
+Oh, hi! I'm %s, and this is birdOS.	Opa, oi! Eu sou %s, e isso aqui é o birdOS.
+Hi!	Oi!
+Press MENU for a second. I'll wait.	Aperta MENU rapidinho. Eu espero.
+Later	Depois
+See? The quick stuff lives there.	Viu? As coisas rápidas ficam ali.
+Nice!	Legal!
+No worries. It'll be there.	Sem pressa, vai estar lá.
+In a game, Select and Start bring you back to me.	No jogo, Select e Start te trazem de volta.
+Got it	Entendi
+Done playing? Just switch me off. I'll remember where you were.	Cansou? É só me desligar. Eu lembro onde você parou.
+Sweet	Que bom!
+I can do music, films and bedtime books, too.	Também sou de música, filme e livro na cama.
+I do music and films, too.	Também sou de música e filme.
+Cool	Massa!
+Want to connect to Wi-Fi?	Bora conectar o Wi-Fi?
+Yes	Sim
+No	Não
+We're online! Nice one.	Tamo online! Boa.
+Great	Show!
+No luck this time. It's under %s whenever you like.	Não rolou. Fica em %s, quando quiser.
+No worries. It's under %s when you want it.	De boa. Fica em %s pra quando quiser.
+Honestly? I'm fresh out of the egg.	Na real? Acabei de sair do ovo.
+Go on	Conta
+Wi-Fi can be moody, and I might restart on you.	O Wi-Fi é temperamental, e às vezes eu reinicio do nada.
+Now and then I might restart on you.	Às vezes eu reinicio do nada.
+Okay	Tá
+So save inside your games too, okay?	Então salva dentro do jogo também, tá?
+Will do	Pode deixar
+Is this for a little one? Hold L1 L2 R1 R2 and press Select.	É pra criança? Segura L1 L2 R1 R2 e aperta Select.
+Alright. Shall we get you some games?	E aí, bora arrumar uns jogos?
+Show me	Me mostra
+Send them over Wi-Fi! Open %s.	Manda pelo Wi-Fi! Abre %s.
+Switch me off and put my card in a computer.	Me desliga e põe meu cartão num computador.
+Then?	E depois?
+Copy your games to BIRD-DATA, in the ROMS folder.	Copia os jogos pro BIRD-DATA, na pasta ROMS.
+And then?	Só isso?
+Card back in, switch me on, and we play!	Cartão de volta, me liga, e bora jogar!
+No rush. BIRD-DATA/ROMS is where they go.	Sem pressa. Eles vão em BIRD-DATA/ROMS.
+Have fun!	Divirta-se!
+Bye!	Tchau!
+A ANSWER  SELECT + START SKIP INTRODUCTION	A FALAR  SELECT + START PULAR INTRODUÇÃO
+A ANSWER  B BACK  SELECT + START SKIP INTRODUCTION	A FALAR  B VOLTAR  SELECT + START PULAR INTRODUÇÃO
+MANAGE > NETWORK > WI-FI	AJUSTES > REDE > WI-FI
+MANAGE > NETWORK > FILE SHARING	AJUSTES > REDE > COMPARTILHAR ARQUIVOS

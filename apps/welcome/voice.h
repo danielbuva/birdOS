@@ -6,14 +6,13 @@
 #include <stdint.h>
 
 #define VOICE_RATE 48000
-#define VOICE_COUNT 3
 enum voice_mood { VOICE_CALM, VOICE_GLAD };
 
 /* Milliseconds from the start of the text until letter `n` is there. Lines are
  * split by '\n', which is not a letter. The text and the voice both go by this. */
 int voice_time(const char *text, int n);
 /* The sound of the text, at most `room` samples. Returns how many. */
-int voice_render(int voice, enum voice_mood mood, const char *text, int16_t *out, int room);
+int voice_render(enum voice_mood mood, const char *text, int16_t *out, int room);
 /* Say it from now. A sound server that is not up yet is joined where the text then is. */
-void voice_say(int voice, enum voice_mood mood, const char *text);
+void voice_say(enum voice_mood mood, const char *text);
 void voice_hush(void);
