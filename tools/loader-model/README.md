@@ -8,6 +8,7 @@ of the code, not the code. The loaders' own checks run the built files ([uboot-f
   [`spl:card-session`](../../docs/BOOT_ROM.md#written-splcard-session), [bird-boot](../../kernel/bird-boot/README.md), U-Boot
   behind it, the shared count of unfinished starts, the watchdog and the archive that arrives after the jump.
 - [split.blood](split.blood): the loader that is to be [locked](../../docs/LOADER_LOCK.md), [before it is written](#the-loader-that-is-to-be-locked-2026-12-25).
+- [lock-host.c](lock-host.c) and [lock-crash.c](lock-crash.c): the locked part's real `lock.c` on a PC, one start from every situation, and start after start while one of its reads crashes. The second needs no Blood and is a host test.
 - [writes.blood](writes.blood): a loader file being written, the power cut anywhere and the write tried again.
   [write-cuts.py](write-cuts.py) does the same to the [real script](#the-real-script).
 - [cores.blood](cores.blood): two cores that unpack the kernel. It follows `pair.c` and `start.S`, which are off.
