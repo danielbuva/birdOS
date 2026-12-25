@@ -153,6 +153,14 @@ One-second hold, automatic sleep and the return at start are how [MinUI](https:/
   while starting: the menu. Play a DS game last: its title screen. Film one start for the time to a playable game.
 - **H6** OFF AFTER 5 minutes, on battery: close the lid on a Game Boy Advance game. The light stays for 5 minutes, then goes out, and Power starts it back into the game. The same once from the menu. Set it to 1 HOUR and close the lid for 20 minutes: opening it brings the game back at once. Set it back to 15.
 
+## The last picture
+
+For a start that goes into a game without showing the menu. [bird-picture.h](../tools/system/bird-picture.h): the save
+writer behind the menu keeps the last game's thumbnail pixels as `Bird/state/resume-picture` (RGB565, at most
+320x240), after the state and its PNG are on the card. Off unless the card has `Bird/dev/resume-picture`. Only the
+first player, with the menu unlocked. **Nothing shows it yet,** and it has not been built into RetroArch: the
+conversion is host-tested, the patch is not compiled.
+
 ## PSP games go on too
 
 Build 17 has the code but never uses it: PPSSPP's environment ends before `BIRD_SAVE_WRITER=1`, so it neither keeps
