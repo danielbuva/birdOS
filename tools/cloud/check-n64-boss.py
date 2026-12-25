@@ -106,8 +106,9 @@ def lists(at, ring, many):
     return here
 
 
-def cartridge(at, path, scene):
-    """The game: at each picture it starts the task, answers it once, asks for the second list."""
+def cartridge(at, path, scene, slow):
+    """The game: it starts the task, answers it once, asks for the second list. @slow: the answer comes a picture
+    later, so a position is always saved in the middle of a task."""
     mips = at.mips
     t0, t1, t2, t3 = 8, 9, 10, 11
     li = lambda rt, v: [mips(0x0F, 0, rt, v >> 16 & 0xFFFF), mips(0x0D, rt, rt, v & 0xFFFF)]
@@ -130,6 +131,9 @@ def cartridge(at, path, scene):
     program += [lw(t1, 0, t2), mips(0x0D, 0, t3, 0x200), mips(0x05, t1, t3, -3), 0]
     program += li(t1, 0x8205) + [sw(t1, 0, t0)]             # both signals off, and go
     program += [lw(t1, 0, t0), andi(t1, t1, 0x400)] + until(t1, 0)          # the program waits:
+    if slow:
+        program += [lw(t1, 0, t2), mips(0x0D, 0, t3, 0x200)] + until(t1, t3)
+        program += [lw(t1, 0, t2), mips(0x0D, 0, t3, 0x200), mips(0x05, t1, t3, -3), 0]
     program += li(t1, 0x8000) + [sw(t1, 0, t0)]             # answered
     program += li(t1, 0x400) + [sw(t1, 0, t0)]              # and the second list, please
     program += [lw(t1, 0, t2), mips(0x0D, 0, t3, 0x200)] + until(t1, t3)
@@ -158,19 +162,28 @@ def main():
     with tempfile.TemporaryDirectory() as temporary:
         os.mkdir(f"{temporary}/sys")
         for renderer, core in cores:
-            for name, ring, many in (("a few shapes", 0x10000, 0), ("a ring smaller than the picture", 0x800, 512)):
+            state, slow = {"LRHOST_SAVE": f"{temporary}/state", "LRHOST_SAVE_AT": "5"}, "an answer a picture later"
+            for name, ring, many, more in (("a few shapes", 0x10000, 0, {}), ("a ring smaller than the picture", 0x800, 512, {}),
+                                           (slow, 0x10000, 0, state),
+                                           ("a position saved in the middle", 0x10000, 0, {"LRHOST_STATE": state["LRHOST_SAVE"]})):
+                if renderer == "angrylion" and more:
+                    continue                                # it shows a picture before it is finished, and its reader can't be resumed
                 scene = lists(at, (RING, RING + ring), many)
-                cartridge(at, f"{temporary}/boss.z64", scene)
+                cartridge(at, f"{temporary}/boss.z64", scene, bool(more))
                 try:
-                    frame = at.run(host, str(core.resolve()), f"{temporary}/boss.z64", temporary, "opengl", renderer,
+                    # With a slow answer every other picture shows the list begun and not yet finished
+                    seen = [at.run(host, str(core.resolve()), f"{temporary}/boss.z64", temporary, "opengl", renderer,
+                                   env_extra={**more, "LRHOST_DUMP_FROM": str(number), "LRHOST_DUMP_TO": str(number)},
                                    options=["parallel-n64-gliden64-EnableFBEmulation=True", "parallel-n64-angrylion-vioverlay=Unfiltered"])
+                            for number in ((8, 9) if more else (8,))]
                 except (subprocess.TimeoutExpired, RuntimeError) as broken:
                     wrong += 1
                     print(f"WRONG {renderer}, {name}: {'it stands still' if isinstance(broken, subprocess.TimeoutExpired) else broken}")
                     continue
+                seen = [drawing.doubled(frame) if renderer == "angrylion" else frame for frame in seen]
+                frame = min(seen, key=lambda one: len(sprites.compare(one, scene.wanted)))
                 if word.pictures:
                     microcodes.save(frame, word.pictures / f"{renderer}-{name.replace(' ', '-')}.png")
-                frame = drawing.doubled(frame) if renderer == "angrylion" else frame
                 bad = sprites.compare(frame, scene.wanted)
                 wrong += bool(bad)
                 print(f"{'WRONG' if bad else 'ok   '} {renderer}, {name}" + (": " + "; ".join(bad) if bad else ""))
