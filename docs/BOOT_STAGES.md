@@ -285,6 +285,44 @@ beside the menu's start. So 5 to 8 ms for storage at best, none for the menu, fo
 could**: Linux then starts sooner and its card driver later, so most of the 50 ms would be waited for. Look again once the split runs on A. First try the cheap part,
 Linux's own pause of 10 to 20 ms when the card's first answer is "busy" (`SD_APP_OP_COND_PERIOD_US` in `mmc_send_app_op_cond`), at 1 ms. How often A's card says so is not measured.
 
+That moment is here:
+
+#### Linux finds the card
+
+**19 ms instead of 47 on A, 2026-12-25 (M, from memory).** `card_find` in [kernel.sh](../tools/system/kernel.sh), off. **Its first try only:** the pause at "busy" starts at 0.5 ms
+and doubles, four waits of 1 ms for a chip select go, because this controller has none, and TF1 isn't asked for a network card. Every question to a memory card stays.
+A runs before this form had it for every try and every slot.
+
+| ms, medians | Starts | Menu | Card found after | Storage | Applications |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Before | 3 | 94 | 47.1 | 307 | 410 |
+| `card_find` | 3 | 93 | 18.9 | 293 | 400 |
+| `card_find` and the split | 5 | 91 | 17.4 | 317 | 420 |
+
+Its present form, with every other gain on, build 19's archive and SYSTEM, from memory (M, 2026-12-25, 21 clean starts, one ordinary standby and wake-up):
+
+| ms, medians | Starts | Menu | Card found after | Storage | Applications | First instruction to menu |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Every gain, without `card_find` | 5 | 87 | 46.7 | 233 | 380 | 372.9 |
+| With it | 5 | 84 | 20.3 | 217 | 360 | 370.0 |
+| With it, in two halves | 10 | 86.5 | 18.8 | 220.5 | 370 | 335.7 |
+
+- A recorder listed every question. A's card answers "busy" exactly once in all 11 starts and is ready within 1.7 ms; Linux slept 18 ms for that. The search for a network card took 5.
+- No card error in 11 starts, Wi-Fi as before. TF2 and Wi-Fi keep today's pauses in the form that is in the repo now.
+- **A slow card gets more time than today.** If the first try finds nothing, Linux's own try follows with all its pauses, then up to ten more, 0.1 s apart. Linux
+  gave up after one, and without the card nothing starts. Emulated cards (guest, 2026-12-25), found or not:
+
+  | Card | Before | First form | Now |
+  | --- | --- | --- | --- |
+  | Silent for 5 to 20 ms after its first reset | found | found, once not | found |
+  | Silent for 60 ms | found | **never** | found |
+  | Silent for 150 ms, 700 ms | **never** | **never**, not tried | found |
+  | Busy for 1.5 s | found | found | found |
+  | Busy for 3 s, longer than SD allows | not tried | not tried | found on the second try |
+- The price for a broken card that is always busy (read, not tried): about 45 s of looking in the background instead of 2, and power off may wait up to 4 s for the look that is running.
+- **What is left, about 17 ms, is mostly the bus at 400 kHz.** Seven milliseconds of it are questions after the card has its address, which SD allows at 25 MHz. In an ordinary start nobody would
+  notice, because the card is there before the shell asks. With the split it would be storage's. Not written.
+
 Not now: a sector record and reading before BL31 (2 to 3 ms each, more to keep right). RAM training and anything beside it stay as they are.
 
 **What is left in the loader, by time** (2026-12-23, from Codex's [map](LOADER_WEB.md) and A's own marks; a count of
@@ -293,7 +331,7 @@ instructions says little here, because most of the time is the card's):
 | Piece | Time | Decision |
 | --- | --- | --- |
 | Reading U-Boot's 390 KB | about 13 ms (estimate) | Gone with `bird-boot`, step 3 |
-| RAM training | 22 ms on A | Stays, live on every start. [Once instead of four times](LPDDR3.md#trained-once) is written, about 16 ms (estimate), in no loader. Its trial needs dani's OK |
+| RAM training | 22 ms on A | Stays, live on every start. [Once instead of four times](LPDDR3.md#trained-once) would save about 16 ms (estimate). dani decided against it on 2026-12-25 |
 | Card start | 22 ms on A with loader 1, about 11 with loader 2 (a sum, not read off its marks) | About 4 of them are commands still sent at 400 kHz after the card has its address (1,614 of 2,230 clocks, counted), where the SD rules allow a faster clock. Worth a look, tried nowhere |
 | `bird-boot`: the device tree edited after the last read | 4 to 5 ms (estimate) | **Done in source**: edited while the card reads the kernel |
 | `bird-boot`: finding the panel before the kernel's read | 1.5 to 2 ms (estimate) | **Done in source**, the same way |

@@ -188,6 +188,12 @@ with tempfile.TemporaryDirectory() as tmp:
     (recipe / "parallel-factor5.patch").write_text(diff("factor5.txt", "", "read by GLideN64\n"))
     pixels = before.replace("stage=raw", "stage=pixels")
     (recipe / "parallel-pixels.patch").write_text(diff("notes.txt", fog, pixels))
+    (recipe / "parallel-return.patch").write_text(diff("page.txt", "", "kept\n"))
+    (recipe / "parallel-late.patch").write_text(diff("late.txt", "", "left alone\n"))
+    (recipe / "parallel-leave.patch").write_text(diff("leave.txt", "", "at once\n"))
+    (recipe / "parallel-dots.patch").write_text(diff("dots.txt", "", "applied\n"))
+    (recipe / "parallel-haze.patch").write_text(diff("haze.txt", "", "applied\n"))
+    (recipe / "parallel-area.patch").write_text(diff("area.txt", "", "applied\n"))
     (recipe / "cores.lock").write_text("\n".join(rows) + "\n")
     (recipe / "disc").mkdir()
     (recipe / "disc/disc-fast.py").write_text('import sys\nopen(sys.argv[1] + "/disc-fast", "x").close()\n')
@@ -280,13 +286,22 @@ with tempfile.TemporaryDirectory() as tmp:
     work = fresh("parallel")
     stage_core(inputs, work, vendor, "mupen64plus_next", recipe)
     assert (work / "notes.txt").read_text() == pixels
-    # Off: Factor 5's lists read by GLideN64.
-    assert not (work / "factor5.txt").exists()
-    assert off.count("\nn64_factor5=0\n") == 1
-    cores.write_text(off.replace("\nn64_factor5=0\n", "\nn64_factor5=1\n"))
-    work = fresh("parallel-factor5")
+    assert (work / "leave.txt").read_text() == "at once\n"
+    assert (work / "dots.txt").read_text() == "applied\n"
+    assert (work / "haze.txt").read_text() == "applied\n"
+    assert (work / "area.txt").read_text() == "applied\n"
+    # Off: Factor 5's lists read by GLideN64, the picture in a position, and the late copy's look at what it lands on.
+    assert not any((work / name).exists() for name in ("factor5.txt", "page.txt", "late.txt"))
+    on = off
+    for switch in ("n64_factor5", "n64_page", "n64_late"):
+        assert off.count(f"\n{switch}=0\n") == 1
+        on = on.replace(f"\n{switch}=0\n", f"\n{switch}=1\n")
+    cores.write_text(on)
+    work = fresh("parallel-switches")
     stage_core(inputs, work, vendor, "mupen64plus_next", recipe)
-    assert (work / "factor5.txt").read_text() == "read by GLideN64\n" and (work / "notes.txt").read_text() == pixels
+    assert (work / "factor5.txt").read_text() == "read by GLideN64\n" and (work / "page.txt").read_text() == "kept\n"
+    assert (work / "late.txt").read_text() == "left alone\n"
+    assert (work / "notes.txt").read_text() == pixels
     cores.write_text(off)
     assert (work / GL_FUNCTIONS).read_bytes() == renderer.encode()
     assert (work / GLIDEN / "PluginAPI.c").read_bytes() == files.encode()

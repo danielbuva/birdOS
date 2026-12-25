@@ -16,6 +16,21 @@ Moon's name page. GLideN64 draws all three right, on C at 91, 79 and 79 percent 
 GLideN64 draws at the console's own size, as in the core before. At 640x480 it has four times the
 points to fill.
 
+Pokemon Stadium with glN64 has noise behind a trainer's name, and the page for choosing Pokemon stays black after
+leaving the game and coming back. GLideN64 draws both right, on C at 81 percent, build 19's core at 69
+(December 25).
+
+Vigilante 8 with glN64 has a bar of noise behind PRESS START, wrong textures in the sky at times, and is black for a
+while after coming back. GLideN64 draws all of it right, on C at 82 percent, build 19's core at 57 (December 25).
+
+Rocket: Robot on Wheels stayed black with glN64: it sets its drawing area only once, before glN64 knew the scale of the
+window (repaired since in parallel-area.patch, on main). GLideN64 draws it right, on C at 98 percent, build 19's core at 94
+(December 25).
+
+BattleTanx - Global Assault, in play, had violet frames around its signs and a thin line at two edges with glN64, both not found
+yet, and too little haze (repaired in parallel-haze.patch). GLideN64 draws all of it as build 19 does, on C at 99 percent
+against 98 (December 25).
+
 Harvest Moon 64 is drawn without copying each finished picture back into the console's memory. The
 core before did that on a second thread, this one has none: with the copy the game ran at 88 percent
 after its intro, without it at 99 (19's core: 100), and its pictures stay whole.
@@ -51,7 +66,7 @@ diff --git a/libretro/libretro.c b/libretro/libretro.c
 index 3a5f6fa..6bd9d3d 100644
 --- a/libretro/libretro.c
 +++ b/libretro/libretro.c
-@@ -545,6 +545,36 @@ static void core_settings_autoselect_gfx_plugin(void)
+@@ -545,6 +545,40 @@ static void core_settings_autoselect_gfx_plugin(void)
  #endif
  }
  
@@ -73,6 +88,10 @@ index 3a5f6fa..6bd9d3d 100644
 +      { "K4", GFX_GLIDEN64 }, /* Kirby 64: The Crystal Shards */
 +      { "YW", GFX_GLIDEN64 }, /* Harvest Moon 64 */
 +      { "M8", GFX_GLIDEN64 }, /* Mario Tennis */
++      { "PO", GFX_GLIDEN64 }, /* Pokemon Stadium */
++      { "V8", GFX_GLIDEN64 }, /* Vigilante 8 */
++      { "SU", GFX_GLIDEN64 }, /* Rocket: Robot on Wheels */
++      { "BQ", GFX_GLIDEN64 }, /* BattleTanx - Global Assault */
 +      /* Drawn wrong by glN64, right and as fast by Glide64 */
 +      { "FU", GFX_GLIDE64 },  /* Conker's Bad Fur Day */
 +      { "ZS", GFX_GLIDE64 }   /* The Legend of Zelda: Majora's Mask */
@@ -88,7 +107,7 @@ index 3a5f6fa..6bd9d3d 100644
  static void core_settings_autoselect_rsp_plugin(void);
  
  static void core_settings_set_defaults(void)
-@@ -589,6 +619,8 @@ static void core_settings_set_defaults(void)
+@@ -589,6 +623,8 @@ static void core_settings_set_defaults(void)
  #endif
     }
  
@@ -97,7 +116,7 @@ index 3a5f6fa..6bd9d3d 100644
     gfx_var.key = "parallel-n64-gfxplugin-accuracy";
     gfx_var.value = NULL;
  
-@@ -957,6 +989,7 @@ static bool emu_step_load_data()
+@@ -957,6 +993,7 @@ static bool emu_step_load_data()
              log_cb(RETRO_LOG_ERROR, "mupen64plus; Failed to query ROM header information\n");
           goto load_fail;
        }
@@ -105,7 +124,7 @@ index 3a5f6fa..6bd9d3d 100644
  
     }
     if (disk_data != NULL && disk_size != 0)
-@@ -3609,7 +3642,7 @@ void update_variables(bool startup)
+@@ -3609,7 +3646,7 @@ void update_variables(bool startup)
     }
     else
     {

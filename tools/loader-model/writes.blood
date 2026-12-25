@@ -47,6 +47,10 @@ pub struct Writer {
     /// A sector is written whole or not at all. If not, a torn header may stop the ROM before it looks at sector 512,
     /// which BaseOS has seen.
     pub whole_sectors: bool = true,
+    /// Proposed (F8): a first stage that can't read its images twice takes the other copy's.
+    pub borrows: bool = false,
+    /// It carries the checksum of its own file's images. False: any whole ones will do.
+    pub borrows_own: bool = true,
     /// To see that the write ever ends.
     pub says_done: bool = false,
 }
@@ -161,6 +165,10 @@ impl verify.Model<W, WA> for Writer {
         if runs.images != runs.head {
             broken.push(rule("mixture", move "a first stage starts images that are half written or another file's"))
             return
+        }
+        let lent = if runs == s.first { s.second.images } else { s.first.images }
+        if m.borrows && !m.borrows_own && lent != runs.head && (lent == OLD || lent == NEW) {
+            broken.push(rule("lent", move "its own images can't be read, and it starts another file's"))
         }
         let u = if runs.head == NEW && m.other_uboot { s.uboot2 } else { s.uboot }
         if m.must_fall_back && u != runs.head { broken.push(rule("no-fallback", move "it starts, with no U-Boot behind bird-boot")) }

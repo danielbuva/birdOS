@@ -1,0 +1,141 @@
+# The last loader: every idea, in or out
+
+dani, 2026-12-25: a loader change may need a reflash, so the loader is to be exhausted and then locked before the alpha.
+This page is the one list. Each idea that would change the loader and is not in the candidate file
+[`43ded73e`](../kernel/bird-boot/README.md#the-second-loader-file) has a verdict. **Nothing on this page is built into a loader
+or runs on a unit.** `43ded73e` itself has not been written to one either.
+
+**M** measured on A unless it says B, **R** read or counted in code, **E** estimate. Bytes are taken at the card's 23.8 MB/s (M), so 1 KB is
+0.04 ms, and one more read command at 0.23 to 0.25 ms (M, [B](LOADER_START.md#the-estimate)). What the boot ROM reads is slower: 1 KB is 0.17 ms (R).
+
+## In short
+
+1. **The loader can be locked and birdOS can still get faster.** [bird-boot splits in two](#bird-boot-in-two-parts): a small part that is locked, and the
+   rest as a file of each build, replaced by ordinary updates. It costs no time and even saves about 1.5 ms (E).
+2. **Then only the first stage and BL31 have to be final.** What is left there is 3 to 4 ms (E), all in the first stage, listed as F1 to F5.
+3. **Everything larger is on the other side of that line:** about 35 ms from the late archive, the kernel split, denser packing.
+4. **One choice is dani's:** [deep sleep](#deep-sleep-what-it-really-costs). The kind we have planned costs a start nothing. The deeper kind can't be added after the lock.
+
+## Into the final loader
+
+| # | Change | Gain | Risk | What proves it |
+| --- | --- | ---: | --- | --- |
+| F1 | **[bird-boot in two parts](#bird-boot-in-two-parts)** | 1.5 ms (E), and no loader write for any later idea on this page | Medium. A frozen agreement between the two parts | Every fault case of `check-bird-boot.py` again, with a missing, old, damaged and hanging second part. Ten starts on A from memory |
+| F2 | **No eMMC code in the first stage** ([`spl:sd-only`](BOOT_ROM.md#could-the-first-stage-be-smaller), written), and a header that names the shorter length | 0.4 ms (R for the bytes) | Low. All card replays pass. New is only the length | The ROM under [brom.py](../kernel/uboot-fast/check/brom.py) with the exact file, then the ROM's own time marks on A |
+| F3 | **One read for BL31 and bird-boot, from fixed places,** instead of five reads through a general image format. Our packer writes the places into the first stage | 1 ms for four commands, 0.8 for 4.5 KB less in the ROM's read (E) | Medium: a new way to load, where a fault means a dark unit | The linked replays with each piece missing, late or damaged. If it isn't clean, F3 stays out and the rest goes ahead |
+| F4 | **No error texts for the serial pads** in the first stage | 0.6 ms (E), about 3.5 KB | Low. The notes in on-chip memory stay. Nobody has pads soldered | Same replays, same register trace for RAM |
+| F5 | **The 16 s watchdog from the first instruction on,** at every start and not only when the card's session is kept | 0. For safety: today a first stage that hangs stays dark | Low | [Loader model](../tools/loader-model/README.md) and the replays |
+| F6 | **BL31 that can deep sleep,** without the sleep program in it | 0, [see below](#deep-sleep-what-it-really-costs) | Low while switched off | BL31's map with and without it, power off and restart on A |
+
+F2 to F4 are separate items, so each can fall out alone. The RAM code stays byte for byte the source it is, and its register trace must not change.
+Also in the final file, by the thread that works on safety: the fallback for a build that hangs, and the second copy of the loader.
+
+## bird-boot in two parts
+
+| | Locked, in the raw area | In a file of each build on BIRD |
+| --- | --- | --- |
+| Holds | Unfinished count, watchdog, which build to try, card reader, FAT, selector, checksum, U-Boot | Processor clock, panel, both unpackers, device tree edits, late archive, the jump |
+| Size | about 15 KB (E) | about 60 KB with one unpacker (E) |
+| Changes with | Never | Each update, like the kernel |
+
+- **No time lost.** These bytes are read at every start already, only from another place. New are one lookup and one read, about 0.4 ms (E).
+  Against it stand 43 KB of zstd (R, 1.8 ms) that a build with a kernel in two halves doesn't carry any more.
+- **If the file is missing, damaged or needs a newer** agreement, U-Boot starts at once, as for an unknown kernel today. If it hangs, the watchdog and the
+  count lead there.
+- **What U-Boot can start is then frozen too:** zstd and the two halves. A later build with another packing has to bring a kernel U-Boot can read, or a damaged
+  second part ends in the fallback to the previous build and not in U-Boot. That belongs in the updater's check.
+
+State: the idea is agreed with that thread. It designs the safety around the file, this one writes the code.
+
+### The agreement
+
+The one thing that is frozen between the two. Agreed on 2026-12-25 with the thread for the loader's safety part, not written.
+
+| | |
+| --- | --- |
+| Name | `START` in the folder of the kernel that the selector names. No new selector line, so U-Boot and older tools read the selector as today. An old build brings its own |
+| Head, 64 bytes | Magic, version of the agreement, file length, CRC-32 of everything behind the head, entry. The length must equal the folder entry's |
+| Place | Always 0x4a100000, up to 1 MiB. The locked part stays whole below it until the jump into Linux |
+| Entered | As an ordinary function with one pointer: second level (EL2), one core, both caches on, memory mapped where it is, watchdog running with 16 s, card selected and idle, its controller's DMA off |
+| Told | Version, length of this record, counter at entry, when the card's 8 s began, the selector's text and which selector it was (current or previous), the tree word BL31 found, the folder and FAT sectors read so far |
+| Returns | "Unknown": U-Boot at once. "Broken": a restart, and the count decides. Not returning is a jump into Linux, or the watchdog |
+| Must not | Write the locked part, or return "unknown" while the card still sends or a second core runs |
+
+- **The locked part looks at three things only:** the count and the fallback word, the `LINUX` line, and the file's head and checksum. How the rest of the selector is
+  read, what a kernel looks like, how much memory there is and what Linux is told belong to the file.
+- **The sectors already read go with it.** Otherwise the file would read the same folders again, about 1 ms (E). It may ignore them.
+- **A new version only adds fields at the end.** The locked part refuses a file that asks for a higher version than its own, and that is the same case as a damaged file.
+- **No file, a damaged or a refused one:** at the trial start of a new build the previous build at once, with its own `START`. Otherwise U-Boot. The updater arms a trial
+  only when the old build has a `START`.
+- **`START` never writes the count or the fallback's word.** Every build made after the split carries `bird.unfinished=1`, and its Linux clears both.
+- **The checksum uses the processor's own CRC-32 instruction,** eight bytes at a time.
+- **Half written:** can't be reached, as the updater writes the selector last. The checksum is for a card that forgot something.
+- **Trials need no loader write:** a new `START` can be tried on a unit from memory, like the lab builds today.
+
+## Not in the loader any more: each can come with an ordinary update
+
+With F1 these need no decision before the lock. Without F1 every one of them would.
+
+| Idea | Gain | State |
+| --- | ---: | --- |
+| [Linux waits for the archive](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives), not the loader | 31 to 35 ms (E) | Written, already in `43ded73e`. Waits for the card-cut trial on A |
+| [Kernel split](KERNEL_SPLIT.md) | nothing at today's sizes (M) | Stopped, off |
+| Device tree packed: 49,524 bytes become about 9,000 (R) | 1.7 ms (E) | **New.** Unpacked while the kernel is read. The panel wakes 1 ms later, which nobody waits for |
+| A kernel in one piece is read before its chain in the file table is checked, because its checksum decides anyway | about 1 ms (E), two or three reads | **New** |
+| Processor voltage set during the first card read, not before it | 0.4 ms (R, 14 bytes on the power chip's bus) | **New** |
+| Kernel's first sector not read twice: the selector says what kind it is | 0.25 ms | Known, kept until now to protect the panel |
+| [Turns of 16 KB](../kernel/bird-boot/README.md#two-halves-on-two-cores) instead of 64 | under 1 ms, only with the late archive | Known |
+| Idle cores do Linux's memory work | up to 10 ms (E), partly gained in Linux since | [After the split](BOOT_TECHNIQUES.md#never-judged-before-today) |
+| Any denser packing of the kernel | 0.3% left in this format (M) | Its unpacker travels with the build |
+| Full speed with 512 MiB, 1 GiB or 4 GiB. Today anything but 2 GiB takes the slow way through U-Boot | about 90 ms on such a unit (E) | No such unit here |
+| Repair with L2+R2 when the kernel itself is broken, a dark start from the charger, another panel | 0 | Each reads a register or two (0.1 to 0.4 ms, E) if it is ever wanted |
+
+## Out, with the reason
+
+| Idea | Gain | Why not |
+| --- | ---: | --- |
+| RAM set up once instead of four times | about 16 ms (E) | dani, 2026-12-25 |
+| Card set-up, or a read into on-chip memory, beside RAM training | 1 ms and up to 5 (E) | It changes what goes on while RAM is trained. A bad result is not a failed start but wrong data later. Today's rule excludes it, and I would keep the rule |
+| Faster card clock, 1.8 V modes | large | dani, and the board can't switch the voltage |
+| [`spl:card-25mhz`](../kernel/uboot-fast/README.md#build) | none any more | The kept card session leaves out the commands it sped up. Both together don't fit |
+| A record of the files' places on the card | 2 to 3 ms (E) | A second truth about which build starts. After a power cut or a change on a computer it can name the old one. Reading the folders costs less than one such mistake |
+| Kernel's read started before BL31 | 0.6 ms (R: BL31 has 177,000 instructions and 0.2 ms of waits left) | Needs the record above |
+| bird-boot arrives while BL31 runs | 0.6 ms (R) | BL31 reads the tree behind it. Not worth a new order for that |
+| Smaller BL31, no tree in it, its bus set-up reused | 0.2 to 0.5 ms (E) | Power off uses the same code. A unit that can't switch off costs more |
+| A small first program that loads the real first stage faster | less than F2 to F4 | It would need the RAM, power and card code itself |
+| Data cache, higher clock or instruction cache earlier in the first stage | under 0.1 ms (E) | 110,000 instructions in all. The instruction cache would run during RAM training |
+| Power chip's bus faster than 400 kHz, fewer rail writes | 0.3 ms (E) | Voltages stay as they are |
+| Small cuts one by one: empty hooks, schedule check, eight-byte move of the tree, repeated clean-ups in BL31 | under 0.05 ms each (R) | The move and the image lookups go with F3. The others don't pay for a changed file |
+| [Power chip's switch-on order](BOOT_TECHNIQUES.md#the-power-chip) | unknown | No write to those registers on any unit. A wrong value means no start until the battery is off |
+| Shorter hold of the power button | 0 | At the chip's shortest |
+| [Panel woken in the first stage](MENU_BEFORE_LINUX.md) | 0 | It is ready before Linux's first picture already |
+| Menu or its background shown by the loader | - | [No](MENU_BEFORE_LINUX.md): the usable menu gets later |
+| Snapshot of a started system | - | [No](BOOT_TECHNIQUES.md#a-snapshot): more bytes than it saves |
+| LZMA or xz on four cores | negative | One core each would finish after the card |
+| Restart without the watchdog's half second | up to 0.5 s of a restart, nothing of a start | The chip's shortest. A restart through the power chip would lose the crash record in RAM |
+| 4 ms the ROM waits if a bit in its clock register is off | 0 on A (M) | Not a loader change. **Look once on B and C** with `rom-facts.py` |
+
+## Deep sleep: what it really costs
+
+**Two kinds, and the lock treats them differently.** Neither is ready, and trying either needs dani's own yes.
+
+| | RAM asleep, power chip on ([planned](DEEP_SLEEP.md)) | Almost everything off |
+| --- | --- | --- |
+| Battery | 3 to 4% an hour elsewhere, unmeasured here | 0 to 0.1% an hour elsewhere |
+| Opening the lid wakes it | Yes | No, only the power button |
+| In the loader | BL31 | BL31 **and the first stage**, which has to bring RAM back without erasing it |
+| Cost at every start | [0.9 ms as designed](DEEP_SLEEP.md#what-the-larger-loader-costs-at-every-start), **about 0 in the form below** | Not known. The first stage would get larger and its RAM code would change |
+| After the lock | Can still come, if F6 is in | **Can't come without a new loader** |
+
+**The 0.9 ms can go.** 18,904 of BL31's 20,480 extra bytes are the program that runs while RAM sleeps. Nobody needs it at a start. Linux can put it into BL31's reserved memory
+just before it sleeps, and BL31 checks it there. BL31 with everything but that program is **exactly as long as without deep sleep** (built here with GCC 13.3:
+41,061 bytes both ways, 61,541 with the program inside). The program then also comes with an update, so a fault in it, or RAM of the other type, needs no new loader.
+Without it, or with a damaged one, BL31 has to refuse the sleep. Neither the hand-over nor that check is written. The Mac's compiler lays BL31 out differently: if the
+remaining code misses its page there, the price is 4 KB, 0.17 ms.
+
+**My advice:** F6 in, off. Leave the second kind out: it changes the RAM code, which is the one part nobody wants to touch, and the lid would no longer wake the handheld.
+
+## What the lock then means
+
+Locked: first stage, BL31, the first part of bird-boot, U-Boot behind it. Before that, the final file needs its [map](LOADER_WEB.md), all replays, the complete emulated
+starts of the signed build, the card-cut trial, and clean starts on A, then B, then C. The candidate has them only in part, and F1 to F6 make a new file.

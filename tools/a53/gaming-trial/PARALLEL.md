@@ -115,6 +115,17 @@ the patch, passes with GL and GLES 2 on software drawing:
 `make test_glsm_draw_target_gles && EGL_PLATFORM=surfaceless ./test_glsm_draw_target_gles`.
 **Owed on A:** Star Fox 64 beside the present core, and the speed.
 
+## A page that is drawn once
+
+A menu or a card is often drawn once, and after that only what moves on it. glN64 and Glide64 keep the page in the
+graphics chip alone, so it was missing after leaving a game and coming back: on C, Pokemon Stadium's page for choosing
+Pokemon stayed black until the next page. [parallel-return.patch](../../system/parallel-return.patch) puts the picture behind
+the saved position (614 KB before packing) and back on the screen when it is loaded, for every game with these renderers.
+[check-n64-return.py](../../cloud/check-n64-return.py): glN64 shows the right pictures after coming back, before it showed none.
+Build 20's positions load with it, and build 20's core loads the new ones. Off (`n64_page=0` in cores.sh), run on no
+handheld: how much longer leaving a game takes is [owed on C](../../../docs/HANDHELD_CHECKS.md#4-checks-kept-with-their-subject). GLideN64
+takes such a page back from the console's memory by itself, though what was drawn last can be missing.
+
 ## The same picture again
 
 [parallel-repeat.patch](../../system/parallel-repeat.patch), last. Most games draw 30 or 20 pictures a
@@ -303,13 +314,20 @@ GLideN64. **Owed on C:** the farm's speed, and these games' pictures against 19'
 
 ## Factor 5's own program
 
-**Off on main** (`n64_factor5=0` in `cores.sh`) since December 25, and not in build 20. With it Rogue Squadron stands still on C:
-black from the moment a level is chosen ("Ambush at Mos Eisley"), two runs of two, up to 94 seconds, the emulator at full
-speed. With build 19 the text "Chapter 1" comes. On B, with other presses, the text came. It stays off until the cause is
-repaired and both games have been played into a level.
+**Off on main** (`n64_factor5=0` in `cores.sh`), in build 20 as a commit of its own. Without the repair of [late pictures](#late-pictures)
+Rogue Squadron stood still with it. On C with both (December 25, 1416 MHz, muted), percent of full speed over the first 84 seconds:
 
-[parallel-factor5.patch](../../system/parallel-factor5.patch) sends the graphics lists of Rogue Squadron, Battle for Naboo and
-Indiana Jones to GLideN64, which reads them itself, when GLideN64 draws. Any other renderer keeps the interpreter.
+| Game | Build 19 | Interpreter | With both |
+| --- | --- | --- | --- |
+| Rogue Squadron | 71 | 47 | 79 |
+| Battle for Naboo | 50 | 33 | 42 |
+
+Both play into their first level, are left there and come back. Naboo's films stay behind 19: about a third of the emulator's thread
+goes into switching the console's interrupts off and on. That repair is for the build after 20.
+
+[parallel-factor5.patch](../../system/parallel-factor5.patch) sends the graphics lists of Rogue Squadron and Battle for Naboo
+to GLideN64, which reads them itself, when GLideN64 draws. Any other renderer keeps the interpreter, and so does Indiana Jones: it
+has such a program too, but we don't have the game to see it drawn.
 [parallel-pixels.patch](../../system/parallel-pixels.patch) goes on top: pictures go to the console's memory and back sixteen
 pixels at a time ([check](../../cloud/check-n64-pixels.py): 53 million pixels, none different).
 
@@ -327,7 +345,58 @@ for a picture, main's core with parallel-ordinary against the same with one and 
 The games run faster, so the same buttons land in other places: the two Star Wars games are judged by their menus,
 films and opening text, which look right, and no level was played. Twelve positions, six a game, saved while such games ran and loaded into a
 fresh start, all went on. World Driver, Stunt Racer and Mario Tennis show the same scenes before and after. **Owed on
-C:** a level of both, Indiana Jones, their pictures beside 19's, and the speed over 19's 84 seconds.
+C:** 19's pictures from inside both levels, to lay beside ours.
+
+## Late pictures
+
+[parallel-late.patch](../../system/parallel-late.patch) (`n64_late=0`, **off on main**) repairs a crash that any game drawn by
+GLideN64 with the copy back can meet when it changes pages. The console has a picture in its memory when the game hears that it is
+finished. This core copies it there at the end of a later list, and to the place it was drawn. If the game has given that memory
+away in between, the copy lands on the new owner. 19's older GLideN64 writes the older picture to the current one's place
+instead: a picture behind, but never late.
+
+Found in Rogue Squadron, standing still on C after a level is chosen. Its own thread had crashed in its memory manager: a
+block had the size `00010001`, two black pixels, right behind 110 KB of the page that had faded out. The emulator goes on
+at full speed, so a black screen at 100 % is the sign.
+
+With the patch every 4 KB of the memory a picture will land on gets a sum when the copy is asked for. When it lands, a piece with
+another sum stays as the game left it. [check-n64-late.py](../../cloud/check-n64-late.py) runs the core's own code with a stand-in
+for the graphics chip and a made-up game: 20,000 pictures and as many
+writes by the game, nothing of the game's lost, five planted faults found.
+
+Measured on B (December 25), Rogue Squadron from the page before the level's, 1,800 pictures, a press every 78 pictures:
+
+| Presses begin | Without | With |
+| --- | --- | --- |
+| at 0 | **stands still** | goes on |
+| 13 later | goes on, 3 late pictures met changed memory | |
+| 26 later | **stands still** | goes on |
+| 39 later | **stands still** | goes on |
+
+Then every N64 game on B from its start with the patch, 9,060 pictures each (2.5 minutes at full speed), counting the late pictures that met
+memory the game had changed. Without the patch each of them writes over something, whether the game still needs it or not. None stood still.
+
+| Game | Late pictures on changed memory | Cost of looking, a picture |
+| --- | --- | --- |
+| Kirby 64 | **11** | 0.24 ms |
+| Rogue Squadron | 4 | 0.66 ms |
+| Battle for Naboo | 3 | 0.71 ms |
+| World Driver Championship | 1 | 0.47 ms |
+| Mario Tennis, Stunt Racer 64 | 0 | 0.30 ms |
+| F-Zero X, Mario Kart 64, Super Mario 64 (gln64) | not affected | none |
+
+On C the presses that stood still three times out of three went on in four runs out of four, five times past the place, into the
+first level. **Owed on C:** every GLideN64 game through several changes of page.
+
+## Leaving in the middle of a picture
+
+Until December 25 the core played one more picture when a game was left, from the time when it had a thread of its own to bring to
+an end. The graphics context is gone by then. A graphics program that waits for the chip to take its list, as Factor 5's does, was
+started again and again until the picture's time was up: on a computer 2,561 times for one picture. Battle for Naboo once did not
+end within 20 seconds on C (drawn by the interpreter, 6981ab5f).
+[parallel-leave.patch](../../system/parallel-leave.patch) takes that picture out, so every N64 game is also left about one picture
+sooner. RetroArch has written the battery save and the position before. [check-n64-leave.py](../../cloud/check-n64-leave.py) stages
+the case: 607 ms before, 6 ms after, on a computer. C still has to leave Battle for Naboo with it.
 
 ## Pictures a game wants back
 

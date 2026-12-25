@@ -1,8 +1,10 @@
-Rogue Squadron, Battle for Naboo and Indiana Jones go to GLideN64, which knows their graphics programs.
+Rogue Squadron and Battle for Naboo go to GLideN64, which knows their graphics programs.
 
-These three brought a graphics program of their own (Factor 5's). It always went to the interpreter for the console's
-graphics processor (cxd4), because a renderer without that program would stop the game after its first piece. GLideN64
-has it (F5Rogue.c, F5Indi_Naboo.c), so with GLideN64 the list goes there. Every other renderer keeps the interpreter.
+They brought a graphics program of their own (Factor 5's). It always went to the interpreter for the console's graphics
+processor (cxd4), because a renderer without that program would stop the game after its first piece. GLideN64 has it
+(F5Rogue.c, F5Indi_Naboo.c), so with GLideN64 the list goes there. Every other renderer keeps the interpreter.
+
+Indiana Jones has such a program too and stays with the interpreter: we don't have the game to see it drawn.
 
 World Driver Championship and Stunt Racer 64 stay with the interpreter: they are faster than in build 19 already, and
 their colours are right there.
@@ -40,7 +42,7 @@ their colours are right there.
          return &rs_gfx_task;
      case 0x1f7bb:
          return &zboss_gfx_task;
-@@ -745,9 +755,13 @@
+@@ -745,6 +755,8 @@
       * never the one-shot dlist forward, whose forced TASKDONE kills
       * the server after its first slice and deadlocks the game. */
      case 0x25c16:       /* Battle for Naboo */
@@ -49,8 +51,3 @@ their colours are right there.
          l_naboo_emit = 1;
          return &naboo_gfx_task;
      case 0x25c53:       /* Indiana Jones and the Infernal Machine */
-+        if (gfx_plugin_reads_factor5(hle))
-+            return &send_dlist_to_gfx_plugin;
-         l_naboo_emit = 1;
-         return &naboo_gfx_task;
-     }

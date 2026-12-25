@@ -36,10 +36,12 @@ settings based solely on this source matrix.
 
 ## Taken for the build after 20
 
-**On main since 2026-12-24, for the build after 20. The Docker build is still
-owed**, and nothing here is in a build or on a unit. Build 20 is frozen at
-`b151eed7`, which has none of it. The tables here still describe the pins of
-builds up to 20.
+**On main since 2026-12-24, for the build after 20. The Docker build passed on
+2026-12-25** (**guest**), on `8d04ab9c`: both bases, kernel, emulators, apps,
+ports libraries and reader, with all SYSTEM tests. It is a trial signed with the
+development key and goes on no handheld, so nothing here is on a unit. Build 20
+is frozen at `b151eed7`, which has none of it. The tables here still describe the
+pins of builds up to 20.
 
 | Change | What it is | How it was checked (**host**) |
 | --- | --- | --- |
@@ -49,12 +51,12 @@ builds up to 20.
 | curl 8.24.0 | Buildroot's f0cda000bc in `buildroot.patch`: 14 CVEs, two of them use-after-frees in the OpenSSL backend (CVE-2026-111878, -111952). NTLM is gone, nothing of ours uses it | The same version the scraper and Moonlight already pin |
 | glibc 2.41-194 | Buildroot's e6cc93e60b: CVE-2026-121757, -136270, -145112, -146837, -148716. Each needs a hostile setting or a failed allocation, taken because the volumes are rebuilt anyway | `elf/dynamic-link.h` is unchanged, our relocation patch applies |
 | libarchive 3.8.12 | Not on Buildroot's branch, which has 3.8.10. mpv reads a file by its content, so a "video" that is an archive reaches it | Release signature of key 659C84C0…2B36, which also signed 3.8.10 |
-| Book reader: MuPDF 1.25.6 | CVE-2026-3308, a very wide image in a PDF overran its row buffer. Two size checks in [reader.patch](../tools/system/reader.patch), after MuPDF 1.28.6's | On x86-64, with MuPDF's own library: the old code accepted a row that wraps, the new one refuses it, and four normal depths decode to the same bytes. The reader stage has to be rebuilt |
+| Book reader: MuPDF 1.25.6 | CVE-2026-3308, a very wide image in a PDF overran its row buffer. Two size checks in [reader.patch](../tools/system/reader.patch), after MuPDF 1.28.6's | On x86-64, with MuPDF's own library: the old code accepted a row that wraps, the new one refuses it, and four normal depths decode to the same bytes. The reader stage built with it |
 | `btmon` left out | [prune.sh](../tools/system/prune.sh): nothing runs it, and leaving it out answers CVE-2026-105460. The Bluetooth guest check uses Ubuntu's own | By reading the callers |
-| Linux: two backports | [bluetooth-index-list.patch](../tools/system/bluetooth-index-list.patch) (CVE-2026-143781, from 7.3.8) and [rtw88-sdio-tx-padding.patch](../tools/system/rtw88-sdio-tx-padding.patch) (CVE-2026-139688, from 7.3.6). Both faults are in 7.0.11; 7.0.y ended at 7.0.14 without either | Apply with zero fuzz (no vendor patch touches the two files), and both objects compile for arm64 with clang. Not booted |
+| Linux: two backports | [bluetooth-index-list.patch](../tools/system/bluetooth-index-list.patch) (CVE-2026-143781, from 7.3.8) and [rtw88-sdio-tx-padding.patch](../tools/system/rtw88-sdio-tx-padding.patch) (CVE-2026-139688, from 7.3.6). Both faults are in 7.0.11; 7.0.y ended at 7.0.14 without either | Apply with zero fuzz (no vendor patch touches the two files), and the kernel built with them. Not booted on a handheld |
 
 **Cross-built on an x86-64 Linux host** with the recipe's own preparation and
-defconfig (Buildroot's own cross compiler; not the native Docker build): the new
+defconfig (Buildroot's own cross compiler; before the native Docker build): the new
 glibc with our relocation patch, OpenSSL, OpenSSH, GnuTLS, Expat, zstd, curl,
 FFmpeg and wlroots with its patch all built for arm64, and Expat, OpenSSL, curl and
 FFmpeg for armhf. Against the old versions
@@ -115,15 +117,17 @@ driver) stop applying, beside one that the same script also fails on 7.0.11; of
 `sysfs-activate` need rework. Then the config, the out-of-tree drivers, and
 every start cut measured again on A.
 
-The real build and a handheld still have to show:
+`8d04ab9c` holds every change in the table, and the build checks what it
+downloads against the two archive locks in `compose.sh`, which are the ones
+computed for these versions. That is from the sources and the pass; the built
+files themselves were not opened.
 
-1. Both bases build from empty volumes (`bird-source-2025.02.21` and its
-   `-armhf` pair) and every archive lock and check passes. The builder image is
-   the same as before under a new tag.
-2. `load-map.py --system` accepts the image; SYSTEM's size against the build
+Still to show:
+
+1. `load-map.py --system` accepts the image; SYSTEM's size against the build
    before.
-3. Guest tests of the system, boot and update stages.
-4. On C: applications ready and Game Boy hand-over to sound, 8 starts each,
+2. Guest tests of the boot and update stages.
+3. On C, with the first build that may go on it: applications ready and Game Boy hand-over to sound, 8 starts each,
    against the build before; an SSH and SFTP login, and a wrong password; a
    PortMaster download over TLS (ports find the new libraries); Wi-Fi and a
    Bluetooth gamepad with the new kernel patches; a film; a PSP

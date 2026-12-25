@@ -29,7 +29,7 @@ hardcoded and never checked.
   and a wrong stored answer means no start at all. The
   [loader review](BOOT_CONTRACT.md#pre-release-architecture-pass-deferred)
   decides whether geometry moves to setup. Electrical timing never does.
-  Written since, in no loader: [the size as a fixed fact, checked at every start](LPDDR3.md#trained-once).
+  dani decided on 2026-12-25 against [a fixed or kept size](LPDDR3.md#trained-once): every start searches.
 * **A card moved to another handheld** carries the first one's answers. Setup
   must be able to run again without costing a normal start anything. [The
   way out](UNIT_SETUP.md#the-start-file-is-the-answer) uses the L2 and R2 start.

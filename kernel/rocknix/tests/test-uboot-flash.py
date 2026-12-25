@@ -42,6 +42,8 @@ def main():
         (work / "bin/id").write_text("#!/bin/sh\necho 0\n")
         (work / "bin/uname").write_text("#!/bin/sh\necho Linux\n")
         (work / "bin/sync").write_text("#!/bin/sh\n")
+        # The macOS head: the image here is a whole number of sectors, so nothing is left to pad.
+        (work / "bin/head").write_text(f'#!/bin/sh\n[ "$2" != 0 ] || exit 1\nexec {shutil.which("head")} "$@"\n')
         for tool in (work / "bin").iterdir():
             tool.chmod(0o755)
         (work / "new").write_bytes(new)

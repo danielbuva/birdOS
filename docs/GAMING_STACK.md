@@ -821,7 +821,7 @@ installed one in memory, loads the same scene and takes it all back.
 | --- | --- | --- |
 | Everything of [Before build 20](#before-build-20) | On `main` | Its rows on C |
 | [Crackling in every game](AUDIO_SESSION.md#the-crackle-in-every-game) | Fixed for 20: 10 stops in 15 minutes on A became none | V-Rally 3 on C, dani's ears |
-| [N64 in ParaLLEl](../tools/a53/gaming-trial/PARALLEL.md) | F-Zero X 97% instead of 53% on A. Conker and Majora's Mask draw with Glide64, Kirby 64, Mario Tennis, Harvest Moon 64 and a few more with GLideN64, the rest with gln64. **Donkey Kong 64** loses letters and parts of the floor. Build 20 has it (e4661c7e): [14 games right on C](../tools/a53/gaming-trial/PARALLEL.md#build-20s-core-on-c), Rogue Squadron and Battle for Naboo slower than in 19. [every S2DEX background](../tools/a53/gaming-trial/PARALLEL.md#nintendos-program-for-flat-pictures), black before, is repaired, and so are [the commands of the games' own graphics programs](../tools/a53/gaming-trial/PARALLEL.md#what-the-games-own-graphics-programs-do-differently) and [what the drawing chip does with a pixel](../tools/a53/gaming-trial/PARALLEL.md#against-the-drawing-chip-itself), palettes that were mixed up and loads that ran past the memory included | 36 games on C, old against new |
+| [N64 in ParaLLEl](../tools/a53/gaming-trial/PARALLEL.md) | F-Zero X 97% instead of 53% on A. Conker and Majora's Mask draw with Glide64, Kirby 64, Mario Tennis, Harvest Moon 64 and a few more with GLideN64, the rest with gln64. **Donkey Kong 64** loses letters and parts of the floor. Build 20 gets the head of `claude/n64-build-20` once [every N64 game was seen beside 19 on C](../tools/a53/gaming-trial/PARALLEL.md#build-20s-core-on-c). Only Battle for Naboo is known to be slower than in 19. [every S2DEX background](../tools/a53/gaming-trial/PARALLEL.md#nintendos-program-for-flat-pictures), black before, is repaired, and so are [the commands of the games' own graphics programs](../tools/a53/gaming-trial/PARALLEL.md#what-the-games-own-graphics-programs-do-differently) and [what the drawing chip does with a pixel](../tools/a53/gaming-trial/PARALLEL.md#against-the-drawing-chip-itself), palettes that were mixed up and loads that ran past the memory included | 36 games on C, old against new |
 | [Short picture queue for GBA and PlayStation](FRAME_LATENCY.md#heavier-games-with-the-fixed-short-queue) | About 16 ms sooner in three games on C | Again with the kernel's own flip times, with a queue that shrinks |
 | [PSP, 2.0.2](#wipeout-on-psp) | 15 games and two races passed, on C also seven games' positions and an own save both ways with 19's | Longer play, own saves of a second game |
 | [Dreamcast pictures and sound](#soulcaliburs-sound) | In build 18 (A and B), not in the 17 on C | A disc change. The breaks after loading a position |
@@ -1179,7 +1179,7 @@ when a game used an address above the cache's 32 KB: fixed in the patch. `mac.w`
 saturation loses the upper half of the sum: kept as it is, so that both give the same
 results, and to be corrected in both at once.
 
-**Tiles and sprites, on main, off, being timed on B:** `saturn_draw=1` adds
+**Tiles and sprites, on main, off:** `saturn_draw=1` adds
 [shorter code](../tools/system/saturn-draw.patch) for turning the console's tiles and sprites
 into a picture's parts. In the recordings from B that is 18% of the game's thread in NiGHTS,
 8% in Virtua Fighter 2 and, with backgrounds that scroll line by line, 11% in Sega Rally. The core asks the same questions for every
@@ -1188,6 +1188,15 @@ sixteen numbers into colors at a time. What hangs on the single pixel stays with
 [check-saturn-drawing.py](../tools/cloud/check-saturn-drawing.py) compares both, byte by byte:
 60,000 random tiles, bitmaps, sprites and scrolling maps, 0 different, and all three planted faults found
 (emulated, no measure of speed). Saved positions don't hold any of it.
+
+Measured on B on 2026-12-25 together with [the shorter upload in the graphics driver](MESA_UPLOAD.md), two rounds
+of the same scenes, `saturn_nuub` and `saturn_sh2` in both. Time of the game's own thread for one picture:
+
+| Game | Old driver, old drawing | New driver, new drawing |
+| --- | --- | --- |
+| Sega Rally | 20.8 ms (47.3 pictures a second) | 14.8 ms (57.2) |
+| Virtua Fighter 2 | 13.6 ms | 12.2 ms |
+| NiGHTS | 13.0 ms | 11.4 ms |
 
 ### Before the Saturn changes go on
 

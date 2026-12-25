@@ -147,7 +147,7 @@ Of about 40.7 KB used (symbol sizes of the linked file, cloud GCC 13 build):
 | Image and device tree reading (FIT) | 4.5 | Mostly, with a fixed table of where the three images are. A new loading path to prove |
 | Console printing and its texts | about 3.5 | Mostly. A dead start then says nothing on the serial pads |
 | Power chip and its bus | 2.4 | Little |
-| eMMC support | 1.7 | Yes: this handheld starts from SD |
+| eMMC support | 2.3 | Yes: this handheld starts from SD. Written as `spl:sd-only`, off: 2,360 bytes less, all card replays pass |
 | The rest (clocks, entry, general) | 7 | Little |
 
 A step pays 0.087 ms per 512 bytes, but only if the padding shrinks with it: the file is padded to 40,960 bytes now,

@@ -67,7 +67,9 @@ Times are guesses.
    [boot roadmap](BOOT_STAGES.md#next-boot-work)**, with PaperPlane filmed the same way.
 
 **Beside A, first starts from memory, nothing installed** (each comes back to the installed build with the power button if it hangs)
-- The split's rehearsal once more, with an archive whose helper waits 500 ms for the card ([why](KERNEL_SPLIT.md#the-card-came-too-late-for-the-shell)): every start has to say "Checking disk(s): /dev/mmcblk0p1".
+- `card_find`, before a build with it goes out ([why](BOOT_STAGES.md#linux-finds-the-card)): a start from power-off (a start from memory finds a card that is awake), two other makes of card in the first slot, a card in the
+  second slot, both at the start and pushed in later, and Wi-Fi joins after a start. Also the times of the form that is quick only once, and one sleep and wake, which starts the card again.
+- The same helper in an ordinary start: the log says "Checking disk(s): /dev/mmcblk0p1" every time, and the menu, storage and applications come when they did before. In no build yet.
 
 **With headphones, a USB headset and a Bluetooth headset, about 10 minutes**
 7. Plug in and pull out during play: the sound moves each time and never jumps in
@@ -142,8 +144,8 @@ Watch for these:
 
 **The build after 20** also needs fresh volumes, `bird-source-2025.02.21` and its
 `-armhf` pair: the [upstream security fixes](UPSTREAM_SECURITY_REVIEW.md#taken-for-the-build-after-20)
-change Buildroot, FFmpeg and two kernel files, and no Docker build of them has run
-yet.
+change Buildroot, FFmpeg, two kernel files and the reader. A Docker trial build of
+`8d04ab9c` passed in the guest (2026-12-25); no unit has run them.
 
 ## 2. On C, first install (safety and sound)
 1. Done on build 11 (2026-12-22): no `deep`, boot, memory, saved volume, volume keys, RetroArch, MPV, a port and a 32-bit client ([results](AUDIO_SESSION.md#on-c)).
@@ -411,6 +413,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Leaving a game | [RETURN_PATH](RETURN_PATH.md#needs-c) | Installed. Game Boy timed, DraStic, ports and the rare cases not |
 | Power off, step by step (P1 to P5, the build after 19; P1, P2 and P4 on A and P5 on C without hands, P5 before a build with the changed RetroArch is signed, P3 with dani) | [POWER_OFF](POWER_OFF.md#marks) | Emulator and host test, on no unit |
 | Leaving a game without a shell, and the quicker close (steps 8 and 9, C, the build after 19) | [RETURN_PATH](RETURN_PATH.md#needs-c) | Host test and emulator. The quicker close is off |
+| N64 pages after coming back (`n64_page=1` against `0` in otherwise the same build after 20, C). All of it before the switch goes on: a position saved by build 20 loads with it. Positions of 18 and 19 are another emulator's and are left alone, as in build 20: the game starts from its own save, nothing crashes. A position saved with it, taken back to build 20, loads or is refused, and the game's own save has the same checksum before and after. Then ten exits and ten returns of each, alternating, in Super Mario 64 and in Pokemon Stadium on the page for choosing Pokemon: the page is whole at once, and leaving and coming back are no slower. Slower: numbers to dani first | [PARALLEL](../tools/a53/gaming-trial/PARALLEL.md#a-page-that-is-drawn-once) | Off. On a computer build 20's core loads the new file, and the pictures match |
 | From game to game without the menu (GS1 to GS8, C, the first build with it) | [GAME_SWITCH](GAME_SWITCH.md#on-c) | Host test and emulator, off, in no build |
 | The last 30 seconds as a video (CL1 to CL6, C, the first build with it; CL1 takes a minute and decides the rest, CL6 with dani) | [CLIPS](CLIPS.md#on-c) | Host test and emulated Linux, off, in no build |
 | Delete and add one emulator (the build after 20; the first build with emulators as parts, B or C) | Run one game of it, leave, `part delete`: `losetup` no longer shows its file, the row goes, saves are there. Then power off: no disk check at the next start. `part add` from the update file: the time of each, and the game goes on where it was. The same with the last RetroArch emulator. With a full card and a save that waits: deleting another part brings it onto the card ([order](CHOICES.md#delete-or-add-one-part-on-the-handheld)) | Host test and emulator, in no build |
@@ -419,7 +422,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Memory at the menu and in play | [IDLE_MEMORY](IDLE_MEMORY.md#needs-c) | Installed. The huge-page reserve and swap trials are open |
 | Menu power and dimming | [IDLE_POWER](IDLE_POWER.md#the-one-session-with-dani), dimming [by hand](IDLE_POWER.md#dimming-by-hand) | Installed |
 | Kernel start | [KERNEL_SPECIALIZATION](KERNEL_SPECIALIZATION.md#needs-c) | Installed, the total is in the [baseline](BASELINE.md) |
-| Upstream security fixes (the build after 20, C, B for the PSP movie) | [UPSTREAM_SECURITY_REVIEW](UPSTREAM_SECURITY_REVIEW.md#taken-for-the-build-after-20) | On main for the build after 20. The Docker build is owed, in no build |
+| Upstream security fixes (the build after 20, C, B for the PSP movie) | [UPSTREAM_SECURITY_REVIEW](UPSTREAM_SECURITY_REVIEW.md#taken-for-the-build-after-20) | On main, Docker trial build passed in the guest, on no unit |
 | Bluetooth | [BLUETOOTH](BLUETOOTH.md#needs-c) | Installed, needs pads |
 | Crash note | [CRASH_LOG](CRASH_LOG.md#device-trial) | Installed. Holding the power key passed on A, left on C |
 | Updater and rescue | [ONE_BUILD_UPDATE](ONE_BUILD_UPDATE.md#on-c) | Updater works on C and A. Left: hands, a real power cut, repair. With the first build signed with `--packs`: leave a part out, add one through Manage > Software > Updates, go back, and time keep, which no longer reads the old build. The counter on the screen must move while it unpacks. The update log says `kernel pieces: 1` |

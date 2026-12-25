@@ -43,10 +43,32 @@ else
 fi
 # All of it in one go, where a browser is there to paint.
 if NODE_PATH=${NODE_PATH:-$(npm root -g 2>/dev/null)} node -e 'require("playwright")' 2>/dev/null; then
-	mkdir "$TMP/whole"
-	node "$ROOT/tools/es-theme/convert.mjs" "$TMP/packs/theme" "$TMP/whole/good" only=SNES,GB >"$TMP/log"
-	grep -q 'on the card' "$TMP/log"
-	python3 -B "$ROOT/tools/plumage/hostile.py" "$TMP/whole"
+	# A Playwright module does not guarantee its separately installed browser.
+	# Check the real launch; only an absent executable is a facility skip.
+	if NODE_PATH=${NODE_PATH:-$(npm root -g 2>/dev/null)} node -e '
+const { chromium } = require("playwright");
+(async () => {
+    let browser;
+    try { browser = await chromium.launch(); }
+    catch (error) {
+        if (String(error.message).includes("Executable doesn\x27t exist at")) {
+            process.exitCode = 77;
+            return;
+        }
+        throw error;
+    }
+    await browser.close();
+})().catch(error => { console.error(error); process.exitCode = 1; });
+'; then
+		mkdir "$TMP/whole"
+		node "$ROOT/tools/es-theme/convert.mjs" "$TMP/packs/theme" "$TMP/whole/good" only=SNES,GB >"$TMP/log"
+		grep -q 'on the card' "$TMP/log"
+		python3 -B "$ROOT/tools/plumage/hostile.py" "$TMP/whole"
+	else
+		status=$?
+		[ "$status" -eq 77 ] || exit "$status"
+		echo "skip - Playwright Chromium executable missing, no theme was converted"
+	fi
 else
 	echo "skip - no Playwright, no theme was converted"
 fi
