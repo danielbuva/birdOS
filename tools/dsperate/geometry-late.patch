@@ -1,0 +1,526 @@
+diff --git a/src/core/gpu/gpu.cpp b/src/core/gpu/gpu.cpp
+index 34f62a35..de8be84c 100644
+--- a/src/core/gpu/gpu.cpp
++++ b/src/core/gpu/gpu.cpp
+@@ -691,6 +691,9 @@ void Gpu::hand_frame() {
+ // The frame ends here for the frontend (NDS::set_stop_at_vblank), not at line 0: the picture is finished and
+ // becomes the readers', which begin_frame() then leaves alone.
+ void Gpu::end_frame_at_vblank() {
++  // The 2D worker is about to be waited for, and what it waits for is the 3D: draw some of it meanwhile.
++  static const bool help = !(std::getenv("DS_R3D_HELP") && std::getenv("DS_R3D_HELP")[0] == '0');
++  if (help && (inflight_[0] || inflight_[1])) nds_.gpu3d.renderer().help();
+   { prof::Scope j(prof::JOIN0); join_worker(JoinSite::Line0); late_join(); }
+   if ((front_[0] != page_[0] || front_[1] != page_[1]) && !lines_in_flight()) settle_pages();
+   settled_ = true;
+diff --git a/src/core/gpu/gpu3d.cpp b/src/core/gpu/gpu3d.cpp
+index af25f6f4..692ece54 100644
+--- a/src/core/gpu/gpu3d.cpp
++++ b/src/core/gpu/gpu3d.cpp
+@@ -17,6 +17,7 @@
+ #include <cstdio>
+ #include <cstdlib>
+ #include <cstring>
++#include <map>
+ 
+ namespace ds::gpu {
+ 
+@@ -293,6 +294,7 @@ Gpu3D::Gpu3D(NDS& nds) : nds_(nds), renderer_(nds) {
+   if (const char* e = std::getenv("DS_GPU_GEOM")) geom_mode_ = !std::strcmp(e, "only") ? GeomMode::Only : GeomMode::Off;   // see geom_mode_
+   const char* const t = std::getenv("DS_GX_THREAD");
+   ahead_on_ = t ? std::atoi(t) != 0 : host_cores() >= 3;
++  if (const char* e = std::getenv("DS_GX_LATE")) late_ = std::atoi(e);
+   reset();
+ }
+ 
+@@ -305,6 +307,7 @@ void Gpu3D::reset() {
+   exec_want_.store(true, std::memory_order_relaxed);
+   std::lock_guard<std::mutex> lk(exec_mu_);   // the geometry thread is out of the state from here on: the log is empty
+   exec_want_.store(false, std::memory_order_relaxed);
++  vb_wait_ = raster_due_ = false;
+   clear_log();
+   view_ = StackView{}; overflow_ = 0;
+   stack_err_ = 0; box_result_ = 0;
+@@ -352,7 +355,7 @@ void Gpu3D::reset() {
+ 
+ void Gpu3D::set_powcnt(u16 value) {
+   // What is logged runs under the switches it was sent under, whichever thread gets to it.
+-  if (geometry_on_ != ((value & (1 << 3)) != 0) || rendering_on_ != ((value & (1 << 2)) != 0)) settle();
++  if (geometry_on_ != ((value & (1 << 3)) != 0) || rendering_on_ != ((value & (1 << 2)) != 0)) { catch_up(); settle(WHY_SWITCH); }
+   geometry_on_ = value & (1 << 3);
+   rendering_on_ = value & (1 << 2); render_on_.store(rendering_on_, std::memory_order_relaxed);
+   if (!rendering_on_) reset_render_state();
+@@ -407,6 +410,7 @@ void Gpu3D::run_ahead() {
+   DS_PROF(GX_AHEAD);
+   for (;;) {
+     const u32 end = exec_pub_.load(std::memory_order_acquire);
++    if (!settle_frame<true>()) return;
+     if (exec_i_ >= end || exec_want_.load(std::memory_order_relaxed)) return;
+     replay<true>(end);
+   }
+@@ -421,20 +425,79 @@ void Gpu3D::hand_over() {
+ }
+ 
+ void Gpu3D::log_full() {
+-  if (cmd_n_ - seen_n_ + 8 >= CMD_CAP || par_n_ - seen_p_ + 40 >= PAR_CAP) drain_all();
++  if (cmd_n_ - seen_n_ + 8 >= CMD_CAP || par_n_ - seen_p_ + 40 >= PAR_CAP) drain_all(WHY_FULL);
+   else hand_over();
+ }
+ 
+-void Gpu3D::settle() {
++// DS_PROFILE: who made the emulation thread run geometry, and how much.
++namespace {
++struct SettleCensus {
++  struct Row { u64 calls = 0, cmds = 0, ns = 0; };
++  std::map<u32, Row> rows;
++  ~SettleCensus() {
++    static const char* const names[] = {"", "log full", "vblank", "raster start", "engine switched", "stack reset", "state", "box test"};
++    for (const auto& [k, r] : rows) {
++      char reg[16]; std::snprintf(reg, sizeof reg, "read %03x", k);
++      std::fprintf(stderr, "[gx] geometry on the emulation thread, %-16s %8llu times %10llu commands %9.1f ms\n", k < 8 ? names[k] : reg,
++                   static_cast<unsigned long long>(r.calls), static_cast<unsigned long long>(r.cmds), static_cast<double>(r.ns) / 1e6);
++    }
++  }
++} g_settle;
++}
++
++void Gpu3D::take_exec() {
++  if (exec_mu_.try_lock()) return;
++  exec_want_.store(true, std::memory_order_relaxed);
++  exec_mu_.lock();
++  exec_want_.store(false, std::memory_order_relaxed);
++}
++
++void Gpu3D::settle(u32 why) {
+   if (!geometry_on_ || !cmd_n_) return;
+   DS_PROF(GX_RUN);
+-  if (!exec_mu_.try_lock()) {
+-    exec_want_.store(true, std::memory_order_relaxed);
+-    exec_mu_.lock();
+-    exec_want_.store(false, std::memory_order_relaxed);
+-  }
++  const u64 t0 = prof::enabled ? prof::now_ns() : 0;
++  take_exec();
++  const u32 from = exec_i_;
++  settle_frame<false>();
+   replay<false>(cmd_n_);
+   exec_mu_.unlock();
++  if (prof::enabled) { SettleCensus::Row& r = g_settle.rows[why]; ++r.calls; r.cmds += cmd_n_ - from; r.ns += prof::now_ns() - t0; }
++}
++
++// What a VBlank and line 215 left for later. False: the emulation thread wants the state first.
++template <bool ahead> bool Gpu3D::settle_frame() {
++  if (vb_wait_.load(std::memory_order_acquire)) {
++    replay<ahead>(vb_n_);
++    if (exec_i_ < vb_n_) return false;
++    latch_vblank();
++  }
++  if (raster_due_.load(std::memory_order_acquire)) {
++    start_raster();
++    raster_due_.store(false, std::memory_order_release);
++  }
++  return true;
++}
++
++void Gpu3D::catch_up() {
++  const bool due = vb_wait_.load(std::memory_order_acquire) || raster_due_.load(std::memory_order_acquire);
++  if (due) {
++    DS_PROF(GX_RUN);
++    const u64 t0 = prof::enabled ? prof::now_ns() : 0;
++    take_exec();
++    const u32 from = exec_i_;
++    settle_frame<false>();
++    if (prof::enabled) { SettleCensus::Row& r = g_settle.rows[WHY_RENDER]; ++r.calls; r.cmds += exec_i_ - from; r.ns += prof::now_ns() - t0; }
++  }
++  if (due || (cmd_n_ && seen_n_ == cmd_n_ && exec_mu_.try_lock())) {
++    const bool all = exec_i_ == cmd_n_;
++    if (all && seen_n_ == cmd_n_) {   // nothing came after it: the log starts afresh, as after drain_all
++      if (inflight_n_) std::memmove(par_log_.get(), par_log_.get() + par_n_, inflight_n_ * 4);
++      clear_log();
++    }
++    exec_mu_.unlock();
++    if (!all) hand_over();   // the geometry thread may have made way for this
++  }
++  if (overflow_seen_) { dispcnt_ |= 1u << 13; overflow_seen_ = 0; }
+ }
+ 
+ void Gpu3D::clear_log() {   // exec_mu_ held, or no geometry thread at work: it runs nothing past exec_i_
+@@ -444,17 +507,17 @@ void Gpu3D::clear_log() {   // exec_mu_ held, or no geometry thread at work: it
+   cmd_limit_ = AHEAD_CMDS;
+ }
+ 
+-void Gpu3D::drain_all() {
++void Gpu3D::drain_all(u32 why) {
+   if (!geometry_on_) return;
+   if (!cmd_n_) return;
+-  settle();
++  settle(why);
+   const bool news = cmd_n_ != seen_n_;
+   if (inflight_n_) std::memmove(par_log_.get(), par_log_.get() + par_n_, inflight_n_ * 4);
+   {
+     std::lock_guard<std::mutex> lk(exec_mu_);
+     clear_log();
+   }
+-  if (overflow_) { dispcnt_ |= 1u << 13; overflow_ = 0; }
++  if (overflow_ | overflow_seen_) { dispcnt_ |= 1u << 13; overflow_ = overflow_seen_ = 0; }
+   view_ = StackView{matrix_mode_, stack_err_, proj_sp_, pos_sp_, tex_sp_, swap_wait_};
+   // Only after something actually ran: firing on every empty-log observation
+   // would re-arm GXFIFO DMA at a different point in the guest's polling loop.
+@@ -1527,16 +1590,39 @@ void Gpu3D::vblank() {
+                  static_cast<unsigned long long>(nds_.frame_count), geometry_on_, rendering_on_, flush_request_, flush_attr_, num_polygons_, num_vertices_,
+                  dispcnt_, alpha_ref_, clear_attr1_, clear_attr2_, cmd_n_, gxstat_, nds_.io.cpu_io[0].ie, nds_.io.cpu_io[0].if_);
+   if (!geometry_on_) return;
+-  drain_all();
++  // cmd_n_, par_n_: half of the log is kept free for the commands that follow before line 215.
++  if (late_ && ahead_on_ && cmd_n_ && cmd_n_ < CMD_CAP && par_n_ < PAR_CAP && !renderer_.gpu_active() && !debug_gx && look_ahead()) {
++    const bool news = cmd_n_ != seen_n_;
++    seen_n_ = cmd_n_; seen_p_ = par_n_;
++    if (news) { check_fifo_dma(); check_fifo_irq_fast(); }
++    copy_vblank_regs();
++    vb_n_ = seen_n_; vb_wait_.store(true, std::memory_order_release);
++    hand_over();   // after vb_wait_: whoever sees later commands sees where the VBlank was
++    if (view_.swap) { swap_busy_until_ = nds_.sched.now() + 650; view_.swap = false; }
++    return;
++  }
++  drain_all(WHY_VBLANK);
++  copy_vblank_regs();
++  if (swap_wait_) { swap_busy_until_ = nds_.sched.now() + 650; view_.swap = false; }
++  latch_vblank();
++}
++
++void Gpu3D::copy_vblank_regs() {
++  vb_regs_ = VblankRegs{dispcnt_, alpha_ref_, clear_attr1_, clear_attr2_, fog_color_, fog_offset_, rendering_on_, fog_density_, edge_, toon_};
++}
++
++void Gpu3D::latch_vblank() {
++  VblankRegs& v = vb_regs_;
++  if (overflow_) { v.dispcnt |= 1u << 13; overflow_ = 0; overflow_seen_ = 1; }
+   { static const bool cs = std::getenv("DS_CULL_STAT") != nullptr; if (cs) std::fprintf(stderr, "cull frame %llu: submitted %llu, outside the view %llu, culled by facing %llu, clipped %llu, whole %llu; in the list %u\n", static_cast<unsigned long long>(nds_.frame_count), cull_stat_[0], cull_stat_[1], cull_stat_[2], cull_stat_[3], cull_stat_[4], num_polygons_); std::memset(cull_stat_, 0, sizeof cull_stat_); }
+   // The raster of the frame being displayed may still be running: it reads
+   // its own copy of the render state and a bank the swap below leaves alone.
+-  if (rendering_on_) {
+-    const bool same_disp  = rstate_.dispcnt == dispcnt_ && rstate_.alpha_ref == alpha_ref_;
+-    const bool same_clear = rstate_.clear_attr1 == clear_attr1_ && rstate_.clear_attr2 == clear_attr2_;
+-    const bool same_fog   = rstate_.fog_color == fog_color_ && rstate_.fog_offset == fog_offset_ * 0x200u
+-      && std::equal(fog_density_.begin(), fog_density_.end(), rstate_.fog_density.begin() + 1);
+-    const bool same_et    = rstate_.edge == edge_ && rstate_.toon == toon_;
++  if (v.rendering) {
++    const bool same_disp  = rstate_.dispcnt == v.dispcnt && rstate_.alpha_ref == v.alpha_ref;
++    const bool same_clear = rstate_.clear_attr1 == v.clear_attr1 && rstate_.clear_attr2 == v.clear_attr2;
++    const bool same_fog   = rstate_.fog_color == v.fog_color && rstate_.fog_offset == v.fog_offset * 0x200u
++      && std::equal(v.fog_density.begin(), v.fog_density.end(), rstate_.fog_density.begin() + 1);
++    const bool same_et    = rstate_.edge == v.edge && rstate_.toon == v.toon;
+     const bool same_regs  = same_disp && same_clear && same_fog && same_et;
+     if (swapped_) {   // the list was finalised at the SWAP command
+       render_identical_ = same_regs && list_same_;
+@@ -1556,32 +1642,44 @@ void Gpu3D::vblank() {
+     // A raster frameskip never produced the picture rstate_/list_same_
+     // describe, so it must not count as identical.
+     if (render_stale_) render_identical_ = false;
+-    rstate_.dispcnt = dispcnt_;
++    rstate_.dispcnt = v.dispcnt;
+     // DS_R3D_DISPCNT_AND=hex (debug): the rasters see DISP3DCNT with bits cleared, to tell
+     // what a difference between them comes from (1 textures, 8 blending, 0x20 edge marking,
+     // 0x80 fog). A repeated frame then never counts as identical, which only costs time.
+     static const u32 disp_and = [] { const char* e = std::getenv("DS_R3D_DISPCNT_AND"); return e ? static_cast<u32>(std::strtoul(e, nullptr, 16)) : ~0u; }();
+     rstate_.dispcnt &= disp_and;
+-    rstate_.alpha_ref = alpha_ref_;
+-    rstate_.edge = edge_; rstate_.toon = toon_;
+-    rstate_.fog_color = fog_color_;
+-    rstate_.fog_offset = fog_offset_ * 0x200;
+-    rstate_.fog_shift = (dispcnt_ >> 8) & 0xF;
+-    rstate_.fog_density[0] = fog_density_[0];
+-    for (int i = 0; i < 32; ++i) rstate_.fog_density[i + 1] = fog_density_[i];
+-    rstate_.fog_density[33] = fog_density_[31];
+-    rstate_.clear_attr1 = clear_attr1_; rstate_.clear_attr2 = clear_attr2_;
++    rstate_.alpha_ref = v.alpha_ref;
++    rstate_.edge = v.edge; rstate_.toon = v.toon;
++    rstate_.fog_color = v.fog_color;
++    rstate_.fog_offset = v.fog_offset * 0x200;
++    rstate_.fog_shift = (v.dispcnt >> 8) & 0xF;
++    rstate_.fog_density[0] = v.fog_density[0];
++    for (int i = 0; i < 32; ++i) rstate_.fog_density[i + 1] = v.fog_density[i];
++    rstate_.fog_density[33] = v.fog_density[31];
++    rstate_.clear_attr1 = v.clear_attr1; rstate_.clear_attr2 = v.clear_attr2;
+   }
+   // The new frame's list on the submit thread from now, not from the render at line 215 (its textures are read then).
+-  if (swapped_ && rendering_on_ && streams_[render_bank_].gpu_only) renderer_.gpu_stream_prelist(*this, render_bank_);
++  if (swapped_ && v.rendering && streams_[render_bank_].gpu_only) renderer_.gpu_stream_prelist(*this, render_bank_);
+   swapped_ = false;
+-  if (swap_wait_) { swap_busy_until_ = nds_.sched.now() + 650; swap_wait_ = view_.swap = false; }
++  swap_wait_ = false;
+   // No lock strictly needed here, but taken anyway so every write to a bank
+   // role goes through it.
+   { std::lock_guard<std::mutex> lk(bank_mu_); pending_bank_ = render_bank_; }
++  vb_wait_.store(false, std::memory_order_release);
+ }
+ 
+ void Gpu3D::render_frame() {
++  renderer_.owned_here();
++  if (late_ > 1 && ahead_on_ && geometry_on_ && ahead_.running() && !renderer_.gpu_active()) {
++    raster_due_.store(true, std::memory_order_release);
++    ahead_.dispatch();
++    return;
++  }
++  catch_up();
++  start_raster();
++}
++
++void Gpu3D::start_raster() {
+   if (list_unconsumed_) { if (prof::enabled) prof::add(prof::C_GX_LIST_CONSUMED, 1); list_unconsumed_ = false; }
+   // The previous raster must finish before its bank is released: the next
+   // SWAP may take any bank that is not raster/pending/render.
+@@ -1599,10 +1697,11 @@ void Gpu3D::set_render_xpos(u16 value, u16 mask) {
+   render_xpos_ = (render_xpos_ & ~mask) | (value & mask & 0x1FF);
+ }
+ 
+-void Gpu3D::sync_raster() { renderer_.sync_all(); }
++void Gpu3D::sync_raster() { if (raster_due_.load(std::memory_order_acquire)) catch_up(); renderer_.sync_all(); }
+ 
+ const u32* Gpu3D::line(const Renderer3D::FrameRef& f, u32 y) {
+   renderer_.sync_line(f, static_cast<s32>(y));
++  if (!f.out) return nullptr;   // no picture yet: the 3D layer was switched on within the very first frame
+   const u32* raw = f.line(y);
+   const u32 xpos = layer_xpos(y);
+   if (xpos == 0) return raw;
+@@ -1624,8 +1723,8 @@ const u32* Gpu3D::line(const Renderer3D::FrameRef& f, u32 y) {
+ void Gpu3D::stack_reset() {
+   // After what was sent before it, whichever thread runs that: how far the
+   // geometry thread has come must not show.
+-  settle();
+-  if (!look_ahead()) drain_all();
++  settle(WHY_STACK);
++  if (!look_ahead()) drain_all(WHY_STACK);
+   stack_err_ = 0; proj_sp_ = 0; tex_sp_ = 0;
+   view_.err = 0; view_.proj = 0; view_.tex = 0;
+ }
+@@ -1636,7 +1735,7 @@ u32 Gpu3D::read(u32 addr, u32 width) {
+   // only advances by draining here. GXSTAT itself is told from the log.
+   const bool gxstat = (r & ~3u) == 0x600;
+   if (gxstat && cmd_n_ != seen_n_ && cmd_n_ < CMD_CAP && par_n_ < PAR_CAP && geometry_on_ && ahead_on_ && look_ahead()) { seen_n_ = cmd_n_; seen_p_ = par_n_; check_fifo_dma(); check_fifo_irq_fast(); }
+-  else if (!gxstat || cmd_n_ != seen_n_) drain_all();
++  else if (!gxstat || cmd_n_ != seen_n_) drain_all(gxstat ? static_cast<u32>(WHY_BOX) : r);
+   if (gxstat) {
+     if (prof::enabled) {
+       prof::add(prof::C_GX_READ, 1); prof::add(prof::C_GX_READ_GXSTAT, 1);
+@@ -1692,6 +1791,8 @@ void Gpu3D::write(u32 addr, u32 width, u32 value) {
+   }
+   if (!rendering_on_ && r >= 0x320 && r < 0x400) return;
+   if (!geometry_on_ && r >= 0x400 && r < 0x700) return;
++  // Clearing DISP3DCNT's error bits: an overflow of the frame before the VBlank has to be on record first.
++  if ((r & ~3u) == 0x60 && (value << ((r & 3) * 8)) & 0x3000) catch_up();
+ 
+   if (width == 8) {
+     switch (r) {
+@@ -1740,7 +1841,7 @@ void Gpu3D::write(u32 addr, u32 width, u32 value) {
+     case 0x35C: fog_offset_ = value & 0x7FFF; return;
+     case 0x600: if (value & 0x8000) stack_reset(); return;
+     case 0x602: gxstat_ = (gxstat_ & 0x3FFFFFFF) | ((value & 0xC000) << 16); check_fifo_irq(); return;
+-    case 0x610: settle(); zero_dot_w_limit_ = ((value & 0x7FFF) * 0x200) + 0x1FF; return;
++    case 0x610: settle(r); zero_dot_w_limit_ = ((value & 0x7FFF) * 0x200) + 0x1FF; return;
+     default: break;
+     }
+     if (r >= 0x330 && r < 0x340) { edge_[(r - 0x330) >> 1] = static_cast<u16>(value); return; }
+@@ -1766,7 +1867,7 @@ void Gpu3D::write(u32 addr, u32 width, u32 value) {
+     gxstat_ = (gxstat_ & 0x3FFFFFFF) | (value & 0xC0000000);
+     check_fifo_irq();
+     return;
+-  case 0x610: settle(); zero_dot_w_limit_ = ((value & 0x7FFF) * 0x200) + 0x1FF; return;
++  case 0x610: settle(r); zero_dot_w_limit_ = ((value & 0x7FFF) * 0x200) + 0x1FF; return;
+   default: break;
+   }
+   if (r >= 0x400 && r < 0x440) { gxfifo_write(value); return; }
+@@ -1794,8 +1895,8 @@ template <class S> void sync_polygon(S& s, Polygon& p) {
+ 
+ template <class S> void Gpu3D::sync_state(S& s) {
+   renderer_.gpu_prelist_wait();   // a list being built ahead writes a bank's RAM
+-  if constexpr (!S::reading) drain_all();   // the log does not travel; it is replayed out first
+-  else settle();
++  if constexpr (!S::reading) drain_all(WHY_STATE);   // the log does not travel; it is replayed out first
++  else settle(WHY_STATE);
+   // Stream frames have no polygon list: a state stores lists, so they are
+   // built here, and the frame in progress goes on the CPU way.
+   if constexpr (!S::reading) {
+diff --git a/src/core/gpu/gpu3d.h b/src/core/gpu/gpu3d.h
+index b60605d3..3bfdb65c 100644
+--- a/src/core/gpu/gpu3d.h
++++ b/src/core/gpu/gpu3d.h
+@@ -126,8 +126,8 @@ public:
+   void vblank();            // VCount 192: latch registers, sort, swap buffers
+   void render_frame();      // VCount 215: rasterise the latched frame
+   // Force next frame to rasterise even if unchanged (frameskip left the picture stale).
+-  void note_raster_skipped() { render_stale_ = true; }
+-  Renderer3D::FrameRef frame_ref(bool allow_lag = true) const { return renderer_.frame_ref(allow_lag); }
++  void note_raster_skipped() { catch_up(); render_stale_ = true; }
++  Renderer3D::FrameRef frame_ref(bool allow_lag = true) { catch_up(); return renderer_.frame_ref(allow_lag); }
+   u64 last_raster_ns() const { return renderer_.last_band_sum_ns(); }
+   const u32* line(const Renderer3D::FrameRef& f, u32 y);
+   bool layer_scrolled() const { return render_xpos_ != 0; }   // line() shifts the record (BG0's X offset)
+@@ -163,7 +163,7 @@ private:
+   Renderer3D renderer_;
+ public:
+   Renderer3D& renderer() { return renderer_; }   // tests
+-  void set_ahead(bool on) { settle(); ahead_on_ = on; }   // tests: the geometry thread
++  void set_ahead(bool on) { settle(WHY_SWITCH); ahead_on_ = on; }   // tests: the geometry thread
+ private:
+ 
+   // cmd_log_: one byte/command. par_log_: its parameters as contiguous u32
+@@ -192,13 +192,37 @@ private:
+   std::atomic<u32> exec_pub_{0};            // commands the geometry thread may run
+   u32 exec_i_ = 0, exec_p_ = 0;             // under exec_mu_: the next command, its first parameter
+   u32 cmd_limit_ = AHEAD_CMDS;              // log_room: hand over at this count
+-  u32 overflow_ = 0;                        // DISP3DCNT bit 13 as found by the replay; set there by drain_all
++  u32 overflow_ = 0;                        // DISP3DCNT bit 13 as found by the replay
++  u32 overflow_seen_ = 0;                   // ... of a frame that is settled; set in DISP3DCNT by catch_up and drain_all
+   static void ahead_job(void* self) { static_cast<Gpu3D*>(self)->run_ahead(); }
+   void run_ahead();
+   template <bool ahead> void replay(u32 end);
+   void hand_over();                         // publish what is logged and wake the geometry thread
+   void log_full();
+-  void settle();                            // everything logged has run; the log keeps its place
++  // Why the emulation thread runs what is logged itself (DS_PROFILE counts them): a register read is its offset.
++  enum : u32 { WHY_FULL = 1, WHY_VBLANK, WHY_RENDER, WHY_SWITCH, WHY_STACK, WHY_STATE, WHY_BOX };
++  void settle(u32 why);                     // everything logged has run; the log keeps its place
++  void drain_all(u32 why);                  // ... and the log is empty
++  // Neither a VBlank nor the start of the raster at line 215 waits for the geometry. What a VBlank needs from
++  // the replay (which list to draw, whether it is the last one again) is settled when the replay gets there; the
++  // registers it latches are copied at once, and commands logged after it stay behind vb_n_ until then. From
++  // line 215 on whoever settles it also starts the raster (raster_due_), so the emulation thread needs neither
++  // before line 0 (frame_ref), unless texture VRAM moves (sync_raster) or the game reads a result.
++  // DS_GX_LATE=1: the raster is started by the emulation thread; 0: everything waits.
++  struct VblankRegs {
++    u32 dispcnt; u32 alpha_ref; u32 clear_attr1, clear_attr2; u32 fog_color, fog_offset; bool rendering;
++    std::array<u8, 32> fog_density; decltype(RenderState::edge) edge; decltype(RenderState::toon) toon;
++  } vb_regs_{};
++  int late_ = 2;
++  std::atomic<bool> vb_wait_{false};        // a VBlank whose second half is still to do
++  std::atomic<bool> raster_due_{false};     // line 215 has passed and its raster is not started
++  u32 vb_n_ = 0;                            // commands logged at that VBlank
++  void copy_vblank_regs();
++  void latch_vblank();                      // the second half; everything up to vb_n_ has run
++  void start_raster();
++  template <bool ahead> bool settle_frame();   // both of the above, as far as they are due; exec_mu_ is held
++  void catch_up();                          // on the emulation thread: nothing of a VBlank or a raster start is left to do
++  void take_exec();                         // exec_mu_, for the emulation thread
+   void clear_log();
+   // GXSTAT without the replay: the matrix stack positions as the commands logged
+   // so far leave them. seen_*: how far the game's view has come,
+@@ -354,7 +378,6 @@ private:
+ 
+   // Shared by the single-word port and the burst (same state machine, differing only in sink).
+   template <class S> [[gnu::always_inline]] static inline void gxfifo_word(u32 value, GxParse& p, S& sink);
+-  void drain_all();               // replay everything queued, now
+   void finalise_list();           // SWAP command: sort polygon list, detect repeat of previous
+   void normalise_temp_vtx();      // put temp_vtx_ back in position order, reset vptr_ to identity
+   void gxfifo_write(u32 value);
+diff --git a/src/core/gpu/render3d.cpp b/src/core/gpu/render3d.cpp
+index b7dc8749..440ef602 100644
+--- a/src/core/gpu/render3d.cpp
++++ b/src/core/gpu/render3d.cpp
+@@ -3269,9 +3269,6 @@ void Renderer3D::render(const Gpu3D& gx) {
+     if (w < 8) band_ns_[w] = prof::now_ns() - t0;
+   };
+   pending_bands_ = nbins_;
+-  // Set once: engine A's deferred lines (a 2D worker) read it through
+-  // steal_bins while this runs at line 215, and it never changes.
+-  if (owner_ == std::thread::id{}) owner_ = std::this_thread::get_id();
+   {
+     // Next generation's slot; sync_all above guarantees no thief two back is still reading it.
+     DispatchCtx& c = ctx_[(gen_ + 1) & 1];
+@@ -3776,6 +3773,8 @@ void Renderer3D::sync_all() {
+   pending_bands_ = 0;
+ }
+ 
++void Renderer3D::help() { if (pool_ && pending_bands_ && !gpu_frame_) steal_bins(gen_, nbins_ - 1); }
++
+ // Draw unclaimed bins on the calling thread until bin `upto` is done. Bins
+ // are handed out in ascending Y, so an unclaimed bin is never below one a
+ // worker still has to reach; whatever is claimed here is on the display's
+@@ -3783,7 +3782,7 @@ void Renderer3D::sync_all() {
+ bool Renderer3D::steal_bins(u64 gen, u32 upto) {
+   const u64 mask = u64{1} << upto;
+   if (pool_->done(gen, mask)) return true;   // fast path: one atomic load
+-  if (std::this_thread::get_id() != owner_) return false;   // only the dispatching thread steals
++  if (std::this_thread::get_id() != owner_) return false;   // only the emulation thread steals
+   // A band of this thread's own for the duration; none free means two
+   // thieves are already at it, and this one waits like before.
+   StealBand* sb = nullptr;
+diff --git a/src/core/gpu/render3d.h b/src/core/gpu/render3d.h
+index 71f94246..33a72fb5 100644
+--- a/src/core/gpu/render3d.h
++++ b/src/core/gpu/render3d.h
+@@ -418,7 +418,9 @@ public:
+   // Debug: a GPU frame's record at the raster's own scale (Raster3D::fine_for), once a line of `f` has been read.
+   const u32* gpu_fine(const FrameRef& f, u32* scale2) const;   // scale2 in half units
+   void sync_line(const FrameRef& f, s32 y, int why = 0);   // any thread; each call waits for one band at most (a GPU frame: resolves the record once)
++  void owned_here() { if (owner_ == std::thread::id{}) owner_ = std::this_thread::get_id(); }
+   void sync_all();
++  void help();           // the thread that dispatched the raster draws parts nobody has begun, without waiting
+   u64 last_band_sum_ns() const { return band_sum_ns_[0]; }   // serial raster cost of the last synced frame (sum over bands)
+ private:
+   std::function<void(u32)> job_fn_;   // outlives the dispatch, unlike a local
+@@ -526,7 +528,7 @@ private:
+   DispatchCtx ctx_[2];
+   struct StealBand { std::unique_ptr<Renderer3D> band; std::atomic<bool> busy{false}; u64 gen = ~u64{0}; };
+   StealBand steal_[2];
+-  std::thread::id owner_;                // the thread render() dispatched from
++  std::thread::id owner_;                // the emulation thread. Set once: a 2D worker reads it through steal_bins
+   bool steal_bins(u64 gen, u32 upto);    // claim and draw unclaimed bins until bin `upto` is done; true if it is
+ 
+   u32  fog_density(u32 addr) const;
+diff --git a/tests/gpu3d_test.cpp b/tests/gpu3d_test.cpp
+index cdd2d1d3..2cba00d7 100644
+--- a/tests/gpu3d_test.cpp
++++ b/tests/gpu3d_test.cpp
+@@ -190,6 +190,7 @@ static void test_geometry_thread(u32 seed0, u32 seeds) {
+       }
+     };
+     const u32 heavy = rnd(3);   // 2: frames that overrun the polygon RAM
++    const bool boxes = !rnd(4);  // a box test in the log makes the VBlank wait for the geometry
+     std::vector<u32> packed;
+     auto flush = [&](bool burst) {
+       for (NDS* n : both) {
+@@ -206,6 +207,7 @@ static void test_geometry_thread(u32 seed0, u32 seeds) {
+         const u32 g = 1 + rnd(4);
+         u8 c[4] = {};
+         for (u32 j = 0; j < g; ++j) c[j] = rnd(3) ? static_cast<u8>(0x24 + rnd(5)) : cmds[rnd(sizeof cmds)];
++        for (u32 j = 0; j < g; ++j) if (c[j] == 0x70 && !boxes) c[j] = 0x71;
+         if (style == 0) {   // command ports
+           for (u32 j = 0; j < g; ++j) { const u32 np = gpu::CMD_PARAMS[c[j]]; for (u32 i = 0; i < (np ? np : 1); ++i) { const u32 v = param(c[j], i); for (NDS* n : both) w32(*n, CMD(c[j]), v); } }
+         } else {
+@@ -230,8 +232,36 @@ static void test_geometry_thread(u32 seed0, u32 seeds) {
+       if (!packed.empty()) flush(rnd(2));
+       const u32 attr = rnd(4), t = 560190 + rnd(3000);
+       for (NDS* n : both) { w32(*n, CMD(0x50), attr); if (frame & 1) advance(*n, 5); }
++      const u32 half = rnd(3) ? 0 : 1 + rnd(11);   // a command under way across all of what follows
++      for (u32 i = 0; i < half; ++i) { const u32 v = param(0x19, i); for (NDS* n : both) w32(*n, CMD(0x19), v); }
+       CHECK_EQ(r32(a, 0x04000600), r32(b, 0x04000600));
++      // Between the VBlank and the start of the raster at line 215: what a game writes there belongs to
++      // the next frame, and what it reads is the state after everything sent.
++      if (rnd(3)) {
++        const u32 stop = 192 + rnd(23);
++        for (u32 k = 0; k < 263 && a.gpu.line() != stop; ++k) for (NDS* n : both) advance(*n, 2130);
++        CHECK_EQ(a.gpu.line(), b.gpu.line());
++        for (u32 k = half ? 0 : rnd(12); k; --k) {
++          const u32 v = rnd(0x7FFFFFFF);
++          switch (rnd(12)) {
++          case 0: for (NDS* n : both) w16(*n, 0x04000060, static_cast<u16>(v)); break;
++          case 1: CHECK_EQ(r32(a, 0x04000060), r32(b, 0x04000060)); break;
++          case 2: for (NDS* n : both) w32(*n, 0x04000350, 0x001F0000 | (v & 0x7FFF)); break;
++          case 3: for (NDS* n : both) w32(*n, 0x04000358, v); break;
++          case 4: for (NDS* n : both) w16(*n, 0x04000330 + 2 * (v & 7), static_cast<u16>(v >> 8)); break;
++          case 5: for (NDS* n : both) w16(*n, 0x04000340, v & 0x1F); break;
++          case 6: CHECK_EQ(r32(a, 0x04000600), r32(b, 0x04000600)); break;
++          case 7: CHECK_EQ(r32(a, 0x04000604), r32(b, 0x04000604)); break;
++          case 8: if (!rnd(4)) for (NDS* n : both) w32(*n, CMD(0x50), v & 3); break;
++          case 9: if (!rnd(6)) for (NDS* n : both) { w16(*n, 0x04000304, 0x8203); w16(*n, 0x04000304, 0x820F); } break;
++          default: for (u32 q = rnd(9); q; --q) { const u32 w = param(0x24, 0); for (NDS* n : both) w32(*n, CMD(0x24), w); } break;
++          }
++        }
++      }
+       for (NDS* n : both) advance(*n, t);
++      for (u32 i = half; half && i < 12; ++i) { const u32 v = param(0x19, i); for (NDS* n : both) w32(*n, CMD(0x19), v); }
++      if (rnd(2)) a.gpu3d.sync_raster();   // as a move of texture VRAM does; b's list is read below as well
++      a.gpu3d.frame_ref(false); b.gpu3d.frame_ref(false);
+       const u32 np = a.gpu3d.render_polygon_count();
+       CHECK_EQ(np, b.gpu3d.render_polygon_count());
+       polys += np; if (np > fullest) fullest = np;
