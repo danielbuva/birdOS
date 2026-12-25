@@ -12,7 +12,7 @@ c5a4219edc9f326f  kernel/rocknix/provision/offline.py:wanted_packs
 367448d18ea15082  kernel/rocknix/provision/offline.py:add_packs
 b30eba0d0b83b9a2  kernel/rocknix/provision/offline.py:accept_build
 2f2d3a0003d108ba  kernel/rocknix/provision/offline.py:revert_build
-b2f0686b29601838  kernel/rocknix/provision/handheld.py:settle
+f926419b986e9896  kernel/rocknix/provision/handheld.py:settle
 7e0dba6bb5459153  kernel/rocknix/provision/handheld.py:missing_parts
-85abb8bbf801ab23  kernel/rocknix/provision/handheld.py:apply
+027c501500391200  kernel/rocknix/provision/handheld.py:apply
 4831d7fffd463064  launcher/bird-rescue.c:packs_to_keep
