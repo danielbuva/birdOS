@@ -1,0 +1,16 @@
+own 1: retroarch 1297.0; ; sound 1761.2 state: RUNNING
+wait 1: retroarch 1537.8; read 15984 KB from 720.4 to 1578.9; sound 1787.9 state: RUNNING
+own 2: retroarch 1353.1; ; sound 1800.8 state: RUNNING
+wait 2: retroarch 1558.8; read 15984 KB from 756.7 to 1612.2; sound 1804.5 state: RUNNING
+own 3: retroarch 1280.6; ; sound 1727.5 state: RUNNING
+wait 3: retroarch 1544.5; read 15984 KB from 733.8 to 1593.3; sound 1805.6 state: RUNNING
+own 4: retroarch 1265.7; ; sound 1734.1 state: RUNNING
+wait 4: retroarch 1455.6; read 15984 KB from 743.1 to 1570.9; sound 1738.2 state: RUNNING
+own 5: retroarch 1249.9; ; sound 1739.3 state: RUNNING
+wait 5: retroarch 1532.5; read 15984 KB from 737.8 to 1591.5; sound 1778.1 state: RUNNING
+own 6: retroarch 1231.1; ; sound 1729.1 state: RUNNING
+wait 6: retroarch 1526.8; read 15984 KB from 736.6 to 1577.1; sound 1773.7 state: RUNNING
+own 7: retroarch 1262.7; ; sound 1746.3 state: RUNNING
+wait 7: retroarch 1584.3; read 15984 KB from 769.0 to 1639.6; sound 1831.1 state: RUNNING
+own 8: retroarch 1270.4; ; sound 1734.7 state: RUNNING
+wait 8: retroarch 1563.6; read 15984 KB from 742.6 to 1606.9; sound 1806.8 state: RUNNING
