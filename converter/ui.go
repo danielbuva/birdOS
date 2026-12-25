@@ -38,6 +38,10 @@ type server struct {
 	failed    string
 	result    any
 	stop      bool
+	job       string    // "convert" or "back": kept with its result until the page moves on
+	saves     bool      // the job makes a backup
+	touched   bool      // the card is marked, now or by an earlier run
+	told      bool      // the page has seen the result
 	asked     time.Time // when the page last said something
 
 	// The card stays open from the look to the end: one question for the
@@ -60,17 +64,19 @@ func (s *server) say(stage string) Progress {
 		if s.stop {
 			return errStopped
 		}
+		s.touched = s.touched || stage == "write"
 		return nil
 	}
 }
 
-func (s *server) start(stage string, work func() (any, error)) error {
+func (s *server) start(job, stage string, work func() (any, error)) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.busy {
 		return errors.New("still busy")
 	}
 	s.busy, s.stop, s.failed, s.result, s.stage, s.done, s.all = true, false, "", nil, stage, 0, 0
+	s.job, s.saves, s.told, s.touched = job, true, false, s.seen != nil && s.seen.half
 	go func() {
 		result, err := work()
 		s.mu.Lock()
@@ -78,6 +84,9 @@ func (s *server) start(stage string, work func() (any, error)) error {
 		s.busy, s.result = false, result
 		if err != nil {
 			s.failed = err.Error()
+			if errors.Is(err, errStopped) {
+				s.failed = errStopped.Error() // without the file it was at
+			}
 		}
 	}()
 	return nil
@@ -98,9 +107,12 @@ func (s *server) release() {
 type Seen struct {
 	Card    string  `json:"card"`
 	Size    int64   `json:"size"`
+	Copy    bool    `json:"copy"` // a file, not a card
 	System  string  `json:"system"`
 	Half    bool    `json:"half"`
 	Backups []About `json:"backups"` // files this card can go back with, the last one first
+	Saved   *About  `json:"saved"`   // half done: what the card held before, saved by going back
+	Missing string  `json:"missing"` // half done: where the backup it needs was
 	Rate    int64   `json:"rate"`    // bytes a second it was read with just now, 0 unknown
 	Suggest string  `json:"suggest"` // a new backup of it
 	Birds   bool    `json:"birds"`   // it was made by this program
@@ -127,7 +139,8 @@ func (s *server) open(name string) (any, error) {
 		card.Close()
 		return nil, err
 	}
-	out := &Seen{Card: name, Size: card.Size(), Half: seen.half, Birds: seen.id != ""}
+	_, real := card.(*deviceCard)
+	out := &Seen{Card: name, Copy: !real, Size: card.Size(), Half: seen.half, Birds: seen.id != ""}
 	if d, ok := card.(*deviceCard); ok {
 		if name, err = d.code(); err != nil {
 			card.Close()
@@ -138,6 +151,14 @@ func (s *server) open(name string) (any, error) {
 		out.System = detect(seen.c)
 	}
 	out.Backups = history(seen.id)
+	if seen.half {
+		out.Saved = kept(seen.id)
+		if len(out.Backups) == 0 {
+			out.Missing = noted("made", seen.id)
+		}
+	} else if k := kept(seen.id); k != nil && !slices.ContainsFunc(out.Backups, func(b About) bool { return b.Path == k.Path }) {
+		out.Backups = append(out.Backups, *k)
+	}
 	if seen.c != nil {
 		out.Rate = speed(card, seen.c.Used)
 	}
@@ -152,12 +173,13 @@ func (s *server) open(name string) (any, error) {
 type About struct {
 	Path string `json:"path"`
 	Made string `json:"made"`
+	When int64  `json:"when"`
 	Was  string `json:"was"`
 	Own  bool   `json:"own"` // of the card that is open now, as it was before
 }
 
 func (b oldBackup) about(own bool) About {
-	return About{b.path, b.made.Local().Format("2006-01-02 15:04"), b.system, own}
+	return About{b.path, b.made.Local().Format("2006-01-02 15:04"), b.made.Unix(), b.system, own}
 }
 
 // history finds the backup a card belongs to. When birdOS was put on it more
@@ -221,10 +243,27 @@ func (s *server) held() (Card, *studied, string, error) {
 	if d, ok := card.(*deviceCard); ok {
 		d.forget()
 		if now, err := d.code(); err != nil || now != name {
+			s.release()
 			return nil, nil, "", errors.New("the card was changed or taken out. Nothing was written. Choose it again")
 		}
 	}
 	return card, seen, name, nil
+}
+
+// before is the file with what a half-done card held, "" when there is none.
+func before(seen *studied) string {
+	if k := kept(seen.id); k != nil && seen.half {
+		return k.Path
+	}
+	return ""
+}
+
+// copyOfCard is the path of a card that is only a file, "" for a real one.
+func copyOfCard(card Card, name string) string {
+	if _, real := card.(*deviceCard); real {
+		return ""
+	}
+	return name
 }
 
 func home() string {
@@ -263,6 +302,42 @@ func notebook(name string) string {
 	dir = filepath.Join(dir, "birdOS converter")
 	os.MkdirAll(dir, 0o700)
 	return filepath.Join(dir, name)
+}
+
+// note keeps which file belongs to a card's mark, the last one for each:
+// "made" is the backup with that mark, "kept" what a card held before a backup
+// was put on it, under the mark of the backup and the one the card has then.
+func note(book, id, path string) {
+	if id == "" || path == "" {
+		return
+	}
+	b, _ := os.ReadFile(notebook(book))
+	all := slices.DeleteFunc(lines(b), func(l string) bool { return strings.HasPrefix(l, id+"\t") })
+	os.WriteFile(notebook(book), []byte(strings.Join(append(all, id+"\t"+path), "\n")+"\n"), 0o600)
+}
+
+func noted(book, id string) string {
+	b, _ := os.ReadFile(notebook(book))
+	for _, l := range lines(b) {
+		if of, path, _ := strings.Cut(l, "\t"); of == id && id != "" {
+			return path
+		}
+	}
+	return ""
+}
+
+func kept(id string) *About {
+	path := noted("kept", id)
+	if path == "" {
+		return nil
+	}
+	b, err := openBackup(path)
+	if err != nil {
+		return nil
+	}
+	defer b.Close()
+	a := oldBackup{path, b.ID, b.System, b.Made}.about(false)
+	return &a
 }
 
 // remember notes a folder that got a backup, so going back finds it again.
@@ -333,6 +408,11 @@ type entry struct {
 func browse(folder, kind string) (any, error) {
 	if folder == "" {
 		folder = home()
+		if f := filepath.Join(folder, "birdOS backups"); kind == "backup" {
+			if _, err := os.Stat(f); err == nil {
+				folder = f
+			}
+		}
 	}
 	all, err := os.ReadDir(folder)
 	if err != nil {
@@ -446,7 +526,7 @@ func (s *server) handler() http.Handler {
 		if err := d.Decode(&j); err != nil {
 			return nil, err
 		}
-		return true, s.start("open", func() (any, error) { return s.open(j.Card) })
+		return true, s.start("", "open", func() (any, error) { return s.open(j.Card) })
 	})
 	api("leave", func(*json.Decoder) (any, error) {
 		s.mu.Lock()
@@ -456,6 +536,9 @@ func (s *server) handler() http.Handler {
 			return nil, errors.New("still busy")
 		}
 		s.release()
+		s.mu.Lock()
+		s.job, s.failed, s.result = "", "", nil
+		s.mu.Unlock()
 		return true, nil
 	})
 	api("browse", func(d *json.Decoder) (any, error) {
@@ -476,24 +559,11 @@ func (s *server) handler() http.Handler {
 		s.mu.Unlock()
 		return map[string]any{"version": o.Version, "ready": o.Download != nil}, nil
 	})
-	api("get", func(d *json.Decoder) (any, error) {
-		var j struct{ Needs []Need }
-		if err := d.Decode(&j); err != nil {
-			return nil, err
-		}
-		s.mu.Lock()
-		o := s.offer
-		s.mu.Unlock()
-		if o == nil {
-			return nil, errors.New("the birdOS page can't be reached. Check your connection")
-		}
-		folder := filepath.Join(home(), "birdOS backups")
-		if err := os.MkdirAll(folder, 0o755); err != nil {
-			return nil, err
-		}
-		return true, s.start("get", func() (any, error) { return getImage(o, o.parts(j.Needs), folder, s.say("get")) })
-	})
-	job := func(d *json.Decoder) (j Job, err error) {
+	type wanted struct {
+		Job
+		Needs []Need `json:"needs"` // without an image: what to fetch it with
+	}
+	job := func(d *json.Decoder) (j wanted, err error) {
 		if err = d.Decode(&j); err == nil && j.Backup != "" {
 			if !filepath.IsAbs(j.Backup) {
 				return j, errors.New("choose a folder for the backup")
@@ -522,20 +592,39 @@ func (s *server) handler() http.Handler {
 		if err != nil {
 			return nil, err
 		}
-		return true, s.start("look", func() (any, error) {
+		return true, s.start("convert", "look", func() (any, error) {
 			defer awake()()
-			card, _, name, err := s.held()
+			card, seen, name, err := s.held()
 			if err != nil {
 				return nil, err
+			}
+			s.mu.Lock()
+			o := s.offer
+			s.saves = !seen.half
+			s.mu.Unlock()
+			if j.Image == "" { // until this is done the card stays open: the page can try again
+				if o == nil {
+					return nil, errors.New("the birdOS page can't be reached. Check your connection")
+				}
+				if j.Image, err = getImage(o, o.parts(j.Needs), filepath.Dir(j.Backup), s.say("get")); err != nil {
+					return nil, err
+				}
 			}
 			defer s.release()
 			remember(filepath.Dir(j.Backup))
 			j.Card = name
 			plan, err := j.runOn(card, s.say)
+			if b, e := openBackup(j.Backup); e == nil {
+				note("made", b.ID, j.Backup)
+				b.Close()
+			}
 			if err != nil {
+				if _, missing := os.Stat(j.Backup); missing == nil && !seen.half {
+					return map[string]any{"backup": j.Backup}, err
+				}
 				return nil, err
 			}
-			return map[string]any{"counts": plan.Counts, "kept": len(plan.Kept), "backup": j.Backup, "report": j.Backup + ".txt"}, nil
+			return map[string]any{"counts": plan.Counts, "kept": len(plan.Kept), "backup": j.Backup, "saved": before(seen), "copy": copyOfCard(card, name)}, nil
 		})
 	})
 	api("back", func(d *json.Decoder) (any, error) {
@@ -546,13 +635,16 @@ func (s *server) handler() http.Handler {
 		if err := d.Decode(&j); err != nil {
 			return nil, err
 		}
-		return true, s.start("look", func() (any, error) {
+		return true, s.start("back", "look", func() (any, error) {
 			defer awake()()
 			card, seen, name, err := s.held()
 			if err != nil {
 				return nil, err
 			}
 			defer s.release()
+			s.mu.Lock()
+			s.saves = j.Keep && !seen.half
+			s.mu.Unlock()
 			keep, lose := "", loseBird
 			if j.Keep && !seen.half {
 				keep, lose = freshName(filepath.Dir(j.Backup), detect(seen.c)), loseNothing
@@ -561,13 +653,25 @@ func (s *server) handler() http.Handler {
 				return nil, err
 			}
 			remember(filepath.Dir(j.Backup))
-			return map[string]any{"keep": keep}, goBackOn(card, j.Backup, keep, lose, s.say)
+			if b, err := openBackup(j.Backup); err == nil && keep != "" {
+				note("kept", b.ID, keep)
+				then, _ := whose(b, b.Size)
+				note("kept", then, keep)
+				b.Close()
+			}
+			err = goBackOn(card, j.Backup, keep, lose, s.say)
+			if keep == "" {
+				keep = before(seen)
+			}
+			return map[string]any{"keep": keep, "copy": copyOfCard(card, name)}, err
 		})
 	})
 	api("state", func(*json.Decoder) (any, error) {
 		s.mu.Lock()
 		defer s.mu.Unlock()
-		return map[string]any{"stage": s.stage, "done": s.done, "all": s.all, "busy": s.busy, "failed": s.failed, "result": s.result, "open": s.card != nil}, nil
+		s.told = !s.busy
+		return map[string]any{"stage": s.stage, "done": s.done, "all": s.all, "busy": s.busy, "failed": s.failed, "result": s.result,
+			"job": s.job, "saves": s.saves, "touched": s.touched, "open": s.card != nil}, nil
 	})
 	api("stop", func(*json.Decoder) (any, error) {
 		s.mu.Lock()
@@ -606,8 +710,9 @@ func (s *server) end() {
 	os.Exit(0)
 }
 
-// watch ends the program some minutes after its page was closed. A computer
-// that slept doesn't count: only the minutes this loop saw.
+// watch ends the program some minutes after its page was closed. A result
+// that nobody has seen yet waits half a day. A computer that slept doesn't
+// count: only the minutes this loop saw.
 func (s *server) watch() {
 	for quiet := 0; ; {
 		time.Sleep(10 * time.Second)
@@ -615,8 +720,12 @@ func (s *server) watch() {
 		if quiet++; s.busy || time.Since(s.asked) < 15*time.Second {
 			quiet = 0
 		}
+		wait := 30
+		if s.job != "" && !s.told {
+			wait = 12 * 360
+		}
 		s.mu.Unlock()
-		if quiet > 30 {
+		if quiet > wait {
 			s.end()
 		}
 	}
