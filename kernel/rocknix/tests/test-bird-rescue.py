@@ -529,9 +529,15 @@ class Rescue(fixtures.BuildFixture):
 
     def test_the_screen_picks_the_start_file(self):
         """Both ways, at every cut, and never without a clear answer."""
-        self.with_panel2()
+        self.picks_the_start_file(True, b"/update/panel2.img")
+
+    def test_an_rg_sp_gets_its_own_start_file(self):
+        self.picks_the_start_file(u.RG_SP, b"/update/rgsp.img")
+
+    def picks_the_start_file(self, kind, tree):
+        self.with_panel2(kind)
         plain = (self.flash/u.SELECTOR).read_bytes()
-        other = plain.replace(b"/dtb.img", b"/update/panel2.img")
+        other = plain.replace(b"/dtb.img", tree)
         before = self.card()
         original, revised = {"BIRD_RESCUE_SCREEN": "0"}, {"BIRD_RESCUE_SCREEN": "1"}
         for env in ({}, original):
@@ -551,16 +557,22 @@ class Rescue(fixtures.BuildFixture):
             self.assertEqual((self.flash/u.SELECTOR).read_bytes(), want)
             self.assertEqual(self.run_tool("screen", **env), REFUSED, self.log)
         # A tree that would not start is never chosen.
-        (self.boot/u.PANEL2_TREE).write_bytes(b"rot")
+        (self.boot/tree[1:].decode()).write_bytes(b"rot")
         self.assertEqual(self.run_tool("screen", **revised), BROKEN)
-        self.assertIn("damaged: "+u.PANEL2_TREE, self.log)
+        self.assertIn("damaged: "+tree[1:].decode(), self.log)
         self.assertEqual((self.flash/u.SELECTOR).read_bytes(), plain)
 
     def test_a_build_with_one_tree_has_nothing_to_choose(self):
         self.refused("", "screen", BIRD_RESCUE_SCREEN="1")
 
     def test_repair_and_going_back_keep_the_screen(self):
-        self.with_panel2()
+        self.keeps_the_screen(True, u.PANEL2)
+
+    def test_repair_and_going_back_keep_an_rg_sp(self):
+        self.keeps_the_screen(u.RG_SP, u.RG_SP)
+
+    def keeps_the_screen(self, kind, start):
+        self.with_panel2(kind)
         self.assertEqual(self.run_tool("screen", BIRD_RESCUE_SCREEN="1"), DONE, self.log)
         chosen = (self.flash/u.SELECTOR).read_bytes()
         (self.boot/"KERNEL").write_bytes(b"rot")
@@ -575,9 +587,9 @@ class Rescue(fixtures.BuildFixture):
             self.assertEqual(self.run_tool("repair", "v1", BIRD_RESCUE_SCREEN=answer), DONE, self.log)
             self.assertEqual((self.flash/u.SELECTOR).read_bytes(), want)
         # The update keeps it, and so does going back.
-        v2 = self.bundle("v2", 2, 1, panel2=True)
+        v2 = self.bundle("v2", 2, 1, panel2=kind)
         u.install_build(self.flash, self.data, v2, self.pub)
-        self.assertEqual(u.start_file(self.flash), u.PANEL2)
+        self.assertEqual(u.start_file(self.flash), start)
         self.assertEqual(self.run_tool("revert"), DONE, self.log)
         self.assertEqual((self.flash/u.SELECTOR).read_bytes(), chosen)
 
@@ -585,6 +597,14 @@ class Rescue(fixtures.BuildFixture):
         v2 = self.bundle("v2", 2, 1, panel2=True)
         u.install_build(self.flash, self.data, v2, self.pub)
         self.assertEqual(self.run_tool("screen", BIRD_RESCUE_SCREEN="1"), DONE, self.log)
+        self.refused("does not support this screen", "revert")
+
+    def test_an_rg_sp_never_goes_back_to_a_build_with_sticks(self):
+        self.with_panel2()
+        v2 = self.bundle("v2", 2, 1, panel2=u.RG_SP)
+        u.install_build(self.flash, self.data, v2, self.pub)
+        self.assertEqual(self.run_tool("screen", BIRD_RESCUE_SCREEN="1"), DONE, self.log)
+        self.assertEqual(u.start_file(self.flash), u.RG_SP)
         self.refused("does not support this screen", "revert")
 
     def update_file(self, bundle=None, name="birdOS-v1-build1.birdupdate", folder="."):

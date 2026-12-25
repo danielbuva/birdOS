@@ -110,11 +110,11 @@ class BuildFixture(unittest.TestCase):
         u.sign_build(path, key or self.key, number, follows)
         return path
 
-    def with_panel2(self):
+    def with_panel2(self, other=True):
         """The same card as setUp's, of a build for both screens."""
         for path in (self.v1, *u.paths(self.flash, self.data, "v1")):
             shutil.rmtree(path)
-        self.v1 = self.bundle("v1", 1, 0, panel2=True)
+        self.v1 = self.bundle("v1", 1, 0, panel2=other)
         boot, runtime = u.paths(self.flash, self.data, "v1")
         shutil.copytree(self.v1/"boot", boot)
         shutil.copytree(self.v1/"runtime", runtime)
@@ -990,6 +990,23 @@ class OneBuild(BuildFixture):
         u.repair_build(self.flash, self.data, self.v1, self.pub)
         self.assertEqual((self.active(), u.start_file(self.flash)), ("v1", u.PANEL2))
 
+    def test_an_rg_sp_takes_only_its_own_builds(self):
+        self.with_panel2(u.RG_SP)
+        boot = u.paths(self.flash, self.data, "v1")[0]
+        put(self.flash, u.SELECTOR, (boot/u.RG_SP).read_bytes())  # as bird-rescue leaves it
+        self.assertEqual((self.active(), u.start_file(self.flash)), ("v1", u.RG_SP))
+        # The revised RG34XX-SP's tree would light its screen, and have sticks.
+        for other in (False, True):
+            before = u.inventory(self.flash), u.inventory(self.data)
+            with self.assertRaisesRegex(ValueError, "does not support this handheld's screen"):
+                u.install_build(self.flash, self.data, self.bundle("v2", 2, 1, panel2=other), self.pub)
+            self.assertEqual((u.inventory(self.flash), u.inventory(self.data)), before)
+            shutil.rmtree(self.root/"bundle-v2")
+        u.install_build(self.flash, self.data, self.bundle("v2", 2, 1, panel2=u.RG_SP), self.pub)
+        self.assertEqual((self.active(), u.start_file(self.flash)), ("v2", u.RG_SP))
+        u.revert_build(self.flash, self.data, self.pub)
+        self.assertEqual((self.active(), u.start_file(self.flash)), ("v1", u.RG_SP))
+
     def test_the_known_screen_never_notices(self):
         self.with_panel2()
         for bundle in (self.bundle("v2", 2, 1, panel2=True), self.bundle("v3", 3, 2)):
@@ -1018,6 +1035,12 @@ class OneBuild(BuildFixture):
             shutil.rmtree(self.root/"bad-v2")
             with self.assertRaisesRegex(ValueError, "invalid start file for the revised screen"):
                 signed("v2", change)
+
+        def both(boot):
+            put(boot, u.RG_SP_TREE, b"tree")
+            put(boot, u.RG_SP, u.second_panel((boot/u.SELECTOR).read_bytes(), "v2", u.RG_SP))
+        shutil.rmtree(self.root/"bad-v2")
+        self.assertRaisesRegex(ValueError, "RG SP at once", signed, "v2", both)
 
     def test_altered_bundle(self):
         v2 = self.bundle("v2", 2, 1)

@@ -77,9 +77,11 @@ grow() {
 # carries a second display tree (docs/UNIT_SETUP.md). Without an answer bird-grow
 # stays, and so the next start asks again.
 ask_screen() {
-	for SCREEN in "$FLASH"/bird-releases/*/update/panel2.conf; do
-		[ -e "$SCREEN" ] || return 0
+	SCREEN=
+	for START in "$FLASH"/bird-releases/*/update/panel2.conf "$FLASH"/bird-releases/*/update/rgsp.conf; do
+		[ ! -e "$START" ] || SCREEN=1
 	done
+	[ -n "$SCREEN" ] || return 0
 	load_rescue "$FLASH/bird-releases" ''
 	[ -n "$RESCUE_SHA" ] && [ -x "$UPDATE" ] || return 0
 	SCREEN=0
