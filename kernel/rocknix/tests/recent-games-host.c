@@ -695,6 +695,24 @@ static void go_on_after_power_off(void) {
     note_gone();
     restart();
     put("online", "0\n");
+
+    scenario = "a restart after a start the cable made";
+    snprintf(note, sizeof(note), "%s\n", catalog_entry_path(games[3]));
+    put("power_reason", "on 0x04 off 0x02 fault 0x00\n");
+    put("charger-start", "r\n");
+    put("resume", note);
+    RUN(ACTION_LAUNCH, {6000, at_home}, {6001, card_ready});
+    note_gone();
+    restart();
+    put("charger-start", "");
+
+    scenario = "another game after a start the cable made";
+    put("resume", note);
+    start_row = 2;
+    RUN(ACTION_LAUNCH, {6000, card_ready}, {6001, at_game}, {6002, press_a});
+    expect(find("resume", 0) == 0, "the waiting game outlived a later launch");
+    restart();
+    put("power_reason", "on 0x01 off 0x02 fault 0x00\n");
 #endif
     scenario = "a note cut short by a power cut";
     snprintf(note, sizeof(note), "%s\n", catalog_entry_path(games[3]));

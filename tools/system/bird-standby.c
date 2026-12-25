@@ -88,6 +88,8 @@ static bool paused, pad_only;
 static bool off; /* the power button is held: switch off now */
 /* "power charger" (docs/CHARGER_START.md): a start the cable made. */
 #define CABLE_GONE 10000 /* ms without it, then off */
+/* Such a start not yet woken by hand: whoever sleeps, the cable's end switches off. */
+#define CHARGER RUN "/standby.charger"
 static bool charger;
 static volatile sig_atomic_t interrupted;
 static struct snapshot saved;
@@ -1016,9 +1018,23 @@ static bool standby(enum policy policy, struct settings s)
     int64_t limit = 0, unplugged = 0;
     unsigned refused = 0;
     while (!off && !waking()) {
-        if (s.timed && !remaining(end) && stay_on())
+        /* Started by the cable, so without it there is nothing to stay on for. The
+         * lid's sleeper hears of it from the file; making it wakes our poll. */
+        bool by_cable = BIRD_CHARGER_START && (charger || exists(CHARGER));
+        if (by_cable) {
+            if (value(POWER "/axp20x-usb/online") != 0)
+                unplugged = 0;
+            else if (!unplugged)
+                unplugged = now();
+            else if (now() - unplugged >= CABLE_GONE) {
+                off = true;
+                break;
+            }
+        }
+        bool due = s.timed && !remaining(end) && !unplugged;
+        if (due && stay_on())
             end = now() + STAY_ON_AGAIN;
-        else if (s.timed && !remaining(end)) {
+        else if (due) {
             /* Sleep deeply instead of powering off, for a while. A cable
              * starts that while over. */
             if (!limit || value(POWER "/axp20x-usb/online") == 1)
@@ -1036,19 +1052,8 @@ static bool standby(enum policy policy, struct settings s)
         }
         struct pollfd p[] = { { wake, POLLIN, 0 }, { events, POLLIN, 0 } };
         int wait = s.timed ? remaining(end) : -1;
-        /* Started by the cable, so without it there is nothing to stay on for. */
-        if (charger) {
-            if (value(POWER "/axp20x-usb/online") != 0)
-                unplugged = 0;
-            else if (!unplugged)
-                unplugged = now();
-            else if (now() - unplugged >= CABLE_GONE) {
-                off = true;
-                break;
-            }
-            if (wait < 0 || wait > CABLE_GONE / 2)
-                wait = CABLE_GONE / 2;
-        }
+        if (by_cable && (unplugged || wait < 0 || wait > CABLE_GONE / 2))
+            wait = CABLE_GONE / 2;
         if (poll(p, 2, wait) < 0 || p[0].revents)
             break;
         if (p[1].revents & POLLIN)
@@ -1064,6 +1069,8 @@ static void clear_flags(void)
     unlink(LID);
     unlink(BUTTON);
     unlink(WAKE);
+    if (BIRD_CHARGER_START)
+        unlink(CHARGER);
 }
 
 /* Dispatchers serialize only the short transition. The sleeper holds
@@ -1133,6 +1140,9 @@ int main(int argc, char **argv)
     int dispatch = lock(RUN "/standby.lock", 0);
     if (dispatch < 0)
         return 1;
+    /* Before the lid's answer: its sleeper reads this. */
+    if (charger && !exists(SESSION) && !touch(CHARGER))
+        return 1;
     if (((button || off || charger) && exists(LID)) || (still && !exists(LID)))
         return 0;
     int owner = lock(RUN "/standby.owner", LOCK_NB);
@@ -1150,7 +1160,7 @@ int main(int argc, char **argv)
         return resume(owner);
     struct settings s = settings();
     choices(&s);
-    if (!s.enabled && !off)
+    if (!s.enabled && !off && !charger)
         return 0;
     if (lid && !touch(LID))
         return 1;
@@ -1172,7 +1182,13 @@ int main(int argc, char **argv)
 #if BIRD_CHARGER_START
     if (charger && !show_battery()) {
         unlink(STATE);
-        clear_flags();
+        unlink(BUTTON);
+        unlink(WAKE);
+        close(owner);
+        /* The lid may have been shut during the picture, and nothing would say so again. */
+        if (exists(LID))
+            execl("/usr/bin/bird-standby", argv[0], argv[1], "lid", "still", NULL);
+        unlink(CHARGER);
         return 0;
     }
 #endif

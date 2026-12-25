@@ -919,9 +919,17 @@ static void put_card_away(void)
 {
     static struct mnt m[64];
 #if BIRD_CHARGER_START
-    /* Really off: the next start the cable makes is one again. */
+    /* Really off: the next start the cable makes is one again. A restart says
+     * so in the mark, for the menu (docs/CHARGER_START.md). */
     if (shutdown_how == RB_POWER_OFF)
         unlink(path(CHARGER_START_MARK));
+    else {
+        int fd = open(path(CHARGER_START_MARK), O_WRONLY | O_CLOEXEC | O_NOFOLLOW);
+        if (fd >= 0) {
+            (void)!write(fd, "r\n", 2);
+            close(fd);
+        }
+    }
 #endif
     sync_mounts(m, writable_mounts(m, 64, false));
     off_mark("saves on the card");

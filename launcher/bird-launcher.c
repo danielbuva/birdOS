@@ -5526,7 +5526,7 @@ static int on_language_row(void) {
            menu_node[selected_node()].target == SETTING_LANGUAGE;
 }
 
-static const char *selected_action(void) {
+static __attribute__((noinline, minsize)) const char *selected_action(void) {
     u32 item = item_on_row(selection);
     u32 kind = selected_kind();
     if (current_selection_matches_pending()) return menu_word[WORD_CANCEL];
@@ -6064,6 +6064,11 @@ static __attribute__((noinline, minsize)) int publish_handoff_action(int action)
     return -1;
 }
 
+#define RESUME_NOTE MENU_DIM_SETTING_DIRECTORY "/resume"
+#if BIRD_CHARGER_START
+static u8 resume_waits; /* a charger start left the note for later */
+#endif
+
 static __attribute__((noinline, minsize)) int write_content_request(u8 launch_kind, const char *core,
                                  const char *name, const char *path,
                                  const char *status) {
@@ -6096,6 +6101,10 @@ static __attribute__((noinline, minsize)) int write_content_request(u8 launch_ki
         return ACTION_NONE;
     }
     sys_close((int)fd);
+#if BIRD_CHARGER_START
+    /* Something else is played now: the waiting game is old news. */
+    if (resume_waits) fixed_unlink(RESUME_NOTE);
+#endif
     if (save_ui_resume() < 0) {
         fixed_unlink(LAUNCH_REQUEST);
         selected_status = "RETURN STATE SAVE FAILED";
@@ -8545,7 +8554,18 @@ static __attribute__((noinline, minsize)) void refresh_card_catalog(void) {
  * RECENT_GAMES.md). Go on there, unless someone is at the buttons: any press
  * during the start stays in the menu. The note goes first, so a game that
  * hangs is not opened again. */
-#define RESUME_NOTE MENU_DIM_SETTING_DIRECTORY "/resume"
+#if BIRD_CHARGER_START
+/* Whether this start goes dark (docs/CHARGER_START.md): the cable alone made it,
+ * it is no restart after such a start, and no TV shows the picture. */
+static __attribute__((noinline, minsize)) int charger_goes_dark(void) {
+    char text[48];
+    long n = read_small_file(CHARGER_START_REASON, text, sizeof(text));
+    if (!charger_reason(text, n)) return 0;
+    if (read_small_file(CHARGER_START_MARK, text, sizeof(text)) > 0) return 0;
+    n = read_small_file("/sys/module/bird_tv/parameters/picture", text, sizeof(text));
+    return n <= 0 || text[0] != 'c';
+}
+#endif
 
 static __attribute__((noinline, minsize)) void take_resume_note(void) {
     static char line[CATALOG_PATH_MAX_BYTES + 2U];
@@ -8555,10 +8575,10 @@ static __attribute__((noinline, minsize)) void take_resume_note(void) {
     u32 item;
     if (count < 0) return;
 #if BIRD_CHARGER_START
-    {   /* A charger start opens no game: the note waits for the next one. */
-        char reason[48];
-        long n = read_small_file(CHARGER_START_REASON, reason, sizeof(reason));
-        if (charger_reason(reason, n)) return;
+    /* A charger start opens no game: the note waits. */
+    if (charger_goes_dark()) {
+        resume_waits = 1;
+        return;
     }
 #endif
     if (fixed_unlink(RESUME_NOTE) < 0) return;

@@ -454,6 +454,13 @@ static void charger_start(void) {
     if (syscall6(220 /* clone */, 17 /* SIGCHLD */, 0, 0, 0, 0, 0) == 0) {
         u64 none = 0; /* SIGTERM is blocked here and must reach the sleeper. */
         syscall6(135, 2 /* SIG_SETMASK */, (long)&none, 0, sizeof(none), 0, 0);
+        /* Out of our group: bird-init ends all of it should we fail, and a
+         * killed sleeper would leave the screen dark. */
+        long group = sys_open("/sys/fs/cgroup/cgroup.procs", O_WRONLY, 0);
+        if (group >= 0) {
+            sys_write((int)group, "0", 1);
+            sys_close((int)group);
+        }
         syscall6(221 /* execve */, (long)argv[0], (long)argv, (long)envp, 0, 0, 0);
         sys_exit(127);
     }

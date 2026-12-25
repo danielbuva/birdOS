@@ -110,3 +110,54 @@ for what, path in (("a shut lid", "/run/lid-closed.flag"), ("a game", "/run/bird
     assert standby("power", "charger").wait(5) == 0 and screen() == MENU and read(light) == "0"
     os.remove(root + path)
     print(f"ok - left alone: {what}")
+
+flag, lid = "/run/bird/standby.charger", "/run/lid-closed.flag"
+def fresh():
+    for f in ("/run/calls", "/run/power-fake-suspend-active.flag", "/run/bird/standby.state", flag, lid):
+        if os.path.exists(root + f):
+            os.remove(root + f)
+    put(usb, "1")
+    put(light, "0")
+
+
+# Shut during the battery, and volume works behind a shut lid: the lid is not forgotten.
+fresh()
+child = standby("power", "charger")
+until(lambda: screen() != MENU, 3)
+assert standby("lid", "close").wait(5) == 0
+assert standby("power").wait(5) == 0  # ignored behind a shut lid
+fd = os.open(root + "/run/bird/standby.wake", os.O_WRONLY | os.O_NONBLOCK)
+os.write(fd, b"w")  # stands for the button
+os.close(fd)
+until(lambda: read(light) == "4" and screen() == MENU)
+assert os.path.exists(root + lid) and os.path.exists(root + flag)
+put(usb, "0")
+assert child.wait(25) == 0 and "start poweroff.target" in read("/run/calls")
+print("ok - a lid shut during the battery stays dark, and the cable's end still switches off")
+
+# The lid's sleeper came first, and OFF AFTER is off, so it polls with no end.
+fresh()
+put("/storage/bird-data/Bird/state/off-after", "0")
+put("/storage/.config/system/configs/system.cfg", "system.suspend.enable_timed_shutdown=0")
+child = standby("lid", "close")
+until(lambda: read(light) == "4")
+time.sleep(1)
+assert standby("power", "charger").wait(5) == 0
+put(usb, "0")
+assert child.wait(25) == 0 and "start poweroff.target" in read("/run/calls")
+print("ok - a lid known to be shut: its sleeper switches off when the cable goes")
+
+# Opened by hand, it is an ordinary session again.
+fresh()
+child = standby("lid", "close")
+until(lambda: read(light) == "4")
+assert standby("power", "charger").wait(5) == 0
+assert standby("lid", "open").wait(8) == 0 and child.wait(8) == 0
+assert read(light) == "0" and not os.path.exists(root + flag)
+child = standby("lid", "close")
+until(lambda: read(light) == "4")
+put(usb, "0")
+time.sleep(14)
+assert child.poll() is None and "poweroff" not in read("/run/calls")
+assert standby("lid", "open").wait(8) == 0 and child.wait(8) == 0
+print("ok - after a wake by hand, pulling the cable switches nothing off")
