@@ -3,13 +3,29 @@ mGBA: a state brings back everything that the next frames depend on.
 A game that went on from a state played slightly differently: the sound chip's phase,
 the audio converter, the turbo buttons, the sound queue's transfers and what the
 emulator had learned of the game's waiting loop were not in the state, and a load made
-the picture memory slow until the next line. In 8 of 82 free games the difference
-reached the game itself. The missing words now follow the state in a block of their
+the picture memory slow until the next line and forgot the speed a game had set for the
+work memory. In 9 of 82 free games the difference reached the game itself. The missing words now follow the state in a block of their
 own. States without it load as before, and other builds of mGBA pass over it.
 
 Found and checked with tools/system/check-back.c and check-runahead.py. No recipe uses it yet:
 with it, the mgba row in check-runahead.py lists only the battery.
 
+diff --git a/src/gba/io.c b/src/gba/io.c
+index 658036e..7a596bf 100644
+--- a/src/gba/io.c
++++ b/src/gba/io.c
+@@ -1038,7 +1038,10 @@ void GBAIODeserialize(struct GBA* gba, const struct GBASerializedState* state) {
+ 		}
+ 	}
+ 	if (state->versionMagic >= 0x01000006) {
+-		GBAIOWrite(gba, GBA_REG_EXWAITCNT_HI, gba->memory.io[GBA_REG(INTERNAL_EXWAITCNT_HI)]);
++		// birdOS: the speed of the work memory was stored in the state, but never read back.
++		uint16_t reg;
++		LOAD_16(reg, GBA_REG_INTERNAL_EXWAITCNT_HI, state->io);
++		GBAIOWrite(gba, GBA_REG_EXWAITCNT_HI, reg);
+ 	}
+ 
+ 	uint32_t when;
 diff --git a/src/gba/video.c b/src/gba/video.c
 index 28f072e..6614fdd 100644
 --- a/src/gba/video.c

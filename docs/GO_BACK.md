@@ -23,7 +23,7 @@ with a Python package's cores. With the cores as birdOS patches them, a session 
 
 | Where | What differed | Now |
 | --- | --- | --- |
-| Game Boy Advance | mGBA forgets some things in every state: where the old sound channels stood in a wave, the transfers to the sound queue, and what it had learned of the game's waiting loop. After a load it also held up the first writes to picture memory. In 8 of 82 games the game itself then ran differently | Mended by [mgba-rest.patch](../tools/system/mgba-rest.patch), which **no recipe uses yet**. **Without it, refuse the console.** A state grows by 532 bytes. Older states load |
+| Game Boy Advance | mGBA forgets some things in every state: where the old sound channels stood in a wave, the transfers to the sound queue, and what it had learned of the game's waiting loop. After a load it also held up the first writes to picture memory, and lost the speed a game had set for the work memory. In 9 of 82 games the game itself then ran differently | Mended by [mgba-rest.patch](../tools/system/mgba-rest.patch), which **no recipe uses yet**. **Without it, refuse the console.** A state grows by 532 bytes. Older states load |
 | Game Boy, NES | Rapid fire (X, Y) counts frames outside the state | No state is taken while such a button is held |
 | Mega Drive | A battery's size changes while the game writes to it | The recorder leaves room and keeps the size |
 | Mega Drive, some others | The first pictures after power-on | The first state is taken a second into the game |
@@ -31,13 +31,14 @@ with a Python package's cores. With the cores as birdOS patches them, a session 
 
 **Refuse:** Master System games in Genesis Plus GX, which aren't exact (birdOS uses Gearsystem for them). The proof refuses
 such games by itself. SNES games with streamed sound (MSU-1, an `.msu` file beside the game) have to be refused **by name**: a byte of the
-stream comes back wrong and heals, and the proof missed it in all 6 programs tried.
+stream comes back wrong and heals, and the proof missed it in all 6 programs tried. Game Boy games in mGBA too: its one
+test program came back wrong. birdOS plays them in Gambatte.
 Also netplay, run-ahead, cheats, and achievements in hardcore mode. Loading a state, a reset or a
 changed option starts a new stretch, and both sides of it can still be reached.
 
 ### What was run
 
-About 15 seconds of play, walked through twice, on a computer:
+About 15 seconds of play, walked through twice, on a computer. The Game Boy Advance games were played four times with other buttons:
 
 | Console | Core | Free games that run, all exact | Test programs, exact |
 | --- | --- | --- | --- |
@@ -46,10 +47,11 @@ About 15 seconds of play, walked through twice, on a computer:
 | Mega Drive | Genesis Plus GX | 62 of 62 | - |
 | Master System, Game Gear | Gearsystem | 58 of 58 | - |
 | SNES | Snes9x | 14 of 14, one with a clock chip | 156 of 173 |
-| Game Boy Advance | mGBA with the patch | 82 of 82 | 94 of 94 |
+| Game Boy Advance | mGBA with the patch | 82 of 82 | 104 of 104 |
 | PC Engine | Beetle PCE Fast | our own cartridge | - |
 
-- In 6 of the 82 Game Boy Advance games the proof refused one stretch near the start. Why isn't known.
+- In 3 to 7 of the 82 Game Boy Advance games the proof refused one stretch near the start. The looked-at ones use their save
+  memory there for the first time, and only then does mGBA find out which kind the game has.
 - The two NES programs stop the recorder: Nestopia measures the size of a state once, and one 11-byte piece can appear later. Nothing is
   offered then.
 - Six of the 17 SNES programs are the streamed sound above. The other 11 have wide or interlaced pictures: the machine is
