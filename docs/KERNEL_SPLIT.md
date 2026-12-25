@@ -72,17 +72,22 @@ trial kernel's, read at 23.45 MB/s, 94 ms from the jump to the menu, and the spl
 | --- | ---: | ---: | ---: | ---: | --- |
 | zstd, whole (M) | 5.49 MB | 270 | 363 | 572 | no |
 | zstd after branch.py, whole | 5.16 MB | 256 | 350 | 558 | no |
-| **Two Brotli halves, whole (M)** | 4.76 MB | 244 | **338** | 546 | no |
+| Two Brotli halves, whole (M, decoder as it was) | 4.76 MB | 244 | **338** | 546 | no |
+| The same with the faster decoder | 4.76 MB | 238 | 332 | 540 | no |
 | zstd after branch.py, late archive | 5.16 MB | 226 | 320 | 528 | yes |
-| **Split, zstd after branch.py** | 3.64 MB | 161 | **264** | 505 | yes |
-| Split, two Brotli halves | 3.34 MB | 172 | 275 | 493 | yes |
+| Two halves, faster decoder, late archive | 4.76 MB | 209 | 303 | 511 | yes |
+| Split, zstd after branch.py | 3.64 MB | 161 | 264 | 505 | yes |
+| **Split, two halves, faster decoder** | 3.34 MB | 148 | **251** | 492 | yes |
 
-- **The split is worth about 75 ms at the menu over the halves, and applications come sooner too,** about 40 ms. They come later only by Linux's own clock:
-  the card's driver waits about 33 ms longer for the last byte, but Linux starts 84 ms sooner.
-- **Halves and split don't add up.** With less to read, the decoder is what the start waits for, and zstd wins. That changes when Brotli decodes about a tenth faster.
+- **The split in halves wins,** about 81 ms at the menu over whole halves with the same decoder, and about 48 for applications. They come later only by Linux's own clock:
+  the card's driver waits about 33 ms longer for the last byte, but Linux starts 90 ms sooner.
+- **It rests on the faster decoder:** 161 ms for both halves of today's kernel at once instead of 237 (M on B, 2026-12-25, with the optimizer's inner loop, not on main yet). The split's
+  front then needs about 122 ms and the card 142. With the old decoder the split in halves took 275, behind zstd's 264.
+- From there a faster decoder gives nothing, a denser file 1 ms for 23 KB.
 - **M's zstd row had no branch.py.** With it the halves win 11 ms, not 25.
-- **The late archive alone is worth 18 ms over the halves,** with zstd. So its card-cut trial decides about 18 and about 75 ms, not about nothing.
-- Weakest numbers: the 9 ms and the driver's wait. The rehearsal measures both.
+- Weakest numbers: the 9 ms and the driver's wait, which the rehearsal measures, and the 5.7 ms from the last byte to the jump, measured with zstd only.
+
+**What it takes:** `held_core=1` beside `kernel_split=1`, and `split.py --halves`. Late blocks stay in zstd, which Linux unpacks itself. bird-boot is unchanged.
 
 **With the function names in**, as today's builds have them, 70 ms less are read before the jump (E, 5.61 to 3.95 MB). Without the names the driver files of an
 older build are refused, so a trial on a unit with an older SYSTEM needs a kernel with names.
