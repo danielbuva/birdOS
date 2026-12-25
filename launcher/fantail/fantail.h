@@ -576,3 +576,43 @@ static void look_service(void) {
     (void)sys_ioctl(fb_fd, INK_VSYNC, &unused);
     ft_frame_at(now);
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+
+/* Paint swatches pinned by one rivet: each thing is a strip with a white end,
+ * and the chosen one is pulled out further in its full colour. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    static const u32 hue[QUICK_ROWS] = {0xc4483aU, 0x2d7f6eU, 0xb57a14U, 0x35639eU, 0x77498aU};
+    char text[64], digit[2];
+    int h = 110 + v->count * 50, x0 = 150, x1 = 570, top = (INK_SH - h) / 2, bottom = top + h;
+    ink_into((u32 *)(void *)fb, INK_SW, INK_SH);
+    ink_box(x0, top, x1, bottom, 20, 0x6d685fU);
+    ink_box(x0 + 2, top + 2, x1 - 2, bottom - 2, 18, INK_PAPER);
+    ink_text(&ink_big, x0 + 30, top + 32, v->title, INK_TEXT, 220);
+    if (v->battery[0])
+        ink_text(&ink_small, x1 - 28 - ink_width(&ink_small, v->battery), top + 32, v->battery, INK_SOFT, 80);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 50, lit = row == v->at, right = lit ? x1 - 14 : x1 - 46;
+        u32 tone = lit ? hue[row] : ink_mix(hue[row], FWHITE, 160U);
+        u32 ink = lit ? FWHITE : INK_BACK;
+        ink_box(x0 + 26, mid - 22, right, mid + 22, 9, FWHITE);
+        ink_box(x0 + 92, mid - 19, right - 3, mid + 19, 7, tone);
+        digit[0] = (char)('1' + row), digit[1] = 0;
+        ink_text(&ink_small, x0 + 68, mid, digit, 0x8a8478U, 20);
+        ink_disc((float)(x0 + 46), (float)mid, lit ? 9.0f : 6.0f, 0x6d685fU);
+        ink_disc((float)(x0 + 46), (float)mid, lit ? 7.0f : 4.0f, 0xd9d4c8U);
+        ink_text(&ink_mid, x0 + 108, mid, ink_title(v->label[row], text, sizeof(text)), ink, 180);
+        if (row == v->light) {
+            int at = right - 6 - 16 - ink_width(&ink_small, v->value);
+            ink_text(&ink_small, at, mid, v->value, ink, 80);
+            ink_text(&ink_small, at - 16, mid, "<", ink, 20);
+            ink_text(&ink_small, right - 6 - 10, mid, ">", ink, 20);
+        }
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = ink_text(&ink_small, x, y, "A  ", FWHITE, 40);
+    x = ink_text(&ink_small, x, y, ink_note(v->open, text, sizeof(text)), INK_SOFT, 130) + 24;
+    x = ink_text(&ink_small, x, y, "B  ", FWHITE, 40);
+    ink_text(&ink_small, x, y, ink_note(v->back, text, sizeof(text)), INK_SOFT, 130);
+    return (struct quick_rect){x0, top, x1, bottom};
+}

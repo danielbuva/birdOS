@@ -6,3 +6,5 @@
 #define LOOK_PICTURES 2
 #define LOOK_MOVES 1 /* only listens: tricks on the shoulder buttons */
 #define LOOK_FILM_COST(wave) ((void)(wave), ckt_redraw())
+/* The quick panel as big cards, a picture and a word each. */
+#define LOOK_PANEL_DRAWS 1

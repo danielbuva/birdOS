@@ -172,7 +172,11 @@ func makePlan(c *Contents, card io.ReaderAt, base *baseImage, answers Answers) (
 				}
 			}
 			if n > 0 {
-				p.Kept = append(p.Kept, Kept{Path: fmt.Sprintf("%d: all %d files", v.Number, n), Why: why, Size: size, N: n})
+				all := "1 file"
+				if n != 1 {
+					all = fmt.Sprintf("all %d files", n)
+				}
+				p.Kept = append(p.Kept, Kept{Path: fmt.Sprintf("%d: %s", v.Number, all), Why: why, Size: size, N: n})
 			}
 			continue
 		}

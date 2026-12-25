@@ -60,6 +60,7 @@ manage.appearance.pictures	PICTURES	setting	pictures	app:scraper
 manage.appearance.picture	START PICTURE	open	start-picture
 manage.appearance.clips	GAME CLIPS	setting	game-clips	app:scraper
 manage.appearance.sound	MENU SOUND	setting	menu-sound
+manage.appearance.haptics	HAPTICS	setting	haptics
 manage.appearance.saver	SCREENSAVER	setting	screensaver
 manage.appearance.frontends	FRONTENDS	later
 manage.appearance.themes	THEMES	apps
@@ -158,6 +159,10 @@ menu-sound	word	OFF		THE MENU IS SILENT
 menu-sound	word	CLICKS	clicks	A CLICK FOR EVERY PRESS
 menu-sound	word	MUSIC	music	BIRD/MUSIC, OR OUR TUNE
 menu-sound	word	BOTH	both	CLICKS AND MUSIC
+haptics	word	OFF		THE MENU DOES NOT BUZZ
+haptics	word	LIGHT	light	A LIGHT TICK AS YOU MOVE
+haptics	word	MEDIUM	medium	A TICK AS YOU MOVE
+haptics	word	STRONG	strong	A STRONG TICK AS YOU MOVE
 screensaver	word	OFF		ONLY THE MENU DIMS
 screensaver	word	ON	on	AT 1 MIN, DIMS AT 5 MIN
 game-clips	word	OFF		ONLY THE PICTURE
