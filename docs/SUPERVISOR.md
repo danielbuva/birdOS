@@ -504,11 +504,11 @@ trials need the Mac.
    Status 2026-12-21: the isolated trial and the installed test build pass
    boot, services, USB SSH, a game launched by the menu's handoff files,
    game exit and restart, faster than systemd on each
-   ([test build](#installed-test-build-on-c)). Left for dani, on the device:
+   ([test build](#installed-test-build-on-c)). Left for the owner, on the device:
    a game chosen with the buttons, USB and Bluetooth pads, the power
    button, the lid and the jack.
 5. **Integrated build** only after the C trial passes with no regression.
-   Done 2026-12-21 at dani's direction (one build): every `system*` stage
+   Done 2026-12-21 at the owner's direction (one build): every `system*` stage
    builds bird-init (63 KB, dynamic) as `/usr/lib/systemd/systemd` with the
    `systemctl`, `systemd-run` and `/usr/sbin/bird-init` links, and
    `bird-dev`, into the SYSTEM. There is no systemd variant. The hotplug

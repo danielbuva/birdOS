@@ -16,7 +16,7 @@ that needs a hand only to unplug and plug in.
 ## Does it reach its lowest state
 
 Read in Linux 7.0.11, our patches and the device tree on 2026-12-23. All source, so
-[the session](#the-one-session-with-dani) checks it with `idle_power.py asleep`.
+[the session](#the-one-session-with-the-owner) checks it with `idle_power.py asleep`.
 
 | Part | At rest in the menu | In standby | Lowest it can go |
 | --- | --- | --- | --- |
@@ -85,7 +85,7 @@ Read in Linux 7.0.11, our patches and the device tree on 2026-12-23. All source,
   a loader change to memory settings, so only a proposal for that work.
 - **Supplies.** Seven stay on by the device tree, among them the speaker
   amplifier's, though the amplifier itself is switched by its own pin. Turning one
-  off writes to the power chip, which only dani decides.
+  off writes to the power chip, which only the owner decides.
 
 ### On for nothing
 
@@ -217,7 +217,7 @@ sleep. Going down is about 3,390 instructions, coming back 826, of which 235
 run without the data cache. The time the power itself needs is not in that.
 
 **For the birdOS project:** build the deep sleep loader with
-`SLEEP_BL31=OUT/bl31-both.bin` instead of `bl31.bin`, so dani approves one digest
+`SLEEP_BL31=OUT/bl31-both.bin` instead of `bl31.bin`, so the owner approves one digest
 for both. Nothing uses the new part until a kernel asks. If the deep sleep trial
 fails, `bl31-idle.bin` stands alone.
 
@@ -243,7 +243,7 @@ leaves out saving and restoring the core.
 It neither explains them nor is cleared by them:
 what this says about C.
 The state cycles a core's power many times a second, so it stays off C whatever
-B shows, until dani decides otherwise.
+B shows, until the owner decides otherwise.
 
 ### Before it can be an option
 
@@ -253,7 +253,7 @@ the menu show no difference in battery voltage: then it is only risk.
 
 ## Standby core parking
 
-**Off from the development build after `cb1bbcd` (dani, 2026-12-22), host
+**Off from the development build after `cb1bbcd` (2026-12-22), host
 only.** Standby used to take cores 1 to 3 offline while the lid was closed.
 Every boot enforces the device contract's value
 (`suspend.core_parking_required` in `bird-device-contract.tsv`, compared by
@@ -274,7 +274,7 @@ for new cards says 0.
 
 ## Menu dimming
 
-Installed on A, B and C since 2026-12-21. dani chose it on 2026-12-21: on by
+Installed on A, B and C since 2026-12-21. The owner chose it on 2026-12-21: on by
 default, a user option later.
 
 - After a minute without a press the launcher lowers the backlight to raw 25,
@@ -461,11 +461,11 @@ was not merged. The
 new driver itself was not in this kernel. This says nothing in milliwatts or
 hours.
 
-## The one session with dani
+## The one session with the owner
 
 Unit A, 40 to 60% battery (above 68% it doesn't charge, and part 2 is lost), radios
 off, brightness 50%, at the menu with a short title selected. About 45 minutes, of
-which dani needs one: unplug when told, plug into the computer again when told.
+which the owner needs one: unplug when told, plug into the computer again when told.
 
 1. **On the cable, over SSH.** Copy the script to `/tmp`, then run
    `python3 /tmp/idle_power.py asleep` at the menu, a minute after a boot. Close

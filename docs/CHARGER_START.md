@@ -1,6 +1,6 @@
 # Charging while switched off: start from the cable
 
-**Built and switched off, 2026-12-25. No build has it and nothing was tried on a unit.** dani asked: could plugging in the charger start the handheld and put it
+**Built and switched off, 2026-12-25. No build has it and nothing was tried on a unit.** The owner asked: could plugging in the charger start the handheld and put it
 to sleep, so that birdOS itself holds the charge limit?
 
 ## Recommendation

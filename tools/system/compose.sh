@@ -32,6 +32,12 @@ libc_copy_ahead=0
 if [[ $libc_copy_ahead = 1 && $1 != *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/glibc-copy.patch)
 fi
+# FFmpeg's way to the video decoder (docs/VIDEO_DECODE.md), for the 64-bit side only.
+# kernel.sh's video_decoder. On, the base needs a fresh volume. Off, nothing here changes.
+video_decoder=0
+if [[ $video_decoder = 1 && $1 != *armhf ]]; then
+    fingerprint+=$(sha256sum /recipe/ffmpeg-v4l2-request.patch)
+fi
 if [[ $1 == port-libs ]]; then
     [[ $(cat /base/prepared) = "$fingerprint" ]]
     bash /recipe/check-config.sh "$config" /base/root/.config
@@ -63,6 +69,11 @@ if [[ ! -f prepared ]]; then
     cp /recipe/systemd-syspath.patch fresh/package/systemd/0100-bird-syspath.patch
     if [[ $libc_copy_ahead = 1 && $1 != *armhf ]]; then
         cp /recipe/glibc-copy.patch fresh/package/glibc/0002-bird-copy-ahead.patch
+    fi
+    if [[ $video_decoder = 1 && $1 != *armhf ]]; then
+        cp /recipe/ffmpeg-v4l2-request.patch fresh/package/ffmpeg/0099-bird-v4l2-request.patch
+        sed -i '/^$(eval $(autotools-package))$/i FFMPEG_CONF_OPTS += --enable-v4l2-request' fresh/package/ffmpeg/ffmpeg.mk
+        grep -qx 'FFMPEG_CONF_OPTS += --enable-v4l2-request' fresh/package/ffmpeg/ffmpeg.mk
     fi
     if [[ $1 = *armhf ]]; then
         # Include after package definitions and before building targets.

@@ -8,6 +8,7 @@
  * The recipe pins the board tree. Keep the same identity, button codes,
  * stick calibration, radial dead zone, tuning and rumble ABI. Unlike it,
  * a press is reported on its first edge. Only releases wait for bounce.
+ * A held button is read again, so a release no edge told of still arrives.
  */
 #include <linux/delay.h>
 #include <linux/gpio/consumer.h>
@@ -27,7 +28,11 @@
 #define LIMIT 1800
 #define DEAD_ZONE 128
 #define SETTLE_MS 5
+#define HELD_MS 50
 #define EARLY_READS 4
+
+/* What a button's timer is waiting for. */
+enum { EDGE_SETTLES, HELD_LOOK, UNSEEN_SETTLES };
 
 struct button {
 	struct gpio_desc *line;
@@ -37,6 +42,7 @@ struct button {
 	u16 code;
 	u8 early;	/* line reads the IRQ may still make for a press */
 	bool down;
+	u8 wait;	/* what the timer is for */
 };
 
 struct gamepad {
@@ -142,28 +148,58 @@ static void report_button(struct button *key, bool down)
 	input_sync(key->pad->input);
 }
 
-/* The line has been quiet for SETTLE_MS. Report where it settled. */
+/* While a button is down, look again in HELD_MS. A timer that an edge has
+ * already queued looks sooner and stays. Call with the frame lock. */
+static void check_later(struct button *key)
+{
+	if (hrtimer_is_queued(&key->debounce))
+		return;
+	key->wait = HELD_LOOK;
+	hrtimer_start(&key->debounce, ms_to_ktime(HELD_MS), HRTIMER_MODE_REL);
+}
+
+/* The line has been quiet for SETTLE_MS. Report where it settled. Or a held
+ * button is due for a look: an edge can be lost, and after a lost release
+ * nothing else would ever read the line again. Another core can take an edge
+ * while this one waits for the lock. The timer is then queued afresh, and
+ * that run reads the line once it has been quiet. */
 static enum hrtimer_restart debounce(struct hrtimer *timer)
 {
 	struct button *key = container_of(timer, struct button, debounce);
 	struct gamepad *pad = key->pad;
 	unsigned long flags;
+	bool settle = false;
 	int down;
+	u8 wait;
 
 	spin_lock_irqsave(&pad->frame, flags);
-	if (pad->active) {
+	if (pad->active && !hrtimer_is_queued(timer)) {
+		wait = key->wait;
+		key->wait = EDGE_SETTLES;
 		down = gpiod_get_value(key->line);
-		if (down >= 0 && down != key->down) {
+		if (wait == HELD_LOOK && !down && key->down) {
+			/* No edge told of this. Read it once more. */
+			key->wait = UNSEEN_SETTLES;
+			settle = true;
+		} else if (down >= 0 && down != key->down) {
+			/* Rare enough to log: only the look found it. */
+			if (wait == UNSEEN_SETTLES)
+				dev_info_ratelimited(&pad->input->dev,
+						     "button %u let go with no edge\n",
+						     key->code);
 			report_button(key, down);
 			key->early = 0;
 			/* A late release bounce must not look like a new
 			 * press. Stay quiet once more before trusting an edge. */
-			if (!down)
-				hrtimer_start(&key->debounce, ms_to_ktime(SETTLE_MS),
-					      HRTIMER_MODE_REL);
+			settle = !down;
 		} else if (!down) {
 			key->early = EARLY_READS;
 		}
+		if (settle)
+			hrtimer_start(&key->debounce, ms_to_ktime(SETTLE_MS),
+				      HRTIMER_MODE_REL);
+		else if (key->down)
+			check_later(key);
 	}
 	spin_unlock_irqrestore(&pad->frame, flags);
 	return HRTIMER_NORESTART;
@@ -173,8 +209,9 @@ static enum hrtimer_restart debounce(struct hrtimer *timer)
  * A bounce in a held button must not release it, so releases always wait
  * for the timer. That also keeps every press visible for SETTLE_MS.
  * Reading an H616 IRQ line switches its mux for a moment, which can hide
- * an edge. The timer starts after the read and settles that. The read
- * limit stops a noisy line from keeping us here. */
+ * an edge. The timer starts after the read and settles that, and while the
+ * button stays down it keeps looking. The read limit stops a noisy line
+ * from keeping us here. */
 static irqreturn_t button_irq(int irq, void *data)
 {
 	struct button *key = data;
@@ -188,6 +225,7 @@ static irqreturn_t button_irq(int irq, void *data)
 			if (gpiod_get_value(key->line) > 0)
 				report_button(key, true);
 		}
+		key->wait = EDGE_SETTLES;
 		hrtimer_start(&key->debounce, ms_to_ktime(SETTLE_MS),
 			      HRTIMER_MODE_REL);
 	}
@@ -217,6 +255,8 @@ static void reconcile(struct gamepad *pad, bool initial)
 			input_report_key(pad->input, key->code, down);
 			changed = true;
 		}
+		if (pad->active && key->down)
+			check_later(key);
 	}
 	if (changed)
 		input_sync(pad->input);
@@ -334,15 +374,17 @@ static int gamepad_open(struct input_dev *input)
 	int i;
 
 	mutex_lock(&pad->control);
-	for (i = 0; i < AXES; i++) {
-		int center = sample(pad, i);
+	if (pad->adc) {
+		for (i = 0; i < AXES; i++) {
+			int center = sample(pad, i);
 
-		if (!center)
-			center = sample(pad, i);
-		if (center)
-			pad->center[i] = center;
+			if (!center)
+				center = sample(pad, i);
+			if (center)
+				pad->center[i] = center;
+		}
+		report_sticks(pad, false);
 	}
-	report_sticks(pad, false);
 	reconcile(pad, true);
 	spin_lock_irqsave(&pad->effects, flags);
 	pad->opened = true;
@@ -442,9 +484,22 @@ static int setup_sticks(struct device *dev, struct gamepad *pad)
 	enum iio_chan_type type;
 	int err;
 
+	/* Programs know the pad by its four axes, so it has them without sticks too. */
+	input_set_abs_params(pad->input, ABS_X, -LIMIT, LIMIT, 32, 32);
+	input_set_abs_params(pad->input, ABS_Y, -LIMIT, LIMIT, 32, 32);
+	input_set_abs_params(pad->input, ABS_RX, -LIMIT, LIMIT, 32, 32);
+	input_set_abs_params(pad->input, ABS_RY, -LIMIT, LIMIT, 32, 32);
+
 	pad->adc = devm_iio_channel_get(dev, "amux_adc");
-	if (IS_ERR(pad->adc))
-		return PTR_ERR(pad->adc);
+	if (IS_ERR(pad->adc)) {
+		err = PTR_ERR(pad->adc);
+		if (device_property_present(dev, "io-channels"))
+			return err;
+		/* The RG SP has no sticks (sun50i-h700-bird-rg-sp.dts).
+		 * Its axes rest at 0 and nothing is polled. */
+		pad->adc = NULL;
+		return 0;
+	}
 	if (iio_get_channel_type(pad->adc, &type) || type != IIO_VOLTAGE)
 		return -EINVAL;
 
@@ -461,10 +516,6 @@ static int setup_sticks(struct device *dev, struct gamepad *pad)
 	if (err)
 		return err;
 
-	input_set_abs_params(pad->input, ABS_X, -LIMIT, LIMIT, 32, 32);
-	input_set_abs_params(pad->input, ABS_Y, -LIMIT, LIMIT, 32, 32);
-	input_set_abs_params(pad->input, ABS_RX, -LIMIT, LIMIT, 32, 32);
-	input_set_abs_params(pad->input, ABS_RY, -LIMIT, LIMIT, 32, 32);
 	err = input_setup_polling(pad->input, poll_sticks);
 	if (err)
 		return err;

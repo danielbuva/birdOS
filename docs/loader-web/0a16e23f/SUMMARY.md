@@ -78,7 +78,7 @@
 - spl:h_spl_load_read · 432,640 bytes by direct memory access through 15 descriptors. The first sector is read twice.
 - spl:h_spl_load_read · the last read mark replaces earlier readings. spl:jump_to_image checks the surviving value.
 - spl:switch32 · recovery registers stay unread on this path. spl:back_in_32 needs them on a recovery return.
-- spl:mctl_core_init · repeated setup serves separate geometry probes and the final configuration. For training, dani decides.
+- spl:mctl_core_init · repeated setup serves separate geometry probes and the final configuration. For training, the owner decides.
 - spl:jump_to_image · 3,771 returns. spl:board_init_r and its live callers hand off instead.
 - spl:clock_h6_set_cpu_pll · two clock setups. spl:mmc_update_clk · six updates. Different settings can be necessary.
 - spl:jump_to_image · later use of registers, RAM, the control tree and card state is outside this run. See state.tsv for evidence.

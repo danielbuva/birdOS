@@ -4,7 +4,7 @@ A theme for the menu that is the player's own: a picture behind it, an accent co
 light page, all changed on the handheld. The favorites stand in a row on the top screen, games beside music and films,
 and what has no artwork gets a sleeve of its own. Named after the bird that makes every sound it hears its own.
 
-One of five looks made for different ages (dani, 2026-12-24); this one is meant for about 14 to 17. Nothing on the screen
+One of five looks made for different ages (2026-12-24); this one is meant for about 14 to 17. Nothing on the screen
 says so.
 
 State: in the source, **on no unit**. Host runs only; the emulated handheld's

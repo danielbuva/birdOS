@@ -116,7 +116,7 @@ the data folder is there (8e04ef6c), and one full file check after BIRD was writ
 
 ## Deadlines: when could a person first need it?
 
-dani's idea of 2026-12-23. One table, not a scheduler: the order is fixed when we build, nothing is decided at start-up.
+The owner's idea of 2026-12-23. One table, not a scheduler: the order is fixed when we build, nothing is decided at start-up.
 
 - **A deadline says when to be finished, not when to start.** Each step starts as early as it can without delaying one with an earlier deadline.
 - **Leaving work to the moment of use is a cost**, because then the person waits for it.
@@ -134,7 +134,7 @@ a button was pressed within 10 s, in 31 a game was chosen within 10 s. Times are
 | A on a game, four presses of A | 404, then 410 and 830 | 889 | 2047 |
 | Between two presses on the way to a game | 119 | 144 | 186 |
 
-- These are mostly dani's own tests, often of exactly this, so ordinary use is slower. No sign of a script: the times differ on every start.
+- These are mostly the owner's own tests, often of exactly this, so ordinary use is slower. No sign of a script: the times differ on every start.
 - Then the menu came at 520 to 1240 ms, so there was time to have a thumb ready. It comes at 130 now. No start with today's early menu had a game chosen within 10 s.
 - **Recent needs two presses** (Menu, A), so about 250 after the menu is possible (E: the two quickest first presses plus one gap). It is on main, on no handheld.
 - Every future start logs the same lines, so this can be repeated without asking anyone.

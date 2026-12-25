@@ -33,7 +33,8 @@ struct ff_effect {
 enum hrtimer_restart { HRTIMER_NORESTART };
 enum { ABS_X, ABS_Y, ABS_Z, ABS_RX, ABS_RY, ABS_RZ, FF_RUMBLE };
 static struct gpio_desc a, b;
-static int spins, irq[18];
+static int spins, irq[18], unseen;
+#define dev_info_ratelimited(...) (assert(spins == 1), unseen++)
 static inline int gpiod_set_raw_value_cansleep(struct gpio_desc *d, int level)
 {
 	assert(!spins && (level == 0 || level == 1));
@@ -89,6 +90,7 @@ static inline int pwm_apply_might_sleep(struct pwm_device *d, struct pwm_state *
 #define HRTIMER_MODE_REL 1
 #define hrtimer_start(t,ms,m) ((t)->held=(m), (t)->delay=(ms))
 #define hrtimer_cancel(t) (assert(!spins), (t)->held=0)
+#define hrtimer_is_queued(t) ((t)->held)
 #define IRQ_HANDLED 1
 #define enable_irq(i) (assert(!spins && !irq[i]), irq[i]=1)
 #define disable_irq(i) (assert(!spins && irq[i]), irq[i]=0)
@@ -131,13 +133,92 @@ static void edge(struct button *key, int down)
 	assert(key->debounce.held && key->debounce.delay == 5);
 }
 
+static void expire(struct button *key)
+{
+	assert(key->debounce.held);
+	key->debounce.held = 0;
+	debounce(&key->debounce);
+}
+
+/* Until the edge has settled. A held button then keeps one slow timer, and a
+ * released one none. */
 static void quiet(struct button *key)
 {
-	for (int i = 0; key->debounce.held; i++) {
+	for (int i = 0; key->debounce.held && key->debounce.delay == SETTLE_MS; i++) {
 		assert(i < 2);
-		key->debounce.held = 0;
-		debounce(&key->debounce);
+		expire(key);
 	}
+	assert(key->debounce.held == key->down);
+	assert(!key->down || key->debounce.delay == HELD_MS);
+}
+
+/* A release that no edge tells of, and what a held button survives. */
+static void check_held(struct input_dev *input, struct button *key)
+{
+	int frames;
+
+	edge(key, 1);
+	quiet(key);
+	frames = input->frames;
+	for (int i = 0; i < 3; i++) {
+		expire(key);
+		assert(key->debounce.held && key->debounce.delay == HELD_MS);
+	}
+	assert(input->frames == frames);
+
+	/* Open for one look only: a second read 5 ms later decides. */
+	key->line->value = 0;
+	expire(key);
+	assert(input->keys[key->code] && key->debounce.delay == SETTLE_MS);
+	key->line->value = 1;
+	expire(key);
+	assert(input->keys[key->code] && input->frames == frames);
+	assert(key->debounce.delay == HELD_MS);
+
+	/* Let go unseen: two looks, then released and quiet for good. */
+	key->line->value = 0;
+	expire(key);
+	expire(key);
+	assert(!input->keys[key->code] && input->frames == ++frames && unseen == 1);
+	quiet(key);
+	assert(!key->debounce.held && key->early == EARLY_READS);
+
+	/* An edge during the wait goes back to the usual settling. */
+	edge(key, 1);
+	quiet(key);
+	edge(key, 0);
+	expire(key);
+	assert(!input->keys[key->code]);
+	quiet(key);
+
+	/* An edge on another core restarts the timer while the old run waits
+	 * for the lock. That run must not take a bounce for a release. */
+	edge(key, 1);
+	quiet(key);
+	frames = input->frames;
+	edge(key, 0);
+	int reads = key->line->reads;
+	debounce(&key->debounce);
+	assert(input->keys[key->code] && input->frames == frames);
+	assert(key->line->reads == reads && key->debounce.delay == SETTLE_MS);
+	key->line->value = 1;
+	quiet(key);
+	assert(input->keys[key->code] && input->frames == frames);
+	edge(key, 0);
+	quiet(key);
+	assert(!input->keys[key->code]);
+
+	/* An unreadable held line is asked again. */
+	edge(key, 1);
+	quiet(key);
+	key->line->fail = 1;
+	expire(key);
+	assert(input->keys[key->code] && key->debounce.delay == HELD_MS);
+	key->line->fail = 0;
+	edge(key, 0);
+	quiet(key);
+	/* Releases that had their edge are not logged. */
+	assert(unseen == 1);
 }
 
 /* Presses lead and releases settle, whatever the contact does between. */
@@ -271,6 +352,7 @@ int main(void)
 	}
 
 	check_edges(&input, &pad.buttons[0]);
+	check_held(&input, &pad.buttons[0]);
 
 	assert(!play_effect(&input, NULL, &ff) && pad.play.pending);
 	play_motor(&pad.play);
@@ -305,5 +387,17 @@ int main(void)
 	assert(!gamepad_suspend(&dev));
 	gamepad_close(&input);
 	assert(!gamepad_resume(&dev) && !pad.active);
+
+	/* Without sticks (the RG SP) the buttons work and no axis ever moves. */
+	pad.adc = NULL;
+	pad.a = pad.b = NULL;
+	memset(input.abs, 0, sizeof(input.abs));
+	assert(!gamepad_open(&input) && pad.active);
+	edge(&pad.buttons[4], !lines[4].value);
+	quiet(&pad.buttons[4]);
+	assert(input.keys[5] == lines[4].value);
+	for (int i = 0; i < 6; i++)
+		assert(!input.abs[i]);
+	gamepad_close(&input);
 	puts("fixed H700 input and rumble callbacks passed");
 }

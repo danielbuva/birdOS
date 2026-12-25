@@ -96,7 +96,7 @@ wait. The driver does skip disabled nodes, so
 (`e6458c1f…`, pure Python, pinned both ways) that disables the HDMI encoder,
 PHY, TV TCON, connector and HDMI sound card; the panel then binds alone. The
 muOS-era kernel spent about 9 ms on HDMI/CEC init plus a few ms registering the
-HDMI sound card, and dani counts 10 ms as worth it, so **HDMI-off is the release
+HDMI sound card, and the owner counts 10 ms as worth it, so **HDMI-off is the release
 default**: builds install the HDMI-off DTB unless `BIRD_HDMI=on`. Because the next
 build's source is the active release, the builder accepts either DTB there and
 `--restore` rebuilds the exact shipping DTB when HDMI goes back on. The

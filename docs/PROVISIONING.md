@@ -11,7 +11,7 @@ device name or template UUID alone is insufficient.
 
 ## Per-unit initialization
 
-**The rule (dani, 2026-12-22).** Hardware discovery happens once, during
+**The rule (2026-12-22).** Hardware discovery happens once, during
 initial setup. After that its answer is fixed, so no start and no launch
 spends time on a check. Hardware that is the same on every RG34XX-SP is
 hardcoded and never checked.
@@ -25,11 +25,11 @@ hardcoded and never checked.
 * **RAM is the exception for now.** The loader is
   [`fe50103b`](../kernel/uboot-fast/README.md). It detects RAM type and
   geometry and calibrates reads at every start, so a replacement unit needs
-  no record. Nothing about RAM is stored on a card. dani decided this earlier,
+  no record. Nothing about RAM is stored on a card. The owner decided this earlier,
   and a wrong stored answer means no start at all. The
   [loader review](BOOT_CONTRACT.md#pre-release-architecture-pass-deferred)
   decides whether geometry moves to setup. Electrical timing never does.
-  dani decided on 2026-12-25 against [a fixed or kept size](LPDDR3.md#trained-once): every start searches.
+  The owner decided on 2026-12-25 against [a fixed or kept size](LPDDR3.md#trained-once): every start searches.
 * **A card moved to another handheld** carries the first one's answers. Setup
   must be able to run again without costing a normal start anything. [The
   way out](UNIT_SETUP.md#the-start-file-is-the-answer) uses the L2 and R2 start.

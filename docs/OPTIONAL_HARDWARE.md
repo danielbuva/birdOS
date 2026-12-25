@@ -1,7 +1,7 @@
 # Wi-Fi, Bluetooth and HDMI as choices
 
 State: **proposal, nothing built.** Written 2026-12-22 from the source at
-`c3ffa94`. Each step names the work that owns it. dani's rule: anything
+`c3ffa94`. Each step names the work that owns it. The owner's rule: anything
 someone may or may not need goes in the configurator, and every card comes
 from one build under one signature ([CHOICES](CHOICES.md)).
 
@@ -107,7 +107,7 @@ two signed trees and two selectors (H1 to H3) are no longer needed.
   mounted, a replay of the display engine's device event loads `bird-tv`. To do after
   the check on a TV, together with retiring the `dtb-hdmi-on` choice in the configurator
   and `card.py`.
-- **H2. Sound route.** Done as dani decided on 2026-12-22, with no HDMI check in
+- **H2. Sound route.** Done as the owner decided on 2026-12-22, with no HDMI check in
   `bird-volume.sh`: the audio session ranks an attached TV above the codec
   and follows the plug ([HDMI](HDMI.md#sound)).
 

@@ -31,7 +31,7 @@ rests the light does not change either; the next press brings the present hour.
 The first picture of a boot is drawn before the card is open, so it does not know the zone yet and uses UTC until the
 card is there. After a game the zone is known from the start.
 
-Two things to compare on a handheld (dani, 2026-12-24: build both, decide afterwards):
+Two things to compare on a handheld (2026-12-24: build both, decide afterwards):
 
 | Build | The scene moves |
 | --- | --- |

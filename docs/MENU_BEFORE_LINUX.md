@@ -615,4 +615,4 @@ board. A bus trace through the first native flip remains necessary.
    startup at every owner change, both mixed-version directions, themes,
    cable and lid changes, power, held rescue, numbering, menu failure and
    restart into U-Boot. None of that is established by a trace to the first
-   frame. No loader work without dani's typed OK.
+   frame. No loader work without the owner's typed OK.

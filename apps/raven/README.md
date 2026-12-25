@@ -42,7 +42,7 @@ too.
 
 On a computer the difference between the first two is only that: between the card and applications, the first draws
 about 9 small frames a second and the second draws none. Its cost on a handheld is not measured. Both are in the joint
-start trial (`tools/look/trial.py`), for dani to compare.
+start trial (`tools/look/trial.py`), for the owner to compare.
 
 ## Sounds
 

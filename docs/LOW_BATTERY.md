@@ -17,7 +17,7 @@ build, and no handheld.
 
 To run it again, give `check-standby.py` a third argument, a `bird-powerstate` built with `-DBIRD_BATTERY_EMPTY=1`.
 
-**Waiting on B32**, the run that lets the battery go flat, which dani put off on 2026-12-24. Its
+**Waiting on B32**, the run that lets the battery go flat, which the owner put off on 2026-12-24. Its
 levels are guesses until then.
 
 **To finish it:**
@@ -127,5 +127,5 @@ voltage read on a wake that happens anyway, and at most a few 20 s ones while de
   of a failed save, the kept note, and `check-standby.py` (lid, button and cable during the save, a hung game, a full
   card, a hold's save, music behind the lid).
 - Guest, written: a fake battery that runs down under a game (the third argument above).
-- Unit: B32 first. Then, with dani: run down with a game open and once with the lid closed and OFF AFTER 4 HOURS; the
+- Unit: B32 first. Then, with the owner: run down with a game open and once with the lid closed and OFF AFTER 4 HOURS; the
   save and the note are there, the card is clean.

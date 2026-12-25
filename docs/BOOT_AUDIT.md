@@ -1,6 +1,6 @@
 # What the CPU runs, from the first instruction to a ready app
 
-An audit asked for by dani: every instruction birdOS runs from reset until an app can start, counted in the finished
+An audit asked for by the owner: every instruction birdOS runs from reset until an app can start, counted in the finished
 files and not in the source. First done on build 15 (2026-12-23), **repeated on build 18 on 2026-12-24**. This page
 changes nothing in birdOS. The [boot roadmap](BOOT_STAGES.md#next-boot-work) stays the plan.
 

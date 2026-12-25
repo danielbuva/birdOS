@@ -1,0 +1,15 @@
+birdapp	1
+id	tv
+number	1
+version	0.1
+name	TV
+about	Live TV over Wi-Fi from your own channel list
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/tv
+row	watch	TV
+needs	sound
+needs	wifi
+needs	player
+folder	WATCH/TV
+opens	WATCH/TV

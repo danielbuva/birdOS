@@ -12,7 +12,7 @@ back() { trap - EXIT TERM INT HUP; [ -z "$j" ] || { kill -TERM $j 2>/dev/null; w
     [ "$(cat $c/scaling_governor)" = "$g" ] || echo "$g" > $c/scaling_governor; [ "$(cat $c/scaling_max_freq)" = "$m" ] || echo "$m" > $c/scaling_max_freq
     [ "$(vo)" = "$w" ] || pactl set-sink-volume $k $w; pactl set-sink-mute $k $([ "$s" = yes ] && echo 1 || echo 0)
     # A player that was stopped by force leaves an empty claim, and birdOS then refuses to switch off. rmdir takes only empty ones, never a waiting save.
-    left=; if ! pidof retroarch ppsspp PPSSPPSDL >/dev/null; then for d in /run/bird/unsaved-*; do [ -d "$d" ] && rmdir "$d" 2>/dev/null && left="$left claim"; done; ls -d /run/bird/unsaved-* >/dev/null 2>&1 && left="$left SAVE-WAITING"; fi
+    left=; if ! pidof retroarch bird-play ppsspp PPSSPPSDL drastic dsperate >/dev/null; then for d in /run/bird/unsaved-*; do [ -d "$d" ] && rmdir "$d" 2>/dev/null && left="$left claim"; done; ls -d /run/bird/unsaved-* >/dev/null 2>&1 && left="$left SAVE-WAITING"; fi
     echo "$(date -u +%T) mute $(mu) (was $s) volume $(vo) (was $w) governor $(cat $c/scaling_governor) limit $(cat $c/scaling_max_freq), unmuted meanwhile $on times$left" >> /run/bird-lab/quiet.log; exit ${r:-1}; }
 trap back EXIT TERM INT HUP
 pactl set-sink-mute $k 1

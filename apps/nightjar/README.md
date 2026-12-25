@@ -3,7 +3,7 @@
 A theme for the menu in the manner of the PS2's system menu and browser: lights circling each other in the dark, pages
 beside twelve rods of glass, a grid of small turning things for games, saves and music, and towers of light at the start.
 It is our own work and takes nothing from Sony: no icons, shapes, sounds, font, code, pictures or names of theirs. The
-name is a suggestion (dani has not picked it); a nightjar is a bird of the dark.
+name is a suggestion (the owner has not picked it); a nightjar is a bird of the dark.
 
 State: in the source, **on no unit**. Host runs and the emulated handheld only.
 
@@ -59,7 +59,7 @@ So pictures would save about a millisecond a frame and cost six times the progra
 
 ## Legal
 
-A clone of a look is dani's decision to carry, and this is not legal advice. What remains:
+A clone of a look is the owner's decision to carry, and this is not legal advice. What remains:
 
 * **Look and layout.** The towers, the circling lights and the browser's grid are recognisably Sony's menu. Trade dress
   and copyright in the arrangement have not been assessed.
