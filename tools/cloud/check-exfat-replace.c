@@ -210,6 +210,24 @@ static void crowd(int seconds)
     end(umount("/card") ? "umount after the crowd" : NULL);
 }
 
+/* The card refuses the same block when everything is synced: syncfs or the next fsync says so. */
+static void untold(int all)
+{
+    int one = open("/card/0", O_RDONLY | O_DIRECTORY), told = 0;
+    int fd = open("/card/1/Later", O_WRONLY | O_CREAT | O_EXCL, 0644);
+    if (one < 0 || fd < 0 || unlinkat(one, old(1), 0))
+        end("delete");
+    if (all)
+        sync();
+    else
+        told = !!syncfs(fd);
+    if (write(fd, body, 100) != 100)
+        end("write after a refused block");
+    told += !!fsync(fd);
+    printf("TOLD %d\n", told);
+    end(NULL);
+}
+
 static int version(int dir)
 {
     int fd = openat(dir, NAME, O_RDONLY);
@@ -283,6 +301,8 @@ int main(int argc, char **argv)
     card(1);
     if (first == 7)
         refused();
+    if (first == 11)
+        untold(last);
     if (first == 8)
         full();
     if (first == 9)

@@ -5,14 +5,15 @@ The same for a file that a program empties to write it again, as several emulato
 save: after a cut its old name led to blocks that were free or already held something else.
 Here such blocks stay marked used until the changed entry is on the card. Every fsync and
 every sync writes all of those entries anyway. The blocks are freed right after it, in the
-background, or 40 seconds later when nothing is synced. So nobody waits, no write is
-added, and a save that replaces another has one write less to wait for. What the card
-refuses stays used.
+background, or 40 seconds later when nothing is synced. So nobody waits, and a save that
+replaces another has one write less to wait for. The map of used blocks goes to the card
+with the next save, or once more later when none follows. What the card refuses stays used.
 df counts them as free at once. On a full card the next writer puts them on the card and
 gets them. A power cut in between costs free space until a disk check, and no file.
 A sync takes one step more when files were deleted since the last one: names, then blocks.
 Not covered: a program that empties its file still loses it if the cut comes before its new
 content is written. It has to write beside it and rename.
+Nor are blocks that belong to an entry of another maker beside a file: they are freed at once.
 Goes after exfat-replace.patch and exfat-new-file.patch. tools/cloud/check-exfat-replace.py shows it.
 
 --- a/fs/exfat/exfat_fs.h
@@ -83,7 +84,7 @@ Goes after exfat-replace.patch and exfat-new-file.patch. tools/cloud/check-exfat
  				break;
  
  			if (sbi->options.discard) {
-@@ -288,12 +288,156 @@
+@@ -288,12 +288,162 @@
  	int ret = 0;
  
  	mutex_lock(&EXFAT_SB(inode->i_sb)->bitmap_lock);
@@ -191,7 +192,8 @@ Goes after exfat-replace.patch and exfat-new-file.patch. tools/cloud/check-exfat
 +	if (!READ_ONCE(sbi->gone_clusters))
 +		return;
 +	if (err) {
-+		exfat_free_gone(sb, last, true);
++		/* With two at once it can be about an entry that only the other one counts. */
++		exfat_free_gone(sb, exfat_gone_last(sb), true);
 +		return;
 +	}
 +	spin_lock(&sbi->gone_lock);
@@ -212,6 +214,11 @@ Goes after exfat-replace.patch and exfat-new-file.patch. tools/cloud/check-exfat
 +	err = sync_blockdev(sb->s_bdev);
 +	if (!err)
 +		err = blkdev_issue_flush(sb->s_bdev);
++	if (err) {
++		/* Told only once: the sync or fsync that comes next has to hear of it. */
++		mapping_set_error(sb->s_bdev->bd_mapping, err);
++		last = exfat_gone_last(sb);
++	}
 +	exfat_free_gone(sb, last, err || sb_rdonly(sb) || exfat_forced_shutdown(sb));
 +}
 +
@@ -241,7 +248,7 @@ Goes after exfat-replace.patch and exfat-new-file.patch. tools/cloud/check-exfat
  int exfat_find_last_cluster(struct super_block *sb, struct exfat_chain *p_chain,
  		unsigned int *ret_clu)
  {
-@@ -383,6 +527,8 @@
+@@ -383,6 +533,8 @@
  	}
  
  	if (num_alloc > total_cnt - sbi->used_clusters)
@@ -250,7 +257,7 @@ Goes after exfat-replace.patch and exfat-new-file.patch. tools/cloud/check-exfat
  		return -ENOSPC;
  
  	mutex_lock(&sbi->bitmap_lock);
-@@ -475,7 +621,7 @@
+@@ -475,7 +627,7 @@
  		}
  	}
  free_cluster:

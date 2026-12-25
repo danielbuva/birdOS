@@ -13,7 +13,7 @@ three more replacements have to leave the last one. Beside each save another pro
 emptied and written again, and has to stay whole, old or new. A file deleted just
 before each save, and 100 at once, must not have its name back on blocks that are free or another file's, nor the
 name it had before it was moved or renamed and then deleted. When the card refuses such a block, one fsync says so and
-the next ones go through. Other renames over a file
+the next ones go through, also when a sync or syncfs met it first. Other renames over a file
 (to another folder, not synced, empty, other lengths and case) only have to work.
 What is deleted or cut off has to be free space at once, also on a full card, and to be
 free on the card 50 seconds later without any sync. After six programs at once, and after
@@ -281,6 +281,14 @@ def main():
         later = refused[1] != "8"  # Four saves, the first one the high bit.
         print("FAIL" if later else "ok", f"a refused block fails the next save and no later one: {int(refused[1]):04b}")
         shutil.copy(image, card)
+        for all_, what in enumerate(("syncfs", "sync")):
+            shutil.copy(image, card)
+            _, text = boot(work, options.image, card, 11, all_, refuse=name // 512)
+            told = re.search(r"TOLD (\d)", text)
+            assert told, text[-3000:]
+            silent = told[1] == "0"
+            later |= silent
+            print("FAIL" if silent else "ok", f"a block refused in a {what}: {'nobody is told' if silent else 'that or the next fsync says so'}")
         shutil.copy(image, card)
         found, text = boot(work, options.image, card, 1, 2, log)
         assert found == dict.fromkeys(range(FOLDERS), 2), text[-3000:]

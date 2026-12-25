@@ -629,12 +629,13 @@ or after 40 seconds when nothing is synced. (Guest, 2026-12-25; without the patc
 | exfat-deleted-name.patch | 717 | 0 | 0 | 0 |
 
 The first form was timed on A from memory (14 starts, medians): the same small save again took 50 ms instead of 18, 100 deletes 29 ms
-instead of 7. This one waits for nothing. It writes less because a replaced save's blocks go with the next save's.
+instead of 7. This one waits for nothing. It writes less here because a replaced save's blocks go with the next save's.
+After a single save or delete the map of used blocks is written once more later, in the background.
 
 - **What a cut costs now:** the blocks of files deleted since the last sync stay marked used until a disk check. `fsck.exfat` 1.2 says nothing about
   them, so the check counts them itself: after a clean end, and after six programs that write, empty, cut, rename, delete and sync at once for 40 seconds, none is lost.
 - **A full card:** deleted files count as free space at once, and the writer that needs them puts the names on the card first.
-- **A refused block:** the check has the card refuse the block of a deleted name once. The next save says so, the three after it go through, and those blocks stay used.
+- **A refused block:** the check has the card refuse the block of a deleted name once. The next save says so, the three after it go through, and those blocks stay used. The same when a `sync` or `syncfs` meets the refusal first: it or the next `fsync` says so (f09e3916 told nobody; found by the supervisor).
 - **A sync or power off** right after a delete takes one step more, first the names and then the map.
 
 **A save must not hold up a game that loads.** The first version on `main` kept the partition's lock during its writes. With a card
