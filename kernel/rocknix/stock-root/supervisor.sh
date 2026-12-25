@@ -1162,6 +1162,17 @@ run_update() {
 	return 0
 }
 
+# Manage > Software > Emulators (docs/CHOICES.md). Its screen runs the updater
+# for the ones that are parts.
+run_emulators() {
+	if [ ! -x /usr/bin/bird-emulators ]; then
+		printf 'bird emulators not on this card\n'
+	elif ! python3 -B /usr/bin/bird-emulators "/flash/bird-releases/$RELEASE_ID"; then
+		printf 'bird emulators screen failed; returning to launcher\n'
+	fi
+	return 0
+}
+
 # Tools > Bluetooth (docs/BLUETOOTH.md#the-screen). A card without Bluetooth
 # has no program, and the menu comes straight back.
 run_bluetooth() {
@@ -1377,6 +1388,7 @@ dispatch_handoff_action() {
 		26) consume_handoff_action && run_collection_name ;;
 		27) consume_handoff_action && run_players ;;
 		28) consume_handoff_action && run_theme picture ;;
+		29) consume_handoff_action && run_emulators ;;
 		*) rm -f "$HANDOFF_ACTION" ;;
 	esac
 }
@@ -1389,7 +1401,7 @@ read_completed_handoff_action() {
 	# atomic rename. The shared reader rejects partial and multi-line files; the
 	# exact enum below rejects extended single-line prefixes.
 	case "$ACTION" in
-		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28) return 0 ;;
+		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -1922,6 +1934,7 @@ while :; do
 		26) run_collection_name ;;
 		27) run_players ;;
 		28) run_theme picture ;;
+		29) run_emulators ;;
 		*)
 			printf 'bird launcher unexpected post-frame exit=%s\n' "$RESULT"
 			menu_crashed

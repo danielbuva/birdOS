@@ -85,6 +85,16 @@ The rest of this section describes `parts`. Once chosen, the other two go.
     128 KB blocks. 64 KB blocks take 0.5 MB and 32 KB 0.3 MB (same emulator), but read a
     few percent more, so they wait for a core's load timed on C.
 
+### Changing it on the handheld
+
+Manage > Software > Emulators ([emulators.py](../tools/system/emulators.py), host tests only, on no
+handheld). An emulator that is a part of the running build shows ON CARD or DELETED. Deleting asks
+first; where the emulator has save folders of its own (the libretro cores, arcade, ScummVM) it then
+asks "Delete game save files too?" with No first, and counts the games, every player's. Only that
+emulator's folders go, never games, and copies made by backup or sync stay. Adding it back needs an
+update file of the running build on the card. One that is inside SYSTEM shows ON or OFF and is only
+switched. A guest changes nothing. Its texts are English only so far.
+
 ### What became a pack before that
 
 A pack saves download and storage, the lowest priority. It costs a mount before
