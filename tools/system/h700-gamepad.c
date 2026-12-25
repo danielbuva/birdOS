@@ -31,6 +31,9 @@
 #define HELD_MS 50
 #define EARLY_READS 4
 
+/* What a button's timer is waiting for. */
+enum { EDGE_SETTLES, HELD_LOOK, UNSEEN_SETTLES };
+
 struct button {
 	struct gpio_desc *line;
 	struct hrtimer debounce;
@@ -39,7 +42,7 @@ struct button {
 	u16 code;
 	u8 early;	/* line reads the IRQ may still make for a press */
 	bool down;
-	bool check;	/* the timer runs for a held button, not for an edge */
+	u8 wait;	/* what the timer is for */
 };
 
 struct gamepad {
@@ -151,7 +154,7 @@ static void check_later(struct button *key)
 {
 	if (hrtimer_is_queued(&key->debounce))
 		return;
-	key->check = true;
+	key->wait = HELD_LOOK;
 	hrtimer_start(&key->debounce, ms_to_ktime(HELD_MS), HRTIMER_MODE_REL);
 }
 
@@ -163,18 +166,25 @@ static enum hrtimer_restart debounce(struct hrtimer *timer)
 	struct button *key = container_of(timer, struct button, debounce);
 	struct gamepad *pad = key->pad;
 	unsigned long flags;
-	bool check, settle = false;
+	bool settle = false;
 	int down;
+	u8 wait;
 
 	spin_lock_irqsave(&pad->frame, flags);
 	if (pad->active) {
-		check = key->check;
-		key->check = false;
+		wait = key->wait;
+		key->wait = EDGE_SETTLES;
 		down = gpiod_get_value(key->line);
-		if (check && !down && key->down) {
+		if (wait == HELD_LOOK && !down && key->down) {
 			/* No edge told of this. Read it once more. */
+			key->wait = UNSEEN_SETTLES;
 			settle = true;
 		} else if (down >= 0 && down != key->down) {
+			/* Rare enough to log: only the look found it. */
+			if (wait == UNSEEN_SETTLES)
+				dev_info_ratelimited(&pad->input->dev,
+						     "button %u let go with no edge\n",
+						     key->code);
 			report_button(key, down);
 			key->early = 0;
 			/* A late release bounce must not look like a new
@@ -213,7 +223,7 @@ static irqreturn_t button_irq(int irq, void *data)
 			if (gpiod_get_value(key->line) > 0)
 				report_button(key, true);
 		}
-		key->check = false;
+		key->wait = EDGE_SETTLES;
 		hrtimer_start(&key->debounce, ms_to_ktime(SETTLE_MS),
 			      HRTIMER_MODE_REL);
 	}

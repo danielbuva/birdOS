@@ -33,7 +33,8 @@ struct ff_effect {
 enum hrtimer_restart { HRTIMER_NORESTART };
 enum { ABS_X, ABS_Y, ABS_Z, ABS_RX, ABS_RY, ABS_RZ, FF_RUMBLE };
 static struct gpio_desc a, b;
-static int spins, irq[18];
+static int spins, irq[18], unseen;
+#define dev_info_ratelimited(...) (assert(spins == 1), unseen++)
 static inline int gpiod_set_raw_value_cansleep(struct gpio_desc *d, int level)
 {
 	assert(!spins && (level == 0 || level == 1));
@@ -178,7 +179,7 @@ static void check_held(struct input_dev *input, struct button *key)
 	key->line->value = 0;
 	expire(key);
 	expire(key);
-	assert(!input->keys[key->code] && input->frames == ++frames);
+	assert(!input->keys[key->code] && input->frames == ++frames && unseen == 1);
 	quiet(key);
 	assert(!key->debounce.held && key->early == EARLY_READS);
 
@@ -199,6 +200,8 @@ static void check_held(struct input_dev *input, struct button *key)
 	key->line->fail = 0;
 	edge(key, 0);
 	quiet(key);
+	/* Releases that had their edge are not logged. */
+	assert(unseen == 1);
 }
 
 /* Presses lead and releases settle, whatever the contact does between. */

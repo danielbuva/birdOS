@@ -42,7 +42,7 @@ edge if the line really reads down. Then the old 5 ms timer settles it.
   read switches the mux too. If the release fell inside it and the edge was
   lost, nothing read the line again and the button stayed down until its next
   press. Now it is reported at most 55 ms after the release, after two reads
-  5 ms apart. Presses and releases that have their edge are timed as before,
+  5 ms apart, and the kernel log says `let go with no edge`. Presses and releases that have their edge are timed as before,
   and with nothing held nothing wakes. A held button costs 20 timer wakeups a
   second. In the guest, a release hidden during a read left the button down
   for good before and now arrives (60 ms after a press held for 5 ms). Whether

@@ -30,7 +30,7 @@
       "patches.tgz:projects/ROCKNIX/devices/H700/patches/linux/0204-dts-Enable-hdmi-sound.patch, sha256:e2356e07b63fb289e09c584f4db81d25d47db4a6ec925a4d14e553e21573c2c2",
       "patches.tgz:projects/ROCKNIX/devices/H700/patches/linux/0901-dts-rg35xx-2024-fix-led-1-color.patch, sha256:ea36a3fe08ee3e65f895cad85e3cd478a63312a85414549289b0cbc19ed8b8f9",
       "tools/system/axp717-charge.h, sha256:7b32ca612562c214e00be600bbb22c91c0d0f68611bceae9e185159f4857ceaa",
-      "tools/system/h700-gamepad.c, sha256:494a35e8077d7b87a4a007857102c4569d27a1ab7b10aa53f8991cd68be7a39f",
+      "tools/system/h700-gamepad.c, sha256:ebf5c46e3e07e041dcef5a4378c483b8c784233d26fb7424e0c5bd36566f98bb",
       "kernel/rocknix/trim/expected/tier1-none.config, sha256:32b88f253f14c27a1cb82fbd7b157003944a56bace148d04ff78c20b1f0694d7",
       "tools/system/kernel.sh applies exact vendor input and local changes; complete candidate configuration, modules, compiled firmware and per-file notices require release matching",
       "launcher/bird-device-contract.h, sha256:5e2ef723e906c54aa92f303020e688b5efe077dea26818588e141fdf9e0b5c20"
