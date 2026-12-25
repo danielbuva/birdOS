@@ -28,6 +28,7 @@
 #define FIRST_STAGE_WORD 0x07000104UL
 
 static u8 text[4096] NOINIT;	/* the selector */
+static char kernel[256 + 6] NOINIT;	/* what it names. START lies beside it */
 static bool on_trial;		/* this start is a new build's one try */
 static struct start_told told = { .version = AGREED_VERSION, .bytes = sizeof(told) };
 
@@ -86,30 +87,40 @@ static void __attribute__((noreturn)) uboot(struct step step)
 	stop();
 }
 
-/* What was read of the folders goes along. */
-static int selector_read(void)
+/* One selector, and the kernel that it names. */
+static int selector_take(const char *name)
 {
 	struct file file;
-	int err;
+	int err = file_find(name, &file);
 
-	card_open();
-	told.opened = card_opened();
-	if ((err = files_open()))
-		return err;
-	/* A selector that is gone or empty, as a cut can leave it: the other one says what to start. */
-	told.which = on_trial;
-	if ((err = file_find(on_trial ? SECOND : SELECTOR, &file)) == ODD) {
-		told.which = !on_trial;
-		err = file_find(on_trial ? SELECTOR : SECOND, &file);
-	}
 	if (err)
 		return err;
 	if (file.bytes > sizeof(text))
 		return ODD;
 	if ((err = file_read(&file, (u64)text, NULL)))
 		return err;
-	told.selector = (u64)text;
 	told.selector_bytes = file.bytes;
+	return choice_kernel((char *)text, file.bytes, kernel);
+}
+
+/* What was read of the folders goes along. */
+static int selector_read(void)
+{
+	int err;
+
+	card_open();
+	told.opened = card_opened();
+	if ((err = files_open()))
+		return err;
+	/* One that is gone, empty or names no kernel, as a cut can leave it: the other one says what to start. */
+	told.which = on_trial;
+	if ((err = selector_take(on_trial ? SECOND : SELECTOR)) == ODD) {
+		told.which = !on_trial;
+		err = selector_take(on_trial ? SELECTOR : SECOND);
+	}
+	if (err)
+		return err;
+	told.selector = (u64)text;
 	told.chosen = counter();
 	files_give(&told);
 	return OK;
@@ -136,17 +147,17 @@ static u32 crc32(u64 at, u64 end)
 static int start_read(void)
 {
 	const struct start_head *head = (const void *)START_PLACE;
-	char path[256 + 6], *name = path, *at;
+	char *name = kernel, *at;
 	struct file file;
 	int err;
 
-	if ((err = selector_read()) || (err = choice_kernel((char *)text, told.selector_bytes, path)))
+	if ((err = selector_read()))
 		return err;
-	for (at = path; *at; at++)
+	for (at = kernel; *at; at++)
 		if (*at == '/')
 			name = at + 1;
 	memcpy(name, "START", 6);
-	if ((err = file_find(path, &file)))
+	if ((err = file_find(kernel, &file)))
 		return err;
 	if (file.bytes < START_HEAD || file.bytes > START_ROOM)
 		return ODD;

@@ -383,6 +383,8 @@ def main():
             ('the old build did not finish either', update, {'trial': FAILED, 'after': FAILED, 'unfinished': 1}, theirs, 0),
             ('armed with no second selector', {}, {'trial': ARMED, 'after': TRIED}, ours, 0),
             ('no selector but the second', {'selector': None, 'second': SELECTOR.encode()}, {}, ours, 0),
+            ('a selector of zeros', {'selector': bytes(300), 'second': SELECTOR.encode()}, {}, ours, 0),
+            ('a try with a selector of zeros', {**update, 'second': bytes(300)}, {'trial': ARMED, 'after': TRIED}, ours, 0),
             ('two unfinished starts', {}, {'unfinished': 2}, theirs, 0),
             ('an LZ4 kernel', {'KERNEL': (work / 'lz4').read_bytes()}, {}, theirs, 0),
             ('a selector in another form', {'selector': ('# by hand\n' + SELECTOR).encode()}, {}, theirs, 0),
