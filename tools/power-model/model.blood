@@ -35,6 +35,8 @@ pub struct S {
     pub ps_due: bool,
     /// The charge voltage is lowered. Unlike `charger`, the chip keeps it while off.
     pub cv_low: bool,
+    /// Started by the cable (docs/CHARGER_START.md): 1 shows the battery, 2 dark and charging.
+    pub by_cable: u8,
     pub bad: u8,
 }
 
@@ -46,6 +48,7 @@ pub enum A {
     Timer, GameLeaves, GameStays, SaveFails, OffNow, DeepCheck, DeepStop, DeepEnter, Alarm,
     Powerstate,
     Cut,
+    PictureKey, PictureEnds, CableGone,
 }
 
 /// All false is today's code with no TV, no auto sleep and lid events in order.
@@ -71,6 +74,10 @@ pub struct Rules {
     /// A start acts on a lid that is already shut (bird-fixed-controls, once).
     pub boot_reads_lid: bool = false,
     pub switch_checks_lid: bool = false,
+    /// Such a start goes dark and only charges.
+    pub charger_start: bool = false,
+    /// A button that ends its picture leaves the lid's flag, and sleeps on behind a shut lid.
+    pub picture_keeps_lid: bool = true,
     /// A TV that lets go says that the lid is still shut (bird-dev's picture_moved).
     pub tv_off_tells: bool = false,
     /// A power off that failed leaves the lid's flag, and sleeps on behind a shut lid.
@@ -107,6 +114,7 @@ pub fn boot(m: M, s: S) -> S {
     t.ringing = false
     t.charger = true
     if !m.r.no_restore { t.cv_low = false }
+    if m.r.charger_start { t = queue(t, 8u8) }
     if m.r.boot_reads_lid && t.lid_closed { t = queue(t, 1u8) }
     t
 }
@@ -126,6 +134,7 @@ pub fn wake(s: S) -> S {
     t.counted = false
     t.flag_lid = false
     t.flag_button = false
+    t.by_cable = 0u8
     t.quit_menu = false
     // bird-powerstate sleeps through nothing: a change seen while frozen is due.
     t.ps_due = true
@@ -142,6 +151,7 @@ pub fn sleep(s: S) -> S {
 pub fn off(m: M, s: S, asked: bool) -> S {
     let t = s
     t.st = 3u8
+    t.by_cable = 0u8
     t.leaving = 0u8
     t.game = 0u8
         // The charger enable bit resets at power off (AXP717 datasheet, REG 19H), so
@@ -188,6 +198,14 @@ pub fn dispatch(m: M, s: S, what: u8) -> S {
         if m.r.switch_checks_lid && t.lid_closed { return t }
         return wake(t)
     }
+    // The cable: only where nothing sleeps yet. A held button only ends its picture.
+    if what == 8u8 {
+        if t.flag_lid || t.st != 0u8 || t.game != 0u8 || m.r.hdmi && t.tv { return t }
+        t.flag_button = true
+        t.by_cable = 1u8
+        return sleep(t)
+    }
+    if t.by_cable == 1u8 && what == 5u8 && !t.flag_lid { return wake(t) }
     let in_bag = what == 6u8
     let press = what == 3u8 || what == 6u8
     if what == 4u8 && m.r.menu_checks_standby && t.st != 0u8 { return t }
@@ -257,6 +275,9 @@ impl verify.Named<A> for M {
             A.Alarm => "deep sleep: the clock wakes it",
             A.Powerstate => "bird-powerstate applies the cap",
             A.Cut => "power held six seconds: cut",
+            A.PictureKey => "a button while the battery shows",
+            A.PictureEnds => "the battery has shown, dark",
+            A.CableGone => "the cable is gone for ten seconds",
         }
     }
 }
@@ -266,7 +287,7 @@ impl verify.Model<S, A> for M {
         out.push(S {
             lid_closed: false, cable: false, tv: false, q0: 0u8, q1: 0u8, flag_lid: false, flag_button: false,
             st: 0u8, dc: 0u8, counted: false, game: 0u8, claim: false, leaving: 0u8, playing: false, ringing: false,
-            quit_menu: false, charger: true, level: 0u8, ps_due: false, cv_low: false, bad: 0u8,
+            quit_menu: false, charger: true, level: 0u8, ps_due: false, cv_low: false, by_cable: 0u8, bad: 0u8,
         })
     }
 
@@ -309,7 +330,7 @@ impl verify.Model<S, A> for M {
             } else if s.claim { out.push(A.SaveFails) }
             if s.game == 0u8 && (!s.claim || m.r.no_saves_check) { out.push(A.OffNow) }
         }
-        if s.st == 1u8 && s.q0 == 0u8 && !s.playing && !s.ringing && s.leaving == 0u8 {
+        if s.st == 1u8 && s.q0 == 0u8 && !s.playing && !s.ringing && s.leaving == 0u8 && s.by_cable != 1u8 {
             if deep_allowed(m, s) {
                 if s.dc == 0u8 { out.push(A.DeepCheck) }
             } else if !held_on(m, s) { out.push(A.Timer) }
@@ -319,6 +340,12 @@ impl verify.Model<S, A> for M {
         if s.st == 2u8 { out.push(A.Alarm) }
         if s.ps_due && s.st != 2u8 { out.push(A.Powerstate) }
         if m.r.forced_off { out.push(A.Cut) }
+        // The volume buttons work behind a shut lid too.
+        if s.by_cable == 1u8 {
+            out.push(A.PictureKey)
+            out.push(A.PictureEnds)
+        }
+        if s.by_cable == 2u8 && !s.cable && s.leaving == 0u8 && s.st == 1u8 { out.push(A.CableGone) }
     }
 
     fn step(m: Self, s: S, a: A) -> Option<S> {
@@ -395,8 +422,18 @@ impl verify.Model<S, A> for M {
                 if s.cable && s.level == 2u8 { t.charger = false }
                 if s.cable && s.level == 0u8 { t.charger = true }
             },
+            A.PictureKey => {
+                t = wake(t)
+                if m.r.picture_keeps_lid && s.flag_lid {
+                    t.flag_lid = true
+                    if !(m.r.hdmi && t.tv) { t = sleep(t) }
+                }
+            },
+            A.PictureEnds => { t.by_cable = 2u8 },
+            A.CableGone => { t.leaving = 2u8 },
             A.Cut => {
                 t.st = 3u8
+                t.by_cable = 0u8
                 t.game = 0u8
                 t.leaving = 0u8
                 t.claim = false
