@@ -6,6 +6,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -44,6 +45,9 @@ func main() {
 	}
 	if err := command(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "bird-converter:", err)
+		if e := (cardError{}); errors.As(err, &e) {
+			fmt.Fprintln(os.Stderr, e.detail())
+		}
 		os.Exit(1)
 	}
 }

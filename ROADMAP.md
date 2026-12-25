@@ -28,7 +28,7 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 - **Players.** Several people share a handheld, each with their own saves, Recent
   and Favorites. Lend it to a guest, and your saves can't change. Mark a child, and the menu locks.
   The backup on a second SD card keeps everyone's saves apart.
-- **Recent.** What you opened last, newest first. Press Menu from anywhere.
+- **Recent.** What you opened last, newest first.
 - **Switch off in the middle of a game.** Hold Power for a second. The next start goes
   on where you were.
 - **Games** through RetroArch and its cores, with DraStic for Nintendo DS,
@@ -45,8 +45,9 @@ in [DEV_PLAN.md](DEV_PLAN.md).
   setting to turn it off.
 - **Sounds, music, a screensaver and game clips** in the menu, all off until you turn them on.
 - **Power modes** in the battery settings: performance, balanced or battery saver.
+- **A quick panel on Menu.** Search, a random game, brightness, Wi-Fi and sleep, from anywhere in the menu.
 - **Search.** Find a game by name, typed with the buttons.
-- **Your emulator per system or game.** Press Start to choose the core and the power mode.
+- **Your emulator per system or game.** Press Start to choose the core and the power mode. The save in the game comes along where both can read it.
 - **The memory reserve in plain view.** The menu shows how much RAM is kept back
   so heavy games stay smooth.
 - **Built from source.** The system is built from pinned upstream sources
@@ -59,6 +60,8 @@ in [DEV_PLAN.md](DEV_PLAN.md).
   Vircon32, Doom, Quake, Cave Story, RPG Maker 2000 and 2003 games and ScummVM adventures.
 - **A missing BIOS is named.** A game that needs a BIOS file says which one.
 
+- **Translations and hacks.** Drop a patch next to a game and it becomes a game
+  of its own, with its own saves. See which translations exist for your games.
 - **Even faster starts and returns.** Shorter time from selecting a game to
   playing it, from quitting back to the menu, and on shutdown.
 - **First sound and first frame** without stalls or pops.

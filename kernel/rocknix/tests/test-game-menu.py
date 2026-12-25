@@ -53,7 +53,8 @@ def build(work, guide):
     more = [f"-I{work}", ROOT / "apps/guide/guide.c"] if guide else ["-DMENU_NO_GUIDE"]
     subprocess.run([CC, "-O1", "-std=gnu11", "-Wall", "-Wextra", "-Werror", f"-I{ROOT / 'apps/kit'}", "-o", program,
                     ROOT / "apps/game-menu/game-menu.c", *more, ROOT / "apps/kit/bird-kit.c",
-                    ROOT / "apps/kit/qrcodegen.c", ROOT / "apps/notes/notes.c", f"-I{ROOT / 'tools/phone'}", "-lm"], check=True)
+                    ROOT / "apps/kit/qrcodegen.c", ROOT / "apps/notes/notes.c", f"-I{ROOT / 'tools/phone'}",
+                    ROOT / "apps/patches/patches.c", "-lm"], check=True)
     return program
 
 

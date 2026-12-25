@@ -755,3 +755,35 @@ static void condor_redraw(void) {
     condor_compose();
     condor_flush();
 }
+
+/* ---- the quick panel (bird-quick-style.h) ---- */
+
+static void look_panel(struct quick_style *s) {
+    s->back = s->title_bar = CONDOR_BLACK;
+    s->edge = CONDOR_WHITE;
+    s->edge_px = 4;
+    s->line = CONDOR_LINE;
+    s->title = CONDOR_YELLOW;
+    s->text = s->quiet = CONDOR_WHITE;
+    s->lit = s->lit_bar = CONDOR_YELLOW;
+    s->lit_ink = CONDOR_BLACK;
+    s->badge = CONDOR_WHITE;
+    s->badge_ink = CONDOR_BLACK;
+    s->badge_radius = 0;
+    s->width = 620;
+    s->row_h = 56;
+    s->title_h = 56;
+    s->foot_h = 48;
+    s->button = 34;
+}
+
+static int look_panel_glyph(int small, u8 c, struct quick_glyph *g) {
+    u32 size = small ? CONDOR_XS : CONDOR_S;
+    const struct condor_glyph *of;
+    if (c < 32 || c > 126) return 0;
+    of = &condor_glyphs[size][c - 32U];
+    if (!of->advance) return 0;
+    *g = (struct quick_glyph){condor_ink + of->at, 1, of->width, of->height, of->left,
+                              of->top - condor_cap[size] / 2, of->advance};
+    return 1;
+}

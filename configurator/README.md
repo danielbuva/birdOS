@@ -1,11 +1,9 @@
 # birdOS release configurator
 
-The [configurator](../site/index.html) has three independent drafts:
-**New card**, **Add to my card** and **Source plan**. No choice writes
-to a device. A settings file, same-origin checksum or ZIP is **not** a
-signed installer. The [public page](https://danielbuva.github.io/birdOS/)
-can differ from this checkout. See the separate private build and
-[offline update contract](../docs/OFFLINE_UPDATE.md).
+The [site](../site/index.html) is where a person puts their own birdOS together. No choice
+writes to a device, and a same-origin checksum is **not** a signed installer. The
+[public page](https://danielbuva.github.io/birdOS/) can differ from this checkout. See the
+separate private build and [offline update contract](../docs/OFFLINE_UPDATE.md).
 
 For switching from another CFW, the experimental [desktop migration utility](../tools/migration/README.md) separately inventories and verifies user data before a simulated restore. It does not write real media or authenticate production releases.
 
@@ -16,12 +14,26 @@ remain live even with the [SD-only slot candidate](../kernel/rocknix/trim/README
 
 ## The page as one visit
 
-One page: what birdOS is, the converter (not available yet), making the card,
-installing, help. The design and the reasons are in
-[the design doc](https://claude.ai/artifact/D8gxgc6Ee8asgZ4RDXaNkg).
-Choices live in the address and in the browser, a copied link always carries
-them, and Back closes what an in-page link opened. Jump targets are in `ANCHOR`
-of [the page](../site/index.html). `test_chooser.py` holds these rules; it needs
+One HTML file holds every screen, and the address after `#` says which one shows: start, builds, looks, games and
+books, apps, fine-tune, your build, the card, switching over, what it does, systems, news and help. `site/app.js` draws
+them from `catalog.json` and `apps.json`. `site/menu.js` draws the menu by the launcher's rules.
+
+    python3 -B site/publish.py OUT          # the whole site as plain files in OUT
+    python3 -m http.server -d OUT           # look at it
+
+Nothing in `site/` is served as it lies there: [pages.yml](../.github/workflows/pages.yml) checks the catalog, fetches a
+release's files if there is one, runs `publish.py` and puts only its folder online. A new page file goes into its `PAGE` list.
+What the page says that isn't true yet is in [CLAIMS](../site/CLAIMS.md). Read it before the download goes up.
+
+- **Choices** live in one short text, `#p=standard&add=...`, in the browser and in every shared link.
+- **A look tried on** is kept at once, also before there is a build. Whatever starts the build, the look is on it.
+  Whatever takes the place of a look or a build says so and has an Undo.
+- **Somebody's link** shows their build and leaves one's own alone until Make it mine or the first change.
+- **Old addresses** still work: `OLD` and `WITHIN` in `app.js`.
+- **Addresses other tools read** keep their place and form: `catalog.json` and `card/` (the [converter](../docs/CONVERTER.md)),
+  `update/newest` and `update/languages` (the handheld).
+
+`test_configurator.py` checks the published files and `test_chooser.py` uses them in a browser; it needs
 `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` where Playwright's own browser is missing.
 
 ## What the public page shows
@@ -31,36 +43,38 @@ stays complete, so switching something on is one line there.
 
 | Field | Meaning |
 | --- | --- |
-| `download` | `null` until dani says go: the page says the version isn't out and offers no files. Then `release`, the build name, and `sha256` of that release's `card.json` |
+| `download` | `null` until dani says go: the page says it is coming soon and offers no files. Then `release`, the build name, and `sha256` of that release's `card.json` |
 | `choices` | The parts a card can leave out, one per packed row of [alpha-parts.py](../tools/system/alpha-parts.py), with the older options each covers |
-| `parts` | `zip`, the older ZIP of packs, and `add`, `source` and `background`, which need it. Those are off. `menu`, the [tiles and rows](#home-tiles-and-menu-rows), is on |
-| `hidden` | Option and the reason. It leaves the list, the presets, old links and opened files |
+| `parts` | `menu`, the [tiles and rows](#home-tiles-and-menu-rows), is on. `background` publishes the files of the [menu background](#menu-background-theme-schema-1). The page has no screen for it, nor for `zip`, `add` and `source`, which are off, and it doesn't read `apps`: it shows every app and look |
+| `hidden` | Option and the reason. It leaves the list, the presets and old links |
 | `looks` | For each other menu look (a package with `menu`): `picture` and `clip` (360x240, a few seconds, no sound; `clip` may be empty) in `site/looks/`, `about` in the words of someone using it, `like` (what it reminds of, or empty), `moves` (does it move with no button pressed, `null` until known) `kind` (its group on the page: lists, tiles, cards, tech, places or friends), `tags` (the page's filters: dark, light, calm, colourful, big for large words or pictures, old for one like an old console or computer), `words` (more words search should find it by), `off` (true takes the look out of the gallery, for art that may change; move its files from `site/looks/` to `configurator/held/`, which is not published; to put it back, move them again and drop `off`), `easy` (true for a look made for poor eyes), `ages` (such as `"5 to 7"`) and `measured`, which is `null` until A has timed it, then `menu`, `ready`, `battery` and `memory` as the words to show against our menu. One entry adds a look to the gallery; `python3 configurator/build-catalog.py` after |
-| `tried` | Options tried on a console with birdOS's own build. The rest show as untested |
-| `later` | Rows (`apps`, `themes`, `tongues`, `menu-layout`) the handheld can really change after the card is written. The page files the rest under "only when making the card" |
+| `tried` | Options tried on a console with birdOS's own build. The page names the rest as waiting for their first player |
+| `later` | Rows (`apps`, `themes`, `tongues`, `menu-layout`) the handheld can really change after the card is written. The page doesn't use it now |
 
-With `zip` off, the page offers only what a card can really leave out. Every
-other working system is listed under "On every card". Presets that come out the same show
+The page offers only what a card can really leave out. Every
+other working system is in every build and listed under Systems. Presets that come out the same show
 once. Old links still work: a system inside a part selects that part.
 
-**Download** fetches `card/card.json`, checks it against `download.sha256`, then
+**Make my card** fetches `card/card.json`, checks it against `download.sha256`, then
 joins the parts with [compose.js](../site/compose.js) and saves one `.img.gz`. To put a
 version online, cut the finished image with
 [card_parts.py](../kernel/rocknix/provision/card_parts.py), attach the files to the
 release named after the build, and set `download`. The workflow copies them to the
 site and `check-card.py` refuses a missing, changed or oversized file.
 
-Under the choices, "Install" gives the four steps of
-[INSTALL.md](../docs/INSTALL.md), and on a phone it says that writing a card needs a
-computer. Change both together. A download shows its progress, asks before the page is
+"Put it on a card" gives the four steps of
+[INSTALL.md](../docs/INSTALL.md), and on a phone the build says that making the card needs a
+computer. Change both together. Making the card shows its progress, asks before the page is
 closed, and tries a part again after a dropped connection or a server error.
 
-Apps in the image ([APPS](../docs/APPS.md)) are listed while `parts.apps` is on. A
-package with a `menu` line is a theme and gets a section of its own. It goes onto the
-card the same way, and the person picks it on the handheld.
+Apps come from `apps/*/app.tsv` ([APPS](../docs/APPS.md)), and from the card's own list once there is one. A
+package with a `menu` line is a look and shows under Looks. One the card hasn't got yet is said and left out of the file.
+
+Each app on [the store's first list](../tools/apps/list.tsv) has a picture of its real screen, 720x480, in
+`configurator/held/apps/ID.png`. `publish.py` puts it online as `apps/ID.png`.
 
 Unhide an option only when it changes what ends up on the card. The
-release page workflow leaves out the files of parts that are off. The
+publisher leaves out the files of parts that are off. The
 page never reads GitHub's latest release, so publishing one announces nothing.
 
 ## Home tiles and menu rows
@@ -68,8 +82,7 @@ page never reads GitHub's latest release, so publishing one announces nothing.
 `build-catalog.py` copies the roots and rows of [menu.tsv](../launcher/menu.tsv) into the
 catalog, so a new row appears here by itself. The page sets the nine tiles and leaves out
 rows, which end up in `Bird/state/home-tiles` and `Bird/choices.txt` of the card image
-([what they mean](../docs/MENU.md#tiles)). The link and `bird-config.json` (`tiles`, `hide`)
-carry them too. The older ZIP only has them in that file.
+([what they mean](../docs/MENU.md#tiles)). The link carries them too (`tiles`, `hide`).
 
 - Manage and Quit keep a tile. Updates and Shutdown, and the pages above them, can't be hidden.
 - A row of a part in `hidden`, such as Wi-Fi, isn't listed.
@@ -98,29 +111,27 @@ must leave user data intact. Label unverified support accurately.
 | `pack-sizes.tsv` | Measured uncompressed sizes; regenerate with `--measure <SYSTEM output-inventory.tsv>` |
 | `pack-downloads.tsv` | Measured pack downloads and additional first-use storage |
 | `build-packs.py` | Builds `*.birdpack` files and `packs-manifest.json` from an unpacked SYSTEM tree |
-| `../site/plans.js` | Boundaries between old card settings and source recipes |
-| `selection-vectors.json` | Shared browser and source-checker acceptance cases |
-| `test_configurator.py` | Catalog, route parity, parser, download and pack build checks |
-| `test_chooser.py` | Offline Chromium interaction, ZIP and browser-to-source checks |
+| `../site/publish.py` | Writes the public site to a folder |
+| `../site/plans.js` | What of the catalog is offered, and the rules for old card settings and source recipes |
+| `selection-vectors.json` | Shared `plans.js` and source-checker acceptance cases |
+| `test_configurator.py` | Catalog, route parity, parser, published files and pack build checks |
+| `test_chooser.py` | The published site in an offline Chromium: every screen, old links, looks, and the bytes of a card made from choices |
+| `test_selection.py` | Source plans through the real checker, pack builder and assembly |
 
 Regenerate after changing options, the dispatcher or the language recipe:
 
     python3 configurator/build-catalog.py
     python3 configurator/test_configurator.py
     python3 configurator/test_chooser.py
+    python3 configurator/test_selection.py
 
-The last check uses Python Playwright with Chromium. Set
-`PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` for a separate headless shell.
-The harness intercepts all requests, uses repository files and synthetic
-pack fixtures, and needs no server. The SquashFS round trip also needs
-`mksquashfs` and `unsquashfs`. Missing browser coverage is a skip, not a pass.
+`test_chooser.py` uses Python Playwright with Chromium. It intercepts all requests,
+serves the published files and a made-up release, and needs no server. The SquashFS
+round trip needs `mksquashfs` and `unsquashfs`. Missing browser coverage is a skip, not a pass.
 
 ## Source plans
 
-**Save source plan** writes `bird-selection.json`. Open it again in the
-same mode, switch profiles or change features and compare with the
-imported choices. The link reproduces the chosen profile and options.
-Use the file, not the URL, at the private builder boundary:
+`bird-selection.json` is written by hand. The page before 2026-12-25 could save one. The present page can't.
 
     tools/system/build.sh check-selection bird-selection.json
 
@@ -152,8 +163,8 @@ It can narrow eligible signed updates, never authorize a payload.
 ## Options and dependencies
 
 An option is what a person ticks. It names the packs it needs and the options
-it `requires`. The page keeps the selection closed: ticking PortMaster adds
-Wi-Fi, unticking Wi-Fi removes PortMaster, and it says so. Two options can share
+it `requires`. The page keeps the selection closed: ticking 32-bit ports adds
+PortMaster, unticking PortMaster removes 32-bit ports, and it says so. Two options can share
 a pack (music and movies both use `mpv`; Game Boy and Game Boy Color both use
 `core-gambatte`), so sizes are counted per pack, once.
 
@@ -168,9 +179,7 @@ pack must be the only place they exist. USB core and MUSB dual-role stay built
 in for the USB-C gadget. The Tier 1 SYSTEM inventory measures this pack at
 1,565,624 bytes uncompressed. The built LZ4 squashfs is 573,440 bytes.
 
-HDMI is a DTB choice. Only Full selects it by default. The page records
-`hdmi-on` or `hdmi-off` in `bird-config.json` and requests the
-`dtb-hdmi-on` pack when selected. Builds use `BIRD_HDMI=on` to include
+HDMI is a DTB choice, hidden on the page. Only Full selects it by default. Builds use `BIRD_HDMI=on` to include
 the HDMI tree and boot audio routing. Panel builds omit the HDMI route and disable those DTB nodes.
 The future installer must pair the tree with the matching verified runtime.
 To switch an installed card, pin both trees in the release and let the device
@@ -321,8 +330,7 @@ as well; they aren't packs because birdOS has nothing that would use them.
 * A pack only works with the release it was built for (`release` must match).
 
 `packs-manifest.json` (a release asset) lists every pack's file, bytes and
-SHA-256, and optionally the base image. The page checks file names,
-lengths and SHA-256 before putting packs in the ZIP. A same-origin manifest is not an
+SHA-256, and optionally the base image. A same-origin manifest is not an
 independent authentication channel. Only the trusted installer can
 check a signed transition and real card contents.
 
@@ -380,52 +388,29 @@ it from a complete candidate build, since a partial build replaces those
 measurements with just the packs it built. A published manifest takes
 precedence. Local measurements never make a pack available for download.
 
-## The older ZIP download (`parts.zip`, off)
+## Gone from the page (2026-12-25)
 
-Without a valid manifest, only a plan is available (null release and no
-packs). With one, **Download packs** checks the supported selection and
-prepares files. Untested routes, unavailable packs
-block the pack download. **Save choices** always writes
-a plan, not an inventory. The browser makes a store-only ZIP:
-
-    README.txt                      what to do, what's included
-    BIRD/bird-config.json           preset, add/remove diff, options, packs
-    BIRD-DATA/Bird/packs/<id>.birdpack   one per selected pack
-    BIRD-DATA/ROMS/<FOLDER>/        empty folder per system (if picked)
-    BIRD-DATA/ROMS/bios/README.txt   BIOS files the picked systems need (if picked)
-
-plus a link to the base image if the manifest names one. Browsers can't fetch GitHub release
-assets cross-origin, so the Pages workflow copies the latest release's packs onto
-the site (Pages caps files at 100 MB and sites at about 1 GB; today's largest
-pack, FBNeo, is 72 MB before compression).
-
-The share link encodes options as `#p=<preset>&add=a,b&del=c`, not
-pictures or menu style. For exact choices across preset changes, reopen
-the JSON. New settings retain solid colors.
-Menu themes are packages in the image, not a choice in this file. Pictures remain separate:
-keep the ZIP and reselect the image or choose another background.
-ZIP dates use 1980-01-01 instead of the computer clock. A repeated
-Ultra minimal export after reopening its JSON matched byte-for-byte
-in the same browser. Different inputs, page links or image encoders
-can still change the archive.
+The page that took this one's place has no ZIP of packs, no **Add to my card**, no opening or saving of `bird-config.json`,
+no source plans and no menu background. All were hidden from the public. Git has them (`site/index.html` before that day), and
+[apps and looks](../docs/APPS.md) can be added on the handheld instead. Cards that hold a `bird-config.json` keep it through updates.
+`birdPlans.card` and `birdPlans.source` in `plans.js` still say what a valid file is.
 
 ## Menu background (theme schema 1)
 
-The page can replace the launcher's menu background. The launcher already
+A build can replace the launcher's menu background. The launcher already
 reads its wallpaper as a headerless file that it mmaps and copies: only the
 nine screen regions left visible around the opaque menu chrome, B,G,R,X rows
 padded to an even width, 852,848 bytes (`fixed-visible-regions-v1`, see
 `launcher/README.md`). Pixels behind the menu are never stored or drawn, and
 navigation redraws only dirty rows, so the renderer needed no change.
 
-The browser crops and scales the picture to 720x480 (cover, zoom, drag),
-then writes `BIRD/bird-theme/` into the zip:
+The page before 2026-12-25 cropped and scaled a picture to 720x480 and wrote `BIRD/bird-theme/`:
 
     theme.tsv            schema bird-theme-v1, file names, both SHA-256s
     background.png       720x480 8-bit RGB PNG, the build's exact input contract
     launcher-base.xrgb   the packed static base, byte-identical to the build's
 
-Byte identity is checked: feeding the default backdrop through the page gives
+Byte identity was checked: feeding the default backdrop through that page gave
 the pinned `20ab4aa8…` static base, and a custom photo's `background.png` run
 through `generate-launcher-bootlogo.py` reproduces the page's
 `launcher-base.xrgb` exactly.
@@ -443,51 +428,14 @@ verified identity is the default frame's.
 
 Latency: the first frame copies the same 852,848 bytes either way. The only
 difference is how well the edges compress in the gzip early overlay that U-Boot
-reads at about 21.8 MB/s. The page measures that and shows it: a flat color is
+reads at about 21.8 MB/s: a flat color is
 about as fast as the default (a simple drawing), a photo up to about 16 ms slower, pure noise about 33 ms. Device
 timing of a custom-background release is still to be done.
 
 Themes: the visible regions are no longer hard-coded. Each theme in
 `themes/<id>/theme.json` declares its opaque chrome, and the build derives the
-regions, the launcher's copy table and the page's packing from it (see
+regions, the launcher's copy table from it (see
 `themes/README.md`). `theme.tsv` names the theme the picture was packed for.
-
-## Add-ons and removals
-
-Open the card's `BIRD/bird-config.json` under **Add to my card**. Existing
-options are locked. Selecting a new option includes its dependencies
-(PortMaster brings Wi-Fi). The zip includes the merged config, new folders
-and only the packs the card lacks.
-
-When packs are published, the page blocks incomplete selections and cards
-with a missing or different release ID before fetching any packs. A plan
-cannot serve as proof of installed packs. Keep the original config until
-a matching release and its installation instructions are available.
-
-**Edit as a plan** or open the file in **New card** to remove choices.
-The page checks the complete saved option set, its dependency closure,
-the pack list and display-tree choice before replacing the draft. Old
-add/remove hints do not override the saved options. Unknown formats and
-mismatched lists fail without changing the draft. Compare added and omitted
-packs, then restore or save. No user files are deleted. Actual removal or
-reinstallation needs a new compatible set and the
-[verified update path](../docs/COMPONENTS.md).
-
-## Browser measurements
-
-On cloud Chromium 156, five alternating page pairs against `027e9ec`,
-20 warmups then 100 Wi-Fi checkbox clicks per page: synchronous median
-1.8 → 0.5 ms, p95 2.8 → 0.7 ms. Reusing controls preserves focus and
-avoids replacing each row. Median JS heap after collection rose from
-2.124 to 2.182 MB. This excludes paint, network and device timing.
-
-For three alternating pairs of six synthetic 4 MB packs, sampling JS heap
-after each response and at object-URL creation gave a median sampled high
-of 26.35 → 6.52 MB. Checksum and ZIP CRC now run on the same response
-before moving the bytes into an immutable Blob and releasing its buffer
-where supported. Blob storage still exists outside JS; this is not total
-browser memory. All archives passed CRC readback. Failed downloads
-produce no partial ZIP; retry refetches the selected files.
 
 ## Original device contract (partial implementation)
 
@@ -540,8 +488,7 @@ Latency first: a pack must cost nothing at boot whether present or absent.
 
 ### Solid-color backgrounds
 
-For the color and none modes, the download README also gives
-`BIRD_BACKGROUND_COLOR=rrggbb`. That build fills the menu background directly in
+`BIRD_BACKGROUND_COLOR=rrggbb` makes a build that fills the menu background directly in
 the launcher instead of reading `launcher-base.xrgb` (device timing not measured
 yet). It can't be combined with `BIRD_REUSE_UBOOT_FRAME=1`.
 
@@ -549,7 +496,6 @@ yet). It can't be combined with `BIRD_REUSE_UBOOT_FRAME=1`.
 
 The page links to GitHub issue forms in `.github/ISSUE_TEMPLATE/` (theme
 request, feature, problem, general feedback). Links prefill the `config` field
-with the page's share link and `release` with the latest release tag (GitHub
+with the page's share link, once there is a build, and `release` with the offered version (GitHub
 issue forms prefill a field from a query parameter named after its `id`).
-Imported settings, add-on cards and source plans omit the configuration
-from feedback links. Filing an issue needs a GitHub account.
+Filing an issue needs a GitHub account.

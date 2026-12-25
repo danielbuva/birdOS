@@ -7,8 +7,7 @@
 900 p 02-home-play
 600 a
 900 p 03-play
-600 d
-600 a
+1200 a
 900 p 04-systems
 600 a
 900 p 05-games
@@ -44,6 +43,7 @@
 300 u
 300 d
 600 a
+300 m
 900 a
 900 p 15-search
 300 a

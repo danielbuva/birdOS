@@ -207,8 +207,8 @@ pass the address of a counter. In the other five cores it is 1% or less. It stay
 
 ## System unpacks faster
 
-`zstd_registers=1` in [kernel.sh](../tools/system/kernel.sh), **off, in no
-build**. Every page of SYSTEM goes through `ZSTD_decompressSequences`, the
+`zstd_registers=1` in [kernel.sh](../tools/system/kernel.sh), **on for the build
+after 20, in none yet**. Every page of SYSTEM goes through `ZSTD_decompressSequences`, the
 largest function of a start ([BOOT_AUDIT](BOOT_AUDIT.md)). GCC kept its state
 in memory because one helper takes its address.
 [zstd-registers.patch](../tools/system/zstd-registers.patch) adds a loop with
@@ -229,10 +229,23 @@ without leaving the loop. The literals' four streams go side by side.
 frames, whole and in pieces, intact, damaged and cut off, with unmapped pages
 against both buffers. 60,000 decodes of the present patch agreed (emulated).
 
-Owed before it is switched on: the guest's count to applications ready, memory,
-then ten against ten starts on A from memory with the same kernel otherwise.
-Part of the unpacking runs beside other work, so only applications ready
-decides. Also the time to a first game, which unpacks the most.
+**No gain at the start (2026-12-25).** On A from memory, `zstd_registers` and `copy_ahead` together against the same kernel without them, ten clean starts each, alternated,
+medians (ranges) in ms. No squashfs, zstd or card error, same devices:
+
+| | Menu | Storage | Applications ready | Shell takes over |
+| --- | ---: | ---: | ---: | ---: |
+| Without | 92 (90–94) | 241 (239–295) | 300 (290–350) | 500 (480–530) |
+| With both | 94 (92–98) | 242 (241–249) | 300 (300–310) | 500 (480–520) |
+
+The start waits for the card, and unpacking hides behind it. A first game unpacks more. From A to the sound device starting, caches emptied before, same two kernels:
+
+| First start of | Without | With both | Starts each |
+| --- | ---: | ---: | ---: |
+| F-Zero X (Nintendo 64) | 2,237 (2,229–2,247) | **2,159** (2,157–2,163) | 4 |
+| Kirby's Dream Land (Game Boy) | 311 (303–317) | 314 (313–322) | 3 |
+
+So both are on since 2026-12-25: 78 ms for a large game, nothing for a small one. The menu's 2 ms are inside the spread of most earlier comparisons, but
+look again in the next one. Not measured: the first picture.
 
 ## Discs read faster
 
@@ -310,9 +323,8 @@ A Nintendo 64 start spends about 70 of its 411 ms in these functions, and we exp
 alignment gave the same bytes and, with a page of the program missing, the same count of bytes left. A second round with
 every request turned into a real read never touched memory outside the copy (emulated).
 
-`copy_ahead=1` in [kernel.sh](../tools/system/kernel.sh) and `libc_copy_ahead=1` in
-[compose.sh](../tools/system/compose.sh), both **off, in no build**. The second needs a fresh base volume. Owed: whole
-starts and a first game from memory on A with the kernel half, then the C library in a build.
+`copy_ahead=1` in [kernel.sh](../tools/system/kernel.sh) is **on for the build after 20** ([measured on A](#system-unpacks-faster)).
+`libc_copy_ahead=1` in [compose.sh](../tools/system/compose.sh) is **off, in no build**: it needs a fresh base volume and its own measurement.
 
 ## Programs find their libraries sooner
 

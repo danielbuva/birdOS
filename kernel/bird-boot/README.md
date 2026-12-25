@@ -180,8 +180,9 @@ Its time on a unit is unknown.
 ## Two halves on two cores
 
 `pair.py BROTLI_TGZ IMAGE OUT` packs a kernel as two Brotli pieces of equal packed size. Main's kernel falls from
-5,564,316 to about 5,122,000 bytes, 18.6 ms less reading. Brotli needs 1.5 times zstd's instructions, more than one core can
-hide behind the card, so core 1 takes the second half ([numbers from A](../../docs/BOOT_TECHNIQUES.md#brotli)). **Off, in no loader file.**
+5,564,316 to about 5,122,000 bytes, today's smaller one from 5,493,837 to 4,760,015. Brotli needs 1.5 times zstd's instructions, more than one core can
+hide behind the card, so core 1 takes the second half ([numbers from A](../../docs/BOOT_TECHNIQUES.md#brotli)). **The menu 25 ms sooner on A from memory
+(2026-12-25). Off, in no loader file.**
 
 - **In the file:** a 64-byte header, then turns of 64 KiB, first half, second half, so both cores work from the first bytes on.
   Each packed half has its own XXH64, which also covers the header's first 32 bytes.
@@ -252,8 +253,8 @@ raise SystemExit(r[:3] != (200, 0, 0) or r[6] != 0)"'
 - 200 rounds take about a minute, most of it reading (estimate), with the screen dark. Linux then wakes the panel itself.
 - **The card's own build comes back instead:** a round did not finish or refused its half's checksum, or the last Image was wrong. No count is left then.
 - It says nothing about the hand-over at `CPU_ON`, which happens once a start. Only many starts test that.
-- On the emulated board four rounds pass, and a byte changed on purpose in one round of each kind is counted. **Not run on a unit.**
-  The first start needs somebody beside A.
+- On the emulated board four rounds pass, and a byte changed on purpose in one round of each kind is counted.
+- **On A, 2026-12-25: 200 rounds, 0 wrong in the caches, 0 wrong in RAM, core 0 never alone.** The second half was ready 33.7 to 36.3 ms after the last byte.
 
 ### U-Boot and the smaller files
 
@@ -266,13 +267,15 @@ both formats after an unfinished start and refuses a damaged half. **A loader fi
 
 ```sh
 package.py split loader.bin uboot.bin
-build.sh UBOOT_TGZ uboot.bin 384 DIRECTORY
+build.sh UBOOT_TGZ uboot.bin 1024 DIRECTORY
 package.py join loader.bin DIRECTORY new-loader.bin
 ```
 
 `loader.bin` comes from `uboot-fast/jump/build.sh` with `fit-direct`. Its first
-stage and BL31 stay as they are, to the byte. U-Boot moves to sector 384 of the
-card. Add `,bird-boot` to the `items` file next to the new loader, then run
+stage and BL31 stay as they are, to the byte. U-Boot moves to sector 1024 of the
+card (384 in A's file `1c9d2aa6`). With the two cores' decoder the front ends at sector 417, so 384 is too near,
+and 1024 also leaves sector 512 free for the [second copy](../../tools/loader-model/README.md#writing-a-loader-file), should dani want it.
+A normal start never reads U-Boot, so the place costs nothing. The file grows to about 945 KB, inside the writer's 1 MiB. Add `,bird-boot` to the `items` file next to the new loader, then run
 `fel-image.py` and `spl-read.py --linked` on it as for every loader.
 
 - **BL31's tree.** BL31 looks for the power chip in the tree behind this program and
@@ -297,7 +300,7 @@ card. Add `,bird-boot` to the `items` file next to the new loader, then run
   started by [trial.py](../uboot-fast/jump/trial.py), both [run on A](../../docs/BOOT_STAGES.md) without a fault on 2026-12-23:
   - **The exact one:** `check/jump-payload.sh - DIRECTORY` takes the bird-boot that
     was built for a loader file. `trial.py --installed --times 10` starts the
-    card's own build with it. Sector 384 holds no U-Boot there, so every stop
+    card's own build with it. Sector 1024 holds no U-Boot there, so every stop
     ends in a watchdog restart into the card's own loader.
   - **The lab form:** `check/jump-payload.sh UBOOT_TGZ DIRECTORY UBOOT_BIN` reads its files
     and U-Boot from one file on the data partition ([lab.h](check/lab.h)), so a

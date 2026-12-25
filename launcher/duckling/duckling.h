@@ -681,8 +681,9 @@ static int look_move(u32 code, int *direction, u32 *steps) {
 static int look_press(u32 code, int *redraw) {
     *redraw = 0;
     if (duck_gives_way()) return 0;
-    /* Select goes on to the launcher: with L1, L2, R1 and R2 it unlocks. */
-    if (code == BTN_SELECT) return 0;
+    /* Select goes on to the launcher: with L1, L2, R1 and R2 it unlocks. Menu
+     * opens the surprise. */
+    if (code == BTN_SELECT || code == BTN_MODE) return 0;
     if (pending_launch.kind == PENDING_LAUNCH_NONE) {
         if (code == BTN_EAST && current_count()) { /* A */
             duck_answer();
@@ -726,4 +727,28 @@ static void look_service(void) {
     if (duck_hop_at == 7) duck_hop_at = 0;
     duck_put(20, DUCK_MOVE_ROWS);
     duck_sum = duck_shows();
+}
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+
+/* One thing and no words: a present with the duckling peeping out of it. A
+ * opens it on a random favorite. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    (void)v;
+    const struct quick_rect at = {130, 40, 590, 440};
+    duck_y0 = 0, duck_y1 = DUCK_H;
+    duck_box(130, 40, 460, 400, 60, DUCK_ORANGE, 256U);
+    duck_box(140, 50, 440, 380, 50, DUCK_WHITE, 256U);
+    duck_oval(DUCK_CX, 240, 160, 160, duck_cushion[0], 256U);
+    duck_mascot(DUCK_CX - 80, 90, 160, 0);
+    duck_box(250, 250, 220, 140, 16, DUCK_PINK, 256U);
+    duck_box(236, 228, 248, 44, 14, 0xf6bcb6U, 256U);
+    duck_box(342, 228, 36, 162, 4, DUCK_YELLOW, 256U);
+    static const int star[3][3] = {{202, 150, 16}, {520, 130, 22}, {512, 316, 14}};
+    for (u32 i = 0U; i < 3U; i++) {
+        duck_oval(star[i][0], star[i][1], star[i][2], star[i][2] / 3, DUCK_YELLOW, 256U);
+        duck_oval(star[i][0], star[i][1], star[i][2] / 3, star[i][2], DUCK_YELLOW, 256U);
+    }
+    quick_swap(duck_back, at);
+    return at;
 }

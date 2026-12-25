@@ -43,7 +43,7 @@ Ranked by what they could give for their risk.
 
 | # | Technique | Gain, E | Verdict | Risk | What proves it |
 | ---: | --- | ---: | --- | --- | --- |
-| 1 | **Build the rarely used parts of the kernel for size**, and leave out two unused system calls and code for newer processors | **32 ms**, everything (G) | **Built, off.** `small_parts`, `unused_calls_off` and `only_a53` in kernel.sh | Low to medium: hot drivers must stay fast for games | G: 0.76 MB less, no more work at the start, a game's calls even or cheaper ([numbers](KERNEL_SPECIALIZATION.md#rarely-run-parts-for-size)). Owed: eight starts from memory on A, and frame times on C |
+| 1 | **Build the rarely used parts of the kernel for size**, and leave out two unused system calls and code for newer processors | **32 ms**, everything (G) | **`small_parts` is on for the build after 20 (17 to 19 ms of it), the others are built, off.** `small_parts`, `unused_calls_off` and `only_a53` in kernel.sh | Low to medium: hot drivers must stay fast for games | G: 0.76 MB less, no more work at the start, a game's calls even or cheaper ([numbers](KERNEL_SPECIALIZATION.md#rarely-run-parts-for-size)). Owed: eight starts from memory on A, and frame times on C |
 | 2 | **Keep the ROM's card session** | about 10 ms, everything | **Try**, with the next first stage | Medium: a loader file, dani's typed words | Written and replayed in the emulator as [`spl:card-session`](BOOT_ROM.md#written-splcard-session), off, in no loader |
 | 3 | **Start drivers side by side** (Android, i.MX: `driver_async_probe`) | 7 ms to the menu, 10 to applications (M) | **On for build 20.** `drivers_beside` in kernel.sh, no loader file | Low by what was tested | G: [below](#drivers-side-by-side). On A, build 19 from memory (n=8). Owed: sleep and wake |
 | 4 | **Brotli instead of zstd** for the kernel, unpacked by two cores | about 16 ms (from A's numbers), 12 if Linux already starts before the archive is here | **Written, off**, works on the emulated board. Waits for a loader file | Medium: new code in the loader | [Below](#brotli), [the code](../kernel/bird-boot/README.md#two-halves-on-two-cores) |
@@ -87,6 +87,9 @@ The boot core runs 5.2 of 37.9 million instructions less, so up to about 5 ms (E
 - Both answers are "try again" (`EPROBE_DEFER`), never a final error. Linux repeats the list after every driver that succeeds, notices one that succeeded in between, and empties it once more before `/init` starts.
   So the picture can come about 10 ms late, but this order can't make it stay away.
 - The failed try leaves the mixer's two clocks counted once too often (the patch returns without giving them back). They then can't be switched off, which nothing on the handheld does today.
+- **A second thing two cores can get wrong is fixed for the build after 20.** The pin driver counts the users of a pin bank's supply without a lock. One start in the emulator said
+  "refcount_t: underflow" from `sunxi_pmx_free`, no start on A did. The supply was then taken twice and given back once, so it stays on, and build 20 doesn't need the fix.
+  [sunxi-pin-supply.patch](../tools/system/sunxi-pin-supply.patch) adds the lock. Eight emulated starts with it came up as before. The fault could not be forced, so the proof is the code.
 - To try next: `sun50i-de2-bus` and `sunxi-de2-clks` back in line, so planes always finds its clocks. It saves about 0.3 ms on average (2 in 71 times 10) and costs what these two probes take, not yet known. Only worth it if that is less.
 
 ### Brotli
@@ -113,6 +116,20 @@ The pieces have to be equal **packed**, not unpacked: with uneven ones a PC wait
 That is 12 ms. In a real start the early archive is read after the kernel, about 35 ms, and the longer wait hides behind it. Then the whole 18.6 ms count,
 less about 1.6 for a loader that is 37.5 KB larger (E). With [`late_archive`](LINUX_BEFORE_MENU.md) nothing hides it and 12 remain. A third core
 has nothing to win while the archive hides the wait.
+
+**Whole starts on A from memory (M, 2026-12-25),** today's smaller kernel in both forms, the same bird-boot, ten each in turn, all clean, ms:
+
+| | zstd, 5,493,837 bytes | Two halves, 4,760,015 bytes |
+| --- | ---: | ---: |
+| Kernel read | 233.8 (233.4–233.9) | **204.1** (202.6–204.8) |
+| Archive read | 35.3 | 35.5 |
+| Unpacking still runs after that | 0 | 4.8 (4.7–5.8) |
+| **bird-boot's first instruction to the menu** | 363.0 (361.0–366.0) | **338.5** (337.2–341.3) |
+| Menu by Linux's clock | 92 | 92 |
+
+The denser kernel leaves the decoder more to do for each byte, so now it is the last to finish. **`late_archive` would win nothing on top of this:** the
+35 ms it saves are the ones that hide the decoder. Its [card-cut trial](../kernel/bird-boot/README.md#a-card-that-was-still-sending), the riskiest one, can wait until
+Brotli decodes faster. A decoder that needs a sixth less time (240 to 200 ms a core) would give about 5 ms today, and up to 35 more with `late_archive` (E).
 
 ### The power chip
 

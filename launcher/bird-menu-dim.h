@@ -18,6 +18,30 @@
 #define MENU_DIM_SETTING MENU_DIM_SETTING_DIRECTORY "/menu-dim"
 #define MENU_DIM_SETTING_BYTES 3
 
+/* One step of the brightness, for the keys and the quick panel: five percent,
+ * finer at the bottom, never off. */
+static inline unsigned long bird_brightness_step(unsigned long current,
+                                                 unsigned long maximum, int direction) {
+    unsigned long percent, target, raw;
+    if (!maximum) return 0;
+    percent = (current * 100U + maximum / 2U) / maximum;
+    if (direction > 0) {
+        if (percent < 1U) target = 1U;
+        else if (percent < 3U) target = 3U;
+        else if (percent < 5U) target = 5U;
+        else target = percent + 5U;
+        if (target > 100U) target = 100U;
+    } else {
+        if (percent > 5U) target = percent - 5U;
+        else if (percent > 3U) target = 3U;
+        else target = 1U;
+    }
+    raw = (target * maximum + 50U) / 100U;
+    if (raw < 1U) raw = 1U;
+    if (raw > maximum) raw = maximum;
+    return raw;
+}
+
 static inline int menu_dim_turned_off(const char *record, long count) {
     return count == MENU_DIM_SETTING_BYTES &&
            record[0] == 'D' && record[1] == '1' && record[2] == '0';

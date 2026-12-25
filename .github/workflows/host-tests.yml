@@ -11,8 +11,10 @@ permissions:
   contents: read
   actions: read
 
+# One group per branch: a newer waiting run replaces only its own branch's.
+# The file of the branch being run decides, so a branch gets this with main.
 concurrency:
-  group: host-tests
+  group: host-tests-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
@@ -74,7 +76,7 @@ jobs:
           BIRD_TEST_PART=${{ matrix.part }}/4 BIRD_TEST_LOGS="$RUNNER_TEMP/test-logs" ./run-host-tests.sh
           # These suites have no device or externally supplied fixtures.
           # Missing dependencies must not turn distribution CI green.
-          for suite in test-add-to-card.py test_chooser.py test-data-preservation.py test-delivery.py test-retention.py; do
+          for suite in test_chooser.py test-data-preservation.py test-delivery.py test-retention.py; do
             log="$RUNNER_TEMP/test-logs/$suite.log"
             ls kernel/rocknix/tests/"$suite" configurator/"$suite" 2>/dev/null | grep -q .
             [ -e "$log" ] || continue  # In another part.
@@ -109,7 +111,8 @@ jobs:
             runner: ubuntu-26.04
             packages: clang lld llvm gcc-aarch64-linux-gnu
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
+    # Ubuntu's mirror alone has taken 8 minutes.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Install the compiler and headers

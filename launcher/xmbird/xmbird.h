@@ -76,25 +76,32 @@ static void xmb_mask(int x, int y, const u8 *mask, int mask_w, int mask_h,
     if (w <= 0 || h <= 0 || !alpha) return;
     step_x = ((u32)mask_w << 16) / (u32)w;
     step_y = ((u32)mask_h << 16) / (u32)h;
-    for (int row = 0; row < h; row++) {
+    int first = x < 0 ? -x : 0, end = x + w > XW ? XW - x : w;
+    if (first >= end) return;
+    /* Horizontal interpolation is invariant across every visible row. */
+    struct { u32 x0, x1, fx; } columns[XW];
+    for (int column = first; column < end; column++) {
+        u32 u = (u32)column * step_x, x0 = u >> 16;
+        columns[column - first].x0 = x0;
+        columns[column - first].x1 = x0 + 1U < (u32)mask_w ? x0 + 1U : x0;
+        columns[column - first].fx = u >> 8 & 255U;
+    }
+    int top = clip_top > 0 ? clip_top : 0, bottom = clip_bottom < XH ? clip_bottom : XH;
+    int first_row = y < top ? top - y : 0, end_row = y + h > bottom ? bottom - y : h;
+    for (int row = first_row; row < end_row; row++) {
         int at = y + row;
         u32 v, fy, color_here = tone;
         const u8 *upper, *lower;
         u32 *out;
-        if (at < clip_top || at >= clip_bottom || at < 0 || at >= XH) continue;
         v = (u32)row * step_y;
         fy = v >> 8 & 255U;
         upper = mask + (v >> 16) * (u32)mask_w;
         lower = (int)(v >> 16) + 1 < mask_h ? upper + mask_w : upper;
         if (shade) color_here = xmb_mix(tone, xmb_colors[at], (u32)row * 80U / (u32)h);
         out = xmb_back + (u32)at * XW;
-        for (int column = 0; column < w; column++) {
-            u32 u, fx, x0, x1, a;
-            if (x + column < 0 || x + column >= XW) continue;
-            u = (u32)column * step_x;
-            fx = u >> 8 & 255U;
-            x0 = u >> 16;
-            x1 = x0 + 1U < (u32)mask_w ? x0 + 1U : x0;
+        for (int column = first; column < end; column++) {
+            u32 fx = columns[column - first].fx, x0 = columns[column - first].x0;
+            u32 x1 = columns[column - first].x1, a;
             a = ((upper[x0] * (256U - fx) + upper[x1] * fx) * (256U - fy) +
                  (lower[x0] * (256U - fx) + lower[x1] * fx) * fy) >> 16;
             if (!a) continue;
@@ -116,13 +123,19 @@ static void xmb_icon(int cx, int cy, u32 icon, int size, u32 alpha) {
 /* A soft light behind what is lit. */
 static void xmb_glow(int cx, int cy, int radius, u32 strength) {
     int square = radius * radius;
+    int edge = -1;
     for (int y = cy - radius; y < cy + radius; y++) {
-        if (y < clip_top || y >= clip_bottom || y < 0 || y >= XH) continue;
-        for (int x = cx - radius; x < cx + radius; x++) {
-            int d = (x - cx) * (x - cx) + (y - cy) * (y - cy);
-            u32 fall;
-            if (d >= square || x < 0 || x >= XW) continue;
-            fall = (u32)(square - d) * 256U / (u32)square;
+        int dy = y - cy, remaining = square - dy * dy;
+        while ((edge + 1) * (edge + 1) < remaining) edge++;
+        while (edge >= 0 && edge * edge >= remaining) edge--;
+        if (y < clip_top || y >= clip_bottom || y < 0 || y >= XH || edge < 0) continue;
+        int x0 = cx - edge, x1 = cx + edge;
+        if (x0 < 0) x0 = 0;
+        if (x1 >= XW) x1 = XW - 1;
+        if (x0 > x1) continue;
+        int dx = x0 - cx, d2 = dx * dx;
+        for (int x = x0; x <= x1; x++, d2 += 2 * dx + 1, dx++) {
+            u32 fall = (u32)(remaining - d2) * 256U / (u32)square;
             xmb_back[y * XW + x] = xmb_mix(xmb_back[y * XW + x], 0xffffffU,
                                            (fall * fall >> 8) * strength >> 8);
         }
@@ -433,6 +446,20 @@ static void xmb_wave(void) {
             if (y < first) first = y;
             if (y > last) last = y;
         }
+        /* A group entirely outside this ribbon contributes zero light.
+         * Derive its vertical bounds once, then skip its blend. */
+        int upper[XW / 4U], lower[XW / 4U];
+        int reach = depth * 16 > 40 ? depth * 16 : 40;
+        for (u32 x = 0U; x < XW / 4U; x++) {
+            int lo = top[x * 4U], hi = lo;
+            for (u32 lane = 1U; lane < 4U; lane++) {
+                int at = top[x * 4U + lane];
+                if (at < lo) lo = at;
+                if (at > hi) hi = at;
+            }
+            upper[x] = lo;
+            lower[x] = hi + reach;
+        }
         if (first < from) first = from;
         if (last + depth > to) last = to - depth;
         for (int y = first; y < last + depth; y++) {
@@ -440,6 +467,8 @@ static void xmb_wave(void) {
             int body = ribbon[i].light, edge = ribbon[i].crest;
             int fade = (body << 16) / (depth * 16); /* a step down the body */
             for (u32 x = 0U; x < XW / 4U; x++) {
+                int at = y * 16 + 16;
+                if (at <= upper[x] || at >= lower[x]) continue;
                 /* How far below the crest, in sixteenths. */
                 xmb_four d = y * 16 + 16 - ((const xmb_four *)top)[x];
                 xmb_four share = (body - (d * fade >> 16)) & (d > 0) & (d < depth * 16);
@@ -1164,4 +1193,58 @@ static void look_service(void) {
     xmb_next_ms = now + (moving ? XFRAME_MS : XMB_WAVE_FRAME_MS);
     if (moving) xmb_compose(0, XH);
     else xmb_compose(XWAVE_TOP, XWAVE_END);
+}
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void xmb_qfill(int x, int y, int w, int h, u32 tone) {
+    for (int row = y; row < y + h; row++)
+        for (int column = x; column < x + w; column++) xmb_back[row * 720 + column] = tone;
+}
+
+static void xmb_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        xmb_qfill(x0 + in, y, x1 - x0 - 2 * in, 1, tone);
+    }
+}
+
+/* A dark sheet with a slow wave across it; the chosen line carries a soft band and a bright edge. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 6;
+    clip_top = 0, clip_bottom = XH;
+    xmb_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, 0x7f8cc0U);
+    xmb_slab(x0, top, x1, bottom, r, 0x141a38U);
+    for (int x = x0; x < x1; x++) {
+        int at = (x - x0) % 200, up = at < 100 ? at : 200 - at;
+        xmb_qfill(x, bottom - 70 + up * up / 260, 1, 2, 0x3b4a86U);
+        xmb_qfill(x, bottom - 56 - up / 5, 1, 1, 0x56669fU);
+    }
+    (void)((void)(0), xmb_text(&xmb_big, x0 + 26, top + 30, v->title, 256U, 220, 0));
+    if (v->battery[0])
+        (void)((void)(0), xmb_text(&xmb_small, x1 - 26 - xmb_width(&xmb_small, v->battery), top + 30, v->battery, 256U, 90, 0));
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? 0 : 0;
+        if (lit) {
+            xmb_qfill(x0 + 14, mid - 21, x1 - x0 - 28, 42, 0x354480U);
+            xmb_qfill(x0 + 14, mid - 21, 4, 42, 0xffffffU);
+        }
+        if (row == v->light) {
+            (void)((void)(tone), xmb_text(&xmb_mid, end - 10, mid, ">", 256U, 20, 0)), end -= 22;
+            end -= xmb_width(&xmb_mid, v->value);
+            (void)((void)(tone), xmb_text(&xmb_mid, end, mid, v->value, 256U, 90, 0));
+            (void)((void)(tone), xmb_text(&xmb_mid, end - 20, mid, "<", 256U, 20, 0)), end -= 34;
+        }
+        (void)((void)(tone), xmb_text(&xmb_mid, x0 + 44, mid, v->label[row], 256U, end - x0 - 44, 0));
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = ((void)(0), xmb_text(&xmb_small, x, y, "A ", 256U, 40, 0)) + 8;
+    x = ((void)(0), xmb_text(&xmb_small, x, y, v->open, 256U, 130, 0)) + 24;
+    x = ((void)(0), xmb_text(&xmb_small, x, y, "B ", 256U, 40, 0)) + 8;
+    (void)((void)(0), xmb_text(&xmb_small, x, y, v->back, 256U, 130, 0));
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    quick_swap(xmb_back, at);
+    return at;
 }

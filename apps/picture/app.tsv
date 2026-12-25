@@ -3,7 +3,7 @@ id	picture
 number	1
 version	1.0
 name	Picture
-about	Shape and sharpness, frames and screen effects for games
+about	Choose how sharp games look, and their frames
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/picture

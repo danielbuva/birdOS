@@ -36,6 +36,9 @@ def table():
     # What the page lets a card leave out, and the folders that need it.
     catalog = json.loads((ROOT/"site/catalog.json").read_text())
     folder = {o["id"]: o.get("folder") for o in catalog["options"]}
+    for option in sorted(catalog["options"], key=lambda o: o.get("folder") or ""):
+        if option.get("folder"):
+            yield "\t".join(("called", option["folder"], "", option["name"]))
     folder.update(psp="PSP", nds="NDS", portmaster="Ports", books="READ")
     for part in catalog["offer"]["choices"]:
         if needs := [folder[o] for o in part["covers"] if folder.get(o)]:
