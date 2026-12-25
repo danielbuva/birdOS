@@ -1349,3 +1349,20 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     quick_swap(ng_back, at);
     return at;
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+/* The sky as it is, tonight's moon in the middle of it. */
+static void look_goodbye(void) {
+    ng_x0 = 0, ng_x1 = NG_W, ng_y0 = 0, ng_y1 = NG_H;
+    ng_clear();
+    ng_moon_draw(360, 190, ng_moon, NG_MOON, ng_moon_angle(ng_now()));
+    ng_sparkle(214, 126, ng_large, NG_LARGE, 230U);
+    ng_sparkle(516, 262, ng_mid, NG_MID, 200U);
+    ng_sparkle(488, 104, ng_small, NG_SMALL, 200U);
+    char word[48];
+    ng_centred(&ng_big, 360, 352, ng_case(goodbye_word, word, sizeof(word), 1), NG_IVORY, 256U, 600);
+    ng.shown = 0;
+    ng_present();
+}
+#endif

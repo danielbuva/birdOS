@@ -64,9 +64,12 @@ are those of a real start. Menu 107 (104 to 113) against 92, storage 349 against
 waited 5.4 to 9.0 ms for it: the emulated board has no such device. It is in front now. Without that wait the menu would come at about 99 (E). Two of the five had the
 display's known second try, more than usual.
 
-**Next: one recording start on A.** Two misses in two trials were both functions the emulated board never calls, and more can hide behind them. With `BIRD_LATE_RECORD` every page of
-late code stays closed until its first use, and the log then lists them all with their times. In the emulator, a complete start: 36 uses, none before the menu. Then the rehearsal again,
-with those in front, the late archive's card-cut trial, and a loader file.
+**What A really runs, 2026-12-25 (M, three starts):** built with `BIRD_LATE_RECORD`, every page of late code stays closed until its first use, and the log lists them all with their times.
+236 to 239 uses in an ordinary start, 311 with a game, the same ones every time. **Only six come before 120 ms, when the last block arrives:** the temperature sensor, the
+threaded interrupt of the card's socket and its pin. They and what they call are in front now (12 functions, 1.5 KB). The next three come at 145 ms, all later ones after 210.
+A page tells only its first function, so the rehearsal has to confirm it.
+
+**Next:** the rehearsal again, five against five, then through bird-boot in two halves. Then the late archive's card-cut trial, and a loader file.
 
 ### Against the two-half kernel
 
