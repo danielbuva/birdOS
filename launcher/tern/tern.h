@@ -1441,3 +1441,12 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
     return at;
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    tern_into((u32 *)fb, TW, RG34XX_FB_HEIGHT);
+    (void)tern_text(&tern_big, 360 - tern_width(&tern_big, goodbye_title()) / 2, 300, goodbye_title(), 0xdfe4eeU, 300);
+}
+#endif

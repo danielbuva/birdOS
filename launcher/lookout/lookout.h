@@ -707,7 +707,11 @@ static void lk_captions(int shift) {
 static void lk_heading(void) {
     char title[96], line[64];
     u32 root, level, count = lk_count(), length = 0U;
+#ifdef BIRD_GOODBYE
+    const char *name = LOOK_SAYS("Home");
+#else
     const char *name;
+#endif
     lk_where(&root, &level);
     if (view == VIEW_GAMES && active_system != ports_system(&catalog))
         name = lk_item_title(ITEM_SYSTEM | active_system, title, sizeof(title));
@@ -1042,3 +1046,13 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     quick_swap(lk_back, at);
     return at;
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(lk_back);
+    (void)lk_text(&lk_big, 470, 240, goodbye_title(), 0xf0e4c4U, 256U, 230);
+    goodbye_give(lk_back);
+}
+#endif

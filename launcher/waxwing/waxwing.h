@@ -357,7 +357,11 @@ static void wx_header(const struct wx_pour *p, u32 root, u32 level) {
     u32 count = current_count(), length;
     wx_status();
     if (!level) {
+#ifdef BIRD_GOODBYE
+        (void)ink_text(&ink_big, 22, 30, LOOK_SAYS("Home"), p->wax_top, 200);
+#else
         (void)ink_text(&ink_big, 22, 30, ink_title(menu_node[MENU_NODE_HOME].label, words, sizeof(words)), p->wax_top, 200);
+#endif
         return;
     }
     (void)ink_text(&ink_big, 22, 30, ink_place(root, words, sizeof(words)), p->wax_top, 300);
@@ -522,7 +526,11 @@ static int look_startup(void) {
     wx_field(ball, n);
     wx_paint(wx_back[1]);
     ink_into(wx_back[1], INK_SW, INK_FOOT);
+#ifdef BIRD_GOODBYE
+    (void)ink_text(&ink_big, 22, 30, LOOK_SAYS("Home"), wx_pour_of(MENU_NODE_PLAY)->wax_top, 200);
+#else
     (void)ink_text(&ink_big, 22, 30, ink_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24), wx_pour_of(MENU_NODE_PLAY)->wax_top, 200);
+#endif
     ink_show(wx_back[1], 0, INK_FOOT);
     pending_render_invalid = 0U;
     framebuffer_barrier();
@@ -596,3 +604,11 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     ink_text(&ink_small, x, y, ink_note(v->back, text, sizeof(text)), INK_SOFT, 130);
     return (struct quick_rect){x0 - 3, top - 3, x1 + 3, bottom + 3};
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_foot(INK_FOOT);
+}
+#endif

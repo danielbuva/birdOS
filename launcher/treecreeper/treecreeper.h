@@ -1127,3 +1127,12 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
             tc_leaf_rank[row][col] = leaf[row][col];
     return (struct quick_rect){left * TC_W, top * TC_H, (left + wide) * TC_W, (top + high) * TC_H};
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    (void)tc_text((TC_COLUMNS - (int)string_length(goodbye_word)) / 2, 16, goodbye_word, TC_FG(TC_POT), 30);
+    tc_flush();
+}
+#endif

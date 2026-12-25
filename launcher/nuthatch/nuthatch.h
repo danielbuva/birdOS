@@ -607,3 +607,15 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     ink_text(&ink_small, x, y, ink_note(v->back, text, sizeof(text)), INK_TEXT, 150);
     return (struct quick_rect){x0, top, x1, bottom};
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    ink_into(nh_out[1], INK_SW, INK_FOOT);
+    ink_box(240, 200, 480, 262, 10, INK_PAPER);
+    (void)ink_text(&ink_big, 360 - ink_width(&ink_big, goodbye_title()) / 2, 240, goodbye_title(), INK_TEXT, 640);
+    ink_show(nh_out[1], 0, INK_FOOT);
+    goodbye_foot(INK_FOOT);
+}
+#endif

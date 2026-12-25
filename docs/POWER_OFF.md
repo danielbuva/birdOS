@@ -56,8 +56,8 @@ the refusals and the panel. No unit has run it.
 dani asked for it on 2026-12-24. The picture is a small program of its own: `bird-launcher.c` built with
 `-DBIRD_GOODBYE` ([bird-goodbye.h](../launcher/bird-goodbye.h)) draws one still picture and ends. No start reads it,
 and the early and final launchers are byte for byte what they are without it. The plain one is 15 KB (8 KB packed),
-`build-bird-local-binary.sh --build goodbye`; a look's is `BIRD_GOODBYE_PROGRAM=1 tools/look/build.sh`, 75 to 570 KB
-for the three drawn so far.
+`build-bird-local-binary.sh --build goodbye`; a look's is `BIRD_GOODBYE_PROGRAM=1 tools/look/build.sh`, 75 to 570 KB. A look's picture is what it shows before the buttons work and one word in its own lettering, in the place of any
+name it writes (`LOOK_SAYS`); plumage and, without its art pack, artbook get the plain one, and Phoebe's is not drawn.
 
 For the menu's own Shutdown `request_poweroff` starts the program beside the chosen menu (`goodbye` in a theme's
 folder) or `/flash/bird/bird-goodbye`, leaves the light on and waits for nothing. No file, as in every build so far,

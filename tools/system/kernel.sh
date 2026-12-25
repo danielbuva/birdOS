@@ -164,6 +164,10 @@ recipe_patch "$recipe/exfat-rename.patch" -p1 --fuzz=0
 recipe_patch "$recipe/exfat-replace.patch" -p1 --fuzz=0
 # One while a new file was synced could leave it on blocks that the next file gets too.
 recipe_patch "$recipe/exfat-new-file.patch" -p1 --fuzz=0
+# One after a file was deleted could bring its name back on such blocks. Off until A has
+# timed it against a kernel without (docs/HANDHELD_CHECKS.md, P4b).
+deleted_names=0
+[ "$deleted_names" = 0 ] || recipe_patch "$recipe/exfat-deleted-name.patch" -p1 --fuzz=0
 # Looking at a folder on the data partition reads 4 KB first, not 128 (docs/SD_CARD.md#folders-on-the-data-partition).
 # On for the build after 20, with the next two: from memory on A applications were ready at
 # 300 ms instead of 380 (medians of 8), the menu as before.
@@ -554,7 +558,8 @@ order=$("${CROSS_COMPILE}objdump" --disassemble=sun50i_h616_ccu_probe vmlinux |
 test "$order" = 'pll mux pll mux' || { echo "check H616 notifier order ($order)" >&2; exit 1; }
 cp arch/arm64/boot/Image System.map Module.symvers "$out/"
 if [ "$only_a53" = 1 ]; then
-    for file in vmlinux $(find . -name '*.ko'); do
+    # Poly1305 for WireGuard has one pair written by hand. It does nothing on this processor.
+    for file in vmlinux $(find . -name '*.ko' ! -name libpoly1305.ko); do
         signed=$("${CROSS_COMPILE}objdump" -d "$file" | grep -cE '\b(paciasp|autiasp)\b' || true)
         test "$signed" = 0 || { echo "$file still signs return addresses" >&2; exit 1; }
     done

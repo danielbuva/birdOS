@@ -762,3 +762,14 @@ static int look_panel_glyph(int small, u8 c, struct quick_glyph *g) {
                               of->top - wx_cap[size] / 2, of->advance};
     return 1;
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    wx_op_count = 0U;
+    wx_box(0, 0, WX_W, WX_H, 0, WX_PAPER);
+    wx_middle(WX_L, 0, 210, WX_W, goodbye_word, WX_INK, WX_PAPER);
+    wx_flush();
+}
+#endif

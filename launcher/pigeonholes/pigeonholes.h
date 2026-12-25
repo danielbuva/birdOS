@@ -1232,3 +1232,13 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     quick_swap(pg_back, at);
     return at;
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(pg_back);
+    pg_middle(&pg_big, 360, 210, goodbye_title(), PG_INK, 600);
+    goodbye_give(pg_back);
+}
+#endif
