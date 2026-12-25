@@ -298,7 +298,7 @@ python3 bird-bench.py boot|mem|report   # boot and memory measurements
 
 `bird-usb.sh` offers `ssh`, `snapshot`, `logs` and `card`. Never let macOS
 write BIRD: its FAT driver corrupts 8.3 short names. The release page and
-configurator live in `site/` and `configurator/`.
+configurator live in `site/` and `configurator/`. `python3 -B site/publish.py OUT` writes the site as it goes online.
 
 ## Deployment boundaries
 
