@@ -12,9 +12,12 @@
 #
 # Both start the game from power-on with no buttons, run FRAMES frames
 # uncounted and then count FRAMES, drawing every frame. Compare DSperate's
-# "frame ms" mean with DraStic's "Full run time" less its "Screen Update", at
-# hires_3d=0: DSperate draws 3D at the DS's own size, and hires_3d=1, the
-# shipped setting, is DraStic at four times the pixels. "work ms" adds scaling
+# "frame ms" mean with DraStic's "Full run time", at hires_3d=0: DSperate draws
+# 3D at the DS's own size, and hires_3d=1, the shipped setting, is DraStic at
+# four times the pixels. DraStic's time holds a copy to the made-up screen,
+# about 0.65 ms in Mario Kart. Its "Screen Update" is NOT that copy: DraStic
+# runs seven phases of FRAMES frames on end, each with a part switched off, and
+# the differences it prints compare different stretches of the game. "work ms" adds scaling
 # to a made-up screen. The start-up of the two differs by some frames.
 #
 # The units' SDL has no screenless driver. A libSDL2-2.0.so.0 beside this

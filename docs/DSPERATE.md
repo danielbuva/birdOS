@@ -133,7 +133,7 @@ guess is 2%), and our own shorter video output. We would not promise 60 without 
 
 ## Matching DraStic
 
-At equal settings on B, DSperate needs [about 1.9 times DraStic's time](#second-numbers-on-b)
+At equal settings on B, DSperate needs [about 2.1 times DraStic's time as downloaded, and 1.4 to 1.6 times with our patches](#second-numbers-on-b)
 a frame in Mario Kart DS from power-on. Upstream's commits give 10.0 ms median for
 that game's attract mode on an RG35XX SP, and 15.6 ms for Guitar Hero: On Tour,
 which leaves little of the 16.7. Where a heavy game's time goes on the A53 is not
@@ -173,6 +173,8 @@ have them, applied in this order.
 | [panel-pace](../tools/dsperate/panel-pace.patch) | When a picture is flipped and the next one started (`display_drm.*`, `main.cpp`), with `emu.pacing = panel`: [bird-pace.h](../tools/system/bird-pace.h) from our RetroArch | On a panel made of a thread (its `panel_pace_test.cpp`): no picture lost, none late |
 | [line-layers](../tools/dsperate/line-layers.patch) | One pass over the line for each 2D layer becomes one pass for all (`engine2d.cpp`, kernels), with the colour tables read four dots abreast and two lists asked for before they are needed. Also: memory for translated code is fetched a step ahead by a helper (`runtime.cpp`), and the console's square root uses the processor's | 600 random stacks of up to 8 layers with windows, 1.8 million roots, against the old ways |
 | [frame-end](../tools/dsperate/frame-end.patch) | Nothing at first: `emu.frame_end = auto` goes back to upstream's end of a picture while a game needs every millisecond | Made-up runs of slow and fast pictures, and the real program held up on purpose |
+| [crossed-edges](../tools/dsperate/crossed-edges.patch), by the optimizer thread | A fault of upstream's own (`render3d.cpp`): with edge marking on, a thread that draws two bins in a row walked the lines they share twice, and a crossed or concave polygon could go on from the wrong corner. A picture in a few hundred of our random scenes, differing from run to run. Brings `render3d_scenes`, random 3D scenes with one checksum a picture | 960 pictures the same in one piece, in eight bins by one drawer and in eight by fresh ones. Before, at least 5 differed |
+| [spans](../tools/dsperate/spans.patch), by the optimizer thread | The inner loops of 3D drawing (`render3d.cpp`, `kernels_neon.cpp`): perspective, depth test and attributes eight dots at a time, a short way for eight opaque dots, texels asked for ahead, and the lines beside a bin drawn only when edge marking needs them | The same 960 pictures, 575 million perspective factors against exact division; five planted faults were caught. Not timed on B yet |
 
 Measured on B (2026-12-25, 1416 MHz, pictures 1,800 to 3,600 from power-on, no screen,
 threads on fixed cores, mean time a picture; every picture and the sound were
@@ -548,21 +550,32 @@ shut down cleanly, so the cable most likely came loose.
 
 ### Second numbers on B
 
-2026-12-25, with the [kit](../tools/dsperate/ds-bench.sh): Mario Kart DS from
-power-on, frames 1800 to 3600, 1416 MHz, mean ms a frame without the screen
-update, three starts each (two for the last row so far).
+2026-12-25, Mario Kart DS from power-on with no buttons, 1416 MHz, no screen, mean ms
+a frame.
 
-| Emulator | ms a frame |
-| --- | --- |
-| DraStic, 3D at the DS's size | 4.96, 4.96, 4.93 |
-| DraStic, 3D at four times the pixels | 7.15, 7.12 |
-| DSperate generic | 9.89, 9.38, 8.86 |
-| DSperate a53 | 10.18, 9.65, 12.53 |
-| DSperate a53-noprofile | 8.97, 9.36, 10.16 |
+| Emulator | Frames 1,800 to 3,600 | Frames 0 to 3,600 |
+| --- | --- | --- |
+| DraStic, 3D at the DS's size, with its copy to the made-up screen | 5.75 | |
+| DraStic, the same without that copy | about 5.1 | 4.76 |
+| DSperate as downloaded | 12.1 | |
+| DSperate, upstream's code, threads placed | 10.32 | 9.22 |
+| DSperate with [our patches](#our-speed-patches) up to polygon-lines | 8.01 | |
 
-At equal 3D size DSperate takes about 1.9 times as long as DraStic. The
-Cortex-A53 build is no faster than the generic one. DSperate varies by up to
-30% between identical starts, DraStic within 1%; the cause is not known.
+In processor work over all cores, DraStic needs 15.3 million cycles a frame in the
+later stretch, upstream's DSperate 37.8 million.
+
+**Correction.** Until 2026-12-25 this page gave DraStic 4.95 ms for frames 1,800 to
+3,600. That number was real but belonged to other frames. `--benchmark N` does not
+run N frames: it runs seven phases of N frames on end, each with something else switched
+off (warm-up, complete, no 2D, no 3D, no geometry, no screen update, no sound), and
+"complete less screen update" subtracts one stretch of the game from another. To time
+frames N to 2N take the "complete" phase alone; its copy to the screen, about 0.65 ms,
+is in it. Frames 1,800 to 3,600 come out the same as the difference of two warm-ups
+(10,328 ms) and as the complete phase (10,345 ms).
+
+DSperate varies by up to 30% between identical starts of the SDL program (13.1, 8.9,
+9.7 and 9.4 ms), DraStic within 1%. The cause is not known. The Cortex-A53 build is
+no faster than the generic one.
 
 Reject it if it loses frames where DraStic with frame skip off does not, if
 press to picture is longer, or if any save differs.
