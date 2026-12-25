@@ -1347,3 +1347,45 @@ static void look_service(void) {
         seen = local;
     }
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void am_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        am_fill(x0 + in, y, x1 - x0 - 2 * in, 1, tone, 256U);
+    }
+}
+
+/* Their theme's black and amber: a band for the title and a bar on the chosen line. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 0;
+    am_top = 0, am_bottom = AH;
+    am_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, AM_AMBER);
+    am_slab(x0, top, x1, bottom, r, AM_DARK);
+    am_fill(x0 + 16, top + 54, x1 - x0 - 32, 2, AM_AMBER, 256U);
+    (void)(am_fitted(&am_head_face, x0 + 26, (top + 30) - AM_HEAD_LINE / 2, v->title, AM_AMBER, 220, 0), (x0 + 26) + am_width(&am_head_face, v->title));
+    if (v->battery[0])
+        (void)(am_fitted(&am_list_face, x1 - 26 - am_width(&am_list_face, v->battery), (top + 30) - AM_LIST_LINE / 2, v->battery, AM_FAINT, 90, 0), (x1 - 26 - am_width(&am_list_face, v->battery)) + am_width(&am_list_face, v->battery));
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? AM_DARK : AM_TEXT;
+        if (lit) am_fill(x0 + 18, mid - 21, x1 - x0 - 36, 42, AM_AMBER, 256U);
+        if (row == v->light) {
+            (void)(am_fitted(&am_list_face, end - 10, (mid) - AM_LIST_LINE / 2, ">", tone, 20, 0), (end - 10) + am_width(&am_list_face, ">")), end -= 22;
+            end -= am_width(&am_list_face, v->value);
+            (void)(am_fitted(&am_list_face, end, (mid) - AM_LIST_LINE / 2, v->value, tone, 90, 0), (end) + am_width(&am_list_face, v->value));
+            (void)(am_fitted(&am_list_face, end - 20, (mid) - AM_LIST_LINE / 2, "<", tone, 20, 0), (end - 20) + am_width(&am_list_face, "<")), end -= 34;
+        }
+        (void)(am_fitted(&am_list_face, x0 + 44, (mid) - AM_LIST_LINE / 2, v->label[row], tone, end - x0 - 44, 0), (x0 + 44) + am_width(&am_list_face, v->label[row]));
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = (am_fitted(&am_list_face, x, (y) - AM_LIST_LINE / 2, "A ", AM_AMBER, 40, 0), (x) + am_width(&am_list_face, "A ")) + 8;
+    x = (am_fitted(&am_list_face, x, (y) - AM_LIST_LINE / 2, v->open, AM_FAINT, 130, 0), (x) + am_width(&am_list_face, v->open)) + 24;
+    x = (am_fitted(&am_list_face, x, (y) - AM_LIST_LINE / 2, "B ", AM_AMBER, 40, 0), (x) + am_width(&am_list_face, "B ")) + 8;
+    (void)(am_fitted(&am_list_face, x, (y) - AM_LIST_LINE / 2, v->back, AM_FAINT, 130, 0), (x) + am_width(&am_list_face, v->back));
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    quick_swap(am_back, at);
+    return at;
+}
