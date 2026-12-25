@@ -84,14 +84,17 @@ static void ln_fill(int x, int y, int w, int h, u32 tone, u32 share) {
 }
 
 /* The paper's tooth: lighter or darker by the grain at this place. */
-static inline u32 ln_toothed(u32 tone, int x, int y, int strength) {
-    int lift = ((int)ln_grain[(y & 127) * 128 + (x & 127)] - 128) * strength / 16;
+static inline u32 ln_lift(u32 tone, int lift) {
     int r = (int)(tone >> 16 & 255U) + lift, g = (int)(tone >> 8 & 255U) + lift;
     int b = (int)(tone & 255U) + lift;
     r = r < 0 ? 0 : r > 255 ? 255 : r;
     g = g < 0 ? 0 : g > 255 ? 255 : g;
     b = b < 0 ? 0 : b > 255 ? 255 : b;
     return (u32)r << 16 | (u32)g << 8 | (u32)b;
+}
+static inline u32 ln_toothed(u32 tone, int x, int y, int strength) {
+    int lift = ((int)ln_grain[(y & 127) * 128 + (x & 127)] - 128) * strength / 16;
+    return ln_lift(tone, lift);
 }
 
 /* A strip of tape or a scrap of paper with torn ends. */
@@ -148,28 +151,38 @@ static void ln_picture(const struct ln_picture *p, int x, int y, int mirrored) {
 static void ln_make_blank(u32 root) {
     const struct ln_root *r = &ln_roots[root];
     const u8 *wash = root & 1U ? ln_wash1 : ln_wash0;
+    /* The 128-period grain has only 256 values. Work out the unwashed
+     * paper and signed tooth once, and the wash colours before applying it. */
+    u32 paper[256], washed[256], binding[14];
+    signed char lift[256];
+    for (int i = 0; i < 256; i++) {
+        lift[i] = (signed char)((i - 128) * 9 / 16);
+        paper[i] = ln_lift(LN_PAPER, lift[i]);
+        washed[i] = ln_mix(LN_PAPER, r->wash, (u32)i * 190U >> 8);
+    }
+    for (int i = 0; i < 14; i++)
+        binding[i] = ln_mix(LN_PAPER, 0x6a5848U, (u32)(14 - i) * 7U);
     for (int y = 0; y < LH; y++) {
-        for (int x = 0; x < LW; x++) {
-            u32 tone = LN_PAPER;
-            /* The wash, twice its stored size, its corner at 360, 12. */
-            int wx = x - 360, wy = y - 12;
-            if (wx >= 0 && wy >= 0) {
-                int sx = wx >> 1, sy = wy >> 1;
+        u32 *out = ln_blank + y * LW;
+        const u8 *grain = ln_grain + (y & 127) * 128;
+        for (int x = 0; x < LN_PAGE_X; x++) {
+            u32 weave = (u32)(((x ^ (y * 3)) & 3) * 9 + ((y & 3) == 0 ? 14 : 0));
+            u32 tone = ln_mix(0x9a8a72U, 0x4a3c2eU, weave + (x > LN_PAGE_X - 4 ? 60U : 0U));
+            out[x] = ln_toothed(tone, x, y, 20);
+        }
+        for (int x = LN_PAGE_X; x < LN_PAGE_X + 14; x++)
+            out[x] = ln_lift(binding[x - LN_PAGE_X], lift[grain[x & 127]]);
+        for (int x = LN_PAGE_X + 14; x < (y < 12 ? LW : 360); x++)
+            out[x] = paper[grain[x & 127]];
+        if (y >= 12) {
+            const u8 *row = wash + ((y - 12) >> 1) * 180;
+            for (int x = 360; x < LW; x += 2) {
+                int sx = (x - 360) >> 1;
                 if (root & 2U) sx = 179 - sx;
-                if (sx >= 0 && sx < 180 && sy < 240) {
-                    u32 d = wash[sy * 180 + sx];
-                    tone = ln_mix(tone, r->wash, d * 190U >> 8);
-                }
+                u32 tone = washed[row[sx]];
+                out[x] = ln_lift(tone, lift[grain[x & 127]]);
+                out[x + 1] = ln_lift(tone, lift[grain[(x + 1) & 127]]);
             }
-            if (x < LN_PAGE_X + 14 && x >= LN_PAGE_X) /* the page dips into the binding */
-                tone = ln_mix(tone, 0x6a5848U, (u32)(LN_PAGE_X + 14 - x) * 7U);
-            tone = ln_toothed(tone, x, y, x < LN_PAGE_X ? 0 : 9);
-            if (x < LN_PAGE_X) { /* linen */
-                u32 weave = (u32)(((x ^ (y * 3)) & 3) * 9 + ((y & 3) == 0 ? 14 : 0));
-                tone = ln_mix(0x9a8a72U, 0x4a3c2eU, weave + (x > LN_PAGE_X - 4 ? 60U : 0U));
-                tone = ln_toothed(tone, x, y, 20);
-            }
-            ln_blank[y * LW + x] = tone;
         }
     }
     /* The stitches. */
