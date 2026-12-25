@@ -19,6 +19,10 @@ assert '"$recipe/bird-input.h"' in apps
 assert {l for l in patch.splitlines() if l.startswith("+++ ")} == {
     "+++ b/input/input_driver.c", "+++ b/input/input_driver.h",
     "+++ b/input/drivers/udev_input.c", "+++ b/input/drivers_joypad/udev_joypad.c"}
+# Commands are read before the early return for a held hotkey button, and only there.
+poll = patch[patch.index("+   /* birdOS: before the return below"):]
+assert poll.index("+         input_st->command[i]->poll(") < poll.index("    if (input_st->flags & INP_FLAG_BLOCK_LIBRETRO_INPUT)")
+assert patch.count("+         input_st->command[i]->poll(") == patch.count("-         input_st->command[i]->poll(") == 1
 added = [l[1:] for l in patch.splitlines() if l.startswith("+") and not l.startswith("+++")]
 start = added.index("static bool bird_hotkeys_idle(const input_driver_state_t *input_st, bool is_menu,")
 idle = "\n".join(added[start:start + added[start:].index("}") + 1]) + "\n"

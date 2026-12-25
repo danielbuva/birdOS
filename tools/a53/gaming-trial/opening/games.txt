@@ -10,3 +10,5 @@ fit mgba GBA/VRally3.gba
 fit nestopia FC/Recca.nes
 fit genesis_plus_gx MD/BatmanRobin.md
 fit gearsystem GG/GunstarHeroes.gg
+# b48's packed game: a zip of at most 32 MB.
+pack fbneo CPS1/ARCADE-SMALL.zip

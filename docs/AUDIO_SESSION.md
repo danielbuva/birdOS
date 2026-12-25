@@ -227,7 +227,9 @@ with only this change, the panel's buffer read at every refresh ([game-start.c](
 
 RetroArch opens its sound before the game's first frame, so the picture can't come before it. By round the picture is 0.043 s sooner, not the 0.1 s that were asked for.
 What it did 0.27 s sooner took longer: it then reads its files while the start reads others. An earlier run of 16 starts gave the same for the sound (0.036 s).
-Stopping `bird-readahead` changes nothing either: RetroArch then waits more often for the card itself. No game failed, nobody listened.
+Stopping `bird-readahead` changes nothing either: RetroArch then waits more often for the card itself. No game failed, nobody listened. RetroArch and `bird-scope` lay on the
+data partition as plain copies in all three, which costs about 0.17 s: with the installed programs the first picture comes at 1.774 s. The rows compare with each other, not with an
+installed start.
 
 PSP, DS, ports, films and books wait as before.
 [test-sound-late.py](../kernel/rocknix/tests/test-sound-late.py) runs the owner's side against a stand-in for PID 1.

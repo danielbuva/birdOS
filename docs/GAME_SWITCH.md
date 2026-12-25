@@ -2,9 +2,9 @@
 
 Hold **Menu** and tap **Select**: the name of the game played before this one appears. Tap
 again for the one before that. Let go of Menu and it starts, without the menu in between. A
-quick tap and release goes back to the previous game. **B** or **Start** leaves
+quick tap and release goes back to the previous game. **B** leaves
 everything as it is, and so does stopping on the game that is running, the last stop of a
-round, or waiting ten seconds.
+round, or waiting ten seconds. So does Start, but Menu + Start is also RetroArch's own way out and asks to be pressed again.
 
 **Off.** It works only while `/run/bird/game-switch` exists, so until the next start, and until
 [C has tried it](#on-c). Host-tested and tried in an ARM guest on 2026-12-24, in no build
@@ -80,14 +80,23 @@ No RetroArch, graphics chip or real menu ran in the guest, and it says nothing a
 
 ## On C
 
+**Tried on 2026-12-25 with build 20** and three small test games that count what they save (GB, SNES, GBA): GS1 for five rounds, GS2 and GS6.
+From letting go of Menu to the next game's first picture 91 to 144 ms, against about 190 ms plus one's own presses by way of the menu. Every count was
+right, every way to stay stayed, and recovery, leaving and brightness work as before.
+
+**One fault: in RetroArch the name comes only when Menu is let go, too late to choose by.** RetroArch read no command at all
+while its hotkey button is held, so the brightness line and [zoom](ZOOM.md) waited too. Repaired on `main` after 21 (`bird-input.patch`):
+`check-input.py --commands` asks both builds something during the same random presses. Before, an answer took up to 1,093 frames, now
+always one, and the game and the hotkeys read the same in all 68 runs (host). Owed: the name seen on C with a build that has it.
+
 `touch /run/bird/game-switch` after each start. Leave `quick-close` off.
 
 1. **GS1** GB to SNES, back, and on, ten times. Each goes on where it was left. Note from the end of the first to `provider` of the second in
    the content log, and by film from letting go of Menu to the second game's first picture. Compare with Select+Start, Up and A.
-2. **GS2** Taps: one, two, a whole round, B, Start, and a quick tap with nothing read. The name is legible in RetroArch and in a PSP game, and stays long enough.
+2. **GS2** (all but the name passed) Taps: one, two, a whole round, B, Start, and a quick tap with nothing read. The name is legible in RetroArch and in a PSP game, and stays long enough.
 3. **GS3** DS or PSP to a RetroArch game, then out: the menu's picture is whole. The other way round too.
 4. **GS4** Dreamcast or N64 to another heavy game: the first one's save is compressed meanwhile, for up to 4 s. No sound breaks in the second that a start from the menu doesn't have.
 5. **GS5** A port to a game and back.
-6. **GS6** Menu+Select+Start still recovers, Select+Start still leaves, Menu+volume still dims. B held in play and then the chord: it still opens.
+6. **GS6** (passed) Menu+Select+Start still recovers, Select+Start still leaves, Menu+volume still dims. B held in play and then the chord: it still opens.
 7. **GS7** Choose Shutdown over SSH during a switch: it goes off, and both games go on where they were.
 8. **GS8** Decide with dani whether the taps and the wording are right. Then remove the file check, so it is on for everyone.
