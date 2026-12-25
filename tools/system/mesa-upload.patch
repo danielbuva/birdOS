@@ -9,7 +9,8 @@ as 16 in a row, and the order of pixels in a 16x16 tile leaves few in a row.
 
 panfrost_texture_subdata tiles the pixels from where the program has them. Whole
 tiles of 8, 16 and 32 bits a pixel are stored in the order they lie in memory,
-four rows of the picture at a time with NEON. Edges, other sizes, reading back,
+four rows of the picture at a time with NEON. For a wide picture the rows are
+fetched ahead: from RAM they were the slowest part. Edges, other sizes, reading back,
 AFBC and linear pictures, multisampling and depth stay as they were.
 
 Mesa's own main branch (December 2026) does neither yet.
@@ -103,7 +104,7 @@ License: MIT, as the driver.
  #include "util/bitscan.h"
  #include "util/macros.h"
  
-@@ -199,6 +202,134 @@ TILED_ACCESS_TYPE(uint32_t, 2);
+@@ -199,6 +202,145 @@ TILED_ACCESS_TYPE(uint32_t, 2);
  TILED_ACCESS_TYPE(uint64_t, 3);
  TILED_ACCESS_TYPE(pan_uint128_t, 4);
  
@@ -201,6 +202,10 @@ License: MIT, as the driver.
 +   static const uint8_t order[4][4] = {
 +      {0, 1, 4, 5}, {3, 2, 7, 6}, {12, 13, 8, 9}, {15, 14, 11, 10}};
 +
++   /* A wide picture comes from RAM. The rows lie too far apart for the
++    * processor to see all four coming, so ask for them four lines ahead. */
++   const bool ahead = w * bytes >= 1024;
++
 +   dst += (size_t)(y / TILE_HEIGHT) * dst_stride + x * TILE_HEIGHT * bytes;
 +
 +   for (unsigned i = 0; i < h; i += 4, src += (size_t)src_stride * 4) {
@@ -214,6 +219,13 @@ License: MIT, as the driver.
 +         place[j] = order[(i / 4) & 3][j] * 16 * bytes;
 +
 +      while (r0 < end) {
++         if (ahead) {
++            __builtin_prefetch(r0 + 256);
++            __builtin_prefetch(r1 + 256);
++            __builtin_prefetch(r2 + 256);
++            __builtin_prefetch(r3 + 256);
++         }
++
 +         if (bytes == 4) {
 +            panfrost_store_4x4_32(tile + place[0], r0, r1, r2, r3);
 +            panfrost_store_4x4_32(tile + place[1], r0 + 16, r1 + 16, r2 + 16, r3 + 16);
@@ -238,7 +250,7 @@ License: MIT, as the driver.
  #define TILED_UNALIGNED_TYPE(pixel_t, is_store, tile_shift)                    \
     {                                                                           \
        const unsigned mask = (1 << tile_shift) - 1;                             \
-@@ -364,6 +495,21 @@ panfrost_access_tiled_image(void *dst, void *src, unsigned x, unsigned y,
+@@ -364,6 +506,21 @@ panfrost_access_tiled_image(void *dst, void *src, unsigned x, unsigned y,
        w -= dist;
     }
  

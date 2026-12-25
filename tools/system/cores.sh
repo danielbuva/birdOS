@@ -14,7 +14,8 @@ cores_with_discs="beetle_pce_fast flycast2021 genesis_plus_gx neocd pcsx_rearmed
 # nuubOS's three patches for the Saturn and our own for its waiting loops
 # (docs/GAMING_STACK.md, "Saturn games at speed").
 saturn_nuub=0
-# With saturn_nuub: our own SH-2 translator (bird_sh2.h). Off until B has timed it.
+# With saturn_nuub: our own SH-2 translator (bird_sh2.h). Measured on B: the game's thread
+# needs 15 to 19% less. Off until docs/GAMING_STACK.md, "Before the Saturn changes go on", has passed.
 saturn_sh2=0
 # Tiles and sprites of the Saturn read eight or sixteen pixels at a time. Off until B has timed it.
 saturn_draw=0
