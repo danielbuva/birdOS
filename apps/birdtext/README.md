@@ -26,7 +26,7 @@ search, "Add to", a game's emulator and power, pictures and languages with accen
 
 A new page is written row by row, 8 ms a row, so a whole page takes 0.2 s. Anything that changes on the page while
 it writes, a press above all, shows the whole page at once, so no press waits for it. The first picture of a start
-is always written at once. To compare on a handheld (dani, 2026-12-24: build both, decide afterwards):
+is always written at once. To compare on a handheld (2026-12-24: build both, decide afterwards):
 
 | Build | Pages write in |
 | --- | --- |

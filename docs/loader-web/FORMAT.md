@@ -65,7 +65,7 @@ A count is never elapsed time.
 
 Recorded means observed under this script. Static means decoded from the
 linked image. Inferred means an interpretation such as a later consumer
-from the [handoff contract](../FIRST_STAGE_RESULTS.md#six-stage-marks).
+from the handoff contract.
 A branch condition can be a local instruction guard, insufficient to
 prove feasibility. A linked function pointer is a conservative possible
 entry, never proof of an indirect call. Unknown targets stay unknown.
@@ -90,7 +90,7 @@ cards, recovery, faults and electrical behavior are outside this trace. See [RAM
 for a different image moving most card data through the CPU. Here the
 controller moves 432,640 bytes and the CPU reads 512 words of firmware
 through the queue. This changes the dominant branch. The exact earlier
-trace is unavailable. The [post-RAM reader](../FIRST_STAGE_RESULTS.md#evidence) reproduces
+trace is unavailable. The post-RAM reader reproduces
 84,663 visits on both packages. Each summary accounts for 2,251 more
 after the board return due to different timer hooks. Through that return,
 [3b970cbb](3b970cbb/SUMMARY.md) takes 23,931 visits and [0a16e23f](0a16e23f/SUMMARY.md)

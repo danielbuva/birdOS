@@ -3,11 +3,11 @@
 State: **Wi-Fi in the menu is installed since build 12, but builds 12 and 13 answer
 "No networks found" to the first scan.** The script read the list before the scan had ended.
 They also refused correct passwords. Both are fixed in source, not installed yet.
-With the fixed script on C from RAM (2026-12-23), dani joined a WPA2 network
+With the fixed script on C from RAM (2026-12-23), the owner joined a WPA2 network
 at the first try in 6 s. Afterwards `bird-network.sh start`, as PortMaster runs
 it, connected with the saved network by itself in 5.0 s, with an address, name
 lookup and HTTPS working (n=1 each). With the growing list and the new join steps, also from RAM
-on C, dani joined at the first try in 7 s (n=1). A real join picked within
+on C, the owner joined at the first try in 7 s (n=1). A real join picked within
 the first 2 s is not confirmed yet. Until the installed build passes the same
 Wi-Fi stays in the configurator's `hidden` list
 ([what it needs](CHOICES.md#before-an-option-appears-on-the-page)) and
@@ -125,7 +125,7 @@ with our transform, `non-removable`, `mmc-pwrseq-simple`, the slot empty at
 start): the card put in later stayed unseen until `bird-network.sh chip`, then
 appeared as `mmc2` again, and a second call did nothing. QEMU has no SDIO card,
 so an SD card stood in for the radio. The host test covers the script. Owed on
-a handheld: [B41](HANDHELD_CHECKS.md#3-on-b-speed-and-power).
+a handheld: B41.
 
 ## Against the priorities
 
@@ -148,7 +148,7 @@ a handheld: [B41](HANDHELD_CHECKS.md#3-on-b-speed-and-power).
   It costs delay. nuubOS measured 65 to 95 ms of ping with it and 3.7 ms without
   on the same radio, so streaming and netplay should switch it off while they run.
   Its driver patch `0108` also wakes the radio for small transfers, which it saw
-  crawl at 6 KB/s. Not tried here ([row 4](UPSTREAM_FIXES.md#take-next-in-this-order), [B29](HANDHELD_CHECKS.md#3-on-b-speed-and-power)).
+  crawl at 6 KB/s. Not tried here ([row 4](UPSTREAM_FIXES.md#take-next-in-this-order), B29).
 - **Storage.** 16,752 bytes in `bird-input-tester` and about 14 KB of shell.
   A build with `-DBIRD_NO_WIFI` is byte for byte the input tester without
   this work (checked by `test-wifi-screen-c.sh`).

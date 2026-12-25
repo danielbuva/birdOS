@@ -2,7 +2,7 @@
 
 **Manage > Players** (menu action 27, `/usr/bin/bird-players`). Everyone has their own saves and
 lists. A **guest** is for lending the handheld: a friend can play anything but ports, and none of
-your saves can change. dani asked for it on 2026-12-24.
+your saves can change. The owner asked for it on 2026-12-24.
 
 State, 2026-12-24: host-tested, with real mounts in a small root of its own. In no build, on no
 unit ([what a unit must check](#on-a-handheld)).

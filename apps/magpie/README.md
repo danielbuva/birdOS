@@ -53,7 +53,7 @@ A press is answered at once: the new place or row is lit in the same frame, with
 flies for a quarter of a second between places and hops between rows. At rest nothing wakes. A dimmed screen and the
 screensaver stop it.
 
-Three things to compare on a handheld (dani, 2026-12-24: build both, decide afterwards):
+Three things to compare on a handheld (2026-12-24: build both, decide afterwards):
 
 | Build | The magpie |
 | --- | --- |

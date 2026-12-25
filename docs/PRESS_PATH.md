@@ -65,7 +65,7 @@ on a unit.
 - **Nothing left to win:** the button driver, the event queue and RetroArch's own work (0.1 ms a picture).
 - **Drawing just ahead of the screen** is the only idea that beats 2: by 0.9 to 3.5 ms with a flip and 2.3 to 4.7
   with a copy, on five cores in our own player (model, [the study](AHEAD_OF_LIGHT.md), 2026-12-25). Its lab ran on a
-  computer and a kit for a unit is ready. dani parked building it.
+  computer and a kit for a unit is ready. The owner parked building it.
 
 What others do: [GNOME's window system](https://gitlab.gnome.org/GNOME/mutter/-/merge_requests/1441) adds a third
 image only while the last picture was late, which gave the idea for 1. No code was taken. RetroArch has a fixed
@@ -97,7 +97,7 @@ every moment.
 | 6 | Takes 2 to 4 again with the changes that passed | The same |
 | 7 | Takes 2 to 5 with PaperPlane on a card of its own, same games and places | The same |
 
-Send the original files. [film.py](CFW_BENCHMARK.md#reading-a-film) reads them: `click` for the press, `change` on
+Send the original files. film.py reads them: `click` for the press, `change` on
 a patch in the middle of the screen for the picture. A frame is 4.2 ms, and 20 uneven presses bring the median to about 1 to 2.
 The click is heard a little after the contact closes, the same in every take, so differences are
 exact and totals up to a few ms short. The game's sound is read from the sound track with

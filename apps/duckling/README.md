@@ -79,7 +79,7 @@ Computer figures. No time has been measured on a handheld.
 | At rest | No wake-ups (emulated handheld) |
 | Unlocked | The plain menu's own drawing and buttons |
 
-**Animation from the start, or only once applications are ready** (`-DLOOK_ANIMATE_AFTER_APPS`, dani's question): the
+**Animation from the start, or only once applications are ready** (`-DLOOK_ANIMATE_AFTER_APPS`, the owner's question): the
 difference is only between the menu and applications ready, where the second jumps to the next friend without the slide
 and hop. Its program is 288 bytes larger. Which starts sooner needs the handheld.
 

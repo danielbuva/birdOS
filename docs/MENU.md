@@ -4,8 +4,8 @@ One tree of rows for every frontend: [launcher/menu.tsv](../launcher/menu.tsv). 
 which rows exist, what they are called, where they are and what A does. How they look and
 how a person moves between them stays each frontend's own.
 
-State: in the source, host-tested, on no unit. dani set the nine roots and the trails on
-2026-12-23. Checks: [M1](HANDHELD_CHECKS.md#3-on-b-speed-and-power).
+State: in the source, host-tested, on no unit. The owner set the nine roots and the trails on
+2026-12-23. Checks: M1.
 
 ## Home
 
@@ -15,7 +15,7 @@ State: in the source, host-tested, on no unit. dani set the nine roots and the t
 | **Recent** | **Manage** | **Quit** |
 
 Our menu lists them from top to bottom in that order, on one screen. Create and Tools are
-there only once they hold an app the person added (dani, 2026-12-24), so a new card shows
+there only once they hold an app the person added (2026-12-24), so a new card shows
 seven rows and these two come in between Watch and Recent.
 
 - **Nothing opens an empty page.** A page or list without rows is not shown. Create and Tools
@@ -59,7 +59,7 @@ without its page. The menu parses nothing at run time.
 
 ## Rows of installed apps
 
-State: in build 17 (on A), host-tested, not yet run there. The store's own row stays `later` until dani opens it.
+State: in build 17 (on A), host-tested, not yet run there. The store's own row stays `later` until the owner opens it.
 
 The rows come from `Bird/apps/installed.tsv`, so an app needs no rebuild and no action number.
 `launcher/menu.tsv` stays the only place for fixed rows. A `later` row such as `tools.clock`
@@ -83,8 +83,8 @@ stays there as a plan; the app that fills it brings the real row.
 
 ## The quick panel
 
-Host-tested and drawn on a computer, on no unit ([M10](HANDHELD_CHECKS.md)). **Menu** opens a small box over the
-screen; Menu or B closes it (dani, 2026-12-24). Code: `launcher/bird-quick.h`. It looks like the
+Host-tested and drawn on a computer, on no unit (M10). **Menu** opens a small box over the
+screen; Menu or B closes it (2026-12-24). Code: `launcher/bird-quick.h`. It looks like the
 [menu in a game](GAME_MENU.md), so the button means one thing everywhere.
 
 | Row | A does |
@@ -116,7 +116,7 @@ screen; Menu or B closes it (dani, 2026-12-24). Code: `launcher/bird-quick.h`. I
 
 ## Search
 
-Host-tested, on no unit ([M8](HANDHELD_CHECKS.md)). **Menu > Search**, in the [quick panel](#the-quick-panel), finds games by name. The Play page does not show it. The screen holds what was typed, four results and a keyboard of letters and
+Host-tested, on no unit (M8). **Menu > Search**, in the [quick panel](#the-quick-panel), finds games by name. The Play page does not show it. The screen holds what was typed, four results and a keyboard of letters and
 digits, so the list changes with every letter. Code: `launcher/bird-search.h`.
 
 - **Matching:** every word typed must be somewhere in the name. Signs are left out, so PACMAN finds PAC-MAN. Names that begin with the first
@@ -130,7 +130,7 @@ digits, so the list changes with every letter. Code: `launcher/bird-search.h`.
 
 ## Emulator and power
 
-Host-tested, on no unit ([M9](HANDHELD_CHECKS.md)). **Start** on a system in Play > Systems, or on a game in any list (also
+Host-tested, on no unit (M9). **Start** on a system in Play > Systems, or on a game in any list (also
 Favorites, Recent and a search result), opens two rows: the emulator and the power mode. Left, Right or A change the lit
 one, which is saved at once. B goes back. The line under the systems list says so.
 
@@ -142,7 +142,7 @@ one, which is saved at once. B goes back. The line under the systems list says s
 | GG | gearsystem | genesis_plus_gx |
 | MAME | mame2003_plus | fbneo |
 | FBNEO, CPS1, CPS2, NEOGEO | fbneo | mame2003_plus |
-| NDS | DraStic, where a person added it | DSperate, in no build yet ([DSPERATE](DSPERATE.md#a-second-choice-for-ds-in-build-22)). Both play on one save |
+| NDS | DraStic, where a person added it | DSperate, in no build yet (DSPERATE). Both play on one save |
 
 The pairs are `other_cores()` in `run-content.sh`; `generate-launcher-emulators.py` gives them their names and holds the one for DS. A core that
 isn't on the card is not shown, and a system with one core says **Only one**.
@@ -229,7 +229,7 @@ our own tune when there are none. The tune and the clicks are made by the progra
 
 ### The first press
 
-With Clicks or Both, the first press after the picture is heard (dani, 2026-12-24). Host-tested with a stand-in sound
+With Clicks or Both, the first press after the picture is heard (2026-12-24). Host-tested with a stand-in sound
 chip, on no unit (MS8 to MS10). The sound service only comes once applications are ready, so until then a second
 program plays: `bird-click` (`kernel/rocknix/stock-root/bird-click.c`, 4 KB, no libraries).
 
@@ -254,7 +254,7 @@ measured (MS8). It also lets go at once for a game or an app, and after 8 second
 is removed when clicks are turned off, and when sound goes to a TV or a headset. With no file, nothing is started:
 the start with sounds off tests for it once.
 
-**Haptics** (dani, 2026-12-25; for the build after 20) is a tick of the vibration motor for each press, in the plain
+**Haptics** (2026-12-25; for the build after 20) is a tick of the vibration motor for each press, in the plain
 menu and in every look. The menu drives the motor itself, without the sound service: the pad's driver offers it to
 Linux as a force feedback device, so choosing a strength uploads one effect and each press after that writes one
 event, after the picture. The driver starts the motor from a worker and the kernel stops it, so nothing waits. Off,
@@ -383,7 +383,7 @@ shows for one start until the card's file corrects it.
 
 **Before it may go into a build:** copy the boot ROM out of a handheld, which only reads, search it
 for uses of 0x07000100 to 0x0700013c, and look at what the stock firmware's first stage does there
-([M2](HANDHELD_CHECKS.md)).
+(M2).
 
 Rejected: a line for the kernel in `extlinux.conf` or a last piece of the early archive (each
 change on the handheld would rewrite a start-up file), and reading the card before the picture
@@ -398,7 +398,7 @@ way and reads the choice again afterwards. The design, the file and how to add t
 
 ## Locking the menu
 
-Kid and kiosk mode (dani, 2026-12-24). Host-tested, on no unit (M7).
+Kid and kiosk mode (2026-12-24). Host-tested, on no unit (M7).
 
 **Hold L1, L2, R1 and R2 and press Select**, anywhere in the menu, to lock it. The same buttons unlock it.
 **Manage > System > Lock mode** says which of the two the buttons turn on:

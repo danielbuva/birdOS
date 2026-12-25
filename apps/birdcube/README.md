@@ -74,7 +74,7 @@ the cube is drawn live.
 
 ## Legal
 
-dani asked for this look on 2026-12-24. Not legal advice. What remains:
+The owner asked for this look on 2026-12-24. Not legal advice. What remains:
 
 * **Look and layout.** A glass cube with a section on each side and a grid of squares behind the sections is
   recognisably Nintendo's menu, and Nintendo acts quickly on lookalikes. This is the largest risk. Our own colours,

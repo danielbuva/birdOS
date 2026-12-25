@@ -3,13 +3,13 @@
 What runs between Select+Start in a game and a usable menu, what was cut on
 2026-12-21, and what other owners could cut next. Written from source and
 host tests. The changes are **installed since build 12**, where a Game Boy game
-reaches the menu 111 ms after the exit helper starts ([baseline](BASELINE.md)).
+reaches the menu 111 ms after the exit helper starts (baseline).
 A second round, 2026-12-24, is on `main` for the build after 19: [counted and cut again](#counted-again-2026-12-24).
 
 ## The path today
 
 Device numbers are earlier isolated trials on C, from the
-[runtime evidence](BOOT_TO_GAME_HANDOFF.md). They come from different runs,
+runtime evidence. They come from different runs,
 so do not add them up.
 
 | Step | Code | Known cost on C |
@@ -228,7 +228,7 @@ owed (PR1).
 **Installed on A, B and C as v6.23-ic1f945a.** On B, installed, two exits each of
 Crazy Taxi, Mario 64 and Vagrant Story resumed at the same spot, three from the
 card and three from the copy still in RAM. The states read back from the card
-matched byte for byte. The timings below were taken in isolation. dani, 2026-12-21: a person never waits for work that
+matched byte for byte. The timings below were taken in isolation. Decided 2026-12-21: a person never waits for work that
 can run in the background. Leaving a game should need only what the next
 screen needs: a copy of the state, and the display.
 

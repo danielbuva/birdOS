@@ -677,7 +677,7 @@ done
     printf '#!/bin/sh\nexit 0\n' >"$stub/docker"
     chmod +x "$stub/"*
     for mode in native-apps providers; do
-        PATH="$stub:$PATH" "$dir/build.sh" "$mode" | awk '$2 ~ /^providers\/[^/]*$/ {print $2}' >"$stub/$mode"
+        PATH="$stub:$PATH" "$dir/build.sh" "$mode" | awk '$2 ~ /^providers\/[^\/]*$/ {print $2}' >"$stub/$mode"
     done
     awk '{print "providers/" $2}' "$dir/providers.sources" | cmp - "$stub/providers"
     grep -Ev '/(PortMaster.zip|PortMaster-GUI.tgz|drastic.tar.gz|box64.tgz|box86.tgz|compat.tar.gz|koreader.zip|openal-soft.tgz)$' \
@@ -755,7 +755,7 @@ grep -Fq 'input_setup_polling(pad->input, poll_sticks);' "$dir/h700-gamepad.c"
 grep -Fq 'cp "$recipe/h700-gamepad.c" "$driver"' "$dir/kernel.sh"
 # console.sh rechecks the final DTB that kernel.sh pins. A stale copy stops
 # every SYSTEM build.
-dtb=$(sed -n 's/^echo "\([0-9a-f]\{64\}\)  $out\/${dt##\*\/}".*/\1/p' "$dir/kernel.sh")
+dtb=$(sed -n 's/^    tree_sha=\([0-9a-f]\{64\}\)$/\1/p' "$dir/kernel.sh" | head -1)  # without the video decoder
 test "${#dtb}" = 64
 grep -Fqx "$dtb  /work/boot/linux/sun50i-h700-anbernic-rg34xx-sp.dtb" "$dir/console.sh"
 # The panel-only and SD transforms take that same tree.

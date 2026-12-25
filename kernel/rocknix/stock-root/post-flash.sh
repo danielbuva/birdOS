@@ -285,7 +285,7 @@ verify_release_runtime() {
 				if (packed < 1 || beside == "" || bird || picture != "") exit 1
 				picture = beside
 			} else if (packed || beside != "" || bird < 1) exit 1
-			printf "|%s|%s|%s\n", sizes, hashes, picture == "" ? "-" : picture
+			printf "|%s|%s|%s\n", sizes, hashes, (picture == "" ? "-" : picture)
 		}
 	' "$RELEASE_MANIFEST") || return 1
 

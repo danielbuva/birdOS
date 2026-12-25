@@ -2,6 +2,7 @@
 # On C, build 20, at the menu:  cd /run/bird-lab && bash quiet.sh bash run.sh [step...]
 # Steps in order: b48 split sp save build20 player exits. No restart, no kernel start. Nothing is installed.
 # LOOK=1 waits after the first game of each step for a look from the Mac (touch go, or no).
+# B48=0 leaves only the browsing of the first step.
 # Results: /run/bird-lab/out/. Copy it off, then: python3 report.py out
 set -u; MADE=
 L=/run/bird-lab; cd $L; O=$L/out; S=/run/bird-shadow; STATE=/storage/bird-data/Bird/state; mkdir -p $O
@@ -12,7 +13,8 @@ stop() { say "STOP: $*"; touch $O/stopped; exit 1; }   # inside a "while" only t
 look() { [ -z "${LOOK:-}" ] || [ "$1" != 1 ] || { say "LOOK $2: go or no"; for i in $(seq 1800); do [ ! -e no ] || stop "no after the look"; [ ! -e go ] || { rm go; return 0; }; sleep 1; done; stop "nobody looked"; }; }
 end() { sh small-player/trial.sh off >/dev/null 2>&1; rm -f /run/bird/quick-close
     for p in /storage/roms/*/ZZTEST-count.*; do [ ! -f "$p" ] || rm -f "$p"; done; for p in $MADE; do rmdir /storage/roms/$p; done
-    mountpoint -q $STATE && umount $STATE; bash shadow.sh off | tee -a $O/run.log; rmdir /storage/.cache/ParallelN64 2>/dev/null; }
+    ! mountpoint -q $STATE || umount $STATE 2>/dev/null || { umount -l $STATE; systemctl restart essway; }   # the menu holds a file in it
+    bash shadow.sh off | tee -a $O/run.log; rmdir /storage/.cache/ParallelN64 2>/dev/null; }
 [ -e $S ] && stop "shadow is already on, or left from the run before: look, then delete $S"
 [ ! -e /storage/bird-data/Bird/dev/small-player ] || stop "a small-player file is there already"
 rm -f $O/stopped go no; mkdir -p /storage/.cache/ParallelN64
@@ -31,7 +33,7 @@ b48) # first of all, the menu still on the list it was left on
     have=; for g; do [ -f "/storage/roms/$g" ] || { say "MISSING $g"; continue; }; have="$have $g"
         printf '/storage/roms/%s' "$g" >/run/bird/ahead; bird-scope ahead >/dev/null 2>&1; rm -f /run/bird/ahead; done   # mounts a part, where the build has parts
     cp /usr/lib/bird/first-game $L/first-game && chmod 755 bird-ready
-    python3 -B b48.py $O/b48.jsonl 6 $have </dev/null || say "FAILED b48" ;;
+    python3 -B b48.py $O/b48.jsonl ${B48:-6} $have </dev/null || say "FAILED b48" ;;
 sp) sh small-player/trial.sh on || stop "small player"
     games 'fit|time|both' | while read -r core rel; do
         case ${rel%%/*} in GB) system=gb ;; GBC) system=gbc ;; GBA) system=gba ;; FC) system=famicom ;; SNES) system=snes ;;
@@ -41,6 +43,7 @@ sp) sh small-player/trial.sh on || stop "small player"
     sh small-player/trial.sh off ;;
 save) [ -d count ] && cp -a count $O/ || python3 -B rom.py write $O/count
     for e in gb:GB gba:GBA nes:FC sfc:SNES md:MD sms:MS; do [ -d /storage/roms/${e#*:} ] || { mkdir /storage/roms/${e#*:} && MADE="$MADE ${e#*:}"; }; cp $O/count/ZZTEST-count.${e%:*} /storage/roms/${e#*:}/ || stop "no folder ${e#*:}"; done
+    python3 /flash/bird/bird-library-index.py --wait /storage/bird-data || stop "index"   # the menu lists only what the catalogue has; it lies under the cover, so the card's own stays
     python3 -B drive.py sp5 ${ROUNDS:-2} 2>&1 | tee -a $O/run.log; [ ${PIPESTATUS[0]} = 0 ] || stop "SP5"; look 1 save
     python3 -B drive.py sp5 50 2>&1 | tee -a $O/run.log; [ ${PIPESTATUS[0]} = 0 ] || stop "SP5" ;;
 build20) games 'time|both' | while read -r core rel; do say "step 2 $rel"; times build20 "$core" "$rel" warm:1 cold:3 ready:3 readylast:3 warm:10 </dev/null; n=$((n+1)); look $n build20 </dev/null; done ;;

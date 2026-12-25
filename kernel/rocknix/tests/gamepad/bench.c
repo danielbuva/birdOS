@@ -16,13 +16,20 @@
 
 #define LINES 19
 static struct irq_domain *irqs;
-static unsigned long levels;
+static unsigned long levels, hidden;
 static int sample = 2000;
 static unsigned int reads;
 
+/* The H616 switches a pin from interrupt to input to read it, and an edge can
+ * be missed meanwhile. A hidden line changes while it is next read: the read
+ * still gets the old level and no interrupt follows. */
 static int line_get(struct gpio_chip *chip, unsigned int i)
 {
-	return test_bit(i, &levels);
+	int value = test_bit(i, &levels);
+
+	if (test_and_clear_bit(i, &hidden))
+		change_bit(i, &levels);
+	return value;
 }
 
 static int line_set(struct gpio_chip *chip, unsigned int i, int value)
@@ -82,6 +89,18 @@ static ssize_t line_store(struct device *dev, struct device_attribute *attr,
 }
 static DEVICE_ATTR_WO(line);
 
+static ssize_t hide_store(struct device *dev, struct device_attribute *attr,
+			  const char *buf, size_t count)
+{
+	unsigned int i;
+
+	if (kstrtouint(buf, 0, &i) || i >= LINES)
+		return -EINVAL;
+	set_bit(i, &hidden);
+	return count;
+}
+static DEVICE_ATTR_WO(hide);
+
 static ssize_t sample_store(struct device *dev, struct device_attribute *attr,
 			    const char *buf, size_t count)
 {
@@ -97,7 +116,7 @@ static ssize_t sample_show(struct device *dev, struct device_attribute *attr, ch
 static DEVICE_ATTR_RW(sample);
 
 static struct attribute *bench_attrs[] = {
-	&dev_attr_line.attr, &dev_attr_sample.attr, NULL
+	&dev_attr_line.attr, &dev_attr_hide.attr, &dev_attr_sample.attr, NULL
 };
 ATTRIBUTE_GROUPS(bench);
 

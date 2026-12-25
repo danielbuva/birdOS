@@ -16,7 +16,7 @@ that needs a hand only to unplug and plug in.
 ## Does it reach its lowest state
 
 Read in Linux 7.0.11, our patches and the device tree on 2026-12-23. All source, so
-[the session](#the-one-session-with-dani) checks it with `idle_power.py asleep`.
+[the session](#the-one-session-with-the-owner) checks it with `idle_power.py asleep`.
 
 | Part | At rest in the menu | In standby | Lowest it can go |
 | --- | --- | --- | --- |
@@ -85,7 +85,7 @@ Read in Linux 7.0.11, our patches and the device tree on 2026-12-23. All source,
   a loader change to memory settings, so only a proposal for that work.
 - **Supplies.** Seven stay on by the device tree, among them the speaker
   amplifier's, though the amplifier itself is switched by its own pin. Turning one
-  off writes to the power chip, which only dani decides.
+  off writes to the power chip, which only the owner decides.
 
 ### On for nothing
 
@@ -131,7 +131,7 @@ unmuted. With headphones in, nothing changes. If the worker dies, the next one p
 It does nothing until a card has the empty file `Bird/state/standby-amp`. Without
 it, standby does one more file lookup, after the screen is off. The first 100 ms or
 so of sound after a wake may be missing while the amplifier settles (Allwinner's own
-kernel allows it that time), and only an ear can tell whether it pops: [B35](HANDHELD_CHECKS.md#3-on-b-speed-and-power).
+kernel allows it that time), and only an ear can tell whether it pops: B35.
 
 ## Idle cores that power down
 
@@ -217,7 +217,7 @@ sleep. Going down is about 3,390 instructions, coming back 826, of which 235
 run without the data cache. The time the power itself needs is not in that.
 
 **For the birdOS project:** build the deep sleep loader with
-`SLEEP_BL31=OUT/bl31-both.bin` instead of `bl31.bin`, so dani approves one digest
+`SLEEP_BL31=OUT/bl31-both.bin` instead of `bl31.bin`, so the owner approves one digest
 for both. Nothing uses the new part until a kernel asks. If the deep sleep trial
 fails, `bl31-idle.bin` stands alone.
 
@@ -241,19 +241,19 @@ leaves out saving and restoring the core.
 ### The restarts on C
 
 It neither explains them nor is cleared by them:
-[what this says about C](C_RESTART.md#what-powering-down-idle-cores-says-about-it).
+what this says about C.
 The state cycles a core's power many times a second, so it stays off C whatever
-B shows, until dani decides otherwise.
+B shows, until the owner decides otherwise.
 
 ### Before it can be an option
 
 It is in the configurator as `idle-cores`, hidden. The steps on B are
-[B22](HANDHELD_CHECKS.md#3-on-b-speed-and-power). Drop all of it if ten minutes at
+B22. Drop all of it if ten minutes at
 the menu show no difference in battery voltage: then it is only risk.
 
 ## Standby core parking
 
-**Off from the development build after `cb1bbcd` (dani, 2026-12-22), host
+**Off from the development build after `cb1bbcd` (2026-12-22), host
 only.** Standby used to take cores 1 to 3 offline while the lid was closed.
 Every boot enforces the device contract's value
 (`suspend.core_parking_required` in `bird-device-contract.tsv`, compared by
@@ -261,8 +261,8 @@ bird-ready, repaired by `bird-storage-policy.sh`), so the change reaches existin
 for new cards says 0.
 
 - **Why off:** bringing cores back on wake takes milliseconds before the menu
-  answers, and CPU hotplug is the path the [C restart](C_RESTART.md) points
-  at, though it did not come back in a [stress run](C_RESTART.md#the-stress-run-on-c).
+  answers, and CPU hotplug is the path the C restart points
+  at, though it did not come back in a stress run.
 - **What it gave up:** some standby battery, unmeasured. Without a CPU idle
   driver an idle core only stops its clock, so an offline core saves its
   leakage. Real [deep sleep](DEEP_SLEEP.md) would save far more than parking.
@@ -274,7 +274,7 @@ for new cards says 0.
 
 ## Menu dimming
 
-Installed on A, B and C since 2026-12-21. dani chose it on 2026-12-21: on by
+Installed on A, B and C since 2026-12-21. The owner chose it on 2026-12-21: on by
 default, a user option later.
 
 - After a minute without a press the launcher lowers the backlight to raw 25,
@@ -461,11 +461,11 @@ was not merged. The
 new driver itself was not in this kernel. This says nothing in milliwatts or
 hours.
 
-## The one session with dani
+## The one session with the owner
 
 Unit A, 40 to 60% battery (above 68% it doesn't charge, and part 2 is lost), radios
 off, brightness 50%, at the menu with a short title selected. About 45 minutes, of
-which dani needs one: unplug when told, plug into the computer again when told.
+which the owner needs one: unplug when told, plug into the computer again when told.
 
 1. **On the cable, over SSH.** Copy the script to `/tmp`, then run
    `python3 /tmp/idle_power.py asleep` at the menu, a minute after a boot. Close

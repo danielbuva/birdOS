@@ -359,6 +359,33 @@ class Choices(Base):
         self.assertEqual(self.path(card, CLOCKED).read_bytes(), save(150))
 
 
+class Cut_Answer(unittest.TestCase):
+    """A line that drops after the headers must not pass for a short answer."""
+
+    def test_a_part_is_never_the_whole(self):
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+
+            def log_message(self, *args):
+                pass
+
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header("Content-Length", "8192")
+                self.end_headers()
+                self.wfile.write(b"x" * 100)
+                self.close_connection = True
+
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        link = web.Http(f"http://127.0.0.1:{server.server_port}")
+        self.addCleanup(link.close)
+        with self.assertRaises(web.Offline):
+            link.ask("GET", "/save")
+
+
 class Rules(unittest.TestCase):
     def test_every_case(self):
         a, b, c = "a", "b", "c"
@@ -374,6 +401,18 @@ class Rules(unittest.TestCase):
         for here, base in ((a, a), (None, None), (a, None)):
             self.assertEqual(engine.decide(here, b, base, True)[0], A)
         self.assertEqual(engine.decide(b, a, a, True)[0], S)
+
+    def test_an_older_save_is_asked_about(self):
+        a, b, c = "a", "b", "c"
+        for here, there, base, want in ((a, b, a, engine.ASK), (None, b, a, engine.FETCH), (None, b, None, engine.FETCH),
+                                        (b, b, a, engine.SAME), (c, a, a, engine.SEND), (c, b, a, engine.ASK)):
+            self.assertEqual(engine.decide(here, there, base, older=True)[0], want, (here, there, base))
+        long = [str(n).zfill(32)[::-1] for n in range(150)]
+        past = []
+        for old, new in zip(long, long[1:]):
+            past = engine.earlier(new, old, past)
+        self.assertEqual(past, [d[:12] for d in reversed(long[49:149])])
+        self.assertNotIn(long[100][:12], engine.earlier(long[100], long[149], past))
 
     def test_never_replaces_an_unseen_change(self):
         """Over all states: a side is only overwritten when it is what both agreed on, or empty."""
@@ -855,6 +894,22 @@ class Server(Emulators, Base):
         self.assertEqual(self.run_(self.one), (0, 1, 0, 1))
         self.assertIn(save(1), self.kept(self.one))
 
+    def test_a_server_put_back_to_an_older_day(self):
+        """Its save is one that this handheld had and went on from."""
+        self.put(self.one, GAME, save(1))
+        self.run_(self.one)
+        before = [dict(s) for s in self.lab.saves]
+        for seed in (2, 3):
+            self.put(self.one, GAME, save(seed))
+            self.assertEqual(self.run_(self.one), (1, 0, 0, 0))
+        self.lab.saves[:] = before
+        sync = self.sync(self.one)
+        item, = sync.run().asked
+        self.assertEqual(item.why, "older")
+        self.assertEqual(self.path(self.one, GAME).read_bytes(), save(3))
+        sync.answer(item, True)
+        self.assertEqual(self.run_(self.one), (0, 0, 0, 1))
+
     def test_other_clients_still_find_the_usual_save(self):
         """They take the newest of the slot "autosave", whichever emulator is named."""
         self.put(self.one, CLOCKED, save(1), b"clock")
@@ -1057,7 +1112,12 @@ class Server(Emulators, Base):
         self.assertEqual(self.path(self.one, GAME).read_bytes(), save(1))
         self.assertIn(save(2), self.kept(self.one))
         self.assertEqual(self.run_(self.one), (1, 0, 0, 0))
-        self.assertEqual(self.run_(self.two), (0, 1, 0, 0))
+        # A server put back to an older day looks the same, so the other handheld asks.
+        item, = self.sync(self.two).run().asked
+        self.assertEqual(item.why, "older")
+        self.sync(self.two).answer(item, False)
+        self.assertEqual(self.path(self.two, GAME).read_bytes(), save(1))
+        self.assertEqual(self.run_(self.two), (0, 0, 0, 1))
 
     def test_addresses(self):
         self.assertEqual(web.candidates(" romm.home/ "),

@@ -1,6 +1,6 @@
 # Kept code: the laboratory
 
-**A stopped experiment (dani, 2026-12-25). In no build, installed on no unit; timed on handheld B with the test disc, and counted there in three games.** What it is for and what it found:
+**A stopped experiment (2026-12-25). In no build, installed on no unit; timed on handheld B with the test disc, and counted there in three games.** What it is for and what it found:
 [docs/KEPT_CODE.md](../../../docs/KEPT_CODE.md). This page says how to run it again.
 
 Flycast translates the Dreamcast's code quickly while the game runs. These tools translate the

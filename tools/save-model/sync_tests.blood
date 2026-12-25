@@ -8,3 +8,9 @@ test "sync, beside a game" { run_sync("sync, beside a game", .{ moves: 4u8, look
 test "sync, nothing kept" { run_sync("sync, nothing kept", .{ moves: 4u8, keeps: false }, false) }
 test "sync, nobody asked" { run_sync("sync, nobody asked", .{ moves: 4u8, asks: false, keeps: false }, false) }
 test "sync, a cut ended over newer play" { run_sync("sync, a cut ended over newer play", .{ moves: 4u8, sees_newer: false }, false) }
+// An older copy of the server is put back. Then one of the card, on which the other handheld may play on.
+test "sync, an older server" { run_sync("sync, an older server", .{ moves: 4u8, copies: true }, true) }
+test "sync, an older card" { run_sync("sync, an older card", .{ moves: 4u8, copies: true, forks: true, remembers: false, names: true }, true) }
+test "sync, an older server not known" { run_sync("sync, an older server not known", .{ moves: 4u8, copies: true, remembers: false }, false) }
+// What a server can't tell: its older save never was here, or the other handheld went on from it.
+test "sync, a server's save that never was here" { run_sync("sync, a server's save that never was here", .{ moves: 4u8, copies: true, forks: true }, false) }

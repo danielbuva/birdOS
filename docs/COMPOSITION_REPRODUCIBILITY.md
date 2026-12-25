@@ -27,8 +27,8 @@ catalog-driven CLI, with `--only core-gambatte` and
 (`ebb370ca83af193212df4dcbadcc5d87bc0de2f0`); a tool without LZ4 rejected
 the operation before producing a pack. Different working directories,
 umasks (022 and 077), Python hash seeds and ambient build epochs did not
-change the bytes. Both readbacks matched the corresponding ELF and metadata. The [pack release
-gate](PACK_RELEASE_HANDOFF.md) checked both sets in dry-run mode; neither
+change the bytes. Both readbacks matched the corresponding ELF and metadata. The pack release
+gate checked both sets in dry-run mode; neither
 host pack was uploaded.
 
 | Host-only output | Bytes | SHA-256 |
@@ -56,7 +56,7 @@ exhaustion checks passed. No device or physical SD behavior was tested.
 
 ## Proposed — independent full target replay
 
-Use the [clean source sequence](SOURCE_SYSTEM_HANDOFF.md#reuse-before-rebuilding)
+Use the clean source sequence
 on two isolated ARM64 cloud builders with distinct empty volume pairs and the
 same immutable cache inputs; do not reuse prior build trees. Compare archive
 and host inventories first, then individual provider ELFs and metadata,
@@ -237,7 +237,7 @@ table, and packed v20 and v22 through the catalog writer. With the same
 Debian GCC 14.2.0-19cross1, binutils 2.44 and locked metadata, `cmp` matched
 six files: stripped ELF, .info, both packs and their manifests. Both ARM
 ELFs loaded in Cortex-A53 QEMU user mode. No game or complete OS was started.
-See the [component experiment](DISTRIBUTION_READINESS.md#verified--current-component-and-selection-evidence).
+See the component experiment.
 
 One practical drift input: the upstream Makefile can inherit the Git
 revision of an enclosing checkout when source was extracted from an archive

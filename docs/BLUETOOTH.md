@@ -70,7 +70,7 @@ anywhere; the guest's `check` still covers the commands it calls.
    kernel's own `hidp` driver then carries each report from the radio to the
    game, without waking `bluetoothd`.
    That covers classic controllers only. Low Energy ones always go through
-   `bluetoothd` and `/dev/uhid`, so dani's 8BitDo Ultimate 2 Wireless paired
+   `bluetoothd` and `/dev/uhid`, so an 8BitDo Ultimate 2 Wireless paired
    on A and gave no gamepad. The kernel now builds `uhid` as a module, which
    `on` and `start` load. Installed on A and C as v6.23-iabd7fa4. On A, three
    rounds: loaded with `on`, gone after `off`. No controller has used it there
@@ -142,7 +142,7 @@ time or real latency.
 
 ## Low Energy controllers
 
-dani's 8BitDo Ultimate 2 Wireless on A, 21 December 2026, `uhid` loaded by
+an 8BitDo Ultimate 2 Wireless on A, 21 December 2026, `uhid` loaded by
 hand, stock BlueZ unless noted:
 
 - It reached the kernel as a joystick with udev's joystick properties. 17

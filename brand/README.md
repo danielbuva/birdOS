@@ -1,7 +1,7 @@
 # birdOS brand: the quail
 
-**Tangi** (say "tan-jee"; he), an orange quail whose whole body sweeps up into his curled feather. dani named
-him on 2026-12-25; the other colors get names later. dani approved the character and
+**Tangi** (say "tan-jee"; he), an orange quail whose whole body sweeps up into his curled feather. The owner named
+him on 2026-12-25; the other colors get names later. The owner approved the character and
 the set on 2026-12-24. In use: the banner on the project's README, the logo, icon and link preview of the
 release page, and the start picture behind the menu (`firmware/assets/`, for the build after 20).
 
@@ -14,7 +14,7 @@ release page, and the start picture behind the menu (`firmware/assets/`, for the
 - **Not Duolingo's owl**: no mouth below the beak, no pair of paddle wings, no scaled belly, no half-closed
   lids, no face patch. From the front the beak is a plain oval that opens as an O.
 - **In three dimensions** it stands only in the welcome of a new card: big blocks, large hard pixels, drawn live by
-  [quail3d.h](../apps/welcome/quail3d.h) (dani picked the blockiest of three, 2026-12-25).
+  [quail3d.h](../apps/welcome/quail3d.h) (the owner picked the blockiest of three, 2026-12-25).
 - The outline is even and dark. On dark grounds the quail gets a pale edge around it.
 
 ```sh

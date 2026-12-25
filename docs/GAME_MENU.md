@@ -1,6 +1,6 @@
 # The menu inside a game
 
-dani, 2026-12-24: Menu opens one birdOS menu in every game instead of the emulator's own. It offers
+Decided 2026-12-24: Menu opens one birdOS menu in every game instead of the emulator's own. It offers
 everything the emulator's menu had, and what birdOS adds: song, guide, notes, the last 30 seconds.
 
 **State: written for RetroArch, PSP, DS and ports. RetroArch's half ran on C with build 20 (2026-12-25, below).
@@ -88,7 +88,7 @@ circle is a dimmed shade of the hint's own colour.
 * **One wrong value, or two colours too close to read, and the whole file is refused.** Then it is our look.
 * Names a birdOS doesn't know are passed over, so a newer theme still works.
 
-**Next, after the first version ran on C** (dani: a theme replaces the visuals completely). These names are kept free for it:
+**Next, after the first version ran on C** ( a theme replaces the visuals completely). These names are kept free for it:
 `font FILE` (letters, at most 256 KB) and `game-menu-picture FILE` (raw pixels as big as the box, at most 1.4 MB, mapped and not copied
 to memory twice). Limits: opening the menu at most 20 ms slower than with our look, and nothing kept in memory while it is closed.
 A frontend that wants to draw all of it itself can later replace the program: the text protocol is the border.
@@ -111,7 +111,7 @@ They run under `bird-kiosk`, which is the second host, with the same menu progra
 
 The performance row, Keep this song and undo are RetroArch's only.
 
-DSperate, the open emulator for DS ([in no build](DSPERATE.md#a-second-choice-for-ds-in-build-22)), draws to the panel
+DSperate, the open emulator for DS (in no build), draws to the panel
 itself, so it is a host of its own ([`bird_host.c`](../tools/dsperate/bird_host.c)): save, load, restart, all settings.
 
 ## Tested

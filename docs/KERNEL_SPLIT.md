@@ -1,6 +1,6 @@
 # How much Linux has to arrive before the menu?
 
-**State, 2026-12-25: [version A](#version-a-as-built) starts cleanly [on A from memory](#on-a). An experiment, off, installed nowhere.** Below it are two studies on one page. First our review and the finer split dani asked for,
+**State, 2026-12-25: [version A](#version-a-as-built) starts cleanly [on A from memory](#on-a). An experiment, off, installed nowhere.** Below it are two studies on one page. First our review and the finer split the owner asked for,
 then [Codex's study](#codexs-study-whole-file-systems-as-modules) of moving whole file systems, on which it builds.
 
 ## Version A as built
@@ -156,7 +156,7 @@ a start hangs until the loader's watchdog ends it. Only GCC 14.2 has built it, n
 | Whole parts: [Dot's set](BOOT_STAGES.md#modules-in-the-smaller-kernel), then the file systems below | 188, then 177 to 179 | 21, then 10 | **Don't build the file systems.** The risk of late storage for 10 ms |
 | **By function: what no start ever ran comes after the jump** | **88 ms** | **120** | **Worth a prototype in the emulator**, after `bird-boot` and the late archive have run on A |
 
-All E, at 23.8 MB/s, from packed copies of one real kernel with ranges zeroed. dani's question was right: only a fifth of the code runs before
+All E, at 23.8 MB/s, from packed copies of one real kernel with ranges zeroed. The owner's question was right: only a fifth of the code runs before
 the menu, but that fifth is spread over nearly every part, so moving whole parts misses most of it.
 
 **Review of Codex's numbers.** Packing the same kernel again gave 5,581,185 and 5,340,434 bytes against its 5,578,457 and 5,337,925, so within 0.05% (M).
@@ -236,7 +236,7 @@ and the archive's place allows 32 MB. What the prototype has to keep to:
 1. Order a real kernel and measure its packed halves. Stop below 80 ms.
 2. In the emulator deliver the late half after a set delay, from 0 to 300 ms. Count who waits and how long. The menu must not wait at 164.
 3. Damaged, missing and stopped reads, both panels, L2+R2, a queued game, the way back to U-Boot.
-4. A, from memory, after the late archive alone has passed there. Loader writes stay dani's decision.
+4. A, from memory, after the late archive alone has passed there. Loader writes stay the owner's decision.
 
 **State, 2026-12-24.** Step 1 done (74.6 ms). Step 2's [preflight](https://github.com/danielbuva/birdOS/blob/dot/kernel-split-delay-review/docs/KERNEL_SPLIT_DELAY_REVIEW.md) is reviewed and accepted, nothing runs with missing code yet.
 It found 58 functions that our list missed, and that Linux writes to 4 late pages and reads one before `/init` although no late code runs. So the runtime part needed

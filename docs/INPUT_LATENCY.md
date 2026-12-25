@@ -36,8 +36,20 @@ edge if the line really reads down. Then the old 5 ms timer settles it.
   One that is still there now becomes a 5 ms press. The old driver hid it.
   This is the one new risk, and only hardware can rule it out.
 - The H616 must switch a pin's mux to read it, and an edge can be missed
-  meanwhile. The timer starts after that read, so the state is always
-  corrected. At most four early reads happen before the line rests.
+  meanwhile. The timer starts after that read and corrects the state. At
+  most four early reads happen before the line rests.
+- **A held button is read again every 50 ms** (in source, in no installed build). The timer's own
+  read switches the mux too. If the release fell inside it and the edge was
+  lost, nothing read the line again and the button stayed down until its next
+  press. Now it is reported at most 55 ms after the release, after two reads
+  5 ms apart, and the kernel log says `let go with no edge`. A press never
+  comes later. A release can, very rarely: each look switches the mux again, so
+  if the chip does lose edges, a look can lose one that the quiet driver would
+  have seen, and it then arrives up to 55 ms late. Otherwise releases that
+  have their edge are timed as before, and with nothing held nothing wakes. A held button costs 20 timer wakeups a
+  second. In the guest, a release hidden during a read left the button down
+  for good before and now arrives (60 ms after a press held for 5 ms). Whether
+  the H616 really loses such an edge is not measured.
 
 ## Sticks
 
@@ -94,6 +106,8 @@ core, timers, closing with a timer pending, and lock checking:
 ```sh
 tools/cloud/check-gamepad-guest.sh LINUX_7.0.11_TREE OUTPUT_DIR [OTHER_DRIVER.c]
 ```
+
+`STICKS=0` before it tests a handheld without sticks: axes at rest and no ADC reading at all.
 
 Emulated CPUs stall, so it repeats disturbed rounds and says how many. Compare
 its times with each other, never with a handheld.
