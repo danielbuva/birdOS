@@ -309,8 +309,6 @@ cp -a --no-preserve=ownership /work/apps/root/usr/. usr/
 mkdir -p /tmp/scope
 scope_flags=()
 if [[ $2 == console-packs ]]; then scope_flags+=(-DBIRD_SPLIT); fi
-# Only a build split into parts mounts them (bird-init.h, bird-part.h).
-if [[ ${BIRD_ALPHA_PARTS:-} == 1 ]]; then scope_flags+=(-DBIRD_PARTS); fi
 bash /recipe/content-tuples.sh /bird/run-content.sh >/tmp/scope/content-tuples.h
 bash /recipe/content-tuples.sh /bird/run-content.sh others >/tmp/scope/content-others.h
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \

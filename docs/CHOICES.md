@@ -47,65 +47,40 @@ the menu.
 
 dani, 2026-12-24, for builds after 20. Built on a branch, in no build.
 
-Which layout ships is dani's choice, still open. `LAYOUT` in
-[alpha-parts.py](../tools/system/alpha-parts.py) holds it, and the card page follows:
+dani chose (2026-12-25): **the small emulators are always on the card**, with no switch and no
+choice. They are RetroArch and its single cores, OpenBOR and the player, all inside SYSTEM, so no
+start, launch or byte of memory is spent on leaving them out. **The big ones are parts** that the
+card page leaves out and the handheld deletes and adds: PSP, DS, arcade and ScummVM. A part is
+attached after apps ready only for the game played last, and any other at its first game.
 
-| `LAYOUT` | In SYSTEM | A left-out emulator |
-| --- | --- | --- |
-| `parts` | no emulator below | is not on the card |
-| `retroarch-in-system` | RetroArch's program | is not on the card; a card with none keeps RetroArch (about 5 MB, an estimate) |
-| `in-system` | RetroArch, the player, OpenBOR, the single cores | stays on the card and is switched off: its games ask, and switching it on downloads nothing |
+`LAYOUT = "in-system"` in [alpha-parts.py](../tools/system/alpha-parts.py) holds this. The other two
+layouts there (`parts`, `retroarch-in-system`) are not chosen and wait to be removed; so do the
+core parts' rows. A `-core-NAME` or `-openbor` line that a card may hold in `choices.txt` is read by
+no start and no launch, and an update keeps it without effect.
 
-Until then it says `in-system`, which costs no mount and no memory for those emulators. The rest of this
-section describes `parts`. Once chosen, the other two go.
-
-An update can move a card from any of the three to any other. A `-core-NAME` line means the same in
-each, so an emulator stays left out or switched off as long as its line is there. `retroarch` has no say
-of its own. If the list is lost, an emulator that moves into SYSTEM is there and on, and one that leaves
-SYSTEM is installed. `part delete` and `part add` work on what is a part of the running build and refuse
-the rest with status 1, so with `in-system` the handheld's screen has to offer a switch for a single
-core, not a delete. Repair follows the same rules in all three.
-
-- Each libretro core is a part of its own, `core-NAME` with hyphens, from `cores.lock`.
-  `fbneo` and `mame2003_plus` stay `arcade`, ScummVM stays `scummvm`. OpenBOR is `openbor`.
-- RetroArch's program is the part `retroarch`. It has no row on the page: every core part
-  requires it, so a card with no RetroArch emulator does not get it. Its data folders stay
-  in SYSTEM, under bird-init's views.
-- The player is the part `mpv`, left out when the card has neither the music nor the video
-  player. The menu's own music and the apps that use it go silent then.
-- The page lists each emulator by its systems. Core sizes come from
-  `configurator/pack-downloads.tsv`; RetroArch's is an estimate (5 MB).
+- The music and video player (`mpv`) is in SYSTEM too, so it is on every card.
 - Where they are mounted (host tests only, never on a handheld):
-  - Only a build split into parts (`BIRD_ALPHA_PARTS=1`) has the two services below and the lock a
-    game holds (`-DBIRD_PARTS`). A whole build runs and waits for none of it. Its single emulators
-    are still switched in `choices.txt`, which `bird-ready last` reads ahead, so only a game started
-    before that waits for the card to read it.
-  - `bird-retroarch`, after `rocknix-autostart`: RetroArch's part, before the read-ahead
-    (`bird-ready retroarch`). Nothing is added before apps are ready.
-  - `bird-parts`, after the read-ahead and before `bird-last-game`: the emulator of every
-    system with games, those played last first (`bird-scope parts`, from the library's
-    `inventory.tsv`). A game stops it: it holds `/run/bird/packs/.game`, shared, until its
-    process ends.
-  - `bird-chime` mounts the player before it plays the person's own music. An app with
-    `needs player` does the same and starts either way.
-  - Everything else, and a game pressed before these ran, mounts at the launch: one mount,
-    or two with RetroArch.
+  - `bird-parts`, after `rocknix-autostart`, beside the read-ahead: the part of the game played
+    last (`bird-scope parts`, from `recent.txt`), so that `bird-last-game` finds its files and
+    starting it pays no mount. Only a build split into parts (`BIRD_ALPHA_PARTS=1`,
+    `-DBIRD_PARTS`) has the service.
+  - Every other part, and a game pressed before this ran, mounts at the launch.
   - Power off leaves parts attached. A read-only mount does not hold the card back: the
     remount read-only went through and cleared exFAT's dirty flag with a part attached
     (our kernel in an emulator, 2026-12-24).
-  - What it costs: about 0.9 MB of kernel memory for each system with games, at SYSTEM's
-    128 KB blocks. 64 KB blocks take 0.5 MB and 32 KB 0.3 MB (same emulator), but read a
-    few percent more, so they wait for a core's load timed on C.
+  - What it costs: about 0.65 MB of kernel memory for each part mounted since the start, at
+    SYSTEM's 128 KB blocks (C, 2026-12-25). 32 KB blocks take 0.27 MB and load the largest core
+    27 ms slower.
 
 ### Changing it on the handheld
 
 Manage > Software > Emulators ([emulators.py](../tools/system/emulators.py), host tests only, on no
-handheld). An emulator that is a part of the running build shows ON CARD or DELETED. Deleting asks
-first; where the emulator has save folders of its own (the libretro cores, arcade, ScummVM) it then
-asks "Delete game save files too?" with No first, and counts the games, every player's. Only that
+handheld) lists the big emulators only, each ON CARD or DELETED. The small ones have no row.
+Deleting asks first; for arcade and ScummVM, which have save folders of their own, it then asks
+"Delete game save files too?" with No first, and counts the games, every player's. Only that
 emulator's folders go, never games, and copies made by backup or sync stay. Adding it back needs an
-update file of the running build on the card. One that is inside SYSTEM shows ON or OFF and is only
-switched. A guest changes nothing. Its texts are English only so far.
+update file of the running build on the card. A guest changes nothing. Its texts are English only so
+far.
 
 ### What became a pack before that
 

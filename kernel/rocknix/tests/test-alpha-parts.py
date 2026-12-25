@@ -212,9 +212,9 @@ with tempfile.TemporaryDirectory() as d:
         (books/"payload").write_bytes(b"0" * len(old_data))
         fail(verify, "changed file bytes")
         (books/"payload").write_bytes(old_data)
-        # Two programs are compiled for a build split into parts, so only their
-        # bytes may differ from the whole tree's. No third file may.
-        assert tool["COMPILED_FOR_PARTS"] == ("usr/lib/systemd/systemd", "usr/bin/bird-scope")
+        # Init is compiled for a build split into parts, so only its bytes may
+        # differ from the whole tree's. No other file may.
+        assert tool["COMPILED_FOR_PARTS"] == ("usr/lib/systemd/systemd",)
         for name in (*tool["COMPILED_FOR_PARTS"], "usr/bin/third"):
             made = [put(root, name) for root in (full, tree)]
             made[1].write_bytes(b"compiled another way")

@@ -120,7 +120,7 @@ def check_whole_build(cc):
         table = subprocess.run([cc, "-E", "-P", *flags, "-x", "c", "-"], capture_output=True, text=True, check=True,
                                input=re.sub(r"^#include .*$", "", (SOURCE.parent / "bird-init.h").read_text(),
                                             flags=re.M)).stdout
-        for name in ("bird-retroarch", "bird-parts"):
+        for name in ("bird-parts",):
             assert (f'"{name}"' in table or f" {name}\"" in table) == has, (name, flags)
 
 

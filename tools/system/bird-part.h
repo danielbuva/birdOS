@@ -28,12 +28,6 @@
 #ifndef PART_SCREEN
 #define PART_SCREEN "/flash/bird/bird-input-tester"
 #endif
-#ifndef PART_CHOICES
-#define PART_CHOICES DATA "/Bird/choices.txt"
-#endif
-#ifndef PART_ASK
-#define PART_ASK "/usr/bin/bird-ask"
-#endif
 
 enum { PART_DAMAGED = -1, PART_READY, PART_ABSENT };
 
@@ -233,37 +227,6 @@ static int part_ready(const char *name)
     return result;
 }
 
-/* A game says it is there by holding this, shared, until its process ends. The
- * attach at start (bird-run.h) takes it alone, for an instant before each part,
- * and stops when it can't. It is a lock and not a file, so a game that dies
- * leaves nothing behind. */
-#define PART_GAME PART_MOUNTS "/.game"
-
-static int part_game_lock(void)
-{
-    if (mkdir(PART_MOUNTS, 0755) && errno != EEXIST)
-        return -1;
-    return open(PART_GAME, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
-}
-
-static void part_game_begins(void)
-{
-#ifdef BIRD_PARTS /* A whole build has no attach at start to stop. */
-    int fd = part_game_lock();  /* stays open */
-    if (fd >= 0 && flock(fd, LOCK_SH))
-        close(fd);
-#endif
-}
-
-static bool part_game_runs(void)
-{
-    int fd = part_game_lock();
-    bool runs = fd >= 0 && flock(fd, LOCK_EX | LOCK_NB);
-    if (fd >= 0)
-        close(fd);
-    return runs;
-}
-
 /* Say on the screen why nothing starts, until A or B. */
 static void part_screen(const char *name, int why)
 {
@@ -300,55 +263,6 @@ static void scummvm_extras(void)
     for (size_t i = 0; i < sizeof(extras) / sizeof(*extras); i++)
         if (part_ready(extras[i]) == PART_DAMAGED)
             part_screen(extras[i], PART_DAMAGED);
-}
-
-/* A small emulator stays on every card, and the card can switch it off with a
- * line "-core-NAME" (or "-openbor") in its choices (docs/CHOICES.md). Then its
- * games ask. Switching it on blanks that line where it stands, so the file
- * keeps its size and no other line moves. False: the person went back.
- * A missing or damaged file, or a screen that can't be shown, stops nothing. */
-static bool emulator_wanted(const char *core)
-{
-    char text[4098], line[48];
-    bool openbor = !strcmp(core, "OpenBOR");
-    int length = snprintf(line, sizeof(line), "-%s%s", openbor ? "" : "core-", openbor ? "openbor" : core);
-    char library[128], link[8];
-    snprintf(library, sizeof(library), PART_SYSTEM "%s%s%s", openbor ? "/usr/bin/OpenBOR" : "/usr/lib/libretro/",
-             openbor ? "" : core, openbor ? "" : "_libretro.so");
-    /* One that is a part of its own is there or not; only one in SYSTEM is switched. */
-    if (readlink(library, link, sizeof(link)) >= 0)
-        return true;
-    if (length >= (int)sizeof(line) || load(PART_CHOICES, text, sizeof(text)) < 0 ||
-        strncmp(text, "bird-choices 1", 14))
-        return true;
-    for (char *c = line; *c; c++)
-        if (*c == '_')
-            *c = '-';
-    char *at = text;
-    while ((at = strchr(at, '\n')) && !(!strncmp(++at, line, length) && strchr(" \t\r\n", at[length])))
-        ;
-    if (!at)
-        return true;
-    pid_t pid = fork();
-    if (!pid) {
-        execl(PART_ASK, PART_ASK, "confirm", "SWITCHED OFF",
-              "The emulator for this game is switched off on this card. It is still here, so nothing "
-              "has to be downloaded. Other systems that use it come back with it.",
-              "SWITCH ON", "BACK", (char *)NULL);
-        _exit(127);
-    }
-    int status;
-    if (pid < 0 || waitpid(pid, &status, 0) != pid || !WIFEXITED(status))
-        return true;
-    if (WEXITSTATUS(status))
-        return WEXITSTATUS(status) != 1;
-    int fd = open(PART_CHOICES, O_WRONLY | O_CLOEXEC | O_NOFOLLOW);
-    memset(line, ' ', length);
-    if (fd < 0 || pwrite(fd, line, length, at - text) != length || fsync(fd))
-        puts("Bird emulator stays switched off next time");
-    if (fd >= 0)
-        close(fd);
-    return true;
 }
 
 /* PortMaster's own files, and the 32-bit libraries if the card has them. */
