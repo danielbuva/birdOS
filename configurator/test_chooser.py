@@ -173,12 +173,7 @@ class Chooser(unittest.TestCase):
 
     def picked(self):
         self.key("p-custom").click()
-        return [i for i in self.page.locator("#extras input:checked").evaluate_all("e => e.map(i => i.dataset.k.slice(2))")
-                if i not in self.switches()]
-
-    def switches(self):
-        """The emulators that are on every card and can only be switched off (LAYOUT in alpha-parts.py)."""
-        return [c["id"] for c in self.offer["switches"]]
+        return self.page.locator("#extras input:checked").evaluate_all("e => e.map(i => i.dataset.k.slice(2))")
 
     def mine(self):
         return self.page.evaluate("localStorage.getItem('birdos-choices')")
@@ -464,7 +459,7 @@ class Chooser(unittest.TestCase):
         self.open("#p=full&to=me")
         self.key("p-custom").click()
         self.assertEqual(self.page.locator("#extras input").evaluate_all("e => e.map(i => i.dataset.k.slice(2))"),
-                         [c["id"] for c in self.offer["choices"] if c["id"] not in self.offer["hidden"]] + self.switches())
+                         [c["id"] for c in self.offer["choices"] if c["id"] not in self.offer["hidden"]])
 
     def test_a_part_goes_with_what_it_belongs_to_and_custom_comes_back(self):
         self.open("#p=ultra-minimal&to=me")
@@ -619,41 +614,39 @@ class Chooser(unittest.TestCase):
                 self.assertEqual(set(self.picked()), selected)
                 self.assert_card(ids, self.plan(), {choices[i]["part"] for i in selected})
 
-    def test_an_emulator_on_every_card_is_only_switched_off(self):
-        ids = self.card()
+    def test_an_emulator_on_every_card_is_shown_and_never_a_choice(self):
         self.open("#p=standard&to=me")
-        self.assertTrue(self.switches())
-        size = self.page.locator("#build-fine").inner_text()
         self.key("p-custom").click()
-        expect(self.key("x-core-gambatte")).to_be_hidden()  # in a closed list, not in the way
-        self.page.locator("#emulators summary").click()
-        for name in self.switches():
-            expect(self.key("x-" + name)).to_be_checked()
-        expect(self.page.locator("#emulators")).to_contain_text("Switching one off saves no room")
-        self.key("x-core-gambatte").uncheck()
-        expect(self.key("x-core-gambatte")).to_be_visible()  # the list stays open
-        expect(self.page.locator("#build-fine")).to_have_text(size)
-        expect(self.page.locator("#what-list")).to_contain_text("1 emulator switched off")
-        self.assertIn("&del=core-gambatte", self.mine())
-        parts = {c["part"] for c in self.offer["choices"] if c["id"] in self.picked()}
-        self.assert_card(ids, self.plan(), parts, ["core-gambatte"])
-        # An old link that leaves out the two systems of one emulator says the same.
+        shown = self.page.locator("#included li")
+        self.assertGreater(len(self.offer["emulators"]), 40)
+        expect(shown).to_have_count(len(self.offer["emulators"]))
+        expect(shown.first).to_contain_text(", included")
+        expect(self.page.locator("#included input, #included button, #included a")).to_have_count(0)
+        # The best known in sight, the rest one press away.
+        expect(self.page.locator("#included li:visible")).to_have_count(8)
+        expect(self.key("more-included")).to_contain_text(f"+{len(self.offer['emulators']) - 8}")
+        self.key("more-included").click()
+        expect(self.page.locator("#included li:visible")).to_have_count(len(self.offer["emulators"]))
+        self.key("p-standard").click()
+        self.key("p-custom").click()
+        expect(self.page.locator("#included li:visible")).to_have_count(len(self.offer["emulators"]))
+        # An old link or a remembered build that left one out has it back.
         self.visit()
-        self.open("#p=standard&del=sys-gb,sys-gbc&to=me")
+        self.open("#p=standard&del=core-gambatte,sys-gb,sys-gbc&to=me")
         self.key("p-custom").click()
-        expect(self.key("x-core-gambatte")).not_to_be_checked()
+        expect(shown).to_have_count(len(self.offer["emulators"]))
+        expect(self.page.locator("#what-list")).not_to_contain_text("switched off")
 
     def test_every_emulator_a_part(self):
         """The layout that isn't shipped: each emulator adds its own size, and brings RetroArch."""
         self.catalog = every_emulator_a_part(self.catalog)
         self.offer = self.catalog["offer"]
-        self.assertEqual(self.offer["switches"], [])
+        self.assertEqual(self.offer["emulators"], [])
         ids = self.card()
         self.assertIn("retroarch", ids)
         for wanted, parts in ((["core-gambatte", "psp", "music"], {"core-gambatte", "retroarch", "ppsspp", "mpv"}), (["books"], {"koreader"})):
             self.open("#p=ultra-minimal&to=me")
             self.key("p-custom").click()
-            self.page.evaluate("document.querySelector('#emulators').open = true")
             for box in self.picked():
                 self.key("x-" + box).uncheck()
             for box in wanted:

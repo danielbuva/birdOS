@@ -572,6 +572,6 @@ pub fn core_set() -> u64 {
 pub fn boot_set() -> u64 {
     let all = 0u64
     for i: u8 in 0..N { all = all | bit(i) }
-    // Nothing waits for bird-first-game, which has a test of its own: with it this gets too large.
-    all & ~on_demand_set() & ~bit(BIRD_FIRST_GAME)
+    // Little or nothing waits for bird-first-game and bird-parts, which have tests of their own: with them this gets too large.
+    all & ~on_demand_set() & ~bit(BIRD_FIRST_GAME) & ~bit(BIRD_PARTS)
 }

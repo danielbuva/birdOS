@@ -118,7 +118,9 @@ def title(name: str) -> str:
     return out.replace("Pico-8", "PICO-8").replace("Finalburn Neo", "FinalBurn Neo").replace(
         "NES Famicom", "NES / Famicom").replace("Naomi", "NAOMI").replace("Game And Watch", "Game & Watch").replace(
         "Playstation", "PlayStation").replace("Colecovision", "ColecoVision").replace(
-        "Pokemon", "Pokémon").replace("Wonderswan", "WonderSwan")
+        "Pokemon", "Pokémon").replace("Wonderswan", "WonderSwan").replace("Atari St", "Atari ST").replace(
+        "Rpg Maker", "RPG Maker").replace("Zx81", "ZX81").replace("Wasm-4", "WASM-4").replace(
+        "Supergrafx", "SuperGrafx").replace("Chip-8", "CHIP-8")
 
 
 def core_pack(core: str) -> str:

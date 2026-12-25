@@ -102,7 +102,8 @@ if step system; then
     docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/work" "$image" rm -rf /work/console-multilib
     rm -rf "${out:?}/guest" "$out/checked"
     run system-multilib
-    run system-multilib-test & checks=$!
+    rm -f "$out/check-ppsspp"
+    BIRD_PPSSPP_PROBE=$out/check-ppsspp run system-multilib-test & checks=$!
     BIRD_PROFILE=console-multilib BIRD_GUEST_DIR=$out/guest run boot-test || { wait "$checks" || true; exit 1; }
     wait "$checks"
     docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/work" "$image" rm -rf /work/console-multilib-alpha-parts
@@ -161,7 +162,8 @@ print("signed", desc["release"], "build", desc["build"], "parts", " ".join(sorte
 PY
     # The parts files themselves, started before they count as a build: PID 1 is
     # compiled for parts, so the whole build's start says nothing about it.
-    "$repo/tools/cloud/parts-guest-docker.sh" "$out/scratch/signed" "$BIRD_SOURCE_VOLUME" >"$out/parts-guest.log" 2>&1 || {
+    "$repo/tools/cloud/parts-guest-docker.sh" "$out/scratch/signed" "$BIRD_SOURCE_VOLUME" \
+        "$out/check-ppsspp" >"$out/parts-guest.log" 2>&1 || {
         rm -rf "${out:?}/scratch/signed"
         echo "FAILED: the signed parts build did not pass in the guest, see $out/parts-guest.log"
         tail -25 "$out/parts-guest.log"; exit 1; }

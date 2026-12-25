@@ -364,6 +364,23 @@ cores, half of them for filling the card once. The five cases passed there on 20
 and SYSTEM and main's programs, with `bird/` as a folder and packed, also inside a container. A missing switch
 file and a save that is not written each gave `FAIL`. No run on a Mac or with build 20 yet.
 
+## Parts guest
+
+[check-parts-guest.py](check-parts-guest.py) starts a signed build whose big emulators are parts
+([CHOICES](../../docs/CHOICES.md)) on the same emulated card, up to the menu, and plays, deletes and loses parts.
+`release.sh` runs it on the files it has signed, before they count as a build. By hand it is one command with Docker:
+
+```sh
+tools/cloud/parts-guest-docker.sh BUILD STORAGE [PROBE]
+```
+
+Four starts of one card, each a line `PASS` or `FAIL`: `menu`; `all` (PSP played last: only its part is attached, no
+service failed, PPSSPP finds its libraries, a Game Boy and an arcade game run, then PSP is deleted and says so);
+`gone` (the next start without PSP); `lost` (a part's file is missing). PROBE is `check-ppsspp` of
+`system-multilib-test`. No core and no PSP game runs, since the board has no GPU and RetroArch's program is a stand-in.
+Passed on 2026-12-25 in the cloud, without the container and without PROBE, with `ef074e63` merged with `main`, build 20's emulators and
+its Linux. With a damaged PSP part it gave `FAIL`. No run in Docker or on a Mac yet.
+
 ## Play trace guest
 
 [check-play-trace-guest.sh](check-play-trace-guest.sh) runs
