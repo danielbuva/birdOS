@@ -726,13 +726,19 @@ request_reboot() {
 	return "$result"
 }
 
+# The menu drew a goodbye as it left (launcher/bird-goodbye.h; no build does
+# yet). It is seen only if the light and the panel stay on until the kernel ends
+# them. Only the menu's own Shutdown asks for this.
+GOODBYE=${BIRD_GOODBYE_MARKER:-/run/bird/goodbye-drawn}
+
 request_poweroff() {
 	local result
 	CARD_GIVEN_UP=
 	close_game || return $?
 	select_shutdown_mode writing || return $?
 	# Perceived shutdown ends when the light goes out: do it before any I/O.
-	[ "$SHUTDOWN_MODE" = ordered ] || { backlight_power 4; panel_sleep; }
+	[ "$SHUTDOWN_MODE" = ordered ] || { [ "${1:-}" = menu ] && [ -e "$GOODBYE" ]; } ||
+		{ backlight_power 4; panel_sleep; }
 	settle_logs
 	uptime_now "Bird shutdown requested boot_id=$BOOT_ID mode=$SHUTDOWN_MODE uptime=" \
 		>"$SHUTDOWN_LOG"
@@ -1359,7 +1365,7 @@ dispatch_handoff_action() {
 	uptime_now
 	case "$ACTION" in
 		10) consume_handoff_action && first_game ;;
-		11) consume_handoff_action && request_poweroff ;;
+		11) consume_handoff_action && request_poweroff menu ;;
 		12) consume_handoff_action && run_portmaster ;;
 		13) consume_handoff_action ;;
 		14) consume_handoff_action && request_reboot ;;
@@ -1902,7 +1908,7 @@ while :; do
 	uptime_now
 	case "$RESULT" in
 		10) run_games ;;
-		11) request_poweroff ;;
+		11) request_poweroff menu ;;
 		12) run_portmaster ;;
 		13)
 			printf 'bird launcher user-requested reload\n'

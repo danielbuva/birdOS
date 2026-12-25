@@ -38,8 +38,9 @@ don't shorten it.
    file or a zero byte starts the script as before. The log keeps its lines, so `bird-bench.py shutdown` reads it.
 3. **No `timeout` around `systemctl --force`** (step 6). The client now gives up by itself after 2 s for asking and 2 s for
    the answer. That also holds for its other calls.
-4. **Off by default: the panel sleeps from the press** (step 10). The same 120 ms, beside steps 3 to 9 instead of after
-   them. The file `/run/bird/panel-early` turns it on until the next start. A refused or failed shutdown wakes the panel
+4. **Off by default: the panel sleeps from the press** (step 10). The same 120 ms, beside steps 3 to 7 instead of after
+   them. Not beside 8 and 9: the process writing `blank` is inside the driver for the whole wait, and PID 1 ends step 7
+   only when it too has ended (from the source, not run). The file `/run/bird/panel-early` turns it on until the next start. A refused or failed shutdown wakes the panel
    before the light. It is off because no unit has blanked its panel this way.
 
 Together 35 to 50 ms E without the trial and up to 120 more with it.
@@ -49,6 +50,23 @@ Together 35 to 50 ms E without the trial and up to 120 more with it.
 half are orphans, one that writes its save 400 ms after TERM, or 12 s, and one that ignores TERM. Every save was whole at the
 next start and the volume was marked clean after every orderly ending. The host test covers the settings,
 the refusals and the panel. No unit has run it.
+
+## A goodbye on the screen (in no build)
+
+dani asked for it on 2026-12-24. With `-DBIRD_GOODBYE` the menu starts a process of its own as it leaves for Shutdown,
+which draws one still picture ([bird-goodbye.h](../launcher/bird-goodbye.h)) and ends. It marks
+`/run/bird/goodbye-drawn`, and `request_poweroff` then leaves the light on for the menu's own Shutdown. Nothing waits for
+the picture. Restart, the sleep timer, a held button and the empty battery show nothing new.
+
+How long it is seen is how long steps 3 to 9 and the kernel's way to the panel take: about 0.2 s (E, from the 217 ms of
+P2 below). No unit has shown it.
+
+**It takes from the early dark screen.** The panel goes dark with the first command of its power-down and the 120 ms
+follow, so there is no "dark at the end, wait already done". A goodbye of length G gives up to G of that gain back,
+unless the other work takes longer than G + 120 ms. The marker therefore overrides `/run/bird/panel-early`.
+
+**Before it can be turned on:** the early menu has no room for the plain picture (about 7 KB over its limit of
+644,000 bytes).
 
 ## A game still open
 

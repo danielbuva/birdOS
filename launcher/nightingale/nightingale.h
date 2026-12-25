@@ -1310,7 +1310,8 @@ static void look_goodbye(void) {
     ng_sparkle(214, 126, ng_large, NG_LARGE, 230U);
     ng_sparkle(516, 262, ng_mid, NG_MID, 200U);
     ng_sparkle(488, 104, ng_small, NG_SMALL, 200U);
-    ng_centred(&ng_big, 360, 352, "Goodbye", NG_IVORY, 256U, 600);
+    char word[48];
+    ng_centred(&ng_big, 360, 352, ng_case(menu_word[WORD_GOODBYE], word, sizeof(word), 1), NG_IVORY, 256U, 600);
     ng.shown = 0;
     ng_present();
 }

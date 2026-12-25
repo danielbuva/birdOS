@@ -195,6 +195,9 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4
         return 0;
     case 73: return film_wait((void *)a0, a1, (const void *)a2);
     case 101: return 0;
+#ifdef BIRD_GOODBYE
+    case 220: goodbye_draw(); return 1; /* the picture's own process, run here */
+#endif
     case 113: {
         struct timespec *t = (void *)a1;
         u64 ms = film_ms;
