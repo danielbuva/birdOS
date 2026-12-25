@@ -21,18 +21,33 @@ The emulated runs used build 20's cores and base libraries, because those need t
 
 ## What has to be built
 
-One command on the Mac, on a pushed commit, with a **fresh pair of volumes** (the base sources changed).
-The build before stays the source of the checked downloads:
+**First, alone: the base.** It is the biggest unknown, because the security updates changed it and it has
+never been built in Docker. It runs on the Mac, right after 20 is signed and its power-cut check is through,
+when the coordinator says that Docker is free. The thread that ran the freeze of 20 starts it, from a
+clean checkout of a pushed commit:
 
 ```sh
-BIRD_SOURCE_VOLUME=bird-source-21 BIRD_CACHE_VOLUME=<the volumes of build 20> \
-    tools/system/release.sh OUT 21 15 KEYS
+BIRD_SOURCE_VOLUME=bird-source-21 BIRD_CACHE_VOLUME=<volumes of 20> \
+    tools/system/release.sh OUT-base 21 15 KEYS prepare base
 ```
 
+It makes the image and a new pair of volumes, copies the checked downloads, fetches what is new and
+stops after the two bases. About 45 minutes for the bases (measured on build 19) plus the downloads.
+Space: a pair of volumes as large as the one before it (`docker system df -v`); the Mac had 283 GB
+free on 2026-12-25. If a base fails, the same command with `base base` tries it again. Nothing is signed.
+
+**Then the whole build**, at the commit of the freeze, in the same volumes and a new folder:
+
+```sh
+BIRD_SOURCE_VOLUME=bird-source-21 tools/system/release.sh OUT 21 15 KEYS fetch
+```
+
+About one hour, by build 19's times: kernel 6 minutes, cores 14, apps and saves 4, providers, ports and
+reader 15, system with its checks 8. If a base input changed since, it says so and wants a fresh pair.
 Until the freeze says otherwise 21 may replace 15 and newer, as 20 does.
 
 - **Base, both ABIs:** Buildroot 2025.02.21, glibc, FFmpeg 6.1.7, curl 8.24, libarchive 3.8.12, wlroots
-  patch. Never built in Docker yet. Everything after it is built again for that reason.
+  patch. Everything after it is built again for that reason.
 - **Kernel:** `folder_pages`, `loop_read_only`, `closed_list` and `small_parts` on; the watchdog's driver
   last; two security patches, the pin supply patch, `exfat-new-file.patch`. All other start switches stay off.
 - **RetroArch:** `bird-early.patch` and the changed save headers. **Reader:** `reader.patch`.
@@ -85,6 +100,8 @@ SYSTEM now. The rule: what only a background job uses never goes into `bird/`.
 
 ## Clashes found
 
+- **The build would have stopped at its first command:** copying the downloads ran in the new image before
+  anything had built it. Fixed, with `test-release-steps.sh`.
 - **The build would have stopped** in its system stage: the game menu's patches screen was not mounted
   into the container. Fixed. `test-recipe-mounts.py` now checks every file a recipe names.
 - **Backup and sync against emulator choices:** they copied only the usual emulator's save. Fixed on `main`.
