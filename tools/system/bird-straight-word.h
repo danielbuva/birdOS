@@ -5,9 +5,13 @@
  * handheld shows the menu. Freestanding: the menu program and bird-standby. */
 #ifndef BIRD_STRAIGHT_WORD_H
 #define BIRD_STRAIGHT_WORD_H
-#define BIRD_CLOCK_PAGE 0x07000000UL /* its 4 KB page, through /dev/mem */
-#define BIRD_STRAIGHT_AT 0x100U      /* this word */
-#define BIRD_TRIAL_AT 0x11cU         /* the loader's one try for a new build */
+/* Linux's file of the first eight words, 0x07000100 on. The number after
+ * "nvmem" follows probe order, 0 to 7. It is under the clock's own folder and
+ * not under /sys/bus/nvmem (docs/CRASH_LOG.md). */
+#define BIRD_CLOCK_FILE "/sys/devices/platform/soc/7000000.rtc/nvmem0/nvmem"
+#define BIRD_CLOCK_DIGIT (sizeof(BIRD_CLOCK_FILE) - sizeof("0/nvmem"))
+#define BIRD_STRAIGHT_AT 0x00U /* this word */
+#define BIRD_TRIAL_AT 0x1cU    /* the loader's one try for a new build */
 #define BIRD_STRAIGHT_HALF 0x4247U
 
 /* The word for the release named on the kernel's line, or 0 without one. */

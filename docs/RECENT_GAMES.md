@@ -183,7 +183,8 @@ menu 2.5 KB, so turning it on needs the size limit raised.
 - **After the hand-over** no program of ours listens, so a button can't cancel the game any more. If the game never
   draws, the picture stays until its program ends and the menu starts again.
 
-Not checked anywhere but the computer: reading `/dev/mem` this early, the word lasting over a switch-off, and how the
+Both sides use the clock's `nvmem` file. The word lasted over an ordinary restart on A, written from the running system.
+Not checked anywhere but the computer: opening the file this early and its cost, the word lasting over a switch-off, and how the
 picture's size sits against the game's own.
 
 ## PSP games go on too

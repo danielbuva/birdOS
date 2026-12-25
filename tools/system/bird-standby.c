@@ -20,7 +20,6 @@
 #include <sys/file.h>
 #include <sys/inotify.h>
 #include <sys/ioctl.h>
-#include <sys/mman.h>
 #include <sys/pidfd.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -884,16 +883,17 @@ static void go_straight_next(bool note)
         !get("/proc/cmdline", text, sizeof(text)))
         return;
     uint32_t word = bird_straight_word(text);
-    int fd = open("/dev/mem", O_RDWR | O_SYNC | O_CLOEXEC);
+    char path[] = BIRD_CLOCK_FILE;
+    int fd = -1;
+    for (int i = 0; word && fd < 0 && i < 8; i++) {
+        path[BIRD_CLOCK_DIGIT] = (char)('0' + i);
+        fd = open(path, O_WRONLY | O_CLOEXEC);
+    }
     if (fd < 0)
         return;
-    volatile uint32_t *page = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd, BIRD_CLOCK_PAGE);
+    if (pwrite(fd, &word, sizeof(word), BIRD_STRAIGHT_AT) != (ssize_t)sizeof(word))
+        perror("bird-standby: the start's word");
     close(fd);
-    if (page == MAP_FAILED)
-        return;
-    if (word)
-        page[BIRD_STRAIGHT_AT / 4] = word;
-    munmap((void *)page, 4096);
 }
 
 /* An app that must ring holds a shared lock while its time is near (docs/APPS.md). The

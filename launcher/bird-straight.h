@@ -30,36 +30,34 @@ static int straight_began;           /* this start drew black */
 static u64 straight_deadline_ms;
 static u8 straight_menu_image[RG34XX_FB_STRIDE * RG34XX_FB_HEIGHT] __attribute__((aligned(16)));
 
-__attribute__((noinline, minsize)) static volatile u32 *straight_clock(void) {
-    long fd = sys_open("/dev/mem", O_RDWR | O_SYNC | O_CLOEXEC);
-    long page;
-    if (fd < 0) { /* early in the start /dev may be empty */
-        static const char node[] = "/run/bird/mem";
-        (void)syscall6(33, AT_FDCWD, (long)node, 0020000 | 0600, 1L << 8 | 1, 0, 0);
-        fd = sys_open(node, O_RDWR | O_SYNC | O_CLOEXEC);
-        if (fd < 0) return 0;
+/* The clock's words as a file: the first eight, 32 bytes. */
+__attribute__((noinline, minsize)) static int straight_clock(void) {
+    char path[] = BIRD_CLOCK_FILE;
+    long fd = -1;
+    for (char n = '0'; fd < 0 && n < '8'; n++) {
+        path[BIRD_CLOCK_DIGIT] = n;
+        fd = sys_open(path, O_RDWR | O_CLOEXEC);
     }
-    page = syscall6(222, 0, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd, (long)BIRD_CLOCK_PAGE);
-    sys_close((int)fd);
-    return (u64)page >= (u64)-4095L ? 0 : (volatile u32 *)page;
+    return (int)fd;
 }
 
 /* The word is cleared before anything is drawn, so one word gives one black
  * start at most: a program that fails here meets a menu next. */
 __attribute__((noinline, minsize)) static void straight_begin(void) {
     char text[2048];
-    volatile u32 *clock;
-    u32 word, trial;
+    u32 words[8], word, cleared = 0U;
+    int fd, clear;
     if (!STORAGE_READY_SIGNAL[0] || storage_ready ||
         framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888) return;
-    clock = straight_clock();
-    if (!clock) return;
-    word = clock[BIRD_STRAIGHT_AT / 4U];
-    if (word >> 16 != BIRD_STRAIGHT_HALF) return;
-    clock[BIRD_STRAIGHT_AT / 4U] = 0U;
-    if (clock[BIRD_STRAIGHT_AT / 4U]) return;
-    trial = clock[BIRD_TRIAL_AT / 4U];
-    if (trial) return; /* a new build's try */
+    fd = straight_clock();
+    if (fd < 0) return;
+    clear = sys_pread(fd, words, sizeof(words), 0U) == (long)sizeof(words);
+    word = clear ? words[BIRD_STRAIGHT_AT / 4U] : 0U;
+    clear = clear && word >> 16 == BIRD_STRAIGHT_HALF &&
+            sys_pwrite(fd, &cleared, 4U, BIRD_STRAIGHT_AT) == 4 &&
+            sys_pread(fd, &cleared, 4U, BIRD_STRAIGHT_AT) == 4 && !cleared;
+    sys_close(fd);
+    if (!clear || words[BIRD_TRIAL_AT / 4U]) return; /* or a new build's try */
     /* The loader's count of starts that did not finish. */
     if (read_small_file("/proc/device-tree/chosen/bird,boot-safe", text, sizeof(text)) >= 4 &&
         (text[0] | text[1] | text[2] | text[3])) return;

@@ -79,7 +79,6 @@ typedef signed long s64;
 #define O_APPEND 02000
 #define O_NONBLOCK 04000
 #define O_CLOEXEC 02000000
-#define O_SYNC 04010000 /* for /dev/mem */
 #define PROT_READ 1
 #define PROT_WRITE 2
 #define MAP_SHARED 1

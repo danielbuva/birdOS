@@ -55,7 +55,7 @@ static u32 pad_count, pad_at, wakeups;
 static char power[128];
 static u64 power_bytes;
 static u32 pixels[RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT];
-static u32 clock_page[1024]; /* the clock chip's words, for a start without the menu */
+static u32 clock_page[8]; /* the clock chip's words, for a start without the menu */
 static int brightness, button_held;
 static u64 position[16];
 static int appending[16];
@@ -169,7 +169,8 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
         if (!strcmp(base(path), "fb0")) return FB;
         if (!strcmp(base(path), "event4")) return PAD;
         if (!strcmp(path, "brightness")) return LIGHT;
-        if (!strcmp(path, "/dev/mem")) return CLOCK;
+        if (strstr(path, "7000000.rtc/nvmem1/nvmem")) return CLOCK; /* not the first probed */
+        if (strstr(path, "7000000.rtc/")) return -ENOENT;
         if (!strcmp(path, "/run/bird")) return RUN_DIRECTORY;
         if (!strcmp(path, "/storage") || !strcmp(base(path), "roms") ||
             !strcmp(path, BIRD_DEVICE_BACKLIGHT_DIRECTORY) || !strcmp(base(path), "bird-data") ||
@@ -209,7 +210,7 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
         }
         else return -22;
         return 0;
-    case 222: return a4 == FB ? (long)pixels : a4 == CLOCK ? (long)clock_page : -ENOENT;
+    case 222: return a4 == FB ? (long)pixels : -ENOENT;
     case 79: /* every saved state is 1234 bytes, written at 99 */
         memset((void *)a2, 0, 128);
         ((u64 *)a2)[6] = 1234;
@@ -251,6 +252,11 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
         /* fall through */
     case 67: {
         u64 left;
+        if (a0 == CLOCK) {
+            expect((u64)a2 + (u64)a3 <= sizeof(clock_page), "past the clock's words");
+            memcpy((void *)a1, (char *)clock_page + a3, (size_t)a2);
+            return a2;
+        }
         if (a0 == LIGHT) return snprintf((char *)a1, (size_t)a2, "%d\n", brightness) > 0 ? 4 : 0;
         if (!f) return 0;
         if (!strcmp(f->name, LOG)) card->log_reads++;
@@ -271,6 +277,11 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
         }
         u32 keep = (u32)a2;
         u64 at;
+        if (a0 == CLOCK) {
+            expect(n == 68 && (u64)a2 + (u64)a3 <= sizeof(clock_page), "an odd write to the clock");
+            memcpy((char *)clock_page + a3, path, (size_t)a2);
+            return a2;
+        }
         if (a0 == LIGHT) { brightness = atoi(path); return a2; }
         if (!f) return a2;
         if (!strcmp(f->name, LOG)) card->log_writes++;
