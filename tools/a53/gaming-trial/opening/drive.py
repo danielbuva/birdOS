@@ -12,10 +12,14 @@ def tap(c): key(c, 1); time.sleep(.05); key(c, 0); time.sleep(.4)
 def recent(rel):
     assert f' {os.path.dirname(RECENT)} ' in open('/proc/self/mountinfo').read(), 'Bird/state is not covered'
     open(RECENT, 'w').write('\n/storage/roms/'+rel+'\n')
+    # The menu reads the list once and carries it over a game, so only a menu started afresh sees this one.
+    wait(lambda: not busy() and not claims() and menu(), 60, 'something is open'); old = menu()
+    if os.path.exists(P+'bird-launcher-ui-resume'): os.unlink(P+'bird-launcher-ui-resume')
+    sp.run(['systemctl', 'restart', 'essway'], timeout=20, check=True); wait(lambda: menu() and menu() != old, 20, 'the menu did not come back'); time.sleep(3)
     for c in (304, 304, 544, 544, 544, 305): tap(c)   # B B up up up A: Recent, its first game under the cursor
-def play(seconds):
+def play(seconds, rel=None):
     wait(lambda: not busy() and not claims() and menu(), 60, 'something is open'); gate()
-    tap(305); wait(sounds, 60, 'no sound'); time.sleep(seconds)
+    tap(305); wait(sounds, 60, 'no sound'); assert not rel or '/storage/roms/'+rel in r('/proc/'+sp.check_output(['pidof', 'retroarch'], text=True).split()[0]+'/cmdline').split('\0'), 'another game'; time.sleep(seconds)
     t = now(); key(314, 1); time.sleep(.1); key(315, 1); time.sleep(.1); key(315, 0); key(314, 0)
     back = wait(menu, 30, 'no menu'); wait(lambda: not busy() and not claims(), 60, 'the game stayed'); wait(lambda: not sounds(), 20, 'the sound stayed')
     return round((back-t-.1)*1000)
@@ -28,7 +32,7 @@ elif A[1] == 'sp5':
         for i in range(int(A[2])):
             core, system, ext = COUNT[i//2 % len(COUNT)]; want = bool(i % 2); rel = f'{system}/{rom.NAME}.{ext}'
             if want != player: sp.run(['sh', L+'small-player/trial.sh', 'on' if want else 'off'], check=True); player = want
-            recent(rel); play(10); tap(304)
+            recent(rel); play(10, rel); tap(304)
             found = glob.glob(f'/storage/bird-data/Saves/*/{rel}/*.srm'); assert len(found) == 1, ('save files', found)
             pictures, starts, wrong = rom.read(open(found[0], 'rb').read())
             print(f"SP5 round {i} {system} {'bird-play' if player else 'RetroArch'}: pictures {pictures}, power-ons {starts}, wrong {wrong}", flush=True)

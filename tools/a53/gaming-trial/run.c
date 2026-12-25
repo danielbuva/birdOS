@@ -34,8 +34,11 @@ long snd_pcm_writei(void *p, const void *d, unsigned long n) { static long (*r)(
     long f = b(p, 1), z = 0, left = -1; const char *c = d; for (; z < (long)n; z++) { long i = 0; while (i < f && !c[(n - 1 - z) * f + i]) i++; if (i < f) break; }
     dl(p, &left); long v = r(p, d, n); ad('W', v, left, z); return v; }
 static void run(void) { W w = ns(1), u = ns(3), s = samples; rrun(); runs++; runns += ns(1) - w; runcpu += ns(3) - u; tell(); ad('R', samples - s, 0, 0); add("run", w, u, samples - s); }
-static void one(int16_t l, int16_t r) { count(1); s1(l, r); }
-static size_t batch(const int16_t *d, size_t n) { W w = ns(1), u = ns(3); size_t v = sb(d, n); ad('B', n, 0, 0); count(n); tell(); audns += ns(1) - w; add(" audio", w, u, n); return v; }
+/* SNDREC=FILE, which must not exist yet: all the core hands over, in blocks of time (ns), pairs, rate, then the pairs. The game's own sound, whatever the speed. */
+static volatile int keep = -1; static uint64_t half[2 + 256]; static unsigned halves;
+static void put(const int16_t *d, size_t n) { if (keep < 0) return; uint64_t h[2] = {ns(1), n | (uint64_t)rate << 32}; if (write(keep, h, 16) < 0 || write(keep, d, n * 4) < 0) keep = -1; }
+static void one(int16_t l, int16_t r) { if (keep >= 0) { int16_t *h = (int16_t *)(half + 2); h[halves * 2] = l; h[halves * 2 + 1] = r; if (++halves == 512) { put(h, 512); halves = 0; } } count(1); s1(l, r); }
+static size_t batch(const int16_t *d, size_t n) { W w = ns(1), u = ns(3); put(d, n); size_t v = sb(d, n); ad('B', n, 0, 0); count(n); tell(); audns += ns(1) - w; add(" audio", w, u, n); return v; }
 static void video(const void *d, unsigned a, unsigned b, size_t p) { W w = ns(1), u = ns(3); if (d) pics++; else dupes++; vr(d, a, b, p); add(d ? " picture" : " repeat", w, u, a << 16 | b); }
 static void (*gav)(void *); static void av(void *p) { gav(p); double d; memcpy(&d, (char *)p + 32, 8); if (d > 0) rate = d; if (ck && !ck[4]) ck[4] = (W)d; }   /* geometry is 20 bytes, then fps and sample rate as doubles */
 static _Bool (*en)(unsigned, void *); static void (*sete)(void *);
@@ -74,4 +77,4 @@ static void *rep(void *x) { (void)x; int f = open("/run/bird-lab/speed.txt", O_W
         for (; done < nau && done < 400000 && __atomic_load_n(&au[done].k, __ATOMIC_ACQUIRE); done++) dprintf(g, "%c %lu %ld %ld %ld\n", au[done].k, au[done].at / 1000, au[done].n, au[done].left, au[done].zero);
         if (tr && i == 7) { rec = 1; usleep(1500000); rec = 0; usleep(200000); FILE *h = fopen("/run/bird-lab/runs.txt", "w"); if (h) { int m = nev < 20000 ? nev : 20000; for (int j = 0; j < m; j++) fprintf(h, "%lu %d %s|%.3f %.3f %lx\n", ev[j].at / 1000, ev[j].tid, ev[j].n, ev[j].dur / 1e6, ev[j].cpu / 1e6, ev[j].x); fclose(h); } } }
     return 0; }
-__attribute__((constructor)) static void ini(void) { char b[64] = {0}; int f = open("/proc/self/comm", O_RDONLY); if (read(f, b, 63) < 0) {} close(f); if (strncmp(b, "retroarch", 9)) return; f = open("/run/bird-lab/clock", O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0644); if (f >= 0 && !ftruncate(f, 64)) { ck = mmap(0, 64, PROT_READ | PROT_WRITE, MAP_SHARED, f, 0); if (ck == MAP_FAILED) ck = 0; } pthread_t p; pthread_create(&p, 0, rep, 0); }
+__attribute__((constructor)) static void ini(void) { char b[64] = {0}; int f = open("/proc/self/comm", O_RDONLY); if (read(f, b, 63) < 0) {} close(f); if (strncmp(b, "retroarch", 9)) return; char *k = getenv("SNDREC"); if (k) keep = open(k, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644); f = open("/run/bird-lab/clock", O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0644); if (f >= 0 && !ftruncate(f, 64)) { ck = mmap(0, 64, PROT_READ | PROT_WRITE, MAP_SHARED, f, 0); if (ck == MAP_FAILED) ck = 0; } pthread_t p; pthread_create(&p, 0, rep, 0); }
