@@ -311,6 +311,7 @@ A runs before this form had it for every try and every slot.
   | Silent for 150 ms, 700 ms | **never** | **never**, not tried | found |
   | Busy for 1.5 s | found | found | found |
   | Busy for 3 s, longer than SD allows | not tried | not tried | found on the second try |
+- The price for a broken card that is always busy (read, not tried): about 45 s of looking in the background instead of 2, and power off may wait up to 4 s for the look that is running.
 - **What is left, about 17 ms, is mostly the bus at 400 kHz.** Seven milliseconds of it are questions after the card has its address, which SD allows at 25 MHz. In an ordinary start nobody would
   notice, because the card is there before the shell asks. With the split it would be storage's. Not written.
 

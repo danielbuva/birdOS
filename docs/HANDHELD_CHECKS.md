@@ -68,7 +68,7 @@ Times are guesses.
 
 **Beside A, first starts from memory, nothing installed** (each comes back to the installed build with the power button if it hangs)
 - `card_find`, before a build with it goes out ([why](BOOT_STAGES.md#linux-finds-the-card)): a start from power-off (a start from memory finds a card that is awake), two other makes of card in the first slot, a card in the
-  second slot, both at the start and pushed in later, and Wi-Fi joins after a start.
+  second slot, both at the start and pushed in later, and Wi-Fi joins after a start. Also the times of the form that is quick only once, and one sleep and wake, which starts the card again.
 - The same helper in an ordinary start: the log says "Checking disk(s): /dev/mmcblk0p1" every time, and the menu, storage and applications come when they did before. In no build yet.
 
 **With headphones, a USB headset and a Bluetooth headset, about 10 minutes**
