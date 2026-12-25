@@ -84,7 +84,7 @@
       "tools/system/exfat-rename.patch",
       "tools/system/exfat-replace.patch",
       "tools/system/exfat-new-file.patch",
-      "tools/system/exfat-deleted-name.patch (conditional deleted_names=1, currently disabled)",
+      "tools/system/exfat-deleted-name.patch",
       "kernel/rocknix/transform-sunxi-mmc-deferred-wifi.py (defer SD/Wi-Fi)",
       "kernel/rocknix/transform-arm64-fixed-xor.py",
       "kernel/rocknix/transform-dw-uart-fixed-type.py",
