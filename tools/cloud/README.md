@@ -331,6 +331,19 @@ one there too early. It takes hours for all cases, so name them with `--only`. `
 [bird/ one file](../../docs/BIRD_PACK.md#power-cuts-while-it-is-mounted), mounted while the updater works. `--since COMMIT` gives the old
 build the updater and rescue tool of COMMIT, and adds what it does by itself.
 
+The `try-` cases have a loader that gives a new build one try and an updater that knows it
+([LOADER_SAFETY](../../docs/LOADER_SAFETY.md)). The clock chip's word is a file there.
+[check-trial-guest.py](check-trial-guest.py) looks at the other half: when does the new build count as
+running? The emulated board has the real watchdog, word and card, and bird-init, supervisor.sh and the updater are
+the real ones:
+
+```sh
+python3 -B tools/cloud/check-trial-guest.py QEMU TRIAL_IMAGE RG35XX_SP_DTB SHELL_ROOT IMAGE PYTHON_ROOT BUSYBOX
+```
+
+TRIAL_IMAGE is BOARD_IMAGE with [trial-watchdog.patch](../system/trial-watchdog.patch), WATCHDOG, SUNXI_WATCHDOG,
+WATCHDOG_OPEN_TIMEOUT=90, DEVMEM, CGROUPS, MEMCG, FHANDLE and MULTIUSER.
+
 With **real signed builds** it is one command, on the Mac too. It needs Docker and nothing else:
 
 ```sh

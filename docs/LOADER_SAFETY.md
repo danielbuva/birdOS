@@ -73,8 +73,10 @@ After the split, a `START` of the new build that is missing, damaged or refused 
 3. The supervisor reads both, and a unit shows a try that starts and one that hangs.
 
 The build says that it runs as soon as a menu has drawn, once, and before anything that menu chose: a person may stay in it,
-or in a game, far longer than the watchdog waits. Still owed before it is on: in the emulator, a new build left at its menu
-for more than 90 s.
+or in a game, far longer than the watchdog waits. [check-trial-guest.py](../tools/cloud/check-trial-guest.py) shows it on the
+emulated board with its watchdog (2026-12-25, **guest**): left at its menu, or in a game from there, the build is still on
+after 150 s. One that hangs, or whose menus never draw, is ended, and the old build is still selected. A first menu that
+crashes after the supervisor saw it has counted by then.
 
 With a theme chosen, the new build's very first start shows our menu; the theme is back from the next one.
 
@@ -98,6 +100,13 @@ Before the first such build, `check-update-guest.py` from the signed build 20 is
 word is reached on the handheld alone, by the board's name. A limit: a try still `ARMED` in that handheld's clock, which takes
 a switch-off in the instant between the restart and the loader, then counts the next start as a try although both files say
 the same. Nothing ends it, so that one start restarts once after about 100 s. Ending it would cost a register read at every start.
+
+**Every cut was tried** in the emulator with small builds (2026-12-25, `try-` cases of
+[check-update-writes.py](../tools/cloud/check-update-writes.py)): 135,000 cuts, one after each card write of installing, the try that
+starts, one that failed, installing again, keeping, going back, taking the try back, L2+R2 and the same with a theme. After
+each one `extlinux.conf` named a whole build that had run, `trial.conf` a whole one and `spare.conf` one that had run, and the owner's
+next steps, with the word lost, armed or failed, ended with the update kept and every save there. With the fallback off, as
+builds have it, 108,000 cuts of an ordinary update passed too.
 
 Settings in `/storage` have to stay readable one build back, as going back needs today.
 
