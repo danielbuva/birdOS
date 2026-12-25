@@ -42,6 +42,32 @@ Build 20's [lean start](GAMING_STACK.md#what-a-retroarch-start-leaves-out) and c
 "Everything written" adds the start-up cuts for applications ready ([audit](BOOT_AUDIT.md)), the game started beside the shell, and the read ahead below.
 Someone who presses a second or more after applications are ready gets the picture about 0.3 s after the press.
 
+### A first game pressed at the start, piece by piece (A, build 20, 2026-12-25)
+
+Request at 0.32 s of Linux's clock, first Game Boy picture at 1.94 (M, n=8, `tools/bench/game-start.c`; raw files on
+`dani/project-thread-1yozu7`, commit f6a4faf3, `game-start/A/`).
+
+| Piece | ms |
+| --- | ---: |
+| Request to RetroArch: hand-over, `bird-scope`, waiting for the sound server | about 790 |
+| RetroArch to the first picture | 840 |
+
+Inside RetroArch its main thread ran 185 ms and was in uninterruptible sleep, mostly the card, in about 280 of the
+samples taken every 2 to 2.5 ms: **roughly three quarters of it is waiting.** 13.5 MB left the card in that window.
+One traced start (order and shares, E):
+
+| Inside RetroArch | ms |
+| --- | ---: |
+| Loading 26 libraries and relocating (26 reads of file headers alone block 92) | 220 |
+| Settings, folder and core checks | 263 |
+| Core, game, per-game settings | 78 |
+| Screen: GL driver, shaders, fonts | 260 |
+| Sound connection and first frame | 79 |
+
+The largest piece is the card, on both sides of RetroArch's start: that also explains why moving the sound wait
+([B47](HANDHELD_CHECKS.md)) and starting early gain little. Tried next: the same packed pages of SYSTEM read in one
+pass from the game's request (`tools/bench/page-replay.c`). Not measured yet.
+
 ### What the unpacking holds (C)
 
 Build 19's list for a Game Boy game, as `bird-ready unpack` reads it: 46.1 MB, 15.8 MB packed. About 5 MB of that is
