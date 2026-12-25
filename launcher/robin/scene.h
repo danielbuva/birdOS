@@ -61,10 +61,22 @@ static void rb_run(int y, int x0, int x1, u32 tone, u32 share) {
     }
     if (x0 & 15) rb_dot(a, y, tone, share * (u32)(16 - (x0 & 15)) >> 4), a++;
     u32 *out = rb_to + y * RW;
-    if (share >= 256U)
-        for (int x = a; x < b; x++) out[x] = tone;
-    else
-        for (int x = a; x < b; x++) out[x] = rb_mix(out[x], tone, share);
+    typedef u32 rb_four __attribute__((vector_size(16), aligned(4), may_alias));
+    int x = a;
+    if (share >= 256U) {
+        rb_four v = {tone, tone, tone, tone};
+        for (; x + 4 <= b; x += 4) *(rb_four *)(out + x) = v;
+        for (; x < b; x++) out[x] = tone;
+    } else {
+        u32 keep = 256U - share, rb = (tone & 0xff00ffU) * share, g = (tone & 0x00ff00U) * share;
+        for (; x + 4 <= b; x += 4) {
+            rb_four under = *(const rb_four *)(out + x);
+            rb_four r = ((under & 0xff00ffU) * keep + rb) >> 8 & 0xff00ffU;
+            rb_four green = ((under & 0x00ff00U) * keep + g) >> 8 & 0x00ff00U;
+            *(rb_four *)(out + x) = r | green;
+        }
+        for (; x < b; x++) out[x] = rb_mix(out[x], tone, share);
+    }
     if (x1 & 15) rb_dot(b, y, tone, share * (u32)(x1 & 15) >> 4);
 }
 
@@ -73,6 +85,16 @@ static void rb_rect(int x0, int y0, int x1, int y1, u32 tone, u32 share) {
 }
 
 static u32 rb_root(u32 n) {
+#if defined(__clang__)
+    /* Oval distances fit the exact float integer domain; correct the
+     * rounded hardware square root to the original integer floor. */
+    if (n <= 0xffffffU) {
+        u32 q = (u32)__builtin_elementwise_sqrt((float)n);
+        if (q * q > n) q--;
+        if ((q + 1U) * (q + 1U) <= n) q++;
+        return q;
+    }
+#endif
     u32 r = 0U, bit = 1U << 30;
     while (bit > n) bit >>= 2;
     for (; bit; bit >>= 2) {
@@ -85,12 +107,13 @@ static u32 rb_root(u32 n) {
 /* An ellipse with its middle at cx, cy. */
 static void rb_oval(int cx, int cy, int rx, int ry, u32 tone, u32 share) {
     if (rx <= 0 || ry <= 0) return;
-    for (int y = -ry; y < ry; y++) {
+    for (int y = -ry; y < 0; y++) {
         int d = 2 * y + 1; /* twice the row's middle */
         u32 left = (u32)(4 * ry * ry - d * d);
         /* half the width in 1/16: 16 rx sqrt(1 - (y/ry)^2) */
         int half = (int)(rb_root(left * 64U) * (u32)rx / (u32)ry);
         rb_run(cy + y, cx * 16 - half, cx * 16 + half, tone, share);
+        rb_run(cy - y - 1, cx * 16 - half, cx * 16 + half, tone, share);
     }
 }
 
@@ -139,9 +162,19 @@ static void rb_land(int base, int m1, int h1, int m2, int h2, u32 top, u32 botto
         u32 *out = rb_to + y * RW;
         if (y >= low) /* below every bump: the whole row */
             for (int x = 0; x < RW; x++) out[x] = tone;
-        else
-            for (int x = 0; x < RW; x++)
-                if (y >= line[x]) out[x] = tone;
+        else {
+            typedef short rb_short4 __attribute__((vector_size(8), aligned(2), may_alias));
+            typedef int rb_int4 __attribute__((vector_size(16)));
+            typedef u32 rb_four __attribute__((vector_size(16), aligned(4), may_alias));
+            rb_short4 row = {(short)y, (short)y, (short)y, (short)y};
+            rb_four color = {tone, tone, tone, tone};
+            for (int x = 0; x < RW; x += 4) {
+                rb_short4 height = *(const rb_short4 *)(line + x);
+                rb_four cover = (rb_four)__builtin_convertvector(row >= height, rb_int4);
+                rb_four under = *(const rb_four *)(out + x);
+                *(rb_four *)(out + x) = (color & cover) | (under & ~cover);
+            }
+        }
     }
 }
 
