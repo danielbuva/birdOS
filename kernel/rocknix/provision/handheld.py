@@ -21,6 +21,7 @@ it: 0 done, 1 refused, 3 an update waits for Keep, 4 "forget" has to come first,
 5 there is no update file with this part on the card.
 """
 import contextlib
+import errno
 import fcntl
 import hashlib
 import json
@@ -33,6 +34,7 @@ import subprocess
 import sys
 import time
 import zipfile
+import zlib
 
 import card_map
 import offline as u
@@ -48,6 +50,7 @@ TITLES = "update/parts.tsv"  # id, then what a person reads
 ALONG, ALONG_LIST = "along/", "update/along.tsv"  # name under Bird/, size, sha256
 PACKAGE = re.compile(r"apps/([a-z0-9]+(?:-[a-z0-9]+)*)-([1-9][0-9]{0,8})\.birdapp")
 LANGUAGE = re.compile(r"languages/[a-z]{2,8}\.birdlang")
+NOT_ALL = ("SOME LOOKS OR LANGUAGES", "DID NOT COME ALONG")
 RESTART, WAITING, RETURNED, NO_FILE = 10, 3, 4, 5
 PARTS = Path("/run/bird/packs")  # bird-part.h mounts them here.
 SCOPE = "/usr/bin/bird-scope"
@@ -511,19 +514,31 @@ def to_bring(card, desc, archive):
 
 
 def bring(card, archive, files):
-    """Never a reason to fail an update that is installed: a look that did not
-    come gives the birdOS menu, a language some English."""
-    try:
-        for name, record in sorted(files.items()):
+    """Why not everything came along, or "". Never a reason to fail an update
+    that is installed: a look that did not come gives our own menu, a language
+    some English. The update file stays then, and opening it again goes on."""
+    missing = []
+    for name, record in sorted(files.items()):
+        try:
             info = archive.getinfo(ALONG+name)
             u.require(info.file_size == record[0], "damaged update file")
             target = card.data/"Bird"/name
             u.publish(lambda: archive.open(info), target, record, target.parent/u.SCRATCH)
-        if any(map(PACKAGE.fullmatch, files)):
+        except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile, zlib.error) as error:
+            missing.append(error)
+    if any(map(PACKAGE.fullmatch, files)):
+        try:
             # It names the new ones in the list of apps, then deletes the old.
             subprocess.run([STORE, "index"], check=True, timeout=100)
-    except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
-        print(f"bird update: not all came along: {error}", flush=True)
+        except (OSError, subprocess.SubprocessError) as error:
+            missing.append(error)
+    if not missing:
+        return ""
+    print(f"bird update: not all came along: {missing}", flush=True)
+    if any(isinstance(e, OSError) and e.errno == errno.ENOSPC for e in missing):
+        return "THE CARD IS FULL"
+    whole = all(isinstance(e, (OSError, subprocess.SubprocessError)) for e in missing)
+    return "THEY COULD NOT BE WRITTEN" if whole else "THE UPDATE FILE IS DAMAGED"
 
 
 def titles(archive, desc):
@@ -677,7 +692,9 @@ def apply(card, path, trust):
             card.change(u.accept_build, card.both_keys(others[0]))
         if adding:
             u.add_parts(card.data, desc, adding, stored(path, desc))
-        bring(card, archive, along)
+        if why := bring(card, archive, along):
+            console.tell(*NOT_ALL, why, "", "THE UPDATE FILE IS STILL THERE", "OPEN UPDATES TO TRY AGAIN")
+            return 0
         u.erase([path])
         console.tell("THE PARTS ARE ADDED" if adding else "THE UPDATE IS FINISHED")
         return 0
@@ -706,7 +723,8 @@ def apply(card, path, trust):
     done = card.change(lambda *a: u.install_build(*a, loader=loader, add=add), card.incoming, trust)
     # The loader reads a kernel in one piece fastest.
     print(f"bird update: kernel pieces: {done.get('kernel_pieces')}", flush=True)
-    bring(card, archive, along)
+    if left := bring(card, archive, along):
+        console.tell(*NOT_ALL, left, "", "THE NEW VERSION STARTS NOW", "OPEN UPDATES THERE TO FINISH")
     if theme:  # Installed for the new build too, or its own menu starts.
         try:
             why = card.change(themes.renew, desc["release"], card.work, theme[0])
@@ -718,7 +736,8 @@ def apply(card, path, trust):
             console.tell(what+" IS OFF FOR NOW", why, *(
                 ["ADD ITS NEW VERSION FROM THE WEB PAGE"] if why == themes.OTHER_VERSION else []))
     u.clear(card.incoming)
-    u.erase([path])
+    if not left:
+        u.erase([path])
     os.sync()
     console.show("RESTARTING")
     return RESTART

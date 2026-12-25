@@ -304,7 +304,7 @@ static void note(const char *a, const char *b) {
         for (const char *s = parts[i]; s && *s; s++)
             if (report_bytes < sizeof(report)) report[report_bytes++] = *s;
 }
-static const char *reason;  /* for the screen */
+static const char *reason;  /* for the screen, which shows 40 characters */
 static int refuse(const char *why, const char *what) { note(reason = why, what); return REFUSED; }
 static int broken(const char *why, const char *what) { note(reason = why, what); return BROKEN; }
 
@@ -885,11 +885,11 @@ static int check_layout(void) {
         return refuse("another card layout", 0);
     join(path, data, "/", BIRD_RESCUE_STORAGE, 0);
     if (kind(path, &size) != ENTRY_FILE || size != STORAGE_BYTES || (fd = sys_open(path)) < 0)
-        return refuse("missing settings image: this is not an OS repair", 0);
+        return refuse("not repairable - settings image missing", 0);
     n = read_at(fd, magic, 2, 1080);
     sys_close(fd);
     if (n != 2 || magic[0] != 0x53 || magic[1] != 0xef)
-        return refuse("damaged settings image: this is not an OS repair", 0);
+        return refuse("not repairable - settings image damaged", 0);
     join(path, flash, "/bird-releases", 0, 0);
     if (each_entry(flash, developer, 0) || each_entry(path, developer, 0))
         return refuse("developer files on BIRD", 0);
@@ -976,7 +976,7 @@ static const char *other_variant(const struct build *b, const char *stored_base,
     /* Both bodies were parsed, so both have the same bytes cut out. */
     if (!load(&stored, stored_base))
         return stored.body_bytes == b->body_bytes && same_bytes(stored.body, b->body, b->body_bytes)
-            ? 0 : "the installed build has another description";
+            ? 0 : "another description is installed";
     if (!known) return "the installed build is not this one";
     join(path, data, "/Bird/runtime/", b->release, "/components.json");
     n = read_file(path, text, sizeof(text) - 1);
@@ -1109,7 +1109,7 @@ static int repair(const char *release) {
             !holds(path, f->at, f->size, f->digest))
             return refuse(update[0] ? "the update file is damaged" : "missing or damaged in the bundle: ", update[0] ? 0 : f->name);
     }
-    if (!ready()) return refuse("this system can not replace a file safely", 0);
+    if (!ready()) return refuse("can not replace a file safely", 0);
     /* A power cut may have left them: the old file of an exchange, and the one
      * that held KERNEL's place. They would count as used space. */
     file_root(root, &target, &(struct file){ .boot = 1 });
@@ -1245,7 +1245,7 @@ static int check_previous(void) {
     char root[PATH_BYTES], path[PATH_BYTES];
     int status = check_layout();
     if (status) return status;
-    if (!start_of(&target)) return refuse("the previous build does not support this screen", 0);
+    if (!start_of(&target)) return refuse("old build does not support this screen", 0);
     for (int i = 0; i < target.count; i++) {
         struct file *f = &target.files[i];
         file_root(root, &target, f);

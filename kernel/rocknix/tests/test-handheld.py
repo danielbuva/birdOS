@@ -2,6 +2,7 @@
 """The on-console updater (provision/handheld.py) on disposable directories."""
 import tempfile
 import contextlib
+import errno
 import importlib
 import hashlib
 import io
@@ -148,7 +149,7 @@ class Handheld(built.BuildFixture):
                            "languages/es.birdlang": b"viejo", "languages/xx.birdlang": b"theirs"}.items():
             put(self.data/"Bird", name, body)
         store = self.root/"bird-store"
-        store.write_text(f"#!/bin/sh\nls {self.data}/Bird/apps >{self.root}/indexed; rm {self.data}/Bird/apps/linnet-1.birdapp\n")
+        store.write_text(f"#!/bin/sh\nls {self.data}/Bird/apps >{self.root}/indexed; rm -f {self.data}/Bird/apps/linnet-1.birdapp\n")
         store.chmod(0o755)
         files = {"apps/linnet-2.birdapp": b"new", "apps/tern-2.birdapp": b"x", "apps/jay-2.birdapp": b"x",
                  "languages/es.birdlang": b"nuevo", "languages/pt.birdlang": b"novo"}
@@ -182,6 +183,41 @@ class Handheld(built.BuildFixture):
         put(self.data/"Bird", "apps/installed.tsv", listed.format(2).encode())
         h.pack(self.root/"bundle-v2", update, self.root/"along")
         self.assertIn("THIS CARD IS UP TO DATE", self.press()[1][-1])
+
+    def test_says_when_not_everything_came_along(self):
+        """A full card: the update is in, its file stays and finishes it later."""
+        for name in ("es", "pt"):
+            put(self.data/"Bird", f"languages/{name}.birdlang", b"old")
+        update = self.copy("v2", 2, 1, along=self.along({f"languages/{n}.birdlang": b"new "+n.encode() for n in ("es", "pt")}))
+        publish = u.publish
+
+        def failing(error):
+            def one(source, target, *rest):
+                if target.name == "es.birdlang":
+                    raise error
+                return publish(source, target, *rest)
+            return patch.object(u, "publish", one)
+        full = OSError(errno.ENOSPC, "No space left on device")
+        with failing(full):
+            status, shown = self.press(True)
+        self.assertEqual((status, self.active()), (h.RESTART, "v2"))
+        self.assertTrue(any("DID NOT COME ALONG / THE CARD IS FULL" in x for x in shown), shown)
+        self.assertTrue(update.exists())
+        # One that fails does not keep the others away.
+        self.assertEqual((self.data/"Bird/languages/pt.birdlang").read_bytes(), b"new pt")
+        kept = [True]  # The first time Keep comes before it, then it goes on.
+        for error, why in ((full, "THE CARD IS FULL"), (OSError(errno.EIO, "x"), "THEY COULD NOT BE WRITTEN"),
+                           (zipfile.BadZipFile("x"), "THE UPDATE FILE IS DAMAGED")):
+            with failing(error):
+                status, shown = self.press(*kept, True)
+            self.assertEqual(status, 0)
+            self.assertTrue(any(x.startswith("FINISH THIS UPDATE?") for x in shown), shown)
+            kept = []
+            self.assertIn(f"DID NOT COME ALONG / {why}", shown[-1])
+            self.assertTrue(update.exists())
+        self.assertEqual(self.press(True)[1][-1], "THE UPDATE IS FINISHED")
+        self.assertFalse(update.exists())
+        self.assertEqual((self.data/"Bird/languages/es.birdlang").read_bytes(), b"new es")
 
     def test_what_comes_along_never_fails_an_update(self):
         put(self.data/"Bird", "apps/linnet-1.birdapp", b"old")
