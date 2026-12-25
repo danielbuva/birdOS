@@ -44,6 +44,8 @@ matched between arms but not identical to a cold boot.
 * `device.sh` (on B): refuses unless Linux started at EL2 and only CPU0 is
   online, pins CPU0 at 1008 MHz, loads the module with the payload, arms it
   and requests a normal reboot.
+* `beside.py UNIT LAB put FILES OUT` copies a finished build beside the installed one on A, B or C, so that `trial.py` can start it,
+  and `remove` erases exactly that. It writes nothing before the unit has shown its own chip and card numbers, runs the build it selects and has room.
 * `run.py OUT LABEL=PAYLOAD ... --rounds N` (host): ABBA order, battery,
   USB, voltage and temperature checks before every trial, waits for the new
   boot and the closed-lid CPU0 state, collects `bird-bench boot-sample

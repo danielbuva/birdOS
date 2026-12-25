@@ -1,14 +1,15 @@
 # Recent
 
-The root **Recent**, or **Menu** from anywhere, lists what was opened last, newest first:
+The root **Recent** lists what was opened last, newest first:
 games, songs, books, films and apps such as PortMaster. A opens one, a game where it was
-left. Menu or B closes the list again, on the row it was opened from. dani asked for it on
+left. B closes the list again, on the row it was opened from. The Menu button led here until
+2026-12-24 and now opens the [quick panel](MENU.md#the-quick-panel). dani asked for the list on
 2026-12-22, after PaperPlane's list, with both the showing and the number set on the
 handheld, and widened it from games to everything on 2026-12-23.
 
 - Opening something again moves it to the front. It is never there twice.
 - Moving through menus and changing settings are not activity.
-- An empty list is not shown: the root is quiet and Menu does nothing.
+- An empty list is not shown: the root is quiet.
 
 State: in the source, host-tested, on no unit. Check [B21](HANDHELD_CHECKS.md).
 
@@ -40,7 +41,7 @@ trial, off).
 | In the file | Meaning |
 | --- | --- |
 | no file, or anything else | 9 |
-| `0` | Hidden. Menu does nothing |
+| `0` | Hidden |
 | `1` to `36` | How many things show |
 | above 36, two digits | 36 |
 
@@ -62,10 +63,10 @@ trial, off).
 | --- | --- | --- |
 | Starting a game | Create a temp file, two writes, close, rename | Open, one write, close |
 | Starting the newest game again | The same five | Nothing |
-| Pressing Menu | Nothing happened | One redraw, no file |
-| Menu after a game | | No read: the list travels in the return record under `/run` |
-| Menu after a start or a tool | | Two reads behind the menu, after input and Favorites |
-| Menu after a start, hidden | | One read |
+| Opening it | Nothing to open | One redraw, no file |
+| Recent after a game | | No read: the list travels in the return record under `/run` |
+| Recent after a start or a tool | | Two reads behind the menu, after input and Favorites |
+| A start, hidden | | One read |
 | Resting | | No wakeup |
 
 Operations, counted by the host test. Times are for B21. The menu program grows
