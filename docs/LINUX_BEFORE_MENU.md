@@ -199,6 +199,10 @@ the next one is written. The boot core has about 20 million instructions to do b
 **What only A can show:** the gains, and for `power_chip_first` the real bus, sleep and wake. The bus now sleeps after the devices that use it, which is the safer order,
 but no one has tried it. Try each alone from memory with `early_marks=1` in two starts, `records_beside` last.
 
+**`records_beside` on A (M, 2026-12-25),** on top of `early_records`, eight starts each in turn with a control: jump to the menu 383.3 (381.8–385.2) to **373.2 ms** (370.8–375.6),
+menu by Linux's clock 92 to 88, applications 430 both. No new line in the log, the same devices and free memory. It stays **off** until twenty starts with
+all gains together, each followed by filling and checking most of the memory, have passed.
+
 ## The rows
 
 **1. The display clock.** From the panel's message to the first display part
