@@ -80,6 +80,8 @@ pub struct R {
     pub anyone: bool = false,
     /// Services someone may ask for, and to stop.
     pub asks: u64 = 0u64,
+    /// Those asked for with `restart`, which also starts one again that ended well.
+    pub renews: u64 = 0u64,
     /// Services whose condition (if_exists, unless_exists, a mask) keeps them out.
     pub unmet: u64 = 0u64,
     /// Take one `after` out of the table: `user` no longer waits for `used`. 255: none.
@@ -312,7 +314,7 @@ impl verify.Model<S, A> for M {
                 if simple && may && has(m.r.may_quit, i) { out.push(A.Quit { i }) }
             }
             if has(m.r.asks, i) && !s.shut {
-                if !has(s.running | s.stopping | s.restarting, i) && !(waiting(s, i) && has(s.requested, i)) && !has(s.done, i) { out.push(A.Ask { i }) }
+                if !has(s.running | s.stopping | s.restarting, i) && !(waiting(s, i) && has(s.requested, i)) && (!has(s.done, i) || has(m.r.renews, i)) { out.push(A.Ask { i }) }
                 if has(s.running | s.restarting, i) { out.push(A.StopAsk { i }) }
             }
             if has(s.restarting, i) { out.push(A.Restart { i }) }
