@@ -174,7 +174,8 @@ signature check, the version comparison and the file format (a ZIP of the
 signed bundle). Everything else comes from the update being installed, so a
 later build can change the kernel, the layout checks or the screens without
 stranding older testers. `handheld.py pack` refuses a bundle without the
-updater and a trust file, for the same reason.
+updater and a trust file, for the same reason. The whole list is in
+[what a later build may change](#what-a-later-build-may-change).
 
 The release carries [handheld.py](../kernel/rocknix/provision/handheld.py),
 `offline.py`, what they import and `trust.pubs` in `update/` on BIRD, outside
@@ -221,6 +222,52 @@ and a death at every write.
 [check-update-guest.py](../tools/cloud/check-update-guest.py) runs it on an
 emulated card with real buttons and power cuts, with Linux 7.0.11 (Ubuntu's 6.8 before
 2026-12-23) and Ubuntu's Python rather than ours.
+
+### What a later build may change
+
+*Gone through on 2026-12-25 for the first public build. In no build yet.* Whatever that build's updater refuses, it refuses
+for ever. An update has two halves. The **old half** runs in the installed build: it finds the file, checks the signature, unpacks
+`update/` and starts the installer in there. The **new half** is that installer. It comes with the update, so its rules can change with every build.
+
+| The old half refuses | Could a later build need it? | So |
+| --- | --- | --- |
+| A file without a signature by one of its keys | Yes, once a key is replaced | Stays, it protects the card. Sign with a key that every public build knows, or keep a build in between |
+| A name other than `*.birdupdate`, a file that is no ZIP, `build.json` over 1 MiB, `build.sig` over 8 KiB | No | Fixed format |
+| `build.json` without `release`, `build`, `follows`, `boot`, `runtime` (each file with size and SHA-256), or with a release name other than `v` and a digit first, 64 characters at most | No. More words are fine | Fixed format |
+| An update without `update/handheld.py` and `update/trust.pubs` | No | Fixed format. It is started as `handheld.py apply FILE KEYS`, with `BIRD_UPDATE_AGREED` and `BIRD_UPDATE_NEW` set after a download |
+| A build number that isn't higher | No | Going back is its own way |
+| Two files on one block, a damaged list of used blocks | No | Stays, it protects saves |
+| A card where the selector names another build than the running one | No | Stays: "restart first" |
+| Over Wi-Fi: a file more than 2 MB and 1 KB for each file longer than what is signed | Yes, with new kinds of files | Every file inside is named in `build.json` or `along.tsv`. **Loosened:** it may be shorter, and the answer may say more |
+| Over Wi-Fi: less room than the file and two unpacked copies | Perhaps | Stays. A copied file goes on, there the new half counts |
+| ~~A loader it doesn't know, while an older build is still beside it~~ | Yes, after a loader write by hand | **Removed.** Which loaders are fit is the new half's to say |
+| ~~A line in `along.tsv` that it doesn't know~~ | Yes | **Loosened:** passed over |
+| ~~The newest file on the card needs a build in between, which is there too~~ | Yes | **Loosened:** that build comes first |
+| ~~Another kernel number, or a word it doesn't know, in the description of a build it goes back from and deletes~~ | Yes, with the first new kernel | **Loosened:** only handheld model, chip and card layout count |
+
+Going back also makes the old build read what the new one left. A larger STORAGE is no reason to refuse any more, and L2+R2 calls the
+newer build's file another version, not a damaged one.
+
+**The new half has to read every public build before it.** It compares an installed build only with that build's signed list. Up to now it also held it to
+the new build's own rules, so a kernel other than 7.0.11 would have stopped every update for good. Its remaining rules, for whoever changes them:
+
+- **Loaders:** `LOADERS` never loses one that a public card may hold. A replaceable part that needs a newer locked part has to refuse
+  before it writes.
+- **Room:** at most [56 MiB on BIRD](UPDATE_SPACE_BUDGET.md#a-builds-half-of-bird). BIRD-DATA has no limit of ours: it asks for free space in MB.
+- **What it runs on** is the old build's Python, `bird-store`, `bird-scope` and kernel. Use nothing that the oldest build after `follows` lacks.
+- **Card layout:** `bird-layout-v1-A`, both partitions, their formats and `Bird/runtime/storage.ext4` stay.
+- **Settings and names on the card** stay readable for the build before, because a person can go back ([names](#names-a-card-has-written-down)).
+- **Keys:** a build's own keys, and for two builds together at most six. A build that drops a key can still delete the build before.
+
+**A build in between.** `follows` is the lowest build number that may install directly. Raise it only when nothing else works. For
+copied files the person needs both. For Wi-Fi every build carries its own address in `update/newest`: a release that some cards can't take gets
+a new address, and the old one goes on naming the last build that they can.
+
+**The check before every release.** `release.sh` runs [check-update-path.py](../tools/system/check-update-path.py) with the update file of each
+public build, which lie in `public` beside the release keys. The updater inside each has to install the new build, go back, delete it, install it
+again and keep it, with every loader that build was signed for. [test-update-path.py](../kernel/rocknix/tests/test-update-path.py) does the same with a
+made-up later build: another kernel number, a file for the loader, a second system file, other build inputs, more words in the
+description, three new keys. `check-update-guest.py --later` runs that one on an emulated card with FAT32 and exFAT (passed 2026-12-25). No handheld has run it.
 
 ### Looks and languages that come along
 
@@ -353,6 +400,9 @@ Two rules since build 15:
   first and know only `fe50103b`, so on Loader 1 or 2 **Tools > Update** refuses there before the
   new build's code runs. Such a card takes its next update
   [over the developer link](#over-the-developer-link), whose tool brings its own updater.
+
+For the build after 20 a third: Keep and going back don't ask for the loader at all. Both builds started on this card, and a build
+that doesn't know a later loader could otherwise never make room for the next one.
 
 **With `next-b` on the card**, by the build that is installed. All loaders end below 0.6 MB, and BIRD starts at 16 MB.
 Before that loader is written, a build that knows it should be installed, build 18 or later:
@@ -539,7 +589,7 @@ Host tests cover the pinning on its own. A complete release built with
 
 The alpha trusts two keys: the **release key** and an **offline spare**. A
 signature from either one alone is accepted. A trust file is just their public
-keys one after another (one to three), and the rescue tool and `offline.py`
+keys one after another (one to three; six where two builds' keys count together), and the rescue tool and `offline.py`
 both take that file. A, B and C keep the development key.
 
 To create them, on the Mac, never inside the repository:
@@ -872,7 +922,7 @@ plus the bundle until acceptance. Details are in the
 
 ## Decisions for dani
 
-Both belong to the [pre-release architecture pass](BOOT_CONTRACT.md#pre-release-architecture-pass-deferred).
+BIRD's size is settled, the loader is open. Both belong to the [pre-release architecture pass](BOOT_CONTRACT.md#pre-release-architecture-pass-deferred).
 The design above works with every option. No recommendation is made here.
 
 ### Loader
@@ -915,6 +965,8 @@ It needs all of this:
 - Without a previous build nothing is tried. bird-boot can already blink the power light.
 
 ### BIRD size
+
+**Decided: 128 MiB** (dani, 2026-12-25), with [56 MiB for each build](UPDATE_SPACE_BUDGET.md#a-builds-half-of-bird). What it was chosen from:
 
 Two trees must fit. The required space includes the updater's allowance of
 128 KiB per file and 4 MiB.

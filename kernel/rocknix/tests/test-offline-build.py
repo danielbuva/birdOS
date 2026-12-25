@@ -784,7 +784,7 @@ class OneBuild(BuildFixture):
         # generously, then the margin of an install and 4 MiB for everything else.
         self.assertGreaterEqual((layout.BOOT_MIB << 20) - (2 << 20), 2*u.BOOT_ROOM + u.MARGIN + (4 << 20))
         self.assertLess(u.KERNEL_LIMIT*2, u.BOOT_ROOM)
-        needs = u.boot_room(u.inventory(self.v1/"boot"))
+        needs = u.boot_room(u.inventory(self.bundle("v4", 4, 1)/"boot"))
         with patch.object(u, "BOOT_ROOM", needs + 200):  # The digits of a size may differ.
             self.bundle("v2", 2, 1)
         with patch.object(u, "BOOT_ROOM", needs - 200):

@@ -162,7 +162,7 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
         lambda: left("song", kind=6, game="/storage/media/LISTEN/a.song"), lambda: left("book", kind=7),
         lambda: left("second-card", game="/storage/roms/GB/.sd2/a.gb"), lambda: left("no-kind", kind=12),
         *(lambda t=t: left("has-" + t.replace("/", "-"), there=t) for t in (
-            "state/player", "player", "netplay", "state/link-resume", "state/link-bt-was-off", "psp")),
+            "state/player", "player", "netplay", "state/link-resume", "state/link-bt-was-off", "psp", "battery-empty")),
         lambda: left("port", kind=3), lambda: left("settings", action="15\n"), lambda: left("torn", action="10"),
         lambda: left("crashed", action=None), lambda: left("no-frame", frame=None),
         lambda: left("theme", frame="carousel\n"), lambda: left("journal", apps="use\tplaytime\tplay-log\n"),
@@ -246,7 +246,7 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
     body = re.search(r"^run_content\(\) \{\n(.*?)\tif \[ -n \"\$first\" \]; then\n\t\tjoin_first_game", shell, re.M | re.S)[1]
     ours = set(re.findall(r"^([a-z_]+)\(\) \{", shell, re.M))
     asks = {word for word in re.findall(r"[a-z_]+", re.sub(r"^\s*#.*", "", body, flags=re.M)) if word in ours}
-    assert asks == {"uptime_now", "player_may_start", "read_apps", "play_limit_begin", "play_note",
+    assert asks == {"uptime_now", "battery_may_start", "player_may_start", "read_apps", "play_limit_begin", "play_note",
                     "transition_boost"}, asks
     assert set(re.findall(r'"\$\{?([A-Z_]+)[^"]*"(?= [a-z])', body)) == {"CONTENT_CLIENT", "LINK"}
     before = re.search(r"^wait_content_cleanup\n(.*?)^$", shell, re.M | re.S)[1].split()

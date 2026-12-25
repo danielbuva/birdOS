@@ -9,10 +9,15 @@ outside the picture, the near or the far shape of an object, a light. Here a car
 own names each program the way the games do and uses those commands. What has to be on the
 screen follows from what the command is for, so no renderer is the measure. No game is needed.
 
-TREE and how to build it: tools/cloud/check-n64-microcodes.py.
+One thing here is as on the handheld: its graphics driver divides a corner by W before the chip cuts off
+what reaches behind the camera, so a corner with W = 0 is no place at all and its triangle is lost.
+A computer's driver cuts first. DIVIDES makes it lose such corners too.
+
+TREE and how to build it: tools/cloud/check-n64-microcodes.py. Needs a C compiler and OpenGL's headers.
 """
 import argparse
 import importlib.util
+import os
 import struct
 import subprocess
 import sys
@@ -34,6 +39,40 @@ PLAIN = b"RSP Gfx ucode F3DEX       fifo 2.08  Yoshitaka Yasumoto 1999 Nintendo.
 SHADE, TEXTURE = 0xFFFE793C, 0xFFFCF87C                     # the corners' colour; the texture with the corners' alpha
 SOLID, CLEAR = 0x0F0A4000, 0x00504340                       # how a pixel goes over the one before it
 SMOOTH = 0x200004
+
+DIVIDES = r"""
+#define _GNU_SOURCE
+#include <dlfcn.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <EGL/egl.h>
+typedef void (*Any)(void);
+static Any next(const char *name)
+{
+    static Any (*get)(const char *);
+    if (!get)
+        get = (Any (*)(const char *))dlsym(RTLD_NEXT, "eglGetProcAddress");
+    return get(name);
+}
+void glShaderSource(unsigned shader, int count, const char *const *parts, const int *lengths)
+{
+    size_t room = 1;
+    for (int k = 0; k < count; k++)
+        room += lengths && lengths[k] >= 0 ? (size_t)lengths[k] : strlen(parts[k]);
+    char *text = calloc(room + 200, 1), *end;
+    for (int k = 0; k < count; k++)
+        strncat(text, parts[k], lengths && lengths[k] >= 0 ? (size_t)lengths[k] : strlen(parts[k]));
+    if (strstr(text, "gl_Position") && (end = strrchr(text, '}')))
+        strcpy(end, "if (gl_Position.w == 0.0) gl_Position = vec4(0.0, 0.0, 0.0, -1.0); }\n");
+    ((void (*)(unsigned, int, const char *const *, const int *))next("glShaderSource"))(shader, 1, (const char *const *)&text, 0);
+    free(text);
+}
+Any eglGetProcAddress(const char *name)
+{
+    return strcmp(name, "glShaderSource") ? next(name) : (Any)glShaderSource;
+}
+"""
 
 
 class Scene(sprites.Scene):
@@ -665,6 +704,52 @@ def named(text):
 
 
 OLD = b"RSP SW Version: 2.0D, 04-01-96"
+def blend(scene):
+    """A round blend: the hole is drawn into the memory for depth, as "near", then black goes over all that is
+    "far". The hole itself is not to be seen."""
+    cmd, at = scene.cmd, scene.at
+    place = at.FB + 0x80000
+    scene.shape(40, 40, 240, 160, GREEN)
+    cmd(0xE7000000)
+    cmd(0xFF000000 | 2 << 19 | at.WIDTH - 1, place)
+    cmd(0xE3000A01, 3 << 20)
+    cmd(0xF7000000, 0xFFFCFFFC)
+    cmd(0xF6000000 | (at.WIDTH - 1) * 4 << 12 | (at.HEIGHT - 1) * 4)
+    cmd(0xE7000000)
+    cmd(0xFF000000 | 2 << 19 | at.WIDTH - 1, at.FB)
+    cmd(0xFE000000, place)
+    cmd(0xFF000000 | 2 << 19 | at.WIDTH - 1, place)
+    cmd(0xEF000000 | 1 << 19 | 6 << 9, 0x00552078)
+    scene.mode(SMOOTH | 1)
+    scene.shape(100, 80, 80, 80, RED)
+    cmd(0xE7000000)
+    cmd(0xFF000000 | 2 << 19 | at.WIDTH - 1, at.FB)
+    cmd(0xEF000000 | 1 << 19 | 6 << 9, 0x00552478 | 4)
+    cmd(0xEE000000, 0xFFFC0000)
+    cmd(0xFA000000, 0xFF)
+    cmd(0xFCFFFFFF, 0xFFFDF6FB)
+    cmd(0xF6000000 | (at.WIDTH - 1) * 4 << 12 | (at.HEIGHT - 1) * 4)
+    scene.want(100, 80, 80, 80, GREEN, "the scene in the hole")
+    scene.want(40, 40, 60, 160, (0, 0, 0), "beside the hole")
+    scene.pixels(SHADE)
+    scene.mode(SMOOTH)
+    scene.shape(200, 100, 32, 32, BLUE)
+    scene.want(200, 100, 32, 32, BLUE, "a shape from after it")
+
+
+def horizon(scene):
+    """A sky of one triangle from the horizon up without an end: its third corner has W = 0."""
+    at, cmd = scene.at, scene.cmd
+    cmd(0xDA380000 | 7, scene.keep(at.matrix([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1.0145, 1], [0, 0, -1.007, 0]])))
+    corners = ((-139, 5, 35, GREEN), (139, 5, 35, GREEN), (0, 2, 0, GREEN), (-139, -25, 35, BLUE), (139, -25, 35, BLUE), (0, -2, 0, BLUE))
+    cmd(0x01000000 | 6 << 12 | 6 * 2, scene.keep(b"".join(
+        struct.pack(">hhhHhh4B", x, y, z, 0, 0, 0, *(part & 0xFF for part in color), 255) for x, y, z, color in corners)))
+    cmd(0x06000000 | 0 << 16 | 2 << 8 | 4, 6 << 16 | 8 << 8 | 10)
+    scene.want(0, 8, 320, 92, GREEN, "the sky")
+    scene.want(0, 106, 320, 96, BACK, "between sky and ground")
+    scene.want(0, 209, 320, 24, BLUE, "the ground")
+
+
 SCENES = {
     "corners beside the picture": (hidden, {}),
     "corners beside the picture, in Fast3D's numbers": (hidden, {"name": OLD, "old": True}),
@@ -690,6 +775,8 @@ SCENES = {
     "a rectangle dot for dot, BattleTanx": (dots, {}),
     "a texture laid out twice, ISS 2000": (twice, {}),
     "a texture mirrored after 512 dots, ISS 2000": (turned, {}),
+    "a sky without an end, Vigilante 8": (horizon, {}),
+    "a hole drawn into the depth, Snowboard Kids 2": (blend, {}),
     "Nintendo's F3DEX 2.06, Harvest Moon 64": (mirrored, {"name": named(b"F3DEX       fifo 2.06 "), "adds": 0x28B9E}),
     "words, GoldenEye": (words, {"name": b"RSP SW Version: 2.0G, 09-30-96", "old": True, "total": 0x302BCA09}),
 }
@@ -710,6 +797,9 @@ def main():
     wrong = 0
     with tempfile.TemporaryDirectory() as temporary:
         Path(temporary, "sys").mkdir()
+        Path(temporary, "divides.c").write_text(DIVIDES)
+        subprocess.run([os.environ.get("CC", "cc"), "-shared", "-fPIC", "-o", f"{temporary}/divides.so", f"{temporary}/divides.c", "-ldl"],
+                       check=True)
         for renderer in word.renderers.split(","):
             for name, (draw, how) in SCENES.items():
                 scene = Scene(at, **how)
@@ -719,6 +809,7 @@ def main():
                 # GLideN64 as it is when nobody chose otherwise
                 try:
                     frame = at.run(host, core, cartridge, temporary, "opengl", renderer,
+                                   env_extra={"LD_PRELOAD": f"{temporary}/divides.so"},
                                    options=["parallel-n64-gliden64-EnableFBEmulation=True"])
                 except subprocess.TimeoutExpired:
                     wrong += 1
