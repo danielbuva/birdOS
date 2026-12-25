@@ -5,6 +5,9 @@ test "built, 3 cores" { built("built, 3 cores", .{}, Expect.Holds) }
 test "built, 1 core" { built("built, 1 core", .{ n: 1u8, blocks: 3u8 }, Expect.Holds) }
 test "built, 3 blocks" { built("built, 3 blocks", .{ n: 2u8, blocks: 3u8 }, Expect.Holds) }
 test "built, nothing fails" { built("built, nothing fails", .{ fails: false, own_miss: false }, Expect.Holds) }
+// After the drivers only a step that needs missing code itself restarts.
+test "built, no step needs missing code" { built("built, no step needs missing code", .{ strict: true, own_miss: false }, Expect.Holds) }
+test "built, a step needs missing code" { built("built, a step needs missing code", .{ strict: true }, Expect.Unsafe) }
 // One rule less each.
 test "built, counts at once" { built("built, counts at once", .{ next_too: false }, Expect.Unsafe) }
 test "built, counts at once and one try" { built("built, counts at once and one try", .{ next_too: false, tries_again: false }, Expect.Unsafe) }
@@ -15,3 +18,6 @@ test "built, stacks at once" { built("built, stacks at once", .{ kicks: false },
 test "built, no limit for the thread" { built("built, no limit for the thread", .{ thread_limit: false }, Expect.Hangs) }
 test "built, one memory for both" { built("built, one memory for both", .{ own_memory: false }, Expect.Unsafe) }
 test "built, thread does not look again" { built("built, thread does not look again", .{ looks_again: false }, Expect.Unsafe) }
+test "built, still coming" { built("built, still coming", .{ quiets: false }, Expect.Unsafe) }
+test "built, no call before the drivers" { built("built, no call before the drivers", .{ kicks_first: false }, Expect.Unsafe) }
+test "built, no wait for the archive" { built("built, no wait for the archive", .{ archive_first: false }, Expect.Unsafe) }

@@ -188,8 +188,8 @@ hide behind the card, so core 1 takes the second half ([numbers from A](../../do
 - **In the file:** a 64-byte header, then turns of 64 KiB, first half, second half, so both cores work from the first bytes on.
   Each packed half has its own XXH64, which also covers the header's first 32 bytes.
 - **Cut so that both cores finish together:** the second half's last turn is the last thing the card sends, so with equal halves core 1 finished about 4 ms
-  after core 0. The first half is 48 KB larger now. Estimate: done 2.5 instead of 4.9 ms after the last byte, from each 2 KB's decoding time on a
-  computer, replayed at the card's speed. The same replay gives 4.9 for equal halves, and A measured 4.9 to 5.2 (2026-12-25). Turns of 16 KB would take less
+  after core 0. The first half is 48 KB larger now. **On A done 3.1 to 3.3 instead of 4.9 to 5.2 ms after the last byte** (M, 2026-12-25, five runs of 200 rounds each in turn, 0 wrong).
+  The size of the cut comes from each 2 KB's decoding time on a computer, replayed at the card's speed. Turns of 16 KB would take less
   than 1 ms more, even with a cut of their own, and need another loader file. It counts only when Linux doesn't wait for the archive.
 - **Build:** `BROTLI_TGZ=ARCHIVE build.sh ...` adds `pair.c` and the decoder of Brotli 1.1.0 (MIT), pinned by its digest in `build.sh`, without its
   built-in word list. The program grows from 82,760 to 124,488 bytes. Without the variable nothing of it is built in. A kernel in
