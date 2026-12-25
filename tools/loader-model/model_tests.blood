@@ -51,3 +51,28 @@ test "bytes" { eats("bytes", .{}, false) }
 test "bytes, with a mark in front" { eats("bytes, with a mark in front", .{ mark: 1u8 }, false) }
 test "bytes, below zero" { eats("bytes, below zero", .{ mark: 1u8, adds: false }, true) }
 test "bytes, below zero but no mark" { eats("bytes, below zero but no mark", .{ adds: false }, false) }
+
+// The loader that is to be locked: the locked part and START (docs/LOADER_LOCK.md).
+test "split, proven first" { split("proven first", .{}, false) }
+test "split, and a kernel U-Boot can't read" { split("and a kernel U-Boot can't read", .{ not_for_uboot: true }, false) }
+test "split, and the deeper sleep" { split("and the deeper sleep", .{ deep: true, not_for_uboot: true }, false) }
+test "split, a wake that always hangs" { split("a wake that always hangs", .{ deep: true, wake_hangs: true }, false) }
+test "split, new first" { split("new first", .{ proven_first: false }, true) }
+test "split, new first, no power cut" { split("new first, no power cut", .{ proven_first: false, max_cuts: 0u8 }, true) }
+test "split, new first, tries OLD again" { split("new first, tries OLD again", .{ proven_first: false, back_again: true, words_lost: false }, false) }
+test "split, new first, words lost" { split("new first, words lost", .{ proven_first: false, back_again: true }, true) }
+test "split, new first, switched before armed" { split("new first, switched before armed", .{ proven_first: false, back_again: true, arms_first: false, words_lost: false }, true) }
+test "split, new first, OLD does not put itself back" { split("new first, OLD does not put itself back", .{ proven_first: false, back_again: true, puts_back: false, words_lost: false, tears: false }, true) }
+// The model is tested: each rule left out has to be missed.
+test "split, a torn selector" { split("a torn selector", .{ reads_second: false }, true) }
+test "split, START's head doesn't say it" { split("START's head doesn't say it", .{ not_for_uboot: true, head_says: false }, true) }
+test "split, first stage watched once in a row" { split("first stage watched once in a row", .{ stage_tries: 1u8 }, true) }
+test "split, first stage not watched" { split("first stage not watched", .{ stage_tries: 0u8 }, true) }
+test "split, its word over the count" { split("its word over the count", .{ over_count: true }, true) }
+test "split, START not checked" { split("START not checked", .{ checks_file: false }, true) }
+test "split, the trial never ends" { split("the trial never ends", .{ one_trial: false }, true) }
+test "split, wake word cleared last" { split("wake word cleared last", .{ deep: true, wake_hangs: true, wake_cleared_first: false }, true) }
+test "split, wake doesn't check RAM" { split("wake doesn't check RAM", .{ deep: true, wake_checks_ram: false }, true) }
+test "split, wake doesn't check the card" { split("wake doesn't check the card", .{ deep: true, wake_checks_card: false }, true) }
+test "split, wake not watched" { split("wake not watched", .{ deep: true, wake_watched: false }, true) }
+test "split, wake leaves the first stage's word" { split("wake leaves the first stage's word", .{ deep: true, wake_clears_begun: false }, true) }

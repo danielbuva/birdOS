@@ -104,6 +104,7 @@ MODELS = {
         "kernel/bird-boot/start.S": ("a", ""),
         "tools/system/late-archive.patch": ("a", ""),
         "firmware/bird-uboot-flash.sh": ("a", ""),
+        "docs/LOADER_LOCK.md": ("h", ["The agreement"]),
     },
     "tools/parts-model": {
         SYSTEM + "bird-part.h": ("f", "mount_archive part_mount part_ready"),
