@@ -176,9 +176,9 @@ the start file. **With our menu every byte that starts is the same as without th
   If the theme asks for a contract the build doesn't have, or anything fails, the new build starts with our menu and says why.
   The theme stays installed. The number after `menu` goes up whenever [the contract](#what-a-frontend-must-do) changes for a menu.
   A theme is a whole launcher, so it also has to be made from the build's [menu tree](../launcher/menu.tsv)
-  (`MENU_TREE` in `themes.py`, kept by `generate-launcher-menu.py`). So the update file
-  [brings the card's looks](ONE_BUILD_UPDATE.md#looks-and-languages-that-come-along) made for its tree. One that
-  can't come along, as Art Book Next, gives our menu after a changed tree, until its new version is added from the page.
+  (`MENU_TREE` in `themes.py`, kept by `generate-launcher-menu.py`). So with an update
+  [come the card's own looks](ONE_BUILD_UPDATE.md#looks-and-languages-that-come-along) made for its tree, over Wi-Fi or copied beside the file. One that
+  didn't come goes on if the tree is the same. Otherwise it gives our menu, and Updates says how to get its new version.
 * **Going back to the older build and repairing** always end in our menu. So does **L2+R2** at the start, which asks "START WITH THE BUILT-IN MENU?"
   first. That is the way out of a theme that hangs.
 * **A theme the person converted** is data without a signature. The start takes it only under

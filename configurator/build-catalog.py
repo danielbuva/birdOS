@@ -241,7 +241,7 @@ def offer(model: dict) -> dict:
             raise SystemExit(f"offer: {o['id']} is shown but needs a hidden option")
     version = VERSION.read_text().strip()
     if download is not None and (
-            set(download) != {"release", "sha256"} or not re.fullmatch(r"[0-9a-f]{64}", download["sha256"]) or
+            set(download) - {"build"} != {"release", "sha256"} or type(download.get("build", 1)) is not int or not re.fullmatch(r"[0-9a-f]{64}", download["sha256"]) or
             not re.fullmatch("v" + re.escape(version) + r"-i[0-9a-f]{7}", download["release"])):
         raise SystemExit("offer: the download must be a build of this version")
     later = src["later"]

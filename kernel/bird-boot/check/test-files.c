@@ -99,7 +99,16 @@ int main(int argc, char **argv)
 		u8 *text = whole(argv[2], &bytes), *exact = malloc(bytes ? bytes : 1);
 
 		memcpy(exact, text, bytes);
-		puts(choice_kernel((char *)exact, bytes, path) ? "odd" : path);
+		puts(choice_kernel((char *)exact, bytes, path) ? choice_edited((char *)exact, bytes) ? "edited" : "odd" : path);
+		free(text);
+		free(exact);
+		return 0;
+	}
+	if (argc == 3 && !strcmp(argv[1], "due")) {
+		u8 *text = whole(argv[2], &bytes), *exact = malloc(bytes ? bytes : 1);
+
+		memcpy(exact, text, bytes);
+		puts(choice_word((char *)exact, bytes, "bird.start=1") ? "due" : "none");
 		free(text);
 		free(exact);
 		return 0;
@@ -119,6 +128,8 @@ int main(int argc, char **argv)
 					SAY("uncounted", step_uncounted(said[k], alone));
 					SAY("back", step_back(said[k], alone));
 					SAY("no-uboot", step_no_uboot(n));
+					SAY("spare", step_spare(n, said[k], alone, true) ? step_count_spare() : step_read(n, said[k], alone));
+					SAY("back-spare", step_back_spare(said[k], step_read(n, ODD, alone)));
 				}
 		return 0;
 	}

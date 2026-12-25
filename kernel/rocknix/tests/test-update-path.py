@@ -2,16 +2,15 @@
 """The updater of today's build against builds that do not exist yet
 (docs/ONE_BUILD_UPDATE.md, "What a later build may change")."""
 import importlib
-import io
 import json
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from unittest.mock import patch
-import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
 import handheld as h
@@ -99,13 +98,16 @@ class UpdatePath(unittest.TestCase):
         for part in PARTS:
             put(path/"runtime", u.pack_file(part), (part+name).encode())
         on_card.add_update(path/"boot", trust or self.trusted)
+        if along:
+            put(path/"boot", h.ALONG_LIST, h.list_along(along))
+            reseal(path/"boot")
         tools = self.root/f"tools-{name}"
         shutil.copytree(path/"boot/update", tools)
         if later:
             make_later(path, tools)
         seal(path, tools, key or self.key, number, follows)
         file = self.root/(name+h.SUFFIX)
-        subprocess.run([sys.executable, "-B", tools/"handheld.py", "pack", path, file], check=True)
+        subprocess.run([sys.executable, "-B", tools/"handheld.py", "pack", path, file, *[along]*bool(along)], check=True)
         return file
 
     def path(self, *files):
@@ -113,7 +115,10 @@ class UpdatePath(unittest.TestCase):
         return done.returncode, done.stdout + done.stderr
 
     def test_a_build_like_none_before(self):
-        old, new = self.release("v1", 1, 0), self.release("v5", 5, 1, later=True)
+        # It has a newer version of a look on the card, which is not there.
+        along = self.root/"along"
+        put(along, "apps/linnet-5.birdapp", b"new")
+        old, new = self.release("v1", 1, 0), self.release("v5", 5, 1, later=True, along=along)
         code, said = self.path(new, old)
         self.assertEqual(code, 0, said)
         self.assertIn("v1 (build 1): installs v5", said)
@@ -165,14 +170,8 @@ class UpdatePath(unittest.TestCase):
     def test_a_list_of_things_to_come_along_that_it_does_not_know(self):
         folder = self.root/"data/Bird"
         put(folder, "apps/linnet-1.birdapp", b"old")
-        text = ("apps/linnet-2.birdapp\t5\t"+"a"*64+"\tmore\nsounds/x.wav\t5\t"+"b"*64+"\nlanguages/a/b\t1\tc\tnew\n").encode()
-        archive = io.BytesIO()
-        with zipfile.ZipFile(archive, "w") as out:
-            out.writestr("boot/"+h.ALONG_LIST, text)
-        import hashlib
-        import types
-        desc = dict(boot={h.ALONG_LIST: [len(text), hashlib.sha256(text).hexdigest()]})
-        self.assertEqual(h.to_bring(types.SimpleNamespace(data=self.root/"data"), desc, zipfile.ZipFile(archive)),
+        text = ("apps/linnet-2.birdapp\t5\t"+"a"*64+"\tmore\nsounds/x.wav\t5\t"+"b"*64+"\nlanguages/a/b\t1\tc\tnew\n")
+        self.assertEqual(h.to_bring(types.SimpleNamespace(data=self.root/"data"), text),
                          {"apps/linnet-2.birdapp": [5, "a"*64]})
 
 
