@@ -94,15 +94,24 @@ static void dp_bird(int x, int y) {
 static inline float dp_sqrt(float v) { return __builtin_elementwise_sqrt(v); }
 static inline float dp_abs(float v) { return v < 0.0f ? -v : v; }
 
-static float dp_round_box(float px, float py, const struct dp_rect *r, float radius) {
+struct dp_shape {
+    struct dp_rect rect;
+    float cx, cy, hx, hy, radius;
+};
+
+static struct dp_shape dp_shape_of(const struct dp_rect *r, float radius) {
     float hx = (r->x1 - r->x0) * 0.5f, hy = (r->y1 - r->y0) * 0.5f;
     float small = hx < hy ? hx : hy;
     if (radius > small) radius = small;
-    float qx = dp_abs(px - (r->x0 + hx)) - hx + radius;
-    float qy = dp_abs(py - (r->y0 + hy)) - hy + radius;
+    return (struct dp_shape){*r, r->x0 + hx, r->y0 + hy, hx, hy, radius};
+}
+
+static float dp_round_box(float px, float py, const struct dp_shape *r) {
+    float qx = dp_abs(px - r->cx) - r->hx + r->radius;
+    float qy = dp_abs(py - r->cy) - r->hy + r->radius;
     float ax = qx > 0.0f ? qx : 0.0f, ay = qy > 0.0f ? qy : 0.0f;
     float in = qx > qy ? qx : qy;
-    return dp_sqrt(ax * ax + ay * ay) + (in < 0.0f ? in : 0.0f) - radius;
+    return dp_sqrt(ax * ax + ay * ay) + (in < 0.0f ? in : 0.0f) - r->radius;
 }
 
 static inline float dp_join(float a, float b) {
@@ -112,29 +121,27 @@ static inline float dp_join(float a, float b) {
 }
 
 /* Which shapes are there at all. */
-static u8 dp_live[DP_SHAPES];
-static u32 dp_live_count;
-
-static void dp_find_live(void) {
-    dp_live_count = 0U;
+static u32 dp_find_live(struct dp_shape *live) {
+    u32 count = 0U;
     for (u32 i = 0U; i < DP_SHAPES; i++) {
         const struct dp_rect *r = &dp_now[i];
         if (r->x1 - r->x0 > 2.0f && r->y1 - r->y0 > 2.0f && r->x1 > 0.0f && r->y1 > 0.0f &&
             r->x0 < (float)DW && r->y0 < (float)DH)
-            dp_live[dp_live_count++] = (u8)i;
+            live[count++] = dp_shape_of(r, 26.0f);
     }
+    return count;
 }
 
 /* Distance to the liquid's surface: below nought inside it. */
-static float dp_field(float x, float y) {
-    static const struct dp_rect pool = {9.0f, 9.0f, 711.0f, 471.0f};
-    float d = -dp_round_box(x, y, &pool, 24.0f); /* the border is what is outside */
-    for (u32 n = 0U; n < dp_live_count; n++) {
-        const struct dp_rect *r = &dp_now[dp_live[n]];
+static float dp_field(float x, float y, const struct dp_shape *live, u32 count) {
+    static const struct dp_shape pool = {{9.0f, 9.0f, 711.0f, 471.0f}, 360.0f, 240.0f, 351.0f, 231.0f, 24.0f};
+    float d = -dp_round_box(x, y, &pool); /* the border is what is outside */
+    for (u32 n = 0U; n < count; n++) {
+        const struct dp_rect *r = &live[n].rect;
         float dx = r->x0 - x > x - r->x1 ? r->x0 - x : x - r->x1;
         float dy = r->y0 - y > y - r->y1 ? r->y0 - y : y - r->y1;
         if (dx > d + DP_JOIN || dy > d + DP_JOIN) continue; /* too far to matter */
-        d = dp_join(d, dp_round_box(x, y, r, 26.0f));
+        d = dp_join(d, dp_round_box(x, y, &live[n]));
     }
     return d;
 }
@@ -154,30 +161,50 @@ static void dp_ripple(int y, int *from, int *to) {
 }
 
 static void dp_liquid(struct dp_box box) {
-    dp_find_live();
+    struct dp_shape live[DP_SHAPES];
+    u32 count = dp_find_live(live);
     box.x0 &= ~(DP_BLOCK - 1), box.y0 &= ~(DP_BLOCK - 1);
-    for (int by = box.y0; by < box.y1; by += DP_BLOCK)
+    for (int by = box.y0; by < box.y1; by += DP_BLOCK) {
+        /* The sky, water and ripple depend on the row, not the block. */
+        struct { int from, to; u32 sky, water, ripple; } row[DP_BLOCK];
+        for (int j = 0; j < DP_BLOCK; j++) {
+            int y = by + j;
+            row[j].sky = dp_sky(y);
+            row[j].water = dp_mix(DP_WATER, 0x14202cU, (u32)y * 256U / DH);
+            dp_ripple(y, &row[j].from, &row[j].to);
+            row[j].ripple = row[j].from < row[j].to ? dp_mix(row[j].sky, 0x8fb8c8U, 30U) : row[j].sky;
+        }
+        float right[3];
+        int have_right = 0;
         for (int bx = box.x0; bx < box.x1; bx += DP_BLOCK) {
-            float centre = dp_field((float)bx + 4.0f, (float)by + 4.0f);
+            float centre = dp_field((float)bx + 4.0f, (float)by + 4.0f, live, count);
             int inside = centre < -10.0f, outside = centre > DP_SHADOW + 6.0f;
             /* By the surface the field is read every fourth pixel and drawn
              * straight in between: it is smooth, and a read costs more than
              * the whole pixel. */
             float at[3][3];
-            if (!inside && !outside)
-                for (int j = 0; j < 3; j++)
-                    for (int i = 0; i < 3; i++)
-                        at[j][i] = dp_field((float)(bx + i * 4), (float)(by + j * 4));
+            if (!inside && !outside) {
+                /* The middle sample is the classification read above. Two
+                 * adjacent surface blocks also share their boundary samples. */
+                for (int j = 0; j < 3; j++) {
+                    float y = (float)(by + j * 4);
+                    at[j][0] = have_right ? right[j] : dp_field((float)bx, y, live, count);
+                    at[j][1] = j == 1 ? centre : dp_field((float)bx + 4.0f, y, live, count);
+                    at[j][2] = right[j] = dp_field((float)bx + 8.0f, y, live, count);
+                }
+                have_right = 1;
+            } else {
+                have_right = 0;
+            }
             for (int y = by; y < by + DP_BLOCK; y++) {
-                u32 *out = dp_back + y * DW + bx, sky = dp_sky(y);
-                u32 water = dp_mix(DP_WATER, 0x14202cU, (u32)y * 256U / DH);
-                int from, to;
+                u32 *out = dp_back + y * DW + bx, sky = row[y - by].sky;
+                u32 water = row[y - by].water;
+                int from = row[y - by].from, to = row[y - by].to;
                 if (inside) {
                     for (int n = 0; n < DP_BLOCK; n++) out[n] = water;
                     continue;
                 }
-                dp_ripple(y, &from, &to);
-                u32 ripple = from < to ? dp_mix(sky, 0x8fb8c8U, 30U) : sky;
+                u32 ripple = row[y - by].ripple;
                 if (outside && (bx + DP_BLOCK <= from || bx >= to)) {
                     for (int n = 0; n < DP_BLOCK; n++) out[n] = sky;
                     continue;
@@ -209,6 +236,7 @@ static void dp_liquid(struct dp_box box) {
                 }
             }
         }
+    }
 }
 
 /* ---- words and pictures ---- */
