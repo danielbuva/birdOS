@@ -54,16 +54,9 @@ def specialize(vendor, runner):
     replace("    ### Assume we're running 64bit Retroarch", "    ### Configure specific emulator requirements",
             '    export RABIN=retroarch\n\n')
 
-    # The vendor writes a path for a separate guide reader. Do that here
-    # without another shell, login profile or rm error on every miss.
-    replace('  /usr/bin/game-guides-tool', '### Function Library', r'''guide=/storage/.config/sdl2text/game_guide.path
-if [[ -f ${1%.*}.txt ]]; then
-    mkdir -p "${guide%/*}" && printf '%s\n' "${1%.*}.txt" >"$guide"
-elif [[ -e $guide ]]; then
-    rm -f "$guide"
-fi
-
-''')
+    # The vendor writes a path for a separate guide reader, which birdOS doesn't
+    # have: the in-game menu finds a guide itself (apps/guide).
+    replace('  /usr/bin/game-guides-tool', '### Function Library')
     # No pairing agent runs outside bird-bluetooth pair. Leave Bluetooth alone.
     replace('        bluetooth enable', '        set_kill')
     replace('function bluetooth()', '### Enable logging')

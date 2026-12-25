@@ -196,10 +196,13 @@ static bool plain_path(const char *title)
     }
 }
 
-/* The runner of a folder below ROMS. */
+/* The runner of a folder below ROMS. The card's list and Recent write "ports",
+ * as PortMaster does, and run-content.sh's table "Ports". */
 static const struct tuple *folder_tuple(const char *title)
 {
     size_t n = strcspn(title, "/");
+    if (!strncmp(title, "ports/", 6))
+        title = "Ports/";
     for (size_t i = 0; i < sizeof(tuples) / sizeof(*tuples); i++)
         if (title[n] && strlen(tuples[i].folder) == n && !strncmp(tuples[i].folder, title, n))
             return &tuples[i];
@@ -310,18 +313,6 @@ static bool requested(struct game *g, const char *request)
      * translates one old launcher. */
     return !script || (!strchr(title + n + 1, '/') && strcmp(title + n + 1, "StardewValley.sh") &&
                        memcpy(g->path, PORTS, sizeof(PORTS) - 1));
-}
-
-/* The wrapper remembers a guide beside the game, and forgets an old one. */
-static bool guide(const struct game *g)
-{
-    char path[4104];
-    snprintf(path, sizeof(path), "%s", g->path);
-    char *dot = strrchr(path, '.');
-    if (dot)
-        *dot = 0;
-    strcat(path, ".txt");
-    return present(path) || present("/storage/.config/sdl2text/game_guide.path");
 }
 
 static bool missing(const char *path)
@@ -555,7 +546,7 @@ static bool provider(struct game *g)
     for (size_t i = 0; i < sizeof(states) / sizeof(*states); i++)
         if (present(states[i]))
             return false;
-    if (kiosk(g) && (!filled(KIOSK) || guide(g)))
+    if (kiosk(g) && !filled(KIOSK))
         return false;
     if (g->app == READER)
         return filled(g->path) && reader_available();
@@ -570,10 +561,9 @@ static bool provider(struct game *g)
     if (g->app == DS)
         return filled(g->path) && !access(DRASTIC, X_OK) && !access(DRASTIC_COPY "drastic", X_OK) &&
                filled("/usr/lib/libdrastouch.so");
-    /* The script verifies and prepares PortMaster once in each boot. */
+    /* The script copies PortMaster to the card once. The rest is bird-port-ready.h. */
     if (g->app == PORT)
-        return filled(g->path) && present(PORT_CACHE) && load(PORTS_READY, path, sizeof(path)) > 0 &&
-               load(PORT_PROVIDER, text, sizeof(text)) > 0 && !strcmp(path, text);
+        return filled(g->path) && load(PORT_PROVIDER, text, sizeof(text)) > 0;
     /* fMSX copies its BIOS set first. */
     if (!strcmp(core, "fmsx") ||
         (!strcmp(core, "gambatte") && !filled("/storage/.config/retroarch/config/Gambatte/Gambatte.opt")))
@@ -991,6 +981,7 @@ static pid_t spawn(char *const args[])
     return pid;
 }
 
+#include "bird-port-ready.h"
 #include "bird-save-queue.h"
 #include "bird-perf.h"
 #include "bird-app-run.h"
@@ -1542,12 +1533,15 @@ static int session(struct game *g, struct scope *s, const char *request)
     }
     if (!store(OSD, g->app ? "kiosk\n" : "retroarch\n"))
         puts("Bird OSD commands unavailable");
+    pid_t ports = g->app == PORT ? ports_prepare() : 0;
     stage("services-start");
     /* The small player opens the sound chip itself, once the service has set the volume. */
     if (small_player(g)) {
         char reply[64];
         native_ask("start", "pipewire.service", reply, sizeof(reply));
     } else if (needs_audio(g) && !(g->join = sound_late(g)) && !audio_ready(s, g->signals))
+        return 1;
+    if (!ports_prepared(ports))
         return 1;
     stage("services-ready");
     int fd = open(EXEC_LOG, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
