@@ -38,6 +38,18 @@ assert named == {"portmaster": "portmaster-runtime", "bluetooth": "bluetooth", "
                  "together": "wifi", "import-saves": "save-import"}, named
 assert {"portmaster-runtime", "save-import"} <= parts.keys()
 
+# The updater and the Emulators screen name every part from one file.
+titles = [line.split("\t") for line in (ROOT/"tools/system/parts.tsv").read_text().splitlines()]
+assert all(len(row) == 2 and all(row) for row in titles), titles
+assert {name for name, _ in titles} == parts.keys() and len(titles) == len(parts), "tools/system/parts.tsv"
+assert all(name.isascii() for row in titles for name in row), titles
+
+# A launch attaches a part under the same lock and folder as the updater deletes it.
+attach = (ROOT/"tools/system/bird-part.h").read_text()
+updater = (ROOT/"kernel/rocknix/provision/handheld.py").read_text()
+assert '#define PART_MOUNTS BIRD_RUN "/packs"' in attach and 'PARTS = Path("/run/bird/packs")' in updater
+assert 'PART_MOUNTS "/.%s.lock", name' in attach and 'self.parts/f".{name}.lock"' in updater
+
 
 with tempfile.TemporaryDirectory() as d:
     tmp = Path(d)

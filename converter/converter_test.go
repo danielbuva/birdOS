@@ -127,10 +127,10 @@ func TestCuts(t *testing.T) {
 					}
 				}
 				// Go back, with a cut there too.
-				if err := goBackOn(&cutCard{Card: card, left: cut % 20}, job.Backup, "", false, quiet); !errors.Is(err, errCut) {
+				if err := goBackOn(&cutCard{Card: card, left: cut % 20}, job.Backup, "", loseBird, quiet); !errors.Is(err, errCut) {
 					t.Fatal(err)
 				}
-				must(t, goBackOn(card, job.Backup, "", false, quiet))
+				must(t, goBackOn(card, job.Backup, "", loseBird, quiet))
 				equalUsed(t, was, card)
 				card.Close()
 				os.Remove(card.Name())
@@ -165,13 +165,13 @@ func TestRefusals(t *testing.T) {
 		must(t, os.WriteFile(job.Backup, bad, 0o600))
 		_, err := job.runOn(never, quiet)
 		refuse("a flipped bit", err)
-		refuse("going back with a flipped bit", goBackOn(never, job.Backup, "", true, quiet))
+		refuse("going back with a flipped bit", goBackOn(never, job.Backup, "", loseAny, quiet))
 	}
 	must(t, os.WriteFile(job.Backup, good[:len(good)-1], 0o600))
 	_, err = job.runOn(never, quiet)
 	refuse("a short backup", err)
 	must(t, os.WriteFile(job.Backup, good, 0o600))
-	refuse("another card", goBackOn(never, job.Backup, "", false, quiet))
+	refuse("another card", goBackOn(never, job.Backup, "", loseBird, quiet))
 	stopped := job
 	stopped.Backup = filepath.Join(dir, "stopped")
 	_, err = stopped.runOn(never, func(string) Progress { return func(int64, int64) error { return errStopped } })

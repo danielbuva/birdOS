@@ -291,7 +291,7 @@ static int join(char *to, const char *a, const char *b, const char *c, const cha
     return 1;
 }
 
-static char report[2048];
+static char report[8192];
 static u64 report_bytes;
 static void note(const char *a, const char *b) {
     const char *parts[3] = { a, b, "\n" };
@@ -315,8 +315,12 @@ static int signature_ok(const u8 *digest, const u8 *signature, u64 size) {
 /* ---- the signed description, in offline.py's canonical JSON ---- */
 struct file { const char *name; u64 size; u8 digest[32]; u8 boot, write; };
 /* An optional part of a build (docs/CHOICES.md) and the parts it needs. */
-#define MAX_PACKS 32
-struct pack { const char *name; u32 wants; };
+#define MAX_PACKS 128
+typedef unsigned __int128 packset; /* one bit a pack */
+#define PACK(n) ((packset)1 << (n))
+struct pack { const char *name; packset wants; };
+/* Comes with the packs that need it and goes with the last (offline.AUTOMATIC). */
+#define AUTOMATIC "retroarch"
 struct build {
     char body[BODY_BYTES + 1];
     u8 sig[SIG_BYTES];
@@ -327,7 +331,7 @@ struct build {
     int count;
     struct pack packs[MAX_PACKS];
     int pack_count;
-    u32 extras; /* parts no older build had: only a card that chose one gets it */
+    packset extras; /* parts no older build had: only a card that chose one gets it */
     char *extra_names;
 };
 static struct build target, stored;
@@ -427,7 +431,7 @@ static int take_packs(struct build *b) {
             const char *name = take_string();
             int j = name ? pack_index(b, name, length(name)) : -1;
             if (j < 0) return 0;
-            b->packs[i].wants |= 1U << j;
+            b->packs[i].wants |= PACK(j);
         } while (take(","));
         if (!take("]")) return 0;
     }
@@ -445,7 +449,7 @@ static int take_extras(struct build *b) {
             const char *name = take_string();
             int j = name ? pack_index(b, name, length(name)) : -1;
             if (j < 0) return 0;
-            b->extras |= 1U << j;
+            b->extras |= PACK(j);
         } while (take(","));
         if (!take("]")) return 0;
     }
@@ -881,58 +885,66 @@ static const char *other_variant(const struct build *b, const char *stored_base,
 }
 
 /* The card's unsigned choice: "bird-choices 1", then one line a part, its name
- * or -name when left out, with trailing space ignored. A missing or damaged file
- * leaves both masks empty. Names this build does not have are ignored. */
-static void chosen_packs(const struct build *b, u32 *chosen, u32 *left) {
+ * or -name when left out, with trailing space ignored. 0 for a missing or damaged
+ * file, with both sets empty. Names this build does not have are ignored. */
+static int chosen_packs(const struct build *b, packset *chosen, packset *left) {
     static char text[4098];
     char path[PATH_BYTES];
-    u32 yes = 0, no = 0;
+    packset yes = 0, no = 0;
     long n;
     *chosen = *left = 0;
     join(path, data, "/Bird/choices.txt", 0, 0);
     n = kind(path, 0) == ENTRY_FILE ? read_file(path, text, sizeof(text) - 1) : -1;
-    if (n <= 0 || n > 4096 || text[n-1] != '\n') return;
+    if (n <= 0 || n > 4096 || text[n-1] != '\n') return 0;
     for (long start = 0, i = 0; i < n; i++) {
         if (text[i] != '\n') continue;
         long end = i;
         while (end > start && (text[end-1] == ' ' || text[end-1] == '\t' || text[end-1] == '\r')) end--;
         if (!start) {
-            if (end != 14 || !same_bytes(text, "bird-choices 1", 14)) return;
+            if (end != 14 || !same_bytes(text, "bird-choices 1", 14)) return 0;
         } else if (end > start) {
             int out = text[start] == '-';
             long from = start + out;
-            if (end == from || end - from > 40) return;
+            if (end == from || end - from > 40) return 0;
             for (long k = from; k < end; k++) {
                 char c = text[k];
-                if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')) return;
+                if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-')) return 0;
             }
             int j = pack_index(b, text + from, (u64)(end - from));
-            if (j >= 0) *(out ? &no : &yes) |= 1U << j;
+            if (j >= 0) *(out ? &no : &yes) |= PACK(j);
         }
         start = i + 1;
     }
     *chosen = yes & ~no;
     *left = no;
+    return 1;
 }
 /* What a repair restores, as offline.repair_build: the packs the card holds,
- * and every other it has not left out, with what they need. */
-static u32 packs_to_keep(const struct build *b) {
+ * and every other it has not left out, with what they need. When the card can't
+ * say, a pack that is not there may have been deleted: it stays away. */
+static packset packs_to_keep(const struct build *b) {
     char root[PATH_BYTES];
-    u32 held = 0, wanted, left, all = 0, before;
+    packset held = 0, wanted, left, all = 0, before;
+    int known, automatic = pack_index(b, AUTOMATIC, sizeof(AUTOMATIC) - 1);
     join(root, data, "/Bird/runtime/", b->release, 0);
     for (int i = 0; i < b->count; i++) {
         int p = pack_of(b, &b->files[i]);
         if (p < 0) continue;
-        if (tree_entry(root, b->files[i].name)) held |= 1U << p;
+        if (tree_entry(root, b->files[i].name)) held |= PACK(p);
     }
-    for (int i = 0; i < b->pack_count; i++) all |= 1U << i;
-    chosen_packs(b, &wanted, &left);
+    for (int i = 0; i < b->pack_count; i++) all |= PACK(i);
+    if (!(known = chosen_packs(b, &wanted, &left))) all = 0;
     wanted |= ((all & ~b->extras) | held) & ~left;
+    if (automatic >= 0) wanted &= ~PACK(automatic);
     do {
         before = wanted;
         for (int i = 0; i < b->pack_count; i++)
             if (wanted >> i & 1) wanted |= b->packs[i].wants;
     } while (wanted != before);
+    /* The person hears of it: here, and from the next update (offline.new_packs). */
+    for (int i = 0; !known && i < b->pack_count; i++)
+        if (i != automatic && !((held | wanted) >> i & 1))
+            note("unreadable choices, left out: ", b->packs[i].name);
     return held | wanted;
 }
 
@@ -941,7 +953,7 @@ static int repair(const char *release) {
     const char *why, *active;
     u64 need[2] = { 0, 0 };
     int changes = 0, known = 0, status;
-    u32 keep;
+    packset keep;
 
     if (!release_ok(release)) return refuse("unknown running build", 0);
     join(bundle, data, "/Bird/incoming/", release, "/");

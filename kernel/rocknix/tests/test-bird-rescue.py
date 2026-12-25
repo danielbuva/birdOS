@@ -343,14 +343,15 @@ class Rescue(fixtures.BuildFixture):
         self.assertIn("nothing was damaged", self.log)
         self.assertEqual(self.card(), intact)
         # A held part is repaired even when no longer chosen. A chosen one that
-        # is missing comes with what it needs. An unreadable choice adds nothing.
+        # is missing comes with what it needs. An unreadable choice brings nothing
+        # back that may have been deleted.
         every = ["books", "compat32", "ports"]
         head = b"bird-choices 1\n"
         for choice, held in ((head+b"-books\ncompat32\n-ports\n", every),
                              (head+b"-compat32\nports\n", ["books", "ports"]),
                              (head+b"-compat32\n-ports\n", ["books"]), (head, every),
-                             (head+b"-compat32\n-ports", every), (b"other\n-ports\n", every),
-                             (head+b"-compat32\n-../x\n", every), (None, every)):
+                             (head+b"-compat32\n-ports", ["books"]), (b"other\n-ports\n", ["books"]),
+                             (head+b"-compat32\n-../x\n", ["books"]), (None, ["books"])):
             for extra in packs.iterdir():
                 if extra.name != "books.birdpack":
                     extra.unlink()
@@ -370,6 +371,16 @@ class Rescue(fixtures.BuildFixture):
                 (packs/"books.birdpack").write_bytes(b"rot")
                 u.repair_build(self.flash, self.data, v2, self.pub)
                 self.assertEqual(self.card(), ours)
+        # With the list a part is lost too: the log names it, and the next update asks.
+        put(self.data, u.CHOICES, b"\0"*40)
+        (packs/"books.birdpack").unlink()
+        self.offer_bundle(v2)
+        self.assertEqual(self.run_tool("repair", "v2"), DONE, self.log)
+        self.assertEqual(list(packs.iterdir()), [])
+        self.assertIn("".join(f"unreadable choices, left out: {n}\n" for n in ("books", "compat32", "ports")), self.log)
+        desc = json.loads(u.described(self.data, "v2")[0].read_bytes())
+        self.assertEqual(u.new_packs(self.data, desc, desc), ["books", "compat32", "ports"])
+        put(packs, "books.birdpack", b"rot")
         put(self.data, u.CHOICES, b"bird-choices 1\nbooks\n")
         (packs/"books.birdpack").unlink()
         self.offer_bundle(v2)
@@ -378,7 +389,7 @@ class Rescue(fixtures.BuildFixture):
 
     def test_a_brand_new_part_is_repaired_only_when_chosen_or_held(self):
         v2, packs = self.packed_card(["ports"])
-        (self.data/u.CHOICES).unlink()
+        put(self.data, u.CHOICES, b"bird-choices 1\nbooks\n")
         (packs/"books.birdpack").write_bytes(b"rot")
         self.offer_bundle(v2)
         self.assertEqual(self.run_tool("repair", "v2"), DONE, self.log)
@@ -390,6 +401,26 @@ class Rescue(fixtures.BuildFixture):
         self.offer_bundle(v2)
         self.assertEqual(self.run_tool("repair", "v2"), DONE, self.log)
         self.assertEqual(sorted(p.stem for p in packs.iterdir()), ["books"])
+
+    def test_more_parts_than_a_word_has_bits(self):
+        """Every emulator is a part, and RetroArch comes only with one that needs it."""
+        needs = {f"core-{n:03}": ["retroarch"] for n in range(100)} | {"retroarch": [], "zz": []}
+        put(self.data, u.CHOICES, "".join(["bird-choices 1\n", *(f"-core-{n:03}\n" for n in range(100))]).encode())
+        with patch.object(fixtures, "NEEDS", needs):
+            v2 = fixtures.Packs.packed(self, "v2", 2, 1)
+        u.install_build(self.flash, self.data, v2, self.pub)
+        u.accept_build(self.flash, self.data, self.pub)
+        self.incoming = self.data/"Bird/incoming/v2"
+        packs = u.paths(self.flash, self.data, "v2")[1]/"packs"
+        self.assertEqual([p.stem for p in packs.iterdir()], ["zz"])
+        for choice, held in ((b"retroarch\n", ["zz"]), (b"core-099\n", ["core-099", "retroarch", "zz"])):
+            put(self.data, u.CHOICES, (self.data/u.CHOICES).read_bytes().replace(b"-"+choice, choice))
+            (packs/"zz.birdpack").write_bytes(b"rot")
+            self.offer_bundle(v2)
+            self.assertEqual(self.run_tool("repair", "v2"), DONE, self.log)
+            self.assertEqual(sorted(p.stem for p in packs.iterdir()), held)
+            u.repair_build(self.flash, self.data, v2, self.pub)
+            self.assertEqual(sorted(p.stem for p in packs.iterdir()), held)
 
     def test_goes_back_from_a_build_with_parts(self):
         v2, _ = self.packed_card()

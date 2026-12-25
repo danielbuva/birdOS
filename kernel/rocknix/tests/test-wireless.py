@@ -415,6 +415,24 @@ exit {status}
         self.press(False)
         self.assertFalse(folder.exists())
 
+    def test_new_parts_are_offered_before_the_download(self):
+        for release, number, needs, extras, answers, held in (
+                ("v2", 2, {"books": []}, (), (), ["books"]),
+                ("v3", 3, {"books": [], "ds": []}, ("ds",), (False,), ["books"]),
+                ("v4", 4, {"arcade": [], "books": [], "ds": []}, ("arcade", "ds"), (True,), ["arcade", "books"])):
+            self.publish(release, number, number-1, needs=needs, extras=extras)
+            status, shown = self.press(True, True, *answers)
+            self.assertEqual(status, h.RESTART, shown)
+            said = [n for n, text in enumerate(shown) if text.startswith("NEW IN THIS VERSION")]
+            self.assertEqual(len(said), len(answers), shown)
+            if answers:
+                self.assertIn({"v3": "Nintendo DS", "v4": "Arcade"}[release], shown[said[0]])
+                self.assertLess(said[0], next(n for n, text in enumerate(shown) if "DOWNLOADING" in text))
+            self.assertEqual(sorted(p.stem for p in (self.data/"Bird/runtime"/release/"packs").iterdir()), held)
+            os.environ.pop("BIRD_UPDATE_AGREED")
+            os.environ.pop("BIRD_UPDATE_NEW")
+            self.press(True, False)  # Keep it.
+
     def test_chosen_parts_come_over_wifi_too(self):
         needs = {"books": [], "ports": []}
         put(self.data, u.CHOICES, b"bird-choices 1\nbooks\n-compat32\n-ports\n")

@@ -4,189 +4,421 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>birdOS converter</title>
+<link rel="icon" type="image/svg+xml" href="art/happy-turned.svg">
 <style>
-  :root { --bg: #fbfaf7; --fg: #1c1b19; --muted: #6b6860; --line: #e4e1da; --card: #fff;
-          --accent: #2f6fde; --on: #fff; --soft: #e8effc; --warn: #9a6400; color-scheme: light dark; }
+  /* The colours and shapes of the release page (site/). */
+  :root { --bg: #F6F9FF; --fg: #0B0D15; --muted: #4B5369; --line: #CBD6EA; --card: #FFF; --edge: #0B0D15; --accent: #FF8A3C; --on: #0B0D15;
+          --link: #1D4DBF; --soft: #FFF1C9; --sky: #CFE0FA; --good: #2E7D4B; --sun: #FFDF8A; color-scheme: light dark;
+          --round: ui-rounded, "SF Pro Rounded", "Arial Rounded MT Bold", Nunito, system-ui, sans-serif; }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #141413; --fg: #ecebe6; --muted: #9a978f; --line: #2c2b28; --card: #1c1b19;
-            --accent: #7aa7ff; --on: #10131a; --soft: #1f2a40; --warn: #e0b060; } }
+    :root { --bg: #10152B; --fg: #F6EADB; --muted: #B4BCD8; --line: #36416F; --card: #1A2243; --edge: #F6EADB;
+            --link: #A9C1FF; --soft: #3A3420; --sky: #2C3B7A; --good: #7FD3A0; } }
   * { box-sizing: border-box; min-width: 0; }
   [hidden] { display: none !important; }
-  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  main { max-width: 44rem; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
-  h1 { font-size: 2.1rem; letter-spacing: -.03em; line-height: 1.1; margin: 0 0 .4rem; }
-  h2 { font-size: 1.15rem; margin: 1.8rem 0 .4rem; }
-  p { margin: 0 0 1rem; } .muted { color: var(--muted); }
-  label { display: block; font-weight: 600; margin: 1rem 0 .3rem; }
-  label small { display: block; font-weight: 400; color: var(--muted); font-size: .88rem; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 1.0625rem/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 42rem; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: 1.5rem; font-weight: 700; }
+  header button { font-size: .95rem; }
+  h1, h2, button, header, dialog h2 { font-family: var(--round); }
+  h1 { font-weight: 800; font-size: clamp(1.8rem, 6vw, 2.5rem); letter-spacing: -.03em; line-height: 1.1; margin: 0 0 .6rem; text-wrap: balance; }
+  h1:focus { outline: 0; }
+  h2 { font-size: 1.15rem; margin: 2rem 0 .5rem; }
+  p { margin: 0 0 1rem; } .muted { color: var(--muted); } small, .small { font-size: .9rem; }
+  .bird { width: 7.5rem; height: 7.5rem; float: right; margin: -.5rem 0 .5rem 1rem; }
+  @media (max-width: 30rem) { .bird { width: 5rem; height: 5rem; } }
   input[type=text], select { width: 100%; font: inherit; color: inherit; background: var(--card);
-          border: 1px solid var(--line); border-radius: 10px; padding: .6rem .75rem; min-height: 44px; }
-  button { font: inherit; font-weight: 600; min-height: 44px; padding: .55rem 1.2rem; border-radius: 10px;
-           border: 1px solid var(--line); background: var(--card); color: var(--fg); cursor: pointer; }
-  button.main { background: var(--accent); border-color: var(--accent); color: var(--on); }
+          border: 2px solid var(--line); border-radius: 14px; padding: .6rem .75rem; min-height: 48px; }
+  button { font: inherit; font-weight: 700; min-height: 3rem; padding: .55rem 1.2rem; border-radius: 14px;
+           border: 2.5px solid var(--edge); background: transparent; line-height: 1.2; color: var(--fg); cursor: pointer; }
+  button:hover { background: var(--sky); }
+  button.main { background: var(--accent); border-color: #0B0D15; color: var(--on); } button.main:hover { background: #FFA05F; }
+  button.link { font-family: inherit; border: 0; background: none; color: var(--link); padding: .6rem 0; text-decoration: underline; text-underline-offset: .2em; font-weight: 600; }
+  a { color: var(--link); }
   button:disabled { opacity: .5; cursor: default; }
-  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
-  .row { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: 1.4rem; }
-  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 1rem 1.2rem; }
-  dl { display: grid; grid-template-columns: 1fr auto; gap: .3rem 1rem; margin: 0; }
-  dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
-  details { margin-top: 1rem; } summary { cursor: pointer; font-weight: 600; }
-  ul { padding-left: 1.1rem; margin: .5rem 0; } li { overflow-wrap: anywhere; }
+  :focus-visible { outline: 3px solid var(--link); outline-offset: 2px; }
+  .row { display: flex; flex-wrap: wrap; gap: .7rem 1.2rem; margin-top: 1.4rem; align-items: center; clear: both; }
+  .panel { background: var(--card); border: 2px solid var(--line); border-radius: 18px; padding: 1rem 1.2rem; margin-bottom: .8rem; }
+  .line { display: flex; gap: 1rem; align-items: center; justify-content: space-between; }
+  .line > div { overflow-wrap: anywhere; } .line button { flex: none; }
+  .pick { display: block; width: 100%; text-align: left; border-radius: 18px; padding: .9rem 1.2rem; margin-bottom: .9rem; background: var(--card); box-shadow: 0 4px 0 var(--edge); font-size: 1.2rem; }
+  .pick:hover { background: var(--card); transform: translateY(-2px); box-shadow: 0 6px 0 var(--edge); } .pick:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--edge); } .pick span { display: block; font: 400 .95rem/1.4 system-ui, sans-serif; margin-top: .2rem; color: var(--muted); font-size: .95rem; overflow-wrap: anywhere; }
+  .wait { display: flex; gap: .8rem; align-items: center; border: 2px dashed var(--line); border-radius: 18px; padding: 1.2rem; color: var(--muted); }
+  .dot { width: .8rem; height: .8rem; border-radius: 50%; background: var(--accent); flex: none; animation: beat 1.6s ease-in-out infinite; }
+  @keyframes beat { 50% { opacity: .25; } } @media (prefers-reduced-motion: reduce) { .dot { animation: none; } }
+  dl { display: grid; grid-template-columns: 1fr auto; gap: .35rem 1rem; margin: 0; }
+  dd { margin: 0; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+  details { margin: 1rem 0; } summary { cursor: pointer; font-weight: 600; padding: .4rem 0; }
+  ul, ol { padding-left: 1.3rem; margin: .5rem 0; } li { overflow-wrap: anywhere; }
   .why { font-weight: 600; margin: .8rem 0 0; }
-  .ask { border-left: 4px solid var(--accent); background: var(--soft); border-radius: 0 10px 10px 0; padding: .7rem 1rem; margin: .7rem 0; }
-  .ask label { margin-top: 0; }
-  .check { display: flex; gap: .6rem; align-items: start; font-weight: 400; }
-  .check input { width: 1.2rem; height: 1.2rem; margin: .15rem 0 0; flex: none; }
-  progress { width: 100%; height: .8rem; accent-color: var(--accent); }
-  #error { color: var(--warn); font-weight: 600; margin-top: 1rem; }
+  .ask { background: var(--soft); border-radius: 18px; padding: .9rem 1.2rem; margin: 0 0 .8rem; }
+  .ask label:not(.check) { display: block; font-weight: 600; margin-bottom: .4rem; }
+  .check { display: flex; gap: .7rem; align-items: start; cursor: pointer; }
+  .check input { width: 1.3rem; height: 1.3rem; margin: .15rem 0 0; flex: none; accent-color: var(--accent); }
+  progress { appearance: none; width: 100%; height: 1rem; border: 0; border-radius: 99px; background: var(--line); overflow: hidden; }
+  ::-webkit-progress-bar { background: var(--line); border-radius: 99px; } ::-webkit-progress-value { background: var(--accent); border-radius: 99px; } ::-moz-progress-bar { background: var(--accent); }
+  #asks { clear: both; }
+  #error { background: var(--soft); border-radius: 14px; padding: .8rem 1.1rem; margin: 1rem 0 0; font-weight: 600; overflow-wrap: anywhere; }
+  #error:empty { display: none; }
   ol.steps { list-style: none; padding: 0; margin: 0 0 1.2rem; }
-  ol.steps li { padding: .25rem 0; color: var(--muted); } ol.steps li.now { color: var(--fg); font-weight: 600; }
-  ol.steps li.past::before { content: "✓ "; } ol.steps li.now::before { content: "→ "; }
+  ol.steps li { padding: .3rem 0 .3rem 1.8rem; color: var(--muted); position: relative; } ol.steps li.now { color: var(--fg); font-weight: 700; }
+  ol.steps li::before { position: absolute; left: 0; content: "○"; } ol.steps li.past::before { content: "✓"; color: var(--good); } ol.steps li.now::before { content: "●"; color: var(--accent); }
+  .pill { font: 600 .8rem/1.3 system-ui, sans-serif; color: var(--muted); border: 1.5px solid var(--line); border-radius: 99px; padding: .08rem .5rem; vertical-align: middle; letter-spacing: 0; white-space: nowrap; }
+  dialog { border: 2.5px solid var(--edge); border-radius: 20px; background: var(--bg); color: var(--fg); width: min(40rem, calc(100vw - 2rem)); padding: 1.2rem; }
+  dialog::backdrop { background: rgba(11, 13, 21, .55); }
+  dialog h2 { margin-top: 0; } #places { display: flex; flex-wrap: wrap; gap: .4rem; margin-bottom: .6rem; }
+  #places button { min-height: 40px; padding: .3rem .9rem; font-size: .92rem; border: 2px solid var(--line); border-radius: 99px; background: var(--card); }
+  #entries { border: 2px solid var(--line); border-radius: 14px; background: var(--card); height: min(20rem, 45vh); overflow-y: auto; }
+  #entries button { display: flex; justify-content: space-between; gap: 1rem; width: 100%; border: 0; border-radius: 0; border-bottom: 1px solid var(--line); text-align: left; font: 500 1rem/1.3 system-ui, sans-serif; min-height: 44px; }
+  #entries button span:first-child { overflow-wrap: anywhere; } #entries button.file { font-weight: 700; }
+  #entries p { padding: 1rem; margin: 0; }
 </style>
 </head>
 <body><main>
+<header><span>birdOS converter <span class="pill">experimental</span></span><button class="link" id="quit">Close</button></header>
 <section id="start">
-  <h1>Move to birdOS</h1>
-  <p class="muted">Your card is backed up and checked first. Then it becomes a birdOS card with your games, saves,
-    music, books, films and lists in place. You can go back at any time.</p>
-  <label for="card">Your card<small>A card image. Real cards work from the command line, on a Mac.</small></label>
-  <input type="text" id="card" spellcheck="false" autocomplete="off">
-  <label for="image">birdOS<small>The birdOS image you downloaded.</small></label>
-  <input type="text" id="image" spellcheck="false" autocomplete="off">
-  <label for="backup">Backup<small>Everything on your card goes into this one file. Keep it for as long as you may want to go back.</small></label>
-  <input type="text" id="backup" spellcheck="false" autocomplete="off">
-  <div class="row"><button class="main" id="look">Look at my card</button><button id="toback">Go back to my old system</button></div>
+  <img class="bird" src="art/hello-turned.svg" alt="">
+  <h1 tabindex="-1">Bring your card to birdOS</h1>
+  <p>Your games, saves, music and favorites come along. Your old card is saved first, so you can go back.</p>
+  <p class="muted small">birdOS runs on the Anbernic RG34XX-SP.</p>
+  <h2 id="cardhead">Put your handheld's memory card in this computer</h2>
+  <div id="cards" aria-live="polite"></div>
+  <details id="nocard"><summary>My card isn't in the list</summary>
+    <ul><li>Push the card all the way in, or try another reader or USB port.</li><li>Your computer may offer to format or initialize the card. Choose no.</li></ul>
+    <div id="others"></div>
+    <button class="link" id="useimage">Use a copy of a card (.img file)</button>
+  </details>
+</section>
+<section id="opening" hidden>
+  <h1 tabindex="-1">Looking at your card</h1>
+  <p id="openask"></p>
+  <div class="wait"><span class="dot"></span><span>This only reads the card. Nothing on it changes.</span></div>
+  <div class="row"><button class="link again">Choose another card</button></div>
 </section>
 <section id="found" hidden>
-  <h1 id="title"></h1><p class="muted" id="sizes"></p>
+  <img class="bird" src="art/happy-turned.svg" alt="">
+  <h1 tabindex="-1" id="title"></h1><p class="muted" id="sizes"></p>
   <div id="asks"></div>
-  <div class="panel"><dl id="counts"></dl></div>
-  <details id="kept"><summary></summary><p class="muted">Nothing is lost. These files are in your backup, and a list is saved beside it.</p><div></div></details>
-  <div class="row"><button class="main" id="convert">Back up and convert</button><button class="again">Back</button></div>
+  <h2 id="comes">Comes along</h2>
+  <div class="panel"><dl id="counts"></dl><p id="nothing" class="muted" hidden></p></div>
+  <details id="kept"><summary></summary><p class="muted">Nothing is lost: these are saved in your backup, and a list is written beside it.</p><div></div></details>
+  <h2>birdOS</h2>
+  <div class="panel"><div class="line"><div id="bird"></div><button id="pickbird">Choose a file</button></div><div id="birdnote"></div></div>
+  <h2>Backup of your old card</h2>
+  <div class="panel"><div class="line"><div id="where"></div><button id="pickwhere">Change</button></div></div>
+  <div class="row"><button class="main" id="convert">Back up and convert</button><button class="link again">Choose another card</button></div>
+  <p class="muted small" id="plan">First your card is saved into one file and that file is checked. Only then is the card changed.</p>
+  <button class="link small" id="restore">Put a saved card back on this one instead</button>
+</section>
+<section id="return" hidden>
+  <img class="bird" src="art/happy-turned.svg" alt="">
+  <h1 tabindex="-1" id="rtitle"></h1><p id="rtext"></p>
+  <div class="panel"><div class="line"><div id="rbackup"></div><button id="pickback">Choose a file</button></div></div>
+  <label class="check" id="rkeep"><input type="checkbox" id="keep" checked><span>First save this card as it is now<br><small class="muted">Everything you played on it stays in a file of its own.</small></span></label>
+  <div class="row"><button class="main" id="back"></button><button id="finish" hidden>Finish converting</button><button class="link again">Choose another card</button></div>
+  <button class="link small" id="newer">Put a newer birdOS on this card</button>
 </section>
 <section id="work" hidden>
-  <h1 id="worktitle"></h1><p class="muted" id="safe"></p>
+  <h1 tabindex="-1" id="worktitle"></h1><p id="safe"></p>
   <ol class="steps" id="steps"></ol>
   <progress id="bar" max="1" value="0" aria-label="Progress"></progress><p class="muted" id="amount"></p>
+  <p class="muted small">You can use your computer meanwhile. Leave the card in and the lid open.</p>
   <div class="row"><button id="stop">Stop</button></div>
 </section>
 <section id="done" hidden>
-  <h1 id="donetitle"></h1><p id="donetext"></p>
-  <div class="row"><button class="main" id="quit">Close</button><button class="again">Start again</button></div>
+  <img class="bird" src="art/excited-front.svg" alt="">
+  <h1 tabindex="-1" id="donetitle"></h1>
+  <ol id="next"></ol>
+  <div class="panel small" id="donetext"></div>
+  <div class="row"><button class="main" id="close">Close</button><button class="link again">Another card</button></div>
 </section>
-<section id="goback" hidden>
-  <h1>Go back to your old system</h1>
-  <p class="muted">Your card becomes exactly what it was when it was backed up.</p>
-  <label for="bcard">Your birdOS card</label><input type="text" id="bcard" spellcheck="false" autocomplete="off">
-  <label for="bbackup">The backup of your old card</label><input type="text" id="bbackup" spellcheck="false" autocomplete="off">
-  <label class="check"><input type="checkbox" id="bkeep" checked><span>First save the birdOS card too, with everything you played on it</span></label>
-  <div class="row"><button class="main" id="back">Go back</button><button class="again">Cancel</button></div>
+<section id="gone" hidden>
+  <img class="bird" src="art/sleepy-side.svg" alt="">
+  <h1 tabindex="-1" id="gonetitle">The converter is closed</h1><p id="gonetext"></p>
 </section>
 <p id="error" role="alert"></p>
+<dialog id="chooser" aria-labelledby="choosing">
+  <h2 id="choosing"></h2><div id="places"></div>
+  <p class="small muted" id="at" style="overflow-wrap:anywhere;margin-bottom:.4rem"></p>
+  <div id="entries"></div>
+  <div class="row"><button class="main" id="here" hidden>Save it here</button><button id="cancel">Cancel</button></div>
+</dialog>
 </main>
 <script>
 {
 const $ = id => document.getElementById(id), secret = location.hash.slice(1);
-const names = {muos: 'muOS', knulli: 'Knulli', rocknix: 'ROCKNIX', stock: "Anbernic's own system", minui: 'MinUI or NextUI',
-  paperplane: 'PaperPlane', plorpos: 'plorpOS', birdos: 'birdOS', unknown: 'a system this app does not know'};
-const kinds = {games: 'Games', extras: 'Files beside the games, with their pictures', art: 'Box art', saves: 'Saves', favorites: 'List of favorites',
-  collections: 'Collections (birdOS does not show them yet)', listen: 'Music and audiobooks', read: 'Books', watch: 'Films', photos: 'Photos',
-  screenshots: 'Screenshots', bios: 'BIOS files', ports: 'Port files', birdos: 'birdOS settings, saves and media'};
-const stages = {convert: [['look', 'Look at the card'], ['backup', 'Back up'], ['verify', 'Check the backup'], ['write', 'Write birdOS and your files'], ['check', 'Check the card']],
-  back: [['look', 'Look at the card'], ['verify', 'Check the backup'], ['backup', 'Save the birdOS card'], ['write', 'Write your old card'], ['check', 'Check the card']]};
-const size = n => n >= 1e10 ? Math.round(n / 1e9) + ' GB' : n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? Math.round(n / 1e6) + ' MB' : Math.ceil(n / 1e3) + ' kB';
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
-let answers = {folders: {}, cores: {}}, mode = 'convert';
+const size = n => n >= 1e10 ? Math.round(n / 1e9) + ' GB' : n >= 1e9 ? (n / 1e9).toFixed(1) + ' GB' : n >= 1e6 ? Math.round(n / 1e6) + ' MB' : Math.ceil(n / 1e3) + ' kB';
+const named = {stock: "Anbernic's own system", minui: 'MinUI or NextUI', paperplane: 'PaperPlane', plorpos: 'plorpOS'};
+const systemOf = s => named[s] || begin.names[s] || 'your old system';
+const untried = ['minui', 'paperplane', 'plorpos'];
+const kinds = {games: 'Games', extras: 'Pictures and files beside the games', art: 'Box art', saves: 'Saves', favorites: 'List of favorites', collections: 'Collections',
+  listen: 'Songs and audiobooks', read: 'Books', watch: 'Films', photos: 'Photos', screenshots: 'Screenshots', bios: 'BIOS files', ports: 'Port files', birdos: 'birdOS saves, lists and media'};
+const stages = {convert: [['get', 'Download birdOS'], ['backup', 'Save your old card into a file'], ['verify', 'Check that file'], ['write', 'Write birdOS and your files'], ['check', 'Check the card']],
+  back: [['verify', 'Check the backup'], ['backup', 'Save the card as it is now'], ['write', 'Write your old card'], ['check', 'Check the card']]};
+let begin = {names: {}, systems: []}, seen = null, plan = null, answers = {}, image = '', backup = '', offer = null, old = '', turn = 0, section = 'start';
 
 const ask = async (what, body = {}) => {
-  const r = await fetch('/' + what, {method: 'POST', headers: {'X-Secret': secret}, body: JSON.stringify(body)});
-  const out = await r.json().catch(() => ({error: 'Open the link from the converter again.'}));
+  let r;
+  try { r = await fetch('/' + what, {method: 'POST', headers: {'X-Secret': secret}, body: JSON.stringify(body)}); }
+  catch { gone(); throw new Error(''); }
+  if (r.status === 403) { gone('Open the converter again to get a new window.'); throw new Error(''); }
+  const out = await r.json();
   if (out && out.error) throw new Error(out.error);
   return out;
 };
-const show = id => { for (const s of document.querySelectorAll('section')) s.hidden = s.id !== id; $('error').textContent = ''; };
-const fail = e => { const t = e.message; $('error').textContent = t[0].toUpperCase() + t.slice(1) + (/[.?!]$/.test(t) ? '' : '.'); };
+function gone(text) { show('gone'); $('gonetext').textContent = text || 'You can close this window. To use it again, open the converter again.'; }
+const show = id => {
+  if (section !== 'gone') section = id;
+  for (const s of document.querySelectorAll('section')) s.hidden = s.id !== section;
+  $('error').textContent = ''; $('quit').hidden = section === 'work' || section === 'gone' || section === 'done';
+  scrollTo(0, 0); $(section).querySelector('h1').focus({preventScroll: true});
+};
+const fail = e => { const t = e.message; if (t) { $('error').textContent = t[0].toUpperCase() + t.slice(1) + (/[.?!]$/.test(t) ? '' : '.'); $('error').scrollIntoView({block: 'nearest'}); } };
 const guard = f => async e => { const b = e.currentTarget; b.disabled = true; $('error').textContent = ''; try { await f(); } catch (x) { fail(x); } b.disabled = false; };
-const job = () => ({card: $('card').value.trim(), image: $('image').value.trim(), backup: $('backup').value.trim(), answers});
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const file = p => p.split(/[\\/]/).pop(), folder = p => p.slice(0, Math.max(p.search(/[\\/][^\\/]*$/), 0)) || '/';
 
-let turn = 0;
-async function preview() {
-  const mine = ++turn;
-  $('convert').disabled = true;
-  const p = await ask('preview', job());
-  if (mine !== turn) return;
+// The list of cards looks again every few seconds.
+let shownCards = '';
+async function cards() {
+  for (;;) {
+    if (section === 'start' && !document.hidden) {
+      try {
+        const all = await ask('cards'), text = JSON.stringify(all);
+        if (text !== shownCards) { shownCards = text; drawCards(all); }
+      } catch (e) { fail(e); }
+    } else if (section !== 'gone' && section !== 'work') await ask('state').catch(() => 0);
+    await sleep(document.hidden || section !== 'start' ? 20000 : 2500);
+  }
+}
+const titled = c => c.volumes.filter(v => !/^(boot|efi|no name)$/i.test(v)).join(', ');
+function drawCards(all) {
+  const fits = all.filter(c => !c.why), others = all.filter(c => c.why);
+  $('cardhead').textContent = fits.length ? 'Which card?' : "Put your handheld's memory card in this computer";
+  $('cards').replaceChildren(...fits.map(c => {
+    const b = el('button', 'Card, ' + size(c.size), 'pick');
+    b.append(el('span', [titled(c) && 'Named ' + titled(c), c.media && 'in ' + c.media].filter(Boolean).join(', ') || c.name));
+    b.onclick = () => open(c.name);
+    return b;
+  }));
+  if (!fits.length) { const w = el('div', null, 'wait'); w.append(el('span', null, 'dot'), el('span', 'Waiting for a card')); $('cards').append(w); }
+  const ul = el('ul', null, 'small muted');
+  ul.append(...others.map(c => el('li', size(c.size) + ' ' + (titled(c) || c.media || c.name) + ' ' + c.why + '.')));
+  $('others').replaceChildren(...(others.length ? [el('p', 'Also found, but not cards to convert:'), ul] : []));
+}
+
+async function finished() { // waits for work that has no page of its own
+  for (;;) { const s = await ask('state'); if (!s.busy) { if (s.failed) throw new Error(s.failed); return s.result; } await sleep(250); }
+}
+async function open(card) {
+  show('opening');
+  $('openask').textContent = /^(disk|sd|mmcblk|loop)[0-9a-z]+$/.test(card) ? begin.ask + ', so that it can open the card.' : '';
+  try {
+    await ask('open', {card});
+    seen = await finished();
+    if (section !== 'opening') return void await ask('leave');
+    answers = {folders: {}, cores: {}}; image = ''; plan = null; backup = seen.suggest; old = seen.backup;
+    if (seen.half || seen.system === 'birdos') return back();
+    await fresh();
+  } catch (e) { if (section === 'opening') { show('start'); fail(e); } }
+}
+
+// ---- a card of another system ----
+async function fresh() {
+  await preview('');
   show('found');
-  $('title').textContent = p.resume ? 'This card is half converted' : 'This card has ' + names[p.system];
-  const room = p.free >= 0 && !p.resume && p.free < p.used * 1.01 + 64 * 1048576, fits = p.needCard <= p.cardSize;
-  $('sizes').textContent = p.resume ? 'The backup is complete, so the conversion can simply be finished.' :
-    'The backup needs up to ' + size(p.used) + (p.free >= 0 ? ', and there is room for ' + size(p.free) : '') + '. The new card will hold ' + size(p.needCard) + ' of ' + size(p.cardSize) + '.';
-  $('convert').disabled = room || !fits;
-  $('convert').textContent = p.resume ? 'Finish converting' : 'Back up and convert';
-  if (room) fail(new Error('There is not enough room for the backup. Choose another drive for it, or put birdOS on a second card and keep this one as it is.'));
-  if (!fits) fail(new Error('birdOS and your files do not fit on this card.'));
-  $('counts').replaceChildren(...Object.keys(kinds).filter(k => p.counts[k]).flatMap(k => [el('dt', kinds[k]), el('dd', p.counts[k].toLocaleString())]));
+  draw();
+  findBird();
+}
+async function findBird() {
+  $('bird').textContent = 'Looking for birdOS…';
+  for (const f of await ask('birdos')) if (await preview(f.path).then(() => 1, () => 0)) { image = f.path; draw(); break; }
+  const b = await ask('offer').catch(e => ({problem: e.message}));
+  offer = b.ready ? b : null;
+  if (section !== 'found') return;
+  draw();
+  if (!image && !offer) $('birdnote').replaceChildren(el('p', b.problem ? 'The birdOS page could not be reached. If you have the birdOS file, choose it.' : 'The download is coming soon. If you already have a birdOS file, choose it.', 'small muted'));
+}
+async function preview(use) {
+  const mine = ++turn, p = await ask('preview', {image: use, backup, answers});
+  if (mine === turn) plan = p;
+}
+const again = async () => { await preview(image); draw(); };
+function draw() {
+  const p = plan, half = seen.half;
+  $('title').textContent = half ? 'Finish converting this card' : seen.system === 'birdos' ? 'A newer birdOS for this card' : p.system === 'unknown' ? 'A card without a system we know' : 'This card has ' + systemOf(p.system);
+  if (untried.includes(p.system)) $('title').append(' ', el('span', 'experimental', 'pill'));
+  $('sizes').textContent = size(seen.size) + ' card, ' + size(p.used) + ' in use.';
+  const rows = Object.keys(kinds).filter(k => p.counts[k]);
+  $('counts').replaceChildren(...rows.flatMap(k => [el('dt', kinds[k]), el('dd', p.counts[k].toLocaleString())]));
+  $('nothing').hidden = rows.length > 0;
+  $('nothing').textContent = 'There are no games or media on this card. It becomes a fresh birdOS card.';
+  drawAsks(p); drawKept(p);
+  const missing = (p.needs || []).filter(n => n.missing), note = [];
+  $('bird').replaceChildren(...(image ? [el('strong', file(image)), el('div', 'in ' + folder(image), 'small muted')] :
+    offer ? [el('strong', 'birdOS ' + offer.version), el('div', 'Downloaded when you start, with the emulators your games need.', 'small muted')] : ['No birdOS file yet']));
+  if (missing.length) {
+    note.push(el('p', 'This birdOS file was made without ' + missing.map(n => n.name + ' (' + n.count.toLocaleString() + (n.id === 'books' ? ' books' : ' games') + ' on your card)').join(' and ') + '. They come along, but won’t open.', 'small'));
+    if (offer) { const b = el('button', 'Download birdOS with ' + (missing.length > 1 ? 'these' : 'it')); b.onclick = () => { image = ''; again().catch(fail); }; note.push(b); }
+    else { const a = el('a', 'Make a file with ' + (missing.length > 1 ? 'these' : 'it') + ' on the birdOS page', 'small'); a.href = begin.page + '#p=standard&add=' + missing.map(n => n.id).join(','); a.target = '_blank'; a.rel = 'noreferrer'; note.push(a); }
+  }
+  $('birdnote').replaceChildren(...note);
+  const room = p.free >= 0 && !half && p.free < p.used * 1.01 + 64 * 1048576, fits = !image || p.needCard <= p.cardSize;
+  $('where').replaceChildren(el('strong', file(half ? old : backup)), el('div', 'in ' + folder(half ? old : backup), 'small muted'),
+    ...(half ? [] : [el('div', 'Needs up to ' + size(p.used) + (p.free >= 0 ? ', and ' + size(p.free) + ' is free here.' : '.'), 'small muted')]));
+  $('pickwhere').hidden = half;
+  $('restore').hidden = half || seen.system === 'birdos';
+  $('convert').textContent = half ? 'Finish converting' : 'Back up and convert';
+  $('plan').hidden = half;
+  $('convert').disabled = room || !fits || !image && !offer;
+  if (room) fail(new Error('There is not enough room for the backup. Choose another drive for it with “Change”.'));
+  else if (!fits) fail(new Error('birdOS and your files need ' + size(p.needCard) + ', and this card holds ' + size(p.cardSize) + '.'));
+  else $('error').textContent = '';
+}
+function drawAsks(p) {
   $('asks').replaceChildren(...(p.questions || []).map(q => {
     const box = el('div', null, 'ask');
     if (q.kind === 'folder') {
       const l = el('label', 'Which console is the folder “' + q.key + '” for?'), s = el('select');
       s.id = 'q-' + q.key; l.htmlFor = s.id;
-      s.append(new Option('Leave it in the backup (' + q.count + (q.count === 1 ? ' file)' : ' files)'), ''), ...systems.map(x => new Option(x, x)));
+      s.append(new Option('I don’t know. Leave ' + (q.count === 1 ? 'the file' : 'its ' + q.count + ' files') + ' in the backup', ''), ...begin.systems.map(x => new Option(x, x)));
       s.value = q.given && q.given !== '-' ? q.given : '';
-      s.onchange = () => { answers.folders[q.key] = s.value || '-'; preview().catch(fail); };
+      s.onchange = () => { answers.folders[q.key] = s.value || '-'; again().then(() => { const n = $(s.id); n && n.focus(); }).catch(fail); };
       box.append(l, s);
     } else {
-      const l = el('label', null, 'check'), c = el('input'); c.type = 'checkbox'; c.checked = !!q.given;
-      c.onchange = () => { answers.cores[q.key] = c.checked; preview().catch(fail); };
-      l.append(c, el('span', 'Bring ' + q.count + ' ' + q.key + (q.count === 1 ? ' save' : ' saves') + '. Only tick this if your old system played ' + q.key + ' games with ' + q.core + '. Another emulator’s saves may not load.'));
-      box.append(l);
+      const l = el('label', null, 'check'), c = el('input'), t = el('span', 'Bring ' + q.count + ' ' + q.key + (q.count === 1 ? ' save' : ' saves') + ' too'); c.type = 'checkbox'; c.checked = !!q.given; c.id = 'q-' + q.key;
+      t.append(el('br'), el('small', 'Only if your old system played ' + q.key + ' games with the emulator ' + q.core + '. Saves of another one may not load. They are in the backup either way.', 'muted'));
+      c.onchange = () => { answers.cores[q.key] = c.checked; again().then(() => $(c.id).focus()).catch(fail); };
+      l.append(c, t); box.append(l);
     }
     return box;
   }));
+}
+function drawKept(p) {
   const kept = p.kept || [], by = {};
   for (const k of kept) (by[k.why] ||= []).push(k);
   $('kept').hidden = !kept.length;
   $('kept').firstElementChild.textContent = 'Stays only in the backup (' + kept.length.toLocaleString() + ')';
-  $('kept').lastElementChild.replaceChildren(...Object.entries(by).flatMap(([why, list]) => {
-    const ul = el('ul'); ul.append(...list.slice(0, 50).map(k => el('li', k.path.replace(/^\d+:\s*/, ''))));
-    if (list.length > 50) ul.append(el('li', 'and ' + (list.length - 50) + ' more', 'muted'));
-    return [el('p', why + ' (' + list.length + ')', 'why'), ul];
+  $('kept').lastElementChild.replaceChildren(...Object.entries(by).sort((a, b) => a[1].length - b[1].length).flatMap(([why, list]) => {
+    const ul = el('ul', null, 'small'); ul.append(...list.slice(0, 30).map(k => el('li', k.path.replace(/^\d+:\s*/, ''))));
+    if (list.length > 30) ul.append(el('li', 'and ' + (list.length - 30).toLocaleString() + ' more', 'muted'));
+    return [el('p', why + ' (' + list.length.toLocaleString() + ')', 'why'), ul];
   }));
 }
-async function follow() {
-  show('work');
+
+// ---- a birdOS card, or one that was cut off ----
+function back(other) {
+  show('return');
+  const half = seen.half, was = seen.was && seen.backup === old ? systemOf(seen.was) : 'the old card';
+  $('rtitle').textContent = half ? 'This card is only half done' : other ? 'Put a saved card back' : 'This card has birdOS';
+  $('rtext').textContent = half ? 'Something stopped the converter last time. Nothing is lost: your backup has everything.' + (old ? ' Finish it, or go back.' : ' Choose that backup to go on.') :
+    other ? 'This card becomes exactly what the saved one was. What is on it now is replaced.' :
+    old ? 'It had ' + was + ' until ' + seen.made + '. You can go back to exactly that.' :
+    seen.birds ? 'The converter made it. To go back, choose the backup of your old card.' : 'It was not made by the converter. You can put a card back that you saved with it.';
+  $('rbackup').replaceChildren(...(old ? [el('strong', file(old)), el('div', 'in ' + folder(old), 'small muted')] : ['No backup chosen']));
+  $('rkeep').hidden = half;
+  $('back').textContent = 'Go back to ' + (was === 'the old card' && other ? 'the saved card' : was);
+  $('back').disabled = !old; $('finish').hidden = !half; $('finish').disabled = !old;
+  $('newer').hidden = half || other;
+}
+$('keep').onchange = () => $('error').textContent = $('keep').checked ? '' : 'Without this, what is on the card now is gone for good.';
+$('restore').onclick = () => { old = ''; back(true); };
+$('newer').onclick = guard(fresh);
+$('finish').onclick = guard(async () => { backup = old; await fresh(); });
+$('pickback').onclick = guard(async () => { const f = await choose('backup', 'Choose a backup', old && folder(old)); if (f) { old = f; back(!seen.half && !seen.birds); } });
+$('back').onclick = guard(async () => { await ask('back', {backup: old, keep: $('keep').checked}); await follow('back', $('keep').checked && !seen.half); });
+
+$('pickbird').onclick = guard(async () => { const f = await choose('image', 'Choose the birdOS file'); if (f) { await preview(f); image = f; draw(); } });
+$('pickwhere').onclick = guard(async () => { const f = await choose('folder', 'Where should the backup go?', folder(backup)); if (f) { backup = f.replace(/[\\/]$/, '') + (/\\/.test(f) ? '\\' : '/') + file(backup); await again(); } });
+$('convert').onclick = guard(async () => {
+  let get = !image;
+  if (get) {
+    await ask('get', {needs: plan.needs || []});
+    image = await follow('convert', true, true);
+    if (!image) return;
+    await preview(image);
+    if (plan.needCard > plan.cardSize) { show('found'); return draw(); }
+  }
+  await ask('convert', {image, backup, answers});
+  await follow('convert', !seen.half, false, get);
+});
+
+async function follow(mode, saves, only, got) {
+  if (section !== 'work') show('work');
   $('worktitle').textContent = mode === 'convert' ? 'Moving to birdOS' : 'Going back';
-  for (let seen = {};;) {
-    const s = await ask('state'), list = stages[mode], at = list.findIndex(x => x[0] === (s.stage === 'compare' ? 'verify' : s.stage));
+  $('stop').disabled = false; $('stop').textContent = 'Stop';
+  const list = stages[mode].filter(x => (x[0] !== 'get' || only || got) && (x[0] !== 'backup' || saves));
+  let at = 0, stage = '', since = 0, from = 0;
+  for (;;) {
+    const s = await ask('state');
     if (!s.busy) {
-      if (s.failed) { show(mode === 'convert' ? 'start' : 'goback'); return fail(new Error(s.failed)); }
-      show('done');
-      $('donetitle').textContent = mode === 'convert' ? 'Your birdOS card is ready' : 'Your old card is back';
-      $('donetext').textContent = mode === 'convert' ? 'Keep the backup: ' + $('backup').value : 'It is exactly as it was when you backed it up.';
-      return;
+      if (s.failed) {
+        const stopped = s.failed === 'stopped', wrote = ['write', 'check'].includes(s.stage);
+        if (only) { show('found'); draw(); } else show('start'), shownCards = '';
+        throw new Error(stopped ? wrote ? 'Stopped. The card is half done. Choose it again to finish or to go back.' : 'Stopped. Your card was not changed.' :
+          s.failed + (wrote ? '. The card is half done, and your backup has everything. Choose the card again to finish or to go back.' : ''));
+      }
+      if (only) return s.result;
+      return done(mode, s.result);
     }
-    if (at >= 0) seen[s.stage] = at;
+    const n = list.findIndex(x => x[0] === s.stage);
+    if (n > at) at = n;
+    if (s.stage !== stage) { stage = s.stage; since = Date.now(); from = s.done; }
     $('steps').replaceChildren(...list.map(([, text], i) => el('li', text, i === at ? 'now' : i < at ? 'past' : '')));
     $('bar').value = s.all ? s.done / s.all : 0;
-    $('amount').textContent = s.all ? size(s.done) + ' of ' + size(s.all) : '';
+    const t = (Date.now() - since) / 1000, left = t > 8 && s.done > from ? (s.all - s.done) / (s.done - from) * t : 0;
+    $('amount').textContent = s.all ? size(s.done) + ' of ' + size(s.all) + (left ? ', about ' + (left < 90 ? Math.ceil(left / 10) * 10 + ' seconds' : Math.round(left / 60) + ' minutes') + ' left for this step' : '') : '';
     const writing = s.stage === 'write' || s.stage === 'check';
-    $('safe').textContent = writing ? 'If this stops now, nothing is lost: start the converter again and it finishes.' : 'Your card has not been changed yet.';
-    await new Promise(r => setTimeout(r, 300));
+    $('safe').textContent = writing ? 'Your old card is safe in its file. If this is cut off, start the converter again: it finishes or goes back.' : 'Your card has not been changed yet.';
+    await sleep(400);
   }
 }
-$('look').onclick = guard(async () => { answers = {folders: {}, cores: {}}; await preview(); });
-$('convert').onclick = guard(async () => { mode = 'convert'; await ask('convert', job()); follow().catch(fail); });
-$('toback').onclick = () => { show('goback'); $('bcard').value ||= $('card').value; $('bbackup').value ||= $('backup').value; };
-$('back').onclick = guard(async () => {
-  mode = 'back';
-  const backup = $('bbackup').value.trim(), stamp = new Date().toISOString().slice(0, 16).replace(/[-:]/g, '');
-  await ask('back', {card: $('bcard').value.trim(), backup, keep: $('bkeep').checked ? backup.replace(/(\.birdbackup)?$/, '-birdOS-' + stamp + '.birdbackup') : ''});
-  follow().catch(fail);
-});
-$('stop').onclick = guard(() => ask('stop'));
-$('quit').onclick = guard(async () => { await ask('quit'); $('donetext').textContent = 'You can close this window.'; });
-for (const b of document.querySelectorAll('.again')) b.onclick = () => show('start');
-let systems = [];
-ask('begin').then(b => { $('backup').value = b.backup; systems = b.systems; }).catch(fail);
+function done(mode, r) {
+  show('done');
+  const forth = mode === 'convert';
+  $('donetitle').textContent = forth ? 'Your birdOS card is ready' : 'Your old card is back';
+  $('next').replaceChildren(...(forth ? ['Take the card out. If your computer offers to format or repair it, choose no.', 'Put it in slot TF1 of your RG34XX-SP.', 'Turn it on. The first start takes a little longer.'] :
+    ['Take the card out.', 'Put it in your handheld and turn it on.']).map(t => el('li', t)));
+  const box = $('donetext'); box.replaceChildren();
+  if (forth) {
+    box.append(el('strong', 'Keep your backup'), el('div', r.backup), el('p', 'To go back, open the converter with this card in. Beside the backup is a list of where every file went.', 'muted'));
+    box.lastChild.style.margin = '.5rem 0 0';
+  } else if (r.keep) box.append(el('strong', 'Your birdOS card is saved'), el('div', r.keep));
+  box.hidden = !box.childNodes.length;
+}
+$('stop').onclick = async () => { $('stop').disabled = true; $('stop').textContent = 'Stopping…'; await ask('stop').catch(fail); };
+const quit = guard(async () => { await ask('quit'); gone(); });
+$('quit').onclick = quit; $('close').onclick = quit;
+for (const b of document.querySelectorAll('.again')) b.onclick = () => { turn++; shownCards = ''; show('start'); $('cards').replaceChildren(); ask('leave').catch(() => 0); };
+$('useimage').onclick = guard(async () => { const f = await choose('card', 'Choose a copy of a card'); if (f) open(f); });
+
+// ---- choosing a file or a folder ----
+function choose(kind, title, start = '') {
+  return new Promise((ok, no) => {
+    const d = $('chooser');
+    let here = '';
+    const end = v => { d.onclose = null; d.close(); ok(v); };
+    const go = async to => {
+      const b = await ask('browse', {folder: to, kind});
+      here = b.folder; $('at').textContent = b.folder + (kind === 'folder' && b.free >= 0 ? ' (' + size(b.free) + ' free)' : '');
+      $('places').replaceChildren(...b.places.map(p => { const x = el('button', p.name); x.onclick = () => go(p.path).catch(fail); return x; }));
+      const row = (name, right, cls, f) => { const x = el('button', null, cls); x.append(el('span', name), el('span', right, 'muted')); x.onclick = f; return x; };
+      const list = [...(b.up ? [row('↑ One folder up', '', '', () => go(b.up).catch(fail))] : []),
+        ...b.files.map(f => row(f.name, size(f.size), 'file', () => end(f.path))), ...b.folders.map(f => row(f.name, '›', '', () => go(f.path).catch(fail)))];
+      if (kind !== 'folder' && !b.files.length) list.push(el('p', 'No ' + {image: 'birdOS file (.img.gz)', backup: 'backup (.birdbackup)', card: 'card copy (.img)'}[kind] + ' in this folder.', 'muted'));
+      $('entries').replaceChildren(...list); $('entries').scrollTop = 0;
+    };
+    $('choosing').textContent = title; $('here').hidden = kind !== 'folder';
+    $('here').onclick = () => end(here); $('cancel').onclick = () => end(''); d.onclose = () => ok('');
+    go(start).catch(() => go('')).then(() => d.showModal()).catch(no);
+  });
+}
+ask('begin').then(async b => {
+  begin = b;
+  const s = await ask('state'); // the window was opened a second time
+  if (s.busy && ['backup', 'verify', 'write', 'check', 'compare'].includes(s.stage)) { seen = {half: true}; follow('convert', true).catch(fail); }
+  cards();
+}).catch(fail);
 }
 </script>
 </body></html>

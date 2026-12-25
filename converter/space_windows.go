@@ -7,6 +7,16 @@ import (
 	"unsafe"
 )
 
+// forget drops what Windows still holds of a file in memory: opening it past
+// the cache, with nobody else using it, does that.
+func forget(name string) {
+	if p, err := syscall.UTF16PtrFromString(name); err == nil {
+		if h, err := syscall.CreateFile(p, syscall.GENERIC_READ, 0, nil, syscall.OPEN_EXISTING, 0x20000000, 0); err == nil {
+			syscall.CloseHandle(h)
+		}
+	}
+}
+
 func freeSpace(folder string) int64 {
 	name, err := syscall.UTF16PtrFromString(folder)
 	if err != nil {

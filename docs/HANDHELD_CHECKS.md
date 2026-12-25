@@ -65,9 +65,6 @@ Times are guesses.
    [boot roadmap](BOOT_STAGES.md#next-boot-work)**, with PaperPlane filmed the same way.
 
 **Beside A, first starts from memory, nothing installed** (each comes back to the installed build with the power button if it hangs)
-- **The kernel that spares three card reads** (`folder_pages`, `loop_read_only`, `closed_list`, [why](SD_CARD.md#folders-on-the-data-partition)) against the same kernel without them.
-  Files and steps: project files `boot-audit/trial-kernel-reads`. One start of each to watch, then eight of each alone. Expected (estimate): applications ready at 300 to 325 ms, today 375.
-  No risk for data found in the emulator, with cuts, missing writes, full cards and repairs ([1, 2](SD_CARD.md#folders-on-the-data-partition), [3](STORAGE.md#storage-without-orphan_file)).
 - The kernel split's test module ([publish](../tools/kernel-split/publish/README.md)), before anything is mounted.
 
 **With headphones, a USB headset and a Bluetooth headset, about 10 minutes**
@@ -392,6 +389,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Leaving a game without a shell, and the quicker close (steps 8 and 9, C, the build after 19) | [RETURN_PATH](RETURN_PATH.md#needs-c) | Host test and emulator. The quicker close is off |
 | From game to game without the menu (GS1 to GS8, C, the first build with it) | [GAME_SWITCH](GAME_SWITCH.md#on-c) | Host test and emulator, off, in no build |
 | The last 30 seconds as a video (CL1 to CL6, C, the first build with it; CL1 takes a minute and decides the rest, CL6 with dani) | [CLIPS](CLIPS.md#on-c) | Host test and emulated Linux, off, in no build |
+| Delete and add one emulator (the build after 20; the first build with emulators as parts, B or C) | Run one game of it, leave, `part delete`: `losetup` no longer shows its file, the row goes, saves are there. Then power off: no disk check at the next start. `part add` from the update file: the time of each, and the game goes on where it was. The same with the last RetroArch emulator. With a full card and a save that waits: deleting another part brings it onto the card ([order](CHOICES.md#delete-or-add-one-part-on-the-handheld)) | Host test and emulator, in no build |
 | SD card and first reads | [SD_CARD](SD_CARD.md#needs-c) | Installed |
 | Memory at the menu and in play | [IDLE_MEMORY](IDLE_MEMORY.md#needs-c) | Installed. The huge-page reserve and swap trials are open |
 | Menu power and dimming | [IDLE_POWER](IDLE_POWER.md#the-one-session-with-dani), dimming [by hand](IDLE_POWER.md#dimming-by-hand) | Installed |

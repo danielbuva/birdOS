@@ -149,8 +149,8 @@ ext4 before 2021. What a power cut can cost is the same.
 
 **New cards** (on `main`, in no build yet): the seed is made without it.
 
-**Cards in use: way A is written, off (`closed_list` in [kernel.sh](../tools/system/kernel.sh)), on no handheld yet.** It
-touches how a file system with settings in it is opened, so it needs the check of every recorded write below and a start on A first.
+**Cards in use: way A is on for the build after 20 (`closed_list` in [kernel.sh](../tools/system/kernel.sh)), installed nowhere.** It touches how a file system
+with settings in it is opened, so it first passed the check of every recorded write below and eight clean starts [on A](SD_CARD.md#all-three-together-on-a).
 
 | Way | What happens to the card | Judgement |
 | --- | --- | --- |

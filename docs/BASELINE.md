@@ -69,6 +69,8 @@ the loader is not in them. "18" is build 18 started the same way.
 | 19, pack, `early_warm=2` | 98 (97 to 102) | 316 | 380 (370 to 390) |
 | 19, pack, the list and `early_warm=2`, as in build 20 | 92 (90 to 94) | 312 (307 to 338) | 375 (370 to 400) |
 
+With three card reads fewer in the kernel, for the build after 20: 92 / 240 / **300** ([both arms](SD_CARD.md#all-three-together-on-a)).
+
 - The list: `sun50i-h616-pinctrl,sun6i-dma,armv8-pmu,sunxi-wdt,sun8i-ce,axp20x-adc,sun8i-thermal,sunxi-mmc,panel-mipi,spi_gpio,sun50i-de2-bus,sunxi-de2-clks`.
   Devices, nodes and dmesg errors and warnings were those of a start without it. `sunxi-wdt` could not be tried: the
   trial's device tree turns that driver off. Leave it out of a build's list.

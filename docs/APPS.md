@@ -247,6 +247,9 @@ name decides whether it is there.
 | The list is written again | A torn list is made again from the packages. The newest whole one wins |
 | The old package is removed | Both are there until the store is opened again |
 
+**Removing** goes the other way: its programs end, its extra files and (if asked) settings go, then the package, then the list. After a cut
+the app is still there, and removing it again finishes. Nothing stays behind without a row that can delete it.
+
 **When birdOS itself updates**, apps stay. They are outside the build's folder, so installing, going
 back and repairing never touch them.
 

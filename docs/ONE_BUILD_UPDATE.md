@@ -194,8 +194,10 @@ file in a half-written build is now written again.
 **Optional parts** ([choices](CHOICES.md#updates-and-the-signature-approved)). A
 build signed with `--packs alpha-layout.json` lists every pack and what each
 needs. An update drops only the parts a card left out
-([the rule](CHOICES.md#what-an-update-keeps)). After choosing more, copy the
-same update file again and **Manage > Software > Updates** adds them. Builds without packs
+([the rule](CHOICES.md#what-an-update-keeps)) and offers the ones that are
+[new](CHOICES.md#new-parts-in-an-update). After choosing more, copy the
+same update file again and **Manage > Software > Updates** adds them, without unpacking the rest.
+[Deleting or adding one part](CHOICES.md#delete-or-add-one-part-on-the-handheld) uses the same code. Builds without packs
 work as before.
 
 Long checks show the amount read, so the screen never stands still. **Keep**
@@ -585,6 +587,26 @@ start file and the theme's, the new build starts with our menu, and the theme ha
 choosing one, 82 cut points; an update with it chosen, 44,415; the digits written over the archive that the start names, 440. Every
 cut leaves an old or a new start that is whole, and doing the step again ends right. The eight steps above and the repair
 were run once more with this code, all whole. On a card that stores writes in another order: 87, 7,617 and 231 cards, all whole.
+
+**More than 32 parts.** The rescue tool reads up to 128 of them from the build after 20 on, build 20's own 32. That one never needs
+a later build's description: it repairs only the build that runs, with that build's own file. After going back to 20 it
+looks whether an older build lies beside it, can't read the newer description, and offers nothing, which is
+what it should do. The updater has no such limit.
+
+**Optional parts**, for the build after 20, in no build yet (guest, small builds, 2026-12-24). None of these cards was started:
+
+| Run | Cut points |
+| --- | ---: |
+| Delete a part | 11 |
+| Delete the last emulator, RetroArch goes too | 14 |
+| Add a part and what it needs | 1,196 |
+| Install an update with a new part, which is taken | 49,282 |
+| Install, the same over Wi-Fi, L2+R2 repair, again with this code | 44,507, 65,853, 20,626 |
+
+Every cut leaves both volumes sound and each part whole or absent, and doing the step again ends right. The check found
+one fault: a cut while `Bird/choices.txt` is written can leave its scratch file on blocks marked free, and then every later
+update stopped with "two files share a place". The scratch file now counts as the updater's own and is
+[moved away](#two-files-on-one-block). Builds up to 20 have that window of one write, when an update writes the list.
 
 **A card that stores writes in another order.** Between two flushes a card with a cache of its own may store them as it likes, and a cut
 then loses any of them. `--shuffle` gives the guest such a card and looks at the cards with one or two of the writes since the last flush missing, or one stored
