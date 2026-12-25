@@ -1150,3 +1150,21 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     quick_swap(ckt_back, at);
     return at;
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+/* Evening, the bird waving, one short word. */
+static void look_goodbye(void) {
+    ckt_clip = (struct ckt_rect){0, 0, CKT_WIDE, CKT_HIGH};
+    ckt_sky(MENU_NODE_QUIT);
+    ckt_sprite_draw(CKT_BIRD(CKT_P_WAVE), (CKT_WIDE - CKT_BIRD_W) / 2, 214);
+    ckt_panel(230, 70, 260, 108, 40, 5, CKT_PAPER, CKT_INK);
+    /* The word this look already says for Quit, in the person's language. */
+    char word[24];
+    ckt_case(word, sizeof(word) - 1U, ckt_easy(MENU_NODE_QUIT, menu_node[MENU_NODE_QUIT].label), 0);
+    u32 length = (u32)string_length(word);
+    word[length++] = '!';
+    ckt_line(CKT_XL, 360, 114 - ckt_cap[CKT_XL] / 2, word, length, 230, CKT_INK);
+    ckt_flush(0, CKT_HIGH);
+}
+#endif

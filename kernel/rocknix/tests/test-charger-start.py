@@ -12,8 +12,9 @@ if not sys.platform.startswith("linux") or os.getuid():
 ROOT = Path(__file__).resolve().parents[3]
 TMP = tempfile.mkdtemp(prefix="bird-charger-")
 INCLUDE = [f"-I{ROOT}/launcher", f"-I{ROOT}/tools/system"]
-subprocess.run(["gcc", "-static", "-O2", "-Wall", "-Wextra", "-Werror", "-DBIRD_CHARGER_START=1", *INCLUDE,
-                ROOT / "tools/system/bird-standby.c", "-o", f"{TMP}/bird-standby"], check=True)
+# Both switches: the empty battery switches off what the cable started.
+subprocess.run(["gcc", "-static", "-O2", "-Wall", "-Wextra", "-Werror", "-DBIRD_CHARGER_START=1", "-DBIRD_BATTERY_EMPTY=1",
+                *INCLUDE, ROOT / "tools/system/bird-standby.c", "-o", f"{TMP}/bird-standby"], check=True)
 root = tempfile.mkdtemp(prefix="root-", dir=TMP)
 
 
@@ -185,3 +186,28 @@ assert child.wait(12) == 0 and read(light) == "0" and screen() == MENU
 assert not os.path.exists(root + flag) and not os.path.exists(root + "/run/bird/standby.state")
 os.remove(root + "/run/bird/content-session.pid")
 print("ok - a game that came during the battery is not covered")
+
+# Nearly empty on a weak cable: the cable stays in, the battery still runs down.
+asked, going = "/run/bird/empty-asked", "/run/bird/standby.going"
+def weak():
+    fresh()
+    for f in (asked, going):
+        if os.path.exists(root + f):
+            os.remove(root + f)
+    put("/sys/class/power_supply/battery/status", "Discharging")
+
+
+weak()
+child = picture_then_dark()
+put(asked, "")  # as bird-powerstate does before it speaks
+assert standby("power", "empty").wait(30) == 0 and child.wait(30) == 0
+assert "start poweroff.target" in read("/run/calls") and os.path.exists(root + going)
+print("ok - empty battery while dark from a charger start: off, with the cable still in")
+
+weak()
+child = standby("power", "charger")
+until(lambda: screen() != MENU, 3)
+put(asked, "")
+assert standby("power", "empty").wait(30) == 0 and child.wait(30) == 0
+assert "start poweroff.target" in read("/run/calls") and screen() == MENU
+print("ok - empty said during the battery picture: straight on to off")

@@ -81,6 +81,7 @@ cards as `vmu0/`; keep a copy on the host.
 | `press.py FILE...` on the host | Button to the first picture queued after RetroArch read it, from any run with presses. It does not check that the picture shows the answer |
 | `pipewire.py OUT I T T I` | Installed PipeWire against the trial in `/storage/pw`: the table in [AUDIO_SESSION](../../../docs/AUDIO_SESSION.md#pipewire-1612) |
 | `sched.c`, `slow.c`, `stall.sh LABEL...`, then `stallsum.py DIR LABEL [MS]` on the host | Soulcalibur from power-on: every switch between threads, a sample of the program counter each ms and card reads, beside graphics calls and reads over 5 ms. The reader takes each gap in the sound and says whether each thread ran, waited for a core or slept |
+| `n64list.py STATE` on the host | What an N64 game last sent to the graphics chip, read from a saved position of ParaLLEl: its graphics program, where it draws and what the TV shows, as text. For a picture that is wrong or missing |
 | `n64cmp.sh CORE GAME LABEL STEP...`, `n64sum.py DIR` on the host | One N64 game from power-on with today's core or ParaLLEl. Presses follow the **game's own clock**, so a slow core gets them at the same game moments. Speed, pictures, CPU by thread, memory, sound, presses, pictures, battery save. `n64sum.py sheet` puts pictures side by side |
 | `dc.sh CORE LABEL STEP...` | A Dreamcast game from power-on with presses by the game's own clock, for loading times |
 | `psppr.py OUT old\|new SECONDS COUNT [ROM]` | PR1 and PR2: starts and leaves a PSP game, with and without the resume point |
@@ -89,6 +90,7 @@ cards as `vmu0/`; keep a copy on the host.
 | [flycast-ahead.patch](../../system/flycast-ahead.patch) | The fix for the stalls in Soulcalibur's intro, measured below |
 | [PARALLEL.md](PARALLEL.md) | ParaLLEl N64 without Angrylion: build, findings and what the switch needs |
 | `steps.c` | Every step behind one game start, with times: programs, files, waits, the first picture. Attach it to the program that starts games, then press A. `steps PID SECONDS`, needs nothing preloaded |
+| `ahead.py OUT N GAME...` | An emulator read ahead by the real reader against a plain start, also when the game is chosen meanwhile, and what the menu would feel. Not yet run on a unit |
 | `probe3.c`, `pre.c` | Helpers of `kgame.py`: presses and pictures of an SDL game, and the static starter that adds it |
 | `drive.py STEP...` | Drives a game by hand: launch, keys, waits, screens, leave |
 

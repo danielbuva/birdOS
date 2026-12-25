@@ -97,7 +97,7 @@ with tempfile.TemporaryDirectory() as tmp:
     sound = before.replace("stage=raw", "stage=sound")
     state = sound.replace("stage=sound", "stage=state")
     core_archive("yabasanshiro", "yabasanshiro-lr", ".",
-                 {"yabause/src/yabause.c": before.replace("\n", "\r\n")}, revision)
+                 {"yabause/src/yabause.c": before.replace("\n", "\r\n"), "yabause/src/vidogl.c": "old\r\n"}, revision)
     (recipe / "saturn-sound.patch").write_text(diff("yabause/src/yabause.c", before, sound))
     state_file = recipe / "saturn-state.patch"
     state_file.write_text(diff("yabause/src/yabause.c", sound, state))
@@ -177,6 +177,27 @@ with tempfile.TemporaryDirectory() as tmp:
     (recipe / "parallel-small.patch").write_text(diff("notes.txt", aside, small))
     screen = before.replace("stage=raw", "stage=screen")
     (recipe / "parallel-screen.patch").write_text(diff("notes.txt", small, screen))
+    again = before.replace("stage=raw", "stage=again")
+    (recipe / "parallel-again.patch").write_text(diff("notes.txt", screen, again))
+    edges = before.replace("stage=raw", "stage=edges")
+    (recipe / "parallel-edges.patch").write_text(diff("notes.txt", again, edges))
+    ordinary = before.replace("stage=raw", "stage=ordinary")
+    (recipe / "parallel-ordinary.patch").write_text(diff("notes.txt", edges, ordinary))
+    fog = before.replace("stage=raw", "stage=fog")
+    (recipe / "parallel-fog.patch").write_text(diff("notes.txt", ordinary, fog))
+    (recipe / "parallel-factor5.patch").write_text(diff("factor5.txt", "", "read by GLideN64\n"))
+    pixels = before.replace("stage=raw", "stage=pixels")
+    (recipe / "parallel-pixels.patch").write_text(diff("notes.txt", fog, pixels))
+    (recipe / "parallel-return.patch").write_text(diff("page.txt", "", "kept\n"))
+    (recipe / "parallel-late.patch").write_text(diff("late.txt", "", "left alone\n"))
+    (recipe / "parallel-leave.patch").write_text(diff("leave.txt", "", "at once\n"))
+    (recipe / "parallel-sky.patch").write_text(diff("sky.txt", "", "applied\n"))
+    (recipe / "parallel-wrap.patch").write_text(diff("wrap.txt", "", "applied\n"))
+    (recipe / "parallel-rows.patch").write_text(diff("rows.txt", "", "applied\n"))
+    (recipe / "parallel-twice.patch").write_text(diff("twice.txt", "", "applied\n"))
+    (recipe / "parallel-dots.patch").write_text(diff("dots.txt", "", "applied\n"))
+    (recipe / "parallel-haze.patch").write_text(diff("haze.txt", "", "applied\n"))
+    (recipe / "parallel-area.patch").write_text(diff("area.txt", "", "applied\n"))
     (recipe / "cores.lock").write_text("\n".join(rows) + "\n")
     (recipe / "disc").mkdir()
     (recipe / "disc/disc-fast.py").write_text('import sys\nopen(sys.argv[1] + "/disc-fast", "x").close()\n')
@@ -231,6 +252,21 @@ with tempfile.TemporaryDirectory() as tmp:
     work = fresh("saturn-nuub")
     stage_core(inputs, work, vendor, "yabasanshiro", recipe)
     assert (work / "yabause/src/yabause.c").read_bytes() == last.encode()
+    # Our translator comes after them, only with its own switch.
+    assert off.count("\nsaturn_sh2=0\n") == 1
+    ours = last.replace("stage=", "stage=sh2+")
+    (recipe / "saturn-sh2.patch").write_text(diff("yabause/src/yabause.c", last, ours))
+    cores.write_text(off.replace("\nsaturn_nuub=0\n", "\nsaturn_nuub=1\n").replace("\nsaturn_sh2=0\n", "\nsaturn_sh2=1\n"))
+    work = fresh("saturn-sh2")
+    stage_core(inputs, work, vendor, "yabasanshiro", recipe)
+    assert (work / "yabause/src/yabause.c").read_bytes() == ours.encode()
+    # Tiles and sprites have a switch of their own.
+    assert off.count("\nsaturn_draw=0\n") == 1
+    (recipe / "saturn-draw.patch").write_text(diff("yabause/src/vidogl.c", "old\n", "eight at a time\n"))
+    cores.write_text(off.replace("\nsaturn_draw=0\n", "\nsaturn_draw=1\n"))
+    work = fresh("saturn-draw")
+    stage_core(inputs, work, vendor, "yabasanshiro", recipe)
+    assert (work / "yabause/src/vidogl.c").read_text() == "eight at a time\n"
     cores.write_text(off)
     state_file.write_text(state_file.read_text().replace(" begin", " absent"))
     work = fresh("saturn-wrong-context")
@@ -253,7 +289,28 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (work / "src/dep/generated/driverlist.h").read_text() == before.replace("stage=raw", "stage=numbered")
     work = fresh("parallel")
     stage_core(inputs, work, vendor, "mupen64plus_next", recipe)
-    assert (work / "notes.txt").read_text() == screen
+    assert (work / "notes.txt").read_text() == pixels
+    assert (work / "leave.txt").read_text() == "at once\n"
+    assert (work / "sky.txt").read_text() == "applied\n"
+    assert (work / "wrap.txt").read_text() == "applied\n"
+    assert (work / "rows.txt").read_text() == "applied\n"
+    assert (work / "twice.txt").read_text() == "applied\n"
+    assert (work / "dots.txt").read_text() == "applied\n"
+    assert (work / "haze.txt").read_text() == "applied\n"
+    assert (work / "area.txt").read_text() == "applied\n"
+    # Off: Factor 5's lists read by GLideN64, the picture in a position, and the late copy's look at what it lands on.
+    assert not any((work / name).exists() for name in ("factor5.txt", "page.txt", "late.txt"))
+    on = off
+    for switch in ("n64_factor5", "n64_page", "n64_late"):
+        assert off.count(f"\n{switch}=0\n") == 1
+        on = on.replace(f"\n{switch}=0\n", f"\n{switch}=1\n")
+    cores.write_text(on)
+    work = fresh("parallel-switches")
+    stage_core(inputs, work, vendor, "mupen64plus_next", recipe)
+    assert (work / "factor5.txt").read_text() == "read by GLideN64\n" and (work / "page.txt").read_text() == "kept\n"
+    assert (work / "late.txt").read_text() == "left alone\n"
+    assert (work / "notes.txt").read_text() == pixels
+    cores.write_text(off)
     assert (work / GL_FUNCTIONS).read_bytes() == renderer.encode()
     assert (work / GLIDEN / "PluginAPI.c").read_bytes() == files.encode()
     assert sorted(p.name for p in work.glob("mupen64plus-*")) == [

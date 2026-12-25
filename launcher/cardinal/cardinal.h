@@ -475,7 +475,7 @@ static void cd_header(u32 root, u32 level, u32 hue) {
     (void)ink_status(INK_SW - 16, 24, INK_TEXT);
     if (view == VIEW_ADD || view == VIEW_CHOICES || view == VIEW_SEARCH) return;
     if (!level) {
-        (void)ink_text(&ink_big, 18, 30, "birdOS", INK_TEXT, 200);
+        (void)ink_text(&ink_big, 18, 30, ink_title(menu_node[MENU_NODE_HOME].label, words, sizeof(words)), INK_TEXT, 200);
     } else {
         if (level > 1U) {
             const char *s = ink_title(menu_node[root].label, crumb, sizeof(crumb));
@@ -690,3 +690,14 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     ink_text(&ink_small, x, y, ink_note(v->back, text, sizeof(text)), 0x6a5a64U, 130);
     return (struct quick_rect){x0 - 2, top - 26, x1 + 48, bottom + 2};
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    ink_into(cd_back[1], INK_SW, INK_FOOT);
+    (void)ink_text(&ink_big, 360 - ink_width(&ink_big, goodbye_title()) / 2, 250, goodbye_title(), 0x1c2a22U, 640);
+    ink_show(cd_back[1], 0, INK_FOOT);
+    goodbye_foot(INK_FOOT);
+}
+#endif

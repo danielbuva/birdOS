@@ -255,7 +255,7 @@ rm -f "$STATE"
 # The native owner comes first for a library request only. A decline goes to
 # the script once. Any other status is final. A dead owner's lease calls
 # recovery until it is gone.
-eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p;/^play_note() {$/,/^}$/p;/^play_enabled() {$/,/^}$/p;/^read_apps() {$/,/^}$/p;/^play_limit_begin() {$/,/^}$/p;/^play_limit_end() {$/,/^}$/p;/^after_game_start() {$/,/^}$/p;/^after_game_stop() {$/,/^}$/p;/^after_games() {$/,/^}$/p;/^take_switch() {$/,/^}$/p;/^run_games() {$/,/^}$/p;/^player_enter() {$/,/^}$/p;/^player_known() {$/,/^}$/p;/^player_may_start() {$/,/^}$/p;/^run_players() {$/,/^}$/p;/^stop_save_adoption() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p;/^play_note() {$/,/^}$/p;/^play_enabled() {$/,/^}$/p;/^read_apps() {$/,/^}$/p;/^play_limit_begin() {$/,/^}$/p;/^play_limit_end() {$/,/^}$/p;/^after_game_start() {$/,/^}$/p;/^after_game_stop() {$/,/^}$/p;/^after_games() {$/,/^}$/p;/^take_switch() {$/,/^}$/p;/^run_games() {$/,/^}$/p;/^player_enter() {$/,/^}$/p;/^player_known() {$/,/^}$/p;/^player_may_start() {$/,/^}$/p;/^battery_may_start() {$/,/^}$/p;/^run_players() {$/,/^}$/p;/^stop_save_adoption() {$/,/^}$/p' "$SUPERVISOR")"
 PLAYER= PLAYER_LOST= PLAYERS=$TMP/players PLAYER_CHOICE=$TMP/Bird/state/player PLAYER_NOW=$TMP/player ADOPTION_PID=
 APPS_LIST=$TMP/installed.tsv PLAY_LOG=$TMP/play-log PLAYING=$TMP/playing BOOT_ID=0a1b2c3d
 PLAY_LIMIT=$TMP/play-limit PLAY_LIMITER=$TMP/limiter PLAY_WATCH=
@@ -387,6 +387,18 @@ printf '1\ngambatte\nGame\n/storage/roms/GB/A Game.gb\n' >"$REQUEST"
 : >"$CALLS"
 run_content "$REQUEST" >/dev/null || :
 grep -q '^runner ' "$CALLS"
+# An empty battery starts no game, a guest's or anybody's; a film still plays.
+BATTERY_EMPTY=$TMP/battery-empty
+: >"$BATTERY_EMPTY"
+: >"$CALLS"
+run_content "$REQUEST" >/dev/null
+[ "$(cat "$CALLS")" = 'notice BATTERY EMPTY' ]
+printf '6\n-\nSong\n/storage/media/LISTEN/a.song\n' >"$REQUEST"
+: >"$CALLS"
+run_content "$REQUEST" >/dev/null || :
+grep -q '^runner ' "$CALLS"
+rm "$BATTERY_EMPTY"
+printf '1\ngambatte\nGame\n/storage/roms/GB/A Game.gb\n' >"$REQUEST"
 echo 1 >"$CALLS.players"
 : >"$CALLS"
 player_enter >/dev/null
@@ -414,7 +426,7 @@ adoption' ] && [ -z "$PLAYER$PLAYER_LOST$ADOPTION_PID" ] && ! kill -0 "$WAS" 2>/
 rm -f "$PLAY_LOG"
 # The menu's row reaches it by both ways.
 [ "$(grep -c 'run_players ;;' "$SUPERVISOR")" = 2 ]
-grep -Eq '^		10\|.*\|27\|28\) return 0 ;;' "$SUPERVISOR"
+grep -Eq '^		10\|.*\|27\|28\|29\) return 0 ;;' "$SUPERVISOR"
 
 # A link belongs to the game that Play > Together starts. One left by a supervisor
 # that died is ended before any other game, whose saves it would switch off.
@@ -834,7 +846,7 @@ echo 0 >"$THEMES.answer"
 
 grep -Fq '10) consume_handoff_action && first_game ;;' "$SUPERVISOR"
 grep -Fq '10) run_games ;;' "$SUPERVISOR"
-grep -Fq '11) consume_handoff_action && request_poweroff ;;' "$SUPERVISOR"
+grep -Fq '11) consume_handoff_action && request_poweroff menu ;;' "$SUPERVISOR"
 grep -Fq '12) consume_handoff_action && run_portmaster ;;' "$SUPERVISOR"
 grep -Fq '14) consume_handoff_action && request_reboot ;;' "$SUPERVISOR"
 grep -Fq '15) consume_handoff_action && run_input_tester ;;' "$SUPERVISOR"
@@ -852,7 +864,9 @@ grep -Fq '26) consume_handoff_action && run_collection_name ;;' "$SUPERVISOR"
 grep -Fq '26) run_collection_name ;;' "$SUPERVISOR"
 grep -Fq '28) consume_handoff_action && run_theme picture ;;' "$SUPERVISOR"
 grep -Fq '28) run_theme picture ;;' "$SUPERVISOR"
-grep -Fq '10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28) return 0 ;;' "$SUPERVISOR"
+grep -Fq '10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29) return 0 ;;' "$SUPERVISOR"
+grep -Fq '29) consume_handoff_action && run_emulators ;;' "$SUPERVISOR"
+grep -Fq '29) run_emulators ;;' "$SUPERVISOR"
 grep -Fq '21) consume_handoff_action && run_wifi ;;' "$SUPERVISOR"
 grep -Fq '21) run_wifi ;;' "$SUPERVISOR"
 grep -Fq '"$INPUT_TESTER" --wifi' "$SUPERVISOR"
@@ -1040,10 +1054,12 @@ awk '
 	/^fast_poweroff_client\(\) \{/,/^}/ {print; next}
 	/^fast_reboot_client\(\) \{/,/^}/ {print; next}
 	/^(SESSION_RECORD|EXIT_PROGRAM|CONTENT_GROUPS|RUNNING_GROUP|GAME_REFUSED|KEPT_SAVES|KEPT_LIMIT|WRITE_LIMIT|CARD_SILENT|CARD_SILENT_LIMIT|CARD_GIVEN_UP|SAVE_REFUSED|SAVE_TOLD|SAVE_WAITED|START_LOOK)=/ {print; next}
-	/^(content_running|claim_running|claim_settled|claim_name|card_work|game_refused_once|tell_refused|save_notice|use_start_look)\(\) \{/,/^}/ {print; next}
+	/^(content_running|claim_running|claim_settled|keep_saves|claim_name|card_work|game_refused_once|tell_refused|save_notice|use_start_look)\(\) \{/,/^}/ {print; next}
 	/^close_game\(\) \{/,/^}/ {print; next}
 	/^request_reboot\(\) \{/,/^}/ {print; next}
 	/^request_poweroff\(\) \{/,/^}/ {print; next}
+	/^GOODBYE=/ {print; next}
+	/^goodbye_start\(\) \{/,/^}/ {print; next}
 ' "$SUPERVISOR" >"$SHUTDOWN_FUNCTIONS"
 FAKE_BIN=$TMP/fake-bin
 EVENTS=$TMP/shutdown-events
@@ -1066,6 +1082,7 @@ run_shutdown_case() (
 		BIRD_SAVE_CONFIG_PROGRAM="$TMP/save-config" \
 		BIRD_BACKLIGHT_POWER="$TMP/bl_power" \
 		BIRD_PANEL_BLANK="$TMP/blank" BIRD_PANEL_EARLY="$TMP/panel-early" \
+		BIRD_GOODBYE="$TMP/goodbye" \
 		BIRD_CONFIG_SOURCE="$TMP/system.cfg" \
 		BIRD_CPU_GOVERNOR_PATH="$TMP/governor" \
 		BIRD_PERFORMANCE_PROGRAM="$TMP/performance" \
@@ -1088,7 +1105,7 @@ reset_shutdown_case() {
 	: >"$EVENTS"
 	printf 'ondemand\n' >"$TMP/governor"
 	printf '0\n' >"$TMP/bl_power"
-	rm -f "$TMP/ordered-shutdown" "$TMP/panel-early" "$TMP/system.cfg" "$TMP/system.cfg.backup"
+	rm -f "$TMP/ordered-shutdown" "$TMP/panel-early" "$TMP/goodbye" "$TMP/system.cfg" "$TMP/system.cfg.backup"
 	printf 'untouched\n' >"$TMP/blank"
 }
 
@@ -1103,6 +1120,16 @@ FAKE
 chmod +x "$TMP/tester"
 CLAIM=$TMP/unsaved-0123456789abcdef0123456789abcdef
 KEPT=$TMP/kept/deadbeef-0123456789abcdef0123456789abcdef
+# An empty battery (--keep-saves): every folder is copied and nothing refuses.
+# A card that takes none of it says so, and the folders stay.
+reset_shutdown_case
+mkdir "$CLAIM" "$TMP/unsaved-1111"
+printf 'progress' >"$CLAIM/0.data"; printf 'older' >"$TMP/unsaved-1111/0.data"
+run_shutdown_case keep_saves >"$TMP/out"
+[ ! -s "$EVENTS" ] && diff -r "$CLAIM" "$KEPT" && [ -e "$TMP/kept/deadbeef-1111/0.data" ] || exit 1
+rm -rf "$TMP/kept"; : >"$TMP/kept"
+! run_shutdown_case keep_saves >"$TMP/out" 2>&1 && [ -e "$CLAIM/0.data" ] && [ ! -s "$EVENTS" ] || exit 1
+rm -rf "$TMP/kept" "$CLAIM" "$TMP/unsaved-1111"
 for action in request_reboot request_poweroff; do
 	went="save bl_power=4
 systemctl --force ${action#request_}"
@@ -1373,6 +1400,52 @@ for action in request_reboot request_poweroff; do
 	[ "$(cat "$TMP/blank")" = untouched ]
 done
 
+# The goodbye's program keeps the light and the panel for the menu's own
+# Shutdown, and for nothing else.
+goodbye_program() {
+	printf '#!/bin/sh\necho drawn >>"%s"\n' "$TMP/drawn" >"$1"
+	chmod +x "$1"
+}
+reset_shutdown_case
+rm -f "$TMP/drawn"
+: >"$TMP/panel-early"; goodbye_program "$TMP/goodbye"
+(run_shutdown_case request_poweroff menu; wait) >/dev/null
+[ "$(cat "$TMP/blank")" = untouched ] && [ "$(cat "$TMP/bl_power")" = 0 ]
+for i in 1 2 3 4 5 6 7 8 9 10; do [ -s "$TMP/drawn" ] && break; sleep 0.1; done
+[ -s "$TMP/drawn" ]
+for action in request_poweroff request_reboot; do
+	reset_shutdown_case
+	rm -f "$TMP/drawn"; goodbye_program "$TMP/goodbye"
+	(run_shutdown_case "$action"; wait) >/dev/null
+	[ "$(cat "$TMP/bl_power")" = 4 ] && [ ! -e "$TMP/drawn" ]
+done
+# A look's own program beside its menu goes first. While the folder's name is
+# still on its way from the early menu it is the plain one, and the line is left
+# for settle_launcher.
+mkdir -p "$TMP/theme"
+printf '#!/bin/sh\necho own >>"%s"\n' "$TMP/drawn" >"$TMP/theme/goodbye"
+chmod +x "$TMP/theme/goodbye"
+for early in 0 1; do
+	reset_shutdown_case
+	rm -f "$TMP/drawn" "$TMP/unread"; goodbye_program "$TMP/goodbye"
+	(
+		if [ "$early" = 1 ]; then
+			LAUNCHER=ours OUR_LAUNCHER=ours
+			exec {MENU_PROGRAM}< <(echo "$TMP/theme/menu"); sleep 0.1
+		else
+			LAUNCHER=$TMP/theme/menu OUR_LAUNCHER=ours
+		fi
+		run_shutdown_case request_poweroff menu; wait
+		[ "$early" = 0 ] || { IFS= read -r line <&"$MENU_PROGRAM" && echo "$line" >"$TMP/unread"; }
+	) >/dev/null
+	for i in 1 2 3 4 5 6 7 8 9 10; do [ -s "$TMP/drawn" ] && break; sleep 0.1; done
+	if [ "$early" = 1 ]; then
+		[ "$(cat "$TMP/drawn")" = drawn ] && [ "$(cat "$TMP/unread")" = "$TMP/theme/menu" ]
+	else
+		[ "$(cat "$TMP/drawn")" = own ]
+	fi
+done
+
 # A game still open is ended first, as its exit buttons do, and its save is waited
 # for like any other. One that may still run refuses, the first time. A record left behind does not.
 cat >"$TMP/exit-game" <<'FAKE'
@@ -1554,7 +1627,7 @@ two again' ]
 grep -A2 -Fx '	EARLY_DUE=open' "$SUPERVISOR" | grep -Fqx '	settle_logs'
 grep -B1 -Fx '	after_game_start' "$SUPERVISOR" | grep -Fqx '	settle_logs'
 sed -n '/^supervisor_signal() {/,/^}/p' "$SUPERVISOR" | grep -Fqx '	leave_logs'
-grep -A1 -F '= ordered ] || { backlight_power 4; panel_sleep; }' "$SUPERVISOR" | grep -Fqx '	settle_logs'
+grep -A1 -Fx '		{ backlight_power 4; panel_sleep; }' "$SUPERVISOR" | grep -Fqx '	settle_logs'
 
 # The development entry runs only the request and never rotates logs.
 grep -Fq -- '--request-poweroff) REQUEST_MODE=poweroff ;;' "$SUPERVISOR"

@@ -15,6 +15,9 @@
 /* Made at a start the cable made, removed by bird-init at power off. A restart
  * keeps the power chip's record, and finds this. */
 #define CHARGER_START_MARK "/storage/bird-data/Bird/state/charger-start"
+/* There while a reading says the battery is empty (docs/LOW_BATTERY.md). A power off then keeps the mark, so
+ * the next start the cable makes is ordinary and this one can't go round on a weak charger. */
+#define CHARGER_START_EMPTY "/run/bird/battery-empty"
 
 /* Whether the cable alone switched the power chip on (REG 20H bit 2). With the
  * power button held too, another bit is set and this is an ordinary start. */

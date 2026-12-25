@@ -773,3 +773,13 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     quick_swap(fam_back, at);
     return at;
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(fam_back);
+    fam_centred(&fam_font_big, 360, 250, goodbye_title(), 0xffffffU, 600);
+    goodbye_give(fam_back);
+}
+#endif

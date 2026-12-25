@@ -16,6 +16,35 @@ Moon's name page. GLideN64 draws all three right, on C at 91, 79 and 79 percent 
 GLideN64 draws at the console's own size, as in the core before. At 640x480 it has four times the
 points to fill.
 
+Pokemon Stadium with glN64 has noise behind a trainer's name, and the page for choosing Pokemon stays black after
+leaving the game and coming back. GLideN64 draws both right, on C at 81 percent, build 19's core at 69
+(December 25).
+
+Vigilante 8 with glN64 has a bar of noise behind PRESS START, wrong textures in the sky at times, and is black for a
+while after coming back. GLideN64 draws all of it right, on C at 82 percent, build 19's core at 57 (December 25).
+
+Rocket: Robot on Wheels stayed black with glN64: it sets its drawing area only once, before glN64 knew the scale of the
+window (repaired since in parallel-area.patch, on main). GLideN64 draws it right, on C at 98 percent, build 19's core at 94
+(December 25).
+
+BattleTanx - Global Assault, in play, had violet frames around its signs and a thin line at two edges with glN64, both not found
+yet, and too little haze (repaired in parallel-haze.patch). GLideN64 draws all of it as build 19 does, on C at 99 percent
+against 98 (December 25).
+
+Harvest Moon 64 is drawn without copying each finished picture back into the console's memory. The
+core before did that on a second thread, this one has none: with the copy the game ran at 88 percent
+after its intro, without it at 99 (19's core: 100), and its pictures stay whole.
+
+GLideN64 shows the lines a game asks for. The core's default always showed 240, and below the shorter
+menus of Rogue Squadron stood whatever the memory held there: noise, or a torn piece of the picture
+before (C, December 25). Off, as in build 19's core. Check: tools/cloud/check-n64-lines.py.
+
+GLideN64 leaves the depth of a pixel to the graphics chip, as in build 19's core. The core's default
+had the shader write it, and on the Mali-G31 what a shader reads as its depth lacks the polygon
+offset that lifts a shape off the floor it lies on. Kirby 64 lost its path, its feet and its shadow (C,
+December 25, beside build 19's picture). Resident Evil 2 needs the other way and still has it from
+the list of games in GLideN64.
+
 Two build lines: our SDK has no desktop OpenGL headers, so GLideN64 takes its own copy.
 
 diff --git a/Makefile.common b/Makefile.common
@@ -34,10 +63,10 @@ index 9211865..f3f97fa 100644
  
  INCFLAGS += \
 diff --git a/libretro/libretro.c b/libretro/libretro.c
-index 3a5f6fa..4b79f81 100644
+index 3a5f6fa..6bd9d3d 100644
 --- a/libretro/libretro.c
 +++ b/libretro/libretro.c
-@@ -545,6 +545,36 @@ static void core_settings_autoselect_gfx_plugin(void)
+@@ -545,6 +545,40 @@ static void core_settings_autoselect_gfx_plugin(void)
  #endif
  }
  
@@ -59,6 +88,10 @@ index 3a5f6fa..4b79f81 100644
 +      { "K4", GFX_GLIDEN64 }, /* Kirby 64: The Crystal Shards */
 +      { "YW", GFX_GLIDEN64 }, /* Harvest Moon 64 */
 +      { "M8", GFX_GLIDEN64 }, /* Mario Tennis */
++      { "PO", GFX_GLIDEN64 }, /* Pokemon Stadium */
++      { "V8", GFX_GLIDEN64 }, /* Vigilante 8 */
++      { "SU", GFX_GLIDEN64 }, /* Rocket: Robot on Wheels */
++      { "BQ", GFX_GLIDEN64 }, /* BattleTanx - Global Assault */
 +      /* Drawn wrong by glN64, right and as fast by Glide64 */
 +      { "FU", GFX_GLIDE64 },  /* Conker's Bad Fur Day */
 +      { "ZS", GFX_GLIDE64 }   /* The Legend of Zelda: Majora's Mask */
@@ -74,7 +107,7 @@ index 3a5f6fa..4b79f81 100644
  static void core_settings_autoselect_rsp_plugin(void);
  
  static void core_settings_set_defaults(void)
-@@ -589,6 +619,8 @@ static void core_settings_set_defaults(void)
+@@ -589,6 +623,8 @@ static void core_settings_set_defaults(void)
  #endif
     }
  
@@ -83,7 +116,7 @@ index 3a5f6fa..4b79f81 100644
     gfx_var.key = "parallel-n64-gfxplugin-accuracy";
     gfx_var.value = NULL;
  
-@@ -957,6 +989,7 @@ static bool emu_step_load_data()
+@@ -957,6 +993,7 @@ static bool emu_step_load_data()
              log_cb(RETRO_LOG_ERROR, "mupen64plus; Failed to query ROM header information\n");
           goto load_fail;
        }
@@ -91,8 +124,17 @@ index 3a5f6fa..4b79f81 100644
  
     }
     if (disk_data != NULL && disk_size != 0)
+@@ -3609,7 +3646,7 @@ void update_variables(bool startup)
+    }
+    else
+    {
+-      RemoveFBBlackBars = 1;
++      RemoveFBBlackBars = 0;
+    }
+    
+    var.key = CORE_NAME "-OverrideSaveType";
 diff --git a/libretro/libretro_core_options.h b/libretro/libretro_core_options.h
-index 80a77c2..a1e2688 100644
+index 80a77c2..3a0f102 100644
 --- a/libretro/libretro_core_options.h
 +++ b/libretro/libretro_core_options.h
 @@ -139,15 +139,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
@@ -120,6 +162,34 @@ index 80a77c2..a1e2688 100644
      },
      {
          CORE_NAME "-gliden64-BilinearMode",
+@@ -1127,15 +1119,10 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+             {"True", "enabled"},
+             { NULL, NULL },
+         },
+-/* GLES2 only. GLSL ES 1.00 has no gl_FragDepth without GL_EXT_frag_depth, and
+- * GLideN64 declines to emit writeDepth() there at all, so the setting cannot
+- * work on GLES2. GLSL ES 3.00 makes gl_FragDepth core, and a GLES 3.x target is
+- * no less capable than the desktop one this already defaults to True for. */
+-#ifdef HAVE_OPENGLES2
++/* birdOS: on the Mali-G31 the depth a shader reads lacks the polygon offset,
++ * so with True whatever lies on a floor sinks into it: the path, feet and
++ * shadow in Kirby 64. It also costs the early depth test. */
+         "False"
+-#else
+-        "True"
+-#endif
+     },
+     {
+         CORE_NAME "-gliden64-API",
+@@ -1435,7 +1422,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+             { "enabled", NULL },
+             { NULL, NULL },
+         },
+-        "enabled"
++        "disabled"
+     },
+     {
+         CORE_NAME "-send_allist_to_hle_rsp",
 diff --git a/mupen64plus-video-gliden64/src/Graphics/OpenGLContext/GLFunctions.h b/mupen64plus-video-gliden64/src/Graphics/OpenGLContext/GLFunctions.h
 index 7a151d0..e6fc3f2 100644
 --- a/mupen64plus-video-gliden64/src/Graphics/OpenGLContext/GLFunctions.h
@@ -132,3 +202,15 @@ index 7a151d0..e6fc3f2 100644
  #include <glsym/rglgen_headers.h>
  #include <GL/glcorearb.h>
  #elif defined(OS_MAC_OS_X)
+diff --git a/mupen64plus-video-gliden64/src/mupenplus/GLideN64.custom.ini.h b/mupen64plus-video-gliden64/src/mupenplus/GLideN64.custom.ini.h
+index e4dc149..f04aa6e 100644
+--- a/mupen64plus-video-gliden64/src/mupenplus/GLideN64.custom.ini.h
++++ b/mupen64plus-video-gliden64/src/mupenplus/GLideN64.custom.ini.h
+@@ -130,6 +130,7 @@ static const char *const customini[] = {
+ "[HARVESTMOON64]",
+ "Good_Name=Harvest Moon 64 (U)",
+ "frameBufferEmulation\\N64DepthCompare=1",
++"frameBufferEmulation\\copyToRDRAM=0",
+ "",
+ "[5CFA0A2E]",
+ "Good_Name=Heiwa Pachinko World 64 (J)",

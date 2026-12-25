@@ -91,6 +91,8 @@ REQUEST_MODE=
 case "${1:-}" in
 	--request-poweroff) REQUEST_MODE=poweroff ;;
 	--request-reboot) REQUEST_MODE=reboot ;;
+	# bird-standby, switching off with an empty battery (docs/LOW_BATTERY.md).
+	--keep-saves) REQUEST_MODE=keep ;;
 esac
 
 # Only the stock service with its separate panel pre-start removed opts in.
@@ -364,6 +366,18 @@ save_notice() {
 		"$names"$'\nTHE CARD MAY BE FULL. MAKE ROOM.' || :
 }
 
+# Every unwritten save, for an empty battery: nothing refuses, as staying on
+# would lose it. Fails when one could not be copied.
+keep_saves() {
+	local pending result=0
+	CARD_GIVEN_UP=
+	for pending in "$CONTENT_STATE_DIR"/unsaved-*; do
+		[ -e "$pending" ] || [ -L "$pending" ] || continue
+		claim_settled "$pending" || result=1
+	done
+	return "$result"
+}
+
 # A game that runs and can't be ended refuses, once per start.
 GAME_REFUSED=${BIRD_GAME_REFUSED:-/run/bird/shutdown-refused-game}
 game_refused_once() {
@@ -460,6 +474,13 @@ player_may_start() {
 			return 1
 			;;
 	esac
+}
+# A reading says the battery is as good as empty (docs/LOW_BATTERY.md): the
+# file is there only in a build with that switch on. $1 as above.
+battery_may_start() {
+	case "$1" in [1-5]) ;; *) return 0 ;; esac
+	"$INPUT_TESTER" --notice 'BATTERY EMPTY' 'PLUG IN.' || :
+	return 1
 }
 # The installed list is read once for each start of something: without apps
 # that is the one failed open it costs.
@@ -726,13 +747,28 @@ request_reboot() {
 	return "$result"
 }
 
+# The plain goodbye's program (launcher/bird-goodbye.h). No build ships it yet.
+GOODBYE=${BIRD_GOODBYE:-/flash/bird/bird-goodbye}
+
+# The picture for the time switching off takes anyway (bird-goodbye.h): the
+# look's own program beside its menu, or the plain one. It is never waited for.
+# Fails when there is none, as in every build so far, or none is ready.
+goodbye_start() {
+	local own=${LAUNCHER%/*}/goodbye
+	# A theme chosen in the early menu may not be known yet: then the plain one.
+	# Its folder is not waited for, and settle_launcher's line stays unread.
+	[ "$LAUNCHER" != "$OUR_LAUNCHER" ] && [ -x "$own" ] || own=$GOODBYE
+	[ -x "$own" ] || return 1
+	"$own" </dev/null >/dev/null 2>&1 &
+}
 request_poweroff() {
 	local result
 	CARD_GIVEN_UP=
 	close_game || return $?
 	select_shutdown_mode writing || return $?
 	# Perceived shutdown ends when the light goes out: do it before any I/O.
-	[ "$SHUTDOWN_MODE" = ordered ] || { backlight_power 4; panel_sleep; }
+	[ "$SHUTDOWN_MODE" = ordered ] || { [ "${1:-}" = menu ] && goodbye_start; } ||
+		{ backlight_power 4; panel_sleep; }
 	settle_logs
 	uptime_now "Bird shutdown requested boot_id=$BOOT_ID mode=$SHUTDOWN_MODE uptime=" \
 		>"$SHUTDOWN_LOG"
@@ -763,7 +799,9 @@ if [ -n "$REQUEST_MODE" ]; then
 	exec 2>&1
 	uptime_now "bird dev request=$REQUEST_MODE uptime="
 	player_known
-	if [ "$REQUEST_MODE" = poweroff ]; then
+	if [ "$REQUEST_MODE" = keep ]; then
+		keep_saves
+	elif [ "$REQUEST_MODE" = poweroff ]; then
 		request_poweroff
 	else
 		request_reboot
@@ -1015,6 +1053,7 @@ run_content() {
 	# start. bird-first.h leaves the game to us when one of them has a say, so
 	# none is asked about a game that already runs. A new one belongs there too.
 	[ -n "$first" ] || [ -z "$PLAYER$PLAYER_LOST" ] || player_may_start "${kind:-$1}" || return 0
+	[ -n "$first" ] || [ ! -e "${BATTERY_EMPTY:-/run/bird/battery-empty}" ] || battery_may_start "${kind:-$1}" || return 0
 	read_apps
 	if [ -n "$address" ] && [ -z "$first" ]; then
 		play_limit_begin || return 0
@@ -1163,6 +1202,17 @@ run_update() {
 	printf 'bird update result=%s uptime=' "$result"
 	uptime_now
 	[ "$result" -ne 10 ] || request_reboot || :
+	return 0
+}
+
+# Manage > Software > Emulators (docs/CHOICES.md). Its screen runs the updater
+# for the ones that are parts.
+run_emulators() {
+	if [ ! -x /usr/bin/bird-emulators ]; then
+		printf 'bird emulators not on this card\n'
+	elif ! python3 -B /usr/bin/bird-emulators "/flash/bird-releases/$RELEASE_ID"; then
+		printf 'bird emulators screen failed; returning to launcher\n'
+	fi
 	return 0
 }
 
@@ -1363,7 +1413,7 @@ dispatch_handoff_action() {
 	uptime_now
 	case "$ACTION" in
 		10) consume_handoff_action && first_game ;;
-		11) consume_handoff_action && request_poweroff ;;
+		11) consume_handoff_action && request_poweroff menu ;;
 		12) consume_handoff_action && run_portmaster ;;
 		13) consume_handoff_action ;;
 		14) consume_handoff_action && request_reboot ;;
@@ -1381,6 +1431,7 @@ dispatch_handoff_action() {
 		26) consume_handoff_action && run_collection_name ;;
 		27) consume_handoff_action && run_players ;;
 		28) consume_handoff_action && run_theme picture ;;
+		29) consume_handoff_action && run_emulators ;;
 		*) rm -f "$HANDOFF_ACTION" ;;
 	esac
 }
@@ -1393,7 +1444,7 @@ read_completed_handoff_action() {
 	# atomic rename. The shared reader rejects partial and multi-line files; the
 	# exact enum below rejects extended single-line prefixes.
 	case "$ACTION" in
-		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28) return 0 ;;
+		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -1465,7 +1516,7 @@ leave_own_theme() {
 	case "$selector" in */bird-menu/*/own-theme-*) ;; *) return 1 ;; esac
 	python3 -B "$THEMES" failed || return 1
 	/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'YOUR THEME STOPPED' \
-		'THE BIRDOS MENU IS BACK.
+		'THE BUILT-IN MENU IS BACK.
 YOU CAN CHOOSE THE THEME AGAIN.' || :
 }
 
@@ -1851,7 +1902,7 @@ menu_crashed() {
 		rm -f /run/bird/look
 		leave_own_theme ||
 			/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'THE MENU STOPPED' \
-				'YOU GET THE BIRDOS MENU UNTIL THE NEXT START.' || :
+				'YOU GET THE BUILT-IN MENU UNTIL THE NEXT START.' || :
 		return 0
 	fi
 	now=$(uptime_now)
@@ -1870,7 +1921,7 @@ menu_crashed() {
 	# Refused while a save is unfinished: then the menu gets another try.
 	request_poweroff || :
 }
-MENU_CRASH_TEXT='BIRDOS WILL SWITCH OFF NOW.
+MENU_CRASH_TEXT='THE HANDHELD WILL SWITCH OFF NOW.
 TURN IT ON TO TRY AGAIN.
 
 IF THIS COMES BACK HOLD L2 AND R2
@@ -1906,7 +1957,7 @@ while :; do
 	uptime_now
 	case "$RESULT" in
 		10) run_games ;;
-		11) request_poweroff ;;
+		11) request_poweroff menu ;;
 		12) run_portmaster ;;
 		13)
 			printf 'bird launcher user-requested reload\n'
@@ -1926,6 +1977,7 @@ while :; do
 		26) run_collection_name ;;
 		27) run_players ;;
 		28) run_theme picture ;;
+		29) run_emulators ;;
 		*)
 			printf 'bird launcher unexpected post-frame exit=%s\n' "$RESULT"
 			menu_crashed

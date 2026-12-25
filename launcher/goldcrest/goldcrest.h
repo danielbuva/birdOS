@@ -71,7 +71,7 @@ static void gc_home(void) {
     if (count > 9U) count = 9U;
     status = ink_status(INK_SW - 16, 27, INK_TEXT);
     (void)status;
-    (void)ink_text(&ink_big, 16, 28, "birdOS", INK_TEXT, 200);
+    (void)ink_text(&ink_big, 16, 28, ink_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24), INK_TEXT, 200);
     for (u32 i = 0U; i < count; i++) {
         struct gc_rect r = gc_cell(i);
         u32 node = menu_row[i], hue = ink_hue(node), muted = 0U, n = 0U;
@@ -492,3 +492,14 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     ink_text(&ink_small, x, y, ink_note(v->back, text, sizeof(text)), INK_SOFT, 150);
     return (struct quick_rect){x0 - 8, top - 8, x1 + 8, bottom + 8};
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    ink_into(gc_back[1], INK_SW, INK_FOOT);
+    (void)ink_text(&ink_big, 360 - ink_width(&ink_big, goodbye_title()) / 2, 270, goodbye_title(), INK_TEXT, 640);
+    ink_show(gc_back[1], 0, INK_FOOT);
+    goodbye_foot(INK_FOOT);
+}
+#endif

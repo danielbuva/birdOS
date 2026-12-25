@@ -1,0 +1,132 @@
+Linux 7.0.11, birdOS's own patch. SPDX-License-Identifier: GPL-2.0
+Linux finds TF1's card sooner. It took 46 ms on A, about 30 of them asleep or
+unanswered. Now a first try has shorter pauses and asks for no network card.
+If it finds nothing, the card gets today's try with all of Linux's pauses, and
+then up to ten more, 0.1 s apart. Linux gave up after one. So a slow card has
+more time than before, not less. TF2 and Wi-Fi keep today's.
+docs/BOOT_STAGES.md.
+--- a/drivers/mmc/core/core.c
++++ b/drivers/mmc/core/core.c
+@@ -2146,6 +2146,33 @@
+ 	return -EIO;
+ }
+ 
++/*
++ * birdOS: the start comes from TF1's memory card, and the loader has just read
++ * it. So the first try there doesn't ask for a network card, skips the waits
++ * for a chip select that sunxi-mmc doesn't have, and asks a busy card again
++ * after 0.5 ms instead of 10. A card that doesn't answer is tried again with
++ * all of Linux's pauses, and its 10 ms after each power step.
++ */
++bool mmc_quick_try;
++
++static int mmc_rescan_quickly(struct mmc_host *host)
++{
++	u32 caps2 = host->caps2;
++	int err;
++
++	if (host->index != 0)
++		return -EIO;
++	host->ios.power_delay_ms = 1;
++	host->caps2 |= MMC_CAP2_NO_SDIO;
++	WRITE_ONCE(mmc_quick_try, true);
++	err = mmc_rescan_try_freq(host, max(freqs[0], host->f_min));
++	WRITE_ONCE(mmc_quick_try, false);
++	host->caps2 = caps2;
++	if (err)
++		host->ios.power_delay_ms = 10;
++	return err;
++}
++
+ int _mmc_detect_card_removed(struct mmc_host *host)
+ {
+ 	int ret;
+@@ -2250,6 +2277,7 @@
+ 
+ void mmc_rescan(struct work_struct *work)
+ {
++	static int looked_again;
+ 	struct mmc_host *host =
+ 		container_of(work, struct mmc_host, detect.work);
+ 	int i;
+@@ -2305,7 +2333,7 @@
+ 		goto out;
+ 	}
+ 
+-	for (i = 0; i < ARRAY_SIZE(freqs); i++) {
++	for (i = mmc_rescan_quickly(host) ? 0 : ARRAY_SIZE(freqs); i < ARRAY_SIZE(freqs); i++) {
+ 		unsigned int freq = freqs[i];
+ 		if (freq > host->f_max) {
+ 			if (i + 1 < ARRAY_SIZE(freqs))
+@@ -2318,6 +2346,14 @@
+ 			break;
+ 	}
+ 
++	/* birdOS: no start without TF1's card. If it is there, look again, up to ten times. */
++	if (host->index == 0 && !host->bus_ops && looked_again < 10) {
++		looked_again++;
++		mmc_schedule_delayed_work(&host->detect, HZ / 10);
++	} else if (host->index == 0 && host->bus_ops) {
++		looked_again = 0;
++	}
++
+ 	/* A non-removable card should have been detected by now. */
+ 	if (!mmc_card_is_removable(host) && !host->bus_ops)
+ 		pr_info("%s: Failed to initialize a non-removable card",
+--- a/drivers/mmc/core/core.h
++++ b/drivers/mmc/core/core.h
+@@ -188,6 +188,14 @@
+ 		host->ops->post_req(host, mrq, err);
+ }
+ 
++/* birdOS: only the first try at TF1's card, mmc_rescan_quickly() */
++extern bool mmc_quick_try;
++
++static inline bool mmc_quick(struct mmc_host *host)
++{
++	return host->index == 0 && READ_ONCE(mmc_quick_try);
++}
++
+ static inline bool mmc_cache_enabled(struct mmc_host *host)
+ {
+ 	if (host->bus_ops->cache_enabled)
+--- a/drivers/mmc/core/mmc_ops.c
++++ b/drivers/mmc/core/mmc_ops.c
+@@ -172,14 +172,14 @@
+ 	 * rules that must accommodate non-MMC slaves which this layer
+ 	 * won't even know about.
+ 	 */
+-	if (!mmc_host_is_spi(host)) {
++	if (!mmc_host_is_spi(host) && !mmc_quick(host)) {
+ 		mmc_set_chip_select(host, MMC_CS_HIGH);
+ 		mmc_delay(1);
+ 	}
+ 
+ 	err = __mmc_go_idle(host);
+ 
+-	if (!mmc_host_is_spi(host)) {
++	if (!mmc_host_is_spi(host) && !mmc_quick(host)) {
+ 		mmc_set_chip_select(host, MMC_CS_DONTCARE);
+ 		mmc_delay(1);
+ 	}
+--- a/drivers/mmc/core/sd_ops.c
++++ b/drivers/mmc/core/sd_ops.c
+@@ -26,6 +26,8 @@
+  * initialized.
+  */
+ #define SD_APP_OP_COND_PERIOD_US	(10 * 1000) /* 10ms */
++/* birdOS: doubles up to 32.8 ms, which only a power of two hits. */
++#define SD_APP_OP_COND_QUICK_US		512
+ #define SD_APP_OP_COND_TIMEOUT_MS	2000 /* 2s */
+ 
+ struct sd_app_op_cond_busy_data {
+@@ -186,7 +188,8 @@
+ 		cmd.arg = ocr;
+ 	cmd.flags = MMC_RSP_SPI_R1 | MMC_RSP_R3 | MMC_CMD_BCR;
+ 
+-	err = __mmc_poll_for_busy(host, SD_APP_OP_COND_PERIOD_US,
++	err = __mmc_poll_for_busy(host, mmc_quick(host) ? SD_APP_OP_COND_QUICK_US :
++				  SD_APP_OP_COND_PERIOD_US,
+ 				  SD_APP_OP_COND_TIMEOUT_MS, &sd_app_op_cond_cb,
+ 				  &cb_data);
+ 	if (err)

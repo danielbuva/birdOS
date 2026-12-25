@@ -86,8 +86,8 @@ static inline u32 tn_mix(u32 under, u32 over, u32 share) {
 }
 
 static u32 tn_root(u32 value) {
-    u32 r = 0U, bit = 1U << 30;
-    while (bit > value) bit >>= 2;
+    if (!value) return 0U;
+    u32 r = 0U, bit = 1U << ((31U - (u32)__builtin_clz(value)) & ~1U);
     for (; bit; bit >>= 2) {
         if (value >= r + bit) value -= r + bit, r = (r >> 1) + bit;
         else r >>= 1;
@@ -102,12 +102,19 @@ static void tn_fill(int y, int x0, int x1, u32 tone, u32 alpha) {
     if (x0 >= x1) return;
     if (alpha >= 256U) {
         u64 pair = (u64)tone << 32 | tone;
+        xrgb_quad quad = (xrgb_quad)pair << 64 | pair;
         if (x0 & 1) out[x0++] = tone;
-        for (; x0 + 1 < x1; x0 += 2) *(u64 *)(out + x0) = pair;
+        for (; x0 + 3 < x1; x0 += 4) *(xrgb_quad *)(out + x0) = quad;
+        if (x0 + 1 < x1) { *(u64 *)(out + x0) = pair; x0 += 2; }
         if (x0 < x1) out[x0] = tone;
         return;
     }
-    for (; x0 < x1; x0++) out[x0] = tn_mix(out[x0], tone, alpha);
+    u32 keep = 256U - alpha, rb = (tone & 0xff00ffU) * alpha, g = (tone & 0x00ff00U) * alpha;
+    for (; x0 < x1; x0++) {
+        u32 under = out[x0];
+        out[x0] = (((under & 0xff00ffU) * keep + rb) >> 8 & 0xff00ffU) |
+                  (((under & 0x00ff00U) * keep + g) >> 8 & 0x00ff00U);
+    }
 }
 
 static inline void tn_dot(int x, int y, u32 tone, u32 alpha) {
@@ -146,26 +153,51 @@ static void tn_mask(int x, int y, const u8 *mask, int mask_w, int mask_h, int w,
                     u32 tone, u32 alpha) {
     u32 step_x, step_y;
     if (w <= 0 || h <= 0 || !alpha) return;
+    int first = x < tn_clip.x ? tn_clip.x - x : 0;
+    int last = x + w > tn_clip.x + tn_clip.w ? tn_clip.x + tn_clip.w - x : w;
+    int top = y < tn_clip.y ? tn_clip.y - y : 0;
+    int bottom = y + h > tn_clip.y + tn_clip.h ? tn_clip.y + tn_clip.h - y : h;
+    if (first >= last || top >= bottom) return;
+    /* Unscaled glyphs already have precisely the right coverage: bilinear
+     * filtering at an integer source coordinate returns that byte unchanged. */
+    if (w == mask_w && h == mask_h) {
+        for (int row = top; row < bottom; row++) {
+            const u8 *in = mask + (u32)row * (u32)mask_w;
+            u32 *out = tn_back + (u32)(y + row) * TN_W;
+            for (int column = first; column < last; column++) {
+                u32 a = in[column];
+                if (!a) continue;
+                a = (a + (a >> 7)) * alpha >> 8;
+                out[x + column] = a >= 256U ? tone : tn_mix(out[x + column], tone, a);
+            }
+        }
+        return;
+    }
     step_x = ((u32)mask_w << 16) / (u32)w;
     step_y = ((u32)mask_h << 16) / (u32)h;
-    for (int row = 0; row < h; row++) {
+    /* The scaled mask is at most the 96-pixel icon; cache its horizontal
+     * neighbours/weights for the visible columns, once per call. */
+    struct { u8 lo, hi, frac; } map[TN_W];
+    for (int column = first; column < last; column++) {
+        u32 u = (u32)column * step_x;
+        u32 lo = u >> 16;
+        map[column - first].lo = (u8)lo;
+        map[column - first].hi = (u8)(lo + 1U < (u32)mask_w ? lo + 1U : lo);
+        map[column - first].frac = (u8)(u >> 8);
+    }
+    for (int row = top; row < bottom; row++) {
         int at = y + row;
         u32 v, fy;
         const u8 *upper, *lower;
         u32 *out;
-        if (at < tn_clip.y || at >= tn_clip.y + tn_clip.h) continue;
         v = (u32)row * step_y;
         fy = v >> 8 & 255U;
         upper = mask + (v >> 16) * (u32)mask_w;
         lower = (int)(v >> 16) + 1 < mask_h ? upper + mask_w : upper;
         out = tn_back + (u32)at * TN_W;
-        for (int column = 0; column < w; column++) {
-            u32 u, fx, x0, x1, a;
-            if (x + column < tn_clip.x || x + column >= tn_clip.x + tn_clip.w) continue;
-            u = (u32)column * step_x;
-            fx = u >> 8 & 255U;
-            x0 = u >> 16;
-            x1 = x0 + 1U < (u32)mask_w ? x0 + 1U : x0;
+        for (int column = first; column < last; column++) {
+            u32 fx = map[column - first].frac, x0 = map[column - first].lo,
+                x1 = map[column - first].hi, a;
             a = ((upper[x0] * (256U - fx) + upper[x1] * fx) * (256U - fy) +
                  (lower[x0] * (256U - fx) + lower[x1] * fx) * fy) >> 16;
             if (!a) continue;
@@ -909,7 +941,7 @@ static const char *tn_heading(char *title, u32 size) {
         return tn_name(catalog_media_category_name(active_media_category), title, size);
     if (view == VIEW_COLLECTION) return collection_label[0] ? tn_name(open_name, title, size) : 0;
     node = tn_node();
-    return node ? tn_case(menu_node[node].label, title, size, 0) : "birdOS";
+    return tn_case(menu_node[node].label, title, size, 0);
 }
 
 static void tn_head(void) {
@@ -1188,7 +1220,8 @@ static inline void tn_copy(int y, int x0, int x1, const u32 *from) {
     volatile u32 *out = (volatile u32 *)(fb + (u64)(u32)y * RG34XX_FB_STRIDE);
     int x = x0;
     if (x < x1 && (x & 1)) out[x] = from[x], x++;
-    for (; x + 1 < x1; x += 2) *(volatile u64 *)(out + x) = *(const u64 *)(from + x);
+    for (; x + 3 < x1; x += 4) *(volatile xrgb_quad *)(out + x) = *(const xrgb_quad *)(from + x);
+    if (x + 1 < x1) { *(volatile u64 *)(out + x) = *(const u64 *)(from + x); x += 2; }
     if (x < x1) out[x] = from[x];
 }
 
@@ -1511,3 +1544,62 @@ static void look_service(void) {
         tn_step(now);
     }
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void tn_qfill(int x, int y, int w, int h, u32 tone) {
+    for (int row = y; row < y + h; row++)
+        for (int column = x; column < x + w; column++) tn_back[row * 720 + column] = tone;
+}
+
+static void tn_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        tn_qfill(x0 + in, y, x1 - x0 - 2 * in, 1, tone);
+    }
+}
+
+/* Bright widgets: a white card with a coloured square for each line. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 30;
+    tn_clip = (struct tn_rect){0, 0, TN_W, TN_H};
+    tn_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, 0xd7d9ecU);
+    tn_slab(x0, top, x1, bottom, r, TN_WHITE);
+
+    (void)tn_text(&tn_big, x0 + 26, top + 30, v->title, TN_INK, 256U, 220);
+    if (v->battery[0])
+        (void)tn_text(&tn_small, x1 - 26 - tn_width(&tn_small, v->battery), top + 30, v->battery, 0x6a6e92U, 256U, 90);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? TN_WHITE : TN_INK;
+        static const u32 hue[QUICK_ROWS] = {0xe0465aU, 0x10a07aU, 0xf09a10U, 0x3d6fe0U, 0x8a4fd0U};
+        if (lit) tn_slab(x0 + 14, mid - 21, x1 - 14, mid + 21, 16, hue[row]);
+        tn_slab(x0 + 22, mid - 9, x0 + 36, mid + 9, 5, lit ? TN_WHITE : hue[row]);
+        if (row == v->light) {
+            (void)tn_text(&tn_mid, end - 10, mid, ">", tone, 256U, 20), end -= 22;
+            end -= tn_width(&tn_mid, v->value);
+            (void)tn_text(&tn_mid, end, mid, v->value, tone, 256U, 90);
+            (void)tn_text(&tn_mid, end - 20, mid, "<", tone, 256U, 20), end -= 34;
+        }
+        (void)tn_text(&tn_mid, x0 + 44, mid, v->label[row], tone, 256U, end - x0 - 44);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = tn_text(&tn_small, x, y, "A ", 0xe0465aU, 256U, 40) + 8;
+    x = tn_text(&tn_small, x, y, v->open, 0x6a6e92U, 256U, 130) + 24;
+    x = tn_text(&tn_small, x, y, "B ", 0xe0465aU, 256U, 40) + 8;
+    (void)tn_text(&tn_small, x, y, v->back, 0x6a6e92U, 256U, 130);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    quick_swap(tn_back, at);
+    return at;
+}
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(tn_back);
+    tn_middle(&tn_big, 360, 250, goodbye_title(), 0xffffffU, 256U, 600);
+    goodbye_give(tn_back);
+}
+#endif

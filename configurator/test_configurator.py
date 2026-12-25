@@ -217,11 +217,11 @@ for (const diff of [
 class Site(unittest.TestCase):
     """What the workflow puts online. test_chooser.py uses it in a browser."""
 
-    def publish(self, source=ROOT / "site"):
+    def publish(self, source=ROOT / "site", *more):
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
         out = pathlib.Path(folder.name) / "public"
-        result = subprocess.run([sys.executable, "-B", source / "publish.py", out], capture_output=True, text=True)
+        result = subprocess.run([sys.executable, "-B", source / "publish.py", out, *more], capture_output=True, text=True)
         return out, result
 
     def copy(self, offer):
@@ -249,8 +249,8 @@ class Site(unittest.TestCase):
         self.assertIsNone(offer["download"], "dani decides when the download goes up")
         # Other tools read this address: converter/fetch.go, and cards made from a link.
         self.assertEqual((out / "catalog.json").read_bytes(), (ROOT / "site/catalog.json").read_bytes())
-        wanted = {"index.html", "site.css", "app.js", "menu.js", "plans.js", "compose.js", "catalog.json", "apps.json", "menu-data.json",
-                  "backdrop.png", "menu.png", "icon.svg", "logo.svg", "social.png"}
+        wanted = {"index.html", "site.css", "app.js", "build.js", "screen.js", "live.js", "menu.js", "plans.js", "compose.js",
+                  "catalog.json", "apps.json", "menu-data.json", "looks-live/looks.json", "launcher.woff", "backdrop.png", "menu.png", "icon.svg", "logo.svg", "social.png"}
         looks = {look[k] for look in offer["looks"].values() if not look.get("off") for k in ("picture", "clip") if look.get(k)}
         apps = json.loads((out / "apps.json").read_text())
         pictures = {a["picture"] for a in apps.values() if a.get("picture")}
@@ -263,6 +263,34 @@ class Site(unittest.TestCase):
                 self.assertFalse([f for f in self.files(out) if name in f])
         self.assertFalse([p for p in out.rglob("*") if p.is_symlink()])
 
+    def test_running_looks_come_with_licenses_and_the_source_of_this_commit(self):
+        offered = json.loads((ROOT / "site/catalog.json").read_text())["offer"]["looks"]
+        out, result = self.publish()
+        self.assertEqual(json.loads((out / "looks-live/looks.json").read_text()), dict(source="", looks={}))
+        with tempfile.TemporaryDirectory() as tmp:
+            built = pathlib.Path(tmp)
+            (built / "look.mjs").write_text("runs them")
+            (built / "looks.json").write_text("sizes")
+            # Also one that is off, as if somebody had built it by name. "weaver" is the one that was not built.
+            for look in offered.keys() - {"weaver"}:
+                (built / f"{look}.wasm").write_text(look)
+                (built / "licenses" / look).mkdir(parents=True)
+                (built / "licenses" / look / "GPL-2.0.txt").write_text("license")
+            out, result = self.publish(ROOT / "site", "--looks", built)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("Clips: weaver\n", result.stderr)
+            on = {look for look, about in offered.items() if not about.get("off")} - {"weaver"}
+            self.assertEqual({f for f in self.files(out) if f.startswith("looks-live/")},
+                             {"looks-live/look.mjs", "looks-live/looks.json"} | {f"looks-live/{look}.wasm" for look in on} |
+                             {f"looks-live/licenses/{look}/GPL-2.0.txt" for look in on})
+            head = subprocess.run(["git", "-C", ROOT, "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+            self.assertEqual(json.loads((out / "looks-live/looks.json").read_text()),
+                             dict(source=head, looks={look: ["GPL-2.0.txt"] for look in sorted(on)}))
+            (built / "licenses/gannet/GPL-2.0.txt").unlink()
+            out, result = self.publish(ROOT / "site", "--looks", built)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("gannet has no license files", result.stderr)
+
     def test_the_page_asks_nobody_else_for_anything(self):
         out, result = self.publish()
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -271,7 +299,7 @@ class Site(unittest.TestCase):
         self.assertNotRegex(page, r'(?:src|srcset)="(?:https?:)?//')
         self.assertFalse([t for t in re.findall(r"<link [^>]*>", page) if "//" in t])
         self.assertNotRegex((out / "site.css").read_text(), r"@import|url\([\"']?(?:https?:)?//")
-        for name in ("app.js", "menu.js", "plans.js", "compose.js"):
+        for name in ("app.js", "build.js", "screen.js", "live.js", "menu.js", "plans.js", "compose.js"):
             self.assertNotRegex((out / name).read_text(), r"""(?:fetch|getJSON|picture|import|Beacon|WebSocket|importScripts)\(["'`](?:https?:)?//""")
 
     def test_a_release_brings_its_files_to_the_same_addresses(self):
@@ -297,12 +325,18 @@ class Site(unittest.TestCase):
 
     def test_the_workflow_puts_only_the_published_folder_online(self):
         workflow = (ROOT / ".github/workflows/pages.yml").read_text()
-        self.assertIn('python3 -B site/publish.py "$RUNNER_TEMP/public"', workflow)
+        self.assertIn('python3 -B site/publish.py "$RUNNER_TEMP/public" --looks "$RUNNER_TEMP/looks"\n', workflow)
+        # No names: a look named here would be built also when it is off.
+        self.assertIn('tools/look-web/build.py "$RUNNER_TEMP/looks"\n', workflow)
         self.assertIn("path: ${{ runner.temp }}/public\n", workflow)
         self.assertNotIn("path: site\n", workflow)
         # publish.py has to run after what it copies was fetched.
         self.assertGreater(workflow.index("site/publish.py"), workflow.index("--dir site/update"))
         self.assertGreater(workflow.index("site/publish.py"), workflow.index("check-card.py site/card"))
+        self.assertGreater(workflow.index("site/publish.py"), workflow.index("tools/look-web/build.py"))
+        # A look's screen changes with these, so the page goes up again.
+        for path in ("site/**", "launcher/**", "apps/**", "tools/look/**", "tools/look-web/**"):
+            self.assertIn(f'      - "{path}"\n', workflow)
 
 
 class Backdrop(unittest.TestCase):
@@ -332,6 +366,32 @@ class Backdrop(unittest.TestCase):
             self.assertEqual(len(base), 852848)
             self.assertEqual(base[:4], bytes((30, 20, 10, 0)))  # B,G,R,X
             self.assertIn(f"backdrop-sha256\t{digest}", (tmp / "c").read_text())
+
+
+class Layouts(unittest.TestCase):
+    def test_each_emulator_layout(self):
+        """alpha-parts.py LAYOUT: what leaves SYSTEM is chosen there, and the page follows."""
+        builder = runpy.run_path(str(HERE / "build-catalog.py"))
+        alpha = runpy.run_path(str(HERE.parent / "tools/system/alpha-parts.py"))
+        source = json.loads((HERE / "options.json").read_text())["offer"]
+        catalog = json.loads((HERE.parent / "site/catalog.json").read_text())
+        by_id = {o["id"]: o for o in catalog["options"]}
+        seen = {}
+        for layout in ("parts", "retroarch-in-system", "in-system"):
+            built = alpha["lay_out"](alpha["EVERY"], layout)
+            rows, shared, switched, kept = builder["choices"](source["choices"], by_id, source["shared"], built)
+            seen[layout] = ({r["part"] for r in rows}, shared, {r["id"] for r in switched}, kept)
+        self.assertEqual(seen["parts"][2:], (set(), 0))
+        self.assertEqual(seen["retroarch-in-system"][0], seen["parts"][0])
+        self.assertEqual(seen["retroarch-in-system"][1:], ({}, set(), source["shared"]["retroarch"]))
+        parts, shared, switched, kept = seen["in-system"]
+        self.assertFalse([p for p in parts if p.startswith("core-") or p in ("openbor", "mpv")])
+        self.assertIn("openbor", switched)
+        self.assertIn("core-mgba", switched)
+        self.assertEqual(shared, {})
+        self.assertIn("arcade", parts)
+        self.assertGreater(kept, source["shared"]["retroarch"])
+        self.assertTrue(catalog["offer"]["choices"])
 
 
 class PackInputs(unittest.TestCase):

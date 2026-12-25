@@ -1466,3 +1466,13 @@ static int look_panel_glyph(int small, u8 c, struct quick_glyph *g) {
     const struct lb_font *font = small ? &lb_small : &lb_mid;
     QUICK_XMB_GLYPH(g, font->glyphs, font->bits, font->ascent, c);
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(lb_back);
+    lb_centred(&lb_big, 360, 200, goodbye_title(), 0xffffffU, 256U, 600);
+    goodbye_give(lb_back);
+}
+#endif

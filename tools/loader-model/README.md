@@ -1,12 +1,13 @@
 # Does every start end in a running Linux?
 
-Three models of the loader, checked over every order of events with [Blood](https://github.com/anomalyco/blood)'s
+Models of the loader, checked over every order of events with [Blood](https://github.com/anomalyco/blood)'s
 `pkg/verify`. **A side check: no birdOS build or test depends on it, and nothing in Blood ships.** It checks a model
 of the code, not the code. The loaders' own checks run the built files ([uboot-fast/check](../../kernel/uboot-fast/check)).
 
 - [starts.blood](starts.blood): from the boot ROM to a running Linux, over as many restarts as it takes. The first stage with
   [`spl:card-session`](../../docs/BOOT_ROM.md#written-splcard-session), [bird-boot](../../kernel/bird-boot/README.md), U-Boot
   behind it, the shared count of unfinished starts, the watchdog and the archive that arrives after the jump.
+- [split.blood](split.blood): the loader that is to be [locked](../../docs/LOADER_LOCK.md), [before it is written](#the-loader-that-is-to-be-locked-2026-12-25).
 - [writes.blood](writes.blood): a loader file being written, the power cut anywhere and the write tried again.
 - [cores.blood](cores.blood): two cores that unpack the kernel. It follows `pair.c` and `start.S`, which are off.
 - [bytes.blood](bytes.blood): one core that unpacks what has arrived (`unpack.c`), with a mark in front that counts before the first byte is there.
@@ -21,9 +22,91 @@ needs works. **The loader on A always gets to Linux**, in at most a few restarts
 | --- | --- |
 | The ROM's card session is taken again at every restart. If it is good enough for the first stage's read but for none after it, U-Boot can't be read either, and after three starts the light only blinks. Today's set-up would have worked | Done in the patch (8452c2c6): **no session while the count of unfinished starts is not zero**. With it the model holds |
 | Late archive: bird-boot finds something odd after the archive's read began (a damaged kernel) and reads U-Boot while the controller still sends. That read fails, costs a restart, and U-Boot then starts without its watchdog | Done in bird-boot: treated like a broken read, a restart at once. With it the model holds |
-| A first stage that hangs in the session stays dark at every start, as nothing watches it | No such hang is known, every wait in it has a limit. Counting and watching the session would cover it, if the bytes are there |
+| A first stage that hangs in the session stays dark at every start, as nothing watches it | Done in the patch, 2026-12-25: the stage writes a word of its own into the count's place and starts the 16 s watchdog before it asks the card. The start after a hang sees the word and takes the set-up from CMD0. **With it the model holds**, also for a hang at the stage's own read and with the late archive. bird-boot writes its count over the word, so on a unit whose session always hangs every start takes 16 s longer. Without the watchdog, or with nobody asking for the word, it is found |
 
-### Writing a loader file
+## The loader that is to be locked, 2026-12-25
+
+**A design on paper. Its [decisions are written](#does-the-code-follow-it) since 10:49 UTC, off and on a branch.** One update from an old build to a new one, over as many starts as it takes: the locked part, each build's `START`, the count,
+the trial word, both selectors, an update or a selector cut anywhere, and the wake from the deeper sleep. The new build's `START` can be missing, damaged, refused,
+give up or hang, its Linux can hang (always, or only behind `START`), its kernel can be damaged. The old one's `START` can break later. On top come one failure of any
+step and two power cuts, which may empty the clock chip's words. **Rule:** every start ends in a running build, and nothing goes on with wrong memory.
+
+**It holds, in at most 340,000 states, with these rules.** Each one left out is found:
+
+| Rule | Without it |
+| --- | --- |
+| **`extlinux.conf` names the old build until the new one has started once.** The trial reads a second selector. The new build then writes `extlinux.conf` | See below |
+| The trial word is used up before the new build is read | It is tried for ever |
+| `extlinux.conf` can't be read: the locked part reads the second selector. **Before `extlinux.conf` is written, the second one names the build that runs now**, not the one to come | U-Boot reads the same broken file and gives up. With the build to come in both: going back to a build from before the split, and a cut in that write. It has no `START`, so nothing starts |
+| A build started from the second selector counts as one that U-Boot can't start, whatever its head says | An unfinished start goes to U-Boot, which reads the broken `extlinux.conf` |
+| `START`'s head says if U-Boot can't start this kernel. Then an unfinished start tries `START` again | One failed read ends in the blinking light |
+| Such a build stops with the blinking light at the third unfinished start in a row, and the count is cleared first, so the next switch-on starts over | Cleared never: every later start stops at once. No stop: a build that can't start restarts for ever |
+| First stage under the watchdog from the start, up to three starts in a row that end in it | Once is too few: switched off in there, then one hang, and it stays dark |
+| It is also watched when the count is not 0 | One hang after an unfinished start stays dark |
+| Its own word never goes over a count. **Best in a place of its own**, the wake's word, which is cleared before | A `START` that hangs is tried for ever. In the count's place a start with a count can't be counted, so memory that never comes up restarts twice a second for ever |
+| Memory or a rail that fails is counted too, and the third in a row stops. The start that isn't watched any more clears the word | It restarts for ever, or later starts are never watched again |
+| The clock chip keeps no word: nothing is watched, nothing restarts by itself, and a build that U-Boot can't start is tried by `START` all the same | Such a build never starts |
+| Wake: its word is cleared before anything is read, and the watchdog runs until Linux has it | A wake program that hangs is dark, or tried for ever |
+| Wake: the program clears the first stage's own word | After a few sleeps the first stage is not watched |
+| Wake: it checks RAM and that the card is unchanged. Otherwise an ordinary start | Linux goes on with wrong memory, or writes old folders over a card that a computer has changed: saves can be damaged |
+
+**A second copy of the loader:** a first stage that can't read its own images may take the other copy's only if they are its own file's, so it carries their checksum.
+Between the two writes the copies differ, and with "any whole ones" it can start another file's images.
+
+The thread for the loader's safety took this order, with its loader part written in 2cdb5043 ([its design](../../docs/LOADER_SAFETY.md)). Read against the model: the same, and the second row is in its design since.
+
+**The other order, `extlinux.conf` = new and `previous.conf` = old,** ends dark if the new build hangs and then one start of the old one fails: U-Boot only knows
+`extlinux.conf`. It holds if the locked part then stays with `previous.conf`, the old build puts itself back before it clears the words, and arming comes before switching.
+Even so **it can't hold when the words are lost** (an empty or pulled battery): nothing knows of `previous.conf` any more.
+
+### Against the map of `43ded73e`
+
+Every row of [where each failure ends](../../docs/LOADER_PATHS.md#where-each-failure-ends), 2026-12-25. `starts` is today's bird-boot, `split` the one to come.
+
+| Row of the map | Here |
+| --- | --- |
+| Session refused, hangs, DMA fails, images not read twice, selector or kernel unknown, card stops, U-Boot not read, Linux hangs, no `bird.unfinished=1`, late archive never comes | Was in `starts` |
+| Damaged kernel, "no picture" | Was in `split` for a new build: the old one starts. For the only build on the card nothing in the loader helps |
+| Second core never comes, or late | Was in `cores` |
+| Memory or a rail fails and restarts without end | **Was missing**, now in `split` |
+| First stage, BL31 and the read of U-Boot unwatched when the count is not 0 | **Was missing**: `starts` took them as working. Now in `split` |
+| The clock chip's word can't be written | **Was missing**, now in `split` |
+| Images from a second copy | **Was missing**, now in `writes` |
+| An exception, BL31's endless loop | The same as a hang there |
+| Wrong bytes in BL31 or bird-boot | Not in it, and nobody looks. Only the order of the writes keeps them out |
+| No power chip found, the screen's chip silent | Not in it: neither changes who starts next, apart from one restart |
+
+In the model and not in the map, as it isn't in this file: both selectors, the trial, `START`, the wake. **One case to settle in the code:** a selector that a person has changed is U-Boot's today.
+"Can't be read" may only mean missing, without a `LINUX` line or longer than the 4 KB that are read, or another selector would start without a word.
+
+### Does the code follow it?
+
+The model is written by hand, so a proof here says nothing about a loader file until these are done:
+
+1. **Path by path against the [map](../../docs/LOADER_WEB.md) of the exact file:** each branch that ends in a restart, U-Boot, another selector or a stop has its step here, or a reason why not.
+2. **The locked part run on a computer.** [steps.py](steps.py) first asks `step.c` for every count, result and kind of build: 7,680 answers, none differ.
+   Then `lock.c` runs whole, from its first instruction to where it gives the machine away ([lock-host.c](lock-host.c)): every pair of selectors, trial word, count, kind of
+   both builds, read that fails, a selector without a `LINUX` line or too long, a `START` damaged in five ways, a clock chip that keeps nothing and one that takes no change.
+   Where it ends, the words it leaves and the watchdog have to be the model's. **c2d2fb9dc (2026-12-25, not on main yet): 450,500 runs, none ends elsewhere.** 14 faults put
+   into the C on purpose are all found. In 37ae4b6f0 it had found one: a selector that names no kernel wasn't passed over for the other one.
+   It is C compiled for a PC: card driver, caches and registers are stand-ins, and the first stage isn't in it, only read against the model.
+3. **Each kind of start on the emulated board,** with the built file: the words and the fault put in, and who starts and which words are left compared with the model.
+   [check-bird-boot.py](../cloud/check-bird-boot.py) has a part of these cases for today's bird-boot.
+4. **Updates as in [replay.py](../update-model/replay.py):** the real updater ended before each write, the folders compared.
+
+Only a handheld shows whether the words survive a power-off, whether a card that hangs lets go at a restart, and what RAM does in a sleep.
+
+### Assumed
+
+- First stage, BL31, locked part and U-Boot are whole and work, apart from the one failure. Nothing starts without them.
+- The old build ran on this handheld. Its kernel and archive are not damaged. A build whose `START` and kernel are both damaged needs L2+R2 or a reader.
+- A checksum finds every damaged `START`. A file is there whole before a selector names it, which the [update model](../update-model/README.md) covers.
+- A write of a selector leaves the old text, the new text or none. FAT's own tables stay whole.
+- Linux keeps the loader's watchdog going until it says that it runs. **Today its driver stops it**, so a Linux that hangs later stays dark until somebody switches it off and on.
+- Linux says that it runs only when it does. A build that starts and is bad later is for a person to send back.
+- The game was saved before the deeper sleep, because a wake that fails loses what was in RAM. BL31's planned sleep is not in it.
+
+## Writing a loader file
 
 The boot ROM checks the first stage's checksum. **Nothing checks the images behind it** (BL31 and bird-boot), so a good first stage
 with half written images runs into them and stays dark until the card is in a reader.
@@ -59,6 +142,9 @@ Run it like the [others](../power-model/README.md#run-it). A second on four core
 
 ## Assumed or left out
 
+- **The one try for a new build** ([LOADER_SAFETY](../../docs/LOADER_SAFETY.md)) is in `split.blood`, not in `starts.blood`. In today's program in one piece no build arms it, and
+  without the word and a `trial.conf` it starts as before (read, 2026-12-25). There a `trial.conf` that stands in for a missing `extlinux.conf` is lost after an unfinished start,
+  which U-Boot takes: only the locked part has the rule against it.
 - Which steps fail is made up, not measured. How likely a half good session is, nobody knows.
-- The ROM always reads the first stage. [A card still sending at a restart](../../kernel/bird-boot/README.md#a-card-that-was-still-sending) has to be tried on A.
+- The ROM always reads the first stage. [A card still sending at a restart](../../kernel/bird-boot/README.md#a-card-that-was-still-sending) was tried on A: read three times of three, with one card.
 - Caches, times, sizes, BL31 and the lamp are not in it. Neither is a card or a U-Boot that is itself damaged.

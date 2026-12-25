@@ -721,6 +721,18 @@ static void power_cuts(void) {
  * launcher-runtime-host.c. */
 static void card_ready(void) { take_resume_note(); }
 static void card_ready_while_held(void) { button_held = 1; take_resume_note(); }
+#if BIRD_BATTERY_EMPTY
+static void card_ready_empty(void) {
+    battery_percent = EMPTY_PERCENT;
+    charging_state = 0;
+    take_resume_note();
+}
+static void card_ready_empty_charging(void) {
+    battery_percent = EMPTY_PERCENT;
+    charging_state = 1;
+    take_resume_note();
+}
+#endif
 static void note_gone(void) { expect(!find("resume", 0), "the note is still there"); }
 static void on_game(void) {
     expect(view == VIEW_GAMES && item_on_row(selection) == games[start_row], "not on the game's row");
@@ -783,6 +795,16 @@ static void go_on_after_power_off(void) {
     expect(find("resume", 0) == 0, "the waiting game outlived a later launch");
     restart();
     put("power_reason", "on 0x01 off 0x02 fault 0x00\n");
+#endif
+#if BIRD_BATTERY_EMPTY
+    scenario = "an empty battery at the start keeps the note";
+    put("resume", note);
+    RUN(0, {6000, card_ready_empty}, {6001, at_home}, {6002, done});
+    expect(find("resume", 0) != 0, "the note was taken with an empty battery");
+    /* On a charger it goes on. */
+    RUN(ACTION_LAUNCH, {6000, at_home}, {6001, card_ready_empty_charging});
+    note_gone();
+    restart();
 #endif
     scenario = "a note cut short by a power cut";
     snprintf(note, sizeof(note), "%s\n", catalog_entry_path(games[3]));
@@ -1639,6 +1661,77 @@ static void languages(void) {
     printf("ok - the menu changes its language at once, and an odd language file changes nothing\n");
 }
 
+/* A console somebody rests on is named once for bird-ahead (bird-ahead.h). */
+static u32 ahead_games[2]; /* of two consoles */
+static void expect_ahead(u32 game) {
+    struct file *f = find("ahead", 0);
+    const char *path = catalog_entry_path(game);
+    expect(!strcmp(card->command, "restart bird-ahead"), "bird-ahead was not started");
+    expect(f && f->size == strlen(path) && !memcmp(f->data, path, f->size), "not the game rested on");
+    memset(card->command, 0, sizeof(card->command));
+}
+static void ahead_first(void) { expect_ahead(ahead_games[0]); wakeups = 0; }
+static void ahead_second(void) { expect_ahead(ahead_games[1]); }
+static void ahead_quiet(void) { expect(!card->command[0], "bird-ahead was started"); }
+static void ahead_still(void) { ahead_quiet(); expect(wakeups <= 1, "the menu woke for a console it had asked for"); }
+static void ahead_reset(void) { wakeups = 0; }
+static void at_console(u32 which) {
+    view = VIEW_GAMES;
+    active_system = catalog_entry_system(ahead_games[which]);
+    selection = 0U;
+    draw_screen();
+    key(317 /* a stick, which the menu ignores */, 0); /* so the menu looks at where it is */
+}
+static void at_first_console(void) { at_console(0U); }
+static void at_second_console(void) { at_console(1U); }
+static void at_consoles(void) {
+    view = VIEW_SYSTEMS;
+    selection = 0U;
+    draw_screen();
+    key(317 /* a stick, which the menu ignores */, 0);
+}
+static void ahead_flicked(void) {
+    ahead_games[0] = catalog_system_first(system_on_row(&catalog, 3U));
+    ahead_first();
+}
+static void no_console(void) {
+    (void)go_to_menu_page(MENU_NODE_MANAGE_CONTENT, 0U);
+    key(317 /* a stick, which the menu ignores */, 0);
+}
+static void ahead(void) {
+    ahead_games[0] = 0U;
+    ahead_games[1] = catalog_system_first(catalog_entry_system(0U) + 1U);
+    scenario = "an emulator got ready";
+    new_card();
+    /* Without the mark in /run nothing is asked, and each rest looks once. */
+    RUN(0, {6000, at_consoles}, {6500, ahead_quiet}, {6501, ahead_reset}, {9000, ahead_still},
+        {9001, at_second_console}, {9900, ahead_quiet}, {9901, done});
+    new_card();
+    put("ahead-on", "");
+    /* Resting asks, once. Other games of the list and the same list again don't. */
+    RUN(ACTION_LAUNCH, {6000, at_first_console}, {6390, ahead_quiet}, {6410, ahead_first}, {6500, press_down},
+        {7900, press_down}, {8000, no_console}, {9000, at_first_console}, {9990, ahead_quiet},
+        {10000, at_second_console}, {10410, ahead_second}, {10500, at_first_console}, {10999, ahead_quiet},
+        {11000, press_a});
+    expect(!find("ahead", 0), "the wish outlived the menu");
+    /* The next menu may ask again: what a game pushed out comes back. */
+    restart();
+    put("ahead-on", "");
+    memset(card->command, 0, sizeof(card->command));
+    RUN(0, {6000, at_first_console}, {6410, ahead_first}, {9000, ahead_quiet}, {9001, done});
+    /* Flicking through the consoles asks only for the one where it ends. */
+    restart();
+    put("ahead-on", "");
+    memset(card->command, 0, sizeof(card->command));
+    RUN(0, {6000, at_consoles}, {6300, press_down}, {6600, press_down}, {6900, press_down}, {7290, ahead_quiet},
+        {7310, ahead_flicked}, {9000, ahead_still}, {9001, done});
+    /* Pages without games never ask. */
+    restart();
+    put("ahead-on", "");
+    RUN(0, {6000, no_console}, {9000, ahead_quiet}, {9001, done});
+    printf("ok - an emulator is asked for once, after a rest, and the wish goes with the menu\n");
+}
+
 int main(void) {
     u32 i;
     card = shared_memory(sizeof(*card));
@@ -1660,6 +1753,7 @@ int main(void) {
     go_on_after_power_off();
     from_game_to_game();
     by_letter();
+    ahead();
     printf("ok - goes on with the game saved at power off, and jumps by letter\n");
     printf("ok - recent games: one write at a launch, none twice, no read after a game\n");
     return 0;

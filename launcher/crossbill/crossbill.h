@@ -254,7 +254,7 @@ static void cw_home(void) {
     u32 lit = selection < cw_grid.count ? selection : 0U;
     int status = ink_status(INK_SW - 16, 27, INK_TEXT);
     (void)status;
-    (void)ink_text(&ink_big, 16, 28, "birdOS", INK_TEXT, 200);
+    (void)ink_text(&ink_big, 16, 28, ink_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24), INK_TEXT, 200);
     if (view != VIEW_MENU || !menu_row_count) return;
     /* Every word, the chosen one last so that its colour has the crossings. */
     for (u32 pass = 0U; pass < 2U; pass++)
@@ -719,3 +719,14 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     ink_text(&ink_small, x, y, ink_note(v->back, text, sizeof(text)), INK_SOFT, 150);
     return (struct quick_rect){x0, top, x1, bottom};
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    ink_into(cw_back[1], INK_SW, INK_FOOT);
+    (void)ink_text(&ink_big, 360 - ink_width(&ink_big, goodbye_title()) / 2, 330, goodbye_title(), INK_TEXT, 640);
+    ink_show(cw_back[1], 0, INK_FOOT);
+    goodbye_foot(INK_FOOT);
+}
+#endif

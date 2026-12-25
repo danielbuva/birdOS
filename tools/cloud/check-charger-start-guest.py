@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Starts and power-offs around the charger start (docs/CHARGER_START.md) in a
-guest, with the switch off and on.
+guest, with the switch off, on, and on together with the empty battery's
+(docs/LOW_BATTERY.md).
 
 Usage: check-charger-start-guest.py IMAGE BUSYBOX
 
@@ -51,6 +52,8 @@ $b mkdir -p /storage/bird-data/Bird/log /storage/bird-data/Bird/state
 read -r cmdline </proc/cmdline
 reason=${cmdline##*reason=}; reason=${reason%% *}
 cable=${cmdline##*cable=}; cable=${cable%% *}
+capacity=45; status=Charging; cell=3900000
+case $cmdline in *battery=empty*) capacity=4; status=Discharging; cell=3250000 ;; esac
 $b mount -t tmpfs fake /sys/class
 $b mount -t tmpfs fake /sys/bus
 put() { $b mkdir -p "${1%/*}"; echo "$2" >"$1"; }
@@ -59,14 +62,14 @@ put $S/axp20x-usb/online $cable
 put $S/axp20x-usb/health Good
 put $S/axp20x-usb/input_current_limit 500000
 put $S/axp20x-usb/voltage_now 5000000
-put $S/battery/capacity 45
-put $S/battery/status Charging
+put $S/battery/capacity $capacity
+put $S/battery/status $status
 put $S/battery/present 1
 put $S/battery/health Good
 put $S/battery/charge_behaviour '[auto] inhibit-charge'
 put $S/battery/charge_faults 0
 put $S/battery/voltage_max 4200000
-put $S/battery/voltage_now 3900000
+put $S/battery/voltage_now $cell
 P=/sys/class/backlight/backlight
 put $P/brightness 50
 put $P/max_brightness 100
@@ -110,6 +113,7 @@ case $end in
         done
         echo "GUEST-AFTER standby=$alive"
         echo 0 >/sys/class/power_supply/axp20x-usb/online ;;
+    wait) ;;  # the guest switches itself off
     press)
         /flash/bird/bird-suspend.sh power
         $b sleep 2
@@ -125,9 +129,9 @@ def run(*args, **kw):
     return subprocess.run([str(a) for a in args], check=True, **kw)
 
 
-def build(tmp, busybox, on):
-    """An initramfs with the programs as built with the switch at `on`."""
-    work = tmp / f"build{on}"
+def build(tmp, busybox, on, empty=0):
+    """An initramfs with the programs as built with the switches at `on` and `empty`."""
+    work = tmp / f"build{on}{empty}"
     root = work / "root"
     for d in ("usr/bin", "usr/sbin", "flash/bird", "proc", "sys", "dev", "run", "storage", "bin", "tmp"):
         (root / d).mkdir(parents=True)
@@ -139,6 +143,9 @@ def build(tmp, busybox, on):
     header = launcher / "bird-charger-start.h"
     header.write_text(header.read_text().replace("#define BIRD_CHARGER_START 0 ", f"#define BIRD_CHARGER_START {on} "))
     assert f"#define BIRD_CHARGER_START {on} " in header.read_text()
+    header = launcher / "bird-battery-empty.h"
+    header.write_text(header.read_text().replace("#define BIRD_BATTERY_EMPTY 0 ", f"#define BIRD_BATTERY_EMPTY {empty} "))
+    assert f"#define BIRD_BATTERY_EMPTY {empty} " in header.read_text()
 
     (work / "table.h").write_text(TABLE)
     flags = ["-static", "-O2", "-std=gnu11", f"-I{launcher}", f"-I{ROOT}/tools/system"]
@@ -187,13 +194,13 @@ def mark(path):
     return out.stdout if not out.returncode else None
 
 
-def start(tmp, image, initrd, card, reason, end, cable=1):
+def start(tmp, image, initrd, card, reason, end, cable=1, more=""):
     qemu = subprocess.Popen(
         ["qemu-system-aarch64", "-machine", "virt", "-cpu", "cortex-a53", "-smp", "2", "-m", "512",
          "-display", "none", "-serial", "stdio", "-monitor", "none", "-nic", "none", "-no-reboot",
          "-drive", f"file={card},format=raw,if=none,id=d", "-device", "sdhci-pci", "-device", "sd-card,drive=d",
          "-kernel", str(image), "-initrd", str(initrd), "-append",
-         f"console=ttyAMA0 rdinit=/init reason={reason} cable={cable} end={end}"],
+         f"console=ttyAMA0 rdinit=/init reason={reason} cable={cable} end={end} {more}"],
         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     stop = threading.Timer(150, qemu.kill)
     stop.start()
@@ -250,6 +257,27 @@ def check(tmp, image, initrd, on):
     one("a button start", "01", "poweroff")
 
 
+def check_empty(tmp, image, initrd):
+    """Nearly empty on a weak cable, both switches on. The cable starts it and the
+    empty battery switches it off; the chip would then start it again."""
+    card = disk(tmp, "both")
+
+    def one(name, want, end="wait", more="battery=empty"):
+        r = start(tmp, image, initrd, card, "04", end, 1, more)
+        assert r["state"] == want and r["how"] == "Power down", (name, r["state"], r["text"][-4000:])
+        print(f"ok - both switches: {name} (mark/standby/panel {'/'.join(r['state'])}, "
+              f"off after {r['way_out']:.0f} s more, mark {mark(card)!r})", flush=True)
+
+    one("nearly empty on a weak cable: dark, then off", ("yes", "yes", "4"))
+    assert mark(card) == "e\n", mark(card)
+    for again in ("the start after it is ordinary and switches off again", "and the one after that"):
+        one(again, ("yes", "no", "0"))
+        assert mark(card) == "e\n", mark(card)
+    one("a good battery, shut down by hand, clears it", ("yes", "no", "0"), "poweroff", "")
+    assert mark(card) is None, mark(card)
+    one("the next cable start goes dark again", ("yes", "yes", "4"), "poweroff", "")
+
+
 def main():
     if len(sys.argv) != 3:
         sys.exit(__doc__)
@@ -262,6 +290,7 @@ def main():
         tmp = Path(name)
         for on in (0, 1):
             check(tmp, image, build(tmp, busybox, on), on)
+        check_empty(tmp, image, build(tmp, busybox, 1, 1))
 
 
 if __name__ == "__main__":

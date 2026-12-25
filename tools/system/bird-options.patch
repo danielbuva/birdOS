@@ -1,0 +1,57 @@
+RetroArch writes only the core options somebody chose.
+
+At the end of every game it wrote all options of the core into the card's file, also those nobody ever
+touched, with the values that were the core's own that day. A later build with a better default then
+never reached a card that had played the console once: the file wins. On C on December 25, 2026 such a
+file left over from a trial made Harvest Moon 64 draw four times the points.
+
+Now a value is written when it isn't the core's own, when somebody changed it in this game, or when the
+file names it already. A first start still takes the values of retroarch-core-options.cfg, and those
+that differ go into the core's file as before. Files that builds up to 20 wrote stay as they are.
+Upstream writes all of them too (December 2026). Check: tools/cloud/check-core-options.py.
+
+--- a/core_option_manager.c
++++ b/core_option_manager.c
+@@ -763,6 +763,8 @@
+       }
+    }
+ 
++   option->read_index       = option->index;
++
+    /* Legacy core option interface has no concept
+     * of categories */
+    option->desc_categorized = NULL;
+@@ -1052,6 +1054,8 @@
+       }
+    }
+ 
++   option->read_index = option->index;
++
+    return true;
+ }
+ 
+@@ -1883,7 +1887,12 @@
+    {
+       struct core_option *option = (struct core_option*)&opt->opts[i];
+ 
+-      if (option)
++      /* birdOS: a value nobody chose stays out of the file. Written down, it
++       * would keep a later build's better default from this card for good.
++       * What the file names already, or somebody changed, is written. */
++      if (     option->index != option->default_index
++            || option->index != option->read_index
++            || config_get_entry(conf, option->key))
+          config_set_string(conf, option->key,
+                opt->opts[i].vals->elems[opt->opts[i].index].data);
+    }
+--- a/core_option_manager.h
++++ b/core_option_manager.h
+@@ -47,6 +47,8 @@
+     * option *value* indices */
+    size_t default_index;
+    size_t index;
++   /* birdOS: the value it had when the options were read */
++   size_t read_index;
+    uint32_t key_hash;
+    bool visible;
+ };

@@ -214,7 +214,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  obj-$(CONFIG_PTDUMP)		+= ptdump.o
 --- /dev/null
 +++ b/arch/arm64/mm/bird-late-test.h
-@@ -0,0 +1,124 @@
+@@ -0,0 +1,138 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +/*
 + * Test kernels only, in no build. Runs into missing code in every way that
@@ -223,6 +223,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 + *   bird.late_hold=MS   nothing but the archive has arrived until that long after the first miss
 + *   bird.late_own=1     the core that brings in code runs into missing code
 + *   bird.late_own=2     so does one that waits for it
++ *   bird.late_own=3, 4  the same, half a second after the held drivers came
 + */
 +#include <linux/spinlock.h>
 +
@@ -232,6 +233,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +noinline u32 bird_probe_lock(u32 x);
 +noinline u32 bird_probe_all(u32 x);
 +noinline u32 bird_probe_own(u32 x);
++noinline u32 bird_probe_after(u32 x);
 +#define PROBE(name, n) noinline u32 name(u32 x) { asm volatile(""); return x * 2654435761u + n; }
 +PROBE(bird_probe_task, 1)
 +PROBE(bird_probe_read, 2)
@@ -239,6 +241,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +PROBE(bird_probe_lock, 4)
 +PROBE(bird_probe_all, 5)
 +PROBE(bird_probe_own, 6)
++PROBE(bird_probe_after, 7)
 +#define RIGHT(name, n) (name(n) == n * 2654435761u + n)
 +
 +static u64 test_until;
@@ -262,6 +265,17 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +{
 +	if (test_own == 2 && !RIGHT(bird_probe_own, 6))
 +		test_own = 0;
++}
++
++/* The card is in use by now. */
++static void test_drivers(void)
++{
++	if (test_own < 3)
++		return;
++	msleep(500);
++	test_own -= 2;
++	if (RIGHT(bird_probe_after, 7))
++		pr_info("test: no restart\n");
 +}
 +
 +static u32 __init test_number(const char *name)
@@ -341,16 +355,18 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +core_initcall_sync(bird_late_test);
 --- /dev/null
 +++ b/arch/arm64/mm/bird-late.c
-@@ -0,0 +1,503 @@
+@@ -0,0 +1,613 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * birdOS: kernel code that no start needs arrives after the jump.
 + *
 + * split.py takes the never-run functions out of the Image, packs them in
 + * blocks and puts them behind the early archive, in the same file. Their pages
-+ * are absent from the first map on. A kernel thread brings the blocks in. It
-+ * unpacks each in memory of its own with interrupts on, because the start often
-+ * waits for an answer from every core, and has them off only to put it in place.
++ * are absent from the first map on. A kernel thread checks each block as it
++ * arrives. Then the card's driver may start. Then the thread brings the blocks in,
++ * whenever a core has nothing else to do. It unpacks each in memory of its own with
++ * interrupts on, because the start often waits for an answer from every core, and
++ * has them off only to put it in place.
 + * A core that runs into a missing page does all of a block itself, right in the
 + * exception and on a stack of its own, and then goes on as if nothing had been.
 + * docs/KERNEL_SPLIT.md has the reasons.
@@ -360,9 +376,10 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 + * core at a time puts a block in place, with its interrupts off, so nobody ever
 + * waits for a core that can't run. Nobody waits for the thread's unpacking.
 + *
-+ * If something is wrong with the data, the unit restarts. Until all code is
++ * If something is wrong with the data, the unit restarts. Until all of it is
 + * there and checked, the card has no driver, so nothing is mounted by then. The
 + * loader counted this start and U-Boot, which reads everything itself, is next.
++ * After that only a fault of the memory could stop a block, as with any code.
 + */
 +#define pr_fmt(fmt) "bird-late: " fmt
 +#include <linux/bird-late.h>
@@ -377,6 +394,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +#include <linux/mutex.h>
 +#include <linux/of.h>
 +#include <linux/pgtable.h>
++#include <linux/sched.h>
 +#include <linux/smp.h>
 +#include <linux/xxhash.h>
 +#include <linux/zstd.h>
@@ -394,7 +412,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	u32 blocks;
 +	struct {
 +		u32 at, bytes;		/* a zstd frame, from the beginning of those */
-+		u64 sum;		/* xxh64 of the finished code */
++		u64 sum;		/* xxh64 of the frame */
 +	} block[BLOCKS];
 +};
 +extern const struct bird_late_table bird_late_table;
@@ -427,7 +445,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +struct piece { __le32 config, bytes, to, next; };
 +
 +static unsigned long file;		/* the archive, its blocks at the end */
-+static u64 coming;			/* bytes the card still sends, 0 when all was there */
++static u64 coming;			/* bytes the card still sends, 0 once all are there and checked */
 +static unsigned long packed;
 +static void *workspace;			/* for a core in missing code, with the flag */
 +static void *spare;			/* the thread's, and a block behind it */
@@ -442,21 +460,41 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +static unsigned long missed[32];
 +static u64 longest;
 +
-+#ifdef BIRD_LATE_TEST
-+#include "bird-late-test.h"
-+#else
-+static __always_inline bool test_held(u64 bytes) { return false; }
-+static __always_inline void test_step(void) { }
-+static __always_inline void test_serve(void) { }
-+static __always_inline void test_setup(void) { }
-+static __always_inline void test_say(const char *why) { }
-+#endif
-+
 +static __always_inline u64 now(void)
 +{
 +	isb();
 +	return read_sysreg(cntvct_el0);
 +}
++
++#ifdef BIRD_LATE_TEST
++#include "bird-late-test.h"
++#else
++#ifdef BIRD_LATE_REHEARSE
++/*
++ * Trial kernels from memory only, in no build. Everything is there, but it counts as arrived
++ * at the card's speed: 23,800 bytes a millisecond, 8 ms of them before the jump, and
++ * a piece only with the one after it. So the times are those of a real start, and
++ * every function that comes too early shows up as a miss.
++ */
++static u64 test_begin;
++static __always_inline bool test_held(u64 bytes)
++{
++	return bytes + SZ_64K > (div64_u64((now() - READ_ONCE(test_begin)) * 1000, 24000) + 8000) * 238 / 10;
++}
++#else
++static __always_inline bool test_held(u64 bytes) { return false; }
++#endif
++static __always_inline void test_step(void) { }
++static __always_inline void test_serve(void) { }
++static __always_inline void test_drivers(void) { }
++static __always_inline void test_setup(void)
++{
++#ifdef BIRD_LATE_REHEARSE
++	test_begin = now();
++#endif
++}
++static __always_inline void test_say(const char *why) { }
++#endif
 +
 +static __always_inline u64 ticks(u64 us)
 +{
@@ -510,9 +548,9 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +		cpu_relax();
 +}
 +
-+static __always_inline bool sent(unsigned int piece)
++static __always_inline bool sent(u64 all, unsigned int piece)
 +{
-+	struct piece *list = (struct piece *)(file + coming);
++	struct piece *list = (struct piece *)(file + all);
 +
 +	/* The controller writes past the caches. */
 +	dcache_inval_poc((unsigned long)&list[piece], (unsigned long)&list[piece + 1]);
@@ -522,23 +560,26 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +/* Everything, as far as controller and card can tell. */
 +static bool all_sent(void)
 +{
-+	return !coming || ((readl(mmc() + RINT) & RINT_DONE) == RINT_DONE &&
-+			   sent(DIV_ROUND_UP_ULL(coming, PIECE) - 1));
++	u64 all = READ_ONCE(coming);
++
++	return !all || ((readl(mmc() + RINT) & RINT_DONE) == RINT_DONE &&
++			sent(all, DIV_ROUND_UP_ULL(all, PIECE) - 1));
 +}
 +
 +/* A piece counts when the controller has finished the next one too. */
 +bool bird_late_has(u64 bytes)
 +{
 +	unsigned int next = bytes / PIECE + 1;
++	u64 all = READ_ONCE(coming);
 +
 +	if (test_held(bytes))
 +		return false;
-+	if (!coming)
++	if (!all)
 +		return true;
 +	if (readl(mmc() + RINT) & RINT_ERRORS)
 +		bird_late_restart("the controller reports an error");
-+	if (next < DIV_ROUND_UP_ULL(coming, PIECE))
-+		return sent(next);
++	if (next < DIV_ROUND_UP_ULL(all, PIECE))
++		return sent(all, next);
 +	if (!all_sent())
 +		return false;
 +	if (readl(mmc() + IDST) & IDST_ERRORS || readl(mmc() + RESPONSE) & CARD_ERRORS)
@@ -579,6 +620,49 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	return (word & 0x9f00001f) | (page & 3) << 29 | (page & 0x1ffffc) << 3;
 +}
 +
++#ifdef BIRD_LATE_RECORD
++/*
++ * For a unit, in no build: which late code does a start run there, and when? Every page
++ * of it stays closed until the first use, which is written down. Ten seconds later
++ * the log has all of them. A page tells only its first function, so once those
++ * are in front the next kernel may show others.
++ */
++static struct { u32 at, us; } uses[2048];
++static atomic_t used = ATOMIC_INIT(0);
++static u64 use_begin;
++
++static __always_inline bool record_use(unsigned long address)
++{
++	unsigned int n;
++
++	if (!test_bit_acquire((address - ALIGN_DOWN((unsigned long)bird_late, BLOCK)) / BLOCK, done))
++		return false;
++	n = raw_atomic_fetch_inc_relaxed(&used);
++	if (n < ARRAY_SIZE(uses)) {
++		uses[n].at = address - (unsigned long)_text;
++		uses[n].us = (now() - use_begin) / 24;
++	}
++	WRITE_ONCE(*entry(address), pfn_pte(__phys_to_pfn(__pa_symbol(address)), PAGE_KERNEL_ROX));
++	dsb(ishst);
++	isb();
++	return true;
++}
++
++static void record_say(void)
++{
++	unsigned int i, n;
++
++	msleep(10000);
++	n = min_t(unsigned int, atomic_read(&used), ARRAY_SIZE(uses));
++	pr_info("%u uses\n", atomic_read(&used));
++	for (i = 0; i < n; i++)
++		pr_info("use %#x at %u us\n", uses[i].at, uses[i].us);
++}
++#else
++static __always_inline bool record_use(unsigned long address) { return false; }
++static __always_inline void record_say(void) { }
++#endif
++
 +/* From here on nobody can write this code, and only then can anybody run it. */
 +static void publish(unsigned long start, unsigned long end)
 +{
@@ -593,6 +677,9 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	for (at = fill; at < fill + (end - start); at += PAGE_SIZE)
 +		asm volatile("tlbi vaale1is, %0" :: "r" (__TLBI_VADDR(at, 0)));
 +	dsb(ish);
++#ifdef BIRD_LATE_RECORD
++	return;
++#endif
 +	for (at = start; at < end; at += PAGE_SIZE) {
 +		pte_t new = pfn_pte(__phys_to_pfn(__pa_symbol(at)), PAGE_KERNEL_ROX);
 +
@@ -604,31 +691,41 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	isb();
 +}
 +
-+/* Block i, finished and checked, at code. False: not all of it has arrived. */
-+static bool unpack(unsigned int i, void *memory, u32 *code)
++/* Block i's packed bytes are there and right. */
++static bool checked(unsigned int i)
 +{
 +	unsigned long from = packed + table.block[i].at, bytes = table.block[i].bytes;
-+	unsigned long start = block_start(i), size = block_end(i) - start, n;
-+	u32 at = start - (unsigned long)_text;
-+	zstd_dctx *context;
 +	bool last;
 +
 +	if (!bird_late_has(from + bytes - file))
 +		return false;
 +	last = all_sent();
 +	/* Lines fetched ahead of the controller hold what was there before. */
-+	if (coming)
++	if (READ_ONCE(coming))
 +		dcache_inval_poc(from, from + bytes);
-+	context = zstd_init_dctx(memory, workspace_size);
-+	if (context && zstd_decompress_dctx(context, code, size, (void *)from, bytes) == size) {
-+		for (n = 0; n < size / 4; n++)
-+			code[n] = branch_undo(code[n], at + n * 4);
-+		if (xxh64(code, size, 0) == table.block[i].sum)
-+			return true;
-+	}
++	if (xxh64((void *)from, bytes, 0) == table.block[i].sum)
++		return true;
 +	if (last)
 +		bird_late_restart("a block is damaged");
 +	return false;
++}
++
++/* Block i, finished, at code. False: not all of it has arrived. */
++static bool unpack(unsigned int i, void *memory, u32 *code)
++{
++	unsigned long size = block_end(i) - block_start(i), n;
++	u32 at = block_start(i) - (unsigned long)_text;
++	zstd_dctx *context;
++
++	if (!checked(i))
++		return false;
++	context = zstd_init_dctx(memory, workspace_size);
++	if (!context || zstd_decompress_dctx(context, code, size, (void *)(packed + table.block[i].at),
++					     table.block[i].bytes) != size)
++		bird_late_restart("a block can't be unpacked");
++	for (n = 0; n < size / 4; n++)
++		code[n] = branch_undo(code[n], at + n * 4);
++	return true;
 +}
 +
 +/* Put block i in place, from ready or from its packed bytes. With the flag. */
@@ -693,6 +790,8 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +{
 +	unsigned int core = raw_smp_processor_id(), n;
 +
++	if (record_use(address))
++		return;
 +	/* Too early for all of this. The loader's watchdog runs and ends it. */
 +	while (!stacks)
 +		cpu_relax();
@@ -729,6 +828,9 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	__set_fixmap(FIX_BIRD_MMC, MMC0, FIXMAP_PAGE_IO);
 +	__set_fixmap(FIX_BIRD_WATCHDOG, WATCHDOG & PAGE_MASK, FIXMAP_PAGE_IO);
 +	test_setup();
++#ifdef BIRD_LATE_RECORD
++	use_begin = now();
++#endif
 +	dsb(ishst);
 +	isb();
 +	if (!table.blocks || initrd_end - initrd_start <= table.packed)
@@ -767,10 +869,9 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	return wait ? 0 : call();
 +}
 +
-+/* The next block, by the thread. False: it has not arrived. */
-+static bool bird_late_next(void)
++/* Block i, by the thread. False: it has not arrived. */
++static bool bird_late_next(unsigned int i)
 +{
-+	unsigned int i = find_first_zero_bit(done, table.blocks);
 +	void *ready = spare + workspace_size;
 +	unsigned long flags;
 +
@@ -787,33 +888,36 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	return true;
 +}
 +
++static u64 ms(void)
++{
++	return now() / ticks(1000);
++}
++
 +static int bird_late_background(void *unused)
 +{
-+	u64 limit = now() + ticks(LIMIT_S * USEC_PER_SEC);
++	static const struct sched_param none;
++	u64 limit = now() + ticks(LIMIT_S * USEC_PER_SEC), there;
 +	unsigned int i;
 +
-+	while (find_first_zero_bit(done, table.blocks) < table.blocks) {
++	for (i = 0; i < table.blocks; ) {
 +		if (now() > limit)
 +			bird_late_restart("it did not arrive in time");
-+		if (bird_late_next())
-+			cond_resched();
++		if (checked(i))
++			i++;
 +		else
 +			usleep_range(200, 400);
 +	}
-+	pr_info("all %u blocks at %llu ms, %d misses, longest %llu us\n", table.blocks,
-+		now() / ticks(1000), atomic_read(&misses), longest / ticks(1));
-+	for (i = 0; i < min_t(unsigned int, atomic_read(&misses), ARRAY_SIZE(missed)); i++)
-+		pr_info("missed %#lx\n", missed[i] - (unsigned long)_text);
++	there = ms();
++	/* It looks at the controller too, and may sleep in between. The archive came first, so it is done or about to be. */
++	bird_archive_wait();
++	/* The last block ends in the last piece, so the card is done too. Its controller is the driver's from now on. */
++	WRITE_ONCE(coming, 0);
 +	/*
-+	 * A core that answers this has left its extra stack, and can't come to it again. This has to
++	 * A core that answers this has left missing code, so it won't look at the controller any more. This has to
 +	 * stay in front of the held drivers: a core that is about to restart never answers, so
 +	 * nothing gets mounted in the watchdog's last half second.
 +	 */
 +	kick_all_cpus_sync();
-+	free_reserved_area((void *)stacks, (void *)stacks + NR_CPUS * THREAD_ALIGN, -1, NULL);
-+	free_reserved_area(workspace, workspace + workspace_size, -1, NULL);
-+	free_reserved_area(spare, spare + workspace_size + BLOCK, -1, NULL);
-+	free_reserved_area((void *)packed, (void *)PAGE_ALIGN(packed + table.packed), -1, NULL);
 +	/* Whoever comes while these run waits behind them, in the same list. */
 +	mutex_lock(&calls_lock);
 +	for (i = 0; i < waiting; i++) {
@@ -825,6 +929,26 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	}
 +	ready = true;
 +	mutex_unlock(&calls_lock);
++	test_drivers();
++
++	/* Nobody waits for the rest: who needs a block before its turn unpacks it. */
++	sched_setscheduler_nocheck(current, SCHED_IDLE, &none);
++	/* Looked up once a turn: a core in missing code may finish the last one at any time. */
++	while ((i = find_first_zero_bit(done, table.blocks)) < table.blocks) {
++		bird_late_next(i);
++		cond_resched();
++	}
++	pr_info("all %u blocks there at %llu ms, in place at %llu, %d misses, longest %llu us\n", table.blocks,
++		there, ms(), atomic_read(&misses), longest / ticks(1));
++	for (i = 0; i < min_t(unsigned int, atomic_read(&misses), ARRAY_SIZE(missed)); i++)
++		pr_info("missed %#lx\n", missed[i] - (unsigned long)_text);
++	/* A core that answers this has left its extra stack, and can't come to it again. */
++	kick_all_cpus_sync();
++	free_reserved_area((void *)stacks, (void *)stacks + NR_CPUS * THREAD_ALIGN, -1, NULL);
++	free_reserved_area(workspace, workspace + workspace_size, -1, NULL);
++	free_reserved_area(spare, spare + workspace_size + BLOCK, -1, NULL);
++	free_reserved_area((void *)packed, (void *)PAGE_ALIGN(packed + table.packed), -1, NULL);
++	record_say();
 +	return 0;
 +}
 +
@@ -1052,7 +1176,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
  MODULE_PARM_DESC(timeout, "Watchdog heartbeat in seconds");
 --- /dev/null
 +++ b/include/linux/bird-late.h
-@@ -0,0 +1,28 @@
+@@ -0,0 +1,30 @@
 +/* SPDX-License-Identifier: GPL-2.0-or-later */
 +#ifndef BIRD_LATE_H
 +#define BIRD_LATE_H
@@ -1077,7 +1201,9 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +/* Have the first so many bytes of the archive's file arrived? */
 +bool bird_late_has(u64 bytes);
 +void __noreturn bird_late_restart(const char *why);
-+/* Run it when all late code is there, now if it is. In the order of the calls. */
++/* The early archive is there: drivers/mmc/host/bird-archive.c. */
++void bird_archive_wait(void);
++/* Run it when all late code is there and checked, now if it is. In the order of the calls. */
 +int bird_late_call(int (*call)(void));
 +
 +#endif

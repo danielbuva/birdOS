@@ -419,6 +419,8 @@ large gains are a smaller kernel and the 290 ms after handoff.
 
 ## One-use trial
 
+A lab item in no item list. [bird-boot's fallback](../../bird-boot/README.md#a-new-build-that-hangs) uses the same word and replaces it: don't build both into one loader.
+
 An ordinary boot cannot count attempts without a card write, and proper has
 no FAT write support. `trial-once.patch` uses an RTC scratch word instead
 (`0x0700011c`, Linux `nvmem0` offset 28). Linux arms it after it has
@@ -1031,8 +1033,11 @@ on p1 through collection, versus 9,316 on the matching normal layout.
 These totals include other Linux activity. They cannot time an SD command
 or attribute all the extra work to fsck.
 
-The [early helper](../../rocknix/stock-root/bird-wait-tf1.c) in development
-keeps the 50 ms event wait. If the whole disk exists at expiry it allows
+Since 2026-12-25 the [early helper](../../rocknix/stock-root/bird-wait-tf1.c) has one limit of 500 ms instead of
+the two below: [a faster start ran into them on A](../../../docs/KERNEL_SPLIT.md#the-card-came-too-late-for-the-shell).
+
+The helper before that
+kept the 50 ms event wait. If the whole disk exists at expiry it allows
 one more 32 ms for partition discovery. It still checks the block node and
 label in the caller. No polling or sleep was added to a normal arrival.
 A present disk with no partition can take up to 32 ms longer to fall back.

@@ -107,12 +107,15 @@ only what the task needs:
 | USB, measuring, charging | [DEV_WORKFLOW.md](DEV_WORKFLOW.md) |
 | Independent system state and recipes | [source handoff](docs/SOURCE_SYSTEM_HANDOFF.md), [tools/system](tools/system/README.md) |
 | Loader, memory map, handoff to Linux | [boot contract](docs/BOOT_CONTRACT.md), [uboot-fast](kernel/uboot-fast/README.md), [bird-boot](kernel/bird-boot/README.md) (experiment), [LPDDR3 units](docs/LPDDR3.md) |
+| The candidate loader path by path: what runs, what never does, where each failure ends | [LOADER_PATHS](docs/LOADER_PATHS.md) |
+| The last loader before it is locked: every idea, in or out, and what deep sleep costs a start | [LOADER_LOCK](docs/LOADER_LOCK.md) |
 | The proposed faster loader start: request, trial, further ideas | [LOADER_START](docs/LOADER_START.md), [brief for the Codex run](docs/FIRST_STAGE_BRIEF.md) |
 | Is every technique for a faster start used up? Each stage and its floor, what was judged, what never was (study) | [BOOT_TECHNIQUES](docs/BOOT_TECHNIQUES.md) |
 | What the boot ROM does, what of it depends on us, and early memory set-up (study) | [BOOT_ROM](docs/BOOT_ROM.md) |
 | Every boot stage with its cost and whether it is needed, ranked proposals (investigation) | [BOOT_STAGES](docs/BOOT_STAGES.md) |
 | Every instruction from reset to a ready app, counted, with ranked findings (audit) | [BOOT_AUDIT](docs/BOOT_AUDIT.md) |
 | Who calls what in Loader 2, BL31 and bird-boot, with counts: ask the map instead of reading the code | [LOADER_WEB](docs/LOADER_WEB.md) |
+| The loader to be locked: every idea, the split, the fallback for a hanging build, sleep, what stays unsafe | [LOADER_LOCK](docs/LOADER_LOCK.md), [LOADER_SAFETY](docs/LOADER_SAFETY.md) |
 | What in the loader can overlap, move or be rethought, with a timeline and the lowest time in reach (study) | [LOADER_STUDY](docs/LOADER_STUDY.md) |
 | How much of Linux has to arrive before the menu, and the rest after the jump (experiment, off) | [KERNEL_SPLIT](docs/KERNEL_SPLIT.md) |
 | Each piece of Linux's work between the jump and the menu, ranked cuts, and whether a game within one second is possible (study) | [LINUX_BEFORE_MENU](docs/LINUX_BEFORE_MENU.md) |
@@ -124,6 +127,7 @@ only what the task needs:
 | Its emulators measured against ours, and where we are behind | [PAPERPLANE_GAMES](docs/PAPERPLANE_GAMES.md) |
 | What a person can do there and not here, ranked, with Wi-Fi transfer designed (plan) | [PAPERPLANE_FEATURES](docs/PAPERPLANE_FEATURES.md) |
 | DSperate as a replacement for DraStic | [DSPERATE](docs/DSPERATE.md) |
+| Kept code: a Dreamcast game's hot paths translated again across blocks, proven equal and kept on the card (experiment, stopped, off) | [KEPT_CODE](docs/KEPT_CODE.md), [its tools](tools/a53/kept/README.md) |
 | Owning the whole stack: every inherited part, its verdict and the ranked order (plan) | [OWN_STACK](docs/OWN_STACK.md) |
 | Who loads each file in SYSTEM, with a first verdict | [load map](docs/COMPONENTS.md#load-map) |
 | The start's 70 small files as one packed file (on for build 19) | [BIRD_PACK](docs/BIRD_PACK.md) |
@@ -137,6 +141,7 @@ only what the task needs:
 | The end of the battery: what happens today, and a design to save and switch off first (not built) | [LOW_BATTERY](docs/LOW_BATTERY.md) |
 | Idle memory: what holds it, what was cut | [IDLE_MEMORY](docs/IDLE_MEMORY.md) |
 | Idle and menu power: what still runs, how to measure | [IDLE_POWER](docs/IDLE_POWER.md) |
+| Power inside a frame: what the chip's clock and voltage can give, why predicting a frame saves little, the test that settles it (study) | [FRAME_POWER](docs/FRAME_POWER.md) |
 | Which of the two screens a unit has: how a card finds out and keeps it (off), what only such a unit can show | [UNIT_SETUP](docs/UNIT_SETUP.md) |
 | Deep sleep: policy, latency split, trial steps | [DEEP_SLEEP](docs/DEEP_SLEEP.md) |
 | Leaving a game: path, cuts, proposals | [RETURN_PATH](docs/RETURN_PATH.md) |
@@ -163,10 +168,12 @@ only what the task needs:
 | One press from the button to the picture and the sound: every stage, what can go, ranked, and the film that would settle it | [PRESS_PATH](docs/PRESS_PATH.md) |
 | Buttons, sticks and how games read them | [input latency](docs/INPUT_LATENCY.md) |
 | Press to light on each display path, and the kiosk's commit timing | [frame latency](docs/FRAME_LATENCY.md) |
+| A game shown row by row just ahead of the panel's light: what it gains, the rule that keeps a late row off the screen, the changed cores, a kit for a unit (study and lab, in no build) | [AHEAD_OF_LIGHT](docs/AHEAD_OF_LIGHT.md), [lab](tools/a53/ahead/README.md) |
 | From a program to the panel: every copy and redraw, and what can go | [FRAME_PATH](docs/FRAME_PATH.md) |
 | What a bad file, update or network could do: fixed, open, accepted | [SECURITY](docs/SECURITY.md) |
 | Fixes from ROCKNIX, nuubOS and the original projects: take, measure or leave | [UPSTREAM_FIXES](docs/UPSTREAM_FIXES.md) |
 | Is a newer Mesa worth it on the Mali-G31? | [MESA](docs/MESA.md) |
+| How a picture gets from a program to the GPU, and the shorter way (off) | [MESA_UPLOAD](docs/MESA_UPLOAD.md) |
 | Software games on the display plane, without the GPU (experiment) | [PLANE_DISPLAY](docs/PLANE_DISPLAY.md) |
 | Films on the H700 video decoder (experiment) | [VIDEO_DECODE](docs/VIDEO_DECODE.md) |
 | How the Cortex-A53 runs code: pairing, delays, branches, caches, and what it changed | [CORTEX_A53](docs/CORTEX_A53.md) |
@@ -298,7 +305,7 @@ python3 bird-bench.py boot|mem|report   # boot and memory measurements
 
 `bird-usb.sh` offers `ssh`, `snapshot`, `logs` and `card`. Never let macOS
 write BIRD: its FAT driver corrupts 8.3 short names. The release page and
-configurator live in `site/` and `configurator/`. `python3 -B site/publish.py OUT` writes the site as it goes online.
+configurator live in `site/` and `configurator/`. `python3 -B site/publish.py OUT --looks DIR` writes the site as it goes online, with the looks that `tools/look-web/build.py DIR` built.
 
 ## Deployment boundaries
 

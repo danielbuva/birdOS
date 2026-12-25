@@ -422,13 +422,15 @@ static void bw_menu_bar(const char *where) {
     struct timespec now = {0, 0};
     char text[16];
     u32 length, year;
-    int end;
     bw_fill(0, 0, BW_W, 28, BW_FACE);
     bw_fill(0, 0, BW_W, 2, BW_WHITE);
     bw_fill(0, 28, BW_W, 2, BW_INK);
     bw_icon(8, -3, BW_ICON_BIRD, 1, BW_ICON_PLAIN);
-    end = bw_text(46, 7, "BIRDOS", 2, BW_INK, 120, 1);
-    if (where) (void)bw_text(end + 20, 7, where, 2, BW_GREY, 420 - end, 0);
+#ifdef BIRD_GOODBYE
+    if (where) (void)bw_text(46, 7, where, 2, BW_GREY, 420, 0);
+#else
+    (void)bw_text(46, 7, where ? where : menu_node[MENU_NODE_HOME].label, 2, BW_INK, 420, 1);
+#endif
     (void)syscall6(113, 0 /* CLOCK_REALTIME */, (long)&now, 0, 0, 0, 0);
     struct bw_date date = bw_date_of((long)now.sec + bw_offset((long)now.sec), &year);
     if (bw_clock.twelve) date.hour = date.hour % 12U ? date.hour % 12U : 12U;
@@ -948,3 +950,82 @@ static void bw_redraw(void) {
     bw_known = 0;
     bw_draw();
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void bw_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        bw_fill(x0 + in, y, x1 - x0 - 2 * in, 1, tone);
+    }
+}
+
+/* A window of the early desktop: a navy title bar with its square, buttons for lines. */
+static struct quick_rect bw_quickpane(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 0;
+
+    bw_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, BW_INK);
+    bw_slab(x0, top, x1, bottom, r, BW_FACE);
+    bw_fill(x0 + 6, top + 6, x1 - x0 - 12, 46, BW_NAVY);
+    bw_box(x0 + 12, top + 17, 24, 24, BW_FACE, 0);
+    bw_fill(x0 + 17, top + 28, 14, 3, BW_INK);
+    (void)bw_text(x0 + 48, (top + 30) - 11, v->title, 3, BW_WHITE, 220, 1);
+    if (v->battery[0])
+        (void)bw_text(x1 - 26 - bw_width(v->battery, 2), (top + 30) - 7, v->battery, 2, BW_WHITE, 90, 0);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? BW_WHITE : BW_INK;
+        bw_box(x0 + 18, mid - 21, x1 - x0 - 36, 42, BW_PAPER, lit);
+        if (lit) bw_fill(x0 + 22, mid - 17, x1 - x0 - 44, 34, BW_NAVY);
+        if (row == v->light) {
+            (void)bw_text(end - 10, (mid) - 11, ">", 3, tone, 20, 0), end -= 22;
+            end -= bw_width(v->value, 3);
+            (void)bw_text(end, (mid) - 11, v->value, 3, tone, 90, 0);
+            (void)bw_text(end - 20, (mid) - 11, "<", 3, tone, 20, 0), end -= 34;
+        }
+        (void)bw_text(x0 + 44, (mid) - 11, v->label[row], 3, tone, end - x0 - 44, 0);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = bw_text(x, (y) - 7, "A ", 2, BW_NAVY, 40, 0) + 8;
+    x = bw_text(x, (y) - 7, v->open, 2, BW_INK, 130, 0) + 24;
+    x = bw_text(x, (y) - 7, "B ", 2, BW_NAVY, 40, 0) + 8;
+    (void)bw_text(x, (y) - 7, v->back, 2, BW_INK, 130, 0);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    return at;
+}
+
+/* The look draws a band of rows at a time: the panel is drawn once a band. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, top = (480 - h) / 2;
+    struct quick_rect at = {157, top - 3, 563, top + h + 3};
+    u32 *page = (u32 *)(void *)fb;
+    int was = bw_top;
+    bw_marking = 0;
+    for (int y0 = at.y0; y0 < at.y1; y0 += BW_BAND) {
+        int rows = at.y1 - y0 < BW_BAND ? at.y1 - y0 : BW_BAND;
+        bw_top = y0;
+        for (int i = 0; i < rows * 720; i++) bw_band[i] = page[y0 * 720 + i];
+        (void)bw_quickpane(v);
+        for (int row = 0; row < rows; row++)
+            for (int x = at.x0; x < at.x1; x++) page[(y0 + row) * 720 + x] = bw_band[row * 720 + x];
+    }
+    bw_top = was;
+    return at;
+}
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    for (bw_top = 192; bw_top < 272; bw_top += BW_BAND) {
+        for (int y = 0; y < BW_BAND; y++)
+            for (int x = 0; x < 720; x++)
+                bw_band[y * 720 + x] = ((volatile u32 *)(fb + (u64)(u32)(bw_top + y) * RG34XX_FB_STRIDE))[x];
+        bw_text_middle(0, 720, 220, goodbye_word, 0xffffffU, 1);
+        for (int y = 0; y < BW_BAND; y++)
+            for (int x = 0; x < 720; x++)
+                ((volatile u32 *)(fb + (u64)(u32)(bw_top + y) * RG34XX_FB_STRIDE))[x] = bw_band[y * 720 + x];
+    }
+}
+#endif

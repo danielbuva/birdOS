@@ -1398,3 +1398,55 @@ static void look_service(void) {
     tern_next_ms = now + TFRAME_MS;
     tern_compose();
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void tern_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        tern_fill(x0 + in, y, (x0 + in) + (x1 - x0 - 2 * in), (y) + (1), tone, 256U);
+    }
+}
+
+/* Columns side by side as on the strip, the chosen line framed in the accent. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 14;
+    tern_into((u32 *)(void *)fb, 720, 480);
+    tern_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, 0x2c303cU);
+    tern_slab(x0, top, x1, bottom, r, TBG);
+    tern_slab(x0 - 3, top + 62, x0 + 6, bottom - 40, 4, TPANEL);
+    tern_slab(x1 - 6, top + 62, x1 + 3, bottom - 40, 4, TPANEL);
+    (void)tern_text(&tern_big, x0 + 26, top + 30, v->title, TINK, 220);
+    if (v->battery[0])
+        (void)tern_text(&tern_small, x1 - 26 - tern_width(&tern_small, v->battery), top + 30, v->battery, TSOFT, 90);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? TINK : TINK;
+        tern_slab(x0 + 18, mid - 21, x1 - 18, mid + 21, 8, lit ? 0x8ab4ffU : TPANEL);
+        if (lit) tern_slab(x0 + 21, mid - 18, x1 - 21, mid + 18, 6, TPANEL);
+        if (row == v->light) {
+            (void)tern_text(&tern_mid, end - 10, mid, ">", tone, 20), end -= 22;
+            end -= tern_width(&tern_mid, v->value);
+            (void)tern_text(&tern_mid, end, mid, v->value, tone, 90);
+            (void)tern_text(&tern_mid, end - 20, mid, "<", tone, 20), end -= 34;
+        }
+        (void)tern_text(&tern_mid, x0 + 44, mid, v->label[row], tone, end - x0 - 44);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = tern_text(&tern_small, x, y, "A ", 0x8ab4ffU, 40) + 8;
+    x = tern_text(&tern_small, x, y, v->open, TSOFT, 130) + 24;
+    x = tern_text(&tern_small, x, y, "B ", 0x8ab4ffU, 40) + 8;
+    (void)tern_text(&tern_small, x, y, v->back, TSOFT, 130);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    return at;
+}
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    tern_into((u32 *)fb, TW, RG34XX_FB_HEIGHT);
+    (void)tern_text(&tern_big, 360 - tern_width(&tern_big, goodbye_title()) / 2, 300, goodbye_title(), 0xdfe4eeU, 300);
+}
+#endif

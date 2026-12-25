@@ -408,7 +408,7 @@ static void ft_header(u32 root, u32 level, u32 hue) {
     /* A sheet has its own heading. */
     if (view == VIEW_ADD || view == VIEW_CHOICES || view == VIEW_SEARCH) return;
     if (!level) {
-        (void)ink_text(&ink_big, 18, 30, "birdOS", INK_TEXT, 200);
+        (void)ink_text(&ink_big, 18, 30, ink_title(menu_node[MENU_NODE_HOME].label, words, sizeof(words)), INK_TEXT, 200);
         return;
     }
     if (level > 1U) {
@@ -616,3 +616,14 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     ink_text(&ink_small, x, y, ink_note(v->back, text, sizeof(text)), INK_SOFT, 130);
     return (struct quick_rect){x0, top, x1, bottom};
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    ink_into(ft_back[1], INK_SW, INK_FOOT);
+    (void)ink_text(&ink_big, 360 - ink_width(&ink_big, goodbye_title()) / 2, 170, goodbye_title(), INK_TEXT, 640);
+    ink_show(ft_back[1], 0, INK_FOOT);
+    goodbye_foot(INK_FOOT);
+}
+#endif

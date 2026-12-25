@@ -1,8 +1,7 @@
 # ParaLLEl N64 as a trial core
 
-**State: run on A on 2026-12-23 from memory, three games, see below.** The recipe that puts it
-in place of Mupen64Plus-Next is written and waits for twelve more games. It has been built on
-x86 only.
+**State: the N64 core of build 20** (commit 4c580f41, December 25), played on C before the build was signed:
+[14 games with the exact file](#build-20s-core-on-c). `main` is ahead of it for the build after.
 
 - **Source:** `libretro/parallel-n64` at `7c5fcd0`, archive 7,211,545 bytes, SHA-256
   `fbc32797e66f54007784a93fa7f2972227f086f862edaa1203efd29a80eb55a6`.
@@ -116,6 +115,17 @@ the patch, passes with GL and GLES 2 on software drawing:
 `make test_glsm_draw_target_gles && EGL_PLATFORM=surfaceless ./test_glsm_draw_target_gles`.
 **Owed on A:** Star Fox 64 beside the present core, and the speed.
 
+## A page that is drawn once
+
+A menu or a card is often drawn once, and after that only what moves on it. glN64 and Glide64 keep the page in the
+graphics chip alone, so it was missing after leaving a game and coming back: on C, Pokemon Stadium's page for choosing
+Pokemon stayed black until the next page. [parallel-return.patch](../../system/parallel-return.patch) puts the picture behind
+the saved position (614 KB before packing) and back on the screen when it is loaded, for every game with these renderers.
+[check-n64-return.py](../../cloud/check-n64-return.py): glN64 shows the right pictures after coming back, before it showed none.
+Build 20's positions load with it, and build 20's core loads the new ones. Off (`n64_page=0` in cores.sh), run on no
+handheld: how much longer leaving a game takes is [owed on C](../../../docs/HANDHELD_CHECKS.md#4-checks-kept-with-their-subject). GLideN64
+takes such a page back from the console's memory by itself, though what was drawn last can be missing.
+
 ## The same picture again
 
 [parallel-repeat.patch](../../system/parallel-repeat.patch), last. Most games draw 30 or 20 pictures a
@@ -150,19 +160,6 @@ Rogue Squadron against the present core.
 renderers of the new core, 1416 MHz, muted, from starting the game to about 85 s in, up to seven pictures a run
 looked at). Speed, then how long the sound was silent in 82 s:
 
-Three more go there since December 25, seen on C with the core frozen for build 20. One run of 85 s each, muted, 1416 MHz.
-19 and GLideN64 draw all three whole. "Middle" is half of the seconds, breaks are in 82 s of sound:
-
-| Game | 19 | GLideN64 | gln64 |
-| --- | --- | --- | --- |
-| Kirby 64 | 93 %, 7.4 s | 91 %, 10.5 s | 97 %, 5.7 s, **text box mostly black** |
-| Mario Tennis | 67 %, 23.6 s | 79 %, 14.3 s | 97 %, 1.8 s, **menus narrow and cut off, court black** |
-| Harvest Moon 64 | middle 99.9 %, 5.3 s | middle 79 %, 13.5 s | middle 99.7 %, 1.8 s, **black wedges, titles and buttons missing** |
-
-GLideN64 now draws at the console's own size, as build 19 does. The core's own default was 640x480, four times the points.
-**Next:** the same three with gln64 once a build has [parallel-screen.patch](#the-screen-as-a-texture-and-pictures-in-the-memory-for-depth).
-Before it, a game that fills the depth memory with anything but "far away" never got it cleared, and shapes then go missing.
-
 | Game | gln64 | Glide64 | Rice | GLideN64 |
 | --- | --- | --- | --- | --- |
 | Majora's Mask | 100 %, 0.1 s, **part of the mask missing** | 100 %, 0.5 s, right | 85 %, 1.0 s, **title black** | 49 % |
@@ -177,6 +174,51 @@ fewest holes. On x86 the numbers of the two games get Glide64's picture, another
 person chose stays. On C the finished core
 does the same by itself: Conker 100 % with short stretches of 74 to 92, Majora's Mask 100 %, both right, and both go on from their position.
 
+Three more go there since December 25, seen on C with the core frozen for build 20. Runs of 85 s, muted, 1416 MHz.
+19 and GLideN64 draw all three whole. "Middle" is half of the seconds, breaks are in 82 s of sound:
+
+| Game | 19 | GLideN64 | the same, no copy back | gln64 |
+| --- | --- | --- | --- | --- |
+| Kirby 64 | 93 %, 6.6 s | 92 %, 9.3 s | 94 %, 7.8 s | 97 %, 5.7 s, **text box mostly black** |
+| Mario Tennis | 67 %, 23.6 s | 79 %, 14.3 s | 83 %, 12.4 s, **portraits on the pause page broken** | 97 %, 1.8 s, **menus narrow and cut off, court black** |
+| Harvest Moon 64 | 93 %, middle 99.9 %, 5.3 s | 79 %, 13.5 s | 87 %, 7.2 s | middle 99.7 %, 1.8 s, **black wedges, titles and buttons missing** |
+
+GLideN64 now draws at the console's own size, as build 19 does. The core's own default was 640x480, four times the points.
+
+**Each picture once.** GLideN64 drew the screen and handed it over at every refresh, 60 times a second, also when the game
+drew 20 or 30 pictures. Each repeat cost the graphics chip a whole drawing and took a turn on the display, so a picture that
+came a little late waited a refresh more. That is why Harvest Moon 64 stood at 50, 67 and 80 % for long stretches while its main
+thread was only 63 % busy. 19's core had `mupen-repeat.patch` for it, which went out together with that core.
+[parallel-again.patch](../../system/parallel-again.patch) is that repair for this core.
+[check-n64-again.py](../../cloud/check-n64-again.py) draws a picture every 2, 3 and 6 refreshes: the same pictures at the same
+time as before, handed over 31, 21 and 21 times in 60 runs instead of 60. The same holds with run-ahead, a loaded state and a
+context that comes and goes. **On C** (December 25, the core's own settings, 85 s): Harvest Moon 64 95.3 %, lowest 75 %, 3.3 s of
+broken sound, against 92.6 %, 64 % and 5.3 s with 19. Its opening film runs at 84 % (19: 75 %), the rest at full speed. A setting
+left over from an older trial (`ParaLLEl N64.opt` in RetroArch's config folder) wins over the core's own: with 640x480 in it the
+same file gave 89.8 %.
+
+**What lies on a floor.** GLideN64's shader wrote the depth of each pixel by default. On the Mali-G31 the depth a shader reads
+lacks the polygon offset, the small push that lifts a shape off the floor it lies on. So the floor won: Kirby 64's first level had no
+path, feet or shadow. 19's settings had the option off (`EnableFragmentDepthWrite`), and it is off here now. No check on a computer shows it, because there the offset is part of what a shader
+reads. It was found by laying 19's picture beside the new one. **A picture judged alone looks right.**
+
+**Only the lines a game asks for.** Rogue Squadron's menus are about 170 lines high. The core's option `RemoveFBBlackBars`, on by
+default, showed 240 lines all the same, and below the menu stood what the memory held: noise, or a torn piece of the picture before.
+It is off now, as in 19's core ([check](../../cloud/check-n64-lines.py)). The other two renderers stretch a picture of fewer lines
+over the whole screen; whether a game they draw does that is not looked at yet.
+
+**The copy back.** GLideN64 copies each finished picture into the console's memory, for games that read their own picture. 19
+does that, and all its graphics calls, on a second thread. This core has one thread for everything, so the copy costs the game
+about 4 ms a picture. The core's own table of settings per game can switch it off (`copyToRDRAM=0`). **Harvest Moon 64** has
+that line. Switching the depth copy off as well changes nothing.
+Seen whole without the copy: the book, the page of letters, the inside of the house, the tool menu. Mario Tennis keeps the copy:
+without it, the two portraits on its pause page turn into scraps of the court. So **look at the pause page of a game before giving
+it this line**.
+Mesa's own second thread (`mesa_glthread`) is no way out: Panfrost doesn't allow buffers to be mapped from another thread.
+
+**Next:** the same three with gln64 once a build has [parallel-screen.patch](#the-screen-as-a-texture-and-pictures-in-the-memory-for-depth).
+Before it, a game that fills the depth memory with anything but "far away" never got it cleared, and shapes then go missing.
+
 **Harvest Moon 64 joined them** until December 25. With gln64 it stayed black at 9 %. Two games on C (2026-12-24, build 17, muted, 1416 MHz):
 
 | Game | gln64 | Glide64 | Rice | GLideN64 |
@@ -187,6 +229,48 @@ does the same by itself: Conker 100 % with short stretches of 74 to 92, Majora's
 Tsumi to Batsu stays with gln64, because no renderer is both right and fast. The black backgrounds have [a cause of
 their own](#nintendos-program-for-flat-pictures), found after these runs. What Glide64 leaves out there may come from its own setting for this game: `zmode_compare_less` in `Glide64_Ini.c` drops
 whatever lies at the same depth as what is already drawn. To try with the next core that is built: the same game without that line. **Owed on C:** the rest of the 36.
+
+### Build 20's core on C
+
+December 25, build 17 with the file of build 20 mounted over its own, own settings, nothing saved before, muted, 1416 MHz. The same presses for
+both, one every two seconds, one run each (Mario Tennis four). No crash and no fault of the graphics chip in any run. Speed is the mean of the whole
+run with its start. "Silent" is the share of a run in which the sound broke off.
+
+| Game | Speed, 20 (19) | Silent, 20 (19) | Picture beside 19's |
+| --- | --- | --- | --- |
+| Super Mario 64 ¹ | 99 % (98) | 0 % (0.7) | right |
+| Mario Kart 64 ¹ | 99 % (96) | 2 % (3) | right |
+| F-Zero X ¹ | 97 % (66) | 2 % (32) | right |
+| Smash Bros. ¹ | 99 % (77) | 2 % (19) | right |
+| Ogre Battle 64 ¹ | 98 % (85) | 1 % (5) | a thin line at two edges, see below |
+| Mario Tennis | 85 % (69) | 13 % (28) | right |
+| Majora's Mask, 3 min | 98 % (94) | 0.3 % (3) | right |
+| Banjo-Kazooie, 3 min | 99 % (90) | 0.1 % (8) | right |
+| Kirby 64, first level | 95 % (96) | 16 % (13) | right |
+| Harvest Moon 64 | 94 % (91) | 4 % (6) | right |
+| Harvest Moon 64, farm, 3 min | 93 % (93) | 6 % (5) | right, but 87 % among the stones (98) |
+| World Driver Championship | 63 % (59) | 34 % (37) | better: 19's cars are grey |
+| Stunt Racer 64 | 77 % (74) | 21 % (21) | better: 19's car is a white shape ² |
+| Rogue Squadron | **59 %** (71) | 37 % (31) | right |
+| Battle for Naboo | **29 %** (49) | 56 % (38) | right, only its film seen |
+
+¹ The file before the last, 39bba11d. The code is the same, and the one default that differs doesn't reach these games.
+The figures of Kirby 64 and Harvest Moon 64 come from it too, their pictures from the last file.
+
+² In the race the track has two dark stretches: a regular grid of beams with the blue lane marks on it and snow between, the same in three runs and with
+either setting. It looks like a bridge, but 19 never got that far, so nothing is beside it yet.
+
+**Depth left to the graphics chip costs nothing.** Mario Tennis in the order off, on, on, off: 84.4, 82.9, 82.9, 85.0 %. Harvest Moon 64's farm: 93.5
+off, 93.4 on.
+
+**Why Rogue Squadron and Battle for Naboo are slower** (recorded on B, December 25): not the driver, which has 6 to 9 % of the thread. About 40 % goes
+to cxd4, which works out their graphics program one instruction at a time. `mupen64plus-rsp-hle/src/hle.c` sends them there, and Indiana Jones, World
+Driver and Stunt Racer too, because it knows a short way only for Angrylion, which we take out. GLideN64 has a short way of its own for all five.
+[It takes that way now](#factor-5s-own-program), for the build after 20. So the second thread that 19 uses for its graphics calls would win 10 to 15 % at most.
+
+**The line in Ogre Battle 64.** Its picture is 320 by 240, but it draws and wipes only up to column 319 and row 239: a console never shows
+lines 237 to 239, and blanks about three columns at each side. gln64 shows them all, so what an earlier scene had left there stayed.
+[parallel-edges.patch](../../system/parallel-edges.patch), for the build after 20, takes such a wipe for one of the whole screen.
 
 ## Nintendo's program for flat pictures
 
@@ -212,6 +296,107 @@ hold them. With a cartridge of our own that makes 60 new textures a picture, 600
 1.35 s, and they are the same. On the A53 with its slower memory such a walk is likely a millisecond or more, so
 this was likely Harvest Moon 64's 9 % (99.7 % on C since) and some of the dips in other games. **Owed on C:**
 the lowest speeds of the 36 games again.
+
+## Nintendo's own program, taken for Gauntlet Legends'
+
+[parallel-ordinary.patch](../../system/parallel-ordinary.patch). The core tells a graphics program by what its bytes add up
+to. One such sum was entered as a private program of Gauntlet Legends, whose tasks must run in the interpreter for the
+console's graphics processor. It is Nintendo's F3DEX fifo, versions 2.04H to 2.07. So every game with it went through the
+interpreter, with every renderer. A scan of 103 cartridges finds it in eleven: Harvest Moon 64, Kirby 64, Pokemon Stadium,
+Castlevania: Legacy of Darkness, Hybrid Heaven, Rocket, Snowboard Kids 2, Vigilante 8, BattleTanx: Global Assault,
+International Superstar Soccer 2000, Choro Q 64 2. More have it packed, Super Smash Bros. among them by its name.
+
+Recorded on C with main's core before the patch (December 25), at the slowest place of Harvest Moon 64's farm: 97 % of one
+core busy, 26 % of that the interpreter's loop alone, more in its vector sums and in the single triangles it
+hands on. Now only the cartridge named GAUNTLET LEGENDS goes there. The check draws with a program of that sum
+([check-n64-commands.py](../../cloud/check-n64-commands.py)): before, the cartridge stood still, now it is right with gln64 and
+GLideN64. **Owed on C:** the farm's speed, and these games' pictures against 19's.
+
+## Factor 5's own program
+
+**Off on main** (`n64_factor5=0` in `cores.sh`), in build 20 as a commit of its own. Without the repair of [late pictures](#late-pictures)
+Rogue Squadron stood still with it. On C with both (December 25, 1416 MHz, muted), percent of full speed over the first 84 seconds:
+
+| Game | Build 19 | Interpreter | With both |
+| --- | --- | --- | --- |
+| Rogue Squadron | 71 | 47 | 79 |
+| Battle for Naboo | 50 | 33 | 42 |
+
+Both play into their first level, are left there and come back. Naboo's films stay behind 19: about a third of the emulator's thread
+goes into switching the console's interrupts off and on. That repair is for the build after 20.
+
+[parallel-factor5.patch](../../system/parallel-factor5.patch) sends the graphics lists of Rogue Squadron and Battle for Naboo
+to GLideN64, which reads them itself, when GLideN64 draws. Any other renderer keeps the interpreter, and so does Indiana Jones: it
+has such a program too, but we don't have the game to see it drawn.
+[parallel-pixels.patch](../../system/parallel-pixels.patch) goes on top: pictures go to the console's memory and back sixteen
+pixels at a time ([check](../../cloud/check-n64-pixels.py): 53 million pixels, none different).
+
+Measured on B (December 25), 1416 MHz, 5,400 pictures with the same buttons, one run each. Milliseconds of the busiest thread
+for a picture, main's core with parallel-ordinary against the same with one and with both patches:
+
+| Game | Before | Factor 5 | And pixels |
+| --- | --- | --- | --- |
+| Rogue Squadron | 24.1 | 15.0 | 14.6 |
+| Battle for Naboo | 42.5 | 26.5 | 26.0 |
+| World Driver Championship | 20.5 | | 20.0 |
+| Stunt Racer 64 | 10.6 | | 10.4 |
+| Mario Tennis | 20.4 | | 19.5 |
+
+The games run faster, so the same buttons land in other places: the two Star Wars games are judged by their menus,
+films and opening text, which look right, and no level was played. Twelve positions, six a game, saved while such games ran and loaded into a
+fresh start, all went on. World Driver, Stunt Racer and Mario Tennis show the same scenes before and after. **Owed on
+C:** 19's pictures from inside both levels, to lay beside ours.
+
+## Late pictures
+
+[parallel-late.patch](../../system/parallel-late.patch) (`n64_late=0`, **off on main**) repairs a crash that any game drawn by
+GLideN64 with the copy back can meet when it changes pages. The console has a picture in its memory when the game hears that it is
+finished. This core copies it there at the end of a later list, and to the place it was drawn. If the game has given that memory
+away in between, the copy lands on the new owner. 19's older GLideN64 writes the older picture to the current one's place
+instead: a picture behind, but never late.
+
+Found in Rogue Squadron, standing still on C after a level is chosen. Its own thread had crashed in its memory manager: a
+block had the size `00010001`, two black pixels, right behind 110 KB of the page that had faded out. The emulator goes on
+at full speed, so a black screen at 100 % is the sign.
+
+With the patch every 4 KB of the memory a picture will land on gets a sum when the copy is asked for. When it lands, a piece with
+another sum stays as the game left it. [check-n64-late.py](../../cloud/check-n64-late.py) runs the core's own code with a stand-in
+for the graphics chip and a made-up game: 20,000 pictures and as many
+writes by the game, nothing of the game's lost, five planted faults found.
+
+Measured on B (December 25), Rogue Squadron from the page before the level's, 1,800 pictures, a press every 78 pictures:
+
+| Presses begin | Without | With |
+| --- | --- | --- |
+| at 0 | **stands still** | goes on |
+| 13 later | goes on, 3 late pictures met changed memory | |
+| 26 later | **stands still** | goes on |
+| 39 later | **stands still** | goes on |
+
+Then every N64 game on B from its start with the patch, 9,060 pictures each (2.5 minutes at full speed), counting the late pictures that met
+memory the game had changed. Without the patch each of them writes over something, whether the game still needs it or not. None stood still.
+
+| Game | Late pictures on changed memory | Cost of looking, a picture |
+| --- | --- | --- |
+| Kirby 64 | **11** | 0.24 ms |
+| Rogue Squadron | 4 | 0.66 ms |
+| Battle for Naboo | 3 | 0.71 ms |
+| World Driver Championship | 1 | 0.47 ms |
+| Mario Tennis, Stunt Racer 64 | 0 | 0.30 ms |
+| F-Zero X, Mario Kart 64, Super Mario 64 (gln64) | not affected | none |
+
+On C the presses that stood still three times out of three went on in four runs out of four, five times past the place, into the
+first level. **Owed on C:** every GLideN64 game through several changes of page.
+
+## Leaving in the middle of a picture
+
+Until December 25 the core played one more picture when a game was left, from the time when it had a thread of its own to bring to
+an end. The graphics context is gone by then. A graphics program that waits for the chip to take its list, as Factor 5's does, was
+started again and again until the picture's time was up: on a computer 2,561 times for one picture. Battle for Naboo once did not
+end within 20 seconds on C (drawn by the interpreter, 6981ab5f).
+[parallel-leave.patch](../../system/parallel-leave.patch) takes that picture out, so every N64 game is also left about one picture
+sooner. RetroArch has written the battery save and the position before. [check-n64-leave.py](../../cloud/check-n64-leave.py) stages
+the case: 607 ms before, 6 ms after, on a computer. C still has to leave Battle for Naboo with it.
 
 ## Pictures a game wants back
 
@@ -284,6 +469,30 @@ shrunk to half and less, and the fade between copies of a texture, where the lar
 
 **Build the exact core from an empty tree with `HAVE_THR_AL=1`.** One built first without it still takes the name
 `angrylion` and answers with Glide64. The check now refuses such a core.
+
+## Beside build 19's pictures on C
+
+Every scene was laid beside the same one from build 19's core (December 25). A picture judged alone had looked right in
+most of these. Each fault was then rebuilt in a cartridge of our own, repaired and checked on x86.
+
+| Seen in | Cause | Repair | On C |
+| --- | --- | --- | --- |
+| BattleTanx - Global Assault, Vigilante 8, Castlevania: haze too weak | gln64 took the haze for 256ths of its strength, it is counted in 255ths | [parallel-haze](../../system/parallel-haze.patch) | right in BattleTanx |
+| BattleTanx, Choro Q 64 2: rings around every dot of a sign | gln64 smoothed pictures that are laid out dot for dot | [parallel-dots](../../system/parallel-dots.patch) | right in both |
+| ISS 2000: boxes with parts missing | gln64 held a texture to its edge for a rectangle and never let go | [parallel-wrap](../../system/parallel-wrap.patch) | right |
+| Found on the way | gln64 mirrored what was laid out exactly twice | [parallel-twice](../../system/parallel-twice.patch) | |
+| Vigilante 8: trails and old pictures in the sky | A corner with W = 0 is lost in the handheld's driver, and its triangle with it | [parallel-sky](../../system/parallel-sky.patch) | owed |
+| Choro Q 64 2 with GLideN64: torn signs | GLideN64 took the frontend's row length for its own | [parallel-rows](../../system/parallel-rows.patch) | owed |
+
+All but the last are scenes of [check-n64-commands.py](../../cloud/check-n64-commands.py), that is
+[check-n64-rows.py](../../cloud/check-n64-rows.py).
+
+Vigilante 8 stays on GLideN64's list: gln64 is faster there (91 against 82 %) but still draws noise under the title's sign,
+cause not found.
+
+What gln64 kept from an earlier shape was missed because each shape of check-n64-drawing.py came with everything set anew.
+Its group "carried on" now changes one to three things from shape to shape: 29 of 2880 wrong before parallel-wrap, 0 after.
+Still open, seen in no game so far: gln64 draws a texture without a filter half a texel off on triangles.
 
 ## Lists without a graphics program
 

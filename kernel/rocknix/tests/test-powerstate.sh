@@ -16,3 +16,11 @@ shift $(( $# > 0 ))
 ${CC:-cc} -std=gnu11 -O1 -Wall -Wextra -Werror -Wno-unused-function -DBIRD_CHARGER_START=1 -I"$TMP" -I"$ROOT/launcher" \
 	"$ROOT/kernel/rocknix/tests/powerstate-host.c" -o "$TMP/power-charger"
 "$TMP/power-charger" "$@"
+# The empty battery, which no build has on yet (docs/LOW_BATTERY.md).
+${CC:-cc} -std=gnu11 -O1 -Wall -Wextra -Werror -Wno-unused-function -DBIRD_BATTERY_EMPTY=1 -I"$TMP" -I"$ROOT/launcher" \
+	"$ROOT/kernel/rocknix/tests/powerstate-host.c" -o "$TMP/power-empty"
+"$TMP/power-empty"
+# Both switches: one part starts the handheld on a cable, the other switches it off.
+${CC:-cc} -std=gnu11 -O1 -Wall -Wextra -Werror -Wno-unused-function -DBIRD_CHARGER_START=1 -DBIRD_BATTERY_EMPTY=1 -I"$TMP" -I"$ROOT/launcher" \
+	"$ROOT/kernel/rocknix/tests/powerstate-host.c" -o "$TMP/power-both"
+"$TMP/power-both"

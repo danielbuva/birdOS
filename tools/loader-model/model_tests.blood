@@ -8,6 +8,10 @@ test "the late archive, U-Boot while it arrives" { starts("the late archive, U-B
 test "the late archive, restarts when odd" { starts("the late archive, restarts when odd", .{ archive_late: true, restarts_sending: true }, false) }
 test "a session that hangs" { starts("a session that hangs", .{ hangs: true }, true) }
 test "a session that hangs, counted" { starts("a session that hangs, counted", .{ hangs: true, counts_session: true }, false) }
+test "a session with a word of its own" { starts("a session with a word of its own", .{ hangs: true, own_word: true }, false) }
+test "a session with its word, late archive" { starts("a session with its word, late archive", .{ hangs: true, own_word: true, archive_late: true, restarts_sending: true }, false) }
+test "its word without the watchdog" { starts("its word without the watchdog", .{ hangs: true, own_word: true, word_watched: false }, true) }
+test "its word, nobody asks" { starts("its word, nobody asks", .{ hangs: true, own_word: true, asks_count: false }, true) }
 // The model is tested: each safeguard removed has to be missed.
 test "a build without bird.unfinished" { starts("a build without bird.unfinished", .{ session: false, unfinished: false }, true) }
 test "without the count" { starts("without the count", .{ counts: false }, true) }
@@ -37,6 +41,8 @@ test "write, two copies, it ends" { writes("it ends", .{ says_done: true }, true
 test "write, two copies, header not zeroed" { writes("header not zeroed", .{ clears: false }, true) }
 test "write, two copies, U-Boot in its old place" { writes("U-Boot in its old place", .{ other_uboot: false }, true) }
 test "write, two copies, sectors tear" { writes("sectors tear", .{ whole_sectors: false }, true) }
+test "write, the other copy's images" { writes("the other copy's images", .{ borrows: true }, false) }
+test "write, the other copy's images, any whole ones" { writes("the other copy's images, any whole ones", .{ borrows: true, borrows_own: false }, true) }
 test "write, the first time on A" { writes("first time on A", .{ under: 1u8, must_fall_back: false }, false) }
 test "write, the first time on A, U-Boot too" { writes("first time on A, U-Boot too", .{ under: 1u8 }, true) }
 test "write, the first time over fe50103b" { writes("first time over fe50103b", .{ under: 2u8, must_start: false, must_fall_back: false }, false) }
@@ -47,3 +53,55 @@ test "bytes" { eats("bytes", .{}, false) }
 test "bytes, with a mark in front" { eats("bytes, with a mark in front", .{ mark: 1u8 }, false) }
 test "bytes, below zero" { eats("bytes, below zero", .{ mark: 1u8, adds: false }, true) }
 test "bytes, below zero but no mark" { eats("bytes, below zero but no mark", .{ adds: false }, false) }
+
+// The loader that is to be locked: the locked part and START (docs/LOADER_LOCK.md).
+test "split, proven first" { split("proven first", .{}, false) }
+test "split, and a kernel U-Boot can't read" { split("and a kernel U-Boot can't read", .{ not_for_uboot: true }, false) }
+test "split, stops only after three" { split("stops only after three", .{ not_for_uboot: true, max_cuts: 1u8, may_stop: false }, false) }
+test "split, nothing can start" { split("nothing can start", .{ not_for_uboot: true, hopeless: true }, false) }
+test "split, nothing can start, never stops" { split("nothing can start, never stops", .{ not_for_uboot: true, hopeless: true, stops: false }, true) }
+test "split, stops for good" { split("stops for good", .{ not_for_uboot: true, starts_over: false }, true) }
+test "split, and the deeper sleep" { split("and the deeper sleep", .{ deep: true, not_for_uboot: true }, false) }
+test "split, a wake that always hangs" { split("a wake that always hangs", .{ deep: true, wake_hangs: true }, false) }
+test "split, new first" { split("new first", .{ proven_first: false }, true) }
+test "split, new first, no power cut" { split("new first, no power cut", .{ proven_first: false, max_cuts: 0u8 }, true) }
+test "split, new first, tries OLD again" { split("new first, tries OLD again", .{ proven_first: false, back_again: true, words_lost: false, second_runs: false }, false) }
+test "split, new first, words lost" { split("new first, words lost", .{ proven_first: false, back_again: true }, true) }
+test "split, new first, switched before armed" { split("new first, switched before armed", .{ proven_first: false, back_again: true, arms_first: false, words_lost: false }, true) }
+test "split, new first, OLD does not put itself back" { split("new first, OLD does not put itself back", .{ proven_first: false, back_again: true, puts_back: false, words_lost: false, tears: false }, true) }
+// Rows of the map of 43ded73e (docs/LOADER_PATHS.md) that were missing here.
+test "split, first stage's word in the count's place" { split("first stage's word in the count's place", .{ own_place: false }, false) }
+test "split, the count not 0 and unwatched" { split("the count not 0 and unwatched", .{ watched_with_count: false }, true) }
+test "split, memory never comes up" { split("memory never comes up", .{ stage_ill: 1u8 }, false) }
+test "split, memory never comes up, not counted" { split("memory never comes up, not counted", .{ stage_ill: 1u8, counts_giving_up: false }, true) }
+test "split, memory never comes up, word in the count's place" { split("memory never comes up, word in the count's place", .{ stage_ill: 1u8, own_place: false, deep: true }, true) }
+test "split, the first stage always hangs" { split("the first stage always hangs", .{ stage_ill: 2u8 }, false) }
+test "split, no word in the clock chip" { split("no word in the clock chip", .{ dead_clock: true, not_for_uboot: true, max_cuts: 1u8 }, false) }
+test "split, no word in the clock chip, only U-Boot" { split("no word in the clock chip, only U-Boot", .{ dead_clock: true, not_for_uboot: true, tries_unwatched: false }, true) }
+test "split, a failed read at the count's 2" { split("a failed read at the count's 2", .{ not_for_uboot: true, reads_again: false }, true) }
+test "split, U-Boot for the second selector" { split("U-Boot for the second selector", .{ second_is_alone: false }, true) }
+test "split, the second selector names the build to come" { split("the second selector names the build to come", .{ second_runs: false }, true) }
+test "split, Linux stops the watchdog" { split("Linux stops the watchdog", .{ linux_watched: false }, true) }
+// The model is tested: each rule left out has to be missed.
+test "split, a torn selector" { split("a torn selector", .{ reads_second: false }, true) }
+test "split, START's head doesn't say it" { split("START's head doesn't say it", .{ not_for_uboot: true, head_says: false }, true) }
+test "split, first stage watched once in a row" { split("first stage watched once in a row", .{ stage_tries: 1u8 }, true) }
+test "split, first stage not watched" { split("first stage not watched", .{ stage_tries: 0u8 }, true) }
+test "split, its word over the count" { split("its word over the count", .{ own_place: false, over_count: true }, true) }
+test "split, START not checked" { split("START not checked", .{ checks_file: false }, true) }
+test "split, the trial never ends" { split("the trial never ends", .{ one_trial: false }, true) }
+test "split, wake word cleared last" { split("wake word cleared last", .{ deep: true, wake_hangs: true, wake_cleared_first: false }, true) }
+test "split, wake doesn't check RAM" { split("wake doesn't check RAM", .{ deep: true, wake_checks_ram: false }, true) }
+test "split, wake doesn't check the card" { split("wake doesn't check the card", .{ deep: true, wake_checks_card: false }, true) }
+test "split, wake not watched" { split("wake not watched", .{ deep: true, wake_watched: false }, true) }
+test "split, wake leaves the first stage's word" { split("wake leaves the first stage's word", .{ deep: true, wake_clears_begun: false }, true) }
+
+// What steps.py compares with kernel/bird-boot/step.c.
+test "answers" {
+    for what: u8 in 0u8..5u8 { let _x = dbg("answers ${what}${every(what)}") }
+}
+test "where" {
+    for main: u8 in 0u8..3u8 { for second: u8 in 0u8..3u8 { for trial: u8 in 0u8..5u8 {
+        let _x = dbg("where ${main}${second}${trial}${where_to(main, second, trial)}")
+    } } }
+}

@@ -4,6 +4,7 @@ birdOS's own step between BL31 and Linux, for the RG34XX-SP only. It is
 meant to take U-Boot proper's place at `0x4a000000`. U-Boot stays behind it
 on the card and starts whenever bird-boot meets something it does not know.
 
+**The next loader file, `43ded73e`,** built 2026-12-25, is on no unit ([below](#the-second-loader-file)).
 **State: on A for trial**, since 2026-12-24, in the loader file `1c9d2aa6` built from `5939d035` ([below](#on-a)).
 B, C and new cards keep `fe50103b`. Every other card and every other file needs dani's typed yes.
 What came after `5939d035` has only run on the [emulated board](../../tools/cloud/README.md#boot-order-guest).
@@ -47,7 +48,8 @@ starts, otherwise with the card in a reader. **Open:** a fall back to U-Boot fro
 
 ## Leaving while the archive still arrives
 
-**Experiment, off, on no unit. The loader file on A is built from `5939d035` and does not have it.** The card's
+**On for the build after 20 (`late_archive=1` and both words). It needs a loader file from `43ded73e` on, which no unit has yet: the one
+on A is built from `5939d035` and waits itself.** The card's
 controller needs no processor once it has its list. So bird-boot can start the early archive's read, finish the kernel
 beside it and jump. The archive's 35 ms then pass while Linux starts, which looks at it only 60 ms in. The idea
 comes from the [loader study](../../docs/LOADER_STUDY.md#1-the-card-runs-on-across-the-jump).
@@ -55,7 +57,7 @@ comes from the [loader study](../../docs/LOADER_STUDY.md#1-the-card-runs-on-acro
 - **It happens only if the selector says `bird.unfinished=1` and `bird.archive=late`**, and the archive is one piece on
   the card. Otherwise bird-boot waits as before. A build may say the second word only if its kernel has
   [`late-archive.patch`](../../tools/system/late-archive.patch) (`late_archive=1` in `kernel.sh`), because an older kernel
-  would unpack what isn't there yet. No build has these words yet.
+  would unpack what isn't there yet. The words are in main's selector since 2026-12-25.
 - **bird-boot** puts the controller's list behind the archive, in memory the tree reserves, and says in
   `bird,late-archive` how many bytes come. It waits until the card has accepted the command and looks for errors once more before the jump.
 - **Linux** waits before it unpacks, checks what bird-boot checks (controller, card, every piece's last word) and drops
@@ -70,29 +72,34 @@ comes from the [loader study](../../docs/LOADER_STUDY.md#1-the-card-runs-on-acro
   ([check-two-lines.py](../../tools/cloud/check-two-lines.py) `--late`). Without the clock's step or without the stop the check fails.
 - **It can't show** what a real cache holds, how the boot ROM takes a card that is still sending, or whether Linux's clock
   driver disturbs a running read. By source that driver writes MMC0's PLL the values it already has.
-- **The gain is an estimate:** the archive's 35 ms, less what is left to unpack of the kernel, which no longer hides behind it.
+- **On A from memory (M, 2026-12-25, 28 of 28 starts clean, medians in ms).** Linux found the archive complete each time and lost 0.1 ms on
+  looking. Menu, storage and applications by Linux's own clock didn't change. No card error, every card check clean, three memory tests without an error:
+
+| First instruction to the menu | bird-boot waits | Linux waits | Sooner |
+| --- | ---: | ---: | ---: |
+| Kernel in zstd (5 and 5) | 366.4 (365.1 to 370.2) | **337.7** (336.5 to 340.2) | 29 |
+| Two halves (8 and 8) | 335.8 (332.9 to 343.9) | **302.9** (300.7 to 312.1) | 33 |
+
+- **The count** is cleared by `bird-crashlog`, once the data partition is there. Whoever switches off before that gets one start through U-Boot, which clears it.
 
 ### A card that was still sending
 
-**Owed on A before it is switched on**, and possible today, with any loader and no other kernel. A restart normally takes half a
-second, and by then the card has finished. Only a watchdog that ends a hanging start can cut a read in the middle, and then
+**Passed on A, 2026-12-25, three of three:** back in its own build by itself after 23 s, first stage entered at 27.6 ms as after an ordinary
+restart (27.8), card found as always, no card error, card checks clean. A restart normally takes half a second, and by then the card
+has finished. Only a watchdog that ends a hanging start can cut a read in the middle, and then
 the boot ROM has to read that card. [card-cut.c](check/card-cut.c) makes this happen: it is the whole early archive of one trial,
-reads without a pause, writes nothing and mounts nothing. In the emulator the card was sending at 4 of 4 restarts.
+reads without a pause, writes nothing and mounts nothing.
 
 ```sh
 trial.py BOOT PAYLOAD OUT --hang --initrd card-cut.cpio.gz --append "rdinit=/none panic=0"
 ```
 
-It passes when the card's own build is back about 25 s later and `bird,spl-ticks` begins as after an ordinary restart. Three times is enough.
-**Somebody has to be beside A:** the watchdog brings the unit out of Linux, but nothing watches the boot ROM. If it can't read the
-card, A stays dark until the reset button is pressed. That is then the answer: the late archive stays off.
+**What it can't show:** the unit keeps nothing of the hung moment. That the card was sending at that instant rests on the emulator (4 of 4
+restarts) and on how the program reads. One card was tried. If a boot ROM ever can't read such a card, the unit stays dark until the reset button is pressed.
 
-### Switching it on
+### Before a loader file goes out with it
 
-1. `bird-boot` is on the card, and the trial above has passed.
-2. `late_archive=1` in `kernel.sh` and `bird.unfinished=1 bird.archive=late` in the release's `extlinux.conf`, both in one commit. A host test
-   refuses the second without the first. A build without the words, also after going back, starts as before.
-3. The complete guest, then eight starts on A from memory with and without the words.
+Its starts from the card on A. A build without the words, also after going back, starts as before.
 
 ## Differences from U-Boot at the jump
 
@@ -109,6 +116,26 @@ None is a fault in what Linux gets. The kernel and its arguments are the same.
 | No `u-boot,version`, some reports missing, tree packed | Harmless. `bird-bench.py` copes |
 | BL31 gets a small tree without most devices | Intended, it still finds the power chip. **Turning off with it is untried on a handheld** and belongs in the first trial from the card |
 | The memory size is tested at two addresses, not read | Intended. Anything but 2 GiB goes to U-Boot |
+
+## A new build that hangs
+
+**Written, in no loader file, and no build arms it.** It does nothing on a card until an updater writes the word.
+The design around it, with the updater's and Linux's parts, is in [LOADER_SAFETY](../../docs/LOADER_SAFETY.md).
+
+During an update `extlinux.conf` keeps naming the old build and `/extlinux/trial.conf` names the new one. One RTC word
+(`0x0700011c`, which survives a restart) leads there once. `trial_step()` in [choice.c](choice.c) moves it on:
+
+| The word at a start | This start | Kept for the next |
+| --- | --- | --- |
+| Armed (`BTR1`, written by the updater) | `trial.conf`, so the new build, whatever the count says | tried |
+| Tried (`BTR2`): the start after the try | `extlinux.conf`, and a count the try left is not held against it | failed |
+| Failed (`BTR0`) or anything else | as without a trial | unchanged |
+
+A word that does not take the change is no trial. If the selector a start wants is gone or empty, it takes the other one.
+Nothing is written to the card. An ordinary start pays one register read.
+
+Passed on the emulated board with build 19's kernel: a new build that starts, one that hangs, one whose kernel is damaged, a try
+that did not end, with and without its count, both builds failing, no second selector and no first one. **Open:** on a unit.
 
 ## When U-Boot starts instead
 
@@ -163,7 +190,7 @@ back, `leave()` keeps it on while it cleans the data caches, then empties it and
 allows that as long as nothing old is in it. For U-Boot it goes off before the cleaning,
 because U-Boot is moved over this program.
 By count, about 120,000 instructions in `leave()` and Linux's first 29,600 no longer come from RAM one line at a time.
-**Expected 1.5 to 2 ms, not measured.** The emulator has no caches. All its starts pass. In no loader file.
+**Expected 1.5 to 2 ms, not measured.** The emulator has no caches. All its starts pass. In `43ded73e`, on no unit.
 
 ## A smaller kernel file
 
@@ -179,14 +206,19 @@ Its time on a unit is unknown.
 
 ## Two halves on two cores
 
-`pair.py BROTLI_TGZ IMAGE OUT` packs a kernel as two Brotli pieces of equal packed size. Main's kernel falls from
-5,564,316 to about 5,122,000 bytes, 18.6 ms less reading. Brotli needs 1.5 times zstd's instructions, more than one core can
-hide behind the card, so core 1 takes the second half ([numbers from A](../../docs/BOOT_TECHNIQUES.md#brotli)). **Off, in no loader file.**
+`pair.py BROTLI_TGZ IMAGE OUT` packs a kernel as two Brotli pieces of about equal packed size. Main's kernel falls from
+5,564,316 to about 5,122,000 bytes, today's smaller one from 5,493,837 to 4,724,010. Brotli needs 1.5 times zstd's instructions, more than one core can
+hide behind the card, so core 1 takes the second half ([numbers from A](../../docs/BOOT_TECHNIQUES.md#brotli)). **The menu 25 ms sooner on A from memory
+(2026-12-25). Off, in no loader file.**
 
 - **In the file:** a 64-byte header, then turns of 64 KiB, first half, second half, so both cores work from the first bytes on.
   Each packed half has its own XXH64, which also covers the header's first 32 bytes.
+- **Cut so that both cores finish together:** the second half's last turn is the last thing the card sends, so with equal halves core 1 finished about 4 ms
+  after core 0. The first half is 48 KB larger now. **On A done 3.1 to 3.3 instead of 4.9 to 5.2 ms after the last byte** (M, 2026-12-25, five runs of 200 rounds each in turn, 0 wrong).
+  The size of the cut comes from each 2 KB's decoding time on a computer, replayed at the card's speed. Turns of 16 KB would take less
+  than 1 ms more, even with a cut of their own, and need another loader file. It counts only when Linux doesn't wait for the archive.
 - **Build:** `BROTLI_TGZ=ARCHIVE build.sh ...` adds `pair.c` and the decoder of Brotli 1.1.0 (MIT), pinned by its digest in `build.sh`, without its
-  built-in word list. The program grows from 82,760 to 120,328 bytes. Without the variable nothing of it is built in. A kernel in
+  built-in word list. The program grows from 82,760 to 124,488 bytes. Without the variable nothing of it is built in. A kernel in
   zstd starts with the same loader.
 - **The second core** is switched on once, through BL31 (`CPU_ON`). It decodes, then waits with its caches and MMU off in a page of its own,
   `bird,held-core` in Linux's tree. Linux takes it from that page, with `held_core=1` in
@@ -197,6 +229,16 @@ hide behind the card, so core 1 takes the second half ([numbers from A](../../do
 - The emulated check tests it when `BROTLI_TGZ` is set: five good starts with all four cores in Linux, one of them after [many rounds](#many-rounds-before-a-loader-file), a
   core that never comes (Linux runs on three), one that comes too late (Linux gets all four) and four kinds of damage. The
   emulator has no caches, so the cache work between the cores is only reviewed.
+
+### Brotli's own loop
+
+[brotli.patch](brotli.patch) (MIT, like Brotli) gives the decoder one more loop for usual commands: insert some bytes, copy some from earlier.
+The original keeps its place in memory, asks for input before every symbol and makes several calls for each command. The loop keeps all of it in registers and refills
+once for many symbols. A copy waits until the next command's symbols are read, because its source is often still in memory. Everything rare, such as the end of a block, of the
+window or of the input, goes back to the original code at the place where it stands. The output and every refusal stay the same.
+
+`BROTLI_TGZ=ARCHIVE kernel/rocknix/tests/test-brotli-patch.py [ROUNDS [SEED]]` compares both decoders on whole and damaged files, with a guard
+around every buffer. Five faults put in on purpose were all found within 61 files. [Times from B](../../docs/BOOT_TECHNIQUES.md#brotli).
 
 ### Between the two cores
 
@@ -252,8 +294,8 @@ raise SystemExit(r[:3] != (200, 0, 0) or r[6] != 0)"'
 - 200 rounds take about a minute, most of it reading (estimate), with the screen dark. Linux then wakes the panel itself.
 - **The card's own build comes back instead:** a round did not finish or refused its half's checksum, or the last Image was wrong. No count is left then.
 - It says nothing about the hand-over at `CPU_ON`, which happens once a start. Only many starts test that.
-- On the emulated board four rounds pass, and a byte changed on purpose in one round of each kind is counted. **Not run on a unit.**
-  The first start needs somebody beside A.
+- On the emulated board four rounds pass, and a byte changed on purpose in one round of each kind is counted.
+- **On A, 2026-12-25: 200 rounds, 0 wrong in the caches, 0 wrong in RAM, core 0 never alone.** The second half was ready 33.7 to 36.3 ms after the last byte.
 
 ### U-Boot and the smaller files
 
@@ -286,6 +328,29 @@ A normal start never reads U-Boot, so the place costs nothing. The file grows to
   bird-boot looks for its first word and restarts into U-Boot if it is missing.
 - **USB recovery (FEL)** keeps using a loader with U-Boot in first place. bird-boot
   expects the card the way the first stage leaves it.
+
+### The second loader file
+
+`43ded73e08f6886649e0d983d67115470909f9ed4c7f935b06f625486389a83b`, 943,616 bytes, **written nowhere** (2026-12-25). First stage, BL31 and U-Boot from `54a412806`,
+the build on the Mac, bird-boot by GCC 13.3 from the commit that added this section. `items` as next-b, then `spl:card-session,small-kernel,bird-boot`. New in it:
+
+- The first stage keeps the boot ROM's card session, about 10 ms (E), under the 16 s watchdog. A session that hangs is not tried again in the next start.
+- Kernels from [pair.py](pair.py), with the [faster loop](#brotlis-own-loop), and a U-Boot that reads them too.
+- The card's data comes in 16 KB pieces instead of 64, and one counts as soon as the mark in its last word is gone. Before, it counted once the next piece
+  had closed, so the decoders heard of the last bytes 3 to 5 ms late (E).
+
+Passed: 42 register replays, 126 card faults, 47 set-ups and 75 sessions of the linked first stage; complete emulated starts of build 18 and of a kernel in halves with
+the whole file on the card; all 37 cases of [check-bird-boot.py](../../tools/cloud/check-bird-boot.py); a second reader's own 1,500 replayed reads. **The signed build 20**
+with its real SYSTEM, through exactly this file and through `1c9d2aa6`: two complete emulated starts each, up to ready applications
+([check](../../tools/cloud/README.md#a-build-through-one-loader-file)). The Mac built the file again to the same bytes. **On A from memory,**
+exactly this bird-boot: ten clean starts of ten with build 18, menu 130, storage 356.5, applications 490 ms.
+200 rounds of its stress form: 0 wrong in the caches, 0 wrong in RAM, the second half ready 4.9 to 5.2 ms after the last byte instead of 8.2 to 8.5. The menu stays the
+same (347.7 against 348.0, eight each), because the archive read hides the wait; the 3 ms count only with `late_archive`. What is left is the second half's last turn, which the card sends last.
+[pair.py](pair.py) therefore gives the first half 48 KB more: 3.1 to 3.3 ms, five runs of 200 rounds in turn with the even cut (4.9 to 5.2), 2,000 rounds without an error.
+One case (an archive in pieces) ended in U-Boot once on a computer that was compiling beside it, and passed 38 times since; the cause isn't proven.
+
+**The first 20 starts after a write:** `rom-facts.py` after each. Outcome 7: the session was kept. 2 to 6: refused, old set-up. 1 with sound words after
+a dark 16 s: it hung, so back to next-b at once. 1 with other words: the ROM's words don't survive, harmless.
 
 ## Before a unit
 

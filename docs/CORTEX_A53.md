@@ -70,7 +70,7 @@ Two faults of the r0p4 design make compilers insert extra code: 835769 (a 64-bit
 memory access) and 843419 (`adrp` at the end of a page). **Ours has both repaired, so no recipe needs
 `-mfix-cortex-a53-835769` or `--fix-cortex-a53-843419`.** Arm's
 [errata notice](https://documentation-service.arm.com/static/5fa29fddb209f547eebd361d) (section 2.2.5) says that bit 7 and
-bit 8 of `REVIDR_EL1` mark a chip with the repair. B reads `0x380` on all four cores, so both bits are set (measured
+bit 8 of `REVIDR_EL1` mark a chip with the repair. B and C read `0x380` on all four cores, so both bits are set (measured
 2026-12-24). Linux agrees: it looks for 843419 and reports only 845719. TF-A tests the same bits.
 
 - Read it again on a unit from another batch: `/sys/devices/system/cpu/cpu0/regs/identification/revidr_el1`. Without bit 7 or 8
@@ -343,8 +343,16 @@ Real loader, emulated: of 3,356 and 5,262 answers only `frexp`, `modf` and their
 where glibc has the same functions. The script refuses any other change. Libraries still start after those they need;
 libstdc++ now starts last of all, as nothing else there needs it.
 
-`library_order=1` in [console.sh](../tools/system/console.sh), **off, in no build**. Owed: every program opened once with it, and
-a game's start on a unit, before and after.
+`library_order=1` in [console.sh](../tools/system/console.sh), **off, in no build**. On B all 40 programs whose list
+changes link to the same symbols as before and answer `--version` the same way. **No game starts sooner that one could measure** (first picture, 8 starts each in turn, middle):
+
+| | As it is | Ordered |
+| --- | ---: | ---: |
+| Game Boy | 283 (279–300) | 280 (269–287) |
+| SNES | 1,777 (1,772–1,781) | 1,778 (1,765–1,780) |
+| Nintendo 64 | 2,126 (2,110–2,136) | 2,123 (2,110–2,136) |
+
+The 1.6 ms are there, but smaller than one picture of the screen. It is safe to switch on and not worth a trial of its own.
 
 ## Memory in larger pieces
 
@@ -367,8 +375,12 @@ sees it in some runs and only the next screen, 2.7 s later, in others, so its ro
 
 `large_pieces=1` in [console.sh](../tools/system/console.sh), **off, in no build**: [bird-ready](../tools/system/bird-ready.c)
 writes the setting right after applications are ready, never before, because the start's many small programs would clear
-more than they use. When its scripts take over, that start keeps small pieces. Owed: whole starts on A, and a long PSP or
-Nintendo 64 game with memory nearly full.
+more than they use. When its scripts take over, that start keeps small pieces.
+
+A long game neither gains nor loses. Soulcalibur, ten minutes, two runs each way on B: 59.7 of 60 with both, 7.5 against
+7.4% late pictures, 15.3 against 15.2 ms of processor time a picture, no stall and nothing stopped for memory. Memory was
+held down to about 150 MB, but in three of the four runs the holder let go after 3.5 to 5.5 minutes, as it is built to, so
+full memory is not proven. Owed: that, and whole starts on A.
 
 ## A kernel for this processor only
 

@@ -1253,7 +1253,11 @@ static void cr_draw_bar(u32 root, u32 level) {
         (void)cr_text(&cr_small, status, 22, text, CSIGNSOFT, 60);
     }
     if (cr_at_home()) {
-        (void)cr_text(&cr_big, x, 22, "birdOS", CWHITE, 200);
+#ifdef BIRD_GOODBYE
+        (void)cr_text(&cr_big, x, 22, LOOK_UNSAID(""), CWHITE, 200);
+#else
+        (void)cr_text(&cr_big, x, 22, cr_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24), CWHITE, 200);
+#endif
         return;
     }
     cr_badge(x + 14, 22, root, 14);
@@ -1680,7 +1684,11 @@ static int look_startup(void) {
     if (input_fd >= 0) return 1;
     cr_into(cr_bar, CW, CW, CTOP);
     cr_fill(0, 0, CW, CTOP, CSIGN);
-    (void)cr_text(&cr_big, 12, 22, "birdOS", CWHITE, 200);
+#ifdef BIRD_GOODBYE
+    (void)cr_text(&cr_big, 12, 22, LOOK_UNSAID(""), CWHITE, 200);
+#else
+    (void)cr_text(&cr_big, 12, 22, cr_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24), CWHITE, 200);
+#endif
     cr_copy(cr_bar, 0, CTOP);
     cr_into(cr_page[0], CW, CW, CBODY);
     cr_fill(0, 0, CW, CBODY, CPAPER);
@@ -1754,3 +1762,12 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     cr_text(&cr_small, x, y, cr_note(v->back, text, sizeof(text)), 0x555b66U, 150);
     return (struct quick_rect){x0, top, x1, bottom};
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    cr_into((u32 *)fb, CW, CW, RG34XX_FB_HEIGHT);
+    cr_text_middle(&cr_big, 360, 230, goodbye_title(), 0x17181cU, 600);
+}
+#endif

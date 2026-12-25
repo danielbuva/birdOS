@@ -14,6 +14,21 @@ cores_with_discs="beetle_pce_fast flycast2021 genesis_plus_gx neocd pcsx_rearmed
 # nuubOS's three patches for the Saturn and our own for its waiting loops
 # (docs/GAMING_STACK.md, "Saturn games at speed").
 saturn_nuub=0
+# With saturn_nuub: our own SH-2 translator (bird_sh2.h). Measured on B: the game's thread
+# needs 15 to 19% less. Off until docs/GAMING_STACK.md, "Before the Saturn changes go on", has passed.
+saturn_sh2=0
+# Tiles and sprites of the Saturn read eight or sixteen pixels at a time. Measured on B with mesa-upload.patch: 10 to 29%
+# less of the game's thread. Off until docs/GAMING_STACK.md, "Before the Saturn changes go on", has passed.
+saturn_draw=0
+# Factor 5's graphics lists read by GLideN64. Off: on C Rogue Squadron stands still after a level is
+# chosen (tools/a53/gaming-trial/PARALLEL.md, "Factor 5's own program").
+n64_factor5=0
+# An N64 position carries the picture on the screen, so a page the game draws once is there again after coming
+# back. Off until C has timed leaving a game with it (docs/HANDHELD_CHECKS.md, "N64 pages after coming back").
+n64_page=0
+# A picture copied into the N64's memory late leaves alone what the game has written there since: the cause of that
+# standstill. Off until C has played its recipe and every GLideN64 game (PARALLEL.md, "Late pictures").
+n64_late=0
 # Pinned core source preparation. Production supplies its existing aarch64
 # vendor work tree; the audit supplies a disposable tree with the same paths.
 cores_vendor_inputs() {
@@ -157,6 +172,22 @@ cores_prepare_source() {
             recipe_patch "$recipe/parallel-aside.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-small.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-screen.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-again.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-edges.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-ordinary.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-fog.patch" -p1 --fuzz=0
+            if (( n64_factor5 )); then recipe_patch "$recipe/parallel-factor5.patch" -p1 --fuzz=0; fi
+            recipe_patch "$recipe/parallel-pixels.patch" -p1 --fuzz=0
+            if (( n64_page )); then recipe_patch "$recipe/parallel-return.patch" -p1 --fuzz=0; fi
+            if (( n64_late )); then recipe_patch "$recipe/parallel-late.patch" -p1 --fuzz=0; fi
+            recipe_patch "$recipe/parallel-leave.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-area.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-haze.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-dots.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-twice.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-rows.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-wrap.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-sky.patch" -p1 --fuzz=0
             rm -rf mupen64plus-video-angrylion mupen64plus-rsp-paraLLEl ;;
         mame2003_plus)
             recipe_patch "$recipe/mame-start.patch" -p1 --fuzz=0 ;;
@@ -185,6 +216,11 @@ cores_prepare_source() {
                     recipe_patch "$recipe/saturn-nuub-$patch.patch" -p1 --fuzz=0
                 done
                 recipe_patch "$recipe/saturn-wait-loop.patch" -p1 --fuzz=0
+                if (( saturn_sh2 )); then recipe_patch "$recipe/saturn-sh2.patch" -p1 --fuzz=0; fi
+            fi
+            if (( saturn_draw )); then
+                sed -i 's/\r$//' yabause/src/vidogl.c
+                recipe_patch "$recipe/saturn-draw.patch" -p1 --fuzz=0
             fi ;;
     esac
     # Compressed disc images, with the same bytes in under half the work.

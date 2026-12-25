@@ -22,9 +22,12 @@
    "menu-layout"
   ],
   "base_bytes": 171024384,
+  "shared": {},
   "choices": [
    {
     "requires": [],
+    "bios": [],
+    "shared": [],
     "id": "books",
     "part": "koreader",
     "bytes": 47534080,
@@ -36,6 +39,8 @@
    },
    {
     "requires": [],
+    "bios": [],
+    "shared": [],
     "id": "arcade",
     "part": "arcade",
     "bytes": 34963456,
@@ -53,6 +58,8 @@
    },
    {
     "requires": [],
+    "bios": [],
+    "shared": [],
     "id": "psp",
     "part": "ppsspp",
     "bytes": 27684864,
@@ -64,6 +71,8 @@
    },
    {
     "requires": [],
+    "bios": [],
+    "shared": [],
     "id": "nds",
     "part": "ds",
     "bytes": 8069120,
@@ -75,6 +84,8 @@
    },
    {
     "requires": [],
+    "bios": [],
+    "shared": [],
     "id": "portmaster",
     "part": "portmaster-runtime",
     "bytes": 41222144,
@@ -88,6 +99,8 @@
     "requires": [
      "portmaster"
     ],
+    "bios": [],
+    "shared": [],
     "id": "port-compat",
     "part": "compat32",
     "bytes": 18001920,
@@ -99,6 +112,8 @@
    },
    {
     "requires": [],
+    "bios": [],
+    "shared": [],
     "id": "scummvm",
     "part": "scummvm",
     "bytes": 76000000,
@@ -110,6 +125,8 @@
    },
    {
     "requires": [],
+    "bios": [],
+    "shared": [],
     "id": "scummvm-cjk",
     "part": "scummvm-cjk",
     "bytes": 38300000,
@@ -121,6 +138,8 @@
    },
    {
     "requires": [],
+    "bios": [],
+    "shared": [],
     "id": "scummvm-ultima",
     "part": "scummvm-ultima",
     "bytes": 15800000,
@@ -132,6 +151,8 @@
    },
    {
     "requires": [],
+    "bios": [],
+    "shared": [],
     "id": "save-import",
     "part": "save-import",
     "bytes": 16384,
@@ -140,6 +161,518 @@
     "covers": [
      "save-import"
     ]
+   }
+  ],
+  "emulators": [
+   {
+    "id": "openbor",
+    "name": "OpenBOR",
+    "covers": [
+     "openbor"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-puae2021",
+    "name": "Amiga",
+    "covers": [
+     "sys-amiga"
+    ],
+    "bios": [
+     "kick34005.A500"
+    ],
+    "untested": true
+   },
+   {
+    "id": "core-cap32",
+    "name": "Amstrad CPC",
+    "covers": [
+     "sys-cpc"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-arduous",
+    "name": "Arduboy",
+    "covers": [
+     "sys-arduboy"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-stella",
+    "name": "Atari 2600",
+    "covers": [
+     "sys-a2600"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-a5200",
+    "name": "Atari 5200",
+    "covers": [
+     "sys-a5200"
+    ],
+    "bios": [
+     "5200.rom"
+    ],
+    "untested": true
+   },
+   {
+    "id": "core-prosystem",
+    "name": "Atari 7800",
+    "covers": [
+     "sys-a7800"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-atari800",
+    "name": "Atari 800",
+    "covers": [
+     "sys-atari800"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-handy",
+    "name": "Atari Lynx",
+    "covers": [
+     "sys-lynx"
+    ],
+    "bios": [
+     "lynxboot.img"
+    ],
+    "untested": true
+   },
+   {
+    "id": "core-hatari",
+    "name": "Atari ST",
+    "covers": [
+     "sys-atarist"
+    ],
+    "bios": [
+     "tos.img"
+    ],
+    "untested": true
+   },
+   {
+    "id": "core-flycast2021",
+    "name": "Atomiswave, Dreamcast and NAOMI",
+    "covers": [
+     "sys-atomiswave",
+     "sys-dreamcast",
+     "sys-naomi"
+    ],
+    "bios": [
+     "dc/awbios.zip",
+     "dc/dc_boot.bin",
+     "dc/dc_flash.bin",
+     "dc/naomi.zip"
+    ],
+    "untested": true
+   },
+   {
+    "id": "core-nxengine",
+    "name": "Cave Story",
+    "covers": [
+     "sys-cavestory"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-freechaf",
+    "name": "Channel F",
+    "covers": [
+     "sys-channelf"
+    ],
+    "bios": [
+     "sl31253.bin",
+     "sl31254.bin"
+    ],
+    "untested": true
+   },
+   {
+    "id": "core-jaxe",
+    "name": "CHIP-8",
+    "covers": [
+     "sys-chip8"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-gearcoleco",
+    "name": "ColecoVision",
+    "covers": [
+     "sys-coleco"
+    ],
+    "bios": [
+     "colecovision.rom"
+    ],
+    "untested": true
+   },
+   {
+    "id": "core-vice-x64",
+    "name": "Commodore 64",
+    "covers": [
+     "sys-c64"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-prboom",
+    "name": "Doom",
+    "covers": [
+     "sys-doom"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-dosbox-pure",
+    "name": "DOS",
+    "covers": [
+     "sys-dos"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-gw",
+    "name": "Game & Watch",
+    "covers": [
+     "sys-gw"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-mgba",
+    "name": "Game Boy Advance and Super Game Boy",
+    "covers": [
+     "sys-gba",
+     "sys-sgb"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-gambatte",
+    "name": "Game Boy and Game Boy Color",
+    "covers": [
+     "sys-gb",
+     "sys-gbc"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-gearsystem",
+    "name": "Game Gear, Master System and SG-1000",
+    "covers": [
+     "sys-gg",
+     "sys-ms",
+     "sys-sg1000"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-freeintv",
+    "name": "Intellivision",
+    "covers": [
+     "sys-intv"
+    ],
+    "bios": [
+     "exec.bin",
+     "grom.bin"
+    ],
+    "untested": true
+   },
+   {
+    "id": "core-genesis-plus-gx",
+    "name": "Mega Drive, Sega CD and Sega Pico",
+    "covers": [
+     "sys-md",
+     "sys-segacd",
+     "sys-segapico"
+    ],
+    "bios": [
+     "bios_CD_U.bin"
+    ],
+    "untested": true
+   },
+   {
+    "id": "core-sameduck",
+    "name": "Mega Duck",
+    "covers": [
+     "sys-megaduck"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-fmsx",
+    "name": "MSX",
+    "covers": [
+     "sys-msx"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-neocd",
+    "name": "Neo Geo CD",
+    "covers": [
+     "sys-neocd"
+    ],
+    "bios": [
+     "neocd/000-lo.lo",
+     "neocd/neocd_z.rom"
+    ],
+    "untested": true
+   },
+   {
+    "id": "core-beetle-ngp",
+    "name": "Neo Geo Pocket",
+    "covers": [
+     "sys-ngp"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-nestopia",
+    "name": "NES / Famicom",
+    "covers": [
+     "sys-fc"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-mupen64plus-next",
+    "name": "Nintendo 64",
+    "covers": [
+     "sys-n64"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-o2em",
+    "name": "Odyssey 2",
+    "covers": [
+     "sys-odyssey2"
+    ],
+    "bios": [
+     "o2rom.bin"
+    ],
+    "untested": true
+   },
+   {
+    "id": "core-beetle-pce-fast",
+    "name": "PC Engine and PC Engine CD",
+    "covers": [
+     "sys-pce",
+     "sys-pcecd"
+    ],
+    "bios": [
+     "syscard3.pce"
+    ],
+    "untested": true
+   },
+   {
+    "id": "core-fake08",
+    "name": "PICO-8",
+    "covers": [
+     "sys-pico"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-pcsx-rearmed",
+    "name": "PlayStation",
+    "covers": [
+     "sys-ps"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-pokemini",
+    "name": "Pok\u00e9mon Mini",
+    "covers": [
+     "sys-pokemini"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-tyrquake",
+    "name": "Quake",
+    "covers": [
+     "sys-quake"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-easyrpg",
+    "name": "RPG Maker",
+    "covers": [
+     "sys-easyrpg"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-picodrive",
+    "name": "Sega 32X",
+    "covers": [
+     "sys-32x"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-yabasanshiro",
+    "name": "Sega Saturn",
+    "covers": [
+     "sys-saturn"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-px68k",
+    "name": "Sharp X68000",
+    "covers": [
+     "sys-x68000"
+    ],
+    "bios": [
+     "keropi/cgrom.dat",
+     "keropi/iplrom.dat"
+    ],
+    "untested": true
+   },
+   {
+    "id": "core-snes9x",
+    "name": "SNES",
+    "covers": [
+     "sys-snes"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-beetle-supergrafx",
+    "name": "SuperGrafx",
+    "covers": [
+     "sys-supergrafx"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-tic80",
+    "name": "TIC-80",
+    "covers": [
+     "sys-tic80"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-uzem",
+    "name": "Uzebox",
+    "covers": [
+     "sys-uzebox"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-vecx",
+    "name": "Vectrex",
+    "covers": [
+     "sys-vectrex"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-vircon32",
+    "name": "Vircon32",
+    "covers": [
+     "sys-vircon32"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-beetle-vb",
+    "name": "Virtual Boy",
+    "covers": [
+     "sys-vb"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-wasm4",
+    "name": "WASM-4",
+    "covers": [
+     "sys-wasm4"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-potator",
+    "name": "Watara Supervision",
+    "covers": [
+     "sys-supervision"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-beetle-wswan",
+    "name": "WonderSwan",
+    "covers": [
+     "sys-ws"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-fuse",
+    "name": "ZX Spectrum",
+    "covers": [
+     "sys-zxs"
+    ],
+    "bios": [],
+    "untested": true
+   },
+   {
+    "id": "core-81",
+    "name": "ZX81",
+    "covers": [
+     "sys-zx81"
+    ],
+    "bios": [],
+    "untested": true
    }
   ],
   "looks": {
@@ -1038,19 +1571,19 @@
    "wifi"
   ],
   "tried": [
-   "sys-gb",
-   "sys-gba",
-   "sys-snes",
-   "sys-md",
-   "sys-pce",
-   "sys-ps",
-   "sys-n64",
-   "sys-dreamcast",
+   "books",
+   "movies",
+   "music",
    "nds",
    "psp",
-   "music",
-   "movies",
-   "books"
+   "sys-dreamcast",
+   "sys-gb",
+   "sys-gba",
+   "sys-md",
+   "sys-n64",
+   "sys-pce",
+   "sys-ps",
+   "sys-snes"
   ]
  },
  "menu": {
@@ -1169,6 +1702,12 @@
     "name": "Card 2",
     "root": "manage",
     "depth": 1
+   },
+   {
+    "id": "menu-manage-software-emulators",
+    "name": "Add or delete",
+    "root": "manage",
+    "depth": 0
    },
    {
     "id": "menu-manage-appearance",
@@ -1558,7 +2097,7 @@
   {
    "id": "sys-atarist",
    "group": "consoles",
-   "name": "Atari St",
+   "name": "Atari ST",
    "desc": "Hatari. Needs a TOS ROM (tos.img); the free EmuTOS works as one.",
    "packs": [
     "core-hatari"
@@ -1663,7 +2202,7 @@
   {
    "id": "sys-chip8",
    "group": "consoles",
-   "name": "Chip-8",
+   "name": "CHIP-8",
    "desc": "RetroArch jaxe core.",
    "packs": [
     "core-jaxe"
@@ -1837,7 +2376,7 @@
   {
    "id": "sys-easyrpg",
    "group": "computers",
-   "name": "Rpg Maker",
+   "name": "RPG Maker",
    "desc": "EasyRPG Player, for RPG Maker 2000 and 2003 games: one .zip or .easyrpg per game.",
    "packs": [
     "core-easyrpg"
@@ -2496,7 +3035,7 @@
   {
    "id": "sys-supergrafx",
    "group": "consoles",
-   "name": "Supergrafx",
+   "name": "SuperGrafx",
    "desc": "RetroArch beetle supergrafx core.",
    "packs": [
     "core-beetle-supergrafx"
@@ -2622,7 +3161,7 @@
   {
    "id": "sys-wasm4",
    "group": "consoles",
-   "name": "Wasm-4",
+   "name": "WASM-4",
    "desc": "RetroArch wasm4 core.",
    "packs": [
     "core-wasm4"
@@ -2690,7 +3229,7 @@
   {
    "id": "sys-zx81",
    "group": "consoles",
-   "name": "Zx81",
+   "name": "ZX81",
    "desc": "RetroArch 81 core.",
    "packs": [
     "core-81"

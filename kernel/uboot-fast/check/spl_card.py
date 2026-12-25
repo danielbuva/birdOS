@@ -342,6 +342,7 @@ def check_linked(folder, linux_dtb=None, compat=None):
     pkg.landed = "spl:card-landed" in items    # the replay sees whether the marks are there
     assert ("bird_full_waits" in pkg.sym) == ("spl:card-waits" in items)
     assert ("bird_session" in pkg.sym) == ("spl:card-session" in items)
+    assert any(name.startswith("mmc_startup_v4") for name in pkg.sym) != ("spl:sd-only" in items)
     pkg.fast = "spl:card-25mhz" in items       # the replay sees the clock of every command
     assert (b"U-Boot SPL 20" in pkg.spl) != ("spl:quiet-spl" in items)
     images, _ = sd.layout(pkg.fit)

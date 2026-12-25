@@ -1,7 +1,7 @@
 {
   "comment": "Hand-authored half of the birdOS configurator catalog. Game systems are derived from kernel/rocknix/stock-root/run-content.sh by build-catalog.py; everything else lives here. Prefixes are SYSTEM-relative paths measured against the ROCKNIX 20260701 SYSTEM inventory (see pack-sizes.tsv).",
   "offer": {
-    "comment": "What the public page shows now. A part or option that is off stays out of the page, its links and its opened files. Turn one on only when it changes what ends up on the card. download is null until dani says go, then {release, sha256} of the card.json in that release. choices are the parts one build can leave out (docs/CHOICES.md); bytes are measured sizes, replaced by the real ones once there is a download.",
+    "comment": "What the public page shows now. A part or option that is off stays out of the page, its links and its opened files. Turn one on only when it changes what ends up on the card. download is null until dani says go, then {release, sha256} of the card.json in that release. choices are the parts one build can leave out (docs/CHOICES.md); bytes are measured sizes, replaced by the real ones once there is a download. A core part gets its row from its systems and its size from pack-downloads.tsv. shared are parts with no row, which come with the first choice that needs them; RetroArch's size is an estimate.",
     "stage": "alpha",
     "download": null,
     "parts": {"zip": false, "add": false, "source": false, "background": false, "menu": true, "apps": false},
@@ -197,13 +197,17 @@
         "like": "the cross menus of 2000s consoles", "moves": true,
         "about": "Icons across and lists down, over a gently moving wave"}
     },
-    "base_bytes": 171024384,
+    "base_bytes": 126389824,
+    "shared": {"retroarch": 5000000},
     "choices": [
       {"id": "books", "part": "koreader", "bytes": 47534080, "name": "Book reader (KOReader)", "desc": "EPUB and PDF.", "covers": ["books"]},
       {"id": "arcade", "part": "arcade", "bytes": 34963456, "name": "Arcade", "desc": "CPS-1, CPS-2, CPS-3, Neo Geo, MAME and more.",
        "covers": ["sys-cps1", "sys-cps2", "sys-cps3", "sys-fbneo", "sys-hbmame", "sys-mame", "sys-neogeo"]},
       {"id": "psp", "part": "ppsspp", "bytes": 27684864, "name": "PSP", "desc": "PPSSPP.", "covers": ["psp"]},
       {"id": "nds", "part": "ds", "bytes": 8069120, "name": "Nintendo DS", "desc": "DraStic, by Exophase.", "covers": ["nds"]},
+      {"id": "openbor", "part": "openbor", "bytes": 741376, "name": "OpenBOR", "desc": "Beat 'em up games made for OpenBOR.", "covers": ["openbor"]},
+      {"id": "music", "part": "mpv", "bytes": 1015808, "name": "Music player", "desc": "MP3, FLAC, Opus and more. Also plays your own music behind the menu.", "covers": ["music"]},
+      {"id": "movies", "part": "mpv", "bytes": 1015808, "name": "Video player", "desc": "Films and videos.", "covers": ["movies"]},
       {"id": "portmaster", "part": "portmaster-runtime", "bytes": 41222144, "name": "PortMaster", "desc": "Download and play community ports. Fetching them needs Wi-Fi.", "covers": ["portmaster"]},
       {"id": "port-compat", "part": "compat32", "bytes": 18001920, "name": "32-bit ports", "desc": "For ports that need Box86 or Box64.", "requires": ["portmaster"], "covers": ["port-compat"]},
       {"id": "scummvm", "part": "scummvm", "bytes": 76000000, "name": "ScummVM", "desc": "Point-and-click adventures.", "covers": ["sys-scummvm"]},

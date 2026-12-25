@@ -11,7 +11,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
 tool = runpy.run_path(str(ROOT/"tools/system/alpha-parts.py"))
-parts, plan = tool["PARTS"], tool["plan"]
+parts, plan = tool["EVERY"], tool["plan"]
 
 
 def put(tree, name, value=b"fixture\n"):
@@ -38,6 +38,18 @@ assert named == {"portmaster": "portmaster-runtime", "bluetooth": "bluetooth", "
                  "together": "wifi", "import-saves": "save-import"}, named
 assert {"portmaster-runtime", "save-import"} <= parts.keys()
 
+# The updater and the Emulators screen name every part from one file.
+titles = [line.split("\t") for line in (ROOT/"tools/system/parts.tsv").read_text().splitlines()]
+assert all(len(row) == 2 and all(row) for row in titles), titles
+assert {name for name, _ in titles} == parts.keys() and len(titles) == len(parts), "tools/system/parts.tsv"
+assert all(name.isascii() for row in titles for name in row), titles
+
+# A launch attaches a part under the same lock and folder as the updater deletes it.
+attach = (ROOT/"tools/system/bird-part.h").read_text()
+updater = (ROOT/"kernel/rocknix/provision/handheld.py").read_text()
+assert '#define PART_MOUNTS BIRD_RUN "/packs"' in attach and 'PARTS = Path("/run/bird/packs")' in updater
+assert 'PART_MOUNTS "/.%s.lock", name' in attach and 'self.parts/f".{name}.lock"' in updater
+
 
 with tempfile.TemporaryDirectory() as d:
     tmp = Path(d)
@@ -48,7 +60,8 @@ with tempfile.TemporaryDirectory() as d:
                                  "usr/config/PortMaster", "usr/config/ppsspp",
                                  "usr/share/ppsspp-defaults", "usr/config/drastic",
                                  "usr/lib/bird-import", "usr/share/scummvm-core",
-                                 "usr/share/scummvm-cjk", "usr/share/scummvm-ultima")
+                                 "usr/share/scummvm-cjk", "usr/share/scummvm-ultima",
+                                 "usr/share/retroarch/filters")
             put(full, name+"/payload" if directory else name, part.encode()).chmod(0o751)
     put(full, "usr/bin/retroarch32")
     # ScummVM links into two parts it can do without (cores.sh).
@@ -62,7 +75,7 @@ with tempfile.TemporaryDirectory() as d:
     (full/"usr/lib/koreader/empty").mkdir(mode=0o750)
     (full/"usr/lib/koreader/hardlink").hardlink_to(full/"usr/lib/koreader/payload")
 
-    p = plan(full)["parts"]
+    p = plan(full, parts)["parts"]
     assert p.keys() == parts.keys()
     assert p["compat32"]["requires"] == ["portmaster-runtime"]
     leaves = [name for bundle in p.values() for name in bundle["entries"]]
@@ -104,12 +117,28 @@ with tempfile.TemporaryDirectory() as d:
         assert all(part not in row["requires"] for row in embedded.values())
         assert sum(row["packed"] for row in embedded.values()) == len(parts) - 1
 
+    # The three layouts (docs/CHOICES.md). What stays in SYSTEM is no one's prerequisite.
+    alone = {"compat32", "koreader", "portmaster-runtime", "save-import", "ds", "ppsspp",
+             "arcade", "scummvm", "scummvm-cjk", "scummvm-ultima"}
+    for layout, packed in (("parts", parts.keys()), ("retroarch-in-system", parts.keys() - {"retroarch"}),
+                           ("in-system", alone)):
+        rows = plan(full, tool["lay_out"](parts, layout))["parts"]
+        assert {name for name, row in rows.items() if row["packed"]} == packed, layout
+        assert all(set(row["requires"]) <= packed for row in rows.values()), layout
+
     packed, _, deps, roots = parts["ppsspp"]
     mixed = dict(parts, ppsspp=(packed, "zstd", deps, roots))
     invalid = dict(parts, ppsspp=(packed, "bad-codec", deps, roots))
     # What a game or book starts from has SYSTEM's codec (docs/CHOICES.md).
-    assert {name for name, row in p.items() if row["compression"] == "zstd"} == {
-        "koreader", "portmaster-runtime", "ppsspp", "arcade", "scummvm", "scummvm-cjk", "scummvm-ultima"}
+    assert {name for name, row in p.items() if row["compression"] != "zstd"} == {
+        "save-import"}
+    # Every core is a part or in one, and brings RetroArch with it.
+    cores = {row.split()[1] for row in (ROOT/"tools/system/cores.lock").read_text().splitlines()
+             if row.split()[3] == "."}
+    held = {path for row in parts.values() for path in row[3]}
+    assert cores and all(f"usr/lib/libretro/{core}_libretro.so" in held for core in cores)
+    assert all(p[name]["requires"] == ["retroarch"] for name in p
+               if name.startswith("core-") or name in ("arcade", "scummvm"))
     assert plan(full, mixed)["parts"]["ppsspp"] == dict(p["ppsspp"], compression="zstd")
     fail(lambda: plan(full, invalid), "unsupported part compression")
 
@@ -149,11 +178,11 @@ with tempfile.TemporaryDirectory() as d:
                 assert (tree/path).readlink().as_posix() == link
         books = tmp/"readback/koreader/usr/lib/koreader"
         assert (books/"payload").samefile(books/"hardlink")
-        verify = lambda: tool["verify"](full, tree, tmp/"readback")
+        verify = lambda: tool["verify"](full, tree, tmp/"readback", mixed)
         assert verify()["packs"] == len(parts)
-        assert tool["verify"](full, tree, tmp/"readback",
+        assert tool["verify"](full, tree, tmp/"readback", mixed,
                               release="v0.1.0-alpha.1-ifixed")["packs"] == len(parts)
-        fail(lambda: tool["verify"](full, tree, tmp/"readback", release="v0.1.0-alpha.1-iother"),
+        fail(lambda: tool["verify"](full, tree, tmp/"readback", mixed, release="v0.1.0-alpha.1-iother"),
              "wrong pack build label")
         header = tmp/"readback/koreader/pack.tsv"
         original_header = header.read_bytes()
@@ -183,6 +212,23 @@ with tempfile.TemporaryDirectory() as d:
         (books/"payload").write_bytes(b"0" * len(old_data))
         fail(verify, "changed file bytes")
         (books/"payload").write_bytes(old_data)
+        # Init is compiled for a build split into parts, so only its bytes may
+        # differ from the whole tree's. No other file may.
+        assert tool["COMPILED_FOR_PARTS"] == ("usr/lib/systemd/systemd",)
+        for name in (*tool["COMPILED_FOR_PARTS"], "usr/bin/third"):
+            made = [put(root, name) for root in (full, tree)]
+            made[1].write_bytes(b"compiled another way")
+            if name == "usr/bin/third":
+                fail(verify, "changed file bytes")
+            else:
+                assert verify()["packs"] == len(parts)
+                made[1].write_bytes(b"")
+                fail(verify, "changed file bytes")
+                made[1].write_bytes(b"compiled another way")
+                made[1].chmod(made[1].stat().st_mode ^ 0o100)
+                fail(verify, "changed file metadata")
+            for path in made:
+                path.unlink()
         removed = tree/"usr/lib32/libc.so.6"
         removed.rename(tmp/"saved-base")
         fail(verify, "base file inventory differs")

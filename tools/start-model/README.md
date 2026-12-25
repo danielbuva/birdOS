@@ -43,7 +43,8 @@ the old `systemctl restart`, a start step without its time limit.
 
 `replay.py` runs the real `bird-init.c` with the real table and stand-in programs that are slow, fail, die or hang at
 random, and asks the model whether it allows what was logged. 1,200 of 1,200 runs are allowed, and so are two logs of unit A's build
-17. A spoiled copy of each is refused. The first try found two things the model had wrong, now corrected: a power off can come from
+17. A spoiled copy of each is refused. On 2026-12-25 it caught `gen.py` missing
+an `after` that `bird-init.h` writes with a macro. The first try found two things the model had wrong, now corrected: a power off can come from
 outside the supervisor (the power button does) before the supervisor answers, and a service with `ON_FAILURE` that ends with
 status 0 stays away.
 
@@ -52,7 +53,7 @@ menu. Since 7e5041df it always comes back, and in the model a press is then stil
 
 ### A start step that hangs
 
-`bird-hwdb`, `bird-last-game` and `bird-readahead` have a time limit since 5c397c9e. When one hangs, also when it can't be killed,
+`bird-hwdb`, `bird-last-game` and `bird-readahead` have a time limit since 5c397c9e, and so has `bird-parts` (a build with emulators in parts). When one hangs, also when it can't be killed,
 everything after it still starts, the drivers load, the second card is looked at and a power off ends. A late end starts nothing
 twice. Without the limit the drivers never load.
 

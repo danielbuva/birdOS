@@ -61,7 +61,7 @@ it on. With it off, the one change on a unit is that `bird-suspend.sh` ignores t
 | Cable gone for 10 s: switch off, also with OFF AFTER off; it is asked before any deep sleep | `bird-standby` |
 | Woken by hand: an ordinary session, pulling the cable switches nothing off | `bird-standby` |
 | The sleeper leaves `bird-powerstate`'s group, so it lives on if that fails | `bird-powerstate` |
-| Power off removes the mark; a restart writes into it | `bird-init` |
+| Power off removes the mark, unless the battery is empty; a restart writes into it | `bird-init` |
 | A game saved by holding Power stays unopened at a charger start; playing something else drops it | the menu |
 
 Left as an ordinary start: the power button pressed with the cable (the chip records both), a TV, a game already
@@ -76,14 +76,6 @@ starts as usual. So does the start after one that fell over, was forced off or l
 start cannot repeat itself**, and the next Shutdown clears it. After such a fall the mark is empty, so the menu takes
 that one start for a charger start and leaves a waiting game for the next.
 
-**Telling it apart costs an ordinary start nothing before the menu.** The cause is one register read. `bird-crashlog`
-already makes it once after the menu; `bird-powerstate` makes the same read, also after the menu, only with the switch
-on. The menu asks it only when there is a game to go back to.
-
-**The mark** is there because the chip keeps the cause through a restart. A restart after a charger start finds it and
-starts as usual. So does the start after one that fell over, was forced off or lost the battery: **one failed charger
-start cannot repeat itself**, and the next Shutdown clears it.
-
 ## For the boot work
 
 The logo and menu show before the screen goes to the battery. Only the loader can keep the screen dark from the start:
@@ -94,25 +86,29 @@ one read of register 20H at every start, about 0.1 to 0.4 ms (estimated from I2C
 No level is set, because none is known ([B32](HANDHELD_CHECKS.md) is not run). What holds without one: the charger start
 asks less of the cable than the menu it replaces, and the mark stops a second attempt by our software. A start that
 falls over before Linux has written the mark is the same as today's, and whether the chip then tries again with the
-cable still in is not known. With the [empty-battery switch-off](LOW_BATTERY.md) also on, a cable too weak for an empty
-cell switches the handheld off through it.
+cable still in is not known. The lower charge voltage at power off stays, under all of this.
 
-The lower charge voltage at power off stays, under all of this.
+With the [empty-battery switch-off](LOW_BATTERY.md) also on, a cable too weak for an empty cell starts the handheld and
+the empty battery switches it off. Said while dark, or during the battery picture, it goes off with the cable still in.
+**This must not become a loop**, so a power off while the battery reads empty (`/run/bird/battery-empty`) keeps the mark,
+or makes it: every later start the cable makes is an ordinary one, until a shutdown with a battery that is not empty.
+What software can't stop is a chip that itself starts again because the cable is there; [B38](HANDHELD_CHECKS.md) and
+B46 look for that. With both on in the guest, three such starts in a row each switched off again, only the first dark.
 
 ## Before it can be switched on
 
-- **A clean Shutdown with the cable in must stay off.** Every clean power off removes the mark, also one for an empty
-  battery. If the chip then started again because of the cable, it would go round: start, empty, off, start. The chip
+- **A clean Shutdown with the cable in must stay off.** A clean power off removes the mark, except for an empty
+  battery (above). If the chip then started again because of the cable, it would go round: start, empty, off, start. The chip
   decides that, so [B38](HANDHELD_CHECKS.md) step 1 has to pass first, and once more with a nearly empty battery and a
   weak cable.
-- [B44](HANDHELD_CHECKS.md) on a unit, and [standby-draw.sh](../tools/system/standby-draw.sh) for what standby draws.
+- [B46](HANDHELD_CHECKS.md) on a unit, and [standby-draw.sh](../tools/system/standby-draw.sh) for what standby draws.
   What a charger feeds with the cable in needs a USB power meter; the handheld can't read it.
 - A press tapped and released before the battery shows is not seen. A press held is.
 
 ## Checked without a handheld
 
 - [The sleeper](../kernel/rocknix/tests/test-charger-start.py) as built, against a fake panel, cable and battery.
-- [Starts and power offs in the AArch64 guest](../tools/cloud/check-charger-start-guest.py), switch off and on: real
+- [Starts and power offs in the AArch64 guest](../tools/cloud/check-charger-start-guest.py), switch off, on, and on with the empty battery's: real
   `bird-init`, `bird-powerstate`, `bird-suspend.sh` and `bird-standby`, with plain files for the chip, cable and panel.
   It is not the complete start: no menu, no full SYSTEM, no charger.
 - [The power model](../tools/power-model/README.md) has the charger start.

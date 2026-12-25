@@ -71,13 +71,19 @@ var birdPlans = (function () {
       c.covers.forEach(function (id) { alias[id] = c.id; });
       packs[c.part] = { download_bytes: c.bytes, bytes: c.bytes };
     });
-    var split = [].concat.apply([], offer.choices.map(function (c) { return c.covers; }));
+    // Parts with no row of their own: a choice that needs one brings it.
+    Object.keys(offer.shared).forEach(function (p) {
+      packs[p] = { download_bytes: offer.shared[p], bytes: offer.shared[p] };
+    });
+    var split = [].concat.apply([], choices.map(function (c) { return c.covers; }));
+    // The small emulators are on every card: shown, and never a choice.
     return Object.assign({}, catalog, {
-      groups: [{ id: "choices", name: "Optional parts" }],
+      groups: [{ id: "choices", name: "Optional parts", note: "Left out, these make the card smaller." }],
       options: choices.map(function (c) {
         return { id: c.id, name: c.name, desc: c.desc, group: "choices", status: "supported",
-          packs: [c.part], requires: c.requires, bios: [] };
+          packs: [c.part].concat(c.shared), requires: c.requires, bios: c.bios, covers: c.covers };
       }),
+      emulators: offer.emulators || [],
       packs: packs,
       sizes: { base: offer.base_bytes, base_download: offer.base_bytes },
       alias: alias,

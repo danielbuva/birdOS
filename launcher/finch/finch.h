@@ -1236,3 +1236,77 @@ static void look_service(void) {
     fn_next_ms = now + (fn_age < FN_HOP_FRAMES * FN_HOP_FRAME_MS ? FN_HOP_FRAME_MS : FN_STEAM_FRAME_MS);
     fn_tick();
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void fn_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        fn_box(x0 + in, y, x1 - x0 - 2 * in, 1, tone, 256U);
+    }
+}
+
+/* A café menu card with a scalloped awning; the chosen line is a pink treat label. */
+static struct quick_rect fn_quickpane(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 22;
+
+    fn_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, FN_WOOD_DARK);
+    fn_slab(x0, top, x1, bottom, r, FN_CREAM);
+    for (int x = x0 + 8, i = 0; x + 32 <= x1 - 4; x += 32, i++)
+        fn_slab(x, top + 46, x + 32, top + 62, 8, i & 1 ? FN_PINK : FN_MINT);
+    (void)fn_text(&fn_big, x0 + 26, top + 30, v->title, FN_INK, 220);
+    if (v->battery[0])
+        (void)fn_text(&fn_small, x1 - 26 - fn_width(&fn_small, v->battery), top + 30, v->battery, FN_SOFT, 90);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? FN_MILK : FN_INK;
+        if (lit) fn_slab(x0 + 18, mid - 21, x1 - 18, mid + 21, 20, FN_ROSE);
+        if (row == v->light) {
+            (void)fn_text(&fn_mid, end - 10, mid, ">", tone, 20), end -= 22;
+            end -= fn_width(&fn_mid, v->value);
+            (void)fn_text(&fn_mid, end, mid, v->value, tone, 90);
+            (void)fn_text(&fn_mid, end - 20, mid, "<", tone, 20), end -= 34;
+        }
+        (void)fn_text(&fn_mid, x0 + 44, mid, v->label[row], tone, end - x0 - 44);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = fn_text(&fn_small, x, y, "A ", FN_ROSE, 40) + 8;
+    x = fn_text(&fn_small, x, y, v->open, FN_SOFT, 130) + 24;
+    x = fn_text(&fn_small, x, y, "B ", FN_ROSE, 40) + 8;
+    (void)fn_text(&fn_small, x, y, v->back, FN_SOFT, 130);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    return at;
+}
+
+/* The look draws a band of rows at a time: the panel is drawn once a band. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, top = (480 - h) / 2;
+    struct quick_rect at = {157, top - 3, 563, top + h + 3};
+    u32 *page = (u32 *)(void *)fb;
+    fn_x0 = 0, fn_x1 = 720;
+    for (int y0 = at.y0; y0 < at.y1; y0 += FN_BAND) {
+        int rows = at.y1 - y0 < FN_BAND ? at.y1 - y0 : FN_BAND;
+        fn_y0 = y0, fn_y1 = y0 + rows;
+        for (int i = 0; i < rows * 720; i++) fn_band[i] = page[y0 * 720 + i];
+        (void)fn_quickpane(v);
+        for (int row = 0; row < rows; row++)
+            for (int x = at.x0; x < at.x1; x++) page[(y0 + row) * 720 + x] = fn_band[row * 720 + x];
+    }
+
+    return at;
+}
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    fn_bare = 1;
+    fn_x0 = 0, fn_x1 = FW, fn_y0 = 208, fn_y1 = 208 + FN_BAND;
+    fn_scene();
+    fn_middle(&fn_big, 360, 208 + FN_BAND / 2, goodbye_title(), FN_INK, 600);
+    for (int y = fn_y0; y < fn_y1; y++)
+        for (int x = 0; x < FW; x++)
+            ((volatile u32 *)(fb + (u64)(u32)y * RG34XX_FB_STRIDE))[x] = fn_at(0, y)[x];
+}
+#endif

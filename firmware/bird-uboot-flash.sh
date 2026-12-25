@@ -154,7 +154,9 @@ write)
 	# image changes.
 	padded=$(( (size + SECTOR - 1) / SECTOR * SECTOR ))
 	cp "$FILE" "$TMP/write"
-	tail -c +$((size + 1)) "$TMP/area" | head -c $((padded - size)) >> "$TMP/write"
+	if [ "$padded" -gt "$size" ]; then # macOS's head refuses -c 0
+		tail -c +$((size + 1)) "$TMP/area" | head -c $((padded - size)) >> "$TMP/write"
+	fi
 	write_area "$TMP/write"
 	say "wrote and verified $size bytes at $DEV byte 8192"
 	[ -n "$BACKUP" ] || exit 0

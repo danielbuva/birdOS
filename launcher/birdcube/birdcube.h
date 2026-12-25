@@ -1047,3 +1047,60 @@ static void look_service(void) {
         cube_compose(0, CH);
     if (cube_anim && now >= cube_anim_at + cube_length(cube_anim)) cube_anim = CUBE_STILL;
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void cube_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        cube_fill(x0 + in, y, x1 - x0 - 2 * in, 1, tone, 256U);
+    }
+}
+
+/* Glass in the cube's violet, with bright edges on two sides of the chosen line. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 10;
+
+    cube_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, 0x9d8cffU);
+    cube_slab(x0, top, x1, bottom, r, 0x1b1240U);
+    cube_fill(x0 + 8, top + 8, x1 - x0 - 16, 1, 0x6c5cd0U, 256U);
+    cube_fill(x0 + 8, top + 54, x1 - x0 - 16, 1, 0x6c5cd0U, 256U);
+    (void)cube_text(&cube_big, x0 + 26, top + 30, v->title, 0xf2efffU, 256U, 220);
+    if (v->battery[0])
+        (void)cube_text(&cube_small, x1 - 26 - cube_width(&cube_small, v->battery), top + 30, v->battery, 0xa99ee0U, 256U, 90);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? 0xffffffU : 0xd8d2ffU;
+        if (lit) {
+            cube_fill(x0 + 18, mid - 21, x1 - x0 - 36, 42, 0x5b45c8U, 256U);
+            cube_fill(x0 + 18, mid - 21, x1 - x0 - 36, 2, 0xc9beffU, 256U);
+            cube_fill(x0 + 18, mid - 21, 4, 42, 0xc9beffU, 256U);
+        }
+        if (row == v->light) {
+            (void)cube_text(&cube_mid, end - 10, mid, ">", tone, 256U, 20), end -= 22;
+            end -= cube_width(&cube_mid, v->value);
+            (void)cube_text(&cube_mid, end, mid, v->value, tone, 256U, 90);
+            (void)cube_text(&cube_mid, end - 20, mid, "<", tone, 256U, 20), end -= 34;
+        }
+        (void)cube_text(&cube_mid, x0 + 44, mid, v->label[row], tone, 256U, end - x0 - 44);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = cube_text(&cube_small, x, y, "A ", 0x9d8cffU, 256U, 40) + 8;
+    x = cube_text(&cube_small, x, y, v->open, 0xa99ee0U, 256U, 130) + 24;
+    x = cube_text(&cube_small, x, y, "B ", 0x9d8cffU, 256U, 40) + 8;
+    (void)cube_text(&cube_small, x, y, v->back, 0xa99ee0U, 256U, 130);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    quick_swap(cube_back, at);
+    return at;
+}
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(cube_back);
+    (void)cube_text(&cube_big, 360 - cube_width(&cube_big, goodbye_title()) / 2, 250, goodbye_title(), 0xffffffU, 256U, 600);
+    goodbye_give(cube_back);
+}
+#endif

@@ -19,7 +19,8 @@
 # spl:card-landed, after spl:card-idma, notices data that never reached RAM.
 # spl:card-25mhz, after spl:card-waits, leaves 400 kHz once the card has its address. In no loader.
 # spl:card-session, after spl:card-waits, keeps the card as the boot ROM left it (docs/BOOT_ROM.md). In no loader.
-# spl:dram-known sets the RAM up once, not four times (docs/LPDDR3.md). In no loader.
+# spl:dram-known sets the RAM up once, not four times. dani decided against it (docs/LPDDR3.md).
+# spl:sd-only leaves eMMC out of the first stage (docs/BOOT_ROM.md). In no loader.
 # `panel-wake` (../panel/README.md) goes last.
 # `sleep` (docs/DEEP_SLEEP.md) takes BL31 from the file SLEEP_BL31 instead. It needs `package`. Its loader is a candidate, never the
 # current loader, until dani approves its digest.

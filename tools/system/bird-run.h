@@ -42,7 +42,9 @@
 #define MEDIA "/storage/media/"
 #define PLAYER "/flash/bird/bird-mpv-player.sh"
 #define READER_DIR "/usr/lib/koreader"
+#ifndef PROVIDERS
 #define PROVIDERS "/usr/lib/libretro/"
+#endif
 #define EXEC_LOG "/var/log/exec.log"
 #define KIOSK "/flash/bird/bird-kiosk"
 #define KIOSK_READY BIRD_RUN "/kiosk-ready"
@@ -344,6 +346,74 @@ static bool reader_available(void)
 #include "bird-pack.h"
 #endif
 
+#ifndef BIRD_SPLIT
+/* Is this core on the card? One that is a part is a link that leads nowhere
+ * until it is mounted, so then the part's file says so. */
+static bool core_there(const char *core)
+{
+    char path[256], target[256], release[64], name[64];
+    snprintf(path, sizeof(path), PROVIDERS "%s_libretro.so", core);
+    ssize_t n = readlink(path, target, sizeof(target));
+    if (n < (ssize_t)sizeof(PART_MOUNTS) || memcmp(target, PART_MOUNTS "/", sizeof(PART_MOUNTS)))
+        return filled(path);
+    struct stat file;
+    if (!part_release(release, sizeof(release)))
+        return false;
+    snprintf(path, sizeof(path), PART_DATA "/Bird/runtime/%s/packs/%s.birdpack", release,
+             core_part(core, name, sizeof(name)));
+    return !lstat(path, &file) && S_ISREG(file.st_mode) && file.st_size > 0;
+}
+#endif
+
+/* The menu offers an emulator whose library it can open. So each core of a part
+ * that is on the card gets an empty file where its link leads, which the mount
+ * later covers. Nothing takes it for the core: core_there() and part_header()
+ * look elsewhere. */
+static void show_parts(void)
+{
+    DIR *d = opendir(PROVIDERS);
+    struct dirent *entry;
+    while (d && (entry = readdir(d))) {
+        char path[512], target[256];
+        snprintf(path, sizeof(path), PROVIDERS "%s", entry->d_name);
+        ssize_t n = readlink(path, target, sizeof(target) - 1);
+        if (n < (ssize_t)sizeof(PART_MOUNTS) || memcmp(target, PART_MOUNTS "/", sizeof(PART_MOUNTS)))
+            continue;
+        target[n] = 0;
+        char *name = target + sizeof(PART_MOUNTS), *end = strchr(name, '/');
+        if (!end || end - name >= 64)
+            continue;
+        char pack[256], release[64];
+        struct stat file;
+        if (!part_release(release, sizeof(release)))
+            break;
+        snprintf(pack, sizeof(pack), PART_DATA "/Bird/runtime/%s/packs/%.*s.birdpack", release,
+                 (int)(end - name), name);
+        if (lstat(pack, &file) || !S_ISREG(file.st_mode) || !file.st_size)
+            continue;
+        mkdir(PART_MOUNTS, 0755);
+        for (char *slash = end; slash; slash = strchr(slash + 1, '/')) {
+            *slash = 0;
+            mkdir(target, 0755);
+            *slash = '/';
+        }
+        int fd = open(target, O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
+        if (fd >= 0)
+            close(fd);
+    }
+    if (d)
+        closedir(d);
+}
+
+/* The part a folder's game needs beside RetroArch, or NULL. */
+static const char *tuple_part(const struct tuple *t, char *core, size_t size)
+{
+    const char *program = t->program;
+    return !strcmp(program, "retroarch") ? core_part(t->core, core, size) :
+           !strcmp(program, "koreader") ? "koreader" : !strcmp(program, "ppsspp") ? "ppsspp" :
+           !strcmp(program, "drastic") ? "ds" : !strcmp(program, "mpv") ? "mpv" : NULL;
+}
+
 /* The parts one request needs, by where it starts from and what runs it. It
  * is asked before provider() looks for files that a part holds. */
 static bool request_parts(const struct game *g)
@@ -354,21 +424,105 @@ static bool request_parts(const struct game *g)
             part_ready("koreader");
         return ports_ready();
     }
+    /* OpenBOR's runner is the script's, so it has no tuple here. */
     if (!g->tuple)
-        return true;
-    const char *name = !strcmp(g->tuple->program, "koreader") ? "koreader" :
-                       !strcmp(g->tuple->program, "ppsspp") ? "ppsspp" :
-                       !strcmp(g->tuple->program, "drastic") ? "ds" :
-                       !strcmp(g->tuple->core, "fbneo") || !strcmp(g->tuple->core, "mame2003_plus") ? "arcade" :
-                       !strcmp(g->tuple->core, "scummvm") ? "scummvm" : NULL;
-    if (!name)
-        return true;
-    int result = part_ready(name);
-    if (result != PART_READY)
-        part_screen(name, result);
-    else if (!strcmp(name, "scummvm"))
+        return strncmp(g->path, ROMS "OPENBOR/", sizeof(ROMS "OPENBOR/") - 1) || part_needed("openbor");
+    char core[64];
+    const char *name = tuple_part(g->tuple, core, sizeof(core));
+    if (!strcmp(g->tuple->program, "retroarch") && !part_needed("retroarch"))
+        return false;
+    if (name && !part_needed(name))
+        return false;
+    if (name && !strcmp(name, "scummvm"))
         scummvm_extras();
-    return result == PART_READY;
+    return true;
+}
+
+/* After apps are ready, beside the read ahead: the part of the game played
+ * last, so that the read ahead of that game finds its files and starting it
+ * pays no mount. Every other part is mounted at its first game
+ * (docs/CHOICES.md): each one mounted costs memory until power off. */
+/* As bird-switch.h, which is read later. */
+#define PLAYER_NOW BIRD_RUN "/player"
+#define PLAYER_ROOT DATA "/Bird/"
+#include "bird-player.h"
+
+static void attach_last(void)
+{
+    static char recent[8193];   /* newest last, the menu's own limit */
+    char path[128], id[PLAYER_ID + 1];
+    snprintf(path, sizeof(path), PLAYER_ROOT "state/recent.txt");
+    if (player_read(PLAYER_NOW, id))
+        snprintf(path, sizeof(path), PLAYER_ROOT "players/%s/recent.txt", id);
+    if (load(path, recent, sizeof(recent)) <= 0)
+        return;
+    size_t end = strlen(recent);
+    while (end) {
+        while (end && recent[end - 1] == '\n')
+            recent[--end] = 0;
+        while (end && recent[end - 1] != '\n')
+            end--;
+        static struct game g;
+        const char *line = recent + end;
+        if (!strncmp(line, ROMS, sizeof(ROMS) - 1) && strlen(line) < sizeof(g.path) &&
+            (g.tuple = folder_tuple(line + sizeof(ROMS) - 1))) {
+            strcpy(g.path, line);
+            g.app = !strcmp(g.tuple->program, "retroarch") ? RETROARCH : PORT;
+            apply_choice(&g); /* the core chosen for this game */
+            char core[64];
+            const char *name = tuple_part(g.tuple, core, sizeof(core));
+            int result = name ? part_ready(name) : PART_READY;
+            if (result != PART_READY)
+                printf("Bird part not attached name=%s reason=%s\n", name,
+                       result == PART_ABSENT ? "absent" : "damaged");
+            return;
+        }
+        recent[end] = 0;
+    }
+}
+
+static int attach_after_start(void)
+{
+    attach_last();
+    show_parts();
+    return 0;
+}
+
+/* Somebody rests on a console's games (launcher/bird-ahead.h) and the file names
+ * one of them. Have its part mounted and its emulator in memory before a game is
+ * chosen. bird-ready reads, and it and this stop once the menu has taken the file
+ * away. Only with /run/bird/ahead-on (bird-init.h). */
+#ifndef BIRD_READY
+#define BIRD_READY "/usr/bin/bird-ready"
+#endif
+static int get_ahead(void)
+{
+    static struct game g;
+    char core[64], library[128] = "";
+    sigset_t stop;
+    /* A new wish ends this one. Not between a mount and its settings. */
+    sigemptyset(&stop);
+    sigaddset(&stop, SIGTERM);
+    sigprocmask(SIG_BLOCK, &stop, NULL);
+    if (load(BIRD_RUN "/ahead", g.path, sizeof(g.path)) <= 0 || strncmp(g.path, ROMS, sizeof(ROMS) - 1) ||
+        !(g.tuple = folder_tuple(g.path + sizeof(ROMS) - 1)))
+        return 0;
+    const struct tuple *usual = g.tuple;
+    g.app = !strcmp(g.tuple->program, "retroarch") ? RETROARCH : PORT;
+    apply_choice(&g);
+    const char *name = tuple_part(g.tuple, core, sizeof(core));
+    int result = name && present(BIRD_RUN "/ahead") ? part_ready(name) : PART_READY;
+    if (result != PART_READY) {
+        printf("Bird part not attached name=%s reason=%s\n", name, result == PART_ABSENT ? "absent" : "damaged");
+        return 0;
+    }
+    if (g.tuple != usual)
+        snprintf(library, sizeof(library), PROVIDERS "%s_libretro.so", g.tuple->core);
+    fflush(stdout);
+    if (setpriority(PRIO_PROCESS, 0, 19) || syscall(SYS_ioprio_set, 1 /* this process */, 0, 3 << 13 /* idle */))
+        perror("Bird ahead priority");
+    execl(BIRD_READY, BIRD_READY, "ahead", usual->folder, *library ? library : (char *)NULL, (char *)NULL);
+    return 1;
 }
 
 static bool plain_title(char *title);
@@ -1351,7 +1505,7 @@ static int session(struct game *g, struct scope *s, const char *request)
     stage("provider-start");
     /* What follows the core's own folder is the title. */
     saves_quiet();
-    size_t owner = sizeof(DATA "/Saves/") + strlen(g->tuple->saves);
+    size_t owner = sizeof(DATA "/Saves/") + (g->app ? 0 : strlen(g->tuple->saves)); /* a book or a film has none */
     if ((!g->app && !adopted(g->tuple, g->saves + owner)) || !owned_saves(g))
         result = 1;
     else if (!g->app && !*g->song && !carried(g->tuple, g->saves + owner, g->path, g->signals))
@@ -1533,7 +1687,7 @@ static int run_package(const char *id, const char *word, const char *path)
     int why = package_open(&p, id, word);
     if (why != PACKAGE_READY) {
         package_say(&p, why == PACKAGE_ABSENT ? "%s IS NOT ON THIS CARD" : why == PACKAGE_PART ?
-                    "%s NEEDS A PART OF BIRDOS" : "%s IS DAMAGED", why == PACKAGE_PART ?
+                    "%s NEEDS A PART OF THE SYSTEM" : "%s IS DAMAGED", why == PACKAGE_PART ?
                     "ADD IT IN SOFTWARE UPDATES." : "ADD IT AGAIN IN THE APP STORE.");
         return 1;
     }

@@ -395,7 +395,11 @@ static void rl_backbox(u32 root, u32 level) {
     status = ink_status(INK_SW - 20, 22, RLAMBER);
     (void)status;
     if (!level) {
-        (void)rl_dots(28, 37, "BIRDOS", 5, RLAMBER, 480);
+#ifdef BIRD_GOODBYE
+        (void)rl_dots(28, 37, LOOK_SAYS("HOME"), 5, RLAMBER, 480);
+#else
+        (void)rl_dots(28, 37, menu_node[MENU_NODE_HOME].label, 5, RLAMBER, 480);
+#endif
     } else {
         /* The menu's own capitals: what the display would spell. */
         const char *head = view == VIEW_GAMES && active_system != ports_system(&catalog)
@@ -623,3 +627,14 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     ink_text(&ink_small, x, y, v->back, INK_SOFT, 150);
     return (struct quick_rect){x0, top, x1, bottom};
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    ink_into(rl_table, INK_SW, INK_FOOT);
+    (void)ink_text(&ink_big, 360 - ink_width(&ink_big, goodbye_title()) / 2, 170, goodbye_title(), 0xffffffU, 640);
+    ink_show(rl_table, 0, INK_FOOT);
+    goodbye_foot(INK_FOOT);
+}
+#endif

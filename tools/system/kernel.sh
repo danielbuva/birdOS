@@ -164,6 +164,10 @@ recipe_patch "$recipe/exfat-rename.patch" -p1 --fuzz=0
 recipe_patch "$recipe/exfat-replace.patch" -p1 --fuzz=0
 # One while a new file was synced could leave it on blocks that the next file gets too.
 recipe_patch "$recipe/exfat-new-file.patch" -p1 --fuzz=0
+# One after a file was deleted or emptied could bring its name back on such blocks. On for the
+# build after 20: A's times are the same with and without (docs/HANDHELD_CHECKS.md, P4b).
+deleted_names=1
+[ "$deleted_names" = 0 ] || recipe_patch "$recipe/exfat-deleted-name.patch" -p1 --fuzz=0
 # Looking at a folder on the data partition reads 4 KB first, not 128 (docs/SD_CARD.md#folders-on-the-data-partition).
 # On for the build after 20, with the next two: from memory on A applications were ready at
 # 300 ms instead of 380 (medians of 8), the menu as before.
@@ -194,10 +198,11 @@ grep -Pqx '#define MAX_DECOMPRESSOR\t2' "$multi"
 small_parts=1
 [ "$small_parts" = 0 ] || recipe_patch "$recipe/small-parts.patch" -p1 --fuzz=0
 # Linux may start while the card still copies the early archive, if the loader
-# and the selector say so (kernel/bird-boot/README.md). Off: no loader on a card
-# does it yet. With another loader nothing waits. The selector's words may only
-# come with a kernel that has this.
-late_archive=0
+# and the selector say so (kernel/bird-boot/README.md). On for the build after 20:
+# the menu 29 to 33 ms sooner on A from memory. With a loader that waits itself,
+# as on every card today, nothing here waits. The selector's words may only come
+# with a kernel that has this.
+late_archive=1
 if [ "$late_archive" = 1 ]; then
     recipe_patch "$recipe/late-archive.patch" -p1 --fuzz=0
 fi
@@ -265,9 +270,9 @@ sysfs_activate=$start_code
 [ "$sysfs_activate" = 0 ] || recipe_patch "$recipe/sysfs-activate.patch" -p1 --fuzz=0
 # Two more, on their own because they change more than speed: /sys/kernel/irq is
 # gone (nothing of ours reads it, about 5 million instructions), and a table of random
-# numbers is filled beside the start, which pays only once the wait for the power chip is gone.
+# numbers is filled beside the start, which pays only once the wait for the power chip is gone (power_chip_first below).
 interrupt_files_off=1
-packet_numbers=0
+packet_numbers=1
 [ "$interrupt_files_off" = 0 ] || recipe_patch "$recipe/no-interrupt-files.patch" -p1 --fuzz=0
 [ "$packet_numbers" = 0 ] || recipe_patch "$recipe/packet-numbers.patch" -p1 --fuzz=0
 # No search for links between devices, 4 ms sooner to the menu on A (n=5 each,
@@ -280,13 +285,16 @@ if [ "$links_off" = 1 ]; then
 fi
 # Probe the power chip beside the initcalls instead of after them.
 recipe_patch "$recipe/boot-order.patch" -p1 --fuzz=0
-# Four cuts between the jump and the menu that wait for their first starts on A
-# (docs/LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a). Each can be tried alone.
+# Linux finds TF1's card with shorter pauses, 16 ms sooner to storage and 20 to applications on A (docs/BOOT_STAGES.md).
+card_find=1
+[ "$card_find" = 0 ] || recipe_patch "$recipe/card-find.patch" -p1 --fuzz=0
+# Four cuts between the jump and the menu, tried on A one by one
+# (docs/LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a). With tree_files_late one start in eight was late.
 # The last two need page_records.
 tree_files_late=0
-power_chip_first=0
-early_records=0
-records_beside=0
+power_chip_first=1
+early_records=1
+records_beside=1
 [ "$tree_files_late" = 0 ] || recipe_patch "$recipe/tree-files-late.patch" -p1 --fuzz=0
 [ "$power_chip_first" = 0 ] || recipe_patch "$recipe/power-chip-first.patch" -p1 --fuzz=0
 [ "$early_records" = 0 ] || recipe_patch "$recipe/early-records.patch" -p1 --fuzz=0
@@ -554,7 +562,8 @@ order=$("${CROSS_COMPILE}objdump" --disassemble=sun50i_h616_ccu_probe vmlinux |
 test "$order" = 'pll mux pll mux' || { echo "check H616 notifier order ($order)" >&2; exit 1; }
 cp arch/arm64/boot/Image System.map Module.symvers "$out/"
 if [ "$only_a53" = 1 ]; then
-    for file in vmlinux $(find . -name '*.ko'); do
+    # Poly1305 for WireGuard has one pair written by hand. It does nothing on this processor.
+    for file in vmlinux $(find . -name '*.ko' ! -name libpoly1305.ko); do
         signed=$("${CROSS_COMPILE}objdump" -d "$file" | grep -cE '\b(paciasp|autiasp)\b' || true)
         test "$signed" = 0 || { echo "$file still signs return addresses" >&2; exit 1; }
     done

@@ -1,0 +1,434 @@
+--- a/libretro/libretro.cpp
++++ b/libretro/libretro.cpp
+@@ -1355,11 +1355,60 @@
+ 
+ }
+ 
++/* Lab (docs/AHEAD_OF_LIGHT.md). A frontend that finds retro_set_bird_line gives a
++ * function here. Rows first to first + count - 1 of the picture this retro_run will
++ * show are final. A call without rows: what was handed over in this run does not
++ * hold, take the whole picture. retro_set_bird_strip: how many lines the console
++ * runs between two calls. */
++namespace Nes { namespace Core {
++   extern void (*birdRows)(unsigned first, unsigned count);
++   extern unsigned birdStrip;
++} }
++
++static void (*bird_line)(unsigned first, unsigned count, const void *pixels, unsigned width, size_t pitch);
++static unsigned bird_given;
++
++/* Rows of the console's 240 that are converted: hand over those the picture keeps */
++static void bird_rows(unsigned first, unsigned count)
++{
++   const unsigned top = overscan_v_top, end = Api::Video::Output::HEIGHT - overscan_v_bottom;
++   unsigned last = first + count;
++
++   bird_given = last;
++   if (first < top)
++      first = top;
++   if (last > end)
++      last = end;
++   if (first < last)
++      bird_line(first - top, last - first, video_buffer + first * Api::Video::Output::WIDTH + overscan_h_left,
++         Api::Video::Output::WIDTH - (overscan_h_left + overscan_h_right), pitch);
++}
++
++extern "C" void retro_set_bird_line(void (*line)(unsigned, unsigned, const void *, unsigned, size_t))
++{
++   bird_line = line;
++}
++
++extern "C" void retro_set_bird_strip(unsigned lines)
++{
++   Nes::Core::birdStrip = lines;
++}
++
+ void retro_run(void)
+ {
+    poll_fds_buttons();
++
++   /* The television filter and the gun's cross need the whole picture */
++   const bool rows = bird_line && !blargg_ntsc && show_crosshair != SHOW_CROSSHAIR_ON;
++   Nes::Core::birdRows = rows ? bird_rows : NULL;
++   bird_given = 0;
++
+    emulator.Execute(video, audio, input);
+ 
++   /* The rest is final now. Nothing was handed over when the core drew no row by itself. */
++   if (rows && bird_given && bird_given < Api::Video::Output::HEIGHT)
++      bird_rows(bird_given, Api::Video::Output::HEIGHT - bird_given);
++
+    if (show_crosshair == SHOW_CROSSHAIR_ON)
+       draw_crosshair(crossx, crossy);
+    
+--- a/source/core/NstCpu.cpp
++++ b/source/core/NstCpu.cpp
+@@ -154,6 +154,7 @@
+ 		apu   ( *this ),
+ 		map   ( this, &Cpu::Peek_Overflow, &Cpu::Poke_Overflow )
+ 		{
++			rows.function = NULL;
+ 			cycles.UpdateTable( GetModel() );
+ 			Reset( false, false );
+ 		}
+@@ -1981,6 +1982,20 @@
+ 				DoISR( NMI_VECTOR );
+ 			}
+ 
++			// Lab (docs/AHEAD_OF_LIGHT.md). Nothing above depends on when this is called:
++			// a call more only finds nothing due.
++			if (rows.function)
++			{
++				if (cycles.count >= rows.clock)
++				{
++					rows.clock = cycles.count + rows.step;
++					rows.function( rows.data );
++				}
++
++				if (clock > rows.clock)
++					clock = rows.clock;
++			}
++
+ 			cycles.round = clock;
+ 		}
+ 
+--- a/source/core/NstCpu.hpp
++++ b/source/core/NstCpu.hpp
+@@ -479,6 +479,15 @@
+ 			Flags flags;
+ 			Interrupt interrupt;
+ 			Hooks hooks;
++
++			struct
++			{
++				void (*function)(void*);
++				void* data;
++				Cycle clock;
++				Cycle step;
++			} rows;
++
+ 			uint opcode;
+ 			word jammed;
+ 			word model;
+@@ -597,6 +606,15 @@
+ 				cycles.NextRound( count );
+ 			}
+ 
++			// Lab (docs/AHEAD_OF_LIGHT.md): call this every so many clocks while a frame runs.
++			void SetRowHook(void (*function)(void*),void* data,Cycle step)
++			{
++				rows.function = function;
++				rows.data = data;
++				rows.step = step;
++				rows.clock = cycles.count + step;
++			}
++
+ 			Ram::Ref GetRam()
+ 			{
+ 				return ram.mem;
+--- a/source/core/NstMachine.cpp
++++ b/source/core/NstMachine.cpp
+@@ -497,6 +497,26 @@
+ 		#pragma optimize("", on)
+ 		#endif
+ 
++		void (*birdRows)(unsigned,unsigned) = NULL;
++		unsigned birdStrip = 1;
++
++		void Machine::DrawRows(void* data)
++		{
++			Machine& machine = *static_cast<Machine*>(data);
++			const uint drawn = machine.ppu.DrawRows();
++
++			if (drawn > machine.rows.given)
++			{
++				if (machine.renderer.BlitRows( *machine.rows.video, machine.ppu.GetScreen(), machine.rows.given, drawn - machine.rows.given ))
++				{
++					birdRows( machine.rows.given, drawn - machine.rows.given );
++					machine.rows.converted += drawn - machine.rows.given;
++				}
++
++				machine.rows.given = drawn;
++			}
++		}
++
+ 		void Machine::Execute
+ 		(
+ 			Video::Output* const video,
+@@ -519,12 +539,28 @@
+ 				if (cheats)
+ 					cheats->BeginFrame( tracker.IsFrameLocked() );
+ 
++				rows.video = video;
++				rows.given = 0;
++				rows.converted = 0;
++
++				if (birdRows && video)
++					cpu.SetRowHook( &Machine::DrawRows, this, ppu.GetHSyncClock() * (birdStrip ? birdStrip : 1) );
++
+ 				cpu.ExecuteFrame( sound );
++				cpu.SetRowHook( NULL, NULL, 0 );
+ 				ppu.EndFrame();
+ 
+ 				renderer.bgColor = ppu.output.bgColor;
+ 
+-				if (video)
++				// Rows converted while the frame ran are the picture already. Converting
++				// all of it once more would give the same bytes and cost a twentieth of the frame.
++				const bool converted = video && rows.given && rows.converted == rows.given &&
++				(
++					rows.given == Video::Screen::HEIGHT ||
++					renderer.BlitRows( *video, ppu.GetScreen(), rows.given, Video::Screen::HEIGHT - rows.given )
++				);
++
++				if (video && !converted)
+ 					renderer.Blit( *video, ppu.GetScreen(), ppu.GetBurstPhase() );
+ 
+ 				cpu.EndFrame();
+--- a/source/core/NstMachine.hpp
++++ b/source/core/NstMachine.hpp
+@@ -62,6 +62,12 @@
+ 		class Homebrew;
+ 		class ImageDatabase;
+ 
++		// Lab (docs/AHEAD_OF_LIGHT.md). The frontend's side sets these: a function called
++		// with rows of the picture that are final and already in its buffer, and how
++		// many lines the console runs between two calls.
++		extern void (*birdRows)(unsigned first,unsigned count);
++		extern unsigned birdStrip;
++
+ 		class Machine
+ 		{
+ 		public:
+@@ -124,6 +130,15 @@
+ 			uint state;
+ 			dword frame;
+ 
++			struct Rows
++			{
++				Video::Output* video;
++				uint given;
++				uint converted;
++			} rows;
++
++			static void DrawRows(void*);
++
+ 		public:
+ 			Cpu cpu;
+ 			Input::Adapter* extPort;
+--- a/source/core/NstPpu.cpp
++++ b/source/core/NstPpu.cpp
+@@ -109,6 +109,8 @@
+ 		{
+ 			cycles.one = PPU_RP2C02_CC;
+ 			overclocked = false;
++			held.on = false;
++			held.frame = 0;
+ 			PowerOff();
+ 		}
+ 
+@@ -595,15 +597,52 @@
+ 		{
+ 			const Cycle elapsed = cpu.GetCycles();
+ 
++			TellHeld();
++
++			if (cycles.count < elapsed)
++			{
++				cycles.count = GetLocalCycles( elapsed ) - cycles.vClock;
++				Run();
++			}
++		}
++
++		// Lab (docs/AHEAD_OF_LIGHT.md). The picture is drawn when something asks for it,
++		// and two things reach the processor from here: the shorter odd frame, and the
++		// blank with its interrupt. Drawing sooner must not tell it sooner, or a frame
++		// could end one instruction earlier than in the core as pinned. So the shorter
++		// frame is held until the next drawing the game itself causes, and this drawing
++		// stops before the blank.
++		uint Ppu::DrawRows()
++		{
++			if (model == PPU_DENDY || cycles.count == Cpu::CYCLE_MAX)
++				return 0;
++
++			const Cycle elapsed = cpu.GetCycles();
++
+ 			if (cycles.count < elapsed)
+ 			{
++				held.on = true;
+ 				cycles.count = GetLocalCycles( elapsed ) - cycles.vClock;
+ 				Run();
++				held.on = false;
++			}
++
++			return (scanline+1)-1U < 240 ? uint(output.target - output.pixels) / Video::Screen::WIDTH : 0;
++		}
++
++		void Ppu::TellHeld()
++		{
++			if (held.frame)
++			{
++				cpu.SetFrameCycles( held.frame );
++				held.frame = 0;
+ 			}
+ 		}
+ 
+ 		void Ppu::EndFrame()
+ 		{
++			TellHeld();
++
+ 			if (cycles.count != Cpu::CYCLE_MAX)
+ 			{
+ 				cycles.count = Cpu::CYCLE_MAX;
+@@ -614,6 +653,7 @@
+ 		void Ppu::Update(Cycle dataSetup,const uint readAddress)
+ 		{
+ 			dataSetup += cpu.Update( readAddress );
++			TellHeld();
+ 
+ 			if (cycles.count < dataSetup)
+ 			{
+@@ -2578,7 +2618,11 @@
+ 							if (regs.frame)
+ 							{
+ 								output.burstPhase = (output.burstPhase + 2) % 3;
+-								cpu.SetFrameCycles( PPU_RP2C02_HVSYNC_1 );
++
++								if (held.on)
++									held.frame = PPU_RP2C02_HVSYNC_1;
++								else
++									cpu.SetFrameCycles( PPU_RP2C02_HVSYNC_1 );
+ 							}
+ 							else
+ 							{
+@@ -2594,6 +2638,9 @@
+ 
+ 					case 338:
+ 
++						if (held.on && scanline == 239)
++							break;
++
+ 						OpenName();
+ 
+ 						if (scanline++ != 239)
+@@ -3341,6 +3388,12 @@
+ 
+ 					case 338:
+ 
++						if (held.on && scanline == 239)
++						{
++							cycles.hClock = 338;
++							break;
++						}
++
+ 						if (scanline++ != 239)
+ 						{
+ 							tiles.mask = tiles.show[1];
+--- a/source/core/NstPpu.hpp
++++ b/source/core/NstPpu.hpp
+@@ -77,6 +77,10 @@
+ 			uint GetPixelCycles() const;
+ 			void EnableCpuSynchronization();
+ 
++			// Lab (docs/AHEAD_OF_LIGHT.md): draws up to where the processor is and returns
++			// how many rows of the picture are finished.
++			uint DrawRows();
++
+ 			void LoadState(State::Loader&);
+ 			void SaveState(State::Saver&,dword) const;
+ 
+@@ -422,6 +426,14 @@
+ 			Nmt nmt;
+ 			int scanline;
+ 			int scanline_sleep;
++
++			struct
++			{
++				bool on;
++				Cycle frame;
++			} held;
++
++			void TellHeld();
+ 			bool overclocked;
+ 
+ 		private:
+--- a/source/core/NstVideoFilterNone.cpp
++++ b/source/core/NstVideoFilterNone.cpp
+@@ -79,6 +79,24 @@
+ 				}
+ 			}
+ 
++			template<typename T>
++			static void BlitSome(const Screen& input,const Video::Output& output,uint first,uint count)
++			{
++				const Screen::Pixel* NST_RESTRICT src = input.pixels + first * Renderer::WIDTH;
++				byte* dst = static_cast<byte*>(output.pixels) + long(first) * output.pitch;
++
++				for (; count; --count, src += Renderer::WIDTH, dst += output.pitch)
++					BlitPixels( src, reinterpret_cast<T*>(dst), input.palette, Renderer::WIDTH );
++			}
++
++			void Renderer::FilterNone::BlitRows(const Input& input,const Output& output,uint first,uint count) const
++			{
++				if (format.bpp == 32)
++					BlitSome<dword>( input, output, first, count );
++				else
++					BlitSome<word>( input, output, first, count );
++			}
++
+ 			void Renderer::FilterNone::Blit(const Input& input,const Output& output,uint)
+ 			{
+ 				if (format.bpp == 32)
+--- a/source/core/NstVideoFilterNone.hpp
++++ b/source/core/NstVideoFilterNone.hpp
+@@ -43,6 +43,9 @@
+ 
+ 				static bool Check(const RenderState&);
+ 
++				// Lab (docs/AHEAD_OF_LIGHT.md)
++				void BlitRows(const Input&,const Output&,uint,uint) const;
++
+ 			private:
+ 
+ 				~FilterNone() {}
+--- a/source/core/NstVideoRenderer.cpp
++++ b/source/core/NstVideoRenderer.cpp
+@@ -813,6 +813,25 @@
+ 			#pragma optimize("", on)
+ 			#endif
+ 
++			bool Renderer::BlitRows(Output& output,Input& input,uint first,uint count)
++			{
++				if (!filter || state.filter != RenderState::FILTER_NONE)
++					return false;
++
++				// A changed palette is put in place before the first row instead of after the last
++				if (state.update)
++					UpdateFilter( input );
++
++				if (!filter || state.filter != RenderState::FILTER_NONE)
++					return false;
++
++				if (std::labs(output.pitch) < dword(state.width) << (filter->format.bpp / 16))
++					return false;
++
++				static_cast<FilterNone*>(filter)->BlitRows( input, output, first, count );
++				return true;
++			}
++
+ 			void Renderer::Blit(Output& output,Input& input,uint burstPhase)
+ 			{
+ 				if (filter)
+--- a/source/core/NstVideoRenderer.hpp
++++ b/source/core/NstVideoRenderer.hpp
+@@ -75,6 +75,10 @@
+ 				Result SetHue(int);
+ 				void Blit(Output&,Input&,uint);
+ 
++				// Lab (docs/AHEAD_OF_LIGHT.md): only these rows, as Blit will give them.
++				// False when the filter in use needs the whole picture.
++				bool BlitRows(Output&,Input&,uint,uint);
++
+ 				Result SetDecoder(const Decoder&);
+ 
+ 				Result SetPaletteType(PaletteType);

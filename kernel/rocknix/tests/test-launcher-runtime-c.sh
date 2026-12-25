@@ -95,6 +95,13 @@ python3 -B "$ROOT/generate-launcher-menu.py" --languages "$TMP/languages"
 	"$ROOT/kernel/rocknix/tests/recent-games-host.c" \
 	-o "$TMP/recent-games-charger-host"
 "$TMP/recent-games-charger-host"
+# The same with the empty battery's switch on (docs/LOW_BATTERY.md).
+"$CC" -std=c11 -O1 -Wall -Wextra -Werror \
+	-Wno-unused-function -Wno-unused-variable -DBIRD_BATTERY_EMPTY=1 \
+	-DBIRD_TEST_LANGUAGES=\"$TMP/languages\" \
+	"$ROOT/kernel/rocknix/tests/recent-games-host.c" \
+	-o "$TMP/recent-games-host-empty"
+"$TMP/recent-games-host-empty"
 
 build_and_run release
 build_and_run people -DBIRD_RELEASE_BUILD=1

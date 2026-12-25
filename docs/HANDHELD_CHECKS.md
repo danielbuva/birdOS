@@ -54,7 +54,9 @@ Times are guesses.
    and are A and B the printed buttons? Install with a real A.
 2. Hold power until it is off while it says "INSTALLING", turn it on, install again.
 3. Turn it off, hold L2 and R2 while turning it on, and go back to the previous build.
-   A has no previous build now, so not there.
+   A has no previous build now, so not there. From the build after 20 on also without a
+   previous build: the screen says how to repair from the update file. Do that with the cable
+   ([steps](ONE_BUILD_UPDATE.md#rescue-tool), "Needs C").
 4. Turn it on and choose a game before the first second is over. It starts, and
    its first sound is at the saved volume.
 5. Close and open the lid in a game: silent when closed, same loudness when open.
@@ -65,7 +67,9 @@ Times are guesses.
    [boot roadmap](BOOT_STAGES.md#next-boot-work)**, with PaperPlane filmed the same way.
 
 **Beside A, first starts from memory, nothing installed** (each comes back to the installed build with the power button if it hangs)
-- The split's second trial kernel, five starts against five of the control ([why](KERNEL_SPLIT.md#on-a)).
+- `card_find`, before a build with it goes out ([why](BOOT_STAGES.md#linux-finds-the-card)): a start from power-off (a start from memory finds a card that is awake), two other makes of card in the first slot, a card in the
+  second slot, both at the start and pushed in later, and Wi-Fi joins after a start. Its times and one ordinary standby on A are done (2026-12-25).
+- The same helper in an ordinary start: the log says "Checking disk(s): /dev/mmcblk0p1" every time, and the menu, storage and applications come when they did before. In no build yet.
 
 **With headphones, a USB headset and a Bluetooth headset, about 10 minutes**
 7. Plug in and pull out during play: the sound moves each time and never jumps in
@@ -140,8 +144,8 @@ Watch for these:
 
 **The build after 20** also needs fresh volumes, `bird-source-2025.02.21` and its
 `-armhf` pair: the [upstream security fixes](UPSTREAM_SECURITY_REVIEW.md#taken-for-the-build-after-20)
-change Buildroot, FFmpeg and two kernel files, and no Docker build of them has run
-yet.
+change Buildroot, FFmpeg, two kernel files and the reader. A Docker trial build of
+`8d04ab9c` passed in the guest (2026-12-25); no unit has run them.
 
 ## 2. On C, first install (safety and sound)
 1. Done on build 11 (2026-12-22): no `deep`, boot, memory, saved volume, volume keys, RetroArch, MPV, a port and a 32-bit client ([results](AUDIO_SESSION.md#on-c)).
@@ -254,7 +258,7 @@ yet.
 - **P1 Panel ID only in setup (h700-panel-id.patch, default kernel):** the canonical kernel build ends with both display trees at their pinned hashes. On A, B and C the picture comes up as before, `cat /sys/bus/spi/devices/spi0.0/panel_id` prints 305201 with the screen on, and the start log has no "MIPI Display ID" line. Compare `bird-bench.py boot` with the baseline. Open the file twenty times during a game: no glitch. Setup does not use it yet ([PROVISIONING](PROVISIONING.md#which-panel-source-and-host-only)).
 - **P3 Built-in inputs without checks (default build):** the menu takes buttons at the first picture and its log says `input /dev/input/event4`. The same after leaving a game, and with a USB pad plugged in from the start. Lid closed and opened, volume and power keys in a game, buttons in a film, L2 and R2 at power-on. With the HDMI tree: a TV keeps standby away, and without one the lid still works. Every new kernel first passes `tools/cloud/check-boot-order.py`, because the numbers now stand alone.
 - **P4 Saves right after a rename (exfat-rename.patch, default kernel):** the patch applies with no fuzz and the canonical build ends. On B, save a state in a game whose state name is shorter than its temporary name by a [15-character step](CLOUD_SAVE_BOUNDARIES.md#cause-and-fix-2026-12-22), hold power until off within 5 seconds, put the card in the Mac and run `diskutil unmount` and `fsck_exfat -n` on BIRD-DATA: no file is reported. Do the same once on build 12 to see it fail. Until this kernel is on a unit, answer no when a repair tool offers to delete a file on its card: birdOS can still read it, and a clean shutdown puts it right.
-- **P4b What a save costs (exfat-replace.patch, exfat-new-file.patch):** with the build after 20 and with 19 or 20 on the same unit and card: the time of one save and one state, 20 times each, from leaving a game to the menu, a start, and a changed setting. The patch adds no card write, so nothing should change.
+- **P4b What a save costs (exfat-replace.patch, exfat-new-file.patch):** with the build after 20 and with 19 or 20 on the same unit and card: the time of one save and one state, 20 times each, from leaving a game to the menu, a start, and a changed setting. The patch adds no card write, so nothing should change. **Done with the kernels on A from memory, 2026-12-25:** two kernels the same but for exfat-new-file.patch, two runs of each in turn. A new 32 KB save 15 and 12 ms without, 74 and 13 with; a 2 MB state 117 and 120, then 118 and 119; 48 MB read while saves go on 5,225 and 5,155, then 6,254 and 5,377, the longest wait in it 624 and 855, then 718 and 874. Starts are level (five each: menu 93 and 92, applications 440 and 440). No cost beyond the card's own spread, but two runs can't rule out a small one. Still owed: a save while a game loads from the card: the load must take as long as with 20. **Five more runs each, 2026-12-25** (medians of the starts' medians, ms; before, with exfat-new-file.patch, with the first exfat-deleted-name.patch): menu 94, 94, 92.5; applications 450 each; new 32 KB save 12.7, 13.0, 11.3; the same save again 18.0, 18.1, **49.6** (16 to 129); a new 2 MB state 115, 119, 117; 48 MB load while saving 5,196, 5,100, 5,449; 100 deletes 7.0, 6.3, **28.5**; 400 deletes 19, 19, **94** (worst 750). So exfat-new-file.patch costs nothing measurable, and the other one was written anew. **The second form of exfat-deleted-name.patch, 2026-12-25** (kernels of 5c51407f that differ only in it, ten starts from memory, five each in turn; without, with): menu 84, 84; storage 272, 268; applications 440, 440; new 32 KB save 10.9, 12.9 (10.2 to 16.8, 9.5 to 41.0); the same save again 21.2, 16.4; a new 2 MB state 116.0, 118.2, again 122.3, 121.4; setting 13.1, 12.9; 48 MB load alone 2,248, 2,256, while saving 5,284, 5,163; 100 deletes 6.09, 6.43 (the only row whose spreads don't touch); 400 deletes 18.2, 18.8; save after them 20.3, 21.2; `sync` after 100 deletes 4.4, 4.4. One save alone is 10 card writes and 73 sectors with both, and an idle minute none. Reading in play after 400 deletes without a sync is as without them. 100 deletes and a restart at once: 1.26, 1.27 s to the next menu, once each. No exFAT error in the kernel log, card check clean at the end. **Owed on a handheld:** an ordinary power off right after deletes, with a hand on the button afterwards: the next start finds the files gone and the card check is clean. And a real game's save and leaving a game, with the build.
 - **P2 First light (separate trial build, `panel_light=1`, dani watching):** film ten cold starts of the baseline and ten of the trial in slow motion with the power light in view. Compare the first readable menu, and look for a white flash, lines or a fade. Then `refresh-look --swaps 5 --seconds 5` on both builds: `switch_ms` should drop by about 115. Lid closed and opened ten times. Any flash that the baseline doesn't have: the trial is rejected ([why](KERNEL_SPECIALIZATION.md#first-light)).
 - **P2b Panel woken at driver start (separate trial build, `panel_early=1`):** the steps are in [BOOT_STAGES](BOOT_STAGES.md#next-boot-work). The status line can be read without a person. The shorter waits need dani watching for a flash, lines or a fade.
 - **P5 Start checks and zstd kernel (default build):** after an update `kernel_pieces` is 1. On the second start `/dev/fsck.latest` says "fsck.fat skipped". Compare `bird-bench.py boot` with build 13: menu about 90 ms sooner, storage ready about 135 ms sooner (estimate). After BIRD was written in a card reader, the next start runs the full check once.
@@ -348,6 +352,7 @@ yet.
   2. **dani:** unplug B, start a game one may lose, best a heavy one (PlayStation, N64, Dreamcast or PSP), and play or leave it running with the lid open until it goes off by itself. Note whether it went off in one moment, or was dim or stuck first. Then plug it into the Mac and start it. Don't restart it before it dies: the recording ends at a restart.
   3. **A session:** `BIRD_USB_SLOT=2 ./bird-usb.sh ssh 'cat /storage/battery-end.tsv' >battery-end.tsv`, `python3 tools/a53/battery_end.py report battery-end.tsv`, delete both files on B, and check the card with `bird-usb.sh card`. The line `Levels:` goes into `bird-battery-empty.h`, on [its branch](LOW_BATTERY.md#where-it-stands). A second run with a light game is optional: then take the higher percent and voltages.
 - **B33 What each part draws, in milliwatts (installed build, on A):** [one session of 45 minutes](IDLE_POWER.md#the-one-session-with-dani). Unplug once, plug into the computer once. It covers brightness, standby's dark screen, the CPU governor and floor, and the sticks.
+- **B43 What an idle chip saves at its lowest voltage (optional and not planned: dani closed [the study](FRAME_POWER.md) on 2026-12-25; cable, nobody there, 24 minutes, on B or A):** [frame-rest](../tools/a53/README.md#power-inside-a-frame-isolated-lab-only), first run only. `frame_power.py read` says GO ON or KILLED for [a rest between frames](FRAME_POWER.md#the-smallest-experiment), and gives the first number in busy cores for the governor arm of B33. The second run, with a voltage change in every frame, only after GO ON and the coordinator's yes. Unplugged in B33's session, `--arms top,low --rounds 3` reads the same in millivolts.
 - **B34 Music and paused films dim (the build after 16):** an album dims after a minute without a gap in the sound, and one press lights it and does its job. A film never dims while it plays, dims a minute after a pause, and is bright when it goes on. Standby and back in both.
 - **B35 Speaker amplifier in standby (the build after 16, needs ears):** in a game with music, `touch /storage/bird-data/Bird/state/standby-amp`, then close and open the lid ten times at normal volume and ten with it loud. No pop either way, and no sound missing that bothers anyone. Then once each with headphones in, put in while asleep, and taken out while asleep: sound comes from the right place. `restored` in `suspend-latest.log` as before. `idle_power.py asleep` in standby shows what is left. If it pops, delete [bird-amp.h](../tools/system/bird-amp.h). If not, it becomes the default.
 - **B36a PortMaster from an earlier build (a build with `ad00b9a1`):** on a card whose `ROMS/Ports/PortMaster/.bird-release-complete` was written by build 16 or older (or any other digest than this build's), open PortMaster and start an installed port. Both start, no message, and the folder keeps its mark, settings and runtimes.
@@ -360,15 +365,6 @@ yet.
 - **B40 The power light (build 19 or later, A, needs eyes):** Manage > Hardware > Battery > RED LIGHT AT shows 35%. Above that charge the light is steady green. Choose 50% with the battery under it: red at once, green again at a choice under the charge. With the cable in it follows the same rule. Sleep and wake: dark asleep, the right colour within 40 s. Note whether green and red are ever lit together. With a loader built after 2026-12-24: green from the moment it lights, never red, on a charged unit.
 
 - **B41 The radio's controller can be bound again (any unit but B, a build with `bird-network.sh chip`, over USB):** the [recovery](WIFI.md#a-radio-that-didnt-answer-at-start) for a radio missed at start has not run on the real controller. With Wi-Fi closed and Bluetooth off: `echo 4021000.mmc >/sys/bus/platform/drivers/sunxi-mmc/unbind`, then the same name into `bind`. `dmesg` shows a new SDIO card at address 0001 on `mmc2`, `rtw88` loads, and Manage > Network > Wi-Fi lists networks. Then Bluetooth on finds devices.
-- **B44 A start from the charger (a build with `BIRD_CHARGER_START 1`, A, a wall charger, by hand, about 20 minutes):**
-  (1) Shutdown, then put the charger in with the lid open: logo, menu for a moment, the battery for 5 s, dark. Read
-  `power_reason` later: `on 0x04`. (2) Power: the menu at once. (3) Shutdown, charger out and in, lid shut: the same,
-  dark. Open: the menu. (4) Again, then pull the charger: off within about 15 s. (5) Again with Power held as the
-  charger goes in: the menu stays; note `power_reason`. (6) Restart from the menu after (2): an ordinary start.
-  (7) Hold Power in a game, then charger in: no game opens; the next start by Power opens it. (8) Leave it on the
-  charger until the lamp goes out: the percent is the limit. First of all, B38 step 1: Shutdown with the wall
-  charger in stays off; then again with a nearly empty battery and a weak cable. If it starts again, stop there.
-  [What it does](CHARGER_START.md#what-is-built).
 - **B42 The early first game (build 20 or later, A or C):** a game chosen before the menu's shell is there starts beside it
   ([row 9](APPS_READY_PATH.md#what-could-change-ranked)). With build 19 and build 20's two start switches, A's shell takes over at 550 ms and applications are ready at 375. Off without
   the file `Bird/dev/first-game` on BIRD-DATA, and removing it takes it back. Use a card where nobody but the owner plays, no app takes part in
@@ -376,7 +372,8 @@ yet.
 
   **Part 1, times, needs no hands (starts from memory, USB, nothing installed).** Build [early-press](../tools/bench/early-press.c) with the
   compiler line of `bird-warm` in `early.sh`, put it into the trial's early archive, and add as last line of the trial's `mount-storage.sh`:
-  `/usr/sbin/early-press /dev/input/event4 330 316 370 305 &`. That is Menu, which opens Recent, then A. The complete guest comes first:
+  `/usr/sbin/early-press /dev/input/event4 330 544 360 544 390 544 420 305 460 305 &`. That is up three times to Recent, A, and A on its first game
+  (build 20 also has Recent on the Menu button; later builds have the quick panel there). The complete guest comes first:
   [first-press-docker.sh](../tools/cloud/README.md#first-press) runs both arms, a power cut in the early game and a press that comes too early,
   and says PASS or FAIL for each. On A it belongs to the first trial of build 20 from memory, after the plain starts. On the handheld eight starts without the file and eight with it, the first of each not counted. Per start:
   1. `dmesg` has `early-press code=305 at_us=`, and `/run/bird/initramfs-launcher.log` has `launch_request boot_ms=` right after it. No such
@@ -390,10 +387,35 @@ yet.
   **It passes when** the game starts at least 100 ms sooner in the median, no start is later than the slowest without, and every game comes back
   to the menu.
 
-  **Part 2, by hand, about 5 minutes (dani or anyone beside it, with the file, ordinary starts).** (1) Switch on, press Menu and then A as soon as the
+  **Part 2, by hand, about 5 minutes (dani or anyone beside it, with the file, ordinary starts).** (1) Switch on, open Recent and press A as soon as the
   picture is there, three times: the game comes, sound too, the exit chord leads back to the row. (2) Once wait ten seconds before A: the
   same. (3) Once switch off with the power button in such a game: it saves and goes off, and the next start resumes there. (4) Once close
   the lid in it and open it again. Afterwards remove the file, or say that it may stay on for the next build.
+
+- **B44 An emulator read ahead (C, needs no hands, nothing installed, about an hour):** what
+  [reading it before its game is chosen](APPS_READY_PATH.md#an-emulator-before-its-game-is-chosen) gains and costs with the real reader.
+  [ahead.py](../tools/a53/gaming-trial/ahead.py) says at its top what it needs. A PSP game, an arcade one and last a Game Boy one, six times each way:
+  `bash quiet.sh python3 -B ahead.py ahead.jsonl 6 PSP/X.iso CPS1/X.zip GB/X.gb`. On build 17 the emulators lie in SYSTEM, so the mount (measured by itself) is not in it.
+
+  **It passes when** `ahead` brings PSP's first picture at least 0.25 s forward, and `usual-ahead` against `usual` too (only the emulator is out of memory, as after an ordinary start), `early` is no later than `none` for any game, `other` is no later than Game Boy's own
+  `none`, `again` reads nothing from the card, a PSP start with `ahead` takes less than 0.5 MB from it (or its files are missing in the list), a press in the menu changes its picture no later beside the reader (middle within 2 ms, longest within one
+  refresh, 17 ms), no press is missed, and with the reader beside them the middle of the sleeps is not later and a 32 KB read waits at most 10 ms more.
+
+  With a build that has it: put the file `Bird/dev/emulator-ahead` on BIRD-DATA, start again (it is read once at the start), rest on PSP for two seconds, start a game. `/run/bird/log/init` says `bird-ahead start`
+  once for each console, and `/proc/mounts` has the part. Scroll the list with box art while it reads. Delete an emulator right after resting on it: no refusal.
+- **B45 Sleep, wake and Power held after the empty-battery change (the first build with it, any unit, by hand):** the switch is
+  off, but [bird-standby](LOW_BATTERY.md#where-it-stands) changed for everybody. In a game: a short press sleeps and another
+  wakes, the same with the lid; two quick presses leave it awake with sound and buttons; hold Power and it saves, goes off,
+  and the next start goes on there. At the menu: sleep, wake and hold once each.
+- **B46 A start from the charger (a build with `BIRD_CHARGER_START 1`, A, a wall charger, by hand, about 20 minutes):**
+  (1) Shutdown, then put the charger in with the lid open: logo, menu for a moment, the battery for 5 s, dark. Read
+  `power_reason` later: `on 0x04`. (2) Power: the menu at once. (3) Shutdown, charger out and in, lid shut: the same,
+  dark. Open: the menu. (4) Again, then pull the charger: off within about 15 s. (5) Again with Power held as the
+  charger goes in: the menu stays; note `power_reason`. (6) Restart from the menu after (2): an ordinary start.
+  (7) Hold Power in a game, then charger in: no game opens; the next start by Power opens it. (8) Leave it on the
+  charger until the lamp goes out: the percent is the limit. First of all, B38 step 1: Shutdown with the wall
+  charger in stays off; then again with a nearly empty battery and a weak cable. If it starts again, stop there.
+  [What it does](CHARGER_START.md#what-is-built).
 
 ## 4. Checks kept with their subject
 Not repeated above. Each page holds the steps and what would reject the change.
@@ -403,14 +425,18 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Buttons and sticks | [INPUT_LATENCY](INPUT_LATENCY.md#needs-c) | Installed |
 | Leaving a game | [RETURN_PATH](RETURN_PATH.md#needs-c) | Installed. Game Boy timed, DraStic, ports and the rare cases not |
 | Power off, step by step (P1 to P5, the build after 19; P1, P2 and P4 on A and P5 on C without hands, P5 before a build with the changed RetroArch is signed, P3 with dani) | [POWER_OFF](POWER_OFF.md#marks) | Emulator and host test, on no unit |
+| Goodbye at switching off (in no build, A, the first build with it; the panel switch too, P3 with dani) | [POWER_OFF](POWER_OFF.md#a-goodbye-on-the-screen-in-no-build) | Host test and emulator, off, in no build |
 | Leaving a game without a shell, and the quicker close (steps 8 and 9, C, the build after 19) | [RETURN_PATH](RETURN_PATH.md#needs-c) | Host test and emulator. The quicker close is off |
+| N64 pages after coming back (`n64_page=1` against `0` in otherwise the same build after 20, C). All of it before the switch goes on: a position saved by build 20 loads with it. Positions of 18 and 19 are another emulator's and are left alone, as in build 20: the game starts from its own save, nothing crashes. A position saved with it, taken back to build 20, loads or is refused, and the game's own save has the same checksum before and after. Then ten exits and ten returns of each, alternating, in Super Mario 64 and in Pokemon Stadium on the page for choosing Pokemon: the page is whole at once, and leaving and coming back are no slower. Slower: numbers to dani first | [PARALLEL](../tools/a53/gaming-trial/PARALLEL.md#a-page-that-is-drawn-once) | Off. On a computer build 20's core loads the new file, and the pictures match |
 | From game to game without the menu (GS1 to GS8, C, the first build with it) | [GAME_SWITCH](GAME_SWITCH.md#on-c) | Host test and emulator, off, in no build |
 | The last 30 seconds as a video (CL1 to CL6, C, the first build with it; CL1 takes a minute and decides the rest, CL6 with dani) | [CLIPS](CLIPS.md#on-c) | Host test and emulated Linux, off, in no build |
+| Delete and add one emulator (the build after 20; the first build with emulators as parts, B or C) | Run one game of it, leave, `part delete`: `losetup` no longer shows its file, the row goes, saves are there. Then power off: no disk check at the next start. `part add` from the update file: the time of each, and the game goes on where it was. The same with the last RetroArch emulator. With a full card and a save that waits: deleting another part brings it onto the card ([order](CHOICES.md#delete-or-add-one-part-on-the-handheld)) | Host test and emulator, in no build |
+| An update that brings a look and a language (the build after 20, any unit) | With a look chosen and the menu in Spanish: install, restart. The same look starts, with new texts, and Updates says up to date. The time from A to the restart with and without looks ([rules](ONE_BUILD_UPDATE.md#looks-and-languages-that-come-along)) | Host test and emulator, in no build |
 | SD card and first reads | [SD_CARD](SD_CARD.md#needs-c) | Installed |
 | Memory at the menu and in play | [IDLE_MEMORY](IDLE_MEMORY.md#needs-c) | Installed. The huge-page reserve and swap trials are open |
 | Menu power and dimming | [IDLE_POWER](IDLE_POWER.md#the-one-session-with-dani), dimming [by hand](IDLE_POWER.md#dimming-by-hand) | Installed |
 | Kernel start | [KERNEL_SPECIALIZATION](KERNEL_SPECIALIZATION.md#needs-c) | Installed, the total is in the [baseline](BASELINE.md) |
-| Upstream security fixes (the build after 20, C, B for the PSP movie) | [UPSTREAM_SECURITY_REVIEW](UPSTREAM_SECURITY_REVIEW.md#taken-for-the-build-after-20) | On main for the build after 20. The Docker build is owed, in no build |
+| Upstream security fixes (the build after 20, C, B for the PSP movie) | [UPSTREAM_SECURITY_REVIEW](UPSTREAM_SECURITY_REVIEW.md#taken-for-the-build-after-20) | On main, Docker trial build passed in the guest, on no unit |
 | Bluetooth | [BLUETOOTH](BLUETOOTH.md#needs-c) | Installed, needs pads |
 | Crash note | [CRASH_LOG](CRASH_LOG.md#device-trial) | Installed. Holding the power key passed on A, left on C |
 | Updater and rescue | [ONE_BUILD_UPDATE](ONE_BUILD_UPDATE.md#on-c) | Updater works on C and A. Left: hands, a real power cut, repair. With the first build signed with `--packs`: leave a part out, add one through Manage > Software > Updates, go back, and time keep, which no longer reads the old build. The counter on the screen must move while it unpacks. The update log says `kernel pieces: 1` |
@@ -467,6 +493,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Closed to the network (for build 20): with Wi-Fi on and a RetroArch game running, nothing answers a computer on UDP 55355, 5355 or 5353; the in-game menu still controls RetroArch, Moonlight still finds a PC, and sending a file from a phone works | [SECURITY](SECURITY.md) | Host-tested, on no unit |
 | Books after the reader's change (the first build with it): a book already begun opens at its page with its font size and highlights, as fast as before, twice; a new book keeps its place; the reader's own settings and gestures are as they were | [SECURITY](SECURITY.md#fixed) | Changed files tested on a computer, on no unit |
 | Start picture and its colors (SP1 to SP5, for build 20) | [START_PICTURE](START_PICTURE.md#on-a-handheld) | Host-tested, on no unit |
+| A game drawn just ahead of the light: how long a unit holds a frame up, what would have torn, the gain by its own clock (AL1 to AL4 with a kit that draws and installs nothing; AL5 with eyes) | [AHEAD_OF_LIGHT](AHEAD_OF_LIGHT.md#on-a-handheld) | Lab on a computer, in no build, on no unit |
 | Loader start | [LOADER_START](LOADER_START.md#trial-on-b) | Built, needs dani's approval |
 | Deep sleep | [DEEP_SLEEP](DEEP_SLEEP.md#trial-on-b) | Source only, after the loader |
 

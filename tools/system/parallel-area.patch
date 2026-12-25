@@ -1,0 +1,87 @@
+gln64: a game that sets its drawing area only in its first list is drawn.
+
+The drawing area is kept in the window's points, so it hangs on the scale between the game's picture and the window. The scale was
+worked out only once a picture had been shown, and the area not again after that: the first list of a game set an area of no size,
+and every later picture stayed black unless the game set the area again. Nearly all do, for each picture. Rocket: Robot on Wheels
+doesn't, and was black all the time (C, December 25), with its sound and at full speed.
+
+The scale is worked out before every list now, and the area and the viewport follow it. While the TV is off its last size counts,
+because a game may draw already.
+
+Check: tools/cloud/check-n64-early.py.
+
+--- a/gles2n64/src/OpenGL.c
++++ b/gles2n64/src/OpenGL.c
+@@ -85,12 +85,33 @@
+    srand( time(NULL) );
+ }
+ 
++/* How many rows the TV shows. While it is off, as many as before; a game may draw already. */
++static uint32_t OGL_Rows(void)
++{
++   static uint32_t rows = 240;
++
++   if (gln64VI.height != 0)
++      rows = gln64VI.height;
++   return rows;
++}
++
++/* The drawing area and the viewport are kept in the window's points, so both follow the scale. A
++ * game may set its drawing area once, in its first list, and never again. */
+ void OGL_UpdateScale(void)
+ {
+-   if (gln64VI.width == 0 || gln64VI.height == 0)
++   static uint32_t width = 320;
++   const float scaleY = OGL_GetScreenHeight() / (float)OGL_Rows();
++   float scaleX;
++
++   if (gln64VI.width != 0)
++      width = gln64VI.width;
++   scaleX = OGL_GetScreenWidth() / (float)width;
++   if (scaleX == OGL.scaleX && scaleY == OGL.scaleY)
+       return;
+-   OGL.scaleX = OGL_GetScreenWidth()  / (float)gln64VI.width;
+-   OGL.scaleY = OGL_GetScreenHeight() / (float)gln64VI.height;
++   OGL.scaleX = scaleX;
++   OGL.scaleY = scaleY;
++   gSP.changed |= CHANGED_VIEWPORT;
++   gDP.changed |= CHANGED_SCISSOR;
+ }
+ 
+ uint32_t OGL_GetScreenWidth(void)
+@@ -150,7 +171,7 @@
+ static void _updateViewport(void)
+ {
+    const struct FrameBuffer *buffer = FrameBuffer_GetCurrent();
+-   const uint32_t VI_height = buffer ? buffer->m_height : gln64VI.height;
++   const uint32_t VI_height = buffer ? buffer->m_height : OGL_Rows();
+    const float scaleX = buffer ? buffer->m_scaleX : OGL_GetScaleX();
+    const float scaleY = buffer ? buffer->m_scaleY : OGL_GetScaleY();
+    float Xf = gSP.viewport.vscale[0] < 0 ? (gSP.viewport.x + gSP.viewport.vscale[0] * 2.0f) : gSP.viewport.x;
+@@ -185,14 +206,14 @@
+       scaleX       = OGL_GetScaleX();
+       scaleY       = OGL_GetScaleY();
+       heightOffset = OGL_GetHeightOffset();
+-      screenHeight = gln64VI.height;
++      screenHeight = OGL_Rows();
+    }
+    else
+    {
+       scaleX       = _pBuffer->m_scaleX;
+       scaleY       = _pBuffer->m_scaleY;
+       heightOffset = 0;
+-      screenHeight = (_pBuffer->m_height == 0) ? gln64VI.height : _pBuffer->m_height;
++      screenHeight = (_pBuffer->m_height == 0) ? OGL_Rows() : _pBuffer->m_height;
+    }
+ 
+ #if 0
+--- a/gles2n64/src/gles2n64_rsp.c
++++ b/gles2n64/src/gles2n64_rsp.c
+@@ -40,6 +40,7 @@
+    uint32_t uc_start, uc_dstart, uc_dsize;
+ 
+    VI_UpdateSize();
++   OGL_UpdateScale();
+ 
+    __RSP.PC[0] = *(uint32_t*)&gfx_info.DMEM[0x0FF0];
+    __RSP.PCi   = 0;

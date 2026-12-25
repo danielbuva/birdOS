@@ -796,7 +796,11 @@ static bool unmount_packages(void)
     bool any = false;
     FILE *f = fopen("/proc/self/mounts", "re");
     while (f && n < 64 && fscanf(f, "%255s %255s %63s %*s %*d %*d", dev, where[n], type) == 3)
-        if (!strcmp(type, "squashfs") && !strncmp(dev, "/dev/loop", 9) && strcmp(where[n], "/"))
+        /* A part (bird-part.h) stays: it is read-only, holds nothing back and
+         * goes with the power. So a card with parts switches off as fast as
+         * one with everything in SYSTEM. */
+        if (!strcmp(type, "squashfs") && !strncmp(dev, "/dev/loop", 9) && strcmp(where[n], "/") &&
+            strncmp(where[n], "/run/bird/packs/", 16))
             n++;
     if (f)
         fclose(f);
@@ -840,12 +844,17 @@ static bool detach_free_loops(void)
     char mounts[16384] = "";
     int fd = open("/proc/self/mounts", O_RDONLY | O_CLOEXEC);
     if (fd >= 0) {
-        ssize_t r = read(fd, mounts, sizeof mounts - 1);
-        mounts[r > 0 ? r : 0] = 0;
+        /* One read gives about a page, less than a card with parts lists. */
+        size_t have = 0;
+        ssize_t r;
+        while (have < sizeof mounts - 1 && (r = read(fd, mounts + have, sizeof mounts - 1 - have)) > 0)
+            have += r;
+        mounts[have] = 0;
         close(fd);
     }
     bool any = false;
-    for (int k = 0; k < 16; k++) {
+    /* Parts take loop devices too, so others can have high numbers. */
+    for (int k = 0; k < 64; k++) {
         char path[64], name[24];
         snprintf(path, sizeof path, "/sys/block/loop%d/loop/backing_file", k);
         snprintf(name, sizeof name, "/dev/loop%d ", k);
@@ -920,13 +929,16 @@ static void put_card_away(void)
     static struct mnt m[64];
 #if BIRD_CHARGER_START
     /* Really off: the next start the cable makes is one again. A restart says
-     * so in the mark, for the menu (docs/CHARGER_START.md). */
-    if (shutdown_how == RB_POWER_OFF)
+     * so in the mark, for the menu (docs/CHARGER_START.md). Off for an empty
+     * battery leaves one too: no second dark start on a charger too weak. */
+    bool off = shutdown_how == RB_POWER_OFF;
+    bool empty = off && !access(path(CHARGER_START_EMPTY), F_OK);
+    if (off && !empty)
         unlink(path(CHARGER_START_MARK));
     else {
-        int fd = open(path(CHARGER_START_MARK), O_WRONLY | O_CLOEXEC | O_NOFOLLOW);
+        int fd = open(path(CHARGER_START_MARK), O_WRONLY | O_CLOEXEC | O_NOFOLLOW | (empty ? O_CREAT : 0), 0600);
         if (fd >= 0) {
-            (void)!write(fd, "r\n", 2);
+            (void)!write(fd, empty ? "e\n" : "r\n", 2);
             close(fd);
         }
     }
@@ -972,7 +984,7 @@ static void put_card_away(void)
                 (void)!write(fd, buf, (size_t)r);
             if (in >= 0)
                 close(in);
-            for (int l = 0; l < 16; l++) {
+            for (int l = 0; l < 64; l++) {
                 char path[64], back[300];
                 snprintf(path, sizeof path, "/sys/block/loop%d/loop/backing_file", l);
                 int b = open(path, O_RDONLY | O_CLOEXEC);
@@ -1040,6 +1052,46 @@ static bool wait_for_card(void (*work)(void), int which)
     return done;
 }
 
+/* Off until /run/bird/panel-beside is there. Every program has ended, so the
+ * panel goes dark, and the 120 ms its driver sleeps before the power goes
+ * (ENTER_SLEEP, then reset and supply off) run beside the card, in a process of
+ * its own, not after it in the kernel (docs/POWER_OFF.md). */
+#ifndef PANEL_SLEEP
+#define PANEL_SLEEP() write_file("/sys/class/graphics/fb0/blank", "4")
+#endif
+#define PANEL_LIMIT_MS 1000
+
+static pid_t panel_sleep(void)
+{
+    if (access(path("/run/bird/panel-beside"), F_OK))
+        return 0;
+    pid_t panel = fork();
+    if (!panel) {
+        PANEL_SLEEP();
+        _exit(0);
+    }
+    if (panel > 0)
+        off_mark("panel told to sleep");
+    return panel > 0 ? panel : 0;
+}
+
+/* Only here is it waited for, and not for ever. False: the driver is still at
+ * it, and reboot() in PID 1 would probably wait behind it for ever. */
+static bool panel_asleep(pid_t panel)
+{
+    long long end = now() + PANEL_LIMIT_MS * MS, left;
+    sigset_t child;
+    sigemptyset(&child);
+    sigaddset(&child, SIGCHLD);
+    pid_t ended;
+    while (!(ended = waitpid(panel, NULL, WNOHANG)) && (left = end - now()) > 0) {
+        struct timespec wait = { .tv_nsec = left < 100 * MS ? left : 100 * MS };
+        sigtimedwait(&child, NULL, &wait);
+    }
+    off_mark(ended ? "panel asleep" : "panel not asleep");
+    return ended;
+}
+
 /* A card that stopped answering holds whoever waits for it, KILL or not. That
  * must not be PID 1, or the handheld could only be switched off by force. */
 static void finish_shutdown(void)
@@ -1059,12 +1111,15 @@ static void finish_shutdown(void)
     kill(-1, SIGKILL);
     all_ended(SHUTDOWN_KILL_MS);
     off_mark("all ended");
+    pid_t panel = panel_sleep();
 
     /* The saves' card first: a stuck second one can't hold them up. */
     bool done = wait_for_card(put_card_away, FIRST_CARD);
     if (second_card_mounted())
         done &= wait_for_card(put_second_card_away, SECOND_CARD);
     off_mark("card put away, on to the kernel");
+    if (panel)
+        done &= panel_asleep(panel);
     if (done)
         reboot(shutdown_how);  /* The usual end. */
     /* The kernel's own way out also stops the card first and may never return.

@@ -35,7 +35,11 @@ static char queue[8][256];
 static int queue_len[8], queued;
 static void (*script)(int tenth);
 static jmp_buf done;
-static int led_writes, polls, refused, sleepers;
+static int led_writes, polls, refused;
+static int warnings, spawned;
+/* The clone's child side, and what it did before and at its exec. */
+static int as_child, execs, unblocked;
+static char sent_words[64];
 
 static int find(const char *path) {
     for (int i = 0; i < 40; i++)
@@ -144,6 +148,9 @@ static long syscall6(long number, long a0, long a1, long a2, long a3, long a4, l
         return 0;
     }
     case 198: return 11;
+    case 206: snprintf(sent_words, sizeof(sent_words), "%.*s", (int)a2, (const char *)a1); warnings++; return a2;
+    case 220: spawned++; return as_child ? 0 : 42;
+    case 221: execs++; return -2; /* the program is not there */
     case 207:
         if (!queued) return -11;
         {
@@ -158,7 +165,10 @@ static long syscall6(long number, long a0, long a1, long a2, long a3, long a4, l
         }
     case 26: return 14;
     case 74: return 15;
-    case 200: case 27: case 34: case 135: return 0;
+    case 135:
+        if (a0 == 2 /* SIG_SETMASK */ && !*(const u64 *)a1) unblocked = 1;
+        return 0;
+    case 200: case 27: case 34: return 0;
     case 35: drop((const char *)a1); return 0;
     case 38: {
         int i = find((const char *)a1);
@@ -168,7 +178,6 @@ static long syscall6(long number, long a0, long a1, long a2, long a3, long a4, l
         return 0;
     }
     case 267: return 0;
-    case 220: sleepers++; return 2; /* the parent's side */
     case 93: longjmp(done, (int)a0 + 1);
     }
     fprintf(stderr, "unexpected syscall %ld\n", number);
@@ -183,6 +192,10 @@ static void simulate(const char *label, int native, void (*steps)(int),
     memset(timers, 0, sizeof(timers));
     clock_ns = timer_count = stopped = queued = led_writes = polls = 0;
     discharging = capacity = -1;
+    warnings = spawned = execs = unblocked = 0;
+#if BIRD_BATTERY_EMPTY
+    battery_empty = (struct battery_empty){0};
+#endif
     low_state = 0;
     left = (struct bird_left){.percent = -1};
     left_shown = -2;
@@ -366,7 +379,6 @@ static void from_the_cable(void) {
     put(STATUS, "Charging\n");
     put(CHARGER_START_REASON, start_reason);
     if (start_marked) put(CHARGER_START_MARK, "");
-    sleepers = 0;
 }
 static void looked(int t) { if (t == 5) finish(); }
 static void charger_cases(void) {
@@ -383,16 +395,69 @@ static void charger_cases(void) {
         start_cable = all[i].cable;
         start_marked = all[i].marked;
         simulate(all[i].name, all[i].native, looked, from_the_cable);
-        assert(sleepers == all[i].sleeps);
+        assert(spawned == all[i].sleeps);
         assert((find(CHARGER_START_MARK) >= 0) == all[i].mark);
         printf("ok - %s\n", all[i].name);
     }
 }
 #endif
 
+#if BIRD_BATTERY_EMPTY
+/* Readings 20 s apart once the first one hits: a warning at the second, "power
+ * empty" at the third. bird-standby removes the file when it stays on, and then
+ * one reading is enough. */
+static void run_down(int t) {
+    if (t == 100) {
+        put(BATTERY_CAPACITY, "4\n"); put(BATTERY "voltage_now", "3500000\n");
+        event("battery", 0);
+    }
+    if (t == 90) assert(find("/run/bird/battery-empty") < 0);
+    /* No game starts from the first reading that says empty. */
+    if (t == 250) assert(!warnings && !spawned && find("/run/bird/battery-empty") >= 0);
+    if (t == 350) assert(warnings == 1 && !spawned && !strcmp(sent_words, "SHOW_MSG Battery low. Plug in.\n"));
+    if (t == 550) {
+        assert(spawned == 1 && find(EMPTY_ASKED) >= 0);
+        assert(!strcmp(empty_argv[0], "/flash/bird/bird-suspend.sh") && !strcmp(empty_argv[2], "empty"));
+    }
+    if (t == 2000) { assert(spawned == 1); drop(EMPTY_ASKED); }
+    if (t == 2500) {
+        assert(spawned == 2 && warnings == 1);
+        put(STATUS, "Charging\n"); put(ONLINE, "1\n"); event("axp20x-usb", "1");
+    }
+    if (t == 2600) { assert(find("/run/bird/battery-empty") < 0); finish(); }
+}
+/* One bad reading, then a good one: nothing. */
+static void one_dip(int t) {
+    if (t == 100) { put(BATTERY_CAPACITY, "0\n"); event("battery", 0); }
+    if (t == 150) { put(BATTERY_CAPACITY, "60\n"); event("battery", 0); }
+    if (t == 3000) { assert(!warnings && !spawned); finish(); }
+}
+static void high_cell(void) { unplugged(); put(BATTERY "voltage_now", "3900000\n"); }
+/* The child that speaks: bird-standby must not inherit the blocked SIGTERM,
+ * and a program that cannot start is asked again. */
+static void the_child(int t) {
+    if (t == 100) {
+        put(BATTERY_CAPACITY, "4\n"); put(BATTERY "voltage_now", "3500000\n");
+        event("battery", 0);
+    }
+    assert(t < 1000);
+}
+#endif
+
 int main(int argc, char **argv) {
 #if BIRD_CHARGER_START
     charger_cases();
+#endif
+#if BIRD_BATTERY_EMPTY
+    simulate("run down", 1, run_down, high_cell);
+    simulate("one dip", 1, one_dip, high_cell);
+    as_child = 1;
+    simulate("the child", 1, the_child, high_cell);
+    assert(execs == 1 && unblocked && find(EMPTY_ASKED) < 0);
+    as_child = 0;
+    printf("ok - empty battery\n");
+    (void)argc; (void)argv;
+    return 0;
 #endif
     static const struct {
         const char *name;

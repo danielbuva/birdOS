@@ -33,6 +33,7 @@ typedef signed long s64;
 #include "bird-menu-dim.h"
 #include "bird-battery-policy.h"
 #include "bird-charger-start.h"
+#include "bird-battery-empty.h"
 #include "menu.generated.h"
 #include "catalog.generated.h"
 #include "theme.generated.h"
@@ -717,7 +718,7 @@ static void restart_chime(void);
 static void haptic_set(u32 strength);
 static void haptic_tick(void);
 static void clip_stop(void);
-static const char *selected_status = "DIRECT FRAMEBUFFER READY";
+__attribute__((unused)) static const char *selected_status = "DIRECT FRAMEBUFFER READY";
 
 #define MENU_SEARCH_IN_PANEL 1
 #include "bird-menu-tree.h"
@@ -6830,6 +6831,10 @@ static void return_from_recent(void);
 
 #include "bird-pictures.h"
 #include "bird-menu-extras.h"
+#include "bird-ahead.h"
+#ifdef BIRD_GOODBYE
+static const char *goodbye_word; /* bird-goodbye.h */
+#endif
 #ifdef BIRD_LOOK
 #include "bird-look-run.h"
 #include LOOK_CODE
@@ -8584,7 +8589,8 @@ static __attribute__((noinline, minsize)) void refresh_card_catalog(void) {
 /* bird-standby saved a game, switched off and left its path (docs/
  * RECENT_GAMES.md). Go on there, unless someone is at the buttons: any press
  * during the start stays in the menu. The note goes first, so a game that
- * hangs is not opened again. */
+ * hangs is not opened again. With an empty battery and no charger the note
+ * stays for a later start (docs/LOW_BATTERY.md). */
 #if BIRD_CHARGER_START
 /* Whether this start goes dark (docs/CHARGER_START.md): the cable alone made it,
  * it is no restart after such a start, and no TV shows the picture. */
@@ -8609,6 +8615,13 @@ static __attribute__((noinline, minsize)) void take_resume_note(void) {
     /* A charger start opens no game: the note waits. */
     if (charger_goes_dark()) {
         resume_waits = 1;
+        return;
+    }
+#endif
+#if BIRD_BATTERY_EMPTY
+    if (battery_percent < 0) battery_percent = read_battery_percent();
+    if (battery_percent >= 0 && battery_percent <= EMPTY_PERCENT && charging_state != 1) {
+        log_text("resume_note result=kept battery=empty\n");
         return;
     }
 #endif
@@ -9468,6 +9481,10 @@ static int service_post_input_work(
                                               power_polled);
 }
 
+#ifdef BIRD_GOODBYE /* this build is that program, not the menu */
+#include "bird-goodbye.h"
+#endif
+
 /* The loop's own code is compiled small (ACTIVE_PATH.md, the launcher's size):
  * it waits, then calls drawing and navigation, which are compiled for speed. */
 __attribute__((minsize)) static int application(void) {
@@ -9661,6 +9678,7 @@ service_events:
             if (!menu_dim_level && !saver && beside != BESIDE_SLIDING)
                 timeout_ms = selected_text_scroll_poll_timeout(timeout_ms);
             timeout_ms = saver_poll_timeout(timeout_ms);
+            timeout_ms = ahead_poll_timeout(timeout_ms);
             LOOK(timeout_ms = look_poll_timeout(timeout_ms);)
         }
         if (timeout_ms != (u64)-1) {
@@ -9753,6 +9771,7 @@ service_events:
                 input_reconnect_after_drain)) {
             continue;
         }
+        if (startup_ready) service_ahead(poll_result);
         if (startup_ready && !menu_dim_level && !saver &&
             (service_pictures(poll_result) || service_clip(poll_result)))
             continue;
@@ -9783,6 +9802,7 @@ service_events:
                 catalog_index >= 0);
     }
 
+    end_ahead();
     /* What is kept and shown next is the menu, not the screensaver. */
     stop_saver();
     /* Standby keeps the level of a dimmed menu, so it need not flash first. */
@@ -9837,7 +9857,7 @@ service_events:
     return exit_action;
 }
 
-#ifndef BIRD_HOST_TEST
+#if !defined(BIRD_HOST_TEST) && !defined(BIRD_GOODBYE)
 /* Boot, the library index and other background work share four cores with
  * the menu. Real-time priority lets a press run at once instead of waiting
  * for a slice. The launcher sleeps between events and starts no children.

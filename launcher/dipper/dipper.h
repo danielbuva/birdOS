@@ -916,3 +916,59 @@ static void look_service(void) {
     box = dp_step(now);
     if (box.x1 > box.x0) dp_compose(box);
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void dp_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        dp_fill(x0 + in, y, x1 - x0 - 2 * in, 1, tone, 256U);
+    }
+}
+
+/* A pool of the look's water with a soft rim; the chosen line is a drop of cream. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 44;
+    dp_clip = (struct dp_box){0, 0, DW, DH};
+    dp_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, DP_RIM);
+    dp_slab(x0, top, x1, bottom, r, DP_WATER);
+
+    (void)dp_text(&dp_big, x0 + 26, top + 30, v->title, DP_CREAM, 256U, 220);
+    if (v->battery[0])
+        (void)dp_text(&dp_small, x1 - 26 - dp_width(&dp_small, v->battery), top + 30, v->battery, DP_DIM, 256U, 90);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? DP_WATER : DP_CREAM;
+        if (lit) {
+            dp_slab(x0 + 18, mid - 20, x1 - 18, mid + 20, 20, DP_CREAM);
+            /* It swells out of the rim. */
+            dp_slab(x0 - 3, mid - 13, x0 + 40, mid + 13, 13, DP_CREAM);
+        }
+        if (row == v->light) {
+            (void)dp_text(&dp_mid, end - 10, mid, ">", tone, 256U, 20), end -= 22;
+            end -= dp_width(&dp_mid, v->value);
+            (void)dp_text(&dp_mid, end, mid, v->value, tone, 256U, 90);
+            (void)dp_text(&dp_mid, end - 20, mid, "<", tone, 256U, 20), end -= 34;
+        }
+        (void)dp_text(&dp_mid, x0 + 44, mid, v->label[row], tone, 256U, end - x0 - 44);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = dp_text(&dp_small, x, y, "A ", DP_RIM, 256U, 40) + 8;
+    x = dp_text(&dp_small, x, y, v->open, DP_DIM, 256U, 130) + 24;
+    x = dp_text(&dp_small, x, y, "B ", DP_RIM, 256U, 40) + 8;
+    (void)dp_text(&dp_small, x, y, v->back, DP_DIM, 256U, 130);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    quick_swap(dp_back, at);
+    return at;
+}
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(dp_back);
+    dp_centred(&dp_big, 360, 250, goodbye_title(), 0xffffffU, 256U, 600);
+    goodbye_give(dp_back);
+}
+#endif

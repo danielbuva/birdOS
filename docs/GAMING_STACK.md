@@ -821,7 +821,7 @@ installed one in memory, loads the same scene and takes it all back.
 | --- | --- | --- |
 | Everything of [Before build 20](#before-build-20) | On `main` | Its rows on C |
 | [Crackling in every game](AUDIO_SESSION.md#the-crackle-in-every-game) | Fixed for 20: 10 stops in 15 minutes on A became none | V-Rally 3 on C, dani's ears |
-| [N64 in ParaLLEl](../tools/a53/gaming-trial/PARALLEL.md) | F-Zero X 97% instead of 53% on A. Conker and Majora's Mask draw with Glide64, Kirby 64, Mario Tennis and Harvest Moon 64 with GLideN64 (C, December 25: right, at 91, 79 and 79%), the rest with gln64. **Donkey Kong 64** loses letters and parts of the floor. The core for 20 is frozen at d739d47c plus that list. [every S2DEX background](../tools/a53/gaming-trial/PARALLEL.md#nintendos-program-for-flat-pictures), black before, is repaired, and so are [the commands of the games' own graphics programs](../tools/a53/gaming-trial/PARALLEL.md#what-the-games-own-graphics-programs-do-differently) and [what the drawing chip does with a pixel](../tools/a53/gaming-trial/PARALLEL.md#against-the-drawing-chip-itself), palettes that were mixed up and loads that ran past the memory included | 36 games on C, old against new |
+| [N64 in ParaLLEl](../tools/a53/gaming-trial/PARALLEL.md) | F-Zero X 97% instead of 53% on A. Conker and Majora's Mask draw with Glide64, Kirby 64, Mario Tennis, Harvest Moon 64 and a few more with GLideN64, the rest with gln64. **Donkey Kong 64** loses letters and parts of the floor. Build 20 gets the head of `claude/n64-build-20` once [every N64 game was seen beside 19 on C](../tools/a53/gaming-trial/PARALLEL.md#build-20s-core-on-c). Only Battle for Naboo is known to be slower than in 19. [every S2DEX background](../tools/a53/gaming-trial/PARALLEL.md#nintendos-program-for-flat-pictures), black before, is repaired, and so are [the commands of the games' own graphics programs](../tools/a53/gaming-trial/PARALLEL.md#what-the-games-own-graphics-programs-do-differently) and [what the drawing chip does with a pixel](../tools/a53/gaming-trial/PARALLEL.md#against-the-drawing-chip-itself), palettes that were mixed up and loads that ran past the memory included | 36 games on C, old against new |
 | [Short picture queue for GBA and PlayStation](FRAME_LATENCY.md#heavier-games-with-the-fixed-short-queue) | About 16 ms sooner in three games on C | Again with the kernel's own flip times, with a queue that shrinks |
 | [PSP, 2.0.2](#wipeout-on-psp) | 15 games and two races passed, on C also seven games' positions and an own save both ways with 19's | Longer play, own saves of a second game |
 | [Dreamcast pictures and sound](#soulcaliburs-sound) | In build 18 (A and B), not in the 17 on C | A disc change. The breaks after loading a position |
@@ -835,6 +835,18 @@ reach it. Only the wait would change anything; the rest equal the core's
 defaults or name nothing. Other Dreamcast values made no clear difference (39.6
 to 41.0 a second). N64 names are all valid. PlayStation, MAME 2003-Plus and
 Amiga carry some dead names, which turn nothing off that was found to matter.
+
+## Core options on a card
+
+RetroArch wrote every option of a core into the card's file at the end of each game, also those nobody had touched, and
+the file wins over the core. So a better default in a later build never reached a card that had played the console once.
+[bird-options.patch](../tools/system/bird-options.patch) writes only what somebody chose: a value that isn't the core's
+own, one changed in this game, or one the file names already. On main for the build after 20, in no build yet;
+[check](../tools/cloud/check-core-options.py) on a computer. Upstream writes them all as well.
+
+What stays: files that builds up to 20 wrote are full lists, and nobody can tell a choice from an old default in them.
+No such card is with anyone but us. Until the patch is in a build, a trial that changes a default must look for
+`/storage/.config/retroarch/config/<core>/<core>.opt` first. One left over on C cost Harvest Moon 64 five percent of its speed.
 
 ## mGBA version
 
@@ -1135,9 +1147,79 @@ only one patch at a time was compared, with
 The pictures in the three games show no visible damage, also with the waiting loop.
 Saved positions and save files go both ways between today's core and the one with
 nuubOS's three patches: 24 of 24 starts on B, and all 12 save files come back unchanged.
-**Owed before it is switched on:** the same for the waiting loop, somebody listening,
-and more games for the pictures. Virtua Fighter 2 and Sega Rally are still far from
-full speed.
+What is owed before it is switched on: [the list below](#before-the-saturn-changes-go-on).
+
+**Next step, on main, off, measured on B:** `saturn_sh2=1` beside `saturn_nuub=1`. Build 19's RetroArch,
+the first 7,000 pictures of each game's own opening, two rounds by turns, both within 2%:
+
+| Game | Game's thread, ms a picture | Speed (full is 60) | Memory of the player, MB |
+| --- | --- | --- | --- |
+| Virtua Fighter 2 | 19.9 to 16.1 | its heavy end 31 to 38, the middle draws 60 instead of 27 pictures | 254 to 172 |
+| Sega Rally | 24.5 to 20.9 | its heavy part 29 to 38, now 34 to 45 | 293 to 196 |
+| NiGHTS | 15.9 to 13.5 | 52 to 59, now 60 nearly everywhere | 261 to 143 |
+
+Translated code is now 2% of the thread in Sega Rally and 16 to 19% in the other two. The largest parts left are
+the graphics driver (15 to 29%, [MESA_UPLOAD](MESA_UPLOAD.md)), copies (6 to 13%) and the sprites and tiles below.
+
+What it does: it puts
+[our own SH-2 translator](../tools/system/saturn-sh2.patch) into the core. After the three
+patches about half of the game's thread is translated code of the console's two processors.
+The core's translator copies a fixed piece of code for each instruction: registers come
+from memory and go back, each memory access is a call, each block returns to C++ to find
+the next one. Ours keeps all sixteen registers in processor registers, also from block to
+block, reads and writes the work RAM directly, and jumps on by itself. What a block costs
+the game, where a time slice ends and what a saved position holds stay the same to the bit.
+
+[check-saturn-translator.py](../tools/cloud/check-saturn-translator.py) runs both side by
+side in the emulator: random programs on both processors, all instructions covered, and the
+whole console with its test program and a saved position. 240 runs with
+109,000 translated blocks and four consoles: the same everywhere, emulated, no measure of speed.
+Two faults of the core turned up. Its table for code in the cache was written past its end
+when a game used an address above the cache's 32 KB: fixed in the patch. `mac.w` without
+saturation loses the upper half of the sum: kept as it is, so that both give the same
+results, and to be corrected in both at once.
+
+**Tiles and sprites, on main, off:** `saturn_draw=1` adds
+[shorter code](../tools/system/saturn-draw.patch) for turning the console's tiles and sprites
+into a picture's parts. In the recordings from B that is 18% of the game's thread in NiGHTS,
+8% in Virtua Fighter 2 and, with backgrounds that scroll line by line, 11% in Sega Rally. The core asks the same questions for every
+pixel; within one tile only the pixel's number changes, so ours asks once and turns eight or
+sixteen numbers into colors at a time. What hangs on the single pixel stays with the core.
+[check-saturn-drawing.py](../tools/cloud/check-saturn-drawing.py) compares both, byte by byte:
+60,000 random tiles, bitmaps, sprites and scrolling maps, 0 different, and all three planted faults found
+(emulated, no measure of speed). Saved positions don't hold any of it.
+
+Measured on B on 2026-12-25 together with [the shorter upload in the graphics driver](MESA_UPLOAD.md), two rounds
+of the same scenes, `saturn_nuub` and `saturn_sh2` in both. Time of the game's own thread for one picture:
+
+| Game | Old driver, old drawing | New driver, new drawing |
+| --- | --- | --- |
+| Sega Rally | 20.8 ms (47.3 pictures a second) | 14.8 ms (57.2) |
+| Virtua Fighter 2 | 13.6 ms | 12.2 ms |
+| NiGHTS | 13.0 ms | 11.4 ms |
+
+### Before the Saturn changes go on
+
+`saturn_nuub`, `saturn_sh2` and `saturn_draw` go on together or not at all. "Old" is the core of build 20.
+
+| # | What has to pass | Games | Time on B | State |
+| --- | --- | --- | --- | --- |
+| 1 | Played exactly the same way, the console's memory is the same every 60 pictures and a whole position every 600, over 9,000 pictures: old translator against new | NiGHTS, Virtua Fighter 2, Sega Rally, Burning Rangers, Panzer Dragoon Saga (first disc) and up to six more | 10 to 15 min a game | queued |
+| 2 | In the same runs, each tile, bitmap and sprite drawn by our code and by the core's: 0 different | the same | with 1 | queued |
+| 3 | Positions at 1,800 and 5,400 pictures, made by either core, go on in both for 900 pictures with the same memory | the same | with 1 | queued |
+| 4 | The same between build 20's core and the new one with all patches, so also across the waiting loop | NiGHTS, Virtua Fighter 2, Sega Rally | 30 min | queued |
+| 5 | Out of the game and in again through birdOS, three times each way between the two cores; the picture goes on where it was | the same three | 35 min | queued |
+| 6 | The save file in the console's memory is the same to the byte after each run of 1, and opens in the other core | all | with 1 | queued |
+| 7 | 60,000 pictures (17 min) in one go: no standstill, memory use does not grow | NiGHTS | 20 min | queued |
+| 8 | Pictures of old and new side by side, looked at one by one | all | none | after 1 |
+| 9 | Speed no lower than the old core in any game of 1, with the driver of the build it goes into | all | 5 min a game | after 1 |
+| 10 | Somebody listens: music and effects in three games, two minutes each, and after going on from a position | three | 15 min | needs dani |
+
+1 to 7 take about three hours and run by themselves. A single difference in 1, 3 or 6 is a fault to find first, not a
+matter of taste. The console's sound chip runs [in batches](#saturns-sound-chip-in-batches) for 1 to 4, because only
+then does a game repeat itself exactly. The old core plays its first game twice to show that it does. 5, 7 and 9 use
+the ordinary sound path. In the emulator, with a program of our own: two runs of the old core, one of the new and one of
+build 20's give the same memory and the same position to the byte, and a position of each goes on in the others the same way.
 
 ## Saturn's sound chip in batches
 

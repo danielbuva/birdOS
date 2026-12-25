@@ -443,14 +443,16 @@ static int look_frame(void) {
     return 1;
 }
 
-/* Before the buttons work: the name on the sea. After, the whole frame follows
+/* Before the buttons work: the sea. After, the whole frame follows
  * at once. */
 static int look_startup(void) {
     if (!look_screen()) return 0;
     sw_forget();
     if (input_fd >= 0) return 1;
     pt_clear(0, PT_H);
-    pt_centred(PT_TITLE, PT_W / 2, 220, "BIRDOS", PT_W, PT_INK);
+#ifdef BIRD_GOODBYE
+    pt_centred(PT_TITLE, PT_W / 2, 220, LOOK_SAYS("HOME"), PT_W, PT_INK);
+#endif
     pt_copy(0, 0, PT_W, PT_H);
     framebuffer_barrier();
     pending_render_invalid = 0U;

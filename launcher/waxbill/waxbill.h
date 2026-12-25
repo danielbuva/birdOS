@@ -592,10 +592,8 @@ static void wx_footer(void) {
     if (random_scope() != RANDOM_NONE && x < 560) (void)wx_hint(x, "X", menu_word[WORD_RANDOM]);
 }
 
-/* Where you are on the left, our name in the middle as muOS has its own, the
- * battery on the right. */
+/* Where you are on the left, the battery on the right. */
 static void wx_header(void) {
-    int name = (int)(wx_length(WX_M, "BIRD") + wx_length(WX_M, "OS"));
     int x, end = 696, percent = battery_percent;
     if (pending_launch.kind != PENDING_LAUNCH_NONE) {
         x = wx_word(WX_M, 24, 16,
@@ -620,16 +618,13 @@ static void wx_header(void) {
         end -= wx_width(WX_S, text, length);
         (void)wx_put(WX_S, end, 18, wx_keep(text, length), length, tone, WX_PAPER);
     }
-    x = (WX_W - name) / 2;
-    x = wx_word(WX_M, x, 16, "BIRD", WX_ACCENT, WX_PAPER);
-    (void)wx_word(WX_M, x, 16, "OS", WX_INK, WX_PAPER);
     if (view == VIEW_CHOICES || wx_home()) return;
     const char *title = view == VIEW_SEARCH ? menu_node[view_node()].label
                         : view == VIEW_MENU ? menu_node[menu_page].label : current_sidebar_label();
     if (title)
     {
         /* A long name steps down a size before it loses its middle. */
-        int room = (WX_W - name) / 2 - 36;
+        int room = 300;
         u32 size = (int)wx_length(WX_M, title) > room ? WX_S : WX_M;
         (void)wx_line(size, 24, size == WX_M ? 16 : 18, title, room, WX_INK, WX_PAPER);
     }
@@ -672,7 +667,7 @@ static int look_frame(void) {
     return 1;
 }
 
-/* Before anything can be chosen: the paper and our name. */
+/* Before anything can be chosen: the paper. */
 static int look_startup(void) {
     if (!look_screen()) return 0;
     for (u32 i = 0U; i < WX_STRIPS; i++) wx_shown[i] = 0U;
@@ -767,3 +762,14 @@ static int look_panel_glyph(int small, u8 c, struct quick_glyph *g) {
                               of->top - wx_cap[size] / 2, of->advance};
     return 1;
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    wx_op_count = 0U;
+    wx_box(0, 0, WX_W, WX_H, 0, WX_PAPER);
+    wx_middle(WX_L, 0, 210, WX_W, goodbye_word, WX_INK, WX_PAPER);
+    wx_flush();
+}
+#endif

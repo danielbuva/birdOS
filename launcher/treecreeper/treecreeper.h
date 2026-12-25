@@ -1080,3 +1080,59 @@ static void tc_redraw(void) {
     tc_grow_to_end();
     tc_flush();
 }
+
+/* ---- the panel on the Menu button (bird-quick.h) ---- */
+
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    static u32 page[TC_ROWS][TC_COLUMNS];
+    static u8 rank[TC_ROWS][TC_COLUMNS];
+    static u16 leaf[TC_ROWS][TC_COLUMNS];
+    const int left = 14, wide = 52, top = 7, high = 27;
+    for (int row = 0; row < TC_ROWS; row++)
+        for (int col = 0; col < TC_COLUMNS; col++)
+            page[row][col] = tc_want[row][col], rank[row][col] = tc_rank[row][col],
+            leaf[row][col] = tc_leaf_rank[row][col];
+    for (int row = top; row < top + high; row++)
+        for (int col = left; col < left + wide; col++) {
+            int edge_row = row == top || row == top + high - 1;
+            int edge_col = col == left || col == left + wide - 1;
+            u32 shape = edge_row && edge_col ? TC_AMP : edge_row ? TC_TILDE : edge_col ? TC_BAR : TC_SPACE;
+            tc_put(col, row, shape | (u32)TC_BARK << 12 | (u32)TC_BLACK << 16, 0U);
+        }
+    (void)tc_text(left + 3, top + 2, v->title, (u32)TC_AMBER << 12, 16);
+    if (v->battery[0]) (void)tc_right(left + wide - 3, top + 2, v->battery, (u32)TC_DIM << 12);
+    for (int i = 0; i < v->count; i++) {
+        int row = top + 6 + i * 3, lit = i == v->at;
+        u32 style = lit ? (u32)TC_BLACK << 12 | (u32)TC_LIGHT << 16 : (u32)TC_IVORY << 12;
+        if (lit)
+            for (int y = row; y < row + 2; y++)
+                for (int x = left + 2; x < left + wide - 2; x++)
+                    tc_put(x, y, TC_SPACE | (u32)TC_LIGHT << 16, 0U);
+        (void)tc_text(left + 5, row, v->label[i], style, 16);
+        if (i == v->light) {
+            (void)tc_right(left + wide - 6, row, v->value, style);
+            (void)tc_text(left + wide - 9 - 2 * tc_length(v->value), row, "<", style, 1);
+            (void)tc_text(left + wide - 5, row, ">", style, 1);
+        }
+    }
+    (void)tc_text(left + 4, top + high - 3, "A", (u32)TC_LEAF << 12, 1);
+    (void)tc_text(left + 8, top + high - 3, v->open, (u32)TC_DIM << 12, 8);
+    (void)tc_text(left + 28, top + high - 3, "B", (u32)TC_BLOSSOM << 12, 1);
+    (void)tc_text(left + 32, top + high - 3, v->back, (u32)TC_DIM << 12, 8);
+    for (int row = top; row < top + high; row++)
+        for (int col = left; col < left + wide; col++) tc_draw_cell(col, row, tc_want[row][col]);
+    for (int row = 0; row < TC_ROWS; row++)
+        for (int col = 0; col < TC_COLUMNS; col++)
+            tc_want[row][col] = page[row][col], tc_rank[row][col] = rank[row][col],
+            tc_leaf_rank[row][col] = leaf[row][col];
+    return (struct quick_rect){left * TC_W, top * TC_H, (left + wide) * TC_W, (top + high) * TC_H};
+}
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    (void)tc_text((TC_COLUMNS - (int)string_length(goodbye_word)) / 2, 16, goodbye_word, TC_FG(TC_POT), 30);
+    tc_flush();
+}
+#endif

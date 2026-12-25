@@ -154,7 +154,7 @@ static const char *const ttx_branch[] = {
     "########################",
 };
 
-/* "BIRDTEXT" in blocks: three points wide, five high. */
+/* LOOK_SAYS("BIRDTEXT") in blocks: three points wide, five high. */
 static const char *const ttx_logo[] = {
     "##..###.##..##..###.###.#.#.###.",
     "#.#..#..#.#.#.#..#..#...#.#..#..",
@@ -389,7 +389,7 @@ static void ttx_header(u32 number) {
     } else {
         (void)ttx_text(0, 0, "P000", TTX_FG(TTX_WHITE), 4);
     }
-    (void)ttx_text(0, 5, "BIRDTEXT", TTX_FG(TTX_YELLOW), 8);
+    (void)ttx_text(0, 5, LOOK_SAYS("BIRDTEXT"), TTX_FG(TTX_YELLOW), 8);
     if (battery_percent >= 0 && battery_percent <= 100) {
         length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
@@ -710,7 +710,7 @@ static int look_startup(void) {
     if (input_fd >= 0) return 1;
     ttx_claim();
     ttx_fill(0, TTX_ROWS, 0, TTX_COLUMNS, TTX_BLACK);
-    (void)ttx_text(0, 5, "BIRDTEXT", TTX_FG(TTX_YELLOW), 8);
+    (void)ttx_text(0, 5, LOOK_SAYS("BIRDTEXT"), TTX_FG(TTX_YELLOW), 8);
     ttx_flush();
     pending_render_invalid = 0U;
     return 1;
@@ -753,4 +753,40 @@ static void ttx_redraw(void) {
     ttx_reveal = TTX_ROWS;
     ttx_compose();
     ttx_flush();
+}
+
+/* ---- the panel on the Menu button (bird-quick.h) ---- */
+
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    const struct { int x, y, w, h; } at = {6 * TTX_CELL_W, 4 * TTX_CELL_H, 28 * TTX_CELL_W, 16 * TTX_CELL_H};
+    static u32 page[TTX_ROWS][TTX_COLUMNS];
+    for (int row = 0; row < TTX_ROWS; row++)
+        for (int col = 0; col < TTX_COLUMNS; col++) page[row][col] = ttx_want[row][col];
+    ttx_fill(4, 16, 6, 28, TTX_BLACK);
+    ttx_fill(4, 2, 6, 28, TTX_BLUE);
+    ttx_fill(4, 16, 6, 1, TTX_BLUE);
+    ttx_fill(4, 16, 33, 1, TTX_BLUE);
+    ttx_fill(19, 1, 6, 28, TTX_BLUE);
+    (void)ttx_text(4, 8, v->title, TTX_FG(TTX_YELLOW) | TTX_BG(TTX_BLUE) | TTX_TALL, 16);
+    if (v->battery[0]) (void)ttx_right(5, 32, v->battery, TTX_FG(TTX_WHITE) | TTX_BG(TTX_BLUE));
+    for (int i = 0; i < v->count; i++) {
+        int row = 7 + i * 2, lit = i == v->at;
+        u32 style = TTX_FG(lit ? TTX_BLACK : TTX_WHITE) | TTX_BG(lit ? TTX_CYAN : TTX_BLACK) | TTX_TALL;
+        if (lit) ttx_fill(row, 2, 7, 26, TTX_CYAN);
+        (void)ttx_text(row, 8, v->label[i], style, 18);
+        if (i == v->light) {
+            (void)ttx_right(row, 32, v->value, style);
+            (void)ttx_text(row, 31 - ttx_length(v->value) - 1, "<", style, 1);
+            (void)ttx_text(row, 32, ">", style, 1);
+        }
+    }
+    (void)ttx_text(18, 8, "A", TTX_FG(TTX_RED), 1);
+    (void)ttx_text(18, 10, v->open, TTX_FG(TTX_WHITE), 9);
+    (void)ttx_text(18, 20, "B", TTX_FG(TTX_GREEN), 1);
+    (void)ttx_text(18, 22, v->back, TTX_FG(TTX_WHITE), 9);
+    for (int row = 4; row < 20; row++)
+        for (int col = 6; col < 34; col++) ttx_draw_cell(row, col, ttx_want[row][col]);
+    for (int row = 0; row < TTX_ROWS; row++)
+        for (int col = 0; col < TTX_COLUMNS; col++) ttx_want[row][col] = page[row][col];
+    return (struct quick_rect){at.x, at.y, at.x + at.w, at.y + at.h};
 }

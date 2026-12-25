@@ -255,7 +255,7 @@ static void lv_above(u32 root, u32 level, u32 hue, int home) {
     ink_box(12, 8, INK_SW - 12, LV_PANEL, 16, INK_PAPER);
     int status = ink_status(INK_SW - 26, 30, INK_SOFT);
     /* Where we are. */
-    const char *place = !level ? "birdOS" : ink_place(root, words, sizeof(words));
+    const char *place = !level ? ink_title(menu_node[MENU_NODE_HOME].label, words, sizeof(words)) : ink_place(root, words, sizeof(words));
     int px = 300;
     ink_box(px, 22, px + 10, 34, 3, hue);
     if (level > 1U) {
@@ -610,3 +610,14 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     ink_text(&ink_small, x, y, ink_note(v->back, text, sizeof(text)), INK_SOFT, 130);
     return (struct quick_rect){x0 - 4, top - 4, x1 + 4, bottom + 4};
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    ink_into(lv_back[1], INK_SW, INK_FOOT);
+    (void)ink_text(&ink_big, 360 - ink_width(&ink_big, goodbye_title()) / 2, 130, goodbye_title(), INK_TEXT, 640);
+    ink_show(lv_back[1], 0, INK_FOOT);
+    goodbye_foot(INK_FOOT);
+}
+#endif

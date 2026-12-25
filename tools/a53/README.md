@@ -31,6 +31,7 @@ phase lead keeps this table true.
 | Saturn's sound thread ([GAMING_STACK](../../docs/GAMING_STACK.md#saturns-sound-chip-in-batches)) | `--arm batch` | play-trace: CPU time and wakeups of each thread, late pictures. It marks a thread that never sleeps. In a batch run that means the game keeps the chip's interrupt on, so no gain is expected there | Whether the sound is the same: [check-saturn.py](../system/check-saturn.py) on the host, ears on B |
 | Page tables and page size, `va39=1` ([three levels](../../docs/KERNEL_SPECIALIZATION.md#three-level-page-tables)) | `--arm va39` | play-trace: `page_tables` in every run, `--tlb` for translation misses, late pictures, CPU time | How many misses walk the tables: the A53 has no counter for it |
 | Games ahead of the light, sound at their own rate ([PLAYING_GAMES](../../docs/PLAYING_GAMES.md)) | step 0, no build | [light-race](#drawing-ahead-of-the-light-isolated-lab-only): late lines and the time left. [codec-rate](#a-tone-at-a-games-own-rate-isolated-lab-only): the codec's real rate, gaps, and clicks from a recording | |
+| A game's rows shown while the frame is drawn ([AHEAD_OF_LIGHT](../../docs/AHEAD_OF_LIGHT.md)) | lab, no build | [ahead/core-race](ahead/README.md): a changed core against the panel's own clock, drawing nothing. Frames on screen, pictures a refresh late, torn refreshes, the gain, and how long each frame was kept from running | That a write reaches the glass at once: light-race's sweep, with eyes |
 | The small player ([bird-play](../../apps/player/README.md)) | `Bird/dev/small-player`, or the kit's mounts | Its own last line in `exec.log`: first picture and sound from power-on, late pictures, sound breaks. [check-player.py](../system/check-player.py): the same bytes as RetroArch. [guest/run.py](../../apps/player/guest/run.py): every refresh | Time and power, until C has run it |
 | First light, `panel_light=1` | a build | refresh-look `switch_ms`, and film | The boot log can't see light |
 | Start of birdOS, with [bird-ready](../../docs/BASELINE.md) | a build | `tune.py profile`: loader, kernel, menu, storage, apps | |
@@ -39,6 +40,7 @@ phase lead keeps this table true.
 | Volume and brightness message without a shell | a build | Programs started for one key: `processes` in `/proc/stat` before and after twenty presses with the lab's pad helper, against the build before | Key to message on the screen |
 | [Recent games](../../docs/RECENT_GAMES.md) | a build | `bird-nav-latency.py --button menu`: press to the first and last changed pixel of opening and closing. `bird-bench.py` and `journey.py` for "selection to active scope", where the shorter write is, and for boot and return with the list shown and hidden | The reads behind the menu have no time of their own |
 | Idle cores that power down ([IDLE_POWER](../../docs/IDLE_POWER.md#idle-cores-that-power-down)) | `--arm rest`, `rest=1` | [core-wake](#core-wake-isolated-lab-only): what a wake costs with the state off, on and held. play-trace: `powered_down_pct`, which must be 0 in a game. `idle_power.py rest=1` for [the draw at the menu](../../docs/IDLE_POWER.md#measuring-it) | Milliwatts in a game |
+| A rest at the lowest voltage between frames ([FRAME_POWER](../../docs/FRAME_POWER.md)), a study: nothing is in a build | `frame-rest --arms top,frame,rest` | [frame-rest](#power-inside-a-frame-isolated-lab-only): the time of every step change, frames that began before the top step was back, the work's own time after a rest, and what each arm saves in busy cores by the chip's thermometer. [frame_power.py](frame_power.py) `read` gives the verdict | Milliwatts, and a real game: it plays a loop of its own |
 | Code for the A53 itself ([CORTEX_A53](../../docs/CORTEX_A53.md)) | `zstd_registers=1`, `only_a53=1`, a compiler flag | [why](#why-a-program-takes-its-cycles) for a core or a program outside a game, [core_model.py](#what-the-core-does-with-short-sequences) for a rule, [cycles.py](#where-a-program-would-lose-cycles) to find the line without a handheld. A complete start decides for the kernel | Kernel code by cause: `why` counts user time |
 | Lid, menu idle, memory | | `tune.py standby`, `power`, `memory` | |
 
@@ -650,6 +652,75 @@ clang --target=aarch64-linux-gnu --sysroot="$TOOLCHAIN/aarch64-rocknix-linux-gnu
 
 Checked in [a four-core guest](../cloud/README.md#idle-cores-guest).
 
+### Power inside a frame (isolated lab only)
+
+[frame-rest.c](frame-rest.c) plays a game's loop without a game and asks what the
+chip saves at its lowest voltage: idle, with a rest between frames, and all the
+time. It reads no milliwatts. It compares each arm with what a known piece of work
+does to the chip's own thermometer, so every answer is in busy cores, and it needs
+no battery run. [FRAME_POWER](../../docs/FRAME_POWER.md#the-smallest-experiment) has
+the question and the marks. The study is closed and this has run on no handheld:
+a run is optional and not planned. It uses the kernel's `userspace` governor and
+only the steps the kernel offers, and a second process puts the governor and the
+cores back whatever ends it. Never put it in SYSTEM.
+
+```sh
+clang --target=aarch64-linux-gnu --sysroot="$TOOLCHAIN/aarch64-rocknix-linux-gnu/sysroot" \
+    -fuse-ld=lld -mcpu=cortex-a53 -O2 -static -pthread -Wall -Wextra -Werror \
+    tools/a53/frame-rest.c -o "$scratch/frame-rest"
+```
+
+As root over SSH, on the cable, the menu on the screen and idle for three minutes
+first (it has dimmed by then and the chip has settled), lid open, nobody touching it:
+
+```sh
+/tmp/frame-rest --label b-cable >>/tmp/frame-rest.jsonl          # 24 minutes: top, low, frame
+python3 -B tools/a53/frame_power.py read frame-rest.jsonl        # on the Mac: GO ON or KILLED
+/tmp/frame-rest --arms top,frame,rest >>/tmp/frame-rest.jsonl    # only after GO ON, 24 minutes
+/tmp/frame-rest --arms top,frame,cap >>/tmp/frame-rest.jsonl     # saver's own saving, beside it
+/tmp/frame-rest --arms top,park,frame >>/tmp/frame-rest.jsonl    # two cores switched off
+```
+
+- **Arms:** `top` and `low` are an idle chip at the top step and at the fastest
+  step of the lowest voltage, `park` the top step with cores 2 and 3 switched off,
+  `frame` the known work (`--work-us`, 2 ms of every refresh on core 1), `rest`
+  the same with the lowest voltage between frames, `cap` the same at the lowest
+  voltage all the time. A window is 75 seconds, of which the first 25 do not count.
+- **At most three arms in a run, in an order that favours none.** With three it
+  is the six orders ABC BCA CAB ACB CBA BAC after one window that is not kept:
+  every arm follows each of the others three times and has the same mean time.
+  So a room that warms, a case that warms slowly and the heat that the arm before
+  left behind cancel out of every comparison, settled thermometer or not. The
+  reader takes all the runs in one file together.
+- **`rest` changes the voltage 120 times a second**, for seven and a half minutes
+  of its run. Nothing here has done that before. On B or A first, and
+  [the coordinator's call](../../docs/FRAME_POWER.md#the-smallest-experiment).
+- **The meters** are read by a thread of their own, four times a second at moments
+  that have nothing to do with the frame: four thermometers, and once a second the
+  battery's and the cable's voltage. On the cable only the thermometer can be
+  believed, and `read` says when it can't: the known work must stand out from
+  its own repeats by eight standard errors.
+- **The answer** comes with its standard error. Within two of them of a mark it
+  is TOO CLOSE TO CALL, and `--rounds 2` or `3` decides. `read` also says how
+  much of the arm before a window still held on the thermometer. Over 30% it
+  gives no verdict and asks for longer windows.
+- **It refuses** while a game runs, above 65 °C, under 20% charge, without the
+  `userspace` governor, or when the offered steps are not a table
+  [bird-perf.h](../system/bird-perf.h) knows. It stops at 85 °C, and when a game
+  starts: that game keeps the governor its start set. A `kill -9` of both
+  processes leaves the `userspace` governor at one step until the next game or
+  restart.
+- **Unplugged** the same lines read the battery's voltage. `--arms top,low` with
+  `--rounds 3`, then `read --ohm 0.15`, turns its difference into milliwatts,
+  with the resistance that [idle_power.py](idle_power.py) finds.
+- `python3 tools/a53/frame_power.py` alone prints the model's table, `steps` what
+  each speed bin offers.
+
+Checked on a pretend handheld by
+[test-frame-power.py](../../kernel/rocknix/tests/test-frame-power.py), compiled for
+AArch64 with GCC 13 and run under user-mode emulation. That says nothing about a
+unit.
+
 ### Start cost (isolated lab only)
 
 [start-cost.c](start-cost.c) starts one program many times and prints one JSON
@@ -686,6 +757,8 @@ sound card and counts gaps, for RetroArch and SDL games. Build and steps:
 [AUDIO_SESSION](../../docs/AUDIO_SESSION.md#measuring-it-on-a-unit).
 
 ### Drawing ahead of the light (isolated lab only)
+
+The other half of this lab, with real cores, the rule for a late row and a kit for a unit, is [ahead/](ahead/README.md).
 
 [light-race.c](light-race.c) is step 0 of [how birdOS plays games](../../docs/PLAYING_GAMES.md#build-order).
 It plays a core that draws 160 lines into the one buffer on the panel, `--spare` milliseconds ahead of the

@@ -40,26 +40,76 @@ The public page lets anyone try the choices and makes no card yet
 
 ## The design
 
-**One build, one signed list, any set of its packs.** The base always holds the
-system, menu, small cores and players. Only big parts become packs.
+**One build, one signed list, any set of its packs.** The base holds the system and
+the menu.
 
-### What becomes a pack
+### Every emulator is a choice
+
+dani, 2026-12-24, for builds after 20. Built on a branch, in no build.
+
+dani chose (2026-12-25): **the small emulators are always on the card**, with no switch and no
+choice. They are RetroArch and its single cores, OpenBOR and the player, all inside SYSTEM, so no
+start, launch or byte of memory is spent on leaving them out. **The big ones are parts** that the
+card page leaves out and the handheld deletes and adds: PSP, DS, arcade and ScummVM. A part is
+attached after apps ready only for the game played last, and any other at its first game.
+
+`LAYOUT = "in-system"` in [alpha-parts.py](../tools/system/alpha-parts.py) holds this. The other two
+layouts there (`parts`, `retroarch-in-system`) are not chosen and wait to be removed; so do the
+core parts' rows. A `-core-NAME` or `-openbor` line that a card may hold in `choices.txt` is read by
+no start and no launch, and an update keeps it without effect.
+
+- The music and video player (`mpv`) is in SYSTEM too, so it is on every card.
+- Where they are mounted (host tests only, never on a handheld):
+  - `bird-parts`, after `rocknix-autostart`, beside the read-ahead: the part of the game played
+    last (`bird-scope parts`, from `recent.txt`), so that `bird-last-game` finds its files and
+    starting it pays no mount. Only a build split into parts (`BIRD_ALPHA_PARTS=1`,
+    `-DBIRD_PARTS`) has the service.
+  - Every other part, and a game pressed before this ran, mounts at the launch.
+  - `bird-ahead`, off: the part of a console somebody rests on in the menu
+    ([how](APPS_READY_PATH.md#an-emulator-before-its-game-is-chosen)).
+  - Power off leaves parts attached. A read-only mount does not hold the card back: the
+    remount read-only went through and cleared exFAT's dirty flag with a part attached
+    (our kernel in an emulator, 2026-12-24).
+  - What it costs: about 0.65 MB of kernel memory for each part mounted since the start, at
+    SYSTEM's 128 KB blocks (C, 2026-12-25). 32 KB blocks take 0.27 MB and load the largest core
+    27 ms slower.
+
+### Changing it on the handheld
+
+Manage > Software > Add or delete emulators ([emulators.py](../tools/system/emulators.py), host tests only, on
+no handheld) lists the big things only, each ON CARD or DELETED: PSP, DS, arcade, ScummVM and its
+two data parts, PortMaster, 32-bit ports and Books. The small emulators have no row. Deleting asks
+first and says what stays; deleting PortMaster takes the 32-bit ports with it. It frees the part
+alone: the copy of PortMaster in the ports folder stays for the person's ports. For arcade and
+ScummVM, which have save folders of their own, it then asks "Delete game save files too?" with No
+first, and counts the games, every player's. Only that emulator's folders go, never games. X or Y
+there cancels like B, and a B pressed while it deletes keeps the save files. Backup and sync never
+delete, so their copies stay and deleted saves can come back with the next sync. Adding one back
+needs an update file of the running build on the card. A guest changes nothing. The screen's texts
+are English only so far.
+
+### What became a pack before that
 
 A pack saves download and storage, the lowest priority. It costs a mount before
-its first launch, the highest one. So a pack must be big, and nothing small
-leaves SYSTEM:
+its first launch, the highest one:
 
 | Part | Pack, bytes | Codec | Notes |
 | --- | ---: | --- | --- |
-| Books (KOReader) | 38,105,088 | zstd 19 | 47,534,080 with LZ4 HC |
-| PortMaster | 31,866,880 | zstd 19 | 37,978,112 with LZ4 HC. 111 MB more on first use |
-| Arcade: FBNeo, MAME 2003-Plus | 22,765,568 | zstd 19 | 34,963,456 with LZ4 HC. About 2 MB less again with [packed relocations](../tools/system/README.md#second-pass-measured-on-build-15) |
-| PSP | 22,380,544 | zstd 19 | 27,684,864 with LZ4 HC |
-| 32-bit ports (Box86 and Box64 only) | 18,001,920 | LZ4 HC | Needs PortMaster |
-| DS (`ds`, DraStic today) | 8,069,120 | LZ4 HC | Small, but separate so it can be withdrawn. Named for the console, so a card keeps its choice if the emulator changes |
-| Import saves (`save-import`) | 16,384 | LZ4 HC | Too small to matter for size. dani made it a choice. Packed on a host, not in a Mac build yet |
-| ScummVM's Japanese, Chinese and Korean fonts (`scummvm-cjk`) | about 38,300,000 (estimate) | zstd 19 | `fonts-cjk.dat`, after build 20, built nowhere yet. Without it a few games in those languages show no text or stop. So does ScummVM's own menu set to one of them |
-| ScummVM's Ultima data (`scummvm-ultima`) | about 15,800,000 (estimate) | zstd 19 | `ultima.dat`, after build 20, built nowhere yet. Ultima I, IV and VI, Martian Dreams and Savage Empire need it; without it ScummVM says it could not find it. Ultima IV is free and most of the file |
+| Books (KOReader) | 37,998,592 | zstd 19 | 47,534,080 with LZ4 HC |
+| PortMaster | 29,880,320 | zstd 19 | 37,978,112 with LZ4 HC. 111 MB more on first use |
+| Arcade: FBNeo, MAME 2003-Plus | 19,329,024 | zstd 19 | 34,963,456 with LZ4 HC. About 2 MB less again with [packed relocations](../tools/system/README.md#second-pass-measured-on-build-15) |
+| PSP | 19,279,872 | zstd 19 | 27,684,864 with LZ4 HC |
+| 32-bit ports (Box86 and Box64 only) | 11,591,680 | zstd 19 | 18,104,320 with LZ4 HC, as in the trial. Needs PortMaster |
+| DS (`ds`, DraStic today) | 6,623,232 | zstd 19 | 8,069,120 with LZ4 HC, as in the trial. Small, but separate so it can be withdrawn. Named for the console, so a card keeps its choice if the emulator changes |
+| Import saves (`save-import`) | 20,480 | LZ4 HC | Too small to matter for size. dani made it a choice. Packed on a host, not in a Mac build yet |
+| ScummVM's Japanese, Chinese and Korean fonts (`scummvm-cjk`) | 38,264,832 | zstd 19 | `fonts-cjk.dat`, after build 20. Without it a few games in those languages show no text or stop. So does ScummVM's own menu set to one of them |
+| ScummVM's Ultima data (`scummvm-ultima`) | 15,810,560 | zstd 19 | `ultima.dat`, after build 20. Ultima I, IV and VI, Martian Dreams and Savage Empire need it; without it ScummVM says it could not find it. Ultima IV is free and most of the file |
+
+ScummVM itself is 74,027,008 bytes, zstd 19. Sizes are those of the Mac's trial build of 2026-12-25; the zstd
+sizes of DS and 32-bit ports are from build 20's files, packed on a computer. Both had LZ4 HC until then, though in
+build 20's SYSTEM the same files are zstd. On C zstd parts load faster than LZ4 ones, a large core 865 against
+1036 ms and a small one 42 against 45, for about 0.6 MB more memory while the part is attached. DS and Box themselves
+were not timed.
 
 The two ScummVM data packs are two more mounts before the first ScummVM game after power-on, also on a card that
 has them (not timed). A card without ScummVM needs neither. Neither names ScummVM as a prerequisite, so that an
@@ -71,7 +121,7 @@ download and to keep on a card. All four packs together are 115,118,080 bytes, s
 with everything holds 3.6 MB more than today.
 
 **A start from a part must not be slower than from SYSTEM.** Two things make the reads
-the same: the four parts use SYSTEM's codec (zstd 19, 128 KiB blocks), and the mount
+the same: every part but the tiny Import saves uses SYSTEM's codec (zstd 19, 128 KiB blocks), and the mount
 turns read-ahead off on its loop device, as bird-init does for SYSTEM
 ([bird-part.h](../tools/system/bird-part.h)). With LZ4 HC the arcade pack alone was
 12 MB more to read from the card. What is left is the one mount before the first
@@ -137,8 +187,8 @@ Presets therefore differ in size, not in speed. The page must not say otherwise.
   leaves out one row or page ([addresses](MENU.md#tiles)).
   A missing or damaged file shows every row, since such a card has every part.
   If a part was chosen but Manage > Software > Updates has not added it yet, its row shows
-  and returns to the menu. The mount at the press is part of the launch work
-  (step 3). Until it lands, a `BIRD_ALPHA_PARTS=1` build can't run Import saves.
+  and returns to the menu. Import saves attaches its part at the press
+  (`bird-scope part save-import`).
 - **Wi-Fi and Bluetooth** are in the same table (`tool_part` in
   [the launcher](../launcher/bird-launcher.c)), ready for when they become the
   parts `wifi` and `bluetooth`. No card can leave them out today, so their rows show.
@@ -162,12 +212,55 @@ Presets therefore differ in size, not in speed. The page must not say otherwise.
 | listed by name, or needed by one that is kept | installed |
 | listed as `-name` | left out |
 | in neither list | installed, since the card's build had that function |
-| in neither list, and marked `extra` in the signed description | left out: no older build had it |
+| in neither list, and marked `extra` in the signed description | left out, unless the person says yes when the update [offers it](#new-parts-in-an-update) |
+| `retroarch` | whatever the list says: installed with the first part that needs it, gone with the last |
 
-A missing or damaged file leaves nothing out. Before selecting a new build the
+A missing or damaged file brings nothing back: the card keeps the parts its running build
+has, and gets those the running build didn't know. A part whose own file is lost as well looks the same as one that was
+deleted, so nothing guesses: a repair lists in `Bird/log/rescue.txt` what it left out, and the next update names what is
+"NOT ON THIS CARD" and asks before it writes any `-name`. Before selecting a new build the
 updater writes down every one of its parts, so the menu, which hides a row only
 for a `-name` line, matches what is on the card. A part that is brand new, not split off
 from the base, needs `"extra": true` in its `alpha-layout.json` row.
+
+### New parts in an update
+
+*For the build after 20. Host tests and emulator, on no unit.*
+
+Before it installs, an update that has `extra` parts the card never heard of names them and asks once: "NEW IN THIS
+VERSION", their names, "ADD ALL 3? 12 MB". B or no answer leaves them out and writes `-name`, so no later update asks again.
+It asks only when there is room for them. Over Wi-Fi it asks before the download, so nothing waits afterwards. A build up to 20
+has already asked its own questions by then, so its update waits 30 seconds for this one and goes on.
+
+The names come from [parts.tsv](../tools/system/parts.tsv), which travels in the signed update. A
+[test](../kernel/rocknix/tests/test-alpha-parts.py) wants a line there for every part.
+
+### Delete or add one part on the handheld
+
+*For the build after 20. Host tests and emulator, on no unit.* The menu's screen calls the running build's `handheld.py`:
+
+| Call | What it does |
+| --- | --- |
+| `part delete NAME` | Deletes the part, whatever can't run without it, and RetroArch with the last part that needs it. Never a save |
+| `part add NAME` | Copies the part, and what it needs, out of an update file of this same build on the card. No other file is unpacked |
+| `part forget` | After going back to the older build: deletes the newer one, which is the way out of status 4 |
+
+| Exit status | Meaning |
+| --- | --- |
+| 0 | Done |
+| 1 | Refused. The reason is printed |
+| 3 | An update still waits for Keep. Its answer comes first, so a part never differs between two builds |
+| 4 | The older build runs beside a newer one: `part forget` first |
+| 5 | No update file of this build on the card |
+
+The order is what a power cut can't hurt:
+
+- **Delete:** write what games left in memory (`bird-scope save`), take the part's lock `/run/bird/packs/.NAME.lock`, unmount it,
+  remove its empty folder (which ends the copies in services with mounts of their own), wait until no loop device holds the
+  file, write the list, erase the file. Unmounting is tried for two seconds, because something may just be reading ahead. A file deleted while still held would keep BIRD-DATA from going read-only at power off.
+- **Add:** the file, checked against the signed description, then the list. What it needs comes first.
+- **A save that waits in memory** is written by RetroArch or PPSSPP, so those two stay until it is on the card. Any other part
+  can go: on a full card its room is just what the save waits for, and it is tried again right after.
 
 ### In the browser
 
@@ -381,11 +474,15 @@ can be measured, it stays in the base. Steps 8 to 10 don't hold up 1 to 7.
 [`bird-part.h`](../tools/system/bird-part.h) mounts a part in `bird-scope`, at
 the first launch that needs it, before anything looks for its files. It stays
 mounted until power-off. A build that isn't split pays one `lstat` when such a
-game or tool starts, and nothing at boot or in the menu.
+game or tool starts, and nothing at boot or in the menu. Writing a save left over from
+before a restart mounts `retroarch` first.
 
 | Start | Parts |
 | --- | --- |
 | A book | `koreader` |
+| A RetroArch game | `retroarch`, then the core's part |
+| OpenBOR | `openbor` |
+| Films and music | `mpv` |
 | PSP, DS | `ppsspp`, `ds` |
 | FBNeo, MAME 2003-Plus | `arcade` |
 | A port, or Play > Ports > PortMaster | `portmaster-runtime`, then `compat32` if the card has it |

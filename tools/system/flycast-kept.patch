@@ -1,0 +1,837 @@
+# birdOS laboratory for kept code (docs/KEPT_CODE.md, tools/a53/kept), GPL-2.0-or-later; not selected.
+# Goes on top of flycast-short.patch and flycast-order.patch (the shorter translation, on the
+# branch dani/project-thread-5a16ke until its games pass). Without BIRD_KEPT_RECORD, BIRD_KEPT_USE
+# or BIRD_KEPT_COUNT the core runs the same instructions as without this patch, apart from one
+# call with nothing to do when a block is translated, thrown away or rewritten.
+--- a/core/hw/sh4/dyna/blockmanager.cpp
++++ b/core/hw/sh4/dyna/blockmanager.cpp
+@@ -196,6 +196,9 @@ void bm_AddBlock(RuntimeBlockInfo* blk)
+ 
+ void bm_DiscardBlock(RuntimeBlockInfo* block)
+ {
++#if HOST_CPU == CPU_ARM64
++	ngen_KeptDiscard(block);
++#endif
+ 	// Remove from block map
+ 	auto it = blkmap.find((void*)block->code);
+ 	verify(it != blkmap.end());
+--- a/core/hw/sh4/dyna/driver.cpp
++++ b/core/hw/sh4/dyna/driver.cpp
+@@ -466,6 +466,9 @@ static void recSh4_Init(void)
+ 
+ static void recSh4_Term(void)
+ {
++#if HOST_CPU == CPU_ARM64
++	ngen_KeptEnd();
++#endif
+ 	INFO_LOG(DYNAREC, "recSh4 Term");
+ 	bm_Term();
+ 	Sh4_int_Term();
+--- a/core/hw/sh4/dyna/ngen.h
++++ b/core/hw/sh4/dyna/ngen.h
+@@ -69,6 +69,9 @@ extern "C" {
+ void emit_Write32(u32 data);
+ void emit_Skip(u32 sz);
+ u32 emit_FreeSpace();
++// Laboratory only (rec-ARM64/kept.h)
++void ngen_KeptDiscard(RuntimeBlockInfo *block);
++void ngen_KeptEnd();
+ void* emit_GetCCPtr();
+ void emit_SetBaseAddr();
+ 
+--- a/core/libretro/common.cpp
++++ b/core/libretro/common.cpp
+@@ -254,6 +254,7 @@ static void context_to_segfault(host_context_t* reictx, void* segfault_ctx)
+ 
+ #if !defined(TARGET_NO_EXCEPTIONS)
+ bool ngen_Rewrite(size_t& addr,size_t retadr,size_t acc);
++bool ngen_KeptFault(void *context);
+ u32* ngen_readm_fail_v2(u32* ptr,u32* regs,u32 saddr);
+ bool VramLockedWrite(u8* address);
+ bool BM_LockedWrite(u8* address);
+@@ -346,6 +347,10 @@ static void signal_handler(int sn, siginfo_t * si, void *segfault_ctx)
+ 		context_to_segfault(&ctx, segfault_ctx);
+ 	}
+ #elif HOST_CPU == CPU_ARM64
++	else if (dyna_cde && ngen_KeptFault(segfault_ctx))
++	{
++		// kept code (laboratory): the access was done the slow way, the context says where to go on
++	}
+ 	else if (dyna_cde && ngen_Rewrite(ctx.pc, 0, 0))
+ 	{
+ 		context_to_segfault(&ctx, segfault_ctx);
+--- /dev/null
++++ b/core/rec-ARM64/kept.h
+@@ -0,0 +1,703 @@
++// Laboratory only, no build uses it: kept code (birdOS docs/KEPT_CODE.md, tools/a53/kept).
++//
++// BIRD_KEPT_RECORD=file  writes every translated block, so that a tool can make kept code from them.
++// BIRD_KEPT_USE=file     loads pieces made by that tool. A piece replaces a path through several
++//                        blocks. It is put in place only when every one of its blocks has just been
++//                        translated to exactly the bytes the piece was proven against, and it is taken
++//                        out again when one of those blocks goes.
++// BIRD_KEPT_COUNT=file   counts, for a game on its owner's card, how much of its time is in blocks
++//                        that kept code could replace and whether the same blocks come back in the
++//                        next session. The file holds numbers only. file.keys beside it holds one
++//                        64-bit sum per block, for the comparison with the next session.
++// Without any of the three nothing here runs. Where the system starts the program that loads the
++// core, the three can stand as NAME=value lines in /run/bird-lab/kept.env instead.
++#pragma once
++#include <algorithm>
++#include <map>
++#include <signal.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <string>
++#include <ucontext.h>
++#include <unordered_map>
++#include <unordered_set>
++#include <vector>
++#include "hw/sh4/sh4_interpreter.h"
++
++namespace kept
++{
++struct Reloc { u32 offset, kind, arg; };
++struct Member { u32 vaddr, guest_len; u64 guest_hash; u32 body_len; u64 body_hash; u32 entry; };	// entry: where its way in is, or ~0
++struct Region
++{
++	std::vector<Member> members;
++	std::vector<u8> code;
++	std::vector<Reloc> relocs;
++	std::vector<std::pair<u32, u32>> borders;	// first instruction of a block's part, and its way out
++	std::vector<RuntimeBlockInfo *> blocks;
++	u8 *where = NULL;
++	u8 *lies = NULL;	// where its code still lies after it was taken out: the processor may be inside until the next border
++	std::vector<u32> entry_words;
++	bool dead = false;
++};
++
++static std::vector<Region> regions;
++static std::multimap<u32, std::pair<u32, u32>> by_vaddr;
++static FILE *record;
++static bool started;
++static u32 installs, kills, refused, slow_accesses;
++static bool after_reset;
++
++// For BIRD_KEPT_COUNT. why: 0 kept code could replace the block, else the first thing in the way.
++enum { CAN, NOT_PLAIN, END, START, CALL, BRANCH, CONSTANT, UNKNOWN, FAULTED, WHYS };
++static const char *const why_names[WHYS] = { "can be replaced", "not plain code in memory", "kind of end", "start", "calls a helper", "branch inside", "constant beside the code", "instruction not known", "an access faulted" };
++struct Count { u64 key, samples; u32 body, context_reads, context_writes, game, cycles; u8 why, end; };
++static std::unordered_map<u32, Count> counts;
++static std::unordered_set<u64> keys_before, keys_now;
++static std::string count_name;
++static u64 slice_ends, samples_all, compiles, same_again, other_again, resets, discards;
++static std::vector<std::pair<u64, u64>> course;	// translations and resets so far, every 0x400000 time slices (about 9 seconds of the game)
++
++static u64 fnv(const u8 *p, size_t n, u64 h = 0xcbf29ce484222325ull)
++{
++	for (size_t i = 0; i < n; i++)
++	{
++		h ^= p[i];
++		h *= 0x100000001b3ull;
++	}
++	return h;
++}
++
++static const char *setting(const char *name)
++{
++	const char *value = getenv(name);
++	if (value != NULL)
++		return value;
++	static std::map<std::string, std::string> lines;
++	static bool looked;
++	if (!looked)
++	{
++		looked = true;
++		FILE *f = fopen("/run/bird-lab/kept.env", "r");
++		char line[512];
++		while (f != NULL && fgets(line, sizeof(line), f) != NULL)
++		{
++			char *equals = strchr(line, '=');
++			if (equals == NULL)
++				continue;
++			*equals = 0;
++			std::string rest = equals + 1;
++			while (!rest.empty() && (rest.back() == '\n' || rest.back() == '\r'))
++				rest.pop_back();
++			lines[line] = rest;
++		}
++		if (f != NULL)
++			fclose(f);
++	}
++	auto it = lines.find(name);
++	return it == lines.end() ? NULL : it->second.c_str();
++}
++
++static void say()
++{
++	if (record != NULL)
++	{
++		fprintf(record, "E %u %u %u %u\n", installs, kills, refused, slow_accesses);
++		fclose(record);
++	}
++	if (setting("BIRD_KEPT_USE") != NULL)
++		fprintf(stderr, "kept: %zu pieces, %u put in place, %u taken out, %u refused, %u accesses the slow way\n", regions.size(), installs, kills, refused, slow_accesses);
++}
++
++// Everything read goes into a sum, so that one wrong bit anywhere in a piece is noticed
++static u64 read_sum;
++static bool get(FILE *f, void *to, size_t n)
++{
++	if (fread(to, 1, n, f) != n)
++		return false;
++	read_sum = fnv((const u8 *)to, n, read_sum);
++	return true;
++}
++
++static void write_counts();
++
++static void start()
++{
++	started = true;
++	const char *name = setting("BIRD_KEPT_RECORD");
++	if (name != NULL)
++		record = fopen(name, "w");
++	name = setting("BIRD_KEPT_USE");
++	if (name != NULL)
++	{
++		FILE *f = fopen(name, "rb");
++		char magic[8];
++		u32 version = 0, count = 0;
++		if (f != NULL && get(f, magic, 8) && memcmp(magic, "BIRDKEPT", 8) == 0 && get(f, &version, 4) && version == 2 && get(f, &count, 4))
++		{
++			for (u32 i = 0; i < count; i++)
++			{
++				Region piece;
++				u32 n = 0;
++				read_sum = 0xcbf29ce484222325ull;
++				bool ok = get(f, &n, 4) && n >= 1 && n < 4096;
++				for (u32 m = 0; ok && m < n; m++)
++				{
++					Member x;
++					ok = get(f, &x.vaddr, 4) && get(f, &x.guest_len, 4) && get(f, &x.guest_hash, 8) && get(f, &x.body_len, 4) && get(f, &x.body_hash, 8) && get(f, &x.entry, 4);
++					ok = ok && x.entry % 4 == 0;
++					piece.members.push_back(x);
++				}
++				u32 size = 0;
++				ok = ok && get(f, &size, 4) && size >= 4 && size <= 1024 * 1024 && size % 4 == 0;
++				if (ok)
++				{
++					piece.code.resize(size);
++					ok = get(f, piece.code.data(), size);
++				}
++				ok = ok && get(f, &n, 4) && n < 65536;
++				for (u32 m = 0; ok && m < n; m++)
++				{
++					Reloc x;
++					ok = get(f, &x, 12) && x.offset % 4 == 0 && x.offset + 4 <= size && x.kind == 0 && (x.arg == 0 || x.arg == 12);
++					piece.relocs.push_back(x);
++				}
++				ok = ok && get(f, &n, 4) && n < 65536;
++				for (u32 m = 0; ok && m < n; m++)
++				{
++					u32 at[2];
++					ok = get(f, at, 8) && at[0] % 4 == 0 && at[1] % 4 == 0 && at[0] + 4 <= size && at[1] + 4 <= size;
++					piece.borders.push_back(std::make_pair(at[0], at[1]));
++				}
++				const u64 sum_now = read_sum;
++				u64 sum = 0;
++				ok = ok && get(f, &sum, 8) && sum == sum_now;
++				if (!ok)
++				{
++					// A damaged piece and all behind it are not used
++					fprintf(stderr, "kept: piece %u is damaged, %u of %u used\n", i, i, count);
++					break;
++				}
++				piece.blocks.assign(piece.members.size(), NULL);
++				for (u32 m = 0; m < piece.members.size(); m++)
++					by_vaddr.insert(std::make_pair(piece.members[m].vaddr, std::make_pair((u32)regions.size(), m)));
++				regions.push_back(piece);
++			}
++		}
++		else
++			fprintf(stderr, "kept: %s can't be used\n", name);
++		if (f != NULL)
++			fclose(f);
++	}
++	if (record != NULL || name != NULL)
++		atexit(say);
++	name = setting("BIRD_KEPT_COUNT");
++	if (name != NULL)
++	{
++		count_name = name;
++		atexit(write_counts);
++		FILE *f = fopen((count_name + ".keys").c_str(), "rb");
++		u64 key;
++		while (f != NULL && fread(&key, 8, 1, f) == 1)
++			keys_before.insert(key);
++		if (f != NULL)
++			fclose(f);
++	}
++}
++
++static bool counting()
++{
++	if (!started)
++		start();
++	return !count_name.empty();
++}
++
++// What a block is made of, from its translation alone
++static void look(const RuntimeBlockInfo *block, const u8 *guest, Count& c)
++{
++	static const u32 known[][2] = { {0xffffffff, 0xd503201f}, {0x1f800000, 0x11000000}, {0x1f800000, 0x12000000}, {0x1f800000, 0x12800000}, {0x1f800000, 0x13000000},
++		{0x1f800000, 0x13800000}, {0x3b000000, 0x39000000}, {0x3b200000, 0x38000000}, {0x3b200c00, 0x38200800}, {0x1f000000, 0x0a000000}, {0x1f200000, 0x0b000000},
++		{0x1f200000, 0x0b200000}, {0x1fe0fc00, 0x1a000000}, {0x1fe00800, 0x1a800000}, {0x5fe00000, 0x1ac00000}, {0x5fe00000, 0x5ac00000}, {0x1f000000, 0x1b000000},
++		{0xff200c00, 0x1e200800}, {0xff207c00, 0x1e204000}, {0xff20fc00, 0x1e202000}, {0xff201fe0, 0x1e201000}, {0xff200c00, 0x1e200c00}, {0xff000000, 0x1f000000},
++		{0x7f20fc00, 0x1e200000}, {0xbf000400, 0x0f000000}, {0x9f200400, 0x0e200400}, {0xfffffc00, 0x7e30d800}, {0xffe08400, 0x6e000400}, {0xffe0fc00, 0x5e000400} };
++	const u32 *w = (const u32 *)block->code;
++	const u32 n = block->relink_offset / 4;
++	const u32 end = (u32)block->BlockType;
++	c.body = n;
++	c.cycles = block->guest_cycles;
++	c.context_reads = c.context_writes = c.game = 0;
++	c.end = (u8)end;
++	u8 why = CAN;
++	if (block->temp_block || !block->read_only || guest == NULL)
++		why = NOT_PLAIN;
++	else if (end != 0 && end != 2 && end != 16 && end != 17 && end != 8 && end != 10 && end != 12)
++		why = END;
++	else if (n < 2 || (w[0] & 0xffc003ff) != 0x7100037b || (w[1] & 0xff00001f) != 0x54000004)
++		why = START;
++	for (u32 i = 2; i < n; i++)
++	{
++		const u32 x = w[i];
++		u8 here = CAN;
++		if ((x & 0x7c000000) == 0x14000000)
++			here = (x >> 31) ? CALL : BRANCH;
++		else if ((x & 0xfffffc1f) == 0xd63f0000)
++			here = CALL;
++		else if ((x & 0xff9ffc1f) == 0xd61f0000 || (x & 0xff000010) == 0x54000000 || (x & 0x7e000000) == 0x34000000 || (x & 0x7e000000) == 0x36000000)
++			here = BRANCH;
++		else if ((x & 0x3b000000) == 0x18000000)
++			here = CONSTANT;
++		else
++		{
++			here = UNKNOWN;
++			for (const auto& k : known)
++				if ((x & k[0]) == k[1])
++				{
++					here = CAN;
++					break;
++				}
++		}
++		if (why == CAN)
++			why = here;
++		const u32 base = (x >> 5) & 31;
++		const bool vector = (x >> 26) & 1;
++		const u32 opc = (x >> 22) & 3;
++		if (((x & 0x3b000000) == 0x39000000 || (x & 0x3b200c00) == 0x38000000) && base == 28)
++			(opc == 1 || opc == 3 || (!vector && opc == 2) ? c.context_reads : c.context_writes)++;
++		else if ((x & 0x3b200c00) == 0x38200800 && base == 29)
++			c.game++;
++	}
++	c.why = why;
++}
++
++static void write_counts()
++{
++	const std::string tmp = count_name + ".tmp";
++	FILE *f = fopen(tmp.c_str(), "w");
++	if (f == NULL)
++		return;
++	// A sample is the end of a time slice, so a block is met as often as it uses the console's
++	// cycles. "work" turns that into this processor's instructions: samples times the block's
++	// instructions for one of the console's cycles.
++	u64 samples_why[WHYS] = {}, blocks_why[WHYS] = {}, samples_end[18] = {};
++	double work_why[WHYS] = {}, work = 0, reads = 0, writes = 0, game = 0, can_reads = 0, can_writes = 0, can_game = 0, again_work = 0, can_again_work = 0;
++	u64 again_blocks = 0, can_again_blocks = 0;
++	std::vector<double> order;
++	for (const auto& it : counts)
++	{
++		const Count& c = it.second;
++		const double one = (double)c.samples / (c.cycles != 0 ? c.cycles : 1);
++		const double w = one * c.body;
++		samples_why[c.why] += c.samples;
++		blocks_why[c.why]++;
++		work_why[c.why] += w;
++		samples_end[c.end < 18 ? c.end : 0] += c.samples;
++		work += w;
++		reads += one * c.context_reads;
++		writes += one * c.context_writes;
++		game += one * c.game;
++		if (c.why == CAN)
++		{
++			can_reads += one * c.context_reads;
++			can_writes += one * c.context_writes;
++			can_game += one * c.game;
++		}
++		if (keys_before.count(c.key))
++		{
++			again_work += w;
++			again_blocks++;
++			if (c.why == CAN)
++			{
++				can_again_work += w;
++				can_again_blocks++;
++			}
++		}
++		order.push_back(w);
++	}
++	std::sort(order.begin(), order.end(), [](double a, double b) { return a > b; });
++	fprintf(f, "kept count 2\nslice_ends %llu samples %llu blocks %zu translations %llu again_same %llu again_other %llu resets %llu discards %llu\n",
++			(unsigned long long)slice_ends, (unsigned long long)samples_all, counts.size(), (unsigned long long)compiles, (unsigned long long)same_again,
++			(unsigned long long)other_again, (unsigned long long)resets, (unsigned long long)discards);
++	fprintf(f, "work %.0f context_reads %.0f context_writes %.0f game_accesses %.0f\n", work, reads, writes, game);
++	for (u32 i = 0; i < WHYS; i++)
++		fprintf(f, "why %u work %.0f samples %llu blocks %llu : %s\n", i, work_why[i], (unsigned long long)samples_why[i], (unsigned long long)blocks_why[i], why_names[i]);
++	fprintf(f, "replaceable: context_reads %.0f context_writes %.0f game_accesses %.0f\n", can_reads, can_writes, can_game);
++	for (u32 i = 0; i < 18; i++)
++		if (samples_end[i] != 0)
++			fprintf(f, "end %u samples %llu\n", i, (unsigned long long)samples_end[i]);
++	fprintf(f, "session_before blocks %zu ; back again the same: work %.0f blocks %llu ; of those replaceable: work %.0f blocks %llu\n", keys_before.size(),
++			again_work, (unsigned long long)again_blocks, can_again_work, (unsigned long long)can_again_blocks);
++	fprintf(f, "translations and resets by time, every 4194304 time slices:");
++	for (const auto& then : course)
++		fprintf(f, " %llu/%llu", (unsigned long long)then.first, (unsigned long long)then.second);
++	fprintf(f, "\n");
++	double sum = 0;
++	size_t at = 0;
++	for (u32 share : { 50, 80, 90, 95, 99 })
++	{
++		while (at < order.size() && sum * 100 < work * share)
++			sum += order[at++];
++		fprintf(f, "hottest blocks for %u%% of the work: %zu\n", share, at);
++	}
++	fclose(f);
++	rename(tmp.c_str(), count_name.c_str());
++	const std::string keys = count_name + ".keys";
++	f = fopen((keys + ".tmp").c_str(), "wb");
++	if (f == NULL)
++		return;
++	for (u64 key : keys_now)
++		fwrite(&key, 8, 1, f);
++	fclose(f);
++	rename((keys + ".tmp").c_str(), keys.c_str());
++}
++
++// The game is closed
++static void end()
++{
++	if (!count_name.empty())
++		write_counts();
++}
++
++// The end of a time slice in the block at this address. Every fourth one is counted.
++static void sample(u32 vaddr)
++{
++	++slice_ends;
++	if ((slice_ends & 0x3fffff) == 0 && course.size() < 4096)
++		course.push_back(std::make_pair(compiles, resets));
++	if ((slice_ends & 3) != 0)
++		return;
++	auto it = counts.find(vaddr);
++	if (it != counts.end())
++		it->second.samples++;
++	// about every 40 seconds of play, in case the end of the game is not seen
++	if ((++samples_all & 0x3fffff) == 0)
++		write_counts();
++}
++
++static void flush(void *from, void *to)
++{
++	vmem_platform_flush_cache(CC_RW2RX(from), CC_RW2RX(to), from, to);
++}
++
++static u32 branch(const u8 *from, const u8 *to)
++{
++	return 0x14000000 | (u32)((to - from) >> 2 & 0x03ffffff);
++}
++
++static void install(Region& piece, const RuntimeBlockInfo *newest)
++{
++	const u32 size = piece.code.size();
++	// One piece for a way in. A branch there is another piece's.
++	bool room = emit_FreeSpace() >= size + 64 * 1024;
++	// Kept code leaves through the main loop's own search for the next block, behind its test
++	// whether the processor still runs: the same search a block's own end does
++	const u32 *loop = (const u32 *)CodeCache;
++	if (loop[1] != 0xb9412780 || (loop[2] & 0xff00001f) != 0x34000000)
++		room = false;
++	// With the console's memory management unit on, the main loop and the way to memory are others
++	if (mmu_enabled())
++		room = false;
++	// A jump to a block's address must find that very block: it is the one the search finds,
++	// or the newest one, which the search does not know yet
++	for (u32 m = 0; room && m < piece.members.size(); m++)
++	{
++		const void *found = (const void *)bm_GetCodeByVAddr(piece.members[m].vaddr);
++		if (piece.blocks[m] == newest ? found != (const void *)ngen_FailedToFindBlock : found != (const void *)CC_RW2RX(piece.blocks[m]->code))
++			room = false;
++	}
++	for (u32 m = 0; room && m < piece.members.size(); m++)
++		if (piece.members[m].entry != ~0u && ((*(u32 *)piece.blocks[m]->code & 0xfc000000) == 0x14000000 || piece.members[m].entry + 4 > size))
++			room = false;
++	if (!room)
++	{
++		refused++;
++		return;
++	}
++	u8 *rw = (u8 *)emit_GetCCPtr();
++	memcpy(rw, piece.code.data(), size);
++	for (const Reloc& x : piece.relocs)
++	{
++		u32 *at = (u32 *)(rw + x.offset);
++		*at = (*at & 0xfc000000) | (branch(rw + x.offset, (u8 *)CodeCache + x.arg) & 0x03ffffff);
++	}
++	emit_Skip(size);
++	flush(rw, rw + size);
++	piece.where = piece.lies = rw;
++	piece.entry_words.assign(piece.members.size(), 0);
++	for (u32 m = 0; m < piece.members.size(); m++)
++	{
++		if (piece.members[m].entry == ~0u)
++			continue;
++		u32 *entry = (u32 *)piece.blocks[m]->code;
++		piece.entry_words[m] = *entry;
++		*entry = branch((u8 *)entry, rw + piece.members[m].entry);
++		flush(entry, entry + 1);
++	}
++	installs++;
++	if (installs <= 64)
++		fprintf(stderr, "kept: piece %u in\n", (u32)(&piece - &regions[0]));
++	if (record != NULL)
++		fprintf(record, "I %u %llx %u\n", (u32)(&piece - &regions[0]), (unsigned long long)(uintptr_t)CC_RW2RX(rw), size);
++}
++
++// The way in goes back to the block. Whatever is inside leaves at the next border.
++static void kill(Region& piece, const char *why)
++{
++	if (piece.where == NULL)
++		return;
++	for (u32 m = 0; m < piece.members.size(); m++)
++		if (piece.blocks[m] != NULL && piece.entry_words[m] != 0)
++		{
++			u32 *entry = (u32 *)piece.blocks[m]->code;
++			*entry = piece.entry_words[m];
++			flush(entry, entry + 1);
++		}
++	for (const auto& b : piece.borders)
++		*(u32 *)(piece.where + b.first) = branch(piece.where + b.first, piece.where + b.second);
++	flush(piece.where, piece.where + piece.code.size());
++	piece.where = NULL;
++	kills++;
++	if (kills <= 64)
++		fprintf(stderr, "kept: piece %u out, %s\n", (u32)(&piece - &regions[0]), why);
++	if (record != NULL)
++		fprintf(record, "K %u %s\n", (u32)(&piece - &regions[0]), why);
++}
++
++static void compiled(RuntimeBlockInfo *block, u32 end_reg)
++{
++	if (!started)
++		start();
++	if (record == NULL && regions.empty() && count_name.empty())
++		return;
++	if (after_reset)
++	{
++		// New code is written from the start of the cache again. Whatever was inside a piece has
++		// left it: the way here is the search for a block or the end of a block's own code.
++		for (Region& piece : regions)
++			piece.lies = NULL;
++		after_reset = false;
++	}
++	const u8 *guest = GetMemPtr(block->addr, block->sh4_code_size);
++	const u8 *code = (const u8 *)block->code;
++	if (!count_name.empty())
++	{
++		const u32 ends[5] = { (u32)block->BlockType, block->BranchBlock, block->NextBlock, block->guest_cycles, end_reg };
++		const u64 key = fnv((const u8 *)ends, sizeof(ends), fnv(code, block->relink_offset, guest != NULL ? fnv(guest, block->sh4_code_size) : 0));
++		auto it = counts.find(block->vaddr);
++		if (it == counts.end())
++			it = counts.insert(std::make_pair(block->vaddr, Count{})).first;
++		else
++			(it->second.key == key ? same_again : other_again)++;
++		const bool faulted_before = it->second.why == FAULTED && it->second.key == key;
++		it->second.key = key;
++		look(block, guest, it->second);
++		if (faulted_before)
++			it->second.why = FAULTED;
++		keys_now.insert(key);
++		compiles++;
++	}
++	u32 meta[6] = { (u32)block->BlockType, block->BranchBlock, block->NextBlock, block->guest_cycles, end_reg, (u32)block->has_jcond };
++	if (record != NULL)
++	{
++		fprintf(record, "B %llx %08x %08x %u %u %u %08x %08x %u %u %u %u %x %u %u ", (unsigned long long)(uintptr_t)CC_RW2RX(block->code),
++				block->vaddr, block->addr, block->sh4_code_size, block->guest_cycles, (u32)block->BlockType, block->BranchBlock, block->NextBlock,
++				block->relink_offset, block->host_code_size, (u32)block->has_jcond, end_reg, block->fpu_cfg.full, (u32)block->read_only, (u32)block->temp_block);
++		for (u32 i = 0; guest != NULL && i < block->sh4_code_size; i++)
++			fprintf(record, "%02x", guest[i]);
++		fputs(guest == NULL ? "- " : " ", record);
++		for (u32 i = 0; i < block->host_code_size; i++)
++			fprintf(record, "%02x", code[i]);
++		fputc('\n', record);
++		fflush(record);
++	}
++	if (block->temp_block || guest == NULL)
++		return;
++	auto range = by_vaddr.equal_range(block->vaddr);
++	if (range.first == range.second)
++		return;
++	const u64 guest_hash = fnv(guest, block->sh4_code_size);
++	const u64 body_hash = fnv((const u8 *)meta, sizeof(meta), fnv(code, block->relink_offset));
++	for (auto it = range.first; it != range.second; ++it)
++	{
++		Region& piece = regions[it->second.first];
++		const Member& m = piece.members[it->second.second];
++		if (piece.dead || m.guest_len != block->sh4_code_size || m.guest_hash != guest_hash || m.body_len != block->relink_offset || m.body_hash != body_hash)
++			continue;
++		piece.blocks[it->second.second] = block;
++		if (piece.where == NULL && std::find(piece.blocks.begin(), piece.blocks.end(), (RuntimeBlockInfo *)NULL) == piece.blocks.end())
++			install(piece, block);
++	}
++}
++
++static void discarded(RuntimeBlockInfo *block)
++{
++	auto range = by_vaddr.equal_range(block->vaddr);
++	for (auto it = range.first; it != range.second; ++it)
++	{
++		Region& piece = regions[it->second.first];
++		if (piece.blocks[it->second.second] != block)
++			continue;
++		kill(piece, "block gone");
++		piece.blocks[it->second.second] = NULL;
++	}
++	if (record != NULL)
++		fprintf(record, "D %llx\n", (unsigned long long)(uintptr_t)CC_RW2RX(block->code));
++	discards++;
++}
++
++static void reset()
++{
++	for (Region& piece : regions)
++	{
++		kill(piece, "all blocks gone");
++		piece.blocks.assign(piece.members.size(), NULL);
++	}
++	if (record != NULL)
++		fprintf(record, "X\n");
++	resets++;
++	after_reset = true;
++}
++
++// An access to the game's memory faulted inside kept code: an address that is no plain memory, at
++// a place where the session the piece was made from never met one. A block's own code is rewritten
++// then, to call the slow way from now on. Here the access is done the slow way once and the piece is
++// taken out, so the block's own code takes over at the next border and is rewritten when it faults.
++// The slow way does not look at the console's registers. That is the quick translator's own rule:
++// it keeps any of them in processor registers across such a call.
++static bool fault(void *context)
++{
++	if (regions.empty())
++		return false;
++	ucontext_t *uc = (ucontext_t *)context;
++	const u8 *here = (const u8 *)CC_RX2RW(uc->uc_mcontext.pc);
++	Region *piece = NULL;
++	for (Region& one : regions)
++		if (one.lies != NULL && here >= one.lies && here < one.lies + one.code.size())
++			piece = &one;
++	if (piece == NULL)
++		return false;
++	const u32 op = *(const u32 *)here;
++	const u32 size = op >> 30, opc = (op >> 22) & 3, rt = op & 31, rm = (op >> 16) & 31;
++	const bool vector = (op >> 26) & 1;
++	// The vector registers are in a record behind the general ones. A processor with longer vector
++	// registers (not the handheld's) has a second record for them, and that one counts on the way back.
++	struct fpsimd_context *vectors = NULL;
++	u8 *longer = NULL;
++	u32 longer_bytes = 0;
++	bool extra = false;
++	for (u8 *at = (u8 *)uc->uc_mcontext.__reserved; ; )
++	{
++		struct _aarch64_ctx *head = (struct _aarch64_ctx *)at;
++		if (head->magic == 0 || head->size == 0)
++			break;
++		if (head->magic == FPSIMD_MAGIC)
++			vectors = (struct fpsimd_context *)at;
++		else if (head->magic == SVE_MAGIC && head->size > sizeof(struct sve_context))
++		{
++			longer_bytes = ((struct sve_context *)at)->vl;
++			longer = at + SVE_SIG_REGS_OFFSET;
++		}
++		else if (head->magic == EXTRA_MAGIC && !extra)
++		{
++			extra = true;
++			at = (u8 *)(uintptr_t)((struct extra_context *)at)->datap;
++			continue;
++		}
++		at += head->size;
++	}
++	// The prover lets only this form of access into kept code: [x29, x register], 1 to 8 bytes
++	if ((op & 0x3b200c00) != 0x38200800 || ((op >> 5) & 31) != 29 || ((op >> 12) & 15) != 6 || (vector && (vectors == NULL || size < 2 || opc > 1))
++			|| (!vector && ((size == 3 && opc > 1) || (size == 2 && opc == 3))))
++	{
++		fprintf(stderr, "kept: a fault inside kept code at %08x, which is no access to the game's memory\n", op);
++		abort();
++	}
++	const u32 address = rm == 31 ? 0 : (u32)uc->uc_mcontext.regs[rm];
++	// As when translated code calls the slow way: a write may meet a page that is watched
++	sigset_t before;
++	pthread_sigmask(SIG_SETMASK, &uc->uc_sigmask, &before);
++	if (opc == 0)
++	{
++		u64 value = 0;
++		if (vector)
++			memcpy(&value, &vectors->vregs[rt], 8);
++		else if (rt != 31)
++			value = uc->uc_mcontext.regs[rt];
++		if (size == 0)
++			WriteMem8(address, (u8)value);
++		else if (size == 1)
++			WriteMem16(address, (u16)value);
++		else if (size == 2)
++			WriteMem32(address, (u32)value);
++		else
++			WriteMem64(address, value);
++	}
++	else
++	{
++		u64 value = size == 0 ? (u8)ReadMem8(address) : size == 1 ? (u16)ReadMem16(address) : size == 2 ? (u32)ReadMem32(address) : (u64)ReadMem64(address);
++		if (!vector && opc >= 2)
++		{
++			const u32 shift = 64 - (8 << size);
++			value = (u64)((s64)(value << shift) >> shift);
++			if (opc == 3)
++				value = (u32)value;
++		}
++		if (vector)
++		{
++			const u64 wide[2] = { value, 0 };
++			memcpy(&vectors->vregs[rt], wide, 16);
++			if (longer != NULL && longer_bytes >= 16)
++			{
++				memset(longer + rt * longer_bytes, 0, longer_bytes);
++				memcpy(longer + rt * longer_bytes, wide, 16);
++			}
++		}
++		else if (rt != 31)
++			uc->uc_mcontext.regs[rt] = value;
++	}
++	pthread_sigmask(SIG_SETMASK, &before, NULL);
++	uc->uc_mcontext.pc += 4;
++	slow_accesses++;
++	if (record != NULL)
++		fprintf(record, "F %u %x %08x\n", (u32)(piece - &regions[0]), (u32)(here - piece->lies), address);
++	if (piece->where != NULL)
++	{
++		kill(*piece, "access went the slow way");
++		piece->dead = true;
++	}
++	return true;
++}
++
++// An access to the game's memory faulted in a block's own code, which is rewritten now
++static void rewritten(uintptr_t host_pc)
++{
++	if (record != NULL)
++		fprintf(record, "W %llx\n", (unsigned long long)host_pc);
++	if (regions.empty() && count_name.empty())
++		return;
++	RuntimeBlockInfoPtr block = bm_GetBlock2((void *)host_pc);
++	if (block == NULL)
++		return;
++	auto counted = counts.find(block->vaddr);
++	if (counted != counts.end() && counted->second.why == CAN)
++		counted->second.why = FAULTED;
++	// The block is no longer the one a piece was proven against
++	auto range = by_vaddr.equal_range(block->vaddr);
++	for (auto it = range.first; it != range.second; ++it)
++	{
++		Region& piece = regions[it->second.first];
++		if (piece.blocks[it->second.second] != block.get())
++			continue;
++		kill(piece, "access changed");
++		piece.dead = true;
++	}
++}
++}
++
++// Stands in for UpdateSystem at the end of a time slice while counting: the main loop has the
++// block's address in its second argument register there
++static int kept_update(unsigned long, u32 vaddr)
++{
++	kept::sample(vaddr);
++	return UpdateSystem();
++}
+--- a/core/rec-ARM64/rec_arm64.cpp
++++ b/core/rec-ARM64/rec_arm64.cpp
+@@ -65,6 +65,8 @@ struct DynaRBI : RuntimeBlockInfo
+ 	}
+ };
+ 
++#include "kept.h"
++
+ static jmp_buf jmp_env;
+ static u32 cycle_counter;
+ 
+@@ -103,6 +105,7 @@ void ngen_init()
+ 
+ void ngen_ResetBlocks()
+ {
++	kept::reset();
+ 	mainloop = NULL;
+ 	if (mmu_enabled())
+ 		ngen_FailedToFindBlock = &ngen_FailedToFindBlock_mmu;
+@@ -1506,7 +1509,10 @@ public:
+ 			Str(w0, MemOperand(x2));
+ 		}
+ 		Stp(lr, x1, MemOperand(sp, -16, PreIndex));
+-		GenCallRuntime(UpdateSystem);
++		if (kept::counting())
++			GenCallRuntime(kept_update);
++		else
++			GenCallRuntime(UpdateSystem);
+ 		Ldp(lr, x1, MemOperand(sp, 16, PostIndex));
+ 		Cbnz(w0, &do_interrupts);
+ 		Ldr(w0, MemOperand(x28, offsetof(Sh4Context, CpuRunning)));
+@@ -2415,6 +2421,7 @@ void ngen_Compile(RuntimeBlockInfo* block, bool force_checks, bool reset, bool s
+ 
+ 	delete compiler;
+ 	compiler = NULL;
++	kept::compiled(block, ((DynaRBI *)block)->end_reg);
+ }
+ 
+ void ngen_CC_Start(shil_opcode* op)
+@@ -2477,6 +2484,7 @@ static const u32 op_sizes[] = {
+ };
+ bool ngen_Rewrite(unat& host_pc, unat, unat)
+ {
++	kept::rewritten(host_pc);
+ 	//LOGI("ngen_Rewrite pc %zx\n", host_pc);
+ 	u32 *code_ptr = (u32 *)CC_RX2RW(host_pc);
+ 	u32 armv8_op = *code_ptr;
+@@ -2532,6 +2540,21 @@ static void generate_mainloop()
+ 	compiler = nullptr;
+ }
+ 
++void ngen_KeptDiscard(RuntimeBlockInfo *block)
++{
++	kept::discarded(block);
++}
++
++bool ngen_KeptFault(void *context)
++{
++	return kept::fault(context);
++}
++
++void ngen_KeptEnd()
++{
++	kept::end();
++}
++
+ RuntimeBlockInfo* ngen_AllocateBlock()
+ {
+ 	generate_mainloop();

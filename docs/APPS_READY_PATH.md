@@ -1,6 +1,6 @@
 # From the menu to applications: who waits for whom
 
-A study of 2026-12-23 of main at 343933b. **Analysis only. Of all this only [the test](#the-test) is built.** The [boot roadmap](BOOT_STAGES.md#next-boot-work)
+A study of 2026-12-23 of main at 343933b. **Analysis only. Of all this [the test](#the-test) is built, and [one piece](#an-emulator-before-its-game-is-chosen) is written and off.** The [boot roadmap](BOOT_STAGES.md#next-boot-work)
 stays the plan. Numbers are ms after Linux starts. **M** measured on A, **S** a sum or difference of measured values, **E** estimate,
 **G** counted in the emulator, which shows bytes and order but not A's times.
 
@@ -178,12 +178,57 @@ Being cancelled matters in two rows only: the last one, which already stops for 
 | **Measure, then move** | `supervisor.sh` taking over | It is what a quickly chosen game waits for (build 18's logs on A). Rows 8 and 9 above |
 | **Overlap** | The codec's power-up in the early archive | The only long wait that needs no card. Row 7 above |
 | **Defer** | Wi-Fi, Bluetooth and crash log behind the game's files | They stay automatic, about 0.5 s later. Nobody who opens Manage at a normal speed sees it (E) |
-| **Later, by what is on the screen** | The core of a system once its list is open, the last game's core for Recent | The card is idle while someone reads a list. Only after the exact list, and only at idle priority |
+| **Later, by what is on the screen**, written, off | The emulator of a console once somebody rests on it or on one of its games | The card is idle while someone reads a list. [Below](#an-emulator-before-its-game-is-chosen) |
 | **Drop** | `orphan_file` | Row 2 above |
 | **Leave** | Library check, background digest, seed, all four safety rows | They are where they belong |
 | **Not worth it for a person** | Applications ready much before 380 | Nobody can press that soon. The two lines (row 1) and the pack (row 4) then only bring the first game's files forward by what they save. Decide them after build 18's marks |
 
 **So the target changes:** once applications are ready at about 400, the time from A on a game to its first picture is worth more than the time from the menu to ready.
+
+### An emulator before its game is chosen
+
+Written for the build after 20 and **off**: only a card with the file `Bird/dev/emulator-ahead` on BIRD-DATA has it, from the next start on. On no handheld yet.
+
+**What there is to gain** (C, 2026-12-25, first start with nothing in memory, the emulator as a part, without against with its files read before):
+
+| | Without | Read before |
+| --- | ---: | ---: |
+| PSP, press to first picture (35 starts) | 2.17 s | 1.82 s |
+| FBNeo, loading alone | 0.71 s | 0.12 s |
+| DS, loading alone | 0.25 s | 0.03 s |
+| ScummVM, loading alone | 2.37 s | 0.19 s |
+
+So reading early matters far more than whether the emulator lies in SYSTEM (PSP 2.09 s) or beside it. The small ones have less to give: Gambatte is
+0.2 MB packed, mGBA 0.5, Genesis Plus GX 0.7, Mupen64Plus 1.4, so 10 to 60 ms of card (E) and the unpacking. They are read too, because that costs as little.
+
+**How.** Somebody rests 0.4 s on a console, on its list or on a game of it (Recent and Favorites too). The menu writes that game's path to
+`/run/bird/ahead` and asks PID 1 for `bird-ahead` ([bird-ahead.h](../launcher/bird-ahead.h)). `bird-scope ahead` finds the emulator as a launch does, the chosen one
+included, and mounts its part. `bird-ready ahead` then reads its files at idle priority, one block of 128 KB at a time: the emulator's own, the
+kiosk's when it is not a core, and what all games share. The start has read the last two already, so they cost nothing unless a long game pushed them out. When
+they are gone they matter: with only PPSSPP's own file read before, PSP still took 7 MB from the card and showed its picture at 1.82 s, with everything in memory at 1.33 (C).
+
+| Limit | How it is held |
+| --- | --- |
+| Nothing before applications are ready | PID 1 starts it only after `bird-last-game` |
+| Off means off | `bird-last-game` looks for the switch once, at the start, and leaves the mark `/run/bird/ahead-on` in memory. The menu and PID 1 look only for the mark, so a card that hangs holds up neither |
+| Never in the way of the menu | One wake-up more for each rest, none while idle. Idle priority for card and CPU. The menu does nothing but one small write in RAM |
+| A game or app chosen meanwhile | The menu takes the file away as it leaves. The reader looks for it before every block, so at most one block is still read. A launch that needs the same part waits for its mount, and never mounts twice |
+| One console at a time | A new wish ends the reader of the one before. Each console is asked for once until the next menu |
+| Memory | Only page cache, which the kernel takes back first, and only while 64 MB are free. So it pushes nothing out. When games have filled the memory it does nothing |
+| Parts that can be deleted | A deleted or damaged part is not mounted. Deleting one leaves the menu first, which ends the reader, and a mounted part without a reader can be let go |
+
+**What it costs with the file:** the first rest on each console reads its emulator from the card once, PSP and three small ones together 20.2 MB, so about 0.9 s of card in the background
+on C (E). The second reads and starts nothing. A new menu after a game asks again, and finds the files in memory (G). About 0.65 MB of kernel memory stays for each part mounted, until power off (C). The menu program is 800 bytes larger, 432 packed,
+on every card (clang 18), about 0.02 ms at start (E). Without the file each rest on another console costs the menu one wake-up
+and one lookup in memory, and the start one lookup on the card.
+
+`bird-last-game` is on in every build and reads the same list, so DraStic's three new lines there also help a DS game that was played last.
+
+**Checked** in the emulated handheld with PSP as a part ([check-emulator-ahead.py](../tools/cloud/check-emulator-ahead.py)): without the file five consoles rested on
+mount nothing and read nothing. With it PSP is mounted and read, looking again reads nothing, two consoles passed in 0.1 s each are not asked for, and a PSP
+game chosen 50 ms into the reading ends it at once and runs from the part. The part can then be let go, and one whose file is gone stays unmounted.
+Its times say nothing about the handheld.
+**Owed:** [B44](HANDHELD_CHECKS.md) on C.
 
 ### The test
 

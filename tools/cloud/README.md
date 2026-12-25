@@ -318,7 +318,7 @@ four cores.
 
 [check-update-writes.py](check-update-writes.py) loses power after every single card write of
 an install, a go back, a keep and a repair, the same with an added
-[theme](../../docs/FRONTENDS.md#choosing-one-and-keeping-it) chosen, and choosing, changing, renewing and leaving one. It checks what the loader, the check at start and
+[theme](../../docs/FRONTENDS.md#choosing-one-and-keeping-it) chosen, and choosing, changing, renewing and leaving one, and deleting and adding an [optional part](../../docs/CHOICES.md#delete-or-add-one-part-on-the-handheld) (`part-delete`, `part-delete-last`, `part-add`, `part-install`), and an update that moves the emulators into SYSTEM or out of it (`part-into-system`, `part-out-of-system`), and an update whose file brings a look and a language (`along-install`). It checks what the loader, the check at start and
 the next update make of each card
 ([results](../../docs/ONE_BUILD_UPDATE.md#power-cuts-between-two-writes)). Run it for every change
 to how the updater or the rescue tool writes. With `--start` it also starts Linux from the worst
@@ -355,7 +355,7 @@ to 15 fails: its updater and its rescue tool have the
 
 ## First press
 
-[check-first-press.py](check-first-press.py) starts a finished build on the emulated handheld and presses Menu and A
+[check-first-press.py](check-first-press.py) starts a finished build on the emulated handheld and opens Recent and presses A
 as soon as the card's files are there, for the early first game (B42 in the [handheld checks](../../docs/HANDHELD_CHECKS.md)).
 It goes through the build's own Linux, early archive, release folder, SYSTEM and supervisor to the menu, the game and
 back: without the early game, with it, with a power cut in it, and with a press before the files are there. On the
@@ -372,7 +372,41 @@ stand-in takes RetroArch's place and counts how often its game was played. Its c
 four cores, so times show the order and not the handheld's speed. About ten minutes on a cloud machine with four
 cores, half of them for filling the card once. The five cases passed there on 2026-12-24 with build 18's Linux
 and SYSTEM and main's programs, with `bird/` as a folder and packed, also inside a container. A missing switch
-file and a save that is not written each gave `FAIL`. No run on a Mac or with build 20 yet.
+file and a save that is not written each gave `FAIL`. Passed again on 2026-12-25 with PSP as a part and Recent opened from Home,
+since the Menu button opens the quick panel after build 20. No run on a Mac or with build 20 yet.
+
+[check-emulator-ahead.py](check-emulator-ahead.py) uses the same board and card for an
+[emulator read ahead](../../docs/APPS_READY_PATH.md#an-emulator-before-its-game-is-chosen), with a build that has PSP as a part. The arguments are the same. Passed on
+2026-12-25 with build 18's Linux and SYSTEM, main's programs and PPSSPP moved into a part.
+
+## A build through one loader file
+
+[check-loader-build.py](check-loader-build.py) starts a finished build from an emulated card through exactly the loader
+files it is given, before a build or a loader goes onto a handheld. bird-boot is taken out of the file itself, and
+everything after it comes from the card: the build's Linux, early archive, SYSTEM and supervisor, up to ready
+applications. Nothing is added, so no button is pressed. Not in it: the boot ROM, the first stage, BL31. On the Mac,
+with the inputs of [the first press](#first-press):
+
+```sh
+tools/cloud/loader-build-docker.sh BUILD STORAGE LOADER...
+```
+
+## Parts guest
+
+[check-parts-guest.py](check-parts-guest.py) starts a signed build whose big emulators are parts
+([CHOICES](../../docs/CHOICES.md)) on the same emulated card, up to the menu, and plays, deletes and loses parts.
+`release.sh` runs it on the files it has signed, before they count as a build. By hand it is one command with Docker:
+
+```sh
+tools/cloud/parts-guest-docker.sh BUILD STORAGE [PROBE]
+```
+
+Four starts of one card, each a line `PASS` or `FAIL`: `menu`; `all` (PSP played last: only its part is attached, no
+service failed, PPSSPP finds its libraries, a Game Boy and an arcade game run, then PSP is deleted and says so);
+`gone` (the next start without PSP); `lost` (a part's file is missing). PROBE is `check-ppsspp` of
+`system-multilib-test`. No core and no PSP game runs, since the board has no GPU and RetroArch's program is a stand-in.
+Passed on 2026-12-25 in the cloud, without the container and without PROBE, with `ef074e63` merged with `main`, build 20's emulators and
+its Linux. With a damaged PSP part it gave `FAIL`. No run in Docker or on a Mac yet.
 
 ## Play trace guest
 
@@ -560,12 +594,12 @@ result is recorded. Commit hashes and sizes, never binaries.
 ## exFAT replace check
 
 `check-exfat-replace.py IMAGE` loses power while a save is replaced the way
-[bird-save.h](../system/bird-save.h) does it: a new file, `fsync`, rename over the old one, `fsync`
+[bird-save.h](../system/bird-save.h) does it, with that file's own code: a new file, `fsync`, rename over the old one, `fsync`
 of the folder. IMAGE is the Linux of the [update checks](#update-writes) with the exFAT
 driver under test. 24 folders hold a save behind 6 to 17 other files, half of them with a hole
 before it, and each save is replaced twice. The host then builds every card with up to two writes
 since the last flush missing. The save has to be there once, whole, old or new, on blocks marked
-used. The worst cards go on in the guest with three more saves. Under a minute. Result (guest, Linux
+used. The worst cards go on in the guest with three more saves. About a minute. Result (guest, Linux
 7.0.11, 2026-12-24; in brackets with every write in order, as cards without a write cache store them):
 
 | Driver | Cards | No save of the name | Two of them | On blocks marked free | A new file on such blocks | Later saves, then an older one is read |
@@ -596,9 +630,42 @@ without a write more. A file that never gets an `fsync`, or whose entry Linux wr
 | --- | --- | --- | --- | --- |
 | exfat-replace.patch alone, builds 19 and 20 | 3,392 | 96 (48) | 0 | 228 (57) |
 | The first version, for some hours on `main`: the emptied entry went first too | 3,342 | 0 | **204 (101)** | 96 (3) |
-| exfat-new-file.patch | 3,014 | 0 | 0 | 108 (53) |
+| exfat-new-file.patch | 3,092 | 0 | 0 | 108 (55) |
 
-The last column has no cure in the driver. Such a program has to write beside its file and rename, as ours do.
+The last column, and a mix of old and new bytes (8 cards, 4 in order, with each of these versions), are gone with the patch below. One
+thing no driver can do: a cut after the file was emptied and before its new content is written leaves it empty. Such a
+program has to write beside its file and rename, as ours do.
+
+**A file deleted just before a save** (`Deleted 1.gba`, 48 times, and 100 more at once; and 48 that were moved,
+renamed or replaced without a sync first, 16 of each). Its freed blocks reached the card
+before its name went, so a cut could bring the name back on free blocks. It harms when another file got the blocks and the
+returned one is then deleted or written over, for example a state slot that came back: that frees the other file's blocks.
+[exfat-deleted-name.patch](../system/exfat-deleted-name.patch) frees the blocks only when the changed entry is on the card.
+Every `fsync` and `sync` writes all entries anyway, so it needs no order of its own: the blocks follow in the background,
+or after 40 seconds when nothing is synced. (Guest, 2026-12-25; without the patch first, last the one in the recipe.)
+
+| Driver | Card writes | Name back, blocks marked free | Name back, blocks already another file's | Emptied file on blocks marked free, or damaged |
+| --- | --- | --- | --- | --- |
+| with exfat-new-file.patch | 790 | 1,376 (374) | 4 (2) | yes, see above |
+| its first form, which wrote the folder's block before the map (c9b91de7, in no build) | 845 | 0 | 0 | the same |
+| exfat-deleted-name.patch | 717 | 0 | 0 | 0 |
+
+The first form was timed on A from memory (14 starts, medians): the same small save again took 50 ms instead of 18, 100 deletes 29 ms
+instead of 7. This one waits for nothing. It writes less here because a replaced save's blocks go with the next save's.
+After a single save or delete the map of used blocks is written once more later, in the background.
+
+- **What a cut costs now:** the blocks of files deleted since the last sync stay marked used until a disk check. `fsck.exfat` 1.2 says nothing about
+  them, so the check counts them itself: after a clean end, and after six programs that write, empty, cut, rename, delete and sync at once for 40 seconds, none is lost.
+- **A full card:** deleted files count as free space at once, and the writer that needs them puts the names on the card first.
+- **A refused block:** the check has the card refuse the block of a deleted name once. The next save says so, the three after it go through, and those blocks stay used. The same when a `sync` or `syncfs` meets the refusal first: it or the next `fsync` says so (f09e3916 told nobody; found by the supervisor).
+- **A sync or power off** right after a delete takes one step more, first the names and then the map.
+- **With our own programs** (2026-12-25, one kernel with this patch and `exfat-folder-pages.patch`): this check, whose saves are written by `bird-save.h` itself, the code RetroArch and PPSSPP save with, and the [updater's](#update-writes) install, keep, add and delete an emulator pass, and an update that brings a look, about 90,000 cuts together.
+  A copy of the whole trial build 8d04ab9c with the patched kernel also passed in the guest: all 94 modules, four starts with parts, one of them deleting
+  the PSP part, and five starts with a press right after the menu, one with a power cut and the earlier save still there.
+
+**A save must not hold up a game that loads.** The first version on `main` kept the partition's lock during its writes. With a card
+of 20 writes a second, a program that looked for files during 20 saves waited 2,028 ms together, against 1,036 without the patch.
+The lock is not held any more: 1,021 ms (guest, once each, a throwaway program).
 
 ## exFAT rename check
 

@@ -5,9 +5,8 @@
     pair.py BROTLI_TGZ IMAGE OUTPUT
 
 BROTLI_TGZ is the v1.1.0 archive that build.sh takes. Its encoder is built here
-without the word list, which bird-boot doesn't have. The halves get the same
-packed size, not the same Image size, so that both cores finish with the last
-byte. IMAGE has to be a kernel with held-core.patch. Takes about two minutes.
+without the word list, which bird-boot doesn't have. The halves get about the
+same packed size, not the same Image size, so that both cores finish together. IMAGE has to be a kernel with held-core.patch. Takes about two minutes.
 """
 from concurrent.futures import ThreadPoolExecutor
 import ctypes
@@ -25,50 +24,78 @@ HERE = Path(__file__).resolve().parent
 ARCHIVE = 'e720a6ca29428b803f4ad165371771f5398faba397edf6778837a18599ea13ff'
 MARK = struct.pack('<2I8s', 0x184d2a5b, 56, b'arm64-2\0')
 TURN = 1 << 16
-EVEN = 1 << 14          # packed bytes, 0.7 ms of the card
+# Packed bytes. The second half's turns come last, so its core would finish 4 ms after the first.
+# With so much less to do both are done about 3 ms after the last byte (README.md).
+LEAD = 48 << 10
+EVEN = 1 << 13          # how near is near enough
 
 
 def encoder(archive, work):
-    """Brotli's encoder as a function, with nothing found in the word list."""
+    """Brotli's encoder as a function, with nothing found in the word list and set for arm64 code.
+
+    Most of a kernel's repeats are single instructions from anywhere before, so
+    distances are multiples of four: two postfix bits say so for free. More
+    rounds over each part and the context by the last byte's upper bits, which
+    are an instruction's kind, help a little more. Together 0.75% of the file.
+    """
     if hashlib.sha256(Path(archive).read_bytes()).hexdigest() != ARCHIVE:
         sys.exit(f'{archive}: not the v1.1.0 archive')
     with tarfile.open(archive) as file:
         file.extractall(work, filter='data')
     source = work / 'brotli-1.1.0/c'
+    for name, old, new in (('backward_references_hq.c', 'for (i = 0; i < 2; i++) {', 'for (i = 0; i < 6; i++) {'),
+                           ('encode.c', 'return CONTEXT_SIGNED;', 'return CONTEXT_MSB6;')):
+        text = (source / 'enc' / name).read_text()
+        assert text.count(old) == 1, name
+        (source / 'enc' / name).write_text(text.replace(old, new))
     (work / 'none.c').write_text('''#include "enc/static_dict.h"
+#include <brotli/encode.h>
 BROTLI_BOOL BrotliFindAllStaticDictionaryMatches(const BrotliEncoderDictionary* d, const uint8_t* s,
     size_t least, size_t most, uint32_t* m) { (void)d; (void)s; (void)least; (void)most; (void)m; return BROTLI_FALSE; }
+size_t pack(const uint8_t* from, size_t bytes, uint8_t* to, size_t room) {
+    BrotliEncoderState* s = BrotliEncoderCreateInstance(NULL, NULL, NULL);
+    size_t got = 0;
+    if (!s || !BrotliEncoderSetParameter(s, BROTLI_PARAM_QUALITY, 11) || !BrotliEncoderSetParameter(s, BROTLI_PARAM_LGWIN, 24) ||
+        !BrotliEncoderSetParameter(s, BROTLI_PARAM_NPOSTFIX, 2) || !BrotliEncoderSetParameter(s, BROTLI_PARAM_NDIRECT, 16) ||
+        !BrotliEncoderSetParameter(s, BROTLI_PARAM_SIZE_HINT, (uint32_t)bytes) ||
+        !BrotliEncoderCompressStream(s, BROTLI_OPERATION_FINISH, &bytes, &from, &room, &to, &got) || !BrotliEncoderIsFinished(s)) got = 0;
+    BrotliEncoderDestroyInstance(s);
+    return got;
+}
 ''')
     files = [file for part in ('common', 'enc') for file in sorted((source / part).glob('*.c'))
              if file.name != 'static_dict.c']
     subprocess.run([os.environ.get('HOSTCC', 'cc'), '-O2', '-shared', '-fPIC', '-I', source, '-I', source / 'include',
                     work / 'none.c', *files, '-lm', '-o', work / 'encoder.so'], check=True)
     library = ctypes.CDLL(str(work / 'encoder.so'))
+    library.pack.restype = ctypes.c_size_t
+    library.pack.argtypes = ctypes.c_char_p, ctypes.c_size_t, ctypes.c_char_p, ctypes.c_size_t
 
     def pack(data):
-        room = ctypes.c_size_t(len(data) + (len(data) >> 8) + 1024)
-        out = ctypes.create_string_buffer(room.value)
-        if not library.BrotliEncoderCompress(11, 24, 0, ctypes.c_size_t(len(data)), data, ctypes.byref(room), out):
+        room = len(data) + (len(data) >> 8) + 1024
+        out = ctypes.create_string_buffer(room)
+        size = library.pack(data, len(data), out, room)
+        if not size:
             sys.exit('Brotli failed')
-        return out.raw[:room.value]
+        return out.raw[:size]
     return pack
 
 
 def halves(pack, data):
-    """Where to cut so that both sides pack to the same size."""
+    """Where to cut so that the first side packs to LEAD more than the second."""
     low, high, share = 0, len(data), 0.46
     with ThreadPoolExecutor(2) as pool:
         for _ in range(8):
             cut = min(max(int(low + (high - low) * share), low + 4), high - 4) & ~3
             packed = list(pool.map(pack, (data[:cut], data[cut:])))
-            ahead = len(packed[0]) - len(packed[1])
+            ahead = len(packed[0]) - len(packed[1]) - LEAD
             if abs(ahead) <= EVEN:
                 break
             if ahead > 0:
                 high = cut
             else:
                 low = cut
-            # Half of what is ahead has to move, at this place's own ratio.
+            # Half of what is too much has to move, at this place's own ratio.
             side = 0 if ahead > 0 else 1
             size = cut if side == 0 else len(data) - cut
             aim = cut - ahead / 2 * size / len(packed[side])

@@ -77,6 +77,11 @@ static inline __attribute__((always_inline)) u32 am_mix(u32 under, u32 over, u32
 /* A run of pixels under one colour: what of the colour there is, worked out
  * once, so that the compiler can take four at a time. */
 static void am_run(u32 *__restrict out, int count, u32 tone, u32 alpha) {
+    if (alpha == 256U) {
+        u32 colour = tone & 0xffffffU;
+        for (int i = 0; i < count; i++) out[i] = colour;
+        return;
+    }
     u32 rb = (tone & 0xff00ffU) * alpha, g = (tone & 0x00ff00U) * alpha, keep = 256U - alpha;
     for (int i = 0; i < count; i++) {
         u32 under = out[i];
@@ -265,13 +270,28 @@ static void am_letters(const struct am_face *face, int x, int y, const char *tex
         const u8 *bits = face->letters + index * (u32)(stride * face->line);
         int from = y < am_top ? am_top - y : 0, to = y + face->line > am_bottom ? am_bottom - y : face->line;
         int first = left > x ? left - x : 0, last = right - x < face->cell ? right - x : face->cell;
-        for (int row = from; row < to; row++) {
+        if (first < -x) first = -x;
+        if (last > AW - x) last = AW - x;
+        /* One source byte covers two pixels. Clip once and skip empty pairs. */
+        for (int row = from; row < to && first < last; row++) {
             u32 *out = am_back + (u32)(y + row) * AW;
-            for (int column = first; column < last; column++) {
-                u32 pair = bits[row * stride + column / 2];
-                u32 a = column & 1 ? pair & 15U : pair >> 4;
-                if (a && x + column >= 0 && x + column < AW)
-                    out[x + column] = am_mix(out[x + column], tone, a * 17U + 1U);
+            const u8 *in = bits + row * stride;
+            int column = first;
+            if (column & 1) {
+                u32 a = in[column / 2] & 15U;
+                if (a) out[x + column] = am_mix(out[x + column], tone, a * 17U + 1U);
+                column++;
+            }
+            for (; column + 1 < last; column += 2) {
+                u32 pair = in[column / 2];
+                if (!pair) continue;
+                u32 a = pair >> 4, b = pair & 15U;
+                if (a) out[x + column] = am_mix(out[x + column], tone, a * 17U + 1U);
+                if (b) out[x + column + 1] = am_mix(out[x + column + 1], tone, b * 17U + 1U);
+            }
+            if (column < last) {
+                u32 a = in[column / 2] >> 4;
+                if (a) out[x + column] = am_mix(out[x + column], tone, a * 17U + 1U);
             }
         }
         x += face->advance[index];
@@ -637,7 +657,9 @@ static void am_plain(void) {
         u32 *out = am_back + (u32)y * AW, level = 0x44U * (u32)(AH - 1 - y) * 16U / (AH - 1);
         u32 tone[4];
         for (int i = 0; i < 4; i++) tone[i] = ((level + order[y & 3][i]) / 16U) * 0x010101U;
-        for (u32 x = 0U; x < AW; x++) out[x] = tone[x & 3U];
+        xrgb_quad pattern = (xrgb_quad)tone[0] | (xrgb_quad)tone[1] << 32 |
+                            (xrgb_quad)tone[2] << 64 | (xrgb_quad)tone[3] << 96;
+        for (u32 x = 0U; x < AW / 4U; x++) ((xrgb_quad *)out)[x] = pattern;
     }
 }
 
@@ -1347,3 +1369,55 @@ static void look_service(void) {
         seen = local;
     }
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void am_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        am_fill(x0 + in, y, x1 - x0 - 2 * in, 1, tone, 256U);
+    }
+}
+
+/* Their theme's black and amber: a band for the title and a bar on the chosen line. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 0;
+    am_top = 0, am_bottom = AH;
+    am_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, AM_AMBER);
+    am_slab(x0, top, x1, bottom, r, AM_DARK);
+    am_fill(x0 + 16, top + 54, x1 - x0 - 32, 2, AM_AMBER, 256U);
+    (void)(am_fitted(&am_head_face, x0 + 26, (top + 30) - AM_HEAD_LINE / 2, v->title, AM_AMBER, 220, 0), (x0 + 26) + am_width(&am_head_face, v->title));
+    if (v->battery[0])
+        (void)(am_fitted(&am_list_face, x1 - 26 - am_width(&am_list_face, v->battery), (top + 30) - AM_LIST_LINE / 2, v->battery, AM_FAINT, 90, 0), (x1 - 26 - am_width(&am_list_face, v->battery)) + am_width(&am_list_face, v->battery));
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? AM_DARK : AM_TEXT;
+        if (lit) am_fill(x0 + 18, mid - 21, x1 - x0 - 36, 42, AM_AMBER, 256U);
+        if (row == v->light) {
+            (void)(am_fitted(&am_list_face, end - 10, (mid) - AM_LIST_LINE / 2, ">", tone, 20, 0), (end - 10) + am_width(&am_list_face, ">")), end -= 22;
+            end -= am_width(&am_list_face, v->value);
+            (void)(am_fitted(&am_list_face, end, (mid) - AM_LIST_LINE / 2, v->value, tone, 90, 0), (end) + am_width(&am_list_face, v->value));
+            (void)(am_fitted(&am_list_face, end - 20, (mid) - AM_LIST_LINE / 2, "<", tone, 20, 0), (end - 20) + am_width(&am_list_face, "<")), end -= 34;
+        }
+        (void)(am_fitted(&am_list_face, x0 + 44, (mid) - AM_LIST_LINE / 2, v->label[row], tone, end - x0 - 44, 0), (x0 + 44) + am_width(&am_list_face, v->label[row]));
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = (am_fitted(&am_list_face, x, (y) - AM_LIST_LINE / 2, "A ", AM_AMBER, 40, 0), (x) + am_width(&am_list_face, "A ")) + 8;
+    x = (am_fitted(&am_list_face, x, (y) - AM_LIST_LINE / 2, v->open, AM_FAINT, 130, 0), (x) + am_width(&am_list_face, v->open)) + 24;
+    x = (am_fitted(&am_list_face, x, (y) - AM_LIST_LINE / 2, "B ", AM_AMBER, 40, 0), (x) + am_width(&am_list_face, "B ")) + 8;
+    (void)(am_fitted(&am_list_face, x, (y) - AM_LIST_LINE / 2, v->back, AM_FAINT, 130, 0), (x) + am_width(&am_list_face, v->back));
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    quick_swap(am_back, at);
+    return at;
+}
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(am_back);
+    am_letters(&am_head_face, 360 - am_width(&am_head_face, goodbye_title()) / 2, 400, goodbye_title(), 0xffffffU, 0, AW);
+    goodbye_give(am_back);
+}
+#endif

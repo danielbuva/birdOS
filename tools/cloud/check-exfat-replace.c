@@ -1,5 +1,7 @@
-/* The guest of check-exfat-replace.py: replaces saves the way bird-save.h does. */
+/* The guest of check-exfat-replace.py: replaces saves with bird-save.h, the code that RetroArch and PPSSPP save with. */
+#define _GNU_SOURCE
 #include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -7,7 +9,13 @@
 #include <sys/mount.h>
 #include <sys/reboot.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
+#include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
+
+#define BIRD_SAVE_RAW
+#include "../system/bird-save.h"
 
 #define NAME "Pocket Adventure (World).srm"
 #define SIZE 40000 /* Two clusters. */
@@ -40,12 +48,11 @@ static void put(int dir, const char *name)
 
 static void replace(int dir, int version)
 {
-    char name[] = NAME ".bird-save-aBcDe0";
-    name[sizeof name - 2] += version;  /* A cut can leave one. */
     fill(version);
-    put(dir, name);
-    if (renameat(dir, name, dir, NAME) || fsync(dir))
+    if (fchdir(dir) || !bird_save_buffer(NAME, body, SIZE, false))
         end("replace");
+    if (chdir("/"))
+        end("root");
 }
 
 /* What other programs do: empty the file, write it again. */
@@ -55,6 +62,172 @@ static void rewrite(int dir, int version)
     int fd = openat(dir, "Settings.ini", O_WRONLY | O_CREAT | O_TRUNC, 0644);
     if (fd < 0 || write(fd, body, SIZE) != SIZE || fsync(fd) || close(fd))
         end("rewrite");
+}
+
+/* A game deleted just before the next save. Each one is there once. */
+#define MANY 100  /* More of them at once than the driver remembers. */
+static const char *old(int version)
+{
+    static char name[24];
+    snprintf(name, sizeof name, "Deleted %d.gba", version);
+    return name;
+}
+
+/* A file whose name goes away with a rename, deleted before the next save. By folder:
+ * moved to another one, renamed to a longer name that needs a new place, or
+ * replaced by a file that was not synced. Each has a folder of its own, where three
+ * files fill the rest of its 512 bytes: nothing else brings that block to the card. */
+static void leave(int n, int version, int make)
+{
+    static const char *const kind[3] = { "moved", "renamed", "replaced" };
+    char name[64], other[128];
+    int i = n % 3, dir;
+    snprintf(name, sizeof name, "/card/%d", 100 * version + n);
+    if (make && mkdir(name, 0755))
+        end("folder");
+    dir = open(name, O_RDONLY | O_DIRECTORY);
+    snprintf(name, sizeof name, "Deleted, %s %d", kind[i], version);
+    if (make) {
+        for (int k = 0; k < 3; k++) {
+            snprintf(other, sizeof other, "Stays where it is %d", k);
+            close(openat(dir, other, O_WRONLY | O_CREAT | O_EXCL, 0644));
+        }
+        int fd = openat(dir, name, O_WRONLY | O_CREAT | O_EXCL, 0644);
+        if (fd < 0 || write(fd, body, 100) != 100 || fsync(fd) || close(fd))
+            end("write what a rename takes");
+        close(dir);
+        return;
+    }
+    snprintf(other, sizeof other, i ? "%s, to a much longer name that needs more room" : "/card/moved", name);
+    if (i == 2) {
+        int fd = openat(dir, "Not synced", O_WRONLY | O_CREAT | O_EXCL, 0644);
+        if (fd < 0 || close(fd) || renameat(dir, "Not synced", dir, name))
+            end("replace without a sync");
+    } else if (renameat(dir, name, dir, other) || unlinkat(dir, other, 0))
+        end("rename and delete");
+    close(dir);
+}
+
+/* The card refuses the block of a deleted name once. One fsync says so, the next
+ * ones, in another folder, go through. */
+static void refused(void)
+{
+    int one = open("/card/0", O_RDONLY | O_DIRECTORY), two = open("/card/1", O_RDONLY | O_DIRECTORY), bad = 0;
+    if (one < 0 || two < 0 || unlinkat(one, old(1), 0))
+        end("delete");
+    for (int i = 0; i < 4; i++) {
+        char name[24];
+        snprintf(name, sizeof name, "Save %d", i);
+        int fd = openat(two, name, O_WRONLY | O_CREAT | O_EXCL, 0644);
+        if (fd < 0 || write(fd, body, 100) != 100)
+            end("write after a refused block");
+        bad = bad * 2 + !!fsync(fd);
+        close(fd);
+    }
+    printf("REFUSED %d\n", bad);
+    end(NULL);
+}
+
+/* What was deleted or cut off is free space at once, also on a full card without a sync. */
+static long space(void)
+{
+    struct statvfs v;
+    if (statvfs("/card", &v))
+        end("statvfs");
+    return (long)(v.f_bavail * (v.f_bsize >> 10));
+}
+
+static void full(void)
+{
+    static char block[1 << 20];
+    long before = space();
+    for (int i = 0; i < 6; i++) {
+        long got = 0;
+        ssize_t n;
+        int fd = open("/card/Fills it", O_RDWR | O_CREAT | O_TRUNC, 0644);
+        if (fd < 0)
+            end("open on a full card");
+        while ((n = write(fd, block, sizeof block)) > 0)
+            got += n >> 10;
+        if (errno != ENOSPC || space() || got != before)
+            end("a full card holds less than before");
+        if (i & 1 && (ftruncate(fd, 3 << 20) || space() != before - (3 << 10) || lseek(fd, 0, SEEK_END) < 0 ||
+                      write(fd, block, sizeof block) != sizeof block || (i == 3 && fsync(fd))))
+            end("cut shorter");
+        if (close(fd) || (i % 3 == 2 && unlink("/card/Fills it")) || (i % 3 == 2 && space() != before))
+            end("delete on a full card");
+    }
+    if (space() != before)
+        end("space is gone");
+    printf("FULL ok\n");
+    end(NULL);
+}
+
+/* Nothing is synced after a delete, and the power goes long after it. */
+static void forgotten(void)
+{
+    int dir = open("/card/0", O_RDONLY | O_DIRECTORY);
+    if (dir < 0 || unlinkat(dir, old(1), 0) || close(openat(dir, "Settings.ini", O_WRONLY | O_TRUNC)))
+        end("delete");
+    sleep(50);
+    printf("FORGOTTEN ok\n");
+    fflush(stdout);
+    reboot(RB_POWER_OFF);
+}
+
+/* Several programs write, empty, cut, rename, delete and sync at once. */
+static void crowd(int seconds)
+{
+    time_t until = time(NULL) + seconds;
+    for (int k = 0; k < 6; k++)
+        if (!fork()) {
+            char name[64], other[64];
+            long rounds = 0;
+            srand((unsigned)k);
+            for (; time(NULL) < until; rounds++) {
+                snprintf(name, sizeof name, "/card/%d/crowd %d", k / 2, rand() % 12);
+                snprintf(other, sizeof other, "/card/%d/crowd %d", rand() % 3, rand() % 12);
+                int fd = open(name, O_RDWR | O_CREAT | (rand() % 2 ? O_TRUNC : 0), 0644);
+                if (fd >= 0 && (write(fd, body, (size_t)(rand() % SIZE)) < 0 || ftruncate(fd, rand() % SIZE)))
+                    end("crowd");
+                if (fd >= 0 && !(rand() % 4) && fsync(fd))
+                    end("crowd's fsync");
+                if (fd >= 0 && !(rand() % 40) && syncfs(fd))
+                    end("crowd's sync");
+                close(fd);
+                if (rand() % 2)
+                    rename(name, other);
+                if (rand() % 2)
+                    unlink(other);
+                if (!k && !(rand() % 60) && mount(NULL, "/card", NULL, MS_REMOUNT | MS_NOATIME, NULL))
+                    end("remount");
+                space();
+            }
+            printf("CROWD %d: %ld rounds\n", k, rounds);
+            fflush(stdout);
+            _exit(0);
+        }
+    while (wait(NULL) > 0)
+        ;
+    end(umount("/card") ? "umount after the crowd" : NULL);
+}
+
+/* The card refuses the same block when everything is synced: syncfs or the next fsync says so. */
+static void untold(int all)
+{
+    int one = open("/card/0", O_RDONLY | O_DIRECTORY), told = 0;
+    int fd = open("/card/1/Later", O_WRONLY | O_CREAT | O_EXCL, 0644);
+    if (one < 0 || fd < 0 || unlinkat(one, old(1), 0))
+        end("delete");
+    if (all)
+        sync();
+    else
+        told = !!syncfs(fd);
+    if (write(fd, body, 100) != 100)
+        end("write after a refused block");
+    told += !!fsync(fd);
+    printf("TOLD %d\n", told);
+    end(NULL);
 }
 
 static int version(int dir)
@@ -128,6 +301,16 @@ int main(int argc, char **argv)
     for (int i = 0; i < 100 && access("/dev/vda", F_OK); i++)
         usleep(50000);
     card(1);
+    if (first == 7)
+        refused();
+    if (first == 11)
+        untold(last);
+    if (first == 8)
+        full();
+    if (first == 9)
+        forgotten();
+    if (first == 10)
+        crowd(last);
     for (int n = 0; n < folders; n++) {
         snprintf(path, sizeof path, "/card/%d", n);
         if (!first)  /* A new card. Half of the folders have a hole before the save. */
@@ -146,6 +329,13 @@ int main(int argc, char **argv)
                     put(dir, name);
             }
             rewrite(dir, 0);
+            for (int v = 1; v < 6; v++) {
+                fill(20 + v);
+                put(dir, old(v));
+                leave(n, v, 1);
+            }
+            for (int i = 0; n == folders - 1 && i < MANY; i++)
+                put(dir, old(100 + i));
             for (int i = 1; n & 1 && i < 4; i++) {
                 snprintf(name, sizeof name, i & 1 ? "A longer state's name number %d.state" : "%d.st", i);
                 unlinkat(dir, name, 0);
@@ -153,6 +343,12 @@ int main(int argc, char **argv)
             fsync(dir);
         }
         for (int v = first; first && v <= last; v++) {
+            for (int i = 0; n == folders - 1 && v == 1 && i < MANY; i++)
+                if (unlinkat(dir, old(100 + i), 0))
+                    end("delete many");
+            if (unlinkat(dir, old(v), 0))
+                end("delete");
+            leave(n, v, 0);
             replace(dir, v);
             rewrite(dir, v);
         }
