@@ -111,6 +111,26 @@ None is a fault in what Linux gets. The kernel and its arguments are the same.
 | BL31 gets a small tree without most devices | Intended, it still finds the power chip. **Turning off with it is untried on a handheld** and belongs in the first trial from the card |
 | The memory size is tested at two addresses, not read | Intended. Anything but 2 GiB goes to U-Boot |
 
+## A new build that hangs
+
+**Written, in no loader file, and no build arms it.** It does nothing on a card until an updater writes the word.
+The design around it, with the updater's and Linux's parts, is in [LOADER_SAFETY](../../docs/LOADER_SAFETY.md).
+
+During an update `extlinux.conf` keeps naming the old build and `/extlinux/trial.conf` names the new one. One RTC word
+(`0x0700011c`, which survives a restart) leads there once. `trial_step()` in [choice.c](choice.c) moves it on:
+
+| The word at a start | This start | Kept for the next |
+| --- | --- | --- |
+| Armed (`BTR1`, written by the updater) | `trial.conf`, so the new build, whatever the count says | tried |
+| Tried (`BTR2`): the start after the try | `extlinux.conf`, and a count the try left is not held against it | failed |
+| Failed (`BTR0`) or anything else | as without a trial | unchanged |
+
+A word that does not take the change is no trial. If the selector a start wants is gone or empty, it takes the other one.
+Nothing is written to the card. An ordinary start pays one register read.
+
+Passed on the emulated board with build 19's kernel: a new build that starts, one that hangs, one whose kernel is damaged, a try
+that did not end, with and without its count, both builds failing, no second selector and no first one. **Open:** on a unit.
+
 ## When U-Boot starts instead
 
 | What bird-boot finds | What happens |

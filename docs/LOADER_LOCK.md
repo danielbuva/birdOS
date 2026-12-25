@@ -30,7 +30,7 @@ or runs on a unit.** `43ded73e` itself has not been written to one either.
 | F8 | **Images that can't be read twice are read from the loader's second copy.** Found by the [map of the failures](LOADER_PATHS.md). Only with the second copy, with a checksum on that path alone | 0. For safety: without it the second copy helps only if the first stage itself is damaged | Low: runs only where today's start stops | Replays with each image unreadable in one copy and in both |
 
 F2 to F4 are separate items, so each can fall out alone. The RAM code stays byte for byte the source it is, and its register trace must not change.
-Also in the final file, by the thread that works on safety: the fallback for a build that hangs, and the second copy of the loader.
+Also in the final file: the [fallback for a build that hangs](LOADER_SAFETY.md). That page also answers the second copy of the loader.
 
 ## bird-boot in two parts
 
@@ -45,10 +45,10 @@ Also in the final file, by the thread that works on safety: the fallback for a b
 - **If the file is missing, damaged or needs a newer** agreement, U-Boot starts at once, as for an unknown kernel today. If it hangs, the watchdog and the
   count lead there.
 - **What U-Boot can start is then frozen too:** zstd and the two halves. A later build with another packing has to bring a kernel U-Boot can read, or a damaged
-  second part ends in the fallback to the previous build and not in U-Boot. That belongs in the updater's check.
+  second part ends in a light that blinks. That belongs in the updater's check.
 
-State, 2026-12-25: written, off (`TWO_PARTS=1` of [build.sh](../kernel/bird-boot/build.sh)), in no loader file and no build. Emulator only. Missing in it: the trial of a new
-build and the second selector, which come from the thread for the safety part.
+State, 2026-12-25: written, off (`TWO_PARTS=1` of [build.sh](../kernel/bird-boot/build.sh)), in no loader file and no build. Emulator only. The [fallback for a new build](LOADER_SAFETY.md)
+and its second selector are in it.
 
 ### The agreement
 
@@ -60,7 +60,7 @@ The one thing that is frozen between the two. Agreed on 2026-12-25 with the thre
 | Head, 64 bytes | Magic, CRC-32 of everything behind these two words, version of the agreement, file length, entry, flags. The length must equal the folder entry's |
 | Place | Always 0x4a100000, up to 1 MiB. The locked part stays whole below it until the jump into Linux |
 | Entered | As an ordinary function with one pointer: second level (EL2), one core, both caches on, memory mapped where it is, watchdog running with 16 s, card selected and idle, its controller's DMA off |
-| Told | Version, length of this record, counter at entry, when the card's 8 s began, the selector's text and which selector it was (current or previous), the tree word BL31 found, the folder and FAT sectors read so far, where BIRD begins, how many starts in a row did not finish |
+| Told | Version, length of this record, counter at entry, when the card's 8 s began, the selector's text and which selector it was (`extlinux.conf` or `trial.conf`), the tree word BL31 found, the folder and FAT sectors read so far, where BIRD begins, how many starts in a row did not finish |
 | Returns | "Unknown": U-Boot at once. "Broken": a restart, and the count decides. Not returning is a jump into Linux, or the watchdog |
 | Must not | Write the locked part, or return "unknown" while the card still sends or a second core runs |
 
@@ -68,8 +68,8 @@ The one thing that is frozen between the two. Agreed on 2026-12-25 with the thre
   read, what a kernel looks like, how much memory there is and what Linux is told belong to the file.
 - **The sectors already read go with it.** Otherwise the file would read the same folders again, about 1 ms (E). It may ignore them.
 - **A new version only adds fields at the end.** The locked part refuses a file that asks for a higher version than its own, and that is the same case as a damaged file.
-- **No file, a damaged or a refused one:** at the trial start of a new build the previous build at once, with its own `START`. Otherwise U-Boot. The updater arms a trial
-  only when the old build has a `START`.
+- **No file, a damaged or a refused one:** U-Boot. At a new build's one [try](LOADER_SAFETY.md) that means the old build, which `extlinux.conf` still names, and a try that ends in a
+  restart goes there too. A build known only from `trial.conf` counts as one that U-Boot can't start.
 - **`START` never writes the count or the fallback's word.** Every build made after the split carries `bird.unfinished=1`, and its Linux clears both.
 - **One bit in the head says "U-Boot can't start this kernel".** Then an unfinished start tries `START` again instead of U-Boot, at a count of 1 and 2. At 3 the count is cleared and the light blinks. The locked part reads the
   selector and `START` without DMA then, the way it reads U-Boot, so a start after a failure needs nothing that U-Boot's would not.

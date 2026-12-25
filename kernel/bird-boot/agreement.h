@@ -68,5 +68,14 @@ struct step step_read(u32 unfinished, int read, bool alone);
 struct step step_uncounted(int read, bool alone);
 struct step step_back(int said, bool alone);
 struct step step_no_uboot(u32 unfinished);
+/*
+ * One try for a new build (README.md#a-new-build-that-hangs): the RTC word the
+ * updater arms. Any other value means there is no trial.
+ */
+#define TRIAL_ARMED	0x42545231u	/* "BTR1": the next start is the new build's one try */
+#define TRIAL_TRIED	0x42545232u	/* "BTR2": it has had it */
+#define TRIAL_FAILED	0x42545230u	/* "BTR0": and did not say that it runs */
+enum { TRIAL_NONE, TRIAL_NEW, TRIAL_AFTER };
+int trial_step(u32 *word);
 #endif
 #endif

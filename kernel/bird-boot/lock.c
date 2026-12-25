@@ -14,6 +14,13 @@
 #define SELECTOR	"/extlinux/extlinux.conf"
 #endif
 
+/*
+ * The other selector, in the same form. During an update it names the new build
+ * while SELECTOR still names the old one. Otherwise both say the same.
+ */
+#define SECOND		"/extlinux/trial.conf"
+#define TRIAL		0x0700011cUL	/* trial_step() */
+
 #define LED_PIN		12		/* port I: the green power light */
 #define PORT_I		(SUNXI_PIO_BASE + 8 * 0x24)
 
@@ -21,6 +28,7 @@
 #define FIRST_STAGE_WORD 0x07000104UL
 
 static u8 text[4096] NOINIT;	/* the selector */
+static bool on_trial;		/* this start is a new build's one try */
 static struct start_told told = { .version = AGREED_VERSION, .bytes = sizeof(told) };
 
 static u32 unfinished(void)
@@ -86,7 +94,15 @@ static int selector_read(void)
 
 	card_open();
 	told.opened = card_opened();
-	if ((err = files_open()) || (err = file_find(SELECTOR, &file)))
+	if ((err = files_open()))
+		return err;
+	/* A selector that is gone or empty, as a cut can leave it: the other one says what to start. */
+	told.which = on_trial;
+	if ((err = file_find(on_trial ? SECOND : SELECTOR, &file)) == ODD) {
+		told.which = !on_trial;
+		err = file_find(on_trial ? SELECTOR : SECOND, &file);
+	}
+	if (err)
 		return err;
 	if (file.bytes > sizeof(text))
 		return ODD;
@@ -147,7 +163,7 @@ static int start_read(void)
 	return OK;
 }
 
-static bool start_alone(void)
+static bool head_alone(void)
 {
 	return ((const struct start_head *)START_PLACE)->flags & START_ALONE;
 }
@@ -158,20 +174,44 @@ static int start(void)
 }
 #else
 #define start_read	selector_read
-#define start_alone()	false
+#define head_alone()	false
 #define start()		start_linux(&told)
 #endif
 
+/* Can U-Boot not start this build? It reads SELECTOR only, which during a try names the old one. */
+static bool start_alone(void)
+{
+	return head_alone() || (told.which && !on_trial);
+}
+
+/*
+ * Which selector does this start read? Moves the trial's word on before anything
+ * of the new build runs. A word that does not take the change is no trial:
+ * it would be tried at every start.
+ */
+static int which_build(void)
+{
+	u32 word = readl(TRIAL), next = word;
+	int which = trial_step(&next);
+
+	if (which == TRIAL_NONE)
+		return which;
+	writel(next, TRIAL);
+	return readl(TRIAL) == next ? which : TRIAL_NONE;
+}
+
 void __attribute__((noreturn)) boot(u64 entered, u32 tree)
 {
-	u32 count = unfinished();
+	int which = which_build(), err;
+	/* A count from before neither uses up a try nor sends the start after a failed one to U-Boot. */
+	u32 count = which == TRIAL_NONE ? unfinished() : 0;
 	struct step step = step_begin(count);
 	bool alone;
-	int err;
 
 	setbits_le32(PORT_I + 0x10, 1u << LED_PIN);
 	clrsetbits_le32(PORT_I + 4, 0xfu << (LED_PIN % 8 * 4), SUNXI_GPIO_OUTPUT << (LED_PIN % 8 * 4));
 	writel(0, FIRST_STAGE_WORD);
+	on_trial = which == TRIAL_NEW;
 #ifndef TWO_PARTS
 	if (step.next == NEXT_UBOOT) {
 		watchdog(WATCHDOG_16S);

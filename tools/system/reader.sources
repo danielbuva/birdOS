@@ -23,7 +23,7 @@ e2618dea105ece2122a1ac42a4a506b85b0a1bbb1e1b54505016b45cdf2e28cf reader-lunasvg.
 24e8cd3beb91c1c861eb7bb3fbc9bd418bbff9ad4aa5d0471816258236a31532 reader-dkjson.tar https://dkolf.de/dkjson-lua/dkjson-2.8.tar.gz
 be7ffbd057cadebe2aa144542fd90c6838c6a083b5e8a9048b8ee3b66b29d5fb reader-giflib.tar https://sourceforge.net/projects/giflib/files/giflib-5.2.2.tar.gz
 c01376bce0379d4ea4bc2ec5d5cbddaa49e2f06f88242619ab8c059e21adf233 reader-leptonica.tar https://github.com/DanBloomberg/leptonica/archive/refs/tags/1.85.0.tar.gz
-ed8b5732e4cd6e30fae909fb945cad8ff9cb7be5c6cdaa3944ec96e4a200c04c reader-libarchive.tar https://github.com/libarchive/libarchive/releases/download/v3.7.9/libarchive-3.7.9.tar.xz
+eee4c0cd98fd69ca77fa1d8aaca8fc5ecbb93551f3f577ab4fa81cee86faa950 reader-libarchive.tar https://github.com/libarchive/libarchive/releases/download/v3.8.12/libarchive-3.8.12.tar.xz
 f2fb34ca035b6d087a42875a35a7a5c4155fa9979c6132365b1e5a28ebc3fc11 reader-tesseract.tar https://github.com/tesseract-ocr/tesseract/archive/refs/tags/5.5.0.tar.gz
 bc4b3d693d52acc89064ae6a9a9ce789ad5db361e4c28285987912bd01912e97 reader-libk2pdfopt.tar https://codeload.github.com/koreader/libk2pdfopt/tar.gz/59ced371378312d8f332d9a35f5b4a3c33b18954
 d3efafbd2c938f834aa9ff764e93425fdf7f78e9f74e92285ff991b45708c72a reader-lodepng.tar https://codeload.github.com/lvandeve/lodepng/tar.gz/0b1d9ccfc2093e5d6620cd9a11d03ee6ff6705f5

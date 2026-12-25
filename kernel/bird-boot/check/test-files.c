@@ -7,6 +7,7 @@
  *     test-files selector FILE      print what it names, or "odd"
  *     test-files kernel FILE        the same for the first part of two, which looks for the kernel only
  *     test-files steps              every answer of step.c
+ *     test-files trial WORD         the trial's next word, and what the start does
  *     test-files damage CARD PATH N N random damages: never a wild read, never a hang
  */
 #include "../boot.h"
@@ -72,6 +73,13 @@ int main(int argc, char **argv)
 	u32 bytes, i;
 	u8 *data;
 
+	if (argc == 3 && !strcmp(argv[1], "trial")) {
+		u32 word = strtoul(argv[2], NULL, 16);
+		int which = trial_step(&word);
+
+		printf("%08x %d\n", word, which);
+		return 0;
+	}
 	if (argc == 3 && !strcmp(argv[1], "selector")) {
 		static struct choice choice;
 		/* An exact allocation, so that a read past it is caught. */

@@ -98,3 +98,16 @@ pub fn split(name: str, m: Split, broken: bool) needs { std.test.Asserts } {
         },
     }
 }
+
+/// Every answer of one of the five functions: what next, then the count that is written or "-". For the counts 0 to 4, each result, each kind of build.
+pub fn every(what: u8) -> str {
+    let all = ""
+    for n: u8 in 0u8..5u8 { for read: u8 in 0u8..3u8 { for alone in [false, true] {
+        let step = match (what) {
+            0u8 => step_begin(n), 1u8 => step_read(n, read, alone, true), 2u8 => step_uncounted(read, alone),
+            3u8 => step_back(read, alone), _ => step_no_uboot(n),
+        }
+        all = "${all} ${step.next}${if step.write { "${step.count}" } else { "-" }}"
+    } } }
+    all
+}

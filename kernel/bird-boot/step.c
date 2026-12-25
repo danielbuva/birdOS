@@ -18,6 +18,26 @@ static struct step keep(enum next next)
 	return (struct step){ next, false, 0 };
 }
 
+/*
+ * Moves the trial's word on for this start. TRIAL_NEW: this is the new build's
+ * try. TRIAL_AFTER: the start right after it, so a count of an unfinished start
+ * that still stands is the try's and says nothing about the old build. Both
+ * start as if every start before them had finished. A try that can't be read, or
+ * that says it is unknown, ends in U-Boot, which starts the old build.
+ */
+int trial_step(u32 *word)
+{
+	if (*word == TRIAL_ARMED) {
+		*word = TRIAL_TRIED;
+		return TRIAL_NEW;
+	}
+	if (*word == TRIAL_TRIED) {
+		*word = TRIAL_FAILED;
+		return TRIAL_AFTER;
+	}
+	return TRIAL_NONE;
+}
+
 /* Before anything is read. NEXT_UBOOT: read START the slow way first, if there are two parts. */
 struct step step_begin(u32 unfinished)
 {
