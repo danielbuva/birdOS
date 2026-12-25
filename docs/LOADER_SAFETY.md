@@ -4,6 +4,7 @@ The safety around the [loader that is to be locked](LOADER_LOCK.md). dani, 2026-
 **State:** the loader's part of the fallback is written and passes on the emulated board. The updater's and Linux's parts are
 written and host-tested, and both are off: `FALLBACK_LOADERS` in [offline.py](../kernel/rocknix/provision/offline.py) is empty and
 `trial_watchdog=0` in [kernel.sh](../tools/system/kernel.sh). Nothing here is in a loader file or has run on a unit.
+The loader's part is in the [split](LOADER_LOCK.md#bird-boot-in-two-parts).
 
 ## Can a spare copy make loader updates safe?
 

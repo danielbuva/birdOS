@@ -11,6 +11,8 @@ import os
 from pathlib import Path
 import random
 import shutil
+import zlib
+import struct
 import subprocess
 import sys
 import tempfile
@@ -677,7 +679,48 @@ class Packs(BuildFixture):
         self.assertRaisesRegex(ValueError, "every pack", u.sign_build, v2, self.key, 2, 1, NEEDS)
 
 
+def start_file(version=1, spoil=0):
+    """A START as kernel/bird-boot/build.sh writes one (agreement.h)."""
+    body = struct.pack("<IIQI36x", version, 200, 0x4a100040, 0) + bytes(200-64)
+    data = bytearray(struct.pack("<II", 0x54525453, zlib.crc32(body))+body)
+    data[-1] ^= spoil
+    return bytes(data)
+
+
 class OneBuild(BuildFixture):
+    def start_bundle(self, start, *, word=True):
+        path = self.root/"bundle-start"
+        shutil.rmtree(path, ignore_errors=True)
+        fixture(path/"boot", path/"runtime", "v2", ["music"], start=start if word else None)
+        if not word:  # A file nobody speaks of, listed like the others.
+            put(path/"boot", u.START, start)
+            rows = (path/"boot/deploy-manifest.tsv").read_text()
+            size, sha = u.record(path/"boot"/u.START)
+            put(path/"boot", "deploy-manifest.tsv", (rows+f"file\t{u.START}\t644\t{size}\t{sha}\n").encode())
+            put(path/"boot", ".complete", u.record(path/"boot/deploy-manifest.tsv")[1].encode())
+        u.sign_build(path, self.key, 2, 1)
+        return path
+
+    def test_a_build_with_a_start(self):
+        self.start_bundle(start_file())
+        for why, data, word in (("needs a newer loader", start_file(version=2), True),
+                                ("invalid START", start_file(spoil=1), True),
+                                ("invalid START", start_file()[:-1], True),
+                                ("come together", start_file(), False)):
+            with self.subTest(why), self.assertRaisesRegex(ValueError, why):
+                self.start_bundle(data, word=word)
+
+    def test_only_a_build_that_says_when_it_runs_becomes_the_spare(self):
+        spare = self.flash/u.SPARE_SELECTOR
+        u.keep_spare(self.flash)  # v1 has no START.
+        self.assertFalse(spare.exists())
+        text = (self.flash/u.SELECTOR).read_bytes()[:-1]+b" bird.unfinished=1 bird.start=1\n"
+        put(self.flash, u.SELECTOR, text)
+        u.keep_spare(self.flash)
+        self.assertEqual(spare.read_bytes(), text)
+        u.drop_spare(self.flash)
+        self.assertFalse(spare.exists())
+
     def test_install_accept(self):
         v2 = self.bundle("v2", 2, 1, options=("portmaster", "sys-gb"))
         result = u.install_build(self.flash, self.data, v2, self.pub)

@@ -10,6 +10,7 @@ import tempfile
 
 BASE = 0x20000
 SIZE = 40960
+PLACES = b"BPLC" + bytes(28)      # as fixed-places.patch leaves them
 ACCEPTED_SPL = "029319b059fa79b3d34406e5b83397ab67ba18dce598bfce17bbdc2bc4c0f667"
 
 
@@ -25,6 +26,9 @@ def linked(elf, base, image):
         data = out.read_bytes()
     if base == BASE + 96:
         data = data.ljust(len(image), b"\0")
+    at = data.find(PLACES)
+    if at >= 0:     # fixed-places: package.py wrote these 28 bytes after linking
+        data = data[:at] + image[at:at + len(PLACES)] + data[at + len(PLACES):]
     if data != image:
         raise ValueError(f"{elf}: linked bytes differ from the loader")
     nm = subprocess.check_output([prefix + "nm", "--defined-only", elf], text=True)

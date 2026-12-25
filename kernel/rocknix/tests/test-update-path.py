@@ -45,7 +45,7 @@ def reseal(boot):
 LATER_OFFLINE = (
     ('kernel="7.0.11"', 'kernel="7.2.1"'), ('modules="7.0.11"', 'modules="7.2.1"'), ("state=1, packs=1", "state=2, packs=2"),
     # A file for the loader, another one at the top of BIRD's folder, and a second SYSTEM.
-    ('"bird-rescue", SELECTOR, PACK, PICTURE}', '"bird-rescue", SELECTOR, PACK, PICTURE, "START", "later/x"}'),
+    ('"bird-rescue", SELECTOR, PACK, PICTURE}', '"bird-rescue", SELECTOR, PACK, PICTURE, "EXTRA", "later/x"}'),
     ("managed.keys() <= optional | {SYSTEM}", 'managed.keys() <= optional | {SYSTEM, "SYSTEM-2"}'),
     # Made from other sources than today's.
     ("initramfs/init initramfs/busybox linux/config", "initramfs/init initramfs/other linux/config"),
@@ -60,7 +60,7 @@ def make_later(path, tools):
         (where/"offline.py").write_text(changed((where/"offline.py").read_text(), *LATER_OFFLINE))
     contract = path/"boot/bird/bird-device-contract.tsv"
     contract.write_text(contract.read_text().replace("7.0.11", "7.2.1"))
-    for name, body in (("START", b"BIRDSTRT"*8), ("later/x", b"x"), ("update/another-tool.py", b"pass\n")):
+    for name, body in (("EXTRA", b"later"*8), ("later/x", b"x"), ("update/another-tool.py", b"pass\n")):
         put(path/"boot", name, body)
     put(path/"runtime", "SYSTEM-2", b"more of the system")
 

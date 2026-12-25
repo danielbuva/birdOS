@@ -4,6 +4,7 @@ import argparse
 import base64
 import gzip
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -13,6 +14,7 @@ import stat
 import struct
 import subprocess
 import sys
+import zlib
 
 from components import render_native, resolve, routes, SPLIT_SHA
 from layout import STORAGE
@@ -58,7 +60,7 @@ FAT_ATTRIBUTES = 0x80047210  # FAT_IOCTL_GET_ATTRIBUTES: FAT and exFAT answer.
 # The revised screen's display tree and the start file that names it (docs/UNIT_SETUP.md).
 # In update/, which no start reads whole and every earlier updater accepts.
 PANEL2, PANEL2_TREE = "update/panel2.conf", "update/panel2.img"
-PLACED = {"KERNEL", "dtb.img", "panel2.img", "bird-initramfs.cpio.gz", "bird.sqfs"}  # What every start reads whole.
+PLACED = {"START", "KERNEL", "dtb.img", "panel2.img", "bird-initramfs.cpio.gz", "bird.sqfs"}  # What every start reads whole.
 # bird/ as one file with the menu's background beside it (packed.py). A release has these two or the folder.
 PACK, PICTURE = "bird.sqfs", "launcher-base.xrgb"
 # Start archives with an added theme's menu in place of ours (themes.py). They
@@ -351,6 +353,25 @@ def note_choices(data, desc, wanted):
     put_over(temp, target)
 
 
+# A build's own second part of the loader, beside its kernel (kernel/bird-boot/agreement.h).
+# The locked part refuses one that asks for more than its version, so no updater installs it.
+START, START_VERSION, START_WORD = "START", 1, b"bird.start=1"
+
+
+def check_start(boot, files, own):
+    """A build has a START exactly when its selector says so: the word is what
+    tells the loader that a missing one is a fault (docs/LOADER_LOCK.md)."""
+    require((START in files) == (START_WORD in own.split()), "START and bird.start=1 come together")
+    if START not in files:
+        return
+    data = regular(boot/START).read_bytes()
+    require(64 < len(data) <= 1 << 20, "invalid START")
+    magic, total, version, size, entry, _ = struct.unpack_from("<IIIIQI", data)
+    require(version <= START_VERSION, "this build needs a newer loader")
+    require(magic == 0x54525453 and size == len(data) and total == zlib.crc32(data[8:])
+            and 0x4a100040 <= entry < 0x4a100000 + size and not entry & 3, "invalid START")
+
+
 def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None):
     signed = expected
     if signed is not None:
@@ -368,6 +389,7 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
     require(PANEL2_TREE.encode() not in own and (PANEL2 in files) == (PANEL2_TREE in files)
             and (PANEL2 not in files or (boot/PANEL2).read_bytes() == second_panel(own, release)),
             "invalid start file for the revised screen")
+    check_start(boot, files, own)
     manifest = "deploy-manifest.tsv"
     require((boot/".complete").read_text().strip() == files[manifest][1], "damaged completion marker")
     rows = [line.split("\t") for line in (boot/manifest).read_text().splitlines()]
@@ -400,7 +422,7 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
             "payload inventory mismatch")
     for name in files:
         require(name in {manifest, ".complete", "KERNEL", "dtb.img", "bird-initramfs.cpio.gz",
-                         "post-flash.sh", "mount-storage.sh", "SYSTEM", "bird-rescue", SELECTOR, PACK, PICTURE}
+                         "post-flash.sh", "mount-storage.sh", "SYSTEM", START, "bird-rescue", SELECTOR, PACK, PICTURE}
                 or name.startswith(("bird/", "update/")), "unexpected boot member")
         with (boot/name).open("rb") as src:
             require(src.read(12)[4:] != b"eGON.BT0", "bootloader in OS payload")
@@ -1411,6 +1433,23 @@ def pending(flash):
         return False
 
 
+def keep_spare(flash):
+    """Before the selector names a new build: the one it names now has run, so
+    the locked loader may start it if the new one's START is ever bad. Only one
+    with a START of its own that says when it runs."""
+    selector = flash/SELECTOR
+    try:
+        text = plain_selector(selector)[0]  # Its theme's archive is not kept.
+        selected(selector)
+    except (OSError, ValueError):
+        return
+    if not {START_WORD, b"bird.unfinished=1"} <= set(text.split()):
+        return
+    scratch = flash/"extlinux"/SCRATCH
+    publish(lambda: io.BytesIO(text), flash/SPARE_SELECTOR, [len(text), hashlib.sha256(text).hexdigest()], scratch)
+    sync_volume(flash)
+
+
 def drop_spare(flash):
     """Before any build is deleted, which the spare may name."""
     spare = flash/SPARE_SELECTOR
@@ -1459,6 +1498,7 @@ def promote(flash, data, release):
     require(selected(second) == release, "the second selector names another build")
     check_selector_scratch(flash)
     ready(flash)
+    keep_spare(flash)
     publish(second, flash/SELECTOR, record(second), flash/"extlinux"/SCRATCH)
 
 

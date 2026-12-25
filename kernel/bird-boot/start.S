@@ -3,9 +3,36 @@
  * bird-boot's first and last instructions. BL31 enters at EL2 with the MMU and
  * the data cache off. Linux and U-Boot are entered the same way.
  */
+#include "agreement.h"
+
 	.section .start, "ax"
 	.globl	_start
 _start:
+#ifdef START_FILE
+/* A build's own part of two. build.sh fills in the checksum. */
+	.long	START_MAGIC, 0, AGREED_VERSION, image_bytes
+	.quad	enter
+	.long	START_FLAGS
+	.fill	9, 4, 0
+
+/* A function (agreement.h), but on a stack of its own. */
+enter:
+	stp	x29, x30, [sp, #-32]!
+	str	x19, [sp, #16]
+	mov	x19, sp
+	ldr	x1, =stack_end
+	mov	sp, x1
+	ldr	x1, =bss_start
+	ldr	x2, =bss_end
+0:	stp	xzr, xzr, [x1], #16
+	cmp	x1, x2
+	b.lo	0b
+	bl	start_linux
+	mov	sp, x19
+	ldr	x19, [sp, #16]
+	ldp	x29, x30, [sp], #32
+	ret
+#else
 	b	begin
 	.balign	8
 	/* BL31 looks for these two words and finds the device tree behind the image. */
@@ -74,6 +101,7 @@ swept:
 	mov	w1, w21
 	bl	boot
 	b	.
+#endif
 
 #ifdef PAIR
 /*
