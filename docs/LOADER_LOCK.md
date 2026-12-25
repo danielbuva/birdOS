@@ -104,7 +104,7 @@ With F1 these need no decision before the lock. Without F1 every one of them wou
 
 | Idea | Gain | State |
 | --- | ---: | --- |
-| [Linux waits for the archive](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives), not the loader | 29 ms, 33 with two halves (M, from memory) | Written, already in `43ded73e`. The card-cut trial passed 3 of 3 on A, 2026-12-25. On in main for the build after 20 |
+| [Linux waits for the archive](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives), not the loader | 29 ms, 33 with two halves (M, from memory) | Written, already in `43ded73e`. The card-cut trial passed 3 of 3 on A, 2026-12-25. Off in build 21, on in the build that goes with the new loader |
 | [Kernel split](KERNEL_SPLIT.md) | nothing at today's sizes (M) | Stopped, off |
 | Device tree packed: 49,524 bytes become about 9,000 (R) | 1.7 ms (E) | **New.** Unpacked while the kernel is read. The panel wakes 1 ms later, which nobody waits for |
 | A kernel in one piece is read before its chain in the file table is checked, because its checksum decides anyway | about 1 ms (E), two or three reads | **New** |
