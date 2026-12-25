@@ -68,6 +68,7 @@ Times are guesses.
 
 **Beside A, first starts from memory, nothing installed** (each comes back to the installed build with the power button if it hangs)
 - The split's rehearsal once more, with an archive whose helper waits 500 ms for the card ([why](KERNEL_SPLIT.md#the-card-came-too-late-for-the-shell)): every start has to say "Checking disk(s): /dev/mmcblk0p1".
+- `card_find`: the list of questions to the card with their times (`bird-card:` in the log), with and without it, and that both cards and Wi-Fi are found as before ([why](BOOT_STAGES.md)).
 - The same helper in an ordinary start: the log says "Checking disk(s): /dev/mmcblk0p1" every time, and the menu, storage and applications come when they did before. In no build yet.
 
 **With headphones, a USB headset and a Bluetooth headset, about 10 minutes**
