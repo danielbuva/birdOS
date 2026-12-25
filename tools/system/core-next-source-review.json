@@ -349,6 +349,7 @@
       "tools/system/parallel-colours.patch",
       "tools/system/parallel-commands.patch",
       "tools/system/parallel-direct.patch",
+      "tools/system/parallel-dots.patch",
       "tools/system/parallel-drawing.patch",
       "tools/system/parallel-edges.patch",
       "tools/system/parallel-factor5.patch",
