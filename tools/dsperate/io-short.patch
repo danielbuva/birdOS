@@ -1,0 +1,228 @@
+diff --git a/src/core/cpu/jit/runtime.cpp b/src/core/cpu/jit/runtime.cpp
+index b6814598..4bc2454f 100644
+--- a/src/core/cpu/jit/runtime.cpp
++++ b/src/core/cpu/jit/runtime.cpp
+@@ -831,6 +831,8 @@ static inline void slow_census(const CpuContext* cpu, u32 addr, bool store) {
+   ++g_slow_census[u64{a} | (u64{store} << 32) | (u64{cpu->which == Cpu::ARM9} << 33)];
+ }
+ // Slow path (MMIO, unmapped, read-only, code pages); the block charges cost itself.
++// I/O registers first: no page there is ever mapped, and in a 3D game nine in ten of these are.
++static inline bool io_page(u32 addr) { return (addr >> 12) == 0x4000; }
+ extern "C" u32 jit_h_ld8(CpuContext* cpu, u32 addr) {
+   g_rt.stats.slow_accesses++; slow_census(cpu, addr, false);
+   if (u8* p = cpu->page_table.read_ptr(addr)) return *p;
+@@ -840,6 +842,7 @@ extern "C" u32 jit_h_ld8(CpuContext* cpu, u32 addr) {
+ extern "C" u32 jit_h_ld16(CpuContext* cpu, u32 addr) {
+   g_rt.stats.slow_accesses++; slow_census(cpu, addr, false);
+   addr &= ~1u;
++  if (io_page(addr)) return cpu->nds->io.jit_read16(cpu->which, addr);
+   if (u8* p = cpu->page_table.read_ptr(addr)) { u16 v; std::memcpy(&v, p, 2); return v; }
+   if ((addr & 0xFF000000) == 0x04000000) return cpu->nds->io.read(cpu->which, addr, 16);
+   return cpu->nds->bus.read16(cpu->which, addr);
+@@ -847,6 +850,7 @@ extern "C" u32 jit_h_ld16(CpuContext* cpu, u32 addr) {
+ extern "C" u32 jit_h_ld32(CpuContext* cpu, u32 addr) {
+   g_rt.stats.slow_accesses++; slow_census(cpu, addr, false);
+   addr &= ~3u;
++  if (io_page(addr)) return cpu->nds->io.jit_read32(cpu->which, addr);
+   if (u8* p = cpu->page_table.read_ptr(addr)) { u32 v; std::memcpy(&v, p, 4); return v; }
+   if ((addr & 0xFF000000) == 0x04000000) return cpu->nds->io.read(cpu->which, addr, 32);
+   return cpu->nds->bus.read32(cpu->which, addr);
+@@ -864,7 +868,8 @@ extern "C" void jit_h_st16(CpuContext* cpu, u32 addr, u32 v) {
+   addr &= ~1u;
+   bool code = false;
+   const u16 h = static_cast<u16>(v);
+-  if (u8* p = cpu->page_table.write_ptr(addr, &code)) { if (code) mem::store_code(p, &h, 2); else std::memcpy(p, &h, 2); }
++  if (io_page(addr)) cpu->nds->io.jit_write16(cpu->which, addr, h);
++  else if (u8* p = cpu->page_table.write_ptr(addr, &code)) { if (code) mem::store_code(p, &h, 2); else std::memcpy(p, &h, 2); }
+   else if ((addr & 0xFF000000) == 0x04000000) cpu->nds->io.write(cpu->which, addr, 16, v);
+   else cpu->nds->bus.write16(cpu->which, addr, h);
+   if (cpu->halted) cpu->hot.alerts |= ALERT_HALTED;
+@@ -873,7 +878,12 @@ extern "C" void jit_h_st32(CpuContext* cpu, u32 addr, u32 v) {
+   g_rt.stats.slow_accesses++; slow_census(cpu, addr, true);
+   addr &= ~3u;
+   bool code = false;
+-  if (u8* p = cpu->page_table.write_ptr(addr, &code)) { if (code) mem::store_code(p, &v, 4); else std::memcpy(p, &v, 4); }
++  if (io_page(addr)) {
++    // The 3D command ports before anything else: a game sends hundreds of words a picture this way.
++    if (cpu->which == Cpu::ARM9 && addr - 0x04000400 < 0x1CC && !io::Io::census_on()) { cpu->nds->io.cart_poll_reset(); cpu->nds->gpu3d.gx_port_write(addr, v); }
++    else cpu->nds->io.jit_write32(cpu->which, addr, v);
++  }
++  else if (u8* p = cpu->page_table.write_ptr(addr, &code)) { if (code) mem::store_code(p, &v, 4); else std::memcpy(p, &v, 4); }
+   // Bus::io_write, not Io::write: it has the ARM9 GXFIFO fast path.
+   else if ((addr & 0xFF000000) == 0x04000000) cpu->nds->bus.io_write(cpu->which, addr, 32, v);
+   else cpu->nds->bus.write32(cpu->which, addr, v);
+diff --git a/src/core/io/io.cpp b/src/core/io/io.cpp
+index 9e3b9df7..e1573dd7 100644
+--- a/src/core/io/io.cpp
++++ b/src/core/io/io.cpp
+@@ -1254,7 +1254,10 @@ void Io::write(Cpu cpu, u32 addr, u32 width, u32 value) {
+   write8(cpu, addr, static_cast<u8>(value));
+ }
+ 
+-Io::Special Io::read32_special(Cpu cpu, u32 addr) {
++Io::Special Io::read32_special(Cpu cpu, u32 addr) { return special_rd(cpu, addr); }
++Io::Special Io::write32_special(Cpu cpu, u32 addr, u32 value) { return special_wr(cpu, addr, value); }
++
++[[gnu::always_inline]] inline Io::Special Io::special_rd(Cpu cpu, u32 addr) {
+   CpuIo& c = cpu_io[ci(cpu)];
+   if (addr == 0x04100000) return {ipc_fifo_recv(cpu), true};   // the two 0x0410xxxx ports, kept out of the dense index below
+   if (addr == 0x04100010) return {cart_read_data(), true};
+@@ -1284,7 +1287,7 @@ Io::Special Io::read32_special(Cpu cpu, u32 addr) {
+   return {0, false};
+ }
+ 
+-Io::Special Io::write32_special(Cpu cpu, u32 addr, u32 value) {
++[[gnu::always_inline]] inline Io::Special Io::special_wr(Cpu cpu, u32 addr, u32 value) {
+   CpuIo& c = cpu_io[ci(cpu)];
+   switch ((addr - 0x04000000u) >> 2) {   // dense index: GCC emits a jump table
+   case 0x82: c.ime = value & 1; update_irq(cpu); return {0, true};
+@@ -1308,6 +1311,48 @@ Io::Special Io::write32_special(Cpu cpu, u32 addr, u32 value) {
+   return {0, false};
+ }
+ 
++// Offsets 0x100 to 0x2BF belong to no unit with registers of its own (io_unowned), so a switch over the register
++// is all there is to do. `read` and `write` stay behind calls; everything else is meant to end up in one function.
++namespace {
++constexpr bool plain_reg(u32 r) { return r - 0x100 < 0x1C0; }
++}
++u32 Io::jit_read32(Cpu cpu, u32 addr) {
++  if (plain_reg(addr - 0x04000000) && !census_on()) [[likely]] {
++    if (cpu == Cpu::ARM7 && addr != 0x040001C0) spi_poll_streak_ = 0;
++    if (addr != 0x040001A4) cart_poll_streak_ = 0;
++    if (const Special s = special_rd(cpu, addr); s.handled) return s.value;
++  }
++  return read_any(cpu, addr, 32);
++}
++u32 Io::jit_read16(Cpu cpu, u32 addr) {
++  // ARM7: DISPSTAT and VCOUNT too, which it polls, and which are the video unit's only for the ARM9.
++  if ((plain_reg(addr - 0x04000000) || (cpu == Cpu::ARM7 && addr - 0x04000004 < 4)) && !census_on()) [[likely]] {
++    if (cpu == Cpu::ARM7 && (addr & ~3u) != 0x040001C0) spi_poll_streak_ = 0;
++    cart_poll_streak_ = 0;
++    return read16(cpu, addr);
++  }
++  return read_any(cpu, addr, 16);
++}
++void Io::jit_write32(Cpu cpu, u32 addr, u32 value) {
++  if (plain_reg(addr - 0x04000000) && !census_on()) [[likely]] {
++    cart_poll_streak_ = 0;
++    if (cpu == Cpu::ARM7) spi_poll_streak_ = 0;
++    if (special_wr(cpu, addr, value).handled) return;
++  }
++  write_any(cpu, addr, 32, value);
++}
++void Io::jit_write16(Cpu cpu, u32 addr, u32 value) {
++  if (plain_reg(addr - 0x04000000) && !census_on()) [[likely]] {
++    cart_poll_streak_ = 0;
++    if (cpu == Cpu::ARM7) spi_poll_streak_ = 0;
++    write16(cpu, addr, static_cast<u16>(value));
++    return;
++  }
++  write_any(cpu, addr, 16, value);
++}
++[[gnu::noinline]] u32 Io::read_any(Cpu cpu, u32 addr, u32 width) { return read(cpu, addr, width); }
++[[gnu::noinline]] void Io::write_any(Cpu cpu, u32 addr, u32 width, u32 value) { write(cpu, addr, width, value); }
++
+ u32 Io::read16(Cpu cpu, u32 addr) {
+   CpuIo& c = cpu_io[ci(cpu)];
+   const bool a9 = cpu == Cpu::ARM9;
+diff --git a/src/core/io/io.h b/src/core/io/io.h
+index f2752ae4..3fedeeee 100644
+--- a/src/core/io/io.h
++++ b/src/core/io/io.h
+@@ -154,6 +154,13 @@ public:
+ 
+   u32  read (Cpu cpu, u32 addr, u32 width);
+   void write(Cpu cpu, u32 addr, u32 width, u32 value);
++  // The same for translated code, which has found addr in the first 4 KB of the I/O space: a short way to the
++  // registers games use all the time (interrupts, divider, card status, the 3D command ports), `read` and
++  // `write` for the rest. addr is aligned.
++  u32  jit_read32(Cpu cpu, u32 addr);
++  u32  jit_read16(Cpu cpu, u32 addr);
++  void jit_write32(Cpu cpu, u32 addr, u32 value);
++  void jit_write16(Cpu cpu, u32 addr, u32 value);
+   // DS_IO_CENSUS (census builds): paths bypassing write() must count too.
+   static bool census_on() { return prof::census && census_env_on(); }
+   u32  ndma_read7(u32 addr);         // 0x0400490C (SD FIFO) or 0x0400440C (AES out FIFO)
+@@ -370,6 +377,10 @@ private:
+   struct Special { u32 value; bool handled; };
+   Special write32_special(Cpu cpu, u32 addr, u32 value);
+   Special read32_special(Cpu cpu, u32 addr);
++  Special special_rd(Cpu cpu, u32 addr);              // the two above, for jit_read32 and jit_write32 to take in whole
++  Special special_wr(Cpu cpu, u32 addr, u32 value);
++  u32  read_any(Cpu cpu, u32 addr, u32 width);
++  void write_any(Cpu cpu, u32 addr, u32 width, u32 value);
+ 
+   void ipc_sync_write(Cpu cpu, u16 value);
+   void ipc_fifo_cnt_write(Cpu cpu, u16 value);
+diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+index 3de3a996..34d71621 100644
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -279,3 +279,7 @@ add_test(NAME i18n COMMAND test_i18n)
+ # Not a test by itself: its lines from two builds are compared.
+ add_executable(render3d_scenes render3d_scenes.cpp)
+ target_link_libraries(render3d_scenes PRIVATE dsperate_core)
++
++add_executable(test_io_short io_short_test.cpp)
++target_link_libraries(test_io_short PRIVATE dsperate_core)
++add_test(NAME io_short COMMAND test_io_short)
+diff --git a/tests/io_short_test.cpp b/tests/io_short_test.cpp
+new file mode 100644
+index 00000000..69cab63e
+--- /dev/null
++++ b/tests/io_short_test.cpp
+@@ -0,0 +1,54 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// DSperate - Nintendo DS emulator. Copyright (C) 2026 DSperate contributors.
++//
++// Translated code's short way to the I/O registers (Io::jit_*) against the long one, over the whole first page
++// for both CPUs: the same accesses and passing of time to two machines, and every read must agree.
++#include "core/nds.h"
++
++#include <cstdio>
++#include <cstdlib>
++#include <initializer_list>
++#include <memory>
++
++using namespace ds;
++static int failures = 0;
++#define CHECK(c) do { if (!(c)) { std::fprintf(stderr, "FAIL %s:%d %s\n", __FILE__, __LINE__, #c); ++failures; } } while (0)
++static void w16(NDS& nds, u32 a, u16 v) { nds.bus.dma_write16(Cpu::ARM9, a, v); }
++
++int main() {
++  const bool log = std::getenv("IO_LOG") != nullptr;
++  u32 x = 0x1234567;
++  auto rnd = [&x](u32 n) { x ^= x << 13; x ^= x >> 17; x ^= x << 5; return (x >> 3) % n; };
++  for (u32 run = 0; run < 60; ++run) {
++    auto a = std::make_unique<NDS>(), b = std::make_unique<NDS>();
++    w16(*a, 0x04000304, 0x820F); w16(*b, 0x04000304, 0x820F);
++    u32 bad = 0;
++    for (u32 k = 0; k < 8000 && !bad; ++k) {
++      const Cpu cpu = rnd(2) ? Cpu::ARM9 : Cpu::ARM7;
++      const bool word = rnd(2), store = rnd(2);
++      u32 r = rnd(4) ? 0x100 + rnd(0x1C0) : rnd(0x1000);
++      if (!rnd(6)) r = 0x1A0 + rnd(0x28);
++      r &= word ? ~3u : ~1u;
++      const u32 at = 0x04000000 + r;
++      const u32 v = rnd(3) ? rnd(0x7FFFFFFF) ^ (rnd(2) << 31) : rnd(4);
++      // Not what starts a DMA, halts a CPU or moves memory: the machines stand still between accesses.
++      if (store && ((r >= 0xB0 && r < 0xE0) || (r & ~1u) == 0x300 || (r >= 0x240 && r < 0x24C) || (r >= 0x2C0 && !(cpu == Cpu::ARM9 && r >= 0x400 && r < 0x5CC)))) continue;
++      if (log) std::fprintf(stderr, "%u %u arm%d %s%d %08x %08x\n", run, k, cpu == Cpu::ARM9 ? 9 : 7, store ? "st" : "ld", word ? 32 : 16, at, v);
++      if (store && word) { a->io.write(cpu, at, 32, v); b->io.jit_write32(cpu, at, v); }
++      else if (store) { a->io.write(cpu, at, 16, v & 0xFFFF); b->io.jit_write16(cpu, at, v & 0xFFFF); }
++      else {
++        const u32 p = a->io.read(cpu, at, word ? 32 : 16), q = word ? b->io.jit_read32(cpu, at) : b->io.jit_read16(cpu, at);
++        if (p != q) { std::fprintf(stderr, "run %u access %u: arm%d read%d %08x: %08x, short way %08x\n", run, k, cpu == Cpu::ARM9 ? 9 : 7, word ? 32 : 16, at, p, q); bad = 1; }
++      }
++      for (int c = 0; c < 2; ++c) if (a->cpu(c ? Cpu::ARM7 : Cpu::ARM9).hot.irq_pending != b->cpu(c ? Cpu::ARM7 : Cpu::ARM9).hot.irq_pending) bad = 1;
++      if (!rnd(40)) {
++        for (NDS* n : {a.get(), b.get()}) for (Cpu c : {Cpu::ARM9, Cpu::ARM7}) { n->cpu(c).halted = true; n->cpu(c).hot.cpsr |= 0x80; n->cpu(c).hot.regs[15] = 0x02000000; }
++        const u64 t = rnd(4000); a->sched.run_until(a->sched.now() + t); b->sched.run_until(b->sched.now() + t);
++      }
++    }
++    CHECK(!bad);
++  }
++  if (failures) { std::fprintf(stderr, "%d failure(s)\n", failures); return 1; }
++  std::puts("io short way: ok");
++  return 0;
++}

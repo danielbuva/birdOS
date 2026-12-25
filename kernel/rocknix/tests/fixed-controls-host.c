@@ -60,6 +60,7 @@ static const char *fake_trace_boot_id;
 static const char *fake_trace_bl_power;
 static int fake_switch, fake_switch_asked, *fake_switched;
 static int fake_menu, fake_clip;
+static int fake_menu_down = -1; /* what the pad itself says, or -1 for no pad */
 static unsigned fake_keys_let_through; /* by the last key mask */
 static int fake_sway;
 static int fake_family;
@@ -184,6 +185,14 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     }
     if (number == 56 && !strcmp((const char *)a1, STANDBY_STATE))
         return fake_standby_state ? open("/dev/null", O_RDONLY) : -ENOENT_LINUX;
+    if (number == 56 && fake_menu_down >= 0 && !strcmp((const char *)a1, GAMEPAD_NODE))
+        return 900;
+    if (number == 57 && a0 == 900) return 0;
+    if (number == 29 && a0 == 900 && (u64)a1 == EVIOCGKEY_768) {
+        ((unsigned char *)a2)[BTN_MODE / 8] =
+            (unsigned char)(fake_menu_down << (BTN_MODE % 8));
+        return 96;
+    }
     if (number == 56 && fake_panel[0]) {
         char path[128];
         int fd = open(panel_path((const char *)a1, path, sizeof(path)),
@@ -880,6 +889,19 @@ int main(int argc, char **argv) {
         handle_volume(&press, &keys);
         ok &= check(get_level("/brightness") == 125,
                     "a volume key moved an undimmed panel");
+        /* The in-game menu kept the pad when Menu went down, or came up. */
+        fake_menu_down = 1;
+        handle_volume(&press, &keys);
+        ok &= check(get_level("/brightness") < 125 && !keys.menu_held,
+                    "Menu and volume right after the game's menu changed the volume");
+        put_level("/brightness", 125);
+        fake_menu_down = 0;
+        keys.menu_held = 1;
+        handle_volume(&press, &keys);
+        ok &= check(get_level("/brightness") == 125,
+                    "a volume key took Menu for held");
+        keys.menu_held = 0;
+        fake_menu_down = -1;
         ok &= check(shown(""), "a key at the menu started a message");
 
         /* The program that owns the screen gets the level that now holds. */

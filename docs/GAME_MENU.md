@@ -17,6 +17,9 @@ everything the emulator's menu had, and what birdOS adds: song, guide, notes, th
 | Menu + R3, Menu + D-pad | [Zoom](ZOOM.md), and moves the zoomed picture |
 | Menu + Select, Start, volume, L1, R1, L2, R2, A, X | As before: other game, quit, brightness, load, save, rewind, faster, pause, RetroArch's menu |
 
+While the menu is open, Menu closes it on its press. Volume then still means brightness, and Select + Start still
+ends the game: both repaired after the first round on C, in no build yet (20 changes the volume, and only closes the menu).
+
 Menu + Y showed RetroArch's speed before. With this menu that has a row of its own.
 
 ## How it works
