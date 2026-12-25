@@ -193,13 +193,14 @@ Nothing of an app runs unless a person opened it. The exceptions are these, and 
 | `on start FLAG PROGRAM` | Once per start, in the background well after the menu is up, and only if the file `HOME/FLAG` exists. 10 seconds at most, no screen. For an alarm that must be set again |
 | `on online FLAG PROGRAM` | Once per Wi-Fi connection that something else made, only if `HOME/FLAG` exists. 60 seconds at most, and Wi-Fi stays on until it ends |
 | `on wifi FLAG PROGRAM` | As long as Wi-Fi is on, whoever turned it on, and only if `HOME/FLAG` exists. For a private network such as Tailscale. No time limit, one per app, at normal priority. It doesn't keep Wi-Fi on. SIGTERM ends it before the network goes down, and SIGKILL two seconds later |
-| `on after-game PROGRAM` | After a game, once the menu is up. It gets the game's address as its argument. 60 seconds at most. SIGTERM ends it before the next launch, standby or shutdown, and SIGKILL a second later |
+| `on after-game FLAG PROGRAM` | After a game, five seconds after the next menu came up, and only if the file `HOME/FLAG` exists: the app makes it when it is set up and removes it when that is undone. Without it nothing of the package is opened. It gets the game's address as its argument. 60 seconds at most. SIGTERM ends it before the next launch, standby or shutdown, and SIGKILL a second later. A game whose turn didn't come, or was cut short by a launch, gets it after the next menu |
 | `on waiting FILE PROGRAM` | While `HOME/FILE` exists and the app itself can't run: after the start, after the app was left, and while standby holds the app. No time limit, one per app. It should sleep on a kernel timer. SIGTERM ends it before the app opens or goes on. Games, the lid and standby neither freeze nor end it |
 | Stay awake | Not lines but locks (`flock`) that end with the app. Shared on `/run/bird/stay-on`: standby works, but the handheld doesn't switch itself off after 15 minutes. On `/run/bird/stay-awake`: closing the lid only darkens the screen. bird-standby's half belongs to the clock and radio threads |
 | `use play-log` | While an app with this line is installed, birdOS writes one short line for each session, and apps read those lines when they are opened. No app runs beside a game. The playtime thread owns the recorder and its file, which stays when the app goes |
 | `use battery-log` | While an app with this line is installed, birdOS writes one short line when the battery percent or charging changes, and at sleep and wake. The [battery app](../apps/battery/README.md) reads them when it is opened. Nothing wakes for it |
 
 All but `on wifi` run at idle priority for CPU and card. They start with the same variables as the app and no output kept.
+What a `start`, `online` or `after-game` program had mounted, its own package too, is gone when it ends.
 They work through `bird-scope hook start|online|after-game ADDRESS|waiting|wifi`, which returns when all of them have ended (at once for
 `waiting` and `wifi`), and `bird-scope hook stop after-game|online|wifi`, which returns when nothing of them is left.
 

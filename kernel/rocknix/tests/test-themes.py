@@ -735,7 +735,7 @@ class Themes(console.Handheld):
         text = (source/"app.tsv").read_text()
         for bad, why in ((text.replace("menu\t1", "menu\t2"), "contract"),
                          (text.replace("appearance.themes", "software"), "one row"),
-                         (text + "on\tafter-game\tbin/menu\n", "nothing else"),
+                         (text + "on\tafter-game\tauto\tbin/menu\n", "nothing else"),
                          (text + "row\ttools\tMORE\tmore\n", "one row"),
                          (text.replace("menu\t1\n", ""), "for themes")):
             with self.assertRaisesRegex(A.Bad, why):

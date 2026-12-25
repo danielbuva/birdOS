@@ -532,40 +532,60 @@ play_limit_end() {
 }
 
 # What installed apps do after a game, such as syncing saves (docs/APPS.md,
-# "on after-game"). Started once the next menu is up and stopped before
-# anything else runs. Standby stops it too (bird-standby.c).
-# After a switch there are several games, a line each, one after the other.
+# "on after-game"). Nothing of them is touched until the next menu has been up
+# for a while, and bird-scope then opens only those that are set up. Stopped
+# before anything else runs, and by standby (bird-standby.c).
+# After a switch there are several games, a line each, one after the other. What
+# was stopped before its end is done after the next menu.
 AFTER_GAME=
 AFTER_PID=
+AFTER_GAME_DELAY=${BIRD_AFTER_GAME_DELAY:-5}
+AFTER_GROUP=/sys/fs/cgroup/system.slice/bird-hook-after-game.scope
+# Ends with the number of games that are done.
 after_games() {
-	local address child=
-	trap 'kill "$child" 2>/dev/null; wait; exit 0' TERM
+	local address child= finished=0 dark=
+	trap 'kill "$child" 2>/dev/null; wait; exit "$finished"' TERM
+	sleep "$AFTER_GAME_DELAY" &
+	child=$!
+	wait "$child"
 	while IFS= read -r address; do
+		# Standby came first, and it ends only what already runs.
+		{ IFS= read -r dark <"$BACKLIGHT_POWER"; } 2>/dev/null || :
+		[ "$dark" != 4 ] && [ "$finished" -lt 99 ] || break
 		"$CONTENT_CLIENT" hook after-game "$address" </dev/null &
 		child=$!
 		wait "$child"
+		finished=$((finished + 1))
 	done <<<"$1"
+	exit "$finished"
 }
 after_game_start() {
-	local address=$AFTER_GAME
-	AFTER_GAME=
-	[ -n "$address" ] && [ -x "$CONTENT_CLIENT" ] || return 0
-	case "$APPS_TEXT" in *$'\tafter-game\t'*) ;; *) return 0 ;; esac
-	case "$address" in
-		*$'\n'*) after_games "$address" >/dev/null 2>&1 & ;;
-		*) "$CONTENT_CLIENT" hook after-game "$address" </dev/null >/dev/null 2>&1 & ;;
+	[ -n "$AFTER_GAME" ] || return 0
+	case "$APPS_TEXT" in
+		*$'\tafter-game\t'*) ;;
+		*) AFTER_GAME=; return 0 ;;
 	esac
+	[ -x "$CONTENT_CLIENT" ] || return 0
+	after_games "$AFTER_GAME" >/dev/null 2>&1 &
 	AFTER_PID=$!
 }
 after_game_stop() {
+	local finished=0
 	[ -n "$AFTER_PID" ] || return 0
-	if kill -0 "$AFTER_PID" 2>/dev/null; then
-		# The starter first, so it can't start anything behind the stop.
-		kill "$AFTER_PID" 2>/dev/null || :
-		wait "$AFTER_PID" 2>/dev/null || :
-		"$CONTENT_CLIENT" hook stop after-game || :
-	fi
+	# The starter first, so it can't start anything behind the stop.
+	kill "$AFTER_PID" 2>/dev/null || :
+	wait "$AFTER_PID" 2>/dev/null || finished=$?
+	[ ! -e "$AFTER_GROUP" ] || "$CONTENT_CLIENT" hook stop after-game || :
 	AFTER_PID=
+	# More than that is no count: it ended before it could say one.
+	[ "$finished" -lt 100 ] || finished=0
+	while [ "$finished" -gt 0 ] && [ -n "$AFTER_GAME" ]; do
+		case "$AFTER_GAME" in
+			*$'\n'*) AFTER_GAME=${AFTER_GAME#*$'\n'} ;;
+			*) AFTER_GAME= ;;
+		esac
+		finished=$((finished - 1))
+	done
 }
 
 # A game that just closed may still be writing its state behind the menu. The

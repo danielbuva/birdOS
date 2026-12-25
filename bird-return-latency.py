@@ -8,6 +8,10 @@ Start a game, then (in the default mode) press the exit chord, Select+Start.
 With --auto-exit SECONDS the probe runs the same exit helper the controls
 daemon runs for the chord, SECONDS after each game starts, so you only start
 the game again each time the menu is back.
+With --open PRESSES it needs nobody: it opens the game from the menu with these
+buttons, such as a,down,a, and again with A after --rest seconds in the menu.
+A second before its own exit it also counts what is left from earlier: mounts,
+apps' mounts, loop devices, processes, hooks and memory (`left` in each record).
 
 For every return it reports, in ms after the chord (the evdev timestamp of
 the second key, or the moment the probe runs the helper):
@@ -28,6 +32,7 @@ import importlib.util
 import json
 import math
 from pathlib import Path
+import re
 import statistics
 import subprocess
 import sys
@@ -40,6 +45,8 @@ import fcntl, json, os, re, select, struct, subprocess, sys, time
 
 COUNT = int(sys.argv[1])
 AUTO = float(sys.argv[2])
+OPEN = [b for b in (sys.argv[3] if len(sys.argv) > 3 else "").split(",") if b]
+REST = float(sys.argv[4]) if len(sys.argv) > 4 else 0
 LOG = "/storage/bird-data/Bird/log"
 RUN = "/run/bird"
 SESSION = RUN + "/content-session.pid"
@@ -56,6 +63,7 @@ EVIOCGNAME = (2 << 30) | (256 << 16) | (ord("E") << 8) | 0x06
 EVIOCSCLOCKID = (1 << 30) | (4 << 16) | (ord("E") << 8) | 0xA0
 EVENT = struct.Struct("llHHi")
 SELECT, START = 314, 315
+BUTTONS = dict(a=305, b=304, up=544, down=545, left=546, right=547)
 
 
 def emit(**record):
@@ -67,10 +75,10 @@ def boot_offset():
     return time.clock_gettime(time.CLOCK_REALTIME) - time.clock_gettime(time.CLOCK_BOOTTIME)
 
 
-def open_input():
+def open_input(write=False):
     for name in sorted(os.listdir("/dev/input")):
         if name.startswith("event"):
-            fd = os.open("/dev/input/" + name, os.O_RDONLY | os.O_NONBLOCK)
+            fd = os.open("/dev/input/" + name, (os.O_RDWR if write else os.O_RDONLY) | os.O_NONBLOCK)
             label = fcntl.ioctl(fd, EVIOCGNAME, bytes(256)).split(b"\0", 1)[0].decode()
             if label == "H700 Gamepad":
                 fcntl.ioctl(fd, EVIOCSCLOCKID, struct.pack("i", time.CLOCK_REALTIME))
@@ -173,16 +181,46 @@ def auto_exit(token):
     return chord
 
 
+def press(names):
+    fd = open_input(write=True)
+    for name in names:
+        for value in (1, 0):
+            os.write(fd, EVENT.pack(0, 0, 1, BUTTONS[name], value) + EVENT.pack(0, 0, 0, 0, 0))
+            time.sleep(0.06)
+        time.sleep(0.5)
+    os.close(fd)
+
+
+def left():
+    """What earlier games and apps left. Before the exit, never inside it."""
+    with open("/proc/self/mountinfo") as handle:
+        places = [line.split()[4] for line in handle]
+    with open("/proc/meminfo") as handle:
+        memory = {line.split(":")[0]: int(line.split()[1]) for line in handle}
+    return dict(mounts=len(places), apps=sum(p.startswith("/run/bird/apps/") for p in places),
+                loops=sum(os.path.exists("/sys/block/" + d + "/loop/backing_file")
+                          for d in os.listdir("/sys/block")),
+                processes=sum(d.isdigit() for d in os.listdir("/proc")),
+                hooks=sum(d.startswith("bird-hook-") for d in os.listdir("/sys/fs/cgroup/system.slice")),
+                **{key.lower(): memory[key] for key in ("MemFree", "MemAvailable", "Cached", "Slab")})
+
+
 emit(kind="ready", auto=AUTO)
 for index in range(COUNT):
+    if OPEN:
+        time.sleep(REST)
+        press(OPEN if not index else ["a"])
     active = current_session()
     while active is None:
         time.sleep(0.05)
         active = current_session()
     token, session = active
     emit(kind="session", index=index, session_token=token)
+    remains = None
     if AUTO:
-        time.sleep(AUTO)
+        time.sleep(max(0, AUTO - 1))
+        remains = left()
+        time.sleep(min(1, AUTO))
         chord = auto_exit(token)
     else:
         # A chord from the preceding game must not be queued for this one.
@@ -211,7 +249,7 @@ for index in range(COUNT):
     record = {name: None if value is None else round((value + offset - chord) * 1000, 2)
               for name, value in points.items()}
     record["menu"] = None if menu is None else round((menu - chord) * 1000, 2)
-    record.update(kind="return", index=index, session_log=os.path.basename(session),
+    record.update(kind="return", index=index, left=remains, session_log=os.path.basename(session),
                   session_token=token, auto=bool(AUTO))
     emit(**record)
     while field(SESSION, "session_token") == token:
@@ -248,10 +286,15 @@ def main(argv=None):
     parser.add_argument("-n", type=int, default=10, help="returns to measure")
     parser.add_argument("--auto-exit", type=float, default=0, metavar="SECONDS",
                         help="run the exit helper this long after each game starts")
+    parser.add_argument("--open", default="", metavar="PRESSES", help="open the game by itself: a,b,up,down,left,right")
+    parser.add_argument("--rest", type=float, default=12, metavar="SECONDS",
+                        help="with --open: time in the menu, enough for what apps do after a game")
     parser.add_argument("--out", type=Path, metavar="DIR")
     args = parser.parse_args(argv)
     if args.n < 1 or not math.isfinite(args.auto_exit) or args.auto_exit < 0:
         parser.error("-n must be at least 1 and --auto-exit nonnegative")
+    if args.open and (not args.auto_exit or not re.fullmatch(r"(a|b|up|down|left|right)(,(a|b|up|down|left|right))*", args.open)):
+        parser.error("--open needs --auto-exit and names of buttons")
     bench = load_bench()
     program = bench.os.environ.get("BIRD_BENCH_USB", str(ROOT / "bird-usb.sh"))
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
@@ -259,7 +302,8 @@ def main(argv=None):
     directory.mkdir(parents=True, exist_ok=True)
     path = directory / "return.jsonl"
     process = subprocess.Popen(
-        [program, "ssh", f"LC_ALL=C /usr/bin/python3 -u -B - {args.n} {args.auto_exit:g}"],
+        [program, "ssh", f"LC_ALL=C /usr/bin/python3 -u -B - {args.n} {args.auto_exit:g}"
+         + (f" {args.open} {args.rest:g}" if args.open else "")],
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, errors="replace")
     process.stdin.write(DEVICE_PROBE)
     process.stdin.close()

@@ -492,49 +492,83 @@ rm "$APPS_LIST"
 run_content "$REQUEST" >/dev/null || :
 ! grep -q limiter "$CALLS"
 rm -f "$APPS_LIST" "$REQUEST" "$PLAY_LIMIT"
-# After a game, apps that asked get its address, and are stopped before
-# anything else runs. Without one nothing is started.
+# After a game, apps that asked get its address, once the menu has been up for a
+# while, and are stopped before anything else runs. Without one nothing is started.
 cat >"$TMP/after" <<'EOF'
 #!/bin/sh
 echo "client $*" >>"$CALLS"
-[ "$1 $2" != 'hook after-game' ] || exec sleep 30
+[ "$1 $2" != 'hook after-game' ] || { : >"$AFTER_GROUP"; exec sleep 30; }
 EOF
 chmod 0755 "$TMP/after"
 CONTENT_CLIENT=$TMP/after
+export AFTER_GROUP=$TMP/after-group
+BACKLIGHT_POWER=$TMP/bl_power
+echo 0 >"$BACKLIGHT_POWER"
+AFTER_GAME_DELAY=0.3
+after_wait() {
+	for attempt in $(seq 50); do
+		! grep -q "$1" "$CALLS" || return 0
+		sleep 0.1
+	done
+	return 1
+}
 : >"$CALLS"
 AFTER_GAME='/storage/roms/GB/A Game.gb'
 read_apps
 after_game_start
-[ -z "$AFTER_PID" ] && [ ! -s "$CALLS" ]
-printf 'bird-apps 1\non\tsync\tafter-game\tbin/sync\nend\t1\n' >"$APPS_LIST"
+[ -z "$AFTER_PID$AFTER_GAME" ] && [ ! -s "$CALLS" ]
+printf 'bird-apps 1\non\tsync\tafter-game\tauto\tbin/sync\nend\t1\n' >"$APPS_LIST"
 AFTER_GAME='/storage/roms/GB/A Game.gb'
 read_apps
+# Gone before the wait is over: no program ran, not even one to stop it, and the
+# game is not forgotten.
 after_game_start
-for attempt in 1 2 3 4 5 6 7 8 9 10; do
-	[ ! -s "$CALLS" ] || break
-	sleep 0.1
-done
+sleep 0.1
+[ ! -s "$CALLS" ]
+after_game_stop
+[ -z "$AFTER_PID" ] && [ ! -s "$CALLS" ]
+[ "$AFTER_GAME" = '/storage/roms/GB/A Game.gb' ]
+# In standby nothing begins either.
+echo 4 >"$BACKLIGHT_POWER"
+after_game_start
+sleep 0.6
+after_game_stop
+[ ! -s "$CALLS" ] && [ "$AFTER_GAME" = '/storage/roms/GB/A Game.gb' ]
+echo 0 >"$BACKLIGHT_POWER"
+after_game_start
+after_wait hook
 after_game_stop
 [ -z "$AFTER_PID" ]
 [ "$(cat "$CALLS")" = 'client hook after-game /storage/roms/GB/A Game.gb
 client hook stop after-game' ]
-# After a switch each game gets its turn, and a stop leaves none running.
+[ "$AFTER_GAME" = '/storage/roms/GB/A Game.gb' ]
+# After a switch each game gets its turn, a stop leaves none running, and the
+# next menu goes on with the one that was stopped.
 cat >"$TMP/after" <<'EOF'
 #!/bin/sh
 echo "client $*" >>"$CALLS"
 [ "$3" != /storage/roms/GB/Long.gb ] || exec sleep 30
 EOF
 : >"$CALLS"
-AFTER_GAME=$'/storage/roms/GB/A Game.gb\n/storage/roms/GB/Long.gb\n/storage/roms/GB/Never.gb'
+AFTER_GAME=$'/storage/roms/GB/A Game.gb\n/storage/roms/GB/Long.gb\n/storage/roms/GB/Later.gb'
 after_game_start
-for attempt in 1 2 3 4 5 6 7 8 9 10; do
-	! grep -q Long "$CALLS" || break
-	sleep 0.1
-done
+after_wait Long
 after_game_stop
 [ "$(cat "$CALLS")" = 'client hook after-game /storage/roms/GB/A Game.gb
 client hook after-game /storage/roms/GB/Long.gb
 client hook stop after-game' ]
+[ "$AFTER_GAME" = $'/storage/roms/GB/Long.gb\n/storage/roms/GB/Later.gb' ]
+# All done by itself: nothing is left, and nothing is asked to stop.
+rm -f "$AFTER_GROUP"
+printf '#!/bin/sh\necho "client $*" >>"$CALLS"\n' >"$TMP/after"
+: >"$CALLS"
+after_game_start
+after_wait Later
+sleep 0.2
+after_game_stop
+[ -z "$AFTER_GAME$AFTER_PID" ]
+[ "$(cat "$CALLS")" = 'client hook after-game /storage/roms/GB/Long.gb
+client hook after-game /storage/roms/GB/Later.gb' ]
 
 # From game to game (docs/GAME_SWITCH.md): what the owner left is started
 # without a menu, noted as opened, and the next menu learns the last one.

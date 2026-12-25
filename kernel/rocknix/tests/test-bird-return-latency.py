@@ -3,6 +3,7 @@
 
 import io
 import json
+import os
 from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 import runpy
@@ -29,6 +30,55 @@ LINES = [
 class ReturnTests(unittest.TestCase):
     def test_device_probe_compiles(self):
         compile(RETURN["DEVICE_PROBE"], "probe", "exec")
+
+    def test_opens_by_itself_and_counts_what_is_left(self):
+        device = {}
+        with patch.object(sys, "argv", ["probe", "2", "8", "a,down", "12"]):
+            exec(RETURN["DEVICE_PROBE"].split('emit(kind="ready"')[0], device)
+        self.assertEqual((device["OPEN"], device["REST"]), (["a", "down"], 12))
+        sent = []
+        device["open_input"] = lambda write: 99
+        with patch("os.write", lambda fd, data: sent.append(data)), patch("os.close"), patch("time.sleep"):
+            device["press"](["a", "down"])
+        keys = [device["EVENT"].unpack_from(data)[2:] for data in sent]
+        self.assertEqual(keys, [(1, 305, 1), (1, 305, 0), (1, 545, 1), (1, 545, 0)])
+        groups = ["bird-hook-after-game.scope", "x.scope"]
+        real = os.listdir
+        with patch("os.listdir", lambda path: groups if "cgroup" in path else real(path) if Path(path).is_dir() else []):
+            left = device["left"]()
+        self.assertEqual((left["hooks"], left["apps"]), (1, 0))
+        self.assertTrue(left["mounts"] and left["processes"] and left["memavailable"])
+
+    def test_trial_takes_lines_away_and_puts_them_back(self):
+        path = ROOT / "tools/apps/after-game-trial.py"
+        trial = runpy.run_path(str(path))
+        self.assertEqual(trial["order"](5), ["with", "without", "without", "with", "with"])
+        text = "bird-apps 1\napp\ta1\t1\t1\t9\tA\non\ta1\tafter-game\tauto\tx\napp\tb1\t1\t1\t9\tB\nend\t3\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            card, kept = Path(tmp, "list"), Path(tmp, "kept")
+            card.write_text(text)
+            device = {"__name__": "device"}
+            exec(trial["LIST"], device)
+            device.update(LIST=str(card), KEPT=str(kept), HOMES=tmp + "/")
+            device["main"]("without", ["a1"])
+            self.assertEqual(card.read_text(), "bird-apps 1\napp\tb1\t1\t1\t9\tB\nend\t1\n")
+            device["main"]("with", ["a1"])
+            self.assertEqual(card.read_text(), text)
+            device["main"]("without", ["a1"])
+            Path(tmp, "a1").mkdir()
+            Path(tmp, "a1/auto").touch()
+            for apps in (["a1"], ["gone"]):
+                with self.assertRaises(SystemExit):
+                    device["main"]("without", apps)
+            device["main"]("restore", ["x"])
+            self.assertEqual((card.read_text(), kept.exists()), (text, False))
+            out = Path(tmp, "out/00-with")
+            out.mkdir(parents=True)
+            row = dict(kind="return", index=1, provider=111.0, cleanup=112.0, supervisor=117.0, menu=122.0, left=dict(mounts=40))
+            (out / "return.jsonl").write_text(json.dumps(row) + "\n")
+            with patch("builtins.print") as said:
+                trial["report"](Path(tmp, "out"))
+            self.assertIn("mounts", str(said.call_args_list))
 
     def test_session_identity_and_automatic_exit(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -70,7 +70,7 @@ def parse(text, packed=False):
     for n, line in enumerate(lines[1:], 2):
         try:
             key, *value = line.split("\t")
-            count = {"start": (2,), "row": (2, 3), "needs": (1, 2), "get": (6,), "on": (2, 3), "library": (0,)}
+            count = {"start": (2,), "row": (2, 3), "needs": (1, 2), "get": (6,), "on": (3,), "library": (0,)}
             count.update({"size": (1,), "sha256": (1,)} if packed else {})
             count.update({k: (1,) for k in (*ONCE, "folder", "use", "opens", "job", "pick", "menu") if k not in count})
             need(key in count, f"unknown line {key!r}")
@@ -124,8 +124,8 @@ def parse(text, packed=False):
              and re.fullmatch(r"https://[!-~]{4,400}", url), f"bad download {label!r}")
         need(names.setdefault(inside(file).lower(), group) == group, f"two groups write {file}")
     for event, *rest in app["on"]:
-        need((event in ("start", "online", "wifi", "waiting") and len(rest) == 2 and re.fullmatch(WORD, rest[0]))
-             or (event == "after-game" and len(rest) == 1), f"bad hook {event!r}")
+        need(event in ("start", "online", "after-game", "wifi", "waiting") and len(rest) == 2 and re.fullmatch(WORD, rest[0]),
+             f"bad hook {event!r}")
         inside(rest[-1])
     for stays in ("waiting", "wifi"):
         need(sum(event == stays for event, *_ in app["on"]) <= 1, f"an app has one {stays} program")

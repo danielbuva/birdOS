@@ -330,6 +330,14 @@ static void hook_child(const char *name, bool idle)
  *                                isn't kept to idle time */
 static void hook_stay(const char *event, const char *only)
 {
+    struct stat ours, first;
+    /* Asked for by a program above, which has mounts of its own: this one outlives it. */
+    if (!stat("/proc/self/ns/mnt", &ours) && !stat("/proc/1/ns/mnt", &first) && ours.st_ino != first.st_ino) {
+        int fd = open("/proc/1/ns/mnt", O_RDONLY | O_CLOEXEC);
+        if (fd < 0 || setns(fd, CLONE_NEWNS))
+            return;
+        close(fd);
+    }
     char open_app[APP_ID + 2] = "";
     static char list[APP_LIST_TEXT + 1];
     static struct package p;
@@ -392,28 +400,36 @@ static void hook_quiet(const char *id)
     hook_stop(name);
 }
 
-/* One program after the other, each with its own limit. In the group. */
+/* on ID EVENT FLAG PROGRAM, while the app keeps the file HOME/FLAG. Without it
+ * the app isn't set up, and nothing of it is opened or mounted. Nor is an older
+ * package's line without a flag. */
+static bool hook_marked(char *const *f, const char *event)
+{
+    char path[300];
+    if (strcmp(f[2], event) || !f[4] || !app_id_ok(f[1]) || !app_path_ok(f[3]) || !app_path_ok(f[4]))
+        return false;
+    snprintf(path, sizeof(path), APP_HOMES "/%s/%s", f[1], f[3]);
+    return !access(path, F_OK);
+}
+
+/* One program after the other, each with its own limit. In the group, and with
+ * mounts of its own: what it mounts goes with its last process, so the next game
+ * and the menu after it find nothing left. What others unmount goes here too. */
 static _Noreturn void hook_programs(const char *event, const char *argument, int seconds)
 {
     static char list[APP_LIST_TEXT + 1];
     static struct package p;
-    char line[600], path[300], *f[APP_FIELDS];
+    char line[600], *f[APP_FIELDS];
     const char *at = list;
-    bool flagged = strcmp(event, "after-game");
-    if (!app_list(list))
+    if (!app_list(list) || unshare(CLONE_NEWNS) || mount(NULL, "/", NULL, MS_REC | MS_SLAVE, NULL))
         _exit(0);
     while (app_line(&at, "on", line, sizeof(line), f)) {
-        const char *program = flagged ? f[4] : f[3];
-        if (strcmp(f[2], event) || !program || !app_path_ok(program))
-            continue;
-        snprintf(path, sizeof(path), APP_HOMES "/%s/%s", f[1], f[3]);
-        if ((flagged && (!app_path_ok(f[3]) || access(path, F_OK))) ||
-            package_open(&p, f[1], NULL) != PACKAGE_READY || !package_folders(&p))
+        if (!hook_marked(f, event) || package_open(&p, f[1], NULL) != PACKAGE_READY || !package_folders(&p))
             continue;
         pid_t pid = fork();
         if (!pid) {
             setpgid(0, 0);
-            package_exec(&p, program, argument, NULL);
+            package_exec(&p, f[4], argument, NULL);
         }
         int fd = pid > 0 ? pidfd_open(pid, 0) : -1;
         struct pollfd wait = { .fd = fd, .events = POLLIN };
@@ -434,7 +450,8 @@ static _Noreturn void hook_programs(const char *event, const char *argument, int
 
 /* bird-scope hook start|online|after-game [ADDRESS]|waiting|wifi, or hook stop EVENT, where
  * the store says app-ID for the programs of one app that stay.
- * Without an installed app this opens one missing file. */
+ * Without an installed app this opens one missing file, and without one that is
+ * set up for the event it only looks for their flags. */
 static int hook(const char *event, const char *argument)
 {
     static char list[APP_LIST_TEXT + 1];
@@ -478,7 +495,7 @@ static int hook(const char *event, const char *argument)
     if (!strcmp(event, "start"))
         hook_waiting(NULL);
     while (app_line(&at, "on", line, sizeof(line), f))
-        wanted |= !strcmp(f[2], event);
+        wanted |= hook_marked(f, event);
     if (!wanted || !hook_group(event))
         return 0;
     fflush(stdout);

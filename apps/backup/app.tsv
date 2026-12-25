@@ -8,4 +8,4 @@ license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/backup
 row	manage.storage	BACKUP
-on	after-game	bin/backup-after
+on	after-game	auto	bin/backup-after
