@@ -39,12 +39,12 @@ if sys.argv[2] != "forget":
 def card(tmp):
     data, release = tmp / "data", tmp / "release"
     (data / "Bird/runtime/v1/packs").mkdir(parents=True)
-    (data / "Bird/runtime/v1.build.json").write_text(json.dumps({"packs": {"arcade": [], "ds": []}}))
-    for part in ("arcade", "ds"):
+    (data / "Bird/runtime/v1.build.json").write_text(json.dumps({"packs": {"arcade": [], "ds": [], "portmaster-runtime": []}}))
+    for part in ("arcade", "ds", "portmaster-runtime"):
         (data / f"Bird/runtime/v1/packs/{part}.birdpack").write_text("x")
     (release / "update").mkdir(parents=True)
     (release / "update/parts.tsv").write_text(
-        "arcade\tArcade\ncore-gambatte\tGame Boy\nds\tDS\nretroarch\tRetroArch\n")
+        "arcade\tArcade\ncore-gambatte\tGame Boy\nds\tDS\nretroarch\tRetroArch\nportmaster-runtime\tPortMaster\n")
     (release / "update/handheld.py").write_text(UPDATER)
     for path in ("Saves/fbneo_p2/ARCADE/a.zip/a.srm", "States/fbneo_p2_s1/ARCADE/a.zip/a.state",
                  "Saves/gambatte_p2/GB/b.gb/b.srm", "Bird/players/2/Saves/fbneo_p2/ARCADE/a.zip/a.srm"):
@@ -73,7 +73,7 @@ with tempfile.TemporaryDirectory() as directory:
     # Only the big ones have a row: no small emulator, no RetroArch.
     asked, shown = run(tmp, data, release)
     assert asked == [] and "RetroArch" not in shown and "Game Boy" not in shown
-    assert "Arcade\tON CARD\tDS\tON CARD" in shown, shown
+    assert "Arcade\tON CARD\tDS\tON CARD\tPortMaster\tON CARD" in shown, shown
 
     # B at the question about saves gives the whole delete up.
     asked, shown = run(tmp, data, release, "row 0", "yes", "back")
@@ -96,6 +96,10 @@ with tempfile.TemporaryDirectory() as directory:
     # DS keeps its saves elsewhere, so nothing is asked about them.
     asked, shown = run(tmp, data, release, "row 1", "yes")
     assert asked == ["delete ds"] and "SAVE FILES" not in shown
+
+    # PortMaster has a row, and says what goes with it.
+    asked, shown = run(tmp, data, release, "row 2", "yes")
+    assert asked == ["delete portmaster-runtime"] and "32-bit ports go with it" in shown, shown
 
     # A guest changes nothing.
     (data / "Bird/state").mkdir(parents=True, exist_ok=True)
