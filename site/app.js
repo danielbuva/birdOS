@@ -222,7 +222,10 @@
   const DESC = { books: "EPUB and PDF", arcade: "Neo Geo, CPS, MAME and more", psp: "With PPSSPP", nds: "With DraStic, by Exophase", portmaster: "PC games made to fit. Needs Wi-Fi", "port-compat": "For older ports", scummvm: "Point-and-click adventures",
     "scummvm-cjk": "Letters for games in these languages", "scummvm-ultima": "For five of the Ultima games" };
   const NAMES = { books: "Books", portmaster: "Ports", "scummvm-cjk": "Japanese, Chinese, Korean", "scummvm-ultima": "Ultima" };
-  let counted = 0, countTimer = 0, smallOpen = false;
+  let counted = 0, countTimer = 0, moreOpen = false;
+  // The best known ones stay in sight, under their short names.
+  const FRONT = { "core-gambatte": "Game Boy", "core-mgba": "Game Boy Advance", "core-nestopia": "NES", "core-snes9x": "SNES",
+    "core-genesis-plus-gx": "Mega Drive", "core-mupen64plus-next": "Nintendo 64", "core-pcsx-rearmed": "PlayStation", "core-flycast2021": "Dreamcast" };
   function count(to) {
     clearTimeout(countTimer);
     if (!counted || STILL) counted = to; else if (counted !== to) { counted += Math.sign(to - counted); countTimer = setTimeout(() => count(to), 45); }
@@ -234,13 +237,19 @@
     count(mine.length);
     redraw($("choices"), ids.map(id => h("button", { type: "button", class: "choice", "data-k": "p-" + id, "aria-pressed": String(now === id), onclick: () => B.choose(id) }, h("b", null, id === "custom" ? "Custom" : B.presetName(id)), h("span", null, LINES[id] || ""))));
     $("extras").hidden = now !== "custom";
+    $("see-all").hidden = now === "custom";
     if (now !== "custom") return;
-    // An emulator of its own, with a size or only a switch: one closed list, not sixty rows in the way.
     const one = o => toggle("x-" + o.id, NAMES[o.id] || o.name, DESC[o.id] || o.desc || "", B.S.sel.has(o.id), on => B.part(o.id, on), B.UNDER[o.id]);
-    const small = B.catalog.options.filter(o => o.off_only || /^core-/.test(o.id));
-    redraw($("extras"), B.catalog.options.filter(o => !small.includes(o) && (!B.UNDER[o.id] || B.S.sel.has(B.UNDER[o.id]) || B.S.sel.has(o.id))).map(one),
-      small.length && h("details", { class: "quiet-fold", id: "emulators", open: smallOpen, ontoggle: e => { smallOpen = e.target.open; } }, h("summary", null, "Single emulators"),
-        small[0].off_only && h("p", { class: "fine" }, "They are on every card. Switching one off saves no room."), small.map(one)));
+    // The small emulators are on every card: ticked, with nothing to press. "included" is for who can't see the tick.
+    const all = B.catalog.emulators || [], mark = name => h("li", null, name, h("span", { class: "sr" }, ", included"));
+    const marks = names => h("ul", { class: "included", "aria-label": "Included" }, names.map(mark));
+    const front = Object.keys(FRONT).filter(id => all.some(e => e.id === id)).map(id => FRONT[id]);
+    const rest = all.filter(e => !FRONT[e.id]).map(e => e.name).sort((a, b) => a.localeCompare(b));
+    redraw($("extras"), B.catalog.options.filter(o => !B.UNDER[o.id] || B.S.sel.has(B.UNDER[o.id]) || B.S.sel.has(o.id)).map(one),
+      all.length && h("div", { id: "included" }, marks(front),
+        h("details", { class: "included-more", open: moreOpen, ontoggle: e => { moreOpen = e.target.open; } },
+          h("summary", { "data-k": "more-included", "aria-label": rest.length + " more included" }, h("span", null, "+" + rest.length), h("span", null, "\u2212" + rest.length)),
+          marks(rest))));
   }
 
   // ---------- A little more ----------
@@ -419,7 +428,7 @@
   }
   function compose() {
     const S = B.S, image = B.image, packs = B.parts(), apps = [...S.apps].filter(id => image.apps && image.apps[id] && B.pkgs[id]).sort();
-    const texts = { choices: birdPlans.choiceFile(Object.keys(image.packs), packs, B.hidden().concat(B.switchedOff())), tiles: S.tiles.join(" ") + "\n" };
+    const texts = { choices: birdPlans.choiceFile(Object.keys(image.packs), packs, B.hidden()), tiles: S.tiles.join(" ") + "\n" };
     if (image.languages) texts.language = S.start;
     if (image.apps) texts.list = birdCompose.apps(image, apps);
     if (image.look) texts.look = apps.includes(S.look) ? S.look : "";
@@ -487,11 +496,11 @@
     $("build-fine").replaceChildren(...fine);
     drawJob();
     // What is in it, one tap away.
-    const others = B.myLooks().filter(id => id !== S.look).map(id => B.pkgs[id].name), n = B.hidden().length, off = B.switchedOff().length;
+    const others = B.myLooks().filter(id => id !== S.look).map(id => B.pkgs[id].name), n = B.hidden().length;
     const have = B.myExtras().filter(id => !B.UNDER[id]);
     const row = (what, says, to) => [h("dt", null, what), h("dd", null, says, to && " ", to && h("a", { href: "#" + to }, "Change"))];
     $("what-list").replaceChildren(...[row("Look", (S.look ? B.pkgs[S.look].name : "Original") + (others.length ? ", and " + words(others) : ""), "looks"),
-      row("Plays", plural(B.mySystems().length, "system") + ", music and video" + (have.length ? ". With " + words(have.map(id => NAMES[id] || B.byId[id].name)) : "") + (off ? ". " + plural(off, "emulator") + " switched off" : ""), "plays"),
+      row("Plays", plural(B.mySystems().length, "system") + ", music and video" + (have.length ? ". With " + words(have.map(id => NAMES[id] || B.byId[id].name)) : ""), "plays"),
       row("Apps", words(B.myApps().map(id => B.pkgs[id].name)) || "None", "apps"),
       row("Home", (B.usual() ? "Usual order" : "Your order") + (n ? ", " + plural(n, "menu entry").replace("entrys", "entries") + " hidden" : ""), "home-screen"),
       row("Language", B.tongue(S.start), "language"),

@@ -31,8 +31,8 @@ Nothing is published until dani says so. To install it, see
   already, do the same again. This is about games in RetroArch: PSP and DS were not looked at. Keep a copy of the save elsewhere.
 - **START PICTURE does nothing the first time** (up to build 20), when it is the first thing you open after a start.
   The menu only comes up again. Choose it a second time. It is the same with every theme.
-- **Harvest Moon 64's opening film runs at about half speed** (build 20), and its sound breaks up there. After it the game keeps full speed.
-  Donkey Kong 64 still loses letters and parts of the floor. Other N64 games may draw something wrong too: tell us which.
+- **A few N64 games run too slow** (build 20): Star Wars: Rogue Squadron, Battle for Naboo, World Driver Championship and Stunt Racer 64.
+  Their sound breaks up. Donkey Kong 64 loses letters and parts of the floor. Other N64 games may draw something wrong too: tell us which.
 - **A later version may need a fresh install.** Back up BIRD-DATA first.
 - **If a computer says the card needs repair, copy your saves off it first.** A repair
   can empty files.
@@ -212,9 +212,9 @@ An app left out of `apps.tsv` is not offered, so one that isn't ready does not h
 
 **Built on 2026-12-25 from `main`, with a throwaway key.** [One command](APPS.md#an-app-in-one-minute) makes all 26
 packages of [the first list](../tools/apps/list.tsv), 41 MB together, and `apps.tsv`. Each was added, opened, used and
-left in the emulated handheld ([what was seen](TESTER_PASS.md#apps)). **No app has run on a handheld.** The scraper's
-picture index comes from 66 GitHub projects the cloud can't read, so that run used a small one: build the
-real one on the Mac.
+left in the emulated handheld ([what was seen](TESTER_PASS.md#apps)). **No app has run on a handheld.** That run's
+scraper had a small picture index. The real one takes about a minute to make: 297,821 pictures of 63 collections, on
+the Mac on 2026-12-25, a package of 7 MB.
 
 | App | Before it goes on the list, beyond its handheld try |
 | --- | --- |

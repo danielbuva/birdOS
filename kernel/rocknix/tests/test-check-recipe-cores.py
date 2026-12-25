@@ -179,6 +179,8 @@ with tempfile.TemporaryDirectory() as tmp:
     (recipe / "parallel-screen.patch").write_text(diff("notes.txt", small, screen))
     again = before.replace("stage=raw", "stage=again")
     (recipe / "parallel-again.patch").write_text(diff("notes.txt", screen, again))
+    edges = before.replace("stage=raw", "stage=edges")
+    (recipe / "parallel-edges.patch").write_text(diff("notes.txt", again, edges))
     (recipe / "cores.lock").write_text("\n".join(rows) + "\n")
     (recipe / "disc").mkdir()
     (recipe / "disc/disc-fast.py").write_text('import sys\nopen(sys.argv[1] + "/disc-fast", "x").close()\n')
@@ -233,6 +235,14 @@ with tempfile.TemporaryDirectory() as tmp:
     work = fresh("saturn-nuub")
     stage_core(inputs, work, vendor, "yabasanshiro", recipe)
     assert (work / "yabause/src/yabause.c").read_bytes() == last.encode()
+    # Our translator comes after them, only with its own switch.
+    assert off.count("\nsaturn_sh2=0\n") == 1
+    ours = last.replace("stage=", "stage=sh2+")
+    (recipe / "saturn-sh2.patch").write_text(diff("yabause/src/yabause.c", last, ours))
+    cores.write_text(off.replace("\nsaturn_nuub=0\n", "\nsaturn_nuub=1\n").replace("\nsaturn_sh2=0\n", "\nsaturn_sh2=1\n"))
+    work = fresh("saturn-sh2")
+    stage_core(inputs, work, vendor, "yabasanshiro", recipe)
+    assert (work / "yabause/src/yabause.c").read_bytes() == ours.encode()
     cores.write_text(off)
     state_file.write_text(state_file.read_text().replace(" begin", " absent"))
     work = fresh("saturn-wrong-context")
@@ -255,7 +265,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (work / "src/dep/generated/driverlist.h").read_text() == before.replace("stage=raw", "stage=numbered")
     work = fresh("parallel")
     stage_core(inputs, work, vendor, "mupen64plus_next", recipe)
-    assert (work / "notes.txt").read_text() == again
+    assert (work / "notes.txt").read_text() == edges
     assert (work / GL_FUNCTIONS).read_bytes() == renderer.encode()
     assert (work / GLIDEN / "PluginAPI.c").read_bytes() == files.encode()
     assert sorted(p.name for p in work.glob("mupen64plus-*")) == [

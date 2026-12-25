@@ -118,7 +118,9 @@ def title(name: str) -> str:
     return out.replace("Pico-8", "PICO-8").replace("Finalburn Neo", "FinalBurn Neo").replace(
         "NES Famicom", "NES / Famicom").replace("Naomi", "NAOMI").replace("Game And Watch", "Game & Watch").replace(
         "Playstation", "PlayStation").replace("Colecovision", "ColecoVision").replace(
-        "Pokemon", "Pokémon").replace("Wonderswan", "WonderSwan")
+        "Pokemon", "Pokémon").replace("Wonderswan", "WonderSwan").replace("Atari St", "Atari ST").replace(
+        "Rpg Maker", "RPG Maker").replace("Zx81", "ZX81").replace("Wasm-4", "WASM-4").replace(
+        "Supergrafx", "SuperGrafx").replace("Chip-8", "CHIP-8")
 
 
 def core_pack(core: str) -> str:
@@ -245,7 +247,7 @@ def offer(model: dict) -> dict:
     later = src["later"]
     if not set(later) <= {"apps", "themes", "tongues", "menu-layout"}:
         raise SystemExit("offer: unknown row in later")
-    rows, shared, switched, kept = choices(src["choices"], by_id, src["shared"])
+    rows, shared, small, kept = choices(src["choices"], by_id, src["shared"])
     tried = sorted({*tried, *(r["id"] for r in rows if set(r["covers"]) <= set(tried))})
     # Each other menu look: its picture and clip, what it is, what it reminds of, whether
     # it moves by itself (null until its maker says), and what A measured against our menu.
@@ -264,7 +266,7 @@ def offer(model: dict) -> dict:
                 look["measured"] is None or set(look["measured"]) == MEASURES):
             raise SystemExit("offer: a look needs " + ", ".join(sorted(LOOK)) + "; measured is null or " + ", ".join(sorted(MEASURES)))
     return {"stage": src["stage"], "version": version, "download": download, "parts": parts, "later": later,
-            "base_bytes": src["base_bytes"] + kept, "shared": shared, "choices": rows, "switches": switched, "looks": src["looks"],
+            "base_bytes": src["base_bytes"] + kept, "shared": shared, "choices": rows, "emulators": small, "looks": src["looks"],
             # A part whose every system is hidden is hidden with them.
             "hidden": sorted({*hidden, *(r["id"] for r in rows if set(r["covers"]) <= set(hidden))}), "tried": tried}
 
@@ -292,15 +294,15 @@ def core_rows(built: dict, by_id: dict) -> list:
 
 def choices(hand: list, by_id: dict, shared: dict, built: dict | None = None) -> tuple:
     """The parts a card can leave out. The build owns the list and what each needs.
-    An emulator that alpha-parts.py keeps in SYSTEM is switched off instead, under
-    the id bird-part.h looks for, and its bytes are part of the base."""
+    An emulator that alpha-parts.py keeps in SYSTEM is on every card: the page
+    shows it and offers nothing, and its bytes are part of the base."""
     every = built or runpy.run_path(str(ALPHA_PARTS))["PARTS"]
     built = {k: v for k, v in every.items() if v[0]}
     rows = hand + core_rows(every, by_id)
     stay = [r for r in rows if r["part"] in every and r["part"] not in built]
     rows = [r for r in rows if r not in stay]
-    # The player has no switch: the menu's own music uses it.
-    switched = [{"id": r["part"], "name": r["name"], "covers": r["covers"], "bios": r.get("bios", []),
+    # The player is no emulator, so the page does not list it among them.
+    small = [{"id": r["part"], "name": r["name"], "covers": r["covers"], "bios": r.get("bios", []),
                  "untested": True} for r in stay if r["part"] != "mpv"]
     kept = sum({r["part"]: r["bytes"] for r in stay}.values()) + \
         sum(n for p, n in shared.items() if p not in built)
@@ -317,7 +319,7 @@ def choices(hand: list, by_id: dict, shared: dict, built: dict | None = None) ->
         if {part[i] for i in r.get("requires", [])} != needs - set(shared):
             raise SystemExit(f"offer: {r['id']} must require what alpha-parts.py does")
         out.append({"requires": [], "bios": [], "shared": sorted(needs & set(shared)), **r})
-    return out, shared, switched, kept
+    return out, shared, small, kept
 
 
 def prune_rules():

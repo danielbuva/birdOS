@@ -58,7 +58,7 @@ def build(tmp):
     text = re.sub(r"\.wait_ms = (\d+)", lambda m: f".wait_ms = {int(m[1]) // 20}", text)
     (tmp / "table.h").write_text(text)
     subprocess.run(["cc", "-std=gnu11", "-O1", "-Wno-missing-field-initializers", f'-DBIRD_INIT_TABLE="{tmp}/table.h"',
-                    '-DTROOT="."', '-DBIRD_DBUS_SEND="./dbus-send"', "-o", tmp / "init", gen.ROOT / gen.INIT], check=True)
+                    '-DBIRD_PARTS', '-DTROOT="."', '-DBIRD_DBUS_SEND="./dbus-send"', "-o", tmp / "init", gen.ROOT / gen.INIT], check=True)
     return ready, re.findall(r'\.(?:if|unless)_exists\s*= "([^"]+)"', source)
 
 
@@ -200,6 +200,7 @@ def main():
             gen.constant = lambda *_: 0
         if ask.logs:
             texts = [p.read_text() for p in ask.logs]
+            gen.PARTS = any(" bird-parts " in t for t in texts)
         else:
             ready, conditions = build(tmp)
             jobs = [(tmp, ask.seed + n, ready, conditions) for n in range(ask.runs)]

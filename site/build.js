@@ -34,8 +34,7 @@ var birdBuild = (function () {
     const systems = raw.options.filter(o => o.folder && !offer.hidden.includes(o.id) && ["supported", "untested"].includes(o.status));
     catalog.options.forEach(o => { byId[o.id] = o; });
     Object.keys(UNDER).forEach(id => { const o = byId[id]; if (o && byId[UNDER[id]] && !o.requires.includes(UNDER[id])) o.requires = o.requires.concat(UNDER[id]); });
-    // The small emulators are on every card (offer.switches). One can only be switched off there, which saves no room.
-    const extras = catalog.options.filter(o => !o.off_only);
+    const extras = catalog.options;
     const base = systems.filter(o => !extras.some(c => c.covers.includes(o.id)));
     const listeners = [];
     const B = { catalog, offer, byId, systems, extras, image: null, S: null, guest: false, gone: 0, UNDER, stored, keep,
@@ -100,7 +99,7 @@ var birdBuild = (function () {
       let id = q.get("p") || "standard";
       if (catalog.merged && Object.hasOwn(catalog.merged, id)) id = catalog.merged[id];
       if (!preset(id)) return null;
-      const s = fresh(id), split = new Set((catalog.included || []).map(o => o.id));
+      const s = fresh(id), split = new Set((catalog.included || []).concat(catalog.emulators || []).map(o => o.id));
       // Old links name single systems. Several can be one part now, left out only if all of them were.
       function known(k) {
         const ids = list(k);
@@ -217,7 +216,6 @@ var birdBuild = (function () {
       return systems.filter(o => base.includes(o) || covers.has(o.id));
     };
     B.myExtras = () => extras.filter(o => B.S.sel.has(o.id)).map(o => o.id);
-    B.switchedOff = () => catalog.options.filter(o => o.off_only && !B.S.sel.has(o.id)).map(o => o.id);
     B.presetSystems = id => B.mySystems(new Set(preset(id).options));
     B.menuState = function () {
       const S = B.S;

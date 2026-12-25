@@ -1,8 +1,7 @@
 # ParaLLEl N64 as a trial core
 
-**State: run on A on 2026-12-23 from memory, three games, see below.** The recipe that puts it
-in place of Mupen64Plus-Next is written and waits for twelve more games. It has been built on
-x86 only.
+**State: the N64 core of build 20** (commit 4c580f41, December 25), played on C before the build was signed:
+[14 games with the exact file](#build-20s-core-on-c). `main` is ahead of it for the build after.
 
 - **Source:** `libretro/parallel-n64` at `7c5fcd0`, archive 7,211,545 bytes, SHA-256
   `fbc32797e66f54007784a93fa7f2972227f086f862edaa1203efd29a80eb55a6`.
@@ -187,6 +186,12 @@ broken sound, against 92.6 %, 64 % and 5.3 s with 19. Its opening film runs at 8
 left over from an older trial (`ParaLLEl N64.opt` in RetroArch's config folder) wins over the core's own: with 640x480 in it the
 same file gave 89.8 %.
 
+**What lies on a floor.** GLideN64's shader wrote the depth of each pixel by default. On the Mali-G31 the depth a shader reads
+lacks the polygon offset, the small push that lifts a shape off the floor it lies on. So the floor won: Kirby 64's first level had no
+path, feet or shadow, and Mario Tennis lost a line of the court. 19's settings had the option off
+(`EnableFragmentDepthWrite`), and it is off here now. No check on a computer shows it, because there the offset is part of what a shader
+reads. It was found by laying 19's picture beside the new one. **A picture judged alone looks right.**
+
 **Only the lines a game asks for.** Rogue Squadron's menus are about 170 lines high. The core's option `RemoveFBBlackBars`, on by
 default, showed 240 lines all the same, and below the menu stood what the memory held: noise, or a torn piece of the picture before.
 It is off now, as in 19's core ([check](../../cloud/check-n64-lines.py)). The other two renderers stretch a picture of fewer lines
@@ -195,11 +200,10 @@ over the whole screen; whether a game they draw does that is not looked at yet.
 **The copy back.** GLideN64 copies each finished picture into the console's memory, for games that read their own picture. 19
 does that, and all its graphics calls, on a second thread. This core has one thread for everything, so the copy costs the game
 about 4 ms a picture. The core's own table of settings per game can switch it off (`copyToRDRAM=0`). **Harvest Moon 64** has
-that line: after its opening film it runs at 99 % (19: 100 %, with the copy: 88 %). The film stays at 56 % (19: 75 %), with a
-full shader cache too, and nobody has looked yet at what takes the time there. Switching the depth copy off as well changes nothing.
+that line. Switching the depth copy off as well changes nothing.
 Seen whole without the copy: the book, the page of letters, the inside of the house, the tool menu. Mario Tennis keeps the copy:
 without it, the two portraits on its pause page turn into scraps of the court. So **look at the pause page of a game before giving
-it this line**. With and without the copy, Mario Tennis shows a narrow strip of rubbish below the picture now and then. Open.
+it this line**.
 Mesa's own second thread (`mesa_glthread`) is no way out: Panfrost doesn't allow buffers to be mapped from another thread.
 
 **Next:** the same three with gln64 once a build has [parallel-screen.patch](#the-screen-as-a-texture-and-pictures-in-the-memory-for-depth).
@@ -215,6 +219,37 @@ Before it, a game that fills the depth memory with anything but "far away" never
 Tsumi to Batsu stays with gln64, because no renderer is both right and fast. The black backgrounds have [a cause of
 their own](#nintendos-program-for-flat-pictures), found after these runs. What Glide64 leaves out there may come from its own setting for this game: `zmode_compare_less` in `Glide64_Ini.c` drops
 whatever lies at the same depth as what is already drawn. To try with the next core that is built: the same game without that line. **Owed on C:** the rest of the 36.
+
+### Build 20's core on C
+
+December 25, build 17 with the file of build 20 mounted over its own, own settings, muted, 1416 MHz. Runs of 85 to 102 s with one press every
+two seconds, one run each. 19's runs are 85 s, so breaks in the sound are per run and not comparable to a second. No crash and no fault of the
+graphics chip in any run. All pictures seen are right, but for the line in Ogre Battle 64.
+
+| Game | Speed, whole run (19) | Sound breaks (19) | Pause page |
+| --- | --- | --- | --- |
+| Super Mario 64 | 99.4 % (100, middle) | 0.0 s | right |
+| Mario Kart 64 | 99.0 % (99, middle) | 1.6 s | right |
+| F-Zero X | 97.6 % (58, middle) | 2.3 s | right |
+| Mario Tennis | 87.7 % (67) | 11.2 s (23.6) | right |
+| Stunt Racer 64 | 78 % (76) | 17.0 s (17.7) | right |
+| Majora's Mask | 98.8 %, 19 crashed there once | 0.5 s | not reached |
+| Banjo-Kazooie | 99.7 % | 0.3 s | not reached |
+| Smash Bros. | 99.6 % (87, middle) | 2.3 s | not reached |
+| Ogre Battle 64 | 99.3 % (92, middle) | 1.4 s (10.1) | none in this scene |
+| Harvest Moon 64 | 95.3 % (92.6) | 3.3 s (5.3) | not reached |
+| Kirby 64 | 94.3 % (93) | 8.7 s (6 to 7) | not reached |
+| World Driver Championship | 62 % (59) | 36.2 s (31.0) | not reached |
+| Rogue Squadron | **58 %** (71) | 38.4 s (25.7) | not reached |
+| Battle for Naboo | **27 %** (48) | 57.4 s (32.1) | not reached, only its film |
+
+The last two are slower than in 19. Over a longer run of 142 s Rogue Squadron has 54 % against 60 %; its black moments at 70 and 84 s are the game's
+own, 19 shows them too. 19 makes every graphics call on a second thread, this core has one for everything: in Naboo it is
+busy 98 % of the time. How much of that is the driver decides the repair, and is being recorded on B.
+
+**The line in Ogre Battle 64.** Its picture is 320 by 240, but it draws and wipes only up to column 319 and row 239: a console never shows
+lines 237 to 239, and blanks about three columns at each side. gln64 shows them all, so what an earlier scene had left there stayed.
+[parallel-edges.patch](../../system/parallel-edges.patch), for the build after 20, takes such a wipe for one of the whole screen.
 
 ## Nintendo's program for flat pictures
 

@@ -821,7 +821,7 @@ installed one in memory, loads the same scene and takes it all back.
 | --- | --- | --- |
 | Everything of [Before build 20](#before-build-20) | On `main` | Its rows on C |
 | [Crackling in every game](AUDIO_SESSION.md#the-crackle-in-every-game) | Fixed for 20: 10 stops in 15 minutes on A became none | V-Rally 3 on C, dani's ears |
-| [N64 in ParaLLEl](../tools/a53/gaming-trial/PARALLEL.md) | F-Zero X 97% instead of 53% on A. Conker and Majora's Mask draw with Glide64, Kirby 64, Mario Tennis and Harvest Moon 64 with GLideN64 (C, December 25: right, at 92, 79 and 87%, the last without copying pictures back), the rest with gln64. **Donkey Kong 64** loses letters and parts of the floor. The core for 20 is frozen at d739d47c plus that list. [every S2DEX background](../tools/a53/gaming-trial/PARALLEL.md#nintendos-program-for-flat-pictures), black before, is repaired, and so are [the commands of the games' own graphics programs](../tools/a53/gaming-trial/PARALLEL.md#what-the-games-own-graphics-programs-do-differently) and [what the drawing chip does with a pixel](../tools/a53/gaming-trial/PARALLEL.md#against-the-drawing-chip-itself), palettes that were mixed up and loads that ran past the memory included | 36 games on C, old against new |
+| [N64 in ParaLLEl](../tools/a53/gaming-trial/PARALLEL.md) | F-Zero X 97% instead of 53% on A. Conker and Majora's Mask draw with Glide64, Kirby 64, Mario Tennis, Harvest Moon 64 and a few more with GLideN64, the rest with gln64. **Donkey Kong 64** loses letters and parts of the floor. Build 20 has it (4c580f41): [14 games right on C](../tools/a53/gaming-trial/PARALLEL.md#build-20s-core-on-c), Rogue Squadron and Battle for Naboo slower than in 19. [every S2DEX background](../tools/a53/gaming-trial/PARALLEL.md#nintendos-program-for-flat-pictures), black before, is repaired, and so are [the commands of the games' own graphics programs](../tools/a53/gaming-trial/PARALLEL.md#what-the-games-own-graphics-programs-do-differently) and [what the drawing chip does with a pixel](../tools/a53/gaming-trial/PARALLEL.md#against-the-drawing-chip-itself), palettes that were mixed up and loads that ran past the memory included | 36 games on C, old against new |
 | [Short picture queue for GBA and PlayStation](FRAME_LATENCY.md#heavier-games-with-the-fixed-short-queue) | About 16 ms sooner in three games on C | Again with the kernel's own flip times, with a queue that shrinks |
 | [PSP, 2.0.2](#wipeout-on-psp) | 15 games and two races passed, on C also seven games' positions and an own save both ways with 19's | Longer play, own saves of a second game |
 | [Dreamcast pictures and sound](#soulcaliburs-sound) | In build 18 (A and B), not in the 17 on C | A disc change. The breaks after loading a position |
@@ -1150,6 +1150,25 @@ nuubOS's three patches: 24 of 24 starts on B, and all 12 save files come back un
 **Owed before it is switched on:** the same for the waiting loop, somebody listening,
 and more games for the pictures. Virtua Fighter 2 and Sega Rally are still far from
 full speed.
+
+**Next step, on main, off, not timed yet:** `saturn_sh2=1` beside `saturn_nuub=1` puts
+[our own SH-2 translator](../tools/system/saturn-sh2.patch) into the core. After the three
+patches about half of the game's thread is translated code of the console's two processors.
+The core's translator copies a fixed piece of code for each instruction: registers come
+from memory and go back, each memory access is a call, each block returns to C++ to find
+the next one. Ours keeps all sixteen registers in processor registers, also from block to
+block, reads and writes the work RAM directly, and jumps on by itself. What a block costs
+the game, where a time slice ends and what a saved position holds stay the same to the bit.
+
+[check-saturn-translator.py](../tools/cloud/check-saturn-translator.py) runs both side by
+side in the emulator: random programs on both processors, all instructions covered, and the
+whole console with its test program and a saved position. 240 runs with
+109,000 translated blocks and four consoles: the same everywhere, emulated, no measure of speed.
+Two faults of the core turned up. Its table for code in the cache was written past its end
+when a game used an address above the cache's 32 KB: fixed in the patch. `mac.w` without
+saturation loses the upper half of the sum: kept as it is, so that both give the same
+results, and to be corrected in both at once. **Owed:** Sega Rally, Virtua Fighter 2 and
+NiGHTS on B, speed and pictures.
 
 ## Saturn's sound chip in batches
 

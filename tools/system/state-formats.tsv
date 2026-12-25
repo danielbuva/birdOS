@@ -31,7 +31,7 @@ hatari	1	-	ce0029e70ebacbb3320d07f50801729064f77a61f0368dc21b464a849e02a47c
 jaxe	1	-	5b0e52c2d71b7534403b94ba87d9cfce4a749e9d7b8e8aad19e60ded512b0e2e
 mame2003_plus	1	mame-start.patch	687373f5a4365ec325eb4fe7974925e9d2cc59d023b1f3e8567d8cfa28f42631
 mgba	1	mgba-bank.patch,mgba-settle.patch,mgba-arrive.patch,mgba-fast.patch,mgba-small-save.patch	c20c0601d3ec75a803c2be754683794267b589a24d142ee7831eb504b7e3510d
-mupen64plus_next	2	parallel-again.patch,parallel-angrylion.patch,parallel-aside.patch,parallel-backgrounds.patch,parallel-colours.patch,parallel-commands.patch,parallel-direct.patch,parallel-drawing.patch,parallel-files.patch,parallel-gamma.patch,parallel-lookups.patch,parallel-memory.patch,parallel-microcode.patch,parallel-programs.patch,parallel-readback.patch,parallel-rectangles.patch,parallel-renderer.patch,parallel-repeat.patch,parallel-screen.patch,parallel-small.patch,parallel-start.patch,parallel-textures.patch	3926e247e8026b1fc8f74d86fa41ccc5f68b42c7df1eac403ab2e61abe674dba
+mupen64plus_next	2	parallel-again.patch,parallel-angrylion.patch,parallel-aside.patch,parallel-backgrounds.patch,parallel-colours.patch,parallel-commands.patch,parallel-direct.patch,parallel-drawing.patch,parallel-edges.patch,parallel-files.patch,parallel-gamma.patch,parallel-lookups.patch,parallel-memory.patch,parallel-microcode.patch,parallel-programs.patch,parallel-readback.patch,parallel-rectangles.patch,parallel-renderer.patch,parallel-repeat.patch,parallel-screen.patch,parallel-small.patch,parallel-start.patch,parallel-textures.patch	95a899f740907c2e2f419b20054d9554a795093be1813bcc1e521c98c535e23d
 neocd	1	-	3cdb9b654a8ea6dec0216c5ce4ca687898a39b3e8f8a7d795c495fc780141402
 nestopia	1	nestopia-state.patch,nestopia-pixels.patch,nestopia-start.patch	c4ae08a6c5d8b1e8e31a9d5e8687f76999460de4ceda66572c94cd32ff0701f1
 nxengine	1	-	09ff841e4463f3dfc47cea5e2aadd9ce627c815b5a4f0a4f00193f2e58214162
@@ -55,4 +55,4 @@ vecx	1	-	7b063bb25a9f5f6c2d53db30714fb3c9d421412f277bd82d5d9cbbe5eba2f239
 vice_x64	1	vice-load.patch	aedc771c8c8a64e4882418a22f8c5a1583352f08698dad46209e3112075e1f69
 vircon32	1	-	b0b70b7178c8d2fa919a7dffed0b0827b4163b35ae924fc3d10bb8f58e608d28
 wasm4	1	-	88e9d8fa70770b34105421ad1090f8ecf2fd63e7039f260ae7400ebe0d3a6ceb
-yabasanshiro	1	saturn-sound.patch,saturn-state.patch,saturn-wait-loop.patch	044cd41fbcd8de8c6056e066694efb366aacd7e43198916b7179e9e66dfeb60e
+yabasanshiro	1	saturn-sound.patch,saturn-state.patch,saturn-wait-loop.patch,saturn-sh2.patch	eb39d8cd7097eace1f3864bb0bafdd1eff3fb440b48c43a325274a1bfbf55442
