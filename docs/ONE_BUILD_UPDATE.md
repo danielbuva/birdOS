@@ -271,7 +271,9 @@ a new address, and the old one goes on naming the last build that they can.
 public build, which lie in `public` beside the release keys. The updater inside each has to install the new build, go back, delete it, install it
 again and keep it, with every loader that build was signed for. [test-update-path.py](../kernel/rocknix/tests/test-update-path.py) does the same with a
 made-up later build: another kernel number, a file for the loader, a second system file, other build inputs, more words in the
-description, new keys. `check-update-guest.py --later` runs that one on an emulated card with FAT32 and exFAT (passed 2026-12-25). No handheld has run it.
+description, new keys. `check-update-guest.py --later` runs that one on an emulated card with FAT32 and exFAT (passed 2026-12-25), and
+with `--since 1bb4ab6a` it starts from build 20's updater (passed, 2026-12-25): with `START` and two files nobody knows beside the kernel, it installs,
+goes back, installs again and stays. Small builds. No handheld has run it.
 
 ### Looks and languages that come along
 

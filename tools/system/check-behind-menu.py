@@ -190,7 +190,11 @@ def main(client, helper):
             members = Path("/sys/fs/cgroup/system.slice") / unit / "cgroup.procs"
             def games():
                 found = []
-                for pid in members.read_text().split() if members.exists() else []:
+                try:
+                    pids = members.read_text().split()
+                except OSError:    # the game's scope ended, also between opening and reading
+                    pids = []
+                for pid in pids:
                     try:
                         if b"retroarch" in Path(f"/proc/{pid}/cmdline").read_bytes():
                             found.append(int(pid))
