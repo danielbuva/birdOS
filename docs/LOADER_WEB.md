@@ -97,7 +97,7 @@ Ordered within each stage by likely time on a successful boot. These are proposa
    The guard gives the two-wire controller time to reset before the power
    chip is addressed. It is separate from voltage settling and RAM training.
    The [inherited comment](../kernel/uboot-fast/jump/patches/twsi-reset-2ms.patch)
-   cites Marvell practice. [42 paired replays](FIRST_STAGE_RESULTS.md#power-bus-reset-in-spl)
+   cites Marvell practice. 42 paired replays
    matched register behavior at 20,000 and 2,000 µs, including three recovery
    resets. [A ran with 2 ms](BOOT_STAGES.md#next-boot-work) on a different package.
    None establishes a minimum on H700. High risk to rail setup before RAM.
@@ -111,7 +111,7 @@ Ordered within each stage by likely time on a successful boot. These are proposa
    Matching transfer and final placement could remove all three moves
    and their three `spl:memcpy` calls. Seven copies remain. High risk to
    alignment, BL31 discovery and retries after a failed read.
-   [Placement constraints](FIRST_STAGE_RESULTS.md#card-controller-reads).
+   Placement constraints.
    BOOT_AUDIT 9 covers later searches only.
 3. **Duplicate header** — `spl:spl_mmc_load` → `spl:h_spl_load_read`
    at 0x23e18 reads sector 96. The call at 0x2399c requests it again
@@ -151,7 +151,7 @@ live. For any training change, **dani decides** (BOOT_AUDIT 10).
 2. Seven calls to `bl31:memmove` under `bl31:sunxi_prepare_dtb` copy
    158,340 bytes to the same addresses. Only these leaf copies could go.
    Keep real moves for mapping insertion. Lower risk, compare packed
-   bytes. [Previously counted](FIRST_STAGE_RESULTS.md#evidence), absent
+   bytes. Previously counted, absent
    as a specific cut from BOOT_AUDIT.
 3. `bl31:pmic_bus_init` calls `bl31:i2c_init` again. Reuse would drop
    the divider search and 210 µs of requests. High risk to chip access.
@@ -187,7 +187,7 @@ Testing the actual board and later consumers remains outside this map.
 
 PACKAGE is the [verified package](../tools/loader-web/inputs/3b970cbb.sha256).
 Use `--stage spl` with just `loader.bin` and `spl.elf`, or `--stage bl31`
-with `u-boot.elf` and `bl31-reference.elf` too. Use the [pinned recipe](FIRST_STAGE_RESULTS.md#decision-for-dani-on-loader-2).
+with `u-boot.elf` and `bl31-reference.elf` too. Use the pinned recipe.
 Install LLVM nm, objcopy and addr2line on PATH or set CROSS_COMPILE
 to their common prefix. The long traces use a host C compiler.
 

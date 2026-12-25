@@ -11,7 +11,7 @@ handheld, and widened it from games to everything on 2026-12-23.
 - Moving through menus and changing settings are not activity.
 - An empty list is not shown: the root is quiet.
 
-State: in the source, host-tested, on no unit. Check [B21](HANDHELD_CHECKS.md).
+State: in the source, host-tested, on no unit. Check B21.
 
 ## What A does
 

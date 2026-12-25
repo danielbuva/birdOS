@@ -2,8 +2,8 @@
 
 Every `system*` stage builds [bird-init](../../docs/SUPERVISOR.md) and
 `bird-dev` into SYSTEM as PID 1 and its device helper. There is no systemd
-variant. For the installed private multilib build see the [component identities](../../docs/SOURCE_SYSTEM_HANDOFF.md#private-integration-at-08fe2b7)
-and [stage reuse rules](../../docs/SOURCE_SYSTEM_HANDOFF.md#reuse-before-rebuilding).
+variant. For the installed private multilib build see the component identities
+and stage reuse rules.
 Rebuild both frontends and affected providers before repacking. Test the
 actual migrated profile as well as a blank seed. Compare the extracted
 inventory to the manifest and repeat the handoff with each USB slot.
@@ -81,7 +81,7 @@ Pulse clients. Keep the ALSA fallback and Bluetooth and HDMI paths.
 [mesa-builtins.patch](mesa-builtins.patch) changes when Mesa creates GLSL's
 built-in functions: only when a shader misses the disk cache. It took 29 ms in
 every OpenGL ES process, the kiosk and its client both. See
-[launch measurements](../../docs/BOOT_TO_GAME_HANDOFF.md#applications-beside-the-compositor).
+launch measurements.
 [mesa-readpixels.patch](mesa-readpixels.patch) reads pictures back
 [on the GPU](../../docs/GAMING_STACK.md#why-soulcalibur-and-f-zero-x-show-few-pictures).
 [mesa-order.patch](mesa-order.patch) puts what a start runs at the front of the
@@ -138,7 +138,7 @@ test](check-puae.c) to its objects. It uses the probe's legacy defaults
 and a scratch blank disk. Only the test intercepts CPU execution.
 Stella, Fuse, Gearsystem, Genesis Plus GX, Beetle PCE Fast and Gambatte run [check-continuity.py](check-continuity.py) after
 their build: a resumed authored game must repeat every picture and sample
-of the one that saved ([evidence](../../docs/BOOT_TO_GAME_HANDOFF.md#stella-and-fuse-resume-with-their-sound)).
+of the one that saved (evidence).
 Snes9x runs [check-snes9x.py](check-snes9x.py): authored files with wrong headers and odd sizes may
 not end it, and interleaved ones must play
 ([evidence](../../docs/RETROARCH_LATENCY.md#a-snes-file-may-not-end-the-program)).
@@ -153,7 +153,7 @@ own. It also links the built frontend objects to test-only hotkeys for RAM saves
 RAM loads, Undo Load and Undo Save. The test core can change its machine
 and battery before refusing a restore. Check the final frame, both
 battery copies and which point can still be undone. See
-[mixed saves](../../docs/BOOT_TO_GAME_HANDOFF.md#mixed-save-generations).
+mixed saves.
 
 ### Core option ownership
 
@@ -179,7 +179,7 @@ registration. Copying that runtime table into a translation can change
 the original values. Keep other providers independent. To revert, remove the opt-in
 case in cores.sh, rebuild the affected core directories from their locked
 inputs and regenerate the relevant images and packs. Never edit an
-installed pack. See [C measurements](../../docs/BOOT_TO_GAME_HANDOFF.md#core-loading-and-translated-options).
+installed pack. See C measurements.
 
 ## Firmware, kernel and early userspace
 
@@ -346,7 +346,7 @@ median event-to-control time from 9,994 to 0.73 ms at 70% and 9,966
 to 0.69 ms at 68% (four per arm, held at 69%). The isolated fixture
 substituted the event socket and supplies. Separate starts of the
 actual binaries took 18.64 → 18.58 ms at 24 KiB PSS (16 per arm).
-[B resumed naturally at 68%](../../docs/SOURCE_SYSTEM_HANDOFF.md#installed-development-system-on-b)
+B resumed naturally at 68%
 on the independent kernel. Verify IRQ delivery and physical current separately.
 
 #### The limit while switched off
@@ -369,7 +369,7 @@ a cell. So on SIGTERM, which every shutdown sends, `bird-powerstate` lowers
 The percentages are a general Li-ion figure, not measured on this cell. Our
 gauge's 70% has [read 4.10 V](../../docs/UPSTREAM_FIXES.md) with charging
 paused. If that holds, 4.0 V stops well below what the gauge calls 70, which
-is safe but not the number set. [B31 and B38](../../docs/HANDHELD_CHECKS.md)
+is safe but not the number set. B31 and B38
 settle it. A flat battery still charges, up to that voltage. A cell already above it
 is left alone, never discharged. Above 104% of the setting the chip reports
 over-voltage, so a full cell gets the next setting up.
@@ -480,7 +480,7 @@ the speaker powers up and skips a repeated clock search. Upstream put the
 sleep there so samples reach the DAC before it is heard, which a low-latency
 console cannot afford. [check-codec.c](check-codec.c) runs the patched clock
 request through a moved shared PLL and a failed request. The
-[measurements](../../docs/BOOT_TO_GAME_HANDOFF.md#first-sound) are from the
+measurements are from the
 installed kernel. Confirm onset and pops by ear before relying on it.
 
 ### The sound's position
@@ -569,7 +569,7 @@ every built-in Lua script failing. libplacebo needs Vulkan headers even
 for OpenGL-only builds. No Vulkan runtime is selected. Keep seatd's socket
 backend enabled alongside logind support. The console masks logind.
 
-Both source frontends use the [same resume and publication rules](../../docs/BOOT_TO_GAME_HANDOFF.md#resume-and-early-exit).
+Both source frontends use the same resume and publication rules.
 Apply the exit patch after the state writer. It expects Linux threads,
 screenshots, PNG and procfs. The native default guest runs the built
 frontend with a generated cartridge. Require raw and RZIP state, SRAM,
@@ -582,7 +582,7 @@ The runner exports the selected directory, basename and identity and
 prepares the core's [save and state paths](../../docs/DATA_V1.md#managed-core-ownership). Scope both libretro
 paths and disable the basename cache after override loading. Never persist
 those session values. Check both overlay shadow cases through application
-launch and resume on the [actual frontend](../../docs/BOOT_TO_GAME_HANDOFF.md#managed-provider-replay).
+launch and resume on the actual frontend.
 
 Listen and Watch share one [position format](../../docs/DATA_V1.md#playback-positions).
 The previous shell migration tried to keep saved mixer and stream choices
@@ -847,7 +847,7 @@ misses direct sessions and its timer can outlive wake. The independent
 image verifies all three policy hashes during construction and ships
 one `bird-standby` worker. Keep the original script for the optional
 policy installer, custom providers and older wrappers. Only the old
-path uses the [startup transform](../../docs/BOOT_TO_GAME_HANDOFF.md#startup-suspend-provider).
+path uses the startup transform.
 
 Use the verified policy at close. A legacy guard requires the active
 local limiter, a native guard its own charge-ready marker. Both keep
@@ -865,7 +865,7 @@ recorded value on wake, worker recovery and ordered foreground exit.
 Release serially before CPU bring-up. The fixed controls can exec the
 existing native resume entry when a snapshot is present. A failed exec
 falls through to the wrapper. New closes still verify the provider.
-See [C controls and limits](../../docs/BOOT_TO_GAME_HANDOFF.md#software-standby).
+See C controls and limits.
 
 When the shutdown timer runs out, use deep sleep instead if the loader
 offers it. Today's does not, so nothing changes yet. Never on a cable, and
@@ -926,7 +926,7 @@ digital and capture layouts. Keep the stereo-fallback sink. The dedicated
 bird-speaker and bird-headphones paths enable DAC, put mute and volume on
 Line Out and switch the speaker amplifier according to the headphone jack.
 The generic path could report RUNNING with no DMA progress on B. See
-[B qualification](../../docs/SOURCE_SYSTEM_HANDOFF.md#installed-development-system-on-b)
+B qualification
 for the installed override and remaining jack tests.
 WirePlumber normally persists each mute change. While the standby
 record exists, skip saving muted built-in routes so a temporary mute
@@ -1098,7 +1098,7 @@ reader. Exit 75 leaves the request for the script. Examples include a live
 compositor, an fMSX BIOS copy, unmanaged saves, custom profiles or binds
 and the first launch that repairs `retroarch.cfg`.
 
-The split build reads [only the selected game](../../docs/PACK_NATIVE_LAUNCH_HANDOFF.md)
+The split build reads only the selected game
 after the profile gate. The verified release inventory must list the bound
 table. The first launch checks the open archive and attaches that same
 file to a read-only loop. Reuse requires the same kernel mount, receipt,
@@ -1115,7 +1115,7 @@ MPV wrapper, one input owner and the position adapter. Check both spellings
 of Ports and recheck for an existing KOReader script, installation or
 dangling link just before exec. Leave split media to the verified route.
 The built-in KOReader initializes SDL video, input and events. It can
-[open a book](../../docs/BOOT_TO_GAME_HANDOFF.md#opening-a-book) without
+open a book without
 starting audio or requesting a volume restore. The guest stops WirePlumber
 and withholds general readiness. It checks that a book leaves audio alone
 and the next song starts it. It also forces a kiosk failure.
@@ -1262,7 +1262,7 @@ Retain named recovery for the older shell provider.
 
 The native guest exercises an ordinary app, surviving descendants, a
 pending record, name reuse, manager failure and a TERM-resistant child.
-The same disposable check ran on C. See the [matched return measurements](../../docs/BOOT_TO_GAME_HANDOFF.md#foreground-scope-identity).
+The same disposable check ran on C. See the matched return measurements.
 
 The pinned manager resolves the 128-bit suffix on the first Unit
 property read. Require the same Id, LoadState and ActiveState. Only
@@ -1362,7 +1362,7 @@ review. A digest establishes identity only.
   The build checks the starter's save directories, failures and mapper lifetime
   with temporary files. [check-drastic-save.c](check-drastic-save.c)
   exercises the arm64 glibc adapter built into the touch shim.
-  See [gameplay checks](../../docs/BOOT_TO_GAME_HANDOFF.md#drastic-on-the-full-system).
+  See gameplay checks.
   Keep optional DS cores separate.
 * PortMaster's sealed payload includes precompiled helpers, libraries and
   runtimes. The separate /work/providers/reader tree reproduces the selected
@@ -1443,7 +1443,7 @@ regular files. Its binary embedded 347 build paths. Buildroot ignored
 the environment CFLAGS. Set the file prefix map in PPSSPP's own build
 and check the generated compiler rule. All 228 files then matched the
 full stage. At 87ec7ee the native SYSTEM was 224980992 bytes, or
-220532736 with en/es/fr. In the [source assemblies](../../docs/SOURCE_SYSTEM_HANDOFF.md#source-assemblies-and-earlier-comparisons)
+220532736 with en/es/fr. In the source assemblies
 all 10612 native regular files still match full. Full holds 98 more
 regular files. SYSTEM is 317382656 → 224731136 bytes. No whole-device launch,
 memory or battery result follows.
@@ -1948,7 +1948,7 @@ owner files must be unchanged and the installed STORAGE must be identical.
 The saves are synthetic bytes and no core loads them here. check-migrate.py
 covers real cores reading moved saves.
 
-For a [private layout A image](../../docs/CARD_LAB.md#independent-first-boot),
+For a private layout A image,
 add `--spare PREFIX OUTPUT` to the multilib rehearsal. The optional check
 uses the card lab's FATtools environment and local filesystem checker.
 It takes the last restored multilib release and a fresh seed. After the

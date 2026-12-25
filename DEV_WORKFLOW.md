@@ -1,6 +1,6 @@
 # Development workflow
 
-Every card gets the [independent build](docs/SOURCE_SYSTEM_HANDOFF.md#private-integration-at-08fe2b7).
+Every card gets the independent build.
 A and C run it today with [bird-init](docs/SUPERVISOR.md) as PID 1. B runs
 PaperPlane as the baseline to beat. Read the local device lab guide and select the
 matching wrapper before SSH. USB supports diagnostics and personal file
@@ -193,7 +193,7 @@ three `evtest` processes and shell delay flag are specific to the
 reference provider. Do not weaken the reference lab checks when
 testing a native worker in isolation. Observe an actual wake and
 restore the original timer before leaving a reference device closed.
-C's one [unexplained restart](docs/C_RESTART.md) sets no limits any more.
+C's one unexplained restart sets no limits any more.
 Use virtual inputs and mocked hotplug
 for recovery. Check PLL ordering separately from clock gating, the
 USB PHY, PSCI, TF2 power and wake sources before any physical trial.

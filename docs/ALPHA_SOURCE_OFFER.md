@@ -182,7 +182,7 @@ build from before that, 20 included, carries a picture of unrecorded origin
 and is not for release. The menu sounds (CC BY-NC) stay while birdOS is free.
 
 The
-lawyer questions stay in [DISTRIBUTION_READINESS](DISTRIBUTION_READINESS.md).
+lawyer questions stay in the private note ALPHA-release.md.
 
 ## Checks
 

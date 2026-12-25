@@ -201,7 +201,7 @@ Not done here, because the launch path belongs to the birdOS project:
 ## Trial on B
 
 A disposable build next to the baseline, never the default. The checks are B17 in
-[HANDHELD_CHECKS](HANDHELD_CHECKS.md).
+HANDHELD_CHECKS.
 
 1. `tools/system/kernel.sh`: after the h700-panel-id.patch line add h700-plane.patch,
    h700-video.patch and h700-video-plane.patch, in that order, with `patch -p1 --fuzz=0`. After the

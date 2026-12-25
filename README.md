@@ -41,7 +41,7 @@ the ranked work, open decisions and checks that need a person.
 tools/system/build.sh check      # independent system, see its README
 ```
 
-Read the [source handoff](docs/SOURCE_SYSTEM_HANDOFF.md) and the
+Read the
 [development workflow](DEV_WORKFLOW.md) before touching a device. A failed
 release verification stops and the card goes back to the host for repair.
 There is no fallback kernel or interface on the card.
@@ -61,7 +61,7 @@ There is no fallback kernel or interface on the card.
 | What still comes from ROCKNIX | [ROCKNIX_AUDIT.md](ROCKNIX_AUDIT.md) |
 | Saves and user data | [DATA_V1](docs/DATA_V1.md) · [STORAGE](docs/STORAGE.md) · [LIBRARY_INDEX](docs/LIBRARY_INDEX.md) |
 | Packs and choices | [COMPONENTS](docs/COMPONENTS.md) · [configurator](configurator/README.md) · [themes](themes/README.md) |
-| Updates, cards and recovery | [ONE_BUILD_UPDATE](docs/ONE_BUILD_UPDATE.md) · [OFFLINE_UPDATE](docs/OFFLINE_UPDATE.md) · [PROVISIONING](docs/PROVISIONING.md) · [CARD_LAB](docs/CARD_LAB.md) |
+| Updates, cards and recovery | [ONE_BUILD_UPDATE](docs/ONE_BUILD_UPDATE.md) · [OFFLINE_UPDATE](docs/OFFLINE_UPDATE.md) · [PROVISIONING](docs/PROVISIONING.md) |
 | RetroArch and Cortex-A53 tuning | [tools/retroarch](tools/retroarch/README.md) · [tools/a53](tools/a53/README.md) |
 | Lessons from retired stages | [REGRESSION_BASELINES.md](REGRESSION_BASELINES.md#lessons-from-retired-stages) |
 

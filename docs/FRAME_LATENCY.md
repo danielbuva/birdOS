@@ -482,7 +482,7 @@ What became of the five largest costs:
    and without the patch: 238 runs of 3,000 frames in 17 button layouts, and the game and the
    hotkeys saw the same in every frame (**guest**). Two
    deliberately broken builds were caught. With `--commands` it times the command port instead. Left for a unit:
-   [check B25](HANDHELD_CHECKS.md#3-on-b-speed-and-power).
+   check B25.
 2. **The resampler, 50,000 to 72,000: stays in RetroArch, and no core changes for it.**
    A core that gives 48 kHz saves nothing. Nestopia already does, and pays the
    most of all but mGBA. RetroArch has no short way for equal rates, and with rate control the
@@ -725,7 +725,7 @@ than any kiosk timing can win back. They are
    then the same queue test for the cores not yet measured. The
    [plane driver](PLANE_DISPLAY.md) removes the GPU's share of each frame, which
    leaves room for a longer delay. It is an experiment that waits for B.
-3. The program's own picture on the panel ([check B14](HANDHELD_CHECKS.md)), then
+3. The program's own picture on the panel (check B14), then
    kiosk priority, if step 3 above shows late commits.
 4. SDL under the kiosk: re-measure the [double-buffer trial](KIOSK_SDL.md)
    against the new kiosk. SDL's default order (wait for frame-done, then hand

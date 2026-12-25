@@ -113,8 +113,8 @@ values predate the new [audio session](AUDIO_SESSION.md).
 | `audio_driver` | alsathread on B; managed sessions write `pipewire` in the development build | Native PipeWire stream; no ALSA plugin or extra worker | Check routes, underruns and first sound on C |
 | PPSSPP frame skip | Automatic, at most 3 | A late picture is left out, so sound and speed hold | Fixed at 1 if more games run better that way |
 | DraStic frame skip | automatic, 3 | Same | Off where the game holds speed |
-| DraStic `hires_3d` | 0, written by our starter at every start up to build 21, once for each profile from 22 | Four times the 3D pixels, [2.5 to 3.5 ms more a picture](DSPERATE.md#drastics-3d-settings) | dani picks from a pair of pictures |
-| DraStic `threaded_3d` | 0, written like `hires_3d` | 1 saves about 2 ms a picture in Mario Kart, and shows a press [13 ms later](DSPERATE.md#drastics-3d-settings) in 3D | Keep 0 |
+| DraStic `hires_3d` | 0, written by our starter at every start up to build 21, once for each profile from 22 | Four times the 3D pixels, 2.5 to 3.5 ms more a picture | dani picks from a pair of pictures |
+| DraStic `threaded_3d` | 0, written like `hires_3d` | 1 saves about 2 ms a picture in Mario Kart, and shows a press 13 ms later in 3D | Keep 0 |
 | CPU governor in play | performance | 1416 MHz for a Game Boy game and a Dreamcast game alike | Per profile |
 
 The Game Boy probe measured 41.03 ms from injected press to the next queued
@@ -680,14 +680,14 @@ Signed 2026-12-25 at 1bb4ab6a, on A and C. The proof of each part is in its own 
 | Light cores: quicker starts (NES, SNES, Mega Drive, Master System, PC Engine, 2600, GBA, arcade, C64, Amiga) | Same pictures, sound and memory on a computer | One game each: start, sound, own save, old position |
 
 **The order on C for any such build**, all from memory first: what can lose a save (a normal close, two stops during a
-save, old saves both ways), then speed and sound, then each new feature's own list in [HANDHELD_CHECKS](HANDHELD_CHECKS.md).
+save, old saves both ways), then speed and sound, then each new feature's own list in HANDHELD_CHECKS.
 A feature that costs a game start, a frame or the way back to the menu anything while it is off comes out again.
-What is planned for the build after it stands in [NEXT_BUILD](NEXT_BUILD.md).
+What is planned for the build after it stands in NEXT_BUILD.
 
 ### Resume here
 
 Written 2026-12-25. A belongs to the start, B to the optimizer, C runs these trials in one long row by itself.
-[PaperPlane's numbers](PAPERPLANE_GAMES.md) are the bar in the same games and scenes. For every game where birdOS is
+PaperPlane's numbers are the bar in the same games and scenes. For every game where birdOS is
 behind in speed, late pictures or press to picture, look for the cause in this order:
 
 1. Settings: resolution, frame skip, threads, queue, core options. Same settings first,
@@ -705,7 +705,7 @@ installed one in memory, loads the same scene and takes it all back.
 | --- | --- | --- |
 | [What came with build 20](#what-came-with-build-20) | On A and C | Its rows on C |
 | [Crackling in every game](AUDIO_SESSION.md#the-crackle-in-every-game) | Fixed for 20: 10 stops in 15 minutes on A became none | V-Rally 3 on C, dani's ears |
-| [N64 in ParaLLEl](../tools/a53/gaming-trial/PARALLEL.md) | In build 20. F-Zero X 97 % instead of 53 on A. Known: Yoshi's Story's texts are bands of dots (repaired for 21), Battle for Naboo is slower than in 19 | The rest of the list on C, then [nine repairs that are off](HANDHELD_CHECKS.md#n64-repairs-one-at-a-time), one a build |
+| [N64 in ParaLLEl](../tools/a53/gaming-trial/PARALLEL.md) | In build 20. F-Zero X 97 % instead of 53 on A. Known: Yoshi's Story's texts are bands of dots (repaired for 21), Battle for Naboo is slower than in 19 | The rest of the list on C, then nine repairs that are off, one a build |
 | [Short picture queue for GBA and PlayStation](FRAME_LATENCY.md#heavier-games-with-the-fixed-short-queue) | About 16 ms sooner in three games on C | Again with the kernel's own flip times, with a queue that shrinks |
 | [PSP, 2.0.2](#wipeout-on-psp) | In build 20 | Longer play, own saves of a second game |
 | [Dreamcast pictures and sound](#soulcaliburs-sound) | In build 20 | A disc change. The breaks after loading a position |
@@ -980,7 +980,7 @@ runs on a unit. PSn00bSDK builds with Debian's `gcc-mipsel-linux-gnu`
 (`-DPSN00BSDK_TARGET=mipsel-linux-gnu`) once `-Wl,--build-id=none` is added and
 `elf2x` skips segments below 0x80010000.
 
-**Needs a unit.** B13 in [HANDHELD_CHECKS](HANDHELD_CHECKS.md). Take the newer pin
+**Needs a unit.** B13 in HANDHELD_CHECKS. Take the newer pin
 unless it loses on frame time, sound or a resume. If it wins, repeat the
 [short queue test](#retroarch-frame-queue-on-b): PCSX kept the long queue only
 because it fell to 58.7 fps, and it now has less to do before the flip.
@@ -1166,7 +1166,7 @@ AArch64 builder it also covers that processor's memory order, which qemu doesn't
 Its save states used to differ from the game that made them. That is fixed in the
 [next section](#saturn-save-states).
 
-**Needs a unit.** B18 in [HANDHELD_CHECKS](HANDHELD_CHECKS.md).
+**Needs a unit.** B18 in HANDHELD_CHECKS.
 
 ## Saturn save states
 

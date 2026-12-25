@@ -655,10 +655,10 @@ never rose and at least 9.5 and 9.2 ms stayed queued. It rose on 1.2.8 in a sile
 The saved volume held. MPV, PPSSPP, DraStic and an SDL test program each opened a stream, and
 sound worked after switching back. Not settled: memory after longer use (9069 against 9815 KiB, but after
 different use, so not comparable), a real port, Bluetooth, and the new version's own log, which was not kept.
-[The checks owed](HANDHELD_CHECKS.md#2-on-c-first-install-safety-and-sound) are item 11.
+The checks owed are item 11.
 
 **First full build with it.** Use new volumes (`BIRD_SOURCE_VOLUME=bird-source-pw1612`, 32-bit adds
-`-armhf`) and the full stage list of the [source handoff](SOURCE_SYSTEM_HANDOFF.md). `base` applies all
+`-armhf`) and the full stage list of the source handoff. `base` applies all
 three patches without fuzz. The AAC sums in `apps.sh` were made with Ubuntu's fdk-aac: if only
 AAC differs, run the probe twice, check that it repeats and take the new sums. aptX or
 LDAC differing is a fault. The 32-bit client library was not built in the cloud.

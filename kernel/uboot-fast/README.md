@@ -68,7 +68,7 @@ The item `fit-direct` is a second proposal, independent of it: the first stage
 reads BL31 and U-Boot proper straight to their address instead of copying them
 byte by byte. See [a faster loader start](../../docs/LOADER_START.md).
 
-For [first-stage experiments](../../docs/FIRST_STAGE_RESULTS.md), use
+For first-stage experiments, use
 `spl:NAME` with `package` to apply `jump/patches/NAME.patch` to the SPL
 after 0110 and 0103. Unprefixed patch names still target proper. Each
 package includes the matching `spl.elf`. Keep the first build unchanged
@@ -102,7 +102,7 @@ descriptor chains. It verifies destinations and word addresses before
 each transfer, watches for CPU access to a live buffer, then checks
 placement and completion. Injected errors cover setup, transfer, shutdown
 and a single retry through the FIFO, including changed media and a failed
-reset. See [card controller reads](../../docs/FIRST_STAGE_RESULTS.md#card-controller-reads).
+reset. See card controller reads.
 
 `spl:quiet-spl` leaves out the first stage's banner. Error messages stay.
 
@@ -114,7 +114,7 @@ the four changes to the original symbols and compare the PSCI handlers.
 The [BL31 check](check/bl31.py) also runs the linked console code with
 and without a valid control DTB. With the tree present it checks that
 both runtime fixups yield identical packed trees under the same modeled
-L2 geometry. See [quiet BL31](../../docs/FIRST_STAGE_RESULTS.md#quiet-bl31).
+L2 geometry. See quiet BL31.
 
 `restart-bl31` goes after it. BL31 ends every restart by shortening the
 watchdog to 0.5 s, but never reloads its count as Linux and U-Boot do. With a
@@ -122,13 +122,13 @@ watchdog already running, that can miss and leave the unit dark until the reset
 button is pressed. The [patch](jump/patches/restart-bl31.py) adds the reload in
 place of the message after a failed reset. [The check](check/bl31_restart.py)
 runs both versions against two models of the timer. A behaved
-like the one that misses ([measured](../../docs/FIRST_STAGE_RESULTS.md#a-restart-that-bl31-can-miss)).
+like the one that misses (measured).
 
 For the legacy SPL, put `spl:card-waits` after `spl:card-idma`.
 This leaves proper's separate `card-quick` item in place. The linked
 [card scripts](check/spl_waits.py) check the first setup and the original
 waits on retry, including re-identification during DMA recovery. See
-[short card waits](../../docs/FIRST_STAGE_RESULTS.md#short-card-waits).
+short card waits.
 
 `spl:card-25mhz` goes after `spl:card-waits` and is in no loader. The first setup leaves
 400 kHz for 25 MHz once the card has its address (CMD3), where the SD rules allow it.

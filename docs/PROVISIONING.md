@@ -35,12 +35,12 @@ hardcoded and never checked.
   way out](UNIT_SETUP.md#the-start-file-is-the-answer) uses the L2 and R2 start.
 
 An outside hardware probe, and what a port to other H700 handhelds could take
-from it: [NachOS Probe](NACHOS_PROBE.md).
+from it: NachOS Probe.
 
 ### Which panel (source and host only)
 
 Two panels ship: the original (NV3052C, 60 and 120 Hz) and a revised one
-(60 Hz only). [A, B and C](BASELINE.md#panels) all have the original. Each needs its
+(60 Hz only). A, B and C all have the original. Each needs its
 own start-up commands, which the display tree selects. So setup picks a tree,
 and a start just uses it. Written, off (`PANEL2 = 0` in
 [card.py](../tools/system/card.py)), on no unit: [UNIT_SETUP](UNIT_SETUP.md) has
@@ -247,7 +247,7 @@ charge policy. The first return to C required a USB reconnection.
 The comparisons establish no cross-unit calibration reuse.
 
 These records are from the old stock-root release. The installed builds are in the
-[device references](SOURCE_SYSTEM_HANDOFF.md#device-references).
+device references.
 
 Finally all three original pairs answered on their own USB slots.
 Each matched its saved 16 MiB prefix, kernel, DTB, overlay and manifest.

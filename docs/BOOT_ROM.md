@@ -43,7 +43,7 @@ If sector 16 is bad it tries 6 MHz, then **sector 512** (256 KiB), then eMMC, SP
 
 The counter's zero is the chip leaving reset. **Power button to that moment is the power chip's sequence**: apart from
 the [hold time](POWER_KEY.md) nothing of ours was found to set it. At a switch-on the first stage starts about 117 ms
-later than at a restart (M on B, [PaperPlane](PAPERPLANE_BOOT.md)). A card that
+later than at a restart (M on B, PaperPlane). A card that
 comes from no power and answers "busy" for longer would explain it. That is a guess, and another card would test it.
 
 ### What depends on us
@@ -62,7 +62,7 @@ code: yes, about 0.17 ms per KB, above the 0.1 that file set as the threshold. A
 
 ## Keep the ROM's card session
 
-[FIRST_STAGE_RESULTS](FIRST_STAGE_RESULTS.md#continuing-the-rom-card-session) found no usable state contract. The code gives one:
+FIRST_STAGE_RESULTS found no usable state contract. The code gives one:
 
 | At our first instruction | |
 | --- | --- |
@@ -224,5 +224,5 @@ which means something has used that memory since. A's zeros at `rom_ocr` make th
 
 ## How others do it
 
-[BaseOS](BASEOS_BOOT.md) and [PaperPlane](PAPERPLANE_BOOT.md) take the same ROM as given (28.1 ms on B), and neither's
+[BaseOS](BASEOS_BOOT.md) and PaperPlane take the same ROM as given (28.1 ms on B), and neither's
 notes mention keeping its card session. Mainline U-Boot identifies the card again.

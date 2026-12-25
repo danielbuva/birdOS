@@ -5,7 +5,7 @@ built; each section says where they were tested. It turns dani's rule of
 2026-12-21 into an update and recovery contract: the latest stable build is
 the only build, and it is also what repairs itself. Existing behavior is
 marked **Today** and keeps its evidence in the linked pages. The loader and
-the BIRD size stay [dani's deferred decisions](../DEV_PLAN.md#decisions-for-dani).
+the BIRD size stay dani's deferred decisions.
 This page lists their options and does not choose.
 
 ## The design in short
@@ -81,7 +81,7 @@ Layout A stays, with no recovery partition and no slots:
 |             |                                       | saves, games, media
 ```
 
-Slots were [tested and rejected](CARD_LAB.md#layout-decision): they recovered
+Slots were tested and rejected: they recovered
 no extra interrupted update, and still share one selector.
 Two additions are proposed. `Bird/incoming/` receives a bundle, and a computer
 may write it because it is on exFAT. The [rescue tool](#rescue-tool) is one
@@ -146,7 +146,7 @@ stops below 20% battery, on a loader that is not [supported](#supported-loaders)
 before the new build has run. It reports how many extents KERNEL has.
 
 Passed on a real read-only FAT volume in a Linux VM, including the clean
-volume flag afterwards, and on A, B and C ([record](SOURCE_SYSTEM_HANDOFF.md#build-4-v623-iabd7fa4)). A build that does not start
+volume flag afterwards, and on A, B and C (record). A build that does not start
 far enough for SSH still needs L2+R2 or a reader.
 
 A, B and C use a development key that dani approved on 2026-12-21. It is for
@@ -213,7 +213,7 @@ python3 -B kernel/rocknix/provision/handheld.py pack BUNDLE birdos-VERSION.birdu
 ```
 
 The first image is assembled from the same bundle with
-[`image.py --signed`](CARD_LAB.md#image-from-a-signed-build), which puts the
+`image.py --signed`, which puts the
 signed description on the card. An image without it cannot take updates.
 
 [test-handheld.py](../kernel/rocknix/tests/test-handheld.py) covers keep, go
@@ -419,7 +419,7 @@ mount --bind /run/wireless.py $f
 `LOADERS` in [offline.py](../kernel/rocknix/provision/offline.py) lists the loaders
 a card may hold: `fe50103b`, which new cards get, `3b970cbb` (Loader 2, on A from
 2026-12-23), `3fa22401`
-([Loader 1](FIRST_STAGE_RESULTS.md#decision-for-dani-on-loader-1), A's way back), and on `main` since 2026-12-23 `1c9d2aa6`
+(Loader 1, A's way back), and on `main` since 2026-12-23 `1c9d2aa6`
 (`next-b` with [bird-boot](../kernel/bird-boot/README.md), on A since 2026-12-24), and since 2026-12-25 [`43ded73e`](../kernel/bird-boot/README.md#the-second-loader-file), on no card and dropped since. A build is signed for
 all of them. An install or repair needs the exact bytes of one, and a build signed for
 that one. Nothing in the updater writes a loader.
@@ -1089,7 +1089,7 @@ changes, accept the older digests as well.
   from a part are measured on one. Until then every card gets everything.
 - **Fresh against updated start-up:** no longer needed. One piece is what a fresh card has.
 - **By hand:** a real power cut, the picture the right way up, the printed buttons, and
-  L2+R2 on a unit ([checks owed](HANDHELD_CHECKS.md)).
+  L2+R2 on a unit (checks owed).
 
 To run the emulated checks: a Linux 7.0.11 `Image` made
 [as described](../tools/cloud/README.md#update-writes), a static arm64 BusyBox, and
