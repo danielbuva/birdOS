@@ -137,8 +137,11 @@ Then `late_archive` gives the halves about 29 ms (E), so its [card-cut trial](..
 | --- | ---: | ---: |
 | As it was | 237.2 | 221.6 |
 | Copies of 16 bytes as two instructions, as in zstd's files | 195.9 | 180.1 |
+| And our own loop for usual commands | 160.9 | 143.0 |
 
 bird-boot is built with `-fno-builtin`, so each `memcpy` of a fixed 16 bytes was a call. The setting is on for Brotli's files.
+The loop ([brotli.patch](../kernel/bird-boot/README.md#brotlis-own-loop)) was measured in the form before its last small changes; those take another 3% by estimate, B owes the number.
+Both halves are now done before the card's 204 ms are over, so the 4.8 ms of waiting should go, and `late_archive`'s 35 ms count again. A start on A owes both.
 
 ### The power chip
 

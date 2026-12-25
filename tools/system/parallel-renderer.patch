@@ -16,6 +16,10 @@ Moon's name page. GLideN64 draws all three right, on C at 91, 79 and 79 percent 
 GLideN64 draws at the console's own size, as in the core before. At 640x480 it has four times the
 points to fill.
 
+Harvest Moon 64 is drawn without copying each finished picture back into the console's memory. The
+core before did that on a second thread, this one has none: with the copy the game ran at 88 percent
+after its intro, without it at 99 (19's core: 100), and its pictures stay whole.
+
 Two build lines: our SDK has no desktop OpenGL headers, so GLideN64 takes its own copy.
 
 diff --git a/Makefile.common b/Makefile.common
@@ -132,3 +136,15 @@ index 7a151d0..e6fc3f2 100644
  #include <glsym/rglgen_headers.h>
  #include <GL/glcorearb.h>
  #elif defined(OS_MAC_OS_X)
+diff --git a/mupen64plus-video-gliden64/src/mupenplus/GLideN64.custom.ini.h b/mupen64plus-video-gliden64/src/mupenplus/GLideN64.custom.ini.h
+index e4dc149..f04aa6e 100644
+--- a/mupen64plus-video-gliden64/src/mupenplus/GLideN64.custom.ini.h
++++ b/mupen64plus-video-gliden64/src/mupenplus/GLideN64.custom.ini.h
+@@ -130,6 +130,7 @@ static const char *const customini[] = {
+ "[HARVESTMOON64]",
+ "Good_Name=Harvest Moon 64 (U)",
+ "frameBufferEmulation\\N64DepthCompare=1",
++"frameBufferEmulation\\copyToRDRAM=0",
+ "",
+ "[5CFA0A2E]",
+ "Good_Name=Heiwa Pachinko World 64 (J)",
