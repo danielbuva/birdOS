@@ -1,0 +1,222 @@
+== split-control-21/trial.txt
+[    0.063883] sunxi-mmc 4021000.mmc: allocated mmc-pwrseq
+[    0.063964] sunxi-mmc 4021000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.064497] sunxi-mmc 4020000.mmc: Got CD GPIO
+[    0.065299] sunxi-mmc 4020000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.077738] sunxi-mmc 4022000.mmc: Got CD GPIO
+[    0.084184] sunxi-mmc 4022000.mmc: initialized, max. request size: 2048 KB, uses new timings mode
+[    0.117700] mmc0: new high speed SDHC card at address 0001
+[    0.118438] mmcblk0: mmc0:0001 SD32G 29.1 GiB
+[    0.120285]  mmcblk0: p1 p2
+[    0.123541] Checking disk(s):  /dev/mmcblk0p1
+[    0.156210] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.173346] exFAT-fs (mmcblk0p2): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+[    0.297183] sunxi-mmc 4021000.mmc: card claims to support voltages below defined range
+[    0.307510] mmc2: new high speed SDIO card at address 0001
+[    2.135515] rtw88_8821cs mmc2:0001:1: Firmware version 24.11.0, H2C version 12
+== split-control-21/after.txt
+[    0.184822] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.200557] exFAT-fs (mmcblk0p2): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+== split6-1/trial.txt
+[    0.105197] sunxi-mmc 4022000.mmc: Got CD GPIO
+[    0.105197] sunxi-mmc 4020000.mmc: Got CD GPIO
+[    0.105382] sunxi-mmc 4021000.mmc: allocated mmc-pwrseq
+[    0.105474] sunxi-mmc 4020000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.105474] sunxi-mmc 4021000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.105596] sunxi-mmc 4022000.mmc: initialized, max. request size: 2048 KB, uses new timings mode
+[    0.151049] mmc0: new high speed SDHC card at address 0001
+[    0.151777] mmcblk0: mmc0:0001 SD32G 29.1 GiB
+[    0.153567]  mmcblk0: p1 p2
+[    0.157318] Checking disk(s):  /dev/mmcblk0p1
+[    0.190559] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.207530] exFAT-fs (mmcblk0p2): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+[    0.335022] sunxi-mmc 4021000.mmc: card claims to support voltages below defined range
+[    0.345211] mmc2: new high speed SDIO card at address 0001
+[    2.194117] rtw88_8821cs mmc2:0001:1: Firmware version 24.11.0, H2C version 12
+== split6-1/after.txt
+[    0.184459] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.199989] exFAT-fs (mmcblk0p2): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+== split-control-22/trial.txt
+[    0.066411] sunxi-mmc 4020000.mmc: Got CD GPIO
+[    0.066673] sunxi-mmc 4020000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.066715] sunxi-mmc 4021000.mmc: allocated mmc-pwrseq
+[    0.066773] sunxi-mmc 4021000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.079399] sunxi-mmc 4022000.mmc: Got CD GPIO
+[    0.079686] sunxi-mmc 4022000.mmc: initialized, max. request size: 2048 KB, uses new timings mode
+[    0.114293] mmc0: new high speed SDHC card at address 0001
+[    0.115003] mmcblk0: mmc0:0001 SD32G 29.1 GiB
+[    0.116692]  mmcblk0: p1 p2
+[    0.121735] Checking disk(s):  /dev/mmcblk0p1
+[    0.154175] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.171062] exFAT-fs (mmcblk0p2): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+[    0.298948] sunxi-mmc 4021000.mmc: card claims to support voltages below defined range
+[    0.309453] mmc2: new high speed SDIO card at address 0001
+[    2.126052] rtw88_8821cs mmc2:0001:1: Firmware version 24.11.0, H2C version 12
+== split-control-22/after.txt
+[    0.182516] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.198124] exFAT-fs (mmcblk0p2): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+== split6-2/trial.txt
+[    0.105488] sunxi-mmc 4021000.mmc: allocated mmc-pwrseq
+[    0.105622] sunxi-mmc 4020000.mmc: Got CD GPIO
+[    0.105640] sunxi-mmc 4022000.mmc: Got CD GPIO
+[    0.105645] sunxi-mmc 4021000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.105828] sunxi-mmc 4020000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.105961] sunxi-mmc 4022000.mmc: initialized, max. request size: 2048 KB, uses new timings mode
+[    0.152478] mmc0: new high speed SDHC card at address 0001
+[    0.153230] mmcblk0: mmc0:0001 SD32G 29.1 GiB
+[    0.155869]  mmcblk0: p1 p2
+[    0.337412] sunxi-mmc 4021000.mmc: card claims to support voltages below defined range
+[    0.347616] mmc2: new high speed SDIO card at address 0001
+[    0.796412] fsck: fsck.fat 4.2 (2021-01-31)
+[    0.796642] fsck: /dev/mmcblk0p1: 308 files, 25878/130040 clusters
+[    0.832617] exFAT-fs (mmcblk0p2): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+[    2.795004] rtw88_8821cs mmc2:0001:1: Firmware version 24.11.0, H2C version 12
+== split6-2/after.txt
+[    0.182664] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.198209] exFAT-fs (mmcblk0p2): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+== split-control-23/trial.txt
+[    0.063947] sunxi-mmc 4020000.mmc: Got CD GPIO
+[    0.064249] sunxi-mmc 4021000.mmc: allocated mmc-pwrseq
+[    0.064303] sunxi-mmc 4021000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.064785] sunxi-mmc 4020000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.076887] sunxi-mmc 4022000.mmc: Got CD GPIO
+[    0.077111] sunxi-mmc 4022000.mmc: initialized, max. request size: 2048 KB, uses new timings mode
+[    0.110874] mmc0: new high speed SDHC card at address 0001
+[    0.111573] mmcblk0: mmc0:0001 SD32G 29.1 GiB
+[    0.113231]  mmcblk0: p1 p2
+[    0.116380] Checking disk(s):  /dev/mmcblk0p1
+[    0.149030] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.165731] exFAT-fs (mmcblk0p2): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+[    0.297260] sunxi-mmc 4021000.mmc: card claims to support voltages below defined range
+[    0.307522] mmc2: new high speed SDIO card at address 0001
+[    2.155819] rtw88_8821cs mmc2:0001:1: Firmware version 24.11.0, H2C version 12
+== split-control-23/after.txt
+[    0.185567] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.201049] exFAT-fs (mmcblk0p2): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+== split6-3/trial.txt
+[    0.105485] sunxi-mmc 4020000.mmc: Got CD GPIO
+[    0.105696] sunxi-mmc 4021000.mmc: allocated mmc-pwrseq
+[    0.105743] sunxi-mmc 4022000.mmc: Got CD GPIO
+[    0.105765] sunxi-mmc 4021000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.105815] sunxi-mmc 4020000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.105933] sunxi-mmc 4022000.mmc: initialized, max. request size: 2048 KB, uses new timings mode
+[    0.152231] mmc0: new high speed SDHC card at address 0001
+[    0.153000] mmcblk0: mmc0:0001 SD32G 29.1 GiB
+[    0.154732]  mmcblk0: p1 p2
+[    0.294394] fsck: fsck.fat 4.2 (2021-01-31)
+[    0.294626] fsck: /dev/mmcblk0p1: 308 files, 25878/130040 clusters
+[    0.330598] exFAT-fs (mmcblk0p2): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+[    0.337469] sunxi-mmc 4021000.mmc: card claims to support voltages below defined range
+[    0.347703] mmc2: new high speed SDIO card at address 0001
+[    2.321332] rtw88_8821cs mmc2:0001:1: Firmware version 24.11.0, H2C version 12
+== split6-3/after.txt
+[    0.181827] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.197513] exFAT-fs (mmcblk0p2): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+== split-control-24/trial.txt
+[    0.064226] sunxi-mmc 4020000.mmc: Got CD GPIO
+[    0.064656] sunxi-mmc 4020000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.064817] sunxi-mmc 4021000.mmc: allocated mmc-pwrseq
+[    0.064884] sunxi-mmc 4021000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.077451] sunxi-mmc 4022000.mmc: Got CD GPIO
+[    0.077714] sunxi-mmc 4022000.mmc: initialized, max. request size: 2048 KB, uses new timings mode
+[    0.110983] mmc0: new high speed SDHC card at address 0001
+[    0.111732] mmcblk0: mmc0:0001 SD32G 29.1 GiB
+[    0.113541]  mmcblk0: p1 p2
+[    0.116804] Checking disk(s):  /dev/mmcblk0p1
+[    0.149122] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.165832] exFAT-fs (mmcblk0p2): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+[    0.298376] sunxi-mmc 4021000.mmc: card claims to support voltages below defined range
+[    0.309094] mmc2: new high speed SDIO card at address 0001
+[    2.125671] rtw88_8821cs mmc2:0001:1: Firmware version 24.11.0, H2C version 12
+== split-control-24/after.txt
+[    0.182181] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.197899] exFAT-fs (mmcblk0p2): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+== split6-4/trial.txt
+[    0.105525] sunxi-mmc 4020000.mmc: Got CD GPIO
+[    0.105572] sunxi-mmc 4021000.mmc: allocated mmc-pwrseq
+[    0.105671] sunxi-mmc 4021000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.105724] sunxi-mmc 4022000.mmc: Got CD GPIO
+[    0.105877] sunxi-mmc 4020000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.105913] sunxi-mmc 4022000.mmc: initialized, max. request size: 2048 KB, uses new timings mode
+[    0.151809] mmc0: new high speed SDHC card at address 0001
+[    0.152493] mmcblk0: mmc0:0001 SD32G 29.1 GiB
+[    0.154330]  mmcblk0: p1 p2
+[    0.337400] sunxi-mmc 4021000.mmc: card claims to support voltages below defined range
+[    0.347613] mmc2: new high speed SDIO card at address 0001
+[    0.796006] fsck: fsck.fat 4.2 (2021-01-31)
+[    0.796236] fsck: /dev/mmcblk0p1: 308 files, 25878/130040 clusters
+[    0.832349] exFAT-fs (mmcblk0p2): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+[    2.823488] rtw88_8821cs mmc2:0001:1: Firmware version 24.11.0, H2C version 12
+== split6-4/after.txt
+[    0.185865] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.201436] exFAT-fs (mmcblk0p2): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+== split-control-25/trial.txt
+[    0.064038] sunxi-mmc 4020000.mmc: Got CD GPIO
+[    0.064273] sunxi-mmc 4020000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.064363] sunxi-mmc 4021000.mmc: allocated mmc-pwrseq
+[    0.064487] sunxi-mmc 4021000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.076226] sunxi-mmc 4022000.mmc: Got CD GPIO
+[    0.076493] sunxi-mmc 4022000.mmc: initialized, max. request size: 2048 KB, uses new timings mode
+[    0.110852] mmc0: new high speed SDHC card at address 0001
+[    0.111547] mmcblk0: mmc0:0001 SD32G 29.1 GiB
+[    0.113199]  mmcblk0: p1 p2
+[    0.116576] Checking disk(s):  /dev/mmcblk0p1
+[    0.149045] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.165886] exFAT-fs (mmcblk0p2): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+[    0.297307] sunxi-mmc 4021000.mmc: card claims to support voltages below defined range
+[    0.309446] mmc2: new high speed SDIO card at address 0001
+[    2.129872] rtw88_8821cs mmc2:0001:1: Firmware version 24.11.0, H2C version 12
+== split-control-25/after.txt
+[    0.182413] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.198034] exFAT-fs (mmcblk0p2): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+== split6-5/trial.txt
+[    0.105472] sunxi-mmc 4022000.mmc: Got CD GPIO
+[    0.105491] sunxi-mmc 4020000.mmc: Got CD GPIO
+[    0.105567] sunxi-mmc 4021000.mmc: allocated mmc-pwrseq
+[    0.105742] sunxi-mmc 4021000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.105891] sunxi-mmc 4022000.mmc: initialized, max. request size: 2048 KB, uses new timings mode
+[    0.105901] sunxi-mmc 4020000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.152459] mmc0: new high speed SDHC card at address 0001
+[    0.153251] mmcblk0: mmc0:0001 SD32G 29.1 GiB
+[    0.155478]  mmcblk0: p1 p2
+[    0.162268] Checking disk(s):  /dev/mmcblk0p1
+[    0.194539] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.211278] exFAT-fs (mmcblk0p2): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+[    0.338347] sunxi-mmc 4021000.mmc: card claims to support voltages below defined range
+[    0.348860] mmc2: new high speed SDIO card at address 0001
+[    2.185885] rtw88_8821cs mmc2:0001:1: Firmware version 24.11.0, H2C version 12
+== split6-5/after.txt
+[    0.185050] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.201029] exFAT-fs (mmcblk0p2): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+== split6pair-0/before.txt
+[    0.097145] sunxi-mmc 4020000.mmc: Got CD GPIO
+[    0.097219] sunxi-mmc 4021000.mmc: allocated mmc-pwrseq
+[    0.097351] sunxi-mmc 4021000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.097415] sunxi-mmc 4020000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.114787] sunxi-mmc 4022000.mmc: Got CD GPIO
+[    0.115057] sunxi-mmc 4022000.mmc: initialized, max. request size: 2048 KB, uses new timings mode
+[    0.146841] mmc0: new high speed SDHC card at address 0001
+[    0.147464] mmcblk0: mmc0:0001 SD32G 29.1 GiB
+[    0.149065]  mmcblk0: p1 p2
+[    0.152179] Checking disk(s):  /dev/mmcblk0p1
+[    0.185050] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.201029] exFAT-fs (mmcblk0p2): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+[    0.331375] sunxi-mmc 4021000.mmc: card claims to support voltages below defined range
+[    0.342496] mmc2: new high speed SDIO card at address 0001
+[    1.516548] rtw88_8821cs mmc2:0001:1: Firmware version 24.11.0, H2C version 12
+== split6pair-0/trial.txt
+[    0.105646] sunxi-mmc 4020000.mmc: Got CD GPIO
+[    0.105646] sunxi-mmc 4022000.mmc: Got CD GPIO
+[    0.105680] sunxi-mmc 4021000.mmc: allocated mmc-pwrseq
+[    0.105784] sunxi-mmc 4021000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.105902] sunxi-mmc 4020000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.106005] sunxi-mmc 4022000.mmc: initialized, max. request size: 2048 KB, uses new timings mode
+[    0.151445] mmc0: new high speed SDHC card at address 0001
+[    0.152197] mmcblk0: mmc0:0001 SD32G 29.1 GiB
+[    0.153970]  mmcblk0: p1 p2
+[    0.157713] Checking disk(s):  /dev/mmcblk0p1
+[    0.191086] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.207918] exFAT-fs (mmcblk0p2): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+[    0.339491] sunxi-mmc 4021000.mmc: card claims to support voltages below defined range
+[    0.350100] mmc2: new high speed SDIO card at address 0001
+[    2.181947] rtw88_8821cs mmc2:0001:1: Firmware version 24.11.0, H2C version 12
