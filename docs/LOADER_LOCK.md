@@ -253,11 +253,12 @@ In this order. "Done" needs a result behind it, not a plan. 2026-12-25:
 | 3 | F2, F4, F5: every card replay passes, memory set-up writes the same | Done with the cloud's compiler | Boot audit thread |
 | 4 | F3 and F8, or left out | **Written, all linked replays pass** | Boot audit thread |
 | 5 | F6 and F7, off, or left out: an ordinary start is unchanged | **Written, off.** F2 to F8 together in one first stage pass every linked replay with the cloud's compiler, 28.8 KB | Boot audit thread |
-| 6 | One final file from the pinned compiler, all replays and emulated starts again with exactly that file and a signed build | Candidate `cd6db788`, built twice on the Mac and once in the cloud, equal to the byte. Its replays and emulated starts run (2026-12-25) | Boot thread builds, boot audit thread checks |
-| 7 | [Every path of that file mapped again](LOADER_PATHS.md), and the model compared with it | Open. Done for `43ded73e` | Boot audit thread, models thread |
-| 8 | The boot ROM takes the shorter first stage ([brom.py](../kernel/uboot-fast/check/brom.py)) | In the replay with a cut stand-in: it takes the length, checks the checksum, enters at the same place, and tries sector 512 if the first copy is bad. 7,680 bytes less are 1.30 ms less on the bus. With the candidate's exact first stage and the exact ROM: taken with 28,672 bytes, 6.84 instead of 8.92 ms on the bus. Owed: sector 16 all zeros and the copy at 512 | Boot thread |
+| 6 | One final file from the pinned compiler, all replays and emulated starts again with exactly that file and a signed build | `677cf337` (second copy in it) passes all of it, also with the signed 20 (2026-12-25). It is not the last: the map found a gap in the locked part, repaired in 76b4c0971. One more file, and all of this again | Boot thread builds, boot audit thread checks |
+| 7 | [Every path of that file mapped again](LOADER_PATHS.md), and the model compared with it | Done for `677cf337`. Again for the file with the repair | Boot audit thread, models thread |
+| 8 | The boot ROM takes the shorter first stage ([brom.py](../kernel/uboot-fast/check/brom.py)) | In the replay with a cut stand-in: it takes the length, checks the checksum, enters at the same place, and tries sector 512 if the first copy is bad. 7,680 bytes less are 1.30 ms less on the bus. With the candidate's exact first stage and the exact ROM: taken with 28,672 bytes, 6.84 instead of 8.92 ms on the bus. With sector 16 empty it takes the copy at 512, 6.94 ms | Boot thread |
 | 9 | Updater: `START` in its file lists, `trial.conf` before `extlinux.conf`, a `START` for a newer locked part refused. Linux: watchdog kept through a new build's try | Open | Updater and safety threads |
-| 10 | A build for this loader carries `START`, and `bird.unfinished=1` and `bird.start=1` in both signed selectors | Open, `START` is in no build | Boot thread |
+| 10 | A build for this loader carries `START`, and `bird.unfinished=1` and `bird.start=1` in both signed selectors | Prepared for build 22, with the supervisor (2026-12-25). bird-ready clears the count, bird-init at every ordered stop | Boot thread |
+| 10a | **No loader with a second copy is written before [write-cuts.py](../tools/loader-model/write-cuts.py) has passed with the writer that writes it**, with the way back to `1c9d2aa6` and to `fe50103b` | Passed 2026-12-25: no cut leaves a mixture, and only `fe50103b` as the old or the new file has a moment without a loader | Models thread, boot thread |
 | 10b | Any file in **one** part from this source is a new file too: its own emulated starts and trial on A. `43ded73e` stays as it is | Rule | Boot thread |
 | **On A** | | | |
 | 11 | The [card-cut trial](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives) | **Done** 2026-12-25: 3 of 3, back by itself after about 23 s each time | - |
@@ -272,6 +273,9 @@ In this order. "Done" needs a result behind it, not a plan. 2026-12-25:
 | 18 | [load.sh](../kernel/uboot-fast/check/load.sh), then the final file: 20 starts, 5 from off, standby | Waits for the unit | The same, step 5 |
 | **The decision** | | | |
 | 19 | dani says yes to exactly that file | Open | dani |
+
+**Known and accepted: a healthy handheld can blink once.** After five starts in a row that lost their power while the locked part or U-Boot read the card, as with a nearly empty battery, the next one takes them for
+[crashes](LOADER_PATHS.md#what-the-map-found) and stops with the blinking light. That clears the word, so switching off and on starts normally.
 
 ## A unit we don't own
 

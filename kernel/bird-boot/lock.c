@@ -39,11 +39,28 @@ static char kernel[256 + 6] NOINIT;	/* what it names. START lies beside it */
 static bool on_trial;		/* this start is a new build's one try */
 static struct start_told told = { .version = AGREED_VERSION, .bytes = sizeof(told) };
 
-static u32 unfinished(void)
+/*
+ * Above the count: how many starts in a row ended while this part read the card, by
+ * an exception or in a loop. The count itself stands still there, so without this a
+ * program error in a read would come back for ever. Reads that fail are no such end.
+ * One can be a person who switches off. After two the selectors and START are left
+ * out, and U-Boot's own read may end three times before the light says it. That
+ * clears the word, so the next switch-on has all tries again. U-Boot never sees this.
+ */
+#define ENDED_READING	0x10u
+#define ENDED_TWICE	(2 * ENDED_READING)
+#define ENDED_FIVE	(5 * ENDED_READING)
+
+static u32 counted(void)
 {
 	u32 count = readl(COUNT);
 
 	return (count & ~0xffu) == COUNT_MAGIC ? count & 0xff : 0;
+}
+
+static u32 unfinished(void)
+{
+	return counted() % ENDED_READING;
 }
 
 /* Has the clock chip kept it? */
@@ -79,13 +96,20 @@ static void __attribute__((noreturn)) uboot(struct step step)
 {
 	u32 crc = ~0u, sectors = (UBOOT_BYTES + SECTOR - 1) / SECTOR, i, k;
 	const u8 *at = (const u8 *)UBOOT_COPY;
+	u32 word = counted();
 
+	if (word >= ENDED_FIVE) {
+		writel(COUNT_MAGIC, COUNT);
+		stop();
+	}
+	writel(COUNT_MAGIC | (word + ENDED_READING), COUNT);
 	card_open();		/* a time limit of its own */
 	if (!card_read_slowly(UBOOT_SECTOR, UBOOT_COPY, sectors)) {
 		for (i = 0; i < UBOOT_BYTES; i++)
 			for (crc ^= at[i], k = 0; k < 8; k++)
 				crc = crc >> 1 ^ (crc & 1 ? 0xedb88320u : 0);
 		if (~crc == UBOOT_CRC) {
+			writel(COUNT_MAGIC | unfinished(), COUNT);
 			write_count(step);
 			go(BASE, 0, BASE, UBOOT_COPY, sectors * SECTOR, 0);
 		}
@@ -167,7 +191,7 @@ static u32 crc32(u64 at, u64 end)
 }
 
 /* START lies beside the kernel. */
-static int start_take(bool spare)
+static int start_read(bool spare)
 {
 	const struct start_head *head = (const void *)START_PLACE;
 	char *name = kernel, *at;
@@ -195,6 +219,17 @@ static int start_take(bool spare)
 	asm volatile("ic iallu; dsb sy; isb");
 	files_give(&told);
 	return OK;
+}
+
+/*
+ * One mark for both reads. It goes with the count that a start writes, or in uboot():
+ * without it the spare's read or U-Boot's could end over and over.
+ */
+static int start_take(bool spare)
+{
+	if (told.unfinished && !spare)
+		writel(COUNT_MAGIC | (counted() + ENDED_READING), COUNT);
+	return start_read(spare);
 }
 
 static bool head_alone(void)
@@ -257,7 +292,7 @@ void __attribute__((noreturn)) boot(u64 entered, u32 tree)
 {
 	int which = which_build(), err;
 	/* A count from before neither uses up a try nor sends the start after a failed one to U-Boot. */
-	u32 count = which == TRIAL_NONE ? unfinished() : 0;
+	u32 word = which == TRIAL_NONE ? counted() : 0, count = word % ENDED_READING;
 	struct step step = step_begin(count);
 	bool alone;
 
@@ -289,6 +324,8 @@ void __attribute__((noreturn)) boot(u64 entered, u32 tree)
 		uboot(step);
 	}
 	watchdog(WATCHDOG_16S);
+	if (word >= ENDED_TWICE)
+		uboot(step);
 
 	/*
 	 * Without the tree behind this program BL31 found no power chip, and the

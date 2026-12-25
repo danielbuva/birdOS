@@ -79,6 +79,12 @@ earlier_backup() {
 	echo "$found"
 }
 
+first_backup() {
+	for old in "$(dirname "$FILE")"/uboot-backup-*.bin; do
+		[ ! -f "$old" ] || { echo "$old"; return; }
+	done
+}
+
 read_area() { dd if="$DEV" of="$1" bs=$SECTOR skip=$OFFSET_SECTORS count=$AREA_SECTORS 2>/dev/null; }
 
 flush() {
@@ -126,10 +132,14 @@ copy_header() { dd if="$1" of="$TMP/header" bs=$SECTOR skip=$COPY count=1 2>/dev
 # Whether an ordinary start needs nothing from sector 512 on: bird-boot does not,
 # a loader with U-Boot alone does.
 alone() {
-	copy_header "$1" && return 0
+	copy_header "$1" || locked "$1" || LC_ALL=C grep -aq 'bird-boot 1' "$TMP/front"
+}
+
+# bird-boot's locked part, which has START beside the kernel. Only its first stage
+# also finds its images behind sector 512.
+locked() {
 	dd if="$1" of="$TMP/front" bs=$SECTOR count=$COPY 2>/dev/null
-	# Whole, or its locked part, which has START beside the kernel.
-	LC_ALL=C grep -aq -e 'bird-boot 1' -e 'bird\.start=1' "$TMP/front"
+	LC_ALL=C grep -aq 'bird\.start=1' "$TMP/front"
 }
 
 # U-Boot behind bird-boot is replaced first. bird-boot needs it after a start
@@ -154,6 +164,14 @@ write_area() {
 	copy_header "$1" && ahead=yes
 	copy_header "$TMP/area" && old=yes
 	alone "$TMP/area" && [ $ahead = yes ] && finished
+	if [ $ahead = no ] && has_header "$TMP/area" && locked "$TMP/area" && [ "$count" -gt $COPY ] && ! holds "$1" 0 $COPY; then
+		# The way back. A cut may have left no copy or an odd one: the card's own front once more, to start until the old one is there.
+		dd if="$TMP/area" of="$TMP/again" bs=$SECTOR seek=$COPY count=$COPY 2>/dev/null
+		trap '' HUP INT TERM PIPE
+		sync # the backup
+		place_copy "$TMP/again" $COPY
+		old=yes
+	fi
 	# Ctrl-C or a lost SSH connection must not leave it half way either.
 	trap '' HUP INT TERM PIPE
 	sync # the backup, before the card has no loader
@@ -221,6 +239,7 @@ write)
 	[ "$(bytes "$TMP/area")" -eq $((AREA_SECTORS * SECTOR)) ] || fail "short backup read"
 	if has_header "$TMP/area"; then
 		[ ! -e "$BACKUP" ] || fail "$BACKUP exists"
+		first=$(first_backup)
 		cp "$TMP/area" "$BACKUP"
 		say "backup of the current U-Boot: $BACKUP"
 	else
@@ -244,6 +263,8 @@ write)
 	[ -n "$BACKUP" ] || exit 0
 	say "if the next boot fails, put the card in the Mac and run:"
 	say "  sudo $0 restore /dev/rdiskN $BACKUP"
+	# After a write that was cut short the card's U-Boot may be half a one, and this backup with it.
+	[ -z "${first:-}" ] || say "or, if an earlier write here was cut short, with the first backup: $first"
 	;;
 restore)
 	[ -f "$FILE" ] || fail "missing backup $FILE"
