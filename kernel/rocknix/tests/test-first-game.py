@@ -98,7 +98,7 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
         subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-o", out, tmp / "first.c",
                         f"-I{ROOT / 'tools/system'}", f'-DBIRD_RUN="{run}"', f'-DFIRST_PID="{run}/pid"',
                         f'-DFIRST_LAUNCHER="{menu}"', f'-DFIRST_APPS="{run}/apps"',
-                        f'-DFIRST_STATE="{run}/state"', f'-DFIRST_PSP="{run}/psp"'], check=True)
+                        f'-DFIRST_HOMES="{run}/homes"', f'-DFIRST_STATE="{run}/state"', f'-DFIRST_PSP="{run}/psp"'], check=True)
         return out
 
     def scene(name, action="10\n", kind=1, frame="", apps=None, claim=None, pid=None, program=menu,
@@ -108,6 +108,7 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
         (run / "state").mkdir(parents=True)
         binary = binary or build(run)
         if there:
+            (run / there).parent.mkdir(parents=True, exist_ok=True)
             (run / there).symlink_to("nowhere")
         if switch is not None:
             (run / "switch-next").write_text(switch)
@@ -170,7 +171,12 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
         # A start straight into a game never drew a menu.
         lambda: taken("black", frame=None, black=""),
         lambda: left("theme", frame="carousel\n"), lambda: left("journal", apps="use\tplaytime\tplay-log\n"),
-        lambda: left("sync", apps="use\tsync\tafter-game\tx\n"), lambda: left("large", apps="x" * 70000),
+        lambda: left("sync", apps="bird-apps 1\non\tnone\tafter-game\tauto\tx\non\tsync\tafter-game\tauto\tx\n",
+                             there="homes/sync/auto"),
+        # Its app isn't set up, or the line is from before flags.
+        lambda: taken("not-set-up", apps="bird-apps 1\non\tsync\tafter-game\tauto\tx\n"),
+        lambda: taken("no-flag", apps="on\tsync\tafter-game\tauto\n", there="homes/sync/auto"),
+        lambda: lambda: left("large", apps="x" * 70000),
         lambda: left("claimed", claim=""), lambda: left("claimed-by-other", claim="1 2 3.00\n"),
         lambda: left("not-the-menu", program=other), lambda: left("bad-pid", pid="12x\n"), lambda: left("no-pid", pid=""),
     ]

@@ -193,13 +193,14 @@ Nothing of an app runs unless a person opened it. The exceptions are these, and 
 | `on start FLAG PROGRAM` | Once per start, in the background well after the menu is up, and only if the file `HOME/FLAG` exists. 10 seconds at most, no screen. For an alarm that must be set again |
 | `on online FLAG PROGRAM` | Once per Wi-Fi connection that something else made, only if `HOME/FLAG` exists. 60 seconds at most, and Wi-Fi stays on until it ends |
 | `on wifi FLAG PROGRAM` | As long as Wi-Fi is on, whoever turned it on, and only if `HOME/FLAG` exists. For a private network such as Tailscale. No time limit, one per app, at normal priority. It doesn't keep Wi-Fi on. SIGTERM ends it before the network goes down, and SIGKILL two seconds later |
-| `on after-game PROGRAM` | After a game, once the menu is up. It gets the game's address as its argument. 60 seconds at most. SIGTERM ends it before the next launch, standby or shutdown, and SIGKILL a second later |
+| `on after-game FLAG PROGRAM` | After a game, five seconds after the next menu came up, and only if the file `HOME/FLAG` exists: the app makes it when it is set up and removes it when that is undone. Without it nothing of the package is opened. It gets the game's address as its argument. 60 seconds at most. SIGTERM ends it before the next launch, standby or shutdown, and SIGKILL a second later. A game whose turn didn't come, or was cut short by a launch, gets it after the next menu, also when the handheld was switched off in between |
 | `on waiting FILE PROGRAM` | While `HOME/FILE` exists and the app itself can't run: after the start, after the app was left, and while standby holds the app. No time limit, one per app. It should sleep on a kernel timer. SIGTERM ends it before the app opens or goes on. Games, the lid and standby neither freeze nor end it |
 | Stay awake | Not lines but locks (`flock`) that end with the app. Shared on `/run/bird/stay-on`: standby works, but the handheld doesn't switch itself off after 15 minutes. On `/run/bird/stay-awake`: closing the lid only darkens the screen. bird-standby's half belongs to the clock and radio threads |
 | `use play-log` | While an app with this line is installed, birdOS writes one short line for each session, and apps read those lines when they are opened. No app runs beside a game. The playtime thread owns the recorder and its file, which stays when the app goes |
 | `use battery-log` | While an app with this line is installed, birdOS writes one short line when the battery percent or charging changes, and at sleep and wake. The [battery app](../apps/battery/README.md) reads them when it is opened. Nothing wakes for it |
 
 All but `on wifi` run at idle priority for CPU and card. They start with the same variables as the app and no output kept.
+What a `start`, `online` or `after-game` program had mounted, its own package too, is gone when it ends.
 They work through `bird-scope hook start|online|after-game ADDRESS|waiting|wifi`, which returns when all of them have ended (at once for
 `waiting` and `wifi`), and `bird-scope hook stop after-game|online|wifi`, which returns when nothing of them is left.
 
@@ -227,7 +228,7 @@ end	4
   app is removed, that line waits, as for a missing game. Apps under Manage are in neither, like settings.
 - App rows stand after the page's own rows, in file order. On Listen, Read and Watch they come first, before the albums. A page birdOS doesn't have becomes the
   nearest one above it, or Tools. Never Quit or the home tiles. A page may have more than nine rows.
-- At most 8 KB, 64 rows and 64 apps. Themes count too, one row each.
+- At most 8 KB, 64 rows and 64 apps. Themes count too, one row each. A package too many stays out; what is already listed stays in.
 - A on a row writes the address and a newline to `/run/bird/bird-launch-request` and leaves with action 23. The supervisor
   runs `bird-scope app REQUEST`. The store is a fixed row with the address `store`, so no app may have that id.
 
@@ -249,6 +250,19 @@ handheld ([M3](HANDHELD_CHECKS.md) and A4 are owed):
 | Card | 0 | File sharing 0.13 MB, Scraper 7 MB, and the box art it fetches |
 
 The first change in the store, or an update that carries looks, writes the list anew without the padding.
+
+Do apps that nobody set up slow the way back to the menu? Measured on A on 2026-12-25, plain build 20, with and without
+Backup, Cloud, RomM and Syncthing: 12 blocks in the order A B B A, a restart before each, 48 returns from a Game Boy game with
+`tools/apps/after-game-trial.py` (raw files: `after-game/A` in commit 2c939c74b).
+
+| Game to menu | With, median (mean) | Without, median (mean) | Difference of the means, 95% range |
+| --- | --- | --- | --- |
+| First return after a restart, 6 each | 104.5 (103.1) ms | 98.8 (99.8) ms | 3.3 ms longer, -1.4 to 8.0: open. None of the apps was mounted yet |
+| Later returns, 18 each, by block | 96.9 (95.3) ms | 95.7 (97.3) ms | 2.0 ms shorter, -4.3 to 0.3: not slower |
+
+So the 5 ms or so seen earlier on B did not show on A. What build 20 did leave behind from the first return on: 4 mounts, 4 loop
+devices and about 10 MB less free memory (7 MB less available), and no process. The build after it opens no app that is not
+set up, so this should be gone. That is tested on a computer and in the emulated handheld, and on no handheld yet.
 
 ## On the card
 

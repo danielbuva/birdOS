@@ -87,6 +87,11 @@ jobs:
               exit 1
             fi
           done
+      # Real packages, mounts and cgroups. The run above is not root and skips it. The
+      # system's own Python: the test has only /usr and the like in its private root.
+      - name: Start apps as root
+        if: matrix.part == 1
+        run: sudo /usr/bin/python3 -B kernel/rocknix/tests/test-app-start.py
       - name: Keep logs
         if: always()
         uses: actions/upload-artifact@v4

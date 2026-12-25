@@ -180,6 +180,7 @@ supervisor_signal() {
 	uptime_now
 	stop_first_game
 	leave_logs
+	[ -z "${AFTER_GAME:-}" ] || after_game_keep
 	exit 0
 }
 trap 'supervisor_signal TERM' TERM
@@ -532,40 +533,97 @@ play_limit_end() {
 }
 
 # What installed apps do after a game, such as syncing saves (docs/APPS.md,
-# "on after-game"). Started once the next menu is up and stopped before
-# anything else runs. Standby stops it too (bird-standby.c).
-# After a switch there are several games, a line each, one after the other.
+# "on after-game"). Nothing of them is touched until the next menu has been up
+# for a while, and bird-scope then opens only those that are set up. Stopped
+# before anything else runs, and by standby (bird-standby.c).
+# After a switch there are several games, a line each, one after the other. What
+# was stopped before its end is done after the next menu, also when that is the
+# one after the next start (after_game_keep).
 AFTER_GAME=
+AFTER_KEPT=${BIRD_AFTER_KEPT:-/storage/.config/bird-after-game}
+AFTER_LOADED=
 AFTER_PID=
+AFTER_GAME_DELAY=${BIRD_AFTER_GAME_DELAY:-5}
+AFTER_GROUP=/sys/fs/cgroup/system.slice/bird-hook-after-game.scope
+AFTER_HOMES=${BIRD_APP_HOMES:-/storage/.config/bird-apps}
+# Ends with 20 and the number of games that are done. Any other end, by a signal
+# or a fault, says that none is.
 after_games() {
-	local address child=
-	trap 'kill "$child" 2>/dev/null; wait; exit 0' TERM
+	# $! names the last child from the moment it exists. Before the first it is
+	# the supervisor's, such as the menu.
+	local address finished=0 dark= before=${!:-}
+	trap '[ "${!:-}" = "$before" ] || kill "$!" 2>/dev/null || :; wait; exit "$((finished + 20))"' TERM
+	sleep "$AFTER_GAME_DELAY" &
+	wait "$!"
+	[ ! -e "$AFTER_KEPT" ] || rm -f "$AFTER_KEPT"
 	while IFS= read -r address; do
+		# Standby came first, and it ends only what already runs.
+		{ IFS= read -r dark <"$BACKLIGHT_POWER"; } 2>/dev/null || :
+		[ "$dark" != 4 ] && [ "$finished" -lt 99 ] || break
 		"$CONTENT_CLIENT" hook after-game "$address" </dev/null &
-		child=$!
-		wait "$child"
+		# 75: standby ended it.
+		wait "$!" || [ "$?" -ne 75 ] || break
+		finished=$((finished + 1))
 	done <<<"$1"
+	exit "$((finished + 20))"
+}
+# What a switch-off left, once: behind the first menu, or before a switch-off that
+# comes sooner writes the file again. One failed open without it.
+after_game_load() {
+	local kept=
+	[ -z "$AFTER_LOADED" ] || return 0
+	AFTER_LOADED=1
+	{ IFS= read -r -d '' kept <"$AFTER_KEPT"; } 2>/dev/null || :
+	[ -n "$kept" ] || return 0
+	AFTER_GAME=${kept%$'\n'}${AFTER_GAME:+$'\n'$AFTER_GAME}
+	read_apps
 }
 after_game_start() {
-	local address=$AFTER_GAME
-	AFTER_GAME=
-	[ -n "$address" ] && [ -x "$CONTENT_CLIENT" ] || return 0
-	case "$APPS_TEXT" in *$'\tafter-game\t'*) ;; *) return 0 ;; esac
-	case "$address" in
-		*$'\n'*) after_games "$address" >/dev/null 2>&1 & ;;
-		*) "$CONTENT_CLIENT" hook after-game "$address" </dev/null >/dev/null 2>&1 & ;;
+	after_game_load
+	[ -n "$AFTER_GAME" ] || return 0
+	case "$APPS_TEXT" in
+		*$'\tafter-game\t'*) ;;
+		*) AFTER_GAME=; return 0 ;;
 	esac
+	[ -x "$CONTENT_CLIENT" ] || return 0
+	after_games "$AFTER_GAME" >/dev/null 2>&1 &
 	AFTER_PID=$!
 }
 after_game_stop() {
 	[ -n "$AFTER_PID" ] || return 0
-	if kill -0 "$AFTER_PID" 2>/dev/null; then
-		# The starter first, so it can't start anything behind the stop.
-		kill "$AFTER_PID" 2>/dev/null || :
-		wait "$AFTER_PID" 2>/dev/null || :
-		"$CONTENT_CLIENT" hook stop after-game || :
-	fi
+	# The starter first, so it can't start anything behind the stop.
+	after_game_end
+	[ ! -e "$AFTER_GROUP" ] || "$CONTENT_CLIENT" hook stop after-game || :
+}
+after_game_end() {
+	local finished=0
+	[ -n "$AFTER_PID" ] || return 0
+	kill "$AFTER_PID" 2>/dev/null || :
+	wait "$AFTER_PID" 2>/dev/null || finished=$?
 	AFTER_PID=
+	[ "$finished" -ge 20 ] && [ "$finished" -lt 120 ] || finished=20
+	finished=$((finished - 20))
+	while [ "$finished" -gt 0 ] && [ -n "$AFTER_GAME" ]; do
+		case "$AFTER_GAME" in
+			*$'\n'*) AFTER_GAME=${AFTER_GAME#*$'\n'} ;;
+			*) AFTER_GAME= ;;
+		esac
+		finished=$((finished - 1))
+	done
+}
+# Switching off: what is still to do goes on the card, if an app is set up for
+# it. The programs themselves are PID 1's to end, so nothing waits for them.
+after_game_keep() {
+	local key id event flag program
+	after_game_end
+	[ -n "$AFTER_GAME" ] || return 0
+	after_game_load
+	case "$APPS_TEXT" in *$'\tafter-game\t'*) ;; *) return 0 ;; esac
+	while IFS=$'\t' read -r key id event flag program; do
+		[ "$key:$event" = on:after-game ] && [ -n "$program" ] && [ -e "$AFTER_HOMES/$id/$flag" ] || continue
+		{ printf '%s\n' "$AFTER_GAME" >"$AFTER_KEPT"; } 2>/dev/null || :
+		return 0
+	done <<<"$APPS_TEXT"
 }
 
 # A game that just closed may still be writing its state behind the menu. The
@@ -731,6 +789,7 @@ request_reboot() {
 	read_apps
 	play_note q
 	finish_saves || return $?
+	after_game_keep
 	use_start_look
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		fast_reboot_client
@@ -776,6 +835,7 @@ request_poweroff() {
 	read_apps
 	play_note q
 	finish_saves || return $?
+	after_game_keep
 	use_start_look
 	if [ "$SHUTDOWN_MODE" = fast ]; then
 		fast_poweroff_client

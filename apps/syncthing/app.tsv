@@ -9,5 +9,5 @@ source	https://github.com/syncthing/syncthing
 start	screen	bin/syncthing-app
 row	manage.content.saves	SYNCTHING
 needs	wifi
-on	after-game	bin/syncthing-after
+on	after-game	auto	bin/syncthing-after
 on	online	auto	bin/syncthing-after
