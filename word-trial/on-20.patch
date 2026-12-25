@@ -1,0 +1,164 @@
+diff --git a/tools/system/bird-crashlog.c b/tools/system/bird-crashlog.c
+index 8d5676465..1a67ab660 100644
+--- a/tools/system/bird-crashlog.c
++++ b/tools/system/bird-crashlog.c
+@@ -34,17 +34,14 @@
+ #include <unistd.h>
+ 
+ #include "bird-report.h"
++#include "bird-unfinished.h"
+ 
+ #define PSTORE "/sys/fs/pstore"
+ #define RAMOOPS "/sys/module/ramoops"
+ #define PMIC "/sys/bus/i2c/devices"
+ /* The hold in ms, from axp717-power-key.patch. */
+ #define POWER_KEY PMIC "/0-0034/axp20x-pek/startup"
+-/* The RTC's words that survive a restart. The loader counts unfinished starts in
+- * the seventh (kernel/uboot-fast/jump/patches/safe.patch, kernel/bird-boot/boot.c). */
+-/* Linux numbers it in probe order, beside the SoC's fuses. */
+ #define RTC "/sys/devices/platform/soc/7000000.rtc"
+-#define UNFINISHED (6 * 4)
+ #define BOOT_ID "/proc/sys/kernel/random/boot_id"
+ #define CMDLINE "/proc/cmdline"
+ #define DATA "/storage/bird-data"
+@@ -283,27 +280,12 @@ static void power_key(void)
+         close(fd);
+ }
+ 
+-/* This start is done, so the loader need not try another way next time. U-Boot
+- * clears the count itself before Linux. bird-boot leaves it to us. */
+ static void started(void)
+ {
+-    char path[512], words[600];
+-    unsigned char word[4];
+-    int fd = -1;
++    char path[512];
+     at(path, sizeof path, RTC);
+-    if (access(path, F_OK))
+-        return;
+-    for (int i = 0; fd < 0 && i < 8; ++i)
+-        if (FMT(words, "%s/nvmem%d/nvmem", path, i))
+-            fd = open(words, O_RDWR | O_CLOEXEC);
+-    if (fd < 0)
+-        perror("bird-crashlog: no words in the RTC");
+-    /* Little endian: "BSF" above the count. */
+-    if (fd >= 0 && pread(fd, word, 4, UNFINISHED) == 4 && word[0] && !memcmp(word + 1, "FSB", 3) &&
+-        pwrite(fd, "\0\0\0", 4, UNFINISHED) != 4)
+-        perror("bird-crashlog: count of unfinished starts");
+-    if (fd >= 0)
+-        close(fd);
++    if (!access(path, F_OK) && clear_unfinished(root))
++        perror("bird-crashlog: the loader's count in the RTC");
+ }
+ 
+ /* ---- Tools > Problem report (docs/CRASH_LOG.md#problem-report) ---- */
+diff --git a/tools/system/bird-init.c b/tools/system/bird-init.c
+index 33d2f6f0d..1f25e853b 100644
+--- a/tools/system/bird-init.c
++++ b/tools/system/bird-init.c
+@@ -79,6 +79,7 @@ struct service {
+ #else
+ #include "bird-init.h"
+ #endif
++#include "bird-unfinished.h"
+ 
+ /* Transient services from systemd-run: a fixed pool after the table,
+  * each with its own copy of the request. */
+@@ -1029,6 +1030,8 @@ static bool wait_for_card(void (*work)(void), int which)
+ static void finish_shutdown(void)
+ {
+     say(anything_running() ? "services left behind" : "all services stopped");
++    /* Somebody may switch off before bird-crashlog has said it: not a start that failed. */
++    (void)clear_unfinished(root);
+     if (!pid1) {
+         note_clean();
+         exit(0);
+diff --git a/tools/system/bird-ready.c b/tools/system/bird-ready.c
+index f3e4edbde..8f2edc602 100644
+--- a/tools/system/bird-ready.c
++++ b/tools/system/bird-ready.c
+@@ -36,6 +36,7 @@
+ #include <time.h>
+ #include <unistd.h>
+ #include "bird-player.h"
++#include "bird-unfinished.h"
+ 
+ #define FLASH "/flash/bird/"
+ #define CONFIG "/storage/.config/"
+@@ -825,7 +826,10 @@ int main(int argc, char **argv)
+     if (prepare)
+         prepare_profiles();
+     prepare = false;
+-    if (way != 1)
++    if (way != 1) {
+         finish();
++        /* Only now, so nobody waits for it. The next start need not go through U-Boot. */
++        (void)clear_unfinished(path(""));
++    }
+     return 0;
+ }
+diff --git a/tools/system/bird-unfinished.h b/tools/system/bird-unfinished.h
+new file mode 100644
+index 000000000..4d11efb70
+--- /dev/null
++++ b/tools/system/bird-unfinished.h
+@@ -0,0 +1,35 @@
++/* SPDX-License-Identifier: GPL-2.0-or-later */
++/* This start is done, or was ended in order, so the loader need not try another
++ * way next time. U-Boot clears its count of unfinished starts itself before
++ * Linux. bird-boot leaves it to us if the selector says bird.unfinished=1.
++ * It is the seventh of the RTC's words that survive a restart
++ * (kernel/uboot-fast/jump/patches/safe.patch, kernel/bird-boot/lock.c).
++ * Called by bird-ready once applications are ready, by bird-crashlog later in case the
++ * scripts did bird-ready's work, and by bird-init at every ordered stop.
++ * Returns 0, or -1 with errno: ENOENT without the words, which a computer has not. */
++#include <errno.h>
++#include <fcntl.h>
++#include <stdio.h>
++#include <string.h>
++#include <unistd.h>
++
++#define UNFINISHED (6 * 4)
++
++static int clear_unfinished(const char *root)
++{
++    char words[600];
++    unsigned char word[4];
++    int fd = -1;
++    /* Linux numbers it in probe order, beside the SoC's fuses. */
++    for (int i = 0; fd < 0 && i < 8; ++i) {
++        snprintf(words, sizeof words, "%s/sys/devices/platform/soc/7000000.rtc/nvmem%d/nvmem", root, i);
++        fd = open(words, O_RDWR | O_CLOEXEC);
++    }
++    if (fd < 0)
++        return -1;
++    /* Little endian: "BSF" above the count. */
++    int failed = pread(fd, word, 4, UNFINISHED) == 4 && word[0] && !memcmp(word + 1, "FSB", 3) &&
++                 pwrite(fd, "\0\0\0", 4, UNFINISHED) != 4;
++    close(fd);
++    return -failed;
++}
+diff --git a/tools/system/release.sh b/tools/system/release.sh
+index 199ab1ac6..054e94fe7 100755
+--- a/tools/system/release.sh
++++ b/tools/system/release.sh
+@@ -81,11 +81,19 @@ fi
+ if step fetch; then
+     for stage in fetch fetch-boot fetch-cores fetch-providers fetch-reader fetch-armhf check; do run $stage; done
+ fi
++<<<<<<< HEAD
+ if step base; then both armhf base; fi
+ if step boot; then run firmware; run kernel; run early; fi
+ if step cores; then run cores; fi
+ if step apps; then both apps-armhf apps; run clients; run saves; fi
+ if step providers; then run providers; run port-libs; run reader; fi
++=======
++if step base; then built base; both armhf base; name_pair; built base "$commit"; fi
++if step boot; then clear boot boot; run firmware; run kernel; run early; if grep -q '^START = 1' "$here/card.py"; then run start; fi; built boot "$commit"; fi
++if step cores; then clear cores cores; run cores; built cores "$commit"; fi
++if step apps; then clear apps apps clients box86 compat; both apps-armhf apps; run clients; run saves; built apps "$commit"; fi
++if step providers; then clear providers providers port-libs reader; run providers; run port-libs; run reader; built providers "$commit"; fi
++>>>>>>> eb08b7cb9 (The loader's count is cleared once applications are ready, a second copy is never half there)
+ if step system; then
+     docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/work" "$image" rm -rf /work/console-multilib
+     rm -rf "${out:?}/guest" "$out/checked"
