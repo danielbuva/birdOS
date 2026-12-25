@@ -222,6 +222,38 @@ and a death at every write.
 emulated card with real buttons and power cuts, with Linux 7.0.11 (Ubuntu's 6.8 before
 2026-12-23) and Ubuntu's Python rather than ours.
 
+### Looks and languages that come along
+
+*For the build after 20. Host tests and emulator, in no build.*
+
+A menu look fits one [menu tree](FRONTENDS.md#choosing-one-and-keeping-it), and a language file one set of English texts.
+So the update file carries every look and every language made for its build, in `along/`, and a card takes only what it has:
+
+| On the card | Taken from the update |
+| --- | --- |
+| A look with a smaller number | The new one. `bird-store index` then names it in the list of apps and deletes the older one |
+| A look that isn't there, or has this number or a higher one | Nothing |
+| A language file | The new one, if it differs |
+| Any other app, a language or look of somebody else | Nothing |
+
+- **What counts is signed.** `update/along.tsv` in the signed build lists each file with its size and SHA-256. The looks also
+  have the apps key's signature inside, as from the store. Their number is the build's number, so it always goes up.
+- **They come last,** once the new build is the one that starts, and just before the chosen look is made part of its start. Nothing
+  about them can fail the update: a look that did not come gives the birdOS menu, a language some English.
+- **After a cut** in between, Updates asks "FINISH THIS UPDATE?" as long as the file is on the card. A look whose file is there
+  but not yet in the list of apps counts as missing. Over Wi-Fi the same question comes from a new look at the page. The menu
+  is ours then, and the look has to be chosen again.
+- **Going back** to the older build starts our menu, as always. The older look is gone by then. The card has the look again
+  with the next update.
+- **A look that doesn't come along** (Art Book Next, whose art can't be passed on) goes on working while the menu tree is the
+  same. Otherwise the update says that the theme is off for now and that the birdOS page has its new version.
+- **Size:** about 0.9 MB a look. 41 of them are 36 MB, and all 64 about 56 MB by estimate. A card without looks copies none of it.
+- **Over Wi-Fi** a build up to 20 calls such a file's length wrong and refuses it, so no public release may be older than this.
+
+`release.sh` makes them in its `sign` step, looks only when KEYS holds `apps.pem`. By hand: `card-themes.py --number BUILD`,
+`generate-launcher-menu.py --languages`, `finalize_layout(along=...)` and the folder as the last word of `handheld.py pack`,
+which refuses files other than the signed ones. The power-cut check is case `along-install`.
+
 ### Over Wi-Fi
 
 *Written 2026-12-24, [wireless.py](../kernel/rocknix/provision/wireless.py). In no build and on no handheld.

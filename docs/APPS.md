@@ -251,7 +251,8 @@ name decides whether it is there.
 the app is still there, and removing it again finishes. Nothing stays behind without a row that can delete it.
 
 **When birdOS itself updates**, apps stay. They are outside the build's folder, so installing, going
-back and repairing never touch them.
+back and repairing never touch them. Only a menu look is replaced by the one
+[made for the new build](ONE_BUILD_UPDATE.md#looks-and-languages-that-come-along).
 
 ## The file
 

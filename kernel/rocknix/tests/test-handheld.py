@@ -43,10 +43,12 @@ class Answers:
         self.counted = getattr(self, "counted", 0) + count
 
 
-def add_update(boot, trust):
+def add_update(boot, trust, along=None):
     """What card.py and finalize_layout put in a release."""
     rows = (boot/"deploy-manifest.tsv").read_text()
     files = {name: source.read_bytes() for name, source in h.parts().items()}
+    if along:
+        files["along.tsv"] = h.list_along(along)
     for name, body in {**files, "trust.pubs": trust.read_bytes()}.items():
         put(boot, "update/"+name, body)
         size, sha = u.record(boot/"update"/name)
@@ -57,10 +59,10 @@ def add_update(boot, trust):
 
 class Handheld(built.BuildFixture):
     def bundle(self, release, number, follows, *, key=None, options=("music",), trust=None, needs=None,
-               extras=(), panel2=False):
+               extras=(), panel2=False, along=None):
         path = self.root/f"bundle-{release}"
         built.fixture(path/"boot", path/"runtime", release, list(options), panel2=panel2)
-        add_update(path/"boot", trust or self.trusted)
+        add_update(path/"boot", trust or self.trusted, along)
         if needs is not None:
             shutil.rmtree(path/"runtime/packs")
             (path/"runtime/components.json").unlink()
@@ -98,7 +100,7 @@ class Handheld(built.BuildFixture):
 
     def copy(self, release, number, follows, **kwargs):
         out = self.data/f"birdos-{release}{h.SUFFIX}"
-        h.pack(self.bundle(release, number, follows, **kwargs), out)
+        h.pack(self.bundle(release, number, follows, **kwargs), out, kwargs.get("along"))
         return out
 
     def press(self, *answers):
@@ -130,6 +132,72 @@ class Handheld(built.BuildFixture):
         self.assertEqual(self.press(True)[0], 0)  # keep it, then no file
         self.assertEqual(u.stored_builds(self.data), ["v2"])
         self.assertFalse((self.flash/"bird-releases/v1").exists())
+
+    def along(self, files):
+        folder = self.root/"along"
+        shutil.rmtree(folder, ignore_errors=True)
+        for name, body in files.items():
+            put(folder, name, body)
+        return folder
+
+    def test_looks_and_languages_come_along(self):
+        """Only what the card has, and only what is newer."""
+        for name, body in {"apps/linnet-1.birdapp": b"old", "apps/tern-9.birdapp": b"newer", "apps/clock-1.birdapp": b"app",
+                           "languages/es.birdlang": b"viejo", "languages/xx.birdlang": b"theirs"}.items():
+            put(self.data/"Bird", name, body)
+        store = self.root/"bird-store"
+        store.write_text(f"#!/bin/sh\nls {self.data}/Bird/apps >{self.root}/indexed; rm {self.data}/Bird/apps/linnet-1.birdapp\n")
+        store.chmod(0o755)
+        files = {"apps/linnet-2.birdapp": b"new", "apps/tern-2.birdapp": b"x", "apps/jay-2.birdapp": b"x",
+                 "languages/es.birdlang": b"nuevo", "languages/pt.birdlang": b"novo"}
+        update = self.copy("v2", 2, 1, along=self.along(files))
+        with patch.object(h, "STORE", str(store)):
+            self.assertEqual(self.press(True)[0], h.RESTART)
+        # Every file was there when the list of apps was written.
+        self.assertIn("linnet-1.birdapp\nlinnet-2.birdapp", (self.root/"indexed").read_text())
+        self.assertEqual({p.relative_to(self.data/"Bird").as_posix(): p.read_bytes()
+                          for n in ("apps", "languages") for p in (self.data/"Bird"/n).iterdir()},
+                         {"apps/linnet-2.birdapp": b"new", "apps/tern-9.birdapp": b"newer", "apps/clock-1.birdapp": b"app",
+                          "languages/es.birdlang": b"nuevo", "languages/xx.birdlang": b"theirs"})
+        # A cut before they came: the same file finishes it, without a restart.
+        self.press(True)
+        self.assertFalse(update.exists())
+        h.pack(self.root/"bundle-v2", update, self.root/"along")
+        self.assertIn("THIS CARD IS UP TO DATE", self.press()[1][-1])
+        put(self.data/"Bird", "languages/es.birdlang", b"viejo")
+        status, shown = self.press(True)
+        self.assertEqual((status, shown[0].split(" / ")[0], shown[-1]), (0, "FINISH THIS UPDATE?", "THE UPDATE IS FINISHED"))
+        self.assertEqual((self.data/"Bird/languages/es.birdlang").read_bytes(), b"nuevo")
+        self.assertEqual(self.active(), "v2")
+        # A cut before the list of apps named the look: its file alone is not enough.
+        listed = "bird-apps 1\napp\tlinnet\t{}\t1.0\t3\tLINNET\nend\t1\n"
+        put(self.data/"Bird", "apps/installed.tsv", listed.format(1).encode())
+        h.pack(self.root/"bundle-v2", update, self.root/"along")
+        (self.root/"indexed").unlink()
+        with patch.object(h, "STORE", str(store)):
+            self.assertEqual(self.press(True)[1][-1], "THE UPDATE IS FINISHED")
+        self.assertTrue((self.root/"indexed").exists())
+        put(self.data/"Bird", "apps/installed.tsv", listed.format(2).encode())
+        h.pack(self.root/"bundle-v2", update, self.root/"along")
+        self.assertIn("THIS CARD IS UP TO DATE", self.press()[1][-1])
+
+    def test_what_comes_along_never_fails_an_update(self):
+        put(self.data/"Bird", "apps/linnet-1.birdapp", b"old")
+        update = self.copy("v2", 2, 1, along=self.along({"apps/linnet-2.birdapp": b"a-new-look"}))
+        body = update.read_bytes()
+        self.assertEqual(body.count(b"a-new-look"), 1)
+        update.write_bytes(body.replace(b"a-new-look", b"a-bad-look"))
+        self.assertEqual(self.press(True)[0], h.RESTART)
+        self.assertEqual(self.active(), "v2")
+        self.assertEqual(os.listdir(self.data/"Bird/apps"), ["linnet-1.birdapp"])
+
+    def test_only_what_was_signed_can_come_along(self):
+        folder = self.along({"languages/es.birdlang": b"a"})
+        bundle = self.bundle("v2", 2, 1, along=folder)
+        put(folder, "languages/es.birdlang", b"b")
+        self.assertRaisesRegex(ValueError, "not what was signed", h.pack, bundle, self.root/"x"/h.SUFFIX, folder)
+        self.assertRaisesRegex(ValueError, "not what was signed", h.pack, bundle, self.root/"x"/h.SUFFIX)
+        self.assertRaisesRegex(ValueError, "odd file", h.list_along, self.along({"state/x": b"a"}))
 
     def test_go_back_then_a_newer_file(self):
         self.copy("v2", 2, 1)

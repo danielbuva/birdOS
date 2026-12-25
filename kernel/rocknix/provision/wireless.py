@@ -126,7 +126,7 @@ def trouble(status):
 
 def announced(card, url):
     """(description, address, size, archive) of the newest build, or None before there is one."""
-    from handheld import read_update
+    from handheld import ALONG_LIST, read_update, signed_text
     for n in range(TRIES):
         body = bytearray()
 
@@ -145,9 +145,10 @@ def announced(card, url):
     u.require(len(lines) == 3 and re.fullmatch(r"https?://[!-~]+", lines[0]) and re.fullmatch("[1-9][0-9]{0,11}", lines[1]),
               "damaged answer")
     size = int(lines[1])
-    listed = {**desc["boot"], **desc["runtime"]}
+    listed = [n for n, _ in (*desc["boot"].values(), *desc["runtime"].values())]
+    listed += [int(line.split("\t")[1]) for line in signed_text(archive, desc, ALONG_LIST).splitlines()]
     # Only stored files and their names, so no answer can fill the card.
-    signed = sum(size for size, _ in listed.values())
+    signed = sum(listed)
     u.require(signed <= size <= signed + SMALL + 1024*len(listed), "damaged answer")
     return desc, lines[0], size, archive
 
@@ -245,20 +246,21 @@ def download(card, desc, url, size):
     return whole
 
 
-def need(card, desc, size, add=()):
+def need(card, desc, archive, size, add=()):
     """Bytes that must be free: the file, and what the installer asks for."""
-    from handheld import SPARE, missing_parts, to_copy
+    from handheld import SPARE, missing_parts, to_bring, to_copy
     there = card.data/FOLDER/f"{desc['build']}-{size}.part"
-    if adding := missing_parts(card, desc):  # Only these are taken from it.
-        files = [desc["runtime"][u.pack_file(name)] for name in adding]
+    if desc["release"] == card.running:  # Only what is missing is taken from it.
+        files = [desc["runtime"][u.pack_file(name)] for name in missing_parts(card, desc)]
     else:
         files = 2*[*desc["boot"].values(), *to_copy(card, desc, add).values()]
+    files += to_bring(card, desc, archive).values()
     return sum(n for n, _ in files) + SPARE + (0 if there.is_file() else size)
 
 
 def get(card, url):
     """Look, ask, download. The update file, or None when there is nothing to do."""
-    from handheld import label, missing_parts, offer_new, read_update
+    from handheld import label, offer_new, read_update, unfinished
     console = card.console
     stay_awake()
     try:
@@ -267,21 +269,21 @@ def get(card, url):
             console.show("LOOKING FOR A NEW VERSION", "", "B  STOP")
             found = announced(card, url)
             number = card.number(card.running)
-            if found is None or found[0]["build"] <= number and not missing_parts(card, found[0]):
+            if found is None or found[0]["build"] <= number and not unfinished(card, found[0], found[3]):
                 console.tell("THERE IS NO NEWER VERSION", "", *label(card.running))
                 return None
             desc, address, size, archive = found
             if number < desc["follows"]:
                 console.tell("THE NEW VERSION CAN NOT FOLLOW THIS ONE", "SEE THE BIRDOS PAGE")
                 return None
-            bytes_needed = need(card, desc, size)
+            bytes_needed = need(card, desc, archive, size)
             u.require(shutil.disk_usage(card.data).free >= bytes_needed, f"free up {bytes_needed >> 20} mb on the card")
             if not console.ask("DOWNLOAD AND INSTALL?", *label(desc["release"]), f"{size >> 20} MB", "",
                                "SAVES AND GAMES ARE KEPT", "", "A  YES", "B  NO"):
                 return None
             u.require(card.charged(), "charge the battery first")
             new = [] if desc["build"] <= number else offer_new(
-                card, desc, archive, lambda add: shutil.disk_usage(card.data).free >= need(card, desc, size, add))
+                card, desc, archive, lambda add: shutil.disk_usage(card.data).free >= need(card, desc, archive, size, add))
             path = download(card, desc, address, size)
         try:
             whole = read_update(path, card.trust())[0] == desc
@@ -308,10 +310,11 @@ def tidy(card, number):
 
 def announce(update, url, out):
     """The small file for the place to look, from a signed update file (host)."""
-    from handheld import TITLES
+    from handheld import ALONG_LIST, TITLES
     with zipfile.ZipFile(update) as source, zipfile.ZipFile(out, "x", zipfile.ZIP_DEFLATED) as target:
         for name in u.BUILD_MEMBERS:
             target.writestr(zipfile.ZipInfo(name), source.read(name), zipfile.ZIP_DEFLATED)
-        if "boot/"+TITLES in source.namelist():  # What new parts are called. build.json vouches for it.
-            target.writestr(zipfile.ZipInfo("boot/"+TITLES), source.read("boot/"+TITLES), zipfile.ZIP_DEFLATED)
+        for name in ("boot/"+TITLES, "boot/"+ALONG_LIST):  # build.json vouches for them.
+            if name in source.namelist():
+                target.writestr(zipfile.ZipInfo(name), source.read(name), zipfile.ZIP_DEFLATED)
         target.writestr(zipfile.ZipInfo("where"), f"{url}\n{update.stat().st_size}\n")

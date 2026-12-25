@@ -50,6 +50,7 @@ def contract(menu):
 
 
 CONTRACTS = (contract("1"),)
+OTHER_VERSION = "it needs another version of birdos"
 ARCHIVE = "bird-initramfs.cpio.gz"
 MENU = "opt/bird/bird-launcher"
 FILES = "opt/bird/theme"
@@ -449,7 +450,7 @@ def early(folder, theme, number, keys):
     u.require(len(text) <= 16 << 10 and len(signature) <= 512, "the theme is damaged")
     u.check_signature(text, signature, keys)
     first, *lines = [line.split("\t") for line in text.decode("ascii").splitlines()]
-    u.require(first[0] == "bird-theme" and first[1] in CONTRACTS, "it needs another version of birdos")
+    u.require(first[0] == "bird-theme" and first[1] in CONTRACTS, OTHER_VERSION)
     files, total = {}, 0
     for line in lines[2:]:
         u.require(len(line) == 4 and line[0] == "file" and FILE.fullmatch(line[1]), "the theme is damaged")
