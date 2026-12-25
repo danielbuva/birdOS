@@ -3,7 +3,8 @@
 """Write launcher/emulators.generated.h: the cores a person can choose per
 system. kernel/rocknix/stock-root/run-content.sh stays the only place that
 says which core a folder uses (rocknix_tuple) and which others it may use
-(other_cores); this only gives each a name."""
+(other_cores); this only gives each a name. DS has two programs of its own,
+which are no RetroArch cores (tools/system/bird-dsperate.h)."""
 
 import pathlib
 import re
@@ -13,10 +14,12 @@ ROOT = pathlib.Path(__file__).resolve().parent
 SCRIPT = ROOT / "kernel/rocknix/stock-root/run-content.sh"
 OUT = ROOT / "launcher/emulators.generated.h"
 LABELS = {
+    "drastic": "DRASTIC", "dsperate": "DSPERATE",
     "fbneo": "FBNEO", "gambatte": "GAMBATTE", "gearsystem": "GEARSYSTEM",
     "genesis_plus_gx": "GENESIS GX", "mame2003_plus": "MAME 2003+",
     "mgba": "MGBA", "picodrive": "PICODRIVE",
 }
+PROGRAMS = {"NDS": ["drastic", "dsperate"]}
 # A game made for one of these may not start on the other.
 ARCADE = ("MAME", "FBNEO", "CPS1", "CPS2", "NEOGEO")
 
@@ -28,7 +31,7 @@ def body(script: str, name: str) -> str:
 def header(script: str) -> str:
     usual = dict(re.findall(r"/storage/roms/([^/]+)/\*\)\s+printf '%s %s %s\\n' \S+ retroarch (\S+) ;;",
                             body(script, "rocknix_tuple")))
-    rows = []
+    rows = list(PROGRAMS.items())
     for folders, cores in re.findall(r"^\t\t([A-Z0-9|]+)\) echo '?([a-z0-9_ ]+?)'? ;;$",
                                      body(script, "other_cores"), re.M):
         for folder in folders.split("|"):
@@ -46,6 +49,7 @@ def header(script: str) -> str:
            f"#define PLAY_CORES_MAX {most}U",
            f"#define PLAY_CORE_COUNT {len(names)}U",
            f"static const char *const play_cores[PLAY_CORE_COUNT] = {{{quoted(names)}}};",
+           *(f"#define PLAY_CORE_{name.upper()} {names.index(name)}U" for name in PROGRAMS["NDS"]),
            "static const char *const play_labels[PLAY_CORE_COUNT] = {",
            f"    {quoted([LABELS[name] for name in names])}}};",
            "struct play_system {",
