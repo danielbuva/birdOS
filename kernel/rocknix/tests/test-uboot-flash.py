@@ -82,6 +82,8 @@ def copies(run, card, work):
         (work / "bin/devmem").chmod(0o755)
         done, area, writes = run(0, old=whole(today), new=next1)
         assert (done.returncode == 0) is fine and (writes > 0) is fine, (word, done.stderr)
+        done, area, _ = run(0, old=whole(next1), new=whole(today), action="restore")    # the way back only warns
+        assert done.returncode == 0 and area.startswith(today) and ("warning" in done.stdout) is not fine, (word, done.stdout)
     (work / "bin/devmem").unlink()
 
 

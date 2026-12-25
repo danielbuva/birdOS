@@ -2,7 +2,7 @@
 
 Build 20 is `1bb4ab6a`. This page compares `main` with it as a whole, for whoever freezes the
 next build. Take a row out when a build that has it is installed; the page goes when the build is out.
-Last looked at: `main` of 2026-12-25 (`git log --oneline 1bb4ab6a..`; most are looks and tests).
+Last looked at: `main` of 2026-12-25, 14:45 UTC (`git log --oneline 1bb4ab6a..`; most are looks and tests).
 
 Everything here was run on a computer and in the emulated handheld. Nothing of it is installed.
 The mixed sessions, power cuts and update chain used build 20's cores and base libraries. Since then `main` has
@@ -31,12 +31,21 @@ starts while more than five wait for a handheld. dani can't help by hand for a w
 | Updater, looks beside the file | on | 21 itself, with C's looks and a language beside it | L2+R2 on a card without a build to go back to |
 | Big emulators as parts, Add or delete | on | First game of each from its part, timed. PSP deleted and added again | |
 | N64: 20's core, with Yoshi's Story on GLideN64 (its texts were bands of dots in 20). The [later repairs](HANDHELD_CHECKS.md#n64-repairs-one-at-a-time) are off, one switch each | that one line on | Yoshi's Story: the pause menu's lines are readable in a picture of the screen. Each repair comes in a later build, once C has played the games it changes | |
+| Holding Power in a game: the next start opens it again (`00af0f39`). In 20 the note was lost 10 of 10 times in the emulator, so this part must be in | on | Twenty times: hold Power in a game, start, the game opens by itself (`hold.py`). In the emulator first | A real finger on the button (H1 to H4) |
+| The menu's own list of games is empty in the source (`c4d4a30b`), every look built anew | on | The menu before the card's list is read, and each look of C once | |
+| `RESUME GAME: LAST` (`7d26a297`) | a third choice; what a card has now stays | Off, ON and LAST, one start each, timed against 20 | H7 |
+| DraStic is in no build, the card's own copy counts (`a53349b1`) | on. **C needs its copy on the card first**; it has one since 20 went on | One DS game, first start timed against 20 | |
+| Updater: knows `START`, lets files of later builds pass (`cc3f2268`) | on | The update itself | |
+| `bird-ready` clears the loader's count of unfinished starts after applications are ready (`eb08b7cb`) | on; nothing to clear before 22 | The time to ready applications, which must not move | |
+| Gearsystem: one Master System game no longer crashes (`889b15ba`) | on | That game | |
+| In-game menu, performance display, with the repairs of `1c7638e5` | **on if gaming's cost numbers from C are fine** | GM1 to GM12 as far as C can alone | How they look and feel |
 | Saves that move with the emulator | on | SC1 to SC3, with a test game | |
 | Quick panel, notices, patches, new background | on | M10, PA1 to PA3, a broken game file, SP6 | How the panel feels |
 | Haptics | off until chosen, as built | The motor's times | Whether it feels good |
 | ScummVM's two parts, reader with the safer archive library | on | One game with the fonts, a CBR | |
 
-**Not in 21:** the split loader, `START` and the updater's half for it, the two-half kernel, charger start, and every switch in
+**Not in 21:** the split loader, the start into a game without the menu (`BIRD_STRAIGHT`), `START` in a build (planned for 22: its word in the selector needs a trial on A first), the two-half kernel, charger start, empty battery, the sound wait of a first game (`b7e87cb9`), states of mGBA behind `mgba_rest`,
+and every switch in
 [the last table](#features-that-wait-for-a-handheld) that is off today. `extras.sh off` runs on C before 21 goes on, and what C passed with 20 goes back on after:
 the in-game menu and the performance display first. **Bezels stay off in 21** ([one plane for three](#clashes-found)) unless the repair is on `main`
 and checked by the freeze. The system draws one only after a choice in the Game picture app, so off means that this app isn't put on C.
@@ -318,11 +327,13 @@ SYSTEM now. The rule: what only a background job uses never goes into `bird/`.
 | Host tests in one checkout | pass; two timing tests need a quiet computer, `test-play-trace.py` cannot run in this cloud |
 | Session: games, saves, sleep in a game, in the menu and while a game closes, power off in a game, next start | passes on 20 and on three candidates (`7bd9b4dd`, `b51b2f82` with the three card reads fewer, `9dc1f10a` with the programs of `20462adc`), same counts |
 | The big emulators as parts, signed with their 8 parts: `check-parts-guest.py` (PSP attached at the start, Game Boy and arcade games, PSP deleted, a lost part), a mixed session and 14 power cuts with an arcade game | pass, no save lost (`82c7f06d` and `ef074e63`) |
-| **The Mac's own files of the first whole build** (`8d04ab9c`: its SYSTEM, parts and kernel), 2026-12-25: five games, sleep in a game, in the menu and while a game closes, power off in a game, next start; 12 power cuts in play | pass, no save lost; memory in use and wakeups in the menu and a game as on 20 |
+| **The Mac's own files of the first whole build** (`8d04ab9c`: its SYSTEM, parts and kernel), 2026-12-25: five games, sleep in a game, in the menu and while a game closes, power off in a game, next start; 18 power cuts in play in three rounds, one with an arcade game from its part | pass, no save lost; memory in use and wakeups in the menu and a game as on 20 |
 | A book, a film and a song on the same files | film and song open and close as on 20, with `main`'s starter (this commit is older than `4978f812`). **No book opened:** its part was looked for under a wrong name, and the person read that PortMaster could not be set up. Repaired in `cb8572f0`, with a test that opens one of everything without its part, and the book opens with the real part. 20 has no parts and no such fault |
 | Start of those files beside 20, emulator's clock, two each | first picture after 107 and 111 ms against 117 and 120, storage 193 against 214 and 216, apps ready 0.36 and 0.37 s against 0.41 and 0.43 |
+| Power held in a game on those files, then the next start | **the game did not open again, 10 of 10 times**, as 20's code has it too: the switch-off ends `bird-standby` before it has its answer, and it takes its note back. The save was safe every time. With the one-line repair (`00af0f39`) it opened 20 of 20 times and every save counted on |
+| The kernel with `late_archive=0`, compiled on the Mac by `release.sh ... boot boot` from `c7ad6e3e` (firmware 38 s, kernel 403 s, early tools 31 s) | starts in the emulator, a game plays and saves |
 | Power cut at 58 random moments, start, compare the save | no save lost, every start fine |
-| Through Manage > Updates: 20 to the candidate, play, go back, play, install again, keep, play | pass; every save is there on both builds, and keeping removes 20. Repeated with the third candidate, and with `ef074e63` signed with its 8 parts, which all arrive: pass |
+| Through Manage > Updates: 20 to the candidate, play, go back, play, install again, keep, play | pass; every save is there on both builds, and keeping removes 20. Repeated with the third candidate, and with `ef074e63` signed with its 8 parts, which all arrive: pass. The same on the Mac's own files (`8d04ab9c`): pass |
 
 ## Clashes found
 
@@ -351,8 +362,8 @@ affected: only a release build looks over Wi-Fi.
 1. Done: the security updates' first Docker build.
 2. `check-pairs.py` and `check-handover.py` on the RetroArch of that build.
 3. This page's runs again on the real files of the Mac's build: mixed sessions, now also with a book, a film and a
-   song, power cuts, the update chain from the final 20. The cloud's candidates carry 20's emulators and a trial kernel
-   without `exfat-new-file.patch`. Asked for on the trial's files, after build 20.
+   song, power cuts, the update chain from the final 20. Done on the trial's files (`8d04ab9c`), above. Of 21's own files only
+   what changed since then is owed again.
 4. One whole build at the commit of the freeze: the trial needed repairs on the way, and `main` has moved on since.
 5. dani's word on the prices marked **no** that remain.
 6. First starts of the new kernel from memory on A, then the [checks owed](HANDHELD_CHECKS.md) for features that are on.
@@ -360,3 +371,9 @@ affected: only a release build looks over Wi-Fi.
 8. The known limits in [ALPHA](ALPHA.md) that this build fixes come out only when it is installed.
 9. Before it goes on a unit of ours that has [extras.sh](../tools/device/extras.sh) on: run `sh extras.sh off` there, or
    check that its four names still mean the same. The switches lie on `/storage` and stay through updates.
+10. **Every look anew from the frozen commit**, which has to hold `c4d4a30b`: looks built before it carry the games and media of
+   one person's card in both menu programs and are never published or passed on. The `sign` step builds all of them and refuses a
+   finished file with such a list; `python3 -B tools/apps/names.py OUT/along/apps/*.birdapp` looks once more, also at
+   files from elsewhere. All 64 take 2.4 minutes on the cloud's four cores, checks included (they were built one after the other
+   before, about four times as long); not timed on the Mac. With 21 the new ones go onto C in place of the old, then onto A
+   and B by the same files. `artbook` and `phoebe` are never built by that step: whoever put them on a unit builds them again by name.

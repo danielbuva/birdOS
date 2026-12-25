@@ -268,6 +268,8 @@ static pid_t spawn(char *const argv[])
       _exit(bird_write_save(argv[2]));
    return pid;
 }
+/* The writer is this program, no part to attach (bird-part.h). */
+static int part_ready(const char *name) { (void)name; return 0; }
 #include "bird-save-queue.h"
 
 /* ---- A state: progress and, in most games, the cartridge ---- */

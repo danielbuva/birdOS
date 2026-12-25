@@ -15,6 +15,7 @@ With BROTLI_TGZ, the archive that build.sh names, IMAGE needs held_core=1 too, a
 kernels of two halves for two cores (pair.py) are tested as well, with SPLIT instead of the zstd kernel.
 With TWO_PARTS=1 bird-boot is built in two parts (kernel/bird-boot/agreement.h), and what can happen to START is
 tested too.
+With LOADER, a finished loader file, it stops unless bird-boot and U-Boot are byte for byte the ones in it.
 With SPLIT, a directory of tools/kernel-split/order.py whose kernel has kernel-split.patch and
 BIRD_LATE_TEST, only starts with late code are tested (docs/KERNEL_SPLIT.md). IMAGE is not used
 then, and UBOOT_DIRECTORY needs the item small-kernel.
@@ -242,6 +243,14 @@ def two_parts(start, damaged, lz4, update):
          {'unfinished': 3, 'stops': True}, None, 1),
         ('no selector but the second, after an unfinished start', {'selector': None, 'second': SELECTOR.encode()},
          {'unfinished': 1, 'count': 0x42534602}, ours, 0),
+        # A program error at every start, as an unknown card could cause it. The count goes to U-Boot all the same.
+        ('looking for a file goes wrong', {}, {'wrong': ('file_find', 0)}, theirs, 3),
+        ('looking for a file never ends', {}, {'wrong': ('file_find', endless)}, theirs, 3),
+        ('looking for a file goes wrong after two', {}, {'wrong': ('file_find', 0), 'unfinished': 2}, theirs, 2),
+        ('looking for a file goes wrong on a trial', update, {'wrong': ('file_find', 0), 'trial': ARMED, 'after': FAILED}, theirs, 4),
+        ('looking for the spare goes wrong', {'START': None, **spared}, {'wrong': ('spare', 0)}, theirs, 3),
+        # Not even U-Boot can be read: the light, and all tries again for the next switch-on.
+        ('opening the card goes wrong', {}, {'wrong': ('card_open', 0), 'stops': True}, None, 6),
         ('no selector but the second, after three', {'selector': None, 'second': SELECTOR.encode()}, {'unfinished': 3, 'stops': True}, None, 0),
     )
 
@@ -354,6 +363,15 @@ def main():
         run(BOOT / 'build.sh', archive, work / 'proper', UBOOT_SECTOR, work / 'build', stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL)
         loader = b''.join((work / 'build' / name).read_bytes() for name in ('bird-boot.bin', 'bird-boot.dtb'))
+        if os.environ.get('LOADER') and (loader.rstrip(b'\0') not in Path(os.environ['LOADER']).read_bytes() or proper not in Path(os.environ['LOADER']).read_bytes()):
+            sys.exit('FAIL not the bird-boot or the U-Boot of that file')
+        symbols = {name: int(at, 16) for at, _, name in (line.split() for line in run(
+            'aarch64-linux-gnu-nm', '--defined-only', work / 'build/bird-boot.elf', stdout=subprocess.PIPE, text=True).stdout.splitlines())}
+        if TWO:    # where boot() begins with the spare: the first call of card_slowly() behind the one of step_spare()
+            word = lambda at: struct.unpack_from('<I', loader, at - 0x4a000000)[0]
+            calls = lambda at, name: word(at) == 0x94000000 | (symbols[name] - at) // 4 & 0x3ffffff
+            at = next(at for at in range(symbols['boot'], symbols['step_begin'], 4) if calls(at, 'step_spare'))
+            symbols['spare'] = next(at for at in range(at, symbols['step_begin'], 4) if calls(at, 'card_slowly'))
         def build_stage(name, *more):
             run(cc, '-O2', '-ffreestanding', '-nostdlib', '-static', '-mgeneral-regs-only', '-fno-stack-protector', *more,
                 '-Wl,-e,begin', f'-Wl,-Ttext={STAGE:#x}', '-Wl,--build-id=none', BOOT / 'check/first-stage.c', '-o', work / name)
@@ -488,6 +506,8 @@ def main():
                     files['START'] = signed(files['START'], at=files['START'].index(ARRIVE) + at, instruction=instruction)
                 else:
                     struct.pack_into('<I', program, program.index(ARRIVE) + at, instruction)
+            if options.get('wrong'):    # an undefined instruction in the first part, or an endless loop
+                struct.pack_into('<I', program, symbols[options['wrong'][0]] - 0x4a000000, options['wrong'][1])
             (work / 'bird-boot.bin').write_bytes(program)
             if 'KERNEL' not in files:
                 files['KERNEL-old'] = kernel

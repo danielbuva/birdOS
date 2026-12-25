@@ -2,6 +2,7 @@
 /// A loader file being written to a card, with the power cut at any moment and the write tried again as often as it
 /// takes. The boot ROM reads the first stage at sector 16, and at sector 512 if that one's checksum is wrong.
 /// The first stage reads its images from the same distance behind it, and nothing checks those.
+/// Only on the way to a file with two copies. The way back to one without is run with the real script: write-cuts.py.
 namespace loader
 
 // What a piece of the card holds.

@@ -2,7 +2,9 @@
 """bird-boot's file system reader and selector parser on real FAT32 cards, sound and damaged."""
 import os
 from pathlib import Path
+import platform
 import random
+import re
 import runpy
 import shutil
 import struct
@@ -287,6 +289,24 @@ class BirdBoot(unittest.TestCase):
             self.assertTrue(0x4a100040 <= entry < 0x4a100000 + size)
             # The first part must not know how a kernel is packed or what a tree is.
             self.assertNotIn(b'pmic', image)
+
+    def test_reads_that_crash(self):
+        """A program error in any read of the locked part ends in U-Boot or at the light."""
+        if platform.machine() != 'x86_64':
+            print('skip - reads that crash: lock-host.c makes x86-64 code')
+            return
+        lock = (BOOT / 'lock.c').read_text()
+        lock, sums = re.subn(r'static u32 crc32\(.*?\n}\n', '', lock, flags=re.S)
+        lock, flushes = re.subn(r'\tasm volatile\(.*?\);\n', '', lock)
+        self.assertEqual((sums, flushes), (1, 1))
+        with tempfile.TemporaryDirectory() as work:
+            work = Path(work)
+            (work / 'lock.c').write_text(lock)
+            (work / 'uboot.h').write_text('#define UBOOT_SECTOR 1024\n#define UBOOT_BYTES 4\n#define UBOOT_CRC 0x2144df1cu\n')
+            run(os.environ.get('CC', 'cc'), '-std=gnu11', '-w', '-O1', '-I', work, '-I', BOOT, f'-DLOCK_C="{work}/lock.c"',
+                ROOT / 'tools/loader-model/lock-crash.c', BOOT / 'step.c', BOOT / 'choice.c', '-o', work / 'lock')
+            done = subprocess.run([work / 'lock'], stdout=subprocess.PIPE, text=True)
+        self.assertEqual(done.returncode, 0, done.stdout)
 
     def test_branch(self):
         """What branch.py packs, branch.h undoes: every kind of word, at the ends of each range."""

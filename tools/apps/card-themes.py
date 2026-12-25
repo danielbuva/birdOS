@@ -10,6 +10,8 @@ newer than the ones on a card. APPS_KEY is the private half of the build's apps.
 build's own key, as for app.py pack. OUT is new and gets ID-NUMBER.birdapp
 files, which image.py --apps puts into Bird/apps."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -18,6 +20,7 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import app as tool
+import names as check
 
 HELD = {"artbook": "its art may not be passed on (apps/artbook/README.md)",
         "phoebe": "waits for dani and the painter (apps/phoebe/README.md)"}
@@ -43,16 +46,23 @@ def main():
     args = parser.parse_args()
     wanted = themes(args.id)
     args.out.mkdir(parents=True)
-    for name, a in wanted.items():
+    def make(name):
         with tempfile.TemporaryDirectory(prefix="birdtheme-") as tmp:
             folder = Path(tmp)/name
             subprocess.run(["sh", APPS/name/"build.sh", folder], check=True)
-            number = args.number or a["number"]
+            number = args.number or wanted[name]["number"]
             listed = folder/"app.tsv"
             listed.write_text(re.sub(r"(?m)^number\t.*$", f"number\t{number}", listed.read_text()))
             target = args.out/f"{name}-{number}.birdapp"
             tool.pack(folder, args.apps_key.resolve(), target.resolve(), args.build_key.resolve())
-            print(f"{target.name}: {target.stat().st_size} bytes")
+        # From the finished file: nobody's list of games may be in it.
+        check.empty(target)
+        return target
+
+    # Each compiles in its own folder, and the same source gives the same file.
+    with ThreadPoolExecutor(os.cpu_count()) as pool:
+        for target in pool.map(make, wanted):
+            print(f"{target.name}: {target.stat().st_size} bytes", flush=True)
 
 
 if __name__ == "__main__":
