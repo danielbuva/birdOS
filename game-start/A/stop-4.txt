@@ -1,0 +1,303 @@
+sound 504.7 closed
+picture 513.6 51 drawn
+sound 691.0 state: OPEN
+sound 695.3 state: DRAINING
+sound 699.5 closed
+stopped 742.6 182
+sound 1023.4 state: PREPARED
+sound 1027.6 closed
+retroarch 1100.5
+work 1102.9 ran 0 blocked 1 faults 1 cardread 15158
+sound 1146.8 state: OPEN
+sound 1151.0 closed
+work 1154.9 ran 0 blocked 22 faults 4 cardread 16086
+sound 1155.2 state: OPEN
+sound 1159.4 closed
+work 1205.8 ran 20 blocked 36 faults 6 cardread 16838
+work 1257.8 ran 30 blocked 56 faults 10 cardread 17770
+work 1308.6 ran 40 blocked 69 faults 16 cardread 18658
+work 1360.8 ran 60 blocked 86 faults 25 cardread 19406
+work 1411.4 ran 70 blocked 108 faults 35 cardread 20558
+work 1462.9 ran 80 blocked 127 faults 41 cardread 21358
+core 1485.4 /usr/lib/libretro/gambatte_libretro.so
+game 1511.7 /storage/roms/GB/Test.gb
+work 1513.9 ran 100 blocked 141 faults 50 cardread 22002
+work 1564.1 ran 110 blocked 158 faults 56 cardread 22838
+work 1614.4 ran 120 blocked 174 faults 68 cardread 23526
+work 1664.7 ran 150 blocked 187 faults 81 cardread 24074
+picture 1713.6 53 plain
+work 1715.0 ran 180 blocked 199 faults 91 cardread 24538
+work 1765.0 ran 180 blocked 220 faults 101 cardread 25410
+work 1815.2 ran 190 blocked 238 faults 105 cardread 26058
+work 1865.5 ran 220 blocked 247 faults 115 cardread 26658
+sound 1895.9 state: PREPARED
+sound 1900.1 state: RUNNING
+work 1916.1 ran 250 blocked 262 faults 120 cardread 27246
+picture 1946.9 54 drawn
+picture 1963.6 53 drawn
+work 1966.4 ran 260 blocked 268 faults 125 cardread 27570
+picture 1980.2 54 drawn
+picture 2013.6 53 drawn
+work 2017.4 ran 290 blocked 275 faults 131 cardread 27974
+picture 2030.3 54 drawn
+picture 2046.9 53 drawn
+picture 2063.6 54 drawn
+work 2068.0 ran 310 blocked 275 faults 131 cardread 27974
+picture 2080.2 53 drawn
+picture 2096.9 54 drawn
+picture 2113.6 53 drawn
+work 2118.1 ran 320 blocked 275 faults 131 cardread 27974
+picture 2130.2 54 drawn
+picture 2146.9 53 drawn
+picture 2163.6 54 drawn
+work 2168.3 ran 330 blocked 275 faults 131 cardread 27974
+picture 2180.2 53 drawn
+picture 2196.9 54 drawn
+picture 2213.6 53 drawn
+work 2218.4 ran 340 blocked 275 faults 131 cardread 27974
+picture 2230.2 54 drawn
+picture 2246.9 53 drawn
+picture 2263.6 54 drawn
+work 2268.5 ran 350 blocked 275 faults 131 cardread 27974
+picture 2280.2 53 drawn
+picture 2296.9 54 drawn
+picture 2313.6 53 drawn
+work 2318.6 ran 360 blocked 275 faults 131 cardread 27974
+picture 2330.2 54 drawn
+picture 2346.9 53 drawn
+picture 2363.6 54 drawn
+work 2368.8 ran 370 blocked 275 faults 131 cardread 27974
+picture 2380.2 53 drawn
+picture 2396.9 54 drawn
+picture 2413.6 53 drawn
+work 2418.9 ran 380 blocked 275 faults 131 cardread 27974
+picture 2430.2 54 drawn
+picture 2446.9 53 drawn
+picture 2463.6 54 drawn
+work 2469.0 ran 390 blocked 275 faults 131 cardread 27974
+picture 2480.2 53 drawn
+picture 2496.9 54 drawn
+picture 2513.6 53 drawn
+work 2519.2 ran 390 blocked 275 faults 131 cardread 27974
+picture 2530.2 54 drawn
+picture 2546.9 53 drawn
+picture 2563.6 54 drawn
+work 2569.3 ran 400 blocked 275 faults 131 cardread 27974
+picture 2580.2 53 drawn
+picture 2596.9 54 drawn
+picture 2613.6 53 drawn
+work 2619.4 ran 400 blocked 275 faults 131 cardread 27974
+picture 2630.2 54 drawn
+picture 2646.9 53 drawn
+picture 2663.6 54 drawn
+work 2669.5 ran 410 blocked 275 faults 131 cardread 27974
+picture 2680.2 53 drawn
+picture 2696.9 54 drawn
+picture 2713.6 53 drawn
+work 2719.6 ran 420 blocked 275 faults 131 cardread 27974
+picture 2730.2 54 drawn
+picture 2746.9 53 drawn
+picture 2763.6 54 drawn
+work 2769.8 ran 430 blocked 275 faults 131 cardread 27974
+picture 2780.2 53 drawn
+picture 2796.9 54 drawn
+picture 2813.6 53 drawn
+work 2820.0 ran 430 blocked 275 faults 131 cardread 27974
+picture 2830.2 54 drawn
+picture 2846.9 53 drawn
+picture 2863.6 54 drawn
+work 2870.1 ran 440 blocked 275 faults 131 cardread 27974
+picture 2880.2 53 drawn
+picture 2896.9 54 drawn
+picture 2913.6 53 drawn
+work 2920.3 ran 440 blocked 275 faults 131 cardread 27974
+work 2970.4 ran 460 blocked 275 faults 131 cardread 27974
+work 3020.5 ran 460 blocked 275 faults 131 cardread 27974
+work 3070.5 ran 460 blocked 275 faults 131 cardread 27974
+work 3120.7 ran 470 blocked 275 faults 131 cardread 27974
+work 3170.8 ran 480 blocked 275 faults 131 cardread 27974
+work 3220.9 ran 480 blocked 275 faults 131 cardread 27974
+work 3271.0 ran 490 blocked 275 faults 131 cardread 27974
+work 3321.1 ran 500 blocked 275 faults 131 cardread 27974
+work 3371.2 ran 500 blocked 275 faults 131 cardread 27974
+work 3421.3 ran 510 blocked 275 faults 131 cardread 27974
+work 3471.4 ran 520 blocked 275 faults 131 cardread 27974
+work 3521.5 ran 530 blocked 275 faults 131 cardread 27974
+work 3571.6 ran 530 blocked 275 faults 131 cardread 27974
+work 3621.8 ran 530 blocked 275 faults 131 cardread 27974
+work 3672.0 ran 540 blocked 275 faults 131 cardread 27974
+work 3722.2 ran 540 blocked 275 faults 131 cardread 27974
+work 3772.4 ran 560 blocked 275 faults 131 cardread 27974
+work 3822.5 ran 560 blocked 275 faults 131 cardread 27974
+work 3872.6 ran 570 blocked 275 faults 131 cardread 27974
+work 3922.8 ran 570 blocked 275 faults 131 cardread 27974
+work 3972.9 ran 580 blocked 275 faults 131 cardread 27974
+work 4022.9 ran 580 blocked 275 faults 131 cardread 27974
+work 4073.0 ran 590 blocked 275 faults 131 cardread 27974
+work 4123.1 ran 600 blocked 275 faults 131 cardread 27974
+work 4173.2 ran 600 blocked 275 faults 131 cardread 27974
+work 4223.3 ran 600 blocked 275 faults 131 cardread 27974
+work 4273.4 ran 610 blocked 275 faults 131 cardread 27974
+work 4323.6 ran 610 blocked 275 faults 131 cardread 27974
+work 4373.7 ran 610 blocked 275 faults 131 cardread 27974
+work 4423.9 ran 630 blocked 275 faults 131 cardread 27974
+work 4474.1 ran 630 blocked 275 faults 131 cardread 27974
+work 4524.3 ran 640 blocked 275 faults 131 cardread 27974
+work 4574.3 ran 640 blocked 275 faults 131 cardread 27974
+work 4624.4 ran 640 blocked 275 faults 131 cardread 27974
+work 4674.5 ran 650 blocked 275 faults 131 cardread 27974
+work 4724.6 ran 650 blocked 275 faults 131 cardread 27974
+work 4775.1 ran 660 blocked 275 faults 131 cardread 27974
+work 4825.8 ran 670 blocked 275 faults 131 cardread 28054
+work 4877.5 ran 670 blocked 275 faults 131 cardread 28410
+work 4927.9 ran 680 blocked 275 faults 131 cardread 28954
+work 4978.7 ran 690 blocked 275 faults 131 cardread 29886
+work 5029.1 ran 700 blocked 275 faults 131 cardread 30744
+work 5080.4 ran 710 blocked 275 faults 131 cardread 31329
+work 5131.7 ran 710 blocked 275 faults 131 cardread 32307
+work 5182.6 ran 720 blocked 275 faults 131 cardread 33025
+work 5232.8 ran 730 blocked 275 faults 131 cardread 33730
+work 5282.9 ran 730 blocked 275 faults 131 cardread 33730
+work 5332.9 ran 740 blocked 275 faults 131 cardread 33730
+work 5383.0 ran 750 blocked 275 faults 131 cardread 33730
+work 5433.0 ran 750 blocked 275 faults 131 cardread 33730
+work 5483.1 ran 760 blocked 275 faults 131 cardread 33730
+work 5533.1 ran 760 blocked 275 faults 131 cardread 33730
+work 5583.2 ran 760 blocked 275 faults 131 cardread 33730
+work 5633.3 ran 770 blocked 275 faults 131 cardread 33730
+work 5683.4 ran 780 blocked 275 faults 131 cardread 33730
+work 5733.4 ran 780 blocked 275 faults 131 cardread 33730
+work 5783.5 ran 790 blocked 275 faults 131 cardread 33730
+work 5833.6 ran 790 blocked 275 faults 131 cardread 33730
+work 5883.6 ran 790 blocked 275 faults 131 cardread 33730
+work 5933.7 ran 800 blocked 275 faults 131 cardread 33730
+work 5984.0 ran 810 blocked 275 faults 131 cardread 33730
+work 6034.2 ran 810 blocked 275 faults 131 cardread 33730
+work 6084.6 ran 820 blocked 275 faults 131 cardread 33802
+work 6135.0 ran 820 blocked 275 faults 131 cardread 34194
+work 6185.1 ran 830 blocked 275 faults 131 cardread 34194
+work 6235.3 ran 830 blocked 275 faults 131 cardread 34194
+work 6286.0 ran 840 blocked 275 faults 131 cardread 34254
+work 6336.4 ran 850 blocked 275 faults 131 cardread 34254
+work 6386.7 ran 860 blocked 275 faults 131 cardread 34254
+work 6437.2 ran 860 blocked 275 faults 131 cardread 34254
+work 6487.6 ran 870 blocked 275 faults 131 cardread 34254
+work 6537.7 ran 870 blocked 275 faults 131 cardread 34254
+work 6588.1 ran 880 blocked 275 faults 131 cardread 34254
+work 6639.3 ran 890 blocked 275 faults 131 cardread 34254
+work 6689.4 ran 900 blocked 275 faults 131 cardread 34254
+work 6739.6 ran 900 blocked 275 faults 131 cardread 34254
+work 6790.7 ran 910 blocked 275 faults 131 cardread 34294
+work 6841.7 ran 910 blocked 275 faults 131 cardread 34294
+work 6891.8 ran 920 blocked 275 faults 131 cardread 34294
+work 6942.1 ran 930 blocked 275 faults 131 cardread 34294
+work 6992.7 ran 930 blocked 275 faults 131 cardread 34294
+work 7042.9 ran 940 blocked 275 faults 131 cardread 34294
+work 7093.1 ran 940 blocked 275 faults 131 cardread 34294
+work 7143.9 ran 960 blocked 275 faults 131 cardread 34294
+work 7194.0 ran 960 blocked 275 faults 131 cardread 34294
+work 7244.1 ran 960 blocked 275 faults 131 cardread 34294
+work 7294.3 ran 970 blocked 275 faults 131 cardread 34294
+work 7344.5 ran 970 blocked 275 faults 131 cardread 34294
+work 7394.6 ran 970 blocked 275 faults 131 cardread 34294
+work 7444.8 ran 990 blocked 275 faults 131 cardread 34294
+work 7494.8 ran 990 blocked 275 faults 131 cardread 34294
+work 7544.9 ran 990 blocked 275 faults 131 cardread 34294
+work 7595.0 ran 1000 blocked 275 faults 131 cardread 34294
+work 7645.1 ran 1000 blocked 275 faults 131 cardread 34294
+work 7695.2 ran 1000 blocked 275 faults 131 cardread 34294
+work 7745.2 ran 1010 blocked 275 faults 131 cardread 34294
+work 7795.3 ran 1020 blocked 275 faults 131 cardread 34294
+work 7845.4 ran 1020 blocked 275 faults 131 cardread 34294
+work 7895.5 ran 1030 blocked 275 faults 131 cardread 34294
+work 7945.5 ran 1030 blocked 275 faults 131 cardread 34294
+work 7995.7 ran 1030 blocked 275 faults 131 cardread 34294
+work 8045.7 ran 1040 blocked 275 faults 131 cardread 34294
+work 8095.8 ran 1040 blocked 275 faults 131 cardread 34294
+work 8145.9 ran 1050 blocked 275 faults 131 cardread 34294
+work 8195.9 ran 1060 blocked 275 faults 131 cardread 34294
+work 8246.0 ran 1060 blocked 275 faults 131 cardread 34294
+work 8296.0 ran 1060 blocked 275 faults 131 cardread 34294
+work 8346.1 ran 1070 blocked 275 faults 131 cardread 34294
+work 8396.2 ran 1070 blocked 275 faults 131 cardread 34294
+work 8446.4 ran 1080 blocked 275 faults 131 cardread 34294
+work 8497.4 ran 1090 blocked 275 faults 131 cardread 34294
+work 8547.5 ran 1090 blocked 275 faults 131 cardread 34294
+work 8597.6 ran 1090 blocked 275 faults 131 cardread 34294
+work 8649.8 ran 1100 blocked 275 faults 131 cardread 34294
+work 8700.0 ran 1100 blocked 275 faults 131 cardread 34298
+work 8750.1 ran 1120 blocked 275 faults 131 cardread 34298
+work 8800.2 ran 1120 blocked 275 faults 131 cardread 34298
+work 8850.6 ran 1120 blocked 275 faults 131 cardread 34298
+work 8900.8 ran 1130 blocked 275 faults 131 cardread 34298
+work 8950.9 ran 1130 blocked 275 faults 131 cardread 34298
+work 9001.1 ran 1130 blocked 275 faults 131 cardread 34298
+work 9051.2 ran 1150 blocked 275 faults 131 cardread 34298
+work 9101.4 ran 1150 blocked 275 faults 131 cardread 34298
+work 9151.5 ran 1150 blocked 275 faults 131 cardread 34298
+work 9201.5 ran 1160 blocked 275 faults 131 cardread 34298
+work 9251.7 ran 1160 blocked 275 faults 131 cardread 34298
+work 9301.7 ran 1160 blocked 275 faults 131 cardread 34298
+work 9351.8 ran 1170 blocked 275 faults 131 cardread 34298
+work 9401.9 ran 1180 blocked 275 faults 131 cardread 34298
+work 9452.0 ran 1180 blocked 275 faults 131 cardread 34298
+work 9502.0 ran 1190 blocked 275 faults 131 cardread 34298
+work 9552.1 ran 1190 blocked 275 faults 131 cardread 34298
+work 9602.2 ran 1190 blocked 275 faults 131 cardread 34298
+work 9652.3 ran 1200 blocked 275 faults 131 cardread 34298
+work 9702.3 ran 1210 blocked 275 faults 131 cardread 34298
+work 9752.4 ran 1210 blocked 275 faults 131 cardread 34298
+work 9802.5 ran 1220 blocked 275 faults 131 cardread 34298
+work 9852.7 ran 1220 blocked 275 faults 131 cardread 34298
+work 9902.8 ran 1220 blocked 275 faults 131 cardread 34298
+work 9953.0 ran 1230 blocked 275 faults 131 cardread 34298
+work 10003.0 ran 1230 blocked 275 faults 131 cardread 34298
+work 10053.1 ran 1240 blocked 275 faults 131 cardread 34298
+work 10103.2 ran 1250 blocked 275 faults 131 cardread 34298
+work 10153.3 ran 1250 blocked 275 faults 131 cardread 34298
+work 10203.4 ran 1260 blocked 275 faults 131 cardread 34298
+work 10253.5 ran 1260 blocked 275 faults 131 cardread 34298
+work 10303.6 ran 1260 blocked 275 faults 131 cardread 34298
+work 10353.7 ran 1280 blocked 275 faults 131 cardread 34298
+work 10403.7 ran 1280 blocked 275 faults 131 cardread 34298
+work 10453.8 ran 1280 blocked 275 faults 131 cardread 34298
+work 10503.9 ran 1280 blocked 275 faults 131 cardread 34298
+work 10554.0 ran 1290 blocked 275 faults 131 cardread 34298
+work 10604.1 ran 1290 blocked 275 faults 131 cardread 34298
+work 10654.3 ran 1300 blocked 275 faults 131 cardread 34298
+work 10704.3 ran 1310 blocked 275 faults 131 cardread 34298
+work 10754.5 ran 1310 blocked 275 faults 131 cardread 34298
+work 10804.6 ran 1310 blocked 275 faults 131 cardread 34298
+work 10854.9 ran 1320 blocked 275 faults 131 cardread 34298
+work 10905.1 ran 1320 blocked 275 faults 131 cardread 34298
+work 10955.2 ran 1330 blocked 275 faults 131 cardread 34298
+work 11005.3 ran 1340 blocked 275 faults 131 cardread 34298
+work 11055.4 ran 1340 blocked 275 faults 131 cardread 34298
+work 11105.4 ran 1350 blocked 275 faults 131 cardread 34298
+work 11155.5 ran 1350 blocked 275 faults 131 cardread 34298
+work 11205.5 ran 1350 blocked 275 faults 131 cardread 34298
+work 11255.6 ran 1360 blocked 275 faults 131 cardread 34298
+work 11305.7 ran 1360 blocked 275 faults 131 cardread 34298
+work 11355.8 ran 1370 blocked 275 faults 131 cardread 34298
+work 11405.8 ran 1380 blocked 275 faults 131 cardread 34298
+work 11455.9 ran 1380 blocked 275 faults 131 cardread 34298
+work 11505.9 ran 1380 blocked 275 faults 131 cardread 34298
+work 11555.9 ran 1390 blocked 275 faults 131 cardread 34298
+work 11605.9 ran 1390 blocked 275 faults 131 cardread 34298
+work 11656.0 ran 1390 blocked 275 faults 131 cardread 34298
+work 11706.0 ran 1410 blocked 275 faults 131 cardread 34298
+work 11756.1 ran 1410 blocked 275 faults 131 cardread 34298
+work 11806.1 ran 1410 blocked 275 faults 131 cardread 34298
+work 11856.2 ran 1420 blocked 275 faults 131 cardread 34298
+work 11906.3 ran 1420 blocked 275 faults 131 cardread 34298
+work 11956.4 ran 1420 blocked 275 faults 131 cardread 34298
+work 12006.4 ran 1440 blocked 275 faults 131 cardread 34298
+work 12056.5 ran 1440 blocked 275 faults 131 cardread 34298
+work 12106.5 ran 1440 blocked 275 faults 131 cardread 34298
+work 12156.7 ran 1450 blocked 275 faults 131 cardread 34298
+work 12206.8 ran 1450 blocked 275 faults 131 cardread 34298
+work 12256.9 ran 1450 blocked 275 faults 131 cardread 34298
+work 12307.1 ran 1460 blocked 275 faults 131 cardread 34298
+work 12357.2 ran 1470 blocked 275 faults 131 cardread 34298
+work 12407.3 ran 1470 blocked 275 faults 131 cardread 34298
+work 12457.4 ran 1480 blocked 275 faults 131 cardread 34298
