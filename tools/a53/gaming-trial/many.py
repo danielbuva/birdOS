@@ -31,7 +31,10 @@ def event(kind, code, value): os.write(fd, struct.pack('=qqHHi', 0, 0, kind, cod
 def key(c, v): MINE.write(f'{now():.4f} {c} {v}\n'); event(1, c, v); held.__setitem__(c, v)
 def tap(c): key(c, 1); time.sleep(.1); key(c, 0)
 def stick(on): held['stick'] = on; ok = axis.hold(fd, STICK, LOW) if on else axis.free(fd, STICK); assert not on or ok, 'the stick does not hold'
-def release(): [key(c, 0) for c, v in list(held.items()) if v and c != 'stick']; held.get('stick') and stick(False)
+def walk(x, y):   # the left stick, each way -1, 0 or 1
+    held['walk'] = x or y
+    for c, v in ((0, x), (1, y)): axis.free(fd, c) if not v else axis.hold(fd, c, axis.get(fd, c)[1 if v < 0 else 2])
+def release(): [key(c, 0) for c, v in list(held.items()) if v and c not in ('stick', 'walk')]; held.get('stick') and stick(False); held.get('walk') and walk(0, 0)
 
 
 def gate():
@@ -109,6 +112,12 @@ def breaks(f):
 
 LOG = os.environ.get('LOG')   # one game looked at closely: the core's own log, no early end, five seconds of sched, and whether the game's file is whole in memory
 GPU = '/sys/bus/platform/devices/1800000.gpu/profiling' if os.environ.get('GPU') else ''   # GPU=1: how long the graphics chip worked for each program, and the programs' processor time, from s 8 to 6 s before the end
+def threads():   # of the player: name, processor time so far in 10 ms, and the core it ran on last
+    t = {}
+    for f in glob.glob((emulator() or ['/proc/none'])[0]+'/task/*/stat'):
+        s = r(f); n = s[s.find('(')+1:s.rfind(')')]; v = s[s.rfind(')')+2:].split()
+        if v: t[f.split('/')[4]] = [n, int(v[11])+int(v[12]), int(v[36])]
+    return t
 def work():
     o = {'t': now()}
     for p in glob.glob('/proc/[0-9]*'):
@@ -122,6 +131,9 @@ def work():
     return o
 
 
+KEYS = {int(k.split(':')[0]): k.split(':')[1] for k in os.environ.get('KEYS', '').split(',') if k}   # second:press, S Start, A, B, or the stick one step U D L R; from the first on nothing else is pressed
+WALK = int(os.environ.get('WALK', 0))   # second from which to walk about instead of forward
+PAUSE = int(os.environ.get('PAUSE', 0))   # second at which to press Start and leave the buttons alone
 LONG = int(os.environ.get('LONG', 0))   # seconds of a run instead of the usual 85
 
 
@@ -138,7 +150,7 @@ def crashed(o):   # at once: what the kernel wrote (needs debug.exception-trace)
 
 
 def play(o, name, psp):
-    scene = 'scene' in o; menu, end = (3, 64) if scene else (75, 105) if psp else (55, 57) if o['arm'] == 'seed' else (55, LONG or 85); t0 = now(); shots, corners, speed, i = [], [], [], 0; last = clock(); at = t0
+    scene = 'scene' in o; menu, end = (3, 64) if scene else (75, 105) if psp else (55, 57) if o['arm'] == 'seed' else (int(os.environ.get('MENU', 55)), LONG or 85); t0 = now(); shots, corners, speed, i = [], [], [], 0; last = clock(); at = t0
     wav = open(L+'many.pcm', 'wb'); env = dict(os.environ, ANY='1', XDG_RUNTIME_DIR='/var/run/0-runtime-dir', PIPEWIRE_RUNTIME_DIR='/var/run/0-runtime-dir'); rec = sp.Popen(['parec', '--raw', '-d', '@DEFAULT_MONITOR@', '--format=s16le', '--rate=48000', '--channels=2'], env=env, stdout=wav, stderr=sp.DEVNULL)
     dry = sp.Popen([L+'dry-sound', '--presses', '0', '--settle', '0', '--listen', str(end-5)], env=env, stdout=sp.PIPE, stderr=sp.STDOUT, text=True)
     try:
@@ -147,20 +159,33 @@ def play(o, name, psp):
             while now() < until: time.sleep(.01)
             if not emulator(): o['crash'] = tick*2; crashed(o); break
             c = clock(); t = now()
+            if tick*2 == 22 and r(L+'env') and emulator(): o['env'] = [x for x in r(emulator()[0]+'/environ').split('\0') if x.split('=')[0] in r(L+'env')]
+            if not psp and tick*2 in (22, (end-7)//2*2): o.setdefault('threads', []).append([now(), threads()])
+            if not psp and emulator(): v = r(emulator()[0]+'/stat').rsplit(')', 1)[-1].split(); o.setdefault('busy', []).append([round(t-t0, 2), int(v[11]), int(v[12])])   # processor time so far in 10 ms, own and the kernel's
             if GPU and tick*2 in (8, end-6): o.setdefault('work', []).append(work())
             if c and last and c[4]: speed.append(round((c[0]-last[0])/c[4]/(t-at)*100, 1)); o['pictures'] = o.get('pictures', [])+[round((c[2]-last[2])/(t-at), 1)]
             last, at, s = c, t, tick*2
-            if s in (SCENE if scene else PSP if psp else SHOTS): shots.append((s, panel()))
+            if s in (SCENE if scene else PSP if psp else SHOTS) or LONG and s > 90 and s % 10 == 0: shots.append((s, panel()))
             if psp: corners.append(corner(panel()))
             if s == 24 and not LOG and speed and sorted(speed)[len(speed)//2] < 60: o['stopped'] = 'below 60%'; break
             for k in range(2 if psp else 1) if 25 < s < menu else ():
                 if k: time.sleep(.9)
                 tap((START, A, A, BACK, A, A, A, BACK)[i % 8] if psp else START if i % 4 == 0 else A); i += 1
-            if s == menu+1:
+            if KEYS and s >= min(KEYS):
+                k = KEYS.get(s)
+                if k and k in 'SAB': tap(dict(S=START, A=A, B=BACK)[k])
+                elif k: walk(*dict(U=(0, -1), D=(0, 1), L=(-1, 0), R=(1, 0))[k]); time.sleep(.2); walk(0, 0)
+                if s % 4 == 2 and s not in SHOTS: shots.append((s, panel()))
+                continue
+            if WALK and s >= WALK and not (PAUSE and s >= PAUSE):   # about in all four ways, mostly down, with one press of A at each turn
+                if (s-WALK) % 4 == 0: walk(0, 0); time.sleep(.1); tap(A); walk(*((0, 1), (-1, 0), (0, 1), (1, 0), (0, 1), (-1, 0), (0, -1), (1, 0))[(s-WALK)//4 % 8])
+                shots.append((s, panel())) if s % 10 else None
+            if s == menu+1 and not WALK:
                 stick(True)
                 if scene: key(A, 1)
             if s == end-3: o['stick'] = axis.get(fd, STICK)[0]   # still all the way forward?
-            if s > menu and not scene: key(A, 0); time.sleep(.15); key(A, 1)
+            if s == PAUSE: stick(False); walk(0, 0); key(A, 0); tap(START)   # the pictures after this show the pause
+            if s > menu and not scene and not WALK and not (PAUSE and s >= PAUSE): key(A, 0); time.sleep(.15); key(A, 1)
     finally: release(); time.sleep(.1); o['stick back'] = axis.get(fd, STICK)[0]; rec.terminate(); rec.wait(); wav.close()
     o['speed'] = speed
     if 'crash' in o or 'stopped' in o: dry.terminate()
@@ -238,6 +263,7 @@ def once(rel, arm, cross=False, seed=False):   # seed: the installed core plays 
         for l in (r(f'{L}arms/{arm}/binds@{short(rel)}') or r(f'{L}arms/{arm}/binds')).splitlines():   # a game can have its own
             s, a, b = (x.replace('%20', ' ') for x in l.split())
             if rel.startswith(s+'/'): sp.run(['mount', '--bind', a if a[0] == '/' else L+a, b], check=True); mounts.append(b)
+        open(L+'env', 'w').write(r(f'{L}arms/{arm}/env')+'\n' if r(f'{L}arms/{arm}/env') else '')   # read by the wrapper around RetroArch
         open(L+'mode', 'w').write('' if psp else 'run.so'); os.path.exists(L+'clock') and os.unlink(L+'clock')
         if GPU: open(GPU, 'w').write('1')
         if not cross: o['start'] = launch(rel); keep = play(o, name, psp); LOG and emulator() and inside(o, name, rel)
@@ -261,7 +287,7 @@ def once(rel, arm, cross=False, seed=False):   # seed: the installed core plays 
         try: wait(lambda: not busy() and not claims(), 60, 'the last game stayed'); wait(lambda: not sounds(), 20, 'the sound stayed'); time.sleep(1)
         finally:   # also then: a core that stays mounted would be measured as the installed one
             while mounts: sp.run(['umount', '-l', mounts[-1]], check=True); mounts.pop()
-        open(L+'mode', 'w').write(''); open(L+'scene', 'w').close()
+        open(L+'mode', 'w').write(''); open(L+'scene', 'w').close(); open(L+'env', 'w').close()
     if os.path.exists(L+'many.pcm') and not cross: o['breaks'] = breaks(L+'many.pcm')
     o['saves'] = saves(rel)
     if arm == 'old' and not cross and 'crash' not in o and o['saves']: s = json.loads(r(L+'seeds') or '{}'); s[rel] = o['saves']; open(L+'seeds', 'w').write(json.dumps(s))   # the installed core's own, for SEED=keep

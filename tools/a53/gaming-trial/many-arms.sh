@@ -15,7 +15,9 @@ new() { wrap $1 $PWD/fix/psp/ppsspp-202 Graphics/iShowStatusFlags=6 Graphics/Fra
 new new 3 True; new new1 1 False
 [ ! -e fix/n64.so ] || echo "N64 fix/n64.so /usr/lib/libretro/${N64:-mupen64plus_next}_libretro.so" >> arms/new/binds
 O='/storage/.config/retroarch/config/ParaLLEl N64/ParaLLEl N64.opt'   # the new core's other renderers, each an arm of its own: gliden64, glide64, rice
-[ ! -e fix/n64.so ] || { mkdir -p "${O%/*}"; [ -e "$O" ] || : > "$O"; for g in gliden64 glide64 rice; do mkdir -p arms/$g; printf 'parallel-n64-%s\n' "gfxplugin = \"$g\"" 'pak1 = "memory"' 'screensize = "640x480"' > arms/$g/opt
+# Emptied each time: a file an older core left wins over the new one's defaults (December 25: four times the points to draw, and nobody saw why).
+[ ! -e fix/n64.so ] || grep -q "bird-shadow.* /storage/.config/retroarch " /proc/self/mountinfo || { echo "the settings are not covered"; exit 1; }
+[ ! -e fix/n64.so ] || { mkdir -p "${O%/*}"; : > "$O"; for g in gliden64 glide64 rice; do mkdir -p arms/$g; printf 'parallel-n64-%s\n' "gfxplugin = \"$g\"" 'pak1 = "memory"' 'screensize = "640x480"' > arms/$g/opt
     { echo "N64 fix/n64.so /usr/lib/libretro/${N64:-mupen64plus_next}_libretro.so"; echo "N64 arms/$g/opt ${O// /%20}"; } > arms/$g/binds; done; }
 # GLideN64 of the new core with the settings the present core has on a card: native draws at the console's own size, like19 also takes the others, nocopy is like19 without copying pictures back.
 [ ! -e fix/n64.so ] || for g in native like19 nocopy; do mkdir -p arms/$g; { cat arms/gliden64/opt; echo 'parallel-n64-gliden64-EnableNativeResFactor = "1"'
@@ -24,6 +26,10 @@ O='/storage/.config/retroarch/config/ParaLLEl N64/ParaLLEl N64.opt'   # the new 
         'EnableHWLighting = "True"' 'EnableLegacyBlending = "False"' 'EnableLODEmulation = "True"' 'EnableInaccurateTextureCoordinates = "False"' 'CorrectTexrectCoords = "Auto"' 'GLideN64IniBehaviour = "late"' \
         'BackgroundMode = "Stripped"' 'EnableNativeResTexrects = "Optimized"'; } > arms/$g/opt
     sed "s,arms/gliden64/,arms/$g/," arms/gliden64/binds > arms/$g/binds; done
+# native with one of 19's settings, or with the options winning over the core's own table of games
+one() { [ ! -e fix/n64.so ] || { mkdir -p arms/$1; { cat arms/native/opt; [ $# = 1 ] || printf 'parallel-n64-gliden64-%s\n' "${@:2}"; } > arms/$1/opt; sed "s,arms/native/,arms/$1/," arms/native/binds > arms/$1/binds; }; }
+one early 'GLideN64IniBehaviour = "early"' 'EnableN64DepthCompare = "False"'; one depth 'EnableFragmentDepthWrite = "False"'; one bg 'BackgroundMode = "Stripped"'; one texrect 'EnableNativeResTexrects = "Optimized"'
+one bars 'RemoveFBBlackBars = "disabled"'; one nocolor 'EnableCopyColorToRDRAM = "Off"'; one nocopies 'EnableCopyColorToRDRAM = "Off"' 'EnableCopyDepthToRDRAM = "Off"'; one ccolor 'EnableCopyColorToRDRAM = "Async"'; one cdepth 'EnableCopyDepthToRDRAM = "Software"'; one caux 'EnableCopyAuxToRDRAM = "True"'
 # own is glN64 for Harvest Moon 64, which the core's own list sends elsewhere: a copy of the game with another number in its header, laid over the game.
 H='/storage/roms/N64/Harvest Moon 64 (USA).zip'; [ ! -e fix/n64.so ] || [ ! -e fix/harvest.zip ] || { mkdir -p arms/own; { head -1 arms/gliden64/binds; echo "N64 fix/harvest.zip ${H// /%20}"; } > arms/own/binds; }
 [ -z "$LOG" ] || sed -i 's/^libretro_log_level = .*/libretro_log_level = "0"/; s/^frontend_log_level = .*/frontend_log_level = "0"/' /storage/.config/retroarch/retroarch.cfg

@@ -47,7 +47,7 @@ box() {
     shift
     while [ "$1" != -- ]; do options+=("$1"); shift; done
     shift
-    docker run --rm --init --pull never --platform linux/arm64 --network none --memory 6000m --memory-swap 6000m \
+    docker run --rm --init --pull never --platform linux/arm64 --network none --memory 6000m --memory-swap 6000m ${CPUS:+--cpus "$CPUS"} \
         --label birdlab=gaming --name "birdlab-farm-$name" -v "$SDK:/work:ro" -e PYTHONDONTWRITEBYTECODE=1 \
         ${options[@]+"${options[@]}"} "$IMAGE" bash -ec "$@"
 }
