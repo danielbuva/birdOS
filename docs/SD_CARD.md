@@ -228,6 +228,13 @@ another driver. A stale name costs nothing, a missing one costs a block.
 For PPSSPP: build it and SDL as `providers.sh` does, on x86-64, and start the disc that
 [check-psp-resume.py](../tools/cloud/check-psp-resume.py) makes, under the same callgrind for 90 seconds.
 
+What the recordings miss shows on a handheld: after `bird-ready unpack`, start a game and ask
+[page-replay.c](../tools/bench/page-replay.c) what it added. On A with build 20 a first Game Boy game still took 26 blocks
+of RetroArch and Panfrost from the card, 3.4 MB of code; in memory beforehand, its first picture came after 395 ms instead
+of 491 (medians of five each). [block-names.py](../tools/system/block-names.py) turns such block numbers into function
+names, with the build's copy of the program that still has its symbols, and the names go into the lists: the numbers fit
+one build only.
+
 RetroArch's list also names whole files for what this run cannot see: PipeWire, pads,
 messages, saved places. On A the page tables of a running game tell what is missing.
 
