@@ -67,6 +67,15 @@ class BirdBoot(unittest.TestCase):
             path.write_bytes(text)
             self.assertEqual(self.say('kernel', path).stdout, want + '\n', text)
 
+    def test_word_for_start(self):
+        """Only the word on its own says that a build has a START."""
+        for text, want in ((b'APPEND a bird.start=1 b\n', 'due'), (b'APPEND bird.start=1\n', 'due'), (b'APPEND bird.start=1', 'due'),
+                           (b'APPEND bird.start=1\r\n', 'due'), (b'APPEND xbird.start=1\n', 'none'), (b'APPEND bird.start=10\n', 'none'),
+                           (b'APPEND bird.start=0\n', 'none'), (b'APPEND bird.start=', 'none'), (b'', 'none')):
+            path = self.work / 'selector'
+            path.write_bytes(text)
+            self.assertEqual(self.say('due', path).stdout, want + '\n', text)
+
     def test_steps(self):
         """step.c against the rules in words (docs/LOADER_LOCK.md), for every count, result and kind of build."""
         start, uboot, restart, stop = range(4)
@@ -78,7 +87,7 @@ class BirdBoot(unittest.TestCase):
             what, count, said, alone = asked.split()
             count, said, alone = int(count), int(said), alone == '1'
             got = tuple(map(int, answer.split()))        # what next, and the count to write or -1
-            if what == 'spare' and (said == odd and count < 3 or said == ok and alone and count == 3):
+            if what == 'spare' and (said == odd and count < 3 or count == 3 and (said == broken or said == ok and alone)):
                 want = (start, 4)       # the spare build, and never a second time
             elif what == 'back-spare':
                 want = (uboot, -1) if said == odd else (restart, -1)

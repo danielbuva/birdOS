@@ -50,7 +50,7 @@ SELECTOR = f'''LABEL BIRD
 '''
 TWO = bool(os.environ.get('TWO_PARTS'))
 if TWO:     # a build with a START has a Linux that says when it runs
-    SELECTOR = SELECTOR.replace('APPEND ', 'APPEND bird.unfinished=1 ')
+    SELECTOR = SELECTOR.replace('APPEND ', 'APPEND bird.unfinished=1 bird.start=1 ')
 # start.S: the second core's first two instructions
 ARRIVE = struct.pack('<2I', 0x52800021, 0xb9000401)
 
@@ -217,6 +217,9 @@ def two_parts(start, damaged, lz4, update):
         # Only a START that is proven bad leads to the spare, and only once.
         ('START is damaged, with a spare', {'START': spoiled(len(start) // 2), **spared}, {'count': 0x42534604, 'new': True}, ours, 0),
         ('no START after two unfinished starts, with a spare', {'START': None, **spared}, {'unfinished': 2, 'count': 0x42534604, 'new': True}, ours, 0),
+        ('a build from before the split, with a spare', {'selector': SELECTOR.replace('bird.start=1 ', '').encode(), 'START': None, **spared}, {}, theirs, 0),
+        ('no selector names a kernel, with a spare', {'selector': None, **spared}, {'count': 0x42534604, 'new': True}, ours, 0),
+        ('START never arrives after three, with a spare', spared, {'lost': 'START', 'unfinished': 3, 'count': 0x42534604, 'new': True}, ours, 0),
         ('START is damaged, and the spare has had its turn', {'START': None, **spared}, {'unfinished': 4}, theirs, 0),
         ('START is damaged, and the spare hangs', {'START': None, **spared, 'new/START': hangs}, {}, theirs, 1),
         ('START is damaged, and the spare too', {'START': None, **spared, 'new/START': spoiled(17)}, {}, theirs, 0),

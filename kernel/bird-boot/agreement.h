@@ -70,7 +70,7 @@ struct step step_read(u32 unfinished, int read, bool alone);
 struct step step_uncounted(int read, bool alone);
 struct step step_back(int said, bool alone);
 struct step step_try(struct step step);
-bool step_spare(u32 unfinished, int read, bool alone);
+bool step_spare(u32 unfinished, int read, bool alone, bool due);
 struct step step_count_spare(void);
 struct step step_back_spare(int said, struct step without);
 struct step step_no_uboot(u32 unfinished);

@@ -119,6 +119,7 @@ int file_read(const struct file *file, u64 to, arrived_fn *arrived);
 struct choice { char kernel[256], archive[256], tree[256], arguments[1024]; };
 int choice_kernel(const char *text, u32 bytes, char path[256]);
 bool choice_edited(const char *text, u32 bytes);
+bool choice_word(const char *text, u32 bytes, const char *word);
 int choice_parse(const char *text, u32 bytes, struct choice *choice);
 
 /* cpu.c */

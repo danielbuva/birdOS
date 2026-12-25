@@ -96,6 +96,7 @@ static void __attribute__((noreturn)) uboot(struct step step)
 
 #define EDITED	1	/* a person's, in a form that U-Boot may read and this does not */
 
+static bool start_due;		/* step_spare() */
 static const char *const names[] = { SELECTOR, SECOND, SPARE };	/* by told.which */
 
 /* One selector, and the kernel that it names. */
@@ -111,6 +112,7 @@ static int selector_take(const char *name)
 	if ((err = file_read(&file, (u64)text, NULL)))
 		return err;
 	told.selector_bytes = file.bytes;
+	start_due = choice_word((char *)text, file.bytes, "bird.start=1");
 	if (choice_kernel((char *)text, file.bytes, kernel))
 		return choice_edited((char *)text, file.bytes) ? EDITED : ODD;
 	return OK;
@@ -129,13 +131,16 @@ static int selector_read(bool spare)
 	if ((err = files_open()))
 		return err;
 	/* One that is gone, empty or knows of no kernel, as a cut can leave it: the other one says what to start. */
+	start_due = false;
 	told.which = spare ? 2 : on_trial;
 	if ((err = selector_take(names[told.which])) == ODD && !spare) {
 		told.which = !told.which;
 		err = selector_take(names[told.which]);
 	}
-	if (err)
+	if (err) {
+		start_due = err == ODD;
 		return err;
+	}
 	told.selector = (u64)text;
 	told.chosen = counter();
 	files_give(&told);
@@ -295,7 +300,7 @@ void __attribute__((noreturn)) boot(u64 entered, u32 tree)
 	step = step_read(count, err == EDITED ? ODD : err, alone);
 	if (on_trial)
 		step = step_try(step);
-	else if (step_spare(count, err, alone) && spare_take())
+	else if (step_spare(count, err, alone, start_due) && spare_take())
 		step = step_back_spare(start(), step);
 	if (step.next == NEXT_START) {
 		if (!write_count(step))

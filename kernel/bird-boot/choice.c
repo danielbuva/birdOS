@@ -50,6 +50,22 @@ int choice_kernel(const char *text, u32 bytes, char path[256])
 	return ODD;
 }
 
+/* Does the word stand in the text on its own, as in the line for Linux? */
+bool choice_word(const char *text, u32 bytes, const char *word)
+{
+	u32 i, n;
+
+	for (i = 0; i < bytes; i++) {
+		if (i && text[i - 1] != ' ' && text[i - 1] != '\t')
+			continue;
+		for (n = 0; word[n] && i + n < bytes && text[i + n] == word[n]; n++)
+			;
+		if (!word[n] && (i + n == bytes || text[i + n] == ' ' || text[i + n] == '\t' || text[i + n] == '\n' || text[i + n] == '\r'))
+			return true;
+	}
+	return false;
+}
+
 /*
  * choice_kernel() found no kernel. Does the text speak of one all the same, as
  * U-Boot might read it: other capitals, KERNEL, line ends of Windows? Such a

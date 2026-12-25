@@ -61,15 +61,19 @@ struct step step_read(u32 unfinished, int read, bool alone)
 }
 
 /*
- * Look for the spare build? Never because of an unfinished start alone: a person
- * who switches off says nothing about the build. Only if the START that was
- * selected is proven bad, before U-Boot, or if U-Boot can't start its kernel and
- * all tries are used up, before the light. From LAST on a bad START leads to
+ * Look for the spare build? due: the selector says that its build has a START,
+ * or none names a kernel. A build from before the split is never missing one.
+ * Never because of an unfinished start alone: a person who switches off says
+ * nothing about the build. Only if that START is proven bad, before U-Boot. Or
+ * if all tries are used up, before the last one: it can't be read, or U-Boot
+ * can't start its kernel. From LAST on a START that is proven bad leads to
  * U-Boot: the spare had its turn, or U-Boot did.
  */
-bool step_spare(u32 unfinished, int read, bool alone)
+bool step_spare(u32 unfinished, int read, bool alone, bool due)
 {
-	return read == ODD ? unfinished < LAST : read == OK && alone && unfinished == LAST;
+	if (read == ODD)
+		return due && unfinished < LAST;
+	return due && unfinished == LAST && (read == BROKEN || alone);
 }
 
 struct step step_count_spare(void)
