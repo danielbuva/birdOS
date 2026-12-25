@@ -203,8 +203,13 @@ summary::-webkit-details-marker { display: none; }
 #poster { width: 100%; max-width: 20rem; height: auto; margin: 0 auto; border-radius: 1.75rem; display: block; }
 .name input { width: 100%; max-width: 20rem; text-align: center; }
 progress { width: 100%; accent-color: var(--act); }
-.included { display: flex; flex-wrap: wrap; gap: .4rem; justify-content: center; margin: 1.25rem 0 0; padding: 0; list-style: none; }
-.included li { padding: .3rem .7rem; border-radius: 1rem; background: var(--act); color: var(--on-act); font-size: .8125rem; font-weight: 600; line-height: 1.35; }
+.included { display: grid; grid-template-columns: 1fr 1fr; align-items: start; gap: .5rem 1rem; margin: 0; padding: 0 .25rem; list-style: none; text-align: left; color: var(--soft); font-size: .9375rem; line-height: 1.35; }
+#included { margin-top: 1.25rem; }
+.included li { position: relative; padding-left: 1.25rem; }
+.included li::before { content: ""; position: absolute; left: .25rem; top: .2em; width: .3rem; height: .6rem; border: solid currentColor; border-width: 0 .125rem .125rem 0; rotate: 45deg; }
+.included-more summary { width: fit-content; min-height: 2.75rem; margin: .75rem auto .25rem; padding: .625rem 1rem; font-weight: 600; text-decoration: underline; }
+.included-more summary span:last-of-type, .included-more[open] summary span:first-of-type { display: none; }
+.included-more[open] summary span:last-of-type { display: inline; }
 .quiet-fold > summary { display: inline-block; padding: .75rem; text-decoration: underline; text-underline-offset: .2em; }
 #what .in { text-align: left; }
 dl { display: grid; grid-template-columns: auto 1fr; gap: .75rem 1.25rem; margin: 0 0 1.5rem; }

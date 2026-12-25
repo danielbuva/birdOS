@@ -290,7 +290,7 @@ recipe_patch "$recipe/boot-order.patch" -p1 --fuzz=0
 tree_files_late=0
 power_chip_first=1
 early_records=1
-records_beside=0
+records_beside=1
 [ "$tree_files_late" = 0 ] || recipe_patch "$recipe/tree-files-late.patch" -p1 --fuzz=0
 [ "$power_chip_first" = 0 ] || recipe_patch "$recipe/power-chip-first.patch" -p1 --fuzz=0
 [ "$early_records" = 0 ] || recipe_patch "$recipe/early-records.patch" -p1 --fuzz=0
