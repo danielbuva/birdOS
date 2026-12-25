@@ -1194,3 +1194,57 @@ static void look_service(void) {
     if (moving) xmb_compose(0, XH);
     else xmb_compose(XWAVE_TOP, XWAVE_END);
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void xmb_qfill(int x, int y, int w, int h, u32 tone) {
+    for (int row = y; row < y + h; row++)
+        for (int column = x; column < x + w; column++) xmb_back[row * 720 + column] = tone;
+}
+
+static void xmb_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        xmb_qfill(x0 + in, y, x1 - x0 - 2 * in, 1, tone);
+    }
+}
+
+/* A dark sheet with a slow wave across it; the chosen line carries a soft band and a bright edge. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 6;
+    clip_top = 0, clip_bottom = XH;
+    xmb_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, 0x7f8cc0U);
+    xmb_slab(x0, top, x1, bottom, r, 0x141a38U);
+    for (int x = x0; x < x1; x++) {
+        int at = (x - x0) % 200, up = at < 100 ? at : 200 - at;
+        xmb_qfill(x, bottom - 70 + up * up / 260, 1, 2, 0x3b4a86U);
+        xmb_qfill(x, bottom - 56 - up / 5, 1, 1, 0x56669fU);
+    }
+    (void)((void)(0), xmb_text(&xmb_big, x0 + 26, top + 30, v->title, 256U, 220, 0));
+    if (v->battery[0])
+        (void)((void)(0), xmb_text(&xmb_small, x1 - 26 - xmb_width(&xmb_small, v->battery), top + 30, v->battery, 256U, 90, 0));
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? 0 : 0;
+        if (lit) {
+            xmb_qfill(x0 + 14, mid - 21, x1 - x0 - 28, 42, 0x354480U);
+            xmb_qfill(x0 + 14, mid - 21, 4, 42, 0xffffffU);
+        }
+        if (row == v->light) {
+            (void)((void)(tone), xmb_text(&xmb_mid, end - 10, mid, ">", 256U, 20, 0)), end -= 22;
+            end -= xmb_width(&xmb_mid, v->value);
+            (void)((void)(tone), xmb_text(&xmb_mid, end, mid, v->value, 256U, 90, 0));
+            (void)((void)(tone), xmb_text(&xmb_mid, end - 20, mid, "<", 256U, 20, 0)), end -= 34;
+        }
+        (void)((void)(tone), xmb_text(&xmb_mid, x0 + 44, mid, v->label[row], 256U, end - x0 - 44, 0));
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = ((void)(0), xmb_text(&xmb_small, x, y, "A ", 256U, 40, 0)) + 8;
+    x = ((void)(0), xmb_text(&xmb_small, x, y, v->open, 256U, 130, 0)) + 24;
+    x = ((void)(0), xmb_text(&xmb_small, x, y, "B ", 256U, 40, 0)) + 8;
+    (void)((void)(0), xmb_text(&xmb_small, x, y, v->back, 256U, 130, 0));
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    quick_swap(xmb_back, at);
+    return at;
+}

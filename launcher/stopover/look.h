@@ -2,6 +2,7 @@
 /* Stopover, a departures board of split flaps, as a look (launcher/bird-look.h). */
 #define LOOK_NAME "stopover"
 #define LOOK_CODE "stopover/stopover.h"
+#define LOOK_PANEL_DRAWS 1
 #define LOOK_PICTURES 1
 /* 0: a whole board. 1: one frame with every flap turning. */
 #define LOOK_FILM_COST(turning) sp_cost(turning)

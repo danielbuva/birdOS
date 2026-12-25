@@ -407,10 +407,10 @@ portmaster-runtime, which waits for task 44.
 
 | Verdict | Components | Unpacked size | Not sized yet |
 | --- | ---: | ---: | ---: |
-| ours | 16 | ≈0.0 MB | 16 |
+| ours | 17 | ≈0.0 MB | 17 |
 | own | 8 | ≈3.8 MB | 2 |
-| keep | 43 | ≈256 MB | 6 |
-| part | 31 | ≈476 MB | 5 |
+| keep | 40 | ≈151 MB | 5 |
+| part | 36 | ≈581 MB | 8 |
 | remove | 27 | ≈53.7 MB | 5 |
 
 ### Started by PID 1 and birdOS's own programs
@@ -425,6 +425,7 @@ portmaster-runtime, which waits for task 44.
 | bird-game-menu | ? | RetroArch or the kiosk, when Menu is tapped in a game. Gone when it closes | ours | The menu inside a game ([GAME_MENU](GAME_MENU.md)) |
 | bird-chime | ? | Supervisor, only with menu sounds chosen | ours | Clicks and music in the menu. Its music player is mpv, only when the card has files in `Bird/music` |
 | bird-store | ? | Supervisor, only when the App store row is opened | ours | Adds, updates and removes apps. Nothing of it runs while it is closed |
+| bird-emulators | ? | Supervisor, only when the Emulators row is opened | ours | Deletes, adds and switches emulators. Nothing of it runs while it is closed |
 | bird-standby, bird-dim | ? | Lid, power key, menu dimming | ours | Software standby |
 | bird-playlimit | ? | supervisor.sh, only with the playtime app and a limit set | ours | Screen limits |
 | bird-crashlog | ? | PID 1 after the coldplug, Manage > System > Diagnostics | ours | Crash log |
@@ -440,15 +441,17 @@ portmaster-runtime, which waits for task 44.
 
 | Component | Size | Started or loaded by, and when | Verdict | Why, and what next |
 | --- | ---: | --- | --- | --- |
-| RetroArch, 64-bit | ? | bird-scope, each 64-bit core game | keep | The direct display path. Its settings use KMS, udev and PipeWire, and it no longer links SDL2, Pulse or ALSA. Fontconfig serves only messages without a font file. Wayland stays while the script path can join an open kiosk |
-| RetroArch media module | ? | RetroArch, only for a film, recording or camera | keep | Keeps FFmpeg out of every game start |
+| RetroArch, 64-bit | ? | bird-scope, each 64-bit core game | part | The retroarch part, on a card with any RetroArch emulator. The direct display path. Its settings use KMS, udev and PipeWire, and it no longer links SDL2, Pulse or ALSA. Fontconfig serves only messages without a font file. Wayland stays while the script path can join an open kiosk |
+| RetroArch media module | ? | RetroArch, only for a film, recording or camera | part | In the retroarch part. Keeps FFmpeg out of every game start |
 | Arcade cores | ≈111 MB | RetroArch, arcade games | part | Already the arcade part |
 | ScummVM | ? | RetroArch, point-and-click games | part | The scummvm part: core and engine data, about 130 MB packed |
-| Other cores | ≈104 MB | RetroArch, one per game | keep | Each is under 5 MB packed, so a part would cost a mount and save little |
-| MPV, placebo, LuaJIT | ≈2.1 MB | bird-mpv-player.sh, Listen and Watch | keep | Films and music. Lua serves only MPV's own scripts: check an MPV without it |
+| Other cores | ≈104 MB | RetroArch, one per game | part | A part each, so that a card holds only the emulators it was made with |
+| MPV | ? | bird-mpv-player.sh, Listen and Watch | part | The mpv part: left out when the card has no music or video player |
+| MPV, placebo, LuaJIT | ≈2.1 MB | bird-mpv-player.sh, Listen and Watch | keep | Lua serves only MPV's own scripts: check an MPV without it |
 | PPSSPP | ≈57.2 MB | bird-scope, PSP | part | Already the ppsspp part |
 | DraStic | 17.5 MB | bird-scope through start_drastic.sh, DS | part | Already the ds part. DSperate is the planned replacement |
-| OpenBOR | ≈1.3 MB | bird-scope, OpenBOR | keep | About 0.7 MB packed, too small for a part |
+| OpenBOR | ≈1.3 MB | bird-scope, OpenBOR | part | The openbor part, so that it can be left out |
+| OpenBOR starter and settings | ? | bird-scope, OpenBOR | keep | Under 10 KB |
 | KOReader | ≈109 MB | bird-scope, Read | part | Already the koreader part. Carries its own libraries |
 | PortMaster | ≈24.1 MB | Library > PortMaster, and once to prepare ports | part | Already the portmaster-runtime part |
 | Box64, Box86 | ? | x86 ports, through binfmt or the port's script | part | Already the compat32 part |

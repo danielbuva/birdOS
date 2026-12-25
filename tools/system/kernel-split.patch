@@ -341,7 +341,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +core_initcall_sync(bird_late_test);
 --- /dev/null
 +++ b/arch/arm64/mm/bird-late.c
-@@ -0,0 +1,503 @@
+@@ -0,0 +1,574 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * birdOS: kernel code that no start needs arrives after the jump.
@@ -442,21 +442,40 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +static unsigned long missed[32];
 +static u64 longest;
 +
-+#ifdef BIRD_LATE_TEST
-+#include "bird-late-test.h"
-+#else
-+static __always_inline bool test_held(u64 bytes) { return false; }
-+static __always_inline void test_step(void) { }
-+static __always_inline void test_serve(void) { }
-+static __always_inline void test_setup(void) { }
-+static __always_inline void test_say(const char *why) { }
-+#endif
-+
 +static __always_inline u64 now(void)
 +{
 +	isb();
 +	return read_sysreg(cntvct_el0);
 +}
++
++#ifdef BIRD_LATE_TEST
++#include "bird-late-test.h"
++#else
++#ifdef BIRD_LATE_REHEARSE
++/*
++ * Trial kernels from memory only, in no build. Everything is there, but it counts as arrived
++ * at the card's speed: 23,800 bytes a millisecond, 8 ms of them before the jump, and
++ * a piece only with the one after it. So the times are those of a real start, and
++ * every function that comes too early shows up as a miss.
++ */
++static u64 test_begin;
++static __always_inline bool test_held(u64 bytes)
++{
++	return bytes + SZ_64K > (div64_u64((now() - READ_ONCE(test_begin)) * 1000, 24000) + 8000) * 238 / 10;
++}
++#else
++static __always_inline bool test_held(u64 bytes) { return false; }
++#endif
++static __always_inline void test_step(void) { }
++static __always_inline void test_serve(void) { }
++static __always_inline void test_setup(void)
++{
++#ifdef BIRD_LATE_REHEARSE
++	test_begin = now();
++#endif
++}
++static __always_inline void test_say(const char *why) { }
++#endif
 +
 +static __always_inline u64 ticks(u64 us)
 +{
@@ -579,6 +598,49 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	return (word & 0x9f00001f) | (page & 3) << 29 | (page & 0x1ffffc) << 3;
 +}
 +
++#ifdef BIRD_LATE_RECORD
++/*
++ * For a unit, in no build: which late code does a start run there, and when? Every page
++ * of it stays closed until the first use, which is written down. Ten seconds later
++ * the log has all of them. A page tells only its first function, so once those
++ * are in front the next kernel may show others.
++ */
++static struct { u32 at, us; } uses[2048];
++static atomic_t used = ATOMIC_INIT(0);
++static u64 use_begin;
++
++static __always_inline bool record_use(unsigned long address)
++{
++	unsigned int n;
++
++	if (!test_bit_acquire((address - ALIGN_DOWN((unsigned long)bird_late, BLOCK)) / BLOCK, done))
++		return false;
++	n = raw_atomic_fetch_inc_relaxed(&used);
++	if (n < ARRAY_SIZE(uses)) {
++		uses[n].at = address - (unsigned long)_text;
++		uses[n].us = (now() - use_begin) / 24;
++	}
++	WRITE_ONCE(*entry(address), pfn_pte(__phys_to_pfn(__pa_symbol(address)), PAGE_KERNEL_ROX));
++	dsb(ishst);
++	isb();
++	return true;
++}
++
++static void record_say(void)
++{
++	unsigned int i, n;
++
++	msleep(10000);
++	n = min_t(unsigned int, atomic_read(&used), ARRAY_SIZE(uses));
++	pr_info("%u uses\n", atomic_read(&used));
++	for (i = 0; i < n; i++)
++		pr_info("use %#x at %u us\n", uses[i].at, uses[i].us);
++}
++#else
++static __always_inline bool record_use(unsigned long address) { return false; }
++static __always_inline void record_say(void) { }
++#endif
++
 +/* From here on nobody can write this code, and only then can anybody run it. */
 +static void publish(unsigned long start, unsigned long end)
 +{
@@ -593,6 +655,9 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	for (at = fill; at < fill + (end - start); at += PAGE_SIZE)
 +		asm volatile("tlbi vaale1is, %0" :: "r" (__TLBI_VADDR(at, 0)));
 +	dsb(ish);
++#ifdef BIRD_LATE_RECORD
++	return;
++#endif
 +	for (at = start; at < end; at += PAGE_SIZE) {
 +		pte_t new = pfn_pte(__phys_to_pfn(__pa_symbol(at)), PAGE_KERNEL_ROX);
 +
@@ -693,6 +758,8 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +{
 +	unsigned int core = raw_smp_processor_id(), n;
 +
++	if (record_use(address))
++		return;
 +	/* Too early for all of this. The loader's watchdog runs and ends it. */
 +	while (!stacks)
 +		cpu_relax();
@@ -729,6 +796,9 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	__set_fixmap(FIX_BIRD_MMC, MMC0, FIXMAP_PAGE_IO);
 +	__set_fixmap(FIX_BIRD_WATCHDOG, WATCHDOG & PAGE_MASK, FIXMAP_PAGE_IO);
 +	test_setup();
++#ifdef BIRD_LATE_RECORD
++	use_begin = now();
++#endif
 +	dsb(ishst);
 +	isb();
 +	if (!table.blocks || initrd_end - initrd_start <= table.packed)
@@ -767,10 +837,9 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	return wait ? 0 : call();
 +}
 +
-+/* The next block, by the thread. False: it has not arrived. */
-+static bool bird_late_next(void)
++/* Block i, by the thread. False: it has not arrived. */
++static bool bird_late_next(unsigned int i)
 +{
-+	unsigned int i = find_first_zero_bit(done, table.blocks);
 +	void *ready = spare + workspace_size;
 +	unsigned long flags;
 +
@@ -792,10 +861,11 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	u64 limit = now() + ticks(LIMIT_S * USEC_PER_SEC);
 +	unsigned int i;
 +
-+	while (find_first_zero_bit(done, table.blocks) < table.blocks) {
++	/* Looked up once a turn: a core in missing code may finish the last one at any time. */
++	while ((i = find_first_zero_bit(done, table.blocks)) < table.blocks) {
 +		if (now() > limit)
 +			bird_late_restart("it did not arrive in time");
-+		if (bird_late_next())
++		if (bird_late_next(i))
 +			cond_resched();
 +		else
 +			usleep_range(200, 400);
@@ -825,6 +895,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	}
 +	ready = true;
 +	mutex_unlock(&calls_lock);
++	record_say();
 +	return 0;
 +}
 +

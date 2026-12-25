@@ -1018,3 +1018,62 @@ static void kes_redraw(void) {
     kes_compose();
     kes_flush();
 }
+
+/* ---- the panel on the Menu button (bird-quick.h) ---- */
+
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    const struct { int x, y, w, h; } at = {120, 60, 480, 360};
+    u32 ops = kes_op_count;
+#define KQ_BOX(x, y, w, h, ink) \
+    (*kes_new() = (struct kes_op){0, ink, (short)(x), (short)(y), (short)(w), (short)(h), 0, KES_BOX, 0})
+#define KQ_WORDS(s, x, y, text, ink) \
+    (void)kes_put(s, x, y, text, (u32)string_length(text), ink)
+    KQ_BOX(at.x, at.y, at.w, at.h, KES_BACK);
+    /* a frame with brighter corners */
+    KQ_BOX(at.x, at.y, at.w, 2, KES_LINE);
+    KQ_BOX(at.x, at.y + at.h - 2, at.w, 2, KES_LINE);
+    KQ_BOX(at.x, at.y, 2, at.h, KES_LINE);
+    KQ_BOX(at.x + at.w - 2, at.y, 2, at.h, KES_LINE);
+    for (int side = 0; side < 4; side++) {
+        int x = side & 1 ? at.x + at.w - 22 : at.x, y = side & 2 ? at.y + at.h - 6 : at.y;
+        KQ_BOX(x, y, 22, 6, KES_CORNER);
+        KQ_BOX(side & 1 ? x + 16 : x, side & 2 ? y - 16 : y, 6, 22, KES_CORNER);
+    }
+    KQ_WORDS(KES_L, at.x + 24, at.y + 20, v->title, KES_INK);
+    if (v->battery[0]) KQ_WORDS(KES_M, at.x + at.w - 24 - kes_width(KES_M, v->battery), at.y + 24, v->battery, KES_SOFT);
+    for (int i = 0; i < v->count; i++) {
+        int y = at.y + 62 + i * 50, lit = i == v->at;
+        u32 ink = lit ? KES_BACK : KES_INK;
+        if (lit) KQ_BOX(at.x + 20, y, at.w - 40, 44, KES_LIT);
+        else KQ_BOX(at.x + 20, y + 43, at.w - 40, 1, KES_FAINT);
+        KQ_WORDS(KES_L, at.x + 36, y + 11, v->label[i], ink);
+        if (i == v->light) {
+            int end = at.x + at.w - 54, x = end - kes_width(KES_L, v->value);
+            KQ_WORDS(KES_L, x, y + 11, v->value, ink);
+            KQ_WORDS(KES_L, x - 24, y + 11, "<", ink);
+            KQ_WORDS(KES_L, end + 10, y + 11, ">", ink);
+        }
+    }
+    KQ_WORDS(KES_M, at.x + 24, at.y + at.h - 32, "A", KES_LIT);
+    KQ_WORDS(KES_M, at.x + 48, at.y + at.h - 32, v->open, KES_SOFT);
+    KQ_WORDS(KES_M, at.x + 170, at.y + at.h - 32, "B", KES_LIT);
+    KQ_WORDS(KES_M, at.x + 194, at.y + at.h - 32, v->back, KES_SOFT);
+#undef KQ_WORDS
+#undef KQ_BOX
+    for (int top = 0; top < KES_H; top += KES_STRIP) {
+        if (top + KES_STRIP <= at.y || top >= at.y + at.h) continue;
+        for (int left = 0; left < KES_W; left += KES_PIECE) {
+            if (left + KES_PIECE <= at.x || left >= at.x + at.w) continue;
+            kes_piece_draw((u32)top, left);
+            /* at once: a later piece's letters reach beside it */
+            for (int y = top; y < top + KES_STRIP; y++) {
+                if (y < at.y || y >= at.y + at.h) continue;
+                volatile u32 *to = (volatile u32 *)(fb + (u64)(u32)y * RG34XX_FB_STRIDE);
+                for (int x = left; x < left + KES_PIECE; x++)
+                    if (x >= at.x && x < at.x + at.w) to[x] = kes_strip[(y - top) * KES_W + x];
+            }
+        }
+    }
+    kes_op_count = ops;
+    return (struct quick_rect){at.x, at.y, at.x + at.w, at.y + at.h};
+}

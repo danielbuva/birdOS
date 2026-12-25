@@ -733,7 +733,8 @@ static void look_service(void) {
 
 /* One thing and no words: a present with the duckling peeping out of it. A
  * opens it on a random favorite. */
-static struct quick_rect look_panel_surprise(void) {
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    (void)v;
     const struct quick_rect at = {130, 40, 590, 440};
     duck_y0 = 0, duck_y1 = DUCK_H;
     duck_box(130, 40, 460, 400, 60, DUCK_ORANGE, 256U);

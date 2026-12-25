@@ -157,7 +157,7 @@
         if (offer.hidden.includes(i)) { if (k === "add") gone.push(i); return null; }
         if (split.has(i)) return null;
         const part = catalog.alias && catalog.alias[i];
-        if (part && part !== i && k === "del" && !offer.choices.find(c => c.id === part).covers.every(c => ids.includes(c))) return null;
+        if (part && part !== i && k === "del" && !byId[part].covers.every(c => ids.includes(c))) return null;
         if (part || byId[i]) return part || i;
         gone.push(i);
         return null;
@@ -197,6 +197,10 @@
     if (pickedLooks().length) S.hide.delete("menu-manage-appearance");
     return catalog.menu.rows.filter(r => S.hide.has(r.id) && !rowAbove(r)).map(r => r.id);
   }
+  // The small emulators are on every card (offer.switches). One can only be switched off there, which saves no room.
+  const extras = () => catalog.options.filter(o => !o.off_only);
+  const pickedExtras = () => extras().filter(o => S.sel.has(o.id)).map(o => o.id);
+  const switchedOff = () => catalog.options.filter(o => o.off_only && !S.sel.has(o.id)).map(o => o.id);
   const pickedLooks = () => [...S.apps].filter(id => pkgs[id] && pkgs[id].menu).sort();
   const pickedApps = () => [...S.apps].filter(id => pkgs[id] && !pkgs[id].menu).sort();
   const parts = set => { const out = new Set(); set.forEach(id => byId[id].packs.forEach(p => out.add(p))); return [...out]; };
@@ -232,81 +236,62 @@
     return false;
   }
 
-  // Every change goes through here.
-  let undoText = null;
-  function changed(said, undo, step) {
-    const now = text(), own = guest && stored("birdos-choices");
-    // The first change to somebody's build makes it one's own.
-    if (own && own !== now && !swap && read(own)) swap = { text: own, said: "This is your build now, in place of the one you had." };
+  // Every change goes through here. What was chosen shows as chosen; nothing pops up to say so.
+  function changed() {
+    const now = text();
     started = true;
     guest = false; stored("birdos-guest", null); stored("birdos-look", null);
     stored("birdos-choices", now);
     if (here.name === "build") keep({ c: now, build: true }, now); else keep({ c: now });
     hop();
-    if (undo) undoText = undo;
-    if (said) toast(said, undo, step);
     render();
   }
   let toastTimer = 0;
-  // step: Undo takes back one step, not the build, so the way through the steps goes on.
-  function toast(said, undo, step) {
+  // Only for what didn't work, and for what finished out of sight.
+  function toast(said) {
     const box = $("toast");
     clearTimeout(toastTimer);
     box.replaceChildren(h("span", null, said));
-    if (undo) box.append(h("button", { type: "button", onclick: () => {
-      S = read(undoText).s;
-      if (!step) { swap = null; setGuided(false); }
-      box.replaceChildren();
-      box.classList.remove("on");
-      if (started) changed(); else { keepTry(); render(); }
-      const at = document.querySelector(".screen.on h1");
-      if (at) focusOn(at);
-    } }, "Undo"));
     box.classList.add("on");
-    toastTimer = setTimeout(() => box.classList.remove("on"), undo ? 9000 : 5000);
+    toastTimer = setTimeout(() => box.classList.remove("on"), 5000);
   }
-  // What Undo brings back. While a build from somebody's link shows, that is the person's own.
-  function replaced() {
-    const own = guest && stored("birdos-choices");
-    return own && read(own) ? own : started ? text() : "";
+  // A ready-made build changes what is on the card and nothing else, so one can press them all to look.
+  // What was ticked for Custom comes back with Custom.
+  let ownSel = null;
+  const chosen = () => !started || guest ? "" : S.own ? "custom" : (catalog.presets.find(p => same(p.options, S.sel)) || { id: "custom" }).id;
+  function mine(id) {
+    const own = guest && stored("birdos-choices"), r = own && read(own);
+    if (r) return r.s;
+    if (!started && !guest) { const s = fresh(id); s.look = S.look; s.apps = new Set(S.apps); return s; }
+    return S;
   }
-  // Pressing a ready-made build takes the place of what was there. The look stays on, and the page says so with an Undo.
-  let swap = null;
   function choose(id) {
-    const before = replaced(), was = guest && before !== text() ? "your own build" : S.name ? "\u201c" + S.name + "\u201d" : "your " + kindName() + " build", on = S.look;
-    S = fresh(id);
-    // A look goes along with whatever is picked.
-    if (isLook(on)) putOn(on);
+    const s = mine(id), was = chosen();
+    if (was === "custom") ownSel = new Set(s.sel);
+    s.sel = fresh(id).sel;
+    s.own = false; s.preset = id;
+    S = s;
     setGuided(false);
-    swap = before && before !== text() ? { text: before, said: presetName(preset(id)) + " took the place of " + was + "." + (S.look ? " " + pkgs[S.look].name + " stayed on." : "") } : null;
     arrived = "";
     changed();
   }
-  // Custom starts with nothing extra on the card. A build that was there comes back with Undo.
-  let onArrival = null;
+  // Custom keeps what there is and walks through it. With nothing yet, it begins with nothing extra.
   function custom() {
-    const before = replaced(), on = started ? "" : S.look;
-    S = fresh(catalog.presets.reduce((a, b) => a.options.length <= b.options.length ? a : b).id);
-    if (isLook(on)) putOn(on);
-    S.own = true;
+    const small = catalog.presets.reduce((a, b) => a.options.length <= b.options.length ? a : b).id, begun = started && !guest;
+    const s = mine(small);
+    if (ownSel) s.sel = new Set(ownSel); else if (!begun) s.sel = fresh(small).sel;
+    s.own = true;
+    S = s;
     setGuided(true);
     arrived = "";
-    swap = before && before !== text() ? { text: before, said: "This fresh build took the place of the one you had." } : null;
-    if (swap) { undoText = before; onArrival = "A fresh start. Your earlier build is set aside."; }
     changed();
-    open(steps()[0][0]);
   }
 
   // Somebody's build becomes one's own, in a browser that had none. A look tried on before goes along if there is room for one.
   function mineNow() {
-    const tried = stored("birdos-look"), before = text(), theirs = S.look;
-    if (!isLook(tried) || tried === theirs || !S.apps.has(tried) && !fits(tried)) { changed("It's yours. Change anything you like."); return; }
-    if (theirs) {
-      S.apps.delete(theirs); putOn(tried);
-      const other = text();
-      S = read(before).s;
-      changed("It's yours, with " + pkgs[theirs].name + " in place of " + pkgs[tried].name + ", which you tried on.", other, true);
-    } else { putOn(tried); changed("It's yours, with " + pkgs[tried].name + ", which you tried on.", before, true); }
+    const tried = stored("birdos-look"), theirs = S.look;
+    if (isLook(tried) && tried !== theirs && (S.apps.has(tried) || fits(tried))) { if (theirs) S.apps.delete(theirs); putOn(tried); }
+    changed();
   }
 
   // ---------- The screen ----------
@@ -316,7 +301,7 @@
   const showing = () => peek || S.look;
   const partFolders = () => {
     const out = new Set(baseSystems().map(o => o.folder));
-    offer.choices.forEach(c => { if (S.sel.has(c.id)) c.covers.forEach(id => { const o = systems.find(x => x.id === id); if (o) out.add(o.folder); }); });
+    catalog.options.forEach(c => { if (S.sel.has(c.id)) c.covers.forEach(id => { const o = systems.find(x => x.id === id); if (o) out.add(o.folder); }); });
     return out;
   };
   function menuState() {
@@ -434,13 +419,24 @@
     box.innerHTML = '<svg viewBox="0 0 100 124" aria-hidden="true"><path d="M50 6C76 6 94 48 94 74C94 102 75 118 50 118C25 118 6 102 6 74C6 48 24 6 50 6Z" fill="#FFF6E6" stroke="#0B0D15" stroke-width="7"/><g fill="#FF8A3C"><circle cx="36" cy="48" r="7"/><circle cx="66" cy="62" r="9"/><circle cx="33" cy="86" r="10"/><circle cx="68" cy="96" r="6"/></g></svg>';
     return box;
   }
+  // The one next step, under the ready-made builds, once one is pressed.
+  function drawNext() {
+    const id = chosen(), first = id === "custom" && steps()[0];
+    [$("resume"), $("resume-2")].forEach(box => {
+      box.hidden = !started;
+      if (!started) return;
+      box.replaceChildren(h("a", { href: "#" + (first ? first[0] : "build") },
+        h("strong", null, guest ? "Back to the build you were sent" : first ? "Start choosing" : "See your build"), h("span", null, ...describe())));
+    });
+  }
   function drawPresets() {
+    drawNext();
     all("[data-presets]").forEach(box => {
-      box.replaceChildren(...catalog.presets.map(p => h("button", { type: "button", class: "preset", "data-preset": p.id,
-        onclick: () => { choose(p.id); open("build"); } },
+      redraw(box, ...catalog.presets.map(p => h("button", { type: "button", class: "preset", "data-preset": p.id,
+        "aria-pressed": String(chosen() === p.id), "data-k": "preset" + p.id, onclick: () => choose(p.id) },
         tileOf((PRESETS[p.id] || { birds: ["#A9D8B8"] }).birds),
         h("strong", null, presetName(p)), PRESETS[p.id] && PRESETS[p.id].best && h("span", { class: "best" }, "Recommended"), h("span", { class: "line" }, presetLine(p), PRESETS[p.id] && PRESETS[p.id].why && h("span", { class: "why" }, PRESETS[p.id].why)), h("span", { class: "sz" }, about(bytes(new Set(p.options)))))),
-        h("button", { type: "button", class: "preset own", "data-preset": "custom", onclick: custom }, egg(),
+        h("button", { type: "button", class: "preset own", "data-preset": "custom", "data-k": "presetcustom", "aria-pressed": String(chosen() === "custom"), onclick: custom }, egg(),
           h("strong", null, "Custom"), h("span", { class: "line" }, "Make it your own, step by step"), h("span", { class: "sz" }, "from " + size(Math.min(...catalog.presets.map(p => bytes(new Set(p.options))))))));
     });
     const t = $("compare");
@@ -466,14 +462,12 @@
     if (id === "books") return ["", "read"];
     if (id === "portmaster") return ["play.ports", "play.ports.portmaster"];
     if (id === "port-compat") return ["play.ports", "play.ports.installed"];
-    const o = systems.find(x => offer.choices.find(c => c.id === id).covers.includes(x.id));
+    const o = systems.find(x => byId[id].covers.includes(x.id));
     return o ? ["play.systems", "system:" + o.folder] : UNDER[id] ? placeOfPart(UNDER[id]) : ["play", ""];
   }
 
   const DRAW = {
     home() {
-      $("resume").hidden = !started;
-      if (started) $("resume").replaceChildren(h("a", { href: "#build" }, h("strong", null, (guest ? "Back to the build you were sent" : "Go on with " + (S.name || "your " + kindName() + " build" + withLook()))), h("span", null, ...describe())));
       drawWearing();
       if (!$("feats").querySelector("a")) drawFeats();
       const ids = lookIds();
@@ -504,7 +498,8 @@
       const others = looks.filter(id => id !== S.look).map(id => pkgs[id].name).concat(S.look ? "birdOS" : []);
       $("build-rows").replaceChildren(...[
         lookIds().length && row("looks", "Look", (S.look ? pkgs[S.look].name : "birdOS") + (others.length && looks.length > 1 ? ". Also on the card: " + words(others) : "")),
-        row("parts", "Games and books", S.sel.size ? cap(words(catalog.options.filter(o => S.sel.has(o.id)).map(o => short(o.id)))) : "Only what every build has"),
+        row("parts", "Games and books", (pickedExtras().length ? cap(words(pickedExtras().map(short))) : "Only what every build has") +
+          (switchedOff().length ? ". " + plural(switchedOff().length, "emulator") + " switched off" : "")),
         appIds().length && row("apps", "Apps", apps.length ? words(apps.map(i => pkgs[i].name)) : "None"),
         offer.parts.menu && row("home-screen", "Home screen", (S.tiles.join() === catalog.menu.tiles.join() ? "The usual order" : words(shownTiles(S.tiles, S.apps).slice(0, 3).map(rootName)) + " first") +
           (hidden ? ". " + hidden + (hidden === 1 ? " entry" : " entries") + " hidden" : "")),
@@ -512,14 +507,12 @@
         h("a", { class: "row", href: "#systems" }, h("span", { class: "row-what" }, "In every build"), h("span", { class: "row-is" }, baseSystems().length + " systems, music and video"), h("span", { class: "row-go" }, "See"))
       ].filter(Boolean));
       drawRoom();
-      $("switch").replaceChildren(...catalog.presets.map(p => h("button", { type: "button", class: "chip", onclick: () => { choose(p.id); window.scrollTo(0, 0); focusOn($("build-title")); } }, presetName(p))));
+      $("switch").replaceChildren(...catalog.presets.map(p => h("button", { type: "button", class: "chip", onclick: () => choose(p.id) }, presetName(p))));
       const box = $("linked");
-      box.hidden = guest || !arrived && !swap;
-      if (swap) box.replaceChildren(h("p", null, swap.said), h("button", { type: "button", class: "linkish", onclick: () => { S = read(swap.text).s; swap = null; changed("Your build is back."); focusOn($("build-title")); } }, "Undo"),
-        h("button", { type: "button", class: "linkish", onclick: () => { swap = null; DRAW.build(); focusOn($("build-title")); } }, "OK"));
-      else if (!box.hidden) box.replaceChildren(h("p", null, arrived), h("button", { type: "button", class: "linkish", onclick: () => { arrived = ""; DRAW.build(); focusOn($("build-title")); } }, "OK"));
+      box.hidden = guest || !arrived;
+      if (!box.hidden) box.replaceChildren(h("p", null, arrived), h("button", { type: "button", class: "linkish", onclick: () => { arrived = ""; DRAW.build(); focusOn($("build-title")); } }, "OK"));
       // Said once in the whole build, here, with what is really in it. #q-experimental has the lists.
-      const news = [[[...S.sel].filter(i => !UNDER[i] && experimental(i)).length, "extra"], [looks.length, "look"], [apps.length, "app"]].filter(x => x[0]).map(x => plural(x[0], x[1]));
+      const news = [[pickedExtras().filter(i => !UNDER[i] && experimental(i)).length, "extra"], [looks.length, "look"], [apps.length, "app"]].filter(x => x[0]).map(x => plural(x[0], x[1]));
       $("exp-line").replaceChildren(news.length ? "You'd be one of the first to try " + words(news) + " in here. " : "", h("a", { href: "#q-experimental" }, "What we have tried, and how you can help"));
       drawShare();
     },
@@ -530,19 +523,23 @@
         const on = S.sel.has(o.id);
         const own = o.packs.reduce((n, p) => n + (catalog.packs[p].download_bytes || 0), 0);
         const needs = o.requires.filter(r => !S.sel.has(r)).map(r => byId[r].name);
-        return pick({ k: "part-" + o.id, on, name: o.name, size: "+" + size(own), under: UNDER[o.id],
-          desc: (DESC[o.id] || o.desc) + (needs.length ? " Adds " + words(needs) + " too." : ""),
+        return pick({ k: "part-" + o.id, on, name: o.name, size: o.off_only ? "" : "+" + size(own), under: UNDER[o.id],
+          desc: (DESC[o.id] || o.desc || "") + (needs.length ? " Adds " + words(needs) + " too." : ""),
           run: now => {
             const said = [];
             if (now) add(S.sel, o.id, said); else remove(S.sel, o.id, said);
             const also = said.filter(i => i !== o.id).map(i => byId[i].name);
-            changed(also.length && (now ? "Also added " + words(also) + ", which it needs." : "Also removed " + words(also) + ", which needed it."));
+            changed();
+            if (also.length) toast(now ? "Also added " + words(also) + ", which it needs." : "Also removed " + words(also) + ", which needed it.");
             const at = placeOfPart(o.id);
             demo(at[0], now ? at[1] : "");
           } });
       };
-      const extras = catalog.options.filter(o => UNDER[o.id] === "scummvm");
-      redraw($("part-list"), catalog.options.filter(o => !extras.includes(o)).flatMap(o => o.id === "scummvm" && extras.length ? [one(o), fold("scummvm", "Extras for ScummVM", extras.filter(x => S.sel.has(x.id)).length, extras.map(one))] : [one(o)]));
+      const more = catalog.options.filter(o => UNDER[o.id] === "scummvm"), chosen = list => list.filter(o => S.sel.has(o.id)).length;
+      // An emulator of its own, with a size or only a switch: one closed list, not sixty rows in the way.
+      const small = catalog.options.filter(o => o.off_only || /^core-/.test(o.id)), note = catalog.groups.find(g => g.id === "switches").note;
+      redraw($("part-list"), extras().filter(o => !more.includes(o) && !small.includes(o)).flatMap(o => o.id === "scummvm" && more.length ? [one(o), fold("scummvm", "Extras for ScummVM", chosen(more), more.map(one))] : [one(o)]),
+        small.length && fold("emulators", "Single emulators", small[0].off_only ? 0 : chosen(small), small.map(one), small[0].off_only && note));
     },
     apps() {
       const ids = appIds(), first = START.filter(id => ids.includes(id) && pkgs[id].picture), rest = ids.filter(id => !first.includes(id)), group = id => GROUPS.findIndex(g => g[1].includes(id));
@@ -602,7 +599,7 @@
     }));
     const free = catalog.menu.roots.map(r => r.id).filter(r => !S.tiles.includes(r));
     redraw($("spare"), free.map(id => {
-      const s = h("select", { id: "swap-" + id, "data-k": "swap" + id, onchange: () => { if (s.value) { S.tiles[S.tiles.indexOf(s.value)] = id; changed(rootName(id) + " is on your home screen."); demo("", id); } } },
+      const s = h("select", { id: "swap-" + id, "data-k": "swap" + id, onchange: () => { if (s.value) { S.tiles[S.tiles.indexOf(s.value)] = id; changed(); demo("", id); } } },
         h("option", { value: "" }, "choose"), S.tiles.filter(t => !catalog.menu.fixed.includes(t)).map(t => h("option", { value: t }, rootName(t))));
       return h("p", { class: "fit" }, h("label", { for: "swap-" + id }, "Put " + rootName(id) + " in place of"), " ", s);
     }));
@@ -722,7 +719,7 @@
       " Keep roughly " + (updateRoom() / 1e9).toFixed(1) + " GB of it free, because updates need room.";
     $("room").className = left < 0 ? "warn" : "";
   }
-  const baseSystems = () => (catalog.included || []).filter(o => o.folder);
+  const baseSystems = () => systems.filter(o => !extras().some(c => c.covers.includes(o.id)));
   const rootName = id => catalog.menu.roots.find(r => r.id === id).name;
   // Create and Tools show only once there is an app for them.
   function shownTiles(tiles, apps) {
@@ -748,7 +745,7 @@
     peek = "";
     // On the start page the screen may have left the window. What changes has to be seen.
     if (here.name === "home" && stage.el.getBoundingClientRect().top < -80) stage.el.scrollIntoView({ block: "start", behavior: STILL ? "auto" : "smooth" });
-    const was = S.look, before = text(), off = id && was && id !== was && !S.apps.has(id);
+    const was = S.look;
     if (id === was) { render(); return; }
     if (id && !S.apps.has(id)) {
       if (was) S.apps.delete(was);
@@ -757,11 +754,9 @@
     }
     if (!started && was) S.apps.delete(was);
     S.look = id;
-    const said = off && pkgs[id].name + " took the place of " + pkgs[was].name + ".";
-    if (started) { changed(said, off && before, true); return; }
+    if (started) { changed(); return; }
     keepTry();
     hop();
-    if (off) { undoText = before; toast(said, true, true); }
     render();
   }
   // More looks on the same card, to switch between on the handheld.
@@ -792,7 +787,7 @@
       h("span", { class: "lk-pic" }, h("img", { src, alt: "", width: "360", height: "240", loading: "lazy" })), name),
       look(id).art && h("a", { class: "credit", href: look(id).art_url, target: "_blank", rel: "noopener" }, "Art: " + look(id).art),
       started && (id === S.look ? h("span", { class: "lk-first" }, "Your build starts with it") : !id ? h("span", { class: "lk-first" }, "Always on your card")
-        : h("button", { type: "button", class: "lk-more", "data-k": "more" + id, "aria-pressed": String(S.apps.has(id)), "aria-label": (S.apps.has(id) ? "On your card: " : "Also put on my card: ") + name, onclick: () => bring(id, !S.apps.has(id)) }, S.apps.has(id) ? "\u2713 On your card" : "+ Also put on card")));
+        : h("button", { type: "button", class: "lk-more", "data-k": "more" + id, "aria-pressed": String(S.apps.has(id)), "aria-label": (S.apps.has(id) ? "Added: " : "Add to my card: ") + name, onclick: () => bring(id, !S.apps.has(id)) }, S.apps.has(id) ? "\u2713 Added" : "+ Add")));
     redraw($("look-out"), (plain ? [card("", "birdOS", "menu.png")] : []).concat(shown.map(id => card(id, pkgs[id].name, look(id).picture))));
     $("look-all-row").hidden = !few;
     $("look-all").textContent = "Show all " + ids.length;
@@ -832,7 +827,7 @@
   const sysName = o => SYS_NAMES[o.id] || o.name;
   function drawSystems() {
     const part = {}, q0 = $("sys-find").value;
-    offer.choices.forEach(c => c.covers.forEach(i => { part[i] = c; }));
+    extras().forEach(c => c.covers.forEach(i => { part[i] = c; }));
     const plain = s => s.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, ""), q = plain(q0);
     // "ps2" is also in CPS2. Whoever types it means the console.
     const not = Object.keys(NOT_PLAYED).find(n => [n].concat(NOT_PLAYED[n].split(",")).some(t => plain(t) === q));
@@ -870,7 +865,7 @@
   const shots = {};
   function drawPoster() {
     const c = $("poster"), x = c.getContext("2d"), turn = ++posterTurn, id = S.look && look(S.look).picture ? S.look : "";
-    const looks = id ? pkgs[id].name : "", apps = pickedApps(), have = [...S.sel].filter(i => !UNDER[i]).map(short);
+    const looks = id ? pkgs[id].name : "", apps = pickedApps(), have = pickedExtras().filter(i => !UNDER[i]).map(short);
     const line = [have.length && cap(words(have)), apps.length && words(apps.slice(0, 3).map(i => pkgs[i].name)) + (apps.length > 3 ? " and " + (apps.length - 3) + " more" : "")].filter(Boolean).join(". ");
     const font = (w, s) => w + " " + s + "px ui-rounded, 'SF Pro Rounded', 'Arial Rounded MT Bold', Nunito, system-ui, sans-serif";
     c.setAttribute("aria-label", "A picture of your build: " + buildName() + (looks ? ", with the " + looks + " look" : ""));
@@ -991,7 +986,7 @@
     return fetch("card/card.json").then(r => { if (!r.ok) throw new Error(); return r.arrayBuffer(); }).then(buf => crypto.subtle.digest("SHA-256", buf).then(hash => {
       if (hex(hash) !== offer.download.sha256) throw new Error();
       const plan = JSON.parse(new TextDecoder().decode(buf));
-      if (plan.name !== offer.download.release || !plan.tiles || !offer.choices.every(c => plan.packs[c.part])) throw new Error();
+      if (plan.name !== offer.download.release || !plan.tiles || !Object.keys(catalog.packs).every(p => plan.packs[p])) throw new Error();
       // Real sizes take the place of the estimates.
       const sizes = plan.sizes = { "": 0 };
       plan.parts.forEach(p => { sizes[p.pack || ""] = (sizes[p.pack || ""] || 0) + p.bytes; });
@@ -1016,7 +1011,7 @@
   }
   function compose() {
     const packs = parts(S.sel), apps = [...S.apps].filter(id => image.apps && image.apps[id] && pkgs[id]).sort();
-    const texts = { choices: birdPlans.choiceFile(Object.keys(image.packs), packs, hiddenRows()), tiles: S.tiles.join(" ") + "\n" };
+    const texts = { choices: birdPlans.choiceFile(Object.keys(image.packs), packs, hiddenRows().concat(switchedOff())), tiles: S.tiles.join(" ") + "\n" };
     if (image.languages) texts.language = S.start;
     if (image.apps) texts.list = birdCompose.apps(image, apps);
     if (image.look) texts.look = apps.includes(S.look) ? S.look : "";
@@ -1083,7 +1078,6 @@
     started = true;
     guest = !toMe && mine !== now;
     arrived = r.gone.length ? (r.gone.length === 1 ? "One choice in it isn't" : r.gone.length + " choices in it aren't") + " available here and left out." : toMe ? "Here it is, just as you left it on the other device." : "";
-    swap = toMe && mine && mine !== now && /^#p/.test(mine) ? { text: mine, said: "Your build from the other device is here, in place of the one in this browser." } : null;
     stored("birdos-guest", guest ? now : null);
     if (!guest) { stored("birdos-choices", now); stored("birdos-look", null); }
     keep({ c: now });
@@ -1153,7 +1147,6 @@
     shrink();
     if (here.name === "build" && !here.to) hatch();
     title();
-    if (onArrival) { toast(onArrival, true); onArrival = null; }
     if (!first) { const t = here.to ? $(here.to).querySelector("h2, .btn") || $(here.to) : document.querySelector(".screen.on h1"); if (t) focusOn(t); }
   }
   function render() {
@@ -1163,6 +1156,7 @@
     $("maker").hidden = !maker;
     if (stage.menu) dock();
     if (DRAW[here.name]) DRAW[here.name]();
+    if (here.name === "home" || here.name === "start") drawPresets();
     if (maker && here.name !== "build") drawInfo(); else $("look-info").replaceChildren();
     const nav = here.name === "looks" ? "looks" : maker || ["start", "card"].includes(here.name) ? "build" : /^q-/.test(here.name) || here.name === "install" ? "help" : here.name === "systems" ? "features" : here.name;
     all("[data-nav]").forEach(a => { if (a.dataset.nav === nav) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
@@ -1180,6 +1174,10 @@
     const pick = n === "looks" && !started;
     bar.hidden = !(n === "build" && !guest || n === "looks" || at >= 0);
     if (bar.hidden) return;
+    // Both ways through the steps are in the same place.
+    const before = !started ? null : n === "build" ? list[list.length - 1] : at > 0 ? list[at - 1] : null;
+    $("bar-back").hidden = !before;
+    if (before) $("bar-back").href = "#" + before[0];
     const go = $("bar-go"), soon = n === "build" && !real();
     $("bar-name").textContent = pick ? S.look ? pkgs[S.look].name + " is on" : "Nothing on yet" : buildName();
     $("bar-size").replaceChildren(...(pick ? [S.look ? "Next, what goes with it" : "Press one to try it"] : describe()));
@@ -1214,6 +1212,10 @@
   narrow.addEventListener("change", () => { unshrink(); shrink(); });
   $("bar-go").addEventListener("click", () => { goAhead = $("bar-go").getAttribute("href") === "#card"; if (!started && here.name !== "looks") changed(); });
   $("bar-share").addEventListener("click", e => shareIt(e.currentTarget));
+  sides().forEach(s => s.addEventListener("click", e => {
+    if (!s.classList.contains("small") || e.target.closest("a, button")) return;
+    window.scrollTo({ top: 0, behavior: STILL ? "auto" : "smooth" });
+  }));
   $("bar-what").addEventListener("click", () => { if (!started && here.name !== "looks") changed(); });
 
   // ---------- Start ----------
@@ -1236,7 +1238,7 @@
   document.addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("menu-open")) { closeMore(); $("more-open").focus(); } });
   $("card-size").addEventListener("change", drawRoom);
   $("start-in").addEventListener("change", () => { S.start = $("start-in").value; changed(); demo("", ""); });
-  $("tiles-reset").addEventListener("click", () => { S.tiles = catalog.menu.tiles.slice(); changed("The usual order is back."); demo("", ""); focusOn(document.querySelector(".screen.on h1")); });
+  $("tiles-reset").addEventListener("click", () => { S.tiles = catalog.menu.tiles.slice(); changed(); demo("", ""); focusOn(document.querySelector(".screen.on h1")); });
   $("look-find").addEventListener("input", () => { tag = ""; drawLooks(); });
   $("dice").addEventListener("click", () => {
     const all = !tag && !$("look-find").value.trim(), ids = (all ? lookIds() : [...document.querySelectorAll("#look-out [data-look]")].map(b => b.dataset.look)).filter(id => id && id !== showing());

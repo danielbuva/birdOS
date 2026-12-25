@@ -27,7 +27,8 @@ languages' files.
 - **A cold start draws its first picture in English**, because the card can't be read yet, and changes when it is
   there (about 0.3 s later on A, estimate).
 - **A missing or damaged file** leaves English. Left and right on Language pass over it.
-- **After an update** an older file still works: the menu finds each text by a key made of its place and its
+- **An update brings the card's languages** [with it](ONE_BUILD_UPDATE.md#looks-and-languages-that-come-along). Without that
+  an older file still works: the menu finds each text by a key made of its place and its
   English, and the screens find theirs by the English. A text that changed or is new shows in English until the file
   is replaced. No old text can stand beside a new one.
 

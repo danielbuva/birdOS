@@ -1056,3 +1056,46 @@ static void look_service(void) {
     gos_compose();
     gos_show();
 }
+
+/* ---- the panel on the Menu button (bird-quick.h) ---- */
+
+static void gos_quick_fill(int x, int y, int w, int h, int skew, u32 colour) {
+    (void)skew;
+    gos_box(x, y, w, h, colour);
+}
+
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    u32 pool = gos_pool_used;
+    const struct { int x, y, w, h; } at = {112, 52, 496, 376};
+    gos_quick_fill(at.x, at.y, at.w, at.h, 0, GOS_GRID);
+    gos_quick_fill(at.x + 4, at.y + 4, at.w - 8, at.h - 8, 0, GOS_NIGHT);
+    /* a cockpit module: brackets at its corners */
+    for (int side = 0; side < 4; side++) {
+        int x = side & 1 ? at.x + at.w - 40 : at.x + 12, y = side & 2 ? at.y + at.h - 16 : at.y + 12;
+        gos_box(x, y, 28, 4, GOS_CYAN);
+        gos_box(side & 1 ? x + 24 : x, side & 2 ? y - 14 : y, 4, 18, GOS_CYAN);
+    }
+    (void)gos_word(GOS_M, at.x + 32, at.y + 40 - (int)gos_cap[GOS_M] / 2, v->title, GOS_PAPER);
+    if (v->battery[0])
+        (void)gos_word(GOS_S, at.x + at.w - 40 - gos_width(GOS_S, v->battery, (u32)string_length(v->battery)),
+                        at.y + 40 - (int)gos_cap[GOS_S] / 2, v->battery, GOS_SOFT);
+    for (int i = 0; i < v->count; i++) {
+        int y = at.y + 78 + i * 50, lit = i == v->at, top = y + 22 - (int)gos_cap[GOS_M] / 2;
+        u32 colour = lit ? GOS_INK : GOS_PAPER;
+        if (lit) gos_quick_fill(at.x + 20, y, at.w - 40, 44, 0, GOS_AMBER);
+        (void)gos_line(GOS_M, at.x + 44, top, v->label[i], 270, colour);
+        if (i == v->light) {
+            int width = gos_width(GOS_M, v->value, (u32)string_length(v->value)), end = at.x + at.w - 66;
+            (void)gos_word(GOS_M, end - width, top, v->value, colour);
+            (void)gos_word(GOS_M, end - width - 26, top, "<", colour);
+            (void)gos_word(GOS_M, end + 8, top, ">", colour);
+        }
+    }
+    (void)gos_word(GOS_S, at.x + 40, at.y + at.h - 38, "A", GOS_CYAN);
+    (void)gos_word(GOS_S, at.x + 64, at.y + at.h - 38, v->open, GOS_SOFT);
+    (void)gos_word(GOS_S, at.x + 200, at.y + at.h - 38, "B", GOS_RED);
+    (void)gos_word(GOS_S, at.x + 224, at.y + at.h - 38, v->back, GOS_SOFT);
+    gos_pool_used = pool;
+    quick_swap(gos_buffer, (struct quick_rect){at.x, at.y, at.x + at.w, at.y + at.h});
+    return (struct quick_rect){at.x, at.y, at.x + at.w, at.y + at.h};
+}

@@ -275,3 +275,5 @@ __kthread_bind_mask
 kthread_create_on_node
 _cpumask_andnot
 __bitmap_andnot
+uart_get_divisor
+soc_attribute_mode

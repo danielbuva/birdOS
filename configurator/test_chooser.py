@@ -2,10 +2,12 @@
 """Use the published site in an offline browser: site/publish.py writes it, and only its files are served."""
 import gzip
 import hashlib
+import importlib.util
 import json
 import os
 import random
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
@@ -24,6 +26,19 @@ except ImportError:
 ROOT = Path(__file__).resolve().parent.parent
 BASE = "http://localhost/"
 USUAL = "play listen read watch create tools recent manage quit"
+
+
+def every_emulator_a_part(catalog):
+    """The catalogue of the "parts" layout (alpha-parts.py LAYOUT). The committed one is of the layout that ships."""
+    spec = importlib.util.spec_from_file_location("build_catalog", ROOT / "configurator/build-catalog.py")
+    builder = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(builder)
+    alpha = runpy.run_path(str(ROOT / "tools/system/alpha-parts.py"))
+    built, choices = alpha["lay_out"](alpha["EVERY"], "parts"), builder.choices
+    builder.choices = lambda hand, by_id, shared: choices(hand, by_id, shared, built)
+    catalog["offer"] = builder.offer(builder.build_model())
+    catalog["menu"] = builder.menu(catalog["offer"])
+    return catalog
 
 
 class Chooser(unittest.TestCase):
@@ -121,13 +136,19 @@ class Chooser(unittest.TestCase):
 
     def picked(self):
         self.go("parts")
-        return self.page.locator("#part-list input:checked").evaluate_all("e => e.map(i => i.dataset.k.slice(5))")
+        return [i for i in self.page.locator("#part-list input:checked").evaluate_all("e => e.map(i => i.dataset.k.slice(5))")
+                if i not in self.switches()]
+
+    def switches(self):
+        """The emulators that are on every card and can only be switched off (LAYOUT in alpha-parts.py)."""
+        return [c["id"] for c in self.offer["switches"]]
 
     def pick(self, wanted):
         self.go("parts")
         self.unfold()
-        for box in self.page.locator("#part-list input").evaluate_all("e => e.map(i => i.dataset.k)"):
-            self.key(box).set_checked(False)
+        for box in self.page.locator("#part-list input").evaluate_all("e => e.map(i => i.dataset.k.slice(5))"):
+            if box not in self.switches():
+                self.part(box).set_checked(False)
         for name in wanted:
             self.part(name).set_checked(True)
 
@@ -229,11 +250,12 @@ class Chooser(unittest.TestCase):
                          ["ultra-minimal", "standard", "full", "custom"])
         self.go("start")
         self.page.locator('.screen.on [data-preset="standard"]').click()
+        self.page.locator(".screen.on .resume a").click()
         expect(self.page.locator("#build-title")).to_have_text("Your Standard build")
         # ScummVM is added by whoever wants it (dani): no preset most people take has it.
         self.assertEqual(self.picked(), ["books", "arcade", "psp", "nds", "portmaster"])
         self.assertEqual(self.page.locator("#part-list input").evaluate_all("e => e.map(i => i.dataset.k.slice(5))"),
-                         [c["id"] for c in self.offer["choices"] if c["id"] not in self.offer["hidden"]])
+                         [c["id"] for c in self.offer["choices"] if c["id"] not in self.offer["hidden"]] + self.switches())
         self.go("fine-tune")
         self.unfold()
         rows = self.page.locator("#rows input").evaluate_all("e => e.map(i => i.dataset.k.slice(3))")
@@ -334,6 +356,7 @@ class Chooser(unittest.TestCase):
             def run():
                 self.go(where)
                 self.page.locator(f'.screen.on [data-preset="{name}"]').click()
+                self.page.locator('.screen.on .resume a').click()
             return run
 
         def custom():
@@ -356,34 +379,33 @@ class Chooser(unittest.TestCase):
                     expect(self.page.locator('#build-rows a[href="#looks"] .row-is')).to_have_text("Courser")
                     self.assertIn("&look=courser", self.page.url)
 
-    def test_a_look_in_place_of_another_can_be_undone(self):
+    def test_choosing_shows_as_chosen_and_nothing_pops_up(self):
         for started in (False, True):
             with self.subTest(started=started):
                 self.visit()
                 self.open("#p=standard&to=me" if started else "")
                 self.try_on("courser")
                 self.try_on("gannet")
-                toast = self.page.locator("#toast")
-                expect(toast).to_contain_text("Gannet took the place of Courser.")
-                toast.get_by_role("button", name="Undo").click()
-                expect(self.page.locator('[data-look="courser"]')).to_have_attribute("aria-pressed", "true")
-                self.page.reload()
-                self.ready()
-                expect(self.page.locator('[data-look="courser"]')).to_have_attribute("aria-pressed", "true")
-                self.assertEqual(bool(self.page.evaluate("localStorage.getItem('birdos-choices')")), started)
+                expect(self.page.locator("#toast")).not_to_have_class("toast on")
+                expect(self.page.locator('[data-look="gannet"]')).to_have_attribute("aria-pressed", "true")
         # A link to one look shows it, and leaves the chosen one alone.
         self.open("#look-condor")
         expect(self.page.locator("#look-info h2")).to_have_text("Condor")
         self.go("build")
-        expect(self.page.locator("#build-title")).to_have_text("Your Standard build with Courser")
+        expect(self.page.locator("#build-title")).to_have_text("Your Standard build with Gannet")
 
-    def test_a_ready_made_build_takes_the_place_with_undo(self):
+    def test_ready_made_builds_can_all_be_pressed_and_custom_comes_back(self):
         self.open("#p=standard&del=psp&to=me")
-        self.page.locator("#over").evaluate("e => { e.open = true }")
-        self.page.locator("#switch").get_by_role("button", name="Minimal").click()
-        expect(self.page.locator("#linked")).to_contain_text("Minimal took the place of your Custom build.")
-        self.page.locator("#linked").get_by_role("button", name="Undo").click()
-        self.assertEqual(self.picked(), ["books", "arcade", "nds", "portmaster"])
+        own = self.picked()
+        self.go("home")
+        for name in ("ultra-minimal", "full", "standard", "custom"):
+            button = self.page.locator(f'.screen.on [data-preset="{name}"]')
+            button.click()
+            expect(button).to_have_attribute("aria-pressed", "true")
+            self.assertNotIn("#build", self.page.url)
+        expect(self.page.locator("#toast")).not_to_have_class("toast on")
+        self.go("build")
+        self.assertEqual(self.picked(), own)
 
     def test_somebody_elses_build_leaves_mine_alone(self):
         mine = lambda: self.page.evaluate("localStorage.getItem('birdos-choices')")
@@ -399,23 +421,21 @@ class Chooser(unittest.TestCase):
         self.page.get_by_role("button", name="Go back to my own build").click()
         self.assertEqual(self.picked(), ["psp"])
         expect(self.page.locator("#linked")).to_be_hidden()
-        # Made mine, or just changed: either way the first one can come back.
+        # Made mine, or just changed: the build is one's own, and nothing pops up.
         for change in ("Make it mine", "look"):
             with self.subTest(change):
-                self.page.evaluate("location.hash = '#p=standard'")
+                self.page.evaluate("link => { location.hash = link }", "#p=standard" if change == "Make it mine" else "#p=full")
                 expect(self.page.locator("#guest")).to_be_visible()
                 if change == "look":
                     self.try_on("courser")
                     self.go("build")
                 else:
                     self.page.get_by_role("button", name=change).click()
-                expect(self.page.locator("#linked")).to_contain_text("in place of the one you had")
-                self.page.locator("#linked").get_by_role("button", name="Undo").click()
-                self.assertEqual(mine(), own)
+                self.assertNotEqual(mine(), own)
 
     def test_a_tried_look_and_somebody_elses_build(self):
-        for link, title, back in (("#p=standard", "Your Standard build with Courser", "Your Standard build"),
-                                  ("#p=standard&apps=gannet&look=gannet", "Your Standard build with Gannet", "Your Standard build with Courser")):
+        for link, title in (("#p=standard", "Your Standard build with Courser"),
+                                  ("#p=standard&apps=gannet&look=gannet", "Your Standard build with Courser")):
             with self.subTest(link):
                 self.visit()
                 self.open()
@@ -423,8 +443,7 @@ class Chooser(unittest.TestCase):
                 self.page.evaluate("link => { location.hash = link }", link)
                 self.page.get_by_role("button", name="Make it mine").click()
                 expect(self.page.locator("#build-title")).to_have_text(title)
-                self.page.locator("#toast").get_by_role("button", name="Undo").click()
-                expect(self.page.locator("#build-title")).to_have_text(back)
+                expect(self.page.locator("#toast")).not_to_have_class("toast on")
 
     # ---------- A made-up release ----------
 
@@ -444,13 +463,14 @@ class Chooser(unittest.TestCase):
             parts.append(row)
             self.files["card/" + row["file"]] = data
             at += len(body)
-        ids = [c["part"] for c in self.offer["choices"]]
+        # Two rows can be one part (the players), and some parts have no row.
+        ids = list(dict.fromkeys([*(c["part"] for c in self.offer["choices"]), *self.offer["shared"]]))
         wide = (len(ids) + 7) // 8
         # Edited cluster: a bitmap bit per part, one directory entry per part, 1000 bytes for the choices, 128 for the tiles.
         add(b"base" * 1000)
         # The matrix needs distinguishable download sizes even after KB
         # rounding. Keep the small original fixture for the PSP/retry check.
-        bodies = {pack: (hashlib.shake_256(pack.encode()).digest(4096 * (n+1))
+        bodies = {pack: (hashlib.shake_256(pack.encode()).digest(min(4096, 40000 // len(ids)) * (n+1))
                          if varied else (pack.encode() * 3000)[:3000])
                   for n, pack in enumerate(ids)}
         for n, pack in enumerate(ids):
@@ -540,6 +560,48 @@ class Chooser(unittest.TestCase):
                 continue
             box = self.page.get_by_role("checkbox", name=choice["name"])
             self.assertGreaterEqual(box.count(), 1, choice["name"])
+
+    def test_an_emulator_on_every_card_is_only_switched_off(self):
+        ids = self.card()
+        self.open("#p=standard&to=me")
+        size = self.page.locator("#bar-size").inner_text()
+        self.assertTrue(self.switches())
+        self.go("parts")
+        expect(self.part("core-gambatte")).to_be_hidden()  # in a closed list, not in the way
+        self.unfold()
+        for name in self.switches():
+            expect(self.part(name)).to_be_checked()
+        expect(self.page.locator("#part-list")).to_contain_text("they stay on the card, so it isn't any smaller")
+        self.part("core-gambatte").uncheck()
+        expect(self.page.locator("#bar-size")).to_have_text(size)
+        self.go("build")
+        expect(self.page.locator('#build-rows a[href="#parts"]')).to_contain_text("1 emulator switched off")
+        self.assertIn("&del=core-gambatte", self.page.url)
+        parts = {c["part"] for c in self.offer["choices"] if c["id"] in self.picked()}
+        self.assert_card(ids, self.plan(), parts, ["core-gambatte"])
+        # An old link that leaves out the two systems of one emulator says the same.
+        self.visit()
+        self.open("#p=standard&del=sys-gb,sys-gbc&to=me")
+        self.go("parts")
+        self.unfold()
+        expect(self.part("core-gambatte")).not_to_be_checked()
+
+    def test_every_emulator_a_part(self):
+        """The layout that isn't shipped: each emulator adds its own size, and brings RetroArch."""
+        self.catalog = every_emulator_a_part(self.catalog)
+        self.offer = self.catalog["offer"]
+        self.assertEqual(self.offer["switches"], [])
+        ids = self.card()
+        self.assertIn("retroarch", ids)
+        self.open("#p=ultra-minimal&to=me")
+        self.pick(["core-gambatte", "psp", "music"])
+        self.assertCountEqual(self.picked(), ["core-gambatte", "psp", "music"])
+        self.assertNotIn("retroarch", self.page.locator("#part-list input").evaluate_all("e => e.map(i => i.dataset.k)"))
+        self.assert_card(ids, self.plan(), {"core-gambatte", "retroarch", "ppsspp", "mpv"})
+        self.visit()
+        self.open("#p=ultra-minimal&to=me")
+        self.pick(["books"])
+        self.assert_card(ids, self.plan(), {"koreader"})
 
     def test_menu_reaches_the_card(self):
         ids = self.card()

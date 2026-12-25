@@ -747,3 +747,43 @@ static void look_service(void) {
     shrike_compose();
     shrike_show();
 }
+
+/* ---- the panel on the Menu button (bird-quick.h) ---- */
+
+static void shrike_quick_fill(int x, int y, int w, int h, int skew, u32 colour) {
+    for (int row = 0; row < h; row++) {
+        int lean = skew * (h - 1 - row) / h;
+        shrike_span(y + row, (x + lean) << 8, (x + w - skew + lean) << 8, colour);
+    }
+}
+
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    u32 pool = shrike_pool_used;
+    const struct { int x, y, w, h; } at = {112, 52, 496, 376};
+    shrike_quick_fill(at.x, at.y, at.w, at.h, 0, SHRIKE_PAPER);
+    shrike_quick_fill(at.x + 4, at.y + 4, at.w - 8, at.h - 8, 0, SHRIKE_INK);
+    shrike_quick_fill(at.x + 14, at.y + 14, 250, 52, 16, SHRIKE_LIME);
+    (void)shrike_word(SHRIKE_M, at.x + 38, at.y + 40 - (int)shrike_cap[SHRIKE_M] / 2, v->title, SHRIKE_INK);
+    if (v->battery[0])
+        (void)shrike_word(SHRIKE_S, at.x + at.w - 40 - shrike_width(SHRIKE_S, v->battery, (u32)string_length(v->battery)),
+                        at.y + 40 - (int)shrike_cap[SHRIKE_S] / 2, v->battery, SHRIKE_SOFT);
+    for (int i = 0; i < v->count; i++) {
+        int y = at.y + 78 + i * 50, lit = i == v->at, top = y + 22 - (int)shrike_cap[SHRIKE_M] / 2;
+        u32 colour = lit ? SHRIKE_INK : SHRIKE_PAPER;
+        if (lit) shrike_quick_fill(at.x + 20, y, at.w - 40, 44, 16, SHRIKE_LIME);
+        (void)shrike_line(SHRIKE_M, at.x + 44, top, v->label[i], 270, colour);
+        if (i == v->light) {
+            int width = shrike_width(SHRIKE_M, v->value, (u32)string_length(v->value)), end = at.x + at.w - 66;
+            (void)shrike_word(SHRIKE_M, end - width, top, v->value, colour);
+            (void)shrike_word(SHRIKE_M, end - width - 26, top, "<", colour);
+            (void)shrike_word(SHRIKE_M, end + 8, top, ">", colour);
+        }
+    }
+    (void)shrike_word(SHRIKE_S, at.x + 40, at.y + at.h - 38, "A", SHRIKE_LIME);
+    (void)shrike_word(SHRIKE_S, at.x + 64, at.y + at.h - 38, v->open, SHRIKE_SOFT);
+    (void)shrike_word(SHRIKE_S, at.x + 200, at.y + at.h - 38, "B", SHRIKE_LIME);
+    (void)shrike_word(SHRIKE_S, at.x + 224, at.y + at.h - 38, v->back, SHRIKE_SOFT);
+    shrike_pool_used = pool;
+    quick_swap(shrike_buffer, (struct quick_rect){at.x, at.y, at.x + at.w, at.y + at.h});
+    return (struct quick_rect){at.x, at.y, at.x + at.w, at.y + at.h};
+}
