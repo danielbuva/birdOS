@@ -7,33 +7,37 @@ Here the FAT and the map go first, when the file got blocks since its last fsync
 flush for a card that has a write cache. fsync writes both anyway, so there is no write
 more. The file's own entry stays where it was: put on the card early, one that a
 program has just emptied would give up the old content before the new one counts.
-A cut in between then costs free space at most.
+A cut in between then costs free space at most. The partition's lock is not held for
+it, so a game that loads does not wait for a save longer than before.
 Still as before: a file that never gets an fsync, or whose entry Linux writes by itself first.
+A file deleted just before keeps its order, freed blocks first and then the name, but the
+time between is longer now. The updater and the app store take the name off first.
 tools/cloud/check-exfat-replace.py shows it. torvalds/linux of December 2026 (7.4)
 has the old order too, read only.
 
 --- a/fs/exfat/exfat_fs.h
 +++ b/fs/exfat/exfat_fs.h
-@@ -319,6 +319,8 @@
+@@ -319,6 +319,9 @@
  	/* on-disk position of directory entry or 0 */
  	loff_t i_pos;
  	loff_t valid_size;
-+	/* got clusters since its last fsync, under s_lock */
-+	bool new_clusters;
++	/* times it got clusters, and that count at its last fsync */
++	atomic_t clusters_got;
++	int clusters_synced;
  	/* hash by i_location */
  	struct hlist_node i_hash_fat;
  	/* protect bmap against truncate */
 --- a/fs/exfat/file.c
 +++ b/fs/exfat/file.c
-@@ -57,6 +57,7 @@
- 			&clu, inode_needs_sync(inode));
- 	if (ret)
- 		return ret;
-+	ei->new_clusters = true;
+@@ -71,6 +71,7 @@
+ 		ei->start_clu = clu.dir;
  
- 	/* Append new clusters to chain */
- 	if (num_clusters) {
-@@ -569,6 +570,36 @@
+ 	ei->flags = clu.flags;
++	atomic_inc_return_release(&ei->clusters_got);
+ 
+ out:
+ 	inode_set_mtime_to_ts(inode, inode_set_ctime_current(inode));
+@@ -569,6 +570,40 @@
  }
  #endif
  
@@ -42,35 +46,39 @@ has the old order too, read only.
 + * crash in between then loses them until fsck, instead of giving them to the
 + * next file as well. Only the FAT and the bitmap are written, which the fsync
 + * does anyway: not the file's own entry, which can still say that it is empty.
++ *
++ * s_lock is not held: every read that has to look for a cluster would wait for
++ * the card too. Clusters that come meanwhile change the count, so the next
++ * fsync writes again. So does one that comes while this one still writes.
 + */
 +static int exfat_sync_new_clusters(struct inode *inode)
 +{
++	struct exfat_inode_info *ei = EXFAT_I(inode);
 +	struct super_block *sb = inode->i_sb;
 +	struct exfat_sb_info *sbi = EXFAT_SB(sb);
 +	loff_t fat = (loff_t)sbi->FAT1_start_sector << sb->s_blocksize_bits;
 +	loff_t map = (loff_t)exfat_cluster_to_sector(sbi, sbi->map_clu) << sb->s_blocksize_bits;
-+	int err = 0;
++	int got = atomic_read_acquire(&ei->clusters_got);
++	int err;
 +
-+	mutex_lock(&sbi->s_lock);
-+	if (EXFAT_I(inode)->new_clusters) {
-+		err = sync_blockdev_range(sb->s_bdev, fat,
-+				fat + ((loff_t)sbi->num_FAT_sectors << sb->s_blocksize_bits) - 1);
-+		if (!err)
-+			err = sync_blockdev_range(sb->s_bdev, map,
-+					map + ((loff_t)sbi->map_sectors << sb->s_blocksize_bits) - 1);
-+		if (!err)
-+			err = blkdev_issue_flush(sb->s_bdev);
-+		if (!err)
-+			EXFAT_I(inode)->new_clusters = false;
-+	}
-+	mutex_unlock(&sbi->s_lock);
++	if (READ_ONCE(ei->clusters_synced) == got)
++		return 0;
++	err = sync_blockdev_range(sb->s_bdev, fat,
++			fat + ((loff_t)sbi->num_FAT_sectors << sb->s_blocksize_bits) - 1);
++	if (!err)
++		err = sync_blockdev_range(sb->s_bdev, map,
++				map + ((loff_t)sbi->map_sectors << sb->s_blocksize_bits) - 1);
++	if (!err)
++		err = blkdev_issue_flush(sb->s_bdev);
++	if (!err)
++		WRITE_ONCE(ei->clusters_synced, got);
 +	return err;
 +}
 +
  int exfat_file_fsync(struct file *filp, loff_t start, loff_t end, int datasync)
  {
  	struct inode *inode = filp->f_mapping->host;
-@@ -577,6 +608,12 @@
+@@ -577,6 +612,12 @@
  	if (unlikely(exfat_forced_shutdown(inode->i_sb)))
  		return -EIO;
  
@@ -85,21 +93,22 @@ has the old order too, read only.
  		return err;
 --- a/fs/exfat/inode.c
 +++ b/fs/exfat/inode.c
-@@ -184,6 +184,7 @@
- 				inode_needs_sync(inode));
- 		if (ret)
- 			return ret;
-+		ei->new_clusters = true;
+@@ -212,6 +212,7 @@
+ 				if (exfat_ent_set(sb, last_clu, new_clu.dir))
+ 					return -EIO;
+ 		}
++		atomic_inc_return_release(&ei->clusters_got);
  
- 		if (new_clu.dir == EXFAT_EOF_CLUSTER ||
- 		    new_clu.dir == EXFAT_FREE_CLUSTER) {
+ 		num_clusters += num_to_be_allocated;
+ 		*clu = new_clu.dir;
 --- a/fs/exfat/super.c
 +++ b/fs/exfat/super.c
-@@ -196,6 +196,7 @@
+@@ -196,6 +196,8 @@
  		return NULL;
  
  	init_rwsem(&ei->truncate_lock);
-+	ei->new_clusters = false;
++	atomic_set(&ei->clusters_got, 0);
++	ei->clusters_synced = 0;
  	return &ei->vfs_inode;
  }
  

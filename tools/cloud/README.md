@@ -586,9 +586,25 @@ without a write more. A file that never gets an `fsync`, or whose entry Linux wr
 | --- | --- | --- | --- | --- |
 | exfat-replace.patch alone, builds 19 and 20 | 3,392 | 96 (48) | 0 | 228 (57) |
 | The first version, for some hours on `main`: the emptied entry went first too | 3,342 | 0 | **204 (101)** | 96 (3) |
-| exfat-new-file.patch | 3,014 | 0 | 0 | 108 (53) |
+| exfat-new-file.patch | 3,092 | 0 | 0 | 108 (55) |
 
 The last column has no cure in the driver. Such a program has to write beside its file and rename, as ours do.
+
+**A file deleted just before a save** (`Deleted 1.gba`, 48 times). Its freed blocks reach the card before its name goes, so
+a cut can bring the name back on free blocks. Same writes, 570, and about as many of the cards, but more of those
+with every write in order, because the save's own steps now lie between the two:
+
+| Driver | Name back, blocks marked free | Name back, blocks already another file's |
+| --- | --- | --- |
+| exfat-replace.patch alone | 131 (6) | 8 (2) |
+| exfat-new-file.patch | 129 (81) | 2 (2) |
+
+It harms only when the person deletes the returned file again after another file got the blocks. The updater and
+the app store are safe: they take the name off, sync, and free the blocks then. For every other delete that would be one card write more. Not built.
+
+**A save must not hold up a game that loads.** The first version on `main` kept the partition's lock during its writes. With a card
+of 20 writes a second, a program that looked for files during 20 saves waited 2,028 ms together, against 1,036 without the patch.
+The lock is not held any more: 1,021 ms (guest, once each, a throwaway program).
 
 ## exFAT rename check
 
