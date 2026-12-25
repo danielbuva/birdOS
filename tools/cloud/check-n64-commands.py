@@ -342,6 +342,29 @@ def near_lights(scene):
     scene.want(64, 40, 32, 32, (242, 64, 248), "a blue shape in a red light")
 
 
+def foggy(scene):
+    """Hybrid Heaven: a floor that reaches under the camera. The console cuts it off in front of the camera and
+    works out the fog there, so the corners behind the camera must not count as far away."""
+    near, far = 32, 1024
+    lens = scene.keep(scene.at.matrix([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, (far + near) / (far - near), 1],
+                                       [0, 0, -2 * far * near / (far - near), 0]]))
+    scene.cmd(0xDA380000 | 7, lens)
+    scene.cmd(0xF8000000, int.from_bytes(bytes(RED) + b"\xFF", "big"))
+    scene.cmd(0xE7000000)
+    scene.cmd(0xEF000000 | 1 << 20 | 6 << 9, 3 << 30 | 2 << 26 | SOLID & 0x33330000 | SOLID & 0xFFFF)
+    scene.mode(SMOOTH | 0x10000)
+    scene.cmd(0xDB080000, 1280 << 16 | -1024 & 0xFFFF)      # none up to 0.8 of the depth, all of it at the end
+    for number, corners in enumerate((
+            [(-600, -64, -200), (600, -64, -200), (600, -64, 240), (-600, -64, 240)],
+            [(-500, 667, 1010), (500, 667, 1010), (500, 167, 1010), (-500, 167, 1010)])):
+        place = scene.keep(b"".join(struct.pack(">hhhHhh4B", *corner, 0, 0, 0, *GREEN, 255) for corner in corners))
+        scene.cmd(0x01000000 | 4 << 12 | (number * 4 + 4) * 2, place)
+        scene.fill(number * 4)
+    scene.want(100, 160, 120, 30, GREEN, "a floor under the camera, at some distance")
+    scene.want(100, 200, 120, 34, GREEN, "the same floor at the feet")
+    scene.want(90, 45, 140, 50, RED, "a wall at the end, all fog")
+
+
 def words(scene):
     """GoldenEye: a second command sets a word, here where a part of the memory begins."""
     scene.cmd(0xBD000000 | 5 << 2 << 8 | 6, 0x200000)
@@ -376,6 +399,7 @@ SCENES = {
     "reflections": (mirrored, {}),
     "a table of light, F-Zero X": (shining, {"name": named(b"F3DFLX.Rej  fifo 2.04H")}),
     "lights at a place, Turok 2": (near_lights, {"total": 0xE44DF568}),
+    "fog on a floor under the camera, Hybrid Heaven": (foggy, {}),
     "Nintendo's F3DEX 2.06, Harvest Moon 64": (mirrored, {"name": named(b"F3DEX       fifo 2.06 "), "adds": 0x28B9E}),
     "words, GoldenEye": (words, {"name": b"RSP SW Version: 2.0G, 09-30-96", "old": True, "total": 0x302BCA09}),
 }
