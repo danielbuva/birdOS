@@ -18,6 +18,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
+import layout
 import offline as u
 
 put = importlib.import_module("test-offline").put
@@ -775,15 +776,33 @@ class OneBuild(BuildFixture):
         self.assertRaisesRegex(ValueError, "signature verification", u.install_build,
                                self.flash, self.data, bundle, self.trusted)
 
+    def test_two_builds_always_fit_on_the_boot_drive(self):
+        """BIRD stays at 128 MiB (dani, 2026-12-25). A build is refused when it is
+        signed, long before a card would refuse it for lack of room."""
+        self.assertEqual(layout.BOOT_MIB, 128)
+        # What FAT32 leaves of it, both tables and the reserved sectors taken off
+        # generously, then the margin of an install and 4 MiB for everything else.
+        self.assertGreaterEqual((layout.BOOT_MIB << 20) - (2 << 20), 2*u.BOOT_ROOM + u.MARGIN + (4 << 20))
+        self.assertLess(u.KERNEL_LIMIT*2, u.BOOT_ROOM)
+        needs = u.boot_room(u.inventory(self.bundle("v4", 4, 1)/"boot"))
+        with patch.object(u, "BOOT_ROOM", needs + 200):  # The digits of a size may differ.
+            self.bundle("v2", 2, 1)
+        with patch.object(u, "BOOT_ROOM", needs - 200):
+            self.assertRaisesRegex(ValueError, "beside the build before", self.bundle, "v3", 3, 1)
+        self.assertFalse((self.root/"bundle-v3/build.json").exists())
+
     def test_trust_files(self):
         one = self.pub.read_bytes()
         third = self.keys("third", self.key, self.spare, self.other).read_bytes()
-        extra = self.root/"extra"
-        subprocess.run(["openssl", "genrsa", "-out", extra, "2048"], check=True, capture_output=True)
-        four = third + subprocess.check_output(["openssl", "pkey", "-in", extra, "-pubout"])
-        for text in (b"", one*2, one+b"extra\n", four, one[:-40]):
+        more = []
+        for n in range(4):  # Two builds' keys, all of them different, and one too many.
+            subprocess.run(["openssl", "genrsa", "-out", self.root/f"extra{n}", "2048"], check=True, capture_output=True)
+            more.append(subprocess.check_output(["openssl", "pkey", "-in", self.root/f"extra{n}", "-pubout"]))
+        (self.root/"six").write_bytes(third + b"".join(more[:3]))
+        self.assertEqual(len(u.public_keys(self.root/"six")), 6)
+        for text in (b"", one*2, one+b"extra\n", third + b"".join(more), one[:-40]):
             (self.root/"bad").write_bytes(text)
-            self.assertRaisesRegex(ValueError, "one to three different", u.public_keys, self.root/"bad")
+            self.assertRaisesRegex(ValueError, "one to six different", u.public_keys, self.root/"bad")
         self.assertEqual([size for size, _ in u.public_keys(self.trusted)], [384, 256])
 
     def test_replacing_a_key_over_an_update(self):

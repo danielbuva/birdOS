@@ -325,6 +325,26 @@ class Rescue(fixtures.BuildFixture):
         u.accept_build(self.flash, self.data, self.pub)
         self.assertEqual(self.run_tool("offered"), 1)
 
+    def sign_again(self, folder, prefix="", **changes):
+        body = folder/(prefix+"build.json")
+        body.write_bytes(u.encode({**json.loads(body.read_bytes()), **changes}))
+        subprocess.run(["openssl", "dgst", "-sha256", "-sign", self.key, "-out", folder/(prefix+"build.sig"), body], check=True)
+
+    def test_the_build_before_had_another_kernel(self):
+        self.sign_again(self.data/"Bird/runtime", "v1.", contract={**u.build_contract(), "kernel": "6.18.2", "state": 0})
+        u.install_build(self.flash, self.data, self.bundle("v2", 2, 1), self.pub)
+        self.assertEqual((self.run_tool("offered"), self.said), (0, "v1"))
+        self.assertEqual(self.run_tool("revert"), DONE, self.log)
+        self.assertEqual(self.active(), "v1")
+        # Never a build for another handheld or another kind of card.
+        for other in (dict(model="anbernic,rg35xx-sp"), dict(layout="bird-layout-v1-B")):
+            u.install_build(self.flash, self.data, self.root/"bundle-v2", self.pub)
+            self.sign_again(self.data/"Bird/runtime", "v1.", contract={**u.build_contract(), **other})
+            self.assertEqual(self.run_tool("offered"), 1)
+            self.assertRaisesRegex(ValueError, "incompatible build description", u.revert_build, self.flash, self.data, self.pub)
+            self.sign_again(self.data/"Bird/runtime", "v1.", contract=u.build_contract())
+            u.revert_build(self.flash, self.data, self.pub)
+
     def active_after_cut(self):
         return u.selected(self.flash/u.SELECTOR)
 
@@ -584,6 +604,11 @@ class Rescue(fixtures.BuildFixture):
         self.update_file(name="v1.zip")
         no(NO_FILE, "")
         other = self.update_file(self.bundle("v2", 2, 1), "v2.birdupdate")
+        no(REFUSED, "another version")
+        # Also one of a form that this tool can't read. Copying it again would not help.
+        later = shutil.copytree(self.root/"bundle-v2", self.root/"later")
+        self.sign_again(later, start=dict(needs=2))
+        self.update_file(later, "v2.birdupdate")
         no(REFUSED, "another version")
         # A copy that stopped, or rotted anywhere: never half a repair.
         good = self.update_file()

@@ -1,0 +1,87 @@
+A read of a control register, and interrupts off and on, without a walk through the interpreter.
+
+A game's system turns interrupts off and on around nearly everything it does: MFC0 and MTC0 of the Status register. The
+translator called the interpreter's functions for each, which look up the emulator's state a dozen times. Now a register
+whose value is simply the last one written is read where it lies, and Count is worked out in one step. A write to Status
+takes a short way that does what cached_interp_MTC0 does for it, unless more is to do: the other half of the float
+registers, or an interrupt that is due. Then nothing has been changed yet and the old way runs. The clock, the order of
+interrupts and saved positions stay the same.
+
+Check: tools/cloud/check-n64-jumps.py.
+
+--- a/mupen64plus-core/src/device/r4300/new_dynarec/new_dynarec.c
++++ b/mupen64plus-core/src/device/r4300/new_dynarec/new_dynarec.c
+@@ -2346,16 +2346,62 @@
+   UPDATE_COUNT_OUT
+ }
+ 
++/* Registers whose value is simply the last one written: a read needs no call.
++ * Count and Random move with time, the unused ones answer with the latch. */
++static int cop0_plain(int copr)
++{
++  return copr!=CP0_COUNT_REG && copr!=CP0_RANDOM_REG && copr!=CP0_UNUSED_7
++      && !(copr>=CP0_UNUSED_21 && copr<=CP0_UNUSED_25) && copr!=CP0_UNUSED_31;
++}
++
+ static void MFC0_new(int copr, int count)
+ {
++  if (copr == CP0_COUNT_REG) {
++    /* games ask for the time in their waiting loops */
++    struct r4300_core* r4300 = &g_dev.r4300;
++    struct new_dynarec_hot_state* state = &r4300->new_dynarec_hot_state;
++    uint32_t now = r4300->cp0.next_interrupt + state->cycle_count + count;
++    state->cp0_regs[CP0_COUNT_REG] = now;
++    state->rt = (int32_t)now;
++    return;
++  }
+   UPDATE_COUNT_IN
+   state->fake_pc.f.r.nrd = copr;
+   cached_interp_MFC0();
+   UPDATE_COUNT_OUT
+ }
+ 
++/* Interrupts off and on again, which every call of a game's system does.  The
++ * same as cached_interp_MTC0 for Status, without looking up the running
++ * emulator's state a dozen times.  Returns 0 with nothing changed when more is
++ * to do: the other half of the float registers, or an interrupt that is due. */
++static int status_new(int count)
++{
++  struct r4300_core* r4300 = &g_dev.r4300;
++  struct new_dynarec_hot_state* state = &r4300->new_dynarec_hot_state;
++  uint32_t status = (uint32_t)state->rt & ~UINT32_C(0x080000);   /* that bit isn't writable */
++  uint32_t cause = state->cp0_regs[CP0_CAUSE_REG] & ~CP0_CAUSE_IP2;
++
++  if ((status ^ state->cp0_regs[CP0_STATUS_REG]) & CP0_STATUS_FR || state->cycle_count + count >= 0)
++    return 0;
++  if (r4300->mi->regs[MI_INTR_REG] & r4300->mi->regs[MI_INTR_MASK_REG])
++    cause |= CP0_CAUSE_IP2;
++  if ((status & (CP0_STATUS_IE | CP0_STATUS_EXL | CP0_STATUS_ERL)) == CP0_STATUS_IE
++      && status & cause & UINT32_C(0xFF00))
++    return 0;
++  state->cp0_latch = (int32_t)state->rt;
++  state->cp0_regs[CP0_STATUS_REG] = status;
++  state->cp0_regs[CP0_CAUSE_REG] = cause;
++  state->cp0_regs[CP0_COUNT_REG] = r4300->cp0.next_interrupt + state->cycle_count + count;
++  state->pending_exception = 0;
++  r4300->delay_slot = 0;
++  return 1;
++}
++
+ static void MTC0_new(int copr, int count, int pcaddr)
+ {
++  if (copr == CP0_STATUS_REG && status_new(count))
++    return;
+   UPDATE_COUNT_IN
+   state->pcaddr = pcaddr;
+   r4300->delay_slot = 0;
+@@ -5800,6 +5846,10 @@
+       signed char t=get_reg(i_regs->regmap,rt1[i]);
+       char copr=(source[i]>>11)&0x1f;
+       if(t>=0) {
++        if(cop0_plain(copr)) {
++          emit_readword((uintptr_t)&g_dev.r4300.new_dynarec_hot_state.cp0_regs[copr],t);
++          return;
++        }
+         reglist&=~(1<<t);
+ 
+         int cc=get_reg(i_regs->regmap,CCREG);

@@ -400,12 +400,8 @@ measurements are in the linked evidence. Reopen one only with a new reason.
 
 ## Decisions for dani
 
-1. **BIRD size for the public release.** The [alpha](docs/ALPHA.md) uses one
-   loader, `fe50103b`, on every unit and 128 MiB (dani, 2026-12-22). Alpha and
-   beta images may require a reflash later; the never-reflash rule applies
-   from the full public release onward, so choose the final size after the
-   [pre-release architecture pass](docs/BOOT_CONTRACT.md#pre-release-architecture-pass-deferred).
-   [Options](docs/ONE_BUILD_UPDATE.md#decisions-for-dani).
+1. **The loader for the public release.** It is to be [exhausted, then locked](docs/LOADER_LOCK.md) before the
+   alpha. BIRD's size is decided: [128 MiB for good](docs/UPDATE_SPACE_BUDGET.md#a-builds-half-of-bird) (dani, 2026-12-25).
 2. **An LPDDR3 unit.** The loader for [both memory types](docs/LPDDR3.md)
    passed 60 restarts and 5 power-ons on B, an LPDDR4 unit. No LPDDR3 unit has
    run it. Getting one is the only real proof before the public release. One bought new
