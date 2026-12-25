@@ -3,7 +3,9 @@
  * Built plain it is a preload that stands for udev and evdev. Built with -DCORE it is
  * the libretro core that writes down what it reads. check-input.py runs two RetroArch builds with the
  * same script and compares what each wrote. A device is a named pipe in BIRD_INPUT_DIR.
- * The script moves on once per frame that RetroArch polls, also in its menu or paused. */
+ * The script moves on once per frame that RetroArch polls, also in its menu or paused.
+ * With BIRD_INPUT_PORT it also asks RetroArch's command port something now and then and
+ * writes down how many frames the answer took. */
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <dlfcn.h>
@@ -21,6 +23,8 @@
 #include <sys/sysmacros.h>
 #include <time.h>
 #include <unistd.h>
+#include <arpa/inet.h>
+#include <sys/socket.h>
 #include <libudev.h>
 #include <libretro.h>
 
@@ -102,7 +106,7 @@ struct udev_device { struct unit *unit; const char *action; };
 struct udev_list_entry { unsigned at; };
 struct udev_enumerate { char property[64]; struct udev_list_entry items[UNITS]; unsigned count; };
 
-static void send(struct unit *u, int type, int code, int value)
+static void tell(struct unit *u, int type, int code, int value)
 {
     struct input_event e = {.type = type, .code = code, .value = value};
     if (u->there && write(u->feed, &e, sizeof(e)) != sizeof(e)) abort();
@@ -126,11 +130,34 @@ static void plug(struct unit *u, bool add)
     }
 }
 
+/* One question at a time: the next goes out 20 frames after the last answer. */
+static void ask(bool modified)
+{
+    static int line = -1;
+    static unsigned asked, next = 40;
+    static bool during;
+    const char *port = getenv("BIRD_INPUT_PORT");
+    struct sockaddr_in to = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    char answer[64];
+    if (!port) return;
+    if (line < 0) line = socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK, 0);
+    to.sin_port = htons((uint16_t)atoi(port));
+    if (asked && recv(line, answer, sizeof(answer), 0) > 0) {
+        fprintf(bird_out, "%u answer after %u%s\n", bird_tick, bird_tick - asked, during ? ", modifier held" : "");
+        asked = 0;
+        next = bird_tick + 20;
+    } else if (!asked && bird_tick >= next && sendto(line, "VERSION", 7, 0, (void *)&to, sizeof(to)) == 7) {
+        asked = bird_tick;
+        during = modified;
+    }
+}
+
 static void step(void)
 {
     static bool held[UNITS][BUTTONS], down[UNITS][16];
     if (++bird_tick >= last) { fprintf(bird_out, "\nend after %u frames of the core\n", bird_runs); fflush(bird_out); _exit(0); }
     if (bird_tick < 30) return;
+    ask(held[0][modifier]);
     if (!roll(150)) { struct unit *u = &units[2 + roll(UNITS - 2)]; plug(u, !u->there); if (!u->there) memset(held[u - units], 0, sizeof(held[0])), memset(down[u - units], 0, sizeof(down[0])); }
     for (unsigned n = 0; n < UNITS; n++) {
         struct unit *u = &units[n];
@@ -140,16 +167,16 @@ static void step(void)
             /* Leaving the game ends the run, so the modifier and Start never meet. */
             if ((b == 9 && held[n][modifier]) || (b == modifier && (held[n][9] || (!held[n][b] && roll(4))))) continue;
             held[n][b] = !held[n][b];
-            send(u, EV_KEY, buttons[b], held[n][b]);
-            if (!roll(6)) send(u, EV_ABS, (int[]){ABS_X, ABS_Y, ABS_RX, ABS_RY}[roll(4)], (int)roll(65535) - 32767);
+            tell(u, EV_KEY, buttons[b], held[n][b]);
+            if (!roll(6)) tell(u, EV_ABS, (int[]){ABS_X, ABS_Y, ABS_RX, ABS_RY}[roll(4)], (int)roll(65535) - 32767);
         } else if (u->kind == KEYS) {
             unsigned k = roll(n == 1 ? 2 : sizeof(typed) / sizeof(*typed));
             if (n == 1 && roll(8)) continue;
             down[n][k] = !down[n][k];
-            send(u, EV_KEY, n == 1 ? (int[]){KEY_VOLUMEUP, KEY_VOLUMEDOWN}[k] : typed[k], down[n][k]);
+            tell(u, EV_KEY, n == 1 ? (int[]){KEY_VOLUMEUP, KEY_VOLUMEDOWN}[k] : typed[k], down[n][k]);
         } else {
-            send(u, EV_REL, roll(2) ? REL_X : REL_Y, (int)roll(21) - 10);
-            if (!roll(4)) { down[n][0] = !down[n][0]; send(u, EV_KEY, BTN_LEFT, down[n][0]); }
+            tell(u, EV_REL, roll(2) ? REL_X : REL_Y, (int)roll(21) - 10);
+            if (!roll(4)) { down[n][0] = !down[n][0]; tell(u, EV_KEY, BTN_LEFT, down[n][0]); }
         }
     }
 }

@@ -1,6 +1,7 @@
 Ask only about the pads, keys and mice that are there, and about hotkeys only
 while their modifier is down. docs/FRAME_LATENCY.md, "What RetroArch itself
 costs per frame". check-input.py proves that nothing reads differently.
+Commands are also read while the hotkey button is held.
 
 --- a/input/drivers/udev_input.c
 +++ b/input/drivers/udev_input.c
@@ -229,7 +230,51 @@ costs per frame". check-input.py proves that nothing reads differently.
     /* Invalidate joypad state bitmask cache for the new frame */
     memset(input_st->joypad_state_cache_valid, 0,
           sizeof(input_st->joypad_state_cache_valid));
-@@ -7847,7 +7925,7 @@ void input_driver_collect_system_input(input_driver_state_t *input_st,
+@@ -7086,6 +7164,22 @@ void input_driver_poll(void)
+ 
+    input_st->turbo_btns.count++;
+ 
++   /* birdOS: before the return below, or a held hotkey button holds back
++    * every command: the next game's name, the brightness, the battery. */
++#ifdef HAVE_COMMAND
++   for (i = 0; i < ARRAY_SIZE(input_st->command); i++)
++   {
++      if (input_st->command[i])
++      {
++         memset(input_st->command[i]->state,
++                0, sizeof(input_st->command[i]->state));
++
++         input_st->command[i]->poll(
++            input_st->command[i]);
++      }
++   }
++#endif
++
+    if (input_st->flags & INP_FLAG_BLOCK_LIBRETRO_INPUT)
+    {
+       for (i = 0; i < max_users; i++)
+@@ -7481,20 +7575,6 @@ void input_driver_poll(void)
+       } /* for (i = 0; i < max_users; i++) */
+    }
+ 
+-#ifdef HAVE_COMMAND
+-   for (i = 0; i < ARRAY_SIZE(input_st->command); i++)
+-   {
+-      if (input_st->command[i])
+-      {
+-         memset(input_st->command[i]->state,
+-                0, sizeof(input_st->command[i]->state));
+-
+-         input_st->command[i]->poll(
+-            input_st->command[i]);
+-      }
+-   }
+-#endif
+-
+ #ifdef HAVE_NETWORKGAMEPAD
+    /* Poll remote */
+    if (input_st->remote)
+@@ -7847,7 +7927,7 @@ void input_driver_collect_system_input(input_driver_state_t *input_st,
        *sec_joypad                      = NULL;
  #endif
     unsigned block_delay                = settings->uints.input_hotkey_block_delay;

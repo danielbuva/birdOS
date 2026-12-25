@@ -59,6 +59,10 @@ and checked by the freeze. The system draws one only after a choice in the Game 
 - **22 goes only over 21, or over USB with `main`'s updater.** 20's own updater refuses a build with `START`. So B needs 21 first.
 - **A build that shows the menu but never gets applications ready is not counted** when a person switches it off normally. The way back from it is Manage > Software > Updates, or L2+R2 at the start.
 
+- **Found on C with build 20 and repaired after 21 was frozen:** ports start the quick way and get the in-game menu, and a guide's `.txt` beside a PSP or DS game
+  no longer takes that game's menu away (`2f885849`, tried on C); the game switch sees a second card's games (`6b24f99a`) and
+  shows the next game's name in RetroArch while Menu is held, which zoom and brightness need as well (RetroArch from `main`, [why](GAME_SWITCH.md#on-c)).
+
 ### One day
 
 **In the cloud, before the freeze and beside it.** It takes nobody's machine.
