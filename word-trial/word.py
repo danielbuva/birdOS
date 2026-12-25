@@ -80,12 +80,14 @@ def main():
         old, _ = t["jump"](payload, Path(os.environ["BIRDJUMP_KO"]).read_bytes())
         if not hangs:
             print(first({"watch": WATCH, "late": "sleep 20; devmem %s 32 0x42534601; devmem %s 32; %s" % (COUNT, COUNT, RESTART), "early": RESTART}[a.arm]), flush=True)
-            old = "trial"
             if a.arm == "watch":
                 ssh(RESTART, check=False)
             end = time.time() + 90
             while time.time() < end:    # until the card's own start answers
-                line = ssh("cat /proc/cmdline", check=False, timeout=8) if t["boot_id"]() else ""
+                try:
+                    line = ssh("cat /proc/cmdline", check=False, timeout=8)
+                except subprocess.TimeoutExpired:
+                    continue
                 if line and "bird.trial=1" not in line:
                     break
                 time.sleep(.3)
