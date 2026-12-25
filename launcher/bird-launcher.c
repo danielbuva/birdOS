@@ -34,6 +34,13 @@ typedef signed long s64;
 #include "bird-battery-policy.h"
 #include "bird-charger-start.h"
 #include "bird-battery-empty.h"
+/* Two drawing helpers made small, so the early menu still fits with the charger
+ * start on. With it off the menu is as if they were not marked. */
+#if BIRD_CHARGER_START
+#define CHARGER_SMALL __attribute__((noinline, minsize))
+#else
+#define CHARGER_SMALL
+#endif
 #include "menu.generated.h"
 #include "catalog.generated.h"
 #include "theme.generated.h"
@@ -5539,7 +5546,7 @@ static int on_language_row(void) {
            menu_node[selected_node()].target == SETTING_LANGUAGE;
 }
 
-static __attribute__((noinline, minsize)) const char *selected_action(void) {
+static CHARGER_SMALL const char *selected_action(void) {
     u32 item = item_on_row(selection);
     u32 kind = selected_kind();
     if (current_selection_matches_pending()) return menu_word[WORD_CANCEL];
@@ -5608,7 +5615,7 @@ static const char *pending_launch_name(
         catalog_media_category_first(pending->active_index) + pending->index);
 }
 
-static __attribute__((noinline, minsize)) void draw_pending_status(const struct launcher_palette *palette) {
+static CHARGER_SMALL void draw_pending_status(const struct launcher_palette *palette) {
     const char *prefix;
     const char *name;
     u32 prefix_length;
