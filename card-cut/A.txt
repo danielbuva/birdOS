@@ -1,0 +1,24 @@
+Card-cut trial on A, 2026-12-25, three rounds: jump-lab.bin eaa71612, card-cut.cpio.gz, --hang, rdinit=/none panic=0, build 18.
+spl-ticks in ms from counter zero.
+
+ordinary restart before:
+  spl-ticks entry 27.76, rails 29.14, ram 51.50, card 66.81, read 75.04, jump 75.19 
+  boot-safe 0,1; bird-boot 1
+
+round 1: back by itself in build 18, 23 s after the start
+  spl-ticks entry 27.62, rails 28.99, ram 51.35, card 66.66, read 74.91, jump 75.07
+  boot-loader bird-boot 1; boot-safe 0,1
+  last restart: clean-restart | on 0x04 off 0x02 fault 0x00
+  mmc0 error lines: 0 | card found: 0.146549 s | card check rc 0
+
+round 2: back by itself in build 18, 23 s after the start
+  spl-ticks entry 27.60, rails 28.97, ram 51.33, card 66.64, read 74.86, jump 75.01
+  boot-loader bird-boot 1; boot-safe 0,1
+  last restart: clean-restart | on 0x04 off 0x02 fault 0x00
+  mmc0 error lines: 0 | card found: 0.141997 s | card check rc 0
+
+round 3: back by itself in build 18, 23 s after the start
+  spl-ticks entry 27.62, rails 28.99, ram 51.35, card 66.65, read 74.91, jump 75.06
+  boot-loader bird-boot 1; boot-safe 0,1
+  last restart: clean-restart | on 0x04 off 0x02 fault 0x00
+  mmc0 error lines: 0 | card found: 0.146507 s | card check rc 0
