@@ -144,6 +144,8 @@ footer p:last-child a { margin-right: 0; }
 .nest svg { position: absolute; width: 74%; height: 74%; left: 13%; bottom: 9%; }
 .nest.flock svg { width: 54%; height: 54%; left: 2%; bottom: 12%; } .nest.flock svg:nth-child(2) { left: 45%; } .nest.flock svg:nth-child(3) { left: 23%; bottom: 3%; }
 .preset:hover .nest svg { animation: hop .5s; }
+.preset[aria-pressed="true"] { border-color: var(--on-line); box-shadow: 0 0 0 3px var(--on-line), 0 4px 0 var(--edge); }
+.small .side-in { cursor: pointer; pointer-events: auto; }
 .preset.own { background: var(--sun); color: #0B0D15; border-color: #0B0D15; } .preset.own .sz { color: inherit; }
 .nest.egg { background: #fff linear-gradient(#A9D8B8, #A9D8B8) 0 100% / 100% 26% no-repeat; } .nest.egg svg { width: 62%; height: 76%; left: 19%; }
 .wearing { margin: 0 0 .7rem; display: flex; flex-wrap: wrap; gap: 0 .8rem; align-items: center; font-weight: 600; } .wearing .linkish { color: inherit; padding: .2rem 0; }
@@ -355,3 +357,5 @@ progress { display: block; width: 100%; height: 1.4rem; accent-color: var(--oran
   html:has([data-on="features"]) { scroll-padding-top: 9.5rem; }
   .bar .btn { padding-inline: 1rem; } .bar-what #bar-size { white-space: normal; line-height: 1.2; }
 }
+/* On a phone the bar holds its two ways and the name, without the bird. */
+@media (max-width: 40rem) { .bar .bar-what > svg { display: none; } .bar .btn { padding-inline: .8rem; } .bar-acts { gap: .4rem; max-width: 70%; } }

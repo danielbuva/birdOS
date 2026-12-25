@@ -1133,3 +1133,46 @@ static void bb_cost(int moving) {
     bb.old_left = BB_W / 2 - 120, bb.old_right = BB_W / 2 + 200;
     bb_sweep(BB_SWEEP_MS / 2U);
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void bb_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        bb_rect(x0 + in, y, x1 - x0 - 2 * in, 1, tone);
+    }
+}
+
+/* A lineup card under the lights: amber lamps along the top, the chosen line lit white. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 8;
+
+    bb_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, BB_AMBER);
+    bb_slab(x0, top, x1, bottom, r, BB_CARD);
+    bb_rect(x0, top, x1 - x0, 56, BB_NIGHT);
+    for (int x = x0 + 16; x < x1 - 12; x += 22) bb_slab(x, top + 50, x + 7, top + 57, 3, BB_AMBER);
+    (void)bb_write(&bb_name, x0 + 26, (top + 30) + 9, v->title, BB_AMBER, 220);
+    if (v->battery[0])
+        (void)bb_write(&bb_small, x1 - 26 - bb_width(&bb_small, v->battery), (top + 30) + 6, v->battery, BB_GREY, 90);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? BB_INK : BB_WHITE;
+        if (lit) bb_rect(x0 + 18, mid - 21, x1 - x0 - 36, 42, BB_PAPER);
+        if (row == v->light) {
+            (void)bb_write(&bb_name, end - 10, (mid) + 9, ">", tone, 20), end -= 22;
+            end -= bb_width(&bb_name, v->value);
+            (void)bb_write(&bb_name, end, (mid) + 9, v->value, tone, 90);
+            (void)bb_write(&bb_name, end - 20, (mid) + 9, "<", tone, 20), end -= 34;
+        }
+        (void)bb_write(&bb_name, x0 + 44, (mid) + 9, v->label[row], tone, end - x0 - 44);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = bb_write(&bb_small, x, (y) + 6, "A ", BB_AMBER, 40) + 8;
+    x = bb_write(&bb_small, x, (y) + 6, v->open, BB_GREY, 130) + 24;
+    x = bb_write(&bb_small, x, (y) + 6, "B ", BB_AMBER, 40) + 8;
+    (void)bb_write(&bb_small, x, (y) + 6, v->back, BB_GREY, 130);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    quick_swap(bb_back, at);
+    return at;
+}

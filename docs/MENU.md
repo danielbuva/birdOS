@@ -105,10 +105,12 @@ screen; Menu or B closes it (dani, 2026-12-24). Code: `launcher/bird-quick.h`. I
   other drawing goes to a copy, which is put back when it closes (the screensaver's way).
 - **A look's own colours, letters and corners:** `#define LOOK_PANEL 1` and two functions
   ([bird-quick-style.h](../launcher/bird-quick-style.h)). Robin, Lyrebird, Condor and Waxbill have them.
-- **A panel a look draws itself:** `#define LOOK_PANEL_DRAWS 1` and `look_panel_draw`. Jay, Nuthatch, Weaver,
-  Goldcrest, Roller, Crossbill, Roadrunner, Waxwing, Courser, Jotter, Cardinal, Lovebird, Tumbler, Fantail, Shearwater, Albatross, Familiar, Raven, Owlet, Turnstone, Roost, Pigeonholes, Lorikeet and Cockatoo (big cards, a picture and a word each) have it. It is drawn in ordinary memory and
-  only its rectangle goes to the screen. Every other look shows the in-game menu's shape until it has one of the two.
-  A language with letters of its own uses the menu's letters.
+- **A panel a look draws itself:** `#define LOOK_PANEL_DRAWS 1` and `look_panel_draw`, which returns the rectangle
+  to show (`LOOK_PANEL_WHEN` names when the plain one is drawn instead). Every look has its own panel except Robin,
+  Lyrebird, Condor and Waxbill, which keep the in-game menu's shape in their own colours and letters, and Phoebe,
+  which is on hold. Artbook without its art pack and Plumage without its pack show the plain one. Cockatoo has big
+  cards with a picture and a word each. Only the panel's rectangle goes to the screen. A language with letters of
+  its own uses the menu's letters.
 - **Cost:** nothing while closed. Opening copies the screen once (720 x 480 read from the framebuffer; not timed on a
   unit). The menu program is 3.7 KB larger in both copies, about 1.6 KB compressed: an estimated 0.07 ms of each start.
 
