@@ -117,6 +117,7 @@ The model is written by hand, so a proof here says nothing about a loader file u
    | c2d2fb9dc | None ends elsewhere |
    | ae2666462 | A person's own `extlinux.conf` was passed over after an unfinished start, and its spare build came from `trial.conf`. Both mended |
    | 19f01c78c | 11.9 million runs, 29,696 end elsewhere for one reason: at the count 3 a `START` that is no good doesn't lead to the [spare build](#a-spare-build). With `unfinished < SPARED` in `step_spare()` none do |
+   | db629e847 | That line is in. 0 of 11.9 million runs differ |
 3. **Each kind of start on the emulated board,** with the built file: the words and the fault put in, and who starts and which words are left compared with the model.
    [check-bird-boot.py](../cloud/check-bird-boot.py) has a part of these cases for today's bird-boot.
 4. **Updates as in [replay.py](../update-model/replay.py):** the real updater ended before each write, the folders compared.
