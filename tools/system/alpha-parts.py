@@ -50,8 +50,7 @@ for _line in Path(__file__).with_name("cores.lock").read_text().splitlines():
 LAYOUT = "in-system"
 
 
-# The cores added after that are a choice each, small as they are (dani, 2026-12-25:
-# "all are optional through configurator").
+# The cores added after that are a choice each, small as they are (the owner, 2026-12-25).
 CHOSEN = {"core-" + name for name in (
     "quasi88", "x1", "np2kai", "opera", "nano-j2me", "vice-xvic", "vice-xplus4", "vice-x128", "vice-xpet", "simcp")}
 

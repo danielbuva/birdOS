@@ -59,8 +59,8 @@ core parts' rows. A `-core-NAME` or `-openbor` line that a card may hold in `cho
 no start and no launch, and an update keeps it without effect.
 
 The exception is the cores added after that (PC-88, PC-98, Sharp X1, SAM Coupé, VIC-20, Plus/4, C128, PET, 3DO
-and Java; `CHOSEN` in alpha-parts.py): dani asked for each to be a choice on the card page ("all are optional
-through configurator unless they prove better on the device switched on or off", 2026-12-25). Each is a part,
+and Java; `CHOSEN` in alpha-parts.py): the owner asked for each to be a choice on the card page, unless one proves
+to cost nothing switched on (2026-12-25). Each is a part,
 so its first game mounts it, and a mounted part holds memory (below). The handheld adds and deletes each one.
 
 - The music and video player (`mpv`) is in SYSTEM too, so it is on every card.
