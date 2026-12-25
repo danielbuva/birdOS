@@ -255,7 +255,7 @@ rm -f "$STATE"
 # The native owner comes first for a library request only. A decline goes to
 # the script once. Any other status is final. A dead owner's lease calls
 # recovery until it is gone.
-eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p;/^play_note() {$/,/^}$/p;/^play_enabled() {$/,/^}$/p;/^read_apps() {$/,/^}$/p;/^play_limit_begin() {$/,/^}$/p;/^play_limit_end() {$/,/^}$/p;/^after_game_start() {$/,/^}$/p;/^after_game_stop() {$/,/^}$/p;/^after_games() {$/,/^}$/p;/^take_switch() {$/,/^}$/p;/^run_games() {$/,/^}$/p;/^player_enter() {$/,/^}$/p;/^player_known() {$/,/^}$/p;/^player_may_start() {$/,/^}$/p;/^run_players() {$/,/^}$/p;/^stop_save_adoption() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p;/^play_note() {$/,/^}$/p;/^play_enabled() {$/,/^}$/p;/^read_apps() {$/,/^}$/p;/^play_limit_begin() {$/,/^}$/p;/^play_limit_end() {$/,/^}$/p;/^after_game_start() {$/,/^}$/p;/^after_game_stop() {$/,/^}$/p;/^after_games() {$/,/^}$/p;/^take_switch() {$/,/^}$/p;/^run_games() {$/,/^}$/p;/^player_enter() {$/,/^}$/p;/^player_known() {$/,/^}$/p;/^player_may_start() {$/,/^}$/p;/^battery_may_start() {$/,/^}$/p;/^run_players() {$/,/^}$/p;/^stop_save_adoption() {$/,/^}$/p' "$SUPERVISOR")"
 PLAYER= PLAYER_LOST= PLAYERS=$TMP/players PLAYER_CHOICE=$TMP/Bird/state/player PLAYER_NOW=$TMP/player ADOPTION_PID=
 APPS_LIST=$TMP/installed.tsv PLAY_LOG=$TMP/play-log PLAYING=$TMP/playing BOOT_ID=0a1b2c3d
 PLAY_LIMIT=$TMP/play-limit PLAY_LIMITER=$TMP/limiter PLAY_WATCH=
@@ -387,6 +387,18 @@ printf '1\ngambatte\nGame\n/storage/roms/GB/A Game.gb\n' >"$REQUEST"
 : >"$CALLS"
 run_content "$REQUEST" >/dev/null || :
 grep -q '^runner ' "$CALLS"
+# An empty battery starts no game, a guest's or anybody's; a film still plays.
+BATTERY_EMPTY=$TMP/battery-empty
+: >"$BATTERY_EMPTY"
+: >"$CALLS"
+run_content "$REQUEST" >/dev/null
+[ "$(cat "$CALLS")" = 'notice BATTERY EMPTY' ]
+printf '6\n-\nSong\n/storage/media/LISTEN/a.song\n' >"$REQUEST"
+: >"$CALLS"
+run_content "$REQUEST" >/dev/null || :
+grep -q '^runner ' "$CALLS"
+rm "$BATTERY_EMPTY"
+printf '1\ngambatte\nGame\n/storage/roms/GB/A Game.gb\n' >"$REQUEST"
 echo 1 >"$CALLS.players"
 : >"$CALLS"
 player_enter >/dev/null
@@ -1042,7 +1054,7 @@ awk '
 	/^fast_poweroff_client\(\) \{/,/^}/ {print; next}
 	/^fast_reboot_client\(\) \{/,/^}/ {print; next}
 	/^(SESSION_RECORD|EXIT_PROGRAM|CONTENT_GROUPS|RUNNING_GROUP|GAME_REFUSED|KEPT_SAVES|KEPT_LIMIT|WRITE_LIMIT|CARD_SILENT|CARD_SILENT_LIMIT|CARD_GIVEN_UP|SAVE_REFUSED|SAVE_TOLD|SAVE_WAITED|START_LOOK)=/ {print; next}
-	/^(content_running|claim_running|claim_settled|claim_name|card_work|game_refused_once|tell_refused|save_notice|use_start_look)\(\) \{/,/^}/ {print; next}
+	/^(content_running|claim_running|claim_settled|keep_saves|claim_name|card_work|game_refused_once|tell_refused|save_notice|use_start_look)\(\) \{/,/^}/ {print; next}
 	/^close_game\(\) \{/,/^}/ {print; next}
 	/^request_reboot\(\) \{/,/^}/ {print; next}
 	/^request_poweroff\(\) \{/,/^}/ {print; next}
@@ -1108,6 +1120,16 @@ FAKE
 chmod +x "$TMP/tester"
 CLAIM=$TMP/unsaved-0123456789abcdef0123456789abcdef
 KEPT=$TMP/kept/deadbeef-0123456789abcdef0123456789abcdef
+# An empty battery (--keep-saves): every folder is copied and nothing refuses.
+# A card that takes none of it says so, and the folders stay.
+reset_shutdown_case
+mkdir "$CLAIM" "$TMP/unsaved-1111"
+printf 'progress' >"$CLAIM/0.data"; printf 'older' >"$TMP/unsaved-1111/0.data"
+run_shutdown_case keep_saves >"$TMP/out"
+[ ! -s "$EVENTS" ] && diff -r "$CLAIM" "$KEPT" && [ -e "$TMP/kept/deadbeef-1111/0.data" ] || exit 1
+rm -rf "$TMP/kept"; : >"$TMP/kept"
+! run_shutdown_case keep_saves >"$TMP/out" 2>&1 && [ -e "$CLAIM/0.data" ] && [ ! -s "$EVENTS" ] || exit 1
+rm -rf "$TMP/kept" "$CLAIM" "$TMP/unsaved-1111"
 for action in request_reboot request_poweroff; do
 	went="save bl_power=4
 systemctl --force ${action#request_}"

@@ -91,6 +91,8 @@ REQUEST_MODE=
 case "${1:-}" in
 	--request-poweroff) REQUEST_MODE=poweroff ;;
 	--request-reboot) REQUEST_MODE=reboot ;;
+	# bird-standby, switching off with an empty battery (docs/LOW_BATTERY.md).
+	--keep-saves) REQUEST_MODE=keep ;;
 esac
 
 # Only the stock service with its separate panel pre-start removed opts in.
@@ -364,6 +366,18 @@ save_notice() {
 		"$names"$'\nTHE CARD MAY BE FULL. MAKE ROOM.' || :
 }
 
+# Every unwritten save, for an empty battery: nothing refuses, as staying on
+# would lose it. Fails when one could not be copied.
+keep_saves() {
+	local pending result=0
+	CARD_GIVEN_UP=
+	for pending in "$CONTENT_STATE_DIR"/unsaved-*; do
+		[ -e "$pending" ] || [ -L "$pending" ] || continue
+		claim_settled "$pending" || result=1
+	done
+	return "$result"
+}
+
 # A game that runs and can't be ended refuses, once per start.
 GAME_REFUSED=${BIRD_GAME_REFUSED:-/run/bird/shutdown-refused-game}
 game_refused_once() {
@@ -460,6 +474,13 @@ player_may_start() {
 			return 1
 			;;
 	esac
+}
+# A reading says the battery is as good as empty (docs/LOW_BATTERY.md): the
+# file is there only in a build with that switch on. $1 as above.
+battery_may_start() {
+	case "$1" in [1-5]) ;; *) return 0 ;; esac
+	"$INPUT_TESTER" --notice 'BATTERY EMPTY' 'PLUG IN.' || :
+	return 1
 }
 # The installed list is read once for each start of something: without apps
 # that is the one failed open it costs.
@@ -778,7 +799,9 @@ if [ -n "$REQUEST_MODE" ]; then
 	exec 2>&1
 	uptime_now "bird dev request=$REQUEST_MODE uptime="
 	player_known
-	if [ "$REQUEST_MODE" = poweroff ]; then
+	if [ "$REQUEST_MODE" = keep ]; then
+		keep_saves
+	elif [ "$REQUEST_MODE" = poweroff ]; then
 		request_poweroff
 	else
 		request_reboot
@@ -1030,6 +1053,7 @@ run_content() {
 	# start. bird-first.h leaves the game to us when one of them has a say, so
 	# none is asked about a game that already runs. A new one belongs there too.
 	[ -n "$first" ] || [ -z "$PLAYER$PLAYER_LOST" ] || player_may_start "${kind:-$1}" || return 0
+	[ -n "$first" ] || [ ! -e "${BATTERY_EMPTY:-/run/bird/battery-empty}" ] || battery_may_start "${kind:-$1}" || return 0
 	read_apps
 	if [ -n "$address" ] && [ -z "$first" ]; then
 		play_limit_begin || return 0
