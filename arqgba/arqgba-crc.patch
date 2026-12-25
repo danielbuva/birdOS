@@ -1,0 +1,33 @@
+diff --git a/common/crc32.h b/common/crc32.h
+index b6584cf..c378d43 100644
+--- a/common/crc32.h
++++ b/common/crc32.h
+@@ -7,12 +7,28 @@
+ 
+ #include <stddef.h>
+ #include <stdint.h>
++#ifdef __ARM_FEATURE_CRC32
++#include <arm_acle.h>
++#include <string.h>
++#endif
+ 
+ // The CRC-32 that zip, PNG and the game databases use (polynomial 0xEDB88320, reflected, starting and
+ // ending inverted), a bit at a time: for headers and small tables, not for whole discs.
+ static inline uint32_t arqCrc32(const void* data, size_t size) {
+ 	const uint8_t* p = (const uint8_t*) data;
+ 	uint32_t crc = ~0u;
++#ifdef __ARM_FEATURE_CRC32
++	// The same sum in the chip's own instructions, eight bytes at a time.
++	for (; size >= 8; p += 8, size -= 8) {
++		uint64_t eight;
++		memcpy(&eight, p, 8);
++		crc = __crc32d(crc, eight);
++	}
++	for (size_t i = 0; i < size; ++i) {
++		crc = __crc32b(crc, p[i]);
++	}
++	return ~crc;
++#endif
+ 	for (size_t i = 0; i < size; ++i) {
+ 		crc ^= p[i];
+ 		for (int bit = 0; bit < 8; ++bit) {

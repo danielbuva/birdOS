@@ -1,7 +1,8 @@
 #!/bin/sh
 # arqGBA against the unit's own mGBA. Reads games, writes only under its own folder.
 # usage: sh run.sh OUT GAME.gba|GAME.zip ...        (unzipped copies go to /tmp and are removed)
-# MGBA=/path/to/mgba_libretro.so names the installed core; FRAMES and RUNS may be set.
+# MGBA=/path/to/mgba_libretro.so names the installed core; FRAMES, RUNS and VARIANTS may be set.
+# PRESS=-n presses nothing, so both emulators show the same intro and demo and do the same work.
 set -u
 kit=$(cd "$(dirname "$0")" && pwd)
 out=$1; shift
@@ -25,7 +26,7 @@ for game in "$@"; do
 	cat "$rom" >/dev/null
 	echo "g$n $(basename "$game")" >>"$out/about.txt"
 	for run in $(seq 1 "${RUNS:-3}"); do
-		for v in installed mgba-pgo arq-plain arq-tuned arq-tuned-thread; do
+		for v in ${VARIANTS:-installed mgba-pgo arq-plain arq-tuned arq-tuned-thread}; do
 			opt=
 			case $v in
 			installed) core=$MGBA ;;
@@ -36,7 +37,7 @@ for game in "$@"; do
 			esac
 			sleep 2
 			printf '%s g%s run%s ' "$v" "$n" "$run" >>"$out/times.txt"
-			"$kit/bench" "$core" "$rom" "${FRAMES:-5400}" $opt -p "$out/g$n-$v.ppm" >>"$out/times.txt" 2>>"$out/errors.txt" || echo FAILED >>"$out/times.txt"
+			"$kit/bench" "$core" "$rom" "${FRAMES:-5400}" $opt ${PRESS:-} -p "$out/g$n-$v.ppm" >>"$out/times.txt" 2>>"$out/errors.txt" || echo FAILED >>"$out/times.txt"
 		done
 	done
 	echo "temperature after g$n: $(cat /sys/class/thermal/thermal_zone0/temp 2>/dev/null)" >>"$out/about.txt"

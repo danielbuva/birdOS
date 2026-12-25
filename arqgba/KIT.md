@@ -16,3 +16,12 @@ Read: cpu_ms_frame (all cores' work), wall_ms_frame and p99/max (time per pictur
 load_ms (start), dirty_kb (memory), state and serialize_ms (positions).
 
 Source: https://github.com/Arqulation/arqGBA at 06ce1ec, GPL-2.0-or-later.
+
+## Second run (arq-tuned now has arqgba-crc.patch)
+
+`arqgba-crc.patch` (against the arqulators submodule, ff0bf48) sums the cartridge with the chip's CRC32
+instructions; arqGBA 2.6.1 sums all 16 MB of Pokemon Emerald a bit at a time when it loads.
+`arq-plain` is still unpatched. Two passes over the same seven games, about 6 minutes together:
+
+    VARIANTS="installed arq-tuned" sh run.sh OUT/pressed GAMES...
+    VARIANTS="installed arq-tuned" PRESS=-n sh run.sh OUT/still GAMES...
