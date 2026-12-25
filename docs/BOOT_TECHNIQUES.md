@@ -140,7 +140,7 @@ Then `late_archive` gives the halves about 29 ms (E), so its [card-cut trial](..
 | And our own loop for usual commands | 160.9 | 143.0 |
 
 bird-boot is built with `-fno-builtin`, so each `memcpy` of a fixed 16 bytes was a call. The setting is on for Brotli's files.
-The loop ([brotli.patch](../kernel/bird-boot/README.md#brotlis-own-loop)) was measured in the form before its last small changes; those take another 3% by estimate, B owes the number.
+The loop in its final form ([brotli.patch](../kernel/bird-boot/README.md#brotlis-own-loop)) takes 151.6 and 135.3 ms, and the denser file below 151.5 and 136.3.
 
 **Whole starts on A with that decoder (M, 2026-12-25),** the same kernel in halves, eight each in turn: first instruction to the menu 339.4 to **332.1 ms**.
 Nothing is left to wait for after the archive, so `late_archive`'s 35 ms count again. Against the zstd kernel that makes **about 31 ms** in all.

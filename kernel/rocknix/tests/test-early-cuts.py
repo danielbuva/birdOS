@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The four cuts that wait for A are off, have a switch each, go on after boot-order.patch in the
+"""Of four cuts in Linux's start the two that A passed are on. They have a switch each, go on after boot-order.patch in the
 order they build on each other, and each patch only touches the files it is about."""
 from pathlib import Path
 import re
@@ -16,10 +16,11 @@ FILES = {
     "early-records": ["kernel/dma/swiotlb.c", "mm/mm_init.c"],
     "records-beside": ["kernel/dma/contiguous.c", "mm/mm_init.c"],
 }
+ON = {"power-chip-first", "early-records"}
 places = [RECIPE.index('"$recipe/page-records.patch"'), RECIPE.index('"$recipe/boot-order.patch"')]
 for name, files in FILES.items():
     switch = name.replace("-", "_")
-    assert re.findall(rf"^{switch}=(.*)$", RECIPE, re.M) == ["0"], switch
+    assert re.findall(rf"^{switch}=(.*)$", RECIPE, re.M) == [str(int(name in ON))], switch
     line = f'[ "${switch}" = 0 ] || recipe_patch "$recipe/{name}.patch" -p1 --fuzz=0\n'
     assert RECIPE.count(f"{name}.patch") == RECIPE.count(line) == 1
     places.append(RECIPE.index(line))
@@ -33,4 +34,4 @@ assert "rtc" not in (ROOT / "tools/system/power-chip-first.patch").read_text()
 check = (ROOT / "tools/cloud/early-records-check.patch").read_text()
 assert re.findall(r"^\+\+\+ b/(.*)$", check, re.M) == ["mm/mm_init.c"]
 assert "page records: %d blocks, %d differ" in check and "reserved records: %d copies, %d differ" in check
-print("ok - four cuts in Linux's start, off, one switch each")
+print("ok - four cuts in Linux's start, two on, one switch each")
