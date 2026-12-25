@@ -139,10 +139,11 @@ class Graph(unittest.TestCase):
             self.assertNotEqual(run("cores", "gambatte").returncode, 0)  # legacy checks all
             for name in sorted(required | {"core/gambatte.tgz"}):
                 (cache/name).write_text("changed")
-                self.assertNotEqual(run("fetch-selected-cores", plan).returncode, 0)
+                # An offline step stops at it. A fetch puts the locked one back.
                 if name in required:
                     self.assertNotEqual(run("selected-cores", plan).returncode, 0)
-                shutil.copyfile(seed/name, cache/name)
+                self.assertEqual(run("fetch-selected-cores", plan).returncode, 0)
+                self.assertEqual((cache/name).read_bytes(), (seed/name).read_bytes())
             self.assertFalse(spy.exists())
 
     def test_stage_only_selected_compiled_core(self):
