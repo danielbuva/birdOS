@@ -11,6 +11,8 @@ import os
 from pathlib import Path
 import random
 import shutil
+import zlib
+import struct
 import subprocess
 import sys
 import tempfile
@@ -677,7 +679,48 @@ class Packs(BuildFixture):
         self.assertRaisesRegex(ValueError, "every pack", u.sign_build, v2, self.key, 2, 1, NEEDS)
 
 
+def start_file(version=1, spoil=0):
+    """A START as kernel/bird-boot/build.sh writes one (agreement.h)."""
+    body = struct.pack("<IIQI36x", version, 200, 0x4a100040, 0) + bytes(200-64)
+    data = bytearray(struct.pack("<II", 0x54525453, zlib.crc32(body))+body)
+    data[-1] ^= spoil
+    return bytes(data)
+
+
 class OneBuild(BuildFixture):
+    def start_bundle(self, start, *, word=True):
+        path = self.root/"bundle-start"
+        shutil.rmtree(path, ignore_errors=True)
+        fixture(path/"boot", path/"runtime", "v2", ["music"], start=start if word else None)
+        if not word:  # A file nobody speaks of, listed like the others.
+            put(path/"boot", u.START, start)
+            rows = (path/"boot/deploy-manifest.tsv").read_text()
+            size, sha = u.record(path/"boot"/u.START)
+            put(path/"boot", "deploy-manifest.tsv", (rows+f"file\t{u.START}\t644\t{size}\t{sha}\n").encode())
+            put(path/"boot", ".complete", u.record(path/"boot/deploy-manifest.tsv")[1].encode())
+        u.sign_build(path, self.key, 2, 1)
+        return path
+
+    def test_a_build_with_a_start(self):
+        self.start_bundle(start_file())
+        for why, data, word in (("needs a newer loader", start_file(version=2), True),
+                                ("invalid START", start_file(spoil=1), True),
+                                ("invalid START", start_file()[:-1], True),
+                                ("come together", start_file(), False)):
+            with self.subTest(why), self.assertRaisesRegex(ValueError, why):
+                self.start_bundle(data, word=word)
+
+    def test_only_a_build_that_says_when_it_runs_becomes_the_spare(self):
+        spare = self.flash/u.SPARE_SELECTOR
+        u.keep_spare(self.flash)  # v1 has no START.
+        self.assertFalse(spare.exists())
+        text = (self.flash/u.SELECTOR).read_bytes()[:-1]+b" bird.unfinished=1 bird.start=1\n"
+        put(self.flash, u.SELECTOR, text)
+        u.keep_spare(self.flash)
+        self.assertEqual(spare.read_bytes(), text)
+        u.drop_spare(self.flash)
+        self.assertFalse(spare.exists())
+
     def test_install_accept(self):
         v2 = self.bundle("v2", 2, 1, options=("portmaster", "sys-gb"))
         result = u.install_build(self.flash, self.data, v2, self.pub)
@@ -690,6 +733,49 @@ class OneBuild(BuildFixture):
         for root in u.paths(self.flash, self.data, "v1"):
             self.assertFalse(root.exists())
         self.assertEqual(self.active(), "v2")
+
+    def test_the_clock_word_is_only_reached_on_the_handheld(self):
+        """A card from a handheld with the fallback has a second selector. With it in
+        a reader, repair, going back and keeping switch both and leave memory alone."""
+        v2 = self.bundle("v2", 2, 1)
+        u.install_build(self.flash, self.data, v2, self.pub)
+        card = [str(self.flash), str(self.data)]
+        first = (u.paths(self.flash, self.data, "v1")[0]/u.SELECTOR).read_bytes()
+        board, opened, real = self.root/"compatible", [], os.open
+
+        def watched(path, *args, **kwargs):
+            if str(path).startswith("/dev/mem"):
+                opened.append(path)
+                raise AssertionError("opened the computer's memory")
+            return real(path, *args, **kwargs)
+
+        def run(second, *step):
+            put(self.flash, u.SECOND, second)
+            with contextlib.redirect_stdout(io.StringIO()):
+                u.main([step[0], *card, *step[1:], str(self.pub)])
+            self.assertEqual((self.flash/u.SECOND).read_bytes(), (self.flash/u.SELECTOR).read_bytes())
+
+        for name in (None, b"raspberrypi,4-model-b\0brcm,bcm2711\0"):  # A PC, then a board of another kind.
+            with self.subTest(computer=name):
+                board.write_bytes(name or b"")
+                with patch.object(u, "BOARD", board if name else self.root/"none"), patch.object(os, "open", watched):
+                    u.install_build(self.flash, self.data, v2, self.pub)
+                    run((self.flash/u.SELECTOR).read_bytes(), "build-revert")
+                    self.assertEqual(self.active(), "v1")
+                    u.install_build(self.flash, self.data, v2, self.pub)
+                    (u.paths(self.flash, self.data, "v2")[1]/u.SYSTEM).write_bytes(b"rot")
+                    put(self.flash, u.SELECTOR, b"rot")  # Repair writes it again, then the second one.
+                    run(first, "build-repair", str(v2))
+                    self.assertEqual(self.active(), "v2")
+        with patch.object(u, "BOARD", self.root/"none"), patch.object(os, "open", watched):
+            run(first, "build-accept")
+        self.assertEqual((u.stored_builds(self.data), opened), (["v2"], []))
+
+        # On the handheld it is reached: the check above could have failed.
+        board.write_bytes(b"anbernic,rg34xx-sp\0allwinner,sun50i-h700\0")
+        put(self.flash, u.SECOND, first)
+        with patch.object(u, "BOARD", board), patch.object(os, "open", watched):
+            self.assertRaisesRegex(AssertionError, "memory", u.mirror, self.flash)
 
     def test_switch_back_before_acceptance_only(self):
         v2 = self.bundle("v2", 2, 1)

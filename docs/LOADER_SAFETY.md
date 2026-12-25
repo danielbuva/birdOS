@@ -1,8 +1,10 @@
 # The locked loader: what keeps a handheld starting
 
 The safety around the [loader that is to be locked](LOADER_LOCK.md). dani, 2026-12-25: a loader change may need a reflash.
-**State:** the loader's part of the fallback is written and passes on the emulated board. It is in no loader file, no build arms it,
-and nothing here has run on a unit. It is part of the [split](LOADER_LOCK.md#bird-boot-in-two-parts), as written. The updater's part and Linux's part are not.
+**State:** the loader's part of the fallback is written and passes on the emulated board. The updater's and Linux's parts are
+written and host-tested, and both are off: `FALLBACK_LOADERS` in [offline.py](../kernel/rocknix/provision/offline.py) is empty and
+`trial_watchdog=0` in [kernel.sh](../tools/system/kernel.sh). Nothing here is in a loader file or has run on a unit.
+The loader's part is in the [split](LOADER_LOCK.md#bird-boot-in-two-parts).
 
 ## Can a spare copy make loader updates safe?
 
@@ -50,7 +52,7 @@ the first one could end dark.)
 | A hang in Linux or before the menu | New build's kernel | Its watchdog driver stops the loader's watchdog today. For a start with the word at `BTR2` it has to leave it running, with a limit until the build says it is up (`WATCHDOG_OPEN_TIMEOUT`). Needed, not an extra: without it a Linux that hangs stays dark until the person switches off and on | No |
 | A good start | New build | Writes `trial.conf`'s text into `extlinux.conf`, then clears the word, stops the watchdog. Before the menu can open Updates, or Updates does it first | No |
 | The next start after a try that did not get that far | Locked bird-boot | `extlinux.conf`, so the old build | **Yes** |
-| Saying so | Old build | The word is not zero and it is not the build `trial.conf` names: tells the person, clears the word | No |
+| Saying so | Old build | At start it makes `trial.conf` the same again and clears the word. Manage > Software > Updates then says that the last update did not start | No |
 
 The old build needs to know nothing for this: it starts by the ordinary way. The loader writes nothing to the card, and no step
 deletes a build or a save. An ordinary start pays one register read.
@@ -63,10 +65,38 @@ After the split, a `START` of the new build that is missing, damaged or refused 
 | --- | --- |
 | Outside an update | `trial.conf` and `extlinux.conf` say the same. Whoever writes the selector (going back, a theme, L2+R2) first makes `trial.conf` name the build that **runs now**, then writes `extlinux.conf`, then makes `trial.conf` the same. Naming the build to come first could leave only a build the loader cannot start: after a cut in a going back to a build from before the split, the loader would read a `trial.conf` naming a build without `START` |
 | "Keep this version", any delete | Only when the word is zero and `extlinux.conf` names the running build |
+| A spare build (`spare.conf`, [LOADER_LOCK](LOADER_LOCK.md)) | Promotion writes the selector that ran there, only for a build whose selector says `bird.start=1` and `bird.unfinished=1`. "Keep" deletes it before the first file of a build goes. An older updater or L2+R2 may leave one naming a deleted build, and the loader then behaves as without it |
 | A theme while an update waits | Refused. A theme's start archive stays while either selector names it |
 | A screen choice kept in the selector ([UNIT_SETUP](UNIT_SETUP.md)) | `trial.conf` carries it, as the updater keeps it today |
 | A loader without the fallback | Never gets `trial.conf` alone: it would not read it. Today's switch of `extlinux.conf` |
-| An older updater, or USB from an older checkout | Switches `extlinux.conf` as today, without a try. A stale `trial.conf` is put right by the next build at its first start |
+| An older updater, USB from an older checkout, or L2+R2's repair | Writes `extlinux.conf` only. A stale `trial.conf` is put right at the next start |
+
+### Turning it on
+
+1. The locked loader file exists and is on the card: add its digest to `FALLBACK_LOADERS`.
+2. Its builds set `trial_watchdog=1`. The watchdog then waits 90 s for the build to say that it runs.
+3. The supervisor reads both, and a unit shows a try that starts and one that hangs.
+4. The power cuts and the try run so far use small stand-in builds. Still owed before it is on: two real builds, and a unit.
+
+The build says that it runs as soon as a menu has drawn, once, and before anything that menu chose: a person may stay in it,
+or in a game, far longer than the watchdog waits. [check-trial-guest.py](../tools/cloud/check-trial-guest.py) shows it on the
+emulated board with its watchdog (2026-12-25, **guest**): left at its menu, or in a game from there, the build is still on
+after 150 s. One that hangs, or whose menus never draw, is ended, and the old build is still selected. A first menu that
+crashes after the supervisor saw it has counted by then.
+
+If that step fails on the card, it isn't tried again in that start. Where it failed while promoting, it has stopped the
+watchdog, so nothing restarts in use and the next start is the old build. Where it didn't get that far (the updater itself
+can't start or can't read the word), the watchdog restarts the handheld into the old build, mid-game if one is open. Either
+way the old build stays selected.
+
+With a theme chosen, the new build's very first start shows our menu; the theme is back from the next one.
+
+### A build's START
+
+No build has one yet. From the first that does, both signed start files say `bird.start=1` in `APPEND`, and signing and
+installing refuse a build where the word and the file don't come together, where the file's head or sum is wrong, or that
+needs a newer locked part than the updater knows (`START_VERSION` in [offline.py](../kernel/rocknix/provision/offline.py)).
+Before the first such build, `check-update-guest.py` from the signed build 20 is owed, on the Mac.
 
 ### Lost words and cuts
 
@@ -76,6 +106,18 @@ After the split, a `START` of the new build that is missing, damaged or refused 
 | The word is lost (the clock lost power) | Old build |
 | The person switches off during the new build's first start | Old build, which says so. The update can be installed again |
 | A cut while the new build writes `extlinux.conf` | Its write replaces the file whole. If it is empty all the same, the loader reads `trial.conf` |
+
+**With the card in a reader** (`build-repair`, `build-revert`, `build-accept` on a computer) only the card is changed: the
+word is reached on the handheld alone, by the board's name. A limit: a try still `ARMED` in that handheld's clock, which takes
+a switch-off in the instant between the restart and the loader, then counts the next start as a try although both files say
+the same. Nothing ends it, so that one start restarts once after about 100 s. Ending it would cost a register read at every start.
+
+**Every cut was tried** in the emulator with small builds (2026-12-25, `try-` cases of
+[check-update-writes.py](../tools/cloud/check-update-writes.py)): 135,000 cuts, one after each card write of installing, the try that
+starts, one that failed, installing again, keeping, going back, taking the try back, L2+R2 and the same with a theme. After
+each one `extlinux.conf` named a whole build that had run, `trial.conf` a whole one and `spare.conf` one that had run, and the owner's
+next steps, with the word lost, armed or failed, ended with the update kept and every save there. With the fallback off, as
+builds have it, 108,000 cuts of an ordinary update passed too.
 
 Settings in `/storage` have to stay readable one build back, as going back needs today.
 

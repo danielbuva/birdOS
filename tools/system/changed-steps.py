@@ -42,6 +42,7 @@ STOCK = "kernel/rocknix/stock-root/"
 HOST = re.compile("|".join([
     re.escape(SYSTEM)+r"(?:release|trial|trial-setup|trial-early|headset-trial)\.sh",
     re.escape(SYSTEM)+r"(?:changed-steps|card|small_tree|updates|version|source-bundle|trial|check-update-path)\.py",
+    re.escape(SYSTEM)+r"dsperate\.sh", r"tools/dsperate/.*",  # In no build (console.sh, dsperate=0).
     re.escape(SYSTEM)+r".*(?:-source-review\.json|\.md)", re.escape(SYSTEM)+r"(?:state-formats|load-map.*)\.tsv",
     re.escape(STOCK)+r"(?:supervisor\.sh|extlinux\.conf|run-content\.sh|bird-(?:wait-tf1|early-init|hand-over)\.c)",
     r"kernel/rocknix/provision/.*", r"kernel/(?:uboot-fast|bird-boot)/(?:check/.*|.*\.md)", r"apps/.*\.md"]))

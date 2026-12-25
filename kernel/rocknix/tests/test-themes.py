@@ -164,6 +164,16 @@ class Themes(console.Handheld):
         t.leave(self.flash, self.data, "v2", self.root/"run")
         self.assertEqual((self.flash/u.SELECTOR).read_bytes(), (self.flash/"bird-releases/v2"/u.PANEL2).read_bytes())
 
+    def test_both_selectors_say_the_same_and_a_waiting_update_refuses(self):
+        self.theme()
+        second = self.flash/u.SECOND
+        second.write_bytes((self.flash/u.SELECTOR).read_bytes())
+        self.use()
+        self.assertEqual(second.read_bytes(), (self.flash/u.SELECTOR).read_bytes())
+        second.write_bytes((self.flash/u.SELECTOR).read_bytes().replace(b"v1", b"v2"))  # An update waits.
+        with self.assertRaisesRegex(ValueError, "restart first"):
+            self.use()
+
     def test_back_to_ours_leaves_nothing(self):
         before = u.inventory(self.flash)
         self.theme()

@@ -111,14 +111,17 @@ They run under `bird-kiosk`, which is the second host, with the same menu progra
 
 The performance row, Keep this song and undo are RetroArch's only.
 
+DSperate, the open emulator for DS ([in no build](DSPERATE.md#a-second-choice-for-ds-in-build-22)), draws to the panel
+itself, so it is a host of its own ([`bird_host.c`](../tools/dsperate/bird_host.c)): save, load, restart, all settings.
+
 ## Tested
 
 | Where | What |
 | --- | --- |
 | Host tests | `test-game-menu.py` (rows, picks, lock, quit, look, guide), `test-bird-frame.py` (plane), `test-fixed-controls-c.sh` (tap, chords) |
 | The real RetroArch on a PC, a small test core, memory in place of the plane | Freeze and go on, save, load, undo, three slots, restart, all settings and back, guide, power off with the menu open and with a hung menu, a killed menu, 60 times in a row, threaded video. Repeated by hand, no test in the repo |
-| PSP, DS and ports | `test-kiosk-menu.py`: the kiosk's own lines with a real stopped process, rows, picks, power off, killed game. DraStic's wrapper by hand with SDL and pretended buttons. PPSSPP's changed file compiles on a PC, the program was not built |
-| Not at all yet | The plane, sound and buttons of a handheld, and any time |
+| PSP, DS and ports | `test-kiosk-menu.py`: the kiosk's own lines with a real stopped process, rows, picks, power off, killed game. `test-drastic-menu.py`: All settings against a loop that takes every event first, as DraStic does |
+| C | The rest of this page |
 
 ## On C with build 20
 
@@ -132,6 +135,29 @@ nothing left over. The menu was whole, centered and readable, all rows with thei
 Closing takes 16 ms, and the game's next picture comes after 34 ms (a game with 30 pictures a second: 50). Save in place 1,
 play on, load, undo, Quit and start again: all four games tried went on where they were. Quit takes 181 ms, N64 393 ms.
 The old button pairs did what they did. Switched on and not opened, the menu [costs nothing](PERFORMANCE_DISPLAY.md#on-c-with-build-20).
+
+**PSP and DS**, the same day, buttons sent over USB, sound recorded:
+
+| | PSP | DS |
+| --- | --- | --- |
+| Opened and closed | 15 of 15 | 17 of 17 |
+| Menu let go to our menu, ms | 21 to 45 | 17 to 35 |
+| Closing press to the game's next picture, ms | 15 to 18, once 31 | 15 to 27 |
+| Quit, and Select + Start beside it, ms | 235, 252 and 251, 262 | 85, 89, 120 and 100, 105, 106 |
+
+The game stands still while the menu is open, the sound is silent for exactly that long and has no break after. No button stuck, no
+plane left. The Menu button alone never opened the emulator's own menu, All settings always did, and leaving that menu goes back
+to the game. A state saved in place 1 (PSP) or in DraStic's menu loads, and the next PSP start went on where Quit left it.
+
+One fault, repaired for 21 (`866efe8d`): All settings did nothing in DS games. DraStic takes every waiting event and only then looks
+which buttons are down. Ours went down and up within one look, and a press of 5 ms does nothing there either. It is held for 60 ms now.
+In DraStic's own settings on C its menu lies on the left stick's click, not on Menu, so in 20 the Menu button did nothing in DS games.
+
+**Ports: not in 21.** Tapping Menu does nothing there. Every port took the way of the old script, which starts
+no menu, because the card's list says `ports` and the launch table `Ports`. The first port after a start would have gone there anyway, and
+so did every PSP, DS or port game with a guide beside it. All three are repaired on `main` for the build after 21, host-tested. With the
+other spelling asked for by hand C showed it working: 10 opens and closes in 6 Feet Under, 24 to 35 ms, 14 to 15 ms back, sound right.
+The way without the script also starts the sound about half a second sooner (658 ms against 1,166 and 1,269, one start each).
 
 ## On a handheld
 
@@ -149,5 +175,5 @@ On C with 21. On 20, `touch /run/bird/game-menu` first.
 - **GM9** With HDMI, and with the lock on.
 - **GM10** PSP: GM1, GM2, GM3 and GM7 there. Listen when the menu opens: does the sound stop cleanly, and come back without a delay?
 - **GM11** DS: All settings opens DraStic's menu once, and the Menu button alone never does. A state saved there loads.
-- **GM12** Three ports, one of them an X11 one: open, close ten times, quit.
+- **GM12** With the build after 21, from the menu: three ports, one of them an X11 one, the first right after a start: open, close ten times, quit. Their saves land where they did.
 - **GM13** One RetroArch game and one PSP game: open the menu, close the lid, press buttons, open the lid. The menu is on the same row and nothing was chosen.

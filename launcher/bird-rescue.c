@@ -725,8 +725,8 @@ static void note_pieces(const char *path) {
 }
 /* What every start reads whole. */
 static int placed(const char *path) {
-    static const char *const names[5] = { "/KERNEL", "/dtb.img", "/panel2.img", "/bird-initramfs.cpio.gz", "/bird.sqfs" };
-    for (int i = 0; i < 5; i++) {
+    static const char *const names[6] = { "/START", "/KERNEL", "/dtb.img", "/panel2.img", "/bird-initramfs.cpio.gz", "/bird.sqfs" };
+    for (int i = 0; i < 6; i++) {
         u64 n = length(path), m = length(names[i]);
         if (n > m && same(path + n - m, names[i])) return 1;
     }

@@ -1526,6 +1526,10 @@ accept_completed_early_action() {
 
 service_handoff_action() {
 	accept_completed_early_action
+	# A first menu that was left before we could adopt it, for a game or a tool:
+	# settled before that runs. One that stopped without a choice is not.
+	[ ! -e "$FIRST_FRAME" ] || [ ! -e "$HANDOFF_ACTION" ] ||
+		! read_completed_handoff_action || settle_selectors
 	dispatch_handoff_action
 	# Preserve the existing behavior for a runner or poweroff-client failure:
 	# those results resume the launcher rather than becoming health failures.
@@ -1684,6 +1688,25 @@ retire_early_launcher() {
 	kill -KILL "$pid" 2>/dev/null || :
 }
 
+# A new build's one try (docs/LOADER_SAFETY.md). Settled once, as soon as a menu
+# has drawn: the watchdog gives the build 90 s to get here, and a person may stay
+# in that menu or in a game for far longer. In the foreground, so Updates can't
+# open meanwhile. On every other start the two selectors say the same, and a card
+# without the second has neither.
+EXTLINUX=${BIRD_EXTLINUX:-/flash/extlinux}
+TRIAL_DUE=1
+settle_selectors() {
+	local one= two=
+	[ -n "$TRIAL_DUE" ] || return 0
+	TRIAL_DUE=
+	[ -e "$EXTLINUX/trial.conf" ] || return 0
+	{ IFS= read -r -d '' one <"$EXTLINUX/extlinux.conf"; } 2>/dev/null || :
+	{ IFS= read -r -d '' two <"$EXTLINUX/trial.conf"; } 2>/dev/null || :
+	[ "$one" != "$two" ] || return 0
+	python3 -B "/flash/bird-releases/$RELEASE_ID/update/handheld.py" trial ||
+		printf 'bird update trial failed\n'
+}
+
 adopt_early_launcher() {
 	local pid=$1
 	early_launcher_adoptable "$pid" || return 1
@@ -1692,6 +1715,7 @@ adopt_early_launcher() {
 	uptime_now
 	EARLY_DUE=open
 	settle_logs
+	settle_selectors
 	# pidfd_open + ppoll sleeps inside the kernel. The supervisor does no
 	# periodic kill(2), /proc scan or timer wakeup while Bird owns the menu.
 	if ! "$PIDWAIT" "$pid"; then
@@ -1868,8 +1892,11 @@ show_start_picture() {
 	[ -d "$START_MENUS" ] || return 0
 	(
 		trap - TERM HUP INT
-		selector= number=
+		selector= number= trial=
 		{ IFS= read -r -d '' selector <"$START_SELECTOR"; } 2>/dev/null || :
+		# During a new build's try the start came from the second selector.
+		{ IFS= read -r -d '' trial <"${START_SELECTOR%/*}/trial.conf"; } 2>/dev/null || :
+		[ -z "$trial" ] || case "$trial" in *"bird_release=$RELEASE_ID "*) selector=$trial ;; esac
 		case "$selector" in */bird-menu/*/start-picture-*) ;; *) exit 0 ;; esac
 		number=${selector##*/start-picture-}
 		number=${number%%.cpio.gz*}
@@ -2008,6 +2035,7 @@ while :; do
 	fi
 	settle_logs
 	after_game_start
+	settle_selectors
 	transition_settle
 	reap_launcher "$LAUNCHER_PID"
 	RESULT=$LAUNCHER_RESULT

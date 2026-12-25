@@ -142,8 +142,9 @@ one, which is saved at once. B goes back. The line under the systems list says s
 | GG | gearsystem | genesis_plus_gx |
 | MAME | mame2003_plus | fbneo |
 | FBNEO, CPS1, CPS2, NEOGEO | fbneo | mame2003_plus |
+| NDS | DraStic, where a person added it | DSperate, in no build yet ([DSPERATE](DSPERATE.md#a-second-choice-for-ds-in-build-22)). Both play on one save |
 
-The pairs are `other_cores()` in `run-content.sh`; `generate-launcher-emulators.py` gives them their names. A core that
+The pairs are `other_cores()` in `run-content.sh`; `generate-launcher-emulators.py` gives them their names and holds the one for DS. A core that
 isn't on the card is not shown, and a system with one core says **Only one**.
 
 - **Saves.** Each core has its own `Saves/` and `States/` folders, so it never reads what another wrote. The next

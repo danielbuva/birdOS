@@ -424,6 +424,9 @@ source /recipe/alone.sh
 alone_prepare
 # Their only library goes with them.
 install -Dm644 "$alone_musl/COPYRIGHT" usr/share/licenses/musl/COPYRIGHT
+# DSperate as a second choice for DS (docs/DSPERATE.md), from build.sh dsperate. Off until
+# dani has tried it. On, release.sh and changed-steps.py need its step and alpha-parts.py its files.
+dsperate=0
 # A game's memory in pieces of 64 KB (docs/CORTEX_A53.md#memory-in-larger-pieces). Off until
 # whole starts and full memory have been tried with it.
 large_pieces=0
@@ -498,6 +501,7 @@ if [[ $2 != console && $2 != console-packs ]]; then
         cp -a --no-preserve=ownership /work/native-apps/root/. .
     else
         cp -a --no-preserve=ownership /work/providers/root/. .
+        [ "$dsperate" = 0 ] || cp -a --no-preserve=ownership /work/dsperate/root/. .
         # Only explicit legacy library users see these versions. Never add
         # compat to the global loader cache or the base SDK.
         cp -a --no-preserve=ownership /work/port-libs/lib/. usr/lib/compat/

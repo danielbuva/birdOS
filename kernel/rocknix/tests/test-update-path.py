@@ -59,11 +59,12 @@ def make_later(path, tools):
         (where/"offline.py").write_text(changed((where/"offline.py").read_text(), *LATER_OFFLINE))
     contract = path/"boot/bird/bird-device-contract.tsv"
     contract.write_text(contract.read_text().replace("7.0.11", "7.2.1"))
-    for name, body in (("START", b"BIRDSTRT"*8), ("START2.BIN", b"y"), ("later/x", b"x"), ("update/another-tool.py", b"pass\n")):
+    for name, body in (("START2.BIN", b"y"), ("later/x", b"x"), ("update/another-tool.py", b"pass\n")):
         put(path/"boot", name, body)
     put(path/"runtime", "SYSTEM-2", b"more of the system")
 
 
+# A later build has a START as well (built.start_file), which its own tools check.
 def later_inputs():
     return u.SOURCE_INPUTS - {"initramfs/busybox"} | {"initramfs/other"}
 
@@ -93,7 +94,8 @@ class UpdatePath(unittest.TestCase):
     def release(self, name, number, follows, later=False, key=None, trust=None, along=None):
         """The update file of a build, made with the tools of its own time."""
         path = self.root/name
-        built.fixture(path/"boot", path/"runtime", name, [], inputs=later_inputs() if later else u.SOURCE_INPUTS)
+        built.fixture(path/"boot", path/"runtime", name, [], inputs=later_inputs() if later else u.SOURCE_INPUTS,
+                      start=built.start_file() if later else None)
         (path/"runtime/components.json").unlink()
         for part in PARTS:
             put(path/"runtime", u.pack_file(part), (part+name).encode())
