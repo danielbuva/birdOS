@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make launcher.woff, the handheld's own 5x7 letters as a web font. Needs fontTools.
 
-    python3 -B site-new/publish.py OUT && python3 -B site-new/make-font.py OUT/menu-data.json
+    python3 -B site/publish.py OUT && python3 -B site/make-font.py OUT/menu-data.json
 
 Run it again only when the letters in launcher/bird-launcher.c change. The file it writes is committed.
 """

@@ -35,7 +35,8 @@ var birdScreen = (function () {
       clear();
       id = to || "";
       const l = id && look(id);
-      if (!l) { id = ""; set("menu", menu.canvas); menu.draw(); return; }
+      // A card's list can have a look this page knows nothing of. The original shows then.
+      if (!l || !l.picture) { id = ""; set("menu", menu.canvas); menu.draw(); return; }
       const still = new Image();
       still.src = l.picture; still.alt = "";
       const can = window.birdLooks;

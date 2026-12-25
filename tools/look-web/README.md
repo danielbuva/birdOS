@@ -1,7 +1,7 @@
 # A look, playable in a web page
 
-**State: experiment.** The redesigned page (`site-new/`) runs the looks with it. It is not online. The real menu program with a look in it, compiled to WebAssembly. Nothing
-is redrawn or imitated: it is `launcher/bird-launcher.c` with the made-up games of
+**State: used by the [release page](../../configurator/README.md#the-page-as-one-visit).** Every look it offers runs there.
+The real menu program with a look in it, compiled to WebAssembly. Nothing is redrawn or imitated: it is `launcher/bird-launcher.c` with the made-up games of
 [`tools/look/demo.py`](../look/demo.py).
 
 ```sh
@@ -34,6 +34,8 @@ menu.destroy();
 **Not there:** menu sounds, Wi-Fi, apps and games. Opening one calls `onopen`, and the menu comes back after 0.7 s with its
 place kept. Favorites and settings last until `destroy()`.
 
-**Before publishing:** the files hold GPL code, fonts and, for some looks, other people's art. `OUT/licenses/LOOK/` has
-what the look's package carries; link it and the source beside the look. A look marked `off` in the catalog
-is built only when named, because its art is not published.
+**Published with their licenses:** the files hold GPL code, fonts and, for some looks, other people's art. `OUT/licenses/LOOK/`
+has what the look's package carries. `site/publish.py` puts it online and the page links it and the source of the deployed commit
+("About this look"). A look marked `off` in the catalog is built only when named, and never published, because its art isn't.
+
+**In CI** `pages.yml` builds them with Ubuntu 24.04's clang 18. A look that doesn't build stops the page from going up.
