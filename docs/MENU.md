@@ -81,16 +81,47 @@ stays there as a plan; the app that fills it brings the real row.
   The lines stay in the person's files and count again after a reinstall.
 - **A damaged list** shows no app rows at all. A line that doesn't fit is skipped alone. At most 64 rows and 8 KB.
 
+## The quick panel
+
+Host-tested and drawn on a computer, on no unit ([M10](HANDHELD_CHECKS.md)). **Menu** opens a small box over the
+screen; Menu or B closes it (dani, 2026-12-24). Code: `launcher/bird-quick.h`. It looks like the
+[menu in a game](GAME_MENU.md), so the button means one thing everywhere.
+
+| Row | A does |
+| --- | --- |
+| Search | Opens [Search](#search). B there comes back to where the panel was opened |
+| Random game | A game from the system or the games on the screen, otherwise any game |
+| Brightness | Left and right (or A) change it in the steps of Menu + volume |
+| Wi-Fi | The Wi-Fi screen. Only on a card with Wi-Fi |
+| Sleep | The same standby as Quit > Sleep |
+
+- **Locked:** Kiosk leaves out Wi-Fi, as it is under Manage. Kids have Search, Random game and Brightness only. Both
+  find what a kid's menu shows ([the lock](#locking-the-menu)), Random game moves to the game's row in Favorites or in
+  its favorite system, and B from that Search leads home. A look with `LOOK_NO_KID_PANEL` (Duckling) has none.
+- **Volume** has no row: it has its own keys. Menu held with a volume key still changes the brightness, and the panel
+  that opened with the press closes again.
+- **Before the card is there** the panel opens with the buttons. Wi-Fi waits for the card, like its own row.
+- **Every look has it** without any code of its own: the box is drawn over the look's screen, and while it is open all
+  other drawing goes to a copy, which is put back when it closes (the screensaver's way).
+- **A look's own colours, letters and corners:** `#define LOOK_PANEL 1` and two functions
+  ([bird-quick-style.h](../launcher/bird-quick-style.h)). Robin, Lyrebird, Condor and Waxbill have them.
+- **A panel a look draws itself:** `#define LOOK_PANEL_DRAWS 1` and `look_panel_draw`. Jay, Nuthatch, Weaver,
+  Goldcrest, Roller, Crossbill, Roadrunner, Waxwing, Courser and Jotter have it. It is drawn in ordinary memory and
+  only its rectangle goes to the screen. Every other look shows the in-game menu's shape until it has one of the two.
+  A language with letters of its own uses the menu's letters.
+- **Cost:** nothing while closed. Opening copies the screen once (720 x 480 read from the framebuffer; not timed on a
+  unit). The menu program is 3.7 KB larger in both copies, about 1.6 KB compressed: an estimated 0.07 ms of each start.
+
 ## Search
 
-Host-tested, on no unit ([M8](HANDHELD_CHECKS.md)). **Play > Search** finds games by name. The screen holds what was typed, four results and a keyboard of letters and
+Host-tested, on no unit ([M8](HANDHELD_CHECKS.md)). **Menu > Search**, in the [quick panel](#the-quick-panel), finds games by name. The Play page does not show it. The screen holds what was typed, four results and a keyboard of letters and
 digits, so the list changes with every letter. Code: `launcher/bird-search.h`.
 
 - **Matching:** every word typed must be somewhere in the name. Signs are left out, so PACMAN finds PAC-MAN. Names that begin with the first
   word come first, then names with a word that does, then the rest, each in library order. 18 letters at most.
 - **Keyboard:** the D-pad moves, A types, B erases, and leaves once nothing is typed. Up from the top row and Down from the bottom row go to the results.
 - **Results:** Up and Down move, L1 and R1 turn pages, A plays, Y marks a favorite, B goes back to the letters. The system of the lit game stands above the help line.
-- **After a game** the same search and the same row are there again. The Menu button leads to Recent and back.
+- **After a game** the same search and the same row are there again. B from the keyboard then leads to Play.
 - **Cost:** nothing until the screen is opened. A letter reads every name once: under a millisecond for a few thousand games (estimate, not measured on a unit).
   The program grows by the code and 200 KB of untouched memory. No index, no file.
 - The slot menu and `tools/frontend/plain.c` have no Search row.
@@ -356,11 +387,12 @@ Kid and kiosk mode (dani, 2026-12-24). Host-tested, on no unit (M7).
 | --- | --- | --- |
 | Home | Play, Listen, Read, Watch, Recent, Quit | Favorites, Quit |
 | Can play | Everything | What a grown-up made a favorite, and what is inside it |
-| Recent and the Menu button | Yes | No |
+| Recent | Yes | No |
+| The quick panel on Menu | Yes, without Wi-Fi | Search, Random game and Brightness, among what is shown here |
 | Manage, Tools, PortMaster | Never opens, also from Recent or Favorites | The same |
 | Y (Add to) | Off | Off |
 
-So for a child: unlocked, press Y on the games, systems or albums they may have, set the mode to Kids, then lock. [Search](#search) is not there in Kids, and a favorite of it does nothing.
+So for a child: unlocked, press Y on the games, systems or albums they may have, set the mode to Kids, then lock. In Kids, [Search](#search) and Random game are in [the quick panel](#the-quick-panel): they find only the favorite games and the games of a favorite system (not those that are only in a collection), and B from there leads home. A favorite of the Search row does nothing. A look for children who can't read (Duckling) has no panel while locked.
 
 - **The mode in force** is one word, `kids` or `kiosk`, in `Bird/state/lock`. No file means unlocked. Anything else in it
   locks as a kiosk, so a damaged file doesn't open the settings. It survives a restart. Deleting the file on a computer unlocks too.

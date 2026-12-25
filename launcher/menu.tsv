@@ -6,6 +6,7 @@
 #
 # id	label	kind	target	part	recent
 play	PLAY	page
+# The quick panel on the Menu button opens Search; its page does not show it.
 play.search	SEARCH	list	search
 play.systems	SYSTEMS	list	systems
 play.ports	PORTS	page
@@ -111,7 +112,7 @@ collections	COLLECTIONS	list	collections
 recent-games	word	9	9	THE LAST 9 THINGS YOU OPENED
 recent-games	word	18	18	THE LAST 18 THINGS YOU OPENED
 recent-games	word	36	36	THE LAST 36 THINGS YOU OPENED
-recent-games	word	OFF	0	NO LIST, NO MENU BUTTON
+recent-games	word	OFF	0	NO RECENT LIST
 menu-dim	word	ON	D11	THE MENU DIMS AFTER A MINUTE
 menu-dim	word	OFF	D10	THE MENU STAYS LIT
 power-mode	word	BALANCED		FROM THE NEXT GAME
@@ -177,6 +178,9 @@ tile-9	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
 loading	LOADING
 code	CODE
 wrong-code	WRONG CODE
+quick-title	MENU
+brightness	BRIGHTNESS
+random-game	RANDOM GAME
 select	SELECT
 change	CHANGE
 open	OPEN

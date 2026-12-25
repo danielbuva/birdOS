@@ -229,10 +229,15 @@ without leaving the loop. The literals' four streams go side by side.
 frames, whole and in pieces, intact, damaged and cut off, with unmapped pages
 against both buffers. 60,000 decodes of the present patch agreed (emulated).
 
-Owed before it is switched on: the guest's count to applications ready, memory,
-then ten against ten starts on A from memory with the same kernel otherwise.
-Part of the unpacking runs beside other work, so only applications ready
-decides. Also the time to a first game, which unpacks the most.
+**No gain at the start (2026-12-25).** On A from memory, `zstd_registers` and `copy_ahead` together against the same kernel without them, ten clean starts each, alternated,
+medians (ranges) in ms. No squashfs, zstd or card error, same devices:
+
+| | Menu | Storage | Applications ready | Shell takes over |
+| --- | ---: | ---: | ---: | ---: |
+| Without | 92 (90–94) | 241 (239–295) | 300 (290–350) | 500 (480–530) |
+| With both | 94 (92–98) | 242 (241–249) | 300 (300–310) | 500 (480–520) |
+
+The start waits for the card, and unpacking hides behind it. Still owed: a first game, which unpacks the most. That decides whether they are switched on.
 
 ## Discs read faster
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Start an installed but not selected build once, from memory (A and B only).
+"""Start an installed but not selected build once, from memory. beside.py puts it there.
 
   trial.py BOOT PAYLOAD OUT          start the build in BOOT (its boot/ tree)
   trial.py BOOT PAYLOAD OUT --hang   the same, but nobody feeds the watchdog
@@ -328,9 +328,8 @@ def main():
     stops = "rdinit=/none" in args.append.split()
     if stops and not args.hang:
         raise SystemExit("rdinit=/none never answers: it is for --hang")
-    # Never on C, whose CPUs must stay as they are.
-    if os.environ.get("BIRD_USB_SLOT") not in ("1", "2"):
-        raise SystemExit("trials from memory run on A and B only")
+    if os.environ.get("BIRD_USB_SLOT") not in ("0", "1", "2"):
+        raise SystemExit("name the unit: BIRD_USB_SLOT is 1 for A, 2 for B, 0 for C")
     selected = ssh("sed -n 's/.*bird_release=\\([^ ]*\\).*/\\1/p' /flash/extlinux/extlinux.conf")
     if own and selected != release:
         raise SystemExit("BOOT is not the build the card selects")
