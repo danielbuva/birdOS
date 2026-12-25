@@ -310,3 +310,44 @@ int file_read(const struct file *file, u64 to, arrived_fn *arrived)
 	}
 	return OK;
 }
+
+/*
+ * With clusters of 1 KiB a kernel's chain is 40 sectors of the FAT, and every
+ * command costs more than its eight sectors do. So the sectors that a file in one piece
+ * needs come at once, before file_find(), which decides. Of any other file it reads some for nothing.
+ */
+int files_ahead(const char *path)
+{
+	u32 cluster = fs.root, bytes = 0, from, to, n;
+	int err;
+
+	while (*path == '/') {
+		for (path++, n = 0; path[n] && path[n] != '/'; n++)
+			;
+		if ((err = look(&cluster, path, n, path[n] == '/', &bytes)))
+			return err;
+		path += n;
+	}
+	if (!bytes)
+		return ODD;
+	from = (fs.fat + cluster / 128) / KEEP;
+	to = (fs.fat + (cluster + (bytes - 1) / SECTOR / fs.cluster) / 128) / KEEP;
+	for (n = 0; n < KEPT; n++)		/* the file before this one brought it */
+		if (kept_at[n] == from * KEEP + 1) {
+			from++;
+			n = ~0u;
+		}
+	n = (fs.fat + fs.fat_sectors - 1) / KEEP;	/* of a damaged length */
+	if (to > n)
+		to = n;
+	if (from >= to || kept_next >= KEPT)
+		return OK;
+	n = to - from + 1;
+	if (n > KEPT - kept_next)
+		n = KEPT - kept_next;
+	if ((err = card_read(from * KEEP, (u64)kept[kept_next], n * KEEP, NULL)))
+		return err;
+	while (n--)
+		kept_at[kept_next++] = from++ * KEEP + 1;
+	return OK;
+}
