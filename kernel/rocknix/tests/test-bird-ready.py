@@ -410,6 +410,12 @@ class Ready(unittest.TestCase):
         lease.write_text("")
         ahead("GB")
         lease.unlink()
+        # The game somebody rests on comes last, unless it is as big as a disc.
+        small, disc = made("storage/roms/GB/small.gb", 300 << 10), made("storage/roms/GB/disc.chd", 33 << 20)
+        files.extend([small, disc])
+        ahead("GB", "-", "/storage/roms/GB/small.gb", loaded=[core, one, two, small])
+        ahead("GB", "-", "/storage/roms/GB/disc.chd", loaded=[core, one, two])
+        del files[-2:]
         full = self.top/"bird-ready-full"    # a machine that never has that much free
         subprocess.run([CC, "-std=gnu11", "-DBIRD_READY_TEST", "-DKEEP_FREE=(~0ull)", "-o", full,
                         REPO/"tools/system/bird-ready.c"], check=True)
