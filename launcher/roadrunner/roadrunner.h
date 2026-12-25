@@ -119,18 +119,44 @@ static void rr_draw_still(u32 level) {
     int sun_y = RR_SUN_Y + (int)(level > 3U ? 3U : level) * RR_SINK;
     u32 dim = level > 3U ? 3U : level;
     ink_into(rr_still, INK_SW, INK_FOOT);
+    int outer = 0, inner = 0, halo = RR_SUN_R + 80;
     for (int y = 0; y < RR_HORIZON; y++) {
         u32 t = (u32)y * 256U / RR_HORIZON;
         u32 sky = t < 150U ? ink_mix(0x0a0524U, 0x341060U, t * 256U / 150U)
                            : ink_mix(0x341060U, 0xb8306eU, (t - 150U) * 256U / 106U);
         sky = ink_mix(sky, 0x07041aU, dim * 30U);
         u32 *out = rr_still + y * INK_SW;
-        int dy = y - sun_y;
-        for (int x = 0; x < INK_SW; x++) {
-            int dx = x - RR_VX;
-            float far = ink_sqrt((float)(dx * dx + dy * dy)) - (float)RR_SUN_R;
-            u32 glow = far < 80.0f ? (u32)((80.0f - (far < 0.0f ? 0.0f : far)) * (80.0f - (far < 0.0f ? 0.0f : far)) / 62.0f) : 0U;
-            out[x] = ink_mix(sky, 0xff6a3dU, glow);
+        int dy = y - sun_y, yy = dy * dy;
+        int left = 0, right = 0, a = 0, b = 0;
+        /* The integer pixel centers give exact circle spans. Outside
+         * the glow the color is sky; inside the sun its glow is flat. */
+        if (yy < halo * halo) {
+            while (outer * outer + yy >= halo * halo) outer--;
+            while ((outer + 1) * (outer + 1) + yy < halo * halo) outer++;
+            left = RR_VX - outer; right = RR_VX + outer + 1;
+            if (left < 0) left = 0;
+            if (right > INK_SW) right = INK_SW;
+            a = b = left;
+            if (yy <= RR_SUN_R * RR_SUN_R) {
+                while (inner * inner + yy > RR_SUN_R * RR_SUN_R) inner--;
+                while ((inner + 1) * (inner + 1) + yy <= RR_SUN_R * RR_SUN_R) inner++;
+                a = RR_VX - inner; b = RR_VX + inner + 1;
+                if (a < left) a = left;
+                if (b > right) b = right;
+            }
+        }
+        for (int x = 0; x < left; x++) out[x] = sky;
+        for (int x = right; x < INK_SW; x++) out[x] = sky;
+        u32 core = ink_mix(sky, 0xff6a3dU, (u32)(80.0f * 80.0f / 62.0f));
+        for (int x = a; x < b; x++) out[x] = core;
+        for (int side = 0; side < 2; side++) {
+            int from = side ? b : left, till = side ? right : a;
+            for (int x = from; x < till; x++) {
+                int dx = x - RR_VX;
+                float far = ink_sqrt((float)(dx * dx + yy)) - (float)RR_SUN_R;
+                u32 glow = (u32)((80.0f - far) * (80.0f - far) / 62.0f);
+                out[x] = ink_mix(sky, 0xff6a3dU, glow);
+            }
         }
     }
     /* Stars, always the same ones. */
