@@ -370,10 +370,21 @@ Measured on B (December 25), Rogue Squadron from the page before the level's, 1,
 | --- | --- | --- |
 | at 0 | **stands still** | goes on |
 | 13 later | goes on, 3 late pictures met changed memory | |
-| 26 later | **stands still** | being played |
-| 39 later | **stands still** | being played |
+| 26 later | **stands still** | goes on |
+| 39 later | **stands still** | goes on |
 
-It costs 0.63 ms a picture in this game, whose pictures are large (347 KB).
+Then every N64 game on B from its start with the patch, 9,060 pictures each (2.5 minutes at full speed), counting the late pictures that met
+memory the game had changed. Without the patch each of them writes over something, whether the game still needs it or not. None stood still.
+
+| Game | Late pictures on changed memory | Cost of looking, a picture |
+| --- | --- | --- |
+| Kirby 64 | **11** | 0.24 ms |
+| Rogue Squadron | 4 | 0.66 ms |
+| Battle for Naboo | 3 | 0.71 ms |
+| World Driver Championship | 1 | 0.47 ms |
+| Mario Tennis, Stunt Racer 64 | 0 | 0.30 ms |
+| F-Zero X, Mario Kart 64, Super Mario 64 (gln64) | not affected | none |
+
 On C the presses that stood still three times out of three went on in four runs out of four, five times past the place, into the
 first level. **Owed on C:** every GLideN64 game through several changes of page.
 
