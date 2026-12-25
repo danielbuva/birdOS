@@ -31,6 +31,12 @@
 #else
 #define HAS_NOTES 0
 #endif
+#if __has_include("../patches/patches.h")
+#include "../patches/patches.h"
+#define HAS_PATCHES 1
+#else
+#define HAS_PATCHES 0
+#endif
 
 #ifndef MENU_LOCK
 #define MENU_LOCK (getenv("BIRD_LOCK") ? getenv("BIRD_LOCK") : "/storage/bird-data/Bird/state/lock")
@@ -115,6 +121,10 @@ static void own_rows(void)
 #if HAS_NOTES
     if (*game)
         add("notes", "NOTES", "", "k", notes_has(game) ? "WHAT YOU WROTE ABOUT THIS GAME" : "");
+#endif
+#if HAS_PATCHES
+    if (*game && patches_has(game))     /* a list or a patch is on the card */
+        add("patches", "PATCHES", "", "", "TRANSLATIONS AND HACKS FOR THIS GAME");
 #endif
     add("quit", "QUIT GAME", "", "k", "");
 }
@@ -429,6 +439,10 @@ int main(void)
 #if HAS_NOTES
             if (!strcmp(r->id, "notes"))
                 screen = notes_open;
+#endif
+#if HAS_PATCHES
+            if (!strcmp(r->id, "patches"))
+                screen = patches_open;
 #endif
             if (!strcmp(r->id, "clip")) {
                 bool ok = save_clip();

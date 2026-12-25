@@ -878,7 +878,8 @@ static void like_a_full_picture(void) {
     expect(!memcmp(now, pixels, sizeof(pixels)), "the screen differs from a full picture");
 }
 static void on_tenth(void) { on_row(MENU_NODE_TOOLS, "APP 9"); expect(view_has_pages(), "no second page"); }
-static void on_last(void) { on_row(MENU_NODE_TOOLS, "APP 31"); }
+static void on_last(void) { on_row(MENU_NODE_TOOLS, "APP 63"); } /* MENU_APPS rows fit */
+_Static_assert(MENU_APPS == 64U, "on_last names the last row that fits");
 static void favorite_clock(void) {
     expect(favorites_loaded && favorite_rows() == 1U && favorite_item(0U) == app("app:clock"), "CLOCK is no favorite");
 }
@@ -986,13 +987,13 @@ static void installed_apps(void) {
 
     scenario = "more apps than fit a page";
     snprintf(text, sizeof(text), "bird-apps 1\n");
-    for (u32 i = 0; i < 40U; i++) {
+    for (u32 i = 0; i < MENU_APPS + 8U; i++) {
         char address[16], label[16];
         snprintf(address, sizeof(address), "app-%u", i);
         snprintf(label, sizeof(label), "APP %u", i);
         app_line(text, sizeof(text), address, "tools", label);
     }
-    strcat(text, "end\t40\n");
+    snprintf(text + strlen(text), sizeof(text) - strlen(text), "end\t%u\n", MENU_APPS + 8U);
     put(APPS, text);
     RUN(ACTION_OPEN_APP, {6000, at_tools}, {6001, press_r1}, {6002, on_tenth}, {6004, press_a});
     RUN(0, {5000, on_tenth}, {5001, like_a_full_picture}, {6000, press_down}, {6001, like_a_full_picture},

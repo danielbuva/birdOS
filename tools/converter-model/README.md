@@ -9,14 +9,16 @@ never finished with another card's files.
 
 It needs these rules. Without any one of them the model finds a way to break it:
 
-| Rule | On main at 3cf876a64 |
+| Rule | On main at 1d95a5e78 |
 | --- | --- |
 | The half written card names its backup, and only that one finishes it | yes |
 | An existing backup file is compared with the card first | yes |
-| Going back without saving the birdOS card has to be said | **no**: `back CARD BACKUP` drops what was played since, without a word. The window saves unless the tick is taken away |
-| The check reads the backup from the drive | **not surely**: it is read right after writing, so a small one comes from the computer's memory |
-| A card that is saved first may take any backup | **no**: the saved birdOS card can't be put back in the window. The command needs `-other` |
-| After a cut the same command works again | **no** for `back -keep FILE`, when the cut came before the card was written: FILE is already there |
+| Going back without saving the birdOS card has to be said | yes, `-drop` or the window's tick. It was missing |
+| The check reads the backup from the drive | asked for (`forget`) before the check. It was missing |
+| A card that is saved first may take any backup | yes. It needed `-other` |
+| After a cut the same command works again | yes: a saved file that is there is compared with the card. `back -keep FILE` refused |
+
+The model found the last four on 3cf876a64. They were read again on 1d95a5e78, the program itself is not run against the model.
 
 Assumed: a card keeps one sector whole or not at all, a backup isn't damaged while a card is half written, and the person keeps the file.
 Left out: which files go where ([test-converter.py](../../kernel/rocknix/tests/test-converter.py) compares them all), reading the file systems, bad sectors.

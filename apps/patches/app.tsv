@@ -1,0 +1,10 @@
+birdapp	1
+id	patches
+number	1
+version	1.0
+name	Patches
+about	Fan translations and hacks known for your games
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/patches
+row	manage.content	TRANSLATIONS
