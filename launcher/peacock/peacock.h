@@ -1052,7 +1052,7 @@ static void pk_header(void) {
     title = view == VIEW_CHOICES ? item_name(choices.item)
             : view == VIEW_SEARCH ? menu_node[view_node()].label
 #ifdef BIRD_GOODBYE
-            : view == VIEW_MENU ? (menu_page ? menu_node[menu_page].label : LOOK_SAYS("birdOS"))
+            : view == VIEW_MENU ? (menu_page ? menu_node[menu_page].label : LOOK_SAYS("Home"))
 #else
             : view == VIEW_MENU ? (menu_page ? menu_node[menu_page].label : menu_node[MENU_NODE_HOME].label)
 #endif
@@ -1317,7 +1317,7 @@ static int look_startup(void) {
         pk_into(pk_strip, KW, top, top + KSTRIP);
         pk_fill(0, top, KW, top + KSTRIP, 0x0e1a2cU, 256U);
 #ifdef BIRD_GOODBYE
-        pk_centre(&pk_big, KW / 2, KMID, LOOK_SAYS("birdOS"), KINK, 600, 2 * 256);
+        pk_centre(&pk_big, KW / 2, KMID, LOOK_SAYS("Home"), KINK, 600, 2 * 256);
 #else
         pk_centre(&pk_big, KW / 2, KMID, menu_node[MENU_NODE_HOME].label, KINK, 600, 2 * 256);
 #endif

@@ -358,7 +358,7 @@ static void wx_header(const struct wx_pour *p, u32 root, u32 level) {
     wx_status();
     if (!level) {
 #ifdef BIRD_GOODBYE
-        (void)ink_text(&ink_big, 22, 30, LOOK_SAYS("birdOS"), p->wax_top, 200);
+        (void)ink_text(&ink_big, 22, 30, LOOK_SAYS("Home"), p->wax_top, 200);
 #else
         (void)ink_text(&ink_big, 22, 30, ink_title(menu_node[MENU_NODE_HOME].label, words, sizeof(words)), p->wax_top, 200);
 #endif
@@ -527,7 +527,7 @@ static int look_startup(void) {
     wx_paint(wx_back[1]);
     ink_into(wx_back[1], INK_SW, INK_FOOT);
 #ifdef BIRD_GOODBYE
-    (void)ink_text(&ink_big, 22, 30, LOOK_SAYS("birdOS"), wx_pour_of(MENU_NODE_PLAY)->wax_top, 200);
+    (void)ink_text(&ink_big, 22, 30, LOOK_SAYS("Home"), wx_pour_of(MENU_NODE_PLAY)->wax_top, 200);
 #else
     (void)ink_text(&ink_big, 22, 30, ink_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24), wx_pour_of(MENU_NODE_PLAY)->wax_top, 200);
 #endif

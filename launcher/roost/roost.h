@@ -267,7 +267,7 @@ static void roost_trail(void) {
     while (root && menu_parent(root)) root = menu_parent(root);
     if (!root) {
 #ifdef BIRD_GOODBYE
-        (void)roost_text(&roost_small, x, 30, LOOK_SAYS("birdOS"), 0xffd9a8U, 256U, 200);
+        (void)roost_text(&roost_small, x, 30, LOOK_SAYS("Home"), 0xffd9a8U, 256U, 200);
 #else
         (void)roost_text(&roost_small, x, 30, roost_case(menu_node[MENU_NODE_HOME].label, words, sizeof(words)), 0xffd9a8U, 256U, 200);
 #endif

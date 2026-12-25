@@ -451,7 +451,7 @@ static int look_startup(void) {
     if (input_fd >= 0) return 1;
     pt_clear(0, PT_H);
 #ifdef BIRD_GOODBYE
-    pt_centred(PT_TITLE, PT_W / 2, 220, LOOK_SAYS("BIRDOS"), PT_W, PT_INK);
+    pt_centred(PT_TITLE, PT_W / 2, 220, LOOK_SAYS("HOME"), PT_W, PT_INK);
 #endif
     pt_copy(0, 0, PT_W, PT_H);
     framebuffer_barrier();

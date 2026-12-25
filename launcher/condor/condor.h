@@ -722,7 +722,7 @@ static int look_startup(void) {
     condor_op_count = 0U;
     condor_box(0, 0, CONDOR_W, CONDOR_H, CONDOR_BLACK);
 #ifdef BIRD_GOODBYE
-    (void)condor_word(CONDOR_L, CONDOR_LEFT, 198, LOOK_SAYS("BIRDOS"), CONDOR_WHITE, CONDOR_BLACK);
+    (void)condor_word(CONDOR_L, CONDOR_LEFT, 198, LOOK_SAYS("HOME"), CONDOR_WHITE, CONDOR_BLACK);
 #endif
     condor_flush();
     pending_render_invalid = 0U;

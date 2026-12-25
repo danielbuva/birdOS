@@ -177,7 +177,7 @@ static __attribute__((noinline, minsize)) void wb_read_place(void) {
     while (root && menu_parent(root)) root = menu_parent(root);
     if (!node) {
 #ifdef BIRD_GOODBYE
-        (void)wb_append(wb_place, 0U, sizeof(wb_place), LOOK_SAYS("BIRDOS"));
+        (void)wb_append(wb_place, 0U, sizeof(wb_place), LOOK_SAYS("HOME"));
 #else
         (void)wb_append(wb_place, 0U, sizeof(wb_place), menu_node[MENU_NODE_HOME].label);
 #endif
@@ -438,7 +438,7 @@ static int look_startup(void) {
     if (input_fd >= 0) return 1;
     wb_unpack();
 #ifdef BIRD_GOODBYE
-    wb_state.title = LOOK_SAYS("BIRDOS");
+    wb_state.title = LOOK_SAYS("HOME");
 #else
     wb_state.title = menu_node[MENU_NODE_HOME].label;
 #endif

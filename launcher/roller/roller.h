@@ -396,7 +396,7 @@ static void rl_backbox(u32 root, u32 level) {
     (void)status;
     if (!level) {
 #ifdef BIRD_GOODBYE
-        (void)rl_dots(28, 37, LOOK_SAYS("BIRDOS"), 5, RLAMBER, 480);
+        (void)rl_dots(28, 37, LOOK_SAYS("HOME"), 5, RLAMBER, 480);
 #else
         (void)rl_dots(28, 37, menu_node[MENU_NODE_HOME].label, 5, RLAMBER, 480);
 #endif

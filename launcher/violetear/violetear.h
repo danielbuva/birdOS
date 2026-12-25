@@ -376,7 +376,7 @@ static void vt_path(void) {
     vt_tile((struct vt_rect){x, 8, 96, 28});
     vt_fill(x + 1, 9, 4, 26, VT_CYAN);
 #ifdef BIRD_GOODBYE
-    (void)vt_text(x + 14, 15, LOOK_SAYS("BIRDOS"), 2, VT_VIOLET, 76, 0);
+    (void)vt_text(x + 14, 15, LOOK_SAYS("HOME"), 2, VT_VIOLET, 76, 0);
 #else
     (void)vt_text(x + 14, 15, menu_node[MENU_NODE_HOME].label, 2, VT_VIOLET, 76, 0);
 #endif
@@ -526,7 +526,7 @@ static void vt_list(struct vt_rect at) {
     char text[24];
     const char *title = view == VIEW_MENU
 #ifdef BIRD_GOODBYE
-                            ? (menu_page ? menu_node[menu_page].label : LOOK_SAYS("BIRDOS"))
+                            ? (menu_page ? menu_node[menu_page].label : LOOK_SAYS("HOME"))
 #else
                             ? menu_node[menu_page].label
 #endif

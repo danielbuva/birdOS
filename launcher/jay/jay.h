@@ -110,7 +110,7 @@ static void jy_front(void) {
     u32 count = view == VIEW_MENU && !menu_page ? menu_row_count : 0U;
     if (count > 9U) count = 9U;
 #ifdef BIRD_GOODBYE
-    (void)jy_centre(&jy_mast, INK_SW / 2, 30, LOOK_SAYS("The birdOS Daily"), INK_TEXT, 600);
+    (void)jy_centre(&jy_mast, INK_SW / 2, 30, LOOK_SAYS("The Daily"), INK_TEXT, 600);
 #else
     (void)jy_centre(&jy_mast, INK_SW / 2, 30, "The Daily", INK_TEXT, 600);
 #endif
@@ -456,7 +456,7 @@ static int look_startup(void) {
     ink_into(jy_back[1], INK_SW, INK_FOOT);
     ink_fill(0, 0, INK_SW, INK_FOOT, INK_PAPER, 256U);
 #ifdef BIRD_GOODBYE
-    (void)jy_centre(&jy_mast, INK_SW / 2, 30, LOOK_SAYS("The birdOS Daily"), INK_TEXT, 600);
+    (void)jy_centre(&jy_mast, INK_SW / 2, 30, LOOK_SAYS("The Daily"), INK_TEXT, 600);
 #else
     (void)jy_centre(&jy_mast, INK_SW / 2, 30, "The Daily", INK_TEXT, 600);
 #endif

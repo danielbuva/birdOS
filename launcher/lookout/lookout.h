@@ -708,7 +708,7 @@ static void lk_heading(void) {
     char title[96], line[64];
     u32 root, level, count = lk_count(), length = 0U;
 #ifdef BIRD_GOODBYE
-    const char *name = LOOK_SAYS("birdOS");
+    const char *name = LOOK_SAYS("Home");
 #else
     const char *name;
 #endif

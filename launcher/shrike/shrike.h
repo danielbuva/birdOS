@@ -699,7 +699,7 @@ static int look_startup(void) {
     shrike_scene(0);
     shrike_band(0, 208, 440, 186, 92, 40, SHRIKE_PAPER);
 #ifdef BIRD_GOODBYE
-    (void)shrike_word(SHRIKE_XL, 24, 215, LOOK_SAYS("BIRDOS"), SHRIKE_INK);
+    (void)shrike_word(SHRIKE_XL, 24, 215, LOOK_SAYS("HOME"), SHRIKE_INK);
 #endif
     shrike_show();
     pending_render_invalid = 0U;

@@ -398,7 +398,7 @@ static void rr_header(u32 root, u32 level) {
     (void)ink_status(INK_SW - 16, 24, INK_TEXT);
     if (!level) {
 #ifdef BIRD_GOODBYE
-        rr_title(18, LOOK_SAYS("birdOS"));
+        rr_title(18, LOOK_SAYS("Home"));
 #else
         rr_title(18, ink_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24));
 #endif
@@ -522,7 +522,7 @@ static int look_startup(void) {
     ink_into(rr_back[1], INK_SW, INK_FOOT);
     rr_road();
 #ifdef BIRD_GOODBYE
-    rr_title(18, LOOK_SAYS("birdOS"));
+    rr_title(18, LOOK_SAYS("Home"));
 #else
     rr_title(18, ink_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24));
 #endif

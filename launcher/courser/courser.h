@@ -1254,7 +1254,7 @@ static void cr_draw_bar(u32 root, u32 level) {
     }
     if (cr_at_home()) {
 #ifdef BIRD_GOODBYE
-        (void)cr_text(&cr_big, x, 22, LOOK_UNSAID("birdOS"), CWHITE, 200);
+        (void)cr_text(&cr_big, x, 22, LOOK_UNSAID(""), CWHITE, 200);
 #else
         (void)cr_text(&cr_big, x, 22, cr_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24), CWHITE, 200);
 #endif
@@ -1685,7 +1685,7 @@ static int look_startup(void) {
     cr_into(cr_bar, CW, CW, CTOP);
     cr_fill(0, 0, CW, CTOP, CSIGN);
 #ifdef BIRD_GOODBYE
-    (void)cr_text(&cr_big, 12, 22, LOOK_UNSAID("birdOS"), CWHITE, 200);
+    (void)cr_text(&cr_big, 12, 22, LOOK_UNSAID(""), CWHITE, 200);
 #else
     (void)cr_text(&cr_big, 12, 22, cr_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24), CWHITE, 200);
 #endif

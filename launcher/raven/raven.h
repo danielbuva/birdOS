@@ -313,7 +313,7 @@ static void rv_house(void) {
         }
     }
 #ifdef BIRD_GOODBYE
-    (void)rv_text(3, 2, LOOK_SAYS("BIRDOS"), RV_QUIET, 6);
+    (void)rv_text(3, 2, LOOK_SAYS("HOME"), RV_QUIET, 6);
 #else
     (void)rv_text(3, 2, menu_node[MENU_NODE_HOME].label, RV_QUIET, 6);
 #endif
@@ -384,7 +384,7 @@ static const char *rv_title(void) {
         return catalog_system_name(active_system);
     u32 node = view == VIEW_MENU ? menu_page : view_node();
 #ifdef BIRD_GOODBYE
-    return node ? menu_node[node].label : LOOK_SAYS("BIRDOS");
+    return node ? menu_node[node].label : LOOK_SAYS("HOME");
 #else
     return menu_node[node].label;
 #endif

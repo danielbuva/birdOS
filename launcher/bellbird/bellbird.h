@@ -379,7 +379,7 @@ static const char *bb_place_name(void) {
     }
     u32 node = view == VIEW_MENU ? menu_page : view_node();
 #ifdef BIRD_GOODBYE
-    return node ? menu_node[node].label : LOOK_SAYS("BIRDOS ARENA");
+    return node ? menu_node[node].label : LOOK_SAYS("ARENA");
 #else
     return node ? menu_node[node].label : "ARENA";
 #endif
