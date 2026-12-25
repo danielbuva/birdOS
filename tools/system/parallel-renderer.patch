@@ -20,6 +20,10 @@ Harvest Moon 64 is drawn without copying each finished picture back into the con
 core before did that on a second thread, this one has none: with the copy the game ran at 88 percent
 after its intro, without it at 99 (19's core: 100), and its pictures stay whole.
 
+GLideN64 shows the lines a game asks for. The core's default always showed 240, and below the shorter
+menus of Rogue Squadron stood whatever the memory held there: noise, or a torn piece of the picture
+before (C, December 25). Off, as in build 19's core. Check: tools/cloud/check-n64-lines.py.
+
 Two build lines: our SDK has no desktop OpenGL headers, so GLideN64 takes its own copy.
 
 diff --git a/Makefile.common b/Makefile.common
@@ -38,7 +42,7 @@ index 9211865..f3f97fa 100644
  
  INCFLAGS += \
 diff --git a/libretro/libretro.c b/libretro/libretro.c
-index 3a5f6fa..4b79f81 100644
+index 3a5f6fa..6bd9d3d 100644
 --- a/libretro/libretro.c
 +++ b/libretro/libretro.c
 @@ -545,6 +545,36 @@ static void core_settings_autoselect_gfx_plugin(void)
@@ -95,8 +99,17 @@ index 3a5f6fa..4b79f81 100644
  
     }
     if (disk_data != NULL && disk_size != 0)
+@@ -3609,7 +3642,7 @@ void update_variables(bool startup)
+    }
+    else
+    {
+-      RemoveFBBlackBars = 1;
++      RemoveFBBlackBars = 0;
+    }
+    
+    var.key = CORE_NAME "-OverrideSaveType";
 diff --git a/libretro/libretro_core_options.h b/libretro/libretro_core_options.h
-index 80a77c2..a1e2688 100644
+index 80a77c2..4ba997c 100644
 --- a/libretro/libretro_core_options.h
 +++ b/libretro/libretro_core_options.h
 @@ -139,15 +139,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
@@ -124,6 +137,15 @@ index 80a77c2..a1e2688 100644
      },
      {
          CORE_NAME "-gliden64-BilinearMode",
+@@ -1435,7 +1427,7 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+             { "enabled", NULL },
+             { NULL, NULL },
+         },
+-        "enabled"
++        "disabled"
+     },
+     {
+         CORE_NAME "-send_allist_to_hle_rsp",
 diff --git a/mupen64plus-video-gliden64/src/Graphics/OpenGLContext/GLFunctions.h b/mupen64plus-video-gliden64/src/Graphics/OpenGLContext/GLFunctions.h
 index 7a151d0..e6fc3f2 100644
 --- a/mupen64plus-video-gliden64/src/Graphics/OpenGLContext/GLFunctions.h

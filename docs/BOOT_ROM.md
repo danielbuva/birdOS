@@ -171,7 +171,7 @@ explained until A prints the `early_marks=1` lines. Caches are on here: the kern
 
 | Cut | Saves | |
 | --- | --- | --- |
-| `early_records=1` (written, off) | Zeroes the buffer once, and fewer records | Already owed on A |
+| `early_records=1` (on for the build after 20) | Zeroes the buffer once, and fewer records | Done on A |
 | `swiotlb=512` on the command line | Buffer of 1 MB, not 2: 1 MB less zeroing, about 0.25 ms (E), 1 MB of memory | New. No build needed |
 | `swiotlb=noforce` | No buffer: about 0.5 ms (E), 2 MB | New. Linux then rounds small allocations up to 64 bytes, so memory may not come out ahead |
 

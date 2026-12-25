@@ -25,7 +25,7 @@ for name, files in PARTS.items():
 
 # These two are not part of start_code: they change what /sys holds or who does the work.
 for switch, name, file, state in (("interrupt_files_off", "no-interrupt-files", "kernel/irq/irqdesc.c", "1"),
-                                  ("packet_numbers", "packet-numbers", "net/ipv4/route.c", "0")):
+                                  ("packet_numbers", "packet-numbers", "net/ipv4/route.c", "1")):
     assert re.findall(rf"^{switch}=(.*)$", RECIPE, re.M) == [state], switch
     assert f'[ "${switch}" = 0 ] || recipe_patch "$recipe/{name}.patch" -p1 --fuzz=0\n' in RECIPE
     patch = (ROOT / f"tools/system/{name}.patch").read_text()

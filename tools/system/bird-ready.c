@@ -778,6 +778,8 @@ static void last_game(char *list)
     for (char *line; (line = strsep(&rest, "\n"));)
         if (!strncmp(line, GAMES, strlen(GAMES)))
             game = line;
+    /* A game's start reads which emulators are switched off (bird-part.h). */
+    in_memory(DATA "Bird/choices.txt", sizeof(recent), false, NULL);
     size_t folder = game ? strcspn(game + strlen(GAMES), "/") : 0;
     if (folder) {
         group(list, game + strlen(GAMES), folder);

@@ -212,6 +212,23 @@ with tempfile.TemporaryDirectory() as d:
         (books/"payload").write_bytes(b"0" * len(old_data))
         fail(verify, "changed file bytes")
         (books/"payload").write_bytes(old_data)
+        # Two programs are compiled for a build split into parts, so only their
+        # bytes may differ from the whole tree's. No third file may.
+        assert tool["COMPILED_FOR_PARTS"] == ("usr/lib/systemd/systemd", "usr/bin/bird-scope")
+        for name in (*tool["COMPILED_FOR_PARTS"], "usr/bin/third"):
+            made = [put(root, name) for root in (full, tree)]
+            made[1].write_bytes(b"compiled another way")
+            if name == "usr/bin/third":
+                fail(verify, "changed file bytes")
+            else:
+                assert verify()["packs"] == len(parts)
+                made[1].write_bytes(b"")
+                fail(verify, "changed file bytes")
+                made[1].write_bytes(b"compiled another way")
+                made[1].chmod(made[1].stat().st_mode ^ 0o100)
+                fail(verify, "changed file metadata")
+            for path in made:
+                path.unlink()
         removed = tree/"usr/lib32/libc.so.6"
         removed.rename(tmp/"saved-base")
         fail(verify, "base file inventory differs")

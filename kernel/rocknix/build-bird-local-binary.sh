@@ -144,6 +144,16 @@ print_contract() {
 	esac
 }
 
+# The launcher limits below count for the compiler of our builds, LLVM 22. Others
+# write larger code from the same source (2026-12-25: clang 21 2.0 KB, clang 18
+# 4.3 KB), which never reaches a card, so a test with one gets that much room.
+other_compiler_bytes() {
+	case "$("$CLANG" --version 2>/dev/null)" in
+		*'clang version 22.'*) echo 0 ;;
+		*) echo 4600 ;;
+	esac
+}
+
 validate_binary() {
 	OUTPUT_PATH=$1
 	STATIC_ERROR=$2
@@ -228,7 +238,7 @@ compile_launcher() {
 			# clips and collections, rarely run code compiled small.
 			# +1.3 KB: room for 64 rows of apps and themes, zeros.
 			# +4 KB: the quick panel.
-			MAX_BYTES=651300
+			MAX_BYTES=$((648800 + $(other_compiler_bytes)))
 			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=678000
 			# +16 KB: the cartridge shelf (pack validation, carousel, labels).
 			[ -z "$CART_THEME_FLAG" ] || MAX_BYTES=$((MAX_BYTES + 16000))
@@ -246,9 +256,9 @@ compile_launcher() {
 			# compressed than build 19's, about 0.5 ms of card reading.
 			# +1.3 KB: 64 rows of apps and themes, zeros that pack to nothing.
 			# +0.2 KB: the Emulators row.
-			# +4 KB: the quick panel, about 1.6 KB compressed, an estimated
-			# 0.07 ms of card reading.
-			MAX_BYTES=650000
+			# +4 KB: the quick panel. All that came after build 20 is 6.4 KB,
+			# 3.4 KB compressed, an estimated 0.15 ms of card reading.
+			MAX_BYTES=$((647500 + $(other_compiler_bytes)))
 			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=688000
 			[ -z "$CART_THEME_FLAG" ] || MAX_BYTES=$((MAX_BYTES + 16000))
 			[ "$(file_bytes "$OUTPUT_PATH")" -le "$MAX_BYTES" ] || \

@@ -836,6 +836,18 @@ defaults or name nothing. Other Dreamcast values made no clear difference (39.6
 to 41.0 a second). N64 names are all valid. PlayStation, MAME 2003-Plus and
 Amiga carry some dead names, which turn nothing off that was found to matter.
 
+## Core options on a card
+
+RetroArch wrote every option of a core into the card's file at the end of each game, also those nobody had touched, and
+the file wins over the core. So a better default in a later build never reached a card that had played the console once.
+[bird-options.patch](../tools/system/bird-options.patch) writes only what somebody chose: a value that isn't the core's
+own, one changed in this game, or one the file names already. On main for the build after 20, in no build yet;
+[check](../tools/cloud/check-core-options.py) on a computer. Upstream writes them all as well.
+
+What stays: files that builds up to 20 wrote are full lists, and nobody can tell a choice from an old default in them.
+No such card is with anyone but us. Until the patch is in a build, a trial that changes a default must look for
+`/storage/.config/retroarch/config/<core>/<core>.opt` first. One left over on C cost Harvest Moon 64 five percent of its speed.
+
 ## mGBA version
 
 2026-12-22. **Integrated development build** pin changed from c758314 to

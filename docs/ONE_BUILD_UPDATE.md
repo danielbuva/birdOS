@@ -242,6 +242,7 @@ So the update file carries every look and every language made for its build, in 
   about them can fail the update: a look that did not come gives the birdOS menu, a language some English.
 - **If one did not come,** a full card for example, the screen says so and why, the others still come, and the update file stays.
   Updates then asks "FINISH THIS UPDATE?" until everything is there. Only then does it say "THE UPDATE IS FINISHED".
+  A damaged file that came over Wi-Fi is deleted, so the next try fetches a new one.
 - **After a cut** in between, Updates asks "FINISH THIS UPDATE?" as long as the file is on the card. A look whose file is there
   but not yet in the list of apps counts as missing. Over Wi-Fi the same question comes from a new look at the page. The menu
   is ours then, and the look has to be chosen again.
@@ -266,6 +267,20 @@ for tiles the whole line, so the person's choice would be silently gone. Therefo
 - [launcher/kept-names.tsv](../launcher/kept-names.tsv) lists every name. `test-kept-names.py` fails when one is gone,
   until its line says what carries an old card over, or why nothing is lost.
 - Carrying over is built with the first name that needs it. None does so far, so no start pays for a map.
+
+### Arcade games
+
+An arcade core asks for exact game files, and a newer one can ask for others. Then a game that worked stops after the
+update. A new core ships only if the files of the released one still start, or the update names what stops.
+[arcade-games.py](../tools/system/arcade-games.py) compares the lists in both pinned sources and names each game:
+
+```sh
+python3 -B tools/system/arcade-games.py RELEASED.dat NEW.dat
+```
+
+Tried on 2026-12-25 with our pinned cores against their newest sources: FBNeo would stop up to 299 of 8,213 games, After Burner
+among them. MAME 2003+ would stop at least 152 of 5,290, Arkanoid among them; its newest list ends in the middle, so the
+tool refuses it as it is. A few of these need only a small chip that the core may do without: start one before believing the list.
 
 ### Over Wi-Fi
 
@@ -466,7 +481,7 @@ one or deletes a build. Those stay in `offline.py`.
 - **Hold L2+R2 with an update on trial.** It shows the previous build: A goes
   back and restarts, B goes on to the next line. No answer for 60 s means B.
   The old build is checked completely before the selector changes.
-- **With an [added theme](FRONTENDS.md#choosing-one-and-keeping-it) chosen it asks first "START WITH THE BIRDOS MENU?"** (host-tested, not in build 17).
+- **With an [added theme](FRONTENDS.md#choosing-one-and-keeping-it) chosen it asks first "START WITH THE BUILT-IN MENU?"** (host-tested, not in build 17).
   A writes the build's own signed start file and restarts. The build's description, that file and the build's own start
   archive are checked for this. A start with a theme never reads that archive, so nothing else would notice damage to it
   before our menu needed it. Then nothing changes, and it goes on to the next line.

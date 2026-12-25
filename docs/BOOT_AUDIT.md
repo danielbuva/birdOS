@@ -84,7 +84,7 @@ other pieces of `start_code`, zstd's registers, late archive, bird-boot (71, M).
 | ---: | --- | ---: | --- |
 | M1 | From `/init` to the usable menu A takes 5.4 ms (M). The menu itself is a small part of the 2.6 million instructions, the rest is a shell reading two scripts and a helper. A native first step that starts the menu is [written, off](NATIVE_EARLY_INIT.md) Counted again on 2026-12-24 (G): 1.1 instead of 3.6 million instructions to the menu's first line | 2 to 3 ms | Boot thread |
 | M2 | Files in `/sys` for the device tree, on another core. **Written, off**, with three more cuts of this kind: [four cuts](LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a) | 10 to 15 for all four | Boot thread, on A |
-| M3 | Network start fills the table of IPv4 packet numbers (`ip_rt_init`) with 128 KB of random numbers: 2.4 of `inet_init`'s 3.1 million. **Written, off**: `packet_numbers=1` in `kernel.sh` has another core make the same table. It pays only once the wait for the power chip is gone, which `power_chip_first=1` does | about 2 | A53 optimizer |
+| M3 | Network start fills the table of IPv4 packet numbers (`ip_rt_init`) with 128 KB of random numbers: 2.4 of `inet_init`'s 3.1 million. **On for the build after 20**: `packet_numbers=1` in `kernel.sh` has another core make the same table. It pays only once the wait for the power chip is gone, which `power_chip_first=1` does | about 2 | A53 optimizer |
 | M4 | Sound, GPU, HDMI, USB, network before the menu | up to 8 if all move | Paused with [the split](KERNEL_SPLIT.md) |
 
 ### To applications
