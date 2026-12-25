@@ -242,6 +242,7 @@ So the update file carries every look and every language made for its build, in 
   about them can fail the update: a look that did not come gives the birdOS menu, a language some English.
 - **If one did not come,** a full card for example, the screen says so and why, the others still come, and the update file stays.
   Updates then asks "FINISH THIS UPDATE?" until everything is there. Only then does it say "THE UPDATE IS FINISHED".
+  A damaged file that came over Wi-Fi is deleted, so the next try fetches a new one.
 - **After a cut** in between, Updates asks "FINISH THIS UPDATE?" as long as the file is on the card. A look whose file is there
   but not yet in the list of apps counts as missing. Over Wi-Fi the same question comes from a new look at the page. The menu
   is ours then, and the look has to be chosen again.
