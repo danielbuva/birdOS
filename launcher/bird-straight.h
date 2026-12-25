@@ -9,7 +9,7 @@
  *   - the card is not ready after a second: the menu;
  *   - the card is ready and no game is queued, or the game can't start: the menu;
  *   - the game is queued: its last picture, or its name, and the hand-over. */
-#include "../tools/system/bird-straight-word.h"
+#include "bird-straight-word.h"
 
 #define STRAIGHT_CARD_MS 1000U
 #define STRAIGHT_BLACK_MARKER "/run/bird/bird-black-ready"
