@@ -14,7 +14,7 @@ with a counter on every instruction of the locked part ([check-bird-boot.py](../
 | First stage | 26,440 bytes | 18,268 | 21,420 | 25,448 | 36,348 bytes, 75,712 instructions |
 | BL31 | 357 functions and the hook's 288 bytes | 191 | 238, with 14 at restart and 33 at power off. The hook only in [its own check](../kernel/uboot-fast/check/bl31_program.py) | 177,254 | The same without the hook |
 | Locked part of bird-boot | 10,016 bytes | 6,392 | 8,928 | 4.2 million, 3.9 million of them wait for the card, 122,000 write the cache back, 95,000 check `START` | One part, 96,936 bytes |
-| `START`, the build's own file | 120,264 bytes | Mapped as bird-boot of `43ded73e`: the same source | | Most of it unpacks Linux | - |
+| `START`, the build's own file | 120,264 bytes | Not mapped again: bird-boot of `43ded73e` was, and most of its source is the same | | Most of it unpacks Linux | - |
 
 - **First stage:** the 50,000 instructions that looked up names are gone (F3), and so is the text for the serial pads (F4). Most of what is left is memory set-up and waiting.
   Never run: 1,020 bytes, mostly `mmc_switch` for eMMC. Run only after a fault: 1,336, of which 640 are the opening for the deeper sleep and 392 the timings of the other RAM type.
