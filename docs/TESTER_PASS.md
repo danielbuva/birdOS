@@ -50,7 +50,7 @@ The app store is still off on `main`, so no app row shows there yet. The alpha s
 
 ## Apps
 
-All 25 on [the first list](../tools/apps/list.tsv) ran **as a package** on 2026-12-24/25: each opens from the store,
+All 26 on [the first list](../tools/apps/list.tsv) ran **as a package** on 2026-12-24/25: each opens from the store,
 takes its buttons and gives the menu back. "Computer" and "Tests" add what those cover.
 
 | App | Also tried | Found, and what it needs before a tester gets it |
@@ -65,6 +65,7 @@ takes its buttons and gives the menu back. "Computer" and "Tests" add what those
 | Playtime, Screen limits | Computer | A real journal from games, the limit in a game |
 | Files | Computer | Big copies, a second card |
 | Terminal | Computer | |
+| Patches | Tests | A real library of games |
 | File sharing | Computer without Wi-Fi, tests | A phone on real Wi-Fi |
 | Remote access | Tests | A computer on real Wi-Fi |
 | Radio | Computer without Wi-Fi, tests | Sound, stations. Offline it says "Couldn't load", not that Wi-Fi is missing |

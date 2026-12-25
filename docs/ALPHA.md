@@ -209,7 +209,7 @@ still switched off. In order:
 
 An app left out of `apps.tsv` is not offered, so one that isn't ready does not hold the alpha.
 
-**Built on 2026-12-25 from `main`, with a throwaway key.** [One command](APPS.md#an-app-in-one-minute) makes all 25
+**Built on 2026-12-25 from `main`, with a throwaway key.** [One command](APPS.md#an-app-in-one-minute) makes all 26
 packages of [the first list](../tools/apps/list.tsv), 41 MB together, and `apps.tsv`. Each was added, opened, used and
 left in the emulated handheld ([what was seen](TESTER_PASS.md#apps)). **No app has run on a handheld.** The scraper's
 picture index comes from 66 GitHub projects the cloud can't read, so that run used a small one: build the
@@ -229,7 +229,7 @@ real one on the Mac.
 
 | Seen | Idea |
 | --- | --- |
-| 25 apps in one list from A to Z. Battery stands beside Backup, music apps are spread out | Groups named like the menu: Play, Listen, Create, Tools, Manage |
+| 26 apps in one list from A to Z. Battery stands beside Backup, music apps are spread out | Groups named like the menu: Play, Listen, Create, Tools, Manage |
 | Nearly every size is 0.1 MB | Show a size from 5 MB on |
 | No pictures, only names and one line | The picture that the page has, or a small icon in the package |
 | A full card: "11 MB FREE ON THE CARD, NOT ENOUGH" for an app of 0.1 MB | Say that some room is kept free for saves, and how much to delete |

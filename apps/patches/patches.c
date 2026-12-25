@@ -325,6 +325,12 @@ static void one_record(char *const field[5])
 {
     bool refused = !strcmp(field[2], "refused");
     char label[64], about[200];
+    if (!refused) {             /* a game that was deleted since is not told of */
+        char path[PATH];
+        snprintf(path, sizeof(path), "%s/%s/%s", ROMS, field[0] + 5, field[3]);
+        if (strlen(field[0]) < 6 || access(path, F_OK))
+            return;
+    }
     short_name(refused ? field[1] : field[3], label, sizeof(label));
     snprintf(about, sizeof(about), "%s. %s", field[1], field[4]);
     add(label, refused ? "NOT MADE" : "MADE", refused ? "NOT MADE" : "MADE FROM A PATCH", about, "");
