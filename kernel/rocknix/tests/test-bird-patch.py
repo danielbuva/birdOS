@@ -295,7 +295,63 @@ class OnACard(unittest.TestCase):
         self.assertEqual((disc / "English.bin").read_bytes(), CHANGED)
         cue = (disc / "English.cue").read_text()
         self.assertIn('FILE "English.bin"', cue)
-        self.assertIn('FILE "Disc (Track 2).bin"', cue)
+        self.assertIn('FILE "English (Track 2).bin"', cue)
+        self.assertEqual((disc / "English (Track 2).bin").read_bytes(), b"music" * 1000)
+
+    def two_track_disc(self):
+        disc = self.card / "ROMS/PS/Disc"
+        disc.mkdir(parents=True)
+        (disc / "Disc.bin").write_bytes(ORIGINAL)
+        (disc / "Audio.bin").write_bytes(b"music" * 1000)
+        (disc / "Disc.cue").write_text('FILE "Disc.bin" BINARY\nFILE "Audio.bin" BINARY\n')
+        (disc / "English.bps").write_bytes(bps())
+        return disc
+
+    def test_power_cut_at_each_step_of_a_disc(self):
+        """A run that dies leaves what the next one clears; one good copy results."""
+        for step in ("make", "copy_track", "rename"):
+            with self.subTest(step):
+                shutil.rmtree(self.card / "ROMS/PS", ignore_errors=True)
+                disc = self.two_track_disc()
+                run = ("import importlib.util,os,pathlib,sys\n"
+                       "spec=importlib.util.spec_from_file_location('p',sys.argv[1]);p=importlib.util.module_from_spec(spec)\n"
+                       "spec.loader.exec_module(p)\n"
+                       "cut=lambda *a,**k: os._exit(9)\n"
+                       "step=sys.argv[3]\n"
+                       "real=p.make\n"
+                       "if step=='make': p.make=lambda *a: (real(*a), os._exit(9))\n"
+                       "elif step=='copy_track': p.copy_track=cut\n"
+                       "else: os.rename=cut\n"
+                       "p.folder(pathlib.Path(sys.argv[2]),['Disc.cue'],['English.bps'],('.cue',),True)\n")
+                done = subprocess.run([sys.executable, "-B", "-c", run, ROOT / "bird-patch.py", disc, step])
+                self.assertEqual(done.returncode, 9)
+                self.index()
+                self.assertEqual(sorted(p.name for p in disc.iterdir()),
+                                 ["Audio.bin", "Disc.bin", "Disc.cue", "English (Track 2).bin", "English.bin",
+                                  "English.cue", "patches"])
+                self.assertEqual((disc / "English.bin").read_bytes(), CHANGED)
+
+    def test_power_cut_before_a_cartridge_patch_moved(self):
+        (self.snes / "Quest.ips").write_bytes(ips())
+        (self.snes / "Quest (Patched).sfc").write_bytes(CHANGED)
+        (self.snes / ".Quest (Patched) 2.sfc.making").write_bytes(b"half")
+        self.index()
+        self.assertEqual(sorted(p.name for p in self.snes.iterdir()),
+                         ["Quest (Patched).sfc", "Quest.sfc", "patches"])
+
+    def test_card_fills_while_writing(self):
+        disc = self.two_track_disc()
+        module = load("bird_patch_full", ROOT / "bird-patch.py")
+
+        def full(*args):
+            raise OSError(28, "No space left on device")
+
+        module.copy_track = full
+        made, rows, again = module.folder(disc, ["Disc.cue"], ["English.bps"], (".cue",), True)
+        self.assertEqual((made, again), ([], True))
+        self.assertIn("No space left", rows[0][3])
+        self.assertEqual(sorted(p.name for p in disc.iterdir()),
+                         ["Audio.bin", "Disc.bin", "Disc.cue", "English.bps"])
 
     def test_switched_off_and_other_folders(self):
         (self.snes / "Quest.ips").write_bytes(ips())
