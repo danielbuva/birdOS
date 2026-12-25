@@ -143,7 +143,7 @@ with half written images runs into them and stays dark until the card is in a re
 | --- | --- |
 | In the file's order, or the first stage last (until 2026-12-24) | Can leave that mixture |
 | **Header zeroed first, written last after reading the rest back** ([bird-uboot-flash.sh](../../firmware/bird-uboot-flash.sh) now, [tested](../../kernel/rocknix/tests/test-uboot-flash.py)) | Never a mixture. Dark, but the ROM finds nothing and waits for USB ([FEL](../../docs/FEL.md), untried). Writing again repairs it and keeps the first backup. Ctrl-C or a lost connection does not stop a write |
-| **Proposed: first stage and images a second time at sector 512**, one copy touched only while the other is whole | **Always starts**, old or new |
+| **First stage and images a second time at sector 512**, one copy touched only while the other is whole. Written (2026-12-25: `package.py copy`, and the order in [bird-uboot-flash.sh](../../firmware/bird-uboot-flash.sh), [tested](../../kernel/rocknix/tests/test-uboot-flash.py) on a file with a cut in every write, also of a second try). On no card, and dani decides | **Always starts**, old or new |
 
 The second copy needs no new code: the ROM looks there by itself, today's first stage then reads its images 496 sectors further on
 (U-Boot's own code, and [the linked replay](../../kernel/uboot-fast/check/spl_session.py) runs it), and it costs no time at a start. It needs
