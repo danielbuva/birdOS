@@ -390,13 +390,13 @@ yet.
   same. (3) Once switch off with the power button in such a game: it saves and goes off, and the next start resumes there. (4) Once close
   the lid in it and open it again. Afterwards remove the file, or say that it may stay on for the next build.
 
-- **B44 An emulator read ahead (C, needs no hands, nothing installed, about 40 minutes):** what
+- **B44 An emulator read ahead (C, needs no hands, nothing installed, about an hour):** what
   [reading it before its game is chosen](APPS_READY_PATH.md#an-emulator-before-its-game-is-chosen) gains and costs with the real reader.
   [ahead.py](../tools/a53/gaming-trial/ahead.py) says at its top what it needs. A PSP game, an arcade one and last a Game Boy one, six times each way:
   `bash quiet.sh python3 -B ahead.py ahead.jsonl 6 PSP/X.iso CPS1/X.zip GB/X.gb`. On build 17 the emulators lie in SYSTEM, so the mount (measured by itself) is not in it.
 
-  **It passes when** `ahead` brings PSP's first picture at least 0.25 s forward, `early` is no later than `none` for any game, `other` is no later than Game Boy's own
-  `none`, `again` reads nothing from the card, and with the reader beside them the middle of the sleeps is not later and a 32 KB read waits at most 10 ms more.
+  **It passes when** `ahead` brings PSP's first picture at least 0.25 s forward, and `usual-ahead` against `usual` too (only the emulator is out of memory, as after an ordinary start), `early` is no later than `none` for any game, `other` is no later than Game Boy's own
+  `none`, `again` reads nothing from the card, a PSP start with `ahead` takes less than 0.5 MB from it (or its files are missing in the list), and with the reader beside them the middle of the sleeps is not later and a 32 KB read waits at most 10 ms more.
 
   With a build that has it: put the file `Bird/dev/emulator-ahead` on BIRD-DATA, start again (it is read once at the start), rest on PSP for two seconds, start a game. `/run/bird/log/init` says `bird-ahead start`
   once for each console, and `/proc/mounts` has the part. Scroll the list with box art while it reads. Delete an emulator right after resting on it: no refusal.

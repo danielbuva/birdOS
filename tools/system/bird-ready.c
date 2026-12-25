@@ -759,7 +759,7 @@ static void unpack(char *list)
 {
     for (char *line; (line = strsep(&list, "\n"));)
         if (*line == '/')
-            in_memory(strsep(&line, " "), 1, false, line);
+            in_memory(strsep(&line, " "), 1, ahead, line);
 }
 
 /* The files on the lines that begin with this name, "GB /usr/lib/...". They only help some
@@ -816,10 +816,18 @@ int main(int argc, char **argv)
         sigprocmask(SIG_SETMASK, &none, NULL);    /* bird-scope held TERM back */
         ssize_t size = load(FIRST_GAME, list, sizeof list - 1);
         list[size > 0 ? size : 0] = 0;
-        if (argc == 4)    /* another emulator than the usual one was chosen */
+        if (argc == 4)    /* another emulator than the usual one was chosen, a core */
             in_memory(argv[3], 1, true, NULL);
-        else
+        else {
+            char core[64];
             group(list, argv[2], strlen(argv[2]));
+            snprintf(core, sizeof core, "\n%s /usr/lib/libretro/", argv[2]);
+            if (!strstr(list, core))
+                group(list, "kiosk", 5);
+        }
+        /* The start read what all games share. A long game may have pushed it out since,
+         * and while it is still there this costs microseconds. */
+        unpack(list);
         return 0;
     }
     if (argc == 2 && !strcmp(argv[1], "warm")) {

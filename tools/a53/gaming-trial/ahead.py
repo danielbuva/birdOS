@@ -1,14 +1,16 @@
 # On the unit, shadow.sh on, at the menu, under quiet.sh.   python3 -B /run/bird-lab/ahead.py OUT.jsonl N GAME[=PROGRAM,...]...   (GAME below /storage/roms, the first a big emulator's, the last a light one's)
 # What reading an emulator ahead gains and costs (docs/APPS_READY_PATH.md, "An emulator before its game is chosen"), with the real reader and nothing installed.
 # The menu's and PID 1's side are played here: the wish in /run/bird/ahead, the reader at the service's priority, and the wish gone when a game is chosen.
-# Each GAME N times each way, by turns, and each start with its emulator and SYSTEM out of memory (starts.py):
+# Each GAME N times each way, by turns, with SYSTEM out of memory and every file in the list that such a start uses (starts.py):
 #   none    as today
 #   ahead   the reader has finished before the press
+#   usual, usual-ahead   the same two with only the emulator's own files out of memory, as after an ordinary start, which has read what all games share
 #   early   the reader has run for 150 ms at the press
 #   other   the last GAME, while the emulator of the first is being read for 150 ms: compare with its own "none"
 # A start's line is that of starts.py ("picture" is the number), with reader = ms it ran and whether it had ended by itself, and card = MB the card gave until 3 s after the picture.
 # Before the starts, lines without a game, N each: "read" the reader alone from nothing, "again" the same with all of it in memory (card must be 0), and "beside", what the
 # menu would feel: how long 60 random reads of 32 KB take and how late 60 sleeps of 5 ms end, middle and 95th of 100, without and with the reader.
+# The game itself is in memory every time, below 300 MB, so "card" shows what a start still reads of the system.
 # PROGRAM adds files to those that leave memory first, which are the ones in the list. Beside it in /run/bird-lab: starts.py with grab.py
 # (branch claude/project-thread-w1xkyd until it is on main), bird-ready and first-game:
 #   aarch64-linux-gnu-gcc -mcpu=cortex-a53 -Os -static -s -o bird-ready tools/system/bird-ready.c
@@ -21,8 +23,11 @@ exec(open('/run/bird-lab/starts.py').read().split('KINDS =')[0])
 import random
 N = int(A[2]); GAMES = [x.partition('=')[::2] for x in A[3:]]; LIST = '/usr/lib/bird/first-game'; WISH = P+'ahead'
 folder = lambda game: game.split('/')[0]
-FILES = {folder(g): [l.split()[1] for l in open(L+'first-game') if l.startswith(folder(g)+' ') and os.path.exists(l.split()[1])] for g, _ in GAMES}
-for f, names in FILES.items(): assert names, ('nothing in the list for', f)
+LINES = [l.split()[:2] if l[0] != '/' else ['', l.split()[0]] for l in open(L+'first-game') if l.strip() and l[0] != '#']
+named = lambda *names: [f for n, f in LINES if n in names and os.path.exists(f)]
+OWN = {folder(g): named(folder(g)) for g, _ in GAMES}
+for f, names in OWN.items(): assert names, ('nothing in the list for', f)
+FILES = {f: names+named('', *([] if '/libretro/' in names[0] else ['kiosk'])) for f, names in OWN.items()}
 free = lambda: int(re.search(r'MemFree: *(\d+)', r('/proc/meminfo'))[1])//1024
 card = lambda: int(r('/sys/block/mmcblk0/stat').split()[2])/2048
 def note(**o): print(json.dumps(o), file=open(out, 'a'))
@@ -33,10 +38,10 @@ class Reader:
     def end(s, chosen=False):   # chosen: the menu takes the wish away, and the reader stops at its next block
         ended = s.p.poll() is not None; chosen and os.unlink(WISH); assert s.p.wait(30) == 0, 'reader'; s.took = [round((now()-s.t)*1000, 1), ended]; chosen or os.unlink(WISH); return s.took
 class Ahead(Panel):   # starts.py starts this one 0.3 s before it presses
-    way, game, start_of = 'none', None, Panel.start
+    way, game, disc, start_of = 'none', None, None, Panel.start
     def start(s):
-        s.reader = None; s.card = card()
-        if s.way == 'ahead': Reader(s.game).end()
+        os.path.getsize(s.disc) < 3e8 and cache(s.disc, True); s.reader = None; s.card = card()
+        if s.way.endswith('ahead'): Reader(s.game).end()
         if s.way in ('early', 'other'): threading.Thread(target=s.beside, daemon=True).start()
         s.start_of()
     def beside(s):
@@ -59,11 +64,11 @@ try:
         alone = felt(); forget(folder(GAMES[0][0])); time.sleep(.5); reader = Reader(GAMES[0][0]); beside = felt(); note(kind='beside', alone=alone, beside=beside, reader=reader.end())
     for i in range(N):
         for g, more in GAMES:
-            ways = ['none', 'ahead', 'early']+(['other'] if g == GAMES[-1][0] != GAMES[0][0] else []); ways = ways[i % len(ways):]+ways[:i % len(ways)]
+            ways = ['none', 'ahead', 'early', 'usual', 'usual-ahead']+(['other'] if g == GAMES[-1][0] != GAMES[0][0] else []); ways = ways[i % len(ways):]+ways[:i % len(ways)]
             for way in ways:
-                Ahead.way, Ahead.game, Ahead.said = way, GAMES[0][0] if way == 'other' else g, {}
+                Ahead.way, Ahead.game, Ahead.said, Ahead.disc = way, GAMES[0][0] if way == 'other' else g, {}, '/storage/roms/'+g
                 if way == 'other': forget(folder(Ahead.game))
-                good = once(way, g, ','.join(FILES[folder(g)]+[x for x in more.split(',') if x]), 'system'); note(kind='with the start above', way=way, game=g, **Ahead.said)
+                good = once(way, g, ','.join((OWN if way.startswith('usual') else FILES)[folder(g)]+[x for x in more.split(',') if x]), 'system'); note(kind='with the start above', way=way, game=g, **Ahead.said)
                 assert good, 'a start failed'
 finally:
     sp.run(['umount', LIST]); os.path.exists(WISH) and os.unlink(WISH)
