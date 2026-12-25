@@ -496,7 +496,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Games on a second card (C1 to C5, in no build) | [SECOND_CARD](SECOND_CARD.md#on-a-handheld) | Host-tested and in an ARM guest, on no unit |
 | Backup to a second card (BK1 to BK5, needs the app format) | [backup](../apps/backup/README.md#on-a-handheld) | Host-tested, on no unit |
 | Holding Power, going on at the next start, auto sleep, OFF AFTER with a closed lid (H1 to H6) | [RECENT_GAMES](RECENT_GAMES.md#going-on-after-power-off) | Host-tested, in build 17, not run |
-| The emulators, kiosk and RetroArch start of build 20 | [GAMING_STACK](GAMING_STACK.md#before-build-20) | On `main`, PSP passed 15 games, the rest runs on C |
+| The emulators, kiosk and RetroArch start of build 20 | [GAMING_STACK](GAMING_STACK.md#what-came-with-build-20) | In 20. PSP passed 15 games, the N64 17, the rest runs on C |
 | PSP games go on where they were left, and close sooner (PR1 to PR4) | [RECENT_GAMES](RECENT_GAMES.md#psp-games-go-on-too) | Tested with the whole PPSSPP on a computer, in build 17, not run |
 | Super Game Boy and Watara Supervision (in build 17): a game in `ROMS/SGB` shows its border with straight edges, `ROMS/SUPERVISION` starts, sounds and saves, and a game in `ROMS/GB` still loads its old state | [PAPERPLANE_FEATURES](PAPERPLANE_FEATURES.md#two-more-systems) | Tried on a computer, in build 17, not run |
 | Game picture app (G1 to G3, needs the app format) | [picture](../apps/picture/README.md#on-a-handheld) | Host-tested, on no unit |
@@ -515,6 +515,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | A look chosen with the card, on a card with many games: the first Quit > Shutdown puts it in place behind a dark screen. Time it from the press until the light goes out, against a usual shutdown. The next start shows the look. Holding Power in a game and a closed lid skip the step | [FRONTENDS](FRONTENDS.md#choosing-one-and-keeping-it) | Host-tested only, not in the ARM guest, on no unit |
 | Play > Together: two units, link and two players, saves (N1 to N11, and the round trip over Wi-Fi and Bluetooth, which needs no build) | [NETPLAY](NETPLAY.md#on-a-handheld) | Wi-Fi hosting measured on A and C. Bluetooth re-test owed |
 | Patches beside games and the lookup screens (PA1 to PA3) | [PATCHES](PATCHES.md#on-a-handheld) | Host-tested, on no unit |
+| The first PSP game on a card keeps its place (21) | [RECENT_GAMES](RECENT_GAMES.md) | Move PPSSPP's settings folder away, start a PSP game, leave, start it again: it goes on. Passed in the emulator with stand-ins |
 | The menu inside a game (GM1 to GM13, needs the next RetroArch, PPSSPP and kiosk) | [GAME_MENU](GAME_MENU.md#on-a-handheld) | GM1 to GM3, GM6 and GM8 passed on C with 20, RetroArch only. Owed: GM4, GM5 with 21, GM7, GM9 to GM13 |
 | Performance display over a game (PD1 to PD6, needs the next RetroArch and the in-game menu) | [PERFORMANCE_DISPLAY](PERFORMANCE_DISPLAY.md#on-a-handheld) | PD1 to PD3 and most of PD5 passed on C with 20. Owed: PD4, the lid, a TV, PSP and Dreamcast |
 | Last time, and Keep this song (LT1 to LT6, KS1 to KS7, C, the first build with them) | [LAST_TIME](LAST_TIME.md#on-c), [KEEP_SONG](KEEP_SONG.md#on-c) | Tested on a computer, both off, on no unit |

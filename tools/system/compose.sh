@@ -94,7 +94,7 @@ case $1 in
     system|system-native|system-full|system-multilib|system-packs) exec bash /recipe/image.sh "$1" ;;
     clients) exec python3 -B /tools/system/clients.py ;;
     apps-armhf) exec bash /recipe/armhf.sh ;;
-    apps|reader|kernel|firmware|start|early) exec bash "/recipe/$1.sh" ;;
+    apps|reader|dsperate|kernel|firmware|start|early) exec bash "/recipe/$1.sh" ;;
     cores) shift; exec bash /recipe/cores.sh "$@" ;;
     saves)
         # The built frontend and core, stopped before every file change.

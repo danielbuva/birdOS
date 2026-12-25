@@ -1180,10 +1180,18 @@ supplies the environment and settings path, so the starter skips
 `/etc/profile`. Profiles, save folders and the five DS settings stay with the
 starter. A per-game DS entry, performance option or missing component declines.
 
+DSperate is the open second choice for DS ([bird-dsperate.h](bird-dsperate.h)). No build has it, and its
+program is the switch: without `/usr/bin/dsperate` nothing here changes. It plays when `play-choices`
+names it for the game or for DS, or when the card has no `DraStic` folder. It draws to the panel itself,
+so no compositor starts, and it uses the save file in the folder where DraStic has it. Two different saves
+of one game in DraStic's two old places start nothing, as with DraStic.
+
 A port is any `.sh` in `Ports`, with no list of known ports. The owner adds
-nothing to a port and changes none of its files. It declines until
-`prepare-ports.sh` has checked PortMaster in this boot, so the first port
-after a boot goes through the script. Stardew Valley keeps its own script
+nothing to a port and changes none of its files. For the first port of a
+boot it runs `prepare-ports.sh` beside the display's and the sound's start
+([bird-port-ready.h](bird-port-ready.h)); only the first copy of PortMaster to
+a card goes through the script. Builds up to 21 sent every port there: the menu
+writes `ports`, the table below `Ports` (found on C, 2026-12-25). Stardew Valley keeps its own script
 path. `gptokeyb` turns the pad into keys and sleeps 1 s when asked to stop, so
 the owner kills it once nothing else is left in the scope.
 

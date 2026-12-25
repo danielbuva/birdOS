@@ -40,12 +40,16 @@ def archive(version):
 
 
 def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs=u.REQUIRED_INPUTS, pack=None,
-            panel2=False):
-    """pack: bird/ as one file. test-packed.py runs the update tests with it for every build but the first."""
+            panel2=False, start=None):
+    """start: the build's START file, which its selector then speaks of.
+    pack: bird/ as one file. test-packed.py runs the update tests with it for every build but the first."""
     pack = version != "v1" and bool(os.environ.get("BIRD_TEST_PACK")) if pack is None else pack
     root = f"/bird-releases/{version}"
     selector = (f"LABEL BIRD\n  LINUX {root}/KERNEL\n  INITRD {root}/bird-initramfs.cpio.gz\n"
                 f"  FDT {root}/dtb.img\n  APPEND bird_release={version}\n")
+    if start is not None:
+        selector = selector[:-1]+" bird.unfinished=1 bird.start=1\n"
+        put(boot, u.START, start)
     put(boot, u.SELECTOR, selector.encode())
     if panel2:  # A build for both screens (docs/UNIT_SETUP.md).
         put(boot, u.PANEL2, u.second_panel(selector.encode(), version))

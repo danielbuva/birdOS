@@ -1,7 +1,7 @@
 # Performance display
 
 A small panel in the top right corner of a game. Off unless chosen, per game or
-for all. State: tested on a computer. In no build, on no unit.
+for all. State: ran on C with build 20 (2026-12-25, below). In 21 it is a row of the in-game menu, off until chosen.
 
 | Size | Shows |
 | --- | --- |
@@ -79,8 +79,8 @@ Not covered: PSP, DS, Dreamcast, heat and battery against another reading, the l
 
 ## On a handheld
 
-On C, with the next RetroArch build. The in-game menu that holds the row works
-only while `/run/bird/game-menu` exists: make that file first.
+On C with 21. On 20 the in-game menu that holds the row works only while
+`/run/bird/game-menu` exists: make that file first.
 
 [visits.py and late.py](../tools/a53/gaming-trial/README.md#what-each-one-does) do PD1, PD2, PD3 and PD5 without hands.
 

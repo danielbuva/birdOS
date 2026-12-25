@@ -9,6 +9,7 @@ AHEAD = 'run_ahead_enabled = "false"\nrun_ahead_frames = "1"\npreemptive_frames_
 ARMS = dict(off='', late=LATE, late6=LATE.replace('"0"', '"6"'),   # never reads more than 6 ms after the flip
             hidden=AHEAD, both=LATE+AHEAD, short=SHORT, shortlate=SHORT+LATE,
             shrink=SHRINK, shrinklate=SHRINK+LATE, sound='audio_latency = "48"\n', closed='', small='', medium='', large='')
+# (Builds before 21 only: from then on the menu is always there, so "off" is the same as "closed".)
 # beside: does the in-game menu cost anything while it is closed, and the performance display while it shows (docs/GAME_MENU.md, docs/PERFORMANCE_DISPLAY.md)?
 SWITCH = '/run/bird/game-menu'; PANEL = '/storage/bird-data/Bird/state/perf-look'; BESIDE = 'off,closed,small,large,large,small,closed,off'
 ABBA = 'off,late,late,off'; HID = 'off,hidden,both,both,hidden,off'; QUE = 'off,short,shortlate,shortlate,short,off'; SHR = 'off,shrink,shrinklate,shrinklate,shrink,off'

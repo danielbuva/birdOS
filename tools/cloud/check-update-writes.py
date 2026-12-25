@@ -34,6 +34,12 @@ along-later adds the two to a card that has the new build already.
 wifi-install gets the update from a page that the guest only pretends to have,
 installs it, and after a cut goes on with nothing but A in Updates.
 
+The try- cases have a loader that gives a new build one try (docs/LOADER_SAFETY.md) and an
+updater that knows it: installing, the start that keeps it, one that failed, keeping, going
+back, and taking the try back. There extlinux.conf may name only a build that has run, trial.conf
+only a whole one and spare.conf only one that has run, and the owner goes on from every card
+with the clock chip's word lost, armed and failed.
+
 A repair is exempt from the first two until it is done: the build it repairs
 is damaged. Its selector has to stay readable all the same.
 repair-file takes the files from the .birdupdate on BIRD-DATA (L2+R2, then A).
@@ -80,6 +86,7 @@ from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 import gzip
 import hashlib
 import importlib
+import io
 import itertools
 import json
 import mmap
@@ -111,7 +118,11 @@ OLD = {"old-install", "old-install-again", "old-keep"}  # With --since.
 PARTS = {"part-delete": "part-delete-core-gb", "part-delete-last": "part-delete-core-gb", "part-add": "part-add-core-gb",
          "part-install": "install", "part-into-system": "install", "part-out-of-system": "install"}
 # In builds of their own, whose emulators are parts, and the last two in one of them only (docs/CHOICES.md, LAYOUT).
-AGAIN = {"install", "install-holes", "install-again", "keep", "keep-old", *PAGE, *OLD, *PARTS}  # Played on and done again.
+TRY = {"try-install": "v1", "try-start": "v1 v2", "try-failed-change": "v1", "try-install-again": "v1", "try-keep": "v1 v2",
+       "try-go-back": "v1 v2", "try-keep-old": "v1 v2", "try-keep-armed": "v1", "try-go-back-armed": "v1",
+       "try-install-usb": "v1 v2", "try-rescue-go-back": "v1 v2",
+       "try-theme-install": "v1", "try-theme-start": "v1 v2", "try-theme-go-back": "v1 v2"}  # And the builds that have run by then.
+AGAIN = {"install", "install-holes", "install-again", "keep", "keep-old", *PAGE, *OLD, *PARTS, *TRY}  # Played on and done again.
 OFFERED = (handheld.SUFFIX, ".birdapp", ".birdlang")  # At the top of the drive.
 PAIRS = 10  # Writes between two flushes of which any two are left out.
 LOST = MIB  # A lost kernel would be more.
@@ -358,6 +369,32 @@ def make_themes(work, builds, data):
                 f"/bird-releases/{build}/{themes.ARCHIVE}".encode(), f"/{u.THEMES}/{build}/{label}.cpio.gz".encode())
             made[f"{build}+{label}"] = tuple((len(x), hashlib.sha256(x).hexdigest()) for x in (selector, *archives))
     return made
+
+
+def give_themes(guest, work):
+    """The packages, where the guest's bird-scope finds them, and what chooses one."""
+    shutil.copytree(work/"themes", guest.root/"link/themes")
+    (guest.root/"link/theme.py").write_text(THEME)
+    scope = guest.root/"usr/bin/bird-scope"
+    scope.write_text(SCOPE)
+    scope.chmod(0o755)
+    tool = guest.root/"link/tool/themes.py"
+    if STORED not in tool.read_text():
+        with tool.open("a") as f:
+            f.write(STORED)
+    guest.archive()
+
+
+def give_page(guest, work, new):
+    """Wi-Fi, and a page that has this build as the newest one."""
+    page = guest.root/"link/page"
+    page.mkdir()
+    handheld.pack(work/new, page/(new+handheld.SUFFIX))
+    wireless.announce(page/(new+handheld.SUFFIX), f"https://birdos.test/{new}{handheld.SUFFIX}", page/"newest")
+    for path, body in ((wireless.PHONE, PHONE), (wireless.CURL, CURL)):
+        (guest.root/path[1:]).write_text(body)
+        (guest.root/path[1:]).chmod(0o755)
+    guest.archive()
 
 
 def choose(work, tree, theme):
@@ -734,8 +771,8 @@ def look(job, shuffle=None):
 
     def whole(volume, label, names):
         release, _, chosen_theme = label.partition("+")
-        packed = ("bird.sqfs",) if names is LOADED and "bird.sqfs" in descriptions[release]["boot"] else ()
-        for path in (*names, *packed):
+        also = [n for n in ("bird.sqfs", u.START) if n in descriptions[release]["boot"]] if names is LOADED else ()
+        for path in (*names, *also):
             if chosen_theme and names is LOADED and path == themes.ARCHIVE:
                 at = f"/{u.THEMES}/{release}/{chosen_theme}.cpio.gz"
                 if at not in volume.files or card.record(volume, FAT_AT, at) not in made[label][1:]:
@@ -781,6 +818,18 @@ def look(job, shuffle=None):
         moving = "install|along|keep|choose|change|renew|leave|own|digits|theme-go-back" + "|repair"*bool(shuffle)
         if lost > LOST and not re.search(moving, name):
             return f"{lost} bytes lost"
+        if name in TRY:
+            for volume in (card.boot, fat):
+                for path, can in ((u.SECOND, builds), (u.SPARE_SELECTOR, TRY[name].split())):
+                    if "/"+path not in volume.files:
+                        continue
+                    label = selectors.get(card.record(volume, FAT_AT, "/"+path)) or "?"
+                    if label.partition("+")[0] not in can:
+                        return f"{path} names {label}"
+                    bad = whole(volume, label, LOADED) or \
+                        volume is fat and whole(fat, label, descriptions[label.partition("+")[0]]["boot"])
+                    if bad:
+                        return f"{path} names {label}, which lost {bad}"
         if lost > most:
             most, chosen["most lost"] = lost, number
         for path in fat.files:  # A deleted file that is left with only its short name.
@@ -887,9 +936,88 @@ def clear_offers(data):
             path.unlink()
 
 
+class Word:
+    """The clock chip's word, and the watchdog."""
+    def __init__(self, value):
+        self.value, self.stopped = value, False
+
+    def get(self):
+        return self.value
+
+    def set(self, value):
+        self.value = value
+
+    def stop_watchdog(self):
+        self.stopped = True
+
+
+def go_on_trying(work, tree, builds, name, want, theme, value):
+    """The next start of a card with a loader that gives a build one try, for
+    this word of the clock chip, and then the update once more."""
+    flash, data, public = tree/"boot", tree/"data", work/"release.pub"
+    selector, second = flash/u.SELECTOR, flash/u.SECOND
+    armed = value == u.TRIAL_ARMED and second.exists()
+    word = Word(u.TRIAL_TRIED if armed else value)
+    u.Word, u.on_handheld = lambda *_: word, lambda: True
+
+    def settle(running):
+        (tree/"cmdline").write_text(f"bird_release={running}\n")
+        card = handheld.Card(flash, data, tree/"run", cmdline=tree/"cmdline", console=SimpleNamespace(),
+                             writable=lambda flash, _: contextlib.nullcontext(flash), word=word)
+        with contextlib.redirect_stdout(io.StringIO()):
+            handheld.settle_trial(card)
+    number = lambda release: builds.index(release)
+    running, other = u.selected(second if armed else selector), second.exists() and u.selected(second)
+    failed = value == u.TRIAL_FAILED and other and number(other) > number(running)
+    note = data/handheld.NOT_STARTED
+    said = note.exists()  # By an earlier start. It stays until Updates opens.
+    settle(running)
+    if u.selected(selector) != running or second.exists() and u.record(second) != u.record(selector) and not theme:
+        return f"{running} started, and the selectors name {u.selected(selector)} and {u.selected(second)}"
+    if armed and other != running or armed and not word.stopped or word.value and second.exists():
+        return f"the word stays {word.value:#x}, watchdog stopped: {word.stopped}"
+    if note.exists() != bool(failed or said):
+        return "it says that the update did not start" if note.exists() else "nothing says that the update did not start"
+    note.unlink(missing_ok=True)
+    if name.startswith("try-keep-") and running == builds[0]:  # What a cut left of the other one.
+        u.accept_build(flash, data, public)
+    u.install_build(flash, data, work/builds[1], public, arm=lambda: word.set(u.TRIAL_ARMED))
+    if u.pending(flash):
+        if word.value != u.TRIAL_ARMED or u.selected(selector) != builds[0]:
+            return "the update did not ask for a try"
+        word.value = u.TRIAL_TRIED
+        settle(builds[1])
+    u.accept_build(flash, data, public)
+    shutil.rmtree(data/"Bird/incoming", ignore_errors=True)
+    clear_offers(data)
+    if theme:
+        choose(work, tree, theme)
+    if word.value:
+        return f"the word is {word.value:#x} at the end"
+    found = update_guest.expected(tree)
+    wrong = sorted(k for k in found.keys() | want.keys() if found.get(k) != want.get(k))
+    return f"other files: {wrong[:5]}" if wrong else None
+
+
 def recover(card, fat, root, work, builds, name, want, large, theme):
     """Do what the owner would, with the updater on plain folders. A theme that
     the cut took back is chosen again."""
+    if name in TRY:
+        for value in (0, u.TRIAL_ARMED, u.TRIAL_FAILED):
+            tree = root/str(value)
+            card.extract(fat, tree, large)
+            second = tree/"boot"/u.SECOND
+            waits = second.exists() and u.record(second) != u.record(tree/"boot"/u.SELECTOR)
+            try:
+                problem = go_on_trying(work, tree, builds, name, want, theme, value)
+            except (OSError, ValueError) as error:
+                problem = f"{type(error).__name__}: {error}"
+            if problem:
+                return f"word {value:#x}: {problem}"
+            shutil.rmtree(tree)
+            if not waits:
+                break
+        return None
     card.extract(fat, root, large)
     flash, data, public = root/"boot", root/"data", work/"release.pub"
     try:
@@ -1167,23 +1295,9 @@ def main():
 
         guest = update_guest.Guest(work, kernel, python, busybox, modules, link=(work/new, public))
         if made:
-            shutil.copytree(work/"themes", guest.root/"link/themes")
-            (guest.root/"link/theme.py").write_text(THEME)
-            scope = guest.root/"usr/bin/bird-scope"
-            scope.write_text(SCOPE)
-            scope.chmod(0o755)
-            with (guest.root/"link/tool/themes.py").open("a") as f:
-                f.write(STORED)
-            guest.archive()
+            give_themes(guest, work)
         if not options.new and not options.since:
-            page = guest.root/"link/page"
-            page.mkdir()
-            handheld.pack(work/new, page/(new+handheld.SUFFIX))
-            wireless.announce(page/(new+handheld.SUFFIX), f"https://birdos.test/{new}{handheld.SUFFIX}", page/"newest")
-            for path, body in ((wireless.PHONE, PHONE), (wireless.CURL, CURL)):
-                (guest.root/path[1:]).write_text(body)
-                (guest.root/path[1:]).chmod(0o755)
-            guest.archive()
+            give_page(guest, work, new)
         if options.new:
             # The updater is NEW's own, as on a handheld. Its card has no loader. A Keep that
             # was cut is done again as over USB, with the files of this checkout.
@@ -1223,6 +1337,7 @@ def main():
         rescue_guest.capture = logged
 
         jobs, only = [], set((options.only or "").split(","))
+        made_at = {work: made}  # The themes that fit the builds of a folder.
 
         def case(name, source, act, builds, allowed, want, theme=None, at=work):
             """Run one step on a copy of a card, and keep the card from before it.
@@ -1231,7 +1346,13 @@ def main():
                      "theme-choose": {"theme-change", "theme-leave", "theme-rescue", "theme-install", "theme-keep",
                                       "theme-go-back", "theme-own", "theme-own-install", "theme-digits"},
                      "theme-own": {"theme-own-install"},
-                     "theme-install": {"theme-keep", "theme-go-back"}}
+                     "theme-install": {"theme-keep", "theme-go-back"},
+                     "try-install": TRY.keys() - {"try-install", *(name for name in TRY if "theme" in name)},
+                     "try-start": {"try-keep", "try-go-back", "try-keep-old", "try-install-usb", "try-rescue-go-back"},
+                     "try-go-back": {"try-keep-old", "try-install-usb"},
+                     "try-failed-change": {"try-install-again"},
+                     "try-theme-install": {"try-theme-start", "try-theme-go-back"},
+                     "try-theme-start": {"try-theme-go-back"}}
             if options.only and only.isdisjoint({name, *after.get(name, ())}):
                 return None
             card = work/name
@@ -1244,7 +1365,7 @@ def main():
             running = re.search(r"^RUNNING (\S+)$", text, re.M)
             if running and not options.new and options.pack in ("both", {old: "old", new: "new"}[running[1]]):
                 assert f"PACK {running[1]}\n" in text, update_guest.told(text)
-            jobs.append((name, source, work/(name+".log"), at, builds, allowed, want, theme, made if at == work else {}))
+            jobs.append((name, source, work/(name+".log"), at, builds, allowed, want, theme, made_at.get(at, {})))
             print(f"ran {name}", flush=True)
             return card
 
@@ -1520,6 +1641,71 @@ def main():
                      lambda card: part_guest.press(card, "", "tool link="+PARTS[name]), ("v1",), ("v1",), want, at=home)
                 again_with[name] = [PARTS[name]], want
             assert "-core-new\n" in (install_parts("part-install")/"data"/u.CHOICES).read_text()
+        if not (options.new or options.since or options.pack or options.start or options.only and only.isdisjoint(TRY)):
+            home = work/"try"
+            home.mkdir()
+            plain = Dress(home, None, busybox)
+
+            def dressed(name, boot, public):
+                plain(name, boot, public)
+                replace(boot, "update/themes.py", (boot/"update/themes.py").read_bytes() + STORED.encode())
+            full, key = update_guest.prepare(home, dress=dressed, fallback=True)
+            made_at[home] = make_themes(home, ("v1", "v2"), full/"data")
+            for name in ("incoming", "log"):
+                (full/"data/Bird"/name).mkdir()
+            rescue_guest.put(full/"data", "Bird/state/favorites.txt", b"GB/Test.gb\n")  # Every card has this folder.
+            trying = update_guest.Guest(home, kernel, python, busybox, modules, link=(home/"v2", key))
+            give_themes(trying, home)
+            give_page(trying, home, "v2")
+            with_parts.update(dict.fromkeys(TRY, trying))
+            rescue_try = rescue_guest.Guest(home/"rescue", kernel, busybox, modules, key)
+
+            def offered(name, source):
+                """The card with the update file on it, as the person copies it there."""
+                if not source:  # Left out by --only.
+                    return None
+                card = home/name
+                run("cp", "--sparse=always", source, card)
+                trying.offer(card, home/"v2")
+                return card
+
+            def tried(source, theme=None):
+                """What the card holds once the try has ended well and the build is kept."""
+                copy = home/f"kept-{theme}"
+                shutil.copytree(source, copy)
+                os.truncate(copy/"data"/u.STORAGE, update_guest.STORAGE_SIZE)
+                u.install_build(copy/"boot", copy/"data", home/"v2", key)
+                u.accept_build(copy/"boot", copy/"data", key)
+                if theme:
+                    choose(home, copy, theme)
+                shutil.copy(copy/"boot"/u.SELECTOR, copy/"boot"/u.SECOND)
+                return update_guest.expected(copy)
+            step = lambda keys, stage="tool", guest=trying: lambda card: guest.press(card, keys, stage)
+            for prefix, theme in (("try-", None), ("try-theme-", "plain")):
+                before = full
+                if theme:
+                    before = home/"themed"
+                    shutil.copytree(full, before)
+                    choose(home, before, theme)
+                want = tried(before, theme)
+                ran = ("v1+plain-1",) if theme else ("v1",)
+                later = ("v2", "v2+plain-1") if theme else ("v2",)
+                put = lambda name, source, act, allowed: case(
+                    prefix+name, source, act, ("v1", "v2"), allowed, want, theme, at=home)
+                armed = put("install", offered(prefix+"offered", trying.card(prefix+"fresh", before)), step("A"), ran)
+                started = put("start", armed, step("", "start word=2 from=trial"), ran+later)
+                back = put("go-back", started, step("BA"), later[-1:]+("v1",))
+                if theme:
+                    continue
+                put("keep", started, step("A"), later)
+                failed = put("failed-change", armed, step("", "start word=2"), ran)
+                put("install-again", offered("offered-again", failed), step("A"), ran)
+                put("keep-old", back, step("", "tool link=accept"), ran)
+                put("keep-armed", armed, step("", "tool word=1 link=accept"), ran)
+                put("go-back-armed", armed, step("", "tool word=1 link=revert"), ran)
+                put("install-usb", back, step("", "tool link=install"), ran+later)
+                put("rescue-go-back", started, lambda card: rescue_try.boot(card, "A", release="v2"), ran+later)
+            again_with.update(dict.fromkeys(TRY, (None, None)))
         if options.only:
             jobs = [job for job in jobs if job[0] in only]
         failed = False
@@ -1549,6 +1735,22 @@ def main():
                 if name in again_with:
                     # Play on, then the same step again, by the updater on the
                     # real volumes. No save may be lost.
+                    end, theme = job[6], job[7]
+
+                    def tries(number, card):
+                        """Updates with A at every start, until the new build is kept. The clock
+                        chip's word was armed for half of the cuts, and the guest's loader reads it."""
+                        trying.offer(card, home/"v2")
+                        texts, word = [], "1" if number % 2 else ""
+                        for _ in range(6):
+                            word = {"1": " word=2 from=trial", "2": " word=0", "0": " word=0"}.get(word, "")
+                            texts.append(trying.press(card, "A", "tool"+word))
+                            word = re.search("^WORD (.?)", texts[-1], re.M)[1]
+                            if "/v1/" not in "".join(rescue_guest.files(texts[-1])[0]):
+                                break
+                        if theme:
+                            texts.append(trying.press(card, "", f"tool link=theme-use-{theme}"))
+                        return texts
                     wanted = {chosen[k] for k in chosen if k == "nameless" or k.startswith(("most", "last", "first", "odd"))}
                     def again(job):
                         number, card = job
@@ -1560,11 +1762,11 @@ def main():
                         assert linux == ours, f"Linux shows other names on BIRD: {sorted(linux ^ ours)}"
                         played = {k: v for k, v in shown.items() if k.startswith("d/ROMS/") and "/played" in k}
                         steps, left = again_with[name]
-                        want = {**left, **played}
-                        texts = [with_parts.get(name, guest).press(card, step) if name in PAGE else
+                        want = {**(end if name in TRY else left), **played}
+                        texts = tries(number, card) if name in TRY else [with_parts.get(name, guest).press(card, step) if name in PAGE else
                                  with_parts.get(name, guest).press(card, "", f"tool link={step}")
                                  for step in steps]
-                        text, ends = texts[-1], "^RESULT (0|10)$" if name in PAGE else "^RESULT 0$"
+                        text, ends = texts[-1], "^RESULT (0|10)$" if name in PAGE or name in TRY else "^RESULT 0$"
                         found = {k: v for k, v in rescue_guest.files(text)[0].items() if "/Bird/.lost-" not in k and not (k.count("/") == 1 and k.endswith(OFFERED))}
                         bad = [k for k in found.keys() | want.keys() if found.get(k) != want.get(k)]
                         card.unlink()

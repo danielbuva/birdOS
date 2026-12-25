@@ -4,7 +4,7 @@
 #   sh extras.sh on menu switch song film   (name only what has passed its check)
 #   sh extras.sh off
 #   sh extras.sh status
-# menu   = birdOS menu on the Menu button in games (GM1-GM13)
+# menu   = birdOS menu on the Menu button in games (GM1-GM13). Always on from build 21, this word does nothing there
 # switch = Menu held + Select tapped goes to the game before (GS1-GS7)
 # song   = Keep this song (KS4, KS5; needs menu)
 # film   = "Last time" film after a week away (LT3, LT4, LT6)

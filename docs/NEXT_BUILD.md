@@ -362,6 +362,8 @@ affected: only a release build looks over Wi-Fi.
 
 1. Done: the security updates' first Docker build.
 2. `check-pairs.py` and `check-handover.py` on the RetroArch of that build.
+   Before signing, no program may still know the old trial file of the in-game menu: `strings` finds no `/run/bird/game-menu` in
+   RetroArch, `PPSSPPSDL`, `libdrastouch.so`, `bird-kiosk` and `bird-fixed-controls`. One of 20's in 21 would open two menus at once.
 3. This page's runs again on the real files of the Mac's build: mixed sessions, now also with a book, a film and a
    song, power cuts, the update chain from the final 20. Done on the trial's files (`8d04ab9c`), above. Of 21's own files only
    what changed since then is owed again.

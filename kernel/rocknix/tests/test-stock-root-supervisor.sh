@@ -742,6 +742,61 @@ echo "$TMP/no-more" >"$TMP/theme-added"
 [ "$(cat "$TMP/themes.py.ran")" = renew ]
 rm "$TMP/themes.py.ran"
 grep -A3 -Fx 'early_menu_stopped' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'early_menu_stopped choose_launcher service_handoff_action settle_launcher '
+# A new build's one try is settled once, as soon as a menu has drawn
+# (docs/LOADER_SAFETY.md): not after that menu or its game ends.
+(
+	eval "$(sed -n '/^settle_selectors() {$/,/^}$/p;/^adopt_early_launcher() {$/,/^}$/p;/^service_handoff_action() {$/,/^}$/p;/^accept_completed_early_action() {$/,/^}$/p;/^read_completed_handoff_action() {$/,/^}$/p;/^read_single_line_file() {$/,/^}$/p' "$SUPERVISOR")"
+	EXTLINUX=$TMP/extlinux RELEASE_ID=v2 FIRST_FRAME=$TMP/drawn HANDOFF_ACTION=$TMP/try-action
+	mkdir -p "$EXTLINUX"
+	echo old >"$EXTLINUX/extlinux.conf"
+	echo new >"$EXTLINUX/trial.conf"
+	python3() { echo "settle ${*: -1}" >>"$CALLS"; }
+	dispatch_handoff_action() { [ ! -e "$HANDOFF_ACTION" ] || echo "dispatch $(cat "$HANDOFF_ACTION")" >>"$CALLS"; }
+	early_launcher_adoptable() { :; }
+	settle_logs() { :; }
+	archive_early_launcher() { :; }
+	uptime_now() { echo 1.00; }
+	# Waiting for the menu to end is where a person can stay for hours.
+	menu_stays() { echo waiting >>"$CALLS"; }
+	PIDWAIT=menu_stays
+	said() { [ "$(tr '\n' ';' <"$CALLS")" = "$1" ]; : >"$CALLS"; }
+	: >"$CALLS"
+	TRIAL_DUE=1 EARLY_HEALTH_COMMITTED=1
+	adopt_early_launcher 7 >/dev/null
+	said 'settle trial;waiting;'
+	: >"$FIRST_FRAME"
+	service_handoff_action >/dev/null
+	said '' # Once.
+	# The first menu had already left for a game: settled before the game.
+	TRIAL_DUE=1 EARLY_HEALTH_COMMITTED=0
+	printf '10\n' >"$HANDOFF_ACTION"
+	service_handoff_action >/dev/null
+	said 'settle trial;dispatch 10;'
+	# It stopped without a choice, or never drew: the next menu settles.
+	for left in none 10 '99\n'; do
+		TRIAL_DUE=1
+		rm -f "$HANDOFF_ACTION"
+		[ "$left" = none ] || printf "$left" >"$HANDOFF_ACTION"
+		service_handoff_action >/dev/null
+		! grep -q settle "$CALLS"
+		: >"$CALLS"
+		[ "$TRIAL_DUE" = 1 ]
+	done
+	rm -f "$FIRST_FRAME"
+	printf '10\n' >"$HANDOFF_ACTION"
+	service_handoff_action >/dev/null
+	said 'dispatch 10;'
+	# Alike on every other start: nothing runs.
+	cp "$EXTLINUX/extlinux.conf" "$EXTLINUX/trial.conf"
+	TRIAL_DUE=1
+	settle_selectors
+	said ''
+)
+# The menus after it: only after one has drawn, before its action is waited for.
+[ "$(sed -n '/^while :; do$/,$p' "$SUPERVISOR" | grep -n -e 'mark_healthy' -e '^	settle_selectors$' -e 'reap_launcher "$LAUNCHER_PID"$' |
+	tail -n 2 | sed 's/.*://' | tr -d '\t' | tr '\n' ';')" = 'settle_selectors;reap_launcher "$LAUNCHER_PID";' ]
+[ "$(grep -c '^settle_selectors$' "$SUPERVISOR")" = 0 ]
+
 # The menu's list is renewed after PortMaster only when Ports changed.
 eval "$(sed -n '/^run_portmaster() {$/,/^}$/p;/^renew_library() {$/,/^}$/p;/^run_app() {$/,/^}$/p;/^run_theme() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p' "$SUPERVISOR")"
 LAUNCHER=/ours OUR_LAUNCHER=/ours MENU_PROGRAM= THEMES=$TMP/choose.py
