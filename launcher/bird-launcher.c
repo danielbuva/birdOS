@@ -9723,10 +9723,9 @@ service_events:
         int power_index = -1;
         int storage_index = -1;
         int catalog_index = -1;
-        int startup_ready;
-
         STRAIGHT(straight_check();)
-        startup_ready = !startup_work_pending(&startup_work);
+        int startup_ready = !startup_work_pending(&startup_work);
+
         reset_navigation_batch(&navigation_batch);
 
         polls[0].fd = input_fd;
