@@ -100,3 +100,8 @@ test "split, wake leaves the first stage's word" { split("wake leaves the first 
 test "answers" {
     for what: u8 in 0u8..5u8 { let _x = dbg("answers ${what}${every(what)}") }
 }
+test "where" {
+    for main: u8 in 0u8..3u8 { for second: u8 in 0u8..3u8 { for trial: u8 in 0u8..5u8 {
+        let _x = dbg("where ${main}${second}${trial}${where_to(main, second, trial)}")
+    } } }
+}

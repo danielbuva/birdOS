@@ -31,7 +31,7 @@ the trial word, both selectors, an update or a selector cut anywhere, and the wa
 give up or hang, its Linux can hang (always, or only behind `START`), its kernel can be damaged. The old one's `START` can break later. On top come one failure of any
 step and two power cuts, which may empty the clock chip's words. **Rule:** every start ends in a running build, and nothing goes on with wrong memory.
 
-**It holds, in at most 330,000 states, with these rules.** Each one left out is found:
+**It holds, in at most 340,000 states, with these rules.** Each one left out is found:
 
 | Rule | Without it |
 | --- | --- |
@@ -45,7 +45,7 @@ step and two power cuts, which may empty the clock chip's words. **Rule:** every
 | It is also watched when the count is not 0 | One hang after an unfinished start stays dark |
 | Its own word never goes over a count. **Best in a place of its own**, the wake's word, which is cleared before | A `START` that hangs is tried for ever. In the count's place a start with a count can't be counted, so memory that never comes up restarts twice a second for ever |
 | Memory or a rail that fails is counted too, and the third in a row stops. The start that isn't watched any more clears the word | It restarts for ever, or later starts are never watched again |
-| The clock chip keeps no word: nothing is watched, and a build that U-Boot can't start is tried by `START` all the same | Such a build never starts |
+| The clock chip keeps no word: nothing is watched, nothing restarts by itself, and a build that U-Boot can't start is tried by `START` all the same | Such a build never starts |
 | Wake: its word is cleared before anything is read, and the watchdog runs until Linux has it | A wake program that hangs is dark, or tried for ever |
 | Wake: the program clears the first stage's own word | After a few sleeps the first stage is not watched |
 | Wake: it checks RAM and that the card is unchanged. Otherwise an ordinary start | Linux goes on with wrong memory, or writes old folders over a card that a computer has changed: saves can be damaged |
@@ -53,7 +53,7 @@ step and two power cuts, which may empty the clock chip's words. **Rule:** every
 **A second copy of the loader:** a first stage that can't read its own images may take the other copy's only if they are its own file's, so it carries their checksum.
 Between the two writes the copies differ, and with "any whole ones" it can start another file's images.
 
-The thread for the loader's safety took this order, with its loader part written in 2cdb5043 ([its design](../../docs/LOADER_LOCK.md)). Read against the model: the same, apart from the second row.
+The thread for the loader's safety took this order, with its loader part written in 2cdb5043 ([its design](../../docs/LOADER_LOCK.md)). Read against the model: the same, and the second row is in its design since.
 
 **The other order, `extlinux.conf` = new and `previous.conf` = old,** ends dark if the new build hangs and then one start of the old one fails: U-Boot only knows
 `extlinux.conf`. It holds if the locked part then stays with `previous.conf`, the old build puts itself back before it clears the words, and arming comes before switching.
@@ -77,16 +77,18 @@ Every row of [where each failure ends](../../docs/LOADER_PATHS.md#where-each-fai
 | No power chip found, the screen's chip silent | Not in it: neither changes who starts next, apart from one restart |
 
 In the model and not in the map, as it isn't in this file: both selectors, the trial, `START`, the wake. **One case to settle in the code:** a selector that a person has changed is U-Boot's today.
-"Can't be read" may only mean missing or without a `LINUX` line, or another selector would start without a word.
+"Can't be read" may only mean missing, without a `LINUX` line or longer than the 4 KB that are read, or another selector would start without a word.
 
 ### Does the code follow it?
 
 The model is written by hand, so a proof here says nothing about a loader file until these are done:
 
 1. **Path by path against the [map](../../docs/LOADER_WEB.md) of the exact file:** each branch that ends in a restart, U-Boot, another selector or a stop has its step here, or a reason why not.
-2. **The decisions as plain functions** (`step.c`, 96d6739ef, not on main yet). [steps.py](steps.py) asks both for every count, result and kind of build: **7,680 answers, 2 differ**,
-   both the same case. An unfinished start at the count's 2 can't read `START`. The code goes to U-Boot, which has no watchdog there: with a build that U-Boot can't start
-   the light blinks, and the next switch-on stops too. The model restarts once more. Proposed, not in the code. The trial and the second selector aren't in the code yet.
+2. **The locked part run on a computer.** [steps.py](steps.py) first asks `step.c` for every count, result and kind of build: 7,680 answers, none differ.
+   Then `lock.c` runs whole, from its first instruction to where it gives the machine away ([lock-host.c](lock-host.c)): every pair of selectors, trial word, count, kind of
+   both builds, read that fails, and a clock chip that keeps nothing. Where it ends, the words it leaves and the watchdog have to be the model's. 37ae4b6f0 (not on main yet):
+   **213,750 runs, 7,360 end elsewhere, all for one reason:** a selector that is there but names no kernel, or is too long, isn't passed over for the other one, only a missing or
+   empty one is. With the change proposed to its thread none differ. It is C compiled for a PC: card driver, caches and registers are stand-ins.
 3. **Each kind of start on the emulated board,** with the built file: the words and the fault put in, and who starts and which words are left compared with the model.
    [check-bird-boot.py](../cloud/check-bird-boot.py) has a part of these cases for today's bird-boot.
 4. **Updates as in [replay.py](../update-model/replay.py):** the real updater ended before each write, the folders compared.
