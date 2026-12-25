@@ -94,6 +94,18 @@ test "split, a bad spare, and everything else" { split("a bad spare, and everyth
 test "split, a spare, and the deeper sleep" { split("a spare, and the deeper sleep", .{ kept: FINE, deep: true, not_for_uboot: true, max_cuts: 1u8, person_helps: true }, false) }
 test "split, a spare, START never read" { split("a spare, START never read", .{ kept: FINE, unread: true, not_for_uboot: true, person_helps: true }, false) }
 test "split, a bad spare, START never read" { split("a bad spare, START never read", .{ kept: HANGS, unread: true, not_for_uboot: true, glitches: false, person_helps: true, hopeless: true }, false) }
+// Nothing starts any more: START damaged, U-Boot no way out, and the spare no good either. Every round has to end and wait for a person, after 7 starts at most.
+test "split, nothing starts, a spare that hangs" { split("nothing starts, a spare that hangs", .{ kept: HANGS, not_for_uboot: true, damaged_alone: true, hopeless: true, person_helps: true, longest: 7u8 }, false) }
+test "split, nothing starts, a spare whose Linux hangs" { split("nothing starts, a spare whose Linux hangs", .{ kept: LINUX_HANGS, not_for_uboot: true, damaged_alone: true, hopeless: true, person_helps: true, longest: 7u8 }, false) }
+test "split, nothing starts, a spare that restarts" { split("nothing starts, a spare that restarts", .{ kept: RESTARTS, not_for_uboot: true, damaged_alone: true, hopeless: true, person_helps: true, longest: 7u8 }, false) }
+test "split, nothing starts, a spare that says unknown" { split("nothing starts, a spare that says unknown", .{ kept: UNKNOWN, not_for_uboot: true, damaged_alone: true, hopeless: true, person_helps: true, longest: 7u8 }, false) }
+test "split, nothing starts, a spare that says broken" { split("nothing starts, a spare that says broken", .{ kept: BROKEN, not_for_uboot: true, damaged_alone: true, hopeless: true, person_helps: true, longest: 7u8 }, false) }
+test "split, nothing starts, a spare that can't be read" { split("nothing starts, a spare that can't be read", .{ kept: UNREAD, not_for_uboot: true, damaged_alone: true, hopeless: true, person_helps: true, longest: 7u8 }, false) }
+test "split, a spare that restarts" { split("a spare that restarts", .{ kept: RESTARTS, not_for_uboot: true, person_helps: true }, false) }
+// Not the spare's doing: U-Boot clears the count right before Linux, so a Linux that panics there comes back for ever.
+test "split, damaged and its Linux restarts, no spare" { split("damaged and its Linux restarts, no spare", .{ damaged_restarts: true }, true) }
+test "split, damaged and its Linux restarts, a spare" { split("damaged and its Linux restarts, a spare", .{ kept: FINE, damaged_restarts: true, max_cuts: 0u8 }, false) }
+test "split, damaged and its Linux restarts, a spare that hangs" { split("damaged and its Linux restarts, a spare that hangs", .{ kept: HANGS, damaged_restarts: true, max_cuts: 0u8, glitches: false, person_helps: true }, true) }
 test "split, no spare, START never read" { split("no spare, START never read", .{ unread: true, not_for_uboot: true, person_helps: true }, true) }
 test "split, a spare for a build without START" { split("a spare for a build without START", .{ kept: FINE, spare_asks_word: false }, true) }
 test "split, a spare, not at U-Boot's 3" { split("a spare, not at U-Boot's 3", .{ kept: FINE, not_for_uboot: true, damaged_alone: true, person_helps: true, spare_at_three: false }, true) }
