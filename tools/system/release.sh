@@ -1,7 +1,7 @@
 #!/bin/bash
 # The one build, from sources to a signed .birdupdate file.
 #
-#   release.sh OUT NUMBER FOLLOWS KEYS [STEP]
+#   release.sh OUT NUMBER FOLLOWS KEYS [STEP [LAST]]
 #
 # Run it from a clean checkout of a pushed commit. OUT gets one log per stage,
 # times.txt and the signed build in bNUMBER. KEYS holds key.pem and key.pub,
@@ -12,19 +12,22 @@
 # FOLLOWS is the lowest build number this one may replace. With an unused
 # BIRD_SOURCE_VOLUME pair every stage is rebuilt. BIRD_CACHE_VOLUME names an
 # older pair to copy only the checked downloads from. STEP resumes a stopped
-# run: prepare fetch base boot cores apps providers system sign.
+# run: prepare fetch base boot cores apps providers system sign. LAST ends it after
+# that step. A later commit goes on in the same volumes with a new OUT and fetch.
 # A release build also gets OUT/source, the source to offer beside it, and
 # OUT/newest, which goes into the same GitHub release: a console that is asked to
 # look online finds the update file through it. OUT/languages and OUT/*.birdlang
 # go there too: the Language setting downloads them.
 # Nothing here writes to a card or publishes anything.
 set -euo pipefail
-[[ $# = 4 || $# = 5 ]] || { sed -n '2,19s/^# \{0,1\}//p' "$0"; exit 2; }
+[[ $# -ge 4 && $# -le 6 ]] || { sed -n '2,22s/^# \{0,1\}//p' "$0"; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 mkdir -p "$1"
-out=$(cd "$1" && pwd); number=$2; follows=$3; keys=$(cd "$4" && pwd); from=${5:-prepare}
-case $from in prepare|fetch|base|boot|cores|apps|providers|system|sign) ;; *) exit 2 ;; esac
+out=$(cd "$1" && pwd); number=$2; follows=$3; keys=$(cd "$4" && pwd); from=${5:-prepare}; last=${6:-sign}
+for name in "$from" "$last"; do
+    case $name in prepare|fetch|base|boot|cores|apps|providers|system|sign) ;; *) exit 2 ;; esac
+done
 [[ $number =~ ^[0-9]+$ && $follows =~ ^[0-9]+$ && -f $keys/key.pem && -f $keys/key.pub ]] || exit 2
 if [[ $(grep -c '^-----BEGIN' "$keys/key.pub") -gt 1 && ! -f $keys/release ]]; then
     echo "release keys without the file $keys/release"; exit 2
@@ -47,12 +50,14 @@ cd "$repo"
 git fetch -q origin main
 git merge-base --is-ancestor HEAD origin/main || { echo 'this commit is not on origin/main'; exit 1; }
 commit=$(git rev-parse HEAD)
-if [[ $from = prepare ]]; then echo "$commit" >"$out/commit"; fi
+if [[ $from = prepare || ! -e $out/commit ]]; then echo "$commit" >"$out/commit"; fi
 [[ $(cat "$out/commit") = "$commit" ]] || { echo 'the earlier steps used another commit'; exit 1; }
 
 on=
 step() {
+    if [[ -n ${ended:-} ]]; then echo "stopped after $last"; exit 0; fi
     if [[ $from = "$1" ]]; then on=1; fi
+    if [[ $last = "$1" ]]; then ended=1; fi
     [[ -n $on ]] || return 1
     echo "== $1 $(date +%T)"
 }
@@ -70,6 +75,8 @@ both() {
 }
 
 if step prepare; then
+    # A new Buildroot has a new image, and fetch builds it only after this step.
+    docker build --platform linux/arm64 -t "$image" "$here" >"$out/image.log" 2>&1 || { tail -25 "$out/image.log"; exit 1; }
     for abi in '' -armhf; do
         docker volume create "$BIRD_SOURCE_VOLUME$abi" >/dev/null
         [[ -n ${BIRD_CACHE_VOLUME:-} ]] || continue
