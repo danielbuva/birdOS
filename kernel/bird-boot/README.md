@@ -151,6 +151,8 @@ that did not end, with and without its count, both builds failing, no second sel
 
 The word `bird.unfinished=1` means: this build's Linux clears the count itself.
 `bird-ready` does, once the applications are ready. No build's selector has the word yet.
+On A from memory (2026-12-25, one start each): a restart as soon as applications are ready leads to U-Boot with build 20's programs and to bird-boot with
+the ones for build 22, a Linux that hangs before the mount leads to U-Boot after the watchdog, and the start after that comes from bird-boot again.
 It has to come with the first loader that holds bird-boot. A build without it (15 and 16) works as before.
 Until Linux's own driver takes the watchdog, a hang restarts. After that it doesn't, with either loader.
 
