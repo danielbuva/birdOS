@@ -98,6 +98,18 @@ built() {
         bash -ec 'mkdir -p /work/built; rm -f "/work/built/$1"; if [[ -n $2 ]]; then echo "$2" >"/work/built/$1"; fi' built "$1" "${2:-}"
 }
 
+# clear STEP FOLDER...: the recipes refuse to write into an older output, so it goes before the step runs again.
+# Only where this script has kept the base's record: in any other volume the recipe stops, as it always did.
+clear() {
+    local step=$1 abi; shift
+    built "$step"
+    for abi in '' -armhf; do
+        docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/record:ro" -v "$BIRD_SOURCE_VOLUME$abi:/work" "$image" \
+            bash -ec '[[ -s /record/built/base ]] || exit 0
+                cd /work; for folder; do rm -rf --one-file-system "./${folder:?}"; done' clear "$@"
+    done
+}
+
 if step prepare; then
     # A new Buildroot has a new image, and fetch builds it only after this step.
     docker build --platform linux/arm64 -t "$image" "$here" >"$out/image.log" 2>&1 || { tail -25 "$out/image.log"; exit 1; }
@@ -113,10 +125,10 @@ if step fetch; then
     for stage in fetch fetch-boot fetch-cores fetch-providers fetch-reader fetch-armhf check; do run $stage; done
 fi
 if step base; then built base; both armhf base; built base "$commit"; fi
-if step boot; then built boot; run firmware; run kernel; run early; built boot "$commit"; fi
-if step cores; then built cores; run cores; built cores "$commit"; fi
-if step apps; then built apps; both apps-armhf apps; run clients; run saves; built apps "$commit"; fi
-if step providers; then built providers; run providers; run port-libs; run reader; built providers "$commit"; fi
+if step boot; then clear boot boot; run firmware; run kernel; run early; built boot "$commit"; fi
+if step cores; then clear cores cores; run cores; built cores "$commit"; fi
+if step apps; then clear apps apps clients box86 compat; both apps-armhf apps; run clients; run saves; built apps "$commit"; fi
+if step providers; then clear providers providers port-libs reader; run providers; run port-libs; run reader; built providers "$commit"; fi
 if step system; then
     # The system stage packs whatever is there, so an old output would be signed unseen.
     from_commit=()

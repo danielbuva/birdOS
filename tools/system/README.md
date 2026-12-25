@@ -183,7 +183,8 @@ installed pack. See [C measurements](../../docs/BOOT_TO_GAME_HANDOFF.md#core-loa
 
 ## Firmware, kernel and early userspace
 
-After base, run each build step once on the same volume.
+After base, run each build step once on the same volume. A recipe refuses to write into an older output.
+`release.sh` removes it before a step runs again, but only in a volume where it has kept the base's record.
 
 ```sh
 tools/system/build.sh fetch-boot
