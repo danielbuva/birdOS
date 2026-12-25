@@ -31,7 +31,7 @@ the trial word, both selectors, an update or a selector cut anywhere, and the wa
 give up or hang, its Linux can hang (always, or only behind `START`), its kernel can be damaged. The old one's `START` can break later. On top come one failure of any
 step and two power cuts, which may empty the clock chip's words. **Rule:** every start ends in a running build, and nothing goes on with wrong memory.
 
-**It holds, in at most 340,000 states, with these rules.** Each one left out is found:
+**It holds, in at most 520,000 states, with these rules.** Each one left out is found:
 
 | Rule | Without it |
 | --- | --- |
@@ -41,6 +41,7 @@ step and two power cuts, which may empty the clock chip's words. **Rule:** every
 | A build started from the second selector counts as one that U-Boot can't start, whatever its head says | An unfinished start goes to U-Boot, which reads the broken `extlinux.conf` |
 | `START`'s head says if U-Boot can't start this kernel. Then an unfinished start tries `START` again | One failed read ends in the blinking light |
 | Such a build stops with the blinking light at the third unfinished start in a row, and the count is cleared first, so the next switch-on starts over | Cleared never: every later start stops at once. No stop: a build that can't start restarts for ever |
+| **After an unfinished start another build may stand in for a `START` that is no good, but only one that has run,** named by a selector of its own | See [below](#a-spare-build) |
 | First stage under the watchdog from the start, up to three starts in a row that end in it | Once is too few: switched off in there, then one hang, and it stays dark |
 | It is also watched when the count is not 0 | One hang after an unfinished start stays dark |
 | Its own word never goes over a count. **Best in a place of its own**, the wake's word, which is cleared before | A `START` that hangs is tried for ever. In the count's place a start with a count can't be counted, so memory that never comes up restarts twice a second for ever |
@@ -49,6 +50,14 @@ step and two power cuts, which may empty the clock chip's words. **Rule:** every
 | Wake: its word is cleared before anything is read, and the watchdog runs until Linux has it | A wake program that hangs is dark, or tried for ever |
 | Wake: the program clears the first stage's own word | After a few sleeps the first stage is not watched |
 | Wake: it checks RAM and that the card is unchanged. Otherwise an ordinary start | Linux goes on with wrong memory, or writes old folders over a card that a computer has changed: saves can be damaged |
+
+#### A spare build
+
+If `START` of the usual build is damaged and U-Boot can't start its kernel, only another build helps: the model holds with one that has run. Taking whatever `trial.conf` names,
+as ae2666462 does, isn't safe: **it names a build that was never tried,** when power is cut before the trial word is written or the word is lost, **or one that failed its try.**
+With an old build from before the split, which has no `START`, one switch-off during a start is enough to start that build at the next one, outside its try. If its Linux hangs, nothing
+restarts it, as Linux keeps the watchdog only in a try. If its `START` hangs, it is started up to three times, and then the light blinks. U-Boot would have started the old build at once.
+Leaving out a build that failed isn't enough. **A third selector that only ever names a build that has run is,** or no spare at all, as before.
 
 **A second copy of the loader:** a first stage that can't read its own images may take the other copy's only if they are its own file's, so it carries their checksum.
 Between the two writes the copies differ, and with "any whole ones" it can start another file's images.
@@ -86,10 +95,15 @@ The model is written by hand, so a proof here says nothing about a loader file u
 1. **Path by path against the [map](../../docs/LOADER_WEB.md) of the exact file:** each branch that ends in a restart, U-Boot, another selector or a stop has its step here, or a reason why not.
 2. **The locked part run on a computer.** [steps.py](steps.py) first asks `step.c` for every count, result and kind of build: 7,680 answers, none differ.
    Then `lock.c` runs whole, from its first instruction to where it gives the machine away ([lock-host.c](lock-host.c)): every pair of selectors, trial word, count, kind of
-   both builds, read that fails, a selector without a `LINUX` line or too long, a `START` damaged in five ways, a clock chip that keeps nothing and one that takes no change.
-   Where it ends, the words it leaves and the watchdog have to be the model's. **c2d2fb9dc (2026-12-25, not on main yet): 450,500 runs, none ends elsewhere.** 14 faults put
-   into the C on purpose are all found. In 37ae4b6f0 it had found one: a selector that names no kernel wasn't passed over for the other one.
+   both builds, read that fails, a damaged selector or a person's, a `START` damaged in five ways, a clock chip that keeps nothing, and words that take no change.
+   Where it ends, the words it leaves and the watchdog have to be the model's. Faults put into the C on purpose, one at a time, are found, but for two that change nothing.
    It is C compiled for a PC: card driver, caches and registers are stand-ins, and the first stage isn't in it, only read against the model.
+
+   | Commit, on a branch | Result, 2026-12-25 |
+   | --- | --- |
+   | 37ae4b6f0 | A selector that names no kernel wasn't passed over for the other one. Mended |
+   | c2d2fb9dc | None ends elsewhere |
+   | ae2666462 | 955,800 runs, 7,680 end elsewhere for one reason: after an unfinished start a person's own `extlinux.conf`, which is U-Boot's, is passed over for `trial.conf`. The other new rules agree. `--spare 1` stands for its spare build, which the model itself [refuses](#a-spare-build) |
 3. **Each kind of start on the emulated board,** with the built file: the words and the fault put in, and who starts and which words are left compared with the model.
    [check-bird-boot.py](../cloud/check-bird-boot.py) has a part of these cases for today's bird-boot.
 4. **Updates as in [replay.py](../update-model/replay.py):** the real updater ended before each write, the folders compared.
