@@ -68,6 +68,9 @@ class Volume:
     def at(self, cluster):
         return self.heap + (cluster-2)*self.cluster
 
+    def used(self, clusters):
+        return all(self.bitmap[(c-2) >> 3] >> ((c-2) & 7) & 1 for c in clusters)
+
     def entries(self, body):
         i = 0
         while i < len(body) and body[i]:
@@ -94,7 +97,12 @@ class Volume:
             if not name.isdigit():
                 continue
             wrong = faults[int(name)] = []
-            saves = [e for e in self.entries(self.body(first, size, together)[0]) if e[0] == NAME]
+            files = list(self.entries(self.body(first, size, together)[0]))
+            for entry, first, size, together, _ in files:
+                # A new file that the cut left. Deleting it would free what somebody else got since.
+                if entry.startswith(NAME+".") and size and not self.used(self.body(first, size, together)[1]):
+                    wrong.append("new file marked free")
+            saves = [e for e in files if e[0] == NAME]
             if len(saves) != 1:
                 wrong.append("twice" if saves else "missing")
             for _, first, size, together, good in saves[:1]:
@@ -105,7 +113,7 @@ class Volume:
                     wrong.append("damaged")
                 else:
                     found[int(name)] = body[0]-65
-                if not all(self.bitmap[(c-2) >> 3] >> ((c-2) & 7) & 1 for c in blocks):
+                if not self.used(blocks):
                     wrong.append("marked free")
         return faults, found
 
@@ -172,7 +180,7 @@ def main():
             for entry in window:
                 write(*entry)
         print(f"{count} cards after {len(flat)} writes, {FOLDERS} saves on each, replaced twice")
-        for fault in ("missing", "twice", "marked free", "damaged", "checksum"):
+        for fault in ("missing", "twice", "marked free", "new file marked free", "damaged", "checksum"):
             print("FAIL" if counts[fault] else "ok", f"{fault}: {counts[fault]}, of them {ordered[fault]} with every write in order")
 
         def go_on(job):

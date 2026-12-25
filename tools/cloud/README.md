@@ -558,11 +558,12 @@ since the last flush missing. The save has to be there once, whole, old or new, 
 used. The worst cards go on in the guest with three more saves. Under a minute. Result (guest, Linux
 7.0.11, 2026-12-24; in brackets with every write in order, as cards without a write cache store them):
 
-| Driver | Cards | No save of the name | Two of them | On blocks marked free | Later saves, then an older one is read |
-| --- | --- | --- | --- | --- | --- |
-| Builds up to 18 | 3,135 | 39 (8) | 38 (1) | 90 (2) | 0 of 24 |
-| One flush before the old name goes ([proposal](../save-model/README.md#power-cuts)) | 3,116 | 0 | 204 (101) | 75 (1) | 18 of 24 |
-| [exfat-replace.patch](../system/exfat-replace.patch) | 3,026 | 0 | 0 | 0 | none to try |
+| Driver | Cards | No save of the name | Two of them | On blocks marked free | A new file on such blocks | Later saves, then an older one is read |
+| --- | --- | --- | --- | --- | --- | --- |
+| Builds up to 18 | 3,135 | 39 (8) | 38 (1) | 90 (2) | 102 (49) | 0 of 24 |
+| One flush before the old name goes ([proposal](../save-model/README.md#power-cuts)) | 3,116 | 0 | 204 (101) | 75 (1) | not looked at | 18 of 24 |
+| [exfat-replace.patch](../system/exfat-replace.patch), builds 19 and 20 | 3,026 | 0 | 0 | 0 | 108 (51) | none to try |
+| The same with [exfat-new-file.patch](../system/exfat-new-file.patch), after build 20 | 2,958 | 0 | 0 | 0 | 0 | none to try |
 
 With two files of one name Linux reads the first one it meets, and a later save replaces only that
 one. The other, older one can come first the next time.
@@ -571,6 +572,12 @@ The patch writes two sectors of the folder at the rename and waits for them, whe
 the folder wrote most of that anyway: 390 card writes instead of 333 for 48 saves. Not timed on a
 handheld. States and saves are written by a program of their own after the menu is back. A file that
 its program never synced is replaced as before.
+
+**A new file on blocks marked free** (found 2026-12-25). Linux wrote a new file's own entry before the map of used
+blocks. A cut in between leaves the half-made save under its own name (`.srm.bird-save-…`) on blocks that the next
+file gets too. PPSSPP's saver deletes such a leftover when it opens the folder, and that marks the other file's blocks free. The third file then shares them.
+Nothing of this was seen on a handheld. `exfat-new-file.patch` puts the map first for every program:
+438 card writes instead of 390 for the 48 saves, one more for each.
 
 ## exFAT rename check
 
