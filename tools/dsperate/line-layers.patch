@@ -1,0 +1,414 @@
+diff --git a/src/core/cpu/jit/runtime.cpp b/src/core/cpu/jit/runtime.cpp
+index f4d054b9..b6814598 100644
+--- a/src/core/cpu/jit/runtime.cpp
++++ b/src/core/cpu/jit/runtime.cpp
+@@ -13,6 +13,7 @@
+ #include "core/cpu/cpu_cycles.h"
+ #include "core/cpu/interp/interp.h"
+ #include "core/cpu/interp/interp_internal.h"
++#include "core/host_cores.h"
+ #include "core/nds.h"
+ 
+ #include <cstdio>
+@@ -29,6 +30,7 @@
+ #include <csignal>
+ #include <ucontext.h>
+ #include <iterator>
++#include <thread>
+ #include <algorithm>
+ #include <vector>
+ 
+@@ -42,6 +44,7 @@ constexpr size_t ARENA_BYTES = sizeof(void*) >= 8 ? (64u << 20) : (32u << 20);
+ // a larger one that does not fit is translated again in a new stretch.
+ constexpr size_t STRETCH_LEAST = 2048;
+ // Bounds Block metadata growth (stretches are reclaimed when reached).
++constexpr size_t HUGE_PAGE = size_t{2} << 20;
+ constexpr size_t MAX_BLOCKS = ARENA_BYTES / 4 * 3 / sizeof(Block);
+ 
+ Runtime g_rt;
+@@ -518,6 +521,31 @@ static void reclaim() {
+   r.stats.reclaim_killed += killed;
+ }
+ 
++// The arena is made of 2 MB pages, and the first code put into one has the
++// kernel find and clear 2 MB: milliseconds of one picture's time, and many
++// more when memory has to be moved together for it (one picture of 27 ms on a
++// Cortex-A53). So the page after the one being
++// filled is touched beforehand, on a thread of its own, once the last half is
++// begun. A touch changes nothing: it may land where code is being written.
++// DS_JIT_AHEAD=0: not.
++static bool g_ahead_on = false;
++static struct ArenaAhead {
++  std::thread thread;
++  size_t done = HUGE_PAGE;   // the arena is touched up to here; the first page by the stubs
++  ~ArenaAhead() { if (thread.joinable()) thread.join(); }
++} g_ahead;
++static void arena_ahead(const Runtime& r) {
++  if (!g_ahead_on || r.next + HUGE_PAGE / 2 <= g_ahead.done || g_ahead.done >= r.cap) return;
++  if (g_ahead.thread.joinable()) g_ahead.thread.join();   // the last page's, long over
++  u8* const from = r.arena + g_ahead.done;
++  g_ahead.done += HUGE_PAGE;
++  g_ahead.thread = std::thread([from] {
++    name_current_thread("jit-ahead");
++    place_current_thread(ThreadRole::Aux);
++    for (size_t k = 0; k < HUGE_PAGE; k += 4096) __atomic_fetch_or(from + k, 0, __ATOMIC_RELAXED);
++  });
++}
++
+ Block* translate(JitCpu& jc, u32 key) {
+   DS_PROF(JIT_TX);   // nested in the CPU9/CPU7 slice
+   Runtime& r = g_rt;
+@@ -575,6 +603,7 @@ Block* translate(JitCpu& jc, u32 key) {
+           r.cur_stretch = static_cast<u32>(r.stretches.size());
+           r.stretches.emplace_back();
+           r.next += Runtime::STRETCH;
++          arena_ahead(r);
+         }
+         r.pos = r.stubs_end + size_t{r.cur_stretch} * Runtime::STRETCH;
+         r.cold_pos = r.pos + Runtime::STRETCH;
+@@ -944,7 +973,7 @@ bool attach(NDS& nds, bool arm9, bool arm7) {
+     // TLB's reach in 4 KB pages, so block entries stall on iTLB misses: the
+     // arena is 2 MB aligned and asks for transparent huge pages (DS_JIT_HUGE=0: not).
+     static const bool huge = [] { const char* e = std::getenv("DS_JIT_HUGE"); return !e || std::atoi(e) != 0; }();
+-    constexpr size_t HUGE_ALIGN = size_t{2} << 20;
++    constexpr size_t HUGE_ALIGN = HUGE_PAGE;
+     const size_t span = huge ? ARENA_BYTES + HUGE_ALIGN : ARENA_BYTES;
+     void* p = mmap(nullptr, span, PROT_READ | PROT_WRITE | PROT_EXEC, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+     if (p == MAP_FAILED) { std::fprintf(stderr, "jit: cannot map code arena\n"); return false; }
+@@ -960,6 +989,7 @@ bool attach(NDS& nds, bool arm9, bool arm7) {
+     }
+     r.arena = static_cast<u8*>(p);
+     r.cap = ARENA_BYTES;
++    g_ahead_on = huge && !(std::getenv("DS_JIT_AHEAD") && std::getenv("DS_JIT_AHEAD")[0] == '0');
+     r.max_blocks = MAX_BLOCKS;
+     // To exercise reclaim(): DS_JIT_ARENA_KB, the room for blocks, and DS_JIT_MAX_BLOCKS.
+     if (const char* e = std::getenv("DS_JIT_MAX_BLOCKS")) r.max_blocks = std::clamp<size_t>(static_cast<size_t>(std::atoll(e)), 64, MAX_BLOCKS);
+diff --git a/src/core/gpu/engine2d.cpp b/src/core/gpu/engine2d.cpp
+index b7d86d83..e450c879 100644
+--- a/src/core/gpu/engine2d.cpp
++++ b/src/core/gpu/engine2d.cpp
+@@ -805,6 +805,8 @@ void Engine2D::render_sprites(u32 line) {
+ 
+   if (oam_lists_gen_ != regs_.oam_geom_gen()) { oam_lists_gen_ = regs_.oam_geom_gen(); rebuild_sprite_lists(oam); }
+   const LineSprites& ls = line_sprites_[line & 0xFF];
++  // The lists are read once a picture, a line's at a time: out of the cache by then, and no pattern the core's own prefetcher follows.
++  __builtin_prefetch(&line_sprites_[(line + 1) & 0xFF]);
+   for (u32 k = 0; k < ls.count; ++k) {
+     const int n = ls.idx[k];
+     const u16* attr = &oam[n * 4];
+@@ -1242,24 +1244,20 @@ bool Engine2D::line_all_opaque(const Layer& p) {
+ // to the output) and the fade path (which still needs the layer ids).
+ void Engine2D::select_top_only() {
+   setup_tables();
+-  top16_.fill(LV_OPAQUE); top_tid_.fill(T_BACKDROP);
+   const bool objs = (cur_.layer_enable & 0x10) && num_sprites_;
+-  const bool no_windows = !(cur_.dispcnt & 0xE000);
++  kern::SelLayer l[8];
++  u32 n = 0;
+   for (int prio = 3; prio >= 0; --prio) {
+     for (int bg = 3; bg >= 0; --bg) {
+       if (!(cur_.layer_enable & (1 << bg))) continue;
+       if ((cur_.bgcnt[bg] & 3) != prio) continue;
+-      const Layer& p = bg_[bg];
+-      if (!p.any) continue;
++      if (!bg_[bg].any) continue;
+       prof::add(prof::C_2D_SELECTS, 1);
+-      if (no_windows) kern::active::select16_flat_nowin(p.v(), static_cast<u8>(bg), top16_.data(), top_tid_.data());
+-      else kern::active::select16_flat(p.v(), win_.data(), 1 << bg, static_cast<u8>(bg), top16_.data(), top_tid_.data());
+-    }
+-    if (objs && (obj_prio_mask_ & (1 << prio))) {
+-      if (no_windows) kern::active::select16_obj_flat_nowin(obj_v_.data(), obj_attr_.data(), prio, top16_.data(), top_tid_.data());
+-      else kern::active::select16_obj_flat(obj_v_.data(), obj_attr_.data(), win_.data(), prio, top16_.data(), top_tid_.data());
++      l[n++] = {bg_[bg].v(), nullptr, static_cast<u8>(bg), static_cast<u8>(1 << bg), 0};
+     }
++    if (objs && (obj_prio_mask_ & (1 << prio))) l[n++] = {obj_v_.data(), obj_attr_.data(), 0, 0x10, static_cast<u8>(prio)};
+   }
++  kern::active::select16_layers(l, n, (cur_.dispcnt & 0xE000) ? win_.data() : nullptr, top16_.data(), top_tid_.data());
+ }
+ 
+ void Engine2D::select_layers_flat() {
+diff --git a/src/core/gpu/kernels.h b/src/core/gpu/kernels.h
+index 78b9a733..be71e57b 100644
+--- a/src/core/gpu/kernels.h
++++ b/src/core/gpu/kernels.h
+@@ -75,6 +75,14 @@ struct RotRow {
+   bool map16, ext;                // 16-bit map entries (flips, palette); the palette number goes into the value
+ };
+ 
++// One layer of a line for select16_layers: a background (attr null: `tid`, window bit `wbit`) or the
++// sprites of one priority (`attr`, `prio`; the id comes from the attribute byte).
++struct SelLayer {
++  const u16* v;
++  const u8* attr;
++  u8 tid, wbit, prio;
++};
++
+ #define DS_KERNEL_LIST(NS)                                                                                   \
+   /* Priority select of one layer line into top/second values and table ids. */                             \
+   void NS##select16(const u16* v, const u8* win, u8 wbit, u8 tid, u16* top, u8* top_tid, u16* second, u8* second_tid); \
+@@ -88,6 +96,9 @@ struct RotRow {
+   void NS##select16_obj_nowin(const u16* v, const u8* attr, u32 prio, u16* top, u8* top_tid, u16* second, u8* second_tid); \
+   void NS##select16_flat_nowin(const u16* v, u8 tid, u16* top, u8* top_tid); \
+   void NS##select16_obj_flat_nowin(const u16* v, const u8* attr, u32 prio, u16* top, u8* top_tid);  \
++  /* All of a line's layers over the backdrop in one pass, n of them, lowest first; win null: no windows. What \
++     select16_flat, select16_obj_flat and their nowin forms leave after one call for each layer. */           \
++  void NS##select16_layers(const SelLayer* l, u32 n, const u8* win, u16* top, u8* top_tid);                  \
+   /* Winning values through their tables to 18-bit records, alpha 0xFF. */                                   \
+   void NS##resolve16(const u16* top, const u8* top_tid, const Pixel* const* tables, Pixel* out);             \
+   /* Single-opaque-layer fast path: one layer through one table. */                                          \
+diff --git a/src/core/gpu/kernels_neon.cpp b/src/core/gpu/kernels_neon.cpp
+index 923efb19..c9613526 100644
+--- a/src/core/gpu/kernels_neon.cpp
++++ b/src/core/gpu/kernels_neon.cpp
+@@ -340,6 +340,8 @@ bool layer16_3d(const u32* line3d, u16* v) {
+   const uint16x8_t lane = {0, 1, 2, 3, 4, 5, 6, 7}, opq = vdupq_n_u16(LV_OPAQUE);
+   uint16x8_t any = vdupq_n_u16(0);
+   for (u32 i = 0; i < 256; i += 8) {
++    // Another core wrote the line; asked for a few cache lines ahead.
++    if (!(i & 15)) __builtin_prefetch(line3d + i + 64);
+     const uint16x8_t alpha = vcombine_u16(vmovn_u32(vshrq_n_u32(vld1q_u32(line3d + i), 24)), vmovn_u32(vshrq_n_u32(vld1q_u32(line3d + i + 4), 24)));
+     const uint16x8_t m = vmvnq_u16(vceqq_u16(alpha, vdupq_n_u16(0)));
+     any = vorrq_u16(any, m);
+@@ -588,13 +590,54 @@ void select16_obj_flat(const u16* v, const u8* attr, const u8* win, u32 prio, u1
+   }
+ }
+ 
++// Sixteen pixels at a time through every layer, the winners staying in registers.
++void select16_layers(const SelLayer* l, u32 n, const u8* win, u16* top, u8* top_tid) {
++  const uint8x16_t bit7 = vdupq_n_u8(0x80);
++  for (u32 i = 0; i < 256; i += 16) {
++    uint16x8_t t0 = vdupq_n_u16(LV_OPAQUE), t1 = t0;
++    uint8x16_t tid = vdupq_n_u8(T_BACKDROP);
++    const uint8x16_t w = win ? vld1q_u8(win + i) : vdupq_n_u8(0xFF);
++    for (u32 k = 0; k < n; ++k) {
++      const SelLayer& s = l[k];
++      const uint16x8_t a = vld1q_u16(s.v + i), b = vld1q_u16(s.v + i + 8);
++      uint8x16_t m8, id;
++      if (s.attr) {
++        // opaque, this priority, inside the window: the two fields compared at once
++        const uint8x16_t at = vld1q_u8(s.attr + i);
++        m8 = vandq_u8(vceqq_u8(vandq_u8(at, vdupq_n_u8(OA_OPAQUE | OA_PRIO)), vdupq_n_u8(static_cast<u8>(OA_OPAQUE | s.prio))), vtstq_u8(w, vdupq_n_u8(0x10)));
++        id = obj_tid16(at);
++      } else {
++        m8 = vandq_u8(vtstq_u8(vcombine_u8(vshrn_n_u16(a, 8), vshrn_n_u16(b, 8)), bit7), vtstq_u8(w, vdupq_n_u8(s.wbit)));
++        id = vdupq_n_u8(s.tid);
++      }
++      uint16x8_t m0, m1; split16(m8, m0, m1);
++      t0 = vbslq_u16(m0, a, t0); t1 = vbslq_u16(m1, b, t1); tid = vbslq_u8(m8, id, tid);
++    }
++    vst1q_u16(top + i, t0); vst1q_u16(top + i + 8, t1); vst1q_u8(top_tid + i, tid);
++  }
++}
++
+ void resolve16(const u16* top, const u8* top_tid, const Pixel* const* tables, Pixel* out) {
++  // The ids whose table is the direct-colour one, as a byte table for tbl.
++  alignas(16) u8 dir[16] = {};
++  for (u32 t = 0; t < T_COUNT; ++t) dir[t] = tables[t] == direct_table();
++  const uint8x16_t vdir = vld1q_u8(dir);
+   // Table pointer hoisted per 16 pixels when ids agree (runs of one table are the common case).
+   for (u32 i = 0; i < 256; i += 16) {
+     if (compat::uniform_u8_mem(top_tid + i)) {
+       const Pixel* tab = tables[top_tid[i]];
+       if (tab == direct_table()) direct16(top + i, out + i);
+       else for (u32 k = 0; k < 16; ++k) out[i + k] = tab[top[i + k] & 0x7FFF] | 0xFF000000;
++    } else if (compat::maxv_u8(compat::tbl1q_u8(vdir, vld1q_u8(top_tid + i))) == 0) {
++      // Several tables, none of them direct: four pixels' loads side by side, so an in-order
++      // core has something to do while each waits for the one before it.
++      for (u32 k = i; k < i + 16; k += 4) {
++        const Pixel* const a = tables[top_tid[k]]; const Pixel* const b = tables[top_tid[k + 1]];
++        const Pixel* const c = tables[top_tid[k + 2]]; const Pixel* const d = tables[top_tid[k + 3]];
++        u64 v; std::memcpy(&v, top + k, 8);
++        const Pixel o[4] = {a[v & 0x7FFF] | 0xFF000000, b[(v >> 16) & 0x7FFF] | 0xFF000000, c[(v >> 32) & 0x7FFF] | 0xFF000000, d[(v >> 48) & 0x7FFF] | 0xFF000000};
++        std::memcpy(out + k, o, sizeof o);
++      }
+     } else {
+       for (u32 k = 0; k < 16; ++k) out[i + k] = resolve_one(tables[top_tid[i + k]], top[i + k]);
+     }
+diff --git a/src/core/gpu/kernels_ref.cpp b/src/core/gpu/kernels_ref.cpp
+index 7eb7956e..29ad7ce8 100644
+--- a/src/core/gpu/kernels_ref.cpp
++++ b/src/core/gpu/kernels_ref.cpp
+@@ -178,6 +178,14 @@ void select16_obj_flat(const u16* v, const u8* attr, const u8* win, u32 prio, u1
+   }
+ }
+ 
++void select16_layers(const SelLayer* l, u32 n, const u8* win, u16* top, u8* top_tid) {
++  for (u32 i = 0; i < 256; ++i) { top[i] = LV_OPAQUE; top_tid[i] = T_BACKDROP; }
++  for (; n; --n, ++l) {
++    if (l->attr) { if (win) select16_obj_flat(l->v, l->attr, win, l->prio, top, top_tid); else select16_obj_flat_nowin(l->v, l->attr, l->prio, top, top_tid); }
++    else if (win) select16_flat(l->v, win, l->wbit, l->tid, top, top_tid); else select16_flat_nowin(l->v, l->tid, top, top_tid);
++  }
++}
++
+ void resolve16(const u16* top, const u8* top_tid, const Pixel* const* tables, Pixel* out) {
+   for (u32 i = 0; i < 256; ++i) out[i] = resolve_one(tables[top_tid[i]], top[i]);
+ }
+diff --git a/src/core/io/io.cpp b/src/core/io/io.cpp
+index 20ef3964..9e3b9df7 100644
+--- a/src/core/io/io.cpp
++++ b/src/core/io/io.cpp
+@@ -4,6 +4,7 @@
+ // I/O register file for both CPUs. Register semantics per GBATEK; melonDS is
+ // the behavioural reference where GBATEK is silent.
+ #include "core/io/io.h"
++#include "core/io/isqrt.h"
+ #include "core/io/dsi_nwifi.h"
+ #include "core/state/state.h"
+ #include "core/nds.h"
+@@ -1170,17 +1171,7 @@ void Io::sqrt_done() {
+   MathUnit& m = math;
+   m.sqrt_pending = false;
+   u64 val = (m.sqrtcnt & 1) ? m.sqrt_val : (m.sqrt_val & 0xFFFFFFFFull);
+-  u64 res = 0, rem = 0;   // digit-by-digit integer square root
+-  const int nbits = (m.sqrtcnt & 1) ? 32 : 16;
+-  const int topshift = (m.sqrtcnt & 1) ? 62 : 30;
+-  for (int i = 0; i < nbits; ++i) {
+-    rem = (rem << 2) + ((val >> topshift) & 3);
+-    val <<= 2;
+-    res <<= 1;
+-    const u64 prod = (res << 1) + 1;
+-    if (rem >= prod) { rem -= prod; ++res; }
+-  }
+-  m.sqrt_res = static_cast<u32>(res);
++  m.sqrt_res = isqrt64(val);
+ }
+ 
+ void Io::set_irq_line(Cpu cpu, u32 bit, bool on) {
+diff --git a/src/core/io/isqrt.h b/src/core/io/isqrt.h
+new file mode 100644
+index 00000000..3a67b46c
+--- /dev/null
++++ b/src/core/io/isqrt.h
+@@ -0,0 +1,21 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// The square root unit's result: the integer part of the root of a 64-bit
++// number. The host's double root of the rounded number is at most one off,
++// so one look at the squares settles it, where a digit at a time takes 32 steps.
++#pragma once
++
++#include "core/types.h"
++
++#include <cmath>
++
++namespace ds::io {
++
++inline u32 isqrt64(u64 v) {
++  u64 r = static_cast<u64>(std::sqrt(static_cast<double>(v)));
++  if (r > 0xFFFFFFFFull) r = 0xFFFFFFFFull;
++  if (r * r > v) --r;
++  else if (r < 0xFFFFFFFFull && (r + 1) * (r + 1) <= v) ++r;
++  return static_cast<u32>(r);
++}
++
++} // namespace ds::io
+diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+index 4503329b..65e8b57e 100644
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -31,6 +31,10 @@ add_executable(test_select select_test.cpp)
+ target_link_libraries(test_select PRIVATE dsperate_frontend_video)
+ add_test(NAME select COMMAND test_select)
+ 
++add_executable(test_isqrt isqrt_test.cpp)
++target_link_libraries(test_isqrt PRIVATE dsperate_core)
++add_test(NAME isqrt COMMAND test_isqrt)
++
+ add_executable(test_io io_test.cpp ../src/frontend/sdl/host_battery.cpp ../src/frontend/sdl/power_key.cpp ../src/frontend/sdl/host_backlight.cpp ../src/frontend/sdl/host_leds.cpp ../src/frontend/sdl/volume_keys.cpp ../src/frontend/sdl/headphone_jack.cpp)
+ target_link_libraries(test_io PRIVATE dsperate_core)
+ add_test(NAME io COMMAND test_io)
+diff --git a/tests/isqrt_test.cpp b/tests/isqrt_test.cpp
+new file mode 100644
+index 00000000..7dfe1fda
+--- /dev/null
++++ b/tests/isqrt_test.cpp
+@@ -0,0 +1,46 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// core/io/isqrt.h against the root taken a digit at a time, as the unit is documented.
++#include "core/io/isqrt.h"
++#include "check.h"
++
++#include <cinttypes>
++#include <cstdio>
++
++using namespace ds;
++
++namespace {
++
++u64 g_state = 0x9E3779B97F4A7C15ull;
++u64 next() { g_state ^= g_state << 13; g_state ^= g_state >> 7; g_state ^= g_state << 17; return g_state; }
++
++u32 digits(u64 v) {
++  u64 res = 0, rem = 0;
++  for (int i = 0; i < 32; ++i) {
++    rem = (rem << 2) + (v >> 62);
++    v <<= 2;
++    res <<= 1;
++    const u64 prod = (res << 1) + 1;
++    if (rem >= prod) { rem -= prod; ++res; }
++  }
++  return static_cast<u32>(res);
++}
++
++void check(u64 v) {
++  const u32 got = io::isqrt64(v), want = digits(v);
++  if (got != want) { std::fprintf(stderr, "isqrt64(%" PRIu64 ") = %u, want %u\n", v, got, want); CHECK(false); }
++}
++
++} // namespace
++
++int main() {
++  for (u64 v = 0; v < 70000; ++v) { check(v); check(~v); }
++  // Round numbers of every size, and the numbers on both sides of a square.
++  for (int i = 0; i < 300000; ++i) {
++    check(next() >> (next() & 63));
++    const u64 r = (next() & 0xFFFFFFFFu) >> (next() & 31), s = r * r;
++    check(s); check(s - 1); check(s + 1); check(s + 2 * r); check(s + 2 * r + 1);
++  }
++  for (u64 r = 0xFFFFFFFFu; r > 0xFFFFFFFFu - 20000u; --r) { check(r * r); check(r * r - 1); check(r * r + 2 * r); }
++  std::printf("isqrt: ok\n");
++  return 0;
++}
+diff --git a/tests/kernels_test.cpp b/tests/kernels_test.cpp
+index c4a45f83..021704a6 100644
+--- a/tests/kernels_test.cpp
++++ b/tests/kernels_test.cpp
+@@ -69,10 +69,28 @@ static void test_select16() {
+   }
+ }
+ 
++static void test_select16_layers() {
++  alignas(16) u16 v[8][256], ta[256], tb[256];
++  alignas(16) u8 win[256], attr[8][256], tta[256], ttb[256];
++  for (u32 it = 0; it < 600; ++it) {
++    kern::SelLayer l[8];
++    const u32 n = rng() % 9;
++    for (u32 k = 0; k < n; ++k) {
++      for (u32 i = 0; i < 256; ++i) { v[k][i] = static_cast<u16>(rng()); attr[k][i] = static_cast<u8>(rng()); }
++      const u32 bg = rng() & 3;
++      l[k] = {v[k], (rng() & 1) ? attr[k] : nullptr, static_cast<u8>(bg), static_cast<u8>(1u << bg), static_cast<u8>(rng() & 3)};
++    }
++    for (u32 i = 0; i < 256; ++i) win[i] = static_cast<u8>(rng());
++    const u8* const w = (it & 1) ? win : nullptr;
++    kern::ref::select16_layers(l, n, w, ta, tta); N::select16_layers(l, n, w, tb, ttb);
++    CHECK_SAME("layers top", ta, tb, sizeof ta); CHECK_SAME("layers tid", tta, ttb, 256);
++  }
++}
++
+ static void test_resolve16() {
+-  static Pixel tabs[8][32768];
+-  const Pixel* tables[8];
+-  for (u32 t = 0; t < 8; ++t) { for (u32 i = 0; i < 32768; ++i) tabs[t][i] = rng() & 0x3F3F3F; tables[t] = t == 6 ? kern::direct_table() : tabs[t]; }
++  static Pixel tabs[9][32768];
++  const Pixel* tables[9];
++  for (u32 t = 0; t < 9; ++t) { for (u32 i = 0; i < 32768; ++i) tabs[t][i] = rng() & 0x3F3F3F; tables[t] = t == 6 ? kern::direct_table() : tabs[t]; }
+   alignas(16) u16 top[256]; alignas(16) u8 tid[256]; alignas(16) Pixel oa[256], ob[256];
+   for (u32 it = 0; it < 200; ++it) {
+     const bool uniform = it & 1;
+@@ -707,6 +725,7 @@ int main() {
+   test_span_z_const();
+   test_clear_image_run();
+   test_select16();
++  test_select16_layers();
+   test_resolve16();
+   test_resolve16_one();
+   test_resolve16_full();

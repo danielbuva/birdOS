@@ -171,6 +171,8 @@ have them, applied in this order.
 | [polygon-lines](../tools/dsperate/polygon-lines.patch), by the optimizer thread | Every bin reading every polygon for its first and last line (`render3d.*`) | Same order by design |
 | [press-to-picture](../tools/dsperate/press-to-picture.patch) | Where a picture ends for the program around the core (`nds.*`, `gpu.*`, `main.cpp`): at the VBlank instead of line 0. `emu.frame_end = line0` is upstream's way | A [test cartridge](../tools/dsperate/key-test.c) that turns white on a press, in the core and in the real program: the picture of the press itself instead of the one after. Pictures, sound and saved states are the same |
 | [panel-pace](../tools/dsperate/panel-pace.patch) | When a picture is flipped and the next one started (`display_drm.*`, `main.cpp`), with `emu.pacing = panel`: [bird-pace.h](../tools/system/bird-pace.h) from our RetroArch | On a panel made of a thread (its `panel_pace_test.cpp`): no picture lost, none late |
+| [line-layers](../tools/dsperate/line-layers.patch) | One pass over the line for each 2D layer becomes one pass for all (`engine2d.cpp`, kernels), with the colour tables read four dots abreast and two lists asked for before they are needed. Also: memory for translated code is fetched a step ahead by a helper (`runtime.cpp`), and the console's square root uses the processor's | 600 random stacks of up to 8 layers with windows, 1.8 million roots, against the old ways |
+| [frame-end](../tools/dsperate/frame-end.patch) | Nothing at first: `emu.frame_end = auto` goes back to upstream's end of a picture while a game needs every millisecond | Made-up runs of slow and fast pictures, and the real program held up on purpose |
 
 Measured on B (2026-12-25, 1416 MHz, pictures 1,800 to 3,600 from power-on, no screen,
 threads on fixed cores, mean time a picture; every picture and the sound were
@@ -182,9 +184,22 @@ identical over 3,600 pictures in all three games):
 | Chrono Trigger (2) | 4.02 | 3.67 | 3.68 (9%) |
 | Pokemon Black 2 (2) | 5.37 | 5.08 | 5.00 (7%) |
 
+With everything up to press-to-picture (2 rounds, all pictures and sound identical again):
+
+| | Upstream | All patches | All, ending at the VBlank |
+| --- | --- | --- | --- |
+| Mario Kart DS | 10.32 ms | 8.01 (22% less) | 9.47 |
+| Chrono Trigger | 4.05 | 3.66 (10%) | 3.92 |
+| Pokemon Black 2 | 5.38 | 5.11 (5%) | 5.50 |
+
+Mario Kart's slowest twentieth goes from 13.6 to 10.2 ms. Ending at the VBlank costs time
+because the drawing threads finish while the game's thread has nothing to do; it is paid
+for with a picture less of delay. 3D spans are now 46% of all work, 2D backgrounds a third
+of what they were.
+
 For DraStic's side see the measured baseline below: its own benchmark numbers cover other
 pictures than ours, and 5.1 to 5.75 ms is the fair figure for these. The geometry thread takes
-pictures 0 to 3,600 from 9.22 to 8.29 ms. The rows after it are not timed yet. Fixed cores alone, against threads left to the
+pictures 0 to 3,600 from 9.22 to 8.29 ms. The last three rows are not timed on B's screen yet. Fixed cores alone, against threads left to the
 system, took upstream from 12.1 to 10.6 ms. Compiled with `-O2` instead of `-O3` most of the
 gain is lost. Memory in 64 KB pieces changes nothing here.
 

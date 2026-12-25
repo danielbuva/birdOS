@@ -1,0 +1,149 @@
+diff --git a/src/frontend/sdl/frame_end.h b/src/frontend/sdl/frame_end.h
+new file mode 100644
+index 00000000..2c886243
+--- /dev/null
++++ b/src/frontend/sdl/frame_end.h
+@@ -0,0 +1,38 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++#pragma once
++#include "core/types.h"
++
++namespace ds::sdl {
++
++// Where frames end while emu.frame_end is "auto". Ending there shows a press
++// a frame sooner, but the workers that draw the last lines then finish while
++// nothing else runs, which costs up to a sixth more time a frame. A game the
++// machine is only just fast enough for needs that time: after a quarter of a
++// second's worth of late frames within a second, frames end at line 0, and at
++// the VBlank again once a whole second went by with a quarter of the time to
++// spare, ten seconds later at the earliest. Each return that did not last
++// doubles that wait, up to ten minutes.
++class FrameEnd {
++public:
++  bool at_vblank() const { return !line0_; }
++  // The frame that just ran took `work_ms` of the `budget_ms` it had.
++  void note(double work_ms, double budget_ms) {
++    late_ = late_ << 1 | (work_ms > budget_ms * (line0_ ? 0.75 : 1.0));
++    ++since_;
++    if (line0_) {
++      if (since_ >= wait_ && !late_) { line0_ = false; since_ = 0; }
++    } else if (__builtin_popcountll(late_) >= 16) {
++      wait_ = since_ < LASTED && returned_ ? (wait_ < WAIT_MAX ? wait_ * 2 : wait_) : WAIT;
++      line0_ = returned_ = true; since_ = 0; ++switches_; late_ = ~u64{0};
++    }
++  }
++  u32 switches() const { return switches_; }
++
++private:
++  static constexpr u32 WAIT = 600, WAIT_MAX = 38400, LASTED = 3600;   // frames
++  u64 late_ = 0;           // the last 64 frames, newest in bit 0
++  u32 since_ = 0, wait_ = WAIT, switches_ = 0;
++  bool line0_ = false, returned_ = false;
++};
++
++} // namespace ds::sdl
+diff --git a/src/frontend/sdl/main.cpp b/src/frontend/sdl/main.cpp
+index b56d097e..b6b228ea 100644
+--- a/src/frontend/sdl/main.cpp
++++ b/src/frontend/sdl/main.cpp
+@@ -70,6 +70,7 @@ using ds::i18n::trf;
+ #include "host_hold.h"
+ #include "rom_ahead.h"
+ #include "pacer.h"
++#include "frame_end.h"
+ #include "present_thread.h"
+ #include "rt_budget.h"
+ 
+@@ -3365,7 +3366,9 @@ sdl_ready:
+   bool net_live = false;
+   const bool panel_pacing = cfg.str("emu.pacing", "auto") == "panel";
+   bool was_by_panel = false;
+-  const bool end_at_vblank = cfg.str("emu.frame_end", "vblank") != "line0";
++  const std::string frame_end_cfg = cfg.str("emu.frame_end", "auto");   // auto: the VBlank while there is time for it (FrameEnd)
++  const bool end_at_vblank = frame_end_cfg != "line0";
++  ds::sdl::FrameEnd frame_end_auto;
+   int state_slot = 0;
+   // Fast forward: ff_speed floors the limiter (0 = uncapped); ff_skip
+   // presents one frame in ff_skip+1 and does not draw the rest (the frameskip
+@@ -5434,7 +5437,7 @@ sdl_ready:
+     // reach the game's VBlank handler, which runs next, instead of waiting a frame for it: a press is on the
+     // screen one frame sooner (NDS::set_stop_at_vblank). Not for a recorded or replayed run, whose log counts
+     // from line 0, nor a local-wireless session, which runs the frame in slices.
+-    nds.set_stop_at_vblank(end_at_vblank && !net_live && !log.reading() && !log.writing());
++    nds.set_stop_at_vblank(end_at_vblank && (frame_end_auto.at_vblank() || frame_end_cfg == "vblank") && !net_live && !log.reading() && !log.writing());
+     // Policy decides for the frame after the one about to run; what the
+     // core settled for this one governs the present.
+     // Fast forward skips through the same blocks, by ff_skip rather than by
+@@ -6098,6 +6101,7 @@ sdl_ready:
+           std::fprintf(stderr, "hitch: frame %zu at %.1f ms -> %s\n", work_ms.size() - 1, work_ms.back(), path.c_str());
+       }
+     }
++    if (!fast && !limiter_off) frame_end_auto.note(static_cast<double>(t1 - t0) * ticks_to_ms, frame_budget_ms - 1.0);   // the rest is for handing it over
+     if (fs_adaptive && fs_limit > 0) {
+       // Only real-time play has a budget to fall behind: unthrottled fast forward always is.
+       const double work = static_cast<double>(t2 - t0) * ticks_to_ms;
+@@ -6283,6 +6287,7 @@ sdl_ready:
+         if (s.read_ms > 0) std::fprintf(stderr, "shown (window %d): from reading the buttons to the flip %.2f ms mean, %.2f ms p99 (frames end at %s, paced by %s)\n", i, s.read_ms, s.read_p99_ms, nds.stop_at_vblank() ? "the VBlank" : "line 0", was_by_panel ? "the panel" : "a clock");
+       }
+     }
++    if (frame_end_auto.switches()) std::fprintf(stderr, "frames ended at line 0 for lack of time, begun %u times\n", frame_end_auto.switches());
+     ds::prof::frame_breakdown(frame_ms);
+     if (!frame_ms.empty())
+       std::fprintf(stderr, "  (emulation only; excluded: present %.1f ms, pacing %.1f ms total over %zu frames)\n",
+diff --git a/tests/CMakeLists.txt b/tests/CMakeLists.txt
+index 65e8b57e..ece3932f 100644
+--- a/tests/CMakeLists.txt
++++ b/tests/CMakeLists.txt
+@@ -31,6 +31,10 @@ add_executable(test_select select_test.cpp)
+ target_link_libraries(test_select PRIVATE dsperate_frontend_video)
+ add_test(NAME select COMMAND test_select)
+ 
++add_executable(test_frame_end frame_end_test.cpp)
++target_link_libraries(test_frame_end PRIVATE dsperate_core)
++add_test(NAME frame_end COMMAND test_frame_end)
++
+ add_executable(test_isqrt isqrt_test.cpp)
+ target_link_libraries(test_isqrt PRIVATE dsperate_core)
+ add_test(NAME isqrt COMMAND test_isqrt)
+diff --git a/tests/frame_end_test.cpp b/tests/frame_end_test.cpp
+new file mode 100644
+index 00000000..3fe966e4
+--- /dev/null
++++ b/tests/frame_end_test.cpp
+@@ -0,0 +1,36 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// frontend/sdl/frame_end.h: where frames end, for made-up runs of frame times.
++#include "frontend/sdl/frame_end.h"
++#include "check.h"
++
++#include <cstdio>
++
++using ds::sdl::FrameEnd;
++
++namespace {
++constexpr double B = 16.715;
++int run(FrameEnd& f, double ms, int n) {   // frames until it changed its mind, or -1
++  const bool was = f.at_vblank();
++  for (int i = 1; i <= n; ++i) { f.note(ms, B); if (f.at_vblank() != was) return i; }
++  return -1;
++}
++}
++
++int main() {
++  { FrameEnd f; CHECK(f.at_vblank()); CHECK(run(f, 9.5, 100000) == -1); }
++  { FrameEnd f; for (int i = 0; i < 10000; ++i) f.note(i % 6 ? 10 : 25, B); CHECK(f.at_vblank()); }   // a hitch now and then
++  {
++    FrameEnd f;
++    CHECK(run(f, 17.5, 1000) == 16);          // too slow: line 0 within a quarter of a second
++    CHECK(run(f, 15.0, 100000) == -1);        // fast enough there, but nothing to spare: stays
++    CHECK(run(f, 11.0, 1000) == 64);          // the heavy part is over
++    CHECK(run(f, 17.5, 1000) == 16);          // it was not: the next return waits twice as long
++    CHECK(run(f, 11.0, 5000) == 1200);
++    CHECK(run(f, 11.0, 5000) == -1);
++    CHECK(run(f, 17.5, 1000) == 16);          // that one lasted: the wait is short again
++    CHECK(run(f, 11.0, 5000) == 600);
++    CHECK(f.switches() == 3);
++  }
++  std::printf("frame end: ok\n");
++  return 0;
++}
