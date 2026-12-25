@@ -31,7 +31,7 @@ the trial word, both selectors, an update or a selector cut anywhere, and the wa
 give up or hang, its Linux can hang (always, or only behind `START`), its kernel can be damaged. The old one's `START` can break later. On top come one failure of any
 step and two power cuts, which may empty the clock chip's words. **Rule:** every start ends in a running build, and nothing goes on with wrong memory.
 
-**It holds, in at most 221,000 states, with these rules.** Each one left out is found:
+**It holds, in at most 244,000 states, with these rules.** Each one left out is found:
 
 | Rule | Without it |
 | --- | --- |
@@ -39,6 +39,7 @@ step and two power cuts, which may empty the clock chip's words. **Rule:** every
 | The trial word is used up before the new build is read | It is tried for ever |
 | `extlinux.conf` can't be read: the locked part reads the second selector. So the second one is always written first | U-Boot reads the same broken file and gives up |
 | `START`'s head says if U-Boot can't start this kernel. Then an unfinished start tries `START` again | One failed read ends in the blinking light |
+| Such a build stops with the blinking light at the third unfinished start in a row, and the count is cleared first, so the next switch-on starts over | Cleared never: every later start stops at once. No stop: a build that can't start restarts for ever |
 | First stage under the watchdog from the start, up to three starts in a row that end in it | Once is too few: switched off in there, then one hang, and it stays dark |
 | Its own word never goes over a count | A `START` that hangs is tried for ever |
 | Wake: its word is cleared before anything is read, and the watchdog runs until Linux has it | A wake program that hangs is dark, or tried for ever |

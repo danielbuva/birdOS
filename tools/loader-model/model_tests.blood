@@ -55,6 +55,10 @@ test "bytes, below zero but no mark" { eats("bytes, below zero but no mark", .{ 
 // The loader that is to be locked: the locked part and START (docs/LOADER_LOCK.md).
 test "split, proven first" { split("proven first", .{}, false) }
 test "split, and a kernel U-Boot can't read" { split("and a kernel U-Boot can't read", .{ not_for_uboot: true }, false) }
+test "split, stops only after three" { split("stops only after three", .{ not_for_uboot: true, max_cuts: 1u8, may_stop: false }, false) }
+test "split, nothing can start" { split("nothing can start", .{ not_for_uboot: true, hopeless: true }, false) }
+test "split, nothing can start, never stops" { split("nothing can start, never stops", .{ not_for_uboot: true, hopeless: true, stops: false }, true) }
+test "split, stops for good" { split("stops for good", .{ not_for_uboot: true, starts_over: false }, true) }
 test "split, and the deeper sleep" { split("and the deeper sleep", .{ deep: true, not_for_uboot: true }, false) }
 test "split, a wake that always hangs" { split("a wake that always hangs", .{ deep: true, wake_hangs: true }, false) }
 test "split, new first" { split("new first", .{ proven_first: false }, true) }

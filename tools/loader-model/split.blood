@@ -17,6 +17,7 @@ pub const X_SLEEPS: u8 = 8u8   // the deeper sleep: only RAM has power
 pub const X_WAKES: u8 = 9u8    // the wake program
 pub const X_DARK: u8 = 10u8
 pub const X_BLINKS: u8 = 11u8
+pub const X_STOPS: u8 = 13u8   // the light blinks until a person switches it off and on
 pub const X_WRONG: u8 = 12u8   // Linux goes on with wrong memory or another card's files
 
 pub const B_OLD: u8 = 0u8
@@ -39,6 +40,7 @@ pub const LINUX_HANGS: u8 = 5u8    // whoever starts it
 pub const HANGS_FROM_START: u8 = 6u8 // only when START started it
 pub const BAD_KERNEL: u8 = 7u8     // damaged: START and U-Boot both refuse it
 pub const NOT_FOR_UBOOT: u8 = 8u8  // fine, but packed in a way the locked U-Boot doesn't know
+pub const HANGS_ALONE: u8 = 9u8    // both: START hangs and U-Boot can't start it
 
 @derive(Eq, Ord, Hash, Copy)
 pub struct X {
@@ -102,6 +104,13 @@ pub struct Split {
     /// OLD can be a build that U-Boot can't start, and START's head says so.
     pub not_for_uboot: bool = false,
     pub head_says: bool = true,
+    /// Where U-Boot is no way out, the third unfinished start in a row stops, and the next switch-on starts over.
+    pub stops: bool = true,
+    pub starts_over: bool = true,
+    /// Nothing on the card can start: it has to stop, and not restart for ever.
+    pub hopeless: bool = false,
+    /// A stop with fewer failures than that is wrong.
+    pub may_stop: bool = true,
     /// The first stage starts the watchdog (F5) for so many starts in a row that end in there.
     pub stage_tries: u8 = 3u8,
     /// That word goes over the count as well.
@@ -177,8 +186,14 @@ fn lock(m: Split, s: X) -> X {
     if s.trial == T_BACK && m.back_again { return tries(t, s.second, 1u8) }
     if s.count == 0u8 { return tries(t, usual, 1u8) }
     // An unfinished start. U-Boot is no way out if extlinux.conf can't be read or START's head says so.
-    let no_way = m.reads_second && s.main == B_NONE || m.head_says && usual != B_NONE && ill(s, usual) == NOT_FOR_UBOOT
-    if no_way { return tries(t, usual, if s.count >= 3u8 { 3u8 } else { s.count + 1u8 }) }
+    let no_way = m.reads_second && s.main == B_NONE || m.head_says && usual != B_NONE && ill(s, usual) >= NOT_FOR_UBOOT
+    if no_way {
+        if s.count < 3u8 || !m.stops { return tries(t, usual, if s.count >= 3u8 { 3u8 } else { s.count + 1u8 }) }
+        if m.starts_over { t.count = 0u8 }
+        t.watched = false
+        t.at = X_STOPS
+        return t
+    }
     to_uboot(t, false)
 }
 
@@ -252,7 +267,7 @@ fn goes_on(m: Split, s: X) -> X {
     if s.at == X_START {
         let how = ill(s, s.build)
         if how == UNKNOWN || how == BAD_KERNEL { return to_uboot(s, true) }
-        if how == BROKEN || how == HANGS { return stops(s) }
+        if how == BROKEN || how == HANGS || how == HANGS_ALONE { return stops(s) }
         t.at = X_LINUX
         t.from_start = true
         return t
@@ -262,7 +277,7 @@ fn goes_on(m: Split, s: X) -> X {
         let tried = if s.count >= 3u8 { 3u8 } else { s.count + 1u8 }
         t.watched = s.count < 2u8
         t.build = b
-        if b == B_NONE || ill(s, b) == BAD_KERNEL || ill(s, b) == NOT_FOR_UBOOT {
+        if b == B_NONE || ill(s, b) == BAD_KERNEL || ill(s, b) >= NOT_FOR_UBOOT {
             t.count = tried
             if t.watched { return again(t) }
             t.at = X_BLINKS
@@ -287,6 +302,11 @@ fn goes_on(m: Split, s: X) -> X {
         t.second = s.build
         t.main = s.build
         return runs(t)
+    }
+    if s.at == X_STOPS {
+        let u = again(s)
+        u.starts = 0u8
+        return u
     }
     if s.at == X_SLEEPS { return again(s) } // the power button
     // The wake program.
@@ -352,7 +372,7 @@ impl verify.Named<Y> for Split {
         let place = match (s.at) {
             0u8 => "runs ${build_name(s.build)}", 1u8 => "first stage", 2u8 => "locked part: words", 3u8 => "locked part: START of ${build_name(s.build)}",
             4u8 => "START of ${build_name(s.build)}", 5u8 => "U-Boot", 6u8 => "Linux of ${build_name(s.build)}", 7u8 => "${build_name(s.build)} writes extlinux.conf",
-            8u8 => "sleeps", _ => "wake program",
+            8u8 => "sleeps", 13u8 => "STOPS, the light blinks", _ => "wake program",
         }
         let what = match (a.does) {
             0u8 => "goes on", 1u8 => "HANGS ONCE", 2u8 => "POWER CUT", 3u8 => "POWER CUT, WORDS LOST", 4u8 => "POWER CUT IN THE SELECTOR", 5u8 => "update step ${s.todo}",
@@ -366,10 +386,11 @@ fn build_name(b: u8) -> str { if b == B_OLD { "OLD" } else if b == B_NEW { "NEW"
 
 impl verify.Model<X, Y> for Split {
     fn init(m: Self, mut out: Vec<X>) {
-        for old: u8 in 0u8..9u8 { for new: u8 in 0u8..9u8 {
+        for old: u8 in 0u8..10u8 { for new: u8 in 0u8..10u8 {
             // OLD has run on this handheld. Its START may be damaged since, or hang from some day on. Its kernel not.
-            if old != FINE && old != NO_START && old != HANGS && old != HANGS_FROM_START && !(old == NOT_FOR_UBOOT && m.not_for_uboot) { continue }
-            if new == NOT_FOR_UBOOT && !m.not_for_uboot { continue }
+            if m.hopeless != (old == HANGS_ALONE) { continue }
+            if old != FINE && old != HANGS_ALONE && old != NO_START && old != HANGS && old != HANGS_FROM_START && !(old == NOT_FOR_UBOOT && m.not_for_uboot) { continue }
+            if new >= NOT_FOR_UBOOT && !m.not_for_uboot { continue }
             // The other way back leads through OLD's START: the updater asks for one.
             if old != FINE && !m.proven_first { continue }
             out.push(X { at: X_RUNS, old, new, written: false, old_there: true, main: B_OLD, second: B_NONE, count: 0u8, begun: 0u8,
@@ -379,16 +400,16 @@ impl verify.Model<X, Y> for Split {
     }
 
     fn actions(m: Self, s: X, mut out: Vec<Y>) {
-        if s.at >= X_DARK || s.starts > 9u8 { return }
+        if s.at >= X_DARK && s.at != X_STOPS || s.starts > 9u8 { return }
         out.push(Y { does: GOES, from: s })
-        if s.cuts < m.max_cuts && s.at != X_RUNS && s.at != X_SLEEPS {
+        if s.cuts < m.max_cuts && s.at != X_RUNS && s.at != X_SLEEPS && s.at != X_STOPS {
             out.push(Y { does: CUT, from: s })
             if m.words_lost { out.push(Y { does: CUT_LOST, from: s }) }
         }
         if s.cuts < m.max_cuts && s.at == X_RUNS && s.todo > 0u8 && m.words_lost { out.push(Y { does: CUT_LOST, from: s }) }
         if m.tears && s.cuts < m.max_cuts && writes_main(m, s) { out.push(Y { does: TEARS, from: s }) }
         // Once, a step hangs or a read fails.
-        if !s.glitch && s.at != X_RUNS && s.at != X_SLEEPS && s.at != X_LOCK && s.at != X_SAYS {
+        if !s.glitch && s.at != X_RUNS && s.at != X_SLEEPS && s.at != X_LOCK && s.at != X_SAYS && s.at != X_STOPS {
             out.push(Y { does: FAILS, from: s })
             if s.at == X_FILE || s.at == X_UBOOT || s.at == X_WAKES { out.push(Y { does: READS_BADLY, from: s }) }
         }
@@ -481,6 +502,7 @@ impl verify.Model<X, Y> for Split {
     fn check(m: Self, s: X, mut broken: Vec<verify.FailureId>) {
         if s.at == X_DARK { broken.push(rule("dark", move "it hangs with nothing to restart it")) }
         if s.at == X_BLINKS { broken.push(rule("blinks", move "it gives up, though a build could start")) }
+        if s.at == X_STOPS && (!m.may_stop || !m.starts_over && !m.hopeless) { broken.push(rule("stops", move "it stops, and every later start does too or it was too soon")) }
         if s.at == X_WRONG { broken.push(rule("wrong", move "Linux goes on with wrong memory or a changed card: saves can be damaged")) }
         if s.starts > 9u8 { broken.push(rule("loops", move "it restarts again and again")) }
     }
