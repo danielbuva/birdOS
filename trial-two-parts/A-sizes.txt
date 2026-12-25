@@ -1,0 +1,103 @@
+What START costs, on A, 2026-12-25, from memory only: jump-lab-two.bin + three sizes of START against parts-3/jump-lab-piece.bin,
+KERNEL-late-halves, build 19 boot folder, bird.unfinished=1 bird.archive=late. Starts of each, in turn (round ended early for build 20; n as shown). Medians and ranges; ms.
+
+START 120264 n=3
+  menu: 86.0 (84.0-86.0)
+  storage ready: 218.0 (216.0-218.0)
+  apps ready: 360.0 (360.0-360.0)
+  first instruction to menu, with hand-over: 309.2 (306.3-309.5)
+  first instruction to menu, without: 297.8 (295.8-298.1)
+  initialized->card: 18.8 (18.1-19.7)
+  MemAvailable KB: 1920200.0 (1915152.0-1924376.0)
+  MemTotal KB: 2046748.0 (2046748.0-2046748.0)
+  mmc2: 1.0 (1.0-1.0)
+  4022000: 1.0 (1.0-1.0)
+  entry mark to choice mark: 1.8 (1.8-1.8)
+  choice mark to kernel mark: 207.5 (207.4-207.5)
+  kernel mark to leave mark: 2.6 (2.5-3.0)
+  waited us: 81.0 (80.0-106.0)
+START 180000 n=3
+  menu: 88.0 (87.0-93.0)
+  storage ready: 221.0 (221.0-225.0)
+  apps ready: 370.0 (370.0-380.0)
+  first instruction to menu, with hand-over: 313.3 (313.2-318.3)
+  first instruction to menu, without: 302.6 (301.6-307.3)
+  initialized->card: 21.0 (19.3-26.4)
+  MemAvailable KB: 1917500.0 (1912208.0-1918640.0)
+  MemTotal KB: 2046748.0 (2046748.0-2046748.0)
+  mmc2: 1.0 (1.0-1.0)
+  4022000: 1.0 (1.0-1.0)
+  entry mark to choice mark: 1.8 (1.8-1.8)
+  choice mark to kernel mark: 209.8 (209.8-209.9)
+  kernel mark to leave mark: 3.0 (2.6-3.1)
+  waited us: 81.0 (80.0-107.0)
+START 240000 n=3
+  menu: 87.0 (85.0-93.0)
+  storage ready: 220.0 (218.0-225.0)
+  apps ready: 370.0 (360.0-370.0)
+  first instruction to menu, with hand-over: 315.9 (313.2-322.0)
+  first instruction to menu, without: 303.8 (301.8-309.8)
+  initialized->card: 18.5 (18.4-18.6)
+  MemAvailable KB: 1914632.0 (1910512.0-1917776.0)
+  MemTotal KB: 2046748.0 (2046748.0-2046748.0)
+  mmc2: 1.0 (1.0-1.0)
+  4022000: 1.0 (1.0-1.0)
+  entry mark to choice mark: 1.8 (1.8-1.8)
+  choice mark to kernel mark: 212.5 (212.5-212.5)
+  kernel mark to leave mark: 2.5 (2.5-2.5)
+  waited us: 80.0 (80.0-81.0)
+one part n=3
+  menu: 86.0 (84.0-86.0)
+  storage ready: 219.0 (218.0-221.0)
+  apps ready: 370.0 (370.0-370.0)
+  first instruction to menu, with hand-over: 302.2 (300.9-302.4)
+  first instruction to menu, without: 291.9 (290.3-291.9)
+  initialized->card: 19.5 (19.1-20.0)
+  MemAvailable KB: 1914876.0 (1914664.0-1920252.0)
+  MemTotal KB: 2046748.0 (2046748.0-2046748.0)
+  mmc2: 1.0 (1.0-1.0)
+  4022000: 1.0 (1.0-1.0)
+  entry mark to choice mark: 1.9 (1.9-2.0)
+  choice mark to kernel mark: 201.4 (201.3-201.4)
+  kernel mark to leave mark: 2.6 (2.6-3.0)
+  waited us: 82.0 (80.0-86.0)
+
+memory test lines
+
+Straight line through the two-part starts, choice mark to kernel mark against START bytes:
+  0.0420 ms per 1000 bytes (reading and checksum together, 23.8 MB/s)
+  at size zero 202.35 ms; one part 201.37 ms; lookup, open and extra command +0.99 ms
+  left over at each size (median minus line, ms): +0.07, -0.09, +0.03
+
+The card: /sys/kernel/debug/mmc0/ios is not there (this kernel has no debugfs). Linux reports a high speed SDHC card in all starts.
+The loader itself: four lines at 50 MHz, set by the first stage and not changed by bird-boot (source, kernel/bird-boot; no mark records it).
+
+First stage of the installed loader 1c9d2aa6, ordinary build 18 starts on record: card mark to read mark 8.22 (8.16-8.23) ms, n=9.
+  It reads from the package: package header 1536 B, bird-boot 82696 B, BL31 41065 B, tree 336 B = 125633 B: 15.3 MB/s,
+  which includes the commands for each piece and whatever it does between them.
+
+bird,boot-ticks per start: raw hex, then ms from the loader entry mark
+size-a-1 00000000016e3600000000005b718ff7000000005b719126000000005b719126000000005b719126000000005b7235ab000000005bbe30c8000000005bbe3640000000005bbe36400000000000000000000000005bbe3640000000005bbf1ea6000000005bbf1ea6000000005bbf1ee2
+    entry=0.00 entry_done=0.01 setup=0.01 main=0.01 choice=1.77 kernel=209.25 archive=209.30 tree=209.30 booti=209.30 unpacked=211.78 placed=211.78 leave=211.79
+size-a-2 00000000016e36000000000071b3cf170000000071b3d0380000000071b3d0380000000071b3d0380000000071b474a30000000072006f3900000000720074b300000000720074b3000000000000000000000000720074b30000000072015f170000000072015f170000000072015f4c
+    entry=0.00 entry_done=0.01 setup=0.01 main=0.01 choice=1.77 kernel=209.24 archive=209.30 tree=209.30 booti=209.30 unpacked=211.80 placed=211.80 leave=211.80
+size-a-3 00000000016e3600000000004acabccb000000004acabdfc000000004acabdfc000000004acabdfc000000004acb6292000000004b1752be000000004b17583f000000004b17583f0000000000000000000000004b17583f000000004b186c0d000000004b186c0d000000004b186c4c
+    entry=0.00 entry_done=0.01 setup=0.01 main=0.01 choice=1.77 kernel=209.13 archive=209.19 tree=209.19 booti=209.19 unpacked=212.13 placed=212.13 leave=212.13
+size-b-1 00000000016e36000000000038975d510000000038975e830000000038975e830000000038975e8300000000389803c80000000038e4dab30000000038e4e0320000000038e4e03200000000000000000000000038e4e0320000000038e5f53b0000000038e5f53b0000000038e5f570
+    entry=0.00 entry_done=0.01 setup=0.01 main=0.01 choice=1.78 kernel=211.60 archive=211.66 tree=211.66 booti=211.66 unpacked=214.61 placed=214.61 leave=214.61
+size-b-2 00000000016e3600000000004cda2dc7000000004cda2efa000000004cda2efa000000004cda2efa000000004cdad41f000000004d27aa75000000004d27affd000000004d27affd0000000000000000000000004d27affd000000004d28c894000000004d28c894000000004d28c8dc
+    entry=0.00 entry_done=0.01 setup=0.01 main=0.01 choice=1.77 kernel=211.59 archive=211.65 tree=211.65 booti=211.65 unpacked=214.64 placed=214.64 leave=214.65
+size-b-3 00000000016e36000000000038e928800000000038e929ab0000000038e929ab0000000038e929ab0000000038e9ce14000000003936ac84000000003936b242000000003936b2420000000000000000000000003936b2420000000039379eac0000000039379eac0000000039379eed
+    entry=0.00 entry_done=0.01 setup=0.01 main=0.01 choice=1.77 kernel=211.67 archive=211.73 tree=211.73 booti=211.73 unpacked=214.25 placed=214.25 leave=214.26
+size-c-1 00000000016e3600000000003b170481000000003b1705b4000000003b1705b4000000003b1705b4000000003b17aa2c000000003b65787c000000003b657e00000000003b657e000000000000000000000000003b657e00000000003b666744000000003b666744000000003b666788
+    entry=0.00 entry_done=0.01 setup=0.01 main=0.01 choice=1.77 kernel=214.23 archive=214.29 tree=214.29 booti=214.29 unpacked=216.78 placed=216.78 leave=216.78
+size-c-2 00000000016e3600000000003b5433a4000000003b5434dd000000003b5434dd000000003b5434dd000000003b54d94e000000003ba2a7e2000000003ba2ad54000000003ba2ad540000000000000000000000003ba2ad54000000003ba39668000000003ba39668000000003ba396a8
+    entry=0.00 entry_done=0.01 setup=0.01 main=0.01 choice=1.77 kernel=214.23 archive=214.29 tree=214.29 booti=214.29 unpacked=216.78 placed=216.78 leave=216.78
+size-c-3 00000000016e36000000000039b651ba0000000039b652f30000000039b652f30000000039b652f30000000039b6f783000000003a04c6d4000000003a04cc52000000003a04cc520000000000000000000000003a04cc52000000003a05b584000000003a05b584000000003a05b5bd
+    entry=0.00 entry_done=0.01 setup=0.01 main=0.01 choice=1.77 kernel=214.24 archive=214.30 tree=214.30 booti=214.30 unpacked=216.79 placed=216.79 leave=216.79
+size-p-1 00000000016e360000000000390ca41d00000000390ca6d600000000390ca6d600000000390ca6d600000000390d59c00000000039571b6300000000395720e000000000395720e0000000000000000000000000395720e00000000039580cb20000000039580cb20000000039580cdc
+    entry=0.00 entry_done=0.03 setup=0.03 main=0.03 choice=1.94 kernel=203.34 archive=203.40 tree=203.40 booti=203.40 unpacked=205.92 placed=205.92 leave=205.92
+size-p-2 00000000016e36000000000038d0dd100000000038d0dfdc0000000038d0dfdc0000000038d0dfdc0000000038d1943400000000391b4ceb00000000391b526800000000391b5268000000000000000000000000391b526800000000391c676e00000000391c676e00000000391c67a4
+    entry=0.00 entry_done=0.03 setup=0.03 main=0.03 choice=1.95 kernel=203.26 archive=203.32 tree=203.32 booti=203.32 unpacked=206.28 placed=206.28 leave=206.28
+size-p-3 00000000016e3600000000003967002c00000000396702f100000000396702f100000000396702f1000000003967b4910000000039b172d10000000039b178490000000039b1784900000000000000000000000039b178490000000039b264430000000039b264430000000039b2647b
+    entry=0.00 entry_done=0.03 setup=0.03 main=0.03 choice=1.92 kernel=203.29 archive=203.35 tree=203.35 booti=203.35 unpacked=205.87 placed=205.87 leave=205.87
