@@ -16,11 +16,15 @@ is not looked at, and neither is FAT: tools/cloud/check-update-guest.py has a
 card for that. An OLD below NEW's "follows" is only named, with the number of
 the build it needs in between.
 
+The card has an older one of the first look that NEW lists. The new one is not
+there, which may stop nothing.
+
 The answers are given here, so no screen is drawn. Exit 0: every OLD took NEW.
 """
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -81,6 +85,20 @@ def description(path):
         return json.loads(archive.read("build.json"))
 
 
+def older_look(card, update):
+    """A look that NEW has a newer version of. The card keeps it."""
+    with zipfile.ZipFile(update) as archive:
+        listed = archive.read("boot/update/along.tsv").decode() if "boot/update/along.tsv" in archive.namelist() else ""
+    found = re.search(r"^apps/([a-z0-9-]+)-[0-9]+\.birdapp\t", listed, re.M)
+    if not found:
+        return None
+    apps = card/"data/Bird/apps"
+    apps.mkdir(parents=True)
+    (apps/"installed.tsv").write_text(f"bird-apps 1\napp\t{found[1]}\t1\t1.0\t9\tA LOOK\nend\t1\n")
+    (apps/f"{found[1]}-1.birdapp").write_text("an old one")
+    return apps/f"{found[1]}-1.birdapp"
+
+
 def around(card):
     """What the updater looks at besides the two drives."""
     for name, body in (("power/capacity", "80\n"), ("power/status", "Discharging\n"), ("disk", "")):
@@ -139,7 +157,7 @@ def step(card, loader, answers, *argv):
 def check(card, new, old, loader, brief=False):
     """One OLD with one loader."""
     before, after = make_card(card, old), description(new)["release"]
-    offered = card/"data"/new.name
+    offered, look = card/"data"/new.name, older_look(card, new)
 
     def expect(what, got, status, active, held):
         code, said = got
@@ -163,6 +181,8 @@ def check(card, new, old, loader, brief=False):
     kept = [(card/"data"/name).read_bytes() for name in ("ROMS/GB/Test.sav", "Bird/state/favorites.txt")]
     if kept != [b"saved", b"GB/Test.gb\n"] or offered.exists():
         sys.exit(f"FAILED: {before}: a save or a list changed, or the update file stayed")
+    if look and not look.is_file():
+        sys.exit(f"FAILED: {before}: a look is gone and its new version did not come")
 
 
 def main(argv):
