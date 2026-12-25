@@ -297,6 +297,8 @@ for menu, game, picture, sound and saves in place of RetroArch: the menu stays a
 screen layer, and a small program draws each game just ahead of the panel's light. dani approved
 step 0 on 2026-12-23: two [lab programs](docs/PLAYING_GAMES.md#step-0-the-two-lab-programs), written and tried off the handheld. They run on A after
 the next install and the start-up work ([A1](docs/HANDHELD_CHECKS.md#3-on-b-speed-and-power)). Their result decides whether drawing ahead of the light follows.
+Since 2026-12-25 [a study with its lab](docs/AHEAD_OF_LIGHT.md) says what that would gain: 1 to 4 ms over late reading on five
+cores, with a flip so that a late row can never show. Its kit for a unit (AL1 to AL4) draws and installs nothing. Building it stays parked.
 A first [`bird-play`](apps/player/README.md) with whole pictures is on `main` since 2026-12-24, off, for the light consoles: it aims at a first
 game under one second. Host and guest tests pass. **C owes [SP1 to SP9](docs/HANDHELD_CHECKS.md#the-small-player)**, not for build 20.
 
