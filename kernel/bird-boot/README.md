@@ -180,13 +180,17 @@ Its time on a unit is unknown.
 
 ## Two halves on two cores
 
-`pair.py BROTLI_TGZ IMAGE OUT` packs a kernel as two Brotli pieces of equal packed size. Main's kernel falls from
+`pair.py BROTLI_TGZ IMAGE OUT` packs a kernel as two Brotli pieces of about equal packed size. Main's kernel falls from
 5,564,316 to about 5,122,000 bytes, today's smaller one from 5,493,837 to 4,724,010. Brotli needs 1.5 times zstd's instructions, more than one core can
 hide behind the card, so core 1 takes the second half ([numbers from A](../../docs/BOOT_TECHNIQUES.md#brotli)). **The menu 25 ms sooner on A from memory
 (2026-12-25). Off, in no loader file.**
 
 - **In the file:** a 64-byte header, then turns of 64 KiB, first half, second half, so both cores work from the first bytes on.
   Each packed half has its own XXH64, which also covers the header's first 32 bytes.
+- **Cut so that both cores finish together:** the second half's last turn is the last thing the card sends, so with equal halves core 1 finished about 4 ms
+  after core 0. The first half is 48 KB larger now. Estimate: done 2.5 instead of 4.9 ms after the last byte, from each 2 KB's decoding time on a
+  computer, replayed at the card's speed. The same replay gives 4.9 for equal halves, and A measured 4.9 to 5.2 (2026-12-25). Turns of 16 KB would take only
+  0.2 ms more with this cut, and need another loader file. It counts only when Linux doesn't wait for the archive.
 - **Build:** `BROTLI_TGZ=ARCHIVE build.sh ...` adds `pair.c` and the decoder of Brotli 1.1.0 (MIT), pinned by its digest in `build.sh`, without its
   built-in word list. The program grows from 82,760 to 124,488 bytes. Without the variable nothing of it is built in. A kernel in
   zstd starts with the same loader.
