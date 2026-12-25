@@ -1590,3 +1590,16 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     kf_to = drawing, kf_top = strip;
     return at;
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(kf_home);
+    kf_to = kf_home;
+    kf_top = 0;
+    kf_clip(0, 0, KF_W, KF_H);
+    kf_centred(&kf_big, 360, 230, goodbye_title(), 0xffffffU, 256U, 600);
+    goodbye_give(kf_home);
+}
+#endif

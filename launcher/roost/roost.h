@@ -266,7 +266,11 @@ static void roost_trail(void) {
     const char *here = 0;
     while (root && menu_parent(root)) root = menu_parent(root);
     if (!root) {
+#ifdef BIRD_GOODBYE
+        (void)roost_text(&roost_small, x, 30, LOOK_SAYS("Home"), 0xffd9a8U, 256U, 200);
+#else
         (void)roost_text(&roost_small, x, 30, roost_case(menu_node[MENU_NODE_HOME].label, words, sizeof(words)), 0xffd9a8U, 256U, 200);
+#endif
         return;
     }
     x = roost_text(&roost_small, x, 30, roost_case(menu_node[root].label, words, sizeof(words)),
@@ -673,3 +677,12 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     roost_to = roost_base;
     return (struct quick_rect){x0 - 2, top - 2, x1 + 2, bottom + 2};
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    roost_to = (u32 *)fb;
+    (void)roost_text(&roost_big, 290, 200, goodbye_title(), 0xffffffU, 256U, 500);
+}
+#endif

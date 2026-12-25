@@ -375,7 +375,11 @@ static void vt_path(void) {
     path[length < sizeof(path) ? length : sizeof(path) - 1U] = 0;
     vt_tile((struct vt_rect){x, 8, 96, 28});
     vt_fill(x + 1, 9, 4, 26, VT_CYAN);
+#ifdef BIRD_GOODBYE
+    (void)vt_text(x + 14, 15, LOOK_SAYS("HOME"), 2, VT_VIOLET, 76, 0);
+#else
     (void)vt_text(x + 14, 15, menu_node[MENU_NODE_HOME].label, 2, VT_VIOLET, 76, 0);
+#endif
     x += 104;
     for (u32 at = 0U; at < length && x < VT_W - 48;) {
         char name[48];
@@ -521,7 +525,11 @@ static void vt_list(struct vt_rect at) {
     int height = (at.h - VT_HEAD_H - VT_FOOT_H - 2) / (int)MENU_PAGE_ROWS;
     char text[24];
     const char *title = view == VIEW_MENU
+#ifdef BIRD_GOODBYE
+                            ? (menu_page ? menu_node[menu_page].label : LOOK_SAYS("HOME"))
+#else
                             ? menu_node[menu_page].label
+#endif
                             : current_sidebar_label();
     int title_room = at.w - 120;
     (void)vt_text(at.x + 16, at.y + 8, title, 2, VT_CYAN, title_room, 0);
@@ -1102,3 +1110,19 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     vt_top = was;
     return at;
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    for (vt_top = 192; vt_top < 272; vt_top += VT_BAND) {
+        for (int y = 0; y < VT_BAND; y++)
+            for (int x = 0; x < 720; x++)
+                vt_band[y * 720 + x] = ((volatile u32 *)(fb + (u64)(u32)(vt_top + y) * RG34XX_FB_STRIDE))[x];
+        vt_text_middle(0, 720, 225, goodbye_word, VT_VIOLET, 1);
+        for (int y = 0; y < VT_BAND; y++)
+            for (int x = 0; x < 720; x++)
+                ((volatile u32 *)(fb + (u64)(u32)(vt_top + y) * RG34XX_FB_STRIDE))[x] = vt_band[y * 720 + x];
+    }
+}
+#endif

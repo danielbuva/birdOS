@@ -426,7 +426,11 @@ static void bw_menu_bar(const char *where) {
     bw_fill(0, 0, BW_W, 2, BW_WHITE);
     bw_fill(0, 28, BW_W, 2, BW_INK);
     bw_icon(8, -3, BW_ICON_BIRD, 1, BW_ICON_PLAIN);
+#ifdef BIRD_GOODBYE
+    if (where) (void)bw_text(46, 7, where, 2, BW_GREY, 420, 0);
+#else
     (void)bw_text(46, 7, where ? where : menu_node[MENU_NODE_HOME].label, 2, BW_INK, 420, 1);
+#endif
     (void)syscall6(113, 0 /* CLOCK_REALTIME */, (long)&now, 0, 0, 0, 0);
     struct bw_date date = bw_date_of((long)now.sec + bw_offset((long)now.sec), &year);
     if (bw_clock.twelve) date.hour = date.hour % 12U ? date.hour % 12U : 12U;
@@ -1009,3 +1013,19 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     bw_top = was;
     return at;
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    for (bw_top = 192; bw_top < 272; bw_top += BW_BAND) {
+        for (int y = 0; y < BW_BAND; y++)
+            for (int x = 0; x < 720; x++)
+                bw_band[y * 720 + x] = ((volatile u32 *)(fb + (u64)(u32)(bw_top + y) * RG34XX_FB_STRIDE))[x];
+        bw_text_middle(0, 720, 220, goodbye_word, 0xffffffU, 1);
+        for (int y = 0; y < BW_BAND; y++)
+            for (int x = 0; x < 720; x++)
+                ((volatile u32 *)(fb + (u64)(u32)(bw_top + y) * RG34XX_FB_STRIDE))[x] = bw_band[y * 720 + x];
+    }
+}
+#endif

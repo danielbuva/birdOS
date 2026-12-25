@@ -109,7 +109,11 @@ static void jy_date(int x, int y) {
 static void jy_front(void) {
     u32 count = view == VIEW_MENU && !menu_page ? menu_row_count : 0U;
     if (count > 9U) count = 9U;
+#ifdef BIRD_GOODBYE
+    (void)jy_centre(&jy_mast, INK_SW / 2, 30, LOOK_SAYS("The Daily"), INK_TEXT, 600);
+#else
     (void)jy_centre(&jy_mast, INK_SW / 2, 30, "The Daily", INK_TEXT, 600);
+#endif
     jy_rule(14, 706, 60, 3);
     jy_rule(14, 706, 82, 1);
     if (storage_ready) jy_date(16, 72);
@@ -451,7 +455,11 @@ static int look_startup(void) {
     if (input_fd >= 0) return 1;
     ink_into(jy_back[1], INK_SW, INK_FOOT);
     ink_fill(0, 0, INK_SW, INK_FOOT, INK_PAPER, 256U);
+#ifdef BIRD_GOODBYE
+    (void)jy_centre(&jy_mast, INK_SW / 2, 30, LOOK_SAYS("The Daily"), INK_TEXT, 600);
+#else
     (void)jy_centre(&jy_mast, INK_SW / 2, 30, "The Daily", INK_TEXT, 600);
+#endif
     jy_rule(14, 706, 60, 3);
     jy_rule(14, 706, 82, 1);
     ink_show(jy_back[1], 0, INK_FOOT);
@@ -551,3 +559,11 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     ink_text(&jy_note, x, y, ink_note(v->back, text, sizeof(text)), INK_SOFT, 150);
     return (struct quick_rect){x0, top, x1 + 7, bottom + 8};
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_foot(INK_FOOT);
+}
+#endif

@@ -725,3 +725,13 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     for (int i = 0; i < TS_W * TS_H; i++) ts_frame[i] = back[i];
     return (struct quick_rect){0, 0, 0, 0};
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    (void)ts_text(99, 14, goodbye_word, 0xf4e6c8U, 120);
+    ts_known = 0U;
+    ts_present();
+}
+#endif

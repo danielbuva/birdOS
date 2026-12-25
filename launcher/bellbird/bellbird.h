@@ -378,7 +378,11 @@ static const char *bb_place_name(void) {
         if (name) return name;
     }
     u32 node = view == VIEW_MENU ? menu_page : view_node();
+#ifdef BIRD_GOODBYE
+    return node ? menu_node[node].label : LOOK_SAYS("ARENA");
+#else
     return node ? menu_node[node].label : "ARENA";
+#endif
 }
 
 static u32 bb_trail(char *out, u32 size) {
@@ -1176,3 +1180,13 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     quick_swap(bb_back, at);
     return at;
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(bb_back);
+    (void)bb_write(&bb_name, 360 - bb_width(&bb_name, goodbye_word) / 2, 250, goodbye_word, 0xffffffU, 600);
+    goodbye_give(bb_back);
+}
+#endif

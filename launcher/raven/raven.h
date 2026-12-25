@@ -312,7 +312,11 @@ static void rv_house(void) {
             rv_name(place, menu_node[root].label, closed ? RV_QUIET : 0xd8d0e0U, 0x181222U);
         }
     }
+#ifdef BIRD_GOODBYE
+    (void)rv_text(3, 2, LOOK_SAYS("HOME"), RV_QUIET, 6);
+#else
     (void)rv_text(3, 2, menu_node[MENU_NODE_HOME].label, RV_QUIET, 6);
+#endif
     rv_battery(RV_QUIET);
 }
 
@@ -379,7 +383,11 @@ static const char *rv_title(void) {
     if (view == VIEW_GAMES && active_system != ports_system(&catalog))
         return catalog_system_name(active_system);
     u32 node = view == VIEW_MENU ? menu_page : view_node();
+#ifdef BIRD_GOODBYE
+    return node ? menu_node[node].label : LOOK_SAYS("HOME");
+#else
     return menu_node[node].label;
+#endif
 }
 
 /* The paper, with its torn edge and a cobweb in the corner. */
@@ -760,3 +768,14 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     for (int i = 0; i < RV_W * RV_H; i++) rv_still[i] = back[i];
     return (struct quick_rect){0, 0, 0, 0};
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    (void)rv_text(99, 3, goodbye_word, 0xf4e6c8U, 120);
+    for (u32 i = 0U; i < RV_W * RV_H; i++) rv_frame[i] = rv_still[i];
+    rv_known = 0U;
+    rv_present();
+}
+#endif

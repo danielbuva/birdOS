@@ -1001,7 +1001,7 @@ static int look_startup(void) {
     gos_pad();
     gos_figure(0U, 0, gos_power);
     gos_slant(-20, 162, 392, 100, 20, GOS_RED);
-    (void)gos_word(GOS_XL, 34, 193, "GOSHAWK", GOS_PAPER);
+    (void)gos_word(GOS_XL, 34, 193, LOOK_SAYS("GOSHAWK"), GOS_PAPER);
     gos_show();
     pending_render_invalid = 0U;
     return 1;

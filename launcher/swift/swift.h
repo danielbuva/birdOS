@@ -768,7 +768,11 @@ static void sw_status_bar(int right_only) {
     }
     if (right_only) return;
     sw_slab(10, 8, 116, 32, 8, sw_decks[sw_wall.deck].accent);
+#ifdef BIRD_GOODBYE
+    (void)sw_text(SW_M, 24, 14, LOOK_UNSAID(""), SW_INK, 100);
+#else
     (void)sw_text(SW_M, 24, 14, menu_node[MENU_NODE_HOME].label, SW_INK, 100);
+#endif
 }
 
 static void sw_bottom_bar(void) {
@@ -1418,3 +1422,14 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     sw_op_count = ops, sw_pool_used = pool, sw_top = strip;
     return (struct quick_rect){at.x, at.y, at.x + at.w, at.y + at.h};
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    sw_bare = 1;
+    sw_scene();
+    sw_text_middle(SW_M, 0, 720, 230, goodbye_word, 0xffffffU);
+    sw_present();
+}
+#endif
