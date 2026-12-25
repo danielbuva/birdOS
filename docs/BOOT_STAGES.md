@@ -299,6 +299,14 @@ A runs before this form had it for every try and every slot.
 | `card_find` | 3 | 93 | 18.9 | 293 | 400 |
 | `card_find` and the split | 5 | 91 | 17.4 | 317 | 420 |
 
+Its present form, with every other gain on, build 19's archive and SYSTEM, from memory (M, 2026-12-25, 21 clean starts, one ordinary standby and wake-up):
+
+| ms, medians | Starts | Menu | Card found after | Storage | Applications | First instruction to menu |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Every gain, without `card_find` | 5 | 87 | 46.7 | 233 | 380 | 372.9 |
+| With it | 5 | 84 | 20.3 | 217 | 360 | 370.0 |
+| With it, in two halves | 10 | 86.5 | 18.8 | 220.5 | 370 | 335.7 |
+
 - A recorder listed every question. A's card answers "busy" exactly once in all 11 starts and is ready within 1.7 ms; Linux slept 18 ms for that. The search for a network card took 5.
 - No card error in 11 starts, Wi-Fi as before. TF2 and Wi-Fi keep today's pauses in the form that is in the repo now.
 - **A slow card gets more time than today.** If the first try finds nothing, Linux's own try follows with all its pauses, then up to ten more, 0.1 s apart. Linux
