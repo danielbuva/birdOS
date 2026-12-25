@@ -286,6 +286,21 @@ hold them. With a cartridge of our own that makes 60 new textures a picture, 600
 this was likely Harvest Moon 64's 9 % (99.7 % on C since) and some of the dips in other games. **Owed on C:**
 the lowest speeds of the 36 games again.
 
+## Nintendo's own program, taken for Gauntlet Legends'
+
+[parallel-ordinary.patch](../../system/parallel-ordinary.patch). The core tells a graphics program by what its bytes add up
+to. One such sum was entered as a private program of Gauntlet Legends, whose tasks must run in the interpreter for the
+console's graphics processor. It is Nintendo's F3DEX fifo, versions 2.04H to 2.07. So every game with it went through the
+interpreter, with every renderer. A scan of 103 cartridges finds it in eleven: Harvest Moon 64, Kirby 64, Pokemon Stadium,
+Castlevania: Legacy of Darkness, Hybrid Heaven, Rocket, Snowboard Kids 2, Vigilante 8, BattleTanx: Global Assault,
+International Superstar Soccer 2000, Choro Q 64 2. More have it packed, Super Smash Bros. among them by its name.
+
+Recorded on C with main's core before the patch (December 25), at the slowest place of Harvest Moon 64's farm: 97 % of one
+core busy, 26 % of that the interpreter's loop alone, more in its vector sums and in the single triangles it
+hands on. Now only the cartridge named GAUNTLET LEGENDS goes there. The check draws with a program of that sum
+([check-n64-commands.py](../../cloud/check-n64-commands.py)): before, the cartridge stood still, now it is right with gln64 and
+GLideN64. **Owed on C:** the farm's speed, and these games' pictures against 19's.
+
 ## Pictures a game wants back
 
 Rogue Squadron, Battle for Naboo, World Driver Championship and Stunt Racer 64 need the finished picture in the
