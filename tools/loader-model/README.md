@@ -59,7 +59,7 @@ Even so **it can't hold when the words are lost** (an empty or pulled battery): 
 
 ### Against the map of `43ded73e`
 
-Every row of `docs/LOADER_PATHS.md`, "Where each failure ends" (b682d28ea, on its way to main), 2026-12-25. `starts` is today's bird-boot, `split` the one to come.
+Every row of [where each failure ends](../../docs/LOADER_PATHS.md#where-each-failure-ends), 2026-12-25. `starts` is today's bird-boot, `split` the one to come.
 
 | Row of the map | Here |
 | --- | --- |
