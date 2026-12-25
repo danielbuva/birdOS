@@ -1836,7 +1836,7 @@ show_start_picture() {
 		{ IFS= read -r -d '' selector <"$START_SELECTOR"; } 2>/dev/null || :
 		# During a new build's try the start came from the second selector.
 		{ IFS= read -r -d '' trial <"${START_SELECTOR%/*}/trial.conf"; } 2>/dev/null || :
-		case "$trial" in *"bird_release=$RELEASE_ID "*) selector=$trial ;; esac
+		[ -z "$trial" ] || case "$trial" in *"bird_release=$RELEASE_ID "*) selector=$trial ;; esac
 		case "$selector" in */bird-menu/*/start-picture-*) ;; *) exit 0 ;; esac
 		number=${selector##*/start-picture-}
 		number=${number%%.cpio.gz*}

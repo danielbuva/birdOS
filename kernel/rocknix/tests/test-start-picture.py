@@ -349,7 +349,7 @@ class StartPicture(themed.Themes):
 
 class Supervisor(unittest.TestCase):
     """The lines that show the picture in the menu after a game."""
-    def run_start(self, selector):
+    def run_start(self, selector, trial=None):
         text = (ROOT/"kernel/rocknix/stock-root/supervisor.sh").read_text()
         start = text.index("START_MENUS=")
         lines = text[start:text.index("\n}\n", start)+3]
@@ -357,10 +357,13 @@ class Supervisor(unittest.TestCase):
             folder = Path(folder)
             (folder/"menus").mkdir()
             (folder/"selector").write_text(selector)
+            if trial is not None:  # A new build's one try (docs/LOADER_SAFETY.md).
+                (folder/"trial.conf").write_text(trial)
             (folder/"mount").write_text(f'#!/bin/sh\necho "$@" >{folder}/mounted\n')
             os.chmod(folder/"mount", 0o755)
             env = dict(os.environ, PATH=f"{folder}:{os.environ['PATH']}", BIRD_START_MENUS=str(folder/"menus"),
-                       START_SELECTOR=str(folder/"selector"), BIRD_START_WALL="/wall", BIRD_START_STATE="/state")
+                       START_SELECTOR=str(folder/"selector"), BIRD_START_WALL="/wall", BIRD_START_STATE="/state",
+                       RELEASE_ID="v2")
             subprocess.run(["bash", "-euc", lines + "show_start_picture\nwait\n"], env=env, check=True)
             return (folder/"mounted").read_text() if (folder/"mounted").exists() else None
 
@@ -370,6 +373,12 @@ class Supervisor(unittest.TestCase):
                          "--bind /state/start-picture-7.xrgb /wall\n")
         for other in ("bird-menu/v1/plain-1.cpio.gz", "bird-releases/v1/bird-initramfs.cpio.gz"):
             self.assertIsNone(self.run_start(selector.format(other)))
+        # During a try the start came from the second selector, if it names this build.
+        old = selector.format("bird-menu/v1/start-picture-7.cpio.gz")
+        plain = "  APPEND bird_release={} quiet\n"
+        self.assertIsNone(self.run_start(old, selector.format("bird-releases/v2/x") + plain.format("v2")))
+        self.assertEqual(self.run_start(old, selector.format("bird-releases/v3/x") + plain.format("v3")),
+                         "--bind /state/start-picture-7.xrgb /wall\n")
 
 
 for name in [n for n in dir(themed.Themes) if n.startswith("test_")]:
