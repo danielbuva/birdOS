@@ -316,8 +316,8 @@ GLideN64. **Owed on C:** the farm's speed, and these games' pictures against 19'
 
 **Off on main** (`n64_factor5=0` in `cores.sh`) since December 25, and not in build 20. With it Rogue Squadron stands still on C:
 black from the moment a level is chosen ("Ambush at Mos Eisley"), two runs of two, up to 94 seconds, the emulator at full
-speed. With build 19 the text "Chapter 1" comes. On B, with other presses, the text came. It stays off until the cause is
-repaired and both games have been played into a level.
+speed. With build 19 the text "Chapter 1" comes. The cause is not this patch but [late pictures](#late-pictures). It stays off
+until both games have been played into a level with that repaired.
 
 [parallel-factor5.patch](../../system/parallel-factor5.patch) sends the graphics lists of Rogue Squadron, Battle for Naboo and
 Indiana Jones to GLideN64, which reads them itself, when GLideN64 draws. Any other renderer keeps the interpreter.
@@ -339,6 +339,35 @@ The games run faster, so the same buttons land in other places: the two Star War
 films and opening text, which look right, and no level was played. Twelve positions, six a game, saved while such games ran and loaded into a
 fresh start, all went on. World Driver, Stunt Racer and Mario Tennis show the same scenes before and after. **Owed on
 C:** a level of both, Indiana Jones, their pictures beside 19's, and the speed over 19's 84 seconds.
+
+## Late pictures
+
+[parallel-late.patch](../../system/parallel-late.patch) (`n64_late=0`, **off on main**) repairs a crash that any game drawn by
+GLideN64 with the copy back can meet when it changes pages. The console has a picture in its memory when the game hears that it is
+finished. This core copies it there at the end of a later list, and to the place it was drawn. If the game has given that memory
+away in between, the copy lands on the new owner. 19's older GLideN64 writes the older picture to the current one's place
+instead: a picture behind, but never late.
+
+Found in Rogue Squadron, standing still on C after a level is chosen. Its own thread had crashed in its memory manager: a
+block had the size `00010001`, two black pixels, right behind 110 KB of the page that had faded out. The emulator goes on
+at full speed, so a black screen at 100 % is the sign.
+
+With the patch every 4 KB of the memory a picture will land on gets a sum when the copy is asked for. When it lands, a piece with
+another sum stays as the game left it. [check-n64-late.py](../../cloud/check-n64-late.py) runs the core's own code with a stand-in
+for the graphics chip and a made-up game: 20,000 pictures and as many
+writes by the game, nothing of the game's lost, five planted faults found.
+
+Measured on B (December 25), Rogue Squadron from the page before the level's, 1,800 pictures, a press every 78 pictures:
+
+| Presses begin | Without | With |
+| --- | --- | --- |
+| at 0 | **stands still** | goes on |
+| 13 later | goes on, 3 late pictures met changed memory | |
+| 26 later | **stands still** | being played |
+| 39 later | **stands still** | being played |
+
+It costs 0.63 ms a picture in this game, whose pictures are large (347 KB).
+**Owed on C:** its failing presses three times, every GLideN64 game through several changes of page.
 
 ## Pictures a game wants back
 

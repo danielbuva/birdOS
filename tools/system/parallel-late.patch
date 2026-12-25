@@ -1,0 +1,310 @@
+GLideN64: a picture copied into the console's memory late leaves alone what the game has written there since.
+
+On the console a picture is all in memory when the game hears that it is finished. Here the graphics chip needs longer,
+so the copy lands at the end of a later list, at the place it was drawn (DeferredReadback.h). A game that changes pages
+gives that memory to something else in between, and the late copy lands on the new owner. Rogue Squadron's own thread
+crashed on it: a block of its memory manager had the size 00010001, two black pixels of the page that had faded out.
+
+When a copy is asked for, every 4 KB of the memory it will land on gets a sum. When it lands, a piece whose sum is
+another stays as it is. A whole piece and not just the changed words, because a word the game writes can equal the old
+one by chance. Two copies on their way to one place don't count as changes by the game, and a loaded position throws
+away the copies on their way.
+
+Check: tools/cloud/check-n64-late.py.
+
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -1426,6 +1426,7 @@
+ 
+ extern void gliden64RomOpen();
+ extern void gliden64RomClosed();
++extern void gli_fb_forget_copies(void);
+ static void EmuThreadInit(void);
+ void reinit_gfx_plugin(void)
+ {
+@@ -4446,6 +4447,7 @@
+ #endif
+ #ifdef HAVE_GLIDEN64
+         gliden64_upscaler_reset();
++        gli_fb_forget_copies();
+ #endif
+         /* The rumble motor is a latched on/off state driven by the game
+          * writing to PAK_IO_RUMBLE; it is transient PIF/controller state and
+--- a/mupen64plus-video-gliden64/src/BufferCopy/ColorBufferToRDRAM.cpp
++++ b/mupen64plus-video-gliden64/src/BufferCopy/ColorBufferToRDRAM.cpp
+@@ -3,6 +3,7 @@
+ #include <algorithm>
+ 
+ #include "ColorBufferToRDRAM.h"
++#include "../gli_framebuffer.h"
+ #include "../gli_rdram_write.h"
+ 
+ #include <FrameBuffer.h>
+@@ -289,8 +290,9 @@
+ 	frameBufferList().setCurrentDrawBuffer();
+ 	if (_sync) {
+ 		m_bufferReader->ops->slot_ready(m_bufferReader, slot, 1);
+-		write(slot, g);
++		_land(slot, g);
+ 	} else {
++		gli_rdram_marks_take(&m_marks[slot], g.startAddress, g.numPixels << g.size >> 1);
+ 		m_readback.issued(g);
+ 	}
+ 
+@@ -302,8 +304,25 @@
+ 	return m_bufferReader->ops->slot_ready(m_bufferReader, _slot, _wait ? 1 : 0) != 0;
+ }
+ 
++/* A read that was in flight: what the game has written there since stays */
+ void ColorBufferToRDRAM::write(u32 _slot, const ColorCopyGeometry & _g)
+ {
++	const u32 size = _g.numPixels << _g.size >> 1;
++	gli_rdram_marks_keep(&m_marks[_slot], _g.startAddress, size);
++	/* A newer picture on its way to the same memory: this copy is not a
++	 * change by the game */
++	for (u32 i = 0; i < m_marks.size(); ++i)
++		if (m_readback.pending(i))
++			gli_rdram_marks_before(&m_marks[i], _g.startAddress, size);
++	_land(_slot, _g);
++	gli_rdram_marks_restore();	/* if nothing could be read, there was no write */
++	for (u32 i = 0; i < m_marks.size(); ++i)
++		if (m_readback.pending(i))
++			gli_rdram_marks_after(&m_marks[i]);
++}
++
++void ColorBufferToRDRAM::_land(u32 _slot, const ColorCopyGeometry & _g)
++{
+ 	u32 srcStride = 0;
+ 	ColorCopyGeometry g = _g;
+ 	const u8 * pPixels = gli_cbr_slot_pixels(m_bufferReader, _slot, g.width, &g.height, g.size, &srcStride);
+@@ -340,6 +359,8 @@
+ 		gli_rdram_write_r8(_pixels, &w);
+ 	}
+ 
++	gli_rdram_marks_restore();
++
+ 	/* the buffer it was read from, if it is still there as it was */
+ 	FrameBuffer * pBuffer = frameBufferList().findBuffer(_g.bufferAddress);
+ 	if (pBuffer != nullptr && pBuffer->m_startAddress == _g.bufferAddress &&
+@@ -380,6 +401,12 @@
+ }
+ 
+ 
++/* Another position was loaded: pictures in flight belong to the old one */
++void gli_fb_forget_copies(void)
++{
++	ColorBufferToRDRAM::get().forget();
++}
++
+ ColorBufferToRDRAM & ColorBufferToRDRAM::get()
+ {
+ 	static ColorBufferToRDRAM cbCopy;
+--- a/mupen64plus-video-gliden64/src/BufferCopy/ColorBufferToRDRAM.h
++++ b/mupen64plus-video-gliden64/src/BufferCopy/ColorBufferToRDRAM.h
+@@ -7,6 +7,7 @@
+ #include <Graphics/ObjectHandle.h>
+ #include "DeferredReadback.h"
+ #include <Graphics/ColorBufferReader.h>
++#include "../gli_rdram_write.h"
+ 
+ struct gli_tex;
+ typedef struct gli_tex CachedTexture;
+@@ -31,6 +32,7 @@
+ 
+ 	void copyToRDRAM(u32 _address, bool _sync);
+ 	void copyChunkToRDRAM(u32 _startAddress);
++	void forget() { m_readback.forget(); }
+ 
+ 	static ColorBufferToRDRAM & get();
+ 
+@@ -49,6 +51,7 @@
+ 
+ 	void _copy(u32 _startAddress, u32 _endAddress, bool _sync);
+ 	void _write(const u8 * _pixels, u32 _stride, const ColorCopyGeometry & _g);
++	void _land(u32 _slot, const ColorCopyGeometry & _g);
+ 
+ 	bool ready(u32 _slot, bool _wait) override;
+ 	void write(u32 _slot, const ColorCopyGeometry & _g) override;
+@@ -67,6 +70,7 @@
+ 	std::array<u32, 3> m_allowedRealWidths;
+ 	gli_cbr * m_bufferReader = nullptr;
+ 	DeferredReadback<ColorCopyGeometry> m_readback;
++	std::array<gli_rdram_marks, 3> m_marks;	/* what each read in flight will land on */
+ };
+ 
+ void copyWhiteToRDRAM(FrameBuffer * _pBuffer);
+--- a/mupen64plus-video-gliden64/src/BufferCopy/DeferredReadback.h
++++ b/mupen64plus-video-gliden64/src/BufferCopy/DeferredReadback.h
+@@ -71,6 +71,13 @@
+ 		return m_next;
+ 	}
+ 
++	/* Reads in flight are never written. */
++	void forget()
++	{
++		for (u32 i = 0; i < MaxSlots; ++i)
++			m_pending[i] = false;
++	}
++
+ 	bool pending(u32 _slot) const { return m_pending[_slot]; }
+ 
+ private:
+--- a/mupen64plus-video-gliden64/src/RdramWrite.c
++++ b/mupen64plus-video-gliden64/src/RdramWrite.c
+@@ -164,6 +164,115 @@
+ DEFINE_WRITE(gli_rdram_write_r8, u8, u8, 3, 0, TO_R8, ONE_BY_ONE)
+ DEFINE_WRITE(gli_rdram_write_depth, f32, u16, 1, 2.0f, gli_depth_to_n64, ONE_BY_ONE)
+ 
++/* The game may give the memory of a finished picture to something else
++ * before a late copy of that picture lands. On the console the picture is
++ * all there when the game hears that it is finished, so nothing is written
++ * later. Every change of one word in a piece changes its sum. */
++static void sum_piece(const u8 *_p, u32 _n, u32 _sum[8])
++{
++	u32 a[4] = { 0, 0, 0, 0 }, b[4] = { 0, 0, 0, 0 }, tail[4], i;
++#ifdef EIGHTS
++	uint32x4_t va = vdupq_n_u32(0), vb = va;
++	for (; _n >= 64; _n -= 64, _p += 64) {
++		const uint32x4x4_t w = vld1q_u32_x4((const u32 *)_p);
++		va = vaddq_u32(va, w.val[0]);
++		vb = vaddq_u32(vb, va);
++		va = vaddq_u32(va, w.val[1]);
++		vb = vaddq_u32(vb, va);
++		va = vaddq_u32(va, w.val[2]);
++		vb = vaddq_u32(vb, va);
++		va = vaddq_u32(va, w.val[3]);
++		vb = vaddq_u32(vb, va);
++	}
++	vst1q_u32(a, va);
++	vst1q_u32(b, vb);
++#endif
++	for (; _n > 0; _n -= i, _p += i) {
++		memset(tail, 0, sizeof(tail));
++		i = _n < 16 ? _n : 16;
++		memcpy(tail, _p, i);
++		a[0] += tail[0]; a[1] += tail[1]; a[2] += tail[2]; a[3] += tail[3];
++		b[0] += a[0]; b[1] += a[1]; b[2] += a[2]; b[3] += a[3];
++	}
++	memcpy(_sum, a, sizeof(a));
++	memcpy(_sum + 4, b, sizeof(b));
++}
++
++#define PIECES(size) (((size) + GLI_RDRAM_PIECE - 1) / GLI_RDRAM_PIECE)
++#define PIECE_SIZE(size, i) ((size) - (i) * GLI_RDRAM_PIECE < GLI_RDRAM_PIECE ? (size) - (i) * GLI_RDRAM_PIECE : GLI_RDRAM_PIECE)
++
++void gli_rdram_marks_take(gli_rdram_marks *_m, u32 _address, u32 _size)
++{
++	u32 i;
++	if (_size > GLI_RDRAM_PIECES * GLI_RDRAM_PIECE)
++		_size = GLI_RDRAM_PIECES * GLI_RDRAM_PIECE;
++	_m->address = _address;
++	_m->size = _size;
++	for (i = 0; i < PIECES(_size); ++i)
++		sum_piece(RDRAM + _address + i * GLI_RDRAM_PIECE, PIECE_SIZE(_size, i), _m->sum[i]);
++}
++
++static struct
++{
++	u8 bytes[GLI_RDRAM_PIECES * GLI_RDRAM_PIECE];
++	u32 at[GLI_RDRAM_PIECES], size[GLI_RDRAM_PIECES];
++	u32 count;
++} aside;
++
++u32 gli_rdram_marks_keep(const gli_rdram_marks *_m, u32 _address, u32 _size)
++{
++	u32 sum[8], i, n;
++	aside.count = 0;
++	if (_m->address != _address || _size > _m->size)
++		return 0; /* not the write the marks were taken for */
++	for (i = 0; i < PIECES(_m->size); ++i) {
++		n = PIECE_SIZE(_m->size, i);
++		sum_piece(RDRAM + _address + i * GLI_RDRAM_PIECE, n, sum);
++		if (memcmp(sum, _m->sum[i], sizeof(sum)) == 0)
++			continue;
++		aside.at[aside.count] = _address + i * GLI_RDRAM_PIECE;
++		aside.size[aside.count] = n;
++		memcpy(aside.bytes + aside.count * GLI_RDRAM_PIECE, RDRAM + aside.at[aside.count], n);
++		++aside.count;
++	}
++	return aside.count;
++}
++
++void gli_rdram_marks_restore(void)
++{
++	u32 i;
++	for (i = 0; i < aside.count; ++i)
++		memcpy(RDRAM + aside.at[i], aside.bytes + i * GLI_RDRAM_PIECE, aside.size[i]);
++	aside.count = 0;
++}
++
++void gli_rdram_marks_before(gli_rdram_marks *_m, u32 _address, u32 _size)
++{
++	u32 sum[8], i, at, n;
++	_m->covered = _address < _m->address + _m->size && _m->address < _address + _size;
++	if (!_m->covered)
++		return;
++	for (i = 0; i < PIECES(_m->size); ++i) {
++		at = _m->address + i * GLI_RDRAM_PIECE;
++		n = PIECE_SIZE(_m->size, i);
++		_m->again[i] = 0;
++		if (at >= _address + _size || _address >= at + n)
++			continue;
++		sum_piece(RDRAM + at, n, sum);
++		_m->again[i] = memcmp(sum, _m->sum[i], sizeof(sum)) == 0;
++	}
++}
++
++void gli_rdram_marks_after(gli_rdram_marks *_m)
++{
++	u32 i;
++	if (!_m->covered)
++		return;
++	for (i = 0; i < PIECES(_m->size); ++i)
++		if (_m->again[i])
++			sum_piece(RDRAM + _m->address + i * GLI_RDRAM_PIECE, PIECE_SIZE(_m->size, i), _m->sum[i]);
++}
++
+ void gli_rdram_write_white(u32 _address, u32 _size)
+ {
+ 	u32 x, y;
+--- a/mupen64plus-video-gliden64/src/gli_framebuffer.h
++++ b/mupen64plus-video-gliden64/src/gli_framebuffer.h
+@@ -76,6 +76,7 @@
+ void gli_fb_copy_depth_chunk(u32 _address);
+ void gli_fb_copy_chunk(u32 _address);
+ void gli_fb_copy_to_rdram(u32 _address, bool _sync);
++void gli_fb_forget_copies(void);
+ void gli_fb_fill_info(void *_pinfo, u32 _size);
+ bool gli_depth_current(u32 *_address, u32 *_width);
+ void gli_window_start(void);
+--- a/mupen64plus-video-gliden64/src/gli_rdram_write.h
++++ b/mupen64plus-video-gliden64/src/gli_rdram_write.h
+@@ -30,6 +30,28 @@
+ /* An N64 depth word for depth @_z */
+ u16 gli_depth_to_n64(f32 _z);
+ 
++/* What RDRAM held when a picture was finished, as one sum for every 4 KB of
++ * it. A copy that lands later can then tell what the game has written
++ * there since. */
++#define GLI_RDRAM_PIECE 4096
++#define GLI_RDRAM_PIECES 384 /* 640x576 pixels of 32 bits, and some more */
++typedef struct gli_rdram_marks
++{
++	u32 address, size;
++	u32 sum[GLI_RDRAM_PIECES][8];
++	u8 again[GLI_RDRAM_PIECES], covered;
++} gli_rdram_marks;
++
++void gli_rdram_marks_take(gli_rdram_marks *_m, u32 _address, u32 _size);
++/* Puts the pieces that have changed since aside, how many; the write that
++ * follows covers them, and gli_rdram_marks_restore puts them back */
++u32 gli_rdram_marks_keep(const gli_rdram_marks *_m, u32 _address, u32 _size);
++void gli_rdram_marks_restore(void);
++/* Around a write to @_address: marks taken before it that still hold are
++ * taken again after it */
++void gli_rdram_marks_before(gli_rdram_marks *_m, u32 _address, u32 _size);
++void gli_rdram_marks_after(gli_rdram_marks *_m);
++
+ /* Fills a VI-sized image at @_address of texel @_size with white */
+ void gli_rdram_write_white(u32 _address, u32 _size);
+ 
