@@ -156,32 +156,55 @@ static void lk_poly(const int *x, const int *y, u32 count, u32 tone, u32 alpha) 
     if (left < 0) left = 0;
     if (right > LW) right = LW;
     if (left >= right) return;
+    /* Edges enter and leave the quarter-row scan in order of their y
+     * bounds. Keep the original directed intersection arithmetic. */
+    struct lk_edge { int low, high, x, y, dx, dy; } edge[LK_POINTS];
+    u32 edges = 0U, next = 0U, active_count = 0U;
+    u8 active[LK_POINTS];
+    for (u32 i = 0U, j = count - 1U; i < count; j = i++) {
+        if (y[i] == y[j]) continue;
+        struct lk_edge e = {y[i] < y[j] ? y[i] : y[j], y[i] > y[j] ? y[i] : y[j],
+                            x[i], y[i], x[j] - x[i], y[j] - y[i]};
+        u32 k = edges++;
+        for (; k && edge[k - 1U].low > e.low; k--) edge[k] = edge[k - 1U];
+        edge[k] = e;
+    }
     for (int row = low; row < high; row++) {
         int from = lk_from[row], to = lk_to[row];
+        int start = left > (from >> 4) ? left : from >> 4;
+        int stop = right < ((to + 15) >> 4) ? right : (to + 15) >> 4;
+        if (from >= to || start >= stop) continue;
         u32 *out = lk_back + (u32)row * LW;
-        for (int i = left; i <= right + 1; i++) lk_delta[i] = 0;
+        for (int i = start; i <= stop + 1; i++) lk_delta[i] = 0;
         for (int quarter = 0; quarter < 4; quarter++) {
             int at = row * 16 + 2 + quarter * 4;
             int cross[LK_POINTS];
             u32 found = 0U;
-            for (u32 i = 0U, j = count - 1U; i < count; j = i++) {
-                int value;
+            while (next < edges && edge[next].low <= at) {
+                if (edge[next].high > at) active[active_count++] = (u8)next;
+                next++;
+            }
+            u32 keep = 0U;
+            for (u32 i = 0U; i < active_count; i++) {
+                const struct lk_edge *e = &edge[active[i]];
+                if (e->high <= at) continue;
+                active[keep++] = active[i];
+                int value = e->x + e->dx * (at - e->y) / e->dy;
                 u32 k;
-                if ((y[i] <= at) == (y[j] <= at)) continue;
-                value = x[i] + (x[j] - x[i]) * (at - y[i]) / (y[j] - y[i]);
                 for (k = found++; k && cross[k - 1U] > value; k--) cross[k] = cross[k - 1U];
                 cross[k] = value;
             }
+            active_count = keep;
             for (u32 i = 0U; i + 1U < found; i += 2U)
                 lk_span(cross[i] < from ? from : cross[i], cross[i + 1U] > to ? to : cross[i + 1U]);
         }
         int coverage = 0;
-        for (int i = left; i < right;) {
+        for (int i = start; i < stop;) {
             coverage += lk_delta[i];
             int end = i + 1;
             typedef u64 lk_four_edges __attribute__((aligned(2), may_alias));
-            while (end + 4 <= right && !*(const lk_four_edges *)(lk_delta + end)) end += 4;
-            while (end < right && !lk_delta[end]) end++;
+            while (end + 4 <= stop && !*(const lk_four_edges *)(lk_delta + end)) end += 4;
+            while (end < stop && !lk_delta[end]) end++;
             if (coverage) lk_run(out + i, end - i, tone, (u32)coverage * 4U * alpha >> 8);
             i = end;
         }
@@ -233,9 +256,10 @@ static void lk_ring(int cx, int cy, int outer, int inner, u32 tone, u32 alpha) {
 }
 
 static void lk_band(int x, int y, int width, int height, u32 tone, u32 alpha) {
+    int left = x < 0 ? 0 : x, right = x + width > LW ? LW : x + width;
+    if (right <= left) return;
     for (int row = y < 0 ? 0 : y; row < y + height && row < LH; row++)
-        for (int column = x < 0 ? 0 : x; column < x + width && column < LW; column++)
-            lk_back[row * LW + column] = lk_mix(lk_back[row * LW + column], tone, alpha);
+        lk_run(lk_back + row * LW + left, right - left, tone & 0xffffffU, alpha);
 }
 
 /* ---- slides ---- */
@@ -964,6 +988,13 @@ static int look_frame(void) {
 /* Before anything can be chosen: the table and the empty viewer. */
 static int look_startup(void) {
     if (!look_screen()) return 0;
+#ifndef BIRD_GOODBYE
+    /* The first interactive composition builds the same table cache. */
+    if (input_fd >= 0) {
+        pending_render_invalid = 0U;
+        return 1;
+    }
+#endif
     lk_table(0);
     lk_disc(LK_LENS_X, LK_LENS_Y, LK_LENS_R + 16, LK_BRASS, 256U);
     lk_disc(LK_LENS_X, LK_LENS_Y, LK_LENS_R, 0x14121aU, 256U);
