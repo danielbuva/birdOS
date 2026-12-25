@@ -24,7 +24,7 @@ Files on the card (`BIRD-DATA`, seen as `/storage/bird-data` on device):
 - `Bird/state/library.catalog`: the runtime catalogue (binary, written atomically).
 - `Bird/library/index-state.json` stores per-folder mtimes, matching names and
   the identity of the catalogue produced from them.
-- `Bird/library/inventory.tsv`: same format as `launcher/library.inventory.tsv`.
+- `Bird/library/inventory.tsv`: the card's list as text.
 - `Bird/library/report.txt`: last summary, files it could not place, conflicts.
 - `Bird/library/moves.tsv`: every rename the indexer made (from, to), for undo.
 - `Bird/library/keep-layout`: create it to stop the indexer moving anything.
@@ -137,7 +137,8 @@ PortMaster would have been skipped. `start_portmaster.sh` leaves that one call o
 ```sh
 ./bird-library-index.py /Volumes/BIRD-DATA            # convert + index the card
 ./bird-library-index.py --dry-run /Volumes/BIRD-DATA  # show planned moves only
-./generate-launcher-catalog.py --from-inventory launcher/library.inventory.tsv  # rebuild the header
+mkdir -p /tmp/none && ./generate-launcher-catalog.py --allow-empty --media-root /tmp/none \
+  --output launcher/catalog.generated.h /tmp/none       # the committed header: empty
 ```
 
 ## Unavailable favorites

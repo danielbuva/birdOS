@@ -34,17 +34,14 @@
 #include <unistd.h>
 
 #include "bird-report.h"
+#include "bird-unfinished.h"
 
 #define PSTORE "/sys/fs/pstore"
 #define RAMOOPS "/sys/module/ramoops"
 #define PMIC "/sys/bus/i2c/devices"
 /* The hold in ms, from axp717-power-key.patch. */
 #define POWER_KEY PMIC "/0-0034/axp20x-pek/startup"
-/* The RTC's words that survive a restart. The loader counts unfinished starts in
- * the seventh (kernel/uboot-fast/jump/patches/safe.patch, kernel/bird-boot/boot.c). */
-/* Linux numbers it in probe order, beside the SoC's fuses. */
 #define RTC "/sys/devices/platform/soc/7000000.rtc"
-#define UNFINISHED (6 * 4)
 #define BOOT_ID "/proc/sys/kernel/random/boot_id"
 #define CMDLINE "/proc/cmdline"
 #define DATA "/storage/bird-data"
@@ -283,27 +280,12 @@ static void power_key(void)
         close(fd);
 }
 
-/* This start is done, so the loader need not try another way next time. U-Boot
- * clears the count itself before Linux. bird-boot leaves it to us. */
 static void started(void)
 {
-    char path[512], words[600];
-    unsigned char word[4];
-    int fd = -1;
+    char path[512];
     at(path, sizeof path, RTC);
-    if (access(path, F_OK))
-        return;
-    for (int i = 0; fd < 0 && i < 8; ++i)
-        if (FMT(words, "%s/nvmem%d/nvmem", path, i))
-            fd = open(words, O_RDWR | O_CLOEXEC);
-    if (fd < 0)
-        perror("bird-crashlog: no words in the RTC");
-    /* Little endian: "BSF" above the count. */
-    if (fd >= 0 && pread(fd, word, 4, UNFINISHED) == 4 && word[0] && !memcmp(word + 1, "FSB", 3) &&
-        pwrite(fd, "\0\0\0", 4, UNFINISHED) != 4)
-        perror("bird-crashlog: count of unfinished starts");
-    if (fd >= 0)
-        close(fd);
+    if (!access(path, F_OK) && clear_unfinished(root))
+        perror("bird-crashlog: the loader's count in the RTC");
 }
 
 /* ---- Tools > Problem report (docs/CRASH_LOG.md#problem-report) ---- */

@@ -174,6 +174,7 @@ int main(int count, char **words) {
     }
     double start = 0;
     for (int i = 0; i < used && !start; i++) if (lines[i].nr == SYS_execve) start = lines[i].at;
+    fprintf(stderr, "0 is %.2f ms on CLOCK_MONOTONIC, %d lines\n", start, used);
     for (int i = 0; i < used; i++) {
         struct line *l = &lines[i];
         printf("%.2f %d %s %s", l->at - start, l->id, l->name, word(l->nr));

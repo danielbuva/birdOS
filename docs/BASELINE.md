@@ -11,6 +11,16 @@ from memory on A on 2026-12-24 against build 17, medians of ten starts, Linux ti
 128 ms against 130, storage ready 353 against 427, applications ready 490 against 620. These are trial
 starts. Installed on A, one ordinary start: 131, 343 and 470 ms (n=1).
 
+**Build 20, installed on all three** (2026-12-25, warm restarts, medians, Linux time, measured):
+
+| Unit | Usable menu | Storage ready | Applications ready | Build before |
+| --- | ---: | ---: | ---: | --- |
+| A, n=5 | 93 ms | 303 | 360 | 18: 131, 343, 470, n=1 |
+| B, n=5 | 93 ms | 314 | 370 | 18: 130, 307, 410, n=2 |
+| C, n=5 | 93 ms | 294 | 390 | 17: 139, 442, 815, n=2 (applications 620 and 1010) |
+
+With all themes and apps, n=3: 91, 304, 370 on A, 93, 315, 370 on B and 92, 295, 380 on C.
+
 | Area | What | Build 12 | Before |
 | --- | --- | ---: | ---: |
 | Start | ARM counter to usable menu, warm restarts | 1056 ms (1024–1081), n=6 | 1071 (1036–1087), build 10 |

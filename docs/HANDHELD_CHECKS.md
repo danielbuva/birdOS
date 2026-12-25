@@ -7,16 +7,15 @@ This is the only list of physical checks. Pages that own a subject hold the step
 and [section 4](#4-checks-kept-with-their-subject) names them. Keep the 20% battery
 minimum and the 70% cap.
 
-Reviewed 2026-12-24. A runs build 18 with 17 beside it, C runs build 17. C keeps
-[build 15](SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i607a8df) until dani says keep. B runs
-build 18 again since 2026-12-24, so checks written for B can run there. Trials
+Reviewed 2026-12-25. A, B and C run [build 20](SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i1bb4ab6). Until dani
+says keep, 18 stays beside it on A and B, and 17 on C. Trials
 are off by default and stay out of an ordinary build.
 
 ## Before the first build after 20: DraStic on A, B and C
 
 That build carries no DraStic. On each unit, before installing it, make the folder
 from the unit's own build and check it, then check DS after the update
-([steps](DSPERATE.md#units-a-b-and-c)). A: folder on its card, check after the update owed. B and C: folder with build 20's install, then the check.
+([steps](DSPERATE.md#units-a-b-and-c)). The folder is on all three cards since 2026-12-25. The check after the update is owed.
 
 ## Order of work
 Set by the phase lead, 2026-12-22. The sections below hold the steps.
@@ -398,6 +397,31 @@ change Buildroot, FFmpeg, two kernel files and the reader. A Docker trial build 
   same. (3) Once switch off with the power button in such a game: it saves and goes off, and the next start resumes there. (4) Once close
   the lid in it and open it again. Afterwards remove the file, or say that it may stay on for the next build.
 
+- **B47 A first game beside the sound server (A, the first build with `bird-sound-gate.patch`; build 20 has neither half):**
+  [what it is](AUDIO_SESSION.md#a-game-that-starts-beside-the-sound-server). Starts into a Game Boy game through Resume Game,
+  eight without and eight with `Bird/dev/sound-late`. **Passes** when the picture comes at least 100 ms sooner in the median,
+  every start has its sound from the first frame at the saved volume, and no game fails to start. Then once with PipeWire
+  held back past 3 s: the game starts, silent. Then the same eight with `Bird/dev/first-game` as well.
+- **ST1 to ST5 The start without the menu** ([what it is](RECENT_GAMES.md#a-start-without-the-menu), build 22 at the
+  earliest, after B47's numbers). Needed first: whoever starts the game keeps a time limit, so the picture can't stay
+  for good (never turned on without it; agreed with the work on opening games: 10 s from the hand-over to the
+  emulator's start, then the ordinary menu. Time a screen waits on the person, such as carrying a save over or a
+  second card's question, doesn't count. The wait ends with TERM, never KILL: saves are adopted before the
+  emulator starts); a trial build with
+  `-DBIRD_STRAIGHT` and 2.5 KB more in the early menu's limit; `Bird/dev/resume-picture`; RESUME GAME: LAST.
+  - **ST1** (A, no hands) Write the word into the clock's `nvmem` file from the running system and restart: black, the
+    picture, the game; `black_frame_visible` in the log and no `first_frame_visible`; the word is 0 afterwards. Five
+    starts with the word and five without: the game must not come later than with the menu shown first. Note the time
+    from `storage_ready` to the hand-over with and without a kept picture.
+  - **ST2** (A, no hands) A word for another release: menu. The picture's file deleted, or the state changed after it:
+    the game's name, then the game. No note and RESUME GAME: ON: menu. Applications held back: the time limit ends it.
+  - **ST3** (needs dani's hands) Switch off from inside a Game Boy game with the power button, then start: the word
+    lasted over the switch-off. The same after a night off. A start made by plugging in the charger must not open the
+    game.
+  - **ST4** (needs dani's hands) Tap and hold buttons during such a start: the menu every time, and no game afterwards.
+  - **ST5** (needs dani's eyes) The picture beside the game's own first frame, for a Game Boy, a GBA and a PlayStation
+    game: size, place and dimming, and whether the jump or the moment of lit black before it bothers.
+
 - **B44 An emulator read ahead (C, needs no hands, nothing installed, about an hour):** what
   [reading it before its game is chosen](APPS_READY_PATH.md#an-emulator-before-its-game-is-chosen) gains and costs with the real reader.
   [ahead.py](../tools/a53/gaming-trial/ahead.py) says at its top what it needs. A PSP game, an arcade one and last a Game Boy one, six times each way:
@@ -413,6 +437,15 @@ change Buildroot, FFmpeg, two kernel files and the reader. A Docker trial build 
   off, but [bird-standby](LOW_BATTERY.md#where-it-stands) changed for everybody. In a game: a short press sleeps and another
   wakes, the same with the lid; two quick presses leave it awake with sound and buttons; hold Power and it saves, goes off,
   and the next start goes on there. At the menu: sleep, wake and hold once each.
+- **B46 A start from the charger (a build with `BIRD_CHARGER_START 1`, A, a wall charger, by hand, about 20 minutes):**
+  (1) Shutdown, then put the charger in with the lid open: logo, menu for a moment, the battery for 5 s, dark. Read
+  `power_reason` later: `on 0x04`. (2) Power: the menu at once. (3) Shutdown, charger out and in, lid shut: the same,
+  dark. Open: the menu. (4) Again, then pull the charger: off within about 15 s. (5) Again with Power held as the
+  charger goes in: the menu stays; note `power_reason`. (6) Restart from the menu after (2): an ordinary start.
+  (7) Hold Power in a game, then charger in: no game opens; the next start by Power opens it. (8) Leave it on the
+  charger until the lamp goes out: the percent is the limit. First of all, B38 step 1: Shutdown with the wall
+  charger in stays off; then again with a nearly empty battery and a weak cable. If it starts again, stop there.
+  [What it does](CHARGER_START.md#what-is-built).
 
 ## 4. Checks kept with their subject
 Not repeated above. Each page holds the steps and what would reject the change.

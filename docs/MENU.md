@@ -355,7 +355,8 @@ left out because nobody has shown that the boot ROM ignores that register, and a
 stop a start before any code of ours runs.
 
 The register is **0x07000100**, the first of the clock's 16 general-purpose words (Linux `nvmem0`,
-offset 0, which reaches the first eight). Who else uses that block, read in the sources on 2026-12-23:
+offset 0, which reaches the first eight). On our Linux its file is under the clock's own folder,
+`/sys/devices/platform/soc/7000000.rtc/nvmem0/nvmem`, and not under `/sys/bus/nvmem` (read on A, 2026-12-25). Who else uses that block, read in the sources on 2026-12-23:
 
 | Who | What it uses there |
 | --- | --- |
@@ -371,8 +372,9 @@ offset 0, which reaches the first eight). Who else uses that block, read in the 
 | Linux clock driver | Offers the words as `nvmem0` and uses none itself. The kernel has the reboot-mode driver built in, but no device tree of ours has a node for it |
 
 **0x07000100 is now "next start goes into a game"** (2026-12-25, for starting straight into the last game): one whole magic
-value, written by Linux at switch-off, cleared by the menu program at every start, never read or written by the loader. Any
-other value means the menu. The home tiles above planned the same word, are in no build, and need another one if they come.
+value, written by Linux at switch-off, cleared by the menu program, never read or written by the loader. Any
+other value means the menu. Only a `-DBIRD_STRAIGHT` build reads it, and no build is one
+([RECENT_GAMES](RECENT_GAMES.md#a-start-without-the-menu)). The home tiles above planned the same word, are in no build, and need another one if they come.
 
 A wrong value can't lose Manage or Quit: anything but nine different roots with both among them
 is ignored and Home starts with the usual order. A valid but old order, from another card for example,

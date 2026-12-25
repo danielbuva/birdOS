@@ -59,6 +59,9 @@ _Static_assert(sizeof(struct start_told) == 88, "START knows it");
  * back with ODD only when the card sends nothing, the controller's DMA is off, no
  * second core runs, and memory map, vectors and caches are as it found them.
  * After BROKEN the system restarts, so nothing of that matters.
+ * START's second core runs on the same map (pair.c): the table that TTBR0_EL2 names,
+ * read with start.S's MAIR_EL2 and TCR_EL2. So its place below START_PLACE, its
+ * format and what its attribute numbers mean are agreed too.
  */
 typedef int start_fn(const struct start_told *told);
 

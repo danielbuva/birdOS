@@ -170,6 +170,16 @@ To include the native `bird-scope` client in the same check, set
 also have `libm.so.6`. The client and those libraries are copied only
 into the disposable guest.
 
+## Charger start guest
+
+Starts and power offs around the [charger start](../../docs/CHARGER_START.md), with its switch off and on, in about
+a minute. The kernel needs PL011, PCI SDHCI, FAT, inotify and cgroups built in: an `allnoconfig` with those, built
+from the pinned version in a few minutes, is enough.
+
+```sh
+python3 tools/cloud/check-charger-start-guest.py IMAGE AARCH64_STATIC_BUSYBOX
+```
+
 ## Page-table guest
 
 `check-va39-guest.sh IMAGE48 IMAGE39` boots two kernels that differ only in
@@ -393,6 +403,9 @@ with the inputs of [the first press](#first-press):
 ```sh
 tools/cloud/loader-build-docker.sh BUILD STORAGE LOADER...
 ```
+
+Each line says whether bird-boot or U-Boot started Linux. A loader in two parts needs `START=FILE` for a build that brings no `START` of its
+own; without it the check wants U-Boot. A loader with a second copy is started from each copy.
 
 ## Parts guest
 

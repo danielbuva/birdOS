@@ -1,0 +1,363 @@
+diff --git a/src/core/gpu/kernels_neon.cpp b/src/core/gpu/kernels_neon.cpp
+index c961352..5805012 100644
+--- a/src/core/gpu/kernels_neon.cpp
++++ b/src/core/gpu/kernels_neon.cpp
+@@ -13,6 +13,7 @@
+ #if DSPERATE_NEON
+ #include <arm_neon.h>
+ #include "core/gpu/neon_compat.h"
++#include <algorithm>
+ #include <cstring>
+ 
+ namespace ds::gpu::kern::neon {
+@@ -1173,6 +1174,33 @@ void span_factor(s32 xv0, u32 n, s32 xdiff, s32 w0n, s32 w0d, s32 w1d, u32* fac)
+   } else {
+     den = vreinterpretq_u32_s32(vaddq_s32(vmulq_s32(x0, vdupq_n_s32(w0d)),
+                                           vmulq_s32(vsubq_s32(vdupq_n_s32(xdiff), x0), vdupq_n_s32(w1d))));
++#if defined(__aarch64__)
++    // Every polygon a game draws: nothing wraps, no zero denominator, and the
++    // quotient is at most 256. A reciprocal held a little low (2 - 2^-14 in
++    // the Newton step, against its 2^-16 error and the 2^-22 of the rounding)
++    // then gives the quotient or one less, never more, so one compare against
++    // the remainder finishes it. Eight pixels a step hide the latencies.
++    const u32 wmax = std::max({static_cast<u32>(w0n), static_cast<u32>(w0d), static_cast<u32>(w1d)});
++    if (w0n > 0 && w0n <= w0d && w1d > 0 && xv0 >= 0 && static_cast<s64>(xv0) + n <= xdiff && static_cast<u64>(static_cast<u32>(xdiff)) * wmax < (u64{1} << 24)) {
++      const uint32x4_t dnum8 = vshlq_n_u32(dnum, 1), dden8 = vshlq_n_u32(dden, 1);
++      uint32x4_t numb = vaddq_u32(num, dnum), denb = vaddq_u32(den, dden);
++      const float32x4_t two = vdupq_n_f32(0x1.fffcp0f);
++      for (u32 i = 0; i < n; i += 8) {
++        const float32x4_t fa = vcvtq_f32_u32(den), fb = vcvtq_f32_u32(denb);
++        const float32x4_t na = vcvtq_f32_u32(num), nb = vcvtq_f32_u32(numb);
++        const float32x4_t ra = vrecpeq_f32(fa), rb = vrecpeq_f32(fb);
++        const float32x4_t ea = vfmsq_f32(two, fa, ra), eb = vfmsq_f32(two, fb, rb);
++        const float32x4_t ta = vmulq_f32(na, ra), tb = vmulq_f32(nb, rb);
++        const uint32x4_t qa = vcvtq_u32_f32(vmulq_f32(ta, ea)), qb = vcvtq_u32_f32(vmulq_f32(tb, eb));
++        const uint32x4_t la = vmlsq_u32(num, qa, den), lb = vmlsq_u32(numb, qb, denb);
++        vst1q_u32(fac + i, vsubq_u32(qa, vcgeq_u32(la, den)));
++        vst1q_u32(fac + i + 4, vsubq_u32(qb, vcgeq_u32(lb, denb)));
++        num = vaddq_u32(num, dnum8); den = vaddq_u32(den, dden8);
++        numb = vaddq_u32(numb, dnum8); denb = vaddq_u32(denb, dden8);
++      }
++      return;
++    }
++#endif
+     for (u32 i = 0; i < n; i += 4) {
+       const uint32x4_t zero = compat::ceqz_u32(den);
+       const uint32x4_t d = vorrq_u32(den, vandq_u32(zero, one));
+@@ -1316,9 +1344,20 @@ void span_attrs5n(const s32* y0, const s32* y1, const u32* fac, u32 n, u8* vr, u
+   else span_attrs5n_body<false>(a, fac, n, vr, vg, vb, sc, tc);
+ }
+ #else
+-// AArch64: pre-narrow-path form (fmax unused).
+-void span_attr_persp(s32 y0, s32 y1, const u32* fac, u32 n, s32* out, u32) {
++// AArch64. Rising or falling, base + ((d * f) >> 8) is ((y0 << 8) + (y1 - y0) * f) >> 8,
++// and with a factor of at most 256 (`fmax`) that fits 32 bits: one multiply-add
++// and one narrowing shift. The 64-bit forms below stay for wrapped factors.
++void span_attr_persp(s32 y0, s32 y1, const u32* fac, u32 n, s32* out, u32 fmax) {
+   if (y0 == y1) { const int32x4_t v = vdupq_n_s32(y0); for (u32 i = 0; i < n; i += 4) vst1q_s32(out + i, v); return; }
++  if (fmax <= 256 && ((static_cast<u32>(y0) | static_cast<u32>(y1)) >> 24) == 0) {   // never negative: unsigned
++    const uint32x4_t b = vdupq_n_u32(static_cast<u32>(y0) << 8), d = vdupq_n_u32(static_cast<u32>(y1) - static_cast<u32>(y0));
++    for (u32 i = 0; i < n; i += 8) {
++      const uint32x4_t v0 = vmlaq_u32(b, d, vld1q_u32(fac + i)), v1 = vmlaq_u32(b, d, vld1q_u32(fac + i + 4));
++      vst1q_s32(out + i, vreinterpretq_s32_u32(vshrq_n_u32(v0, 8)));
++      vst1q_s32(out + i + 4, vreinterpretq_s32_u32(vshrq_n_u32(v1, 8)));
++    }
++    return;
++  }
+   const bool up = y0 < y1;
+   const int32x4_t base = vdupq_n_s32(up ? y0 : y1);
+   const uint32x4_t d = vdupq_n_u32(static_cast<u32>(up ? y1 - y0 : y0 - y1));
+@@ -1352,8 +1391,28 @@ void span_attrs5(const s32* y0, const s32* y1, const u32* fac, u32 n, s32* const
+   }
+ }
+ 
++namespace {
++// One attribute of a span whose factor is at most 256, times 256. Colours have
++// nine bits and texture coordinates sixteen, so 32 bits hold it.
++struct Attr8 {
++  int32x4_t base, d;
++  Attr8(s32 y0, s32 y1) : base(vdupq_n_s32(y0 * 256)), d(vdupq_n_s32(y1 - y0)) {}
++  [[gnu::always_inline]] int32x4_t at(int32x4_t f) const { return vmlaq_s32(base, d, f); }
++};
++}
++
+ // Narrowed on store: colour to 6-bit channel, texcoords to s16. s and t only.
+-void span_attrs2n(const s32* y0, const s32* y1, const u32* fac, u32 n, s16* sc, s16* tc, u32) {
++void span_attrs2n(const s32* y0, const s32* y1, const u32* fac, u32 n, s16* sc, s16* tc, u32 fmax) {
++  if (fmax <= 256) {
++    const Attr8 s(y0[3], y1[3]), t(y0[4], y1[4]);
++    for (u32 i = 0; i < n; i += 8) {
++      const int32x4_t f0 = vreinterpretq_s32_u32(vld1q_u32(fac + i)), f1 = vreinterpretq_s32_u32(vld1q_u32(fac + i + 4));
++      const int32x4_t s0 = s.at(f0), s1 = s.at(f1), t0 = t.at(f0), t1 = t.at(f1);
++      vst1q_s16(sc + i, vshrn_high_n_s32(vshrn_n_s32(s0, 8), s1, 8));
++      vst1q_s16(tc + i, vshrn_high_n_s32(vshrn_n_s32(t0, 8), t1, 8));
++    }
++    return;
++  }
+   const uint32x4_t k256 = vdupq_n_u32(256);
+   int32x4_t base[2]; uint32x4_t d[2]; bool up[2], flat[2];
+   for (int k = 0; k < 2; ++k) {
+@@ -1377,7 +1436,22 @@ void span_attrs2n(const s32* y0, const s32* y1, const u32* fac, u32 n, s16* sc,
+   }
+ }
+ 
+-void span_attrs5n(const s32* y0, const s32* y1, const u32* fac, u32 n, u8* vr, u8* vg, u8* vb, s16* sc, s16* tc, u32) {
++void span_attrs5n(const s32* y0, const s32* y1, const u32* fac, u32 n, u8* vr, u8* vg, u8* vb, s16* sc, s16* tc, u32 fmax) {
++  if (fmax <= 256) {
++    const Attr8 r(y0[0], y1[0]), g(y0[1], y1[1]), b(y0[2], y1[2]), s(y0[3], y1[3]), t(y0[4], y1[4]);
++    for (u32 i = 0; i < n; i += 8) {
++      const int32x4_t f0 = vreinterpretq_s32_u32(vld1q_u32(fac + i)), f1 = vreinterpretq_s32_u32(vld1q_u32(fac + i + 4));
++      const int32x4_t r0 = r.at(f0), r1 = r.at(f1), g0 = g.at(f0), g1 = g.at(f1), b0 = b.at(f0), b1 = b.at(f1);
++      const int32x4_t s0 = s.at(f0), s1 = s.at(f1), t0 = t.at(f0), t1 = t.at(f1);
++      // Colour: (v >> 3) & 0xFF, the narrowing masks it.
++      vst1_s8(reinterpret_cast<s8*>(vr + i), vmovn_s16(vshrn_high_n_s32(vshrn_n_s32(r0, 11), r1, 11)));
++      vst1_s8(reinterpret_cast<s8*>(vg + i), vmovn_s16(vshrn_high_n_s32(vshrn_n_s32(g0, 11), g1, 11)));
++      vst1_s8(reinterpret_cast<s8*>(vb + i), vmovn_s16(vshrn_high_n_s32(vshrn_n_s32(b0, 11), b1, 11)));
++      vst1q_s16(sc + i, vshrn_high_n_s32(vshrn_n_s32(s0, 8), s1, 8));
++      vst1q_s16(tc + i, vshrn_high_n_s32(vshrn_n_s32(t0, 8), t1, 8));
++    }
++    return;
++  }
+   const uint32x4_t k256 = vdupq_n_u32(256);
+   int32x4_t base[5]; uint32x4_t d[5]; bool up[5], flat[5];
+   for (int k = 0; k < 5; ++k) {
+@@ -1563,6 +1637,23 @@ void clear_image_run(const u16* col, const u16* dep, u32 n, u32 polyid, u32* col
+   }
+ }
+ 
++// First and one past the last set byte of pass[0, n), which holds at least one
++// or only some in the rounded-up tail (then 0). Eight bytes a look.
++static inline u32 hit_range(const u8* pass, u32 n) {
++  u64 w;
++  u32 first = 0;
++  for (; std::memcpy(&w, pass + first, 8), !w; first += 8) if (first + 8 >= n) return 0;
++  first += static_cast<u32>(__builtin_ctzll(w)) >> 3;
++  if (first >= n) return 0;
++  u32 last = n;
++  for (; last >= 8; last -= 8) {
++    std::memcpy(&w, pass + last - 8, 8);
++    if (w) return (first << 16) | (last - (static_cast<u32>(__builtin_clzll(w)) >> 3));
++  }
++  while (!pass[last - 1]) --last;
++  return (first << 16) | last;
++}
++
+ // One instantiation per depth mode: test decided once per span, not per four
+ // pixels. `under` marks the lower layer a candidate when the top pixel carries
+ // edge flags and the lower pixel passes the same test, so a span occluded by
+@@ -1580,7 +1671,34 @@ static u32 depth_candidates_m(const s32* z, const u32* dstz, const u32* dstattr,
+     } else if constexpr (mode == 2) { (void)a; return vcleq_u32(vreinterpretq_u32_s32(vaddq_s32(vsubq_s32(d, zv), vdupq_n_s32(0x200))), vdupq_n_u32(0x400)); }
+     else { (void)a; return vcleq_u32(vreinterpretq_u32_s32(vaddq_s32(vsubq_s32(d, zv), vdupq_n_s32(0xFF))), vdupq_n_u32(0x1FE)); }
+   };
+-  for (u32 i = 0; i < n; i += 4) {
++  u32 i = 0;
++#if defined(__aarch64__)
++  // Eight pixels a step, and one look for both halves at whether any top
++  // pixel sends its lane underneath: that look moves a vector lane to a
++  // general register, the dearest step here.
++  for (; i + 8 <= n; i += 8) {
++    const int32x4_t za = vld1q_s32(z + i), zb = vld1q_s32(z + i + 4);
++    const int32x4_t da = vreinterpretq_s32_u32(vld1q_u32(dstz + i)), db = vreinterpretq_s32_u32(vld1q_u32(dstz + i + 4));
++    uint32x4_t aa = vdupq_n_u32(0), ab = aa;
++    if constexpr (under || mode == 1) { aa = vld1q_u32(dstattr + i); ab = vld1q_u32(dstattr + i + 4); }
++    const uint32x4_t oka = test(za, da, aa), okb = test(zb, db, ab);
++    uint16x8_t v = vshrq_n_u16(vcombine_u16(vmovn_u32(oka), vmovn_u32(okb)), 15);
++    if constexpr (under) {
++      const uint16x8_t edges = vtstq_u16(vcombine_u16(vmovn_u32(aa), vmovn_u32(ab)), vdupq_n_u16(0xF));
++      const uint8x8_t cand = vmovn_u16(vbicq_u16(edges, vtstq_u16(v, v)));
++      if (vget_lane_u64(vreinterpret_u64_u8(cand), 0)) {
++        const int32x4_t ua = vreinterpretq_s32_u32(vld1q_u32(dstz + under_off + i)), ub = vreinterpretq_s32_u32(vld1q_u32(dstz + under_off + i + 4));
++        uint32x4_t ga = aa, gb = ab;
++        if constexpr (mode == 1) { ga = vld1q_u32(dstattr + under_off + i); gb = vld1q_u32(dstattr + under_off + i + 4); }
++        const uint16x8_t uok = vcombine_u16(vmovn_u32(test(za, ua, ga)), vmovn_u32(test(zb, ub, gb)));
++        v = vorrq_u16(v, vandq_u16(vandq_u16(vbicq_u16(edges, vtstq_u16(v, v)), uok), vdupq_n_u16(2)));
++      }
++    }
++    vst1_u8(pass + i, vmovn_u16(v));
++    any = vorrq_u32(any, vreinterpretq_u32_u16(v));
++  }
++#endif
++  for (; i < n; i += 4) {
+     const int32x4_t zv = vld1q_s32(z + i), d = vreinterpretq_s32_u32(vld1q_u32(dstz + i));
+     const uint32x4_t a = vld1q_u32(dstattr + i);
+     const uint32x4_t ok = test(zv, d, a);
+@@ -1601,10 +1719,7 @@ static u32 depth_candidates_m(const s32* z, const u32* dstz, const u32* dstattr,
+     any = vorrq_u32(any, v);
+   }
+   if (compat::maxv_u32(any) == 0) return 0;
+-  u32 first = 0; while (!pass[first]) ++first;
+-  u32 last = n; while (last && !pass[last - 1]) --last;
+-  if (!last) return 0;   // the only hits were in the rounded-up tail
+-  return (first << 16) | last;
++  return hit_range(pass, n);
+ }
+ 
+ // Shadow polygons: the stencil picks the layer per pixel (kernels.h).
+diff --git a/src/core/gpu/render3d.cpp b/src/core/gpu/render3d.cpp
+index b12c888..e099295 100644
+--- a/src/core/gpu/render3d.cpp
++++ b/src/core/gpu/render3d.cpp
+@@ -821,13 +821,8 @@ void Renderer3D::init_edges(Edge& e, const Polygon& p) {
+ // the attribute kernels' multiply (kernels.h). 256 when xdiff*max(wl,wr) <
+ // 2^24 (no wraparound in the numerator/denominator); otherwise unbounded (~0u).
+ u32 Renderer3D::fac_bound(s32 xdiff, s32 wl, s32 wr) {
+-#if defined(__arm__)
+   const u64 wmax = std::max(static_cast<u32>(wl), static_cast<u32>(wr));
+   return static_cast<u64>(static_cast<u32>(xdiff)) * wmax < (u64{1} << 24) ? 256u : ~0u;
+-#else
+-  (void)xdiff; (void)wl; (void)wr;
+-  return ~0u;   // only ARMv7 kernels use a bound
+-#endif
+ }
+ 
+ bool Renderer3D::span_stage(SpanBuf& sb, s32 xstart, s32 xend, s32 xa, s32 xb, s32 wl, s32 wr, s32 zl, s32 zr, bool wbuffer,
+@@ -1225,6 +1220,16 @@ template <int wrap> inline int32x4_t wrap_lanes(int32x4_t v, int32x4_t size, int
+   else return vminq_s32(vmaxq_s32(v, vdupq_n_s32(0)), size1);
+ }
+ 
++#if defined(__aarch64__)
++// The same on eight 16-bit texel numbers (-2048 to 2047, sizes up to 1024).
++template <int wrap> inline int16x8_t wrap_lanes16(int16x8_t v, int16x8_t size, int16x8_t size1) {
++  if constexpr (wrap == REPEAT) return vandq_s16(v, size1);
++  else if constexpr (wrap == FLIP) { const int16x8_t m = vandq_s16(v, size1); return vbslq_s16(vtstq_s16(v, size), vsubq_s16(size1, m), m); }
++  else return vminq_s16(vmaxq_s16(v, vdupq_n_s16(0)), size1);
++}
++constexpr u32 BATCH_MAX = 512;   // Renderer3D::BATCH_CAP without its slack: a run is never longer
++#endif
++
+ // One 4x4 block of the compressed format: its palette-info halfword lives
+ // in texture slot 1 at half the block's offset, and picks the palette base
+ // and one of four colour modes (GBATEK "Texture Format 5").
+@@ -1342,6 +1347,33 @@ void gatherN_impl(const Renderer3D::Shade& sh, const s16* sa, const s16* ta, u32
+ }
+ template <int swrap, int twrap>
+ void gatherN_cached(const Renderer3D::Shade& sh, const s16* sa, const s16* ta, u32 n, u32* col, u32* alp) {
++#if defined(__aarch64__)
++  // All the texel numbers first, then the texels: the loads that miss are
++  // known a few steps ahead and are asked for before they are needed.
++  if (n >= 16) {
++    alignas(16) u32 at[BATCH_MAX + 32];
++    const uint16x4_t w = vdup_n_u16(static_cast<u16>(sh.width));
++    const int16x8_t ws = vdupq_n_s16(static_cast<s16>(sh.width)), hs = vdupq_n_s16(static_cast<s16>(sh.height));
++    const int16x8_t ws1 = vdupq_n_s16(static_cast<s16>(sh.width - 1)), hs1 = vdupq_n_s16(static_cast<s16>(sh.height - 1));
++    u32 i = 0;
++    for (; i < n; i += 8) {
++      const uint16x8_t sv = vreinterpretq_u16_s16(wrap_lanes16<swrap>(vshrq_n_s16(vld1q_s16(sa + i), 4), ws, ws1));
++      const uint16x8_t tv = vreinterpretq_u16_s16(wrap_lanes16<twrap>(vshrq_n_s16(vld1q_s16(ta + i), 4), hs, hs1));
++      vst1q_u32(at + i, vmlal_u16(vmovl_u16(vget_low_u16(sv)), vget_low_u16(tv), w));
++      vst1q_u32(at + i + 4, vmlal_u16(vmovl_u16(vget_high_u16(sv)), vget_high_u16(tv), w));
++    }
++    for (u32 k = 0; k < 16; ++k) at[i + k] = at[n - 1];
++    const u32* const tp = sh.texels;
++    const uint32x4_t low = vdupq_n_u32(0xFFFF);
++    for (i = 0; i < n; i += 4) {
++      __builtin_prefetch(tp + at[i + 12]);
++      const u64 v0 = tp[at[i]], v1 = tp[at[i + 1]], v2 = tp[at[i + 2]], v3 = tp[at[i + 3]];
++      const uint32x4_t v = vcombine_u32(vcreate_u32(v0 | (v1 << 32)), vcreate_u32(v2 | (v3 << 32)));
++      vst1q_u32(col + i, vandq_u32(v, low)); vst1q_u32(alp + i, vshrq_n_u32(v, 16));
++    }
++    return;
++  }
++#endif
+   for (u32 i = 0; i < n; i += 4) {
+     uint32x4_t c, a;
+     gather4_cached<swrap, twrap>(sh, sa + i, ta + i, c, a, nullptr);
+@@ -1653,6 +1685,20 @@ template <int mode, bool textured, bool aa, bool opq>
+     u64 p8; std::memcpy(&p8, sb.pass + i, 8);
+     if (rem < 8) p8 &= (1ull << (8 * rem)) - 1;    // lanes past the end
+     if (!(p8 & 0x0303030303030303ull)) return;
++    if constexpr (opq && NH == 2) {
++      // Every lane drawn, opaque, on the top layer, with nothing to keep: the
++      // inside of most polygons. Colour, depth and one attribute word.
++      if (p8 == 0x0101010101010101ull && !push && !pe) {
++        const u32 at = row0 + static_cast<u32>(x);
++        const uint32x4_t aw = vdupq_n_u32(attr_base);
++        const uint32x4_t c0 = vld1q_u32(sb.col + i), c1 = vld1q_u32(sb.col + i + 4);
++        const int32x4_t z0 = vld1q_s32(sb.z + i), z1 = vld1q_s32(sb.z + i + 4);
++        vst1q_u32(&color_[at], c0); vst1q_u32(&color_[at + 4], c1);
++        vst1q_s32(reinterpret_cast<s32*>(&depth_[at]), z0); vst1q_s32(reinterpret_cast<s32*>(&depth_[at + 4]), z1);
++        vst1q_u32(&attr_[at], aw); vst1q_u32(&attr_[at + 4], aw);
++        return;
++      }
++    }
+     const uint16x8_t p16 = vmovl_u8(vld1_u8(sb.pass + i));
+     uint32x4_t pv[2] = {vmovl_u16(vget_low_u16(p16)), compat::movl_high_u16(p16)};
+     if (rem < 8) {
+@@ -2285,6 +2331,16 @@ void Renderer3D::render_chunk(s32 ya, s32 yb) {
+   }
+   u32 keep = 0;
+   for (u32 k = 0; k < active_count_; ++k) {
++    // A polygon not built yet comes from another core's cache, as do its
++    // vertices: ask for both while the ones before it are drawn.
++    if (k + 4 < active_count_ && !edge_is_built(active_[k + 4])) {
++      const char* q = reinterpret_cast<const char*>(edges_[active_[k + 4]].poly);
++      __builtin_prefetch(q); __builtin_prefetch(q + 64); __builtin_prefetch(q + 128);
++    }
++    if (k + 2 < active_count_ && !edge_is_built(active_[k + 2])) {
++      const Polygon& q = *edges_[active_[k + 2]].poly;
++      for (u32 i = 0; i < q.nverts; ++i) __builtin_prefetch(&gx_->vertex(q.vtx[i]));
++    }
+     Edge& e = built_edge(active_[k]);
+     const Polygon& p = *e.poly;
+     const s32 lo = p.ytop > ya ? p.ytop : ya;
+@@ -3784,13 +3840,17 @@ void Renderer3D::seed_active(s32 y) {
+   }
+ }
+ 
+-// Rasterise output lines [y0, y1) into dst. The final pass of a line reads
+-// the lines either side of it, so one extra line above is rasterised (and
+-// the border row stands in at the top and bottom of the screen).
++// Rasterise output lines [y0, y1) into dst. With edge marking the final pass of
++// a line reads the lines either side of it, so one extra line above and below
++// is rasterised (and the border row stands in at the top and bottom of the
++// screen).
+ void Renderer3D::render_band(s32 y0, s32 y1, u32* dst) {
+   out_dst_ = dst;
+-  const s32 first = y0 > 0 ? y0 - 1 : 0;
+-  const s32 last = y1 + 1 < 192 ? y1 + 1 : 192;
++  // Only edge marking reads the neighbours. Without it a band rasterises its
++  // own lines alone, and a line is finished as soon as it is drawn.
++  const bool nb = dispcnt_ & (1u << 5);
++  const s32 first = nb && y0 > 0 ? y0 - 1 : y0;
++  const s32 last = nb && y1 < 192 ? y1 + 1 : y1;
+   // Bins overlap by the line or two final_pass needs either side of a
+   // boundary, so a polygon starting in the overlap is entered twice when the
+   // same instance draws both bins. seed_active only re-seeds polygons that
+@@ -3804,7 +3864,7 @@ void Renderer3D::render_band(s32 y0, s32 y1, u32* dst) {
+   }
+   seed_active(first);   // reads how far this instance has drawn
+   if (last > rendered_upto_) rendered_upto_ = last;
+-  if (y0 == 0) { DS_PROF(R3D_CLEAR); clear_border(-1); }
++  if (nb && y0 == 0) { DS_PROF(R3D_CLEAR); clear_border(-1); }
+   // The stage timers are accumulated in locals and flushed once per band
+   // rather than scoped per line: a scope per line is two clock reads per
+   // stage per line per band, which is a measurable share of what it measures.
+@@ -3821,20 +3881,18 @@ void Renderer3D::render_band(s32 y0, s32 y1, u32* dst) {
+   s32 rasterised = first;   // lines [first, rasterised) are drawn
+   s32 done = y0;            // next line still needing its final pass
+   while (done < y1) {
+-    if (rasterised < 192) {
+-      // Stop at the last line this band can use. final_pass(y1-1) reads y1, so
+-      // y1 + 1 is the exclusive bound; rounding up to a whole CHUNK instead
+-      // rasterises lines that belong to the next band, which draws them
+-      // again. That overlap grows with CHUNK.
+-      const s32 want = y1 + 1 < 192 ? y1 + 1 : 192;
+-      s32 end = rasterised + CHUNK < 192 ? rasterised + CHUNK : 192;
+-      if (end > want) end = want;
++    if (rasterised < last) {
++      // Stop at the last line this band can use. Edge marking's
++      // final_pass(y1-1) reads y1, so `last` is y1 + 1 there; rounding up to a
++      // whole CHUNK instead rasterises lines that belong to the next band,
++      // which draws them again. That overlap grows with CHUNK.
++      const s32 end = rasterised + CHUNK < last ? rasterised + CHUNK : last;
+       render_chunk(rasterised, end);
+       rasterised = end;
+       lap(spans_ns);
+     }
+-    s32 upto = rasterised - 1;
+-    if (rasterised >= 192) {
++    s32 upto = nb ? rasterised - 1 : rasterised;
++    if (nb && rasterised >= 192) {
+       // The border row shares a ring slot with line 192 - RING: finish every
+       // line whose final pass still reads that line before overwriting it.
+       const s32 pre = y1 < 192 - RING + 2 ? y1 : 192 - RING + 2;

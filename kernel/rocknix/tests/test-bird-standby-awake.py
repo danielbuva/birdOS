@@ -82,4 +82,19 @@ for shut in (True, False):
         assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
     assert read("/sys/class/backlight/backlight/bl_power") == "0"
 print("switching off failed: asleep behind a shut lid, lit with an open one")
+# bird-init ends everything before systemctl has answered. That is the switch-off:
+# the note that brings the person back into the game stays.
+os.remove(root + "/run/bird/unsaved-1")
+open(TMP + "/ends.c", "w").write('#include <signal.h>\n#include <unistd.h>\nint main(void){kill(getppid(),SIGTERM);sleep(5);return 0;}\n')
+os.makedirs(root + "/flash/bird", exist_ok=True)
+subprocess.run(["gcc", "-static", TMP + "/ends.c", "-o", root + "/usr/bin/systemctl"], check=True)
+open(TMP + "/exit.c", "w").write('#include <unistd.h>\nint main(void){return unlink("/run/bird/content-session.pid");}\n')
+subprocess.run(["gcc", "-static", TMP + "/exit.c", "-o", root + "/flash/bird/bird-fixed-control-exit.sh"], check=True)
+put("/storage/bird-data/Bird/state/recent.txt", "/storage/roms/GB/Game.gb")
+put("/run/bird/osd-target", "retroarch")
+put("/run/bird/content-session.pid", "1")
+assert standby("power", "hold").wait(10) == 0
+assert read("/storage/bird-data/Bird/state/resume") == "/storage/roms/GB/Game.gb"
+assert read("/sys/class/backlight/backlight/bl_power") == "4"
+print("ended while asking to switch off: the game's note stays")
 shutil.rmtree(TMP)

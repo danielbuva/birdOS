@@ -2,11 +2,16 @@
 import ctypes, fcntl, glob, json, mmap, os, random, re, signal, socket, struct, subprocess as sp, sys, threading, time, zlib
 signal.signal(signal.SIGTERM, lambda *a: sys.exit(1)); L = '/run/bird-lab/'; P = '/run/bird/'; REC = P+'content-session.pid'
 GAME = dict(N643=('Mupen64Plus-Next','mupen64plus_next','N64','MarioKart64','z64'), GB=('Gambatte','gambatte','GB','KirbysDreamLand','gb'), SNES=('Snes9x','snes9x','SNES','YoshisIsland','sfc'), N64=('Mupen64Plus-Next','mupen64plus_next','N64','SuperMario64','z64'),
- GBA=('mGBA','mgba','GBA','VRally3','gba'), MD=('Genesis Plus GX','genesis_plus_gx','MD','BatmanRobin','md'), PS=('PCSX-ReARMed','pcsx_rearmed','PS','VagrantStory','chd'), FC=('Nestopia','nestopia','FC','Recca','nes'), PCE=('Beetle PCE Fast','beetle_pce_fast','PCE','SoldierBlade','pce'), GG=('Gearsystem','gearsystem','GG','GunstarHeroes','gg'), NEOCD=('NeoCD','neocd','NEOCD','SamuraiRPG','chd'), S32X=('PicoDrive','picodrive','32X','VirtuaRacing','32x'), DC=('Flycast','flycast2021','DREAMCAST','CrazyTaxi','chd'), DC2=('Flycast','flycast2021','DREAMCAST','Soulcalibur','chd'), N642=('Mupen64Plus-Next','mupen64plus_next','N64','FZeroX','z64'), PS2=('PCSX-ReARMed','pcsx_rearmed','PS','SilentHill','chd'), SCD=('Genesis Plus GX','genesis_plus_gx','SEGACD','BatmanReturns','chd'), FC2=('Nestopia','nestopia','FC','CastlevaniaIII','nes'), PCE2=('Beetle PCE Fast','beetle_pce_fast','PCE','Parodius','pce'), GG2=('Gearsystem','gearsystem','GG','SonicTripleTrouble','gg'), S32X2=('PicoDrive','picodrive','32X','VirtuaFighter','32x'))[sys.argv[1]]
+ GBA=('mGBA','mgba','GBA','VRally3','gba'), MD=('Genesis Plus GX','genesis_plus_gx','MD','BatmanRobin','md'), PS=('PCSX-ReARMed','pcsx_rearmed','PS','VagrantStory','chd'), GT2=('PCSX-ReARMed','pcsx_rearmed','PS','GranTurismo2','chd'), TOBAL=('PCSX-ReARMed','pcsx_rearmed','PS','Tobal2','chd'), SOUL=('PCSX-ReARMed','pcsx_rearmed','PS','SoulBlade','chd'), CASTLE=('mGBA','mgba','GBA','ClassicCastlevania','zip'), FC=('Nestopia','nestopia','FC','Recca','nes'), PCE=('Beetle PCE Fast','beetle_pce_fast','PCE','SoldierBlade','pce'), GG=('Gearsystem','gearsystem','GG','GunstarHeroes','gg'), NEOCD=('NeoCD','neocd','NEOCD','SamuraiRPG','chd'), S32X=('PicoDrive','picodrive','32X','VirtuaRacing','32x'), DC=('Flycast','flycast2021','DREAMCAST','CrazyTaxi','chd'), DC2=('Flycast','flycast2021','DREAMCAST','Soulcalibur','chd'), N642=('Mupen64Plus-Next','mupen64plus_next','N64','FZeroX','z64'), PS2=('PCSX-ReARMed','pcsx_rearmed','PS','SilentHill','chd'), SCD=('Genesis Plus GX','genesis_plus_gx','SEGACD','BatmanReturns','chd'), FC2=('Nestopia','nestopia','FC','CastlevaniaIII','nes'), PCE2=('Beetle PCE Fast','beetle_pce_fast','PCE','Parodius','pce'), GG2=('Gearsystem','gearsystem','GG','SonicTripleTrouble','gg'), S32X2=('PicoDrive','picodrive','32X','VirtuaFighter','32x'))[sys.argv[1]]
 PAIRS = int(sys.argv[2])
 CFG = f'/storage/.config/retroarch/config/{GAME[0]}/{GAME[3]}.cfg'; ROM = f'/storage/roms/{GAME[2]}/{GAME[3]}.{GAME[4]}'
-find = lambda: glob.glob(f'/storage/bird-data/States/{GAME[1]}_p2_s1/{GAME[2]}/{GAME[3]}.{GAME[4]}/{GAME[3]}.state.auto'); FIX = L+'fixture-'+GAME[2]+GAME[3]
+find = lambda: glob.glob(f'/storage/bird-data/States/{GAME[1]}_p2_s*/{GAME[2]}/{GAME[3]}.{GAME[4]}/{GAME[3]}.state.auto'); FIX = L+'fixture-'+GAME[2]+GAME[3]
 STATES = find()
+SAVE = f'/storage/bird-data/Saves/{GAME[1]}_p2/{GAME[2]}/{GAME[3]}.{GAME[4]}/{GAME[3]}.srm'
+def srm():   # a position counts only beside the in-game save it was made with (memory only: shadow.sh)
+    if not re.search(r'bird-shadow\S* /storage/bird-data/Saves ', open('/proc/self/mountinfo').read()): return
+    if os.path.exists(SAVE): os.unlink(SAVE)
+    if os.path.exists(FIX+'.srm'): os.makedirs(os.path.dirname(SAVE), exist_ok=True); open(SAVE, 'wb').write(open(FIX+'.srm', 'rb').read())
 MAX = '/sys/devices/system/cpu/cpufreq/policy0/scaling_max_freq'
 def top(v):
     with open(MAX, 'w') as f: f.write(v)
@@ -67,6 +72,7 @@ def session(mode, body):
     else: STATES[:] = find(); assert len(STATES) == 1, STATES
     if mode not in ('prep', 'more') and not os.path.exists(FIX): open(FIX,'wb').write(open(STATES[0],'rb').read())
     if mode not in ('prep', 'more'): open(STATES[0],'wb').write(open(FIX,'rb').read())
+    srm()
     if mode not in ('prep', 'more') and GAME[2] == 'DREAMCAST':  # the saved positions name these exact memory cards
         for f in os.listdir(L+'vmu0'): open('/storage/roms/bios/dc/'+f, 'wb').write(open(L+'vmu0/'+f, 'rb').read())
     if os.path.exists(L+'trace'): os.unlink(L+'trace')

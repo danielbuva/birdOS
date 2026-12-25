@@ -76,6 +76,7 @@
       "tools/system/bird-load-box.patch",
       "tools/system/bird-refresh.patch",
       "tools/system/bird-pipewire.patch",
+      "tools/system/bird-sound-gate.patch",
       "tools/system/bird-exact.patch",
       "tools/system/bird-pace.patch",
       "tools/system/bird-input.patch",
