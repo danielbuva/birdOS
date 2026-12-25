@@ -180,7 +180,7 @@ Its time on a unit is unknown.
 ## Two halves on two cores
 
 `pair.py BROTLI_TGZ IMAGE OUT` packs a kernel as two Brotli pieces of equal packed size. Main's kernel falls from
-5,564,316 to about 5,122,000 bytes, today's smaller one from 5,493,837 to 4,760,015. Brotli needs 1.5 times zstd's instructions, more than one core can
+5,564,316 to about 5,122,000 bytes, today's smaller one from 5,493,837 to 4,724,010. Brotli needs 1.5 times zstd's instructions, more than one core can
 hide behind the card, so core 1 takes the second half ([numbers from A](../../docs/BOOT_TECHNIQUES.md#brotli)). **The menu 25 ms sooner on A from memory
 (2026-12-25). Off, in no loader file.**
 

@@ -143,6 +143,13 @@ bird-boot is built with `-fno-builtin`, so each `memcpy` of a fixed 16 bytes was
 The loop ([brotli.patch](../kernel/bird-boot/README.md#brotlis-own-loop)) was measured in the form before its last small changes; those take another 3% by estimate, B owes the number.
 Both halves are now done before the card's 204 ms are over, so the 4.8 ms of waiting should go, and `late_archive`'s 35 ms count again. A start on A owes both.
 
+**Denser, same decoder (cloud, 2026-12-25).** 40% of the packed file says how far back a copy starts, 15 bits each, and most copies are one instruction.
+[pair.py](../kernel/bird-boot/pair.py) now tells Brotli that distances are multiples of four, gives it more rounds and a better context: 4,760,015 to 4,724,010 bytes,
+**1.5 ms less reading** (E), the same Image and the same work for the decoder. That is about the end for this format: a second pass with the first one's
+own code tables won another 0.3%, ten minutes of trying its other 14 settings 0.2%. Not taken either, all on one half of the code:
+a list of common instructions with 16-bit numbers in their place (1.0% less, new loader code), call targets by number (0), the bytes or fields of an instruction
+in seven other orders (all larger). LZMA would be 6% smaller, but has to decode bit by bit.
+
 ### The power chip
 
 Read on A under build 18, nothing written (M, [pmic-read.c](../tools/bench/pmic-read.c)): `20`=04 `21`=02 `22`=16 `24`=06 `25`=80 `26`=14 `27`=04, `2B` to `2F`=00.
