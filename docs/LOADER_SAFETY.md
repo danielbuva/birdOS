@@ -78,6 +78,11 @@ emulated board with its watchdog (2026-12-25, **guest**): left at its menu, or i
 after 150 s. One that hangs, or whose menus never draw, is ended, and the old build is still selected. A first menu that
 crashes after the supervisor saw it has counted by then.
 
+If that step fails on the card, it isn't tried again in that start. Where it failed while promoting, it has stopped the
+watchdog, so nothing restarts in use and the next start is the old build. Where it didn't get that far (the updater itself
+can't start or can't read the word), the watchdog restarts the handheld into the old build, mid-game if one is open. Either
+way the old build stays selected.
+
 With a theme chosen, the new build's very first start shows our menu; the theme is back from the next one.
 
 ### A build's START
