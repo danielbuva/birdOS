@@ -104,7 +104,7 @@ class Board:
         calls = {"udelay": self.udelay, "i2c_write": self.i2c_write, "i2c_read": self.i2c_read,
                  "serial_putc": self.putc, "mctl_core_init": self.core_init,
                  "panic": self.panic, "board_init_f": self.entry, "get_timer": self.zero}
-        self.calls = {sym[k]: v for k, v in calls.items()}
+        self.calls = {sym[k]: v for k, v in calls.items() if k != "serial_putc" or k in sym}   # spl:silent has none
         for address in self.calls:
             uc.hook_add(unicorn.UC_HOOK_CODE, self.call, begin=address, end=address)
         self.count_hook = uc.hook_add(unicorn.UC_HOOK_CODE, self.count)

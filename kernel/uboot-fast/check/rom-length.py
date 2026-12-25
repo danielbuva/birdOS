@@ -9,7 +9,7 @@ LENGTH bytes instead: zeros are added after the first stage or taken from its
 padding, and the package behind it moves along, because the first stage looks for
 it at the end of the length in its own header. Two header words change, length and
 checksum. No instruction and no image does. U-Boot behind bird-boot stays at
-its fixed sector. Nothing is written to a card.
+its fixed sector. LENGTH "used" is the first stage's own, in whole sectors. Nothing is written to a card.
 """
 from pathlib import Path
 import runpy
@@ -27,6 +27,10 @@ def package_end(fit):
     ends = [ext + struct.unpack(">I", p["data-offset"])[0] + struct.unpack(">I", p["data-size"])[0]
             for p in nodes.values() if "data-offset" in p]
     return -(-max(ends, default=ext) // 512) * 512
+
+
+def used(loader):
+    return max(SMALLEST + 512, -(-len(loader[:SIZE].rstrip(b"\0")) // 512) * 512)
 
 
 def resize(loader, length):
@@ -58,6 +62,7 @@ def resize(loader, length):
 if __name__ == "__main__":
     if len(sys.argv) != 4:
         sys.exit(__doc__)
-    made = resize(Path(sys.argv[1]).read_bytes(), int(sys.argv[2], 0))
+    loader = Path(sys.argv[1]).read_bytes()
+    made = resize(loader, used(loader) if sys.argv[2] == "used" else int(sys.argv[2], 0))
     with open(sys.argv[3], "xb") as f:
         f.write(made)

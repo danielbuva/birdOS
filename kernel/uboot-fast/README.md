@@ -155,6 +155,10 @@ and stops where it fails, so a fault that lasts does not restart for ever, and t
 again. A start over USB is not watched. The linked check adds seven hand-overs for it and lets the stage give up
 once before and once after the third start.
 
+`spl:silent` leaves the serial port driver and every text out of the first stage, 5.4 KB
+([silent.config](jump/patches/silent.config)). It is in no loader. A dead start then says nothing on the serial pads,
+the notes in on-chip memory stay.
+
 ### Does the ROM's time follow the first stage's length?
 
 A smaller first stage is a rewrite, so ask first. [rom-length.py](check/rom-length.py) makes

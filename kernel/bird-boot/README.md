@@ -117,7 +117,7 @@ None is a fault in what Linux gets. The kernel and its arguments are the same.
 The design around it, with the updater's and Linux's parts, is in [LOADER_SAFETY](../../docs/LOADER_SAFETY.md).
 
 During an update `extlinux.conf` keeps naming the old build and `/extlinux/trial.conf` names the new one. One RTC word
-(`0x0700011c`, which survives a restart) leads there once. `trial_step()` in [choice.c](choice.c) moves it on:
+(`0x0700011c`, which survives a restart) leads there once. `trial_step()` in [step.c](step.c) moves it on:
 
 | The word at a start | This start | Kept for the next |
 | --- | --- | --- |

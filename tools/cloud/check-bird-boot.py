@@ -72,7 +72,7 @@ def card(work, files, scattered):
         with open(path, 'wb') as file:
             file.truncate(size)
     run('mkfs.vfat', '-F32', '-s2', '-n', 'BIRD', fat, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    run('mmd', '-i', fat, '::extlinux', '::bird-releases', f'::{RELEASE}')
+    run('mmd', '-i', fat, '::extlinux', '::bird-releases', f'::{RELEASE}', f'::{RELEASE}/new')
     if scattered:
         # Fill the card, then open holes of 300 KiB, 15 MB in all. What comes after is in pieces.
         run('mmd', '-i', fat, '::hole')
@@ -176,7 +176,7 @@ def signed(start, flags=0, version=1, at=None, instruction=0):
     return bytes(data)
 
 
-def two_parts(start, damaged, lz4):
+def two_parts(start, damaged, lz4, update):
     """START missing, damaged, refused, hanging, and one whose kernel U-Boot can't start."""
     def spoiled(at):
         data = bytearray(start)
@@ -207,6 +207,14 @@ def two_parts(start, damaged, lz4):
         ('only START can, and it gives up', {'START': signed(start, alone), 'KERNEL': lz4}, {'stops': True}, None, 3),
         ('only START can, and the card stops in the kernel', {'START': signed(start, alone)}, {'fault': 'KERNEL', 'count': 0x42534602}, ours, 1),
         ('only START can, and the selector never arrives', {'START': signed(start, alone)}, {'lost': 'selector', 'count': 0x42534602}, ours, 1),
+        # The new build's folder has no START.
+        ('a new build on trial has no START', {**update, 'second': update['second'].replace(b'/KERNEL-new', b'/new/KERNEL')},
+         {'trial': ARMED, 'after': TRIED}, theirs, 0),
+        ('a new build on trial, and START hangs', {**update, 'second': update['second'].replace(b'/KERNEL-new', b'/new/KERNEL'),
+                                                   'new/START': hangs}, {'trial': ARMED, 'after': FAILED}, ours, 1),
+        ('no selector but the second, after an unfinished start', {'selector': None, 'second': SELECTOR.encode()},
+         {'unfinished': 1, 'count': 0x42534602}, ours, 0),
+        ('no selector but the second, after three', {'selector': None, 'second': SELECTOR.encode()}, {'unfinished': 3, 'stops': True}, None, 0),
     )
 
 
@@ -424,7 +432,7 @@ def main():
                                           stdout=subprocess.PIPE, check=True).stdout
             cases = late_code(os.environ['SPLIT'], {**late, 'bird-initramfs.cpio.gz': gzip.compress(archive_file, 1)}, work)
         elif TWO:
-            cases = tuple(case for case in cases if 'lab' not in case[2]) + two_parts(good['START'], bytes(damaged), (work / 'lz4').read_bytes())
+            cases = tuple(case for case in cases if 'lab' not in case[2]) + two_parts(good['START'], bytes(damaged), (work / 'lz4').read_bytes(), update)
         only, times = os.environ.get('ONLY'), int(os.environ.get('TIMES', 1))    # some cases, or one of them often
         for name, change, options, who, restarts in cases * times:
             if only and not re.search(only, name):

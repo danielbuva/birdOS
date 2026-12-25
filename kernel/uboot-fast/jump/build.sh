@@ -21,6 +21,7 @@
 # spl:card-session, after spl:card-waits, keeps the card as the boot ROM left it (docs/BOOT_ROM.md). In no loader.
 # spl:stage-watchdog, after spl:card-session, runs the watchdog from the first stage's first lines at every start.
 # bird-boot has to clear its word, 0x07000104, which only the one with lock.c does. In no loader.
+# spl:silent leaves out the first stage's serial port driver and texts, 5.4 KB. In no loader.
 # spl:dram-known sets the RAM up once, not four times. dani decided against it (docs/LPDDR3.md).
 # spl:sd-only leaves eMMC out of the first stage (docs/BOOT_ROM.md). In no loader.
 # `panel-wake` (../panel/README.md) goes last.
@@ -153,6 +154,7 @@ docker run --rm --init --name "claude-boot-jump-$$" --platform linux/amd64 --net
             done
             for item in $(echo "$items" | tr , " "); do
                 case $item in
+                    spl:silent) cat /jump-patches/silent.config >>.config; build olddefconfig ;;
                     spl:*) patch -p1 --fuzz=0 -s <"/jump-patches/${item#spl:}.patch" ;;
                 esac
             done
