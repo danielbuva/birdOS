@@ -1,0 +1,50 @@
+diff --git a/kernel/rocknix/provision/offline.py b/kernel/rocknix/provision/offline.py
+index 2bbe6c7a6..59955a98a 100644
+--- a/kernel/rocknix/provision/offline.py
++++ b/kernel/rocknix/provision/offline.py
+@@ -47,7 +47,7 @@ FAT_ATTRIBUTES = 0x80047210  # FAT_IOCTL_GET_ATTRIBUTES: FAT and exFAT answer.
+ # The revised screen's display tree and the start file that names it (docs/UNIT_SETUP.md).
+ # In update/, which no start reads whole and every earlier updater accepts.
+ PANEL2, PANEL2_TREE = "update/panel2.conf", "update/panel2.img"
+-PLACED = {"KERNEL", "dtb.img", "panel2.img", "bird-initramfs.cpio.gz", "bird.sqfs"}  # What every start reads whole.
++PLACED = {"KERNEL", "START", "dtb.img", "panel2.img", "bird-initramfs.cpio.gz", "bird.sqfs"}  # What every start reads whole.
+ # bird/ as one file with the menu's background beside it (packed.py). A release has these two or the folder.
+ PACK, PICTURE = "bird.sqfs", "launcher-base.xrgb"
+ # Start archives with an added theme's menu in place of ours (themes.py). They
+@@ -389,7 +389,7 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
+             "payload inventory mismatch")
+     for name in files:
+         require(name in {manifest, ".complete", "KERNEL", "dtb.img", "bird-initramfs.cpio.gz",
+-                         "post-flash.sh", "mount-storage.sh", "SYSTEM", "bird-rescue", SELECTOR, PACK, PICTURE}
++                         "post-flash.sh", "mount-storage.sh", "SYSTEM", "START", "bird-rescue", SELECTOR, PACK, PICTURE}
+                 or name.startswith(("bird/", "update/")), "unexpected boot member")
+         with (boot/name).open("rb") as src:
+             require(src.read(12)[4:] != b"eGON.BT0", "bootloader in OS payload")
+diff --git a/kernel/rocknix/tests/test-offline.py b/kernel/rocknix/tests/test-offline.py
+index 676113298..e11e08b22 100644
+--- a/kernel/rocknix/tests/test-offline.py
++++ b/kernel/rocknix/tests/test-offline.py
+@@ -53,6 +53,8 @@ def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs
+     for path in ("KERNEL", "dtb.img", "bird-initramfs.cpio.gz", "post-flash.sh",
+                  "bird/bird-launcher", "bird/run-content.sh"):
+         put(boot, path, (path+version).encode())
++    if version != "v1":  # The part of the loader that comes with a build (docs/LOADER_LOCK.md).
++        put(boot, "START", b"START"+version.encode())
+     if kernel is not None:
+         put(boot, "KERNEL", kernel)
+     put(boot, "bird-initramfs.cpio.gz", archive(version))
+diff --git a/launcher/bird-rescue.c b/launcher/bird-rescue.c
+index 9c340aa35..2881f7ff2 100644
+--- a/launcher/bird-rescue.c
++++ b/launcher/bird-rescue.c
+@@ -725,8 +725,8 @@ static void note_pieces(const char *path) {
+ }
+ /* What every start reads whole. */
+ static int placed(const char *path) {
+-    static const char *const names[5] = { "/KERNEL", "/dtb.img", "/panel2.img", "/bird-initramfs.cpio.gz", "/bird.sqfs" };
+-    for (int i = 0; i < 5; i++) {
++    static const char *const names[6] = { "/KERNEL", "/START", "/dtb.img", "/panel2.img", "/bird-initramfs.cpio.gz", "/bird.sqfs" };
++    for (int i = 0; i < 6; i++) {
+         u64 n = length(path), m = length(names[i]);
+         if (n > m && same(path + n - m, names[i])) return 1;
+     }

@@ -1,0 +1,26 @@
+diff --git a/kernel/rocknix/provision/offline.py b/kernel/rocknix/provision/offline.py
+index 60b2d22ca..ef39da97f 100644
+--- a/kernel/rocknix/provision/offline.py
++++ b/kernel/rocknix/provision/offline.py
+@@ -323,7 +323,7 @@ def validate(boot, runtime, *, slot=None, expected=None, pinned=True, needs=None
+             "payload inventory mismatch")
+     for name in files:
+         require(name in {manifest, ".complete", "KERNEL", "dtb.img", "bird-initramfs.cpio.gz",
+-                         "post-flash.sh", "mount-storage.sh", "SYSTEM", "bird-rescue", SELECTOR, PACK, PICTURE}
++                         "post-flash.sh", "mount-storage.sh", "SYSTEM", "bird-rescue", "START", SELECTOR, PACK, PICTURE}
+                 or name.startswith(("bird/", "update/")), "unexpected boot member")
+         with (boot/name).open("rb") as src:
+             require(src.read(12)[4:] != b"eGON.BT0", "bootloader in OS payload")
+diff --git a/kernel/rocknix/tests/test-offline.py b/kernel/rocknix/tests/test-offline.py
+index 23d94e9a1..9dd2b11cc 100644
+--- a/kernel/rocknix/tests/test-offline.py
++++ b/kernel/rocknix/tests/test-offline.py
+@@ -49,6 +49,8 @@ def fixture(boot, runtime, version, options, *, kernel=None, system=None, inputs
+     for path in ("KERNEL", "dtb.img", "bird-initramfs.cpio.gz", "post-flash.sh",
+                  "bird/bird-launcher", "bird/run-content.sh"):
+         put(boot, path, (path+version).encode())
++    if version != "v1":  # The part of the loader that comes with a build (docs/LOADER_LOCK.md).
++        put(boot, "START", b"START"+version.encode())
+     if kernel is not None:
+         put(boot, "KERNEL", kernel)
+     put(boot, "bird-initramfs.cpio.gz", archive(version))
