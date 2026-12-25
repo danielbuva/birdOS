@@ -1794,6 +1794,12 @@
     "depth": 2
    },
    {
+    "id": "menu-manage-hardware-battery-plugin",
+    "name": "Plug-in start",
+    "root": "manage",
+    "depth": 2
+   },
+   {
     "id": "menu-manage-hardware-battery-power",
     "name": "Power",
     "root": "manage",

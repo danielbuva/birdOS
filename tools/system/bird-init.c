@@ -80,8 +80,10 @@ struct service {
 #include "bird-init.h"
 #endif
 #include "bird-unfinished.h"
-#if __has_include("bird-charger-start.h")
+#if __has_include("bird-charger-start.h") /* the image's build: -I/contract */
 #include "bird-charger-start.h"
+#else
+#include "../../launcher/bird-charger-start.h"
 #endif
 
 /* Transient services from systemd-run: a fixed pool after the table,
