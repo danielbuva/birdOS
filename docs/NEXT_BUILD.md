@@ -5,7 +5,8 @@ next build. Take a row out when a build that has it is installed; the page goes 
 Last looked at: `main` of 2026-12-25 (`git log --oneline 1a3123b3..`, 860 files; most are looks and tests).
 
 Everything here was run on a computer and in the emulated handheld. Nothing of it is installed.
-The emulated runs used build 20's cores and base libraries, because those need the build on the Mac.
+The mixed sessions, power cuts and update chain used build 20's cores and base libraries. Since then `main` has
+been [built whole on the Mac](#the-first-whole-build), and those runs are owed on its files.
 
 ## What the changes share
 
@@ -21,10 +22,10 @@ The emulated runs used build 20's cores and base libraries, because those need t
 
 ## What has to be built
 
-**First, alone: the base.** It is the biggest unknown, because the security updates changed it and it has
-never been built in Docker. It runs on the Mac, right after 20 is signed and its power-cut check is through,
-when the coordinator says that Docker is free. The thread that ran the freeze of 20 starts it, from a
-clean checkout of a pushed commit:
+**The base, with the security updates, is built:** both ABIs, in the trial below. Its volumes
+(`bird-parts-trial` and `-armhf`) are kept as the start for this build. Use them in place of `bird-source-21`
+and begin at `fetch`; it says so if a base input has changed since. Only then, or if the volumes are gone,
+the base is built alone first, from a clean checkout of a pushed commit, when Docker is free:
 
 ```sh
 BIRD_SOURCE_VOLUME=bird-source-21 BIRD_CACHE_VOLUME=<volumes of 20> \
@@ -43,7 +44,8 @@ BIRD_SOURCE_VOLUME=bird-source-21 tools/system/release.sh OUT 21 15 KEYS fetch
 ```
 
 About one hour, by build 19's times: kernel 6 minutes, cores 14, apps and saves 4, providers, ports and
-reader 15, system with its checks 8. If a base input changed since, it says so and wants a fresh pair.
+reader 15, system with its checks 8. In the trial the cores took 30 minutes instead of 13, cause not known, so allow
+a quarter of an hour more. If a base input changed since, it says so and wants a fresh pair.
 Until the freeze says otherwise 21 may replace 15 and newer, as 20 does.
 
 - **Base, both ABIs:** Buildroot 2025.02.21, glibc, FFmpeg 6.1.7, curl 8.24, libarchive 3.8.12, wlroots
@@ -59,6 +61,55 @@ Until the freeze says otherwise 21 may replace 15 and newer, as 20 does.
   `bird-game-menu`, PipeWire and `bird-audio` changed.
 - **Looks:** the menu's tree changed, so every look, converted theme and language file made for 20 is
   made and signed anew. An old one is refused, not half drawn.
+
+## The first whole build
+
+`main` at `8d04ab9c`, all steps on the Mac, 2026-12-25, signed with the development key. A trial: it goes on no
+handheld. Reported by the thread that ran it. Its folder stays on the Mac until this page's runs are through.
+
+**It proves:**
+
+- The security updates build, in both ABIs, and everything after them builds on top.
+- All tests of the whole SYSTEM pass. The SYSTEM with parts plus its parts is the same files as the whole one.
+- `release.sh` makes, signs and starts a build with parts: the menu, all parts, PSP deleted, a part lost.
+
+**It does not prove** real emulation: RetroArch is a stand-in in the guest with parts, so real cores and a PSP game
+in play need a handheld. Nor any time, nor sessions, power cuts and updates on these files. Changes after
+`8d04ab9c` (N64 patches, the longer wait for the card, `card_find`, off) were not in it.
+
+**It found two faults,** both repaired on `main`: every book, film and song crashed when opened (`4978f812`, with a
+host test that opens one of everything, `651b6e82`), and `release.sh` stopped when it signed a build with parts
+(`c66da189`). My sessions had missed the first: they only opened games.
+
+### Why the update file grew
+
+499,370,005 bytes against build 20's 435,325,112, so 64.0 MB more. All of it is storage and download, the last priority.
+
+| Part of the difference | MB |
+| --- | ---: |
+| 64 looks (55,888,262 bytes) and 2 language files (113,123). Build 20's file carries none | +56.0 |
+| SYSTEM divided into parts: 435,810,304 together, against 427,237,376 whole | +8.6 |
+| The whole SYSTEM itself, against build 20's 427,024,384 | +0.2 |
+| Kernel, early archive and the start's other files | -0.8 |
+
+**Dividing cost 8.6 MB because two parts were packed another way.** SYSTEM is zstd; 32-bit ports and DS were still
+LZ4. Packed from build 20's files both ways: 32-bit ports 18.10 to 11.59 MB, DS 8.07 to 6.62 MB, together 7.95 MB.
+Both are zstd now, on `main`, so the next file is about 491 MB. The last 0.6 MB, each part's own tables and blocks,
+is not worth work. Games don't start slower for it: build 20 reads the same files as zstd too, and on C zstd parts
+load faster than LZ4 ones ([numbers](CHOICES.md#what-became-a-pack-before-that)). It takes about 0.6 MB more memory
+while one of the two is attached. DS and a 32-bit port were not timed themselves.
+
+**Should the file carry every look?** One file serves every card, so it can't hold just the looks one card has. A look
+fits one menu tree, so one that doesn't come along is off after the update until somebody fetches it.
+
+| Way | Download | What it means |
+| --- | ---: | --- |
+| A. All 64, as now | +56 MB for everybody | Built and tested. Every card keeps its look, also without Wi-Fi. A card copies only the looks it has, about 0.9 MB each |
+| B. All 64, packed together | about +13 MB (E) | The looks share most of their bytes: ten of build 20's are 9.65 MB one by one and 2.26 MB together. The updater must unpack them, so new code there, read by the supervisor, with the power-cut cases again |
+| C. None, each look fetched by itself | 0 | A card updated without Wi-Fi loses its look until the person adds it again |
+| D. Over Wi-Fi only what the card needs | 0.9 MB for each look on the card | Also skips the parts a card left out, up to 128 MB for ScummVM. The file for a computer stays whole. The most new code: a download with gaps |
+
+Proposed: A for this build, B after it. dani decides.
 
 ## Prices
 
@@ -82,8 +133,9 @@ measured speed, "handheld" is a unit. Nothing with "no" in the last column goes 
 | An emulator read ahead from its console's list (branch, off) | off: 432 bytes more to read in the menu program, one wake-up and one lookup in memory when somebody rests on a console, one lookup on the card at the start. On: each emulator is read from the card once, PSP about 20 MB, and 0.65 MB of memory for each part mounted | counted; the memory on C | off |
 | Empty battery (branch, off) | one lookup in RAM at each game start | read in code | told |
 | Patched games | the patched copy lies beside the original on the card | by design | yes |
-| Looks and languages in the update file | 55 MB more in the file, all 64 looks built | counted | told |
-| SYSTEM | 427.0 to 428.4 MB | counted, with 20's cores | **no** |
+| Looks and languages in the update file | 56.0 MB more in the file, all 64 looks | counted on the trial build | told; [which way](#why-the-update-file-grew) is open |
+| DS and 32-bit ports packed like SYSTEM | about 0.6 MB more memory than as LZ4 while one is attached, as for every big part; 8 MB smaller | memory measured on C with other parts | with the parts |
+| SYSTEM | 427.0 to 427.2 MB whole; divided, 0.6 MB more | counted on the trial build | **no** |
 
 Same as 20, counted over whole sessions: memory in use, number of programs, wakeups in the idle menu
 and in a game, card reads until the menu has settled, A to the game's start, leaving.
@@ -126,12 +178,13 @@ If this build is the first public one, it must hold the `wireless.py` that is on
 damaged answer, an update file over Wi-Fi that brings looks along ([M9](ALPHA.md#alpha)). Our own units aren't
 affected: only a release build looks over Wi-Fi.
 
-1. The security updates' first Docker build. If the base does not build, this blocks everything else.
+1. Done: the security updates' first Docker build.
 2. `check-pairs.py` and `check-handover.py` on the RetroArch of that build.
-3. This page's runs again on the real files of the Mac's build. The cloud's candidates carry 20's emulators and a trial
-   kernel without `exfat-new-file.patch`.
-4. `release.sh` that makes and signs the parts, with `parts-guest-docker.sh` as its last check
-   (`dani/project-thread-lqa6i5`, with the supervisor). Its first run in Docker, and PPSSPP's own check in it.
+3. This page's runs again on the real files of the Mac's build: mixed sessions, now also with a book, a film and a
+   song, power cuts, the update chain from the final 20. The cloud's candidates carry 20's emulators and a trial kernel
+   without `exfat-new-file.patch`. Asked for on the trial's files, after build 20.
+4. One whole build at the commit of the freeze: the trial needed repairs on the way, and `main` has moved on since.
 5. dani's word on the prices marked **no** that remain.
 6. First starts of the new kernel from memory on A, then the [checks owed](HANDHELD_CHECKS.md) for features that are on.
-7. The known limits in [ALPHA](ALPHA.md) that this build fixes come out only when it is installed.
+7. On a handheld: a game in each big emulator from its part, first start after power-on timed, one deleted and added back.
+8. The known limits in [ALPHA](ALPHA.md) that this build fixes come out only when it is installed.

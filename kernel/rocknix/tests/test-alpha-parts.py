@@ -131,7 +131,7 @@ with tempfile.TemporaryDirectory() as d:
     invalid = dict(parts, ppsspp=(packed, "bad-codec", deps, roots))
     # What a game or book starts from has SYSTEM's codec (docs/CHOICES.md).
     assert {name for name, row in p.items() if row["compression"] != "zstd"} == {
-        "compat32", "ds", "save-import"}
+        "save-import"}
     # Every core is a part or in one, and brings RetroArch with it.
     cores = {row.split()[1] for row in (ROOT/"tools/system/cores.lock").read_text().splitlines()
              if row.split()[3] == "."}
