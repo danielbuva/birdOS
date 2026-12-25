@@ -1552,7 +1552,7 @@ static int offer(void) {
         connect_screen(release);
         return REFUSED;
     }
-    if (with_theme() && ask("START WITH THE BIRDOS MENU?", "THE THEME STAYS INSTALLED", "A  YES   B  NO")) {
+    if (with_theme() && ask("START WITH THE BUILT-IN MENU?", "THE THEME STAYS INSTALLED", "A  YES   B  NO")) {
         note("menu of ", target.release);
         status = switch_to_target(check_own(), "COULD NOT CHANGE THE MENU");
     } else if (previous() && ask("GO BACK TO THE PREVIOUS BUILD?", target.release,

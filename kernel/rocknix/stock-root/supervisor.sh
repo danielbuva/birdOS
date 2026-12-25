@@ -1477,7 +1477,7 @@ leave_own_theme() {
 	case "$selector" in */bird-menu/*/own-theme-*) ;; *) return 1 ;; esac
 	python3 -B "$THEMES" failed || return 1
 	/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'YOUR THEME STOPPED' \
-		'THE BIRDOS MENU IS BACK.
+		'THE BUILT-IN MENU IS BACK.
 YOU CAN CHOOSE THE THEME AGAIN.' || :
 }
 
@@ -1863,7 +1863,7 @@ menu_crashed() {
 		rm -f /run/bird/look
 		leave_own_theme ||
 			/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'THE MENU STOPPED' \
-				'YOU GET THE BIRDOS MENU UNTIL THE NEXT START.' || :
+				'YOU GET THE BUILT-IN MENU UNTIL THE NEXT START.' || :
 		return 0
 	fi
 	now=$(uptime_now)
@@ -1882,7 +1882,7 @@ menu_crashed() {
 	# Refused while a save is unfinished: then the menu gets another try.
 	request_poweroff || :
 }
-MENU_CRASH_TEXT='BIRDOS WILL SWITCH OFF NOW.
+MENU_CRASH_TEXT='THE HANDHELD WILL SWITCH OFF NOW.
 TURN IT ON TO TRY AGAIN.
 
 IF THIS COMES BACK HOLD L2 AND R2

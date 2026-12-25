@@ -281,7 +281,7 @@ static __attribute__((noreturn)) void stop(void) {
     long failed = open_path("/run/bird/boot-failed", O_WRONLY | O_CREAT, 0644);
     close_fd(failed);
     put("/dev/kmsg", "bird-early-init: could not enter immutable shell; stopped\n");
-    put("/dev/console", "birdOS start failed; stop and repair card.\n");
+    put("/dev/console", "The system could not start; stop and repair card.\n");
     /* Do not transfer to partially initialized storage or run card code.
      * Only called if immutable initramfs startup itself cannot continue. */
     for (;;) call(SYS_nanosleep, (long)pause, 0, 0, 0, 0);
