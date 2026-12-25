@@ -54,7 +54,9 @@ Each rule left out is found. Rules 1 to 5 and 9 are in the design or its review,
 - **The background (`bird-scope parts`) attaches only the part of the game played last.** A press then waits for at most that one, and rules 1 to 4
   of attaching have nothing left to do. Rules 5 to 9 and the card's rules are followed.
 - **One fault, found by reading and shown with the real programs:** `show_parts()` leaves empty files where a part is mounted, so a delete could not
-  remove the folder and said that arcade or ScummVM was in use, always. Repaired in 1f5c0808, not on `main` yet. The model has no such files.
+  remove the folder and said that arcade or ScummVM was in use, always. Repaired in aadf9d84. The model has no such files.
+- **A second one, in that repair:** after clearing those files `let_go()` asked whether `usr` was still attached, not the part. So a file that a
+  service still held could have been deleted under it. Repaired with a test in the commit that adds this line.
 
 ## Read, not modelled
 
