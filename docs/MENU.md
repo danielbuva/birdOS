@@ -370,6 +370,10 @@ offset 0, which reaches the first eight). Who else uses that block, read in the 
 | Crash log and restart cause | None. Reserved RAM and the power chip |
 | Linux clock driver | Offers the words as `nvmem0` and uses none itself. The kernel has the reboot-mode driver built in, but no device tree of ours has a node for it |
 
+**0x07000100 is now "next start goes into a game"** (2026-12-25, for starting straight into the last game): one whole magic
+value, written by Linux at switch-off, cleared by the menu program at every start, never read or written by the loader. Any
+other value means the menu. The home tiles above planned the same word, are in no build, and need another one if they come.
+
 A wrong value can't lose Manage or Quit: anything but nine different roots with both among them
 is ignored and Home starts with the usual order. A valid but old order, from another card for example,
 shows for one start until the card's file corrects it.

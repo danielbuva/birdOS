@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 /* A pretend display and a pretend /sys for bird-stats.h: which level a game
- * gets, what is counted, what the panel says, which plane it takes beside the
- * frame and that nothing happens when it is off. test-bird-stats.py builds and
+ * gets, what is counted, what the panel says, that it takes a plane of its own or
+ * shares the frame's, as there is one above the game, and that nothing happens
+ * when it is off. test-bird-stats.py builds and
  * runs it. With a folder as its argument it also writes the panel at each
  * level there (PPM). */
 #include <assert.h>
@@ -32,14 +33,14 @@ static int open_under_root(const char *path, int flags)
    return open(full, flags);
 }
 
-enum { CRTC = 50, GAME = 31, PRIMARY = 32, LOW = 33, HIGH = 34 };
+enum { CRTC = 50, GAME = 31, PRIMARY = 32, ABOVE = 33 };
 static struct
 {
    unsigned calls;
-   uint32_t fb[2], next_fb;   /* what LOW and HIGH show */
-   int x, y, w, h;            /* what HIGH was last set to */
-   unsigned live;
-   bool one_plane;
+   uint32_t fb, next_fb;      /* what the plane above the game shows */
+   int x, y, w, h;            /* what it was last set to */
+   unsigned live, dropped;    /* dropped: a buffer went while it was shown */
+   bool refuse;
 } fake = { .next_fb = 10 };
 
 int drmSetClientCap(int fd, uint64_t cap, uint64_t value) { fake.calls++; return 0; }
@@ -52,9 +53,8 @@ drmModeRes *drmModeGetResources(int fd)
 void drmModeFreeResources(drmModeRes *res) {}
 drmModePlaneRes *drmModeGetPlaneResources(int fd)
 {
-   static uint32_t ids[] = { GAME, PRIMARY, LOW, HIGH };
-   static drmModePlaneRes res = { .count_planes = 4, .planes = ids };
-   res.count_planes = fake.one_plane ? 3 : 4;
+   static uint32_t ids[] = { GAME, PRIMARY, ABOVE };
+   static drmModePlaneRes res = { .count_planes = 3, .planes = ids };
    return &res;
 }
 void drmModeFreePlaneResources(drmModePlaneRes *res) {}
@@ -63,7 +63,7 @@ drmModePlane *drmModeGetPlane(int fd, uint32_t id)
    static uint32_t formats[] = { DRM_FORMAT_RGBA4444 };
    static drmModePlane plane;
    plane = (drmModePlane){ .plane_id = id, .possible_crtcs = 1, .formats = formats, .count_formats = 1,
-      .fb_id = id == PRIMARY ? 1 : id >= LOW ? fake.fb[id - LOW] : 0 };
+      .fb_id = id == PRIMARY ? 1 : id == ABOVE ? fake.fb : 0 };
    return &plane;
 }
 void drmModeFreePlane(drmModePlane *plane) {}
@@ -107,15 +107,23 @@ int drmModeAddFB2(int fd, uint32_t w, uint32_t h, uint32_t format, const uint32_
    *fb = fake.next_fb++;
    return 0;
 }
-int drmModeRmFB(int fd, uint32_t fb) { return 0; }
+/* As the kernel does: a plane that still shows it goes dark. */
+int drmModeRmFB(int fd, uint32_t fb)
+{
+   if (fake.fb == fb)
+      fake.fb = 0, fake.dropped++;
+   return 0;
+}
 int drmModeSetPlane(int fd, uint32_t plane, uint32_t crtc, uint32_t fb, uint32_t flags,
       int32_t x, int32_t y, uint32_t w, uint32_t h,
       uint32_t sx, uint32_t sy, uint32_t sw, uint32_t sh)
 {
    fake.calls++;
-   assert(plane == LOW || plane == HIGH);
-   fake.fb[plane - LOW] = fb;
-   if (fb && plane == HIGH)
+   assert(plane == ABOVE);
+   if (fb && fake.refuse)
+      return -1;
+   fake.fb = fb;
+   if (fb)
    {
       assert(x >= 0 && y >= 0 && x + w <= 720 && y + h <= 480);
       fake.x = x, fake.y = y, fake.w = w, fake.h = h;
@@ -235,35 +243,48 @@ int main(int argc, char **argv)
    bird_stats_text(&r, BIRD_STATS_LARGE, lines);
    CHECK(!strcmp(lines[0], "- FPS  0 LATE") && !strcmp(lines[4], "BAT -"));
 
-   /* Each level on the pretend display, beside a frame. */
-   write_file(frames, "shell off *\n");
-   for (level = BIRD_STATS_SMALL; level < BIRD_STATS_LEVELS; level++)
+   /* Each level on the pretend display, alone and in a frame's picture. */
+   for (i = 0; i < 2 * (BIRD_STATS_LEVELS - 1); i++)
    {
       struct bird_view view = { 40, 24, 640, 432, 720, 480, 160, 144 };
+      const bool shared = i >= BIRD_STATS_LEVELS - 1;
+      const uint16_t *text;
+      unsigned pitch;
+      int height;
+      level = i % (BIRD_STATS_LEVELS - 1) + 1;
+      height = bird_stats_rows[level] * 22 + 8;
       CHECK(bird_stats_set(game, level, true));
       bird_stats_reload();
-      /* The frame was first: it lets go of the high plane and takes the low. */
-      if (level == BIRD_STATS_SMALL)
+      bird_frame_close();
+      bird_frame.chosen = 0;
+      if (shared)
+         write_file(frames, "shell off *\n");
+      /* The frame may be there first, or come with the same picture. */
+      if (shared && level == BIRD_STATS_SMALL)
       {
          CHECK(bird_frame_read(game));
          bird_frame_step_at(fd_zero, CRTC, &view, false);
-         CHECK(fake.fb[1] && !fake.fb[0]);
+         CHECK(fake.fb);
       }
       step(false, 720, 480);
       bird_frame_step_at(fd_zero, CRTC, &view, false);
-      CHECK(bird_stats.running && bird_stats.plane == HIGH && bird_frame.plane == LOW);
-      CHECK(fake.fb[0] && fake.fb[1] && fake.live == 2);
-      CHECK(fake.w == BIRD_STATS_W && fake.h == bird_stats_rows[level] * 22 + 8);
-      CHECK(fake.x == 720 - BIRD_STATS_W - 4 && fake.y == 4);
+      CHECK(bird_stats.running && bird_stats.shared == shared && fake.fb && fake.live == 1);
+      if (shared)
+         CHECK(!bird_stats.map && fake.w == 720 && fake.h == 480 && fake.fb == bird_frame.fb);
+      else
+         CHECK(fake.w == BIRD_STATS_W && fake.h == height && fake.x == 720 - BIRD_STATS_W - 4 && fake.y == 4);
+      pitch = shared ? bird_frame.pitch : bird_stats.pitch;
+      text  = shared ? bird_frame.map + 4 * pitch + 720 - BIRD_STATS_W - 4 : bird_stats.map;
 
       /* 60 refreshes a second, one of them without a new picture twice over. */
       {
          int64_t at = bird_stats_now();
          unsigned sequence = 100;
-         for (i = 0; i < 66; i++)
+         int n;
+         for (n = 0; n < 66; n++)
          {
-            sequence += i == 20 ? 3 : 1;
-            bird_stats_picture(i != 30);
+            sequence += n == 20 ? 3 : 1;
+            bird_stats_picture(n != 30);
             bird_stats_flip(sequence, at + (int64_t)(sequence - 100) * 16666667LL, 1);
          }
          CHECK(bird_stats.late == 2);
@@ -277,23 +298,31 @@ int main(int argc, char **argv)
       /* The panel on the plane is the one drawn: something white on it. */
       {
          int white = 0, x, y;
-         for (y = 0; y < (int)fake.h; y++)
+         for (y = 0; y < height; y++)
             for (x = 0; x < BIRD_STATS_W; x++)
-               white += (bird_stats.map[(size_t)y * bird_stats.pitch + x] & 15) == 15;
+            {
+               CHECK(text[(size_t)y * pitch + x] == bird_stats_canvas[y * BIRD_STATS_W + x]);
+               white += (text[(size_t)y * pitch + x] & 15) == 15;
+            }
          CHECK(white > 50);
+         /* The frame goes on right beside it. */
+         if (shared)
+            CHECK((bird_frame.map[(size_t)(height + 4) * pitch + 716] & 15) || height + 4 < BIRD_FRAME_TOP + BIRD_FRAME_FADE);
       }
       if (argc > 1)
       {
+         /* The text alone, or the whole panel with the frame around the game. */
+         const uint16_t *from = shared ? bird_frame.map : text;
+         int w = shared ? 720 : BIRD_STATS_W, h = shared ? 480 : height, x, y;
          char path[900];
          FILE *file;
-         int x, y;
-         snprintf(path, sizeof(path), "%s/stats-%s.ppm", argv[1], bird_stats_names[level]);
+         snprintf(path, sizeof(path), "%s/stats-%s%s.ppm", argv[1], shared ? "frame-" : "", bird_stats_names[level]);
          CHECK((file = fopen(path, "wb")));
-         fprintf(file, "P6 %d %d 255\n", BIRD_STATS_W, fake.h);
-         for (y = 0; y < (int)fake.h; y++)
-            for (x = 0; x < BIRD_STATS_W; x++)
+         fprintf(file, "P6 %d %d 255\n", w, h);
+         for (y = 0; y < h; y++)
+            for (x = 0; x < w; x++)
             {
-               unsigned p = bird_stats.map[(size_t)y * bird_stats.pitch + x], a = p & 15, c;
+               unsigned p = from[(size_t)y * pitch + x], a = p & 15, c;
                /* Over a mid blue, as a game's sky might be. */
                static const unsigned sky[3] = { 0x80, 0xc0, 0xf8 };
                for (c = 0; c < 3; c++)
@@ -302,18 +331,43 @@ int main(int argc, char **argv)
          fclose(file);
       }
 
-      /* The menu takes the whole panel; a TV gets nothing. Both give the plane
-       * back and end the thread. */
+      /* The menu takes the whole panel; a TV gets nothing. Both end the thread
+       * and take the text away, with the frame if it is there. */
       step(true, 720, 480);
-      CHECK(!bird_stats.running && !fake.fb[1] && fake.live == 1);
+      bird_frame_step_at(fd_zero, CRTC, &view, true);
+      CHECK(!bird_stats.running && !fake.fb && fake.live == shared);
       step(false, 720, 480);
-      CHECK(bird_stats.running && fake.fb[1]);
+      bird_frame_step_at(fd_zero, CRTC, &view, false);
+      CHECK(bird_stats.running && fake.fb);
       step(false, 1280, 720);
-      CHECK(!bird_stats.running && !fake.fb[1]);
+      CHECK(!bird_stats.running && (shared || !fake.fb));
+      /* Off while the frame stays: the frame is whole where the text was. */
+      if (shared)
+      {
+         wait_ms(50);
+         bird_frame_step_at(fd_zero, CRTC, &view, false);
+         CHECK(fake.fb && !bird_frame.guest.w && !memcmp(text, (uint16_t[8]){0}, 16));
+      }
+      /* Zoomed there is no frame, but the text stays. */
       step(false, 720, 480);
+      bird_frame_step_at(fd_zero, CRTC, &view, true);
+      CHECK(bird_stats.running && fake.fb && fake.w == BIRD_STATS_W && fake.h == height);
+      /* The frame's plane is refused: the text gets its own, or is off. */
+      if (shared && level == BIRD_STATS_LARGE)
+      {
+         fake.refuse = true;
+         bird_frame_step_at(fd_zero, CRTC, &view, false);
+         CHECK(bird_frame.chosen < 0);
+         fake.refuse = false;
+         CHECK(fake.dropped == 1);
+         fake.dropped = 0;
+         step(false, 720, 480);
+         CHECK(bird_stats.running && !bird_stats.shared && fake.fb && fake.w == BIRD_STATS_W);
+      }
+      /* The display is given back, the frame first. */
+      bird_frame_close();
       bird_stats_hide();
-      /* Opening closed the frame, which comes back with its next picture. */
-      CHECK(!bird_stats.running && !fake.fb[1] && !fake.live);
+      CHECK(!bird_stats.running && !fake.fb && !fake.live && !bird_frame.guest.w && !fake.dropped);
    }
 
    /* Changed in the menu: off after the reload, and nothing left behind. */
@@ -323,10 +377,7 @@ int main(int argc, char **argv)
    CHECK(!bird_stats.running && !fake.live);
 
    /* No free plane: it says so once and stays off. */
-   bird_frame_close();
-   CHECK(!fake.live);
-   fake.one_plane = true;
-   fake.fb[0] = 99;
+   fake.fb = 99;
    CHECK(bird_stats_set(game, BIRD_STATS_SMALL, true));
    bird_stats_reload();
    step(false, 720, 480);
