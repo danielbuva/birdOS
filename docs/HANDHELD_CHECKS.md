@@ -370,7 +370,8 @@ yet.
 
   **Part 1, times, needs no hands (starts from memory, USB, nothing installed).** Build [early-press](../tools/bench/early-press.c) with the
   compiler line of `bird-warm` in `early.sh`, put it into the trial's early archive, and add as last line of the trial's `mount-storage.sh`:
-  `/usr/sbin/early-press /dev/input/event4 330 316 370 305 &`. That is Menu, which opens Recent, then A. The complete guest comes first:
+  `/usr/sbin/early-press /dev/input/event4 330 544 360 544 390 544 420 305 460 305 &`. That is up three times to Recent, A, and A on its first game
+  (build 20 also has Recent on the Menu button; later builds have the quick panel there). The complete guest comes first:
   [first-press-docker.sh](../tools/cloud/README.md#first-press) runs both arms, a power cut in the early game and a press that comes too early,
   and says PASS or FAIL for each. On A it belongs to the first trial of build 20 from memory, after the plain starts. On the handheld eight starts without the file and eight with it, the first of each not counted. Per start:
   1. `dmesg` has `early-press code=305 at_us=`, and `/run/bird/initramfs-launcher.log` has `launch_request boot_ms=` right after it. No such
@@ -384,10 +385,21 @@ yet.
   **It passes when** the game starts at least 100 ms sooner in the median, no start is later than the slowest without, and every game comes back
   to the menu.
 
-  **Part 2, by hand, about 5 minutes (dani or anyone beside it, with the file, ordinary starts).** (1) Switch on, press Menu and then A as soon as the
+  **Part 2, by hand, about 5 minutes (dani or anyone beside it, with the file, ordinary starts).** (1) Switch on, open Recent and press A as soon as the
   picture is there, three times: the game comes, sound too, the exit chord leads back to the row. (2) Once wait ten seconds before A: the
   same. (3) Once switch off with the power button in such a game: it saves and goes off, and the next start resumes there. (4) Once close
   the lid in it and open it again. Afterwards remove the file, or say that it may stay on for the next build.
+
+- **B44 An emulator read ahead (C, needs no hands, nothing installed, about 40 minutes):** what
+  [reading it before its game is chosen](APPS_READY_PATH.md#an-emulator-before-its-game-is-chosen) gains and costs with the real reader.
+  [ahead.py](../tools/a53/gaming-trial/ahead.py) says at its top what it needs. A PSP game, an arcade one and last a Game Boy one, six times each way:
+  `bash quiet.sh python3 -B ahead.py ahead.jsonl 6 PSP/X.iso CPS1/X.zip GB/X.gb`. On build 17 the emulators lie in SYSTEM, so the mount (measured by itself) is not in it.
+
+  **It passes when** `ahead` brings PSP's first picture at least 0.25 s forward, `early` is no later than `none` for any game, `other` is no later than Game Boy's own
+  `none`, `again` reads nothing from the card, and with the reader beside them the middle of the sleeps is not later and a 32 KB read waits at most 10 ms more.
+
+  With a build that has it: put the file `Bird/dev/emulator-ahead` on BIRD-DATA, start again (it is read once at the start), rest on PSP for two seconds, start a game. `/run/bird/log/init` says `bird-ahead start`
+  once for each console, and `/proc/mounts` has the part. Scroll the list with box art while it reads. Delete an emulator right after resting on it: no refusal.
 
 ## 4. Checks kept with their subject
 Not repeated above. Each page holds the steps and what would reject the change.

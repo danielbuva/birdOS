@@ -246,3 +246,25 @@ test "network services asked for and stopped at any moment" {
     r.asks = bit(IWD) | bit(BLUETOOTH)
     assert safe("network", r)
 }
+
+// The menu asks for it whenever somebody rests on a console.
+test "an emulator read ahead, asked for at any moment" {
+    let r = plain(core_set() | bit(BIRD_PARTS) | bit(BIRD_LAST_GAME) | bit(BIRD_AHEAD))
+    r.no_script = true
+    r.asks = bit(BIRD_AHEAD)
+    r.renews = r.asks
+    assert safe("ahead", r)
+    assert live("ahead", r, 0u8)
+    assert live("ahead", r, 1u8)
+}
+test "an emulator read ahead that hangs" {
+    for kind: u8 in 0..2u8 {
+        let r = one(BIRD_AHEAD, if kind == 0u8 { 1u8 } else { 3u8 })
+        r.play = core_set() | bit(BIRD_PARTS) | bit(BIRD_LAST_GAME) | bit(BIRD_AHEAD)
+        r.no_script = true
+        r.asks = bit(BIRD_AHEAD)
+        r.renews = r.asks
+        assert live("ahead hangs ${kind}", r, 0u8)
+        assert live("ahead hangs ${kind}", r, 1u8)
+    }
+}

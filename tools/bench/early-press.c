@@ -2,11 +2,11 @@
 /* Presses buttons at chosen moments of a start, for a trial without a hand on the handheld.
  *
  *   early-press DEVICE [AT CODE]...
- *   early-press /dev/input/event4 330 316 370 305     Menu at 330 ms, A at 370 ms
+ *   early-press /dev/input/event4 330 544 370 305     Up at 330 ms, A at 370 ms
  *   early-press /dev/input/event4 9000 314+315        Select and Start, which leave a game
  *
  * AT is the time since Linux started, CODE a button of the input driver (305 A, 304 B,
- * 316 Menu, 314 Select, 315 Start), or several held together. An event written to the device reaches every reader as if the driver had
+ * 544 up, 316 Menu, 314 Select, 315 Start), or several held together. An event written to the device reaches every reader as if the driver had
  * sent it, only the button itself and its driver are left out. Each press is held for
  * 20 ms. A time that has passed already is pressed at once, so the order always holds.
  * It may start before /dev is there: it looks for the device until the first press is due.
