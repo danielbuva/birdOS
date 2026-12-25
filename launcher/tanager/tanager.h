@@ -86,8 +86,8 @@ static inline u32 tn_mix(u32 under, u32 over, u32 share) {
 }
 
 static u32 tn_root(u32 value) {
-    u32 r = 0U, bit = 1U << 30;
-    while (bit > value) bit >>= 2;
+    if (!value) return 0U;
+    u32 r = 0U, bit = 1U << ((31U - (u32)__builtin_clz(value)) & ~1U);
     for (; bit; bit >>= 2) {
         if (value >= r + bit) value -= r + bit, r = (r >> 1) + bit;
         else r >>= 1;
@@ -102,12 +102,19 @@ static void tn_fill(int y, int x0, int x1, u32 tone, u32 alpha) {
     if (x0 >= x1) return;
     if (alpha >= 256U) {
         u64 pair = (u64)tone << 32 | tone;
+        xrgb_quad quad = (xrgb_quad)pair << 64 | pair;
         if (x0 & 1) out[x0++] = tone;
-        for (; x0 + 1 < x1; x0 += 2) *(u64 *)(out + x0) = pair;
+        for (; x0 + 3 < x1; x0 += 4) *(xrgb_quad *)(out + x0) = quad;
+        if (x0 + 1 < x1) { *(u64 *)(out + x0) = pair; x0 += 2; }
         if (x0 < x1) out[x0] = tone;
         return;
     }
-    for (; x0 < x1; x0++) out[x0] = tn_mix(out[x0], tone, alpha);
+    u32 keep = 256U - alpha, rb = (tone & 0xff00ffU) * alpha, g = (tone & 0x00ff00U) * alpha;
+    for (; x0 < x1; x0++) {
+        u32 under = out[x0];
+        out[x0] = (((under & 0xff00ffU) * keep + rb) >> 8 & 0xff00ffU) |
+                  (((under & 0x00ff00U) * keep + g) >> 8 & 0x00ff00U);
+    }
 }
 
 static inline void tn_dot(int x, int y, u32 tone, u32 alpha) {
@@ -146,26 +153,51 @@ static void tn_mask(int x, int y, const u8 *mask, int mask_w, int mask_h, int w,
                     u32 tone, u32 alpha) {
     u32 step_x, step_y;
     if (w <= 0 || h <= 0 || !alpha) return;
+    int first = x < tn_clip.x ? tn_clip.x - x : 0;
+    int last = x + w > tn_clip.x + tn_clip.w ? tn_clip.x + tn_clip.w - x : w;
+    int top = y < tn_clip.y ? tn_clip.y - y : 0;
+    int bottom = y + h > tn_clip.y + tn_clip.h ? tn_clip.y + tn_clip.h - y : h;
+    if (first >= last || top >= bottom) return;
+    /* Unscaled glyphs already have precisely the right coverage: bilinear
+     * filtering at an integer source coordinate returns that byte unchanged. */
+    if (w == mask_w && h == mask_h) {
+        for (int row = top; row < bottom; row++) {
+            const u8 *in = mask + (u32)row * (u32)mask_w;
+            u32 *out = tn_back + (u32)(y + row) * TN_W;
+            for (int column = first; column < last; column++) {
+                u32 a = in[column];
+                if (!a) continue;
+                a = (a + (a >> 7)) * alpha >> 8;
+                out[x + column] = a >= 256U ? tone : tn_mix(out[x + column], tone, a);
+            }
+        }
+        return;
+    }
     step_x = ((u32)mask_w << 16) / (u32)w;
     step_y = ((u32)mask_h << 16) / (u32)h;
-    for (int row = 0; row < h; row++) {
+    /* The scaled mask is at most the 96-pixel icon; cache its horizontal
+     * neighbours/weights for the visible columns, once per call. */
+    struct { u8 lo, hi, frac; } map[TN_W];
+    for (int column = first; column < last; column++) {
+        u32 u = (u32)column * step_x;
+        u32 lo = u >> 16;
+        map[column - first].lo = (u8)lo;
+        map[column - first].hi = (u8)(lo + 1U < (u32)mask_w ? lo + 1U : lo);
+        map[column - first].frac = (u8)(u >> 8);
+    }
+    for (int row = top; row < bottom; row++) {
         int at = y + row;
         u32 v, fy;
         const u8 *upper, *lower;
         u32 *out;
-        if (at < tn_clip.y || at >= tn_clip.y + tn_clip.h) continue;
         v = (u32)row * step_y;
         fy = v >> 8 & 255U;
         upper = mask + (v >> 16) * (u32)mask_w;
         lower = (int)(v >> 16) + 1 < mask_h ? upper + mask_w : upper;
         out = tn_back + (u32)at * TN_W;
-        for (int column = 0; column < w; column++) {
-            u32 u, fx, x0, x1, a;
-            if (x + column < tn_clip.x || x + column >= tn_clip.x + tn_clip.w) continue;
-            u = (u32)column * step_x;
-            fx = u >> 8 & 255U;
-            x0 = u >> 16;
-            x1 = x0 + 1U < (u32)mask_w ? x0 + 1U : x0;
+        for (int column = first; column < last; column++) {
+            u32 fx = map[column - first].frac, x0 = map[column - first].lo,
+                x1 = map[column - first].hi, a;
             a = ((upper[x0] * (256U - fx) + upper[x1] * fx) * (256U - fy) +
                  (lower[x0] * (256U - fx) + lower[x1] * fx) * fy) >> 16;
             if (!a) continue;
@@ -1188,7 +1220,8 @@ static inline void tn_copy(int y, int x0, int x1, const u32 *from) {
     volatile u32 *out = (volatile u32 *)(fb + (u64)(u32)y * RG34XX_FB_STRIDE);
     int x = x0;
     if (x < x1 && (x & 1)) out[x] = from[x], x++;
-    for (; x + 1 < x1; x += 2) *(volatile u64 *)(out + x) = *(const u64 *)(from + x);
+    for (; x + 3 < x1; x += 4) *(volatile xrgb_quad *)(out + x) = *(const xrgb_quad *)(from + x);
+    if (x + 1 < x1) { *(volatile u64 *)(out + x) = *(const u64 *)(from + x); x += 2; }
     if (x < x1) out[x] = from[x];
 }
 
