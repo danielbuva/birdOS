@@ -266,7 +266,7 @@ static void roost_trail(void) {
     const char *here = 0;
     while (root && menu_parent(root)) root = menu_parent(root);
     if (!root) {
-        (void)roost_text(&roost_small, x, 30, "birdOS", 0xffd9a8U, 256U, 200);
+        (void)roost_text(&roost_small, x, 30, roost_case(menu_node[MENU_NODE_HOME].label, words, sizeof(words)), 0xffd9a8U, 256U, 200);
         return;
     }
     x = roost_text(&roost_small, x, 30, roost_case(menu_node[root].label, words, sizeof(words)),

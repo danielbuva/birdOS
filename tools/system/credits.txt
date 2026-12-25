@@ -1,7 +1,7 @@
-birdOS
+Credits and licenses
 Copyright (c) 2026 Daniel Valdecantos and contributors
 
-birdOS's own code is free software under the GNU General Public License,
+The system's own code is free software under the GNU General Public License,
 version 2 or later. There is NO WARRANTY. The license follows these credits.
 The other parts keep their own licenses: see their files in this list.
 
@@ -9,12 +9,12 @@ Source code
 The complete source of a published version is offered where it is downloaded:
 https://github.com/danielbuva/birdOS/releases
 
-birdOS is free and never sold. Some parts it carries may only be passed on
+It is free and never sold. Some parts it carries may only be passed on
 without charge.
 
 Credits
 DraStic, the Nintendo DS emulator, is by Exophase. It is closed software and
-its author has not given birdOS permission to include it.
+its author has not given this project permission to include it.
 ROCKNIX: system files, patches and settings (GPL 2). https://rocknix.org
 Linux, U-Boot, Trusted Firmware-A and the packages Buildroot builds.
 RetroArch and its assets by the libretro project; each core by its authors.

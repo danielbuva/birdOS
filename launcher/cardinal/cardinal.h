@@ -475,7 +475,7 @@ static void cd_header(u32 root, u32 level, u32 hue) {
     (void)ink_status(INK_SW - 16, 24, INK_TEXT);
     if (view == VIEW_ADD || view == VIEW_CHOICES || view == VIEW_SEARCH) return;
     if (!level) {
-        (void)ink_text(&ink_big, 18, 30, "birdOS", INK_TEXT, 200);
+        (void)ink_text(&ink_big, 18, 30, ink_title(menu_node[MENU_NODE_HOME].label, words, sizeof(words)), INK_TEXT, 200);
     } else {
         if (level > 1U) {
             const char *s = ink_title(menu_node[root].label, crumb, sizeof(crumb));

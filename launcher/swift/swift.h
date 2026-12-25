@@ -768,7 +768,7 @@ static void sw_status_bar(int right_only) {
     }
     if (right_only) return;
     sw_slab(10, 8, 116, 32, 8, sw_decks[sw_wall.deck].accent);
-    (void)sw_text(SW_M, 24, 14, "BIRDOS", SW_INK, 100);
+    (void)sw_text(SW_M, 24, 14, menu_node[MENU_NODE_HOME].label, SW_INK, 100);
 }
 
 static void sw_bottom_bar(void) {

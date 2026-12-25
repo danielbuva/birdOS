@@ -808,7 +808,7 @@ static void gn_head(void) {
     if (gn_at_home() && gn.camera < GN_WATERLINE) {
         /* In the sky above the water: the bird, about to dive. */
         gn_draw(GN_GANNET, 186, 6 - gn.camera, 256U);
-        (void)gn_text(&gn_big, 28, 34 - gn.camera, "birdOS", GN_INK, 256U, 200);
+        (void)gn_text(&gn_big, 28, 34 - gn.camera, gn_case(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24, 0), GN_INK, 256U, 200);
         gn_status(690, 32 - gn.camera, GN_INK, 0x0a7a4aU);
         return;
     }

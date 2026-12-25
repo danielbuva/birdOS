@@ -174,7 +174,7 @@ static void nh_home(void) {
     u32 count = view == VIEW_MENU && !menu_page ? menu_row_count : 0U;
     char words[64], code[3] = {'A', '1', 0};
     if (count > 9U) count = 9U;
-    (void)ink_text(&ink_big, 16, 22, "birdOS", INK_TEXT, 200);
+    (void)ink_text(&ink_big, 16, 22, ink_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24), INK_TEXT, 200);
     (void)ink_status(NWIN - 6, 22, INK_TEXT);
     for (u32 i = 0U; i < 9U; i++) {
         struct nh_rect r = nh_cell(i);

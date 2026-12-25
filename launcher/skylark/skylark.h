@@ -580,7 +580,7 @@ static void sk_header(void) {
     const char *name;
     if (view == VIEW_ADD) name = menu_word[WORD_ADD_TO];
     else if (view == VIEW_CHOICES) name = item_name(choices.item);
-    else if (view == VIEW_MENU) name = menu_page ? menu_node[menu_page].label : "BIRDOS";
+    else if (view == VIEW_MENU) name = menu_node[menu_page].label;
     else name = current_sidebar_label();
     sk_status();
     if (!name) return;

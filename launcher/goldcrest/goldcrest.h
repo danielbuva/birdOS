@@ -71,7 +71,7 @@ static void gc_home(void) {
     if (count > 9U) count = 9U;
     status = ink_status(INK_SW - 16, 27, INK_TEXT);
     (void)status;
-    (void)ink_text(&ink_big, 16, 28, "birdOS", INK_TEXT, 200);
+    (void)ink_text(&ink_big, 16, 28, ink_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24), INK_TEXT, 200);
     for (u32 i = 0U; i < count; i++) {
         struct gc_rect r = gc_cell(i);
         u32 node = menu_row[i], hue = ink_hue(node), muted = 0U, n = 0U;

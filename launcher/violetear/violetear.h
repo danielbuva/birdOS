@@ -375,7 +375,7 @@ static void vt_path(void) {
     path[length < sizeof(path) ? length : sizeof(path) - 1U] = 0;
     vt_tile((struct vt_rect){x, 8, 96, 28});
     vt_fill(x + 1, 9, 4, 26, VT_CYAN);
-    (void)vt_text(x + 14, 15, "BIRDOS", 2, VT_VIOLET, 76, 0);
+    (void)vt_text(x + 14, 15, menu_node[MENU_NODE_HOME].label, 2, VT_VIOLET, 76, 0);
     x += 104;
     for (u32 at = 0U; at < length && x < VT_W - 48;) {
         char name[48];
@@ -521,7 +521,7 @@ static void vt_list(struct vt_rect at) {
     int height = (at.h - VT_HEAD_H - VT_FOOT_H - 2) / (int)MENU_PAGE_ROWS;
     char text[24];
     const char *title = view == VIEW_MENU
-                            ? (menu_page ? menu_node[menu_page].label : "BIRDOS")
+                            ? menu_node[menu_page].label
                             : current_sidebar_label();
     int title_room = at.w - 120;
     (void)vt_text(at.x + 16, at.y + 8, title, 2, VT_CYAN, title_room, 0);

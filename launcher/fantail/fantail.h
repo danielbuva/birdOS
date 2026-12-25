@@ -408,7 +408,7 @@ static void ft_header(u32 root, u32 level, u32 hue) {
     /* A sheet has its own heading. */
     if (view == VIEW_ADD || view == VIEW_CHOICES || view == VIEW_SEARCH) return;
     if (!level) {
-        (void)ink_text(&ink_big, 18, 30, "birdOS", INK_TEXT, 200);
+        (void)ink_text(&ink_big, 18, 30, ink_title(menu_node[MENU_NODE_HOME].label, words, sizeof(words)), INK_TEXT, 200);
         return;
     }
     if (level > 1U) {

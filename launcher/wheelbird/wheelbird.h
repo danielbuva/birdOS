@@ -443,7 +443,6 @@ static const char *wb_header(char *out, u32 size) {
     if (view == VIEW_COLLECTION) return wb_name(open_name, out, size);
     if (view == VIEW_ADD) return "Add to";
     node = view == VIEW_MENU ? menu_page : view_node();
-    if (!node) return "birdOS";
     return wb_case(menu_node[node].label, out, size, 0);
 }
 

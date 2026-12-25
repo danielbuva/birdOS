@@ -1533,7 +1533,7 @@ static int run_package(const char *id, const char *word, const char *path)
     int why = package_open(&p, id, word);
     if (why != PACKAGE_READY) {
         package_say(&p, why == PACKAGE_ABSENT ? "%s IS NOT ON THIS CARD" : why == PACKAGE_PART ?
-                    "%s NEEDS A PART OF BIRDOS" : "%s IS DAMAGED", why == PACKAGE_PART ?
+                    "%s NEEDS A PART OF THE SYSTEM" : "%s IS DAMAGED", why == PACKAGE_PART ?
                     "ADD IT IN SOFTWARE UPDATES." : "ADD IT AGAIN IN THE APP STORE.");
         return 1;
     }

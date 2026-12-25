@@ -395,7 +395,7 @@ static void rl_backbox(u32 root, u32 level) {
     status = ink_status(INK_SW - 20, 22, RLAMBER);
     (void)status;
     if (!level) {
-        (void)rl_dots(28, 37, "BIRDOS", 5, RLAMBER, 480);
+        (void)rl_dots(28, 37, menu_node[MENU_NODE_HOME].label, 5, RLAMBER, 480);
     } else {
         /* The menu's own capitals: what the display would spell. */
         const char *head = view == VIEW_GAMES && active_system != ports_system(&catalog)

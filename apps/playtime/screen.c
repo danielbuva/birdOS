@@ -404,7 +404,6 @@ static bool save_card(int which, bool so_far)
             *c = '-';
     snprintf(path, sizeof(path), "%s/Photos/My year/%s %d.png", media ? media : MEDIA, who, which);
     draw_card(which, so_far);
-    kit_text_center(448, 2, KIT_QUIET, "BIRDOS");
     return write_png(path, kit_canvas(), KIT_W, KIT_H, 2);
 }
 

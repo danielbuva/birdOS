@@ -493,7 +493,7 @@ class Themes(console.Handheld):
         self.assertNotEqual(self.started(), before)
         self.assertEqual((self.root/"tried").read_text().count("\n"), tries+1)
         status, shown = self.choose(True, argv=(t.OWN_APP,))
-        self.assertEqual((status, shown[0].split(" / ")[0]), (h.RESTART, "GO BACK TO THE BIRDOS MENU?"))
+        self.assertEqual((status, shown[0].split(" / ")[0]), (h.RESTART, "GO BACK TO THE BUILT-IN MENU?"))
         self.assertIsNone(self.started())
         # Without the file its row is the signed package's again.
         (self.data/t.OWN_FILE).unlink()
@@ -562,7 +562,7 @@ class Themes(console.Handheld):
                 put(self.data, "Bird/state/theme-choice-plain", bad)
             self.use()
             self.assertNotIn("choice", self.in_the_start())
-            self.assertEqual(self.choose(False)[1][0].split(" / ")[0], "GO BACK TO THE BIRDOS MENU?")
+            self.assertEqual(self.choose(False)[1][0].split(" / ")[0], "GO BACK TO THE BUILT-IN MENU?")
         digits.write_bytes(b"2071\n")
         before = (self.flash/u.SELECTOR).read_bytes()
         self.assertEqual(self.choose(False, False)[0], 0)

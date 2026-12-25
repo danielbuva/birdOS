@@ -378,7 +378,7 @@ static const char *bb_place_name(void) {
         if (name) return name;
     }
     u32 node = view == VIEW_MENU ? menu_page : view_node();
-    return node ? menu_node[node].label : "BIRDOS ARENA";
+    return node ? menu_node[node].label : "ARENA";
 }
 
 static u32 bb_trail(char *out, u32 size) {

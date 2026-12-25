@@ -176,7 +176,7 @@ static __attribute__((noinline, minsize)) void wb_read_place(void) {
     u32 root = node, length = 0U;
     while (root && menu_parent(root)) root = menu_parent(root);
     if (!node) {
-        (void)wb_append(wb_place, 0U, sizeof(wb_place), "BIRDOS");
+        (void)wb_append(wb_place, 0U, sizeof(wb_place), menu_node[MENU_NODE_HOME].label);
         return;
     }
     if (root != node) {
@@ -433,7 +433,7 @@ static int look_startup(void) {
     /* The pad is there: the whole first frame follows at once. */
     if (input_fd >= 0) return 1;
     wb_unpack();
-    wb_state.title = "BIRDOS";
+    wb_state.title = menu_node[MENU_NODE_HOME].label;
     wb_main(wb_back, &wb_skin, &wb_state);
     fb = (volatile u8 *)wb_back;
     wb_eq_shut(wb_back, &wb_skin);
