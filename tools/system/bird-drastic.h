@@ -1,8 +1,10 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* DraStic is closed and no build carries it (docs/DSPERATE.md). The person adds
  * their own copy to the games drive, and this says whether it is one we know.
- * Asked before a DS game starts: eight stats and the first 4 KB of the program,
+ * Asked before a DS game starts: seven stats and the first 4 KB of the program,
  * nothing is hashed and nothing of the copy is ever written. */
+#include <stdint.h>
+
 #ifndef DRASTIC_COPY
 #define DRASTIC_COPY DATA "/DraStic/"
 #endif
@@ -17,8 +19,8 @@ enum drastic { DRASTIC_READY, DRASTIC_ABSENT, DRASTIC_PARTLY, DRASTIC_OTHER };
 static enum drastic drastic_copy(void)
 {
     static const struct { const char *name; off_t size; } files[] = {
-        /* Its size as it came, or stripped. */
-        { "drastic", 1581200 }, { "system/drastic_bios_arm7.bin", 16384 },
+        /* The program's size depends on how it was stripped: see below. */
+        { "drastic", 0 }, { "system/drastic_bios_arm7.bin", 16384 },
         { "system/drastic_bios_arm9.bin", 4096 }, { "drastic_logo_0.raw", 120000 },
         { "drastic_logo_1.raw", 120000 }, { "game_database.xml", 0 },
     };
@@ -30,19 +32,30 @@ static enum drastic drastic_copy(void)
         snprintf(path, sizeof(path), DRASTIC_COPY "%s", files[i].name);
         if (stat(path, &st) || !S_ISREG(st.st_mode) || !st.st_size)
             return DRASTIC_PARTLY;
-        if (files[i].size && st.st_size != files[i].size && (i || st.st_size != 1411424))
-            return i ? DRASTIC_PARTLY : DRASTIC_OTHER;
+        if (files[i].size && st.st_size != files[i].size)
+            return DRASTIC_PARTLY;
     }
     unsigned char head[4096];
     int fd = open(DRASTIC_COPY "drastic", O_RDONLY | O_CLOEXEC | O_NONBLOCK);
     if (fd < 0)
         return DRASTIC_PARTLY;
     ssize_t n = read(fd, head, sizeof(head));
+    bool whole = !fstat(fd, &st);
     close(fd);
-    for (ssize_t at = 0; at + (ssize_t)sizeof(DRASTIC_ID) - 1 <= n; at++)
-        if (!memcmp(head + at, DRASTIC_ID, sizeof(DRASTIC_ID) - 1))
-            return DRASTIC_READY;
-    return DRASTIC_OTHER;
+    ssize_t at = 0;
+    while (at + (ssize_t)sizeof(DRASTIC_ID) - 1 <= n && memcmp(head + at, DRASTIC_ID, sizeof(DRASTIC_ID) - 1))
+        at++;
+    if (n < 64 || at + (ssize_t)sizeof(DRASTIC_ID) - 1 > n)
+        return DRASTIC_OTHER;
+    /* A program ends with its table of sections, so a copy cut off is shorter
+     * than its header says, however it was stripped. */
+    uint64_t table;
+    uint16_t entry, count;
+    memcpy(&table, head + 40, sizeof(table));
+    memcpy(&entry, head + 58, sizeof(entry));
+    memcpy(&count, head + 60, sizeof(count));
+    return whole && count && table < (uint64_t)st.st_size && (uint64_t)st.st_size - table >= (uint64_t)entry * count
+               ? DRASTIC_READY : DRASTIC_PARTLY;
 }
 
 /* Say on the screen what is missing and where it goes, until A or B. */

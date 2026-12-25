@@ -258,7 +258,8 @@ compile_launcher() {
 			# +0.2 KB: the Emulators row.
 			# +4 KB: the quick panel. All that came after build 20 is 6.4 KB,
 			# 3.4 KB compressed, an estimated 0.15 ms of card reading.
-			MAX_BYTES=$((647500 + $(other_compiler_bytes)))
+			# +0.7 KB: RESUME GAME: LAST.
+			MAX_BYTES=$((648200 + $(other_compiler_bytes)))
 			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=688000
 			[ -z "$CART_THEME_FLAG" ] || MAX_BYTES=$((MAX_BYTES + 16000))
 			[ "$(file_bytes "$OUTPUT_PATH")" -le "$MAX_BYTES" ] || \

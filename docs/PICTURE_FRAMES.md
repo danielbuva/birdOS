@@ -46,6 +46,9 @@ The bandwidth is arithmetic, not measured. Battery cost is unknown.
   RetroArch's messages and frame counter can be read.
 - RetroArch's menu gets the whole panel. The frame returns with the game.
 - With a TV connected there is no frame or effect.
+- **The panel has one plane above the game.** The [performance display](PERFORMANCE_DISPLAY.md) is drawn into the
+  frame's picture, in a box that the frame's drawing leaves alone. In a zoomed game the frame goes and the display stays.
+  The [in-game menu](GAME_MENU.md) takes the plane while it is open.
 
 ## What is left out
 

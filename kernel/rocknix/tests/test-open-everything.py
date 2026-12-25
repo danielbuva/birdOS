@@ -101,7 +101,9 @@ class Card:
         for name, size in (("drastic", 1581200), ("system/drastic_bios_arm7.bin", 16384),
                            ("system/drastic_bios_arm9.bin", 4096), ("drastic_logo_0.raw", 120000),
                            ("drastic_logo_1.raw", 120000), ("game_database.xml", 1)):
-            build = bytes.fromhex("7a5e0e5fc6e52e6e8f5499c3d4d667ef51db0748") if name == "drastic" else b""
+            # The build ID, and a section table inside the file.
+            build = (bytes(40) + struct.pack("<Q10xHH", 64, 64, 1) + bytes(558) +
+                     bytes.fromhex("7a5e0e5fc6e52e6e8f5499c3d4d667ef51db0748")) if name == "drastic" else b""
             self.put(f"storage/bird-data/DraStic/{name}", build.ljust(size, b"\0")).chmod(0o755)
         self.put("storage/roms/ports/PortMaster/.bird-release-complete", "one\n")
         self.put("run/bird/ports-ready", "one\n")

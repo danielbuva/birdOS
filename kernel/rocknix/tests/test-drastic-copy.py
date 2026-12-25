@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import runpy
 import shutil
+import struct
 import subprocess
 import sys
 import tempfile
@@ -32,7 +33,9 @@ int main(void) { return !drastic_needed(); }
 
 
 def program(data):
-    return data[:620] + ID + data[640:]
+    """data as a program: its build ID, and a section table that ends it."""
+    data = data[:620] + ID + data[640:]
+    return data[:40] + struct.pack("<Q", len(data) - 64) + data[48:58] + struct.pack("<HH", 64, 1) + data[62:]
 
 
 def main(root):
@@ -66,15 +69,16 @@ def main(root):
     ask("DS NEEDS DRASTIC")
     fill()
     ask()
-    fill(1411424)                                       # stripped
+    fill(1411544)                                       # as our builds stripped it
     ask()
     for name in FILES:
         (fill() / name).unlink()
         ask("DRASTIC IS NOT COMPLETE")
     (fill() / "system/drastic_bios_arm9.bin").write_bytes(b"short")
     ask("DRASTIC IS NOT COMPLETE")
-    fill(1000000)                                       # cut off, or another build
-    ask("THIS DRASTIC DOES NOT WORK")
+    own = fill()                                        # cut off
+    os.truncate(own / "drastic", 1000000)
+    ask("DRASTIC IS NOT COMPLETE")
     (fill() / "drastic").write_bytes(bytes(1581200))    # the right size, another program
     ask("THIS DRASTIC DOES NOT WORK")
 

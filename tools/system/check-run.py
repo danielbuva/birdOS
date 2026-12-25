@@ -844,7 +844,9 @@ def check_ds(client, helper):
     made = not copy.exists()
     if made:
         (copy / "system").mkdir(parents=True)
-        build = bytes.fromhex("7a5e0e5fc6e52e6e8f5499c3d4d667ef51db0748")
+        # The build ID, and a section table inside the file.
+        build = (bytes(40) + (64).to_bytes(8, "little") + bytes(10) + (64).to_bytes(2, "little") +
+                 (1).to_bytes(2, "little") + bytes(558) + bytes.fromhex("7a5e0e5fc6e52e6e8f5499c3d4d667ef51db0748"))
         for name, size in (("drastic", 1581200), ("system/drastic_bios_arm7.bin", 16384),
                            ("system/drastic_bios_arm9.bin", 4096), ("drastic_logo_0.raw", 120000),
                            ("drastic_logo_1.raw", 120000), ("game_database.xml", 1)):

@@ -158,15 +158,37 @@ average is not to be counted on without much deeper work.
 dani asked for this work on 2026-12-25: DraStic is the baseline to beat. The
 patches are upstream-licensed (GPL-3.0), in no birdOS build, and only
 `dsperate-fast` and `dsperate-fast-stages` of [build.sh](../tools/dsperate/build.sh)
-have them. **Not timed on a handheld yet.** The first version crashed on B: a
-list of fault places had room for 4 and a transfer of 9 to 15 registers wrote 8. Emulated
-runs had not shown it, so [check-translator.sh](../tools/dsperate/check-translator.sh)
-now runs the same random programs with bounds checks inside the translator.
+have them, applied in this order.
 
 | Patch | What it replaces | Checked (emulated) |
 | --- | --- | --- |
-| [short-memory.patch](../tools/dsperate/short-memory.patch) | How translated code reads and writes game memory (`translate.cpp`, `fastmem.*`): about 8 instructions become 1 to 3 | 15,000 random programs against the exact interpreter with registers, flags, memory and time compared; three planted faults were caught; a test cartridge gives the same 300 pictures and sound |
-| [calls-and-constants.patch](../tools/dsperate/calls-and-constants.patch), after it | How translated code leaves a subroutine (stubs, `runtime.cpp`), and loads from the code's own constant pool | 9,400 random call trees between ARM and Thumb code, with shared slots and returns to a changed address, and tests that rewrite a constant; five planted faults were caught |
+| [short-memory](../tools/dsperate/short-memory.patch) | How translated code reads and writes game memory (`translate.cpp`, `fastmem.*`): about 8 instructions become 1 to 3 | 15,000 random programs against the exact interpreter with registers, flags, memory and time compared; three planted faults were caught |
+| [calls-and-constants](../tools/dsperate/calls-and-constants.patch) | How translated code leaves a subroutine (stubs, `runtime.cpp`), and loads from the code's own constant pool | 9,400 random call trees between ARM and Thumb code, with shared slots and returns to a changed address, and tests that rewrite a constant; five planted faults were caught |
+| [headless-layout](../tools/dsperate/headless-layout.patch) | Nothing: `DS_LAYOUT=1` and `DS_RT=5` give the screenless test program the thread places and priority of the real one | |
+| [geometry-thread](../tools/dsperate/geometry-thread.patch) | Who runs the 3D commands (`gpu3d.*`): a thread works ahead while the game goes on | 50 random 3D scenes with and without it, every read, polygon and picture compared; clean under ThreadSanitizer |
+| [sound-blocks](../tools/dsperate/sound-blocks.patch) | The sound mixer's order of work (`spu.*`): up to 16 samples of one channel at once | 900 random runs against sample by sample, with echoes through captures; three planted faults were caught |
+| [background-rows](../tools/dsperate/background-rows.patch), by the optimizer thread | Turned 2D backgrounds dot by dot (`engine2d.cpp`, kernels) | 1.89 million random rows against the old loop |
+| [polygon-lines](../tools/dsperate/polygon-lines.patch), by the optimizer thread | Every bin reading every polygon for its first and last line (`render3d.*`) | Same order by design |
+
+Measured on B (2026-12-25, 1416 MHz, pictures 1,800 to 3,600 from power-on, no screen,
+threads on fixed cores, mean time a picture; every picture and the sound were
+identical over 3,600 pictures in all three games):
+
+| | Upstream | + short-memory | + calls-and-constants |
+| --- | --- | --- | --- |
+| Mario Kart DS (4 runs) | 10.36 ms | 9.52 | 9.17 (11.5% less) |
+| Chrono Trigger (2) | 4.02 | 3.67 | 3.68 (9%) |
+| Pokemon Black 2 (2) | 5.37 | 5.08 | 5.00 (7%) |
+
+DraStic takes 4.95 ms in the same Mario Kart DS pictures at the same size. The other
+patches are not timed yet. Fixed cores alone, against threads left to the
+system, took upstream from 12.1 to 10.6 ms. Compiled with `-O2` instead of `-O3` most of the
+gain is lost. Memory in 64 KB pieces changes nothing here.
+
+The first version crashed on B: a list of fault places had room for 4 and a transfer of
+9 to 15 registers wrote 8. Emulated runs had not shown it, so
+[check-translator.sh](../tools/dsperate/check-translator.sh) now runs the same random
+programs with bounds checks inside the translator.
 
 How short-memory works: the address space reserved for the game is four times
 as large, so one rotate finds both an unaligned address and one outside memory by a
@@ -183,6 +205,14 @@ processor could hardly predict. The address is compared, so a slot another call 
 costs the old search, never a wrong jump. A constant is built in only from a page the block
 is in already, the block watches it like its own code, and a block that keeps being
 written to stops doing it.
+
+How the geometry thread works: DSperate already logs the 3D commands and runs them when
+the picture ends or the game asks. Now a thread runs them from the same log as
+they come in. When the game needs the result, the main thread takes over what is
+left, so it waits for one command at most and never for a sleeping thread. Reading
+the status register no longer runs the log: its stack positions are counted from the
+commands. An earlier upstream thread was removed because it made the slowest pictures
+slower: it waited for the other thread and took a core from the drawing.
 
 These are our own design, from DSperate's source and measurements. Two of upstream's
 technique documents, which describe a decompiled DraStic, were read before that was
@@ -232,13 +262,14 @@ touches it, and nothing of it is ever written.
 is taken if it is there.
 
 **Which version.** 2.5.2.2 for 64-bit ARM Linux, stripped or not, known by its
-GNU build ID and size ([bird-drastic.h](../tools/system/bird-drastic.h)). Our save
+GNU build ID ([bird-drastic.h](../tools/system/bird-drastic.h)). A copy cut off is
+caught by the program's own section table, so no size is fixed. Our save
 hook was made for this program, so another one is refused. It is the only one
 tried; others that copies in the wild may hold are unknown.
 
-**At a start.** Eight stats and the first 4 KB of the program, before anything
-else. A missing or wrong copy gets two plain lines on the screen and nothing
-starts. [start_drastic.sh](../tools/system/start_drastic.sh) runs the program from
+**At a start.** Seven stats and the first 4 KB of the program, before anything
+else. A missing or wrong copy gets two plain lines on the screen
+([below](#without-a-copy)) and nothing starts. [start_drastic.sh](../tools/system/start_drastic.sh) runs the program from
 the card and copies the files it reads beside its settings into the profile, once.
 Ours stay in SYSTEM: settings, touch library and save hook, controller map and the
 microphone sound.
@@ -251,8 +282,48 @@ build 19 before calling it equal.
 **Guard.** [check-no-drastic.py](../tools/system/check-no-drastic.py) fails a
 build that holds a file of DraStic, and the image check refuses such an image.
 
-**Units A, B and C** need the folder on their card before their DS games start
-with such a build. Their profiles and saves stay as they are.
+### Without a copy
+
+What this change does today, host-tested: opening a DS game shows "DS NEEDS
+DRASTIC", "ADD YOUR OWN COPY TO THE CARD." and "PUT IT IN THE FOLDER DRASTIC, NEXT
+TO ROMS." (Spanish and Portuguese too). A or B goes back to the menu. Nothing
+starts in its place: no DSperate, no RetroArch core. The same when the game would
+go on after a switch-off, since that goes the same way. The games stay listed. A
+card that left the DS part out says the part is missing instead, as before. Whether
+DSperate should open for such a person is dani's decision, not made.
+
+### Units A, B and C
+
+They play DS with DraStic today and go on doing so. Before the first build after 20
+goes on a unit, each needs the folder on its own card, made from that unit's own
+installed build. Nothing comes from the internet. **It is a step of that install, done
+by whoever installs, on that unit, over SSH, while the old build still runs:**
+
+```sh
+own=/storage/bird-data/DraStic
+files="drastic game_database.xml usrcheat.dat drastic_logo_0.raw drastic_logo_1.raw
+    system/drastic_bios_arm7.bin system/drastic_bios_arm9.bin"
+[ -e $own ] && echo "STOP: $own is already there" || {
+    mkdir -p $own/system && cd /usr/config/drastic &&
+    for f in $files; do cp $f $own/$f; done &&
+    for f in $files; do cmp $f $own/$f || echo "BAD $f"; done
+    sync; sha256sum $own/drastic; }
+```
+
+**Check before the update:** no `BAD` line, and the sum is
+`d54980a36c5e0b5cc46868bf25acd5d33b4c5337334fd0c417255a36942feb95`, the program our
+builds have carried. Do not install on that unit otherwise. The new build's check
+takes these bytes (run on a computer on a copy made the same way).
+
+**What stays.** Saves are in `ROMS/nds`, positions (save states) in
+`ROMS/savestates/nds`, settings and controls in STORAGE `.config/drastic` and
+`.config/bird-players`. The update and the folder touch none of them, and it is the
+same program, so old positions load.
+
+**Check after the update, on each unit:** open a DS game that has a save. It loads
+it, a position made before the update loads, and a setting changed earlier is still
+set. Then save in the game, leave, and open it again.
+
 
 **Going back** to an older build works as before: it runs its own DraStic from
 its own SYSTEM.
