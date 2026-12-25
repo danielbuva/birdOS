@@ -1,0 +1,35 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* This start is done, or was ended in order, so the loader need not try another
+ * way next time. U-Boot clears its count of unfinished starts itself before
+ * Linux. bird-boot leaves it to us if the selector says bird.unfinished=1.
+ * It is the seventh of the RTC's words that survive a restart
+ * (kernel/uboot-fast/jump/patches/safe.patch, kernel/bird-boot/lock.c).
+ * Called by bird-ready once applications are ready, by bird-crashlog later in case the
+ * scripts did bird-ready's work, and by bird-init at every ordered stop.
+ * Returns 0, or -1 with errno: ENOENT without the words, which a computer has not. */
+#include <errno.h>
+#include <fcntl.h>
+#include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+#define UNFINISHED (6 * 4)
+
+static int clear_unfinished(const char *root)
+{
+    char words[600];
+    unsigned char word[4];
+    int fd = -1;
+    /* Linux numbers it in probe order, beside the SoC's fuses. */
+    for (int i = 0; fd < 0 && i < 8; ++i) {
+        snprintf(words, sizeof words, "%s/sys/devices/platform/soc/7000000.rtc/nvmem%d/nvmem", root, i);
+        fd = open(words, O_RDWR | O_CLOEXEC);
+    }
+    if (fd < 0)
+        return -1;
+    /* Little endian: "BSF" above the count. */
+    int failed = pread(fd, word, 4, UNFINISHED) == 4 && word[0] && !memcmp(word + 1, "FSB", 3) &&
+                 pwrite(fd, "\0\0\0", 4, UNFINISHED) != 4;
+    close(fd);
+    return -failed;
+}

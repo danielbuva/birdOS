@@ -124,9 +124,16 @@ class Host:
     def shot(self, path):
         png(path, self.pixels())
 
-    def injected(self):
-        return [struct.unpack("<qqHHi", self.keys.read_bytes()[i:i + 24])[2:]
-                for i in range(0, self.keys.stat().st_size, 24)]
+    def injected(self, *held):
+        """The keys the menu presses, as others hear them: the kernel passes on
+        changes only, so not the press of a button that is down already."""
+        down, heard = set(held), []
+        for i in range(0, self.keys.stat().st_size, 24):
+            kind, code, value = struct.unpack("<qqHHi", self.keys.read_bytes()[i:i + 24])[2:]
+            if kind == 1 and (code in down) != bool(value):
+                heard.append((code, value))
+                (down.add if value else down.discard)(code)
+        return heard
 
     def end(self):
         self.socket.close()
@@ -229,7 +236,7 @@ class Menu(unittest.TestCase):
         host.end()
 
     def test_quit_is_select_and_start(self):
-        chord = [(1, 314, 1), (0, 0, 0), (1, 315, 1), (0, 0, 0), (1, 315, 0), (0, 0, 0), (1, 314, 0), (0, 0, 0)]
+        chord = [(314, 1), (315, 1), (315, 0), (314, 0)]
         host = self.ready()
         host.press("up", "a")
         self.assertEqual(host.hear(), [])
@@ -239,14 +246,14 @@ class Menu(unittest.TestCase):
         os.write(host.pad, struct.pack("<qqHHi", 0, 0, 1, 314, 1) + bytes(24))
         host.press("start")
         self.assertEqual(host.hear(), [])
-        self.assertEqual(host.injected(), chord)
+        self.assertEqual(host.injected(314, 315)[-4:], chord)
         host.end()
 
     def test_lock_leaves_only_its_rows(self):
         host = self.ready(lock=True)            # CONTINUE, save, load, QUIT GAME
         host.press("down", "down", "down", "a")
         self.assertEqual(host.hear(), [])
-        self.assertEqual(len(host.injected()), 8)
+        self.assertEqual(len(host.injected()), 4)
         host.end()
 
     def test_ends_with_its_host(self):
@@ -292,7 +299,7 @@ class Menu(unittest.TestCase):
         self.assertEqual(self.color(host, int(x) + 2, int(y) + 2), 0xf0f0f0)
         host.press("up", "a")                   # no row is lost: the last one still quits
         self.assertEqual(host.hear(), [])
-        self.assertEqual(len(host.injected()), 8)
+        self.assertEqual(len(host.injected()), 4)
         host.end()
 
     def test_a_broken_look_is_ours(self):

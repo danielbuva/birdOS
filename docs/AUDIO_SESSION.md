@@ -201,6 +201,22 @@ n=5 each, alternating, median and range. Direction only:
 answers, an early client plays on the dummy output and moves to the speaker at
 the saved volume, the child is reaped, and a job that fails costs nothing.
 
+### A game that starts beside the sound server
+
+Written 2026-12-25 and **off**, on no handheld: only a card with the file `Bird/dev/sound-late` on BIRD-DATA has it, and only a
+build with this `bird-scope` and RetroArch. A game chosen right after a start used to wait, before RetroArch was even started,
+until the sound server answered: **390 ms on A with build 20** (15 of 15 starts).
+
+With the file, and only while the server isn't running yet, `bird-run.h` asks for it and starts RetroArch at once. RetroArch
+loads the core and opens the picture, and waits just before it connects its sound ([bird-sound-gate.patch](../tools/system/bird-sound-gate.patch))
+for the file `/run/bird/sound-gate`. The owner makes it once the server answers and the volume worker has ended, which is the
+order as before. So no sound is lost: the game runs no frame before it. If the server fails, or 3 s pass, the gate is made
+anyway and the game plays without sound. Before this it did not start.
+
+The most it can save is those 390 ms, and less where RetroArch gets to its sound sooner than the server is up. Loading the two
+side by side also shares the card, so only a unit can say. PSP, DS, ports, films and books wait as before.
+[test-sound-late.py](../kernel/rocknix/tests/test-sound-late.py) runs the owner's side against a stand-in for PID 1.
+
 ## Menu sounds
 
 `bird-chime` ([MENU](MENU.md#sounds-screensaver-and-clips)) is an ordinary Pulse client of the sound process, only

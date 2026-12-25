@@ -36,7 +36,11 @@ typedef signed long s64;
 #endif
 
 #include "bird-device-contract.h"
+#ifdef BIRD_CATALOG_HEADER /* host tests: a made-up library */
+#include BIRD_CATALOG_HEADER
+#else
 #include "catalog.generated.h"
+#endif
 #include "theme.generated.h"
 
 /* A solid-color background (configurator "solid color" / "no background",

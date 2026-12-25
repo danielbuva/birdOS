@@ -152,6 +152,9 @@ class Ready(unittest.TestCase):
             (self.root/name).write_text(value+"\n")
         before = {p.relative_to(self.root): p.read_bytes() for p in (self.root/"storage").rglob("*") if p.is_file()}
         (self.root/"run/bird/application-contract-ready").unlink()
+        words = self.root/"sys/devices/platform/soc/7000000.rtc/nvmem0/nvmem"    # the loader's count
+        words.parent.mkdir(parents=True, exist_ok=True)
+        words.write_bytes(b"-" * 24 + b"\1FSBkeep")
         for half in halves:
             done = self.run_tool(half)
             self.assertEqual(done.returncode, 0, done.stderr + (self.root/"var/log/boot.log").read_text())
@@ -161,6 +164,7 @@ class Ready(unittest.TestCase):
         self.assertEqual((self.root/"run/bird/profile-contract-ready").read_text(),
                          "contract_revision=bird-profiles-v1\npublished_uptime=1.50\n")
         self.assertFalse((self.root/"run/bird/profiles-prepared").exists())
+        self.assertEqual(words.read_bytes(), b"-" * 24 + b"\0\0\0\0keep")
         self.assertEqual(before, {p.relative_to(self.root): p.read_bytes()
                                   for p in (self.root/"storage").rglob("*") if p.is_file()})
         for _ in range(100):
