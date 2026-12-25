@@ -37,7 +37,9 @@ starts while more than five wait for a handheld. dani can't help by hand for a w
 | ScummVM's two parts, reader with the safer archive library | on | One game with the fonts, a CBR | |
 
 **Not in 21:** the split loader, `START` and the updater's half for it, the two-half kernel, charger start, and every switch in
-[the last table](#features-that-wait-for-a-handheld) that is off today. `extras.sh off` runs on C before 21 goes on, and what C passed with 20 goes back on after.
+[the last table](#features-that-wait-for-a-handheld) that is off today. `extras.sh off` runs on C before 21 goes on, and what C passed with 20 goes back on after:
+the in-game menu and the performance display first. **Bezels stay off in 21** ([one plane for three](#clashes-found)) unless the repair is on `main`
+and checked by the freeze. The system draws one only after a choice in the Game picture app, so off means that this app isn't put on C.
 
 ### One day
 
@@ -328,6 +330,7 @@ SYSTEM now. The rule: what only a background job uses never goes into `bird/`.
 - **Sega CD's three files** were three saves to the sync. Fixed on `main`.
 - **One plane above the game, three that want it** (planes looked at on C, 2026-12-25; the rest from the source, **open**): a bezel, the
   performance display and the in-game menu. Turning the performance display on makes a chosen bezel vanish until the game ends.
+  In 21 the menu and the display come first and bezels stay off.
   Until the display is drawn into the bezel's own picture, no list for a person says "display with a bezel", and GM5 can't pass.
 
 - **The menu program looked over its size limit**, in the cloud only: clang 18 writes it 4.3 KB larger than the
