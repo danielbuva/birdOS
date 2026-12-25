@@ -49,6 +49,17 @@ try:
     for name, saving in (('load_alone', 0), ('load_while_saving', 1)):
         runs = [load(saving) for _ in range(5)]
         out[name] = dict(whole=told([r[0] for r in runs]), longest_piece=told([r[1] for r in runs]), saves=sum(r[2] for r in runs))
+    def deletes(count):
+        """Many small files go, then one save in the same folder. ms: all deletes, the longest, that save."""
+        for i in range(count):
+            with open(f'{FOLDER}/gone-{i:04}', 'wb') as f: f.write(b'x' * 4096)
+        os.sync(); each = []
+        for i in range(count):
+            since = time.monotonic(); os.unlink(f'{FOLDER}/gone-{i:04}'); each.append((time.monotonic() - since) * 1000)
+        return sum(each), max(each), save(FOLDER + '/save_32k-0', 32 << 10, count)
+    for count in (100, 400):
+        runs = [deletes(count) for _ in range(5)]
+        out[f'delete_{count}'] = dict(whole=told([r[0] for r in runs]), longest=told([r[1] for r in runs]), save_after=told([r[2] for r in runs]))
 finally:
     for name in os.listdir(FOLDER): os.unlink(f'{FOLDER}/{name}')
     os.sync(); os.rmdir(FOLDER)
