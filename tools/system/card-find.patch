@@ -7,7 +7,7 @@ more time than before, not less. TF2 and Wi-Fi keep today's.
 docs/BOOT_STAGES.md.
 --- a/drivers/mmc/core/core.c
 +++ b/drivers/mmc/core/core.c
-@@ -2146,6 +2146,32 @@
+@@ -2146,6 +2146,33 @@
  	return -EIO;
  }
  
@@ -22,6 +22,7 @@ docs/BOOT_STAGES.md.
 +
 +static int mmc_rescan_quickly(struct mmc_host *host)
 +{
++	u32 caps2 = host->caps2;
 +	int err;
 +
 +	if (host->index != 0)
@@ -31,7 +32,7 @@ docs/BOOT_STAGES.md.
 +	WRITE_ONCE(mmc_quick_try, true);
 +	err = mmc_rescan_try_freq(host, max(freqs[0], host->f_min));
 +	WRITE_ONCE(mmc_quick_try, false);
-+	host->caps2 &= ~MMC_CAP2_NO_SDIO;
++	host->caps2 = caps2;
 +	if (err)
 +		host->ios.power_delay_ms = 10;
 +	return err;
@@ -40,7 +41,7 @@ docs/BOOT_STAGES.md.
  int _mmc_detect_card_removed(struct mmc_host *host)
  {
  	int ret;
-@@ -2250,6 +2276,7 @@
+@@ -2250,6 +2277,7 @@
  
  void mmc_rescan(struct work_struct *work)
  {
@@ -48,7 +49,7 @@ docs/BOOT_STAGES.md.
  	struct mmc_host *host =
  		container_of(work, struct mmc_host, detect.work);
  	int i;
-@@ -2305,7 +2332,7 @@
+@@ -2305,7 +2333,7 @@
  		goto out;
  	}
  
@@ -57,7 +58,7 @@ docs/BOOT_STAGES.md.
  		unsigned int freq = freqs[i];
  		if (freq > host->f_max) {
  			if (i + 1 < ARRAY_SIZE(freqs))
-@@ -2318,6 +2345,14 @@
+@@ -2318,6 +2346,14 @@
  			break;
  	}
  
