@@ -31,7 +31,7 @@ the trial word, both selectors, an update or a selector cut anywhere, and the wa
 give up or hang, its Linux can hang (always, or only behind `START`), its kernel can be damaged. The old one's `START` can break later. On top come one failure of any
 step and two power cuts, which may empty the clock chip's words. **Rule:** every start ends in a running build, and nothing goes on with wrong memory.
 
-**It holds, in at most 244,000 states, with these rules.** Each one left out is found:
+**It holds, in at most 271,000 states, with these rules.** Each one left out is found:
 
 | Rule | Without it |
 | --- | --- |
@@ -41,14 +41,40 @@ step and two power cuts, which may empty the clock chip's words. **Rule:** every
 | `START`'s head says if U-Boot can't start this kernel. Then an unfinished start tries `START` again | One failed read ends in the blinking light |
 | Such a build stops with the blinking light at the third unfinished start in a row, and the count is cleared first, so the next switch-on starts over | Cleared never: every later start stops at once. No stop: a build that can't start restarts for ever |
 | First stage under the watchdog from the start, up to three starts in a row that end in it | Once is too few: switched off in there, then one hang, and it stays dark |
-| Its own word never goes over a count | A `START` that hangs is tried for ever |
+| It is also watched when the count is not 0 | One hang after an unfinished start stays dark |
+| Its own word never goes over a count. **Best in a place of its own**, the wake's word, which is cleared before | A `START` that hangs is tried for ever. In the count's place a start with a count can't be counted, so memory that never comes up restarts twice a second for ever |
+| Memory or a rail that fails is counted too, and the third in a row stops. The start that isn't watched any more clears the word | It restarts for ever, or later starts are never watched again |
+| The clock chip keeps no word: nothing is watched, and a build that U-Boot can't start is tried by `START` all the same | Such a build never starts |
 | Wake: its word is cleared before anything is read, and the watchdog runs until Linux has it | A wake program that hangs is dark, or tried for ever |
 | Wake: the program clears the first stage's own word | After a few sleeps the first stage is not watched |
 | Wake: it checks RAM and that the card is unchanged. Otherwise an ordinary start | Linux goes on with wrong memory, or writes old folders over a card that a computer has changed: saves can be damaged |
 
+**A second copy of the loader:** a first stage that can't read its own images may take the other copy's only if they are its own file's, so it carries their checksum.
+Between the two writes the copies differ, and with "any whole ones" it can start another file's images.
+
 **The other order, `extlinux.conf` = new and `previous.conf` = old,** ends dark if the new build hangs and then one start of the old one fails: U-Boot only knows
 `extlinux.conf`. It holds if the locked part then stays with `previous.conf`, the old build puts itself back before it clears the words, and arming comes before switching.
 Even so **it can't hold when the words are lost** (an empty or pulled battery): nothing knows of `previous.conf` any more.
+
+### Against the map of `43ded73e`
+
+Every row of `docs/LOADER_PATHS.md`, "Where each failure ends" (b682d28ea, on its way to main), 2026-12-25. `starts` is today's bird-boot, `split` the one to come.
+
+| Row of the map | Here |
+| --- | --- |
+| Session refused, hangs, DMA fails, images not read twice, selector or kernel unknown, card stops, U-Boot not read, Linux hangs, no `bird.unfinished=1`, late archive never comes | Was in `starts` |
+| Damaged kernel, "no picture" | Was in `split` for a new build: the old one starts. For the only build on the card nothing in the loader helps |
+| Second core never comes, or late | Was in `cores` |
+| Memory or a rail fails and restarts without end | **Was missing**, now in `split` |
+| First stage, BL31 and the read of U-Boot unwatched when the count is not 0 | **Was missing**: `starts` took them as working. Now in `split` |
+| The clock chip's word can't be written | **Was missing**, now in `split` |
+| Images from a second copy | **Was missing**, now in `writes` |
+| An exception, BL31's endless loop | The same as a hang there |
+| Wrong bytes in BL31 or bird-boot | Not in it, and nobody looks. Only the order of the writes keeps them out |
+| No power chip found, the screen's chip silent | Not in it: neither changes who starts next, apart from one restart |
+
+In the model and not in the map, as it isn't in this file: both selectors, the trial, `START`, the wake. **One case to settle in the code:** a selector that a person has changed is U-Boot's today.
+"Can't be read" may only mean missing or without a `LINUX` line, or another selector would start without a word.
 
 ### Does the code follow it?
 

@@ -41,6 +41,8 @@ test "write, two copies, it ends" { writes("it ends", .{ says_done: true }, true
 test "write, two copies, header not zeroed" { writes("header not zeroed", .{ clears: false }, true) }
 test "write, two copies, U-Boot in its old place" { writes("U-Boot in its old place", .{ other_uboot: false }, true) }
 test "write, two copies, sectors tear" { writes("sectors tear", .{ whole_sectors: false }, true) }
+test "write, the other copy's images" { writes("the other copy's images", .{ borrows: true }, false) }
+test "write, the other copy's images, any whole ones" { writes("the other copy's images, any whole ones", .{ borrows: true, borrows_own: false }, true) }
 test "write, the first time on A" { writes("first time on A", .{ under: 1u8, must_fall_back: false }, false) }
 test "write, the first time on A, U-Boot too" { writes("first time on A, U-Boot too", .{ under: 1u8 }, true) }
 test "write, the first time over fe50103b" { writes("first time over fe50103b", .{ under: 2u8, must_start: false, must_fall_back: false }, false) }
@@ -67,12 +69,21 @@ test "split, new first, tries OLD again" { split("new first, tries OLD again", .
 test "split, new first, words lost" { split("new first, words lost", .{ proven_first: false, back_again: true }, true) }
 test "split, new first, switched before armed" { split("new first, switched before armed", .{ proven_first: false, back_again: true, arms_first: false, words_lost: false }, true) }
 test "split, new first, OLD does not put itself back" { split("new first, OLD does not put itself back", .{ proven_first: false, back_again: true, puts_back: false, words_lost: false, tears: false }, true) }
+// Rows of the map of 43ded73e (docs/LOADER_PATHS.md) that were missing here.
+test "split, first stage's word in the count's place" { split("first stage's word in the count's place", .{ own_place: false }, false) }
+test "split, the count not 0 and unwatched" { split("the count not 0 and unwatched", .{ watched_with_count: false }, true) }
+test "split, memory never comes up" { split("memory never comes up", .{ stage_ill: 1u8 }, false) }
+test "split, memory never comes up, not counted" { split("memory never comes up, not counted", .{ stage_ill: 1u8, counts_giving_up: false }, true) }
+test "split, memory never comes up, word in the count's place" { split("memory never comes up, word in the count's place", .{ stage_ill: 1u8, own_place: false, deep: true }, true) }
+test "split, the first stage always hangs" { split("the first stage always hangs", .{ stage_ill: 2u8 }, false) }
+test "split, no word in the clock chip" { split("no word in the clock chip", .{ dead_clock: true, not_for_uboot: true, max_cuts: 1u8 }, false) }
+test "split, no word in the clock chip, only U-Boot" { split("no word in the clock chip, only U-Boot", .{ dead_clock: true, not_for_uboot: true, tries_unwatched: false }, true) }
 // The model is tested: each rule left out has to be missed.
 test "split, a torn selector" { split("a torn selector", .{ reads_second: false }, true) }
 test "split, START's head doesn't say it" { split("START's head doesn't say it", .{ not_for_uboot: true, head_says: false }, true) }
 test "split, first stage watched once in a row" { split("first stage watched once in a row", .{ stage_tries: 1u8 }, true) }
 test "split, first stage not watched" { split("first stage not watched", .{ stage_tries: 0u8 }, true) }
-test "split, its word over the count" { split("its word over the count", .{ over_count: true }, true) }
+test "split, its word over the count" { split("its word over the count", .{ own_place: false, over_count: true }, true) }
 test "split, START not checked" { split("START not checked", .{ checks_file: false }, true) }
 test "split, the trial never ends" { split("the trial never ends", .{ one_trial: false }, true) }
 test "split, wake word cleared last" { split("wake word cleared last", .{ deep: true, wake_hangs: true, wake_cleared_first: false }, true) }
