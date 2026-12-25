@@ -237,6 +237,13 @@ tools in a separate compressed archive. The independent build uses the
 Boot sources also pin the Realtek Wi-Fi,
 Bluetooth and shared configuration blobs and their license.
 
+### START, the loader's part of a build
+
+Off (`START = 0` in card.py), host-tested, in no build. `build.sh start` compiles [START](../../docs/LOADER_LOCK.md#bird-boot-in-two-parts) in seconds, without
+the network. With `START = 1` a build and a trial put it beside KERNEL and add `bird.start=1` to the selector, from which the second selector is made too.
+A damaged file stops the build. It carries zstd alone: Brotli's archive has to become an input before a build may ship a kernel in two halves. Switch it on
+only once a card's loader reads it.
+
 ### Early tools
 
 Run `fetch-boot` before building a new early directory. Existing source

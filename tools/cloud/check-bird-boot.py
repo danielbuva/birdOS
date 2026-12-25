@@ -14,7 +14,7 @@ panel arrives awake. No time printed here is a speed.
 With BROTLI_TGZ, the archive that build.sh names, IMAGE needs held_core=1 too, and
 kernels of two halves for two cores (pair.py) are tested as well, with SPLIT instead of the zstd kernel.
 With TWO_PARTS=1 bird-boot is built in two parts (kernel/bird-boot/agreement.h), and what can happen to START is
-tested too. Trials from memory are left out then.
+tested too.
 With SPLIT, a directory of tools/kernel-split/order.py whose kernel has kernel-split.patch and
 BIRD_LATE_TEST, only starts with late code are tested (docs/KERNEL_SPLIT.md). IMAGE is not used
 then, and UBOOT_DIRECTORY needs the item small-kernel.
@@ -146,10 +146,15 @@ def trial(work, image, files, lab, form='lab'):
     folder, place = work / 'release', 5 << 20    # behind BIRD
     (folder / 'extlinux').mkdir(parents=True, exist_ok=True)
     for name, data in files.items():
+        if data is None:
+            continue
         (folder / ('extlinux/extlinux.conf' if name == 'selector' else name)).write_bytes(
             data.replace(b'APPEND ', b'APPEND bird_release=v0 ') if name == 'selector' else data)
     trials['image'].__globals__['device_tree'] = lambda tree: tree    # its watchdog stays: nobody feeds it here
-    _, disk, uboot_at = trials['image'](folder, uboot=(work / 'uboot').read_bytes())
+    start = files.get('START')
+    if start and form == 'stress':
+        start = (work / form / 'START').read_bytes()
+    _, disk, uboot_at = trials['image'](folder, uboot=(work / 'uboot').read_bytes(), start=start)
     with open(image, 'r+b') as file:
         file.seek(UBOOT_SECTOR * 512)
         file.write(bytes(4096))
@@ -460,7 +465,9 @@ def main():
                                           stdout=subprocess.PIPE, check=True).stdout
             cases = late_code(os.environ['SPLIT'], {**late, 'bird-initramfs.cpio.gz': gzip.compress(archive_file, 1)}, work)
         elif TWO:
-            cases = tuple(case for case in cases if 'lab' not in case[2]) + two_parts(good['START'], bytes(damaged), (work / 'lz4').read_bytes(), update)
+            cases += (
+                ('from memory, START is damaged', {'START': bytes(good['START'][:-1]) + b'?'}, {'lab': 'way back'}, theirs, 0),
+                ('from memory, no START', {'START': None}, {'lab': 'way back'}, theirs, 0)) + two_parts(good['START'], bytes(damaged), (work / 'lz4').read_bytes(), update)
         only, times = os.environ.get('ONLY'), int(os.environ.get('TIMES', 1))    # some cases, or one of them often
         for name, change, options, who, restarts in cases * times:
             if only and not re.search(only, name):
