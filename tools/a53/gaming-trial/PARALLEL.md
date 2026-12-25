@@ -314,7 +314,7 @@ GLideN64. **Owed on C:** the farm's speed, and these games' pictures against 19'
 
 ## Factor 5's own program
 
-**Off on main** (`n64_factor5=0` in `cores.sh`), in build 20 as a commit of its own. Without the repair of [late pictures](#late-pictures)
+In build 20 and on main. Without the repair of [late pictures](#late-pictures)
 Rogue Squadron stood still with it. On C with both (December 25, 1416 MHz, muted), percent of full speed over the first 84 seconds:
 
 | Game | Build 19 | Interpreter | With both |
@@ -347,9 +347,27 @@ films and opening text, which look right, and no level was played. Twelve positi
 fresh start, all went on. World Driver, Stunt Racer and Mario Tennis show the same scenes before and after. **Owed on
 C:** 19's pictures from inside both levels, to lay beside ours.
 
+## Boss Game Studios' program
+
+**Off on main** (`n64_boss=0` in `cores.sh`, [one of eight switches](#one-switch-for-each-repair-after-build-20)). World Driver Championship and Stunt Racer 64 run a graphics program that speaks with
+the game: twice a list it stops until the game has answered. They ran in the interpreter with every renderer.
+[parallel-boss.patch](../../system/parallel-boss.patch) lets GLideN64 read the lists, which it always could (`ZSortBOSS.c`):
+this copy of it was handed the wrong status register, and the emulator called each task finished at its first stop.
+[check-n64-boss.py](../../cloud/check-n64-boss.py) has a cartridge that uses such lists; GLideN64 and Angrylion draw the same.
+
+The low-level folder of this archive has a second reader of the program, which writes the chip's own commands. It lies among
+Angrylion's files, which name no license and are neither built nor passed on, so it is no choice here.
+
+**Owed on C,** `n64_boss=1` against `0` in otherwise the same core: the pictures of both games beside the interpreter's (cars, road,
+sky, menus), the sound, which this program mixes too, three positions a game saved in a race and loaded in a fresh start, and speed.
+
+A fault of gln64 came to light with it: it lost every triangle given to the drawing chip itself whose long edge lies at the right
+([parallel-left.patch](../../system/parallel-left.patch), `n64_left`, [off](#one-switch-for-each-repair-after-build-20)). That is what games in the interpreter send, Gauntlet Legends among
+them. Whether it is right now has not been seen.
+
 ## Late pictures
 
-[parallel-late.patch](../../system/parallel-late.patch) (`n64_late=0`, **off on main**) repairs a crash that any game drawn by
+[parallel-late.patch](../../system/parallel-late.patch) (in build 20 and on main) repairs a crash that any game drawn by
 GLideN64 with the copy back can meet when it changes pages. The console has a picture in its memory when the game hears that it is
 finished. This core copies it there at the end of a later list, and to the place it was drawn. If the game has given that memory
 away in between, the copy lands on the new owner. 19's older GLideN64 writes the older picture to the current one's place
@@ -442,7 +460,7 @@ on C, outside a game: 16.9 ms before, 2.9 ms now, the same bytes. What the four 
 **The depth.** For games that read it, GLideN64 draws each triangle's depth a second time on the processor, in every game on its
 list. Each point went through a table of 512 KB. [parallel-nearer.patch](../../system/parallel-nearer.patch) works the console's
 number out instead, eight points at a time. The same bytes in 60,000 random triangles
-([check-n64-pixels.py](../../cloud/check-n64-pixels.py)). In the build after 20, not in 20. **Owed on C:** Perfect Dark's hall and
+([check-n64-pixels.py](../../cloud/check-n64-pixels.py)). `n64_nearer`, [off](#one-switch-for-each-repair-after-build-20). **Owed on C:** Perfect Dark's hall and
 Mario Tennis, speed and the share of `gli_Rasterize`, with and without it.
 
 ## What the games' own graphics programs do differently
@@ -532,7 +550,7 @@ All but the last are scenes of [check-n64-commands.py](../../cloud/check-n64-com
 
 Vigilante 8 stays on GLideN64's list: gln64 is faster there (91 against 82 %) but still draws noise under the title's sign,
 cause not found.
-Of 19 kept positions only Vigilante 8's have corners at W = 0. parallel-sky and parallel-mask come with the build after 20.
+Of 19 kept positions only Vigilante 8's have corners at W = 0. parallel-sky and parallel-mask have [a switch each](#one-switch-for-each-repair-after-build-20).
 
 What gln64 kept from an earlier shape was missed because each shape of check-n64-drawing.py came with everything set anew.
 Its group "carried on" now changes one to three things from shape to shape: 29 of 2880 wrong before parallel-wrap, 0 after.
@@ -645,3 +663,14 @@ fits with it because the GPL parts say "or later", `rsp-hle` in every source but
   `0x00010009`. ParaLLEl refuses ours cleanly. **Ours checks only the leading 1, so it would
   read a ParaLLEl position wrongly.** Each core has its own folder, so they meet only if files
   are moved. Changing the core would leave everyone's N64 positions behind.
+
+## One switch for each repair after build 20
+
+Build 21 has build 20's Nintendo 64 emulator, unchanged. What was written after it has a switch each in
+[cores.sh](../../system/cores.sh), all off: `n64_area`, `n64_sky`, `n64_mask`, `n64_nearer`, `n64_left`, `n64_boss`, `n64_page` and
+`n64_shorter`. One goes on per build, when C has played the games it changes beside the day's build
+([which games](../../../docs/HANDHELD_CHECKS.md#n64-repairs-one-at-a-time)). Then its switch goes away and its patch is an ordinary line
+of the recipe.
+
+[check-n64-switches.py](../../cloud/check-n64-switches.py) runs the recipe on the locked source: all 256 mixes apply, and with all off
+the source is build 20's, byte for byte.

@@ -2,20 +2,17 @@ b3e4f82ffa77ff8d  kernel/uboot-fast/jump/patches/card-session.patch
 996e903d8074d719  kernel/uboot-fast/jump/patches/safe.patch
 6d2daee0c09e84ad  kernel/bird-boot/boot.c:load
 e6d3b2ce77782d77  kernel/bird-boot/boot.c:start_linux
-4df2f580ad2a8593  kernel/bird-boot/lock.c:uboot
-771ed017dd9ec7d3  kernel/bird-boot/lock.c:start_read
-cba49c0d9c7e7019  kernel/bird-boot/lock.c:boot
-8c89fe1a7c495fa5  kernel/bird-boot/step.c:step_begin
-7dd2fff188d87be6  kernel/bird-boot/step.c:step_read
-f726ea1520ca890b  kernel/bird-boot/step.c:step_back
-186f58b58afc9710  kernel/bird-boot/step.c:step_no_uboot
+b54373a8da8a149b  kernel/bird-boot/lock.c
+d7c7bcac4bdd57a0  kernel/bird-boot/choice.c
+3b3d6aa324d448b2  kernel/bird-boot/agreement.h
+b173a6a542adc008  kernel/bird-boot/step.c
 640fdabf4489c17e  kernel/bird-boot/card.c:card_leave
 87533ab3653670fe  kernel/bird-boot/card.c:card_read_slowly
 8ddcbc7a48bb0b37  kernel/bird-boot/pair.c
 eed84310f00a548e  kernel/bird-boot/unpack.c:unpack_begin
 d7b6ac4766e9c7c1  kernel/bird-boot/unpack.c:unpack
 ccb93c62807c72f8  kernel/bird-boot/halves.h
-26379fcca229bca9  kernel/bird-boot/start.S
+a8d845726875b8ed  kernel/bird-boot/start.S
 b5d39b8b18661947  tools/system/late-archive.patch
 ff7b627d99e852d6  firmware/bird-uboot-flash.sh
-1934c1fcb0369752  docs/LOADER_LOCK.md:The agreement
+82ec56d9d8b8c83e  docs/LOADER_LOCK.md:The agreement

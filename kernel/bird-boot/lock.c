@@ -19,6 +19,11 @@
  * while SELECTOR still names the old one. Otherwise both say the same.
  */
 #define SECOND		"/extlinux/trial.conf"
+/*
+ * Names only a build that has run, and is absent today (step_spare()). trial.conf
+ * can't serve: it may name one that was never tried or failed.
+ */
+#define SPARE		"/extlinux/spare.conf"
 #define TRIAL		0x0700011cUL	/* trial_step() */
 
 #define LED_PIN		12		/* port I: the green power light */
@@ -39,10 +44,13 @@ static u32 unfinished(void)
 	return (count & ~0xffu) == COUNT_MAGIC ? count & 0xff : 0;
 }
 
-static void write_count(struct step step)
+/* Has the clock chip kept it? */
+static bool write_count(struct step step)
 {
-	if (step.write)
-		writel(COUNT_MAGIC | step.count, COUNT);
+	if (!step.write)
+		return true;
+	writel(COUNT_MAGIC | step.count, COUNT);
+	return readl(COUNT) == (COUNT_MAGIC | step.count);
 }
 
 static void __attribute__((noreturn)) restart(void)
@@ -81,11 +89,15 @@ static void __attribute__((noreturn)) uboot(struct step step)
 		}
 	}
 	step = step_no_uboot(unfinished());
-	write_count(step);
-	if (step.next == NEXT_RESTART)
+	if (write_count(step) && step.next == NEXT_RESTART)
 		restart();
 	stop();
 }
+
+#define EDITED	1	/* a person's, in a form that U-Boot may read and this does not */
+
+static bool start_due;		/* step_spare() */
+static const char *const names[] = { SELECTOR, SECOND, SPARE };	/* by told.which */
 
 /* One selector, and the kernel that it names. */
 static int selector_take(const char *name)
@@ -96,15 +108,21 @@ static int selector_take(const char *name)
 	if (err)
 		return err;
 	if (file.bytes > sizeof(text))
-		return ODD;
+		return EDITED;
 	if ((err = file_read(&file, (u64)text, NULL)))
 		return err;
 	told.selector_bytes = file.bytes;
-	return choice_kernel((char *)text, file.bytes, kernel);
+	start_due = choice_word((char *)text, file.bytes, "bird.start=1");
+	if (choice_kernel((char *)text, file.bytes, kernel))
+		return choice_edited((char *)text, file.bytes) ? EDITED : ODD;
+	return OK;
 }
 
-/* What was read of the folders goes along. */
-static int selector_read(void)
+/*
+ * spare: the build in SPARE, not the one that this start should read.
+ * What was read of the folders goes along.
+ */
+static int selector_read(bool spare)
 {
 	int err;
 
@@ -112,14 +130,17 @@ static int selector_read(void)
 	told.opened = card_opened();
 	if ((err = files_open()))
 		return err;
-	/* One that is gone, empty or names no kernel, as a cut can leave it: the other one says what to start. */
-	told.which = on_trial;
-	if ((err = selector_take(on_trial ? SECOND : SELECTOR)) == ODD) {
-		told.which = !on_trial;
-		err = selector_take(on_trial ? SELECTOR : SECOND);
+	/* One that is gone, empty or knows of no kernel, as a cut can leave it: the other one says what to start. */
+	start_due = false;
+	told.which = spare ? 2 : on_trial;
+	if ((err = selector_take(names[told.which])) == ODD && !spare) {
+		told.which = !told.which;
+		err = selector_take(names[told.which]);
 	}
-	if (err)
+	if (err) {
+		start_due = err == ODD;
 		return err;
+	}
 	told.selector = (u64)text;
 	told.chosen = counter();
 	files_give(&told);
@@ -144,14 +165,14 @@ static u32 crc32(u64 at, u64 end)
 }
 
 /* START lies beside the kernel. */
-static int start_read(void)
+static int start_take(bool spare)
 {
 	const struct start_head *head = (const void *)START_PLACE;
 	char *name = kernel, *at;
 	struct file file;
 	int err;
 
-	if ((err = selector_read()))
+	if ((err = selector_read(spare)))
 		return err;
 	for (at = kernel; *at; at++)
 		if (*at == '/')
@@ -184,7 +205,7 @@ static int start(void)
 	return ((start_fn *)((const struct start_head *)START_PLACE)->entry)(&told);
 }
 #else
-#define start_read	selector_read
+#define start_take(spare)	selector_read(spare)
 #define head_alone()	false
 #define start()		start_linux(&told)
 #endif
@@ -211,6 +232,25 @@ static int which_build(void)
 	return readl(TRIAL) == next ? which : TRIAL_NONE;
 }
 
+/*
+ * Is there a spare build with a whole START, and does the count now say that it
+ * was used? If not, all goes on as without one: no wait, no restart.
+ */
+static bool spare_take(void)
+{
+#ifdef TWO_PARTS
+	int err;
+
+	watchdog(WATCHDOG_16S);		/* what came before took some of it */
+	card_slowly(true);
+	err = start_take(true);
+	card_slowly(false);
+	return err == OK && write_count(step_count_spare());
+#else
+	return false;
+#endif
+}
+
 void __attribute__((noreturn)) boot(u64 entered, u32 tree)
 {
 	int which = which_build(), err;
@@ -232,12 +272,14 @@ void __attribute__((noreturn)) boot(u64 entered, u32 tree)
 	told.entered = entered;
 	told.tree = tree;
 	told.unfinished = count;
-	write_count(step);
-	if (step.write && readl(COUNT) != (COUNT_MAGIC | step.count)) {
+	if (!write_count(step)) {
+		/* A try has to end by itself. Its own word did take the change, so this happens once. */
+		if (on_trial)
+			restart();
 		/* Without a count that works a restart could loop for ever. */
 		writel(0, WATCHDOG + 0x18);
 		card_slowly(true);
-		err = start_read();
+		err = start_take(false);
 		card_slowly(false);
 		step = step_uncounted(err, err == OK && start_alone());
 		if (step.next == NEXT_START)
@@ -251,20 +293,27 @@ void __attribute__((noreturn)) boot(u64 entered, u32 tree)
 	 * unit could not be switched off. The read that lost it may work next time.
 	 */
 	card_slowly(count);
-	err = tree == 0xedfe0dd0 || count ? start_read() : BROKEN;
+	err = tree == 0xedfe0dd0 || count ? start_take(false) : BROKEN;
 	card_slowly(false);
+	on_trial = on_trial && told.which;	/* without a selector of its own the old build starts */
 	alone = err == OK && start_alone();
-	step = step_read(count, err, alone);
+	step = step_read(count, err == EDITED ? ODD : err, alone);
+	if (on_trial)
+		step = step_try(step);
+	else if (step_spare(count, err, alone, start_due) && spare_take())
+		step = step_back_spare(start(), step);
 	if (step.next == NEXT_START) {
-		write_count(step);
+		if (!write_count(step))
+			stop();
 		step = step_back(start(), alone);
+		if (on_trial)
+			step = step_try(step);
 	}
 	if (step.next == NEXT_UBOOT) {
 		watchdog(WATCHDOG_16S);		/* what came before took some of it */
 		uboot(step);
 	}
-	write_count(step);
-	if (step.next == NEXT_STOP)
+	if (!write_count(step) || step.next == NEXT_STOP)
 		stop();
 	restart();
 }

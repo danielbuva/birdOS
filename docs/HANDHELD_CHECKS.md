@@ -418,6 +418,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Power off, step by step (P1 to P5, the build after 19; P1, P2 and P4 on A and P5 on C without hands, P5 before a build with the changed RetroArch is signed, P3 with dani) | [POWER_OFF](POWER_OFF.md#marks) | Emulator and host test, on no unit |
 | Goodbye at switching off (in no build, A, the first build with it; the panel switch too, P3 with dani) | [POWER_OFF](POWER_OFF.md#a-goodbye-on-the-screen-in-no-build) | Host test and emulator, off, in no build |
 | Leaving a game without a shell, and the quicker close (steps 8 and 9, C, the build after 19) | [RETURN_PATH](RETURN_PATH.md#needs-c) | Host test and emulator. The quicker close is off |
+| Boss Game Studios' lists read by GLideN64 (`n64_boss=1` against `0` in otherwise the same build after 20, C): World Driver Championship and Stunt Racer 64, a race in each. Pictures and sound beside the interpreter's, three positions a game loaded in a fresh start, leaving and coming back, speed over the same 84 seconds | [PARALLEL](../tools/a53/gaming-trial/PARALLEL.md#boss-game-studios-program) | Off. A test cartridge draws right on a computer |
 | N64 pages after coming back (`n64_page=1` against `0` in otherwise the same build after 20, C). All of it before the switch goes on: a position saved by build 20 loads with it. Positions of 18 and 19 are another emulator's and are left alone, as in build 20: the game starts from its own save, nothing crashes. A position saved with it, taken back to build 20, loads or is refused, and the game's own save has the same checksum before and after. Then ten exits and ten returns of each, alternating, in Super Mario 64 and in Pokemon Stadium on the page for choosing Pokemon: the page is whole at once, and leaving and coming back are no slower. Slower: numbers to dani first | [PARALLEL](../tools/a53/gaming-trial/PARALLEL.md#a-page-that-is-drawn-once) | Off. On a computer build 20's core loads the new file, and the pictures match |
 | From game to game without the menu (GS1 to GS8, C, the first build with it) | [GAME_SWITCH](GAME_SWITCH.md#on-c) | Host test and emulator, off, in no build |
 | The last 30 seconds as a video (CL1 to CL6, C, the first build with it; CL1 takes a minute and decides the rest, CL6 with dani) | [CLIPS](CLIPS.md#on-c) | Host test and emulated Linux, off, in no build |
@@ -487,6 +488,23 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | A game drawn just ahead of the light: how long a unit holds a frame up, what would have torn, the gain by its own clock (AL1 to AL4 with a kit that draws and installs nothing; AL5 with eyes) | [AHEAD_OF_LIGHT](AHEAD_OF_LIGHT.md#on-a-handheld) | Lab on a computer, in no build, on no unit |
 | Loader start | [LOADER_START](LOADER_START.md#trial-on-b) | Built, needs dani's approval |
 | Deep sleep | [DEEP_SLEEP](DEEP_SLEEP.md#trial-on-b) | Source only, after the loader |
+
+### N64 repairs, one at a time
+
+Build 21 has build 20's Nintendo 64 emulator. Each repair after it has a switch in `tools/system/cores.sh`, all off, and every mix
+of them builds ([PARALLEL](../tools/a53/gaming-trial/PARALLEL.md#one-switch-for-each-repair-after-build-20)). C plays the
+games of one switch with the day's emulator and with the same one plus that switch, from the same position: pictures side by side
+first, then speed, sound, leaving, the save's checksum. Passed: the switch goes on in the next build.
+
+| Order | Switch | Games on C | Passed when |
+| --- | --- | --- | --- |
+| 1 | `n64_left` | Gauntlet Legends (now missing triangles), Factor 5's games | The missing surfaces are there, nothing else changes |
+| 2 | `n64_mask` | Snowboard Kids 2, the round blend before a race. Beside it: Zelda and Banjo-Tooie | The scene shows in the hole |
+| 3 | `n64_shorter` | Battle for Naboo, Rogue Squadron, then one game of each renderer for ten minutes | Faster, pictures and saves the same |
+| 4 | `n64_boss` | [Its row](#4-checks-kept-with-their-subject), World Driver Championship and Stunt Racer 64 | |
+| 5 | `n64_nearer` | Perfect Dark's hall, Pokemon Stadium | Pictures the same, no slower |
+| 6 | `n64_page` | [Its row](#4-checks-kept-with-their-subject), Super Mario 64 and Pokemon Stadium | |
+| 7 | `n64_sky`, `n64_area` | Vigilante 8 and Rocket: Robot on Wheels, chosen for gles2n64 by hand. In builds 20 and 21 GLideN64 draws both right | Right on gles2n64 too, and faster there than on GLideN64. If not, both patches go |
 
 ### Menu sounds, screensaver and clips
 

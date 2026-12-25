@@ -96,7 +96,7 @@
     // One line. What a press did takes its place for as long as it holds.
     const line = mode === "clip" ? "A recording. " + (STILL ? "A plays it." : "A pauses it.") : said || l.about.replace(/\.+$/, "") + ".";
     text.replaceChildren(h("b", null, B.pkgs[id].name), h("span", null, line));
-    note.replaceChildren(...[l.art && credit(l), birdLooks.has(id) && h("a", { href: "#license-" + id }, "About this look")].filter(Boolean));
+    note.replaceChildren(...[l.art && credit(l), birdLooks.has(id) && h("a", { href: "#license-" + id }, "About this theme")].filter(Boolean));
   }
   const credit = l => h("span", null, "Art: ", h("a", Object.assign({ href: l.art_url }, ext), l.art), ".");
   function press(key, down) {
@@ -192,7 +192,7 @@
   // Picked with a mouse, a look has the keyboard at once.
   function wear(id, e) {
     if (e && e.detail && matchMedia("(hover: hover)").matches) $("screen").focus({ preventScroll: true });
-    if (!B.wear(id)) { said = "Too many apps for this look. Take one off first."; drawSays(); }
+    if (!B.wear(id)) { said = "Too many apps for this theme. Take one off first."; drawSays(); }
   }
   function drawLooks() {
     const q = $("look-find").value.trim().toLowerCase(), open = !$("find").hidden;
@@ -203,7 +203,7 @@
     const tile = (id, name, src) => kept("l-" + id, on === id, () => h("button", { type: "button", class: "tile", "data-k": "l-" + id, onclick: e => wear(id, e) },
       h("img", { src, alt: "", width: 360, height: 240, loading: "lazy" }), h("span", null, name), id && B.look(id).art && h("small", null, "Art: " + B.look(id).art)));
     redraw($("look-tiles"), !asked && tile("", "Original", "menu.png"), shown.map(id => tile(id, B.pkgs[id].name, B.look(id).picture)),
-      !list.length && h("p", null, "No look like that. ", h("a", Object.assign({ href: DISCORD_URL }, ext), "Ask for it")));
+      !list.length && h("p", null, "No theme like that. ", h("a", Object.assign({ href: DISCORD_URL }, ext), "Ask for it")));
     $("look-more").hidden = asked || few >= list.length;
     $("look-more").textContent = open ? "More" : "All " + (B.looks().length + 1);
     redraw($("look-tags"), TAGS.concat(KINDS[tag] ? [[tag, KINDS[tag]]] : []).map(t => h("button", { type: "button", class: "chip", "data-k": "t-" + t[0], "aria-pressed": String(tag === t[0]), onclick: () => { tag = tag === t[0] ? "" : t[0]; drawLooks(); } }, t[1])));
@@ -219,7 +219,7 @@
 
   // ---------- What it plays ----------
   const LINES = { "ultra-minimal": "The classics, music and video", standard: "Also PSP, DS, arcade, ports and books", full: "Also point-and-click adventures", custom: "Pick one by one" };
-  const DESC = { books: "EPUB and PDF", arcade: "Neo Geo, CPS, MAME and more", psp: "With PPSSPP", nds: "With DraStic, by Exophase", portmaster: "PC games made to fit. Needs Wi-Fi", "port-compat": "For older ports", scummvm: "Point-and-click adventures",
+  const DESC = { books: "EPUB and PDF", arcade: "Neo Geo, CPS, MAME and more", psp: "With PPSSPP", nds: "Add your own DraStic", portmaster: "PC games made to fit. Needs Wi-Fi", "port-compat": "For older ports", scummvm: "Point-and-click adventures",
     "scummvm-cjk": "Letters for games in these languages", "scummvm-ultima": "For five of the Ultima games" };
   const NAMES = { books: "Books", portmaster: "Ports", "scummvm-cjk": "Japanese, Chinese, Korean", "scummvm-ultima": "Ultima" };
   let counted = 0, countTimer = 0, moreOpen = false;
@@ -240,12 +240,13 @@
     $("see-all").hidden = now === "custom";
     if (now !== "custom") return;
     const one = o => toggle("x-" + o.id, NAMES[o.id] || o.name, DESC[o.id] || o.desc || "", B.S.sel.has(o.id), on => B.part(o.id, on), B.UNDER[o.id]);
+    const how = o => o.id === "nds" && h("p", { class: "fine how" }, h("a", { href: "#q-drastic" }, "How to add DraStic"));
     // The small emulators are on every card: ticked, with nothing to press. "included" is for who can't see the tick.
     const all = B.catalog.emulators || [], mark = name => h("li", null, name, h("span", { class: "sr" }, ", included"));
     const marks = names => h("ul", { class: "included", "aria-label": "Included" }, names.map(mark));
     const front = Object.keys(FRONT).filter(id => all.some(e => e.id === id)).map(id => FRONT[id]);
     const rest = all.filter(e => !FRONT[e.id]).map(e => e.name).sort((a, b) => a.localeCompare(b));
-    redraw($("extras"), B.catalog.options.filter(o => !B.UNDER[o.id] || B.S.sel.has(B.UNDER[o.id]) || B.S.sel.has(o.id)).map(one),
+    redraw($("extras"), B.catalog.options.filter(o => !B.UNDER[o.id] || B.S.sel.has(B.UNDER[o.id]) || B.S.sel.has(o.id)).flatMap(o => [one(o), how(o)]),
       all.length && h("div", { id: "included" }, marks(front),
         h("details", { class: "included-more", open: moreOpen, ontoggle: e => { moreOpen = e.target.open; } },
           h("summary", { "data-k": "more-included", "aria-label": rest.length + " more included" }, h("span", null, "+" + rest.length), h("span", null, "\u2212" + rest.length)),
@@ -499,12 +500,12 @@
     const others = B.myLooks().filter(id => id !== S.look).map(id => B.pkgs[id].name), n = B.hidden().length;
     const have = B.myExtras().filter(id => !B.UNDER[id]);
     const row = (what, says, to) => [h("dt", null, what), h("dd", null, says, to && " ", to && h("a", { href: "#" + to }, "Change"))];
-    $("what-list").replaceChildren(...[row("Look", (S.look ? B.pkgs[S.look].name : "Original") + (others.length ? ", and " + words(others) : ""), "looks"),
+    $("what-list").replaceChildren(...[row("Theme", (S.look ? B.pkgs[S.look].name : "Original") + (others.length ? ", and " + words(others) : ""), "looks"),
       row("Plays", plural(B.mySystems().length, "system") + ", music and video" + (have.length ? ". With " + words(have.map(id => NAMES[id] || B.byId[id].name)) : ""), "plays"),
       row("Apps", words(B.myApps().map(id => B.pkgs[id].name)) || "None", "apps"),
       row("Home", (B.usual() ? "Usual order" : "Your order") + (n ? ", " + plural(n, "menu entry").replace("entrys", "entries") + " hidden" : ""), "home-screen"),
       row("Language", B.tongue(S.start), "language"),
-      row("Size", (B.image ? "" : "About ") + about + (!B.image && S.apps.size ? ", and a little for looks and apps" : ""))].flat());
+      row("Size", (B.image ? "" : "About ") + about + (!B.image && S.apps.size ? ", and a little for themes and apps" : ""))].flat());
     if (n) $("what-list").append(h("dd", null, h("button", { type: "button", class: "linkish", onclick: () => { S.hide.clear(); B.changed(); } }, "Show hidden entries again")));
     const left = room();
     $("room").textContent = left < 0 ? "Too big by " + size(-left) + "." : "leaves about " + (left / 1e9).toFixed(left < 1e11 ? 1 : 0) + " GB. Keep " + (B.updateRoom() / 1e9).toFixed(1) + " GB free for updates.";
@@ -531,6 +532,8 @@
     menu.set(B.menuState());
     if (worn !== B.S.look) { worn = B.S.look; said = ""; screen.show(worn); repaint(); }
     drawHello(); drawLooks(); drawPlays(); drawMore(); drawPoster(); drawBuild();
+    // The card's list can arrive after the text is open.
+    if (reading === "q-update") drawUpdate();
   }
 
   // ---------- Bring your games ----------
@@ -587,7 +590,7 @@
   const SYS_SAYS = { "sys-amiga": "Most games need a Kickstart ROM.", "sys-atarist": "Needs a TOS ROM. The free EmuTOS works as one.", "sys-cavestory": "Copy the free game's folder here, with Doukutsu.exe in it.", "sys-doom": "Copy a WAD file here, for example the free Freedoom.",
     "sys-easyrpg": "For RPG Maker 2000 and 2003 games, one file for each game.", "sys-neocd": "Needs the Neo Geo CD BIOS, in the folder neocd.", "sys-ps": "Works without a BIOS. A real one is optional.", "sys-quake": "Copy the game's id1 folder here.",
     "sys-saturn": "Most Saturn games are too heavy for this handheld. Some 2D games are playable, 3D ones mostly are not.", "sys-segacd": "Needs a Sega CD BIOS for each region you play.", "sys-sgb": "Game Boy games with the border and colors they bring.", "sys-vb": "In red and black, as on the original.",
-    psp: "", nds: "", portmaster: "PC games that people have made fit. Getting them needs Wi-Fi." };
+    psp: "", nds: "Needs your own DraStic, which is not included.", portmaster: "PC games that people have made fit. Getting them needs Wi-Fi." };
   // What else people call them. Spaces, hyphens and accents don't matter.
   const ALSO = { "sys-md": "genesis,sega", "sys-ps": "ps1,psx,psone,playstation 1", "sys-fc": "nintendo entertainment system", "sys-snes": "super nes,super nintendo,super famicom,sfc", "sys-n64": "n64", nds: "ds,drastic",
     psp: "ppsspp,playstation portable", "sys-pce": "turbografx,tg16", "sys-pcecd": "turbografx cd", "sys-ms": "sms,sega", "sys-gg": "sega", "sys-segacd": "mega cd,scd", "sys-32x": "mega 32x", "sys-dreamcast": "dc,sega", "sys-ngp": "ngpc,snk",
@@ -615,25 +618,46 @@
   }
   function drawTried() {
     const yes = B.systems.filter(o => B.tried(o.id)), no = B.systems.filter(o => !B.tried(o.id)), names = l => words(l.map(sysName).sort((a, b) => a.localeCompare(b))) + ".", pk = ids => words(ids.map(id => B.pkgs[id].name).sort((a, b) => a.localeCompare(b))) + ".";
-    $("exp-counts").textContent = "We play " + yes.length + " of the " + B.systems.length + " systems on our own consoles, and the menu, music, films and books. " + words([plural(no.length, "system"), plural(B.looks().length, "look"), plural(B.apps().length, "app")]) + " are waiting for their first players.";
+    $("exp-counts").textContent = "We play " + yes.length + " of the " + B.systems.length + " systems on our own consoles, and the menu, music, films and books. " + words([plural(no.length, "system"), plural(B.looks().length, "theme"), plural(B.apps().length, "app")]) + " are waiting for their first players.";
     const more = (name, says) => h("details", { class: "sys" }, h("summary", null, name), h("p", null, says));
-    $("exp-lists").replaceChildren(more("Played by us", names(yes)), more("Systems nobody has tried", names(no)), more("Looks nobody has tried", pk(B.looks())), more("Apps nobody has tried", pk(B.apps())));
+    $("exp-lists").replaceChildren(more("Played by us", names(yes)), more("Systems nobody has tried", names(no)), more("Themes nobody has tried", pk(B.looks())), more("Apps nobody has tried", pk(B.apps())));
   }
   // What a look on this page is made of: #licenses for all, #license-weaver for one.
   let licensed = "";
   const LICENSE = file => { const n = file.replace(/\.txt$/, ""), f = /^(?:OFL-(.+)|(.+)-OFL)$/.exec(n); return f ? "The font " + (f[1] || f[2]).replace(/-/g, " ") + ", OFL" : n; };
   function drawLicenses() {
     const id = licensed, l = id && B.look(id);
-    $("licenses-title").textContent = id ? "About " + B.pkgs[id].name : "Looks on this page";
+    $("licenses-title").textContent = id ? "About " + B.pkgs[id].name : "Themes on this page";
     const link = (name, href) => h("li", null, h("a", Object.assign({ href }, ext), name));
-    $("licenses-in").replaceChildren(h("p", null, (id ? "This is" : "The looks here are") + " the real menu, running in your browser and not on a console. " + (B.real() ? "" : "No look but the original has run on a real console yet. ") + "The games are made up. There is no sound, games and apps don't open, and your home order and language don't show."),
+    $("licenses-in").replaceChildren(h("p", null, (id ? "This is" : "The themes here are") + " the real menu, running in your browser and not on a console. " + (B.real() ? "" : "No theme but the original has run on a real console yet. ") + "The games are made up. There is no sound, games and apps don't open, and your home order and language don't show."),
       ...id ? [l.art && h("h2", null, "Art"), l.art && h("p", null, h("a", Object.assign({ href: l.art_url }, ext), l.art)),
         h("h2", null, "Licenses"), h("ul", { class: "list" }, birdLooks.licenses(id).map(f => link(LICENSE(f.file), f.url))),
-        h("h2", null, "Source"), h("ul", { class: "list" }, link("The menu", birdLooks.source("launcher")), link("This look", birdLooks.source("apps/" + id)), link("How it is made for a page", birdLooks.source("tools/look-web"))),
-        h("p", null, h("a", { href: "#licenses" }, "The other looks"))].filter(Boolean)
+        h("h2", null, "Source"), h("ul", { class: "list" }, link("The menu", birdLooks.source("launcher")), link("This theme", birdLooks.source("apps/" + id)), link("How it is made for a page", birdLooks.source("tools/look-web"))),
+        h("p", null, h("a", { href: "#licenses" }, "The other themes"))].filter(Boolean)
       : [h("ul", { class: "list" }, birdLooks.looks().filter(B.isLook).sort((a, b) => B.pkgs[a].name.localeCompare(B.pkgs[b].name)).map(i => h("li", null, h("a", { href: "#license-" + i }, B.pkgs[i].name))))]);
   }
+  // An update by copying: the update file, and a new version of each theme on the card (docs/ONE_BUILD_UPDATE.md).
+  let updateThemes = null;
+  function drawUpdate() {
+    // Art Book Next's art may not be passed on, so it has no file.
+    const given = id => B.isLook(id) && id !== "artbook" && !B.look(id).off, name = id => B.pkgs[id].name;
+    const mine = (updateThemes || B.myLooks()).filter(given), get = B.offer.download, build = get && get.build;
+    const set = ids => { updateThemes = ids; drawUpdate(); };
+    const file = (label, named, asset) => h("li", null, h("span", null, h("b", null, label), h("small", null, named)),
+      !get ? h("small", null, "coming soon") : h("a", { href: REPO + "/releases/" + (build ? "download/" + encodeURIComponent(get.release) + "/" + asset : "tag/" + encodeURIComponent(get.release)) }, "Get"));
+    const update = file("The update", build ? "birdOS-" + get.release.slice(1) + "-build" + build + ".birdupdate" : "ends in .birdupdate", build && "birdOS-" + get.release.slice(1) + "-build" + build + ".birdupdate");
+    redraw($("update-files"), update, mine.map(id => {
+      const asset = build && id + "-" + build + ".birdapp", row = file(name(id), asset || "ends in .birdapp", asset);
+      row.append(h("button", { type: "button", "data-k": "drop-" + id, "aria-label": "Leave out " + name(id), onclick: () => set(mine.filter(i => i !== id)) }, "\u00D7"));
+      return row;
+    }));
+    const add = $("add-theme");
+    add.replaceChildren(h("option", { value: "" }, mine.length ? "Add another theme" : "Add a theme on your card"),
+      ...B.looks().filter(id => given(id) && !mine.includes(id)).sort((a, b) => name(a).localeCompare(name(b))).map(id => h("option", { value: id }, name(id))));
+    add.onchange = () => { if (add.value) set(mine.concat(add.value)); };
+  }
   const PAGE = {
+    "q-update": drawUpdate,
     licenses: drawLicenses,
     systems: drawSystems,
     "q-experimental": drawTried,
