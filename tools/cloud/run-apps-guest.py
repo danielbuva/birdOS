@@ -15,11 +15,15 @@ nothing that birdOS lacks only as far as its SYSTEM holds the same libraries,
 which this can't say. Kerf, LittleGPTracker, SunVox and Brattoi get an X
 server in place of bird-kiosk and a silent sound device.
 
+The word store/KEYS opens the store with everything in PACKAGES offered over the network, and
+only presses KEYS: a new owner's way through it.
+
 KEYS, one letter each: u d l r a b x y  L R (shoulders)  s select  t start
 m menu  1 to 9 that many seconds  P picture  E ends it as Menu + Start does.
 """
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import http.server
 import importlib.util
 import os
 from pathlib import Path
@@ -29,6 +33,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import threading
 
 HERE = Path(__file__).resolve().parent
 spec = importlib.util.spec_from_file_location("guest", HERE/"check-apps-guest.py")
@@ -71,6 +76,7 @@ mkdir -p /storage/shots /var/run/0-runtime-dir /var/log
     until pidof bird-store >/dev/null; do usleep 50000; done
     sleep 2
     press() { echo "$1" >/run/pad; usleep 900000; }
+    if grep -q "package=[a-z]" /proc/cmdline; then
     press a; usleep 500000
     old=$(cat /storage/bird-data/Bird/apps/installed.tsv 2>/dev/null | md5sum)
     press a
@@ -79,6 +85,7 @@ mkdir -p /storage/shots /var/run/0-runtime-dir /var/log
     sleep 1; press a
     t=0; while [ ! -s /run/bird/content-session.pid ] && [ $((t++)) -lt 200 ]; do usleep 100000; done
     [ ! -s /run/bird/content-session.pid ] || echo "GUEST open $(sed -n 's/^unit=//p' /run/bird/content-session.pid)"
+    fi
     i=0 shot=0 left=
     while [ $i -lt ${#plan} ]; do
         key=${plan:i:1} i=$((i + 1))
@@ -127,9 +134,10 @@ def card(folder):
     def film(path, *options):
         path.parent.mkdir(parents=True, exist_ok=True)
         subprocess.run(["ffmpeg", "-loglevel", "error", "-y", *options, path], check=True)
-    for i, colour in enumerate(("0x3a6ea5:c1=0xf2c14e", "0x7a4f9a:c1=0xf78154", "0x2e8b57:c1=0xd9f0ff")):
-        film(folder/f"MEDIA/PHOTOS/Garden {i+1}.jpg", "-f", "lavfi", "-i",
-             f"gradients=s=1600x1200:c0={colour}:n=2:seed={i}", "-frames:v", "1")
+    photos = folder/"MEDIA/PHOTOS"
+    photos.mkdir(parents=True)
+    for name in ("halcyon", "skylark", "turnstone", "owlet", "gannet", "nightingale", "roadrunner", "finch"):
+        shutil.copy(G.HERE_LOOKS/f"{name}.jpg", photos)
     for i, name in enumerate(("Morning", "Afternoon", "Evening")):
         film(folder/f"MEDIA/LISTEN/Test Tones/{i+1} {name}.mp3", "-f", "lavfi", "-i", f"sine=f={220*(i+2)}:d=40",
              "-metadata", f"title={name}", "-metadata", "artist=birdOS", "-metadata", "album=Test Tones", "-b:a", "64k")
@@ -141,9 +149,19 @@ def card(folder):
     state = folder/"Bird/state"
     state.mkdir(parents=True)
     (state/"recent.txt").write_text("")
+    # Four weeks of evenings, as the menu writes them (launcher/bird-playlog.h).
+    log, now = "", 1798137000  # 2026-12-24 18:30
+    for day in range(28, 0, -1):
+        name, minutes = (("GBC/Little Garden.gbc", 45), ("GBA/Paper Boat.gba", 70), ("NES/Moon Post.nes", 20))[day % 3]
+        start, seconds = now - day*86400, 60*(minutes + 7*day % 30)
+        boot = f"{day:08x}"
+        log += f"\ng {boot} 60 {start} /storage/roms/{name}\n\ne {boot} {60 + seconds} {start + seconds} 0\n"
+    (state/"play-log").write_text(log)
 
 
 def build(work, root, system, key, packages, port=1):
+    G.HERE_LOOKS = G.ROOT/"site/looks"
+    G.PHONE = G.PHONE.replace("10.0.2.15 open", "10.0.2.15 locked")
     G.MENU = MENU
     G.PAD = (G.PAD.replace("{ 'u', BTN_DPAD_UP }", "{ 'l', BTN_DPAD_LEFT }, { 'r', BTN_DPAD_RIGHT }, { 'L', BTN_TL }, "
                            "{ 'R', BTN_TR }, { 's', BTN_SELECT }, { 't', BTN_START }, { 'm', BTN_MODE }, { 'u', BTN_DPAD_UP }")
@@ -160,7 +178,7 @@ def build(work, root, system, key, packages, port=1):
     if (ioctl(fd, UI_DEV_SETUP"""))
     G.INIT = G.INIT.replace("mkfifo /run/pad;", """mkdir -p /big /var/run/0-runtime-dir; mount -t squashfs /dev/vdc /big || echo "GUEST no system"
 cp -r /big/card/. /storage/bird-data/
-for a in $(cat /proc/cmdline); do case $a in package=*) cp "/big/packages/${a#*=}" /storage/bird-data/ || echo "GUEST no package" ;; esac; done
+for a in $(cat /proc/cmdline); do case $a in package=?*) cp "/big/packages/${a#*=}" /storage/bird-data/ || echo "GUEST no package" ;; esac; done
 ln -s /big/usr/share/X11 /usr/share/X11
 mkdir -p /var/log /storage/.config/system/configs
 date -s "2026-12-24 18:30" >/dev/null
@@ -226,6 +244,7 @@ def main():
         parser.add_argument(name, type=Path)
     parser.add_argument("ids", nargs="*")
     parser.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) - 1))
+    parser.add_argument("--card", type=int, help="its size in MiB")
     parser.add_argument("--more", default="", help="words for the kernel's command line, such as offline")
     options = parser.parse_args()
     packages = {re.sub(r"-\d+$", "", p.stem): p for p in sorted(options.packages.glob("*.birdapp"))}
@@ -233,13 +252,25 @@ def main():
     failed = 0
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
-        initrd = build(work, options.root.resolve(), options.system.resolve(), options.key, packages.values())
+        server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), G.Server)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        G.Server.folder = work/"web"
+        G.Server.folder.mkdir()
+        for package in packages.values():
+            shutil.copy(package, G.Server.folder)
+        G.A.catalogue(G.Server.folder, f"http://10.0.2.2:{server.server_port}", G.Server.folder/"apps.tsv")
+        initrd = build(work, options.root.resolve(), options.system.resolve(), options.key, packages.values(), server.server_port)
+
+        started = []
 
         def one(word):
             name, _, keys = word.partition("/")
             keys = keys or PLANS[name]
-            package = packages[name]
-            m = G.Machine(work, name, options.image.resolve(), initrd, size=max(256, 3*package.stat().st_size // G.MIB + 128))
+            package = packages.get(name)
+            machine = f"{name}-{len(started)}"
+            started.append(word)
+            m = G.Machine(work, machine, options.image.resolve(), initrd,
+                          size=options.card or max(256, 3*package.stat().st_size // G.MIB + 128 if package else 0))
             m.storage.unlink()
             with m.storage.open("wb") as f:
                 f.truncate(96*G.MIB)
@@ -247,7 +278,7 @@ def main():
             m.drives = [(work/"big.sqsh", "system")]
             m.limit = 240
             try:
-                m.boot(keys, f"package={package.name} {options.more}")
+                m.boot(keys, f"package={package.name if package else ''} {options.more}")
             finally:
                 shutil.copy(m.folder/"log", options.out/f"{name}.log")
                 for shot in range(1, keys.count("P") + 1):
@@ -257,7 +288,9 @@ def main():
                     if raw.exists() and raw.stat().st_size >= W*H*4:
                         png(raw, options.out/f"{name}-{shot}.png")
                 shutil.rmtree(m.folder)
-            m.need(not any("STAYS OPEN" in x for x in m.said), "it stays open")
+            m.need(package is None or not any("STAYS OPEN" in x for x in m.said), "it stays open")
+            if not package:
+                return "-"
             m.need(any(f"\t{name}\t" in x for x in m.said if x.startswith("GUEST list app")), "it was not added")
             m.need(any(x.startswith("GUEST open") for x in m.said), "it never opened")
             left = [x for x in m.said if "GUEST left after" in x]
