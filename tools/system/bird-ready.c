@@ -22,6 +22,7 @@
 #include <errno.h>
 #include <fcntl.h>
 #include <linux/if_alg.h>
+#include <signal.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -32,6 +33,7 @@
 #include <sys/socket.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <sys/sysinfo.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -709,6 +711,21 @@ static int picture(void)
  * block it touches first, about 200 times for RetroArch, and waits for the card and the
  * unpacking (docs/SD_CARD.md). One byte of a block brings all of it into memory. That is
  * page cache, so whatever needs the memory takes it back. "last" stops at a game. */
+static bool ahead;    /* for a game that somebody may choose */
+
+/* The menu takes this file away when anything is chosen (launcher/bird-ahead.h).
+ * Reading only into memory that is free pushes nothing out of it. */
+#define AHEAD "/run/bird/ahead"
+#ifndef KEEP_FREE
+#define KEEP_FREE (64ull << 20)
+#endif
+static bool give_way(void)
+{
+    struct sysinfo now;
+    return ahead && (access(path(AHEAD), F_OK) || sysinfo(&now) ||
+                     (unsigned long long)now.freeram * now.mem_unit < KEEP_FREE);
+}
+
 static void in_memory(const char *name, size_t each, bool last, const char *parts)
 {
     static char block[128 << 10];
@@ -727,7 +744,7 @@ static void in_memory(const char *name, size_t each, bool last, const char *part
                 parts = *end == ' ' && end > parts ? end + 1 : NULL;
             }
             for (off_t at = (off_t)from << 17; at < st.st_size && at >> 17 <= to; at += sizeof block)
-                if ((last && at % (1 << 20) == 0 && any("/run/bird", "content-runner-", ".state")) ||
+                if (give_way() || (last && at % (1 << 20) == 0 && any("/run/bird", "content-runner-", ".state")) ||
                     pread(file, block, each, at) <= 0)
                     break;
         } while (parts);
@@ -790,6 +807,20 @@ int main(int argc, char **argv)
 {
     static const char *const ways[] = { "storage", "prepare", "finish", "start" };
     unsigned way = 0;
+    if ((argc == 3 || argc == 4) && !strcmp(argv[1], "ahead")) {
+        static char list[16384];
+        sigset_t none;
+        ahead = true;
+        sigemptyset(&none);
+        sigprocmask(SIG_SETMASK, &none, NULL);    /* bird-scope held TERM back */
+        ssize_t size = load(FIRST_GAME, list, sizeof list - 1);
+        list[size > 0 ? size : 0] = 0;
+        if (argc == 4)    /* another emulator than the usual one was chosen */
+            in_memory(argv[3], 1, true, NULL);
+        else
+            group(list, argv[2], strlen(argv[2]));
+        return 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "warm")) {
         warm();
         return 0;

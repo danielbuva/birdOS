@@ -226,6 +226,9 @@ class Bench:
                         run("fdtput", "-t", "x", dtb, at, "opp-microvolt-speed0", *volts)
         self.dtb = dtb
 
+    def games(self, data):
+        """More of them, for another check that starts from here."""
+
     def card(self):
         """A new card with the build, a game, its save and one line in Recent."""
         data, boot = self.work/"data", self.work/"boot"
@@ -236,6 +239,7 @@ class Bench:
         put(data/"Bird/layout", "bird-layout-v1-A\n")
         put(data/"Bird/state/save-profile", "bird-saves-v1\n")
         put(data/f"ROMS/GB/{GAME}.gb", bytes(32 << 10))
+        self.games(data)
         put(data/"Bird/state/recent.txt", f"/storage/roms/GB/{GAME}.gb\n")
         put(data/f"count-{GAME}", f"{SAVED}\n")
         shutil.copytree(self.o.build/"runtime", data/f"Bird/runtime/{self.release}", dirs_exist_ok=True)
