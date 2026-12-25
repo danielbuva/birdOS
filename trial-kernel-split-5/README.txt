@@ -11,3 +11,6 @@ Archive and late code count as arrived at the card's speed, as in ../trial-kerne
 2. pair, one start, then five: that core 1 and missing code get on together on real caches. In the log: "smp: Brought up 1 node, 4 CPUs" and
    "bird-late: all 35 blocks ..., 0 misses".
 Passed: one complete start of the pair on the emulated board, 0 misses.
+
+2026-12-25, 04:15 UTC: KERNEL-split-rehearse-pair replaced. Same kernel and late-code, cut anew so that both cores finish together
+(pair.py, LEAD). One complete emulated start: 4 CPUs, 0 misses.

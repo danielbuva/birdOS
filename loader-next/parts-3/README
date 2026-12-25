@@ -1,0 +1,3 @@
+KERNEL-pair-cut: the Image of parts/KERNEL-pair, cut with 48 KB more in the first half (main 2a06277a1).
+jump-stress-200-piece.bin with KERNEL-pair and with KERNEL-pair-cut, five runs each in turn: the wait after the last byte (4.9 to 5.2 ms with KERNEL-pair,
+about 2.5 expected), 0 wrong everywhere. Then jump-lab-piece.bin with KERNEL-pair-cut, one clean start.
