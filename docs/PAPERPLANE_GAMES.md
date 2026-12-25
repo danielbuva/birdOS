@@ -8,13 +8,17 @@ The start and menu are in [PAPERPLANE_BOOT](PAPERPLANE_BOOT.md); what we do abou
 
 ## Where birdOS is behind
 
-| Game | PaperPlane | birdOS on B, build 12 | Our fixes on `main` | Likely reason |
-| --- | --- | --- | --- | --- |
-| N64 F-Zero X, race | **99.7 to 99.9% speed** | 26% | 56 to 57% | Another emulator: ParaLLEl N64 with the gln64 plugin |
-| N64 Super Mario 64, castle grounds | **99.9%** | 50% | 100% | The same. Press to picture 65 against 93 ms |
-| N64 Mario Kart 64, race | **100%** by the race clock | not measured | 99% | The same |
-| Dreamcast Soulcalibur, fight | **57.4 pictures a second**, 55.6 at our clocks | 38.25 | 55.5 | Exact index ranges (`idxrange`), the idea of our `flycast-range` patch |
-| GBA V-Rally 3 | 14 to 20% of a core | about 40% (6.7 ms a picture) | | gpSP's recompiler against mGBA. Both hold full speed, so this is battery, and gpSP is less accurate |
+| Game | PaperPlane | birdOS on B, build 12 | Our fixes, December 23 | Build 20 | Likely reason then |
+| --- | --- | --- | --- | --- | --- |
+| N64 F-Zero X, race | **99.7 to 99.9% speed** | 26% | 56 to 57% | 97% ¹ | Another emulator: ParaLLEl N64 with the gln64 plugin |
+| N64 Super Mario 64, castle grounds | **99.9%** | 50% | 100% | 99% ¹ | The same. Press to picture 65 against 93 ms |
+| N64 Mario Kart 64, race | **100%** by the race clock | not measured | 99% | 99% ¹ | The same |
+| Dreamcast Soulcalibur, fight | **57.4 pictures a second**, 55.6 at our clocks | 38.25 | 55.5 | not measured this way | Exact index ranges (`idxrange`), the idea of our `flycast-range` patch |
+| GBA V-Rally 3 | 14 to 20% of a core | about 40% (6.7 ms a picture) | | the same core | gpSP's recompiler against mGBA. Both hold full speed, so this is battery, and gpSP is less accurate |
+
+¹ On C at 1416 MHz, with a file that differs from the signed one only for other games: the whole run of about 85 s with its start and menus, by sound samples,
+so not the same stretch as PaperPlane's. Build 20 [plays N64 games with ParaLLEl too](../tools/a53/gaming-trial/PARALLEL.md#build-20s-core-on-c), each with the
+renderer that draws it right.
 
 **Ahead or level.** Press to picture is far quicker on birdOS in the Mega Drive game (23 against
 61 ms) and in Crazy Taxi (44 against 120). All light systems run at full speed on both. **Not
@@ -118,8 +122,7 @@ by us. The cost is memory the kernel cannot reclaim for a few seconds.
 
 ## What this does not show
 
-- **How much is the core and how much is Mesa.** Run ParaLLEl N64 in our own system, with and without
-  a change like theirs.
+- **How much is Mesa.** ParaLLEl runs in our own system now. A change like theirs was not tried with it.
 - **That gln64 draws every game right.** It is older and in general less accurate than GLideN64. Menus, the
   castle, the F-Zero X race and the Mario Kart race looked right in screenshots. Nobody compared them with a console.
 - **Sound by ear, or a long session's heat.**

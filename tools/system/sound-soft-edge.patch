@@ -1,7 +1,7 @@
 From: birdOS
 Subject: No click where a game's sound stops or goes on
 
-Off: no build applies this yet. Lay it over bird-pipewire.patch and the rest.
+Off: soft_edge in apps.sh is 0. It goes over bird-pipewire.patch and the rest.
 
 A game's sound broke off in the middle of a wave at every pause, at a game's
 end and wherever a picture came too late, and began again the same way. Each of

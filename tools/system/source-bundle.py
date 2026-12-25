@@ -41,7 +41,6 @@ COMPAT = "providers/compat.tar.gz"
 # Locked inputs that are not source. They stay out of the bundle.
 NOT_SOURCE = {
     COMPAT: "prebuilt libraries of Ubuntu 19.10 and ROCKNIX; their sources are under locked/providers/compat/",
-    "providers/drastic.tar.gz": "DraStic by Exophase: a closed program, no source exists to offer",
     "providers/PortMaster.zip": "PortMaster's release; its scripts' source is PortMaster-GUI.tgz",
     "providers/koreader.zip": "PortMaster's KOReader port: not part of the image",
     "boot/rtl8761b_config.bin": "Realtek firmware: binary only, redistributed unmodified",

@@ -615,7 +615,7 @@ if [ -e /flash/bird/providers ]; then
             test ! -e "$path" && test ! -L "$path" || exit 1
         done
     else
-        for file in /usr/bin/box64 /usr/config/drastic/drastic; do
+        for file in /usr/bin/box64 /usr/lib/libdrastouch.so; do
             /usr/lib/ld-linux-aarch64.so.1 --list "$file" >/dev/null
         done
         test "$(BOX64_NOBANNER=1 BOX64_LOG=0 /usr/bin/box64 /usr/bin/bash-x64 --noprofile --norc -c 'echo $((21+21))')" = 42

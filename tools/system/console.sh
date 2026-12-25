@@ -515,7 +515,7 @@ if [[ $2 != console && $2 != console-packs ]]; then
         test -e usr/lib/libncurses.so.6
         ln -s libncurses.so.6 usr/lib/libtinfo.so.6
         for file in usr/bin/{box64,start_portmaster.sh} \
-            usr/config/{drastic/drastic,PortMaster/release/PortMaster.zip}; do test -s "$file"; done
+            usr/config/{drastic/config/drastic.cfg,PortMaster/release/PortMaster.zip}; do test -s "$file"; done
         # Share identical payloads through SquashFS. The provider stage
         # already checked this configurator archive against the pinned tree.
         (cd usr/config/PortMaster/release
@@ -611,7 +611,9 @@ mkdir -p usr/lib/bird
 grep -q '^/usr/bin/retroarch 0-' usr/lib/bird/first-game
 grep -q '^PSP /usr/bin/ppsspp 0-' usr/lib/bird/first-game
 sed -nE 's|^([A-Za-z0-9_-]+ )?(/[^ ]*).*|\2|p' usr/lib/bird/first-game |
-    while read -r file; do [[ -e .$file || -L .$file ]]; done
+    while read -r file; do [[ $file == /storage/* || -e .$file || -L .$file ]]; done
+# No build holds a file of DraStic: the person adds their own copy (docs/DSPERATE.md).
+python3 -B /recipe/check-no-drastic.py .
 sh /recipe/units.sh "$units"
 # bird-init mounts these itself; its table must say what ROCKNIX's units say.
 while read -r _ where _ options _; do

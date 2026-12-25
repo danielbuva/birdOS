@@ -1063,3 +1063,12 @@ Your save was made with %s, and %s can't use it. It stays there, and comes back 
 This game now runs with %s. %s has another save of it. The one you don't pick is kept.	Este juego ahora usa %s. %s tiene otra partida de él. La que no elijas se conserva.
 There are several saves of this game from %s, and it is not clear which is the last. They stay there.	Hay varias partidas de este juego de %s, y no está claro cuál es la última. Se quedan ahí.
 GOODBYE	HASTA LUEGO
+DS NEEDS DRASTIC	DS NECESITA DRASTIC
+ADD YOUR OWN COPY TO THE CARD.	AÑADE TU PROPIA COPIA A LA TARJETA.
+PUT IT IN THE FOLDER DRASTIC, NEXT TO ROMS.	PONLA EN LA CARPETA DRASTIC, JUNTO A ROMS.
+DRASTIC IS NOT COMPLETE	DRASTIC NO ESTÁ COMPLETO
+SOME FILES ARE MISSING.	FALTAN ARCHIVOS.
+COPY THE WHOLE FOLDER TO THE CARD AGAIN.	COPIA OTRA VEZ TODA LA CARPETA A LA TARJETA.
+THIS DRASTIC DOES NOT WORK	ESTE DRASTIC NO SIRVE
+THIS IS ANOTHER VERSION.	ES OTRA VERSIÓN.
+USE 2.5.2.2 FOR 64-BIT LINUX.	USA LA 2.5.2.2 PARA LINUX DE 64 BITS.

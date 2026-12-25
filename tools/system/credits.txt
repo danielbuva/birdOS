@@ -13,8 +13,8 @@ It is free and never sold. Some parts it carries may only be passed on
 without charge.
 
 Credits
-DraStic, the Nintendo DS emulator, is by Exophase. It is closed software and
-its author has not given this project permission to include it.
+DraStic, the Nintendo DS emulator by Exophase, is not included. You can add
+your own copy to the card.
 ROCKNIX: system files, patches and settings (GPL 2). https://rocknix.org
 Linux, U-Boot, Trusted Firmware-A and the packages Buildroot builds.
 RetroArch and its assets by the libretro project; each core by its authors.

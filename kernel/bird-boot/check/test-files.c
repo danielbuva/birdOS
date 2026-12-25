@@ -154,6 +154,8 @@ int main(int argc, char **argv)
 			reads = 0;
 			broken_at = i % 5 ? 0 : 1 + rand() % 12;
 			err = files_open();
+			if (!err && i % 2)
+				err = files_ahead(argv[3]);
 			if (!err)
 				err = file_find(argv[3], &file);
 			if (!err) {
@@ -191,6 +193,15 @@ int main(int argc, char **argv)
 		if (files_take(&told) || file_find(argv[2], &again) || memcmp(&file, &again, sizeof(file.at[0]) * file.extents + 8))
 			return 1;
 		if (file.extents == 1 && reads)
+			return 1;
+		/* Nothing kept: a file in one piece needs one read at most for its chain, and finds the same. */
+		told.kept_count = 0;
+		if (files_take(&told) || files_ahead(argv[2]))
+			return 1;
+		reads = 0;
+		if (file_find(argv[2], &again) || memcmp(&file, &again, sizeof(file.at[0]) * file.extents + 8))
+			return 1;
+		if (file.extents == 1 && file.bytes / 128 / SECTOR < 60 && reads > 1)
 			return 1;
 	}
 	data = aligned_alloc(64, (file.bytes + SECTOR + 63) & ~63UL);

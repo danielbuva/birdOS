@@ -198,11 +198,12 @@ grep -Pqx '#define MAX_DECOMPRESSOR\t2' "$multi"
 small_parts=1
 [ "$small_parts" = 0 ] || recipe_patch "$recipe/small-parts.patch" -p1 --fuzz=0
 # Linux may start while the card still copies the early archive, if the loader
-# and the selector say so (kernel/bird-boot/README.md). On for the build after 20:
-# the menu 29 to 33 ms sooner on A from memory. With a loader that waits itself,
-# as on every card today, nothing here waits. The selector's words may only come
-# with a kernel that has this.
-late_archive=1
+# and the selector say so (kernel/bird-boot/README.md): the menu 29 to 33 ms sooner
+# on A from memory. Every loader on a card today waits itself, so this is off until
+# the build that comes with one that doesn't. Then the selector says
+# bird.unfinished=1 bird.archive=late again. Those words may only come with a kernel
+# that has this.
+late_archive=0
 if [ "$late_archive" = 1 ]; then
     recipe_patch "$recipe/late-archive.patch" -p1 --fuzz=0
 fi

@@ -449,7 +449,7 @@ portmaster-runtime, which waits for task 44.
 | MPV | ? | bird-mpv-player.sh, Listen and Watch | part | The mpv part: left out when the card has no music or video player |
 | MPV, placebo, LuaJIT | ≈2.1 MB | bird-mpv-player.sh, Listen and Watch | keep | Lua serves only MPV's own scripts: check an MPV without it |
 | PPSSPP | ≈57.2 MB | bird-scope, PSP | part | Already the ppsspp part |
-| DraStic | 17.5 MB | bird-scope through start_drastic.sh, DS | part | Already the ds part. DSperate is the planned replacement |
+| DraStic | 17.5 MB | bird-scope through start_drastic.sh, DS | part | No build holds it: the person adds their own (DSPERATE.md). Here: our settings, touch library and starter |
 | OpenBOR | ≈1.3 MB | bird-scope, OpenBOR | part | The openbor part, so that it can be left out |
 | OpenBOR starter and settings | ? | bird-scope, OpenBOR | keep | Under 10 KB |
 | KOReader | ≈109 MB | bird-scope, Read | part | Already the koreader part. Carries its own libraries |

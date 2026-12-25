@@ -12,6 +12,12 @@ Reviewed 2026-12-24. A runs build 18 with 17 beside it, C runs build 17. C keeps
 build 18 again since 2026-12-24, so checks written for B can run there. Trials
 are off by default and stay out of an ordinary build.
 
+## Before the first build after 20: DraStic on A, B and C
+
+That build carries no DraStic. On each unit, before installing it, make the folder
+from the unit's own build and check it, then check DS after the update
+([steps](DSPERATE.md#units-a-b-and-c)). A: folder on its card, check after the update owed. B and C: folder with build 20's install, then the check.
+
 ## Order of work
 Set by the phase lead, 2026-12-22. The sections below hold the steps.
 
@@ -420,6 +426,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Leaving a game without a shell, and the quicker close (steps 8 and 9, C, the build after 19) | [RETURN_PATH](RETURN_PATH.md#needs-c) | Host test and emulator. The quicker close is off |
 | Boss Game Studios' lists read by GLideN64 (`n64_boss=1` against `0` in otherwise the same build after 20, C): World Driver Championship and Stunt Racer 64, a race in each. Pictures and sound beside the interpreter's, three positions a game loaded in a fresh start, leaving and coming back, speed over the same 84 seconds | [PARALLEL](../tools/a53/gaming-trial/PARALLEL.md#boss-game-studios-program) | Off. A test cartridge draws right on a computer |
 | N64 pages after coming back (`n64_page=1` against `0` in otherwise the same build after 20, C). All of it before the switch goes on: a position saved by build 20 loads with it. Positions of 18 and 19 are another emulator's and are left alone, as in build 20: the game starts from its own save, nothing crashes. A position saved with it, taken back to build 20, loads or is refused, and the game's own save has the same checksum before and after. Then ten exits and ten returns of each, alternating, in Super Mario 64 and in Pokemon Stadium on the page for choosing Pokemon: the page is whole at once, and leaving and coming back are no slower. Slower: numbers to dani first | [PARALLEL](../tools/a53/gaming-trial/PARALLEL.md#a-page-that-is-drawn-once) | Off. On a computer build 20's core loads the new file, and the pictures match |
+| Game Boy Advance states that go on exactly (`mgba_rest=1`, GB1 to GB4, C, build 22; GB1 before the update, GB4 goes back a build) | [GO_BACK](GO_BACK.md#the-repair-alone) | Off, in no build. On a computer 82 games open each other's states |
 | From game to game without the menu (GS1 to GS8, C, the first build with it) | [GAME_SWITCH](GAME_SWITCH.md#on-c) | Host test and emulator, off, in no build |
 | The last 30 seconds as a video (CL1 to CL6, C, the first build with it; CL1 takes a minute and decides the rest, CL6 with dani) | [CLIPS](CLIPS.md#on-c) | Host test and emulated Linux, off, in no build |
 | Delete and add one emulator (the build after 20; the first build with emulators as parts, B or C) | Run one game of it, leave, `part delete`: `losetup` no longer shows its file, the row goes, saves are there. Then power off: no disk check at the next start. `part add` from the update file: the time of each, and the game goes on where it was. The same with the last RetroArch emulator. With a full card and a save that waits: deleting another part brings it onto the card ([order](CHOICES.md#delete-or-add-one-part-on-the-handheld)) | Host test and emulator, in no build |
