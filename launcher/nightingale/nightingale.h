@@ -98,13 +98,14 @@ static void ng_blend(int x, int y, int width, int height, u32 tone, u32 share) {
 
 /* A mask in one colour. */
 static void ng_mask(int x, int y, const u8 *mask, int width, int height, u32 tone, u32 alpha) {
-    for (int row = 0; row < height; row++) {
-        if (y + row < ng_y0 || y + row >= ng_y1) continue;
+    int left = x < ng_x0 ? ng_x0 - x : 0, right = x + width > ng_x1 ? ng_x1 - x : width;
+    int top = y < ng_y0 ? ng_y0 - y : 0, bottom = y + height > ng_y1 ? ng_y1 - y : height;
+    for (int row = top; row < bottom; row++) {
         u32 *out = ng_back + (u32)(y + row) * NG_W;
         const u8 *from = mask + row * width;
-        for (int column = 0; column < width; column++) {
+        for (int column = left; column < right; column++) {
             u32 a = from[column];
-            if (!a || x + column < ng_x0 || x + column >= ng_x1) continue;
+            if (!a) continue;
             out[x + column] = ng_mix(out[x + column], tone, (a + (a >> 7)) * alpha >> 8);
         }
     }
@@ -115,8 +116,11 @@ static int ng_sin(u32 turn) { return ng_sine[turn & 511U]; }
 static int ng_cos(u32 turn) { return ng_sine[(turn & 511U) + 128U]; }
 
 static u32 ng_root(u64 value) {
+    if (!value) return 0U;
     u64 root = 0U;
-    for (u64 bit = 1ULL << 40; bit; bit >>= 2) {
+    u32 shift = (63U - (u32)__builtin_clzll(value)) & ~1U;
+    if (shift > 40U) shift = 40U;
+    for (u64 bit = 1ULL << shift; bit; bit >>= 2) {
         if (value >= root + bit) {
             value -= root + bit;
             root = (root >> 1) + bit;
@@ -216,7 +220,13 @@ static void ng_clear(void) {
         u32 *out = ng_back + (u32)y * NG_W;
         u32 even = ng_sky(y, y & 1), odd = ng_sky(y, !(y & 1));
         u64 pair = (u64)odd << 32 | even;
-        for (int x = ng_x0 & ~1; x < ng_x1; x += 2) *(u64 *)(out + x) = pair;
+        xrgb_quad quad = (xrgb_quad)pair << 64 | pair;
+        int x = ng_x0 & ~1;
+        for (;x+7<ng_x1;x+=8) {
+            *(xrgb_quad *)(out+x) = quad;
+            *(xrgb_quad *)(out+x+4) = quad;
+        }
+        for (;x<ng_x1;x+=2) *(u64 *)(out+x)=pair;
     }
     for (u32 i = 0U; i < 1100U; i++) {
         u32 a = ng_hash(i * 2U + 1U), b = ng_hash(i * 2U + 2U);
@@ -1177,13 +1187,22 @@ static void ng_present(void) {
         for (int part = ng_x0 / 180; part < (ng_x1 + 179) / 180; part++) {
             const u64 *from = (const u64 *)(ng_back + (u32)y * NG_W + (u32)part * 180U);
             u64 sum = 0xcbf29ce484222325ULL;
-            for (u32 i = 0U; i < 90U; i++) sum = (sum ^ from[i]) * 0x100000001b3ULL;
+            /* Keep the same order and hash, with fewer loop branches. */
+            for (u32 i = 0U; i < 88U; i += 4U) {
+                sum = (sum ^ from[i]) * 0x100000001b3ULL;
+                sum = (sum ^ from[i+1]) * 0x100000001b3ULL;
+                sum = (sum ^ from[i+2]) * 0x100000001b3ULL;
+                sum = (sum ^ from[i+3]) * 0x100000001b3ULL;
+            }
+            sum = (sum ^ from[88]) * 0x100000001b3ULL;
+            sum = (sum ^ from[89]) * 0x100000001b3ULL;
             if (known && sum == ng_shown_sum[y][part]) continue;
             ng_shown_sum[y][part] = sum;
             volatile xrgb_quad *to = (volatile xrgb_quad *)(fb + (u64)(u32)y * RG34XX_FB_STRIDE +
                                                             (u64)(u32)part * 720U);
             const xrgb_quad *quad = (const xrgb_quad *)from;
-            for (u32 n = 0U; n < 45U; n++) to[n] = quad[n];
+            for (u32 n = 0U; n < 44U; n += 2U) { to[n] = quad[n]; to[n+1] = quad[n+1]; }
+            to[44] = quad[44];
             BIRD_PROFILE_RECTANGLE(part * 180, y, 180, 1);
         }
     framebuffer_barrier();
