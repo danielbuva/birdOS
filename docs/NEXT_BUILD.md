@@ -226,7 +226,7 @@ Until the freeze says otherwise 21 may replace 15 and newer, as 20 does.
   ([23 ms](KERNEL_SPECIALIZATION.md#names-and-unused-exports)), `unused_calls_off` and `only_a53`, 35 ms together (E). A build of our own for A with
   all three on, before the freeze, would settle them together.
 - **RetroArch:** `bird-early.patch` and the changed save headers. **Reader:** `reader.patch`.
-- **Cores:** mGBA, Gambatte, N64 as in build 20 (its [nine later switches](HANDHELD_CHECKS.md#n64-repairs-one-at-a-time) off), Saturn (switch off), ScummVM and its two new parts.
+- **Cores:** mGBA, Gambatte, N64 as in build 20 but Yoshi's Story on GLideN64 (its [nine later switches](HANDHELD_CHECKS.md#n64-repairs-one-at-a-time) off), Saturn (switch off), ScummVM and its two new parts.
 - **SYSTEM:** new `bird-carry` and `usr/share/bird/bird-patch.py`; `bird-scope`, `bird-ready`, `bird-store`,
   `bird-game-menu`, PipeWire and `bird-audio` changed.
 - **Looks:** the menu's tree changed, so every look, converted theme and language file made for 20 is

@@ -667,14 +667,15 @@ fits with it because the GPL parts say "or later", `rsp-hle` in every source but
 
 ## One switch for each repair after build 20
 
-Build 21 has build 20's Nintendo 64 emulator, unchanged. What was written after it has a switch each in
+Build 21 has build 20's Nintendo 64 emulator and one line more: Yoshi's Story goes to GLideN64 (`65556cf0`, played on C). What was
+written after it has a switch each in
 [cores.sh](../../system/cores.sh), all off: `n64_second`, `n64_area`, `n64_sky`, `n64_mask`, `n64_nearer`, `n64_left`, `n64_boss`, `n64_page` and
 `n64_shorter`. One goes on per build, when C has played the games it changes beside the day's build
 ([which games](../../../docs/HANDHELD_CHECKS.md#n64-repairs-one-at-a-time)). Then its switch goes away and its patch is an ordinary line
 of the recipe.
 
 [check-n64-switches.py](../../cloud/check-n64-switches.py) runs the recipe on the locked source: all 512 mixes apply, and with all off
-the source is build 20's, byte for byte.
+the source is build 21's, byte for byte.
 
 ### A second picture with a byte for each point
 
