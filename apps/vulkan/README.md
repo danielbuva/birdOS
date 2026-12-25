@@ -5,9 +5,11 @@ that draw with RT64. An experiment: some programs won't start or will draw wrong
 itself stays without Vulkan, and a card without this app pays nothing but one short read when a
 port opens.
 
-**State.** The driver passed all five checks of [check.c](check.c) on a handheld (build 20, kernel
-7.0.11). The page, the window library and the hook for ports have run on a computer only, and RT64
-has only had its shaders compiled there. In no build and not in the store's list.
+**State.** On a handheld (build 20, kernel 7.0.11) the driver passed all five checks of
+[check.c](check.c), the page ran in a window at 60 pictures a second, and RT64's shaders compiled:
+the first time 13.9 s for the general one and 0.6 s for the common ones, afterwards 15 and 7 ms,
+because they are kept. The hook for ports and a real recomp have run on a computer only.
+In no build and not in the store's list.
 
 ## What is in it
 
@@ -16,6 +18,7 @@ has only had its shaders compiled there. In no build and not in the store's list
 | `lib/libvulkan_panfrost.so` | PanVK of Mesa 26.3.3, for the Mali-G31 (Bifrost v7) alone, with [25 patches](upstream.tsv) |
 | `lib/libvulkan.so.1` | Khronos' loader. It looks nowhere but where `VK_DRIVER_FILES` points |
 | `lib/libSDL2-2.0.so.0` | birdOS's SDL, same version and patches, with Vulkan switched on |
+| `recomp/` | Empty stand-ins for GTK, see [recomps](#recomps) |
 | `bin/vulkan` | The row's page: a cube drawn with Vulkan in a window. A runs `bin/check` |
 
 birdOS's OpenGL ES driver is another Mesa (24.0.9) and stays as it is. The hook that gives `lib/`
@@ -44,6 +47,21 @@ Patches 1 to 15 are other people's work, taken with their names from
 [bmdhacks/armsx2-turnip](https://github.com/bmdhacks/armsx2-turnip) and MIT like Mesa. Nothing of ours is sent to
 Mesa or RT64, whose rules on AI-made changes don't allow it.
 
+## Recomps
+
+The Nintendo 64 recomps link GTK for the window that picks a game file. birdOS has no GTK, so they
+wouldn't start. [recomp.c](recomp.c) is a stand-in that says there is no such window. It isn't in
+`lib/`, where every port would find it: the script that starts a recomp adds it last.
+
+```sh
+export LD_LIBRARY_PATH=$LD_LIBRARY_PATH:${VK_DRIVER_FILES%/lib/*}/recomp
+```
+
+Without that window the player's game file has to lie in the recomp's folder already. Zelda 64:
+Recompiled 1.2.2 takes `mm.n64.us.1.0.z64` beside the program when there is a `portable.txt` too (read
+in its source, not tried). **It deletes a file that isn't exactly that version**, so it must only
+ever get a copy. Without a game its own start screen appears, in emulation with a software driver.
+
 ## Build and try
 
 `tools/apps/release.sh KEY OUT vulkan`. It installs LLVM in the build container, because Mesa
@@ -54,7 +72,6 @@ tried one step at a time. 6 also times 4,000 draws.
 
 ## Owed on a handheld
 
-1. The page: does the cube turn at 60 pictures a second, and does B leave it?
-2. How long RT64's shaders take, first and second time.
-3. A port that uses Vulkan through SDL, and one from PortMaster.
-4. Ordinary ports with the app installed: they get its SDL too.
+1. The package itself: opened from Tools, left with B, and its hook with a port of each kind.
+2. Ordinary ports with the app installed: they get its SDL too.
+3. A recomp's start screen, then a recomp with a game.

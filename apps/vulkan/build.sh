@@ -97,6 +97,14 @@ mkdir "$b/sdl"
  make -j"$(nproc)") >"$b/sdl.log" 2>&1 || { tail -20 "$b/sdl.log"; exit 1; }
 $cross-strip --strip-unneeded -o "$out/lib/libSDL2-2.0.so.0" "$b/sdl/build/.libs/libSDL2-2.0.so.0"
 
+# What recomps link for a window that picks a file (README.md).
+mkdir "$out/recomp"
+for name in libgtk-3.so.0 libgdk-3.so.0 libpangocairo-1.0.so.0 libpango-1.0.so.0 libharfbuzz.so.0 libatk-1.0.so.0 \
+    libcairo-gobject.so.2 libcairo.so.2 libgdk_pixbuf-2.0.so.0 libgio-2.0.so.0 libgobject-2.0.so.0 libglib-2.0.so.0; do
+    $cross-gcc -Os -s -shared -fPIC -nostdlib -Wall -Wextra -Werror -Wl,-z,max-page-size=4096 -Wl,-soname,$name \
+        -o "$out/recomp/$name" "$recipe/recomp.c"
+done
+
 # Our page and the checks it runs.
 mkdir "$b/shaders"
 for s in "$recipe"/shaders/*; do
