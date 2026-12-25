@@ -449,6 +449,99 @@ static void variant_drop(const char *from)
             variants[i].from[0] = 0;
 }
 
+/* ---- Measuring a trial: only while BIRD_FILES/measure is there ---- */
+
+static struct {
+    FILE *out;
+    int tour_ms;            /* each channel this long, by itself; 0: the person presses */
+    long tour_at, start, from, picture;
+    int steps, channel;
+    unsigned long long player_ticks, app_ticks;
+    long dropped, late, width, height;
+    char codec[24], hwdec[24];
+} meter;
+
+/* Processor time of one process, its threads included, in milliseconds. */
+static unsigned long long cpu_ms(pid_t pid)
+{
+    char path[40], line[600];
+    snprintf(path, sizeof(path), "/proc/%d/stat", (int)pid);
+    FILE *f = pid > 0 ? fopen(path, "re") : NULL;
+    size_t n = f ? fread(line, 1, sizeof(line) - 1, f) : 0;
+    if (f)
+        fclose(f);
+    line[n] = 0;
+    const char *after = strrchr(line, ')');
+    unsigned long long user = 0, system = 0;
+    if (!after || sscanf(after + 1, " %*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %llu %llu", &user, &system) != 2)
+        return 0;
+    return (user + system) * 1000 / (unsigned long long)sysconf(_SC_CLK_TCK);
+}
+
+/* One line for the channel that is being left. No name and no address. */
+static void meter_line(void)
+{
+    if (!meter.out || !meter.from)
+        return;
+    long held = kit_now() - meter.from;
+    fprintf(meter.out, "channel=%d picture_ms=%ld held_ms=%ld size=%ldx%ld codec=%s hwdec=%s dropped=%ld late=%ld "
+            "player_cpu_ms=%llu app_cpu_ms=%llu\n", meter.channel, meter.picture, held, meter.width, meter.height,
+            *meter.codec ? meter.codec : "-", *meter.hwdec ? meter.hwdec : "-", meter.dropped, meter.late,
+            cpu_ms(player.pid) - meter.player_ticks, cpu_ms(getpid()) - meter.app_ticks);
+    fflush(meter.out);
+    meter.from = 0;
+}
+
+static void meter_channel(void)
+{
+    if (!meter.out)
+        return;
+    meter_line();
+    meter.from = meter.start ? meter.start : kit_now(); /* the first one: from the press */
+    meter.start = 0;
+    meter.picture = -1;
+    meter.channel = position + 1;
+    meter.dropped = meter.late = meter.width = meter.height = 0;
+    meter.codec[0] = meter.hwdec[0] = 0;
+    meter.player_ticks = cpu_ms(player.pid);
+    meter.app_ticks = cpu_ms(getpid());
+}
+
+static void meter_heard(const char *line)
+{
+    static const struct { const char *name; long *number; char *text; } wanted[] = {
+        { "\"name\":\"decoder-frame-drop-count\"", &meter.dropped, NULL },
+        { "\"name\":\"frame-drop-count\"", &meter.late, NULL },
+        { "\"name\":\"width\"", &meter.width, NULL },
+        { "\"name\":\"height\"", &meter.height, NULL },
+        { "\"name\":\"video-format\"", NULL, meter.codec },
+        { "\"name\":\"hwdec-current\"", NULL, meter.hwdec },
+    };
+    const char *data = strstr(line, "\"data\":");
+    if (!data)
+        return;
+    data += 7;
+    for (size_t i = 0; i < sizeof(wanted) / sizeof(*wanted); i++) {
+        if (!strstr(line, wanted[i].name))
+            continue;
+        if (wanted[i].number)
+            *wanted[i].number = atol(data);
+        else if (*data == '"')
+            snprintf(wanted[i].text, sizeof(meter.codec), "%.*s", (int)strcspn(data + 1, "\""), data + 1);
+    }
+}
+
+static void meter_watch(void)
+{
+    static const char *const properties[] = { "decoder-frame-drop-count", "frame-drop-count", "width", "height",
+                                              "video-format", "hwdec-current" };
+    for (size_t i = 0; i < sizeof(properties) / sizeof(*properties); i++) {
+        char command[120];
+        snprintf(command, sizeof(command), "{\"command\":[\"observe_property\",%zu,\"%s\"]}\n", i + 10, properties[i]);
+        radio_send(&player, command);
+    }
+}
+
 static void json(FILE *f, const char *s)
 {
     for (; *s; s++) {
@@ -532,6 +625,7 @@ static void open_channel(void)
     const struct tv_channel *c = channel();
     open_at = 0;
     shown_picture = false;
+    meter_channel();
     jobs_pause(true);
     if (!tv_url(playing, c, address, sizeof(address))) {
         note = "This channel's address doesn't work";
@@ -621,8 +715,12 @@ static void banner(void)
 static void heard(struct radio_player *p, const char *line)
 {
     (void)p;
-    if (strstr(line, "\"event\":\"playback-restart\""))
+    if (strstr(line, "\"event\":\"playback-restart\"")) {
+        if (meter.from && meter.picture < 0)
+            meter.picture = kit_now() - meter.from;
         shown_picture = true;
+    } else if (meter.out)
+        meter_heard(line);
 }
 
 static void rearm(void)
@@ -817,19 +915,34 @@ static bool watch(struct tv_list *from, const uint32_t *channels, int count, int
     before = -1;
     watching = true;
     banner_up = false;
+    meter.start = kit_now();
     /* The one screen change: it goes on beside the network's work. */
     player_command("{\"command\":[\"set_property\",\"force-window\",true]}\n");
     show_channel();
     kit_page("TV");
     kit_text_center(220, 3, KIT_TEXT, name);
     kit_show();
+    if (meter.out) {
+        radio_warm(&player);
+        meter_watch();
+        meter.tour_at = kit_now() + meter.tour_ms;
+    }
     open_channel();
     radio_sleep_after(&player, minutes); /* from when you sat down, not from each channel */
     banner();
     rearm();
     long asleep = -1;
     for (;;) {
-        struct kit_event e = kit_wait(30000);
+        long left = meter.tour_ms ? meter.tour_at - kit_now() : 30000;
+        struct kit_event e = kit_wait(left > 0 ? (int)left : 0);
+        /* The tour: every channel once, then every one again, then back to the home page. */
+        if (meter.tour_ms && kit_now() >= meter.tour_at) {
+            if (++meter.steps >= 2 * order_count)
+                break;
+            meter.tour_at = kit_now() + meter.tour_ms;
+            step_channel(1, false);
+            rearm();
+        }
         /* A picture is being watched: the panel stays lit. */
         kit_light();
         struct timespec boot, awake;
@@ -889,6 +1002,8 @@ static bool watch(struct tv_list *from, const uint32_t *channels, int count, int
         }
         rearm();
     }
+    meter_line();
+    meter.tour_ms = 0;
     open_at = settled_at = 0;
     watching = false;
     banner_hide();
@@ -1401,6 +1516,16 @@ int main(int argc, char **argv)
     player_options();
     read_line("quality", quality, sizeof(quality));
     best = !strcmp(quality, "best");
+    char measure[600], seconds[16] = "";
+    snprintf(measure, sizeof(measure), "%s/measure", files);
+    FILE *asked = fopen(measure, "re");
+    if (asked) {
+        if (fgets(seconds, sizeof(seconds), asked))
+            meter.tour_ms = atoi(seconds) * 1000;
+        fclose(asked);
+        snprintf(measure, sizeof(measure), "%s/times.txt", files);
+        meter.out = fopen(measure, "ae");
+    }
 
     if (!kit_open(0))
         return 1;
@@ -1468,6 +1593,12 @@ int main(int argc, char **argv)
             }
             if (direct)
                 stay = watch(&single, &first_only, 1, 0);
+            continue;
+        }
+        if (meter.tour_ms && have_list && net == NET_UP && list.channels) {
+            view_all(-1, NULL);
+            stay = watch(&list, view, view_count, 0);
+            redraw = true;
             continue;
         }
         struct kit_event e = kit_wait_press(-1);

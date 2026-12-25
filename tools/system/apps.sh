@@ -28,6 +28,8 @@ apps_prepare_mpv_sources() {
     local inputs=$1 recipe=$2 bird=$3
     apps_unpack "$inputs" mpv mpv
     recipe_patch "$recipe/bird-mpv.patch" -d mpv -p1 --fuzz=0
+    # A decoded film goes to the display plane in its own colours (docs/VIDEO_DECODE.md).
+    if (( video_decoder )); then recipe_patch "$recipe/mpv-plane-color.patch" -d mpv -p1 --fuzz=0; fi
     cp "$recipe/bird-mpv.h" "$bird/bird-position.h" mpv/player/
 }
 # The production caller performs the SDK adapter check before this edit.
@@ -46,6 +48,8 @@ apps_prepare_frontend_inputs() {
 # A game's sound falls to silence and rises again instead of breaking off (docs/AUDIO_SESSION.md, "Clicks at a
 # game's edges"). Off until a build with it has been heard on C and leaving a game was timed.
 soft_edge=0
+# kernel.sh's video_decoder (docs/VIDEO_DECODE.md).
+video_decoder=0
 # The caller has changed into the extracted RetroArch directory.
 apps_patch_frontend() {
     local recipe=$1 contract=$2 patch
