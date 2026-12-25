@@ -49,6 +49,7 @@ builds up to 20.
 | curl 8.24.0 | Buildroot's f0cda000bc in `buildroot.patch`: 14 CVEs, two of them use-after-frees in the OpenSSL backend (CVE-2026-111878, -111952). NTLM is gone, nothing of ours uses it | The same version the scraper and Moonlight already pin |
 | glibc 2.41-194 | Buildroot's e6cc93e60b: CVE-2026-121757, -136270, -145112, -146837, -148716. Each needs a hostile setting or a failed allocation, taken because the volumes are rebuilt anyway | `elf/dynamic-link.h` is unchanged, our relocation patch applies |
 | libarchive 3.8.12 | Not on Buildroot's branch, which has 3.8.10. mpv reads a file by its content, so a "video" that is an archive reaches it | Release signature of key 659C84C0…2B36, which also signed 3.8.10 |
+| Book reader: MuPDF 1.25.6 | CVE-2026-3308, a very wide image in a PDF overran its row buffer. Two size checks in [reader.patch](../tools/system/reader.patch), after MuPDF 1.28.6's | On x86-64, with MuPDF's own library: the old code accepted a row that wraps, the new one refuses it, and four normal depths decode to the same bytes. The reader stage has to be rebuilt |
 | `btmon` left out | [prune.sh](../tools/system/prune.sh): nothing runs it, and leaving it out answers CVE-2026-105460. The Bluetooth guest check uses Ubuntu's own | By reading the callers |
 | Linux: two backports | [bluetooth-index-list.patch](../tools/system/bluetooth-index-list.patch) (CVE-2026-143781, from 7.3.8) and [rtw88-sdio-tx-padding.patch](../tools/system/rtw88-sdio-tx-padding.patch) (CVE-2026-139688, from 7.3.6). Both faults are in 7.0.11; 7.0.y ended at 7.0.14 without either | Apply with zero fuzz (no vendor patch touches the two files), and both objects compile for arm64 with clang. Not booted |
 
@@ -88,6 +89,8 @@ Not taken, on purpose:
 - wlroots 0.20 also checks the length of other X11 window properties. 0.19.3
   does not. An X11 client here is a port running as root, so it gains nothing
   by that; it is the same for CVE-2026-121604.
+- The reader's other libraries (MuPDF's smaller faults, LibreSSL 4.1.0) are as
+  they were.
 - The book reader builds its own zstd 1.5.7, libarchive 3.7.9 and others from
   `reader.sources`, which Buildroot does not touch. CVE-2026-124851 (zstd up to
   1.5.7, leftover memory in unpacked output) covers that copy; the reader has no
@@ -124,7 +127,8 @@ The real build and a handheld still have to show:
    against the build before; an SSH and SFTP login, and a wrong password; a
    PortMaster download over TLS (ports find the new libraries); Wi-Fi and a
    Bluetooth gamepad with the new kernel patches; a film; a PSP
-   game with a movie (WipEout Pure or Burnout Legends on B); one X11 port.
+   game with a movie (WipEout Pure or Burnout Legends on B); one X11 port; a PDF
+   with pictures in the book reader.
 
 ## Linux 7.0 stable follow-up — analysis / needs-owner-review
 

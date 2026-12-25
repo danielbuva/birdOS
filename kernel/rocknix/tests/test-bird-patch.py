@@ -1,0 +1,326 @@
+#!/usr/bin/env python3
+"""A patch beside a game becomes a game of its own (bird-patch.py, docs/PATCHES.md).
+
+The patches are written here by small encoders that use every record kind. The
+xdelta ones come from the real xdelta3, and are skipped where it is missing."""
+import importlib.util
+import pathlib
+import random
+import shutil
+import struct
+import subprocess
+import sys
+import tempfile
+import unittest
+import zipfile
+import zlib
+
+ROOT = pathlib.Path(__file__).resolve().parents[3]
+sys.dont_write_bytecode = True
+XDELTA = shutil.which("xdelta3")
+
+
+def load(name, path):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+PATCH = load("bird_patch", ROOT / "bird-patch.py")
+INDEX = load("bird_library_index", ROOT / "bird-library-index.py")
+
+random.seed(7)
+ORIGINAL = random.randbytes(200_000)
+CHANGED = bytearray(ORIGINAL)
+CHANGED[10:20] = b"TRANSLATED"
+CHANGED[5000:5600] = b"\x55" * 600
+CHANGED[9000:9100] = ORIGINAL[100:200]
+CHANGED += b"more text at the end" * 50
+CHANGED = bytes(CHANGED)
+
+
+def beat(value):
+    out = bytearray()
+    while True:
+        byte, value = value & 0x7F, value >> 7
+        if not value:
+            return bytes(out + bytes([byte | 0x80]))
+        out.append(byte)
+        value -= 1
+
+
+def sealed(body, before, after):
+    body += struct.pack("<II", zlib.crc32(before), zlib.crc32(after))
+    return body + struct.pack("<I", zlib.crc32(body))
+
+
+def ips(before=ORIGINAL, after=CHANGED):
+    """Data records, one run, and growth."""
+    out = bytearray(b"PATCH")
+
+    def record(offset, data):
+        out.extend(offset.to_bytes(3, "big") + len(data).to_bytes(2, "big") + data)
+
+    record(10, after[10:20])
+    out.extend((5000).to_bytes(3, "big") + b"\0\0" + (600).to_bytes(2, "big") + b"\x55")
+    record(9000, after[9000:9100])
+    record(len(before), after[len(before):])
+    return bytes(out + b"EOF")
+
+
+def bps(before=ORIGINAL, after=CHANGED):
+    """SourceRead, TargetRead, SourceCopy and a TargetCopy that overlaps itself."""
+    out = bytearray(b"BPS1" + beat(len(before)) + beat(len(after)) + beat(0))
+
+    def action(kind, length):
+        out.extend(beat((length - 1) << 2 | kind))
+
+    def signed(value):
+        out.extend(beat(abs(value) << 1 | (value < 0)))
+
+    action(0, 10)
+    action(1, 10)
+    out.extend(after[10:20])
+    action(0, 4980)
+    action(1, 1)
+    out.extend(b"\x55")
+    action(3, 599)
+    signed(5000)
+    action(0, 3400)
+    action(2, 100)
+    signed(100)
+    action(0, len(before) - 9100)
+    action(1, len(after) - len(before))
+    out.extend(after[len(before):])
+    return sealed(bytes(out), before, after)
+
+
+def ups(before=ORIGINAL, after=CHANGED):
+    out = bytearray(b"UPS1" + beat(len(before)) + beat(len(after)))
+    padded = before.ljust(len(after), b"\0")
+    at = last = 0
+    while at < len(after):
+        if padded[at] == after[at]:
+            at += 1
+            continue
+        start = at
+        while at < len(after) and padded[at] != after[at]:
+            at += 1
+        out.extend(beat(start - last) + bytes(a ^ b for a, b in zip(padded[start:at], after[start:at])) + b"\0")
+        last = at = at + 1
+    return sealed(bytes(out), before, after)
+
+
+def ppf3(before, changes, checked=True):
+    out = bytearray(b"PPF30\x02" + b"d".ljust(50) + bytes([0, checked, 0, 0]))
+    if checked:
+        out.extend(before[0x9320:0x9720])
+    for offset, data in changes:
+        out.extend(struct.pack("<QB", offset, len(data)) + data)
+    return bytes(out)
+
+
+class Formats(unittest.TestCase):
+    def setUp(self):
+        self.work = pathlib.Path(tempfile.mkdtemp(prefix="bird-patch-"))
+        self.addCleanup(shutil.rmtree, self.work)
+        self.game = self.work / "Quest.sfc"
+        self.game.write_bytes(ORIGINAL)
+
+    def apply(self, name, data, game=None):
+        patch = self.work / name
+        patch.write_bytes(data)
+        game = game or self.game
+        chosen, skip = PATCH.pick(patch, PATCH.mapped(patch), [game], (".sfc", ".zip", ".cue"), False, PATCH.nothing)
+        out = self.work / "made"
+        proved = PATCH.make(patch, chosen, skip, out)
+        return proved, out.read_bytes()
+
+    def test_three_cartridge_formats(self):
+        for name, data, proved in (("Quest.ips", ips(), False), ("Quest.bps", bps(), True),
+                                   ("Quest.ups", ups(), True)):
+            with self.subTest(name):
+                self.assertEqual(self.apply(name, data), (proved, CHANGED))
+        self.assertEqual(self.game.read_bytes(), ORIGINAL)
+
+    def test_ips_can_shorten(self):
+        data = b"PATCH" + b"\0\0\0\0\x02hi" + b"EOF" + (1000).to_bytes(3, "big")
+        self.assertEqual(self.apply("Quest.ips", data)[1], b"hi" + ORIGINAL[2:1000])
+
+    def test_another_version_is_refused(self):
+        self.game.write_bytes(ORIGINAL[:-1] + b"!")
+        for name, data in (("Quest.bps", bps()), ("Quest.ups", ups())):
+            with self.subTest(name), self.assertRaisesRegex(PATCH.Refused, "another version"):
+                self.apply(name, data)
+        self.assertFalse((self.work / "made").exists())
+
+    def test_damaged_files_leave_nothing(self):
+        for name, data in (("Quest.ips", b"PATCH\0\0"), ("Quest.ips", b"nonsense"), ("Quest.bps", bps()[:-3]),
+                           ("Quest.ups", b"UPS1"), ("Quest.ppf", b"PPF30"), ("Quest.xdelta", b"\xd6\xc3\xc4\0\x01\x05"),
+                           ("Quest.ips", b"PATCH" + b"\xff\xff\xff\xff\xff")):
+            with self.subTest(name=name, data=data[:12]), self.assertRaises(PATCH.Refused):
+                self.apply(name, data)
+            self.assertEqual(sorted(p.name for p in self.work.iterdir() if p.suffix != pathlib.Path(name).suffix),
+                             ["Quest.sfc"])
+            (self.work / name).unlink()
+
+    def test_random_damage_never_crashes(self):
+        for name, data in (("Quest.ips", ips()), ("Quest.bps", bps()), ("Quest.ups", ups())):
+            for _ in range(60):
+                broken = bytearray(data)
+                for _ in range(3):
+                    broken[random.randrange(4, len(broken))] = random.randrange(256)
+                if name != "Quest.ips":     # past the file's own checksum, into the parser
+                    broken[-4:] = struct.pack("<I", zlib.crc32(broken[:-4]))
+                try:
+                    self.apply(name, bytes(broken))
+                except PATCH.Refused:
+                    pass
+
+    def test_header_of_a_copier(self):
+        self.game.write_bytes(bytes(512) + ORIGINAL)
+        self.assertEqual(self.apply("Quest.bps", bps()), (True, CHANGED))
+
+    def test_game_in_a_zip(self):
+        packed = self.work / "Quest.zip"
+        with zipfile.ZipFile(packed, "w") as archive:
+            archive.writestr("Quest.sfc", ORIGINAL)
+        self.assertEqual(self.apply("Quest.bps", bps(), packed), (True, CHANGED))
+
+    def test_disc_patch_checks_the_disc(self):
+        disc = self.work / "Disc.bin"
+        disc.write_bytes(ORIGINAL)
+        cue = self.work / "Disc.cue"
+        cue.write_text('FILE "Disc.bin" BINARY\n  TRACK 01 MODE2/2352\n')
+        data = ppf3(ORIGINAL, [(100, b"hello"), (150_000, b"world")])
+        proved, made = self.apply("Disc.ppf", data, cue)
+        self.assertTrue(proved)
+        self.assertEqual((made[100:105], made[150_000:150_005], len(made)), (b"hello", b"world", len(ORIGINAL)))
+        disc.write_bytes(bytes(200_000))
+        with self.assertRaisesRegex(PATCH.Refused, "another version"):
+            self.apply("Disc.ppf", data, cue)
+
+    @unittest.skipUnless(XDELTA, "xdelta3 is not installed")
+    def test_xdelta_from_xdelta3(self):
+        big = random.randbytes(3_000_000) + b"a line of dialogue. " * 20000
+        after = bytearray(big)
+        for at in range(0, len(after), 50_000):
+            after[at:at + 7] = b"ENGLISH"
+        after = bytes(after[:1000] + b"new words " * 3000 + after[1000:])
+        (self.work / "old").write_bytes(big)
+        (self.work / "new").write_bytes(after)
+        self.game.write_bytes(big)
+        for options in ([], ["-S", "lzma"], ["-S", "none"], ["-n"], ["-W", "131072"], ["-9", "-S", "lzma"]):
+            with self.subTest(options=options):
+                made = self.work / "Quest.xdelta"
+                subprocess.run([XDELTA, "-e", "-f", *options, "-s", self.work / "old", self.work / "new", made],
+                               check=True)
+                proved, out = self.apply("Quest.xdelta", made.read_bytes())
+                self.assertEqual((proved, out == after), ("-n" not in options, True))
+        self.game.write_bytes(big[::-1])
+        with self.assertRaisesRegex(PATCH.Refused, "another version"):
+            self.apply("Quest.xdelta", made.read_bytes())
+
+
+class OnACard(unittest.TestCase):
+    def setUp(self):
+        self.card = pathlib.Path(tempfile.mkdtemp(prefix="bird-patch-card-"))
+        self.addCleanup(shutil.rmtree, self.card)
+        self.snes = self.card / "ROMS/SNES"
+        self.snes.mkdir(parents=True)
+        (self.snes / "Quest.sfc").write_bytes(ORIGINAL)
+
+    def index(self, *options):
+        subprocess.run([sys.executable, "-B", ROOT / "bird-library-index.py", self.card, *options],
+                       check=True, capture_output=True)
+
+    def table(self):
+        return [line.split("\t") for line in (self.card / "Bird/library/patches.tsv").read_text().splitlines()]
+
+    def names(self):
+        text = (self.card / "Bird/library/inventory.tsv").read_text()
+        return [name for name in ("Quest.sfc", "Quest (Patched).sfc", "Quest (English).sfc") if name in text]
+
+    def test_drop_a_patch_and_it_is_a_game(self):
+        self.index()
+        (self.snes / "Quest.ips").write_bytes(ips())
+        self.index()
+        self.assertEqual((self.snes / "Quest (Patched).sfc").read_bytes(), CHANGED)
+        self.assertEqual((self.snes / "Quest.sfc").read_bytes(), ORIGINAL)
+        self.assertFalse((self.snes / "Quest.ips").exists())    # RetroArch would patch the original with it
+        self.assertTrue((self.snes / "patches/Quest.ips").exists())
+        self.assertEqual(self.names(), ["Quest.sfc", "Quest (Patched).sfc"])
+        self.assertEqual(self.table()[0][:4], ["ROMS/SNES", "Quest.ips", "unproven", "Quest (Patched).sfc"])
+        self.index()
+        self.index("--force")
+        self.assertEqual(len(list(self.snes.glob("*.sfc"))), 2)
+        self.assertEqual(len(self.table()), 1)
+
+    def test_any_name_when_the_patch_knows_its_game(self):
+        (self.snes / "Quest (English).bps").write_bytes(bps())
+        self.index()
+        self.assertEqual((self.snes / "Quest (English).sfc").read_bytes(), CHANGED)
+        self.assertEqual(self.table()[0][2], "made")
+
+    def test_wrong_version_stays_and_says_so_until_the_game_comes(self):
+        (self.snes / "Quest.sfc").write_bytes(b"other" * 100)
+        (self.snes / "Quest.bps").write_bytes(bps())
+        self.index()
+        self.assertTrue((self.snes / "Quest.bps").exists())
+        self.assertEqual(self.table()[0][2:], ["refused", "",
+                                               "This patch is for another version of the game."])
+        (self.snes / "Quest (Rev 1).sfc").write_bytes(ORIGINAL)
+        self.index()
+        self.assertEqual((self.snes / "Quest (Patched).sfc").read_bytes(), CHANGED)
+        self.assertEqual(self.table()[0][2], "made")
+
+    def test_nothing_is_written_over(self):
+        (self.snes / "Quest (Patched).sfc").write_bytes(b"mine")
+        (self.snes / "Quest.ips").write_bytes(ips())
+        self.index()
+        self.assertEqual((self.snes / "Quest (Patched).sfc").read_bytes(), b"mine")
+        self.assertEqual((self.snes / "Quest (Patched) 2.sfc").read_bytes(), CHANGED)
+
+    def test_disc_in_its_own_folder(self):
+        disc = self.card / "ROMS/PS/Disc"
+        disc.mkdir(parents=True)
+        (disc / "Disc (Track 1).bin").write_bytes(ORIGINAL)
+        (disc / "Disc (Track 2).bin").write_bytes(b"music" * 1000)
+        (disc / "Disc.cue").write_text('FILE "Disc (Track 1).bin" BINARY\n  TRACK 01 MODE2/2352\n'
+                                       'FILE "Disc (Track 2).bin" BINARY\n  TRACK 02 AUDIO\n')
+        (disc / "English.bps").write_bytes(bps())
+        self.index()
+        self.assertEqual((disc / "English.bin").read_bytes(), CHANGED)
+        cue = (disc / "English.cue").read_text()
+        self.assertIn('FILE "English.bin"', cue)
+        self.assertIn('FILE "Disc (Track 2).bin"', cue)
+
+    def test_switched_off_and_other_folders(self):
+        (self.snes / "Quest.ips").write_bytes(ips())
+        (self.card / "Bird/library").mkdir(parents=True)
+        (self.card / "Bird/library/keep-patches").touch()
+        ports = self.card / "ROMS/Ports"
+        ports.mkdir(parents=True)
+        (ports / "x.ips").write_bytes(ips())
+        self.index()
+        self.index("--dry-run")
+        self.assertTrue((self.snes / "Quest.ips").exists())
+        self.assertFalse((self.snes / "Quest (Patched).sfc").exists())
+
+    def test_no_room(self):
+        indexer_paths = INDEX.Paths(self.card, None)
+        (self.snes / "Quest.ips").write_bytes(ips())
+        real = shutil.disk_usage
+        self.addCleanup(setattr, shutil, "disk_usage", real)
+        shutil.disk_usage = lambda path: type("u", (), {"free": 1000})()
+        patcher = INDEX.Patcher(indexer_paths, INDEX.ContentGate(None))
+        files, again = patcher(self.snes, "ROMS/SNES", ["Quest.sfc"], ["Quest.ips"], (".sfc",))
+        self.assertEqual((files, again), (["Quest.sfc"], True))
+        self.assertIn("Not enough room", patcher.said["ROMS/SNES"][0][3])
+        self.assertTrue((self.snes / "Quest.ips").exists())
+
+
+if __name__ == "__main__":
+    unittest.main()

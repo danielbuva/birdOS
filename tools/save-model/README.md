@@ -148,7 +148,15 @@ first. **But a game must also never start with another save than the last one un
 6. The note is written last. A resume point that is newer than its save counts.
 
 Found with it: an older build that knows no note leaves the same hole. Accepted, the person went back.
-Not in it: Sega CD's three files, clocks, sync, which formats fit each other.
+
+**A sync that brings another emulator's save** has to leave a note, or the usual one starts on its older save and nobody says so. Two more rules
+(839,526 states, two emulators), both sent to the sync thread before its code is on main:
+
+7. That note names nobody, so that whichever emulator is chosen asks. With the name of the save's emulator, choosing that one starts it
+   unasked, although the usual one's save may be the newer.
+8. A note whose emulator has no save here counts as none.
+
+Not in it: Sega CD's three files, clocks, a sync with three emulators, which formats fit each other.
 
 ## Power cuts
 

@@ -46,6 +46,8 @@ type Kept struct {
 	Path string `json:"path"`
 	Why  string `json:"why"`
 	Size int64  `json:"size"`
+	Kind string `json:"kind,omitempty"` // "save" or "state": what a person would miss first
+	N    int    `json:"n,omitempty"`    // files, when it stands for many
 }
 
 type Plan struct {
@@ -142,7 +144,7 @@ func (p *planner) foreign(v *Volume) string {
 		return "The old system itself"
 	}
 	if !known {
-		return "A volume without anything recognised"
+		return "A part of the card without games or media"
 	}
 	return ""
 }
@@ -170,7 +172,7 @@ func makePlan(c *Contents, card io.ReaderAt, base *baseImage, answers Answers) (
 				}
 			}
 			if n > 0 {
-				p.Kept = append(p.Kept, Kept{fmt.Sprintf("%d: all %d files", v.Number, n), why, size})
+				p.Kept = append(p.Kept, Kept{Path: fmt.Sprintf("%d: all %d files", v.Number, n), Why: why, Size: size, N: n})
 			}
 			continue
 		}
@@ -222,7 +224,13 @@ func (p *planner) needs() {
 }
 
 func (p *planner) keep(s source, why string) {
-	p.Kept = append(p.Kept, Kept{s.String(), why, s.f.Size})
+	k := Kept{Path: s.String(), Why: why, Size: s.f.Size}
+	if stem, _ := cutBattery(s.f.Path); stem != "" && s.f.Size > 0 {
+		k.Kind = "save"
+	} else if why == whyState && !strings.HasSuffix(s.f.Path, ".png") {
+		k.Kind = "state"
+	}
+	p.Kept = append(p.Kept, k)
 }
 
 // move plans one copy and returns its number, or -1.

@@ -38,11 +38,13 @@ pub struct Carry {
     pub told1: u8,
     pub told2: u8,
     pub told3: u8,
+    /// A save the second emulator made on another handheld, until a sync brings it.
+    pub far: u8,
     pub bad: u8,
 }
 
 @derive(Eq, Ord, Hash, Copy)
-pub enum Way { Pick { e: u8 }, Go, Bring, Without, Back, Put, Note, Save, Leave, Writes, Refuses, Half, Room { full: bool }, Cut, Build { old: bool } }
+pub enum Way { Pick { e: u8 }, Go, Bring, Without, Back, Put, Note, Save, Leave, Writes, Refuses, Half, Room { full: bool }, Cut, Build { old: bool }, Far, Land { says: bool } }
 
 @derive(Copy)
 pub struct Bring {
@@ -65,7 +67,15 @@ pub struct Bring {
     pub waits_for_room: bool = true,
     /// No start when the card takes no note.
     pub needs_note: bool = true,
+    /// A sync may bring one of another handheld. What it notes then, where no note is: 0 nothing,
+    /// 2 the emulator of that save, as 324ecb319 does, NOBODY a name that no emulator has.
+    pub syncs: bool = false,
+    pub guess: u8 = 4u8,
+    /// A note whose emulator has no save here counts as none.
+    pub note_old: bool = true,
 }
+const NOBODY: u8 = 4u8
+const HERE: u8 = 9u8
 
 fn emu(c: Carry, e: u8) -> Emu { if e == 1u8 { c.e1 } else if e == 2u8 { c.e2 } else { c.e3 } }
 fn with_emu(c: Carry, e: u8, x: Emu) -> Carry {
@@ -86,7 +96,8 @@ fn point_newer(x: Emu) -> bool { x.point != 0u8 && x.point != x.srm && x.over ==
 
 fn newest(c: Carry) -> u8 {
     let v = c.made
-    while v != 0u8 && marked(c.gone, v) { v = v - 1u8 }
+    // One that no sync has brought yet is not here.
+    while v != 0u8 && (marked(c.gone, v) || c.far == v) { v = v - 1u8 }
     v
 }
 
@@ -160,7 +171,8 @@ fn decides(m: Bring, c: Carry) -> Carry {
     let me = c.now
     let last = c.note
     if last == me || last == 0u8 && me == 1u8 { return begin_on(t) }
-    let waits = emu(t, me).ram != 0u8 || last != 0u8 && emu(t, last).ram != 0u8
+    let waits = emu(t, me).ram != 0u8 || last != 0u8 && last != NOBODY && emu(t, last).ram != 0u8
+    if last == NOBODY { last = 0u8 }
     if m.ram_too && last == 0u8 { waits = t.e1.ram != 0u8 || t.e2.ram != 0u8 || t.e3.ram != 0u8 }
     if waits { t = tried(t) }
     // The card still refuses this one's state. a0ec3ccdb lets it play and leaves the note, which is then wrong.
@@ -218,6 +230,8 @@ impl verify.Named<Way> for Carrier {
             Way.Room { full } => if full { "the card is full" } else { "space is freed" },
             Way.Cut => "the power goes",
             Way.Build { old } => if old { "an older build runs" } else { "the new build runs again" },
+            Way.Far => "the second emulator saves on another handheld",
+            Way.Land { says } => if says { "a sync brings that save, and a note" } else { "a sync brings that save" },
         }
     }
 }
@@ -226,7 +240,7 @@ impl verify.Model<Carry, Way> for Carrier {
     fn init(_m: Self, mut out: Vec<Carry>) {
         let none = Emu { srm: 0u8, point: 0u8, over: 0u8, ram: 0u8, stuck: false }
         out.push(Carry { e1: none, e2: none, e3: none, now: 1u8, note: 0u8, ran: 0u8, at: 0u8, from: 0u8, bat: 0u8, made: 0u8, on1: 0u8, on2: 0u8, on3: 0u8,
-            kept: 0u8, gone: 0u8, full: false, cuts: 0u8, old_build: false, told1: 0u8, told2: 0u8, told3: 0u8, bad: 0u8 })
+            kept: 0u8, gone: 0u8, full: false, cuts: 0u8, old_build: false, told1: 0u8, told2: 0u8, told3: 0u8, far: 0u8, bad: 0u8 })
     }
 
     fn actions(m: Self, c: Carry, mut out: Vec<Way>) {
@@ -244,6 +258,15 @@ impl verify.Model<Carry, Way> for Carrier {
         if c.at == 0u8 {
             out.push(Way.Go)
             for e: u8 in 1..4u8 { if e != c.now && (e != 3u8 || m.r.three) { out.push(Way.Pick { e }) } }
+            if m.r.syncs && c.far == 0u8 && c.made < m.r.saves { out.push(Way.Far) }
+            // No sync while a save is on its way to the card, and none over one that is there.
+            if c.far != 0u8 && c.far != HERE && !c.full && c.e2.srm == 0u8 && c.e2.point == 0u8
+                && c.e1.ram == 0u8 && c.e2.ram == 0u8 && c.e3.ram == 0u8 {
+                // Without one the note is left out only if the usual save is newer: by an hour, or any time less.
+                let noted = c.note != 0u8 && (!m.r.note_old || c.note == NOBODY || emu(c, c.note).srm != 0u8)
+                if m.r.guess == 0u8 || noted || c.e1.srm > c.far { out.push(Way.Land { says: false }) }
+                if m.r.guess != 0u8 && !noted { out.push(Way.Land { says: true }) }
+            }
             if m.r.back { out.push(Way.Build { old: !c.old_build }) }
         }
         if c.at == 1u8 {
@@ -353,6 +376,15 @@ impl verify.Model<Carry, Way> for Carrier {
                 t.bat = 0u8
             },
             Way.Build { old } => { t.old_build = old },
+            Way.Far => {
+                t.made = c.made + 1u8
+                t.far = t.made
+            },
+            Way.Land { says } => {
+                t.e2.srm = c.far
+                t.far = HERE
+                if says { t.note = m.r.guess }
+            },
         }
         if t.at == 0u8 { t.from = 0u8 }
         Option.Some { value: t }
@@ -372,7 +404,7 @@ impl verify.Model<Carry, Way> for Carrier {
 }
 
 fn kept_at(c: Carry, v: u8) -> bool {
-    let there = marked(c.kept, v)
+    let there = marked(c.kept, v) || c.far == v
     for e: u8 in 1..4u8 {
         let x = emu(c, e)
         if x.srm == v || x.point == v || x.ram == v { there = true }
