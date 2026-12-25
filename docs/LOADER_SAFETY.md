@@ -76,6 +76,7 @@ After the split, a `START` of the new build that is missing, damaged or refused 
 1. The locked loader file exists and is on the card: add its digest to `FALLBACK_LOADERS`.
 2. Its builds set `trial_watchdog=1`. The watchdog then waits 90 s for the build to say that it runs.
 3. The supervisor reads both, and a unit shows a try that starts and one that hangs.
+4. The power cuts and the try run so far use small stand-in builds. Still owed before it is on: two real builds, and a unit.
 
 The build says that it runs as soon as a menu has drawn, once, and before anything that menu chose: a person may stay in it,
 or in a game, far longer than the watchdog waits. [check-trial-guest.py](../tools/cloud/check-trial-guest.py) shows it on the
