@@ -179,15 +179,16 @@ static char *whole(const char *path, long *size)
 
 /* What the menu's setting says, and that language's words. English has none, and
  * then nothing is read but the setting. */
+static bool words_done;
+
 static void words_start(void)
 {
-    static bool done;
     const char *folder = getenv("KIT_WORDS"), *chosen = getenv("KIT_LANGUAGE");
     char code[8] = "", path[256];
     long size = 0;
-    if (done)
+    if (words_done)
         return;
-    done = true;
+    words_done = true;
     if (!folder)
         folder = "/storage/bird-data/Bird/languages";
     if (chosen)
@@ -204,6 +205,21 @@ static void words_start(void)
     if (!*code || strchr(code, '/') || strchr(code, '.'))
         return;
     snprintf(path, sizeof(path), "%s/%s.birdlang", folder, code);
+    char *file = whole(path, &size);
+    if (file && !words_file(file, size))
+        free(file);
+}
+
+void kit_language(const char *code)
+{
+    char path[256];
+    const char *folder = getenv("KIT_WORDS");
+    long size = 0;
+    words_done = true;
+    words_text = words_end = words_glyphs = NULL;   /* English; the old words stay allocated */
+    if (!*code || strchr(code, '/') || strchr(code, '.'))
+        return;
+    snprintf(path, sizeof(path), "%s/%s.birdlang", folder ? folder : "/storage/bird-data/Bird/languages", code);
     char *file = whole(path, &size);
     if (file && !words_file(file, size))
         free(file);

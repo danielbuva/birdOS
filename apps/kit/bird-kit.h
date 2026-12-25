@@ -103,6 +103,9 @@ void kit_fill(int x, int y, int w, int h, uint32_t color);
  * the kit that shows text does this on its own, for a whole text the catalogue
  * has. Only a format needs it: snprintf(line, size, kit_word("%d OF %d"), ...). */
 const char *kit_word(const char *english) __attribute__((format_arg(1)));
+/* Words of another language from here on; "" is English. For a screen on which
+ * the person chooses one. */
+void kit_language(const char *code);
 
 /* UTF-8 in the menu's pixel letters. scale 2 is small (12 x 18 pixels a letter),
  * 3 is normal (18 x 27). Latin accents and the glyphs of the chosen language are

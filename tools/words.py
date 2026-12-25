@@ -33,6 +33,7 @@ SCREENS = {
     "apps/playtime/screen.c": "Playtime", "apps/radio/app.c": "Radio", "apps/remote-access/remote.c": "Remote access",
     "apps/scraper/bird-scraper.c": "Box art", "apps/shortcuts/shortcuts.c": "Button shortcuts",
     "apps/sunvox/pad.c": "SunVox", "apps/terminal/terminal.c": "Terminal",
+    "apps/welcome/welcome.c": "Welcome",
     "launcher/bird-input-tester.c": "Button test and messages", "launcher/bird-wifi-screen.h": "Wi-Fi",
     "tools/system/bird-bluetooth.c": "Bluetooth", "tools/system/bird-licenses.c": "Licenses",
     "tools/system/bird-part.h": "Messages", "tools/system/bird-pair.h": "Play together",
