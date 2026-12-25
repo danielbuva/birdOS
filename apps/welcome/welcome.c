@@ -141,7 +141,7 @@ static int warm(bool games, bool child)
         if (card[at] == HELLO) {
             BIRD(hello, (KIT_W - QUAIL_SIZE) / 2, 50);
             kit_text_center(248, 5, KIT_TEXT, "HELLO!");
-            kit_text_center(312, 3, KIT_QUIET, "THIS IS YOUR birdOS.");
+            kit_text_center(312, 3, KIT_QUIET, "THIS IS YOUR HANDHELD.");
             if (holding > 1) {
                 char pick[64];
                 snprintf(pick, sizeof(pick), "<  %s  >", languages[held[chosen]].name);
