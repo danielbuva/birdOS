@@ -268,6 +268,20 @@ for tiles the whole line, so the person's choice would be silently gone. Therefo
   until its line says what carries an old card over, or why nothing is lost.
 - Carrying over is built with the first name that needs it. None does so far, so no start pays for a map.
 
+### Arcade games
+
+An arcade core asks for exact game files, and a newer one can ask for others. Then a game that worked stops after the
+update. A new core ships only if the files of the released one still start, or the update names what stops.
+[arcade-games.py](../tools/system/arcade-games.py) compares the lists in both pinned sources and names each game:
+
+```sh
+python3 -B tools/system/arcade-games.py RELEASED.dat NEW.dat
+```
+
+Tried on 2026-12-25 with our pinned cores against their newest sources: FBNeo would stop up to 299 of 8,213 games, After Burner
+among them. MAME 2003+ would stop at least 152 of 5,290, Arkanoid among them; its newest list ends in the middle, so the
+tool refuses it as it is. A few of these need only a small chip that the core may do without: start one before believing the list.
+
 ### Over Wi-Fi
 
 *Written 2026-12-24, [wireless.py](../kernel/rocknix/provision/wireless.py). In no build and on no handheld.
