@@ -1,0 +1,10 @@
+{"kind": "ready", "auto": 8.0}
+{"kind": "session", "index": 0, "session_token": "99e4d8f8-256-2325"}
+{"helper": 0.0, "provider": 85.86, "cleanup": 85.86, "supervisor": 85.86, "menu": 105.89, "kind": "return", "index": 0, "left": {"mounts": 28, "apps": 0, "loops": 3, "processes": 112, "hooks": 0, "memfree": 1816124, "memavailable": 1907576, "cached": 116724, "slab": 20672}, "session_log": "stock-root-content-99e4d8f8-2326-kind1.log", "session_token": "99e4d8f8-256-2325", "auto": true}
+{"kind": "session", "index": 1, "session_token": "99e4d8f8-298-4499"}
+{"helper": 0.0, "provider": 89.43, "cleanup": 89.43, "supervisor": 89.43, "menu": 102.77, "kind": "return", "index": 1, "left": {"mounts": 32, "apps": 4, "loops": 7, "processes": 113, "hooks": 0, "memfree": 1806772, "memavailable": 1902288, "cached": 120132, "slab": 22796}, "session_log": "stock-root-content-99e4d8f8-4499-kind1.log", "session_token": "99e4d8f8-298-4499", "auto": true}
+{"kind": "session", "index": 2, "session_token": "99e4d8f8-329-6672"}
+{"helper": 0.0, "provider": 83.82, "cleanup": 83.82, "supervisor": 93.82, "menu": 97.17, "kind": "return", "index": 2, "left": {"mounts": 32, "apps": 4, "loops": 7, "processes": 112, "hooks": 0, "memfree": 1803048, "memavailable": 1898640, "cached": 120168, "slab": 22936}, "session_log": "stock-root-content-99e4d8f8-6673-kind1.log", "session_token": "99e4d8f8-329-6672", "auto": true}
+{"kind": "session", "index": 3, "session_token": "99e4d8f8-357-8845"}
+{"helper": 1.96, "provider": 81.96, "cleanup": 91.96, "supervisor": 91.96, "menu": 98.64, "kind": "return", "index": 3, "left": {"mounts": 32, "apps": 4, "loops": 7, "processes": 112, "hooks": 0, "memfree": 1804656, "memavailable": 1900308, "cached": 120212, "slab": 22996}, "session_log": "stock-root-content-99e4d8f8-8846-kind1.log", "session_token": "99e4d8f8-357-8845", "auto": true}
+{"kind": "done"}

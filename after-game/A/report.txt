@@ -1,0 +1,60 @@
+
+first after a restart, with the apps, n=6
+  provider     median    83.1 ms   mean    83.0   80.4 to 85.9
+  cleanup      median    83.1 ms   mean    83.0   80.4 to 85.9
+  supervisor   median    85.2 ms   mean    84.7   80.4 to 90.5
+  menu         median   104.5 ms   mean   103.1   97.7 to 105.9
+  mounts       median 28   28 to 28
+  apps         median 0   0 to 0
+  loops        median 3   3 to 3
+  processes    median 111.5   110 to 112
+  hooks        median 0   0 to 0
+  memfree      median 1.81591e+06   1809492 to 1820856
+  memavailable median 1.90757e+06   1900960 to 1912036
+  cached       median 116716   116500 to 117068
+  slab         median 20672   20528 to 20936
+
+first after a restart, without the apps, n=6
+  provider     median    77.4 ms   mean    78.7   72.0 to 85.8
+  cleanup      median    77.4 ms   mean    78.7   72.0 to 85.8
+  supervisor   median    83.9 ms   mean    83.7   77.2 to 92.9
+  menu         median    98.8 ms   mean    99.8   95.3 to 106.2
+  mounts       median 28   28 to 28
+  apps         median 0   0 to 0
+  loops        median 3   3 to 3
+  processes    median 112.5   110 to 114
+  hooks        median 0   0 to 0
+  memfree      median 1.81934e+06   1815848 to 1824076
+  memavailable median 1.91066e+06   1907112 to 1915240
+  cached       median 116544   116484 to 116784
+  slab         median 20718   20640 to 20900
+
+later returns, with the apps, n=18
+  provider     median    85.2 ms   mean    83.8   72.5 to 91.5
+  cleanup      median    85.8 ms   mean    84.4   72.5 to 92.0
+  supervisor   median    89.1 ms   mean    87.7   74.7 to 95.5
+  menu         median    96.9 ms   mean    95.3   85.8 to 102.8
+  mounts       median 32   32 to 32
+  apps         median 4   4 to 4
+  loops        median 7   7 to 7
+  processes    median 112   110 to 113
+  hooks        median 0   0 to 0
+  memfree      median 1.80495e+06   1797676 to 1809224
+  memavailable median 1.9005e+06   1893048 to 1905256
+  cached       median 120164   119916 to 120684
+  slab         median 22938   22632 to 23196
+
+later returns, without the apps, n=18
+  provider     median    86.1 ms   mean    86.2   80.3 to 92.4
+  cleanup      median    86.1 ms   mean    86.2   80.3 to 92.4
+  supervisor   median    89.4 ms   mean    89.5   84.7 to 96.8
+  menu         median    95.7 ms   mean    97.3   93.5 to 103.5
+  mounts       median 28   28 to 28
+  apps         median 0   0 to 0
+  loops        median 3   3 to 3
+  processes    median 112.5   110 to 114
+  hooks        median 0   0 to 0
+  memfree      median 1.81553e+06   1809132 to 1821200
+  memavailable median 1.90734e+06   1901032 to 1913028
+  cached       median 116970   116852 to 117232
+  slab         median 21030   20884 to 21256

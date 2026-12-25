@@ -1,0 +1,660 @@
+block 1 of 12: with
+Start a game. Start one again each time the menu is back.
+    1 helper=1  provider=81  cleanup=81  supervisor=81  menu=98
+    2 helper=0  provider=75  cleanup=75  supervisor=75  menu=88
+    3 helper=4  provider=84  cleanup=84  supervisor=94  menu=97
+    4 helper=0  provider=90  cleanup=90  supervisor=90  menu=97
+{
+  "returns": 4,
+  "helper": {
+    "n": 4,
+    "median": 0.595,
+    "p25": 0.135,
+    "p75": 1.6475,
+    "min": 0.0,
+    "max": 3.56
+  },
+  "provider": {
+    "n": 4,
+    "median": 82.285,
+    "p25": 79.42750000000001,
+    "p75": 85.215,
+    "min": 74.68,
+    "max": 90.18
+  },
+  "cleanup": {
+    "n": 4,
+    "median": 82.285,
+    "p25": 79.42750000000001,
+    "p75": 85.215,
+    "min": 74.68,
+    "max": 90.18
+  },
+  "supervisor": {
+    "n": 4,
+    "median": 85.595,
+    "p25": 79.42750000000001,
+    "p75": 91.025,
+    "min": 74.68,
+    "max": 93.56
+  },
+  "menu": {
+    "n": 4,
+    "median": 96.89,
+    "p25": 94.66,
+    "p75": 97.105,
+    "min": 88.03,
+    "max": 97.69
+  }
+}
+raw records in kernel/work/bench/after-game/00-with/return.jsonl
+block 2 of 12: without
+Start a game. Start one again each time the menu is back.
+    1 helper=0  provider=77  cleanup=77  supervisor=87  menu=100
+    2 helper=0  provider=85  cleanup=85  supervisor=95  menu=102
+    3 helper=0  provider=87  cleanup=87  supervisor=87  menu=93
+    4 helper=0  provider=86  cleanup=86  supervisor=86  menu=96
+{
+  "returns": 4,
+  "helper": {
+    "n": 4,
+    "median": 0.0,
+    "p25": 0.0,
+    "p75": 0.0,
+    "min": 0.0,
+    "max": 0.0
+  },
+  "provider": {
+    "n": 4,
+    "median": 85.395,
+    "p25": 82.77,
+    "p75": 86.17249999999999,
+    "min": 76.62,
+    "max": 86.78
+  },
+  "cleanup": {
+    "n": 4,
+    "median": 85.395,
+    "p25": 82.77,
+    "p75": 86.17249999999999,
+    "min": 76.62,
+    "max": 86.78
+  },
+  "supervisor": {
+    "n": 4,
+    "median": 86.7,
+    "p25": 86.45750000000001,
+    "p75": 88.79,
+    "min": 85.97,
+    "max": 94.82
+  },
+  "menu": {
+    "n": 4,
+    "median": 97.985,
+    "p25": 95.35749999999999,
+    "p75": 100.3625,
+    "min": 93.46,
+    "max": 101.51
+  }
+}
+raw records in kernel/work/bench/after-game/01-without/return.jsonl
+block 3 of 12: without
+Start a game. Start one again each time the menu is back.
+    1 helper=0  provider=86  cleanup=86  supervisor=86  menu=103
+    2 helper=2  provider=92  cleanup=92  supervisor=92  menu=102
+    3 helper=0  provider=85  cleanup=85  supervisor=85  menu=95
+    4 helper=1  provider=81  cleanup=81  supervisor=91  menu=95
+{
+  "returns": 4,
+  "helper": {
+    "n": 4,
+    "median": 0.74,
+    "p25": 0.0,
+    "p75": 1.7025,
+    "min": 0.0,
+    "max": 2.37
+  },
+  "provider": {
+    "n": 4,
+    "median": 85.545,
+    "p25": 84.3075,
+    "p75": 87.4725,
+    "min": 81.48,
+    "max": 92.37
+  },
+  "cleanup": {
+    "n": 4,
+    "median": 85.545,
+    "p25": 84.3075,
+    "p75": 87.4725,
+    "min": 81.48,
+    "max": 92.37
+  },
+  "supervisor": {
+    "n": 4,
+    "median": 88.66,
+    "p25": 85.6925,
+    "p75": 91.7025,
+    "min": 85.25,
+    "max": 92.37
+  },
+  "menu": {
+    "n": 4,
+    "median": 98.83,
+    "p25": 95.16,
+    "p75": 102.42500000000001,
+    "min": 94.83,
+    "max": 102.53
+  }
+}
+raw records in kernel/work/bench/after-game/02-without/return.jsonl
+block 4 of 12: with
+Start a game. Start one again each time the menu is back.
+    1 helper=1  provider=81  cleanup=81  supervisor=91  menu=104
+    2 helper=0  provider=80  cleanup=80  supervisor=80  menu=90
+    3 helper=0  provider=89  cleanup=89  supervisor=89  menu=102
+    4 helper=0  provider=86  cleanup=86  supervisor=96  menu=96
+{
+  "returns": 4,
+  "helper": {
+    "n": 4,
+    "median": 0.0,
+    "p25": 0.0,
+    "p75": 0.1275,
+    "min": 0.0,
+    "max": 0.51
+  },
+  "provider": {
+    "n": 4,
+    "median": 83.015,
+    "p25": 80.3525,
+    "p75": 86.3325,
+    "min": 79.88,
+    "max": 88.77
+  },
+  "cleanup": {
+    "n": 4,
+    "median": 83.015,
+    "p25": 80.3525,
+    "p75": 86.3325,
+    "min": 79.88,
+    "max": 88.77
+  },
+  "supervisor": {
+    "n": 4,
+    "median": 89.64,
+    "p25": 86.5475,
+    "p75": 91.7625,
+    "min": 79.88,
+    "max": 95.52
+  },
+  "menu": {
+    "n": 4,
+    "median": 98.825,
+    "p25": 94.12,
+    "p75": 102.555,
+    "min": 89.89,
+    "max": 103.86
+  }
+}
+raw records in kernel/work/bench/after-game/03-with/return.jsonl
+block 5 of 12: with
+Start a game. Start one again each time the menu is back.
+    1 helper=0  provider=85  cleanup=85  supervisor=85  menu=105
+    2 helper=3  provider=73  cleanup=73  supervisor=83  menu=89
+    3 helper=1  provider=91  cleanup=91  supervisor=91  menu=98
+    4 helper=0  provider=86  cleanup=86  supervisor=86  menu=96
+{
+  "returns": 4,
+  "helper": {
+    "n": 4,
+    "median": 0.73,
+    "p25": 0.0,
+    "p75": 1.7475,
+    "min": 0.0,
+    "max": 2.61
+  },
+  "provider": {
+    "n": 4,
+    "median": 85.545,
+    "p25": 81.97,
+    "p75": 87.365,
+    "min": 72.61,
+    "max": 91.46
+  },
+  "cleanup": {
+    "n": 4,
+    "median": 85.545,
+    "p25": 81.97,
+    "p75": 87.365,
+    "min": 72.61,
+    "max": 91.46
+  },
+  "supervisor": {
+    "n": 4,
+    "median": 85.545,
+    "p25": 84.47,
+    "p75": 87.365,
+    "min": 82.61,
+    "max": 91.46
+  },
+  "menu": {
+    "n": 4,
+    "median": 97.075,
+    "p25": 94.33000000000001,
+    "p75": 99.88250000000001,
+    "min": 89.29,
+    "max": 105.11
+  }
+}
+raw records in kernel/work/bench/after-game/04-with/return.jsonl
+block 6 of 12: without
+Start a game. Start one again each time the menu is back.
+    1 helper=0  provider=78  cleanup=78  supervisor=78  menu=98
+    2 helper=0  provider=90  cleanup=90  supervisor=90  menu=103
+    3 helper=2  provider=82  cleanup=82  supervisor=92  menu=95
+    4 helper=0  provider=89  cleanup=89  supervisor=89  menu=96
+{
+  "returns": 4,
+  "helper": {
+    "n": 4,
+    "median": 0.055,
+    "p25": 0.0,
+    "p75": 0.5725,
+    "min": 0.0,
+    "max": 1.96
+  },
+  "provider": {
+    "n": 4,
+    "median": 85.5,
+    "p25": 80.85249999999999,
+    "p75": 89.3075,
+    "min": 77.53,
+    "max": 90.11
+  },
+  "cleanup": {
+    "n": 4,
+    "median": 85.5,
+    "p25": 80.85249999999999,
+    "p75": 89.3075,
+    "min": 77.53,
+    "max": 90.11
+  },
+  "supervisor": {
+    "n": 4,
+    "median": 89.575,
+    "p25": 86.1625,
+    "p75": 90.57249999999999,
+    "min": 77.53,
+    "max": 91.96
+  },
+  "menu": {
+    "n": 4,
+    "median": 96.64,
+    "p25": 95.625,
+    "p75": 99.02749999999999,
+    "min": 95.31,
+    "max": 103.46
+  }
+}
+raw records in kernel/work/bench/after-game/05-without/return.jsonl
+block 7 of 12: without
+Start a game. Start one again each time the menu is back.
+    1 helper=2  provider=72  cleanup=72  supervisor=82  menu=95
+    2 helper=0  provider=84  cleanup=84  supervisor=94  menu=101
+    3 helper=0  provider=90  cleanup=90  supervisor=90  menu=96
+    4 helper=0  provider=85  cleanup=85  supervisor=85  menu=95
+{
+  "returns": 4,
+  "helper": {
+    "n": 4,
+    "median": 0.0,
+    "p25": 0.0,
+    "p75": 0.4875,
+    "min": 0.0,
+    "max": 1.95
+  },
+  "provider": {
+    "n": 4,
+    "median": 84.45,
+    "p25": 81.115,
+    "p75": 85.975,
+    "min": 71.95,
+    "max": 89.71
+  },
+  "cleanup": {
+    "n": 4,
+    "median": 84.45,
+    "p25": 81.115,
+    "p75": 85.975,
+    "min": 71.95,
+    "max": 89.71
+  },
+  "supervisor": {
+    "n": 4,
+    "median": 87.22,
+    "p25": 84.035,
+    "p75": 90.825,
+    "min": 81.95,
+    "max": 94.17
+  },
+  "menu": {
+    "n": 4,
+    "median": 95.855,
+    "p25": 95.17,
+    "p75": 97.51500000000001,
+    "min": 94.75,
+    "max": 100.86
+  }
+}
+raw records in kernel/work/bench/after-game/06-without/return.jsonl
+block 8 of 12: with
+Start a game. Start one again each time the menu is back.
+    1 helper=0  provider=86  cleanup=86  supervisor=86  menu=106
+    2 helper=0  provider=89  cleanup=89  supervisor=89  menu=103
+    3 helper=0  provider=84  cleanup=84  supervisor=94  menu=97
+    4 helper=2  provider=82  cleanup=92  supervisor=92  menu=99
+{
+  "returns": 4,
+  "helper": {
+    "n": 4,
+    "median": 0.0,
+    "p25": 0.0,
+    "p75": 0.49,
+    "min": 0.0,
+    "max": 1.96
+  },
+  "provider": {
+    "n": 4,
+    "median": 84.84,
+    "p25": 83.35499999999999,
+    "p75": 86.7525,
+    "min": 81.96,
+    "max": 89.43
+  },
+  "cleanup": {
+    "n": 4,
+    "median": 87.64500000000001,
+    "p25": 85.35,
+    "p75": 90.0625,
+    "min": 83.82,
+    "max": 91.96
+  },
+  "supervisor": {
+    "n": 4,
+    "median": 90.695,
+    "p25": 88.53750000000001,
+    "p75": 92.425,
+    "min": 85.86,
+    "max": 93.82
+  },
+  "menu": {
+    "n": 4,
+    "median": 100.705,
+    "p25": 98.27250000000001,
+    "p75": 103.55,
+    "min": 97.17,
+    "max": 105.89
+  }
+}
+raw records in kernel/work/bench/after-game/07-with/return.jsonl
+block 9 of 12: with
+Start a game. Start one again each time the menu is back.
+    1 helper=0  provider=85  cleanup=85  supervisor=85  menu=105
+    2 helper=2  provider=72  cleanup=72  supervisor=82  menu=86
+    3 helper=1  provider=91  cleanup=91  supervisor=91  menu=98
+    4 helper=0  provider=85  cleanup=85  supervisor=85  menu=95
+{
+  "returns": 4,
+  "helper": {
+    "n": 4,
+    "median": 0.625,
+    "p25": 0.0,
+    "p75": 1.5575,
+    "min": 0.0,
+    "max": 2.48
+  },
+  "provider": {
+    "n": 4,
+    "median": 85.16499999999999,
+    "p25": 81.8475,
+    "p75": 86.8325,
+    "min": 72.48,
+    "max": 91.25
+  },
+  "cleanup": {
+    "n": 4,
+    "median": 85.16499999999999,
+    "p25": 81.8475,
+    "p75": 86.8325,
+    "min": 72.48,
+    "max": 91.25
+  },
+  "supervisor": {
+    "n": 4,
+    "median": 85.16499999999999,
+    "p25": 84.3475,
+    "p75": 86.8325,
+    "min": 82.48,
+    "max": 91.25
+  },
+  "menu": {
+    "n": 4,
+    "median": 96.45500000000001,
+    "p25": 92.69,
+    "p75": 99.7925,
+    "min": 85.82,
+    "max": 105.38
+  }
+}
+raw records in kernel/work/bench/after-game/08-with/return.jsonl
+block 10 of 12: without
+Start a game. Start one again each time the menu is back.
+    1 helper=0  provider=77  cleanup=77  supervisor=77  menu=97
+    2 helper=0  provider=86  cleanup=86  supervisor=86  menu=100
+    3 helper=0  provider=80  cleanup=80  supervisor=90  menu=94
+    4 helper=0  provider=87  cleanup=87  supervisor=87  menu=94
+{
+  "returns": 4,
+  "helper": {
+    "n": 4,
+    "median": 0.0,
+    "p25": 0.0,
+    "p75": 0.0875,
+    "min": 0.0,
+    "max": 0.35
+  },
+  "provider": {
+    "n": 4,
+    "median": 83.28,
+    "p25": 79.56,
+    "p75": 86.405,
+    "min": 77.19,
+    "max": 86.99
+  },
+  "cleanup": {
+    "n": 4,
+    "median": 83.28,
+    "p25": 79.56,
+    "p75": 86.405,
+    "min": 77.19,
+    "max": 86.99
+  },
+  "supervisor": {
+    "n": 4,
+    "median": 86.6,
+    "p25": 83.955,
+    "p75": 87.82999999999998,
+    "min": 77.19,
+    "max": 90.35
+  },
+  "menu": {
+    "n": 4,
+    "median": 95.455,
+    "p25": 93.69500000000001,
+    "p75": 97.8,
+    "min": 93.68,
+    "max": 99.57
+  }
+}
+raw records in kernel/work/bench/after-game/09-without/return.jsonl
+block 11 of 12: without
+Start a game. Start one again each time the menu is back.
+    1 helper=3  provider=83  cleanup=83  supervisor=93  menu=106
+    2 helper=0  provider=87  cleanup=87  supervisor=97  menu=104
+    3 helper=0  provider=89  cleanup=89  supervisor=89  menu=96
+    4 helper=0  provider=85  cleanup=85  supervisor=85  menu=95
+{
+  "returns": 4,
+  "helper": {
+    "n": 4,
+    "median": 0.0,
+    "p25": 0.0,
+    "p75": 0.7175,
+    "min": 0.0,
+    "max": 2.87
+  },
+  "provider": {
+    "n": 4,
+    "median": 86.075,
+    "p25": 84.7225,
+    "p75": 87.36,
+    "min": 82.87,
+    "max": 89.01
+  },
+  "cleanup": {
+    "n": 4,
+    "median": 86.075,
+    "p25": 84.7225,
+    "p75": 87.36,
+    "min": 82.87,
+    "max": 89.01
+  },
+  "supervisor": {
+    "n": 4,
+    "median": 90.94,
+    "p25": 88.0925,
+    "p75": 93.855,
+    "min": 85.34,
+    "max": 96.81
+  },
+  "menu": {
+    "n": 4,
+    "median": 99.6,
+    "p25": 95.61500000000001,
+    "p75": 104.1825,
+    "min": 95.36,
+    "max": 106.23
+  }
+}
+raw records in kernel/work/bench/after-game/10-without/return.jsonl
+block 12 of 12: with
+Start a game. Start one again each time the menu is back.
+    1 helper=0  provider=80  cleanup=80  supervisor=80  menu=100
+    2 helper=3  provider=73  cleanup=73  supervisor=83  menu=90
+    3 helper=1  provider=91  cleanup=91  supervisor=91  menu=98
+    4 helper=0  provider=88  cleanup=88  supervisor=88  menu=98
+{
+  "returns": 4,
+  "helper": {
+    "n": 4,
+    "median": 0.835,
+    "p25": 0.27749999999999997,
+    "p75": 1.7475,
+    "min": 0.0,
+    "max": 3.09
+  },
+  "provider": {
+    "n": 4,
+    "median": 84.055,
+    "p25": 78.55000000000001,
+    "p75": 88.63,
+    "min": 73.09,
+    "max": 91.3
+  },
+  "cleanup": {
+    "n": 4,
+    "median": 84.055,
+    "p25": 78.55000000000001,
+    "p75": 88.63,
+    "min": 73.09,
+    "max": 91.3
+  },
+  "supervisor": {
+    "n": 4,
+    "median": 85.41499999999999,
+    "p25": 82.41,
+    "p75": 88.63,
+    "min": 80.37,
+    "max": 91.3
+  },
+  "menu": {
+    "n": 4,
+    "median": 97.86500000000001,
+    "p25": 95.7525,
+    "p75": 98.5825,
+    "min": 89.76,
+    "max": 100.39
+  }
+}
+raw records in kernel/work/bench/after-game/11-with/return.jsonl
+
+first after a restart, with the apps, n=6
+  provider     median    83.1 ms   mean    83.0   80.4 to 85.9
+  cleanup      median    83.1 ms   mean    83.0   80.4 to 85.9
+  supervisor   median    85.2 ms   mean    84.7   80.4 to 90.5
+  menu         median   104.5 ms   mean   103.1   97.7 to 105.9
+  mounts       median 28   28 to 28
+  apps         median 0   0 to 0
+  loops        median 3   3 to 3
+  processes    median 111.5   110 to 112
+  hooks        median 0   0 to 0
+  memfree      median 1.81591e+06   1809492 to 1820856
+  memavailable median 1.90757e+06   1900960 to 1912036
+  cached       median 116716   116500 to 117068
+  slab         median 20672   20528 to 20936
+
+first after a restart, without the apps, n=6
+  provider     median    77.4 ms   mean    78.7   72.0 to 85.8
+  cleanup      median    77.4 ms   mean    78.7   72.0 to 85.8
+  supervisor   median    83.9 ms   mean    83.7   77.2 to 92.9
+  menu         median    98.8 ms   mean    99.8   95.3 to 106.2
+  mounts       median 28   28 to 28
+  apps         median 0   0 to 0
+  loops        median 3   3 to 3
+  processes    median 112.5   110 to 114
+  hooks        median 0   0 to 0
+  memfree      median 1.81934e+06   1815848 to 1824076
+  memavailable median 1.91066e+06   1907112 to 1915240
+  cached       median 116544   116484 to 116784
+  slab         median 20718   20640 to 20900
+
+later returns, with the apps, n=18
+  provider     median    85.2 ms   mean    83.8   72.5 to 91.5
+  cleanup      median    85.8 ms   mean    84.4   72.5 to 92.0
+  supervisor   median    89.1 ms   mean    87.7   74.7 to 95.5
+  menu         median    96.9 ms   mean    95.3   85.8 to 102.8
+  mounts       median 32   32 to 32
+  apps         median 4   4 to 4
+  loops        median 7   7 to 7
+  processes    median 112   110 to 113
+  hooks        median 0   0 to 0
+  memfree      median 1.80495e+06   1797676 to 1809224
+  memavailable median 1.9005e+06   1893048 to 1905256
+  cached       median 120164   119916 to 120684
+  slab         median 22938   22632 to 23196
+
+later returns, without the apps, n=18
+  provider     median    86.1 ms   mean    86.2   80.3 to 92.4
+  cleanup      median    86.1 ms   mean    86.2   80.3 to 92.4
+  supervisor   median    89.4 ms   mean    89.5   84.7 to 96.8
+  menu         median    95.7 ms   mean    97.3   93.5 to 103.5
+  mounts       median 28   28 to 28
+  apps         median 0   0 to 0
+  loops        median 3   3 to 3
+  processes    median 112.5   110 to 114
+  hooks        median 0   0 to 0
+  memfree      median 1.81553e+06   1809132 to 1821200
+  memavailable median 1.90734e+06   1901032 to 1913028
+  cached       median 116970   116852 to 117232
+  slab         median 21030   20884 to 21256

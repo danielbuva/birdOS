@@ -1,0 +1,156 @@
+block 1 of 2: with
+Start a game. Start one again each time the menu is back.
+    1 helper=0  provider=74  cleanup=74  supervisor=84  menu=97
+    2 helper=0  provider=78  cleanup=78  supervisor=78  menu=88
+{
+  "returns": 2,
+  "helper": {
+    "n": 2,
+    "median": 0.0,
+    "p25": 0.0,
+    "p75": 0.0,
+    "min": 0.0,
+    "max": 0.0
+  },
+  "provider": {
+    "n": 2,
+    "median": 75.97,
+    "p25": 74.785,
+    "p75": 77.155,
+    "min": 73.6,
+    "max": 78.34
+  },
+  "cleanup": {
+    "n": 2,
+    "median": 75.97,
+    "p25": 74.785,
+    "p75": 77.155,
+    "min": 73.6,
+    "max": 78.34
+  },
+  "supervisor": {
+    "n": 2,
+    "median": 80.97,
+    "p25": 79.655,
+    "p75": 82.285,
+    "min": 78.34,
+    "max": 83.6
+  },
+  "menu": {
+    "n": 2,
+    "median": 92.645,
+    "p25": 90.49749999999999,
+    "p75": 94.79249999999999,
+    "min": 88.35,
+    "max": 96.94
+  }
+}
+raw records in kernel/work/bench/after-game-2x2/00-with/return.jsonl
+block 2 of 2: without
+Start a game. Start one again each time the menu is back.
+    1 helper=0  provider=86  cleanup=86  supervisor=96  menu=113
+    2 helper=0  provider=84  cleanup=84  supervisor=94  menu=100
+{
+  "returns": 2,
+  "helper": {
+    "n": 2,
+    "median": 0.0,
+    "p25": 0.0,
+    "p75": 0.0,
+    "min": 0.0,
+    "max": 0.0
+  },
+  "provider": {
+    "n": 2,
+    "median": 84.905,
+    "p25": 84.2975,
+    "p75": 85.5125,
+    "min": 83.69,
+    "max": 86.12
+  },
+  "cleanup": {
+    "n": 2,
+    "median": 84.905,
+    "p25": 84.2975,
+    "p75": 85.5125,
+    "min": 83.69,
+    "max": 86.12
+  },
+  "supervisor": {
+    "n": 2,
+    "median": 94.905,
+    "p25": 94.2975,
+    "p75": 95.5125,
+    "min": 93.69,
+    "max": 96.12
+  },
+  "menu": {
+    "n": 2,
+    "median": 106.595,
+    "p25": 103.4875,
+    "p75": 109.7025,
+    "min": 100.38,
+    "max": 112.81
+  }
+}
+raw records in kernel/work/bench/after-game-2x2/01-without/return.jsonl
+
+first after a restart, with the apps, n=1
+  provider     median    73.6 ms   mean    73.6   73.6 to 73.6
+  cleanup      median    73.6 ms   mean    73.6   73.6 to 73.6
+  supervisor   median    83.6 ms   mean    83.6   83.6 to 83.6
+  menu         median    96.9 ms   mean    96.9   96.9 to 96.9
+  mounts       median 28   28 to 28
+  apps         median 0   0 to 0
+  loops        median 3   3 to 3
+  processes    median 112   112 to 112
+  hooks        median 0   0 to 0
+  memfree      median 1.82206e+06   1822064 to 1822064
+  memavailable median 1.91332e+06   1913320 to 1913320
+  cached       median 117048   117048 to 117048
+  slab         median 20788   20788 to 20788
+
+first after a restart, without the apps, n=1
+  provider     median    86.1 ms   mean    86.1   86.1 to 86.1
+  cleanup      median    86.1 ms   mean    86.1   86.1 to 86.1
+  supervisor   median    96.1 ms   mean    96.1   96.1 to 96.1
+  menu         median   112.8 ms   mean   112.8   112.8 to 112.8
+  mounts       median 28   28 to 28
+  apps         median 0   0 to 0
+  loops        median 3   3 to 3
+  processes    median 110   110 to 110
+  hooks        median 0   0 to 0
+  memfree      median 1.82063e+06   1820628 to 1820628
+  memavailable median 1.91208e+06   1912080 to 1912080
+  cached       median 116704   116704 to 116704
+  slab         median 20584   20584 to 20584
+
+later returns, with the apps, n=1
+  provider     median    78.3 ms   mean    78.3   78.3 to 78.3
+  cleanup      median    78.3 ms   mean    78.3   78.3 to 78.3
+  supervisor   median    78.3 ms   mean    78.3   78.3 to 78.3
+  menu         median    88.3 ms   mean    88.3   88.3 to 88.3
+  mounts       median 32   32 to 32
+  apps         median 4   4 to 4
+  loops        median 7   7 to 7
+  processes    median 113   113 to 113
+  hooks        median 0   0 to 0
+  memfree      median 1.79959e+06   1799592 to 1799592
+  memavailable median 1.89553e+06   1895528 to 1895528
+  cached       median 120488   120488 to 120488
+  slab         median 23016   23016 to 23016
+
+later returns, without the apps, n=1
+  provider     median    83.7 ms   mean    83.7   83.7 to 83.7
+  cleanup      median    83.7 ms   mean    83.7   83.7 to 83.7
+  supervisor   median    93.7 ms   mean    93.7   93.7 to 93.7
+  menu         median   100.4 ms   mean   100.4   100.4 to 100.4
+  mounts       median 28   28 to 28
+  apps         median 0   0 to 0
+  loops        median 3   3 to 3
+  processes    median 110   110 to 110
+  hooks        median 0   0 to 0
+  memfree      median 1.8076e+06   1807596 to 1807596
+  memavailable median 1.89949e+06   1899488 to 1899488
+  cached       median 117072   117072 to 117072
+  slab         median 20724   20724 to 20724
