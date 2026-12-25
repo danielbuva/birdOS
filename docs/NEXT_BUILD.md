@@ -45,11 +45,19 @@ starts while more than five wait for a handheld. dani can't help by hand for a w
 | Haptics | off until chosen, as built | The motor's times | Whether it feels good |
 | ScummVM's two parts, reader with the safer archive library | on | One game with the fonts, a CBR | |
 
-**Not in 21:** the split loader, the start into a game without the menu (`BIRD_STRAIGHT`), `START` in a build (planned for 22: its word in the selector needs a trial on A first), the two-half kernel, charger start, empty battery, the sound wait of a first game (`b7e87cb9`), states of mGBA behind `mgba_rest`,
+**Not in 21:** the split loader, the start into a game without the menu (`BIRD_STRAIGHT`), `START` in a build (it is [on for 22](#on-main-for-22)), the two-half kernel, charger start, empty battery, the sound wait of a first game (`b7e87cb9`), states of mGBA behind `mgba_rest`,
 and every switch in
 [the last table](#features-that-wait-for-a-handheld) that is off today. `extras.sh off` runs on C before 21 goes on, and what C passed with 20 goes back on after:
 the in-game menu and the performance display first. **Bezels stay off in 21** ([one plane for three](#clashes-found)) unless the repair is on `main`
 and checked by the freeze. The system draws one only after a choice in the Game picture app, so off means that this app isn't put on C.
+
+### On main for 22
+
+- **`START` beside the kernel and `bird.unfinished=1` in the selector**, on together (`card.py`, `extlinux.conf`). About 116 KB more on BIRD for each build. `fe50103b` passes over both.
+  `1c9d2aa6` on A reads the word: a start that hangs or is cut off before applications are ready sends the next one through U-Boot, about 0.8 s longer, once.
+  An ordered switch-off never counts, `bird-init` clears it. [Tried on A from memory](../kernel/bird-boot/README.md).
+- **22 goes only over 21, or over USB with `main`'s updater.** 20's own updater refuses a build with `START`. So B needs 21 first.
+- **A build that shows the menu but never gets applications ready is not counted** when a person switches it off normally. The way back from it is Manage > Software > Updates, or L2+R2 at the start.
 
 ### One day
 

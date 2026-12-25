@@ -111,7 +111,8 @@ static float dp_round_box(float px, float py, const struct dp_shape *r) {
     float qy = dp_abs(py - r->cy) - r->hy + r->radius;
     float ax = qx > 0.0f ? qx : 0.0f, ay = qy > 0.0f ? qy : 0.0f;
     float in = qx > qy ? qx : qy;
-    return dp_sqrt(ax * ax + ay * ay) + (in < 0.0f ? in : 0.0f) - r->radius;
+    if (in <= 0.0f) return in - r->radius;
+    return dp_sqrt(ax * ax + ay * ay) - r->radius;
 }
 
 static inline float dp_join(float a, float b) {
@@ -285,14 +286,18 @@ static int dp_text(const struct dp_font *font, int x, int y, const char *text,
         const struct xmb_glyph *g = dp_glyph(font, *text++);
         const u8 *mask = font->bits + g->at;
         if (x + g->advance > end) break;
-        for (int row = 0; row < g->height; row++) {
-            int at = top + g->top + row;
-            if (at < dp_clip.y0 || at >= dp_clip.y1) continue;
-            for (int column = 0; column < g->width; column++) {
-                u32 a = mask[row * g->width + column];
-                int px = x + g->left + column;
-                if (a && px >= dp_clip.x0 && px < dp_clip.x1)
-                    dp_back[at * DW + px] = dp_mix(dp_back[at * DW + px], tone, a * alpha >> 8);
+        int left = x + g->left, y0 = top + g->top;
+        int from = left < dp_clip.x0 ? dp_clip.x0 - left : 0;
+        int to = left + g->width > dp_clip.x1 ? dp_clip.x1 - left : g->width;
+        int first = y0 < dp_clip.y0 ? dp_clip.y0 - y0 : 0;
+        int last = y0 + g->height > dp_clip.y1 ? dp_clip.y1 - y0 : g->height;
+        for (int row = first; row < last; row++) {
+            u32 *out = dp_back + (y0 + row) * DW;
+            const u8 *in = mask + row * g->width;
+            for (int column = from; column < to; column++) {
+                u32 a = in[column];
+                int px = left + column;
+                if (a) out[px] = dp_mix(out[px], tone, a * alpha >> 8);
             }
         }
         x += g->advance;
@@ -714,7 +719,11 @@ static void dp_show(struct dp_box box) {
         const xrgb_quad *from = (const xrgb_quad *)(const void *)(dp_back + y * DW + box.x0);
         volatile xrgb_quad *to =
             (volatile xrgb_quad *)(fb + (u64)(u32)y * RG34XX_FB_STRIDE + (u64)(u32)box.x0 * 4U);
-        for (int n = (box.x1 - box.x0) / 4; n; n--) *to++ = *from++;
+        for (int n = (box.x1 - box.x0) / 8; n; n--) {
+            to[0] = from[0]; to[1] = from[1];
+            to += 2; from += 2;
+        }
+        if ((box.x1 - box.x0) & 4) *to = *from;
     }
     framebuffer_barrier();
 }

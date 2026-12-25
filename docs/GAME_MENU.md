@@ -157,7 +157,9 @@ In DraStic's own settings on C its menu lies on the left stick's click, not on M
 no menu, because the card's list says `ports` and the launch table `Ports`. The first port after a start would have gone there anyway, and
 so did every PSP, DS or port game with a guide beside it. All three are repaired on `main` for the build after 21, host-tested. With the
 other spelling asked for by hand C showed it working: 10 opens and closes in 6 Feet Under, 24 to 35 ms, 14 to 15 ms back, sound right.
-The way without the script also starts the sound about half a second sooner (658 ms against 1,166 and 1,269, one start each).
+In A Tower in the Forest 10 of 10 too, 34 to 45 ms and 13 to 30 ms. Quit takes 160 and 217 ms, Select + Start 153 and 199.
+On the script's way Select + Start takes **3.06 s**, four times out of four, and the sound comes about half a second later.
+What a port finds around it is the same both ways but for a few names nobody asks for. No own save of a port was written yet.
 
 ## On a handheld
 

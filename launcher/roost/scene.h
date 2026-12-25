@@ -38,7 +38,15 @@ static u32 scene_sky(int y) {
 static void scene_fill(u32 *canvas, int top, int end) {
     for (int y = top; y < end && y < SCENE_KEPT; y++) {
         u32 *row = canvas + y * 720, shift = (u32)y * 5U & 7U;
-        for (u32 x = 0U; x < 720U; x++) row[x] = scene_tone[y][(x + shift) * 5U >> 3 & 1U];
+        /* The dither repeats every sixteen pixels, exactly. */
+        typedef u32 scene_four __attribute__((vector_size(16), aligned(4), may_alias));
+        scene_four band[4];
+        for (u32 x = 0U; x < 16U; x++)
+            band[x / 4][x & 3U] = scene_tone[y][(x + shift) * 5U >> 3 & 1U];
+        for (u32 x = 0U; x < 720U; x += 16U) {
+            scene_four *out = (scene_four *)(row+x);
+            out[0] = band[0]; out[1] = band[1]; out[2] = band[2]; out[3] = band[3];
+        }
     }
     for (int y = top > SCENE_KEPT ? top : SCENE_KEPT; y < end; y++)
         for (u32 x = 0U; x < 720U; x++)

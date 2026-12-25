@@ -119,6 +119,16 @@ static void fn_box(int x, int y, int w, int h, u32 tone, u32 share) {
 }
 
 static u32 fn_root_of(u32 value) {
+#if defined(__clang__)
+    /* All drawing coordinates fit this exact-float range. Correct the
+     * rounded hardware square root to the original integer floor. */
+    if (value <= 0x00ffffffU) {
+        u32 q = (u32)__builtin_elementwise_sqrt((float)value);
+        if (q * q > value) q--;
+        if ((q + 1U) * (q + 1U) <= value) q++;
+        return q;
+    }
+#endif
     u32 r = 0U, bit = value ? 1U << ((31U - (u32)__builtin_clz(value)) & ~1U) : 0U;
     for (; bit; bit >>= 2) {
         if (value >= r + bit) value -= r + bit, r = (r >> 1) + bit;
@@ -147,6 +157,41 @@ static void fn_round(int x, int y, int w, int h, int radius, u32 tone, u32 share
         int in = row - y, dy = in < radius ? in : h - 1 - in < radius ? h - 1 - in : -1;
         if (dy < 0) {
             fn_run(fn_at(x0, row), x1 - x0, tone, share);
+            continue;
+        }
+        /* Large corners have long fully empty/covered stretches. Solve
+         * the two integer-circle thresholds once per row, and use the
+         * original coverage only on the intervening edge pixels. */
+        if (radius >= 8) {
+            int cy = radius * 16 - dy * 16 - 8;
+            u32 sy = (u32)(cy * cy), edge = (u32)(radius * 16 + 8);
+            int empty = radius - (int)((fn_root_of(edge * edge - 1U - sy) + 8U) / 16U);
+            u32 full_limit = (edge - 15U) * (edge - 15U);
+            int full = sy < full_limit
+                ? radius - (int)((fn_root_of(full_limit - 1U - sy) + 8U) / 16U)
+                : radius;
+            if (empty < 0) empty = 0;
+            if (full < 0) full = 0;
+            int left = x + empty > x0 ? x + empty : x0;
+            int right = x + w - empty < x1 ? x + w - empty : x1;
+            int lfull = x + full < right ? x + full : right;
+            int rfull = x + w - full < right ? x + w - full : right;
+            for (; left < lfull; left++) {
+                u32 a = fn_corner_alpha(left - x, dy, radius, share);
+                u32 *at = fn_at(left, row);
+                if (a >= 256U) *at = tone;
+                else if (a) *at = fn_mix(*at, tone, a);
+            }
+            if (left < rfull) {
+                fn_run(fn_at(left, row), rfull - left, tone, share);
+                left = rfull;
+            }
+            for (; left < right; left++) {
+                u32 a = fn_corner_alpha(x + w - 1 - left, dy, radius, share);
+                u32 *at = fn_at(left, row);
+                if (a >= 256U) *at = tone;
+                else if (a) *at = fn_mix(*at, tone, a);
+            }
             continue;
         }
         int column = x0, end = x1 < x + radius ? x1 : x + radius;
@@ -521,14 +566,35 @@ static __attribute__((noinline, minsize)) void fn_read_zone(void) {
 
 /* ---- the room ---- */
 
+/* The six-pixel wallpaper mark is always drawn on the plain wall.
+ * Its radius-three coverage has two 160/256 edge pixels on the outer
+ * four rows; every other covered pixel is solid. */
+static inline void fn_wall_dot(int x, int y, u32 tone, u32 edge) {
+    int top = y < fn_y0 ? fn_y0 : y, bottom = y + 6 > fn_y1 ? fn_y1 : y + 6;
+    for (int row = top; row < bottom; row++) {
+        int dy = row - y, inset = dy == 0 || dy == 5, feather = dy < 2 || dy >= 4;
+        int first = x + inset, last = x + 5 - inset;
+        if (feather) {
+            if (first >= fn_x0 && first < fn_x1) *fn_at(first, row) = edge;
+            if (last >= fn_x0 && last < fn_x1) *fn_at(last, row) = edge;
+            first++;
+            last--;
+        }
+        if (first < fn_x0) first = fn_x0;
+        if (last >= fn_x1) last = fn_x1 - 1;
+        for (int col = first; col <= last; col++) *fn_at(col, row) = tone;
+    }
+}
+
 /* The wall, with its spotted paper, and the striped awning over it. */
 static void fn_wall(void) {
     const struct fn_mood *m = &fn_mood[fn_period];
     fn_box(0, 0, FW, FH, m->wall, 256U);
+    u32 dot_edge = fn_mix(m->wall, m->dot, 160U);
     for (int y = 44; y < 440; y += 26) {
         if (y + 6 <= fn_y0 || y >= fn_y1) continue;
         for (int x = (y / 26 & 1) ? 6 : 24; x < FW; x += 36)
-            if (x + 6 > fn_x0 && x < fn_x1) fn_round(x, y, 6, 6, 3, m->dot, 256U);
+            if (x + 6 > fn_x0 && x < fn_x1) fn_wall_dot(x, y, m->dot, dot_edge);
     }
     if (fn_y0 >= 46) return;
     for (int x = 0, i = 0; x < FW; x += 40, i++) {

@@ -74,6 +74,23 @@ static void xmb_mask(int x, int y, const u8 *mask, int mask_w, int mask_h,
                      int w, int h, u32 tone, u32 alpha, int shade) {
     u32 step_x, step_y;
     if (w <= 0 || h <= 0 || !alpha) return;
+    if (w == mask_w && h == mask_h) {
+        /* At native size both interpolation fractions are zero. */
+        int first = x < 0 ? -x : 0, end = x + w > XW ? XW - x : w;
+        int top = clip_top > 0 ? clip_top : 0, bottom = clip_bottom < XH ? clip_bottom : XH;
+        int first_row = y < top ? top - y : 0, end_row = y + h > bottom ? bottom - y : h;
+        if (first >= end) return;
+        for (int row = first_row; row < end_row; row++) {
+            u32 color = shade ? xmb_mix(tone, xmb_colors[y + row], (u32)row * 80U / (u32)h) : tone;
+            const u8 *source = mask + row * mask_w + first;
+            u32 *out = xmb_back + (u32)(y + row) * XW + (x + first);
+            for (int column = first; column < end; column++, source++, out++) {
+                u32 a = *source;
+                if (a) *out = xmb_mix(*out, color, a * alpha >> 8);
+            }
+        }
+        return;
+    }
     step_x = ((u32)mask_w << 16) / (u32)w;
     step_y = ((u32)mask_h << 16) / (u32)h;
     int first = x < 0 ? -x : 0, end = x + w > XW ? XW - x : w;
@@ -118,18 +135,76 @@ static void xmb_icon(int cx, int cy, u32 icon, int size, u32 alpha) {
                                 : xmb_icons + icon * (XMB_ICON_SIZE * XMB_ICON_SIZE);
     int side = size <= 36 ? XMB_ICON_SIZE / 2 : XMB_ICON_SIZE;
     int x = cx - size / 2, y = cy - size / 2;
-    xmb_mask(x + 2, y + 3, mask, side, side, size, size, 0U, alpha * 90U >> 8, 0);
-    xmb_mask(x, y, mask, side, side, size, size, 0xffffffU, alpha, 1);
+    u32 shadow = alpha * 90U >> 8;
+    if (size == side || size <= 0 || !alpha) {
+        xmb_mask(x + 2, y + 3, mask, side, side, size, size, 0U, shadow, 0);
+        xmb_mask(x, y, mask, side, side, size, size, 0xffffffU, alpha, 1);
+        return;
+    }
+    /* Both layers use the same scaled coverage. Paint the shadow three rows
+     * below the front: with ascending rows, its overlap always happens before
+     * the corresponding front pixel, as in the two complete passes. */
+    u32 step = ((u32)side << 16) / (u32)size;
+    int first = x < 0 ? -x : 0, end = x + size > XW ? XW - x : size;
+    int sfirst = x + 2 < 0 ? -x - 2 : 0, send = x + 2 + size > XW ? XW - x - 2 : size;
+    int whole_first = first < sfirst ? first : sfirst, whole_end = end > send ? end : send;
+    if (whole_first >= whole_end) return;
+    struct { u32 x0, fx; } col[size];
+    u8 coverage[size];
+    for (int column = whole_first; column < whole_end; column++) {
+        u32 u = (u32)column * step;
+        col[column].x0 = u >> 16;
+        col[column].fx = u >> 8 & 255U;
+    }
+    int top = clip_top > 0 ? clip_top : 0, bottom = clip_bottom < XH ? clip_bottom : XH;
+    int start = y + 3 < top ? top - y - 3 : 0, stop = y + size > bottom ? bottom - y : size;
+    for (int row = start; row < stop; row++) {
+        int at = y + row;
+        int show_shadow = shadow && at + 3 >= top && at + 3 < bottom && sfirst < send;
+        int show_color = at >= top && at < bottom && first < end;
+        if (!show_shadow && !show_color) continue;
+        u32 v = (u32)row * step, fy = v >> 8 & 255U;
+        const u8 *upper = mask + (v >> 16) * (u32)side;
+        const u8 *lower = (int)(v >> 16) + 1 < side ? upper + side : upper;
+        u16 vertical[side + 1];
+        for (int i = 0; i < side; i++)
+            vertical[i] = (u16)(upper[i] * (256U - fy) + lower[i] * fy);
+        vertical[side] = vertical[side - 1];
+        for (int column = whole_first; column < whole_end; column++) {
+            u32 fx = col[column].fx, x0 = col[column].x0;
+            coverage[column] = (u8)((vertical[x0] * (256U - fx) + vertical[x0 + 1U] * fx) >> 16);
+        }
+        if (show_shadow) {
+            u32 *out = xmb_back + (u32)(at + 3) * XW + (x + 2 + sfirst);
+            for (int column = sfirst; column < send; column++, out++) {
+                u32 a = coverage[column];
+                if (a) *out = xmb_mix(*out, 0U, a * shadow >> 8);
+            }
+        }
+        if (show_color) {
+            u32 color = xmb_mix(0xffffffU, xmb_colors[at], (u32)row * 80U / (u32)size);
+            u32 *out = xmb_back + (u32)at * XW + (x + first);
+            for (int column = first; column < end; column++, out++) {
+                u32 a = coverage[column];
+                if (a) *out = xmb_mix(*out, color, a * alpha >> 8);
+            }
+        }
+    }
 }
 
 /* A soft light behind what is lit. */
 static void xmb_glow(int cx, int cy, int radius, u32 strength) {
     int square = radius * radius;
+    /* The outermost fall values round to zero light on the RGB canvas. */
+    u32 first = 0;
+    while (first <= 256U && !((first * first >> 8) * strength >> 8)) first++;
+    if (first > 256U) return;
+    int threshold = (int)((first * (u32)square + 255U) >> 8);
     int edge = -1;
     for (int y = cy - radius; y < cy + radius; y++) {
-        int dy = y - cy, remaining = square - dy * dy;
-        while ((edge + 1) * (edge + 1) < remaining) edge++;
-        while (edge >= 0 && edge * edge >= remaining) edge--;
+        int dy = y - cy, remaining = square - dy * dy, visible = remaining - threshold + 1;
+        while ((edge + 1) * (edge + 1) < visible) edge++;
+        while (edge >= 0 && edge * edge >= visible) edge--;
         if (y < clip_top || y >= clip_bottom || y < 0 || y >= XH || edge < 0) continue;
         int x0 = cx - edge, x1 = cx + edge;
         if (x0 < 0) x0 = 0;
@@ -420,6 +495,25 @@ typedef u32 xmb_pixels __attribute__((vector_size(16), may_alias));
 
 static int xmb_sin(u32 angle) { return xmb_sine[angle & 1023U]; }
 
+static inline __attribute__((always_inline)) void xmb_wave_span(int start, int end, u32 x,
+        xmb_four tops, int body, int fade, int depth, int edge, int rim) {
+    xmb_four d = start * 16 + 16 - tops;
+    xmb_pixels *out = (xmb_pixels *)(xmb_back + (u32)start * XW) + x;
+    for (int y = start; y < end; y++, d += 16, out += XW / 4U) {
+        xmb_four share = body - (d * fade >> 16);
+        if (rim) {
+            share &= (d > 0) & (d < depth * 16);
+            xmb_four in = d * edge >> 4, out_of = (40 - d) * edge * 11 >> 8;
+            xmb_four line = in ^ ((in ^ out_of) & (d >= 16));
+            line &= (d > 0) & (d < 40);
+            share ^= (share ^ line) & (line > share);
+        }
+        xmb_pixels p = *out, light = (xmb_pixels)share, keep = 256U - light;
+        *out = ((((p & 0xff00ffU) * keep + 0xff00ffU * light) >> 8) & 0xff00ffU) |
+               ((((p & 0x00ff00U) * keep + 0x00ff00U * light) >> 8) & 0x00ff00U);
+    }
+}
+
 /* Three ribbons of light, each with a bright crest, and a few motes. */
 static void xmb_wave(void) {
     static const struct {
@@ -475,20 +569,17 @@ static void xmb_wave(void) {
             if (start >= end) continue;
             int body_start = ((lower[x] - reach + 40 + 15) >> 4) - 1;
             int body_end = ((upper[x] + depth * 16 + 15) >> 4) - 1;
-            xmb_four d = start * 16 + 16 - ((const xmb_four *)top)[x];
-            xmb_pixels *out = (xmb_pixels *)(xmb_back + (u32)start * XW) + x;
-            for (int y = start; y < end; y++, d += 16, out += XW / 4U) {
-                xmb_four share = body - (d * fade >> 16);
-                if (y < body_start || y >= body_end) {
-                    share &= (d > 0) & (d < depth * 16);
-                    xmb_four in = d * edge >> 4, out_of = (40 - d) * edge * 11 >> 8;
-                    xmb_four line = in ^ ((in ^ out_of) & (d >= 16));
-                    line &= (d > 0) & (d < 40);
-                    share ^= (share ^ line) & (line > share);
-                }
-                xmb_pixels p = *out, light = (xmb_pixels)share, keep = 256U - light;
-                *out = ((((p & 0xff00ffU) * keep + 0xff00ffU * light) >> 8) & 0xff00ffU) |
-                       ((((p & 0x00ff00U) * keep + 0x00ff00U * light) >> 8) & 0x00ff00U);
+            xmb_four tops = ((const xmb_four *)top)[x];
+            int middle_from = body_start > start ? body_start : start;
+            int middle_to = body_end < end ? body_end : end;
+            if (middle_from >= middle_to) {
+                xmb_wave_span(start, end, x, tops, body, fade, depth, edge, 1);
+            } else {
+                if (start < middle_from)
+                    xmb_wave_span(start, middle_from, x, tops, body, fade, depth, edge, 1);
+                xmb_wave_span(middle_from, middle_to, x, tops, body, fade, depth, edge, 0);
+                if (middle_to < end)
+                    xmb_wave_span(middle_to, end, x, tops, body, fade, depth, edge, 1);
             }
         }
     }
