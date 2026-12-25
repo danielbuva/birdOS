@@ -57,7 +57,7 @@ About 15 seconds of play, walked through twice, on a computer. The Game Boy Adva
   offered then.
 - Six of the 17 SNES programs are the streamed sound above. The other 11 have wide or interlaced pictures: the machine is
   exact, but the still picture of a moment right at a stored state can show old lines.
-- One Master System file, `bacachase.sms`, crashes Gearsystem itself while it loads, with or without the recorder.
+- One Master System file, `bacachase.sms`, ends Gearsystem in its first picture, with or without the recorder ([why](ALPHA.md#known-problems)).
 
 [check-back.c](../tools/system/check-back.c) plays with random buttons and a clock that ticks, writes down each frame,
 walks back through every second and forward again, goes to a moment, plays on, and returns to what was given up.
