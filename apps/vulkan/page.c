@@ -440,6 +440,7 @@ int main(void)
         if (now - counted >= 1000) {
             char text[40];
             snprintf(text, sizeof(text), "%.0f PICTURES A SECOND", count * 1000.0 / (now - counted));
+            puts(text);
             kit_fill(CUBE_X - 10, CUBE_Y + CUBE_SIZE + 10, KIT_W - CUBE_X + 10, 30, KIT_BACK);
             kit_text(CUBE_X - 4, CUBE_Y + CUBE_SIZE + 14, 2, KIT_QUIET, text);
             count = 0, counted = now;
