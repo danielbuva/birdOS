@@ -368,8 +368,9 @@ class Ready(unittest.TestCase):
         self.assertFalse(mark.exists())
         self.assertEqual(self.run_tool("last").returncode, 0)
         self.assertTrue(mark.exists())
-        # A console somebody rests on: its lines alone, as long as the menu's wish lies there
-        # and no game starts, and only into free memory.
+        # A console somebody rests on: its lines, the kiosk's unless it is a core, and what all
+        # games share, as long as the menu's wish lies there and no game starts, and only into
+        # free memory.
         wish = self.root/"run/bird/ahead"
         def ahead(*names, loaded=()):
             for file in files:
@@ -379,11 +380,11 @@ class Ready(unittest.TestCase):
                 self.assertEqual(all(blocks(file)), file in loaded, (names, file))
         ahead("GB")
         wish.write_text("/storage/roms/GB/x.gb")
-        ahead("GB", loaded=[core])
-        ahead("PSP", loaded=[psp])
-        ahead("G")
-        ahead("GB", "/usr/lib/libretro/b_libretro.so", loaded=[other])
-        ahead("GB", "/usr/lib/libretro/gone_libretro.so")
+        ahead("GB", loaded=[core, one, two])
+        ahead("PSP", loaded=[psp, kiosk, one, two])
+        ahead("G", loaded=[kiosk, one, two])
+        ahead("GB", "/usr/lib/libretro/b_libretro.so", loaded=[other, one, two])
+        ahead("GB", "/usr/lib/libretro/gone_libretro.so", loaded=[one, two])
         lease = lease.with_name("content-runner-1-2.state")
         lease.write_text("")
         ahead("GB")
