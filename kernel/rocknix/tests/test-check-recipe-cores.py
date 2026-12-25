@@ -191,6 +191,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (recipe / "parallel-return.patch").write_text(diff("page.txt", "", "kept\n"))
     (recipe / "parallel-late.patch").write_text(diff("late.txt", "", "left alone\n"))
     (recipe / "parallel-leave.patch").write_text(diff("leave.txt", "", "at once\n"))
+    (recipe / "parallel-dots.patch").write_text(diff("dots.txt", "", "applied\n"))
     (recipe / "parallel-haze.patch").write_text(diff("haze.txt", "", "applied\n"))
     (recipe / "parallel-area.patch").write_text(diff("area.txt", "", "applied\n"))
     (recipe / "cores.lock").write_text("\n".join(rows) + "\n")
@@ -286,6 +287,7 @@ with tempfile.TemporaryDirectory() as tmp:
     stage_core(inputs, work, vendor, "mupen64plus_next", recipe)
     assert (work / "notes.txt").read_text() == pixels
     assert (work / "leave.txt").read_text() == "at once\n"
+    assert (work / "dots.txt").read_text() == "applied\n"
     assert (work / "haze.txt").read_text() == "applied\n"
     assert (work / "area.txt").read_text() == "applied\n"
     # Off: Factor 5's lists read by GLideN64, the picture in a position, and the late copy's look at what it lands on.

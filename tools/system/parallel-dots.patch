@@ -1,0 +1,94 @@
+gln64: a sign or a letter laid out dot for dot mixes no dots.
+
+Letters, signs and tiles of a background are often laid on the screen one dot of the texture for each dot
+of the picture. The console's filter then lands on a dot each time and mixes nothing, even where a game
+asks for smooth textures. gln64 draws at twice the console's size, so the filter mixed at every dot's
+edge, with what the console never shows: the colour of the see-through dots around a sign (violet rings
+around the signs of BattleTanx - Global Assault on C, December 25), or the next tile on a sheet. Very likely
+that is also where Vigilante 8's violet frames and the thin dark lines around the tiles of Choro Q 64 2 come
+from. Build 19 draws at the console's size and shows none of it.
+
+Such a rectangle takes the nearest dot now, as it already did in the console's copying mode, which most
+games use for their signs. Anything enlarged, turned, moved by part of a dot or drawn from triangles is
+as smooth as before.
+
+Check: tools/cloud/check-n64-commands.py, "a rectangle dot for dot": 132 of 256 dots of a frame were wrong
+and 76 of 256 of a tile, now none. GLideN64 and Glide64 mix the dots too at this size. On the handheld
+GLideN64 draws at the console's.
+
+--- a/gles2n64/src/OpenGL.c
++++ b/gles2n64/src/OpenGL.c
+@@ -268,7 +268,7 @@
+    static unsigned stale = 3;
+    const uint32_t mode = gDP.otherMode.textureFilter | gDP.otherMode.textureLUT << 2 |
+       gDP.otherMode.textureLOD << 4 | (gDP.otherMode.cycleType == G_CYC_COPY) << 5 |
+-      (gSP.objRendermode & G_OBJRM_BILERP) << 6;
++      (gSP.objRendermode & G_OBJRM_BILERP) << 6 | OGL.dotForDot << 8;
+    unsigned t;
+ 
+    if ((gSP.changed & CHANGED_TEXTURE) || (gDP.changed & (CHANGED_TILE | CHANGED_TMEM)) || mode != last_mode)
+@@ -860,6 +860,33 @@
+ // Return true if actuial rendering is not necessary
+ bool(*texturedRectSpecial)(const struct TexturedRectParams * _params) = NULL;
+ 
++static bool _wholeNumber(float number)
++{
++   return number == floorf(number);
++}
++
++/* Is this rectangle one texel for each dot of the console, from whole ones on? The chip's filter
++ * then lands on a texel each time and mixes nothing. Our picture has several dots for each of the
++ * console's, and between two texels the filter would mix: the colour of what can't be seen into
++ * the edge of a sign, or the neighbour on a sheet of tiles into a tile. */
++static bool _dotForDot(const struct TexturedRectParams *_params)
++{
++   const unsigned tiles = gDP.otherMode.cycleType == G_CYC_2CYCLE ? 2 : 1;
++   unsigned t;
++
++   if (gDP.otherMode.cycleType >= G_CYC_COPY || fabsf(_params->stepS) != 1.0f || fabsf(_params->stepT) != 1.0f ||
++       !_wholeNumber(_params->ulx) || !_wholeNumber(_params->uly) || !_wholeNumber(_params->uls) || !_wholeNumber(_params->ult))
++      return false;
++   for (t = 0; t < tiles; t++)
++   {
++      const struct gDPTile *tile = gSP.textureTile[t];
++
++      if (tile->shifts || tile->shiftt || !_wholeNumber(tile->fuls) || !_wholeNumber(tile->fult))
++         return false;
++   }
++   return true;
++}
++
+ /* Which part of a texture a rectangle spans, in one direction. The chip takes the texel at
+  * a pixel's left or upper edge, OpenGL the one at its middle, and filtered it blends from
+  * the middle of one texel to that of the next. */
+@@ -889,7 +916,9 @@
+    float scaleX, scaleY, Z, W;
+    bool updateArrays;
+ 
++   OGL.dotForDot = _dotForDot(_params);
+    _updateStates();
++   OGL.dotForDot = false;
+ 
+    updateArrays = OGL.renderState != RS_TEXTUREDRECT;
+    if (updateArrays || scProgramChanged)
+--- a/gles2n64/src/OpenGL.h
++++ b/gles2n64/src/OpenGL.h
+@@ -75,6 +75,7 @@
+     int     frame_prevdl;
+     int     mustRenderDlist;
+     int     renderingToTexture;
++    bool    dotForDot; /* the rectangle about to be drawn mixes no texels: see _dotForDot() */
+ 
+     uint32_t heightOffset;
+     float   scaleX, scaleY;
+--- a/gles2n64/src/Textures.c
++++ b/gles2n64/src/Textures.c
+@@ -1136,7 +1136,7 @@
+    glActiveTexture( GL_TEXTURE0 + t );
+    glBindTexture( GL_TEXTURE_2D, _pTexture->glName );
+ 
+-   bUseBilinear = (gDP.otherMode.textureFilter | (gSP.objRendermode&G_OBJRM_BILERP)) != 0;
++   bUseBilinear = (gDP.otherMode.textureFilter | (gSP.objRendermode&G_OBJRM_BILERP)) != 0 && !OGL.dotForDot;
+ 
+    if (config.texture.bilinearMode == BILINEAR_STANDARD)
+    {
