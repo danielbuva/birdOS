@@ -387,7 +387,7 @@ class Ready(unittest.TestCase):
         self.assertFalse(any(blocks(core)))
         # The wish goes, or another comes (TERM), while it reads: it ends at the next block. The
         # signal was held back by bird-scope.
-        big = made("usr/lib/big", 32 << 20)
+        big = made("usr/lib/big", 33 << 20)
         order.write_text("\n".join(["GB /usr/lib/big"]*40) + "\n")
         for ends in (wish.unlink, None):
             wish.write_text("x")

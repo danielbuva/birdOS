@@ -65,6 +65,8 @@ no start and no launch, and an update keeps it without effect.
     starting it pays no mount. Only a build split into parts (`BIRD_ALPHA_PARTS=1`,
     `-DBIRD_PARTS`) has the service.
   - Every other part, and a game pressed before this ran, mounts at the launch.
+  - `bird-ahead`, off: the part of a console somebody rests on in the menu
+    ([how](APPS_READY_PATH.md#an-emulator-before-its-game-is-chosen)).
   - Power off leaves parts attached. A read-only mount does not hold the card back: the
     remount read-only went through and cleared exFAT's dirty flag with a part attached
     (our kernel in an emulator, 2026-12-24).

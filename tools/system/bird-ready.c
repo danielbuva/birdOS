@@ -711,7 +711,7 @@ static int picture(void)
  * block it touches first, about 200 times for RetroArch, and waits for the card and the
  * unpacking (docs/SD_CARD.md). One byte of a block brings all of it into memory. That is
  * page cache, so whatever needs the memory takes it back. "last" stops at a game. */
-static bool ahead;    /* for a game that somebody may choose */
+static bool ahead;    /* for a game that somebody may choose: also FBNeo and ScummVM, which gain most */
 
 /* The menu takes this file away when anything is chosen (launcher/bird-ahead.h).
  * Reading only into memory that is free pushes nothing out of it. */
@@ -733,7 +733,7 @@ static void in_memory(const char *name, size_t each, bool last, const char *part
     int file = open(path(name), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
     if (file < 0)
         return;
-    if (!fstat(file, &st) && S_ISREG(st.st_mode) && (!last || st.st_size <= 32 << 20)) {
+    if (!fstat(file, &st) && S_ISREG(st.st_mode) && (!last || ahead || st.st_size <= 32 << 20)) {
         long from = 0, to = st.st_size >> 17;
         do {
             if (parts) {

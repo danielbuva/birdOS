@@ -15,7 +15,8 @@ fills the card. Its presses go through the real menu, PID 1, bird-scope and bird
         mounts it again
 
 One line PASS or FAIL for each, with the bytes the card gave. Times count instructions
-of all four cores and say nothing about the handheld. PPSSPP itself can't run here.
+of all four cores and say nothing about the handheld. PPSSPP runs from its part
+but shows no picture here, so the check ends it.
 """
 import argparse
 import importlib.util
@@ -40,6 +41,8 @@ ahead() { $B grep -c "bird-ahead start" /run/bird/log/init; }
 resting() { $B cat /run/bird/ahead 2>/dev/null; }
 mounted() { $B grep -q " $PART " /proc/mounts; }
 idle() { ! $B pidof bird-ready bird-scope >/dev/null; }
+# from_part: the programs that run from it
+from_part() { $B grep -l " $PART/\| /usr/bin/ppsspp" /proc/[0-9]*/maps 2>/dev/null | $B cut -d / -f 3 | $B grep .; }
 # quiet: until the card has given nothing for a second
 quiet() { until s=$(sectors); $B sleep 1; [ "$s" = "$(sectors)" ]; do :; done; }
 # open_consoles: from Home through Play to the list of consoles
@@ -65,10 +68,15 @@ off)
 	$B mkdir -p ${SWITCH%/*}; : >$SWITCH
 	end OK ;;
 on)
-	# Which row PSP is on, by looking at every console once. Then a new menu, that asks again.
-	n=0; until resting | $B grep -q /PSP/; do n=$((n + 1)); [ $n -lt 9 ] || end FAIL no PSP; press DOWN; $B sleep 1; done
+	# Which rows GB and PSP are on, by looking at every console once.
+	psp=0 gb=
+	until resting | $B grep -q /PSP/; do
+		! resting | $B grep -q /GB/ || gb=$psp
+		psp=$((psp + 1)); [ $psp -lt 9 ] || end FAIL no PSP; press DOWN; $B sleep 1
+	done
+	[ -n "$gb" ] || end FAIL no GB before PSP
 	wait_for 60 idle; quiet
-	say first look $(($(sectors) - before)) sectors, $(ahead) times, PSP is $n down
+	say first look $(($(sectors) - before)) sectors, $(ahead) times
 	mounted || end FAIL the part is not mounted
 	before=$(sectors) times=$(ahead)
 	for i in 1 2 3; do press UP; $B sleep 1; press DOWN; $B sleep 1; done
@@ -76,24 +84,28 @@ on)
 	say looked again $(($(sectors) - before)) sectors, $(($(ahead) - times)) times
 	$B umount $PART || end FAIL the part is held
 	$B grep -q ppsspp.birdpack /sys/block/loop*/loop/backing_file && end FAIL its file is held
-	# A game of another console and back: a new menu. Everything out of memory first.
-	press UP; $B sleep 1; press A; $B sleep 1; press A
-	wait_for 60 playing || say another console has no game to play
-	$B sleep 2; press LEAVE; wait_for 60 menu || end FAIL no menu after the game
-	$B sleep 4; press B; $B sleep 1; quiet
+	# A game on GB and back: a new menu, that asks again. Then nothing in memory.
+	for i in $($B seq $gb $((psp - 1))); do press UP; $B usleep 100000; done
+	press A; $B sleep 1; press A
+	wait_for 60 playing || end FAIL no game on GB
+	$B sleep 3; press LEAVE; wait_for 60 menu || end FAIL no menu after the game
+	$B sleep 4; press B; $B sleep 2; quiet
 	echo 3 >/proc/sys/vm/drop_caches
 	before=$(sectors) times=$(ahead)
-	press DOWN
+	# Quickly past the consoles between them, and PSP's game while its files are being read.
+	for i in $($B seq $gb $((psp - 1))); do press DOWN; $B usleep 100000; done
+	say flicked past $((psp - gb - 1)) consoles, $(($(ahead) - times)) asked
 	wait_for 5 mounted || end FAIL not mounted for the new menu
-	$B usleep 50000
-	say moving; press UP; press DOWN
 	press A; press A
-	n=0; until [ ! -e /run/bird/ahead ]; do n=$((n + 1)); [ $n -lt 500 ] || end FAIL PSP was not chosen; $B usleep 10000; done
-	n=0; until idle || [ $n = 100 ]; do n=$((n + 1)); $B usleep 2000; done
-	say chosen, reading ended after $n looks, $(($(sectors) - before)) sectors
+	i=0; while [ -e /run/bird/ahead ]; do i=$((i + 1)); [ $i -lt 500 ] || end FAIL PSP was not chosen; $B usleep 10000; done
+	i=0; until idle || [ $i = 500 ]; do i=$((i + 1)); $B usleep 1000; done
+	say chosen, the reader was gone after $i looks, $(($(sectors) - before)) sectors
+	wait_for 30 from_part || { $B tail -n 25 "$($B ls -t $DATA/Bird/log/stock-root-content-*-kind1.log | $B head -n 1)" >/dev/ttyS0; end FAIL PSP did not start; }
+	say PSP runs from its part
+	$B sleep 2; press LEAVE; $B sleep 3; for pid in $(from_part); do $B kill -9 $pid; done
 	wait_for 60 menu || end FAIL no menu after PSP
 	$B sleep 3; wait_for 60 idle
-	n=0; while mounted && ! $B umount $PART; do n=$((n + 1)); [ $n -lt 20 ] || end FAIL the part is held; $B usleep 100000; done
+	i=0; while mounted && ! $B umount $PART; do i=$((i + 1)); [ $i -lt 20 ] || end FAIL the part is held; $B usleep 100000; done
 	$B mv $PACK $PACK.gone; press B; $B sleep 1; press UP; $B sleep 1; press DOWN; $B sleep 2
 	mounted && end FAIL a deleted part was mounted
 	$B mv $PACK.gone $PACK
@@ -133,6 +145,7 @@ def main():
                     need(number(r"read (\d+) sectors", text, "count") == 0, "the card was read for it")
                 else:
                     need(number(r"looked again (\d+) sectors", text, "count") == 0, "a second look read the card")
+                    need(", 0 asked" in text, "a console passed quickly was read")
                     need("looked again 0 sectors, 0 times" in text, "a second look asked again")
                 print(f"PASS {case}: {'; '.join(told)}", flush=True)
             except AssertionError as problem:

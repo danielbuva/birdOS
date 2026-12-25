@@ -12,13 +12,13 @@ The stand-in counts how often its game was played, so a lost save shows.
 
   menu     two starts without a press, the card's first and an ordinary one, which
            says when storage and the shell are there
-  without  Menu and A as soon as storage is there, without Bird/dev/first-game:
+  without  Recent and A as soon as storage is there, without Bird/dev/first-game:
            the shell starts the game. Exit chord, the menu is on the same row, A
            plays on with the save, exit chord, power off
   with     the same with that file: bird-scope starts it before the shell is there
   cut      with that file, and power is lost in the early game. The next start has
            the menu, the game and the save from before
-  early    Menu and A before storage is there: one game or none, and the menu works
+  early    Recent and A before storage is there: one game or none, and the menu works
 
 One line PASS or FAIL for each. Exit status 1 if one failed. The clock counts
 instructions of all four cores together, so times show order and not the handheld's.
@@ -46,7 +46,7 @@ ROOT = Path(__file__).resolve().parents[2]
 MIB = 1 << 20
 BOOT_AT, BOOT_SIZE, DATA_SIZE, CARD_SIZE = 16*MIB, 128*MIB, 1900*MIB, 2048*MIB
 GAME, SAVED = "Press", 3
-MENU, A, B, LEAVE = "316", "305", "304", "314+315"
+UP, A, B, LEAVE = "544", "305", "304", "314+315"    # Three times up from the top of Home is Recent.
 SMALL = "-Os -ffreestanding -fno-builtin -fno-stack-protector -fno-asynchronous-unwind-tables -fno-pic -no-pie " \
         "-static -nostdlib -Wl,--build-id=none,-z,noexecstack,-e,_start,-s"
 
@@ -95,6 +95,7 @@ wait_for() {
 	n=$(($1 * 10)); shift
 	until "$@"; do n=$((n - 1)); [ $n -gt 0 ] || return 1; $B usleep 100000; done
 }
+recent() { for key in BACK BACK RISE RISE RISE PLAY; do press $key; $B sleep 1; done; }
 has() { $B grep -q "$1" "$2" 2>/dev/null; }
 menu() { ! playing && $B pidof bird-launcher >/dev/null && [ -e /run/bird/bird-first-frame-ready ]; }
 playing() { $B pidof retroarch game >/dev/null; }
@@ -118,8 +119,8 @@ arm) $B sleep 5; menu || end FAIL no menu; $B mkdir -p /storage/bird-data/Bird/d
 early)
 	$B sleep 8
 	if playing; then say an early press started the game
-	else say an early press started nothing; press BACK; $B sleep 1; press BACK; $B sleep 1; press MENU; $B sleep 1; press PLAY; fi ;;
-next) $B sleep 5; menu || end FAIL no menu after the cut; press MENU; $B sleep 1; press PLAY ;;
+	else say an early press started nothing; recent; press PLAY; fi ;;
+next) $B sleep 5; menu || end FAIL no menu after the cut; recent; press PLAY ;;
 esac
 wait_for 60 playing || end FAIL no game
 if [ $CASE = cut ]; then $B sleep 2; playing || end FAIL the game went away; logs; say CUT; $B sleep 100000; fi
@@ -137,8 +138,8 @@ wait_for 60 menu || end FAIL no menu after the second game
 $B sleep 4
 [ $($B pidof bird-launcher | $B wc -w) = 1 ] || end FAIL more than one menu
 end OK
-""".replace("press BACK", f"press {B}").replace("press MENU", f"press {MENU}").replace(
-    "press PLAY", f"press {A}").replace("press LEAVE", f"press {LEAVE}")
+""".replace("BACK", B).replace("RISE", UP).replace(
+    "PLAY", A).replace("press LEAVE", f"press {LEAVE}")
 
 
 def run(*args, **more):
@@ -407,7 +408,7 @@ def main():
             return f"storage at {when['storage']:.0f}, the shell took over at {when['shell']:.0f} ms"
 
         def press(at):
-            return at, MENU, at+40, A
+            return at, UP, at+30, UP, at+60, UP, at+90, A, at+130, A
 
         def whole(name, there):
             text = bench.start(name, work/f"card-{name}", name, press(int(when["storage"])+10))
