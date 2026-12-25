@@ -77,8 +77,8 @@ measured speed, "handheld" is a unit. Nothing with "no" in the last column goes 
 | ScummVM's two parts | two mounts more before a ScummVM game, only with those parts on the card | read in code | with the parts |
 | Library list, version 3 | one full look through the games, in the background of the first start after the update | read in code | **no**, once |
 | Start picture, converted theme | up to 376 KB or 512 KB more read at start | counted | yes, only if chosen |
-| Emulators as parts, main as it stands (`9dc1f10a`), although the build uses no parts | two more services at each start, about 34 ms of work; the last game's read-ahead starts about 35 ms later; one small file read at each RetroArch game start. Apps ready is the same | counted, with a list of 6,000 games | **no**. `20462adc` on `dani/project-thread-lqa6i5` takes all of it away (counted) and waits for the supervisor's read |
-| Emulators as separate parts, if that layout is chosen (`LAYOUT` is `in-system`) | about 20 MB less free memory with 18 parts attached; the last game's read-ahead starts about 0.2 s later | counted, with 20's cores and a stand-in game; real emulator start times not measured | parts yes, layout open |
+| Emulators as parts, in a build that uses none | none since `20462adc` on `main`. Before, about 34 ms of work at each start | counted | nothing to agree to |
+| The big emulators as parts (dani's choice: PSP, DS, arcade, ScummVM and the like; the small ones stay in SYSTEM), with `67dc3f04`, not yet on `main` | at start only the last game's part is attached, beside the first reads. Apps ready 0.36 to 0.38 s against 0.40 to 0.42 on 20, last game's read-ahead starts at 0.84 to 0.88 s against 0.95 to 0.97. Kernel memory 0.1 to 0.5 MB more with one part attached. A big emulator's first game after a start attaches its part after the press; the difference was within the spread. Power off the same | counted against 20 on the same card with 6,000 games, two sessions for each case and four starts; stand-in game, so real start times are owed | layout yes, the 0.1 to 0.5 MB **no** |
 | Empty battery (branch, off) | one lookup in RAM at each game start | read in code | told |
 | Patched games | the patched copy lies beside the original on the card | by design | yes |
 | Looks and languages in the update file | 55 MB more in the file, all 64 looks built | counted | told |
@@ -129,7 +129,8 @@ affected: only a release build looks over Wi-Fi.
 2. `check-pairs.py` and `check-handover.py` on the RetroArch of that build.
 3. This page's runs again on the real files of the Mac's build. The cloud's candidates carry 20's emulators and a trial
    kernel without `exfat-new-file.patch`.
-4. `20462adc` on `main`, so that emulators as parts cost nothing while no build uses them.
+4. `67dc3f04` on `main`, and `release.sh` making the parts: it builds a whole SYSTEM today. Then the update chain, power cuts and
+   mixed session once more with parts on the card.
 5. dani's word on the prices marked **no** that remain.
 6. First starts of the new kernel from memory on A, then the [checks owed](HANDHELD_CHECKS.md) for features that are on.
 7. The known limits in [ALPHA](ALPHA.md) that this build fixes come out only when it is installed.
