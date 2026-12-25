@@ -186,6 +186,11 @@ broken sound, against 92.6 %, 64 % and 5.3 s with 19. Its opening film runs at 8
 left over from an older trial (`ParaLLEl N64.opt` in RetroArch's config folder) wins over the core's own: with 640x480 in it the
 same file gave 89.8 %.
 
+**What lies on a floor.** GLideN64's shader wrote the depth of each pixel by default. On the Mali-G31 the depth a shader reads
+lacks the polygon offset, the small push that lifts a shape off the floor it lies on. So the floor won: Kirby 64's first level had no
+path, feet or shadow. 19's settings had the option off (`EnableFragmentDepthWrite`), and it is off here now. No check on a computer shows it, because there the offset is part of what a shader
+reads. It was found by laying 19's picture beside the new one. **A picture judged alone looks right.**
+
 **Only the lines a game asks for.** Rogue Squadron's menus are about 170 lines high. The core's option `RemoveFBBlackBars`, on by
 default, showed 240 lines all the same, and below the menu stood what the memory held: noise, or a torn piece of the picture before.
 It is off now, as in 19's core ([check](../../cloud/check-n64-lines.py)). The other two renderers stretch a picture of fewer lines

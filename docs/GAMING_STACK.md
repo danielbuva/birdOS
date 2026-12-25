@@ -1170,6 +1170,16 @@ saturation loses the upper half of the sum: kept as it is, so that both give the
 results, and to be corrected in both at once. **Owed:** Sega Rally, Virtua Fighter 2 and
 NiGHTS on B, speed and pictures.
 
+**Tiles and sprites, on main, off, not timed yet:** `saturn_draw=1` adds
+[shorter code](../tools/system/saturn-draw.patch) for turning the console's tiles and sprites
+into a picture's parts. In the recordings from B that is 18% of the game's thread in NiGHTS,
+8% in Virtua Fighter 2 and, with backgrounds that scroll line by line, 11% in Sega Rally. The core asks the same questions for every
+pixel; within one tile only the pixel's number changes, so ours asks once and turns eight or
+sixteen numbers into colors at a time. What hangs on the single pixel stays with the core.
+[check-saturn-drawing.py](../tools/cloud/check-saturn-drawing.py) compares both, byte by byte:
+60,000 random tiles, bitmaps, sprites and scrolling maps, 0 different, and all three planted faults found
+(emulated, no measure of speed). Saved positions don't hold any of it.
+
 ## Saturn's sound chip in batches
 
 2026-12-22. **In the core, off by default.** [saturn-sound.patch](../tools/system/saturn-sound.patch)

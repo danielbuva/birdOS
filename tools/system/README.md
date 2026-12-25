@@ -89,6 +89,8 @@ driver, after the list in [mesa-start.txt](mesa-start.txt). See
 [laid out by use](../../docs/SD_CARD.md#programs-laid-out-by-use).
 [mesa-mapped-bo.patch](mesa-mapped-bo.patch) keeps a buffer mapped while it waits to be used again
 ([measured on A](../../docs/UPSTREAM_FIXES.md#measure-before-deciding)).
+[mesa-upload.patch](mesa-upload.patch) is in no build: a program's picture goes to the GPU
+[without a copy](../../docs/MESA_UPLOAD.md).
 
 [sdl2-mappings.patch](sdl2-mappings.patch) indexes SDL's controller mappings by
 GUID. Upstream walks the whole list twice for each line of the controller

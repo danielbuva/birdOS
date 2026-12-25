@@ -67,7 +67,7 @@ Times are guesses.
    [boot roadmap](BOOT_STAGES.md#next-boot-work)**, with PaperPlane filmed the same way.
 
 **Beside A, first starts from memory, nothing installed** (each comes back to the installed build with the power button if it hangs)
-- The split's rehearsal again, with A's own list in front, five against five, then in two halves through bird-boot from memory ([why](KERNEL_SPLIT.md#on-a)).
+- The split's next rehearsal, whose thread gives way to the start's own work ([why](KERNEL_SPLIT.md#against-the-two-half-kernel)), five against five, then in two halves through bird-boot.
 
 **With headphones, a USB headset and a Bluetooth headset, about 10 minutes**
 7. Plug in and pull out during play: the sound moves each time and never jumps in
@@ -475,6 +475,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Closed to the network (for build 20): with Wi-Fi on and a RetroArch game running, nothing answers a computer on UDP 55355, 5355 or 5353; the in-game menu still controls RetroArch, Moonlight still finds a PC, and sending a file from a phone works | [SECURITY](SECURITY.md) | Host-tested, on no unit |
 | Books after the reader's change (the first build with it): a book already begun opens at its page with its font size and highlights, as fast as before, twice; a new book keeps its place; the reader's own settings and gestures are as they were | [SECURITY](SECURITY.md#fixed) | Changed files tested on a computer, on no unit |
 | Start picture and its colors (SP1 to SP5, for build 20) | [START_PICTURE](START_PICTURE.md#on-a-handheld) | Host-tested, on no unit |
+| A game drawn just ahead of the light: how long a unit holds a frame up, what would have torn, the gain by its own clock (AL1 to AL4 with a kit that draws and installs nothing; AL5 with eyes) | [AHEAD_OF_LIGHT](AHEAD_OF_LIGHT.md#on-a-handheld) | Lab on a computer, in no build, on no unit |
 | Loader start | [LOADER_START](LOADER_START.md#trial-on-b) | Built, needs dani's approval |
 | Deep sleep | [DEEP_SLEEP](DEEP_SLEEP.md#trial-on-b) | Source only, after the loader |
 

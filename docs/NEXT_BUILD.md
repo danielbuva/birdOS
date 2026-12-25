@@ -78,7 +78,7 @@ measured speed, "handheld" is a unit. Nothing with "no" in the last column goes 
 | Library list, version 3 | one full look through the games, in the background of the first start after the update | read in code | **no**, once |
 | Start picture, converted theme | up to 376 KB or 512 KB more read at start | counted | yes, only if chosen |
 | Emulators as parts, in a build that uses none | none since `20462adc` on `main`. Before, about 34 ms of work at each start | counted | nothing to agree to |
-| The big emulators as parts (dani's choice: PSP, DS, arcade, ScummVM and the like; the small ones stay in SYSTEM), with `67dc3f04`, not yet on `main` | at start only the last game's part is attached, beside the first reads. Apps ready 0.36 to 0.38 s against 0.40 to 0.42 on 20, last game's read-ahead starts at 0.84 to 0.88 s against 0.95 to 0.97. Kernel memory 0.1 to 0.5 MB more with one part attached. A big emulator's first game after a start attaches its part after the press; the difference was within the spread. Power off the same | counted against 20 on the same card with 6,000 games, two sessions for each case and four starts; stand-in game, so real start times are owed | layout yes, the 0.1 to 0.5 MB **no** |
+| The big emulators as parts (dani's choice: PSP, DS, arcade, ScummVM and the like; the small ones stay in SYSTEM), `67dc3f04`, on `main` | at start only the last game's part is attached, beside the first reads. Apps ready 0.36 to 0.38 s against 0.40 to 0.42 on 20, last game's read-ahead starts at 0.84 to 0.88 s against 0.95 to 0.97. Kernel memory 0.1 to 0.5 MB more with one part attached. A big emulator's first game after a start attaches its part after the press; the difference was within the spread. Power off the same | counted against 20 on the same card with 6,000 games, two sessions for each case and four starts; stand-in game, so real start times are owed | layout yes, the 0.1 to 0.5 MB **no** |
 | An emulator read ahead from its console's list (branch, off) | off: 337 bytes more to read in the menu program, one lookup in PID 1 when somebody rests on a console. On: each emulator is read from the card once, PSP about 20 MB, and 0.65 MB of memory for each part mounted | counted; the memory on C | off |
 | Empty battery (branch, off) | one lookup in RAM at each game start | read in code | told |
 | Patched games | the patched copy lies beside the original on the card | by design | yes |
@@ -102,9 +102,9 @@ SYSTEM now. The rule: what only a background job uses never goes into `bird/`.
 | --- | --- |
 | Host tests in one checkout | pass; two timing tests need a quiet computer, `test-play-trace.py` cannot run in this cloud |
 | Session: games, saves, sleep in a game, in the menu and while a game closes, power off in a game, next start | passes on 20 and on three candidates (`7bd9b4dd`, `b51b2f82` with the three card reads fewer, `9dc1f10a` with the programs of `20462adc`), same counts |
-| Every emulator as a separate part, with 20's cores | 18 parts attach, two games start, save and end, clean power off |
-| Power cut at 44 random moments, start, compare the save | no save lost, every start fine |
-| Through Manage > Updates: 20 to the candidate, play, go back, play, install again, keep, play | pass; every save is there on both builds, and keeping removes 20. Repeated with the third candidate, whose updater and parts are `main`'s: pass |
+| The big emulators as parts, signed with their 8 parts: `check-parts-guest.py` (PSP attached at the start, Game Boy and arcade games, PSP deleted, a lost part), a mixed session and 14 power cuts with an arcade game | pass, no save lost (`82c7f06d` and `ef074e63`) |
+| Power cut at 58 random moments, start, compare the save | no save lost, every start fine |
+| Through Manage > Updates: 20 to the candidate, play, go back, play, install again, keep, play | pass; every save is there on both builds, and keeping removes 20. Repeated with the third candidate, and with `ef074e63` signed with its 8 parts, which all arrive: pass |
 
 ## Clashes found
 
@@ -130,8 +130,8 @@ affected: only a release build looks over Wi-Fi.
 2. `check-pairs.py` and `check-handover.py` on the RetroArch of that build.
 3. This page's runs again on the real files of the Mac's build. The cloud's candidates carry 20's emulators and a trial
    kernel without `exfat-new-file.patch`.
-4. `67dc3f04` on `main`, and `release.sh` making the parts: it builds a whole SYSTEM today. Then the update chain, power cuts and
-   mixed session once more with parts on the card.
+4. `release.sh` that makes and signs the parts, with `parts-guest-docker.sh` as its last check
+   (`dani/project-thread-lqa6i5`, with the supervisor). Its first run in Docker, and PPSSPP's own check in it.
 5. dani's word on the prices marked **no** that remain.
 6. First starts of the new kernel from memory on A, then the [checks owed](HANDHELD_CHECKS.md) for features that are on.
 7. The known limits in [ALPHA](ALPHA.md) that this build fixes come out only when it is installed.
