@@ -105,7 +105,8 @@ It has the RG34XX-SP's buttons, lid pin, second card slot and revised screen, th
 - **Sticks:** without the ADC in its tree the pad driver keeps the four axes, at rest, and never reads them. So programs that look for
   this pad still find it. The RG34XX-SP pays one test when the pad is opened.
 - **Open: how a card tells the two apart.** The screen, its name in Anbernic's trees (`rg34xxsp_v1` for both) and the pins
-  are the same. The sticks' ADC readings are the first thing to compare on a unit. Until that is known, no card chooses this tree.
+  are the same. The sticks' ADC readings are the first thing to compare on a unit. Until that is known, no card
+  chooses this tree. `PANEL2 = 2` makes a trial card for an RG SP only, with this tree in the revised one's place.
 
 ## Rejected
 

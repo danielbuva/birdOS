@@ -567,7 +567,7 @@ cp .config "$out/config"
 dt=allwinner/sun50i-h700-anbernic-rg34xx-sp.dtb
 # The revised panel's tree. A card carries it when PANEL2 in card.py is 1.
 revised=allwinner/sun50i-h700-anbernic-rg34xx-sp-v2-panel.dtb
-# The RG SP's. No card carries it: it waits beside the kernel for a trial.
+# The RG SP's. Only a trial card carries it, when PANEL2 is 2.
 sister=allwinner/sun50i-h700-bird-rg-sp.dtb
 cp "$recipe/$(basename "$sister" .dtb).dts" arch/arm64/boot/dts/allwinner/
 make -j4 DTC_FLAGS=-@ "$dt" "$revised" "$sister"

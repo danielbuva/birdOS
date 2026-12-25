@@ -34,6 +34,9 @@ RESULT_SHA256 = "b75d0b5f058262b8b57e6419911581962db1837997cafa38fe8f9a69e7c2585
 # The same two of the tree for the revised screen (docs/UNIT_SETUP.md).
 REVISED_SHA256 = "2b9331a6504551964d358a01ed8a87042f57920afd7777dce75d4a35e7f834de"
 REVISED_RESULT_SHA256 = "bfa8b7be557e29203586663a536307bd5e509d4abb830291e014e151e22c5684"
+# And of the RG SP's, for a trial card (PANEL2 = 2 in card.py).
+RG_SP_SHA256 = "374aeddbb6bbbd5ffe3c00cc9f9c5b01aa1e9198ddcab9b3115ae538602fa313"
+RG_SP_RESULT_SHA256 = "848ddcb86c9e9d243a1b20759f5d332fbecff8dd78794332a68232dda7a120f8"
 # Target node -> its status in the shipping DTB (None: no status property).
 TARGETS = {
     "/soc/hdmi@6000000": b"okay\0",
@@ -150,7 +153,8 @@ def main() -> None:
     if output.exists() or output.is_symlink():
         raise SystemExit("refusing to replace DTB output")
     blob = source.read_bytes()
-    pins = {SHIPPING_SHA256: RESULT_SHA256, REVISED_SHA256: REVISED_RESULT_SHA256}
+    pins = {SHIPPING_SHA256: RESULT_SHA256, REVISED_SHA256: REVISED_RESULT_SHA256,
+            RG_SP_SHA256: RG_SP_RESULT_SHA256}
     if restore:
         pins = {after: before for before, after in pins.items()}
     want_out = pins.get(hashlib.sha256(blob).hexdigest())

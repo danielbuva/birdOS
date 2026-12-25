@@ -36,7 +36,9 @@ digest = dev["sha256_file"]
 SMALL_TREE = 0
 # 1 also ships the tree of the revised screen (docs/UNIT_SETUP.md). A first start
 # and L2+R2 then ask the screen which it is. No unit with that screen was tried.
+# 2 is a trial for an RG SP only: its tree (no sticks) in the revised one's place.
 PANEL2 = 0
+PANEL2_TREES = {1: "sun50i-h700-anbernic-rg34xx-sp-v2-panel.dtb", 2: "sun50i-h700-bird-rg-sp.dtb"}
 # 1 puts START beside KERNEL, the part of the loader that comes with a build (start.sh,
 # docs/LOADER_LOCK.md), and says so in the selector. Needs "build.sh start" first. Older
 # loaders pass over the file and the word. No loader on a card reads it yet.
@@ -177,7 +179,7 @@ def compose(work, release, hdmi, profile="console-full"):
     display(card / "dtb.img", work / "linux/sun50i-h700-anbernic-rg34xx-sp.dtb", hdmi)
     if PANEL2:
         import offline
-        display(card / offline.PANEL2_TREE, work / "linux/sun50i-h700-anbernic-rg34xx-sp-v2-panel.dtb", hdmi)
+        display(card / offline.PANEL2_TREE, work / "linux" / PANEL2_TREES[PANEL2], hdmi)
         (card / offline.PANEL2).write_bytes(offline.second_panel(selector.read_bytes(), release))
     (card / "SYSTEM").touch()
     base = (work / "early/base.cpio.gz").read_bytes()
