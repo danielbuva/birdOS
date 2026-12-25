@@ -4,6 +4,7 @@ birdOS's own step between BL31 and Linux, for the RG34XX-SP only. It is
 meant to take U-Boot proper's place at `0x4a000000`. U-Boot stays behind it
 on the card and starts whenever bird-boot meets something it does not know.
 
+**The next loader file, `43ded73e`,** built 2026-12-25, is on no unit ([below](#the-second-loader-file)).
 **State: on A for trial**, since 2026-12-24, in the loader file `1c9d2aa6` built from `5939d035` ([below](#on-a)).
 B, C and new cards keep `fe50103b`. Every other card and every other file needs dani's typed yes.
 What came after `5939d035` has only run on the [emulated board](../../tools/cloud/README.md#boot-order-guest).
@@ -297,6 +298,24 @@ A normal start never reads U-Boot, so the place costs nothing. The file grows to
   bird-boot looks for its first word and restarts into U-Boot if it is missing.
 - **USB recovery (FEL)** keeps using a loader with U-Boot in first place. bird-boot
   expects the card the way the first stage leaves it.
+
+### The second loader file
+
+`43ded73e08f6886649e0d983d67115470909f9ed4c7f935b06f625486389a83b`, 943,616 bytes, **written nowhere** (2026-12-25). First stage, BL31 and U-Boot from `54a412806`,
+the build on the Mac, bird-boot by GCC 13.3 from the commit that added this section. `items` as next-b, then `spl:card-session,small-kernel,bird-boot`. New in it:
+
+- The first stage keeps the boot ROM's card session, about 10 ms (E), under the 16 s watchdog. A session that hangs is not tried again in the next start.
+- Kernels from [pair.py](pair.py), with the [faster loop](#brotlis-own-loop), and a U-Boot that reads them too.
+- The card's data comes in 16 KB pieces instead of 64, and one counts as soon as the mark in its last word is gone. Before, it counted once the next piece
+  had closed, so the decoders heard of the last bytes 3 to 5 ms late (E).
+
+Passed: 42 register replays, 126 card faults, 47 set-ups and 75 sessions of the linked first stage; complete emulated starts of build 18 and of a kernel in halves with
+the whole file on the card; all 37 cases of [check-bird-boot.py](../../tools/cloud/check-bird-boot.py); a second reader's own 1,500 replayed reads. **On A from memory,**
+exactly this bird-boot: ten clean starts of ten with build 18, menu 130, storage 356.5, applications 490 ms.
+One case (an archive in pieces) ended in U-Boot once on a computer that was compiling beside it, and passed 38 times since; the cause isn't proven.
+
+**The first 20 starts after a write:** `rom-facts.py` after each. Outcome 7: the session was kept. 2 to 6: refused, old set-up. 1 with sound words after
+a dark 16 s: it hung, so back to next-b at once. 1 with other words: the ROM's words don't survive, harmless.
 
 ## Before a unit
 

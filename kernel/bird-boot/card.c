@@ -44,8 +44,9 @@
 #define IDST_ERRORS		(1u << 2 | 1u << 4 | 1u << 5 | 1u << 9)
 
 struct descriptor { u32 config, bytes, to, next; };
-#define PIECE		0x10000UL
-#define PIECES		1024		/* 64 MiB */
+/* Small pieces, because a decoder may use a piece only when it is whole. 0.7 ms each. */
+#define PIECE		0x4000UL
+#define PIECES		4096		/* 64 MiB */
 #define D_QUIET		(1u << 1)
 #define D_LAST		(1u << 2)
 #define D_FIRST		(1u << 3)
@@ -88,30 +89,31 @@ static void command(u32 sector, u32 sectors)
 }
 
 /* What Linux reads too, when it takes a transfer over: tools/system/late-archive.patch. */
-_Static_assert(sizeof(struct descriptor) == LIST_ENTRY && PIECE == LIST_PIECE, "one list for both");
+_Static_assert(sizeof(struct descriptor) == LIST_ENTRY, "one list for both");
 
-static u32 *last_word(u64 to, u64 bytes, u32 piece)
+static u32 *last_word(u64 to, u64 bytes, u32 piece, u64 size)
 {
-	u64 end = (piece + 1) * PIECE;
+	u64 end = (piece + 1) * size;
 
 	return (u32 *)(to + (end < bytes ? end : bytes)) - 1;
 }
 
-static void begin(struct descriptor *list, u32 sector, u64 to, u32 sectors)
+static void begin(struct descriptor *list, u32 sector, u64 to, u32 sectors, u64 size)
 {
 	u64 bytes = sectors * SECTOR;
-	u32 pieces = (bytes + PIECE - 1) / PIECE, i;
+	u32 pieces = (bytes + size - 1) / size, i;
 
 	for (i = 0; i < pieces; i++) {
-		u64 left = bytes - i * PIECE;
+		u32 *last = last_word(to, bytes, i, size);
+		u64 left = bytes - i * size;
 
 		list[i].config = D_CHAIN | D_OWN | (i ? 0 : D_FIRST) |
 				 (i == pieces - 1 ? D_LAST | D_END : D_QUIET);
-		list[i].bytes = left >= PIECE ? 0 : left;	/* 0 is 64 KiB */
-		list[i].to = (to + i * PIECE) >> 2;
+		list[i].bytes = (left < size ? left : size) & 0xffff;	/* 0 is 64 KiB */
+		list[i].to = (to + i * size) >> 2;
 		list[i].next = i == pieces - 1 ? 0 : (u64)&list[i + 1] >> 2;
-		*last_word(to, bytes, i) = MARK;
-		cache_write((u64)last_word(to, bytes, i), (u64)last_word(to, bytes, i) + 4);
+		*last = MARK;
+		cache_write((u64)last, (u64)last + 4);
 	}
 	cache_write((u64)list, (u64)&list[pieces]);
 	cache_drop(to, to + bytes);
@@ -138,7 +140,7 @@ int card_leave(u32 sector, u64 to, u32 sectors, u64 at)
 
 	if (sectors < 2 || (to | at) & (LINE - 1))
 		return ODD;
-	begin((struct descriptor *)at, sector, to, sectors);
+	begin((struct descriptor *)at, sector, to, sectors, LIST_PIECE);
 	while (!(readl(RINT) & (RINT_COMMAND | RINT_ERRORS)))
 		if (late(since))
 			return BROKEN;
@@ -153,12 +155,12 @@ int card_going(void)
 int card_read(u32 sector, u64 to, u32 sectors, arrived_fn *arrived)
 {
 	u64 bytes = sectors * SECTOR, seen = 0, since;
-	u32 pieces = (bytes + PIECE - 1) / PIECE, closed = 0, i, rint, idst;
+	u32 pieces = (bytes + PIECE - 1) / PIECE, closed = 0, whole = 0, i, rint, idst;
 	u32 end = sectors > 1 ? RINT_STOPPED : RINT_DATA;
 
 	if (!sectors || pieces > PIECES || to & (LINE - 1))
 		return ODD;
-	begin(list, sector, to, sectors);
+	begin(list, sector, to, sectors, PIECE);
 	if (arrived)
 		arrived(0, bytes);
 
@@ -179,9 +181,19 @@ int card_read(u32 sector, u64 to, u32 sectors, arrived_fn *arrived)
 		if (closed == pieces && (rint & end) && (rint & RINT_COMMAND))
 			break;
 		bird_panel_poll();
-		/* A piece is whole for certain once the next one has closed. */
-		if (arrived && closed > 1 && (closed - 1) * PIECE > seen) {
-			u64 now = (closed - 1) * PIECE, there = closed * PIECE;
+		/*
+		 * A closed piece whose mark is gone is in RAM. The last one waits
+		 * for the end of the read, so that no error comes after it.
+		 */
+		for (; arrived && whole < closed && whole < pieces - 1; whole++) {
+			u32 *last = last_word(to, bytes, whole, PIECE);
+
+			cache_drop((u64)last, (u64)last + 4);
+			if (*(volatile u32 *)last == MARK)
+				break;
+		}
+		if (whole * PIECE > seen) {
+			u64 now = whole * PIECE, there = closed * PIECE;
 
 			cache_drop(to + seen, to + now);
 			seen = now;
@@ -204,7 +216,7 @@ int card_read(u32 sector, u64 to, u32 sectors, arrived_fn *arrived)
 	/* The CPU may have fetched lines ahead of the controller. */
 	cache_drop(to + seen, to + bytes);
 	for (i = 0; i < pieces; i++)
-		if (*last_word(to, bytes, i) == MARK)
+		if (*last_word(to, bytes, i, PIECE) == MARK)
 			return BROKEN;
 	if (arrived)
 		arrived(bytes, 0);

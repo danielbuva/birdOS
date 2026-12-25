@@ -558,7 +558,8 @@ order=$("${CROSS_COMPILE}objdump" --disassemble=sun50i_h616_ccu_probe vmlinux |
 test "$order" = 'pll mux pll mux' || { echo "check H616 notifier order ($order)" >&2; exit 1; }
 cp arch/arm64/boot/Image System.map Module.symvers "$out/"
 if [ "$only_a53" = 1 ]; then
-    for file in vmlinux $(find . -name '*.ko'); do
+    # Poly1305 for WireGuard has one pair written by hand. It does nothing on this processor.
+    for file in vmlinux $(find . -name '*.ko' ! -name libpoly1305.ko); do
         signed=$("${CROSS_COMPILE}objdump" -d "$file" | grep -cE '\b(paciasp|autiasp)\b' || true)
         test "$signed" = 0 || { echo "$file still signs return addresses" >&2; exit 1; }
     done
