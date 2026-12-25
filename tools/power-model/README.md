@@ -61,6 +61,13 @@ cheaper choice, and one reading must be enough after a cable: three cost 4 steps
 Accepted: a game begun on a charger while still below P, and unplugged at once, has less than P. Left out: deep sleep, during
 which `bird-powerstate` does not run, so it must not begin near P, and a power off that systemd refuses.
 
+## The start from the charger, off
+
+[Its code](../../docs/CHARGER_START.md) (fe1ef511a, on `dani/project-thread-enh57x`) is in `model.blood` as `charger_start`: the cable starts it, a battery shows for 5 s, then dark
+until a button, the lid, or the cable gone for 10 s. With one fix nothing breaks (25,716 states, 250,002 with deep sleep, a TV and auto sleep):
+**a button that ends the picture must leave the lid's flag.** Otherwise it stays lit behind the shut lid. The real program did that in its chroot.
+Left out: the mark on the card, the resume note, and the empty battery during the picture (read only).
+
 ## Run it
 
 Blood 0.0.21 (tag `v0.0.21`, early pre-alpha). In a container or throwaway directory, not on a handheld:
