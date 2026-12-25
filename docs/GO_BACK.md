@@ -31,8 +31,9 @@ with a Python package's cores. With the cores as birdOS patches them, a session 
 
 **Refuse:** Master System games in Genesis Plus GX, which aren't exact (birdOS uses Gearsystem for them). The proof refuses
 such games by itself. SNES games with streamed sound (MSU-1, an `.msu` file beside the game) have to be refused **by name**: a byte of the
-stream comes back wrong and heals, and the proof missed it in all 6 programs tried. Game Boy games in mGBA too: its one
-test program came back wrong. birdOS plays them in Gambatte.
+stream comes back wrong and heals, and the proof missed it in all 6 programs tried. Also Game Boy games in mGBA, whose one
+test program came back wrong: that is Super Game Boy, and Game Boy when somebody picks mGBA over Gambatte. And every core
+that isn't in the table below, PicoDrive for example.
 Also netplay, run-ahead, cheats, and achievements in hardcore mode. Loading a state, a reset or a
 changed option starts a new stretch, and both sides of it can still be reached.
 
@@ -102,7 +103,7 @@ A smaller limit costs no speed in play, only longer waits for old moments.
 
 ## Next
 
-1. Put `mgba-rest.patch` in the recipe, with its row in `check-runahead.py`. It helps on its own: sound after loading a GBA state,
+1. Put `mgba-rest.patch` in the recipe, with its rows in `check-runahead.py` and `state-formats.tsv`. It helps on its own: sound after loading a GBA state,
    and [run-ahead](GAMING_STACK.md).
 2. Connect the recorder to RetroArch, then the row in the menu. mGBA finds out what kind of battery a game has only when the
    game uses it, and its state grows then: ask for the size again and start a new record.
