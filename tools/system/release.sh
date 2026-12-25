@@ -20,9 +20,12 @@
 # OUT/newest, which goes into the same GitHub release: a console that is asked to
 # look online finds the update file through it. OUT/languages and OUT/*.birdlang
 # go there too: the Language setting downloads them.
+# The signed SYSTEM holds the big emulators as parts that can be deleted and
+# added again (docs/CHOICES.md). It is made after the whole one has passed its
+# checks, and must be that one with files only moved.
 # Nothing here writes to a card or publishes anything.
 set -euo pipefail
-[[ $# -ge 4 && $# -le 6 ]] || { sed -n '2,22s/^# \{0,1\}//p' "$0"; exit 2; }
+[[ $# -ge 4 && $# -le 6 ]] || { sed -n '2,25s/^# \{0,1\}//p' "$0"; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 mkdir -p "$1"
@@ -64,7 +67,7 @@ step() {
     echo "== $1 $(date +%T)"
 }
 run() {
-    local log=$out/$1.log start=$SECONDS
+    local log=$out/${LOG:-$1}.log start=$SECONDS
     "$here/build.sh" "$@" >"$log" 2>&1 || { echo "FAILED: $*, see $log"; tail -25 "$log"; return 1; }
     echo "$* $((SECONDS - start)) s" | tee -a "$out/times.txt"
 }
@@ -99,9 +102,18 @@ if step system; then
     docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/work" "$image" rm -rf /work/console-multilib
     rm -rf "${out:?}/guest" "$out/checked"
     run system-multilib
-    run system-multilib-test & checks=$!
+    rm -f "$out/check-ppsspp"
+    BIRD_PPSSPP_PROBE=$out/check-ppsspp run system-multilib-test & checks=$!
     BIRD_PROFILE=console-multilib BIRD_GUEST_DIR=$out/guest run boot-test || { wait "$checks" || true; exit 1; }
     wait "$checks"
+    docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/work" "$image" rm -rf /work/console-multilib-alpha-parts
+    LOG=system-parts BIRD_ALPHA_PARTS=1 run system-multilib
+    docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/work:ro" -v "$here:/recipe:ro" \
+        "$image" bash /recipe/check-parts.sh >"$out/check-parts.log" 2>&1 ||
+        { echo "FAILED: the parts are not the whole SYSTEM, see $out/check-parts.log"; tail -25 "$out/check-parts.log"; exit 1; }
+    docker run --rm --network none -v "$BIRD_SOURCE_VOLUME:/work:ro" "$image" \
+        tar cf - -C /work console-multilib-alpha-parts/SYSTEM console-multilib-alpha-parts/packs |
+        tar xf - -C "$out/guest"
     if [[ -f $keys/release ]] && grep -q 'license texts are missing' "$out/system-multilib.log"; then
         echo "a release needs every license text, see $out/system-multilib.log"; exit 1
     fi
@@ -111,7 +123,6 @@ if step sign; then
     # Only what the system step built and checked from this commit.
     [[ -f $out/checked && $(cat "$out/checked") = "$commit" ]] || { echo 'the system step has not passed'; exit 1; }
     rm -rf "${out:?}/scratch" "$out/b$number"
-    mkdir "$out/b$number"
     release=$(python3 -B "$here/version.py")
     # Every look for this build's menu, and every language. A card takes what it has.
     rm -rf "${out:?}/along"
@@ -121,22 +132,48 @@ if step sign; then
         python3 -B tools/apps/card-themes.py --number "$number" "$out/along/apps" "$keys/apps.pem" "$keys/key.pem"
     fi
     PYTHONPATH=$here python3 -B - "$out" "$release" "$number" "$follows" "$keys" <<'PY'
+import json
+import shutil
 import sys
 from pathlib import Path
 import updates
 out, release, number, follows, keys = Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4], Path(sys.argv[5])
-build = out/("b" + number)
-updates.specialize(out/"guest", out/"scratch", release, build/"boot", build/"runtime",
-                   image="console-multilib", rescue_key=keys/"key.pub",
-                   apps_key=apps if (apps := keys/"apps.pub").is_file() else None,
-                   release_build=(keys/"release").is_file(), pack=bool(updates.payload.PACK_BIRD),
-                   along=out/"along")
-# Start the exact files about to be signed, with their real storage mount.
-updates.start_release(out/"guest", out/"scratch/start", build/"boot", build/"runtime")
-updates.offline.sign_build(build, keys/"key.pem", int(number), int(follows))
+# Signed here first: it becomes bNUMBER only after it has started in a guest.
+guest, build = out/"guest", out/"scratch/signed"
+how = dict(rescue_key=keys/"key.pub", apps_key=apps if (apps := keys/"apps.pub").is_file() else None,
+           release_build=(keys/"release").is_file(), pack=bool(updates.payload.PACK_BIRD), along=out/"along")
+# The whole build's files are started first: the guest's checks use every emulator.
+whole = out/"scratch/whole"
+updates.specialize(guest, out/"scratch/first", release, whole/"boot", whole/"runtime",
+                   image="console-multilib", **how)
+updates.start_release(guest, out/"scratch/start", whole/"boot", whole/"runtime")
+# What is signed: the same build with the parts beside its SYSTEM.
+updates.specialize(guest, out/"scratch/parts", release, build/"boot", build/"runtime",
+                   image="console-multilib-alpha-parts", **how)
+packs = guest/"console-multilib-alpha-parts/packs"
+shutil.copytree(packs, build/"runtime/packs", ignore=shutil.ignore_patterns("*.json"))
+rows = {name: row for name, row in json.loads((packs/"alpha-layout.json").read_bytes())["parts"].items()
+        if row["packed"]}
+updates.offline.sign_build(build, keys/"key.pem", int(number), int(follows),
+                           {name: row["requires"] for name, row in rows.items()},
+                           [name for name, row in rows.items() if row.get("extra")])
 desc = updates.offline.verify_build(build, keys/"key.pub")
-print("signed", desc["release"], "build", desc["build"])
+print("signed", desc["release"], "build", desc["build"], "parts", " ".join(sorted(desc["packs"])))
 PY
+    # The guest starts its own image's kernel, so the signed one is compared here.
+    for file in KERNEL dtb.img; do
+        cmp "$out/scratch/whole/boot/$file" "$out/scratch/signed/boot/$file" || {
+            rm -rf "${out:?}/scratch/signed"
+            echo "FAILED: the parts build has another $file"; exit 1; }
+    done
+    # The parts files themselves, started before they count as a build: PID 1 is
+    # compiled for parts, so the whole build's start says nothing about it.
+    "$repo/tools/cloud/parts-guest-docker.sh" "$out/scratch/signed" "$BIRD_SOURCE_VOLUME" \
+        "$out/check-ppsspp" >"$out/parts-guest.log" 2>&1 || {
+        rm -rf "${out:?}/scratch/signed"
+        echo "FAILED: the signed parts build did not pass in the guest, see $out/parts-guest.log"
+        tail -25 "$out/parts-guest.log"; exit 1; }
+    mv "$out/scratch/signed" "$out/b$number"
     rm -rf "${out:?}/scratch" "$out/guest"
     file=$out/birdOS-${release#v}-build$number.birdupdate
     rm -f "$file"
