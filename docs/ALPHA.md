@@ -80,8 +80,8 @@ The rest of this page is for the people building birdOS.
   on. It replaces the v6.23 numbers. See [version and build name](#version-and-build-name).
 - **Loader:** `fe50103b`, the one loader for LPDDR3 and LPDDR4, on A, B, C and
   the image. The older loaders are no longer supported.
-- **BIRD size:** 128 MiB, as today. The alpha may need a reflash later, so this
-  binds nothing for the public release.
+- **BIRD size:** 128 MiB for good (dani, 2026-12-25), also in the public release. No update can change it, so
+  [no build may take more than its half](UPDATE_SPACE_BUDGET.md#a-builds-half-of-bird), and signing refuses one that does.
 - **DraStic is included**, although its author has not given permission yet.
   Credit Exophase in the notices. If they object, withdraw the image and
   publish one without it.
@@ -260,7 +260,8 @@ From here nobody should have to reflash, so these must be final first.
 | Open | Kind |
 | --- | --- |
 | The loader. It is never part of an update. It should carry the [restart fix](FIRST_STAGE_RESULTS.md#a-restart-that-bl31-can-miss) that `fe50103b` lacks, and be tried cold, on other cards and on both memory types. Recommended design: our first stage and `bird-boot`, with U-Boot for failed starts | Open: dani's decision, then large |
-| The BIRD size. An update cannot change it. Recommended: 128 MiB or less; smaller sizes are being worked out | Open: dani's decision |
+| The BIRD size. An update cannot change it | **Decided: 128 MiB** (dani, 2026-12-25) |
+| The updater. What the first public build refuses, it refuses for ever | [What a later build may change](ONE_BUILD_UPDATE.md#what-a-later-build-may-change). Each release is tried with the updater of every public build before it |
 | What happens when a new build hangs before its rescue check. Today that needs a card reader. Recommended: the loader tries a new build once and falls back | Open: dani's decision, with the loader |
 | The release keys and how a lost or leaked one is replaced | Set at alpha, to be confirmed |
 | The save recovery messages never show in normal play ([decision 3](../DEV_PLAN.md#decisions-for-dani)) | Medium |

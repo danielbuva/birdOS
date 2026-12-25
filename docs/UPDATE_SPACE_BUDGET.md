@@ -1,10 +1,30 @@
 # Layout A update space budget
 
-**Proposed, not a partition or loader decision.** This accounts for the
-existing two-tree update protocol. It does not change installed media, the
-integrated build, or any eligibility pin. The 128 MiB BIRD remains the
-default; 192 MiB is a separate fresh-image trial geometry. An update must
-never resize BIRD, move DATA or write the reserved 16 MiB prefix.
+**BIRD is 128 MiB for good. Decided by dani on 2026-12-25.** 192 MiB is only a
+fresh-image trial geometry. An update must never resize BIRD, move DATA or write
+the reserved 16 MiB prefix. The rest of this page accounts for the two trees an
+update needs there.
+
+## A build's half of BIRD
+
+An update puts the new build beside the old one, so what fits today must also fit
+beside every later build. Therefore **a build may take at most 56 MiB of BIRD**
+(`BOOT_ROOM` in [offline.py](../kernel/rocknix/provision/offline.py)). `sign_build` counts it and
+refuses a larger one, so `release.sh` stops in its `sign` step. Counted are:
+
+- every file of the build's folder on BIRD, and 128 KiB for each, as the installer does. That includes the rescue tool, the files in
+  `update/`, a second kernel file and the loader's replaceable part (`START`, [LOADER_LOCK](LOADER_LOCK.md#the-agreement)),
+- one start archive with an added look: the build's own archive and 2 MiB more.
+
+| On BIRD at once, at worst | MiB |
+|---|---:|
+| Two builds at the limit | 112 |
+| The installer's own margin | 4 |
+| Left for selectors and logs | 10 |
+| Together, of the 126.9 that FAT32 leaves of 128 MiB (measured) | 126 |
+
+An ordinary build counts about 26 MiB. The loader's largest kernel, 17.6 MB, fits. Nothing that is no part of a build
+may grow on BIRD: it goes on BIRD-DATA.
 
 ## What the reader and updater need
 
@@ -113,7 +133,7 @@ changed. Themes are twelve invented ones of 340 KB.
   themes (up to 2 MB each beyond our archive), rescue files and the
   [kernel split's](KERNEL_SPLIT.md) second file.
 
-So keep 128 MiB. It costs no time at an ordinary start, and changing it means a
+So it stays at 128 MiB. It costs no time at an ordinary start, and changing it means a
 fresh card. Fewer files on BIRD do help: see [BIRD_PACK](BIRD_PACK.md).
 
 ## DATA and private transport budget
