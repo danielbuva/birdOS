@@ -289,7 +289,7 @@ That moment is here:
 
 #### Linux finds the card
 
-**19 ms instead of 47 on A, 2026-12-25 (M, from memory).** `card_find` in [kernel.sh](../tools/system/kernel.sh) is on for the build after 20. The pause at "busy" starts at 0.5 ms and doubles. Four waits of 1 ms for a chip
+**19 ms instead of 47 on A, 2026-12-25 (M, from memory).** `card_find` in [kernel.sh](../tools/system/kernel.sh) is on for the build after 20. The pause at "busy" starts at 0.5 ms and doubles up to 33 (512 µs; A ran with 500, which only stops at 64 ms). Four waits of 1 ms for a chip
 select go, because this controller has none. TF1 isn't asked for a network card. Every question to a memory card stays.
 
 | ms, medians | Starts | Menu | Card found after | Storage | Applications |
@@ -299,7 +299,7 @@ select go, because this controller has none. TF1 isn't asked for a network card.
 | `card_find` and the split | 5 | 91 | 17.4 | 317 | 420 |
 
 - A recorder listed every question. A's card answers "busy" exactly once in all 11 starts and is ready within 1.7 ms; Linux slept 18 ms for that. The search for a network card took 5.
-- No card error in 11 starts, Wi-Fi as before. The change also reaches the second slot, which was not looked at.
+- No card error in 11 starts, Wi-Fi as before. The change also reaches the second slot, which was not looked at, and Wi-Fi's chip, which loses the four waits of 1 ms too.
 - **What is left, about 17 ms, is mostly the bus at 400 kHz.** Seven milliseconds of it are questions after the card has its address, which SD allows at 25 MHz. In an ordinary start nobody would
   notice, because the card is there before the shell asks. With the split it would be storage's. Not written.
 

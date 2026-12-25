@@ -42,8 +42,8 @@ for in TF1. docs/BOOT_STAGES.md.
   * initialized.
   */
 -#define SD_APP_OP_COND_PERIOD_US	(10 * 1000) /* 10ms */
-+/* birdOS: 0.5 ms, then twice as long each time. It was 10 ms. */
-+#define SD_APP_OP_COND_PERIOD_US	500
++/* birdOS: 0.5 ms, then twice as long each time up to 32.8 ms, which only a power of two hits. It was 10 ms. */
++#define SD_APP_OP_COND_PERIOD_US	512
  #define SD_APP_OP_COND_TIMEOUT_MS	2000 /* 2s */
  
  struct sd_app_op_cond_busy_data {
