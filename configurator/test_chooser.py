@@ -250,6 +250,7 @@ class Chooser(unittest.TestCase):
                          ["ultra-minimal", "standard", "full", "custom"])
         self.go("start")
         self.page.locator('.screen.on [data-preset="standard"]').click()
+        self.page.locator(".screen.on .resume a").click()
         expect(self.page.locator("#build-title")).to_have_text("Your Standard build")
         # ScummVM is added by whoever wants it (dani): no preset most people take has it.
         self.assertEqual(self.picked(), ["books", "arcade", "psp", "nds", "portmaster"])
@@ -355,6 +356,7 @@ class Chooser(unittest.TestCase):
             def run():
                 self.go(where)
                 self.page.locator(f'.screen.on [data-preset="{name}"]').click()
+                self.page.locator('.screen.on .resume a').click()
             return run
 
         def custom():
@@ -377,34 +379,33 @@ class Chooser(unittest.TestCase):
                     expect(self.page.locator('#build-rows a[href="#looks"] .row-is')).to_have_text("Courser")
                     self.assertIn("&look=courser", self.page.url)
 
-    def test_a_look_in_place_of_another_can_be_undone(self):
+    def test_choosing_shows_as_chosen_and_nothing_pops_up(self):
         for started in (False, True):
             with self.subTest(started=started):
                 self.visit()
                 self.open("#p=standard&to=me" if started else "")
                 self.try_on("courser")
                 self.try_on("gannet")
-                toast = self.page.locator("#toast")
-                expect(toast).to_contain_text("Gannet took the place of Courser.")
-                toast.get_by_role("button", name="Undo").click()
-                expect(self.page.locator('[data-look="courser"]')).to_have_attribute("aria-pressed", "true")
-                self.page.reload()
-                self.ready()
-                expect(self.page.locator('[data-look="courser"]')).to_have_attribute("aria-pressed", "true")
-                self.assertEqual(bool(self.page.evaluate("localStorage.getItem('birdos-choices')")), started)
+                expect(self.page.locator("#toast")).not_to_have_class("toast on")
+                expect(self.page.locator('[data-look="gannet"]')).to_have_attribute("aria-pressed", "true")
         # A link to one look shows it, and leaves the chosen one alone.
         self.open("#look-condor")
         expect(self.page.locator("#look-info h2")).to_have_text("Condor")
         self.go("build")
-        expect(self.page.locator("#build-title")).to_have_text("Your Standard build with Courser")
+        expect(self.page.locator("#build-title")).to_have_text("Your Standard build with Gannet")
 
-    def test_a_ready_made_build_takes_the_place_with_undo(self):
+    def test_ready_made_builds_can_all_be_pressed_and_custom_comes_back(self):
         self.open("#p=standard&del=psp&to=me")
-        self.page.locator("#over").evaluate("e => { e.open = true }")
-        self.page.locator("#switch").get_by_role("button", name="Minimal").click()
-        expect(self.page.locator("#linked")).to_contain_text("Minimal took the place of your Custom build.")
-        self.page.locator("#linked").get_by_role("button", name="Undo").click()
-        self.assertEqual(self.picked(), ["books", "arcade", "nds", "portmaster"])
+        own = self.picked()
+        self.go("home")
+        for name in ("ultra-minimal", "full", "standard", "custom"):
+            button = self.page.locator(f'.screen.on [data-preset="{name}"]')
+            button.click()
+            expect(button).to_have_attribute("aria-pressed", "true")
+            self.assertNotIn("#build", self.page.url)
+        expect(self.page.locator("#toast")).not_to_have_class("toast on")
+        self.go("build")
+        self.assertEqual(self.picked(), own)
 
     def test_somebody_elses_build_leaves_mine_alone(self):
         mine = lambda: self.page.evaluate("localStorage.getItem('birdos-choices')")
@@ -420,23 +421,21 @@ class Chooser(unittest.TestCase):
         self.page.get_by_role("button", name="Go back to my own build").click()
         self.assertEqual(self.picked(), ["psp"])
         expect(self.page.locator("#linked")).to_be_hidden()
-        # Made mine, or just changed: either way the first one can come back.
+        # Made mine, or just changed: the build is one's own, and nothing pops up.
         for change in ("Make it mine", "look"):
             with self.subTest(change):
-                self.page.evaluate("location.hash = '#p=standard'")
+                self.page.evaluate("link => { location.hash = link }", "#p=standard" if change == "Make it mine" else "#p=full")
                 expect(self.page.locator("#guest")).to_be_visible()
                 if change == "look":
                     self.try_on("courser")
                     self.go("build")
                 else:
                     self.page.get_by_role("button", name=change).click()
-                expect(self.page.locator("#linked")).to_contain_text("in place of the one you had")
-                self.page.locator("#linked").get_by_role("button", name="Undo").click()
-                self.assertEqual(mine(), own)
+                self.assertNotEqual(mine(), own)
 
     def test_a_tried_look_and_somebody_elses_build(self):
-        for link, title, back in (("#p=standard", "Your Standard build with Courser", "Your Standard build"),
-                                  ("#p=standard&apps=gannet&look=gannet", "Your Standard build with Gannet", "Your Standard build with Courser")):
+        for link, title in (("#p=standard", "Your Standard build with Courser"),
+                                  ("#p=standard&apps=gannet&look=gannet", "Your Standard build with Courser")):
             with self.subTest(link):
                 self.visit()
                 self.open()
@@ -444,8 +443,7 @@ class Chooser(unittest.TestCase):
                 self.page.evaluate("link => { location.hash = link }", link)
                 self.page.get_by_role("button", name="Make it mine").click()
                 expect(self.page.locator("#build-title")).to_have_text(title)
-                self.page.locator("#toast").get_by_role("button", name="Undo").click()
-                expect(self.page.locator("#build-title")).to_have_text(back)
+                expect(self.page.locator("#toast")).not_to_have_class("toast on")
 
     # ---------- A made-up release ----------
 

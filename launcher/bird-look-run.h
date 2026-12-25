@@ -56,11 +56,6 @@ static int look_hold_over(u64 now) { (void)now; return 0; }
 #include "bird-quick-style.h"
 static struct quick_rect look_panel_draw(const struct quick_view *v);
 #endif
-#ifdef LOOK_PANEL_SURPRISE
-/* Under the menu lock the panel is one thing: a random favorite. */
-#include "bird-quick-style.h"
-static struct quick_rect look_panel_surprise(void);
-#endif
 #ifdef LOOK_PANEL
 /* The quick panel in the look's own colours and letters. */
 #include "bird-quick-style.h"

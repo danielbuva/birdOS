@@ -117,6 +117,20 @@ That is 12 ms. In a real start the early archive is read after the kernel, about
 less about 1.6 for a loader that is 37.5 KB larger (E). With [`late_archive`](LINUX_BEFORE_MENU.md) nothing hides it and 12 remain. A third core
 has nothing to win while the archive hides the wait.
 
+**Whole starts on A from memory (M, 2026-12-25),** today's smaller kernel in both forms, the same bird-boot, ten each in turn, all clean, ms:
+
+| | zstd, 5,493,837 bytes | Two halves, 4,760,015 bytes |
+| --- | ---: | ---: |
+| Kernel read | 233.8 (233.4–233.9) | **204.1** (202.6–204.8) |
+| Archive read | 35.3 | 35.5 |
+| Unpacking still runs after that | 0 | 4.8 (4.7–5.8) |
+| **bird-boot's first instruction to the menu** | 363.0 (361.0–366.0) | **338.5** (337.2–341.3) |
+| Menu by Linux's clock | 92 | 92 |
+
+The denser kernel leaves the decoder more to do for each byte, so now it is the last to finish. **`late_archive` would win nothing on top of this:** the
+35 ms it saves are the ones that hide the decoder. Its [card-cut trial](../kernel/bird-boot/README.md#a-card-that-was-still-sending), the riskiest one, can wait until
+Brotli decodes faster. A decoder that needs a sixth less time (240 to 200 ms a core) would give about 5 ms today, and up to 35 more with `late_archive` (E).
+
 ### The power chip
 
 Read on A under build 18, nothing written (M, [pmic-read.c](../tools/bench/pmic-read.c)): `20`=04 `21`=02 `22`=16 `24`=06 `25`=80 `26`=14 `27`=04, `2B` to `2F`=00.

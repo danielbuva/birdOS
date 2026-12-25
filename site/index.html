@@ -57,7 +57,6 @@
       <p class="lead">A small, fast system for the folding Anbernic RG34XX&#8209;SP. Take a ready one, or choose the systems, looks and apps yourself.</p>
       <p class="fine"><a href="#q-memory">Will it run on mine?</a> <a href="#good-to-know">Free, open source</a></p>
       <p class="tell" data-soon><a class="btn quiet" data-discord>Tell me when it's out</a> <span>Opens our Discord, where we announce it.</span></p>
-      <p class="resume" id="resume" hidden></p>
     </div>
     <div class="hero-show"><div class="fan"><div id="peeks"></div><div data-stage></div></div>
       <div class="keys" id="keys" role="group" aria-label="Buttons for the menu above" hidden><button type="button" data-key="up" aria-label="Up">&#9650;</button><button type="button" data-key="down" aria-label="Down">&#9660;</button><button type="button" data-key="b" aria-label="B, back">B</button><button type="button" data-key="a" aria-label="A, open">A</button></div>
@@ -71,6 +70,7 @@
     <div class="hero-pick">
       <p class="wearing" id="wearing" hidden></p>
       <div class="presets" data-presets role="group" aria-label="Builds to start from"></div>
+      <p class="resume" id="resume" hidden></p>
       <noscript><p class="warn">Putting a build together needs JavaScript.</p></noscript>
     </div>
   </div></div>
@@ -129,6 +129,7 @@
     <p class="lead">All of them run the same system at the same speed. They differ in what comes along, and you can change any of them. Not sure? Take Minimal: it has none of the extras that still wait for their first player.</p>
     <p class="wearing" id="wearing-2" hidden></p>
     <div class="presets four" data-presets role="group" aria-label="Builds to start from"></div>
+    <p class="resume" id="resume-2" hidden></p>
     <h2>What each one has</h2>
     <div class="table-wrap"><table class="compare" id="compare"></table></div>
   </div>
@@ -541,7 +542,7 @@
 <div class="bar" id="bar" role="region" aria-label="Your build" hidden>
   <div class="bar-in">
     <a class="bar-what" id="bar-what" href="#build"><svg id="bar-bird" aria-hidden="true"><use href="#bird"/></svg><span><strong id="bar-name"></strong><span id="bar-size"></span></span></a>
-    <span class="bar-acts"><button type="button" class="btn" id="bar-share" hidden>Share my build</button><a class="btn" id="bar-go" href="#build"></a></span>
+    <span class="bar-acts"><a class="btn quiet" id="bar-back" hidden>Back</a><button type="button" class="btn" id="bar-share" hidden>Share my build</button><a class="btn" id="bar-go" href="#build"></a></span>
   </div>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
