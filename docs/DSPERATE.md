@@ -2,7 +2,8 @@
 
 A review of and plan for [DSperate](https://github.com/beebono/DSperate) v4.6.0
 (`6e87946d`, 2026-12-13) as an open replacement for DraStic. **Proposal.**
-Nothing here is in a build or on a unit, and DraStic stays in the alpha.
+Nothing here is in a build or on a unit. No build carries DraStic any more:
+[a person adds their own copy](#adding-your-own-drastic).
 The [first partial numbers on B](#first-numbers-on-b) have it slower than DraStic.
 
 Labels: **source** was read, **emulated** ran under QEMU on a cloud machine
@@ -245,6 +246,91 @@ numbers and constants removed.
 It would see copied assembly or copied tables. It cannot see C written after reading
 decompiled code, which is the way the notes describe, so it narrows the question and
 does not settle it.
+
+## Adding your own DraStic
+
+dani, 2026-12-25: DraStic's author did not answer, so no build or image carries
+any file of it. A person can add their own. On main for the build after 20, on
+no unit, host-tested.
+
+**Where.** The folder `DraStic` on BIRD-DATA, next to `ROMS`. An update never
+touches it, and nothing of it is ever written.
+
+**What it must hold,** as the program's own package has it: `drastic`,
+`system/drastic_bios_arm7.bin`, `system/drastic_bios_arm9.bin`,
+`drastic_logo_0.raw`, `drastic_logo_1.raw`, `game_database.xml`. `usrcheat.dat`
+is taken if it is there.
+
+**Which version.** 2.5.2.2 for 64-bit ARM Linux, stripped or not, known by its
+GNU build ID ([bird-drastic.h](../tools/system/bird-drastic.h)). A copy cut off is
+caught by the program's own section table, so no size is fixed. Our save
+hook was made for this program, so another one is refused. It is the only one
+tried; others that copies in the wild may hold are unknown.
+
+**At a start.** Seven stats and the first 4 KB of the program, before anything
+else. A missing or wrong copy gets two plain lines on the screen
+([below](#without-a-copy)) and nothing starts. [start_drastic.sh](../tools/system/start_drastic.sh) runs the program from
+the card and copies the files it reads beside its settings into the profile, once.
+Ours stay in SYSTEM: settings, touch library and save hook, controller map and the
+microphone sound.
+
+**Speed.** Not measured on a handheld. The program is now read from the card
+uncompressed (1.4 MB stripped, 1.6 MB as it came) instead of from SYSTEM. It is on
+the list read before a first DS game, and
+[bird-ready](../tools/system/bird-ready.c) reads a file there in full. Time one DS
+start against build 20 before calling it equal.
+
+**Guard.** [check-no-drastic.py](../tools/system/check-no-drastic.py) fails a
+build that holds a file of DraStic, and the image check refuses such an image.
+
+### Without a copy
+
+What this change does today, host-tested: opening a DS game shows "DS NEEDS
+DRASTIC", "ADD YOUR OWN COPY TO THE CARD." and "PUT IT IN THE FOLDER DRASTIC, NEXT
+TO ROMS." (Spanish and Portuguese too). A or B goes back to the menu. Nothing
+starts in its place: no DSperate, no RetroArch core. The same when the game would
+go on after a switch-off, since that goes the same way. The games stay listed. A
+card that left the DS part out says the part is missing instead, as before. Whether
+DSperate should open for such a person is dani's decision, not made.
+
+### Units A, B and C
+
+They play DS with DraStic today and go on doing so. Before the first build after 20
+goes on a unit, each needs the folder on its own card, made from that unit's own
+installed build. Nothing comes from the internet. **It is a step of that install, done
+by whoever installs, on that unit, over SSH, while the old build still runs:**
+
+```sh
+own=/storage/bird-data/DraStic
+files="drastic game_database.xml usrcheat.dat drastic_logo_0.raw drastic_logo_1.raw
+    system/drastic_bios_arm7.bin system/drastic_bios_arm9.bin"
+[ -e $own ] && echo "STOP: $own is already there" || {
+    mkdir -p $own/system && cd /usr/config/drastic &&
+    for f in $files; do cp $f $own/$f; done &&
+    for f in $files; do cmp $f $own/$f || echo "BAD $f"; done
+    sync; sha256sum $own/drastic; }
+```
+
+**Check before the update:** no `BAD` line, and the sum is
+`d54980a36c5e0b5cc46868bf25acd5d33b4c5337334fd0c417255a36942feb95`, the program our
+builds have carried. Do not install on that unit otherwise. The new build's check
+takes these bytes (run on a computer on a copy made the same way).
+
+**What stays.** Saves are in `ROMS/nds`, positions (save states) in
+`ROMS/savestates/nds`, settings and controls in STORAGE `.config/drastic` and
+`.config/bird-players`. The update and the folder touch none of them, and it is the
+same program, so old positions load.
+
+**Check after the update, on each unit:** open a DS game that has a save. It loads
+it, a position made before the update loads, and a setting changed earlier is still
+set. Then save in the game, leave, and open it again.
+
+
+**Going back** to an older build works as before: it runs its own DraStic from
+its own SYSTEM.
+
+**Another DS emulator** can stand beside this: the folder is DraStic's alone, and
+the `ds` part and menu name the console.
 
 ## Plan to replace DraStic
 

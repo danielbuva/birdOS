@@ -21,6 +21,9 @@
 # older pair to copy only the checked downloads from. STEP resumes a stopped
 # run: prepare fetch base boot cores apps providers system sign. LAST ends it after
 # that step. A later commit goes on in the same volumes with a new OUT and fetch.
+# changed-steps.py BUILT says which of the steps between it needs: fetch fetch, then
+# each of those as STEP STEP, then system. The volume keeps the commit that each step
+# was built from, and system refuses one that is out of date.
 # A release build also gets OUT/source, the source to offer beside it, and
 # OUT/newest, which goes into the same GitHub release: a console that is asked to
 # look online finds the update file through it. OUT/along/apps/*.birdapp have to be
@@ -31,7 +34,7 @@
 # checks, and must be that one with files only moved.
 # Nothing here writes to a card or publishes anything.
 set -euo pipefail
-[[ $# -ge 4 && $# -le 6 ]] || { sed -n '2,32s/^# \{0,1\}//p' "$0"; exit 2; }
+[[ $# -ge 4 && $# -le 6 ]] || { sed -n '2,35s/^# \{0,1\}//p' "$0"; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 mkdir -p "$1"
@@ -88,6 +91,13 @@ both() {
     wait "$other"
 }
 
+# Which commit an output in the volume comes from. Nothing says so while a step runs or after it failed.
+# Only the first volume of the pair keeps it, so an exchanged -armhf volume gives no warning.
+built() {
+    docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/work" "$image" \
+        bash -ec 'mkdir -p /work/built; rm -f "/work/built/$1"; if [[ -n $2 ]]; then echo "$2" >"/work/built/$1"; fi' built "$1" "${2:-}"
+}
+
 if step prepare; then
     # A new Buildroot has a new image, and fetch builds it only after this step.
     docker build --platform linux/arm64 -t "$image" "$here" >"$out/image.log" 2>&1 || { tail -25 "$out/image.log"; exit 1; }
@@ -102,12 +112,20 @@ fi
 if step fetch; then
     for stage in fetch fetch-boot fetch-cores fetch-providers fetch-reader fetch-armhf check; do run $stage; done
 fi
-if step base; then both armhf base; fi
-if step boot; then run firmware; run kernel; run early; fi
-if step cores; then run cores; fi
-if step apps; then both apps-armhf apps; run clients; run saves; fi
-if step providers; then run providers; run port-libs; run reader; fi
+if step base; then built base; both armhf base; built base "$commit"; fi
+if step boot; then built boot; run firmware; run kernel; run early; built boot "$commit"; fi
+if step cores; then built cores; run cores; built cores "$commit"; fi
+if step apps; then built apps; both apps-armhf apps; run clients; run saves; built apps "$commit"; fi
+if step providers; then built providers; run providers; run port-libs; run reader; built providers "$commit"; fi
 if step system; then
+    # The system stage packs whatever is there, so an old output would be signed unseen.
+    from_commit=()
+    for one in base boot cores apps providers; do
+        from_commit+=("$one=$(docker run --rm --network none -v "$BIRD_SOURCE_VOLUME:/work:ro" "$image" \
+            bash -c 'cat "/work/built/$1" 2>/dev/null || true' cat "$one")")
+    done
+    python3 -B "$here/changed-steps.py" --check "$commit" "${from_commit[@]}" || {
+        echo 'run those steps first, each as STEP STEP'; exit 1; }
     docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/work" "$image" rm -rf /work/console-multilib
     rm -rf "${out:?}/guest" "$out/checked"
     run system-multilib

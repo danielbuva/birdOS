@@ -19,6 +19,7 @@
 #define RELEASE		64		/* Linux: where it goes next */
 #define TAKEN		128		/* this core: too late, its half is taken */
 #define SECOND		136		/* this core: where its work begins */
+#define MAP		144		/* this core: the page table of both */
 #define PEN_CODE	192
 
 static u64 arrived __attribute__((aligned(64)));
@@ -39,7 +40,7 @@ void pair_second(void)
 	__atomic_store_n(&second_done, true, __ATOMIC_RELEASE);
 }
 
-_Static_assert(PEN == 0x4bff1000 && PARKED == 0 && HERE == 4 && RELEASE == 64 && TAKEN == 128 && SECOND == 136 && PEN_CODE == 192,
+_Static_assert(PEN == 0x4bff1000 && PARKED == 0 && HERE == 4 && RELEASE == 64 && TAKEN == 128 && SECOND == 136 && MAP == 144 && PEN_CODE == 192,
 	       "start.S has the same numbers");
 
 static u32 cpu_on(u64 core, u64 entry, u64 context)
@@ -59,6 +60,7 @@ static bool switch_on(void)
 {
 	memset((void *)PEN, 0, PEN_ROOM);
 	*(u64 *)(PEN + SECOND) = (u64)second;
+	asm("mrs %0, ttbr0_el2" : "=r" (*(u64 *)(PEN + MAP)));
 	memcpy((void *)(PEN + PEN_CODE), arrive, pen_end - arrive);
 	cache_write(PEN, PEN + PEN_ROOM);
 	return !cpu_on(1, PEN + PEN_CODE, PEN);

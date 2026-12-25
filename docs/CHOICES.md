@@ -100,7 +100,7 @@ its first launch, the highest one:
 | Arcade: FBNeo, MAME 2003-Plus | 19,329,024 | zstd 19 | 34,963,456 with LZ4 HC. About 2 MB less again with [packed relocations](../tools/system/README.md#second-pass-measured-on-build-15) |
 | PSP | 19,279,872 | zstd 19 | 27,684,864 with LZ4 HC |
 | 32-bit ports (Box86 and Box64 only) | 11,591,680 | zstd 19 | 18,104,320 with LZ4 HC, as in the trial. Needs PortMaster |
-| DS (`ds`, DraStic today) | 6,623,232 | zstd 19 | 8,069,120 with LZ4 HC, as in the trial. Small, but separate so it can be withdrawn. Named for the console, so a card keeps its choice if the emulator changes |
+| DS (`ds`, settings and touch library) | under 131,072 (not measured) | zstd 19 | Holds no DraStic: a person [adds their own](DSPERATE.md#adding-your-own-drastic). Named for the console, so a card keeps its choice if the emulator changes |
 | Import saves (`save-import`) | 20,480 | LZ4 HC | Too small to matter for size. dani made it a choice. Packed on a host, not in a Mac build yet |
 | ScummVM's Japanese, Chinese and Korean fonts (`scummvm-cjk`) | 38,264,832 | zstd 19 | `fonts-cjk.dat`, after build 20. Without it a few games in those languages show no text or stop. So does ScummVM's own menu set to one of them |
 | ScummVM's Ultima data (`scummvm-ultima`) | 15,810,560 | zstd 19 | `ultima.dat`, after build 20. Ultima I, IV and VI, Martian Dreams and Savage Empire need it; without it ScummVM says it could not find it. Ultima IV is free and most of the file |

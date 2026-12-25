@@ -31,8 +31,8 @@ starts, otherwise with the card in a reader. **Open:** a fall back to U-Boot fro
 81 KiB, against 393 KiB for U-Boot proper with its tree.
 
 1. Caches and MMU on, with a page table that is part of the image.
-2. Power light, the count of unfinished starts, the 16 s watchdog and the
-   CPU's voltage. The clock follows during the first reads.
+2. Power light, the count of unfinished starts and the 16 s watchdog. The CPU's
+   voltage goes up while the card sends the device tree, the clock follows.
 3. Files. The first stage has just read this program, so the card is
    selected, on four lines at 50 MHz. The first command is a read. There is no
    second identification.
@@ -48,7 +48,7 @@ starts, otherwise with the card in a reader. **Open:** a fall back to U-Boot fro
 
 ## Leaving while the archive still arrives
 
-**On for the build after 20 (`late_archive=1` and both words). It needs a loader file from `43ded73e` on, which no unit has yet: the one
+**Off in build 21 (`late_archive=0`, neither word), on again in the build that goes with the new loader. It needs a loader file from `43ded73e` on, which no unit has yet: the one
 on A is built from `5939d035` and waits itself.** The card's
 controller needs no processor once it has its list. So bird-boot can start the early archive's read, finish the kernel
 beside it and jump. The archive's 35 ms then pass while Linux starts, which looks at it only 60 ms in. The idea
@@ -57,7 +57,7 @@ comes from the [loader study](../../docs/LOADER_STUDY.md#1-the-card-runs-on-acro
 - **It happens only if the selector says `bird.unfinished=1` and `bird.archive=late`**, and the archive is one piece on
   the card. Otherwise bird-boot waits as before. A build may say the second word only if its kernel has
   [`late-archive.patch`](../../tools/system/late-archive.patch) (`late_archive=1` in `kernel.sh`), because an older kernel
-  would unpack what isn't there yet. The words are in main's selector since 2026-12-25.
+  would unpack what isn't there yet.
 - **bird-boot** puts the controller's list behind the archive, in memory the tree reserves, and says in
   `bird,late-archive` how many bytes come. It waits until the card has accepted the command and looks for errors once more before the jump.
 - **Linux** waits before it unpacks, checks what bird-boot checks (controller, card, every piece's last word) and drops

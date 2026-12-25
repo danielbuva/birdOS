@@ -12,6 +12,12 @@ Reviewed 2026-12-24. A runs build 18 with 17 beside it, C runs build 17. C keeps
 build 18 again since 2026-12-24, so checks written for B can run there. Trials
 are off by default and stay out of an ordinary build.
 
+## Before the first build after 20: DraStic on A, B and C
+
+That build carries no DraStic. On each unit, before installing it, make the folder
+from the unit's own build and check it, then check DS after the update
+([steps](DSPERATE.md#units-a-b-and-c)). A: folder on its card, check after the update owed. B and C: folder with build 20's install, then the check.
+
 ## Order of work
 Set by the phase lead, 2026-12-22. The sections below hold the steps.
 

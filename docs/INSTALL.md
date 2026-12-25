@@ -68,6 +68,12 @@ birdOS does not come with any games.
    | Dreamcast | `DREAMCAST` |
 
    BIOS files, if a game system needs them, go in `ROMS/bios`.
+
+   **Nintendo DS games need DraStic, which is not included.** If you have your own
+   copy, you can add it: make a folder named `DraStic` on **BIRD-DATA**, next to
+   `ROMS`, and copy everything of your DraStic into it. The `drastic` program and
+   its `system` folder sit directly inside. It has to be version 2.5.2.2 for 64-bit
+   Linux. Your copy stays as it is, and updates leave it alone.
 4. Music goes in `MEDIA/LISTEN`, videos in `MEDIA/WATCH` and books in
    `MEDIA/READ`.
 5. **Eject** the card, put it back in the console and turn it on.

@@ -10,6 +10,7 @@ import gzip
 import os
 from pathlib import Path, PurePosixPath
 import re
+import runpy
 import stat
 import struct
 import subprocess
@@ -28,6 +29,7 @@ GAMES = {".gb", ".gbc", ".gba", ".nes", ".sfc", ".smc", ".n64", ".z64", ".nds",
 SAVES = {".sav", ".srm", ".dsv", ".mcd", ".vmem", ".vmu", ".state", ".flash", ".eep",
          ".rtc", ".nv", ".nvmem"}
 BITES = 128 * 1024
+DRASTIC = runpy.run_path(str(ROOT/"tools/system/check-no-drastic.py"))["found"]
 
 
 class AuditError(Exception):
@@ -57,6 +59,8 @@ def categories(path, read, stock_hostnames):
     if (name in {"authorized_keys", "authorized_keys2", "known_hosts", "id_rsa", "id_ed25519",
                  "id_ecdsa", "id_dsa"} or name.startswith("ssh_host_")):
         yield "SSH or developer key"
+    if DRASTIC(path, read):
+        yield "DraStic file"
     if name.endswith(".log") or parts[:2] in {("var", "log"), ("bird", "log"), ("bird", "logs")}:
         yield "log"
     if (suffix in GAMES or parts[0] == "roms" or "bios" in parts[:-1] or

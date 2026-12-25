@@ -112,6 +112,8 @@ struct file { u32 bytes, extents; struct extent at[EXTENTS]; };
 int files_open(void);
 void files_give(struct start_told *told);	/* what was read of the folders so far */
 int files_take(const struct start_told *told);
+/* Reads what file_find() is about to need, in one go. Leaving it out changes nothing but the time. */
+int files_ahead(const char *path);
 int file_find(const char *path, struct file *file);
 int file_read(const struct file *file, u64 to, arrived_fn *arrived);
 
