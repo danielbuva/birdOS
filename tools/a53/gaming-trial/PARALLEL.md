@@ -398,16 +398,19 @@ Two patches to the translated code itself (`n64_shorter=0`, **off on main**):
 - [parallel-joined.patch](../../system/parallel-joined.patch): a conditional branch to another block looked its target up every time,
   because its reach is too short to be joined. Now it goes through a plain branch, which can be.
 
-Measured on B (December 25), six games from their start, 9,060 pictures, processor time of the game's thread a picture, one run each so far:
+Measured on B (December 25), six games from their start, 9,060 pictures, processor time of the game's thread a picture:
 
 | Game | Before | Interrupts | Both |
 | --- | --- | --- | --- |
-| Battle for Naboo | 24.99 ms | 18.31 ms | **18.05 ms** (28 % less) |
-| Rogue Squadron | 16.53 ms | 14.50 ms | **13.32 ms** (19 % less) |
-| Kirby 64 | 7.51 ms | 7.42 ms | 7.06 ms (6 % less) |
-| World Driver Championship | 19.93 ms | 19.87 ms | 19.06 ms (4 % less) |
-| Stunt Racer 64 | 10.28 ms | 10.23 ms | 10.01 ms (3 % less) |
-| Mario Tennis | 19.60 ms | 19.37 ms | 19.13 ms (2 % less) |
+| Battle for Naboo | 25.0, 25.0 ms | 18.3, 18.3 ms | **18.1, 18.1 ms** (28 % less) |
+| Rogue Squadron | 14.7 ms | 14.5, 14.5 ms | **13.3, 13.4 ms** (9 % less) |
+| Kirby 64 | 7.5 ms | 7.4 ms | 7.1 ms (6 % less) |
+| World Driver Championship | 19.9 ms | 19.9, 19.8 ms | 19.1, 19.1 ms (4 % less) |
+| Stunt Racer 64 | 10.3 ms | 10.2 ms | 10.0 ms (3 % less) |
+| Mario Tennis | 19.6, 19.6 ms | 19.4, 19.4 ms | 19.1, 19.1 ms (2 % less) |
+
+Two rounds, the second ended early. Rogue Squadron's first run before the change (16.5 ms) is left out: it was the first after a
+change of core and played other scenes, as its speeds along the way show.
 
 Naboo runs at 41 instead of 33 pictures a second over the whole run. The first column is build 20's core with Factor 5's lists read by
 GLideN64. The last also had a larger table for returns, which alone brought nothing in any game and was dropped.
