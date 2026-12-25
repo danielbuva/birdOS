@@ -17,7 +17,7 @@ been [built whole on the Mac](#the-first-whole-build), and those runs are owed o
 | Starting a game | save carry-over, patches, ScummVM's two parts, second card, "why it can't start" notice | `bird-scope.c`, `bird-run.h`, `supervisor.sh` |
 | Leaving a game | closing earlier, save written behind the menu, sound without a click, exFAT order | `bird-pair.h`, `bird-handover.h`, `bird-audio`, `exfat-*.patch` |
 | Saves | carry-over, sync of the emulator in use, Sega CD's three files, import, small player | `bird-save-queue.h`, `bird-carry.h`, `apps/backup` |
-| Sleep and power off | lid while a game closes, power off inside a game, goodbye picture and empty battery (not on main) | `bird-standby.c`, `bird-suspend.sh`, `bird-powerstate.c` |
+| Sleep and power off | lid while a game closes, power off inside a game, goodbye picture (on main, off), empty battery (not on main) | `bird-standby.c`, `bird-suspend.sh`, `bird-powerstate.c` |
 | Updates | themes renewed or left off with a reason, more room for the next build, looks and languages in the file | `offline.py`, `handheld.py`, `themes.py` |
 
 ## What has to be built
