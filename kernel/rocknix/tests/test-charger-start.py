@@ -161,3 +161,27 @@ time.sleep(14)
 assert child.poll() is None and "poweroff" not in read("/run/calls")
 assert standby("lid", "open").wait(8) == 0 and child.wait(8) == 0
 print("ok - after a wake by hand, pulling the cable switches nothing off")
+
+# Where nothing sleeps, no note stays: hours later it would switch off the first sleep.
+tv = "/sys/module/bird_tv/parameters/picture"
+for shut in (False, True):
+    fresh()
+    put(tv, "connected")
+    if shut:
+        put(lid, "1")
+    assert standby("power", "charger").wait(5) == 0 and screen() == MENU and read(light) == "0"
+    assert not os.path.exists(root + flag)
+os.remove(root + tv)
+fresh()
+put(lid, "1")  # shut, and nothing asleep for it
+assert standby("power", "charger").wait(5) == 0 and not os.path.exists(root + flag)
+print("ok - with a TV, or a shut lid nobody sleeps for, no note of the cable stays")
+
+fresh()
+child = standby("power", "charger")
+until(lambda: screen() != MENU, 3)
+put("/run/bird/content-session.pid", "1")
+assert child.wait(12) == 0 and read(light) == "0" and screen() == MENU
+assert not os.path.exists(root + flag) and not os.path.exists(root + "/run/bird/standby.state")
+os.remove(root + "/run/bird/content-session.pid")
+print("ok - a game that came during the battery is not covered")

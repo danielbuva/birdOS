@@ -961,6 +961,8 @@ static bool show_battery(void)
             if (p[i].revents & (POLLERR | POLLHUP))
                 end = now();
     }
+    /* A game may have come meanwhile: it is never covered. */
+    go = go && !exists(SESSION);
     if (go)
         set_level(PANEL "/bl_power", 4);
     /* Not pressed at the start: nothing was drawn, and kept holds nothing. */
@@ -1073,6 +1075,15 @@ static void clear_flags(void)
         unlink(CHARGER);
 }
 
+/* A dispatch that ends with nothing asleep leaves no note of the cable behind: the
+ * next sleep, hours later, would switch off with it. */
+static int nothing_sleeps(int owner)
+{
+    if (BIRD_CHARGER_START && owner >= 0)
+        unlink(CHARGER);
+    return 0;
+}
+
 /* Dispatchers serialize only the short transition. The sleeper holds
  * the owner lock, never the dispatch lock, and waits on a private FIFO.
  * A wake opens no other process's files and never relies on a PID. */
@@ -1140,11 +1151,15 @@ int main(int argc, char **argv)
     int dispatch = lock(RUN "/standby.lock", 0);
     if (dispatch < 0)
         return 1;
-    /* Before the lid's answer: its sleeper reads this. */
-    if (charger && !exists(SESSION) && !touch(CHARGER))
-        return 1;
-    if (((button || off || charger) && exists(LID)) || (still && !exists(LID)))
+    /* With a TV or in a game a charger start is nothing. */
+    if (charger && (exists(SESSION) || hdmi()))
         return 0;
+    if (((button || off || charger) && exists(LID)) || (still && !exists(LID))) {
+        /* The lid's sleeper, if one is there, learns of the cable from the note. */
+        if (charger && lock(RUN "/standby.owner", LOCK_NB) < 0 && errno == EWOULDBLOCK)
+            (void)touch(CHARGER);
+        return 0;
+    }
     int owner = lock(RUN "/standby.owner", LOCK_NB);
     if (owner < 0 && errno != EWOULDBLOCK)
         return 1;
@@ -1153,20 +1168,23 @@ int main(int argc, char **argv)
         tell("o");
         return 0;
     }
-    /* Something else already sleeps, or a game runs: leave them be. */
-    if (charger && (owner < 0 || exists(SESSION) || exists(STATE)))
-        return 0;
+    /* Something else already sleeps: it learns of the cable. Or a sleep was left unfinished. */
+    if (charger && (owner < 0 || exists(STATE))) {
+        if (owner < 0)
+            (void)touch(CHARGER);
+        return nothing_sleeps(owner);
+    }
     if ((button && exists(BUTTON)) || (lid && !strcmp(argv[3], "open")))
         return resume(owner);
     struct settings s = settings();
     choices(&s);
     if (!s.enabled && !off && !charger)
-        return 0;
+        return nothing_sleeps(owner);
     if (lid && !touch(LID))
         return 1;
     if (owner < 0 || (hdmi() && !off))
-        return 0;
-    if ((button || off || charger) && !touch(BUTTON))
+        return nothing_sleeps(owner);
+    if (((button || off || charger) && !touch(BUTTON)) || (charger && !touch(CHARGER)))
         return 1;
     unlink(READY);
     unlink(WAKE);
@@ -1185,6 +1203,8 @@ int main(int argc, char **argv)
         unlink(BUTTON);
         unlink(WAKE);
         close(owner);
+        if (exists(SESSION))
+            unlink(CHARGER);
         /* The lid may have been shut during the picture, and nothing would say so again. */
         if (exists(LID))
             execl("/usr/bin/bird-standby", argv[0], argv[1], "lid", "still", NULL);
