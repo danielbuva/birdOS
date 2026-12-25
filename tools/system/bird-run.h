@@ -111,6 +111,7 @@ struct game {
     char saves[4096], states[4096], directory[128];
     char song[4096]; /* the file in Listen this game plays (bird-song.h) */
     char boot[37], token[40], unit[64], lease[96], log[128], invocation[33];
+    bool join; /* the game starts while the sound server comes up (join_sound) */
     int kind, signals, kiosk_fd;
     pid_t kiosk;
     enum { RETROARCH, PSP, DS, PORT, PLAYER_APP, READER, PACKAGE } app;
@@ -800,6 +801,9 @@ static bool package_sound(const struct package *p);
 /* Our own player for the light consoles (apps/player/README.md), off without its file. It
  * takes RetroArch's arguments, and becomes RetroArch where it can't do what RetroArch would. */
 #define SMALL_PLAYER "/usr/bin/bird-play"
+/* A game that starts beside the sound server (sound_late, join_sound). */
+#define SOUND_LATE DATA "/Bird/dev/sound-late"
+#define SOUND_GATE BIRD_RUN "/sound-gate"
 static bool small_player(const struct game *g)
 {
     static const char *const cores[] = { "gambatte", "mgba", "nestopia", "snes9x", "genesis_plus_gx", "gearsystem" };
@@ -1151,7 +1155,7 @@ static bool left_behind(int events)
 static void child(struct game *g, int gate)
 {
     const size_t fixed = sizeof(profile) / sizeof(*profile);
-    const char *env[sizeof(profile) / sizeof(*profile) + 10] = {0};
+    const char *env[sizeof(profile) / sizeof(*profile) + 11] = {0};
     char id[33], program[64], extra[7][4200], song[4200];
     size_t used = 0;
     for (ssize_t n; used < sizeof(id); used += n)
@@ -1205,6 +1209,8 @@ static void child(struct game *g, int gate)
     /* start_saves() will finish what it leaves in its claim. */
     if ((!g->app || g->app == PSP) && native)
         *more++ = *g->song ? song : "BIRD_SAVE_WRITER=1"; /* a song leaves nothing */
+    if (g->join)
+        *more++ = "BIRD_SOUND_GATE=" SOUND_GATE;
     snprintf(program, sizeof(program), "/usr/bin/%s", g->tuple->program);
     if (small_player(g))
         strcpy(program, SMALL_PLAYER);
@@ -1258,6 +1264,58 @@ static void append_log(void)
 
 /* The last 30 seconds of a game, for whoever turned that on (docs/CLIPS.md).
  * Off costs one look for a file, after the game may start. */
+/* A first game may load and draw while the sound server is still coming up, off
+ * without its file (docs/AUDIO_SESSION.md, "A game that starts beside the sound
+ * server"). Only RetroArch waits for the gate, and only a server that isn't
+ * running yet is worth it. */
+static bool sound_late(const struct game *g)
+{
+    char state[64], reply[64];
+    if (!native || g->app || small_player(g) || access(SOUND_LATE, F_OK) ||
+        !native_ask("state", "pipewire.service", state, sizeof(state)) || !strncmp(state, "running", 7))
+        return false;
+    unlink(SOUND_GATE);
+    return native_ask("start", "pipewire.service", reply, sizeof(reply));
+}
+
+/* Clear a persisted mute and reapply the saved volume. */
+static pid_t restore_volume(const struct game *g)
+{
+    return spawn((char *const[]){ "/usr/bin/timeout", "--signal=TERM", "--kill-after=1s",
+                                  "3s", "/flash/bird/bird-volume.sh", "restore", (char *)g->token, NULL });
+}
+
+/* Lets a game that runs beside the sound server's start into it: once the
+ * server answers and the volume is back, or after 3 s, when the game plays
+ * without sound and is not refused. A game that ends or a stop ends the wait.
+ * Returns the volume worker if it still runs, or -1. */
+static pid_t join_sound(const struct game *g, int game)
+{
+    struct pollfd p[] = { { .fd = game, .events = POLLIN }, { .fd = g->signals, .events = POLLIN } };
+    int64_t end = now_us() + 3 * SECOND;
+    pid_t volume = -1;
+    int status;
+    while (now_us() < end) {
+        if (volume < 0) {
+            char state[64];
+            if (!native_ask("state", "pipewire.service", state, sizeof(state)) ||
+                !strncmp(state, "failed", 6) || !strncmp(state, "skipped", 7))
+                break;
+            if (!strncmp(state, "running", 7) && (volume = restore_volume(g)) < 0)
+                break;
+        } else if (waitpid(volume, &status, WNOHANG)) {
+            volume = -1;
+            break;
+        }
+        if (poll(p, 2, 5) > 0)
+            break;
+    }
+    int fd = open(SOUND_GATE, O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+    if (fd >= 0)
+        close(fd);
+    return volume;
+}
+
 #ifndef CLIP
 #define CLIP "/usr/bin/bird-clip"
 #endif
@@ -1361,9 +1419,10 @@ static int play(struct game *g, struct scope *s)
     /* Clear a persisted mute and reapply the saved volume. RetroArch opens
      * audio later than this takes, and a failure never refuses a game. */
     pid_t volume = -1;
-    if (needs_audio(g))
-        volume = spawn((char *const[]){ "/usr/bin/timeout", "--signal=TERM", "--kill-after=1s",
-                                        "3s", "/flash/bird/bird-volume.sh", "restore", g->token, NULL });
+    if (g->join)
+        volume = join_sound(g, pid_fd);
+    else if (needs_audio(g))
+        volume = restore_volume(g);
     pid_t clip = clip_start(g);
     bool shown = !early || kiosk_wait(g);
     if (early && shown)
@@ -1498,7 +1557,7 @@ static int session(struct game *g, struct scope *s, const char *request)
     if (small_player(g)) {
         char reply[64];
         native_ask("start", "pipewire.service", reply, sizeof(reply));
-    } else if (needs_audio(g) && !audio_ready(s, g->signals))
+    } else if (needs_audio(g) && !(g->join = sound_late(g)) && !audio_ready(s, g->signals))
         return 1;
     stage("services-ready");
     int fd = open(EXEC_LOG, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);

@@ -398,6 +398,12 @@ change Buildroot, FFmpeg, two kernel files and the reader. A Docker trial build 
   same. (3) Once switch off with the power button in such a game: it saves and goes off, and the next start resumes there. (4) Once close
   the lid in it and open it again. Afterwards remove the file, or say that it may stay on for the next build.
 
+- **B47 A first game beside the sound server (A, the first build with `bird-sound-gate.patch`; build 20 has neither half):**
+  [what it is](AUDIO_SESSION.md#a-game-that-starts-beside-the-sound-server). Starts into a Game Boy game through Resume Game,
+  eight without and eight with `Bird/dev/sound-late`. **Passes** when the picture comes at least 100 ms sooner in the median,
+  every start has its sound from the first frame at the saved volume, and no game fails to start. Then once with PipeWire
+  held back past 3 s: the game starts, silent. Then the same eight with `Bird/dev/first-game` as well.
+
 - **B44 An emulator read ahead (C, needs no hands, nothing installed, about an hour):** what
   [reading it before its game is chosen](APPS_READY_PATH.md#an-emulator-before-its-game-is-chosen) gains and costs with the real reader.
   [ahead.py](../tools/a53/gaming-trial/ahead.py) says at its top what it needs. A PSP game, an arcade one and last a Game Boy one, six times each way:
