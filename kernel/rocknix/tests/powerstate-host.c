@@ -37,6 +37,8 @@ static void (*script)(int tenth);
 static jmp_buf done;
 static int led_writes, polls, refused;
 static int warnings, spawned;
+/* The clone's child side, and what it did before and at its exec. */
+static int as_child, execs, unblocked;
 static char sent_words[64];
 
 static int find(const char *path) {
@@ -146,7 +148,8 @@ static long syscall6(long number, long a0, long a1, long a2, long a3, long a4, l
     }
     case 198: return 11;
     case 206: snprintf(sent_words, sizeof(sent_words), "%.*s", (int)a2, (const char *)a1); warnings++; return a2;
-    case 220: spawned++; return 42;
+    case 220: spawned++; return as_child ? 0 : 42;
+    case 221: execs++; return -2; /* the program is not there */
     case 207:
         if (!queued) return -11;
         {
@@ -161,7 +164,10 @@ static long syscall6(long number, long a0, long a1, long a2, long a3, long a4, l
         }
     case 26: return 14;
     case 74: return 15;
-    case 200: case 27: case 34: case 135: return 0;
+    case 135:
+        if (a0 == 2 /* SIG_SETMASK */ && !*(const u64 *)a1) unblocked = 1;
+        return 0;
+    case 200: case 27: case 34: return 0;
     case 35: drop((const char *)a1); return 0;
     case 38: {
         int i = find((const char *)a1);
@@ -184,7 +190,7 @@ static void simulate(const char *label, int native, void (*steps)(int),
     memset(timers, 0, sizeof(timers));
     clock_ns = timer_count = stopped = queued = led_writes = polls = 0;
     discharging = capacity = -1;
-    warnings = spawned = 0;
+    warnings = spawned = execs = unblocked = 0;
 #if BIRD_BATTERY_EMPTY
     battery_empty = (struct battery_empty){0};
 #endif
@@ -393,12 +399,25 @@ static void one_dip(int t) {
     if (t == 3000) { assert(!warnings && !spawned); finish(); }
 }
 static void high_cell(void) { unplugged(); put(BATTERY "voltage_now", "3900000\n"); }
+/* The child that speaks: bird-standby must not inherit the blocked SIGTERM,
+ * and a program that cannot start is asked again. */
+static void the_child(int t) {
+    if (t == 100) {
+        put(BATTERY_CAPACITY, "4\n"); put(BATTERY "voltage_now", "3500000\n");
+        event("battery", 0);
+    }
+    assert(t < 1000);
+}
 #endif
 
 int main(int argc, char **argv) {
 #if BIRD_BATTERY_EMPTY
     simulate("run down", 1, run_down, high_cell);
     simulate("one dip", 1, one_dip, high_cell);
+    as_child = 1;
+    simulate("the child", 1, the_child, high_cell);
+    assert(execs == 1 && unblocked && find(EMPTY_ASKED) < 0);
+    as_child = 0;
     printf("ok - empty battery\n");
     (void)argc; (void)argv;
     return 0;

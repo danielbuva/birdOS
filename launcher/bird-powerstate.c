@@ -475,6 +475,8 @@ static void say_empty(void) {
     if (fd >= 0) sys_close((int)fd);
     log_text("battery=empty\n");
     if (syscall6(220 /* clone */, 17 /* SIGCHLD */, 0, 0, 0, 0, 0) == 0) {
+        u64 none = 0; /* SIGTERM is blocked here and must reach bird-standby. */
+        syscall6(135, 2 /* SIG_SETMASK */, (long)&none, 0, sizeof(none), 0, 0);
         syscall6(221 /* execve */, (long)empty_argv[0], (long)empty_argv, (long)empty_envp, 0, 0, 0);
         /* Nobody heard it: it is said again. */
         syscall6(35 /* unlinkat */, AT_FDCWD, (long)EMPTY_ASKED, 0, 0, 0, 0);
