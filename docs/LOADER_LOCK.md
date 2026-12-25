@@ -4,6 +4,8 @@ dani, 2026-12-25: a loader change may need a reflash, so the loader is to be exh
 This page is the one list. Each idea that would change the loader and is not in the candidate file
 [`43ded73e`](../kernel/bird-boot/README.md#the-second-loader-file) has a verdict. **Nothing on this page is built into a loader
 or runs on a unit.** `43ded73e` itself has not been written to one either.
+The file to be locked is now `da698e31` (`final-loader-copy.bin`, on no unit). [Its description in Blood](../tools/loader-model/README.md#against-the-final-candidate) is current:
+every failure row of [its map](LOADER_PATHS.md) ends as in the model, and its `lock.c` differs in 0 of 11.9 million runs.
 
 **M** measured on A unless it says B, **R** read or counted in code, **E** estimate. Bytes are taken at the card's 23.8 MB/s (M), so 1 KB is
 0.04 ms, and one more read command at 0.24 ms in a row and 0.38 ms elsewhere (M, [A](SD_CARD.md#what-one-card-request-costs)). What the boot ROM reads is slower: 1 KB is 0.17 ms (R).
