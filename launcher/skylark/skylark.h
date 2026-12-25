@@ -459,7 +459,7 @@ static u32 sk_air(u32 top, u32 middle, u32 low, u32 at, int x, int y) {
     return tone;
 }
 
-static __attribute__((noinline, minsize)) void sk_paint(u32 minute) {
+static __attribute__((noinline)) void sk_paint(u32 minute) {
     u32 i = 0U, share, top, middle, low, sun;
     while (sk_day[i + 1U].minute <= minute) i++;
     share = (minute - sk_day[i].minute) * 256U / (u32)(sk_day[i + 1U].minute - sk_day[i].minute);
@@ -473,6 +473,7 @@ static __attribute__((noinline, minsize)) void sk_paint(u32 minute) {
     int up = hour > 0 && hour < 1024;
     int sx = up ? 90 + 540 * hour / 1024 : minute < 720U ? 90 : 630;
     int sy = up ? SK_HORIZON + 6 - 156 * hour * (1024 - hour) / (512 * 512) : SK_HORIZON + 40;
+    int extent = 0;
     for (int y = 0; y < SK_HORIZON; y++) {
         u32 at = (u32)y * 4095U / (SK_HORIZON - 1);
         /* The ordered dither repeats every four columns. Compute its four
@@ -481,15 +482,25 @@ static __attribute__((noinline, minsize)) void sk_paint(u32 minute) {
         for (int x = 0; x < 4; x++)
             air[x] = sk_air(top, middle, low, at, x, y);
         int dy = y - sy, dy2 = dy * dy;
-        for (int x = 0; x < SK_W; x++) {
-            u32 tone = air[x & 3];
-            int dx = x - sx, d = dx * dx + dy2;
-            if (d < 260 * 260) {
-                u32 fall = 256U - (u32)(d / 265); /* 0..256 */
-                tone = sk_mix(tone, sun, fall * fall * fall >> 16);
-            }
-            sk_sky[y * SK_W + x] = tone;
+        int left = 0, right = 0;
+        /* The integer light disk is a single horizontal range. Follow
+         * its edges once per row, retaining the original strict boundary. */
+        if (dy2 < 260 * 260) {
+            while (extent * extent + dy2 >= 260 * 260) extent--;
+            while ((extent + 1) * (extent + 1) + dy2 < 260 * 260) extent++;
+            left = sx - extent;
+            right = sx + extent + 1;
+            if (left < 0) left = 0;
+            if (right > SK_W) right = SK_W;
         }
+        u32 *out = sk_sky + y * SK_W;
+        for (int x = 0; x < left; x++) out[x] = air[x & 3];
+        for (int x = left; x < right; x++) {
+            int dx = x - sx, d = dx * dx + dy2;
+            u32 fall = 256U - (u32)(d / 265); /* 0..256 */
+            out[x] = sk_mix(air[x & 3], sun, fall * fall * fall >> 16);
+        }
+        for (int x = right; x < SK_W; x++) out[x] = air[x & 3];
     }
     /* Long thin clouds, lit from below. */
     static const short cloud[][4] = {
