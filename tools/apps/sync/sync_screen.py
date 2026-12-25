@@ -347,7 +347,7 @@ class App:
             from sync_engine import read_state
             if places := read_state(path, []):
                 self.screen.message("A SAVE WAS NOT FINISHED", "The power went out while it was replaced, and a game may miss its "
-                                    f"save now. What was there is on the card, in {places[-1]}.")
+                                    f"save now. What was there is on the card, in {Path(places[-1]).parent}.")
                 path.unlink()
 
     def card(self, person=None):

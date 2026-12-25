@@ -200,7 +200,7 @@ class Screens(T.Server):
         kept, = (self.one.kept/"unfinished").glob("*/0-old/DATA.BIN")
         self.assertEqual(kept.read_bytes(), b"hers")
         who = self.person(("A SAVE WAS NOT FINISHED", "back"), ("SYNC NOW", "back"))
-        self.assertIn(kept.parents[1].relative_to(self.one.data).as_posix() + ".", str(who.pages[0]))
+        self.assertIn(kept.parents[2].relative_to(self.one.data).as_posix() + ".", str(who.pages[0]))
         self.person(("SYNC NOW", "back"))
 
     def after(self, title, **state):
