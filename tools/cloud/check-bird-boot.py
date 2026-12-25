@@ -561,7 +561,7 @@ def main():
             if waited:
                 print(f'   Linux waited {waited[1]} us')
             if bad:
-                sys.exit(f'FAIL {name}: {bad}\n{found}\n{text[-3000:]}\n' + '\n'.join(said))
+                sys.exit(f'FAIL {name}: {bad}\n{found}\n{text[-3000:]}\n' + '\n'.join(said) + '\n' + (work / 'panel').read_text())
             print(f'ok {name}: ' + (f'{who} started Linux' if who else 'nothing started, as it must') +
                   (f' after {restarts} restarts' if restarts else ''), flush=True)
     print('PASS')

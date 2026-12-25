@@ -88,6 +88,7 @@ The one thing that is frozen between the two. Agreed on 2026-12-25 with the thre
     ([model](../tools/loader-model/README.md)). With a spare that hangs, each switch-on gives it one turn, then U-Boot, which starts the build or blinks. At most 7 starts, then a person.
   - **Known limit, not from the split and in today's loader too:** U-Boot clears the count right before Linux. If `START` is damaged and that build's Linux panics each time, `panic=5` restarts it without end.
     A spare that runs ends it. It takes two faults in a build that has run before, so U-Boot stays as it is.
+    Once `spare.conf` exists, a damaged `START` leads to the spare before U-Boot, so the loop also needs a spare that can't be used. Holding the power button ends it at any time.
   - Missing, empty, damaged, without a `START` of its own, or a word that doesn't take the 4: as if there were none, without a restart.
   - Not in a new build's try, not for a selector that a person changed, and not if the clock chip keeps no count.
   - **For whoever writes it later:** only a build that reached its menu and cleared the count, with `bird.unfinished=1` in its line. Delete it, synced, before that build is deleted.
@@ -167,9 +168,9 @@ The supervisor's rules for it (2026-12-25), and how each is met:
 
 1. **BL31 never says by itself that it can sleep.** It is no part of PSCI, so Linux lists no `deep` because of this loader, and builds 17 to 20 can't try it. Only a kernel with a driver of its own makes the call.
 2. **The copy that runs is the one checked:** mark with version, length from 48 to 24,576 bytes, checksum. The entry is always byte 16. It always runs at 0x20000. Linux does name the address it is read from, any 64 bytes above BL31's own 256 KiB.
-   A fixed one would take that memory from every build for good, and the copy is checked anyway.
+   A fixed one would take that memory from every build for good, and the copy is checked anyway. A wrong or damaged program is refused, a wrong address isn't: it ends in a fault at the highest level, and the unit hangs or restarts.
 3. **A refusal is an answer to the call,** before anything went to sleep. Handing over and sleeping are one call, so there is no later point where BL31 finds a bad program and can't return, and nothing left over from an earlier hand-over.
-4. **BL31 knows no RAM type and no power chip.** All that is in the program.
+4. **BL31 knows no RAM type and no power chip.** All that is in the program. It doesn't check that the other cores are off either: that is the driver's job, and the first test of any build that brings a program.
 5. **Power off and restart run the same instructions as today:** PSCI calls branch away before the one changed instruction. Owed: the map of the final file, and both on A.
 
 - **Why not the [older design](DEEP_SLEEP.md) with the program inside BL31:** it adds 24 KB to every start, fits one RAM type, and a fault in it would be locked.
