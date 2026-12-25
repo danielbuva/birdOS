@@ -1,0 +1,2 @@
+start-01: ready, before it 70 %, 45 degrees
+trial passed and restarted as usual

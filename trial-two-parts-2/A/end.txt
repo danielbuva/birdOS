@@ -1,0 +1,26 @@
+bird_release=v0.1.0-alpha.1-i1bb4ab6
+1
+ 62 69 72 64 2d 62 6f 6f 74 20 31 00
+words 0x00000000 0x00000000 0x00000000
+ls: cannot access '/storage/bird-data/Bird/lab': No such file or directory
+/storage/bird-data/Bird/runtime:
+storage.ext4
+v0.1.0-alpha.1-i1bb4ab6
+v0.1.0-alpha.1-i1bb4ab6.build.json
+v0.1.0-alpha.1-i1bb4ab6.build.sig
+v0.1.0-alpha.1-i52d1f6b
+v0.1.0-alpha.1-i52d1f6b.build.json
+v0.1.0-alpha.1-i52d1f6b.build.sig
+17293
+total 1024
+drwxr-xr-x 2 root root 131072 2026-12-25 09:26:30.090000000 +0000 3688dae0-1358-42a2-9805-32f9499e8f98-reset-without-notice
+birdOS v0.1.0-alpha.1-i1bb4ab6
+kind clean-restart
+boot ee973bf8-06b9-480f-94e9-beb75ffbcfb1
+before clean   69f131a0-84fd-40cf-af39-f14f27100aa7 v0.1.0-alpha.1-i1bb4ab6
+[    0.097891] bird-init step=recovery_mode
+[    0.139829] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.156624] exFAT-fs (mmcblk0p2): Volume was not properly unmounted. Some data may be corrupt. Please run fsck.
+[    0.272350] EXT4-fs (loop2): mounted filesystem 20d09104-26dc-4088-9ec2-f82f8cddb401 r/w with ordered data mode. Quota mode: disabled.
+70
+43802
