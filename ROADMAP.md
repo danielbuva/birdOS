@@ -47,7 +47,7 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 - **Power modes** in the battery settings: performance, balanced or battery saver.
 - **A quick panel on Menu.** Search, a random game, brightness, Wi-Fi and sleep, from anywhere in the menu.
 - **Search.** Find a game by name, typed with the buttons.
-- **Your emulator per system or game.** Press Start to choose the core and the power mode.
+- **Your emulator per system or game.** Press Start to choose the core and the power mode. The save in the game comes along where both can read it.
 - **The memory reserve in plain view.** The menu shows how much RAM is kept back
   so heavy games stay smooth.
 - **Built from source.** The system is built from pinned upstream sources

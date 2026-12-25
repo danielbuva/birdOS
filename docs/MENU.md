@@ -141,8 +141,8 @@ one, which is saved at once. B goes back. The line under the systems list says s
 The pairs are `other_cores()` in `run-content.sh`; `generate-launcher-emulators.py` gives them their names. A core that
 isn't on the card is not shown, and a system with one core says **Only one**.
 
-- **Saves.** Each core has its own `Saves/` and `States/` folders, so it never reads what another wrote. A game that goes
-  to the other core starts without the first one's saves, and finds them again after going back. Without managed saves
+- **Saves.** Each core has its own `Saves/` and `States/` folders, so it never reads what another wrote. The next
+  start with the other core offers to [bring the save along](SAVE_CARRY.md), or says that it can't. The first one's saves stay where they are. Without managed saves
   (`bird-saves-v1`) the choice of core is ignored, and so it is while two handhelds [play together](NETPLAY.md), which need the same one. Arcade cores expect different ROM sets, so a game may not start on the other.
 - **Order.** The game's own line, then its system's, then the usual core and [the power mode in settings](GAMING_STACK.md),
   field by field. A game whose emulator says **As system** follows the system.
