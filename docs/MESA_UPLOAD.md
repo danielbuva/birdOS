@@ -65,7 +65,7 @@ they don't. Whole tiles one after the other, the other order tried, was slower f
   handheld. On a computer's software driver: 3,906 uploads, 0 wrong.
 - The whole driver builds with the recipe's other patches and loads.
 
-In Saturn games, together with the core's own shorter drawing, it saves the game's thread 2 to 6 ms for each
+In Saturn games, together with the core's own shorter drawing, it saves the game's thread 1.4 to 6 ms for each
 picture ([numbers](GAMING_STACK.md#saturn-games-at-speed)).
 
 **Owed, on B:** Nintendo 64, Dreamcast and PSP games, the 32-bit driver (the store code is for 64 bits
