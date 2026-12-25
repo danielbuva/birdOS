@@ -232,6 +232,23 @@ end	4
 
 The menu's half: [Rows of installed apps](MENU.md#rows-of-installed-apps).
 
+### What an installed app costs
+
+For File sharing and Scraper, which a person can add on the page. Measured on a computer on 2026-12-25, not on a
+handheld ([M3](HANDHELD_CHECKS.md) and A4 are owed):
+
+| When | Without apps | With both |
+| --- | --- | --- |
+| Before the first picture of a start | Nothing | Nothing |
+| The menu reads the list, behind the first picture, and before the picture when a game ends | One failed open, 4,000 instructions | 18,000 instructions. 202,000 with the list as the page writes it, padded to 8 KB |
+| A game is started | One failed open | One read of the list: 12 us on the computer, 138 with the padded one |
+| Once a start, well after the menu | One lookup | `bird-scope hook start` looks for hooks. These two have none |
+| Memory while closed | 0 | 8 KB in the menu |
+| Memory while open | | File sharing 2.6 MB. Scraper up to 52 MB with 5,700 pictures ([test](SCRAPER.md)) |
+| Card | 0 | File sharing 0.13 MB, Scraper about 10 MB, and the box art it fetches |
+
+The first change in the store, or an update that carries looks, writes the list anew without the padding.
+
 ## On the card
 
 ```text
