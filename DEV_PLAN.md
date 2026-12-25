@@ -182,20 +182,20 @@ Validate add, omit, upgrade and re-enable paths, including shared dependencies.
 Keep saves and preferences when a component is removed. Preserve existing
 installs and distinguish planned options from published support.
 
-## Where things stand (24 December)
+## Where things stand (25 December)
 
 dani paused development on 2026-12-22 and ended the pause on 2026-12-23: close the open work, make one
 latest build, then boot latency again.
 
 | What | State |
 | --- | --- |
-| A | Build 18 (`52d1f6ba`) since 24 December, with 17 (`9d5b19a8`) beside it as the way back until dani says keep. The loader with [bird-boot](kernel/bird-boot/README.md) (`1c9d2aa6`), on trial |
-| C | Build 17 since 24 December, with 15 beside it as the way back until dani says keep. Loader `fe50103b` |
-| B | Build 18 since 24 December, on a freshly written card (dani gave it to the optimizer). Loader `fe50103b`. PaperPlane was wiped, its [measurements](docs/PAPERPLANE_BOOT.md) stay the baseline |
-| Build 18 (`52d1f6ba`) | On A. Applications ready 470 ms, menu 131, storage 343, Linux time (measured, one ordinary start, n=1). From memory before, ten starts each: 490 against 620 with build 17. Its [power-cut check](docs/SOURCE_SYSTEM_HANDOFF.md) passed except Keep: remove 17 only over USB with `main`'s `bird-update.py accept`, once dani says keep. Keep with that updater passes at every cut; repair fails at one, on its own log only |
-| Build 19 | On `main`, not built. A test candidate comes first |
+| A | [Build 20](docs/SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i1bb4ab6) (`1bb4ab6a`) since 25 December, with 18 (`52d1f6ba`) beside it as the way back until dani says keep, 20 themes and 9 apps. The loader with [bird-boot](kernel/bird-boot/README.md) (`1c9d2aa6`), on trial |
+| C | Build 20 since 25 December, with 17 (`9d5b19a8`) beside it as the way back until dani says keep, 20 themes and 12 apps. Loader `fe50103b` |
+| B | Build 20 since 25 December, with 18 beside it as the way back until dani says keep, 19 themes and 12 apps. Loader `fe50103b`. PaperPlane was wiped, its [measurements](docs/PAPERPLANE_BOOT.md) stay the baseline |
+| Build 18 (`52d1f6ba`) | The way back on A and B. Applications ready 470 ms, menu 131, storage 343, Linux time (measured, one ordinary start, n=1). From memory before, ten starts each: 490 against 620 with build 17. Its [power-cut check](docs/SOURCE_SYSTEM_HANDOFF.md) passed except Keep: remove 17 only over USB with `main`'s `bird-update.py accept`, once dani says keep. Keep with that updater passes at every cut; repair fails at one, on its own log only |
+| Build 20 (`1bb4ab6a`) | On A, B and C, a development build. Menu 93 ms, applications ready 360 to 390 ms, Linux time ([measured](docs/BASELINE.md)) |
 
-**What `main` holds for build 19**, checked on a computer or in the emulator unless a page says it ran on A:
+**What came with builds 19 and 20**, checked on a computer or in the emulator unless a page says it ran on A:
 [BIRD's files as one pack](docs/BIRD_PACK.md), one program for the hand-over from the early start, the
 kernel start cuts and page records, the first game's files read ahead, saves written sooner after a game,
 an [exFAT fix](docs/ALPHA.md#what-blocks-each-release) for a save lost in a power cut, the charge limit while
@@ -219,7 +219,7 @@ start models with real recordings. The [safety checks of the handhelds](docs/HAN
 
 | State | What it is |
 | --- | --- |
-| Installed | See [where things stand](#where-things-stand-24-december). Both birdOS units run bird-init as PID 1 and have the updater on the handheld ([one-build updates](docs/ONE_BUILD_UPDATE.md)). The [baseline](docs/BASELINE.md) is build 12's. |
+| Installed | See [where things stand](#where-things-stand-25-december). Both birdOS units run bird-init as PID 1 and have the updater on the handheld ([one-build updates](docs/ONE_BUILD_UPDATE.md)). The [baseline](docs/BASELINE.md) is build 12's. |
 | Integrated development build | `main`, named `v0.1.0-alpha.1-i<commit>` ([rules](docs/ALPHA.md#version-and-build-name)). What it has beyond build 17 is in `git log 9d5b19a8..`. |
 | Retired | The stock ROCKNIX release chain left `main` on 2026-12-20 (last at `fc41e3c`), the systemd build on 2026-12-21. |
 | Loader | [`fe50103b`](kernel/uboot-fast/README.md) for both memory types is the one for new cards, on B and C ([memory types](docs/LPDDR3.md)). A runs `1c9d2aa6` on trial since 24 December, [Loader 2](docs/FIRST_STAGE_RESULTS.md) (`3b970cbb`, its way back) with [bird-boot](kernel/bird-boot/README.md#on-a). Cold starts on C are open. |
@@ -391,7 +391,7 @@ No build uses these. Keep each file until its fix lands or dani drops it.
 | `flycast-wait.patch` | Waits for a Dreamcast picture instead of dropping it | [A reason](docs/GAMING_STACK.md#soulcaliburs-sound): it adds nothing beside the range patch |
 | `sound-ports.patch` | [1,024 samples for ports](docs/AUDIO_SESSION.md#review-of-the-smaller-buffers) that name no sound buffer: about 85 ms sooner in the guest | A trial on a unit, headphones by a person |
 | `h700-sticks-between.patch` | [A held stick is read twice as often](docs/INPUT_LATENCY.md#sticks): 1.6 ms sooner, guest-tested | The next kernel built for a trial |
-| `mgba-rest.patch` | [A loaded GBA state goes on just as it did when it was saved](docs/GO_BACK.md#the-answer): 9 of 82 free games didn't, now all do, on a computer. The state grows by 532 bytes, older ones load | A place in a build, with mGBA's row in `check-runahead.py` |
+| `mgba-rest.patch` | [A loaded GBA state goes on just as it did when it was saved](docs/GO_BACK.md#the-answer): 9 of 82 free games didn't, now all do, on a computer. The state grows by 532 bytes, older ones load | Build 22: `mgba_rest=1` in cores.sh, then [GB1 to GB4 on C](docs/GO_BACK.md#the-repair-alone) |
 | `bird-back.h` | [Go back to any second](docs/GO_BACK.md): the recorder, tested by itself | Earlier features to be tried on a handheld |
 | `flycast-kept.patch` | The laboratory core for [kept code](docs/KEPT_CODE.md), on top of the optimizer's shorter Dreamcast translation: 25% fewer cycles in translated code in the model, 27% of a picture's cycles on B, both with test programs only. Counted on B, it could replace 48 to 63% of the work in three games' openings, where half was the line to go on | Stopped (dani, 2026-12-25), stays off. It comes back only if the 15 Dreamcast games on C show one that its game thread holds back; [the order then](docs/KEPT_CODE.md#what-a-handheld-has-to-show) |
 

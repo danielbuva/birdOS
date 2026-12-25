@@ -11,8 +11,11 @@ for all. State: tested on a computer. In no build, on no unit.
 
 - **FPS** counts new pictures from the emulator. A picture shown twice counts once.
 - **LATE** counts refreshes of the panel that had no new picture when one was
-  due, since the panel appeared. It turns yellow for a second when it grows. A
-  50 Hz game on the 60 Hz panel counts its repeats too.
+  due, from a second after the panel appeared. It turns yellow for a second when
+  it grows. A game that draws 30 or 20 pictures a second says itself when a
+  picture stays, so those refreshes don't count (build 20 counts them: Super
+  Mario 64 stood at a steady 30 on C and LATE grew all the time). A 50 Hz game
+  on the 60 Hz panel counts its repeats too.
 - **SLOWEST** is the longest time between two page flips in the last second.
 - Heat is the CPU sensor. MEM is what Linux says is available.
 - **No watts.** The power chip can't read the current that leaves the battery,

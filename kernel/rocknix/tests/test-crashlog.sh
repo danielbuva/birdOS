@@ -128,7 +128,7 @@ words=$root/sys/devices/platform/soc/7000000.rtc/nvmem1/nvmem
 "$tmp/crashlog" "$root" >/dev/null
 [ ! -e "$words" ]
 mkdir -p "${words%/*/*}"
-"$tmp/crashlog" "$root" 2>&1 >/dev/null | grep -q 'no words in the RTC'
+"$tmp/crashlog" "$root" 2>&1 >/dev/null | grep -q "count in the RTC"
 mkdir "${words%/*}"
 printf 'aaaabbbbccccddddeeeeffff\001FSBhhhh' >"$words"
 "$tmp/crashlog" "$root" >/dev/null

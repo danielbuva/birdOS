@@ -38,6 +38,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "bird-player.h"
+#include "bird-unfinished.h"
 
 #define FLASH "/flash/bird/"
 #define CONFIG "/storage/.config/"
@@ -772,7 +773,10 @@ static void group(const char *list, const char *name, size_t length)
         n = strcspn(list, "\n");
         if (n > length + 1 && n - length <= sizeof line && !strncmp(list, name, length) && list[length] == ' ') {
             snprintf(line, sizeof line, "%.*s", (int)(n - length - 1), list + length + 1);
-            in_memory(strsep(&parts, " "), 1, true, parts);
+            /* One byte brings a whole block of SYSTEM, but from the card only the
+             * pages around it: a file there is read in full. */
+            const char *file = strsep(&parts, " ");
+            in_memory(file, strncmp(file, "/storage/", 9) ? 1 : 128 << 10, true, parts);
         }
     }
 }
@@ -877,7 +881,10 @@ int main(int argc, char **argv)
     if (prepare)
         prepare_profiles();
     prepare = false;
-    if (way != 1)
+    if (way != 1) {
         finish();
+        /* Only now, so nobody waits for it. The next start need not go through U-Boot. */
+        (void)clear_unfinished(path(""));
+    }
     return 0;
 }

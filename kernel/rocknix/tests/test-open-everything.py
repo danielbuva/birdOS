@@ -122,7 +122,7 @@ class Card:
         self.put(f"run/bird/apps/{name}-1/app.tsv", text)
         self.program(f"run/bird/apps/{name}-1/bin/run", "app")
 
-    def open(self, request, command="run"):
+    def open(self, request, command="run", want=0):
         """What was started, or why nothing was."""
         opened, asked = self.top / "opened", self.put("run/bird/bird-launch-request", request)
         opened.unlink(missing_ok=True)
@@ -132,7 +132,7 @@ class Card:
         with (self.top / "said").open("w+") as said:
             status = subprocess.run([self.scope, command, asked], stdout=said, stderr=said, timeout=30).returncode
         assert not list((self.top / "run/bird").glob("content-runner-*")), f"{request!r} left its lease, status {status}"
-        assert status == 0, (request, status, (self.top / "said").read_text(),
+        assert status == want, (request, status, (self.top / "said").read_text(),
                              "".join(p.read_text() for p in logs.iterdir()))
         assert not asked.exists(), f"{request!r} would start again"
         return opened.read_text().replace(f"{self.top}/", "/").rstrip("\n") if opened.exists() else None
@@ -174,3 +174,23 @@ with tempfile.TemporaryDirectory(prefix="bird-open.") as tmp:
         print(f"ok - {what}")
     assert card.open("reader\n", "app") == "app"
     print("ok - an app")
+
+    # In a build with parts these paths lead nowhere until the part is attached. Nothing can be
+    # attached here, so each has to name its own part. A book went on without, and never opened.
+    def away(path, part):
+        path = card.top / path
+        path.rename(path.with_name(path.name + ".whole"))
+        path.symlink_to(f"{card.top}/run/bird/packs/{part}/{path.name}")
+
+    for part, path, title, opens in (
+            ("koreader", "usr/lib/koreader", "BOOKS", ("a book", "a comic")),
+            ("mpv", "usr/bin/mpv", "THE PLAYER", ("a film", "a song")),
+            ("ppsspp", "usr/bin/ppsspp", "PSP", ("a PSP game",)),
+            ("retroarch", "usr/bin/retroarch", "RETROARCH", ("a game",))):
+        away(path, part)
+        for what, kind, path, data, _ in everything:
+            if what in opens:
+                file = card.put(path, data)
+                opened = card.open(f"{kind}\n-\nNAME\n{file}\n", want=76)
+                assert opened == f"bird-input-tester --part-damaged {title}", (what, opened)
+                print(f"ok - {what} asks for its part")

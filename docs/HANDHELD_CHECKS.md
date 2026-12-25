@@ -7,16 +7,15 @@ This is the only list of physical checks. Pages that own a subject hold the step
 and [section 4](#4-checks-kept-with-their-subject) names them. Keep the 20% battery
 minimum and the 70% cap.
 
-Reviewed 2026-12-24. A runs build 18 with 17 beside it, C runs build 17. C keeps
-[build 15](SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i607a8df) until dani says keep. B runs
-build 18 again since 2026-12-24, so checks written for B can run there. Trials
+Reviewed 2026-12-25. A, B and C run [build 20](SOURCE_SYSTEM_HANDOFF.md#installed-build-v010-alpha1-i1bb4ab6). Until dani
+says keep, 18 stays beside it on A and B, and 17 on C. Trials
 are off by default and stay out of an ordinary build.
 
 ## Before the first build after 20: DraStic on A, B and C
 
 That build carries no DraStic. On each unit, before installing it, make the folder
 from the unit's own build and check it, then check DS after the update
-([steps](DSPERATE.md#units-a-b-and-c)). A: folder on its card, check after the update owed. B and C: folder with build 20's install, then the check.
+([steps](DSPERATE.md#units-a-b-and-c)). The folder is on all three cards since 2026-12-25. The check after the update is owed.
 
 ## Order of work
 Set by the phase lead, 2026-12-22. The sections below hold the steps.
@@ -398,6 +397,12 @@ change Buildroot, FFmpeg, two kernel files and the reader. A Docker trial build 
   same. (3) Once switch off with the power button in such a game: it saves and goes off, and the next start resumes there. (4) Once close
   the lid in it and open it again. Afterwards remove the file, or say that it may stay on for the next build.
 
+- **B47 A first game beside the sound server (A, the first build with `bird-sound-gate.patch`; build 20 has neither half):**
+  [what it is](AUDIO_SESSION.md#a-game-that-starts-beside-the-sound-server). Starts into a Game Boy game through Resume Game,
+  eight without and eight with `Bird/dev/sound-late`. **Passes** when the picture comes at least 100 ms sooner in the median,
+  every start has its sound from the first frame at the saved volume, and no game fails to start. Then once with PipeWire
+  held back past 3 s: the game starts, silent. Then the same eight with `Bird/dev/first-game` as well.
+
 - **B44 An emulator read ahead (C, needs no hands, nothing installed, about an hour):** what
   [reading it before its game is chosen](APPS_READY_PATH.md#an-emulator-before-its-game-is-chosen) gains and costs with the real reader.
   [ahead.py](../tools/a53/gaming-trial/ahead.py) says at its top what it needs. A PSP game, an arcade one and last a Game Boy one, six times each way:
@@ -413,6 +418,15 @@ change Buildroot, FFmpeg, two kernel files and the reader. A Docker trial build 
   off, but [bird-standby](LOW_BATTERY.md#where-it-stands) changed for everybody. In a game: a short press sleeps and another
   wakes, the same with the lid; two quick presses leave it awake with sound and buttons; hold Power and it saves, goes off,
   and the next start goes on there. At the menu: sleep, wake and hold once each.
+- **B46 A start from the charger (a build with `BIRD_CHARGER_START 1`, A, a wall charger, by hand, about 20 minutes):**
+  (1) Shutdown, then put the charger in with the lid open: logo, menu for a moment, the battery for 5 s, dark. Read
+  `power_reason` later: `on 0x04`. (2) Power: the menu at once. (3) Shutdown, charger out and in, lid shut: the same,
+  dark. Open: the menu. (4) Again, then pull the charger: off within about 15 s. (5) Again with Power held as the
+  charger goes in: the menu stays; note `power_reason`. (6) Restart from the menu after (2): an ordinary start.
+  (7) Hold Power in a game, then charger in: no game opens; the next start by Power opens it. (8) Leave it on the
+  charger until the lamp goes out: the percent is the limit. First of all, B38 step 1: Shutdown with the wall
+  charger in stays off; then again with a nearly empty battery and a weak cable. If it starts again, stop there.
+  [What it does](CHARGER_START.md#what-is-built).
 
 ## 4. Checks kept with their subject
 Not repeated above. Each page holds the steps and what would reject the change.
@@ -426,6 +440,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Leaving a game without a shell, and the quicker close (steps 8 and 9, C, the build after 19) | [RETURN_PATH](RETURN_PATH.md#needs-c) | Host test and emulator. The quicker close is off |
 | Boss Game Studios' lists read by GLideN64 (`n64_boss=1` against `0` in otherwise the same build after 20, C): World Driver Championship and Stunt Racer 64, a race in each. Pictures and sound beside the interpreter's, three positions a game loaded in a fresh start, leaving and coming back, speed over the same 84 seconds | [PARALLEL](../tools/a53/gaming-trial/PARALLEL.md#boss-game-studios-program) | Off. A test cartridge draws right on a computer |
 | N64 pages after coming back (`n64_page=1` against `0` in otherwise the same build after 20, C). All of it before the switch goes on: a position saved by build 20 loads with it. Positions of 18 and 19 are another emulator's and are left alone, as in build 20: the game starts from its own save, nothing crashes. A position saved with it, taken back to build 20, loads or is refused, and the game's own save has the same checksum before and after. Then ten exits and ten returns of each, alternating, in Super Mario 64 and in Pokemon Stadium on the page for choosing Pokemon: the page is whole at once, and leaving and coming back are no slower. Slower: numbers to dani first | [PARALLEL](../tools/a53/gaming-trial/PARALLEL.md#a-page-that-is-drawn-once) | Off. On a computer build 20's core loads the new file, and the pictures match |
+| Game Boy Advance states that go on exactly (`mgba_rest=1`, GB1 to GB4, C, build 22; GB1 before the update, GB4 goes back a build) | [GO_BACK](GO_BACK.md#the-repair-alone) | Off, in no build. On a computer 82 games open each other's states |
 | From game to game without the menu (GS1 to GS8, C, the first build with it) | [GAME_SWITCH](GAME_SWITCH.md#on-c) | Host test and emulator, off, in no build |
 | The last 30 seconds as a video (CL1 to CL6, C, the first build with it; CL1 takes a minute and decides the rest, CL6 with dani) | [CLIPS](CLIPS.md#on-c) | Host test and emulated Linux, off, in no build |
 | Delete and add one emulator (the build after 20; the first build with emulators as parts, B or C) | Run one game of it, leave, `part delete`: `losetup` no longer shows its file, the row goes, saves are there. Then power off: no disk check at the next start. `part add` from the update file: the time of each, and the game goes on where it was. The same with the last RetroArch emulator. With a full card and a save that waits: deleting another part brings it onto the card ([order](CHOICES.md#delete-or-add-one-part-on-the-handheld)) | Host test and emulator, in no build |

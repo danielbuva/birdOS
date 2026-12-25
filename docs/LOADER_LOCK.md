@@ -6,13 +6,13 @@ This page is the one list. Each idea that would change the loader and is not in 
 or runs on a unit.** `43ded73e` itself has not been written to one either.
 
 **M** measured on A unless it says B, **R** read or counted in code, **E** estimate. Bytes are taken at the card's 23.8 MB/s (M), so 1 KB is
-0.04 ms, and one more read command at 0.23 to 0.25 ms (M, [B](LOADER_START.md#the-estimate)). What the boot ROM reads is slower: 1 KB is 0.17 ms (R).
+0.04 ms, and one more read command at 0.24 ms in a row and 0.38 ms elsewhere (M, [A](SD_CARD.md#what-one-card-request-costs)). What the boot ROM reads is slower: 1 KB is 0.17 ms (R).
 
 ## In short
 
 1. **The loader can be locked and birdOS can still get faster.** [bird-boot splits in two](#bird-boot-in-two-parts): a small part that is locked, and the
-   rest as a file of each build, replaced by ordinary updates. It costs no time and even saves about 1.5 ms (E).
-2. **Then only the first stage and BL31 have to be final.** What is left there is 3 to 4 ms (E), all in the first stage, listed as F1 to F5.
+   rest as a file of each build, replaced by ordinary updates. The split alone is about 1.6 ms later, and what its second part already does better gives about 2.4 ms back (both calculated).
+2. **Then only the first stage and BL31 have to be final.** What is left there is about 3 ms (E), all in the first stage, listed as F1 to F5.
 3. **Everything larger is on the other side of that line:** 29 to 33 ms from the late archive (M, from memory), the kernel split, denser packing.
 4. **Both kinds of [deep sleep](#deep-sleep-what-it-really-costs) stay possible** (dani, 2026-12-25), off: a hook in BL31 for free and an opening in the first stage for 0.15 ms (E).
 
@@ -20,7 +20,7 @@ or runs on a unit.** `43ded73e` itself has not been written to one either.
 
 | # | Change | Gain | Risk | What proves it |
 | --- | --- | ---: | --- | --- |
-| F1 | **[bird-boot in two parts](#bird-boot-in-two-parts)** | 1.5 ms (E), and no loader write for any later idea on this page | Medium. A frozen agreement between the two parts | Every fault case of `check-bird-boot.py` again, with a missing, old, damaged and hanging second part. Ten starts on A from memory |
+| F1 | **[bird-boot in two parts](#bird-boot-in-two-parts)** | About 1 ms with [what `START` does better since](#not-in-the-loader-any-more-each-can-come-with-an-ordinary-update) (calculated), and no loader write for any later idea on this page | Medium. A frozen agreement between the two parts | Every fault case of `check-bird-boot.py` again, with a missing, old, damaged and hanging second part. Ten starts on A from memory |
 | F2 | **No eMMC code in the first stage** ([`spl:sd-only`](BOOT_ROM.md#could-the-first-stage-be-smaller), written), and a header that names the shorter length ([rom-length.py](../kernel/uboot-fast/check/rom-length.py) with `used`) | 0.4 ms (R for the bytes) | Low. All card replays pass. New is only the length | The ROM under [brom.py](../kernel/uboot-fast/check/brom.py) with the exact file, then the ROM's own time marks on A |
 | F3 | **Two reads for BL31 and bird-boot, from fixed places,** instead of five reads through a general image format. Our packer writes the places into the first stage. **Written as `spl:fixed-places`,** with two reads: one for both would need a new kind of descriptor list for 0.2 ms | 1 ms for four commands, 0.8 for 4.5 KB less in the ROM's read (E) | Medium: a new way to load, where a fault means a dark unit | The linked replays with each piece missing, late or damaged. If it isn't clean, F3 stays out and the rest goes ahead |
 | F4 | **No error texts for the serial pads** in the first stage. **Written as `spl:silent`**: driver, texts and their timers are left out of the build, the pads' clock and pins stay set | 0.9 ms (E), 5.4 KB (R) | Low. The notes in on-chip memory stay. Nobody has pads soldered | Same replays, same register trace for RAM |
@@ -31,7 +31,7 @@ or runs on a unit.** `43ded73e` itself has not been written to one either.
 
 F2 to F4 are separate items, so each can fall out alone. The RAM code stays byte for byte the source it is, and its register trace must not change.
 With F2, F4 and F5 the first stage is 33.3 instead of 40.9 KB, so the ROM reads 14 sectors less: 1.2 ms (E). With F3 too it is 27.8 KB: 25 sectors less, 2.2 ms (E),
-and three read commands less, 0.7 ms (E). F7 and F8 take two sectors of it back. The memory set-up's writes and waits are the same
+and three read commands less, 0.7 to 1.1 ms (E). F7 and F8 take two sectors of it back. The memory set-up's writes and waits are the same
 ones in all fourteen emulated cases (seven memory shapes, both supplies), and the card replays pass. In no loader file.
 Also in the final file: the [fallback for a build that hangs](LOADER_SAFETY.md). That page also answers the second copy of the loader.
 
@@ -43,7 +43,9 @@ Also in the final file: the [fallback for a build that hangs](LOADER_SAFETY.md).
 | Size | 20.7 KB, 4 of them the memory map and the gap before it | 120 KB with both unpackers, 43 less without zstd (R) |
 | Changes with | Never | Each update, like the kernel |
 
-- **No time lost.** These bytes are read at every start already, only from another place. New are one lookup and one read, about 0.4 ms (E).
+- **What it costs.** These bytes are read at every start already, only from another place. From memory on A (2026-12-25, 12 starts, 3 of a kind) every
+  1,000 bytes cost 0.042 ms, and looking `START` up, opening and checking it 0.9 ms. Both parts together are 16 KB larger than one (0.7 ms). So the split alone is
+  about 1.6 ms later (calculated, no real start yet). What `START` itself saves since is in the [list below](#not-in-the-loader-any-more-each-can-come-with-an-ordinary-update).
   Against it stand 43 KB of zstd (R, 1.8 ms) that a build with a kernel in two halves doesn't carry any more.
 - **If the file is missing, damaged or needs a newer** agreement, U-Boot starts at once, as for an unknown kernel today. If it hangs, the watchdog and the
   count lead there.
@@ -107,9 +109,10 @@ With F1 these need no decision before the lock. Without F1 every one of them wou
 | [Linux waits for the archive](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives), not the loader | 29 ms, 33 with two halves (M, from memory) | Written, already in `43ded73e`. The card-cut trial passed 3 of 3 on A, 2026-12-25. Off in build 21, on in the build that goes with the new loader |
 | [Kernel split](KERNEL_SPLIT.md) | nothing at today's sizes (M) | Stopped, off |
 | Device tree packed: 49,524 bytes become about 9,000 (R) | 1.7 ms (E) | **New.** Unpacked while the kernel is read. The panel wakes 1 ms later, which nobody waits for |
-| A kernel in one piece is read before its chain in the file table is checked, because its checksum decides anyway | about 1 ms (E), two or three reads | **New** |
-| Processor voltage set during the first card read, not before it | 0.4 ms (R, 14 bytes on the power chip's bus) | **New** |
-| Kernel's first sector not read twice: the selector says what kind it is | 0.25 ms | Known, kept until now to protect the panel |
+| The sectors of the file table that the kernel and the archive need come in one read each, not eight sectors at a time | about 1.5 ms (E): five or six commands less at 1 KiB clusters | **Written, in `START`.** Reading the kernel before its chain is checked would save one more, but a kernel in pieces would then always go the slow way |
+| Processor voltage set while the card sends the device tree, not before it | 0.3 to 0.5 ms (R, 14 bytes on the power chip's bus) | **Written, in `START`.** All four rows with this mark together: 1.5 ms on A (M, from memory) |
+| Kernel's first sector not read twice: its first 16 KB say what kind it is, before the panel is touched | 0.25 ms | **Written, in `START`.** All four rows with this mark together: 1.5 ms on A (M, from memory) |
+| `START` uses the locked part's memory map, not its own | 0.2 to 0.3 ms: 4 to 8 KB less to read | **Written, in `START`.** All four rows with this mark together: 1.5 ms on A (M, from memory) |
 | [Turns of 16 KB](../kernel/bird-boot/README.md#two-halves-on-two-cores) instead of 64 | under 1 ms, only with the late archive | Known |
 | Idle cores do Linux's memory work | up to 10 ms (E), partly gained in Linux since | [After the split](BOOT_TECHNIQUES.md#never-judged-before-today) |
 | Any denser packing of the kernel | 0.3% left in this format (M) | Its unpacker travels with the build |
@@ -250,15 +253,15 @@ In this order. "Done" needs a result behind it, not a plan. 2026-12-25:
 | 3 | F2, F4, F5: every card replay passes, memory set-up writes the same | Done with the cloud's compiler | Boot audit thread |
 | 4 | F3 and F8, or left out | **Written, all linked replays pass** | Boot audit thread |
 | 5 | F6 and F7, off, or left out: an ordinary start is unchanged | **Written, off.** F2 to F8 together in one first stage pass every linked replay with the cloud's compiler, 28.8 KB | Boot audit thread |
-| 6 | One final file from the pinned compiler, all replays and emulated starts again with exactly that file and a signed build | Open | Boot thread builds, boot audit thread checks |
+| 6 | One final file from the pinned compiler, all replays and emulated starts again with exactly that file and a signed build | Candidate `cd6db788`, built twice on the Mac and once in the cloud, equal to the byte. Its replays and emulated starts run (2026-12-25) | Boot thread builds, boot audit thread checks |
 | 7 | [Every path of that file mapped again](LOADER_PATHS.md), and the model compared with it | Open. Done for `43ded73e` | Boot audit thread, models thread |
-| 8 | The boot ROM takes the shorter first stage ([brom.py](../kernel/uboot-fast/check/brom.py)) | In the replay with a cut stand-in: it takes the length, checks the checksum, enters at the same place, and tries sector 512 if the first copy is bad. 7,680 bytes less are 1.30 ms less on the bus. **Owed with the exact file** | Boot thread |
+| 8 | The boot ROM takes the shorter first stage ([brom.py](../kernel/uboot-fast/check/brom.py)) | In the replay with a cut stand-in: it takes the length, checks the checksum, enters at the same place, and tries sector 512 if the first copy is bad. 7,680 bytes less are 1.30 ms less on the bus. With the candidate's exact first stage and the exact ROM: taken with 28,672 bytes, 6.84 instead of 8.92 ms on the bus. Owed: sector 16 all zeros and the copy at 512 | Boot thread |
 | 9 | Updater: `START` in its file lists, `trial.conf` before `extlinux.conf`, a `START` for a newer locked part refused. Linux: watchdog kept through a new build's try | Open | Updater and safety threads |
 | 10 | A build for this loader carries `START`, and `bird.unfinished=1` and `bird.start=1` in both signed selectors | Open, `START` is in no build | Boot thread |
 | 10b | Any file in **one** part from this source is a new file too: its own emulated starts and trial on A. `43ded73e` stays as it is | Rule | Boot thread |
 | **On A** | | | |
 | 11 | The [card-cut trial](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives) | **Done** 2026-12-25: 3 of 3, back by itself after about 23 s each time | - |
-| 12 | The new bird-boot with `START` from memory: ten starts, then a missing, a damaged and a hanging `START`, and a build that hangs on its one try | First round with an earlier version (`ae2666462`): **22 of 22 clean** (M), menu, storage and apps as in one part. 309 instead of 303 ms from the first instruction, because a start from memory reads `START`'s 120 KB in addition; a written loader has them out of its own read. **Open with the last version:** ten starts, damaged, missing, hanging, and a damaged `START` with a spare build | Boot thread |
+| 12 | The new bird-boot with `START` from memory: ten starts, then a missing, a damaged and a hanging `START`, and a build that hangs on its one try | First round with an earlier version (`ae2666462`): **22 of 22 clean** (M), menu, storage and apps as in one part. 309 instead of 303 ms from the first instruction, because a start from memory reads `START`'s 120 KB in addition; a written loader has them out of its own read. **Second round** (2026-12-25, `START` of 19f8f82dd, installed 20): ten starts in turn, choice to kernel 256.8 against 258.3 ms with the `START` before it, no overlap (M). A damaged `START` led to U-Boot, a hanging one through the watchdog to A's own loader, a damaged one with a spare build to that build. Each came back to the menu by itself. Still owed: a build that hangs on its one try | Boot thread |
 | 13 | The file written: 20 starts and 5 from off, read back, times noted. Power off and restart. A start with 1, 2 and 3 unfinished before it | Open | Boot thread, dani for "from off" |
 | 14 | An ordinary update and going back, over the new loader | Open | Updater thread |
 | **On B, then C** | | | |

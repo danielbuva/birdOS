@@ -23,7 +23,9 @@
  * Names only a build that has run, and is absent today (step_spare()). trial.conf
  * can't serve: it may name one that was never tried or failed.
  */
+#ifndef SPARE
 #define SPARE		"/extlinux/spare.conf"
+#endif
 #define TRIAL		0x0700011cUL	/* trial_step() */
 
 #define LED_PIN		12		/* port I: the green power light */

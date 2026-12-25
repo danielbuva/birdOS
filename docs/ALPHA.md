@@ -34,6 +34,9 @@ Nothing is published until dani says so. To install it, see
   The menu only comes up again. Choose it a second time. It is the same with every theme.
 - **A few N64 games run too slow** (build 20): Star Wars: Rogue Squadron, Battle for Naboo, World Driver Championship and Stunt Racer 64.
   Their sound breaks up. Yoshi's Story shows bands of dots for its texts (repaired in build 21). Donkey Kong 64 loses letters and parts of the floor. Other N64 games may draw something wrong too: tell us which.
+- **The free Master System game Bacachase ends at once** (`bacachase.sms`, build 20). It leaves a picture setting as it is after
+  switching on, and Gearsystem then reads outside its picture memory. Other homebrew in the old SG-1000 picture modes could do the same.
+  Repaired on `main` ([check](../tools/cloud/check-gearsystem-modes.py), on a computer), in the first build made after December 25.
 - **A later version may need a fresh install.** Back up BIRD-DATA first.
 - **If a computer says the card needs repair, copy your saves off it first.** A repair
   can empty files.

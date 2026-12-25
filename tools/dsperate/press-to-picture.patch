@@ -1,0 +1,222 @@
+diff --git a/src/core/gpu/gpu.cpp b/src/core/gpu/gpu.cpp
+index 39d693ec..34f62a35 100644
+--- a/src/core/gpu/gpu.cpp
++++ b/src/core/gpu/gpu.cpp
+@@ -533,7 +533,7 @@ void Gpu::on_hblank() {
+     if (line_ == 215) {
+       // 3D flushed at VBlank rasterises now, ahead of the next frame's display
+       // lines, so frameskip is decided here for begin_frame to latch.
+-      skip_next_ = skip_req_ && skippable();
++      skip_next_ = (nds_.stop_at_vblank() ? skip_said_ : skip_req_) && skippable();
+       const u64 t_r0 = prof::enabled ? prof::now_ns() : 0;
+       if (!skip_next_) nds_.gpu3d.render_frame(); else nds_.gpu3d.note_raster_skipped();
+       if (prof::enabled) prof::add_timed(prof::GPU_LINE, t_r0 - prof::now_ns());   // wraps, as above
+@@ -609,7 +609,7 @@ void Gpu::on_scanline_start() {
+     if (probe_enabled_) async_probe_check(true);
+     { prof::Scope b(prof::BEGIN_FRAME); begin_frame(); }
+     late_prefill();
+-    nds_.frame_ready = true;
++    if (nds_.frame_ends_at(0)) nds_.frame_ready = true;
+   } else if (line_ == 192) {
+     if (probe_enabled_) async_probe_check(false);
+     nds_.io.set_vblank(true);
+@@ -619,6 +619,7 @@ void Gpu::on_scanline_start() {
+     nds_.dma.check(Cpu::ARM7, dma::MODE7_VBLANK);
+     { prof::Scope v(prof::GX_VBLANK); nds_.gpu3d.vblank(); }
+     if (capture_on_) { capcnt_ &= ~(1u << 31); capture_on_ = false; }
++    if (nds_.frame_ends_at(192)) end_frame_at_vblank();
+   } else if (line_ == 262) nds_.io.set_vblank(false);
+   if (line_ >= 2 && line_ < 194) nds_.dma.check(Cpu::ARM9, dma::MODE9_DISPLAY_START);
+   else if (line_ == 194) nds_.dma.stop(Cpu::ARM9, dma::MODE9_DISPLAY_START);
+@@ -687,13 +688,23 @@ void Gpu::hand_frame() {
+   for (auto& scr : page_drawn_) scr[0] = scr[1] = scr[2] = 0;
+ }
+ 
++// The frame ends here for the frontend (NDS::set_stop_at_vblank), not at line 0: the picture is finished and
++// becomes the readers', which begin_frame() then leaves alone.
++void Gpu::end_frame_at_vblank() {
++  { prof::Scope j(prof::JOIN0); join_worker(JoinSite::Line0); late_join(); }
++  if ((front_[0] != page_[0] || front_[1] != page_[1]) && !lines_in_flight()) settle_pages();
++  settled_ = true;
++  nds_.frame_ready = true;
++}
++
+ void Gpu::begin_frame() {
+   frame_begun_ = true;
+   a_cur_ ^= 1; a_n_[a_cur_][0] = a_n_[a_cur_][1] = 0;
+   std::memset(a_ok_[a_cur_], 0, sizeof a_ok_[a_cur_]);
+   // The frame just finished is what the readers get from here, taken with hand_frame or not: the page it was
+   // drawn in, whole (the page handed before stays unwritten either way).
+-  if ((front_[0] != page_[0] || front_[1] != page_[1]) && !lines_in_flight()) settle_pages();
++  if (settled_) settled_ = false;   // done at the VBlank, and the readers may hold that page now
++  else if ((front_[0] != page_[0] || front_[1] != page_[1]) && !lines_in_flight()) settle_pages();
+   if (g_dbg_gpu)
+     std::fprintf(stderr, "[gpu] frame %llu powcnt %04x dispcntA %08x dispcntB %08x mb %04x/%04x cap %08x vramcnt %02x %02x %02x %02x %02x %02x %02x %02x %02x\n",
+                  static_cast<unsigned long long>(nds_.frame_count), nds_.io.powcnt1, engine[0].dispcnt(), engine[1].dispcnt(), master_bright_g_[0], master_bright_g_[1], capcnt_,
+@@ -1710,6 +1721,15 @@ void Gpu::set_colour_profile(ColourProfile p) {
+   colour_ = p;
+ }
+ 
++void Gpu::set_frame_skip(bool on) {
++  skip_req_ = on;
++  skip_said_ = on && skippable();
++}
++
++// Between frames that end at line 0 the next one's lines are already decided (begin_frame ran). At a VBlank they
++// are not: the answer is given here, and lines 215 and 0 keep to it unless the frame must be drawn after all.
++bool Gpu::will_skip_frame() const { return nds_.stop_at_vblank() ? skip_said_ : skip_frame_; }
++
+ void Gpu::set_colour_on_cpu(bool on) {
+   if (on == colour_cpu_) return;
+   quiesce();   // every line of a frame one way or the other
+diff --git a/src/core/gpu/gpu.h b/src/core/gpu/gpu.h
+index 70e7ca18..543a7c88 100644
+--- a/src/core/gpu/gpu.h
++++ b/src/core/gpu/gpu.h
+@@ -176,7 +176,7 @@ public:
+   // Frameskip (frontend policy). A skipped frame runs unchanged, only
+   // omitting line rendering/output and the 3D raster feeding it. Decided one
+   // frame ahead, at line 215. Never skips a frame that captures or feeds the FIFO.
+-  void set_frame_skip(bool on) { skip_req_ = on; }
++  void set_frame_skip(bool on);
+   // Skip frames that display-capture too (INEXACT): a game reading captured
+   // pixels back with the CPU sees an older frame than hardware.
+   void set_frameskip_capture(bool on) { skip_capture_ok_ = on; }
+@@ -199,7 +199,7 @@ public:
+   void lcdc_read_hit(u32 addr) {
+     if (static_cast<int>((addr >> 17) & 7) == read_trap_bank_) { prof::add(prof::C_2D_A_JOIN_READS, 1); join_worker(JoinSite::Trap); }
+   }
+-  bool will_skip_frame() const { return skip_frame_; }
++  bool will_skip_frame() const;
+ 
+   // A frontend-owned, panel-sized destination for one screen. When set, the
+   // output stage scales each line into it as produced instead of filling fb_.
+@@ -271,6 +271,7 @@ private:
+   bool screens_on_ = false;   // POWCNT1 bit 0, latched at frame start
+   bool screen_visible_[2] = {true, true};
+   bool skipped_[2] = {false, false};   // this engine's last line was skipped: its next drawn line re-renders its sprites
++  bool skip_said_ = false;    // what will_skip_frame() answers while frames end at the VBlank
+   bool skip_req_ = false;     // frameskip: the frontend's request, taken at line 215
+   bool skip_next_ = false;    // taken there: the next frame's display lines are skipped
+   bool skip_frame_ = false;   // latched in begin_frame from skip_next_, gated by skippable()
+@@ -311,6 +312,8 @@ private:
+   Page& fp(int s) { return pages_[front_[s]]; }
+   const Page& fp(int s) const { return pages_[front_[s]]; }
+   void patch_page();                    // the drawing page's undrawn lines, from the front page
++  void end_frame_at_vblank();
++  bool settled_ = false;                // the frame that ended at the VBlank was settled there, not again at line 0
+   void settle_pages();                  // the readers' pages from here (hand_frame, begin_frame)
+   // Repeated lines (DS_2D_REPEAT=0 off, 1 on, 2 verify): a game showing a 3D scene on each screen at 30 fps
+   // (Golden Sun: Dark Dawn) shows on the screen engine B drives the captured image engine A showed there the
+diff --git a/src/core/nds.cpp b/src/core/nds.cpp
+index b5864c40..e291dfcb 100644
+--- a/src/core/nds.cpp
++++ b/src/core/nds.cpp
+@@ -553,6 +553,7 @@ void NDS::setup_direct_boot() {
+ void NDS::run_frame() {
+   if (io.sleeping) { io.run_sleep(CYCLES_PER_FRAME); ++frame_count; return; }
+   if (frame_in_slices) { sched.run_until_frame(); if (io.sleeping) gpu.quiesce(); frame_in_slices = false; ++frame_count; return; }   // finish a sliced frame
++  if (!stop_at_vblank_) run_to_line0();   // only where the last frame still stopped at the VBlank
+   if (!gpu.frame_begun()) gpu.begin_frame();   // first frame after reset/direct boot starts at line 0 without a line-0 event
+   frame_ready = false;
+   sched.run_until_frame();   // one entry into the slice loop per frame, not per event
+@@ -634,8 +635,19 @@ template <class S> void sync_sd(S& s, io::SdCard::StateSnapshot& c) {
+ }
+ } // namespace
+ 
++// From a stop at the VBlank to the next line 0, where a state may be taken.
++void NDS::run_to_line0() {
++  if (io.sleeping || gpu.line() != SCREEN_H || !gpu.at_line_start()) return;
++  to_line0_ = true;
++  frame_ready = false;
++  sched.run_until_frame();
++  to_line0_ = false;
++  if (io.sleeping) gpu.quiesce();
++}
++
+ bool NDS::save_state(state::Writer& w, std::string& err) {
+   if (!cart && !dsi) { err = "no cartridge"; return false; }
++  run_to_line0();
+   if (dsi && dsi_nand.write_through()) { err = "the NAND is written through to its file, which a state cannot carry"; return false; }
+   if (!sched.at_slice_boundary() || (!io.sleeping && (gpu.line() != 0 || !gpu.at_line_start()))) { err = "not at a frame boundary"; return false; }
+   // Quiesce: nothing here changes what the guest observes.
+diff --git a/src/core/nds.h b/src/core/nds.h
+index 00fcbb3c..cecec3e8 100644
+--- a/src/core/nds.h
++++ b/src/core/nds.h
+@@ -277,6 +277,14 @@ struct NDS {
+ 
+   u64  frame_count = 0;
+   bool frame_ready = false;
++  // Where run_frame() returns: at line 0 (default), or at the VBlank (line 192), as soon as the picture is whole.
++  // Most games read the buttons in their VBlank handler and draw from them in the frame that follows, so a
++  // frontend that stops at the VBlank, shows the picture, waits, and only then reads its buttons has a press on
++  // the screen a whole frame sooner. The guest sees nothing of it. Set between frames. Save states are still
++  // taken at line 0: save_state() runs the 71 lines to it first, and the next run_frame() goes on to the VBlank.
++  void set_stop_at_vblank(bool on) { stop_at_vblank_ = on; }
++  bool stop_at_vblank() const { return stop_at_vblank_; }
++  bool frame_ends_at(u32 line) const { return line == (stop_at_vblank_ && !to_line0_ ? 192u : 0u); }   // asked by the GPU's scanline event
+   bool frame_in_slices = false;   // run_frame_slice has begun a frame not yet complete
+   // ARM7 pulled the power line down (PMIC reg 0 bit 6): console switched
+   // itself off. Cleared by reset(); what it means is the frontend's call (SDL saves settings and reboots).
+@@ -288,6 +296,11 @@ struct NDS {
+ 
+   TraceFn trace = nullptr;
+   void*   trace_user = nullptr;
++
++private:
++  void run_to_line0();
++  bool stop_at_vblank_ = false;
++  bool to_line0_ = false;   // this once, on to line 0
+ };
+ 
+ } // namespace ds
+diff --git a/src/frontend/headless/main.cpp b/src/frontend/headless/main.cpp
+index 8047a35b..376364e2 100644
+--- a/src/frontend/headless/main.cpp
++++ b/src/frontend/headless/main.cpp
+@@ -907,6 +907,8 @@ int main(int argc, char** argv) {
+   if (ds::mem::fmc::on()) ds::mem::fmc::set_counting(stats_from == 0);
+   if (pc_profile && !ds::pcsample::start()) { std::fprintf(stderr, "--pc-profile: no sampler on this platform\n"); return 1; }
+   const auto pace_start = std::chrono::steady_clock::now();
++  // DS_STOP=vblank: frames end at the VBlank (NDS::set_stop_at_vblank). Same pictures, a press shows sooner.
++  if (const char* stop = std::getenv("DS_STOP")) nds.set_stop_at_vblank(!std::strcmp(stop, "vblank"));
+   for (int i = 0; i < frames; ++i) {
+     if (pc_profile && i == stats_from) ds::pcsample::set_active(true);
+     if (i == stats_from && ds::mem::fmc::on()) ds::mem::fmc::set_counting(true);
+@@ -953,6 +955,11 @@ int main(int argc, char** argv) {
+       for (ds::s16& v : tone) { v = static_cast<ds::s16>(amp * std::sin(phase)); phase += step; }
+       nds.io.set_mic(tone.data(), tone.size());
+     }
++    // DS_PRESS=F:N:MASK (a check of the way from a button to the picture): MASK (KEYINPUT's bits) held for N frames from frame F.
++    if (static const char* press = std::getenv("DS_PRESS"); press) {
++      static const std::array<ds::u32, 3> p = [] { std::array<ds::u32, 3> v{}; std::sscanf(press, "%u:%u:%x", &v[0], &v[1], &v[2]); return v; }();
++      nds.io.set_buttons(static_cast<ds::u32>(i) >= p[0] && static_cast<ds::u32>(i) < p[0] + p[1] ? p[2] : 0);
++    }
+     if (!touches.empty()) {
+       const Touch* on = nullptr;
+       for (const Touch& t : touches) if (i >= t.frame && i < t.frame + t.n) on = &t;
+diff --git a/src/frontend/sdl/main.cpp b/src/frontend/sdl/main.cpp
+index 4066edd9..ee89f118 100644
+--- a/src/frontend/sdl/main.cpp
++++ b/src/frontend/sdl/main.cpp
+@@ -3363,6 +3363,7 @@ sdl_ready:
+   // Set once the transport has actually started (not from the flags). While
+   // live, gates save states, fast forward, frameskip, speed knobs, and pause.
+   bool net_live = false;
++  const bool end_at_vblank = cfg.str("emu.frame_end", "vblank") != "line0";
+   int state_slot = 0;
+   // Fast forward: ff_speed floors the limiter (0 = uncapped); ff_skip
+   // presents one frame in ff_skip+1 and does not draw the rest (the frameskip
+@@ -5426,6 +5427,11 @@ sdl_ready:
+       pacer.reset();
+       fs_debt_ms = 0;   // fast forward leaves the debt frozen; the real-time one it left is stale
+     }
++    // Frames end at the VBlank: the picture goes out as soon as it is whole, and the buttons read above
++    // reach the game's VBlank handler, which runs next, instead of waiting a frame for it: a press is on the
++    // screen one frame sooner (NDS::set_stop_at_vblank). Not for a recorded or replayed run, whose log counts
++    // from line 0, nor a local-wireless session, which runs the frame in slices.
++    nds.set_stop_at_vblank(end_at_vblank && !net_live && !log.reading() && !log.writing());
+     // Policy decides for the frame after the one about to run; what the
+     // core settled for this one governs the present.
+     // Fast forward skips through the same blocks, by ff_skip rather than by

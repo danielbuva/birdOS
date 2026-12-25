@@ -152,6 +152,9 @@ class Ready(unittest.TestCase):
             (self.root/name).write_text(value+"\n")
         before = {p.relative_to(self.root): p.read_bytes() for p in (self.root/"storage").rglob("*") if p.is_file()}
         (self.root/"run/bird/application-contract-ready").unlink()
+        words = self.root/"sys/devices/platform/soc/7000000.rtc/nvmem0/nvmem"    # the loader's count
+        words.parent.mkdir(parents=True, exist_ok=True)
+        words.write_bytes(b"-" * 24 + b"\1FSBkeep")
         for half in halves:
             done = self.run_tool(half)
             self.assertEqual(done.returncode, 0, done.stderr + (self.root/"var/log/boot.log").read_text())
@@ -161,6 +164,7 @@ class Ready(unittest.TestCase):
         self.assertEqual((self.root/"run/bird/profile-contract-ready").read_text(),
                          "contract_revision=bird-profiles-v1\npublished_uptime=1.50\n")
         self.assertFalse((self.root/"run/bird/profiles-prepared").exists())
+        self.assertEqual(words.read_bytes(), b"-" * 24 + b"\0\0\0\0keep")
         self.assertEqual(before, {p.relative_to(self.root): p.read_bytes()
                                   for p in (self.root/"storage").rglob("*") if p.is_file()})
         for _ in range(100):
@@ -323,6 +327,23 @@ class Ready(unittest.TestCase):
         with order.open("a") as f:
             f.write("\nsmall /usr/bin/bird-kiosk\n")
         check("unpack", one, two)
+        # A file on the card, like the person's DraStic, is read in full: one byte of
+        # each 128 KiB would leave most of its pages out (read-ahead off here).
+        card = made("storage/bird-data/DraStic/drastic", 3 << 17)
+        cool(card)
+        kept = order.read_text()
+        order.write_text("kiosk /storage/bird-data/DraStic/drastic\n")
+        recent.parent.mkdir(parents=True, exist_ok=True)
+        recent.unlink(missing_ok=True)
+        self.assertEqual(self.run_tool("last").returncode, 0)
+        with card.open("rb") as f:
+            size = card.stat().st_size
+            seen = ctypes.create_string_buffer(size // page + 1)
+            at = libc.mmap(None, size, 1, 1, f.fileno(), 0)
+            libc.mincore(at, size, seen)
+            libc.munmap(ctypes.c_void_p(at), ctypes.c_size_t(size))
+        self.assertTrue(all(byte & 1 for byte in seen.raw[:size // page]))
+        order.write_text(kept)
         small = self.root/"storage/bird-data/Bird/dev/small-player"
         small.parent.mkdir(parents=True, exist_ok=True)
         small.write_text("")

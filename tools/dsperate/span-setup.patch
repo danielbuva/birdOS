@@ -1,0 +1,223 @@
+diff --git a/src/core/gpu/kernels_neon.cpp b/src/core/gpu/kernels_neon.cpp
+index 5805012..0d233fd 100644
+--- a/src/core/gpu/kernels_neon.cpp
++++ b/src/core/gpu/kernels_neon.cpp
+@@ -1586,6 +1586,23 @@ void span_z_linear(s32 z0, s32 z1, s32 xv0, u32 n, s32 xdiff, s32 xrecip, s32* o
+   if (z0 == z1) { const int32x4_t v = vdupq_n_s32(z0); for (u32 i = 0; i < n; i += 4) vst1q_s32(out + i, v); return; }
+   const bool up = z0 < z1;
+   const int32x4_t base = vdupq_n_s32(up ? z0 : z1);
++#if defined(__aarch64__)
++  // The 64-bit product is linear in x, so it is stepped, eight pixels a time:
++  // disp * factor stays below 2^24, nothing here wraps.
++  {
++    const u64 step = static_cast<u64>(static_cast<u32>((up ? z1 - z0 : z0 - z1) >> 9)) * static_cast<u32>(xrecip);
++    const u64 at = step * static_cast<u64>(up ? xv0 : xdiff - xv0), by = up ? step : 0 - step;
++    const uint64x2_t two = vdupq_n_u64(by * 2), four = vdupq_n_u64(by * 4), eight = vdupq_n_u64(by * 8);
++    uint64x2_t a = vsetq_lane_u64(at + by, vdupq_n_u64(at), 1), b = vaddq_u64(a, two), c = vaddq_u64(a, four), d = vaddq_u64(b, four);
++    for (u32 i = 0; i < n; i += 8) {
++      const uint32x4_t lo = vshrn_high_n_u64(vshrn_n_u64(a, 13), b, 13), hi = vshrn_high_n_u64(vshrn_n_u64(c, 13), d, 13);
++      a = vaddq_u64(a, eight); b = vaddq_u64(b, eight); c = vaddq_u64(c, eight); d = vaddq_u64(d, eight);
++      vst1q_s32(out + i, vaddq_s32(base, vreinterpretq_s32_u32(lo)));
++      vst1q_s32(out + i + 4, vaddq_s32(base, vreinterpretq_s32_u32(hi)));
++    }
++    return;
++  }
++#endif
+   const uint32x4_t disp = vdupq_n_u32(static_cast<u32>((up ? z1 - z0 : z0 - z1) >> 9));
+   const uint32x4_t vrecip = vdupq_n_u32(static_cast<u32>(xrecip));
+   const int32x4_t vxdiff = vdupq_n_s32(xdiff);
+@@ -1661,7 +1678,6 @@ static inline u32 hit_range(const u8* pass, u32 n) {
+ // pixel; this only narrows what reaches it).
+ template <int mode, bool under>
+ static u32 depth_candidates_m(const s32* z, const u32* dstz, const u32* dstattr, u32 n, u8* pass, u32 under_off) {
+-  const uint32x4_t one = vdupq_n_u32(1), two = vdupq_n_u32(2);
+   uint32x4_t any = vdupq_n_u32(0);
+   auto test = [](int32x4_t zv, int32x4_t d, uint32x4_t a) -> uint32x4_t {
+     if constexpr (mode == 0) { (void)a; return vcltq_s32(zv, d); }
+@@ -1671,12 +1687,11 @@ static u32 depth_candidates_m(const s32* z, const u32* dstz, const u32* dstattr,
+     } else if constexpr (mode == 2) { (void)a; return vcleq_u32(vreinterpretq_u32_s32(vaddq_s32(vsubq_s32(d, zv), vdupq_n_s32(0x200))), vdupq_n_u32(0x400)); }
+     else { (void)a; return vcleq_u32(vreinterpretq_u32_s32(vaddq_s32(vsubq_s32(d, zv), vdupq_n_s32(0xFF))), vdupq_n_u32(0x1FE)); }
+   };
+-  u32 i = 0;
+ #if defined(__aarch64__)
+   // Eight pixels a step, and one look for both halves at whether any top
+   // pixel sends its lane underneath: that look moves a vector lane to a
+   // general register, the dearest step here.
+-  for (; i + 8 <= n; i += 8) {
++  for (u32 i = 0; i < n; i += 8) {
+     const int32x4_t za = vld1q_s32(z + i), zb = vld1q_s32(z + i + 4);
+     const int32x4_t da = vreinterpretq_s32_u32(vld1q_u32(dstz + i)), db = vreinterpretq_s32_u32(vld1q_u32(dstz + i + 4));
+     uint32x4_t aa = vdupq_n_u32(0), ab = aa;
+@@ -1697,8 +1712,9 @@ static u32 depth_candidates_m(const s32* z, const u32* dstz, const u32* dstattr,
+     vst1_u8(pass + i, vmovn_u16(v));
+     any = vorrq_u32(any, vreinterpretq_u32_u16(v));
+   }
+-#endif
+-  for (; i < n; i += 4) {
++#else
++  const uint32x4_t one = vdupq_n_u32(1), two = vdupq_n_u32(2);
++  for (u32 i = 0; i < n; i += 4) {
+     const int32x4_t zv = vld1q_s32(z + i), d = vreinterpretq_s32_u32(vld1q_u32(dstz + i));
+     const uint32x4_t a = vld1q_u32(dstattr + i);
+     const uint32x4_t ok = test(zv, d, a);
+@@ -1718,6 +1734,7 @@ static u32 depth_candidates_m(const s32* z, const u32* dstz, const u32* dstattr,
+     vst1_lane_u32(reinterpret_cast<u32*>(pass + i), vreinterpret_u32_u8(v8), 0);
+     any = vorrq_u32(any, v);
+   }
++#endif
+   if (compat::maxv_u32(any) == 0) return 0;
+   return hit_range(pass, n);
+ }
+diff --git a/src/core/gpu/render3d.cpp b/src/core/gpu/render3d.cpp
+index e099295..b7dc874 100644
+--- a/src/core/gpu/render3d.cpp
++++ b/src/core/gpu/render3d.cpp
+@@ -89,7 +89,7 @@ template <int dir>
+ }
+ 
+ template <int dir>
+-s32 Renderer3D::Interp<dir>::interpolate_z(s32 z0, s32 z1) const {
++[[gnu::always_inline]] inline s32 Renderer3D::Interp<dir>::interpolate_z(s32 z0, s32 z1) const {
+   if (xdiff == 0 || z0 == z1) return z0;
+   if (wbuffer) {
+     if (z0 < z1) return z0 + static_cast<s32>((static_cast<s64>(z1 - z0) * yfactor) >> shift);
+@@ -100,8 +100,8 @@ s32 Renderer3D::Interp<dir>::interpolate_z(s32 z0, s32 z1) const {
+   if (z0 < z1) { base = z0; disp = z1 - z0; factor = x; }
+   else { base = z1; disp = z0 - z1; factor = xdiff - x; }
+   if (dir) {
+-    int sh = 0;
+-    while (disp > 0x3FF) { disp >>= 1; ++sh; }
++    const int sh = disp > 0x3FF ? 22 - __builtin_clz(static_cast<u32>(disp)) : 0;   // ten bits stay
++    disp >>= sh;
+     return base + static_cast<s32>(((static_cast<s64>(disp) * factor * xrecip_z) >> 22) << sh);
+   }
+   disp >>= 9;
+@@ -1979,6 +1979,33 @@ void Renderer3D::precompute_lines(Edge& e, s32 y0, s32 y1) {
+   }
+ }
+ #else
++#if defined(__aarch64__)
++namespace {
++// One edge's r g b w and s t as Interp<1>::interpolate has them, both ways
++// round: rising or falling, the value is y0 + (((y1 - y0) * factor) >> 9). The
++// ends and differences are loaded once for the lines between two vertices.
++// Colours have nine bits, texture coordinates and normalised W sixteen, and the
++// factor of an edge that does not wrap is at most 512, so 32 bits hold it all.
++struct EdgeEnds {
++  int32x4_t lo, d; int32x2_t tlo, td; bool ok;
++  template <class In> void load(const In& in, s32 w0, s32 w1, const Vertex& a, const Vertex& b) {
++    lo = vsetq_lane_s32(w0, vld1q_s32(a.fcol), 3);   // the fourth word read is Vertex::fx
++    tlo = vget_low_s32(vmovl_s16(vld1_s16(a.tex)));
++    if (in.xdiff == 0) { d = vdupq_n_s32(0); td = vdup_n_s32(0); ok = true; return; }
++    d = vsubq_s32(vsetq_lane_s32(w1, vld1q_s32(b.fcol), 3), lo);
++    td = vsub_s32(vget_low_s32(vmovl_s16(vld1_s16(b.tex))), tlo);
++    ok = !in.linear && ((static_cast<u32>(w0) | static_cast<u32>(w1)) >> 21) == 0;
++  }
++  [[gnu::always_inline]] void put(u32 f, s32* attrs, s32* w) const {
++    const int32x4_t v = vaddq_s32(lo, vshrq_n_s32(vmulq_n_s32(d, static_cast<s32>(f)), 9));
++    const int32x2_t st = vadd_s32(tlo, vshr_n_s32(vmul_n_s32(td, static_cast<s32>(f)), 9));
++    vst1q_s32(attrs, v); vst1_s32(attrs + 3, st); vst1q_lane_s32(w, v, 3);
++  }
++};
++static_assert(offsetof(Vertex, fx) == offsetof(Vertex, fcol) + 12 && offsetof(Vertex, tex) + 8 <= sizeof(Vertex));
++}
++#endif
++
+ // The AArch64 and portable body.
+ void Renderer3D::precompute_lines(Edge& e, s32 y0, s32 y1) {
+   const Polygon& p = *e.poly;
+@@ -1989,16 +2016,35 @@ void Renderer3D::precompute_lines(Edge& e, s32 y0, s32 y1) {
+   const bool flat = p.ytop == p.ybot;
+   const s32 ybot1 = p.ybot - 1;
+   const s32 ytop = p.ytop;
++#if defined(__aarch64__)
++  EdgeEnds el, er;
++  el.load(e.left.interp, e.wcl, e.wnl, *e.vcl, *e.vnl);
++  er.load(e.right.interp, e.wcr, e.wnr, *e.vcr, *e.vnr);
++#endif
+ 
+   for (s32 y = y0; y < y1; ++y) {
+     LineSpan& ls = lines_[static_cast<u32>(y - y0)];
+     if (!flat) {
+-      if (y >= gx_->vertex(p.vtx[e.next_vl]).sy && e.cur_vl != p.vbot) setup_left_edge(e, y);
+-      if (y >= gx_->vertex(p.vtx[e.next_vr]).sy && e.cur_vr != p.vbot) setup_right_edge(e, y);
++      // vnl and vnr are the vertices next_vl and next_vr name (refresh_edge_state).
++      if (y >= e.vnl->sy && e.cur_vl != p.vbot) {
++        setup_left_edge(e, y);
++#if defined(__aarch64__)
++        el.load(e.left.interp, e.wcl, e.wnl, *e.vcl, *e.vnl);
++#endif
++      }
++      if (y >= e.vnr->sy && e.cur_vr != p.vbot) {
++        setup_right_edge(e, y);
++#if defined(__aarch64__)
++        er.load(e.right.interp, e.wcr, e.wnr, *e.vcr, *e.vnr);
++#endif
++      }
+     }
+     s32 xstart = e.xl, xend = e.xr;
+-    s32 wl = e.left.interp.interpolate(e.wcl, e.wnl);
+-    s32 wr = e.right.interp.interpolate(e.wcr, e.wnr);
++#if defined(__aarch64__)
++    const bool lanes = el.ok && er.ok && e.left.interp.yfactor <= 512 && e.right.interp.yfactor <= 512;
++#else
++    constexpr bool lanes = false;
++#endif
+     s32 zl = e.left.interp.interpolate_z(e.zcl, e.znl);
+     s32 zr = e.right.interp.interpolate_z(e.zcr, e.znr);
+     // Right vertical edges are pushed one pixel left unless the span is a
+@@ -2018,7 +2064,7 @@ void Renderer3D::precompute_lines(Edge& e, s32 y0, s32 y1) {
+       istart = &e.right.interp; iend = &e.left.interp;
+       e.right.edge_params<true>(aa, &l_len, &l_cov);
+       e.left.edge_params<true>(aa, &r_len, &r_cov);
+-      std::swap(xstart, xend); std::swap(wl, wr); std::swap(zl, zr);
++      std::swap(xstart, xend); std::swap(zl, zr);
+       if (always_fill) { l_fill = r_fill = true; }
+       else {
+         l_fill = e.nx_r || (bottom_fill && e.rxm);
+@@ -2044,22 +2090,34 @@ void Renderer3D::precompute_lines(Edge& e, s32 y0, s32 y1) {
+     if (x < 0) x = 0;
+ 
+     ls.xstart = xstart; ls.xend = xend;
+-    ls.wl = wl; ls.wr = wr; ls.zl = zl; ls.zr = zr;
++    ls.zl = zl; ls.zr = zr;
+     ls.l_len = l_len; ls.r_len = r_len; ls.l_cov = l_cov; ls.r_cov = r_cov;
+     ls.xa = x; ls.xb = std::min(xend + 1, 256);
+     ls.yedge = yedge;
+     ls.l_fill = l_fill; ls.r_fill = r_fill;
+     ls.wf_skip = wireframe && !yedge;
+-    ls.al[0] = istart->interpolate(vlcur->fcol[0], vlnext->fcol[0]);
+-    ls.al[1] = istart->interpolate(vlcur->fcol[1], vlnext->fcol[1]);
+-    ls.al[2] = istart->interpolate(vlcur->fcol[2], vlnext->fcol[2]);
+-    ls.al[3] = istart->interpolate(vlcur->tex[0], vlnext->tex[0]);
+-    ls.al[4] = istart->interpolate(vlcur->tex[1], vlnext->tex[1]);
+-    ls.ar[0] = iend->interpolate(vrcur->fcol[0], vrnext->fcol[0]);
+-    ls.ar[1] = iend->interpolate(vrcur->fcol[1], vrnext->fcol[1]);
+-    ls.ar[2] = iend->interpolate(vrcur->fcol[2], vrnext->fcol[2]);
+-    ls.ar[3] = iend->interpolate(vrcur->tex[0], vrnext->tex[0]);
+-    ls.ar[4] = iend->interpolate(vrcur->tex[1], vrnext->tex[1]);
++#if defined(__aarch64__)
++    if (lanes) {
++      const bool swapped = istart != &e.left.interp;
++      el.put(e.left.interp.yfactor, swapped ? ls.ar : ls.al, swapped ? &ls.wr : &ls.wl);
++      er.put(e.right.interp.yfactor, swapped ? ls.al : ls.ar, swapped ? &ls.wl : &ls.wr);
++    }
++#endif
++    if (!lanes) {
++      const bool swapped = istart != &e.left.interp;
++      const s32 wl = e.left.interp.interpolate(e.wcl, e.wnl), wr = e.right.interp.interpolate(e.wcr, e.wnr);
++      ls.wl = swapped ? wr : wl; ls.wr = swapped ? wl : wr;
++      ls.al[0] = istart->interpolate(vlcur->fcol[0], vlnext->fcol[0]);
++      ls.al[1] = istart->interpolate(vlcur->fcol[1], vlnext->fcol[1]);
++      ls.al[2] = istart->interpolate(vlcur->fcol[2], vlnext->fcol[2]);
++      ls.al[3] = istart->interpolate(vlcur->tex[0], vlnext->tex[0]);
++      ls.al[4] = istart->interpolate(vlcur->tex[1], vlnext->tex[1]);
++      ls.ar[0] = iend->interpolate(vrcur->fcol[0], vrnext->fcol[0]);
++      ls.ar[1] = iend->interpolate(vrcur->fcol[1], vrnext->fcol[1]);
++      ls.ar[2] = iend->interpolate(vrcur->fcol[2], vrnext->fcol[2]);
++      ls.ar[3] = iend->interpolate(vrcur->tex[0], vrnext->tex[0]);
++      ls.ar[4] = iend->interpolate(vrcur->tex[1], vrnext->tex[1]);
++    }
+ 
+     e.xl = e.left.step();
+     e.xr = e.right.step();

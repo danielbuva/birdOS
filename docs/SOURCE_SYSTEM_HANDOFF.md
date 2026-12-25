@@ -1,19 +1,52 @@
 # Independent system handoff
 
 The independent system is built from pinned source without a ROCKNIX image.
-A runs build 18 since 24 December, with build 17 beside it until dani says keep. C runs build 17 since 24 December, with
-[build 15](#installed-build-v010-alpha1-i607a8df) beside it until dani says keep. B runs
-PaperPlane as the baseline. The
-older sections below describe its predecessor, and their measurements were
+A, B and C run [build 20](#installed-build-v010-alpha1-i1bb4ab6) since 25 December 2026. Until dani says keep, the
+build before stays beside it: 18 on A and B, 17 on C. The
+older sections below describe their predecessors, and their measurements were
 taken under systemd unless they say otherwise.
 
 Read with the [dev plan](../DEV_PLAN.md), the [ownership map](../ROCKNIX_AUDIT.md#stage-1-ownership-map),
 the [recipes and contracts](../tools/system/README.md) and the
 [runtime evidence](BOOT_TO_GAME_HANDOFF.md).
 
-## Installed build v0.1.0-alpha.1-i607a8df
+## Installed build v0.1.0-alpha.1-i1bb4ab6
 
-On A (until 24 December) and C since 23 December 2026, identical bytes, source `607a8df1`, build 15,
+On A, B and C since 25 December 2026, identical bytes, source `1bb4ab6a`, build 20, development key, through Updates in
+each handheld's own menu. A development build for these three only, never for other people.
+
+| Component | SHA-256 |
+| --- | --- |
+| SYSTEM, 427,032,576 bytes | `a76b6eaccf70ee4e8e3c42ae9434731da414c435288bb854b4ea820be01a9d1f` |
+| Linux 7.0.11, 5,938,190 bytes | `fdbf4d2be5ff20a3bec5572e7aa5055f33d20e8a61a51029721241d900baddde` |
+| Panel DTB | `b75d0b5f058262b8b57e6419911581962db1837997cafa38fe8f9a69e7c2585d` |
+| Combined early archive | `55a4f380d03fe6d63f522f8f6e419fdd3b2274afeb19c99dd3ac96572b805ecc` |
+| BIRD's files as one pack | `1ad32c1861edc814b3023641c0333ceb13714631016fea18cbc7558796c10a2b` |
+| Deploy manifest | `76d0ebdb56cd10f9e4de7b2559b1839b45cff805be14aff5c64d9631684c8ffa` |
+
+**Seen on the units.** Every start was a warm restart. Saves and states were byte for byte the same after each install. The
+[times](BASELINE.md) are in the baseline. Each of these showed its picture and went back to the menu; nobody listened to the sound:
+
+| Unit | Tried |
+| --- | --- |
+| A | Five games, Files, Calculator, Clock, Calendar |
+| B | Metroid Fusion, Mario Kart 64, Mario Kart DS |
+| C | Crazy Taxi from its saved position, Mario Kart DS, Banjo-Kazooie, the port 6 Feet Under, Kerf, LittleGPTracker, SunVox |
+
+**Themes and apps**, signed with the test key: 20 themes and 9 apps on A, 19 and 12 on B, 20 and 12 on C. 20 has room for 32 packages
+and 32 rows. They don't change the start's times by more than the spread, and none runs at the menu after a start. The other themes and apps
+were not opened on B and C. **These theme packages must not be published:** they carry a private list. The ones for a release are built anew.
+
+B's clock had never been set and said January 1970. It was set from the Mac and kept its time over a restart.
+
+**Known fault:** L2+R2 promises a repair, but shows only a blue screen when SYSTEM or a small file of the build is damaged. The card then
+needs a reader.
+
+**Still owed on 20:** an ordinary power off and start by hand, sleep and wake with the lid, Wi-Fi join, Bluetooth, the sound.
+
+## Earlier build v0.1.0-alpha.1-i607a8df
+
+On A until 24 December and on C until 25 December 2026, both since 23 December, identical bytes, source `607a8df1`, build 15,
 development key, through Tools > Update from build 13. B ran PaperPlane until 24 December.
 
 | Component | SHA-256 |
@@ -77,7 +110,7 @@ Spectrum games resumed on 13, and GBA and Game Boy again on 12.
 ## On main, not in build 13
 
 What build 15 brought beyond `e59d38d`. The checks in the last column are still owed unless
-[the installed build](#installed-build-v010-alpha1-i607a8df) says they were seen.
+[build 15](#earlier-build-v010-alpha1-i607a8df) says they were seen.
 
 | Change | Expected effect | Check |
 | --- | --- | --- |
@@ -785,8 +818,10 @@ can be reused while its recipe and everything below it are unchanged.
 names in the recipes in both commits, and a file it can't place counts as changed for every step that could read it.
 It works on whole steps, so a single core or package is still chosen by eye. `release.sh` keeps the
 commit of each finished step in the volume (`/work/built/STEP`) and refuses to pack an old one. The record lies
-only in the first volume of the pair, so nothing warns if somebody exchanges the `-armhf` one.
-A base without a record gets one by hand only if its log proves the commit. Don't take
+in the first volume of the pair, and both volumes name their pair (`/work/built/pair`). A step runs again only if both
+names fit and no container has either volume, because its older output is deleted first. One writer for each pair.
+A base without a record gets one by hand only if its log proves the commit,
+and then both volumes get the name as well. Don't take
 cores from `bird-source-clean` or `bird-source-replay`. Their Flycast cannot
 resume Dreamcast games.
 

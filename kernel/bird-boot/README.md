@@ -31,8 +31,8 @@ starts, otherwise with the card in a reader. **Open:** a fall back to U-Boot fro
 81 KiB, against 393 KiB for U-Boot proper with its tree.
 
 1. Caches and MMU on, with a page table that is part of the image.
-2. Power light, the count of unfinished starts, the 16 s watchdog and the
-   CPU's voltage. The clock follows during the first reads.
+2. Power light, the count of unfinished starts and the 16 s watchdog. The CPU's
+   voltage goes up while the card sends the device tree, the clock follows.
 3. Files. The first stage has just read this program, so the card is
    selected, on four lines at 50 MHz. The first command is a read. There is no
    second identification.
@@ -80,7 +80,7 @@ comes from the [loader study](../../docs/LOADER_STUDY.md#1-the-card-runs-on-acro
 | Kernel in zstd (5 and 5) | 366.4 (365.1 to 370.2) | **337.7** (336.5 to 340.2) | 29 |
 | Two halves (8 and 8) | 335.8 (332.9 to 343.9) | **302.9** (300.7 to 312.1) | 33 |
 
-- **The count** is cleared by `bird-crashlog`, once the data partition is there. Whoever switches off before that gets one start through U-Boot, which clears it.
+- **The count** is cleared by `bird-ready`, once applications are ready (again by `bird-crashlog`, some seconds later). Whoever switches off before that gets one start through U-Boot, which clears it.
 
 ### A card that was still sending
 
@@ -150,7 +150,7 @@ that did not end, with and without its count, both builds failing, no second sel
 | Linux hangs before it says it runs | With `bird.unfinished=1` in the selector's arguments: restart by the watchdog, then U-Boot in its safe mode. Without: bird-boot again |
 
 The word `bird.unfinished=1` means: this build's Linux clears the count itself.
-`bird-crashlog` does, after the menu and the applications are ready. No build's selector has the word yet.
+`bird-ready` does, once the applications are ready. No build's selector has the word yet.
 It has to come with the first loader that holds bird-boot. A build without it (15 and 16) works as before.
 Until Linux's own driver takes the watchdog, a hang restarts. After that it doesn't, with either loader.
 
@@ -316,7 +316,9 @@ package.py join loader.bin DIRECTORY new-loader.bin
 `loader.bin` comes from `uboot-fast/jump/build.sh` with `fit-direct`. Its first
 stage and BL31 stay as they are, to the byte. U-Boot moves to sector 1024 of the
 card (384 in A's file `1c9d2aa6`). With the two cores' decoder the front ends at sector 417, so 384 is too near,
-and 1024 also leaves sector 512 free for the [second copy](../../tools/loader-model/README.md#writing-a-loader-file), should dani want it.
+and 1024 also leaves sector 512 free for the [second copy](../../tools/loader-model/README.md#writing-a-loader-file). `package.py copy`, the last step
+of a loader file, puts it there. [bird-uboot-flash.sh](../../firmware/bird-uboot-flash.sh) then writes in such an order that one of the two is whole at every moment, also
+coming from 1c9d2aa6 and back to it. In no loader on a card, tested with a cut in each write on a file.
 A normal start never reads U-Boot, so the place costs nothing. The file grows to about 945 KB, inside the writer's 1 MiB. Add `,bird-boot` to the `items` file next to the new loader, then run
 `fel-image.py` and `spl-read.py --linked` on it as for every loader.
 

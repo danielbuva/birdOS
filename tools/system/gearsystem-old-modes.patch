@@ -1,0 +1,21 @@
+Keep the old picture modes inside the picture memory.
+
+In the four modes a Master System has from the SG-1000, the chip looks at 4 bits of
+register 2 and 3 of register 4. The core used all 8. Both registers are 0xFF after
+switching on, so a game that doesn't set them, as the free Bacachase, made the core
+read up to half a megabyte past the picture memory and ended it.
+
+--- a/src/Video.cpp
++++ b/src/Video.cpp
+@@ -998,9 +998,9 @@
+ {
+     int line_offset = line * m_iScreenWidth;
+ 
+-    int name_table_addr = m_VdpRegister[2] << 10;
++    int name_table_addr = (m_VdpRegister[2] & 0x0F) << 10;
+     int color_table_addr = m_VdpRegister[3] << 6;
+-    int pattern_table_addr = m_VdpRegister[4] << 11;
++    int pattern_table_addr = (m_VdpRegister[4] & 0x07) << 11;
+     int region_mask = ((m_VdpRegister[4] & 0x03) << 8) | 0xFF;
+     int color_mask = ((m_VdpRegister[3] & 0x7F) << 3) | 0x07;
+     int backdrop_color = m_VdpRegister[7] & 0x0F;

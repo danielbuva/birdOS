@@ -92,10 +92,40 @@ both() {
 }
 
 # Which commit an output in the volume comes from. Nothing says so while a step runs or after it failed.
-# Only the first volume of the pair keeps it, so an exchanged -armhf volume gives no warning.
+# Only the first volume of the pair keeps it.
 built() {
     docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/work" "$image" \
         bash -ec 'mkdir -p /work/built; rm -f "/work/built/$1"; if [[ -n $2 ]]; then echo "$2" >"/work/built/$1"; fi' built "$1" "${2:-}"
+}
+
+# The two volumes of a pair name it, so that neither is taken for another pair's.
+name_pair() {
+    local abi
+    for abi in '' -armhf; do
+        docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME$abi:/work" "$image" \
+            bash -ec 'mkdir -p /work/built; echo "$1" >/work/built/pair' pair "$BIRD_SOURCE_VOLUME"
+    done
+}
+# clear STEP FOLDER...: the recipes refuse to write into an older output, so it goes before the step runs again.
+# Only where this script has kept the base's record: in any other volume the recipe stops, as it always did.
+# Nothing goes while a container still has one of the volumes, or if they are not one pair.
+clear() {
+    local step=$1 abi busy; shift
+    for abi in '' -armhf; do
+        busy=$(docker ps -q --filter "volume=$BIRD_SOURCE_VOLUME$abi")
+        [[ -z $busy ]] || { echo "container ${busy//$'\n'/ } still works in $BIRD_SOURCE_VOLUME$abi"; exit 1; }
+    done
+    for abi in '' -armhf; do
+        docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/record:ro" -v "$BIRD_SOURCE_VOLUME$abi:/work:ro" \
+            "$image" bash -ec '[[ ! -s /record/built/base || $(cat /work/built/pair 2>/dev/null) = "$1" ]]' same "$BIRD_SOURCE_VOLUME" ||
+            { echo "$BIRD_SOURCE_VOLUME$abi does not say that it belongs to the pair $BIRD_SOURCE_VOLUME"; exit 1; }
+    done
+    built "$step"
+    for abi in '' -armhf; do
+        docker run --rm --network none --user 0 -v "$BIRD_SOURCE_VOLUME:/record:ro" -v "$BIRD_SOURCE_VOLUME$abi:/work" "$image" \
+            bash -ec '[[ -s /record/built/base ]] || exit 0
+                cd /work; for folder; do rm -rf --one-file-system "./${folder:?}"; done' clear "$@"
+    done
 }
 
 if step prepare; then
@@ -112,11 +142,11 @@ fi
 if step fetch; then
     for stage in fetch fetch-boot fetch-cores fetch-providers fetch-reader fetch-armhf check; do run $stage; done
 fi
-if step base; then built base; both armhf base; built base "$commit"; fi
-if step boot; then built boot; run firmware; run kernel; run early; built boot "$commit"; fi
-if step cores; then built cores; run cores; built cores "$commit"; fi
-if step apps; then built apps; both apps-armhf apps; run clients; run saves; built apps "$commit"; fi
-if step providers; then built providers; run providers; run port-libs; run reader; built providers "$commit"; fi
+if step base; then built base; both armhf base; name_pair; built base "$commit"; fi
+if step boot; then clear boot boot; run firmware; run kernel; run early; if grep -q '^START = 1' "$here/card.py"; then run start; fi; built boot "$commit"; fi
+if step cores; then clear cores cores; run cores; built cores "$commit"; fi
+if step apps; then clear apps apps clients box86 compat; both apps-armhf apps; run clients; run saves; built apps "$commit"; fi
+if step providers; then clear providers providers port-libs reader; run providers; run port-libs; run reader; built providers "$commit"; fi
 if step system; then
     # The system stage packs whatever is there, so an old output would be signed unseen.
     from_commit=()

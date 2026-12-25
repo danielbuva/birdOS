@@ -281,10 +281,11 @@ int main(int argc, char **argv)
          int64_t at = bird_stats_now();
          unsigned sequence = 100;
          int n;
-         for (n = 0; n < 66; n++)
+         /* A game's start is not counted, play is. */
+         for (n = 0; n < 126; n++)
          {
-            sequence += n == 20 ? 3 : 1;
-            bird_stats_picture(n != 30);
+            sequence += n == 20 || n == 80 ? 3 : 1;
+            bird_stats_picture(n != 90);
             bird_stats_flip(sequence, at + (int64_t)(sequence - 100) * 16666667LL, 1);
          }
          CHECK(bird_stats.late == 2);
@@ -292,6 +293,27 @@ int main(int argc, char **argv)
          bird_stats_flip(sequence + 600, at + 20000000000LL, 1);
          bird_stats_flip(sequence + 605, at + 20080000000LL, 0);
          CHECK(bird_stats.late == 2);
+         /* 30 pictures a second and 20: every run between two of them says that
+          * the picture stays. That is no late picture, one more refresh is. The
+          * word can also come before the flip of the picture that stays. */
+         for (n = 0; n < 240; n++)
+         {
+            int stays = n < 120 ? 1 : 2, early = n % 7 == 3;
+            sequence += 1 + stays + (n == 50 || n == 200);
+            if (n % 7 != 4)
+               bird_stats_repeat(stays);
+            if (early)
+               bird_stats_repeat(stays);
+            bird_stats_flip(sequence, at + 21000000000LL + (int64_t)(sequence - 100) * 16666667LL, 1);
+         }
+         CHECK(bird_stats.late == 4);
+         /* The same pace without the word: the emulator didn't make it. */
+         for (n = 0; n < 10; n++)
+         {
+            sequence += 2;
+            bird_stats_flip(sequence, at + 21000000000LL + (int64_t)(sequence - 100) * 16666667LL, 1);
+         }
+         CHECK(bird_stats.late == 14);
       }
       wait_ms(1300);
       CHECK(!__atomic_load_n(&bird_stats.pictures, __ATOMIC_RELAXED));
