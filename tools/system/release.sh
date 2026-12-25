@@ -123,6 +123,7 @@ if step sign; then
     # Only what the system step built and checked from this commit.
     [[ -f $out/checked && $(cat "$out/checked") = "$commit" ]] || { echo 'the system step has not passed'; exit 1; }
     rm -rf "${out:?}/scratch" "$out/b$number"
+    mkdir "$out/scratch"
     release=$(python3 -B "$here/version.py")
     # Every look for this build's menu, and every language. A card takes what it has.
     rm -rf "${out:?}/along"
