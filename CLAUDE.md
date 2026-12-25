@@ -89,6 +89,7 @@ only what the task needs:
 | The menu inside a game (Menu button), and how a frontend themes our own screens | [GAME_MENU](docs/GAME_MENU.md) |
 | Performance display over a game, and notes pinned to a game | [PERFORMANCE_DISPLAY](docs/PERFORMANCE_DISPLAY.md), [notes](apps/notes/README.md) |
 | The last two minutes as a short film after a week away; a tune kept from a game into Listen (both off) | [LAST_TIME](docs/LAST_TIME.md), [KEEP_SONG](docs/KEEP_SONG.md) |
+| Translations and hacks: a patch beside a game, and looking up which exist | [PATCHES](docs/PATCHES.md) |
 | File transfer, the file browser, and Wi-Fi or a phone form for an app's job | [TRANSFER](docs/TRANSFER.md) |
 | SSH and SFTP from a computer: the safety design | [REMOTE_ACCESS](docs/REMOTE_ACCESS.md) |
 | Web browser: WPE WebKit, its buttons and its closed box | [browser](apps/browser/README.md) |
