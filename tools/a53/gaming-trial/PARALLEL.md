@@ -150,17 +150,6 @@ Rogue Squadron against the present core.
 renderers of the new core, 1416 MHz, muted, from starting the game to about 85 s in, up to seven pictures a run
 looked at). Speed, then how long the sound was silent in 82 s:
 
-Three more go there since December 25, seen on C with the core frozen for build 20. One run of 85 s each, muted, 1416 MHz.
-19 and GLideN64 draw all three whole. "Middle" is half of the seconds, breaks are in 82 s of sound:
-
-| Game | 19 | GLideN64 | gln64 |
-| --- | --- | --- | --- |
-| Kirby 64 | 93 %, 7.4 s | 91 %, 10.5 s | 97 %, 5.7 s, **text box mostly black** |
-| Mario Tennis | 67 %, 23.6 s | 79 %, 14.3 s | 97 %, 1.8 s, **menus narrow and cut off, court black** |
-| Harvest Moon 64 | middle 99.9 %, 5.3 s | middle 79 %, 13.5 s | middle 99.7 %, 1.8 s, **black wedges, titles and buttons missing** |
-
-GLideN64 now draws at the console's own size, as build 19 does. The core's own default was 640x480, four times the points.
-
 | Game | gln64 | Glide64 | Rice | GLideN64 |
 | --- | --- | --- | --- | --- |
 | Majora's Mask | 100 %, 0.1 s, **part of the mask missing** | 100 %, 0.5 s, right | 85 %, 1.0 s, **title black** | 49 % |
@@ -175,7 +164,28 @@ fewest holes. On x86 the numbers of the two games get Glide64's picture, another
 person chose stays. On C the finished core
 does the same by itself: Conker 100 % with short stretches of 74 to 92, Majora's Mask 100 %, both right, and both go on from their position.
 
-**Harvest Moon 64 joins them.** With gln64 it stays black at 9 %. Two games on C (2026-12-24, build 17, muted, 1416 MHz):
+Three more go there since December 25, seen on C with the core frozen for build 20. Runs of 85 s, muted, 1416 MHz.
+19 and GLideN64 draw all three whole. "Middle" is half of the seconds, breaks are in 82 s of sound:
+
+| Game | 19 | GLideN64 | the same, no copy back | gln64 |
+| --- | --- | --- | --- | --- |
+| Kirby 64 | 93 %, 6.6 s | 92 %, 9.3 s | 94 %, 7.8 s | 97 %, 5.7 s, **text box mostly black** |
+| Mario Tennis | 67 %, 23.6 s | 79 %, 14.3 s | 83 %, 12.4 s, **portraits on the pause page broken** | 97 %, 1.8 s, **menus narrow and cut off, court black** |
+| Harvest Moon 64 | 93 %, middle 99.9 %, 5.3 s | 79 %, 13.5 s | 87 %, 7.2 s | middle 99.7 %, 1.8 s, **black wedges, titles and buttons missing** |
+
+GLideN64 now draws at the console's own size, as build 19 does. The core's own default was 640x480, four times the points.
+
+**The copy back.** GLideN64 copies each finished picture into the console's memory, for games that read their own picture. 19
+does that, and all its graphics calls, on a second thread. This core has one thread for everything, so the copy costs the game
+about 4 ms a picture. The core's own table of settings per game can switch it off (`copyToRDRAM=0`). **Harvest Moon 64** has
+that line: after its opening film it runs at 99 % (19: 100 %, with the copy: 88 %). The film stays at 56 % (19: 75 %), with a
+full shader cache too, and nobody has looked yet at what takes the time there. Switching the depth copy off as well changes nothing.
+Seen whole without the copy: the book, the page of letters, the inside of the house, the tool menu. Mario Tennis keeps the copy:
+without it, the two portraits on its pause page turn into scraps of the court. So **look at the pause page of a game before giving
+it this line**. With and without the copy, Mario Tennis shows a narrow strip of rubbish below the picture now and then. Open.
+Mesa's own second thread (`mesa_glthread`) is no way out: Panfrost doesn't allow buffers to be mapped from another thread.
+
+**Before the later repairs** gln64 left Harvest Moon 64 black at 9 %. Two games on C (2026-12-24, build 17, muted, 1416 MHz):
 
 | Game | gln64 | Glide64 | Rice | GLideN64 |
 | --- | --- | --- | --- | --- |
@@ -201,7 +211,6 @@ status, and never set that status. All of it is in upstream's master of 2026-12-
 what Nintendo's description asks for. Before: 18 of 20 wrong. Now: none, with OpenGL and OpenGL ES 3, four runs each. Glide64 leaves out
 the chosen lists. GLideN64 reads the status of version 1 from the wrong place. Both are left alone.
 **Owed on C:** Harvest Moon 64, Donkey Kong 64 and Tsumi to Batsu with gln64, then the speed of one game that worked before.
-If Harvest Moon is right, it goes back to gln64.
 
 ## Slower the longer it runs
 
