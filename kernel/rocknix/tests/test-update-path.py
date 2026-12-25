@@ -123,9 +123,9 @@ class UpdatePath(unittest.TestCase):
         self.assertEqual(said.count("installs v6"), 2)
 
     def test_new_keys_all_at_once(self):
-        """The old spare signs, and both keys of the new build are new ones."""
+        """The old spare signs. It stays as the third key until the build after."""
         fresh = []
-        for n in range(3):
+        for n in range(2):
             fresh.append(self.root/f"key{n}")
             subprocess.run(["openssl", "genrsa", "-out", fresh[n], "3072"], check=True, capture_output=True)
             subprocess.run(["openssl", "pkey", "-in", fresh[n], "-pubout", "-out", f"{fresh[n]}.pub"], check=True)
@@ -133,14 +133,25 @@ class UpdatePath(unittest.TestCase):
             key.with_suffix(".pub").write_bytes(Path(f"{key}.pub").read_bytes())
         trust = self.root/"trust"
         trust.write_bytes(b"".join(key.with_suffix(".pub").read_bytes() for key in fresh))
-        code, said = self.path(self.release("v5", 5, 1, later=True, key=self.spare, trust=trust), self.release("v1", 1, 0))
+        # It would install and stay, and no later update could check it.
+        with self.assertRaisesRegex(AssertionError, "doesn't trust the key that signs it"):
+            self.release("v4", 4, 1, key=self.spare, trust=trust)
+        three = self.root/"three"
+        three.write_bytes(trust.read_bytes() + self.spare.with_suffix(".pub").read_bytes())
+        old, turn = self.release("v1", 1, 0), self.release("v5", 5, 1, later=True, key=self.spare, trust=three)
+        code, said = self.path(turn, old)
         self.assertEqual(code, 0, said)
+        # Then the new key signs, and the old spare is gone.
+        code, said = self.path(self.release("v6", 6, 5, key=fresh[0], trust=trust), turn, old)
+        self.assertEqual(code, 0, said)
+        self.assertIn("v5 (build 5): installs v6", said)
+        self.assertIn("needs build 5 or later first", said)
 
     def test_what_a_release_may_not_do(self):
         old = self.release("v1", 1, 0)
         self.assertIn("needs build 2 or later first", self.path(self.release("v5", 5, 2), old)[1])
         # Signed by nobody the old build knows.
-        code, said = self.path(self.release("v6", 6, 1, key=self.other), old)
+        code, said = self.path(self.release("v6", 6, 1, key=self.other, trust=self.other.with_suffix(".pub")), old)
         self.assertNotEqual(code, 0)
         self.assertIn("not an official update", said)
         # Its tools know fewer loaders than cards have.

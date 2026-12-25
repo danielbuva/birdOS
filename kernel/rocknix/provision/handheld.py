@@ -268,13 +268,13 @@ class Card:
     def both_keys(self, other):
         """Deleting or returning to another build must read its description,
         which a key being replaced may have signed."""
-        blocks = []
+        blocks = {}  # By key: the same one may be written another way.
         for path in (self.trust(), self.trust(other)):
             if path.is_file():
-                blocks += [b for b in re.findall(r"-----BEGIN[^-]+-----[^-]+-----END[^-]+-----\n?",
-                                                 path.read_text()) if b not in blocks]
+                blocks.update(zip(u.public_keys(path), re.findall(r"-----BEGIN[^-]+-----[^-]+-----END[^-]+-----",
+                                                                  path.read_text())))
         self.work.mkdir(parents=True, exist_ok=True)
-        (self.work/"both.pubs").write_text("".join(blocks))
+        (self.work/"both.pubs").write_text("".join(b+"\n" for b in blocks.values()))
         return self.work/"both.pubs"
 
     def number(self, release):

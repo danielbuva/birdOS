@@ -63,7 +63,7 @@ class Handheld(built.BuildFixture):
                extras=(), panel2=False, along=None):
         path = self.root/f"bundle-{release}"
         built.fixture(path/"boot", path/"runtime", release, list(options), panel2=panel2)
-        add_update(path/"boot", trust or self.trusted, along)
+        add_update(path/"boot", trust or (self.keys("foreign", key) if key == self.other else self.trusted), along)
         if needs is not None:
             shutil.rmtree(path/"runtime/packs")
             (path/"runtime/components.json").unlink()
@@ -645,8 +645,30 @@ class Handheld(built.BuildFixture):
         self.assertEqual(self.press(True)[0], h.RESTART)
         self.assertEqual(self.press(True)[0], 0)  # v1 was signed by the dropped key
         self.assertEqual(u.stored_builds(self.data), ["v2"])
-        self.copy("v3", 3, 2, key=self.key, trust=after)
+        self.copy("v3", 3, 2, key=self.key)
         self.assertIn("CAN NOT BE USED", self.press()[1][-1])
+
+    def test_the_same_key_written_another_way(self):
+        """Two builds' key files may differ in a line break and hold the same keys."""
+        other = self.root/"other.pubs"
+        text = self.trusted.read_text()
+        lines = text.split("\n")
+        other.write_text("\n".join([lines[0], "".join(lines[1:3]), *lines[3:]]).rstrip("\n"))
+        self.assertEqual(u.public_keys(other), u.public_keys(self.trusted))
+        self.copy("v2", 2, 1, trust=other)
+        self.assertEqual(self.press(True)[0], h.RESTART)
+        both = self.card().both_keys("v1")
+        self.assertEqual(u.public_keys(both), u.public_keys(self.trusted))
+        self.assertEqual(self.press(True)[0], 0)
+        self.assertEqual(u.stored_builds(self.data), ["v2"])
+
+    def test_what_signing_refuses(self):
+        """A build that would never take another update, or that L2+R2 can't read."""
+        with self.assertRaisesRegex(ValueError, "keep that key as its third"):
+            self.bundle("v2", 2, 1, key=self.other, trust=self.trusted)
+        for n, more in enumerate((dict(later={"start": 1}), dict(loader="between layout and model")), 3):
+            with patch.dict(u.CONTRACT, more), self.assertRaisesRegex(ValueError, "can't read this contract"):
+                self.bundle(f"v{n}", n, 1)
 
     def test_a_power_cut_at_any_step(self):
         """Cut at each write, then use Tools > Update until the new build is kept."""

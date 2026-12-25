@@ -256,8 +256,12 @@ the new build's own rules, so a kernel other than 7.0.11 would have stopped ever
 - **Room:** at most [56 MiB on BIRD](UPDATE_SPACE_BUDGET.md#a-builds-half-of-bird). BIRD-DATA has no limit of ours: it asks for free space in MB.
 - **What it runs on** is the old build's Python, `bird-store`, `bird-scope` and kernel. Use nothing that the oldest build after `follows` lacks.
 - **Card layout:** `bird-layout-v1-A`, both partitions, their formats and `Bird/runtime/storage.ext4` stay.
+- **The contract** in the description may get more words, but none that sorts between `layout` and `model`, and no list. L2+R2 looks for
+  those two side by side. Signing refuses the rest.
 - **Settings and names on the card** stay readable for the build before, because a person can go back ([names](#names-a-card-has-written-down)).
-- **Keys:** a build's own keys, and for two builds together at most six. A build that drops a key can still delete the build before.
+- **Keys:** at most three for a build, six for two builds together. A build must trust the key that signs it: the next update checks
+  the installed build with that build's own keys. So **the first build with new keys keeps the signing key as its third**, and the build after drops it.
+  Signing refuses anything else. A build that drops a key can still delete the build before.
 
 **A build in between.** `follows` is the lowest build number that may install directly. Raise it only when nothing else works. For
 copied files the person needs both. For Wi-Fi every build carries its own address in `update/newest`: a release that some cards can't take gets
@@ -267,7 +271,7 @@ a new address, and the old one goes on naming the last build that they can.
 public build, which lie in `public` beside the release keys. The updater inside each has to install the new build, go back, delete it, install it
 again and keep it, with every loader that build was signed for. [test-update-path.py](../kernel/rocknix/tests/test-update-path.py) does the same with a
 made-up later build: another kernel number, a file for the loader, a second system file, other build inputs, more words in the
-description, three new keys. `check-update-guest.py --later` runs that one on an emulated card with FAT32 and exFAT (passed 2026-12-25). No handheld has run it.
+description, new keys. `check-update-guest.py --later` runs that one on an emulated card with FAT32 and exFAT (passed 2026-12-25). No handheld has run it.
 
 ### Looks and languages that come along
 
@@ -616,6 +620,8 @@ rescue tool the new pair. Until it is accepted, the trust file given to
 - *Lost* key: the transition build may keep listing it (three keys), so L2+R2
   can still go back. Drop it in the build after.
 - *Leaked* key: drop it at once. That one update cannot be undone from L2+R2.
+- *Both replaced* though neither is lost: the build trusts the two new ones and the old key that signs it. Signing refuses
+  a build without that one, because it would install and never take another update.
 - Both lost or leaked: there is no path. Testers need a new image.
 
 **Limits to know before shipping:**
