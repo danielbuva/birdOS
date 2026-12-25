@@ -76,7 +76,6 @@ A slower start, game start, return or power off is a fault like any other.
 **What no check here removes:** if 21 starts from memory but not from the card, C stays dark until somebody holds L2 and R2. That is why the
 loader is left alone, the start's files are tried through exactly C's loader first, and the first real restart waits until C has nothing urgent to do.
 
-
 **Which steps to run** says `tools/system/changed-steps.py BUILT`, because no step after the base notices a changed recipe by itself
 ([why](SOURCE_SYSTEM_HANDOFF.md#reuse-before-rebuilding)). What it can't place counts as changed. For 21 every step after the base runs.
 
