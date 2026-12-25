@@ -4,6 +4,7 @@
 static const char *const play_cores[PLAY_CORE_COUNT] = {"arq_gba", "drastic", "dsperate", "fbneo", "gambatte", "gearsystem", "genesis_plus_gx", "mame2003_plus", "mgba", "picodrive"};
 #define PLAY_CORE_DRASTIC 1U
 #define PLAY_CORE_DSPERATE 2U
+#define PLAY_CORE_ARQ_GBA 0U
 static const char *const play_labels[PLAY_CORE_COUNT] = {
     "ARQGBA", "DRASTIC", "DSPERATE", "FBNEO", "GAMBATTE", "GEARSYSTEM", "GENESIS GX", "MAME 2003+", "MGBA", "PICODRIVE"};
 struct play_system {

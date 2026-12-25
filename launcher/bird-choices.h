@@ -177,11 +177,17 @@ static void choices_behind(u32 *under_view, u32 *under_selection) {
     *under_selection = choices.selection;
 }
 
+/* The GBA page: two emulators, and what a person weighs between them. */
+static int choices_pair(void) {
+    return choices.emulators && choices.emulators->cores[1] == PLAY_CORE_ARQ_GBA;
+}
+
 static const char *choices_note(void) {
     if (choices.failed) return menu_word[WORD_NOT_SAVED];
     if (!selection) {
-        /* DraStic and DSperate play on one save, so there is nothing to say. */
-        if (!choices.emulators || choices.emulators->cores[0] == PLAY_CORE_DRASTIC)
+        /* DraStic and DSperate play on one save, and the GBA page says more above. */
+        if (!choices.emulators || choices.emulators->cores[0] == PLAY_CORE_DRASTIC ||
+            choices_pair())
             return 0;
         return menu_word[choices.emulators->arcade ? WORD_ROM_SET_NOTE
                                                    : WORD_SAVES_NOTE];
@@ -189,6 +195,22 @@ static const char *choices_note(void) {
     return choices.power
                ? menu_setting[SETTING_POWER_MODE].choice[choices.power - 1U].note
                : menu_word[choices_of_game() ? WORD_AS_ITS_SYSTEM : WORD_AS_SETTINGS];
+}
+
+/* Under the one that is shown; nothing under a game's AS SYSTEM. Only what was measured. */
+static __attribute__((noinline, minsize)) void choices_weigh(
+    const struct launcher_palette *palette, int top) {
+    u32 own = (u32)choices_of_game(), first, count;
+    if (choices.core < own) return;
+    count = 3U;
+    first = WORD_MGBA_MOST;
+    if (choices.emulators->cores[choices.core - own] == PLAY_CORE_ARQ_GBA) {
+        count = 5U;
+        first = WORD_ARQGBA_CPU;
+    }
+    for (u32 i = 0U; i < count; i++)
+        draw_text(MENU_TEXT_X, top + 6 + (int)i * 20, menu_word[first + i],
+                  MENU_LABEL_SCALE, palette->muted);
 }
 
 /* The name, then each choice under its own heading. */
@@ -200,7 +222,10 @@ static __attribute__((noinline, minsize)) void choices_draw(
                                      MENU_LIST_TEXT_LIMIT);
     for (u32 row = 0U; row < CHOICES_ROWS; row++) {
         const char *value = row ? choices_power_text() : choices_core_text();
-        int top = MENU_CONTENT_Y + (int)(3U + row * 3U) * MENU_ROW_SPACING;
+        /* The GBA page makes room between its two rows for the lines. */
+        int top = MENU_CONTENT_Y +
+                  (int)(choices_pair() ? 2U + row * 5U : 3U + row * 3U) * MENU_ROW_SPACING +
+                  (choices_pair() && row ? 10 : 0);
         int lit = row == selection;
         int fixed = !row && !choices.emulators;
         u32 tone = fixed ? palette->inert : lit ? palette->ink : palette->primary;
@@ -213,6 +238,7 @@ static __attribute__((noinline, minsize)) void choices_draw(
                       palette->selected);
         draw_item_text(MENU_TEXT_X + 18, top + 5, value, tone);
         if (fixed) continue;
+        if (!row && choices_pair()) choices_weigh(palette, top + MENU_ROW_H);
         for (int i = 0; i < 5; i++) {
             int in = 3 * (i < 3 ? i : 4 - i);
             rectangle(MENU_TEXT_X + 6 - in, top + 8 + i * 3, 3, 3, tone);
