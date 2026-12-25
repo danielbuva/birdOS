@@ -361,6 +361,7 @@
       "tools/system/parallel-late.patch",
       "tools/system/parallel-leave.patch",
       "tools/system/parallel-lookups.patch",
+      "tools/system/parallel-mask.patch",
       "tools/system/parallel-memory.patch",
       "tools/system/parallel-microcode.patch",
       "tools/system/parallel-ordinary.patch",

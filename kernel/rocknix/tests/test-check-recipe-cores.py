@@ -191,6 +191,7 @@ with tempfile.TemporaryDirectory() as tmp:
     (recipe / "parallel-return.patch").write_text(diff("page.txt", "", "kept\n"))
     (recipe / "parallel-late.patch").write_text(diff("late.txt", "", "left alone\n"))
     (recipe / "parallel-leave.patch").write_text(diff("leave.txt", "", "at once\n"))
+    (recipe / "parallel-mask.patch").write_text(diff("mask.txt", "", "applied\n"))
     (recipe / "parallel-sky.patch").write_text(diff("sky.txt", "", "applied\n"))
     (recipe / "parallel-wrap.patch").write_text(diff("wrap.txt", "", "applied\n"))
     (recipe / "parallel-rows.patch").write_text(diff("rows.txt", "", "applied\n"))
@@ -291,6 +292,7 @@ with tempfile.TemporaryDirectory() as tmp:
     stage_core(inputs, work, vendor, "mupen64plus_next", recipe)
     assert (work / "notes.txt").read_text() == pixels
     assert (work / "leave.txt").read_text() == "at once\n"
+    assert (work / "mask.txt").read_text() == "applied\n"
     assert (work / "sky.txt").read_text() == "applied\n"
     assert (work / "wrap.txt").read_text() == "applied\n"
     assert (work / "rows.txt").read_text() == "applied\n"

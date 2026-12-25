@@ -482,6 +482,7 @@ most of these. Each fault was then rebuilt in a cartridge of our own, repaired a
 | ISS 2000: boxes with parts missing | gln64 held a texture to its edge for a rectangle and never let go | [parallel-wrap](../../system/parallel-wrap.patch) | right |
 | Found on the way | gln64 mirrored what was laid out exactly twice | [parallel-twice](../../system/parallel-twice.patch) | |
 | Vigilante 8: trails and old pictures in the sky | A corner with W = 0 is lost in the handheld's driver, and its triangle with it | [parallel-sky](../../system/parallel-sky.patch) | owed |
+| Snowboard Kids 2: one colour in the round blend before a race | The hole, drawn into the memory for depth, came onto the screen | [parallel-mask](../../system/parallel-mask.patch) | owed |
 | Choro Q 64 2 with GLideN64: torn signs | GLideN64 took the frontend's row length for its own | [parallel-rows](../../system/parallel-rows.patch) | right |
 
 All but the last are scenes of [check-n64-commands.py](../../cloud/check-n64-commands.py), that is
@@ -489,8 +490,7 @@ All but the last are scenes of [check-n64-commands.py](../../cloud/check-n64-com
 
 Vigilante 8 stays on GLideN64's list: gln64 is faster there (91 against 82 %) but still draws noise under the title's sign,
 cause not found.
-Of 19 kept positions only Vigilante 8's have corners at W = 0. Snowboard Kids 2 shows one colour instead of the scene in the
-round blend before a race, for two seconds with gln64: open.
+Of 19 kept positions only Vigilante 8's have corners at W = 0. parallel-sky and parallel-mask come with the build after 20.
 
 What gln64 kept from an earlier shape was missed because each shape of check-n64-drawing.py came with everything set anew.
 Its group "carried on" now changes one to three things from shape to shape: 29 of 2880 wrong before parallel-wrap, 0 after.

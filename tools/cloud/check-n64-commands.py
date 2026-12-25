@@ -704,6 +704,39 @@ def named(text):
 
 
 OLD = b"RSP SW Version: 2.0D, 04-01-96"
+def blend(scene):
+    """A round blend: the hole is drawn into the memory for depth, as "near", then black goes over all that is
+    "far". The hole itself is not to be seen."""
+    cmd, at = scene.cmd, scene.at
+    place = at.FB + 0x80000
+    scene.shape(40, 40, 240, 160, GREEN)
+    cmd(0xE7000000)
+    cmd(0xFF000000 | 2 << 19 | at.WIDTH - 1, place)
+    cmd(0xE3000A01, 3 << 20)
+    cmd(0xF7000000, 0xFFFCFFFC)
+    cmd(0xF6000000 | (at.WIDTH - 1) * 4 << 12 | (at.HEIGHT - 1) * 4)
+    cmd(0xE7000000)
+    cmd(0xFF000000 | 2 << 19 | at.WIDTH - 1, at.FB)
+    cmd(0xFE000000, place)
+    cmd(0xFF000000 | 2 << 19 | at.WIDTH - 1, place)
+    cmd(0xEF000000 | 1 << 19 | 6 << 9, 0x00552078)
+    scene.mode(SMOOTH | 1)
+    scene.shape(100, 80, 80, 80, RED)
+    cmd(0xE7000000)
+    cmd(0xFF000000 | 2 << 19 | at.WIDTH - 1, at.FB)
+    cmd(0xEF000000 | 1 << 19 | 6 << 9, 0x00552478 | 4)
+    cmd(0xEE000000, 0xFFFC0000)
+    cmd(0xFA000000, 0xFF)
+    cmd(0xFCFFFFFF, 0xFFFDF6FB)
+    cmd(0xF6000000 | (at.WIDTH - 1) * 4 << 12 | (at.HEIGHT - 1) * 4)
+    scene.want(100, 80, 80, 80, GREEN, "the scene in the hole")
+    scene.want(40, 40, 60, 160, (0, 0, 0), "beside the hole")
+    scene.pixels(SHADE)
+    scene.mode(SMOOTH)
+    scene.shape(200, 100, 32, 32, BLUE)
+    scene.want(200, 100, 32, 32, BLUE, "a shape from after it")
+
+
 def horizon(scene):
     """A sky of one triangle from the horizon up without an end: its third corner has W = 0."""
     at, cmd = scene.at, scene.cmd
@@ -743,6 +776,7 @@ SCENES = {
     "a texture laid out twice, ISS 2000": (twice, {}),
     "a texture mirrored after 512 dots, ISS 2000": (turned, {}),
     "a sky without an end, Vigilante 8": (horizon, {}),
+    "a hole drawn into the depth, Snowboard Kids 2": (blend, {}),
     "Nintendo's F3DEX 2.06, Harvest Moon 64": (mirrored, {"name": named(b"F3DEX       fifo 2.06 "), "adds": 0x28B9E}),
     "words, GoldenEye": (words, {"name": b"RSP SW Version: 2.0G, 09-30-96", "old": True, "total": 0x302BCA09}),
 }
