@@ -255,7 +255,7 @@ off, 93.4 on.
 **Why Rogue Squadron and Battle for Naboo are slower** (recorded on B, December 25): not the driver, which has 6 to 9 % of the thread. About 40 % goes
 to cxd4, which works out their graphics program one instruction at a time. `mupen64plus-rsp-hle/src/hle.c` sends them there, and Indiana Jones, World
 Driver and Stunt Racer too, because it knows a short way only for Angrylion, which we take out. GLideN64 has a short way of its own for all five.
-Trying it is under way, for the build after 20. So the second thread that 19 uses for its graphics calls would win 10 to 15 % at most.
+[It takes that way now](#factor-5s-own-program), for the build after 20. So the second thread that 19 uses for its graphics calls would win 10 to 15 % at most.
 
 **The line in Ogre Battle 64.** Its picture is 320 by 240, but it draws and wipes only up to column 319 and row 239: a console never shows
 lines 237 to 239, and blanks about three columns at each side. gln64 shows them all, so what an earlier scene had left there stayed.
@@ -300,6 +300,34 @@ core busy, 26 % of that the interpreter's loop alone, more in its vector sums an
 hands on. Now only the cartridge named GAUNTLET LEGENDS goes there. The check draws with a program of that sum
 ([check-n64-commands.py](../../cloud/check-n64-commands.py)): before, the cartridge stood still, now it is right with gln64 and
 GLideN64. **Owed on C:** the farm's speed, and these games' pictures against 19's.
+
+## Factor 5's own program
+
+**Off on main** (`n64_factor5=0` in `cores.sh`) since December 25, and not in build 20. With it Rogue Squadron stands still on C:
+black from the moment a level is chosen ("Ambush at Mos Eisley"), two runs of two, up to 94 seconds, the emulator at full
+speed. With build 19 the text "Chapter 1" comes. On B, with other presses, the text came. It stays off until the cause is
+repaired and both games have been played into a level.
+
+[parallel-factor5.patch](../../system/parallel-factor5.patch) sends the graphics lists of Rogue Squadron, Battle for Naboo and
+Indiana Jones to GLideN64, which reads them itself, when GLideN64 draws. Any other renderer keeps the interpreter.
+[parallel-pixels.patch](../../system/parallel-pixels.patch) goes on top: pictures go to the console's memory and back sixteen
+pixels at a time ([check](../../cloud/check-n64-pixels.py): 53 million pixels, none different).
+
+Measured on B (December 25), 1416 MHz, 5,400 pictures with the same buttons, one run each. Milliseconds of the busiest thread
+for a picture, main's core with parallel-ordinary against the same with one and with both patches:
+
+| Game | Before | Factor 5 | And pixels |
+| --- | --- | --- | --- |
+| Rogue Squadron | 24.1 | 15.0 | 14.6 |
+| Battle for Naboo | 42.5 | 26.5 | 26.0 |
+| World Driver Championship | 20.5 | | 20.0 |
+| Stunt Racer 64 | 10.6 | | 10.4 |
+| Mario Tennis | 20.4 | | 19.5 |
+
+The games run faster, so the same buttons land in other places: the two Star Wars games are judged by their menus,
+films and opening text, which look right, and no level was played. Twelve positions, six a game, saved while such games ran and loaded into a
+fresh start, all went on. World Driver, Stunt Racer and Mario Tennis show the same scenes before and after. **Owed on
+C:** a level of both, Indiana Jones, their pictures beside 19's, and the speed over 19's 84 seconds.
 
 ## Pictures a game wants back
 

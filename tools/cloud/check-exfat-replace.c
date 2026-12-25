@@ -1,4 +1,4 @@
-/* The guest of check-exfat-replace.py: replaces saves the way bird-save.h does. */
+/* The guest of check-exfat-replace.py: replaces saves with bird-save.h, the code that RetroArch and PPSSPP save with. */
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <errno.h>
@@ -13,6 +13,9 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+
+#define BIRD_SAVE_RAW
+#include "../system/bird-save.h"
 
 #define NAME "Pocket Adventure (World).srm"
 #define SIZE 40000 /* Two clusters. */
@@ -45,12 +48,11 @@ static void put(int dir, const char *name)
 
 static void replace(int dir, int version)
 {
-    char name[] = NAME ".bird-save-aBcDe0";
-    name[sizeof name - 2] += version;  /* A cut can leave one. */
     fill(version);
-    put(dir, name);
-    if (renameat(dir, name, dir, NAME) || fsync(dir))
+    if (fchdir(dir) || !bird_save_buffer(NAME, body, SIZE, false))
         end("replace");
+    if (chdir("/"))
+        end("root");
 }
 
 /* What other programs do: empty the file, write it again. */
