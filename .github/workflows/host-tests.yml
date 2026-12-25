@@ -11,8 +11,10 @@ permissions:
   contents: read
   actions: read
 
+# One group per branch: a newer waiting run replaces only its own branch's.
+# The file of the branch being run decides, so a branch gets this with main.
 concurrency:
-  group: host-tests
+  group: host-tests-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
