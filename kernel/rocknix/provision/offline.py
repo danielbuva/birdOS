@@ -1412,7 +1412,7 @@ def pending(flash):
 
 
 def drop_spare(flash):
-    """Before going back or deleting a build, which the spare may name or outrank."""
+    """Before any build is deleted, which the spare may name."""
     spare = flash/SPARE_SELECTOR
     if os.path.lexists(spare):
         erase([regular(spare)])
@@ -1657,7 +1657,6 @@ def revert_build(flash, data, public):
         sync_volume(flash)  # A retry after the selector already moved back.
         previous = active
     else:
-        drop_spare(flash)
         select_build(flash, data, previous, public)
     try:  # The older build may not know themes, so nobody would tidy theirs.
         if tidy_themes(flash):
