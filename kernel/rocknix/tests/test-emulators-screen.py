@@ -30,6 +30,8 @@ here = pathlib.Path(os.environ["TEST"])
 with (here / "asked").open("a") as log:
     log.write(" ".join(sys.argv[2:]) + "\\n")
 data = pathlib.Path(os.environ["BIRD_DATA"])
+if sys.argv[3:] and sys.argv[3] == os.environ.get("FAILS"):
+    sys.exit(1)
 if sys.argv[2] != "forget":
     pack = data / "Bird/runtime/v1/packs" / (sys.argv[3] + ".birdpack")
     pack.unlink() if sys.argv[2] == "delete" else pack.write_text("x")
@@ -100,6 +102,18 @@ with tempfile.TemporaryDirectory() as directory:
     # PortMaster has a row, and says what goes with it.
     asked, shown = run(tmp, data, release, "row 2", "yes")
     assert asked == ["delete portmaster-runtime"] and "32-bit ports go with it" in shown, shown
+
+    # What comes along is said: the other part of a pair, and a part that failed.
+    with (release / "update/parts.tsv").open("a") as rows:
+        rows.write("compat32\t32-bit ports\nscummvm\tScummVM\nscummvm-cjk\tScummVM fonts\n")
+    (data / "Bird/runtime/v1.build.json").write_text(json.dumps(
+        {"packs": {"compat32": [], "scummvm": [], "scummvm-cjk": []}}))
+    asked, shown = run(tmp, data, release, "row 0", "yes")
+    assert asked == ["add compat32"] and "PortMaster comes with it" in shown, shown
+    os.environ["FAILS"] = "scummvm-cjk"
+    asked, shown = run(tmp, data, release, "row 1", "yes", "ok")
+    del os.environ["FAILS"]
+    assert asked == ["add scummvm", "add scummvm-cjk"] and "PART OF IT IS MISSING" in shown, shown
 
     # A guest changes nothing.
     (data / "Bird/state").mkdir(parents=True, exist_ok=True)
