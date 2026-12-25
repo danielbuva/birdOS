@@ -146,7 +146,7 @@ the RAM controller up without erasing RAM, and jumps back into BL31.
 | A second copy beside it | about +9 KB (R: today's is 7.2 KB, with tables) | 1.5 ms (E) | Same |
 | **An opening:** with the word set, read a program from the card into **on-chip memory**, check it, run it | **under 1 KB** (E) | **0.15 ms** (E), one register read and the bytes | **Same source and register trace. All wake code is in the build's own files** |
 
-- **Nothing overwrites the sleeping RAM,** because the program never goes there. The system notes the program's place on the card, its length and checksum in the clock chip before it sleeps.
+- **Nothing overwrites the sleeping RAM,** because the program never goes there. The system notes the program's place on the card in the clock chip before it sleeps.
   The read goes on from the card session the ROM leaves. Without one the wake is given up.
 - **The way into this sleep comes with a build too,** if BL31 runs a program handed over by Linux, as in F6. So F6 should take any such program, not only the planned one.
 - **Never dark:** the word is cleared before anything else, so there is one try, under the watchdog. Any failure is an ordinary start. What was in RAM is lost, as with an empty battery, so
@@ -154,17 +154,28 @@ the RAM controller up without erasing RAM, and jumps back into BL31.
 - **Damaged memory can't be ruled out, only found.** nuubOS had flipped bits after wakes: games crashed within 1 to 3 minutes, until it kept every trained value.
   Our RAM code is U-Boot's, not theirs. The [planned kind's program](DEEP_SLEEP.md#what-it-is) repeats it without erasing RAM and is used on ROCKNIX, but with the chip's own supply on. A checksum over the memory in use at each wake would find it, for up to a second of wake time (E).
 - **Work:** the opening is small, and that program is a good part of the wake. The rest is large: nuubOS's part in BL31 is 1,100 lines, and clocks, pins, display, sound and sticks each have to be written back.
-- **Tests:** about 15 to 20 trials on a unit, among them 100 wakes with hashed memory, a whole night, and other temperatures. **Only the power button wakes it, so somebody has to press it each time.**
+- **Tests:** about 15 to 20 trials on a unit, among them 100 wakes with hashed memory, a whole night, and other temperatures. **Unless the clock's alarm turns out to work, somebody has to press the power button each time.**
   It also writes the power chip's sleep registers, which needs dani's yes. Units with the other RAM type can't be tried here.
 
 **Decided (dani, 2026-12-25): both kinds, off until each is proven, and a person can choose.** F6 and the opening go into the final loader as two items, 0.15 ms together (E). Either falls out alone if its
 checks fail. No wake program now, and no trial of either kind without dani's yes to exactly that file.
 
-**The opening's word** is one that nothing else uses: not the ROM, the unfinished count, the fallback's word, the crash log or the planned kind's own notes. It is cleared before anything
-is read. A wrong or old word, no program, or a bad checksum end in an ordinary start.
+**The opening's two words** in the clock chip: `0x07000104` says wake, `0x07000108` is the program's sector. Length and checksum are in the program's own head. No one else uses them: not the ROM, the
+unfinished count (`118`), the trial word (`11c`), the launcher (`100`), the crash log or the planned kind's own notes. The wake word is cleared before anything is read. A wrong or old word, no program, or a bad checksum end in an ordinary start.
 
 **In stages while the lid is shut:** possible. From the planned kind the clock already wakes the unit [once an hour](DEEP_SLEEP.md#policy) with the screen off, by design and untried here. That wake can decide to go deeper.
-From the deeper kind only the power button leads back, so nothing can follow it, not even saving and switching off at an empty battery. First measure what the planned kind loses in an hour: near 1% nobody needs the deeper one.
+What can follow the deeper kind is below. First measure what the planned kind loses in an hour: near 1% nobody needs the deeper one.
+
+**Can the deeper kind end by switching off?** (dani, 2026-12-25; from documents, nothing tried.) Yes for a low battery, open for a timer.
+
+- **Known:** in that sleep the power chip wakes the unit from its own events. nuubOS leaves two on: the power button and the lower battery warning, which can be set from 0 to 15%
+  ([AXP717 datasheet](https://dl.100ask.net/Hardware/MPU/R818-DshanPI-ROSx/AXP717_Datasheet_V1.0_en.pdf), `1BH`, `40H`). The wake program can read which it was (`48H`) and switch off instead of waking.
+- **Known:** the power chip has no clock that could wait for hours. Its only general timer is a watchdog of up to 128 s.
+- **Likely:** the main chip's clock keeps running and has an alarm that can "wake external devices" (H616 manual). The power chip wakes when its interrupt line is held low for 4 ms (`25H` bit 5), and
+  it can even start from off after 16 ms if the factory left that on. Not known: whether the alarm pulls that line on this board. [Check K3](../apps/clock/README.md#on-a-handheld) tells the off case: set an alarm, power off, see if it starts.
+  A yes there proves the wire. A no leaves the sleep case open, because the factory setting could be the reason.
+- **Without any of it:** the planned kind wakes once an hour and can choose to switch off itself, so the order can be planned kind, then either the deeper one or off.
+- **Worth it?** nuubOS lost 0 to 1% in 8.6 hours in this sleep. Switching off adds little beyond a safe end at a low battery, and the wake after it is a whole start. The locked part needs nothing extra for any of this.
 
 ## What the lock then means
 
