@@ -523,7 +523,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | The first PSP game on a card keeps its place (21) | [RECENT_GAMES](RECENT_GAMES.md) | Move PPSSPP's settings folder away, start a PSP game, leave, start it again: it goes on. Passed in the emulator with stand-ins |
 | The menu inside a game (GM1 to GM13, needs the next RetroArch, PPSSPP and kiosk) | [GAME_MENU](GAME_MENU.md#on-a-handheld) | GM1 to GM3, GM6 and GM8 passed on C with 20, RetroArch only. Owed: GM4, GM5 with 21, GM7, GM9 to GM13 |
 | Performance display over a game (PD1 to PD6, needs the next RetroArch and the in-game menu) | [PERFORMANCE_DISPLAY](PERFORMANCE_DISPLAY.md#on-a-handheld) | PD1 to PD3 and most of PD5 passed on C with 20. Owed: PD4, the lid, a TV, PSP and Dreamcast |
-| Last time, and Keep this song (LT1 to LT6, KS1 to KS7, C, the first build with them) | [LAST_TIME](LAST_TIME.md#on-c), [KEEP_SONG](KEEP_SONG.md#on-c) | Tested on a computer, both off, on no unit |
+| Last time, and Keep this song (LT1, LT2, LT4's power off, LT5, LT6, KS1 to KS3, KS6, KS7, C, build 22) | [LAST_TIME](LAST_TIME.md#on-c), [KEEP_SONG](KEEP_SONG.md#on-c) | LT3, LT4, KS4, KS5 tried on C with build 20: no cost, no save touched. Both off |
 | Game notes (NT1 to NT3, needs the in-game menu) | [notes](../apps/notes/README.md#on-a-handheld) | Host-tested, on no unit |
 | Menu sounds, music, screensaver, clips and haptics (MS1 to MS12, needs the next build) | [below](#menu-sounds-screensaver-and-clips) | Host-tested, on no unit |
 | Screen colours app (S1 to S6, needs the app). No unit has read the panel's colour registers yet | [screen](../apps/screen/README.md#on-a-handheld) | Host-tested, on no unit |

@@ -90,12 +90,18 @@ trace [below](#where-retroarch-spends-its-exit).
 2. **The compositor closes beside the paperwork.** A kiosk game's owner signals it once the game's group is empty and
    waits for it where it did before.
 
+3. **RetroArch sees the request one picture sooner, 16 ms, in every system with a drawing thread** (GBA, PlayStation, arcade and all others
+   without the short queue; for the build after 21, in no build yet). It asked only the display, and there the thread answers after its next picture. A game that
+   drew nothing at that moment never heard the request, was killed after 4 s and lost its place. Seen on C with a kept GBA song, 5 of 5. Now the
+   request itself counts (`bird-early.patch`). [check-quit.c](../tools/system/check-quit.c) on a computer: 1 picture later before, 0 now,
+   and never against 0 with nothing drawn. Owed on C: the exits of a GBA, a PlayStation and an arcade game against 21.
+
 **Built, off, for a trial on C:** the file `/run/bird/quick-close` turns both on until the next start.
 
-3. **RetroArch puts the menu's picture back first and then just ends** ([bird-leave.patch](../tools/system/bird-leave.patch)).
+4. **RetroArch puts the menu's picture back first and then just ends** ([bird-leave.patch](../tools/system/bird-leave.patch)).
    Steps 6 and 8 go: with another picture on the screen the kernel frees the old ones without a wait. The core has closed and the saves have
    been handed over or written exactly as before, and only the final exit takes this way.
-4. **The owner keeps the display open**, so RetroArch's end is not the last close (step 9). The process that writes the
+5. **The owner keeps the display open**, so RetroArch's end is not the last close (step 9). The process that writes the
    saves closes it behind the menu. After a game that failed the owner closes it at once, so the kernel restores the
    picture as today.
 
@@ -105,8 +111,8 @@ exits each, mean from the last flip to the end of the process:
 | | Pictures away | Menu's picture back | To the process's end | All |
 | --- | ---: | ---: | ---: | ---: |
 | Today | 10 to 11 ms | 16 | 25 | 50 to 52 |
-| Restore first (3) | 0 | 11 | 25 | 36 |
-| Restore first, display held open (3 and 4) | 0 | 11 | 10 | 21 |
+| Restore first (4) | 0 | 11 | 25 | 36 |
+| Restore first, display held open (4 and 5) | 0 | 11 | 10 | 21 |
 
 The menu's picture was back every time. The guest shows the waits for a refresh, not the GPU's 20 ms or A53 times, and neither
 part has run inside the real RetroArch: the changed file compiles, no more. If C agrees, 121 ms becomes

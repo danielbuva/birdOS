@@ -60,7 +60,8 @@ off like that menu. `check-song.py` asks through RetroArch's command `STREAMING_
 - **KS1** Keep a song in a GB, a GBA, a SNES and an MD game. Each is in Listen > Game songs after the game and sounds as it did there.
 - **KS2** A marks and unmarks the end, the tune goes round without a click, and the mark is there the next time.
 - **KS3** Close the lid: the screen is off and the sound goes on for ten minutes. Open it: the picture is back. Note the battery's drain.
-- **KS4** Listen for the hitch when a song is kept, and count late frames then.
-- **KS5** Date and content of the game's saves and states are the same after its song was played.
+- **KS4** Listen for the hitch when a song is kept, and count late frames then. C, build 20: five songs kept in V-Rally 3 (GBA) and in Yoshi's Island (SNES), no late picture within half a second of any. The ear is owed.
+- **KS5** (passed on C with build 20, 5 plays in GBA, 1 in SNES) Date and content of the game's saves and states are the same after its song was played.
 - **KS6** Move the game's file away: the song goes back to the menu, without a hang.
-- **KS7** B, Select+Start and the Power button each end a song.
+- **KS7** B, Select+Start and the Power button each end a song. **Up to build 21 Select+Start doesn't end a GBA song: it is killed after 4.1 s**, 5 of 5 on C, nothing lost. A SNES song ends in 118 ms.
+  Every system with a drawing thread has it, because a song draws nothing. [Repaired on `main`](RETURN_PATH.md#counted-again-2026-12-24).

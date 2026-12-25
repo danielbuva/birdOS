@@ -81,5 +81,7 @@ A week can be made with `touch -d '8 days ago'` on the `.auto` state file.
   18,000 in all four runs. GBA (V-Rally 3): 75 and 161 off, 72 and 116 on. About 80 of them have to be: a GBA makes 59.73 pictures a second and the panel shows 60.
   The rest scatters far too much to prove "not one more", but with the ring on the late ones don't gather at the copy, which comes every 150 pictures. First picture and exit are the same on and off.
 - **LT4** Time start to first picture and exit to menu with the switch off, on, and on with a film shown. Off and on must be equal. Time a power off right after a game, and 1 to 2 s after it while the film is written, with the switch off and on (20 each): equal.
+  **C, build 20, five starts of each kind: off and on are equal.** First picture, off, on, film shown: V-Rally 3 222, 219, 228 ms, Yoshi's Island 267, 264, 247. Exit to menu 165, 164, 166
+  and 120, 122, 148: after a film Yoshi leaves about 28 ms later, not explained yet. The film came for 10 of 10 positions made eight days old and for none of the 20 others. Power off is owed.
 - **LT5** Start the same game again the same day: no film.
 - **LT6** Cut the power right after leaving: the state is whole, and the game starts.

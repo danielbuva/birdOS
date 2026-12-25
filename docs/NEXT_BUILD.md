@@ -62,6 +62,7 @@ and checked by the freeze. The system draws one only after a choice in the Game 
 - **Found on C with build 20 and repaired after 21 was frozen:** ports start the quick way and get the in-game menu, and a guide's `.txt` beside a PSP or DS game
   no longer takes that game's menu away (`2f885849`, tried on C); the game switch sees a second card's games (`6b24f99a`) and
   shows the next game's name in RetroArch while Menu is held, which zoom and brightness need as well (RetroArch from `main`, [why](GAME_SWITCH.md#on-c)).
+- **Leaving a GBA, PlayStation or arcade game is one picture sooner,** and one that draws nothing at that moment keeps its place ([RETURN_PATH](RETURN_PATH.md#counted-again-2026-12-24)). Time it on C against 21.
 
 ### One day
 
