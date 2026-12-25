@@ -563,7 +563,8 @@ def signed(flash, data, release):
     Its other files were checked at the start and are not read here."""
     boot = flash/"bird-releases"/u.release_id(release)
     desc = u.read_description(*u.described(data, release), boot/"update/trust.pubs")
-    u.require(desc["release"] == release and u.selected(flash/u.SELECTOR) == release, "restart first")
+    u.require(desc["release"] == release and u.selected(flash/u.SELECTOR) == release and not u.pending(flash),
+              "restart first")
     start = u.fits_screen(flash, desc)
     u.require(u.record(boot/start) == desc["boot"][start]
               and u.plain_selector(flash/u.SELECTOR)[0] == (boot/start).read_bytes(), "damaged selector")
@@ -577,6 +578,17 @@ def write(content, target, scratch, work):
     source.write_bytes(content)
     try:
         u.publish(source, target, [len(content), hashlib.sha256(content).hexdigest()], scratch)
+    finally:
+        source.unlink()
+
+
+def name_start(content, flash, work):
+    """Both selectors, in the order that a cut can't hurt (offline.switch)."""
+    work.mkdir(parents=True, exist_ok=True)
+    source = work/"theme-selector"
+    source.write_bytes(content)
+    try:
+        u.switch(flash, source, [len(content), hashlib.sha256(content).hexdigest()])
     finally:
         source.unlink()
 
@@ -618,8 +630,7 @@ def use(flash, data, release, theme, work, *, folder=mounted):
     plain = (boot/u.start_file(flash)).read_bytes()
     ours = f"/bird-releases/{release}/{ARCHIVE}".encode()
     u.require(plain.count(ours) == 1, "damaged selector")
-    write(plain.replace(ours, f"/{u.THEMES}/{release}/{name}.cpio.gz".encode()),
-          flash/u.SELECTOR, flash/"extlinux"/u.SCRATCH, work)
+    name_start(plain.replace(ours, f"/{u.THEMES}/{release}/{name}.cpio.gz".encode()), flash, work)
     u.require(chosen(flash) == (theme, number) and u.selected(flash/u.SELECTOR) == release, "the choice failed")
     u.tidy(flash)
     keep_sounds(data, work, package, app)
@@ -631,7 +642,7 @@ def leave(flash, data, release, work):
     u.check_selector_scratch(flash)
     u.ready(flash)
     start = u.start_file(flash)
-    write((boot/start).read_bytes(), flash/u.SELECTOR, flash/"extlinux"/u.SCRATCH, work)
+    name_start((boot/start).read_bytes(), flash, work)
     u.require(u.record(flash/u.SELECTOR) == desc["boot"][start], "the choice failed")
     u.tidy(flash)
     keep_sounds(data, work)

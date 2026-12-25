@@ -40,6 +40,14 @@ CONTRACT = dict(schema="bird-offline-v1", model="anbernic,rg34xx-sp", soc="H700"
                 modules="7.0.11", key_epoch=1,
                 bootloader=LOADER)
 SELECTOR = "extlinux/extlinux.conf"
+# The other selector, in the same form (docs/LOADER_SAFETY.md). During an update
+# it names the new build and SELECTOR still the old one. Otherwise both say the
+# same. A card without it never gets one here but from try_build().
+SECOND = "extlinux/trial.conf"
+# The RTC word an update arms for the new build's one try (kernel/bird-boot/boot.h).
+TRIAL_ARMED, TRIAL_TRIED, TRIAL_FAILED = 0x42545231, 0x42545232, 0x42545230
+# Loaders in LOADERS that give a new build that try. None yet: the locked one comes here.
+FALLBACK_LOADERS = frozenset()
 SYSTEM = "ROCKNIX-SYSTEM"
 SCRATCH = ".bird-write"
 GAP = SCRATCH+"-gap"  # Holds the holes before a boot file's place, for a moment.
@@ -770,20 +778,23 @@ def tidy(flash):
 
 
 def tidy_themes(flash):
-    """Drop every start archive with a theme but the one the selector names."""
-    root, keep = flash/THEMES, None
+    """Drop every start archive with a theme but those the selectors name."""
+    root, keep = flash/THEMES, set()
     if not os.path.lexists(root):
         return False
     require(root.is_dir() and not root.is_symlink(), "unexpected theme folder")
-    try:
-        name = selected(flash/SELECTOR)
-        theme = plain_selector(flash/SELECTOR)[1]
-        keep = theme and root/name/f"{theme}.cpio.gz"
-    except (OSError, ValueError):
-        return False  # Unreadable: it may still name one of them.
-    gone = [p for p in sorted(root.rglob("*"), reverse=True)  # Files before their folder.
-            if keep is None or p not in (keep, keep.parent)]
-    if keep is None:
+    for selector in (flash/SELECTOR, flash/SECOND):
+        if selector != flash/SELECTOR and not os.path.lexists(selector):
+            continue
+        try:
+            name = selected(selector)
+            theme = plain_selector(selector)[1]
+        except (OSError, ValueError):
+            return False  # Unreadable: it may still name one of them.
+        if theme:
+            keep |= {root/name/f"{theme}.cpio.gz", root/name}
+    gone = [p for p in sorted(root.rglob("*"), reverse=True) if p not in keep]  # Files before their folder.
+    if not keep:
         gone.append(root)
     erase(gone)
     return bool(gone)
@@ -923,7 +934,7 @@ def reserve(parent, key, needed, charged, capacity, operation):
 
 def check_selector_scratch(flash):
     directory = flash/"extlinux"
-    exact_names(directory, SCRATCH, Path(SELECTOR).name)
+    exact_names(directory, SCRATCH, Path(SELECTOR).name, Path(SECOND).name)
     if os.path.lexists(directory/SCRATCH):
         regular(directory/SCRATCH)
     require(os.access(directory, os.W_OK), "selector directory is read-only")
@@ -1364,24 +1375,86 @@ def publish_description(bundle, data, desc):
             publish(source, target, expected, target.parent/SCRATCH)
 
 
+def mirror(flash):
+    """Make the second selector say what the selector says, if the card has one.
+    One that names no build is left alone: the other may be the only whole one."""
+    selector, second = flash/SELECTOR, flash/SECOND
+    if not os.path.lexists(second):
+        return
+    try:
+        selected(selector)
+    except (OSError, ValueError):
+        return
+    expected = record(selector)
+    if record(second) != expected:
+        publish(selector, second, expected, flash/"extlinux"/SCRATCH)
+
+
+def switch(flash, source, expected):
+    """Start this from now on. With a second selector, it names what the card
+    starts now before the first is touched, and the new one only after: a cut in
+    between never leaves the loader only a build that nobody has started."""
+    mirror(flash)
+    publish(source, flash/SELECTOR, expected, flash/"extlinux"/SCRATCH)
+    mirror(flash)
+
+
+def pending(flash):
+    """An update waits for its one try, or had it and did not say that it runs."""
+    second = flash/SECOND
+    try:
+        return os.path.lexists(second) and selected(second) != selected(flash/SELECTOR)
+    except (OSError, ValueError):
+        return False
+
+
+def forget_adopted(data):
+    """Builds before the shared save folders write elsewhere. After any switch
+    the next start looks once whether they left newer saves (bird-adopt.h)."""
+    marker = data/"Bird/state/saves-p2"
+    if os.path.lexists(marker):
+        marker.unlink()
+        sync_volume(marker.parent)
+
+
 def select_build(flash, data, desc, public):
     boot, _ = paths(flash, data, desc["release"])
     start = fits_screen(flash, desc)
     check_selector_scratch(flash)
     ready(flash)
-    # Builds before the shared save folders write elsewhere. After any switch
-    # the next start looks once whether they left newer saves (bird-adopt.h).
-    marker = data/"Bird/state/saves-p2"
-    if os.path.lexists(marker):
-        marker.unlink()
-        sync_volume(marker.parent)
-    publish(boot/start, flash/SELECTOR, desc["boot"][start], flash/"extlinux"/SCRATCH)
+    forget_adopted(data)
+    switch(flash, boot/start, desc["boot"][start])
     require(installed_build(flash, data, public) == desc, "activation failed")
 
 
+def try_build(flash, data, desc, arm):
+    """An update on a loader with the fallback: the selector keeps the running
+    build, the second one names the new build, and `arm` asks for its one try."""
+    boot, _ = paths(flash, data, desc["release"])
+    start = fits_screen(flash, desc)
+    check_selector_scratch(flash)
+    ready(flash)
+    forget_adopted(data)
+    publish(boot/start, flash/SECOND, desc["boot"][start], flash/"extlinux"/SCRATCH)
+    sync_volume(flash)
+    require(record(flash/SECOND) == desc["boot"][start], "activation failed")
+    arm()
+
+
+def promote(flash, data, release):
+    """The new build runs: the selector gets what the second one says. Its files
+    were checked before the try, and reading them all again would hold the menu."""
+    second = flash/SECOND
+    require(selected(second) == release, "the second selector names another build")
+    check_selector_scratch(flash)
+    ready(flash)
+    publish(second, flash/SELECTOR, record(second), flash/"extlinux"/SCRATCH)
+
+
 def install_build(flash, data, bundle, public, *, loader=None, add=(), checkpoint=lambda step: None,
-                  capacity=lambda path: shutil.disk_usage(path).free):
-    """`add` names new parts that the person said yes to. The rest get a -name
+                  capacity=lambda path: shutil.disk_usage(path).free, arm=None):
+    """`arm`, only with a loader of FALLBACK_LOADERS, asks it for one try of the
+    new build and leaves the selector (try_build). `add` names new parts that the person said yes to. The rest get a -name
     line like every part that is left out, so no one is asked again."""
     target = verify_build(bundle, public, loader)
     active = installed_build(flash, data, public)
@@ -1432,7 +1505,10 @@ def install_build(flash, data, bundle, public, *, loader=None, add=(), checkpoin
     require(installed_build(flash, data, public, target["release"]) == target and
             installed_build(flash, data, public) == active, "stage or base changed")
     checkpoint("verified")
-    select_build(flash, data, target, public)
+    if arm:
+        try_build(flash, data, target, arm)
+    else:
+        select_build(flash, data, target, public)
     checkpoint("activated")
     return dict(action="installed", release=target["release"], previous=active["release"],
                 kernel_pieces=kernel_pieces(boot))
@@ -1517,6 +1593,7 @@ def accept_build(flash, data, public, *, checkpoint=lambda step: None):
     """Delete every other build. Irreversible: run only after the new build passed."""
     active = installed_build(flash, data, public)
     tidy(flash)
+    mirror(flash)  # Before the first file of a build the second selector may name goes.
     for left in (data/"Bird/runtime").glob(".*.deleting"):
         clear(left)
     drop(data/"Bird/runtime"/SCRATCH)

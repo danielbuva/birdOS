@@ -1903,6 +1903,19 @@ TURN IT ON TO TRY AGAIN.
 IF THIS COMES BACK HOLD L2 AND R2
 WHILE YOU TURN IT ON TO REPAIR IT.'
 
+# A new build's one try (docs/LOADER_SAFETY.md). On every other start the two
+# selectors say the same, and a card without the second has neither.
+settle_selectors() {
+	local one= two=
+	[ -e /flash/extlinux/trial.conf ] || return 0
+	{ IFS= read -r -d '' one </flash/extlinux/extlinux.conf; } 2>/dev/null || :
+	{ IFS= read -r -d '' two </flash/extlinux/trial.conf; } 2>/dev/null || :
+	[ "$one" != "$two" ] || return 0
+	python3 -B "/flash/bird-releases/$RELEASE_ID/update/handheld.py" trial ||
+		printf 'bird update trial failed\n'
+}
+settle_selectors
+
 while :; do
 	# A launcher that left for a game has removed its own marker. A crash, the
 	# early launcher and the slot launcher leave one behind.

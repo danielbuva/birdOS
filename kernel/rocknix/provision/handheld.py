@@ -245,6 +245,82 @@ def label(release):
     return (f"version {named[1]}", f"build {named[2]}") if named else (release,)
 
 
+# ---- the loader's one try for a new build (docs/LOADER_SAFETY.md) ----
+class Word:
+    """The RTC word. Read and written whole, as the loader and Linux do."""
+    AT, OFFSET = 0x07000000, 0x11c
+
+    def __init__(self, path="/dev/mem"):
+        self.path = path
+
+    def access(self, value=None):
+        import ctypes
+        import mmap
+        fd = os.open(self.path, os.O_RDWR | os.O_SYNC)
+        try:
+            page = mmap.mmap(fd, 4096, offset=self.AT)
+        finally:
+            os.close(fd)
+        word = ctypes.c_uint32.from_buffer(page, self.OFFSET)
+        if value is not None:
+            word.value = value
+        value = word.value
+        del word
+        page.close()
+        return value
+
+    def get(self):
+        return self.access()
+
+    def set(self, value):
+        u.require(self.access(value) == value, "the clock chip did not keep the word")
+
+    def stop_watchdog(self, path="/dev/watchdog"):
+        """The kernel kept the loader's watchdog running for this try."""
+        with open(path, "wb", buffering=0) as dog:
+            dog.write(b"V")
+
+
+NOT_STARTED = "Bird/state/update-not-started"
+
+
+def settle_trial(card):
+    """At the start of a build, and before anything here changes the card. The
+    two selectors say the same unless an update is on its way."""
+    selector, second = card.flash/u.SELECTOR, card.flash/u.SECOND
+    if not os.path.lexists(second):
+        return
+
+    def release(path):
+        try:
+            return u.selected(path)
+        except (OSError, ValueError):
+            return None
+
+    first, other = release(selector), release(second)
+    if other == card.running and first != card.running:  # This start was the new build's.
+        theme = themes.chosen(card.flash) if first else None
+        card.change(lambda flash, data: u.promote(flash, data, card.running))
+        card.word.set(0)
+        card.word.stop_watchdog()
+        if theme:  # The old selector's choice, for the new build.
+            try:
+                why = card.change(themes.renew, card.running, card.work, theme[0])
+            except (OSError, ValueError) as error:
+                why = str(error)
+            print(f"bird update: theme {theme[0]}: {why or 'kept'}", flush=True)
+    elif first == card.running and u.record(selector) != u.record(second):
+        word = card.word.get()
+        if word == u.TRIAL_ARMED and other != first:
+            return  # Not restarted yet.
+        card.change(lambda flash, data: u.mirror(flash))
+        if other != first:
+            card.word.set(0)
+            note = card.data/NOT_STARTED
+            note.parent.mkdir(parents=True, exist_ok=True)
+            note.write_text(f"{other}\n")
+
+
 # ---- the card ----
 class Damaged(ValueError):
     """Not the signed bytes: this file can never be installed."""
@@ -253,10 +329,11 @@ class Damaged(ValueError):
 class Card:
     def __init__(self, flash=Path("/flash"), data=Path("/storage/bird-data"), work=Path("/run/bird-update"),
                  disk="/dev/mmcblk0", volume="/dev/mmcblk0p2", cmdline=Path("/proc/cmdline"),
-                 power=Path("/sys/class/power_supply/battery"), writable=Writable, console=None):
+                 power=Path("/sys/class/power_supply/battery"), writable=Writable, console=None, word=None):
         self.flash, self.data, self.work, self.disk, self.power = flash, data, work, disk, power
         self.volume = volume
         self.kept = False  # The question of settle() was just answered with yes.
+        self.word = word or Word()
         self.cmdline, self.writable, self.console = cmdline, writable, console or Console()
         self.running, = [w.split("=", 1)[1] for w in cmdline.read_text().split() if w.startswith("bird_release=")]
         self.incoming = data/"Bird/incoming/update"
@@ -454,6 +531,8 @@ def settle(card):
         return None
     u.require(len(others) == 1, "more than one other version is on the card")
     other = others[0]
+    # Keep deletes all but what the selector names, which must be this one.
+    u.require(u.selected(card.flash/u.SELECTOR) == card.running, "restart first")
     if not u.described(card.data, other)[0].is_file():
         card.change(u.accept_build, card.both_keys(other))  # A cut left only its signature.
         return None
@@ -751,12 +830,13 @@ def apply(card, path, trust):
         (card.incoming/name).write_bytes(archive.read(name))
     console.show("INSTALLING", *label(desc["release"]), "DO NOT TURN OFF")
     theme = themes.chosen(card.flash)
-    done = card.change(lambda *a: u.install_build(*a, loader=loader, add=add), card.incoming, trust)
+    arm = (lambda: card.word.set(u.TRIAL_ARMED)) if loader in u.FALLBACK_LOADERS else None
+    done = card.change(lambda *a: u.install_build(*a, loader=loader, add=add, arm=arm), card.incoming, trust)
     # The loader reads a kernel in one piece fastest.
     print(f"bird update: kernel pieces: {done.get('kernel_pieces')}", flush=True)
     if left := bring(card, archive, along):
         not_all(card, path, left, "THE NEW VERSION STARTS NOW")
-    if theme:  # Installed for the new build too, or its own menu starts.
+    if theme and not arm:  # Installed for the new build too, or its own menu starts. A try: settle_trial().
         try:
             why = card.change(themes.renew, desc["release"], card.work, theme[0])
         except (OSError, ValueError) as error:  # The update itself is done.
@@ -811,6 +891,11 @@ def run(card, argv):
         check_files(card.volume, card.data)
         checked = True
         u.READ = card.console.working
+        settle_trial(card)
+        note = card.data/NOT_STARTED
+        if not argv and note.is_file():
+            card.console.tell("THE LAST UPDATE DID NOT START", "THE VERSION BEFORE IT RUNS")
+            note.unlink()
         if not argv:
             return offer(card)
         return apply(card, Path(argv[1]), Path(argv[2]))
@@ -851,6 +936,7 @@ def part(card, action, name=None):
     """Delete or add one part (docs/CHOICES.md). An exit status."""
     try:
         check_files(card.volume, card.data)
+        settle_trial(card)
         u.require(u.selected(card.flash/u.SELECTOR) == card.running, "restart first")
         desc = card.described()
         if action == "forget":
@@ -882,6 +968,9 @@ def part(card, action, name=None):
 
 
 def main(argv):
+    if argv == ["trial"]:  # supervisor.sh, when the two selectors differ.
+        settle_trial(Card())
+        return 0
     if argv[:1] == ["pack"] and len(argv) in (3, 4):
         return pack(*map(Path, argv[1:]))
     if argv[:1] == ["announce"] and len(argv) == 4:

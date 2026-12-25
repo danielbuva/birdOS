@@ -893,6 +893,8 @@ loader change is never part of a build bundle and needs its own recovery plan.
 
 ### An automatic way back
 
+**Replaced:** [the loader's one try for a new build](LOADER_SAFETY.md#a-new-build-that-hangs) does this in bird-boot. It is written and off. What follows is the earlier U-Boot design.
+
 **Design only, nothing built (2026-12-25).** Today's rule is no automatic way back. dani decides with a later loader file.
 
 It would close the remaining hole: a kernel or start archive that never comes up. A good start pays nothing, because the

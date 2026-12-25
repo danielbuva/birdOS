@@ -1,8 +1,9 @@
 # The locked loader: what keeps a handheld starting
 
 The safety around the [loader that is to be locked](LOADER_LOCK.md). dani, 2026-12-25: a loader change may need a reflash.
-**State:** the loader's part of the fallback is written and passes on the emulated board. It is in no loader file, no build arms it,
-and nothing here has run on a unit. The split, the updater's part and Linux's part are not written.
+**State:** the loader's part of the fallback is written and passes on the emulated board. The updater's and Linux's parts are
+written and host-tested, and both are off: `FALLBACK_LOADERS` in [offline.py](../kernel/rocknix/provision/offline.py) is empty and
+`trial_watchdog=0` in [kernel.sh](../tools/system/kernel.sh). Nothing here is in a loader file or has run on a unit.
 
 ## Can a spare copy make loader updates safe?
 
@@ -45,7 +46,7 @@ the first one could end dark.)
 | A hang in Linux or before the menu | New build's kernel | Its watchdog driver stops the loader's watchdog today. For a start with the word at `BTR2` it has to leave it running, with a limit until the build says it is up (`WATCHDOG_OPEN_TIMEOUT`). Needed, not an extra: without it a Linux that hangs stays dark until the person switches off and on | No |
 | A good start | New build | Writes `trial.conf`'s text into `extlinux.conf`, then clears the word, stops the watchdog. Before the menu can open Updates, or Updates does it first | No |
 | The next start after a try that did not get that far | Locked bird-boot | `extlinux.conf`, so the old build | **Yes** |
-| Saying so | Old build | The word is not zero and it is not the build `trial.conf` names: tells the person, clears the word | No |
+| Saying so | Old build | At start it makes `trial.conf` the same again and clears the word. Manage > Software > Updates then says that the last update did not start | No |
 
 The old build needs to know nothing for this: it starts by the ordinary way. The loader writes nothing to the card, and no step
 deletes a build or a save. An ordinary start pays one register read.
@@ -61,7 +62,15 @@ After the split, a `START` of the new build that is missing, damaged or refused 
 | A theme while an update waits | Refused. A theme's start archive stays while either selector names it |
 | A screen choice kept in the selector ([UNIT_SETUP](UNIT_SETUP.md)) | `trial.conf` carries it, as the updater keeps it today |
 | A loader without the fallback | Never gets `trial.conf` alone: it would not read it. Today's switch of `extlinux.conf` |
-| An older updater, or USB from an older checkout | Switches `extlinux.conf` as today, without a try. A stale `trial.conf` is put right by the next build at its first start |
+| An older updater, USB from an older checkout, or L2+R2's repair | Writes `extlinux.conf` only. A stale `trial.conf` is put right at the next start |
+
+### Turning it on
+
+1. The locked loader file exists and is on the card: add its digest to `FALLBACK_LOADERS`.
+2. Its builds set `trial_watchdog=1`. The watchdog then waits 90 s for the build to say that it runs.
+3. The supervisor reads both, and a unit shows a try that starts and one that hangs.
+
+With a theme chosen, the new build's very first start shows our menu; the theme is back from the next one.
 
 ### Lost words and cuts
 
