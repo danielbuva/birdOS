@@ -8,3 +8,5 @@ license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/patches
 row	manage.content	TRANSLATIONS
+on	waiting	queue	bin/patches-job
+on	after-game	bin/patches-after
