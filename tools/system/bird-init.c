@@ -1024,10 +1024,10 @@ static bool wait_for_card(void (*work)(void), int which)
     return done;
 }
 
-/* A goodbye is still on the screen (launcher/bird-goodbye.h; no build draws one
- * yet). Now that every program has ended, the panel goes dark, and the 120 ms
- * its driver sleeps before the power goes (ENTER_SLEEP, then reset and supply
- * off) run beside the card, in a process of its own (docs/POWER_OFF.md). */
+/* Off until /run/bird/panel-beside is there. Every program has ended, so the
+ * panel goes dark, and the 120 ms its driver sleeps before the power goes
+ * (ENTER_SLEEP, then reset and supply off) run beside the card, in a process of
+ * its own, not after it in the kernel (docs/POWER_OFF.md). */
 #ifndef PANEL_SLEEP
 #define PANEL_SLEEP() write_file("/sys/class/graphics/fb0/blank", "4")
 #endif
@@ -1035,7 +1035,7 @@ static bool wait_for_card(void (*work)(void), int which)
 
 static pid_t panel_sleep(void)
 {
-    if (shutdown_how != (int)RB_POWER_OFF || access(path("/run/bird/goodbye-drawn"), F_OK))
+    if (access(path("/run/bird/panel-beside"), F_OK))
         return 0;
     pid_t panel = fork();
     if (!panel) {
