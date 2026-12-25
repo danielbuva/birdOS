@@ -85,3 +85,12 @@ loaded, and works without it.
 - The volume keys work, but no volume bar is drawn over the picture.
 - Interlaced broadcasts are not deinterlaced.
 - The decoder's driver has to be loaded by whatever starts TV; nothing does that yet.
+
+## Measuring on a handheld
+
+A file `measure` in the app's extra files (`Bird/app-files/tv/measure` on the games drive) turns
+timing on. Each channel left adds a line to `times.txt` beside it: from the press to the first
+picture, the picture's size and codec, what decoded it, pictures dropped, and processor time of the
+player and of the app. No channel name and no address is written. A number in the file is a tour:
+the app opens the first channel by itself, changes to the next after that many seconds, goes round
+the list twice and returns to its first page. Without the file the app writes and reads nothing more.
