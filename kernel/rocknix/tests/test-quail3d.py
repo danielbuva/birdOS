@@ -40,9 +40,13 @@ int main(void)
     for (int n = 0; n < 20; n++)
         quail_draw(now += 16);
     assert(q.flying && q.spread.at > 0.7f);             /* on its wings */
+    while (q.flying)
+        quail_draw(now += 8);
+    assert(q.spread.at == 0);                           /* shut as its feet touch */
+    float beat = q.beat;
     for (int n = 0; n < 200; n++)
         quail_draw(now += 16);
-    assert(!q.flying && q.spread.at < 0.2f);            /* and they fold when it has landed */
+    assert(q.beat == beat && q.spread.at == 0);         /* and not one beat more */
     assert(q.x == 360 && q.y == 226 && painted() > 8000);
     int wait = 0;
     for (int n = 0; n < 240 && wait <= 16; n++)

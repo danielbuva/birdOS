@@ -53,9 +53,11 @@ static void hint_draw(int x, int y, unsigned color, unsigned behind, unsigned bu
         int more = n > 1 && (*text == 'L' || *text == 'R');
         while (text[end] && !(text[end] == ' ' && text[end + 1] == ' ')) end++;
         while (n && n < end) {
-            int w = n * 12 - 2 + (n == 1 ? 14 : 10);
-            hint_button(x + (n * 12 - 2 - w) / 2, y - 5, w, button, behind);
-            x = HINT_LETTERS(x, y, ink, text, n) + 12;
+            /* The Menu button's key says only M. */
+            int shows = n == 4 && *text == 'M' ? 1 : n;
+            int w = shows * 12 - 2 + (shows == 1 ? 14 : 10);
+            hint_button(x + (shows * 12 - 2 - w) / 2, y - 5, w, button, behind);
+            x = HINT_LETTERS(x, y, ink, text, shows) + 12;
             text += n + 1;
             end -= n + 1;
             n = more ? hint_name(text) : 0;

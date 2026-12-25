@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""cards.h from cards.tsv and the menu's tree: python3 -I apps/welcome/cards.py [--check]"""
+"""cards.h from cards.tsv, talk.tsv and the menu's tree: python3 -I apps/welcome/cards.py [--check]"""
 import pathlib
 import sys
 
@@ -29,8 +29,16 @@ def rows():
             yield card, needs, text, source
 
 
+def said():
+    for line in (HERE / "talk.tsv").read_text().splitlines():
+        if line and not line.startswith("#"):
+            name, text = line.split("\t")
+            assert text.isascii() and '"' not in text and "\\" not in text, line
+            yield name, text
+
+
 def header():
-    out = ["/* Made by cards.py from cards.tsv. Don't edit. */"]
+    out = ["/* Made by cards.py from cards.tsv and talk.tsv. Don't edit. */"]
     for card in ("can", "new", "foot"):
         out.append(f"static const struct card_line {card}_lines[] = {{")
         out += [f'    {{ "{"" if needs == "-" else needs}", "{text}" }},'
@@ -38,6 +46,7 @@ def header():
         out.append("};")
     names = labels()
     out += [f'#define {name} "{trail(identity, names)}"' for name, identity in TRAILS.items()]
+    out += [f'#define SAY_{name} "{text}"' for name, text in said()]
     return "\n".join(out) + "\n"
 
 

@@ -116,7 +116,7 @@ static void own_rows(void)
     bool there = *game && guide_has(game);
     if (*game)
         add("guide", there ? "GUIDE" : "DOWNLOAD GUIDE", "", "k",
-            there ? "MENU + Y OPENS IT FROM THE GAME" : "FROM STRATEGYWIKI, OVER WI-FI");
+            there ? "M + Y OPENS IT FROM THE GAME" : "FROM STRATEGYWIKI, OVER WI-FI");
 #endif
 #if HAS_NOTES
     if (*game)

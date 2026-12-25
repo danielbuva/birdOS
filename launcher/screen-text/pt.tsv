@@ -946,7 +946,7 @@ SAVE LAST 30 SECONDS	SALVAR ÚLTIMOS 30 S
 AS A FILM IN WATCH	COMO FILME EM ASSISTIR
 GUIDE	GUIA
 DOWNLOAD GUIDE	BAIXAR GUIA
-MENU + Y OPENS IT FROM THE GAME	MENU + Y ABRE DURANTE O JOGO
+M + Y OPENS IT FROM THE GAME	M + Y ABRE DURANTE O JOGO
 FROM STRATEGYWIKI, OVER WI-FI	DO STRATEGYWIKI, POR WI-FI
 WHAT YOU WROTE ABOUT THIS GAME	O QUE VOCÊ ESCREVEU DESTE JOGO
 QUIT GAME	SAIR DO JOGO
@@ -1081,7 +1081,7 @@ BLUETOOTH PADS MAY NOT CONNECT	CONTROLE BLUETOOTH PODE FALHAR
 NOTHING SHOWS ON A TV YET	AINDA NÃO APARECE NA TV
 SAVE IN THE GAME, AND KEEP A COPY	SALVE NO JOGO E FAÇA UMA CÓPIA
 Oh, hi! I'm %s, and this is birdOS.	Opa, oi! Eu sou %s, e isso aqui é o birdOS.
-Press MENU for a second. I'll wait.	Aperta MENU rapidinho. Eu espero.
+Press (M) for a second. I'll wait.	Aperta (M) rapidinho. Eu espero.
 See? The quick stuff lives there.	Viu? As coisas rápidas ficam ali.
 In a game, Select and Start bring you back to me.	No jogo, Select e Start te trazem de volta.
 Done playing? Just switch me off. I'll remember where you were.	Cansou? É só me desligar. Eu lembro onde você parou.

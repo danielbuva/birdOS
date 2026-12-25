@@ -100,6 +100,20 @@ static bool flat;
 static int told;                /* letters of the card so far, while drawing it */
 static char speech[512];        /* the same words, a line each, for the voice */
 
+/* The round key behind a letter, in the colour of the hints' buttons. */
+static void round_key(int cx, int cy, int radius)
+{
+    uint32_t odd = 0xff00ff, green = 0xff00, back = KIT_BACK, text = KIT_TEXT;
+    uint32_t color = (((text & odd) * 5 + (back & odd) * 11) >> 4 & odd) |
+                     (((text & green) * 5 + (back & green) * 11) >> 4 & green);
+    for (int row = -radius; row < radius; row++) {
+        int half = 0;
+        while ((2 * half + 1) * (2 * half + 1) + (2 * row + 1) * (2 * row + 1) <= 4 * radius * radius)
+            half++;
+        kit_fill(cx - half, cy + row, 2 * half, 1, color);
+    }
+}
+
 /* A line of the quail's own. centred, or from x. */
 static void say(int x, int y, int scale, uint32_t color, const char *text)
 {
@@ -108,6 +122,19 @@ static void say(int x, int y, int scale, uint32_t color, const char *text)
     if (x < 0)
         x = (KIT_W - kit_text_width(words, scale) + scale) / 2;
     int left = shown == INT_MAX ? INT_MAX : shown - told;
+    char plain[128];
+    snprintf(plain, sizeof(plain), "%s", words);
+    char *key = strstr(plain, "(M)");
+    if (key) {
+        key[0] = 'M';
+        memmove(key + 1, key + 3, strlen(key + 3) + 1);
+        int before = 0;
+        for (const char *c = plain; c < key; c++)
+            before += (*c & 0xc0) != 0x80;
+        if (left > before)
+            round_key(x + before * 6 * scale + 5 * scale / 2, y + 7 * scale / 2, 5 * scale);
+    }
+    words = plain;
     told += kit_text_typed(x, y, scale, color, words, left > 0 ? left : 0);
     snprintf(speech + at, sizeof(speech) - at, "%s\n", words);
 }
@@ -171,30 +198,27 @@ static long games_on_card(void)
     return games;
 }
 
-/* What the quail says, and the replies to it, on this card. */
+/* What the quail says, and the replies to it, on this card. The words are in talk.tsv. */
 static struct said words_of_turn(enum turn turn)
 {
     switch (turn) {
-    case HELLO:  return (struct said){ "Oh, hi! I'm %s, and this is birdOS.", NULL, NULL, QUAIL_GLAD };
-    case TRY:    return (struct said){ "Press MENU for a second. I'll wait.", NULL, NULL, QUAIL_LOOK };
-    case SEEN:   return (struct said){ "See? The quick stuff lives there.", NULL, NULL, QUAIL_SURPRISED };
-    case HOME:   return (struct said){ "In a game, Select and Start bring you back to me.", NULL, NULL, QUAIL_LOOK };
-    case OFF:    return (struct said){ "Done playing? Just switch me off. I'll remember where you were.", NULL, NULL, QUAIL_TALK };
-    case MEDIA:  return (struct said){ has("books") ? "I can do music, films and bedtime books, too."
-                                                    : "I do music and films, too.", NULL, NULL, QUAIL_GLAD };
-    case WIFI:   return (struct said){ "Want to connect to Wi-Fi? It's still new, so be patient.", "Yes", "No", QUAIL_LOOK };
-    case ONLINE: return (struct said){ "We're online! Nice one.", NULL, NULL, QUAIL_GLAD };
-    case OFFLINE: return (struct said){ "No luck this time. It's under %s whenever you like.", NULL, NULL, QUAIL_TALK };
-    case NO_WIFI: return (struct said){ "No worries. It's under %s when you want it.", NULL, NULL, QUAIL_TALK };
-    case STORE:  return (struct said){ has("wifi") ? "There's an app store under %s. Apps come over Wi-Fi."
-                                                   : "There's an app store under %s. Put apps at the top of my games drive.",
-                                       NULL, NULL, QUAIL_SURPRISED };
-    case EGG:    return (struct said){ "Honestly? I'm fresh out of the egg, so I might restart on you.", NULL, NULL, QUAIL_TALK };
-    case SAVE:   return (struct said){ "So save inside your games too, okay?", NULL, NULL, QUAIL_TALK };
-    case CHILD:  return (struct said){ "Is this for a little one? Hold L1 L2 R1 R2 and press Select.", NULL, NULL, QUAIL_TALK };
-    case GAMES:  return (struct said){ "Ooh, you've got games on me already!", NULL, NULL, QUAIL_GLAD };
-    case STEPS:  return (struct said){ "I don't see any games yet, here's how to add them:", NULL, NULL, QUAIL_LOOK };
-    default:     return (struct said){ "Have fun!", NULL, NULL, QUAIL_GLAD };
+    case HELLO:  return (struct said){ SAY_HELLO, NULL, NULL, QUAIL_GLAD };
+    case TRY:    return (struct said){ SAY_TRY, NULL, NULL, QUAIL_LOOK };
+    case SEEN:   return (struct said){ SAY_SEEN, NULL, NULL, QUAIL_SURPRISED };
+    case HOME:   return (struct said){ SAY_HOME, NULL, NULL, QUAIL_LOOK };
+    case OFF:    return (struct said){ SAY_OFF, NULL, NULL, QUAIL_TALK };
+    case MEDIA:  return (struct said){ has("books") ? SAY_MEDIA_BOOKS : SAY_MEDIA, NULL, NULL, QUAIL_GLAD };
+    case WIFI:   return (struct said){ SAY_WIFI, SAY_YES, SAY_NO, QUAIL_LOOK };
+    case ONLINE: return (struct said){ SAY_ONLINE, NULL, NULL, QUAIL_GLAD };
+    case OFFLINE: return (struct said){ SAY_OFFLINE, NULL, NULL, QUAIL_TALK };
+    case NO_WIFI: return (struct said){ SAY_NO_WIFI, NULL, NULL, QUAIL_TALK };
+    case STORE:  return (struct said){ has("wifi") ? SAY_STORE_WIFI : SAY_STORE_CARD, NULL, NULL, QUAIL_SURPRISED };
+    case EGG:    return (struct said){ SAY_EGG, NULL, NULL, QUAIL_TALK };
+    case SAVE:   return (struct said){ SAY_SAVE, NULL, NULL, QUAIL_TALK };
+    case CHILD:  return (struct said){ SAY_CHILD, NULL, NULL, QUAIL_TALK };
+    case GAMES:  return (struct said){ SAY_GAMES, NULL, NULL, QUAIL_GLAD };
+    case STEPS:  return (struct said){ SAY_NO_GAMES, NULL, NULL, QUAIL_LOOK };
+    default:     return (struct said){ SAY_BYE, NULL, NULL, QUAIL_GLAD };
     }
 }
 
@@ -282,7 +306,7 @@ static const struct spot spots[] = {
     [CENTRE] = { 360, 236, 360,   0, 25, { 120, 600 }, 160 },
     [LEFT]   = { 104, 240, 462, 150, 20, { 354, 576 }, 320 },
     [RIGHT]  = { 616, 240, 258, 150, 20, { 144, 366 }, 320 },
-    [CORNER] = { 104, 216, 462,  92, 24, { 354, 576 }, 320 },     /* room for a list under it */
+    [CORNER] = { 104, 216, 462,  92, 20, { 354, 576 }, 320 },     /* room for a list under it */
 };
 /* The talk's way round: it flies when the perch changes, and stays for the next line. */
 static const uint8_t stands[END] = {
@@ -301,22 +325,30 @@ static void step(int x, int y, uint32_t color, const char *text)
     kit_text(x, y + (scale == 2 ? 4 : 0), scale, color, words);
 }
 
+static int fade;                /* sixteenths of the list that show */
+
+static uint32_t faded(uint32_t color)
+{
+    uint32_t odd = 0xff00ff, green = 0xff00, back = KIT_BACK;
+    return (((color & odd) * fade + (back & odd) * (16 - fade)) >> 4 & odd) |
+           (((color & green) * fade + (back & green) * (16 - fade)) >> 4 & green);
+}
+
 /* Adding games is the one thing to do at a computer, so it stands on one screen. */
 static void steps(void)
 {
     static const char *const todo[] = {
-        "Switch me off and take out my card", "Put the card in your computer",
-        "Copy your games to BIRD-DATA/ROMS", "Card back in, switch me on",
+        SAY_STEP_OUT, SAY_STEP_PUT, SAY_STEP_COPY, SAY_STEP_BACK,
     };
     for (int i = 0; i < COUNT(todo); i++) {
         char number[4];
         snprintf(number, sizeof(number), "%d", i + 1);
-        kit_text(36, 246 + i * 32, 3, KIT_ACTIVE, number);
-        step(78, 246 + i * 32, KIT_TEXT, todo[i]);
+        kit_text(36, 246 + i * 32, 3, faded(KIT_ACTIVE), number);
+        step(78, 246 + i * 32, faded(KIT_TEXT), todo[i]);
     }
     if (has("sharing")) {
-        step(78, 384, KIT_QUIET, "Or send them over Wi-Fi, from");
-        step(78, 414, KIT_QUIET, TRAIL_SHARING);
+        step(78, 384, faded(KIT_QUIET), SAY_OR_WIFI);
+        step(78, 414, faded(KIT_QUIET), TRAIL_SHARING);
     }
 }
 
@@ -333,27 +365,18 @@ static void draw(const struct state *st, bool flying)
     const struct spot *at = &spots[stands[st->turn]];
     int reply_y = at->reply;
     int scale = 4, lines = wrap(words, at->room, line, 6);
-    if (st->turn != STEPS && lines > (at->middle ? 4 : 3))
+    if (lines > (at->middle ? 4 : 3))
         scale = 3, lines = wrap(words, at->room * 4 / 3, line, 6);
     int top = at->middle ? at->middle - lines * scale * 11 / 2 + 2 : 272;
     told = 0;
     *speech = 0;
     kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
-    if (st->turn == STEPS) {
-        /* The list comes when the quail has landed, so that it never flies over it. */
-        if (!flying) {
-            for (int i = 0; i < lines; i++) {
-                const char *word = kit_word(line[i]);
-                kit_text(at->words - (kit_text_width(word, 3) - 3) / 2, at->middle - lines * 16 + i * 32, 3, KIT_TEXT, word);
-            }
-            steps();
-        }
-        lines = 0;
-    }
     for (int i = 0; i < lines; i++) {
         const char *word = kit_word(line[i]);
         say(at->words - (kit_text_width(word, scale) - scale) / 2, top + i * scale * 11, scale, KIT_TEXT, line[i]);
     }
+    if (st->turn == STEPS && shown >= told && !flying)
+        steps();
     draw_bird(now.move == QUAIL_GLAD, at->x - QUAIL_SIZE / 2, at->y - QUAIL_SIZE);
     if (st->turn == HELLO && holding > 1) {
         char name[64];
@@ -419,9 +442,10 @@ static int talk(void)
         struct said now = words_of_turn(st.turn);
         if (speak) {
             speak = false;
-            shown = pace || st.turn == STEPS ? INT_MAX : 0;     /* the list is there at once */
+            shown = pace ? INT_MAX : 0;
+            fade = pace ? 16 : 0;
             draw(&st, true);        /* learns the words */
-            unsaid = st.turn != STEPS;
+            unsaid = true;
             repaint = true;
         }
         if (move && !flat) {
@@ -447,6 +471,12 @@ static int talk(void)
             else
                 shown = INT_MAX;
             repaint |= shown != before;
+        }
+        if (st.turn == STEPS && shown == INT_MAX && !acting && fade < 16) {
+            fade += 2;
+            repaint = true;
+            if (fade < 16)
+                wait = 30;
         }
         if (repaint) {
             draw(&st, acting);
@@ -484,7 +514,7 @@ static int talk(void)
             speak = move = true;
         } else if (st.turn == TRY && e.code == KIT_MENU) {
             next = SEEN;
-        } else if (acting && q.flying && e.type == KIT_PRESS && e.code == KIT_A && !now.other && st.turn != STEPS) {
+        } else if (acting && q.flying && e.type == KIT_PRESS && e.code == KIT_A && !now.other && st.turn != STEPS) {      /* a list is not passed unseen */
             /* Nobody waits for the quail: A goes on, also while it flies. */
             if (st.turn == HELLO && holding > 1) {
                 printf("language %s\n", languages[held[st.chosen]].code);
@@ -495,13 +525,9 @@ static int talk(void)
             voice_hush();
             if (next == END)
                 return 0;
-        } else if (acting && st.turn == STEPS) {
-            q.x = spots[stands[STEPS]].x, q.y = spots[stands[STEPS]].y;     /* a press: it is there */
-            act(&st, kit_now());
-            acting = false;
-            repaint = true;
         } else if (shown != INT_MAX) {
             shown = INT_MAX;            /* this press only shows it all */
+            fade = 16;
             unsaid = false;
             voice_hush();
             repaint = true;

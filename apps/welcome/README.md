@@ -25,9 +25,11 @@ welcome [--language] [--child] [--has PART,PART] [--wifi-screen COMMAND] [--agai
 Exit 0: finished or skipped (SELECT + START). Exit 1: the handheld took it away first, so it should come again.
 Nothing is half set: the language is printed only when answered, and Wi-Fi is its own screen.
 
-- **The words** are in `welcome.c`, the two full lists in `cards.tsv` (`cards.py` makes `cards.h`, with the places
-  Tangi names taken from the menu's tree). What it admits to is tied to [ALPHA](../../docs/ALPHA.md): the test fails
-  when the words there are gone. The Spanish and Portuguese are unread by a native speaker.
+- **The words** Tangi says are in [talk.tsv](talk.tsv); change them there and run `cards.py`, which makes `cards.h`
+  (with the two full lists from `cards.tsv` and the places Tangi names from the menu's tree). The voice needs nothing
+  else: it chirps whatever stands on the screen. The Spanish and Portuguese are filed under the English words, so a
+  changed line shows in English there until filed again. They are unread by a native speaker. What it admits to is
+  tied to [ALPHA](../../docs/ALPHA.md): the test fails when the words there are gone.
 - **The words type in** as Tangi speaks. A press shows them all, the next one goes on. B goes back a line, quiet.
 - **The perches** are a table in `welcome.c` (`spots`, `stands`), which also places the words, beside or below it and
   never over its head.
@@ -37,6 +39,10 @@ Nothing is half set: the language is printed only when answered, and Wi-Fi is it
 - **The voice** (`voice.c`) is a chirp a letter, worked out from numbers: no recording, nothing from a game. It is as
   low as a coo, with overtones for the small speaker. A thread plays it through the sound server, so it follows volume
   and mute, and the text never waits for it.
+- **The flight** follows the northern bobwhite loosely: a burst of beats, a glide on bowed wings, then it rears up,
+  slows the beat and reaches out its feet, and the wings are shut as they touch. A real one beats about 20 times a
+  second ([Tobalske & Dial 2000](https://cob.silverchair.com/jeb/article-pdf/2608202/jexbio_203_21_3319.pdf)), which
+  would only flicker here, so it is eight. On a perch the wings stay shut.
 - **The quail** is `quail3d.h`, big blocks. `quail.h` is the flat one, made by `quail.py`.
 - **Cost:** only while the welcome is on screen. An ordinary start reads none of it.
 
