@@ -154,7 +154,7 @@ static const char *const ttx_branch[] = {
     "########################",
 };
 
-/* "BIRDTEXT" in blocks: three points wide, five high. */
+/* LOOK_SAYS("BIRDTEXT") in blocks: three points wide, five high. */
 static const char *const ttx_logo[] = {
     "##..###.##..##..###.###.#.#.###.",
     "#.#..#..#.#.#.#..#..#...#.#..#..",
@@ -389,7 +389,7 @@ static void ttx_header(u32 number) {
     } else {
         (void)ttx_text(0, 0, "P000", TTX_FG(TTX_WHITE), 4);
     }
-    (void)ttx_text(0, 5, "BIRDTEXT", TTX_FG(TTX_YELLOW), 8);
+    (void)ttx_text(0, 5, LOOK_SAYS("BIRDTEXT"), TTX_FG(TTX_YELLOW), 8);
     if (battery_percent >= 0 && battery_percent <= 100) {
         length = append_number(text, 0U, (u32)battery_percent);
         text[length++] = '%';
@@ -710,7 +710,7 @@ static int look_startup(void) {
     if (input_fd >= 0) return 1;
     ttx_claim();
     ttx_fill(0, TTX_ROWS, 0, TTX_COLUMNS, TTX_BLACK);
-    (void)ttx_text(0, 5, "BIRDTEXT", TTX_FG(TTX_YELLOW), 8);
+    (void)ttx_text(0, 5, LOOK_SAYS("BIRDTEXT"), TTX_FG(TTX_YELLOW), 8);
     ttx_flush();
     pending_render_invalid = 0U;
     return 1;

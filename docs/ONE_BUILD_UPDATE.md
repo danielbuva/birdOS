@@ -242,6 +242,7 @@ So the update file carries every look and every language made for its build, in 
   about them can fail the update: a look that did not come gives the birdOS menu, a language some English.
 - **If one did not come,** a full card for example, the screen says so and why, the others still come, and the update file stays.
   Updates then asks "FINISH THIS UPDATE?" until everything is there. Only then does it say "THE UPDATE IS FINISHED".
+  A damaged file that came over Wi-Fi is deleted, so the next try fetches a new one.
 - **After a cut** in between, Updates asks "FINISH THIS UPDATE?" as long as the file is on the card. A look whose file is there
   but not yet in the list of apps counts as missing. Over Wi-Fi the same question comes from a new look at the page. The menu
   is ours then, and the look has to be chosen again.
@@ -266,6 +267,20 @@ for tiles the whole line, so the person's choice would be silently gone. Therefo
 - [launcher/kept-names.tsv](../launcher/kept-names.tsv) lists every name. `test-kept-names.py` fails when one is gone,
   until its line says what carries an old card over, or why nothing is lost.
 - Carrying over is built with the first name that needs it. None does so far, so no start pays for a map.
+
+### Arcade games
+
+An arcade core asks for exact game files, and a newer one can ask for others. Then a game that worked stops after the
+update. A new core ships only if the files of the released one still start, or the update names what stops.
+[arcade-games.py](../tools/system/arcade-games.py) compares the lists in both pinned sources and names each game:
+
+```sh
+python3 -B tools/system/arcade-games.py RELEASED.dat NEW.dat
+```
+
+Tried on 2026-12-25 with our pinned cores against their newest sources: FBNeo would stop up to 299 of 8,213 games, After Burner
+among them. MAME 2003+ would stop at least 152 of 5,290, Arkanoid among them; its newest list ends in the middle, so the
+tool refuses it as it is. A few of these need only a small chip that the core may do without: start one before believing the list.
 
 ### Over Wi-Fi
 
@@ -326,7 +341,7 @@ mount --bind /run/wireless.py $f
 a card may hold: `fe50103b`, which new cards get, `3b970cbb` (Loader 2, on A from
 2026-12-23), `3fa22401`
 ([Loader 1](FIRST_STAGE_RESULTS.md#decision-for-dani-on-loader-1), A's way back), and on `main` since 2026-12-23 `1c9d2aa6`
-(`next-b` with [bird-boot](../kernel/bird-boot/README.md), on A since 2026-12-24). A build is signed for
+(`next-b` with [bird-boot](../kernel/bird-boot/README.md), on A since 2026-12-24), and since 2026-12-25 [`43ded73e`](../kernel/bird-boot/README.md#the-second-loader-file), on no card yet. A build is signed for
 all of them. An install or repair needs the exact bytes of one, and a build signed for
 that one. Nothing in the updater writes a loader.
 

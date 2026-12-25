@@ -181,7 +181,7 @@ under Linux with a card reader. The fix is on `main` and in build 18's commits. 
 development key, floor 3). Its source is `52d1f6ba`: `295bf331` plus a line without which the static musl didn't build.
 The kernel, early archive, Dreamcast core and SYSTEM are compiled anew, the rest comes from 17's stages, whose sources did
 not change. In the guest it started in all three variants, with 512, 1024 and 2048 MiB, with four test games and both rows
-of an installed app. `offline.py build-verify` accepts it for four loaders, bird-boot's `1c9d2aa6` included.
+of an installed app. `offline.py build-verify` accepts it for five loaders, bird-boot's `1c9d2aa6` and `43ded73e` included.
 Its power-cut check, updating from 17, passed at every write for installing, going back, installing again and repair. **Keep failed
 after 8 of 337 cuts**: 18's own updater refuses the short names that a cut deletion of the old build leaves. The console still starts and
 no save is touched. `main` fixes it (255e1f6b), so don't use Keep in build 18's own Tools > Update either: remove 17 over USB with `main`'s

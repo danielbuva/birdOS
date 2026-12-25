@@ -375,8 +375,12 @@ sees it in some runs and only the next screen, 2.7 s later, in others, so its ro
 
 `large_pieces=1` in [console.sh](../tools/system/console.sh), **off, in no build**: [bird-ready](../tools/system/bird-ready.c)
 writes the setting right after applications are ready, never before, because the start's many small programs would clear
-more than they use. When its scripts take over, that start keeps small pieces. Owed: whole starts on A, and a long PSP or
-Nintendo 64 game with memory nearly full.
+more than they use. When its scripts take over, that start keeps small pieces.
+
+A long game neither gains nor loses. Soulcalibur, ten minutes, two runs each way on B: 59.7 of 60 with both, 7.5 against
+7.4% late pictures, 15.3 against 15.2 ms of processor time a picture, no stall and nothing stopped for memory. Memory was
+held down to about 150 MB, but in three of the four runs the holder let go after 3.5 to 5.5 minutes, as it is built to, so
+full memory is not proven. Owed: that, and whole starts on A.
 
 ## A kernel for this processor only
 

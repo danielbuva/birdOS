@@ -179,8 +179,8 @@ Presets therefore differ in size, not in speed. The page must not say otherwise.
   leaves out one row or page ([addresses](MENU.md#tiles)).
   A missing or damaged file shows every row, since such a card has every part.
   If a part was chosen but Manage > Software > Updates has not added it yet, its row shows
-  and returns to the menu. The mount at the press is part of the launch work
-  (step 3). Until it lands, a `BIRD_ALPHA_PARTS=1` build can't run Import saves.
+  and returns to the menu. Import saves attaches its part at the press
+  (`bird-scope part save-import`).
 - **Wi-Fi and Bluetooth** are in the same table (`tool_part` in
   [the launcher](../launcher/bird-launcher.c)), ready for when they become the
   parts `wifi` and `bluetooth`. No card can leave them out today, so their rows show.

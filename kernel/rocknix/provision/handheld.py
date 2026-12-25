@@ -51,6 +51,7 @@ ALONG, ALONG_LIST = "along/", "update/along.tsv"  # name under Bird/, size, sha2
 PACKAGE = re.compile(r"apps/([a-z0-9]+(?:-[a-z0-9]+)*)-([1-9][0-9]{0,8})\.birdapp")
 LANGUAGE = re.compile(r"languages/[a-z]{2,8}\.birdlang")
 NOT_ALL = ("SOME LOOKS OR LANGUAGES", "DID NOT COME ALONG")
+DAMAGED = "THE UPDATE FILE IS DAMAGED"
 RESTART, WAITING, RETURNED, NO_FILE = 10, 3, 4, 5
 PARTS = Path("/run/bird/packs")  # bird-part.h mounts them here.
 SCOPE = "/usr/bin/bird-scope"
@@ -547,7 +548,18 @@ def bring(card, archive, files):
     if any(isinstance(e, OSError) and e.errno == errno.ENOSPC for e in missing):
         return "THE CARD IS FULL"
     whole = all(isinstance(e, (OSError, subprocess.SubprocessError)) for e in missing)
-    return "THEY COULD NOT BE WRITTEN" if whole else "THE UPDATE FILE IS DAMAGED"
+    return "THEY COULD NOT BE WRITTEN" if whole else DAMAGED
+
+
+def not_all(card, path, why, *first):
+    """Say it. A damaged file that we fetched ourselves is fetched again."""
+    last = "OPEN UPDATES TO TRY AGAIN"
+    if why == DAMAGED and path.parent == card.data/wireless.FOLDER:
+        u.erase([path])
+        last = "OPEN UPDATES TO GET IT AGAIN"
+    elif why == DAMAGED:
+        last = "COPY THE FILE TO THE CARD AGAIN"
+    card.console.tell(*NOT_ALL, why, "", *first, last)
 
 
 def titles(archive, desc):
@@ -702,7 +714,7 @@ def apply(card, path, trust):
         if adding:
             u.add_parts(card.data, desc, adding, stored(path, desc))
         if why := bring(card, archive, along):
-            console.tell(*NOT_ALL, why, "", "THE UPDATE FILE IS STILL THERE", "OPEN UPDATES TO TRY AGAIN")
+            not_all(card, path, why)
             return 0
         u.erase([path])
         console.tell("THE PARTS ARE ADDED" if adding else "THE UPDATE IS FINISHED")
@@ -733,7 +745,7 @@ def apply(card, path, trust):
     # The loader reads a kernel in one piece fastest.
     print(f"bird update: kernel pieces: {done.get('kernel_pieces')}", flush=True)
     if left := bring(card, archive, along):
-        console.tell(*NOT_ALL, left, "", "THE NEW VERSION STARTS NOW", "OPEN UPDATES THERE TO FINISH")
+        not_all(card, path, left, "THE NEW VERSION STARTS NOW")
     if theme:  # Installed for the new build too, or its own menu starts.
         try:
             why = card.change(themes.renew, desc["release"], card.work, theme[0])

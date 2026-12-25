@@ -397,7 +397,11 @@ static void rr_header(u32 root, u32 level) {
     u32 count = current_count(), length;
     (void)ink_status(INK_SW - 16, 24, INK_TEXT);
     if (!level) {
+#ifdef BIRD_GOODBYE
+        rr_title(18, LOOK_SAYS("Home"));
+#else
         rr_title(18, ink_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24));
+#endif
         return;
     }
     rr_title(18, ink_place(root, words, sizeof(words)));
@@ -517,7 +521,11 @@ static int look_startup(void) {
     for (u32 i = 0U; i < INK_SW * INK_FOOT; i++) rr_back[1][i] = rr_still[i];
     ink_into(rr_back[1], INK_SW, INK_FOOT);
     rr_road();
+#ifdef BIRD_GOODBYE
+    rr_title(18, LOOK_SAYS("Home"));
+#else
     rr_title(18, ink_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24));
+#endif
     ink_show(rr_back[1], 0, INK_FOOT);
     pending_render_invalid = 0U;
     framebuffer_barrier();
@@ -588,3 +596,11 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     ink_text(&ink_small, x, y, ink_note(v->back, text, sizeof(text)), INK_SOFT, 150);
     return (struct quick_rect){x0, top, x1, bottom};
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_foot(INK_FOOT);
+}
+#endif

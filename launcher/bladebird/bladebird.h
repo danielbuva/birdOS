@@ -1399,3 +1399,13 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     quick_swap(blade_back, at);
     return at;
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(blade_back);
+    (void)blade_text(&blade_big, 96, 240, goodbye_title(), 0xffffffU, 256U, 560, 0);
+    goodbye_give(blade_back);
+}
+#endif
