@@ -334,6 +334,32 @@ class Backdrop(unittest.TestCase):
             self.assertIn(f"backdrop-sha256\t{digest}", (tmp / "c").read_text())
 
 
+class Layouts(unittest.TestCase):
+    def test_each_emulator_layout(self):
+        """alpha-parts.py LAYOUT: what leaves SYSTEM is chosen there, and the page follows."""
+        builder = runpy.run_path(str(HERE / "build-catalog.py"))
+        alpha = runpy.run_path(str(HERE.parent / "tools/system/alpha-parts.py"))
+        source = json.loads((HERE / "options.json").read_text())["offer"]
+        catalog = json.loads((HERE.parent / "site/catalog.json").read_text())
+        by_id = {o["id"]: o for o in catalog["options"]}
+        seen = {}
+        for layout in ("parts", "retroarch-in-system", "in-system"):
+            built = alpha["lay_out"](alpha["PARTS"], layout)
+            rows, shared, switched, kept = builder["choices"](source["choices"], by_id, source["shared"], built)
+            seen[layout] = ({r["part"] for r in rows}, shared, {r["id"] for r in switched}, kept)
+        self.assertEqual(seen["parts"][2:], (set(), 0))
+        self.assertEqual(seen["retroarch-in-system"][0], seen["parts"][0])
+        self.assertEqual(seen["retroarch-in-system"][1:], ({}, set(), source["shared"]["retroarch"]))
+        parts, shared, switched, kept = seen["in-system"]
+        self.assertFalse([p for p in parts if p.startswith("core-") or p in ("openbor", "mpv")])
+        self.assertIn("openbor", switched)
+        self.assertIn("core-mgba", switched)
+        self.assertEqual(shared, {})
+        self.assertIn("arcade", parts)
+        self.assertGreater(kept, source["shared"]["retroarch"])
+        self.assertTrue(catalog["offer"]["choices"])
+
+
 class PackInputs(unittest.TestCase):
     def test_explicit_requests_never_omit_a_pack_or_use_metadata_as_code(self):
         with tempfile.TemporaryDirectory() as tmp:

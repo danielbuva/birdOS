@@ -874,7 +874,7 @@
     cb.disabled = planned || included || have;
     cb.addEventListener("change", function () { toggle(o.id, cb.checked); });
     var name = el("span", { "class": "name" }, o.name);
-    if (o.status === "untested" || (o.packs.length && o.status === "supported" && !offer.tried.includes(o.id)))
+    if (o.status === "untested" || o.untested || (o.packs.length && o.status === "supported" && !offer.tried.includes(o.id)))
       name.append(el("span", { "class": "pill", title: "Not tried on a console with this version" }, "untested"));
     if (planned) name.append(el("span", { "class": "pill soon" }, "planned"));
     if (included) name.append(el("span", { "class": "pill soon" }, "always on"));
@@ -903,7 +903,7 @@
         if (!others.length) bytes += packBytes(p);
         else if (o.packs.includes(p) && !(p in offer.shared)) others.forEach(function (id) { sharers.add(id); });
       });
-      var text = bytes ? "+" + size(bytes) : sharers.size ? "shared" : "tiny";
+      var text = o.off_only ? "" : bytes ? "+" + size(bytes) : sharers.size ? "shared" : "tiny";
       if (sz.textContent !== text) sz.textContent = text;
       var note = sharers.size ? " Shares " + (bytes ? "part of " : "") +
         "its download with " + names(Array.from(sharers)) + "." : "";
@@ -925,6 +925,7 @@
         if (!opts.length) return;
         var panel = el("div", { "data-group": g.id });
         if (catalog.groups.length > 1) panel.append(el("p", { "class": "cat" }, g.name));
+        if (g.note) panel.append(el("p", { "class": "meta" }, g.note));
         var usable = opts.filter(function (o) {
           return (o.status === "supported" || o.status === "untested") && !(owned && owned.has(o.id));
         });
@@ -1683,7 +1684,8 @@
     });
     catalog.options.forEach(function (o) {
       out.push({ check: true, name: o.name, words: o.desc + " " + (ALIASES[o.id] || "") + " " + (o.covers || []).map(function (c) { return ALIASES[c] || c; }).join(" "),
-        where: "Optional part" + (offer.tried.includes(o.id) ? "" : ", untested") + (selected.has(o.id) ? ", on your card" : ", not on your card"), fold: "fold-parts", at: '#groups input[value="' + o.id + '"]' });
+        where: o.off_only ? "Emulator" + (o.untested ? ", untested" : "") + (selected.has(o.id) ? ", switched on" : ", switched off")
+          : "Optional part" + (offer.tried.includes(o.id) ? "" : ", untested") + (selected.has(o.id) ? ", on your card" : ", not on your card"), fold: "fold-parts", at: '#groups input[value="' + o.id + '"]' });
     });
     (catalog.included || []).forEach(function (o) {
       out.push({ name: o.name, words: ALIASES[o.id] || "", where: "Always included" + (offer.tried.includes(o.id) ? "" : ", untested"),
@@ -2559,7 +2561,8 @@
     var parts = Array.from(packsFor(selected)), progress = $("progress");
     var apps = Object.keys(appsOffered()).filter(function (id) { return chosenApps.has(id); });
     var texts = {
-      choices: birdPlans.choiceFile(Object.keys(image.packs), parts, menuParts().hide || []),
+      choices: birdPlans.choiceFile(Object.keys(image.packs), parts, (menuParts().hide || []).concat(catalog.options
+        .filter(function (o) { return o.off_only && !selected.has(o.id); }).map(function (o) { return o.id; }))),
       tiles: tiles.join(" ") + "\n"
     };
     if (image.languages) texts.language = startIn;
