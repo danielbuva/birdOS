@@ -113,7 +113,8 @@ values predate the new [audio session](AUDIO_SESSION.md).
 | `audio_driver` | alsathread on B; managed sessions write `pipewire` in the development build | Native PipeWire stream; no ALSA plugin or extra worker | Check routes, underruns and first sound on C |
 | PPSSPP frame skip | Automatic, at most 3 | A late picture is left out, so sound and speed hold | Fixed at 1 if more games run better that way |
 | DraStic frame skip | automatic, 3 | Same | Off where the game holds speed |
-| DraStic `hires_3d` | 1 | Four times the 3D pixels | Per mode |
+| DraStic `hires_3d` | 0, written by our starter at every start up to build 21, once for each profile from 22 | Four times the 3D pixels, [2.5 to 3.5 ms more a picture](DSPERATE.md#drastics-3d-settings) | dani picks from a pair of pictures |
+| DraStic `threaded_3d` | 0, written like `hires_3d` | 1 saves about 2 ms a picture in Mario Kart, and shows a press [13 ms later](DSPERATE.md#drastics-3d-settings) in 3D | Keep 0 |
 | CPU governor in play | performance | 1416 MHz for a Game Boy game and a Dreamcast game alike | Per profile |
 
 The Game Boy probe measured 41.03 ms from injected press to the next queued

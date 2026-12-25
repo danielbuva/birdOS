@@ -1,0 +1,76 @@
+diff --git a/src/core/cpu/jit/a64/emit.h b/src/core/cpu/jit/a64/emit.h
+index 7d41edd9..d4ba8241 100644
+--- a/src/core/cpu/jit/a64/emit.h
++++ b/src/core/cpu/jit/a64/emit.h
+@@ -266,9 +266,8 @@ public:
+   size_t b_fwd() { size_t at = pos_; emit(0x14000000u); return at; }
+   size_t bl_fwd() { size_t at = pos_; emit(0x94000000u); return at; }
+   void word(u32 v) { emit(v); }
+-  static void patch_rel(u8* at, const u8* target) {
++  static void patch_rel(u8* at, s64 delta) {   // delta: from where the word will run
+     u32 w; std::memcpy(&w, at, 4);
+-    const s64 delta = target - at;
+     if ((w & 0x7C000000u) == 0x14000000u) {                 // b / bl
+       w = (w & 0xFC000000u) | (static_cast<u32>(delta >> 2) & 0x03FFFFFFu);
+     } else if ((w & 0xFF000010u) == 0x54000000u) {          // b.cond
+diff --git a/src/core/cpu/jit/a64/translate.cpp b/src/core/cpu/jit/a64/translate.cpp
+index ef7ea03f..2f785020 100644
+--- a/src/core/cpu/jit/a64/translate.cpp
++++ b/src/core/cpu/jit/a64/translate.cpp
+@@ -359,8 +359,8 @@ public:
+   }
+   Translator(JitCpu& jc, u32 key, Emitter& e, Block& b)
+       : jc_(jc), cpu_(*jc.ctx), hot_(e), blk_(b), key_(key), thumb_(key_thumb(key)), a9_(jc.arm9),
+-        instrs_(scratch_instrs()), cold_buf_(cold_scratch()), cold_(cold_buf_, COLD_CAP), cur_(&hot_), fixes_(scratch_fixes()) {
+-    instrs_.clear(); fixes_.clear();
++        instrs_(scratch_instrs()), cold_buf_(cold_scratch()), cold_(cold_buf_, COLD_CAP), cur_(&hot_), fm_sites_(scratch_sites()), fixes_(scratch_fixes()) {
++    instrs_.clear(); fixes_.clear(); fm_sites_.clear();
+   }
+ 
+   bool run();
+@@ -402,11 +402,12 @@ private:
+   struct Fix { size_t at; bool at_cold; size_t target; bool target_cold; const void* abs; };
+   // Fastmem sites; resume_cold is cold-relative until finish().
+   struct FmSiteRel { u32 fault; u32 patch; u32 resume_cold; u64 guest; };
+-  std::vector<FmSiteRel> fm_sites_;
++  std::vector<FmSiteRel>& fm_sites_;
+   u32 fm_faults_[8] = {};   // a block transfer makes up to eight accesses, two registers each
+   u32 fm_nfaults_ = 0;
+   static std::vector<Instr>& scratch_instrs() { static thread_local std::vector<Instr> v; return v; }
+   static std::vector<Fix>& scratch_fixes() { static thread_local std::vector<Fix> v; return v; }
++  static std::vector<FmSiteRel>& scratch_sites() { static thread_local std::vector<FmSiteRel> v; return v; }
+   std::vector<Fix>& fixes_;
+ 
+   Emitter& e() { return *cur_; }
+@@ -461,14 +462,15 @@ private:
+     u8* const base = hot_.base();
+     u8* const cold_at = cold_top_ - cold_.size();
+     const size_t cold_base = static_cast<size_t>(cold_at - base);
+-    std::memcpy(cold_at, cold_buf_, cold_.size());
+     blk_.cold = cold_at;
+     blk_.size = static_cast<u32>(hot_size + cold_.size());
+     for (const Fix& f : fixes_) {
+-      u8* at = base + (f.at_cold ? cold_base + f.at : f.at);
++      const u8* from = base + (f.at_cold ? cold_base + f.at : f.at);
+       const u8* target = f.abs ? static_cast<const u8*>(f.abs) : base + (f.target_cold ? cold_base + f.target : f.target);
+-      Emitter::patch_rel(at, target);
++      // The cold section still lies in its scratch, in the cache: patched there, for where it goes.
++      Emitter::patch_rel(f.at_cold ? cold_buf_ + f.at : base + f.at, target - from);
+     }
++    std::memcpy(cold_at, cold_buf_, cold_.size());
+     assert(hot_size >= 12 && "kill_block patches 12 bytes at the entry");
+     for (const FmSiteRel& s : fm_sites_) rt().fm_new.push_back({s.fault, s.patch, static_cast<u32>(cold_base) + s.resume_cold, s.guest});
+     return true;
+diff --git a/src/core/cpu/jit/runtime.cpp b/src/core/cpu/jit/runtime.cpp
+index 28dc9b01..e0a65686 100644
+--- a/src/core/cpu/jit/runtime.cpp
++++ b/src/core/cpu/jit/runtime.cpp
+@@ -582,7 +582,7 @@ Block* translate(JitCpu& jc, u32 key) {
+     }
+   }
+   Block* b;
+-  if (r.free_blocks.empty()) b = &r.block_pool.emplace_back(Block{});
++  if (r.free_blocks.empty()) b = &r.block_pool.emplace_back();
+   else { b = r.free_blocks.back(); r.free_blocks.pop_back(); }
+   r.fm_new.clear();
+   {
