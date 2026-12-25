@@ -126,7 +126,7 @@ static bool online_read(struct online *online)
 static void online_trouble(const char *title, int status)
 {
     kit_message(title, status == ONLINE_NO_NETWORK ? "No Wi-Fi network is saved yet. Join one in Manage > Network > Wi-Fi, then come back."
-                       : status == ONLINE_NO_WIFI  ? "This birdOS has no Wi-Fi."
+                       : status == ONLINE_NO_WIFI  ? "This system has no Wi-Fi."
                                                    : "Couldn't connect to Wi-Fi. Is the handheld near the router?");
 }
 

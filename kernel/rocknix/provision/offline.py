@@ -228,6 +228,9 @@ PACK_ID = "[a-z0-9-]{1,40}"
 # "bird-choices 1", then one line a part: its name, or -name when the card left
 # it out. Unsigned. The page pads it with spaces to a fixed size (docs/CHOICES.md).
 CHOICES = "Bird/choices.txt"
+CHOICES_LIMIT = 4096  # For every reader: a longer file counts as damaged.
+# Comes with the parts that need it and goes with the last of them. No one chooses it.
+AUTOMATIC = {"retroarch"}
 
 
 def pack_file(name):
@@ -265,7 +268,7 @@ def chosen_packs(data):
     """(chosen, left out) names, or None when the file is missing or damaged."""
     try:
         path = regular(data/CHOICES)
-        require(path.stat().st_size <= 4096, "oversized choices")
+        require(path.stat().st_size <= CHOICES_LIMIT, "oversized choices")
         text = path.read_bytes().decode("ascii")
     except (OSError, ValueError):
         return None
@@ -278,15 +281,33 @@ def chosen_packs(data):
     return {line for line in lines if line[0] != "-"} - left, left
 
 
-def wanted_packs(data, desc, running_runtime):
+def wanted_packs(data, desc, running_runtime, running=None, add=()):
     """What a card should hold of build desc. Only what it left out is dropped:
     a part it never heard of was in the build it has, unless the signed layout
-    calls it an extra. A missing or damaged file leaves nothing out."""
+    calls it an extra. With a missing or damaged file, the parts that the running
+    build (desc itself, when not given) could hold and doesn't are left out:
+    they may have been deleted."""
     needs = desc.get("packs", {})
-    chosen, left = chosen_packs(data) or (set(), set())
+    read = chosen_packs(data)
+    chosen, left = read or (set(), set())
     default = set(needs) - set(desc.get("extras", ()))
+    if read is None:
+        default -= set((running or desc).get("packs", {}))
     held = present_packs(desc, running_runtime)
-    return closure(needs, chosen | ((default | held) - left))
+    return closure(needs, (chosen | set(add) | ((default | held) - left)) - AUTOMATIC)
+
+
+def new_packs(data, desc, running):
+    """Parts to ask about: those no build before had and this card was never
+    asked about. With an unreadable list also what the card lacks, so that a
+    lost file is not written down as somebody's choice."""
+    read = chosen_packs(data)
+    if read is None:
+        wanted = wanted_packs(data, desc, data/"Bird/runtime"/running["release"], running)
+        return sorted(set(desc.get("packs", {})) - wanted - AUTOMATIC)
+    chosen, left = read
+    return [name for name in desc.get("extras", ())
+            if name not in chosen | left | set(running.get("packs", {})) | AUTOMATIC]
 
 
 def note_choices(data, desc, wanted):
@@ -297,6 +318,9 @@ def note_choices(data, desc, wanted):
     chosen = (chosen | wanted) - left
     lines = sorted([*chosen, *("-" + name for name in left)], key=lambda x: x.lstrip("-"))
     body = "".join(line + "\n" for line in ["bird-choices 1", *lines]).encode()
+    if len(body) > CHOICES_LIMIT:  # What is on the card needs no line.
+        body = "".join(line + "\n" for line in ["bird-choices 1", *(x for x in lines if x[0] == "-")]).encode()
+        require(len(body) <= CHOICES_LIMIT, "too many choices")
     target, temp = data/CHOICES, data/(CHOICES + ".new")
     if os.path.lexists(target) and regular(target).read_bytes() == body:
         return
@@ -797,8 +821,9 @@ def publish(source, target, expected, path):
     temp = path.open("xb")
     try:
         with temp:
-            with regular(source).open("rb") as f:
-                require(os.fstat(f.fileno()).st_size == expected[0], "source length changed")
+            with (regular(source).open("rb") if isinstance(source, Path) else source()) as f:
+                require(not isinstance(source, Path) or os.fstat(f.fileno()).st_size == expected[0],
+                        "source length changed")
                 if target.name in PLACED or target.name.endswith(".cpio.gz"):
                     place(temp.fileno(), expected[0], path.with_name(GAP))
                 elif not on_fat(path):  # Marked used on the card before anything fills them.
@@ -1319,13 +1344,15 @@ def select_build(flash, data, desc, public):
     require(installed_build(flash, data, public) == desc, "activation failed")
 
 
-def install_build(flash, data, bundle, public, *, loader=None, checkpoint=lambda step: None,
+def install_build(flash, data, bundle, public, *, loader=None, add=(), checkpoint=lambda step: None,
                   capacity=lambda path: shutil.disk_usage(path).free):
+    """`add` names new parts that the person said yes to. The rest get a -name
+    line like every part that is left out, so no one is asked again."""
     target = verify_build(bundle, public, loader)
     active = installed_build(flash, data, public)
     fits_screen(flash, target)
     boot, runtime = paths(flash, data, target["release"])
-    wanted = wanted_packs(data, target, paths(flash, data, active["release"])[1])
+    wanted = wanted_packs(data, target, paths(flash, data, active["release"])[1], active, add)
     held = present_packs(target, runtime)
     missing = sorted(map(pack_file, wanted - held))
     require(all(os.path.lexists(bundle/"runtime"/name) for name in missing), "update lacks a chosen part")
@@ -1385,6 +1412,70 @@ def add_packs(bundle, runtime, target, names, capacity, checkpoint):
     for name in names:
         publish(bundle/"runtime"/name, runtime/name, target["runtime"][name], runtime.parent/SCRATCH)
         checkpoint("file")
+
+
+class Waiting(ValueError):
+    """The build before this one is still on the card, until Keep."""
+
+
+class Returned(ValueError):
+    """The card went back, and the newer build is still on it."""
+
+
+def only_build(data, desc):
+    """A part comes and goes while its build is alone. The other one would keep
+    its copy, and the space would never come back."""
+    others = [n for n in stored_builds(data) if n != desc["release"]]
+    for name in others:
+        try:
+            older = json.loads(described(data, name)[0].read_bytes())["build"] < desc["build"]
+        except (OSError, ValueError, KeyError):
+            older = False  # A cut while it was deleted: nothing goes back to it.
+        if older:
+            raise Waiting("keep the update first, or go back")
+    if others:
+        raise Returned("another version is still on the card")
+
+
+def delete_part(data, desc, name, detached, *, checkpoint=lambda step: None):
+    """Delete a part of the running build, those that can't run without it, and
+    RetroArch with its last emulator. Also what a cut left of an earlier one.
+    `detached(names)` holds them unmounted meanwhile, or refuses."""
+    needs, runtime = desc.get("packs", {}), data/"Bird/runtime"/desc["release"]
+    require(name in needs and name not in AUTOMATIC, "not a part of this build")
+    only_build(data, desc)
+    gone = {n for n in needs if name in closure(needs, [n])}
+    wanted = closure(needs, wanted_packs(data, desc, runtime) - gone - AUTOMATIC)
+    # What needs another part goes first, so none is ever there without it.
+    doomed = sorted(present_packs(desc, runtime) - wanted, key=lambda n: (-len(closure(needs, [n])), n))
+    with detached(doomed):
+        # The choice first: after a cut nothing brings the part back.
+        note_choices(data, desc, wanted)
+        checkpoint("choice")
+        for n in doomed:
+            erase([regular(runtime/pack_file(n))])
+            checkpoint("file")
+    return doomed
+
+
+def add_parts(data, desc, names, source, *, checkpoint=lambda step: None,
+              capacity=lambda path: shutil.disk_usage(path).free):
+    """Put parts into the running build, each with what it needs, and choose them.
+    `source(file)` opens the bytes. Only the ones in the signed list are taken."""
+    needs, runtime = desc.get("packs", {}), data/"Bird/runtime"/desc["release"]
+    require(all(n in needs for n in names), "not a part of this build")
+    only_build(data, desc)
+    missing = sorted(closure(needs, names) - present_packs(desc, runtime),
+                     key=lambda n: (len(closure(needs, [n])), n))
+    rows = {n: desc["runtime"][pack_file(n)] for n in missing}
+    reserve(runtime.parent, "runtime", sum(size + PER_FILE for size, _ in rows.values()) + MARGIN,
+            {}, capacity, "staging")
+    for n, row in rows.items():
+        publish(lambda: source(pack_file(n)), runtime/pack_file(n), row, runtime.parent/SCRATCH)
+        checkpoint("file")
+    note_choices(data, desc, closure(needs, wanted_packs(data, desc, runtime) | set(names)))
+    checkpoint("choice")
+    return missing
 
 
 def accept_build(flash, data, public, *, checkpoint=lambda step: None):

@@ -46,6 +46,10 @@ static void read_choice(const char *path, const char *folder, char *core, char *
 /* Another core has saves and states of its own, so it never reads what the
  * first one wrote. That holds only for managed saves, and only an installed
  * core is taken: otherwise the game starts as usual. */
+#ifndef BIRD_SPLIT
+static bool core_there(const char *core); /* bird-part.h */
+#endif
+
 static void apply_choice(struct game *g)
 {
     static char mode[16];
@@ -61,9 +65,7 @@ static void apply_choice(struct game *g)
         if (strcmp(t->folder, folder) || strcmp(t->core, core))
             continue;
 #ifndef BIRD_SPLIT
-        char file[128];
-        snprintf(file, sizeof(file), PROVIDERS "%s_libretro.so", core);
-        if (!filled(file))
+        if (!core_there(core))
             return;
 #endif
         g->tuple = t;

@@ -312,7 +312,7 @@ static void rv_house(void) {
             rv_name(place, menu_node[root].label, closed ? RV_QUIET : 0xd8d0e0U, 0x181222U);
         }
     }
-    (void)rv_text(3, 2, "BIRDOS", RV_QUIET, 6);
+    (void)rv_text(3, 2, menu_node[MENU_NODE_HOME].label, RV_QUIET, 6);
     rv_battery(RV_QUIET);
 }
 
@@ -379,7 +379,7 @@ static const char *rv_title(void) {
     if (view == VIEW_GAMES && active_system != ports_system(&catalog))
         return catalog_system_name(active_system);
     u32 node = view == VIEW_MENU ? menu_page : view_node();
-    return node ? menu_node[node].label : "BIRDOS";
+    return menu_node[node].label;
 }
 
 /* The paper, with its torn edge and a cobweb in the corner. */

@@ -54,7 +54,9 @@ Times are guesses.
    and are A and B the printed buttons? Install with a real A.
 2. Hold power until it is off while it says "INSTALLING", turn it on, install again.
 3. Turn it off, hold L2 and R2 while turning it on, and go back to the previous build.
-   A has no previous build now, so not there.
+   A has no previous build now, so not there. From the build after 20 on also without a
+   previous build: the screen says how to repair from the update file. Do that with the cable
+   ([steps](ONE_BUILD_UPDATE.md#rescue-tool), "Needs C").
 4. Turn it on and choose a game before the first second is over. It starts, and
    its first sound is at the saved volume.
 5. Close and open the lid in a game: silent when closed, same loudness when open.
@@ -65,7 +67,7 @@ Times are guesses.
    [boot roadmap](BOOT_STAGES.md#next-boot-work)**, with PaperPlane filmed the same way.
 
 **Beside A, first starts from memory, nothing installed** (each comes back to the installed build with the power button if it hangs)
-- The split's rehearsal from memory, late code at the card's speed, five starts against five of the control ([why](KERNEL_SPLIT.md#on-a)).
+- The split's rehearsal again, with A's own list in front, five against five, then in two halves through bird-boot from memory ([why](KERNEL_SPLIT.md#on-a)).
 
 **With headphones, a USB headset and a Bluetooth headset, about 10 minutes**
 7. Plug in and pull out during play: the sound moves each time and never jumps in
@@ -398,6 +400,8 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Leaving a game without a shell, and the quicker close (steps 8 and 9, C, the build after 19) | [RETURN_PATH](RETURN_PATH.md#needs-c) | Host test and emulator. The quicker close is off |
 | From game to game without the menu (GS1 to GS8, C, the first build with it) | [GAME_SWITCH](GAME_SWITCH.md#on-c) | Host test and emulator, off, in no build |
 | The last 30 seconds as a video (CL1 to CL6, C, the first build with it; CL1 takes a minute and decides the rest, CL6 with dani) | [CLIPS](CLIPS.md#on-c) | Host test and emulated Linux, off, in no build |
+| Delete and add one emulator (the build after 20; the first build with emulators as parts, B or C) | Run one game of it, leave, `part delete`: `losetup` no longer shows its file, the row goes, saves are there. Then power off: no disk check at the next start. `part add` from the update file: the time of each, and the game goes on where it was. The same with the last RetroArch emulator. With a full card and a save that waits: deleting another part brings it onto the card ([order](CHOICES.md#delete-or-add-one-part-on-the-handheld)) | Host test and emulator, in no build |
+| An update that brings a look and a language (the build after 20, any unit) | With a look chosen and the menu in Spanish: install, restart. The same look starts, with new texts, and Updates says up to date. The time from A to the restart with and without looks ([rules](ONE_BUILD_UPDATE.md#looks-and-languages-that-come-along)) | Host test and emulator, in no build |
 | SD card and first reads | [SD_CARD](SD_CARD.md#needs-c) | Installed |
 | Memory at the menu and in play | [IDLE_MEMORY](IDLE_MEMORY.md#needs-c) | Installed. The huge-page reserve and swap trials are open |
 | Menu power and dimming | [IDLE_POWER](IDLE_POWER.md#the-one-session-with-dani), dimming [by hand](IDLE_POWER.md#dimming-by-hand) | Installed |

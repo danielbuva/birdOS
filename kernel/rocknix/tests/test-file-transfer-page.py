@@ -107,7 +107,7 @@ def main():
         put("gb/Twice.srm"); want["gb/Twice.srm"] = "Saves/gambatte_p2/GB/Twice.gb/Twice.srm"
         put("Quest.mcr", b"m" * 131072); want["Quest.mcr"] = "Saves/pcsx_rearmed_p2/PS/Quest/Quest.cue/Quest.srm"
         put("Nobody.srm"); want["Nobody.srm"] = "! Its game isn't on the handheld. Send the game first, or both together."
-        put("Cards.srm"); want["Cards.srm"] = "! This game keeps its saves in a way birdOS can't fill from here."
+        put("Cards.srm"); want["Cards.srm"] = "! This game keeps its saves in a way this handheld can't fill from here."
         put("Race.srm"); want["Race.srm"] = "Saves/mupen64plus_next_p2/N64/Race.z64/Race.srm"
         put("On Card.state1"); want["On Card.state1"] = "! Save states only work in the emulator that made them. Send the normal save instead."
         put("a.7z"); want["a.7z"] = "! Unpack it first. Only ZIP files open here."

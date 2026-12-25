@@ -276,3 +276,16 @@ kthread_create_on_node
 _cpumask_andnot
 __bitmap_andnot
 uart_get_divisor
+soc_attribute_mode
+sun8i_ths_calc_temp
+irq_default_primary_handler
+unmask_threaded_irq
+sunxi_pinctrl_irq_ack
+mmc_gpio_cd_irqt
+mmc_detect_change
+inotify_release
+fsnotify_destroy_group
+fsnotify_clear_marks_by_group
+fsnotify_flush_notify
+fsnotify_remove_queued_event
+fsnotify_wait_marks_destroyed

@@ -13,6 +13,11 @@ flag must be off, a save written after TERM must be there, and the marks of
 the way out must come in order. IMAGE needs PL011, virtio-blk and loop. Pass modules it lacks, such
 as exfat.ko and lkdtm.ko, uncompressed. Without lkdtm the fault is only a
 taint flag. Exits 77 when a tool is missing.
+
+One emulator part is mounted the whole time, from where bird-part.h opens parts
+(PART_DATA, the mount that owns the partition; /storage/bird-data is an alias
+on it). Power off leaves it mounted, so it must not hold the card. With
+PART_VIA=/storage/bird-data this fails, as it did before 2026-12-25.
 """
 import os
 import re
@@ -25,7 +30,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 CC = os.environ.get("CC", "aarch64-linux-gnu-gcc")
-TOOLS = ("qemu-system-aarch64", CC, "cpio", "mkfs.exfat", "fsck.exfat", "mkfs.ext4")
+TOOLS = ("qemu-system-aarch64", CC, "cpio", "mkfs.exfat", "fsck.exfat", "mkfs.ext4", "mksquashfs")
+PART_VIA = os.environ.get("PART_VIA") or re.search(
+    r'#define PART_DATA "([^"]+)"', (HERE / "bird-part.h").read_text()).group(1)
 
 TABLE = r'''
 #define ARGV(...) ((const char *const[]){ __VA_ARGS__, NULL })
@@ -139,6 +146,7 @@ static void init(void)
         copy("/ext4", "/data/STORAGE");
         copy("/system", "/data/SYSTEM");
         mkdir("/data/Bird", 0755);
+        copy("/part", "/data/Bird/part.sq");
     }
     attach("/dev/loop0", "/data/STORAGE", "/storage", O_RDWR, 0);
     attach("/dev/loop1", "/data/SYSTEM", "/newroot", O_RDONLY, MS_RDONLY);
@@ -160,6 +168,13 @@ static void init(void)
     must(chdir("/newroot") || mount(".", "/", NULL, MS_MOVE, NULL) || chroot(".") || chdir("/"), "root");
     must(mount("run", "/run", "tmpfs", 0, NULL), "run");
     if (collect) close(open("/run/collect", O_CREAT | O_WRONLY, 0644));
+    /* As on a card: /run/bird-data owns the partition, /storage/bird-data is an alias. */
+    must(mkdir("/run/bird-data", 0755) || mount("/data", "/run/bird-data", NULL, MS_MOVE, NULL), "bird-data");
+    must(mkdir("/run/bird", 0755) || mkdir("/run/bird/packs", 0755) || mkdir("/run/bird/packs/x", 0755), "packs");
+    int part = open(PART_VIA "/Bird/part.sq", O_RDONLY), loop = open("/dev/loop2", O_RDONLY);
+    must(part < 0 || loop < 0 || ioctl(loop, LOOP_SET_FD, part), "part loop");
+    must(mount("/dev/loop2", "/run/bird/packs/x", "squashfs", MS_RDONLY, NULL), "part");
+    close(part); close(loop);
     if (strstr(cmd, "end=beside") || strstr(cmd, "end=stuckpanel")) {
         mkdir("/run/bird", 0755);
         close(open("/run/bird/panel-beside", O_CREAT | O_WRONLY, 0644));
@@ -254,7 +269,8 @@ def build(tmp, modules):
     run(CC, *flags, f'-DBIRD_INIT_TABLE="{tmp / "table.h"}"', '-DPANEL_SLEEP()=usleep(access("/run/bird/panel-stuck", F_OK) ? 120000 : 30000000)',
         "-o", root / "bird-init", HERE / "bird-init.c")
     run(CC, *flags, "-o", root / "bird-crashlog", HERE / "bird-crashlog.c")
-    run(CC, "-static", "-Os", "-w", "-o", root / "init", "-x", "c", "-", input=GUEST.encode())
+    run(CC, "-static", "-Os", "-w", f'-DPART_VIA="{PART_VIA}"', "-o", root / "init", "-x", "c", "-",
+        input=GUEST.encode())
     (root / "driver").symlink_to("init")
     (root / "systemctl").symlink_to("bird-init")
     system = tmp / "system"
@@ -267,6 +283,9 @@ def build(tmp, modules):
     with open(root / "system", "wb") as f:
         f.truncate(16 << 20)
     run("mkfs.ext4", "-q", "-O", "^has_journal", "-d", system, root / "system")
+    (tmp / "packed").mkdir()
+    (tmp / "packed/file").write_text("part\n")
+    run("mksquashfs", tmp / "packed", root / "part", "-quiet", "-no-progress", "-noappend")
     ext4 = tmp / "root/ext4"
     with open(ext4, "wb") as f:
         f.truncate(8 << 20)
@@ -309,7 +328,7 @@ def start(tmp, image, disk, end):
              "-display", "none", "-serial", "stdio", "-monitor", "none", "-nic", "none", "-no-reboot",
              "-drive", f"file={disk},format=raw,if=none,id=d", "-device", "virtio-blk-pci,drive=d",
              "-kernel", image, "-initrd", str(tmp / "initrd"), "-append",
-             f"console=ttyAMA0 rdinit=/init bird_release=v0.0.0-guest end={end}"],
+             f"console=ttyAMA0 printk.time=1 rdinit=/init bird_release=v0.0.0-guest end={end}"],
             stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT)
     try:
         deadline = time.monotonic() + 180

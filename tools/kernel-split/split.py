@@ -4,6 +4,8 @@
 
     split.py LINKED ARCHIVE OUT     LINKED has vmlinux and Image. OUT gets Image, KERNEL,
                                     bird-initramfs.cpio.gz and late-code. Needs pyelftools and zstd.
+    split.py --halves BROTLI_TGZ LINKED ARCHIVE OUT     KERNEL as two Brotli halves, for a kernel
+                                    with held-core.patch too (kernel/bird-boot/pair.py)
     split.py --join ARCHIVE LATE-CODE FILE      the same late code behind another archive
 
 The front keeps a table with every block's place, size and sum, so late code of another
@@ -17,6 +19,7 @@ import subprocess
 import sys
 
 BLOCK, BLOCKS, PAGE = 128 << 10, 64, 4096     # as in bird-late.c
+PAIR = Path(__file__).resolve().parents[2] / 'kernel/bird-boot/pair.py'
 branch = runpy.run_path(str(Path(__file__).resolve().parents[2] / 'kernel/bird-boot/branch.py'))
 
 
@@ -80,7 +83,16 @@ def join(archive, late):
     return archive + bytes(-len(archive) % PAGE) + late
 
 
+def halves(tgz, image, out):
+    """The front for two cores. The late blocks stay in zstd: Linux unpacks them, and has no Brotli."""
+    subprocess.run([sys.executable, '-B', PAIR, tgz, image, out], check=True)
+
+
 def main():
+    tgz = None
+    if sys.argv[1] == '--halves':
+        tgz = sys.argv.pop(2)
+        del sys.argv[1]
     if sys.argv[1] == '--join':
         archive, late, out = map(Path, sys.argv[2:])
         out.write_bytes(join(archive.read_bytes(), late.read_bytes()))
@@ -89,7 +101,10 @@ def main():
     out.mkdir(parents=True, exist_ok=True)
     front, both = split(linked, archive.read_bytes())
     (out / 'Image').write_bytes(front)
-    (out / 'KERNEL').write_bytes(branch['MARK'] + pack(branch['change'](front, 1), '--check'))
+    if tgz:
+        halves(tgz, out / 'Image', out / 'KERNEL')
+    else:
+        (out / 'KERNEL').write_bytes(branch['MARK'] + pack(branch['change'](front, 1), '--check'))
     (out / 'bird-initramfs.cpio.gz').write_bytes(both)
     late = both[len(join(archive.read_bytes(), b'')):]
     (out / 'late-code').write_bytes(late)

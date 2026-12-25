@@ -78,7 +78,11 @@ static char *save_program(const char *id)
 static bool write_save(char *id)
 {
     int status = 0;
-    pid_t pid = spawn((char *const[]){ save_program(id), "--bird-write-save", id, NULL });
+    char *program = save_program(id);
+    /* After a restart nothing has attached it yet (bird-part.h). */
+    if (!strcmp(program, SAVE_PROGRAM))
+        part_ready("retroarch");
+    pid_t pid = spawn((char *const[]){ program, "--bird-write-save", id, NULL });
     int fd = pid > 0 ? pidfd_open(pid, 0) : -1;
     struct pollfd p = { .fd = fd, .events = POLLIN };
     if (pid <= 0)
@@ -294,6 +298,7 @@ static void write_films(void)
         return;
     }
     oom_score("0");     /* no save is left here */
+    part_ready("retroarch");
     pid_t pid = spawn((char *const[]){ SAVE_PROGRAM, "--bird-write-save", "films", NULL });
     if (pid > 0)
         waitpid(pid, &status, 0);
