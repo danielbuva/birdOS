@@ -90,6 +90,7 @@ typedef signed long s64;
 #define BTN_DPAD_RIGHT 547
 
 #define EVIOCSMASK 0x40104593UL
+#define EVIOCGKEY_768 0x80604518UL /* which keys are down */
 
 /* tools/system/dev-table.txt */
 #define GAMEPAD_NODE BIRD_DEVICE_INPUT_NODE
@@ -1208,6 +1209,23 @@ static void start_repeat(struct control_state *state, int direction) {
     state->repeat_at_ns = now_ns() + (u64)VOLUME_REPEAT_DELAY_NS;
 }
 
+/* Is Menu down now? A program that keeps the pad for itself (the in-game menu)
+ * is not heard here, and it closes while Menu is still held: that press would be
+ * missed and Menu and volume would change the volume. The kernel is asked
+ * through a descriptor of its own, because asking drops the keys that wait in
+ * the one asked. Only for this one press: nothing is remembered from it. */
+static int menu_down(const struct control_state *state) {
+    unsigned char keys[96] = {0};
+    long fd = sys_open(GAMEPAD_NODE, O_RDONLY | O_NONBLOCK | O_CLOEXEC);
+    long got;
+
+    if (fd < 0) return state->menu_held;
+    got = sys_ioctl((int)fd, EVIOCGKEY_768, keys);
+    sys_close((int)fd);
+    return got > BTN_MODE / 8 ? keys[BTN_MODE / 8] >> (BTN_MODE % 8) & 1
+                              : state->menu_held;
+}
+
 static void handle_volume(const struct input_event *event,
                           struct control_state *state) {
     int direction;
@@ -1232,7 +1250,7 @@ static void handle_volume(const struct input_event *event,
     if (event->value == 1) {
         state->menu_alone = 0;
         light_menu();
-        if (state->menu_held) {
+        if (menu_down(state)) {
             state->repeat_direction = 0;
             state->repeat_at_ns = 0;
             run_brightness(direction);
