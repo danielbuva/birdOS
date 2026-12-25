@@ -1178,7 +1178,6 @@ test ! -e "$BIRD_SOURCE_DIR/storage/.configured"
 if command -v rsync >/dev/null; then
     mkdir -p "$BIRD_SOURCE_DIR/defaults/PortMaster/release"
     mkdir -p "$BIRD_SOURCE_DIR/defaults/"{drastic/config,ppsspp/{assets/lang,PSP}}
-    echo program >"$BIRD_SOURCE_DIR/defaults/drastic/drastic"
     echo controls >"$BIRD_SOURCE_DIR/defaults/drastic/config/drastic.cfg"
     echo Einstellungen >"$BIRD_SOURCE_DIR/defaults/ppsspp/assets/lang/de_DE.ini"
     echo psp >"$BIRD_SOURCE_DIR/defaults/ppsspp/PSP/ppsspp.ini"
@@ -1192,8 +1191,7 @@ if command -v rsync >/dev/null; then
     grep -qx new "$BIRD_SOURCE_DIR/storage/.config/missing"
     # Compose the available resources independently of the preferences.
     cfg=$BIRD_SOURCE_DIR/storage/.config
-    test -L "$cfg/drastic/drastic"
-    grep -qx program "$cfg/drastic/drastic"
+    test ! -e "$cfg/drastic/drastic"
     grep -qx controls "$cfg/drastic/config/drastic.cfg"
     # PPSSPP finds its assets in SYSTEM, so no copy can fall behind.
     grep -qx psp "$cfg/ppsspp/PSP/ppsspp.ini"
@@ -1219,7 +1217,7 @@ done
 awk '
     NF != 3 || length($1) != 64 || $1 !~ /^[a-f0-9]+$/ || seen[$2]++ { exit 1 }
     $2 !~ /^[A-Za-z0-9][A-Za-z0-9._-]+$/ || $3 !~ /^https:\/\// { exit 1 }
-    END { if (!seen["ppsspp-2.0.2.tar.xz"] || !seen["ppsspp-sdl3-3.4.18.tar.gz"] || !seen["drastic.tar.gz"] ||
+    END { if (!seen["ppsspp-2.0.2.tar.xz"] || !seen["ppsspp-sdl3-3.4.18.tar.gz"] ||
               !seen["koreader.zip"] || !seen["PortMaster.zip"] || !seen["compat.tar.gz"]) exit 1 }
 ' "$dir/providers.sources"
 archive=$(awk '$1=="archive"{print $3}' kernel/rocknix/stock-root/portmaster-provider.manifest.tsv)

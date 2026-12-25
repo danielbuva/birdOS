@@ -12,6 +12,12 @@ Reviewed 2026-12-24. A runs build 18 with 17 beside it, C runs build 17. C keeps
 build 18 again since 2026-12-24, so checks written for B can run there. Trials
 are off by default and stay out of an ordinary build.
 
+## Before the first build after 20: DraStic on A, B and C
+
+That build carries no DraStic. On each unit, before installing it, make the folder
+from the unit's own build and check it, then check DS after the update
+([steps](DSPERATE.md#units-a-b-and-c)). A: folder on its card, check after the update owed. B and C: folder with build 20's install, then the check.
+
 ## Order of work
 Set by the phase lead, 2026-12-22. The sections below hold the steps.
 
@@ -491,20 +497,21 @@ Not repeated above. Each page holds the steps and what would reject the change.
 
 ### N64 repairs, one at a time
 
-Build 21 has build 20's Nintendo 64 emulator. Each repair after it has a switch in `tools/system/cores.sh`, all off, and every mix
+Build 21 has build 20's Nintendo 64 emulator, with Yoshi's Story on GLideN64. Each repair after it has a switch in `tools/system/cores.sh`, all off, and every mix
 of them builds ([PARALLEL](../tools/a53/gaming-trial/PARALLEL.md#one-switch-for-each-repair-after-build-20)). C plays the
 games of one switch with the day's emulator and with the same one plus that switch, from the same position: pictures side by side
 first, then speed, sound, leaving, the save's checksum. Passed: the switch goes on in the next build.
 
 | Order | Switch | Games on C | Passed when |
 | --- | --- | --- | --- |
-| 1 | `n64_left` | Gauntlet Legends (now missing triangles), Factor 5's games | The missing surfaces are there, nothing else changes |
-| 2 | `n64_mask` | Snowboard Kids 2, the round blend before a race. Beside it: Zelda and Banjo-Tooie | The scene shows in the hole |
-| 3 | `n64_shorter` | Battle for Naboo, Rogue Squadron, then one game of each renderer for ten minutes | Faster, pictures and saves the same |
-| 4 | `n64_boss` | [Its row](#4-checks-kept-with-their-subject), World Driver Championship and Stunt Racer 64 | |
-| 5 | `n64_nearer` | Perfect Dark's hall, Pokemon Stadium | Pictures the same, no slower |
-| 6 | `n64_page` | [Its row](#4-checks-kept-with-their-subject), Super Mario 64 and Pokemon Stadium | |
-| 7 | `n64_sky`, `n64_area` | Vigilante 8 and Rocket: Robot on Wheels, chosen for gles2n64 by hand. In builds 20 and 21 GLideN64 draws both right | Right on gles2n64 too, and faster there than on GLideN64. If not, both patches go |
+| 1 | `n64_second` | Yoshi's Story, chosen for gles2n64 by hand (build 21 uses GLideN64): the page after losing a Yoshi, the pause menu in play and after coming back. Beside it: Paper Mario, Ogre Battle 64 | The menu's texts read right, no slower |
+| 2 | `n64_left` | Gauntlet Legends (now missing triangles), Factor 5's games | The missing surfaces are there, nothing else changes |
+| 3 | `n64_mask` | Snowboard Kids 2, the round blend before a race. Beside it: Zelda and Banjo-Tooie | The scene shows in the hole |
+| 4 | `n64_shorter` | Battle for Naboo, Rogue Squadron, then one game of each renderer for ten minutes | Faster, pictures and saves the same |
+| 5 | `n64_boss` | [Its row](#4-checks-kept-with-their-subject), World Driver Championship and Stunt Racer 64 | |
+| 6 | `n64_nearer` | Perfect Dark's hall, Pokemon Stadium | Pictures the same, no slower |
+| 7 | `n64_page` | [Its row](#4-checks-kept-with-their-subject), Super Mario 64 and Pokemon Stadium | |
+| 8 | `n64_sky`, `n64_area` | Vigilante 8 and Rocket: Robot on Wheels, chosen for gles2n64 by hand. In builds 20 and 21 GLideN64 draws both right | Right on gles2n64 too, and faster there than on GLideN64. If not, both patches go |
 
 ### Menu sounds, screensaver and clips
 

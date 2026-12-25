@@ -1,0 +1,46 @@
+#!/bin/bash
+# On C, build 20, at the menu:  cd /run/bird-lab && bash quiet.sh bash run.sh [step...]
+# Steps in order: sp save build20 player exits. No restart, no kernel start. Nothing is installed.
+# Results: /run/bird-lab/out/. Copy it off, then: python3 report.py out
+set -u
+L=/run/bird-lab; cd $L; O=$L/out; S=/run/bird-shadow; STATE=/storage/bird-data/Bird/state; mkdir -p $O
+steps=${*:-sp save build20 player exits}
+say() { echo "$(date -u +%T) $*" | tee -a $O/run.log; }
+stop() { say "STOP: $*"; exit 1; }
+end() { sh small-player/trial.sh off >/dev/null 2>&1; rm -f /run/bird/quick-close
+    for p in /storage/roms/*/ZZTEST-count.*; do [ ! -f "$p" ] || rm -f "$p"; done
+    mountpoint -q $STATE && umount $STATE; bash shadow.sh off | tee -a $O/run.log; }
+[ -e $S ] && stop "shadow is already on"
+bash shadow.sh on || stop "shadow"
+trap end EXIT
+cp -a $STATE $S/state && mount --bind $S/state $STATE || stop "Bird/state not covered"
+games() { grep -E "^($1) " games.txt | while read -r _ core rel; do [ -f "/storage/roms/$rel" ] && echo "$core $rel" || say "MISSING $rel" >&2; done; }
+times() { # name core rel way...
+    local name=$1 core=$2 rel=$3; shift 3
+    python3 -B drive.py recent "$rel" || stop "menu"
+    RECENT=1 FIRST=/usr/lib/bird/first-game BIRD_READY=/usr/bin/bird-ready python3 -B firsts.py $O/$name.jsonl "$core" "$rel" "$@" || say "FAILED $name $rel"
+    python3 -B drive.py recent "$rel"; }
+for s in $steps; do case $s in
+sp) sh small-player/trial.sh on || stop "small player"
+    games 'fit|time|both' | while read -r core rel; do
+        case ${rel%%/*} in GB) system=gb ;; GBC) system=gbc ;; GBA) system=gba ;; FC) system=famicom ;; SNES) system=snes ;;
+            MD) system=megadrive ;; MS) system=mastersystem ;; GG) system=gamegear ;; SG1000) system=sg-1000 ;; *) continue ;; esac
+        say "SP1 $rel: $(sh small-player/trial.sh fit "$system" "$core" "/storage/roms/$rel" 2>&1 | tail -1)"
+    done
+    sh small-player/trial.sh off ;;
+save) python3 -B rom.py write $O/count
+    for e in gb:GB gba:GBA nes:FC sfc:SNES md:MD sms:MS; do cp $O/count/ZZTEST-count.${e%:*} /storage/roms/${e#*:}/ || stop "no folder ${e#*:}"; done
+    python3 -B drive.py sp5 50 2>&1 | tee -a $O/run.log; [ ${PIPESTATUS[0]} = 0 ] || stop "SP5" ;;
+build20) games 'time|both' | while read -r core rel; do say "step 2 $rel"; times build20 "$core" "$rel" warm:1 cold:3 ready:3 readylast:3 warm:10 </dev/null; done ;;
+player) sh small-player/trial.sh on || stop "small player"
+    games 'both' | while read -r core rel; do say "step 3 $rel"; times player "$core" "$rel" warm:1 cold:3 ready:3 warm:10 </dev/null; done
+    sh small-player/trial.sh off ;;
+exits) games 'both' | while read -r core rel; do
+        python3 -B drive.py recent "$rel"
+        for arm in usual quick; do [ $arm = quick ] && touch /run/bird/quick-close || rm -f /run/bird/quick-close
+            say "step 4 $rel $arm"; python3 -B drive.py exits $O/exits.jsonl 10 "$rel $arm" </dev/null || say "FAILED exit $rel $arm"
+        done; rm -f /run/bird/quick-close
+    done ;;
+*) say "no such step $s" ;;
+esac; done
+say "done"

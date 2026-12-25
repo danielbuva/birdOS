@@ -789,6 +789,51 @@ static void go_on_after_power_off(void) {
     }
 }
 
+/* RESUME GAME on LAST: with no note, the newest game of the log. */
+static void card_ready_after_a_freeze(void) { put("resume-tried", "1\n"); take_resume_note(); }
+static void card_ready_locked(void) { menu_lock = MENU_LOCK_KIOSK; take_resume_note(); menu_lock = 0U; }
+static void card_ready_second_player(void) { person_id[0] = '2'; take_resume_note(); person_id[0] = 0; }
+static void start_marked(void) { expect(find("resume-tried", 0) != 0, "no mark before the game"); }
+
+static void open_the_last_game(void) {
+    char text[512];
+    scenario = "open the last game";
+    new_card();
+    play(1);
+    play(4);
+    put("resume-game", "always");
+    start_row = 4;
+    restart();
+    /* No note is needed, and the next menu, after the game, takes the mark away. */
+    RUN(ACTION_LAUNCH, {6000, at_home}, {6001, card_ready});
+    start_marked();
+    RUN(0, {5000, on_game}, {6002, done});
+    expect(!find("resume-tried", 0), "the mark outlived the game");
+    restart();
+    /* A game the handheld never came back from is not opened again. */
+    RUN(0, {6000, card_ready_after_a_freeze}, {6001, at_home}, {6002, done});
+    restart();
+    RUN(0, {6000, card_ready_locked}, {6001, at_home}, {6002, done});
+    RUN(0, {6000, card_ready_second_player}, {6001, at_home}, {6002, done});
+    RUN(0, {6000, card_ready_while_held}, {6001, at_home}, {6002, done});
+    put("recent-games", "0");
+    RUN(0, {6000, card_ready}, {6001, at_home}, {6002, done});
+    put("recent-games", "9");
+    /* A newest game that is gone ends in the menu, not in the one before. */
+    snprintf(text, sizeof(text), "\n%s\n\n/storage/roms/GB/Gone.gb\n", catalog_entry_path(games[1]));
+    put(LOG, text);
+    RUN(0, {6000, card_ready}, {6001, at_home}, {6002, done});
+    /* Apps are passed over. */
+    snprintf(text, sizeof(text), "\n%s\n\napp:clock\n", catalog_entry_path(games[4]));
+    put(LOG, text);
+    RUN(ACTION_LAUNCH, {6000, at_home}, {6001, card_ready});
+    /* ON keeps to the note. */
+    put("resume-game", "");
+    restart();
+    RUN(0, {6000, card_ready}, {6001, at_home}, {6002, done});
+    printf("ok - LAST opens the newest game, once after a freeze, and never for a locked menu\n");
+}
+
 /* After games that followed each other without a menu, the menu gets the last
  * one's file (docs/GAME_SWITCH.md). The supervisor has noted it as opened. */
 static void on_switched(void) {
@@ -1718,6 +1763,7 @@ int main(void) {
     collections();
     power_cuts();
     go_on_after_power_off();
+    open_the_last_game();
     from_game_to_game();
     by_letter();
     ahead();

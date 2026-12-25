@@ -35,6 +35,10 @@ Perfect Dark reads parts of its own depth back to learn whether a lamp is hidden
 console's memory: no glow. Its two small pictures on the agent page were stripes, a cable was coarse. GLideN64 draws the
 pictures and the cable as build 19 does, on C at 86 percent, build 19's core at 70 (December 25).
 
+Yoshi's Story puts its texts together in a second picture with a byte for each point, letter by letter. glN64 copied the
+wrong bytes: the page after losing a Yoshi and the pause menu were bands of dots (repaired since in parallel-second.patch, on
+main). GLideN64 draws every page as build 19 does, on C at 99 percent, build 19's core at 64 (December 25).
+
 Harvest Moon 64 is drawn without copying each finished picture back into the console's memory. The
 core before did that on a second thread, this one has none: with the copy the game ran at 88 percent
 after its intro, without it at 99 (19's core: 100), and its pictures stay whole.
@@ -70,7 +74,7 @@ diff --git a/libretro/libretro.c b/libretro/libretro.c
 index 3a5f6fa..6bd9d3d 100644
 --- a/libretro/libretro.c
 +++ b/libretro/libretro.c
-@@ -545,6 +545,41 @@ static void core_settings_autoselect_gfx_plugin(void)
+@@ -545,6 +545,42 @@ static void core_settings_autoselect_gfx_plugin(void)
  #endif
  }
  
@@ -97,6 +101,7 @@ index 3a5f6fa..6bd9d3d 100644
 +      { "SU", GFX_GLIDEN64 }, /* Rocket: Robot on Wheels */
 +      { "BQ", GFX_GLIDEN64 }, /* BattleTanx - Global Assault */
 +      { "PD", GFX_GLIDEN64 }, /* Perfect Dark */
++      { "YS", GFX_GLIDEN64 }, /* Yoshi's Story */
 +      /* Drawn wrong by glN64, right and as fast by Glide64 */
 +      { "FU", GFX_GLIDE64 },  /* Conker's Bad Fur Day */
 +      { "ZS", GFX_GLIDE64 }   /* The Legend of Zelda: Majora's Mask */
@@ -112,7 +117,7 @@ index 3a5f6fa..6bd9d3d 100644
  static void core_settings_autoselect_rsp_plugin(void);
  
  static void core_settings_set_defaults(void)
-@@ -589,6 +624,8 @@ static void core_settings_set_defaults(void)
+@@ -589,6 +625,8 @@ static void core_settings_set_defaults(void)
  #endif
     }
  
@@ -121,7 +126,7 @@ index 3a5f6fa..6bd9d3d 100644
     gfx_var.key = "parallel-n64-gfxplugin-accuracy";
     gfx_var.value = NULL;
  
-@@ -957,6 +994,7 @@ static bool emu_step_load_data()
+@@ -957,6 +995,7 @@ static bool emu_step_load_data()
              log_cb(RETRO_LOG_ERROR, "mupen64plus; Failed to query ROM header information\n");
           goto load_fail;
        }
@@ -129,7 +134,7 @@ index 3a5f6fa..6bd9d3d 100644
  
     }
     if (disk_data != NULL && disk_size != 0)
-@@ -3609,7 +3647,7 @@ void update_variables(bool startup)
+@@ -3609,7 +3648,7 @@ void update_variables(bool startup)
     }
     else
     {

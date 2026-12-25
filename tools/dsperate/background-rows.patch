@@ -1,0 +1,264 @@
+diff --git a/src/core/gpu/engine2d.cpp b/src/core/gpu/engine2d.cpp
+index 2289f7f0..b7d86d83 100644
+--- a/src/core/gpu/engine2d.cpp
++++ b/src/core/gpu/engine2d.cpp
+@@ -547,6 +547,12 @@ void Engine2D::draw_bg_affine(u32 line, int bg) {
+   const bool mosaic = (cnt & (1 << 6)) && cur_.bg_mosaic_w > 0;
+   const u32 mw = cur_.bg_mosaic_w + 1;
+   if (!mosaic && dx == 0x100 && dy == 0) { tile_row_degenerate(plane, tilemap, tileset, coordmask, yshift, overflow == 0, false, false, bg, rx, ry); return; }
++  if (!mosaic) {
++    u32 pals = 0;
++    const int any = kern::active::rot_row({vv.ptr.data(), vv.addr_mask(), tilemap, tileset, coordmask, yshift, overflow, rx, ry, dx, dy, false, false}, plane.v(), &pals);
++    if (any >= 0) { plane.any = any; return; }
++    std::memset(plane.v(), 0, 512);
++  }
+ 
+   u32 mosaic_phase = 0;
+   s32 mosaic_rx = rx, mosaic_ry = ry;
+@@ -612,9 +618,14 @@ void Engine2D::draw_bg_extended(u32 line, int bg) {
+     if (!num_) { tileset += (cur_.dispcnt & 0x07000000) >> 8; tilemap += (cur_.dispcnt & 0x38000000) >> 11; }
+     if (!mosaic && dx == 0x100 && dy == 0) { tile_row_degenerate(plane, tilemap, tileset, coordmask, yshift, overflow == 0, true, extpal, bg, rx, ry); if (extpal) plane.table = extpal18_.data() + bg * 4096; return; }
+     u32 palmask = 0;
++    int row = -1;
++    if (!mosaic) {
++      row = kern::active::rot_row({vv.ptr.data(), vv.addr_mask(), tilemap, tileset, coordmask, yshift, overflow, rx, ry, dx, dy, true, extpal}, plane.v(), &palmask);
++      if (row >= 0) plane.any = row; else { std::memset(plane.v(), 0, 512); palmask = 0; }
++    }
+     u32 mosaic_phase = 0;
+     s32 mosaic_rx = rx, mosaic_ry = ry;
+-    for (u32 i = 0; i < 256; ++i, rx += dx, ry += dy,
++    for (u32 i = row >= 0 ? 256 : 0; i < 256; ++i, rx += dx, ry += dy,
+          mosaic_phase = mosaic ? ((mosaic_phase + 1 == mw) ? 0 : mosaic_phase + 1) : 0) {
+       if (mosaic && mosaic_phase == 0) { mosaic_rx = rx; mosaic_ry = ry; }
+       const s32 fx = mosaic ? mosaic_rx : rx, fy = mosaic ? mosaic_ry : ry;
+@@ -1000,7 +1011,7 @@ void Engine2D::apply_sprite_mosaic_x() {
+ void Engine2D::build_window_plane() {
+   if (!(cur_.dispcnt & 0xE000)) { win_.fill(0xFF); return; }
+   win_.fill(cur_.wincnt[2]);                                     // outside all windows
+-  if (cur_.dispcnt & (1 << 15)) for (u32 i = 0; i < 256; ++i) if (obj_win_[i]) win_[i] = cur_.wincnt[3];
++  if (cur_.dispcnt & (1 << 15)) kern::active::window_obj(obj_win_.data(), cur_.wincnt[3], win_.data());
+   // Same edge rule as the vertical windows: x2 < x1 wraps, x1 == x2 covers
+   // nothing. A line is at most three runs, carrying the x state in from
+   // the previous line before the first edge (Engine2DRegs::begin_line
+diff --git a/src/core/gpu/kernels.h b/src/core/gpu/kernels.h
+index f81e20f2..78b9a733 100644
+--- a/src/core/gpu/kernels.h
++++ b/src/core/gpu/kernels.h
+@@ -63,6 +63,18 @@ inline u32 colour_pixel(const ColourLut& t, u32 p) {
+   return out;
+ }
+ 
++// A line of a tiled rotation/scaling layer. `block` is a view's 16 KB block
++// pointers (VramView::ptr), `amask` its address mask; the rest as the caller
++// has it from the registers. Coordinates are 24.8 fixed point.
++struct RotRow {
++  const u8* const* block;
++  u32 amask, tilemap, tileset;
++  u32 coordmask, yshift;          // tile bits of a coordinate; log2 of the map's row length, in entries
++  u32 overflow;                   // coordinate bits that mean "past the map" (0 when it wraps)
++  s32 rx, ry, dx, dy;
++  bool map16, ext;                // 16-bit map entries (flips, palette); the palette number goes into the value
++};
++
+ #define DS_KERNEL_LIST(NS)                                                                                   \
+   /* Priority select of one layer line into top/second values and table ids. */                             \
+   void NS##select16(const u16* v, const u8* win, u8 wbit, u8 tid, u16* top, u8* top_tid, u16* second, u8* second_tid); \
+@@ -110,6 +122,12 @@ inline u32 colour_pixel(const ColourLut& t, u32 p) {
+   bool NS##text_ctl(const u16* tiles, u8* ctl);                                                              \
+   /* Text BG row, 256-colour tiles: values 0x8000|(ext?pal<<8:0)|idx. */                                     \
+   bool NS##text_row_256(const u8* rows, const u8* ctl, u32 n, bool ext, u16* v);                             \
++  /* Tiled rotscale row, any matrix: values as text_row_256, over a zeroed v (8 entries past the end may be   \
++     written). Returns whether any is opaque, or -1 when it can't draw the row (a step of 16 pixels or more, \
++     a block that several banks or none back): v is then undefined. palmask gathers the entries' palettes. */ \
++  int NS##rot_row(const RotRow& r, u16* v, u32* palmask);                                                    \
++  /* The OBJ window over the window plane: win = val where objwin is set. */                                  \
++  void NS##window_obj(const u8* objwin, u8 val, u8* win);                                                     \
+   /* Bitmap BG row, left to right (identity-matrix rotscale layer). 8-bit: 0x8000|idx (0 for index 0);      \
+      direct colour: BGR555 word where bit 15 set, else 0. Returns whether any is opaque. */                  \
+   bool NS##bmp_row_8(const u8* idx, u32 n, u16* v);                                                          \
+diff --git a/src/core/gpu/kernels_neon.cpp b/src/core/gpu/kernels_neon.cpp
+index 74fdc737..923efb19 100644
+--- a/src/core/gpu/kernels_neon.cpp
++++ b/src/core/gpu/kernels_neon.cpp
+@@ -421,6 +421,69 @@ bool text_row_256(const u8* rows, const u8* ctl, u32 n, bool ext, u16* v) {
+   return compat::maxv_u8(any) != 0;
+ }
+ 
++// Up to 8 pixels at a time, as many as lie in one tile. A pixel's place in
++// the tile is a small number, so its 8 lanes fit 16 bits, and the tile's 64
++// bytes are the one table of a tbl. Both coordinates move one way along the
++// line, so the lanes still inside the tile are the first ones.
++int rot_row(const RotRow& r, u16* v, u32* palmask) {
++  constexpr u32 BLOCK = 0x4000;
++  const s32 dx = r.dx, dy = r.dy;
++  if (static_cast<u32>(dx + 0xFFF) > 0x1FFE || static_cast<u32>(dy + 0xFFF) > 0x1FFE) return -1;
++  s32 fx = r.rx, fy = r.ry;
++  u32 i = 0, end = 256;
++  if (static_cast<u32>(fx | fy | (fx + 255 * dx) | (fy + 255 * dy)) & r.overflow) {
++    // What lies on the map is one stretch of the line.
++    while (i < end && (static_cast<u32>(fx | fy) & r.overflow)) { ++i; fx += dx; fy += dy; }
++    if (i == end) return 0;
++    while (static_cast<u32>((r.rx + static_cast<s32>(end - 1) * dx) | (r.ry + static_cast<s32>(end - 1) * dy)) & r.overflow) --end;
++  }
++  static const s16 steps[8] = {0, 1, 2, 3, 4, 5, 6, 7};
++  const int16x8_t vdx = vmulq_n_s16(vld1q_s16(steps), static_cast<s16>(dx)), vdy = vmulq_n_s16(vld1q_s16(steps), static_cast<s16>(dy));
++  const uint16x8_t tile_size = vdupq_n_u16(0x800), opaque = vdupq_n_u16(LV_OPAQUE);
++  const u8* const* const block = r.block;
++  const u32 amask = r.amask, tilemap = r.tilemap, tileset = r.tileset, coordmask = r.coordmask, yshift = r.yshift, wide = r.map16, ext = r.ext;
++  u32 pals = 0;
++  uint8x8_t seen = vdup_n_u8(0);
++  do {
++    const u32 cell = (((static_cast<u32>(fy) & coordmask) >> 11) << yshift) + ((static_cast<u32>(fx) & coordmask) >> 11);
++    const u32 ma = (tilemap + (cell << wide)) & amask;
++    const u8* mp = block[ma / BLOCK];
++    if (__builtin_expect(!mp, 0)) return -1;
++    mp += ma & (BLOCK - 1);
++    u32 tile;
++    if (wide) { u16 e; std::memcpy(&e, mp, 2); tile = e; } else tile = *mp;
++    const u32 pal = tile >> 12, ta = (tileset + ((tile & 0x3FF) << 6)) & amask;
++    const u8* tp = block[ta / BLOCK];
++    if (__builtin_expect(!tp, 0)) return -1;
++    tp += ta & (BLOCK - 1);
++    pals |= 1u << pal;
++    const uint16x8_t x = vreinterpretq_u16_s16(vaddq_s16(vdupq_n_s16(static_cast<s16>(fx & 0x7FF)), vdx));
++    const uint16x8_t y = vreinterpretq_u16_s16(vaddq_s16(vdupq_n_s16(static_cast<s16>(fy & 0x7FF)), vdy));
++    const uint8x8_t outside = vmovn_u16(vcgeq_u16(vorrq_u16(x, y), tile_size));
++    const u64 out8 = vget_lane_u64(vreinterpret_u64_u8(outside), 0);
++    u32 n = out8 ? static_cast<u32>(__builtin_ctzll(out8)) >> 3 : 8;
++    const u32 flip = ((tile >> 10) & 1) * 7 + ((tile >> 11) & 1) * 0x38;
++    uint8x8_t at = vsli_n_u8(vshrn_n_u16(x, 8), vshrn_n_u16(y, 8), 3);
++    at = vorr_u8(veor_u8(at, vdup_n_u8(static_cast<u8>(flip))), outside);   // past 63: tbl gives 0
++    if (n > end - i) { n = end - i; at = vorr_u8(at, vcreate_u8(~u64{0} << (n * 8))); }   // n < 8 here
++    const uint8x8_t idx = compat::table64(tp, at);
++    seen = vorr_u8(seen, idx);
++    const uint16x8_t w = vmovl_u8(idx), some = vtstq_u16(w, w);
++    vst1q_u16(v + i, vbslq_u16(some, vorrq_u16(w, ext ? vorrq_u16(opaque, vdupq_n_u16(static_cast<u16>(pal << 8))) : opaque), w));
++    i += n; fx += static_cast<s32>(n) * dx; fy += static_cast<s32>(n) * dy;
++  } while (i < end);
++  *palmask |= pals;
++  return vget_lane_u64(vreinterpret_u64_u8(seen), 0) != 0;
++}
++
++void window_obj(const u8* objwin, u8 val, u8* win) {
++  const uint8x16_t to = vdupq_n_u8(val), zero = vdupq_n_u8(0);
++  for (u32 i = 0; i < 256; i += 32) {
++    vst1q_u8(win + i, vbslq_u8(vceqq_u8(vld1q_u8(objwin + i), zero), vld1q_u8(win + i), to));
++    vst1q_u8(win + i + 16, vbslq_u8(vceqq_u8(vld1q_u8(objwin + i + 16), zero), vld1q_u8(win + i + 16), to));
++  }
++}
++
+ namespace {
+ // 16 lanes of the window test for a BG (bit wbit) or OBJ (bit 4).
+ inline uint8x16_t win_mask(const u8* win, u8 wbit) { return vtstq_u8(vld1q_u8(win), vdupq_n_u8(wbit)); }
+diff --git a/src/core/gpu/kernels_ref.cpp b/src/core/gpu/kernels_ref.cpp
+index c6b8c54f..7eb7956e 100644
+--- a/src/core/gpu/kernels_ref.cpp
++++ b/src/core/gpu/kernels_ref.cpp
+@@ -278,6 +278,35 @@ bool text_row_256(const u8* rows, const u8* ctl, u32 n, bool ext, u16* v) {
+   return any;
+ }
+ 
++int rot_row(const RotRow& r, u16* v, u32* palmask) {
++  constexpr u32 BLOCK = 0x4000;
++  if (r.dx <= -0x1000 || r.dx >= 0x1000 || r.dy <= -0x1000 || r.dy >= 0x1000) return -1;
++  int any = 0;
++  s32 fx = r.rx, fy = r.ry;
++  for (u32 i = 0; i < 256; ++i, fx += r.dx, fy += r.dy) {
++    if (static_cast<u32>(fx | fy) & r.overflow) continue;
++    const u32 cell = (((static_cast<u32>(fy) & r.coordmask) >> 11) << r.yshift) + ((static_cast<u32>(fx) & r.coordmask) >> 11);
++    const u32 ma = (r.tilemap + (r.map16 ? cell * 2 : cell)) & r.amask;
++    const u8* mp = r.block[ma / BLOCK];
++    if (!mp) return -1;
++    u32 tile = mp[ma & (BLOCK - 1)];
++    if (r.map16) tile |= static_cast<u32>(mp[(ma & (BLOCK - 1)) + 1]) << 8;
++    const u32 flip = ((tile & 0x400) ? 7 : 0) | ((tile & 0x800) ? 0x38 : 0), pal = tile >> 12;
++    const u32 ta = (r.tileset + ((tile & 0x3FF) << 6)) & r.amask;
++    const u8* tp = r.block[ta / BLOCK];
++    if (!tp) return -1;
++    *palmask |= 1u << pal;
++    const u8 idx = tp[(ta & (BLOCK - 1)) + ((((static_cast<u32>(fy) >> 8) & 7) << 3 | ((static_cast<u32>(fx) >> 8) & 7)) ^ flip)];
++    if (!idx) continue;
++    v[i] = static_cast<u16>(LV_OPAQUE | (r.ext ? pal << 8 : 0) | idx); any = 1;
++  }
++  return any;
++}
++
++void window_obj(const u8* objwin, u8 val, u8* win) {
++  for (u32 i = 0; i < 256; ++i) if (objwin[i]) win[i] = val;
++}
++
+ bool bmp_row_8(const u8* idx, u32 n, u16* v) {
+   bool any = false;
+   for (u32 i = 0; i < n; ++i) { const u8 x = idx[i]; v[i] = x ? static_cast<u16>(LV_OPAQUE | x) : 0; any |= x != 0; }
+diff --git a/src/core/gpu/neon_compat.h b/src/core/gpu/neon_compat.h
+index d0e0b81f..3061eef7 100644
+--- a/src/core/gpu/neon_compat.h
++++ b/src/core/gpu/neon_compat.h
+@@ -18,6 +18,17 @@
+ 
+ namespace ds::gpu::kern::compat {
+ 
++// Bytes at `at` of a 64-byte table, 0 past its end. AArch32's tables end at 32 bytes.
++[[gnu::always_inline]] inline uint8x8_t table64(const u8* t, uint8x8_t at) {
++#if DS_A32_SUBSET
++  const uint8x8x4_t lo = {{vld1_u8(t), vld1_u8(t + 8), vld1_u8(t + 16), vld1_u8(t + 24)}}, hi = {{vld1_u8(t + 32), vld1_u8(t + 40), vld1_u8(t + 48), vld1_u8(t + 56)}};
++  return vorr_u8(vtbl4_u8(lo, at), vtbl4_u8(hi, vsub_u8(at, vdup_n_u8(32))));
++#else
++  const uint8x16x4_t t64 = {{vld1q_u8(t), vld1q_u8(t + 16), vld1q_u8(t + 32), vld1q_u8(t + 48)}};
++  return vqtbl4_u8(t64, at);
++#endif
++}
++
+ // ---- across-vector reductions --------------------------------------------
+ // AArch32 has no ADDV/MAXV/MINV; log2(lanes) pairwise steps on D registers instead.
+ 
+diff --git a/tests/kernels_test.cpp b/tests/kernels_test.cpp
+index 522ae996..c4a45f83 100644
+--- a/tests/kernels_test.cpp
++++ b/tests/kernels_test.cpp
+@@ -232,6 +232,37 @@ static void test_bmp_rows() {
+   }
+ }
+ 
++// Tiled rotscale rows: random maps and matrices, wrapping or not, with
++// blocks missing now and then.
++static void test_rot_row() {
++  std::vector<u8> mem(32 * 0x4000);
++  alignas(16) u16 va[272], vb[272];
++  for (u32 it = 0; it < 4000; ++it) {
++    if (it % 500 == 0) for (auto& b : mem) b = (rng() % 4 < (it / 500) % 4) ? 0 : static_cast<u8>(rng());
++    const u32 blocks = rng() & 1 ? 32 : 8, sz = rng() & 3, mask = (0x800u << (4 + sz)) - 0x800;
++    const u8* block[32];
++    for (u32 b = 0; b < 32; ++b) block[b] = rng() % 200 ? &mem[b * 0x4000] : nullptr;
++    auto step = [](s32 m) { return static_cast<s32>(rng() % static_cast<u32>(2 * m + 1)) - m; };
++    const s32 most = it % 4 == 0 ? 0x1010 : it % 4 == 1 ? 0x20 : 0x300, near = it % 3 ? 0x48000 : 0x7FFFFFF;
++    const kern::RotRow r{block, blocks * 0x4000 - 1, (rng() & 0x1F) << 11, (rng() & 0xF) << 14, mask, 4 + sz, rng() & 1 ? 0 : ~(mask | 0x7FF),
++                   step(near), step(near), step(most), step(most), (rng() & 1) != 0, (rng() & 1) != 0};
++    std::memset(va, 0, sizeof va); std::memset(vb, 0, sizeof vb);
++    u32 pa = 0, pb = 0;
++    const int a = kern::ref::rot_row(r, va, &pa), b = N::rot_row(r, vb, &pb);
++    if (a != b) { std::fprintf(stderr, "FAIL rot_row returns %d vs %d (iteration %u)\n", a, b, it); ++failures; continue; }
++    if (a < 0) continue;
++    CHECK_SAME("rot_row", va, vb, 512);
++    if (pa != pb) { std::fprintf(stderr, "FAIL rot_row palettes (iteration %u)\n", it); ++failures; }
++  }
++  alignas(16) u8 w[256], wa[256], wb[256];
++  for (u32 it = 0; it < 200; ++it) {
++    for (u32 i = 0; i < 256; ++i) { w[i] = rng() & 1 ? static_cast<u8>(rng()) : 0; wa[i] = wb[i] = static_cast<u8>(rng()); }
++    const u8 val = static_cast<u8>(rng());
++    kern::ref::window_obj(w, val, wa); N::window_obj(w, val, wb);
++    CHECK_SAME("window_obj", wa, wb, 256);
++  }
++}
++
+ static void test_output() {
+   for (u32 it = 0; it < 200; ++it) {
+     Planes a; a.randomise(); Planes b = a;
+@@ -689,6 +720,7 @@ int main() {
+   test_output();
+   test_colour();
+   test_bmp_rows();
++  test_rot_row();
+   test_capture();
+   test_split_merge();
+   test_scale_row();

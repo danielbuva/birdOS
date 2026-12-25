@@ -1,32 +1,4 @@
 {
-  "providers/drastic.tar.gz": {
-    "evidence": [
-      "docs/ALPHA.md: included without confirmed author permission; docs/DISTRIBUTION_READINESS.md: owner decision and unresolved redistribution gate",
-      "tools/system/providers.sh and tools/system/install-providers.sh: prebuilt binary, stripped output hash expected by recipe; separate source-built wrapper, not emulator source",
-      "Bundled LICENSE.txt points to a forum archive PDF about Raspberry Pi/RetroPie; text of archived February 2017 author post asks not to distribute semi-closed beta; later May 2017 response accepts retaining it in RetroPie. No matched grant for birdOS or this exact AArch64 binary established. Keep redistribution-unconfirmed.",
-      "Bundled emulator README states source is closed; no emulator source provided in exact archive. No outreach performed.",
-      "Custom BIOS replacement readme names Gilead Kutnick and BSD-2-Clause-style terms, but exact bundle contains BIOS binaries and readme, not corresponding assembly/Makefile; this notice does not authorize the emulator binary, game database, logos, or cheat data.",
-      "providers/drastic.tar.gz:drastic/drastic_aarch64/LICENSE.pdf, sha256:697815a8d51d416deb7e5e83ba763e8fb9dae0f7f6f74de12ca2a88a554f4e0a (archive member; not republished or executed)",
-      "providers/drastic.tar.gz:drastic/drastic_aarch64/LICENSE.txt, sha256:c8975ce10800d13f03714d0a86596a48209f4620c7590860c2b8251e68769749 (archive member; not republished or executed)",
-      "providers/drastic.tar.gz:drastic/drastic_aarch64/drastic, sha256:dab3275ef772451b9235b78e64b2d0d041a28ac22937668231088c76b709e218 (archive member; not republished or executed)",
-      "providers/drastic.tar.gz:drastic/drastic_aarch64/drastic_logo_0.raw, sha256:b0dd0be2ae50cae4d2940d6bbdd4efdcf973c91a7bc1943970bb5ff6b860e2eb (archive member; not republished or executed)",
-      "providers/drastic.tar.gz:drastic/drastic_aarch64/drastic_logo_1.raw, sha256:3dfe0b34d12199fa7893587bf2a1a675e1f545b5d8ca040d13c4bc452e4492c7 (archive member; not republished or executed)",
-      "providers/drastic.tar.gz:drastic/drastic_aarch64/drastic_readme.txt, sha256:71a7ed35ac568fa9181ffafdd709d93e42ed39f123d13fca5250482842d36fd4 (archive member; not republished or executed)",
-      "providers/drastic.tar.gz:drastic/drastic_aarch64/game_database.xml, sha256:799fa38ede70742fa8ca297e295caf3b878d0c7ee34643f1f4499d59b7ee4123 (archive member; not republished or executed)",
-      "providers/drastic.tar.gz:drastic/drastic_aarch64/system/drastic_bios_arm7.bin, sha256:6ad5072c3920fd6c8eba2c49d2dd058c296564a11d6013807124a919cf0d66e6 (archive member; not republished or executed)",
-      "providers/drastic.tar.gz:drastic/drastic_aarch64/system/drastic_bios_arm9.bin, sha256:0a4e88c5dfd20ce669b8df45d009974f23fe7cb9b1f2148dbf30b6445eca9bc5 (archive member; not republished or executed)",
-      "providers/drastic.tar.gz:drastic/drastic_aarch64/system/drastic_bios_readme.txt, sha256:ae30cfa598415a01657dcc7c49d639eb76ab1cf175f2de85457e49d26d25865a (archive member; not republished or executed)",
-      "providers/drastic.tar.gz:drastic/drastic_aarch64/usrcheat.dat, sha256:a69264226312f584caf43343d27f0d38213d4fb01758ca01880f509c98fbeb29 (archive member; not republished or executed)",
-      "Exact archive contains 11 files, 17483499 uncompressed bytes; source and installed-candidate correspondence not established"
-    ],
-    "license": "Closed-source emulator by Exophase; historical Raspberry Pi/RetroPie redistribution discussion does not establish permission for the exact birdOS AArch64 binary. Separate custom BIOS notice BSD-2-Clause style; other asset/data rights unresolved.",
-    "patches": [
-      "tools/system/install-providers.sh: strips the staged emulator binary (not performed; expected stripped identity in recipe)",
-      "tools/system/providers.sh: drastic-touch.patch and drastic-save.c apply to separately built libdrastouch wrapper, not the prebuilt emulator"
-    ],
-    "restriction": "redistribution-unconfirmed",
-    "sha256": "b7bbeb7493bcc355619880c0929cf2709e264f0785ab709a9c305e73b1199b30"
-  },
   "providers/reader-djvulibre.tar": {
     "evidence": [
       "tools/system/reader.sh: pinned archive recipe",

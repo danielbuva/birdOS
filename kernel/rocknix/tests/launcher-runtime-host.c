@@ -1062,7 +1062,7 @@ static void reset_storage_handoff_state(void) {
 static int run_storage_handoff_tests(void) {
     unsigned opens;
     unsigned closes;
-    long open_script[5];
+    long open_script[6];
     int ok = 1;
 
     /* The pending-selection queue covers the whole pre-signal interval. The
@@ -1087,19 +1087,21 @@ static int run_storage_handoff_tests(void) {
     open_script[2] = FAKE_FD;
     open_script[3] = FAKE_FD;
     open_script[4] = -ENOENT;
-    set_fake_open_script(open_script, 5U);
+    open_script[5] = -ENOENT;
+    set_fake_open_script(open_script, 6U);
     receive_storage_handoff_signal();
     ok &= check(storage_ready && storage_probe_attempted,
                 "post-signal storage acquisition did not become ready");
-    /* The last one looks for a game to go on with. */
-    ok &= check(fake_open_calls == 5,
-                "post-signal storage acquisition did not perform five exact opens");
+    /* The last two look for a game to go on with: the note, then RESUME GAME. */
+    ok &= check(fake_open_calls == 6,
+                "post-signal storage acquisition did not perform six exact opens");
     ok &= check(fake_close_calls == 4,
                 "post-signal storage acquisition did not close stale and validation descriptors");
-    ok &= check(fake_open_path_count == 5 &&
+    ok &= check(fake_open_path_count == 6 &&
                     strcmp(fake_open_path[0],
                            "/storage") == 0 &&
                     strcmp(fake_open_path[4], "resume") == 0 &&
+                    strcmp(fake_open_path[5], "resume-game") == 0 &&
                     strcmp(fake_open_path[1],
                            "/storage/bird-data/Bird/state") == 0 &&
                     strcmp(fake_open_path[2], "roms") == 0,

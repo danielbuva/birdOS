@@ -61,12 +61,12 @@ class Repo(unittest.TestCase):
                 "LICENSE.md": b"mixed\n", "licenses/GPL-2.0-only.txt": gpl,
                 "projects/ROCKNIX/packages/emulators/libretro/retroarch/sounds/ring.ogg": b"not ours",
                 "projects/ROCKNIX/packages/emulators/libretro/retroarch/package.mk": b"recipe\n"}),
-            "providers/drastic.tar.gz": tgz(self.inputs/"providers/drastic.tar.gz", {"drastic": b"binary"}),
+            "providers/PortMaster.zip": tgz(self.inputs/"providers/PortMaster.zip", {"a": b"binary"}),
         }
         (recipe/"sources").write_text("".join(
             f"{shas[name]} {name} https://example.org/{name}\n" for name in shas if "/" not in name))
         (recipe/"providers.sources").write_text(
-            f"{shas['providers/drastic.tar.gz']} drastic.tar.gz https://example.org/drastic.tar.gz\n")
+            f"{shas['providers/PortMaster.zip']} PortMaster.zip https://example.org/PortMaster.zip\n")
         for name in ("boot.sources", "reader.sources", "armhf.sources", "cores.lock", "ports.sha256"):
             (recipe/name).write_text("")
         (recipe/"VERSION").write_text("0.1.0\n")
@@ -106,8 +106,8 @@ class SourceBundle(Repo):
         self.assertEqual(len(list((out/"birdos").glob("*.tar.gz"))), 1)
         self.assertEqual((out/"locked/engine.tgz").read_bytes(), (self.inputs/"engine.tgz").read_bytes())
         # The closed program stays out, and the manifest says so.
-        self.assertFalse((out/"locked/providers/drastic.tar.gz").exists())
-        self.assertIn("locked/providers/drastic.tar.gz\t-", (out/"MANIFEST.tsv").read_text())
+        self.assertFalse((out/"locked/providers/PortMaster.zip").exists())
+        self.assertIn("locked/providers/PortMaster.zip\t-", (out/"MANIFEST.tsv").read_text())
         with tarfile.open(out/"locked/patches.tgz") as archive:
             names = archive.getnames()
         self.assertFalse([n for n in names if n.endswith(".ogg")])
@@ -225,7 +225,7 @@ class Notices(Repo):
         self.assertNotIn("not a notice", engine)
         # The same long text is written once and named after that.
         self.assertIn('The same text as COPYING in "engine"', (out/"other.txt").read_text())
-        self.assertIn("Exophase", (out/"drastic.txt").read_text())
+        self.assertIn("own release", (out/"PortMaster.txt").read_text())
         self.assertIn("zlib", (out/"zlib-1.txt").read_text())
 
     def test_missing_notice(self):

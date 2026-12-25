@@ -214,16 +214,19 @@ static inline u32 hb_over(u32 under, u32 argb) {
 /* One ring of polished metal, smooth at both edges. */
 static void hb_link(int cx, int cy, int r, int thick) {
     int inner = r - thick;
+    int left = cx - r - 1, right = cx + r + 2;
+    if (left < hb_clip.x0) left = hb_clip.x0;
+    if (right > hb_clip.x1) right = hb_clip.x1;
     for (int y = cy - r - 1; y <= cy + r + 1; y++) {
         if (y < hb_clip.y0 || y >= hb_clip.y1) continue;
-        for (int x = cx - r - 1; x <= cx + r + 1; x++) {
-            if (x < hb_clip.x0 || x >= hb_clip.x1) continue;
-            float d = hb_sqrt((float)((x - cx) * (x - cx) + (y - cy) * (y - cy)));
+        int dy = y - cy, dy2 = dy * dy;
+        u32 tone = y < cy - r / 3 ? 0xfdf6ffU : y > cy + r / 3 ? 0x8a6aa8U : 0xbca8d4U;
+        for (int x = left; x < right; x++) {
+            float d = hb_sqrt((float)((x - cx) * (x - cx) + dy2));
             float out = (float)r + 0.5f - d, in = d - (float)inner + 0.5f;
             float cover = out < in ? out : in;
             if (cover <= 0.0f) continue;
             if (cover > 1.0f) cover = 1.0f;
-            u32 tone = y < cy - r / 3 ? 0xfdf6ffU : y > cy + r / 3 ? 0x8a6aa8U : 0xbca8d4U;
             hb_back[y * HW + x] = hb_mix(hb_back[y * HW + x], tone, (u32)(cover * 256.0f));
         }
     }
@@ -262,6 +265,42 @@ static void hb_hang(const struct hb_piece *p, int du, int dv, int shadow, struct
     if (y0 < hb_clip.y0) y0 = hb_clip.y0;
     if (x1 > hb_clip.x1) x1 = hb_clip.x1;
     if (y1 > hb_clip.y1) y1 = hb_clip.y1;
+    /* At rest the source columns are integral, and each row has a fixed
+     * vertical fraction (the small charm hangs half a pixel lower). The
+     * same source-pixel bounds apply as for the rotated sampler. */
+    if (a == 0.0f) {
+        int left = p->x + du - size / 2;
+        int top = p->y + dv + p->ring - size / 32;
+        if (x0 < left) x0 = left;
+        if (y0 < top) y0 = top;
+        if (x1 > left + size - 1) x1 = left + size - 1;
+        if (y1 > top + size - 1) y1 = top + size - 1;
+        if (x0 >= x1 || y0 >= y1) return;
+        u32 fv = (u32)(size % 32) * 8U;
+        for (int y = y0; y < y1; y++) {
+            const u32 *at = art + (y - top) * size + (x0 - left);
+            u32 *out = hb_back + y * HW + x0;
+            int n = x1 - x0;
+            if (shadow) {
+                for (; n; n--, at++, out++) {
+                    u32 alpha = at[0] >> 24;
+                    if (alpha) *out = hb_mix(*out, 0x6b3f86U, alpha * 56U >> 8);
+                    else if ((at[1] | at[size] | at[size + 1]) >> 24) *out &= 0xffffffU;
+                }
+            } else if (!fv) {
+                for (; n; n--, at++, out++)
+                    if (at[0] >> 24) *out = hb_over(*out, at[0]);
+            } else {
+                for (; n; n--, at++, out++) {
+                    u32 rb = (at[0] & 0xff00ffU) * (256U - fv) + (at[size] & 0xff00ffU) * fv;
+                    u32 ag = (at[0] >> 8 & 0xff00ffU) * (256U - fv) + (at[size] >> 8 & 0xff00ffU) * fv;
+                    u32 pixel = (rb >> 8 & 0xff00ffU) | (ag & 0xff00ff00U);
+                    if (pixel >> 24) *out = hb_over(*out, pixel);
+                }
+            }
+        }
+        return;
+    }
     int stepu = (int)(cosine * 65536.0f), stepv = (int)(-sine * 65536.0f);
     for (int y = y0; y < y1; y++) {
         float dx = (float)x0 - ox, dy = (float)y - oy;

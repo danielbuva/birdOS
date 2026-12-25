@@ -100,11 +100,6 @@ def audit(review=None, manifests=()):
                         "review paths and evidence must be explicit")
             require(bool(r["evidence"]), "source review needs evidence")
             row.update({k:v for k,v in r.items() if k != "sha256"}, status="review-recorded")
-        if key == "providers/drastic.tar.gz":
-            row.update(credit="Exophase, author of DraStic",
-                       restriction="redistribution-unconfirmed",
-                       status="needs-owner-review")
-            row["evidence"] = [*row["evidence"], "docs/ALPHA.md"]
         result.append(row)
     return dict(locked_inputs=result, conditional_inputs=conditional_sources(),
                 buildroot_declared_packages=reports,

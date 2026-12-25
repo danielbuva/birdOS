@@ -30,14 +30,16 @@ starts while more than five wait for a handheld. dani can't help by hand for a w
 | exFAT: new files, deleted files | on | A save, a state and a delete, timed, then the card checked | |
 | Updater, looks beside the file | on | 21 itself, with C's looks and a language beside it | L2+R2 on a card without a build to go back to |
 | Big emulators as parts, Add or delete | on | First game of each from its part, timed. PSP deleted and added again | |
-| N64: 20's core. The [later repairs](HANDHELD_CHECKS.md#n64-repairs-one-at-a-time) are off, one switch each | as in 20 | Nothing new. Each repair comes in a later build, once C has played the games it changes | |
+| N64: 20's core, with Yoshi's Story on GLideN64 (its texts were bands of dots in 20). The [later repairs](HANDHELD_CHECKS.md#n64-repairs-one-at-a-time) are off, one switch each | that one line on | Yoshi's Story: the pause menu's lines are readable in a picture of the screen. Each repair comes in a later build, once C has played the games it changes | |
 | Saves that move with the emulator | on | SC1 to SC3, with a test game | |
 | Quick panel, notices, patches, new background | on | M10, PA1 to PA3, a broken game file, SP6 | How the panel feels |
 | Haptics | off until chosen, as built | The motor's times | Whether it feels good |
 | ScummVM's two parts, reader with the safer archive library | on | One game with the fonts, a CBR | |
 
 **Not in 21:** the split loader, `START` and the updater's half for it, the two-half kernel, charger start, and every switch in
-[the last table](#features-that-wait-for-a-handheld) that is off today. `extras.sh off` runs on C before 21 goes on, and what C passed with 20 goes back on after.
+[the last table](#features-that-wait-for-a-handheld) that is off today. `extras.sh off` runs on C before 21 goes on, and what C passed with 20 goes back on after:
+the in-game menu and the performance display first. **Bezels stay off in 21** ([one plane for three](#clashes-found)) unless the repair is on `main`
+and checked by the freeze. The system draws one only after a choice in the Game picture app, so off means that this app isn't put on C.
 
 ### One day
 
@@ -225,7 +227,7 @@ Until the freeze says otherwise 21 may replace 15 and newer, as 20 does.
   ([23 ms](KERNEL_SPECIALIZATION.md#names-and-unused-exports)), `unused_calls_off` and `only_a53`, 35 ms together (E). A build of our own for A with
   all three on, before the freeze, would settle them together.
 - **RetroArch:** `bird-early.patch` and the changed save headers. **Reader:** `reader.patch`.
-- **Cores:** mGBA, Gambatte, N64 as in build 20 (its [eight later switches](HANDHELD_CHECKS.md#n64-repairs-one-at-a-time) off), Saturn (switch off), ScummVM and its two new parts.
+- **Cores:** mGBA, Gambatte, N64 as in build 20 but Yoshi's Story on GLideN64 (its [nine later switches](HANDHELD_CHECKS.md#n64-repairs-one-at-a-time) off), Saturn (switch off), ScummVM and its two new parts.
 - **SYSTEM:** new `bird-carry` and `usr/share/bird/bird-patch.py`; `bird-scope`, `bird-ready`, `bird-store`,
   `bird-game-menu`, PipeWire and `bird-audio` changed.
 - **Looks:** the menu's tree changed, so every look, converted theme and language file made for 20 is
@@ -327,6 +329,10 @@ SYSTEM now. The rule: what only a background job uses never goes into `bird/`.
   into the container. Fixed. `test-recipe-mounts.py` now checks every file a recipe names.
 - **Backup and sync against emulator choices:** they copied only the usual emulator's save. Fixed on `main`.
 - **Sega CD's three files** were three saves to the sync. Fixed on `main`.
+- **One plane above the game, three that want it** (planes looked at on C, 2026-12-25): a bezel, the performance display and
+  the in-game menu. The display took the plane from a chosen bezel until the game ended. Repaired on `main`, on a pretend
+  display only: with a bezel the text is drawn into the bezel's own picture, and the menu borrows the plane and gives it back.
+  In 21 the menu and the display still come first. PD1 and GM5 on C say whether bezels may be on as well.
 
 - **The menu program looked over its size limit**, in the cloud only: clang 18 writes it 4.3 KB larger than the
   Mac's compiler. The limits had been raised for that. They now count for the shipping compiler and are 2.5 KB lower;

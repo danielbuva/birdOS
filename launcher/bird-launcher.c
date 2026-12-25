@@ -8576,45 +8576,106 @@ static __attribute__((noinline, minsize)) void refresh_card_catalog(void) {
                       sizeof(catalog_runtime_storage[0]));
 }
 
-/* bird-standby saved a game, switched off and left its path (docs/
- * RECENT_GAMES.md). Go on there, unless someone is at the buttons: any press
- * during the start stays in the menu. The note goes first, so a game that
- * hangs is not opened again. With an empty battery and no charger the note
- * stays for a later start (docs/LOW_BATTERY.md). */
+/* What the next start opens by itself (docs/RECENT_GAMES.md). bird-standby
+ * saved a game, switched off and left its path: go on there. With RESUME GAME
+ * on ALWAYS and no note, the newest game of the recent log opens too. Never
+ * with someone at the buttons, and with an empty battery and no charger it
+ * waits for a later start (docs/LOW_BATTERY.md). */
 #define RESUME_NOTE MENU_DIM_SETTING_DIRECTORY "/resume"
+/* Left by a start of the ALWAYS kind until a game is left for the menu. A game
+ * that freezes the handheld is not opened a second time. */
+#define RESUME_TRIED MENU_DIM_SETTING_DIRECTORY "/resume-tried"
+#define RESUME_TRIED_TEMP RESUME_TRIED ".new"
+#define RESUME_ALWAYS 1U /* the second choice in menu.tsv */
 
-static __attribute__((noinline, minsize)) void take_resume_note(void) {
-    static char line[CATALOG_PATH_MAX_BYTES + 2U];
-    u64 held[12] = {0};
-    long count = read_small_file(RESUME_NOTE, line, sizeof(line));
-    struct pending_launch_state launch;
-    u32 item;
-    if (count < 0) return;
+static int resume_waits_for_charge(void) {
 #if BIRD_BATTERY_EMPTY
     if (battery_percent < 0) battery_percent = read_battery_percent();
     if (battery_percent >= 0 && battery_percent <= EMPTY_PERCENT && charging_state != 1) {
         log_text("resume_note result=kept battery=empty\n");
-        return;
+        return 1;
     }
 #endif
-    if (fixed_unlink(RESUME_NOTE) < 0) return;
-    /* No end of line: the power went while it was written. */
-    if (!count || line[count - 1] != '\n') return;
-    line[--count] = 0;
-    if (!count || menu_button_seen || pending_launch.kind != PENDING_LAUNCH_NONE)
-        return;
+    return 0;
+}
+
+static __attribute__((noinline, minsize)) int someone_at_the_buttons(void) {
+    u64 held[12] = {0};
+    if (menu_button_seen || pending_launch.kind != PENDING_LAUNCH_NONE) return 1;
     if (sys_ioctl(input_fd, EVIOCGKEY_HELD, held) >= 0)
         for (u32 i = 0U; i < 12U; i++)
-            if (held[i]) return;
-    item = find_item(line, (u32)count);
-    if (item >= ITEM_MEDIA) return;
-    launch = launch_of_item(item);
+            if (held[i]) return 1;
+    return 0;
+}
+
+static __attribute__((noinline, minsize)) void open_at_start(u32 item) {
+    struct pending_launch_state launch = launch_of_item(item);
     active_system = catalog_entry_system(item);
     selection = item - catalog_system_first(active_system);
     view = VIEW_GAMES;
     show_view();
     queue_pending_launch(launch.kind, launch.index, launch.active_index);
     log_text("resume_note result=queued\n");
+}
+
+/* The newest game opened, or ITEM_NONE: songs, films, books and apps are
+ * passed over, and a game the card no longer has ends the search. */
+static __attribute__((noinline, minsize)) u32 newest_game(void) {
+    char text[RECENT_WINDOW];
+    struct recent_line line[RECENT_LINES];
+    u32 skipped, lines;
+    long used = read_recent_tail(text, &skipped);
+    if (used <= 0) return ITEM_NONE;
+    lines = split_recent(text, (u32)used, skipped, line);
+    for (u32 i = 0U; i < lines; i++) {
+        const char *path = text + line[i].at;
+        u32 item;
+        if (*path != '/') continue;
+        item = find_item(path, line[i].length);
+        if (item < ITEM_MEDIA) return item;
+        if (item == ITEM_NONE &&
+            !line_starts(path, line[i].length, CATALOG_MEDIA_ROOT))
+            break;
+    }
+    return ITEM_NONE;
+}
+
+/* A locked menu, anyone but the first player and a hidden recent list all end
+ * in the menu. So does a mark that can't be written. */
+static __attribute__((noinline, minsize)) void take_last_game(void) {
+    char tried[2];
+    u32 item;
+    if (menu_lock || person_id[0] || !read_recent_limit()) return;
+    if (read_small_file(RESUME_TRIED, tried, sizeof(tried)) >= 0) {
+        log_text("resume_last result=skipped last_time=not-left\n");
+        return;
+    }
+    if (someone_at_the_buttons() || resume_waits_for_charge()) return;
+    item = newest_game();
+    if (item >= ITEM_MEDIA) return;
+    if (store_setting(RESUME_TRIED_TEMP, RESUME_TRIED, "1\n")) return;
+    open_at_start(item);
+}
+
+static __attribute__((noinline, minsize)) void take_resume_note(void) {
+    static char line[CATALOG_PATH_MAX_BYTES + 2U];
+    long count = read_small_file(RESUME_NOTE, line, sizeof(line));
+    int always = read_setting(SETTING_RESUME_GAME) == RESUME_ALWAYS;
+    u32 item;
+    if (count < 0) {
+        if (always) take_last_game();
+        return;
+    }
+    if (resume_waits_for_charge()) return;
+    if (fixed_unlink(RESUME_NOTE) < 0) return;
+    /* No end of line: the power went while it was written. */
+    if (!count || line[count - 1] != '\n') return;
+    line[--count] = 0;
+    if (!count || someone_at_the_buttons()) return;
+    item = find_item(line, (u32)count);
+    if (item >= ITEM_MEDIA) return;
+    if (always) (void)store_setting(RESUME_TRIED_TEMP, RESUME_TRIED, "1\n");
+    open_at_start(item);
 }
 
 static void probe_storage(void) {
@@ -8718,7 +8779,10 @@ static void probe_storage(void) {
     }
     refresh_menu();
     LOOK((void)look_frame();)
+    /* This menu is the start's own, or it follows a game or a tool: then
+     * the handheld got through. */
     if (STORAGE_READY_SIGNAL[0]) take_resume_note();
+    else (void)fixed_unlink(RESUME_TRIED);
 }
 
 __attribute__((noinline, minsize)) static void load_favorites_and_update_view(void) {
