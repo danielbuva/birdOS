@@ -13,6 +13,8 @@
 # /storage/.config/bird-screen-off-charge/activate.sh (bird-init.h).
 # It waits for apps to be ready first, so a game opened in that first moment may
 # start without them.
+# Where the screen-off charging of bird-usb.sh lies there already (C), that file
+# is kept as charging.sh, runs first at each start, and "off" puts it back.
 #
 # When to run it:
 # - Only after the handheld's install checks: the first start is the signed build.
@@ -23,10 +25,13 @@
 set -u
 R=${EXTRAS_ROOT:-}   # for testing on a computer
 HOOK=$R/storage/.config/bird-screen-off-charge/activate.sh
+CHARGING=${HOOK%/*}/charging.sh
 STATE=$R/storage/bird-data/Bird/state
 MARK='# bird-extras'
 
 ours() { grep -q "^$MARK" "$HOOK" 2>/dev/null; }
+charging() { grep -q "^    printf 'bird screen-off charging: " "$1" 2>/dev/null; }
+put_back() { if [ -e "$CHARGING" ]; then mv "$CHARGING" "$HOOK"; else rm -f "$HOOK"; fi; }
 die() { echo "extras: $*" >&2; exit 1; }
 
 case "${1:-}" in
@@ -34,7 +39,7 @@ on)
     shift
     [ $# -gt 0 ] || die "name what to turn on: menu switch song film"
     [ -d "$STATE" ] || die "no $STATE"
-    [ ! -e "$HOOK" ] || ours || die "$HOOK is someone else's (screen-off charging?). Not touched."
+    [ ! -e "$HOOK" ] || ours || charging "$HOOK" || die "$HOOK is someone else's. Not touched."
     files= words=
     for f; do
         case $f in
@@ -49,35 +54,42 @@ on)
     for w in $words; do echo on > "$STATE/$w"; done
     if [ -n "$files" ]; then
         mkdir -p "${HOOK%/*}" "$R/run/bird"
+        # A copy first, then the new file over the old: at no moment is there none.
+        if charging "$HOOK"; then
+            cp -p "$HOOK" "$CHARGING.new" && mv "$CHARGING.new" "$CHARGING" || die "no copy of $HOOK"
+        fi
         {
             echo "$MARK: $*"
-            echo '[ "${1:-}" = activate ] || exit 0'
-            echo "[ -e '$R/storage/bird-data/Bird/dev/no-extras' ] && exit 0"
+            echo 'done=0'
+            echo "[ ! -e '$CHARGING' ] || sh '$CHARGING' \"\$@\" || done=\$?"
+            echo '[ "${1:-}" = activate ] || exit $done'
+            echo "[ -e '$R/storage/bird-data/Bird/dev/no-extras' ] && exit \$done"
             echo '# Wait until apps are ready (at most a minute). Never fail a start.'
             echo "n=0; while [ ! -e '$R/run/bird/application-contract-ready' ]; do"
-            echo '    n=$((n + 1)); [ "$n" -le 60 ] || exit 0; sleep 1'
+            echo '    n=$((n + 1)); [ "$n" -le 60 ] || exit $done; sleep 1'
             echo 'done'
             for p in $files; do echo ": 2>/dev/null > '$R$p'"; done
-            echo 'exit 0'
+            echo 'exit $done'
         } > "$HOOK.new" && mv "$HOOK.new" "$HOOK"
         for p in /run/bird/game-menu /run/bird/game-switch; do
             case " $files " in *" $p "*) : > "$R$p" ;; *) rm -f "$R$p" ;; esac
         done
     else
-        ours && rm -f "$HOOK"
+        ours && put_back
         rm -f "$R/run/bird/game-menu" "$R/run/bird/game-switch"
     fi
     sync
     echo "extras on: $*"
     ;;
 off)
-    ours && rm -f "$HOOK"
+    ours && put_back
     rm -f "$STATE/keep-song" "$STATE/last-time" "$R/run/bird/game-menu" "$R/run/bird/game-switch"
     sync
     echo "extras off"
     ;;
 status)
     if ours; then head -n1 "$HOOK"; elif [ -e "$HOOK" ]; then echo "hook: someone else's"; else echo "hook: none"; fi
+    [ ! -e "$CHARGING" ] || echo "screen-off charging: kept, runs first"
     for p in "$R/run/bird/game-menu" "$R/run/bird/game-switch" "$STATE/keep-song" "$STATE/last-time"; do
         [ -e "$p" ] && echo "on: ${p##*/}"
     done

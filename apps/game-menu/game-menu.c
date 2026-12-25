@@ -324,10 +324,13 @@ static void host_ready(void *unused)
 }
 
 /* Select+Start, which ends any game (docs/RETURN_PATH.md). The buttons are said to be
- * pressed once more, so there is one way out of a game and one owner of its saves. */
+ * pressed once more, so there is one way out of a game and one owner of its saves.
+ * The kernel passes on changes only: buttons that are down already, because the person
+ * pressed them here, have to come up first or nobody hears that they were pressed. */
 static void quit_game(void)
 {
     static const struct { int code, value; } keys[] = {
+        { BTN_SELECT, 0 }, { BTN_START, 0 },
         { BTN_SELECT, 1 }, { BTN_START, 1 }, { BTN_START, 0 }, { BTN_SELECT, 0 },
     };
     const char *test = getenv("MENU_KEYS");

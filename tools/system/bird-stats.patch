@@ -80,7 +80,14 @@ index 4fe1584..4be3ad2 100644
  }
  
  static bool gfx_ctx_drm_wait_flip(gfx_ctx_drm_data_t *drm, bool block)
-@@ -871,6 +881,7 @@ static void gfx_ctx_drm_destroy_resources(gfx_ctx_drm_data_t *drm)
+@@ -704,5 +714,6 @@ bool bird_pace_skip(void *data)
+    gfx_ctx_drm_wait_flip((gfx_ctx_drm_data_t*)data, false);
+    if ((until = bird_pace_repeat(&bird_pace)) > bird_pace_now())
+       bird_pace_sleep(until);
++   bird_stats_repeat(bird_pace.refreshes);
+    return true;
+ }
+@@ -871,6 +882,7 @@ static void gfx_ctx_drm_destroy_resources(gfx_ctx_drm_data_t *drm)
     gfx_ctx_drm_wait_flip(drm, true);
     /* birdOS: our plane goes before the menu's picture comes back. */
     bird_frame_close();

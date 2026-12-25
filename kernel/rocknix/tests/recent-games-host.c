@@ -28,7 +28,7 @@ static void *shared_memory(size_t bytes) {
 
 #define LOG "recent.txt"
 #define CUT 77 /* exit status of a run that lost power */
-enum { FB = 10, PAD, SOCKET, LIGHT, RUN_DIRECTORY, DIRECTORY, GAME, FILES = 100, COLLECTIONS_DIRECTORY };
+enum { FB = 10, PAD, SOCKET, LIGHT, RUN_DIRECTORY, DIRECTORY, GAME, CLOCK, FILES = 100, COLLECTIONS_DIRECTORY };
 
 struct file {
     char name[40], data[65536];
@@ -55,6 +55,7 @@ static u32 pad_count, pad_at, wakeups;
 static char power[128];
 static u64 power_bytes;
 static u32 pixels[RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT];
+static u32 clock_page[8]; /* the clock chip's words, for a start without the menu */
 static int brightness, button_held;
 static u64 position[16];
 static int appending[16];
@@ -168,6 +169,8 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
         if (!strcmp(base(path), "fb0")) return FB;
         if (!strcmp(base(path), "event4")) return PAD;
         if (!strcmp(path, "brightness")) return LIGHT;
+        if (strstr(path, "7000000.rtc/nvmem1/nvmem")) return CLOCK; /* not the first probed */
+        if (strstr(path, "7000000.rtc/")) return -ENOENT;
         if (!strcmp(path, "/run/bird")) return RUN_DIRECTORY;
         if (!strcmp(path, "/storage") || !strcmp(base(path), "roms") ||
             !strcmp(path, BIRD_DEVICE_BACKLIGHT_DIRECTORY) || !strcmp(base(path), "bird-data") ||
@@ -208,6 +211,11 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
         else return -22;
         return 0;
     case 222: return a4 == FB ? (long)pixels : -ENOENT;
+    case 79: /* every saved state is 1234 bytes, written at 99 */
+        memset((void *)a2, 0, 128);
+        ((u64 *)a2)[6] = 1234;
+        ((u64 *)a2)[11] = 99;
+        return 0;
     case 198: return SOCKET;
     case 50: return 0;
     case 206:
@@ -244,6 +252,11 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
         /* fall through */
     case 67: {
         u64 left;
+        if (a0 == CLOCK) {
+            expect((u64)a2 + (u64)a3 <= sizeof(clock_page), "past the clock's words");
+            memcpy((void *)a1, (char *)clock_page + a3, (size_t)a2);
+            return a2;
+        }
         if (a0 == LIGHT) return snprintf((char *)a1, (size_t)a2, "%d\n", brightness) > 0 ? 4 : 0;
         if (!f) return 0;
         if (!strcmp(f->name, LOG)) card->log_reads++;
@@ -264,6 +277,11 @@ long bird_test_syscall6(long n, long a0, long a1, long a2, long a3, long a4, lon
         }
         u32 keep = (u32)a2;
         u64 at;
+        if (a0 == CLOCK) {
+            expect(n == 68 && (u64)a2 + (u64)a3 <= sizeof(clock_page), "an odd write to the clock");
+            memcpy((char *)clock_page + a3, path, (size_t)a2);
+            return a2;
+        }
         if (a0 == LIGHT) { brightness = atoi(path); return a2; }
         if (!f) return a2;
         if (!strcmp(f->name, LOG)) card->log_writes++;
@@ -1787,12 +1805,112 @@ static void ahead(void) {
     printf("ok - an emulator is asked for once, after a rest, and the wish goes with the menu\n");
 }
 
+#ifdef BIRD_STRAIGHT
+/* A start straight into a game (bird-straight.h): the menu program of the
+ * start, so the card becomes ready while it runs. */
+#define BLACK 0xff000000U
+static const char cmdline[] = "quiet bird_release=v0.1.0-test panic=0\n";
+static int panel_is_black(void) {
+    for (u32 i = 0; i < RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT; i += 7)
+        if (pixels[i] != BLACK) return 0;
+    return 1;
+}
+static void black(void) {
+    expect(panel_is_black(), "something was drawn");
+    expect(!find("bird-first-frame-ready", 0), "black counted as a drawn menu");
+    expect(find("bird-black-ready", 0) != 0, "no mark for the black start");
+    expect(!clock_page[BIRD_STRAIGHT_AT / 4], "the word outlived the start");
+}
+static void menu_shown(void) {
+    expect(!panel_is_black() && find("bird-first-frame-ready", 0), "no menu");
+}
+/* The signal interrupts the wait, so the loop's own check runs next. */
+static void card_comes(void) { receive_storage_handoff_signal(); probe_storage(); straight_check(); }
+/* The panel shows the name or the picture and not the menu. */
+static void game_shown(void) {
+    u32 ink = 0;
+    for (u32 i = 0; i < RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT; i++) ink += pixels[i] != BLACK;
+    expect(ink && ink < sizeof(pixels) / 4 / 3 && !find("bird-first-frame-ready", 0), "not the game alone");
+}
+static void card_comes_to_game(void) { card_comes(); game_shown(); }
+static void card_comes_to_picture(void) {
+    card_comes();
+    expect(pixels[240 * RG34XX_FB_WIDTH + 360] == 0xffbabdbaU && pixels[0] == BLACK,
+           "not the picture, dimmed and centred");
+}
+static void arm(u32 game) {
+    char note[600];
+    new_card();
+    put("cmdline", cmdline);
+    snprintf(note, sizeof(note), "%s\n", catalog_entry_path(games[game]));
+    put("resume", note);
+    memset(clock_page, 0, sizeof(clock_page));
+    memset(pixels, 0x55, sizeof(pixels));
+    clock_page[BIRD_STRAIGHT_AT / 4] = bird_straight_word(cmdline);
+}
+static void straight_starts(void) {
+    u32 i, found = 0;
+    for (i = 0; i < catalog.entry_count && found < 1; i++)
+        if (!strncmp(catalog_entry_path(i), "/storage/roms/GB/", 17)) games[found++] = i;
+    expect(found == 1, "no game in the compiled catalogue");
+
+    scenario = "the card comes and the game starts";
+    arm(0);
+    RUN(ACTION_LAUNCH, {5100, black}, {5400, card_comes_to_game});
+    expect(!find("resume", 0), "the note stayed");
+
+    scenario = "a button";
+    arm(0);
+    RUN(0, {5100, black}, {5200, press_a}, {5201, menu_shown}, {5400, card_comes}, {5401, at_home}, {5402, done});
+
+    scenario = "a slow card";
+    arm(0);
+    RUN(ACTION_LAUNCH, {5900, black}, {6100, menu_shown}, {6200, card_comes});
+
+    scenario = "nothing to open";
+    arm(0);
+    find("resume", 0)->name[0] = 0;
+    RUN(0, {5100, black}, {5400, card_comes}, {5401, menu_shown}, {5402, done});
+
+    for (i = 0; i < 4; i++) {
+        scenario = (const char *[]){ "another build's word", "a new build's try",
+            "starts that did not finish", "no word" }[i];
+        arm(0);
+        if (i == 0) clock_page[BIRD_STRAIGHT_AT / 4] ^= 1;
+        if (i == 1) clock_page[BIRD_TRIAL_AT / 4] = 0x42545232;
+        if (i == 2) put("bird,boot-safe", "\1\1\1\1");
+        if (i == 3) clock_page[BIRD_STRAIGHT_AT / 4] = 0;
+        RUN(0, {5100, menu_shown}, {5101, done});
+    }
+
+    scenario = "its picture";
+    arm(0);
+    {
+        struct file *f = find("resume-picture", 1);
+        struct straight_picture head = { .magic = 0x32504742U, .width = 160, .height = 144,
+                                         .state_size = 1234, .state_time = 99 };
+        const char *path = catalog_entry_path(games[0]), *stem = strrchr(path, '/') + 1;
+        snprintf(head.state, sizeof(head.state), "/storage/states/%.*s.state.auto",
+                 (int)(strrchr(stem, '.') - stem), stem);
+        memcpy(f->data, &head, sizeof(head));
+        memset(f->data + sizeof(head), 0xff, 160 * 144 * 2);
+        f->size = f->synced = sizeof(head) + 160 * 144 * 2;
+    }
+    RUN(ACTION_LAUNCH, {5100, black}, {5400, card_comes_to_picture});
+    printf("ok - a start into a game: black, picture or name, button, slow card, and every case for the menu\n");
+}
+#endif
+
 int main(void) {
     u32 i;
     card = shared_memory(sizeof(*card));
     if (!card) return 1;
     /* Spread over the library, with paths of different lengths. */
     for (i = 0; i < 8U; i++) games[i] = (i * 397U + 3U) % catalog.entry_count;
+#ifdef BIRD_STRAIGHT
+    straight_starts();
+    return 0;
+#endif
     from_play_to_resume();
     on_the_handheld();
     brightness_chord();

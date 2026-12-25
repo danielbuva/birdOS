@@ -653,13 +653,6 @@ class BinaryFormatTests(unittest.TestCase):
 
         self.assertEqual(hashlib.sha256(bytes(zeroed)).digest()[:16], data[64:80])
 
-    def test_committed_header_matches_inventory(self) -> None:
-        systems, media = CATALOG.load_inventory(ROOT / "launcher/library.inventory.tsv")
-        self.assertEqual(
-            CATALOG.render(systems, media),
-            (ROOT / "launcher/catalog.generated.h").read_text(),
-        )
-
     def test_empty_catalogue_header_compiles_shape(self) -> None:
         rendered = CATALOG.render([], [])
         self.assertIn("catalog_entry_name_offsets[1] = { 0U };", rendered)

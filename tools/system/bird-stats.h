@@ -37,6 +37,9 @@ static void bird_stats_rectangle(int x, int y, int w, int h, uint32_t colour);
  * in the top right corner. */
 enum { BIRD_STATS_W = 232, BIRD_STATS_LINE = 22, BIRD_STATS_EDGE = 4, BIRD_STATS_LINES = 5 };
 #define BIRD_STATS_MAX_H (BIRD_STATS_LINES * BIRD_STATS_LINE + 2 * BIRD_STATS_EDGE)
+/* A game's first second holds its start and its first pictures: what is late
+ * there says nothing about play. */
+#define BIRD_STATS_SETTLED 60
 static const int bird_stats_rows[BIRD_STATS_LEVELS] = { 0, 1, 3, 5 };
 
 /* What one second's reading holds. -1: unknown. */
@@ -51,6 +54,8 @@ static struct bird_stats
 {
    /* Counted by the thread that draws the game, taken by the other. */
    unsigned pictures, late, longest_us;
+   unsigned repeats;           /* refreshes the game itself asked to pass without a new picture */
+   unsigned flips;             /* since the panel appeared, up to BIRD_STATS_SETTLED */
    unsigned sequence;          /* of the last page flip */
    int64_t flipped;            /* its time; 0: nothing to compare with */
 
@@ -78,9 +83,19 @@ static inline void bird_stats_picture(bool fresh)
       __atomic_add_fetch(&bird_stats.pictures, 1, __ATOMIC_RELAXED);
 }
 
+/* The game ran and said its picture stays (30 pictures a second in a 60 Hz
+ * game): the refreshes that one takes are not late. */
+static inline void bird_stats_repeat(unsigned every)
+{
+   if (bird_stats.level)
+      bird_stats.repeats += every;
+}
+
 /* A page flip: the refresh it happened in and its time. every is how often a
  * picture is meant to be shown; 0 when the game is not waiting for the panel
- * (fast forward). A refresh beyond that had no new picture: it is late. */
+ * (fast forward). A refresh beyond that had no new picture: it is late. A
+ * repeat can be asked for before the flip of the picture it repeats is
+ * collected, so what this flip doesn't use is left for the next. */
 static inline void bird_stats_flip(unsigned sequence, int64_t ns, unsigned every)
 {
    int64_t gap;
@@ -91,11 +106,19 @@ static inline void bird_stats_flip(unsigned sequence, int64_t ns, unsigned every
    if (bird_stats.flipped && gap < 1000000000LL)
    {
       unsigned refreshes = sequence - bird_stats.sequence;
-      if (every && refreshes > every && refreshes < 120)
-         __atomic_add_fetch(&bird_stats.late, refreshes - every, __ATOMIC_RELAXED);
+      unsigned due       = every + bird_stats.repeats;
+      bird_stats.repeats = due > refreshes ? due - refreshes : 0;
+      if (bird_stats.repeats > 2 * every)
+         bird_stats.repeats = 2 * every;
+      if (every && refreshes > due && refreshes < 120 && bird_stats.flips >= BIRD_STATS_SETTLED)
+         __atomic_add_fetch(&bird_stats.late, refreshes - due, __ATOMIC_RELAXED);
       if (gap / 1000 > __atomic_load_n(&bird_stats.longest_us, __ATOMIC_RELAXED))
          __atomic_store_n(&bird_stats.longest_us, (unsigned)(gap / 1000), __ATOMIC_RELAXED);
    }
+   else
+      bird_stats.repeats = 0;
+   if (bird_stats.flips < BIRD_STATS_SETTLED)
+      bird_stats.flips++;
    bird_stats.sequence = sequence;
    bird_stats.flipped  = ns;
 }
@@ -367,7 +390,7 @@ static bool bird_stats_open(int fd, uint32_t crtc, int screen_w, int screen_h, b
    }
    else if (!bird_stats_plane(fd, crtc, x, y, height))
       return false;
-   bird_stats.pictures = bird_stats.late = bird_stats.longest_us = 0;
+   bird_stats.pictures = bird_stats.late = bird_stats.longest_us = bird_stats.flips = 0;
    bird_stats.quit     = false;
    pthread_condattr_init(&clock);
    pthread_condattr_setclock(&clock, CLOCK_MONOTONIC);

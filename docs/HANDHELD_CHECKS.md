@@ -402,6 +402,25 @@ change Buildroot, FFmpeg, two kernel files and the reader. A Docker trial build 
   eight without and eight with `Bird/dev/sound-late`. **Passes** when the picture comes at least 100 ms sooner in the median,
   every start has its sound from the first frame at the saved volume, and no game fails to start. Then once with PipeWire
   held back past 3 s: the game starts, silent. Then the same eight with `Bird/dev/first-game` as well.
+- **ST1 to ST5 The start without the menu** ([what it is](RECENT_GAMES.md#a-start-without-the-menu), build 22 at the
+  earliest, after B47's numbers). Needed first: whoever starts the game keeps a time limit, so the picture can't stay
+  for good (never turned on without it; agreed with the work on opening games: 10 s from the hand-over to the
+  emulator's start, then the ordinary menu. Time a screen waits on the person, such as carrying a save over or a
+  second card's question, doesn't count. The wait ends with TERM, never KILL: saves are adopted before the
+  emulator starts); a trial build with
+  `-DBIRD_STRAIGHT` and 2.5 KB more in the early menu's limit; `Bird/dev/resume-picture`; RESUME GAME: LAST.
+  - **ST1** (A, no hands) Write the word into the clock's `nvmem` file from the running system and restart: black, the
+    picture, the game; `black_frame_visible` in the log and no `first_frame_visible`; the word is 0 afterwards. Five
+    starts with the word and five without: the game must not come later than with the menu shown first. Note the time
+    from `storage_ready` to the hand-over with and without a kept picture.
+  - **ST2** (A, no hands) A word for another release: menu. The picture's file deleted, or the state changed after it:
+    the game's name, then the game. No note and RESUME GAME: ON: menu. Applications held back: the time limit ends it.
+  - **ST3** (needs dani's hands) Switch off from inside a Game Boy game with the power button, then start: the word
+    lasted over the switch-off. The same after a night off. A start made by plugging in the charger must not open the
+    game.
+  - **ST4** (needs dani's hands) Tap and hold buttons during such a start: the menu every time, and no game afterwards.
+  - **ST5** (needs dani's eyes) The picture beside the game's own first frame, for a Game Boy, a GBA and a PlayStation
+    game: size, place and dimming, and whether the jump or the moment of lit black before it bothers.
 
 - **B44 An emulator read ahead (C, needs no hands, nothing installed, about an hour):** what
   [reading it before its game is chosen](APPS_READY_PATH.md#an-emulator-before-its-game-is-chosen) gains and costs with the real reader.

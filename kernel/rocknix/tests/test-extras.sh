@@ -51,4 +51,36 @@ echo 'echo other' >"$hook"
 if sh "$x" on menu >/dev/null 2>&1; then fail 'overwrote a foreign file'; fi
 sh "$x" off >/dev/null
 [ "$(cat "$hook")" = 'echo other' ] || fail 'foreign file changed'
+# Screen-off charging, as bird-usb.sh installs it, runs first and comes back whole.
+# Here it only says that it was run, and ends as told.
+python3 -B - "${x%/tools/*}/kernel/rocknix/usb-screen-off-charge.py" "$r" >"$hook" <<'EOF'
+import runpy, sys
+text = runpy.run_path(sys.argv[1])["ACTIVATOR"].decode()
+assert text.count("set -eu\n") == 1
+print(text.replace("set -eu\n", f'set -eu\necho "charging $1" >>"{sys.argv[2]}/said"\n. "{sys.argv[2]}/end"\n'), end="")
+EOF
+echo 'exit 0' >"$r/end"
+cp "$hook" "$r/before"
+sh "$x" on menu >/dev/null || fail 'refused screen-off charging'
+sh "$x" on menu switch >/dev/null || fail 'a second on'
+rm -f "$r/run/bird/game-menu"
+sh "$hook" activate || fail 'both together'
+[ -e "$r/run/bird/game-menu" ] || fail 'not switched on beside charging'
+sh "$hook" deactivate || fail 'both together, at the end'
+[ "$(cat "$r/said")" = 'charging activate
+charging deactivate' ] || fail 'charging was not run'
+sh "$x" status | grep -q '^screen-off charging: kept' || fail 'status is silent about charging'
+rm -f "$r/run/bird/game-menu"
+echo 'exit 3' >"$r/end"
+code=0; sh "$hook" activate || code=$?
+[ "$code" = 3 ] || fail "charging's own failure is hidden"
+[ -e "$r/run/bird/game-menu" ] || fail "charging's failure kept the extras off"
+sh "$x" off >/dev/null
+cmp "$hook" "$r/before" || fail 'charging came back changed'
+[ ! -e "${hook%/*}/charging.sh" ] || fail 'a copy was left'
+# Words only: no start hook of ours, so charging stays where it is.
+sh "$x" on menu >/dev/null; sh "$x" on film >/dev/null
+cmp "$hook" "$r/before" || fail 'only words, and charging is not back'
+sh "$x" off >/dev/null
+cmp "$hook" "$r/before" || fail 'off took the charging away'
 echo 'ok - extras'

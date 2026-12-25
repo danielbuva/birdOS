@@ -38,6 +38,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "bird-player.h"
+#include "bird-unfinished.h"
 
 #define FLASH "/flash/bird/"
 #define CONFIG "/storage/.config/"
@@ -880,7 +881,10 @@ int main(int argc, char **argv)
     if (prepare)
         prepare_profiles();
     prepare = false;
-    if (way != 1)
+    if (way != 1) {
         finish();
+        /* Only now, so nobody waits for it. The next start need not go through U-Boot. */
+        (void)clear_unfinished(path(""));
+    }
     return 0;
 }
