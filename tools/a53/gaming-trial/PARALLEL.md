@@ -182,7 +182,15 @@ thread was only 63 % busy. 19's core had `mupen-repeat.patch` for it, which went
 [parallel-again.patch](../../system/parallel-again.patch) is that repair for this core.
 [check-n64-again.py](../../cloud/check-n64-again.py) draws a picture every 2, 3 and 6 refreshes: the same pictures at the same
 time as before, handed over 31, 21 and 21 times in 60 runs instead of 60. The same holds with run-ahead, a loaded state and a
-context that comes and goes. **Owed on C:** the ten games that draw with GLideN64, speed and pause page.
+context that comes and goes. **On C** (December 25, the core's own settings, 85 s): Harvest Moon 64 95.3 %, lowest 75 %, 3.3 s of
+broken sound, against 92.6 %, 64 % and 5.3 s with 19. Its opening film runs at 84 % (19: 75 %), the rest at full speed. A setting
+left over from an older trial (`ParaLLEl N64.opt` in RetroArch's config folder) wins over the core's own: with 640x480 in it the
+same file gave 89.8 %.
+
+**Only the lines a game asks for.** Rogue Squadron's menus are about 170 lines high. The core's option `RemoveFBBlackBars`, on by
+default, showed 240 lines all the same, and below the menu stood what the memory held: noise, or a torn piece of the picture before.
+It is off now, as in 19's core ([check](../../cloud/check-n64-lines.py)). The other two renderers stretch a picture of fewer lines
+over the whole screen; whether a game they draw does that is not looked at yet.
 
 **The copy back.** GLideN64 copies each finished picture into the console's memory, for games that read their own picture. 19
 does that, and all its graphics calls, on a second thread. This core has one thread for everything, so the copy costs the game
