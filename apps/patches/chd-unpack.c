@@ -84,7 +84,7 @@ int main(int argc, char **argv)
         count = tracks(chd, t);
         unit = FRAME;
         if (count <= 0)
-            return fail("not a CD or DVD birdOS can read");
+            return fail("not a CD or DVD that can be read here");
     }
     if (header->unitbytes != (uint32_t)unit || !header->hunkbytes || header->hunkbytes % (uint32_t)unit)
         return fail("unknown layout");

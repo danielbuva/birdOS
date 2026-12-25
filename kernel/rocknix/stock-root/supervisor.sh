@@ -726,13 +726,28 @@ request_reboot() {
 	return "$result"
 }
 
+# The plain goodbye's program (launcher/bird-goodbye.h). No build ships it yet.
+GOODBYE=${BIRD_GOODBYE:-/flash/bird/bird-goodbye}
+
+# The picture for the time switching off takes anyway (bird-goodbye.h): the
+# look's own program beside its menu, or the plain one. It is never waited for.
+# Fails when there is none, as in every build so far, or none is ready.
+goodbye_start() {
+	local own=${LAUNCHER%/*}/goodbye
+	# A theme chosen in the early menu may not be known yet: then the plain one.
+	# Its folder is not waited for, and settle_launcher's line stays unread.
+	[ "$LAUNCHER" != "$OUR_LAUNCHER" ] && [ -x "$own" ] || own=$GOODBYE
+	[ -x "$own" ] || return 1
+	"$own" </dev/null >/dev/null 2>&1 &
+}
 request_poweroff() {
 	local result
 	CARD_GIVEN_UP=
 	close_game || return $?
 	select_shutdown_mode writing || return $?
 	# Perceived shutdown ends when the light goes out: do it before any I/O.
-	[ "$SHUTDOWN_MODE" = ordered ] || { backlight_power 4; panel_sleep; }
+	[ "$SHUTDOWN_MODE" = ordered ] || { [ "${1:-}" = menu ] && goodbye_start; } ||
+		{ backlight_power 4; panel_sleep; }
 	settle_logs
 	uptime_now "Bird shutdown requested boot_id=$BOOT_ID mode=$SHUTDOWN_MODE uptime=" \
 		>"$SHUTDOWN_LOG"
@@ -1166,6 +1181,17 @@ run_update() {
 	return 0
 }
 
+# Manage > Software > Emulators (docs/CHOICES.md). Its screen runs the updater
+# for the ones that are parts.
+run_emulators() {
+	if [ ! -x /usr/bin/bird-emulators ]; then
+		printf 'bird emulators not on this card\n'
+	elif ! python3 -B /usr/bin/bird-emulators "/flash/bird-releases/$RELEASE_ID"; then
+		printf 'bird emulators screen failed; returning to launcher\n'
+	fi
+	return 0
+}
+
 # Tools > Bluetooth (docs/BLUETOOTH.md#the-screen). A card without Bluetooth
 # has no program, and the menu comes straight back.
 run_bluetooth() {
@@ -1363,7 +1389,7 @@ dispatch_handoff_action() {
 	uptime_now
 	case "$ACTION" in
 		10) consume_handoff_action && first_game ;;
-		11) consume_handoff_action && request_poweroff ;;
+		11) consume_handoff_action && request_poweroff menu ;;
 		12) consume_handoff_action && run_portmaster ;;
 		13) consume_handoff_action ;;
 		14) consume_handoff_action && request_reboot ;;
@@ -1381,6 +1407,7 @@ dispatch_handoff_action() {
 		26) consume_handoff_action && run_collection_name ;;
 		27) consume_handoff_action && run_players ;;
 		28) consume_handoff_action && run_theme picture ;;
+		29) consume_handoff_action && run_emulators ;;
 		*) rm -f "$HANDOFF_ACTION" ;;
 	esac
 }
@@ -1393,7 +1420,7 @@ read_completed_handoff_action() {
 	# atomic rename. The shared reader rejects partial and multi-line files; the
 	# exact enum below rejects extended single-line prefixes.
 	case "$ACTION" in
-		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28) return 0 ;;
+		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -1906,7 +1933,7 @@ while :; do
 	uptime_now
 	case "$RESULT" in
 		10) run_games ;;
-		11) request_poweroff ;;
+		11) request_poweroff menu ;;
 		12) run_portmaster ;;
 		13)
 			printf 'bird launcher user-requested reload\n'
@@ -1926,6 +1953,7 @@ while :; do
 		26) run_collection_name ;;
 		27) run_players ;;
 		28) run_theme picture ;;
+		29) run_emulators ;;
 		*)
 			printf 'bird launcher unexpected post-frame exit=%s\n' "$RESULT"
 			menu_crashed

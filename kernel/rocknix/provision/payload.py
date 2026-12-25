@@ -240,8 +240,18 @@ def look_online(card, rows):
     rows.append(["file", name, "644", str((card/name).stat().st_size), digest(card/name)])
 
 
+def come_along(folder, card, rows):
+    """The looks and languages beside the build in its update file. Only their
+    list is on BIRD: an update takes the ones a card has (handheld.to_bring)."""
+    import handheld
+    target = card/handheld.ALONG_LIST
+    target.write_bytes(handheld.list_along(folder))
+    target.chmod(0o644)
+    rows.append(["file", handheld.ALONG_LIST, "644", str(target.stat().st_size), digest(target)])
+
+
 def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b"", rescue_key=None, apps_key=None,
-                    release_build=False, pack=False):
+                    release_build=False, pack=False, along=None):
     """Specialize both launchers and the verified hooks. Never touch a loader.
 
     rescue_key is a PEM file of the public keys (release and offline spare) a
@@ -264,6 +274,8 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
                 trust_apps(apps_key, card, rows)
             if release_build:
                 look_online(card, rows)
+            if along is not None:
+                come_along(along, card, rows)
     elif rescue_key is not None:
         raise ValueError("the rescue tool supports layout A only")
     change(contract, "/dev/mmcblk0p6", device)
@@ -295,7 +307,9 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
                  "bird-pictures.h", "bird-search.h",
                  "bird-choices.h", "emulators.generated.h",
                  "bird-person.h", "bird-menu-extras.h",
-                 "bird-collections.h", "bird-look.h", "bird-quick.h", "bird-quick-style.h"):
+                 "bird-collections.h", "bird-look.h", "bird-quick.h", "bird-quick-style.h",
+                 "bird-goodbye.h", "goodbye-quail.generated.h",
+                 "bird-label.h", "bird-words.h"):
         shutil.copyfile(ROOT/"launcher"/name, private/name)
     shutil.copyfile(ROOT/"apps/scraper/bird-art.h", private/"bird-art.h")
     if release_build:

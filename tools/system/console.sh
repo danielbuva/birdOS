@@ -341,6 +341,7 @@ BIRD_RECIPE=/recipe sh /kit/apps/player/build.sh usr/bin/bird-play "$host/aarch6
     -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-together /recipe/bird-together.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
 install -m755 /recipe/bird-link.sh usr/bin/bird-link
+install -m755 /recipe/emulators.py usr/bin/bird-emulators
 # The last 30 seconds of a game (docs/CLIPS.md): the recorder, which runs beside
 # a game only while the setting is on, and the saver, which a button starts.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -O2 -std=gnu11 \
@@ -596,7 +597,7 @@ if [[ $2 != console-packs ]]; then
 fi
 # A program's start asks its libraries for every symbol, one library after the other. The most
 # asked ones first: 1.6 ms less for RetroArch and 2.6 for PPSSPP on B, of `--version` alone
-# (docs/CORTEX_A53.md#programs-find-their-libraries-sooner). Off until a unit has run every program.
+# (docs/CORTEX_A53.md#programs-find-their-libraries-sooner). All 40 programs passed on B, but no game start got measurably shorter: off.
 library_order=0
 [ "$library_order" = 0 ] || python3 -B /recipe/library-order.py . --write
 # What bird-ready has in memory before a first game: these files, the program of the game

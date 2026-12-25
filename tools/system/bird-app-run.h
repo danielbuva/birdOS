@@ -69,6 +69,11 @@ static int package_open(struct package *p, const char *id, const char *word)
     p->sound = false;
     for (at = p->file.text; (n = app_line(&at, "needs", line, sizeof(line), f)); ) {
         p->sound |= !strcmp(f[1], "sound");
+        /* An app that uses the player when the card has it: the radio, the
+         * decks, the scraper's film clips. It starts either way, and a build
+         * without parts ignores the line. */
+        if (!strcmp(f[1], "player"))
+            part_ready("mpv");
         if (n == 3 && !strcmp(f[1], "part") && part_ready(f[2]) != PART_READY) {
             result = PACKAGE_PART;
             goto out;

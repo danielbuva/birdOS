@@ -343,7 +343,7 @@ static void wifi_draw_row(const struct wifi_screen *screen, int index) {
 static void wifi_list_status(const struct wifi_screen *screen) {
     const struct wifi_network *network = &wifi_networks[screen->selected];
     screen_line(400, network->security == WIFI_OTHER
-                       ? "THIS ONE NEEDS A SIGN-IN BIRDOS CAN'T DO YET"
+                       ? "THIS ONE NEEDS A SIGN-IN THIS CAN'T DO YET"
                        : (network->security == WIFI_OPEN
                               ? "OPEN NETWORK, NO PASSWORD"
                               : (screen->radio.scanning ? "STILL LOOKING..." : "")),
@@ -646,7 +646,7 @@ static int wifi_join(struct wifi_screen *screen, const struct wifi_network *netw
     }
     wifi_message("COULDN'T CONNECT TO", network,
                  screen->unseen ? "CHECK THE NAME AND THE PASSWORD"
-                 : network->security == WIFI_OPEN ? "THE NETWORK DIDN'T LET BIRDOS IN"
+                 : network->security == WIFI_OPEN ? "THE NETWORK DIDN'T LET THIS HANDHELD IN"
                                                 : "CHECK THE PASSWORD, OR MOVE CLOSER TO THE ROUTER",
                  network->security == WIFI_OPEN ? "B BACK" : "A TRY AGAIN   B BACK",
                  COLOR_DANGER);

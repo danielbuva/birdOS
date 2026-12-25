@@ -25,6 +25,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import zipfile
 
 from guest_diagnostics import capture, guest_jobs
 
@@ -60,7 +61,7 @@ prepare)
 	cp -r /tree/boot/. /mnt/f/; cp -r /tree/data/. /mnt/d/
 	truncate -s 268435456 /mnt/d/Bird/runtime/storage.ext4
 	umount /mnt/f; umount /mnt/d; echo PREPARED ;;
-repair|A|B|cut|first)
+repair|A|B|bring|cut|first)
 	# As the early system does it: BIRD read-only at /flash, L2+R2 held, then
 	# the real card mode script. Only the USB gadget is stood in for, by plain
 	# files, because QEMU has no device controller.
@@ -77,7 +78,7 @@ repair|A|B|cut|first)
 		echo 1 >/run/sim/gpio-sim/pins/live || echo "GUEST no pins" ;;
 	esac
 	lun=/run/cfg/usb_gadget/birdcard/functions/mass_storage.0/lun.0/file
-	keys=-; case $stage in A|B) keys=$stage ;; esac
+	keys=-; case $stage in A|B) keys=$stage ;; bring) keys=A ;; esac
 	/press "$keys" & usleep 500000
 	# On the device the gamepad is always event4. Here it is the last one made.
 	for pad in /dev/input/event*; do :; done
@@ -87,6 +88,9 @@ repair|A|B|cut|first)
 	(
 		until [ -s $lun ]; do usleep 100000; done; sleep 2
 		[ $stage = B ] && { echo not attached >/run/udc/fake/state; exit; }
+		# The person copies the update file that the screen asks for.
+		[ $stage != bring ] || { mount -t exfat /dev/mmcblk0p2 /mnt/d && mv /mnt/d/download /mnt/d/v1.birdupdate &&
+			umount /mnt/d || echo "GUEST bring"; }
 		: >$lun
 		until [ -s $lun ]; do usleep 100000; done; sleep 2
 		echo not attached >/run/udc/fake/state
@@ -182,7 +186,7 @@ int main(int argc, char **argv) {
         write(fd, e, sizeof(e));
     }
     if (*argv[1] == '-') for (;;) pause();
-    for (int i = 0; i < 600; i++) {
+    for (int i = 0; i < 3000; i++) {
         struct input_event e[2] = { { .type = EV_KEY, .code = key, .value = i & 1 }, { .type = EV_SYN } };
         write(fd, e, sizeof(e));
         usleep(100000);
@@ -383,6 +387,23 @@ def main(kernel, busybox, *modules):
         (damaged/"data/Bird/runtime/v1"/u.SYSTEM).unlink()
         (damaged/"boot"/u.SELECTOR).write_bytes(b"torn")
         shutil.copytree(work/"v1", damaged/"data/Bird/incoming/v1")
+        # The same damage, and no bundle: a person's update file, whole and rotten.
+        file, rotten, absent = work/"with-file", work/"with-rotten", work/"with-none"
+        packed = damaged/"v1.birdupdate"
+        with zipfile.ZipFile(packed, "x", zipfile.ZIP_STORED) as archive:
+            for path in sorted(p for p in (work/"v1").rglob("*") if p.is_file()):
+                with archive.open(zipfile.ZipInfo(path.relative_to(work/"v1").as_posix()), "w", force_zip64=True) as out:
+                    out.write(path.read_bytes())
+        body = packed.read_bytes()
+        packed.unlink()
+        for card, name in ((file, "v1.birdupdate"), (rotten, "v1.birdupdate"), (absent, "download")):
+            shutil.copytree(damaged, card)
+            shutil.rmtree(card/"data/Bird/incoming")
+            put(card/"data", name, body)
+        with_file = {**intact, "d/v1.birdupdate": expected(file)["d/v1.birdupdate"]}
+        at = body.index((work/"v1/boot/KERNEL").read_bytes())
+        put(rotten/"data", "v1.birdupdate", body[:at] + bytes([body[at] ^ 1]) + body[at+1:])
+        as_it_was = expected(rotten)
         # BIRD's copy of the tool is damaged too: the bundle's carries the repair.
         toolless = work/"toolless"
         shutil.copytree(damaged, toolless)
@@ -434,6 +455,7 @@ def main(kernel, busybox, *modules):
         stranger = guest.card("stranger", foreign)
         no_tool = guest.card("no-tool", toolless)
         themed = guest.card("themed", with_theme)
+        filed, rot, brought = (guest.card("card-"+tree.name, tree) for tree in (file, rotten, absent))
 
         def screens():
             """One card from its first start, moved between handhelds with either screen."""
@@ -464,7 +486,7 @@ def main(kernel, busybox, *modules):
                 return card
 
             fresh()
-            release = "v2" if stage in ("A", "B") else "v1"
+            release = "v2" if stage in ("A", "B") and "file" not in name else "v1"
             if cut is not None:
                 text = guest.cut(fresh, "cut", cut, release)
                 assert "LEAVE" not in text, text  # Linux 7 resets before it says so.
@@ -481,7 +503,7 @@ def main(kernel, busybox, *modules):
                 assert guest.kernel_pieces(card, "v1") == 1, name
                 assert cut or "LOG kernel pieces: 1" in text, [x for x in text.splitlines() if "LOG" in x]
             if cut is None:
-                assert bool(log) == (stage == "repair"), "rescue log"
+                assert bool(log) == (stage == "repair" or stage != "B" and "file" in name), "rescue log"
                 guest.check_volumes(card)
             card.unlink()
             return f"ok {name}"
@@ -489,10 +511,14 @@ def main(kernel, busybox, *modules):
         repaired = ("reboot", "card update: 0")
         jobs = [("repair", broken, "repair", repaired, intact),
                 ("repair-without-tool", no_tool, "repair", repaired, intact),
-                ("go-back", newer, "A", ("reboot", "previous build selected"), went_back),
+                ("go-back", newer, "A", ("reboot", "gone back or repaired"), went_back),
                 ("keep-new", newer, "B", ("poweroff", "leaving: unplugged"), after_update),
-                ("our-menu", themed, "A", ("reboot", "previous build selected"), our_menu),
+                ("our-menu", themed, "A", ("reboot", "gone back or repaired"), our_menu),
                 ("keep-theme", themed, "B", ("poweroff", "leaving: unplugged"), chosen),
+                ("file", filed, "A", ("reboot", "gone back or repaired"), with_file),
+                ("file-brought", brought, "bring", repaired, with_file),
+                ("file-not-wanted", rot, "B", ("poweroff", "leaving: unplugged"), as_it_was),
+                ("file-rotten", rot, "A", ("poweroff", "card update: 1"), as_it_was),
                 ("foreign-key", stranger, "repair", ("poweroff", "card update: 1"), untouched)]
         # One stop inside each write and after each point of no return.
         cuts = {"system-writing": "+data/Bird/runtime/v1/.bird-write", "system-renamed": f"+data/Bird/runtime/v1/{u.SYSTEM}",

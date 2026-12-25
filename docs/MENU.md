@@ -263,9 +263,9 @@ be felt. It starts once the card is read; presses before that are still. With th
 driver ignores it. Light is 16 ms at 63% power, Medium 22 ms and Strong 40 ms at full power: guesses, because a
 motor's start-up time can only be felt (MS12).
 
-**Screensaver:** after a minute without a press, a random game's box art and name (with the scraper's pictures) or
-"BIRDOS", at a new place every 10 seconds. The first press only ends it. The screen still dims, 5 minutes after the
-last press instead of 1, and auto sleep counts from the same moment as before. A locked Kids menu shows the name only.
+**Screensaver:** after a minute without a press, a random game's box art and name (with the scraper's pictures) at a
+new place every 10 seconds, or a small grey square without one. The first press only ends it. The screen still dims, 5 minutes after the
+last press instead of 1, and auto sleep counts from the same moment as before. A locked Kids menu shows the square only.
 
 **Clips:** when the highlight has rested a second on a game with its picture beside the list, the clip takes the
 picture's place and repeats. Any press stops it, so nothing is read or drawn while a person scrolls. The menu decodes

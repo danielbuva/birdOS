@@ -163,6 +163,7 @@ if [ $1 = install ]; then
 	python3 -B $work/tool/bird-update.py --device receive $work/tool/key.pub $incoming </link/bundle.tar || exit 1
 fi
 case $1 in old-*) exec python3 -B /link/old/bird-update.py --device ${1#old-} /link/old/key.pub $incoming ;; esac
+case $1 in part-*) part=${1#part-}; exec python3 -B $work/tool/handheld.py part ${part%%-*} ${part#*-} ;; esac
 case $1 in theme-*) exec python3 -B /link/theme.py ${1#theme-} ;; esac  # check-update-writes.py
 exec python3 -B $work/tool/bird-update.py --device $1 $work/tool/key.pub $incoming
 """
@@ -343,7 +344,8 @@ def known(commit):
 
 
 def prepare(work, count=2, *, parts=False, since=None, dress=None, packs=()):
-    """since: the commit whose updater the first half of the builds carry, signed for the loaders it knows.
+    """parts: every build has optional parts, those of CHAIN_PARTS or {release: ({part: needs}, extras)}.
+    since: the commit whose updater the first half of the builds carry, signed for the loaders it knows.
     packs: the builds with bird/ as one file.
     dress(name, boot, public) may change a release before it is signed."""
     u.LOADER, u.LOADER_BYTES = DIGESTS[0], len(LOADERS[0])
@@ -389,10 +391,10 @@ def prepare(work, count=2, *, parts=False, since=None, dress=None, packs=()):
             runtime = work/name/"runtime"
             shutil.rmtree(runtime/"packs")
             (runtime/"components.json").unlink()
-            for part in CHAIN_PARTS[name]:
-                put(runtime, u.pack_file(part), part_payload(name, part))
-            u.sign_build(work/name, key, number, number-1,
-                         CHAIN_PARTS[name], CHAIN_EXTRAS[name])
+            needs, extras = (CHAIN_PARTS[name], CHAIN_EXTRAS[name]) if parts is True else parts[name]
+            for part in needs:
+                put(runtime, u.pack_file(part), part_payload(name, part) if parts is True else noise.randbytes(300000))
+            u.sign_build(work/name, key, number, number-1, needs, extras)
         else:
             u.sign_build(work/name, key, number, number-1)
     u.LOADERS = supported
@@ -413,7 +415,7 @@ def prepare(work, count=2, *, parts=False, since=None, dress=None, packs=()):
     boot, runtime = u.paths(flash, data, "v1")
     shutil.copytree(work/"v1/boot", boot)
     shutil.copytree(work/"v1/runtime", runtime)
-    if parts:
+    if parts is True:
         (runtime/u.pack_file("compat32")).unlink()
         put(data, u.CHOICES, INITIAL_CHOICES)
         put(data, "Bird/state/recent.txt", b"GB/Test.gb\n")

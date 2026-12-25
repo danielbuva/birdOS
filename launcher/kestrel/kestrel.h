@@ -735,7 +735,6 @@ static void kes_home(void) {
         kes_word(KES_XL, x + 14, top + 16, kes_number(numbers[i], ""), KES_INK);
         kes_box(x + 14, top + 58, side - 28, 1, KES_HALO);
     }
-    kes_word(KES_S, x + 14, y + KES_PAGE_H - 54, "BIRDOS", KES_SOFT);
     kes_word(KES_L, x + 14, y + KES_PAGE_H - 36, "KESTREL", KES_INK);
 }
 

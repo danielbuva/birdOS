@@ -341,7 +341,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +core_initcall_sync(bird_late_test);
 --- /dev/null
 +++ b/arch/arm64/mm/bird-late.c
-@@ -0,0 +1,522 @@
+@@ -0,0 +1,574 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * birdOS: kernel code that no start needs arrives after the jump.
@@ -598,6 +598,49 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	return (word & 0x9f00001f) | (page & 3) << 29 | (page & 0x1ffffc) << 3;
 +}
 +
++#ifdef BIRD_LATE_RECORD
++/*
++ * For a unit, in no build: which late code does a start run there, and when? Every page
++ * of it stays closed until the first use, which is written down. Ten seconds later
++ * the log has all of them. A page tells only its first function, so once those
++ * are in front the next kernel may show others.
++ */
++static struct { u32 at, us; } uses[2048];
++static atomic_t used = ATOMIC_INIT(0);
++static u64 use_begin;
++
++static __always_inline bool record_use(unsigned long address)
++{
++	unsigned int n;
++
++	if (!test_bit_acquire((address - ALIGN_DOWN((unsigned long)bird_late, BLOCK)) / BLOCK, done))
++		return false;
++	n = raw_atomic_fetch_inc_relaxed(&used);
++	if (n < ARRAY_SIZE(uses)) {
++		uses[n].at = address - (unsigned long)_text;
++		uses[n].us = (now() - use_begin) / 24;
++	}
++	WRITE_ONCE(*entry(address), pfn_pte(__phys_to_pfn(__pa_symbol(address)), PAGE_KERNEL_ROX));
++	dsb(ishst);
++	isb();
++	return true;
++}
++
++static void record_say(void)
++{
++	unsigned int i, n;
++
++	msleep(10000);
++	n = min_t(unsigned int, atomic_read(&used), ARRAY_SIZE(uses));
++	pr_info("%u uses\n", atomic_read(&used));
++	for (i = 0; i < n; i++)
++		pr_info("use %#x at %u us\n", uses[i].at, uses[i].us);
++}
++#else
++static __always_inline bool record_use(unsigned long address) { return false; }
++static __always_inline void record_say(void) { }
++#endif
++
 +/* From here on nobody can write this code, and only then can anybody run it. */
 +static void publish(unsigned long start, unsigned long end)
 +{
@@ -612,6 +655,9 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	for (at = fill; at < fill + (end - start); at += PAGE_SIZE)
 +		asm volatile("tlbi vaale1is, %0" :: "r" (__TLBI_VADDR(at, 0)));
 +	dsb(ish);
++#ifdef BIRD_LATE_RECORD
++	return;
++#endif
 +	for (at = start; at < end; at += PAGE_SIZE) {
 +		pte_t new = pfn_pte(__phys_to_pfn(__pa_symbol(at)), PAGE_KERNEL_ROX);
 +
@@ -712,6 +758,8 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +{
 +	unsigned int core = raw_smp_processor_id(), n;
 +
++	if (record_use(address))
++		return;
 +	/* Too early for all of this. The loader's watchdog runs and ends it. */
 +	while (!stacks)
 +		cpu_relax();
@@ -748,6 +796,9 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	__set_fixmap(FIX_BIRD_MMC, MMC0, FIXMAP_PAGE_IO);
 +	__set_fixmap(FIX_BIRD_WATCHDOG, WATCHDOG & PAGE_MASK, FIXMAP_PAGE_IO);
 +	test_setup();
++#ifdef BIRD_LATE_RECORD
++	use_begin = now();
++#endif
 +	dsb(ishst);
 +	isb();
 +	if (!table.blocks || initrd_end - initrd_start <= table.packed)
@@ -844,6 +895,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	}
 +	ready = true;
 +	mutex_unlock(&calls_lock);
++	record_say();
 +	return 0;
 +}
 +

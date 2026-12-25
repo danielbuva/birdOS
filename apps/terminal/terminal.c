@@ -582,7 +582,7 @@ static void first_time(void)
     snprintf(path, sizeof(path), "%s/seen", home ? home : "/tmp");
     if (!access(path, F_OK))
         return;
-    kit_message("ALL OF BIRDOS", "Commands here can change and delete anything on the card, also games and saves.");
+    kit_message("THE WHOLE SYSTEM", "Commands here can change and delete anything on the card, also games and saves.");
     int fd = open(path, O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
     if (fd >= 0)
         close(fd);

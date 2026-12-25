@@ -38,8 +38,9 @@ don't shorten it.
    file or a zero byte starts the script as before. The log keeps its lines, so `bird-bench.py shutdown` reads it.
 3. **No `timeout` around `systemctl --force`** (step 6). The client now gives up by itself after 2 s for asking and 2 s for
    the answer. That also holds for its other calls.
-4. **Off by default: the panel sleeps from the press** (step 10). The same 120 ms, beside steps 3 to 9 instead of after
-   them. The file `/run/bird/panel-early` turns it on until the next start. A refused or failed shutdown wakes the panel
+4. **Off by default: the panel sleeps from the press** (step 10). The same 120 ms, beside steps 3 to 7 instead of after
+   them. Not beside 8 and 9: the process writing `blank` is inside the driver for the whole wait, and PID 1 ends step 7
+   only when it too has ended (from the source, not run). The file `/run/bird/panel-early` turns it on until the next start. A refused or failed shutdown wakes the panel
    before the light. It is off because no unit has blanked its panel this way.
 
 Together 35 to 50 ms E without the trial and up to 120 more with it.
@@ -49,6 +50,46 @@ Together 35 to 50 ms E without the trial and up to 120 more with it.
 half are orphans, one that writes its save 400 ms after TERM, or 12 s, and one that ignores TERM. Every save was whole at the
 next start and the volume was marked clean after every orderly ending. The host test covers the settings,
 the refusals and the panel. No unit has run it.
+
+## A goodbye on the screen (in no build)
+
+dani asked for it on 2026-12-24. The picture is a small program of its own: `bird-launcher.c` built with
+`-DBIRD_GOODBYE` ([bird-goodbye.h](../launcher/bird-goodbye.h)) draws one still picture and ends. No start reads it,
+and the early and final launchers are byte for byte what they are without it. The plain one is 15 KB (8 KB packed),
+`build-bird-local-binary.sh --build goodbye`; a look's is `BIRD_GOODBYE_PROGRAM=1 tools/look/build.sh`, 75 to 570 KB
+for the three drawn so far.
+
+For the menu's own Shutdown `request_poweroff` starts the program beside the chosen menu (`goodbye` in a theme's
+folder) or `/flash/bird/bird-goodbye`, leaves the light on and waits for nothing. No file, as in every build so far,
+and the light goes out at once. A theme chosen in the early menu
+whose folder is not known yet gets the plain one. Restart, the sleep timer,
+a held button and the empty battery show nothing new. PID 1 ends the program with everything else.
+
+The picture stays until the kernel puts the panel to sleep (step 10), or only until step 7 with the switch below. How
+long either is on a unit is not measured: P1 with the marks of steps 7 to 9 tells, and P3 by eye. Nor is the read of
+the program from the card while the saves are written. Before it ships, the build has to put the file on the card and
+in its inventory.
+
+## The panel beside the card (off)
+
+With `/run/bird/panel-beside` there, PID 1 darkens the panel once every program has ended (step 7), in a process of its
+own, and waits for it only after the card is put away, at most 1 s. A panel still not done then is left to it: PID 1
+does not call `reboot()` itself, which would probably wait behind the same driver, but takes its way past a stuck card
+(a process calls `reboot()`, a forced restart after 5 s, also when a power off was asked for). The panel's 120 ms run beside steps 8 and 9, so a
+power off or restart gets shorter by the time those take, up to 120 ms. It does not depend on the goodbye. The driver
+allows it: its whole power-down, ENTER_SLEEP, the 120 ms, reset and supply off, is done by the one write to
+`fb0/blank` (from the source). `panel-early` (step 10, idea 4) can't give this gain: PID 1 waits for the supervisor's
+writer before step 8.
+
+**Not known until a unit has run it:** what is gained (P1: from `all ended` to `card put away`, at most 120 ms),
+and that a panel blanked this way, with the card written while the driver holds the console's lock, is fine.
+
+**Before the switch goes on, on A:** the guest's stuck panel is only a long sleep in the panel's place, not a driver
+that really hangs. That PID 1 still gets the handheld off then is not seen until a unit shows it.
+
+**In a guest** ([check-session-note-qemu.py](../tools/system/check-session-note-qemu.py)), with a 120 ms sleep in the
+panel's place, the card is put away while it sleeps: `all ended` 8 ms, `card put away` 106, `panel asleep` 137. A
+program that can't end for 120 ms holds `all ended` back that long.
 
 ## A game still open
 
