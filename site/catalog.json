@@ -1704,6 +1704,12 @@
     "depth": 1
    },
    {
+    "id": "menu-manage-software-emulators",
+    "name": "Emulators",
+    "root": "manage",
+    "depth": 0
+   },
+   {
     "id": "menu-manage-appearance",
     "name": "Appearance",
     "root": "manage",
