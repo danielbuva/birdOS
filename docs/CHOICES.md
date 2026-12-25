@@ -74,15 +74,17 @@ no start and no launch, and an update keeps it without effect.
 
 ### Changing it on the handheld
 
-Manage > Software > Add or delete ([emulators.py](../tools/system/emulators.py), host tests only, on
+Manage > Software > Add or delete emulators ([emulators.py](../tools/system/emulators.py), host tests only, on
 no handheld) lists the big things only, each ON CARD or DELETED: PSP, DS, arcade, ScummVM and its
 two data parts, PortMaster, 32-bit ports and Books. The small emulators have no row. Deleting asks
 first and says what stays; deleting PortMaster takes the 32-bit ports with it. It frees the part
 alone: the copy of PortMaster in the ports folder stays for the person's ports. For arcade and
 ScummVM, which have save folders of their own, it then asks "Delete game save files too?" with No
-first, and counts the games, every player's. Only that emulator's folders go, never games, and
-copies made by backup or sync stay. Adding one back needs an update file of the running build on the
-card. A guest changes nothing. The screen's texts are English only so far.
+first, and counts the games, every player's. Only that emulator's folders go, never games. X or Y
+there cancels like B, and a B pressed while it deletes keeps the save files. Backup and sync never
+delete, so their copies stay and deleted saves can come back with the next sync. Adding one back
+needs an update file of the running build on the card. A guest changes nothing. The screen's texts
+are English only so far.
 
 ### What became a pack before that
 

@@ -29,11 +29,12 @@ for line in sys.stdin:
     (here / "answers").write_text("\\n".join(answers[1:]))
     print(answers[0] if answers else "back", flush=True)
 """
-UPDATER = """import os, pathlib, sys
+UPDATER = """import os, pathlib, sys, time
 here = pathlib.Path(os.environ["TEST"])
 with (here / "asked").open("a") as log:
     log.write(" ".join(sys.argv[2:]) + "\\n")
 data = pathlib.Path(os.environ["BIRD_DATA"])
+time.sleep(float(os.environ.get("SLOW", 0)))
 if sys.argv[3:] and sys.argv[3] == os.environ.get("FAILS"):
     sys.exit(1)
 if sys.argv[2] != "forget":
@@ -127,39 +128,66 @@ with tempfile.TemporaryDirectory() as directory:
 
 # The same screen with the real bird-ask and real button presses: the made-up
 # screen above can't see a difference in what the two say to each other.
+def press(app, button, wait=True):
+    before = app.pixels()
+    app.press(button)
+    if not wait:
+        return
+    for _ in range(500):
+        time.sleep(0.01)
+        if app.pixels() != before:
+            time.sleep(0.3)
+            return
+    raise AssertionError(f"{button} changed nothing on the screen")
+
+
+def real(directory, steps, slow=0):
+    """Arcade on a fresh card, taken to the question about saves. Returns what
+    the updater was asked, and whether the saves are still there."""
+    tmp = pathlib.Path(tempfile.mkdtemp(dir=directory))
+    data, release = card(tmp)
+    (tmp / "asked").write_text("")
+    app = try_app.App([sys.executable, "-B", str(SCREEN), str(release)], env=dict(
+        TEST=str(tmp), BIRD_DATA=str(data), BIRD_REAL_DATA=str(data), SLOW=str(slow),
+        BIRD_CMDLINE=str(tmp / "cmdline"), BIRD_ASK=str(pathlib.Path(directory) / "bird-ask")))
+    try:
+        time.sleep(1)
+        press(app, "a")     # DELETE ARCADE?
+        press(app, "a")     # yes: DELETE GAME SAVE FILES TOO?
+        steps(app)
+        time.sleep(2)                   # back at the list
+        press(app, "b", wait=False)     # out of it
+        assert app.end() == 0
+    finally:
+        if app.process.poll() is None:
+            app.process.kill()
+    return (tmp / "asked").read_text(), (data / "Saves/fbneo_p2/ARCADE/a.zip/a.srm").exists()
+
+
+def presses(*buttons):
+    return lambda app: [press(app, b) for b in buttons]
+
+
+def b_while_deleting(app):
+    press(app, "down")
+    press(app, "a")                     # yes, delete them
+    time.sleep(0.5)
+    app.press("b")                      # on the page with no button to offer
+    time.sleep(2.5)
+    press(app, "a")                     # SAVE FILES KEPT, and the list again
+
+
 cc = shutil.which("cc")
 if not cc:
     print("skip - no compiler, the real buttons were not pressed")
 else:
     with tempfile.TemporaryDirectory() as directory:
-        tmp = pathlib.Path(directory)
-        data, release = card(tmp)
-        subprocess.run([cc, "-o", str(tmp / "bird-ask"), *(str(ROOT / "apps/kit" / n) for n in
+        subprocess.run([cc, "-o", str(pathlib.Path(directory) / "bird-ask"), *(str(ROOT / "apps/kit" / n) for n in
                         ("bird-ask.c", "bird-kit.c", "qrcodegen.c"))], check=True)
-        (tmp / "asked").write_text("")
-        app = try_app.App([sys.executable, "-B", str(SCREEN), str(release)], env=dict(
-            TEST=str(tmp), BIRD_DATA=str(data), BIRD_REAL_DATA=str(data),
-            BIRD_CMDLINE=str(tmp / "cmdline"), BIRD_ASK=str(tmp / "bird-ask")))
-        try:
-            def press(button):
-                before = app.pixels()
-                app.press(button)
-                for _ in range(500):
-                    time.sleep(0.01)
-                    if app.pixels() != before:
-                        time.sleep(0.3)
-                        return
-                raise AssertionError(f"{button} changed nothing on the screen")
-
-            time.sleep(1)
-            press("down")   # DS, which keeps no saves to ask about
-            press("a")      # DELETE DS?
-            press("a")      # yes, and the list again
-            assert (tmp / "asked").read_text() == "delete ds\n", (tmp / "asked").read_text()
-            app.press("b")
-            assert app.end() == 0
-        finally:
-            if app.process.poll() is None:
-                app.process.kill()
+        assert real(directory, presses("a")) == ("delete arcade\n", True)
+        assert real(directory, presses("down", "a")) == ("delete arcade\n", False)
+        for button in ("b", "x", "y"):
+            assert real(directory, presses(button)) == ("", True), button
+        assert real(directory, b_while_deleting, slow=1.5) == ("delete arcade\n", True)
 
 print("PASS the emulators screen deletes and adds the big ones, and asks about saves")
