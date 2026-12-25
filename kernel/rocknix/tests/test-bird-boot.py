@@ -231,12 +231,12 @@ class BirdBoot(unittest.TestCase):
         loader = os.urandom(40960) + fit(parts)
         proper = package['uboot'](loader)
         self.assertEqual(proper, parts['uboot'] + parts['fdt-1'])
-        program = os.urandom(64 * 1200 + 8)
+        program = os.urandom(120328)      # as large as with the two cores' decoder
         out = package['join'](loader, program, tree, proper)
         self.assertEqual(out[:40960], loader[:40960])
         self.assertEqual(package['images'](out)[0], {'uboot': program, 'atf': parts['atf'], 'fdt-1': tree})
         self.assertTrue(out[(package['UBOOT_SECTOR'] - 16) * 512:].startswith(proper))
-        for bad in ((program, proper + b'x'), (program + b'x', proper), (os.urandom(200008), proper)):
+        for bad in ((program, proper + b'x'), (program + b'x', proper), (os.urandom(600008), proper)):
             with self.assertRaises(AssertionError):
                 package['join'](loader, bad[0], tree, bad[1])
 

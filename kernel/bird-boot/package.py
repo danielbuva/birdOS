@@ -21,7 +21,7 @@ HERE = Path(__file__).resolve().parent
 nodes = runpy.run_path(str(HERE.parent / "uboot-fast/jump/fit-payload.py"))["fdt_nodes"]
 CARD = 16               # the file's first sector on the card
 SPL = 40960
-UBOOT_SECTOR = 384      # 192 KiB in: room for BL31 and twice today's bird-boot
+UBOOT_SECTOR = 1024     # 512 KiB in: today's BL31 and two-core bird-boot end at 417 (README.md)
 FIRST_PARTITION = 32768
 ORDER = "uboot", "atf", "fdt-1"
 

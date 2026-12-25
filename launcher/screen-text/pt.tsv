@@ -1043,3 +1043,22 @@ START puts %d item here, SELECT forgets it	START COLA %d ITEM AQUI, SELECT ESQUE
 START puts %d items here, SELECT forgets them	START COLA %d ITENS AQUI, SELECT ESQUECE
 GAME DID NOT START	O JOGO NÃO INICIOU
 Its file may be damaged, or be of a kind this system cannot read.	O arquivo pode estar danificado ou este sistema não consegue lê-lo.
+WHICH SAVE DO YOU WANT?	QUAL SAVE VOCÊ QUER?
+THE SAVE STAYS BEHIND	O SAVE FICA PARA TRÁS
+ONE STEP FIRST	ANTES, UM PASSO
+BRING YOUR SAVE ALONG?	LEVAR SEU SAVE JUNTO?
+This game now runs with %s. It ran with %s last, and both have a save. The one you don't pick is kept.	Este jogo agora usa %s. Da última vez usou %s, e os dois têm um save. O que você não escolher fica guardado.
+This game now runs with %s. Your save was made with %s and stays there too.	Este jogo agora usa %s. Seu save foi feito com %s e também continua lá.
+BRING IT ALONG	LEVAR O SAVE
+START WITHOUT IT	COMEÇAR SEM ELE
+The newest save is only in a saved position of %s. To bring it along, switch back, start the game once, leave it, and switch again.	O save mais novo só está em uma posição salva de %s. Para levá-lo, volte a esse emulador, inicie o jogo uma vez, saia e troque de novo.
+BACK TO THE MENU	VOLTAR AO MENU
+START THE GAME	INICIAR O JOGO
+Saved positions and what is on the backup cartridge do not come along.	As posições salvas e o que está no cartucho de memória não vão junto.
+Saved positions stay with the emulator that made them.	As posições salvas ficam com o emulador que as fez.
+A CHOOSE   B BACK TO THE MENU	A ESCOLHER   B VOLTAR AO MENU
+The card is full or could not be written. Your saves are as they were. Make room on it, then start the game again.	O cartão está cheio ou não foi possível gravar nele. Seus saves continuam como estavam. Libere espaço e inicie o jogo de novo.
+SAVES	SAVES
+Your save was made with %s, and %s can't use it. It stays there, and comes back when you switch back.	Seu save foi feito com %s, e %s não consegue usá-lo. Ele continua lá, e volta quando você trocar de novo.
+This game now runs with %s. %s has another save of it. The one you don't pick is kept.	Este jogo agora usa %s. %s tem outro save dele. O que você não escolher fica guardado.
+There are several saves of this game from %s, and it is not clear which is the last. They stay there.	Há vários saves deste jogo de %s, e não está claro qual é o último. Eles continuam lá.

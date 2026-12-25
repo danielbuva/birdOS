@@ -20,7 +20,7 @@ screens show only once the Patches app has been added and started.
 | Another version of the game | Refused: the patch stays, and `Bird/library/patches.tsv` and the screens say why. It is tried again when the folder changes |
 | IPS, and xdelta without checksums | **Can't tell which version they are for.** The copy is made and marked as unproven |
 | Zipped games | A zip with one game is read, the copy is not zipped |
-| Discs | cue and bin (every track is copied, so the copy stands alone), and ISO. Not CHD ([below](#chd-not-built)), PBP, CSO, RVZ or gdi |
+| Discs | cue and bin (every track is copied, so the copy stands alone), and ISO. CHD and PSP games [only when asked](#chd-and-psp-only-when-asked). Not PBP, CSO, RVZ, gdi or a Dreamcast CHD |
 | Not patched | Arcade sets, ports, DOS, ScummVM, EasyRPG, OpenBOR, and the second card, which is never written |
 | Switching it off | A file `Bird/library/keep-patches` |
 
@@ -52,7 +52,7 @@ Progress made before stays with the original's name.
 | | |
 | --- | --- |
 | List, Search, box art | In the list and Search under its own name. The scraper drops the `(Patched)` and finds the original's art |
-| Saves | Its own, by file name. **PSP is the exception:** its saves go by the disc's code, so the copy shares them with the original |
+| Saves | Its own, by file name. **PSP is the exception:** its saves go by the disc's code, so the copy shares them with the original, and the screen [says so first](#chd-and-psp-only-when-asked) |
 | Favorites, Recent, collections | Its own entries. Delete an original disc over 64 MB and its favorite may move to the patched copy, if the changes fall between the samples the indexer compares |
 | [Backup](../apps/backup/README.md) | Its saves are saves like any other. Games aren't backed up: on a new card drop the patch again and the saves fit |
 | [RomM](SYNC.md) | The server has no such game, so its save stays on the handheld and is listed |
@@ -64,20 +64,28 @@ Progress made before stays with the original's name.
 
 A large disc is made before the list of new games is written, so games added at the same time show only when it is done.
 
-## CHD: not built
+## CHD and PSP: only when asked
 
-Most disc games on a card are CHD. Taking them needs a small program of ours over [libchdr](https://github.com/rtissera/libchdr)
-(BSD), which most disc cores already contain, to unpack a disc into its tracks. The patch then goes into those as above.
+Nothing is made by itself. Translations shows the patch as `NOT MADE`; A says the time, the space and, for PSP, that
+**the copy uses the same saves as the original and a hack that changes how saves work can break them.** PPSSPP names a
+save's folder by the disc's code, so the copy can't be given its own place from outside.
 
-| For a 600 MB disc, **all estimates** | PPF | xdelta or BPS |
-| --- | --- | --- |
-| Time, in the background at idle priority | 1.5 to 2 min | 2.5 to 3.5 min |
-| Free space while working | about 700 MB | about 1.4 GB |
-| Card space afterwards, beside the CHD | about 700 MB | about 700 MB |
+| | |
+| --- | --- |
+| What is made | From a CHD: cue and bin, or iso. Not a CHD again |
+| Who makes it | [patches-job](../apps/patches/patches-job), the app's `on waiting` program, at idle priority. [chd-unpack](../apps/patches/chd-unpack.c) (libchdr, BSD) reads the disc |
+| Waits | While a game runs, and while the Patches app is open. Asked from the menu inside a game, it starts after that game |
+| Stop | The same row. What was half made is removed |
+| Power cut | It carries on at the next start from the last piece surely on the card. Nothing half made shows as a game |
+| Full card | Refused before writing; the CHD and the patch stay |
+| Wrong version | Only known after unpacking. Refused with the sentence, and not offered again until the patch file changes |
 
-From: a 105 MB made-up disc unpacked in 0.9 s on a PC (5 to 8 times slower on the handheld), the card's 23.8 MB/s
-reading, and 10 to 20 MB/s writing, which nobody has measured. Packing the copy as CHD again would save space and take
-many minutes more. Space and power cuts would be handled as above: sizes are known from the CHD before anything is written.
+The time said is size times three (times two for a PSP iso) at 15 MB a second, **not measured on the handheld**: about
+3 minutes and 1.4 GB free for a 700 MB disc, which keeps about 700 MB beside the CHD.
+
+**A child CHD** (only what differs from the original) would save most of that space, but none of the six disc cores we
+ship opens one: pcsx_rearmed, genesis_plus_gx, picodrive, beetle_pce_fast, neocd and flycast2021 all pass libchdr no
+parent (read in their pinned sources). It would take a change in each core.
 
 ## Looking up what exists
 
@@ -101,11 +109,13 @@ romhacking.net, which stopped taking new work in 2024, so newer patches are miss
 
 ## Tests
 
-`test-bird-patch.py` (formats with every record kind, the real xdelta3, damage, a card), `test-game-patches.py` (the
-screen), `test-game-menu.py`. No third-party BPS, UPS or PPF tool was at hand: those encoders are the test's own.
+`test-bird-patch.py` (formats with every record kind, the real xdelta3, damage, a card), `test-patches-job.py` (a disc
+and a PSP game on request: waiting, stopping, a kill, and with `LIBCHDR` set the real unpacker against chdman's discs),
+`test-game-patches.py` (the screens), `test-game-menu.py`. No third-party BPS, UPS or PPF tool was at hand: those encoders are the test's own.
 
 ## On a handheld
 
 - **PA1** Copy a real translation beside its game, restart, wait, reload the menu: the new game is there and starts, with its own save.
-- **PA2** The same with a large disc or PSP patch: how long it takes, and that a game started meanwhile is not slowed.
+- **PA2** Ask for a patched CHD: how long it really takes, that a game started meanwhile is not slowed, that it carries
+  on afterwards and after a restart, and that the made game starts. The same with a PSP game.
 - **PA3** Add the Patches app, start it, then open a game's menu: PATCHES is there. Read the code on the screen with a phone.
