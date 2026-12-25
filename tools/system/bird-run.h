@@ -411,7 +411,7 @@ static const char *tuple_part(const struct tuple *t, char *core, size_t size)
 {
     const char *program = t->program;
     return !strcmp(program, "retroarch") ? core_part(t->core, core, size) :
-           !strcmp(program, "koreader") ? "koreader" : !strcmp(program, "ppsspp") ? "ppsspp" :
+           !strcmp(program, "luajit") ? "koreader" : !strcmp(program, "ppsspp") ? "ppsspp" :
            !strcmp(program, "drastic") ? "ds" : !strcmp(program, "mpv") ? "mpv" : NULL;
 }
 

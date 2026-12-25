@@ -26,6 +26,7 @@
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
+#include "bird-charger-start.h"
 #include "bird-device-contract.h"
 #include "bird-menu-dim.h"
 #include "bird-player.h"
@@ -94,6 +95,11 @@ static bool off; /* the power button is held, or the battery is empty: switch of
 /* "power empty" (docs/LOW_BATTERY.md): what the pipe said so far. Once the
  * switch-off for an empty battery is under way nothing on it cancels. */
 static bool empty, saving, told_other, told_hold, told_empty;
+/* "power charger" (docs/CHARGER_START.md): a start the cable made. */
+#define CABLE_GONE 10000 /* ms without it, then off */
+/* Such a start not yet woken by hand: whoever sleeps, the cable's end switches off. */
+#define CHARGER RUN "/standby.charger"
+static bool charger;
 static volatile sig_atomic_t interrupted;
 static struct snapshot saved;
 
@@ -1011,6 +1017,98 @@ static bool poweroff(enum policy policy, struct settings s)
     return false;
 }
 
+#if BIRD_CHARGER_START
+#include <linux/fb.h>
+#include <sys/mman.h>
+#include "bird-charge-picture.h"
+#define PICTURE_MS 5000
+
+/* Reads what the grabbed inputs have. True for a button going down, or, with
+ * held, one that already is. */
+static bool pressed(bool held_too)
+{
+    bool any = false;
+    for (unsigned i = 0; i < sizeof(grabs) / sizeof(*grabs); i++) {
+        if (!grabs[i])
+            continue;
+        unsigned long keys[KEY_CNT / (8 * sizeof(long)) + 1] = {0};
+        if (held_too && ioctl(grabs[i] - 1, EVIOCGKEY(sizeof(keys)), keys) >= 0)
+            for (unsigned k = 0; k < sizeof(keys) / sizeof(*keys); k++)
+                any |= keys[k] != 0;
+        struct input_event e;
+        while (read(grabs[i] - 1, &e, sizeof(e)) == sizeof(e))
+            any |= e.type == EV_KEY && e.value == 1;
+    }
+    return any;
+}
+
+/* The battery, for a few seconds. The menu's picture goes back once the panel
+ * is dark. False when a button or a wake ended it: then it is an ordinary
+ * start and nothing was changed. */
+static bool show_battery(void)
+{
+    struct fb_var_screeninfo var;
+    struct fb_fix_screeninfo fix;
+    uint32_t *map = MAP_FAILED, *kept = NULL;
+    size_t page = PICTURE_WIDTH * PICTURE_HEIGHT * 4, length = page;
+    unsigned stride = PICTURE_WIDTH, top = 0;
+    int fd = open("/dev/fb0", O_RDWR | O_CLOEXEC);
+    /* The panel is fixed; only the page shown and its stride are asked. */
+    if (fd >= 0 && !ioctl(fd, FBIOGET_VSCREENINFO, &var) && !ioctl(fd, FBIOGET_FSCREENINFO, &fix)) {
+        if (var.bits_per_pixel == 32 && var.xres == PICTURE_WIDTH && var.yres == PICTURE_HEIGHT) {
+            stride = fix.line_length / 4;
+            top = var.yoffset;
+            length = (size_t)fix.line_length * (top + PICTURE_HEIGHT);
+        } else {
+            close(fd);
+            fd = -1;
+        }
+    }
+    if (fd >= 0)
+        map = mmap(NULL, length, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (map != MAP_FAILED)
+        kept = malloc((size_t)stride * PICTURE_HEIGHT * 4);
+    grab_inputs();
+    bool go = !pressed(true);
+    bool drawn = go && kept;
+    if (drawn) {
+        memcpy(kept, map + (size_t)top * stride, (size_t)stride * PICTURE_HEIGHT * 4);
+        charge_picture(map + (size_t)top * stride, stride, value(POWER "/battery/capacity"));
+    }
+    int64_t end = now() + PICTURE_MS;
+    while (go && remaining(end)) {
+        struct pollfd p[65] = { { wake, POLLIN, 0 } };
+        unsigned n = 1;
+        for (unsigned i = 0; i < sizeof(grabs) / sizeof(*grabs); i++)
+            if (grabs[i])
+                p[n++] = (struct pollfd){ grabs[i] - 1, POLLIN, 0 };
+        if (poll(p, n, remaining(end)) <= 0)
+            break;
+        if (p[0].revents)
+            hear(); /* "empty" is remembered */
+        go = !p[0].revents && !waking() && !pressed(false);
+        for (unsigned i = 1; i < n; i++)
+            if (p[i].revents & (POLLERR | POLLHUP))
+                end = now();
+    }
+    /* A game may have come meanwhile: it is never covered. */
+    go = go && !exists(SESSION);
+    if (go)
+        set_level(PANEL "/bl_power", 4);
+    /* Not pressed at the start: nothing was drawn, and kept holds nothing. */
+    if (drawn)
+        memcpy(map + (size_t)top * stride, kept, (size_t)stride * PICTURE_HEIGHT * 4);
+    if (!go)
+        drop_grabs();
+    free(kept);
+    if (map != MAP_FAILED)
+        munmap(map, length);
+    if (fd >= 0)
+        close(fd);
+    return go;
+}
+#endif
+
 static bool standby(enum policy policy, struct settings s)
 {
     record("saved");
@@ -1049,12 +1147,26 @@ static bool standby(enum policy policy, struct settings s)
         pause_sticks();
     }
     int64_t end = now() + 1000LL * (paused || exists(SESSION) ? s.running : s.delay);
-    int64_t limit = 0;
+    int64_t limit = 0, unplugged = 0;
     unsigned refused = 0;
     while (!off && !waking()) {
-        if (s.timed && !remaining(end) && stay_on())
+        /* Started by the cable, so without it there is nothing to stay on for. The
+         * lid's sleeper hears of it from the file; making it wakes our poll. */
+        bool by_cable = BIRD_CHARGER_START && (charger || exists(CHARGER));
+        if (by_cable) {
+            if (value(POWER "/axp20x-usb/online") != 0)
+                unplugged = 0;
+            else if (!unplugged)
+                unplugged = now();
+            else if (now() - unplugged >= CABLE_GONE) {
+                off = true;
+                break;
+            }
+        }
+        bool due = s.timed && !remaining(end) && !unplugged;
+        if (due && stay_on())
             end = now() + STAY_ON_AGAIN;
-        else if (s.timed && !remaining(end)) {
+        else if (due) {
             /* Sleep deeply instead of powering off, for a while. A cable
              * starts that while over. */
             if (!limit || value(POWER "/axp20x-usb/online") == 1)
@@ -1071,7 +1183,10 @@ static bool standby(enum policy policy, struct settings s)
             end = now() + (again ? DEEP_SETTLE : 30000);
         }
         struct pollfd p[] = { { wake, POLLIN, 0 }, { events, POLLIN, 0 } };
-        if (poll(p, 2, s.timed ? remaining(end) : -1) < 0 || p[0].revents)
+        int wait = s.timed ? remaining(end) : -1;
+        if (by_cable && (unplugged || wait < 0 || wait > CABLE_GONE / 2))
+            wait = CABLE_GONE / 2;
+        if (poll(p, 2, wait) < 0 || p[0].revents)
             break;
         if (p[1].revents & POLLIN)
             changes();
@@ -1086,6 +1201,17 @@ static void clear_flags(void)
     unlink(LID);
     unlink(BUTTON);
     unlink(WAKE);
+    if (BIRD_CHARGER_START)
+        unlink(CHARGER);
+}
+
+/* A dispatch that ends with nothing asleep leaves no note of the cable behind: the
+ * next sleep, hours later, would switch off with it. */
+static int nothing_sleeps(int owner)
+{
+    if (BIRD_CHARGER_START && owner >= 0)
+        unlink(CHARGER);
+    return 0;
 }
 
 /* Dispatchers serialize only the short transition. The sleeper holds
@@ -1145,7 +1271,8 @@ int main(int argc, char **argv)
     bool still = lid && !strcmp(argv[3], "still"); /* our own, see the end, and bird-dev's when a TV lets go */
     empty = argc == 4 && !strcmp(argv[2], "power") && !strcmp(argv[3], "empty");
     off = empty || (argc == 4 && !strcmp(argv[2], "power") && !strcmp(argv[3], "hold"));
-    if (!button && !off && !(lid && (still || !strcmp(argv[3], "close") || !strcmp(argv[3], "open"))))
+    charger = BIRD_CHARGER_START && argc == 4 && !strcmp(argv[2], "power") && !strcmp(argv[3], "charger");
+    if (!button && !off && !charger && !(lid && (still || !strcmp(argv[3], "close") || !strcmp(argv[3], "open"))))
         return 2;
 
     umask(077);
@@ -1159,8 +1286,15 @@ int main(int argc, char **argv)
     int dispatch = lock(RUN "/standby.lock", 0);
     if (dispatch < 0)
         return 1;
-    if (exists(GOING) || ((button || off) && !empty && exists(LID)) || (still && !exists(LID)))
+    /* With a TV or in a game a charger start is nothing. */
+    if (exists(GOING) || (charger && (exists(SESSION) || hdmi())))
         return 0;
+    if (((button || off || charger) && !empty && exists(LID)) || (still && !exists(LID))) {
+        /* The lid's sleeper, if one is there, learns of the cable from the note. */
+        if (charger && lock(RUN "/standby.owner", LOCK_NB) < 0 && errno == EWOULDBLOCK)
+            (void)touch(CHARGER);
+        return 0;
+    }
     int owner = lock(RUN "/standby.owner", LOCK_NB);
     if (owner < 0 && errno != EWOULDBLOCK)
         return 1;
@@ -1178,17 +1312,23 @@ int main(int argc, char **argv)
         if (exists(GOING) || !exists(ASKED))
             return 0;
     }
+    /* Something else already sleeps: it learns of the cable. Or a sleep was left unfinished. */
+    if (charger && (owner < 0 || exists(STATE))) {
+        if (owner < 0)
+            (void)touch(CHARGER);
+        return nothing_sleeps(owner);
+    }
     if ((button && exists(BUTTON)) || (lid && !strcmp(argv[3], "open")))
         return resume(owner);
     struct settings s = settings();
     choices(&s);
-    if (!s.enabled && !off)
-        return 0;
+    if (!s.enabled && !off && !charger)
+        return nothing_sleeps(owner);
     if (lid && !touch(LID))
         return 1;
     if (owner < 0 || (hdmi() && !off))
-        return 0;
-    if ((button || off) && !touch(BUTTON))
+        return nothing_sleeps(owner);
+    if (((button || off || charger) && !touch(BUTTON)) || (charger && !touch(CHARGER)))
         return 1;
     unlink(READY);
     unlink(WAKE);
@@ -1201,6 +1341,25 @@ int main(int argc, char **argv)
     signal(SIGHUP, interrupt);
     signal(SIGINT, interrupt);
     close(dispatch);
+#if BIRD_CHARGER_START
+    bool dark = !charger || show_battery();
+    /* An empty battery said during the picture switches off, whatever ended it. */
+    if (charger && empty)
+        off = true;
+    else if (!dark) {
+        unlink(STATE);
+        unlink(BUTTON);
+        unlink(WAKE);
+        close(owner);
+        if (exists(SESSION))
+            unlink(CHARGER);
+        /* The lid may have been shut during the picture, and nothing would say so again. */
+        if (exists(LID))
+            execl("/usr/bin/bird-standby", argv[0], argv[1], "lid", "still", NULL);
+        unlink(CHARGER);
+        return 0;
+    }
+#endif
     if (standby(saved.policy, s))
         return 0;
     /* Nobody woke it: switching off failed. */

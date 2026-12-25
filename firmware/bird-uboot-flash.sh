@@ -23,6 +23,8 @@ set -eu
 OFFSET_SECTORS=16          # 8192 bytes, where the Allwinner BROM looks for SPL
 AREA_SECTORS=2048          # 1 MiB backup/restore window
 SECTOR=512
+COPY=496                   # sector 512 of the card: the BROM's second place
+BEHIND=1008                # sector 1024: U-Boot behind a bird-boot with a copy
 
 fail() { printf 'bird-uboot-flash: %s\n' "$*" >&2; exit 1; }
 say() { printf 'bird-uboot-flash: %s\n' "$*"; }
@@ -90,25 +92,87 @@ put() {
 	flush
 }
 
-same() {
+holds() {
 	dd if="$1" of="$TMP/wanted" bs=$SECTOR skip="$2" count="$3" 2>/dev/null
 	dd if="$DEV" of="$TMP/readback" bs=$SECTOR skip=$((OFFSET_SECTORS + $2)) count="$3" 2>/dev/null
-	cmp -s "$TMP/wanted" "$TMP/readback" || fail "readback differs; restore with: $0 restore $DEV $BACKUP"
+	cmp -s "$TMP/wanted" "$TMP/readback"
+}
+
+same() {
+	holds "$1" "$2" "$3" || fail "readback differs; restore with: $0 restore $DEV $BACKUP"
+}
+
+place() {
+	# As put, but only what the card does not hold yet, and read back.
+	holds "$1" "$2" "$3" && return 0
+	put "$1" "$2" "$3"
+	same "$1" "$2" "$3"
+}
+
+copy_header() { dd if="$1" of="$TMP/header" bs=$SECTOR skip=$COPY count=1 2>/dev/null; has_header "$TMP/header"; }
+
+# Whether an ordinary start needs nothing from sector 512 on: bird-boot does not,
+# a loader with U-Boot alone does.
+alone() {
+	copy_header "$1" && return 0
+	dd if="$1" of="$TMP/front" bs=$SECTOR count=$COPY 2>/dev/null
+	LC_ALL=C grep -aq 'bird-boot 1' "$TMP/front"
+}
+
+# U-Boot behind bird-boot is replaced first. bird-boot needs it after a start
+# that did not end, so the running start has to have said that it is fine.
+finished() {
+	command -v devmem >/dev/null 2>&1 || return 0    # a Mac
+	case $(devmem 0x07000118) in
+	0x42534600) ;;
+	0x425346??) fail "this start still counts as unfinished; nothing written" ;;
+	esac
 }
 
 write_area() {
-	# $1: file whose size is a multiple of 512 and at most 1 MiB.
-	# The header's sector is zeroed first and written last, once the rest has
-	# been read back. Nothing checks what the first stage loads, so a power cut
-	# must leave no first stage to start (tools/loader-model/writes.blood).
-	# Ctrl-C or a lost SSH connection must not leave it like that either.
-	trap '' HUP INT TERM PIPE
+	# $1: file whose size is a multiple of 512 and at most 1 MiB. $TMP/area: what the card holds.
+	# Nothing checks what the first stage loads, so a power cut must leave no
+	# first stage without its images (tools/loader-model/writes.blood). The
+	# header's sector is zeroed first and written last, once the rest has been
+	# read back. With a second copy of the loader on the card one of the two is
+	# whole at every moment, and the boot ROM finds it.
 	count=$(( $(bytes "$1") / SECTOR ))
+	ahead=no old=no
+	copy_header "$1" && ahead=yes
+	copy_header "$TMP/area" && old=yes
+	alone "$TMP/area" && [ $ahead = yes ] && finished
+	# Ctrl-C or a lost SSH connection must not leave it half way either.
+	trap '' HUP INT TERM PIPE
 	sync # the backup, before the card has no loader
-	put /dev/zero 0 1
-	put "$1" 1 $((count - 1))
-	same "$1" 1 $((count - 1))
-	put "$1" 0 1
+	if [ $ahead = yes ] && [ "$count" -gt $BEHIND ]; then
+		if has_header "$TMP/area" && alone "$TMP/area"; then
+			# The old front starts until the copy is there.
+			place "$1" $BEHIND $((count - BEHIND))
+			place "$1" $COPY $((BEHIND - COPY))
+			put /dev/zero 0 1
+		elif has_header "$TMP/area" || [ $old = no ]; then
+			# The old loader reaches over sector 512: a moment without any.
+			put /dev/zero 0 1
+			place "$1" $BEHIND $((count - BEHIND))
+			place "$1" $((COPY + 1)) $((BEHIND - COPY - 1))
+			place "$1" $COPY 1
+		fi # else only the copy starts: the front goes before it
+		place "$1" 1 $((COPY - 1))
+		place "$1" 0 1
+		place "$1" $BEHIND $((count - BEHIND))
+		place "$1" $COPY $((BEHIND - COPY))
+	elif [ "$count" -gt $COPY ] && alone "$1" && { [ $old = yes ] || holds "$1" 0 $COPY; }; then
+		# The copy starts until the front is there. After a cut it may be there already.
+		holds "$1" 0 $COPY || put /dev/zero 0 1
+		place "$1" 1 $((COPY - 1))
+		place "$1" 0 1
+		place "$1" $COPY $((count - COPY))
+	else
+		put /dev/zero 0 1
+		put "$1" 1 $((count - 1))
+		same "$1" 1 $((count - 1))
+		put "$1" 0 1
+	fi
 	same "$1" 0 $count
 }
 
@@ -169,6 +233,7 @@ restore)
 	has_header "$FILE" || fail "$FILE has no Allwinner SPL header"
 	prepare_dev
 	BACKUP=$FILE
+	read_area "$TMP/area"
 	write_area "$FILE"
 	say "restored and verified $FILE on $DEV"
 	;;

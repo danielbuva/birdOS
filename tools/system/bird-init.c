@@ -79,6 +79,9 @@ struct service {
 #else
 #include "bird-init.h"
 #endif
+#if __has_include("bird-charger-start.h")
+#include "bird-charger-start.h"
+#endif
 
 /* Transient services from systemd-run: a fixed pool after the table,
  * each with its own copy of the request. */
@@ -924,6 +927,22 @@ static void sync_device(const char *dev)
 static void put_card_away(void)
 {
     static struct mnt m[64];
+#if BIRD_CHARGER_START
+    /* Really off: the next start the cable makes is one again. A restart says
+     * so in the mark, for the menu (docs/CHARGER_START.md). Off for an empty
+     * battery leaves one too: no second dark start on a charger too weak. */
+    bool off = shutdown_how == RB_POWER_OFF;
+    bool empty = off && !access(path(CHARGER_START_EMPTY), F_OK);
+    if (off && !empty)
+        unlink(path(CHARGER_START_MARK));
+    else {
+        int fd = open(path(CHARGER_START_MARK), O_WRONLY | O_CLOEXEC | O_NOFOLLOW | (empty ? O_CREAT : 0), 0600);
+        if (fd >= 0) {
+            (void)!write(fd, empty ? "e\n" : "r\n", 2);
+            close(fd);
+        }
+    }
+#endif
     sync_mounts(m, writable_mounts(m, 64, false));
     off_mark("saves on the card");
     /* Only now is every save on the card. What follows writes the note. */
