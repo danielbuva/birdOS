@@ -3,7 +3,11 @@
 
 handheld.py                    Tools > Update: keep, go back or look for a file
 handheld.py apply FILE TRUST   the new build's own copy installs FILE
-handheld.py pack BUNDLE FILE   make the update file from a signed bundle (host)
+handheld.py part delete NAME   delete an emulator or another part, and what can't run without it
+handheld.py part add NAME      put it back from an update file on the card
+handheld.py part forget        delete the version this card went back from
+handheld.py pack BUNDLE FILE [ALONG]   make the update file from a signed bundle, and
+                               the folder of looks and languages it lists (host)
 handheld.py announce FILE URL OUT   what a console finds when it looks for FILE over Wi-Fi (host)
 
 A release carries this and offline.py in update/ with the public keys it
@@ -12,8 +16,13 @@ the signature with its own keys, then run the installer that the signed update
 itself holds. Everything else can be fixed by the next update.
 
 It never writes saves, settings or STORAGE. Exit 10 asks for a restart.
+"part" draws nothing. Its last line says what happened, for the screen that ran
+it: 0 done, 1 refused, 3 an update waits for Keep, 4 "forget" has to come first,
+5 there is no update file with this part on the card.
 """
 import contextlib
+import errno
+import fcntl
 import hashlib
 import json
 import os
@@ -21,9 +30,11 @@ from pathlib import Path
 import re
 import shutil
 import struct
+import subprocess
 import sys
 import time
 import zipfile
+import zlib
 
 import card_map
 import offline as u
@@ -33,7 +44,18 @@ import wireless
 SUFFIX = ".birdupdate"
 TRUST = "update/trust.pubs"
 INSTALLER = "update/"
-RESTART = 10
+TITLES = "update/parts.tsv"  # id, then what a person reads
+# Files that come along for a card that has an older one: looks, which are made
+# for one build's menu, and languages. Beside the bundle in the update file.
+ALONG, ALONG_LIST = "along/", "update/along.tsv"  # name under Bird/, size, sha256
+PACKAGE = re.compile(r"apps/([a-z0-9]+(?:-[a-z0-9]+)*)-([1-9][0-9]{0,8})\.birdapp")
+LANGUAGE = re.compile(r"languages/[a-z]{2,8}\.birdlang")
+NOT_ALL = ("SOME LOOKS OR LANGUAGES", "DID NOT COME ALONG")
+RESTART, WAITING, RETURNED, NO_FILE = 10, 3, 4, 5
+PARTS = Path("/run/bird/packs")  # bird-part.h mounts them here.
+SCOPE = "/usr/bin/bird-scope"
+STORE = "/usr/bin/bird-store"
+WRITERS = {"retroarch", "ppsspp"}  # The parts whose programs write a waiting save.
 SPARE = 64 << 20
 
 
@@ -42,7 +64,8 @@ def parts():
     here = Path(__file__).resolve().parent
     names = ("handheld.py", "offline.py", "components.py", "layout.py", "pack-mount.sh", "card_map.py",
              "themes.py", "wireless.py")
-    return {**{n: here/n for n in names}, "catalog.json": here.parents[2]/"site/catalog.json"}
+    return {**{n: here/n for n in names}, "catalog.json": here.parents[2]/"site/catalog.json",
+            "parts.tsv": here.parents[2]/"tools/system/parts.tsv"}
 
 
 # ---- BIRD ----
@@ -232,9 +255,11 @@ class Card:
                  power=Path("/sys/class/power_supply/battery"), writable=Writable, console=None):
         self.flash, self.data, self.work, self.disk, self.power = flash, data, work, disk, power
         self.volume = volume
+        self.kept = False  # The question of settle() was just answered with yes.
         self.cmdline, self.writable, self.console = cmdline, writable, console or Console()
         self.running, = [w.split("=", 1)[1] for w in cmdline.read_text().split() if w.startswith("bird_release=")]
         self.incoming = data/"Bird/incoming/update"
+        self.parts, self.loops = PARTS, Path("/sys/block")
 
     def trust(self, release=None):
         return self.flash/"bird-releases"/u.release_id(release or self.running)/TRUST
@@ -259,6 +284,71 @@ class Card:
         level = int((self.power/"capacity").read_text())
         status = self.power/"status"
         return level >= 30 or level >= 20 and status.is_file() and status.read_text().strip() == "Charging"
+
+    @contextlib.contextmanager
+    def detached(self, names):
+        """These parts unmounted, and no one can mount them until this ends.
+        A deleted file that is still held would keep BIRD-DATA from going
+        read-only at power off, and a cut would then lose its space."""
+        locks = []
+        try:
+            # What a game left in memory is written by one of these two programs,
+            # so they stay until it is on the card. A core may go: with a full
+            # card its room is what the save waits for.
+            if names:
+                self.save("save")
+            u.require(not WRITERS & set(names) or not self.unsaved(), "a save is not on the card yet, it may need more room")
+            for name in sorted(names):
+                self.parts.mkdir(parents=True, exist_ok=True)
+                locks.append(os.open(self.parts/f".{name}.lock", os.O_RDWR | os.O_CREAT | os.O_CLOEXEC, 0o600))
+                fcntl.flock(locks[-1], fcntl.LOCK_EX)
+                end = time.monotonic() + 2
+                while not self.let_go(name):  # Something may just be reading ahead in it.
+                    u.require(time.monotonic() < end, f"{name} is in use")
+                    time.sleep(.01)
+            yield
+        finally:
+            for lock in locks:
+                os.close(lock)
+
+    def let_go(self, name):
+        at = self.parts/name
+        try:
+            if at.is_mount():
+                self.unmount(at)
+            if at.is_dir():
+                at.rmdir()  # Also ends the copies that services with mounts of their own hold.
+        except OSError:
+            return False
+        return not self.attached(name)
+
+    def unsaved(self):
+        return any(self.parts.parent.glob("unsaved-*"))
+
+    def save(self, how):
+        """Write what games left in memory, "save-again" also what the card refused."""
+        if self.unsaved() and os.access(SCOPE, os.X_OK):
+            with contextlib.suppress(subprocess.TimeoutExpired):  # What counts is whether one still waits.
+                subprocess.run([SCOPE, how], stdout=subprocess.DEVNULL, timeout=100)
+
+    def unmount(self, at):
+        import ctypes
+        libc = ctypes.CDLL(None, use_errno=True)
+        if libc.umount2(os.fsencode(at), 0):
+            raise OSError(ctypes.get_errno(), "umount")
+
+    def attached(self, name):
+        """A loop device still holds the file."""
+        tail = f"/{self.running}/{u.pack_file(name)}"
+        for path in self.loops.glob("loop*/loop/backing_file"):
+            with contextlib.suppress(OSError):  # It just went.
+                if path.read_text().strip().endswith(tail):
+                    return True
+        return False
+
+    def described(self):
+        """The running build's signed description."""
+        return u.read_description(*u.described(self.data, self.running), self.trust())
 
     def change(self, action, *args):
         """One offline.py step with BIRD writable for just that long."""
@@ -307,6 +397,21 @@ def extract(archive, member, target, size, sha):
         raise Damaged("damaged update file")
 
 
+def plain(error):
+    """What a person can do about a file on the card that is no update."""
+    if isinstance(error, zipfile.BadZipFile):  # Half copied, or something else renamed.
+        return "it is incomplete or no update. copy it again"
+    if "verification failed" in str(error):
+        return "it is not an official birdos update"
+    return str(error)
+
+
+def free_up(volume, need):
+    """Refuse before anything is written, and say how much is missing."""
+    missing = need - shutil.disk_usage(volume).free
+    u.require(missing <= 0, f"free up {-(-missing >> 20)} mb more on the card")
+
+
 def newest(card):
     """(build, path, description) of the newest signed update file, and why the
     others were passed over."""
@@ -318,7 +423,7 @@ def newest(card):
                 desc, _ = read_update(path, card.trust())
                 found.append((desc["build"], path, desc))
             except (OSError, ValueError, KeyError, TypeError, EOFError, zipfile.BadZipFile) as error:
-                refused = str(error)
+                refused = plain(error)
     return max(found, default=None, key=lambda x: x[0]), refused
 
 
@@ -346,6 +451,7 @@ def settle(card):
         u.require(card.charged(), "charge the battery first")
         console.show("FINISHING THE UPDATE", "DO NOT TURN OFF")
         card.change(u.accept_build, keys)
+        card.kept = True
         return None
     if console.ask("GO BACK TO THE OLD VERSION?", *label(other), "", "A  GO BACK", "B  CANCEL"):
         u.require(card.charged(), "charge the battery first")
@@ -355,19 +461,129 @@ def settle(card):
     return 0
 
 
-def to_copy(card, desc):
+def running_build(card):
+    return json.loads(u.described(card.data, card.running)[0].read_bytes())
+
+
+def to_copy(card, desc, add=()):
     """The runtime files this card takes: everything, less the packs it did
-    not choose (docs/CHOICES.md)."""
+    not choose (docs/CHOICES.md), and the new ones a person just said yes to."""
     if "packs" not in desc:
         return desc["runtime"]
     u.check_needs(desc["packs"])
-    return u.with_packs(desc, u.wanted_packs(card.data, desc, card.data/"Bird/runtime"/card.running))
+    return u.with_packs(desc, u.wanted_packs(card.data, desc, card.data/"Bird/runtime"/card.running,
+                                             running_build(card), add))
+
+
+def signed_text(archive, desc, name):
+    """A small text file of the signed build, or nothing where it has none."""
+    if name not in desc["boot"]:
+        return ""
+    size, sha = desc["boot"][name]
+    info = archive.getinfo("boot/"+name)
+    u.require(info.file_size == size <= 64 << 10, "damaged update file")
+    body = archive.read(info)
+    u.require(hashlib.sha256(body).hexdigest() == sha, "damaged update file")
+    return body.decode()
+
+
+def to_bring(card, desc, archive):
+    """{name under Bird/: [size, sha256]} of what comes along: a newer number of a
+    look on the card, and another file for a language on the card. A look whose
+    file came just before a power cut is still missing in the list of apps."""
+    held, folder = {}, card.data/"Bird/apps"
+    for path in folder.iterdir() if folder.is_dir() else ():
+        if found := PACKAGE.fullmatch("apps/"+path.name):
+            held[found[1]] = max(held.get(found[1], 0), int(found[2]))
+    with contextlib.suppress(OSError):
+        for name, number in re.findall(rb"(?m)^app\t([a-z0-9-]+)\t([0-9]+)\t", (folder/"installed.tsv").read_bytes()):
+            name = name.decode()
+            held[name] = min(held.get(name, 0), int(number))
+    out = {}
+    for line in signed_text(archive, desc, ALONG_LIST).splitlines():
+        name, size, sha = line.split("\t")
+        look, record = PACKAGE.fullmatch(name), [int(size), sha]
+        u.require(look or LANGUAGE.fullmatch(name), "damaged update file")
+        path = card.data/"Bird"/name
+        if look:
+            if 0 < held.get(look[1], 0) < int(look[2]):
+                out[name] = record
+        elif path.is_file() and not path.is_symlink() and u.record(path) != record:
+            out[name] = record
+    return out
+
+
+def bring(card, archive, files):
+    """Why not everything came along, or "". Never a reason to fail an update
+    that is installed: a look that did not come gives our own menu, a language
+    some English. The update file stays then, and opening it again goes on."""
+    missing = []
+    for name, record in sorted(files.items()):
+        try:
+            info = archive.getinfo(ALONG+name)
+            u.require(info.file_size == record[0], "damaged update file")
+            target = card.data/"Bird"/name
+            u.publish(lambda: archive.open(info), target, record, target.parent/u.SCRATCH)
+        except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile, zlib.error) as error:
+            missing.append(error)
+    if any(map(PACKAGE.fullmatch, files)):
+        try:
+            # It names the new ones in the list of apps, then deletes the old.
+            subprocess.run([STORE, "index"], check=True, timeout=100)
+        except (OSError, subprocess.SubprocessError) as error:
+            missing.append(error)
+    if not missing:
+        return ""
+    print(f"bird update: not all came along: {missing}", flush=True)
+    if any(isinstance(e, OSError) and e.errno == errno.ENOSPC for e in missing):
+        return "THE CARD IS FULL"
+    whole = all(isinstance(e, (OSError, subprocess.SubprocessError)) for e in missing)
+    return "THEY COULD NOT BE WRITTEN" if whole else "THE UPDATE FILE IS DAMAGED"
+
+
+def titles(archive, desc):
+    """What the signed build calls its parts."""
+    try:
+        return dict(line.split("\t") for line in signed_text(archive, desc, TITLES).splitlines())
+    except (OSError, ValueError, KeyError, zipfile.BadZipFile):
+        return {}
+
+
+def offer_new(card, desc, archive, fits, **time):
+    """Say which parts are new and ask whether they should come along. A no, or
+    no answer, is remembered as a choice. They can still be added one by one."""
+    running = running_build(card)
+    new = u.new_packs(card.data, desc, running)
+    lost = "packs" in running and u.chosen_packs(card.data) is None
+    room = bool(new) and fits(new)
+    if not new or not room and not lost:
+        return []
+    names = titles(archive, desc)
+    said = [names.get(n, n.removeprefix("core-").replace("-", " ")) for n in new]
+    more = f" AND {len(said) - 5} MORE" if len(said) > 6 else ""
+    said = " - ".join(said[:5] if more else said) + more
+    size = sum(n for n, _ in to_copy(card, desc, new).values()) - sum(n for n, _ in to_copy(card, desc).values())
+    head = "NOT ON THIS CARD" if lost else "NEW IN THIS VERSION"
+    if not room:
+        card.console.tell(head, "", said, "", "NO ROOM TO ADD THEM NOW")
+        return []
+    yes = card.console.ask(head, "", said, "",
+                           f"{'ADD IT' if len(new) == 1 else f'ADD ALL {len(new)}'}? {max(1, size >> 20)} MB",
+                           "A  YES", "B  NO", **time)
+    return new if yes else []
 
 
 def missing_parts(card, desc):
-    """Packs chosen since the running build was installed."""
-    runtime = card.data/"Bird/runtime"/card.running
-    return desc["release"] == card.running and any(not (runtime/name).is_file() for name in to_copy(card, desc))
+    """Names of packs chosen since the running build was installed."""
+    if desc["release"] != card.running:
+        return []
+    files, runtime = to_copy(card, desc), card.data/"Bird/runtime"/card.running
+    return [n for n in desc.get("packs", {}) if u.pack_file(n) in files and not (runtime/u.pack_file(n)).is_file()]
+
+
+def unfinished(card, desc, archive):
+    """The running build lacks something that this file of it has."""
+    return desc["release"] == card.running and (missing_parts(card, desc) or to_bring(card, desc, archive))
 
 
 def offer(card):
@@ -381,14 +597,18 @@ def offer(card):
         return status
     found, refused = newest(card)
     number = card.number(card.running)
-    if found is None or found[0] <= number and not missing_parts(card, found[2]):
+    if found is None or found[0] <= number and not unfinished(card, found[2], zipfile.ZipFile(found[1])):
         if found:
             why = ["THIS CARD IS UP TO DATE", *label(card.running)]
+        elif card.kept and not refused:
+            # Not "no update file found": the update that was kept took its file away.
+            why = ["THE NEW VERSION IS KEPT", *label(card.running)]
         else:
-            why = ["THIS UPDATE CAN NOT BE USED", refused] if refused else ["NO UPDATE FILE FOUND"]
+            why = ["THIS UPDATE CAN NOT BE USED", refused] if refused else \
+                ["NO UPDATE FILE FOUND", "IT GOES AT THE TOP OF BIRD-DATA"]
         url = wireless.place(card)
         if url is None:
-            card.console.tell(*why, *([] if found or refused else ["COPY IT TO THE CARD FIRST"]))
+            card.console.tell(*why)
             return 0
         wireless.tidy(card, number)
         if not card.console.ask(*why, "", "LOOK FOR A NEW VERSION?", "", "A  LOOK OVER WI-FI", "B  BACK"):
@@ -439,8 +659,10 @@ def apply(card, path, trust):
     loader = check_loader(card.disk)
     desc, archive = read_update(path, trust)
     u.admit(desc, loader)
+    along = to_bring(card, desc, archive)
     adding = missing_parts(card, desc)
-    u.require(adding or desc["build"] > card.number(card.running), "not a newer version")
+    more = adding or along and desc["release"] == card.running
+    u.require(more or desc["build"] > card.number(card.running), "not a newer version")
     # Before anything is asked, unpacked or cleared away.
     if card.number(card.running) < desc["follows"]:
         console.tell("THIS UPDATE IS TOO NEW", "INSTALL AN EARLIER ONE FIRST")
@@ -448,23 +670,45 @@ def apply(card, path, trust):
     if u.start_file(card.flash) not in desc["boot"]:
         console.tell("THIS UPDATE DOES NOT", "SUPPORT THIS SCREEN")
         return 0
-    question = "ADD THE CHOSEN PARTS?" if adding else "INSTALL THIS UPDATE?"
+    question = "ADD THE CHOSEN PARTS?" if adding else "FINISH THIS UPDATE?" if more else "INSTALL THIS UPDATE?"
     # Whoever had it downloaded over Wi-Fi said yes to both, and may have walked away.
     agreed = os.environ.get("BIRD_UPDATE_AGREED") == desc["release"]
     if not agreed and not console.ask(question, *label(desc["release"]), "", "SAVES AND GAMES ARE KEPT", "",
                                       "A  INSTALL", "B  CANCEL"):
         return 0
     u.require(card.charged(), "charge the battery first")
+    others = [n for n in u.stored_builds(card.data) if n not in (card.running, desc["release"])]
+
+    def need(add=()):  # One copy unpacked and one installed, beside the file itself.
+        return 2*sum(size for size, _ in [*desc["boot"].values(), *to_copy(card, desc, add).values()]) \
+            + sum(size for size, _ in along.values()) + SPARE
+
+    def fits(add=()):
+        return shutil.disk_usage(card.data).free >= need(add)
+
+    if more:
+        console.show("ADDING THE PARTS" if adding else "FINISHING THE UPDATE", "DO NOT TURN OFF")
+        if others:  # A version the user went back from.
+            card.change(u.accept_build, card.both_keys(others[0]))
+        if adding:
+            u.add_parts(card.data, desc, adding, stored(path, desc))
+        if why := bring(card, archive, along):
+            console.tell(*NOT_ALL, why, "", "THE UPDATE FILE IS STILL THERE", "OPEN UPDATES TO TRY AGAIN")
+            return 0
+        u.erase([path])
+        console.tell("THE PARTS ARE ADDED" if adding else "THE UPDATE IS FINISHED")
+        return 0
+    if agreed and "BIRD_UPDATE_NEW" in os.environ:  # Asked before the download.
+        add = [n for n in u.new_packs(card.data, desc, running_build(card))
+               if n in os.environ["BIRD_UPDATE_NEW"].split()]
+    else:
+        add = offer_new(card, desc, archive, fits, **(dict(seconds=30) if agreed else {}))
     console.show("CHECKING THE UPDATE", "DO NOT TURN OFF")
     files = {f"{tree}/{name}": record
-             for tree, listed in (("boot", desc["boot"]), ("runtime", to_copy(card, desc)))
+             for tree, listed in (("boot", desc["boot"]), ("runtime", to_copy(card, desc, add)))
              for name, record in listed.items()}
-    total = sum(size for size, _ in files.values())
     u.clear(card.incoming)
-    # One copy unpacked and one installed, beside the file itself.
-    need = 2*total + SPARE
-    u.require(shutil.disk_usage(card.data).free >= need, f"free up {need >> 20} mb on the card")
-    others = [n for n in u.stored_builds(card.data) if n not in (card.running, desc["release"])]
+    free_up(card.data, need(add))
     if not others and half_gone(card, desc):
         others = [desc["release"]]
     if others:  # A version the user went back from.
@@ -476,9 +720,11 @@ def apply(card, path, trust):
         (card.incoming/name).write_bytes(archive.read(name))
     console.show("INSTALLING", *label(desc["release"]), "DO NOT TURN OFF")
     theme = themes.chosen(card.flash)
-    done = card.change(lambda *a: u.install_build(*a, loader=loader), card.incoming, trust)
+    done = card.change(lambda *a: u.install_build(*a, loader=loader, add=add), card.incoming, trust)
     # The loader reads a kernel in one piece fastest.
     print(f"bird update: kernel pieces: {done.get('kernel_pieces')}", flush=True)
+    if left := bring(card, archive, along):
+        console.tell(*NOT_ALL, left, "", "THE NEW VERSION STARTS NOW", "OPEN UPDATES THERE TO FINISH")
     if theme:  # Installed for the new build too, or its own menu starts.
         try:
             why = card.change(themes.renew, desc["release"], card.work, theme[0])
@@ -487,30 +733,44 @@ def apply(card, path, trust):
         print(f"bird update: theme {theme[0]}: {why or 'kept'}", flush=True)
         if why:
             what = "THE START PICTURE" if theme[0] == themes.PICTURE else "THE THEME"
-            console.tell(what+" IS OFF FOR NOW", why)
+            console.tell(what+" IS OFF FOR NOW", why, *(
+                ["ADD ITS NEW VERSION FROM THE WEB PAGE"] if why == themes.OTHER_VERSION else []))
     u.clear(card.incoming)
-    u.erase([path])
+    if not left:
+        u.erase([path])
     os.sync()
-    if adding:
-        console.tell("THE PARTS ARE ADDED")
-        return 0
     console.show("RESTARTING")
     return RESTART
 
 
-def pack(bundle, out):
+def list_along(folder):
+    """boot/update/along.tsv for the files of a folder (host): what card-themes.py
+    built in apps/ and the released languages in languages/."""
+    lines = []
+    for path in sorted(p for p in folder.rglob("*") if p.is_file()):
+        name = path.relative_to(folder).as_posix()
+        u.require(PACKAGE.fullmatch(name) or LANGUAGE.fullmatch(name), "odd file to come along: "+name)
+        lines.append("\t".join(map(str, (name, *u.record(path))))+"\n")
+    return "".join(lines).encode()
+
+
+def pack(bundle, out, along=None):
     """Stored, not compressed: SYSTEM and packs already are."""
     u.require(out.name.endswith(SUFFIX), "name the file "+SUFFIX)
     # A release without these would be the last one its testers could install.
     missing = [n for n in (*parts(), "trust.pubs") if not (bundle/"boot"/INSTALLER/n).is_file()]
     u.require(not missing and all((bundle/n).is_file() for n in u.BUILD_MEMBERS),
               "sign the bundle and include update/: " + " ".join(missing))
+    listed = bundle/"boot"/ALONG_LIST
+    u.require((listed.read_bytes() if listed.is_file() else b"") == (list_along(along) if along else b""),
+              "what comes along is not what was signed")
     with zipfile.ZipFile(out, "x", zipfile.ZIP_STORED) as archive:
-        for path in sorted(bundle.rglob("*")):
-            if path.is_file():
-                info = zipfile.ZipInfo(path.relative_to(bundle).as_posix())  # no local time
-                with path.open("rb") as source, archive.open(info, "w", force_zip64=True) as target:
-                    shutil.copyfileobj(source, target)
+        for root, start in ((bundle, ""), *([(along, ALONG)] if along else [])):
+            for path in sorted(root.rglob("*")):
+                if path.is_file():
+                    info = zipfile.ZipInfo(start+path.relative_to(root).as_posix())  # no local time
+                    with path.open("rb") as source, archive.open(info, "w", force_zip64=True) as target:
+                        shutil.copyfileobj(source, target)
 
 
 def run(card, argv):
@@ -534,11 +794,66 @@ def run(card, argv):
         return 1
 
 
+def stored(path, desc):
+    """How add_parts opens a part inside an update file."""
+    def source(name):
+        archive = zipfile.ZipFile(path)
+        info = archive.getinfo("runtime/"+name)
+        u.require(info.file_size == desc["runtime"][name][0], "damaged update file")
+        return archive.open(info)
+    return source
+
+
+def carrier(card, desc):
+    """An update file of the running build on the card."""
+    folder = card.data/wireless.FOLDER
+    for path in sorted([*card.data.iterdir(), *(folder.iterdir() if folder.is_dir() else ())]):
+        if path.name.lower().endswith(SUFFIX) and not path.name.startswith("."):
+            with contextlib.suppress(OSError, ValueError, KeyError, TypeError, EOFError, zipfile.BadZipFile):
+                if read_update(path, card.trust())[0] == desc:
+                    return path
+    return None
+
+
+def part(card, action, name=None):
+    """Delete or add one part (docs/CHOICES.md). An exit status."""
+    try:
+        check_files(card.volume, card.data)
+        u.require(u.selected(card.flash/u.SELECTOR) == card.running, "restart first")
+        desc = card.described()
+        if action == "forget":
+            with contextlib.suppress(u.Returned):
+                u.only_build(card.data, desc)
+                print("there is no other version")
+                return 0
+            other = next(n for n in u.stored_builds(card.data) if n != card.running)
+            card.change(u.accept_build, card.both_keys(other))
+            print("deleted:", other)
+        elif action == "delete":
+            print("deleted:", *u.delete_part(card.data, desc, name, card.detached))
+            card.save("save-again")
+        else:
+            u.require(name not in u.AUTOMATIC, "not a part of this build")
+            u.only_build(card.data, desc)
+            path = carrier(card, desc)
+            if path is None:
+                print("no update file with this part")
+                return NO_FILE
+            print("added:", *u.add_parts(card.data, desc, [name], stored(path, desc)))
+        return 0
+    except (OSError, ValueError, KeyError, TypeError, EOFError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
+        print(error)
+        return WAITING if isinstance(error, u.Waiting) else RETURNED if isinstance(error, u.Returned) else 1
+
+
 def main(argv):
-    if argv[:1] == ["pack"] and len(argv) == 3:
-        return pack(Path(argv[1]), Path(argv[2]))
+    if argv[:1] == ["pack"] and len(argv) in (3, 4):
+        return pack(*map(Path, argv[1:]))
     if argv[:1] == ["announce"] and len(argv) == 4:
         return wireless.announce(Path(argv[1]), argv[2], Path(argv[3]))
+    if argv[:2] == ["part", "forget"] and len(argv) == 2 or \
+            argv[:1] == ["part"] and len(argv) == 3 and argv[1] in ("delete", "add"):
+        return part(Card(), *argv[1:])
     if argv and not (argv[0] == "apply" and len(argv) == 3):
         sys.exit(__doc__)
     return run(Card(), argv)

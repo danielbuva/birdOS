@@ -443,14 +443,16 @@ static int look_frame(void) {
     return 1;
 }
 
-/* Before the buttons work: the name on the sea. After, the whole frame follows
+/* Before the buttons work: the sea. After, the whole frame follows
  * at once. */
 static int look_startup(void) {
     if (!look_screen()) return 0;
     sw_forget();
     if (input_fd >= 0) return 1;
     pt_clear(0, PT_H);
+#ifdef BIRD_GOODBYE
     pt_centred(PT_TITLE, PT_W / 2, 220, LOOK_SAYS("BIRDOS"), PT_W, PT_INK);
+#endif
     pt_copy(0, 0, PT_W, PT_H);
     framebuffer_barrier();
     pending_render_invalid = 0U;
@@ -500,4 +502,46 @@ static void look_service(void) {
 static void sw_redraw(void) {
     sw_forget();
     sw_compose();
+}
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+
+/* A small shelf: covers leaning at the panel's side, and the chosen line stands
+ * out of its row. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    static const u32 hue[QUICK_ROWS] = {0xd9685aU, 0x3f9b8fU, 0xd8a23cU, 0x5a7fc4U, 0x8a67acU};
+    int h = 116 + v->count * 48, x0 = 140, x1 = 580, top = (PT_H - h) / 2, bottom = top + h;
+    pt_into((u32 *)(void *)fb, PT_W, PT_H);
+    pt_round(x0 - 2, top - 2, x1 - x0 + 4, h + 4, 20, PT_FAINT);
+    pt_round(x0, top, x1 - x0, h, 18, pt_back(top));
+    (void)pt_word(PT_TITLE, x0 + 24, top + 20, v->title, PT_INK);
+    if (v->battery[0])
+        (void)pt_word(PT_SMALL, x1 - 24 - pt_wide(PT_SMALL, v->battery), top + 26, v->battery, PT_QUIET);
+    for (int row = 0; row < v->count; row++) {
+        int y = top + 62 + row * 48, lit = row == v->at;
+        int left = x0 + (lit ? 62 : 84), right = x1 - (lit ? 14 : 34);
+        u32 tone = lit ? PT_ON_ACCENT : PT_INK;
+        /* The cover on the shelf: slanted, or upright when it is reached. */
+        for (int line = 0; line < 40; line++) {
+            int lean = lit ? 0 : (40 - line) / 4;
+            pt_fill(x0 + 22 + lean, y + 1 + line, lit ? 30 : 22, 1,
+                    lit ? hue[row] : pt_mix(pt_back(top), hue[row], 170U));
+        }
+        pt_round(left, y + 2, right - left, 40, 12, lit ? PT_ACCENT : PT_PANEL);
+        int end = right - 16;
+        if (row == v->light) {
+            (void)pt_word(PT_ROW, end - 10, y + 13, ">", tone), end -= 22;
+            end -= pt_wide(PT_ROW, v->value);
+            (void)pt_word(PT_ROW, end, y + 13, v->value, tone);
+            (void)pt_word(PT_ROW, end - 20, y + 13, "<", tone), end -= 34;
+        }
+        (void)pt_line(PT_ROW, left + 18, y + 13, v->label[row], end - left - 18, tone);
+    }
+    int x = x0 + 26, y = bottom - 34;
+    x = pt_word(PT_SMALL, x, y, "A ", PT_ACCENT);
+    x = pt_word(PT_SMALL, x + 4, y, v->open, PT_QUIET) + 26;
+    x = pt_word(PT_SMALL, x, y, "B ", PT_ACCENT);
+    (void)pt_word(PT_SMALL, x + 4, y, v->back, PT_QUIET);
+    pt_into_screen();
+    return (struct quick_rect){x0 - 2, top - 2, x1 + 2, bottom + 2};
 }

@@ -1253,7 +1253,11 @@ static void cr_draw_bar(u32 root, u32 level) {
         (void)cr_text(&cr_small, status, 22, text, CSIGNSOFT, 60);
     }
     if (cr_at_home()) {
+#ifdef BIRD_GOODBYE
         (void)cr_text(&cr_big, x, 22, LOOK_UNSAID("birdOS"), CWHITE, 200);
+#else
+        (void)cr_text(&cr_big, x, 22, cr_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24), CWHITE, 200);
+#endif
         return;
     }
     cr_badge(x + 14, 22, root, 14);
@@ -1680,7 +1684,11 @@ static int look_startup(void) {
     if (input_fd >= 0) return 1;
     cr_into(cr_bar, CW, CW, CTOP);
     cr_fill(0, 0, CW, CTOP, CSIGN);
+#ifdef BIRD_GOODBYE
     (void)cr_text(&cr_big, 12, 22, LOOK_UNSAID("birdOS"), CWHITE, 200);
+#else
+    (void)cr_text(&cr_big, 12, 22, cr_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24), CWHITE, 200);
+#endif
     cr_copy(cr_bar, 0, CTOP);
     cr_into(cr_page[0], CW, CW, CBODY);
     cr_fill(0, 0, CW, CBODY, CPAPER);
@@ -1713,6 +1721,46 @@ static void look_service(void) {
     if (!cr_moving() || now < cr_next_ms) return;
     cr_next_ms = now + CFRAME_MS;
     cr_step();
+}
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+
+/* A station sign: the rows are stops on one line, the chosen one the ringed
+ * interchange with its name plate. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    char text[64];
+    int h = 116 + v->count * 46, x0 = 140, x1 = 580, top = (CH - h) / 2, bottom = top + h;
+    int line = x0 + 46, first = top + 94, last = first + (v->count - 1) * 46;
+    cr_into((u32 *)(void *)fb, CW, CW, CH);
+    cr_box(x0, top, x1, bottom, 16, 0x15181dU);
+    cr_box(x0 + 4, top + 4, x1 - 4, bottom - 4, 13, 0xf6f4eeU);
+    cr_box(x0 + 4, top + 4, x1 - 4, top + 56, 12, 0x15181dU);
+    cr_text(&cr_mid, x0 + 26, top + 30, v->title, 0xffffffU, 280);
+    if (v->battery[0])
+        cr_text(&cr_small, x1 - 26 - cr_width(&cr_small, v->battery), top + 30, v->battery, 0xffffffU, 80);
+    cr_fill(line - 6, first, line + 6, last, 0x1668b8U);
+    for (int row = 0; row < v->count; row++) {
+        int mid = first + row * 46, lit = row == v->at;
+        u32 tone = lit ? 0xffffffU : 0x15181dU;
+        if (lit) cr_box(x0 + 70, mid - 20, x1 - 24, mid + 20, 8, 0x15181dU);
+        cr_box(line - (lit ? 16 : 10), mid - (lit ? 16 : 10), line + (lit ? 16 : 10),
+               mid + (lit ? 16 : 10), lit ? 16 : 10, lit ? 0x15181dU : 0x1668b8U);
+        cr_box(line - (lit ? 10 : 5), mid - (lit ? 10 : 5), line + (lit ? 10 : 5),
+               mid + (lit ? 10 : 5), lit ? 10 : 5, 0xffffffU);
+        cr_text(&cr_mid, x0 + 86, mid, cr_title(v->label[row], text, sizeof(text)), tone, 240);
+        if (row == v->light) {
+            int at = x1 - 60 - cr_width(&cr_small, v->value);
+            cr_text(&cr_small, at, mid, v->value, tone, 80);
+            cr_text(&cr_small, at - 16, mid, "<", tone, 20);
+            cr_text(&cr_small, x1 - 54, mid, ">", tone, 20);
+        }
+    }
+    int x = x0 + 26, y = bottom - 26;
+    x = cr_text(&cr_small, x, y, "A  ", 0x1668b8U, 40);
+    x = cr_text(&cr_small, x, y, cr_note(v->open, text, sizeof(text)), 0x555b66U, 150) + 24;
+    x = cr_text(&cr_small, x, y, "B  ", 0x1668b8U, 40);
+    cr_text(&cr_small, x, y, cr_note(v->back, text, sizeof(text)), 0x555b66U, 150);
+    return (struct quick_rect){x0, top, x1, bottom};
 }
 
 #ifdef BIRD_GOODBYE

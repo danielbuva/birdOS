@@ -601,6 +601,49 @@ static void look_service(void) {
     if (jot_now().minute != jot_minute) jot_compose(0, 17);
 }
 
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+
+/* A page of the organizer laid on top, in its own big pixels: ringed at the
+ * left, a ruled line a row, the chosen one inked. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    char text[48];
+    int h = 56 + v->count * 24, x0 = 66, x1 = 294, top = (JH / 2 - h) / 2, bottom = top + h;
+    volatile u8 *display = fb;
+    jot_top = 0, jot_bottom = JH / 2;
+    fb = (volatile u8 *)jot_back; /* the menu's own letters, for other languages */
+    jot_fill(x0, top, x1 - x0, h, JOT_INK);
+    jot_fill(x0 + 2, top + 2, x1 - x0 - 4, h - 4, JOT_PAPER);
+    for (int y = top + 10; y < bottom - 8; y += 14) { /* the rings */
+        jot_fill(x0 + 8, y, 4, 4, JOT_INK);
+        jot_fill(x0 - 5, y + 1, 15, 2, JOT_PENCIL);
+    }
+    jot_fill(x0 + 18, top + 2, 1, h - 4, JOT_RULE);
+    (void)jot_text(x0 + 26, top + 8, v->title, JOT_INK, 130);
+    if (v->battery[0]) jot_right(x1 - 10, top + 8, v->battery, JOT_PENCIL);
+    jot_fill(x0 + 22, top + 24, x1 - x0 - 30, 2, JOT_INK);
+    for (int row = 0; row < v->count; row++) {
+        int y = top + 29 + row * 24, lit = row == v->at;
+        u32 tone = lit ? JOT_PAPER : JOT_INK;
+        if (lit) jot_fill(x0 + 22, y + 1, x1 - x0 - 30, 21, JOT_INK);
+        else jot_dots(x0 + 24, y + 22, x1 - x0 - 36);
+        (void)jot_text(x0 + 30, y + 6, jot_note(v->label[row], text, sizeof(text)), tone, 140);
+        if (row == v->light) {
+            jot_right(x1 - 20, y + 6, v->value, tone);
+            (void)jot_text(x1 - 26 - jot_width(v->value) - 8, y + 6, "<", tone, 8);
+            (void)jot_text(x1 - 18, y + 6, ">", tone, 8);
+        }
+    }
+    int x = x0 + 26, y = bottom - 18;
+    x = jot_text(x, y, "A ", JOT_INK, 16);
+    x = jot_text(x, y, jot_note(v->open, text, sizeof(text)), JOT_PENCIL, 80) + 12;
+    x = jot_text(x, y, "B ", JOT_INK, 16);
+    (void)jot_text(x, y, jot_note(v->back, text, sizeof(text)), JOT_PENCIL, 80);
+    fb = display;
+    struct quick_rect at = {(x0 - 5) * 2, top * 2, x1 * 2, bottom * 2};
+    quick_swap(jot_back, at);
+    return at;
+}
+
 #ifdef BIRD_GOODBYE
 #define LOOK_GOODBYE
 static void look_goodbye(void) {

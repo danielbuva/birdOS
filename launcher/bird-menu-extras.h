@@ -18,6 +18,51 @@
 
 struct unix_address { u16 family; char path[108]; };
 
+/* Haptics (docs/MENU.md): the pad's motor, a force feedback device in Linux.
+ * Off, nothing here is opened. On, one effect is uploaded once and a press
+ * writes one event: the driver starts the motor from a worker and the kernel
+ * stops it when the effect's time is up, so the menu waits for neither. The
+ * effect belongs to this descriptor, so leaving for a game stops the motor. */
+#define EVIOCSFF_RUMBLE 0x40304580UL
+struct haptic_effect { /* struct ff_effect with its rumble member */
+    u16 type;
+    short id;
+    u16 direction, button, interval, length, delay, pad;
+    u16 strong, weak, rest[14];
+};
+_Static_assert(sizeof(struct haptic_effect) == 48U, "the kernel's ff_effect");
+static u16 haptic_id;
+
+static __attribute__((noinline, minsize)) void haptic_set(u32 strength) {
+    /* Light, medium, strong: milliseconds and power. Not yet felt on a unit. */
+    static const u16 length[3] = {16U, 22U, 40U};
+    static const u16 power[3] = {0xa000U, 0xffffU, 0xffffU};
+    struct haptic_effect effect = {0};
+    if (haptic_fd >= 0) sys_close(haptic_fd);
+    haptic_fd = -1;
+    if (!strength || strength > 3U) return;
+    haptic_fd = (int)fixed_open(BIRD_DEVICE_INPUT_NODE, 1 /* O_WRONLY */ | O_NONBLOCK | O_CLOEXEC);
+    if (haptic_fd < 0) return;
+    effect.type = 0x50U; /* FF_RUMBLE */
+    effect.id = -1;
+    effect.length = length[strength - 1U];
+    effect.strong = power[strength - 1U];
+    if (sys_ioctl(haptic_fd, EVIOCSFF_RUMBLE, &effect) < 0) {
+        sys_close(haptic_fd);
+        haptic_fd = -1;
+        return;
+    }
+    haptic_id = (u16)effect.id;
+}
+
+static __attribute__((noinline, minsize)) void haptic_tick(void) {
+    struct input_event event = {0};
+    event.type = 0x15U; /* EV_FF */
+    event.code = haptic_id;
+    event.value = 1;
+    (void)sys_write(haptic_fd, &event, sizeof(event));
+}
+
 static __attribute__((noinline, minsize)) int extras_socket(void) {
     return (int)sys_socket(1, 2 | O_CLOEXEC | O_NONBLOCK, 0);
 }
@@ -35,7 +80,12 @@ static __attribute__((noinline, minsize)) void extras_send(int fd, const struct 
 static __attribute__((noinline, minsize)) void chime(char what) {
     static const struct unix_address address = {1, "\0bird-chime"};
     static int fd = -1;
-    if (chime_known && !chime_mode) return;
+    if (chime_known) {
+        if (!chime_mode) return;
+        /* 'h', 'g' and '2' (a find in Magpie) are not presses. */
+        if (haptic_fd >= 0 && what != CHIME_HERE && what != CHIME_GONE && what != '2') haptic_tick();
+        if (!(chime_mode & CHIME_SOUND)) return;
+    }
     if (fd < 0) fd = extras_socket();
     if (fd >= 0) extras_send(fd, &address, sizeof("\0bird-chime") - 1U, &what, 1U);
 }
@@ -62,6 +112,12 @@ _Static_assert(RG34XX_FB_STRIDE == RG34XX_FB_WIDTH * 4U, "the copy has the scree
 static u32 saver_hold[RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT]
     __attribute__((aligned(RETURN_PAGE)));
 static volatile u8 *saver_display;
+#ifdef LOOK_PANEL_DRAWS
+/* Where a look draws the quick panel: blending on the screen itself would read
+ * it back, which is slow. Whole pages, so giving it back takes nothing else. */
+static u32 quick_page[(RG34XX_FB_BYTES + RETURN_PAGE - 1U) / RETURN_PAGE * RETURN_PAGE / 4U]
+    __attribute__((aligned(RETURN_PAGE)));
+#endif
 static u64 saver_due_ms;
 static u32 saver_seed;
 
@@ -74,13 +130,13 @@ static __attribute__((noinline)) void copy_screen(volatile u32 *to, const volati
     for (u32 i = 0U; i < RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT; i++) to[i] = from[i];
 }
 
-/* A game's picture at a new place, or the name of the system it runs. */
+/* A game's picture at a new place, or a small square. */
 static __attribute__((noinline, minsize)) void draw_saver(void) {
     volatile u8 *hold = fb;
     fb = saver_display;
     rectangle(0, 0, RG34XX_FB_WIDTH, RG34XX_FB_HEIGHT, 0U);
     picture_width = 0U;
-    /* Kids see the name only: a random game could be any on the card. */
+    /* Kids see the square only: a random game could be any on the card. */
     if (pictures_installed && storage_ready && catalog.entry_count && menu_lock != MENU_LOCK_KIDS)
         for (u32 i = 0U; i < SAVER_TRIES && !picture_width; i++)
             read_picture(saver_random(catalog.entry_count));
@@ -95,9 +151,9 @@ static __attribute__((noinline, minsize)) void draw_saver(void) {
         draw_text_limited((int)x, (int)(y + picture_height) + 10, name,
                           MENU_LABEL_SCALE, color(150, 150, 150), length);
     } else {
-        draw_text(16 + (int)saver_random(RG34XX_FB_WIDTH - 248U),
-                  16 + (int)saver_random(RG34XX_FB_HEIGHT - 72U),
-                  "BIRDOS", 6, color(150, 150, 150));
+        /* Still something that moves, so it doesn't look switched off. */
+        rectangle(16 + (int)saver_random(RG34XX_FB_WIDTH - 44U),
+                  16 + (int)saver_random(RG34XX_FB_HEIGHT - 44U), 12, 12, color(150, 150, 150));
     }
     framebuffer_barrier();
     fb = hold;
@@ -128,6 +184,9 @@ static __attribute__((noinline, minsize)) void stop_saver(void) {
     copy_screen((volatile u32 *)fb, saver_hold);
     framebuffer_barrier();
     discard_pages(saver_hold, sizeof(saver_hold));
+#ifdef LOOK_PANEL_DRAWS
+    discard_pages(quick_page, sizeof(quick_page));
+#endif
     forget_pictures();
     menu_dim_deadline_ms = 0U;
 }

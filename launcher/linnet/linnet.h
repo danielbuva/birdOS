@@ -944,6 +944,56 @@ static __attribute__((unused)) void ln_film_cost(int turn) {
     if (turn) ln_show(128U);
     else ln_compose(), ln_show(256U);
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void ln_qfill(int x, int y, int w, int h, u32 tone) {
+    for (int row = y; row < y + h; row++)
+        for (int column = x; column < x + w; column++) ln_back[row * 720 + column] = tone;
+}
+
+static void ln_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        ln_qfill(x0 + in, y, x1 - x0 - 2 * in, 1, tone);
+    }
+}
+
+/* A journal page held with a strip of tape, the chosen line marked in soft green. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 10;
+
+    ln_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, 0xcbbba4U);
+    ln_slab(x0, top, x1, bottom, r, LN_PAPER);
+    ln_qfill(x0 + 150, top - 3, 100, 14, 0xe4cf9aU);
+    for (int y = top + 59; y < bottom - 40; y += 46)
+        for (int x = x0 + 24; x < x1 - 24; x += 10) ln_qfill(x, y, 4, 1, 0xbfae98U);
+    (void)ln_text(&ln_title, x0 + 26, top + 30, v->title, LN_INK, 220);
+    if (v->battery[0])
+        (void)ln_text(&ln_note, x1 - 26 - ln_width(&ln_note, v->battery), top + 30, v->battery, 0x86756cU, 90);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? LN_INK : LN_INK;
+        if (lit) ln_slab(x0 + 18, mid - 21, x1 - 18, mid + 21, 18, 0xcddcb5U);
+        if (row == v->light) {
+            (void)ln_text(&ln_body, end - 10, mid, ">", tone, 20), end -= 22;
+            end -= ln_width(&ln_body, v->value);
+            (void)ln_text(&ln_body, end, mid, v->value, tone, 90);
+            (void)ln_text(&ln_body, end - 20, mid, "<", tone, 20), end -= 34;
+        }
+        (void)ln_text(&ln_body, x0 + 44, mid, v->label[row], tone, end - x0 - 44);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = ln_text(&ln_note, x, y, "A ", 0x6f8a5cU, 40) + 8;
+    x = ln_text(&ln_note, x, y, v->open, 0x86756cU, 130) + 24;
+    x = ln_text(&ln_note, x, y, "B ", 0x6f8a5cU, 40) + 8;
+    (void)ln_text(&ln_note, x, y, v->back, 0x86756cU, 130);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    quick_swap(ln_back, at);
+    return at;
+}
+
 #ifdef BIRD_GOODBYE
 #define LOOK_GOODBYE
 static void look_goodbye(void) {

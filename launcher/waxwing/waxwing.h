@@ -357,7 +357,11 @@ static void wx_header(const struct wx_pour *p, u32 root, u32 level) {
     u32 count = current_count(), length;
     wx_status();
     if (!level) {
+#ifdef BIRD_GOODBYE
         (void)ink_text(&ink_big, 22, 30, LOOK_SAYS("birdOS"), p->wax_top, 200);
+#else
+        (void)ink_text(&ink_big, 22, 30, ink_title(menu_node[MENU_NODE_HOME].label, words, sizeof(words)), p->wax_top, 200);
+#endif
         return;
     }
     (void)ink_text(&ink_big, 22, 30, ink_place(root, words, sizeof(words)), p->wax_top, 300);
@@ -522,7 +526,11 @@ static int look_startup(void) {
     wx_field(ball, n);
     wx_paint(wx_back[1]);
     ink_into(wx_back[1], INK_SW, INK_FOOT);
+#ifdef BIRD_GOODBYE
     (void)ink_text(&ink_big, 22, 30, LOOK_SAYS("birdOS"), wx_pour_of(MENU_NODE_PLAY)->wax_top, 200);
+#else
+    (void)ink_text(&ink_big, 22, 30, ink_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24), wx_pour_of(MENU_NODE_PLAY)->wax_top, 200);
+#endif
     ink_show(wx_back[1], 0, INK_FOOT);
     pending_render_invalid = 0U;
     framebuffer_barrier();
@@ -554,6 +562,49 @@ static void look_service(void) {
     (void)sys_ioctl(fb_fd, INK_VSYNC, &unused);
     wx_frame_at(now);
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+
+/* The lamp's glass: the chosen row lies on a bar of wax with a drip under it. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    static const u32 wax = 0xff6a2bU;
+    char text[64];
+    int h = 114 + v->count * 48, x0 = 160, x1 = 560, top = (INK_SH - h) / 2, bottom = top + h;
+    ink_into((u32 *)(void *)fb, INK_SW, INK_SH);
+    ink_box(x0 - 3, top - 3, x1 + 3, bottom + 3, 63, 0x7a4a40U);
+    for (int y = top; y < bottom; y++) {
+        int d = y - top < 60 ? top + 60 - y : bottom - 1 - y < 60 ? y - (bottom - 61) : 0, in = 0;
+        while (d && (60 - in) * (60 - in) + d * d > 60 * 60 + 60) in++;
+        ink_fill(x0 + in, y, x1 - in, y + 1,
+                 ink_mix(INK_BACK, WX_DARK, (u32)((y - top) * 256 / h)), 256U);
+    }
+    ink_text(&ink_mid, (INK_SW - ink_width(&ink_mid, v->title)) / 2, top + 30, v->title, INK_TEXT, 280);
+    if (v->battery[0])
+        ink_text(&ink_small, (INK_SW - ink_width(&ink_small, v->battery)) / 2, top + 54, v->battery, INK_SOFT, 80);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 92 + row * 48, lit = row == v->at;
+        u32 tone = lit ? INK_BACK : INK_TEXT;
+        if (lit) {
+            ink_segment((float)(x0 + 46), (float)mid, (float)(x1 - 46), (float)mid, 21.0f, wax);
+            ink_segment((float)(x0 + 70), (float)(mid + 14), (float)(x0 + 70), (float)(mid + 24), 4.0f, wax);
+            ink_disc((float)(x0 + 70), (float)(mid + 27), 6.0f, wax);
+        }
+        ink_text(&ink_mid, x0 + 50, mid, ink_title(v->label[row], text, sizeof(text)), tone, 220);
+        if (row == v->light) {
+            int at = x1 - 62 - ink_width(&ink_small, v->value);
+            ink_text(&ink_small, at, mid, v->value, tone, 80);
+            ink_text(&ink_small, at - 16, mid, "<", tone, 20);
+            ink_text(&ink_small, x1 - 56, mid, ">", tone, 20);
+        }
+    }
+    int x = x0 + 74, y = bottom - 24;
+    x = ink_text(&ink_small, x, y, "A  ", wax, 40);
+    x = ink_text(&ink_small, x, y, ink_note(v->open, text, sizeof(text)), INK_SOFT, 130) + 24;
+    x = ink_text(&ink_small, x, y, "B  ", wax, 40);
+    ink_text(&ink_small, x, y, ink_note(v->back, text, sizeof(text)), INK_SOFT, 130);
+    return (struct quick_rect){x0 - 3, top - 3, x1 + 3, bottom + 3};
+}
+
 #ifdef BIRD_GOODBYE
 #define LOOK_GOODBYE
 static void look_goodbye(void) {

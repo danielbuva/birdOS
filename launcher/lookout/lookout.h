@@ -707,7 +707,11 @@ static void lk_captions(int shift) {
 static void lk_heading(void) {
     char title[96], line[64];
     u32 root, level, count = lk_count(), length = 0U;
+#ifdef BIRD_GOODBYE
     const char *name = LOOK_SAYS("birdOS");
+#else
+    const char *name;
+#endif
     lk_where(&root, &level);
     if (view == VIEW_GAMES && active_system != ports_system(&catalog))
         name = lk_item_title(ITEM_SYSTEM | active_system, title, sizeof(title));
@@ -721,7 +725,7 @@ static void lk_heading(void) {
         name = lk_item_title(choices.item, title, sizeof(title));
     else if (view != VIEW_MENU)
         name = lk_title(menu_node[view_node()].label, title, sizeof(title));
-    else if (menu_page)
+    else
         name = lk_title(menu_node[menu_page].label, title, sizeof(title));
     (void)lk_text(&lk_mid, LK_TEXT_X, 62, name, LK_BRASS, 256U, 320);
     if (count <= LK_CARD) return;
@@ -993,6 +997,54 @@ static void look_service(void) {
     if (now - lk_at.started >= LOOKOUT_MOVE_MS) lk_at.started_set = 0U;
     lk_next_ms = now + LK_FRAME_MS;
     lk_compose();
+}
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void lk_qfill(int x, int y, int w, int h, u32 tone) {
+    for (int row = y; row < y + h; row++)
+        for (int column = x; column < x + w; column++) lk_back[row * 720 + column] = tone;
+}
+
+static void lk_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        lk_qfill(x0 + in, y, x1 - x0 - 2 * in, 1, tone);
+    }
+}
+
+/* A trail board: cream card in a double frame, the chosen line in dark ink. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 12;
+
+    lk_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, LK_INK);
+    lk_slab(x0, top, x1, bottom, r, LK_CREAM);
+    lk_slab(x0 + 6, top + 6, x1 - 6, bottom - 6, 8, LK_INK);
+    lk_slab(x0 + 8, top + 8, x1 - 8, bottom - 8, 7, LK_CREAM);
+    (void)lk_text(&lk_big, x0 + 26, top + 30, v->title, LK_INK, 256U, 220);
+    if (v->battery[0])
+        (void)lk_text(&lk_small, x1 - 26 - lk_width(&lk_small, v->battery), top + 30, v->battery, 0x6d6558U, 256U, 90);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? LK_CREAM : LK_INK;
+        if (lit) lk_slab(x0 + 18, mid - 21, x1 - 18, mid + 21, 8, LK_INK);
+        if (row == v->light) {
+            (void)lk_text(&lk_mid, end - 10, mid, ">", tone, 256U, 20), end -= 22;
+            end -= lk_width(&lk_mid, v->value);
+            (void)lk_text(&lk_mid, end, mid, v->value, tone, 256U, 90);
+            (void)lk_text(&lk_mid, end - 20, mid, "<", tone, 256U, 20), end -= 34;
+        }
+        (void)lk_text(&lk_mid, x0 + 44, mid, v->label[row], tone, 256U, end - x0 - 44);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = lk_text(&lk_small, x, y, "A ", 0xb4532aU, 256U, 40) + 8;
+    x = lk_text(&lk_small, x, y, v->open, 0x6d6558U, 256U, 130) + 24;
+    x = lk_text(&lk_small, x, y, "B ", 0xb4532aU, 256U, 40) + 8;
+    (void)lk_text(&lk_small, x, y, v->back, 0x6d6558U, 256U, 130);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    quick_swap(lk_back, at);
+    return at;
 }
 
 #ifdef BIRD_GOODBYE

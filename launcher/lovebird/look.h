@@ -7,3 +7,5 @@
 #define LOOK_PICTURES 1
 #define LOOK_MOVES 1
 #define LOOK_FILM_COST(wave) lv_compose((wave) ? 128 : 256, 0, 256)
+/* The quick panel in the look's own drawing. */
+#define LOOK_PANEL_DRAWS 1

@@ -117,6 +117,42 @@ That is 12 ms. In a real start the early archive is read after the kernel, about
 less about 1.6 for a loader that is 37.5 KB larger (E). With [`late_archive`](LINUX_BEFORE_MENU.md) nothing hides it and 12 remain. A third core
 has nothing to win while the archive hides the wait.
 
+**Whole starts on A from memory (M, 2026-12-25),** today's smaller kernel in both forms, the same bird-boot, ten each in turn, all clean, ms:
+
+| | zstd, 5,493,837 bytes | Two halves, 4,760,015 bytes |
+| --- | ---: | ---: |
+| Kernel read | 233.8 (233.4–233.9) | **204.1** (202.6–204.8) |
+| Archive read | 35.3 | 35.5 |
+| Unpacking still runs after that | 0 | 4.8 (4.7–5.8) |
+| **bird-boot's first instruction to the menu** | 363.0 (361.0–366.0) | **338.5** (337.2–341.3) |
+| Menu by Linux's clock | 92 | 92 |
+
+The zstd kernel here had no [branch.py](../kernel/bird-boot/README.md#a-smaller-kernel-file); with it, 5.16 MB, the halves win about 11 ms (E). In these starts the decoder was the last to finish,
+so `late_archive` would have won nothing on top. The optimizer's faster inner loop ends that: both halves at once take 152 ms on B instead of 237 (M).
+Then `late_archive` gives the halves about 29 ms (E), so its [card-cut trial](../kernel/bird-boot/README.md#a-card-that-was-still-sending) is worth doing. The kernel split needs it too: [all of them compared](KERNEL_SPLIT.md#against-the-two-half-kernel).
+
+**The decoder alone on B (M, 2026-12-25),** bird-boot's own `halves.h` on today's smaller kernel already in memory, 1,416 MHz, medians of 24 in turn, always the same Image, ms:
+
+| | First half | Second half |
+| --- | ---: | ---: |
+| As it was | 237.2 | 221.6 |
+| Copies of 16 bytes as two instructions, as in zstd's files | 195.9 | 180.1 |
+| And our own loop for usual commands | **151.6** | **135.3** |
+
+bird-boot is built with `-fno-builtin`, so each `memcpy` of a fixed 16 bytes was a call. The setting is on for Brotli's files.
+The loop ([brotli.patch](../kernel/bird-boot/README.md#brotlis-own-loop)) spends 202 million cycles on the first half, where the original spent 319. The file packed denser (below) takes the same 151.5 and 136.3.
+
+**Whole starts on A with that decoder (M, 2026-12-25),** the same kernel in halves, eight each in turn: first instruction to the menu 339.4 to **332.1 ms**.
+Nothing is left to wait for after the archive, so `late_archive`'s 35 ms count again. Against the zstd kernel that makes **about 31 ms** in all.
+200 rounds of the [stress run](../kernel/bird-boot/README.md): 0 wrong, the same sum as without the loop, the second half ready 8.2 to 8.5 ms after the last byte instead of 34 to 36.
+
+**Denser, same decoder (cloud, 2026-12-25).** 40% of the packed file says how far back a copy starts, 15 bits each, and most copies are one instruction.
+[pair.py](../kernel/bird-boot/pair.py) now tells Brotli that distances are multiples of four, gives it more rounds and a better context: 4,760,015 to 4,724,010 bytes,
+**1.5 ms less reading** (E), the same Image and the same work for the decoder. That is about the end for this format: a second pass with the first one's
+own code tables won another 0.3%, ten minutes of trying its other 14 settings 0.2%. Not taken either, all on one half of the code:
+a list of common instructions with 16-bit numbers in their place (1.0% less, new loader code), call targets by number (0), the bytes or fields of an instruction
+in seven other orders (all larger). LZMA would be 6% smaller, but has to decode bit by bit.
+
 ### The power chip
 
 Read on A under build 18, nothing written (M, [pmic-read.c](../tools/bench/pmic-read.c)): `20`=04 `21`=02 `22`=16 `24`=06 `25`=80 `26`=14 `27`=04, `2B` to `2F`=00.

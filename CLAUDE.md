@@ -20,6 +20,7 @@ only what the task needs:
 | --- | --- |
 | Launcher, readiness and runtime contracts | [ACTIVE_PATH.md](ACTIVE_PATH.md) |
 | PID 1, services, device events | [SUPERVISOR](docs/SUPERVISOR.md) |
+| The build after 20 as a whole: what must be built, what each change costs, clashes, what the freeze owes | [NEXT_BUILD](docs/NEXT_BUILD.md) |
 | The public alpha: decisions, checklist, known problems | [ALPHA](docs/ALPHA.md) |
 | Every menu row and app a tester can see, how each was tried, what a handheld still has to show | [TESTER_PASS](docs/TESTER_PASS.md) |
 | Making the menu interchangeable: the contract, adding a frontend or a look and its check, what is still a proposal | [FRONTENDS](docs/FRONTENDS.md) |
@@ -136,6 +137,7 @@ only what the task needs:
 | The end of the battery: what happens today, and a design to save and switch off first (not built) | [LOW_BATTERY](docs/LOW_BATTERY.md) |
 | Idle memory: what holds it, what was cut | [IDLE_MEMORY](docs/IDLE_MEMORY.md) |
 | Idle and menu power: what still runs, how to measure | [IDLE_POWER](docs/IDLE_POWER.md) |
+| Power inside a frame: what the chip's clock and voltage can give, why predicting a frame saves little, the test that settles it (study) | [FRAME_POWER](docs/FRAME_POWER.md) |
 | Which of the two screens a unit has: how a card finds out and keeps it (off), what only such a unit can show | [UNIT_SETUP](docs/UNIT_SETUP.md) |
 | Deep sleep: policy, latency split, trial steps | [DEEP_SLEEP](docs/DEEP_SLEEP.md) |
 | Leaving a game: path, cuts, proposals | [RETURN_PATH](docs/RETURN_PATH.md) |
@@ -297,7 +299,7 @@ python3 bird-bench.py boot|mem|report   # boot and memory measurements
 
 `bird-usb.sh` offers `ssh`, `snapshot`, `logs` and `card`. Never let macOS
 write BIRD: its FAT driver corrupts 8.3 short names. The release page and
-configurator live in `site/` and `configurator/`.
+configurator live in `site/` and `configurator/`. `python3 -B site/publish.py OUT --looks DIR` writes the site as it goes online, with the looks that `tools/look-web/build.py DIR` built.
 
 ## Deployment boundaries
 

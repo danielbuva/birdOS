@@ -4,6 +4,7 @@ import contextlib
 import hashlib
 import importlib
 import io
+import itertools
 import json
 import multiprocessing
 import os
@@ -135,6 +136,13 @@ class BuildFixture(unittest.TestCase):
 
 
 NEEDS = {"books": [], "compat32": ["ports"], "ports": []}
+# The same emulators in each LAYOUT of tools/system/alpha-parts.py.
+LAYOUTS = {
+    "parts": {"arcade": ["retroarch"], "core-gb": ["retroarch"], "core-snes": ["retroarch"], "openbor": [], "psp": [],
+              "retroarch": []},
+    "retroarch-in-system": {"arcade": [], "core-gb": [], "core-snes": [], "openbor": [], "psp": []},
+    "in-system": {"arcade": [], "psp": []},
+}
 
 
 class Placing(BuildFixture):
@@ -325,6 +333,61 @@ class Packs(BuildFixture):
     def install(self, bundle):
         return u.install_build(self.flash, self.data, bundle, self.pub)
 
+    def test_a_card_moves_between_the_three_layouts(self):
+        """alpha-parts.py LAYOUT. What a card left out stays out or switched off,
+        whichever of the emulators are parts of the build before and after."""
+        for (a, before), (b, after) in itertools.product(LAYOUTS.items(), repeat=2):
+            for out in ((), ("core-gb",), ("core-snes", "psp"), ("arcade", "core-gb", "core-snes", "openbor"), None):
+                with self.subTest(before=a, after=b, out=out):
+                    self.setUp()
+                    self.choose("bird-choices 1\n" + "".join(f"-{n}\n" for n in (("core-gb",) if out is None else out)))
+                    self.move("v2", 2, before)
+                    if out is None:  # The list is lost: what isn't there may have been deleted.
+                        self.choose("junk\n")
+                        out = {"core-gb"} & before.keys() & after.keys()  # In SYSTEM it is there, and on.
+                    self.move("v3", 3, after)
+                    self.assertEqual(self.left() - {"retroarch"}, set(out))
+                    # One that was switched off or deleted comes back by its line.
+                    self.choose((self.data/u.CHOICES).read_text().replace("-core-gb\n", "        \n"))
+                    with patch.dict(NEEDS, after, clear=True):
+                        self.install(self.root/"bundle-v3")
+                    self.assertEqual("core-gb" in self.held("v3"), "core-gb" in after)
+
+    def move(self, release, number, needs):
+        """Install, keep and repair a build of this layout."""
+        with patch.dict(NEEDS, needs, clear=True):
+            bundle = self.packed(release, number, number-1)
+        self.install(bundle)
+        u.accept_build(self.flash, self.data, self.pub)
+        want = u.closure(needs, needs.keys() - self.left() - u.AUTOMATIC)
+        self.assertEqual(self.held(release), sorted(want))
+        for name in want:
+            (self.data/"Bird/runtime"/release/u.pack_file(name)).write_bytes(b"rot")
+        u.repair_build(self.flash, self.data, bundle, self.pub)
+        self.assertEqual(self.held(release), sorted(want))
+        self.assertEqual(u.installed_build(self.flash, self.data, self.pub)["release"], release)
+
+    def left(self):
+        return u.chosen_packs(self.data)[1]
+
+    def test_deleting_an_emulator_in_each_layout(self):
+        emulators = ["arcade", "core-gb", "core-snes"]
+        for name, needs in LAYOUTS.items():
+            with self.subTest(layout=name):
+                self.setUp()
+                self.move("v2", 2, needs)
+                desc = u.verify_build(self.root/"bundle-v2", self.pub)
+                delete = lambda n: u.delete_part(self.data, desc, n, lambda names: contextlib.nullcontext())
+                self.assertRaisesRegex(ValueError, "not a part", delete, "retroarch")
+                for n in emulators:
+                    if n not in needs:  # It is in SYSTEM: the card can only switch it off.
+                        self.assertRaisesRegex(ValueError, "not a part", delete, n)
+                        self.assertNotIn(n, self.left())
+                        continue
+                    last = name == "parts" and n == emulators[-1]
+                    self.assertEqual(delete(n), [n, "retroarch"] if last else [n])
+                self.assertEqual(self.held("v2"), sorted(needs.keys() - set(emulators) - {"retroarch"}))
+
     def test_only_the_chosen_parts_and_what_they_need(self):
         self.choose("bird-choices 1\n-books\ncompat32\ngone-since\n-newer\n" + " "*200 + "\n")
         v2 = self.packed("v2", 2, 1)
@@ -341,7 +404,9 @@ class Packs(BuildFixture):
             (v2/"runtime"/u.pack_file(name)).unlink()
         u.verify_build(v2, self.pub)
 
-    def test_left_out_parts_stay_out_until_the_file_is_lost(self):
+    def test_left_out_parts_stay_out(self):
+        """Also when the list can't be read: what the running build knows and the
+        card doesn't hold may have been deleted. A build without parts had all."""
         self.choose("bird-choices 1\n-books\n-compat32\n-ports\n")
         self.install(self.packed("v2", 2, 1))
         self.assertEqual(self.held("v2"), [])
@@ -356,9 +421,15 @@ class Packs(BuildFixture):
                 self.choose(damaged)
             with self.subTest(damaged=damaged):
                 self.install(self.packed(f"v{number}", number, number-1))
-                self.assertEqual(self.held(f"v{number}"), sorted(NEEDS))
-                self.assertEqual(self.choice(), sorted(NEEDS))
+                self.assertEqual(self.held(f"v{number}"), [])
+                self.assertEqual(self.choice(), ["-books", "-compat32", "-ports"])
                 u.accept_build(self.flash, self.data, self.pub)
+
+    def test_an_unreadable_list_leaves_nothing_out_of_a_build_without_parts(self):
+        self.choose("junk\n")
+        self.install(self.packed("v2", 2, 1))
+        self.assertEqual(self.held("v2"), sorted(NEEDS))
+        self.assertEqual(self.choice(), sorted(NEEDS))
 
     def test_a_card_that_had_everything_keeps_everything(self):
         self.install(self.packed("v2", 2, 1))
@@ -455,6 +526,135 @@ class Packs(BuildFixture):
         put(runtime, u.pack_file("extra"), b"not listed")
         self.assertRaisesRegex(ValueError, "differ from their signed", u.accept_build,
                                self.flash, self.data, self.pub)
+
+    def test_a_long_list_stays_readable(self):
+        rows = "".join(f"-menu-manage-row-{n:03}\n" for n in range(189))
+        self.choose("bird-choices 1\n-ports\n" + "gone-since\n"*8 + rows)
+        self.assertGreater((self.data/u.CHOICES).stat().st_size, u.CHOICES_LIMIT - 32)
+        self.install(self.packed("v2", 2, 1, extras=["compat32"]))
+        self.assertLessEqual((self.data/u.CHOICES).stat().st_size, u.CHOICES_LIMIT)
+        self.assertEqual(u.chosen_packs(self.data)[1] & {*NEEDS}, {"compat32", "ports"})
+        self.assertEqual(sum(x.startswith("-menu") for x in self.choice()), 189)
+
+    # ---- one part at a time ----
+    EMULATORS = {"core-gb": ["retroarch"], "core-snes": ["retroarch"], "psp": [], "retroarch": []}
+
+    def card(self, choice="core-gb\ncore-snes\npsp\nretroarch\n", release="v2", number=2, extras=()):
+        self.choose("bird-choices 1\n" + choice)
+        with patch.dict(NEEDS, self.EMULATORS, clear=True):
+            self.bundle = self.packed(release, number, number-1, extras)
+        self.install(self.bundle)
+        u.accept_build(self.flash, self.data, self.pub)
+        return u.installed_build(self.flash, self.data, self.pub)
+
+    def delete(self, desc, name, checkpoint=lambda step: None):
+        @contextlib.contextmanager
+        def detached(names):
+            self.away = set(names)
+            yield
+            self.away = set()
+        return u.delete_part(self.data, desc, name, detached, checkpoint=checkpoint)
+
+    def add(self, desc, *names, **kwargs):
+        return u.add_parts(self.data, desc, names, lambda name: (self.bundle/"runtime"/name).open("rb"), **kwargs)
+
+    def test_retroarch_goes_with_its_last_emulator_and_comes_back(self):
+        desc = self.card()
+        self.assertEqual(self.delete(desc, "core-gb"), ["core-gb"])
+        self.assertEqual(self.held("v2"), ["core-snes", "psp", "retroarch"])
+        self.assertEqual(self.choice(), ["-core-gb", "core-snes", "psp", "retroarch"])
+        self.assertEqual(self.delete(desc, "core-snes"), ["core-snes", "retroarch"])
+        self.assertEqual(self.choice(), ["-core-gb", "-core-snes", "psp", "-retroarch"])
+        self.assertEqual(self.delete(desc, "core-snes"), [])
+        self.assertEqual(self.add(desc, "core-gb"), ["retroarch", "core-gb"])
+        self.assertEqual(self.choice(), ["core-gb", "-core-snes", "psp", "retroarch"])
+        self.assertEqual(self.add(desc, "core-gb"), [])
+        self.assertEqual(u.installed_build(self.flash, self.data, self.pub), desc)
+        for name in ("retroarch", "none", "../x"):
+            self.assertRaisesRegex(ValueError, "not a part", self.delete, desc, name)
+        # The next build takes exactly what is there.
+        self.card("".join(x+"\n" for x in self.choice()), "v3", 3)
+        self.assertEqual(self.held("v3"), ["core-gb", "psp", "retroarch"])
+
+    def test_what_needs_a_deleted_part_goes_first(self):
+        with patch.dict(self.EMULATORS, {"compat32": ["ports"], "ports": []}, clear=True):
+            desc = self.card("compat32\nports\n")
+            self.assertEqual(self.delete(desc, "ports"), ["compat32", "ports"])
+
+    def test_nothing_changes_while_a_part_is_in_use(self):
+        desc = self.card()
+
+        @contextlib.contextmanager
+        def busy(names):
+            raise ValueError("in use")
+            yield
+        before = (self.data/u.CHOICES).read_bytes()
+        self.assertRaisesRegex(ValueError, "in use", u.delete_part, self.data, desc, "psp", busy)
+        self.assertEqual((self.held("v2"), (self.data/u.CHOICES).read_bytes()), (sorted(self.EMULATORS), before))
+
+    def test_a_cut_while_a_part_is_deleted_or_added(self):
+        desc = self.card("-core-gb\ncore-snes\npsp\n")
+
+        class Cut(Exception):
+            pass
+
+        def cut(at):
+            def checkpoint(step):
+                nonlocal at
+                at -= 1
+                if not at:
+                    raise Cut
+            return checkpoint
+        for at in (1, 2, 3):
+            self.assertRaises(Cut, self.delete, desc, "core-snes", cut(at))
+            held = self.held("v2")
+            self.assertFalse("core-snes" in held and "retroarch" not in held)
+            self.assertEqual(u.chosen_packs(self.data)[1], {"core-gb", "core-snes", "retroarch"})
+            self.assertEqual(u.installed_build(self.flash, self.data, self.pub), desc)
+            self.delete(desc, "core-snes")  # Once more ends it.
+            self.assertEqual(self.held("v2"), ["psp"])
+            self.assertRaises(Cut, self.add, desc, "core-snes", checkpoint=cut(at))
+            held = self.held("v2")
+            self.assertFalse("core-snes" in held and "retroarch" not in held)
+            self.assertEqual("core-snes" in u.chosen_packs(self.data)[0], at == 3)
+            self.add(desc, "core-snes")
+            self.assertEqual(self.held("v2"), ["core-snes", "psp", "retroarch"])
+
+    def test_only_the_signed_bytes_are_added(self):
+        desc = self.card("-core-gb\ncore-snes\npsp\n")
+        (self.bundle/"runtime"/u.pack_file("core-gb")).write_bytes(b"other bytes")
+        self.assertRaisesRegex(ValueError, "readback", self.add, desc, "core-gb")
+        self.assertRaisesRegex(ValueError, "capacity", self.add, desc, "core-gb", capacity=lambda path: 1000)
+        self.assertEqual(self.held("v2"), ["core-snes", "psp", "retroarch"])
+        self.assertEqual(u.chosen_packs(self.data)[1], {"core-gb"})
+        self.assertFalse((self.data/"Bird/runtime"/u.SCRATCH).exists())
+
+    def test_one_build_at_a_time(self):
+        desc = self.card()
+        with patch.dict(NEEDS, self.EMULATORS, clear=True):
+            self.bundle = self.packed("v3", 3, 2)
+        self.install(self.bundle)
+        newer = u.installed_build(self.flash, self.data, self.pub)
+        for step in (self.delete, self.add):
+            self.assertRaises(u.Waiting, step, newer, "psp")
+        u.revert_build(self.flash, self.data, self.pub)
+        for step in (self.delete, self.add):
+            self.assertRaises(u.Returned, step, desc, "psp")
+        u.accept_build(self.flash, self.data, self.pub)
+        self.assertEqual(self.delete(desc, "psp"), ["psp"])
+
+    def test_a_new_emulator_is_offered_once(self):
+        running = self.card("-core-gb\n-core-snes\npsp\n")
+        self.EMULATORS = {**self.EMULATORS, "core-new": ["retroarch"], "core-other": ["retroarch"]}
+        with patch.dict(NEEDS, self.EMULATORS, clear=True):
+            self.bundle = self.packed("v3", 3, 2, ["core-new", "core-other"])
+        desc = u.verify_build(self.bundle, self.pub)
+        self.assertEqual(u.new_packs(self.data, desc, running), ["core-new", "core-other"])
+        u.install_build(self.flash, self.data, self.bundle, self.pub, add=["core-new"])
+        self.assertEqual(self.held("v3"), ["core-new", "psp", "retroarch"])
+        self.assertEqual(u.new_packs(self.data, desc, running), [])
+        self.choose("junk\n")  # Nobody can tell a no from a loss, so it asks again.
+        self.assertEqual(u.new_packs(self.data, desc, desc), ["core-gb", "core-other", "core-snes"])
 
     def test_repair_restores_the_chosen_parts(self):
         self.choose("bird-choices 1\nbooks\n-compat32\n-ports\n")

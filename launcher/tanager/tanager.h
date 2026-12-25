@@ -909,7 +909,7 @@ static const char *tn_heading(char *title, u32 size) {
         return tn_name(catalog_media_category_name(active_media_category), title, size);
     if (view == VIEW_COLLECTION) return collection_label[0] ? tn_name(open_name, title, size) : 0;
     node = tn_node();
-    return node ? tn_case(menu_node[node].label, title, size, 0) : "birdOS";
+    return tn_case(menu_node[node].label, title, size, 0);
 }
 
 static void tn_head(void) {
@@ -1510,6 +1510,55 @@ static void look_service(void) {
         tn_scene(256U);
         tn_step(now);
     }
+}
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void tn_qfill(int x, int y, int w, int h, u32 tone) {
+    for (int row = y; row < y + h; row++)
+        for (int column = x; column < x + w; column++) tn_back[row * 720 + column] = tone;
+}
+
+static void tn_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        tn_qfill(x0 + in, y, x1 - x0 - 2 * in, 1, tone);
+    }
+}
+
+/* Bright widgets: a white card with a coloured square for each line. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 30;
+    tn_clip = (struct tn_rect){0, 0, TN_W, TN_H};
+    tn_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, 0xd7d9ecU);
+    tn_slab(x0, top, x1, bottom, r, TN_WHITE);
+
+    (void)tn_text(&tn_big, x0 + 26, top + 30, v->title, TN_INK, 256U, 220);
+    if (v->battery[0])
+        (void)tn_text(&tn_small, x1 - 26 - tn_width(&tn_small, v->battery), top + 30, v->battery, 0x6a6e92U, 256U, 90);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? TN_WHITE : TN_INK;
+        static const u32 hue[QUICK_ROWS] = {0xe0465aU, 0x10a07aU, 0xf09a10U, 0x3d6fe0U, 0x8a4fd0U};
+        if (lit) tn_slab(x0 + 14, mid - 21, x1 - 14, mid + 21, 16, hue[row]);
+        tn_slab(x0 + 22, mid - 9, x0 + 36, mid + 9, 5, lit ? TN_WHITE : hue[row]);
+        if (row == v->light) {
+            (void)tn_text(&tn_mid, end - 10, mid, ">", tone, 256U, 20), end -= 22;
+            end -= tn_width(&tn_mid, v->value);
+            (void)tn_text(&tn_mid, end, mid, v->value, tone, 256U, 90);
+            (void)tn_text(&tn_mid, end - 20, mid, "<", tone, 256U, 20), end -= 34;
+        }
+        (void)tn_text(&tn_mid, x0 + 44, mid, v->label[row], tone, 256U, end - x0 - 44);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = tn_text(&tn_small, x, y, "A ", 0xe0465aU, 256U, 40) + 8;
+    x = tn_text(&tn_small, x, y, v->open, 0x6a6e92U, 256U, 130) + 24;
+    x = tn_text(&tn_small, x, y, "B ", 0xe0465aU, 256U, 40) + 8;
+    (void)tn_text(&tn_small, x, y, v->back, 0x6a6e92U, 256U, 130);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    quick_swap(tn_back, at);
+    return at;
 }
 
 #ifdef BIRD_GOODBYE

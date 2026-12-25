@@ -8,3 +8,5 @@
 #define LOOK_MOVES 1
 /* For FILM_COST: a whole scene and screen, or one overlay frame. */
 #define LOOK_FILM_COST(wave) do { if (wave) kf_present(0); else { kf_scene_all(); kf_present(1); } } while (0)
+/* The quick panel in the look's own drawing. */
+#define LOOK_PANEL_DRAWS 1

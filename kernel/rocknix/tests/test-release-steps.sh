@@ -1,0 +1,37 @@
+#!/bin/bash
+# release.sh runs its stages in order, stops after LAST and goes on from STEP. Docker, git
+# and the stages themselves are stand-ins that only write down what they were asked.
+set -euo pipefail
+root=$(cd "$(dirname "$0")/../../.." && pwd)
+work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+mkdir -p "$work/repo/tools/system" "$work/bin" "$work/keys"
+cp "$root/tools/system/release.sh" "$work/repo/tools/system/"
+touch "$work/keys/key.pem" "$work/keys/key.pub"
+printf '#!/bin/bash\necho "stage $1" >>"$CALLS"\n[[ $1 != "${FAIL:-}" ]]\n' >"$work/repo/tools/system/build.sh"
+printf '#!/bin/bash\necho "docker $1 $2" >>"$CALLS"\n' >"$work/bin/docker"
+printf '#!/bin/bash\n[[ $1 != rev-parse ]] || echo "${COMMIT:-one}"\n' >"$work/bin/git"
+chmod +x "$work/bin/"* "$work/repo/tools/system/build.sh"
+export PATH="$work/bin:$PATH" CALLS="$work/calls" BIRD_SOURCE_VOLUME=test-pair
+release() { : >"$CALLS"; bash "$work/repo/tools/system/release.sh" "$work/$1" 21 15 "$work/keys" "${@:2}" >"$work/said" 2>&1; }
+fail() { echo "FAIL: $*"; cat "$CALLS" "$work/said"; exit 1; }
+
+# The base alone. The image comes first: copying the downloads runs in it.
+BIRD_CACHE_VOLUME=old release a prepare base || fail 'base alone'
+[[ $(head -1 "$CALLS") = 'docker build --platform' ]] || fail 'the image is not built first'
+grep -q '^docker run' "$CALLS" || fail 'nothing was copied from the older pair'
+grep -q '^stage armhf$' "$CALLS" && grep -q '^stage base$' "$CALLS" || fail 'a base is missing'
+! grep -q '^stage \(kernel\|cores\|system\)' "$CALLS" || fail 'it did not stop after the base'
+grep -q 'stopped after base' "$work/said" || fail 'it does not say that it stopped'
+
+# A later commit goes on in a new folder. The same folder is refused.
+! COMMIT=two release a fetch base || fail 'two commits in one folder'
+COMMIT=two release b fetch cores || fail 'a new folder'
+[[ $(cat "$work/b/commit") = two ]] || fail 'the commit was not kept'
+grep -q '^stage fetch$' "$CALLS" && grep -q '^stage cores$' "$CALLS" && ! grep -q '^stage apps' "$CALLS" || fail 'fetch to cores'
+! grep -q '^docker volume' "$CALLS" || fail 'the volumes were made again'
+
+# A failed stage ends the run, and an unknown step does nothing.
+! FAIL=armhf release c prepare base || fail 'a failed base passed'
+! release d prepare nonsense || fail 'an unknown last step'
+[[ ! -s $CALLS ]] || fail 'an unknown last step ran something'
+echo 'release steps: PASS'

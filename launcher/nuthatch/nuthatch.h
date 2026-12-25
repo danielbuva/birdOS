@@ -174,7 +174,7 @@ static void nh_home(void) {
     u32 count = view == VIEW_MENU && !menu_page ? menu_row_count : 0U;
     char words[64], code[3] = {'A', '1', 0};
     if (count > 9U) count = 9U;
-    (void)ink_text(&ink_big, 16, 22, "birdOS", INK_TEXT, 200);
+    (void)ink_text(&ink_big, 16, 22, ink_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24), INK_TEXT, 200);
     (void)ink_status(NWIN - 6, 22, INK_TEXT);
     for (u32 i = 0U; i < 9U; i++) {
         struct nh_rect r = nh_cell(i);
@@ -567,6 +567,47 @@ static void look_service(void) {
     (void)sys_ioctl(fb_fd, INK_VSYNC, &unused);
     nh_frame_at(now);
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+
+/* A second little machine before the big one: a lit sign, a packet a row, and
+ * the chosen one pushed forward in its own light. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    static const u32 hue[] = {0xd0773cU, 0x4f9d8bU, 0xc9a23aU, 0x6d7fd0U, 0xb85a6eU};
+    char text[64], code[3];
+    int h = 112 + v->count * 48, x0 = 140, x1 = 580, top = (INK_SH - h) / 2, bottom = top + h;
+    ink_into((u32 *)(void *)fb, INK_SW, INK_SH);
+    ink_box(x0, top, x1, bottom, 18, NCHROME);
+    ink_box(x0 + 4, top + 4, x1 - 4, bottom - 4, 15, NBODY);
+    ink_box(x0 + 16, top + 14, x1 - 16, top + 56, 8, NDARK);
+    ink_text(&ink_mid, x0 + 32, top + 35, v->title, NLIT, 280);
+    if (v->battery[0])
+        ink_text(&ink_small, x1 - 30 - ink_width(&ink_small, v->battery), top + 35, v->battery, NLIT, 80);
+    ink_box(x0 + 16, top + 64, x1 - 16, bottom - 40, 8, INK_PAPER);
+    for (int row = 0; row < v->count; row++) {
+        int y = top + 68 + row * 48, lit = row == v->at, in = lit ? 0 : 14;
+        struct nh_rect r = {x0 + 66 - (lit ? 8 : 0), y + (lit ? 1 : 4), x1 - x0 - 90 - in,
+                            lit ? 44 : 38};
+        code[0] = 'A', code[1] = (char)('1' + row), code[2] = 0;
+        ink_text(&ink_small, x0 + 26, y + 22, code, lit ? NLIT : INK_SOFT, 30);
+        nh_packet(r, lit ? NLIT : hue[row]);
+        ink_text(&ink_mid, r.x + 30, y + 23, ink_title(v->label[row], text, sizeof(text)),
+                 lit ? NDARK : INK_TEXT, 220);
+        if (row == v->light) {
+            int at = r.x + r.w - 34 - ink_width(&ink_small, v->value);
+            ink_text(&ink_small, at, y + 23, v->value, lit ? NDARK : INK_TEXT, 80);
+            ink_text(&ink_small, at - 16, y + 23, "<", lit ? NDARK : INK_TEXT, 20);
+            ink_text(&ink_small, r.x + r.w - 28, y + 23, ">", lit ? NDARK : INK_TEXT, 20);
+        }
+    }
+    int x = x0 + 30, y = bottom - 21;
+    x = ink_text(&ink_small, x, y, "A ", NLIT, 40);
+    x = ink_text(&ink_small, x, y, ink_note(v->open, text, sizeof(text)), INK_TEXT, 150) + 24;
+    x = ink_text(&ink_small, x, y, "B ", NLIT, 40);
+    ink_text(&ink_small, x, y, ink_note(v->back, text, sizeof(text)), INK_TEXT, 150);
+    return (struct quick_rect){x0, top, x1, bottom};
+}
+
 #ifdef BIRD_GOODBYE
 #define LOOK_GOODBYE
 static void look_goodbye(void) {

@@ -1533,6 +1533,64 @@ static void look_service(void) {
     if (kf.glint && now - kf.glint >= KF_GLINT_MS + 40U) kf.glint = 0U;
     kf_present(0);
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void kf_qfill(int x, int y, int w, int h, u32 tone) {
+    for (int row = y; row < y + h; row++)
+        for (int column = x; column < x + w; column++) kf_page[row * 720 + column] = tone;
+}
+
+static void kf_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        kf_qfill(x0 + in, y, x1 - x0 - 2 * in, 1, tone);
+    }
+}
+
+/* A pane of the aquarium: water that darkens downward, the chosen line a glass pill with a shine. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 26;
+    u32 *drawing = kf_to;
+    int strip = kf_top;
+    kf_to = kf_page, kf_top = 0;
+    kf_x0 = 0, kf_x1 = KF_W, kf_y0 = 0, kf_y1 = KF_H;
+    kf_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, 0xbfe9ffU);
+    kf_slab(x0, top, x1, bottom, r, 0x1d6f9fU);
+    for (int y = top + 26; y < bottom - 26; y++) {
+        u32 part = (u32)((y - top) * 256 / h);
+        u32 rb = (((0x2a8fc4U) & 0xff00ffU) * (256U - part) + ((0x0b2f4eU) & 0xff00ffU) * part) >> 8 & 0xff00ffU;
+        u32 g = (((0x2a8fc4U) & 0x00ff00U) * (256U - part) + ((0x0b2f4eU) & 0x00ff00U) * part) >> 8 & 0x00ff00U;
+        kf_qfill(x0, y, x1 - x0, 1, rb | g);
+    }
+    (void)kf_text(&kf_big, x0 + 26, top + 30, v->title, KF_WHITE, 256U, 220);
+    if (v->battery[0])
+        (void)kf_text(&kf_small, x1 - 26 - kf_width(&kf_small, v->battery), top + 30, v->battery, 0xbfdcecU, 256U, 90);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? KF_INK : KF_WHITE;
+        if (lit) kf_slab(x0 + 18, mid - 21, x1 - 18, mid + 21, 20, 0xdff4ffU);
+        if (lit) kf_slab(x0 + 30, mid - 17, x1 - 30, mid - 9, 4, KF_WHITE);
+        if (row == v->light) {
+            (void)kf_text(&kf_mid, end - 10, mid, ">", tone, 256U, 20), end -= 22;
+            end -= kf_width(&kf_mid, v->value);
+            (void)kf_text(&kf_mid, end, mid, v->value, tone, 256U, 90);
+            (void)kf_text(&kf_mid, end - 20, mid, "<", tone, 256U, 20), end -= 34;
+        }
+        (void)kf_text(&kf_mid, x0 + 44, mid, v->label[row], tone, 256U, end - x0 - 44);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = kf_text(&kf_small, x, y, "A ", KF_GOLD, 256U, 40) + 8;
+    x = kf_text(&kf_small, x, y, v->open, 0xbfdcecU, 256U, 130) + 24;
+    x = kf_text(&kf_small, x, y, "B ", KF_GOLD, 256U, 40) + 8;
+    (void)kf_text(&kf_small, x, y, v->back, 0xbfdcecU, 256U, 130);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    quick_swap(kf_page, at);
+    kf_to = drawing, kf_top = strip;
+    return at;
+}
+
 #ifdef BIRD_GOODBYE
 #define LOOK_GOODBYE
 static void look_goodbye(void) {

@@ -1300,6 +1300,56 @@ static void look_service(void) {
     ng_compose(NG_FIGURE);
 }
 
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void ng_qfill(int x, int y, int w, int h, u32 tone) {
+    for (int row = y; row < y + h; row++)
+        for (int column = x; column < x + w; column++) ng_back[row * 720 + column] = tone;
+}
+
+static void ng_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        ng_qfill(x0 + in, y, x1 - x0 - 2 * in, 1, tone);
+    }
+}
+
+/* Night sky: a few stars, and a gold line that joins the rows like a constellation. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 18;
+    ng_x0 = 0, ng_x1 = NG_W, ng_y0 = 0, ng_y1 = NG_H;
+    ng_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, NG_GOLD);
+    ng_slab(x0, top, x1, bottom, r, 0x120f2aU);
+    for (u32 i = 0U; i < 22U; i++)
+        ng_qfill(x0 + 8 + (int)(i * 97U % 384U), top + 6 + (int)(i * 53U % (u32)(h - 14)), 2, 2, i % 3U ? NG_DIM : 0xf2ead0U);
+    ng_qfill(x0 + 27, top + 82, 1, (v->count - 1) * 46, NG_GOLD);
+    (void)ng_text(&ng_big, x0 + 26, top + 30, v->title, NG_GOLD, 256U, 220);
+    if (v->battery[0])
+        (void)ng_text(&ng_small_font, x1 - 26 - ng_width(&ng_small_font, v->battery), top + 30, v->battery, NG_MUTED, 256U, 90);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? 0x1a1530U : 0xf2ead0U;
+        if (lit) ng_slab(x0 + 38, mid - 20, x1 - 18, mid + 20, 20, NG_GOLD);
+        ng_slab(x0 + 22, mid - 6, x0 + 33, mid + 6, 5, lit ? 0xfff6d8U : NG_GOLD);
+        if (row == v->light) {
+            (void)ng_text(&ng_mid_font, end - 10, mid, ">", tone, 256U, 20), end -= 22;
+            end -= ng_width(&ng_mid_font, v->value);
+            (void)ng_text(&ng_mid_font, end, mid, v->value, tone, 256U, 90);
+            (void)ng_text(&ng_mid_font, end - 20, mid, "<", tone, 256U, 20), end -= 34;
+        }
+        (void)ng_text(&ng_mid_font, x0 + 44, mid, v->label[row], tone, 256U, end - x0 - 44);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = ng_text(&ng_small_font, x, y, "A ", NG_GOLD, 256U, 40) + 8;
+    x = ng_text(&ng_small_font, x, y, v->open, NG_MUTED, 256U, 130) + 24;
+    x = ng_text(&ng_small_font, x, y, "B ", NG_GOLD, 256U, 40) + 8;
+    (void)ng_text(&ng_small_font, x, y, v->back, NG_MUTED, 256U, 130);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    quick_swap(ng_back, at);
+    return at;
+}
+
 #ifdef BIRD_GOODBYE
 #define LOOK_GOODBYE
 /* The sky as it is, tonight's moon in the middle of it. */

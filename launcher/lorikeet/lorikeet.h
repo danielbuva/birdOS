@@ -332,7 +332,11 @@ static void lo_header(u32 colour) {
     u32 charge_length = 0U;
     title = view == VIEW_CHOICES ? item_name(choices.item)
             : view == VIEW_SEARCH ? menu_node[view_node()].label
+#ifdef BIRD_GOODBYE
             : view == VIEW_MENU ? (menu_page ? menu_node[menu_page].label : LOOK_SAYS("BIRDOS"))
+#else
+            : view == VIEW_MENU ? (menu_page ? menu_node[menu_page].label : menu_node[MENU_NODE_HOME].label)
+#endif
                                 : current_sidebar_label();
     if (!title) title = "";
     if (pending_launch.kind != PENDING_LAUNCH_NONE) {
@@ -890,14 +894,18 @@ static int look_frame(void) {
     return 1;
 }
 
-/* Before the buttons work: the name on a colour. After, the whole frame follows
+/* Before the buttons work: Home on a colour. After, the whole frame follows
  * at once. */
 static int look_startup(void) {
     if (!look_screen()) return 0;
     lo_forget();
     if (input_fd >= 0) return 1;
     lo_fill(0, 0, LO_W, LO_H, lo_root_colour(0U));
+#ifdef BIRD_GOODBYE
     (void)lo_word(LO_TITLE, 20, 20, LOOK_SAYS("BIRDOS"), LO_WHITE);
+#else
+    (void)lo_word(LO_TITLE, 20, 20, menu_node[MENU_NODE_HOME].label, LO_WHITE);
+#endif
     lo_copy(0, 0, LO_W, LO_H);
     framebuffer_barrier();
     pending_render_invalid = 0U;
@@ -975,4 +983,41 @@ static void lo_redraw(void) {
     lo_fill(0, 0, LO_W, LO_H, colour);
     lo_compose(colour, 0);
     lo_copy(0, 0, LO_W, LO_H);
+}
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+
+/* One strong colour for each thing, edge to edge; the chosen one grows and
+ * turns white. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    static const u32 hue[QUICK_ROWS] = {0xd8344aU, 0x0f8f6aU, 0xd97a00U, 0x2f62c9U, 0x7a3fb0U};
+    int h = 112 + v->count * 50, x0 = 150, x1 = 570, top = (LO_H - h) / 2, bottom = top + h;
+    lo_x0 = 0, lo_y0 = 0, lo_x1 = LO_W, lo_y1 = LO_H;
+    lo_fill(x0, top, x1 - x0, h, LO_DARK);
+    (void)lo_word(LO_TITLE, x0 + 22, top + 14, v->title, LO_WHITE);
+    if (v->battery[0])
+        (void)lo_word(LO_SMALL, x1 - 22 - lo_width(LO_SMALL, v->battery, (u32)string_length(v->battery)),
+                      top + 24, v->battery, LO_WHITE);
+    for (int row = 0; row < v->count; row++) {
+        int y = top + 66 + row * 50, lit = row == v->at;
+        int left = lit ? x0 - 20 : x0, right = lit ? x1 + 20 : x1, end = x1 - 22;
+        u32 tone = lit ? hue[row] : LO_WHITE;
+        lo_fill(left, y, right - left, 50, lit ? LO_WHITE : hue[row]);
+        if (lit) lo_fill(left, y, 14, 50, hue[row]);
+        if (row == v->light) {
+            (void)lo_word(LO_ROW, end - 12, y + 15, ">", tone), end -= 26;
+            end -= lo_width(LO_ROW, v->value, (u32)string_length(v->value));
+            (void)lo_word(LO_ROW, end, y + 15, v->value, tone);
+            (void)lo_word(LO_ROW, end - 22, y + 15, "<", tone), end -= 36;
+        }
+        (void)lo_line(LO_ROW, x0 + 30, y + 15, v->label[row], end - x0 - 30, tone);
+    }
+    int x = x0 + 22, y = bottom - 30;
+    x = lo_word(LO_SMALL, x, y, "A ", LO_WHITE) + 4;
+    x = lo_word(LO_SMALL, x, y, v->open, 0xb8b8c4U) + 26;
+    x = lo_word(LO_SMALL, x, y, "B ", LO_WHITE) + 4;
+    (void)lo_word(LO_SMALL, x, y, v->back, 0xb8b8c4U);
+    struct quick_rect at = {x0 - 20, top, x1 + 20, bottom};
+    quick_swap(lo_canvas, at);
+    return at;
 }

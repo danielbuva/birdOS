@@ -176,7 +176,11 @@ static __attribute__((noinline, minsize)) void wb_read_place(void) {
     u32 root = node, length = 0U;
     while (root && menu_parent(root)) root = menu_parent(root);
     if (!node) {
+#ifdef BIRD_GOODBYE
         (void)wb_append(wb_place, 0U, sizeof(wb_place), LOOK_SAYS("BIRDOS"));
+#else
+        (void)wb_append(wb_place, 0U, sizeof(wb_place), menu_node[MENU_NODE_HOME].label);
+#endif
         return;
     }
     if (root != node) {
@@ -433,7 +437,11 @@ static int look_startup(void) {
     /* The pad is there: the whole first frame follows at once. */
     if (input_fd >= 0) return 1;
     wb_unpack();
+#ifdef BIRD_GOODBYE
     wb_state.title = LOOK_SAYS("BIRDOS");
+#else
+    wb_state.title = menu_node[MENU_NODE_HOME].label;
+#endif
     wb_main(wb_back, &wb_skin, &wb_state);
     fb = (volatile u8 *)wb_back;
     wb_eq_shut(wb_back, &wb_skin);
@@ -535,4 +543,43 @@ static void look_service(void) {
         changed = 1;
     }
     if (changed) wb_top();
+}
+
+/* ---- the panel on the Menu button (bird-quick.h) ---- */
+
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    const struct { int x, y, w, h; } at = {108, 52, 504, 376};
+    rectangle(at.x, at.y, at.w, at.h, wb_skin.text);
+    rectangle(at.x + 3, at.y + 3, at.w - 6, at.h - 6, wb_skin.ground);
+    /* the title bar, striped as the player's is */
+    for (int y = at.y + 14; y < at.y + 44; y += 6) rectangle(at.x + 16, y, at.w - 32, 2, wb_faint(wb_skin.text));
+    int title = (int)string_length(v->title) * 18;
+    rectangle(at.x + (at.w - title) / 2 - 14, at.y + 10, title + 28, 38, wb_skin.ground);
+    draw_text_limited(at.x + (at.w - title) / 2, at.y + 19, v->title, 3, wb_skin.current, 16);
+    for (int i = 0; i < v->count; i++) {
+        int y = at.y + 62 + i * 50;
+        u32 color = i == v->at ? wb_skin.current : wb_skin.text;
+        char number[3] = {(char)('1' + i), '.', 0};
+        if (i == v->at) rectangle(at.x + 14, y, at.w - 28, 44, wb_skin.selected);
+        draw_text_limited(at.x + 30, y + 12, number, 3, color, 2);
+        draw_text_limited(at.x + 84, y + 12, v->label[i], 3, color, 14);
+        if (i == v->light) {
+            int width = (int)string_length(v->value) * 18, end = at.x + at.w - 52;
+            draw_text_limited(end - width, y + 12, v->value, 3, color, 6);
+            /* the menu's own letters have no "<": both chevrons by hand */
+            for (int k = 0; k < 7; k++) {
+                int out = k < 3 ? 3 - k : k - 3;
+                rectangle(end - width - 24 + out * 3, y + 12 + k * 3, 3, 3, color);
+                rectangle(end + 17 - out * 3, y + 12 + k * 3, 3, 3, color);
+            }
+        }
+    }
+    draw_text_limited(at.x + 28, at.y + at.h - 36, "A", 2, wb_skin.current, 1);
+    draw_text_limited(at.x + 50, at.y + at.h - 36, v->open, 2, wb_skin.text, 10);
+    draw_text_limited(at.x + 190, at.y + at.h - 36, "B", 2, wb_skin.current, 1);
+    draw_text_limited(at.x + 212, at.y + at.h - 36, v->back, 2, wb_skin.text, 10);
+    if (v->battery[0])
+        draw_text_limited(at.x + at.w - 28 - (int)string_length(v->battery) * 12, at.y + at.h - 36,
+                          v->battery, 2, wb_skin.text, 6);
+    return (struct quick_rect){at.x, at.y, at.x + at.w, at.y + at.h};
 }

@@ -971,11 +971,15 @@ port_notice() { # port started result
 # game that played longer than this, or that was stopped, returns as before, and
 # so does 76: a card or part is missing and bird-scope has said it (bird-run.h).
 GAME_NOTICE_PROGRAM=${BIRD_GAME_NOTICE_PROGRAM:-/usr/bin/bird-ask}
+GAME_NOTICE_CARD=${BIRD_GAME_NOTICE_CARD:-/storage/bird-data}
 game_notice() { # result kind seconds
 	case "$2:$1" in [1245]:1|[1245]:13[24569]) ;; *) return 0 ;; esac
 	[ "$3" -le 10 ] && [ ! -s "$PORT_NOTICE" ] && [ -x "$GAME_NOTICE_PROGRAM" ] || return 0
-	/usr/bin/timeout 60s "$GAME_NOTICE_PROGRAM" message 'GAME DID NOT START' \
-		'Its file may be damaged, or be of a kind this system cannot read.' >/dev/null || :
+	local why='Its file may be damaged, or be of a kind this system cannot read.' free=
+	# A new game makes its save folders first, and a full card has no room for them.
+	free=$(stat -f -c %a "$GAME_NOTICE_CARD" 2>/dev/null) || free=
+	[ "${free:-9}" -gt 8 ] || why='The card is full. Delete something you no longer need and try again.'
+	/usr/bin/timeout 60s "$GAME_NOTICE_PROGRAM" message 'GAME DID NOT START' "$why" >/dev/null || :
 }
 
 # A game chosen before this shell was there may run already, owned by
@@ -1174,6 +1178,17 @@ run_update() {
 	printf 'bird update result=%s uptime=' "$result"
 	uptime_now
 	[ "$result" -ne 10 ] || request_reboot || :
+	return 0
+}
+
+# Manage > Software > Emulators (docs/CHOICES.md). Its screen runs the updater
+# for the ones that are parts.
+run_emulators() {
+	if [ ! -x /usr/bin/bird-emulators ]; then
+		printf 'bird emulators not on this card\n'
+	elif ! python3 -B /usr/bin/bird-emulators "/flash/bird-releases/$RELEASE_ID"; then
+		printf 'bird emulators screen failed; returning to launcher\n'
+	fi
 	return 0
 }
 
@@ -1392,6 +1407,7 @@ dispatch_handoff_action() {
 		26) consume_handoff_action && run_collection_name ;;
 		27) consume_handoff_action && run_players ;;
 		28) consume_handoff_action && run_theme picture ;;
+		29) consume_handoff_action && run_emulators ;;
 		*) rm -f "$HANDOFF_ACTION" ;;
 	esac
 }
@@ -1404,7 +1420,7 @@ read_completed_handoff_action() {
 	# atomic rename. The shared reader rejects partial and multi-line files; the
 	# exact enum below rejects extended single-line prefixes.
 	case "$ACTION" in
-		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28) return 0 ;;
+		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -1937,6 +1953,7 @@ while :; do
 		26) run_collection_name ;;
 		27) run_players ;;
 		28) run_theme picture ;;
+		29) run_emulators ;;
 		*)
 			printf 'bird launcher unexpected post-frame exit=%s\n' "$RESULT"
 			menu_crashed

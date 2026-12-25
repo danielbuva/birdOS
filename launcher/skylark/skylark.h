@@ -580,7 +580,7 @@ static void sk_header(void) {
     const char *name;
     if (view == VIEW_ADD) name = menu_word[WORD_ADD_TO];
     else if (view == VIEW_CHOICES) name = item_name(choices.item);
-    else if (view == VIEW_MENU) name = menu_page ? menu_node[menu_page].label : "BIRDOS";
+    else if (view == VIEW_MENU) name = menu_node[menu_page].label;
     else name = current_sidebar_label();
     sk_status();
     if (!name) return;
@@ -1156,6 +1156,59 @@ static void look_service(void) {
     sk.next = now + SK_FRAME_MS;
     sk_slide_frame();
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void sk_qfill(int x, int y, int w, int h, u32 tone) {
+    for (int row = y; row < y + h; row++)
+        for (int column = x; column < x + w; column++) sk_back[row * 720 + column] = tone;
+}
+
+static void sk_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        sk_qfill(x0 + in, y, x1 - x0 - 2 * in, 1, tone);
+    }
+}
+
+/* A window of sky fading to evening, with a white pill for the chosen line. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 28;
+    sk_y0 = 0, sk_y1 = SK_H;
+    sk_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, SK_SOFT);
+    sk_slab(x0, top, x1, bottom, r, 0x3d5fa8U);
+    for (int y = top + 28; y < bottom - 28; y++) {
+        u32 part = (u32)((y - top) * 256 / h);
+        u32 rb = (((0x3b62b0U) & 0xff00ffU) * (256U - part) + ((0x8a5a8cU) & 0xff00ffU) * part) >> 8 & 0xff00ffU;
+        u32 g = (((0x3b62b0U) & 0x00ff00U) * (256U - part) + ((0x8a5a8cU) & 0x00ff00U) * part) >> 8 & 0x00ff00U;
+        sk_qfill(x0, y, x1 - x0, 1, rb | g);
+    }
+    (void)sk_text(&sk_big, x0 + 26, top + 30, v->title, SK_PAPER, 256U, 220);
+    if (v->battery[0])
+        (void)sk_text(&sk_small, x1 - 26 - sk_width(&sk_small, v->battery), top + 30, v->battery, SK_SOFT, 256U, 90);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? SK_INK : SK_PAPER;
+        if (lit) sk_slab(x0 + 18, mid - 21, x1 - 18, mid + 21, 20, SK_PAPER);
+        if (row == v->light) {
+            (void)sk_text(&sk_mid, end - 10, mid, ">", tone, 256U, 20), end -= 22;
+            end -= sk_width(&sk_mid, v->value);
+            (void)sk_text(&sk_mid, end, mid, v->value, tone, 256U, 90);
+            (void)sk_text(&sk_mid, end - 20, mid, "<", tone, 256U, 20), end -= 34;
+        }
+        (void)sk_text(&sk_mid, x0 + 44, mid, v->label[row], tone, 256U, end - x0 - 44);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = sk_text(&sk_small, x, y, "A ", 0xffd58aU, 256U, 40) + 8;
+    x = sk_text(&sk_small, x, y, v->open, SK_SOFT, 256U, 130) + 24;
+    x = sk_text(&sk_small, x, y, "B ", 0xffd58aU, 256U, 40) + 8;
+    (void)sk_text(&sk_small, x, y, v->back, SK_SOFT, 256U, 130);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    quick_swap(sk_back, at);
+    return at;
+}
+
 #ifdef BIRD_GOODBYE
 #define LOOK_GOODBYE
 static void look_goodbye(void) {

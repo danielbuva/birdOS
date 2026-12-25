@@ -19,18 +19,34 @@
 #ifndef PART_CMDLINE
 #define PART_CMDLINE "/proc/cmdline"
 #endif
+/* The card's files by the mount that owns the partition. A part stays open
+ * until power off, and opened through /storage/bird-data it kept /storage from
+ * closing, and the card with it. */
+#ifndef PART_DATA
+#define PART_DATA "/run/bird-data"
+#endif
 #ifndef PART_SCREEN
 #define PART_SCREEN "/flash/bird/bird-input-tester"
+#endif
+#ifndef PART_CHOICES
+#define PART_CHOICES DATA "/Bird/choices.txt"
+#endif
+#ifndef PART_ASK
+#define PART_ASK "/usr/bin/bird-ask"
 #endif
 
 enum { PART_DAMAGED = -1, PART_READY, PART_ABSENT };
 
-/* One path of each part in tools/system/alpha-parts.py, and what to call it. */
+/* One path of each part in tools/system/alpha-parts.py, and what to call it.
+ * The emulators that are a core alone have no row: core_part() names them. */
 static const struct part { const char *name, *path, *title; } parts[] = {
     { "koreader", "/usr/lib/koreader", "BOOKS" },
     { "compat32", "/usr/bin/box86", "32-BIT PORTS" },
     { "portmaster-runtime", "/usr/config/PortMaster", "PORTS" },
     { "ppsspp", "/usr/bin/ppsspp", "PSP" },
+    { "retroarch", "/usr/bin/retroarch", "RETROARCH" },
+    { "mpv", "/usr/bin/mpv", "THE PLAYER" },
+    { "openbor", "/usr/bin/OpenBOR", "OPENBOR" },
     { "arcade", "/usr/lib/libretro/fbneo_libretro.so", "ARCADE" },
     { "scummvm", "/usr/lib/libretro/scummvm_libretro.so", "SCUMMVM" },
     { "scummvm-cjk", "/usr/share/scummvm-cjk", "SCUMMVM FONTS" },
@@ -147,7 +163,7 @@ static int part_mount(const char *name)
     snprintf(dir, sizeof(dir), PART_MOUNTS "/%s", name);
     if (part_header(dir, name, release))
         return PART_READY;
-    snprintf(path, sizeof(path), DATA "/Bird/runtime/%s/packs/%s.birdpack", release, name);
+    snprintf(path, sizeof(path), PART_DATA "/Bird/runtime/%s/packs/%s.birdpack", release, name);
     int fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
     if (fd < 0)
         return errno == ENOENT ? PART_ABSENT : PART_DAMAGED;
@@ -164,25 +180,49 @@ static int part_mount(const char *name)
     return result;
 }
 
+/* The part that holds a libretro core. */
+static const char *core_part(const char *core, char *name, size_t size)
+{
+    if (!strcmp(core, "fbneo") || !strcmp(core, "mame2003_plus"))
+        return "arcade";
+    if (!strcmp(core, "scummvm"))
+        return "scummvm";
+    snprintf(name, size, "core-%s", core);
+    for (char *c = name; *c; c++)
+        if (*c == '_')
+            *c = '-';
+    return name;
+}
+
 /* Mount one part if this build keeps it outside SYSTEM. */
 static int part_ready(const char *name)
 {
-    const struct part *part = NULL;
+    const char *probe = NULL;
     for (size_t i = 0; i < sizeof(parts) / sizeof(*parts); i++)
         if (!strcmp(parts[i].name, name))
-            part = &parts[i];
-    if (!part)
+            probe = parts[i].path;
+    char path[256], target[256], prefix[192], library[96];
+    /* A core's own part: "core-genesis-plus-gx" holds genesis_plus_gx. */
+    if (!probe && !strncmp(name, "core-", 5) && strlen(name) < 48 && !strchr(name, '/')) {
+        snprintf(library, sizeof(library), "/usr/lib/libretro/%s_libretro.so", name + 5);
+        for (char *c = library; *c; c++)
+            if (*c == '-')
+                *c = '_';
+        probe = library;
+    }
+    if (!probe)
         return PART_DAMAGED;
-    char path[256], target[256], prefix[192];
-    snprintf(path, sizeof(path), PART_SYSTEM "%s", part->path);
+    snprintf(path, sizeof(path), PART_SYSTEM "%s", probe);
     snprintf(prefix, sizeof(prefix), PART_MOUNTS "/%s/", name);
     ssize_t n = readlink(path, target, sizeof(target) - 1);
     if (n < 0 || (size_t)n < strlen(prefix) || strncmp(target, prefix, strlen(prefix)))
         return PART_READY;
     if (mkdir(PART_MOUNTS, 0755) && errno != EEXIST)
         return PART_DAMAGED;
-    /* Two launches of one part must not mount it twice. */
-    int lock = open(PART_MOUNTS "/.lock", O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+    /* Two callers of one part must not mount it twice. One lock a part, so
+     * that a launch never waits for the attach of another. */
+    snprintf(path, sizeof(path), PART_MOUNTS "/.%s.lock", name);
+    int lock = open(path, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
     if (lock < 0 || flock(lock, LOCK_EX)) {
         if (lock >= 0)
             close(lock);
@@ -193,10 +233,39 @@ static int part_ready(const char *name)
     return result;
 }
 
+/* A game says it is there by holding this, shared, until its process ends. The
+ * attach at start (bird-run.h) takes it alone, for an instant before each part,
+ * and stops when it can't. It is a lock and not a file, so a game that dies
+ * leaves nothing behind. */
+#define PART_GAME PART_MOUNTS "/.game"
+
+static int part_game_lock(void)
+{
+    if (mkdir(PART_MOUNTS, 0755) && errno != EEXIST)
+        return -1;
+    return open(PART_GAME, O_RDWR | O_CREAT | O_CLOEXEC, 0600);
+}
+
+static void part_game_begins(void)
+{
+    int fd = part_game_lock();  /* stays open */
+    if (fd >= 0 && flock(fd, LOCK_SH))
+        close(fd);
+}
+
+static bool part_game_runs(void)
+{
+    int fd = part_game_lock();
+    bool runs = fd >= 0 && flock(fd, LOCK_EX | LOCK_NB);
+    if (fd >= 0)
+        close(fd);
+    return runs;
+}
+
 /* Say on the screen why nothing starts, until A or B. */
 static void part_screen(const char *name, int why)
 {
-    const char *title = "THIS PART";
+    const char *title = strncmp(name, "core-", 5) ? "THIS PART" : "THIS EMULATOR";
     for (size_t i = 0; i < sizeof(parts) / sizeof(*parts); i++)
         if (!strcmp(parts[i].name, name))
             title = parts[i].title;
@@ -212,6 +281,15 @@ static void part_screen(const char *name, int why)
         waitpid(pid, NULL, 0);
 }
 
+/* Mount a part a launch can't do without, or say why not. */
+static bool part_needed(const char *name)
+{
+    int result = part_ready(name);
+    if (result != PART_READY)
+        part_screen(name, result);
+    return result == PART_READY;
+}
+
 /* What a few ScummVM games need beside the engine. A card without it still
  * starts the others; a damaged one is said, and the game starts. */
 static void scummvm_extras(void)
@@ -220,6 +298,55 @@ static void scummvm_extras(void)
     for (size_t i = 0; i < sizeof(extras) / sizeof(*extras); i++)
         if (part_ready(extras[i]) == PART_DAMAGED)
             part_screen(extras[i], PART_DAMAGED);
+}
+
+/* A small emulator stays on every card, and the card can switch it off with a
+ * line "-core-NAME" (or "-openbor") in its choices (docs/CHOICES.md). Then its
+ * games ask. Switching it on blanks that line where it stands, so the file
+ * keeps its size and no other line moves. False: the person went back.
+ * A missing or damaged file, or a screen that can't be shown, stops nothing. */
+static bool emulator_wanted(const char *core)
+{
+    char text[4098], line[48];
+    bool openbor = !strcmp(core, "OpenBOR");
+    int length = snprintf(line, sizeof(line), "-%s%s", openbor ? "" : "core-", openbor ? "openbor" : core);
+    char library[128], link[8];
+    snprintf(library, sizeof(library), PART_SYSTEM "%s%s%s", openbor ? "/usr/bin/OpenBOR" : "/usr/lib/libretro/",
+             openbor ? "" : core, openbor ? "" : "_libretro.so");
+    /* One that is a part of its own is there or not; only one in SYSTEM is switched. */
+    if (readlink(library, link, sizeof(link)) >= 0)
+        return true;
+    if (length >= (int)sizeof(line) || load(PART_CHOICES, text, sizeof(text)) < 0 ||
+        strncmp(text, "bird-choices 1", 14))
+        return true;
+    for (char *c = line; *c; c++)
+        if (*c == '_')
+            *c = '-';
+    char *at = text;
+    while ((at = strchr(at, '\n')) && !(!strncmp(++at, line, length) && strchr(" \t\r\n", at[length])))
+        ;
+    if (!at)
+        return true;
+    pid_t pid = fork();
+    if (!pid) {
+        execl(PART_ASK, PART_ASK, "confirm", "SWITCHED OFF",
+              "The emulator for this game is switched off on this card. It is still here, so nothing "
+              "has to be downloaded. Other systems that use it come back with it.",
+              "SWITCH ON", "BACK", (char *)NULL);
+        _exit(127);
+    }
+    int status;
+    if (pid < 0 || waitpid(pid, &status, 0) != pid || !WIFEXITED(status))
+        return true;
+    if (WEXITSTATUS(status))
+        return WEXITSTATUS(status) != 1;
+    int fd = open(PART_CHOICES, O_WRONLY | O_CLOEXEC | O_NOFOLLOW);
+    memset(line, ' ', length);
+    if (fd < 0 || pwrite(fd, line, length, at - text) != length || fsync(fd))
+        puts("Bird emulator stays switched off next time");
+    if (fd >= 0)
+        close(fd);
+    return true;
 }
 
 /* PortMaster's own files, and the 32-bit libraries if the card has them. */

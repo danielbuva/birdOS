@@ -3,6 +3,7 @@
  * (apps/dunnock/README.md). */
 #define LOOK_NAME "dunnock"
 #define LOOK_CODE "dunnock/dunnock.h"
+#define LOOK_PANEL_DRAWS 1
 #define LOOK_PICTURES 2
 #define LOOK_MOVES 1
 /* On a setting, Up and Down change it, as Left and Right go along the row. */

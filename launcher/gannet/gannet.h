@@ -808,7 +808,7 @@ static void gn_head(void) {
     if (gn_at_home() && gn.camera < GN_WATERLINE) {
         /* In the sky above the water: the bird, about to dive. */
         gn_draw(GN_GANNET, 186, 6 - gn.camera, 256U);
-        (void)gn_text(&gn_big, 28, 34 - gn.camera, "birdOS", GN_INK, 256U, 200);
+        (void)gn_text(&gn_big, 28, 34 - gn.camera, gn_case(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24, 0), GN_INK, 256U, 200);
         gn_status(690, 32 - gn.camera, GN_INK, 0x0a7a4aU);
         return;
     }
@@ -1153,6 +1153,65 @@ static void look_service(void) {
         int high = was < gn.lamp ? was : gn.lamp, low = was < gn.lamp ? gn.lamp : was;
         gn_compose(high - 56, low + 56);
     }
+}
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void gn_qfill(int x, int y, int w, int h, u32 tone) {
+    for (int row = y; row < y + h; row++)
+        for (int column = x; column < x + w; column++) gn_back[row * GN_W + column] = tone;
+}
+
+static u32 scene_dark(int at, int of) { /* the water, row by row */
+    u32 part = (u32)(at * 256 / of);
+    u32 g = 0x3aU - (0x3aU - 0x12U) * part / 256U, b = 0x5aU - (0x5aU - 0x24U) * part / 256U;
+    return 0x040000U | g << 8 | b;
+}
+
+static void gn_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        gn_qfill(x0 + in, y, x1 - x0 - 2 * in, 1, tone);
+    }
+}
+
+/* Under water: darker the deeper the row, bubbles rising at the side. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 16;
+    gn_x0 = 0, gn_x1 = GN_W, gn_y0 = 0, gn_y1 = GN_H;
+    gn_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, 0x5f9fc0U);
+    gn_slab(x0, top, x1, bottom, r, 0x0b3a5aU);
+    for (int y = top + 54; y < bottom - 4; y++)
+        gn_qfill(x0 + 3, y, x1 - x0 - 6, 1, scene_dark(y - top, h));
+    static const int bubble[5][3] = {{14, 40, 5}, {22, 70, 3}, {11, 120, 4}, {20, 170, 6}, {13, 210, 3}};
+    for (u32 i = 0U; i < 5U; i++)
+        if (bubble[i][1] + 20 < h)
+            gn_slab(x1 - bubble[i][0] - bubble[i][2], bottom - bubble[i][1], x1 - bubble[i][0] + bubble[i][2],
+                    bottom - bubble[i][1] + 2 * bubble[i][2], bubble[i][2], 0x7fc4e0U);
+    (void)gn_text(&gn_big, x0 + 26, top + 30, v->title, GN_PAPER, 256U, 220);
+    if (v->battery[0])
+        (void)gn_text(&gn_small, x1 - 26 - gn_width(&gn_small, v->battery), top + 30, v->battery, GN_MUTED, 256U, 90);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? GN_INK : GN_PAPER;
+        if (lit) gn_slab(x0 + 18, mid - 21, x1 - 18, mid + 21, 20, GN_AMBER);
+        if (row == v->light) {
+            (void)gn_text(&gn_mid, end - 10, mid, ">", tone, 256U, 20), end -= 22;
+            end -= gn_width(&gn_mid, v->value);
+            (void)gn_text(&gn_mid, end, mid, v->value, tone, 256U, 90);
+            (void)gn_text(&gn_mid, end - 20, mid, "<", tone, 256U, 20), end -= 34;
+        }
+        (void)gn_text(&gn_mid, x0 + 44, mid, v->label[row], tone, 256U, end - x0 - 44);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = gn_text(&gn_small, x, y, "A ", GN_AMBER, 256U, 40) + 8;
+    x = gn_text(&gn_small, x, y, v->open, GN_MUTED, 256U, 130) + 24;
+    x = gn_text(&gn_small, x, y, "B ", GN_AMBER, 256U, 40) + 8;
+    (void)gn_text(&gn_small, x, y, v->back, GN_MUTED, 256U, 130);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    quick_swap(gn_back, at);
+    return at;
 }
 
 #ifdef BIRD_GOODBYE

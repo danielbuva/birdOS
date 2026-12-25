@@ -3,7 +3,23 @@ name: Release page
 on:
   push:
     branches: [main]
-    paths: ["site/**", "configurator/**", "firmware/assets/bird-launcher-backdrop.png", "tools/system/VERSION", "tools/system/credits.txt", "tools/system/alpha-parts.py", ".github/workflows/pages.yml"]
+    # launcher/ and what follows it: the looks that run on the page are built from these. The last line that fits a file decides.
+    paths:
+      - "site/**"
+      - "configurator/**"
+      - "firmware/assets/bird-launcher-backdrop.png"
+      - "generate-launcher-*.py"
+      - "tools/system/VERSION"
+      - "tools/system/credits.txt"
+      - "tools/system/alpha-parts.py"
+      - "launcher/**"
+      - "apps/**"
+      - "tools/look/**"
+      - "tools/look-web/**"
+      - "tools/*/card.py"
+      - "bird-library-index.py"
+      - "!**/*.md"
+      - ".github/workflows/pages.yml"
   release:
     types: [published]
   workflow_dispatch:
@@ -13,39 +29,31 @@ permissions:
   pages: write
   id-token: write
 
+# main gets pushes faster than the looks are built. A run that has begun finishes, and the newest one waits.
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   deploy:
-    runs-on: ubuntu-latest
+    # Pinned for its clang 18, the one the looks were tried with (tools/look-web).
+    runs-on: ubuntu-24.04
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
-      # configurator/options.json ("offer") decides what is public. Files of a
-      # part that is off never reach the site.
+      # configurator/options.json ("offer") decides what is public. publish.py
+      # leaves out the files of a part that is off.
       - name: Read what the page offers
         id: offer
         run: |
           python3 -c '
           import json
           o = json.load(open("configurator/options.json"))["offer"]
-          print(f"background={str(o["parts"]["background"]).lower()}")
           print("download=" + str(o["download"] is not None).lower())
           print("release=" + (o["download"] or {}).get("release", ""))
           ' >> "$GITHUB_OUTPUT"
-      - name: Add the credits the page links to
-        if: steps.offer.outputs.download == 'true'
-        run: cp tools/system/credits.txt site/credits.txt
-      - name: Add the default menu background
-        if: steps.offer.outputs.background == 'true'
-        run: cp firmware/assets/bird-launcher-backdrop.png site/default-background.png
-      - name: Leave out the menu background data
-        if: steps.offer.outputs.background != 'true'
-        run: rm site/themes.json
       - name: Check the configurator catalog
         run: |
           python3 configurator/build-catalog.py --check
@@ -79,9 +87,26 @@ jobs:
             read -r url; read -r size
             test "$(curl -fsSLI "$url" | tr -d '\r' | awk 'tolower($1) == "content-length:" { n = $2 } END { print n }')" = "$size"
           }
+      # Without names, build.py takes every look that is not "off". One that can't be built stops this here,
+      # and the page that is online stays. A build of the very same sources is used again.
+      - name: Look for the running looks of these sources
+        id: looks
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/looks
+          key: looks-${{ hashFiles('launcher/**', 'apps/**', 'tools/**', 'bird-library-index.py', 'generate-launcher-catalog.py', 'site/catalog.json', 'LICENSE', 'LICENSES/**') }}
+      - name: Build the running looks
+        if: steps.looks.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q clang lld python3-pil
+          /usr/bin/python3 -B tools/look-web/build.py "$RUNNER_TEMP/looks"
+      # Only what publish.py names goes online, never the sources beside it.
+      - name: Put the site together
+        run: python3 -B site/publish.py "$RUNNER_TEMP/public" --looks "$RUNNER_TEMP/looks"
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: site
+          path: ${{ runner.temp }}/public
       - id: deployment
         uses: actions/deploy-pages@v4

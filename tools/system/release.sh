@@ -1,30 +1,35 @@
 #!/bin/bash
 # The one build, from sources to a signed .birdupdate file.
 #
-#   release.sh OUT NUMBER FOLLOWS KEYS [STEP]
+#   release.sh OUT NUMBER FOLLOWS KEYS [STEP [LAST]]
 #
 # Run it from a clean checkout of a pushed commit. OUT gets one log per stage,
 # times.txt and the signed build in bNUMBER. KEYS holds key.pem and key.pub,
 # and apps.pub once there is a key for apps: without it the store adds none.
+# apps.pem beside it signs the looks that the update file carries along
+# (docs/ONE_BUILD_UPDATE.md). Without it a card's look stays behind.
 # An empty file named release beside them makes a release build, where Auto sleep
 # starts at 10 minutes. Without it the build is a development build and starts
 # with it off. Two keys in key.pub are release keys, so they need that file.
 # FOLLOWS is the lowest build number this one may replace. With an unused
 # BIRD_SOURCE_VOLUME pair every stage is rebuilt. BIRD_CACHE_VOLUME names an
 # older pair to copy only the checked downloads from. STEP resumes a stopped
-# run: prepare fetch base boot cores apps providers system sign.
+# run: prepare fetch base boot cores apps providers system sign. LAST ends it after
+# that step. A later commit goes on in the same volumes with a new OUT and fetch.
 # A release build also gets OUT/source, the source to offer beside it, and
 # OUT/newest, which goes into the same GitHub release: a console that is asked to
 # look online finds the update file through it. OUT/languages and OUT/*.birdlang
 # go there too: the Language setting downloads them.
 # Nothing here writes to a card or publishes anything.
 set -euo pipefail
-[[ $# = 4 || $# = 5 ]] || { sed -n '2,19s/^# \{0,1\}//p' "$0"; exit 2; }
+[[ $# -ge 4 && $# -le 6 ]] || { sed -n '2,22s/^# \{0,1\}//p' "$0"; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 mkdir -p "$1"
-out=$(cd "$1" && pwd); number=$2; follows=$3; keys=$(cd "$4" && pwd); from=${5:-prepare}
-case $from in prepare|fetch|base|boot|cores|apps|providers|system|sign) ;; *) exit 2 ;; esac
+out=$(cd "$1" && pwd); number=$2; follows=$3; keys=$(cd "$4" && pwd); from=${5:-prepare}; last=${6:-sign}
+for name in "$from" "$last"; do
+    case $name in prepare|fetch|base|boot|cores|apps|providers|system|sign) ;; *) exit 2 ;; esac
+done
 [[ $number =~ ^[0-9]+$ && $follows =~ ^[0-9]+$ && -f $keys/key.pem && -f $keys/key.pub ]] || exit 2
 if [[ $(grep -c '^-----BEGIN' "$keys/key.pub") -gt 1 && ! -f $keys/release ]]; then
     echo "release keys without the file $keys/release"; exit 2
@@ -47,12 +52,14 @@ cd "$repo"
 git fetch -q origin main
 git merge-base --is-ancestor HEAD origin/main || { echo 'this commit is not on origin/main'; exit 1; }
 commit=$(git rev-parse HEAD)
-if [[ $from = prepare ]]; then echo "$commit" >"$out/commit"; fi
+if [[ $from = prepare || ! -e $out/commit ]]; then echo "$commit" >"$out/commit"; fi
 [[ $(cat "$out/commit") = "$commit" ]] || { echo 'the earlier steps used another commit'; exit 1; }
 
 on=
 step() {
+    if [[ -n ${ended:-} ]]; then echo "stopped after $last"; exit 0; fi
     if [[ $from = "$1" ]]; then on=1; fi
+    if [[ $last = "$1" ]]; then ended=1; fi
     [[ -n $on ]] || return 1
     echo "== $1 $(date +%T)"
 }
@@ -70,6 +77,8 @@ both() {
 }
 
 if step prepare; then
+    # A new Buildroot has a new image, and fetch builds it only after this step.
+    docker build --platform linux/arm64 -t "$image" "$here" >"$out/image.log" 2>&1 || { tail -25 "$out/image.log"; exit 1; }
     for abi in '' -armhf; do
         docker volume create "$BIRD_SOURCE_VOLUME$abi" >/dev/null
         [[ -n ${BIRD_CACHE_VOLUME:-} ]] || continue
@@ -104,6 +113,13 @@ if step sign; then
     rm -rf "${out:?}/scratch" "$out/b$number"
     mkdir "$out/b$number"
     release=$(python3 -B "$here/version.py")
+    # Every look for this build's menu, and every language. A card takes what it has.
+    rm -rf "${out:?}/along"
+    mkdir -p "$out/along/languages"
+    python3 -B generate-launcher-menu.py --languages "$out/along/languages"
+    if [[ -f $keys/apps.pem ]]; then
+        python3 -B tools/apps/card-themes.py --number "$number" "$out/along/apps" "$keys/apps.pem" "$keys/key.pem"
+    fi
     PYTHONPATH=$here python3 -B - "$out" "$release" "$number" "$follows" "$keys" <<'PY'
 import sys
 from pathlib import Path
@@ -113,7 +129,8 @@ build = out/("b" + number)
 updates.specialize(out/"guest", out/"scratch", release, build/"boot", build/"runtime",
                    image="console-multilib", rescue_key=keys/"key.pub",
                    apps_key=apps if (apps := keys/"apps.pub").is_file() else None,
-                   release_build=(keys/"release").is_file(), pack=bool(updates.payload.PACK_BIRD))
+                   release_build=(keys/"release").is_file(), pack=bool(updates.payload.PACK_BIRD),
+                   along=out/"along")
 # Start the exact files about to be signed, with their real storage mount.
 updates.start_release(out/"guest", out/"scratch/start", build/"boot", build/"runtime")
 updates.offline.sign_build(build, keys/"key.pem", int(number), int(follows))
@@ -123,7 +140,7 @@ PY
     rm -rf "${out:?}/scratch" "$out/guest"
     file=$out/birdOS-${release#v}-build$number.birdupdate
     rm -f "$file"
-    python3 -B kernel/rocknix/provision/handheld.py pack "$out/b$number" "$file"
+    python3 -B kernel/rocknix/provision/handheld.py pack "$out/b$number" "$file" "$out/along"
     ls -l "$file"
     # The source offered beside a release (docs/ALPHA_SOURCE_OFFER.md).
     if [[ -f $keys/release ]]; then

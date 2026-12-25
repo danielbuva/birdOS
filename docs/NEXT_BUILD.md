@@ -1,0 +1,129 @@
+# The build after 20: what is in it, what it costs, what it owes
+
+Build 20 is `1a3123b3`. This page compares `main` with it as a whole, for whoever freezes the
+next build. Take a row out when a build that has it is installed; the page goes when the build is out.
+Last looked at: `main` of 2026-12-25 (`git log --oneline 1a3123b3..`, 860 files; most are looks and tests).
+
+Everything here was run on a computer and in the emulated handheld. Nothing of it is installed.
+The emulated runs used build 20's cores and base libraries, because those need the build on the Mac.
+
+## What the changes share
+
+| Moment | Changes that meet there | Shared files |
+| --- | --- | --- |
+| Start | three card reads fewer, watchdog driver last, new first-picture background, converted themes and a look's digits at start, start picture | `kernel.sh`, `bird-init.h`, `supervisor.sh`, `bird-launcher.c` |
+| Menu | quick panel on Menu, Search out of Play, emulator and patch rows, looks | `menu.tsv`, `bird-quick.h`, `bird-menu-tree.h` |
+| Starting a game | save carry-over, patches, ScummVM's two parts, second card, "why it can't start" notice | `bird-scope.c`, `bird-run.h`, `supervisor.sh` |
+| Leaving a game | closing earlier, save written behind the menu, sound without a click, exFAT order | `bird-pair.h`, `bird-handover.h`, `bird-audio`, `exfat-*.patch` |
+| Saves | carry-over, sync of the emulator in use, Sega CD's three files, import, small player | `bird-save-queue.h`, `bird-carry.h`, `apps/backup` |
+| Sleep and power off | lid while a game closes, power off inside a game, goodbye picture and empty battery (not on main) | `bird-standby.c`, `bird-suspend.sh`, `bird-powerstate.c` |
+| Updates | themes renewed or left off with a reason, more room for the next build, looks and languages in the file | `offline.py`, `handheld.py`, `themes.py` |
+
+## What has to be built
+
+**First, alone: the base.** It is the biggest unknown, because the security updates changed it and it has
+never been built in Docker. It runs on the Mac, right after 20 is signed and its power-cut check is through,
+when the coordinator says that Docker is free. The thread that ran the freeze of 20 starts it, from a
+clean checkout of a pushed commit:
+
+```sh
+BIRD_SOURCE_VOLUME=bird-source-21 BIRD_CACHE_VOLUME=<volumes of 20> \
+    tools/system/release.sh OUT-base 21 15 KEYS prepare base
+```
+
+It makes the image and a new pair of volumes, copies the checked downloads, fetches what is new and
+stops after the two bases. About 45 minutes for the bases (measured on build 19) plus the downloads.
+Space: a pair of volumes as large as the one before it (`docker system df -v`); the Mac had 283 GB
+free on 2026-12-25. If a base fails, the same command with `base base` tries it again. Nothing is signed.
+
+**Then the whole build**, at the commit of the freeze, in the same volumes and a new folder:
+
+```sh
+BIRD_SOURCE_VOLUME=bird-source-21 tools/system/release.sh OUT 21 15 KEYS fetch
+```
+
+About one hour, by build 19's times: kernel 6 minutes, cores 14, apps and saves 4, providers, ports and
+reader 15, system with its checks 8. If a base input changed since, it says so and wants a fresh pair.
+Until the freeze says otherwise 21 may replace 15 and newer, as 20 does.
+
+- **Base, both ABIs:** Buildroot 2025.02.21, glibc, FFmpeg 6.1.7, curl 8.24, libarchive 3.8.12, wlroots
+  patch. Everything after it is built again for that reason.
+- **Kernel:** `folder_pages`, `loop_read_only`, `closed_list`, `small_parts`, `zstd_registers` and `copy_ahead` on; the watchdog's driver
+  last; two security patches, the pin supply patch, `exfat-new-file.patch`. All other start switches stay off.
+  Three more save reading but change the modules' checksums, so only a whole build can try them on A: `nameless`
+  ([23 ms](KERNEL_SPECIALIZATION.md#names-and-unused-exports)), `unused_calls_off` and `only_a53`. A build of our own for A with
+  all three on, before the freeze, would settle them together.
+- **RetroArch:** `bird-early.patch` and the changed save headers. **Reader:** `reader.patch`.
+- **Cores:** mGBA, Gambatte, N64 (`parallel-*.patch`), Saturn (switch off), ScummVM and its two new parts.
+- **SYSTEM:** new `bird-carry` and `usr/share/bird/bird-patch.py`; `bird-scope`, `bird-ready`, `bird-store`,
+  `bird-game-menu`, PipeWire and `bird-audio` changed.
+- **Looks:** the menu's tree changed, so every look, converted theme and language file made for 20 is
+  made and signed anew. An old one is refused, not half drawn.
+
+## Prices
+
+Order: latency, memory, battery, storage. Each row is something the next build does more than 20.
+"Counted" is the emulated handheld or a program's own bytes, "estimate" is arithmetic from the card's
+measured speed, "handheld" is a unit. Nothing with "no" in the last column goes in silently.
+
+| Change | Price against 20 | How known | dani agreed |
+| --- | --- | --- | --- |
+| Save carry-over | one lookup that finds nothing at each game start; the program itself only runs after a switch | counted | told |
+| Saves safe from a power cut on a new file (`exfat-new-file.patch`) | none in writes: the same 534 card writes for the same saves. A game that loads does not wait for a save longer than on 20 | counted; on A no difference beyond the spread, two runs each ([P4b](HANDHELD_CHECKS.md)) | nothing to agree to |
+| Quick panel and patch rows in the menu program | 2.5 KB more in the early archive, about 0.1 ms | counted, estimate | **no** (inside the 370 KB saved below) |
+| Supervisor's new notices | 4 KB more in the file every start reads and hashes, about 0.2 ms; a few lookups in RAM at each start and game | counted, estimate | **no** (same) |
+| `start-look` | one lookup that finds nothing at power off | counted | **no**, far below 0.1 ms |
+| ScummVM's two parts | two mounts more before a ScummVM game, only with those parts on the card | read in code | with the parts |
+| Library list, version 3 | one full look through the games, in the background of the first start after the update | read in code | **no**, once |
+| Start picture, converted theme | up to 376 KB or 512 KB more read at start | counted | yes, only if chosen |
+| Emulators as parts, main as it stands (`9dc1f10a`), although the build uses no parts | two more services at each start, about 34 ms of work; the last game's read-ahead starts about 35 ms later; one small file read at each RetroArch game start. Apps ready is the same | counted, with a list of 6,000 games | **no**. `20462adc` on `dani/project-thread-lqa6i5` takes all of it away (counted) and waits for the supervisor's read |
+| Emulators as separate parts, if that layout is chosen (`LAYOUT` is `in-system`) | about 20 MB less free memory with 18 parts attached; the last game's read-ahead starts about 0.2 s later | counted, with 20's cores and a stand-in game; real emulator start times not measured | parts yes, layout open |
+| Empty battery (branch, off) | one lookup in RAM at each game start | read in code | told |
+| Patched games | the patched copy lies beside the original on the card | by design | yes |
+| Looks and languages in the update file | 55 MB more in the file, all 64 looks built | counted | told |
+| SYSTEM | 427.0 to 428.4 MB | counted, with 20's cores | **no** |
+
+Same as 20, counted over whole sessions: memory in use, number of programs, wakeups in the idle menu
+and in a game, card reads until the menu has settled, A to the game's start, leaving.
+
+**What is faster:** first picture 12 ms sooner on the emulator's clock (the early archive is 494 KB
+instead of 864 KB), storage about 18 ms sooner on that clock, apps ready 300 instead of 380 ms on A, started
+from memory. F-Zero X starts 78 ms sooner on A.
+
+**Found and removed:** `bird-patch.py` was in `bird/`, so in `bird.sqfs`, which every start reads and
+hashes whole: 11 KB, about half a millisecond, for a program that runs 8 s later if at all. It is in
+SYSTEM now. The rule: what only a background job uses never goes into `bird/`.
+
+## Run with everything together
+
+| Run | Result |
+| --- | --- |
+| Host tests in one checkout | pass; two timing tests need a quiet computer, `test-play-trace.py` cannot run in this cloud |
+| Session: games, saves, sleep in a game, in the menu and while a game closes, power off in a game, next start | passes on 20 and on three candidates (`7bd9b4dd`, `b51b2f82` with the three card reads fewer, `9dc1f10a` with the programs of `20462adc`), same counts |
+| Every emulator as a separate part, with 20's cores | 18 parts attach, two games start, save and end, clean power off |
+| Power cut at 30 random moments, start, compare the save | no save lost, every start fine |
+| Through Manage > Updates: 20 to the candidate, play, go back, play, install again, keep, play | pass; every save is there on both builds, and keeping removes 20 |
+
+## Clashes found
+
+- **The build would have stopped at its first command:** copying the downloads ran in the new image before
+  anything had built it. Fixed, with `test-release-steps.sh`.
+- **The build would have stopped** in its system stage: the game menu's patches screen was not mounted
+  into the container. Fixed. `test-recipe-mounts.py` now checks every file a recipe names.
+- **Backup and sync against emulator choices:** they copied only the usual emulator's save. Fixed on `main`.
+- **Sega CD's three files** were three saves to the sync. Fixed on `main`.
+
+## What the freeze still needs
+
+If this build is the first public one, it must hold the `wireless.py` that is on `main` now. Build 20's refuses, as a
+damaged answer, an update file over Wi-Fi that brings looks along ([M9](ALPHA.md#alpha)). Our own units aren't
+affected: only a release build looks over Wi-Fi.
+
+1. The security updates' first Docker build. If the base does not build, this blocks everything else.
+2. `check-pairs.py` and `check-handover.py` on the RetroArch of that build.
+3. This page's runs again on the real files of the Mac's build. The cloud's candidates carry 20's emulators and a trial
+   kernel without `exfat-new-file.patch`.
+4. `20462adc` on `main`, so that emulators as parts cost nothing while no build uses them.
+5. dani's word on the prices marked **no** that remain.
+6. First starts of the new kernel from memory on A, then the [checks owed](HANDHELD_CHECKS.md) for features that are on.
+7. The known limits in [ALPHA](ALPHA.md) that this build fixes come out only when it is installed.

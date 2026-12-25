@@ -312,7 +312,11 @@ static void rv_house(void) {
             rv_name(place, menu_node[root].label, closed ? RV_QUIET : 0xd8d0e0U, 0x181222U);
         }
     }
+#ifdef BIRD_GOODBYE
     (void)rv_text(3, 2, LOOK_SAYS("BIRDOS"), RV_QUIET, 6);
+#else
+    (void)rv_text(3, 2, menu_node[MENU_NODE_HOME].label, RV_QUIET, 6);
+#endif
     rv_battery(RV_QUIET);
 }
 
@@ -379,7 +383,11 @@ static const char *rv_title(void) {
     if (view == VIEW_GAMES && active_system != ports_system(&catalog))
         return catalog_system_name(active_system);
     u32 node = view == VIEW_MENU ? menu_page : view_node();
+#ifdef BIRD_GOODBYE
     return node ? menu_node[node].label : LOOK_SAYS("BIRDOS");
+#else
+    return menu_node[node].label;
+#endif
 }
 
 /* The paper, with its torn edge and a cobweb in the corner. */
@@ -724,6 +732,41 @@ static void look_service(void) {
         rv_moving(0U);
         rv_present();
     }
+}
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+
+/* A page of the old house's paper in a gilt frame; the chosen line is underlined
+ * in red ink. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 42 + v->count * 15, x0 = 40, x1 = 200, top = (RV_H - h) / 2, bottom = top + h;
+    u32 *back = (u32 *)(void *)fb; /* what the panel covers, kept meanwhile */
+    for (int i = 0; i < RV_W * RV_H; i++) back[i] = rv_still[i];
+    rv_box(rv_still, x0 - 4, top - 4, x1 - x0 + 8, h + 8, RV_INK, 256U);
+    rv_box(rv_still, x0 - 3, top - 3, x1 - x0 + 6, h + 6, RV_GOLD, 256U);
+    rv_box(rv_still, x0, top, x1 - x0, h, RV_PAGE, 256U);
+    rv_box(rv_still, x0 + 8, top + 18, x1 - x0 - 16, 1, RV_FADED, 256U);
+    (void)rv_text(x0 + 10, top + 8, v->title, RV_RED, 14);
+    if (v->battery[0]) (void)rv_text_end(x1 - 10, top + 8, v->battery, RV_FADED);
+    for (int row = 0; row < v->count; row++) {
+        int y = top + 22 + row * 15, lit = row == v->at, end = x1 - 14;
+        u32 tone = lit ? RV_CREAM : RV_INK;
+        if (lit) rv_box(rv_still, x0 + 8, y, x1 - x0 - 16, 14, RV_RED, 256U);
+        if (row == v->light) {
+            end = rv_text_end(end, y + 3, ">", tone) - 3;
+            end = rv_text_end(end, y + 3, v->value, tone) - 3;
+            end = rv_text_end(end, y + 3, "<", tone) - 4;
+        }
+        (void)rv_text(x0 + 16, y + 3, v->label[row], tone, (end - x0 - 16) / 6);
+    }
+    int x = rv_text(x0 + 10, bottom - 14, "A ", RV_RED, 3);
+    x = rv_text(x, bottom - 14, v->open, RV_FADED, 10) + 10;
+    x = rv_text(x, bottom - 14, "B ", RV_RED, 3);
+    (void)rv_text(x, bottom - 14, v->back, RV_FADED, 10);
+    struct quick_rect at = {x0 - 4, top - 4, x1 + 4, bottom + 4};
+    quick_art3(rv_still, RV_W, at);
+    for (int i = 0; i < RV_W * RV_H; i++) rv_still[i] = back[i];
+    return (struct quick_rect){0, 0, 0, 0};
 }
 
 #ifdef BIRD_GOODBYE

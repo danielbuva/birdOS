@@ -807,6 +807,46 @@ static void dk_redraw(void) {
     dk_frame();
 }
 
+/* ---- the panel on the Menu button (bird-quick.h) ---- */
+
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    const struct { int x, y, w, h; } at = {120, 60, 480, 360};
+    u32 ops = dk_op_count, pool = dk_pool_used;
+    dk_box(at.x, at.y, at.w, at.h, DK_FACE);
+    dk_box(at.x + 3, at.y + 3, at.w - 6, at.h - 6, DK_BLACK);
+    (void)dk_word(DK_M, at.x + 28, at.y + 24, v->title, DK_WHITE, DK_BLACK);
+    if (v->battery[0])
+        (void)dk_word(DK_S, at.x + at.w - 28 - dk_width(DK_S, v->battery, (u32)string_length(v->battery)),
+                      at.y + 28, v->battery, DK_QUIET, DK_BLACK);
+    for (int i = 0; i < v->count; i++) {
+        int y = at.y + 62 + i * 50, lit = i == v->at;
+        u32 back = lit ? DK_WHITE : DK_FACE, ink = lit ? DK_BLACK : DK_TEXT;
+        dk_box(at.x + 16, y, at.w - 32, 44, back);
+        (void)dk_word(DK_M, at.x + 32, y + 12, v->label[i], ink, back);
+        if (i == v->light) {
+            int width = dk_width(DK_M, v->value, (u32)string_length(v->value)), end = at.x + at.w - 56;
+            (void)dk_word(DK_M, end - width, y + 12, v->value, ink, back);
+            (void)dk_word(DK_M, end - width - 24, y + 12, "<", ink, back);
+            (void)dk_word(DK_M, end + 8, y + 12, ">", ink, back);
+        }
+    }
+    (void)dk_word(DK_S, at.x + 28, at.y + at.h - 30, "A", DK_WHITE, DK_BLACK);
+    (void)dk_word(DK_S, at.x + 52, at.y + at.h - 30, v->open, DK_QUIET, DK_BLACK);
+    (void)dk_word(DK_S, at.x + 180, at.y + at.h - 30, "B", DK_WHITE, DK_BLACK);
+    (void)dk_word(DK_S, at.x + 204, at.y + at.h - 30, v->back, DK_QUIET, DK_BLACK);
+    for (int top = 0; top < DK_H; top += DK_STRIP) {
+        if (top + DK_STRIP <= at.y || top >= at.y + at.h) continue;
+        dk_strip_draw((u32)top);
+        for (int y = top; y < top + DK_STRIP; y++) {
+            if (y < at.y || y >= at.y + at.h) continue;
+            volatile u32 *to = (volatile u32 *)(fb + (u64)(u32)y * RG34XX_FB_STRIDE);
+            for (int x = at.x; x < at.x + at.w; x++) to[x] = dk_strip[(y - top) * DK_W + x];
+        }
+    }
+    dk_op_count = ops, dk_pool_used = pool;
+    return (struct quick_rect){at.x, at.y, at.x + at.w, at.y + at.h};
+}
+
 #ifdef BIRD_GOODBYE
 #define LOOK_GOODBYE
 static void look_goodbye(void) {

@@ -351,7 +351,7 @@ static const char *ow_title(void) {
     if (view == VIEW_GAMES && active_system != ports_system(&catalog))
         return catalog_system_name(active_system);
     u32 node = view == VIEW_MENU ? menu_page : view_node();
-    return node ? menu_node[node].label : "BIRDOS";
+    return menu_node[node].label;
 }
 
 static void ow_header(int right) {
@@ -558,6 +558,44 @@ static void look_service(void) {
     if (!ow_moving(now) || now < ow_next_ms) return;
     ow_next_ms = now + OWLET_FRAME_MS;
     ow_tick_frame();
+}
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+
+/* The lit window: a wooden frame, a dark pane with drops on it, and a warm bar
+ * behind the chosen line. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 42 + v->count * 15, x0 = 40, x1 = 200, top = (OW_H - h) / 2, bottom = top + h;
+    u32 *back = (u32 *)(void *)fb; /* what the panel covers, kept meanwhile */
+    for (int i = 0; i < OW_W * OW_H; i++) back[i] = ow_frame[i];
+    ow_box(ow_frame, x0 - 4, top - 4, x1 - x0 + 8, h + 8, 0x6a4632U, 256U);
+    ow_box(ow_frame, x0 - 1, top - 1, x1 - x0 + 2, h + 2, OW_INK, 256U);
+    ow_box(ow_frame, x0, top, x1 - x0, h, OW_PANEL, 256U);
+    for (u32 i = 0U; i < 26U; i++) {
+        int dx = x0 + 3 + (int)(i * 67U % 153U), dy = top + 3 + (int)(i * 41U % (u32)(h - 9));
+        ow_box(ow_frame, dx, dy, 1, 3, 0x8fb4d8U, 90U);
+    }
+    (void)ow_text(x0 + 10, top + 8, v->title, OW_WARM, 14);
+    if (v->battery[0]) (void)ow_text_end(x1 - 10, top + 8, v->battery, OW_QUIET);
+    for (int row = 0; row < v->count; row++) {
+        int y = top + 22 + row * 15, lit = row == v->at, end = x1 - 14;
+        u32 tone = lit ? OW_INK : OW_TEXT;
+        if (lit) ow_box(ow_frame, x0 + 8, y, x1 - x0 - 16, 14, OW_BAR, 256U);
+        if (row == v->light) {
+            end = ow_text_end(end, y + 3, ">", tone) - 3;
+            end = ow_text_end(end, y + 3, v->value, tone) - 3;
+            end = ow_text_end(end, y + 3, "<", tone) - 4;
+        }
+        (void)ow_text(x0 + 16, y + 3, v->label[row], tone, (end - x0 - 16) / 6);
+    }
+    int x = ow_text(x0 + 10, bottom - 14, "A ", OW_WARM, 3);
+    x = ow_text(x, bottom - 14, v->open, OW_QUIET, 10) + 10;
+    x = ow_text(x, bottom - 14, "B ", OW_WARM, 3);
+    (void)ow_text(x, bottom - 14, v->back, OW_QUIET, 10);
+    struct quick_rect at = {x0 - 4, top - 4, x1 + 4, bottom + 4};
+    quick_art3(ow_frame, OW_W, at);
+    for (int i = 0; i < OW_W * OW_H; i++) ow_frame[i] = back[i];
+    return (struct quick_rect){0, 0, 0, 0};
 }
 
 #ifdef BIRD_GOODBYE

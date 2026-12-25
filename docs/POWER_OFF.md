@@ -84,6 +84,9 @@ writer before step 8.
 **Not known until a unit has run it:** what is gained (P1: from `all ended` to `card put away`, at most 120 ms),
 and that a panel blanked this way, with the card written while the driver holds the console's lock, is fine.
 
+**Before the switch goes on, on A:** the guest's stuck panel is only a long sleep in the panel's place, not a driver
+that really hangs. That PID 1 still gets the handheld off then is not seen until a unit shows it.
+
 **In a guest** ([check-session-note-qemu.py](../tools/system/check-session-note-qemu.py)), with a 120 ms sleep in the
 panel's place, the card is put away while it sleeps: `all ended` 8 ms, `card put away` 106, `panel asleep` 137. A
 program that can't end for 120 ms holds `all ended` back that long.

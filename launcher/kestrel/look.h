@@ -3,6 +3,7 @@
  * set, in thin glowing frames (apps/kestrel/README.md). */
 #define LOOK_NAME "kestrel"
 #define LOOK_CODE "kestrel/kestrel.h"
+#define LOOK_PANEL_DRAWS 1
 #define LOOK_PICTURES 1
 #define LOOK_MOVES 1 /* Home is a grid of blocks */
 #define LOOK_FILM_COST(wave) ((void)(wave), kes_redraw())

@@ -414,7 +414,7 @@ adoption' ] && [ -z "$PLAYER$PLAYER_LOST$ADOPTION_PID" ] && ! kill -0 "$WAS" 2>/
 rm -f "$PLAY_LOG"
 # The menu's row reaches it by both ways.
 [ "$(grep -c 'run_players ;;' "$SUPERVISOR")" = 2 ]
-grep -Eq '^		10\|.*\|27\|28\) return 0 ;;' "$SUPERVISOR"
+grep -Eq '^		10\|.*\|27\|28\|29\) return 0 ;;' "$SUPERVISOR"
 
 # A link belongs to the game that Play > Together starts. One left by a supervisor
 # that died is ended before any other game, whose saves it would switch off.
@@ -852,7 +852,9 @@ grep -Fq '26) consume_handoff_action && run_collection_name ;;' "$SUPERVISOR"
 grep -Fq '26) run_collection_name ;;' "$SUPERVISOR"
 grep -Fq '28) consume_handoff_action && run_theme picture ;;' "$SUPERVISOR"
 grep -Fq '28) run_theme picture ;;' "$SUPERVISOR"
-grep -Fq '10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28) return 0 ;;' "$SUPERVISOR"
+grep -Fq '10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29) return 0 ;;' "$SUPERVISOR"
+grep -Fq '29) consume_handoff_action && run_emulators ;;' "$SUPERVISOR"
+grep -Fq '29) run_emulators ;;' "$SUPERVISOR"
 grep -Fq '21) consume_handoff_action && run_wifi ;;' "$SUPERVISOR"
 grep -Fq '21) run_wifi ;;' "$SUPERVISOR"
 grep -Fq '"$INPUT_TESTER" --wifi' "$SUPERVISOR"
@@ -941,7 +943,7 @@ awk '/^game_notice\(\) \{/,/^}/' "$SUPERVISOR" >"$TMP/game-notice.sh"
 (
 	# shellcheck source=/dev/null
 	. "$TMP/game-notice.sh"
-	PORT_NOTICE=$TMP/port-notice GAME_NOTICE_PROGRAM=$TMP/ask
+	PORT_NOTICE=$TMP/port-notice GAME_NOTICE_PROGRAM=$TMP/ask GAME_NOTICE_CARD=$TMP
 	printf '#!/bin/sh\nprintf "%%s\\n" "$2" >>%s\n' "$TMP/asked" >"$GAME_NOTICE_PROGRAM"
 	chmod 0755 "$GAME_NOTICE_PROGRAM"
 	rm -f "$PORT_NOTICE"
@@ -950,6 +952,14 @@ awk '/^game_notice\(\) \{/,/^}/' "$SUPERVISOR" >"$TMP/game-notice.sh"
 		game_notice $failed
 		[ "$(cat "$TMP/asked")" = 'GAME DID NOT START' ]
 	done
+	# On a full card the reason is another one.
+	printf '#!/bin/sh\nprintf "%%s\\n" "$3" >%s\n' "$TMP/asked" >"$GAME_NOTICE_PROGRAM"
+	stat() { echo "$FREE"; }
+	FREE=0 game_notice 1 1 0
+	grep -q 'card is full' "$TMP/asked"
+	FREE=9000 game_notice 1 1 0
+	grep -q 'may be damaged' "$TMP/asked"
+	unset -f stat
 	: >"$TMP/asked"
 	for quiet in '0 1 0' '143 1 0' '137 1 0' '130 1 0' '129 1 0' '1 1 11' '139 1 600' '1 3 0' '2 6 0' '1 7 0' '1 11 0' '76 1 0'; do
 		game_notice $quiet

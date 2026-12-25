@@ -71,7 +71,7 @@ static void gc_home(void) {
     if (count > 9U) count = 9U;
     status = ink_status(INK_SW - 16, 27, INK_TEXT);
     (void)status;
-    (void)ink_text(&ink_big, 16, 28, "birdOS", INK_TEXT, 200);
+    (void)ink_text(&ink_big, 16, 28, ink_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24), INK_TEXT, 200);
     for (u32 i = 0U; i < count; i++) {
         struct gc_rect r = gc_cell(i);
         u32 node = menu_row[i], hue = ink_hue(node), muted = 0U, n = 0U;
@@ -455,6 +455,44 @@ static void look_service(void) {
     (void)sys_ioctl(fb_fd, INK_VSYNC, &unused);
     gc_frame_at(now);
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+
+/* One more box, come up out of the others: the rows are boxes in it, and the
+ * chosen one stands open in its own colour. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    static const u32 hue[] = {0xe0583fU, 0x3a86c8U, 0xd9a020U, 0x3f9d62U, 0x8d5cc0U};
+    char text[64];
+    int h = 112 + v->count * 48, x0 = 140, x1 = 580, top = (INK_SH - h) / 2, bottom = top + h;
+    ink_into((u32 *)(void *)fb, INK_SW, INK_SH);
+    ink_box(x0 - 8, top - 8, x1 + 8, bottom + 8, 24, hue[v->at % 5]);
+    ink_box(x0, top, x1, bottom, 18, INK_BACK);
+    ink_box(x0 + 8, top + 8, x1 - 8, bottom - 8, 14, INK_PAPER);
+    ink_text(&ink_mid, x0 + 30, top + 36, ink_title(v->title, text, sizeof(text)), INK_TEXT, 280);
+    if (v->battery[0])
+        ink_text(&ink_small, x1 - 30 - ink_width(&ink_small, v->battery), top + 36, v->battery, INK_SOFT, 80);
+    for (int row = 0; row < v->count; row++) {
+        int y = top + 64 + row * 48, lit = row == v->at;
+        u32 tone = lit ? GWHITE : INK_TEXT;
+        ink_box(x0 + 22, y + 2, x1 - 22, y + 44, 10, hue[row]);
+        if (!lit) ink_box(x0 + 25, y + 5, x1 - 25, y + 41, 8, GWHITE);
+        else ink_box(x1 - 66, y + 12, x1 - 34, y + 34, 5, GWHITE); /* a box inside */
+        ink_text(&ink_mid, x0 + 40, y + 23, ink_title(v->label[row], text, sizeof(text)), tone, 240);
+        if (row == v->light) {
+            int end = lit ? x1 - 80 : x1 - 44, at = end - 16 - ink_width(&ink_small, v->value);
+            ink_text(&ink_small, at, y + 23, v->value, tone, 80);
+            ink_text(&ink_small, at - 16, y + 23, "<", tone, 20);
+            ink_text(&ink_small, end - 10, y + 23, ">", tone, 20);
+        }
+    }
+    int x = x0 + 30, y = bottom - 30;
+    x = ink_text(&ink_small, x, y, "A ", INK_TEXT, 40);
+    x = ink_text(&ink_small, x, y, ink_note(v->open, text, sizeof(text)), INK_SOFT, 150) + 24;
+    x = ink_text(&ink_small, x, y, "B ", INK_TEXT, 40);
+    ink_text(&ink_small, x, y, ink_note(v->back, text, sizeof(text)), INK_SOFT, 150);
+    return (struct quick_rect){x0 - 8, top - 8, x1 + 8, bottom + 8};
+}
+
 #ifdef BIRD_GOODBYE
 #define LOOK_GOODBYE
 static void look_goodbye(void) {

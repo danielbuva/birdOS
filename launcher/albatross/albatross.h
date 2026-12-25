@@ -460,13 +460,15 @@ static int look_frame(void) {
     return 1;
 }
 
-/* Before the buttons work: the name. After, the whole frame follows at once. */
+/* Before the buttons work: an empty screen. After, the whole frame follows at once. */
 static int look_startup(void) {
     if (!look_screen()) return 0;
     al_forget();
     if (input_fd >= 0) return 1;
     pt_clear(0, PT_H);
+#ifdef BIRD_GOODBYE
     pt_centred(PT_TITLE, PT_W / 2, 224, LOOK_SAYS("BIRDOS"), PT_W, PT_INK);
+#endif
     pt_copy(0, 0, PT_W, PT_H);
     framebuffer_barrier();
     pending_render_invalid = 0U;
@@ -518,4 +520,51 @@ static void look_service(void) {
 static void al_redraw(void) {
     al_forget();
     al_compose();
+}
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+
+/* The accordion: folded slats, and the chosen one opens into a banner wider
+ * than the rest. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    static const u32 hue[QUICK_ROWS] = {0x2f6f62U, 0x7a3b62U, 0x86591fU, 0x2d5a8cU, 0x4b4a86U};
+    int h = 108 + (v->count - 1) * 40 + 90, x0 = 150, x1 = 570, top = (PT_H - h) / 2, bottom = top + h;
+    pt_into((u32 *)(void *)fb, PT_W, PT_H);
+    pt_fill(x0, top, x1 - x0, h, 0x000000U);
+    pt_fill(x0, top, x1 - x0, 2, PT_ACCENT);
+    pt_fill(x0, bottom - 2, x1 - x0, 2, PT_ACCENT);
+    (void)pt_word(PT_TITLE, x0 + 22, top + 18, v->title, PT_INK);
+    if (v->battery[0])
+        (void)pt_word(PT_SMALL, x1 - 22 - pt_wide(PT_SMALL, v->battery), top + 24, v->battery, PT_QUIET);
+    int y = top + 58;
+    for (int row = 0; row < v->count; row++) {
+        int lit = row == v->at, high = lit ? 90 : 40;
+        int left = lit ? x0 - 30 : x0 + 6, right = lit ? x1 + 30 : x1 - 6;
+        u32 tone = lit ? 0xffffffU : PT_QUIET;
+        for (int line = 0; line < high - 2; line++) {
+            /* A slat is lighter at its upper fold. */
+            u32 base = lit ? hue[row] : PT_PANEL;
+            u32 part = line < high / 2 ? (u32)(high / 2 - line) * 56U / (u32)(high / 2) : 0U;
+            pt_fill(left, y + 1 + line, right - left, 1, pt_mix(base, 0xffffffU, part));
+        }
+        pt_fill(left, y + 1, 6, high - 2, hue[row]);
+        u32 size = lit ? PT_TITLE : PT_ROW;
+        int mid = y + high / 2 - pt_cap[size] / 2, end = right - 24;
+        if (row == v->light) {
+            (void)pt_word(PT_ROW, end - 10, y + high / 2 - 9, ">", tone), end -= 22;
+            end -= pt_wide(PT_ROW, v->value);
+            (void)pt_word(PT_ROW, end, y + high / 2 - 9, v->value, tone);
+            (void)pt_word(PT_ROW, end - 20, y + high / 2 - 9, "<", tone), end -= 34;
+        }
+        (void)pt_line(size, left + 26, mid, v->label[row], end - left - 26, tone);
+        y += high;
+    }
+    int x = x0 + 22, foot = bottom - 34;
+    x = pt_word(PT_SMALL, x, foot, "A ", PT_ACCENT);
+    x = pt_word(PT_SMALL, x + 4, foot, v->open, PT_QUIET) + 26;
+    x = pt_word(PT_SMALL, x, foot, "B ", PT_ACCENT);
+    (void)pt_word(PT_SMALL, x + 4, foot, v->back, PT_QUIET);
+    pt_into_screen();
+    /* The banner reaches past the panel; a row chosen before may have too. */
+    return (struct quick_rect){x0 - 30, top, x1 + 30, bottom};
 }

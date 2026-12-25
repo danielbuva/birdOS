@@ -50,4 +50,4 @@ class Cloud(App):
         there = self.work(lambda note: store.sign_out())
         self.remember(token=None)
         if not there:
-            self.screen.message("SIGNED OUT", "Your cloud couldn't be told. You can remove birdOS from its list of devices there.")
+            self.screen.message("SIGNED OUT", "Your cloud couldn't be told. You can remove this handheld from its list of devices there.")

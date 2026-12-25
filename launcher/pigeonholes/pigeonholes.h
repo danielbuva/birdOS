@@ -1195,6 +1195,44 @@ static void look_service(void) {
         if (pg_date_of(utc + pg_offset(utc)).minute != pg_minute) (void)look_frame();
     }
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+
+/* A compartment for each thing, on grey paper; the orange ring shows where the
+ * D-pad is. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 120 + v->count * 54, x0 = 160, x1 = 560, top = (PH - h) / 2, bottom = top + h;
+    struct pg_rect whole = {x0, top, x1 - x0, h};
+    pg_card(whole, PG_PAPER, PG_PAPER, PG_FAINT);
+    (void)pg_text(&pg_big, x0 + 28, top + 32, v->title, PG_INK, 220);
+    if (v->battery[0])
+        (void)pg_text(&pg_small, x1 - 28 - pg_width(&pg_small, v->battery), top + 32, v->battery, PG_FAINT, 90);
+    for (int row = 0; row < v->count; row++) {
+        int y = top + 60 + row * 54, lit = row == v->at, end = x1 - 40;
+        struct pg_rect hole = {x0 + 20, y, x1 - x0 - 40, 50};
+        if (lit) {
+            struct pg_rect ring = {x0 + 15, y - 5, x1 - x0 - 30, 60};
+            pg_round(ring, 20, PG_RING, PG_RING, 256U);
+        }
+        pg_card(hole, 0xffffffU, 0xf4f6f8U, 0xc3c9d0U);
+        if (row == v->light) {
+            (void)pg_text(&pg_mid, end - 10, y + 25, ">", PG_INK, 20), end -= 22;
+            end -= pg_width(&pg_mid, v->value);
+            (void)pg_text(&pg_mid, end, y + 25, v->value, PG_INK, 90);
+            (void)pg_text(&pg_mid, end - 20, y + 25, "<", PG_INK, 20), end -= 32;
+        }
+        (void)pg_text(&pg_mid, x0 + 44, y + 25, v->label[row], PG_INK, end - x0 - 44);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = pg_text(&pg_small, x, y, "A ", PG_RING, 40) + 6;
+    x = pg_text(&pg_small, x, y, v->open, PG_FAINT, 130) + 24;
+    x = pg_text(&pg_small, x, y, "B ", PG_RING, 40) + 6;
+    (void)pg_text(&pg_small, x, y, v->back, PG_FAINT, 130);
+    struct quick_rect at = {x0, top, x1 + 2, bottom + 4};
+    quick_swap(pg_back, at);
+    return at;
+}
+
 #ifdef BIRD_GOODBYE
 #define LOOK_GOODBYE
 static void look_goodbye(void) {

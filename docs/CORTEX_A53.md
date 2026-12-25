@@ -70,7 +70,7 @@ Two faults of the r0p4 design make compilers insert extra code: 835769 (a 64-bit
 memory access) and 843419 (`adrp` at the end of a page). **Ours has both repaired, so no recipe needs
 `-mfix-cortex-a53-835769` or `--fix-cortex-a53-843419`.** Arm's
 [errata notice](https://documentation-service.arm.com/static/5fa29fddb209f547eebd361d) (section 2.2.5) says that bit 7 and
-bit 8 of `REVIDR_EL1` mark a chip with the repair. B reads `0x380` on all four cores, so both bits are set (measured
+bit 8 of `REVIDR_EL1` mark a chip with the repair. B and C read `0x380` on all four cores, so both bits are set (measured
 2026-12-24). Linux agrees: it looks for 843419 and reports only 845719. TF-A tests the same bits.
 
 - Read it again on a unit from another batch: `/sys/devices/system/cpu/cpu0/regs/identification/revidr_el1`. Without bit 7 or 8
@@ -207,8 +207,8 @@ pass the address of a counter. In the other five cores it is 1% or less. It stay
 
 ## System unpacks faster
 
-`zstd_registers=1` in [kernel.sh](../tools/system/kernel.sh), **off, in no
-build**. Every page of SYSTEM goes through `ZSTD_decompressSequences`, the
+`zstd_registers=1` in [kernel.sh](../tools/system/kernel.sh), **on for the build
+after 20, in none yet**. Every page of SYSTEM goes through `ZSTD_decompressSequences`, the
 largest function of a start ([BOOT_AUDIT](BOOT_AUDIT.md)). GCC kept its state
 in memory because one helper takes its address.
 [zstd-registers.patch](../tools/system/zstd-registers.patch) adds a loop with
@@ -237,7 +237,15 @@ medians (ranges) in ms. No squashfs, zstd or card error, same devices:
 | Without | 92 (90–94) | 241 (239–295) | 300 (290–350) | 500 (480–530) |
 | With both | 94 (92–98) | 242 (241–249) | 300 (300–310) | 500 (480–520) |
 
-The start waits for the card, and unpacking hides behind it. Still owed: a first game, which unpacks the most. That decides whether they are switched on.
+The start waits for the card, and unpacking hides behind it. A first game unpacks more. From A to the sound device starting, caches emptied before, same two kernels:
+
+| First start of | Without | With both | Starts each |
+| --- | ---: | ---: | ---: |
+| F-Zero X (Nintendo 64) | 2,237 (2,229–2,247) | **2,159** (2,157–2,163) | 4 |
+| Kirby's Dream Land (Game Boy) | 311 (303–317) | 314 (313–322) | 3 |
+
+So both are on since 2026-12-25: 78 ms for a large game, nothing for a small one. The menu's 2 ms are inside the spread of most earlier comparisons, but
+look again in the next one. Not measured: the first picture.
 
 ## Discs read faster
 
@@ -315,9 +323,8 @@ A Nintendo 64 start spends about 70 of its 411 ms in these functions, and we exp
 alignment gave the same bytes and, with a page of the program missing, the same count of bytes left. A second round with
 every request turned into a real read never touched memory outside the copy (emulated).
 
-`copy_ahead=1` in [kernel.sh](../tools/system/kernel.sh) and `libc_copy_ahead=1` in
-[compose.sh](../tools/system/compose.sh), both **off, in no build**. The second needs a fresh base volume. Owed: whole
-starts and a first game from memory on A with the kernel half, then the C library in a build.
+`copy_ahead=1` in [kernel.sh](../tools/system/kernel.sh) is **on for the build after 20** ([measured on A](#system-unpacks-faster)).
+`libc_copy_ahead=1` in [compose.sh](../tools/system/compose.sh) is **off, in no build**: it needs a fresh base volume and its own measurement.
 
 ## Programs find their libraries sooner
 
@@ -336,8 +343,16 @@ Real loader, emulated: of 3,356 and 5,262 answers only `frexp`, `modf` and their
 where glibc has the same functions. The script refuses any other change. Libraries still start after those they need;
 libstdc++ now starts last of all, as nothing else there needs it.
 
-`library_order=1` in [console.sh](../tools/system/console.sh), **off, in no build**. Owed: every program opened once with it, and
-a game's start on a unit, before and after.
+`library_order=1` in [console.sh](../tools/system/console.sh), **off, in no build**. On B all 40 programs whose list
+changes link to the same symbols as before and answer `--version` the same way. **No game starts sooner that one could measure** (first picture, 8 starts each in turn, middle):
+
+| | As it is | Ordered |
+| --- | ---: | ---: |
+| Game Boy | 283 (279–300) | 280 (269–287) |
+| SNES | 1,777 (1,772–1,781) | 1,778 (1,765–1,780) |
+| Nintendo 64 | 2,126 (2,110–2,136) | 2,123 (2,110–2,136) |
+
+The 1.6 ms are there, but smaller than one picture of the screen. It is safe to switch on and not worth a trial of its own.
 
 ## Memory in larger pieces
 

@@ -42,7 +42,7 @@ import offline as u
 # start's contract (the number in app.tsv's menu line) it has to be made from the
 # same menu tree: its rows and their actions. generate-launcher-menu.py keeps
 # MENU_TREE; a theme from another tree gets our menu and the reason.
-MENU_TREE = "9c47e806"
+MENU_TREE = "2c47274e"
 
 
 def contract(menu):
@@ -50,6 +50,7 @@ def contract(menu):
 
 
 CONTRACTS = (contract("1"),)
+OTHER_VERSION = "it needs another version of the system"
 ARCHIVE = "bird-initramfs.cpio.gz"
 MENU = "opt/bird/bird-launcher"
 FILES = "opt/bird/theme"
@@ -449,7 +450,7 @@ def early(folder, theme, number, keys):
     u.require(len(text) <= 16 << 10 and len(signature) <= 512, "the theme is damaged")
     u.check_signature(text, signature, keys)
     first, *lines = [line.split("\t") for line in text.decode("ascii").splitlines()]
-    u.require(first[0] == "bird-theme" and first[1] in CONTRACTS, "it needs another version of birdos")
+    u.require(first[0] == "bird-theme" and first[1] in CONTRACTS, OTHER_VERSION)
     files, total = {}, 0
     for line in lines[2:]:
         u.require(len(line) == 4 and line[0] == "file" and FILE.fullmatch(line[1]), "the theme is damaged")
@@ -663,10 +664,10 @@ def choose_picture(card, desc_boot):
         choices.append(("YOUR PHOTO", u.regular(staged).read_bytes()))
     choices.append(("BLACK", bytes(SCREEN[0]*SCREEN[1]*3)))
     if now:
-        choices.append(("THE BIRDOS PICTURE", None))
+        choices.append(("THE BUILT-IN PICTURE", None))
     for name, rgb in choices:
         if rgb is None:
-            if not console.ask("START WITH THE BIRDOS PICTURE?", "", "THE HANDHELD RESTARTS", "",
+            if not console.ask("START WITH THE BUILT-IN PICTURE?", "", "THE HANDHELD RESTARTS", "",
                                "A  USE IT", "B  NEXT"):
                 continue
             return lambda: card.change(back_to_ours, card.running, card.work)
@@ -683,7 +684,7 @@ def choose_picture(card, desc_boot):
         # from the photo as it is, not from the plainer one the start shows.
         colors = None
         if photo and console.ask("COLOR THE MENU FROM IT TOO?", "",
-                                                "A  YES", "B  NO, KEEP BIRDOS COLORS"):
+                                                "A  YES", "B  NO, KEEP OUR OWN COLORS"):
             colors = menu_colors(rgb)
         base, content = fitted(signed_archive, rgb, colors)
         if now == (PICTURE, number_of(base)):
@@ -771,7 +772,7 @@ def run(card, argv):
                 console.tell("THE NEXT START SHOWS IT")
                 return 0
         if here:
-            if not console.ask("GO BACK TO THE BIRDOS MENU?", "", "THE HANDHELD RESTARTS", "",
+            if not console.ask("GO BACK TO THE BUILT-IN MENU?", "", "THE HANDHELD RESTARTS", "",
                                "A  GO BACK", "B  KEEP "+name):
                 return 0
             u.require(card.charged(), "charge the battery first")
