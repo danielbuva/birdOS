@@ -210,3 +210,13 @@ ONLY THE MENU DIMS	어두워지기만
 AT 1 MIN, DIMS AT 5 MIN	1분 후, 5분에 어둡게
 ONLY THE PICTURE	그림만
 A SHORT VIDEO BESIDE THE LIST	목록 옆에 짧은 영상
+
+# Haptics
+HAPTICS	진동
+THE MENU DOES NOT BUZZ	메뉴는 진동하지 않음
+LIGHT	약하게
+A LIGHT TICK AS YOU MOVE	움직일 때 살짝 진동
+MEDIUM	보통
+A TICK AS YOU MOVE	움직일 때 진동
+STRONG	강하게
+A STRONG TICK AS YOU MOVE	움직일 때 강한 진동

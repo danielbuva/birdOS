@@ -210,3 +210,13 @@ ONLY THE MENU DIMS	МЕНЮ ТОЛЬКО ГАСНЕТ
 AT 1 MIN, DIMS AT 5 MIN	ЧЕРЕЗ 1 МИН, ГАСНЕТ 5
 ONLY THE PICTURE	ТОЛЬКО КАРТИНКА
 A SHORT VIDEO BESIDE THE LIST	ВИДЕО РЯДОМ СО СПИСКОМ
+
+# Haptics
+HAPTICS	ВИБРАЦИЯ
+THE MENU DOES NOT BUZZ	МЕНЮ НЕ ВИБРИРУЕТ
+LIGHT	СЛАБАЯ
+A LIGHT TICK AS YOU MOVE	ЛЁГКИЙ ТОЛЧОК
+MEDIUM	СРЕДНЯЯ
+A TICK AS YOU MOVE	ТОЛЧОК ПРИ КАЖДОМ ШАГЕ
+STRONG	СИЛЬНАЯ
+A STRONG TICK AS YOU MOVE	СИЛЬНЫЙ ТОЛЧОК

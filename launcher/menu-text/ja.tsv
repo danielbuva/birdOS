@@ -210,3 +210,13 @@ ONLY THE MENU DIMS	暗くなるだけ
 AT 1 MIN, DIMS AT 5 MIN	1分後、5分で減光
 ONLY THE PICTURE	画像だけ
 A SHORT VIDEO BESIDE THE LIST	一覧の横に短い動画
+
+# Haptics
+HAPTICS	しんどう
+THE MENU DOES NOT BUZZ	メニューはふるえない
+LIGHT	よわい
+A LIGHT TICK AS YOU MOVE	うごくと かるくふるえる
+MEDIUM	ふつう
+A TICK AS YOU MOVE	うごくと ふるえる
+STRONG	つよい
+A STRONG TICK AS YOU MOVE	うごくと つよくふるえる

@@ -42,7 +42,7 @@ import offline as u
 # start's contract (the number in app.tsv's menu line) it has to be made from the
 # same menu tree: its rows and their actions. generate-launcher-menu.py keeps
 # MENU_TREE; a theme from another tree gets our menu and the reason.
-MENU_TREE = "68dc1964"
+MENU_TREE = "bf45d424"
 
 
 def contract(menu):

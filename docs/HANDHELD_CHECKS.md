@@ -441,7 +441,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Performance display over a game (PD1 to PD6, needs the next RetroArch and the in-game menu) | [PERFORMANCE_DISPLAY](PERFORMANCE_DISPLAY.md#on-a-handheld) | Host-tested, on no unit |
 | Last time, and Keep this song (LT1 to LT6, KS1 to KS7, C, the first build with them) | [LAST_TIME](LAST_TIME.md#on-c), [KEEP_SONG](KEEP_SONG.md#on-c) | Tested on a computer, both off, on no unit |
 | Game notes (NT1 to NT3, needs the in-game menu) | [notes](../apps/notes/README.md#on-a-handheld) | Host-tested, on no unit |
-| Menu sounds, music, screensaver and clips (MS1 to MS10, needs the next build) | [below](#menu-sounds-screensaver-and-clips) | Host-tested, on no unit |
+| Menu sounds, music, screensaver, clips and haptics (MS1 to MS12, needs the next build) | [below](#menu-sounds-screensaver-and-clips) | Host-tested, on no unit |
 | Screen colours app (S1 to S6, needs the app). No unit has read the panel's colour registers yet | [screen](../apps/screen/README.md#on-a-handheld) | Host-tested, on no unit |
 | Battery history app (H1 to H3, needs the app) | [battery](../apps/battery/README.md#on-a-handheld) | Host-tested, on no unit |
 | Time left: unplugged play until a number shows, compare it with what the battery then lasts, gone on the cable, not moved by a sleep, the same in a game (for build 20) | [MENU](MENU.md#time-left) | Host-tested, on no unit |
@@ -477,6 +477,10 @@ Settings are under Manage > Appearance.
     `bird-click` was started (no `/run/bird-click`).
 11. **MS11** A look with its own sounds chosen, sounds on: **dani listens:** its sounds in its menu, from the first press
     after a restart, and ours again after going back to the birdOS menu.
+12. **MS12** (needs the build after 20) Manage > Appearance > Haptics: **dani feels** Light, Medium and Strong, each
+    as it is chosen, then moves quickly through a long list with each. Say which is a clean tick, whether Light is
+    felt at all, whether any lags behind the press or runs into the next, and which to keep. Then: a game started
+    from the menu does not leave the motor running, and no press buzzes with Off.
 
 ### The small player
 
