@@ -407,6 +407,15 @@ change Buildroot, FFmpeg, two kernel files and the reader. A Docker trial build 
   off, but [bird-standby](LOW_BATTERY.md#where-it-stands) changed for everybody. In a game: a short press sleeps and another
   wakes, the same with the lid; two quick presses leave it awake with sound and buttons; hold Power and it saves, goes off,
   and the next start goes on there. At the menu: sleep, wake and hold once each.
+- **B46 A start from the charger (a build with `BIRD_CHARGER_START 1`, A, a wall charger, by hand, about 20 minutes):**
+  (1) Shutdown, then put the charger in with the lid open: logo, menu for a moment, the battery for 5 s, dark. Read
+  `power_reason` later: `on 0x04`. (2) Power: the menu at once. (3) Shutdown, charger out and in, lid shut: the same,
+  dark. Open: the menu. (4) Again, then pull the charger: off within about 15 s. (5) Again with Power held as the
+  charger goes in: the menu stays; note `power_reason`. (6) Restart from the menu after (2): an ordinary start.
+  (7) Hold Power in a game, then charger in: no game opens; the next start by Power opens it. (8) Leave it on the
+  charger until the lamp goes out: the percent is the limit. First of all, B38 step 1: Shutdown with the wall
+  charger in stays off; then again with a nearly empty battery and a weak cable. If it starts again, stop there.
+  [What it does](CHARGER_START.md#what-is-built).
 
 ## 4. Checks kept with their subject
 Not repeated above. Each page holds the steps and what would reject the change.
