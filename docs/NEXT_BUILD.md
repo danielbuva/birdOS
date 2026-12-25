@@ -77,7 +77,8 @@ A slower start, game start, return or power off is a fault like any other.
 loader is left alone, the start's files are tried through exactly C's loader first, and the first real restart waits until C has nothing urgent to do.
 
 **Which steps to run** says `tools/system/changed-steps.py BUILT`, because no step after the base notices a changed recipe by itself
-([why](SOURCE_SYSTEM_HANDOFF.md#reuse-before-rebuilding)). What it can't place counts as changed. For 21 every step after the base runs.
+([why](SOURCE_SYSTEM_HANDOFF.md#reuse-before-rebuilding)). What it can't place counts as changed.
+`release.sh` keeps in the volume which commit each step was built from, and packs nothing that is out of date. For 21 every step after the base runs.
 
 ### When something is at fault
 

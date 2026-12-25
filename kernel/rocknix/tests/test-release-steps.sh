@@ -10,6 +10,7 @@ touch "$work/keys/key.pem" "$work/keys/key.pub"
 printf '#!/bin/bash\necho "stage $1${BIRD_ALPHA_PARTS:+ parts}" >>"$CALLS"\n[[ $1 != "${FAIL:-}" ]]\n' >"$work/repo/tools/system/build.sh"
 printf '#!/bin/bash\necho "docker $1 $2" >>"$CALLS"\n[[ "$*" != *" tar cf - "* ]] || tar cf - -T /dev/null\n' >"$work/bin/docker"
 printf '#!/bin/bash\n[[ $1 != rev-parse ]] || echo "${COMMIT:-one}"\n' >"$work/bin/git"
+printf 'import os, sys\nprint(*sys.argv[1:], file=open(os.environ["CALLS"], "a"))\nsys.exit("STALE" in os.environ)\n' >"$work/repo/tools/system/changed-steps.py"
 chmod +x "$work/bin/"* "$work/repo/tools/system/build.sh"
 export PATH="$work/bin:$PATH" CALLS="$work/calls" BIRD_SOURCE_VOLUME=test-pair
 release() { : >"$CALLS"; bash "$work/repo/tools/system/release.sh" "$work/$1" 21 15 "$work/keys" "${@:2}" >"$work/said" 2>&1; }
@@ -41,6 +42,15 @@ touch "$work/keys/release"
 mkdir "$work/keys/public"
 release f prepare base || fail 'the first release'
 rm -r "$work/keys/release" "$work/keys/public"
+# A step's record goes before the step runs and comes back when all of it has passed.
+release g fetch fetch && release g cores cores || fail 'one step alone'
+[[ $(grep -v '^docker \(build\|image\)' "$CALLS" | tail -3 | cut -d' ' -f1,2 | tr '\n' ,) = 'docker run,stage cores,docker run,' ]] || fail 'the record of a step'
+! FAIL=cores release g cores cores || fail 'a failed step passed'
+[[ $(tail -1 "$CALLS") = 'stage cores' ]] || fail 'a failed step left a record'
+# Nothing is packed from an output that is out of date.
+! STALE=1 release h system system || fail 'an old output was packed'
+grep -q '^--check one base= boot= cores= apps= providers=$' "$CALLS" || fail 'nobody asked how old the outputs are'
+! grep -q '^stage' "$CALLS" && grep -q 'run those steps first' "$work/said" || fail 'it went on with an old output'
 # The system step builds and checks the whole SYSTEM first, then the parts one,
 # which only that one stage is told about.
 release e system system || fail 'the system step'
