@@ -85,14 +85,32 @@ In the other three of those five starts the shell had given up on the card. `bir
 `check_disks` then went on with `LABEL=BIRD`: a full check of BIRD, after half a second of sleep if the card still wasn't there. Storage came at 469, 972 and 976 ms. Nothing was read wrong,
 and the seal of the quick check was never asked. The logs of A show it: these three lack "Checking disk(s): /dev/mmcblk0p1".
 
-**It isn't the split's alone:** whatever brings Linux to the shell sooner, or the card later, runs into the same limit. So the helper waits up to 500 ms now, on main for the build after 20, not yet on a unit.
+**It isn't the split's alone:** whatever brings Linux to the shell sooner, or the card later, runs into the same limit. So the helper waits up to 500 ms now, on main for the build after 20.
+**On A, from memory, 2026-12-25 (M):** with it every start took the quick path, 15 of 15 with the split.
 In the emulator, with the split kernel's card held back 0.9 s, the old helper takes the general path at both starts, the new one takes the quick path and skips the check at the second.
+
+### Where the split stands
+
+**It stops here, off, until the late archive's card-cut trial and the loader file it needs. No more rehearsals on A before that.** The last ones, from memory, by Linux's own clock (M, medians, ms):
+
+| | Starts | Menu | Storage | Applications |
+| --- | ---: | ---: | ---: | ---: |
+| Ordinary kernel | 5 | 91 | 304 | 410 |
+| Split, zstd | 10 | 90 | 346 | 460 |
+| Split, two halves | 5 | 91 | 349 | 460 |
+| Ordinary kernel with [`card_find`](BOOT_STAGES.md#linux-finds-the-card) | 3 | 93 | 293 | 400 |
+| Split, zstd, with `card_find` | 5 | 91 | 317 | 420 |
+
+- **Inside Linux it costs nothing at the menu, 24 ms at storage and 20 at applications.** The card's driver has to wait for the last byte, 105 ms after Linux begins instead of 64.
+- What it gains comes before Linux, and only an estimate says how much: the jump 57 ms sooner than whole halves with the late archive, in the table below. Only a start whose late code really
+  arrives after the jump can show it.
+- No missing function in the 15 starts without `card_find`. With it one start missed `gpio_keys_gpio_isr`, a button's interrupt, in front since. The other miss was the trial's own recorder.
 
 ### Against the two-half kernel
 
 From bird-boot's first instruction, ms, for the build after 20: Linux's own start 13 ms shorter ([four cuts](LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a), M), three fewer card reads,
 the faster decoder, and both cores done 2.5 ms after the last byte. File sizes are G (cloud, GCC 14.2), read at 23.45 MB/s. All times are E, built from A's: 332 from the first instruction
-to the menu with today's halves (M), 81 from the jump to the menu, 208 from there to applications, and what the rehearsal lost by Linux's clock, nothing at the menu and 40 at applications.
+to the menu with today's halves (M), 81 from the jump to the menu, 208 from there to applications, and what the rehearsal lost by Linux's clock, nothing at the menu and 40 at applications. `card_find` isn't in it: it takes about 10 ms from every row's applications, and 30 from the split's.
 
 | Kernel, always two halves | Read before Linux | Jump | **Menu** | Applications | Needs the card-cut trial |
 | --- | ---: | ---: | ---: | ---: | --- |
@@ -112,7 +130,7 @@ to the menu with today's halves (M), 81 from the jump to the menu, 208 from ther
 that it is right. Now the thread gives way to everything, and the drivers wait for checked bytes. The price: code that is needed before its turn is unpacked by whoever needs it, about 2 ms
 each time. All 18 emulated cases pass, and a complete start with nothing missed.
 
-**Next:** the helper that waits longer for the card, in the archive of any further trial. Then the late archive's card-cut trial, and a loader file.
+**Next:** the late archive's card-cut trial, and a loader file.
 
 **The later cut of the halves on A (M, 2026-12-25):** both cores done 3.1 to 3.3 ms after the last byte instead of 4.9 to 5.2, five runs of 200 rounds each, 0 wrong. The table counts on 2.5.
 
