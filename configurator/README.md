@@ -67,8 +67,8 @@ stays complete, so switching something on is one line there.
 | `later` | Rows (`apps`, `themes`, `tongues`, `menu-layout`) the handheld can really change after the card is written. The page doesn't use it now |
 
 The page offers only what a card can really leave out. Small emulators are on every card (`emulators` in the catalog):
-under Custom they show as filled marks with nothing to press, and a screen reader hears "included". No sentence says
-it. Every other working system is in every build and listed under Systems. Presets that come out the same show
+under Custom they are quiet ticked names with nothing to press, eight of the best known in sight and the rest behind
+one "+44", and a screen reader hears "included". No sentence says it. Every other working system is in every build and listed under Systems. Presets that come out the same show
 once. Old links still work: a system inside a part selects that part.
 
 **Make my card** fetches `card/card.json`, checks it against `download.sha256`, then
