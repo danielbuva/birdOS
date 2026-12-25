@@ -19,7 +19,7 @@ def recent(rel):
     for c in (304, 304, 544, 544, 544, 305): tap(c)   # B B up up up A: Recent, its first game under the cursor
 def play(seconds, rel=None):
     wait(lambda: not busy() and not claims() and menu(), 60, 'something is open'); gate()
-    tap(305); wait(sounds, 60, 'no sound'); assert not rel or '/storage/roms/'+rel in r('/proc/'+sp.check_output(['pidof', 'retroarch'], text=True).split()[0]+'/cmdline').split('\0'), 'another game'; time.sleep(seconds)
+    tap(305); wait(sounds, 60, 'no sound'); assert not rel or '/storage/roms/'+rel in r('/proc/'+sp.check_output(['pidof', 'retroarch', 'bird-play'], text=True).split()[0]+'/cmdline').split('\0'), 'another game'; time.sleep(seconds)
     t = now(); key(314, 1); time.sleep(.1); key(315, 1); time.sleep(.1); key(315, 0); key(314, 0)
     back = wait(menu, 30, 'no menu'); wait(lambda: not busy() and not claims(), 60, 'the game stayed'); wait(lambda: not sounds(), 20, 'the sound stayed')
     return round((back-t-.1)*1000)

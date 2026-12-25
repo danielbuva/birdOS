@@ -45,7 +45,7 @@ def one(way, n):
     if trace: k = sp.Popen([L+'steps', sp.check_output(['pidof', 'supervisor.sh'], text=True).split()[0], '9'], stdout=open(L+f'steps-{lab}.txt', 'w'), stderr=sp.PIPE, text=True)
     w = Panel({} if LOOK else None); w.start(); s = Seen(); s.start(); time.sleep(.4); t0 = now(); o['mono'] = round(t0*1000, 1); ms = lambda t: round((t-t0)*1000); key(305, 1); ahead = sp.Popen(job, stdout=sp.PIPE, text=True) if head == 'race' else sp.Popen(**idle([os.environ['BIRD_READY'], 'unpack']), stdout=sp.PIPE, text=True) if head == 'readyrace' else None; head == 'service' and serve.start(); time.sleep(.05); key(305, 0)
     try:
-        wait(lambda: os.path.exists(REC), 20, 'no session'); o['sound'] = ms(wait(sounds, 30, 'no sound')); p = sp.check_output(['pidof', 'retroarch'], text=True).split()[0]; o['at_sound'] = stat(p); assert game in r(f'/proc/{p}/cmdline'), 'another game'
+        wait(lambda: os.path.exists(REC), 20, 'no session'); o['sound'] = ms(wait(sounds, 30, 'no sound')); p = sp.check_output(['pidof', 'retroarch', 'bird-play'], text=True).split()[0]; o['at_sound'] = stat(p); assert game in r(f'/proc/{p}/cmdline'), 'another game'
         q = now()
         while now()-q < 20 and not any(not x for _, _, x in w.rows): time.sleep(.02)
         o['at_picture'] = stat(p); f = {l.split(None, 5)[5] for l in r(f'/proc/{p}/maps').split('\n') if len(l.split(None, 5)) == 6 and '/' in l}; f = {x for x in f if x[0] == '/' and not x.startswith(('/dev', '/memfd', '/proc', '/sys', '/run', '/SYSV'))}
