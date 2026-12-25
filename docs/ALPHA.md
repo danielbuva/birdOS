@@ -173,8 +173,8 @@ the cause of C's one restart.
 
 **At the Mac, about ten minutes**
 
-4. Make the release key and the spare ([commands](ONE_BUILD_UPDATE.md#signing-keys)) and the apps key and
-   its spare. Back them up apart. Never in the repository.
+4. Make the release key and the spare ([commands](ONE_BUILD_UPDATE.md#signing-keys)). The apps key and its spare
+   are made. Back all four up apart. Never in the repository.
 
 **To buy**
 
