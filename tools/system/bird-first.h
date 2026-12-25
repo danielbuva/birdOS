@@ -21,6 +21,8 @@
 #endif
 #define FIRST_CLAIM BIRD_RUN "/first-game"
 #define FIRST_FRAME BIRD_RUN "/bird-first-frame-ready"
+/* A start straight into a game draws no menu (launcher/bird-straight.h). */
+#define FIRST_BLACK BIRD_RUN "/bird-black-ready"
 #define FIRST_ACTION BIRD_RUN "/bird-launch-action"
 #define FIRST_REQUEST BIRD_RUN "/bird-launch-request"
 /* After this the shell is there, and it starts a game as fast as we do. */
@@ -58,8 +60,8 @@ static const char *const first_shells[] = {
     BIRD_RUN "/battery-empty",
 };
 
-/* Our own menu drew and then asked for a game. Another menu writes its name
- * into the marker. The shell keeps a port, music, films and books, a game on
+/* Our own menu drew, or stayed black on its way into a game, and then asked for
+ * it. Another menu writes its name into the marker. The shell keeps a port, music, films and books, a game on
  * the second card, which may have to be attached or asked for on the screen,
  * and every game while an app takes part in them. The playtime app is one of
  * those, and without it there is no screen limit. */
@@ -68,7 +70,7 @@ static bool first_plain(void)
     static char apps[65536];
     char text[8192];
     struct stat st;
-    if (stat(FIRST_FRAME, &st) || st.st_size)
+    if ((stat(FIRST_FRAME, &st) && stat(FIRST_BLACK, &st)) || st.st_size)
         return false;
     for (size_t i = 0; i < sizeof(first_shells) / sizeof(*first_shells); i++)
         if (!missing(first_shells[i]))

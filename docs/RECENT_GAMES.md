@@ -168,7 +168,7 @@ it is in no build and has not run on a handheld.
 ([bird-straight.h](../launcher/bird-straight.h)); without it the program is byte for byte as before. It costs the early
 menu 2.5 KB, so turning it on needs the size limit raised.
 
-- **The word.** With `Bird/dev/resume-picture`, bird-standby writes it as the switch-off starts, when a game was left
+- **The word.** With `Bird/dev/resume-picture`, bird-standby writes it just before it asks for the power off, and clears it if that fails, when a game was left
   for the next start or RESUME GAME is LAST. It is [0x07000100](MENU.md#the-first-picture): half fixed, half from the release name.
   Quit > Shutdown from the menu doesn't write it.
 - **The start.** The menu program clears the word first, and shows the menu if that fails. So one word gives one
@@ -181,7 +181,11 @@ menu 2.5 KB, so turning it on needs the size limit raised.
   opens from it when the card comes, as today). No game to open, or it can't be started: the menu. Otherwise the
   picture, or the game's name without one, and the hand-over.
 - **After the hand-over** no program of ours listens, so a button can't cancel the game any more. If the game never
-  draws, the picture stays until its program ends and the menu starts again.
+  draws, the picture stays until its program ends and the menu starts again. There is no second time limit in the
+  menu program, which has ended by then: if applications never got ready, the picture would stay, as the menu
+  would after any press that early. A limit belongs to whoever starts the game.
+- **The early first game** ([bird-first.h](../tools/system/bird-first.h), off) takes a black start's game too: it
+  accepts the empty `bird-black-ready` where it wants the empty first-frame mark.
 
 Both sides use the clock's `nvmem` file. The word lasted over an ordinary restart on A, written from the running system.
 Not checked anywhere but the computer: opening the file this early and its cost, the word lasting over a switch-off, and how the

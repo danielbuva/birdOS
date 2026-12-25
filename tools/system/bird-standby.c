@@ -871,29 +871,36 @@ static void leave_note(const char *line)
         unlink(RESUME);
 }
 
+static bool start_word(uint32_t word)
+{
+    char path[] = BIRD_CLOCK_FILE;
+    int fd = -1;
+    for (int i = 0; fd < 0 && i < 8; i++) {
+        path[BIRD_CLOCK_DIGIT] = (char)('0' + i);
+        fd = open(path, O_WRONLY | O_CLOEXEC);
+    }
+    if (fd < 0)
+        return false;
+    bool ok = pwrite(fd, &word, sizeof(word), BIRD_STRAIGHT_AT) == (ssize_t)sizeof(word);
+    if (!ok)
+        perror("bird-standby: the start's word");
+    close(fd);
+    return ok;
+}
+
 /* With Bird/dev/resume-picture, the next start is told before its card is
  * ready that it goes into a game, so that it shows no menu first. Only the menu
  * program built with -DBIRD_STRAIGHT reads the word (docs/RECENT_GAMES.md). */
-static void go_straight_next(bool note)
+static bool go_straight_next(bool note)
 {
     char text[2048], choice[16];
     if (access("/storage/bird-data/Bird/dev/resume-picture", F_OK) ||
         !access(CHOICES "/player", F_OK) || !access(CHOICES "/lock", F_OK) ||
         (!note && (!get(CHOICES "/resume-game", choice, sizeof(choice)) || strncmp(choice, "always", 6))) ||
         !get("/proc/cmdline", text, sizeof(text)))
-        return;
+        return false;
     uint32_t word = bird_straight_word(text);
-    char path[] = BIRD_CLOCK_FILE;
-    int fd = -1;
-    for (int i = 0; word && fd < 0 && i < 8; i++) {
-        path[BIRD_CLOCK_DIGIT] = (char)('0' + i);
-        fd = open(path, O_WRONLY | O_CLOEXEC);
-    }
-    if (fd < 0)
-        return;
-    if (pwrite(fd, &word, sizeof(word), BIRD_STRAIGHT_AT) != (ssize_t)sizeof(word))
-        perror("bird-standby: the start's word");
-    close(fd);
+    return word && start_word(word);
 }
 
 /* An app that must ring holds a shared lock while its time is near (docs/APPS.md). The
@@ -996,12 +1003,18 @@ static bool poweroff(enum policy policy, struct settings s)
         note = note && !exists(SESSION) && saves_complete();
         if (note)
             leave_note(game);
-        if ((off || (!hdmi() && !protected(policy))) && !waking() &&
-            !run(2000, true, SYSTEMCTL, "--no-block", "start", "poweroff.target")) {
-            if (empty)
-                touch(GOING);
-            go_straight_next(note);
-            return true;
+        if ((off || (!hdmi() && !protected(policy))) && !waking()) {
+            /* Before the request: once it is made we may be gone. */
+            bool straight = go_straight_next(note);
+            /* bird-init may end us before systemctl has answered: a SIGTERM
+             * here is the switch-off itself, so nothing is taken back. */
+            if (!run(2000, true, SYSTEMCTL, "--no-block", "start", "poweroff.target") || interrupted) {
+                if (empty)
+                    touch(GOING);
+                return true;
+            }
+            if (straight)
+                start_word(0);
         }
         if (note)
             unlink(RESUME);

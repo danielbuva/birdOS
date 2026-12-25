@@ -117,6 +117,7 @@ static int straight_state_matches(const struct straight_picture *head, const cha
 /* The kept pixels, whole steps larger, centred, a little dimmed. */
 __attribute__((noinline, minsize)) static int straight_draw_picture(const char *game) {
     static u16 pixels[STRAIGHT_WIDE * STRAIGHT_HIGH];
+    static u32 row[RG34XX_FB_WIDTH];
     struct straight_picture head;
     long fd = fixed_open(STRAIGHT_PICTURE, O_RDONLY | O_CLOEXEC);
     u32 size, step, left, top;
@@ -133,13 +134,19 @@ __attribute__((noinline, minsize)) static int straight_draw_picture(const char *
     if (step > RG34XX_FB_HEIGHT / head.height) step = RG34XX_FB_HEIGHT / head.height;
     left = (RG34XX_FB_WIDTH - head.width * step) / 2U;
     top = (RG34XX_FB_HEIGHT - head.height * step) / 2U;
-    for (u32 y = 0U; y < head.height; y++)
+    /* Whole rows, each made once and copied down: the game waits for this. */
+    for (u32 y = 0U; y < head.height; y++) {
         for (u32 x = 0U; x < head.width; x++) {
             u32 p = pixels[y * head.width + x];
             u32 r = (p >> 11) << 3, g = (p >> 5 & 63U) << 2, b = (p & 31U) << 3;
-            rectangle((int)(left + x * step), (int)(top + y * step), (int)step, (int)step,
-                      0xff000000U | (r * 3U / 4U) << 16 | (g * 3U / 4U) << 8 | b * 3U / 4U);
+            u32 value = 0xff000000U | (r * 3U / 4U) << 16 | (g * 3U / 4U) << 8 | b * 3U / 4U;
+            for (u32 i = 0U; i < step; i++) row[x * step + i] = value;
         }
+        for (u32 k = 0U; k < step; k++) {
+            volatile u32 *to = (volatile u32 *)(fb + (top + y * step + k) * RG34XX_FB_STRIDE) + left;
+            for (u32 i = 0U; i < head.width * step; i++) to[i] = row[i];
+        }
+    }
     return 1;
 }
 
