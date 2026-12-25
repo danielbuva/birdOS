@@ -1,0 +1,659 @@
+diff --git a/src/frontend/sdl/bird_pace.h b/src/frontend/sdl/bird_pace.h
+new file mode 100644
+index 00000000..c8d21101
+--- /dev/null
++++ b/src/frontend/sdl/bird_pace.h
+@@ -0,0 +1,251 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++/* When RetroArch reads the pad (docs/FRAME_LATENCY.md, "Late reading").
++ *
++ * With two images the loop waits for each page flip and used to read the pad
++ * right after it, a whole refresh before the picture could show. This sleeps
++ * first, until the slowest recent frame would still be ready for the next
++ * flip. Every time is CLOCK_MONOTONIC in nanoseconds: the page flip events,
++ * the GPU fence and the sleep all use that clock.
++ *
++ * A spare picture ("The queue that shrinks"): a third image lets the loop work
++ * one refresh ahead, so that a slow frame isn't seen, and costs that refresh on
++ * every press. Here that is the same delay below zero, down to minus one
++ * refresh. It grows by the same small steps while the slowest recent frame
++ * allows it, and falls back at once after a late picture.
++ *
++ * birdOS's tools/system/bird-pace.h, written for RetroArch, made C++; only bird_pace_start() differs. DrmOut calls it
++ * (panel_wait). kernel/rocknix/tests/check-frame-pace.c there replays it on a model panel. */
++#ifndef BIRD_PACE_H
++#define BIRD_PACE_H
++
++#include <stdbool.h>
++#include <stdint.h>
++
++#define BIRD_PACE_US 1000LL
++/* From "the picture is ready" to the vertical blank: the kernel's worker
++ * wakes on the GPU fence and programs the plane. Provisional until B's trial.
++ * A commit that comes too late although the frame was on time raises it. */
++#define BIRD_PACE_LEAD      (1500 * BIRD_PACE_US)
++#define BIRD_PACE_LEAD_STEP (500 * BIRD_PACE_US)
++#define BIRD_PACE_LEAD_MAX  (4000 * BIRD_PACE_US)
++/* The read moves later by at most this much per frame, 0.5% of it, which
++ * sound's rate control (0.5%) can follow. It moves earlier at once. */
++#define BIRD_PACE_SLEW      (80 * BIRD_PACE_US)
++/* Too little to be worth a timer. */
++#define BIRD_PACE_MIN       (500 * BIRD_PACE_US)
++/* A flip queued before this much after a refresh could still catch it. */
++#define BIRD_PACE_GUARD     (500 * BIRD_PACE_US)
++/* Frames seen before the first delay, and the memory for the slowest one:
++ * 16 blocks of 64 frames, 17 s at 60 a second. */
++#define BIRD_PACE_WARMUP    120
++#define BIRD_PACE_FRAMES    64
++#define BIRD_PACE_BLOCKS    16
++/* After a flip missed because of the delay there is none for a second, so
++ * that a busy spell costs one late picture and not a climb of them. Its
++ * slowest frame is then remembered for this long, twice as long each time, up
++ * to 64 times (34 min). */
++#define BIRD_PACE_REST      (1000000LL * BIRD_PACE_US)
++#define BIRD_PACE_HOLD      (32000000LL * BIRD_PACE_US)
++#define BIRD_PACE_HOLD_MAX  (64 * BIRD_PACE_HOLD)
++
++struct bird_pace
++{
++   int64_t period;      /* one refresh of the lit mode; 0: no paced display */
++   int64_t flip;        /* the last page flip */
++   int64_t read;        /* when the frame being made was to be started; 0: none */
++   int64_t due;         /* the flip it aims for */
++   int64_t delay;       /* from the flip before that one to the read; below 0
++                         * the loop is ahead and doesn't wait for its flip */
++   int64_t floor;       /* the least delay: 0, or minus a refresh with a spare picture */
++   int64_t sent_read, sent_due, sent_delay; /* the same of the picture queued last */
++   int64_t before;      /* the flip before the last one */
++   int64_t lead;
++   int64_t slowest[BIRD_PACE_BLOCKS];
++   int64_t held, held_until, hold, rest_until;
++   unsigned refreshes;  /* each picture is shown this often; 0: not waiting */
++   unsigned block, frames, seen;
++   unsigned late;       /* flips missed because of the delay */
++   unsigned repeats;    /* runs without a new picture since the last one queued */
++   unsigned ahead;      /* pictures queued and not shown yet */
++   bool over;           /* the last frame took longer than any queue hides */
++   bool sent;           /* a picture queued since the last read */
++   bool blind;          /* the kernel gives no GPU finish time: never delay */
++};
++
++static inline void bird_pace_start(struct bird_pace *p, int64_t period, unsigned refreshes)
++{
++   *p = bird_pace{};
++   p->period    = period;
++   p->refreshes = refreshes;
++   p->lead      = BIRD_PACE_LEAD;
++   p->hold      = BIRD_PACE_HOLD;
++}
++
++/* Not in play (menu, pause, fast forward): the frame in flight teaches
++ * nothing, and the loop reads at once as it always did. */
++static inline void bird_pace_idle(struct bird_pace *p)
++{
++   p->read  = 0;
++   p->delay = p->floor;
++}
++
++/* Whether the loop goes on before its picture is shown. */
++static inline bool bird_pace_ahead(const struct bird_pace *p)
++{
++   return p->delay < 0;
++}
++
++/* The earliest time to queue a flip, so that the picture before it stays for
++ * all its refreshes, those of its repeats included. 0: at once. */
++static inline int64_t bird_pace_gate(const struct bird_pace *p)
++{
++   int64_t shown = (int64_t)p->refreshes * (1 + p->repeats);
++   if (!p->period || shown < 2 || !p->flip)
++      return 0;
++   return p->flip + (shown - 1) * p->period + BIRD_PACE_GUARD;
++}
++
++/* The core ran and its picture is still the one before: nothing is drawn or
++ * queued, the gate keeps that picture lit instead. Returns when to go on, so
++ * that a loop that sound doesn't hold stays at most two pictures ahead. 0: at
++ * once. */
++static inline int64_t bird_pace_repeat(struct bird_pace *p)
++{
++   p->repeats++;
++   if (!p->period || !p->refreshes || !p->flip || p->repeats < 3)
++      return 0;
++   return p->flip + (int64_t)(p->repeats - 2) * p->refreshes * p->period;
++}
++
++/* How long the slowest frame in memory took, from its read to a finished
++ * picture. */
++static inline int64_t bird_pace_slowest(const struct bird_pace *p, int64_t now)
++{
++   int64_t cost = now < p->held_until ? p->held : 0;
++   unsigned i;
++   for (i = 0; i < BIRD_PACE_BLOCKS; i++)
++      if (cost < p->slowest[i])
++         cost = p->slowest[i];
++   return cost;
++}
++
++/* The end of a loop, after the picture was queued. Returns when to go on and
++ * read the pad, 0 for at once. least is 0, or -1 with a spare picture. most
++ * limits the delay; 0: no delay after the flip, below 0: no limit. */
++static inline int64_t bird_pace_read(struct bird_pace *p, int64_t now, int least, int64_t most)
++{
++   int64_t frame = p->refreshes * p->period, delay, until;
++   bool sent     = p->sent;
++   p->sent  = false;
++   p->floor = least < 0 ? -frame : 0;
++   if (p->delay < p->floor)
++      p->delay = p->floor;
++   /* No picture since the last read (a core that drew nothing), or the game
++    * was away: there is no refresh to aim for. */
++   if (!frame || !sent || !p->flip || now < p->flip || now - p->flip > (2 + p->ahead) * frame)
++   {
++      bird_pace_idle(p);
++      return 0;
++   }
++   delay = frame - bird_pace_slowest(p, now) - p->lead;
++   if (most >= 0 && delay > most)
++      delay = most;
++   if (delay > p->delay + BIRD_PACE_SLEW)
++      delay = p->delay + BIRD_PACE_SLEW;
++   if (now < p->rest_until && delay > 0)
++      delay = 0;
++   if (p->blind || p->seen < BIRD_PACE_WARMUP || delay < p->floor)
++      delay = p->floor;
++   p->delay = delay;
++   p->due   = p->flip + (p->ahead + 1) * frame;
++   until    = p->due - frame + delay;
++   /* The start that was planned, not the one that happened: a loop that is
++    * behind owes that to the frames before. */
++   p->read  = until;
++   if ((delay >= 0 && delay < BIRD_PACE_MIN) || until <= now)
++   {
++      if (!p->ahead && p->floor == 0)
++         p->read = now;
++      return 0;
++   }
++   return until;
++}
++
++/* A picture was handed to the kernel. */
++static inline void bird_pace_sent(struct bird_pace *p)
++{
++   p->sent       = true;
++   p->sent_read  = p->read;
++   p->sent_due   = p->due;
++   p->sent_delay = p->delay;
++   p->read       = 0;
++   p->repeats    = 0;
++   p->ahead++;
++}
++
++/* A page flip event. */
++static inline void bird_pace_flip(struct bird_pace *p, int64_t flip)
++{
++   p->before = p->flip;
++   p->flip   = flip;
++   p->ahead  = 0;
++}
++
++/* The flip of the picture sent last is over. ready is when that picture was
++ * finished by the core and the GPU, whichever came last. */
++static inline void bird_pace_shown(struct bird_pace *p, int64_t ready)
++{
++   int64_t frame = p->refreshes * p->period, cost = ready - p->sent_read;
++   int64_t due   = p->sent_due, most = frame - p->floor;
++   bool alone    = !p->over;
++   if (!p->sent_read || !frame)
++      return;
++   /* The picture before was late, so this one had that much longer. */
++   if (due < p->before + frame)
++   {
++      cost -= p->before + frame - due;
++      due   = p->before + frame;
++   }
++   /* Longer than that is late whatever we do. One such stall says nothing
++    * about the frames to come, several do. */
++   p->over = p->floor && cost > most;
++   if (cost > 0 && !(p->over && alone))
++   {
++      int64_t kept = cost < most ? cost : most;
++      if (++p->frames >= BIRD_PACE_FRAMES)
++      {
++         p->frames = 0;
++         p->block  = (p->block + 1) % BIRD_PACE_BLOCKS;
++         p->slowest[p->block] = 0;
++      }
++      if (p->slowest[p->block] < kept)
++         p->slowest[p->block] = kept;
++      if (p->seen < BIRD_PACE_WARMUP)
++         p->seen++;
++      if (p->sent_delay >= p->floor + BIRD_PACE_MIN && p->flip > due + p->period / 2 && cost <= most)
++      {
++         /* In time without the delay. Either the kernel needed longer than
++          * the lead, or the frame was slower than any in memory. */
++         if (ready + p->lead <= due)
++         {
++            if (p->lead < BIRD_PACE_LEAD_MAX)
++               p->lead += BIRD_PACE_LEAD_STEP;
++         }
++         else
++         {
++            if (p->flip >= p->held_until)
++               p->held = 0;
++            p->held_until = p->flip + p->hold;
++            if (p->hold < BIRD_PACE_HOLD_MAX)
++               p->hold *= 2;
++            p->rest_until = p->flip + BIRD_PACE_REST;
++         }
++         p->late++;
++      }
++      if (p->flip <= p->rest_until && p->held < kept)
++         p->held = kept;
++   }
++   p->sent_read = 0;
++}
++
++#endif
+diff --git a/src/frontend/sdl/display.h b/src/frontend/sdl/display.h
+index 9ac07221..fb94ae5e 100644
+--- a/src/frontend/sdl/display.h
++++ b/src/frontend/sdl/display.h
+@@ -321,6 +321,11 @@ private:
+   std::unique_ptr<ScanoutOut> out_;     // tier 1; null on the surface tier
+ public:
+   // What reached the panel, as the scanout tier is told (ScanoutOut::shown).
++  // Pacing by the panel (ScanoutOut::panel_wait), only where this program flips the panel itself.
++  double panel_hz() const { return out_ && !gpu_ ? out_->panel_hz() : 0.0; }
++  void panel_pacing(bool on) { if (out_) out_->panel_pacing(on); }
++  bool panel_wait() { return out_ && !gpu_ && out_->panel_wait(); }
++  void note_read(long long ns) { if (out_) out_->note_read(ns); }
+   ScanoutOut::Shown shown() const { return out_ ? out_->panel_shown() : ScanoutOut::Shown{}; }
+   void shown_reset() { if (out_) out_->panel_shown_reset(); }
+ private:
+diff --git a/src/frontend/sdl/display_drm.cpp b/src/frontend/sdl/display_drm.cpp
+index fa3952c4..a6bff2f7 100644
+--- a/src/frontend/sdl/display_drm.cpp
++++ b/src/frontend/sdl/display_drm.cpp
+@@ -12,6 +12,7 @@
+ #include <cstdio>
+ #include <cstdlib>
+ #include <cstring>
++#include <ctime>
+ #include <vector>
+ #include <algorithm>
+ 
+@@ -49,6 +50,12 @@ int sdl_drm_fd(SDL_Window* win) {
+ #endif
+ }
+ 
++long long mono_ns() {
++  timespec t{};
++  clock_gettime(CLOCK_MONOTONIC, &t);
++  return t.tv_sec * 1'000'000'000LL + t.tv_nsec;
++}
++
+ } // namespace
+ 
+ bool DrmOut::alloc_buf(Buf& b) {
+@@ -166,6 +173,8 @@ bool DrmOut::open(SDL_Window* win, int w, int h, int display_index, bool* turned
+   pending_ = -1;
+   queued_ = -1;
+   dead_ = false;
++  // The lit mode's own refresh, to the nanosecond (its vrefresh is rounded to a whole Hz).
++  bird_pace_start(&pace_, mode.clock ? static_cast<int64_t>(mode.htotal) * mode.vtotal * 1'000'000 / mode.clock : 0, 1);
+   g_outs.push_back(this);
+   std::fprintf(stderr, "drm: display %d on connector %u crtc %u, %dx%d@%u\n",
+                display_index, conn_, crtc_, w_, h_, mode.vrefresh);
+@@ -186,11 +195,18 @@ void DrmOut::close() {
+   dead_ = false;
+ }
+ 
+-void DrmOut::retire() {
++void DrmOut::retire(long long ns) {
+   if (pending_ < 0) return;
+   if (on_screen_ >= 0) bufs_[on_screen_].busy = false;
+   on_screen_ = pending_;
+   pending_ = -1;
++  bird_pace_flip(&pace_, ns);
++  // The first pictures start late by up to a refresh, until the loop is in step with the flips: their times
++  // would count as slow pictures, and be remembered for 17 s.
++  if (panel_paced_ && ++paced_ > 10) bird_pace_shown(&pace_, ready_);
++  if (bufs_[on_screen_].read && lat_.size() < 200000) lat_.push_back(static_cast<float>((ns - bufs_[on_screen_].read) / 1e6));
++  if (last_flip_ && pace_.period) late_ += static_cast<u64>((ns - last_flip_ + pace_.period / 2) / pace_.period) - (ns > last_flip_ + pace_.period / 2 ? 1 : 0);
++  last_flip_ = ns; ++shown_;
+   if (queued_ >= 0) { const int q = queued_; queued_ = -1; if (!flip(q)) dead_ = true; }
+ }
+ 
+@@ -235,7 +251,7 @@ bool DrmOut::pump(int fd, bool block) {
+       drmu::event_vblank v;
+       std::memcpy(&v, buf + off, sizeof v);
+       for (DrmOut* o : g_outs)
+-        if (static_cast<uint64_t>(reinterpret_cast<uintptr_t>(o)) == v.user_data) { o->retire(); break; }
++        if (static_cast<uint64_t>(reinterpret_cast<uintptr_t>(o)) == v.user_data) { o->retire(static_cast<long long>(v.tv_sec) * 1'000'000'000 + static_cast<long long>(v.tv_usec) * 1000); break; }
+     }
+     off += static_cast<ssize_t>(e.length);
+   }
+@@ -271,10 +287,64 @@ void DrmOut::end_frame() {
+   cur_ = -1;
+   if (!gpu_writes_) dmaheap::sync_end_write(bufs_[i].fd);
+   bufs_[i].busy = true;
++  bufs_[i].read = read_ns_;
++  if (panel_paced_) {
++    // One picture in flight and none behind it: a second would wait a whole refresh in the queue.
++    const long long done = mono_ns();
++    while (pending_ >= 0 && !dead_)
++      if (!pump(fd_, true)) dead_ = true;
++    if (dead_) return;
++    ready_ = done;
++  } else if (pending_ >= 0) {
++    pump(fd_, false);   // its flip may be over since begin_frame(): then this one goes out now, not a refresh later
++    if (dead_) return;
++  }
++  bird_pace_sent(&pace_);
+   if (pending_ >= 0) { queued_ = i; return; }   // one flip per CRTC at a time; retire() issues this one
+   if (!flip(i)) dead_ = true;
+ }
+ 
++void DrmOut::panel_pacing(bool on) {
++  if (on == panel_paced_) return;
++  panel_paced_ = on;
++  paced_ = 0;
++  bird_pace_idle(&pace_);
++  if (on) flush();   // nothing left over in the queue
++}
++
++// After the picture was sent. Not ahead: until its flip, which says when the next one is, and then until the
++// slowest recent picture would still be ready for that. A game with slow pictures runs up to one refresh ahead.
++bool DrmOut::panel_wait() {
++  if (dead_ || fd_ < 0 || !panel_paced_) return false;
++  if (!bird_pace_ahead(&pace_))
++    while (pending_ >= 0 && !dead_)
++      if (!pump(fd_, true)) dead_ = true;
++  if (dead_) return false;
++  pump(fd_, false);
++  const bool sent = pace_.sent;
++  const int64_t until = bird_pace_read(&pace_, mono_ns(), -1, -1);
++  if (!sent) return false;
++  if (until) {
++    timespec ts{static_cast<time_t>(until / 1'000'000'000), static_cast<long>(until % 1'000'000'000)};
++    while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &ts, nullptr) == EINTR) {}
++  }
++  return true;
++}
++
++ScanoutOut::Shown DrmOut::panel_shown() const {
++  Shown s;
++  s.known = shown_ > 0; s.shown = shown_; s.repeats = late_; s.refresh_hz = panel_hz();
++  if (!lat_.empty()) {
++    std::vector<float> v(lat_);
++    std::sort(v.begin(), v.end());
++    double sum = 0;
++    for (float x : v) sum += x;
++    s.read_ms = sum / static_cast<double>(v.size());
++    s.read_p99_ms = v[(v.size() - 1) * 99 / 100];
++  }
++  return s;
++}
++
+ // A queued flip only issues when the pending one retires, which is only
+ // noticed from begin_frame(); wait it out here so a one-off present isn't
+ // left stranded with no next frame to notice the retire.
+diff --git a/src/frontend/sdl/display_drm.h b/src/frontend/sdl/display_drm.h
+index ba9ee77d..a52f6b10 100644
+--- a/src/frontend/sdl/display_drm.h
++++ b/src/frontend/sdl/display_drm.h
+@@ -14,8 +14,10 @@
+ 
+ #include "core/types.h"
+ #include "scanout.h"
++#include "bird_pace.h"
+ 
+ #include <cstddef>
++#include <vector>
+ 
+ namespace ds::sdl {
+ 
+@@ -50,6 +52,12 @@ public:
+   void set_gpu_writes(bool on) override { gpu_writes_ = on; }
+   void end_frame() override;      // flip now, or queue behind the pending flip; does not wait
+   void flush() override;          // wait until no flip is queued behind a pending one
++  double panel_hz() const override { return pace_.period ? 1e9 / static_cast<double>(pace_.period) : 0.0; }
++  bool panel_wait() override;
++  void panel_pacing(bool on) override;
++  void note_read(long long ns) override { read_ns_ = ns; }
++  Shown panel_shown() const override;
++  void panel_shown_reset() override { lat_.clear(); shown_ = late_ = 0; last_flip_ = 0; }
+ 
+ private:
+   struct Buf {
+@@ -59,6 +67,7 @@ private:
+     u32 handle = 0;               // GEM handle from the PRIME import
+     u32 fb = 0;                   // DRM framebuffer id
+     bool busy = false;            // on screen, flip pending, or queued
++    long long read = 0;           // when the buttons of its picture were read (note_read)
+   };
+   bool flip(int i);               // issue the page flip for bufs_[i]; false = driver error
+   bool alloc_buf(Buf& b);
+@@ -66,7 +75,18 @@ private:
+   // Reads events on the shared DRM fd and routes each to its owning DrmOut
+   // (a dual-window layout has one instance per panel). `block` waits for one.
+   static bool pump(int fd, bool block);
+-  void retire();                  // our flip completed
++  void retire(long long ns);      // our flip completed, at this time (CLOCK_MONOTONIC)
++
++  // Pacing by the panel (panel_wait): bird_pace.h decides, from the flips and from when each picture was ready.
++  bird_pace pace_{};
++  bool panel_paced_ = false;
++  u32 paced_ = 0;                 // pictures shown since that began
++  long long ready_ = 0;           // when the picture of the flip in flight was finished
++  long long read_ns_ = 0;
++  // DS_FRAME_STATS: from reading the buttons to the picture's flip, per picture shown.
++  std::vector<float> lat_;
++  u64 shown_ = 0, late_ = 0;
++  long long last_flip_ = 0;
+ 
+   int fd_ = -1;                   // SDL's DRM fd; not ours to close
+   u32 crtc_ = 0, conn_ = 0;
+diff --git a/src/frontend/sdl/main.cpp b/src/frontend/sdl/main.cpp
+index ee89f118..b56d097e 100644
+--- a/src/frontend/sdl/main.cpp
++++ b/src/frontend/sdl/main.cpp
+@@ -3363,6 +3363,8 @@ sdl_ready:
+   // Set once the transport has actually started (not from the flags). While
+   // live, gates save states, fast forward, frameskip, speed knobs, and pause.
+   bool net_live = false;
++  const bool panel_pacing = cfg.str("emu.pacing", "auto") == "panel";
++  bool was_by_panel = false;
+   const bool end_at_vblank = cfg.str("emu.frame_end", "vblank") != "line0";
+   int state_slot = 0;
+   // Fast forward: ff_speed floors the limiter (0 = uncapped); ff_skip
+@@ -5039,6 +5041,7 @@ sdl_ready:
+     SDL_Event e;
+     input.set_menu_open(menu.open());
+     while (SDL_PollEvent(&e)) input.handle(e, display, dual_window ? &display2 : nullptr);
++    { timespec ts{}; clock_gettime(CLOCK_MONOTONIC, &ts); display.note_read(ts.tv_sec * 1'000'000'000LL + ts.tv_nsec); }
+ #if DSPERATE_NET
+     // Guest watch: a host is live only while a guest is in its session. set_net_mode decides that once,
+     // when the session comes up; this follows it. The first guest in takes save states, fast forward,
+@@ -6120,7 +6123,19 @@ sdl_ready:
+     // base_scale is the limiter+emu.speed clock; fast forward floors it
+     // rather than multiplying (ff_speed is a multiple of real time). 0 uncaps.
+     const double scale = fast && ff_speed > 0 ? std::max(base_scale, static_cast<double>(ff_speed)) : base_scale;
++    // emu.pacing = panel: the panel's flips are the clock, where its rate is near the console's (the game and its
++    // sound then run at the panel's rate), and each picture is started as late as it can be. Only in plain play.
++    const double panel_hz = panel_pacing && present && !fast && !limiter_off && !net_live && !paused && !dual_window && base_scale == 1.0 ? display.panel_hz() : 0.0;
++    const double panel_ratio = panel_hz * frame_ns / 1e9;
++    const bool by_panel = panel_ratio > 0.99 && panel_ratio < 1.01;
++    if (by_panel != was_by_panel) {
++      was_by_panel = by_panel;
++      display.panel_pacing(by_panel);
++      audio.set_speed(by_panel ? panel_ratio : limiter_off ? 1.0 : base_scale);
++      pacer.reset();
++    }
+     if ((fast && ff_speed <= 0) || limiter_off) pacer.reset();   // unthrottled: do not bank the time it gains
++    else if (by_panel && (pacer.charge(), display.panel_wait())) pacer.waited_elsewhere();
+     else {
+       pacer.wait(scale);
+       if (stats_frame) { late_ms.push_back(pacer.last_late_ms()); const double lost = pacer.last_lost_ms(); late_lost += lost; late_slips += lost > 0; }
+@@ -6265,6 +6280,7 @@ sdl_ready:
+         std::fprintf(stderr, "shown (window %d): %llu of %llu frames reached the panel, %llu never did; %llu refreshes showed a frame again (%.0f are due at %.2f Hz); %llu more frames were the picture already shown and not presented\n",
+                      i, static_cast<unsigned long long>(s.shown), static_cast<unsigned long long>(s.shown + s.dropped), static_cast<unsigned long long>(s.dropped),
+                      static_cast<unsigned long long>(s.repeats), due, s.refresh_hz, static_cast<unsigned long long>(s.skipped));
++        if (s.read_ms > 0) std::fprintf(stderr, "shown (window %d): from reading the buttons to the flip %.2f ms mean, %.2f ms p99 (frames end at %s, paced by %s)\n", i, s.read_ms, s.read_p99_ms, nds.stop_at_vblank() ? "the VBlank" : "line 0", was_by_panel ? "the panel" : "a clock");
+       }
+     }
+     ds::prof::frame_breakdown(frame_ms);
+diff --git a/src/frontend/sdl/pacer.h b/src/frontend/sdl/pacer.h
+index 09f0356e..15cbe6c5 100644
+--- a/src/frontend/sdl/pacer.h
++++ b/src/frontend/sdl/pacer.h
+@@ -67,6 +67,11 @@ public:
+   // This frame's deadline, in SDL performance-counter ticks (used by LAN slicing).
+   Uint64 next() const { return next_; }
+ 
++  // For a frame something else waited for (Display::panel_wait): the real-time budget is kept as in wait(), and
++  // the next wait() starts from here.
++  void waited_elsewhere() { if (relief_) frame_start_ = SDL_GetPerformanceCounter(); reset(); }
++  void charge() { if (relief_) relieve(SDL_GetPerformanceCounter()); }
++
+   // Advance to the next deadline and sleep until it. `scale`: 2.0 = double speed, 0.5 = half.
+   void wait(double scale = 1.0) {
+     next_ += static_cast<Uint64>(scale > 0.0 ? period_ / scale : period_);
+diff --git a/src/frontend/sdl/scanout.h b/src/frontend/sdl/scanout.h
+index bd518dc6..e42fc135 100644
+--- a/src/frontend/sdl/scanout.h
++++ b/src/frontend/sdl/scanout.h
+@@ -39,6 +39,15 @@ public:
+   // its work to the next begin_frame() (DrmOut queues a flip). No-op elsewhere.
+   virtual void flush() {}
+ 
++  // Pacing by the panel instead of by a clock of our own, for a tier that is told when a flip happened. The loop
++  // ends with panel_wait(): it returns when the next picture has to be started so that it is ready just before a
++  // flip, and the buttons are then read that late. panel_hz(): the panel's rate, 0 where a tier cannot do it.
++  // panel_wait() false: nothing to aim at (the tier gave up, or no picture was sent), the caller paces itself.
++  virtual double panel_hz() const { return 0.0; }
++  virtual void panel_pacing(bool on) { (void)on; }
++  virtual bool panel_wait() { return false; }
++  virtual void note_read(long long ns) { (void)ns; }   // when the buttons for the next picture were read
++
+   // dma-buf behind buffer `buf`, for a GPU present stage that imports and
+   // writes the tier's buffers directly (no sync ioctl needed on read). Fd
+   // stays owned by the tier; importer dup()s it. False if the tier has no dma-buf (fbdev).
+@@ -51,7 +60,8 @@ public:
+   // has no such report. Counted from panel_shown_reset() on.
+   // `skipped`: presents not made because the picture was the one already on the panel (note_duplicate()); the
+   // refreshes that showed it again are not repeats.
+-  struct Shown { bool known = false; u64 shown = 0, dropped = 0, repeats = 0, skipped = 0; double refresh_hz = 0; };
++  struct Shown { bool known = false; u64 shown = 0, dropped = 0, repeats = 0, skipped = 0; double refresh_hz = 0;
++                 double read_ms = 0, read_p99_ms = 0; };   // from note_read() to the flip that showed it, where known
+   virtual Shown panel_shown() const { return {}; }
+   virtual void panel_shown_reset() {}
+   // A frame equal to the one last given was not given again (GpuPresent): the panel goes on showing that one.
+diff --git a/tests/panel_pace_test.cpp b/tests/panel_pace_test.cpp
+new file mode 100644
+index 00000000..07ea805a
+--- /dev/null
++++ b/tests/panel_pace_test.cpp
+@@ -0,0 +1,101 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++// DSperate - Nintendo DS emulator. Copyright (C) 2026 DSperate contributors.
++//
++// DrmOut paced by the panel (panel_wait) against a clock of the loop's own, on a panel made of a thread and a pipe:
++// ioctl() is answered here. Prints, for pictures of several lengths, the time from reading the buttons to the flip
++// and the refreshes without a new picture. Real time, so nothing fine is asserted: it must not hang, lose a picture
++// or be slower than the clock.
++#include "frontend/sdl/display_drm.h"
++#include "frontend/sdl/dmaheap.h"
++#include "frontend/sdl/drm_uapi.h"
++#include "frontend/sdl/pacer.h"
++
++#include <SDL2/SDL.h>
++#include <SDL2/SDL_syswm.h>
++#include <atomic>
++#include <cstdarg>
++#include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <mutex>
++#include <sys/mman.h>
++#include <thread>
++#include <unistd.h>
++
++using namespace ds::sdl;
++
++namespace {
++int g_pipe[2];
++std::mutex g_mu;
++bool g_flip = false; unsigned long long g_user = 0; int g_busy = 0;
++constexpr long long PERIOD = 813LL * 533 * 1'000'000 / 26'000;   // the RG34XX-SP's panel, 60.0006 Hz
++long long now() { timespec t{}; clock_gettime(CLOCK_MONOTONIC, &t); return t.tv_sec * 1'000'000'000LL + t.tv_nsec; }
++void until(long long ns) { timespec t{static_cast<time_t>(ns / 1'000'000'000), static_cast<long>(ns % 1'000'000'000)}; while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &t, nullptr)) {} }
++void panel() {
++  for (long long t = now();;) {
++    t += PERIOD; until(t);
++    std::lock_guard<std::mutex> l(g_mu);
++    if (!g_flip) continue;
++    g_flip = false;
++    drmu::event_vblank v{};
++    v.base = {drmu::EVENT_FLIP_COMPLETE, sizeof v}; v.user_data = g_user;
++    v.tv_sec = static_cast<uint32_t>(t / 1'000'000'000); v.tv_usec = static_cast<uint32_t>(t % 1'000'000'000 / 1000);
++    if (write(g_pipe[1], &v, sizeof v) != sizeof v) std::abort();
++  }
++}
++void mode_of(drmu::mode_modeinfo& m) { m = {}; m.clock = 26000; m.hdisplay = 720; m.vdisplay = 480; m.htotal = 813; m.vtotal = 533; m.vrefresh = 60; }
++}
++
++extern "C" int ioctl(int fd, unsigned long req, ...) noexcept {
++  va_list ap; va_start(ap, req); void* a = va_arg(ap, void*); va_end(ap);
++  if (fd != g_pipe[0]) return 0;
++  switch (req) {
++  case drmu::IOCTL_MODE_GETRESOURCES: { auto* r = static_cast<drmu::mode_card_res*>(a); for (auto p : {r->connector_id_ptr, r->crtc_id_ptr, r->encoder_id_ptr}) if (p) *reinterpret_cast<unsigned*>(p) = 7; r->count_connectors = r->count_crtcs = r->count_encoders = 1; return 0; }
++  case drmu::IOCTL_MODE_GETCONNECTOR: { auto* c = static_cast<drmu::mode_get_connector*>(a); if (c->modes_ptr) mode_of(*reinterpret_cast<drmu::mode_modeinfo*>(c->modes_ptr)); if (c->encoders_ptr) *reinterpret_cast<unsigned*>(c->encoders_ptr) = 7; c->count_modes = c->count_encoders = 1; c->connection = 1; c->encoder_id = 7; return 0; }
++  case drmu::IOCTL_MODE_GETENCODER: static_cast<drmu::mode_get_encoder*>(a)->crtc_id = 7; return 0;
++  case drmu::IOCTL_MODE_ADDFB2: { static unsigned id = 0; static_cast<drmu::mode_fb_cmd2*>(a)->fb_id = ++id; return 0; }
++  case drmu::IOCTL_MODE_PAGE_FLIP: { std::lock_guard<std::mutex> l(g_mu); if (g_flip) { ++g_busy; errno = EBUSY; return -1; } g_flip = true; g_user = static_cast<drmu::mode_crtc_page_flip*>(a)->user_data; return 0; }
++  default: return 0;
++  }
++}
++extern "C" SDL_bool SDL_GetWindowWMInfo(SDL_Window*, SDL_SysWMinfo* w) { w->subsystem = SDL_SYSWM_KMSDRM; int v[2] = {0, g_pipe[0]}; std::memcpy(&w->info, v, sizeof v); return SDL_TRUE; }
++namespace ds::sdl::dmaheap {
++int alloc(size_t len, const std::function<bool(int)>& ok, const char*) { const int fd = memfd_create("t", 0); if (ftruncate(fd, static_cast<off_t>(len)) || !ok(fd)) return -1; return fd; }
++void sync_begin_write(int) {}
++void sync_end_write(int) {}
++}
++
++int main(int argc, char** argv) {
++  const int n = argc > 1 ? std::atoi(argv[1]) : 600;
++  if (pipe(g_pipe)) return 1;
++  std::thread(panel).detach();
++  const struct { const char* name; double base, spike; int every; } loads[] = {{"4 ms", 4, 4, 1}, {"9 ms", 9, 9, 1}, {"6 ms, 13 ms each 40th", 6, 13, 40}, {"15 ms", 15, 15, 1}, {"18 ms", 18, 18, 1}, {"9 ms, 25 ms each 100th", 9, 25, 100}};
++  const int only = argc > 2 ? std::atoi(argv[2]) : -1;
++  bool ok = true;
++  for (const auto& l : loads) {
++    if (only >= 0 && &l != &loads[only]) continue;
++    double mean[2] = {};
++    for (int by_panel = 0; by_panel < 2; ++by_panel) {
++      DrmOut o;
++      if (!o.open(nullptr, 720, 480, 0)) return 1;
++      Pacer pacer(1e9 / 59.8261);
++      o.panel_pacing(by_panel);
++      const long long t0 = now();
++      for (int i = 0; i < n; ++i) {
++        if (i == n / 2) o.panel_shown_reset();
++        o.note_read(now());
++        if (!o.begin_frame()) return 1;
++        until(now() + static_cast<long long>((i % l.every == l.every - 1 ? l.spike : l.base) * 1e6));
++        o.end_frame();
++        if (!by_panel || !o.panel_wait()) pacer.wait();
++      }
++      const auto s = o.panel_shown();
++      mean[by_panel] = s.read_ms;
++      std::printf("%-24s %-9s read to flip %5.2f ms, p99 %5.2f; %3llu refreshes without a new picture; %.1f a second\n", l.name, by_panel ? "by panel" : "by clock", s.read_ms, s.read_p99_ms, static_cast<unsigned long long>(s.repeats), n * 1e9 / static_cast<double>(now() - t0));
++      o.close();
++    }
++    ok &= mean[1] < mean[0] + 1.0;
++  }
++  std::printf("flips refused %d\npanel pace: %s\n", g_busy, ok && !g_busy ? "ok" : "FAILED");
++  return ok && !g_busy ? 0 : 1;
++}
