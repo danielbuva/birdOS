@@ -1,0 +1,893 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 18:57:40 +0000
+Subject: [PATCH] panvk: read large texture arrays from a descriptor heap on
+ v7, and G31 subgroup properties
+
+
+diff --git a/src/panfrost/vulkan/panvk_descriptor_set.h b/src/panfrost/vulkan/panvk_descriptor_set.h
+index 4da2625315e..5d77480358f 100644
+--- a/src/panfrost/vulkan/panvk_descriptor_set.h
++++ b/src/panfrost/vulkan/panvk_descriptor_set.h
+@@ -70,6 +70,11 @@ struct panvk_descriptor_pool {
+    uintptr_t host_only_mem;
+    struct util_vma_heap desc_heap;
+ 
++   /* The part of the device's descriptor heap this pool took, if any. desc_bo
++    * is the heap's then. */
++   uint64_t dev_heap_addr;
++   uint64_t dev_heap_size;
++
+    /* Initialize to ones */
+    BITSET_WORD *free_sets;
+ 
+diff --git a/src/panfrost/vulkan/panvk_descriptor_set_layout.h b/src/panfrost/vulkan/panvk_descriptor_set_layout.h
+index 603a4c6303b..d3f71ed5f03 100644
+--- a/src/panfrost/vulkan/panvk_descriptor_set_layout.h
++++ b/src/panfrost/vulkan/panvk_descriptor_set_layout.h
+@@ -58,6 +58,40 @@
+  * MALI_ATTRIBUTE_BUFFER slots, which gives a maximum of (1 << 8) images. */
+ #define MAX_PER_SET_STORAGE_IMAGES (1 << 8)
+ 
++/* The descriptor heap (Bifrost only)
++ *
++ * A Bifrost shader reads its textures and samplers from two flat tables of
++ * 32-byte descriptors, and panvk normally builds those tables for every draw
++ * by copying the descriptors a shader uses out of its sets. That is fine for
++ * a handful of textures and hopeless for bindless ones: an array of 8192
++ * textures would be 256 KiB of copies per draw.
++ *
++ * But a set already stores its descriptors in the hardware's own format, so
++ * any run of sets is a valid table. If a device enables descriptor indexing,
++ * all its descriptor pools are carved out of one heap, as large as a table
++ * can be. A shader that uses a large ("direct") array then gets the whole
++ * heap as its table and adds the position of the set in the heap to its
++ * index. Nothing is copied, however many such sets are bound, and an update
++ * after bind is visible right away.
++ *
++ * The heap is as large as its alignment, so the position of a set is just a
++ * bit field of its address, which shaders already know.
++ *
++ * Counts are 16-bit, so the last slot can't be reached. The first one holds
++ * the dummy sampler that texel fetches name.
++ */
++#define PANVK_DESC_HEAP_SIZE      (2 * 1024 * 1024)
++#define PANVK_DESC_HEAP_COUNT     UINT16_MAX
++#define PANVK_DESC_HEAP_SET_SLOTS (PANVK_DESC_HEAP_COUNT - 1)
++
++static_assert(PANVK_DESC_HEAP_SIZE ==
++                 (PANVK_DESC_HEAP_COUNT + 1) * PANVK_DESCRIPTOR_SIZE,
++              "The heap must have one descriptor per 16-bit index");
++
++/* Up to this many textures and samplers in a set, copying is cheaper than
++ * making every texture instruction take its index from a register. */
++#define PANVK_MAX_COPIED_DESCS_PER_INDEXED_SET 64
++
+ #else
+ 
+ /* Hardware limit is 2^24 each of buffer, texture, and sampler descriptors. We
+@@ -92,6 +126,10 @@ struct panvk_descriptor_set_binding_layout {
+     */
+    unsigned samplers_per_desc;
+ 
++   /* Bifrost: the textures and samplers of this binding are not copied, but
++    * read from the descriptor heap. See PANVK_DESC_HEAP_SIZE. */
++   bool direct;
++
+    struct panvk_sampler **immutable_samplers;
+ };
+ 
+diff --git a/src/panfrost/vulkan/panvk_device.h b/src/panfrost/vulkan/panvk_device.h
+index 2ee2e8bf842..d439242dfa4 100644
+--- a/src/panfrost/vulkan/panvk_device.h
++++ b/src/panfrost/vulkan/panvk_device.h
+@@ -68,6 +68,18 @@ struct panvk_device {
+    } kmod;
+ 
+    struct panvk_priv_bo *tiler_heap;
++
++   /* Bifrost, and only with descriptor indexing: where descriptor pools live.
++    * See PANVK_DESC_HEAP_SIZE. */
++   struct {
++      struct panvk_priv_bo *bo;
++
++      /* GPU address, aligned on the size of the heap */
++      uint64_t addr;
++
++      simple_mtx_t lock;
++      struct util_vma_heap vma;
++   } desc_heap;
+    struct panvk_priv_bo *sample_positions;
+ 
+    struct {
+diff --git a/src/panfrost/vulkan/panvk_shader.h b/src/panfrost/vulkan/panvk_shader.h
+index bb05b3703c0..646998bbb73 100644
+--- a/src/panfrost/vulkan/panvk_shader.h
++++ b/src/panfrost/vulkan/panvk_shader.h
+@@ -42,8 +42,17 @@ extern const struct vk_device_shader_ops panvk_per_arch(device_shader_ops);
+ #define MAX_PER_STAGE_STORAGE_IMAGES 32
+ #define MAX_PER_STAGE_INPUT_ATTACHMENTS MAX_PER_SET_INPUT_ATTACHMENTS
+ 
++/* Large arrays in update-after-bind sets are not copied. */
++#define MAX_PER_STAGE_UAB_SAMPLED_IMAGES PANVK_DESC_HEAP_SET_SLOTS
++#define MAX_PER_STAGE_UAB_SAMPLERS       PANVK_DESC_HEAP_SET_SLOTS
++#define MAX_UAB_DESCRIPTORS              PANVK_DESC_HEAP_SET_SLOTS
++
+ #else
+ 
++#define MAX_PER_STAGE_UAB_SAMPLED_IMAGES MAX_PER_SET_SAMPLED_IMAGES
++#define MAX_PER_STAGE_UAB_SAMPLERS       MAX_PER_SET_SAMPLERS
++#define MAX_UAB_DESCRIPTORS              UINT32_MAX
++
+ #define MAX_PER_STAGE_SAMPLED_IMAGES MAX_PER_SET_SAMPLED_IMAGES
+ #define MAX_PER_STAGE_SAMPLERS MAX_PER_SET_SAMPLERS
+ #define MAX_PER_STAGE_UNIFORM_BUFFERS MAX_PER_SET_UNIFORM_BUFFERS
+@@ -375,6 +384,11 @@ struct panvk_shader_desc_info {
+       struct panvk_priv_mem map;
+       uint32_t count[PANVK_BIFROST_DESC_TABLE_COUNT];
+    } others;
++
++   /* Tables (a mask of PANVK_BIFROST_DESC_TABLE_x bits) which are the device's
++    * descriptor heap instead of copies, and the sets read through them. */
++   uint32_t direct_tables;
++   uint32_t direct_set_mask;
+ #else
+    struct {
+       uint32_t map[MAX_DYNAMIC_BUFFERS];
+diff --git a/src/panfrost/vulkan/panvk_vX_cmd_desc_state.c b/src/panfrost/vulkan/panvk_vX_cmd_desc_state.c
+index 6beab5f62c7..7e763ee263a 100644
+--- a/src/panfrost/vulkan/panvk_vX_cmd_desc_state.c
++++ b/src/panfrost/vulkan/panvk_vX_cmd_desc_state.c
+@@ -206,12 +206,34 @@ panvk_per_arch(cmd_prepare_shader_desc_tables)(
+       }
+    }
+ 
++   struct panvk_device *dev = to_panvk_device(cmdbuf->vk.base.device);
++
++   u_foreach_bit(i, desc_info->direct_set_mask) {
++      const struct panvk_descriptor_set *set = desc_state->sets[i];
++
++      /* Sets are elsewhere if they were pushed, or if their pool didn't fit in
++       * the heap and wasn't an update-after-bind one. */
++      if (set && set->desc_count &&
++          set->descs.dev - dev->desc_heap.addr >= PANVK_DESC_HEAP_SIZE)
++         return panvk_errorf(cmdbuf, VK_ERROR_OUT_OF_DEVICE_MEMORY,
++                             "Set %u is outside of the descriptor heap", i);
++   }
++
++   u_foreach_bit(i, desc_info->direct_tables)
++      shader_desc_state->tables[i] = dev->desc_heap.addr;
++
++   /* The first slot of the heap is a dummy sampler. */
++   if (desc_info->direct_tables &&
++       !desc_info->others.count[PANVK_BIFROST_DESC_TABLE_SAMPLER])
++      shader_desc_state->tables[PANVK_BIFROST_DESC_TABLE_SAMPLER] =
++         dev->desc_heap.addr;
++
+    uint32_t tex_count =
+       desc_info->others.count[PANVK_BIFROST_DESC_TABLE_TEXTURE];
+    uint32_t sampler_count =
+       desc_info->others.count[PANVK_BIFROST_DESC_TABLE_SAMPLER];
+ 
+-   if (tex_count && !sampler_count) {
++   if (tex_count && !sampler_count && !desc_info->direct_tables) {
+       struct pan_ptr sampler = panvk_cmd_alloc_desc(cmdbuf, SAMPLER);
+       if (!sampler.gpu)
+          return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+diff --git a/src/panfrost/vulkan/panvk_vX_descriptor_set.c b/src/panfrost/vulkan/panvk_vX_descriptor_set.c
+index e19f96911f0..6bbc0f40d21 100644
+--- a/src/panfrost/vulkan/panvk_vX_descriptor_set.c
++++ b/src/panfrost/vulkan/panvk_vX_descriptor_set.c
+@@ -386,6 +386,12 @@ panvk_destroy_descriptor_pool(struct panvk_device *device,
+ 
+    if (pool->desc_bo) {
+       util_vma_heap_finish(&pool->desc_heap);
++      if (pool->dev_heap_size) {
++         simple_mtx_lock(&device->desc_heap.lock);
++         util_vma_heap_free(&device->desc_heap.vma, pool->dev_heap_addr,
++                            pool->dev_heap_size);
++         simple_mtx_unlock(&device->desc_heap.lock);
++      }
+       panvk_priv_bo_unref(pool->desc_bo);
+    } else if (pool->host_only_mem) {
+       util_vma_heap_finish(&pool->desc_heap);
+@@ -404,6 +410,30 @@ panvk_init_pool_memory(struct panvk_device *device,
+                        const VkAllocationCallbacks *pAllocator)
+ {
+    if (!(pCreateInfo->flags & VK_DESCRIPTOR_POOL_CREATE_HOST_ONLY_BIT_EXT)) {
++#if PAN_ARCH < 9
++      if (device->desc_heap.bo) {
++         simple_mtx_lock(&device->desc_heap.lock);
++         uint64_t addr = util_vma_heap_alloc(&device->desc_heap.vma, pool_size,
++                                             PANVK_DESCRIPTOR_SIZE);
++         simple_mtx_unlock(&device->desc_heap.lock);
++
++         if (addr) {
++            pool->desc_bo = panvk_priv_bo_ref(device->desc_heap.bo);
++            pool->dev_heap_addr = addr;
++            pool->dev_heap_size = pool_size;
++            util_vma_heap_init(&pool->desc_heap, addr, pool_size);
++            return VK_SUCCESS;
++         }
++
++         /* The sets of an update-after-bind pool are the ones shaders may want
++          * to read directly, which only works in the heap. Any other set can
++          * be copied from anywhere. */
++         if (pCreateInfo->flags &
++             VK_DESCRIPTOR_POOL_CREATE_UPDATE_AFTER_BIND_BIT)
++            return VK_ERROR_FRAGMENTATION;
++      }
++#endif
++
+       uint32_t bo_flags =
+          panvk_device_adjust_bo_flags(device, PAN_KMOD_BO_FLAG_WB_MMAP);
+       VkResult result = panvk_priv_bo_create(device, pool_size, bo_flags,
+diff --git a/src/panfrost/vulkan/panvk_vX_descriptor_set_layout.c b/src/panfrost/vulkan/panvk_vX_descriptor_set_layout.c
+index 0ece39bbec0..4906d919180 100644
+--- a/src/panfrost/vulkan/panvk_vX_descriptor_set_layout.c
++++ b/src/panfrost/vulkan/panvk_vX_descriptor_set_layout.c
+@@ -32,7 +32,11 @@
+ #include "panvk_macros.h"
+ #include "panvk_sampler.h"
+ 
++#if PAN_ARCH < 9
++#define PANVK_MAX_DESCS_PER_SET PANVK_DESC_HEAP_SET_SLOTS
++#else
+ #define PANVK_MAX_DESCS_PER_SET (1 << 24)
++#endif
+ 
+ static bool
+ is_texture(VkDescriptorType type)
+@@ -198,6 +202,34 @@ panvk_per_arch(CreateDescriptorSetLayout)(
+       }
+    }
+ 
++#if PAN_ARCH < 9
++   /* The flags can only be there if descriptor indexing is enabled, which is
++    * also what makes the device create the descriptor heap. */
++   const VkDescriptorBindingFlags indexed_flags =
++      VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT |
++      VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT |
++      VK_DESCRIPTOR_BINDING_VARIABLE_DESCRIPTOR_COUNT_BIT;
++   uint32_t tex_samp_count = 0;
++
++   for (unsigned b = 0; b < num_bindings; b++) {
++      const struct panvk_descriptor_set_binding_layout *bl =
++         &layout->bindings[b];
++
++      if (bl->type != VK_DESCRIPTOR_TYPE_STORAGE_IMAGE)
++         tex_samp_count +=
++            bl->desc_count * (bl->textures_per_desc + bl->samplers_per_desc);
++   }
++
++   for (unsigned b = 0; b < num_bindings; b++) {
++      struct panvk_descriptor_set_binding_layout *bl = &layout->bindings[b];
++
++      bl->direct = tex_samp_count > PANVK_MAX_COPIED_DESCS_PER_INDEXED_SET &&
++                   (bl->flags & indexed_flags) &&
++                   bl->type != VK_DESCRIPTOR_TYPE_STORAGE_IMAGE &&
++                   (bl->textures_per_desc || bl->samplers_per_desc);
++   }
++#endif
++
+    layout->desc_count = desc_idx;
+    layout->dyn_buf_count = dyn_buf_idx;
+    layout->dyn_ssbos = dyn_ssbos;
+diff --git a/src/panfrost/vulkan/panvk_vX_device.c b/src/panfrost/vulkan/panvk_vX_device.c
+index a28094af794..9daef10bdf7 100644
+--- a/src/panfrost/vulkan/panvk_vX_device.c
++++ b/src/panfrost/vulkan/panvk_vX_device.c
+@@ -447,6 +447,64 @@ cleanup_va_heaps(struct panvk_device *device)
+       util_vma_heap_finish(&device->as.heaps[i].heap);
+ }
+ 
++#if PAN_ARCH < 9
++static VkResult
++panvk_init_desc_heap(struct panvk_device *device)
++{
++   const struct vk_features *features = &device->vk.enabled_features;
++
++   if (!features->descriptorBindingSampledImageUpdateAfterBind &&
++       !features->descriptorBindingPartiallyBound &&
++       !features->descriptorBindingVariableDescriptorCount)
++      return VK_SUCCESS;
++
++   /* The kernel aligns buffers of 2 MiB and more on 2 MiB. If one doesn't,
++    * twice the size always has an aligned heap in it. */
++   for (uint64_t size = PANVK_DESC_HEAP_SIZE; size <= 2 * PANVK_DESC_HEAP_SIZE;
++        size *= 2) {
++      VkResult result = panvk_priv_bo_create(
++         device, size,
++         panvk_device_adjust_bo_flags(device, PAN_KMOD_BO_FLAG_WB_MMAP),
++         VK_SYSTEM_ALLOCATION_SCOPE_DEVICE, &device->desc_heap.bo);
++      if (result != VK_SUCCESS)
++         return result;
++
++      const uint64_t start = device->desc_heap.bo->addr.dev;
++      device->desc_heap.addr = align64(start, PANVK_DESC_HEAP_SIZE);
++      if (device->desc_heap.addr + PANVK_DESC_HEAP_SIZE <= start + size)
++         break;
++
++      panvk_priv_bo_unref(device->desc_heap.bo);
++      device->desc_heap.bo = NULL;
++   }
++
++   const uint64_t offset =
++      device->desc_heap.addr - device->desc_heap.bo->addr.dev;
++
++   pan_cast_and_pack(device->desc_heap.bo->addr.host + offset, SAMPLER, cfg) {
++      cfg.clamp_integer_array_indices = false;
++   }
++   panvk_priv_bo_flush(device->desc_heap.bo, offset, PANVK_DESCRIPTOR_SIZE);
++
++   simple_mtx_init(&device->desc_heap.lock, mtx_plain);
++   util_vma_heap_init(&device->desc_heap.vma,
++                      device->desc_heap.addr + PANVK_DESCRIPTOR_SIZE,
++                      PANVK_DESC_HEAP_SET_SLOTS * PANVK_DESCRIPTOR_SIZE);
++   return VK_SUCCESS;
++}
++#endif
++
++static void
++panvk_cleanup_desc_heap(struct panvk_device *device)
++{
++   if (!device->desc_heap.bo)
++      return;
++
++   util_vma_heap_finish(&device->desc_heap.vma);
++   simple_mtx_destroy(&device->desc_heap.lock);
++   panvk_priv_bo_unref(device->desc_heap.bo);
++}
++
+ VkResult
+ panvk_per_arch(create_device)(struct panvk_physical_device *physical_device,
+                               const VkDeviceCreateInfo *pCreateInfo,
+@@ -598,6 +656,12 @@ panvk_per_arch(create_device)(struct panvk_physical_device *physical_device,
+    if (result != VK_SUCCESS)
+       goto err_free_priv_bos;
+ 
++#if PAN_ARCH < 9
++   result = panvk_init_desc_heap(device);
++   if (result != VK_SUCCESS)
++      goto err_free_priv_bos;
++#endif
++
+    pan_upload_sample_positions(device->sample_positions->addr.host);
+    panvk_priv_bo_flush(device->sample_positions, 0,
+                        pan_sample_positions_buffer_size());
+@@ -705,6 +769,7 @@ err_free_priv_bos:
+ #if PAN_ARCH >= 10
+    simple_mtx_destroy(&device->poly_heap.init_lock);
+ #endif
++   panvk_cleanup_desc_heap(device);
+    panvk_priv_bo_unref(device->tiler_heap);
+    panvk_device_cleanup_mempools(device);
+    vk_free(&device->vk.alloc, device->dump_region_size);
+@@ -753,6 +818,7 @@ panvk_per_arch(destroy_device)(struct panvk_device *device,
+ #if PAN_ARCH >= 10
+    simple_mtx_destroy(&device->poly_heap.init_lock);
+ #endif
++   panvk_cleanup_desc_heap(device);
+    panvk_priv_bo_unref(device->tiler_heap);
+    panvk_priv_bo_unref(device->sample_positions);
+    panvk_device_cleanup_mempools(device);
+diff --git a/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c b/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c
+index dc43f1a3c32..d04cb7701f5 100644
+--- a/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c
++++ b/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c
+@@ -43,6 +43,8 @@ struct lower_desc_info {
+    struct lower_desc_map dyn_ubos;
+    struct lower_desc_map dyn_ssbos;
+    struct lower_desc_map others[PANVK_BIFROST_DESC_TABLE_COUNT];
++   uint32_t direct_tables;
++   uint32_t direct_set_mask;
+ #else
+    uint32_t dummy_sampler_handle;
+    uint32_t dyn_bufs_start;
+@@ -131,6 +133,25 @@ desc_type_to_table_type(
+ }
+ #endif
+ 
++/* Is this descriptor read from the descriptor heap? If any large array of a
++ * shader is, the hardware table is the heap, and all descriptors of that type
++ * have to be. */
++static bool
++desc_is_direct(const struct panvk_descriptor_set_binding_layout *bind_layout,
++               struct panvk_subdesc_info subdesc,
++               const struct lower_desc_ctx *ctx)
++{
++#if PAN_ARCH < 9
++   enum panvk_bifrost_desc_table_type table = desc_type_to_table_type(
++      bind_layout, subdesc.type == VK_DESCRIPTOR_TYPE_SAMPLER);
++
++   return table != PANVK_BIFROST_DESC_TABLE_INVALID &&
++          (ctx->desc_info.direct_tables & BITFIELD_BIT(table));
++#else
++   return false;
++#endif
++}
++
+ static uint32_t
+ shader_desc_idx(uint32_t set, uint32_t binding,
+                 struct panvk_subdesc_info subdesc,
+@@ -152,6 +173,10 @@ shader_desc_idx(uint32_t set, uint32_t binding,
+    if (PAN_ARCH < 9 && bind_layout->type == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)
+       return bind_layout->desc_idx;
+ 
++   /* Relative to the set. See add_direct_set_base(). */
++   if (desc_is_direct(bind_layout, subdesc, ctx))
++      return bind_layout->desc_idx + subdesc_idx;
++
+    struct desc_id src = {
+       .set = set,
+       .sampler_subdesc = subdesc.type == VK_DESCRIPTOR_TYPE_SAMPLER,
+@@ -726,9 +751,12 @@ load_img_samples(nir_builder *b, nir_deref_instr *deref,
+ 
+ static uint32_t
+ get_desc_array_stride(const struct panvk_descriptor_set_binding_layout *layout,
+-                      VkDescriptorType subtype)
++                      struct panvk_subdesc_info subdesc,
++                      const struct lower_desc_ctx *ctx)
+ {
+-   if (PAN_ARCH >= 9)
++   const VkDescriptorType subtype = subdesc.type;
++
++   if (PAN_ARCH >= 9 || desc_is_direct(layout, subdesc, ctx))
+       return panvk_get_desc_stride(layout);
+ 
+    if (layout->type != VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER)
+@@ -823,6 +851,53 @@ lower_tex_immutable(nir_builder *b, nir_tex_instr *tex,
+    }
+ }
+ 
++#if PAN_ARCH < 9
++/* The index of a descriptor in the heap, given its index in the set. The heap
++ * has 2^16 descriptors and is aligned on its size, so bits 5 to 20 of a set's
++ * address are the index of its first descriptor. */
++static nir_def *
++add_direct_set_base(nir_builder *b, uint32_t set, nir_def *index)
++{
++   nir_def *set_idx = nir_imm_int(b, set);
++   nir_def *addr =
++      b->shader->info.stage == MESA_SHADER_COMPUTE
++         ? load_sysval_entry(b, compute, 64, desc.sets, set_idx)
++         : load_sysval_entry(b, graphics, 64, desc.sets, set_idx);
++   nir_def *base = nir_iand_imm(
++      b,
++      nir_ushr_imm(b, nir_unpack_64_2x32_split_x(b, addr),
++                   util_logbase2(PANVK_DESCRIPTOR_SIZE)),
++      PANVK_DESC_HEAP_COUNT);
++
++   return nir_iadd(b, base, index);
++}
++
++/* Fill texture_index/sampler_index and the matching offset source. */
++static void
++set_tex_table_index(nir_builder *b, nir_tex_instr *tex, uint32_t set,
++                    nir_tex_src_type offset_src, uint32_t index_imm,
++                    nir_def *index_ssa, uint32_t stride, bool direct)
++{
++   nir_def *offset = index_ssa ? nir_imul_imm(b, index_ssa, stride) : NULL;
++
++   if (direct) {
++      offset = add_direct_set_base(
++         b, set,
++         offset ? nir_iadd_imm(b, offset, index_imm)
++                : nir_imm_int(b, index_imm));
++      index_imm = 0;
++   }
++
++   if (offset_src == nir_tex_src_texture_offset)
++      tex->texture_index = index_imm;
++   else
++      tex->sampler_index = index_imm;
++
++   if (offset)
++      nir_tex_instr_add_src(tex, offset_src, offset);
++}
++#endif
++
+ static bool
+ lower_tex(nir_builder *b, nir_tex_instr *tex, const struct lower_desc_ctx *ctx)
+ {
+@@ -896,7 +971,7 @@ lower_tex(nir_builder *b, nir_tex_instr *tex, const struct lower_desc_ctx *ctx)
+          &set_layout->bindings[binding];
+       struct panvk_subdesc_info subdesc =
+          get_sampler_subdesc_info(bind_layout->type, plane);
+-      uint32_t desc_stride = get_desc_array_stride(bind_layout, subdesc.type);
++      uint32_t desc_stride = get_desc_array_stride(bind_layout, subdesc, ctx);
+       uint32_t sampler_index = shader_desc_idx(set, binding, subdesc, ctx) +
+                                index_imm * desc_stride;
+ 
+@@ -906,11 +981,9 @@ lower_tex(nir_builder *b, nir_tex_instr *tex, const struct lower_desc_ctx *ctx)
+          handle = nir_iadd(b, handle, nir_imul_imm(b, index_ssa, desc_stride));
+       nir_tex_instr_add_src(tex, nir_tex_src_sampler_handle, handle);
+ #else
+-      tex->sampler_index = sampler_index;
+-      if (index_ssa != NULL) {
+-         nir_tex_instr_add_src(tex, nir_tex_src_sampler_offset,
+-                               nir_imul_imm(b, index_ssa, desc_stride));
+-      }
++      set_tex_table_index(b, tex, set, nir_tex_src_sampler_offset,
++                          sampler_index, index_ssa, desc_stride,
++                          desc_is_direct(bind_layout, subdesc, ctx));
+ #endif
+       progress = true;
+    } else {
+@@ -938,7 +1011,7 @@ lower_tex(nir_builder *b, nir_tex_instr *tex, const struct lower_desc_ctx *ctx)
+          &set_layout->bindings[binding];
+       struct panvk_subdesc_info subdesc =
+          get_tex_subdesc_info(bind_layout->type, plane);
+-      uint32_t desc_stride = get_desc_array_stride(bind_layout, subdesc.type);
++      uint32_t desc_stride = get_desc_array_stride(bind_layout, subdesc, ctx);
+       uint32_t texture_index = shader_desc_idx(set, binding, subdesc, ctx) +
+                                index_imm * desc_stride;
+ 
+@@ -948,11 +1021,9 @@ lower_tex(nir_builder *b, nir_tex_instr *tex, const struct lower_desc_ctx *ctx)
+          handle = nir_iadd(b, handle, nir_imul_imm(b, index_ssa, desc_stride));
+       nir_tex_instr_add_src(tex, nir_tex_src_texture_handle, handle);
+ #else
+-      tex->texture_index = texture_index;
+-      if (index_ssa != NULL) {
+-         nir_tex_instr_add_src(tex, nir_tex_src_texture_offset,
+-                               nir_imul_imm(b, index_ssa, desc_stride));
+-      }
++      set_tex_table_index(b, tex, set, nir_tex_src_texture_offset,
++                          texture_index, index_ssa, desc_stride,
++                          desc_is_direct(bind_layout, subdesc, ctx));
+ #endif
+       progress = true;
+    } else {
+@@ -1117,6 +1188,14 @@ record_binding(struct lower_desc_ctx *ctx, unsigned set, unsigned binding,
+        binding_layout->type == VK_DESCRIPTOR_TYPE_STORAGE_BUFFER)
+       return;
+ 
++#if PAN_ARCH < 9
++   /* Neither are descriptors in the heap. */
++   if (desc_is_direct(binding_layout, subdesc, ctx)) {
++      ctx->desc_info.direct_set_mask |= BITFIELD_BIT(set);
++      return;
++   }
++#endif
++
+    assert(subdesc_idx < desc_stride);
+ 
+    struct desc_id src = {
+@@ -1156,7 +1235,7 @@ record_binding(struct lower_desc_ctx *ctx, unsigned set, unsigned binding,
+ 
+       assert(table < PANVK_BIFROST_DESC_TABLE_COUNT);
+       ctx->desc_info.others[table].count +=
+-         desc_count_diff * get_desc_array_stride(binding_layout, subdesc.type);
++         desc_count_diff * get_desc_array_stride(binding_layout, subdesc, ctx);
+    }
+ #else
+    ctx->desc_info.dyn_bufs.count += desc_count_diff;
+@@ -1205,8 +1284,8 @@ fill_copy_descs_for_binding(struct lower_desc_ctx *ctx, unsigned set,
+          first_entry = &map->map[map->count];
+ 
+       uint32_t desc_array_stride = get_desc_array_stride(
+-         binding_layout, sampler_subdesc ? VK_DESCRIPTOR_TYPE_SAMPLER
+-                                         : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE);
++         binding_layout, sampler_subdesc ? SAMPLER_SUBDESC(0) : TEX_SUBDESC(0),
++         ctx);
+ 
+       for (uint32_t j = 0; j < desc_array_stride; j++)
+          map->map[map->count++] = COPY_DESC_HANDLE(set, src_idx + j);
+@@ -1291,6 +1370,46 @@ create_copy_table(nir_shader *nir, struct lower_desc_ctx *ctx)
+    }
+ }
+ 
++#if PAN_ARCH < 9
++/* Queries that are answered from the set, without the texture unit */
++static bool
++tex_reads_set(const nir_tex_instr *tex)
++{
++   return tex->op == nir_texop_txs || tex->op == nir_texop_query_levels ||
++          tex->op == nir_texop_texture_samples;
++}
++
++/* Find the tables that have to be the descriptor heap, which has to be known
++ * before any descriptor is assigned an index. */
++static bool
++collect_direct_tables(nir_builder *b, nir_tex_instr *tex, void *data)
++{
++   struct lower_desc_ctx *ctx = data;
++
++   if (tex_reads_set(tex))
++      return false;
++
++   for (unsigned i = 0; i < tex->num_srcs; i++) {
++      const bool sampler = tex->src[i].src_type == nir_tex_src_sampler_deref;
++
++      if (!sampler && tex->src[i].src_type != nir_tex_src_texture_deref)
++         continue;
++
++      uint32_t set, binding, index_imm, max_idx;
++      nir_def *index_ssa;
++      get_resource_deref_binding(nir_src_as_deref(tex->src[i].src), &set,
++                                 &binding, &index_imm, &index_ssa, &max_idx);
++
++      if (get_binding_layout(set, binding, ctx)->direct)
++         ctx->desc_info.direct_tables |=
++            BITFIELD_BIT(sampler ? PANVK_BIFROST_DESC_TABLE_SAMPLER
++                                 : PANVK_BIFROST_DESC_TABLE_TEXTURE);
++   }
++
++   return false;
++}
++#endif
++
+ /* TODO: Texture instructions support bindless through DTSEL_IMM(63),
+  * which would save us copies of the texture/sampler descriptors. */
+ static bool
+@@ -1299,6 +1418,20 @@ collect_tex_desc_access(nir_builder *b, nir_tex_instr *tex,
+ {
+    bool recorded = false;
+    uint32_t plane = 0;
++
++#if PAN_ARCH < 9
++   if (tex_reads_set(tex)) {
++      const int idx = nir_tex_instr_src_index(tex, nir_tex_src_texture_deref);
++      uint32_t set, binding, index_imm, max_idx;
++      nir_def *index_ssa;
++
++      get_resource_deref_binding(nir_src_as_deref(tex->src[idx].src), &set,
++                                 &binding, &index_imm, &index_ssa, &max_idx);
++      ctx->desc_info.used_set_mask |= BITFIELD_BIT(set);
++      return true;
++   }
++#endif
++
+    int sampler_src_idx =
+       nir_tex_instr_src_index(tex, nir_tex_src_sampler_deref);
+    if (sampler_src_idx >= 0) {
+@@ -1408,6 +1541,8 @@ upload_shader_desc_info(struct panvk_device *dev,
+       desc_info->others.count[i] = lower_info->others[i].count;
+       copy_count += lower_info->others[i].count;
+    }
++   desc_info->direct_tables = lower_info->direct_tables;
++   desc_info->direct_set_mask = lower_info->direct_set_mask;
+ 
+    if (copy_count > 0) {
+       desc_info->others.map = panvk_pool_upload_aligned(
+@@ -1477,6 +1612,11 @@ panvk_per_arch(nir_lower_descriptors)(
+    for (uint32_t i = 0; i < set_layout_count; i++)
+       ctx.set_layouts[i] = to_panvk_descriptor_set_layout(set_layouts[i]);
+ 
++#if PAN_ARCH < 9
++   NIR_PASS(_, nir, nir_shader_tex_pass, collect_direct_tables,
++            nir_metadata_all, &ctx);
++#endif
++
+    NIR_PASS(progress, nir, nir_shader_instructions_pass,
+             collect_instr_desc_access, nir_metadata_all, &ctx);
+    if (!progress)
+diff --git a/src/panfrost/vulkan/panvk_vX_physical_device.c b/src/panfrost/vulkan/panvk_vX_physical_device.c
+index 3203156d42d..90b220c0bb6 100644
+--- a/src/panfrost/vulkan/panvk_vX_physical_device.c
++++ b/src/panfrost/vulkan/panvk_vX_physical_device.c
+@@ -25,6 +25,7 @@
+ #include "panvk_physical_device.h"
+ #include "panvk_wsi.h"
+ 
++#include "compiler/bifrost/bi_quirks.h"
+ #include "pan_format.h"
+ #include "pan_props.h"
+ 
+@@ -161,7 +162,7 @@ panvk_per_arch(get_physical_device_extensions)(
+ #ifdef VK_USE_PLATFORM_DISPLAY_KHR
+       .EXT_display_control = true,
+ #endif
+-      .EXT_descriptor_indexing = PAN_ARCH >= 9,
++      .EXT_descriptor_indexing = PAN_ARCH >= 9 || PAN_ARCH == 7,
+       .EXT_dynamic_rendering_unused_attachments = true,
+       .EXT_extended_dynamic_state = true,
+       .EXT_extended_dynamic_state2 = true,
+@@ -390,8 +391,9 @@ panvk_per_arch(get_physical_device_features)(
+       .shaderSharedInt64Atomics = PAN_ARCH >= 9,
+       .shaderFloat16 = PAN_ARCH >= 10,
+       .shaderInt8 = true,
+-      /* In theory, update-after-bind is supported on bifrost, but the
+-       * descriptor limits would be too low for the descriptorIndexing feature.
++      /* Update-after-bind works on v7: large texture arrays are read from the
++       * descriptor heap, everything else is copied by the GPU when a command
++       * buffer executes. But the limits are too low for this feature.
+        */
+       .descriptorIndexing = PAN_ARCH >= 9,
+       .shaderInputAttachmentArrayDynamicIndexing = true,
+@@ -404,14 +406,14 @@ panvk_per_arch(get_physical_device_features)(
+       .shaderInputAttachmentArrayNonUniformIndexing = true,
+       .shaderUniformTexelBufferArrayNonUniformIndexing = true,
+       .shaderStorageTexelBufferArrayNonUniformIndexing = true,
+-      .descriptorBindingUniformBufferUpdateAfterBind = PAN_ARCH >= 9,
+-      .descriptorBindingSampledImageUpdateAfterBind = PAN_ARCH >= 9,
+-      .descriptorBindingStorageImageUpdateAfterBind = PAN_ARCH >= 9,
+-      .descriptorBindingStorageBufferUpdateAfterBind = PAN_ARCH >= 9,
+-      .descriptorBindingUniformTexelBufferUpdateAfterBind = PAN_ARCH >= 9,
+-      .descriptorBindingStorageTexelBufferUpdateAfterBind = PAN_ARCH >= 9,
+-      .descriptorBindingUpdateUnusedWhilePending = PAN_ARCH >= 9,
+-      .descriptorBindingPartiallyBound = PAN_ARCH >= 9,
++      .descriptorBindingUniformBufferUpdateAfterBind = PAN_ARCH >= 9 || PAN_ARCH == 7,
++      .descriptorBindingSampledImageUpdateAfterBind = PAN_ARCH >= 9 || PAN_ARCH == 7,
++      .descriptorBindingStorageImageUpdateAfterBind = PAN_ARCH >= 9 || PAN_ARCH == 7,
++      .descriptorBindingStorageBufferUpdateAfterBind = PAN_ARCH >= 9 || PAN_ARCH == 7,
++      .descriptorBindingUniformTexelBufferUpdateAfterBind = PAN_ARCH >= 9 || PAN_ARCH == 7,
++      .descriptorBindingStorageTexelBufferUpdateAfterBind = PAN_ARCH >= 9 || PAN_ARCH == 7,
++      .descriptorBindingUpdateUnusedWhilePending = PAN_ARCH >= 9 || PAN_ARCH == 7,
++      .descriptorBindingPartiallyBound = PAN_ARCH >= 9 || PAN_ARCH == 7,
+       .descriptorBindingVariableDescriptorCount = true,
+       .runtimeDescriptorArray = true,
+       .samplerFilterMinmax = PAN_ARCH >= 10,
+@@ -1042,7 +1044,7 @@ panvk_per_arch(get_physical_device_properties)(
+       .sparseResidencyStandard3DBlockShape = false,
+ 
+       /* Vulkan 1.1 properties */
+-      .subgroupSize = pan_subgroup_size(PAN_ARCH),
++      .subgroupSize = bifrost_subgroup_size(PAN_ARCH, device->model),
+       /* We only support VS, FS, and CS.
+        *
+        * The HW may spawn VS invocations for non-existing indices, which could
+@@ -1100,10 +1102,47 @@ panvk_per_arch(get_physical_device_properties)(
+       .shaderRoundingModeRTZFloat16 = true,
+       .shaderRoundingModeRTZFloat32 = true,
+       .shaderRoundingModeRTZFloat64 = false,
+-      .maxUpdateAfterBindDescriptorsInAllPools =
+-         PAN_ARCH >= 9 ? UINT32_MAX : 0,
+       /* VK_EXT_descriptor_indexing */
+-      .maxUpdateAfterBindDescriptorsInAllPools = PAN_ARCH >= 9 ? UINT32_MAX : 0,
++      .maxUpdateAfterBindDescriptorsInAllPools = MAX_UAB_DESCRIPTORS,
++      .shaderUniformBufferArrayNonUniformIndexingNative = false,
++      .shaderSampledImageArrayNonUniformIndexingNative = false,
++      .shaderStorageBufferArrayNonUniformIndexingNative = false,
++      .shaderStorageImageArrayNonUniformIndexingNative = false,
++      .shaderInputAttachmentArrayNonUniformIndexingNative = false,
++      .robustBufferAccessUpdateAfterBind = PAN_ARCH >= 9,
++      .quadDivergentImplicitLod = false,
++      .supportedDepthResolveModes =
++         VK_RESOLVE_MODE_SAMPLE_ZERO_BIT | VK_RESOLVE_MODE_AVERAGE_BIT |
++         VK_RESOLVE_MODE_MIN_BIT | VK_RESOLVE_MODE_MAX_BIT,
++      .supportedStencilResolveModes = VK_RESOLVE_MODE_SAMPLE_ZERO_BIT |
++                                      VK_RESOLVE_MODE_MIN_BIT |
++                                      VK_RESOLVE_MODE_MAX_BIT,
++      .independentResolveNone = true,
++      .independentResolve = true,
++      /* VK_KHR_driver_properties */
++      .driverID = VK_DRIVER_ID_MESA_PANVK,
++      .conformanceVersion = get_conformance_version(),
++      .denormBehaviorIndependence =
++         PAN_ARCH >= 9 ? VK_SHADER_FLOAT_CONTROLS_INDEPENDENCE_NONE
++                       : VK_SHADER_FLOAT_CONTROLS_INDEPENDENCE_ALL,
++      .roundingModeIndependence = VK_SHADER_FLOAT_CONTROLS_INDEPENDENCE_ALL,
++      .shaderSignedZeroInfNanPreserveFloat16 = true,
++      .shaderSignedZeroInfNanPreserveFloat32 = true,
++      .shaderSignedZeroInfNanPreserveFloat64 = false,
++      .shaderDenormPreserveFloat16 = true,
++      .shaderDenormPreserveFloat32 = true,
++      .shaderDenormPreserveFloat64 = true,
++      .shaderDenormFlushToZeroFloat16 = true,
++      .shaderDenormFlushToZeroFloat32 = true,
++      .shaderDenormFlushToZeroFloat64 = true,
++      .shaderRoundingModeRTEFloat16 = true,
++      .shaderRoundingModeRTEFloat32 = true,
++      .shaderRoundingModeRTEFloat64 = false,
++      .shaderRoundingModeRTZFloat16 = true,
++      .shaderRoundingModeRTZFloat32 = true,
++      .shaderRoundingModeRTZFloat64 = false,
++      /* VK_EXT_descriptor_indexing */
++      .maxUpdateAfterBindDescriptorsInAllPools = MAX_UAB_DESCRIPTORS,
+       .shaderUniformBufferArrayNonUniformIndexingNative = false,
+       .shaderSampledImageArrayNonUniformIndexingNative = false,
+       .shaderStorageBufferArrayNonUniformIndexingNative = false,
+@@ -1156,11 +1195,11 @@ panvk_per_arch(get_physical_device_properties)(
+       .framebufferIntegerColorSampleCounts = sample_counts,
+ 
+       /* Vulkan 1.3 properties */
+-      .minSubgroupSize = pan_subgroup_size(PAN_ARCH),
+-      .maxSubgroupSize = pan_subgroup_size(PAN_ARCH),
++      .minSubgroupSize = bifrost_subgroup_size(PAN_ARCH, device->model),
++      .maxSubgroupSize = bifrost_subgroup_size(PAN_ARCH, device->model),
+       .maxComputeWorkgroupSubgroups =
+          device->kmod.dev->props.max_threads_per_wg /
+-         pan_subgroup_size(PAN_ARCH),
++         bifrost_subgroup_size(PAN_ARCH, device->model),
+       .requiredSubgroupSizeStages = VK_SHADER_STAGE_COMPUTE_BIT,
+       .maxInlineUniformBlockSize = MAX_INLINE_UNIFORM_BLOCK_SIZE,
+       .maxPerStageDescriptorInlineUniformBlocks =
+@@ -1267,11 +1306,11 @@ panvk_per_arch(get_physical_device_properties)(
+       .maxDescriptorSetTotalStorageBuffersDynamic = MAX_DYNAMIC_STORAGE_BUFFERS,
+       .maxDescriptorSetTotalBuffersDynamic = MAX_DYNAMIC_BUFFERS,
+       .maxDescriptorSetUpdateAfterBindTotalUniformBuffersDynamic =
+-         PAN_ARCH >= 9 ? MAX_DYNAMIC_UNIFORM_BUFFERS : 0,
++         MAX_DYNAMIC_UNIFORM_BUFFERS,
+       .maxDescriptorSetUpdateAfterBindTotalStorageBuffersDynamic =
+-         PAN_ARCH >= 9 ? MAX_DYNAMIC_STORAGE_BUFFERS : 0,
++         MAX_DYNAMIC_STORAGE_BUFFERS,
+       .maxDescriptorSetUpdateAfterBindTotalBuffersDynamic =
+-         PAN_ARCH >= 9 ? MAX_DYNAMIC_BUFFERS : 0,
++         MAX_DYNAMIC_BUFFERS,
+ 
+       /* VK_KHR_maintenance9 */
+       /* Sparse binding not supported yet. */
+@@ -1333,7 +1372,7 @@ panvk_per_arch(get_physical_device_properties)(
+       .shaderCoreMask = device->kmod.dev->props.shader_present,
+       .shaderCoreCount = util_bitcount(device->kmod.dev->props.shader_present),
+       .shaderWarpsPerCore = device->kmod.dev->props.max_threads_per_core /
+-                            (pan_subgroup_size(PAN_ARCH) * 2),
++                            (bifrost_subgroup_size(PAN_ARCH, device->model) * 2),
+ 
+       /* VK_ARM_scheduling_controls */
+       .schedulingControlsFlags =
+diff --git a/src/panfrost/vulkan/panvk_vX_shader.c b/src/panfrost/vulkan/panvk_vX_shader.c
+index f43bcb91281..7858e2e30c4 100644
+--- a/src/panfrost/vulkan/panvk_vX_shader.c
++++ b/src/panfrost/vulkan/panvk_vX_shader.c
+@@ -38,6 +38,7 @@
+ #include "vk_shader_module.h"
+ #include "vk_ycbcr_conversion.h"
+ 
++#include "compiler/bifrost/bi_quirks.h"
+ #include "compiler/bifrost/bifrost_nir.h"
+ #include "compiler/bifrost/bifrost_compile.h"
+ #include "compiler/pan_compiler.h"
+@@ -850,7 +851,8 @@ panvk_lower_nir(struct panvk_device *dev, nir_shader *nir,
+     * pass emits get lowered by them.
+     */
+    NIR_PASS(_, nir, panvk_nir_lower_cooperative_matrix,
+-            pan_subgroup_size(PAN_ARCH));
++            bifrost_subgroup_size(PAN_ARCH,
++                                  to_panvk_physical_device(dev->vk.physical)->model));
+ 
+    const nir_opt_access_options access_options = {
+       .is_vulkan = true,
+@@ -1120,6 +1122,11 @@ panvk_compile_nir(struct panvk_device *dev, nir_shader *nir,
+    shader->info.sampler_count =
+       desc_info->others.count[PANVK_BIFROST_DESC_TABLE_SAMPLER];
+ 
++   if (desc_info->direct_tables & BITFIELD_BIT(PANVK_BIFROST_DESC_TABLE_TEXTURE))
++      shader->info.texture_count = PANVK_DESC_HEAP_COUNT;
++   if (desc_info->direct_tables & BITFIELD_BIT(PANVK_BIFROST_DESC_TABLE_SAMPLER))
++      shader->info.sampler_count = PANVK_DESC_HEAP_COUNT;
++
+    /* Dummy sampler. */
+    if (!shader->info.sampler_count && shader->info.texture_count)
+       shader->info.sampler_count++;
+@@ -1831,6 +1838,9 @@ shader_desc_info_deserialize(struct panvk_device *dev,
+       others_count += shader->desc_info.others.count[i];
+    }
+ 
++   shader->desc_info.direct_tables = blob_read_uint32(blob);
++   shader->desc_info.direct_set_mask = blob_read_uint32(blob);
++
+    if (others_count) {
+       struct panvk_pool_alloc_info alloc_info = {
+          .size = others_count * sizeof(uint32_t),
+@@ -2017,6 +2027,9 @@ shader_desc_info_serialize(struct blob *blob,
+       others_count += shader->desc_info.others.count[i];
+    }
+ 
++   blob_write_uint32(blob, shader->desc_info.direct_tables);
++   blob_write_uint32(blob, shader->desc_info.direct_set_mask);
++
+    /* No need to wrap this one in panvk_priv_mem_readback(), because the
+     * GPU is not supposed to touch it. */
+    blob_write_bytes(blob,
+@@ -2120,7 +2133,8 @@ panvk_shader_get_executable_properties(
+       vk_outarray_append_typed(VkPipelineExecutablePropertiesKHR, &out, props)
+       {
+          props->stages = mesa_to_vk_shader_stage(shader->vk.stage);
+-         props->subgroupSize = pan_subgroup_size(PAN_ARCH);
++         props->subgroupSize = bifrost_subgroup_size(
++            PAN_ARCH, to_panvk_physical_device(device->physical)->model);
+ 
+          if (variant_name != NULL) {
+             VK_PRINT_STR(props->name, "%s %s", variant_name, stage_name);
+@@ -2138,7 +2152,8 @@ panvk_shader_get_executable_properties(
+                                   props)
+          {
+             props->stages = mesa_to_vk_shader_stage(shader->vk.stage);
+-            props->subgroupSize = pan_subgroup_size(PAN_ARCH);
++            props->subgroupSize = bifrost_subgroup_size(
++            PAN_ARCH, to_panvk_physical_device(device->physical)->model);
+ 
+             if (variant_name != NULL) {
+                VK_PRINT_STR(props->name, "%s %s varying", variant_name,

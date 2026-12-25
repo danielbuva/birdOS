@@ -1,0 +1,11 @@
+birdapp	1
+id	vulkan
+number	1
+version	0.1
+name	Vulkan
+about	For ports that need Vulkan. An experiment
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	window	bin/vulkan
+row	tools	VULKAN
+use	vulkan

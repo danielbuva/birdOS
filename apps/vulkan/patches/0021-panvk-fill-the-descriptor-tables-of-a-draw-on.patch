@@ -1,0 +1,240 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 19:08:12 +0000
+Subject: [PATCH] panvk: fill the descriptor tables of a draw on the CPU on v7
+
+A draw with textures or uniform buffers needed a compute job before it that
+copied descriptors into a table. The CPU can write the few entries while
+recording, unless one of them is update-after-bind.
+PANVK_DEBUG=copy_desc_jobs brings the jobs back for comparison.
+
+diff --git a/src/panfrost/vulkan/bifrost/panvk_vX_meta_desc_copy.c b/src/panfrost/vulkan/bifrost/panvk_vX_meta_desc_copy.c
+index d58ec3c8f52..aba3617d831 100644
+--- a/src/panfrost/vulkan/bifrost/panvk_vX_meta_desc_copy.c
++++ b/src/panfrost/vulkan/bifrost/panvk_vX_meta_desc_copy.c
+@@ -397,7 +397,7 @@ panvk_per_arch(meta_get_copy_desc_job)(
+    *job_desc = (struct pan_ptr){0};
+ 
+    uint64_t copy_table = panvk_priv_mem_dev_addr(desc_info->others.map);
+-   if (!copy_table)
++   if (!copy_table || shader_desc_state->tables_filled)
+       return VK_SUCCESS;
+ 
+    struct pan_nir_desc_copy_info copy_info = {
+diff --git a/src/panfrost/vulkan/panvk_cmd_desc_state.h b/src/panfrost/vulkan/panvk_cmd_desc_state.h
+index 9b82fc389a2..ea70d50d67a 100644
+--- a/src/panfrost/vulkan/panvk_cmd_desc_state.h
++++ b/src/panfrost/vulkan/panvk_cmd_desc_state.h
+@@ -32,6 +32,9 @@ struct panvk_shader_desc_state {
+    uint64_t tables[PANVK_BIFROST_DESC_TABLE_COUNT];
+    uint64_t img_attrib_table;
+    uint64_t dyn_ssbos;
++
++   /* The tables were already filled by the CPU, no copy job is needed. */
++   bool tables_filled;
+ #else
+    struct {
+       uint64_t dev_addr;
+diff --git a/src/panfrost/vulkan/panvk_instance.c b/src/panfrost/vulkan/panvk_instance.c
+index b519885525f..4febea947f4 100644
+--- a/src/panfrost/vulkan/panvk_instance.c
++++ b/src/panfrost/vulkan/panvk_instance.c
+@@ -53,6 +53,7 @@ static const struct debug_control panvk_debug_options[] = {
+    {"cached_before_coherent", PANVK_DEBUG_CACHED_BEFORE_COHERENT},
+    {"no_extended_va_range", PANVK_DEBUG_NO_EXTENDED_VA_RANGE},
+    {"hsr_prepass", PANVK_DEBUG_HSR_PREPASS},
++   {"copy_desc_jobs", PANVK_DEBUG_COPY_DESC_JOBS},
+    {"no_crc", PANVK_DEBUG_NO_CRC},
+    {NULL, 0},
+ };
+diff --git a/src/panfrost/vulkan/panvk_instance.h b/src/panfrost/vulkan/panvk_instance.h
+index 4b9a528519d..e2b0387d498 100644
+--- a/src/panfrost/vulkan/panvk_instance.h
++++ b/src/panfrost/vulkan/panvk_instance.h
+@@ -35,6 +35,7 @@ enum panvk_debug_flags {
+    PANVK_DEBUG_NO_EXTENDED_VA_RANGE = 1 << 17,
+    PANVK_DEBUG_HSR_PREPASS = 1 << 18,
+    PANVK_DEBUG_NO_CRC = 1 << 19,
++   PANVK_DEBUG_COPY_DESC_JOBS = 1 << 20,
+ };
+ 
+ extern uint64_t panvk_debug;
+diff --git a/src/panfrost/vulkan/panvk_shader.h b/src/panfrost/vulkan/panvk_shader.h
+index 646998bbb73..49e610ed67f 100644
+--- a/src/panfrost/vulkan/panvk_shader.h
++++ b/src/panfrost/vulkan/panvk_shader.h
+@@ -389,6 +389,10 @@ struct panvk_shader_desc_info {
+     * descriptor heap instead of copies, and the sets read through them. */
+    uint32_t direct_tables;
+    uint32_t direct_set_mask;
++
++   /* Some of the copied descriptors may still change after the draw or
++    * dispatch was recorded (update-after-bind). */
++   bool copies_are_late;
+ #else
+    struct {
+       uint32_t map[MAX_DYNAMIC_BUFFERS];
+diff --git a/src/panfrost/vulkan/panvk_vX_cmd_desc_state.c b/src/panfrost/vulkan/panvk_vX_cmd_desc_state.c
+index 7e763ee263a..8f05e1d818c 100644
+--- a/src/panfrost/vulkan/panvk_vX_cmd_desc_state.c
++++ b/src/panfrost/vulkan/panvk_vX_cmd_desc_state.c
+@@ -167,6 +167,75 @@ panvk_cmd_fill_dyn_ubos(const struct panvk_descriptor_state *desc_state,
+    }
+ }
+ 
++/* Descriptors can be copied while recording if nothing may change them until
++ * the command buffer has executed, which only update-after-bind bindings allow.
++ * A handful of copies is nothing for the CPU, whereas a copy job is a compute
++ * job the draw has to wait for. */
++static bool
++panvk_can_fill_desc_tables(const struct panvk_shader_desc_info *desc_info,
++                           bool fill_image_table)
++{
++   if (PANVK_DEBUG(COPY_DESC_JOBS))
++      return false;
++
++   /* The attribute tables of a vertex shader don't exist yet. */
++   if (desc_info->others.count[PANVK_BIFROST_DESC_TABLE_IMG] &&
++       !fill_image_table)
++      return false;
++
++   return !desc_info->copies_are_late;
++}
++
++/* The CPU side of panvk_vX_meta_desc_copy.c, which explains the layout. */
++static void
++panvk_fill_desc_tables(const struct panvk_descriptor_state *desc_state,
++                       const struct panvk_shader_desc_info *desc_info,
++                       void *const *tables, struct mali_attribute_packed *attribs)
++{
++   static const struct panvk_opaque_desc null_desc = {0};
++   const uint32_t *map = panvk_priv_mem_host_addr(desc_info->others.map);
++
++   for (uint32_t t = 0; t < PANVK_BIFROST_DESC_TABLE_COUNT; t++) {
++      for (uint32_t i = 0; i < desc_info->others.count[t]; i++) {
++         const uint32_t src_handle = *map++;
++         const uint32_t idx = COPY_DESC_HANDLE_EXTRACT_INDEX(src_handle);
++         const struct panvk_descriptor_set *set =
++            desc_state->sets[COPY_DESC_HANDLE_EXTRACT_TABLE(src_handle)];
++         const struct panvk_opaque_desc *src =
++            set && idx < set->desc_count
++               ? (const struct panvk_opaque_desc *)set->descs.host + idx
++               : &null_desc;
++
++         if (t == PANVK_BIFROST_DESC_TABLE_UBO) {
++            memcpy((uint8_t *)tables[t] + i * pan_size(UNIFORM_BUFFER), src,
++                   pan_size(UNIFORM_BUFFER));
++            continue;
++         }
++
++         struct panvk_opaque_desc dst = *src;
++
++         if (t == PANVK_BIFROST_DESC_TABLE_IMG) {
++            const uint32_t *w = src->data;
++            uint32_t attrib[2] = {0};
++
++            STATIC_ASSERT(sizeof(attrib) == sizeof(*attribs));
++            dst.data[2] &= BITFIELD_MASK(7);
++            if (src != &null_desc &&
++                (w[0] & BITFIELD_MASK(5)) == MALI_ATTRIBUTE_TYPE_1D) {
++               attrib[0] = (w[4] & ~BITFIELD_MASK(9)) | (i * 2);
++               attrib[1] = w[5];
++               memset(&dst.data[4], 0, 4 * sizeof(uint32_t));
++            } else if (src != &null_desc) {
++               attrib[0] = (w[2] & 0xfffffc00) | (i * 2);
++            }
++            memcpy(&attribs[i], attrib, sizeof(attrib));
++         }
++
++         ((struct panvk_opaque_desc *)tables[t])[i] = dst;
++      }
++   }
++}
++
+ VkResult
+ panvk_per_arch(cmd_prepare_shader_desc_tables)(
+    struct panvk_cmd_buffer *cmdbuf,
+@@ -175,6 +244,9 @@ panvk_per_arch(cmd_prepare_shader_desc_tables)(
+    bool fill_image_table,
+    struct panvk_shader_desc_state *shader_desc_state)
+ {
++   void *tables[PANVK_BIFROST_DESC_TABLE_COUNT] = {0};
++   struct mali_attribute_packed *attribs = NULL;
++
+    for (uint32_t i = 0; i < ARRAY_SIZE(desc_info->others.count); i++) {
+       uint32_t desc_count =
+          desc_info->others.count[i] +
+@@ -191,6 +263,7 @@ panvk_per_arch(cmd_prepare_shader_desc_tables)(
+          return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+ 
+       shader_desc_state->tables[i] = ptr.gpu;
++      tables[i] = ptr.cpu;
+ 
+       if (i == PANVK_BIFROST_DESC_TABLE_UBO)
+          panvk_cmd_fill_dyn_ubos(desc_state, desc_info, ptr.cpu, desc_count);
+@@ -203,9 +276,15 @@ panvk_per_arch(cmd_prepare_shader_desc_tables)(
+             return VK_ERROR_OUT_OF_DEVICE_MEMORY;
+ 
+          shader_desc_state->img_attrib_table = ptr.gpu;
++         attribs = ptr.cpu;
+       }
+    }
+ 
++   shader_desc_state->tables_filled =
++      panvk_can_fill_desc_tables(desc_info, fill_image_table);
++   if (shader_desc_state->tables_filled)
++      panvk_fill_desc_tables(desc_state, desc_info, tables, attribs);
++
+    struct panvk_device *dev = to_panvk_device(cmdbuf->vk.base.device);
+ 
+    u_foreach_bit(i, desc_info->direct_set_mask) {
+diff --git a/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c b/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c
+index d04cb7701f5..b64ad98c89d 100644
+--- a/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c
++++ b/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c
+@@ -45,6 +45,7 @@ struct lower_desc_info {
+    struct lower_desc_map others[PANVK_BIFROST_DESC_TABLE_COUNT];
+    uint32_t direct_tables;
+    uint32_t direct_set_mask;
++   bool copies_are_late;
+ #else
+    uint32_t dummy_sampler_handle;
+    uint32_t dyn_bufs_start;
+@@ -1275,6 +1276,9 @@ fill_copy_descs_for_binding(struct lower_desc_ctx *ctx, unsigned set,
+ 
+          assert(dst_table < PANVK_BIFROST_DESC_TABLE_COUNT);
+          map = &ctx->desc_info.others[dst_table];
++         ctx->desc_info.copies_are_late |=
++            (binding_layout->flags &
++             VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT) != 0;
+       }
+ #else
+       map = &ctx->desc_info.dyn_bufs;
+@@ -1543,6 +1547,7 @@ upload_shader_desc_info(struct panvk_device *dev,
+    }
+    desc_info->direct_tables = lower_info->direct_tables;
+    desc_info->direct_set_mask = lower_info->direct_set_mask;
++   desc_info->copies_are_late = lower_info->copies_are_late;
+ 
+    if (copy_count > 0) {
+       desc_info->others.map = panvk_pool_upload_aligned(
+diff --git a/src/panfrost/vulkan/panvk_vX_shader.c b/src/panfrost/vulkan/panvk_vX_shader.c
+index 7858e2e30c4..963428d5dc7 100644
+--- a/src/panfrost/vulkan/panvk_vX_shader.c
++++ b/src/panfrost/vulkan/panvk_vX_shader.c
+@@ -1840,6 +1840,7 @@ shader_desc_info_deserialize(struct panvk_device *dev,
+ 
+    shader->desc_info.direct_tables = blob_read_uint32(blob);
+    shader->desc_info.direct_set_mask = blob_read_uint32(blob);
++   shader->desc_info.copies_are_late = blob_read_uint8(blob);
+ 
+    if (others_count) {
+       struct panvk_pool_alloc_info alloc_info = {
+@@ -2029,6 +2030,7 @@ shader_desc_info_serialize(struct blob *blob,
+ 
+    blob_write_uint32(blob, shader->desc_info.direct_tables);
+    blob_write_uint32(blob, shader->desc_info.direct_set_mask);
++   blob_write_uint8(blob, shader->desc_info.copies_are_late);
+ 
+    /* No need to wrap this one in panvk_priv_mem_readback(), because the
+     * GPU is not supposed to touch it. */

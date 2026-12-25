@@ -1,0 +1,102 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 19:02:26 +0000
+Subject: [PATCH] panvk: descriptor indexing features and limits on v7
+
+
+diff --git a/src/panfrost/vulkan/panvk_vX_physical_device.c b/src/panfrost/vulkan/panvk_vX_physical_device.c
+index 90b220c0bb6..a13d0f3cd3d 100644
+--- a/src/panfrost/vulkan/panvk_vX_physical_device.c
++++ b/src/panfrost/vulkan/panvk_vX_physical_device.c
+@@ -1111,75 +1111,37 @@ panvk_per_arch(get_physical_device_properties)(
+       .shaderInputAttachmentArrayNonUniformIndexingNative = false,
+       .robustBufferAccessUpdateAfterBind = PAN_ARCH >= 9,
+       .quadDivergentImplicitLod = false,
+-      .supportedDepthResolveModes =
+-         VK_RESOLVE_MODE_SAMPLE_ZERO_BIT | VK_RESOLVE_MODE_AVERAGE_BIT |
+-         VK_RESOLVE_MODE_MIN_BIT | VK_RESOLVE_MODE_MAX_BIT,
+-      .supportedStencilResolveModes = VK_RESOLVE_MODE_SAMPLE_ZERO_BIT |
+-                                      VK_RESOLVE_MODE_MIN_BIT |
+-                                      VK_RESOLVE_MODE_MAX_BIT,
+-      .independentResolveNone = true,
+-      .independentResolve = true,
+-      /* VK_KHR_driver_properties */
+-      .driverID = VK_DRIVER_ID_MESA_PANVK,
+-      .conformanceVersion = get_conformance_version(),
+-      .denormBehaviorIndependence =
+-         PAN_ARCH >= 9 ? VK_SHADER_FLOAT_CONTROLS_INDEPENDENCE_NONE
+-                       : VK_SHADER_FLOAT_CONTROLS_INDEPENDENCE_ALL,
+-      .roundingModeIndependence = VK_SHADER_FLOAT_CONTROLS_INDEPENDENCE_ALL,
+-      .shaderSignedZeroInfNanPreserveFloat16 = true,
+-      .shaderSignedZeroInfNanPreserveFloat32 = true,
+-      .shaderSignedZeroInfNanPreserveFloat64 = false,
+-      .shaderDenormPreserveFloat16 = true,
+-      .shaderDenormPreserveFloat32 = true,
+-      .shaderDenormPreserveFloat64 = true,
+-      .shaderDenormFlushToZeroFloat16 = true,
+-      .shaderDenormFlushToZeroFloat32 = true,
+-      .shaderDenormFlushToZeroFloat64 = true,
+-      .shaderRoundingModeRTEFloat16 = true,
+-      .shaderRoundingModeRTEFloat32 = true,
+-      .shaderRoundingModeRTEFloat64 = false,
+-      .shaderRoundingModeRTZFloat16 = true,
+-      .shaderRoundingModeRTZFloat32 = true,
+-      .shaderRoundingModeRTZFloat64 = false,
+-      /* VK_EXT_descriptor_indexing */
+-      .maxUpdateAfterBindDescriptorsInAllPools = MAX_UAB_DESCRIPTORS,
+-      .shaderUniformBufferArrayNonUniformIndexingNative = false,
+-      .shaderSampledImageArrayNonUniformIndexingNative = false,
+-      .shaderStorageBufferArrayNonUniformIndexingNative = false,
+-      .shaderStorageImageArrayNonUniformIndexingNative = false,
+-      .shaderInputAttachmentArrayNonUniformIndexingNative = false,
+-      .robustBufferAccessUpdateAfterBind = PAN_ARCH >= 9,
+-      .quadDivergentImplicitLod = false,
+       .maxPerStageDescriptorUpdateAfterBindSamplers =
+-         PAN_ARCH >= 9 ? MAX_PER_STAGE_SAMPLERS : 0,
++         MAX_PER_STAGE_UAB_SAMPLERS,
+       .maxPerStageDescriptorUpdateAfterBindUniformBuffers =
+-         PAN_ARCH >= 9 ? MAX_PER_STAGE_UNIFORM_BUFFERS : 0,
++         MAX_PER_STAGE_UNIFORM_BUFFERS,
+       .maxPerStageDescriptorUpdateAfterBindStorageBuffers =
+-         PAN_ARCH >= 9 ? MAX_PER_STAGE_STORAGE_BUFFERS : 0,
++         MAX_PER_STAGE_STORAGE_BUFFERS,
+       .maxPerStageDescriptorUpdateAfterBindSampledImages =
+-         PAN_ARCH >= 9 ? MAX_PER_STAGE_SAMPLED_IMAGES : 0,
++         MAX_PER_STAGE_UAB_SAMPLED_IMAGES,
+       .maxPerStageDescriptorUpdateAfterBindStorageImages =
+-         PAN_ARCH >= 9 ? MAX_PER_STAGE_STORAGE_IMAGES : 0,
++         MAX_PER_STAGE_STORAGE_IMAGES,
+       .maxPerStageDescriptorUpdateAfterBindInputAttachments =
+-         PAN_ARCH >= 9 ? MAX_PER_STAGE_INPUT_ATTACHMENTS : 0,
++         MAX_PER_STAGE_INPUT_ATTACHMENTS,
+       .maxPerStageUpdateAfterBindResources =
+-         PAN_ARCH >= 9 ? MAX_PER_STAGE_RESOURCES : 0,
++         MAX_PER_STAGE_RESOURCES +
++            (MAX_PER_STAGE_UAB_SAMPLED_IMAGES - MAX_PER_STAGE_SAMPLED_IMAGES),
+       .maxDescriptorSetUpdateAfterBindSamplers =
+-         PAN_ARCH >= 9 ? MAX_PER_SET_SAMPLERS : 0,
++         MAX_PER_SET_SAMPLERS,
+       .maxDescriptorSetUpdateAfterBindUniformBuffers =
+-         PAN_ARCH >= 9 ? MAX_PER_SET_UNIFORM_BUFFERS : 0,
++         MAX_PER_SET_UNIFORM_BUFFERS,
+       .maxDescriptorSetUpdateAfterBindUniformBuffersDynamic =
+-         PAN_ARCH >= 9 ? MAX_DYNAMIC_UNIFORM_BUFFERS : 0,
++         MAX_DYNAMIC_UNIFORM_BUFFERS,
+       .maxDescriptorSetUpdateAfterBindStorageBuffers =
+-         PAN_ARCH >= 9 ? MAX_PER_SET_STORAGE_BUFFERS : 0,
++         MAX_PER_SET_STORAGE_BUFFERS,
+       .maxDescriptorSetUpdateAfterBindStorageBuffersDynamic =
+-         PAN_ARCH >= 9 ? MAX_DYNAMIC_STORAGE_BUFFERS : 0,
++         MAX_DYNAMIC_STORAGE_BUFFERS,
+       .maxDescriptorSetUpdateAfterBindSampledImages =
+-         PAN_ARCH >= 9 ? MAX_PER_SET_SAMPLED_IMAGES : 0,
++         MAX_PER_SET_SAMPLED_IMAGES,
+       .maxDescriptorSetUpdateAfterBindStorageImages =
+-         PAN_ARCH >= 9 ? MAX_PER_SET_STORAGE_IMAGES : 0,
++         MAX_PER_SET_STORAGE_IMAGES,
+       .maxDescriptorSetUpdateAfterBindInputAttachments =
+-         PAN_ARCH >= 9 ? MAX_PER_SET_INPUT_ATTACHMENTS : 0,
++         MAX_PER_SET_INPUT_ATTACHMENTS,
+       .supportedDepthResolveModes = VK_RESOLVE_MODE_SAMPLE_ZERO_BIT |
+                                     VK_RESOLVE_MODE_AVERAGE_BIT |
+                                     VK_RESOLVE_MODE_MIN_BIT |

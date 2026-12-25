@@ -1,0 +1,36 @@
+upstream	1
+# Mesa's PanVK, for this app alone. birdOS's own OpenGL driver is another, older Mesa and stays as it is.
+# Patches 1 to 15 come from other people (README.md says from where), 16 to 25 are ours.
+git	mesa	https://gitlab.freedesktop.org/mesa/mesa.git	26.3.3	fdf425f62482414d8de33b623f2519819b5cb6a0
+patch	mesa	patches/0001-spirv-OpImage-keeps-the-non-uniformity-of-its.patch	Keeps a texture list's index per pixel when a shader reads single texels
+patch	mesa	patches/0002-bifrost-count-every-register-write-in-a-clause.patch	A shader could need two register writes where the chip has room for one
+patch	mesa	patches/0003-bifrost-check-IADD-ISUB.v2i16-swizzle-pairs.patch	Two 16-bit additions the chip can't encode were built anyway
+patch	mesa	patches/0004-pan-bi-align-Bifrost-spill-slots-to-the-spille.patch	Values put aside in memory overwrote each other and drew spikes
+patch	mesa	patches/0005-bifrost-f16-f32-conversions-follow-the-fp16-fl.patch	Rounds very small 16-bit numbers the way the program asked
+patch	mesa	patches/0006-bifrost-use-the-fp32-udiv-correction-path.patch	32-bit division takes fewer steps
+patch	mesa	patches/0007-panfrost-v7-alpha-low-1555-formats-sampled-RGB.patch	More texture formats the chip can read
+patch	mesa	patches/0008-bifrost-64-bit-atomic-arithmetic-as-compare-ex.patch	64-bit counters shared between shader threads work
+patch	mesa	patches/0009-pan-bi-Specialize-every-block-of-each-unified.patch	A vertex shader does its work once, not three times
+patch	mesa	patches/0010-pan-bi-combine-word-aligned-global-loads-on-Ma.patch	Reads neighbouring words together
+patch	mesa	patches/0011-pan-bi-expose-aligned-global-load-offsets-befo.patch	Lets more reads be put together
+patch	mesa	patches/0012-bifrost-allocate-one-result-word-for-G31-X-onl.patch	Reads one word where only one is wanted
+patch	mesa	patches/0013-bifrost-sink-resident-G31-invocation-ID-spills.patch	Keeps fewer registers busy for the vertex number
+patch	mesa	patches/0014-pan-bi-Mali-G31-and-G51-Bifrost-7.0-subgroups.patch	Uses the Mali-G31's groups of four, not eight, which it stopped at
+patch	mesa	patches/0015-nir-lower_idiv-add-an-fp32-correction-path-for.patch	The division of patch 6
+patch	mesa	patches/0016-panvk-build-for-Bifrost-v7-only-without-the-en.patch	Builds for this chip alone and starts without a switch in the environment
+patch	mesa	patches/0017-pan-bi-use-the-GPU-s-real-warp-width-for-WMASK.patch	Group operations use groups of four as well
+patch	mesa	patches/0018-panvk-read-large-texture-arrays-from-a-descrip.patch	Lists of thousands of textures, which RT64 needs
+patch	mesa	patches/0019-nir-gcm-keep-lowered-Bifrost-texture-instructi.patch	Keeps a texture read inside the loop that picks its texture
+patch	mesa	patches/0020-panvk-descriptor-indexing-features-and-limits.patch	Says that those lists are there, with their true limits
+patch	mesa	patches/0021-panvk-fill-the-descriptor-tables-of-a-draw-on.patch	The processor fills a draw's tables, so no extra job runs before the draw
+patch	mesa	patches/0022-pan-bi-stop-looking-for-loop-blocks-once-nothi.patch	Big shaders compile in seconds instead of minutes, part 1 of 3
+patch	mesa	patches/0023-pan-bi-allocate-registers-for-big-shaders-with.patch	Part 2 of 3: one graph for all values that don't fit
+patch	mesa	patches/0024-pan-bi-count-live-values-as-they-change.patch	Part 3 of 3: counts live values as they change
+patch	mesa	patches/0025-util-a-folder-for-this-driver-s-shaders-alone.patch	Keeps compiled shaders apart from the OpenGL driver's
+git	wayland-protocols	https://gitlab.freedesktop.org/wayland/wayland-protocols.git	1.49	ee78491a237eaff9389a0ccf8680521d074407d3
+git	vulkan-headers	https://github.com/KhronosGroup/Vulkan-Headers	1.4.372	b32b336a4e540ca06c830c48deee337b6f5bca20
+git	vulkan-loader	https://github.com/KhronosGroup/Vulkan-Loader	1.4.372	624db06fcf3e47160a13aa9651601dc0f147c0dd
+# The version and patches (tools/system/sdl2-*.patch) of birdOS's own SDL. Only this one is built with Vulkan.
+git	sdl	https://github.com/libsdl-org/SDL	2.30.12	8236e01a9f758d15927624925c6043f84d8a261f
+# Ubuntu's is too old for this Mesa
+git	meson	https://github.com/mesonbuild/meson	1.8.2	5a82ea0501736a666ca9cc003ea0774f8219fd65

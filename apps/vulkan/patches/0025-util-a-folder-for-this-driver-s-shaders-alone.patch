@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 19:43:22 +0000
+Subject: [PATCH] util: a folder for this driver's shaders alone
+
+birdOS's OpenGL driver is another Mesa and reads MESA_SHADER_CACHE_DIR too.
+PANVK_CACHE_DIR moves only the shaders of the Vulkan add-on.
+
+diff --git a/src/util/disk_cache.c b/src/util/disk_cache.c
+index 3aaa4a8bf66..99aa0c51c7c 100644
+--- a/src/util/disk_cache.c
++++ b/src/util/disk_cache.c
+@@ -147,7 +147,8 @@ disk_cache_type_create(const char *gpu_name,
+          goto path_fail;
+    }
+ 
+-   if (!os_get_option("MESA_SHADER_CACHE_DIR") && !os_get_option("MESA_GLSL_CACHE_DIR"))
++   if (!os_get_option("PANVK_CACHE_DIR") &&
++       !os_get_option("MESA_SHADER_CACHE_DIR") && !os_get_option("MESA_GLSL_CACHE_DIR"))
+       disk_cache_touch_cache_user_marker(cache->path);
+ 
+    cache->type = cache_type;
+@@ -232,7 +233,8 @@ disk_cache_create(const char *gpu_name, const char *driver_id,
+       /* Since switching the default cache to <mesa_shader_cache_db>, remove the
+        * old cache folder if it hasn't been modified for more than 7 days.
+        */
+-      if (!os_get_option("MESA_SHADER_CACHE_DIR") && !os_get_option("MESA_GLSL_CACHE_DIR") &&
++      if (!os_get_option("PANVK_CACHE_DIR") &&
++          !os_get_option("MESA_SHADER_CACHE_DIR") && !os_get_option("MESA_GLSL_CACHE_DIR") &&
+           disk_cache_enabled())
+          disk_cache_delete_old_cache();
+    } else if (debug_get_bool_option("MESA_DISK_CACHE_MULTI_FILE", true)) {
+diff --git a/src/util/disk_cache_os.c b/src/util/disk_cache_os.c
+index 15b6a819b68..09438d113a2 100644
+--- a/src/util/disk_cache_os.c
++++ b/src/util/disk_cache_os.c
+@@ -987,7 +987,10 @@ disk_cache_generate_cache_dir(void *mem_ctx, const char *gpu_name,
+          cache_dir_name = CACHE_DIR_NAME_DB;
+    }
+ 
+-   const char *path = os_get_option_secure("MESA_SHADER_CACHE_DIR");
++   const char *path = os_get_option_secure("PANVK_CACHE_DIR");
++
++   if (!path)
++      path = os_get_option_secure("MESA_SHADER_CACHE_DIR");
+ 
+    if (!path) {
+       path = os_get_option_secure("MESA_GLSL_CACHE_DIR");

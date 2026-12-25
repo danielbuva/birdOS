@@ -1,0 +1,37 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Brian Degenhardt <bmd@bmdhacks.com>
+Date: Thu, 5 Nov 2026 21:57:57 -0800
+Subject: [PATCH] spirv: OpImage keeps the non-uniformity of its sampled image
+
+glslang decorates the loads of texelFetch(sampler2D(tex[nonuniformEXT(i)],
+smp), ...) with NonUniform, not the OpSampledImage built from them, and
+the OpImage that feeds the fetch comes from that. vtn gave OpSampledImage
+the propagated non-uniform flag the sampling instructions read, but
+OpImage looked only at its operand's decoration, so the fetch lost it and
+nir_lower_non_uniform_access never saw the access.
+
+Take propagated_non_uniform into account in OpImage too.
+
+diff --git a/src/compiler/spirv/spirv_to_nir.c b/src/compiler/spirv/spirv_to_nir.c
+index c04e821316b..2a1e1ddb632 100644
+--- a/src/compiler/spirv/spirv_to_nir.c
++++ b/src/compiler/spirv/spirv_to_nir.c
+@@ -2994,10 +2994,17 @@ vtn_handle_texture(struct vtn_builder *b, SpvOp opcode,
+       vtn_push_sampled_image(b, w[2], si, access & ACCESS_NON_UNIFORM);
+       return;
+    } else if (opcode == SpvOpImage) {
++      struct vtn_value *sampled_val = vtn_untyped_value(b, w[3]);
+       struct vtn_sampled_image si = vtn_get_sampled_image(b, w[3]);
+ 
++      /* The sampled image may be non-uniform without being decorated: an
++       * OpSampledImage of a decorated image or sampler is, and compilers
++       * leave the decoration on the loads, not on it (glslang does for
++       * texelFetch(sampler2D(tex[nonuniformEXT(i)], smp), ...)). The image
++       * it returns is no less non-uniform. The sampling instructions
++       * already take this from propagated_non_uniform. */
+       enum gl_access_qualifier access = 0;
+-      if (vtn_value_is_non_uniform(b, vtn_untyped_value(b, w[3])))
++      if (vtn_value_is_non_uniform(b, sampled_val) || sampled_val->propagated_non_uniform)
+          access |= ACCESS_NON_UNIFORM;
+ 
+       vtn_push_image(b, w[2], si.image, access & ACCESS_NON_UNIFORM);

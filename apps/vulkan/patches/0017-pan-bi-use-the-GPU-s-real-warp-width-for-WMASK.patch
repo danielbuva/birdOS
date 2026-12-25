@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 18:57:39 +0000
+Subject: [PATCH] pan/bi: use the GPU's real warp width for WMASK and CLPER on
+ Bifrost
+
+
+diff --git a/src/panfrost/compiler/bifrost/bifrost_compile.c b/src/panfrost/compiler/bifrost/bifrost_compile.c
+index 9a46414e23e..415be66a0bb 100644
+--- a/src/panfrost/compiler/bifrost/bifrost_compile.c
++++ b/src/panfrost/compiler/bifrost/bifrost_compile.c
+@@ -2019,7 +2019,8 @@ bi_emit_intrinsic(bi_builder *b, nir_intrinsic_instr *instr)
+          break;
+       }
+       enum bi_subgroup subgroup =
+-         bi_subgroup_from_cluster_size(pan_subgroup_size(b->shader->arch));
++         bi_subgroup_from_cluster_size(
++            bifrost_subgroup_size(b->shader->arch, b->shader->inputs->model));
+       bi_wmask_to(b, dst, bi_src_index(&instr->src[0]), subgroup, 0);
+       break;
+    }
+@@ -2036,7 +2037,8 @@ bi_emit_intrinsic(bi_builder *b, nir_intrinsic_instr *instr)
+       enum bi_inactive_result inactive_result = BI_INACTIVE_RESULT_ZERO;
+       enum bi_lane_op lane_op = BI_LANE_OP_NONE;
+       enum bi_subgroup subgroup =
+-         bi_subgroup_from_cluster_size(pan_subgroup_size(b->shader->arch));
++         bi_subgroup_from_cluster_size(
++            bifrost_subgroup_size(b->shader->arch, b->shader->inputs->model));
+       bi_clper_i32_to(b, dst,
+                       bi_src_index(&instr->src[0]),
+                       bi_byte(bi_src_index(&instr->src[1]), 0),

@@ -95,6 +95,7 @@ only what the task needs:
 | File transfer, the file browser, and Wi-Fi or a phone form for an app's job | [TRANSFER](docs/TRANSFER.md) |
 | SSH and SFTP from a computer: the safety design | [REMOTE_ACCESS](docs/REMOTE_ACCESS.md) |
 | Web browser: WPE WebKit, its buttons and its closed box | [browser](apps/browser/README.md) |
+| Vulkan for ports, the experimental add-on: driver patches, what it costs, what is owed | [vulkan](apps/vulkan/README.md) |
 | Game guides: where they come from, the in-game reader, Menu + Y | [guide](apps/guide/README.md) |
 | Moonlight: PC games over Wi-Fi, delay part by part, what others ship | [MOONLIGHT](docs/MOONLIGHT.md) |
 | Playing together: two handhelds over Wi-Fi, what works, saves | [NETPLAY](docs/NETPLAY.md) |

@@ -1,0 +1,6 @@
+#version 450
+layout(local_size_x=64) in;
+layout(set=0,binding=0) buffer O { uint o[]; };
+layout(set=0,binding=1) readonly buffer I { uint a[]; };
+void main(){ uint i=gl_GlobalInvocationID.x; uint x=a[2*i], y=a[2*i+1];
+ o[4*i]=x/y; o[4*i+1]=x%y; o[4*i+2]=uint(int(x)/max(int(y&0xffffu),1)); o[4*i+3]=(x>>(y&31u))*y; }

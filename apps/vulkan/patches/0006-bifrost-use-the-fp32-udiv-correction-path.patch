@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Brian Degenhardt <bmd@bmdhacks.com>
+Date: Mon, 16 Nov 2026 11:50:47 -0800
+Subject: [PATCH] bifrost: use the fp32 udiv correction path
+
+Bifrost has no high multiply, so the default 32-bit division lowering's
+two umul_high expand into many instructions. Turn on
+fp32_udiv_correction before Valhall: the quotient comes from the fp32
+reciprocal and is corrected in fp32, with low multiplies only.
+
+The path needs frcp within [-128, +7] ulp of 1/d. Bifrost's FRCP and
+the FRCP_APPROX sequence used without fp32 transcendentals are within a
+few ulp.
+
+diff --git a/src/panfrost/compiler/bifrost/bifrost_nir.c b/src/panfrost/compiler/bifrost/bifrost_nir.c
+index b4a42f282c8..01f61ffa186 100644
+--- a/src/panfrost/compiler/bifrost/bifrost_nir.c
++++ b/src/panfrost/compiler/bifrost/bifrost_nir.c
+@@ -1051,6 +1051,8 @@ bifrost_postprocess_nir(nir_shader *nir,
+ 
+    const nir_lower_idiv_options lower_idiv_opts = {
+       .allow_fp16 = true,
++      /* Bifrost has no high multiply: divide from the fp32 reciprocal. */
++      .fp32_udiv_correction = gpu_arch < 9,
+    };
+    NIR_PASS(_, nir, nir_lower_idiv, &lower_idiv_opts);
+ 

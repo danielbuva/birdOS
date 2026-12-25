@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Brian Degenhardt <bmd@bmdhacks.com>
+Date: Tue, 8 Dec 2026 14:28:44 -0800
+Subject: [PATCH] pan/bi: Specialize every block of each unified IDVS copy
+
+bifrost_make_unified_idvs_shader makes one copy of the vertex shader per
+output kind (position, attribute, varying), each under an if on
+load_shader_output_pan, and then replaces load_shader_output_pan inside
+each copy with that copy's constant. It did the replacement only in the
+first then-block of each if. pan_nir_lower_vs_outputs puts the output
+stores, and the load_shader_output_pan that guards them, after the
+shader's own control flow, so in any vertex shader with an if or a loop
+nothing was specialized: every copy kept every output store behind a
+runtime test, all three copies were the whole shader, and nir_opt_gcm
+then hoisted the work the copies share above all three, where it stays
+live across them and spills.
+
+Walk every block of each copy's if instead.
+
+On 85 RPCS3-generated vertex shaders compiled for v12: shaders that
+spill 83 -> 24, spills 11951 -> 814, fills 36091 -> 1140, instructions
+406495 -> 160874. The position copy of the largest drops from 2892 to
+577 NIR instructions.
+Each copy now holds only its own stores, so the no-point-size variant,
+which patches out the last point-size store, removes the only one.
+Shaders without control flow, fragment shaders and v9 to v11 compile
+to the same code.
+
+Fixes: 770ceddeb62 ("pan: Inline specialized IDVS variants for v12+")
+
+diff --git a/src/panfrost/compiler/bifrost/bifrost_nir.c b/src/panfrost/compiler/bifrost/bifrost_nir.c
+index ea26eb67e8b..affa271e92f 100644
+--- a/src/panfrost/compiler/bifrost/bifrost_nir.c
++++ b/src/panfrost/compiler/bifrost/bifrost_nir.c
+@@ -1292,7 +1292,7 @@ bifrost_make_unified_idvs_shader(nir_shader *nir)
+    b->cursor = nir_before_impl(impl);
+    nir_def *shader_output = nir_load_shader_output_pan(b);
+ 
+-   nir_block *out_blocks[VA_SHADER_OUTPUT_COUNT] = {NULL};
++   nir_if *out_ifs[VA_SHADER_OUTPUT_COUNT] = {NULL};
+ 
+    for (enum va_shader_output out = 0; out < VA_SHADER_OUTPUT_COUNT; ++out) {
+       nir_def *cond =
+@@ -1302,21 +1302,22 @@ bifrost_make_unified_idvs_shader(nir_shader *nir)
+                                      NULL);
+       nir_pop_if(b, NULL);
+ 
+-      out_blocks[out] = nir_if_first_then_block(nif);
++      out_ifs[out] = nif;
+    }
+ 
+    /* After messing around with the CFG, reindex blocks. */
+    nir_index_blocks(impl);
+ 
+    /* This is more or less what nir_inline_sysval does, except that it uses a
+-    * different constant depending on which of the out_blocks the intrinsic
++    * different constant depending on which of the copies the intrinsic
+     * instruction is in.
++    *
++    * Every block of a copy is walked, not only its first: the output stores
++    * and the load_shader_output_pan that guards them come after the shader's
++    * own control flow (pan_nir_lower_vs_outputs puts them at the end).
+     */
+    for (enum va_shader_output out = 0; out < VA_SHADER_OUTPUT_COUNT; ++out) {
+-      nir_block *out_block = out_blocks[out];
+-      assert(out_block);
+-
+-      nir_foreach_block_in_cf_node_safe(block, &out_block->cf_node) {
++      nir_foreach_block_in_cf_node_safe(block, &out_ifs[out]->cf_node) {
+          nir_foreach_instr_safe(instr, block) {
+             if (instr->type != nir_instr_type_intrinsic)
+                continue;

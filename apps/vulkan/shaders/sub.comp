@@ -1,0 +1,21 @@
+#version 450
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_KHR_shader_subgroup_ballot : require
+#extension GL_KHR_shader_subgroup_arithmetic : require
+#extension GL_KHR_shader_subgroup_shuffle : require
+#extension GL_KHR_shader_subgroup_vote : require
+layout(local_size_x=64) in;
+layout(set=0,binding=0) buffer O { uint o[]; };
+void main(){
+ uint i=gl_LocalInvocationIndex, s=gl_SubgroupSize, id=gl_SubgroupInvocationID;
+ uint bad=0;
+ uvec4 all=subgroupBallot(true);
+ if(subgroupBallotBitCount(all)!=s) bad|=1u;
+ if(subgroupAdd(1u)!=s) bad|=2u;
+ if(subgroupExclusiveAdd(1u)!=id) bad|=4u;
+ if(subgroupShuffle(i,s-1u-id)!=i-id+(s-1u-id)) bad|=8u;
+ if(subgroupBroadcastFirst(i)!=i-id) bad|=16u;
+ if((i&1u)==1u){ if(subgroupAdd(1u)!=s/2u) bad|=32u; if(subgroupBallotFindLSB(subgroupBallot(true))!=1u) bad|=64u; }
+ if(subgroupAny(id>=s)) bad|=128u;
+ o[i]=bad; o[64+i]=s; o[128+i]=id;
+}

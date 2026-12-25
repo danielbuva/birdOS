@@ -1,0 +1,49 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Pedro Perez <pjperez@users.noreply.github.com>
+Date: Sun, 8 Nov 2026 19:28:03 +0100
+Subject: [PATCH] pan/bi: align Bifrost spill slots to the spilled value's size
+
+bi_spill_register gave a spilled vector its natural alignment only on
+Valhall and 4 bytes on Bifrost, and bi_lower_spill aligns its slots
+relative to a base that is not aligned. A vec4 could then be spilled
+with STORE.i128.tl at an offset like 0x48.
+
+The Mali-G52 does not store such an access as given: the scalars
+spilled next to it read back clobbered. In a God of War skinning vertex
+shader (via Vita3K, 64 registers, 21 spills) the vertex and instance
+IDs spilled at 0x44 and 0x40 came back wrong after a vec4 spill at
+0x48, so the varying stores addressed by them landed 4 slots apart:
+most positions went unwritten and the triangles that used them became
+spikes across the screen. Scalar-only spills were unaffected.
+
+Align a spilled value to its size on every architecture, and the base
+of the SSA spills to 16 bytes. Fixes the spikes; the shader's positions
+all land (malisx2 tools/bdatest gxmvs, RG Vita).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+diff --git a/src/panfrost/compiler/bifrost/bi_ra.c b/src/panfrost/compiler/bifrost/bi_ra.c
+index 3d05ab18cae..b156b364183 100644
+--- a/src/panfrost/compiler/bifrost/bi_ra.c
++++ b/src/panfrost/compiler/bifrost/bi_ra.c
+@@ -806,7 +806,10 @@ bi_spill_register(bi_context *ctx, bi_index index, uint32_t offset,
+    assert(index.value < ctx->ssa_alloc);
+    unsigned channels = ctx->reg_alignment[index.value] / 4;
+    assert(channels > 0);
+-   unsigned alignment = (ctx->arch >= 9) ? ctx->reg_alignment[index.value] : 4;
++   /* Natural alignment on Bifrost too: the Mali-G52 does not store a
++    * 128-bit TLS access at an offset that is only 4-byte aligned (0x48) as
++    * given, and the scalars spilled next to it read back clobbered. */
++   unsigned alignment = ctx->reg_alignment[index.value];
+ 
+    /* first figure out the alignment we will need, based on the
+     * maximum count we see
+@@ -1312,6 +1315,8 @@ bi_register_allocate(bi_context *ctx)
+             UNREACHABLE("Blend shaders may not spill");
+ 
+          bi_spill_ssa(ctx, regs_to_use);
++         /* bi_lower_spill aligns its slots relative to this base. */
++         spill_count = ALIGN_POT(spill_count, 16);
+          spill_count += bi_lower_spill(ctx, spill_count);
+ 
+          /* By default, we use packed TLS addressing on Valhall.

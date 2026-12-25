@@ -1,0 +1,427 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 19:45:19 +0000
+Subject: [PATCH] pan/bi: allocate registers for big shaders without a new
+ graph per spill
+
+RT64's general shader (16,000 nodes) needs 176 spills after the first pass, and
+each built liveness and interference from nothing: minutes. Now the chosen node
+is taken out of the graph and only the solver runs again, so two graphs are
+enough. Spills and fills stay as they were (532 and 1,561, from 532 and 1,559).
+Also: a node's free registers come from one walk over its neighbours instead of
+one walk per register, dead nodes are skipped eight at a time, and constraints
+are built from the mask bits. Those three change no result.
+
+diff --git a/src/panfrost/compiler/bifrost/bi_ra.c b/src/panfrost/compiler/bifrost/bi_ra.c
+index 8619a05a58d..000983afccd 100644
+--- a/src/panfrost/compiler/bifrost/bi_ra.c
++++ b/src/panfrost/compiler/bifrost/bi_ra.c
+@@ -26,7 +26,8 @@ struct lcra_state {
+     */
+    nodearray *linear;
+ 
+-   /* Before solving, forced registers; after solving, solutions. */
++   /* Registers known before solving, and the solutions. ~0 is none. */
++   unsigned *forced;
+    unsigned *solutions;
+ 
+    /** Node which caused register allocation to fail */
+@@ -47,6 +48,7 @@ lcra_alloc_equations(unsigned node_count)
+    l->node_count = node_count;
+ 
+    l->linear = calloc(sizeof(l->linear[0]), node_count);
++   l->forced = calloc(sizeof(l->forced[0]), node_count);
+    l->solutions = calloc(sizeof(l->solutions[0]), node_count);
+    l->affinity = calloc(sizeof(l->affinity[0]), node_count);
+ 
+@@ -63,6 +65,7 @@ lcra_free(struct lcra_state *l)
+ 
+    free(l->linear);
+    free(l->affinity);
++   free(l->forced);
+    free(l->solutions);
+    free(l);
+ }
+@@ -79,93 +82,86 @@ lcra_add_node_interference(struct lcra_state *l, unsigned i, unsigned cmask_i,
+ 
+    /* The constraint bits are reversed from lcra.c so that register
+     * allocation can be done in parallel for every possible solution,
+-    * with lower-order bits representing smaller registers. */
++    * with lower-order bits representing smaller registers.
++    *
++    * Component a of j and component b of i collide when they are b - a
++    * registers apart, which is bit 7 + b - a forwards and 7 + a - b
++    * backwards. */
++   assert(cmask_i < 256 && cmask_j < 256);
+ 
+-   for (unsigned D = 0; D < 8; ++D) {
+-      if (cmask_i & (cmask_j << D)) {
+-         constraint_fw |= (1 << (7 + D));
+-         constraint_bw |= (1 << (7 - D));
+-      }
++   u_foreach_bit(a, cmask_j)
++      constraint_fw |= (cmask_i << 7) >> a;
+ 
+-      if (cmask_i & (cmask_j >> D)) {
+-         constraint_bw |= (1 << (7 + D));
+-         constraint_fw |= (1 << (7 - D));
+-      }
+-   }
++   u_foreach_bit(b, cmask_i)
++      constraint_bw |= (cmask_j << 7) >> b;
+ 
+    /* Use dense arrays after adding 256 elements */
+    nodearray_orr(&l->linear[j], i, constraint_fw, 256, l->node_count);
+    nodearray_orr(&l->linear[i], j, constraint_bw, 256, l->node_count);
+ }
+ 
+-static bool
+-lcra_test_linear(struct lcra_state *l, unsigned *solutions, unsigned i)
++/* The registers that node i can't have next to a node with this solution */
++
++static inline uint64_t
++lcra_forbidden(unsigned solution, nodearray_value constraint)
+ {
+-   signed constant = solutions[i];
++   assert(solution < 64);
+ 
+-   if (nodearray_is_sparse(&l->linear[i])) {
+-      nodearray_sparse_foreach(&l->linear[i], elem) {
+-         unsigned j = nodearray_sparse_key(elem);
+-         nodearray_value constraint = nodearray_sparse_value(elem);
++   return solution >= 7 ? (uint64_t)constraint << (solution - 7)
++                        : (uint64_t)constraint >> (7 - solution);
++}
+ 
+-         if (solutions[j] == ~0)
+-            continue;
++/* Every register that node i can't have, given the solutions so far */
+ 
+-         signed lhs = constant - solutions[j];
++static uint64_t
++lcra_test_linear(struct lcra_state *l, const unsigned *solutions, unsigned i)
++{
++   uint64_t forbidden = 0;
+ 
+-         if (lhs < -7 || lhs > 7)
+-            continue;
++   if (nodearray_is_sparse(&l->linear[i])) {
++      nodearray_sparse_foreach(&l->linear[i], elem) {
++         unsigned solution = solutions[nodearray_sparse_key(elem)];
+ 
+-         if (constraint & (1 << (lhs + 7)))
+-            return false;
++         if (solution != ~0)
++            forbidden |= lcra_forbidden(solution, nodearray_sparse_value(elem));
+       }
+ 
+-      return true;
++      return forbidden;
+    }
+ 
+-   nodearray_value *row = l->linear[i].dense;
++   const nodearray_value *row = l->linear[i].dense;
+ 
+    for (unsigned j = 0; j < l->node_count; ++j) {
+-      if (solutions[j] == ~0)
+-         continue;
+-
+-      signed lhs = constant - solutions[j];
+-
+-      if (lhs < -7 || lhs > 7)
+-         continue;
+-
+-      if (row[j] & (1 << (lhs + 7)))
+-         return false;
++      if (row[j] && solutions[j] != ~0)
++         forbidden |= lcra_forbidden(solutions[j], row[j]);
+    }
+ 
+-   return true;
++   return forbidden;
+ }
+ 
+ static bool
+ lcra_solve(struct lcra_state *l)
+ {
++   memcpy(l->solutions, l->forced, sizeof(l->solutions[0]) * l->node_count);
++
+    for (unsigned step = 0; step < l->node_count; ++step) {
+       if (l->solutions[step] != ~0)
+          continue;
+       if (l->affinity[step] == 0)
+          continue;
+ 
+-      bool succ = false;
+-
+-      u_foreach_bit64(r, l->affinity[step]) {
+-         l->solutions[step] = r;
++      uint64_t free_regs =
++         l->affinity[step] & ~lcra_test_linear(l, l->solutions, step);
+ 
+-         if (lcra_test_linear(l, l->solutions, step)) {
+-            succ = true;
+-            break;
+-         }
+-      }
+-
+-      /* Out of registers - prepare to spill */
+-      if (!succ) {
++      /* Out of registers - prepare to spill. The node keeps the last register
++       * that was tried. */
++      if (!free_regs) {
++         l->solutions[step] = util_last_bit64(l->affinity[step]) - 1;
+          l->spill_node = step;
+          return false;
+       }
++
++      l->solutions[step] = ffsll(free_regs) - 1;
+    }
+ 
+    return true;
+@@ -212,32 +208,46 @@ bi_liveness_ins_update_ra(uint8_t *live, bi_instr *ins)
+    }
+ }
+ 
+-static bool
+-liveness_block_update(bi_block *blk, unsigned temp_count)
++/* Live masks are bytes, one per node, but nearly all of them are zero in a big
++ * shader. Allocated in whole words, they can be merged and skipped eight at a
++ * time. */
++
++#define LIVE_BYTES(temp_count) ALIGN_POT(temp_count, sizeof(uint64_t))
++
++static void
++liveness_merge(uint8_t *dst, const uint8_t *src, unsigned temp_count)
+ {
+-   bool progress = false;
++   for (unsigned i = 0; i < temp_count; i += sizeof(uint64_t)) {
++      uint64_t d, s;
++      memcpy(&s, src + i, sizeof(s));
++
++      if (s) {
++         memcpy(&d, dst + i, sizeof(d));
++         d |= s;
++         memcpy(dst + i, &d, sizeof(d));
++      }
++   }
++}
+ 
++/* live is scratch space */
++static bool
++liveness_block_update(bi_block *blk, uint8_t *live, unsigned temp_count)
++{
+    /* live_out[s] = sum { p in succ[s] } ( live_in[p] ) */
+-   bi_foreach_successor(blk, succ) {
+-      for (unsigned i = 0; i < temp_count; ++i)
+-         blk->live_out[i] |= succ->live_in[i];
+-   }
++   bi_foreach_successor(blk, succ)
++      liveness_merge(blk->live_out, succ->live_in, temp_count);
+ 
+-   uint8_t *live = ralloc_array(blk, uint8_t, temp_count);
+-   memcpy(live, blk->live_out, temp_count);
++   memcpy(live, blk->live_out, LIVE_BYTES(temp_count));
+ 
+    bi_foreach_instr_in_block_rev(blk, ins)
+       bi_liveness_ins_update_ra(live, ins);
+ 
+    /* To figure out progress, diff live_in */
++   if (!memcmp(blk->live_in, live, LIVE_BYTES(temp_count)))
++      return false;
+ 
+-   for (unsigned i = 0; (i < temp_count) && !progress; ++i)
+-      progress |= (blk->live_in[i] != live[i]);
+-
+-   ralloc_free(blk->live_in);
+-   blk->live_in = live;
+-
+-   return progress;
++   memcpy(blk->live_in, live, LIVE_BYTES(temp_count));
++   return true;
+ }
+ 
+ /* Globally, liveness analysis uses a fixed-point algorithm based on a
+@@ -251,13 +261,14 @@ bi_compute_liveness_ra(bi_context *ctx)
+ {
+    u_worklist worklist;
+    bi_worklist_init(ctx, &worklist);
++   uint8_t *live = malloc(LIVE_BYTES(ctx->ssa_alloc));
+ 
+    bi_foreach_block(ctx, block) {
+       ralloc_free(block->live_in);
+       ralloc_free(block->live_out);
+ 
+-      block->live_in = rzalloc_array(block, uint8_t, ctx->ssa_alloc);
+-      block->live_out = rzalloc_array(block, uint8_t, ctx->ssa_alloc);
++      block->live_in = rzalloc_array(block, uint8_t, LIVE_BYTES(ctx->ssa_alloc));
++      block->live_out = rzalloc_array(block, uint8_t, LIVE_BYTES(ctx->ssa_alloc));
+ 
+       bi_worklist_push_tail(&worklist, block);
+    }
+@@ -269,12 +280,13 @@ bi_compute_liveness_ra(bi_context *ctx)
+       /* Update liveness information. If we made progress, we need to
+        * reprocess the predecessors
+        */
+-      if (liveness_block_update(blk, ctx->ssa_alloc)) {
++      if (liveness_block_update(blk, live, ctx->ssa_alloc)) {
+          bi_foreach_predecessor(blk, pred)
+             bi_worklist_push_head(&worklist, *pred);
+       }
+    }
+ 
++   free(live);
+    u_worklist_fini(&worklist);
+ }
+ 
+@@ -358,6 +370,17 @@ bi_mark_interference(bi_block *block, struct lcra_state *l, uint8_t *live,
+          l->affinity[node] &= affinity;
+ 
+          for (unsigned i = 0; i < node_count; ++i) {
++            /* Skip eight dead nodes at a time */
++            uint64_t eight;
++            if (i % sizeof(eight) == 0) {
++               memcpy(&eight, live + i, sizeof(eight));
++
++               if (!eight) {
++                  i += sizeof(eight) - 1;
++                  continue;
++               }
++            }
++
+             uint8_t r = live[i];
+ 
+             /* Nodes only interfere if they occupy
+@@ -457,7 +480,7 @@ bi_compute_interference(bi_context *ctx, struct lcra_state *l, bool full_regs,
+    bi_postra_liveness(ctx);
+ 
+    bi_foreach_block_rev(ctx, blk) {
+-      uint8_t *live = mem_dup(blk->live_out, ctx->ssa_alloc);
++      uint8_t *live = mem_dup(blk->live_out, LIVE_BYTES(ctx->ssa_alloc));
+ 
+       bi_mark_interference(blk, l, live, blk->reg_live_out, ctx->ssa_alloc,
+                            ctx->inputs->is_blend, contains_blend, !full_regs,
+@@ -561,14 +584,12 @@ bi_allocate_registers(bi_context *ctx, bool *success, bool full_regs)
+       }
+ 
+       /* Try to coalesce */
+-      if (affinity & BITFIELD64_BIT(reg)) {
++      if ((affinity & BITFIELD64_BIT(reg)) &&
++          !(lcra_test_linear(l, l->solutions, node) & BITFIELD64_BIT(reg)))
+          l->solutions[node] = reg;
+-
+-         if (!lcra_test_linear(l, l->solutions, node))
+-            l->solutions[node] = ~0;
+-      }
+    }
+ 
++   memcpy(l->forced, l->solutions, sizeof(l->solutions[0]) * l->node_count);
+    *success = lcra_solve(l);
+ 
+    return l;
+@@ -650,10 +671,10 @@ bi_rewrite_index_src_single(bi_instr *ins, bi_index old, bi_index new)
+ 
+ /* If register allocation fails, find the best spill node */
+ 
+-static signed
+-bi_choose_spill_node(bi_context *ctx, struct lcra_state *l)
++static BITSET_WORD *
++bi_find_no_spill(bi_context *ctx, struct lcra_state *l)
+ {
+-   /* Pick a node satisfying bi_spill_register's preconditions */
++   /* Nodes that don't satisfy bi_spill_register's preconditions */
+    BITSET_WORD *no_spill = BITSET_CALLOC(l->node_count);
+ 
+    bi_foreach_instr_global(ctx, ins) {
+@@ -673,6 +694,12 @@ bi_choose_spill_node(bi_context *ctx, struct lcra_state *l)
+       }
+    }
+ 
++   return no_spill;
++}
++
++static signed
++bi_choose_spill_node(struct lcra_state *l, const BITSET_WORD *no_spill)
++{
+    unsigned best_benefit = 0;
+    signed best_node = -1;
+ 
+@@ -726,7 +753,6 @@ bi_choose_spill_node(bi_context *ctx, struct lcra_state *l)
+       }
+    }
+ 
+-   free(no_spill);
+    return best_node;
+ }
+ 
+@@ -931,12 +957,10 @@ bi_lower_vector(bi_context *ctx, unsigned first_reg)
+    bi_compute_liveness_ra(ctx);
+ 
+    bi_foreach_block_rev(ctx, block) {
+-      uint8_t *live = rzalloc_array(block, uint8_t, ctx->ssa_alloc);
++      uint8_t *live = rzalloc_array(block, uint8_t, LIVE_BYTES(ctx->ssa_alloc));
+ 
+-      bi_foreach_successor(block, succ) {
+-         for (unsigned i = 0; i < ctx->ssa_alloc; ++i)
+-            live[i] |= succ->live_in[i];
+-      }
++      bi_foreach_successor(block, succ)
++         liveness_merge(live, succ->live_in, ctx->ssa_alloc);
+ 
+       bi_foreach_instr_in_block_safe_rev(block, ins) {
+          bool all_null = true;
+@@ -1369,23 +1393,46 @@ bi_register_allocate(bi_context *ctx)
+ 
+    /* Otherwise, use the register file and spill until we succeed */
+    while (!success && ((iter_count++) < max_iters)) {
++      bool any_spill = false;
++
+       l = bi_allocate_registers(ctx, &success, true);
+ 
+       if (success) {
+          ctx->info.work_reg_count = BI_MAX_REGS;
+       } else {
+-         signed spill_node = bi_choose_spill_node(ctx, l);
+-
+-         if (spill_node == -1)
+-            UNREACHABLE("Failed to choose spill node\n");
+-
+          if (ctx->inputs->is_blend)
+             UNREACHABLE("Blend shaders may not spill");
+ 
+-         spill_count =
+-            bi_spill_register(ctx, bi_get_index(spill_node), spill_count,
+-                              bi_get_index(l->spill_node));
++         /* Building the interference graph is by far the slowest step, and a
++          * big shader needs hundreds of spills. So take the chosen node out of
++          * this graph and solve it again until everything else fits, rather
++          * than build a new graph for every spill. */
++         BITSET_WORD *no_spill = bi_find_no_spill(ctx, l);
++         bool solved = false;
++
++         while (!solved) {
++            signed spill_node = bi_choose_spill_node(l, no_spill);
++
++            /* What is left is up to the next graph */
++            if (spill_node == -1)
++               break;
++
++            unsigned point = l->spill_node;
++
++            spill_count = bi_spill_register(ctx, bi_get_index(spill_node),
++                                            spill_count, bi_get_index(point));
++
++            BITSET_SET(no_spill, spill_node);
++            l->forced[spill_node] = ~0;
++            l->affinity[spill_node] = 0;
++            any_spill = true;
++            solved = lcra_solve(l);
++         }
++
++         if (!any_spill)
++            UNREACHABLE("Failed to choose spill node\n");
+ 
++         free(no_spill);
+          lcra_free(l);
+          l = NULL;
+          /* In case the spill affected an instruction with tied
