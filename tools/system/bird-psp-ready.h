@@ -29,7 +29,7 @@ static bool psp_first(void)
 {
     int status;
     pid_t pid = spawn((char *const[]){ "/bin/sh", "-c",
-        "rm -rf " PSP_FOLDER ".new && cp -r " PSP_DEFAULTS " " PSP_FOLDER ".new && mv -T " PSP_FOLDER ".new " PSP_FOLDER, NULL });
+        "rm -rf " PSP_FOLDER ".new && cp -r " PSP_DEFAULTS " " PSP_FOLDER ".new && mv " PSP_FOLDER ".new " PSP_FOLDER, NULL });
     return pid > 0 && waitpid(pid, &status, 0) == pid && !status;
 }
 
