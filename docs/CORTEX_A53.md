@@ -279,9 +279,11 @@ Three games in their own opening on B, repaired core against today's, by turns, 
 
 Speed is 60 in both and late pictures stay at 6 to 7.5%: drawing is the limit in these
 scenes, not the game thread. So the gain is a cooler processor and more room in fights and
-heavier games, not smoother openings. Crazy Taxi draws 3% fewer pictures, not explained yet.
-None of the 14 runs stopped. Single pictures from both look right, except that one of today's
-core in Crazy Taxi had no sky; whether that is only the moment is being checked.
+heavier games, not smoother openings. Crazy Taxi draws 3% fewer pictures, again in two more
+runs each (42.8 against 44.3). The likely reason: the core drops a picture that is ready while the last one is still being drawn,
+and a faster game thread is ready earlier. Whether its option to wait instead brings them back is under test on B.
+None of the 18 runs stopped. 24 pictures of Crazy Taxi in a row, twice with each core, show the same streets, cars and sky;
+the picture without a sky was the inside of a tunnel.
 
 [check-flycast-translator.py](../tools/cloud/check-flycast-translator.py) plays random
 programs in two cores: registers, memory, sound and the saved state are the same bit
