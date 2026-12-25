@@ -155,6 +155,7 @@ cores_prepare_source() {
             recipe_patch "$recipe/parallel-edges.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-ordinary.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-fog.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-factor5.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-pixels.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-late.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-leave.patch" -p1 --fuzz=0

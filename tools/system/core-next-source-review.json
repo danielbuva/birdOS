@@ -351,6 +351,7 @@
       "tools/system/parallel-direct.patch",
       "tools/system/parallel-drawing.patch",
       "tools/system/parallel-edges.patch",
+      "tools/system/parallel-factor5.patch",
       "tools/system/parallel-files.patch",
       "tools/system/parallel-fog.patch",
       "tools/system/parallel-gamma.patch",
