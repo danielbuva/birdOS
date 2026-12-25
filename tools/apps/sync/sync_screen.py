@@ -26,6 +26,7 @@ DATA = Path("/run/bird-data")
 # A split build has the first, every build the second.
 ROUTES = (Path("/flash/bird/core-routes.tsv"), Path("/flash/bird/run-content.sh"))
 RUN = Path("/run/bird")
+SHARED = Path("/storage/.config/bird-sync")     # one journal for all of these apps
 PHONE = "/usr/bin/bird-phone"
 PATIENCE = 10                   # seconds a server may take to be reachable after Wi-Fi
 SAVING = 30                     # seconds a finished game may still be writing
@@ -338,13 +339,25 @@ class App:
         for card in self.cards():
             card.finish()
 
+    def unfinished(self):
+        """Say once what a run, maybe one after a game or another app's, moved aside."""
+        for path in [SHARED/"unfinished.json", *SHARED.glob("players/*/unfinished.json")]:
+            if not path.exists():
+                continue
+            from sync_engine import read_state
+            if places := read_state(path, []):
+                self.screen.message("A SAVE WAS NOT FINISHED", "The power went out while it was replaced, and a game may miss its "
+                                    f"save now. What was there is on the card, in {Path(places[-1]).parent}.")
+                path.unlink()
+
     def card(self, person=None):
         import import_os_saves as ios
         from sync_engine import Card, other_cores
         if not (DATA/"Bird/state/saves-p2").exists():
             raise Trouble("birdOS is still bringing over saves from an older version. Try again in a minute.")
         routes = ios.read_routes(next(p for p in ROUTES if p.exists()))
-        return Card(DATA, routes, ios.load_index(), self.home, RUN, self.own, person=person, more=other_cores(ROUTES[-1]))
+        return Card(DATA, routes, ios.load_index(), self.home, RUN, self.own, person=person, more=other_cores(ROUTES[-1]),
+                    shared=SHARED)
 
     def store(self):
         raise NotImplementedError
@@ -527,7 +540,7 @@ class App:
         return (people[got[1]],) if got and got[0] == "row" else None
 
     def older_of(self, person):
-        from sync_engine import Card, emulator, split_suffix
+        from sync_engine import Card, which
         at = 0
         while True:
             names = self.work(lambda note: {t: card.called(t) for card in [self.card(person)] for t in card.kept_titles()})
@@ -542,14 +555,14 @@ class App:
             at, title = got[1], titles[got[1]]
             copies = self.work(lambda note: self.card(person).copies(title))
             # Each goes back to the emulator that wrote it. The usual one isn't named.
-            wrote = [emulator(split_suffix(Card.kept_suffix(name))[0]) for name, _, _ in copies]
+            wrote = [which(Card.kept_suffix(name)) for name, _, _ in copies]
             got = self.screen.list(names[title], [(day(when), ("FROM HERE" if who == "here" else "FROM " + self.SERVER)
                                                    + (f", {core.upper()}" if core else ""))
                                                   for (_, when, who), core in zip(copies, wrote)], 0, "A USE THIS ONE   B BACK")
             if got is None or got[0] != "row":
                 continue
             name, core = copies[got[1]][0], wrote[got[1]]
-            if self.screen.confirm(names[title], f"Go back to the save of {day(copies[got[1]][1])}{core and f' for {core}'}? "
+            if self.screen.confirm(names[title], f"Go back to the save of {day(copies[got[1]][1])}{core and f' ({core})'}? "
                                    "The one you have now is kept here too.", "GO BACK TO IT", "NO"):
                 self.settled()
                 self.work(lambda note: self.card(person).restore(title, name))
@@ -642,6 +655,7 @@ class App:
         at = 0
         while True:
             try:
+                self.unfinished()
                 if not self.state.get("token"):
                     if not self.sign_in():
                         return

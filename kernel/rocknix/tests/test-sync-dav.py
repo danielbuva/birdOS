@@ -252,6 +252,7 @@ class Cloud(Base):
         T.os.environ["HOME"] = str(self.home)
         S.PHONE, S.DATA, S.RUN = str(phone), self.one.data, self.one.run
         S.ROUTES = (HERE.parents[2]/"kernel/rocknix/stock-root/run-content.sh",)
+        S.SHARED = self.top/"shared"
 
     def person(self, *answers):
         who = P.Person(*answers)
