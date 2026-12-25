@@ -509,6 +509,49 @@ class Replace(Base):
         self.assertGreater(self.cuts(False, CLOCKED, MGBA), 20)
         self.assertGreater(self.cuts(True, CLOCKED, MGBA), 20)
 
+    def test_a_cut_while_the_regions_become_alike(self):
+        """Three files that differ, one kept by the person, a cut before every change to the card."""
+        for keep in range(3):
+            step, done = 0, False
+            while not done:
+                step += 1
+                card = self.card(f"alike-{keep}-{step}")
+                paths = [self.path(card, DISC, CD).with_name(name) for name in engine.REGIONS]
+                paths[0].parent.mkdir(parents=True)
+                for n, path in enumerate(paths):
+                    path.write_bytes(cd_memory(b"%d" % n))
+                    os.utime(path, (1e9 + (n == keep), 1e9 + (n == keep)))
+                state = card.data/"States/genesis_plus_gx_p2_s3"/DISC/"Disc Hero (USA).state.auto"
+                state.parent.mkdir(parents=True)
+                state.write_bytes(b"goes with it")
+                item = card.look(card.item(DISC, CD))
+                self.assertTrue(item.unsure)
+                left, real = [step], {n: getattr(os, n) for n in ("write", "fsync", "replace", "rename", "unlink")}
+
+                def wrap(name):
+                    def call(*args, **kw):
+                        left[0] -= 1
+                        if not left[0]:
+                            raise Cut
+                        return real[name](*args, **kw)
+                    return call
+                try:
+                    with unittest.mock.patch.multiple(os, **{n: wrap(n) for n in real}):
+                        card.alike(item)
+                    done = True
+                except Cut:
+                    pass
+                want = cd_memory(b"%d" % keep)
+                mixed = len({p.read_bytes() for p in paths}) == 2
+                if mixed:       # bird-carry sees that nothing is settled yet
+                    self.assertEqual((card.stage/"0").read_bytes(), want)
+                card.finish()
+                card.look(item)
+                self.assertEqual(item.here, engine.md5(want), (keep, step))
+                self.assertIn(len({p.read_bytes() for p in paths}), (1, 3), (keep, step))
+                self.assertEqual([p.name for p in state.parent.iterdir()], [state.name])
+            self.assertGreater(step, 15)
+
     def test_a_resume_point_in_a_folder_called_saves(self):
         card = self.card("a")
         for person in (None, engine_person()):

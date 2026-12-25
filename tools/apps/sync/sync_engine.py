@@ -702,24 +702,29 @@ class Card:
                     self.keep(item, suffix, old, old_when, "here")
             if clock:
                 parts.append((item.path.removesuffix(item.kind) + ".rtc", *clock))
-            self.stage.mkdir(parents=True, exist_ok=True)
-            note = []
-            for n, (dest, new, stamp) in enumerate(parts):
-                staged = self.stage/f"{n}"
-                self.clear(staged)
-                if isinstance(new, dict):
-                    staged.mkdir()
-                    for name, (content, at) in new.items():
-                        write_new(staged/name, content, at)
-                    sync_dir(staged)
-                else:
-                    write_new(staged, new, stamp)
-                note.append([str(n), dest, self.state(staged), self.state(ios.safe(self.data, dest))])
-            sync_dir(self.stage)
-            write_state(self.journal, note)
-            self.settle(note)
+            self.place(parts)
         self.look(item)
         self.prune(item)
+
+    def place(self, parts, *stay):
+        """Everything complete under another name, then a note, then settle().
+        `stay`: a resume point stays, because it goes with what is written."""
+        self.stage.mkdir(parents=True, exist_ok=True)
+        note = []
+        for n, (dest, new, stamp) in enumerate(parts):
+            staged = self.stage/f"{n}"
+            self.clear(staged)
+            if isinstance(new, dict):
+                staged.mkdir()
+                for name, (content, at) in new.items():
+                    write_new(staged/name, content, at)
+                sync_dir(staged)
+            else:
+                write_new(staged, new, stamp)
+            note.append([str(n), dest, self.state(staged), self.state(ios.safe(self.data, dest)), *stay])
+        sync_dir(self.stage)
+        write_state(self.journal, note)
+        self.settle(note)
 
     def parts(self, item, data, when):
         """[(path, bytes or a folder's files, date)] that make `data` the save."""
@@ -806,21 +811,15 @@ class Card:
 
     def alike(self, item):
         """The person said which Sega CD file counts: write it to the other regions, so
-        nobody has to guess again. That file and the resume point, which goes with
-        it, stay as they are. After a cut the question comes once more."""
+        nobody has to guess again. The resume point goes with it and stays. Half of it
+        would look like another file played last, so it is one change, as any other."""
         with open(self.run/"save-adopt.lock", "a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             before = item.here
             if playing(self.run, self.own) or self.copying() or self.look(item).here != before:
                 return
             data, when = self.cd_memory(item)
-            for dest, _, _ in self.parts(item, data, when):         # keeps those that differ
-                target = ios.safe(self.data, dest)
-                if self.state(target) != before:
-                    tmp = target.with_name(".bird-sync-new")
-                    write_new(tmp, data, when)
-                    os.replace(tmp, target)
-            sync_dir(target.parent)
+            self.place(self.parts(item, data, when), "resume point stays")
         self.look(item)
         self.prune(item)
 
@@ -863,7 +862,7 @@ class Card:
     def settle(self, note):
         """Put staged saves in place. The staged copy goes last, so a cut at any
         point leaves either the old save or everything needed to do it again."""
-        for name, dest, new, before in note:
+        for name, dest, new, before, *stay in note:
             staged, target = self.stage/name, ios.safe(self.data, dest)
             now = self.state(target)
             # Played on after the cut: that is newer progress, so leave it. The
@@ -871,7 +870,7 @@ class Card:
             if (now not in (None, new, before) and (target.is_dir() or not blank(target.read_bytes()))) or \
                     self.state(staged) != new:
                 continue
-            if now != new and dest.endswith(CD):
+            if now != new and dest.endswith(CD) and not stay:
                 self.resume_aside(dest)
             if staged.is_dir():
                 # A folder is swapped whole. A cut in between leaves no folder
