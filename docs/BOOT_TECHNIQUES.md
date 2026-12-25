@@ -129,7 +129,7 @@ has nothing to win while the archive hides the wait.
 
 The denser kernel leaves the decoder more to do for each byte, so now it is the last to finish. **`late_archive` would win nothing on top of this:** the
 35 ms it saves are the ones that hide the decoder. Its [card-cut trial](../kernel/bird-boot/README.md#a-card-that-was-still-sending), the riskiest one, can wait until
-Brotli decodes faster. A decoder that needs a sixth less time (240 to 200 ms a core) would give about 5 ms today, and up to 35 more with `late_archive` (E).
+Brotli decodes faster, as far as the halves go. With zstd after branch.py it would win more than the halves do, and the kernel split needs it: [all six compared](KERNEL_SPLIT.md#against-the-two-half-kernel). A decoder that needs a sixth less time (240 to 200 ms a core) would give about 5 ms today, and up to 35 more with `late_archive` (E).
 
 ### The power chip
 
