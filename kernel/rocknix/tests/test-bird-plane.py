@@ -9,6 +9,7 @@
 3. bird-plane.patch: what it falls back for, and that neither patch is in the
    build yet.
 """
+import re
 from pathlib import Path
 import os
 import shutil
@@ -37,7 +38,11 @@ def after(patch, name):
 for script in ("apps.sh", "armhf.sh", "kernel.sh", "compose.sh"):
     text = (SYSTEM/script).read_text()
     # The existing plane-finder header does not select the experiment.
-    assert "bird-plane.patch" not in text and "h700-plane.patch" not in text, script
+    assert "bird-plane.patch" not in text, script
+    # The video decoder's film formats sit on the plane patch: only its switch, which is
+    # off (test-video-decoder.py), may apply it.
+    text = re.sub(r'^if \[ "\$video_decoder" = 1 \]; then\n.*?^fi\n', "", text, flags=re.M | re.S)
+    assert "h700-plane.patch" not in text, script
 
 sun4i = "drivers/gpu/drm/sun4i/"
 assert files(kernel_patch) == {sun4i + n for n in (

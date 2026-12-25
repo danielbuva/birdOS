@@ -43,6 +43,7 @@ sp) sh small-player/trial.sh on || stop "small player"
     sh small-player/trial.sh off ;;
 save) [ -d count ] && cp -a count $O/ || python3 -B rom.py write $O/count
     for e in gb:GB gba:GBA nes:FC sfc:SNES md:MD sms:MS; do [ -d /storage/roms/${e#*:} ] || { mkdir /storage/roms/${e#*:} && MADE="$MADE ${e#*:}"; }; cp $O/count/ZZTEST-count.${e%:*} /storage/roms/${e#*:}/ || stop "no folder ${e#*:}"; done
+    python3 /flash/bird/bird-library-index.py --wait /storage/bird-data || stop "index"   # the menu lists only what the catalogue has; it lies under the cover, so the card's own stays
     python3 -B drive.py sp5 ${ROUNDS:-2} 2>&1 | tee -a $O/run.log; [ ${PIPESTATUS[0]} = 0 ] || stop "SP5"; look 1 save
     python3 -B drive.py sp5 50 2>&1 | tee -a $O/run.log; [ ${PIPESTATUS[0]} = 0 ] || stop "SP5" ;;
 build20) games 'time|both' | while read -r core rel; do say "step 2 $rel"; times build20 "$core" "$rel" warm:1 cold:3 ready:3 readylast:3 warm:10 </dev/null; n=$((n+1)); look $n build20 </dev/null; done ;;

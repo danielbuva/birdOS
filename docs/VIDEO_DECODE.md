@@ -103,17 +103,17 @@ device tree overlay applies to both pinned RG34XX SP trees, and nothing else in 
 
 The decoder and the display both need contiguous memory. Two ways exist:
 
-| | Dedicated reusable pool (chosen) | IOMMU |
+| | Dedicated reusable pool | IOMMU |
 | --- | --- | --- |
 | Contiguous | by reservation, lent to programs until a film starts | by address translation |
 | Display | untouched | must go through the same IOMMU, or it faults and the screen stays black (elsewhere: Handtop, nuubOS). nuubOS connects it and runs that way |
 | Cost when idle | the pool can hold only movable pages | none |
 
 With the IOMMU every scanout read of the panel would go through address translation, in games
-too, for the sake of films. So the pool wins until B shows
-the pool costs something. nuubOS's way is the fallback then. `h700-video.dtso` reserves 96 MB, `reusable`. The default 32 MB pool
-stays with the display. What a film takes from it, by arithmetic from the driver's sizes and
-the picture counts seen in the guest:
+too, for the sake of films. So the memory stays contiguous, and nuubOS's way is the
+fallback. `h700-video.dtso` reserves nothing of its own: the decoder shares the default 32 MB
+pool with the display until a trial shows that films need more. What a film takes, by
+arithmetic from the driver's sizes and the picture counts seen in the guest:
 
 | Film | Pictures | 720p | 1080p | 4K |
 | --- | ---: | ---: | ---: | ---: |
@@ -138,7 +138,7 @@ Three choices keep it small:
 - **All pictures are taken at the start.** If the memory isn't there, MPV falls back to the CPU
   before the first picture (guest) and not in the middle of the film.
 
-A 4K film needs more than the pool and falls back to the CPU, which can't play it in time.
+A 4K film needs more than any pool here and falls back to the CPU, which can't play it in time.
 Playing most 4K files would take a 200 MB pool.
 
 ## FFmpeg and MPV
@@ -195,33 +195,63 @@ Not done here, because the launch path belongs to the birdOS project:
    which needs `movies`. Its pack is `kernel/drivers/media` without `mc` and
    `kernel/drivers/staging/media`. The FFmpeg and MPV changes stay in the base,
    because they do nothing without the modules. The tree node stays in both display trees, so no
-   new tree is needed. If the pool turns out to cost memory at rest, the pool moves into
-   the part instead.
+   new tree is needed. If a pool of its own is added and turns out to cost memory at rest,
+   the pool moves into the part.
 
 ## Trial on B
 
 A disposable build next to the baseline, never the default. The checks are B17 in
 HANDHELD_CHECKS.
 
-1. `tools/system/kernel.sh`: after the h700-panel-id.patch line add h700-plane.patch,
-   h700-video.patch and h700-video-plane.patch, in that order, with `patch -p1 --fuzz=0`. After the
-   UHID line add
+Set `video_decoder=1` in `tools/system/kernel.sh`, `compose.sh`, `apps.sh` and `console.sh`
+(`test-video-decoder.py` holds the four to one value, so change its expected value too).
 
-   ```
-   scripts/config --module MEDIA_SUPPORT --enable MEDIA_SUPPORT_FILTER \
-       --enable MEDIA_PLATFORM_SUPPORT --enable MEDIA_PLATFORM_DRIVERS \
-       --enable V4L_MEM2MEM_DRIVERS --enable STAGING --enable STAGING_MEDIA \
-       --enable VIDEO_SUNXI --module VIDEO_SUNXI_CEDRUS
-   ```
+| Recipe | What the switch adds | Cost of building it |
+| --- | --- | --- |
+| `kernel.sh` | the three kernel patches, `sunxi-cedrus` as a module, the decoder's overlay | the boot step |
+| `compose.sh` | ffmpeg-v4l2-request.patch in Buildroot's FFmpeg, `--enable-v4l2-request` | a fresh base volume |
+| `apps.sh` | mpv-plane-color.patch | the apps step |
+| `console.sh` | `blacklist sunxi-cedrus`, so no start loads the driver | the system step |
 
-   Add `h700-video` to the overlay loop and `/tmp/h700-video.dtbo` to `fdtoverlay`. The two output tree
-   hashes change, the two input ones must not.
-2. Buildroot: put ffmpeg-v4l2-request.patch into `package/ffmpeg/` and add
-   `FFMPEG_CONF_OPTS += --enable-v4l2-request` in ffmpeg.mk. libdrm is already on. `apps.sh`: after
-   bird-mpv.patch add mpv-plane-color.patch the same way.
-3. `console.sh`: next to the `hci_uart` line, `echo 'blacklist sunxi-cedrus' >usr/lib/modprobe.d/bird-video.conf`.
-4. No launch change is needed for the trial. Stop the menu as for the other
-   direct display trials and start MPV over SSH with the options above.
+No launch change is needed for the trial. Stop the menu as for the other direct display
+trials, `modprobe sunxi-cedrus` and start MPV over SSH with the options above.
+
+Checked on a computer on 2026-12-25, against that day's recipe: the three kernel patches apply
+with no fuzz, the changed driver folders compile for arm64 with warnings as errors, both device
+trees take the overlay, FFmpeg 6.1.7 with the patch builds all five decoders (on x86), and the
+mpv patch applies. Not done: a whole kernel or card image, and anything on a handheld.
+
+What the reservation may cost, from reading the kernel and not measured. A trial times each, and
+a pool of its own can only stay on for everybody if the first two come out at nothing:
+
+1. **Start.** Reserved memory is prepared early, on one core. Time the overlay alone against the
+   same build without it.
+2. **Games.** Only memory that can be moved is lent, so graphics memory can't use the pool. Run the
+   largest games with memory tight.
+3. **The first film.** Lent pages are moved out before it starts. Time it right after a big game.
+
+The recipe's trial starts with no pool of its own: the decoder works in the 32 MB default pool
+beside the display (720p with 4 references takes 21 MB by the table; whether it fits is to be
+seen). Go up only if films need it. For 64 or 96 MB add this to h700-video.dtso, with
+`memory-region = <&video_pool>;` in the `video-codec@1c0e000` node, and give kernel.sh the
+matching tree hashes:
+
+```
+&{/reserved-memory} {
+	video_pool: video-pool {
+		compatible = "shared-dma-pool";
+		reusable;
+		size = <0x0 0x04000000>;    /* 96 MB: 0x06000000 */
+		alignment = <0x0 0x00400000>;
+	};
+};
+```
+
+| Pool | RG34XX-SP tree | Revised panel tree |
+| --- | --- | --- |
+| none | in kernel.sh | in kernel.sh |
+| 64 MB | `5b84e4a9553f56a19f068d13d303b1a4d5f5f54008a31256fbb7230779fef2b9` | `49b8561c041ac0f86df25a9a849d2ae686174ac899a921f579a49e6b257f309b` |
+| 96 MB | `b26925c0f629537928dc241c4e214ae2bcff5557bd346f3cd4ff444dd9d2279e` | `7b2fbb99d46ee99667fa6e7dbcc5721db576b9449094fa3efadadaac6e9e9947` |
 
 **Keep it** if the pictures equal software decoding, no film drops more pictures
 than today, and battery or heat improve. **Drop it** if the decoder can hang the unit or the display
