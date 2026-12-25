@@ -14,7 +14,7 @@ panel arrives awake. No time printed here is a speed.
 With BROTLI_TGZ, the archive that build.sh names, IMAGE needs held_core=1 too, and
 kernels of two halves for two cores (pair.py) are tested as well, with SPLIT instead of the zstd kernel.
 With TWO_PARTS=1 bird-boot is built in two parts (kernel/bird-boot/agreement.h), and what can happen to START is
-tested too. Trials from memory are left out then.
+tested too.
 With SPLIT, a directory of tools/kernel-split/order.py whose kernel has kernel-split.patch and
 BIRD_LATE_TEST, only starts with late code are tested (docs/KERNEL_SPLIT.md). IMAGE is not used
 then, and UBOOT_DIRECTORY needs the item small-kernel.
@@ -50,7 +50,7 @@ SELECTOR = f'''LABEL BIRD
 '''
 TWO = bool(os.environ.get('TWO_PARTS'))
 if TWO:     # a build with a START has a Linux that says when it runs
-    SELECTOR = SELECTOR.replace('APPEND ', 'APPEND bird.unfinished=1 ')
+    SELECTOR = SELECTOR.replace('APPEND ', 'APPEND bird.unfinished=1 bird.start=1 ')
 # start.S: the second core's first two instructions
 ARRIVE = struct.pack('<2I', 0x52800021, 0xb9000401)
 
@@ -60,8 +60,8 @@ def run(*command, **more):
 
 
 def place(name):
-    """Where a file of a case lies. The two selectors are outside the release."""
-    return {'selector': '::extlinux/extlinux.conf', 'second': '::extlinux/trial.conf'}.get(name, f'::{RELEASE}/{name}')
+    """Where a file of a case lies. The selectors are outside the release."""
+    return {'selector': '::extlinux/extlinux.conf', 'second': '::extlinux/trial.conf', 'spare': '::extlinux/spare.conf'}.get(name, f'::{RELEASE}/{name}')
 
 
 def card(work, files, scattered):
@@ -146,10 +146,15 @@ def trial(work, image, files, lab, form='lab'):
     folder, place = work / 'release', 5 << 20    # behind BIRD
     (folder / 'extlinux').mkdir(parents=True, exist_ok=True)
     for name, data in files.items():
+        if data is None:
+            continue
         (folder / ('extlinux/extlinux.conf' if name == 'selector' else name)).write_bytes(
             data.replace(b'APPEND ', b'APPEND bird_release=v0 ') if name == 'selector' else data)
     trials['image'].__globals__['device_tree'] = lambda tree: tree    # its watchdog stays: nobody feeds it here
-    _, disk, uboot_at = trials['image'](folder, uboot=(work / 'uboot').read_bytes())
+    start = files.get('START')
+    if start and form == 'stress':
+        start = (work / form / 'START').read_bytes()
+    _, disk, uboot_at = trials['image'](folder, uboot=(work / 'uboot').read_bytes(), start=start)
     with open(image, 'r+b') as file:
         file.seek(UBOOT_SECTOR * 512)
         file.write(bytes(4096))
@@ -185,6 +190,8 @@ def two_parts(start, damaged, lz4, update):
     ours, theirs, entry, alone = 'bird-boot', 'U-Boot', struct.unpack_from('<Q', start, 16)[0] - 0x4a100000, 1
     endless, back = 0x14000000, 0xd65f03c0
     hangs = signed(start, at=entry, instruction=endless)
+    other = update['second'].replace(b'/KERNEL-new', b'/new/KERNEL')
+    spared = {'spare': other, 'new/START': start, 'new/KERNEL': update['KERNEL-new']}
     return (
         ('no START', {'START': None}, {}, theirs, 0),
         ('START is damaged', {'START': spoiled(len(start) // 2)}, {}, theirs, 0),
@@ -208,10 +215,31 @@ def two_parts(start, damaged, lz4, update):
         ('only START can, and the card stops in the kernel', {'START': signed(start, alone)}, {'fault': 'KERNEL', 'count': 0x42534602}, ours, 1),
         ('only START can, and the selector never arrives', {'START': signed(start, alone)}, {'lost': 'selector', 'count': 0x42534602}, ours, 1),
         # The new build's folder has no START.
-        ('a new build on trial has no START', {**update, 'second': update['second'].replace(b'/KERNEL-new', b'/new/KERNEL')},
-         {'trial': ARMED, 'after': TRIED}, theirs, 0),
-        ('a new build on trial, and START hangs', {**update, 'second': update['second'].replace(b'/KERNEL-new', b'/new/KERNEL'),
+        ('a new build on trial has no START', {**update, 'second': other},
+         {'trial': ARMED, 'after': FAILED}, ours, 1),
+        ('a new build on trial, and START hangs', {**update, 'second': other,
                                                    'new/START': hangs}, {'trial': ARMED, 'after': FAILED}, ours, 1),
+        # Only a START that is proven bad leads to the spare, and only once until somebody switches on again.
+        ('START is damaged, with a spare', {'START': spoiled(len(start) // 2), **spared}, {'count': 0x42534604, 'new': True}, ours, 0),
+        ('no START after two unfinished starts, with a spare', {'START': None, **spared}, {'unfinished': 2, 'count': 0x42534604, 'new': True}, ours, 0),
+        ('a build from before the split, with a spare', {'selector': SELECTOR.replace('bird.start=1 ', '').encode(), 'START': None, **spared}, {}, theirs, 0),
+        ('no selector names a kernel, with a spare', {'selector': None, **spared}, {'count': 0x42534604, 'new': True}, ours, 0),
+        ('no START after three, with a spare', {'START': None, **spared}, {'unfinished': 3, 'count': 0x42534604, 'new': True}, ours, 0),
+        ("START can't be read after three, with a spare", spared, {'dead': 'START', 'unfinished': 3, 'count': 0x42534604, 'new': True}, ours, 0),
+        ('START is damaged, and the spare has had its turn', {'START': None, **spared}, {'unfinished': 4}, theirs, 0),
+        ('START is damaged, and the spare hangs', {'START': None, **spared, 'new/START': hangs}, {}, theirs, 1),
+        ('START is damaged, and the spare too', {'START': None, **spared, 'new/START': spoiled(17)}, {}, theirs, 0),
+        ('START is damaged, and the spare has none', {'START': None, 'spare': other, 'new/KERNEL': update['KERNEL-new']}, {}, theirs, 0),
+        ('START is damaged, and the spare says nothing', {'START': None, **spared, 'spare': bytes(300)}, {}, theirs, 0),
+        ('an unfinished start is no reason for the spare', spared, {'unfinished': 1}, theirs, 0),
+        ("a person's selector is no reason for the spare", {**spared, 'selector': SELECTOR.replace('LINUX', 'kernel').encode()}, {'unfinished': 1}, theirs, 0),
+        # A build that was never tried is no spare.
+        ('START is damaged, with a new build', {'START': None, **spared, 'spare': None, 'second': other}, {'unfinished': 1}, theirs, 0),
+        ('a new build on trial has no START, with a spare', {**update, **spared, 'second': other, 'new/START': None}, {'trial': ARMED, 'after': FAILED}, ours, 1),
+        ('only START can, after three, with a spare', {'START': signed(start, alone), 'KERNEL': lz4, **spared},
+         {'unfinished': 3, 'count': 0x42534604, 'new': True}, ours, 0),
+        ('only START can, after three, and the spare hangs', {'START': signed(start, alone), 'KERNEL': lz4, **spared, 'new/START': hangs},
+         {'unfinished': 3, 'stops': True}, None, 1),
         ('no selector but the second, after an unfinished start', {'selector': None, 'second': SELECTOR.encode()},
          {'unfinished': 1, 'count': 0x42534602}, ours, 0),
         ('no selector but the second, after three', {'selector': None, 'second': SELECTOR.encode()}, {'unfinished': 3, 'stops': True}, None, 0),
@@ -271,7 +299,7 @@ def late_code(linked, late, work):
     )
 
 
-def boot(qemu, work, image, unfinished, fault, lost, deaf, patience, lab=None, on=False, stage='stage'):
+def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=None, on=False, stage='stage'):
     out, trace = work / 'console', work / 'panel'
     out.unlink(missing_ok=True)
     trace.write_text('')
@@ -284,7 +312,7 @@ def boot(qemu, work, image, unfinished, fault, lost, deaf, patience, lab=None, o
         stdin=subprocess.DEVNULL, stderr=open(work / 'card-state', 'w'), env={
             **os.environ, 'H700_CARD_STATE': '1', 'H700_PANEL': str(trace), 'H700_CARD_SLOW': '10',
             'H700_UNFINISHED': str(unfinished), 'H700_CARD_FAULT': str(fault),
-            'H700_CARD_LOST': str(lost), **({'H700_PANEL_DEAF': '1'} if deaf else {})})
+            'H700_CARD_LOST': str(lost), 'H700_CARD_DEAD': str(dead), **({'H700_PANEL_DEAF': '1'} if deaf else {})})
     try:
         end, text = time.monotonic() + patience, ''
         while time.monotonic() < end and guest.poll() is None and (on or '\nEND' not in text):
@@ -376,7 +404,7 @@ def main():
             # It says when it runs, so the count is still there as it hangs.
             ('a new build on trial hangs', {**update, 'second': newer.replace('APPEND ', 'APPEND bird.unfinished=1 ').encode(),
                                             'KERNEL-new': hanging(work, image)}, {'trial': ARMED, 'after': FAILED}, ours, 1),
-            ('a new build on trial is damaged', {**update, 'KERNEL-new': bytes(damaged)}, {'trial': ARMED, 'after': TRIED}, theirs, 0),
+            ('a new build on trial is damaged', {**update, 'KERNEL-new': bytes(damaged)}, {'trial': ARMED, 'after': FAILED}, ours, 1),
             ('the try did not end', update, {'trial': TRIED, 'after': FAILED}, ours, 0),
             ('the try did not end, and left its count', update, {'trial': TRIED, 'after': FAILED, 'unfinished': 1}, ours, 0),
             ('after a failed try', update, {'trial': FAILED, 'after': FAILED}, ours, 0),
@@ -384,6 +412,9 @@ def main():
             ('armed with no second selector', {}, {'trial': ARMED, 'after': TRIED}, ours, 0),
             ('no selector but the second', {'selector': None, 'second': SELECTOR.encode()}, {}, ours, 0),
             ('a selector of zeros', {'selector': bytes(300), 'second': SELECTOR.encode()}, {}, ours, 0),
+            # U-Boot reads this one, bird-boot does not, and it is not the other selector's turn.
+            ('a selector that a person changed', {'selector': SELECTOR.replace('LINUX', 'kernel').encode(), 'second': newer.encode(),
+                                                 'KERNEL-new': kernel}, {}, theirs, 0),
             ('a try with a selector of zeros', {**update, 'second': bytes(300)}, {'trial': ARMED, 'after': TRIED}, ours, 0),
             ('two unfinished starts', {}, {'unfinished': 2}, theirs, 0),
             ('an LZ4 kernel', {'KERNEL': (work / 'lz4').read_bytes()}, {}, theirs, 0),
@@ -434,7 +465,9 @@ def main():
                                           stdout=subprocess.PIPE, check=True).stdout
             cases = late_code(os.environ['SPLIT'], {**late, 'bird-initramfs.cpio.gz': gzip.compress(archive_file, 1)}, work)
         elif TWO:
-            cases = tuple(case for case in cases if 'lab' not in case[2]) + two_parts(good['START'], bytes(damaged), (work / 'lz4').read_bytes(), update)
+            cases += (
+                ('from memory, START is damaged', {'START': bytes(good['START'][:-1]) + b'?'}, {'lab': 'way back'}, theirs, 0),
+                ('from memory, no START', {'START': None}, {'lab': 'way back'}, theirs, 0)) + two_parts(good['START'], bytes(damaged), (work / 'lz4').read_bytes(), update)
         only, times = os.environ.get('ONLY'), int(os.environ.get('TIMES', 1))    # some cases, or one of them often
         for name, change, options, who, restarts in cases * times:
             if only and not re.search(only, name):
@@ -463,13 +496,14 @@ def main():
                 image_file, start, pieces = card(work, files, options.get('scattered'))
             fault = start[options['fault']] + options.get('at', len(files[options['fault']]) // 2) // 512 if options.get('fault') else 0
             lost = start[options['lost']] if options.get('lost') else 0
+            dead = start[options['dead']] if options.get('dead') else 0
             if options.get('lab'):
                 trial(work, image_file, files, options['lab'], 'stress' if options.get('stress') else 'lab')
             stage = 'stage'
             if options.get('trial'):
                 stage = 'stage-trial'
                 build_stage(stage, f'-DTRIAL={options["trial"]:#x}')
-            text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, lost,
+            text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, lost, dead,
                               options.get('deaf'), 90 if who else 100, options.get('lab'), options.get('on'), stage)
             found = {key: bytes.fromhex(re.search(f'^{key}=(.*)$', text, re.M)[1]) if '\nEND' in text else b''
                      for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count', 'trial', 'supply', 'held', 'cores', 'rounds', 'args')}
@@ -534,7 +568,7 @@ def main():
             if waited:
                 print(f'   Linux waited {waited[1]} us')
             if bad:
-                sys.exit(f'FAIL {name}: {bad}\n{found}\n{text[-3000:]}\n' + '\n'.join(said))
+                sys.exit(f'FAIL {name}: {bad}\n{found}\n{text[-3000:]}\n' + '\n'.join(said) + '\n' + (work / 'panel').read_text())
             print(f'ok {name}: ' + (f'{who} started Linux' if who else 'nothing started, as it must') +
                   (f' after {restarts} restarts' if restarts else ''), flush=True)
     print('PASS')

@@ -1,0 +1,185 @@
+World Driver Championship and Stunt Racer 64 are read by GLideN64, not run in the interpreter.
+
+Their graphics program (Boss Game Studios') speaks with the game while it runs: twice a list it stops until the game has
+answered. GLideN64 knows the program (ZSortBOSS.c), but its tasks always went to the interpreter for the console's graphics
+processor (cxd4), about two fifths of the time in such a game. Three things kept GLideN64 from doing it:
+
+- It was handed the drawing chip's status register for the graphics processor's (PluginAPI.c), so it set and looked for
+  the two signals in the wrong place, and a list that has to wait for the game could not say so.
+- The emulator marked every such task as finished. GLideN64 takes that back where it waits, once it has the right register.
+- The first of the two waits also interrupts the game. GLideN64 leaves that to the emulator.
+
+A new task forgets what one before it left behind, and so does a loaded position. The program keeps the last three lists
+of drawing commands so as not to draw the same twice; its memory of them ends with the task, here too now. Places in its
+sound mixing wrap within the 4 KB they lie in, as on the console, and no longer reach beyond.
+
+tools/cloud/check-n64-boss.py has a cartridge that uses such lists. Off (n64_boss=0 in cores.sh) until C has shown both
+games beside the interpreter: pictures, sound, positions, speed.
+
+--- a/mupen64plus-rsp-hle/src/hle.c
++++ b/mupen64plus-rsp-hle/src/hle.c
+@@ -684,13 +684,28 @@
+     return strncmp((const char*)ROM_HEADER.Name, "GAUNTLET LEGENDS", 16) == 0;
+ }
+ 
+-/* GLideN64 reads Factor 5's display lists itself (F5Rogue.c, F5Indi_Naboo.c).
+- * Without this their tasks ran in the interpreter, two fifths of all the time. */
++/* GLideN64 reads Factor 5's display lists itself (F5Rogue.c, F5Indi_Naboo.c),
++ * and Boss Game Studios' (ZSortBOSS.c). Without this their tasks ran in the
++ * interpreter, two fifths of all the time. */
+ static bool gfx_plugin_reads_factor5(const struct hle_t* hle)
+ {
+     return hle->hle_gfx && gfx_plugin == GFX_GLIDEN64;
+ }
+ 
++/* Boss's task speaks with the game while it runs. Where it waits for an answer
++ * GLideN64 leaves it unfinished, and the core comes back to it. */
++static void send_boss_lists_to_gfx_plugin(struct hle_t* hle)
++{
++    const unsigned int asked = *hle->sp_status & SP_STATUS_SIG3;
++
++    send_dlist_to_gfx_plugin(hle);
++    if (!asked && (*hle->sp_status & SP_STATUS_SIG3)) {
++        /* the program's own write at that place sets the signal and interrupts the game */
++        *hle->mi_intr |= MI_INTR_SP;
++        HleCheckInterrupts(hle->user_defined);
++    }
++}
++
+ static ucode_func_t try_normal_task_detection(struct hle_t* hle)
+ {
+     unsigned int sum =
+@@ -747,6 +762,8 @@
+             return &send_dlist_to_gfx_plugin;
+         return &rs_gfx_task;
+     case 0x1f7bb:
++        if (gfx_plugin_reads_factor5(hle))
++            return &send_boss_lists_to_gfx_plugin;
+         return &zboss_gfx_task;
+     /* Factor 5's later engine revisions (Battle for Naboo, Indiana
+      * Jones and the Infernal Machine): the same persistent streaming
+--- a/mupen64plus-video-gliden64/src/PluginAPI.c
++++ b/mupen64plus-video-gliden64/src/PluginAPI.c
+@@ -89,7 +89,7 @@
+ 
+ 	CheckInterrupts = _gfxInfo.CheckInterrupts;
+ 
+-	REG.SP_STATUS = _gfxInfo.DPC_STATUS_REG;
++	REG.SP_STATUS = _gfxInfo.SP_STATUS_REG;
+ 
+ 	return 1;
+ }
+--- a/mupen64plus-video-gliden64/src/RSP.c
++++ b/mupen64plus-video-gliden64/src/RSP.c
+@@ -6,6 +6,7 @@
+ #include "uCodes/F3D.h"
+ #include "uCodes/Turbo3D.h"
+ #include "uCodes/T3DUX.h"
++#include "uCodes/ZSortBOSS.h"
+ #include "VI.h"
+ #include "GBI.h"
+ #include "Config.h"
+@@ -175,6 +176,7 @@
+ 			RSP.PC[1] = *(u32*)&DMEM[0xff8];
+ 			*REG.SP_STATUS &= ~0x300;  /* clear sig1 | sig2 */
+ 			*REG.SP_STATUS |= 0x800;   /* set sig4 */
++			gli_ZSortBOSS_Start();
+ 		}
+ 	}
+ 
+@@ -195,6 +197,13 @@
+ 	}
+ }
+ 
++/* Another position was loaded: a list that waits for the game belongs to the old one.
++ * If the new one was saved in the middle of a list, that list starts again. */
++void gli_RSP_ForgetWaitingList(void)
++{
++	RSP.infloop = false;
++}
++
+ void gli_RSP_ProcessDList(void)
+ {
+ 	if (ConfigOpen) {
+--- a/mupen64plus-video-gliden64/src/RSP.h
++++ b/mupen64plus-video-gliden64/src/RSP.h
+@@ -46,6 +46,7 @@
+ 
+ void gli_RSP_Init(void);
+ void gli_RSP_ProcessDList(void);
++void gli_RSP_ForgetWaitingList(void);
+ #ifdef __cplusplus
+ extern "C"
+ #endif
+--- a/mupen64plus-video-gliden64/src/uCodes/ZSortBOSS.c
++++ b/mupen64plus-video-gliden64/src/uCodes/ZSortBOSS.c
+@@ -36,6 +36,17 @@
+ 
+ struct ZSortBOSSState gstate;
+ 
++/* A new task. One before it can have been left in the middle, when a position was loaded.
++ * The program's memory of the last three lists of drawing commands lies where each task's
++ * data lands, so it never lasts from one task to the next: a list can have changed since. */
++void gli_ZSortBOSS_Start(void)
++{
++	gstate.maindl = DEFAULT;
++	gstate.subdl = DEFAULT;
++	gstate.waiting_for_signal = false;
++	memset(gstate.rdpcmds, 0, sizeof(gstate.rdpcmds));
++}
++
+ void gli_ZSortBOSS_EndMainDL( u32 _w0, u32 _w1 )
+ {
+ 	if(gstate.subdl == PROCESSED) {
+@@ -661,10 +672,11 @@
+ 			fractpart = fabsf(modff(val, &intpart));
+ 			index = ((int)intpart) << 1;
+ 
+-			v9 = ((s16*)DMEM)[((0x30+index)>>1)^1];
+-			v10 = ((s16*)DMEM)[((0x32+index)>>1)^1];
++			/* the program's memory is 4 KB and a place in it wraps */
++			v9 = ((s16*)DMEM)[(((0x30+index)&0xffe)>>1)^1];
++			v10 = ((s16*)DMEM)[(((0x32+index)&0xffe)>>1)^1];
+ 			v12 = v10 - v9;
+-			v13 = ((s16*)DMEM)[(dst>>1)^1];
++			v13 = ((s16*)DMEM)[((dst&0xffe)>>1)^1];
+ 
+ 			for (k = 0; k < 2; k++) {
+ 
+@@ -676,7 +688,7 @@
+ 				res2 = v13 << 16;
+ 				res3 = (res2 + res1) >> 16;
+ 
+-				((s16*)DMEM)[(dst>>1)^1] = res3;
++				((s16*)DMEM)[((dst&0xffe)>>1)^1] = res3;
+ 				dst+=2;
+ 			}
+ 		}
+--- a/mupen64plus-video-gliden64/src/uCodes/ZSortBOSS.h
++++ b/mupen64plus-video-gliden64/src/uCodes/ZSortBOSS.h
+@@ -6,6 +6,7 @@
+ #endif
+ 
+ void gli_ZSortBOSS_Init(void);
++void gli_ZSortBOSS_Start(void);
+ 
+ #ifdef __cplusplus
+ }
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -1429,6 +1429,7 @@
+ extern void gliden64RomOpen();
+ extern void gliden64RomClosed();
+ extern void gli_fb_forget_copies(void);
++extern void gli_RSP_ForgetWaitingList(void);
+ static void EmuThreadInit(void);
+ void reinit_gfx_plugin(void)
+ {
+@@ -4447,6 +4448,7 @@
+ #ifdef HAVE_GLIDEN64
+         gliden64_upscaler_reset();
+         gli_fb_forget_copies();
++        gli_RSP_ForgetWaitingList();
+ #endif
+         /* The rumble motor is a latched on/off state driven by the game
+          * writing to PAK_IO_RUMBLE; it is transient PIF/controller state and

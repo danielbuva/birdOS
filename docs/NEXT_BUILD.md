@@ -1,12 +1,181 @@
-# The build after 20: what is in it, what it costs, what it owes
+# Build 21, after 20: the plan, what is in it, what it costs, what it owes
 
-Build 20 is `1a3123b3`. This page compares `main` with it as a whole, for whoever freezes the
+Build 20 is `1bb4ab6a`. This page compares `main` with it as a whole, for whoever freezes the
 next build. Take a row out when a build that has it is installed; the page goes when the build is out.
-Last looked at: `main` of 2026-12-25 (`git log --oneline 1a3123b3..`, 860 files; most are looks and tests).
+Last looked at: `main` of 2026-12-25 (`git log --oneline 1bb4ab6a..`; most are looks and tests).
 
 Everything here was run on a computer and in the emulated handheld. Nothing of it is installed.
 The mixed sessions, power cuts and update chain used build 20's cores and base libraries. Since then `main` has
 been [built whole on the Mac](#the-first-whole-build), and those runs are owed on its files.
+
+## Plan for 21, the first small build
+
+Taken over by the coordinator on 2026-12-25, for the new way of working (dani, 2026-12-25): a small build every day with what is ready,
+"done" means it runs on a handheld and everything else is "written", C always has the newest build, and no new feature
+starts while more than five wait for a handheld. dani can't help by hand for a while, so everything below has to work without hands.
+21 is larger than the ones after it: it carries all of `main` since 20. The coordinator decides what goes in and when it freezes.
+
+**Where it goes:** C only. A keeps 20, because the next loader needs it there, and B keeps 20 for the measurements.
+**When:** frozen on the coordinator's word, once 20 runs on C and C's first checks have passed. On C the next day at the earliest.
+
+### What goes into 21
+
+"C, alone" is what C shows over USB with nobody there: starts, pressed buttons, pictures of the screen, times, sound breaks.
+
+| Part | In 21 | C, alone | Marked untested until somebody holds the handheld |
+| --- | --- | --- | --- |
+| Security updates in the base | on | A game of every kind, a film, a song, a book | Books and films as a person uses them |
+| Kernel: the start's changes, `card_find` among them | on | A start from memory first, then five real restarts, timed | Start from switched off, other makes of card, a card in the second slot |
+| `late_archive` | **off**, `=0` and without its two words | | It does nothing with C's loader. It comes with the new loader |
+| exFAT: new files, deleted files | on | A save, a state and a delete, timed, then the card checked | |
+| Updater, looks beside the file | on | 21 itself, with C's looks and a language beside it | L2+R2 on a card without a build to go back to |
+| Big emulators as parts, Add or delete | on | First game of each from its part, timed. PSP deleted and added again | |
+| N64: 20's core. The [later repairs](HANDHELD_CHECKS.md#n64-repairs-one-at-a-time) are off, one switch each | as in 20 | Nothing new. Each repair comes in a later build, once C has played the games it changes | |
+| Saves that move with the emulator | on | SC1 to SC3, with a test game | |
+| Quick panel, notices, patches, new background | on | M10, PA1 to PA3, a broken game file, SP6 | How the panel feels |
+| Haptics | off until chosen, as built | The motor's times | Whether it feels good |
+| ScummVM's two parts, reader with the safer archive library | on | One game with the fonts, a CBR | |
+
+**Not in 21:** the split loader, `START` and the updater's half for it, the two-half kernel, charger start, and every switch in
+[the last table](#features-that-wait-for-a-handheld) that is off today. `extras.sh off` runs on C before 21 goes on, and what C passed with 20 goes back on after:
+the in-game menu and the performance display first. **Bezels stay off in 21** ([one plane for three](#clashes-found)) unless the repair is on `main`
+and checked by the freeze. The system draws one only after a choice in the Game picture app, so off means that this app isn't put on C.
+
+### One day
+
+**In the cloud, before the freeze and beside it.** It takes nobody's machine.
+
+| Check | When | Time |
+| --- | --- | --- |
+| All host tests, GitHub | every commit that is frozen | 16 to 27 minutes |
+| Power cuts after every write, all cases, small builds with today's updater | every build | 10 minutes to over an hour, by cases. Split over several machines it fits into the hour of the build |
+| Mixed session, 14 power cuts in play, update chain, parts guest | every build, with its programs on 20's base and emulators | ? |
+| Compilers, look checks, one emulator's own checks | when that part changed | with its thread |
+
+**On the Mac, one thing at a time.** Times are 20's and the trial's; those with "?" were never timed alone.
+
+| Step | When | Time |
+| --- | --- | --- |
+| Base | only when an input of it changed. It says so itself | 45 min |
+| Kernel | when it changed | 6 min |
+| Emulators | when one changed. One alone is `build.sh cores NAME` | 14 to 30 min for all |
+| Programs, saves / providers, ports, reader | when they changed | 4 / 15 min |
+| SYSTEM, its tests, the first start in the emulator, signing, the signed parts started | **every build** | 8 min, signing ? |
+| Two complete starts of the signed files through C's loader | **every build** | 10 min |
+| First press, with a cut in the first game | **every build** | 10 min |
+| Sessions on the signed files: games, a book, a film, a song, sleep, power off | **every build** | ? |
+| Power cuts on the signed files: install, go back, repair | **every build, before C gets it** | repair 23 min, the others ? |
+| The same: install again, keep, keep with an older build, go back with L2+R2 | **every build, before the next one goes on** | keep 91, keep-old 50, going back 22 min |
+
+So a usual day, without a new base, is about two hours of the Mac before C gets the build (estimate) and three more behind it. Nothing of
+starting, saves or updates is left out. Only the order changes: "Keep" is not pressed on C until its own cuts have passed, and the next build needs it.
+For 21 itself add an hour: everything after the base is built anew.
+
+**On C, without hands:** saves copied off, the signed files started from memory (when the kernel or the early archive changed, on B or A as well), installed through Updates (about 75 s),
+five restarts and one game of every kind against the day before, then as many as fit from the list below.
+A slower start, game start, return or power off is a fault like any other.
+
+**What no check here removes:** if 21 starts from memory but not from the card, C stays dark until somebody holds L2 and R2. That is why the
+loader is left alone, the start's files are tried through exactly C's loader first, and the first real restart waits until C has nothing urgent to do.
+
+**Which steps to run** says `tools/system/changed-steps.py BUILT`, because no step after the base notices a changed recipe by itself
+([why](SOURCE_SYSTEM_HANDOFF.md#reuse-before-rebuilding)). What it can't place counts as changed. For 21 every step after the base runs.
+
+### When something is at fault
+
+1. Whoever finds it switches it off: its line in the recipe to 0, its menu row to `later`, or its commit taken back where there is no switch.
+   One commit, no repair on the way. The day's build goes on from that step.
+2. The feature's own thread hears what was seen. The repair goes into the next build, which tries it from the beginning.
+3. Starting, saves and updates are the exception. If the fault stays after the switch is off, there is no build that day, and C keeps the one it has.
+4. After the second fault of a day the build stops as well. A day without a build is fine.
+5. A fault found on C after the install: switched off in the next day's build. C goes back by itself through Updates only if a save, a start or the way back to the menu is at stake.
+
+### Features that wait for a handheld
+
+Counted from [HANDHELD_CHECKS](HANDHELD_CHECKS.md), the menu and the switches. A feature is something a person sees.
+Speed work, repairs and trials of the start are not in it. All themes count once, and so do all apps. **55 wait**: 25 are in 20, 7 hidden in 20,
+10 come with 21 and 13 are off. Of the first 42, C can try 32 alone; 10 need a person or a thing we don't have at hand.
+A feature leaves the list when it ran on C and its pictures were looked at. What only dani can judge stays as a question and doesn't hold it back.
+
+With five as the limit no new feature starts for now. At six to eight a day (a guess) C needs about a week for those it can try alone.
+
+**In 20** (25)
+
+| # | Feature | C alone | What it needs |
+| ---: | --- | --- | --- |
+| 1 | Collections, Add to on Y, a random game on X | yes | M9 |
+| 2 | Players and a guest | yes | PL1 to PL10, PL2 first: it guards saves |
+| 3 | Kid and kiosk lock | yes | M7 |
+| 4 | Search | yes | M8 |
+| 5 | Emulator and power for a system or a game | yes | M9, second part |
+| 6 | Languages | yes | M5 with the two files. A native speaker for the words |
+| 7 | Start picture and its colours | yes | SP1 to SP5 |
+| 8 | Pictures of games in the lists | yes | M4, after the Scraper has run |
+| 9 | Themes, 59 of them | yes | TH1 to TH8, each opened once. dani feels them |
+| 10 | Apps, 25 of them | yes | A1 to A7, M3, each opened once. RomM, own cloud, Tailscale and Moonlight need an account, a server or a PC |
+| 11 | Bezels and screen filters | yes | F1 to F7, with the Game picture app |
+| 12 | Super Game Boy borders, Watara Supervision | yes | one game each |
+| 13 | New systems, ScummVM, RPG Maker | yes | one free game each on C's card |
+| 14 | A missing BIOS is named | yes | an Atari ST or Lynx game without its file |
+| 15 | PSP games go on where they were left | yes | PR1 to PR4 |
+| 16 | Recent and its length | yes | B21 |
+| 17 | Licenses, problem report | yes | B9 |
+| 18 | Menu sounds, music, screensaver, clips of games | no | MS1 to MS11, ears |
+| 19 | Time left | no | unplugged play |
+| 20 | Red light at | no | B40, eyes |
+| 21 | Holding Power and going on, Auto sleep, Off after | no | H1 to H6, B37, hands |
+| 22 | Games on a second card | no | C1 to C5, a second card |
+| 23 | Import saves | no | B11, an old card |
+| 24 | Play > Together | no | N1 to N11, two handhelds and two people |
+| 25 | Bluetooth controllers and headsets | no | the pad and a headset |
+
+**Hidden in 20, on with extras.sh** (7)
+
+| # | Feature | C alone | What it needs |
+| ---: | --- | --- | --- |
+| 26 | The menu inside a game, with zoom | yes | GM1 to GM13, Z1 to Z4 |
+| 27 | Performance display | yes | PD1 to PD6 |
+| 28 | Notes | yes | NT1 to NT3 |
+| 29 | Game guides | yes | G1 to G6 with a file on the card. The download stays off |
+| 30 | From game to game | yes | GS1 to GS8 |
+| 31 | Keep this song | yes | KS1 to KS7. Ears for the tune |
+| 32 | Last time, the short film | yes | LT1 to LT6 |
+
+**New in 21** (10)
+
+| # | Feature | C alone | What it needs |
+| ---: | --- | --- | --- |
+| 33 | Quick panel on Menu | yes | M10 |
+| 34 | Saves that move with the emulator | yes | SC1 to SC3 |
+| 35 | Patched games, and looking patches up | yes | PA1 to PA3, Wi-Fi for the lookup |
+| 36 | Add or delete a big emulator | yes | one of them, both ways |
+| 37 | A game that didn't start, a save that isn't on the card | yes | a broken file, a full card |
+| 38 | The quail as background | yes | SP6, a picture of the screen |
+| 39 | ES-DE and Batocera themes | yes | TH9, TH10 |
+| 40 | Updates that bring looks and languages | yes | 21 itself |
+| 41 | Repair with L2+R2 without an older build | no | hands |
+| 42 | Haptics | no | MS12, hands |
+
+**Off** (13)
+
+| # | Feature | C alone | What it needs |
+| ---: | --- | --- | --- |
+| 43 | The last 30 seconds as a video | yes | CL1 decides the rest |
+| 44 | The small player | yes | SP1 to SP9, dani plays for SP7 |
+| 45 | Goodbye picture | yes | times of power off beside today's |
+| 46 | App store | yes | A1 to A7 again when dani opens it |
+| 47 | Updates over Wi-Fi | yes | UW1 to UW4, needs a published file |
+| 48 | Web browser | yes | never drawn on the real graphics chip |
+| 49 | Brattoi | no | its author's yes to the logo |
+| 50 | Achievements | no | an account, and RetroAchievements told first |
+| 51 | Picture and sound on a TV | no | TV1 to TV13, a TV and a cable |
+| 52 | Saving before the battery is empty | no | B32, B45, an empty battery |
+| 53 | Starting from the charger to hold the limit | no | B38, a branch |
+| 54 | Deep sleep | no | needs the new loader and dani's yes |
+| 55 | Tangi's welcome | no | not joined to the first start yet |
+
+**dani's ten minutes for 21,** whenever they come: press Menu and use the quick panel; give a Game Boy game another emulator and see the save come along;
+choose Haptics and say which strength is right, or none.
 
 ## What the changes share
 
@@ -17,8 +186,8 @@ been [built whole on the Mac](#the-first-whole-build), and those runs are owed o
 | Starting a game | save carry-over, patches, ScummVM's two parts, second card, "why it can't start" notice | `bird-scope.c`, `bird-run.h`, `supervisor.sh` |
 | Leaving a game | closing earlier, save written behind the menu, sound without a click, exFAT order | `bird-pair.h`, `bird-handover.h`, `bird-audio`, `exfat-*.patch` |
 | Saves | carry-over, sync of the emulator in use, Sega CD's three files, import, small player | `bird-save-queue.h`, `bird-carry.h`, `apps/backup` |
-| Sleep and power off | lid while a game closes, power off inside a game, goodbye picture (on main, off), empty battery (not on main) | `bird-standby.c`, `bird-suspend.sh`, `bird-powerstate.c` |
-| Updates | themes renewed or left off with a reason, more room for the next build, looks and languages in the file | `offline.py`, `handheld.py`, `themes.py` |
+| Sleep and power off | lid while a game closes, power off inside a game, goodbye picture and empty battery (on main, off) | `bird-standby.c`, `bird-suspend.sh`, `bird-powerstate.c` |
+| Updates | themes renewed or left off with a reason, more room for the next build, languages in the file, the card's looks beside it | `offline.py`, `handheld.py`, `themes.py` |
 
 ## What has to be built
 
@@ -33,7 +202,8 @@ BIRD_SOURCE_VOLUME=bird-source-21 BIRD_CACHE_VOLUME=<volumes of 20> \
 ```
 
 It makes the image and a new pair of volumes, copies the checked downloads, fetches what is new and
-stops after the two bases. About 45 minutes for the bases (measured on build 19) plus the downloads.
+stops after the two bases. An older download of the same name (`providers/reader-libarchive.tar`, every
+core) is replaced once the locked one is here. Nothing has to be deleted first, but no older build may use the same download folder meanwhile. About 45 minutes for the bases (measured on build 19) plus the downloads.
 Space: a pair of volumes as large as the one before it (`docker system df -v`); the Mac had 283 GB
 free on 2026-12-25. If a base fails, the same command with `base base` tries it again. Nothing is signed.
 
@@ -56,7 +226,7 @@ Until the freeze says otherwise 21 may replace 15 and newer, as 20 does.
   ([23 ms](KERNEL_SPECIALIZATION.md#names-and-unused-exports)), `unused_calls_off` and `only_a53`, 35 ms together (E). A build of our own for A with
   all three on, before the freeze, would settle them together.
 - **RetroArch:** `bird-early.patch` and the changed save headers. **Reader:** `reader.patch`.
-- **Cores:** mGBA, Gambatte, N64 (`parallel-*.patch`), Saturn (switch off), ScummVM and its two new parts.
+- **Cores:** mGBA, Gambatte, N64 as in build 20 (its [nine later switches](HANDHELD_CHECKS.md#n64-repairs-one-at-a-time) off), Saturn (switch off), ScummVM and its two new parts.
 - **SYSTEM:** new `bird-carry` and `usr/share/bird/bird-patch.py`; `bird-scope`, `bird-ready`, `bird-store`,
   `bird-game-menu`, PipeWire and `bird-audio` changed.
 - **Looks:** the menu's tree changed, so every look, converted theme and language file made for 20 is
@@ -99,17 +269,9 @@ is not worth work. Games don't start slower for it: build 20 reads the same file
 load faster than LZ4 ones ([numbers](CHOICES.md#what-became-a-pack-before-that)). It takes about 0.6 MB more memory
 while one of the two is attached. DS and a 32-bit port were not timed themselves.
 
-**Should the file carry every look?** One file serves every card, so it can't hold just the looks one card has. A look
-fits one menu tree, so one that doesn't come along is off after the update until somebody fetches it.
-
-| Way | Download | What it means |
-| --- | ---: | --- |
-| A. All 64, as now | +56 MB for everybody | Built and tested. Every card keeps its look, also without Wi-Fi. A card copies only the looks it has, about 0.9 MB each |
-| B. All 64, packed together | about +13 MB (E) | The looks share most of their bytes: ten of build 20's are 9.65 MB one by one and 2.26 MB together. The updater must unpack them, so new code there, read by the supervisor, with the power-cut cases again |
-| C. None, each look fetched by itself | 0 | A card updated without Wi-Fi loses its look until the person adds it again |
-| D. Over Wi-Fi only what the card needs | 0.9 MB for each look on the card | Also skips the parts a card left out, up to 128 MB for ScummVM. The file for a computer stays whole. The most new code: a download with gaps |
-
-Proposed: A for this build, B after it. dani decides.
+**The file carries no looks** (dani, 2026-12-25: people should only have the themes they decided to add). The next file is
+then about 435 MB, as large as build 20's. Each look lies beside it, and a card
+[gets only a new version of those it has](ONE_BUILD_UPDATE.md#looks-and-languages-that-come-along). In the trial build they were still in the file.
 
 ## Prices
 
@@ -131,9 +293,9 @@ measured speed, "handheld" is a unit. Nothing with "no" in the last column goes 
 | Emulators as parts, in a build that uses none | none since `20462adc` on `main`. Before, about 34 ms of work at each start | counted | nothing to agree to |
 | The big emulators as parts (dani's choice: PSP, DS, arcade, ScummVM and the like; the small ones stay in SYSTEM), `67dc3f04`, on `main` | at start only the last game's part is attached, beside the first reads. Apps ready 0.36 to 0.38 s against 0.40 to 0.42 on 20, last game's read-ahead starts at 0.84 to 0.88 s against 0.95 to 0.97. Kernel memory 0.1 to 0.5 MB more with one part attached. A big emulator's first game after a start attaches its part after the press; the difference was within the spread. Power off the same | counted against 20 on the same card with 6,000 games, two sessions for each case and four starts; stand-in game, so real start times are owed | layout yes, the 0.1 to 0.5 MB **no** |
 | An emulator read ahead from its console's list (branch, off) | off: 432 bytes more to read in the menu program, one wake-up and one lookup in memory when somebody rests on a console, one lookup on the card at the start. On: each emulator is read from the card once, PSP about 20 MB, and 0.65 MB of memory for each part mounted | counted; the memory on C | off |
-| Empty battery (branch, off) | one lookup in RAM at each game start | read in code | told |
+| Empty battery (on `main`, off) | one lookup in RAM at each game start | read in code | told |
 | Patched games | the patched copy lies beside the original on the card | by design | yes |
-| Looks and languages in the update file | 56.0 MB more in the file, all 64 looks | counted on the trial build | told; [which way](#why-the-update-file-grew) is open |
+| New versions of looks and languages | 0.1 MB of languages in the file. About 0.9 MB of download for each look the card has. Nothing at a start | counted on the trial build | yes: only the looks a person chose |
 | DS and 32-bit ports packed like SYSTEM | about 0.6 MB more memory than as LZ4 while one is attached, as for every big part; 8 MB smaller | memory measured on C with other parts | with the parts |
 | SYSTEM | 427.0 to 427.2 MB whole; divided, 0.6 MB more | counted on the trial build | **no** |
 
@@ -166,6 +328,10 @@ SYSTEM now. The rule: what only a background job uses never goes into `bird/`.
   into the container. Fixed. `test-recipe-mounts.py` now checks every file a recipe names.
 - **Backup and sync against emulator choices:** they copied only the usual emulator's save. Fixed on `main`.
 - **Sega CD's three files** were three saves to the sync. Fixed on `main`.
+- **One plane above the game, three that want it** (planes looked at on C, 2026-12-25; the rest from the source, **open**): a bezel, the
+  performance display and the in-game menu. Turning the performance display on makes a chosen bezel vanish until the game ends.
+  In 21 the menu and the display come first and bezels stay off.
+  Until the display is drawn into the bezel's own picture, no list for a person says "display with a bezel", and GM5 can't pass.
 
 - **The menu program looked over its size limit**, in the cloud only: clang 18 writes it 4.3 KB larger than the
   Mac's compiler. The limits had been raised for that. They now count for the shipping compiler and are 2.5 KB lower;
@@ -188,3 +354,5 @@ affected: only a release build looks over Wi-Fi.
 6. First starts of the new kernel from memory on A, then the [checks owed](HANDHELD_CHECKS.md) for features that are on.
 7. On a handheld: a game in each big emulator from its part, first start after power-on timed, one deleted and added back.
 8. The known limits in [ALPHA](ALPHA.md) that this build fixes come out only when it is installed.
+9. Before it goes on a unit of ours that has [extras.sh](../tools/device/extras.sh) on: run `sh extras.sh off` there, or
+   check that its four names still mean the same. The switches lie on `/storage` and stay through updates.

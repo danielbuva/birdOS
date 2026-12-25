@@ -318,13 +318,13 @@ class Chooser(unittest.TestCase):
         expect(self.page.locator("#says-note")).to_contain_text("Art: " + next(iter(drawn.values())))
         for name in off:
             self.page.locator("#look-find").fill(name)
-            expect(self.page.locator("#look-tiles")).to_contain_text("No look like that")
+            expect(self.page.locator("#look-tiles")).to_contain_text("No theme like that")
             self.visit()
             self.open(f"#p=standard&apps={name}&look={name}&to=me")
             self.assertNotIn(name, self.mine())
             self.open("#look-" + name)
             self.open("#license-" + name)
-            expect(self.page.locator("#licenses-title")).to_have_text("Looks on this page")
+            expect(self.page.locator("#licenses-title")).to_have_text("Themes on this page")
         self.assertFalse([r for r in self.requests for name in off if name in r])
 
     def test_find_a_look(self):
@@ -418,7 +418,7 @@ class Chooser(unittest.TestCase):
         # What it is made of, one press away.
         made = json.loads((self.site / "looks-live/looks.json").read_text())
         self.assertEqual(list(made["looks"]), [LIVE])
-        self.page.locator("#says-note a", has_text="About this look").click()
+        self.page.locator("#says-note a", has_text="About this theme").click()
         self.reads("licenses")
         links = self.page.locator("#licenses-in a").evaluate_all("e => e.map(a => a.getAttribute('href'))")
         for file in made["looks"][LIVE]:
@@ -764,6 +764,28 @@ class Chooser(unittest.TestCase):
         self.assertEqual(out[at:at + 16], b"es" + b" " * 13 + b"\n")
         self.assertEqual(out[at + 16:], b"es" * 100 + bytes(200))
         self.assertIn("&lang=es&start=es", self.mine())
+
+    def test_updating_by_copying_takes_the_update_and_the_themes(self):
+        self.open("#q-update")
+        rows = self.page.locator("#update-files li")
+        expect(rows).to_have_count(1)
+        expect(rows).to_contain_text("coming soon")
+        self.page.locator("#add-theme").select_option(LIVE)
+        expect(rows).to_have_count(2)
+        expect(rows.last).to_contain_text("ends in .birdapp")
+        self.assertFalse(self.page.locator('#add-theme option[value="artbook"]').count())
+        self.key("drop-" + LIVE).click()
+        expect(rows).to_have_count(1)
+        # A release with its build number: each file by its own name, the chosen themes already there.
+        self.card()
+        self.offer["download"]["build"] = 21
+        self.visit()
+        self.open(f"#p=standard&apps={LIVE},{CLIP}&look={LIVE}&to=me")
+        self.go("q-update")
+        rows = self.page.locator("#update-files li")
+        expect(rows).to_have_count(3)
+        links = rows.locator("a").evaluate_all("e => e.map(a => a.getAttribute('href').split('/releases/download/v0.1.0-alpha.1-i0000000/')[1])")
+        self.assertEqual(links, ["birdOS-0.1.0-alpha.1-i0000000-build21.birdupdate", f"{CLIP}-21.birdapp", f"{LIVE}-21.birdapp"])
 
     def test_a_damaged_or_missing_part_makes_no_file(self):
         self.card()

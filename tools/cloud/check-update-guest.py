@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run Tools > Update (provision/handheld.py) on a FAT32 + exFAT card in QEMU.
 
-usage: check-update-guest.py [--chain [--chain-parts] | --later] KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
+usage: check-update-guest.py [--chain [--chain-parts] | --later [--since COMMIT]] KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
        check-update-guest.py --link COMMIT KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
        check-update-guest.py --chain-plan [--chain-parts] [--chain-step NAME]
        check-update-guest.py --chain [--chain-parts] --chain-step NAME KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
@@ -25,7 +25,8 @@ a continuation of a prior guest or an independently replayed full chain.
 --later is a build that does not exist yet: another kernel number, files and
 description words that today's updater has never heard of, made and signed by
 tools changed in the same way (test-update-path.py). Today's updater installs
-it, it goes back to today's, which installs it again, and it stays.
+it, it goes back to today's, which installs it again, and it stays. With --since
+it is the updater of COMMIT, for example a build that is already out.
 
 --link is a card that got a newer loader after its build, whose updater is
 COMMIT's and which was signed for the loaders COMMIT knows. The card holds the
@@ -667,14 +668,14 @@ def link(commit, kernel, python, busybox, *modules):
                 print(line, flush=True)
 
 
-def later(kernel, python, busybox, *modules):
+def later(kernel, python, busybox, *modules, since=None):
     path = importlib.import_module("test-update-path")
     sys.path.insert(0, str(ROOT/"tools/system"))
     steps = importlib.import_module("check-update-path")
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
         ours = (path.PARTS, ())
-        tree, public = prepare(work, parts=dict(v1=ours, v2=ours))
+        tree, public = prepare(work, parts=dict(v1=ours, v2=ours), since=since)
         bundle, tools = work/"v2", work/"tools"
         for name in u.BUILD_MEMBERS:
             (bundle/name).unlink()
@@ -697,8 +698,8 @@ def later(kernel, python, busybox, *modules):
         guest = Guest(work, kernel, python, busybox, modules)
         disk = guest.card("later", tree)
         for name, offer, keys, status, running in (
-                ("today's updater installs it", True, "A", 10, "v1"), ("it goes back to today's", False, "BA", 10, "v2"),
-                ("today's installs it over itself", True, "A", 10, "v1"), ("it stays", False, "AA", 0, "v2")):
+                ("the older updater installs it", True, "A", 10, "v1"), ("it goes back to the older one", False, "BA", 10, "v2"),
+                ("the older one installs it over itself", True, "A", 10, "v1"), ("it stays", False, "AA", 0, "v2")):
             if offer:
                 guest.offer(disk, bundle)
                 handheld.pack(bundle, card/"data"/("v2"+handheld.SUFFIX))
@@ -881,6 +882,7 @@ if __name__ == "__main__":
     cli.add_argument("--chain-parts", action="store_true", help="use signed optional parts in chain mode")
     cli.add_argument("--chain-step", choices=CHAIN_STEPS, help="separate oracle-prepared selected step")
     cli.add_argument("--later", action="store_true", help="a build of a time to come, on today's updater")
+    cli.add_argument("--since", metavar="COMMIT", help="with --later: on COMMIT's updater")
     cli.add_argument("--link", metavar="COMMIT", help="a card with the second loader, on COMMIT's updater")
     cli.add_argument("paths", type=Path, nargs="*")
     args = cli.parse_args()
@@ -889,7 +891,7 @@ if __name__ == "__main__":
     elif len(args.paths) < 3 or args.chain_plan or ((args.chain_step or args.chain_parts) and not args.chain):
         cli.error("provide KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...], or --chain-plan; --chain-step and --chain-parts require chain mode")
     elif args.later:
-        later(*args.paths)
+        later(*args.paths, since=args.since)
     elif args.link:
         link(args.link, *args.paths)
     elif args.chain:

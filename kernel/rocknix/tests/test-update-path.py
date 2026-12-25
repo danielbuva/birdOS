@@ -2,16 +2,15 @@
 """The updater of today's build against builds that do not exist yet
 (docs/ONE_BUILD_UPDATE.md, "What a later build may change")."""
 import importlib
-import io
 import json
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+import types
 import unittest
 from unittest.mock import patch
-import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]/"provision"))
 import handheld as h
@@ -44,8 +43,8 @@ def reseal(boot):
 # Everything we could think of that a later build may want to be, all at once.
 LATER_OFFLINE = (
     ('kernel="7.0.11"', 'kernel="7.2.1"'), ('modules="7.0.11"', 'modules="7.2.1"'), ("state=1, packs=1", "state=2, packs=2"),
-    # A file for the loader, another one at the top of BIRD's folder, and a second SYSTEM.
-    ('"bird-rescue", SELECTOR, PACK, PICTURE}', '"bird-rescue", SELECTOR, PACK, PICTURE, "START", "later/x"}'),
+    # Beside the loader's file others at the top of BIRD's folder, and a second SYSTEM.
+    ('"START"}', '"START", "START2.BIN", "later/x"}'),
     ("managed.keys() <= optional | {SYSTEM}", 'managed.keys() <= optional | {SYSTEM, "SYSTEM-2"}'),
     # Made from other sources than today's.
     ("initramfs/init initramfs/busybox linux/config", "initramfs/init initramfs/other linux/config"),
@@ -60,7 +59,7 @@ def make_later(path, tools):
         (where/"offline.py").write_text(changed((where/"offline.py").read_text(), *LATER_OFFLINE))
     contract = path/"boot/bird/bird-device-contract.tsv"
     contract.write_text(contract.read_text().replace("7.0.11", "7.2.1"))
-    for name, body in (("START", b"BIRDSTRT"*8), ("later/x", b"x"), ("update/another-tool.py", b"pass\n")):
+    for name, body in (("START", b"BIRDSTRT"*8), ("START2.BIN", b"y"), ("later/x", b"x"), ("update/another-tool.py", b"pass\n")):
         put(path/"boot", name, body)
     put(path/"runtime", "SYSTEM-2", b"more of the system")
 
@@ -99,13 +98,16 @@ class UpdatePath(unittest.TestCase):
         for part in PARTS:
             put(path/"runtime", u.pack_file(part), (part+name).encode())
         on_card.add_update(path/"boot", trust or self.trusted)
+        if along:
+            put(path/"boot", h.ALONG_LIST, h.list_along(along))
+            reseal(path/"boot")
         tools = self.root/f"tools-{name}"
         shutil.copytree(path/"boot/update", tools)
         if later:
             make_later(path, tools)
         seal(path, tools, key or self.key, number, follows)
         file = self.root/(name+h.SUFFIX)
-        subprocess.run([sys.executable, "-B", tools/"handheld.py", "pack", path, file], check=True)
+        subprocess.run([sys.executable, "-B", tools/"handheld.py", "pack", path, file, *[along]*bool(along)], check=True)
         return file
 
     def path(self, *files):
@@ -113,7 +115,10 @@ class UpdatePath(unittest.TestCase):
         return done.returncode, done.stdout + done.stderr
 
     def test_a_build_like_none_before(self):
-        old, new = self.release("v1", 1, 0), self.release("v5", 5, 1, later=True)
+        # It has a newer version of a look on the card, which is not there.
+        along = self.root/"along"
+        put(along, "apps/linnet-5.birdapp", b"new")
+        old, new = self.release("v1", 1, 0), self.release("v5", 5, 1, later=True, along=along)
         code, said = self.path(new, old)
         self.assertEqual(code, 0, said)
         self.assertIn("v1 (build 1): installs v5", said)
@@ -123,9 +128,9 @@ class UpdatePath(unittest.TestCase):
         self.assertEqual(said.count("installs v6"), 2)
 
     def test_new_keys_all_at_once(self):
-        """The old spare signs, and both keys of the new build are new ones."""
+        """The old spare signs. It stays as the third key until the build after."""
         fresh = []
-        for n in range(3):
+        for n in range(2):
             fresh.append(self.root/f"key{n}")
             subprocess.run(["openssl", "genrsa", "-out", fresh[n], "3072"], check=True, capture_output=True)
             subprocess.run(["openssl", "pkey", "-in", fresh[n], "-pubout", "-out", f"{fresh[n]}.pub"], check=True)
@@ -133,14 +138,25 @@ class UpdatePath(unittest.TestCase):
             key.with_suffix(".pub").write_bytes(Path(f"{key}.pub").read_bytes())
         trust = self.root/"trust"
         trust.write_bytes(b"".join(key.with_suffix(".pub").read_bytes() for key in fresh))
-        code, said = self.path(self.release("v5", 5, 1, later=True, key=self.spare, trust=trust), self.release("v1", 1, 0))
+        # It would install and stay, and no later update could check it.
+        with self.assertRaisesRegex(AssertionError, "doesn't trust the key that signs it"):
+            self.release("v4", 4, 1, key=self.spare, trust=trust)
+        three = self.root/"three"
+        three.write_bytes(trust.read_bytes() + self.spare.with_suffix(".pub").read_bytes())
+        old, turn = self.release("v1", 1, 0), self.release("v5", 5, 1, later=True, key=self.spare, trust=three)
+        code, said = self.path(turn, old)
         self.assertEqual(code, 0, said)
+        # Then the new key signs, and the old spare is gone.
+        code, said = self.path(self.release("v6", 6, 5, key=fresh[0], trust=trust), turn, old)
+        self.assertEqual(code, 0, said)
+        self.assertIn("v5 (build 5): installs v6", said)
+        self.assertIn("needs build 5 or later first", said)
 
     def test_what_a_release_may_not_do(self):
         old = self.release("v1", 1, 0)
         self.assertIn("needs build 2 or later first", self.path(self.release("v5", 5, 2), old)[1])
         # Signed by nobody the old build knows.
-        code, said = self.path(self.release("v6", 6, 1, key=self.other), old)
+        code, said = self.path(self.release("v6", 6, 1, key=self.other, trust=self.other.with_suffix(".pub")), old)
         self.assertNotEqual(code, 0)
         self.assertIn("not an official update", said)
         # Its tools know fewer loaders than cards have.
@@ -154,14 +170,8 @@ class UpdatePath(unittest.TestCase):
     def test_a_list_of_things_to_come_along_that_it_does_not_know(self):
         folder = self.root/"data/Bird"
         put(folder, "apps/linnet-1.birdapp", b"old")
-        text = ("apps/linnet-2.birdapp\t5\t"+"a"*64+"\tmore\nsounds/x.wav\t5\t"+"b"*64+"\nlanguages/a/b\t1\tc\tnew\n").encode()
-        archive = io.BytesIO()
-        with zipfile.ZipFile(archive, "w") as out:
-            out.writestr("boot/"+h.ALONG_LIST, text)
-        import hashlib
-        import types
-        desc = dict(boot={h.ALONG_LIST: [len(text), hashlib.sha256(text).hexdigest()]})
-        self.assertEqual(h.to_bring(types.SimpleNamespace(data=self.root/"data"), desc, zipfile.ZipFile(archive)),
+        text = ("apps/linnet-2.birdapp\t5\t"+"a"*64+"\tmore\nsounds/x.wav\t5\t"+"b"*64+"\nlanguages/a/b\t1\tc\tnew\n")
+        self.assertEqual(h.to_bring(types.SimpleNamespace(data=self.root/"data"), text),
                          {"apps/linnet-2.birdapp": [5, "a"*64]})
 
 
