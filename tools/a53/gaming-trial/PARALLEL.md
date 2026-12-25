@@ -175,6 +175,15 @@ Three more go there since December 25, seen on C with the core frozen for build 
 
 GLideN64 now draws at the console's own size, as build 19 does. The core's own default was 640x480, four times the points.
 
+**Each picture once.** GLideN64 drew the screen and handed it over at every refresh, 60 times a second, also when the game
+drew 20 or 30 pictures. Each repeat cost the graphics chip a whole drawing and took a turn on the display, so a picture that
+came a little late waited a refresh more. That is why Harvest Moon 64 stood at 50, 67 and 80 % for long stretches while its main
+thread was only 63 % busy. 19's core had `mupen-repeat.patch` for it, which went out together with that core.
+[parallel-again.patch](../../system/parallel-again.patch) is that repair for this core.
+[check-n64-again.py](../../cloud/check-n64-again.py) draws a picture every 2, 3 and 6 refreshes: the same pictures at the same
+time as before, handed over 31, 21 and 21 times in 60 runs instead of 60. The same holds with run-ahead, a loaded state and a
+context that comes and goes. **Owed on C:** the ten games that draw with GLideN64, speed and pause page.
+
 **The copy back.** GLideN64 copies each finished picture into the console's memory, for games that read their own picture. 19
 does that, and all its graphics calls, on a second thread. This core has one thread for everything, so the copy costs the game
 about 4 ms a picture. The core's own table of settings per game can switch it off (`copyToRDRAM=0`). **Harvest Moon 64** has
