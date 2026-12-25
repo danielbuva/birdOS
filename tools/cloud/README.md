@@ -364,6 +364,18 @@ cores, half of them for filling the card once. The five cases passed there on 20
 and SYSTEM and main's programs, with `bird/` as a folder and packed, also inside a container. A missing switch
 file and a save that is not written each gave `FAIL`. No run on a Mac or with build 20 yet.
 
+## A build through one loader file
+
+[check-loader-build.py](check-loader-build.py) starts a finished build from an emulated card through exactly the loader
+files it is given, before a build or a loader goes onto a handheld. bird-boot is taken out of the file itself, and
+everything after it comes from the card: the build's Linux, early archive, SYSTEM and supervisor, up to ready
+applications. Nothing is added, so no button is pressed. Not in it: the boot ROM, the first stage, BL31. On the Mac,
+with the inputs of [the first press](#first-press):
+
+```sh
+tools/cloud/loader-build-docker.sh BUILD STORAGE LOADER...
+```
+
 ## Parts guest
 
 [check-parts-guest.py](check-parts-guest.py) starts a signed build whose big emulators are parts
