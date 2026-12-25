@@ -9,6 +9,7 @@ handheld.** It does not say what a build installed on a unit does.
 | Mark | Meaning |
 | --- | --- |
 | **Emulated** | The menu (later-start program) in a QEMU handheld: buttons, a made-up card, pictures looked at |
+| **As a package** | Built and signed by `tools/apps/release.sh`, added in the store on an emulated handheld, opened from there, used with buttons, pictures looked at ([how](../tools/cloud/README.md#app-store-guests)). No sound, no real network or graphics chip |
 | **Computer** | The app built for a PC, with a file as its panel: buttons, pictures, no Wi-Fi, a card that takes no writes, and random presses with AddressSanitizer |
 | **Tests** | Only its host tests, which pass |
 | **Not tried** | Needs the real system or a handheld |
@@ -50,26 +51,36 @@ The app store is still off on `main`, so no app row shows there yet. The alpha s
 
 ## Apps
 
-| App | Tried | Found, and what it needs before a tester gets it |
+All 26 on [the first list](../tools/apps/list.tsv) ran **as a package** on 2026-12-24/25: each opens from the store,
+takes its buttons and gives the menu back. "Computer" and "Tests" add what those cover.
+
+| App | Also tried | Found, and what it needs before a tester gets it |
 | --- | --- | --- |
 | Clock, Stopwatch, Timer | Computer | Says when the card took nothing. Ringing: clock checks K |
+| Calculator | Tests | Its recipe could not be built before 2026-12-24 |
 | Photos | Computer (empty card, broken and odd files) | HEIC and large pictures on the A53 |
 | Game picture | Computer | The picture in a game |
-| Shortcuts | Computer | Don't publish before a build that reads them. In games |
+| Screen colours | Tests | Whether the panel takes the colours |
+| Battery | Tests | Its history from a real battery. On its first page the word NOW touches the title |
+| Shortcuts | Computer | Needs build 17 or later. In games |
 | Playtime, Screen limits | Computer | A real journal from games, the limit in a game |
 | Files | Computer | Big copies, a second card |
 | Terminal | Computer | |
+| Patches | Tests | A real library of games |
 | File sharing | Computer without Wi-Fi, tests | A phone on real Wi-Fi |
+| Remote access | Tests | A computer on real Wi-Fi |
 | Radio | Computer without Wi-Fi, tests | Sound, stations. Offline it says "Couldn't load", not that Wi-Fi is missing |
+| Warbler Deck | Tests | Music. The emulated system had no music service, and it says so |
+| Free Games | Tests | A download over real Wi-Fi |
 | Scraper | Computer (its picture index not built), tests | A real run over Wi-Fi |
 | Moonlight | Computer without a PC, tests | A PC, sound, delay |
 | Backup | Computer (no second card) | A second card |
 | Own cloud, RomM | Computer: first screens, no server | They ask for the address before they look for Wi-Fi. A real server |
-| Syncthing | Computer: first screens, its program not built | Everything after "Add a device" |
+| Syncthing | Computer: first screens | As a package its program starts. Everything after "Add a device" |
 | Tailscale | Tests | A real account |
-| Achievements | Not tried: its sources could not be fetched here | An account, offline rules |
-| Web browser, Brattoi | Tests only for their own parts, the engines not run | A handheld |
-| Kerf, LittleGPTracker, SunVox | Not tried | A handheld |
+| Kerf, LittleGPTracker, SunVox | Not before | First run anywhere: Kerf loads its demo beat and cuts it up, LittleGPTracker starts a new song, SunVox takes the pointer and the buttons. A handheld has to show sound, the graphics chip, and whether Kerf's picture is whole: the stand-in's drawing cut 40 dots off its right side |
+| Achievements (held back) | Tests | An account, offline rules |
+| Web browser, Brattoi (held back) | Tests only for their own parts, the engines not run | A handheld |
 
 ## Fixed by this pass
 

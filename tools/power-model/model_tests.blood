@@ -34,3 +34,8 @@ test "power off fails behind a shut lid, before" { run("failed off before", .{ l
 
 // Everything on, all fixes in: only the TV case and the forced cut stay.
 test "all on, fixed" { run("all, fixed", .{ deep: true, auto_sleep: true, menu_checks_standby: true, deep_rechecks: true, reorder: true, switch_checks_lid: true, judge_asked_off: true, lower_at_off: true }, false) }
+
+// The start from the charger, off so far.
+test "charger start, before" { run("charger start before", .{ lower_at_off: true, cable_starts: true, boot_reads_lid: true, charger_start: true, picture_keeps_lid: false }, true) }
+test "charger start" { run("charger start", .{ lower_at_off: true, cable_starts: true, boot_reads_lid: true, charger_start: true }, false) }
+test "charger start, all on" { run("charger start, all on", .{ deep: true, auto_sleep: true, menu_checks_standby: true, deep_rechecks: true, judge_asked_off: true, lower_at_off: true, hdmi: true, tv_off_tells: true, cable_starts: true, boot_reads_lid: true, charger_start: true }, false) }

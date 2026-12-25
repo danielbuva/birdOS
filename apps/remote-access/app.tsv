@@ -3,7 +3,7 @@ id	remote-access
 number	1
 version	1.0
 name	Remote access
-about	SSH and SFTP from a computer, with a new password each time
+about	Reach the card from a computer over SSH
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/remote

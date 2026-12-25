@@ -112,6 +112,9 @@ recipe_patch "$recipe/h700-codec.patch" -p1 --fuzz=0
 # The crackle in every game: a misread position stopped the sound (docs/AUDIO_SESSION.md).
 recipe_patch "$recipe/h700-dma-position.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-uart.patch" -p1 --fuzz=0
+# Two fixes 7.0.y did not get before it ended (docs/UPSTREAM_SECURITY_REVIEW.md).
+recipe_patch "$recipe/bluetooth-index-list.patch" -p1 --fuzz=0
+recipe_patch "$recipe/rtw88-sdio-tx-padding.patch" -p1 --fuzz=0
 recipe_patch "$recipe/axp717-reason.patch" -p1 --fuzz=0
 # The power key hold that starts the unit (docs/POWER_KEY.md).
 recipe_patch "$recipe/axp717-power-key.patch" -p1 --fuzz=0
@@ -160,16 +163,19 @@ recipe_patch "$recipe/exfat-rename.patch" -p1 --fuzz=0
 # A power cut while a save was replaced could leave no save of its name.
 recipe_patch "$recipe/exfat-replace.patch" -p1 --fuzz=0
 # Looking at a folder on the data partition reads 4 KB first, not 128 (docs/SD_CARD.md#folders-on-the-data-partition).
-# Off until it has started from memory on A.
-folder_pages=0
+# On for the build after 20, with the next two: from memory on A applications were ready at
+# 300 ms instead of 380 (medians of 8), the menu as before.
+folder_pages=1
 [ "$folder_pages" = 0 ] || recipe_patch "$recipe/exfat-folder-pages.patch" -p1 --fuzz=0
 # Attaching SYSTEM and bird.sqfs without reading BIRD's whole FAT: docs/SD_CARD.md.
-loop_read_only=0
+loop_read_only=1
 [ "$loop_read_only" = 0 ] || recipe_patch "$recipe/loop-read-only.patch" -p1 --fuzz=0
 # /storage opens without reading ext4's list of deleted open files, when it was closed
 # cleanly and the list is empty: docs/STORAGE.md#storage-without-orphan_file.
-closed_list=0
+closed_list=1
 [ "$closed_list" = 0 ] || recipe_patch "$recipe/ext4-closed-list.patch" -p1 --fuzz=0
+# Drivers that start side by side counted the users of a pin bank's supply wrong.
+recipe_patch "$recipe/sunxi-pin-supply.patch" -p1 --fuzz=0
 python3 "$integration/transform-sunxi-mmc-deferred-wifi.py" drivers/mmc/host/sunxi-mmc.c --defer-sd
 python3 "$integration/transform-arm64-fixed-xor.py" arch/arm64/include/asm/xor.h
 python3 "$integration/transform-dw-uart-fixed-type.py" drivers/tty/serial/8250/8250_dw.c
@@ -181,9 +187,9 @@ grep -Pqx '#define MAX_DECOMPRESSOR\t2' "$multi"
 # What a start and a game hardly run, built for size: about 0.4 of 5.6 MB that every
 # start reads before the menu, 42 ms for each MB. Only what is linked into the kernel, not
 # modules such as Wi-Fi's. The start itself runs no more instructions. The patch lists by
-# directory and file what keeps -O2. Off until the complete guest and A have run it
-# (docs/KERNEL_SPECIALIZATION.md#rarely-run-parts-for-size).
-small_parts=0
+# directory and file what keeps -O2. On for the build after 20: eight starts from memory and a
+# game on A were as before (docs/KERNEL_SPECIALIZATION.md#rarely-run-parts-for-size).
+small_parts=1
 [ "$small_parts" = 0 ] || recipe_patch "$recipe/small-parts.patch" -p1 --fuzz=0
 # Linux may start while the card still copies the early archive, if the loader
 # and the selector say so (kernel/bird-boot/README.md). Off: no loader on a card

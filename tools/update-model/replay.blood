@@ -80,6 +80,7 @@ fn follow(how: u8, log: str, loud: bool) -> bool {
         }
         let usb = num(log, k + 1u64) != 0u8
         let cut = num(log, k + 2u64) != 0u8
+        let full = num(log, k + 2u64) == 2u8
         let op = if what == 0u8 { Op.Keep { usb } } else if what == 1u8 { Op.Back { usb } } else { Op.Install { x: what - 2u8, usb } }
         let to: Vec<S> = []
         for i in 0..now.len() {
@@ -102,6 +103,12 @@ fn follow(how: u8, log: str, loud: bool) -> bool {
             for j in 0..w.len() {
                 t = apply(m, t, w[j])
                 if cut { add(m, t, log, k, mut to) }
+                // The card was full: the menu says so and drops what it had unpacked.
+                if full && !usb {
+                    let u = t
+                    u.c[INC.to_u64()] = 0u8
+                    add(m, u, log, k, mut to)
+                }
             }
             if !cut { add(m, t, log, k, mut to) }
         }

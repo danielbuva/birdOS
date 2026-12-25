@@ -2,6 +2,7 @@
 """Write names.tsv, the folder names the converter knows, from the lists the
 handheld itself uses. names.py --check only compares."""
 import importlib.util
+import json
 from pathlib import Path
 import sys
 
@@ -27,10 +28,29 @@ def table():
         name = system.directory
         aliases = dict.fromkeys((*index.ROM_ALIASES.get(name, ()), *extra.get(name, ())))
         yield "\t".join(("system", name, " ".join(system.extensions), "|".join(aliases)))
+    routes = {}
+    for ending, name in index.ROM_ROUTES.items():
+        routes.setdefault(name, []).append(ending)
+    for name in sorted(routes):
+        yield "\t".join(("route", name, " ".join(sorted(routes[name])), ""))
+    # What the page lets a card leave out, and the folders that need it.
+    catalog = json.loads((ROOT/"site/catalog.json").read_text())
+    folder = {o["id"]: o.get("folder") for o in catalog["options"]}
+    for option in sorted(catalog["options"], key=lambda o: o.get("folder") or ""):
+        if option.get("folder"):
+            yield "\t".join(("called", option["folder"], "", option["name"]))
+    folder.update(psp="PSP", nds="NDS", portmaster="Ports", books="READ")
+    for part in catalog["offer"]["choices"]:
+        if needs := [folder[o] for o in part["covers"] if folder.get(o)]:
+            yield "\t".join(("part", part["part"], " ".join(needs), part["id"]+"|"+part["name"]))
     for kind in index.CATALOG.MEDIA_KINDS:
         yield "\t".join(("media", kind.directory, " ".join(kind.extensions),
                          "|".join(index.MEDIA_ALIASES[kind.directory])))
     yield f"makers\t\t\t{index.MAKERS.pattern}"
+    # To tell what is on a card before there is a birdOS image to ask.
+    routes = saves.read_routes(ROOT/"kernel/rocknix/stock-root/run-content.sh")
+    for name, (core, _) in sorted(routes.items()):
+        yield "\t".join(("starts", name, "", core))
     for alias, core in saves.CORE_ALIASES.items():
         yield "\t".join(("core", core, "", alias))
 

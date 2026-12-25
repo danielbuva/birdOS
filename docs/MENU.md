@@ -79,7 +79,7 @@ stays there as a plan; the app that fills it brings the real row.
 - **Recent and Favorites** hold `app:` and the address. Under Manage neither does, as for settings.
 - **A removed app** takes its row, its Recent and Favorites entries and a page it leaves empty with it.
   The lines stay in the person's files and count again after a reinstall.
-- **A damaged list** shows no app rows at all. A line that doesn't fit is skipped alone. At most 32 rows and 8 KB.
+- **A damaged list** shows no app rows at all. A line that doesn't fit is skipped alone. At most 64 rows and 8 KB.
 
 ## The quick panel
 
