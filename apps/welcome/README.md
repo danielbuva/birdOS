@@ -21,7 +21,8 @@ welcome [--language] [--games] [--child] [--has PART,PART] [--again] [--voice N]
 
 Exit 0: finished or skipped. Exit 1: the handheld took it away first, so it should come again.
 
-- **The two lists** are in `cards.tsv`; `cards.py` makes `cards.h`. A line about something untested names the words of
+- **The two lists** are in `cards.tsv`; `cards.py` makes `cards.h`. The welcome shows the lines marked `first`, at
+  most four to a card, and `--again` shows all. A line about something untested names the words of
   [ALPHA](../../docs/ALPHA.md) it rests on, and the test fails when they are gone, so a fixed problem leaves the card.
 - **The words type in** as the quail speaks. A press shows them all, the next one goes on. A card gone back to is
   there at once and silent.

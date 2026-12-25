@@ -10,17 +10,18 @@ HERE = pathlib.Path(__file__).resolve().parent
 def rows():
     for line in (HERE / "cards.tsv").read_text().splitlines():
         if line and not line.startswith("#"):
-            card, needs, text, source = line.split("\t")
+            card, needs, when, text, source = line.split("\t")
+            assert when in ("first", "more"), line
             assert card in ("can", "new", "foot") and text.isascii() and '"' not in text, line
-            yield card, needs, text, source
+            yield card, needs, when, text, source
 
 
 def header():
     out = ["/* Made by cards.py from cards.tsv. Don't edit. */"]
     for card in ("can", "new", "foot"):
         out.append(f"static const struct card_line {card}_lines[] = {{")
-        out += [f'    {{ "{"" if needs == "-" else needs}", "{text}" }},'
-                for kind, needs, text, _ in rows() if kind == card]
+        out += [f'    {{ "{"" if needs == "-" else needs}", {str(when == "first").lower()}, "{text}" }},'
+                for kind, needs, when, text, _ in rows() if kind == card]
         out.append("};")
     return "\n".join(out) + "\n"
 

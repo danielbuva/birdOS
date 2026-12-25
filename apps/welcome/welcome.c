@@ -10,7 +10,8 @@
  * --child     the chosen look is for children: say how to lock the menu
  * --has       what this card holds: wifi, bluetooth, books, sharing, wifi-update.
  *             A part not named here is never mentioned
- * --again     read it again: only what it can do and what is being tested
+ * --again     read it again: only what it can do and what is being tested, in
+ *             full (the welcome itself shows a few lines of each)
  * --voice     which of the three voices (1 to 3), until one is picked
  *
  * The quail's words type in as it speaks. A press shows them all at once, the
@@ -30,7 +31,7 @@
 
 #define COUNT(a) ((int)(sizeof(a) / sizeof(*(a))))
 
-struct card_line { const char *needs, *text; };
+struct card_line { const char *needs; bool first; const char *text; };
 #include "cards.h"
 
 static const char *parts = "";
@@ -142,13 +143,14 @@ static void draw_bird(bool glad, int x, int y)
         BIRD(hello, x, y);
 }
 
-/* The lines of one list that are true of this card. */
-static int list(const struct card_line *lines, int count, int y, uint32_t color)
+/* The lines of one list that are true of this card: the first few on the
+ * welcome, all of them when it is read again. */
+static int list(const struct card_line *lines, int count, int y, bool all, uint32_t color)
 {
     for (int i = 0; i < count; i++)
-        if (has(lines[i].needs)) {
+        if ((all || lines[i].first) && has(lines[i].needs)) {
             line(-1, y, color, lines[i].text);
-            y += 30;
+            y += all ? 30 : 38;
         }
     return y;
 }
@@ -201,10 +203,12 @@ static void draw(enum card card, const struct state *st)
             kit_text_center(372, 2, KIT_QUIET, "FOR A CHILD, LOCK THE MENU:");
             kit_text_center(398, 2, KIT_TEXT, "L1 L2 R1 R2 + SELECT");
         } else if (card == CAN) {
-            list(can_lines, COUNT(can_lines), 204, KIT_TEXT);
+            list(can_lines, COUNT(can_lines), 214, st->again, KIT_TEXT);
         } else if (card == NEW) {
-            int y = list(new_lines, COUNT(new_lines), 204, KIT_TEXT);
-            list(foot_lines, COUNT(foot_lines), y + 6, KIT_ACTIVE);
+            int y = list(new_lines, COUNT(new_lines), st->again ? 204 : 214, st->again, KIT_TEXT);
+            list(foot_lines, COUNT(foot_lines), y + 6, st->again, KIT_ACTIVE);
+            if (!st->again)
+                kit_text_center(410, 2, KIT_QUIET, "THE REST: MANAGE > SYSTEM > WELCOME");
         } else if (card == GAMES) {
             add_games(220);
         }

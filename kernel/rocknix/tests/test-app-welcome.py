@@ -20,7 +20,7 @@ subprocess.run([sys.executable, "-I", ROOT / "apps/welcome/cards.py", "--check"]
 alpha = " ".join((ROOT / "docs/ALPHA.md").read_text().split())
 for row in (ROOT / "apps/welcome/cards.tsv").read_text().splitlines():
     if row.startswith(("new\t", "foot\t")):
-        assert row.split("\t")[3] in alpha, f"docs/ALPHA.md no longer says this, so take it off the card: {row}"
+        assert row.split("\t")[4] in alpha, f"docs/ALPHA.md no longer says this, so take it off the card: {row}"
 
 with tempfile.TemporaryDirectory() as folder:
     folder = pathlib.Path(folder)
