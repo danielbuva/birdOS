@@ -1,0 +1,27 @@
+gln64: a rectangle turned by a quarter steps through its texture as the game says.
+
+For such a rectangle the texture's S runs down the screen and its T across. gln64 also swapped the two step
+sizes. That shows only where they differ, and a turned word needs that: one direction forward, one
+backward. It took its letters from beside the texture: faint boxes instead of words.
+
+Now each direction keeps its own step, as on the console and in GLideN64.
+
+Found in GoldenEye on C, December 25: the words on the tabs of the briefing page.
+
+Check: tools/cloud/check-n64-drawing.py, "scaled", which now draws rectangles that run back in one
+direction. Of the turned ones among them 66 of 67 were wrong, now 7, all shrunk to half and less.
+
+--- a/gles2n64/src/gDP_gles2n64.c
++++ b/gles2n64/src/gDP_gles2n64.c
+@@ -1018,8 +1018,9 @@
+ 		s = 0.0f;
+ 
+    params.flip  = (__RSP.cmd == G_TEXRECTFLIP);
+-   params.stepS = params.flip ? dtdy : dsdx;
+-   params.stepT = params.flip ? dsdx : dtdy;
++   /* Turned, S runs down and T across, each still with its own step */
++   params.stepS = dsdx;
++   params.stepT = dtdy;
+    lrs = s + (params.flip ? lry - uly : lrx - ulx) * params.stepS;
+    lrt = t + (params.flip ? lrx - ulx : lry - uly) * params.stepT;
+ 
