@@ -33,7 +33,7 @@ IN_TEXTURE = [(0, 32), (32, 32), (32, 0), (0, 0)]
 SUMS = {"diddy": 0x8D91244F, "jet": 0xBDE9D1FB, "dark": 0x1C4F7869, "wave": 0xD17906E2, "shadows": 0x94C4C833}
 
 
-def program(wanted):
+def program(wanted, begins=b""):
     """4 KB with this CRC-32, as the console's memory lies in the emulator: words turned round."""
     table = []
     for value in range(256):
@@ -41,7 +41,7 @@ def program(wanted):
             value = value >> 1 ^ (0xEDB88320 if value & 1 else 0)
         table.append(value)
     top = {value >> 24: at for at, value in enumerate(table)}
-    data, state = bytes(4092), wanted ^ 0xFFFFFFFF
+    data, state = begins.ljust(4092, b"\0"), wanted ^ 0xFFFFFFFF
     for _ in range(4):
         at = top[state >> 24]
         state = ((state ^ table[at]) << 8 | at) & 0xFFFFFFFF
