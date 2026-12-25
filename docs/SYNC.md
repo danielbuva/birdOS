@@ -82,6 +82,8 @@ Genesis GX, the usual emulator, keeps a game's memory in a file for each region 
 
 - The one played last is sent. What comes in is written to all three with one date, because the region is only known once the game runs. So one that differs from two
   equal ones was played since, whatever its date. Otherwise the newest counts. `bird-carry` has the same rule.
+- Otherwise it is a guess, for example when the file played last is empty or gone and the two others hold an older save. **A guess never goes over
+  another save unasked**: the person picks. Only a store without any save of the game gets it as it is.
 - Every file that loses and differs is kept first. A cut can leave files of two saves until the next run ends the replacement, with all of them kept.
 - A memory that is only formatted counts as empty, for both emulators.
 - **A resume point holds this memory too, and RetroArch doesn't know these files**, so it would put the old memory back. Before a save is put in

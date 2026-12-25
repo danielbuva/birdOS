@@ -144,6 +144,7 @@ class Item:
     remote: object = None       # the store's own handle on this game
     note: str = ""              # why a store can't take it
     label: str = ""             # what a person calls it, where the name is a code
+    unsure: bool = False        # several files here, and any could be the last played
     person: object = None       # whose it is, when several share the handheld
 
     @property
@@ -511,14 +512,18 @@ class Card:
     def cd_memory(self, item):
         """The one played last. A sync and bird-carry write all three alike, because
         the region is only known once the game runs. So one that differs from two
-        equal ones was played since, whatever its date. Otherwise the newest."""
+        equal ones was played since, whatever its date. Otherwise it is a guess, the
+        newest: two alike beside an empty or missing one say that the one played
+        last is gone. A guess never goes over another save unasked (Sync.judge)."""
         found = self.regions(item)
+        item.unsure = False
         if not found:
             return None, 0.0
         if len(found) == 3:
             odd = [f for f in found if sum(f[0] == other[0] for other in found) == 1]
             if len(odd) == 1:
                 return odd[0]
+        item.unsure = len(found) == 2 or len({data for data, _ in found}) > 1
         return max(found, key=lambda f: f[1])
 
     # -- saves
@@ -774,9 +779,8 @@ class Card:
         """A resume point holds a Sega CD's memory, and RetroArch doesn't know these
         files: it would put the older memory back. So it moves to a free slot, as
         bird-carry does. A copy first, because exFAT can lose a file in a rename."""
-        before, _, rest = dest.rpartition("Saves/")
-        owner, _, title = rest.rpartition("/")[0].partition("/")
-        for folder in sorted((self.data/f"{before}States").glob(f"{owner}_s*")):
+        owner, _, title = dest.removeprefix(self.at("Saves") + "/").rpartition("/")[0].partition("/")
+        for folder in sorted((self.data/self.at("States")).glob(f"{owner}_s*")):
             place = folder/title
             state = place/f"{Path(title).stem}.state.auto"
             if not state.is_file():
@@ -929,6 +933,8 @@ class Sync:
             item.action, item.why = ASK, "both changed"
             return item
         item.action, item.why = decide(item.here, there and (there.digest or "?"), base, other)
+        if item.unsure and there and item.action == SEND:
+            item.action, item.why = ASK, "both changed"
         return item
 
     def same_core(self, item):

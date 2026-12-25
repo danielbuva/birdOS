@@ -42,6 +42,11 @@ def cd_memory(data=b"", size=8192):
     return bytes(1) + data.ljust(size - 65, b"\0") + end
 
 
+def engine_person():
+    import sync_people
+    return sync_people.Person("2", "SARA", "player", "0123456789abcdef")
+
+
 def save(seed, size=8192):
     return random.Random(seed).randbytes(size)
 
@@ -160,6 +165,43 @@ class Emulators:
         name = next(n for n, _, _ in self.one.copies(DISC) if (self.one.kept/DISC/n).read_bytes() == cd_memory(b"older"))
         self.one.restore(DISC, name)
         self.assertEqual([self.region(self.one, r).read_bytes() for r in "UEJ"], [cd_memory(b"older")]*3)
+
+    def test_the_sega_cd_file_played_last_is_gone(self):
+        """The two others still hold what was there before it. That never goes over it unasked."""
+        self.know_sega_cd()
+        for card in (self.one, self.two):
+            (card.data/"ROMS/SEGACD").mkdir(parents=True, exist_ok=True)
+            (card.data/"ROMS"/DISC).write_bytes(b"game")
+        self.put(self.one, DISC, cd_memory(b"old"), suffix=CD)
+        self.run_(self.one)
+        self.run_(self.two)                                         # all three alike
+        played = self.region(self.two, "U")
+        gone = {"empty": lambda: played.write_bytes(b""), "formatted": lambda: played.write_bytes(cd_memory()),
+                "missing": played.unlink, "older by its date": lambda: (
+                    self.region(self.two, "J").write_bytes(cd_memory(b"else")), os.utime(played, (5e8, 5e8)),
+                    os.utime(self.region(self.two, "J"), (4e8, 4e8)))}
+        for n, (how, lose) in enumerate(gone.items()):
+            with self.subTest(how):
+                played.write_bytes(cd_memory(b"new %d" % n))
+                self.assertEqual(self.run_(self.two), (1, 0, 0, 0))
+                lose()
+                sync = self.sync(self.two)
+                item, = sync.run().asked
+                self.assertEqual(self.run_(self.two), (0, 0, 1, 0))     # and again, until it is answered
+                sync.answer(item, False)
+                self.assertEqual(played.read_bytes(), cd_memory(b"new %d" % n))
+                self.assertEqual(self.run_(self.two), (0, 0, 0, 1))
+                for other in "EJ":                                  # as after the first sync
+                    self.region(self.two, other).write_bytes(cd_memory(b"old"))
+
+    def test_a_first_copy_needs_no_question(self):
+        """With nothing in the store, a guess is better than no copy."""
+        self.know_sega_cd()
+        (self.one.data/"ROMS/SEGACD").mkdir(parents=True, exist_ok=True)
+        (self.one.data/"ROMS"/DISC).write_bytes(b"game")
+        self.put(self.one, DISC, cd_memory(b"a"), suffix=CD)
+        self.region(self.one, "J").write_bytes(cd_memory(b"a"))
+        self.assertEqual(self.run_(self.one), (1, 0, 0, 0))
 
     def region(self, card, letter):
         return self.path(card, DISC, CD).with_name(f"scd_{letter}.brm")
@@ -433,6 +475,18 @@ class Replace(Base):
     def test_a_cut_with_another_emulator(self):
         self.assertGreater(self.cuts(False, CLOCKED, MGBA), 20)
         self.assertGreater(self.cuts(True, CLOCKED, MGBA), 20)
+
+    def test_a_resume_point_in_a_folder_called_saves(self):
+        card = self.card("a")
+        for person in (None, engine_person()):
+            card = engine.Card(card.data, ROUTES, INDEX, card.home, card.run, more=MORE, person=person)
+            title = "SEGACD/My Saves/Saves/Disc.chd"
+            state = card.data/card.at("States")/"genesis_plus_gx_p2_s3"/title/"Disc.state.auto"
+            state.parent.mkdir(parents=True)
+            state.write_bytes(b"old memory")
+            self.put(card, title, cd_memory(b"old"), suffix=CD)
+            card.replace(card.look(card.item(title, CD)), cd_memory(b"new"), 1e9)
+            self.assertEqual([p.name for p in state.parent.iterdir()], ["Disc.state1"])
 
     def test_a_cut_with_a_sega_cd(self):
         self.assertGreater(self.cuts(False, DISC, CD), 30)
