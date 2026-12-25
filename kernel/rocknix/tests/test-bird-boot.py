@@ -58,30 +58,46 @@ class BirdBoot(unittest.TestCase):
     def test_first_part_reads_one_line(self):
         """What a later build may add to its selector must not stop the part that nobody can change any more."""
         for text, want in ((b'# new\nLABEL x\n  FUTURE a b c\n  LINUX /a/b/KERNEL\n  LINUX /c\n', '/a/b/KERNEL'), (b'LINUX /K', '/K'),
-                           (b'LINUXX /K\n', 'odd'), (b'LINUX K\n', 'odd'), (b'LINUX \n', 'odd'), (b'LINUX', 'odd'), (b'', 'odd'),
-                           (b'LINUX /' + b'k' * 300 + b'\n', 'odd'), (b'LINUX /a b\n', 'odd')):
+                           (b'LINUXX /K\n', 'edited'), (b'LINUX K\n', 'edited'), (b'LINUX \n', 'edited'), (b'LINUX', 'edited'), (b'', 'odd'),
+                           (b'LINUX /' + b'k' * 300 + b'\n', 'edited'), (b'LINUX /a b\n', 'edited'),
+                           # A person's is U-Boot's. One without the word is damaged, and the other selector's turn.
+                           (b'LABEL x\n  kernel /a\n', 'edited'), (b'LABEL x\r\nLINUX /a\r\n', 'edited'), (b'LABEL x\nLINU', 'odd'),
+                           (bytes(300), 'odd'), (b'\xff' * 4096, 'odd')):
             path = self.work / 'selector'
             path.write_bytes(text)
             self.assertEqual(self.say('kernel', path).stdout, want + '\n', text)
+
+    def test_word_for_start(self):
+        """Only the word on its own says that a build has a START."""
+        for text, want in ((b'APPEND a bird.start=1 b\n', 'due'), (b'APPEND bird.start=1\n', 'due'), (b'APPEND bird.start=1', 'due'),
+                           (b'APPEND bird.start=1\r\n', 'due'), (b'APPEND xbird.start=1\n', 'none'), (b'APPEND bird.start=10\n', 'none'),
+                           (b'APPEND bird.start=0\n', 'none'), (b'APPEND bird.start=', 'none'), (b'', 'none')):
+            path = self.work / 'selector'
+            path.write_bytes(text)
+            self.assertEqual(self.say('due', path).stdout, want + '\n', text)
 
     def test_steps(self):
         """step.c against the rules in words (docs/LOADER_LOCK.md), for every count, result and kind of build."""
         start, uboot, restart, stop = range(4)
         ok, odd, broken = 0, -1, -2
         lines = self.say('steps').stdout.splitlines()
-        self.assertEqual(len(lines), 256 * 3 * 2 * 5)
+        self.assertEqual(len(lines), 256 * 3 * 2 * 7)
         for line in lines:
             asked, answer = line.split(': ')
             what, count, said, alone = asked.split()
             count, said, alone = int(count), int(said), alone == '1'
             got = tuple(map(int, answer.split()))        # what next, and the count to write or -1
-            if what == 'begin':
+            if what == 'spare' and (said == odd and count < 4 or count == 3 and (said == broken or said == ok and alone)):
+                want = (start, 4)       # the spare build, and never a second time in one chain
+            elif what == 'back-spare':
+                want = (uboot, -1) if said == odd else (restart, -1)
+            elif what == 'begin':
                 want = (uboot, -1) if count else (start, 1)
-            elif what == 'read' and not count:
+            elif what in ('read', 'spare') and not count:
                 want = {ok: (start, -1), odd: (uboot, 0), broken: (restart, -1)}[said]
-            elif what == 'read' and count == 2 and said == broken:
+            elif what in ('read', 'spare') and count == 2 and said == broken:
                 want = (restart, 3)
-            elif what == 'read':
+            elif what in ('read', 'spare'):
                 want = (uboot, -1) if said or not alone else (start, count + 1) if count < 3 else (stop, 0)
             elif what == 'uncounted':
                 want = (start if said == ok and alone else uboot, -1)

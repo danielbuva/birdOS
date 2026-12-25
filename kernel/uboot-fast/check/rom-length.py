@@ -50,13 +50,22 @@ def resize(loader, length):
     struct.pack_into("<I", spl, 16, length)
     end = package_end(rest)
     package, behind = rest[:end], rest[end:]
+    # sunxi-fel looks for the package at 32 KB or behind it, so there it stays. fixed-places counts from the length.
+    start = max(length, SMALLEST)
+    if start > length:
+        at = spl.index(b"BPLC")
+        for field in (at + 8, at + 20):
+            sector, = struct.unpack_from("<I", spl, field)
+            struct.pack_into("<I", spl, field, sector + (start - length) // 512)
+        total += 2 * ((start - length) // 512)
+        struct.pack_into("<I", spl, 12, (total + length - SIZE) & 0xffffffff)
     if behind.strip(b"\0"):     # U-Boot at bird-boot's fixed sector
         gap = len(behind) - len(behind.lstrip(b"\0"))
-        if gap < length - SIZE:
+        if gap < start - SIZE:
             raise ValueError("the package would run into U-Boot")
-        behind = behind[length - SIZE:] if length > SIZE else bytes(SIZE - length) + behind
-    out = bytes(spl) + package + behind
-    if FEL["spl_header"](out)[0] != length or out[length:length + end] != package:
+        behind = behind[start - SIZE:] if start > SIZE else bytes(SIZE - start) + behind
+    out = bytes(spl).ljust(start, b"\0") + package + behind
+    if FEL["spl_header"](out)[0] != length or out[start:start + end] != package:
         raise ValueError("the new file does not read back")
     return out
 
