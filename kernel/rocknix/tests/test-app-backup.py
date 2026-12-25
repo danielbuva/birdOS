@@ -117,6 +117,68 @@ class Rules(T.Emulators, T.Base):
         self.run_(self.one)
         self.assertEqual(self.run_(self.two), (0, 0, 1, 0))
 
+    def test_an_old_copy_of_the_card_never_wins(self):
+        """Put back from a computer, or copied to another card and played on there."""
+        self.put(self.one, GAME, save(1))
+        self.run_(self.one)
+        self.run_(self.two)
+        now, old = self.sd, self.top/"old"
+        shutil.copytree(now, old)
+        self.put(self.one, GAME, save(2))
+        self.assertEqual(self.run_(self.one), (1, 0, 0, 0))
+        self.sd = old
+        self.assertEqual(self.run_(self.one), (0, 0, 1, 0))
+        # The other handheld went on from the old copy. This one never had that save.
+        self.put(self.two, GAME, save(3))
+        self.assertEqual(self.run_(self.two), (1, 0, 0, 0))
+        item, = self.sync(self.one).run().asked
+        self.assertEqual((item.action, item.why), (T.engine.ASK, "older"))
+        self.assertEqual(self.path(self.one, GAME).read_bytes(), save(2))
+        self.sync(self.one).answer(item, False)
+        self.assertEqual(self.path(self.one, GAME).read_bytes(), save(3))
+        self.assertIn(save(2), self.kept(self.one))
+        self.assertEqual(self.run_(self.one), (0, 0, 0, 1))
+        self.sd = now
+        self.assertEqual(self.run_(self.one), (0, 0, 1, 0))
+
+    def test_an_answer_settles_an_old_copy(self):
+        """Both handhelds then go on from it without another question."""
+        self.put(self.one, GAME, save(1))
+        self.run_(self.one)
+        self.run_(self.two)
+        old = self.top/"old"
+        shutil.copytree(self.sd, old)
+        self.put(self.one, GAME, save(2))
+        self.run_(self.one)
+        self.sd = old
+        sync = self.sync(self.one)
+        sync.answer(sync.run().asked[0], True)
+        sync.store.close()
+        self.assertEqual((self.sd/FILE).read_bytes(), save(2))
+        self.assertEqual(self.run_(self.two), (0, 1, 0, 0))
+
+    def test_an_older_save_somebody_chose_reaches_the_other_handheld(self):
+        self.put(self.one, GAME, save(1))
+        self.run_(self.one)
+        self.put(self.one, GAME, save(2))
+        self.run_(self.one)
+        self.run_(self.two)
+        self.one.restore(GAME, next(c[0] for c in self.one.copies(GAME)))
+        self.assertEqual(self.path(self.one, GAME).read_bytes(), save(1))
+        self.assertEqual(self.run_(self.one), (1, 0, 0, 0))
+        self.assertEqual(self.run_(self.two), (0, 1, 0, 0))
+
+    def test_sums_from_before_the_history(self):
+        """One MD5 for each save. It becomes the first of the list."""
+        self.put(self.one, GAME, save(1))
+        self.run_(self.one)
+        self.run_(self.two)
+        sums = self.sd/"birdOS/sums.json"
+        sums.write_text(json.dumps({k: v[0] for k, v in json.loads(sums.read_text()).items()}))
+        self.put(self.two, GAME, save(2))
+        self.assertEqual(self.run_(self.two), (1, 0, 0, 0))
+        self.assertEqual(self.run_(self.one), (0, 1, 0, 0))
+
     def test_a_cut_at_every_step(self):
         """The card's file is the old one, the new one, or gone. The save here is untouched."""
         step = 0

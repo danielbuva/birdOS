@@ -47,7 +47,12 @@ af98f377f81f4c06  tools/system/bird-carry.c:unfinished
 a7968a136abda861  tools/system/bird-carry.c:resume_aside
 982c61d2bd06fd54  tools/system/bird-carry.h:carried
 7262b39afc255652  tools/system/bird-carry.h:carry_command
-39985a731fd85543  tools/apps/sync/sync_engine.py:decide
+280a2224dc178b85  tools/apps/sync/sync_spare.py:older
+ca42d4fa87d8f925  tools/apps/sync/sync_spare.py:know
+2995da1bd0704b96  tools/apps/sync/sync_engine.py:decide
+cffcff060efac9a9  tools/apps/sync/sync_engine.py:earlier
+1c467f19120886d8  tools/apps/sync/sync_engine.py:older
+2ee4bd2830000559  tools/apps/sync/sync_engine.py:agree
 1946903c14090b92  tools/apps/sync/sync_engine.py:playing
 63301f4a5d6cf481  tools/apps/sync/sync_engine.py:replace
 510e9f8b801dbb35  tools/apps/sync/sync_engine.py:place

@@ -33,6 +33,11 @@ fetches and sends.
   Never a clock, because a handheld's clock can be wrong. Dates are only shown.
 - Only one side changed: the other side gets it. Both changed: the person picks, with date and device. Nothing
   is replaced until then.
+- **An older save never comes back unasked** (since 2026-12-25). A server, a folder or a backup card can be put back to an older copy, and then only
+  that side seems to have changed. The common saves of the past, 100 for each game, are remembered, and one of them that turns up again leads to
+  the question. So does an older save that the person chose on another handheld. A backup card does better: it names the saves its own went on from, so it asks
+  exactly when the one here isn't among them, also after somebody played on from the old copy. A server can't tell that, nor an old save that never was here.
+  Such a save still comes in unasked, and the one it replaces goes to "Older saves".
 - **Nothing is deleted, on either side.** A save removed on one side stays on the other.
 - **A replaced save is kept** in `Bird/sync/kept/`, the 20 replaced last for each game, and comes back with "Older saves".
 - An empty save (all 00 or FF) counts as none, so a game opened once can't wipe real progress.
