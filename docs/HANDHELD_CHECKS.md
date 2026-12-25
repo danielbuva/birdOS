@@ -435,6 +435,11 @@ change Buildroot, FFmpeg, two kernel files and the reader. A Docker trial build 
 
   With a build that has it: put the file `Bird/dev/emulator-ahead` on BIRD-DATA, start again (it is read once at the start), rest on PSP for two seconds, start a game. `/run/bird/log/init` says `bird-ahead start`
   once for each console, and `/proc/mounts` has the part. Scroll the list with box art while it reads. Delete an emulator right after resting on it: no refusal.
+- **B48 The game under the cursor read ahead (C, a build with it, `Bird/dev/emulator-ahead`):** rest one second on a SNES or N64
+  game not played since the start, then A; six times each, against the same without the rest (scroll to it and press at
+  once). **Passes** when the picture comes at least 150 ms sooner in the median, resting through a list of 32 MB games
+  makes no menu press later, and Battery shows no clear extra drain after ten minutes of browsing.
+  [What it is](APPS_READY_PATH.md#the-game-under-the-cursor).
 - **B45 Sleep, wake and Power held after the empty-battery change (the first build with it, any unit, by hand):** the switch is
   off, but [bird-standby](LOW_BATTERY.md#where-it-stands) changed for everybody. In a game: a short press sleeps and another
   wakes, the same with the lid; two quick presses leave it awake with sound and buttons; hold Power and it saves, goes off,

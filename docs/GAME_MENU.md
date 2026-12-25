@@ -149,6 +149,9 @@ The game stands still while the menu is open, the sound is silent for exactly th
 plane left. The Menu button alone never opened the emulator's own menu, All settings always did, and leaving that menu goes back
 to the game. A state saved in place 1 (PSP) or in DraStic's menu loads, and the next PSP start went on where Quit left it.
 
+**Lid** (pretended through its own device, up to 6 s): the menu is still open on the same row, buttons pressed in the dark chose
+nothing, and the game goes on after B. Twice in Yoshi's Island, twice in LocoRoco. Owed: a real lid, closed for longer.
+
 One fault, repaired for 21 (`866efe8d`): All settings did nothing in DS games. DraStic takes every waiting event and only then looks
 which buttons are down. Ours went down and up within one look, and a press of 5 ms does nothing there either. It is held for 60 ms now.
 In DraStic's own settings on C its menu lies on the left stick's click, not on Menu, so in 20 the Menu button did nothing in DS games.

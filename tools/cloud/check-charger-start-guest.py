@@ -114,6 +114,14 @@ case $end in
         echo "GUEST-AFTER standby=$alive"
         echo 0 >/sys/class/power_supply/axp20x-usb/online ;;
     wait) ;;  # the guest switches itself off
+    kill-saving)
+        # A game is running; its exit and its save are the scripts below.
+        echo 999 >/run/bird/content-session.pid
+        i=0; while [ ! -e /run/guest-saving ] && [ $i -lt 100 ]; do i=$((i+1)); $b sleep 1; done
+        for p in /proc/[0-9]*; do
+            read -r name <$p/comm 2>/dev/null && [ "$name" = bird-powerstate ] && $b kill -9 ${p#/proc/}
+        done
+        echo GUEST-KILLED ;;
     press)
         /flash/bird/bird-suspend.sh power
         $b sleep 2
@@ -173,6 +181,13 @@ def build(tmp, busybox, on, empty=0):
     (root / "usr/bin/bird-gain").write_text("#!/bin/sh\n[ \"$1\" != audible ] || printf 'sink'\n")
     for f in ("init", "driver", "usr/bin/rocknix-fake-suspend", "usr/bin/bird-gain",
               "flash/bird/bird-suspend.sh", "usr/bin/busybox"):
+        (root / f).chmod(0o755)
+    for f, text in (("flash/bird/bird-fixed-control-exit.sh",
+                     "echo GUEST-EXIT >/dev/console\n/usr/bin/busybox rm /run/bird/content-session.pid\n"),
+                    ("usr/bin/bird-scope", "[ \"$1\" = save ] || exit 0\nread -r c </proc/cmdline\ncase $c in *end=kill-saving*) ;; *) exit 0 ;; esac\n"
+                     "echo GUEST-SAVE-START >/dev/console\n: >/run/guest-saving\n"
+                     "/usr/bin/busybox sleep 8\necho GUEST-SAVE-END >/dev/console\n")):
+        (root / f).write_text("#!/bin/sh\n" + text)
         (root / f).chmod(0o755)
     names = run("find", ".", cwd=root, capture_output=True).stdout
     with open(work / "initrd", "wb") as out:
@@ -276,6 +291,26 @@ def check_empty(tmp, image, initrd):
     one("a good battery, shut down by hand, clears it", ("yes", "no", "0"), "poweroff", "")
     assert mark(card) is None, mark(card)
     one("the next cable start goes dark again", ("yes", "yes", "4"), "poweroff", "")
+
+    def other(name, reason, end, cable, more, want):
+        card = disk(tmp, "both-" + re.sub(r"\W+", "-", name))
+        r = start(tmp, image, initrd, card, reason, end, cable, more)
+        assert r["state"] == want and r["how"] == "Power down", (name, r["state"], r["text"][-4000:])
+        print(f"ok - both switches: {name} (mark/standby/panel {'/'.join(r['state'])}, mark {mark(card)!r})", flush=True)
+        return card, r
+
+    card, _ = other("played until empty, no cable: off and no mark", "01", "wait", 0, "battery=empty",
+                    ("no", "no", "0"))
+    assert mark(card) is None, mark(card)
+    one("the charger an hour later goes dark", ("yes", "yes", "4"), "poweroff", "")
+    card, _ = other("dark and empty, the cable reads 0 at the end", "04", "unplug", 1, "battery=empty",
+                    ("yes", "yes", "4"))
+    assert mark(card) == "e\n", mark(card)
+    card, r = other("bird-powerstate killed during the empty save", "01", "kill-saving", 0,
+                    "battery=empty", ("no", "no", "0"))
+    text = r["text"]
+    assert text.index("GUEST-EXIT") < text.index("GUEST-SAVE-START") < text.index("GUEST-KILLED") < text.index("GUEST-SAVE-END"), text[-4000:]
+    assert text.count("GUEST-EXIT") == 1 and text.count("GUEST-SAVE-END") == 1, text[-4000:]
 
 
 def main():

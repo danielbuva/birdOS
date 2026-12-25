@@ -493,7 +493,7 @@ static int attach_after_start(void)
 static int get_ahead(void)
 {
     static struct game g;
-    char core[64], library[128] = "";
+    char core[64], library[128] = "", *word;
     sigset_t stop;
     /* A new wish ends this one. Not between a mount and its settings. */
     sigemptyset(&stop);
@@ -502,6 +502,8 @@ static int get_ahead(void)
     if (load(BIRD_RUN "/ahead", g.path, sizeof(g.path)) <= 0 || strncmp(g.path, ROMS, sizeof(ROMS) - 1) ||
         !(g.tuple = folder_tuple(g.path + sizeof(ROMS) - 1)))
         return 0;
+    if ((word = strchr(g.path, '\n')))    /* "game": its file is wanted too */
+        *word++ = 0;
     const struct tuple *usual = g.tuple;
     g.app = !strcmp(g.tuple->program, "retroarch") ? RETROARCH : PORT;
     apply_choice(&g);
@@ -516,7 +518,8 @@ static int get_ahead(void)
     fflush(stdout);
     if (setpriority(PRIO_PROCESS, 0, 19) || syscall(SYS_ioprio_set, 1 /* this process */, 0, 3 << 13 /* idle */))
         perror("Bird ahead priority");
-    execl(BIRD_READY, BIRD_READY, "ahead", usual->folder, *library ? library : (char *)NULL, (char *)NULL);
+    const char *game = word && !strcmp(word, "game") ? g.path : NULL;
+    execl(BIRD_READY, BIRD_READY, "ahead", usual->folder, *library ? library : game ? "-" : (char *)NULL, game, (char *)NULL);
     return 1;
 }
 
