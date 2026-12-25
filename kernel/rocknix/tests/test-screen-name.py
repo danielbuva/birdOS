@@ -23,17 +23,11 @@ TEXT = ("apps/**/*.html", "apps/**/*.jsonl", "apps/*/app.tsv", "tools/phone/*.ht
         "launcher/screen-text/*.tsv", "launcher/screen-text/same.txt")
 # What may hold it: (file, a part of the text), and None for the whole file.
 ALLOWED = {
-    # On hold (dani).
-    "launcher/phoebe/phoebe.h": None,
-    # Rescue, updates and supervisor: change on a branch that waits for review.
-    "launcher/bird-card-keys.c": None,
-    "launcher/bird-rescue.c": None,
-    "kernel/rocknix/stock-root/bird-early-init.c": None,
-    "kernel/rocknix/stock-root/supervisor.sh": None,
-    "kernel/rocknix/provision/handheld.py": None,
-    "kernel/rocknix/provision/wireless.py": None,
+    # The web address a person needs to get help.
+    "launcher/bird-rescue.c": ["GITHUB.COM/DANIELBUVA/BIRDOS/RELEASES"],
     # Tangi's first line in the welcome: the one place that says it (dani).
     "apps/welcome/welcome.c": ["this is birdOS"],
+    "kernel/rocknix/provision/wireless.py": ['"-A", "birdOS"'],
     # Names other devices and saved pairings know.
     "kernel/rocknix/stock-root/bird-card-mode.sh": ["birdOS", "birdos-"],
     "kernel/rocknix/stock-root/bird-usb-link.sh": ["birdOS", "birdos-"],

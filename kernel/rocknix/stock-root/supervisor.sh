@@ -726,13 +726,28 @@ request_reboot() {
 	return "$result"
 }
 
+# The plain goodbye's program (launcher/bird-goodbye.h). No build ships it yet.
+GOODBYE=${BIRD_GOODBYE:-/flash/bird/bird-goodbye}
+
+# The picture for the time switching off takes anyway (bird-goodbye.h): the
+# look's own program beside its menu, or the plain one. It is never waited for.
+# Fails when there is none, as in every build so far, or none is ready.
+goodbye_start() {
+	local own=${LAUNCHER%/*}/goodbye
+	# A theme chosen in the early menu may not be known yet: then the plain one.
+	# Its folder is not waited for, and settle_launcher's line stays unread.
+	[ "$LAUNCHER" != "$OUR_LAUNCHER" ] && [ -x "$own" ] || own=$GOODBYE
+	[ -x "$own" ] || return 1
+	"$own" </dev/null >/dev/null 2>&1 &
+}
 request_poweroff() {
 	local result
 	CARD_GIVEN_UP=
 	close_game || return $?
 	select_shutdown_mode writing || return $?
 	# Perceived shutdown ends when the light goes out: do it before any I/O.
-	[ "$SHUTDOWN_MODE" = ordered ] || { backlight_power 4; panel_sleep; }
+	[ "$SHUTDOWN_MODE" = ordered ] || { [ "${1:-}" = menu ] && goodbye_start; } ||
+		{ backlight_power 4; panel_sleep; }
 	settle_logs
 	uptime_now "Bird shutdown requested boot_id=$BOOT_ID mode=$SHUTDOWN_MODE uptime=" \
 		>"$SHUTDOWN_LOG"
@@ -1374,7 +1389,7 @@ dispatch_handoff_action() {
 	uptime_now
 	case "$ACTION" in
 		10) consume_handoff_action && first_game ;;
-		11) consume_handoff_action && request_poweroff ;;
+		11) consume_handoff_action && request_poweroff menu ;;
 		12) consume_handoff_action && run_portmaster ;;
 		13) consume_handoff_action ;;
 		14) consume_handoff_action && request_reboot ;;
@@ -1477,7 +1492,7 @@ leave_own_theme() {
 	case "$selector" in */bird-menu/*/own-theme-*) ;; *) return 1 ;; esac
 	python3 -B "$THEMES" failed || return 1
 	/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'YOUR THEME STOPPED' \
-		'THE BIRDOS MENU IS BACK.
+		'THE BUILT-IN MENU IS BACK.
 YOU CAN CHOOSE THE THEME AGAIN.' || :
 }
 
@@ -1863,7 +1878,7 @@ menu_crashed() {
 		rm -f /run/bird/look
 		leave_own_theme ||
 			/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'THE MENU STOPPED' \
-				'YOU GET THE BIRDOS MENU UNTIL THE NEXT START.' || :
+				'YOU GET THE BUILT-IN MENU UNTIL THE NEXT START.' || :
 		return 0
 	fi
 	now=$(uptime_now)
@@ -1882,7 +1897,7 @@ menu_crashed() {
 	# Refused while a save is unfinished: then the menu gets another try.
 	request_poweroff || :
 }
-MENU_CRASH_TEXT='BIRDOS WILL SWITCH OFF NOW.
+MENU_CRASH_TEXT='THE HANDHELD WILL SWITCH OFF NOW.
 TURN IT ON TO TRY AGAIN.
 
 IF THIS COMES BACK HOLD L2 AND R2
@@ -1918,7 +1933,7 @@ while :; do
 	uptime_now
 	case "$RESULT" in
 		10) run_games ;;
-		11) request_poweroff ;;
+		11) request_poweroff menu ;;
 		12) run_portmaster ;;
 		13)
 			printf 'bird launcher user-requested reload\n'
