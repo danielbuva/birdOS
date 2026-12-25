@@ -201,6 +201,12 @@ class Recipes(unittest.TestCase):
             self.assertTrue(state == "list" and not why or state == "hold" and len(why) == 1 and why[0])
         apps = [p.parent.name for p in (ROOT/"apps").glob("*/app.tsv") if "\nmenu\t" not in p.read_text()]
         self.assertEqual(sorted(x[1] for x in lines), sorted(apps))
+        for state, app, *_ in lines:
+            picture = [ROOT/folder/f"{app}.png" for folder in ("configurator/held/apps", "site/apps")]
+            self.assertTrue(state == "hold" or any(p.is_file() for p in picture), f"{app} has no picture")
+        for app in apps:
+            # What the store's list shows without cutting it off.
+            self.assertLessEqual(len(A.parse((ROOT/"apps"/app/"app.tsv").read_text())["about"]), 51, app)
         # It is refused before anything is built with a key the handheld can't check.
         done = subprocess.run([ROOT/"tools/apps/release.sh", "/dev/null", self.enterContext(tempfile.TemporaryDirectory())],
                               capture_output=True, text=True)
