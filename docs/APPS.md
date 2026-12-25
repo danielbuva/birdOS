@@ -228,7 +228,7 @@ end	4
   app is removed, that line waits, as for a missing game. Apps under Manage are in neither, like settings.
 - App rows stand after the page's own rows, in file order. On Listen, Read and Watch they come first, before the albums. A page birdOS doesn't have becomes the
   nearest one above it, or Tools. Never Quit or the home tiles. A page may have more than nine rows.
-- At most 8 KB, 64 rows and 64 apps. Themes count too, one row each.
+- At most 8 KB, 64 rows and 64 apps. Themes count too, one row each. A package too many stays out; what is already listed stays in.
 - A on a row writes the address and a newline to `/run/bird/bird-launch-request` and leaves with action 23. The supervisor
   runs `bird-scope app REQUEST`. The store is a fixed row with the address `store`, so no app may have that id.
 
