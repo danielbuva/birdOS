@@ -163,4 +163,5 @@ def body(out):
 end = lambda o: tell(step='end', **{k: o.get(k) for k in ('resumed', 'mC', 'gov', 'pcm')}, log=[x[-160:] for x in p.r('/storage/bird-data/Bird/log/stock-root-content-latest.log').splitlines() if 'Menu]' in x or 'no plane' in x or 'State]' in x or 'ERROR' in x][-12:])
 o = p.session('default', body); end(o)
 if what == 'save':
-    tell(step='files after Quit', files=states(), before=o['old']); p.prep = again; p.STATES[:] = p.find(); end(p.session('more', body))
+    # The position left with Quit counts only beside the in-game save of that moment, so pace2.py must not lay its own there again
+    tell(step='files after Quit', files=states(), before=o['old']); p.prep = again; p.srm = lambda: None; p.STATES[:] = p.find(); end(p.session('more', body))
