@@ -1239,7 +1239,7 @@ def main():
         run("cp", "--sparse=always", fresh, holed)
         sizes = [size for size, _ in u.inventory(work/new/"boot").values()]
         guest.punch(holed, True, (work/new/"boot/KERNEL").stat().st_size,
-                    sum(sizes) + len(sizes)*u.PER_FILE + u.MARGIN + MIB if options.new else 0)
+                    sum(sizes) + len(sizes)*u.PER_FILE + u.MARGIN + MIB)
         case("install-holes", holed, link("install"), both, both, kept)
         back = case("go-back", updated, link("revert"), both, both, kept)
         case("install-again", back, link("install"), both, both, kept)
