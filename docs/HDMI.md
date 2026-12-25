@@ -75,7 +75,7 @@ speaker at another rate. `tools/a53/codec-rate.c` does, so don't run it with a T
 
 The [audio session](AUDIO_SESSION.md) inside PipeWire moves the sound
 ([bird-audio.c](../tools/system/bird-audio.c), rules in [bird-audio.h](../tools/system/bird-audio.h),
-dani, 2026-12-22):
+decided 2026-12-22):
 
 - An output whose node or card name contains `hdmi` ranks above the speaker and the
   headphone jack (1005 against 1000), below a USB headset (1009) and a Bluetooth headset (1010).

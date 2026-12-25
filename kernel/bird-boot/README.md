@@ -6,13 +6,13 @@ on the card and starts whenever bird-boot meets something it does not know.
 
 **The next loader file is `da698e313fec`,** in two parts, on no unit ([its state](../../docs/LOADER_LOCK.md), [its paths](../../docs/LOADER_PATHS.md)). `43ded73e` ([below](#the-second-loader-file)) is dropped.
 **State: on A for trial**, since 2026-12-24, in the loader file `1c9d2aa6` built from `5939d035` ([below](#on-a)).
-B, C and new cards keep `fe50103b`. Every other card and every other file needs dani's typed yes.
+B, C and new cards keep `fe50103b`. Every other card and every other file needs the owner's typed yes.
 What came after `5939d035` has only run on the [emulated board](../../tools/cloud/README.md#boot-order-guest).
 
 ### On A
 
 2026-12-24, build 18, written over USB and read back before and after the starts. No failed service, no crash
-record, every shutdown finished cleanly, and dani saw nothing new on the screen. Linux's start is on the loader's counter, the rest is kernel time.
+record, every shutdown finished cleanly, and the owner saw nothing new on the screen. Linux's start is on the loader's counter, the rest is kernel time.
 
 | | Linux starts | Menu | Applications |
 | --- | ---: | ---: | ---: |

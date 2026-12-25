@@ -32,7 +32,7 @@ movement from where it is. At rest nothing wakes the processor. Moving the light
 | `-DHALCYON_MOTION=0` | Never |
 
 It never moves unless a button was pressed, so at a start nobody touches, the first two draw the same frames. They
-differ only when a press lands before applications are ready (dani, 2026-12-24: build both, decide afterwards).
+differ only when a press lands before applications are ready (2026-12-24: build both, decide afterwards).
 
 ## Cost
 

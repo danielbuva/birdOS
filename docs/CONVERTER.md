@@ -1,9 +1,8 @@
 # Converter
 
-dani, 2026-12-23: "you download the ultra lightweight app, insert your card that already has any OS on it, back ups
-all data, flashes birdOS, then automatically and smartly places your data in the appropriate location ... basically
-remove as much friction as possible when coming from other oses and even make it reversible. and eventual vision as a
-universal tool from any os to another."
+Set on 2026-12-23: a very light app takes a card with any system on it, backs up all its data, flashes birdOS and
+puts the data where it belongs by itself. It should make coming from another system as easy as possible, and
+reversible. Later it should go from any system to any other.
 
 **State, 2026-12-25:** [converter/](../converter) is an app for Mac, Windows and Linux that goes there and back, in its window or
 from the command line. Tested with made-up cards of muOS, Knulli, ROCKNIX, Anbernic's own system, a plain computer card and birdOS:
@@ -53,7 +52,7 @@ handheld has shut down properly once. Each piece has its own SHA-256. Program an
 
 ## A real card
 
-No real card is read or written until dani names that exact card.
+No real card is read or written until the owner names that exact card.
 
 ```sh
 bird-converter cards                                  # every drive, and why it can't be the card
@@ -66,7 +65,7 @@ bird-converter compare disk8 muos.birdbackup          # the same comparison, any
 ```
 
 - **The right drive.** It has to be a whole physical drive with a removable medium, 1 GB to 2 TB, without a Mac volume, and not part of
-  the computer. dani's 2 TB drive "blue" sits in the built-in card slot, so "removable" alone is not enough: its Mac volume rules it out.
+  the computer. a 2 TB drive "blue" sits in the built-in card slot, so "removable" alone is not enough: its Mac volume rules it out.
 - **The right card.** Writing takes the longer name from the look. It changes with the drive number, the reader, the size, the first
   megabyte and the backup the card belongs to. A swapped card, or one written since, needs another look. The window keeps the card open
   from the look to the end, and compares that name again before it writes.
@@ -117,7 +116,7 @@ The app says so before anything happens. The answers, best first:
 2. **Another drive** for the backup file. Works today.
 3. **In place** (proposal). The games never leave the card: only what gets overwritten is saved, and the new volume points
    at the games where they already lie. That would turn hours into minutes on a full 256 GB card. But then most of the old card
-   exists only once while it is changed, so it needs dani's decision and its own power-cut tests.
+   exists only once while it is changed, so it needs the owner's decision and its own power-cut tests.
 
 ## What it is made of
 
@@ -139,15 +138,15 @@ Move those over, then remove it.
 
 ## Order from here
 
-1. **One real card**, there and back, that dani names: Mac first, then Windows and Linux. It shows the password window, the eject and the speed.
+1. **One real card**, there and back, that the owner names: Mac first, then Windows and Linux. It shows the password window, the eject and the speed.
 2. **Start a converted card** on a handheld, with games, a save and favorites.
 3. **The download**: goes live with the release, by `offer.download` on the page.
-4. **Images of real cards of other systems.** The layouts come from documentation and other projects' code. Deferred by dani on 2026-12-23.
+4. **Images of real cards of other systems.** The layouts come from documentation and other projects' code. Deferred by the owner on 2026-12-23.
 5. **Second card**, then two-card handhelds: both cards in, one out.
 6. **Any system to any other.** The plan is already neutral about where things come from. A target needs its own rows and a way to
    write its lists, its save names and its file system. First candidate: taking new birdOS saves along when going back.
 
-Questions only dani can answer: whether **in place** may exist, and whether to pay for signing (Apple 99 US dollars a year, and a Windows
+Questions only the owner can answer: whether **in place** may exist, and whether to pay for signing (Apple 99 US dollars a year, and a Windows
 certificate). Without it the first start needs the steps above.
 
 ## Test

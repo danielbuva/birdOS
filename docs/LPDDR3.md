@@ -1,13 +1,13 @@
 # One loader for LPDDR3 and LPDDR4 units
 
 State: **on A, B and C since 21 December 2026, and the only supported loader**
-(dani, 2026-12-22). The loader is `fe50103b`, 474,169 bytes, from the pinned
+(2026-12-22). The loader is `fe50103b`, 474,169 bytes, from the pinned
 toolchain, with the Linux device tree change on all three.
 
 On B, an LPDDR4 unit: PH6 high, `vdd-dram` 1100000 uV, 2 GB and a training
 record identical to the old loader's. 60 of 60 restarts came back. Linux starts
 at 816.6 ms instead of 830.9 (medians, n=60 and 20), a usable menu 139 ms later
-with both. The planned trial is complete with 5 power-ons by dani (21 December,
+with both. The planned trial is complete with 5 power-ons by the owner (21 December,
 v6.23-i3fca818, menu shutdown, then the power button, on USB power). Each lost
 its RAM contents, took the fast path and gave 2 GB, 1100000 uV, the same
 training record and no failed service. Median [min–max] ms:
@@ -20,7 +20,7 @@ training record and no failed service. Median [min–max] ms:
 The old loader ran an older system, so the second row is not the loader's gain
 alone. A cold start still costs about 120 ms more than a restart before the
 first marker (371.8, n=60). Everything about LPDDR3 is still
-source, host and emulator results: dani has only 2 GB LPDDR4 units.
+source, host and emulator results: the owner has only 2 GB LPDDR4 units.
 
 A and C, also LPDDR4 with 2 GB, took it over USB with the written bytes read
 back. Restarts on v6.23-iabd7fa4, counter start to usable menu, median
@@ -70,10 +70,10 @@ RG34XX-SP boot0 except for two trained delays, see
 
 ## Trained once
 
-**Not used: on 2026-12-25 dani decided against it.** Every unit keeps the full search at every start. The patch stays here, off.
+**Not used: on 2026-12-25 the owner decided against it.** Every unit keeps the full search at every start. The patch stays here, off.
 
 **Written on 2026-12-24, in no loader, on no unit** (`spl:dram-known`,
-[dram-known.patch](../kernel/uboot-fast/jump/patches/dram-known.patch)). dani approved writing it.
+[dram-known.patch](../kernel/uboot-fast/jump/patches/dram-known.patch)). The owner approved writing it.
 
 U-Boot sets the RAM up four times at every start: for ranks and width, for the columns, for the rows, then for good.
 That is 16 to 17 of the 22 ms on A (estimate). The patch does it once, with the layout A, B and C all have (10

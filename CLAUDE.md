@@ -254,9 +254,9 @@ security fixes for every component.
 - Optimize in strict order: latency everywhere, then memory, then battery,
   then storage. Never pay a higher-priority cost for a lower-priority gain.
 - Solo prototype: commit and push straight to `main` in small commits. No PRs.
-- Work autonomously and batch anything that needs dani to the end. For sudo
+- Work autonomously and batch anything that needs the owner to the end. For sudo
   on the Mac, open Terminal with the command already running (osascript) so
-  dani only types the password; don't hand over commands to paste.
+  the owner only types the password; don't hand over commands to paste.
 - birdOS's own code is GPL-2.0-or-later ([LICENSING.md](LICENSING.md)). Patches
   keep their project's license. Check a license before copying code in, and
   keep GPL code out of libraries that closed programs load.
@@ -264,7 +264,7 @@ security fixes for every component.
   compositor. Only first-class apps like RetroArch get the direct
   no-compositor path.
 - Hardware discovery happens once, in initial setup. Its answer is then fixed
-  on the card, so no start or launch pays for a check (dani, 2026-12-22,
+  on the card, so no start or launch pays for a check (2026-12-22,
   [rule and open cases](docs/PROVISIONING.md#per-unit-initialization)). What is
   the same on every RG34XX-SP (input names, paths, screen size) is hardcoded
   with no check and is not a portability problem. One exception for now: the
@@ -278,11 +278,11 @@ security fixes for every component.
   the 70% development cap and the battery trend. Stop on lost margin.
   Keep operation-specific safety margins for writes and recovery.
   See [screen-off charging](DEV_WORKFLOW.md#screen-off-charging).
-- C is an ordinary test unit again (dani, 2026-12-24): its one unexplained restart did not come
+- C is an ordinary test unit again (2026-12-24): its one unexplained restart did not come
   back in a stress run, though the cause is not proven gone. Electrical
-  experiments stay out on every unit, and [deep sleep](docs/DEEP_SLEEP.md) still needs dani's own OK.
+  experiments stay out on every unit, and [deep sleep](docs/DEEP_SLEEP.md) still needs the owner's own OK.
 - A new loader, partition layout, boot record, trust model, release or
-  production promotion needs dani's decision. The raw loader area is not
+  production promotion needs the owner's decision. The raw loader area is not
   part of ordinary updates.
 
 ## Commands
@@ -391,7 +391,7 @@ Implementation:
    row if the result or next step changed. Update
    [ROADMAP.md](ROADMAP.md) only when a user-visible feature changes. Record decisions once. Git is the history.
 
-The private Obsidian vault at `~/Documents/dani's obsidian/birdOS/` holds
+The private Obsidian vault holds
 detailed evidence and reasoning. Start at `birdOS roadmap.md` when it is
 available and update the one note that owns a finding, with conditions,
 range, n, counterexamples and commit. Never publish its contents. Builds

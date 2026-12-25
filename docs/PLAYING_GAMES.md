@@ -1,10 +1,9 @@
 # How birdOS plays games
 
-**Proposal, 2026-12-22.** Nothing here is in a build or has run on a unit. dani approved step 0 on
-2026-12-23, and its [two lab programs](#step-0-the-two-lab-programs) are written. dani asked for
-the plan the same day: "we aren't just building a player we are building birdOS itself. so
-the player can be completely reimagined to fit our goals and priorities because we control
-the whole stack." [What needs dani](#decisions-for-dani) is at the end.
+**Proposal, 2026-12-22.** Nothing here is in a build or has run on a unit. The owner approved step 0 on
+2026-12-23, and its [two lab programs](#step-0-the-two-lab-programs) are written. The owner asked for
+the plan the same day, on this ground: we are building birdOS itself and not just a player, so the player can be
+completely reimagined to fit our goals and priorities, because we control the whole stack. [What needs the owner](#decisions-for-the-owner) is at the end.
 
 **2026-12-24:** a first [`bird-play`](../apps/player/README.md) is on `main`, off: whole pictures, both save formats shared with
 RetroArch, today's menu and launch. It is steps 1 and 4 without drawing ahead of the light, which still waits for step 0.
@@ -187,7 +186,7 @@ libretro side is its first user.
 | Today | Plan |
 | --- | --- |
 | PPSSPP, under the kiosk | We build it from source, so it uses the library in place of SDL and the kiosk. That drops a process, [one redraw of each picture](FRAME_PATH.md) and the kiosk's 92 ms start (device, C, part of which overlaps) |
-| DS | DSperate, if dani picks it, already drives the panel itself and takes the same library. DraStic is closed and stays under the kiosk |
+| DS | DSperate, if the owner picks it, already drives the panel itself and takes the same library. DraStic is closed and stays under the kiosk |
 | N64, Dreamcast, Saturn | In `bird-play`, with the GPU drawing straight into the shown buffers, two of them |
 | OpenBOR | Later. It works under the kiosk |
 | Ports | Unchanged, under the kiosk and PipeWire. No work for single ports |
@@ -250,7 +249,7 @@ build, not a setting. Going back is one line in that table, because the saves ar
 | 4 | **The other CPU cores**: Mega Drive, Master System, PC Engine, GB, SNES, NES, PlayStation, then the rest | Each core when it passes | As step 1 | As step 1 | Table line |
 | 5 | **The last game stays in RAM** (Mac) | Coming back at once | Memory at the menu, resume time | Saves right after 50 rounds of leave, return and power cut. RAM always freed in time | A constant |
 | 6 | **GPU cores** | N64, Dreamcast and Saturn without the second pass | Pictures a second, late pictures, GPU busy share | No fewer pictures, less delay | Table line |
-| 7 | **PPSSPP**, and DS after dani's choice, on the library | PSP without the kiosk | Start 479 ms to sound on C, B1's kiosk numbers | Better on both | The kiosk route |
+| 7 | **PPSSPP**, and DS after the owner's choice, on the library | PSP without the kiosk | Start 479 ms to sound on C, B1's kiosk numbers | Better on both | The kiosk route |
 | 8 | **RetroArch leaves the base** | A smaller SYSTEM, one way to play | Size, and every [feature](#features) checked off | Nothing in the first list missing | It is still a part |
 
 If step 0 shows tears, steps 1 to 8 keep their shape with whole pictures and late reading. The
@@ -303,9 +302,9 @@ A1.
    files, so both should compile the same ones.
 6. **HDMI.** A TV has its own timing. It keeps whole pictures until someone tests more.
 
-## Decisions for dani
+## Decisions for the owner
 
-1. **Start with step 0?** Yes (dani, 2026-12-23). Everything else waits for its result.
+1. **Start with step 0?** Yes (2026-12-23). Everything else waits for its result.
 2. **After step 0: is a rare torn line better than a late picture?** A can show both side by side.
 3. **RetroArch in the end:** an optional part, off by default (proposed), or gone completely.
 4. **May the last game stay in memory at the menu?** It makes coming back instant and uses 10 to 190 MB

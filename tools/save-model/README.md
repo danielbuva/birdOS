@@ -77,6 +77,11 @@ looks whether a game is open and then puts the save in place, and a game that st
 one brought in, here and then on the server. It needs a start within the moment of a replacement, such as when a sync runs after leaving
 the store. A start now waits for that lock. Found by reading, then in the model, not seen happen.
 
+**A server or card put back to an older copy** did replace newer progress unasked, though the old bytes were kept (found by reading, 2026-12-25, repaired the
+same day). The model has it now, with a new rule for all runs: the save here gives way unasked only to one that was played on from it. For a backup card this holds in every
+order, also when another handheld plays on from the old copy (223,848 states). For a server it holds for every save that was here before
+(105,074 states). An old one that never was here still comes in, and the test shows how.
+
 [slots.blood](slots.blood): the game goes back, but the battery file on the card is the last save made in the game and stays until the game saves
 again. It holds in every order of saving, loading, undoing, leaving, a kill and a full card, for games whose states hold the battery save and for those
 that don't. Each rule left out is found, the small player's fault among them (`writes_first`). `replay.py` also runs both players through random

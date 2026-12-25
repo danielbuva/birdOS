@@ -16,7 +16,7 @@ import shutil
 import subprocess
 
 import import_os_saves as ios
-from sync_engine import REST, SEND, ASK, Sync, md5, read_state, sync_dir, write_new
+from sync_engine import REST, SEND, ASK, Sync, earlier, md5, read_state, sync_dir, write_new
 from sync_things import Mirror
 
 TF2 = "4022000.mmc"             # the second slot, always at this address
@@ -92,7 +92,9 @@ class Spare(Mirror):
             self.top = self.root/"players"/person.key
         super().__init__(self.top/"saves", self.id)
         self.identity = f"spare|{self.id}"
-        self.sums = read_state(self.top/"sums.json", {})
+        # {"GBA/Game.srm": [MD5 of what birdOS wrote, the ones it went on from]}. Anyone can write to the card.
+        self.sums = {k: [d for d in (v if isinstance(v, list) else [v]) if isinstance(d, str)]
+                     for k, v in read_state(self.top/"sums.json", {}).items()}
         self.changed = False
 
     def begin(self):
@@ -114,8 +116,9 @@ class Spare(Mirror):
         write_on_card(path, data, when)
 
     def know(self, item, digest):
-        if self.sums.get(self.key(item)) != digest:
-            self.sums[self.key(item)] = digest
+        wrote, *before = self.sums.get(self.key(item)) or [None]
+        if wrote != digest:
+            self.sums[self.key(item)] = [digest, *earlier(digest, wrote, before)]
             self.changed = True
 
     def put(self, item, data, when, clock, over):
@@ -136,9 +139,14 @@ class Backup(Sync):
         if item.action == REST and item.why == "removed there":
             item.action, item.why = SEND, ""        # a backup is there to be complete
         elif item.there and (item.here or self.store.key(item) in self.store.sums) and item.there.digest not in (
-                item.here, self.base.get(item.title + "|" + item.suffix), self.store.sums.get(self.store.key(item))):
+                item.here, self.base.get(item.title + "|" + item.suffix), *self.store.sums.get(self.store.key(item), ())[:1]):
             item.action, item.why = ASK, "both changed"
         return item
+
+    def older(self, item):
+        """A card can be put back from a computer, or copied to another one and played on there. So its
+        save counts as progress only if the card says that the one here was on it before."""
+        return bool(item.here) and item.here[:12] not in self.store.sums.get(self.store.key(item), ())[1:]
 
     def send(self, item, over=False):
         """What the card had is kept here, so one bad save can't become the only one."""

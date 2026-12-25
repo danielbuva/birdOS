@@ -1,7 +1,7 @@
 # Every boot stage, questioned
 
 **The plan is the [boot roadmap](#next-boot-work).** The rest of this page is the
-investigation of 2026-12-22 behind it, measured on build 13. dani asked
+investigation of 2026-12-22 behind it, measured on build 13. The owner asked
 for every stage from power-on to the menu to be judged as necessary, movable or
 removable, after PaperPlane, another H700 system, claimed a start in 1.3 s
 without an initramfs. This page collects numbers that other pages own and adds
@@ -48,7 +48,7 @@ kernel, before `/init`, and its menu starts from the system partition. First
 light is about level with ours (estimate, nobody filmed either). A game can probably start sooner, because nothing
 runs between the card and the menu. The items worth taking are ranked there.
 
-dani allowed a run on A if an image turns up. The supervisor's notes for that
+The owner allowed a run on A if an image turns up. The supervisor's notes for that
 are in the project thread: start it from memory with
 [birdjump](../kernel/uboot-fast/jump/README.md), time it from the same origin as
 birdOS on the same unit, and say that a jump skips the ROM and first stage.
@@ -65,7 +65,7 @@ row is from another unit or is an estimate, it says so.
 | ---: | --- | ---: | --- |
 | 0 | Power key held until the SoC leaves reset | unknown, in no log | The power chip's hold time is a setting: 1 s by default, [128 ms on A](POWER_KEY.md), the shortest |
 | 1 | Boot ROM: finds the card at 400 kHz, reads the 40 KiB first stage | inside row 5 | Yes. It is in the chip |
-| 2 | First stage: clocks, rails, RAM type, geometry and read calibration | inside row 5 | Yes, live at every start (dani's rule) |
+| 2 | First stage: clocks, rails, RAM type, geometry and read calibration | inside row 5 | Yes, live at every start (the owner's rule) |
 | 3 | First stage: sets the card up again, reads 433 KB with the CPU moving each word, then copies 431 KB one byte at a time, without caches | inside row 5. The copy alone 60 to 128 ms (estimate, [LOADER_START](LOADER_START.md)) | **The reading is needed, the copy is not** |
 | 4 | BL31 (secure firmware) | inside row 5 | Yes: it brings up the other CPUs and cuts power at shutdown |
 | 5 | **Rows 1 to 4 together, to U-Boot proper's first mark** | **451 ms** (425 to 475). On B 372 ms on a restart (n=60) and 492 ms on a power-on (n=5, [LPDDR3](LPDDR3.md)) | Never split. Nearly all variation between starts is here. Why C needs 80 ms more than B, and a power-on 120 ms more than a restart, is open |
@@ -161,7 +161,7 @@ install risk.
 | 2 | **Kernel carries only what must be there before bird-init.** HID, HDMI, IPv6, packet filters, FUSE, media, perf and BPF become modules loaded behind the menu. Sound, GPU and the USB link stay built in: the device numbers and the developer link depend on them | 28 ms for the first set, more to find | Built twice here with Ubuntu GCC from the recipe's configuration, without the vendor patches: Image.zst 5,914,456 to 5,248,893 bytes (666 KB) with IPv6, connection tracking, FUSE, media and Ethernet PHYs as modules and ext2 and the `bpf()` call off. overlayfs and HDMI stay built in: with them as modules too it was 729 KB. Times 42 ms per MB. Who needs each at start is not settled | Medium. A game needs those modules, so "a game can start" must not get later. USB access for development must still come up | Guest for function. C for time | Kernel config, bird-init, SYSTEM |
 | 3 | **Wake the panel when its driver binds**, with both waits settable for trials (`panel_early=1`, [first light](KERNEL_SPECIALIZATION.md#first-light)) | 23 ms as it is, up to about 250 ms with shorter waits | Estimate from C's log and the driver. Patch compiles, never run | Low for function. A white flash or a fade-in is possible | **No: it needs eyes or a camera** | Kernel patch |
 | 4 | **Wake the panel in the loader, during the kernel read** ([source](../kernel/uboot-fast/panel/README.md)) | up to 245 ms sooner light | Estimate. Host test against a model of the panel's bus | High. New loader, and a driver that must not reset the panel | No | Loader, kernel |
-| 5 | **fit-direct loader**: no byte copy in the first stage | 55 to 125 ms | Estimate. Built on the Mac, emulated | Medium. A loader write | No. Needs dani at B | Loader |
+| 5 | **fit-direct loader**: no byte copy in the first stage | 55 to 125 ms | Estimate. Built on the Mac, emulated | Medium. A loader write | No. Needs the owner at B | Loader |
 | 6 | **Small early archive**: the menu and a native `/init`, tools fetched from the card when needed | 15 to 25 ms | Estimate from 42 ms per MB, measured | Medium. Recovery and card mode start from this archive | Guest yes. C for time | Early archive |
 | 7 | **Menu as `/init`**, with the rest as its child | 2 to 3 ms | Estimate from the 4.4 ms measured | Low to medium. Recovery keys are read in that script | Guest yes | Early archive. Do it with 6 |
 | 8 | **A fixed boot record instead of `extlinux.conf`** | 5 to 15 ms | Estimate from the 18 ms measured | Medium | No | Loader, updater |
@@ -205,7 +205,7 @@ replace a fast power-on: a flat battery and an update still end in one.
 
 ## Next boot work
 
-**The boot roadmap, agreed with dani on 2026-12-23.** Two goals at once: birdOS starts faster
+**The boot roadmap, agreed with the owner on 2026-12-23.** Two goals at once: birdOS starts faster
 than anything else on this handheld, and every piece on the way from the first instruction to the
 first game becomes our own version, holding only what this handheld needs. The film against
 PaperPlane comes **last**, once our start is at its best. Every step before it still has to
@@ -216,28 +216,28 @@ unless it says measured.
 
 | # | Step | Gain | Needs | Who, state |
 | ---: | --- | ---: | --- | --- |
-| 1 | **First stage, loader 1**: parts read to their place, instruction cache, 2 ms bus wait | about 215 ms, everything | dani at A | **A keeps it** since 2026-12-23 (`3fa22401`, dani's decision for A only): 690 ms to the usable menu after a restart (n=20, 689 to 695), 900 before (n=15). After a switch-on 710 ms (n=5, 707 to 714; no such figure for the loader before). Its parts, ms: entry 27.8, rails 35.6, RAM trained 58.0, card ready 80.0, files read 130.9, jump 132.6, U-Boot proper 160.6, so **BL31 takes 28 ms**. By count (estimate) 18 to 20 of them are its four serial lines at 115200 baud, and 4 to 8 its search of U-Boot's 36 KB control tree, which bird-boot doesn't need. SPL's own banner is another 4.4. A's one failed restart that day was not the loader's: BL31 can miss its own reset. One of 20 restarts reached storage and applications later, unexplained. The RAM record differed by one step in one lane in 2 of 7 readings, as it did in 1 of 16 with `fe50103b`. Codex (results) |
-| 2 | **The panel wakes early**: in Linux, then in the loader during the kernel read | light 23 ms sooner, then about 245 | **Filmed on A from memory, 2026-12-24: dark for 710 ms with the loader's wake, 870 without. No flash, noise or stripes.** In both, the old picture shows shifted for 20 to 35 ms, and only in starts from memory: probably the display engine still holds the old kernel's layer, because Linux doesn't clear it on this chip. Eyes for shorter waits. Loader part: dani at A | Here. Both parts [ready for A](#panel-1-and-2-the-panel-wakes-early) |
-| 3 | **`bird-boot` instead of U-Boot** on every normal start, U-Boot kept behind it for trouble | about 65 to 95 ms, everything | dani at A | Here. [Design](#starting-linux-without-u-boot), [source](../kernel/bird-boot/README.md). It started A once from memory on 2026-12-23: menu 129 ms, storage 427, applications 780 in kernel time, as usual. **Ten starts each on A from memory, the same day: 306.5 ms from its first mark to Linux (306.3 to 306.8) against 363.2 for Loader 2's U-Boot (363.2 to 363.4), so 57 ms sooner.** Kernel step 264.9 against 252.3, early archive 34.6 against 35.6. In Linux nothing moved: menu 128 against 129.5, storage 427 against 429.5, applications 790 against 795. A start from memory has no BL31 pass, so what that saves comes on top. A [loader file](../kernel/bird-boot/README.md#into-a-loader-file) with it passes the first stage's replays (emulated). BL31 then also saves 4.2 million of its 5.5 million instructions, because the tree it searches is 336 bytes instead of 35 KB. Next: why its kernel step is 12.6 ms longer, then the file, reviewed |
+| 1 | **First stage, loader 1**: parts read to their place, instruction cache, 2 ms bus wait | about 215 ms, everything | The owner at A | **A keeps it** since 2026-12-23 (`3fa22401`, the owner's decision for A only): 690 ms to the usable menu after a restart (n=20, 689 to 695), 900 before (n=15). After a switch-on 710 ms (n=5, 707 to 714; no such figure for the loader before). Its parts, ms: entry 27.8, rails 35.6, RAM trained 58.0, card ready 80.0, files read 130.9, jump 132.6, U-Boot proper 160.6, so **BL31 takes 28 ms**. By count (estimate) 18 to 20 of them are its four serial lines at 115200 baud, and 4 to 8 its search of U-Boot's 36 KB control tree, which bird-boot doesn't need. SPL's own banner is another 4.4. A's one failed restart that day was not the loader's: BL31 can miss its own reset. One of 20 restarts reached storage and applications later, unexplained. The RAM record differed by one step in one lane in 2 of 7 readings, as it did in 1 of 16 with `fe50103b`. Codex (results) |
+| 2 | **The panel wakes early**: in Linux, then in the loader during the kernel read | light 23 ms sooner, then about 245 | **Filmed on A from memory, 2026-12-24: dark for 710 ms with the loader's wake, 870 without. No flash, noise or stripes.** In both, the old picture shows shifted for 20 to 35 ms, and only in starts from memory: probably the display engine still holds the old kernel's layer, because Linux doesn't clear it on this chip. Eyes for shorter waits. Loader part: the owner at A | Here. Both parts [ready for A](#panel-1-and-2-the-panel-wakes-early) |
+| 3 | **`bird-boot` instead of U-Boot** on every normal start, U-Boot kept behind it for trouble | about 65 to 95 ms, everything | The owner at A | Here. [Design](#starting-linux-without-u-boot), [source](../kernel/bird-boot/README.md). It started A once from memory on 2026-12-23: menu 129 ms, storage 427, applications 780 in kernel time, as usual. **Ten starts each on A from memory, the same day: 306.5 ms from its first mark to Linux (306.3 to 306.8) against 363.2 for Loader 2's U-Boot (363.2 to 363.4), so 57 ms sooner.** Kernel step 264.9 against 252.3, early archive 34.6 against 35.6. In Linux nothing moved: menu 128 against 129.5, storage 427 against 429.5, applications 790 against 795. A start from memory has no BL31 pass, so what that saves comes on top. A [loader file](../kernel/bird-boot/README.md#into-a-loader-file) with it passes the first stage's replays (emulated). BL31 then also saves 4.2 million of its 5.5 million instructions, because the tree it searches is 336 bytes instead of 35 KB. Next: why its kernel step is 12.6 ms longer, then the file, reviewed |
 | 4 | **Hand-over to SYSTEM and the first game's files** | up to 0.29 s to a game, then 0.2 to 0.3 on the first one | A, no hands | Dot, `dot/first-game`. Timing marks are on main |
-| 5 | **First stage, loader 2**: the card writes to RAM itself, quiet BL31, short card waits | **62 ms, everything (measured)** | done on A | **On A** from 2026-12-23 to 24, when `1c9d2aa6` took its place (`3b970cbb`, dani's typed OK, A only). Result |
+| 5 | **First stage, loader 2**: the card writes to RAM itself, quiet BL31, short card waits | **62 ms, everything (measured)** | done on A | **On A** from 2026-12-23 to 24, when `1c9d2aa6` took its place (`3b970cbb`, the owner's typed OK, A only). Result |
 | 6 | **Linux for this board only**: smaller file, no wait for page set-up, fixed driver order | 28 ms for the file, up to about 18 for page set-up, the rest unknown | A, from memory | Dot, `dot/board-kernel`. [Modules](#modules-in-the-smaller-kernel) paused for the split by function, about 120 ms (idea 3 below) |
 | 7 | **Small early archive with a native `/init`** | 2 to 3 ms (estimate). The 15 to 28 were for a smaller archive, which this isn't, and go to the late archive | A, from memory | Dot. **The shell `/init` stays.** The [native one](NATIVE_EARLY_INIT.md) is on main, off, and adds 2 KB. Once the late archive runs on A, eight starts with each: under 2 ms sooner to the usable menu, it is removed. Keep [these six things](FRONTENDS.md#what-must-stay-open-in-the-boot-work) open for other frontends |
 | 7a | **No start waits for one write to the card**: [random numbers from the H700's generator](KERNEL_SPECIALIZATION.md#random-numbers-before-pid-1), [mounts that write nothing](KERNEL_SPECIALIZATION.md#overlays-without-a-write), the seed written later, storage and profiles in one `bird-ready` | **85 ms to applications (measured on A)**: 715 ms against 800, n=8 each, and no late start among the 8 | the next build | **On main, installed nowhere** since 2026-12-23. The kernel part alone gives about 20 ms, `bird-ready` alone 30 |
 | 8 | **The loader shows the menu's background** ([design](#panel-3-the-loader-shows-the-menus-background)) | A picture up to 0.3 s sooner than the current plan, about 0.05 to 0.1 s sooner than with the kernel split. The usable menu about 15 ms later either way ([study](MENU_BEFORE_LINUX.md), estimates) | the split's result | **Not now** (2026-12-23): it makes the menu later. Looked at again only if the split stops |
-| 9 | **The film against PaperPlane**, key press to light, menu and first game, both systems on one unit | | dani | Last |
+| 9 | **The film against PaperPlane**, key press to light, menu and first game, both systems on one unit | | The owner | Last |
 
 **The [loader study's](LOADER_STUDY.md) ideas, judged, in the order they get done** (all gains are estimates):
 
 1. **`bird-boot` as it is** in `next-b` (`1c9d2aa6`, from `5939d035`). Everything below builds on it. **Run on A from memory, 2026-12-23: 11 of 11 starts
    clean, 292.2 ms (292.2 to 292.4, n=10) from its first mark to Linux** against 363.2 for Loader 2's U-Boot, so 71 ms. Nothing changed in Linux: menu 129, storage 427.5,
    applications 790. Told that the last start did not finish, it handed over to U-Boot, which started the card's build (n=1). That start took 963 ms
-   to Linux, probably U-Boot's safe mode. **The loader file is on A since 2026-12-24** (dani's typed OK, A only):
+   to Linux, probably U-Boot's safe mode. **The loader file is on A since 2026-12-24** (the owner's typed OK, A only):
    [Linux 92 ms sooner on eight restarts, 90 on three starts from power-off](../kernel/bird-boot/README.md#on-a), turning off with the small tree included.
    **In the same slot on A: the panel woken by `bird-boot`.** It does that already, but Linux only takes the panel over with
    `panel_early=1`. Today the menu is usable at about 130 ms of kernel time and the picture comes at 263 (260 to 263, n=5), so
    **a person waits 133 ms for a menu that is ready.** With the loader's wake the picture should come at the first mode switch,
-   near 130, with every wait kept. The panel's own status proves it is awake. It stays off until dani has watched it once.
+   near 130, with every wait kept. The panel's own status proves it is awake. It stays off until the owner has watched it once.
    **Run on A from memory: the picture comes at 114 ms of kernel time (113 to 118) instead of 260 (256 to 266), n=5 each**, the backlight at about 234 instead of 380
    (sums), menu and applications as before. The panel answered awake and on in all ten. Nobody was watching the screen.
    The film must also show whether the light flashes: `bird-early.sh` turns the backlight on by itself, before the panel
@@ -265,7 +265,7 @@ unless it says measured.
 5. **25 MHz once the card has its address**, about 4 ms. Holds up on paper. It goes with the next change to the first stage, and
    the full second attempt must stay at 400 kHz. [Keeping the ROM's card session](BOOT_ROM.md#written-splcard-session) is
    written since (2026-12-24, about 10 ms by estimate) and takes over most of this.
-6. **A shorter first stage:** first a test of whether the ROM reads by the length in the header. That needs a loader write, so dani.
+6. **A shorter first stage:** first a test of whether the ROM reads by the length in the header. That needs a loader write, so the owner.
 
 **Linux's own work before the menu** ([study](LINUX_BEFORE_MENU.md), gains on A are estimates unless it says measured), in the order it gets done:
 
@@ -332,7 +332,7 @@ instructions says little here, because most of the time is the card's):
 | Piece | Time | Decision |
 | --- | --- | --- |
 | Reading U-Boot's 390 KB | about 13 ms (estimate) | Gone with `bird-boot`, step 3 |
-| RAM training | 22 ms on A | Stays, live on every start. [Once instead of four times](LPDDR3.md#trained-once) would save about 16 ms (estimate). dani decided against it on 2026-12-25 |
+| RAM training | 22 ms on A | Stays, live on every start. [Once instead of four times](LPDDR3.md#trained-once) would save about 16 ms (estimate). The owner decided against it on 2026-12-25 |
 | Card start | 22 ms on A with loader 1, about 11 with loader 2 (a sum, not read off its marks) | About 4 of them are commands still sent at 400 kHz after the card has its address (1,614 of 2,230 clocks, counted), where the SD rules allow a faster clock. Worth a look, tried nowhere |
 | `bird-boot`: the device tree edited after the last read | 4 to 5 ms (estimate) | **Done in source**: edited while the card reads the kernel |
 | `bird-boot`: finding the panel before the kernel's read | 1.5 to 2 ms (estimate) | **Done in source**, the same way |
@@ -365,7 +365,7 @@ instructions says little here, because most of the time is the card's):
   are unchanged ([what is covered](../kernel/uboot-fast/README.md#build)). On no unit.
 - **`spl:card-session`**, better than the line above: the card stays as the boot ROM left it, about 10 ms (estimate), 6
   beyond `card-25mhz`. Source and linked replay only ([what it does and what is proven](BOOT_ROM.md#written-splcard-session)). On no unit.
-- **The small cuts go in with those two** (dani, 2026-12-23), each worth well under a millisecond by its count:
+- **The small cuts go in with those two** (2026-12-23), each worth well under a millisecond by its count:
   - three lookups of absolute image positions that always miss (6,792 instructions). Our packager must then guarantee
     offsets, and the bounds checks of all three targets stay
   - the package's first sector, read twice. The length checks stay
@@ -374,7 +374,7 @@ instructions says little here, because most of the time is the card's):
 
   What turns out to be needed stays, with the reason written here. The RAM code isn't touched. Sites and risks are in
   [LOADER_WEB](LOADER_WEB.md), "Ranked cuts for review".
-- **More handhelds may come later** (dani, 2026-12-23: "I do want birdOS to eventually support more devices"). In this
+- **More handhelds may come later** (decided 2026-12-23: birdOS should support more devices in time). In this
   loader and in `bird-boot`, a cut that is right only for the RG34XX-SP (hardware type, sizes, waits) is therefore a
   build choice for the device, decided at build time and not checked at start. Cuts to our own file format hold everywhere.
   No other device is being added now.
@@ -386,7 +386,7 @@ not a promise. C needed 80 ms more than B in the first stage, for an unknown rea
 
 **Rules for every step.** RAM training runs live at every start. Every change first passes a complete guest
 start: the real SYSTEM, bird-init, storage and the USB link. Then it runs from memory on A with `bird-bench.py boot --clock`,
-alternating with the old one, and only then goes into a build. A loader file goes on a card only after dani approves its digest.
+alternating with the old one, and only then goes into a build. A loader file goes on a card only after the owner approves its digest.
 Two numbers are always kept apart: **light with a picture** and **usable menu**.
 
 ### Every part on the way, and our own version of it
@@ -439,7 +439,7 @@ Not reading its 390 KB saves about 14 ms with the controller writing to RAM and 
 | **What if it fails?** | **U-Boot stays on the card, behind it, and is only read when needed.** An unknown file layout, a read error, a bad zstd checksum or an unfinished last start loads U-Boot from its own place, and that start runs as today |
 | **And if `bird-boot` hangs?** | The watchdog restarts, the RTC word says so, and the next start goes straight to U-Boot and its own safe mode |
 | **Rescue with L2+R2?** | Unchanged. The early archive reads those keys, in Linux. Later `bird-boot` could read them too, so that rescue works with a broken kernel, which today it can't |
-| **A build that starts Linux but not the menu?** | As today: the updater's "keep this version?" and L2+R2. Going back by itself after a failed start would be a new rule for dani to decide |
+| **A build that starts Linux but not the menu?** | As today: the updater's "keep this version?" and L2+R2. Going back by itself after a failed start would be a new rule for the owner to decide |
 | **Both memory types, both panels?** | Memory: the first stage's work, unchanged. Panel: named by the device tree on the card |
 | **What does it cost us?** | A FAT reader, a card reader and a device tree writer of our own, all reading only our own files. Bugs there mean a slower start through U-Boot, unless the fallback itself is wrong. So the fallback is built and tested first |
 
@@ -486,7 +486,7 @@ could run side by side, is in [APPS_READY_PATH](APPS_READY_PATH.md).
 
 | Part | State | Still owed |
 | --- | --- | --- |
-| **Panel 1**, wake at driver start | [Patch](KERNEL_SPECIALIZATION.md#first-light), `panel_early=0`. **Emulated board**: [18 starts](../tools/cloud/README.md#boot-order-guest), both panels, the old order on the same kernel, shorter waits, a panel the loader woke, off and on again. The panel gets the same commands in each case and all 23 device numbers stay. The patch had been made against a newer ROCKNIX and did not apply to ours, which is fixed | Complete guest start passed, and [first starts on A](KERNEL_SPECIALIZATION.md#first-light): picture 13 ms sooner (n=5 each). Next on A `wake_ms` 120, 80, 40, 20, 5, then `light_ms` 60, 20, 0. The status line must show bits 0x10 and 0x04. Then dani watches (P2b) |
+| **Panel 1**, wake at driver start | [Patch](KERNEL_SPECIALIZATION.md#first-light), `panel_early=0`. **Emulated board**: [18 starts](../tools/cloud/README.md#boot-order-guest), both panels, the old order on the same kernel, shorter waits, a panel the loader woke, off and on again. The panel gets the same commands in each case and all 23 device numbers stay. The patch had been made against a newer ROCKNIX and did not apply to ours, which is fixed | Complete guest start passed, and [first starts on A](KERNEL_SPECIALIZATION.md#first-light): picture 13 ms sooner (n=5 each). Next on A `wake_ms` 120, 80, 40, 20, 5, then `light_ms` 60, 20, 0. The status line must show bits 0x10 and 0x04. Then the owner watches (P2b) |
 | **Panel 2**, wake in the loader | [Source](../kernel/uboot-fast/panel/README.md), in no loader. **Emulated board**: the real U-Boot proper wakes both panels while it reads the kernel, and Linux takes them over without a reset. With an old kernel or in safe mode everything runs as today | From memory on A. It moves into `bird-boot` with step 3 |
 
 Panel 2 needs no shorter wait: the kernel read alone is longer than the panel's 120 ms.
@@ -673,7 +673,7 @@ HDMI unless the HDMI-off device tree is used, sound, GPU and the USB link
   never call the first one "booted".
 * Open: about 8 ms of set-up that must not reach the menu. Hide it in waits the
   loader already has or run it on a second core. If neither works, the smallest
-  cost goes to dani as a choice.
+  cost goes to the owner as a choice.
 * Any failure falls back to the start without a picture. The device tree picks
   the panel, never a guess. The installed loader and kernel must each work with
   the other's new version.

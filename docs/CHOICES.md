@@ -3,7 +3,7 @@
 > **Read before changing the page.** The thread "Release a small birdOS alpha" owns it.
 > It is connected to the packs since 2026-12-22, with the download still off.
 >
-> - dani decided on **one build with one signature**. A person's card is a set of its
+> - the owner decided on **one build with one signature**. A person's card is a set of its
 >   packs. The page never makes separately built or separately signed versions.
 > - Wi-Fi, HDMI and Bluetooth may land in the build when they are ready. They stay in the
 >   `hidden` list of [options.json](../configurator/options.json) until they have been
@@ -11,10 +11,10 @@
 
 State: **the page is ready with its download off. The split is built but installed
 nowhere, and the console side is being written.**
-dani set the goal on 2026-12-22: a person picks a preset, adjusts options and gets
+The owner set the goal on 2026-12-22: a person picks a preset, adjusts options and gets
 a birdOS made from those choices. The first alpha [waits for it](ALPHA.md).
 
-dani approved one signature that covers every optional part on 2026-12-22, with the
+The owner approved one signature that covers every optional part on 2026-12-22, with the
 card's choice left unsigned.
 
 ## What works today
@@ -45,9 +45,9 @@ the menu.
 
 ### Every emulator is a choice
 
-dani, 2026-12-24, for builds after 20. Built on a branch, in no build.
+Decided 2026-12-24, for builds after 20. Built on a branch, in no build.
 
-dani chose (2026-12-25): **the small emulators are always on the card**, with no switch and no
+The owner chose (2026-12-25): **the small emulators are always on the card**, with no switch and no
 choice. They are RetroArch and its single cores, OpenBOR and the player, all inside SYSTEM, so no
 start, launch or byte of memory is spent on leaving them out. **The big ones are parts** that the
 card page leaves out and the handheld deletes and adds: PSP, DS, arcade and ScummVM. A part is
@@ -101,7 +101,7 @@ its first launch, the highest one:
 | PSP | 19,279,872 | zstd 19 | 27,684,864 with LZ4 HC |
 | 32-bit ports (Box86 and Box64 only) | 11,591,680 | zstd 19 | 18,104,320 with LZ4 HC, as in the trial. Needs PortMaster |
 | DS (`ds`, settings and touch library) | under 131,072 (not measured) | zstd 19 | Holds no DraStic: a person [adds their own](DSPERATE.md#adding-your-own-drastic). Named for the console, so a card keeps its choice if the emulator changes |
-| Import saves (`save-import`) | 20,480 | LZ4 HC | Too small to matter for size. dani made it a choice. Packed on a host, not in a Mac build yet |
+| Import saves (`save-import`) | 20,480 | LZ4 HC | Too small to matter for size. The owner made it a choice. Packed on a host, not in a Mac build yet |
 | ScummVM's Japanese, Chinese and Korean fonts (`scummvm-cjk`) | 38,264,832 | zstd 19 | `fonts-cjk.dat`, after build 20. Without it a few games in those languages show no text or stop. So does ScummVM's own menu set to one of them |
 | ScummVM's Ultima data (`scummvm-ultima`) | 15,810,560 | zstd 19 | `ultima.dat`, after build 20. Ultima I, IV and VI, Martian Dreams and Savage Empire need it; without it ScummVM says it could not find it. Ultima IV is free and most of the file |
 
@@ -364,7 +364,7 @@ browser can't hold the key.
 
 ## ScummVM
 
-Off unless someone adds it (dani, 2026-12-24): no preset but Full has it, and it is offered as untested, with its
+Off unless someone adds it (2026-12-24): no preset but Full has it, and it is offered as untested, with its
 two data parts listed under it, off, each with a line on who needs it. No ScummVM game has been started on a
 handheld yet. A card that has ScummVM keeps it through an update, and its data files with it. This is for builds after
 20: the page's download is off, and the data parts exist in no build of 20.
@@ -402,7 +402,7 @@ a part that can be left out becomes a choice.
 | 8 | Join Wi-Fi: a name and password typed on the page go into the card and are read once at first start. They never leave the browser. Unlocks PortMaster | Alpha thread, then Mac | - |
 | 9 | TV output as a second display tree in the same build | Dot, then Mac with a TV | - |
 | 10 | Bluetooth screen in the menu: written and host-tested ([BLUETOOTH](BLUETOOTH.md#the-screen)) | Mac on C | - |
-| 11 | Themes | Later | **dani** |
+| 11 | Themes | Later | **The owner** |
 
 The image of step 6 must be able to update itself: run
 `finalize_layout(rescue_key=TRUST_FILE)` first, sign with
@@ -463,7 +463,7 @@ written from the code and have **not been run**.
    bundle with `image.py --signed` `--apps "$OUT/themes"`, cut it with
    [card_parts.py](../kernel/rocknix/provision/card_parts.py) (its APPS_DIRECTORY is `Bird/apps`), join it on the page
    with a few sets and write those to card A.
-5. **dani.** Turn the download on: `download` in
+5. **The owner.** Turn the download on: `download` in
    [options.json](../configurator/options.json).
 
 Step 5 decides whether a part may be a pack: if its launch gets slower in a way that

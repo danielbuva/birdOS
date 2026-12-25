@@ -2,7 +2,7 @@
 
 "Download guide" in the in-game menu fetches the guide for the game being
 played, and Menu + Y flips between guide and game, each left where it was
-(dani, 2026-12-24).
+(2026-12-24).
 
 State: **in the system recipe; tested on a computer with a stand-in for StrategyWiki, and the ARM
 `bird-page` in an emulator. In no build and on no handheld. The download is off**

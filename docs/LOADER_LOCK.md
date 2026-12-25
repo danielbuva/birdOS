@@ -1,6 +1,6 @@
 # The last loader: every idea, in or out
 
-dani, 2026-12-25: a loader change may need a reflash, so the loader is to be exhausted and then locked before the alpha.
+Decided 2026-12-25: a loader change may need a reflash, so the loader is to be exhausted and then locked before the alpha.
 This page is the one list. Each idea that would change the loader has a verdict. **The only candidate is `da698e313fec`** (2026-12-25,
 [every path of it](LOADER_PATHS.md)), which has F1 to F8, the split, the fallback and the second copy. **It is on no unit.** `43ded73e`, `cd6db788` and `677cf337` before it are dropped and never written.
 [Its description in Blood](../tools/loader-model/README.md#against-the-final-candidate) is current: every failure row of its map ends as in the model, and its `lock.c` differs in 0 of 11.9 million runs.
@@ -14,7 +14,7 @@ This page is the one list. Each idea that would change the loader has a verdict.
    rest as a file of each build, replaced by ordinary updates. The split alone is about 1.6 ms later, and what its second part already does better gives about 2.4 ms back (both calculated).
 2. **Then only the first stage and BL31 have to be final.** What is left there is about 3 ms (E), all in the first stage, listed as F1 to F5.
 3. **Everything larger is on the other side of that line:** 29 to 33 ms from the late archive (M, from memory), the kernel split, denser packing.
-4. **Both kinds of [deep sleep](#deep-sleep-what-it-really-costs) stay possible** (dani, 2026-12-25), off: a hook in BL31 for free and an opening in the first stage for 0.15 ms (E).
+4. **Both kinds of [deep sleep](#deep-sleep-what-it-really-costs) stay possible** (2026-12-25), off: a hook in BL31 for free and an opening in the first stage for 0.15 ms (E).
 
 ## Into the final loader
 
@@ -123,9 +123,9 @@ With F1 these need no decision before the lock. Without F1 every one of them wou
 
 | Idea | Gain | Why not |
 | --- | ---: | --- |
-| RAM set up once instead of four times | about 16 ms (E) | dani, 2026-12-25 |
+| RAM set up once instead of four times | about 16 ms (E) | decided 2026-12-25 |
 | Card set-up, or a read into on-chip memory, beside RAM training | 1 ms and up to 5 (E) | It changes what goes on while RAM is trained. A bad result is not a failed start but wrong data later. Today's rule excludes it, and I would keep the rule |
-| Faster card clock, 1.8 V modes | large | dani, and the board can't switch the voltage |
+| Faster card clock, 1.8 V modes | large | The owner, and the board can't switch the voltage |
 | [`spl:card-25mhz`](../kernel/uboot-fast/README.md#build) | none any more | The kept card session leaves out the commands it sped up. Both together don't fit |
 | A record of the files' places on the card | 2 to 3 ms (E) | A second truth about which build starts. After a power cut or a change on a computer it can name the old one. Reading the folders costs less than one such mistake |
 | Kernel's read started before BL31 | 0.6 ms (R: BL31 has 177,000 instructions and 0.2 ms of waits left) | Needs the record above |
@@ -146,7 +146,7 @@ With F1 these need no decision before the lock. Without F1 every one of them wou
 
 ## Deep sleep: what it really costs
 
-**Two kinds, and the lock treats them differently.** Neither is ready, and a trial of either needs dani's own yes.
+**Two kinds, and the lock treats them differently.** Neither is ready, and a trial of either needs the owner's own yes.
 
 | | RAM asleep, power chip on ([planned](DEEP_SLEEP.md)) | Almost everything off |
 | --- | --- | --- |
@@ -184,7 +184,7 @@ The supervisor's rules for it (2026-12-25), and how each is met:
 
 ### An opening for the deeper kind
 
-dani, 2026-12-25: what does it cost? Worked out from [nuubOS's patches](https://github.com/baf93/nuubOS/tree/7be237d/patches/u-boot/platform/h700) (0003 and 0007) and our
+Decided 2026-12-25: what does it cost? Worked out from [nuubOS's patches](https://github.com/baf93/nuubOS/tree/7be237d/patches/u-boot/platform/h700) (0003 and 0007) and our
 first stage. Nothing built. nuubOS puts the wake into the first stage: the power key starts the unit from cold, the first stage finds a word in the clock chip, sets
 the RAM controller up without erasing RAM, and jumps back into BL31.
 
@@ -203,7 +203,7 @@ the RAM controller up without erasing RAM, and jumps back into BL31.
   Our RAM code is U-Boot's, not theirs. The [planned kind's program](DEEP_SLEEP.md#what-it-is) repeats it without erasing RAM and is used on ROCKNIX, but with the chip's own supply on. A checksum over the memory in use at each wake would find it, for up to a second of wake time (E).
 - **Work:** the opening is small, and that program is a good part of the wake. The rest is large: nuubOS's part in BL31 is 1,100 lines, and clocks, pins, display, sound and sticks each have to be written back.
 - **Tests:** about 15 to 20 trials on a unit, among them 100 wakes with hashed memory, a whole night, and other temperatures. **Unless the clock's alarm turns out to work, somebody has to press the power button each time.**
-  It also writes the power chip's sleep registers, which needs dani's yes. Units with the other RAM type can't be tried here.
+  It also writes the power chip's sleep registers, which needs the owner's yes. Units with the other RAM type can't be tried here.
 
 **Rules the model of the split, F5 and the opening found** (2026-12-25, before any code):
 
@@ -213,8 +213,8 @@ the RAM controller up without erasing RAM, and jumps back into BL31.
 - **The wake program checks that RAM is whole and that the card is the same with the same contents.** Linux remembers the old folders, so a card changed on a computer meanwhile could damage saves.
   Any difference is an ordinary start. The planned kind has the same question.
 
-**Decided (dani, 2026-12-25): both kinds, off until each is proven, and a person can choose.** F6 and the opening go into the final loader as two items: F6 costs no time, the opening 0.15 ms (E). Either falls out alone if its
-checks fail. No wake program now, and no trial of either kind without dani's yes to exactly that file.
+**Decided (2026-12-25): both kinds, off until each is proven, and a person can choose.** F6 and the opening go into the final loader as two items: F6 costs no time, the opening 0.15 ms (E). Either falls out alone if its
+checks fail. No wake program now, and no trial of either kind without the owner's yes to exactly that file.
 
 **The opening's two words** in the clock chip: `0x07000104` says wake (shared with F5's count, below), `0x07000108` is the program's sector. Length and checksum are in the program's own head. Nobody but birdOS's loader uses them: not the ROM, the
 unfinished count (`118`), the trial word (`11c`), the launcher (`100`), the crash log or the planned kind's own notes. The wake word is cleared before anything is read. A wrong or old word, no program, or a bad checksum end in an ordinary start.
@@ -225,7 +225,7 @@ for a wake. bird-boot clears the word at every start. Linux writes the wake last
 **In stages while the lid is shut:** possible. From the planned kind the clock already wakes the unit [once an hour](DEEP_SLEEP.md#policy) with the screen off, by design and untried here. That wake can decide to go deeper.
 What can follow the deeper kind is below. First measure what the planned kind loses in an hour: near 1% nobody needs the deeper one.
 
-**Can the deeper kind end by switching off?** (dani, 2026-12-25; from documents, nothing tried.) Yes for a low battery, open for a timer.
+**Can the deeper kind end by switching off?** (2026-12-25; from documents, nothing tried.) Yes for a low battery, open for a timer.
 
 - **Known:** in that sleep the power chip wakes the unit from its own events. nuubOS leaves two on: the power button and the lower battery warning, which can be set from 0 to 15%
   ([AXP717 datasheet](https://dl.100ask.net/Hardware/MPU/R818-DshanPI-ROSx/AXP717_Datasheet_V1.0_en.pdf), `1BH`, `40H`). The wake program can read which it was (`48H`) and switch off instead of waking.
@@ -239,7 +239,7 @@ What can follow the deeper kind is below. First measure what the planned kind lo
 ## What the lock then means
 
 Locked: first stage, BL31, the first part of bird-boot, U-Boot behind it. **The list of ideas is closed** (2026-12-25): only F1 to F8, the fallback and faults in safety
-still go in. F2, F3 and F8 fall out if they aren't clean. dani buys a newer RG34XX-SP before the lock, so it waits for that unit too.
+still go in. F2, F3 and F8 fall out if they aren't clean. The owner buys a newer RG34XX-SP before the lock, so it waits for that unit too.
 
 ## What must be true before the lock
 
@@ -264,16 +264,16 @@ In this order. "Done" needs a result behind it, not a plan. 2026-12-25:
 | 11 | The [card-cut trial](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives) | **Done** 2026-12-25: 3 of 3, back by itself after about 23 s each time | - |
 | 12 | The new bird-boot with `START` from memory: ten starts, then a missing, a damaged and a hanging `START`, and a build that hangs on its one try | First round with an earlier version (`ae2666462`): **22 of 22 clean** (M), menu, storage and apps as in one part. 309 instead of 303 ms from the first instruction, because a start from memory reads `START`'s 120 KB in addition; a written loader has them out of its own read. **Second round** (2026-12-25, `START` of 19f8f82dd, installed 20): ten starts in turn, choice to kernel 256.8 against 258.3 ms with the `START` before it, no overlap (M). A damaged `START` led to U-Boot, a hanging one through the watchdog to A's own loader, a damaged one with a spare build to that build. Each came back to the menu by itself. Still owed: a build that hangs on its one try | Boot thread |
 | 12b | **Before the write, in this order:** the candidate's parts and ten starts of its exact locked part from memory, [the way back](LOADER_SAFETY.md) tried with the exact files, then a build with `START` and `bird.unfinished=1` on A | The locked part of `da698e313fec` in its lab form (same source and compiler, `START` to the byte) from memory on A, 2026-12-25: ten of ten starts by bird-boot, and with 1 and 2 unfinished before it U-Boot starts the card's own build, as the model says. **The exact bytes wait for build 22 on A:** they look for `START` beside the card's own kernel. The writer and the way back tried with the exact files on the Mac. Build 22: open | Boot thread |
-| 13 | **Only with dani's OK for exactly this file and someone with a card reader beside A.** The file written: 20 starts and 5 from off, read back, times noted. Power off and restart. A start with 1, 2 and 3 unfinished before it | Open | Boot thread, dani for "from off" |
+| 13 | **Only with the owner's OK for exactly this file and someone with a card reader beside A.** The file written: 20 starts and 5 from off, read back, times noted. Power off and restart. A start with 1, 2 and 3 unfinished before it | Open | Boot thread, the owner for "from off" |
 | 14 | An ordinary update and going back, over the new loader | Open | Updater thread |
 | **On B, then C** | | | |
-| 15 | The same file: 20 starts, 5 from off, power off | Open, only after A | Boot thread, dani |
+| 15 | The same file: 20 starts, 5 from off, power off | Open, only after A | Boot thread, the owner |
 | **On the newer unit** | | | |
 | 16 | **Nothing written:** its stock card read in the Mac ([boot0-dram.py](../kernel/uboot-fast/check/boot0-dram.py)), and that card kept as the way back. Expected: set 14, no difference but `tpr11` and `tpr12` | Waits for the unit | [LPDDR3](LPDDR3.md#before-writing-a-unit), step 4 |
 | 17 | A second card with our loader, then [strap.py](../kernel/uboot-fast/check/strap.py): PH6 low, 1200000 uV, 1024 MiB. The screen pin read | Waits for the unit | The same, and [UNIT_SETUP](UNIT_SETUP.md) |
 | 18 | [load.sh](../kernel/uboot-fast/check/load.sh), then the final file: 20 starts, 5 from off, standby | Waits for the unit | The same, step 5 |
 | **The decision** | | | |
-| 19 | dani says yes to exactly that file | Open | dani |
+| 19 | The owner says yes to exactly that file | Open | The owner |
 
 **Known and accepted: a healthy handheld can blink once.** After five starts in a row that lost their power while the locked part or U-Boot read the card, as with a nearly empty battery, the next one takes them for
 [crashes](LOADER_PATHS.md#what-the-map-found) and stops with the blinking light. That clears the word, so switching off and on starts normally.

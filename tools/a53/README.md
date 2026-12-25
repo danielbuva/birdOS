@@ -7,7 +7,7 @@ retired release. They are in Git up to `36a9702`.
 
 ## Which reader covers what
 
-**A feature lands with its reader** (dani, 2026-12-22). A change to how birdOS
+**A feature lands with its reader** (2026-12-22). A change to how birdOS
 draws, plays sound, reads buttons, places threads or starts is not finished until
 a tool here can compare it with the build before it, on the first build that has
 it. Same commit, or the one after. If a tool already covers it, add the row. The

@@ -139,7 +139,7 @@ Ordered within each stage by likely time on a successful boot. These are proposa
 The banner in [BOOT_AUDIT 8](BOOT_AUDIT.md#to-the-menu) accounted for
 53 serial writes on `0a16e23f`. In `3b970cbb`, `spl:preloader_console_init`
 no longer calls `spl:puts`. Serial setup and errors remain. Training stays
-live. For any training change, **dani decides** (BOOT_AUDIT 10).
+live. For any training change, **The owner decides** (BOOT_AUDIT 10).
 
 ### BL31
 
