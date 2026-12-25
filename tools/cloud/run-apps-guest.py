@@ -50,7 +50,7 @@ PLANS = {
     "backup": "9PaP5Pbbbbb", "battery": "4PdPrP3bb", "brattoi": "9PdPaa9PE", "calculator": "4P" + "rau" "ada" "P" "bb",
     "clock": "4PrPRPaP2bbb", "cloud": "9PaP5Pbbbbb", "file-transfer": "5PaP4Pbbb", "files": "4PaPxPbbyPbbb",
     "games": "5PaP3Pbbb", "kerf": "9Pa3PLPtPbRPE", "lgpt": "9PdaPrPa3PddP3E", "moonlight": "5PaP4Pbbb",
-    "photos": "6PaP3PrPbbb", "picture": "4PdPaPbbb", "playtime": "4PRPRPRPbb", "radio": "5PdPaP3Pbbb",
+    "patches": "4PaP3Pbbb", "photos": "6PaP3PrPbbb", "picture": "4PdPaPbbb", "playtime": "4PRPRPRPbb", "radio": "5PdPaP3Pbbb",
     "remote-access": "9PaP5Pbbbb", "romm": "9PaP5Pbbbbb", "scraper": "5PaP4Pbbb", "screen": "4PdrPdrrPbbb",
     "shortcuts": "4PdaPbPbbb", "sunvox": "9Pa9PbPdtPE", "syncthing": "4PaP4Pbbb", "tailscale": "4PaP4Pbbb",
     "terminal": "4PaPrraPt2PbbbE", "warbler-deck": "5PaP3PdaPbbb",
@@ -149,6 +149,10 @@ def card(folder):
     state = folder/"Bird/state"
     state.mkdir(parents=True)
     (state/"recent.txt").write_text("")
+    (folder/"Bird/library").mkdir()
+    (folder/"Bird/library/patches.tsv").write_text(
+        "ROMS/GBC\tLittle Garden (French).ips\tmade\tLittle Garden (French).gbc\tMade from Little Garden.gbc\n"
+        "ROMS/NES\tMoon Post (Hard).bps\trefused\t\tThis patch is for another version of the game\n")
     # Four weeks of evenings, as the menu writes them (launcher/bird-playlog.h).
     log, now = "", 1798137000  # 2026-12-24 18:30
     for day in range(28, 0, -1):
