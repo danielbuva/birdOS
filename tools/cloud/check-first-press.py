@@ -181,6 +181,8 @@ def unpack(data):
 
 
 class Bench:
+    more = {}  # further files of the new card's data partition, by path
+
     def __init__(self, options, work):
         self.o, self.work = options, work
         self.release = json.loads((options.build/"build.json").read_bytes())["release"]
@@ -240,6 +242,8 @@ class Bench:
         put(data/f"count-{GAME}", f"{SAVED}\n")
         shutil.copytree(self.o.build/"runtime", data/f"Bird/runtime/{self.release}", dirs_exist_ok=True)
         run("cp", "--sparse=always", self.o.storage, data/"Bird/runtime/storage.ext4")
+        for name, body in self.more.items():
+            put(data/name, body)
         # As the updater leaves BIRD (image.py stage_signed).
         shutil.copytree(self.o.build/"boot", boot/"bird-releases"/self.release)
         shutil.copytree(self.o.build/"boot/extlinux", boot/"extlinux")
