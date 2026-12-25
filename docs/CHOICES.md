@@ -56,7 +56,15 @@ Which layout ships is dani's choice, still open. `LAYOUT` in
 | `retroarch-in-system` | RetroArch's program | is not on the card; a card with none keeps RetroArch (about 5 MB, an estimate) |
 | `in-system` | RetroArch, the player, OpenBOR, the single cores | stays on the card and is switched off: its games ask, and switching it on downloads nothing |
 
-The rest of this section describes `parts`. Once chosen, the other two go.
+Until then it says `in-system`, which costs no mount and no memory for those emulators. The rest of this
+section describes `parts`. Once chosen, the other two go.
+
+An update can move a card from any of the three to any other. A `-core-NAME` line means the same in
+each, so an emulator stays left out or switched off as long as its line is there. `retroarch` has no say
+of its own. If the list is lost, an emulator that moves into SYSTEM is there and on, and one that leaves
+SYSTEM is installed. `part delete` and `part add` work on what is a part of the running build and refuse
+the rest with status 1, so with `in-system` the handheld's screen has to offer a switch for a single
+core, not a delete. Repair follows the same rules in all three.
 
 - Each libretro core is a part of its own, `core-NAME` with hyphens, from `cores.lock`.
   `fbneo` and `mame2003_plus` stay `arcade`, ScummVM stays `scummvm`. OpenBOR is `openbor`.

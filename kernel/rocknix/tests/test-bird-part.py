@@ -206,7 +206,7 @@ with tempfile.TemporaryDirectory() as temporary:
 
 # Every packed part of the recipe can be mounted by name, from a root it holds.
 import runpy
-layout = runpy.run_path(ROOT/"tools/system/alpha-parts.py")["PARTS"]
+layout = runpy.run_path(ROOT/"tools/system/alpha-parts.py")["EVERY"]
 source = (ROOT/"tools/system/bird-part.h").read_text()
 for name, (packed, _, _, roots) in layout.items():
     if name.startswith("core-"):  # no row: core_part() and part_ready() name the library

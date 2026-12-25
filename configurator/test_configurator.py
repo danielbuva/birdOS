@@ -344,7 +344,7 @@ class Layouts(unittest.TestCase):
         by_id = {o["id"]: o for o in catalog["options"]}
         seen = {}
         for layout in ("parts", "retroarch-in-system", "in-system"):
-            built = alpha["lay_out"](alpha["PARTS"], layout)
+            built = alpha["lay_out"](alpha["EVERY"], layout)
             rows, shared, switched, kept = builder["choices"](source["choices"], by_id, source["shared"], built)
             seen[layout] = ({r["part"] for r in rows}, shared, {r["id"] for r in switched}, kept)
         self.assertEqual(seen["parts"][2:], (set(), 0))

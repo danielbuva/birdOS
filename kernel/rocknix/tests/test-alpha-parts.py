@@ -11,7 +11,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
 tool = runpy.run_path(str(ROOT/"tools/system/alpha-parts.py"))
-parts, plan = tool["PARTS"], tool["plan"]
+parts, plan = tool["EVERY"], tool["plan"]
 
 
 def put(tree, name, value=b"fixture\n"):
@@ -75,7 +75,7 @@ with tempfile.TemporaryDirectory() as d:
     (full/"usr/lib/koreader/empty").mkdir(mode=0o750)
     (full/"usr/lib/koreader/hardlink").hardlink_to(full/"usr/lib/koreader/payload")
 
-    p = plan(full)["parts"]
+    p = plan(full, parts)["parts"]
     assert p.keys() == parts.keys()
     assert p["compat32"]["requires"] == ["portmaster-runtime"]
     leaves = [name for bundle in p.values() for name in bundle["entries"]]
@@ -116,6 +116,15 @@ with tempfile.TemporaryDirectory() as d:
         assert not embedded[part]["links"] and not embedded[part]["packed"]
         assert all(part not in row["requires"] for row in embedded.values())
         assert sum(row["packed"] for row in embedded.values()) == len(parts) - 1
+
+    # The three layouts (docs/CHOICES.md). What stays in SYSTEM is no one's prerequisite.
+    alone = {"compat32", "koreader", "portmaster-runtime", "save-import", "ds", "ppsspp",
+             "arcade", "scummvm", "scummvm-cjk", "scummvm-ultima"}
+    for layout, packed in (("parts", parts.keys()), ("retroarch-in-system", parts.keys() - {"retroarch"}),
+                           ("in-system", alone)):
+        rows = plan(full, tool["lay_out"](parts, layout))["parts"]
+        assert {name for name, row in rows.items() if row["packed"]} == packed, layout
+        assert all(set(row["requires"]) <= packed for row in rows.values()), layout
 
     packed, _, deps, roots = parts["ppsspp"]
     mixed = dict(parts, ppsspp=(packed, "zstd", deps, roots))
@@ -169,11 +178,11 @@ with tempfile.TemporaryDirectory() as d:
                 assert (tree/path).readlink().as_posix() == link
         books = tmp/"readback/koreader/usr/lib/koreader"
         assert (books/"payload").samefile(books/"hardlink")
-        verify = lambda: tool["verify"](full, tree, tmp/"readback")
+        verify = lambda: tool["verify"](full, tree, tmp/"readback", mixed)
         assert verify()["packs"] == len(parts)
-        assert tool["verify"](full, tree, tmp/"readback",
+        assert tool["verify"](full, tree, tmp/"readback", mixed,
                               release="v0.1.0-alpha.1-ifixed")["packs"] == len(parts)
-        fail(lambda: tool["verify"](full, tree, tmp/"readback", release="v0.1.0-alpha.1-iother"),
+        fail(lambda: tool["verify"](full, tree, tmp/"readback", mixed, release="v0.1.0-alpha.1-iother"),
              "wrong pack build label")
         header = tmp/"readback/koreader/pack.tsv"
         original_header = header.read_bytes()

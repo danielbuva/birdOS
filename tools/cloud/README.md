@@ -291,7 +291,7 @@ four cores.
 
 [check-update-writes.py](check-update-writes.py) loses power after every single card write of
 an install, a go back, a keep and a repair, the same with an added
-[theme](../../docs/FRONTENDS.md#choosing-one-and-keeping-it) chosen, and choosing, changing, renewing and leaving one, and deleting and adding an [optional part](../../docs/CHOICES.md#delete-or-add-one-part-on-the-handheld) (`part-delete`, `part-delete-last`, `part-add`, `part-install`). It checks what the loader, the check at start and
+[theme](../../docs/FRONTENDS.md#choosing-one-and-keeping-it) chosen, and choosing, changing, renewing and leaving one, and deleting and adding an [optional part](../../docs/CHOICES.md#delete-or-add-one-part-on-the-handheld) (`part-delete`, `part-delete-last`, `part-add`, `part-install`), and an update that moves the emulators into SYSTEM or out of it (`part-into-system`, `part-out-of-system`). It checks what the loader, the check at start and
 the next update make of each card
 ([results](../../docs/ONE_BUILD_UPDATE.md#power-cuts-between-two-writes)). Run it for every change
 to how the updater or the rescue tool writes. With `--start` it also starts Linux from the worst

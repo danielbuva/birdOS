@@ -422,6 +422,36 @@ class Rescue(fixtures.BuildFixture):
             u.repair_build(self.flash, self.data, v2, self.pub)
             self.assertEqual(sorted(p.stem for p in packs.iterdir()), held)
 
+    def test_repairs_every_layout_of_the_emulators(self):
+        """The list names emulators that this build has in SYSTEM: they are no parts of it."""
+        for layout, needs in fixtures.LAYOUTS.items():
+            for choice in ("-core-gb\n-psp\n-retroarch\n", "-arcade\n-core-gb\n-core-snes\n", None):
+                with self.subTest(layout=layout, choice=choice):
+                    self.setUp()
+                    with patch.dict(fixtures.NEEDS, needs, clear=True):
+                        v2 = fixtures.Packs.packed(self, "v2", 2, 1)
+                    put(self.data, u.CHOICES, b"bird-choices 1\n-psp\n")
+                    u.install_build(self.flash, self.data, v2, self.pub)
+                    u.accept_build(self.flash, self.data, self.pub)
+                    self.incoming = self.data/"Bird/incoming/v2"
+                    packs = u.paths(self.flash, self.data, "v2")[1]/"packs"
+                    put(self.data, u.CHOICES, f"bird-choices 1\n{choice}".encode() if choice else b"junk")
+
+                    def damage():
+                        shutil.rmtree(packs)
+                        put(packs, "arcade.birdpack", b"rot")
+                    damage()
+                    self.offer_bundle(v2)
+                    self.assertEqual(self.run_tool("repair", "v2"), DONE, self.log)
+                    ours = self.card()
+                    damage()
+                    u.repair_build(self.flash, self.data, v2, self.pub)
+                    self.assertEqual(self.card(), ours)
+                    held = sorted(p.stem for p in packs.iterdir())
+                    self.assertEqual("retroarch" in held, layout == "parts" and "-arcade" not in (choice or ""))
+                    self.assertEqual("core-snes" in held, choice == "-core-gb\n-psp\n-retroarch\n" and "core-snes" in needs)
+                    self.assertNotIn("core-gb", held)
+
     def test_goes_back_from_a_build_with_parts(self):
         v2, _ = self.packed_card()
         v3 = fixtures.Packs.packed(self, "v3", 3, 2)

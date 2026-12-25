@@ -4,6 +4,7 @@ import contextlib
 import hashlib
 import importlib
 import io
+import itertools
 import json
 import multiprocessing
 import os
@@ -135,6 +136,13 @@ class BuildFixture(unittest.TestCase):
 
 
 NEEDS = {"books": [], "compat32": ["ports"], "ports": []}
+# The same emulators in each LAYOUT of tools/system/alpha-parts.py.
+LAYOUTS = {
+    "parts": {"arcade": ["retroarch"], "core-gb": ["retroarch"], "core-snes": ["retroarch"], "openbor": [], "psp": [],
+              "retroarch": []},
+    "retroarch-in-system": {"arcade": [], "core-gb": [], "core-snes": [], "openbor": [], "psp": []},
+    "in-system": {"arcade": [], "psp": []},
+}
 
 
 class Placing(BuildFixture):
@@ -324,6 +332,61 @@ class Packs(BuildFixture):
 
     def install(self, bundle):
         return u.install_build(self.flash, self.data, bundle, self.pub)
+
+    def test_a_card_moves_between_the_three_layouts(self):
+        """alpha-parts.py LAYOUT. What a card left out stays out or switched off,
+        whichever of the emulators are parts of the build before and after."""
+        for (a, before), (b, after) in itertools.product(LAYOUTS.items(), repeat=2):
+            for out in ((), ("core-gb",), ("core-snes", "psp"), ("arcade", "core-gb", "core-snes", "openbor"), None):
+                with self.subTest(before=a, after=b, out=out):
+                    self.setUp()
+                    self.choose("bird-choices 1\n" + "".join(f"-{n}\n" for n in (("core-gb",) if out is None else out)))
+                    self.move("v2", 2, before)
+                    if out is None:  # The list is lost: what isn't there may have been deleted.
+                        self.choose("junk\n")
+                        out = {"core-gb"} & before.keys() & after.keys()  # In SYSTEM it is there, and on.
+                    self.move("v3", 3, after)
+                    self.assertEqual(self.left() - {"retroarch"}, set(out))
+                    # One that was switched off or deleted comes back by its line.
+                    self.choose((self.data/u.CHOICES).read_text().replace("-core-gb\n", "        \n"))
+                    with patch.dict(NEEDS, after, clear=True):
+                        self.install(self.root/"bundle-v3")
+                    self.assertEqual("core-gb" in self.held("v3"), "core-gb" in after)
+
+    def move(self, release, number, needs):
+        """Install, keep and repair a build of this layout."""
+        with patch.dict(NEEDS, needs, clear=True):
+            bundle = self.packed(release, number, number-1)
+        self.install(bundle)
+        u.accept_build(self.flash, self.data, self.pub)
+        want = u.closure(needs, needs.keys() - self.left() - u.AUTOMATIC)
+        self.assertEqual(self.held(release), sorted(want))
+        for name in want:
+            (self.data/"Bird/runtime"/release/u.pack_file(name)).write_bytes(b"rot")
+        u.repair_build(self.flash, self.data, bundle, self.pub)
+        self.assertEqual(self.held(release), sorted(want))
+        self.assertEqual(u.installed_build(self.flash, self.data, self.pub)["release"], release)
+
+    def left(self):
+        return u.chosen_packs(self.data)[1]
+
+    def test_deleting_an_emulator_in_each_layout(self):
+        emulators = ["arcade", "core-gb", "core-snes"]
+        for name, needs in LAYOUTS.items():
+            with self.subTest(layout=name):
+                self.setUp()
+                self.move("v2", 2, needs)
+                desc = u.verify_build(self.root/"bundle-v2", self.pub)
+                delete = lambda n: u.delete_part(self.data, desc, n, lambda names: contextlib.nullcontext())
+                self.assertRaisesRegex(ValueError, "not a part", delete, "retroarch")
+                for n in emulators:
+                    if n not in needs:  # It is in SYSTEM: the card can only switch it off.
+                        self.assertRaisesRegex(ValueError, "not a part", delete, n)
+                        self.assertNotIn(n, self.left())
+                        continue
+                    last = name == "parts" and n == emulators[-1]
+                    self.assertEqual(delete(n), [n, "retroarch"] if last else [n])
+                self.assertEqual(self.held("v2"), sorted(needs.keys() - set(emulators) - {"retroarch"}))
 
     def test_only_the_chosen_parts_and_what_they_need(self):
         self.choose("bird-choices 1\n-books\ncompat32\ngone-since\n-newer\n" + " "*200 + "\n")
