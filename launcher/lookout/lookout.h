@@ -63,6 +63,14 @@ static int lk_sin(int angle) { return lk_sine[(u32)angle & 1023U]; }
 static int lk_cos(int angle) { return lk_sin(angle + 256); }
 
 static u32 lk_root(u32 value) {
+#if defined(__clang__)
+    /* All u32 values are exactly representable as double. Correct the
+     * nearest hardware root to the original integer floor. */
+    u64 q = (u64)__builtin_elementwise_sqrt((double)value);
+    if (q * q > value) q--;
+    if ((q + 1U) * (q + 1U) <= value) q++;
+    return (u32)q;
+#else
     if (!value) return 0U;
     u32 root = 0U, bit = 1U << ((31U - (u32)__builtin_clz(value)) & ~1U);
     for (; bit; bit >>= 2) {
@@ -74,6 +82,7 @@ static u32 lk_root(u32 value) {
         }
     }
     return root;
+#endif
 }
 
 /* Where the drawing may go: for each row a span in sixteenths of a pixel. */
@@ -117,6 +126,16 @@ typedef u32 lk_four __attribute__((vector_size(16), aligned(4), may_alias));
 static void lk_run(u32 *out, int n, u32 tone, u32 share) {
     if (share >= 256U) {
         lk_four colour = {tone, tone, tone, tone};
+        for (; n >= 32; n -= 32, out += 32) {
+            *(lk_four *)(out + 0) = colour; *(lk_four *)(out + 4) = colour;
+            *(lk_four *)(out + 8) = colour; *(lk_four *)(out + 12) = colour;
+            *(lk_four *)(out + 16) = colour; *(lk_four *)(out + 20) = colour;
+            *(lk_four *)(out + 24) = colour; *(lk_four *)(out + 28) = colour;
+        }
+        for (; n >= 16; n -= 16, out += 16) {
+            *(lk_four *)(out + 0) = colour; *(lk_four *)(out + 4) = colour;
+            *(lk_four *)(out + 8) = colour; *(lk_four *)(out + 12) = colour;
+        }
         for (; n >= 4; n -= 4, out += 4) *(lk_four *)out = colour;
         for (; n > 0; n--, out++) *out = tone;
     } else {
@@ -130,20 +149,27 @@ static void lk_run(u32 *out, int n, u32 tone, u32 share) {
     }
 }
 
-/* Adds a quarter row's span, in sixteenths, to the row's coverage. */
-static void lk_span(int a, int b) {
+/* Mark only the columns where a quarter-row's coverage changes.
+ * Every marked delta is cleared during the same row's traversal. */
+#define LK_EVENT_WORDS ((LW + 2 + 63) / 64)
+static inline void lk_event(u64 *events, int x, int delta) {
+    lk_delta[x] += delta;
+    events[x >> 6] |= 1ULL << (x & 63);
+}
+
+static void lk_span(int a, int b, u64 *events) {
     int first = a >> 4, last = b >> 4;
     if (b <= a) return;
     if (first == last) {
-        lk_delta[first] += b - a;
-        lk_delta[first + 1] -= b - a;
+        lk_event(events, first, b - a);
+        lk_event(events, first + 1, a - b);
         return;
     }
     int leading = 16 - (a & 15), trailing = b & 15;
-    lk_delta[first] += leading;
-    lk_delta[first + 1] += 16 - leading;
-    lk_delta[last] += trailing - 16;
-    lk_delta[last + 1] -= trailing;
+    lk_event(events, first, leading);
+    lk_event(events, first + 1, 16 - leading);
+    lk_event(events, last, trailing - 16);
+    lk_event(events, last + 1, -trailing);
 }
 
 #define LK_POINTS 48U
@@ -183,7 +209,7 @@ static void lk_poly(const int *x, const int *y, u32 count, u32 tone, u32 alpha) 
         int stop = right < ((to + 15) >> 4) ? right : (to + 15) >> 4;
         if (from >= to || start >= stop) continue;
         u32 *out = lk_back + (u32)row * LW;
-        for (int i = start; i <= stop + 1; i++) lk_delta[i] = 0;
+        u64 events[LK_EVENT_WORDS] = {0};
         for (int quarter = 0; quarter < 4; quarter++) {
             int at = row * 16 + 2 + quarter * 4;
             int cross[LK_POINTS];
@@ -204,18 +230,22 @@ static void lk_poly(const int *x, const int *y, u32 count, u32 tone, u32 alpha) 
             }
             active_count = keep;
             for (u32 i = 0U; i + 1U < found; i += 2U)
-                lk_span(cross[i] < from ? from : cross[i], cross[i + 1U] > to ? to : cross[i + 1U]);
+                lk_span(cross[i] < from ? from : cross[i], cross[i + 1U] > to ? to : cross[i + 1U], events);
         }
-        int coverage = 0;
-        for (int i = start; i < stop;) {
-            coverage += lk_delta[i];
-            int end = i + 1;
-            typedef u64 lk_four_edges __attribute__((aligned(2), may_alias));
-            while (end + 4 <= stop && !*(const lk_four_edges *)(lk_delta + end)) end += 4;
-            while (end < stop && !lk_delta[end]) end++;
-            if (coverage) lk_run(out + i, end - i, tone, (u32)coverage * 4U * alpha >> 8);
-            i = end;
+        int coverage = 0, pos = start;
+        for (int w = start >> 6; w <= (stop + 1) >> 6; w++) {
+            u64 bits = events[w];
+            while (bits) {
+                int i = w * 64 + __builtin_ctzll(bits);
+                int end = i < stop ? i : stop;
+                if (coverage && pos < end) lk_run(out + pos, end - pos, tone, (u32)coverage * 4U * alpha >> 8);
+                coverage += lk_delta[i];
+                lk_delta[i] = 0;
+                pos = i;
+                bits &= bits - 1U;
+            }
         }
+        if (coverage && pos < stop) lk_run(out + pos, stop - pos, tone, (u32)coverage * 4U * alpha >> 8);
     }
 }
 
