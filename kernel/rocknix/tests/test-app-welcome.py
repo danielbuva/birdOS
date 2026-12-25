@@ -51,6 +51,11 @@ with tempfile.TemporaryDirectory() as folder:
     app = try_app.App([str(binary)], env=env)
     time.sleep(0.3)
     assert app.end(timeout=0.5) == 124 and app.process.returncode == 1
+    # The warm draft: the language on the hello card, Menu to try (A goes on without it), START skips.
+    status, said, screens = run(["--warm", "--language", "--games"], ["right", "a", "menu", "a", "a"])
+    assert status == 0 and said == "language es\n" and screens[3] != screens[2], (status, said)
+    assert run(["--warm"], ["a", "a"])[:2] == (0, "")
+    assert run(["--warm", "--games"], ["start"])[:2] == (0, "")
     # A card without a language file has nothing to ask.
     for file in words.iterdir():
         file.unlink()
