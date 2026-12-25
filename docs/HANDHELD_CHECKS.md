@@ -168,6 +168,10 @@ change Buildroot, FFmpeg, two kernel files and the reader. A Docker trial build 
     - One real port has sound, and the log of `pipewire` has no error.
     - Bluetooth, once A and C both run the build, with A playing and C as the headset: [the two-unit check](AUDIO_SESSION.md#two-units). If it fails, [undo the update](AUDIO_SESSION.md#pipewire-1612).
 12. PortMaster and ports (2026-12-23 fixes): time from A to its menu with a saved network, twice, and once without one. Leave during the connecting. Install a port, and see it in the list without a restart. The supervisor log shows one `supervisor boot_id` line for that start and `library index after=portmaster`. Copy a game over USB, restart, stay on its system page and see it appear about 9 s in with the same game still selected ([how](LIBRARY_INDEX.md#a-new-list-behind-an-open-menu)); hold the D-pad through that moment once. A fresh 6 Feet Under prepares itself and plays with sound. Then the [port messages](../ACTIVE_PATH.md#ports-that-do-not-run): start a port that needs files without them, one whose runtime was moved out of `PortMaster/libs`, and one with a plain folder in place of `PortMaster`. The text is readable over the closed game, A or B returns to the menu at the same row, and a normal port that is left shows nothing.
+13. The 32-bit libraries in their part (after build 22, [design](CHOICES.md#the-32-bit-libraries-moved-into-their-part)):
+    update a card with PortMaster to that build. The part is there, a 32-bit port and a Box86 port play with sound, and
+    PortMaster still lists 32-bit ports. Delete "32-bit ports": that port now says it is not on this card, a 64-bit one
+    plays. Add it again, then go back to the older build and start both.
 
 ## 3. On B (speed and power)
 - **B1 Kiosk timing:** done on A. [No clear gain in games](FRAME_LATENCY.md#the-kiosk-that-waits-only-while-it-helps-a-build-13), so it is off on `main`. Left for later: a port that draws a steady 60 a second.

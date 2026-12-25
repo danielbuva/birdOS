@@ -99,7 +99,7 @@ its first launch, the highest one:
 | PortMaster | 29,880,320 | zstd 19 | 37,978,112 with LZ4 HC. 111 MB more on first use |
 | Arcade: FBNeo, MAME 2003-Plus | 19,329,024 | zstd 19 | 34,963,456 with LZ4 HC. About 2 MB less again with [packed relocations](../tools/system/README.md#second-pass-measured-on-build-15) |
 | PSP | 19,279,872 | zstd 19 | 27,684,864 with LZ4 HC |
-| 32-bit ports (Box86 and Box64 only) | 11,591,680 | zstd 19 | 18,104,320 with LZ4 HC, as in the trial. Needs PortMaster |
+| 32-bit ports (Box86, Box64 and the 32-bit libraries) | 39,841,792 | zstd 19 | 11,591,680 before the libraries joined it, after build 22. Needs PortMaster |
 | DS (`ds`, settings and touch library) | under 131,072 (not measured) | zstd 19 | Holds no DraStic: a person [adds their own](DSPERATE.md#adding-your-own-drastic). Named for the console, so a card keeps its choice if the emulator changes |
 | Import saves (`save-import`) | 20,480 | LZ4 HC | Too small to matter for size. dani made it a choice. Packed on a host, not in a Mac build yet |
 | ScummVM's Japanese, Chinese and Korean fonts (`scummvm-cjk`) | 38,264,832 | zstd 19 | `fonts-cjk.dat`, after build 20. Without it a few games in those languages show no text or stop. So does ScummVM's own menu set to one of them |
@@ -140,8 +140,8 @@ To compare a part on C, change only its compression word in
 Compare archive bytes and first and repeat launch for the same content against the
 whole SYSTEM. The codec does not change the part ID, dependencies or base link paths.
 
-`usr/lib32` stays in the base for the first alpha, for Box86 and 32-bit
-ports. 32-bit RetroArch, gpSP, DeSmuME and the 32-bit PCSX are no longer
+`usr/lib32` is in the `compat32` part since after build 22
+([below](#the-32-bit-libraries-moved-into-their-part)). 32-bit RetroArch, gpSP, DeSmuME and the 32-bit PCSX are no longer
 built. In the build 12 SYSTEM they and their filters were 21.5 MB unpacked,
 7.0 MB compressed (read from the image on 2026-12-22).
 
@@ -234,6 +234,22 @@ has already asked its own questions by then, so its update waits 30 seconds for 
 
 The names come from [parts.tsv](../tools/system/parts.tsv), which travels in the signed update. A
 [test](../kernel/rocknix/tests/test-alpha-parts.py) wants a line there for every part.
+
+### The 32-bit libraries, moved into their part
+
+*For the build after 22. Host tests only, on no unit.* `usr/lib32` (72 MB unpacked) left SYSTEM for `compat32`, "32-bit
+ports". Measured on build 21 (zstd 19, 128 KiB blocks, packed on a computer): SYSTEM is 28,246,016 bytes smaller, the part
+28,250,112 larger (39,841,792). The update file stays the same size; a card without the part is 28 MB smaller.
+Only 32-bit and x86 ports used the libraries. DraStic, PortMaster itself and the 64-bit ports are 64-bit.
+
+- **A card with PortMaster gets the part with the update,** also one that left it out while the libraries cost nothing. The
+  signed description says so (`moved`), and it is the new build's updater that installs. After that the card's choice holds
+  again: deleting the part stays deleted through later updates.
+- **Going back stays whole.** Each build has its own parts: an older build finds its libraries in its own SYSTEM.
+- **A 32-bit port on a card without the part** says "32-BIT PORTS, NOT ON THIS CARD" and where to add it. It is known by
+  PortMaster's own description beside the port's files (`port.json`, `arch` without `aarch64`), read only on such a card.
+  A port copied by hand with no description, or with an empty `arch`, fails as it would without its libraries.
+- PortMaster shows no 32-bit ports without the part: `/usr/lib/ld-linux-armhf.so.3` then leads nowhere.
 
 ### Delete or add one part on the handheld
 
@@ -485,7 +501,7 @@ before a restart mounts `retroarch` first.
 | Films and music | `mpv` |
 | PSP, DS | `ppsspp`, `ds` |
 | FBNeo, MAME 2003-Plus | `arcade` |
-| A port, or Play > Ports > PortMaster | `portmaster-runtime`, then `compat32` if the card has it |
+| A port, or Play > Ports > PortMaster | `portmaster-runtime`, then `compat32` if the card has it. A 32-bit port without it says so |
 | Manage > Content > Saves | `save-import` |
 
 A part gets the same guarantee as SYSTEM: install, repair and Keep verify it,

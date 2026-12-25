@@ -414,7 +414,7 @@ static bool request_parts(const struct game *g)
     if (g->kind == 3) {
         if (n > 12 && !strcmp(g->path + n - 12, "/KOReader.sh"))
             part_ready("koreader");
-        return ports_ready();
+        return ports_ready() && port_parts(g->path);
     }
     /* OpenBOR's runner is the script's, so it has no tuple here. */
     if (!g->tuple)

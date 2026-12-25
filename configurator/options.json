@@ -197,7 +197,7 @@
         "like": "the cross menus of 2000s consoles", "moves": true,
         "about": "Icons across and lists down, over a gently moving wave"}
     },
-    "base_bytes": 126389824,
+    "base_bytes": 98143808,
     "shared": {"retroarch": 5000000},
     "choices": [
       {"id": "books", "part": "koreader", "bytes": 47534080, "name": "Book reader (KOReader)", "desc": "EPUB and PDF.", "covers": ["books"]},
@@ -209,7 +209,7 @@
       {"id": "music", "part": "mpv", "bytes": 1015808, "name": "Music player", "desc": "MP3, FLAC, Opus and more. Also plays your own music behind the menu.", "covers": ["music"]},
       {"id": "movies", "part": "mpv", "bytes": 1015808, "name": "Video player", "desc": "Films and videos.", "covers": ["movies"]},
       {"id": "portmaster", "part": "portmaster-runtime", "bytes": 41222144, "name": "PortMaster", "desc": "Download and play community ports. Fetching them needs Wi-Fi.", "covers": ["portmaster"]},
-      {"id": "port-compat", "part": "compat32", "bytes": 18001920, "name": "32-bit ports", "desc": "For ports that need Box86 or Box64.", "requires": ["portmaster"], "covers": ["port-compat"]},
+      {"id": "port-compat", "part": "compat32", "bytes": 39841792, "name": "32-bit ports", "desc": "For older 32-bit and x86 ports. Without it they don't start.", "requires": ["portmaster"], "covers": ["port-compat"]},
       {"id": "scummvm", "part": "scummvm", "bytes": 76000000, "name": "ScummVM", "desc": "Point-and-click adventures.", "covers": ["sys-scummvm"]},
       {"id": "scummvm-cjk", "part": "scummvm-cjk", "bytes": 38300000, "name": "ScummVM: Japanese, Chinese and Korean", "desc": "Only for ScummVM games in Japanese, Chinese or Korean.", "covers": ["scummvm-cjk"]},
       {"id": "scummvm-ultima", "part": "scummvm-ultima", "bytes": 15800000, "name": "ScummVM: Ultima data", "desc": "Only for ScummVM's Ultima I, IV and VI, Martian Dreams and Savage Empire.", "covers": ["scummvm-ultima"]},
@@ -327,7 +327,7 @@
      "options": ["sys-gb", "sys-gbc", "sys-gba", "sys-fc", "sys-snes", "sys-md", "sys-gg", "sys-a2600", "sys-pce", "sys-msx", "sys-gw", "sys-pico", "music", "rom-folders"]},
     {"id": "standard", "name": "Standard",
      "desc": "All consoles, arcade, PSP and DS, music, video and books.",
-     "options": ["@consoles", "@arcade", "psp", "nds", "music", "movies", "books", "wifi", "portmaster", "save-import", "rom-folders", "bios-guide"]},
+     "options": ["@consoles", "@arcade", "psp", "nds", "music", "movies", "books", "wifi", "portmaster", "port-compat", "save-import", "rom-folders", "bios-guide"]},
     {"id": "full", "name": "Full",
      "desc": "Everything you can pick, including older computers.",
      "options": ["@all"]}
