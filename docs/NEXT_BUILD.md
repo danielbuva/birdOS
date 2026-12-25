@@ -1,8 +1,8 @@
 # Build 21, after 20: the plan, what is in it, what it costs, what it owes
 
-Build 20 is `1a3123b3`. This page compares `main` with it as a whole, for whoever freezes the
+Build 20 is `1bb4ab6a`. This page compares `main` with it as a whole, for whoever freezes the
 next build. Take a row out when a build that has it is installed; the page goes when the build is out.
-Last looked at: `main` of 2026-12-25 (`git log --oneline 1a3123b3..`, 860 files; most are looks and tests).
+Last looked at: `main` of 2026-12-25 (`git log --oneline 1bb4ab6a..`; most are looks and tests).
 
 Everything here was run on a computer and in the emulated handheld. Nothing of it is installed.
 The mixed sessions, power cuts and update chain used build 20's cores and base libraries. Since then `main` has
@@ -10,13 +10,13 @@ been [built whole on the Mac](#the-first-whole-build), and those runs are owed o
 
 ## Plan for 21, the first small build
 
-A proposal of 2026-12-25 for the new way of working (dani, 2026-12-25): a small build every day with what is ready,
+Taken over by the coordinator on 2026-12-25, for the new way of working (dani, 2026-12-25): a small build every day with what is ready,
 "done" means it runs on a handheld and everything else is "written", C always has the newest build, and no new feature
 starts while more than five wait for a handheld. dani can't help by hand for a while, so everything below has to work without hands.
 21 is larger than the ones after it: it carries all of `main` since 20. The coordinator decides what goes in and when it freezes.
 
 **Where it goes:** C only. A keeps 20, because the next loader needs it there, and B keeps 20 for the measurements.
-**When:** frozen once 20 runs on C and Docker is free, on C the next day at the earliest.
+**When:** frozen on the coordinator's word, once 20 runs on C and C's first checks have passed. On C the next day at the earliest.
 
 ### What goes into 21
 
@@ -30,7 +30,7 @@ starts while more than five wait for a handheld. dani can't help by hand for a w
 | exFAT: new files, deleted files | on | A save, a state and a delete, timed, then the card checked | |
 | Updater, looks beside the file | on | 21 itself, with C's looks and a language beside it | L2+R2 on a card without a build to go back to |
 | Big emulators as parts, Add or delete | on | First game of each from its part, timed. PSP deleted and added again | |
-| N64: 20's core and `main`'s five later drawing repairs | on if C has played the games they change, else 20's core | Those games beside 20 | |
+| N64: 20's core. The [later repairs](HANDHELD_CHECKS.md#n64-repairs-one-at-a-time) are off, one switch each | as in 20 | Nothing new. Each repair comes in a later build, once C has played the games it changes | |
 | Saves that move with the emulator | on | SC1 to SC3, with a test game | |
 | Quick panel, notices, patches, new background | on | M10, PA1 to PA3, a broken game file, SP6 | How the panel feels |
 | Haptics | off until chosen, as built | The motor's times | Whether it feels good |
@@ -69,16 +69,16 @@ So a usual day, without a new base, is about two hours of the Mac before C gets 
 starting, saves or updates is left out. Only the order changes: "Keep" is not pressed on C until its own cuts have passed, and the next build needs it.
 For 21 itself add an hour: everything after the base is built anew.
 
-**On C, without hands:** saves copied off, the signed files started from memory, installed through Updates (about 75 s),
+**On C, without hands:** saves copied off, the signed files started from memory (when the kernel or the early archive changed, on B or A as well), installed through Updates (about 75 s),
 five restarts and one game of every kind against the day before, then as many as fit from the list below.
 A slower start, game start, return or power off is a fault like any other.
 
 **What no check here removes:** if 21 starts from memory but not from the card, C stays dark until somebody holds L2 and R2. That is why the
-loader is left alone and the start's files are tried through exactly C's loader first.
+loader is left alone, the start's files are tried through exactly C's loader first, and the first real restart waits until C has nothing urgent to do.
 
-**One gap to close first.** No step after the base notices that a recipe changed since its output was made
-([why](SOURCE_SYSTEM_HANDOFF.md#reuse-before-rebuilding)), so leaving steps out by eye would one day sign an old program. A small tool has to name the
-steps from the commits, and whatever it doesn't know counts as changed. Until it exists every step after the base runs, about an hour.
+
+**Which steps to run** says `tools/system/changed-steps.py BUILT`, because no step after the base notices a changed recipe by itself
+([why](SOURCE_SYSTEM_HANDOFF.md#reuse-before-rebuilding)). What it can't place counts as changed. For 21 every step after the base runs.
 
 ### When something is at fault
 
