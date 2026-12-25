@@ -266,7 +266,22 @@ same with the repaired one (emulated).
 The order alone, with the same instructions, was never compared on its own: the last
 step also removes 6 to 14% of the instructions. The data of these programs mostly fits
 the caches. In a game part of the thread is not translated code and part waits for
-memory, so expect less. No game has been measured.
+memory, so it gains less.
+
+Three games in their own opening on B, repaired core against today's, by turns, the same
+14,000 pictures of Soulcalibur (three runs each) and 9,000 of the others (two each):
+
+| Milliseconds a picture | Game thread, before | After | Drawing thread | Drawn a second |
+| --- | ---: | ---: | --- | --- |
+| Soulcalibur | 8.05 | 6.11 (24% less) | 6.11, 5.86 | 55.7, 55.5 |
+| Crazy Taxi | 11.22 | 8.39 (25% less) | 8.76, 8.31 | 42.7, 41.4 |
+| ChuChu Rocket! | 4.30 | 3.79 (12% less) | 3.04, 3.00 | 55.6, 57.3 |
+
+Speed is 60 in both and late pictures stay at 6 to 7.5%: drawing is the limit in these
+scenes, not the game thread. So the gain is a cooler processor and more room in fights and
+heavier games, not smoother openings. Crazy Taxi draws 3% fewer pictures, not explained yet.
+None of the 14 runs stopped. Single pictures from both look right, except that one of today's
+core in Crazy Taxi had no sky; whether that is only the moment is being checked.
 
 [check-flycast-translator.py](../tools/cloud/check-flycast-translator.py) plays random
 programs in two cores: registers, memory, sound and the saved state are the same bit
