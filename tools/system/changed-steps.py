@@ -36,6 +36,9 @@ FOLDERS = {"boot": ["kernel/uboot-fast/"]}  # Read as a whole.
 STEPS = [step for step in RECIPES if step != "system"]
 # These run every step, or choose what a step sees.
 EVERY = {SYSTEM+"build.sh", SYSTEM+"compose.sh", SYSTEM+"sources"}
+# Only the guest that starts the finished SYSTEM reads these. cores.sh runs "check-$core.py" for three
+# emulators, and "run" is a word there too.
+GUEST = {SYSTEM+name for name in ("check-system.py", "check-run.py", "check-behind-menu.py", "check-scope.py")}
 # Read on the host, by the system and sign steps, by a trial or by a person. Only looked at when no
 # recipe of an earlier step names the file.
 STOCK = "kernel/rocknix/stock-root/"
@@ -162,7 +165,7 @@ class Tree:
 
     def readers(self, name):
         """The steps that read this file, or that could, if no recipe names it."""
-        if name not in self.steps and HOST.fullmatch(name):
+        if name in GUEST or name not in self.steps and HOST.fullmatch(name):
             return set()
         if name in EVERY or name not in self.steps:
             return set().union(*(steps for here, steps in self.users.items()
