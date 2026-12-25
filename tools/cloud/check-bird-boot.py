@@ -12,7 +12,7 @@ in for the first stage and leaves the card selected; BL31 is not in it.
 Checks who started Linux, how often the watchdog had to help, and that the
 panel arrives awake. No time printed here is a speed.
 With BROTLI_TGZ, the archive that build.sh names, IMAGE needs held_core=1 too, and
-kernels of two halves for two cores (pair.py) are tested as well.
+kernels of two halves for two cores (pair.py) are tested as well, with SPLIT instead of the zstd kernel.
 With SPLIT, a directory of tools/kernel-split/order.py whose kernel has kernel-split.patch and
 BIRD_LATE_TEST, only starts with late code are tested (docs/KERNEL_SPLIT.md). IMAGE is not used
 then, and UBOOT_DIRECTORY needs the item small-kernel.
@@ -153,13 +153,20 @@ def trial(work, image, files, lab, form='lab'):
     (work / 'payload').write_bytes(payload)
 
 
-def late_code(linked, late):
+def late_code(linked, late, work):
     """Starts of a split kernel. The tests in it run into missing code from a task, a read, an interrupt, with a
-    lock held and on four cores at once. late: selector and archive of a build whose Linux may wait."""
+    lock held and on four cores at once. late: selector and archive of a build whose Linux may wait.
+    With BROTLI_TGZ the front is two halves, so Linux also takes over the second core while code is missing."""
     split = runpy.run_path(str(HERE.parent / 'kernel-split/split.py'))
     archive = late['bird-initramfs.cpio.gz']
     front, both = split['split'](Path(linked), archive)
-    kernel = MARK + split['pack'](split['branch']['change'](front, 1), '--check')
+    two = os.environ.get('BROTLI_TGZ')
+    if two:
+        (work / 'front').write_bytes(front)
+        split['halves'](two, work / 'front', work / 'front-two')
+        kernel = (work / 'front-two').read_bytes()
+    else:
+        kernel = MARK + split['pack'](split['branch']['change'](front, 1), '--check')
     first = len(archive) + -len(archive) % 4096
 
     def files(words='', data=both):
@@ -170,7 +177,7 @@ def late_code(linked, late):
         data = bytearray(both)
         data[at] ^= 1
         return data
-    name, ran, ours, theirs = 'bird-initramfs.cpio.gz', {'count': 0x42534601, 'late': True}, 'bird-boot', 'U-Boot'
+    name, ran, ours, theirs = 'bird-initramfs.cpio.gz', {'count': 0x42534601, 'late': True, 'held': bool(two)}, 'bird-boot', 'U-Boot'
     again = {'again': True, 'late': False, 'split': True, 'why': 'did not arrive in time|reports an error'}
     none = {'split': False}
     damaged = {**none, 'why': 'a block is damaged'}
@@ -297,7 +304,7 @@ def main():
             ('no kernel', {'KERNEL': None}, {}, None, 2),
             ('a selector in another form, U-Boot damaged', {'selector': b'x\n'}, {'uboot': True}, None, 2),
         )
-        if os.environ.get('BROTLI_TGZ'):
+        if os.environ.get('BROTLI_TGZ') and not os.environ.get('SPLIT'):
             run(sys.executable, '-B', BOOT / 'pair.py', os.environ['BROTLI_TGZ'], image, work / 'pair')
             pair = (work / 'pair').read_bytes()
 
@@ -333,7 +340,7 @@ def main():
             (work / 'filler').write_bytes(random.Random(1).randbytes(800 << 10))
             archive_file = subprocess.run(['cpio', '--quiet', '-o', '-H', 'newc'], input=b'init\nfiller\n', cwd=work,
                                           stdout=subprocess.PIPE, check=True).stdout
-            cases = late_code(os.environ['SPLIT'], {**late, 'bird-initramfs.cpio.gz': gzip.compress(archive_file, 1)})
+            cases = late_code(os.environ['SPLIT'], {**late, 'bird-initramfs.cpio.gz': gzip.compress(archive_file, 1)}, work)
         only = os.environ.get('ONLY')
         for name, change, options, who, restarts in cases:
             if only and not re.search(only, name):

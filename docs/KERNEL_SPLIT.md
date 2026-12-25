@@ -59,9 +59,14 @@ about 119 ms after the jump (E, 2.83 MB behind it), a block needs less time to u
 Two starts missed nothing, three missed one function, `uart_get_divisor`: the emulated serial port never calls it. It is in front now
 ([list](../tools/kernel-split/verbose-ran.txt)). 9 of the 21 ms are left.
 
-**Next:** a rehearsal from memory. Built with `BIRD_LATE_REHEARSE`, the kernel finds everything in memory but counts it as arrived at the card's speed, so the
-times and the misses are those of a real start, without a loader write. One complete emulated start: clean, 0 misses. Then the late archive's
-card-cut trial, then a loader file.
+**Rehearsal, 2026-12-25 (M, medians of five each, all clean):** built with `BIRD_LATE_REHEARSE`, the kernel finds everything in memory but counts it as arrived at the card's speed, so times and misses
+are those of a real start. Menu 107 (104 to 113) against 92, storage 349 against 305, applications 460 against 410. Every start missed one function, `soc_attribute_mode`, and
+waited 5.4 to 9.0 ms for it: the emulated board has no such device. It is in front now. Without that wait the menu would come at about 99 (E). Two of the five had the
+display's known second try, more than usual.
+
+**Next: one recording start on A.** Two misses in two trials were both functions the emulated board never calls, and more can hide behind them. With `BIRD_LATE_RECORD` every page of
+late code stays closed until its first use, and the log then lists them all with their times. In the emulator, a complete start: 36 uses, none before the menu. Then the rehearsal again,
+with those in front, the late archive's card-cut trial, and a loader file.
 
 ### Against the two-half kernel
 
@@ -72,17 +77,25 @@ trial kernel's, read at 23.45 MB/s, 94 ms from the jump to the menu, and the spl
 | --- | ---: | ---: | ---: | ---: | --- |
 | zstd, whole (M) | 5.49 MB | 270 | 363 | 572 | no |
 | zstd after branch.py, whole | 5.16 MB | 256 | 350 | 558 | no |
-| **Two Brotli halves, whole (M)** | 4.76 MB | 244 | **338** | 546 | no |
+| Two Brotli halves, whole (M, decoder as it was) | 4.76 MB | 244 | **338** | 546 | no |
+| The same with the faster decoder | 4.76 MB | 238 | 332 | 540 | no |
 | zstd after branch.py, late archive | 5.16 MB | 226 | 320 | 528 | yes |
-| **Split, zstd after branch.py** | 3.64 MB | 161 | **264** | 505 | yes |
-| Split, two Brotli halves | 3.34 MB | 172 | 275 | 493 | yes |
+| Two halves, faster decoder, late archive | 4.76 MB | 209 | 303 | 511 | yes |
+| Split, zstd after branch.py | 3.64 MB | 161 | 264 | 505 | yes |
+| **Split, two halves, faster decoder** | 3.34 MB | 148 | **251** | 492 | yes |
 
-- **The split is worth about 75 ms at the menu over the halves, and applications come sooner too,** about 40 ms. They come later only by Linux's own clock:
-  the card's driver waits about 33 ms longer for the last byte, but Linux starts 84 ms sooner.
-- **Halves and split don't add up.** With less to read, the decoder is what the start waits for, and zstd wins. That changes when Brotli decodes about a tenth faster.
+- **The split in halves wins,** about 81 ms at the menu over whole halves with the same decoder, and about 48 for applications. They come later only by Linux's own clock:
+  the card's driver waits about 33 ms longer for the last byte, but Linux starts 90 ms sooner.
+- **It rests on the faster decoder:** 161 ms for both halves of today's kernel at once instead of 237 (M on B, 2026-12-25, with the optimizer's [inner loop](../kernel/bird-boot/brotli.patch)). The split's
+  front then needs about 122 ms and the card 142. With the old decoder the split in halves took 275, behind zstd's 264.
+- From there a faster decoder gives nothing, a denser file 1 ms for 23 KB.
 - **M's zstd row had no branch.py.** With it the halves win 11 ms, not 25.
-- **The late archive alone is worth 18 ms over the halves,** with zstd. So its card-cut trial decides about 18 and about 75 ms, not about nothing.
-- Weakest numbers: the 9 ms and the driver's wait. The rehearsal measures both.
+- Weakest numbers: the 9 ms, which the rehearsal puts at 7 once nothing is missed, and the 5.7 ms from the last byte to the jump, measured with zstd only.
+
+The rehearsal confirms the applications' part: 50 ms later by Linux's clock where the table counts on 42.
+
+**What it takes:** `held_core=1` beside `kernel_split=1`, and `split.py --halves`. Late blocks stay in zstd, which Linux unpacks itself. bird-boot is unchanged.
+All 18 emulated cases pass in this form, with late, short and damaged late code, and so does a complete start with build 18's card.
 
 **With the function names in**, as today's builds have them, 70 ms less are read before the jump (E, 5.61 to 3.95 MB). Without the names the driver files of an
 older build are refused, so a trial on a unit with an older SYSTEM needs a kernel with names.
