@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """What did an N64 game last send to the graphics chip? Read from a saved position of ParaLLEl N64, for a picture that is wrong or missing.
 
-    n64list.py STATE [--commands N] [--task K]
+    n64list.py STATE [--commands N] [--task K] [--states]
 
 Prints what the TV was told to show, whether memory holds a picture there, every graphics task found in memory with the name of its graphics
 program and the sums the renderers know it by, and for the newest task (or task K) its places to draw, how often it uses each command and the
-first N commands. Text only, no picture."""
+first N commands. --states follows the matrices and prints, for all shapes drawn in the same way, how they are mixed with the picture and fog,
+the alpha and the fog at their corners, and where on the screen they lie. Text only, no picture."""
 import argparse
 from collections import Counter
 from pathlib import Path
@@ -124,9 +125,137 @@ def show(m, t, count):
         print("  shapes drawn to " + (f"{c[0]:06x}, {c[1]} wide, {c[2]} bits" if c else "nowhere") + f": {n}")
 
 
+def matrix(m, a):
+    """16.16, the whole parts first"""
+    whole, part = m.bytes(a, 32), m.bytes(a + 32, 32)
+    v = [(h << 16 | f) / 65536 for h, f in zip(struct.unpack(">16h", whole), struct.unpack(">16H", part))]
+    return [v[i:i + 4] for i in range(0, 16, 4)]
+
+
+def times(a, b):
+    return [[sum(a[i][k] * b[k][j] for k in range(4)) for j in range(4)] for i in range(4)]
+
+
+def signed(v):
+    return v - 0x10000 if v & 0x8000 else v
+
+
+class Group:
+    def __init__(self, first):
+        self.first, self.shapes, self.alpha, self.fog, self.x, self.y, self.behind = first, 0, [], [], [], [], 0
+
+
+def states(m, t):
+    """The shapes of a list, put together by how they are drawn"""
+    name = program(m, t)[0]
+    ex2 = m.word(t[12]) >> 24 in (0xDB, 0xDE, 0xD7, 0xD9, 0xE3) or "fifo 2" in name
+    ex1 = "F3DEX" in name or "F3DLX" in name or "F3DLP" in name
+    segments = [0] * 16
+    physical = lambda a: (segments[a >> 24 & 15] + (a & 0xFFFFFF)) & 0x7FFFFF
+    one = [[float(i == j) for j in range(4)] for i in range(4)]
+    projection, model, kept = one, one, []
+    mode, high, low, fog, port = 0, 0, 0, (0, 0), (160, 120, 160, 120)
+    colours, combine, texture, tile, rect = {0xF8: 0, 0xF9: 0, 0xFA: 0, 0xFB: 0}, (0, 0), "off", 0, []
+    corners, groups, stack, at = {}, {}, [], t[12] & 0x7FFFFF
+
+    def add(points, step, kind):
+        key = (kind, high >> 20 & 3, low, high & 0x30, mode & 0x10000 and fog, colours[0xF8], colours[0xF9], colours[0xFA], colours[0xFB], combine, texture, mode & 0x20000, target)
+        g = groups.setdefault(key, Group(step)); g.shapes += 1
+        for c in points:
+            if c is None:
+                continue
+            x, y, z, w, alpha = c
+            g.alpha.append(alpha)
+            if kind == "shapes" and mode & 0x10000:
+                g.fog.append(max(0, min(255, (z / w if w else 0) * fog[0] + fog[1])))
+            if w <= 0:
+                g.behind += 1; continue
+            g.x.append(x / w * port[0] + port[2]); g.y.append(port[3] - y / w * port[1])
+
+    target = 0
+    for step in range(200000):
+        if at + 8 > SIZE:
+            break
+        a, b = m.word(at), m.word(at + 4); op = a >> 24; at += 8
+        if op == (0xDB if ex2 else 0xBC):
+            index, offset = (a >> 16 & 0xFF, a & 0xFFFF) if ex2 else (a & 0xFF, a >> 8 & 0xFFFF)
+            if index == 6:
+                segments[offset >> 2 & 15] = b & 0xFFFFFF
+            elif index == 8 and offset == 0:
+                fog = signed(b >> 16), signed(b & 0xFFFF)
+        elif op == (0xDC if ex2 else 0x03) and (a & 0xFF if ex2 else a >> 16 & 0xFF) == (8 if ex2 else 0x80):
+            v = struct.unpack(">8h", m.bytes(physical(b), 16)); port = v[0] / 4, v[1] / 4, v[4] / 4, v[5] / 4
+        elif op == (0xDA if ex2 else 0x01):
+            bits = a & 0xFF if ex2 else a >> 16 & 0xFF
+            push, load, proj = (not bits & 1, bits & 2, bits & 4) if ex2 else (bits & 4, bits & 2, bits & 1)
+            new = matrix(m, physical(b))
+            if proj:
+                projection = new if load else times(new, projection)
+            else:
+                if push:
+                    kept.append(model)
+                model = new if load else times(new, model)
+        elif op == (0xD8 if ex2 else 0xBD):
+            for _ in range(b // 64 if ex2 else 1):
+                model = kept.pop() if kept else model
+        elif op == 0xD9 and ex2:
+            mode = mode & a & 0xFFFFFF | b
+        elif op == 0xB6 and not ex2:
+            mode &= ~b
+        elif op == 0xB7 and not ex2:
+            mode |= b
+        elif op in ((0xE2, 0xE3) if ex2 else (0xB9, 0xBA)):
+            n = (a & 0xFF) + 1 if ex2 else a & 0xFF; shift = 32 - (a >> 8 & 0xFF) - n if ex2 else a >> 8 & 0xFF
+            mask = (1 << n) - 1 << shift
+            if op in (0xE2, 0xB9):
+                low = low & ~mask | b & mask
+            else:
+                high = high & ~mask | b & mask
+        elif op == 0xEF:
+            high, low = a & 0xFFFFFF, b
+        elif op in colours:
+            colours[op] = b
+        elif op == 0xFC:
+            combine = a & 0xFFFFFF, b
+        elif op == 0xFF:
+            target = physical(b)
+        elif op == (0xD7 if ex2 else 0xBB):
+            on = a & (0xFE if ex2 else 0xFF); tile = a >> 8 & 7; texture = "on" if on else "off"
+        elif op == (0x01 if ex2 else 0x04):
+            n = a >> 12 & 0xFF if ex2 else a >> 10 & 0x3F if ex1 else (a >> 20 & 15) + 1
+            first = (a >> 1 & 0x7F) - n if ex2 else a >> 17 & 0x7F if ex1 else a >> 16 & 15
+            whole = times(model, projection)
+            for k in range(n):
+                x, y, z, _, _, _, _, _, _, alpha = struct.unpack(">6h4B", m.bytes(physical(b) + 16 * k & 0x7FFFF0, 16))
+                corners[first + k] = tuple(x * whole[0][j] + y * whole[1][j] + z * whole[2][j] + whole[3][j] for j in range(4)) + (alpha,)
+        elif op in ((0x05, 0x06, 0x07) if ex2 else (0xBF, 0xB1, 0xB5)):
+            by = 2 if ex2 or ex1 else 10
+            for v in ((a, b) if op in (0x06, 0x07, 0xB1) else (a,) if ex2 else (b,)):
+                add([corners.get((v >> k & 0xFF) // by) for k in (16, 8, 0)], step, "shapes")
+        elif op in (0xE4, 0xE5, 0xF6):
+            box = [(b >> 12 & 0xFFF) / 4, (b & 0xFFF) / 4, (a >> 12 & 0xFFF) / 4, (a & 0xFFF) / 4]
+            keep, port = port, (1, 1, 0, 0)
+            add([(box[0], -box[1], 0, 1, 0), (box[2], -box[3], 0, 1, 0)], step, "fills" if op == 0xF6 else "textured rectangles")
+            port = keep
+        elif op == (0xDE if ex2 else 0x06):
+            if not a >> 16 & 0xFF:
+                stack.append(at)
+            at = physical(b)
+        elif op == (0xDF if ex2 else 0xB8):
+            if not stack or len(stack) > 32:
+                break
+            at = stack.pop()
+    span = lambda v: f"{min(v):.0f} to {max(v):.0f}" if v else "none"
+    for key, g in sorted(groups.items(), key=lambda kv: kv[1].first):
+        kind, cycles, low, dither, fogged, fc, bc, prim, env, combine, texture, lit, target = key
+        print(f"  {g.first}: {g.shapes} {kind} to {target:06x}, {('1 cycle', '2 cycles', 'copy', 'fill')[cycles]}, mix {low:08x}, colours {combine[0]:06x} {combine[1]:08x}, texture {texture}{', lit' if lit else ''}, "
+              f"fog colour {fc:08x}, blend {bc:08x}, prim {prim:08x}, env {env:08x}, "
+              + (f"fog {fogged[0]} {fogged[1]} gives {span(g.fog)}" if fogged else "no fog") + f", alpha {span(g.alpha)}, x {span(g.x)}, y {span(g.y)}" + (f", {g.behind} corners behind" if g.behind else ""))
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("state"); p.add_argument("--commands", type=int, default=40); p.add_argument("--task", type=int)
+    p.add_argument("state"); p.add_argument("--commands", type=int, default=40); p.add_argument("--task", type=int); p.add_argument("--states", action="store_true")
     a = p.parse_args()
     state = load(a.state); m = Memory(state)
     vi = struct.unpack_from("<14I", state, 248)
@@ -143,6 +272,8 @@ def main():
     pick = a.task if a.task is not None else next((k for k, (_, t) in enumerate(found) if t[0] == 1 and valid(t[12])), None)
     if pick is not None:
         print(f"the list of task {pick}:"); show(m, found[pick][1], a.commands)
+        if a.states:
+            print("ways of drawing, in the order they first come:"); states(m, found[pick][1])
 
 
 if __name__ == "__main__":
