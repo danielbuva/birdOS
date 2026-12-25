@@ -203,29 +203,39 @@ still switched off. In order:
 | Make the apps key and its spare | dani |
 | Build the alpha with `apps.pub` beside the build's key ([release.sh](../tools/system/release.sh)), so it trusts the packages | A build |
 | Open the store: its `menu.tsv` row from `later` to `open app:store` | One line, once the key exists |
-| Build every package with the system's own compiler, its musl compiler and Docker, and make the list (`app.py catalogue`). No one command does this yet | A thread, on a machine with the system's SDK |
+| Build every package and the list: `tools/apps/release.sh KEY FOLDER` (Docker, about 20 minutes on four cores) | Whoever holds the apps key, so the Mac |
 | Publish the packages and `apps.tsv` as the GitHub release `apps` | dani says when |
 | Store checks A1 to A7 ([APPS](APPS.md#on-a-handheld)), then each app once on a handheld, or leave it out of the list | A person with a unit |
 
 An app left out of `apps.tsv` is not offered, so one that isn't ready does not hold the alpha.
 
-**Built on 2026-12-24 from `main`, with a throwaway key.** 21 recipes make a package, the store's
-own code adds all 21 to a folder card, and their rows show in the emulated menu. The browser was not
-rebuilt (hours; a package was built on 2026-12-23). Where the system's SDK or musl compiler is named
-below, Ubuntu's compiler stood in, so those packages are not ones to publish. **No app has run on a
-handheld.**
+**Built on 2026-12-25 from `main`, with a throwaway key.** [One command](APPS.md#an-app-in-one-minute) makes all 26
+packages of [the first list](../tools/apps/list.tsv), 41 MB together, and `apps.tsv`. Each was added, opened, used and
+left in the emulated handheld ([what was seen](TESTER_PASS.md#apps)). **No app has run on a handheld.** The scraper's
+picture index comes from 66 GitHub projects the cloud can't read, so that run used a small one: build the
+real one on the Mac.
 
-| App | Built with | Before it goes on the list, beyond its handheld try |
-| --- | --- | --- |
-| Clock, Photos, Game picture, Shortcuts, Terminal | Its own recipe | |
-| Moonlight | Its own recipe | A PC with Sunshine |
-| Kerf, SunVox | Its own recipe | |
-| LittleGPTracker | Its own recipe, after a fix (the container lacked Pillow) | Silent until a person adds drum samples |
-| Brattoi | Its own recipe, after a fix (took the build host's libraries) | The logo's OK for birdOS |
-| File sharing, Files, Playtime, Scraper | Stand-in for musl | Screen limits do not cover installed apps |
-| Backup, Own cloud, RomM, Radio, Syncthing, Tailscale | Stand-in for the SDK | A real server or account |
-| Achievements | Ubuntu's compiler and libcurl | An SDK build of RetroArch and PPSSPP with its patches, and RetroAchievements told about birdOS-Offline |
-| Web browser | Not rebuilt | Never drawn on the real graphics chip |
+| App | Before it goes on the list, beyond its handheld try |
+| --- | --- |
+| Moonlight | A PC with Sunshine |
+| Own cloud, RomM, Tailscale, Syncthing | A real server, account or second device |
+| LittleGPTracker | Silent until a person adds drum samples |
+| Playtime | Screen limits do not cover installed apps |
+| Held back: Achievements | RetroAchievements told about birdOS-Offline, and a build of RetroArch and PPSSPP with its patches |
+| Held back: Brattoi | The logo's OK for birdOS |
+| Held back: Web browser | Hours to build, never drawn on the real graphics chip |
+
+**What the store looks like is dani's to go through.** What a new owner stumbles over, nothing changed yet:
+
+| Seen | Idea |
+| --- | --- |
+| 26 apps in one list from A to Z. Battery stands beside Backup, music apps are spread out | Groups named like the menu: Play, Listen, Create, Tools, Manage |
+| Nearly every size is 0.1 MB | Show a size from 5 MB on |
+| No pictures, only names and one line | The picture that the page has, or a small icon in the package |
+| A full card: "11 MB FREE ON THE CARD, NOT ENOUGH" for an app of 0.1 MB | Say that some room is kept free for saves, and how much to delete |
+| Version and license stand above what matters | Below, or behind a button |
+| "THE CONNECTION WAS LOST" also when there never was one | "The store can't be reached" |
+| Some apps write in capitals, others in small letters | One way for all |
 
 ### Beta
 

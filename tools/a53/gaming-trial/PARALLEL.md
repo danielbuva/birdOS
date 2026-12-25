@@ -150,6 +150,11 @@ Rogue Squadron against the present core.
 renderers of the new core, 1416 MHz, muted, from starting the game to about 85 s in, up to seven pictures a run
 looked at). Speed, then how long the sound was silent in 82 s:
 
+Two more go there since December 25, seen on C: Kirby 64 (its text box is mostly black with gln64) and Mario Tennis (narrow
+menus that are cut off, a black court). GLideN64 now draws at the console's own size, as build 19 does. The core's own
+default was 640x480, four times the points. Average speed and breaks in the sound of 82 s, one run each: Mario Tennis 79 %
+and 14.3 s against 67 % and 23.6 s with 19, Kirby 64 91 % and 10.5 s against 93 % and 7.4 s.
+
 | Game | gln64 | Glide64 | Rice | GLideN64 |
 | --- | --- | --- | --- | --- |
 | Majora's Mask | 100 %, 0.1 s, **part of the mask missing** | 100 %, 0.5 s, right | 85 %, 1.0 s, **title black** | 49 % |

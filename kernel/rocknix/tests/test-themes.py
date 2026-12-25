@@ -2,6 +2,7 @@
 """Choosing an added menu (provision/themes.py) on disposable cards, with the
 updater and the rescue tool that have to live with it."""
 import contextlib
+import errno
 import importlib
 import importlib.util
 import io
@@ -605,6 +606,50 @@ class Themes(console.Handheld):
         put(self.data, "Bird/state/theme-choice-plain", b"5\n")
         self.cuts(self.use, [("plain", "1")])  # Over the archive the start names.
         self.assertEqual(self.in_the_start()["choice"], b"5\n")
+
+    def full(self, act, allowed):
+        """The card takes nothing more from the n-th new file, folder or flush on."""
+        saved, room, left = self.root/"saved", [True], [0]
+        shutil.rmtree(saved, ignore_errors=True)
+        shutil.copytree(self.flash, saved)
+
+        def limited(f, writes=lambda *args: True):
+            def call(*args, **kwargs):
+                if not room[0] and writes(*args):
+                    left[0] -= 1
+                    if left[0] <= 0:
+                        raise OSError(errno.ENOSPC, "No space left on device")
+                return f(*args, **kwargs)
+            return call
+        with patch.object(os, "open", limited(os.open, lambda path, flags, *_: flags & os.O_CREAT)), \
+                patch.object(io, "open", limited(io.open, lambda path, mode="r", *_: set(mode) & set("wxa"))), \
+                patch.object(os, "fsync", limited(os.fsync)), patch.object(Path, "mkdir", limited(Path.mkdir)):
+            for nth in range(1, 200):
+                shutil.rmtree(self.flash)
+                shutil.copytree(saved, self.flash)
+                room[0], left[0] = False, nth
+                with contextlib.suppress(OSError, ValueError), contextlib.redirect_stdout(io.StringIO()):
+                    act()
+                room[0] = True
+                self.assertIn(self.started(), allowed)
+                if left[0] > 0:
+                    break
+                act()       # With room again it works, and nothing is left behind.
+                self.assertEqual(self.started(), allowed[-1])
+                self.assertFalse(list(self.flash.rglob(u.SCRATCH)) + list(self.flash.rglob(u.GAP)))
+                self.assertLessEqual(len(list(self.flash.rglob("bird-menu/*/*"))), 1)
+        self.assertGreater(nth, 6)
+
+    def test_a_card_that_runs_full(self):
+        self.theme()
+        self.theme("other", 7)
+        self.full(self.use, [None, ("plain", "1")])
+        self.full(lambda: self.use("other"), [("plain", "1"), ("other", "7")])
+        self.theme("other", 8)
+        # What can't be made anew gives our menu, or stays as it was.
+        self.full(lambda: t.renew(self.flash, self.data, "v1", self.root/"run", "other"),
+                  [("other", "7"), None, ("other", "8")])
+        self.full(lambda: t.leave(self.flash, self.data, "v1", self.root/"run"), [("other", "8"), None])
 
     def rescued(self, *args):
         p = subprocess.run([self.tool, args[0], self.flash, self.data, *args[1:]], capture_output=True, text=True)

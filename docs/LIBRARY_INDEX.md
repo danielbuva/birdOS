@@ -30,6 +30,8 @@ Files on the card (`BIRD-DATA`, seen as `/storage/bird-data` on device):
 - `Bird/library/keep-layout`: create it to stop the indexer moving anything.
 - `Bird/dev/no-library-index`: create it to stop the background run entirely.
 
+A patch dropped beside a game is made into a game of its own in the same run ([PATCHES](PATCHES.md)).
+
 ## Converting other layouts
 
 Before scanning, the indexer renames folders other firmware uses into the

@@ -46,7 +46,7 @@ in [DEV_PLAN.md](DEV_PLAN.md).
 - **Sounds, music, a screensaver and game clips** in the menu, all off until you turn them on.
 - **Power modes** in the battery settings: performance, balanced or battery saver.
 - **Search.** Find a game by name, typed with the buttons.
-- **Your emulator per system or game.** Press Start to choose the core and the power mode.
+- **Your emulator per system or game.** Press Start to choose the core and the power mode. The save in the game comes along where both can read it.
 - **The memory reserve in plain view.** The menu shows how much RAM is kept back
   so heavy games stay smooth.
 - **Built from source.** The system is built from pinned upstream sources
@@ -59,6 +59,8 @@ in [DEV_PLAN.md](DEV_PLAN.md).
   Vircon32, Doom, Quake, Cave Story, RPG Maker 2000 and 2003 games and ScummVM adventures.
 - **A missing BIOS is named.** A game that needs a BIOS file says which one.
 
+- **Translations and hacks.** Drop a patch next to a game and it becomes a game
+  of its own, with its own saves. See which translations exist for your games.
 - **Even faster starts and returns.** Shorter time from selecting a game to
   playing it, from quitting back to the menu, and on shutdown.
 - **First sound and first frame** without stalls or pops.
