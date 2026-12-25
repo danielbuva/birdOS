@@ -37,6 +37,7 @@ The list `COMING` in `menu.js` does the same for the menu on the page.
 | Works on 2 GB | Tried on our three units, few cards |
 | Updates take the themes on a card along, over Wi-Fi or by copying their files | For builds after 20. Host and emulator tests, in no build ([ONE_BUILD_UPDATE](../docs/ONE_BUILD_UPDATE.md)). The page also needs `download.build` to link each file |
 | Add your own DraStic (`#q-drastic`) | For builds after 20, on the DraStic thread's branch |
+| "32-bit ports: some need it, like Shovel Knight, Super Meat Boy, Iconoclasts" | True from build 23, when the 32-bit ARM libraries move into that part. Until then they are on every card. The three are armhf only in PortMaster's port list on 2026-12-25; none has run on birdOS |
 | Add and remove apps and looks on the handheld | App store is written and off |
 | Add and remove **parts** there too | Not designed: parts only come with an update file ([CHOICES](../docs/CHOICES.md)) |
 | Languages fetched on the handheld | Needs a published release. No native reader has read Spanish or Portuguese |
