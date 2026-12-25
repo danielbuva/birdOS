@@ -97,6 +97,39 @@ Ideas to check in DSperate, none taken yet:
 - **The emulation thread at real-time priority** saved about 1 ms a frame there.
   DSperate asks for it by default (`realtime = rr`); check that it gets it.
 
+## What melonDS would take to hold 60
+
+Read on 2026-12-25 from [nuubOS's notes](https://github.com/baf93/nuubOS/blob/7be237d/docs/dev/emulation.md);
+nothing run here. Their numbers are from an RG CubeXX (same chip, 1416 MHz).
+
+| Change | What they measured |
+| --- | --- |
+| 3D on three workers, one worker per 2D engine (0002, 0012, 0014, 0018) | Mario Kart DS race 36 to 49 frames a second; the largest step |
+| Link-time and profile-guided build | 26.0 to 31.4, before any patch |
+| Geometry intake and early rejection (0009, 0025 to 0027) | New Super Mario Bros. menu 37.3 to 42.6; a Pokémon Black 2 town 41.5 to 50.2 |
+| Automatic frame skip (0001, 0024) | Hides the rest: a steady 60 in the games they list |
+| Real-time emulation thread (0019) | 18.5 to 17.4 ms a frame |
+| DTCM in fast memory (0008), a real upstream bug | 41,000 slow accesses a frame gone |
+| Also worth having | Two crash fixes (0010, 0017) |
+
+With all of it, Mario Kart DS holds 50 to 55 without skipping and the Black 2 town
+48 to 50. The limit is one thread that runs both DS CPUs and the geometry: about
+18.7 ms of work in the town against 16.7. A steady 60 with no skipped frames needs
+that thread 15 to 25% cheaper (our estimate, with margin for worst frames). What is
+left there is large work: running the DS's second CPU as a high-level replacement
+(about 3 of 20 ms, risks some games), better recompiled code (their block linking
+guess is 2%), and our own shorter video output. We would not promise 60 without skip.
+
+- **melonDS 1.1** does not change this. Since 0.9.5 upstream added a compute-shader 3D
+  renderer and, after 1.1, an OpenGL 2D renderer, both for desktop graphics. We saw no
+  CPU speed work for this class of chip. The patches are against the older libretro
+  core, so moving to 1.x would mean porting them.
+- **Against DSperate:** DSperate was built with the threaded drawing and fast memory
+  that the patches add. Its time per stage on our chip is not measured yet, and the
+  two have not run the same scene.
+- **Accuracy:** nuubOS's default "fast" mode gives up exact timing. As a reference for
+  correct pictures, use upstream melonDS.
+
 ## Matching DraStic
 
 What we know on our chip is thin. B had DSperate 10.5 ms a frame against DraStic's
