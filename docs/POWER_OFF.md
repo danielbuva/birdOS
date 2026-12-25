@@ -53,7 +53,7 @@ the refusals and the panel. No unit has run it.
 
 ## A goodbye on the screen (in no build)
 
-dani asked for it on 2026-12-24. The picture is a small program of its own: `bird-launcher.c` built with
+dani asked for it on 2026-12-24, and on 2026-12-25 saw every look's picture and likes them all. The picture is a small program of its own: `bird-launcher.c` built with
 `-DBIRD_GOODBYE` ([bird-goodbye.h](../launcher/bird-goodbye.h)) draws one still picture and ends. No start reads it,
 and the early and final launchers are byte for byte what they are without it. The plain one is 15 KB (8 KB packed),
 `build-bird-local-binary.sh --build goodbye`; a look's is `BIRD_GOODBYE_PROGRAM=1 tools/look/build.sh`, 75 to 570 KB. A look's picture is what it shows before the buttons work and one word in its own lettering, in the place of any
@@ -67,8 +67,15 @@ a held button and the empty battery show nothing new. PID 1 ends the program wit
 
 The picture stays until the kernel puts the panel to sleep (step 10), or only until step 7 with the switch below. How
 long either is on a unit is not measured: P1 with the marks of steps 7 to 9 tells, and P3 by eye. Nor is the read of
-the program from the card while the saves are written. Before it ships, the build has to put the file on the card and
-in its inventory.
+the program from the card while the saves are written.
+
+**Owed before it is switched on:**
+
+1. A build that puts `/flash/bird/bird-goodbye` and each theme's `goodbye` on the card and in its inventory.
+2. On A, P1 with the marks of steps 7 to 9, with and without the file: switching off gets no longer and saves are whole.
+3. On A, P3 by eye: how long the picture shows, and that it looks right on the panel.
+
+The panel switch below is separate and has its own check.
 
 ## The panel beside the card (off)
 
