@@ -1,0 +1,53 @@
+diff --git a/src/frontend/sdl/audio.cpp b/src/frontend/sdl/audio.cpp
+index 92041d15..01612f69 100644
+--- a/src/frontend/sdl/audio.cpp
++++ b/src/frontend/sdl/audio.cpp
+@@ -32,7 +32,9 @@ bool Audio::open(bool native_rate) {
+   }
+   want.format = AUDIO_S16SYS;
+   want.channels = 2;
+-  want.samples = 2048;      // queue granularity only (no callback); fewer, larger device writes
++  // What the device takes from the queue at once, and how large the sound server makes its own buffers: 2048 was 42.7 ms
++  // here, 32 there and a queue that had to hold more than one such bite. 1024 halves all three.
++  want.samples = 1024;
+   want.callback = nullptr;
+   // SDL's ALSA driver polls a full device a thousand times a second (alsa_out.h): ALSA directly instead.
+   const char* cur = SDL_GetCurrentAudioDriver();
+@@ -277,6 +279,7 @@ void Audio::set_buffer_ms(double ms) {
+ 
+ void Audio::set_buffer_auto() {
+   auto_ = true;
++  auto_floor_ = 0.0;
+   auto_frames_ = auto_on_time_ = auto_calm_ = 0;
+   auto_settle_ = AUTO_SETTLE;
+   auto_dry_mark_ = stats_.dry;
+@@ -314,13 +317,16 @@ void Audio::auto_tick(bool on_time) {
+   } else if (dry) {
+     if (now < AUTO_MAX_MS) {
+       const double want = std::min(now + AUTO_STEP_MS, AUTO_MAX_MS);
++      auto_floor_ = want;   // what ran dry is not tried again: each try is a gap
+       queue_silence(want - now);
+       apply_target_ms(want);
+       auto_settle_ = AUTO_SETTLE;
+     }
+     auto_calm_ = 0;
+   } else if (++auto_calm_ >= AUTO_CALM_WINDOWS) {
+-    if (now > AUTO_MIN_MS) { apply_target_ms(now - AUTO_STEP_MS); auto_settle_ = AUTO_SETTLE; }
++    // Never below what the device takes at once and a picture more: with less, one late picture is a gap.
++    const double least = std::max({AUTO_MIN_MS, auto_floor_, alsa_.active() ? 0.0 : dev_samples_ * 1000.0 / rate_ + FRAME_MS});
++    if (now > least) { apply_target_ms(std::max(now - AUTO_STEP_MS, least)); auto_settle_ = AUTO_SETTLE; }
+     auto_calm_ = 0;
+   }
+   auto_frames_ = auto_on_time_ = 0;
+diff --git a/src/frontend/sdl/audio.h b/src/frontend/sdl/audio.h
+index 267506d0..7d983dd7 100644
+--- a/src/frontend/sdl/audio.h
++++ b/src/frontend/sdl/audio.h
+@@ -167,6 +167,7 @@ private:
+ 
+   double target_frames_ = DEFAULT_MS / FRAME_MS;   // fractional: ms target doesn't land on whole frames
+   bool auto_ = false;
++  double auto_floor_ = 0.0;   // ms; the target is not lowered under it
+   bool dbg_auto_ = false;   // DS_AUDIO_AUTO: log every decision
+   int auto_frames_ = 0, auto_on_time_ = 0, auto_calm_ = 0, auto_settle_ = AUTO_SETTLE;
+   u64 auto_dry_mark_ = 0;   // stats_.dry when this window opened
