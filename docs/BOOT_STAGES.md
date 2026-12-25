@@ -289,8 +289,9 @@ That moment is here:
 
 #### Linux finds the card
 
-**19 ms instead of 47 on A, 2026-12-25 (M, from memory).** `card_find` in [kernel.sh](../tools/system/kernel.sh), off. The pause at "busy" starts at 0.5 ms and doubles. Four waits of 1 ms for a chip
-select go, because this controller has none. TF1 isn't asked for a network card. Every question to a memory card stays.
+**19 ms instead of 47 on A, 2026-12-25 (M, from memory).** `card_find` in [kernel.sh](../tools/system/kernel.sh), off. **Its first try only:** the pause at "busy" starts at 0.5 ms
+and doubles, four waits of 1 ms for a chip select go, because this controller has none, and TF1 isn't asked for a network card. Every question to a memory card stays.
+A runs before this form had it for every try and every slot.
 
 | ms, medians | Starts | Menu | Card found after | Storage | Applications |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -299,7 +300,17 @@ select go, because this controller has none. TF1 isn't asked for a network card.
 | `card_find` and the split | 5 | 91 | 17.4 | 317 | 420 |
 
 - A recorder listed every question. A's card answers "busy" exactly once in all 11 starts and is ready within 1.7 ms; Linux slept 18 ms for that. The search for a network card took 5.
-- No card error in 11 starts, Wi-Fi as before. The change also reaches the second slot, which was not looked at.
+- No card error in 11 starts, Wi-Fi as before. TF2 and Wi-Fi keep today's pauses in the form that is in the repo now.
+- **A slow card gets more time than today.** If the first try finds nothing, Linux's own try follows with all its pauses, then up to ten more, 0.1 s apart. Linux
+  gave up after one, and without the card nothing starts. Emulated cards (guest, 2026-12-25), found or not:
+
+  | Card | Before | First form | Now |
+  | --- | --- | --- | --- |
+  | Silent for 5 to 20 ms after its first reset | found | found, once not | found |
+  | Silent for 60 ms | found | **never** | found |
+  | Silent for 150 ms, 700 ms | **never** | **never**, not tried | found |
+  | Busy for 1.5 s | found | found | found |
+  | Busy for 3 s, longer than SD allows | not tried | not tried | found on the second try |
 - **What is left, about 17 ms, is mostly the bus at 400 kHz.** Seven milliseconds of it are questions after the card has its address, which SD allows at 25 MHz. In an ordinary start nobody would
   notice, because the card is there before the shell asks. With the split it would be storage's. Not written.
 
