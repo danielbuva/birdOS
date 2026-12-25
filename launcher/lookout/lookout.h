@@ -63,8 +63,8 @@ static int lk_sin(int angle) { return lk_sine[(u32)angle & 1023U]; }
 static int lk_cos(int angle) { return lk_sin(angle + 256); }
 
 static u32 lk_root(u32 value) {
-    u32 root = 0U, bit = 1U << 30;
-    while (bit > value) bit >>= 2;
+    if (!value) return 0U;
+    u32 root = 0U, bit = 1U << ((31U - (u32)__builtin_clz(value)) & ~1U);
     for (; bit; bit >>= 2) {
         if (value >= root + bit) {
             value -= root + bit;
@@ -102,19 +102,40 @@ static void lk_clip_round(int cx, int cy, int half, int radius) {
     }
 }
 
-static u8 lk_cover[LW + 2];
+static short lk_delta[LW + 2];
+typedef u32 lk_four __attribute__((vector_size(16), aligned(4), may_alias));
+
+/* Blend a run with a single coverage, preserving the packed RGB arithmetic. */
+static void lk_run(u32 *out, int n, u32 tone, u32 share) {
+    if (share >= 256U) {
+        lk_four colour = {tone, tone, tone, tone};
+        for (; n >= 4; n -= 4, out += 4) *(lk_four *)out = colour;
+        for (; n > 0; n--, out++) *out = tone;
+    } else {
+        u32 keep = 256U - share, rb = (tone & 0xff00ffU) * share, g = (tone & 0x00ff00U) * share;
+        for (; n >= 4; n -= 4, out += 4) {
+            lk_four p = *(lk_four *)out;
+            *(lk_four *)out = ((((p & 0xff00ffU) * keep + rb) >> 8) & 0xff00ffU) |
+                              ((((p & 0x00ff00U) * keep + g) >> 8) & 0x00ff00U);
+        }
+        for (; n > 0; n--, out++) *out = lk_mix(*out, tone, share);
+    }
+}
 
 /* Adds a quarter row's span, in sixteenths, to the row's coverage. */
 static void lk_span(int a, int b) {
     int first = a >> 4, last = b >> 4;
     if (b <= a) return;
     if (first == last) {
-        lk_cover[first] = (u8)(lk_cover[first] + (b - a));
+        lk_delta[first] += b - a;
+        lk_delta[first + 1] -= b - a;
         return;
     }
-    lk_cover[first] = (u8)(lk_cover[first] + 16 - (a & 15));
-    for (int x = first + 1; x < last; x++) lk_cover[x] = (u8)(lk_cover[x] + 16);
-    lk_cover[last] = (u8)(lk_cover[last] + (b & 15));
+    int leading = 16 - (a & 15), trailing = b & 15;
+    lk_delta[first] += leading;
+    lk_delta[first + 1] += 16 - leading;
+    lk_delta[last] += trailing - 16;
+    lk_delta[last + 1] -= trailing;
 }
 
 #define LK_POINTS 48U
@@ -138,7 +159,7 @@ static void lk_poly(const int *x, const int *y, u32 count, u32 tone, u32 alpha) 
     for (int row = low; row < high; row++) {
         int from = lk_from[row], to = lk_to[row];
         u32 *out = lk_back + (u32)row * LW;
-        for (int i = left; i <= right; i++) lk_cover[i] = 0;
+        for (int i = left; i <= right + 1; i++) lk_delta[i] = 0;
         for (int quarter = 0; quarter < 4; quarter++) {
             int at = row * 16 + 2 + quarter * 4;
             int cross[LK_POINTS];
@@ -154,11 +175,15 @@ static void lk_poly(const int *x, const int *y, u32 count, u32 tone, u32 alpha) 
             for (u32 i = 0U; i + 1U < found; i += 2U)
                 lk_span(cross[i] < from ? from : cross[i], cross[i + 1U] > to ? to : cross[i + 1U]);
         }
-        for (int i = left; i < right; i++) {
-            u32 share = lk_cover[i] * 4U;
-            if (!share) continue;
-            share = share * alpha >> 8;
-            out[i] = share >= 256U ? tone : lk_mix(out[i], tone, share);
+        int coverage = 0;
+        for (int i = left; i < right;) {
+            coverage += lk_delta[i];
+            int end = i + 1;
+            typedef u64 lk_four_edges __attribute__((aligned(2), may_alias));
+            while (end + 4 <= right && !*(const lk_four_edges *)(lk_delta + end)) end += 4;
+            while (end < right && !lk_delta[end]) end++;
+            if (coverage) lk_run(out + i, end - i, tone, (u32)coverage * 4U * alpha >> 8);
+            i = end;
         }
     }
 }
@@ -176,8 +201,7 @@ static void lk_fill(u32 top, u32 bottom, u32 alpha) {
             out[first] = lk_mix(out[first], tone, (u32)(16 - (from & 15)) * alpha >> 4);
             first++;
         }
-        for (int x = first; x < last; x++)
-            out[x] = alpha >= 256U ? tone : lk_mix(out[x], tone, alpha);
+        lk_run(out + first, last - first, tone, alpha);
         if (to & 15 && last < LW) out[last] = lk_mix(out[last], tone, (u32)(to & 15) * alpha >> 4);
     }
 }
