@@ -387,5 +387,17 @@ int main(void)
 	assert(!gamepad_suspend(&dev));
 	gamepad_close(&input);
 	assert(!gamepad_resume(&dev) && !pad.active);
+
+	/* Without sticks (the RG SP) the buttons work and no axis ever moves. */
+	pad.adc = NULL;
+	pad.a = pad.b = NULL;
+	memset(input.abs, 0, sizeof(input.abs));
+	assert(!gamepad_open(&input) && pad.active);
+	edge(&pad.buttons[4], !lines[4].value);
+	quiet(&pad.buttons[4]);
+	assert(input.keys[5] == lines[4].value);
+	for (int i = 0; i < 6; i++)
+		assert(!input.abs[i]);
+	gamepad_close(&input);
 	puts("fixed H700 input and rumble callbacks passed");
 }

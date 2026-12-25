@@ -92,8 +92,20 @@ On a unit with the revised screen, which nobody here has:
 4. The picture is right: colours, no flicker, dim light, sleep and wake.
 5. A new card finds it by itself.
 
-**What to buy or borrow:** an RG34XX-SP bought new now. It should bring the smaller LPDDR3 memory, and probably
-the revised screen, so one unit can settle both. An RG SP has the same screen file and memory type and is the next best.
+Two scripts for that day read a handheld and change nothing: [read-original.py](../tools/device/read-original.py)
+the trees on a copy of its first card, [read-unit.sh](../tools/device/read-unit.sh) the running handheld over SSH.
+
+## The RG SP, a sister without sticks
+
+It has the RG34XX-SP's buttons, lid pin, second card slot and revised screen, the LPDDR3 memory with 1 GB, and no sticks. ROCKNIX's tree and
+[nerves_system_rgsp](https://github.com/kek/nerves_system_rgsp), which runs on one, agree on that.
+
+- **Tree:** [sun50i-h700-bird-rg-sp.dts](../tools/system/sun50i-h700-bird-rg-sp.dts), the revised one without the sticks' ADC. The kernel step
+  builds it, no card carries it. Linux starts with it through our U-Boot on the emulated board with 1 GB.
+- **Sticks:** without the ADC in its tree the pad driver keeps the four axes, at rest, and never reads them. So programs that look for
+  this pad still find it. The RG34XX-SP pays one test when the pad is opened.
+- **Open: how a card tells the two apart.** The screen, its name in Anbernic's trees (`rg34xxsp_v1` for both) and the pins
+  are the same. The sticks' ADC readings are the first thing to compare on a unit. Until that is known, no card chooses this tree.
 
 ## Rejected
 

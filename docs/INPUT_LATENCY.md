@@ -107,6 +107,8 @@ core, timers, closing with a timer pending, and lock checking:
 tools/cloud/check-gamepad-guest.sh LINUX_7.0.11_TREE OUTPUT_DIR [OTHER_DRIVER.c]
 ```
 
+`STICKS=0` before it tests a handheld without sticks: axes at rest and no ADC reading at all.
+
 Emulated CPUs stall, so it repeats disturbed rounds and says how many. Compare
 its times with each other, never with a handheld.
 
