@@ -1,0 +1,20 @@
+
+#### today, 1c9d2aa6: 579072 bytes, header length 40960, sector 512 of the file holds no first stage
+== good
+  reads: sector 16 512 B at 12 MHz, sector 16 40960 B at 12 MHz | 41472 bytes
+  jumps: yes, entry 0x20000; loaded differs from the card copy at offsets []
+  card bus 8.92 ms, 17 commands, RTC 070001a0 = 0x88ff
+== bad checksum at sector 16
+  reads: sector 16 512 B at 12 MHz, sector 16 40960 B at 12 MHz, sector 512 512 B at 12 MHz | 41984 bytes
+  jumps: no (still looking elsewhere after 3 million instructions)
+  card bus 9.03 ms, 19 commands, RTC 070001a0 = 0xa000
+
+#### candidate final-loader.bin: 943616 bytes, header length 28672, sector 512 of the file holds no first stage
+== good
+  reads: sector 16 512 B at 12 MHz, sector 16 28672 B at 12 MHz | 29184 bytes
+  jumps: yes, entry 0x20000; loaded differs from the card copy at offsets []
+  card bus 6.84 ms, 17 commands, RTC 070001a0 = 0x88ff
+== bad checksum at sector 16
+  reads: sector 16 512 B at 12 MHz, sector 16 28672 B at 12 MHz, sector 512 512 B at 12 MHz | 29696 bytes
+  jumps: no (still looking elsewhere after 3 million instructions)
+  card bus 6.94 ms, 19 commands, RTC 070001a0 = 0xa000

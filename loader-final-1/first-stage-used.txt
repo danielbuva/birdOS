@@ -1,0 +1,1 @@
+first stage: last non-zero byte ends at 28571 of 40960 in new-loader.bin; header length in final-loader.bin 28672
