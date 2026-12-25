@@ -142,14 +142,13 @@ def announced(card, url):
     u.require(status == 0, trouble(status))
     desc, archive = read_update(io.BytesIO(bytes(body)), card.trust())
     lines = archive.read("where").decode("ascii").split("\n") if archive.getinfo("where").file_size < 2048 else []
-    u.require(len(lines) == 3 and re.fullmatch(r"https?://[!-~]+", lines[0]) and re.fullmatch("[1-9][0-9]{0,11}", lines[1]),
+    u.require(len(lines) >= 3 and re.fullmatch(r"https?://[!-~]+", lines[0]) and re.fullmatch("[1-9][0-9]{0,11}", lines[1]),
               "damaged answer")
     size = int(lines[1])
     listed = [n for n, _ in (*desc["boot"].values(), *desc["runtime"].values())]
     listed += [int(line.split("\t")[1]) for line in signed_text(archive, desc, ALONG_LIST).splitlines()]
-    # Only stored files and their names, so no answer can fill the card.
-    signed = sum(listed)
-    u.require(signed <= size <= signed + SMALL + 1024*len(listed), "damaged answer")
+    # Not more than the files and their names, so no answer can fill the card.
+    u.require(size <= sum(listed) + SMALL + 1024*len(listed), "damaged answer")
     return desc, lines[0], size, archive
 
 

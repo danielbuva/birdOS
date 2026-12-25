@@ -21,6 +21,6 @@ SECTIONS
 	second_stack_end = .;
 	. += 0x8000;
 	stack_end = .;
-	ASSERT(. < 0x4a100000, "bird-boot is too large")
+	ASSERT(. < BASE_END, "too large for its place")
 	/DISCARD/ : { *(.note*) *(.comment) *(.eh_frame*) *(.ARM.*) }
 }

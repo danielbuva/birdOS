@@ -19,6 +19,8 @@ SEEDS = 0x2a000, 0x31000, 0x3f000, 0x61000        # synthetic ones
 NOTE, MAGIC = 0x200a0, 0x31534342                  # include/bird_card_note.h
 UNFINISHED = 0x07000118          # bird-boot's and U-Boot's count: "BSF", then the number
 BEGUN = 0x42435301               # there while a session has not led to bird-boot
+# stage-watchdog: starts in a row that ended in the first stage or BL31, in a word of their own.
+STAGE_WORD, STAGE_BEGUN, STAGE_TRIES = 0x07000104, 0x42435300, 3
 WATCHDOG = {0x030090b0: 0x14af, 0x030090b4: 1, 0x030090b8: 0xb1}     # 16 s, whole system
 UNCLAIMED, CLOCK, STATUS, LINES, DESELECT, SETUP, TAKEN = range(1, 8)
 GOOD_OCR, GOOD_RCA = 0xc0ff8000, 0x59b4
@@ -35,12 +37,12 @@ class Card:
 
     def __init__(self, ocr=GOOD_OCR, rca=GOOD_RCA, state=TRAN, width=4, high=False, media=0,
                  status=0, not_ready=False, csd_v1=False, at=0, kind="", gone=False,
-                 count=0):
+                 count=0, begun=0):
         self.words = ocr, rca
         self.state, self.width, self.high, self.media = state, width, high, media
         self.status, self.not_ready, self.csd_v1 = status, not_ready, csd_v1
         self.at, self.kind, self.gone = at, kind, gone
-        self.count = count
+        self.count, self.begun = count, begun
 
 
 def untouched(**args):
@@ -100,11 +102,22 @@ for n, index in enumerate(SCRIPT, 1):
 for n in (1, 2, 3):
     CASES[f"clock-stuck-{n}"] = refused(kind="clock", at=n)
 
+# With stage-watchdog only.
+STAGE_CASES = {
+    "an-old-wake-word": taken(begun=0x57414b45),
+    "ended-there-once": untouched(begun=STAGE_BEGUN + 1),
+    "ended-there-twice": untouched(begun=STAGE_BEGUN + 2),
+    "ended-there-three-times": untouched(begun=STAGE_BEGUN + 3),
+    "ended-there-often": untouched(begun=STAGE_BEGUN + 255),
+    "ended-there-after-an-unfinished-start": untouched(count=0x42534601, begun=STAGE_BEGUN + 1),
+    "ended-there-three-times-after-an-unfinished-start": untouched(count=0x42534602, begun=STAGE_BEGUN + 3),
+}
+
 
 class Session:
     def __init__(self, boot, name):
         self.b, self.name = boot, name
-        self.expect, self.card = CASES[name]
+        self.expect, self.card = {**CASES, **STAGE_CASES}[name]
         c = self.card
         self.state, self.width, self.high = c.state, c.width, c.high
         self.rca, self.status = GOOD_RCA, c.status
@@ -126,6 +139,7 @@ class Session:
             self.b.uc.mem_write(at, value.to_bytes(4, "little"))
         self.b.host[0xc] = 0
         self.b.regs[UNFINISHED] = self.card.count
+        self.b.regs[STAGE_WORD] = self.card.begun
         if self.card.media == 0x10:
             # The ROM took the copy at sector 512, so the images are read from there on too.
             self.b.base += SECOND
@@ -267,7 +281,15 @@ class Session:
         assert b.uc.mem_read(b.sym["bird_full_waits"], 1) == b"\1", self.name
         # Whatever is believed runs under the watchdog, and the next start would know.
         begun = self.expect != "claims"
-        assert b.regs.get(UNFINISHED) == (BEGUN if begun else c.count), (self.name, hex(b.regs.get(UNFINISHED)))
+        if "bird_first" in b.sym:
+            # stage-watchdog: at every start, and bird-boot's count is never touched.
+            before = c.begun - STAGE_BEGUN if 0 < c.begun - STAGE_BEGUN < 256 else 0
+            begun = before < STAGE_TRIES
+            assert b.regs.get(UNFINISHED) == c.count, (self.name, hex(b.regs.get(UNFINISHED)))
+            assert b.regs.get(STAGE_WORD) == (STAGE_BEGUN + before + 1 if begun else 0), (self.name, hex(b.regs.get(STAGE_WORD)))
+            assert b.uc.mem_read(b.sym["bird_last"], 1)[0] == (not begun), self.name
+        else:
+            assert b.regs.get(UNFINISHED) == (BEGUN if begun else c.count), (self.name, hex(b.regs.get(UNFINISHED)))
         for at, value in WATCHDOG.items():
             assert b.regs.get(at, 0) == (value if begun else 0), (self.name, hex(at), b.regs.get(at))
         if self.expect == "claims":
@@ -295,7 +317,8 @@ class Session:
 def replays(Boot, pkg, sd):
     worst, where, times = 0, "", {}
     base = Boot(pkg, sd.BOTH, session="words-zero").session.gave_up   # today's first CMD0
-    for i, name in enumerate(CASES):
+    cases = {**CASES, **(STAGE_CASES if "bird_first" in pkg.sym else {})}
+    for i, name in enumerate(cases):
         try:
             b = Boot(pkg, sd.BOTH, low=bool(i % 2), session=name)
             b.session.check()
@@ -327,5 +350,25 @@ def replays(Boot, pkg, sd):
                     raise AssertionError(f"card session then IDMA {mode=}, {part=}") from e
     # Waits of a refused session, on the synthetic clock: what a timeout can add.
     assert worst <= 45_000, (where, worst)
-    print(f"PASS {len(CASES)} card session replays and {4 * len(dma.tables) if dma else 0} read faults after one. "
+    if "bird_first" in pkg.sym:
+        gives_up(Boot, pkg, sd)
+    print(f"PASS {len(cases)} card session replays and {4 * len(dma.tables) if dma else 0} read faults after one. "
           "Every doubt ends in today's setup from CMD0, and no failed wait in the session passes its 20 ms limit.")
+
+
+def gives_up(Boot, pkg, sd):
+    """panic(), as a failed memory set-up ends: a restart after half a second, but none after three starts in a row."""
+    import unicorn
+    for name, restarts in (("as-the-rom-leaves-it", True), ("ended-there-three-times", False)):
+        b = Boot(pkg, sd.BOTH, session=name)
+        before = {at: b.regs.get(at, 0) for at in WATCHDOG}
+        where = []
+        b.uc.hook_add(unicorn.UC_HOOK_CODE, lambda cpu, pc, *_: where.append(pc), begin=pkg.sym["reset_cpu"], end=pkg.sym["reset_cpu"] + 256)
+        b.uc.emu_start(pkg.sym["panic_finish"], 0, count=100_000)
+        after = {at: b.regs.get(at, 0) for at in WATCHDOG}
+        assert where and where[-1] in where[-50:-1], (name, "reset_cpu ends")
+        assert (after[0x030090b8] == 1) == restarts, (name, after)
+        assert restarts or after == before, (name, after)
+    boot = Boot(pkg, sd.BOTH, fel=True)
+    assert not boot.regs.get(STAGE_WORD) and not any(boot.regs.get(at) for at in WATCHDOG), "a start over USB is not watched"
+    print("PASS a first stage that gives up: a restart, but a stop after three in a row. A start over USB is not watched.")

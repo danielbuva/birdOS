@@ -6,6 +6,9 @@
 #
 #   ds-bench.sh GAME.nds DSPERATE_BINARY...      (ROUNDS=3 FRAMES=1800)
 #
+# A binary named dsperate-stages (build.sh) is not compared. It runs once, at
+# the end, and prints where each frame's time went (DS_PROFILE).
+#
 # Both start the game from power-on with no buttons, run FRAMES frames
 # uncounted and then count FRAMES, drawing every frame. Compare DSperate's
 # "frame ms" mean with DraStic's "Full run time" less its "Screen Update", at
@@ -45,8 +48,20 @@ drastic() {
     (cd "$tmp/d" && timeout 300 $run ./drastic --benchmark "$1" "$game") >"$tmp/log" 2>&1
 }
 
+# The stage-timing build has no SDL frontend and takes other options.
+stages=
+for bin; do
+    shift
+    case ${bin##*/} in dsperate-stages) stages=$bin ;; *) set -- "$@" "$bin" ;; esac
+done
+profile() {
+    rm -rf "$tmp/s"; mkdir "$tmp/s"
+    DS_PROFILE=1 timeout 600 $run "$stages" --direct "$game" --frames $(($1 * 2)) --stats-from "$1" >"$tmp/log" 2>&1
+}
+
 # Everything must start before anything is measured.
 bad=0
+[ -z "$stages" ] || profile 30 || { echo "dsperate-stages failed:"; tail -5 "$tmp/log"; bad=1; }
 for bin; do
     dsperate "$bin" 30 || { echo "${bin##*/} failed ($?):"; tail -5 "$tmp/log"; bad=1; }
 done
@@ -80,3 +95,8 @@ while [ "$i" -le "$rounds" ]; do
     done
     i=$((i + 1))
 done
+if [ -n "$stages" ]; then
+    echo "stages (times add probes' own cost: compare rows, not builds)"
+    if profile "$frames"; then grep -E '^(\[profile\]|\[frames\]|frame ms|frame budget)' "$tmp/log" | sed 's/^/    /'
+    else echo "stages failed"; tail -5 "$tmp/log"; fi
+fi

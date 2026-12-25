@@ -56,6 +56,11 @@ THEMES = "bird-menu"
 THEME_FILE = r"([a-z0-9][a-z0-9-]{0,22}[a-z0-9]-[1-9][0-9]{0,8})\.cpio\.gz"
 MARGIN = 4 << 20  # Also covers selector publication (<1 MiB).
 PER_FILE = 128 << 10  # Allocation and directory allowance on removable media.
+# BIRD is 128 MiB for good (dani, 2026-12-25), and an update puts a build beside
+# the one it follows. So no build may take more than half of it, with a look's
+# start archive (docs/UPDATE_SPACE_BUDGET.md). sign_build refuses a larger one.
+BOOT_ROOM = 56 << 20
+THEME_GROWTH = 2 << 20  # What an added theme's start archive may have over the build's own.
 FULL_SHA = "5b3c58214717e545173cd00cc2e0d048a8a0b7bc949790a01d5296d3a48af83a"
 PRESCAN = "658d99c83c42772b557366eb6deec34250d0a065d99822151c060f44038d050c"
 SLAB = "d47d5a74235153449a94c18aeac5894cb87bcfec5ccb3bdc4e496e025dc480c3"
@@ -486,7 +491,8 @@ def check_layout(flash, data):
     state = regular(data/STORAGE)
     with state.open("rb") as f:
         f.seek(1080)
-        require(state.stat().st_size == 256*1024**2 and f.read(2) == b"\x53\xef", "missing STORAGE")
+        # A later build may let it grow, and this one still has to work after going back.
+        require(state.stat().st_size >= 256*1024**2 and f.read(2) == b"\x53\xef", "missing STORAGE")
 
 
 def current(flash, data):
@@ -1181,6 +1187,13 @@ BUILD_SCHEMA = "bird-build-v1"
 BUILD_MEMBERS = ("build.json", "build.sig")
 
 
+def boot_room(files):
+    """What a build may take on BIRD: every file as staging counts it, and once
+    more its start archive with an added theme."""
+    archive = files["bird-initramfs.cpio.gz"][0] + THEME_GROWTH
+    return sum(size + PER_FILE for size, _ in files.values()) + archive + PER_FILE
+
+
 def build_contract():
     return {k: v for k, v in CONTRACT.items() if k != "bootloader"}
 
@@ -1201,6 +1214,12 @@ def sign_build(bundle, key, number, follows, packs=None, extras=()):
     if extras:
         require(set(extras) <= set(target.get("packs", {})), "an extra is not a part of this build")
         target = dict(target, extras=sorted(extras))
+    # What bird-rescue.c has room for. Its own build must be one it can repair.
+    require(len(target["boot"]) + len(target["runtime"]) <= 1024 and len(target.get("packs", {})) <= 128,
+            "too many files or parts for the repair with L2+R2")
+    room = boot_room(target["boot"])
+    require(room <= BOOT_ROOM, f"the start files need {-(-room >> 20)} MB of BIRD, a build may take "
+                               f"{BOOT_ROOM >> 20}: no card could hold it beside the build before")
     body = encode(dict(target, schema=BUILD_SCHEMA, contract=build_contract(), build=number,
                        follows=follows, loaders=sorted(LOADERS)))
     signature = subprocess.check_output(["openssl", "dgst", "-sha256", "-sign", key], input=body)
@@ -1210,8 +1229,9 @@ def sign_build(bundle, key, number, follows, packs=None, extras=()):
 
 
 def public_keys(public):
-    """[(bytes, modulus)] of a file holding one to three PEM public keys: the
-    release key, the offline spare and, for one update, a key being retired."""
+    """[(bytes, modulus)] of a file holding one to six PEM public keys: the
+    release key, the offline spare and, for one update, a key being retired.
+    Twice that where two builds' keys count (handheld.Card.both_keys)."""
     keys = []
     try:
         text = regular(public).read_text()
@@ -1226,9 +1246,9 @@ def public_keys(public):
                 head = head[:at] + length.to_bytes(2, "big") + head[at+2:]
             require(der[:33] == head and der[-5:] == bytes.fromhex("0203010001") and der[33] & 0x80, "")
             keys.append((size, int.from_bytes(der[33:-5], "big")))
-        require(1 <= len(keys) <= 3 and len(set(keys)) == len(keys), "")
+        require(1 <= len(keys) <= 6 and len(set(keys)) == len(keys), "")
     except (ValueError, IndexError, StopIteration):
-        raise ValueError("expected one to three different RSA public keys of 2048, 3072 or 4096 bits, "
+        raise ValueError("expected one to six different RSA public keys of 2048, 3072 or 4096 bits, "
                          "exponent 65537") from None
     return keys
 
@@ -1249,9 +1269,13 @@ def read_description(body_path, sig_path, public):
     body = body_path.read_bytes()
     check_signature(body, sig_path.read_bytes(), public)
     desc = json.loads(body)
-    require(isinstance(desc, dict) and body == encode(desc) and desc.keys() - {"packs", "extras"} ==
+    # The signature vouches for the rest. This also reads builds that came before
+    # and after this one, to go back to one or to delete it, so another kernel or
+    # a word it does not know is no reason to refuse (docs/ONE_BUILD_UPDATE.md).
+    require(isinstance(desc, dict) and body == encode(desc) and desc.keys() >=
             {"schema", "contract", "release", "build", "follows", "loaders", "boot", "runtime", "options"}
-            and desc["schema"] == BUILD_SCHEMA and desc["contract"] == build_contract()
+            and desc["schema"] == BUILD_SCHEMA and isinstance(desc["contract"], dict)
+            and all(desc["contract"].get(k) == CONTRACT[k] for k in ("model", "soc", "layout"))
             and type(desc["build"]) is int and type(desc["follows"]) is int
             and 0 <= desc["follows"] <= desc["build"]
             and isinstance(desc["loaders"], list) and isinstance(desc["options"], list),
@@ -1265,8 +1289,7 @@ def read_description(body_path, sig_path, public):
             for v in files.values()), "invalid signed inventory")
     if "packs" in desc:
         check_needs(desc["packs"])
-        require(not desc["options"] and set(desc["runtime"]) ==
-                {SYSTEM, *map(pack_file, desc["packs"])}, "invalid pack list")
+        require({SYSTEM, *map(pack_file, desc["packs"])} <= set(desc["runtime"]), "invalid pack list")
     extras = desc.get("extras", [])
     require(isinstance(extras, list) and all(name in desc.get("packs", {}) for name in extras), "invalid pack list")
     return desc
@@ -1294,6 +1317,15 @@ def verify_build(bundle, public, loader=None):
     return desc
 
 
+def intact(desc, boot, runtime):
+    """Every byte is the signed one, and nothing else is there. What a build has
+    to look like inside was checked when it was signed. Asking that again here
+    would hold every other build to this one's rules."""
+    held = inventory(runtime, managed=desc["runtime"])
+    parts = {name for name in desc.get("packs", {}) if pack_file(name) in held}
+    return inventory(boot, managed=desc["boot"]) == desc["boot"] and held == with_packs(desc, parts)
+
+
 def installed_build(flash, data, public, release=None):
     """The selected (or named) build, only if its files match its signed description."""
     check_layout(flash, data)
@@ -1305,10 +1337,10 @@ def installed_build(flash, data, public, release=None):
     require(desc["release"] == name, "description names another build")
     boot, runtime = paths(flash, data, name)
     try:
-        intact = validate(boot, runtime, expected=desc, pinned=False) == tree_of(desc)
-    except (OSError, ValueError, KeyError, UnicodeError, EOFError):
-        intact = False
-    require(intact, "installed files differ from their signed description: repair the build first")
+        whole = intact(desc, boot, runtime)
+    except (OSError, ValueError):
+        whole = False
+    require(whole, "installed files differ from their signed description: repair the build first")
     if release is None:
         plain, theme = plain_selector(flash/SELECTOR)
         require((boot/start_file(flash)).read_bytes() == plain

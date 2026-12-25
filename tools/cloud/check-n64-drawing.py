@@ -240,9 +240,10 @@ def flat(dice, state):
 def scaled(dice, state):
     """Flat pictures at any size, mirrored ones too, with the texture's edge inside or not."""
     flat(dice, state)
-    zoom = dice.choice((.125, .25, .375, .5, .75, 1, 1.5, 2)) * dice.choice((1, 1, -1))
+    zoom = dice.choice((.125, .25, .375, .5, .75, 1, 1.5, 2))
+    signs = dice.choice(((1, 1), (1, 1), (-1, -1), (1, -1), (-1, 1)))      # turned by a quarter, one way runs back
     state["tex0"].update(shifts=dice.choice((0, 0, 1, 15)), shiftt=dice.choice((0, 0, 1, 15)))
-    state.update(zoom=zoom, start=tuple(dice.choice((0, .5, 1.25, 4)) + (16 if zoom < 0 else 0) for _ in range(2)))
+    state.update(zoom=zoom, signs=signs, start=tuple(dice.choice((0, .5, 1.25, 4)) + (16 if sign < 0 else 0) for sign in signs))
 
 
 def mixed(dice, state):
@@ -403,7 +404,8 @@ class Grid(commands.Scene):
         if state["shape"] != "tri":
             cmd((0xE4 if state["shape"] == "rect" else 0xE5) << 24 | (x + size) * 4 << 12 | (y + size) * 4, x * 4 << 12 | y * 4)
             cmd(0xE1000000, (int(s * 32) & 0xFFFF) << 16 | int(t * 32) & 0xFFFF)
-            cmd(0xF1000000, (int(step * 1024) & 0xFFFF) << 16 | int(step * 1024) & 0xFFFF)
+            steps = [int(step * sign * 1024) & 0xFFFF for sign in state.get("signs", (1, 1))]
+            cmd(0xF1000000, steps[0] << 16 | steps[1])
             return
         self.mode((commands.SMOOTH if state["smooth"] else 4) | (0x10000 if state["fog"] else 0))
         if state["fog"]:

@@ -11,6 +11,10 @@
 # An empty file named release beside them makes a release build, where Auto sleep
 # starts at 10 minutes. Without it the build is a development build and starts
 # with it off. Two keys in key.pub are release keys, so they need that file.
+# A folder named public beside them holds the update file of every build that was
+# ever given to people. A release build needs it, empty before the first one: the
+# own updater of each of them then has to install this build
+# (check-update-path.py). Put this one there once it is published.
 # FOLLOWS is the lowest build number this one may replace. With an unused
 # BIRD_SOURCE_VOLUME pair every stage is rebuilt. BIRD_CACHE_VOLUME names an
 # older pair to copy only the checked downloads from. STEP resumes a stopped
@@ -25,7 +29,7 @@
 # checks, and must be that one with files only moved.
 # Nothing here writes to a card or publishes anything.
 set -euo pipefail
-[[ $# -ge 4 && $# -le 6 ]] || { sed -n '2,25s/^# \{0,1\}//p' "$0"; exit 2; }
+[[ $# -ge 4 && $# -le 6 ]] || { sed -n '2,29s/^# \{0,1\}//p' "$0"; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 mkdir -p "$1"
@@ -36,6 +40,9 @@ done
 [[ $number =~ ^[0-9]+$ && $follows =~ ^[0-9]+$ && -f $keys/key.pem && -f $keys/key.pub ]] || exit 2
 if [[ $(grep -c '^-----BEGIN' "$keys/key.pub") -gt 1 && ! -f $keys/release ]]; then
     echo "release keys without the file $keys/release"; exit 2
+fi
+if [[ -f $keys/release && ! -d $keys/public ]]; then
+    echo "a release build needs $keys/public with the update files of all public builds, empty before the first"; exit 2
 fi
 # The test key for apps is for our own units (dani, 2026-12-24). Its private half
 # lies on a computer that is online, so no build for other people may trust it.
@@ -180,6 +187,17 @@ PY
     rm -f "$file"
     python3 -B kernel/rocknix/provision/handheld.py pack "$out/b$number" "$file" "$out/along"
     ls -l "$file"
+    # What is on people's cards can't be repaired later. Each has to take this one.
+    shopt -s nullglob
+    older=("$keys"/public/*.birdupdate)
+    shopt -u nullglob
+    if [[ ${#older[@]} -gt 0 ]]; then
+        python3 -B "$here/check-update-path.py" "$file" "${older[@]}" >"$out/update-path.log" 2>&1 || {
+            mv "$file" "$file.refused"
+            echo "FAILED: a public build's own updater does not take this one, see $out/update-path.log"
+            tail -25 "$out/update-path.log"; exit 1; }
+        cat "$out/update-path.log"
+    fi
     # The source offered beside a release (docs/ALPHA_SOURCE_OFFER.md).
     if [[ -f $keys/release ]]; then
         rm -f "$out/newest"

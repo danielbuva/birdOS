@@ -123,7 +123,7 @@ None is a fault in what Linux gets. The kernel and its arguments are the same.
 The design around it, with the updater's and Linux's parts, is in [LOADER_SAFETY](../../docs/LOADER_SAFETY.md).
 
 During an update `extlinux.conf` keeps naming the old build and `/extlinux/trial.conf` names the new one. One RTC word
-(`0x0700011c`, which survives a restart) leads there once. `trial_step()` in [choice.c](choice.c) moves it on:
+(`0x0700011c`, which survives a restart) leads there once. `trial_step()` in [step.c](step.c) moves it on:
 
 | The word at a start | This start | Kept for the next |
 | --- | --- | --- |
@@ -159,7 +159,8 @@ compared first. SPL and BL31 run earlier and are not covered.
 
 ## Files
 
-`start.S` the first and last instructions. `boot.c` the order of things.
+`start.S` the first and last instructions. `lock.c` counts, reads the selector and hands over, by the rules in `step.c`. `boot.c` the order of all the rest.
+`go.c` the jump. `agreement.h` what the two know of each other.
 `card.c` the controller. `files.c` FAT32, read only. `choice.c` the selector.
 `unpack.c` zstd during the read, and `branch.h` with `branch.py`
 for the smaller kernel file. `cpu.c` 1416 MHz. `lib.c`, `compat.h` what
@@ -351,6 +352,18 @@ One case (an archive in pieces) ended in U-Boot once on a computer that was comp
 
 **The first 20 starts after a write:** `rom-facts.py` after each. Outcome 7: the session was kept. 2 to 6: refused, old set-up. 1 with sound words after
 a dark 16 s: it hung, so back to next-b at once. 1 with other words: the ROM's words don't survive, harmless.
+
+## In two parts
+
+Off, emulator only, in no loader file: `TWO_PARTS=1 build.sh ...`. Why and what is agreed: [LOADER_LOCK](../../docs/LOADER_LOCK.md#bird-boot-in-two-parts).
+
+- **`bird-boot.bin`, 20.7 KB,** is [lock.c](lock.c): it counts, reads the selector's `LINUX` line and `START` beside that kernel, checks it, and has U-Boot and the restart. [step.c](step.c) decides.
+- **`START`, 120 KB,** is [boot.c](boot.c) with everything that knows a build. It belongs to a build like its kernel.
+- **In one part it is the same source,** and `lock.c` calls `boot.c`. So today's starts and those with a file go the same way.
+- `START_ALONE=1` marks a `START` whose kernel U-Boot can't start.
+
+[check-bird-boot.py](../../tools/cloud/check-bird-boot.py) with `TWO_PARTS=1` runs every case above and 20 more: `START` missing, damaged in its head, middle and last byte, too short, too long, for a later
+loader, in pieces, never arriving, hanging, and one that U-Boot can't replace, after one, two and three unfinished starts.
 
 ## Before a unit
 
