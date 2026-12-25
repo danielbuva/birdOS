@@ -77,6 +77,11 @@ static inline __attribute__((always_inline)) u32 am_mix(u32 under, u32 over, u32
 /* A run of pixels under one colour: what of the colour there is, worked out
  * once, so that the compiler can take four at a time. */
 static void am_run(u32 *__restrict out, int count, u32 tone, u32 alpha) {
+    if (alpha == 256U) {
+        u32 colour = tone & 0xffffffU;
+        for (int i = 0; i < count; i++) out[i] = colour;
+        return;
+    }
     u32 rb = (tone & 0xff00ffU) * alpha, g = (tone & 0x00ff00U) * alpha, keep = 256U - alpha;
     for (int i = 0; i < count; i++) {
         u32 under = out[i];
@@ -265,13 +270,28 @@ static void am_letters(const struct am_face *face, int x, int y, const char *tex
         const u8 *bits = face->letters + index * (u32)(stride * face->line);
         int from = y < am_top ? am_top - y : 0, to = y + face->line > am_bottom ? am_bottom - y : face->line;
         int first = left > x ? left - x : 0, last = right - x < face->cell ? right - x : face->cell;
-        for (int row = from; row < to; row++) {
+        if (first < -x) first = -x;
+        if (last > AW - x) last = AW - x;
+        /* One source byte covers two pixels. Clip once and skip empty pairs. */
+        for (int row = from; row < to && first < last; row++) {
             u32 *out = am_back + (u32)(y + row) * AW;
-            for (int column = first; column < last; column++) {
-                u32 pair = bits[row * stride + column / 2];
-                u32 a = column & 1 ? pair & 15U : pair >> 4;
-                if (a && x + column >= 0 && x + column < AW)
-                    out[x + column] = am_mix(out[x + column], tone, a * 17U + 1U);
+            const u8 *in = bits + row * stride;
+            int column = first;
+            if (column & 1) {
+                u32 a = in[column / 2] & 15U;
+                if (a) out[x + column] = am_mix(out[x + column], tone, a * 17U + 1U);
+                column++;
+            }
+            for (; column + 1 < last; column += 2) {
+                u32 pair = in[column / 2];
+                if (!pair) continue;
+                u32 a = pair >> 4, b = pair & 15U;
+                if (a) out[x + column] = am_mix(out[x + column], tone, a * 17U + 1U);
+                if (b) out[x + column + 1] = am_mix(out[x + column + 1], tone, b * 17U + 1U);
+            }
+            if (column < last) {
+                u32 a = in[column / 2] >> 4;
+                if (a) out[x + column] = am_mix(out[x + column], tone, a * 17U + 1U);
             }
         }
         x += face->advance[index];
@@ -637,7 +657,9 @@ static void am_plain(void) {
         u32 *out = am_back + (u32)y * AW, level = 0x44U * (u32)(AH - 1 - y) * 16U / (AH - 1);
         u32 tone[4];
         for (int i = 0; i < 4; i++) tone[i] = ((level + order[y & 3][i]) / 16U) * 0x010101U;
-        for (u32 x = 0U; x < AW; x++) out[x] = tone[x & 3U];
+        xrgb_quad pattern = (xrgb_quad)tone[0] | (xrgb_quad)tone[1] << 32 |
+                            (xrgb_quad)tone[2] << 64 | (xrgb_quad)tone[3] << 96;
+        for (u32 x = 0U; x < AW / 4U; x++) ((xrgb_quad *)out)[x] = pattern;
     }
 }
 
