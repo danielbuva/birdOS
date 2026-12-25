@@ -591,16 +591,16 @@ int main(int argc, char **argv) {
     munmap(fake_switched, sizeof(int));
     fake_switched = 0;
 
-    ok &= check(brightness_raw_target(125, 2499, -1) == 75,
+    ok &= check(bird_brightness_step(125, 2499, -1) == 75,
                 "five-percent brightness did not step down to three percent");
-    ok &= check(brightness_raw_target(75, 2499, -1) == 25,
+    ok &= check(bird_brightness_step(75, 2499, -1) == 25,
                 "three-percent brightness did not step down to one percent");
-    ok &= check(brightness_raw_target(25, 2499, -1) == 25,
+    ok &= check(bird_brightness_step(25, 2499, -1) == 25,
                 "one-percent brightness did not remain lit");
-    ok &= check(brightness_raw_target(25, 2499, 1) == 75 &&
-                    brightness_raw_target(75, 2499, 1) == 125,
+    ok &= check(bird_brightness_step(25, 2499, 1) == 75 &&
+                    bird_brightness_step(75, 2499, 1) == 125,
                 "low-end brightness up ladder is not reversible");
-    ok &= check(brightness_raw_target(2499, 2499, 1) == 2499,
+    ok &= check(bird_brightness_step(2499, 2499, 1) == 2499,
                 "maximum brightness was not clamped");
 
     ok &= check(spawn_action("/usr/bin/true", 0, 0) == SPAWN_DISPATCHED,

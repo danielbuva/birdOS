@@ -18,8 +18,7 @@
 100 d
 1300 a
 900 p 10-play
-600 d
-700 a
+1300 a
 900 p 11-systems
 500 a
 1500 p 12-pictures
