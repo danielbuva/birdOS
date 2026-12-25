@@ -22,8 +22,7 @@ static struct step keep(enum next next)
  * Moves the trial's word on for this start. TRIAL_NEW: this is the new build's
  * try. TRIAL_AFTER: the start right after it, so a count of an unfinished start
  * that still stands is the try's and says nothing about the old build. Both
- * start as if every start before them had finished. A try that can't be read, or
- * that says it is unknown, ends in U-Boot, which starts the old build.
+ * start as if every start before them had finished.
  */
 int trial_step(u32 *word)
 {
@@ -70,6 +69,15 @@ struct step step_uncounted(int read, bool alone)
 struct step step_back(int said, bool alone)
 {
 	return said == ODD && !alone ? count(NEXT_UBOOT, 0) : keep(NEXT_RESTART);
+}
+
+/*
+ * A new build's one try never goes to U-Boot, which would start the old build
+ * without its START. The trial's word has moved on, so a restart does it.
+ */
+struct step step_try(struct step step)
+{
+	return step.next == NEXT_UBOOT ? keep(NEXT_RESTART) : step;
 }
 
 /* U-Boot can't be read. The next switch-on begins anew, so the count goes before the stop. */

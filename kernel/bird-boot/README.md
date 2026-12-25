@@ -121,11 +121,11 @@ During an update `extlinux.conf` keeps naming the old build and `/extlinux/trial
 
 | The word at a start | This start | Kept for the next |
 | --- | --- | --- |
-| Armed (`BTR1`, written by the updater) | `trial.conf`, so the new build, whatever the count says | tried |
+| Armed (`BTR1`, written by the updater) | `trial.conf`, so the new build, whatever the count says. If its files are missing, damaged or unknown: a restart, never U-Boot | tried |
 | Tried (`BTR2`): the start after the try | `extlinux.conf`, and a count the try left is not held against it | failed |
 | Failed (`BTR0`) or anything else | as without a trial | unchanged |
 
-A word that does not take the change is no trial. If the selector a start wants is gone or empty, it takes the other one.
+A word that does not take the change is no trial. If the selector a start wants is gone, empty or speaks of no kernel at all, it takes the other one. In two parts, a start after a failed one also looks for a whole `START` beside the other selector's kernel before it leaves to U-Boot.
 Nothing is written to the card. An ordinary start pays one register read.
 
 Passed on the emulated board with build 19's kernel: a new build that starts, one that hangs, one whose kernel is damaged, a try

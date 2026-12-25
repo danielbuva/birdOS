@@ -58,8 +58,11 @@ class BirdBoot(unittest.TestCase):
     def test_first_part_reads_one_line(self):
         """What a later build may add to its selector must not stop the part that nobody can change any more."""
         for text, want in ((b'# new\nLABEL x\n  FUTURE a b c\n  LINUX /a/b/KERNEL\n  LINUX /c\n', '/a/b/KERNEL'), (b'LINUX /K', '/K'),
-                           (b'LINUXX /K\n', 'odd'), (b'LINUX K\n', 'odd'), (b'LINUX \n', 'odd'), (b'LINUX', 'odd'), (b'', 'odd'),
-                           (b'LINUX /' + b'k' * 300 + b'\n', 'odd'), (b'LINUX /a b\n', 'odd')):
+                           (b'LINUXX /K\n', 'edited'), (b'LINUX K\n', 'edited'), (b'LINUX \n', 'edited'), (b'LINUX', 'edited'), (b'', 'odd'),
+                           (b'LINUX /' + b'k' * 300 + b'\n', 'edited'), (b'LINUX /a b\n', 'edited'),
+                           # A person's is U-Boot's. One without the word is damaged, and the other selector's turn.
+                           (b'LABEL x\n  kernel /a\n', 'edited'), (b'LABEL x\r\nLINUX /a\r\n', 'edited'), (b'LABEL x\nLINU', 'odd'),
+                           (bytes(300), 'odd'), (b'\xff' * 4096, 'odd')):
             path = self.work / 'selector'
             path.write_bytes(text)
             self.assertEqual(self.say('kernel', path).stdout, want + '\n', text)

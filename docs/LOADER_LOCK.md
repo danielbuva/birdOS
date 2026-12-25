@@ -27,7 +27,7 @@ or runs on a unit.** `43ded73e` itself has not been written to one either.
 | F5 | **The 16 s watchdog from the first instruction on,** at every start and not only when the card's session is kept. Not in a USB recovery start, and at most three times in a row, or a broken card would restart for ever. It counts a failed memory set-up too, which today restarts twice a second without end | 0. For safety: today a hang in the first stage **or in BL31** stays dark | Low | **Written as [`spl:stage-watchdog`](../kernel/uboot-fast/README.md), replayed, in no loader file.** [Loader model](../tools/loader-model/README.md) and the replays |
 | F6 | **BL31 that can deep sleep,** without the sleep program in it | 0, [see below](#deep-sleep-what-it-really-costs) | Low while switched off | BL31's map with and without it, power off and restart on A |
 | F7 | **[An opening](#an-opening-for-the-deeper-kind) for the deeper sleep's wake** | costs 0.15 ms (E) | Low while nothing sets the word | Replays with the word unset, set, and set with a bad program |
-| F8 | **Images that can't be read twice are read from the loader's second copy.** Found by the [map of the failures](LOADER_PATHS.md). Only with the second copy, with a checksum on that path alone | 0. For safety: without it the second copy helps only if the first stage itself is damaged | Low: runs only where today's start stops | Replays with each image unreadable in one copy and in both |
+| F8 | **Images that can't be read twice are read from the loader's second copy.** Found by the [map of the failures](LOADER_PATHS.md). **Written as `spl:second-copy`.** Without a second copy, or with another version in it, the first stage stops as today. The checksum is asked for on that path alone | 0. For safety: without it the second copy helps only if the first stage itself is damaged | Low: runs only where today's start stops | Replays with each image unreadable in one copy and in both |
 
 F2 to F4 are separate items, so each can fall out alone. The RAM code stays byte for byte the source it is, and its register trace must not change.
 With F2, F4 and F5 the first stage is 33.3 instead of 40.9 KB, so the ROM reads 14 sectors less: 1.2 ms (E). With F3 too it is 27.8 KB: 25 sectors less, 2.2 ms (E),
@@ -62,21 +62,24 @@ The one thing that is frozen between the two. Agreed on 2026-12-25 with the thre
 | Name | `START` in the folder of the kernel that the selector names. No new selector line, so U-Boot and older tools read the selector as today. An old build brings its own |
 | Head, 64 bytes | Magic, CRC-32 of everything behind these two words, version of the agreement, file length, entry, flags. The length must equal the folder entry's |
 | Place | Always 0x4a100000, up to 1 MiB. The locked part stays whole below it until the jump into Linux |
-| Entered | As an ordinary function with one pointer: second level (EL2), one core, both caches on, memory mapped where it is, watchdog running with 16 s, card selected and idle, its controller's DMA off |
+| Entered | As an ordinary function with one pointer: second level (EL2), one core, both caches on, memory mapped where it is, watchdog running with 16 s, interrupts and SError masked, card selected and idle, its controller's DMA off |
 | Told | Version, length of this record, counter at entry, when the card's 8 s began, the selector's text and which selector it was (`extlinux.conf` or `trial.conf`), the tree word BL31 found, the folder and FAT sectors read so far, where BIRD begins, how many starts in a row did not finish |
-| Returns | "Unknown": U-Boot at once. "Broken": a restart, and the count decides. Not returning is a jump into Linux, or the watchdog |
+| Returns | "Unknown": U-Boot at once. Before that the card is quiet, its controller's DMA off, no second core runs, and memory map, vectors and caches are as they were. "Broken": a restart, and the count decides. Not returning is a jump into Linux, or the watchdog |
 | Must not | Write the locked part, or return "unknown" while the card still sends or a second core runs |
 
 - **The locked part looks at three things only:** the count and the fallback word, the `LINUX` line, and the file's head and checksum. How the rest of the selector is
   read, what a kernel looks like, how much memory there is and what Linux is told belong to the file.
 - **The sectors already read go with it.** Otherwise the file would read the same folders again, about 1 ms (E). It may ignore them.
 - **A new version only adds fields at the end.** The locked part refuses a file that asks for a higher version than its own, and that is the same case as a damaged file.
-- **No file, a damaged or a refused one:** U-Boot. At a new build's one [try](LOADER_SAFETY.md) that means the old build, which `extlinux.conf` still names, and a try that ends in a
-  restart goes there too. A build known only from `trial.conf` counts as one that U-Boot can't start.
+- **No file, a damaged or a refused one:** U-Boot at once, at a first start. At a new build's one [try](LOADER_SAFETY.md) it is a restart, and the old build starts with its own `START`. A build known only from `trial.conf` counts as one that U-Boot can't start.
 - **`START` never writes the count or the fallback's word.** Every build made after the split carries `bird.unfinished=1`, and its Linux clears both.
 - **One bit in the head says "U-Boot can't start this kernel".** Then an unfinished start tries `START` again instead of U-Boot, at a count of 1 and 2. At 3 the count is cleared and the light blinks. The locked part reads the
   selector and `START` without DMA then, the way it reads U-Boot, so a start after a failure needs nothing that U-Boot's would not.
-- **A selector that is missing or has no `LINUX` line:** the other selector is tried before U-Boot. One that a person has changed stays U-Boot's.
+- **A selector that is missing, empty or damaged:** the other selector is tried before U-Boot. Damaged means that neither "linux" nor "kernel" stands anywhere in it. One that speaks of a kernel in a form this
+  part doesn't read (line ends of Windows, `KERNEL`, over 4 KB) is a person's: it stays U-Boot's.
+- **After a start that failed, a `START` that is gone, damaged or refused is not the end:** if the other selector names a build with a whole `START`, that one starts, counted like a build that U-Boot can't
+  start. So a later update can keep a spare build there. Without such a build it is U-Boot, as before.
+- **Every count a restart or a second try depends on is read back.** If the clock chip didn't take it, the light blinks. An exception while the watchdog is off stops too.
 - **What comes next is one function without registers** ([step.c](../kernel/bird-boot/step.c)). A test asks it for every count and result, and the [model](../tools/loader-model/README.md) can.
 - **The checksum uses the processor's own CRC-32 instruction,** eight bytes at a time.
 - **Half written:** can't be reached, as the updater writes the selector last. The checksum is for a card that forgot something.
@@ -168,9 +171,8 @@ the RAM controller up without erasing RAM, and jumps back into BL31.
 
 **Rules the model of the split, F5 and the opening found** (2026-12-25, before any code):
 
-- **F5 counts to three.** With one watchdog in a row, switching off during the first stage and one hang after it are enough to stay dark. The low byte of the first stage's own word
-  in `0x07000118` counts, `0x42435301` to `03`.
-- **That word is written only when the unfinished count is 0.** Over a count it would wipe it, and a `START` that hangs would be tried for ever. With a count there, the watchdog starts and nothing is written.
+- **F5 counts to three.** With one watchdog in a row, switching off during the first stage and one hang after it are enough to stay dark. It counts in a word of its own,
+  `0x07000104`, as `0x42435301` to `03`. bird-boot's count in `0x07000118` is never touched, so the watchdog runs over a count too.
 - **The wake program clears the first stage's own word first, and only that word, never a count.** A wake doesn't pass bird-boot, which clears it otherwise. The watchdog runs until Linux has it back.
 - **The wake program checks that RAM is whole and that the card is the same with the same contents.** Linux remembers the old folders, so a card changed on a computer meanwhile could damage saves.
   Any difference is an ordinary start. The planned kind has the same question.
@@ -178,8 +180,11 @@ the RAM controller up without erasing RAM, and jumps back into BL31.
 **Decided (dani, 2026-12-25): both kinds, off until each is proven, and a person can choose.** F6 and the opening go into the final loader as two items, 0.15 ms together (E). Either falls out alone if its
 checks fail. No wake program now, and no trial of either kind without dani's yes to exactly that file.
 
-**The opening's two words** in the clock chip: `0x07000104` says wake, `0x07000108` is the program's sector. Length and checksum are in the program's own head. No one else uses them: not the ROM, the
+**The opening's two words** in the clock chip: `0x07000104` says wake (shared with F5's count, below), `0x07000108` is the program's sector. Length and checksum are in the program's own head. Nobody but birdOS's loader uses them: not the ROM, the
 unfinished count (`118`), the trial word (`11c`), the launcher (`100`), the crash log or the planned kind's own notes. The wake word is cleared before anything is read. A wrong or old word, no program, or a bad checksum end in an ordinary start.
+**One word, two meanings, never mixed up:** the wake is one exact value, `0x4b415742` ("BWAK"), and the count is `0x424353` with the number in the last byte, so no count is a wake and
+no wake is a count. Each reader compares all it knows and takes anything else for nothing. A count can only stand while starts fail before bird-boot, and no system runs then that could ask
+for a wake. bird-boot clears the word at every start. Linux writes the wake last before it sleeps. F7's code has to keep that value apart by an assertion when it is written.
 
 **In stages while the lid is shut:** possible. From the planned kind the clock already wakes the unit [once an hour](DEEP_SLEEP.md#policy) with the screen off, by design and untried here. That wake can decide to go deeper.
 What can follow the deeper kind is below. First measure what the planned kind loses in an hour: near 1% nobody needs the deeper one.
@@ -207,18 +212,19 @@ In this order. "Done" needs a result behind it, not a plan. 2026-12-25:
 | # | Condition | State | Owed by |
 | --- | --- | --- | --- |
 | **On a computer** | | | |
-| 1 | The split and the fallback agree with the [model](../tools/loader-model/README.md), and pass every emulated start in one and in two parts | Model agrees (7,680 answers, 213,750 whole runs before the last fix). Emulated starts nearly done | Boot audit thread, models thread |
-| 2 | Split and fallback read by the safety thread and the supervisor, then on `main` | Safety thread read it. Supervisor open | Supervisor |
+| 1 | The split and the fallback agree with the [model](../tools/loader-model/README.md), and pass every emulated start | Done for `c2d2fb9dc`: 450,500 runs of `lock.c`, `step.c` and `choice.c` on a PC, none ends elsewhere, and every emulated start. **Open again** for the supervisor's points 1 to 3, now written: a second try after a damaged `START`, no loop with a faulty clock chip, a restart after a failed try | Models thread, boot audit thread |
+| 2 | Split and fallback read by the safety thread and the supervisor, then on `main` | Yes from both for `c2d2fb9dc`. The change after it needs their yes too | Safety thread, supervisor |
 | 3 | F2, F4, F5: every card replay passes, memory set-up writes the same | Done with the cloud's compiler | Boot audit thread |
-| 4 | F3 and F8, or left out | F3 being replayed, F8 open | Boot audit thread |
+| 4 | F3 and F8, or left out | Written. Main replays pass, the long ones run | Boot audit thread |
 | 5 | F6 and F7, off, or left out: an ordinary start is unchanged | Open | Boot audit thread |
 | 6 | One final file from the pinned compiler, all replays and emulated starts again with exactly that file and a signed build | Open | Boot thread builds, boot audit thread checks |
 | 7 | [Every path of that file mapped again](LOADER_PATHS.md), and the model compared with it | Open. Done for `43ded73e` | Boot audit thread, models thread |
 | 8 | The boot ROM takes the shorter first stage ([brom.py](../kernel/uboot-fast/check/brom.py)) | Open, needs the ROM dump on the Mac | Boot thread |
 | 9 | Updater: `START` in its file lists, `trial.conf` before `extlinux.conf`, a `START` for a newer locked part refused. Linux: watchdog kept through a new build's try | Open | Updater and safety threads |
 | 10 | A build for this loader carries `START` and `bird.unfinished=1` | Open, `START` is in no build | Boot thread |
+| 10b | Any file in **one** part from this source is a new file too: its own emulated starts and trial on A. `43ded73e` stays as it is | Rule | Boot thread |
 | **On A** | | | |
-| 11 | The [card-cut trial](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives), somebody beside it | Open | Boot thread, dani |
+| 11 | The [card-cut trial](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives) | **Done** 2026-12-25: 3 of 3, back by itself after about 23 s each time | - |
 | 12 | The new bird-boot with `START` from memory: ten starts, then a missing, a damaged and a hanging `START`, and a build that hangs on its one try | Open | Boot thread |
 | 13 | The file written: 20 starts and 5 from off, read back, times noted. Power off and restart. A start with 1, 2 and 3 unfinished before it | Open | Boot thread, dani for "from off" |
 | 14 | An ordinary update and going back, over the new loader | Open | Updater thread |

@@ -50,6 +50,26 @@ int choice_kernel(const char *text, u32 bytes, char path[256])
 	return ODD;
 }
 
+/*
+ * choice_kernel() found no kernel. Does the text speak of one all the same, as
+ * U-Boot might read it: other capitals, KERNEL, line ends of Windows? Such a
+ * selector is a person's and U-Boot's. One without the word is only damaged.
+ */
+bool choice_edited(const char *text, u32 bytes)
+{
+	static const char words[2][8] = { "linux", "kernel" };
+	u32 i, k, n;
+
+	for (i = 0; i < bytes; i++)
+		for (k = 0; k < 2; k++) {
+			for (n = 0; words[k][n] && i + n < bytes && (text[i + n] | 0x20) == words[k][n]; n++)
+				;
+			if (!words[k][n])
+				return true;
+		}
+	return false;
+}
+
 int choice_parse(const char *text, u32 bytes, struct choice *choice)
 {
 	const char *at = text, *stop = text + bytes, *end;

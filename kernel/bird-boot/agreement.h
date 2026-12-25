@@ -54,9 +54,11 @@ _Static_assert(sizeof(struct start_told) == 88, "START knows it");
  * START is a function: it comes back with ODD or BROKEN (boot.h), or not at all.
  * It is entered at EL2 on one core, with the stack, the vectors and the memory map
  * of the locked part, both caches on, the 16 s watchdog running, and the card
- * selected and idle with the controller's DMA off. It must not write below
- * START_PLACE down to BASE, and comes back with ODD only when the card sends
- * nothing and no second core runs.
+ * selected and idle with the controller's DMA off. Interrupts, SError and debug
+ * exceptions are masked. It must not write below START_PLACE down to BASE. It comes
+ * back with ODD only when the card sends nothing, the controller's DMA is off, no
+ * second core runs, and memory map, vectors and caches are as it found them.
+ * After BROKEN the system restarts, so nothing of that matters.
  */
 typedef int start_fn(const struct start_told *told);
 
@@ -67,6 +69,7 @@ struct step step_begin(u32 unfinished);
 struct step step_read(u32 unfinished, int read, bool alone);
 struct step step_uncounted(int read, bool alone);
 struct step step_back(int said, bool alone);
+struct step step_try(struct step step);
 struct step step_no_uboot(u32 unfinished);
 /*
  * One try for a new build (README.md#a-new-build-that-hangs): the RTC word the

@@ -170,7 +170,10 @@ pen_end:
 	.ltorg
 #endif
 
-	/* Any exception is a fault. The watchdog is running: restart now. */
+	/*
+	 * Any exception is a fault: restart now. Not if the watchdog is off, which
+	 * means that no clock chip counts the starts, and it could go on for ever.
+	 */
 	.balign	2048
 vectors:
 	.rept	16
@@ -179,12 +182,14 @@ vectors:
 	.endr
 fault:
 	ldr	x0, =0x030090a0
+	ldr	w1, [x0, #0x18]
+	tbz	w1, #0, 1f
 	mov	w1, #1
 	str	w1, [x0, #0x14]
 	str	w1, [x0, #0x18]
 	mov	w1, #0x14af
 	str	w1, [x0, #0x10]
-	b	.
+1:	b	1b
 
 /*
  * leave(entry, tree, to, from, bytes, icache): write the caches back, switch

@@ -50,7 +50,7 @@ the first one could end dark.)
 The old build needs to know nothing for this: it starts by the ordinary way. The loader writes nothing to the card, and no step
 deletes a build or a save. An ordinary start pays one register read.
 
-After the split, a `START` of the new build that is missing, damaged or refused during the try sends the loader to the old build.
+After the split, a `START` of the new build that is missing, damaged or refused during the try restarts the handheld, and the old build starts with its own `START`. Never U-Boot, which would start the old build without it.
 
 ### The rest of the card's writers
 

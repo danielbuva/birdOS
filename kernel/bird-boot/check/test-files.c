@@ -99,7 +99,7 @@ int main(int argc, char **argv)
 		u8 *text = whole(argv[2], &bytes), *exact = malloc(bytes ? bytes : 1);
 
 		memcpy(exact, text, bytes);
-		puts(choice_kernel((char *)exact, bytes, path) ? "odd" : path);
+		puts(choice_kernel((char *)exact, bytes, path) ? choice_edited((char *)exact, bytes) ? "edited" : "odd" : path);
 		free(text);
 		free(exact);
 		return 0;
