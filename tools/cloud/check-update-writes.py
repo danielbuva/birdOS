@@ -48,7 +48,7 @@ the build is signed for. With --start the build's own kernel, device tree and
 early archive start, and count if they reach /init with nothing going wrong
 in the next 20 s. --bird-boot starts them through bird-boot in U-Boot's place,
 with U-Boot behind it, and fails if U-Boot had to help. DIRECTORY is what
-kernel/bird-boot/build.sh made with that u-boot-dtb.bin and sector 384. SYSTEM needs a complete guest start, not this board.
+kernel/bird-boot/build.sh made with that u-boot-dtb.bin and sector 1024. SYSTEM needs a complete guest start, not this board.
 update-writes-docker.sh runs all of it in a container.
 
 --pack makes bird/ one file (docs/BIRD_PACK.md) in the old build, the new one or
@@ -960,7 +960,7 @@ def start(options, work, jobs):
         if options.bird_boot:
             with cut.open("r+b") as f:
                 f.truncate(4 << 30)  # It knows cards above 2 GB, which count in blocks.
-                f.seek(384*512)
+                f.seek(1024*512)
                 f.write((options.bird_boot/"uboot.bin").read_bytes())
             first = ["-device", f"loader,file={work/'bird-boot'},addr=0x4a000000,force-raw=on",
                      "-device", f"loader,file={work/'stage'},cpu-num=0"]
