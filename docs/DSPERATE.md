@@ -181,6 +181,7 @@ have them, applied in this order.
 | [sound-runs](../tools/dsperate/sound-runs.patch) | Sound mixing (`spu.cpp`) once more, 0.6 to 0.9 ms of every picture on B: a channel's next samples decoded in one go, each written from where it is first heard, all channels added up in one pass. With an echo (the game records its own sound and plays it back) blocks had ended at every eighth sample; they go on when the player is ahead of the recorder | 1,400 random runs against sample by sample, with players started anywhere behind a recorder; five planted faults caught; clean with address checks. The A53 estimate: 1,126 to 529 cycles a sample with an echo, 745 to 440 without. On B (slot8, mean of two or three runs), ms a picture: Pokemon Black 2 4.73 to 4.43, Chrono Trigger 3.51 to 3.45, Mario Kart 6.71 to 6.67, which is within the spread |
 | [start-fast](../tools/dsperate/start-fast.patch) | How long a game's empty beginning takes (`main.cpp`, `gpu.*`, `spu.*`): while a game shows one colour on both screens and plays nothing, its pictures run as fast as they can, 900 at the most. A picture, a sound or a press ends it. `emu.start_fast = false` turns it off. [start.py](../tools/dsperate/start.py) measures any program from its start to its first pictures on the panel | The real program with two test cartridges, emulated. Not timed on B yet |
 | [status-early](../tools/dsperate/status-early.patch) | Reading DISP3DCNT (`gpu3d.*`), which Mario Kart does 1.6 times a picture, waited until every 3D command had run, 0.3 ms a picture on B. The commands decide only one bit, that the polygon or vertex memory is full; when what is queued cannot fill it, the read does not wait. Also a fault of our geometry thread: an overflow could be reported a picture late, or again after the game had cleared it | 180 random 3D scenes with 1,700 of these reads, 140 of them after an overflow; five planted faults were caught. Not timed on B yet |
+| [save-shared](../tools/dsperate/save-shared.patch) | What happens to a save that DraStic uses too (`save_mark.h`, `main.cpp`). A position kept on leaving ends with a mark of the save file's content; if the file changed since, the game starts from its save and the position is put aside, one deep. With `emu.keep_first_save = true` the save is copied to `NAME.dsv.first` before DSperate first writes it, once. Also: power lost between the two renames of a write left no save under its name; it is put back at the next start | `test_save_mark`, and the real program with our save cartridge and a made-up DraStic save (emulated): play, go on from the position, a save by "DraStic" in between, a kill right after a save. Not tried with DraStic itself yet |
 
 Tried and dropped: keeping decoded textures as finished dots (860a5028). Identical pictures, but
 no game got faster on B: Mario Kart 6.70, Chrono Trigger 3.46, Pokemon Black 2 4.50 ms.
@@ -401,6 +402,31 @@ its own SYSTEM.
 **Another DS emulator** can stand beside this: the folder is DraStic's alone, and
 the `ds` part and menu name the console.
 
+## A second choice for DS in build 22
+
+Asked for on 2026-12-25: DSperate beside DraStic, DraStic staying the default where an owner
+added it, nothing beyond that. "Upstream" means DSperate has it and nobody tried it on our
+handheld. Nothing below is in a build.
+
+| What | State | What is missing |
+| --- | --- | --- |
+| Launch, screen, volume bar | Open. The program ran on B's screen by hand, without sound | [The launch change](#launch-dsperate-drives-the-screen-itself), now with a choice between two programs, and a volume and brightness bar, which today only the kiosk draws |
+| The choice itself | Open | Choosing an emulator exists for RetroArch cores only. DraStic when the folder is there, else what dani decides |
+| Build with our SDK (GCC 14.4) | Open. All times are from Ubuntu's GCC 13.3 | Recipe, the trained profile, sound through PipeWire |
+| Saves both ways | Written: reads and keeps DraStic's `.dsv`, same folder | `save_file = dsv` as a fixed setting; a round trip DSperate, DraStic, DSperate on B with a real game, also for a game's first save (DSperate's has no footer) |
+| A copy before the first use | Written ([save-shared](../tools/dsperate/save-shared.patch)) | The same round trip on B; a way for a person to put it back, by hand for now |
+| Position kept when leaving | Written: `autosave` and `autoload`, with the rule that a save made since then counts more ([save-shared](../tools/dsperate/save-shared.patch)). DraStic keeps no position | The time it adds to leaving: a position is 5.6 MB, written before the program ends. RetroArch hands that to [a writer behind the menu](RETURN_PATH.md) |
+| After sleep | Open | Standby freezes the game and a long one ends it like leaving. Try both on B: sound, clock, position |
+| Layouts, touch by stick | Upstream: six layouts, a pen on the right stick | DraStic's default layout, buttons and pen speed, matched and tried by hand |
+| 3D sharpness | Open, a visible step back | Our DraStic settings draw 3D at four times the dots. DSperate does that only on the GPU with Vulkan, which we lack |
+| In-game menu | Upstream has its own (states, layouts, options). [Ours](GAME_MENU.md) freezes kiosk games and RetroArch only | Menu button opens it, the locked handheld closes it, end and power off from within |
+| Sound for 30 minutes | Open, every run so far was muted | Count of dry queues over 30 minutes in two games, and in both modes |
+| Memory | Open | PSS after a minute, both emulators, same game |
+| Battery | Open | An unplugged run of each, and of ending pictures at the VBlank, same game and brightness |
+| Press to picture | Measured on B: about 23 ms, DraStic about 42 | |
+| Start of a game | Written ([start-fast](../tools/dsperate/start-fast.patch), kit with B) | The same reader for both, three starts a game |
+| Speed | Measured: slower than DraStic in Mario Kart, 6.7 against about 5.1 ms a picture. No picture of 3,600 was late | The trained profile. DraStic's Chrono Trigger and Pokemon Black 2 for the same pictures |
+
 ## Plan to replace DraStic
 
 This is the one plan for DS (Duet's was folded in on 2026-12-22). Nothing
@@ -417,7 +443,7 @@ below changes a default until B's numbers exist and dani has seen them.
 | 5 | Remove DraStic's shim, starter, checks and `providers.sources` row | Step 4 proven on B, then C |
 | Done in source | Remove DeSmuME, gpSP, the 32-bit PCSX and 32-bit RetroArch | In the build after 12 |
 
-There is never a build with both emulators or a switch between them. Going back
+Build 22 is to carry [DSperate as a second choice](#a-second-choice-for-ds-in-build-22) first. After step 5 there is no build with both and no switch. Going back
 means reverting step 4: `.dsv` saves work in both.
 
 ### DeSmuME: removed, not moved to 64-bit

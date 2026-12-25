@@ -412,7 +412,7 @@ static const char *tuple_part(const struct tuple *t, char *core, size_t size)
     const char *program = t->program;
     return !strcmp(program, "retroarch") ? core_part(t->core, core, size) :
            !strcmp(program, "luajit") ? "koreader" : !strcmp(program, "ppsspp") ? "ppsspp" :
-           !strcmp(program, "drastic") ? "ds" : !strcmp(program, "mpv") ? "mpv" : NULL;
+           !strcmp(program, "drastic") || !strcmp(program, "dsperate") ? "ds" : !strcmp(program, "mpv") ? "mpv" : NULL;
 }
 
 /* The parts one request needs, by where it starts from and what runs it. It
@@ -434,7 +434,7 @@ static bool request_parts(const struct game *g)
         return false;
     if (name && !part_needed(name))
         return false;
-    if (name && !strcmp(name, "ds") && !drastic_needed())
+    if (name && !strcmp(g->tuple->program, "drastic") && !drastic_needed())
         return false;
     if (name && !strcmp(name, "scummvm"))
         scummvm_extras();
@@ -449,6 +449,7 @@ static bool request_parts(const struct game *g)
 #define PLAYER_NOW BIRD_RUN "/player"
 #define PLAYER_ROOT DATA "/Bird/"
 #include "bird-player.h"
+#include "bird-dsperate.h"
 
 static void attach_last(void)
 {
@@ -554,7 +555,7 @@ static bool provider(struct game *g)
     for (size_t i = 0; i < sizeof(states) / sizeof(*states); i++)
         if (present(states[i]))
             return false;
-    if (g->app && (!filled(KIOSK) || guide(g)))
+    if (kiosk(g) && (!filled(KIOSK) || guide(g)))
         return false;
     if (g->app == READER)
         return filled(g->path) && reader_available();
@@ -563,6 +564,8 @@ static bool provider(struct game *g)
                !access("/flash/bird/bird-mpv-controls", X_OK);
     if (g->app == PSP)
         return psp_states();
+    if (dsperate(g))
+        return filled(g->path) && !access(DSPERATE, X_OK) && filled(DSPERATE_DEFAULTS);
     /* An optional component. Its starter owns the profile and save folders. */
     if (g->app == DS)
         return filled(g->path) && !access(DRASTIC, X_OK) && !access(DRASTIC_COPY "drastic", X_OK) &&
@@ -1181,7 +1184,7 @@ static void child(struct game *g, int gate)
         *more++ = "BIRD_PROFILE_PATH=/dev/null";
     } else {
         *more++ = NO_WORKAROUNDS;
-        if (g->app == DS)
+        if (g->app == DS && !dsperate(g))
             *more++ = "J_CONF=" SYSTEM_CFG;
     }
     if (g->app == PORT || g->app == DS || g->app == READER)
@@ -1217,6 +1220,8 @@ static void child(struct game *g, int gate)
         execve("./luajit", (char *const[]){ "./luajit", "reader.lua", g->path, NULL }, (char **)env);
         _exit(127);
     }
+    if (dsperate(g))
+        dsperate_exec(g, env);
     if (g->app == DS) {
         execve(DRASTIC, (char *const[]){ DRASTIC, g->path, NULL }, (char **)env);
         _exit(127);
@@ -1372,7 +1377,7 @@ static int play(struct game *g, struct scope *s)
     s->bus = sd_bus_flush_close_unref(s->bus);
     /* Ports may bring X11 or their own display probes. The other programs only
      * speak Wayland, so their start overlaps the compositor's. */
-    bool early = g->app && g->app != PORT && (g->app != PACKAGE || g->package->window);
+    bool early = kiosk(g) && g->app != PORT && (g->app != PACKAGE || g->package->window);
     if (ready && g->app == PORT && (ready = kiosk_wait(g)))
         stage("kiosk-ready");
     /* A job or kiosk notification can coincide with cancellation.
@@ -1504,7 +1509,8 @@ static int session(struct game *g, struct scope *s, const char *request)
         return result;
     }
     stage("contract-ready");
-    if (g->app && !default_settings(g->tuple->platform))
+    /* DSperate reads nothing of that file. */
+    if (kiosk(g) && !default_settings(g->tuple->platform))
         return DECLINED;
     if ((g->app == PSP && !psp_ready()) || (!g->app && !settings_ready()) || !known_profile())
         return DECLINED;
@@ -1520,12 +1526,14 @@ static int session(struct game *g, struct scope *s, const char *request)
     }
 #endif
     unlink(request);
-    puts(g->app ? "display_path=kiosk" : "display_path=kms");
+    puts(kiosk(g) ? "display_path=kiosk" : "display_path=kms");
     if (g->app) {
         int fd = open(GOVERNOR, O_WRONLY | O_CLOEXEC);
         if (fd < 0 || write(fd, "performance\n", 12) != 12)
             puts("Bird CPU governor unavailable");
         close(fd);
+    }
+    if (kiosk(g)) {
         stage("kiosk-start");
         if (!kiosk_start(g))
             return 1;

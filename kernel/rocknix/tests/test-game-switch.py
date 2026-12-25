@@ -92,7 +92,9 @@ with tempfile.TemporaryDirectory() as name:
                     f'-DBIRD_RUN="{run}"', f'-DDATA="{data}"', f'-DROMS="{roms}/"',
                     f'-DBIRD_INIT_SOCKET="{tmp}/init.sock"', f'-DCGROUP_SLICE="{SLICE}/"',
                     f'-DGOVERNOR="{tmp}/governor"', f'-DEXIT_SCRIPT="{tmp}/script"', f'-DSWITCH_PAD="{tmp}/pad"', "-DSWITCH_SECONDS=2",
+                    f'-DSWITCH_VIEW="{tmp}/view"',
                     "-Wl,--wrap=ioctl", f"-I{tmp}", f"-I{ROOT}", "-o", client, tmp / "probe.c", *LIBS], check=True)
+    (tmp / "view").symlink_to("/proc/self/ns/mnt")
     os.mkfifo(tmp / "pad")
     pad = os.open(tmp / "pad", os.O_RDWR | os.O_NONBLOCK)
 
@@ -255,6 +257,28 @@ with tempfile.TemporaryDirectory() as name:
             assert (code, ended, choice, names) == (1, False, None, []), (what, code, ended, choice, names)
             for path in ("app-open", "quick-close"):
                 (run / path).unlink(missing_ok=True)
+
+        # A second card that was mounted after the button program began: seen
+        # through PID 1's mounts, as the next game and as the running one.
+        inserted = roms / "SFC/.sd2"
+        inserted.mkdir()
+        later = inserted / "Later.sfc"
+        assert chord([GO], text=f"{sfc}\n{later}\n{gb}\n")[2] == requests[sfc]
+        first = subprocess.Popen(["unshare", "-m", "--propagation", "private", "sh", "-c",
+                                  'mount -t tmpfs card "$1" && echo game >"$1/Later.sfc" && echo mounted && exec sleep 60',
+                                  "sh", str(inserted)], stdout=subprocess.PIPE)
+        try:
+            assert first.stdout.readline() == b"mounted\n" and not later.exists()
+            (tmp / "view").unlink()
+            (tmp / "view").symlink_to(f"/proc/{first.pid}/ns/mnt")
+            assert chord([GO], text=f"{sfc}\n{later}\n{gb}\n")[2] == f"1\nsnes9x\nLATER\n{later}\n"
+            assert chord([GO], text=f"{gb}\n{sfc}\n{later}\n")[2] == requests[sfc]
+        finally:
+            first.kill()
+            first.wait()
+            first.stdout.close()
+            (tmp / "view").unlink()
+            (tmp / "view").symlink_to("/proc/self/ns/mnt")
 
         # A list longer than what the menu reads begins in the middle of a line.
         assert chord([GO], text=f"{port}\n" * 400 + f"{sfc}\n{gb}\n")[2] == requests[sfc]
