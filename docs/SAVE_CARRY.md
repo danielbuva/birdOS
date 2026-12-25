@@ -40,7 +40,8 @@ At the **start** of a game whose emulator is another one than last time, not on 
 `Saves/.cores/TITLE` names the core that ran the game last. It is written when a game is about to run with another than the usual one.
 **Everyone else pays one failed lookup a start.** It lies in `Saves`, so every player has their own.
 Without that note, or if the core it names has no save, nobody knows who ran last. Then every other emulator of the folder that has a save counts, on the card, in a
-resume point or in RAM, and of two the one with the newest. **No game starts with another emulator than the usual one unless the card took the note**: otherwise the way back would ask nothing.
+resume point or in RAM, and of two the one with the newest. The note may also hold `?`: a sync brought another emulator's newer save, so whichever
+emulator starts next, look at all of them as if there were no note. **No game starts with another emulator than the usual one unless the card took the note**: otherwise the way back would ask nothing.
 
 Order in `bird-scope`, after `adopted()` and `owned_saves()`, before the game's folders are made:
 

@@ -910,7 +910,8 @@ int main(int argc, char **argv)
     char *dot = strrchr(stem, '.');
     if (dot)
         *dot = 0;
-    bool noted = strcmp(from, "-"), waits = on_its_way(to);
+    /* "?" is a sync's note: nobody knows, but ask (docs/SAVE_CARRY.md). */
+    bool noted = strcmp(from, "-") && strcmp(from, "?"), waits = on_its_way(to);
     for (size_t i = 0; i < ROWS && !waits; i++)
         waits = folder_is(rows[i].folder) && on_its_way(rows[i].core);
     if (waits) {

@@ -215,6 +215,8 @@ def main(tmp):
     game(theirs=b)
     before = card.files()
     assert card.ask(pet, "mgba", answers="b")[:2] == (3, ["either"]) and card.files() == before
+    for core in ("mgba", "gambatte"):
+        assert card.ask(pet, core, "?", "b")[:2] == (3, ["either"]) and card.files() == before
     assert card.ask(pet, "mgba", answers="s")[:2] == (0, ["either"]) and card.note(pet) == "mgba\n"
     before = card.files()
     assert card.ask(pet, "mgba", "gambatte", "b")[:2] == (3, ["both"]) and card.files() == before
@@ -549,6 +551,9 @@ def main(tmp):
     assert check("mgba", status=3)[0] == 3 and check("mgba", status=127)[0] == 0
     card.put(f"Saves/.cores/{pet}", b"mgba\n")
     assert check("mgba") == (0, None) and check("gambatte") == (0, f"GB {pet} /rom gambatte mgba")
+    card.put(f"Saves/.cores/{pet}", b"?\n")     # a sync left it: asked whatever starts
+    assert check("gambatte") == (0, f"GB {pet} /rom gambatte ?") and check("mgba") == (0, f"GB {pet} /rom mgba ?")
+    card.put(f"Saves/.cores/{pet}", b"mgba\n")
     (run / "netplay").mkdir()
     (run / "netplay/args").touch()
     assert check("gambatte") == (0, None)       # two handhelds playing together
