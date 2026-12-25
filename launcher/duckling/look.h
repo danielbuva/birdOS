@@ -11,3 +11,7 @@
 static int duck_early; /* one was: the plain menu until the lock is known */
 #define LOOK_DRAWS (menu_lock != 0U || (!lock_known && !duck_early))
 #define LOOK_FILM_COST(wave) ((void)(wave), duck_compose(0, DUCK_H))
+
+/* A child who can't read: under the lock the quick panel is one big "surprise
+ * me", a random favorite. */
+#define LOOK_PANEL_SURPRISE 1

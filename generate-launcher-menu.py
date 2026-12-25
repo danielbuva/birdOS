@@ -36,7 +36,7 @@ STORES = ("word", "battery", "tiles", "code")  # code: ON with a saved unlock co
 LABELLED = ("word", "code")  # their choices have texts of their own
 TILES = 9          # the first nine roots; at most two more wait for a tile
 MAX_ROWS = 9
-MAX_APPS = 32       # rows that installed apps bring, on top of the fixed ones
+MAX_APPS = 64       # rows that installed apps and themes bring, on top of the fixed ones
 MAX_NODES = 128    # behind the roots: one bit each in the launcher's mask of hidden rows
 MAX_TEXT = 18      # what a row shows without scrolling
 MAX_PAGE_TEXT = 14  # what the name down the side has room for
@@ -374,7 +374,8 @@ def translated(name: str, table: str, order: list[Node], settings: dict[str, Set
     said = {k: say(w, word_limit(w), f"word.{k}:") for k, w in words.items()}
     for k, w in said.items():
         marked = w.translate(MARKS) != w and any(c in ACCENTED + "\u0419\u0401" for c in w)
-        if " " not in w and k not in ("on", "off") and not k.startswith("card-") and marked:
+        # The quick panel's two words are drawn large, with room above.
+        if " " not in w and k not in ("on", "off", "quick-title", "brightness", "random-game") and not k.startswith("card-") and marked:
             stop(f"the help line and the picture panel have no room for a mark: {w!r}")
     if unused:
         stop(f"the menu has no {sorted(unused)[0]!r}")

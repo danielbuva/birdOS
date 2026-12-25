@@ -269,6 +269,13 @@ void kit_text(int x, int y, int scale, uint32_t color, const char *text)
     draw_letters(x, y, scale, color, words_of(text), KIT_W);
 }
 
+int kit_text_typed(int x, int y, int scale, uint32_t color, const char *text, int n)
+{
+    text = words_of(text);
+    draw_letters(x, y, scale, color, text, n);
+    return letters(text);
+}
+
 void kit_text_cut(int x, int y, int w, int scale, uint32_t color, const char *text)
 {
     text = words_of(text);

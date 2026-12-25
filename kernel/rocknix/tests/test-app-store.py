@@ -224,11 +224,11 @@ class Store(unittest.TestCase):
 
     def test_too_many(self):
         rows = "".join(f"row\ttools\tR{i}\tr{i}\n" for i in range(6))
-        for i in range(4):
+        for i in range(8):
             self.assertEqual(self.run_tool("add", self.copy(self.package(f"many{i}", 1, more=rows, size=1000))), 0, self.said)
         self.assertEqual(self.run_tool("add", self.copy(self.one)), 1)
         self.assertEqual(self.said, "TOO MANY APPS")
-        self.assertEqual(len(self.installed()), 4)
+        self.assertEqual(len(self.installed()), 8)
         self.assertNotIn("clock-1.birdapp", self.names())
 
     def cuts(self, start, action, states, finish):
@@ -346,6 +346,12 @@ class Store(unittest.TestCase):
         self.assertEqual((self.card/"Bird/app-files/chat/models/s.bin").read_bytes(), self.model)
         self.assertFalse((self.card/"s.bin").exists())
         self.assertEqual(self.run_tool("extra", "chat", "Small"), 0)
+        # An update with the same file keeps it. One that changed goes, although its size is the same.
+        extra = self.card/"Bird/app-files/chat/models/s.bin"
+        for number, digest, there in ((2, digest, True), (3, "0"*64, False)):
+            self.assertEqual(self.run_tool("add", self.copy(self.package("chat", number, more=
+                f"get\tmodel\tSmall\tmodels/s.bin\t{len(self.model)}\t{digest}\thttps://example.org/s.bin\n"))), 0, self.said)
+            self.assertEqual(extra.exists(), there)
         self.assertEqual(self.run_tool("remove", "chat"), 0)
         self.assertFalse((self.card/"Bird/app-files/chat").exists())
         (self.web/"m.bin").unlink()

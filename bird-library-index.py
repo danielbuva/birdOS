@@ -21,6 +21,9 @@ the library a property of the card instead:
    compiled into it and reads nothing more when they match.
 4. Follow renamed files in the lists a person keeps (favorites, recent and
    collections): see ``follow_renames``.
+5. Make a game of its own from a patch dropped beside a game (docs/PATCHES.md,
+   ``bird-patch.py``). Only a folder that is listed is looked at, so an
+   unchanged library pays nothing.
 
 The catalogue model, display names, ordering and binary format all come from
 ``generate-launcher-catalog.py``; this tool only replaces its full-tree walk.
@@ -68,7 +71,7 @@ def load_generator():
 
 CATALOG = load_generator()
 
-STATE_VERSION = 2
+STATE_VERSION = 3
 # A folder modified this close to the scan start may change again within the
 # filesystem's timestamp granularity (10 ms on exFAT, 2 s on FAT). Never trust
 # such an mtime for the next run.
@@ -564,6 +567,65 @@ class Normalizer:
         )
 
 
+PATCHER = pathlib.Path("/usr/share/bird/bird-patch.py")
+PATCH_SUFFIXES = (".ips", ".bps", ".ups", ".xdelta", ".vcdiff", ".ppf")
+
+
+class Patcher:
+    """Calls bird-patch.py for a folder that holds a patch, and keeps what it
+    said in Bird/library/patches.tsv, for the screens that show it."""
+
+    def __init__(self, paths, gate: ContentGate) -> None:
+        self.paths, self.gate = paths, gate
+        self.table = paths.library / "patches.tsv"
+        self.said: dict[str, list] = {}
+        self.module = None
+
+    def __call__(self, directory: pathlib.Path, key: str, files: list[str], patches: list[str],
+                 extensions: tuple[str, ...]) -> tuple[list[str], bool]:
+        parts = key.split("/")
+        if parts[0] != "ROMS" or parts[-1] == "patches":
+            return files, False
+        if self.module is None:
+            # In SYSTEM on a handheld, beside this file in the source tree.
+            program = next((p for p in (HERE / "bird-patch.py", PATCHER) if p.is_file()), None)
+            if program is None:
+                return files, False
+            spec = importlib.util.spec_from_file_location("bird_patch", program)
+            self.module = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(self.module)
+        if parts[1] in self.module.NOT_PATCHED:
+            return files, False
+        made, rows, again = self.module.folder(
+            directory, files, patches, extensions, len(parts) > 2, self.gate.wait,
+            parts[1])
+        self.said[key] = rows
+        return sorted(files + made), again or bool(made)
+
+    def save(self) -> None:
+        """A patch that was moved away keeps its row, as long as its folder is there."""
+        if not self.said:
+            return
+        rows = {}
+        try:
+            for line in self.table.read_text(encoding="utf-8", errors="surrogateescape").splitlines():
+                fields = line.split("\t")
+                if len(fields) == 5 and (self.paths.data_root / fields[0]).is_dir():
+                    rows[fields[0], fields[1]] = fields[2:]
+        except OSError:
+            pass
+        for key, said in self.said.items():
+            for patch, state, game, sentence in said:
+                if not any(c in patch + game for c in "\t\r\n"):
+                    old = rows.get((key, patch))
+                    if (state == "asks" and old and old[0].startswith("refused:")
+                            and old[0] == self.module.stamp(self.paths.data_root / key / patch)):
+                        continue            # already unpacked once: it does not fit
+                    rows[key, patch] = [state, game, sentence]
+        text = "".join("\t".join((*key, *value)) + "\n" for key, value in sorted(rows.items()))
+        CATALOG.write_atomic(self.table, text.encode("utf-8", "surrogateescape"))
+
+
 class Scanner:
     """Walk the canonical folders, re-listing only folders whose mtime moved."""
 
@@ -575,6 +637,7 @@ class Scanner:
         self.listed = 0
         self.reused = 0
         self.links = True       # off for another system's card: ext4 can link in circles
+        self.patcher = None     # only for this card's own games
 
     def walk(
         self,
@@ -601,17 +664,24 @@ class Scanner:
                 subdirectories, files = cached[1], cached[2]
                 self.reused += 1
             else:
-                subdirectories, files = [], []
+                subdirectories, files, patches = [], [], []
                 for entry in list_dir(directory):
                     if hidden(entry.name) or not (self.links or entry.name.isprintable()):
                         continue
                     if entry.is_dir(follow_symlinks=self.links):
                         subdirectories.append(entry.name)
                     elif entry.is_file(follow_symlinks=self.links):
-                        if os.path.splitext(entry.name)[1].lower() in extensions:
+                        suffix = os.path.splitext(entry.name)[1].lower()
+                        if suffix in extensions:
                             files.append(entry.name)
+                        elif suffix in PATCH_SUFFIXES:
+                            patches.append(entry.name)
                 subdirectories.sort()
                 files.sort()
+                if patches and self.patcher:
+                    files, again = self.patcher(directory, directory_key, files, sorted(patches), extensions)
+                    if again:           # it wrote here: the time read above is old
+                        mtime = self.started_ns
                 self.listed += 1
             trusted = mtime if self.started_ns - mtime > RACY_MTIME_NS else None
             self.new[directory_key] = [trusted, subdirectories, files]
@@ -1014,7 +1084,12 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     schema = schema_digest()
     state = load_state(paths, args.force, schema)
     scanner = Scanner(state.get("dirs", {}), gate, started_ns)
+    patcher = None
+    if not args.dry_run and args.patches and not (paths.library / "keep-patches").exists():
+        patcher = scanner.patcher = Patcher(paths, gate)
     sources = scan_folders(paths, scanner)
+    if patcher:
+        patcher.save()
     # A card that keeps its own layout is left as it is.
     if normalizer and not args.dry_run and scummvm_hooks(paths, scanner):
         scanner = Scanner(scanner.old, gate, time.time_ns())
@@ -1132,6 +1207,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="what bird-second-card.py attached (on the handheld: known)")
     parser.add_argument("--wait", action="store_true", help="wait for another run to end")
     parser.add_argument("--force", action="store_true", help="ignore the folder cache")
+    parser.add_argument("--no-patches", dest="patches", action="store_false",
+                        help="do not make games from patches")
     parser.add_argument(
         "--pause-while",
         metavar="GLOB",

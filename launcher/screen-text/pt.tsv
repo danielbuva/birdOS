@@ -1043,34 +1043,58 @@ START puts %d item here, SELECT forgets it	START COLA %d ITEM AQUI, SELECT ESQUE
 START puts %d items here, SELECT forgets them	START COLA %d ITENS AQUI, SELECT ESQUECE
 GAME DID NOT START	O JOGO NÃO INICIOU
 Its file may be damaged, or be of a kind this system cannot read.	O arquivo pode estar danificado ou este sistema não consegue lê-lo.
-THE BUTTONS	OS BOTÕES
-ADD YOUR GAMES	ADICIONE SEUS JOGOS
-GO BACK	VOLTAR
-FAVORITE	FAVORITO
-RECENT	RECENTES
-LEAVE A GAME	SAIR DE UM JOGO
-BRIGHTNESS	BRILHO
 FOR A CHILD, LOCK THE MENU:	PARA UMA CRIANÇA, TRAVE O MENU:
 QUIT, THEN SHUTDOWN	SAIR, DEPOIS DESLIGAR
 PUT THE CARD IN A COMPUTER	PONHA O CARTÃO NO PC
 COPY GAMES INTO BIRD-DATA/ROMS	COPIE JOGOS PARA BIRD-DATA/ROMS
 CARD BACK, TURN IT ON	PONHA DE VOLTA E LIGUE
-A CHOOSE  START SKIP	A ESCOLHER  START PULAR
-A NEXT  B BACK  START SKIP	A PRÓXIMO  B VOLTAR  START PULAR
-A NEXT  START SKIP	A PRÓXIMO  START PULAR
 A DONE  B BACK	A PRONTO  B VOLTAR
-A DONE  B BACK  START SKIP	A PRONTO  B VOLTAR  START PULAR
-OPEN SOMETHING	ABRIR ALGO
-QUICK PANEL	PAINEL RÁPIDO
-BRIGHTNESS, WI-FI AND SLEEP ARE IN THE QUICK PANEL	BRILHO, WI-FI E REPOUSO FICAM NO PAINEL RÁPIDO
 SEND THEM OVER WI-FI	ENVIE PELO WI-FI
 MANAGE > NETWORK > FILE SHARING	AJUSTES > REDE > COMPARTILHAR ARQUIVOS
 OR PUT THE CARD IN A COMPUTER AND COPY THEM INTO	OU PONHA O CARTÃO NO PC E COPIE PARA
 HELLO!	OLÁ!
 THIS IS YOUR HANDHELD.	ESTE É O SEU CONSOLE.
-A HELLO  START SKIP	A OLÁ  START PULAR
+A HELLO  SELECT + START SKIP INTRODUCTION	A OLÁ  SELECT + START PULAR INTRODUÇÃO
 THAT'S THE QUICK PANEL.	ESSE É O PAINEL RÁPIDO.
 SEARCH, RANDOM GAME, BRIGHTNESS, WI-FI, SLEEP	BUSCA, JOGO ALEATÓRIO, BRILHO, WI-FI, REPOUSO
 IN A GAME, SELECT + START BRINGS YOU HOME.	NO JOGO, SELECT + START TRAZ VOCÊ DE VOLTA.
 TRY IT: PRESS MENU	TENTE: APERTE MENU
 NOW, SOME GAMES	AGORA, JOGOS
+WHICH SAVE DO YOU WANT?	QUAL SAVE VOCÊ QUER?
+THE SAVE STAYS BEHIND	O SAVE FICA PARA TRÁS
+ONE STEP FIRST	ANTES, UM PASSO
+BRING YOUR SAVE ALONG?	LEVAR SEU SAVE JUNTO?
+This game now runs with %s. It ran with %s last, and both have a save. The one you don't pick is kept.	Este jogo agora usa %s. Da última vez usou %s, e os dois têm um save. O que você não escolher fica guardado.
+This game now runs with %s. Your save was made with %s and stays there too.	Este jogo agora usa %s. Seu save foi feito com %s e também continua lá.
+BRING IT ALONG	LEVAR O SAVE
+START WITHOUT IT	COMEÇAR SEM ELE
+The newest save is only in a saved position of %s. To bring it along, switch back, start the game once, leave it, and switch again.	O save mais novo só está em uma posição salva de %s. Para levá-lo, volte a esse emulador, inicie o jogo uma vez, saia e troque de novo.
+BACK TO THE MENU	VOLTAR AO MENU
+START THE GAME	INICIAR O JOGO
+Saved positions and what is on the backup cartridge do not come along.	As posições salvas e o que está no cartucho de memória não vão junto.
+Saved positions stay with the emulator that made them.	As posições salvas ficam com o emulador que as fez.
+A CHOOSE   B BACK TO THE MENU	A ESCOLHER   B VOLTAR AO MENU
+The card is full or could not be written. Your saves are as they were. Make room on it, then start the game again.	O cartão está cheio ou não foi possível gravar nele. Seus saves continuam como estavam. Libere espaço e inicie o jogo de novo.
+SAVES	SAVES
+Your save was made with %s, and %s can't use it. It stays there, and comes back when you switch back.	Seu save foi feito com %s, e %s não consegue usá-lo. Ele continua lá, e volta quando você trocar de novo.
+This game now runs with %s. %s has another save of it. The one you don't pick is kept.	Este jogo agora usa %s. %s tem outro save dele. O que você não escolher fica guardado.
+There are several saves of this game from %s, and it is not clear which is the last. They stay there.	Há vários saves deste jogo de %s, e não está claro qual é o último. Eles continuam lá.
+WHAT YOU CAN DO	O QUE DÁ PRA FAZER
+STILL BEING TESTED	AINDA EM TESTES
+SEARCH, RANDOM GAME, BRIGHTNESS, SLEEP	BUSCA, JOGO ALEATÓRIO, BRILHO, REPOUSO
+A NEXT  B BACK	A PRÓXIMO  B VOLTAR
+SWITCH OFF MID-GAME, GO ON LATER	DESLIGUE NO MEIO E CONTINUE DEPOIS
+FIND ANY GAME BY NAME	ACHE QUALQUER JOGO PELO NOME
+PLAY YOUR MUSIC AND FILMS	TOQUE SUAS MÚSICAS E FILMES
+READ BOOKS IN BED	LEIA LIVROS NA CAMA
+SHARE IT, EACH WITH THEIR OWN SAVES	DIVIDA, CADA UM COM O SEU SAVE
+PUT YOUR PICTURE BEHIND THE MENU	PONHA SUA FOTO ATRÁS DO MENU
+GET NEW VERSIONS OVER WI-FI	RECEBA VERSÕES NOVAS PELO WI-FI
+IT MAY RESTART BY ITSELF	PODE REINICIAR SOZINHO
+SOME SYSTEMS WERE NEVER TRIED	ALGUNS SISTEMAS SEM TESTE
+A FEW GAMES FAIL TO RESUME	ALGUNS JOGOS NÃO CONTINUAM
+WI-FI IS BARELY TESTED	O WI-FI FOI POUCO TESTADO
+BLUETOOTH PADS MAY NOT CONNECT	CONTROLE BLUETOOTH PODE FALHAR
+NOTHING SHOWS ON A TV YET	AINDA NÃO APARECE NA TV
+SAVE IN THE GAME, AND KEEP A COPY	SALVE NO JOGO E FAÇA UMA CÓPIA
+A NEXT  B BACK  SELECT + START SKIP INTRODUCTION	A SEGUIR  B VOLTAR  SELECT + START PULAR INTRODUÇÃO

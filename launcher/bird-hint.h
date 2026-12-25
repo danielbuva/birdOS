@@ -45,7 +45,7 @@ static int hint_name(const char *text) {
 }
 
 /* Two spaces end a part. "A OPEN" or "L1 R1 NEXT": what comes first in it are
- * buttons, but not its last word. */
+ * buttons, but not its last word. "+" joins two held at once. */
 static void hint_draw(int x, int y, unsigned color, unsigned behind, unsigned button,
                       unsigned ink, const char *text) {
     while (*text) {
@@ -59,6 +59,13 @@ static void hint_draw(int x, int y, unsigned color, unsigned behind, unsigned bu
             text += n + 1;
             end -= n + 1;
             n = more ? hint_name(text) : 0;
+            /* "SELECT + START": both of two held together stand on a button. */
+            if (!n && end > 2 && text[0] == '+' && text[1] == ' ' && hint_name(text + 2)) {
+                x = HINT_LETTERS(x, y, color, text, 1) + 12;
+                text += 2;
+                end -= 2;
+                n = hint_name(text);
+            }
         }
         while (text[end] == ' ') end++;
         x = HINT_LETTERS(x, y, color, text, end);

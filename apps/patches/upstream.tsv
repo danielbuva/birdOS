@@ -1,0 +1,3 @@
+upstream	1
+git	libretro-database	https://github.com/libretro/libretro-database	master	75b018f679a938334ef4e3c4981e53ecfa6341fc
+git	libchdr	https://github.com/rtissera/libchdr	master	72db197125ab29f1ef3bec4066884ec0e10851c8

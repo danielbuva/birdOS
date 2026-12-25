@@ -341,22 +341,24 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +core_initcall_sync(bird_late_test);
 --- /dev/null
 +++ b/arch/arm64/mm/bird-late.c
-@@ -0,0 +1,466 @@
+@@ -0,0 +1,503 @@
 +// SPDX-License-Identifier: GPL-2.0-or-later
 +/*
 + * birdOS: kernel code that no start needs arrives after the jump.
 + *
 + * split.py takes the never-run functions out of the Image, packs them in
 + * blocks and puts them behind the early archive, in the same file. Their pages
-+ * are absent from the first map on. A kernel thread brings the blocks in.
-+ * A core that runs into a missing page does the same work itself, right in the
++ * are absent from the first map on. A kernel thread brings the blocks in. It
++ * unpacks each in memory of its own with interrupts on, because the start often
++ * waits for an answer from every core, and has them off only to put it in place.
++ * A core that runs into a missing page does all of a block itself, right in the
 + * exception and on a stack of its own, and then goes on as if nothing had been.
 + * docs/KERNEL_SPLIT.md has the reasons.
 + *
 + * Rules for everything below bird_late_miss(): no lock, no log, no scheduler,
 + * no memory from the kernel, no wait without an end, and no late code. One
-+ * core at a time does one block, with its interrupts off, so nobody ever waits
-+ * for a core that can't run.
++ * core at a time puts a block in place, with its interrupts off, so nobody ever
++ * waits for a core that can't run. Nobody waits for the thread's unpacking.
 + *
 + * If something is wrong with the data, the unit restarts. Until all code is
 + * there and checked, the card has no driver, so nothing is mounted by then. The
@@ -427,7 +429,8 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +static unsigned long file;		/* the archive, its blocks at the end */
 +static u64 coming;			/* bytes the card still sends, 0 when all was there */
 +static unsigned long packed;
-+static void *workspace;
++static void *workspace;			/* for a core in missing code, with the flag */
++static void *spare;			/* the thread's, and a block behind it */
 +static size_t workspace_size;
 +static unsigned long stacks;
 +static DECLARE_BITMAP(done, BLOCKS);
@@ -601,52 +604,68 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	isb();
 +}
 +
-+/* With the flag. False: not all of it has arrived. */
-+static bool bring(unsigned int i)
++/* Block i, finished and checked, at code. False: not all of it has arrived. */
++static bool unpack(unsigned int i, void *memory, u32 *code)
 +{
 +	unsigned long from = packed + table.block[i].at, bytes = table.block[i].bytes;
-+	unsigned long start = block_start(i), size = block_end(i) - start;
-+	u32 *code = lm_alias((void *)start), at = start - (unsigned long)_text;
-+	bool last;
++	unsigned long start = block_start(i), size = block_end(i) - start, n;
++	u32 at = start - (unsigned long)_text;
 +	zstd_dctx *context;
-+	unsigned long n;
++	bool last;
 +
-+	if (test_bit(i, done))
-+		return true;
 +	if (!bird_late_has(from + bytes - file))
 +		return false;
 +	last = all_sent();
 +	/* Lines fetched ahead of the controller hold what was there before. */
 +	if (coming)
 +		dcache_inval_poc(from, from + bytes);
-+	context = zstd_init_dctx(workspace, workspace_size);
++	context = zstd_init_dctx(memory, workspace_size);
 +	if (context && zstd_decompress_dctx(context, code, size, (void *)from, bytes) == size) {
 +		for (n = 0; n < size / 4; n++)
 +			code[n] = branch_undo(code[n], at + n * 4);
-+		test_step();
-+		if (xxh64(code, size, 0) == table.block[i].sum) {
-+			publish(start, start + size);
-+			smp_mb__before_atomic();
-+			set_bit(i, done);
++		if (xxh64(code, size, 0) == table.block[i].sum)
 +			return true;
-+		}
 +	}
 +	if (last)
 +		bird_late_restart("a block is damaged");
 +	return false;
 +}
 +
-+/* The next step for whoever has time or can't go on. With interrupts off. */
-+static void step(int wanted)
++/* Put block i in place, from ready or from its packed bytes. With the flag. */
++static void bring(unsigned int i, const void *ready)
++{
++	unsigned long start = block_start(i), size = block_end(i) - start;
++	void *code = lm_alias((void *)start);
++
++	if (test_bit(i, done))
++		return;
++	test_step();
++	if (ready)
++		memcpy(code, ready, size);
++	else if (!unpack(i, workspace, code))
++		return;
++	publish(start, start + size);
++	smp_mb__before_atomic();
++	set_bit(i, done);
++}
++
++static bool take_flag(void)
++{
++	return atomic_cmpxchg_acquire(&owner, NOBODY, smp_processor_id()) == NOBODY;
++}
++
++/* The next step for a core that can't go on. With interrupts off. */
++static void step(unsigned int wanted)
 +{
 +	unsigned int i;
 +
-+	if (atomic_cmpxchg_acquire(&owner, NOBODY, smp_processor_id()) != NOBODY)
++	if (!take_flag())
 +		return;
-+	if (wanted < 0 || !bring(wanted)) {
++	bring(wanted, NULL);
++	if (!test_bit(wanted, done)) {
 +		i = find_first_zero_bit(done, table.blocks);
 +		if (i < table.blocks)
-+			bring(i);
++			bring(i, NULL);
 +	}
 +	atomic_set_release(&owner, NOBODY);
 +}
@@ -725,8 +744,9 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	/* Whole pages: they are given back later. */
 +	workspace_size = PAGE_ALIGN(zstd_dctx_workspace_bound());
 +	workspace = memblock_alloc_raw(workspace_size, PAGE_SIZE);
++	spare = memblock_alloc_raw(workspace_size + BLOCK, PAGE_SIZE);
 +	smp_store_release(&stacks, (unsigned long)memblock_alloc_raw(size, THREAD_ALIGN));
-+	if (!workspace || !stacks)
++	if (!workspace || !spare || !stacks)
 +		panic("bird-late: no memory");
 +}
 +
@@ -747,22 +767,38 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	return wait ? 0 : call();
 +}
 +
++/* The next block, by the thread. False: it has not arrived. */
++static bool bird_late_next(void)
++{
++	unsigned int i = find_first_zero_bit(done, table.blocks);
++	void *ready = spare + workspace_size;
++	unsigned long flags;
++
++	if (!unpack(i, spare, ready))
++		return false;
++	while (!test_bit_acquire(i, done)) {
++		local_irq_save(flags);
++		if (take_flag()) {
++			bring(i, ready);
++			atomic_set_release(&owner, NOBODY);
++		}
++		local_irq_restore(flags);
++	}
++	return true;
++}
++
 +static int bird_late_background(void *unused)
 +{
 +	u64 limit = now() + ticks(LIMIT_S * USEC_PER_SEC);
-+	unsigned int i, before;
-+	unsigned long flags;
++	unsigned int i;
 +
-+	while ((before = bitmap_weight(done, BLOCKS)) < table.blocks) {
++	while (find_first_zero_bit(done, table.blocks) < table.blocks) {
 +		if (now() > limit)
 +			bird_late_restart("it did not arrive in time");
-+		local_irq_save(flags);
-+		step(-1);
-+		local_irq_restore(flags);
-+		if (bitmap_weight(done, BLOCKS) == before)
-+			usleep_range(200, 400);
-+		else
++		if (bird_late_next())
 +			cond_resched();
++		else
++			usleep_range(200, 400);
 +	}
 +	pr_info("all %u blocks at %llu ms, %d misses, longest %llu us\n", table.blocks,
 +		now() / ticks(1000), atomic_read(&misses), longest / ticks(1));
@@ -776,6 +812,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	kick_all_cpus_sync();
 +	free_reserved_area((void *)stacks, (void *)stacks + NR_CPUS * THREAD_ALIGN, -1, NULL);
 +	free_reserved_area(workspace, workspace + workspace_size, -1, NULL);
++	free_reserved_area(spare, spare + workspace_size + BLOCK, -1, NULL);
 +	free_reserved_area((void *)packed, (void *)PAGE_ALIGN(packed + table.packed), -1, NULL);
 +	/* Whoever comes while these run waits behind them, in the same list. */
 +	mutex_lock(&calls_lock);
@@ -801,7 +838,7 @@ and everything runs as before. SPDX-License-Identifier: GPL-2.0-or-later, as in 
 +	task = kthread_create(bird_late_background, NULL, "bird-late");
 +	if (IS_ERR(task))
 +		panic("bird-late: no thread");
-+	/* Each block takes a millisecond or two with interrupts off. The devices' go to core 0. */
++	/* Core 0 has the start's own work and the devices' interrupts. */
 +	if (cpumask_andnot(&others, cpu_online_mask, cpumask_of(0)))
 +		kthread_bind_mask(task, &others);
 +	wake_up_process(task);

@@ -7,8 +7,7 @@
 600 a
 100 p 02-turning
 900 p 02b-play
-600 d
-600 a
+1200 a
 1000 p 03-systems
 700 d
 500 d
@@ -38,6 +37,7 @@
 700 u
 600 a
 900 p 09-play-again
+300 m
 600 a
 1200 p 10-search
 600 a

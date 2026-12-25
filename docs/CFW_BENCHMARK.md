@@ -249,7 +249,7 @@ Agreed with the converter's thread. After the films, on the same card:
    names of favorite and collection. Shut down from the system's own menu: an
    open ext4 journal is backed up but not converted.
 3. `look`, `convert`, start birdOS, shut down, `look`,
-   `back -report`, as in [the commands](CONVERTER.md#a-real-card-on-a-mac).
+   `back -report`, as in [the commands](CONVERTER.md#a-real-card).
    Compare before the card returns to the handheld.
 4. Start the old system and load its save.
 

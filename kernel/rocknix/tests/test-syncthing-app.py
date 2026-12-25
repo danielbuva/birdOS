@@ -160,6 +160,7 @@ class Screens(T.Base):
         T.os.environ["HOME"] = str(self.home)
         S.PHONE, S.DATA, S.RUN = str(phone), self.one.data, self.one.run
         S.ROUTES = (ROOT/"kernel/rocknix/stock-root/run-content.sh",)
+        S.SHARED = self.top/"shared"
         real, things.Api = things.Api, Api
         self.addCleanup(setattr, things, "Api", real)
         Api.known, Api.waiting, Api.close_by = {}, {}, []

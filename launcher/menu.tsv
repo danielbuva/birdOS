@@ -6,6 +6,7 @@
 #
 # id	label	kind	target	part	recent
 play	PLAY	page
+# The quick panel on the Menu button opens Search; its page does not show it.
 play.search	SEARCH	list	search
 play.systems	SYSTEMS	list	systems
 play.ports	PORTS	page
@@ -59,6 +60,7 @@ manage.appearance.pictures	PICTURES	setting	pictures	app:scraper
 manage.appearance.picture	START PICTURE	open	start-picture
 manage.appearance.clips	GAME CLIPS	setting	game-clips	app:scraper
 manage.appearance.sound	MENU SOUND	setting	menu-sound
+manage.appearance.haptics	HAPTICS	setting	haptics
 manage.appearance.saver	SCREENSAVER	setting	screensaver
 manage.appearance.frontends	FRONTENDS	later
 manage.appearance.themes	THEMES	apps
@@ -111,7 +113,7 @@ collections	COLLECTIONS	list	collections
 recent-games	word	9	9	THE LAST 9 THINGS YOU OPENED
 recent-games	word	18	18	THE LAST 18 THINGS YOU OPENED
 recent-games	word	36	36	THE LAST 36 THINGS YOU OPENED
-recent-games	word	OFF	0	NO LIST, NO MENU BUTTON
+recent-games	word	OFF	0	NO RECENT LIST
 menu-dim	word	ON	D11	THE MENU DIMS AFTER A MINUTE
 menu-dim	word	OFF	D10	THE MENU STAYS LIT
 power-mode	word	BALANCED		FROM THE NEXT GAME
@@ -157,6 +159,10 @@ menu-sound	word	OFF		THE MENU IS SILENT
 menu-sound	word	CLICKS	clicks	A CLICK FOR EVERY PRESS
 menu-sound	word	MUSIC	music	BIRD/MUSIC, OR OUR TUNE
 menu-sound	word	BOTH	both	CLICKS AND MUSIC
+haptics	word	OFF		THE MENU DOES NOT BUZZ
+haptics	word	LIGHT	light	A LIGHT TICK AS YOU MOVE
+haptics	word	MEDIUM	medium	A TICK AS YOU MOVE
+haptics	word	STRONG	strong	A STRONG TICK AS YOU MOVE
 screensaver	word	OFF		ONLY THE MENU DIMS
 screensaver	word	ON	on	AT 1 MIN, DIMS AT 5 MIN
 game-clips	word	OFF		ONLY THE PICTURE
@@ -177,6 +183,9 @@ tile-9	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
 loading	LOADING
 code	CODE
 wrong-code	WRONG CODE
+quick-title	MENU
+brightness	BRIGHTNESS
+random-game	RANDOM GAME
 select	SELECT
 change	CHANGE
 open	OPEN

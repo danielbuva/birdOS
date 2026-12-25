@@ -1,0 +1,456 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* The quick panel on the Menu button (docs/MENU.md, The quick panel). Part of
+ * bird-launcher.c. A box over whatever is on the screen, so every look has it
+ * without knowing about it: like the screensaver, it draws on the screen while
+ * all other drawing goes to a copy, which is put back when it closes. Closed it
+ * costs nothing. Its colours and shape are the in-game menu's (bird-look.h). */
+
+
+#include "bird-quick-style.h"
+
+static const u8 quick_offer[] = {MENU_NODE_PLAY_SEARCH, QUICK_RANDOM, QUICK_BRIGHTNESS,
+                                 MENU_NODE_MANAGE_NETWORK_WIFI, MENU_NODE_QUIT_SLEEP};
+static u8 quick_row[sizeof(quick_offer)];
+static u32 quick_count, quick_at;
+static u64 quick_light_max;
+
+static __attribute__((noinline, minsize)) u64 quick_light_percent(void) {
+    return (read_menu_dim_number(menu_dim_light_fd) * 100UL + quick_light_max / 2U) /
+           quick_light_max;
+}
+
+static __attribute__((noinline, minsize)) int quick_has_light(void) {
+    int fd;
+    if (backlight_dir_fd < 0 || !open_menu_light()) return 0;
+    fd = (int)syscall6(56, backlight_dir_fd, (long)"max_brightness",
+                       O_RDONLY | O_CLOEXEC, 0, 0, 0);
+    if (fd < 0) return 0;
+    quick_light_max = read_menu_dim_number(fd);
+    sys_close(fd);
+    return quick_light_max != 0U;
+}
+
+static __attribute__((noinline, minsize)) void quick_percent_text(char *out, u64 percent,
+                                                                  const char *after) {
+    u32 length = 0U;
+    if (percent >= 100U) out[length++] = '1';
+    if (percent >= 10U) out[length++] = (char)('0' + percent / 10U % 10U);
+    out[length++] = (char)('0' + percent % 10U);
+    (void)append_text(out, length, after);
+}
+
+#if defined LOOK_PANEL_DRAWS || defined LOOK_PANEL_SURPRISE
+/* Only the panel's rectangle goes from the page to the screen. */
+static __attribute__((noinline, minsize)) void quick_show(struct quick_rect at) {
+    for (int y = at.y0; y < at.y1; y++)
+        for (int x = at.x0; x < at.x1; x++)
+            ((volatile u32 *)saver_display)[y * (int)RG34XX_FB_WIDTH + x] =
+                quick_page[y * (int)RG34XX_FB_WIDTH + x];
+    framebuffer_barrier();
+}
+#endif
+
+#ifdef LOOK_PANEL_DRAWS
+static __attribute__((noinline, minsize)) const char *quick_label(u32 what) {
+    return what == QUICK_RANDOM ? menu_word[WORD_RANDOM_GAME]
+           : what == QUICK_BRIGHTNESS ? menu_word[WORD_BRIGHTNESS]
+                                      : menu_node_label(what);
+}
+
+/* The look draws all of it. */
+static __attribute__((noinline, minsize)) void quick_draw(int whole) {
+    struct quick_view v;
+    volatile u8 *hold = fb;
+    (void)whole;
+    v.title = menu_word[WORD_QUICK_TITLE];
+    v.open = menu_word[quick_row[quick_at] == QUICK_BRIGHTNESS ? WORD_CHANGE : WORD_OPEN];
+    v.back = menu_word[WORD_BACK];
+    v.count = (u8)quick_count;
+    v.at = (u8)quick_at;
+    v.light = QUICK_ROWS;
+    v.value[0] = v.battery[0] = 0;
+    for (u32 row = 0U; row < quick_count; row++) {
+        v.label[row] = quick_label(quick_row[row]);
+        v.what[row] = quick_row[row];
+        if (quick_row[row] != QUICK_BRIGHTNESS) continue;
+        v.light = (u8)row;
+        quick_percent_text(v.value, quick_light_percent(), "%");
+    }
+    if (battery_percent >= 0) quick_percent_text(v.battery, (u64)battery_percent, "%");
+    copy_screen(quick_page, (volatile u32 *)saver_hold);
+    fb = (volatile u8 *)quick_page;
+    quick_show(look_panel_draw(&v));
+    fb = hold;
+}
+#else
+static __attribute__((noinline, minsize)) void quick_style_now(struct quick_style *s) {
+    *s = (struct quick_style){
+        .back = 0x0a0e14U, .edge = 0xffd24aU, .title_bar = 0xefe2d9U, .title = 0x240a12U,
+        .line = 0x0a0e14U, .text = 0xf4f7faU, .lit = 0xffd24aU, .lit_ink = 0x240a12U,
+        .lit_bar = 0xffd24aU, .quiet = 0x95a3b3U, .badge = 0x95a3b3U, .badge_ink = 0x0a0e14U,
+        .width = 440, .row_h = 32, .edge_px = 4, .title_h = 40, .foot_h = 44,
+        .button = 20, .badge_radius = 7};
+#ifdef LOOK_PANEL
+    look_panel(s);
+#endif
+}
+
+#ifndef LOOK_PANEL
+/* The menu's own letters, and a round button made of four bars: a look's soft
+ * corners and letters are in no program that has no use for them. */
+static __attribute__((noinline, minsize)) void quick_box(int x, int y, int w, int h, int r,
+                                                         u32 colour, const u32 *behind) {
+    static const u8 cut[4] = {6, 3, 1, 0};
+    (void)behind;
+    if (!r) rectangle(x, y, w, h, colour);
+    else
+        for (int i = 0; i < 4; i++)
+            rectangle(x + cut[i], y + 2 * i, w - 2 * cut[i], h - 4 * i, colour);
+}
+
+static __attribute__((noinline, minsize)) int quick_width(const struct quick_style *s,
+                                                          int small, const char *text) {
+    (void)s;
+    return (int)string_length(text) * (small ? 12 : 18);
+}
+
+static __attribute__((noinline, minsize)) void quick_text(const struct quick_style *s,
+                                                          int small, int x, int mid,
+                                                          const char *text, u32 colour,
+                                                          u32 back) {
+    (void)s;
+    (void)back;
+    if (small) draw_text(x, mid - 7, text, 2, colour);
+    else draw_item_text(x, mid - 10, text, colour);
+}
+#else
+/* A box with soft round corners. behind: what shows around them, or 0 for the
+ * screen as it was before the panel opened. */
+static __attribute__((noinline)) void quick_box(int x, int y, int w, int h, int r,
+                                               u32 colour, const u32 *behind) {
+    volatile u32 *screen = (volatile u32 *)fb;
+    if (r * 2 > h) r = h / 2;
+    rectangle(x, y + r, w, h - 2 * r, colour);
+    rectangle(x + r, y, w - 2 * r, r, colour);
+    rectangle(x + r, y + h - r, w - 2 * r, r, colour);
+    for (int row = 0; row < r; row++)
+        for (int column = 0; column < r; column++) {
+            u32 n = 0U;
+            for (int i = 0; i < 16; i++) {
+                int dx = (r - column) * 8 - (i % 4 * 2 + 1), dy = (r - row) * 8 - (i / 4 * 2 + 1);
+                n += dx * dx + dy * dy <= r * r * 64;
+            }
+            for (int corner = 0; n && corner < 4; corner++) {
+                int at = (y + (corner & 2 ? h - 1 - row : row)) * (int)RG34XX_FB_WIDTH +
+                         x + (corner & 1 ? w - 1 - column : column);
+                screen[at] = quick_mix(colour, behind ? *behind : saver_hold[at], n);
+            }
+        }
+}
+
+/* A look's letters. */
+static __attribute__((noinline, minsize)) int quick_cased(int small, const char *text,
+                                                          u32 letters, char *out) {
+    int word = 1, width = 0;
+    u32 length = 0U;
+    struct quick_glyph g;
+    for (; *text && length < 40U; text++) {
+        char c = *text;
+        if (language_byte(c)) return -1; /* only the menu has these */
+        if (c >= 'A' && c <= 'Z' && (letters == 2U || (letters == 1U && !word)))
+            c = (char)(c + 32);
+        word = c == ' ' || c == '-' || c == '&';
+        if (!look_panel_glyph(small, (u8)c, &g)) return -1;
+        width += g.advance;
+        out[length++] = c;
+    }
+    out[length] = 0;
+    return width;
+}
+
+static __attribute__((noinline, minsize)) int quick_width(const struct quick_style *s,
+                                                          int small, const char *text) {
+    char cased[41];
+    int width = quick_cased(small, text, s->letters, cased);
+    return width >= 0 ? width : (int)string_length(text) * (small ? 12 : 18);
+}
+
+/* Text with its middle at mid, on a plain colour. */
+static __attribute__((noinline, minsize)) void quick_text(const struct quick_style *s,
+                                                          int small, int x, int mid,
+                                                          const char *text, u32 colour,
+                                                          u32 back) {
+    char cased[41];
+    if (quick_cased(small, text, s->letters, cased) < 0) {
+        if (small) draw_text(x, mid - 7, text, 2, colour);
+        else draw_item_text(x, mid - 10, text, colour);
+        return;
+    }
+    volatile u32 *screen = (volatile u32 *)fb;
+    for (const char *at = cased; *at; at++) {
+        struct quick_glyph g;
+        const u8 *ink;
+        u32 run = 0U, cover = 0U;
+        (void)look_panel_glyph(small, (u8)*at, &g);
+        ink = g.mask;
+        for (int row = 0; row < g.h; row++)
+            for (int column = 0; column < g.w; column++) {
+                int px = x + g.left + column, py = mid + g.top + row;
+                if (!g.runs) {
+                    cover = (u32)(*ink++ + 8U) >> 4;
+                } else {
+                    if (!run) run = (u32)(*ink >> 4) + 1U, cover = (*ink++ & 15U) * 16U / 15U;
+                    run--;
+                }
+                if (cover && px >= 0 && px < (int)RG34XX_FB_WIDTH && py >= 0 &&
+                    py < (int)RG34XX_FB_HEIGHT)
+                    screen[py * (int)RG34XX_FB_WIDTH + px] = quick_mix(colour, back, cover);
+            }
+        x += g.advance;
+    }
+}
+#endif
+
+/* Draws on the screen itself. whole: the box too, not only its rows. */
+static __attribute__((noinline, minsize)) void quick_draw(int whole) {
+    struct quick_style s, buttons;
+    const char *action;
+    char text[12];
+    volatile u8 *hold = fb;
+    int height, top, left, inner, rows_y, y, x, badge_w;
+#ifdef LOOK_PANEL_SURPRISE
+    if (menu_lock) {
+        copy_screen(quick_page, (volatile u32 *)saver_hold);
+        fb = (volatile u8 *)quick_page;
+        quick_show(look_panel_surprise());
+        fb = hold;
+        return;
+    }
+#endif
+    quick_style_now(&s);
+    height = 16 + s.title_h + (int)quick_count * s.row_h + s.foot_h;
+    top = ((int)RG34XX_FB_HEIGHT - height) / 2;
+    left = ((int)RG34XX_FB_WIDTH - s.width) / 2;
+    inner = s.width - 16;
+    rows_y = top + 14 + s.title_h;
+    fb = saver_display;
+    if (whole) {
+        quick_box(left, top, s.width, height, s.radius, s.edge_px ? s.edge : s.back, 0);
+        if (s.edge_px)
+            quick_box(left + s.edge_px, top + s.edge_px, s.width - 2 * s.edge_px,
+                      height - 2 * s.edge_px, s.radius > s.edge_px ? s.radius - s.edge_px : 0,
+                      s.back, &s.edge);
+        rectangle(left + 8, top + 8, inner, s.title_h, s.title_bar);
+        if (s.line != s.back) rectangle(left + 20, top + 10 + s.title_h, inner - 24, 1, s.line);
+        y = top + 8 + s.title_h / 2;
+        quick_text(&s, 0, left + 20, y, menu_word[WORD_QUICK_TITLE], s.title, s.title_bar);
+        if (battery_percent >= 0) {
+            quick_percent_text(text, (u64)battery_percent, "%");
+            quick_text(&s, 1, left + s.width - 20 - quick_width(&s, 1, text), y, text, s.title,
+                       s.title_bar);
+        }
+    }
+    for (u32 row = 0U; row < quick_count; row++) {
+        u32 what = quick_row[row];
+        int lit = row == quick_at;
+        u32 back = lit ? s.lit : s.back, tone = lit ? s.lit_ink : s.text;
+        int mid;
+        y = rows_y + (int)row * s.row_h;
+        mid = y + (s.row_h - 2) / 2;
+        rectangle(left + 8, y, inner, s.row_h - 2, s.back);
+        if (lit) {
+            quick_box(left + 8, y, inner, s.row_h - 2, s.row_radius, s.lit, &s.back);
+            if (s.lit_bar != s.lit) rectangle(left + 10, y + 5, 4, s.row_h - 12, s.lit_bar);
+        }
+        quick_text(&s, 0, left + 24, mid,
+                   what == QUICK_RANDOM ? menu_word[WORD_RANDOM_GAME]
+                   : what == QUICK_BRIGHTNESS ? menu_word[WORD_BRIGHTNESS]
+                                              : menu_node_label(what),
+                   tone, back);
+        if (what == QUICK_BRIGHTNESS) {
+            int right = left + s.width - 34, from;
+            if (!lit) tone = s.quiet;
+            quick_percent_text(text, quick_light_percent(), "%");
+            from = right - quick_width(&s, 0, text);
+            quick_text(&s, 0, from, mid, text, tone, back);
+            /* Chevrons as on a setting: the menu's letters have no "<". */
+            for (int i = 0; i < 5; i++) {
+                int in = 3 * (i < 3 ? i : 4 - i);
+                rectangle(from - 12 - in, mid - 7 + i * 3, 3, 3, tone);
+                rectangle(right + 6 + in, mid - 7 + i * 3, 3, 3, tone);
+            }
+        }
+    }
+    /* What A and B do, small and centred at the bottom. */
+    y = top + height - 2 - s.foot_h / 2;
+    action = menu_word[quick_row[quick_at] == QUICK_BRIGHTNESS ? WORD_CHANGE : WORD_OPEN];
+    badge_w = s.button;
+    buttons = s;
+    buttons.letters = 0; /* a button is named as it is printed */
+    x = left + (s.width - 2 * (badge_w + 8) - 24 - quick_width(&s, 1, action) -
+                quick_width(&s, 1, menu_word[WORD_BACK])) / 2;
+    rectangle(left + 8, y - badge_w / 2 - 2, inner, badge_w + 4, s.back);
+    for (u32 i = 0U; i < 2U; i++) {
+        const char *word = i ? menu_word[WORD_BACK] : action, *button = i ? "B" : "A";
+        u32 behind = s.back;
+        if (s.badge != s.back) {
+            quick_box(x, y - badge_w / 2, badge_w, badge_w, s.badge_radius, s.badge, &s.back);
+            behind = s.badge;
+        }
+        quick_text(&buttons, 1, x + (badge_w - quick_width(&buttons, 1, button)) / 2, y, button,
+                   s.badge_ink, behind);
+        x += badge_w + 8;
+        quick_text(&s, 1, x, y, word, s.quiet, s.back);
+        x += quick_width(&s, 1, word) + 24;
+    }
+    framebuffer_barrier();
+    fb = hold;
+}
+
+#endif
+
+/* 0: nothing to open here. A kid's menu has Search, Random game and
+ * Brightness; a look for children who can't read, only a surprise. */
+static __attribute__((noinline, minsize)) int quick_open(void) {
+#ifdef LOOK_GUEST /* an emulated screen, for tools/frontend/check.py */
+    if (fb_fix.line_length == RG34XX_FB_STRIDE && fb_var.bits_per_pixel == 32U)
+        framebuffer_path = FRAMEBUFFER_PATH_RG34XX_XRGB8888;
+#endif
+    if (framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888)
+        return 0;
+    if (view == VIEW_ADD) close_add();
+    if (view == VIEW_CHOICES) {
+        choices_leave();
+        show_view();
+    }
+    quick_count = 0U;
+    quick_at = 0U;
+    for (u32 i = 0U; i < sizeof(quick_offer); i++) {
+        u32 what = quick_offer[i];
+#ifdef LOOK_PANEL_SURPRISE
+        if (menu_lock && what != QUICK_RANDOM) continue;
+#endif
+        if (what == QUICK_RANDOM ? !catalog.entry_count
+            : what == QUICK_BRIGHTNESS ? !quick_has_light()
+            /* The kid lock takes the Search row, not the panel's search. */
+            : what == MENU_NODE_PLAY_SEARCH && menu_lock == MENU_LOCK_KIDS
+                ? (menu_hidden & HIDDEN_BIT(what)) != 0U
+                : menu_lock == MENU_LOCK_KIDS || node_is_hidden(what))
+            continue;
+        quick_row[quick_count++] = (u8)what;
+    }
+    finish_slide();
+    clip_stop();
+    copy_screen(saver_hold, (volatile u32 *)fb);
+    saver_display = fb;
+    fb = (volatile u8 *)saver_hold;
+    saver = SAVER_PANEL;
+    quick_draw(1);
+    return 1;
+}
+
+/* Search from wherever the panel was opened. B comes back there. */
+static __attribute__((noinline, minsize)) void quick_search(void) {
+    if (view == VIEW_RECENT) return_from_recent();
+    if (view != VIEW_SEARCH) {
+        remember_origin();
+        search_from_panel = 1;
+    }
+    if (selected_note()) pending_render_invalid |= RENDER_INVALID_PENDING_STATUS;
+    view = VIEW_SEARCH;
+    search_open();
+    reset_selected_text_scroll();
+    show_view();
+    preserve_early_handoff_state();
+}
+
+static __attribute__((noinline, minsize)) int quick_favorite(u32 game) {
+    return is_favorite(game) || is_item_favorite(ITEM_SYSTEM | catalog_entry_system(game));
+}
+
+/* Random in a kid's menu picks what that menu shows, and stays inside it: the
+ * game's row in Favorites, or in its favorite system, where B leads back. */
+static __attribute__((noinline, minsize)) void quick_kid_random(void) {
+    u32 count = 0U, pick, game, system, row = 0U;
+    for (game = 0U; game < catalog.entry_count; game++) count += (u32)quick_favorite(game);
+    if (!count) return;
+    pick = random_below(count);
+    for (game = 0U; !quick_favorite(game) || pick--; game++) {}
+    if (selected_note()) pending_render_invalid |= RENDER_INVALID_PENDING_STATUS;
+    view = VIEW_FAVORITES;
+    favorite_exit = 0U;
+    if (is_favorite(game)) {
+        selection = favorite_place_count +
+                    favorite_index_lower_bound(favorite_indices, favorite_count, game);
+    } else {
+        system = catalog_entry_system(game);
+        while (row < favorite_place_count &&
+               favorite_places[row] != (ITEM_SYSTEM | system)) row++;
+        selection = row;
+        open_place(ITEM_SYSTEM | system);
+        selection = game - catalog_system_first(system);
+    }
+    reset_selected_text_scroll();
+    show_view();
+    preserve_early_handoff_state();
+}
+
+/* Wi-Fi and Sleep, as their rows in the tree do them: queued before the card. */
+static __attribute__((noinline, minsize)) int quick_launch(u32 node) {
+    struct pending_launch_state launch = launch_of_item(ITEM_NODE | node);
+    if (pending_launch.kind != PENDING_LAUNCH_NONE)
+        visibly_cancel_pending_launch("direct-selection");
+    if (storage_ready || !STORAGE_ANCHOR_MARKER[0]) return start_launch(&launch);
+    queue_pending_launch(launch.kind, launch.index, launch.active_index);
+    selected_status = "QUEUED // STORAGE MOUNTING";
+    draw_status_update();
+    preserve_early_handoff_state();
+    log_pending_queued(&pending_launch);
+    return ACTION_NONE;
+}
+
+static __attribute__((noinline, minsize)) void quick_brightness(int direction) {
+    u32 raw = (u32)bird_brightness_step(read_menu_dim_number(menu_dim_light_fd),
+                                        quick_light_max, direction);
+    (void)write_menu_dim_number(menu_dim_light_fd, raw);
+    quick_draw(0);
+    chime(CHIME_VALUE);
+}
+
+/* A press while the panel is open. */
+static __attribute__((noinline, minsize)) int quick_press(u32 code) {
+    u32 what = quick_row[quick_at];
+    menu_chord = 0;
+    if (code == BTN_DPAD_UP || code == BTN_DPAD_DOWN) {
+        quick_at = (quick_at + (code == BTN_DPAD_UP ? quick_count - 1U : 1U)) % quick_count;
+        quick_draw(0);
+        chime(CHIME_MOVE);
+    } else if (what == QUICK_BRIGHTNESS &&
+               (code == BTN_DPAD_LEFT || code == BTN_DPAD_RIGHT || code == BTN_EAST)) {
+        quick_brightness(code == BTN_DPAD_LEFT ? -1 : 1);
+    } else if (code == BTN_SOUTH || code == BTN_MODE) {
+        stop_saver();
+        chime(CHIME_BACK);
+    } else if (code == BTN_EAST) {
+        stop_saver();
+        chime(CHIME_SELECT);
+#ifdef LOOK_PANEL_SURPRISE
+        int shown_only = menu_lock != 0U;
+#else
+        int shown_only = menu_lock == MENU_LOCK_KIDS;
+#endif
+        if (what == QUICK_RANDOM && shown_only) {
+            quick_kid_random();
+        } else if (what == QUICK_RANDOM) {
+            /* From the games or the system on the screen, else any game. */
+            random_pick(view == VIEW_GAMES || view == VIEW_SYSTEMS
+                            ? random_scope() ? random_scope() : RANDOM_GAMES
+                            : RANDOM_GAMES);
+        } else if (what == MENU_NODE_PLAY_SEARCH) {
+            quick_search();
+        } else {
+            return quick_launch(what);
+        }
+    }
+    return ACTION_NONE;
+}

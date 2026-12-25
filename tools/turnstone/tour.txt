@@ -9,8 +9,7 @@
 300 u
 1000 a
 1000 p 03-play
-600 d
-600 a
+1200 a
 900 p 04-systems
 600 a
 1400 p 05-games

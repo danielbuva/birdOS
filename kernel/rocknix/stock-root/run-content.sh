@@ -2853,6 +2853,14 @@ run_selected() {
 				export BIRD_SAVE_TITLE=${OWNED%%$'\n'*}
 				CONTENT=${OWNED#*$'\n'}
 			fi
+			# Another emulator than last time (docs/SAVE_CARRY.md): its save may
+			# come along, or the person goes back to the menu.
+			if [ "$BIRD_EMULATOR" = retroarch ] &&
+				[ -f /storage/bird-data/Bird/state/save-profile ]; then
+				OWNED=0
+				/usr/bin/bird-scope carry "$BIRD_CORE" "${BIRD_SAVE_TITLE:-${CONTENT#/storage/roms/}}" "$CONTENT" || OWNED=$?
+				[ "$OWNED" -ne 3 ] || return 0
+			fi
 			if [[ $BIRD_EMULATOR == retroarch && ${BIRD_ARCH_READY:-} == 1 &&
 				$CONTENT != *.sh && ! -e /storage/roms/bezels &&
 				-f /storage/bird-data/Bird/state/save-profile &&

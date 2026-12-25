@@ -13,3 +13,6 @@
             jot_compose(JOT_FOOT_Y - 1, JH / 2); \
         } else jot_compose(0, JH / 2); \
     } while (0)
+
+/* The panel on the Menu button, in this look's own character. */
+#define LOOK_PANEL_DRAWS 1

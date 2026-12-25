@@ -7,8 +7,7 @@
 500 l
 900 a
 900 p 03-play-page
-600 r
-900 a
+1500 a
 900 p 05-systems
 700 r
 900 p 06-gba-card

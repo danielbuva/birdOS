@@ -31,7 +31,11 @@ MODELS = {
         SYSTEM + "bird-resume.h": ("f", "bird_resume_keep bird_resume_apply"),
         SYSTEM + "bird-adopt.h": ("f", "saves_quiet"),
         SYSTEM + "bird-owner.h": ("f", "gone game_mark note_owner owner_tag copy_saves own_place keep_was owned_saves"),
-        "tools/apps/sync/sync_engine.py": ("p", "decide playing replace settle finish fetch send answer"),
+        SYSTEM + "bird-carry.c": ("f", """main settle has_some who_had_it on_its_way resume_knows_more look_cd half_synced convert carry
+            unfinished keep resume_aside"""),
+        SYSTEM + "bird-carry.h": ("f", "carried carry_command"),
+        "tools/apps/sync/sync_engine.py": ("p", """decide playing replace place settle finish unfinished begun
+            set_aside alike note_newer cd_memory fetch send answer"""),
         "apps/player/play-saves.h": ("f", "battery_copy battery_step command_event resume_begin state_load saves_close"),
         SYSTEM + "bird-save-queue.h": ("f", "next_save write_save claim_part claim_target newest_claim requeue_failed nobody_plays drain_saves"),
         SYSTEM + "bird-handover.patch": ("a", ""),
