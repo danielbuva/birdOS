@@ -48,8 +48,10 @@ pub const DAMAGED_ALONE: u8 = 10u8 // START is no good or gone, though its selec
 pub const DAMAGED: u8 = 11u8       // the same, and U-Boot can
 pub const UNREAD: u8 = 12u8        // START can never be read. U-Boot can start it
 pub const UNREAD_ALONE: u8 = 13u8  // and U-Boot can't
+pub const RESTARTS: u8 = 14u8      // its Linux restarts by itself before it runs, as after a panic
+pub const DAMAGED_RESTARTS: u8 = 15u8 // START is no good, U-Boot can start it, and its Linux restarts by itself
 
-fn no_start(how: u8) -> bool { how == NO_START || how == DAMAGED || how == DAMAGED_ALONE }
+fn no_start(how: u8) -> bool { how == NO_START || how == DAMAGED || how == DAMAGED_RESTARTS || how == DAMAGED_ALONE }
 fn uboot_cannot(how: u8) -> bool { how == NOT_FOR_UBOOT || how == HANGS_ALONE || how == DAMAGED_ALONE || how == UNREAD_ALONE }
 
 @derive(Eq, Ord, Hash, Copy)
@@ -183,6 +185,10 @@ pub struct Split {
     pub try_restarts: bool = true,
     /// OLD's START may be damaged while U-Boot can't start its kernel.
     pub damaged_alone: bool = false,
+    /// OLD's START is damaged and its Linux restarts by itself.
+    pub damaged_restarts: bool = false,
+    /// So many starts without a person or a build that runs are no loop yet.
+    pub longest: u8 = 9u8,
     /// The clock chip's count takes no change. Only for steps.py.
     pub count_stuck: bool = false,
 }
@@ -274,7 +280,7 @@ fn spare(m: Split, s: X, read: u8) -> u8 {
     let asked = step_spare(s.before, read, alone(m, s), due, m.spare_at_three) || m.spare_after_any && s.before != 0u8 && s.before != SPARED && read == S_OK
     if !asked && (m.spare_once || read != S_ODD) { return B_NONE }
     let b = if m.spare_is_second { there(s, s.second) } else { B_KEPT }
-    if b == B_NONE || no_start(ill(s, b)) || m.spare_is_second && b == s.build { B_NONE } else { b }
+    if b == B_NONE || no_start(ill(s, b)) || ill(s, b) == UNREAD || m.spare_is_second && b == s.build { B_NONE } else { b }
 }
 
 /// What lock.c does with an answer.
@@ -482,6 +488,7 @@ fn goes_on(m: Split, s: X) -> X {
         let how = ill(s, s.build)
         // A build that extlinux.conf names has run. The model takes its Linux as watched.
         t.watched = s.watched && m.linux_watched && (m.linux_always || s.trial == T_TRIED || s.build == s.main)
+        if how == RESTARTS || how == DAMAGED_RESTARTS { return again(t) }
         if how == LINUX_HANGS || how == HANGS_FROM_START && s.from_start { return stops(t) }
         if owes(m, s) != B_NONE {
             t.at = X_SAYS
@@ -581,11 +588,13 @@ fn build_name(b: u8) -> str { if b == B_OLD { "OLD" } else if b == B_NEW { "NEW"
 
 impl verify.Model<X, Y> for Split {
     fn init(m: Self, mut out: Vec<X>) {
-        for old: u8 in 0u8..14u8 { for new: u8 in 0u8..12u8 {
+        for old: u8 in 0u8..16u8 { for new: u8 in 0u8..15u8 {
+            if new == UNREAD || new == UNREAD_ALONE { continue }
+            if m.damaged_restarts != (old == DAMAGED_RESTARTS) { continue }
             if m.unread != (old == UNREAD || old == UNREAD_ALONE) { continue }
             // OLD has run on this handheld. Its START may be damaged since, or hang from some day on. Its kernel not.
-            if !m.unread && m.hopeless != (old == HANGS_ALONE) { continue }
-            if old != FINE && old != HANGS_ALONE && old != NO_START && old != HANGS && old != HANGS_FROM_START && old != DAMAGED && !(old == NOT_FOR_UBOOT && m.not_for_uboot) && !(old == DAMAGED_ALONE && m.damaged_alone) && !m.unread { continue }
+            if !m.unread && m.hopeless != (old == HANGS_ALONE || old == DAMAGED_ALONE && m.damaged_alone && m.hopeless) { continue }
+            if old != FINE && old != HANGS_ALONE && old != NO_START && old != HANGS && old != HANGS_FROM_START && old != DAMAGED && old != DAMAGED_RESTARTS && !(old == NOT_FOR_UBOOT && m.not_for_uboot) && !(old == DAMAGED_ALONE && m.damaged_alone) && !m.unread { continue }
             if uboot_cannot(new) && !m.not_for_uboot { continue }
             // The other way back leads through OLD's START: the updater asks for one.
             if old != FINE && !m.proven_first { continue }
@@ -600,7 +609,7 @@ impl verify.Model<X, Y> for Split {
     }
 
     fn actions(m: Self, s: X, mut out: Vec<Y>) {
-        if s.at == X_WRONG || (s.at == X_DARK || s.at == X_BLINKS) && !m.person_helps || s.lights > 3u8 || s.starts > 9u8 { return }
+        if s.at == X_WRONG || (s.at == X_DARK || s.at == X_BLINKS) && !m.person_helps || s.lights > 3u8 || s.starts > m.longest { return }
         out.push(Y { does: GOES, from: s })
         if s.cuts < m.max_cuts && s.at != X_RUNS && s.at != X_SLEEPS && s.at != X_STOPS && s.at != X_BLINKS && s.at != X_DARK {
             out.push(Y { does: CUT, from: s })
@@ -707,8 +716,8 @@ impl verify.Model<X, Y> for Split {
         if s.at == X_WRONG { broken.push(rule("wrong", move "Linux goes on with wrong memory or a changed card: saves can be damaged")) }
         if s.lights > 3u8 && !m.hopeless && m.stage_ill == 0u8 { broken.push(rule("for good", move "it gives up at every switch-on, though a build could start")) }
         if s.spared && s.at == X_START && s.without != NEXT_START { broken.push(rule("spare twice", move "the spare build has a second turn before the chain has ended")) }
-        if s.at == X_START && s.build == B_KEPT && s.main == B_OLD && (s.old < DAMAGED_ALONE && !uboot_cannot(s.old)) && !s.glitch { broken.push(rule("spare for nothing", move "the spare starts, though the chosen START is whole or was never promised, and U-Boot can start that build")) }
-        if s.starts > 9u8 { broken.push(rule("loops", move "it restarts again and again")) }
+        if s.at == X_START && s.build == B_KEPT && s.main == B_OLD && ((s.old < DAMAGED_ALONE || s.old == RESTARTS) && !uboot_cannot(s.old)) && !s.glitch { broken.push(rule("spare for nothing", move "the spare starts, though the chosen START is whole or was never promised, and U-Boot can start that build")) }
+        if s.starts > m.longest { broken.push(rule("loops", move "it restarts again and again")) }
     }
 }
 

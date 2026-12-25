@@ -63,6 +63,12 @@ One build that has run, named by `/extlinux/spare.conf`. Nothing writes that fil
 | The count 4 is written, and holds, before it starts. At 4 there is no spare | A spare that hangs is started for ever |
 | **At 3 a `START` that is no good leads to it again** | **One switch-off while the spare starts, and it never starts again:** the count is 4, so U-Boot is asked, can't start the build, leaves a 3 and blinks. Every later switch-on finds the 3 and does the same, until the clock chip loses its words. A 3 with U-Boot never restarts by itself, so there is no loop: only a person's switch-on comes after it |
 
+**Nothing starts any more, the spare neither** (it hangs, its Linux hangs or restarts, it gives up, or it can't be read; `START` damaged, U-Boot no way out): every round ends in U-Boot's blinking light
+or dark, after 7 starts at most, with a failure and power cuts anywhere. From the count 3 on each switch-on gives the spare one turn, then U-Boot, which leaves the 3 again.
+
+**One loop without a person exists, with and without a spare, and in today's loader:** U-Boot clears the count right before Linux. If `START` is damaged and that build's Linux panics, it restarts after
+5 s (`panic=5`), and every start finds a 0. A spare that runs ends it. Two faults at once in a build that has run, so it isn't mended here.
+
 The blinking light counts as the end of a chain. Nothing uses the spare twice before that, before a build runs, or before U-Boot hands over to Linux.
 
 **A second copy of the loader:** a first stage that can't read its own images may take the other copy's only if they are its own file's, so it carries their checksum.
