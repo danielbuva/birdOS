@@ -424,7 +424,7 @@ handheld. Nothing below is in a build.
 | Sound for 30 minutes | Open, every run so far was muted | Count of dry queues over 30 minutes in two games, and in both modes |
 | Memory | Open | PSS after a minute, both emulators, same game |
 | Battery | Open | An unplugged run of each, and of ending pictures at the VBlank, same game and brightness |
-| Press to picture | Measured on B: about 23 ms, DraStic about 42 | |
+| Press to picture | Measured on B, 60 presses each: straight to the panel, as this launch does it, 22 to 23 ms; under birdOS's compositor 26; DraStic, started by birdOS, 42.5 | The same with this launch itself |
 | Start of a game | Written ([start-fast](../tools/dsperate/start-fast.patch), kit with B) | The same reader for both, three starts a game |
 | Speed | Measured: slower than DraStic in Mario Kart, 6.7 against about 5.1 ms a picture. No picture of 3,600 was late | The trained profile. DraStic's Chrono Trigger and Pokemon Black 2 for the same pictures |
 
