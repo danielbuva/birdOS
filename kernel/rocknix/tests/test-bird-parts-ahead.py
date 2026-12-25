@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """The mounts after apps are ready (bird-run.h): which parts, in what order, and
-that a game stops them. No part is on the card here, so each says it is absent."""
+that a game stops them. Parts that are not on the card say they are absent. One
+game has a chosen emulator, whose part is on the card and not mounted: it is the
+one asked for, and the menu finds a file to offer."""
 import fcntl
 import os
 from pathlib import Path
@@ -19,7 +21,7 @@ with tempfile.TemporaryDirectory() as temporary:
         folder.mkdir(parents=True)
     (tmp/"cmdline").write_text("quiet bird_release=v0.1.0-alpha.1-i1234567\n")
     scope = tmp/"bird-scope"
-    defines = dict(BIRD_RUN=run, DATA=data, ROMS=f"{roms}/", PART_SYSTEM=system, PART_CMDLINE=tmp/"cmdline")
+    defines = dict(BIRD_RUN=run, DATA=data, PART_DATA=data, PROVIDERS=f"{system}/usr/lib/libretro/", ROMS=f"{roms}/", PART_SYSTEM=system, PART_CMDLINE=tmp/"cmdline")
     for name, others in (("content-tuples.h", []), ("content-others.h", ["others"])):
         table = subprocess.run(["bash", ROOT/"tools/system/content-tuples.sh",
                                 ROOT/"kernel/rocknix/stock-root/run-content.sh", *others],
@@ -68,4 +70,21 @@ with tempfile.TemporaryDirectory() as temporary:
         fcntl.flock(game, fcntl.LOCK_SH)
         assert attached(["SNES/a.sfc"]) == []
     assert attached(["SNES/a.sfc"]) != []
+    # mGBA chosen for Game Boy, its part on the card, nothing mounted.
+    (data/"Bird/state/save-profile").write_text("bird-saves-v1\n")
+    (data/"Bird/state/play-choices").write_text("system:GB\tmgba\t-\n")
+    mgba = run/"packs/core-mgba/usr/lib/libretro/mgba_libretro.so"
+    assert not mgba.exists()
+    packs = data/"Bird/runtime/v0.1.0-alpha.1-i1234567/packs"
+    packs.mkdir(parents=True)
+    (packs/"core-mgba.birdpack").write_text("x")
+    out = subprocess.run([scope, "parts"], capture_output=True, text=True, timeout=20)
+    said = re.findall(r"Bird part not attached name=(\S+) reason=(\S+)", out.stdout)
+    assert ("core-mgba", "damaged") in said and "core-gambatte" not in dict(said), out.stdout
+    # The menu opens the library through its link to offer it; the others have no part.
+    assert mgba.exists() and mgba.stat().st_size == 0 and (system/"usr/lib/libretro/mgba_libretro.so").exists()
+    assert not (system/"usr/lib/libretro/gambatte_libretro.so").exists()
+    # Without the part's file the choice is not taken.
+    (packs/"core-mgba.birdpack").unlink()
+    assert "core-mgba" not in attached(["GB/a.gb"]) and "core-gambatte" in attached(["GB/a.gb"])
 print("PASS: the systems with games are mounted after apps are ready, and a game stops it")

@@ -42,7 +42,9 @@
 #define MEDIA "/storage/media/"
 #define PLAYER "/flash/bird/bird-mpv-player.sh"
 #define READER_DIR "/usr/lib/koreader"
+#ifndef PROVIDERS
 #define PROVIDERS "/usr/lib/libretro/"
+#endif
 #define EXEC_LOG "/var/log/exec.log"
 #define KIOSK "/flash/bird/bird-kiosk"
 #define KIOSK_READY BIRD_RUN "/kiosk-ready"
@@ -344,6 +346,65 @@ static bool reader_available(void)
 #include "bird-pack.h"
 #endif
 
+#ifndef BIRD_SPLIT
+/* Is this core on the card? One that is a part is a link that leads nowhere
+ * until it is mounted, so then the part's file says so. */
+static bool core_there(const char *core)
+{
+    char path[256], target[256], release[64], name[64];
+    snprintf(path, sizeof(path), PROVIDERS "%s_libretro.so", core);
+    ssize_t n = readlink(path, target, sizeof(target));
+    if (n < (ssize_t)sizeof(PART_MOUNTS) || memcmp(target, PART_MOUNTS "/", sizeof(PART_MOUNTS)))
+        return filled(path);
+    struct stat file;
+    if (!part_release(release, sizeof(release)))
+        return false;
+    snprintf(path, sizeof(path), PART_DATA "/Bird/runtime/%s/packs/%s.birdpack", release,
+             core_part(core, name, sizeof(name)));
+    return !lstat(path, &file) && S_ISREG(file.st_mode) && file.st_size > 0;
+}
+#endif
+
+/* The menu offers an emulator whose library it can open. So each core of a part
+ * that is on the card gets an empty file where its link leads, which the mount
+ * later covers. Nothing takes it for the core: core_there() and part_header()
+ * look elsewhere. */
+static void show_parts(void)
+{
+    DIR *d = opendir(PROVIDERS);
+    struct dirent *entry;
+    while (d && (entry = readdir(d))) {
+        char path[512], target[256];
+        snprintf(path, sizeof(path), PROVIDERS "%s", entry->d_name);
+        ssize_t n = readlink(path, target, sizeof(target) - 1);
+        if (n < (ssize_t)sizeof(PART_MOUNTS) || memcmp(target, PART_MOUNTS "/", sizeof(PART_MOUNTS)))
+            continue;
+        target[n] = 0;
+        char *name = target + sizeof(PART_MOUNTS), *end = strchr(name, '/');
+        if (!end || end - name >= 64)
+            continue;
+        char pack[256], release[64];
+        struct stat file;
+        if (!part_release(release, sizeof(release)))
+            break;
+        snprintf(pack, sizeof(pack), PART_DATA "/Bird/runtime/%s/packs/%.*s.birdpack", release,
+                 (int)(end - name), name);
+        if (lstat(pack, &file) || !S_ISREG(file.st_mode) || !file.st_size)
+            continue;
+        mkdir(PART_MOUNTS, 0755);
+        for (char *slash = end; slash; slash = strchr(slash + 1, '/')) {
+            *slash = 0;
+            mkdir(target, 0755);
+            *slash = '/';
+        }
+        int fd = open(target, O_WRONLY | O_CREAT | O_CLOEXEC, 0644);
+        if (fd >= 0)
+            close(fd);
+    }
+    if (d)
+        closedir(d);
+}
+
 /* The part a folder's game needs beside RetroArch, or NULL. */
 static const char *tuple_part(const struct tuple *t, char *core, size_t size)
 {
@@ -479,6 +540,7 @@ static void attach_library(void)
 
 static int attach_after_start(void)
 {
+    show_parts();
     if (attach_played())
         attach_library();
     return 0;

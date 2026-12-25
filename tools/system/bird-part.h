@@ -19,6 +19,12 @@
 #ifndef PART_CMDLINE
 #define PART_CMDLINE "/proc/cmdline"
 #endif
+/* The card's files by the mount that owns the partition. A part stays open
+ * until power off, and opened through /storage/bird-data it kept /storage from
+ * closing, and the card with it. */
+#ifndef PART_DATA
+#define PART_DATA "/run/bird-data"
+#endif
 #ifndef PART_SCREEN
 #define PART_SCREEN "/flash/bird/bird-input-tester"
 #endif
@@ -157,7 +163,7 @@ static int part_mount(const char *name)
     snprintf(dir, sizeof(dir), PART_MOUNTS "/%s", name);
     if (part_header(dir, name, release))
         return PART_READY;
-    snprintf(path, sizeof(path), DATA "/Bird/runtime/%s/packs/%s.birdpack", release, name);
+    snprintf(path, sizeof(path), PART_DATA "/Bird/runtime/%s/packs/%s.birdpack", release, name);
     int fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
     if (fd < 0)
         return errno == ENOENT ? PART_ABSENT : PART_DAMAGED;

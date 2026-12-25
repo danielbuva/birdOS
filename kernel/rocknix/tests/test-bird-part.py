@@ -100,7 +100,7 @@ with tempfile.TemporaryDirectory() as temporary:
     screen = tmp/"screen"
     screen.write_text(f'#!/bin/sh\necho "$@" >>{tmp}/screens\n')
     screen.chmod(0o755)
-    defines = dict(DATA=data, BIRD_RUN=tmp/"run", PART_SYSTEM=system, PART_CMDLINE=tmp/"cmdline",
+    defines = dict(DATA=data, PART_DATA=data, BIRD_RUN=tmp/"run", PART_SYSTEM=system, PART_CMDLINE=tmp/"cmdline",
                    PART_SCREEN=screen, PART_ASK=tmp/"ask")
     subprocess.run([os.environ.get("CC", "clang"), "-Wall", "-Wextra", "-Werror", "-O1",
                     "-Wno-unused-function", f"-I{ROOT/'tools/system'}",
