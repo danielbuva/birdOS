@@ -158,8 +158,9 @@ One-second hold, automatic sleep and the return at start are how [MinUI](https:/
 For a start that goes into a game without showing the menu. [bird-picture.h](../tools/system/bird-picture.h): the save
 writer behind the menu keeps the last game's thumbnail pixels as `Bird/state/resume-picture` (RGB565, at most
 320x240), after the state and its PNG are on the card. Off unless the card has `Bird/dev/resume-picture`. Only the
-first player, with the menu unlocked. **Nothing shows it yet,** and it has not been built into RetroArch: the
-conversion is host-tested, the patch is not compiled.
+first player, with the menu unlocked. **Nothing shows it yet.** The conversion is host-tested. RetroArch with the
+patch compiles for x86 and passes `check-handover.py` with the switch off and on (gambatte, 160x144 picture written);
+it is in no build and has not run on a handheld.
 
 ## PSP games go on too
 
