@@ -150,7 +150,7 @@ def delete(screen, release_dir, name, title):
                                "NO, KEEP THEM", "", "YES, DELETE THEM", f"{games} GAMES")
         if answer == "back":
             return
-        erase = answer == "row 1"
+        erase = answer == "row\t1"
     if not change(screen, release_dir, "delete", name, title):
         return
     for extra in WITH.get(name, ()):
@@ -180,9 +180,9 @@ def main(release_dir):
             for _, title, on in found:
                 fields += [title, "ON CARD" if on else "DELETED"]
             answer = screen.answer("list", "ADD OR DELETE", "A CHANGE   B BACK", selected, *fields)
-            if not answer.startswith("row "):
+            if not answer.startswith("row\t"):
                 return 0
-            selected = int(answer.split()[1])
+            selected = int(answer.split("\t")[1])
             name, title, on = found[selected]
             if on:
                 delete(screen, release_dir, name, title)
