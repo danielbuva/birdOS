@@ -254,8 +254,8 @@ def main():
                     # Existing author tours show these three grid looks use Right
                     # rather than Down to select Systems; Pigeonholes has an
                     # ordinary A preview before its second A launches.
-                    special = {'lovebird': 'araaa', 'tanager': 'araaa', 'pigeonholes': 'araaaa'}
-                    plan = plans.get(look, special.get(look, 'daaa' if tour_obs[0]['menu'] == 1 and tour_obs[0]['view'] == 0 else 'adaaa'))
+                    special = {'pigeonholes': 'aaaaa'} # Systems is Play's first row
+                    plan = plans.get(look, special.get(look, 'daaa' if tour_obs[0]['menu'] == 1 and tour_obs[0]['view'] == 0 else 'aaaa'))
                     row['plan_basis'] = {'initial_view': tour_obs[0]['view'], 'initial_menu': tour_obs[0]['menu']}
                     row['plan'] = plan
                     # Empty-card observation uses real navigation and verifies
@@ -289,14 +289,15 @@ def main():
                             raise RuntimeError('single game changed owner history')
                     except RuntimeError as error:
                         row['single']['unverified'] = str(error)
-                    # Ordinary Menu button opens Recent; its sole prior
+                    # Recent, put first on Home; its sole prior
                     # selection is known, so the launch request must match.
                     # This fixture has its own mutable state, never game data.
                     root = wd / 'recent'
                     recent_state = clone_large(bases[10000], root)
                     before_fav = (recent_state / 'favorites.txt').read_bytes()
                     path = wd / 'recent.plan'
-                    buttons(path, 'maa' if look == 'pigeonholes' else 'ma')
+                    (recent_state / 'home-tiles').write_text('recent play listen read watch create tools manage quit\n')
+                    buttons(path, 'baaa' if look == 'pigeonholes' else 'baa') # B: to Home's first row
                     recent_log = film(binary, root, path, out / f'{look}.recent.log')
                     row['recent_view'] = {'observed': coverage(observations(recent_log))}
                     try:
@@ -331,7 +332,7 @@ def main():
                     root = wd / 'browse'
                     clone_large(bases[10000], root)
                     path = wd / 'browse.plan'
-                    buttons(path, (plan[:-2] if look == 'pigeonholes' else plan[:-1]) + ('r' * 12 + 'R' if look in special or look == 'dunnock' else 'd' * 12) + 'b')
+                    buttons(path, (plan[:-2] if look == 'pigeonholes' else plan[:-1]) + ('r' * 12 + 'R' if look in ('lovebird', 'tanager', 'pigeonholes', 'dunnock') else 'd' * 12) + 'b')
                     browse_log = film(binary, root, path, out / f'{look}.browse.log')
                     browse_obs = observations(browse_log)
                     row['large_navigation'] = {'observed': coverage(browse_obs),

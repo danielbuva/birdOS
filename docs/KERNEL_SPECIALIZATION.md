@@ -441,12 +441,12 @@ memory runs a new kernel with the installed modules, and a module that doesn't f
 
 ## Rarely run parts for size
 
-`small_parts=1` in [kernel.sh](../tools/system/kernel.sh), off, **in no build and on no unit**. Every start reads the whole
+`small_parts=1` in [kernel.sh](../tools/system/kernel.sh) is **on for the build after 20, installed nowhere** ([A's trial](#a-with-the-smaller-kernel)). Every start reads the whole
 kernel before the menu, so [one patch](../tools/system/small-parts.patch) builds what a start and a game hardly run with `-Os`:
 drivers, sound, network, file systems and a few parts a game never calls. The patch lists what keeps `-O2`: graphics, card, buttons, sound's data path,
 sockets, squashfs, exFAT, ext4, FAT, overlays and the files behind open, read, poll and pipes. Modules, the scheduler, memory and `lib/` are not touched.
 
-Two more switches go with it, also off. `unused_calls_off=1` leaves out BPF_SYSCALL and io_uring. `only_a53=1` leaves out
+Two more switches go with it, both off. `unused_calls_off=1` leaves out BPF_SYSCALL and io_uring. `only_a53=1` leaves out
 code for [newer processors](CORTEX_A53.md#a-kernel-for-this-processor-only). Counted on 2026-12-24 in the cloud with GCC 13.3 (the build uses 14.4), main's
 recipe and patches, packed with `branch.py` and zstd 19. Card time at 23.8 MB/s:
 
@@ -483,6 +483,18 @@ A port with a closed program can't be searched. It would have to ask for a call 
 
 **Trial kernels** of build 19's recipe with GCC 14.2 passed a complete start each on the emulated board (menu, storage, applications ready, every one of the 93 modules).
 With `small_parts` alone all 12,039 symbol checksums stay the same, so modules of the installed build fit. With `unused_calls_off` or `only_a53` too, 8,567 of them change, and the kernel needs the modules of its own build.
+
+### A with the smaller kernel
+
+2026-12-24, from memory with build 19's parts, the drivers' list and `early_warm=2`, eight starts each, alternated, medians (ranges) in ms. The gain is in the loader's read,
+which a start from memory doesn't show. It had to show no loss:
+
+| | Menu | Storage | Applications ready | Shell takes over |
+| --- | ---: | ---: | ---: | ---: |
+| As today | 91 (90–94) | 308 (308–312) | 375 (370–380) | 550 (540–570) |
+| `small_parts` | 92 (91–94) | 312 (308–342) | 375 (360–410) | 560 (550–590) |
+
+Same devices, numbers, modules and kernel lines. A Game Boy game opened, ran at 60 pictures a second with sound and closed as usual. Not tried there: a demanding game.
 
 So with all three only the network packet costs more, 7 percent. Everything else is even or lower.
 

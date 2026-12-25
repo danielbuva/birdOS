@@ -291,6 +291,10 @@ IMAGE is Linux with `grow-guest.config` and `apps-guest.config` together and `ke
 `apt-get --download-only` and `dpkg-deb -x`. ROOT: bash, busybox-static, coreutils, curl, libsystemd-dev. SYSTEM: xvfb,
 libsdl2-2.0-0, python3-minimal, libpython3-stdlib, libdrm2, libpulse0, xkb-data, x11-xkb-utils, libstdc++6, mpv.
 
+`check-store-writes.py IMAGE BUSYBOX` (those of [Update writes](#update-writes), ten seconds) cuts the power after every
+write of an update and a removal, and fails if a name is ever on the card while its blocks are marked free. Run it when
+`bird-store.h` creates, renames or deletes differently.
+
 ## Rescue guest
 
 [check-rescue-guest.py](check-rescue-guest.py) runs the shipped `bird-rescue`
@@ -651,3 +655,10 @@ ones that stumble. It counts how often the sound runs dry and how much of it is 
 `no-gpu.c` and `start-list.py` record the functions of a RetroArch start on Panfrost, without
 a GPU, for the layout of both programs:
 [Programs laid out by use](../../docs/SD_CARD.md#programs-laid-out-by-use).
+
+## Carrying a save to another emulator
+
+`save-carry/check.py CORES [WORD]` takes a folder with this computer's builds of gambatte, mgba, gearsystem, genesis_plus_gx and
+picodrive, made from [cores.sh](../system/cores.sh)'s sources and patches. Self-made cartridges fill their save memory with a numbered pattern, the
+real `bird-carry` brings it over, and the other core checks it, there and back ([SAVE_CARRY](../../docs/SAVE_CARRY.md)). Under a minute.
+Needs `z80asm` and `binutils-m68k-linux-gnu`. WORD picks cases by name. Run it when one of these cores or its save patches change.

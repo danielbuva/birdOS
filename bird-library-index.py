@@ -594,7 +594,8 @@ class Patcher:
         if parts[1] in self.module.NOT_PATCHED:
             return files, False
         made, rows, again = self.module.folder(
-            directory, files, patches, extensions, len(parts) > 2, self.gate.wait)
+            directory, files, patches, extensions, len(parts) > 2, self.gate.wait,
+            parts[1])
         self.said[key] = rows
         return sorted(files + made), again or bool(made)
 
@@ -613,6 +614,10 @@ class Patcher:
         for key, said in self.said.items():
             for patch, state, game, sentence in said:
                 if not any(c in patch + game for c in "\t\r\n"):
+                    old = rows.get((key, patch))
+                    if (state == "asks" and old and old[0].startswith("refused:")
+                            and old[0] == self.module.stamp(self.paths.data_root / key / patch)):
+                        continue            # already unpacked once: it does not fit
                     rows[key, patch] = [state, game, sentence]
         text = "".join("\t".join((*key, *value)) + "\n" for key, value in sorted(rows.items()))
         CATALOG.write_atomic(self.table, text.encode("utf-8", "surrogateescape"))

@@ -65,7 +65,8 @@ Times are guesses.
    [boot roadmap](BOOT_STAGES.md#next-boot-work)**, with PaperPlane filmed the same way.
 
 **Beside A, first starts from memory, nothing installed** (each comes back to the installed build with the power button if it hangs)
-- The kernel split's test module ([publish](../tools/kernel-split/publish/README.md)), before anything is mounted.
+- The kernel split's test module once more, in the version that sees stray writes ([publish](../tools/kernel-split/publish/README.md)), before anything is mounted. The first version passed on A.
+- The split's second trial kernel, five starts against five of the control ([why](KERNEL_SPLIT.md#on-a)).
 
 **With headphones, a USB headset and a Bluetooth headset, about 10 minutes**
 7. Plug in and pull out during play: the sound moves each time and never jumps in
@@ -182,14 +183,20 @@ yet.
   6. Start with and without `launcher/bird-pictures.h` in the early menu: about 0.35 ms is expected.
 - **M6 Chevrons around values:** Manage > Content, Battery and Home tiles show `<` and `>` around each value, clear at arm's length, also on the longest row in each language.
 - **M7 Kid and kiosk mode:** [the rules](MENU.md#locking-the-menu). L1 L2 R1 R2 and Select locks and unlocks, also with the card just in; in Kids only Favorites and Quit, B never reaches a full list; still locked after a restart and after a game. In a RetroArch, a PSP and a DS game the menu button opens nothing while locked. Set an unlock code: a wrong one stays locked, the right one unlocks.
-- **M8 Search:** [the rules](MENU.md#search). Play > Search: type a few letters quickly and watch that every press shows at once, with the whole library. Play a result and leave the game: the same letters and row are back. Menu from the keyboard and back. Do the letters read well at arm's length?
+- **M8 Search:** [the rules](MENU.md#search). Menu > Search: type a few letters quickly and watch that every press shows at once, with the whole library. Play a result and leave the game: the same letters and row are back. Menu from the keyboard and B back. Do the letters read well at arm's length?
+- **M10 Quick panel:** [the rules](MENU.md#the-quick-panel). Menu opens it at once on Home, in a game list with pictures and over one theme; B leaves the screen exactly as it was. Brightness changes in the panel and by Menu + volume. Search and B come back to the same row. Wi-Fi and Sleep from the panel return to that row. Press Menu as early as the buttons work after power on. With Screensaver on, leave the panel open for two minutes.
 - **M9 Collections:** [the rules](COLLECTIONS.md). Host-tested only.
   1. Against the build before: first picture, step in a list and return from a game, no change expected.
   2. Does the printed Y open "Add to" and the printed X pick a random game? In the keyboard, which printed button is "Y PAGE"? The Wi-Fi screen numbers X and Y the other way round from the menu, so one of them may name the wrong one.
   3. Make, fill, rename and delete a collection. Restart: all is there. How long from A on New collection to the keyboard, and from START back to the menu?
   4. Start a song from a collection with several: it plays on, the bumpers skip, and the chosen song is first.
   5. Rename a listed game on a computer after one start with it listed, start twice: it is still in the list.
-- **M9 Emulator and power:** [the rules](MENU.md#emulator-and-power). Start on Game Boy, choose mGBA, play: the old save is not there; save, go back to Gambatte: the old save is. Start on one game, choose Saver, and see `scaling_max_freq` drop in it and not in the next game. Mega Drive with PicoDrive and one arcade game with the other core start. Also from a search result and after a restart.
+- **M9 Emulator and power:** [the rules](MENU.md#emulator-and-power). Start on Game Boy, choose mGBA, play: it offers to bring the save (SC1). Start on one game, choose Saver, and see `scaling_max_freq` drop in it and not in the next game. Mega Drive with PicoDrive and one arcade game with the other core start. Also from a search result and after a restart.
+- **SC1 to SC3 [Saves that move with the emulator](SAVE_CARRY.md)**, a build after 20, a test game only. **SC1** Game Boy with a save: choose mGBA,
+  BRING IT ALONG, the save is there. Play on and save, go back to Gambatte: WHICH SAVE DO YOU WANT? with two dates, mGBA lit, and its save loads.
+  B at a question returns to the menu and it asks again. Leave a game right after its
+  first save, switch the emulator at once and start it again: the save is offered. Also as the very first game after a start. **SC2** An arcade game with a save: THE SAVE STAYS BEHIND,
+  and it is back after switching back. Power off while a question stands, once for a game that `run-content.sh` starts: how long does it take? **SC3** Time from A to the first picture of a game nobody switched, before and after.
 - **PL1 to PL10 Players:** [the list](PLAYERS.md#on-a-handheld). PL2 (each system keeps two people's saves apart) comes first: it guards saves.
 - **M5 Languages:** [the rules](LANGUAGES.md). The card needs `Bird/languages/es.birdlang` and `pt.birdlang`, from `generate-launcher-menu.py --languages`.
   1. In English, against the build before: first picture, step in a list and return from a game, no change expected.
@@ -301,8 +308,8 @@ yet.
   4. Save in the game, leave, start again: the save is there. Suspend and resume once.
   5. Genesis Plus GX and mGBA refuse it, whatever the setting: one start with it on plays normally and the log says why.
 - **B21 Recent (default build):** [what to expect](RECENT_GAMES.md).
-  1. Play three games, one started from Favorites. Menu lists them, newest first. A on the third goes on at the frame it was left. After it the list is back with that game first, and B goes Home. A song, a book and PortMaster join the same list.
-  2. Menu from a row deep in a system, then B: the same row. Menu and volume up twice, from the same row: the brightness changes and the row is back.
+  1. Play three games, one started from Favorites. Recent lists them, newest first. A on the third goes on at the frame it was left. After it the list is back with that game first, and B goes Home. A song, a book and PortMaster join the same list.
+  2. Menu and volume up twice from a row deep in a system: the brightness changes and the row is back.
   3. Manage > Content > RECENT LIST through 18, 36, OFF and 9, with a restart at OFF: Menu does nothing. At 9 the games played meanwhile are there.
   4. Start a game and hold power until it is off within two seconds. The earlier games are all listed.
   5. `bird-nav-latency.py -n 40 --button menu` against the D-pad on the same build. Then `bird-bench.py` for boot, launch and return against build 12, with the list shown and hidden: no change expected, launch perhaps a little shorter.

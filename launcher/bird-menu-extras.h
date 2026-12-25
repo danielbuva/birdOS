@@ -115,7 +115,7 @@ static __attribute__((noinline, minsize)) int start_saver(void) {
     copy_screen(saver_hold, (volatile u32 *)fb);
     saver_display = fb;
     fb = (volatile u8 *)saver_hold;
-    saver = 1;
+    saver = SAVER_PICTURE;
     saver_seed = (u32)boot_ms();
     draw_saver();
     return 1;
@@ -134,14 +134,14 @@ static __attribute__((noinline, minsize)) void stop_saver(void) {
 
 static __attribute__((noinline, minsize)) u64 saver_poll_timeout(u64 timeout_ms) {
     u64 now, wait;
-    if (!saver || menu_dim_level) return timeout_ms;
+    if (saver != SAVER_PICTURE || menu_dim_level) return timeout_ms;
     now = boot_ms();
     wait = saver_due_ms > now ? saver_due_ms - now : 0U;
     return wait < timeout_ms ? wait : timeout_ms;
 }
 
 static __attribute__((noinline, minsize)) int service_saver(long poll_result) {
-    if (poll_result != 0 || !saver || menu_dim_level || boot_ms() < saver_due_ms)
+    if (poll_result != 0 || saver != SAVER_PICTURE || menu_dim_level || boot_ms() < saver_due_ms)
         return 0;
     draw_saver();
     return 1;
