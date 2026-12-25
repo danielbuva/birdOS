@@ -5,7 +5,7 @@
   const REPO = "https://github.com/danielbuva/birdOS";
   // The one place with the invite: every link marked data-discord gets it from here.
   const DISCORD_URL = "https://discord.gg/79M2zuKVJ";
-  // The side-by-side film: a YouTube link once it is published. Until then the page says it is coming.
+  // The side-by-side film: a YouTube link once it is published. Until then #q-speed says it is coming.
   const FILM_URL = "";
   // Where the converter is published. Until then its button says coming soon.
   const CONVERTER_URL = "";
@@ -70,12 +70,14 @@
     scummvm: "ScummVM", "scummvm-cjk": "ScummVM fonts", "scummvm-ultima": "Ultima data", "save-import": "save import" };
   const short = id => SHORT[id] || byId[id].name;
   // Said without the catalog's word for fetching, which here is kept for the card file.
-  const DESC = { portmaster: "Community ports of PC games. Getting them needs Wi-Fi." };
+  const DESC = { portmaster: "Community ports of PC games. Getting them needs Wi-Fi.", psp: "With PPSSPP.", nds: "With DraStic, by Exophase.", "port-compat": "For older ports, made for 32-bit computers.",
+    "scummvm-cjk": "Letters for games in these languages.", "scummvm-ultima": "Only for Ultima I, IV and VI, Martian Dreams and Savage Empire." };
+  // What is an addition to what. Where the catalog doesn't say that one needs the other, this does.
   const UNDER = { "port-compat": "portmaster", "scummvm-cjk": "scummvm", "scummvm-ultima": "scummvm" };
   const PRESETS = {
-    "ultra-minimal": { name: "Minimal", line: "Consoles, music and video", birds: ["#FF8FB1"] },
-    standard: { name: "Standard", birds: ["#FF8A3C"] },
-    full: { name: "Full", birds: ["#B79CF5", "#FFD34D", "#5B7DE8"] }
+    "ultra-minimal": { name: "Minimal", line: "For classic consoles, and nothing you won't use", birds: ["#FF8FB1"] },
+    standard: { name: "Standard", line: "For most people. Adds PSP, DS, arcade, ports and books", best: true, birds: ["#FF8A3C"] },
+    full: { name: "Full", line: "For anyone who wants it all, point-and-click adventures too", birds: ["#B79CF5", "#FFD34D", "#5B7DE8"] }
   };
   const presetName = p => PRESETS[p.id] ? PRESETS[p.id].name : p.name;
 
@@ -117,7 +119,7 @@
   let S, started = false, tryOn = "";
   const preset = id => catalog.presets.find(p => p.id === id);
   function fresh(id) {
-    return { preset: id, sel: new Set(preset(id).options), apps: new Set(), look: "", langs: new Set(), start: "",
+    return { preset: id, own: false, sel: new Set(preset(id).options), apps: new Set(), look: "", langs: new Set(), start: "",
       tiles: catalog.menu.tiles.slice(), hide: new Set(), name: "" };
   }
   const cleanName = n => n.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2066-\u2069]/g, "").trim().slice(0, 24);
@@ -127,7 +129,7 @@
     if (exact) S.preset = exact.id;
     const base = new Set(preset(S.preset).options), hidden = hiddenRows();
     const add = [...S.sel].filter(i => !base.has(i)).sort(), del = [...base].filter(i => !S.sel.has(i)).sort();
-    return "#p=" + S.preset + (add.length ? "&add=" + add : "") + (del.length ? "&del=" + del : "") +
+    return "#p=" + S.preset + (S.own ? "&own=1" : "") + (add.length ? "&add=" + add : "") + (del.length ? "&del=" + del : "") +
       (S.tiles.join() !== catalog.menu.tiles.join() ? "&tiles=" + S.tiles : "") + (hidden.length ? "&hide=" + hidden : "") +
       (S.apps.size ? "&apps=" + [...S.apps].sort() : "") + (S.look ? "&look=" + S.look : "") +
       (S.langs.size ? "&lang=" + [...S.langs].sort() + (S.start ? "&start=" + S.start : "") : "") + (S.name ? "&name=" + encodeURIComponent(S.name) : "");
@@ -167,6 +169,7 @@
     list("apps").forEach(i => { if (pkgs[i] || real() && !image) s.apps.add(i); else gone.push(i); });
     if (s.apps.has(q.get("look"))) s.look = q.get("look");
     s.name = cleanName(q.get("name") || "");
+    s.own = q.get("own") === "1";
     return { s, gone };
   }
   function add(set, id, said) {
@@ -204,8 +207,9 @@
   const about = n => (image ? "" : "about ") + size(n);
   const BIRD_BYTES = 140e6;
   const room = () => Number($("card-size").value) * 1e9 - BIRD_BYTES - total().card;
-  // "Standard" or "Custom". A look alone doesn't make it custom.
+  // "Standard" or "Custom". A look alone doesn't make it custom, and what was begun as Custom stays Custom.
   function kindName() {
+    if (S.own) return "Custom";
     const exact = catalog.presets.find(p => same(p.options, S.sel));
     if (!exact || pickedApps().length || S.langs.size || hiddenRows().length || S.tiles.join() !== catalog.menu.tiles.join()) return "Custom";
     return presetName(exact);
@@ -248,12 +252,17 @@
     box.classList.add("on");
     toastTimer = setTimeout(() => box.classList.remove("on"), undo ? 9000 : 5000);
   }
+  // Pressing a ready-made build takes the place of what was there. The look stays on, and the page says so with an Undo.
+  let swap = null;
   function choose(id) {
-    const had = started && (S.name || kindName() === "Custom") ? text() : null;
+    const before = started ? text() : "", was = S.name ? "\u201c" + S.name + "\u201d" : "your " + kindName() + " build", on = started ? S.look : tryOn;
     S = fresh(id);
+    tryOn = on;
     putOn();
     setGuided(false);
-    changed(had && "Your earlier build was replaced.", had);
+    swap = before && before !== text() ? { text: before, said: presetName(preset(id)) + " took the place of " + was + "." + (S.look ? " " + pkgs[S.look].name + " stayed on." : "") } : null;
+    arrived = "";
+    changed();
   }
   // A look tried on before there was a build goes along with whatever is picked.
   function putOn() {
@@ -262,7 +271,8 @@
   }
   // Custom goes on with choices already made, or starts with nothing extra on the card.
   function custom() {
-    if (!(started && kindName() === "Custom")) { S = fresh(catalog.presets.reduce((a, b) => a.options.length <= b.options.length ? a : b).id); putOn(); }
+    if (!started) { S = fresh(catalog.presets.reduce((a, b) => a.options.length <= b.options.length ? a : b).id); putOn(); }
+    S.own = true;
     setGuided(true);
     changed();
     open(steps()[0][0]);
@@ -341,15 +351,30 @@
   function footnote() {
     if (!stage.foot) return;
     const id = stage.what, other = id === "menu" && showing() && RIGHT[here.name];
-    stage.foot.textContent = stage.said || (id !== "menu" ? pkgs[id].name + ", filmed in the usual order and in English." : other ? "The birdOS menu. " + pkgs[showing()].name + " shows the same entries its own way."
-      : (real() ? "It works. " : "Try it. ") + (PHONE ? "Tap a row." : "Click a row, or use the arrow keys, Enter and Backspace.") + (real() ? "" : " Parts of it are still coming."));
+    stage.foot.textContent = stage.said || (id !== "menu" ? pkgs[id].name + ", filmed in the usual order and in English." : other ? "The plain birdOS menu. " + pkgs[showing()].name + " shows the same entries its own way."
+      : (real() ? "It works. " : "Try it. ") + (PHONE ? "Tap a row." : "Click a row, or use the arrow keys, Enter and Backspace."));
   }
-  // Puts the screen on the page that shows. RIGHT are the pages about what the menu says.
-  const RIGHT = { "home-screen": 1, language: 1, parts: 1, apps: 1, features: 1 };
+  // Shows a change in the menu. With a look on, that is a small plain menu beside it, and only then.
+  function demo(page, row) {
+    stage.menu.go(page, row);
+    if (stage.what === "menu" || here.name === "build") return;
+    if ($("demo").hidden) {
+      $("demo-scr").replaceChildren(stage.menu.canvas);
+      $("demo-says").replaceChildren(h("strong", null, "In the plain menu"), h("span", null, pkgs[stage.what].name + " shows the same entries its own way."));
+      $("demo").hidden = false;
+      $("side").classList.add("with-demo");
+    }
+    stage.menu.draw();
+    stage.says.textContent = stage.menu.says();
+  }
+  function noDemo() { $("demo").hidden = true; $("demo-scr").replaceChildren(); $("side").classList.remove("with-demo"); }
+  // Puts the screen on the page that shows. RIGHT is the page about what the menu has. Everywhere else the chosen look stays on.
+  const RIGHT = { features: 1 };
   function dock() {
     const at = document.querySelector((MAKER.includes(here.name) ? "#side" : '[data-screen="' + here.name + '"]') + " [data-stage]");
     const v = stage.scr.querySelector("video");
-    if (!at) { if (v) v.pause(); return; }
+    // Your build shows its picture in the screen's place.
+    if (!at || here.name === "build") { if (v) v.pause(); return; }
     if (stage.el.parentNode !== at) at.append(stage.el);
     stage.menu.set(menuState());
     show(RIGHT[here.name] ? "" : showing());
@@ -358,12 +383,7 @@
   }
 
   // ---------- Presets ----------
-  function presetLine(p, i) {
-    if (PRESETS[p.id] && PRESETS[p.id].line) return PRESETS[p.id].line;
-    const before = i ? catalog.presets[i - 1].options : [];
-    const more = p.options.filter(o => !before.includes(o) && UNDER[o] !== "scummvm").map(short);
-    return more.length ? (i > 1 ? "Also " : "Adds ") + words(more) : p.desc;
-  }
+  const presetLine = p => PRESETS[p.id] && PRESETS[p.id].line || p.desc;
   function tileOf(birds, extra) {
     return h("span", { class: "nest" + (birds.length > 1 ? " flock" : "") }, birds.map(b => bird(b, extra)));
   }
@@ -375,22 +395,22 @@
   }
   function drawPresets() {
     all("[data-presets]").forEach(box => {
-      box.replaceChildren(...catalog.presets.map((p, i) => h("button", { type: "button", class: "preset", "data-preset": p.id,
+      box.replaceChildren(...catalog.presets.map(p => h("button", { type: "button", class: "preset", "data-preset": p.id,
         onclick: () => { choose(p.id); open("build"); } },
         tileOf((PRESETS[p.id] || { birds: ["#A9D8B8"] }).birds),
-        h("strong", null, presetName(p)), h("span", { class: "line" }, presetLine(p, i)), h("span", { class: "sz" }, about(bytes(new Set(p.options)))))),
+        h("strong", null, presetName(p)), PRESETS[p.id] && PRESETS[p.id].best && h("span", { class: "best" }, "Recommended"), h("span", { class: "line" }, presetLine(p)), h("span", { class: "sz" }, about(bytes(new Set(p.options)))))),
         h("button", { type: "button", class: "preset own", "data-preset": "custom", onclick: custom }, egg(),
-          h("strong", null, "Custom"), h("span", { class: "line" }, "Configure your own, step by step"), h("span", { class: "sz" }, "from " + size(Math.min(...catalog.presets.map(p => bytes(new Set(p.options))))))));
+          h("strong", null, "Custom"), h("span", { class: "line" }, "For anyone who likes to choose. Make it your own, step by step"), h("span", { class: "sz" }, "from " + size(Math.min(...catalog.presets.map(p => bytes(new Set(p.options))))))));
     });
     const t = $("compare");
     t.replaceChildren(h("thead", null, h("tr", null, h("td"), catalog.presets.map(p => h("th", { scope: "col" }, presetName(p))))),
-      h("tbody", null, h("tr", null, h("th", { scope: "row" }, "Consoles that are always there, music, video"), catalog.presets.map(() => yes(true))),
+      h("tbody", null, h("tr", null, h("th", { scope: "row" }, baseSystems().length + " systems, music and video"), catalog.presets.map(() => yes(true))),
         catalog.options.map(o => h("tr", null, h("th", { scope: "row" }, o.name), catalog.presets.map(p => yes(p.options.includes(o.id)))))));
     function yes(on) { return h("td", null, on ? h("span", { class: "tick", role: "img", "aria-label": "Yes" }, "\u2713") : h("span", { class: "no" }, h("span", { class: "sr" }, "No"), "\u2013")); }
   }
 
   // ---------- Pages ----------
-  const steps = () => [lookIds().length && ["looks", "Look"], ["parts", "Parts"], appIds().length && ["apps", "Apps"],
+  const steps = () => [lookIds().length && ["look", "Look"], ["parts", "Parts"], appIds().length && ["apps", "Apps"],
     offer.parts.menu && ["home-screen", "Home screen"], tongues().length && ["language", "Language"]].filter(Boolean);
   let here = { name: "home" };
   // After a redraw the keyboard is where it was: the same control has the same data-k.
@@ -420,34 +440,39 @@
       const box = $("strip"), at = box.scrollLeft;
       redraw(box, mini("", "birdOS", h("img", { src: "menu.png", alt: "", width: "360", height: "240" })), ids.slice(0, 14).map(id => mini(id, pkgs[id].name, h("img", { src: look(id).picture, alt: "", width: "360", height: "240", loading: "lazy" }))));
       box.scrollLeft = at;
+      drawWall();
     },
     start() { drawWearing(); },
     build() {
       const looks = pickedLooks(), apps = pickedApps(), hidden = hiddenRows().length;
       $("build-title").textContent = buildName();
-      $("build-line").textContent = lead("This is your build. Everything here can still change, and sizes are estimates until the release.", "Ready to go as it is. Everything here can still change.");
+      $("build-line").textContent = lead("All yours. Everything here can still change, and sizes are estimates until the release.", "Ready to go as it is. Everything here can still change.");
       const row = (id, what, says) => h("a", { class: "row", href: "#" + id }, h("span", { class: "row-what" }, what), h("span", { class: "row-is" }, says), h("span", { class: "row-go" }, "Change"));
       const others = looks.filter(id => id !== S.look).map(id => pkgs[id].name).concat(S.look ? "birdOS" : []);
       $("build-rows").replaceChildren(...[
-        lookIds().length && row("looks", "Look", (S.look ? pkgs[S.look].name : "birdOS") + (others.length && looks.length > 1 ? ". Also on the card: " + words(others) : "")),
-        row("parts", "Parts", S.sel.size ? cap(words([...S.sel].filter(i => !UNDER[i]).map(short))) : "Only what is always there"),
+        lookIds().length && row("look", "Look", (S.look ? pkgs[S.look].name : "birdOS") + (others.length && looks.length > 1 ? ". Also on your card: " + words(others) : "")),
+        row("parts", "Parts", S.sel.size ? cap(words(catalog.options.filter(o => S.sel.has(o.id)).map(o => short(o.id)))) : "Only what every build has"),
         appIds().length && row("apps", "Apps", apps.length ? words(apps.map(i => pkgs[i].name)) : "None"),
         offer.parts.menu && row("home-screen", "Home screen", (S.tiles.join() === catalog.menu.tiles.join() ? "The usual order" : words(shownTiles(S.tiles, S.apps).slice(0, 3).map(rootName)) + " first") +
           (hidden ? ". " + hidden + (hidden === 1 ? " entry" : " entries") + " hidden" : "")),
         tongues().length && row("language", "Language", tongue(S.start) + (S.langs.size ? ", also " + words([""].concat([...S.langs].sort()).filter(c => c !== S.start).map(c => tongue(c))) : "")),
-        h("a", { class: "row", href: "#systems" }, h("span", { class: "row-what" }, "Always there"), h("span", { class: "row-is" }, baseSystems().length + " systems, music and video"), h("span", { class: "row-go" }, "See"))
+        h("a", { class: "row", href: "#systems" }, h("span", { class: "row-what" }, "In every build"), h("span", { class: "row-is" }, baseSystems().length + " systems, music and video"), h("span", { class: "row-go" }, "See"))
       ].filter(Boolean));
       drawRoom();
       $("switch").replaceChildren(...catalog.presets.map(p => h("button", { type: "button", class: "chip", onclick: () => { choose(p.id); window.scrollTo(0, 0); focusOn($("build-title")); } }, presetName(p))));
       const mine = stored("birdos-mine"), box = $("linked");
-      box.hidden = !mine && !arrived;
-      if (!box.hidden) box.replaceChildren(...[h("p", null, arrived || "This build came from a link.", mine ? " Yours is kept." : ""),
+      box.hidden = !mine && !arrived && !swap;
+      if (swap) box.replaceChildren(h("p", null, swap.said), h("button", { type: "button", class: "linkish", onclick: () => { S = read(swap.text).s; swap = null; changed("Your build is back."); focusOn($("build-title")); } }, "Undo"),
+        h("button", { type: "button", class: "linkish", onclick: () => { swap = null; DRAW.build(); focusOn($("build-title")); } }, "OK"));
+      else if (!box.hidden) box.replaceChildren(...[h("p", null, arrived || "This build came from a link.", mine ? " Yours is kept." : ""),
         mine && h("button", { type: "button", class: "linkish", onclick: () => { const r = read(mine); stored("birdos-mine", null); arrived = ""; if (r) S = r.s; changed("Your own build is back."); focusOn($("build-title")); } }, "Go back to mine"),
         h("button", { type: "button", class: "linkish", onclick: () => { stored("birdos-mine", null); arrived = ""; DRAW.build(); focusOn($("build-title")); } }, mine ? "Use this one" : "OK")].filter(Boolean));
+      drawShare();
     },
+    look() { drawLooks(); },
     looks() { drawLooks(); },
     parts() {
-      $("parts-lead").textContent = "Every card has " + baseSystems().length + " systems, music and video. Add what else you want.";
+      $("parts-lead").textContent = "Every build plays " + baseSystems().length + " systems, music and video. These come on top.";
       redraw($("part-list"), catalog.options.map(o => {
         const on = S.sel.has(o.id);
         const own = o.packs.reduce((n, p) => n + (catalog.packs[p].download_bytes || 0), 0);
@@ -460,7 +485,7 @@
             const also = said.filter(i => i !== o.id).map(i => byId[i].name);
             changed(also.length && (now ? "Also added " + words(also) + ", which it needs." : "Also removed " + words(also) + ", which needed it."));
             const at = placeOfPart(o.id);
-            stage.menu.go(at[0], now ? at[1] : "");
+            demo(at[0], now ? at[1] : "");
           } });
       }));
     },
@@ -480,7 +505,7 @@
               if (now) S.apps.add(id); else S.apps.delete(id);
               changed();
               const r = a.rows[0];
-              if (r) stage.menu.go(r[0], now ? "app:" + id + "/" + r[1] : "");
+              if (r) demo(r[0], now ? "app:" + id + "/" + r[1] : "");
             } });
         })));
       });
@@ -488,15 +513,15 @@
     },
     "home-screen"() {
       const shown = shownTiles(S.tiles, S.apps), last = S.tiles.length - 1;
-      const move = (at, by) => { const t = S.tiles, id = t[at]; [t[at], t[at + by]] = [t[at + by], t[at]]; changed(); stage.menu.go("", id); stage.says.textContent = rootName(id) + " is number " + (at + by + 1) + "."; };
-      redraw($("tiles"), S.tiles.map((id, at) => {
+      const move = (at, by) => { const t = S.tiles, id = t[at]; [t[at], t[at + by]] = [t[at + by], t[at]]; changed(); demo("", id); stage.says.textContent = rootName(id) + " is number " + (at + by + 1) + "."; };
+      redraw($("tile-list"), S.tiles.map((id, at) => {
         const name = rootName(id), btn = (by, label, sign) => h("button", { type: "button", class: "mv", "data-k": "mv" + by + id, "aria-label": "Move " + name + " " + label,
           "aria-disabled": String(at + by < 0 || at + by > last), onclick: () => { if (at + by >= 0 && at + by <= last) move(at, by); } }, sign);
         return h("li", null, h("span", { class: "t-name" }, name, !shown.includes(id) && h("small", null, "Shows once you have an app for it")), btn(-1, "up", "\u2191"), btn(1, "down", "\u2193"));
       }));
       const free = catalog.menu.roots.map(r => r.id).filter(r => !S.tiles.includes(r));
       redraw($("spare"), free.map(id => {
-        const s = h("select", { id: "swap-" + id, "data-k": "swap" + id, onchange: () => { if (s.value) { S.tiles[S.tiles.indexOf(s.value)] = id; changed(rootName(id) + " is on your home screen."); stage.menu.go("", id); } } },
+        const s = h("select", { id: "swap-" + id, "data-k": "swap" + id, onchange: () => { if (s.value) { S.tiles[S.tiles.indexOf(s.value)] = id; changed(rootName(id) + " is on your home screen."); demo("", id); } } },
           h("option", { value: "" }, "choose"), S.tiles.filter(t => !catalog.menu.fixed.includes(t)).map(t => h("option", { value: t }, rootName(t))));
         return h("p", { class: "fit" }, h("label", { for: "swap-" + id }, "Put " + rootName(id) + " in place of"), " ", s);
       }));
@@ -508,13 +533,13 @@
         return rows.length && h("fieldset", null, h("legend", null, root.name), rows.map(r => {
           const stays = r.id === "menu-manage-appearance" && pickedLooks().length > 0, off = rowAbove(r), node = r.id.slice(5).replace(/-/g, ".");
           return h("label", { class: "mini-pick", style: "--in:" + r.depth }, h("input", { type: "checkbox", "data-k": "row" + r.id, checked: !off && !S.hide.has(r.id), disabled: off || stays,
-            onchange: e => { const now = e.target.checked; if (now) S.hide.delete(r.id); else S.hide.add(r.id); changed(); stage.menu.go(node.slice(0, node.lastIndexOf(".")), now ? node : ""); } }), r.name, stays && h("small", null, "stays: you switch looks there"));
+            onchange: e => { const now = e.target.checked; if (now) S.hide.delete(r.id); else S.hide.add(r.id); changed(); demo(node.slice(0, node.lastIndexOf(".")), now ? node : ""); } }), r.name, stays && h("small", null, "stays: you switch looks there"));
         }));
       }));
     },
     language() {
       const can = tongues();
-      const set = (c, on) => { if (on) { if (!S.langs.size) S.start = c; S.langs.add(c); } else { S.langs.delete(c); if (S.start === c) S.start = ""; } changed(); };
+      const set = (c, on) => { if (on) { if (!S.langs.size) S.start = c; S.langs.add(c); } else { S.langs.delete(c); if (S.start === c) S.start = ""; } changed(); demo("", ""); };
       redraw($("lang-list"), pick({ k: "lang-en", on: true, fixed: true, name: "English", desc: "Always there." }),
         can.map(c => pick({ k: "lang-" + c, on: S.langs.has(c), name: tongue(c), lang: c, desc: tongue(c, "en") + ".", run: on => set(c, on) })));
       const sel = $("start-in");
@@ -523,21 +548,7 @@
       sel.value = S.start;
       const want = ((navigator.languages || [navigator.language || ""])[0] || "").slice(0, 2).toLowerCase(), hint = $("lang-hint");
       hint.hidden = !can.includes(want) || S.langs.has(want);
-      if (!hint.hidden) hint.replaceChildren("Your browser is set to " + tongue(want, "en") + ". ", h("button", { type: "button", class: "linkish", onclick: () => { S.langs.add(want); S.start = want; changed(); focusOn($("start-in")); } }, "Start in " + tongue(want)));
-    },
-    share() {
-      $("share-title").textContent = PHONE ? "Take it with you" : "Share your build";
-      $("share-lead").textContent = PHONE ? lead("Send yourself the link and your whole build opens on any computer, ready for when birdOS is out. Works for friends too.", "Making the card needs a computer. Send yourself the link and your whole build opens there. Works for friends too.")
-        : "One link holds all of it. A friend opens it, sees your build and can change it into theirs.";
-      if (document.activeElement !== $("build-name")) $("build-name").value = S.name;
-      $("share-link").value = link();
-      $("share-said").textContent = "";
-      const mail = "mailto:?subject=" + encodeURIComponent(buildName() + " (birdOS)") + "&body=" + encodeURIComponent(lead("My birdOS build. Cards can be made once birdOS is out.", "Open this on a computer to make the card:") + "\n\n" + link());
-      const send = navigator.share && h("button", { type: "button", class: "btn", "data-k": "sh-a", onclick: () => { let p; try { p = navigator.share({ title: buildName(), text: "My birdOS. Open it, change it, make it yours.", url: link() }); } catch (e) { p = Promise.reject(e); } p.catch(e => { if (e.name !== "AbortError") said(false); }); } }, PHONE ? "Send the link" : "Share the link");
-      redraw($("share-acts"), send, h("button", { type: "button", class: "btn" + (send ? " quiet" : ""), "data-k": "sh-b", onclick: copy }, "Copy the link"),
-        h("a", { class: "btn quiet", href: mail, "data-k": "sh-c" }, "Email it to myself"),
-        PHONE && real() && h("a", { class: "more", href: "#card" }, "Make the card file on this phone instead"));
-      drawPoster();
+      if (!hint.hidden) hint.replaceChildren("Your browser is set to " + tongue(want, "en") + ". ", h("button", { type: "button", class: "linkish", onclick: () => { S.langs.add(want); S.start = want; changed(); demo("", ""); focusOn($("start-in")); } }, "Start in " + tongue(want)));
     },
     card() { if (goAhead && real() && !cannot() && (job.state !== "done" || job.of !== text())) { goAhead = false; make(); } goAhead = false; drawCard(); },
     features() { stage.menu.go("", ""); all(".see").forEach(b => b.setAttribute("aria-pressed", "false")); },
@@ -548,6 +559,39 @@
       if (name) $("install-look").textContent = "The first time it is the birdOS menu. " + name + " takes over after you first use Quit > Shutdown or Restart. That one time takes longer, with the screen dark, so let it finish.";
     }
   };
+  function drawShare() {
+    if (document.activeElement !== $("build-name")) $("build-name").value = S.name;
+    $("share-link").value = link();
+    $("share-said").textContent = "";
+    $("share-lead").textContent = (PHONE ? lead("Send it to yourself, and your whole build opens on your computer.", "Making the card needs a computer. Send yourself the link and your whole build opens there.")
+      : "Whoever opens it gets their own copy to change.") + " The link holds your choices and nothing about you.";
+    const mail = "mailto:?subject=" + encodeURIComponent(buildName() + " (birdOS)") + "&body=" + encodeURIComponent(lead("My birdOS build. Cards can be made once birdOS is out.", "Open this on a computer to make the card:") + "\n\n" + link());
+    redraw($("share-acts"), h("button", { type: "button", class: "btn", "data-k": "sh-a", onclick: shareIt }, "Share my build"),
+      navigator.share && h("button", { type: "button", class: "btn quiet", "data-k": "sh-b", onclick: copy }, "Copy the link"),
+      h("a", { class: "btn quiet", href: mail, "data-k": "sh-c" }, "Email it to myself"),
+      PHONE && real() && h("a", { class: "more", href: "#card" }, "Make the card file on this phone instead"));
+    drawPoster();
+  }
+  // The phone's own way to send a link, or else the link is copied.
+  function shareIt() {
+    if (!navigator.share) { copy(); return; }
+    let p;
+    try { p = navigator.share({ title: buildName(), text: "My birdOS. Open it, change it, make it yours.", url: link() }); } catch (e) { p = Promise.reject(e); }
+    p.catch(e => { if (e.name !== "AbortError") copy(); });
+  }
+  // A build that is new here hatches once. Without motion its picture is simply there.
+  let hatched = "";
+  function hatch() {
+    const now = text(), box = $("hatch");
+    if (now === hatched || STILL) return;
+    hatched = now;
+    const egg0 = '<svg viewBox="0 0 100 124"><path d="M50 6C76 6 94 48 94 74C94 102 75 118 50 118C25 118 6 102 6 74C6 48 24 6 50 6Z" fill="#FFF6E6" stroke="#0B0D15" stroke-width="7"/><g fill="#FF8A3C"><circle cx="36" cy="48" r="7"/><circle cx="66" cy="62" r="9"/><circle cx="33" cy="86" r="10"/><circle cx="68" cy="96" r="6"/></g></svg>';
+    box.innerHTML = egg0 + egg0 + ["#FF8A3C", "#FFD34D", "#B79CF5", "#FF8FB1", "#A9D8B8", "#FF8A3C", "#5B7DE8", "#FFD34D", "#FF8FB1", "#A9D8B8"].map((c, i) =>
+      '<i style="--c:' + c + ";--x:" + Math.round(Math.cos(i * .63 + .2) * 260) + "%;--y:" + Math.round(Math.sin(i * .63 + .2) * 330 - 90) + "%;--r:" + i * 70 + 'deg"></i>').join("");
+    box.hidden = false;
+    $("print").classList.remove("new"); void $("print").offsetWidth; $("print").classList.add("new");
+    setTimeout(() => { box.hidden = true; box.replaceChildren(); $("print").classList.remove("new"); }, 2600);
+  }
   const GROUPS = [["Games", ["achievements", "moonlight", "playtime", "scraper", "picture", "shortcuts", "games"]], ["Music, pictures and the web", ["radio", "photos", "kerf", "lgpt", "sunvox", "warbler-deck", "browser"]],
     ["Everyday", ["clock", "calculator", "files", "file-transfer", "battery", "screen", "brattoi"]], ["Saves", ["backup", "cloud", "syncthing", "romm"]], ["For tinkerers", ["terminal", "tailscale", "remote-access"]]];
   function pick(o) {
@@ -576,16 +620,22 @@
 
   // ---------- Looks ----------
   const KINDS = [["places", "Places and nature"], ["tiles", "Tiles and grids"], ["cards", "Cards and covers"], ["tech", "Old tech"], ["lists", "Clear lists"], ["friends", "Characters"]];
-  const TAGS = [["dark", "Dark"], ["light", "Light"], ["calm", "Calm"], ["colourful", "Colorful"], ["big", "Big and easy to see"], ["old", "Like old machines"], ["kids", "For children"]];
+  // The filters. A link can still name one of KINDS (#looks-places), which then shows beside them.
+  const TAGS = [["dark", "Dark"], ["light", "Light"], ["calm", "Calm"], ["old", "Retro"], ["big", "Big and clear"], ["kids", "For children"]];
+  const MORE = [["colourful", "Colorful"]];
+  const FEW = 11;
+  let allLooks = false;
   let tag = "";
   const hasTag = (id, t) => KINDS.some(k => k[0] === t) ? look(id).kind === t : t === "kids" ? parseInt(look(id).ages, 10) < 13 : (look(id).tags || []).includes(t);
   function lookWords(id) {
     const l = look(id), k = KINDS.find(x => x[0] === l.kind);
-    return [pkgs[id].name, id, lookAbout(id), l.like, k && k[1], l.words, TAGS.filter(t => hasTag(id, t[0])).map(t => t[1]).join(" "), l.ages && "kids children ages " + l.ages, l.moves ? "moving" : "still"].join(" ").toLowerCase();
+    return [pkgs[id].name, id, lookAbout(id), l.like, k && k[1], l.words, TAGS.concat(MORE).filter(t => hasTag(id, t[0])).map(t => t[1]).join(" "), l.ages && "kids children ages " + l.ages, l.moves ? "moving" : "still"].join(" ").toLowerCase();
   }
   // The menu a build starts with. One that isn't on the card yet takes the place of the last one.
   function wear(id) {
     peek = "";
+    // On the start page the screen may have left the window. What changes has to be seen.
+    if (here.name === "home" && stage.el.getBoundingClientRect().top < -80) stage.el.scrollIntoView({ block: "start", behavior: STILL ? "auto" : "smooth" });
     if (!started) { tryOn = id; hop(); render(); return; }
     if (S.look === id) return;
     if (id && !S.apps.has(id)) { if (S.look) S.apps.delete(S.look); if (!fits(id)) { S.apps.add(S.look); return; } S.apps.add(id); }
@@ -601,58 +651,95 @@
   function drawWearing() {
     [$("wearing"), $("wearing-2")].forEach(box => {
       box.hidden = started || !tryOn;
-      if (!box.hidden) box.replaceChildren("Whichever you pick wears " + pkgs[tryOn].name + ".", h("button", { type: "button", class: "linkish", onclick: () => wear("") }, "Take it off"));
+      if (!box.hidden) box.replaceChildren(pkgs[tryOn].name + " goes with whichever you pick.", h("button", { type: "button", class: "linkish", onclick: () => wear("") }, "Back to the birdOS menu"));
     });
   }
   function drawLooks() {
-    const ids = lookIds(), q = $("look-find").value.trim().toLowerCase().split(/\s+/).filter(Boolean), now = showing();
-    $("looks-title").textContent = "What should it look like?";
-    $("looks-lead").textContent = "Press one and it is on. " + ids.length + " to try" + lead(" here. They come to the handheld with the first release.", ".");
+    const ids = lookIds(), q = $("look-find").value.trim().toLowerCase().split(/\s+/).filter(Boolean), now = showing(), step = here.name === "look";
+    $("looks-title").textContent = step ? "What should it look like?" : ids.length + " looks";
+    $("looks-lead").textContent = step ? "Press one and it is on. Your card can hold more, to switch between on the handheld." : "Each is a whole menu with its own idea of what a handheld can be. Press one to see it move.";
     const box = $("look-tags"), at = box.scrollLeft;
-    redraw(box, [["", "All"]].concat(TAGS.slice(0, 4), KINDS, TAGS.slice(4)).filter(t => !t[0] || ids.some(id => hasTag(id, t[0]))).map(t => h("button", { type: "button", class: "chip", "data-k": "tag" + t[0], "aria-pressed": String(tag === t[0]),
+    redraw(box, [["", "All"]].concat(TAGS, KINDS.filter(k => k[0] === tag)).filter(t => !t[0] || ids.some(id => hasTag(id, t[0]))).map(t => h("button", { type: "button", class: "chip", "data-k": "tag" + t[0], "aria-pressed": String(tag === t[0]),
       onclick: () => { tag = t[0]; drawLooks(); } }, t[1])));
     box.scrollLeft = at;
-    const found = ids.filter(id => (!tag || hasTag(id, tag)) && q.every(w => lookWords(id).includes(w)));
-    $("look-count").hidden = !q.length && !tag;
+    const found = ids.filter(id => (!tag || hasTag(id, tag)) && q.every(w => lookWords(id).includes(w))), plain = !q.length && !tag;
+    const few = plain && !allLooks && ids.length > FEW + 2, shown = few ? found.filter((id, i) => i < FEW || id === now || started && S.apps.has(id)) : found;
+    $("look-count").hidden = plain;
     $("look-count").textContent = found.length ? plural(found.length, "look") : "No look like that. Try another word, such as sea, dark or cards.";
     const card = (id, name, src) => h("div", { class: "lk" }, h("button", { type: "button", class: "lk-on", "data-k": "wear" + id, "data-look": id, "aria-pressed": String(now === id), title: id ? lookAbout(id) : "", onclick: () => wear(id) },
       h("span", { class: "lk-pic" }, h("img", { src, alt: "", width: "360", height: "240", loading: "lazy" })), name),
       look(id).art && h("a", { class: "credit", href: look(id).art_url, target: "_blank", rel: "noopener" }, "Art: " + look(id).art),
-      started && id && id !== S.look && h("button", { type: "button", class: "lk-more", "data-k": "more" + id, "aria-pressed": String(S.apps.has(id)), title: S.apps.has(id) ? "On your card too" : "Bring it along too", "aria-label": "Bring " + name + " along too", onclick: () => bring(id, !S.apps.has(id)) }, S.apps.has(id) ? "\u2713" : "+"));
-    // Without a change in what is listed only the marks change, so pictures don't flicker.
-    redraw($("look-out"), (!q.length && !tag ? [card("", "birdOS", "menu.png")] : []).concat(found.map(id => card(id, pkgs[id].name, look(id).picture))));
-    $("looks-exp").replaceChildren("Looks are ", h("a", { href: "#q-experimental" }, "experimental"), ...(real() ? [". If one hangs, hold L2 and R2 while turning on to get the birdOS menu back, and tell us which."] : [". They still have to prove themselves on a handheld."]));
+      started && (id === S.look ? h("span", { class: "lk-first" }, "Your build starts with it") : !id ? h("span", { class: "lk-first" }, "Always on your card")
+        : h("button", { type: "button", class: "lk-more", "data-k": "more" + id, "aria-pressed": String(S.apps.has(id)), "aria-label": (S.apps.has(id) ? "On your card: " : "Also put on my card: ") + name, onclick: () => bring(id, !S.apps.has(id)) }, S.apps.has(id) ? "\u2713 On your card" : "+ Also put on card")));
+    redraw($("look-out"), (plain ? [card("", "birdOS", "menu.png")] : []).concat(shown.map(id => card(id, pkgs[id].name, look(id).picture))));
+    $("look-all-row").hidden = !few;
+    $("look-all").textContent = "Show all " + ids.length;
+    $("looks-exp").replaceChildren("Looks are ", h("a", { href: "#q-experimental" }, "experimental"), ...(real() ? [". If one hangs, hold L2 and R2 while turning on to get the birdOS menu back, and tell us which."] : [": they have hardly been used on a handheld yet."]));
     drawInfo();
   }
+  // Beside the screen: what the look is, and on the other steps, on a phone, whose look it is.
   function drawInfo() {
-    const id = showing(), l = look(id), box = $("look-info");
-    box.className = "look-info";
-    if (here.name !== "looks") { box.replaceChildren(); return; }
+    const id = showing(), l = look(id), box = $("look-info"), here1 = here.name === "looks" || here.name === "look";
+    box.className = "look-info" + (here1 ? "" : " only-small");
+    if (!here1) { box.replaceChildren(h("h2", null, id ? pkgs[id].name : "birdOS"), h("p", null, "Your look. It stays on while you choose.")); return; }
     const others = pickedLooks().filter(x => x !== S.look && started);
-    const facts = [l.moves === true && "Keeps moving for a while", l.moves === false && "Still until you press a button", l.ages && "Made for ages " + l.ages, id && notYet(id) && "Coming: not in this release yet"].filter(Boolean);
+    const facts = [l.moves === true && "Keeps moving for a while", l.moves === false && "Still until you press a button", l.ages && "Made for ages " + l.ages, id && notYet(id) && "Not in this release yet"].filter(Boolean);
     redraw(box, h("h2", null, id ? pkgs[id].name : "birdOS"), h("p", { class: "about" }, id ? lookAbout(id) : "Our own menu. Small, quick, and it has a quail."),
       facts.length && h("p", { class: "facts" }, facts.join(". ") + "."),
       l.art && h("p", null, h("a", { class: "credit", href: l.art_url, target: "_blank", rel: "noopener" }, "Art: " + l.art)),
       peek && h("p", { class: "doing" }, h("button", { type: "button", class: "btn", "data-k": "put-on", onclick: () => wear(id) }, "Use this look")),
       others.length > 0 && h("p", { class: "facts" }, "Also on your card: " + words(others.map(x => pkgs[x].name)) + "."));
   }
+  // Four real pictures on the start page. They move under a pointer or the keyboard.
+  const WALL = ["owlet", "roadrunner", "turnstone", "raven", "roller", "nightingale"];
+  function drawWall() {
+    const box = $("wall");
+    if (box.childNodes.length) return;
+    box.replaceChildren(...WALL.concat(lookIds()).filter((id, i, all) => look(id).picture && pkgs[id] && all.indexOf(id) === i).slice(0, 6).map(id => {
+      const pic = h("span", { class: "lk-pic" }, h("img", { src: look(id).picture, alt: "", width: "720", height: "480", loading: "lazy" }));
+      const move = () => { if (STILL || PHONE || !look(id).clip || pic.querySelector("video")) return; const v = h("video", { src: look(id).clip, playsinline: true, "aria-hidden": "true", tabindex: "-1" }); v.muted = v.loop = true; pic.append(v); play(v); };
+      const rest = () => { const v = pic.querySelector("video"); if (v) v.remove(); };
+      return h("a", { href: "#look-" + id, onpointerenter: move, onfocus: move, onpointerleave: rest, onblur: rest }, pic, h("strong", null, pkgs[id].name), h("span", { class: "desc" }, lookAbout(id)));
+    }));
+  }
 
   // ---------- Systems ----------
+  const MAKERS = [["Nintendo", "fc snes n64 gb gbc gba nds gw sgb vb pokemini"], ["Sega", "md ms gg 32x segacd saturn dreamcast segapico sg1000"], ["Atari", "a2600 a5200 a7800 lynx atari800 atarist"], ["NEC", "pce pcecd supergrafx"],
+    ["SNK", "neogeo neocd ngp"], ["Arcade", "mame fbneo cps1 cps2 cps3 atomiswave naomi hbmame"], ["Other consoles and handhelds", "coleco intv odyssey2 channelf vectrex ws supervision megaduck arduboy uzebox"],
+    ["Home computers", "amiga c64 cpc dos msx x68000 zx81 zxs"], ["Small made-up consoles", "pico tic80 wasm4 vircon32 chip8"], ["Games and engines", "doom quake cavestory scummvm easyrpg openbor portmaster"]];
+  const SYS_NAMES = { "sys-atarist": "Atari ST", "sys-easyrpg": "RPG Maker", "sys-scummvm": "ScummVM", "sys-supergrafx": "SuperGrafx", "sys-wasm4": "WASM-4", "sys-zx81": "ZX81", psp: "PSP", nds: "Nintendo DS" };
+  // What a person has to know before copying a game, in place of the catalog's words for builders.
+  const SYS_SAYS = { "sys-amiga": "Most games need a Kickstart ROM.", "sys-atarist": "Needs a TOS ROM. The free EmuTOS works as one.", "sys-cavestory": "Copy the free game's folder here, with Doukutsu.exe in it.", "sys-doom": "Copy a WAD file here, for example the free Freedoom.",
+    "sys-easyrpg": "For RPG Maker 2000 and 2003 games, one file for each game.", "sys-neocd": "Needs the Neo Geo CD BIOS, in the folder neocd.", "sys-ps": "Works without a BIOS. A real one is optional.", "sys-quake": "Copy the game's id1 folder here.",
+    "sys-saturn": "Most Saturn games are too heavy for this handheld. Some 2D games are playable, 3D ones mostly are not.", "sys-segacd": "Needs a Sega CD BIOS for each region you play.", "sys-sgb": "Game Boy games with the border and colors they bring.", "sys-vb": "In red and black, as on the original.",
+    psp: "", nds: "", portmaster: "PC games that people have made fit. Getting them needs Wi-Fi." };
+  const sysName = o => SYS_NAMES[o.id] || o.name;
   function drawSystems() {
-    const part = {};
+    const part = {}, q0 = $("sys-find").value;
     offer.choices.forEach(c => c.covers.forEach(i => { part[i] = c; }));
-    const q = $("sys-find").value.toLowerCase().replace(/[^a-z0-9]/g, "");
-    const plain = s => s.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, "");
-    const list = systems.filter(o => !q || plain(o.name).includes(q) || plain(o.folder).includes(q)).sort((a, b) => a.name.localeCompare(b.name));
-    $("sys-count").replaceChildren(...(q ? [list.length ? plural(list.length, "system") : "Nothing by that name. ", !list.length && h("a", { href: DISCORD_URL, target: "_blank", rel: "noopener" }, "Ask for it")] : [systems.length + " systems. " + lead("The ", "Try the "), h("a", { href: "#q-experimental" }, "experimental"), lead(" ones have hardly been played yet.", " ones and tell us how they run.")]).filter(Boolean));
-    $("sys-list").replaceChildren(...list.map(o => h("li", null, h("strong", null, o.name), experimental(o.id) && h("span", { class: "pill" }, "experimental"),
-      h("span", { class: "desc" }, (part[o.id] ? "Needs the part \u201c" + part[o.id].name + "\u201d. " : "") + (/^(RetroArch .* core|Standalone \w+)\.$/.test(o.desc) ? "" : o.desc)),
-      h("span", { class: "desc" }, "Games go in ", h("code", null, "ROMS/" + o.folder), (o.types || []).length > 0 && " as " + o.types.join(" "), o.bios.length > 0 && [". BIOS: ", o.bios.join(", ")].join("")))));
+    const plain = s => s.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, ""), q = plain(q0);
+    const list = systems.filter(o => !q || [o.name, sysName(o), o.folder].some(t => plain(t).includes(q)));
+    const tried = list.filter(o => !experimental(o.id)), rest = list.filter(o => experimental(o.id)), extra = systems.length - baseSystems().length;
+    $("sys-count").replaceChildren(...(q ? [list.length ? plural(list.length, "system") : "Nothing by that name. ", !list.length && h("a", { href: DISCORD_URL, target: "_blank", rel: "noopener" }, "Ask for it")]
+      : [systems.length + " in all: " + baseSystems().length + " in every build, and " + extra + " that come with a part you add."]).filter(Boolean));
+    const item = o => h("details", { class: "sys", open: q !== "" && list.length < 4 }, h("summary", null, sysName(o)), h("div", null,
+      h("p", null, "Games go in ", h("code", null, "ROMS/" + o.folder), (o.types || []).length > 0 && ", as " + words(o.types), "."),
+      (SYS_SAYS[o.id] || !(o.id in SYS_SAYS) && !/^(RetroArch .* core|Standalone \w+)\.$/.test(o.desc) && o.desc) && h("p", null, SYS_SAYS[o.id] || o.desc),
+      o.bios.length > 0 && h("p", null, "BIOS file: ", h("code", null, o.bios.join(", "))),
+      part[o.id] && h("p", null, "Comes with the part ", h("a", { href: "#parts" }, part[o.id].name), S.sel.has(part[o.id].id) && started ? ", which is in your build." : ".")));
+    const group = (name, of) => of.length > 0 && h("section", null, h("h3", null, name), h("div", { class: "systems" }, of.map(item)));
+    const order = (ids, of) => ids.map(i => of.find(o => o.id === "sys-" + i || o.id === i)).filter(Boolean);
+    const known = MAKERS.map(m => [m[0], order(m[1].split(" "), rest)]), seen = known.flatMap(m => m[1]);
+    $("sys-list").replaceChildren(...[
+      tried.length > 0 && h("section", { class: "tried" }, h("h2", null, "The ones we play ourselves"), h("div", { class: "systems" }, order("gb gba snes md pce ps n64 dreamcast nds psp".split(" "), tried).concat(tried.filter(o => !/^(sys-(gb|gba|snes|md|pce|ps|n64|dreamcast)|nds|psp)$/.test(o.id))).map(item))),
+      rest.length > 0 && h("div", null, h("h2", null, "And " + rest.length + " more"), h("p", { class: "hint" }, "Still ", h("a", { href: "#q-experimental" }, "experimental"), lead(": hardly played on a console yet.", ". Try one and tell us how it runs."))),
+      ...known.map(m => group(m[0], m[1])), group("More", rest.filter(o => !seen.includes(o)))].filter(Boolean));
   }
   let systems = [];
 
   // ---------- A picture of the build ----------
   let posterTurn = 0;
+  const shots = {};
   function drawPoster() {
     const c = $("poster"), x = c.getContext("2d"), turn = ++posterTurn, id = S.look && look(S.look).picture ? S.look : "";
     const looks = id ? pkgs[id].name : "", apps = pickedApps(), have = [...S.sel].filter(i => !UNDER[i]).map(short);
@@ -665,19 +752,22 @@
       const small = h("canvas", { width: "12", height: "9" }), s = small.getContext("2d");
       s.imageSmoothingQuality = "high"; s.drawImage(pic, 0, 0, 12, 9);
       x.imageSmoothingEnabled = true; x.imageSmoothingQuality = "high";
-      x.drawImage(small, 0, 0, 1200, 970);
-      x.fillStyle = "rgba(11,13,21,.5)"; x.fillRect(0, 0, 1200, 970);
+      x.drawImage(small, 0, 0, 1200, 1030);
+      x.fillStyle = "rgba(11,13,21,.5)"; x.fillRect(0, 0, 1200, 1030);
+      x.save(); x.translate(0, 60);
       x.fillStyle = "#0B0D15"; x.beginPath(); x.roundRect(110, 92, 980, 659, 30); x.fill();
       x.save(); x.beginPath(); x.roundRect(128, 110, 944, 623, 14); x.clip(); x.drawImage(pic, 128, 107, 944, 629); x.restore();
-      quail(x, 890, -14, .53);
+      quail(x, 930, -47, .72);
       x.textBaseline = "alphabetic"; x.fillStyle = "#FFF6E6";
       const fitted = (t, w, sizeAt, y) => { let n = sizeAt; do { x.font = font(w, n); n -= 2; } while (x.measureText(t).width > 980 && n > 18); x.fillText(t, 110, y, 980); };
       fitted(S.name || kindName() + withLook(), 800, 84, 844);
       fitted([S.name && kindName() + withLook(), line].filter(Boolean).join(". ") || "Only the essentials", 600, 40, 902);
       x.fillStyle = "#FF8A3C"; fitted("birdOS for the RG34XX-SP" + (id && look(id).art ? ". Art: " + look(id).art : ""), 700, 30, 948);
+      x.restore();
     };
     if (!id) { const m = birdMenu.make(stage.data, stage.art, () => {}); m.set(menuState()); paint(m.canvas); }
-    else picture(look(id).picture).then(paint).catch(() => {});
+    else if (shots[id]) paint(shots[id]);
+    else picture(look(id).picture).then(p => { shots[id] = p; paint(p); }).catch(() => {});
     const file = then => { try { c.toBlob(b => then(b), "image/png"); } catch (e) { then(null); } };
     const failed = () => { $("poster-said").textContent = "This browser didn't allow it. A screenshot works too."; };
     $("poster-acts").replaceChildren(h("button", { type: "button", class: "btn quiet", onclick: () => file(b => {
@@ -715,14 +805,14 @@
   }
   // Before the release: what the build is, and that the file is still to come.
   function drawSoon() {
-    $("card-title").textContent = "Your card is coming soon";
-    $("card-lead").textContent = buildName() + ", " + about(total().file) + ". birdOS isn't out yet, so there is no file to make.";
+    $("card-title").textContent = "No card to make yet";
+    $("card-lead").textContent = buildName() + ", " + about(total().file) + ". Cards can be made once birdOS is out. There is no date yet.";
     $("walk").hidden = $("card-next").hidden = true;
     $("card-status").textContent = STORES ? "Your build is kept in this browser. Its link brings it back anywhere." : "This browser keeps nothing. Your build's link brings it back.";
-    redraw($("card-acts"), h("a", { class: "btn", href: "#share", "data-k": "card-a" }, "Get my build's link"),
+    redraw($("card-acts"), h("a", { class: "btn", href: "#share", "data-k": "card-a" }, "Share my build"),
       h("a", { class: "btn quiet", href: DISCORD_URL, target: "_blank", rel: "noopener", "data-k": "card-c" }, "Hear when it's out"),
       h("button", { type: "button", class: "btn off", "aria-disabled": "true", "data-k": "card-b", onclick: () => toast("birdOS isn't out yet. Your build is ready for the day it is.") }, "Make my card", h("small", null, "coming soon")));
-    $("card-hint").textContent = "Once it is out, your browser puts the card file together right here, from exactly the parts you picked.";
+    $("card-hint").textContent = "Then your browser puts the card file together right here, from exactly the parts you picked.";
   }
   function drawCard(focus) {
     if (!real()) { drawSoon(); return; }
@@ -830,7 +920,8 @@
     return base + text();
   }
   function said(ok) {
-    $("share-said").textContent = ok ? "Copied." : "This browser didn't allow it. The link is marked above: copy it from there.";
+    if (ok) toast("The link to your build is copied.");
+    $("share-said").textContent = ok ? "" : "This browser didn't allow it. The link is marked above: copy it from there.";
     if (!ok) { $("share-link").focus(); $("share-link").select(); }
   }
   function copy() {
@@ -840,8 +931,10 @@
   }
 
   // ---------- Which page ----------
-  const OLD = { "": "home", top: "home", get: "build", make: "build", summary: "build", themes: "looks", converter: "move", "q-move": "move", folders: "systems", included: "systems", languages: "language", tiles: "home-screen", "menu-layout": "home-screen", source: "build", add: "build", send: "share", roadmap: "news", making: "news" };
-  const MAKER = ["build", "looks", "parts", "apps", "home-screen", "language"];
+  const OLD = { "": "home", top: "home", get: "build", make: "build", summary: "build", themes: "looks", converter: "move", "q-move": "move", folders: "systems", included: "systems", languages: "language", tiles: "home-screen", "menu-layout": "home-screen", source: "build", add: "build", share: "build", send: "build", roadmap: "news", making: "news", "good-to-know": "home" };
+  // Places on a page.
+  const WITHIN = { roadmap: "roadmap", making: "making", share: "share", send: "share", "good-to-know": "good-to-know" };
+  const MAKER = ["build", "looks", "look", "parts", "apps", "home-screen", "language"];
   const TITLE = document.title;
   // The start of a change from a link: what it said, for the notice on the build.
   let arrived = "", goAhead = false;
@@ -871,9 +964,10 @@
       if (!(history.state && history.state.build && started) && !/^(source|languages|options)=/.test(id)) arrive(location.hash);
       return { name: started ? "build" : "start" };
     }
-    const to = id === "roadmap" || id === "making" ? id : "";
+    const to = Object.hasOwn(WITHIN, id) ? WITHIN[id] : "";
     if (Object.hasOwn(OLD, id)) id = OLD[id];
-    if (id === "build" || id === "share" || id === "card") return { name: started ? id : "start" };
+    if (id === "build" || id === "card") return started ? { name: id, to } : { name: "start" };
+    if (id === "look") return { name: !lookIds().length ? started ? "build" : "start" : started ? "look" : "looks" };
     const kind = /^looks-([a-z]+)$/.exec(id), one = /^look-([a-z0-9-]+)$/.exec(id);
     if (id === "looks" || kind || one) {
       if (!lookIds().length) return { name: started ? "build" : "start" };
@@ -907,6 +1001,7 @@
     clearTimeout(placeTimer);
     closeMore();
     $("toast").classList.remove("on");
+    unshrink(); noDemo();
     here = where();
     const again = history.state && history.state.n;
     if (here.name === "build") setGuided(false);
@@ -920,40 +1015,44 @@
     if (shut) keep({ shut });
     window.scrollTo(0, again ? places[again] || 0 : 0);
     if (here.to && !again) $(here.to).scrollIntoView();
+    shrink();
+    if (here.name === "build" && !here.to) hatch();
     title();
-    if (!first) { const t = here.to ? $(here.to).querySelector("h2") : document.querySelector(".screen.on h1"); if (t) focusOn(t); }
+    if (!first) { const t = here.to ? $(here.to).querySelector("h2, .btn") : document.querySelector(".screen.on h1"); if (t) focusOn(t); }
   }
   function render() {
     const maker = MAKER.includes(here.name);
     document.body.dataset.on = here.name;
-    all(".screen").forEach(s => s.classList.toggle("on", s.dataset.screen === here.name));
+    all(".screen").forEach(s => s.classList.toggle("on", s.dataset.screen === (here.name === "look" ? "looks" : here.name)));
     $("maker").hidden = !maker;
     if (stage.menu) dock();
     if (DRAW[here.name]) DRAW[here.name]();
-    if (here.name !== "looks") $("look-info").replaceChildren();
-    const nav = here.name === "looks" && !started ? "looks" : maker || ["start", "share", "card"].includes(here.name) ? "build" : /^q-/.test(here.name) || here.name === "install" ? "help" : here.name === "systems" ? "features" : here.name;
+    if (maker && here.name !== "build") drawInfo(); else $("look-info").replaceChildren();
+    const nav = here.name === "looks" ? "looks" : maker || ["start", "card"].includes(here.name) ? "build" : /^q-/.test(here.name) || here.name === "install" ? "help" : here.name === "systems" ? "features" : here.name;
     all("[data-nav]").forEach(a => { if (a.dataset.nav === nav) a.setAttribute("aria-current", "true"); else a.removeAttribute("aria-current"); });
-    // Someone only looking through the looks is in no step of anything yet.
-    $("steps").hidden = !maker || !started;
+    // The page with all looks is a place to look around, not a step of a build.
+    $("steps").hidden = !maker || !started || here.name === "looks";
     if (!$("steps").hidden) {
-      const list = steps().concat([["build", "Your build"]]);
-      redraw($("steps"), h("ol", null, list.map(s => h("li", null, h("a", { href: "#" + s[0], "data-k": "step" + s[0], "aria-current": s[0] === here.name ? "step" : false }, s[1])))));
-      const on = $("steps").querySelector("[aria-current]");
-      if (on) $("steps").scrollLeft = on.offsetLeft - ($("steps").clientWidth - on.offsetWidth) / 2;
+      const list = steps().concat([["build", "Your build"]]), at = list.findIndex(s => s[0] === here.name);
+      redraw($("steps"), h("p", { "aria-hidden": "true" }, h("strong", null, list[at][1]), h("span", null, (at + 1) + " of " + list.length)),
+        h("ol", null, list.map((s, i) => h("li", { class: i <= at ? "past" : "" }, h("a", { href: "#" + s[0], "data-k": "step" + s[0], "aria-current": i === at ? "step" : false }, h("span", null, s[1]))))));
     }
     drawBar();
   }
   function drawBar() {
     const bar = $("bar"), n = here.name, list = steps(), at = list.findIndex(s => s[0] === n);
     const pick = n === "looks" && !started;
-    bar.hidden = !(n === "build" || at >= 0);
+    bar.hidden = !(n === "build" || n === "looks" || at >= 0);
     if (bar.hidden) return;
-    const go = $("bar-go");
-    $("bar-name").textContent = pick ? tryOn ? pkgs[tryOn].name + " is on" : "Nothing on yet" : S.name || (guidedHere ? "Your Custom build" : buildName());
+    const go = $("bar-go"), soon = n === "build" && !real();
+    $("bar-name").textContent = pick ? tryOn ? pkgs[tryOn].name + " is on" : "Nothing on yet" : buildName();
     $("bar-size").replaceChildren(...(pick ? [tryOn ? "Next, what goes with it" : "Press one to try it"] : describe()));
     $("bar-what").href = pick ? "#start" : "#build";
-    go.classList.toggle("off", n === "build" && !real());
-    if (n === "build" && !real()) {
+    go.classList.toggle("off", soon);
+    // Until there is a card to make, sharing is what a finished build is for.
+    $("bar-share").hidden = !soon;
+    bar.classList.toggle("two", soon);
+    if (soon) {
       go.replaceChildren("Make my card", h("small", null, "coming soon"));
       go.href = "#card";
     } else if (n === "build") {
@@ -962,10 +1061,23 @@
       go.href = PHONE && job.state !== "making" && !have ? "#share" : "#card";
     } else {
       const next = guidedHere && list[at + 1];
-      go.textContent = pick ? "Pick a build" : next ? "Next: " + next[1].toLowerCase().replace(" screen", "") : guidedHere ? "See your build" : "Done";
-      go.href = "#" + (pick ? "start" : next ? next[0] : "build");
+      go.textContent = pick ? "Pick a build" : n === "looks" ? "See your build" : next ? "Next: " + next[1].toLowerCase() : guidedHere ? "See your build" : "Done";
+      go.href = "#" + (pick ? "start" : n !== "looks" && next ? next[0] : "build");
     }
   }
+  // On a phone the screen gets small once the list below it is being read. Its place keeps its height, so nothing jumps.
+  const narrow = matchMedia("(max-width: 59.99rem)");
+  function unshrink() { $("side").classList.remove("small"); $("side").style.height = ""; }
+  function shrink() {
+    const side = $("side"), on = narrow.matches && MAKER.includes(here.name) && here.name !== "build" && window.scrollY > side.parentNode.offsetTop + 70;
+    if (on === side.classList.contains("small")) return;
+    if (!on) { unshrink(); return; }
+    side.style.height = side.offsetHeight + "px";
+    side.classList.add("small");
+  }
+  window.addEventListener("scroll", shrink, { passive: true });
+  narrow.addEventListener("change", () => { unshrink(); shrink(); });
+  $("bar-share").addEventListener("click", shareIt);
   $("bar-go").addEventListener("click", () => { goAhead = $("bar-go").getAttribute("href") === "#card"; if (!started && here.name !== "looks") changed(); });
   $("bar-what").addEventListener("click", () => { if (!started && here.name !== "looks") changed(); });
 
@@ -975,6 +1087,7 @@
     const n = lookIds().length;
     all("[data-if]").forEach(e => { e.hidden = e.dataset.if === "looks" && !n; });
     all('[data-count="looks"]').forEach(e => { e.textContent = n; });
+    all('[data-count="systems"]').forEach(e => { e.textContent = systems.length; });
     all("[data-soon]").forEach(e => { e.hidden = e.dataset.soon === "converter" ? !!CONVERTER_URL : real(); });
     all("[data-out]").forEach(e => { e.hidden = !real(); });
     if (real()) $("soon-bar").hidden = true;
@@ -985,15 +1098,20 @@
   document.addEventListener("click", e => { if (!e.target.closest("#nav")) closeMore(); });
   document.addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("menu-open")) { closeMore(); $("more-open").focus(); } });
   $("card-size").addEventListener("change", drawRoom);
-  $("start-in").addEventListener("change", () => { S.start = $("start-in").value; changed(); });
-  $("tiles-reset").addEventListener("click", () => { S.tiles = catalog.menu.tiles.slice(); changed("The usual order is back."); focusOn(document.querySelector(".screen.on h1")); });
+  $("start-in").addEventListener("change", () => { S.start = $("start-in").value; changed(); demo("", ""); });
+  $("tiles-reset").addEventListener("click", () => { S.tiles = catalog.menu.tiles.slice(); changed("The usual order is back."); demo("", ""); focusOn(document.querySelector(".screen.on h1")); });
   $("look-find").addEventListener("input", () => { tag = ""; drawLooks(); });
   $("dice").addEventListener("click", () => {
-    const ids = [...document.querySelectorAll("#look-out [data-look]")].map(b => b.dataset.look).filter(id => id && id !== showing());
+    const all = !tag && !$("look-find").value.trim(), ids = (all ? lookIds() : [...document.querySelectorAll("#look-out [data-look]")].map(b => b.dataset.look)).filter(id => id && id !== showing());
     if (!ids.length) return;
     const id = ids[Math.floor(Math.random() * ids.length)];
     wear(id);
     if (innerWidth >= 960) { const b = document.querySelector('[data-look="' + id + '"]'); if (b) b.scrollIntoView({ block: "center", behavior: STILL ? "auto" : "smooth" }); }
+  });
+  $("look-all").addEventListener("click", () => {
+    const from = $("look-out").querySelectorAll(".lk-on").length;
+    allLooks = true; drawLooks();
+    const b = $("look-out").querySelectorAll(".lk-on")[from]; if (b) b.focus({ preventScroll: true });
   });
   $("sys-find").addEventListener("input", drawSystems);
   $("share-link").addEventListener("focus", () => $("share-link").select());
@@ -1010,7 +1128,7 @@
     b.addEventListener("click", () => { if (CONVERTER_URL) window.open(CONVERTER_URL, "_blank", "noopener"); else toast("The converter isn't out yet. We'll say so on the Discord."); });
   });
   $("film").classList.toggle("standin", !FILM_URL);
-  $("film").replaceChildren(FILM_URL ? h("a", { href: FILM_URL, target: "_blank", rel: "noopener" }, "Watch them side by side") : h("div", null, h("strong", null, "The film is coming"), h("p", null, "We'll film birdOS next to other systems on the same handheld: starting, opening a game and going back.")));
+  $("film").replaceChildren(FILM_URL ? h("a", { href: FILM_URL, target: "_blank", rel: "noopener" }, "Watch them side by side") : h("div", null, h("strong", null, "The film is still to come"), h("p", null, "We will film birdOS next to other systems on the same handheld: starting, opening a game and going back.")));
   let shut = $("soon-bar").hidden;
   $("soon-close").addEventListener("click", () => {
     $("soon-bar").hidden = shut = true;
@@ -1049,6 +1167,7 @@
     systems = c.options.filter(o => o.folder && !offer.hidden.includes(o.id) && ["supported", "untested"].includes(o.status));
     catalog = birdPlans.offered(c);
     catalog.options.forEach(o => { byId[o.id] = o; });
+    Object.keys(UNDER).forEach(id => { const o = byId[id]; if (o && byId[UNDER[id]] && !o.requires.includes(UNDER[id])) o.requires = o.requires.concat(UNDER[id]); });
     return Promise.all([real() ? getImage() : null, getJSON("apps.json").then(m => { meta = m; }, () => {}), pictures]);
   }).then(got => {
     const [data, backdrop, shot] = got[2];

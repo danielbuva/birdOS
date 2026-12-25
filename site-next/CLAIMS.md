@@ -1,11 +1,13 @@
 # What the page says that isn't true yet
 
 The page is made to be public before the release. Until `offer.download` in the catalog is set, everything can be tried,
-nothing is made or saved but the picture of a build, and what isn't there yet says "coming" where it is claimed.
+nothing is made or saved but the picture of a build. The banner says so, the buttons that do nothing yet say "coming soon", and one line
+in each section with unfinished features says that we are still finishing them. There is no mark on each item, so **before the page goes
+public, read the tables below against those lines.**
 Checked against the documents on 2026-12-24. "On no unit" means only tests on a computer or an emulated handheld.
 
-**The day `offer.download` is set, every mark with `data-soon` goes away** and the text with `data-out` shows. Before that,
-go through the tables below. For what still isn't true, take `data-soon` off its mark in `index.html` and it stays.
+**The day `offer.download` is set, everything with `data-soon` goes away** and the text with `data-out` shows. Before that,
+go through the tables below. A feature that still isn't true has to leave the page, or `data-soon` comes off its section's line.
 The list `COMING` in `menu.js` does the same for the menu on the page.
 
 ## Still to come on the page
@@ -14,7 +16,10 @@ The list `COMING` in `menu.js` does the same for the menu on the page.
 | --- | --- | --- |
 | Banner | "Coming soon". Closing it is remembered | A release. Take it out of `index.html` then |
 | Make my card | The button says coming soon. No file is made | A published release: `offer.download` and `card/card.json`. The real path runs by itself then |
-| Home, film | A box that says it is coming | The [benchmark](../docs/CFW_BENCHMARK.md) film. Set `FILM_URL` in `app.js` |
+| How we measured (`#q-speed`), film | A box that says it is still to come | The [benchmark](../docs/CFW_BENCHMARK.md) film. Set `FILM_URL` in `app.js` |
+| Your build | Sharing is the main button, the card button says coming soon | The same release. Then the card button takes the main place by itself |
+| No release date, start page | "No release date yet" | A release |
+| Hear about releases | GitHub's Watch and the release feed. The feed is empty until then | Check once that both work without being signed in to our account |
 | Get the converter | The button says coming soon | A signed program for each system. Set `CONVERTER_URL`. Its marks (`data-soon="converter"`) follow that, not the release |
 | Sizes | "about" | Real sizes come with `card.json`. Looks and apps show none |
 | News | "On the way" | A release, and its real list of changes |
@@ -26,6 +31,7 @@ The list `COMING` in `menu.js` does the same for the menu on the page.
 | --- | --- |
 | A card file with exactly your parts | Never run on a handheld ([M15](../docs/ALPHA.md#what-blocks-each-release)) |
 | 63 looks and 28 apps to put on it | No package is published, no app has run on a handheld, no look is measured |
+| "The ones we play ourselves" (Systems) | `offer.tried` in the catalog. Everything else is listed as experimental |
 | Experimental: "It works in our tests" | True for host tests and emulation only. Untried parts need a first run |
 | Four steps with Raspberry Pi Imager | A stranger's first install was never done (M10) |
 | Works on 2 GB | Tried on our three units, few cards |
@@ -85,6 +91,8 @@ The list `COMING` in `menu.js` does the same for the menu on the page.
   after its other steps and uploads OUT. Then it also has to start on changes to `site-next/`, `apps/` and `launcher/`.
 - `configurator/test_configurator.py`, which the workflow runs, reads the script of the old `site/index.html`. It has to
   change before the new page takes that place.
+- An addition such as 32-bit ports or the ScummVM ones brings what it belongs to (`UNDER` in `app.js`). The catalog says so only for 32-bit ports.
+- A build begun with Custom carries `own=1` in its link and keeps that name.
 - A look with `"off": true` keeps its entry in `catalog.json`. The page doesn't show it and its files are not published.
 - The name shown for the file is `offer.version`, now `0.1.0-alpha.1`.
 - After a change to the menu run `python3 site-next/publish.py --menu`.
