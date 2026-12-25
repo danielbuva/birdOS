@@ -20,6 +20,19 @@ saturn_sh2=0
 # Tiles and sprites of the Saturn read eight or sixteen pixels at a time. Measured on B with mesa-upload.patch: 10 to 29%
 # less of the game's thread. Off until docs/GAMING_STACK.md, "Before the Saturn changes go on", has passed.
 saturn_draw=0
+# Repairs to the N64 pictures written after build 20's emulator was closed. All off: that is build 20's emulator. Each
+# is switched on alone, in the build that runs on C while C plays the games it names (docs/HANDHELD_CHECKS.md, "N64
+# repairs, one at a time"); any mix of them applies (kernel/rocknix/tests/test-n64-switches.py).
+# Rocket: Robot on Wheels is black on gles2n64: a drawing area set once, in the first list.
+n64_area=0
+# Vigilante 8 on gles2n64: the sky.
+n64_sky=0
+# Snowboard Kids 2's round blend between two pages.
+n64_mask=0
+# Less work with the depth picture in GLideN64's games. No picture changes.
+n64_nearer=0
+# Gauntlet Legends: triangles handed to the picture chip itself.
+n64_left=0
 # World Driver Championship's and Stunt Racer 64's graphics lists read by GLideN64, not run in the interpreter.
 # Off until C has shown both beside the interpreter (tools/a53/gaming-trial/PARALLEL.md, "Boss Game Studios' program").
 n64_boss=0
@@ -181,18 +194,18 @@ cores_prepare_source() {
             if (( n64_page )); then recipe_patch "$recipe/parallel-return.patch" -p1 --fuzz=0; fi
             recipe_patch "$recipe/parallel-late.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-leave.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/parallel-area.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-haze.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-dots.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-twice.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-rows.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-wrap.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/parallel-sky.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/parallel-mask.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-turn.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-border.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/parallel-nearer.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/parallel-left.patch" -p1 --fuzz=0
+            if (( n64_area )); then recipe_patch "$recipe/parallel-area.patch" -p1 --fuzz=0; fi
+            if (( n64_sky )); then recipe_patch "$recipe/parallel-sky.patch" -p1 --fuzz=0; fi
+            if (( n64_mask )); then recipe_patch "$recipe/parallel-mask.patch" -p1 --fuzz=0; fi
+            if (( n64_nearer )); then recipe_patch "$recipe/parallel-nearer.patch" -p1 --fuzz=0; fi
+            if (( n64_left )); then recipe_patch "$recipe/parallel-left.patch" -p1 --fuzz=0; fi
             if (( n64_boss )); then recipe_patch "$recipe/parallel-boss.patch" -p1 --fuzz=0; fi
             if (( n64_shorter )); then
                 recipe_patch "$recipe/parallel-interrupts.patch" -p1 --fuzz=0
