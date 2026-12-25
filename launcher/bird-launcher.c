@@ -5595,7 +5595,7 @@ static const char *pending_launch_name(
         catalog_media_category_first(pending->active_index) + pending->index);
 }
 
-static void draw_pending_status(const struct launcher_palette *palette) {
+static __attribute__((noinline, minsize)) void draw_pending_status(const struct launcher_palette *palette) {
     const char *prefix;
     const char *name;
     u32 prefix_length;
@@ -8556,13 +8556,9 @@ static __attribute__((noinline, minsize)) void take_resume_note(void) {
     if (count < 0) return;
 #if BIRD_CHARGER_START
     {   /* A charger start opens no game: the note waits for the next one. */
-        char reason[48], cable[4];
+        char reason[48];
         long n = read_small_file(CHARGER_START_REASON, reason, sizeof(reason));
-        if (charger_reason(reason, n) &&
-            read_small_file(CHARGER_START_CABLE, cable, sizeof(cable)) > 0 && cable[0] == '1') {
-            log_text("resume_note result=kept start=charger\n");
-            return;
-        }
+        if (charger_reason(reason, n)) return;
     }
 #endif
     if (fixed_unlink(RESUME_NOTE) < 0) return;
