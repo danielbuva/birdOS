@@ -483,6 +483,7 @@ most of these. Each fault was then rebuilt in a cartridge of our own, repaired a
 | Found on the way | gln64 mirrored what was laid out exactly twice | [parallel-twice](../../system/parallel-twice.patch) | |
 | Vigilante 8: trails and old pictures in the sky | A corner with W = 0 is lost in the handheld's driver, and its triangle with it | [parallel-sky](../../system/parallel-sky.patch) | owed |
 | Snowboard Kids 2: one colour in the round blend before a race | The hole, drawn into the memory for depth, came onto the screen | [parallel-mask](../../system/parallel-mask.patch) | owed |
+| GoldenEye: turned words on the tabs of the briefing page are faint boxes | gln64 swapped the steps of a turned rectangle | [parallel-turn](../../system/parallel-turn.patch) | owed |
 | Choro Q 64 2 with GLideN64: torn signs | GLideN64 took the frontend's row length for its own | [parallel-rows](../../system/parallel-rows.patch) | right |
 
 All but the last are scenes of [check-n64-commands.py](../../cloud/check-n64-commands.py), that is

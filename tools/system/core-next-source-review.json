@@ -378,6 +378,7 @@
       "tools/system/parallel-small.patch",
       "tools/system/parallel-start.patch",
       "tools/system/parallel-textures.patch",
+      "tools/system/parallel-turn.patch",
       "tools/system/parallel-twice.patch",
       "tools/system/parallel-wrap.patch"
     ],
