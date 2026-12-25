@@ -145,5 +145,5 @@ Run it like the [others](../power-model/README.md#run-it). A second on four core
   without the word and a `trial.conf` it starts as before (read, 2026-12-25). There a `trial.conf` that stands in for a missing `extlinux.conf` is lost after an unfinished start,
   which U-Boot takes: only the locked part has the rule against it.
 - Which steps fail is made up, not measured. How likely a half good session is, nobody knows.
-- The ROM always reads the first stage. [A card still sending at a restart](../../kernel/bird-boot/README.md#a-card-that-was-still-sending) has to be tried on A.
+- The ROM always reads the first stage. [A card still sending at a restart](../../kernel/bird-boot/README.md#a-card-that-was-still-sending) was tried on A: read three times of three, with one card.
 - Caches, times, sizes, BL31 and the lamp are not in it. Neither is a card or a U-Boot that is itself damaged.

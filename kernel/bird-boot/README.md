@@ -48,7 +48,8 @@ starts, otherwise with the card in a reader. **Open:** a fall back to U-Boot fro
 
 ## Leaving while the archive still arrives
 
-**Experiment, off, on no unit. The loader file on A is built from `5939d035` and does not have it.** The card's
+**On for the build after 20 (`late_archive=1` and both words). It needs a loader file from `43ded73e` on, which no unit has yet: the one
+on A is built from `5939d035` and waits itself.** The card's
 controller needs no processor once it has its list. So bird-boot can start the early archive's read, finish the kernel
 beside it and jump. The archive's 35 ms then pass while Linux starts, which looks at it only 60 ms in. The idea
 comes from the [loader study](../../docs/LOADER_STUDY.md#1-the-card-runs-on-across-the-jump).
@@ -56,7 +57,7 @@ comes from the [loader study](../../docs/LOADER_STUDY.md#1-the-card-runs-on-acro
 - **It happens only if the selector says `bird.unfinished=1` and `bird.archive=late`**, and the archive is one piece on
   the card. Otherwise bird-boot waits as before. A build may say the second word only if its kernel has
   [`late-archive.patch`](../../tools/system/late-archive.patch) (`late_archive=1` in `kernel.sh`), because an older kernel
-  would unpack what isn't there yet. No build has these words yet.
+  would unpack what isn't there yet. The words are in main's selector since 2026-12-25.
 - **bird-boot** puts the controller's list behind the archive, in memory the tree reserves, and says in
   `bird,late-archive` how many bytes come. It waits until the card has accepted the command and looks for errors once more before the jump.
 - **Linux** waits before it unpacks, checks what bird-boot checks (controller, card, every piece's last word) and drops
@@ -71,29 +72,34 @@ comes from the [loader study](../../docs/LOADER_STUDY.md#1-the-card-runs-on-acro
   ([check-two-lines.py](../../tools/cloud/check-two-lines.py) `--late`). Without the clock's step or without the stop the check fails.
 - **It can't show** what a real cache holds, how the boot ROM takes a card that is still sending, or whether Linux's clock
   driver disturbs a running read. By source that driver writes MMC0's PLL the values it already has.
-- **The gain is an estimate:** the archive's 35 ms, less what is left to unpack of the kernel, which no longer hides behind it.
+- **On A from memory (M, 2026-12-25, 28 of 28 starts clean, medians in ms).** Linux found the archive complete each time and lost 0.1 ms on
+  looking. Menu, storage and applications by Linux's own clock didn't change. No card error, every card check clean, three memory tests without an error:
+
+| First instruction to the menu | bird-boot waits | Linux waits | Sooner |
+| --- | ---: | ---: | ---: |
+| Kernel in zstd (5 and 5) | 366.4 (365.1 to 370.2) | **337.7** (336.5 to 340.2) | 29 |
+| Two halves (8 and 8) | 335.8 (332.9 to 343.9) | **302.9** (300.7 to 312.1) | 33 |
+
+- **The count** is cleared by `bird-crashlog`, once the data partition is there. Whoever switches off before that gets one start through U-Boot, which clears it.
 
 ### A card that was still sending
 
-**Owed on A before it is switched on**, and possible today, with any loader and no other kernel. A restart normally takes half a
-second, and by then the card has finished. Only a watchdog that ends a hanging start can cut a read in the middle, and then
+**Passed on A, 2026-12-25, three of three:** back in its own build by itself after 23 s, first stage entered at 27.6 ms as after an ordinary
+restart (27.8), card found as always, no card error, card checks clean. A restart normally takes half a second, and by then the card
+has finished. Only a watchdog that ends a hanging start can cut a read in the middle, and then
 the boot ROM has to read that card. [card-cut.c](check/card-cut.c) makes this happen: it is the whole early archive of one trial,
-reads without a pause, writes nothing and mounts nothing. In the emulator the card was sending at 4 of 4 restarts.
+reads without a pause, writes nothing and mounts nothing.
 
 ```sh
 trial.py BOOT PAYLOAD OUT --hang --initrd card-cut.cpio.gz --append "rdinit=/none panic=0"
 ```
 
-It passes when the card's own build is back about 25 s later and `bird,spl-ticks` begins as after an ordinary restart. Three times is enough.
-**Somebody has to be beside A:** the watchdog brings the unit out of Linux, but nothing watches the boot ROM. If it can't read the
-card, A stays dark until the reset button is pressed. That is then the answer: the late archive stays off.
+**What it can't show:** the unit keeps nothing of the hung moment. That the card was sending at that instant rests on the emulator (4 of 4
+restarts) and on how the program reads. One card was tried. If a boot ROM ever can't read such a card, the unit stays dark until the reset button is pressed.
 
-### Switching it on
+### Before a loader file goes out with it
 
-1. `bird-boot` is on the card, and the trial above has passed.
-2. `late_archive=1` in `kernel.sh` and `bird.unfinished=1 bird.archive=late` in the release's `extlinux.conf`, both in one commit. A host test
-   refuses the second without the first. A build without the words, also after going back, starts as before.
-3. The complete guest, then eight starts on A from memory with and without the words.
+Its starts from the card on A. A build without the words, also after going back, starts as before.
 
 ## Differences from U-Boot at the jump
 
