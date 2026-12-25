@@ -96,6 +96,7 @@ tries ends it too and counts as a crash. A menu that hangs with its picture up i
   reading views that are not there. The entry now carries correctness: keep it, or give the script a wait of its own.
 - **The small player** ([apps/player](../../apps/player/README.md), off) starts without PipeWire, so only `bird-run`'s own wait keeps it
   from starting before the views. That holds, and without that wait the model finds it.
+  The same wait keeps RetroArch when it starts beside the sound server (`sound_late`, off).
 - **It does not wait for ever.** A hung `bird-mounts` gives 30 s, then a message and the menu, for every RetroArch game
   (worst case 60 s with a contract that is just as slow). The script's path blocks in `systemctl start pipewire` instead,
   for up to 90 s (read from the code).

@@ -82,6 +82,26 @@ The thread for the loader's safety took this order, with its loader part written
 `extlinux.conf`. It holds if the locked part then stays with `previous.conf`, the old build puts itself back before it clears the words, and arming comes before switching.
 Even so **it can't hold when the words are lost** (an empty or pulled battery): nothing knows of `previous.conf` any more.
 
+### Against the final candidate
+
+`da698e31`, built from 3d9a134b7, on no card. 2026-12-25: every row of [where each failure ends](../../docs/LOADER_PATHS.md#where-each-failure-ends) read against the model, `lock.c` and the first stage's patches.
+**No row ends elsewhere than in the model.**
+
+| Row of the map | Here |
+| --- | --- |
+| Boot ROM: one copy or both without a first stage | `writes`, and the [real script](#the-real-script) |
+| First stage: a session that hangs, images from the other copy, three starts in a row that end in it or BL31, no word in the clock chip | `split`, `starts` and `writes` |
+| Locked part: all rows | `split`. [steps.py](steps.py) runs this `lock.c`: 0 of 11.9 million runs differ |
+| BL31 found no power chip | Read only: one restart. The next start has a count and goes on without asking for the chip |
+| `START`: gives up, restarts, hangs, its Linux hangs | `split`. The second core is in `cores` |
+| U-Boot at the count 0, 1 and 2 | `split`. From 2 on it isn't watched, so what hangs there stays dark until a person switches off and on |
+| The opening for the deeper sleep | `split`, with a wake program that isn't written. One difference: a bad program goes on into an ordinary start here, and restarts first in the model |
+
+**The file's own numbers,** counted from its bytes: both copies are the same to the byte and end before sectors 512 and 1024, both checksums that the ROM asks for are right, so are those of BL31 and
+the locked part that the first stage carries for the other copy, and U-Boot's in the locked part. The writer knows it as a locked part.
+
+**Not shown by any of this:** wrong bytes in BL31 or the locked part (nobody looks, only the order of the writes keeps them out), a first stage that is whole and wrong, and all that only a handheld can say.
+
 ### Against the map of `43ded73e`
 
 Every row of [where each failure ends](../../docs/LOADER_PATHS.md#where-each-failure-ends), 2026-12-25. `starts` is today's bird-boot, `split` the one to come.
@@ -121,7 +141,7 @@ The model is written by hand, so a proof here says nothing about a loader file u
    | 19f01c78c | 11.9 million runs, 29,696 end elsewhere for one reason: at the count 3 a `START` that is no good doesn't lead to the [spare build](#a-spare-build). With `unfinished < SPARED` in `step_spare()` none do |
    | db629e847 | That line is in. 0 of 11.9 million runs differ |
    | 487da0ee5 | A program error in the locked part's own read is counted, and leads to U-Boot after two starts. **A read of the spare that never ends still came back for ever,** as the read before it took the mark away. Mended in 76b4c0971 |
-   | 76b4c0971 | 0 differ. In the model a read that never ends (a `START`, the spare, U-Boot) comes to a build, U-Boot or the light after at most 12 starts, with one failure and two power cuts on top |
+   | 76b4c0971, on main | 0 differ. In the model a read that never ends (a `START`, the spare, U-Boot) comes to a build, U-Boot or the light after at most 12 starts, with one failure and two power cuts on top |
 3. **Each kind of start on the emulated board,** with the built file: the words and the fault put in, and who starts and which words are left compared with the model.
    [check-bird-boot.py](../cloud/check-bird-boot.py) has a part of these cases for today's bird-boot.
 4. **Updates as in [replay.py](../update-model/replay.py):** the real updater ended before each write, the folders compared.
@@ -154,17 +174,19 @@ with half written images runs into them and stays dark until the card is in a re
 `python3 -B write-cuts.py` runs `write_area()` itself on a card of ten sectors. A cut leaves any part of what was written between two flushes, and from every card that comes
 out each file is written again: the same, another new one, or the way back. It goes on until no new card comes out, so there is no limit on the cuts. 2026-12-25, 4,700 writes:
 
+The writer of that day had two faults, both repaired since:
+
 | Found | Needs |
 | --- | --- |
 | **On the way back to a loader without a copy that lies across sector 512** (`fe50103b`), the copy's header stays while its images are written over. A cut there starts a mixture | One cut |
 | **The copy is half written, then the way back to a loader without one.** The script takes a copy with a header for a whole one and clears the front, which was the only whole one | Two cuts, with another file in between |
 
-With the repair of both, none of these cards starts a mixture, and none is dark unless `fe50103b` is the old file or the new one. It has only one place, so a moment
+Now a half copy has no header, and the way back begins with the card's own whole front at sector 512. In 2,800 writes none of these cards starts a mixture, and none is dark unless `fe50103b` is the old file or the new one. It has only one place, so a moment
 without any loader stays. U-Boot can be missing behind a first stage that starts, until the write is done.
 **Not covered:** a header sector that tears (`--torn` shows it), and the backup. A second try saves the card as the first one left it, so its newest backup may have
-a broken U-Boot behind a good first stage. The first backup is the way back.
+a broken U-Boot behind a good first stage. The first backup is the way back, and the writer names it.
 
-The second copy needs no new code: the ROM looks there by itself, today's first stage then reads its images 496 sectors further on
+The second copy needs no new code: the ROM looks there by itself, a first stage without fixed places then reads its images 496 sectors further on
 (U-Boot's own code, and [the linked replay](../../kernel/uboot-fast/check/spl_session.py) runs it), and it costs no time at a start. It needs
 U-Boot behind bird-boot at sector 1024 (since 2026-12-25, for the next file), and at another place (2048) in every second file, so that
 the old file's U-Boot is never overwritten. The first such write on A only loses U-Boot for its length. Over `fe50103b`, whose

@@ -12,7 +12,7 @@ a803261850f370f6  tools/system/bird-init.c:timer
 d703e096cbec4077  tools/system/bird-run.h:contracts
 ca03008a50488a67  tools/system/bird-run.h:wait_contract
 cdb14660ad4862ac  tools/system/bird-run.h:wait_views
-50c069372f23c021  tools/system/bird-run.h:session
+cc2785d916cdb439  tools/system/bird-run.h:session
 30c09a767c8358f7  tools/system/bird-init.c:card_stuck
 7a1a4caebacfb832  tools/system/bird-init.c:arm_timer
 768efa8b8700bcd7  tools/system/bird-init.c:awaiting_end
@@ -37,8 +37,8 @@ f9f5737649099be6  kernel/rocknix/stock-root/supervisor.sh:leave_own_theme
 79a71dc8374bb63e  kernel/rocknix/stock-root/supervisor.sh:menu_crashed
 3bb45b9dbf26d2ca  kernel/rocknix/stock-root/supervisor.sh:read_completed_handoff_action
 655cb8c41792180b  kernel/rocknix/stock-root/supervisor.sh:dispatch_handoff_action
-63474f2a77e4c2eb  tools/system/bird-first.h
-e6632510023d3c04  launcher/bird-launcher.c:probe_storage
+3aaaf9b387756676  tools/system/bird-first.h
+0e3872c52da427e4  launcher/bird-launcher.c:probe_storage
 6923e9fcc0b6a89a  launcher/bird-launcher.c:select_current
 c7d94f5427b1fddd  launcher/bird-launcher.c:write_handoff_action
 0742f91290053a0d  kernel/rocknix/stock-root/bird-early.sh:root-ready
