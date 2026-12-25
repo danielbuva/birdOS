@@ -111,6 +111,8 @@ type Seen struct {
 	System  string  `json:"system"`
 	Half    bool    `json:"half"`
 	Backups []About `json:"backups"` // files this card can go back with, the last one first
+	Saved   *About  `json:"saved"`   // half done: what the card held before, saved by going back
+	Missing string  `json:"missing"` // half done: where the backup it needs was
 	Rate    int64   `json:"rate"`    // bytes a second it was read with just now, 0 unknown
 	Suggest string  `json:"suggest"` // a new backup of it
 	Birds   bool    `json:"birds"`   // it was made by this program
@@ -149,6 +151,14 @@ func (s *server) open(name string) (any, error) {
 		out.System = detect(seen.c)
 	}
 	out.Backups = history(seen.id)
+	if seen.half {
+		out.Saved = kept(seen.id)
+		if len(out.Backups) == 0 {
+			out.Missing = noted("made", seen.id)
+		}
+	} else if k := kept(seen.id); k != nil && !slices.ContainsFunc(out.Backups, func(b About) bool { return b.Path == k.Path }) {
+		out.Backups = append(out.Backups, *k)
+	}
 	if seen.c != nil {
 		out.Rate = speed(card, seen.c.Used)
 	}
@@ -163,12 +173,13 @@ func (s *server) open(name string) (any, error) {
 type About struct {
 	Path string `json:"path"`
 	Made string `json:"made"`
+	When int64  `json:"when"`
 	Was  string `json:"was"`
 	Own  bool   `json:"own"` // of the card that is open now, as it was before
 }
 
 func (b oldBackup) about(own bool) About {
-	return About{b.path, b.made.Local().Format("2006-01-02 15:04"), b.system, own}
+	return About{b.path, b.made.Local().Format("2006-01-02 15:04"), b.made.Unix(), b.system, own}
 }
 
 // history finds the backup a card belongs to. When birdOS was put on it more
@@ -239,6 +250,14 @@ func (s *server) held() (Card, *studied, string, error) {
 	return card, seen, name, nil
 }
 
+// before is the file with what a half-done card held, "" when there is none.
+func before(seen *studied) string {
+	if k := kept(seen.id); k != nil && seen.half {
+		return k.Path
+	}
+	return ""
+}
+
 // copyOfCard is the path of a card that is only a file, "" for a real one.
 func copyOfCard(card Card, name string) string {
 	if _, real := card.(*deviceCard); real {
@@ -283,6 +302,42 @@ func notebook(name string) string {
 	dir = filepath.Join(dir, "birdOS converter")
 	os.MkdirAll(dir, 0o700)
 	return filepath.Join(dir, name)
+}
+
+// note keeps which file belongs to a card's mark, the last one for each:
+// "made" is the backup with that mark, "kept" what a card held before a backup
+// was put on it, under the mark of the backup and the one the card has then.
+func note(book, id, path string) {
+	if id == "" || path == "" {
+		return
+	}
+	b, _ := os.ReadFile(notebook(book))
+	all := slices.DeleteFunc(lines(b), func(l string) bool { return strings.HasPrefix(l, id+"\t") })
+	os.WriteFile(notebook(book), []byte(strings.Join(append(all, id+"\t"+path), "\n")+"\n"), 0o600)
+}
+
+func noted(book, id string) string {
+	b, _ := os.ReadFile(notebook(book))
+	for _, l := range lines(b) {
+		if of, path, _ := strings.Cut(l, "\t"); of == id && id != "" {
+			return path
+		}
+	}
+	return ""
+}
+
+func kept(id string) *About {
+	path := noted("kept", id)
+	if path == "" {
+		return nil
+	}
+	b, err := openBackup(path)
+	if err != nil {
+		return nil
+	}
+	defer b.Close()
+	a := oldBackup{path, b.ID, b.System, b.Made}.about(false)
+	return &a
 }
 
 // remember notes a folder that got a backup, so going back finds it again.
@@ -559,13 +614,17 @@ func (s *server) handler() http.Handler {
 			remember(filepath.Dir(j.Backup))
 			j.Card = name
 			plan, err := j.runOn(card, s.say)
+			if b, e := openBackup(j.Backup); e == nil {
+				note("made", b.ID, j.Backup)
+				b.Close()
+			}
 			if err != nil {
 				if _, missing := os.Stat(j.Backup); missing == nil && !seen.half {
 					return map[string]any{"backup": j.Backup}, err
 				}
 				return nil, err
 			}
-			return map[string]any{"counts": plan.Counts, "kept": len(plan.Kept), "backup": j.Backup, "copy": copyOfCard(card, name)}, nil
+			return map[string]any{"counts": plan.Counts, "kept": len(plan.Kept), "backup": j.Backup, "saved": before(seen), "copy": copyOfCard(card, name)}, nil
 		})
 	})
 	api("back", func(d *json.Decoder) (any, error) {
@@ -594,7 +653,17 @@ func (s *server) handler() http.Handler {
 				return nil, err
 			}
 			remember(filepath.Dir(j.Backup))
-			return map[string]any{"keep": keep, "copy": copyOfCard(card, name)}, goBackOn(card, j.Backup, keep, lose, s.say)
+			if b, err := openBackup(j.Backup); err == nil && keep != "" {
+				note("kept", b.ID, keep)
+				then, _ := whose(b, b.Size)
+				note("kept", then, keep)
+				b.Close()
+			}
+			err = goBackOn(card, j.Backup, keep, lose, s.say)
+			if keep == "" {
+				keep = before(seen)
+			}
+			return map[string]any{"keep": keep, "copy": copyOfCard(card, name)}, err
 		})
 	})
 	api("state", func(*json.Decoder) (any, error) {
