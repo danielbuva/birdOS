@@ -9,7 +9,8 @@ folder), in folders with other files before the save, with and without a hole.
 The card has a write cache. After every write, and with every set of up to
 two writes since the last flush missing, the save has to be there once, whole,
 old or new, on blocks marked used. The cards that are worst go on in the guest:
-three more replacements have to leave the last one. Other renames over a file
+three more replacements have to leave the last one. Beside each save another program's file is
+emptied and written again, and has to stay whole, old or new. Other renames over a file
 (to another folder, not synced, empty, other lengths and case) only have to work.
 Needs qemu-system-aarch64, an AArch64 C compiler and exfatprogs.
 """
@@ -30,6 +31,9 @@ writes = importlib.import_module("check-update-writes")
 HERE = Path(__file__).parent
 FOLDERS, SIZE, CARD = 24, 40000, 64 << 20
 NAME = "Pocket Adventure (World).srm"
+# A program that empties its own file gives up the old blocks before the name leads to
+# the new ones. No order inside the driver helps it: it has to write beside and rename.
+KNOWN = {"emptied file marked free"}
 
 
 def boot(work, image, card, first, last, log=None, folders=FOLDERS):
@@ -102,6 +106,14 @@ class Volume:
                 # A new file that the cut left. Deleting it would free what somebody else got since.
                 if entry.startswith(NAME+".") and size and not self.used(self.body(first, size, together)[1]):
                     wrong.append("new file marked free")
+                if entry == "Settings.ini":
+                    body, blocks = self.body(first, size, together) if size else (None, [])
+                    if not size:
+                        wrong.append("emptied file still empty")
+                    elif body is None or len(set(body)) != 1:
+                        wrong.append("emptied file damaged")
+                    elif not self.used(blocks):
+                        wrong.append("emptied file marked free")
             saves = [e for e in files if e[0] == NAME]
             if len(saves) != 1:
                 wrong.append("twice" if saves else "missing")
@@ -163,7 +175,7 @@ def main():
                     counts[fault] += 1
                     ordered[fault] += inorder
                     case = fault, folder % 2, folder//2 % 6
-                    if case not in worst:
+                    if case not in worst and fault not in KNOWN:
                         worst[case] = name, folder, bytes(now)
         flat = list(writes.log_entries(log))
         for first, window in writes.windows(log):
@@ -180,8 +192,10 @@ def main():
             for entry in window:
                 write(*entry)
         print(f"{count} cards after {len(flat)} writes, {FOLDERS} saves on each, replaced twice")
-        for fault in ("missing", "twice", "marked free", "new file marked free", "damaged", "checksum"):
-            print("FAIL" if counts[fault] else "ok", f"{fault}: {counts[fault]}, of them {ordered[fault]} with every write in order")
+        for fault in ("missing", "twice", "marked free", "new file marked free", "damaged", "checksum",
+                      "emptied file still empty", "emptied file damaged", *KNOWN):
+            said = "known" if fault in KNOWN else "FAIL"
+            print(said if counts[fault] else "ok", f"{fault}: {counts[fault]}, of them {ordered[fault]} with every write in order")
 
         def go_on(job):
             (fault, *_), (name, folder, body) = job
@@ -198,7 +212,7 @@ def main():
                     print(f"FAIL {fault} in folder {folder} after write {name}: three saves later it holds {version}, not 5",
                           re.findall("BIRD_FAIL.*|exFAT-fs.*", text)[:2])
         print("FAIL" if bad else "ok", f"{bad} of {len(worst)} such cards end with another save than the last one")
-        sys.exit(1 if counts or bad else print("PASS"))
+        sys.exit(1 if counts.keys() - KNOWN or bad else print("PASS"))
 
 
 if __name__ == "__main__":
