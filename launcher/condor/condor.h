@@ -278,10 +278,21 @@ static void condor_glyph_rows(const struct condor_op *op, u32 top, int rows) {
                 for (u32 done = 0U; done < count && y < rows; ink++) {
                     u32 run = (u32)(*ink >> 4) + 1U, level = (*ink & 15U) / 5U;
                     done += run;
-                    while (run--) {
-                        if (level && y >= 0 && (u32)(left + (int)column) < CONDOR_W)
-                            condor_strip[y * CONDOR_W + left + (int)column] = lut[level];
-                        if (++column == glyph->width) column = 0U, y++;
+                    /* Split only at a glyph row, clip each span once and
+                     * skip the transparent portion without visiting pixels. */
+                    while (run && y < rows) {
+                        u32 here = glyph->width - column < run ? glyph->width - column : run;
+                        if (level && y >= 0) {
+                            int first = left + (int)column, last = first + (int)here;
+                            if (first < 0) first = 0;
+                            if (last > CONDOR_W) last = CONDOR_W;
+                            u32 *out = condor_strip + y * CONDOR_W;
+                            u32 colour = lut[level];
+                            for (int px = first; px < last; px++) out[px] = colour;
+                        }
+                        run -= here;
+                        column += here;
+                        if (column == glyph->width) column = 0U, y++;
                     }
                 }
             }
@@ -349,9 +360,12 @@ static void condor_flush(void) {
         if (sum == condor_shown[strip]) continue;
         condor_shown[strip] = sum;
         condor_strip_draw(top);
-        volatile u64 *to = (volatile u64 *)(fb + (u64)top * RG34XX_FB_STRIDE);
-        const u64 *from = (const u64 *)condor_strip;
-        for (u32 i = 0U; i < CONDOR_STRIP * CONDOR_W / 2U; i++) to[i] = from[i];
+        volatile xrgb_quad *to = (volatile xrgb_quad *)(fb + (u64)top * RG34XX_FB_STRIDE);
+        const xrgb_quad *from = (const xrgb_quad *)condor_strip;
+        for (u32 i = 0U; i < CONDOR_STRIP * CONDOR_W / 4U; i += 2U) {
+            to[i] = from[i];
+            to[i + 1U] = from[i + 1U];
+        }
         BIRD_PROFILE_RECTANGLE(0, (int)top, CONDOR_W, CONDOR_STRIP);
     }
     if (width) {
