@@ -244,7 +244,7 @@ unless it says measured.
    driver's second 120 ms wait is over.
 2. **Linux waits for the archive** instead of the loader. **Done, 2026-12-25: 29 ms sooner on A from memory, 33 with two halves, 28 of 28 starts clean**
    ([numbers](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives)). The boot ROM could read the card after a restart in the middle of a read,
-   three of three. On for the build after 20, and it counts once a loader file with it is on the unit.
+   three of three. Off in build 21, on in the build that goes with a loader file that has it.
 3. **Only the kernel code a start uses comes before the jump**, the rest arrives while Linux starts, about 120 ms. The largest
    gain left. [Judged in KERNEL_SPLIT](KERNEL_SPLIT.md#the-finer-split), and accepted here as the way to do "less kernel before the menu". Dot builds its steps 1 and 2 on
    `dot/kernel-split`, emulator only. On A only after 1 and 2 have run there, because it stands on both.
