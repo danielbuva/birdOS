@@ -33,6 +33,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import zlib
 
 writes = importlib.import_module("check-update-writes")
 HERE = Path(__file__).parent
@@ -209,7 +210,7 @@ def judged(image, log, part, parts):
                 ordered[fault] += inorder
                 case = fault, folder % 2, folder//2 % 6
                 if case not in worst:
-                    worst[case] = name, folder, bytes(now)
+                    worst[case] = name, folder, zlib.compress(now, 1)
     for first, window in writes.windows(log):
         base = [(at, bytes(now[at:at+len(body)])) for at, body in window]
         for n in range(len(window)):
@@ -303,7 +304,7 @@ def main():
         def go_on(job):
             (fault, *_), (name, folder, body) = job
             path = work/f"on-{abs(hash((fault, name, folder)))}"
-            path.write_bytes(body)
+            path.write_bytes(zlib.decompress(body))
             found, text = boot(work, options.image, path, 3, 5)
             path.unlink()
             return fault, name, folder, found.get(folder % 100), text
