@@ -6,3 +6,5 @@ early_records, exfat-new-file, exfat-deleted-name) and once more with records_be
 3. In the last start of KERNEL-all: a standby and wake-up, three times, the way the wake check over USB does it (docs/IDLE_POWER.md). power_chip_first changes the order
    in which the power chip's bus sleeps.
 Both passed a complete start in the emulator.
+4. KERNEL-all-halves: KERNEL-all-beside with held_core, in two halves, through loader-next/parts-3/jump-lab-piece.bin. Ten starts, memory.py in each: 4 CPUs, 0 wrong,
+   first instruction to menu with and without the hand-over's 15 to 20 ms. It is what A will start with the new loader and the build after 20.
