@@ -317,8 +317,8 @@ Passed: 42 register replays, 126 card faults, 47 set-ups and 75 sessions of the 
 the whole file on the card; all 37 cases of [check-bird-boot.py](../../tools/cloud/check-bird-boot.py); a second reader's own 1,500 replayed reads. **On A from memory,**
 exactly this bird-boot: ten clean starts of ten with build 18, menu 130, storage 356.5, applications 490 ms.
 200 rounds of its stress form: 0 wrong in the caches, 0 wrong in RAM, the second half ready 4.9 to 5.2 ms after the last byte instead of 8.2 to 8.5. The menu stays the
-same (347.7 against 348.0, eight each), because the archive read hides the wait; the 3 ms count only with `late_archive`. What is left is each core's last turn of
-64 KB, about 4 ms of work: turns of 16 KB in `pair.h` and `pair.py` would take most of it (E), but that is a new format and a new file.
+same (347.7 against 348.0, eight each), because the archive read hides the wait; the 3 ms count only with `late_archive`. What is left is the second half's last turn, which the card sends last.
+[pair.py](pair.py) therefore gives the first half 48 KB more: 3.1 to 3.3 ms, five runs of 200 rounds in turn with the even cut (4.9 to 5.2), 2,000 rounds without an error.
 One case (an archive in pieces) ended in U-Boot once on a computer that was compiling beside it, and passed 38 times since; the cause isn't proven.
 
 **The first 20 starts after a write:** `rom-facts.py` after each. Outcome 7: the session was kept. 2 to 6: refused, old set-up. 1 with sound words after
