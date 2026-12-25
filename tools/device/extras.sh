@@ -12,8 +12,14 @@
 # It uses a file build 20 already runs after each start, if it exists:
 # /storage/.config/bird-screen-off-charge/activate.sh (bird-init.h).
 # It waits for apps to be ready first, so a game opened in that first moment may
-# start without them. A card file Bird/dev/no-extras skips the two per-start
-# switches: create it before timing anything on this handheld.
+# start without them.
+#
+# When to run it:
+# - Only after the handheld's install checks: the first start is the signed build.
+# - Before timed starts: "off", not the no-extras file, which still starts the
+#   shell. Run "on" again afterwards.
+# - It lies on /storage and stays through updates. Before the build after 20 goes
+#   on, run "off", or check that the names here still mean the same there.
 set -u
 R=${EXTRAS_ROOT:-}   # for testing on a computer
 HOOK=$R/storage/.config/bird-screen-off-charge/activate.sh

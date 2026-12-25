@@ -181,3 +181,5 @@ affected: only a release build looks over Wi-Fi.
 6. First starts of the new kernel from memory on A, then the [checks owed](HANDHELD_CHECKS.md) for features that are on.
 7. On a handheld: a game in each big emulator from its part, first start after power-on timed, one deleted and added back.
 8. The known limits in [ALPHA](ALPHA.md) that this build fixes come out only when it is installed.
+9. Before it goes on a unit of ours that has [extras.sh](../tools/device/extras.sh) on: run `sh extras.sh off` there, or
+   check that its four names still mean the same. The switches lie on `/storage` and stay through updates.
