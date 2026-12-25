@@ -486,6 +486,11 @@ most of these. Each fault was then rebuilt in a cartridge of our own, repaired a
 The first four are scenes of [check-n64-commands.py](../../cloud/check-n64-commands.py), the last is
 [check-n64-rows.py](../../cloud/check-n64-rows.py).
 
+What gln64 kept from an earlier shape was missed because each shape of check-n64-drawing.py came with everything set anew.
+Its group "carried on" now changes one to three things from shape to shape: 29 of 2880 wrong before parallel-wrap, 0 after.
+Still open, in both renderers and in no game seen so far: gln64 draws a texture without a filter half a texel off on
+triangles.
+
 ## Lists without a graphics program
 
 A few games write a list's place into the drawing chip's own registers and sleep until its signal comes. glN64 compared the
