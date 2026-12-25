@@ -58,9 +58,10 @@ static void rewrite(int dir, int version)
 }
 
 /* A game deleted just before the next save. Each one is there once. */
+#define MANY 100  /* More of them at once than the driver remembers. */
 static const char *old(int version)
 {
-    static char name[16];
+    static char name[24];
     snprintf(name, sizeof name, "Deleted %d.gba", version);
     return name;
 }
@@ -158,6 +159,8 @@ int main(int argc, char **argv)
                 fill(20 + v);
                 put(dir, old(v));
             }
+            for (int i = 0; n == folders - 1 && i < MANY; i++)
+                put(dir, old(100 + i));
             for (int i = 1; n & 1 && i < 4; i++) {
                 snprintf(name, sizeof name, i & 1 ? "A longer state's name number %d.state" : "%d.st", i);
                 unlinkat(dir, name, 0);
@@ -165,6 +168,9 @@ int main(int argc, char **argv)
             fsync(dir);
         }
         for (int v = first; first && v <= last; v++) {
+            for (int i = 0; n == folders - 1 && v == 1 && i < MANY; i++)
+                if (unlinkat(dir, old(100 + i), 0))
+                    end("delete many");
             if (unlinkat(dir, old(v), 0))
                 end("delete");
             replace(dir, v);

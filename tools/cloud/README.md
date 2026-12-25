@@ -590,18 +590,20 @@ without a write more. A file that never gets an `fsync`, or whose entry Linux wr
 
 The last column has no cure in the driver. Such a program has to write beside its file and rename, as ours do.
 
-**A file deleted just before a save** (`Deleted 1.gba`, 48 times). Its freed blocks reach the card before its name goes, so
-a cut can bring the name back on free blocks. Same writes, 570, and about as many of the cards, but more of those
-with every write in order, because the save's own steps now lie between the two:
+**A file deleted just before a save** (`Deleted 1.gba`, 48 times, and 100 more at once). Its freed blocks reached the card
+before its name went, so a cut could bring the name back on free blocks. It harms when another file got the blocks and the
+returned one is then deleted or written over, for example a state slot that came back: that frees the other file's blocks.
+[exfat-deleted-name.patch](../system/exfat-deleted-name.patch) writes the folder's block before the map:
 
-| Driver | Name back, blocks marked free | Name back, blocks already another file's |
-| --- | --- | --- |
-| exfat-replace.patch alone | 131 (6) | 8 (2) |
-| exfat-new-file.patch | 129 (81) | 2 (2) |
+| Driver | Card writes | Name back, blocks marked free | Name back, blocks already another file's |
+| --- | --- | --- | --- |
+| exfat-replace.patch alone, builds 19 and 20 | 570 | 530 (105) | 8 (3) |
+| with exfat-new-file.patch | 570 | 429 (280) | 2 (2) |
+| with exfat-deleted-name.patch too | 609 | 0 | 0 |
 
-It harms when another file got the blocks and the returned one is then deleted or written over, for example a state slot
-that came back: that frees the other file's blocks. The updater and
-the app store are safe: they take the name off, sync, and free the blocks then. For every other delete that would be one card write more. Not built.
+The 39 writes more are the price where a save and a delete just before it share 512 bytes of their folder, which
+this check does nearly every time. A save without a delete before it costs nothing. The updater and
+the app store take the name off, sync, and free the blocks then, with any driver.
 
 **A save must not hold up a game that loads.** The first version on `main` kept the partition's lock during its writes. With a card
 of 20 writes a second, a program that looked for files during 20 saves waited 2,028 ms together, against 1,036 without the patch.

@@ -1,0 +1,154 @@
+A deleted file could come back after a power cut, on blocks marked free: its freed blocks
+reached the card before the missing name did. Whoever then deletes that file or saves over
+it frees the blocks of another file, which may be a save.
+Here the driver remembers up to 16 folder blocks that a name was deleted from, and an fsync
+writes them before the map of used blocks. It writes both anyway: one write more when the
+saved file's own entry lies in the same 512 bytes, one flush more on a card with a write
+cache. With more than 16 waiting, the delete writes them itself.
+Still as before: a sync without an fsync, and a map that Linux writes by itself first.
+An entry in the same 512 bytes goes along, also one of a file that was just emptied.
+Goes after exfat-replace.patch and exfat-new-file.patch. tools/cloud/check-exfat-replace.py shows it.
+
+--- a/fs/exfat/exfat_fs.h
++++ b/fs/exfat/exfat_fs.h
+@@ -244,6 +244,8 @@
+ /*
+  * EXFAT file system superblock in-memory data
+  */
++#define EXFAT_GONE	16
++
+ struct exfat_sb_info {
+ 	unsigned long long num_sectors; /* num of sectors in volume */
+ 	unsigned int num_clusters; /* num of clusters in volume */
+@@ -274,6 +276,9 @@
+ 
+ 	struct mutex s_lock; /* superblock lock */
+ 	struct mutex bitmap_lock; /* bitmap lock */
++	/* blocks a name was deleted from, a ring under s_lock (exfat_sync_gone) */
++	sector_t gone[EXFAT_GONE];
++	unsigned int gone_first, gone_taken, gone_next;
+ 	struct exfat_mount_options options;
+ 	struct nls_table *nls_io; /* Charset used for input and display */
+ 	struct ratelimit_state ratelimit;
+@@ -472,6 +477,7 @@
+ 		  struct kstat *stat, unsigned int request_mask,
+ 		  unsigned int query_flags);
+ int exfat_file_fsync(struct file *file, loff_t start, loff_t end, int datasync);
++int exfat_sync_gone(struct super_block *sb);
+ long exfat_ioctl(struct file *filp, unsigned int cmd, unsigned long arg);
+ long exfat_compat_ioctl(struct file *filp, unsigned int cmd,
+ 				unsigned long arg);
+--- a/fs/exfat/file.c
++++ b/fs/exfat/file.c
+@@ -614,6 +614,8 @@
+ 
+ 	err = file_write_and_wait_range(filp, start, end);
+ 	if (!err)
++		err = exfat_sync_gone(inode->i_sb);
++	if (!err)
+ 		err = exfat_sync_new_clusters(inode);
+ 	if (err)
+ 		return err;
+--- a/fs/exfat/namei.c
++++ b/fs/exfat/namei.c
+@@ -794,6 +794,84 @@
+ }
+ 
+ /* remove an entry, BUT don't truncate */
++/*
++ * The bitmap must not say that the clusters of a deleted file are free while
++ * its name can still come back: whoever deletes or overwrites that file later
++ * would free the clusters of another one. So the folder blocks a name was
++ * deleted from are remembered here, and an fsync writes them before it writes
++ * the bitmap. It writes both anyway.
++ */
++static int exfat_write_gone(struct super_block *sb, const sector_t *blocks, int count)
++{
++	struct buffer_head *bhs[EXFAT_GONE];
++	int i, err = 0;
++
++	for (i = 0; i < count; i++) {
++		/* No longer in memory means that it is on the card. */
++		bhs[i] = sb_find_get_block(sb, blocks[i]);
++		if (bhs[i])
++			write_dirty_buffer(bhs[i], REQ_SYNC);
++	}
++	for (i = 0; i < count; i++) {
++		if (!bhs[i])
++			continue;
++		wait_on_buffer(bhs[i]);
++		if (!buffer_uptodate(bhs[i]))
++			err = -EIO;
++		brelse(bhs[i]);
++	}
++	return err ? err : blkdev_issue_flush(sb->s_bdev);
++}
++
++/* Without s_lock while it writes: a read may wait for that lock. */
++int exfat_sync_gone(struct super_block *sb)
++{
++	struct exfat_sb_info *sbi = EXFAT_SB(sb);
++	sector_t blocks[EXFAT_GONE];
++	unsigned int next;
++	int err, count = 0;
++
++	if (READ_ONCE(sbi->gone_first) == READ_ONCE(sbi->gone_next))
++		return 0;
++	mutex_lock(&sbi->s_lock);
++	for (next = sbi->gone_first; next != sbi->gone_next; next++)
++		blocks[count++] = sbi->gone[next % EXFAT_GONE];
++	sbi->gone_taken = next;
++	mutex_unlock(&sbi->s_lock);
++
++	err = exfat_write_gone(sb, blocks, count);
++	if (err)
++		return err;
++	mutex_lock(&sbi->s_lock);
++	if ((int)(next - sbi->gone_first) > 0)
++		sbi->gone_first = next;
++	mutex_unlock(&sbi->s_lock);
++	return 0;
++}
++
++/* Before the changed set is put back, under s_lock. */
++static void exfat_remember_gone(struct super_block *sb, struct exfat_entry_set_cache *es)
++{
++	struct exfat_sb_info *sbi = EXFAT_SB(sb);
++	unsigned int at;
++	int i;
++
++	for (i = 0; i < es->num_bh; i++) {
++		/* One that an fsync already took may have been written before this change. */
++		for (at = sbi->gone_taken; at != sbi->gone_next; at++)
++			if (sbi->gone[at % EXFAT_GONE] == es->bh[i]->b_blocknr)
++				break;
++		if (at != sbi->gone_next)
++			continue;
++		if (sbi->gone_next - sbi->gone_first == EXFAT_GONE) {
++			exfat_write_gone(sb, sbi->gone, EXFAT_GONE);
++			sbi->gone_first = sbi->gone_taken = sbi->gone_next;
++		}
++		sbi->gone[sbi->gone_next % EXFAT_GONE] = es->bh[i]->b_blocknr;
++		sbi->gone_next++;
++	}
++}
++
+ static int exfat_unlink(struct inode *dir, struct dentry *dentry)
+ {
+ 	struct super_block *sb = dir->i_sb;
+@@ -823,6 +901,7 @@
+ 	/* update the directory entry */
+ 	exfat_remove_entries(inode, &es, ES_IDX_FILE);
+ 
++	exfat_remember_gone(sb, &es);
+ 	err = exfat_put_dentry_set(&es, IS_DIRSYNC(inode));
+ 	if (err)
+ 		goto unlock;
+@@ -984,6 +1063,7 @@
+ 
+ 	exfat_remove_entries(inode, &es, ES_IDX_FILE);
+ 
++	exfat_remember_gone(sb, &es);
+ 	err = exfat_put_dentry_set(&es, IS_DIRSYNC(dir));
+ 	if (err)
+ 		goto unlock;

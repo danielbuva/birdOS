@@ -10,8 +10,8 @@ The card has a write cache. After every write, and with every set of up to
 two writes since the last flush missing, the save has to be there once, whole,
 old or new, on blocks marked used. The cards that are worst go on in the guest:
 three more replacements have to leave the last one. Beside each save another program's file is
-emptied and written again, and has to stay whole, old or new. A file deleted just before
-each save is only counted: is its name back on blocks that are free, or another file's? Other renames over a file
+emptied and written again, and has to stay whole, old or new. A file deleted just
+before each save, and 100 at once, must not have its name back on blocks that are free or another file's. Other renames over a file
 (to another folder, not synced, empty, other lengths and case) only have to work.
 Needs qemu-system-aarch64, an AArch64 C compiler and exfatprogs.
 """
@@ -34,9 +34,7 @@ FOLDERS, SIZE, CARD = 24, 40000, 64 << 20
 NAME = "Pocket Adventure (World).srm"
 # A program that empties its own file gives up the old blocks before the name leads to
 # the new ones. No order inside the driver helps it: it has to write beside and rename.
-# Linux writes the freed blocks before or after the missing name, in no order of its own. The
-# updater and the store take the name off first (offline.erase).
-KNOWN = {"emptied file marked free", "deleted file back, marked free", "deleted file back on blocks of another"}
+KNOWN = {"emptied file marked free"}
 
 
 def boot(work, image, card, first, last, log=None, folders=FOLDERS):
@@ -203,7 +201,7 @@ def main():
                 write(*entry)
         print(f"{count} cards after {len(flat)} writes, {FOLDERS} saves on each, replaced twice")
         for fault in ("missing", "twice", "marked free", "new file marked free", "damaged", "checksum",
-                      "emptied file still empty", "emptied file damaged", *KNOWN):
+                      "deleted file back, marked free", "deleted file back on blocks of another", "emptied file still empty", "emptied file damaged", *KNOWN):
             said = "known" if fault in KNOWN else "FAIL"
             print(said if counts[fault] else "ok", f"{fault}: {counts[fault]}, of them {ordered[fault]} with every write in order")
 
