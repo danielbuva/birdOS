@@ -142,3 +142,5 @@ DSI-1
 ZOOM
 EASYRPG
 30 MIN
+Genesis Plus GX
+MAME 2003-Plus

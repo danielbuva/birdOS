@@ -1,6 +1,6 @@
 # How much Linux has to arrive before the menu?
 
-**State, 2026-12-24: [version A](#version-a-as-built) runs in the emulator. An experiment, off, on no unit.** Below it are two studies on one page. First our review and the finer split dani asked for,
+**State, 2026-12-25: [version A](#version-a-as-built) starts cleanly [on A from memory](#on-a). An experiment, off, installed nowhere.** Below it are two studies on one page. First our review and the finer split dani asked for,
 then [Codex's study](#codexs-study-whole-file-systems-as-modules) of moving whole file systems, on which it builds.
 
 ## Version A as built
@@ -23,7 +23,9 @@ What differs from the design further down:
 - **Three drivers register only when all late code is there and checked**: the card's, the watchdog's, and the step that turns unused clocks off. So a restart for bad data can
   only come while nothing is mounted, the loader's watchdog still runs, and nobody takes the card from the loader's read.
 - **A piece counts when the controller has finished the one after it.** The last one counts when controller and card say so.
-- **The thread stays off core 0.** Each block takes it a millisecond or two with interrupts off (E), and the devices' interrupts go to core 0.
+- **The thread unpacks and checks a block in memory of its own, with interrupts on.** Only the copy into place, the cache work and the page entries have them off, well under
+  a millisecond (E). It stays off core 0, where the devices' interrupts go. A core that runs into missing code still does the whole block itself. Until 2026-12-25 the thread
+  had interrupts off for the whole block, and [A showed the price](#on-a).
 - The restart stops the card, sets the watchdog to half a second and only then prints why. All of it goes around Linux's drivers.
 
 **Tried in the emulator, four real threads, bird-boot and U-Boot:** late code 0 to 300 ms after everything else, met by a task, a read, an interrupt, under a lock and on four cores at once.
@@ -36,7 +38,24 @@ before its first mount. Each costs one wait, so a list made by hand never ends. 
 **The card's supply while its read goes on,** by reading and from C's kernel log: Linux moves a rail only when it is outside its limits, and says so. C's log has one such line, for the speaker
 at 1.8 V. The card's rail, `cldo3`, stays at its 3.3 V. The power chip's driver sets no mode or frequency here, and only the card's own driver asks for its pins.
 
-**Next, all with dani beside A:** the module test, then the split from memory with [birdjump](../kernel/uboot-fast/jump/README.md), then a loader file with the late archive. From memory everything has
+### On A
+
+2026-12-24, from memory with build 18's card, so nothing installed. The [module test](../tools/kernel-split/publish/README.md) passed. Then five starts each of the first trial kernels, alternated, each clean
+and with 0 misses. Linux's uptime in ms, medians (M):
+
+| | Menu | Storage | Applications |
+| --- | ---: | ---: | ---: |
+| Control, in one piece | 92 | 305 | 410 |
+| Split, interrupts off for a whole block | 113 | 327 | 430 |
+
+**The 21 ms were ours.** 35 blocks took 60 ms of one core (M), about 1.7 ms each, nearly back to back. The start waits for an answer from every core about a dozen times in that stretch (static
+keys, expedited RCU, `stop_machine`; G), and each answer had to wait for the end of a block. The kernel's log shows it: 15 of the 21 ms pass between 22 and 44 ms, where the control waits for nothing.
+The same waits would come after a start through bird-boot, so the estimate above needs the new thread to hold.
+
+**The card's driver** came 22 ms late there too, because it waits for all blocks. That part belongs to the start from memory: after a loader's read the last block arrives
+about 119 ms after the jump (E, 2.83 MB behind it), a block needs less time to unpack than to arrive (1.7 against 2.4 ms), and in the control the card reads those 119 ms before the jump instead.
+
+**Next:** the second trial kernel from memory, five starts against five, then a loader file with the late archive. From memory everything has
 arrived when Linux begins, so that tries maps, caches and missing code on the real chip without a new loader. Only the arrival is left for the last step.
 
 **With the function names in**, as today's builds have them, 70 ms less are read before the jump (E, 5.61 to 3.95 MB). Without the names the driver files of an
@@ -45,7 +64,7 @@ older build are refused, so a trial on a unit with an older SYSTEM needs a kerne
 **Before it may go on a card:** kernel and archive belong together now. If the late code is missing, belongs to another kernel or is damaged on the card itself, U-Boot starts the same two
 files and the unit restarts for ever (emulator: every 3 s). So the build and the updater have to check the pair, by its table and sums, before the card selects it.
 
-**Limits.** The emulator has no caches, so the [module test](../tools/kernel-split/publish/README.md) on A decides first. Early messages with `earlycon` need late code before anything can bring it: such
+**Limits.** The emulator has no caches, so only a unit decides. Early messages with `earlycon` need late code before anything can bring it: such
 a start hangs until the loader's watchdog ends it. Only GCC 14.2 has built it, not the recipe's compiler. No time here is a handheld's.
 
 ## Verdict
@@ -221,7 +240,7 @@ nobody, so the background steps check the time too.
 
 1. **Done, 2026-12-24** ([as built](#version-a-as-built)). **Emulator:** A's link with the late pages absent, and the steps above. Pass: no late page touched before the menu, on both panels. Then arrivals from 0 to 300 ms with a miss forced
    from a task, an interrupt, with a lock held, on the CPU that is unpacking and on two CPUs at once. Then damaged, short and missing data into U-Boot.
-2. **The module test on A**, whenever A is free.
+2. **The module test on A.** Passed 2026-12-24, but blind for stray writes ([why](../tools/kernel-split/publish/README.md)). The version that sees them is owed.
 3. **A, from memory**, after the late archive has passed there. Ten starts against ten.
 4. B, if A holds.
 

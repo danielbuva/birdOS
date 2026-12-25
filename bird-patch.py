@@ -14,6 +14,7 @@ It can be run by hand: ``bird-patch.py PATCH GAME OUT``.
 
 from __future__ import annotations
 
+import contextlib
 import filecmp
 import lzma
 import mmap
@@ -25,6 +26,11 @@ import struct
 import sys
 import zipfile
 import zlib
+
+try:
+    import fcntl
+except ImportError:                         # Windows: one program at a time there
+    fcntl = None
 
 SUFFIXES = (".ips", ".bps", ".ups", ".xdelta", ".vcdiff", ".ppf")
 DONE_FOLDER = "patches"
@@ -696,14 +702,49 @@ def make(patch_path: pathlib.Path, game: Game, skip: int, out: pathlib.Path, pau
     return proved
 
 
+def new_stem(patch_path: pathlib.Path, games: list[pathlib.Path]) -> str:
+    stem = patch_path.stem
+    if any(stem.casefold() == g.stem.casefold() for g in games):
+        stem += " (Patched)"
+    return stem
+
+
+def move_away(patch_path: pathlib.Path) -> None:
+    done = patch_path.parent / DONE_FOLDER
+    done.mkdir(exist_ok=True)
+    kept = free_name(done, patch_path.stem, [patch_path.suffix])
+    os.rename(patch_path, done / (kept + patch_path.suffix))
+
+
+def stamp(patch: pathlib.Path) -> str:
+    """"refused:SIZE:TIME": a disc that was unpacked and turned out not to fit
+    this very file. It stays refused until the file changes."""
+    found = patch.stat()
+    return f"refused:{found.st_size}:{int(found.st_mtime)}"
+
+
+def asks(game: pathlib.Path) -> tuple[str, str, str, str]:
+    """A large game, or one whose copy needs a warning: only when the owner asks."""
+    return ("asks", game.name, "", "Open Translations to make it.")
+
+
 def one(patch_path: pathlib.Path, games: list[pathlib.Path], extensions, own_folder: bool,
-        pause=nothing) -> tuple[str, str, str, str]:
+        pause=nothing, system: str = "") -> tuple[str, str, str, str]:
     """(state, game, made, sentence) for one patch file."""
     folder = patch_path.parent
-    game, skip = pick(patch_path, mapped(patch_path), games, extensions, own_folder, pause)
-    stem = patch_path.stem
-    if any(stem.casefold() == g.stem.casefold() for g in (game, *games)):
-        stem += " (Patched)"
+    try:
+        game, skip = pick(patch_path, mapped(patch_path), games, extensions, own_folder, pause)
+    except Refused:
+        # What a packed disc holds is only known once it is unpacked.
+        packed = [g for g in games if g.suffix.lower() == ".chd" and named_for(patch_path.stem, g.stem)]
+        if not packed:
+            raise
+        if system == "DREAMCAST":
+            raise Refused("birdOS can't patch a Dreamcast CHD yet.") from None
+        return asks(max(packed, key=lambda g: len(g.stem)))
+    if system == "PSP":                     # its saves are shared: said before the copy
+        return asks(game.path)
+    stem = new_stem(patch_path, [game.path, *games])
     if game.track:
         made, proved = disc(patch_path, game, skip, stem, pause)
     else:
@@ -717,27 +758,57 @@ def one(patch_path: pathlib.Path, games: list[pathlib.Path], extensions, own_fol
         (folder / made).unlink()
         made = before.name
     sync_folder(folder)
-    done = folder / DONE_FOLDER
-    done.mkdir(exist_ok=True)
-    kept = free_name(done, patch_path.stem, [patch_path.suffix])
-    os.rename(patch_path, done / (kept + patch_path.suffix))
+    move_away(patch_path)
     return ("made" if proved else "unproven", game.path.name, made,
             "Ready as a game of its own." if proved else
             "Made. This patch can't say which version it is for, so try it.")
 
 
+LOCK = "/run/bird/patching.lock"
+
+
+@contextlib.contextmanager
+def locked(wait: bool):
+    """One writer of new games at a time: the indexer here, and the job that
+    makes a game the owner asked for (apps/patches). Yields whether it is ours."""
+    try:
+        handle = os.open(os.environ.get("BIRD_PATCH_LOCK", LOCK), os.O_RDWR | os.O_CREAT, 0o600)
+    except OSError:
+        handle = -1                         # a computer without /run/bird
+    try:
+        if handle >= 0 and fcntl:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | (0 if wait else fcntl.LOCK_NB))
+            except OSError:
+                yield False
+                return
+        yield True
+    finally:
+        if handle >= 0:
+            os.close(handle)
+
+
 def folder(path: pathlib.Path, names: list[str], patches: list[str], extensions: tuple[str, ...],
-           own_folder: bool, pause=nothing) -> tuple[list[str], list[tuple[str, str, str, str]], bool]:
+           own_folder: bool, pause=nothing,
+           system: str = "") -> tuple[list[str], list[tuple[str, str, str, str]], bool]:
     """Applies the patches of one folder. names are its games. Returns the games
     it made, a row (patch, state, game, sentence) for each patch, and whether a
     later run should look again although nothing changed."""
+    with locked(False) as ours:
+        if not ours:
+            return [], [], True
+        return in_folder(path, names, patches, extensions, own_folder, pause, system)
+
+
+def in_folder(path, names, patches, extensions, own_folder, pause, system):
     made, rows, again = [], [], False
     clean(path)
     for name in patches:
         pause()
         try:
-            state, game, new, said = one(path / name, [path / n for n in names], extensions, own_folder, pause)
-            if new not in names:
+            state, game, new, said = one(path / name, [path / n for n in names], extensions, own_folder,
+                                         pause, system)
+            if new and new not in names:
                 made.append(new)
         except Refused as error:
             state, game, new, said = "refused", "", "", str(error)
