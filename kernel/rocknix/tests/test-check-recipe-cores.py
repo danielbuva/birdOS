@@ -194,6 +194,7 @@ with tempfile.TemporaryDirectory() as tmp:
         (recipe / f"parallel-{name}.patch").write_text(diff(f"{name}.txt", "", "shorter\n"))
     (recipe / "parallel-leave.patch").write_text(diff("leave.txt", "", "at once\n"))
     (recipe / "parallel-boss.patch").write_text(diff("boss.txt", "", "applied\n"))
+    (recipe / "parallel-second.patch").write_text(diff("second.txt", "", "applied\n"))
     (recipe / "parallel-left.patch").write_text(diff("left.txt", "", "applied\n"))
     (recipe / "parallel-nearer.patch").write_text(diff("nearer.txt", "", "applied\n"))
     (recipe / "parallel-border.patch").write_text(diff("border.txt", "", "applied\n"))
@@ -310,7 +311,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (work / "haze.txt").read_text() == "applied\n"
     # Off: the repairs written after build 20, Boss's lists read by GLideN64, the picture in a position, and the
     # translator's shorter ways.
-    later = ("area", "sky", "mask", "nearer", "left", "boss")
+    later = ("second", "area", "sky", "mask", "nearer", "left", "boss")
     assert not any((work / f"{name}.txt").exists() for name in (*later, "page", "interrupts", "joined"))
     on = off
     for switch in (*(f"n64_{name}" for name in later), "n64_page", "n64_shorter"):
