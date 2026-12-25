@@ -190,6 +190,32 @@ static void hb_unpack(u32 c) {
     for (u32 y = 0U; y < HB_LITTLE; y++) {
         const u32 *upper = hb_large[c] + (y * 4U + 1U) * HB_SIZE / (HB_LITTLE * 4U) * HB_SIZE;
         const u32 *lower = hb_large[c] + (y * 4U + 3U) * HB_SIZE / (HB_LITTLE * 4U) * HB_SIZE;
+#if HB_SIZE == 128 && HB_LITTLE == 80
+        /* Every five output columns sample the same pattern across eight
+         * input columns. Keep the four original sample positions, but
+         * shuffle them in groups rather than recomputing each index. */
+        typedef u32 hb_four __attribute__((vector_size(16), aligned(4), may_alias));
+        u32 *out = hb_little[c] + y * HB_LITTLE;
+        for (u32 x = 0, src = 0; x < HB_LITTLE; x += 5, src += 8) {
+            hb_four u0 = *(const hb_four *)(upper + src), u1 = *(const hb_four *)(upper + src + 4);
+            hb_four l0 = *(const hb_four *)(lower + src), l1 = *(const hb_four *)(lower + src + 4);
+            hb_four a = __builtin_shufflevector(u0, u1, 0, 2, 3, 5);
+            hb_four b = __builtin_shufflevector(u0, u1, 1, 2, 4, 6);
+            hb_four d = __builtin_shufflevector(l0, l1, 0, 2, 3, 5);
+            hb_four e = __builtin_shufflevector(l0, l1, 1, 2, 4, 6);
+            hb_four rb = (a & 0xff00ffU) + (b & 0xff00ffU) + (d & 0xff00ffU) + (e & 0xff00ffU);
+            hb_four ag = (a >> 8 & 0xff00ffU) + (b >> 8 & 0xff00ffU) +
+                         (d >> 8 & 0xff00ffU) + (e >> 8 & 0xff00ffU);
+            *(hb_four *)(out + x) = ((rb + 0x20002U) >> 2 & 0xff00ffU) |
+                                   (((ag + 0x20002U) >> 2 & 0xff00ffU) << 8);
+            u32 p = u1[2], q = u1[3], r = l1[2], t = l1[3];
+            u32 rb5 = (p & 0xff00ffU) + (q & 0xff00ffU) + (r & 0xff00ffU) + (t & 0xff00ffU);
+            u32 ag5 = (p >> 8 & 0xff00ffU) + (q >> 8 & 0xff00ffU) +
+                      (r >> 8 & 0xff00ffU) + (t >> 8 & 0xff00ffU);
+            out[x + 4] = ((rb5 + 0x20002U) >> 2 & 0xff00ffU) |
+                         (((ag5 + 0x20002U) >> 2 & 0xff00ffU) << 8);
+        }
+#else
         for (u32 x = 0U; x < HB_LITTLE; x++) {
             u32 left = (x * 4U + 1U) * HB_SIZE / (HB_LITTLE * 4U);
             u32 right = (x * 4U + 3U) * HB_SIZE / (HB_LITTLE * 4U);
@@ -200,6 +226,7 @@ static void hb_unpack(u32 c) {
             hb_little[c][y * HB_LITTLE + x] = ((rb + 0x20002U) >> 2 & 0xff00ffU) |
                                               (((ag + 0x20002U) >> 2 & 0xff00ffU) << 8);
         }
+#endif
     }
 }
 
@@ -281,7 +308,40 @@ static void hb_hang(const struct hb_piece *p, int du, int dv, int shadow, struct
             const u32 *at = art + (y - top) * size + (x0 - left);
             u32 *out = hb_back + y * HW + x0;
             int n = x1 - x0;
+            typedef u32 hb_four __attribute__((vector_size(16), aligned(4), may_alias));
+            /* The resting sampler has integral columns. Process four
+             * adjacent texels at a time, with the same packed arithmetic
+             * and transparent-pixel selection as the scalar tail. */
+            if (!shadow) {
+                for (; n >= 4; n -= 4, at += 4, out += 4) {
+                    hb_four pixel = *(const hb_four *)at;
+                    if (fv) {
+                        hb_four lower = *(const hb_four *)(at + size);
+                        hb_four rb = (pixel & 0xff00ffU) * (256U - fv) + (lower & 0xff00ffU) * fv;
+                        hb_four ag = (pixel >> 8 & 0xff00ffU) * (256U - fv) + (lower >> 8 & 0xff00ffU) * fv;
+                        pixel = (rb >> 8 & 0xff00ffU) | (ag & 0xff00ff00U);
+                    }
+                    hb_four under = *(const hb_four *)out;
+                    hb_four keep = 255U - (pixel >> 24);
+                    keep += keep >> 7;
+                    hb_four rb = (pixel & 0xff00ffU) + ((under & 0xff00ffU) * keep >> 8 & 0xff00ffU);
+                    hb_four g = (pixel & 0x00ff00U) + ((under & 0x00ff00U) * keep >> 8 & 0x00ff00U);
+                    hb_four covered = (hb_four)((pixel >> 24) != 0U);
+                    *(hb_four *)out = ((rb + g) & covered) | (under & ~covered);
+                }
+            }
             if (shadow) {
+                for (; n >= 4; n -= 4, at += 4, out += 4) {
+                    hb_four pixel = *(const hb_four *)at;
+                    hb_four neighbors = pixel | *(const hb_four *)(at + 1) |
+                        *(const hb_four *)(at + size) | *(const hb_four *)(at + size + 1);
+                    hb_four under = *(const hb_four *)out;
+                    hb_four share = (pixel >> 24) * 56U >> 8, keep = 256U - share;
+                    hb_four rb = ((under & 0xff00ffU) * keep + (0x6b3f86U & 0xff00ffU) * share) >> 8 & 0xff00ffU;
+                    hb_four g = ((under & 0x00ff00U) * keep + (0x6b3f86U & 0x00ff00U) * share) >> 8 & 0x00ff00U;
+                    hb_four covered = (hb_four)((neighbors >> 24) != 0U);
+                    *(hb_four *)out = ((rb | g) & covered) | (under & ~covered);
+                }
                 for (; n; n--, at++, out++) {
                     u32 alpha = at[0] >> 24;
                     if (alpha) *out = hb_mix(*out, 0x6b3f86U, alpha * 56U >> 8);
