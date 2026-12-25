@@ -70,12 +70,12 @@ case "$cmd" in
     fetch-seed) mkdir -p "$inputs" ;;
     check-seed) exec python3 -B "$repo/kernel/rocknix/tests/test-storage-seed.py" --sources "$inputs" ;;
     fetch|fetch-cores) mkdir -p "$inputs/core" ;;
-    fetch-native-apps|fetch-providers|fetch-reader) mkdir -p "$inputs/providers" ;;
+    fetch-native-apps|fetch-providers|fetch-reader|fetch-dsperate) mkdir -p "$inputs/providers" ;;
     fetch-armhf|armhf|apps-armhf) volume=$volume-armhf ;;
-    native-apps|providers|port-libs|reader|select-packs) ;;
+    native-apps|providers|port-libs|reader|dsperate|select-packs) ;;
     fetch-boot) mkdir -p "$inputs/boot" ;;
     check|base|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|cores|saves|kernel|firmware|start|early|update-test|multilib-update-test|native-update-test|native-boot-test|boot-test) ;;
-    *) echo "usage: build.sh release-inputs PLAN|check-selection PLAN|compose-selection PLAN [NAME]|fetch-seed|check-seed|fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-native-apps|native-apps|fetch-providers|providers|port-libs|fetch-reader|reader|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|select-packs NAME [OPTION ...]|fetch-cores|cores [id ...]|saves|fetch-boot|kernel|firmware|start|early|update-test|multilib-update-test [--spare PREFIX OUTPUT]|native-update-test [PLAN]|native-boot-test [PLAN]|boot-test [FIXTURE]" >&2; exit 2 ;;
+    *) echo "usage: build.sh release-inputs PLAN|check-selection PLAN|compose-selection PLAN [NAME]|fetch-seed|check-seed|fetch|check|base|fetch-armhf|armhf|apps-armhf|fetch-native-apps|native-apps|fetch-providers|providers|port-libs|fetch-reader|reader|fetch-dsperate|dsperate|apps|clients|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test|select-packs NAME [OPTION ...]|fetch-cores|cores [id ...]|saves|fetch-boot|kernel|firmware|start|early|update-test|multilib-update-test [--spare PREFIX OUTPUT]|native-update-test [PLAN]|native-boot-test [PLAN]|boot-test [FIXTURE]" >&2; exit 2 ;;
 esac
 cd "$inputs"
 archive() {
@@ -128,9 +128,11 @@ esac
 case $cmd in
     fetch-armhf|apps-armhf)
         while read -r hash file url; do archive "$hash" "$file" "$url"; done <"$here/armhf.sources" ;;
-    fetch-native-apps|native-apps|fetch-providers|providers|fetch-reader|reader)
+    fetch-native-apps|native-apps|fetch-providers|providers|fetch-reader|reader|fetch-dsperate|dsperate)
         list=${cmd#fetch-}
         if [[ $list == native-apps ]]; then list=providers; fi
+        lock=$here/$list.sources
+        if [[ $list == dsperate ]]; then lock=$repo/tools/dsperate/source.lock; fi
         while read -r hash file url; do
             if [[ $cmd == *native-apps ]]; then
                 case "$file" in
@@ -139,7 +141,7 @@ case $cmd in
                 esac
             fi
             archive "$hash" "providers/$file" "$url"
-        done <"$here/$list.sources"
+        done < <(grep -v '^#' "$lock")
         # The license texts of the old port libraries (compat.tsv). Their
         # full sources are fetched by source-bundle.py.
         if [[ $list == providers && $cmd != *native-apps ]]; then
@@ -150,7 +152,7 @@ case $cmd in
                 esac
             done < <(grep -v '^#' "$here/compat.lock")
         fi
-        if [[ $cmd = fetch-reader ]]; then exit 0; fi ;;
+        if [[ $cmd = fetch-reader || $cmd = fetch-dsperate ]]; then exit 0; fi ;;
 esac
 case "$cmd" in
     fetch-boot|kernel|firmware|start|early|update-test|multilib-update-test|native-update-test|native-boot-test|boot-test|system|system-test|system-native|system-native-test|system-full|system-full-test|system-multilib|system-multilib-test|system-packs|system-packs-test)
@@ -181,6 +183,7 @@ case "$cmd" in
     saves) extra+=(--tmpfs /run/bird:mode=1777 --tmpfs /storage:mode=1777 -e CHECK_DISPOSABLE_RUN=1) ;;
     # check-psp leaves a game's state there, as a closing PPSSPP does.
     providers|native-apps) extra+=(--tmpfs /run/bird:mode=1777) ;;
+    dsperate) extra+=(-v "$repo/tools/dsperate:/dsperate:ro") ;;
     kernel|apps|apps-armhf|system|system-native|system-full|system-multilib|system-packs)
         contract="$repo/launcher/bird-device-contract.h"
         python3 -B "$repo/generate-device-contract.py" "$repo/bird-device-contract.tsv" "$contract" --check

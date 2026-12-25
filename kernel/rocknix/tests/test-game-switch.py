@@ -85,7 +85,7 @@ with tempfile.TemporaryDirectory() as name:
     (tmp / "content-tuples.h").write_text(
         '{"GB", "gb", "gambatte", "retroarch", "gambatte_p2", "gambatte_p2_s1"},\n'
         '{"SFC", "snes", "snes9x", "retroarch", "snes9x", "snes9x"},\n'
-        '{"ports", "ports", "-", "bash", "-", "-"},\n')
+        '{"Ports", "ports", "-", "bash", "-", "-"},\n')
     (tmp / "probe.c").write_text(PROBE)
     client = tmp / "bird-scope"
     subprocess.run([CC, *CFLAGS, "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation",
