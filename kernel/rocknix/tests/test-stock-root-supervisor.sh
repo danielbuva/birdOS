@@ -255,11 +255,11 @@ rm -f "$STATE"
 # The native owner comes first for a library request only. A decline goes to
 # the script once. Any other status is final. A dead owner's lease calls
 # recovery until it is gone.
-eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p;/^play_note() {$/,/^}$/p;/^play_enabled() {$/,/^}$/p;/^read_apps() {$/,/^}$/p;/^play_limit_begin() {$/,/^}$/p;/^play_limit_end() {$/,/^}$/p;/^after_game_start() {$/,/^}$/p;/^after_game_stop() {$/,/^}$/p;/^after_games() {$/,/^}$/p;/^take_switch() {$/,/^}$/p;/^run_games() {$/,/^}$/p;/^player_enter() {$/,/^}$/p;/^player_known() {$/,/^}$/p;/^player_may_start() {$/,/^}$/p;/^battery_may_start() {$/,/^}$/p;/^run_players() {$/,/^}$/p;/^stop_save_adoption() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p;/^play_note() {$/,/^}$/p;/^play_enabled() {$/,/^}$/p;/^read_apps() {$/,/^}$/p;/^play_limit_begin() {$/,/^}$/p;/^play_limit_end() {$/,/^}$/p;/^after_game_start() {$/,/^}$/p;/^after_game_stop() {$/,/^}$/p;/^after_game_end() {$/,/^}$/p;/^after_game_keep() {$/,/^}$/p;/^after_games() {$/,/^}$/p;/^take_switch() {$/,/^}$/p;/^run_games() {$/,/^}$/p;/^player_enter() {$/,/^}$/p;/^player_known() {$/,/^}$/p;/^player_may_start() {$/,/^}$/p;/^battery_may_start() {$/,/^}$/p;/^run_players() {$/,/^}$/p;/^stop_save_adoption() {$/,/^}$/p' "$SUPERVISOR")"
 PLAYER= PLAYER_LOST= PLAYERS=$TMP/players PLAYER_CHOICE=$TMP/Bird/state/player PLAYER_NOW=$TMP/player ADOPTION_PID=
 APPS_LIST=$TMP/installed.tsv PLAY_LOG=$TMP/play-log PLAYING=$TMP/playing BOOT_ID=0a1b2c3d
 PLAY_LIMIT=$TMP/play-limit PLAY_LIMITER=$TMP/limiter PLAY_WATCH=
-AFTER_GAME= AFTER_PID=
+AFTER_GAME= AFTER_PID= AFTER_LOADED=1 AFTER_KEPT=$TMP/after-kept
 uptime_now() { echo 1.00; }
 transition_boost() { :; }
 LIBRARY_CHANGED=$TMP/changed
@@ -505,6 +505,8 @@ export AFTER_GROUP=$TMP/after-group
 BACKLIGHT_POWER=$TMP/bl_power
 echo 0 >"$BACKLIGHT_POWER"
 AFTER_GAME_DELAY=0.3
+AFTER_KEPT=$TMP/after-kept
+AFTER_HOMES=$TMP/after-homes
 after_wait() {
 	for attempt in $(seq 50); do
 		! grep -q "$1" "$CALLS" || return 0
@@ -569,6 +571,37 @@ after_game_stop
 [ -z "$AFTER_GAME$AFTER_PID" ]
 [ "$(cat "$CALLS")" = 'client hook after-game /storage/roms/GB/Long.gb
 client hook after-game /storage/roms/GB/Later.gb' ]
+# Standby ended one: it and those behind it wait for the next menu.
+printf '#!/bin/sh\necho "client $*" >>"$CALLS"\nexit 75\n' >"$TMP/after"
+: >"$CALLS"
+AFTER_GAME=$'/storage/roms/GB/A.gb\n/storage/roms/GB/B.gb'
+after_game_start
+after_wait A.gb
+sleep 0.2
+after_game_stop
+[ "$(wc -l <"$CALLS")" -eq 1 ] && [ "$AFTER_GAME" = $'/storage/roms/GB/A.gb\n/storage/roms/GB/B.gb' ]
+# Switched off before its turn: on the card only for an app that is set up, and
+# done once after the next start, before what was played since.
+after_game_start
+after_game_keep
+[ ! -e "$AFTER_KEPT" ]
+mkdir -p "$AFTER_HOMES/sync"
+: >"$AFTER_HOMES/sync/auto"
+after_game_start
+after_game_keep
+[ -z "$AFTER_PID" ] && [ "$(cat "$AFTER_KEPT")" = $'/storage/roms/GB/A.gb\n/storage/roms/GB/B.gb' ]
+printf '#!/bin/sh\necho "client $*" >>"$CALLS"\n' >"$TMP/after"
+: >"$CALLS"
+AFTER_GAME=/storage/roms/GB/C.gb AFTER_LOADED= APPS_TEXT=
+after_game_start
+[ -e "$AFTER_KEPT" ]
+after_wait C.gb
+sleep 0.2
+[ ! -e "$AFTER_KEPT" ]
+[ "$(sed 's/.*GB.//' "$CALLS" | tr '\n' ' ')" = 'A.gb B.gb C.gb ' ]
+# Everything is done, so switching off leaves nothing.
+after_game_keep
+[ ! -e "$AFTER_KEPT" ] && [ -z "$AFTER_GAME" ]
 
 # From game to game (docs/GAME_SWITCH.md): what the owner left is started
 # without a menu, noted as opened, and the next menu learns the last one.

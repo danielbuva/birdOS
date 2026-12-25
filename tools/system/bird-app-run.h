@@ -504,11 +504,13 @@ static int hook(const char *event, const char *argument)
         hook_child(event, true);
         hook_programs(event, argument, seconds);
     }
+    int status = 0;
     if (pid > 0)
-        waitpid(pid, NULL, 0);
+        waitpid(pid, &status, 0);
     hook_write(event, "cgroup.kill", "1");
     hook_remove(event);
-    return 0;
+    /* Ended from outside before all had their turn. */
+    return WIFSIGNALED(status) ? 75 : 0;
 }
 
 /* Standby froze or is about to release the foreground. If that is an app with

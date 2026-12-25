@@ -371,7 +371,7 @@ class Start(unittest.TestCase):
         began = time.monotonic()
         self.hook("stop", "after-game")
         self.assertLess(time.monotonic() - began, 1.6)
-        p.wait(5)
+        self.assertEqual(p.wait(5), 75)     # so its game gets another turn
         self.assertEqual(list(SLICE.glob("bird-hook-*")), [])
         self.assertEqual(self.mounts(), before)
         self.assertNotIn("bin/slow", subprocess.run(["ps", "ax"], capture_output=True, text=True).stdout)
