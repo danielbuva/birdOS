@@ -52,6 +52,7 @@ DOSFSTOOLS is the pinned source. The first stage and BL31 are not in it.
 
 --new takes a real signed build in place of the small ones, with its own updater,
 which bird-update.py of this checkout starts, and its own rescue tool.
+A folder "along" beside BUNDLE is what was signed to come with it.
 --old is the build it updates. The cases with a theme need a build's private key
 and are left out. Without --old a small build stands in, and the rescue
 tool can't go back to that, because it is signed with a key of its own. The
@@ -1398,13 +1399,13 @@ def main():
                 f.write(b"rot")
             build = json.loads((work/new/"build.json").read_bytes())
             extra = [name for name in build["runtime"] if name != u.SYSTEM]
-            gone = tree/"data/Bird/runtime"/new/extra[0] if extra else tree/"boot/bird-releases"/new/"dtb.img"
-            gone.unlink()
+            gone = extra[0] if extra else "dtb.img"    # as the build lists it: a part's is packs/NAME
+            (tree/("data/Bird/runtime" if extra else "boot/bird-releases")/new/gone).unlink()
             changed = {name for part, root in (("boot", tree/"boot/bird-releases"/new),
                                                ("runtime", tree/"data/Bird/runtime"/new))
                        for name, row in build[part].items()
                        if not (root/name).is_file() or u.record(root/name) != row}
-            u.require({"KERNEL", u.SYSTEM, gone.name} <= changed, f"the damage for the repair changed only {changed}")
+            u.require({"KERNEL", u.SYSTEM, gone} <= changed, f"the damage for the repair changed only {changed}")
             os.truncate(tree/"data"/u.STORAGE, len(update_guest.STORAGE_SEED))
             shutil.copytree(work/new, tree/"data/Bird/incoming"/new)
 
@@ -1447,7 +1448,8 @@ def main():
         if not options.since:
             # The same damage, repaired from the update file that a person copied. It stays.
             shutil.rmtree(after/"data/Bird/incoming"/new)
-            handheld.pack(work/new, after/"data"/REPAIR_FILE)
+            beside = Path(options.new).resolve().parent/"along" if options.new else None    # As release.sh leaves it.
+            handheld.pack(work/new, after/"data"/REPAIR_FILE, beside if beside and beside.is_dir() else None)
             case("repair-file", guest.card("damaged-file", after),
                  lambda card: rescuer.boot(card, "A", release=new), (new,), (new,), kept)
             (after/"data"/REPAIR_FILE).unlink()

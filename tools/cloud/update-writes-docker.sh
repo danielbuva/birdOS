@@ -25,6 +25,8 @@ image=bird-update-writes
 docker build ${BUILD_ARGS:-} -t $image -f "$repo/tools/cloud/update-writes.Dockerfile" "$repo"
 set -- -v "$repo:/repo:ro" -v "$keys:/keys:ro" -v "$new:/new:ro" -v /work -e BIRD_WRITES_DIR=/work
 [ -z "$old" ] || set -- "$@" -v "$old:/old:ro"
+along=${new%/*}/along    # Languages and looks beside the signed folder, as release.sh leaves them.
+[ ! -d "$along" ] || set -- "$@" -v "$along:/along:ro"
 exec docker run --rm --network none --name "$image-$$" "$@" -w /repo $image \
     python3 -B tools/cloud/check-update-writes.py --keep /work/run ${ONLY:+--only "$ONLY"} \
     --new /new --keys /keys ${old:+--old /old} --start /inputs/qemu-h700 /inputs/uboot -- \
