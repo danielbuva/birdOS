@@ -1,0 +1,181 @@
+start metric | off | on
+launcher_start | 81 (80-85) | 81 (81-84)
+input_ready | 82 (81-86) | 82 (81-85)
+usable | 84 (83-88) | 84 (83-87)
+storage_ready | 272 (267-300) | 268 (265-274)
+application_ready | 440 (440-470) | 440 (430-440)
+profile_ready | 440 (440-470) | 440 (430-440)
+uboot_init_f | 35506.4 (32530-1.52473e+06) | 34143.6 (32500-38477.2)
+uboot_init_f_done | 35506.7 (32530.3-1.52473e+06) | 34143.9 (32500.3-38477.5)
+uboot_init_r | 35506.7 (32530.3-1.52473e+06) | 34143.9 (32500.3-38477.5)
+uboot_main_loop | 35506.7 (32530.3-1.52473e+06) | 34143.9 (32500.3-38477.5)
+uboot_file0 | 35508.6 (32532.2-1.52473e+06) | 34146 (32502.4-38479.4)
+uboot_file1 | 35741.6 (32765.2-1.52496e+06) | 34379 (32735.4-38712.6)
+uboot_file2 | 35776.9 (32800.5-1.525e+06) | 34414.5 (32770.9-38747.9)
+uboot_file3 | 35776.9 (32800.5-1.525e+06) | 34414.5 (32770.9-38747.9)
+uboot_booti | 35776.9 (32800.5-1.525e+06) | 34414.5 (32770.9-38747.9)
+uboot_decompressed | 35776.9 (32800.5-1.525e+06) | 34414.5 (32770.9-38747.9)
+uboot_kernel_placed | 35776.9 (32800.5-1.525e+06) | 34414.5 (32770.9-38747.9)
+uboot_fdt_fixup | 35776.9 (32800.5-1.525e+06) | 34414.5 (32770.9-38747.9)
+spl_entry | 27.7933 (27.7909-27.7993) | 27.7928 (27.7918-27.8114)
+spl_rails | 29.1668 (29.164-29.1727) | 29.1669 (29.1652-29.1849)
+spl_ram | 51.5278 (51.5241-51.5323) | 51.528 (51.5271-51.5468)
+spl_card | 66.8354 (66.8265-66.8405) | 66.8335 (66.8195-66.8487)
+spl_read | 75.0578 (75.0516-75.1335) | 75.0595 (75.0391-75.1079)
+spl_jump | 75.2143 (75.2077-75.2896) | 75.2163 (75.1958-75.2648)
+spl_entry_to_rails | 1.3735 (1.37312-1.37404) | 1.37392 (1.37346-1.37429)
+spl_rails_to_ram | 22.3605 (22.3596-22.3616) | 22.3613 (22.3601-22.3619)
+spl_ram_to_card | 15.3054 (15.2986-15.3122) | 15.3019 (15.2924-15.3064)
+spl_card_to_read | 8.22517 (8.22004-8.29588) | 8.22517 (8.21683-8.25925)
+spl_read_to_jump | 0.156375 (0.156083-0.156708) | 0.156708 (0.156417-0.156833)
+spl_jump_to_init_f | 35431.2 (32454.8-1.52465e+06) | 34068.4 (32424.8-38402)
+uboot_proper_startup | 0.303333 (0.302917-0.303542) | 0.303417 (0.303125-0.303583)
+uboot_extlinux | 1.89708 (1.8925-2.04992) | 1.89596 (1.88842-2.07708)
+falcon_skippable | 2.20021 (2.19542-2.35346) | 2.19908 (2.192-2.3805)
+uboot_init_f_to_init_f_done | 0.303333 (0.302917-0.303542) | 0.303417 (0.303125-0.303583)
+uboot_init_f_done_to_init_r | 0 (0-0) | 0 (0-0)
+uboot_init_r_to_main_loop | 0 (0-0) | 0 (0-0)
+uboot_file0_to_file1 | 233.027 (232.843-233.131) | 233.166 (232.991-233.585)
+uboot_file1_to_file2 | 35.2785 (35.2782-35.4635) | 35.2807 (35.2788-35.4664)
+uboot_file2_to_file3 | 0 (0-0) | 0 (0-0)
+uboot_booti_to_decompressed | 0.000666667 (0.000625-0.00075) | 0.000791667 (0.000666667-0.000916667)
+uboot_decompressed_to_kernel_placed | 0 (0-0) | 0 (0-0)
+uboot_kernel_placed_to_fdt_fixup | 0.00225 (0.00216667-0.00270833) | 0.00220833 (0.00183333-0.00229167)
+boot_volume_applied | 970 (960-1010) | 980 (970-990)
+sd_host | 56.799 (56.289-59.667) | 57.082 (56.273-58.213)
+sd_card | 103.915 (100.051-106.878) | 103.645 (102.943-104.042)
+sd_partitions | 106.293 (102.527-109.238) | 106.034 (105.323-106.475)
+sd_host_to_partitions | 49.444 (45.728-50.004) | 48.859 (47.821-49.368)
+init_load_modules | 0.253 (0.251-0.274) | 0.25 (0.249-0.253)
+init_recovery_mode | 2.792 (2.674-2.837) | 2.755 (2.696-2.91)
+init_check_disks | 49.804 (46.211-50.914) | 49.711 (46.684-50.018)
+init_mount_flash | 3.165 (3.117-3.299) | 3.177 (3.115-3.193)
+init_card_mode | 0.181 (0.178-0.184) | 0.181 (0.181-0.184)
+init_release_loader | 80.029 (75.436-80.524) | 77.523 (74.432-82.531)
+init_release_loader_done | 0.096 (0.094-0.11) | 0.098 (0.095-0.1)
+init_set_consolefont | 1.055 (1.004-1.136) | 1.023 (0.992-1.116)
+init_cleanup_flash | 0.185 (0.182-0.189) | 0.186 (0.181-0.192)
+init_update_bootmenu | 0.148 (0.148-0.185) | 0.149 (0.146-0.149)
+init_mount_sysroot | 10.906 (10.684-10.934) | 10.86 (10.446-10.906)
+init_mount_storage | 0.223 (0.222-0.23) | 0.225 (0.221-0.228)
+init_storage_image | 15.441 (15.355-43.147) | 15.412 (15.264-15.521)
+init_storage_namespace | 15.637 (15.522-16.002) | 15.541 (15.396-15.73)
+init_storage_done | 0.386 (0.369-0.54) | 0.392 (0.38-0.444)
+init_load_splash | 0.101 (0.1-0.104) | 0.103 (0.1-0.109)
+init_check_update | 1.051 (1.004-1.076) | 1.059 (1.03-1.551)
+init_prepare_sysroot | 16.989 (16.875-17.535) | 17.004 (16.513-17.246)
+init_crng_ready | 59.448 (58.66-62.065) | 59.127 (58.38-59.815)
+init_gamepad_to_pid1 | 1.19 (1.169-1.261) | 1.206 (1.17-1.239)
+init_unpack_to_free | 30.504 (30.377-31.277) | 30.532 (30.455-31.024)
+init_overlay_start | 31.409 (31.022-31.934) | 31.616 (31.024-32.065)
+init_free_to_pid1 | 15.721 (14.056-19.219) | 15.254 (13.807-18.871)
+init_pid1_to_steps | 12.891 (12.698-12.981) | 12.988 (12.593-13.609)
+init_sysroot_to_loop | 1.349 (1.305-1.395) | 1.345 (1.324-1.414)
+init_sysroot_loop_to_storage | 9.543 (9.379-9.596) | 9.516 (9.101-9.546)
+init_storage_to_loop | 1.576 (1.541-1.598) | 1.567 (1.546-1.607)
+init_storage_loop_to_ext4 | 13.227 (13.087-40.884) | 13.162 (13.088-13.303)
+init_storage_ext4_to_next | 0.67 (0.638-0.69) | 0.654 (0.63-0.676)
+init_done_to_handoff | 0.065 (0.051-0.076) | 0.065 (0.05-0.066)
+init_handoff | 3.188 (3.13-3.213) | 3.212 (3.147-3.237)
+init_mount_moves | 6.692 (6.61-6.992) | 6.775 (6.673-6.833)
+init_overlays_call | 10.756 (10.567-10.779) | 10.639 (10.551-10.786)
+init_overlays_to_switch_root | 0.951 (0.923-0.958) | 0.938 (0.913-0.975)
+init_switch_root_mark | 311.538 (304.882-340.442) | 307.36 (304.433-313.511)
+init_disk_select | 15.651 (12.352-16.626) | 16.079 (12.654-16.42)
+init_disk_check | 33.952 (33.721-34.288) | 33.647 (33.588-34.03)
+native_init_main_entry_boottime | 317.902 (311.705-346.314) | 313.944 (310.601-319.755)
+native_init_early_mounts_done_boottime | 323.252 (317.145-351.693) | 319.414 (315.929-325.114)
+native_init_directories_done_boottime | 329.666 (323.519-358.095) | 325.735 (322.286-331.537)
+native_init_links_done_boottime | 329.713 (323.572-358.146) | 325.785 (322.338-331.586)
+native_init_controls_done_boottime | 330.133 (323.958-358.511) | 326.175 (322.724-331.964)
+native_init_seed_dispatched_boottime | 330.501 (324.281-358.858) | 326.531 (323.079-332.281)
+native_init_machine_id_done_boottime | 331.289 (325.067-359.631) | 327.318 (323.796-333.054)
+native_init_control_setup_done_boottime | 331.411 (325.183-359.748) | 327.441 (323.93-333.179)
+native_init_initial_schedule_done_boottime | 332.896 (327.278-361.087) | 328.753 (325.221-334.586)
+native_init_early_mounts_done_since_prior | 5.36 (5.35-5.44) | 5.425 (5.328-5.47)
+native_init_directories_done_since_prior | 6.374 (6.327-6.414) | 6.347 (6.321-6.423)
+native_init_links_done_since_prior | 0.051 (0.047-0.054) | 0.05 (0.048-0.052)
+native_init_controls_done_since_prior | 0.386 (0.365-0.42) | 0.378 (0.368-0.39)
+native_init_seed_dispatched_since_prior | 0.355 (0.323-0.396) | 0.355 (0.317-0.36)
+native_init_machine_id_done_since_prior | 0.773 (0.737-0.788) | 0.734 (0.717-0.787)
+native_init_control_setup_done_since_prior | 0.122 (0.116-0.134) | 0.123 (0.119-0.134)
+native_init_initial_schedule_done_since_prior | 1.36 (1.339-2.095) | 1.378 (1.291-1.491)
+native_init_origin_lower_if_unsuspended | 316.896 (311.278-346.087) | 313.753 (310.221-319.586)
+native_init_origin_upper_if_unsuspended | 317.903 (311.706-346.315) | 313.945 (310.602-319.756)
+native_init_bird_mounts_start_pid1_relative | 13 (13-13) | 13 (13-13)
+native_init_bird_mounts_exit_pid1_relative | 107 (96-110) | 108 (102-117)
+native_init_bird_mounts_duration | 93 (82-96) | 94 (88-103)
+native_init_bird_warm_start_pid1_relative | 14 (13-14) | 14 (13-14)
+native_init_bird_warm_exit_pid1_relative | 132 (125-135) | 127 (123-134)
+native_init_bird_warm_duration | 118 (111-120) | 113 (109-120)
+native_init_bird_dev_start_pid1_relative | 14 (14-14) | 14 (14-14)
+native_init_bird_dev_exit_pid1_relative | 39 (29-42) | 29 (29-39)
+native_init_bird_dev_duration | 25 (15-28) | 15 (15-24)
+native_init_rocknix_automount_start_pid1_relative | 14 (14-15) | 14 (14-14)
+native_init_rocknix_automount_exit_pid1_relative | 32 (32-36) | 33 (32-33)
+native_init_rocknix_automount_duration | 17 (16-21) | 18 (17-18)
+native_init_rocknix_autostart_start_pid1_relative | 108 (96-111) | 109 (103-117)
+native_init_rocknix_autostart_exit_pid1_relative | 218 (206-222) | 218 (212-232)
+native_init_rocknix_autostart_duration | 111 (95-122) | 109 (94-129)
+native_init_bird_usb_link_start_pid1_relative | 217 (205-221) | 214 (210-231)
+native_init_bird_usb_link_exit_pid1_relative | 797 (764-821) | 822 (762-851)
+native_init_bird_usb_link_duration | 587 (546-615) | 611 (542-636)
+native_init_bird_hwdb_start_pid1_relative | 218 (207-223) | 218 (214-232)
+native_init_bird_hwdb_exit_pid1_relative | 224 (211-228) | 224 (221-238)
+native_init_bird_hwdb_duration | 5 (4-5) | 5 (5-6)
+native_init_bird_coldplug_start_pid1_relative | 224 (212-228) | 225 (222-238)
+native_init_bird_coldplug_exit_pid1_relative | 1084 (1082-1130) | 1104 (1097-1116)
+native_init_bird_coldplug_duration | 872 (853-906) | 875 (867-894)
+native_init_bird_readahead_start_pid1_relative | 1085 (1082-1131) | 1104 (1098-1116)
+native_init_bird_readahead_exit_pid1_relative | 1627 (1587-1629) | 1605 (1589-1668)
+native_init_bird_readahead_duration | 504 (497-543) | 502 (489-561)
+native_init_bird_crashlog_start_pid1_relative | 1086 (1083-1131) | 1105 (1098-1117)
+native_init_bird_crashlog_exit_pid1_relative | 1139 (1111-1192) | 1162 (1125-1223)
+native_init_bird_crashlog_duration | 54 (27-60) | 56 (24-115)
+native_init_bird_bluetooth_start_pid1_relative | 1086 (1083-1131) | 1105 (1098-1117)
+native_init_bird_bluetooth_exit_pid1_relative | 1098 (1094-1146) | 1120 (1109-1133)
+native_init_bird_bluetooth_duration | 14 (8-14) | 14 (8-16)
+native_init_clock_observed_boottime | 28813.1 (28509-28988.5) | 28817.5 (28561.2-28999.4)
+native_init_suspend_gap_upper | 0.002167 (0.002083-0.002209) | 0.002208 (0.002042-0.002375)
+
+p4b (median of the starts that have it, least-most, n) | off | on
+save_32k_new median | 10.9 (10.19-16.75) n=5 | 12.9 (9.49-41.04) n=5
+save_32k_new most | 37.79 (15.97-105.91) n=5 | 18.65 (13.55-124.87) n=5
+save_32k_again median | 21.23 (14.73-104.03) n=5 | 16.43 (13.34-72.94) n=5
+save_32k_again most | 47.95 (22.58-159.97) n=5 | 26 (24.3-155.89) n=5
+state_2m_new median | 115.98 (115.66-204.28) n=5 | 118.16 (114.45-120.03) n=5
+state_2m_new most | 930.07 (763.48-947.78) n=5 | 933.5 (921.7-983.42) n=5
+state_2m_again median | 122.27 (120.74-123.39) n=5 | 121.43 (117.76-122.45) n=5
+state_2m_again most | 950.27 (910.4-968.82) n=5 | 949.72 (927.99-954.66) n=5
+setting median | 13.11 (12.41-13.54) n=5 | 12.87 (12.5-102.97) n=5
+setting most | 28.51 (27.15-179.17) n=5 | 31.02 (28.35-195.47) n=5
+load_alone.whole median | 2248.01 (2246.77-2251.68) n=5 | 2256.17 (2244.97-2258.03) n=5
+load_alone.whole most | 2307.25 (2302.2-2310.34) n=5 | 2306.25 (2304.33-2310.17) n=5
+load_alone.longest_piece median | 14.01 (13.95-14.28) n=5 | 14.37 (13.94-16.23) n=5
+load_alone.longest_piece most | 14.12 (14.02-18.46) n=5 | 17.2 (14.52-17.41) n=5
+load_alone.saves | 0 (0-0) n=5 | 0 (0-0) n=5
+load_while_saving.whole median | 5283.89 (5164.64-6241.26) n=5 | 5163.36 (5093.51-5922.73) n=5
+load_while_saving.whole most | 6369.12 (5650.88-6462.03) n=5 | 6411.9 (6268.39-6753.48) n=5
+load_while_saving.longest_piece median | 814.73 (454.76-880.62) n=5 | 755.1 (583.24-857.98) n=5
+load_while_saving.longest_piece most | 897.13 (882.47-917.02) n=5 | 885.6 (843.34-899.37) n=5
+load_while_saving.saves | 68 (67-70) n=5 | 70 (70-70) n=5
+delete_100.whole median | 6.09 (6-6.15) n=5 | 6.43 (6.41-8.92) n=5
+delete_100.whole most | 7.59 (6.03-9.42) n=5 | 8.85 (8.12-9.18) n=5
+delete_100.longest median | 0.18 (0.17-0.21) n=5 | 0.21 (0.2-0.26) n=5
+delete_100.longest most | 0.29 (0.23-0.38) n=5 | 0.41 (0.26-0.55) n=5
+delete_100.save_after median | 19.84 (17.82-20.7) n=5 | 19.3 (16.66-21) n=5
+delete_100.save_after most | 105.95 (21.04-134.69) n=5 | 136.6 (20.8-174.05) n=5
+delete_400.whole median | 18.15 (18.02-19.08) n=5 | 18.84 (18.04-20.67) n=5
+delete_400.whole most | 19.21 (18.56-21.38) n=5 | 20.75 (20.64-21.91) n=5
+delete_400.longest median | 0.26 (0.23-0.27) n=5 | 0.26 (0.24-0.31) n=5
+delete_400.longest most | 0.28 (0.27-0.3) n=5 | 0.37 (0.29-0.43) n=5
+delete_400.save_after median | 20.25 (19.58-24.22) n=5 | 21.24 (18.67-30.61) n=5
+delete_400.save_after most | 113.57 (21.21-194.98) n=5 | 24.39 (23.05-181.06) n=5
+sync_after_100_deletes median | 4.43 (4.1-4.51) n=5 | 4.37 (4.13-4.7) n=5
+sync_after_100_deletes most | 10.44 (6.61-68.49) n=5 | 6.38 (4.54-34.73) n=5
+card_writes_idle | 0,0 0,0 | 0,0 0,0
+card_writes_one_save | 10,73 10,73 | 10,73 10,73
+reads_without_deletes median | 0.465 (0.45-0.48) n=2 | 0.44 (0.44-0.44) n=2
+reads_without_deletes most | 6.795 (6.78-6.81) n=2 | 6.875 (6.79-6.96) n=2
+reads_after_400_deletes median | 0.465 (0.45-0.48) n=2 | 0.46 (0.44-0.48) n=2
+reads_after_400_deletes most | 6.73 (6.67-6.79) n=2 | 6.685 (6.67-6.7) n=2
