@@ -164,7 +164,7 @@ back, `leave()` keeps it on while it cleans the data caches, then empties it and
 allows that as long as nothing old is in it. For U-Boot it goes off before the cleaning,
 because U-Boot is moved over this program.
 By count, about 120,000 instructions in `leave()` and Linux's first 29,600 no longer come from RAM one line at a time.
-**Expected 1.5 to 2 ms, not measured.** The emulator has no caches. All its starts pass. In no loader file.
+**Expected 1.5 to 2 ms, not measured.** The emulator has no caches. All its starts pass. In `43ded73e`, on no unit.
 
 ## A smaller kernel file
 
