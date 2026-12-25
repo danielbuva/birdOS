@@ -772,7 +772,10 @@ static void group(const char *list, const char *name, size_t length)
         n = strcspn(list, "\n");
         if (n > length + 1 && n - length <= sizeof line && !strncmp(list, name, length) && list[length] == ' ') {
             snprintf(line, sizeof line, "%.*s", (int)(n - length - 1), list + length + 1);
-            in_memory(strsep(&parts, " "), 1, true, parts);
+            /* One byte brings a whole block of SYSTEM, but from the card only the
+             * pages around it: a file there is read in full. */
+            const char *file = strsep(&parts, " ");
+            in_memory(file, strncmp(file, "/storage/", 9) ? 1 : 128 << 10, true, parts);
         }
     }
 }

@@ -275,9 +275,10 @@ Ours stay in SYSTEM: settings, touch library and save hook, controller map and t
 microphone sound.
 
 **Speed.** Not measured on a handheld. The program is now read from the card
-uncompressed (1.6 MB, or 1.4 MB stripped) instead of from SYSTEM. It is on the
-list read before a first DS game, which should hide that. Time a DS start against
-build 19 before calling it equal.
+uncompressed (1.4 MB stripped, 1.6 MB as it came) instead of from SYSTEM. It is on
+the list read before a first DS game, and
+[bird-ready](../tools/system/bird-ready.c) reads a file there in full. Time one DS
+start against build 20 before calling it equal.
 
 **Guard.** [check-no-drastic.py](../tools/system/check-no-drastic.py) fails a
 build that holds a file of DraStic, and the image check refuses such an image.
