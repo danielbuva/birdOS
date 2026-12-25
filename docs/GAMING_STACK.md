@@ -1092,8 +1092,8 @@ because it fell to 58.7 fps, and it now has less to do before the flip.
 ## Saturn games at speed
 
 2026-12-24. **On main, off, in no build:** `saturn_nuub=1` in
-[cores.sh](../tools/system/cores.sh) adds three patches from nuubOS to the core. The
-largest cost of the game's own thread was copying: 14 to 36% of its time. The core
+[cores.sh](../tools/system/cores.sh) adds three patches from nuubOS and one of ours to
+the core. The largest cost of the game's own thread was copying: 14 to 36% of its time. The core
 keeps the parts of a picture in one large image, wrote it straight into the GPU's memory,
 and the driver read it back from there, which is slow memory without a cache.
 
@@ -1102,6 +1102,7 @@ and the driver read it back from there, which is slow memory without a cache.
 | [atlas](../tools/system/saturn-nuub-atlas.patch) | The image stays in ordinary memory. Four textures take turns, so an upload doesn't wait for the GPU |
 | [dirty bitmap](../tools/system/saturn-nuub-dirty-bitmap.patch) | A write to memory finds changed code by a bit, not a search |
 | [idle](../tools/system/saturn-nuub-scsp-idle.patch) | The sound thread sleeps 50 microseconds at a time when it has caught up, and no longer keeps a whole core busy |
+| [waiting loop](../tools/system/saturn-wait-loop.patch) (ours) | A loop that only waits for the other processor is skipped also when it reads a byte at an offset. Two entries of the core's table were swapped |
 
 Measured on B from memory, build 19's RetroArch, the games playing their own openings,
 the same emulated frames. Medians of three starts for Virtua Fighter 2 (its last 3,000
@@ -1113,18 +1114,28 @@ of 9,000 frames, the heavy part) and two for the others. Full speed is 60:
 | Sega Rally | 24.1 | 35.1 | 41.8 to 29.4 | 40.2 to 7.6 |
 | NiGHTS | 47.5 | 56.4 | 19.3 to 15.9 | 16.5 to 5.4 |
 
+This table is without the waiting loop. In Sega Rally the second processor spends 56%
+of all SH-2 cycles waiting for the first in one small loop. With the loop skipped,
+measured on B, two starts each over 7,000 frames, means: Sega Rally 37.5 to 41.3 and
+20.7 to 24.7 pictures drawn a second, its game thread 29.3 to 24.6 ms a picture.
+Virtua Fighter 2 (50) and NiGHTS (57) stay the same. Dot's shorter code for the sound
+chip's effects (branch `dot/saturn-dsp-review`, bdf19e77) was in the same runs and added
+nothing (Rally 41.2), so it is not taken.
+
 One patch at a time in Virtua Fighter 2: atlas 29.5, dirty bitmap 20.5, idle 19.9.
 Our own [sound in batches](#saturns-sound-chip-in-batches) alone changed nothing (20.0),
 and together with the three it was no faster (30.9) or slower (NiGHTS 53.8): it stays
 off. Memory use is the same.
 
-**Checked.** The core with all three passes its own check: eight generated programs, 0
+**Checked.** The core with all four passes its own check: eight generated programs, 0
 of 960 frames differ between its sound threads, 0 after a resume, and older states load
 (`check-saturn.py source`, on the host, nothing drawn). Against the core without them
 only one patch at a time was compared, with
 [equal states and frames](SATURN_UPSTREAM_REVIEW.md#independent-target-object-results-verified-arm64-qemu-user-only).
-The pictures in the three games show no visible damage. **Owed before it is switched
-on:** a saved position made before and opened after on a handheld, somebody listening,
+The pictures in the three games show no visible damage, also with the waiting loop.
+Saved positions and save files go both ways between today's core and the one with
+nuubOS's three patches: 24 of 24 starts on B, and all 12 save files come back unchanged.
+**Owed before it is switched on:** the same for the waiting loop, somebody listening,
 and more games for the pictures. Virtua Fighter 2 and Sega Rally are still far from
 full speed.
 

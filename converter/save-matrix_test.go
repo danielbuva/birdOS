@@ -138,7 +138,7 @@ func TestSaveMatrix(t *testing.T) {
 			matrixBackup(t, j.Backup, m.Source)
 		}
 		if mode == 5 {
-			must(t, goBackOn(card, j.Backup, "", false, quiet))
+			must(t, goBackOn(card, j.Backup, "", loseBird, quiet))
 			equalUsed(t, orig, card)
 			matrixHave(t, card, card.Size(), m.Source)
 			matrixExternal(t, m, work, "source")
@@ -174,19 +174,19 @@ func TestSaveMatrix(t *testing.T) {
 		matrixHave(t, card, card.Size(), newTarget)
 	}
 	keep := filepath.Join(dir, "bird.birdbackup")
-	e = goBackOn(&cutCard{Card: card, left: m.ReverseCut}, j.Backup, keep, false, quiet)
+	e = goBackOn(&cutCard{Card: card, left: m.ReverseCut}, j.Backup, keep, loseNothing, quiet)
 	if !errors.Is(e, errCut) {
 		t.Fatalf("expected rollback interruption: %v", e)
 	}
 	matrixBackup(t, keep, newTarget)
-	must(t, goBackOn(card, j.Backup, keep, false, quiet))
+	must(t, goBackOn(card, j.Backup, keep, loseNothing, quiet))
 	equalUsed(t, orig, card)
 	matrixHave(t, card, card.Size(), m.Source)
 	matrixExternal(t, m, work, "source")
-	must(t, goBackOn(card, keep, "", true, quiet))
+	must(t, goBackOn(card, keep, "", loseAny, quiet))
 	matrixHave(t, card, card.Size(), newTarget)
 	matrixExternal(t, m, work, newSide)
-	must(t, goBackOn(card, j.Backup, "", false, quiet))
+	must(t, goBackOn(card, j.Backup, "", loseBird, quiet))
 	equalUsed(t, orig, card)
 	matrixHave(t, card, card.Size(), m.Source)
 	matrixExternal(t, m, work, "source")

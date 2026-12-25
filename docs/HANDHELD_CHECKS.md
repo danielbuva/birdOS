@@ -65,9 +65,6 @@ Times are guesses.
    [boot roadmap](BOOT_STAGES.md#next-boot-work)**, with PaperPlane filmed the same way.
 
 **Beside A, first starts from memory, nothing installed** (each comes back to the installed build with the power button if it hangs)
-- **The kernel that spares three card reads** (`folder_pages`, `loop_read_only`, `closed_list`, [why](SD_CARD.md#folders-on-the-data-partition)) against the same kernel without them.
-  Files and steps: project files `boot-audit/trial-kernel-reads`. One start of each to watch, then eight of each alone. Expected (estimate): applications ready at 300 to 325 ms, today 375.
-  No risk for data found in the emulator, with cuts, missing writes, full cards and repairs ([1, 2](SD_CARD.md#folders-on-the-data-partition), [3](STORAGE.md#storage-without-orphan_file)).
 - The kernel split's test module ([publish](../tools/kernel-split/publish/README.md)), before anything is mounted.
 
 **With headphones, a USB headset and a Bluetooth headset, about 10 minutes**
@@ -143,7 +140,8 @@ Watch for these:
 
 **The build after 20** also needs fresh volumes, `bird-source-2025.02.21` and its
 `-armhf` pair: the [upstream security fixes](UPSTREAM_SECURITY_REVIEW.md#taken-for-the-build-after-20)
-change Buildroot and FFmpeg, and no Docker build of them has run yet.
+change Buildroot, FFmpeg and two kernel files, and no Docker build of them has run
+yet.
 
 ## 2. On C, first install (safety and sound)
 1. Done on build 11 (2026-12-22): no `deep`, boot, memory, saved volume, volume keys, RetroArch, MPV, a port and a 32-bit client ([results](AUDIO_SESSION.md#on-c)).
@@ -341,7 +339,7 @@ change Buildroot and FFmpeg, and no Docker build of them has run yet.
 - **B32 The end of the battery (reads only, on B, never C):** at which percent and voltage birdOS must [save and switch off](LOW_BATTERY.md). dani only unplugs it, plays, and charges it again.
   1. **A session, with B on USB** (stop anything else that uses B, the optimizer included, until step 3): `BIRD_USB_SLOT=2 ./bird-usb.sh ssh 'cat >/storage/battery_end.py' <tools/a53/battery_end.py`, then `BIRD_USB_SLOT=2 ./bird-usb.sh ssh 'systemd-run --unit=bird-battery-end python3 -B /storage/battery_end.py record /storage/battery-end.tsv'`. After a minute `tail -2 /storage/battery-end.tsv` shows a percent and millivolts. Say the percent: from 20% it takes one to two hours, from higher longer.
   2. **dani:** unplug B, start a game one may lose, best a heavy one (PlayStation, N64, Dreamcast or PSP), and play or leave it running with the lid open until it goes off by itself. Note whether it went off in one moment, or was dim or stuck first. Then plug it into the Mac and start it. Don't restart it before it dies: the recording ends at a restart.
-  3. **A session:** `BIRD_USB_SLOT=2 ./bird-usb.sh ssh 'cat /storage/battery-end.tsv' >battery-end.tsv`, `python3 tools/a53/battery_end.py report battery-end.tsv`, delete both files on B, and check the card with `bird-usb.sh card`. The line `Levels:` goes into `bird-battery-empty.h`. A second run with a light game is optional: then take the higher percent and voltages.
+  3. **A session:** `BIRD_USB_SLOT=2 ./bird-usb.sh ssh 'cat /storage/battery-end.tsv' >battery-end.tsv`, `python3 tools/a53/battery_end.py report battery-end.tsv`, delete both files on B, and check the card with `bird-usb.sh card`. The line `Levels:` goes into `bird-battery-empty.h`, on [its branch](LOW_BATTERY.md#where-it-stands). A second run with a light game is optional: then take the higher percent and voltages.
 - **B33 What each part draws, in milliwatts (installed build, on A):** [one session of 45 minutes](IDLE_POWER.md#the-one-session-with-dani). Unplug once, plug into the computer once. It covers brightness, standby's dark screen, the CPU governor and floor, and the sticks.
 - **B34 Music and paused films dim (the build after 16):** an album dims after a minute without a gap in the sound, and one press lights it and does its job. A film never dims while it plays, dims a minute after a pause, and is bright when it goes on. Standby and back in both.
 - **B35 Speaker amplifier in standby (the build after 16, needs ears):** in a game with music, `touch /storage/bird-data/Bird/state/standby-amp`, then close and open the lid ten times at normal volume and ten with it loud. No pop either way, and no sound missing that bothers anyone. Then once each with headphones in, put in while asleep, and taken out while asleep: sound comes from the right place. `restored` in `suspend-latest.log` as before. `idle_power.py asleep` in standby shows what is left. If it pops, delete [bird-amp.h](../tools/system/bird-amp.h). If not, it becomes the default.
@@ -440,6 +438,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Themes: start time with none, one, several and one chosen, and the way back (TH1 to TH10, not in build 17) | [FRONTENDS](FRONTENDS.md#on-a-handheld) | Host-tested and in an ARM guest, on no unit |
 | A look chosen with the card, on a card with many games: the first Quit > Shutdown puts it in place behind a dark screen. Time it from the press until the light goes out, against a usual shutdown. The next start shows the look. Holding Power in a game and a closed lid skip the step | [FRONTENDS](FRONTENDS.md#choosing-one-and-keeping-it) | Host-tested only, not in the ARM guest, on no unit |
 | Play > Together: two units, link and two players, saves (N1 to N11, and the round trip over Wi-Fi and Bluetooth, which needs no build) | [NETPLAY](NETPLAY.md#on-a-handheld) | Wi-Fi hosting measured on A and C. Bluetooth re-test owed |
+| Patches beside games and the lookup screens (PA1 to PA3) | [PATCHES](PATCHES.md#on-a-handheld) | Host-tested, on no unit |
 | The menu inside a game (GM1 to GM13, needs the next RetroArch, PPSSPP and kiosk) | [GAME_MENU](GAME_MENU.md#on-a-handheld) | Host-tested, tried with the real RetroArch on a computer, on no unit |
 | Performance display over a game (PD1 to PD6, needs the next RetroArch and the in-game menu) | [PERFORMANCE_DISPLAY](PERFORMANCE_DISPLAY.md#on-a-handheld) | Host-tested, on no unit |
 | Last time, and Keep this song (LT1 to LT6, KS1 to KS7, C, the first build with them) | [LAST_TIME](LAST_TIME.md#on-c), [KEEP_SONG](KEEP_SONG.md#on-c) | Tested on a computer, both off, on no unit |

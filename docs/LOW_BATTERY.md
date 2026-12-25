@@ -1,8 +1,27 @@
 # The end of the battery
 
-**Design, 2026-12-24. Nothing here is built.** birdOS should save and switch off cleanly before the battery is
-empty, with a warning before. It reads the battery only: no register is written, the power chip keeps its settings and
-the [70% cap](../tools/system/README.md) is not touched.
+**Written on a branch and switched off, 2026-12-24. No build has it and nothing was tried on a unit.** birdOS should
+save and switch off cleanly before the battery is empty, with a warning before. It reads the battery only: no register is
+written, the power chip keeps its settings and the [70% cap](../tools/system/README.md) is not touched.
+
+## Where it stands
+
+The code is commit `4ac7015f` on `dani/project-thread-kjzht6`. `BIRD_BATTERY_EMPTY 0` in `launcher/bird-battery-empty.h`
+keeps every build as before; 1 turns it on, and the levels are in the same file. Host tests pass with it on.
+`check-standby.py` passed on x86, not in the AArch64 guest.
+
+**Waiting on [B32](HANDHELD_CHECKS.md)**, the run that lets the battery go flat, which dani put off on 2026-12-24. Its
+levels are guesses until then.
+
+**To finish it:**
+
+- merge the branch and run the guest;
+- run B32 and put its `Levels:` line in the header;
+- not written: after a start with an empty battery, a game chosen by hand still starts, and the menu does not say
+  "Battery empty. Plug in." (rule 8 of [the model](../tools/power-model/README.md#the-empty-battery-a-plan) asks that none
+  starts; the readings still switch off about a minute later);
+- check the launcher's [size limit](../kernel/rocknix/build-bird-local-binary.sh) with the switch on;
+- `tools/model-marks.py` will flag `tools/power-model` for `bird-standby.c`.
 
 ## Today
 
@@ -39,39 +58,48 @@ We take Onion's shape (warn, then leave through the normal exit) and not its sin
 needs no new wake. **Who acts: `bird-standby`**, the path of [Power held](RECENT_GAMES.md#going-on-after-power-off): screen
 off, the game ends by its normal exit, every save is waited for, the note is written, ordinary shutdown.
 
-**When.** Only on battery (USB not online, status Discharging). Three readings in a row, 20 s apart once the first one
+**When.** Only while the status says Discharging; with a cable in, only V-low counts. Three readings in a row, 20 s apart once the first one
 hits, of either:
 
 - percent at or below **P**, and voltage at or below **V-high** (a gauge that suddenly says 0 on a full cell is not believed);
 - voltage at or below **V-low**, whatever the percent (a gauge that reads somewhat high cannot hide an empty cell).
 
-One reading that does not hit, or a cable, starts the count again. So one wrong reading or one heavy moment does nothing.
+One reading that does not hit, or a charging one, starts the count again. So one wrong reading or one heavy moment does nothing.
 An unreadable value never switches off. Voltage is only read at 20% and below, so a gauge that reads above 20% on an
 empty cell is not caught.
 
-**P, V-low and V-high come from B32, and this ships only after it.** P is the lowest percent with 4 minutes left: 3 for
-saving and switching off, 1 for the three readings and a heavy game. A first guess is 5%.
+**P, V-low and V-high come from B32, and this ships only after it.** P is the lowest percent with 5 minutes left. Exit,
+save and copying at their limits take 207 s (26, 121 and 60), and each time a cable comes and goes after the first call
+costs one more reading; after that call one reading is enough. A first guess is 5%.
 
 **Is that early enough?** The slowest save measured was a Dreamcast state, safe after 4.4 s (worst 5.9), 2.8 s (3.9)
 with [the save written behind the menu](RETURN_PATH.md). The limit for a live save is 21 s. Switch-off to really off has
-never been timed. 3 minutes is far above all of it.
+never been timed. The 5 minutes above cover the limits, not these usual times.
 
 **The warning**, once for each time on battery, at P + 5 (at least 10%): RetroArch shows "Battery low. Plug in." through
-the message command the [screen limits](PLAYTIME.md) use, and the red light blinks six times. Other programs get only the
-light. At P a second message, "Battery empty. Saving now.", 10 s before the screen goes dark. Nothing with the lid closed.
+the message command the [screen limits](PLAYTIME.md) use. Other programs get nothing. Nothing with the lid closed. Not
+written: a blinking light, and a second message just before the screen goes dark.
 
-**What `bird-standby` needs: one action, `power empty`,** like `power hold` but:
+**What `bird-standby` does: one action, `power empty`,** like `power hold` but:
 
 | | `power hold` | `power empty` |
 | --- | --- | --- |
-| Lid closed | Ignored | Accepted, and a sleeping standby is told |
-| A cable | Goes on | Cancels |
+| Lid closed | Ignored | Accepted, a sleeping standby is told, also with music on |
+| A cable | Goes on | Cancels only while the battery really charges, and only until the game is told to leave |
 | A TV | Goes on | Goes on |
-| A button or the lid during the save | Cancels the wait | Does not |
+| A button or the lid during the save | Cancels the wait | Does not; if a cable then cancels, the screen comes on |
+| Said during a hold's save | | The hold goes on as "empty" |
 
-A save that fails leaves the handheld on, as today, and it is not tried again until a cable or a restart.
+**A save that fails does not keep it on.** What is unsaved is copied whole to `Bird/unsaved`, as Quit > Shutdown does,
+and the handheld switches off even if that fails, leaving a line in `Bird/log/empty-battery.log`. A game that hangs is
+ended at the limit. A save of another game that failed earlier does not block.
 
-**Started with an empty battery and no cable:** the same three readings apply, so it goes off again after about a minute.
+**Started with an empty battery and no charger:** the [note to go on](RECENT_GAMES.md#going-on-after-power-off) stays and
+the menu stays. The same readings switch off again after about a minute. A start without a note pays nothing.
+
+**Updates** need nothing new: they already refuse to begin below 20% (30% on the handheld unless charging).
+
+**Deep sleep**, in no build, must not begin near P: `bird-powerstate` does not run during it. It keeps 10% today.
 
 ## Cost
 
@@ -80,9 +108,9 @@ voltage read on a wake that happens anyway, and at most a few 20 s ones while de
 
 ## Tests and checks
 
-- Host: the decision with made-up readings (one bad value, a dip, a cable between readings, unreadable files, a gauge at
-  0 with a full cell and high with an empty one). `check-standby.py` and a chroot test for `power empty`: lid closed,
-  cable, failed save.
-- Guest: a fake battery that runs down under a game.
+- Host, written: the decision with made-up readings (`test-battery-empty.py`), `bird-powerstate` running down, the copy
+  of a failed save, the kept note, and `check-standby.py` (lid, button and cable during the save, a hung game, a full
+  card, a hold's save, music behind the lid).
+- Guest, not written: a fake battery that runs down under a game.
 - Unit: B32 first. Then, with dani: run down with a game open and once with the lid closed and OFF AFTER 4 HOURS; the
   save and the note are there, the card is clean.

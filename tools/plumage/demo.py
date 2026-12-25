@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """tools/look/demo.py for converted themes: the made-up card has box art for each
 game, and the theme's two files where a handheld has them.
-usage: demo.py PACK OUT [SCRIPT]   PACK is a folder convert.mjs wrote.
+usage: demo.py PACK OUT [SCRIPT]   PACK is a folder convert.mjs wrote, or one without its files.
 Every title, maker and picture is invented. Needs clang, ffmpeg and Pillow."""
 import hashlib
 import math
@@ -129,10 +129,12 @@ def make_card(card):
         (art / f"{system}.pix").write_bytes(pix)
     files = card / "bird-data/Bird/app-files/plumage"
     files.mkdir(parents=True)
-    shutil.copy(PACK / "theme.bird", files / "theme.bird")
+    if (PACK / "theme.bird").exists():
+        shutil.copy(PACK / "theme.bird", files / "theme.bird")
     early = card.parent / "opt/bird/theme"
     early.mkdir(parents=True)
-    shutil.copy(PACK / "start.bird", early / "start.bird")
+    if (PACK / "start.bird").exists():  # without one: a package that brings no theme
+        shutil.copy(PACK / "start.bird", early / "start.bird")
 
 
 PACK = pathlib.Path(sys.argv[1]).resolve()

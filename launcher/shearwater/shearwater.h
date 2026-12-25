@@ -42,6 +42,9 @@ static u32 pt_back(int y) {
 enum { SW_UNREAD, SW_ART, SW_NO_ART };
 
 static u32 sw_face[SW_FACES][SW_FACE_W * SW_FACE_H];
+/* The sea gradient is fixed across each row. Keep the current body's
+ * colours and one cover's weighted background outside its pixel loop. */
+static u32 sw_back[PT_H], sw_under_rb[PT_H], sw_under_g[PT_H];
 static struct {
     u32 item; /* plus one: 0 is empty */
     u32 used;
@@ -149,6 +152,13 @@ static int sw_between(int a, int b, int part) { return a + (b - a) * part / 256;
 /* A cover turned about its upright axis: each column of the face at its own
  * height, taken from the face with the depth in mind, and its reflection. */
 static void sw_slant(const u32 *face, int x0, int w, int h0, int h1, int shade) {
+    if (shade < 256) {
+        u32 under = 256U - (u32)shade;
+        for (int y = SW_HEAD; y < SW_FOOT; y++) {
+            sw_under_rb[y] = (sw_back[y] & 0xff00ffU) * under;
+            sw_under_g[y] = (sw_back[y] & 0x00ff00U) * under;
+        }
+    }
     for (int x = x0 < 0 ? 0 : x0; x < x0 + w && x < PT_W; x++) {
         u32 t = (u32)(((x - x0) * 2 + 1) * 32768 / w); /* of 65536 */
         u32 height = (u32)(((u64)h0 * (65536U - t) + (u64)h1 * t) >> 8); /* 256ths */
@@ -162,25 +172,29 @@ static void sw_slant(const u32 *face, int x0, int w, int h0, int h1, int shade) 
         for (int y = first; y < last; y++, v += step) {
             u32 row = v >> 16;
             u32 px = column[(row < SW_FACE_H ? row : SW_FACE_H - 1U) * SW_FACE_W];
-            if (shade < 256) px = pt_mix(pt_back(y), px, (u32)shade);
+            if (shade < 256) {
+                u32 rb = (sw_under_rb[y] + (px & 0xff00ffU) * (u32)shade) >> 8 & 0xff00ffU;
+                u32 g = (sw_under_g[y] + (px & 0x00ff00U) * (u32)shade) >> 8 & 0x00ff00U;
+                px = rb | g;
+            }
             pt_canvas[y * PT_W + x] = px;
         }
         /* The part pixels at both ends, so a slanted edge is smooth. */
         if (top & 255) {
             u32 *to = &pt_canvas[(first - 1) * PT_W + x];
-            *to = pt_mix(*to, pt_mix(pt_back(first - 1), column[0], (u32)shade),
+            *to = pt_mix(*to, pt_mix(sw_back[first - 1], column[0], (u32)shade),
                          256U - (u32)(top & 255));
         }
         if (bottom & 255) {
             u32 *to = &pt_canvas[last * PT_W + x];
-            *to = pt_mix(*to, pt_mix(pt_back(last), column[(SW_FACE_H - 1U) * SW_FACE_W], (u32)shade),
+            *to = pt_mix(*to, pt_mix(sw_back[last], column[(SW_FACE_H - 1U) * SW_FACE_W], (u32)shade),
                          (u32)(bottom & 255));
         }
         for (int k = 0; k < SW_REFLECT && last + 3 + k < SW_FOOT; k++) {
             u32 row = SW_FACE_H - 1U - (u32)(((u64)k * step) >> 16);
             int y = last + 3 + k;
             pt_canvas[y * PT_W + x] =
-                pt_mix(pt_back(y), column[row * SW_FACE_W],
+                pt_mix(sw_back[y], column[row * SW_FACE_W],
                        (u32)((SW_REFLECT - k) * 70 / SW_REFLECT * shade) >> 8);
         }
     }
@@ -320,7 +334,10 @@ static void sw_body(void) {
     if (key == sw.body_key) return;
     sw.body_key = key;
     sw.draws++;
-    pt_clear(SW_HEAD, SW_FOOT - SW_HEAD);
+    for (int y = SW_HEAD; y < SW_FOOT; y++) {
+        sw_back[y] = pt_back(y);
+        pt_fill(0, y, PT_W, 1, sw_back[y]);
+    }
     if (pt_special()) {
         if (view == VIEW_CHOICES) pt_choose(SW_HEAD);
         else pt_typing(SW_HEAD);

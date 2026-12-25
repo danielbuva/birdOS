@@ -162,7 +162,7 @@ func makeBackup(card io.ReaderAt, used []Span, h Header, path string, progress P
 		for _, r := range rows {
 			b := make([]byte, r.length)
 			if n, err := card.ReadAt(b, r.off); n < len(b) {
-				broken <- fmt.Errorf("the card can't be read at %d: %w", r.off, err)
+				broken <- cardError{"read", r.off, err}
 				return
 			}
 			select {
@@ -245,6 +245,7 @@ func makeBackup(card io.ReaderAt, used []Span, h Header, path string, progress P
 	if err := f.Close(); err != nil {
 		return err
 	}
+	forget(f.Name()) // the check has to read the drive, not this computer's memory
 	// Link instead of rename, so a file that appeared meanwhile stays. FAT
 	// and exFAT drives have no links.
 	if os.Link(f.Name(), path) != nil {
@@ -316,7 +317,7 @@ func readBackup(f *os.File) (*Backup, error) {
 		return nil, err
 	}
 	if sum := sha256.Sum256(append(append([]byte{}, end[:16]...), list...)); !bytes.Equal(sum[:], end[16:48]) {
-		return nil, errors.New("the backup is damaged")
+		return nil, errDamaged
 	}
 	b := &Backup{f: f, cache: map[int][]byte{}}
 	if err := json.Unmarshal(list[:headSize], &b.Header); err != nil {
@@ -326,13 +327,13 @@ func readBackup(f *os.File) (*Backup, error) {
 	for i := range count {
 		r := decodeRow(list[headSize+i*rowSize:])
 		if r.off < last || r.length == 0 || r.length > piece || r.packed > r.length || r.at != from {
-			return nil, errors.New("the backup is damaged")
+			return nil, errDamaged
 		}
 		last, from = r.off+int64(r.length), from+int64(r.packed)
 		b.rows = append(b.rows, r)
 	}
 	if last > b.Size || from != at {
-		return nil, errors.New("the backup is damaged")
+		return nil, errDamaged
 	}
 	return b, nil
 }
@@ -350,11 +351,11 @@ func (b *Backup) unpack(i int) ([]byte, error) {
 		if r.packed == r.length {
 			out = body
 		} else if _, err := io.ReadFull(flate.NewReader(bytes.NewReader(body)), out); err != nil {
-			return nil, fmt.Errorf("the backup is damaged at %d", r.off)
+			return nil, errDamaged
 		}
 	}
 	if sha256.Sum256(out) != r.sum {
-		return nil, fmt.Errorf("the backup is damaged at %d", r.off)
+		return nil, errDamaged
 	}
 	return out, nil
 }
@@ -384,6 +385,8 @@ func (b *Backup) verify(card io.ReaderAt, progress Progress) error {
 		return progress(done, all)
 	})
 }
+
+var errDamaged = errors.New("this backup file is damaged and can't be used. If you have another copy of it, choose that one")
 
 var errChanged = errors.New("the card changed since this backup was made")
 

@@ -44,7 +44,10 @@ func openCard(name string, write bool) (Card, error) {
 	return c, nil
 }
 
-var diskName = regexp.MustCompile(`^disk[0-9]+(-[0-9a-f]{8})?$`)
+// disk6 on a Mac, disk1 on Windows, and the names Linux has.
+var diskName = regexp.MustCompile(`^(disk[0-9]+|sd[a-z]+|mmcblk[0-9]+|loop[0-9]+)(-[0-9a-f]{8})?$`)
+
+var errLocked = errors.New("the card is locked. Take it out, move the small switch on its side and put it in again")
 
 // Disk is what the computer says about one drive.
 type Disk struct {
@@ -189,6 +192,15 @@ func (c *deviceCard) WriteAt(p []byte, off int64) (int, error) {
 		return len(p), nil
 	}
 	return c.dev.WriteAt(p, off)
+}
+
+// forget makes the next small reads come from the card itself.
+func (c *deviceCard) forget() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	clear(c.cache)
+	c.order = c.order[:0]
+	c.flush()
 }
 
 // code names this card as it is now. A different card, or the same after

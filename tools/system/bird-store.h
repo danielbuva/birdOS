@@ -5,7 +5,7 @@
  * them, so every cut in the middle ends in one of two whole states:
  *   add     the hidden file is checked and synced, then gets its real name,
  *           then the list names it, then an older version goes
- *   remove  the package goes, then the list
+ *   remove  its files go, then the package, then the list
  * store_index() finishes whatever a cut left. It runs when the store opens.
  *
  * Every function returns 0, or what to say on the screen. */
@@ -422,6 +422,21 @@ static const char *store_index(void)
             store_unlink(path);
         }
     }
+    /* A copy or download that a cut left, of what is in by now. */
+    dir = opendir(APP_DIR);
+    while (dir && (e = readdir(dir))) {
+        struct store_found one;
+        unsigned long number;
+        uint64_t bytes;
+        if (!strncmp(e->d_name, STORE_PARTIAL, sizeof(STORE_PARTIAL) - 1) &&
+            store_name(e->d_name + sizeof(STORE_PARTIAL) - 1, one.id, &one.number) &&
+            app_find(text, one.id, &number, &bytes) && one.number <= number) {
+            snprintf(path, sizeof(path), APP_DIR "/%s", e->d_name);
+            store_unlink(path);
+        }
+    }
+    if (dir)
+        closedir(dir);
     return problem;
 }
 
@@ -457,6 +472,31 @@ static bool store_fits(const struct app_package *p, const struct store_app *a)
     return apps <= APP_MOST && used < APP_LIST_TEXT && store_lines(p, a, text, &used, &lines, &rows);
 }
 
+/* An update may bring an extra file under the old name. By its size alone the
+ * old one would pass for it, so it goes before the new package is there. */
+static void store_extra_changed(const char *id, const char *now)
+{
+    static struct app_package old;
+    static char list[APP_LIST_TEXT + 1];
+    char path[512], line[1200], other[1200], *f[APP_FIELDS], *g[APP_FIELDS];
+    const char *at, *next;
+    unsigned long number;
+    uint64_t bytes;
+    if (!app_list(list) || !app_find(list, id, &number, &bytes))
+        return;
+    app_file(path, sizeof(path), id, number);
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    bool ok = fd >= 0 && app_read(fd, &old);
+    if (fd >= 0)
+        close(fd);
+    for (at = now; ok && app_line(&at, "get", line, sizeof(line), f) == 7; )
+        for (next = old.text; app_line(&next, "get", other, sizeof(other), g) == 7; )
+            if (!strcmp(f[3], g[3]) && strcmp(f[5], g[5]) && app_path_ok(f[3])) {
+                snprintf(path, sizeof(path), APP_FILES "/%s/%s", id, f[3]);
+                store_unlink(path);
+            }
+}
+
 /* A checked hidden file becomes the app. */
 static const char *store_publish(const char *partial, const struct store_app *a)
 {
@@ -481,6 +521,7 @@ static const char *store_publish(const char *partial, const struct store_app *a)
             store_unlink(partial);
         return why;
     }
+    store_extra_changed(a->id, p.text);
     app_file(path, sizeof(path), a->id, a->number);
     if (store_rename(partial, path) || !store_sync(APP_DIR))
         return SAY_CARD;
@@ -780,31 +821,37 @@ static const char *store_remove(const char *id, bool settings)
     char path[512], found[APP_ID + 1];
     unsigned long number;
     struct dirent *e;
-    bool ok = true;
     if (!app_id_ok(id))
         return SAY_DAMAGED;
     store_sweep(id, 0);
-    DIR *dir = opendir(APP_DIR);
-    while (dir && (e = readdir(dir)))
-        if (store_name(e->d_name, found, &number) && !strcmp(found, id)) {
-            store_unmount(id, number);
-            app_file(path, sizeof(path), id, number);
-            ok &= !store_unlink(path);
+    /* Its programs end first. Then its files go, and the package last: after a
+     * cut the app is still in the list, and removing it again finishes. */
+    for (int gone = 0; gone < 2; gone++) {
+        bool ok = true;
+        DIR *dir = opendir(APP_DIR);
+        while (dir && (e = readdir(dir)))
+            if (store_name(e->d_name, found, &number) && !strcmp(found, id)) {
+                app_file(path, sizeof(path), id, number);
+                if (gone)
+                    ok &= !store_unlink(path);
+                else
+                    store_unmount(id, number);
+            }
+        if (dir)
+            closedir(dir);
+        if (!gone) {
+            snprintf(path, sizeof(path), APP_FILES "/%s", id);
+            ok = store_clear(path);
+            if (settings) {
+                snprintf(path, sizeof(path), APP_HOMES "/%s", id);
+                ok &= store_clear(path) && (access(APP_HOMES, F_OK) || store_sync(APP_HOMES));
+            }
         }
-    if (dir)
-        closedir(dir);
-    if (!ok || !store_sync(APP_DIR))
-        return SAY_CARD;
-    const char *why = store_index();
-    if (why && strcmp(why, SAY_FULL))
-        return why;
-    snprintf(path, sizeof(path), APP_FILES "/%s", id);
-    ok = store_clear(path);
-    if (settings) {
-        snprintf(path, sizeof(path), APP_HOMES "/%s", id);
-        ok &= store_clear(path);
+        if (!ok || (!access(APP_DIR, F_OK) && !store_sync(APP_DIR)))
+            return SAY_CARD;
     }
-    return ok ? NULL : SAY_CARD;
+    const char *why = store_index();
+    return why && strcmp(why, SAY_FULL) ? why : NULL;
 }
 
 /* ---- languages (docs/LANGUAGES.md) ---- */

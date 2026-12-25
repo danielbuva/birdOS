@@ -15,6 +15,10 @@ node "$ROOT/tools/es-theme/test.mjs" "$TMP/packs" 60
 echo "made up for the test" >"$TMP/credits"
 sh "$ROOT/apps/plumage/build.sh" "$TMP/theme" "$TMP/packs/good" "$TMP/credits"
 grep -q plumage "$TMP/theme/early/menu"
+# The one an update carries: nobody's theme in it.
+sh "$ROOT/apps/plumage/build.sh" "$TMP/plain"
+[ "$(cd "$TMP/plain" && find . -type f | sort | tr '\n' ' ')" = "./LICENSES/GPL-2.0.txt ./app.tsv ./bin/menu ./early/menu " ]
+cmp "$TMP/plain/early/menu" "$TMP/theme/early/menu"
 python3 -c 'import PIL' 2>/dev/null || { echo "skip - no Pillow, nothing was drawn"; exit 0; }
 python3 -B "$ROOT/tools/plumage/hostile.py" "$TMP/packs"
 # Many more damaged start files, given to the reader itself.

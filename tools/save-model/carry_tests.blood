@@ -1,0 +1,20 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace saves
+
+test "carry" { run_carry("carry", .{ three: false }, true) }
+// Three saves with three emulators hold as well: 35 million states, minutes.
+test "carry, three emulators" { run_carry("carry, three emulators", .{ saves: 2u8 }, true) }
+test "carry, as a0ec3ccdb" { run_carry("carry, as a0ec3ccdb", .{ three: false, ram_too: false, asks_both: false, looks_on: false, waits_for_room: false }, false) }
+test "carry, ram not looked at" { run_carry("carry, ram not looked at", .{ three: false, ram_too: false }, false) }
+test "carry, two saves not asked" { run_carry("carry, two saves not asked", .{ three: false, asks_both: false }, false) }
+test "carry, plays while the card refuses" { run_carry("carry, plays while the card refuses", .{ three: false, waits_for_room: false }, false) }
+test "carry, starts without a note" { run_carry("carry, starts without a note", .{ three: false, needs_note: false }, false) }
+test "carry, the noted one has none" { run_carry("carry, the noted one has none", .{ looks_on: false }, false) }
+test "carry, the loser is not kept" { run_carry("carry, the loser is not kept", .{ three: false, keeps: false }, false) }
+test "carry, the note first" { run_carry("carry, the note first", .{ three: false, note_last: false }, false) }
+test "carry, resume points not read" { run_carry("carry, resume points not read", .{ three: false, knows_point: false }, false) }
+test "carry, an older build between" { run_carry("carry, an older build between", .{ three: false, back: true }, false) }
+test "carry, a sync that names nobody" { run_carry("carry, a sync that names nobody", .{ three: false, syncs: true }, true) }
+test "carry, a sync that notes nothing" { run_carry("carry, a sync that notes nothing", .{ three: false, syncs: true, guess: 0u8 }, false) }
+test "carry, a sync that names its emulator" { run_carry("carry, a sync that names its emulator", .{ three: false, syncs: true, guess: 2u8 }, false) }
+test "carry, a sync that trusts any note" { run_carry("carry, a sync that trusts any note", .{ three: false, syncs: true, note_old: false }, false) }

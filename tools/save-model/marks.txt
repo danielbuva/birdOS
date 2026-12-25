@@ -34,12 +34,12 @@ ea5a3c3ce9d3fb4b  tools/system/bird-owner.h:keep_was
 d6cc31d0675e5f63  tools/system/bird-owner.h:owned_saves
 39985a731fd85543  tools/apps/sync/sync_engine.py:decide
 1946903c14090b92  tools/apps/sync/sync_engine.py:playing
-c560098b2fb6ba6c  tools/apps/sync/sync_engine.py:replace
+0df72301bdb8b240  tools/apps/sync/sync_engine.py:replace
 7ed1f29f19c83e22  tools/apps/sync/sync_engine.py:settle
 ac59a724d09cc1dc  tools/apps/sync/sync_engine.py:finish
 6d9bbdac15109e37  tools/apps/sync/sync_engine.py:fetch
-bbd3370b5eb0322e  tools/apps/sync/sync_engine.py:send
-7415a333b04e30ee  tools/apps/sync/sync_engine.py:answer
+76f15f6c64154487  tools/apps/sync/sync_engine.py:send
+e7d267ce84ced643  tools/apps/sync/sync_engine.py:answer
 006d07379f5b661c  apps/player/play-saves.h:battery_copy
 0c3dee3ba709e60e  apps/player/play-saves.h:battery_step
 38de637694d3dda0  apps/player/play-saves.h:command_event
