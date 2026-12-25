@@ -138,7 +138,7 @@ static inline u32 sp_mix(u32 under, u32 over, u32 share) {
 }
 
 /* One face flat on the board. Each slat is a little its own shade. */
-static void sp_face(u16 face, u8 style, u32 seed, u32 *tile) {
+static void sp_face(u16 face, u8 style, u32 seed, u32 *tile, int stride) {
     const u8 *mask = sp_faces + (u32)face * (SP_CELL_W * SP_CELL_H);
     u32 shade = sp_hash(seed * 7U) % 14U;
     for (int y = 0; y < SP_CELL_H; y++) {
@@ -146,24 +146,30 @@ static void sp_face(u16 face, u8 style, u32 seed, u32 *tile) {
         flap = sp_mix(flap, 0U, shade + (u32)(y < SP_SEAM ? SP_SEAM - y : SP_CELL_H - y) / 2U);
         for (int x = 0; x < SP_CELL_W; x++) {
             u32 ink = mask[y * SP_CELL_W + x];
-            tile[y * SP_CELL_W + x] = ink ? sp_mix(flap, sp_style[style].ink, ink + (ink >> 7)) : flap;
+            tile[y * stride + x] = ink ? sp_mix(flap, sp_style[style].ink, ink + (ink >> 7)) : flap;
         }
     }
 }
 
-/* The cell, with its seam, hinge pins and corners, onto the frame. */
+/* Finish the few rows and corners that differ from a flat face. */
+static void sp_finish(u32 *out) {
+    u32 *seam = out + (SP_SEAM - 1) * SP_W;
+    for (int x = 0; x < SP_CELL_W; x++) seam[x] = 0x050505U;
+    seam += SP_W;
+    for (int x = 0; x < SP_CELL_W; x++) seam[x] = sp_mix(seam[x], 0xffffffU, 26U);
+    /* The drum's pins, at the ends of the seam. */
+    for (int y = SP_SEAM - 3; y < SP_SEAM + 2; y++)
+        out[y * SP_W] = out[y * SP_W + SP_CELL_W - 1] = 0x3a3832U;
+    out[0] = out[SP_CELL_W - 1] = SP_BOARD;
+    out[(SP_CELL_H - 1) * SP_W] = out[(SP_CELL_H - 1) * SP_W + SP_CELL_W - 1] = SP_BOARD;
+}
+
+/* The composed turning tile, then its seam, pins and corners. */
 static void sp_place(u32 *out, const u32 *tile) {
-    for (int y = 0; y < SP_CELL_H; y++, out += SP_W)
-        for (int x = 0; x < SP_CELL_W; x++) {
-            u32 p = tile[y * SP_CELL_W + x];
-            int edge_x = x == 0 || x == SP_CELL_W - 1, edge_y = y == 0 || y == SP_CELL_H - 1;
-            if (y == SP_SEAM - 1) p = 0x050505U;
-            else if (y == SP_SEAM) p = sp_mix(p, 0xffffffU, 26U);
-            /* The drum's pins, at the ends of the seam. */
-            if ((x == 0 || x == SP_CELL_W - 1) && y >= SP_SEAM - 3 && y < SP_SEAM + 2) p = 0x3a3832U;
-            if (edge_x && edge_y) p = SP_BOARD;
-            out[x] = p;
-        }
+    for (int y = 0; y < SP_CELL_H; y++)
+        for (int x = 0; x < SP_CELL_W; x++)
+            out[y * SP_W + x] = tile[y * SP_CELL_W + x];
+    sp_finish(out);
 }
 
 static void sp_cell_draw(u32 *frame, u32 row, u32 column, u32 now) {
@@ -177,14 +183,14 @@ static void sp_cell_draw(u32 *frame, u32 row, u32 column, u32 now) {
     int t = c->left ? (int)(now - c->begins) : -1;
     if (t < 0) {
         /* Waiting to turn shows the old face; at rest, the face. */
-        sp_face(c->left ? c->from : c->face, c->left ? c->from_style : c->style, seed, shown);
-        sp_place(out, shown);
+        sp_face(c->left ? c->from : c->face, c->left ? c->from_style : c->style, seed, out, SP_W);
+        sp_finish(out);
         return;
     }
     u32 p = (u32)t * 256U / SP_FLIP_MS;
     if (p > 255U) p = 255U;
-    sp_face(c->face, c->style, seed, shown);
-    sp_face(c->from, c->from_style, seed, old);
+    sp_face(c->face, c->style, seed, shown, SP_CELL_W);
+    sp_face(c->from, c->from_style, seed, old, SP_CELL_W);
     /* Behind the flap: the new top, the old bottom. */
     for (u32 i = 0U; i < SP_CELL_W * SP_CELL_H; i++)
         mixed[i] = i < SP_SEAM * SP_CELL_W ? shown[i] : old[i];

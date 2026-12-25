@@ -103,8 +103,8 @@ static void am_fill(int x, int y, int w, int h, u32 tone, u32 alpha) {
 }
 
 static u32 am_root(u32 value) {
-    u32 bit = 1U << 30, result = 0U;
-    while (bit > value) bit >>= 2;
+    u32 bit = value ? 1U << ((31U - (u32)__builtin_clz(value)) & ~1U) : 0U;
+    u32 result = 0U;
     while (bit) {
         if (value >= result + bit) value -= result + bit, result = (result >> 1) + bit;
         else result >>= 1;
@@ -535,16 +535,18 @@ static void am_stretches(const u8 *is, struct am_span *span) {
 }
 
 static void am_spans(void) {
-    u8 turn[AW2], draw[AW2];
+    u8 rows[2][AW2], draw[AW2];
+    for (int x = 0; x < AW2; x++) rows[0][x] = (u8)am_spins(am_where[x]);
     for (int y = 0; y < AH2; y++) {
-        const u32 *where = am_where + y * AW2;
-        const u32 *below = y + 1 < AH2 ? where + AW2 : where;
-        for (int x = 0; x < AW2; x++) {
-            int right = x + 1 < AW2 ? x + 1 : x;
-            turn[x] = (u8)am_spins(where[x]);
-            draw[x] = (u8)(am_spins(where[x]) || am_spins(where[right]) ||
-                           am_spins(below[x]) || am_spins(below[right]));
-        }
+        const u8 *turn = rows[y & 1];
+        u8 *lower = rows[(y + 1) & 1];
+        if (y + 1 < AH2)
+            for (int x = 0; x < AW2; x++)
+                lower[x] = (u8)am_spins(am_where[(y + 1) * AW2 + x]);
+        const u8 *below = y + 1 < AH2 ? lower : turn;
+        for (int x = 0; x < AW2 - 1; x++)
+            draw[x] = (u8)(turn[x] | turn[x + 1] | below[x] | below[x + 1]);
+        draw[AW2 - 1] = (u8)(turn[AW2 - 1] | below[AW2 - 1]);
         am_stretches(turn, &am_turn_span[y]);
         am_stretches(draw, &am_draw_span[y]);
     }
@@ -559,8 +561,15 @@ static void am_map(void) {
             int u = (dx * 237 + dy * 96) >> 4;   /* along the disk, sixteenths */
             int v = (dy * 237 - dx * 96) >> 4;   /* across it */
             v = v * (v < 0 ? 38 : 31) >> 4;      /* seen at a slant, wider below */
-            u32 r = am_root((u32)(u * u + v * v)) * (AM_TEX_R - 1U) / (182U * 16U);
-            am_where[y * AW2 + x] = r < AM_TEX_R ? r << 16 | am_angle(u, v) : AM_NO_DISK;
+            u32 square = (u32)(u * u + v * v);
+            /* First distance whose integer radial texel is outside the disk. */
+            const u32 edge = (AM_TEX_R * (182U * 16U) + AM_TEX_R - 2U) / (AM_TEX_R - 1U);
+            if (square >= edge * edge) {
+                am_where[y * AW2 + x] = AM_NO_DISK;
+            } else {
+                u32 r = am_root(square) * (AM_TEX_R - 1U) / (182U * 16U);
+                am_where[y * AW2 + x] = r << 16 | am_angle(u, v);
+            }
         }
     am_spans();
     am_mapped = 1;
@@ -597,12 +606,21 @@ static void am_wallpaper(void) {
         const u32 *in = am_wall + (y / 2) * AW2;
         const u32 *below = y & 1 && y / 2 + 1 < AH2 ? in + AW2 : in;
         u32 *out = am_back + (u32)y * AW;
-        u32 left = am_between(in[0], below[0]);
-        for (int x = 0; x < AW2; x++) {
-            u32 right = x + 1 < AW2 ? am_between(in[x + 1], below[x + 1]) : left;
-            out[2 * x] = left;
-            out[2 * x + 1] = am_between(left, right);
-            left = right;
+        if (below == in) {
+            for (int x = 0; x < AW2 - 1; x++) {
+                out[2 * x] = in[x];
+                out[2 * x + 1] = am_between(in[x], in[x + 1]);
+            }
+            out[AW - 2] = out[AW - 1] = in[AW2 - 1];
+        } else {
+            u32 left = am_between(in[0], below[0]);
+            for (int x = 0; x < AW2 - 1; x++) {
+                u32 right = am_between(in[x + 1], below[x + 1]);
+                out[2 * x] = left;
+                out[2 * x + 1] = am_between(left, right);
+                left = right;
+            }
+            out[AW - 2] = out[AW - 1] = left;
         }
     }
 }
