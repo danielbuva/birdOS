@@ -396,7 +396,8 @@ yet.
   `bash quiet.sh python3 -B ahead.py ahead.jsonl 6 PSP/X.iso CPS1/X.zip GB/X.gb`. On build 17 the emulators lie in SYSTEM, so the mount (measured by itself) is not in it.
 
   **It passes when** `ahead` brings PSP's first picture at least 0.25 s forward, and `usual-ahead` against `usual` too (only the emulator is out of memory, as after an ordinary start), `early` is no later than `none` for any game, `other` is no later than Game Boy's own
-  `none`, `again` reads nothing from the card, a PSP start with `ahead` takes less than 0.5 MB from it (or its files are missing in the list), and with the reader beside them the middle of the sleeps is not later and a 32 KB read waits at most 10 ms more.
+  `none`, `again` reads nothing from the card, a PSP start with `ahead` takes less than 0.5 MB from it (or its files are missing in the list), a press in the menu changes its picture no later beside the reader (middle within 2 ms, longest within one
+  refresh, 17 ms), no press is missed, and with the reader beside them the middle of the sleeps is not later and a 32 KB read waits at most 10 ms more.
 
   With a build that has it: put the file `Bird/dev/emulator-ahead` on BIRD-DATA, start again (it is read once at the start), rest on PSP for two seconds, start a game. `/run/bird/log/init` says `bird-ahead start`
   once for each console, and `/proc/mounts` has the part. Scroll the list with box art while it reads. Delete an emulator right after resting on it: no refusal.

@@ -10,6 +10,8 @@
 # A start's line is that of starts.py ("picture" is the number), with reader = ms it ran and whether it had ended by itself, and card = MB the card gave until 3 s after the picture.
 # Before the starts, lines without a game, N each: "read" the reader alone from nothing, "again" the same with all of it in memory (card must be 0), and "beside", what the
 # menu would feel: how long 60 random reads of 32 KB take and how late 60 sleeps of 5 ms end, middle and 95th of 100, without and with the reader.
+# "scroll" presses down and up in the menu itself, where it stands, 24 times: ms until the menu's picture changes, middle, longest and presses without a change, without and
+# with the reader. Leave the menu on a list of games with pictures beside it, away from its first and last row, before starting.
 # The game itself is in memory every time, below 300 MB, so "card" shows what a start still reads of the system.
 # PROGRAM adds files to those that leave memory first, which are the ones in the list. Beside it in /run/bird-lab: starts.py with grab.py
 # (branch claude/project-thread-w1xkyd until it is on main), bird-ready and first-game:
@@ -20,8 +22,8 @@
 import sys
 A = sys.argv; sys.argv = [A[0], A[1], '0']
 exec(open('/run/bird-lab/starts.py').read().split('KINDS =')[0])
-import random
-N = int(A[2]); GAMES = [x.partition('=')[::2] for x in A[3:]]; LIST = '/usr/lib/bird/first-game'; WISH = P+'ahead'
+import mmap, random, zlib
+N = int(A[2]); GAMES = [x.partition('=')[::2] for x in A[3:]]; LIST = '/usr/lib/bird/first-game'; WISH = P+'ahead'; FB = '/sys/class/graphics/fb0/'
 folder = lambda game: game.split('/')[0]
 LINES = [l.split()[:2] if l[0] != '/' else ['', l.split()[0]] for l in open(L+'first-game') if l.strip() and l[0] != '#']
 named = lambda *names: [f for n, f in LINES if n in names and os.path.exists(f)]
@@ -55,6 +57,14 @@ def felt():
     for _ in range(60):
         at = random.randrange(n >> 15) << 15; os.posix_fadvise(f, at, 1 << 15, os.POSIX_FADV_DONTNEED); t = now(); os.pread(f, 1 << 15, at); reads.append(now()-t); t = now(); time.sleep(.005); sleeps.append(now()-t-.005)
     os.close(f); return [round(sorted(x)[i]*1000, 2) for x in (reads, sleeps) for i in (30, 57)]
+def scroll():   # down and up by turns: ms from the press until the menu's own framebuffer changes. A press without a change in 0.3 s is a miss
+    width, height = map(int, r(FB+'virtual_size').split(',')); stride = int(r(FB+'stride')); f = os.open('/dev/fb0', os.O_RDONLY); m = mmap.mmap(f, stride*height, mmap.MAP_SHARED, mmap.PROT_READ); os.close(f)
+    see = lambda: zlib.crc32(b''.join(m[y*stride:y*stride+stride] for y in range(4, height, 16))); took, missed = [], 0
+    for i in range(24):
+        was = see(); t = now(); key(545-i % 2, 1); at = None
+        while now()-t < .3 and at is None: at = now() if see() != was else None
+        key(545-i % 2, 0); time.sleep(.025); took += [round((at-t)*1000, 2)] if at else []; missed += not at
+    m.close(); return sorted(took)[len(took)//2::max(1, len(took)-1-len(took)//2)][:2]+[missed]
 sp.run(['mount', '--bind', L+'first-game', LIST], check=True)
 try:
     big = max((os.path.join(d, x) for d, _, n in os.walk('/storage/roms') for x in n), key=os.path.getsize)
@@ -62,6 +72,7 @@ try:
         for g, _ in GAMES:
             gate(); forget(folder(g)); time.sleep(.5); c = card(); t = Reader(g).end(); note(kind='read', game=g, ms=t[0], card=round(card()-c, 2), free=free()); c = card(); t = Reader(g).end(); note(kind='again', game=g, ms=t[0], card=round(card()-c, 2))
         alone = felt(); forget(folder(GAMES[0][0])); time.sleep(.5); reader = Reader(GAMES[0][0]); beside = felt(); note(kind='beside', alone=alone, beside=beside, reader=reader.end())
+        alone = scroll(); forget(folder(GAMES[0][0])); time.sleep(.5); reader = Reader(GAMES[0][0]); beside = scroll(); note(kind='scroll', alone=alone, beside=beside, reader=reader.end())
     for i in range(N):
         for g, more in GAMES:
             ways = ['none', 'ahead', 'early', 'usual', 'usual-ahead']+(['other'] if g == GAMES[-1][0] != GAMES[0][0] else []); ways = ways[i % len(ways):]+ways[:i % len(ways)]
