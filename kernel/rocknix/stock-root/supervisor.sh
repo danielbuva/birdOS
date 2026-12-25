@@ -546,25 +546,26 @@ AFTER_PID=
 AFTER_GAME_DELAY=${BIRD_AFTER_GAME_DELAY:-5}
 AFTER_GROUP=/sys/fs/cgroup/system.slice/bird-hook-after-game.scope
 AFTER_HOMES=${BIRD_APP_HOMES:-/storage/.config/bird-apps}
-# Ends with the number of games that are done.
+# Ends with 20 and the number of games that are done. Any other end, by a signal
+# or a fault, says that none is.
 after_games() {
-	local address child= finished=0 dark=
-	trap 'kill "$child" 2>/dev/null; wait; exit "$finished"' TERM
+	# $! names the last child from the moment it exists. Before the first it is
+	# the supervisor's, such as the menu.
+	local address finished=0 dark= before=${!:-}
+	trap '[ "${!:-}" = "$before" ] || kill "$!" 2>/dev/null || :; wait; exit "$((finished + 20))"' TERM
 	sleep "$AFTER_GAME_DELAY" &
-	child=$!
-	wait "$child"
+	wait "$!"
 	[ ! -e "$AFTER_KEPT" ] || rm -f "$AFTER_KEPT"
 	while IFS= read -r address; do
 		# Standby came first, and it ends only what already runs.
 		{ IFS= read -r dark <"$BACKLIGHT_POWER"; } 2>/dev/null || :
 		[ "$dark" != 4 ] && [ "$finished" -lt 99 ] || break
 		"$CONTENT_CLIENT" hook after-game "$address" </dev/null &
-		child=$!
 		# 75: standby ended it.
-		wait "$child" || [ "$?" -ne 75 ] || break
+		wait "$!" || [ "$?" -ne 75 ] || break
 		finished=$((finished + 1))
 	done <<<"$1"
-	exit "$finished"
+	exit "$((finished + 20))"
 }
 # What a switch-off left, once: behind the first menu, or before a switch-off that
 # comes sooner writes the file again. One failed open without it.
@@ -600,8 +601,8 @@ after_game_end() {
 	kill "$AFTER_PID" 2>/dev/null || :
 	wait "$AFTER_PID" 2>/dev/null || finished=$?
 	AFTER_PID=
-	# More than that is no count: it ended before it could say one.
-	[ "$finished" -lt 100 ] || finished=0
+	[ "$finished" -ge 20 ] && [ "$finished" -lt 120 ] || finished=20
+	finished=$((finished - 20))
 	while [ "$finished" -gt 0 ] && [ -n "$AFTER_GAME" ]; do
 		case "$AFTER_GAME" in
 			*$'\n'*) AFTER_GAME=${AFTER_GAME#*$'\n'} ;;

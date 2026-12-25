@@ -492,12 +492,16 @@ rm "$APPS_LIST"
 run_content "$REQUEST" >/dev/null || :
 ! grep -q limiter "$CALLS"
 rm -f "$APPS_LIST" "$REQUEST" "$PLAY_LIMIT"
+# Bash runs our EXIT trap in a background part that is ended before it has traps
+# of its own, which would remove the folder here.
+trap - EXIT INT TERM HUP
 # After a game, apps that asked get its address, once the menu has been up for a
 # while, and are stopped before anything else runs. Without one nothing is started.
 cat >"$TMP/after" <<'EOF'
 #!/bin/sh
+[ "$1 $2" != 'hook after-game' ] || : >"$AFTER_GROUP"
 echo "client $*" >>"$CALLS"
-[ "$1 $2" != 'hook after-game' ] || { : >"$AFTER_GROUP"; exec sleep 30; }
+[ "$1 $2" != 'hook after-game' ] || exec sleep 30
 EOF
 chmod 0755 "$TMP/after"
 CONTENT_CLIENT=$TMP/after
@@ -609,6 +613,7 @@ after_game_keep
 [ "$(cat "$AFTER_KEPT")" = $'/storage/roms/GB/A.gb\n/storage/roms/GB/B.gb' ]
 rm -f "$AFTER_KEPT"
 AFTER_GAME=
+trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 
 # From game to game (docs/GAME_SWITCH.md): what the owner left is started
 # without a menu, noted as opened, and the next menu learns the last one.
