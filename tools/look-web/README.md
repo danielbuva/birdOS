@@ -1,6 +1,6 @@
 # A look, playable in a web page
 
-**State: experiment, not on the site.** The real menu program with a look in it, compiled to WebAssembly. Nothing
+**State: experiment.** The redesigned page (`site-new/`) runs the looks with it. It is not online. The real menu program with a look in it, compiled to WebAssembly. Nothing
 is redrawn or imitated: it is `launcher/bird-launcher.c` with the made-up games of
 [`tools/look/demo.py`](../look/demo.py).
 
@@ -13,6 +13,7 @@ node tools/look-web/compare.mjs OUT weaver        # each frame of the look's tou
 import { load } from "./look.mjs";                // served beside the .wasm files
 const menu = await load("weaver", canvas, { onopen: ({ name }) => {} });
 menu.button("right", true); menu.button("right", false);   // a b x y l1 r1 l2 r2 select start menu up down left right
+menu.pause(true); menu.pause(false);              // while nobody can see it
 menu.destroy();
 ```
 

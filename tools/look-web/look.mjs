@@ -120,6 +120,7 @@ export function start(module, files, now, date) {
  *   onopen   ({ action, name, path }) when the person opened something: a game or film with its name and path,
  *            both "" for tools, apps and power. action is what the launcher ends with. The menu comes back by itself, as it does after a game.
  *   away     ms until it does (700)
+ *   onfail   (error) when the menu breaks after it had started. It has stopped then
  *   onturn   (ms) how long each turn took, for measuring */
 export async function load(look, canvas, options = {}) {
 	const answer = await fetch(new URL(look + ".wasm", options.base ?? import.meta.url));
@@ -134,12 +135,19 @@ export async function load(look, canvas, options = {}) {
 	const context = canvas.getContext("2d", { alpha: false });
 	const began = performance.now() - 1000;
 	const boot = () => start(module, files, () => performance.now() - began, () => Date.now());
-	let menu = boot(), timer = 0, frame = 0, gone = false, away = false;
+	let menu = boot(), timer = 0, frame = 0, gone = false, away = false, paused = false, started = false;
 
 	function turn() {
+		try { work(); } catch (error) {
+			gone = true;
+			if (!started || !options.onfail) throw error;
+			options.onfail(error);
+		}
+	}
+	function work() {
 		clearTimeout(timer);
 		timer = 0;
-		if (gone || away || document.hidden) return;
+		if (gone || away || paused || document.hidden) return;
 		const from = performance.now(), { wait, action } = menu.turn();
 		options.onturn?.(performance.now() - from);
 		frame ||= requestAnimationFrame(() => { frame = 0; if (!gone) menu.paint(context); });
@@ -164,8 +172,11 @@ export async function load(look, canvas, options = {}) {
 	const shown = () => { if (!document.hidden && !away) turn(); };
 	document.addEventListener("visibilitychange", shown);
 	turn();
+	started = true;
 	return {
 		button(name, down) { if (!gone && !away && menu.button(name, down)) turn(); },
+		// Stands still while nobody can see it, and goes on where it was.
+		pause(on) { paused = on; if (!on && !away) turn(); },
 		destroy() {
 			gone = true;
 			clearTimeout(timer);
