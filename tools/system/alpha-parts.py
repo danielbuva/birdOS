@@ -45,7 +45,7 @@ for _line in Path(__file__).with_name("cores.lock").read_text().splitlines():
         PARTS["core-" + _core.replace("_", "-")] = (True, "zstd", ("retroarch",),
                                                     (f"usr/lib/libretro/{_core}_libretro.so",))
 # Which emulators leave SYSTEM (docs/CHOICES.md). dani chose: the small ones,
-# one program or core each, stay with RetroArch and are switched off; the big
+# one program or core each, always stay with RetroArch; the big
 # ones (PSP, DS, arcade, ScummVM) are parts that can be deleted.
 LAYOUT = "in-system"
 
