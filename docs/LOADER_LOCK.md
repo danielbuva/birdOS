@@ -3,6 +3,7 @@
 dani, 2026-12-25: a loader change may need a reflash, so the loader is to be exhausted and then locked before the alpha.
 This page is the one list. Each idea that would change the loader has a verdict. **The only candidate is `da698e313fec`** (2026-12-25,
 [every path of it](LOADER_PATHS.md)), which has F1 to F8, the split, the fallback and the second copy. **It is on no unit.** `43ded73e`, `cd6db788` and `677cf337` before it are dropped and never written.
+[Its description in Blood](../tools/loader-model/README.md#against-the-final-candidate) is current: every failure row of its map ends as in the model, and its `lock.c` differs in 0 of 11.9 million runs.
 
 **M** measured on A unless it says B, **R** read or counted in code, **E** estimate. Bytes are taken at the card's 23.8 MB/s (M), so 1 KB is
 0.04 ms, and one more read command at 0.24 ms in a row and 0.38 ms elsewhere (M, [A](SD_CARD.md#what-one-card-request-costs)). What the boot ROM reads is slower: 1 KB is 0.17 ms (R).
