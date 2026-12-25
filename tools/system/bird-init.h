@@ -230,9 +230,9 @@ static const struct service services[] = {
      * a second. If a read hangs, the drivers below are loaded without it. */
     { .name = "bird-readahead", .kind = ONESHOT, .after = READAHEAD_AFTER, .nice = 19, .idle_io = true,
       .ignore_failure = true, .wait_ms = 4000, .argv = ARGV("/usr/bin/bird-ready", "unpack") },
+#ifdef BIRD_PARTS
     /* The emulators of the systems with games, where the build keeps them in
      * parts. At normal priority: a launch may wait for the same mount. */
-#ifdef BIRD_PARTS
     { .name = "bird-parts", .kind = ONESHOT, .after = "bird-readahead", .ignore_failure = true,
       .wait_ms = 4000, .argv = ARGV("/usr/bin/bird-scope", "parts") },
 #endif
