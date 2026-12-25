@@ -688,3 +688,13 @@ static void look_service(void) {
     ts.next = now + TS_FRAME_MS;
     ts_ride_frame();
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    (void)ts_text(99, 14, goodbye_word, 0xf4e6c8U, 120);
+    ts_known = 0U;
+    ts_present();
+}
+#endif

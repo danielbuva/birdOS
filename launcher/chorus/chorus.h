@@ -1162,3 +1162,12 @@ static void look_service(void) {
         else chorus_compose(CR_Y + 26, CR_END);
     }
 }
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(chorus_back);
+    ch_centred(&ch_big, 360, 120, goodbye_word, CINK, 256U, 560);
+    goodbye_give(chorus_back);
+}
+#endif

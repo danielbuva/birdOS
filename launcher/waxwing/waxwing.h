@@ -357,7 +357,7 @@ static void wx_header(const struct wx_pour *p, u32 root, u32 level) {
     u32 count = current_count(), length;
     wx_status();
     if (!level) {
-        (void)ink_text(&ink_big, 22, 30, "birdOS", p->wax_top, 200);
+        (void)ink_text(&ink_big, 22, 30, LOOK_SAYS("birdOS"), p->wax_top, 200);
         return;
     }
     (void)ink_text(&ink_big, 22, 30, ink_place(root, words, sizeof(words)), p->wax_top, 300);
@@ -522,7 +522,7 @@ static int look_startup(void) {
     wx_field(ball, n);
     wx_paint(wx_back[1]);
     ink_into(wx_back[1], INK_SW, INK_FOOT);
-    (void)ink_text(&ink_big, 22, 30, "birdOS", wx_pour_of(MENU_NODE_PLAY)->wax_top, 200);
+    (void)ink_text(&ink_big, 22, 30, LOOK_SAYS("birdOS"), wx_pour_of(MENU_NODE_PLAY)->wax_top, 200);
     ink_show(wx_back[1], 0, INK_FOOT);
     pending_render_invalid = 0U;
     framebuffer_barrier();
@@ -554,3 +554,10 @@ static void look_service(void) {
     (void)sys_ioctl(fb_fd, INK_VSYNC, &unused);
     wx_frame_at(now);
 }
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_foot(INK_FOOT);
+}
+#endif

@@ -1047,3 +1047,12 @@ static void look_service(void) {
         cube_compose(0, CH);
     if (cube_anim && now >= cube_anim_at + cube_length(cube_anim)) cube_anim = CUBE_STILL;
 }
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(cube_back);
+    (void)cube_text(&cube_big, 360 - cube_width(&cube_big, goodbye_title()) / 2, 250, goodbye_title(), 0xffffffU, 256U, 600);
+    goodbye_give(cube_back);
+}
+#endif

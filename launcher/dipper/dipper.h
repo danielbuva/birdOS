@@ -916,3 +916,12 @@ static void look_service(void) {
     box = dp_step(now);
     if (box.x1 > box.x0) dp_compose(box);
 }
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(dp_back);
+    dp_centred(&dp_big, 360, 250, goodbye_title(), 0xffffffU, 256U, 600);
+    goodbye_give(dp_back);
+}
+#endif

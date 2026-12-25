@@ -1251,3 +1251,12 @@ static void look_service(void) {
 
 /* For counting a whole screen's cost (tools/look/film.c). */
 static void mp_redraw(void) { mp_whole(); }
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(mp_back);
+    mp_centred(&mp_big, 360, 240, goodbye_title(), 0xffffffU, 600);
+    goodbye_give(mp_back);
+}
+#endif

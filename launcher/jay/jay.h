@@ -109,7 +109,7 @@ static void jy_date(int x, int y) {
 static void jy_front(void) {
     u32 count = view == VIEW_MENU && !menu_page ? menu_row_count : 0U;
     if (count > 9U) count = 9U;
-    (void)jy_centre(&jy_mast, INK_SW / 2, 30, "The birdOS Daily", INK_TEXT, 600);
+    (void)jy_centre(&jy_mast, INK_SW / 2, 30, LOOK_SAYS("The birdOS Daily"), INK_TEXT, 600);
     jy_rule(14, 706, 60, 3);
     jy_rule(14, 706, 82, 1);
     if (storage_ready) jy_date(16, 72);
@@ -451,7 +451,7 @@ static int look_startup(void) {
     if (input_fd >= 0) return 1;
     ink_into(jy_back[1], INK_SW, INK_FOOT);
     ink_fill(0, 0, INK_SW, INK_FOOT, INK_PAPER, 256U);
-    (void)jy_centre(&jy_mast, INK_SW / 2, 30, "The birdOS Daily", INK_TEXT, 600);
+    (void)jy_centre(&jy_mast, INK_SW / 2, 30, LOOK_SAYS("The birdOS Daily"), INK_TEXT, 600);
     jy_rule(14, 706, 60, 3);
     jy_rule(14, 706, 82, 1);
     ink_show(jy_back[1], 0, INK_FOOT);
@@ -507,3 +507,10 @@ static void look_service(void) {
     (void)sys_ioctl(fb_fd, INK_VSYNC, &unused);
     jy_frame_at(now);
 }
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_foot(INK_FOOT);
+}
+#endif

@@ -1236,3 +1236,17 @@ static void look_service(void) {
     fn_next_ms = now + (fn_age < FN_HOP_FRAMES * FN_HOP_FRAME_MS ? FN_HOP_FRAME_MS : FN_STEAM_FRAME_MS);
     fn_tick();
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    fn_bare = 1;
+    fn_x0 = 0, fn_x1 = FW, fn_y0 = 208, fn_y1 = 208 + FN_BAND;
+    fn_scene();
+    fn_middle(&fn_big, 360, 208 + FN_BAND / 2, goodbye_title(), FN_INK, 600);
+    for (int y = fn_y0; y < fn_y1; y++)
+        for (int x = 0; x < FW; x++)
+            ((volatile u32 *)(fb + (u64)(u32)y * RG34XX_FB_STRIDE))[x] = fn_at(0, y)[x];
+}
+#endif

@@ -332,7 +332,7 @@ static void lo_header(u32 colour) {
     u32 charge_length = 0U;
     title = view == VIEW_CHOICES ? item_name(choices.item)
             : view == VIEW_SEARCH ? menu_node[view_node()].label
-            : view == VIEW_MENU ? (menu_page ? menu_node[menu_page].label : "BIRDOS")
+            : view == VIEW_MENU ? (menu_page ? menu_node[menu_page].label : LOOK_SAYS("BIRDOS"))
                                 : current_sidebar_label();
     if (!title) title = "";
     if (pending_launch.kind != PENDING_LAUNCH_NONE) {
@@ -897,7 +897,7 @@ static int look_startup(void) {
     lo_forget();
     if (input_fd >= 0) return 1;
     lo_fill(0, 0, LO_W, LO_H, lo_root_colour(0U));
-    (void)lo_word(LO_TITLE, 20, 20, "BIRDOS", LO_WHITE);
+    (void)lo_word(LO_TITLE, 20, 20, LOOK_SAYS("BIRDOS"), LO_WHITE);
     lo_copy(0, 0, LO_W, LO_H);
     framebuffer_barrier();
     pending_render_invalid = 0U;

@@ -1025,3 +1025,12 @@ static void look_service(void) {
     }
     if (box.x1 > box.x0 && box.y1 > box.y0) hb_compose(box);
 }
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(hb_back);
+    hb_centred(&hb_big, 360, 250, goodbye_title(), HB_INK, 256U, 600);
+    goodbye_give(hb_back);
+}
+#endif

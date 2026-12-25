@@ -1240,3 +1240,12 @@ static void look_service(void) {
     nj_next_ms = now + (moving ? NJ_FRAME_MS : NJ_ALIVE_FRAME_MS);
     nj_compose();
 }
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(nj_back);
+    (void)nj_text(&nj_big, 96, 240, goodbye_title(), 0xffffffU, 256U, 560);
+    goodbye_give(nj_back);
+}
+#endif

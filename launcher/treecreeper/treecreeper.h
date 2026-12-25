@@ -1080,3 +1080,12 @@ static void tc_redraw(void) {
     tc_grow_to_end();
     tc_flush();
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    (void)tc_text((TC_COLUMNS - (int)string_length(goodbye_word)) / 2, 16, goodbye_word, TC_FG(TC_POT), 30);
+    tc_flush();
+}
+#endif

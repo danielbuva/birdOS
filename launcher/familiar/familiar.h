@@ -734,3 +734,12 @@ static void look_service(void) {
     if (FAMILIAR_MINUTE_CLOCK && jot_clock.known && jot_now().minute != fam_minute)
         fam_compose(0, FAM_TOP_H);
 }
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(fam_back);
+    fam_centred(&fam_font_big, 360, 250, goodbye_title(), 0xffffffU, 600);
+    goodbye_give(fam_back);
+}
+#endif

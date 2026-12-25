@@ -40,6 +40,9 @@ static void goodbye_draw(void) {
     goodbye_word = words_of("GOODBYE");
 #ifdef LOOK_GOODBYE
     look_goodbye();
+#elif defined(BIRD_LOOK)
+    if (!look_startup())
+        plain_goodbye();
 #else
     plain_goodbye();
 #endif

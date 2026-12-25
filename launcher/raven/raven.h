@@ -312,7 +312,7 @@ static void rv_house(void) {
             rv_name(place, menu_node[root].label, closed ? RV_QUIET : 0xd8d0e0U, 0x181222U);
         }
     }
-    (void)rv_text(3, 2, "BIRDOS", RV_QUIET, 6);
+    (void)rv_text(3, 2, LOOK_SAYS("BIRDOS"), RV_QUIET, 6);
     rv_battery(RV_QUIET);
 }
 
@@ -379,7 +379,7 @@ static const char *rv_title(void) {
     if (view == VIEW_GAMES && active_system != ports_system(&catalog))
         return catalog_system_name(active_system);
     u32 node = view == VIEW_MENU ? menu_page : view_node();
-    return node ? menu_node[node].label : "BIRDOS";
+    return node ? menu_node[node].label : LOOK_SAYS("BIRDOS");
 }
 
 /* The paper, with its torn edge and a cobweb in the corner. */
@@ -725,3 +725,14 @@ static void look_service(void) {
         rv_present();
     }
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    (void)rv_text(99, 3, goodbye_word, 0xf4e6c8U, 120);
+    for (u32 i = 0U; i < RV_W * RV_H; i++) rv_frame[i] = rv_still[i];
+    rv_known = 0U;
+    rv_present();
+}
+#endif

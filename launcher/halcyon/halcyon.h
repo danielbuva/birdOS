@@ -1089,3 +1089,12 @@ static void look_service(void) {
     if (hy.live) hy_step();
     hy_compose();
 }
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(hy_back);
+    hy_centred(&hy_big, 360, 200, goodbye_title(), 0xffffffU, 256U, 600);
+    goodbye_give(hy_back);
+}
+#endif

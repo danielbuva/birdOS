@@ -1156,3 +1156,12 @@ static void look_service(void) {
     sk.next = now + SK_FRAME_MS;
     sk_slide_frame();
 }
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(sk_back);
+    sk_centred(&sk_big, 360, 200, goodbye_title(), 0xffffffU, 256U, 600);
+    goodbye_give(sk_back);
+}
+#endif

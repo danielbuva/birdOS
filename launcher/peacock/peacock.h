@@ -1051,7 +1051,7 @@ static void pk_header(void) {
     }
     title = view == VIEW_CHOICES ? item_name(choices.item)
             : view == VIEW_SEARCH ? menu_node[view_node()].label
-            : view == VIEW_MENU ? (menu_page ? menu_node[menu_page].label : "birdOS")
+            : view == VIEW_MENU ? (menu_page ? menu_node[menu_page].label : LOOK_SAYS("birdOS"))
                                 : current_sidebar_label();
     if (!title) return;
     /* "SNES" is not a word; "GAME BOY" is two. */
@@ -1312,7 +1312,7 @@ static int look_startup(void) {
     for (int top = 0; top < KH; top += KSTRIP) {
         pk_into(pk_strip, KW, top, top + KSTRIP);
         pk_fill(0, top, KW, top + KSTRIP, 0x0e1a2cU, 256U);
-        pk_centre(&pk_big, KW / 2, KMID, "birdOS", KINK, 600, 2 * 256);
+        pk_centre(&pk_big, KW / 2, KMID, LOOK_SAYS("birdOS"), KINK, 600, 2 * 256);
         volatile u64 *to = (volatile u64 *)(fb + (u64)top * RG34XX_FB_STRIDE);
         const u64 *from = (const u64 *)pk_strip;
         for (u32 i = 0U; i < KSTRIP * KW / 2U; i++) to[i] = from[i];

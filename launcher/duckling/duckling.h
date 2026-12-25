@@ -727,3 +727,13 @@ static void look_service(void) {
     duck_put(20, DUCK_MOVE_ROWS);
     duck_sum = duck_shows();
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(duck_back);
+    duck_text(90, goodbye_word, 8);
+    goodbye_give(duck_back);
+}
+#endif

@@ -266,7 +266,7 @@ static void roost_trail(void) {
     const char *here = 0;
     while (root && menu_parent(root)) root = menu_parent(root);
     if (!root) {
-        (void)roost_text(&roost_small, x, 30, "birdOS", 0xffd9a8U, 256U, 200);
+        (void)roost_text(&roost_small, x, 30, LOOK_SAYS("birdOS"), 0xffd9a8U, 256U, 200);
         return;
     }
     x = roost_text(&roost_small, x, 30, roost_case(menu_node[root].label, words, sizeof(words)),
@@ -631,3 +631,12 @@ static void look_service(void) {
     if (!flock_landing && now - roost_input_ms >= ROOST_REST_MS) flock_land();
     roost_tick();
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    roost_to = (u32 *)fb;
+    (void)roost_text(&roost_big, 290, 200, goodbye_title(), 0xffffffU, 256U, 500);
+}
+#endif

@@ -1194,3 +1194,12 @@ static __attribute__((unused)) void ll_film_cost(int turn) {
     if (turn) ll_show(128U);
     else ll_compose(), ll_show(256U);
 }
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(ll_back);
+    ll_centre(&ll_title, 360, 240, goodbye_title(), LL_INK, 600);
+    goodbye_give(ll_back);
+}
+#endif

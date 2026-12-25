@@ -768,7 +768,7 @@ static void sw_status_bar(int right_only) {
     }
     if (right_only) return;
     sw_slab(10, 8, 116, 32, 8, sw_decks[sw_wall.deck].accent);
-    (void)sw_text(SW_M, 24, 14, "BIRDOS", SW_INK, 100);
+    (void)sw_text(SW_M, 24, 14, LOOK_UNSAID("BIRDOS"), SW_INK, 100);
 }
 
 static void sw_bottom_bar(void) {
@@ -1376,3 +1376,14 @@ static void sw_redraw(void) {
     for (u32 i = 0U; i < SW_STRIPS; i++) sw_shown[i] = 0U;
     sw_draw();
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    sw_bare = 1;
+    sw_scene();
+    sw_text_middle(SW_M, 0, 720, 230, goodbye_word, 0xffffffU);
+    sw_present();
+}
+#endif

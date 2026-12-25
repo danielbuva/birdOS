@@ -1195,3 +1195,12 @@ static void look_service(void) {
         if (pg_date_of(utc + pg_offset(utc)).minute != pg_minute) (void)look_frame();
     }
 }
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(pg_back);
+    pg_middle(&pg_big, 360, 210, goodbye_title(), PG_INK, 600);
+    goodbye_give(pg_back);
+}
+#endif

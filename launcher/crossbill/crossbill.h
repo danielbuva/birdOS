@@ -666,3 +666,13 @@ static void look_service(void) {
     (void)sys_ioctl(fb_fd, INK_VSYNC, &unused);
     cw_frame_at(now);
 }
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    ink_into(cw_back[1], INK_SW, INK_FOOT);
+    (void)ink_text(&ink_big, 360 - ink_width(&ink_big, goodbye_title()) / 2, 330, goodbye_title(), INK_TEXT, 640);
+    ink_show(cw_back[1], 0, INK_FOOT);
+    goodbye_foot(INK_FOOT);
+}
+#endif

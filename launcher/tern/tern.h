@@ -1398,3 +1398,12 @@ static void look_service(void) {
     tern_next_ms = now + TFRAME_MS;
     tern_compose();
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    tern_into((u32 *)fb, TW, RG34XX_FB_HEIGHT);
+    (void)tern_text(&tern_big, 360 - tern_width(&tern_big, goodbye_title()) / 2, 300, goodbye_title(), 0xdfe4eeU, 300);
+}
+#endif

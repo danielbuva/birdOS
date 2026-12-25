@@ -806,3 +806,19 @@ static void dk_redraw(void) {
     for (u32 i = 0U; i < DK_STRIPS; i++) dk_shown[i] = 0U;
     dk_frame();
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    dk_op_count = 0U;
+    dk_box(0, 0, DK_W, DK_H, DK_BLACK);
+    dk_text_middle(DK_L, 0, 210, DK_W, goodbye_word, 0xffffffU, DK_BLACK);
+    for (u32 strip = 0U; strip < DK_STRIPS; strip++) {
+        dk_strip_draw(strip * DK_STRIP);
+        volatile u64 *to = (volatile u64 *)(fb + (u64)strip * DK_STRIP * RG34XX_FB_STRIDE);
+        const u64 *from = (const u64 *)dk_strip;
+        for (u32 i = 0U; i < DK_STRIP * DK_W / 2U; i++) to[i] = from[i];
+    }
+}
+#endif

@@ -378,7 +378,7 @@ static const char *bb_place_name(void) {
         if (name) return name;
     }
     u32 node = view == VIEW_MENU ? menu_page : view_node();
-    return node ? menu_node[node].label : "BIRDOS ARENA";
+    return node ? menu_node[node].label : LOOK_SAYS("BIRDOS ARENA");
 }
 
 static u32 bb_trail(char *out, u32 size) {
@@ -1133,3 +1133,12 @@ static void bb_cost(int moving) {
     bb.old_left = BB_W / 2 - 120, bb.old_right = BB_W / 2 + 200;
     bb_sweep(BB_SWEEP_MS / 2U);
 }
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(bb_back);
+    (void)bb_write(&bb_name, 360 - bb_width(&bb_name, goodbye_word) / 2, 250, goodbye_word, 0xffffffU, 600);
+    goodbye_give(bb_back);
+}
+#endif

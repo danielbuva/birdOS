@@ -466,7 +466,7 @@ static int look_startup(void) {
     al_forget();
     if (input_fd >= 0) return 1;
     pt_clear(0, PT_H);
-    pt_centred(PT_TITLE, PT_W / 2, 224, "BIRDOS", PT_W, PT_INK);
+    pt_centred(PT_TITLE, PT_W / 2, 224, LOOK_SAYS("BIRDOS"), PT_W, PT_INK);
     pt_copy(0, 0, PT_W, PT_H);
     framebuffer_barrier();
     pending_render_invalid = 0U;

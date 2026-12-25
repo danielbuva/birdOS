@@ -397,7 +397,7 @@ static void rr_header(u32 root, u32 level) {
     u32 count = current_count(), length;
     (void)ink_status(INK_SW - 16, 24, INK_TEXT);
     if (!level) {
-        rr_title(18, "birdOS");
+        rr_title(18, LOOK_SAYS("birdOS"));
         return;
     }
     rr_title(18, ink_place(root, words, sizeof(words)));
@@ -517,7 +517,7 @@ static int look_startup(void) {
     for (u32 i = 0U; i < INK_SW * INK_FOOT; i++) rr_back[1][i] = rr_still[i];
     ink_into(rr_back[1], INK_SW, INK_FOOT);
     rr_road();
-    rr_title(18, "birdOS");
+    rr_title(18, LOOK_SAYS("birdOS"));
     ink_show(rr_back[1], 0, INK_FOOT);
     pending_render_invalid = 0U;
     framebuffer_barrier();
@@ -549,3 +549,10 @@ static void look_service(void) {
     (void)sys_ioctl(fb_fd, INK_VSYNC, &unused);
     rr_frame_at(now);
 }
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_foot(INK_FOOT);
+}
+#endif

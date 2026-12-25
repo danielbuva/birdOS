@@ -600,3 +600,14 @@ static void look_service(void) {
     if (!JOTTER_MINUTE_CLOCK || !jot_at.valid || menu_dim_level || saver) return;
     if (jot_now().minute != jot_minute) jot_compose(0, 17);
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(jot_back);
+    jot_top = 0, jot_bottom = JH / 2;
+    (void)jot_text(JW / 4 - jot_width(goodbye_word) / 2, JH / 4, goodbye_word, JOT_INK, JW / 2);
+    goodbye_give(jot_back);
+}
+#endif

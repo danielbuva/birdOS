@@ -691,3 +691,15 @@ static void sp_cost(int turning) {
     for (u32 row = 0U; row < SP_ROWS; row++) sp_dirty[row] = SP_WHOLE_ROW;
     sp_present(now, 0);
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    u32 length = (u32)string_length(goodbye_word), row = SP_ROWS / 2U;
+    (void)sp_write((SP_COLS - length) / 2U, row, goodbye_word, length, 0U);
+    sp_commit(0U, ~0U);
+    sp_row_draw(sp_back, row, 0U);
+    sp_put(0U, SP_H, 0U, SP_W);
+}
+#endif

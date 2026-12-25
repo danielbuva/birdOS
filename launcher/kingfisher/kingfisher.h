@@ -1533,3 +1533,15 @@ static void look_service(void) {
     if (kf.glint && now - kf.glint >= KF_GLINT_MS + 40U) kf.glint = 0U;
     kf_present(0);
 }
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(kf_home);
+    kf_to = kf_home;
+    kf_top = 0;
+    kf_clip(0, 0, KF_W, KF_H);
+    kf_centred(&kf_big, 360, 230, goodbye_title(), 0xffffffU, 256U, 600);
+    goodbye_give(kf_home);
+}
+#endif

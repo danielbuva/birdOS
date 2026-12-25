@@ -559,3 +559,13 @@ static void look_service(void) {
     ow_next_ms = now + OWLET_FRAME_MS;
     ow_tick_frame();
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    (void)ow_text(100, 50, goodbye_word, 0xf4e6c8U, 120);
+    ow_known = 0U;
+    ow_present();
+}
+#endif

@@ -395,7 +395,7 @@ static void rl_backbox(u32 root, u32 level) {
     status = ink_status(INK_SW - 20, 22, RLAMBER);
     (void)status;
     if (!level) {
-        (void)rl_dots(28, 37, "BIRDOS", 5, RLAMBER, 480);
+        (void)rl_dots(28, 37, LOOK_SAYS("BIRDOS"), 5, RLAMBER, 480);
     } else {
         /* The menu's own capitals: what the display would spell. */
         const char *head = view == VIEW_GAMES && active_system != ports_system(&catalog)
@@ -580,3 +580,13 @@ static void look_service(void) {
     (void)sys_ioctl(fb_fd, INK_VSYNC, &unused);
     rl_frame_at(now);
 }
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    ink_into(rl_table, INK_SW, INK_FOOT);
+    (void)ink_text(&ink_big, 360 - ink_width(&ink_big, goodbye_title()) / 2, 170, goodbye_title(), 0xffffffU, 640);
+    ink_show(rl_table, 0, INK_FOOT);
+    goodbye_foot(INK_FOOT);
+}
+#endif

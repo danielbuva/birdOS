@@ -735,8 +735,8 @@ static void kes_home(void) {
         kes_word(KES_XL, x + 14, top + 16, kes_number(numbers[i], ""), KES_INK);
         kes_box(x + 14, top + 58, side - 28, 1, KES_HALO);
     }
-    kes_word(KES_S, x + 14, y + KES_PAGE_H - 54, "BIRDOS", KES_SOFT);
-    kes_word(KES_L, x + 14, y + KES_PAGE_H - 36, "KESTREL", KES_INK);
+    kes_word(KES_S, x + 14, y + KES_PAGE_H - 54, LOOK_SAYS("BIRDOS"), KES_SOFT);
+    kes_word(KES_L, x + 14, y + KES_PAGE_H - 36, LOOK_SAYS("KESTREL"), KES_INK);
 }
 
 /* The list in its block, and beside it what is known about the chosen row. */
@@ -942,7 +942,7 @@ static int look_startup(void) {
     kes_op_count = 0U;
     kes_pool_used = 0U;
     kes_frame_op(KES_LEFT, KES_PAGE_Y, KES_RIGHT - KES_LEFT, KES_PAGE_H, 0);
-    kes_word(KES_XL, 255, 250, "KESTREL", KES_INK);
+    kes_word(KES_XL, 255, 250, LOOK_SAYS("KESTREL"), KES_INK);
     kes_flush();
     pending_render_invalid = 0U;
     return 1;

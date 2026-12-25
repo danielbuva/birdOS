@@ -1356,3 +1356,12 @@ static void look_service(void) {
     blade_next_ms = now + BFRAME_MS;
     blade_compose();
 }
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(blade_back);
+    (void)blade_text(&blade_big, 96, 240, goodbye_title(), 0xffffffU, 256U, 560, 0);
+    goodbye_give(blade_back);
+}
+#endif

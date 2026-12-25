@@ -1293,3 +1293,12 @@ static void look_service(void) {
         framebuffer_barrier();
     }
 }
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    goodbye_take(wb_back);
+    wb_centred(&wb_big, 360, 240, goodbye_title(), 0x202224U, 600);
+    goodbye_give(wb_back);
+}
+#endif
