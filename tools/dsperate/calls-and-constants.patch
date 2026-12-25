@@ -109,7 +109,7 @@ index cff18e73..db604b7a 100644
  } // namespace backend
  } // namespace ds::jit
 diff --git a/src/core/cpu/jit/a64/translate.cpp b/src/core/cpu/jit/a64/translate.cpp
-index 21f043e0..fb3a4f0e 100644
+index d4004f72..ef7ea03f 100644
 --- a/src/core/cpu/jit/a64/translate.cpp
 +++ b/src/core/cpu/jit/a64/translate.cpp
 @@ -386,6 +386,7 @@ private:
@@ -485,7 +485,7 @@ index b6c6994a..f4d054b9 100644
      (c == 0 ? nds.run_arm9 : nds.run_arm7) = &run;
    }
 diff --git a/tests/jit_test.cpp b/tests/jit_test.cpp
-index f4c6c338..28032f75 100644
+index f4c6c338..b210454b 100644
 --- a/tests/jit_test.cpp
 +++ b/tests/jit_test.cpp
 @@ -410,6 +410,10 @@ bool run_both(Machine& mi, Machine& mj, const Trial& tr, bool a9, u32 seed, bool
@@ -513,7 +513,7 @@ index f4c6c338..28032f75 100644
    };
    u32 n = 0;
    for (const Directed& d : cases) {
-@@ -699,6 +710,91 @@ void directed() {
+@@ -699,6 +710,92 @@ void directed() {
    std::printf("jit directed: %u cases ok\n", n);
  }
  
@@ -601,29 +601,33 @@ index f4c6c338..28032f75 100644
 +  return code;
 +}
 +bool g_calls = false;       // the trials are gen_calls programs
++bool g_long = false;        // programs past the longest block
 +
  void fuzz(Cpu which, bool thumb, u32 trials, u32 seed0) {
    const bool a9 = which == Cpu::ARM9;
    Machine mi(which), mj(which);
-@@ -710,7 +806,8 @@ void fuzz(Cpu which, bool thumb, u32 trials, u32 seed0) {
+@@ -709,8 +806,9 @@ void fuzz(Cpu which, bool thumb, u32 trials, u32 seed0) {
+     Rng r(seed);
      Trial t;
      t.thumb = thumb;
-     const u32 len = 1 + r.below(24);
+-    const u32 len = 1 + r.below(24);
 -    for (u32 i = 0; i < len; ++i) {
++    const u32 len = 1 + r.below(g_long ? 90 : 24);
 +    if (g_calls) t.code = gen_calls(r, a9);
 +    else for (u32 i = 0; i < len; ++i) {
        if (!thumb && r.coin(12)) { gen_user_bank(r, t.code); continue; }
        t.code.push_back(thumb ? gen_thumb(r) : gen_arm(r));
      }
-@@ -759,6 +856,7 @@ int main(int argc, char** argv) {
+@@ -759,6 +857,8 @@ int main(int argc, char** argv) {
      const int set = argc > 3 ? std::atoi(argv[3]) : (seed >= 3000 ? 2 : 0) + ((seed / 1000) % 2 == 0 ? 1 : 0);
      ds::g_fast_timing = std::getenv("DS_TEST_EXACT") == nullptr;
      g_wide = set & 4;
 +    g_calls = set & 8;
++    g_long = set & 16;
      fuzz((set & 2) ? Cpu::ARM7 : Cpu::ARM9, set & 1, trials, seed);
      return 0;
    }
-@@ -776,6 +874,10 @@ int main(int argc, char** argv) {
+@@ -776,6 +876,10 @@ int main(int argc, char** argv) {
      fuzz(Cpu::ARM9, false, trials * 2, 5000);
      fuzz(Cpu::ARM7, false, trials * 2, 6000);
      g_wide = false;
