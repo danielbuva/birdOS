@@ -472,6 +472,31 @@ static bool store_fits(const struct app_package *p, const struct store_app *a)
     return apps <= APP_MOST && used < APP_LIST_TEXT && store_lines(p, a, text, &used, &lines, &rows);
 }
 
+/* An update may bring an extra file under the old name. By its size alone the
+ * old one would pass for it, so it goes before the new package is there. */
+static void store_extra_changed(const char *id, const char *now)
+{
+    static struct app_package old;
+    static char list[APP_LIST_TEXT + 1];
+    char path[512], line[1200], other[1200], *f[APP_FIELDS], *g[APP_FIELDS];
+    const char *at, *next;
+    unsigned long number;
+    uint64_t bytes;
+    if (!app_list(list) || !app_find(list, id, &number, &bytes))
+        return;
+    app_file(path, sizeof(path), id, number);
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    bool ok = fd >= 0 && app_read(fd, &old);
+    if (fd >= 0)
+        close(fd);
+    for (at = now; ok && app_line(&at, "get", line, sizeof(line), f) == 7; )
+        for (next = old.text; app_line(&next, "get", other, sizeof(other), g) == 7; )
+            if (!strcmp(f[3], g[3]) && strcmp(f[5], g[5]) && app_path_ok(f[3])) {
+                snprintf(path, sizeof(path), APP_FILES "/%s/%s", id, f[3]);
+                store_unlink(path);
+            }
+}
+
 /* A checked hidden file becomes the app. */
 static const char *store_publish(const char *partial, const struct store_app *a)
 {
@@ -496,6 +521,7 @@ static const char *store_publish(const char *partial, const struct store_app *a)
             store_unlink(partial);
         return why;
     }
+    store_extra_changed(a->id, p.text);
     app_file(path, sizeof(path), a->id, a->number);
     if (store_rename(partial, path) || !store_sync(APP_DIR))
         return SAY_CARD;

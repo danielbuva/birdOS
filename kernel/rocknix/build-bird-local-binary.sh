@@ -221,7 +221,8 @@ compile_launcher() {
 			# +2 KB: the second card's row.
 			# +12 KB: search, emulator choices, profiles, sounds, screensaver,
 			# clips and collections, rarely run code compiled small.
-			MAX_BYTES=646000
+			# +1.3 KB: room for 64 rows of apps and themes, zeros.
+			MAX_BYTES=647300
 			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=678000
 			# +16 KB: the cartridge shelf (pack validation, carousel, labels).
 			[ -z "$CART_THEME_FLAG" ] || MAX_BYTES=$((MAX_BYTES + 16000))
@@ -237,7 +238,8 @@ compile_launcher() {
 			# +7 KB: the same features. This one is read before the first
 			# picture and is the menu until the first game: 11 KB more
 			# compressed than build 19's, about 0.5 ms of card reading.
-			MAX_BYTES=644000
+			# +1.3 KB: 64 rows of apps and themes, zeros that pack to nothing.
+			MAX_BYTES=645300
 			[ -z "$LAUNCHER_PROFILE_FLAGS" ] || MAX_BYTES=688000
 			[ -z "$CART_THEME_FLAG" ] || MAX_BYTES=$((MAX_BYTES + 16000))
 			[ "$(file_bytes "$OUTPUT_PATH")" -le "$MAX_BYTES" ] || \

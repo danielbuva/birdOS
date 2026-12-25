@@ -3,7 +3,7 @@ id	battery
 number	1
 version	1.0
 name	Battery
-about	Battery history, time left and what each game uses
+about	See how long the battery lasts and what uses it
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/battery

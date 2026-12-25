@@ -96,15 +96,14 @@ func (s *server) release() {
 
 // Seen is what the page shows about an open card.
 type Seen struct {
-	Card    string `json:"card"`
-	Size    int64  `json:"size"`
-	System  string `json:"system"`
-	Half    bool   `json:"half"`
-	Backup  string `json:"backup"`  // the file this card can go back with, if it is known
-	Made    string `json:"made"`    // when, and
-	Was     string `json:"was"`     // of which system
-	Suggest string `json:"suggest"` // a new backup of it
-	Birds   bool   `json:"birds"`   // it was made by this program
+	Card    string  `json:"card"`
+	Size    int64   `json:"size"`
+	System  string  `json:"system"`
+	Half    bool    `json:"half"`
+	Backups []About `json:"backups"` // files this card can go back with, the last one first
+	Rate    int64   `json:"rate"`    // bytes a second it was read with just now, 0 unknown
+	Suggest string  `json:"suggest"` // a new backup of it
+	Birds   bool    `json:"birds"`   // it was made by this program
 }
 
 func (s *server) open(name string) (any, error) {
@@ -138,16 +137,77 @@ func (s *server) open(name string) (any, error) {
 	if !seen.half {
 		out.System = detect(seen.c)
 	}
-	for _, b := range backups() {
-		if b.id == seen.id && seen.id != "" {
-			out.Backup, out.Made, out.Was = b.path, b.made.Local().Format("2006-01-02 15:04"), b.system
-		}
+	out.Backups = history(seen.id)
+	if seen.c != nil {
+		out.Rate = speed(card, seen.c.Used)
 	}
 	out.Suggest = freshName(filepath.Join(home(), "birdOS backups"), out.System)
 	s.mu.Lock()
 	s.card, s.seen, s.name = card, seen, name
 	s.mu.Unlock()
 	return out, nil
+}
+
+// About is a backup in words for the page.
+type About struct {
+	Path string `json:"path"`
+	Made string `json:"made"`
+	Was  string `json:"was"`
+	Own  bool   `json:"own"` // of the card that is open now, as it was before
+}
+
+func (b oldBackup) about(own bool) About {
+	return About{b.path, b.made.Local().Format("2006-01-02 15:04"), b.system, own}
+}
+
+// history finds the backup a card belongs to. When birdOS was put on it more
+// than once, that backup is of a birdOS card, which had one before it.
+func history(id string) []About {
+	out, all := []About{}, []oldBackup(nil)
+	if id != "" {
+		all = backups()
+	}
+next:
+	for range 8 {
+		for _, b := range all {
+			if b.id != id || id == "" {
+				continue
+			}
+			out = append(out, b.about(len(out) == 0))
+			id = ""
+			if b.system == "birdos" {
+				if f, err := openBackup(b.path); err == nil {
+					id, _ = whose(f, f.Size)
+					f.Close()
+				}
+			}
+			continue next
+		}
+		break
+	}
+	return out
+}
+
+// speed reads some of what the card holds, to tell how long saving it takes.
+func speed(card Card, used []Span) int64 {
+	best := Span{}
+	for _, s := range used {
+		if s.Len > best.Len {
+			best = s
+		}
+	}
+	b := make([]byte, 4*mib)
+	from, n := time.Now(), int64(0)
+	for at := best.Off + best.Len/2/mib*mib; at+int64(len(b)) <= best.end() && n < 64*mib && time.Since(from) < 2*time.Second; at += int64(len(b)) {
+		if _, err := card.ReadAt(b, at); err != nil {
+			return 0
+		}
+		n += int64(len(b))
+	}
+	if n < 16*mib {
+		return 0
+	}
+	return int64(float64(n) / time.Since(from).Seconds())
 }
 
 // held gives the open card, after making sure that it is still the same one.
@@ -346,7 +406,22 @@ func (s *server) handler() http.Handler {
 		})
 	}
 	api("begin", func(*json.Decoder) (any, error) {
-		return map[string]any{"systems": sortedKeys(systems), "names": systemNames, "ask": askWho, "page": pageAddress, "os": runtime.GOOS}, nil
+		return map[string]any{"systems": called, "names": systemNames, "ask": askWho, "page": pageAddress, "os": runtime.GOOS}, nil
+	})
+	api("about", func(d *json.Decoder) (any, error) {
+		var j struct{ Backup string }
+		if err := d.Decode(&j); err != nil {
+			return nil, err
+		}
+		b, err := openBackup(j.Backup)
+		if err != nil {
+			return nil, errors.New("this is not a complete backup. Choose another one")
+		}
+		defer b.Close()
+		s.mu.Lock()
+		own := s.seen != nil && s.seen.id == b.ID
+		s.mu.Unlock()
+		return oldBackup{j.Backup, b.ID, b.System, b.Made}.about(own), nil
 	})
 	api("cards", func(*json.Decoder) (any, error) {
 		all, err := disks()

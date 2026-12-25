@@ -14,3 +14,7 @@ test "carry, the loser is not kept" { run_carry("carry, the loser is not kept", 
 test "carry, the note first" { run_carry("carry, the note first", .{ three: false, note_last: false }, false) }
 test "carry, resume points not read" { run_carry("carry, resume points not read", .{ three: false, knows_point: false }, false) }
 test "carry, an older build between" { run_carry("carry, an older build between", .{ three: false, back: true }, false) }
+test "carry, a sync that names nobody" { run_carry("carry, a sync that names nobody", .{ three: false, syncs: true }, true) }
+test "carry, a sync that notes nothing" { run_carry("carry, a sync that notes nothing", .{ three: false, syncs: true, guess: 0u8 }, false) }
+test "carry, a sync that names its emulator" { run_carry("carry, a sync that names its emulator", .{ three: false, syncs: true, guess: 2u8 }, false) }
+test "carry, a sync that trusts any note" { run_carry("carry, a sync that trusts any note", .{ three: false, syncs: true, note_old: false }, false) }

@@ -1,0 +1,34 @@
+# The app store's first list. tools/apps/release.sh builds what stands under "list"; a test holds
+# every app in apps/ to one line here. Themes have a list of their own (configurator/options.json).
+#
+# list	ID
+# hold	ID	why it isn't offered yet
+list	backup
+list	battery
+list	calculator
+list	clock
+list	cloud
+list	file-transfer
+list	files
+list	games
+list	kerf
+list	lgpt
+list	moonlight
+list	patches
+list	photos
+list	picture
+list	playtime
+list	radio
+list	remote-access
+list	romm
+list	scraper
+list	screen
+list	shortcuts
+list	sunvox
+list	syncthing
+list	tailscale
+list	terminal
+list	warbler-deck
+hold	achievements	RetroAchievements has to list "birdOS-Offline" first
+hold	brattoi	Its author's yes to using the logo
+hold	browser	Never drawn on the real graphics chip, and its build takes hours

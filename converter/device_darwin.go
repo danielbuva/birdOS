@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"syscall"
+	"time"
 	"unsafe"
 )
 
@@ -114,8 +115,20 @@ func openDisk(name string, write bool) (*deviceCard, error) {
 			}
 			// Closing a drive after writing makes macOS mount it, and its FAT
 			// driver damages BIRD's short names. So the card leaves first.
-			if err := control(f, dkEject); err != nil {
-				fmt.Fprintf(os.Stderr, "macOS did not let go of the card (%v). Take it out now.\n", err)
+			err := control(f, dkEject)
+			for range 60 { // something else may still look at the drive
+				if err != syscall.EBUSY {
+					break
+				}
+				time.Sleep(250 * time.Millisecond)
+				err = control(f, dkEject)
+			}
+			if err != nil {
+				// The last way: let go, and have it ejected before anyone uses it.
+				f.Close()
+				if out, err2 := exec.Command("/usr/sbin/diskutil", "eject", name).CombinedOutput(); err2 != nil {
+					fmt.Fprintf(os.Stderr, "macOS did not let go of the card (%v, %s). Take it out now.\n", err, strings.TrimSpace(string(out)))
+				}
 			}
 			return nil
 		}}, nil
