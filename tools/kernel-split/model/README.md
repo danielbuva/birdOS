@@ -34,7 +34,8 @@ with 2 blocks and 2 cores with 3, a card that stops, a damaged piece, and a step
 - **The drivers start when all packed bytes are checked, before the code is in place.** Three things have to come first, in this order, each found when left out:
   the archive's own wait is over (it can sleep between two looks, so the call doesn't cover it), `coming` is 0, and every core has answered a call. Then nobody
   reads the controller or stops the card any more.
-- **After the drivers one restart is left: a step that needs missing code itself.** It would hit a mounted card. Only `order.py` rules it out, by keeping all of the step in
+- **After the drivers one restart is left: a step that needs missing code itself.** It would hit a mounted card, and the other cores
+  run on for the watchdog's half second, so to the card it is a pulled battery (271ffc345 tries it in the emulator). Only `order.py` rules it out, by keeping all of the step in
   front. Without that fault no restart comes after the drivers (125,000 states).
 - **The thread unpacks without the flag and with interrupts on**, so a core in missing code may bring in the same block meanwhile. That is safe
   because of two rules, each found when left out: the thread has memory of its own, and with the flag it looks again whether the block is there
