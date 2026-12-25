@@ -351,7 +351,7 @@ on the independent kernel. Verify IRQ delivery and physical current separately.
 
 #### The limit while switched off
 
-dani, 2026-12-24: the charge limit holds while the handheld is off too.
+Decided 2026-12-24: the charge limit holds while the handheld is off too.
 On main, host-tested only, on no handheld.
 
 Stopping the charger does not last: the [AXP717 datasheet](https://dl.100ask.net/Hardware/MPU/R818-DshanPI-ROSx/AXP717_Datasheet_V1.0_en.pdf)
