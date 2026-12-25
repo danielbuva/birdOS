@@ -281,7 +281,19 @@ Speed is 60 in both and late pictures stay at 6 to 7.5%: drawing is the limit in
 scenes, not the game thread. So the gain is a cooler processor and more room in fights and
 heavier games, not smoother openings. Crazy Taxi draws 3% fewer pictures, again in two more
 runs each (42.8 against 44.3). The likely reason: the core drops a picture that is ready while the last one is still being drawn,
-and a faster game thread is ready earlier. Whether its option to wait instead brings them back is under test on B.
+and a faster game thread is ready earlier. With its option to wait instead
+(`flycast2021_synchronous_rendering`) they come back, and more. B, two runs each, pictures drawn a second:
+
+| | Dropping | Waiting |
+| --- | --- | --- |
+| Crazy Taxi, new translator | 41.4, 41.3 | 44.8, 44.9 |
+| Crazy Taxi, today's | 42.7, 43.1 | 44.8, 44.9 |
+| Soulcalibur, new translator | 56.8, 56.9 | 57.6 |
+| ChuChu Rocket!, new translator | 57.0, 57.4 | 57.7, 57.6 |
+
+Speed stays at 59.9 to 60. In Crazy Taxi it costs 0.9 ms more on the game thread and 0.2 on the drawing thread
+a picture. Owed before it becomes the default: press to picture, and sound (an older run on A lost some in Soulcalibur).
+
 None of the 18 runs stopped. 24 pictures of Crazy Taxi in a row, twice with each core, show the same streets, cars and sky;
 the picture without a sky was the inside of a tunnel.
 
