@@ -251,7 +251,8 @@ for i, k, n in found:
         with self.store("linnet-2.birdapp"):
             status, shown = self.press(True)
         self.assertEqual((status, self.active()), (h.RESTART, "v2"), shown)
-        self.assertTrue(any("THE LIST OF APPS DID NOT TAKE THEM" in x for x in shown), shown)
+        self.assertIn("THE NEW VERSION STARTS NOW / FOR THE NEW VERSION OF 1 THEME / OPEN UPDATES AFTER THE RESTART", shown)
+        self.assertFalse(any("DID NOT" in x for x in shown), shown)
         self.assertEqual((self.data/"linnet-2.birdapp").read_bytes(), b"new")
         self.assertTrue((self.data/"Bird/apps/linnet-1.birdapp").exists())
         self.assertFalse(update.exists())  # Nothing in it is missing.

@@ -565,6 +565,9 @@ def running_list(card):
     return ""
 
 
+NOT_LISTED = "THE LIST OF APPS DID NOT TAKE THEM"
+
+
 def drop(paths):
     """Delete what is in its place by now. An installed update doesn't fail over it."""
     try:
@@ -617,7 +620,7 @@ def bring(card, archive, files):
     if any(isinstance(e, OSError) and e.errno == errno.ENOSPC for e in missing):
         return "THE CARD IS FULL"
     if not missing:
-        return "THE LIST OF APPS DID NOT TAKE THEM"
+        return NOT_LISTED
     whole = all(isinstance(e, (OSError, subprocess.SubprocessError)) for e in missing)
     return "THEY COULD NOT BE WRITTEN" if whole else DAMAGED
 
@@ -858,7 +861,10 @@ def apply(card, path, trust):
     done = card.change(lambda *a: u.install_build(*a, loader=loader, add=add), card.incoming, trust)
     # The loader reads a kernel in one piece fastest.
     print(f"bird update: kernel pieces: {done.get('kernel_pieces')}", flush=True)
-    if left := bring(card, archive, along):
+    if (left := bring(card, archive, along)) == NOT_LISTED:  # No fault: the new build's own program takes them.
+        console.tell("THE NEW VERSION STARTS NOW", "", f"FOR THE NEW VERSION OF {counted(list(filter(PACKAGE.fullmatch, along)))}",
+                     "OPEN UPDATES AFTER THE RESTART")
+    elif left:
         not_all(card, path, left, "THE NEW VERSION STARTS NOW")
     if theme:  # Installed for the new build too, or its own menu starts.
         try:
