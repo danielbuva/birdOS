@@ -1773,6 +1773,12 @@ static void no_console(void) {
     (void)go_to_menu_page(MENU_NODE_MANAGE_CONTENT, 0U);
     key(317 /* a stick, which the menu ignores */, 0);
 }
+static void at_ahead_setting(void) {
+    (void)go_to_menu_page(MENU_NODE_MANAGE_CONTENT, MENU_NODE_MANAGE_CONTENT_AHEAD);
+    draw_screen();
+}
+static void ahead_marked(void) { expect(find("ahead-on", 0) != NULL, "turning it on left no mark"); }
+static void ahead_unmarked(void) { expect(!find("ahead-on", 0), "turning it off left the mark"); }
 static void ahead(void) {
     ahead_games[0] = 0U;
     ahead_games[1] = catalog_system_first(catalog_entry_system(0U) + 1U);
@@ -1805,6 +1811,11 @@ static void ahead(void) {
     restart();
     put("ahead-on", "");
     RUN(0, {6000, no_console}, {9000, ahead_quiet}, {9001, done});
+    /* The setting in the menu holds from its press on, both ways. */
+    restart();
+    RUN(0, {6000, at_ahead_setting}, {6100, press_right}, {6200, ahead_marked}, {6300, at_consoles},
+        {6710, ahead_console}, {7000, at_ahead_setting}, {7100, press_right}, {7200, ahead_unmarked},
+        {7300, at_second_console}, {8000, ahead_quiet}, {8001, done});
     printf("ok - a game or an emulator is asked for after a rest, and the wish goes with the menu\n");
 }
 

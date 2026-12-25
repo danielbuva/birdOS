@@ -381,10 +381,13 @@ class Ready(unittest.TestCase):
             lease.unlink()
 
         # The switch of the next part is looked at once, here.
-        switch, mark = self.root/"storage/bird-data/Bird/dev/emulator-ahead", self.root/"run/bird/ahead-on"
+        switch, mark = self.root/"storage/bird-data/Bird/state/read-ahead", self.root/"run/bird/ahead-on"
         self.assertFalse(mark.exists())
         switch.parent.mkdir(parents=True, exist_ok=True)
-        switch.touch()
+        switch.write_text("off")
+        self.assertEqual(self.run_tool("last").returncode, 0)
+        self.assertFalse(mark.exists())
+        switch.write_text("on")
         self.assertEqual(self.run_tool("unpack").returncode, 0)
         self.assertFalse(mark.exists())
         self.assertEqual(self.run_tool("last").returncode, 0)

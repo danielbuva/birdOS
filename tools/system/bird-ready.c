@@ -850,9 +850,11 @@ int main(int argc, char **argv)
         list[size > 0 ? size : 0] = 0;
         if (*argv[1] == 'u' && !access(path(DEV "small-player"), F_OK))
             group(list, "small", 5);    /* apps/player starts first then, and needs little */
-        /* The switch of "ahead" is on the card. Looked at once and here, so that neither
-         * PID 1 nor the menu ever waits for the card to learn that it is off. */
-        if (*argv[1] == 'l' && !access(path(DEV "emulator-ahead"), F_OK))
+        /* The setting "Read ahead" is on the card (the menu writes "on"). Looked at once
+         * and here, so that neither PID 1 nor the menu ever waits for the card to learn
+         * that it is off. */
+        char wish[4];
+        if (*argv[1] == 'l' && load(DATA "Bird/state/read-ahead", wish, sizeof wish) >= 2 && !strncmp(wish, "on", 2))
             close(open(path(AHEAD_ON), O_WRONLY | O_CREAT | O_CLOEXEC, 0600));
         (*argv[1] == 'u' ? unpack : last_game)(list);
         return 0;

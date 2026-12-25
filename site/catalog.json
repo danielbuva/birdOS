@@ -1692,6 +1692,12 @@
     "depth": 1
    },
    {
+    "id": "menu-manage-content-ahead",
+    "name": "Read ahead",
+    "root": "manage",
+    "depth": 1
+   },
+   {
     "id": "menu-manage-storage",
     "name": "Storage",
     "root": "manage",
