@@ -69,7 +69,11 @@ One traced start (order and shares, E):
 
 The largest piece is the card, on both sides of RetroArch's start: that also explains why moving the sound wait
 ([B47](HANDHELD_CHECKS.md)) and starting early gain little. Tried next: the same packed pages of SYSTEM read in one
-pass from the game's request (`tools/bench/page-replay.c`). Not measured yet.
+pass from the game's request (`tools/bench/page-replay.c`). **Closed, it is slower** (A, installed 20, `Test.gb` with resume, eight starts each
+way in turn, first game picture from Linux's start, medians, M, 2026-12-25): with a list of 21.7 MB 1.862 against
+1.774 s; with 16 MB in 50 stretches, only what came in after the game was asked for, 1.821 against 1.779 s, and by
+pairs 0.03 s later. RetroArch waits 0.27 s longer behind the reading (0.86 s for the 16 MB) and wins only 0.23 s
+of it back. So fewer bytes can help here, reading the same ones ahead does not. It stays a lab tool.
 
 ### The everyday case beside it (A)
 
