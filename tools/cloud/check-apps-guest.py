@@ -273,6 +273,7 @@ class Machine:
         self.name, self.image, self.initrd = name, image, initrd
         self.folder = work/name
         self.folder.mkdir()
+        self.drives, self.limit = [], 60
         self.card, self.storage = self.folder/"card", self.folder/"storage"
         for path, bytes_ in ((self.card, size*MIB), (self.storage, 32*MIB)):
             with path.open("wb") as f:
@@ -285,6 +286,8 @@ class Machine:
         drives = [x for path in (self.card, self.storage) for x in
                   ("-drive", f"file={path},format=raw,if=none,id={path.name},cache=writeback",
                    "-device", f"virtio-blk-pci,drive={path.name}")]
+        drives += [x for path, name in self.drives for x in
+                   ("-drive", f"file={path},format=raw,if=none,id={name},readonly=on", "-device", f"virtio-blk-pci,drive={name}")]
         process = subprocess.Popen(
             [os.environ.get("QEMU_AARCH64", "qemu-system-aarch64"), "-machine", "virt,gic-version=3", "-accel", "tcg",
              "-cpu", "cortex-a53", "-smp", "2", "-m", "768", "-nodefaults", "-nographic", "-serial", "stdio",
@@ -292,7 +295,7 @@ class Machine:
              "-append", f"rdinit=/init console=ttyAMA0 loglevel=4 panic=-1 bird_release=v1 {more} plan={plan}"],
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True, errors="replace")
         began = time.monotonic()
-        guard = threading.Timer(60, process.kill)
+        guard = threading.Timer(self.limit, process.kill)
         guard.start()
         self.said, self.at, killer = [], [], None
         for line in process.stdout:

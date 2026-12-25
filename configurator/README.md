@@ -59,6 +59,10 @@ Apps in the image ([APPS](../docs/APPS.md)) are listed while `parts.apps` is on.
 package with a `menu` line is a theme and gets a section of its own. It goes onto the
 card the same way, and the person picks it on the handheld.
 
+Each app on [the store's first list](../tools/apps/list.tsv) has a picture of its real screen, 720x480, in
+`configurator/held/apps/ID.png`. They are not on the page or the site yet. When apps are offered, move them to
+`site/apps/` and show them in the app's row.
+
 Unhide an option only when it changes what ends up on the card. The
 release page workflow leaves out the files of parts that are off. The
 page never reads GitHub's latest release, so publishing one announces nothing.

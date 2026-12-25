@@ -123,6 +123,78 @@ route	WS	.ws .wsc
 route	X68000	.2hd .xdf	
 route	ZX81	.p .t81	
 route	ZXS	.tzx .z80	
+called	32X		Sega 32X
+called	A2600		Atari 2600
+called	A5200		Atari 5200
+called	A7800		Atari 7800
+called	AMIGA		Amiga
+called	ARDUBOY		Arduboy
+called	ATARI800		Atari 800
+called	ATARIST		Atari St
+called	ATOMISWAVE		Atomiswave
+called	C64		Commodore 64
+called	CAVESTORY		Cave Story
+called	CHANNELF		Channel F
+called	CHIP8		Chip-8
+called	COLECO		ColecoVision
+called	CPC		Amstrad CPC
+called	CPS1		Capcom CPS I
+called	CPS2		Capcom CPS II
+called	CPS3		Capcom CPS III
+called	DOOM		Doom
+called	DOS		DOS
+called	DREAMCAST		Dreamcast
+called	EASYRPG		Rpg Maker
+called	FBNEO		FinalBurn Neo
+called	FC		NES / Famicom
+called	GB		Game Boy
+called	GBA		Game Boy Advance
+called	GBC		Game Boy Color
+called	GG		Game Gear
+called	GW		Game & Watch
+called	HBMAME		HBMAME
+called	INTV		Intellivision
+called	LYNX		Atari Lynx
+called	MAME		MAME
+called	MD		Mega Drive
+called	MEGADUCK		Mega Duck
+called	MS		Master System
+called	MSX		MSX
+called	N64		Nintendo 64
+called	NAOMI		NAOMI
+called	NDS		Nintendo DS (DraStic)
+called	NEOCD		Neo Geo CD
+called	NEOGEO		Neo Geo
+called	NGP		Neo Geo Pocket
+called	ODYSSEY2		Odyssey 2
+called	OPENBOR		OpenBOR
+called	PCE		PC Engine
+called	PCECD		PC Engine CD
+called	PICO		PICO-8
+called	POKEMINI		Pokémon Mini
+called	PS		PlayStation
+called	PSP		PSP (PPSSPP)
+called	Ports		PortMaster
+called	QUAKE		Quake
+called	SATURN		Sega Saturn
+called	SCUMMVM		Scummvm
+called	SEGACD		Sega CD
+called	SEGAPICO		Sega Pico
+called	SG1000		SG-1000
+called	SGB		Super Game Boy
+called	SNES		SNES
+called	SUPERGRAFX		Supergrafx
+called	SUPERVISION		Watara Supervision
+called	TIC80		TIC-80
+called	UZEBOX		Uzebox
+called	VB		Virtual Boy
+called	VECTREX		Vectrex
+called	VIRCON32		Vircon32
+called	WASM4		Wasm-4
+called	WS		WonderSwan
+called	X68000		Sharp X68000
+called	ZX81		Zx81
+called	ZXS		ZX Spectrum
 part	koreader	READ	books|Book reader (KOReader)
 part	arcade	CPS1 CPS2 CPS3 FBNEO HBMAME MAME NEOGEO	arcade|Arcade
 part	ppsspp	PSP	psp|PSP

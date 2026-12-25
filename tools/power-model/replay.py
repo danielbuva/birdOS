@@ -249,7 +249,7 @@ def main():
                 f'test "replay: the model allows what the code did" {{ assert refused({len(logs)}u32, 0u8, true) == 0u32 }}',
                 'test "replay: a rule less is noticed" {',
                 f"    for how: u8 in 1u8..4u8 {{ assert refused({len(logs)}u32, how, false) != 0u32 }}", "}"]
-        shutil.copytree(HERE, tmp/"model", ignore=shutil.ignore_patterns("*_tests.blood", "__pycache__"))
+        shutil.copytree(HERE, tmp/"model", ignore=shutil.ignore_patterns("*_tests.blood", "__pycache__", ".blood"))
         (tmp/"model/logs.blood").write_text("\n".join(out) + "\n")
         print(f"{len(logs)} runs, {len(logs)*ask.steps} steps")
         subprocess.run(["blood", "pkg", "lock"], cwd=tmp/"model", check=True, capture_output=True)
