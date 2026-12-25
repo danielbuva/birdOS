@@ -40,14 +40,34 @@ Also in the final file, by the thread that works on safety: the fallback for a b
 
 - **No time lost.** These bytes are read at every start already, only from another place. New are one lookup and one read, about 0.4 ms (E).
   Against it stand 43 KB of zstd (R, 1.8 ms) that a build with a kernel in two halves doesn't carry any more.
-- **If the file is missing, damaged or speaks another version** of the agreement, U-Boot starts at once, as for an unknown kernel today. If it hangs, the watchdog and the
+- **If the file is missing, damaged or needs a newer** agreement, U-Boot starts at once, as for an unknown kernel today. If it hangs, the watchdog and the
   count lead there.
 - **What U-Boot can start is then frozen too:** zstd and the two halves. A later build with another packing has to bring a kernel U-Boot can read, or a damaged
   second part ends in the fallback to the previous build and not in U-Boot. That belongs in the updater's check.
-- **The agreement is small and has a version:** where the card stands, what the selector said, where memory is free, the notes of the first stage, and one call back: "give up, start U-Boot".
-  The second part brings its own card reader, so no function of the locked part is frozen into it.
 
-State: agreed with the thread for the loader's safety part on 2026-12-25, not written.
+State: the idea is agreed with that thread. It designs the safety around the file, this one writes the code.
+
+### The agreement, proposed
+
+The one thing that is frozen between the two. Proposed on 2026-12-25 to the thread for the loader's safety part, not agreed and not written.
+
+| | |
+| --- | --- |
+| Name | `START` in the folder of the kernel that the selector names. No new selector line, so U-Boot and older tools read the selector as today. An old build brings its own |
+| Head, 64 bytes | Magic, version of the agreement, file length, CRC-32 of everything behind the head, entry. The length must equal the folder entry's |
+| Place | Always 0x4a100000, up to 1 MiB. The locked part stays whole below it until the jump into Linux |
+| Entered | As an ordinary function with one pointer: second level (EL2), one core, both caches on, memory mapped where it is, watchdog running with 16 s, card selected and idle, its controller's DMA off |
+| Told | Version, length of this record, counter at entry, when the card's 8 s began, the selector's text and which selector it was (current or previous), the tree word BL31 found, the folder and FAT sectors read so far |
+| Returns | "Unknown": U-Boot at once. "Broken": a restart, and the count decides. Not returning is a jump into Linux, or the watchdog |
+| Must not | Write the locked part, or return "unknown" while the card still sends or a second core runs |
+
+- **The locked part looks at three things only:** the count and the fallback word, the `LINUX` line, and the file's head and checksum. How the rest of the selector is
+  read, what a kernel looks like, how much memory there is and what Linux is told belong to the file.
+- **The sectors already read go with it.** Otherwise the file would read the same folders again, about 1 ms (E). It may ignore them.
+- **A new version only adds fields at the end.** The locked part refuses a file that asks for a higher version than its own, and that is the same case as a damaged file.
+- **No file:** U-Boot, as for a build from before the split.
+- **Half written:** can't be reached, as the updater writes the selector last. The checksum is for a card that forgot something.
+- **Trials need no loader write:** a new `START` can be tried on a unit from memory, like the lab builds today.
 
 ## Not in the loader any more: each can come with an ordinary update
 
