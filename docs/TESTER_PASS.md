@@ -37,7 +37,7 @@ The app store is still off on `main`, so no app row shows there yet. The alpha s
 | Content > Recent list | Emulated | |
 | Storage > Card 2 | Emulated without a second card | A second card at all ([SECOND_CARD](SECOND_CARD.md)) |
 | Software > Updates | Tests. Used on A and C before this pass | The wrapped messages on the panel |
-| Software > Emulators | Tests only, after build 20 | The screen itself; deleting and adding a big one |
+| Software > Add or delete | Tests only, after build 20 | The screen itself; deleting and adding a big one |
 | Appearance > Home tiles | Emulated | M1 step 5 |
 | Display > Menu dimming | Emulated | |
 | Hardware > Input tester | Opened emulated (it rightly refuses the made-up pad), tests | Every button on the panel |

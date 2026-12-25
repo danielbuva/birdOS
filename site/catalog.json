@@ -1705,7 +1705,7 @@
    },
    {
     "id": "menu-manage-software-emulators",
-    "name": "Emulators",
+    "name": "Add or delete",
     "root": "manage",
     "depth": 0
    },

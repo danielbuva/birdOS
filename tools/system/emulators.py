@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Manage > Software > Emulators (docs/CHOICES.md).
+"""Manage > Software > Add or delete (docs/CHOICES.md).
 
 emulators.py RELEASE_DIR    the running build's folder on BIRD
 
-Only the big emulators are listed, those that are parts of the running build:
-the updater deletes them and adds them back (handheld.py part). The small ones
-are always on the card and offer nothing here.
+Only the big things are listed, those that are parts of the running build:
+emulators, PortMaster, books. The updater deletes them and adds them back
+(handheld.py part). The small emulators are always on the card and have no row.
 The screens are bird-ask's (apps/kit/README.md).
 """
 import json
@@ -21,7 +21,14 @@ REAL = Path(os.environ.get("BIRD_REAL_DATA", "/run/bird-data"))
 CMDLINE = Path(os.environ.get("BIRD_CMDLINE", "/proc/cmdline"))
 ASK = os.environ.get("BIRD_ASK", "/usr/bin/bird-ask")
 
-BIG = ("ppsspp", "ds", "arcade", "scummvm")
+BIG = ("ppsspp", "ds", "arcade", "scummvm", "scummvm-cjk", "scummvm-ultima",
+       "portmaster-runtime", "compat32", "koreader")
+# What stays when one without save folders of its own goes.
+STAYS = {"ppsspp": "Your games and its saves stay.", "ds": "Your games and its saves stay.",
+         "portmaster-runtime": "32-bit ports go with it. Your ports and saves stay.",
+         "compat32": "Your ports and saves stay.", "koreader": "Your books stay.",
+         "scummvm-cjk": "Some ScummVM games then show no text or don't start.",
+         "scummvm-ultima": "The Ultima games in ScummVM then don't start."}
 WITH = {"scummvm": ("scummvm-cjk", "scummvm-ultima")}  # its data goes with it
 CORES = {"arcade": ("fbneo", "mame2003_plus"), "scummvm": ("scummvm",)}
 # handheld.py part's answers (its own head lists them).
@@ -66,7 +73,7 @@ def release_name():
 
 
 def rows(release_dir):
-    """(name, title, on card) for every emulator this card can delete or add."""
+    """(name, title, on card) for everything this card can delete or add."""
     build = json.loads(read(DATA / f"Bird/runtime/{release_name()}.build.json") or "{}")
     packs = build.get("packs", {})
     out = []
@@ -133,8 +140,7 @@ def change(screen, release_dir, action, name, title):
 def delete(screen, release_dir, name, title):
     folders = save_folders(name)
     games = games_with_saves(folders)
-    after = ("Your games and saves stay." if name in CORES else
-             "Your games and its saves stay.") + " You can add it again from an update file."
+    after = STAYS.get(name, "Your games and saves stay.") + " You can add it again from an update file."
     if not screen.confirm(f"DELETE {title.upper()}?", after):
         return
     erase = False
@@ -162,18 +168,18 @@ def main(release_dir):
     screen = Screen()
     try:
         if read(DATA / "Bird/state/player").strip() == "guest":
-            screen.tell("NOT AS A GUEST", "A guest can't change which emulators are on the card.")
+            screen.tell("NOT AS A GUEST", "A guest can't change what is on the card.")
             return 0
         selected = 0
         while True:
             found = rows(release_dir)
             if not found:
-                screen.tell("EMULATORS", "This build has none that can be changed.")
+                screen.tell("ADD OR DELETE", "This build has nothing that can be deleted.")
                 return 0
             fields = []
             for _, title, on in found:
                 fields += [title, "ON CARD" if on else "DELETED"]
-            answer = screen.answer("list", "EMULATORS", "A CHANGE   B BACK", selected, *fields)
+            answer = screen.answer("list", "ADD OR DELETE", "A CHANGE   B BACK", selected, *fields)
             if not answer.startswith("row "):
                 return 0
             selected = int(answer.split()[1])
