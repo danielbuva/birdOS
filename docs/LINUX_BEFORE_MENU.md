@@ -204,7 +204,8 @@ menu by Linux's clock 92 to 88, applications 430 both. No new line in the log, t
 twenty clean starts with everything together, each followed by filling 1.6 GB of memory and checking it three times, 0 wrong.
 
 **Everything together on A,** eight each in turn: this kernel's switches as they were on 24 December, then with `power_chip_first`, `packet_numbers`, `early_records` and the two exFAT
-patches, then with `records_beside` too. Jump to the menu 384 → 377.9 → **370.6 ms**. Menu by Linux's clock 92.5 → 91 → **84.5** (twenty starts: 85.5, 82–91). Storage 278.5 → 275 → 270.5.
+patches, then with `records_beside` too. Jump to the menu 384 → 377.9 → **370.6 ms**. Menu by Linux's clock 92.5 → 91 → **84.5** (twenty starts: 85.5, 82–91). Storage 278.5 → 275 → 270.5. The same kernel in
+[two halves](../kernel/bird-boot/README.md#two-halves-on-two-cores) on both cores: **334.8 ms** (331–337.7, ten starts), storage 270, applications 440, memory test 0 wrong. The halves need the loader file that is written nowhere yet.
 Three standbys and wake-ups with the power chip's bus in its new order passed, started by the button's event over USB. The button and the lid themselves are owed by hand.
 
 ## The rows
