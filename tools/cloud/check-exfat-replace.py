@@ -4,8 +4,8 @@
 usage: check-exfat-replace.py [--keep DIR] IMAGE
 
 IMAGE is the Linux of check-update-writes.py. Its real exFAT driver replaces saves
-the way bird-save.h does (new file, fsync, rename over the old one, fsync of the
-folder), in folders with other files before the save, with and without a hole.
+with bird-save.h, the code our emulators save with (new file, fsync, rename over the old
+one, fsync of the folder), in folders with other files before the save, with and without a hole.
 The card has a write cache. After every write, and with every set of up to
 two writes since the last flush missing (one after the 40th without a flush), the save has to be there once, whole,
 old or new, on blocks marked used. The cards that are worst go on in the guest:
