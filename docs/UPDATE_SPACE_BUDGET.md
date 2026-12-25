@@ -138,7 +138,7 @@ fresh card. Fewer files on BIRD do help: see [BIRD_PACK](BIRD_PACK.md).
 
 ## DATA and private transport budget
 
-The largest [documented retained multilib SYSTEM](SOURCE_SYSTEM_HANDOFF.md)
+The largest documented retained multilib SYSTEM
 is 354,856,960 B. Two equal copies total 709,713,920 B before packs,
 user files, the existing 256 MiB STORAGE image and filesystem overhead.
 A single missing SYSTEM alone needs 359,182,336 B with this allowance.

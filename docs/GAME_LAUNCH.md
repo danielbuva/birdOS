@@ -68,7 +68,7 @@ One traced start (order and shares, E):
 | Sound connection and first frame | 79 |
 
 The largest piece is the card, on both sides of RetroArch's start: that also explains why moving the sound wait
-([B47](HANDHELD_CHECKS.md)) and starting early gain little. Tried next: the same packed pages of SYSTEM read in one
+(B47) and starting early gain little. Tried next: the same packed pages of SYSTEM read in one
 pass from the game's request (`tools/bench/page-replay.c`). **Closed, it is slower** (A, installed 20, `Test.gb` with resume, eight starts each
 way in turn, first game picture from Linux's start, medians, M, 2026-12-25): with a list of 21.7 MB 1.862 against
 1.774 s; with 16 MB in 50 stretches, only what came in after the game was asked for, 1.821 against 1.779 s, and by
@@ -99,7 +99,7 @@ leaves a Game Boy game 46 ms from it. What is largest is RetroArch setting itsel
 [lean start](GAMING_STACK.md#what-a-retroarch-start-leaves-out) cuts at it and has no time yet). For a larger game not
 played last, the card returns: reading the game costs SNES about 290 ms and N64 about 440. "After another game" has no
 run of its own; it should match the row "a minute later" or be a little under it (E). C's split run times both again on
-build 20. When the one-pass read has a number, [late sound](HANDHELD_CHECKS.md) and the early first game are tried
+build 20. When the one-pass read has a number, late sound and the early first game are tried
 again on top of it, because the busy card may be what hid their gain.
 
 ### What the unpacking holds (C)
@@ -303,7 +303,7 @@ Times in this table are **durations inside** the preceding table.
 
 ### How much of that is evidence?
 
-**Recorded on A, [build 15](SOURCE_SYSTEM_HANDOFF.md), 1416 MHz launch
+**Recorded on A, build 15, 1416 MHz launch
 policy, built-in panel, warm repeat, disposable save and log trees.**
 Read-only sources under `kernel/work/gaming-baseline/night/run/`, each
 directory's `firsts.jsonl` and matching `sums`. The local `firsts.py`
@@ -374,9 +374,9 @@ time spent relocating remain unknown.
 | Mega Drive · Genesis Plus GX | 134,233 | 134,101 | 296 |
 
 Keep eager binding and RELRO. Reordering and packing can save reads
-without eliminating the private fixups. The [build 12 numbers on C](BASELINE.md)
+without eliminating the private fixups. The build 12 numbers on C
 for `--version` and handoff to running PCM, and the
-[older isolated sampler](BOOT_TO_GAME_HANDOFF.md#frontend-work-nobody-uses),
+older isolated sampler,
 have different endpoints. They cannot fill this timeline.
 
 ### What changes with the system

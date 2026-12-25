@@ -28,7 +28,7 @@ checksums and arcade names that lead to them, are one 11 MB file in the package.
 offline, then only downloads finished picture files, eight at a time. No service learns what is on the card except
 through the pictures it is asked for.
 
-This replaces the plan in [PAPERPLANE_FEATURES](PAPERPLANE_FEATURES.md#3-box-art), where a phone did the work.
+This replaces the plan in PAPERPLANE_FEATURES, where a phone did the work.
 The phone is no longer needed, and the menu still gets finished pixels and never meets a PNG.
 
 ## Matching

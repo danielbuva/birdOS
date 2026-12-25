@@ -102,7 +102,7 @@ A [proposed loader](LOADER_START.md) puts them behind the FIT header instead.
 
 The fixture allocates the FIT at 0x4fd00000 with an existing device.
 Creating the card first uses 512 bytes and moves that buffer to
-0x4fd00200. The [expanded replay](FIRST_STAGE_RESULTS.md#direct-reads) now fails
+0x4fd00200. The expanded replay now fails
 each read in every mode, including a warm reset with an old control DTB header
 when the images are external. The scripted host
 exercises these
@@ -132,11 +132,11 @@ still leaves 69 ms of one earlier restart unexplained under the
 4096-sector pause model. Run the SPL test with
 `python3 -B kernel/uboot-fast/check/spl-read.py kernel/work/loader/loader.bin`.
 
-For the [first-stage proposals](FIRST_STAGE_RESULTS.md), `--linked`
+For the first-stage proposals, `--linked`
 instead binds the ELF to the packaged SPL and starts at `_main`. It
 models the PMIC, RAM and MMC registers, including the
-[DMA engine](FIRST_STAGE_RESULTS.md#card-controller-reads) when present.
-The [quiet BL31](FIRST_STAGE_RESULTS.md#quiet-bl31) check runs separately
+DMA engine when present.
+The quiet BL31 check runs separately
 on the actual FIT payloads. The installed loader and update contract
 remain unchanged.
 
@@ -268,7 +268,7 @@ measurements below are from the loaders before it.
 Five power-ons by hand on 2026-12-18, installed `v6.23-packs1` and its
 one-copy loader, lid open, at least four on USB power. ARM counter start to
 usable menu: median 2022.8 ms [2010.4–2053.0]. Restarts of C measured 2034 to
-2059 ms [earlier](CARD_LAB.md), so a cold start costs no extra time after the
+2059 ms earlier, so a cold start costs no extra time after the
 counter starts. Linux to usable was 201 to 207 ms every time, so the whole
 43 ms spread comes before Linux. No failed unit or startup step. The time from
 the power button to the counter's start is not in any log and is unmeasured.
@@ -295,7 +295,7 @@ sizes in `/chosen` via `bird,boot-ticks`, `bird,boot-file-bytes` and
 `bird,boot-detail`. `bird-bench.py boot` reads them when present.
 These properties are optional. The OS must behave the same without them.
 
-The [first-stage proposal](FIRST_STAGE_RESULTS.md#six-stage-marks) adds
+The first-stage proposal adds
 an optional `bird,spl-ticks` to this node. Its six big-endian 64-bit
 physical counter readings are SPL entry (the first instruction after
 the two entry branches), rails ready, RAM ready, card ready, last

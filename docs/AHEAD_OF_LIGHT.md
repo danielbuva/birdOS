@@ -83,7 +83,7 @@ here.
 | 60 Hz against each console | One emulated frame for each refresh, as today: the game runs up to half a percent fast or slow and the sound follows. So the light and the game's own line counter never drift apart. [Console rates](DISPLAY_REFRESH_PROPOSAL.md) (on main, off) change the length of a refresh, nothing else | source |
 | Rotation | None. The mode is 720 by 480 as the picture lies | source |
 
-**What only eyes or a camera can show** ([A1](HANDHELD_CHECKS.md#3-on-b-speed-and-power), `light-race --sweep`, never run):
+**What only eyes or a camera can show** (A1, `light-race --sweep`, never run):
 that the glass lights from the top line down, as the picture lies, and how soon a write to memory is on the glass. A
 panel that is built turned would light from a side, and no race by rows would be possible.
 
@@ -431,7 +431,7 @@ screen. It makes no sound, reads no save, installs and mounts nothing, and write
    beside what late reading alone would have had in the same run, and the gain by the unit's own clock.
 3. **AL3** `sh race.sh ways CORE FILE`: the same game five minutes in each of four ways of going on screen.
 4. **AL4** `sh race.sh busy CORE FILE`: three minutes beside four busy loops, only where the unit's owner agrees.
-5. **AL5**, with eyes or a camera: the sweep of [A1](HANDHELD_CHECKS.md#3-on-b-speed-and-power). The kit cannot show
+5. **AL5**, with eyes or a camera: the sweep of A1. The kit cannot show
    that a write reaches the glass at once.
 
 **It goes on** if in every ten-minute run at rest no refresh is torn, no more pictures come late than with late reading

@@ -80,7 +80,7 @@ Passed on 2026-12-24, all without a handheld:
 
 ## What only a unit can show
 
-On A, B or C, without risk to the unit ([U1 and U2](HANDHELD_CHECKS.md)):
+On A, B or C, without risk to the unit (U1 and U2):
 
 1. PE6 reads low there. It was read with the pin in another function so far.
 2. Started with the revised tree chosen by hand, the ID still reads 305201 and L2 + R2 brings the

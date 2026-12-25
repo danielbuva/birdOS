@@ -122,7 +122,7 @@ B always returns to the menu and changes nothing, so the question comes again. D
 - [tools/cloud/save-carry](../tools/cloud/README.md#carrying-a-save-to-another-emulator): the real cores with `bird-carry` between them. 104 of 104 went there and back.
 - A [model](../tools/save-model/README.md#a-game-changes-its-emulator) of the rules, without Sega CD's files and clocks: every order of cuts, full cards and waiting saves.
 - A normal start does one failed lookup more. Its time was not measured.
-- On a handheld: [SC1 to SC3](HANDHELD_CHECKS.md).
+- On a handheld: SC1 to SC3.
 
 ## Two faults found on the way
 

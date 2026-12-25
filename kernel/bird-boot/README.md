@@ -273,7 +273,7 @@ writes `TAKEN`, then reads `HERE`. Each write is in memory before the read that 
 resets both, and the count leads to U-Boot. It is never overtaken by core 0. In
 [the model](../../tools/loader-model/cores.blood) that is `GivesUp`.
 
-**Core 1 is never switched off,** because that is not proven on this chip ([C's restart](../../docs/C_RESTART.md)). It stays in a page that Linux
+**Core 1 is never switched off,** because that is not proven on this chip (C's restart). It stays in a page that Linux
 keeps free. U-Boot is only reached by a restart. The model has these rules since 97f43093 and finds no order that breaks them in 156 states.
 It finds each rule that is left out, so keep the order of these reads and writes. It takes a write as visible to the read behind it: the table above is not in it.
 

@@ -122,7 +122,7 @@ Flycast to one card a game, which Knulli forces. muOS leaves saves to Syncthing,
   save travels alone and is put on the card beside the others. The card is checked before and after: if it isn't
   exactly as expected, or is full, nothing is written and the app says why. The old save and the old card are both kept.
   Only the first card (A1) counts. Putting a save on it moves the resume point of other Dreamcast games to a slot, as
-  [playing one does](BOOT_TO_GAME_HANDOFF.md).
+  playing one does.
 - **Dreamcast with RomM is left out.** RomM keeps every save with one game, and nothing on the card says which game a save
   belongs to. A guess could hand one game's save to another. One card a game would solve it, but it changes how every card
   stores Dreamcast progress, needs a move of existing saves, and splits games on several discs. That is a decision of its own.

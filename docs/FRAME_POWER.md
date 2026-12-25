@@ -248,12 +248,12 @@ thermometer takes to follow, and whether it sees 6 mW at all. The second run is
 the first time these units would
 change voltage in every frame. It uses only steps and the path the kernel
 already uses at the menu, but at a rate nothing here has run. C's one
-[unexplained restart](C_RESTART.md) came on a clock change of the kernel before
+unexplained restart came on a clock change of the kernel before
 the PLL fix, so the second run goes on B or A first, and it is the
 coordinator's call whether it counts as an electrical experiment.
 
 How to run it, should the question come back: [tools/a53](../tools/a53/README.md#power-inside-a-frame-isolated-lab-only),
-check [B43](HANDHELD_CHECKS.md#3-on-b-speed-and-power), which is optional and not planned.
+check B43, which is optional and not planned.
 
 ## If a unit says it lives
 

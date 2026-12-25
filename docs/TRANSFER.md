@@ -18,7 +18,7 @@ Looked at on 2026-12-23, from pages and source, not tried on a handheld.
 
 | | Good | What we do instead |
 | --- | --- | --- |
-| [PaperPlane](PAPERPLANE_FEATURES.md#1-wi-fi-transfer) (GPL-3, ideas only) | Runs only while its screen is open. New password each time. Works as a network drive | You must know the right folder, ZIPs stay packed, one question covers games and saves |
+| PaperPlane (GPL-3, ideas only) | Runs only while its screen is open. New password each time. Works as a network drive | You must know the right folder, ZIPs stay packed, one question covers games and saves |
 | [muOS](https://muos.dev/web) | Page, SFTP, Syncthing and terminal | The page is on by default. Ours isn't there until opened |
 | dufs, filebrowser, SFTPGo | Complete, proven | Plain file lists of several MB. None sorts, none asks about saves |
 | DinguxCommander and OD Commander | Two panes, on many handhelds | Two panes are narrow on 720 x 480, and delete and replace know nothing of saves. No license file where we looked, so no code from it |

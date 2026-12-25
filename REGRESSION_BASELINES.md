@@ -2,7 +2,7 @@
 
 ## Private independent checks at 08fe2b7
 
-Use the [installed sample table](docs/SOURCE_SYSTEM_HANDOFF.md#physical-evidence-on-20-december-2026)
+Use the installed sample table
 for B and C. It was taken under systemd, before
 [bird-init](docs/SUPERVISOR.md#installed-test-build-on-c). Keep the accepted stock-root gates below separate.
 

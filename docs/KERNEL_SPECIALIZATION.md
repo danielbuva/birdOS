@@ -664,7 +664,7 @@ physical timing or a decision to adopt VA39. No new guest has run.
 
 **Decision.** Worth having if B shows no loss, for the memory and the faster fork.
 Not a speed-up to expect in games.
-[Check B23](HANDHELD_CHECKS.md#3-on-b-speed-and-power). If it passes, `va39` and
+Check B23. If it passes, `va39` and
 the fragment go and the recipe sets 39 bits itself.
 
 **The larger limit is the page size.** 512 TLB entries of 4 KiB reach 2 MiB. That is a

@@ -4,25 +4,24 @@ birdOS is a latency-first OS for exactly one device, the Anbernic RG34XX-SP.
 There is one build, the independent system on `main`, with
 [bird-init](docs/SUPERVISOR.md) as PID 1. There is no systemd variant.
 Units A, B and C are all ours for development. All three run birdOS (B again
-since 2026-12-24). PaperPlane's measurements stay the baseline to beat; a new one needs a card of its own. When the latest build proves stable it
+since 2026-12-24). When the latest build proves stable it
 replaces the previous one everywhere and is its own recovery build: no
-parallel variants, opt-in switches or old builds kept alongside. See the source handoff for the exact
-build. ROCKNIX remains only a pinned upstream source. `AGENTS.md` is a symlink to this file.
+parallel variants, opt-in switches or old builds kept alongside. The private note
+`SOURCE_SYSTEM_HANDOFF.md` names the exact build. ROCKNIX remains only a pinned upstream source. `AGENTS.md` is a symlink to this file.
 
 We are building one system, not improving a set of parts: read
 [the vision](DEV_PLAN.md#the-vision) first. Any part may be completely reimagined, because
 we control the whole stack.
 
-Start with `git pull`, [DEV_PLAN.md](DEV_PLAN.md) and `git log -30`. Then read
+Start with `git pull`, [DEV_PLAN.md](DEV_PLAN.md), the private note
+`DEV_PLAN-status.md` ([where](#public-repo-private-notes)) and `git log -30`. Then read
 only what the task needs:
 
 | Need | Read |
 | --- | --- |
 | Launcher, readiness and runtime contracts | [ACTIVE_PATH.md](ACTIVE_PATH.md) |
 | PID 1, services, device events | [SUPERVISOR](docs/SUPERVISOR.md) |
-| The build after 20 as a whole: what must be built, what each change costs, clashes, what the freeze owes | [NEXT_BUILD](docs/NEXT_BUILD.md) |
 | The public alpha: decisions, checklist, known problems | [ALPHA](docs/ALPHA.md) |
-| Every menu row and app a tester can see, how each was tried, what a handheld still has to show | [TESTER_PASS](docs/TESTER_PASS.md) |
 | Making the menu interchangeable: the contract, adding a frontend or a look and its check, what is still a proposal | [FRONTENDS](docs/FRONTENDS.md) |
 | Configurator, packs, a card made from choices | [CHOICES](docs/CHOICES.md), [configurator](configurator/README.md) |
 | Apps: package format, starting, data, the app store (draft) | [APPS](docs/APPS.md) |
@@ -106,11 +105,11 @@ only what the task needs:
 | Can a save be lost: model, exFAT power-cut test, all-night run on a handheld | [tools/save-model](tools/save-model/README.md) |
 | Saves and games in step: the shared rules, RomM, a second card, what comes next | [SYNC](docs/SYNC.md), [backup](apps/backup/README.md) |
 | USB, measuring, charging | [DEV_WORKFLOW.md](DEV_WORKFLOW.md) |
-| Independent system state and recipes | [source handoff](docs/SOURCE_SYSTEM_HANDOFF.md), [tools/system](tools/system/README.md) |
+| Independent system recipes | [tools/system](tools/system/README.md) |
 | Loader, memory map, handoff to Linux | [boot contract](docs/BOOT_CONTRACT.md), [uboot-fast](kernel/uboot-fast/README.md), [bird-boot](kernel/bird-boot/README.md) (experiment), [LPDDR3 units](docs/LPDDR3.md) |
 | The candidate loader path by path: what runs, what never does, where each failure ends | [LOADER_PATHS](docs/LOADER_PATHS.md) |
 | The last loader before it is locked: every idea, in or out, and what deep sleep costs a start | [LOADER_LOCK](docs/LOADER_LOCK.md) |
-| The proposed faster loader start: request, trial, further ideas | [LOADER_START](docs/LOADER_START.md), [brief for the Codex run](docs/FIRST_STAGE_BRIEF.md) |
+| The proposed faster loader start: request, trial, further ideas | [LOADER_START](docs/LOADER_START.md) |
 | Is every technique for a faster start used up? Each stage and its floor, what was judged, what never was (study) | [BOOT_TECHNIQUES](docs/BOOT_TECHNIQUES.md) |
 | What the boot ROM does, what of it depends on us, and early memory set-up (study) | [BOOT_ROM](docs/BOOT_ROM.md) |
 | Every boot stage with its cost and whether it is needed, ranked proposals (investigation) | [BOOT_STAGES](docs/BOOT_STAGES.md) |
@@ -123,22 +122,15 @@ only what the task needs:
 | Could the loader show a working menu, or only its background, before Linux? No, and why (study) | [MENU_BEFORE_LINUX](docs/MENU_BEFORE_LINUX.md) |
 | Who waits for whom between the usable menu and applications, when a person could first need each step, and ranked changes (study) | [APPS_READY_PATH](docs/APPS_READY_PATH.md) |
 | From A on a game to its first picture, piece by piece, with ranked ideas (study, checked against the recordings) | [GAME_LAUNCH](docs/GAME_LAUNCH.md) |
-| What another firmware for this handheld does at start, ranked for us | [PAPERPLANE_BOOT](docs/PAPERPLANE_BOOT.md) |
 | BaseOS's start beside ours, every idea judged | [BASEOS_BOOT](docs/BASEOS_BOOT.md) |
-| Its emulators measured against ours, and where we are behind | [PAPERPLANE_GAMES](docs/PAPERPLANE_GAMES.md) |
-| What a person can do there and not here, ranked, with Wi-Fi transfer designed (plan) | [PAPERPLANE_FEATURES](docs/PAPERPLANE_FEATURES.md) |
 | DSperate as a replacement for DraStic | [DSPERATE](docs/DSPERATE.md) |
 | Kept code: a Dreamcast game's hot paths translated again across blocks, proven equal and kept on the card (experiment, stopped, off) | [KEPT_CODE](docs/KEPT_CODE.md), [its tools](tools/a53/kept/README.md) |
-| Owning the whole stack: every inherited part, its verdict and the ranked order (plan) | [OWN_STACK](docs/OWN_STACK.md) |
 | Who loads each file in SYSTEM, with a first verdict | [load map](docs/COMPONENTS.md#load-map) |
 | The start's 70 small files as one packed file (on for build 19) | [BIRD_PACK](docs/BIRD_PACK.md) |
 | Converter: a card of another system to birdOS and back, on a computer | [CONVERTER](docs/CONVERTER.md) |
-| Benchmark against the other RG34XX-SP systems: method, filming, film reader, start graphic (plan) | [CFW_BENCHMARK](docs/CFW_BENCHMARK.md) |
 | Saves, packs, updates and recovery | [DATA_V1](docs/DATA_V1.md), [COMPONENTS](docs/COMPONENTS.md), [OFFLINE_UPDATE](docs/OFFLINE_UPDATE.md), [one-build design](docs/ONE_BUILD_UPDATE.md) |
 | How long the power button is held to start | [POWER_KEY](docs/POWER_KEY.md) |
 | Starting from the charger to hold the limit while off (built, off) | [CHARGER_START](docs/CHARGER_START.md) |
-| Installed build, its speeds, what start-up still checks | [BASELINE](docs/BASELINE.md) |
-| Runtime measurements on C | [runtime evidence](docs/BOOT_TO_GAME_HANDOFF.md) |
 | The end of the battery: what happens today, and a design to save and switch off first (not built) | [LOW_BATTERY](docs/LOW_BATTERY.md) |
 | Idle memory: what holds it, what was cut | [IDLE_MEMORY](docs/IDLE_MEMORY.md) |
 | Idle and menu power: what still runs, how to measure | [IDLE_POWER](docs/IDLE_POWER.md) |
@@ -148,7 +140,6 @@ only what the task needs:
 | Leaving a game: path, cuts, proposals | [RETURN_PATH](docs/RETURN_PATH.md) |
 | Power off step by step: what it waits for, what was cut, marks | [POWER_OFF](docs/POWER_OFF.md) |
 | SD card reads, read-ahead, SYSTEM compression | [SD_CARD](docs/SD_CARD.md) |
-| Handheld checks still owed, by unit | [HANDHELD_CHECKS](docs/HANDHELD_CHECKS.md) |
 | Crash log and restart causes | [CRASH_LOG](docs/CRASH_LOG.md) |
 | Sound: the one audio process, routes and volume | [AUDIO_SESSION](docs/AUDIO_SESSION.md) |
 | HDMI out: TV mode, sound route, device checks | [HDMI](docs/HDMI.md) |
@@ -186,12 +177,26 @@ Keep three states apart in code, notes and reports: what is **installed**
 on a unit, the **integrated development build**, and **experiments or
 proposals**. A passing build or guest test does not change what is installed.
 
+## Public repo, private notes
+
+This repository is public. Plans, checks owed on our own handhelds, their test
+logs, comparisons with other firmware, handoffs and what the owner said for us
+alone don't go into it. They live in notes:
+
+- Cloud sessions: `/mnt/project-files/notes/`. This is the copy to edit.
+- The private Obsidian vault, `Repo notes/`: the same text, and the only copy of
+  finished notes.
+
+A name such as `HANDHELD_CHECKS.md B42` or `SOURCE_SYSTEM_HANDOFF.md#reset-evidence`
+in code or a page means that note. Don't link to a note from a public page, and
+don't copy its content back. A page that explains how something works stays here.
+
 ## Working together
 
 - Multiple sessions share `main`. Pull before editing and again before
   pushing. Never force-push or overwrite someone else's changes. Check
   others' edits before changing shared files.
-- The dev plan names current work, not permanent owners. Before using a
+- The dev plan note names current work, not permanent owners. Before using a
   handheld, check which session has it. Select the unit explicitly and
   never mix A, B and C cards, prefixes or backups.
 - Use the main checkout for serial work. For parallel edits on the Mac use
@@ -272,8 +277,8 @@ security fixes for every component.
   the 70% development cap and the battery trend. Stop on lost margin.
   Keep operation-specific safety margins for writes and recovery.
   See [screen-off charging](DEV_WORKFLOW.md#screen-off-charging).
-- C is an ordinary test unit again (dani, 2026-12-24): its one [unexplained restart](docs/C_RESTART.md) did not come
-  back in a [stress run](docs/C_RESTART.md#the-stress-run-on-c), though the cause is not proven gone. Electrical
+- C is an ordinary test unit again (dani, 2026-12-24): its one unexplained restart did not come
+  back in a stress run, though the cause is not proven gone. Electrical
   experiments stay out on every unit, and [deep sleep](docs/DEEP_SLEEP.md) still needs dani's own OK.
 - A new loader, partition layout, boot record, trust model, release or
   production promotion needs dani's decision. The raw loader area is not
@@ -310,7 +315,7 @@ configurator live in `site/` and `configurator/`. `python3 -B site/publish.py OU
 
 ## Deployment boundaries
 
-[DEV_WORKFLOW.md](DEV_WORKFLOW.md) and the source handoff are the authority.
+[DEV_WORKFLOW.md](DEV_WORKFLOW.md) and the private note `SOURCE_SYSTEM_HANDOFF.md` are the authority.
 
 - No fallback kernel, selector or retry journal exists on the card. A failed
   verification stops for host repair. Keep the active release and its SYSTEM
@@ -381,8 +386,8 @@ Implementation:
 3. Explain why the old implementation existed, then what changed. Report
    files, tests, measured differences and what still needs the device. Host
    metrics are instruction, syscall or byte counts, not device latency.
-4. Update the affected contract in the same commit, and the dev plan row if
-   the result or next step changed. Update
+4. Update the affected contract in the same commit, and the dev plan note's
+   row if the result or next step changed. Update
    [ROADMAP.md](ROADMAP.md) only when a user-visible feature changes. Record decisions once. Git is the history.
 
 The private Obsidian vault at `~/Documents/dani's obsidian/birdOS/` holds

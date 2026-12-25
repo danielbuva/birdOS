@@ -1,6 +1,6 @@
 # Languages
 
-Host-tested, on no unit ([M5](HANDHELD_CHECKS.md)). dani, 2026-12-24: the whole system can follow a language, a
+Host-tested, on no unit (M5). dani, 2026-12-24: the whole system can follow a language, a
 card holds only the chosen ones, and more can be fetched later.
 
 **Manage > System > Language.** Left and right go through the languages the card has, and the menu changes with the

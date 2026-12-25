@@ -131,7 +131,7 @@ unmuted. With headphones in, nothing changes. If the worker dies, the next one p
 It does nothing until a card has the empty file `Bird/state/standby-amp`. Without
 it, standby does one more file lookup, after the screen is off. The first 100 ms or
 so of sound after a wake may be missing while the amplifier settles (Allwinner's own
-kernel allows it that time), and only an ear can tell whether it pops: [B35](HANDHELD_CHECKS.md#3-on-b-speed-and-power).
+kernel allows it that time), and only an ear can tell whether it pops: B35.
 
 ## Idle cores that power down
 
@@ -241,14 +241,14 @@ leaves out saving and restoring the core.
 ### The restarts on C
 
 It neither explains them nor is cleared by them:
-[what this says about C](C_RESTART.md#what-powering-down-idle-cores-says-about-it).
+what this says about C.
 The state cycles a core's power many times a second, so it stays off C whatever
 B shows, until dani decides otherwise.
 
 ### Before it can be an option
 
 It is in the configurator as `idle-cores`, hidden. The steps on B are
-[B22](HANDHELD_CHECKS.md#3-on-b-speed-and-power). Drop all of it if ten minutes at
+B22. Drop all of it if ten minutes at
 the menu show no difference in battery voltage: then it is only risk.
 
 ## Standby core parking
@@ -261,8 +261,8 @@ bird-ready, repaired by `bird-storage-policy.sh`), so the change reaches existin
 for new cards says 0.
 
 - **Why off:** bringing cores back on wake takes milliseconds before the menu
-  answers, and CPU hotplug is the path the [C restart](C_RESTART.md) points
-  at, though it did not come back in a [stress run](C_RESTART.md#the-stress-run-on-c).
+  answers, and CPU hotplug is the path the C restart points
+  at, though it did not come back in a stress run.
 - **What it gave up:** some standby battery, unmeasured. Without a CPU idle
   driver an idle core only stops its clock, so an offline core saves its
   leakage. Real [deep sleep](DEEP_SLEEP.md) would save far more than parking.

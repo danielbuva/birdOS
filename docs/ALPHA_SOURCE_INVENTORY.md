@@ -46,7 +46,7 @@ non-commercial cores, firmware, fonts and data separately. Supply the
 corresponding source, build scripts/configuration and notices required by
 each reviewed component; a Buildroot source tree or a metadata-only list
 does not cover separately staged files. See
-[DISTRIBUTION_READINESS.md](DISTRIBUTION_READINESS.md) for owner decisions.
+DISTRIBUTION_READINESS.md for owner decisions.
 
 ## Verified host: legacy port source archives
 

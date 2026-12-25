@@ -42,7 +42,7 @@ Nothing in `site/` is served as it lies there: [pages.yml](../.github/workflows/
 release's files if there is one, builds the looks, runs `publish.py` and puts only its folder online. A new page file goes
 into its `PAGE` list. It also runs when `launcher/`, `apps/` or `tools/look*` change on `main`, since a look's screen may
 have changed with them. A look that can't be built stops it, and the page that is online stays.
-What the page says that isn't true yet is in [CLAIMS](../site/CLAIMS.md). Read it before the download goes up.
+What the page says that isn't true yet is in CLAIMS. Read it before the download goes up.
 
 - **Choices** live in one short text, `#p=standard&add=...`, in the browser and in every shared link.
 - **Every choice works at once** and moves nothing. No message lies over the page, and there is no Undo.

@@ -5,7 +5,7 @@ which rows exist, what they are called, where they are and what A does. How they
 how a person moves between them stays each frontend's own.
 
 State: in the source, host-tested, on no unit. dani set the nine roots and the trails on
-2026-12-23. Checks: [M1](HANDHELD_CHECKS.md#3-on-b-speed-and-power).
+2026-12-23. Checks: M1.
 
 ## Home
 
@@ -83,7 +83,7 @@ stays there as a plan; the app that fills it brings the real row.
 
 ## The quick panel
 
-Host-tested and drawn on a computer, on no unit ([M10](HANDHELD_CHECKS.md)). **Menu** opens a small box over the
+Host-tested and drawn on a computer, on no unit (M10). **Menu** opens a small box over the
 screen; Menu or B closes it (dani, 2026-12-24). Code: `launcher/bird-quick.h`. It looks like the
 [menu in a game](GAME_MENU.md), so the button means one thing everywhere.
 
@@ -116,7 +116,7 @@ screen; Menu or B closes it (dani, 2026-12-24). Code: `launcher/bird-quick.h`. I
 
 ## Search
 
-Host-tested, on no unit ([M8](HANDHELD_CHECKS.md)). **Menu > Search**, in the [quick panel](#the-quick-panel), finds games by name. The Play page does not show it. The screen holds what was typed, four results and a keyboard of letters and
+Host-tested, on no unit (M8). **Menu > Search**, in the [quick panel](#the-quick-panel), finds games by name. The Play page does not show it. The screen holds what was typed, four results and a keyboard of letters and
 digits, so the list changes with every letter. Code: `launcher/bird-search.h`.
 
 - **Matching:** every word typed must be somewhere in the name. Signs are left out, so PACMAN finds PAC-MAN. Names that begin with the first
@@ -130,7 +130,7 @@ digits, so the list changes with every letter. Code: `launcher/bird-search.h`.
 
 ## Emulator and power
 
-Host-tested, on no unit ([M9](HANDHELD_CHECKS.md)). **Start** on a system in Play > Systems, or on a game in any list (also
+Host-tested, on no unit (M9). **Start** on a system in Play > Systems, or on a game in any list (also
 Favorites, Recent and a search result), opens two rows: the emulator and the power mode. Left, Right or A change the lit
 one, which is saved at once. B goes back. The line under the systems list says so.
 
@@ -142,7 +142,7 @@ one, which is saved at once. B goes back. The line under the systems list says s
 | GG | gearsystem | genesis_plus_gx |
 | MAME | mame2003_plus | fbneo |
 | FBNEO, CPS1, CPS2, NEOGEO | fbneo | mame2003_plus |
-| NDS | DraStic, where a person added it | DSperate, in no build yet ([DSPERATE](DSPERATE.md#a-second-choice-for-ds-in-build-22)). Both play on one save |
+| NDS | DraStic, where a person added it | DSperate, in no build yet (DSPERATE). Both play on one save |
 
 The pairs are `other_cores()` in `run-content.sh`; `generate-launcher-emulators.py` gives them their names and holds the one for DS. A core that
 isn't on the card is not shown, and a system with one core says **Only one**.
@@ -383,7 +383,7 @@ shows for one start until the card's file corrects it.
 
 **Before it may go into a build:** copy the boot ROM out of a handheld, which only reads, search it
 for uses of 0x07000100 to 0x0700013c, and look at what the stock firmware's first stage does there
-([M2](HANDHELD_CHECKS.md)).
+(M2).
 
 Rejected: a line for the kernel in `extlinux.conf` or a last piece of the early archive (each
 change on the handheld would rewrite a start-up file), and reading the card before the picture

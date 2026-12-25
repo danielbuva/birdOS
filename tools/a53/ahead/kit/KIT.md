@@ -114,4 +114,4 @@ game whose core needs a look.
 
 This trial cannot show that a write to the picture in memory reaches the glass at once, nor that the glass lights from
 the top down as the picture lies. That needs something on the screen and eyes or a camera:
-[check A1](../../../../docs/HANDHELD_CHECKS.md), `light-race --sweep`.
+check A1, `light-race --sweep`.
