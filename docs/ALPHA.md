@@ -31,8 +31,8 @@ Nothing is published until dani says so. To install it, see
   already, do the same again. This is about games in RetroArch: PSP and DS were not looked at. Keep a copy of the save elsewhere.
 - **START PICTURE does nothing the first time** (up to build 20), when it is the first thing you open after a start.
   The menu only comes up again. Choose it a second time. It is the same with every theme.
-- **Harvest Moon 64 stays black** (build 20). The version after it plays the game at full speed, but the letters on the page
-  where you enter a name, the hand and the box behind text are missing. Other N64 games may draw something wrong too: tell us which.
+- **Harvest Moon 64 runs at about 80 percent** (build 20), and its sound breaks up now and then. All of it is drawn.
+  Donkey Kong 64 still loses letters and parts of the floor. Other N64 games may draw something wrong too: tell us which.
 - **A later version may need a fresh install.** Back up BIRD-DATA first.
 - **If a computer says the card needs repair, copy your saves off it first.** A repair
   can empty files.
