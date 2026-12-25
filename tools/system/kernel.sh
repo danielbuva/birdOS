@@ -590,8 +590,8 @@ if [ "$video_decoder" = 0 ]; then
     tree_sha=cd9d26485537db23cc2404ad6ba29caf02b4c1c9874f88f3ea6efdd81cff9d26
     revised_sha=2b9331a6504551964d358a01ed8a87042f57920afd7777dce75d4a35e7f834de
 else
-    tree_sha=5b84e4a9553f56a19f068d13d303b1a4d5f5f54008a31256fbb7230779fef2b9
-    revised_sha=49b8561c041ac0f86df25a9a849d2ae686174ac899a921f579a49e6b257f309b
+    tree_sha=ba1d9673a70972acd025632425fe8071797859d7e4ef24a89f804b7077cd181b
+    revised_sha=ac8cacb43f0466adc1e37fbdd8ab5c8d7278f21d7a24410fe1a1a68cd41fc57a
 fi
 echo "$tree_sha  $out/${dt##*/}" | sha256sum -c -
 echo "$revised_sha  $out/${revised##*/}" | sha256sum -c -
