@@ -165,6 +165,7 @@ only what the task needs:
 | One press from the button to the picture and the sound: every stage, what can go, ranked, and the film that would settle it | [PRESS_PATH](docs/PRESS_PATH.md) |
 | Buttons, sticks and how games read them | [input latency](docs/INPUT_LATENCY.md) |
 | Press to light on each display path, and the kiosk's commit timing | [frame latency](docs/FRAME_LATENCY.md) |
+| A game shown row by row just ahead of the panel's light: what it gains, the rule that keeps a late row off the screen, the changed cores, a kit for a unit (study and lab, in no build) | [AHEAD_OF_LIGHT](docs/AHEAD_OF_LIGHT.md), [lab](tools/a53/ahead/README.md) |
 | From a program to the panel: every copy and redraw, and what can go | [FRAME_PATH](docs/FRAME_PATH.md) |
 | What a bad file, update or network could do: fixed, open, accepted | [SECURITY](docs/SECURITY.md) |
 | Fixes from ROCKNIX, nuubOS and the original projects: take, measure or leave | [UPSTREAM_FIXES](docs/UPSTREAM_FIXES.md) |
