@@ -118,6 +118,14 @@ static inline void cr_dot(int x, int y, u32 tone, u32 share) {
 
 /* A whole number's square root, rounded down. */
 static u32 cr_root_of(u32 n) {
+#if defined(__clang__)
+    if (n <= 0xffffffU) {
+        u32 q = (u32)__builtin_elementwise_sqrt((float)n);
+        if (q * q > n) q--;
+        if ((q + 1U) * (q + 1U) <= n) q++;
+        return q;
+    }
+#endif
     u32 r = 0U, bit = 1U << 30;
     while (bit > n) bit >>= 2;
     while (bit) {
@@ -583,6 +591,24 @@ static const struct cr_path cr_paths[MENU_TILES] = {
     {5, {{602, 334}, {656, 334}, {690, 300}, {690, 40}, {650, 0}}},
 };
 
+/* Clip a monotone row of integer samples to [low, high). */
+static void cr_range(int value, int delta, int low, int high, int *first, int *last) {
+    if (*first >= *last) return;
+    int a = value + delta * *first, b = value + delta * (*last - 1);
+    if (a >= low && a < high && b >= low && b < high) return;
+    if (!delta) { *last = *first; return; }
+    if (delta > 0) {
+        if (b < low || a >= high) { *last = *first; return; }
+        if (a < low) *first += (low - a + delta - 1) / delta;
+        if (b >= high) *last -= (b - high) / delta + 1;
+    } else {
+        int step = -delta;
+        if (b >= high || a < low) { *last = *first; return; }
+        if (a >= high) *first += (a - high) / step + 1;
+        if (b < low) *last -= (low - b + step - 1) / step;
+    }
+}
+
 /* One straight piece of track, level, upright or at 45 degrees. */
 static void cr_segment(int x0, int y0, int x1, int y1, int wide, u32 hue,
                        const u32 (*pattern)[16], int *run) {
@@ -612,11 +638,33 @@ static void cr_segment(int x0, int y0, int x1, int y1, int wide, u32 hue,
         int along = (px * ux + py * uy) * scale;
         int across = (py * ux - px * uy) * scale;
         int step_a = ux * scale, step_c = -uy * scale;
+        int first = 0, last = to - from + 1;
+        cr_range(along, step_a, -128, length + 129, &first, &last);
+        cr_range(across, step_c, -half - 127, half + 128, &first, &last);
+        if (first >= last) continue;
+        along += step_a * first; across += step_c * first;
+        to = from + last - 1; from += first;
         u32 *out = cr_to + y * cr_stride;
+        if (!step_c) {
+            int off = across < 0 ? -across : across;
+            int cover = half + 128 - off;
+            if (cover >= 256) {
+                if (!pattern) {
+                    for (int x = from; x <= to; x++) out[x] = hue;
+                } else {
+                    int c = (across + half) >> 8;
+                    const u32 *row = pattern[c < 0 ? 0 : c];
+                    for (int x = from; x <= to; x++, along += step_a) {
+                        int a = *run + (along >> 8);
+                        out[x] = row[(a < 0 ? 0 : a) & 15];
+                    }
+                }
+                continue;
+            }
+        }
         for (int x = from; x <= to; x++, along += step_a, across += step_c) {
             int off = across < 0 ? -across : across;
             int cover = half + 128 - off;
-            if (along < -128 || along > length + 128 || cover <= 0) continue;
             u32 tone = hue;
             if (pattern) {
                 int a = *run + (along >> 8), c = (across + half) >> 8;
