@@ -1,38 +1,54 @@
-From 3dc25a93de16339ba1b9210f6beb3efd831a3765 Mon Sep 17 00:00:00 2001
+From 39d12abd8de73dc3ca7975eb0e55d1bf7dac0947 Mon Sep 17 00:00:00 2001
 From: Claude <noreply@anthropic.com>
 Date: Fri, 25 Dec 2026 18:15:17 +0000
-Subject: [PATCH] DraStic: its 3D gets its own thread back, and its own menu
- decides from then on
+Subject: [PATCH] DraStic: its own menu decides about its 3D, after one start
+ that switches both settings off
 
 start_drastic.sh took a missing line in system.cfg as off and the one we ship
-has none, so every start wrote hires_3d and threaded_3d as 0. Now a missing
-line leaves them alone. Once for each profile threaded_3d becomes 1 and
-hires_3d 0; a failure of that never stops a game.
+has none, so every start wrote hires_3d and threaded_3d as 0 and undid what a
+person chose in DraStic's menu. Now that happens once for each profile, and a
+failure of it never stops a game.
+
+threaded_3d stays 0: on B it shows a press 13 ms later in 3D (82.5 ms against
+69.3, 60 presses, three runs each), for about 2 ms less a picture. key3d-test
+is the cartridge for that, it shows a press in 3D only.
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_0197URDdz6dyeQeXTUnBp6TE
 ---
- docs/DSPERATE.md              | 20 ++++++++++-
- docs/GAMING_STACK.md          |  3 +-
- docs/NEXT_BUILD.md            |  4 +++
- tools/system/check-drastic.py | 68 +++++++++++++++++++++++++++++++++--
- tools/system/start_drastic.sh | 28 ++++++++++++---
- 5 files changed, 114 insertions(+), 9 deletions(-)
+ docs/DSPERATE.md                 |  33 ++++++++++++++-
+ docs/GAMING_STACK.md             |   3 +-
+ docs/NEXT_BUILD.md               |   3 ++
+ tools/dsperate/key3d-test.c      |  22 ++++++++++
+ tools/dsperate/key3d-test.nds.gz | Bin 0 -> 543 bytes
+ tools/system/check-drastic.py    |  68 ++++++++++++++++++++++++++++++-
+ tools/system/start_drastic.sh    |  28 ++++++++++---
+ 7 files changed, 147 insertions(+), 10 deletions(-)
+ create mode 100644 tools/dsperate/key3d-test.c
+ create mode 100644 tools/dsperate/key3d-test.nds.gz
 
 diff --git a/docs/DSPERATE.md b/docs/DSPERATE.md
-index f12228e0..fdeb737a 100644
+index 6d4a8e8d..dac4ac9f 100644
 --- a/docs/DSPERATE.md
 +++ b/docs/DSPERATE.md
-@@ -425,7 +425,7 @@ handheld. Nothing below is in a build.
- | Position kept when leaving | Written: `autosave` and `autoload`, with the rule that a save made since then counts more ([save-shared](../tools/dsperate/save-shared.patch)). DraStic keeps no position | On B program and session were gone 0.3 s after Select + Start, with the position written to memory. The time the card needs for its 6 MB comes on top and is being measured. RetroArch hands that to [a writer behind the menu](RETURN_PATH.md) |
+@@ -427,14 +427,14 @@ handheld. Nothing below is in a build.
+ | Position kept when leaving | Written: `autosave` and `autoload`, with the rule that a save made since then counts more ([save-shared](../tools/dsperate/save-shared.patch)). DraStic keeps no position | On B program and session were gone 0.3 s after Select + Start, with the position written to memory. The card needs 0.4 to 0.5 s for its 6 MB, once 1.4 s, and that comes on top. RetroArch hands that to [a writer behind the menu](RETURN_PATH.md) |
  | After sleep | Open | Standby freezes the game and a long one ends it like leaving. Try both on B: sound, clock, position |
  | Layouts, touch by stick | Written: [birdos.ini](../tools/dsperate/birdos.ini) with DraStic's side by side screens, R3 to touch, L2 and R2 for the layout, L3 for its own menu, as in ROCKNIX's settings for this handheld | Pen speed compared by hand |
--| 3D sharpness | A pair of pictures from B, same place on a track: DraStic's edges are smoother, the difference is small on this screen. dani picks | Our DraStic settings draw 3D at four times the dots. DSperate does that only on the GPU with Vulkan, which we lack |
+-| 3D sharpness | A pair of pictures from B, same place on a track: DraStic's edges are smoother, the difference is small on this screen. dani picks | DraStic can draw 3D at four times the dots (`hires_3d = 1`); our settings do not ask for it today. DSperate does that only on the GPU with Vulkan, which we lack |
 +| 3D sharpness | A pair of pictures from B, same place on a track: DraStic's edges are smoother, the difference is small on this screen. dani picks | DraStic can draw 3D at four times the dots, [on birdOS only when switched on](#drastics-3d-settings). DSperate does that only on the GPU with Vulkan, which we lack |
- | In-game menu | Written: DSperate is the third host of [our menu](GAME_MENU.md), with save, load, restart and all settings (its own menu). A locked handheld gets no menu of DSperate's | Seen on B: opens in 22 to 50 ms, closes in 80, save and load work. The first save stood still for 1.4 s ([first-state](../tools/dsperate/first-state.patch) repairs it). DraStic can't save from our menu, DSperate can |
+ | In-game menu | Written: DSperate is the third host of [our menu](GAME_MENU.md), with save, load, restart and all settings (its own menu). A locked handheld gets no menu of DSperate's | Seen on B: opens in 22 to 50 ms, closes in 80, save and load work. The first save stood still for 1.4 s; with [first-state](../tools/dsperate/first-state.patch) save and game again take 80 ms, load 100. DraStic can't save from our menu, DSperate can |
  | Sound for 30 minutes | Open. In a first run of 35 s the queue ran dry 7 times, at the start and after the menu and the saved position; both causes repaired | Count of dry queues over 30 minutes in two games, and in both modes |
- | Memory | DSperate on B: 62 MB, and PipeWire 13 | DraStic with the same game |
-@@ -618,6 +618,24 @@ frames N to 2N take the "complete" phase alone; its copy to the screen, about 0.
+ | Memory | DSperate on B: 56 to 62 MB, and PipeWire 13 | DraStic with the same game |
+ | Battery | Open | An unplugged run of each, and of ending pictures at the VBlank, same game and brightness |
+ | Press to picture | Measured on B, 60 presses each: straight to the panel, as this launch does it, 22 to 23 ms; under birdOS's compositor 26; DraStic, started by birdOS, 42.5. In the first real start it was a good refresh more, because of a stall at the beginning. With [in-step](../tools/dsperate/in-step.patch) that is gone: 12.95 ms from the buttons to the flip instead of 28 to 34 | |
+ | Start of a game | Measured on B: 0.67 s (Chrono Trigger) and 0.87 s (Mario Kart) to the first real picture, half of what it was ([start-fast](../tools/dsperate/start-fast.patch)) | DraStic's, which only runs through birdOS's own start |
+-| Speed | Measured on B, pictures 1,800 to 3,600 of Mario Kart, ms a picture: 6.6 to 6.7, 6.32 with a compiler profile. DraStic at the DS's own 3D size 5.7 to 6.4 with its 3D thread and 7.4 to 8.1 without; at four times the dots 8.4 to 9.7 and 10.8 to 11.7. Without its copy to the made-up screen about 0.6 less. Today `start_drastic.sh` writes `hires_3d = 0` and `threaded_3d = 0`, because our settings have no line for either. The profile also gives 7% in a 2D game that was not counted, and nothing in a 3D game that was not | The last count with GCC 14.4 and more 3D games. DraStic's Chrono Trigger and Pokemon Black 2 for the same pictures |
++| Speed | Measured on B, pictures 1,800 to 3,600 of Mario Kart, ms a picture: 6.6 to 6.7, 6.32 with a compiler profile. DraStic at the DS's own 3D size 5.7 to 6.4 with its 3D thread and 7.4 to 8.1 without; at four times the dots 8.4 to 9.7 and 10.8 to 11.7. Without its copy to the made-up screen about 0.6 less. Up to build 21 birdOS starts it at the DS's own size and without that thread ([DraStic's 3D settings](#drastics-3d-settings)). The profile also gives 7% in a 2D game that was not counted, and nothing in a 3D game that was not | The last count with GCC 14.4 and more 3D games. DraStic's Chrono Trigger and Pokemon Black 2 for the same pictures |
+ | Late pictures | Measured on B with the screen: Chrono Trigger none of 2,700, Pokemon Black 2 8 of 3,867. Mario Kart 6 of 2,700, all in one change of scene near picture 1,400, the worst 30 to 42 ms. The cause is translating the new scene's code: 23.1 of 30.2 ms in the worst. [bursts](../tools/dsperate/bursts.patch) spreads it | B with six settings of it |
+ 
+ ## Plan to replace DraStic
+@@ -620,6 +620,35 @@ frames N to 2N take the "complete" phase alone; its copy to the screen, about 0.
  is in it. Frames 1,800 to 3,600 come out the same as the difference of two warm-ups
  (10,328 ms) and as the complete phase (10,345 ms).
  
@@ -45,49 +61,105 @@ index f12228e0..fdeb737a 100644
 +| 3D at the DS's size (`hires_3d = 0`) | 5.71 and 6.35 | 7.43 and 8.06 |
 +| Four times the dots (1) | 8.41 and 9.71 | 10.84 and 11.68 |
 +
-+DraStic's own file has both on. Up to build 21 our starter wrote both as 0 at every start, because it took
-+a line missing in `system.cfg` as "off", so owners got the top right cell. From build 22 a missing line leaves
-+both to DraStic's own menu. Once for each profile the starter sets `threaded_3d` to 1, and `hires_3d` to 0
-+because it costs speed; an empty file `own-3d-settings` in the profile says that this was done. A line in `system.cfg`
-+(`nds.hires_3d=1`) still wins.
++The thread costs a press about one picture. On B's panel, started by birdOS, 60 presses a run,
++three runs each, with a cartridge that shows the press in 3D only
++([key3d-test.c](../tools/dsperate/key3d-test.c)), mean ms from the press to the picture:
 +
-+One known case: going back from 22 to 20 or 21 writes both zeros again, and the empty file then keeps 22 from
-+putting the thread back. Switching it on in DraStic's menu, or deleting that file, does.
++| | Mean of three | Each run |
++| --- | ---: | --- |
++| DraStic, no 3D thread | 69.3 | 68.4, 72.9, 66.5 |
++| DraStic, 3D thread | 82.5 | 85.5, 83.2, 78.7 |
++| DSperate, same compositor, one run | 41.4 | 41.4 |
++
++In 2D the thread makes no difference. So birdOS keeps both settings at 0.
++
++DraStic's own file has both on. Up to build 21 our starter wrote both as 0 at every start, because it took
++a line missing in `system.cfg` as "off", and so undid what a person chose in DraStic's menu. From build 22 the
++starter writes both as 0 once for each profile, and an empty file `own-3d-settings` in the profile says that
++this was done. After that DraStic's menu decides (seen on B: changed there, still so after the next start),
++unless `system.cfg` has a line such as `nds.hires_3d=1`. Going back to 20 or 21 writes the zeros again.
++
++"Save for this game" in DraStic's menu writes `config/<game>.cfg`, which our starter never touches.
 +
  DSperate varies by up to 30% between identical starts of the SDL program (13.1, 8.9,
  9.7 and 9.4 ms), DraStic within 1%. The cause is not known. The Cortex-A53 build is
  no faster than the generic one.
 diff --git a/docs/GAMING_STACK.md b/docs/GAMING_STACK.md
-index 758bc81f..8292d2e9 100644
+index 78741611..680e64b2 100644
 --- a/docs/GAMING_STACK.md
 +++ b/docs/GAMING_STACK.md
 @@ -113,7 +113,8 @@ values predate the new [audio session](AUDIO_SESSION.md).
  | `audio_driver` | alsathread on B; managed sessions write `pipewire` in the development build | Native PipeWire stream; no ALSA plugin or extra worker | Check routes, underruns and first sound on C |
  | PPSSPP frame skip | Automatic, at most 3 | A late picture is left out, so sound and speed hold | Fixed at 1 if more games run better that way |
  | DraStic frame skip | automatic, 3 | Same | Off where the game holds speed |
--| DraStic `hires_3d` | 1 | Four times the 3D pixels | Per mode |
+-| DraStic `hires_3d` | 0 today: no line in our settings, so `start_drastic.sh` writes 0 over DraStic's own 1 | 1 is four times the 3D pixels | Per mode |
 +| DraStic `hires_3d` | 0, written by our starter at every start up to build 21, once for each profile from 22 | Four times the 3D pixels, [2.5 to 3.5 ms more a picture](DSPERATE.md#drastics-3d-settings) | dani picks from a pair of pictures |
-+| DraStic `threaded_3d` | 0 up to build 21, 1 from 22 | 3D on a thread of its own, about 2 ms less a picture in Mario Kart | Keep, once press to picture is timed |
++| DraStic `threaded_3d` | 0, written like `hires_3d` | 1 saves about 2 ms a picture in Mario Kart, and shows a press [13 ms later](DSPERATE.md#drastics-3d-settings) in 3D | Keep 0 |
  | CPU governor in play | performance | 1416 MHz for a Game Boy game and a Dreamcast game alike | Per profile |
  
  The Game Boy probe measured 41.03 ms from injected press to the next queued
 diff --git a/docs/NEXT_BUILD.md b/docs/NEXT_BUILD.md
-index d2bf9a41..f3e09cfd 100644
+index 2c3679cd..dd77154b 100644
 --- a/docs/NEXT_BUILD.md
 +++ b/docs/NEXT_BUILD.md
-@@ -59,6 +59,10 @@ and checked by the freeze. The system draws one only after a choice in the Game
+@@ -59,6 +59,9 @@ and checked by the freeze. The system draws one only after a choice in the Game
  - **22 goes only over 21, or over USB with `main`'s updater.** 20's own updater refuses a build with `START`. So B needs 21 first.
  - **A build that shows the menu but never gets applications ready is not counted** when a person switches it off normally. The way back from it is Manage > Software > Updates, or L2+R2 at the start.
  
-+- **DraStic is faster, and keeps what its own menu sets, for the build's notes.** Up to 21 every start wrote DraStic's `hires_3d` and `threaded_3d`
-+  as 0, because `system.cfg` has no line for them. From 22 a missing line leaves DraStic's own setting alone, and once for each profile the 3D gets its
-+  own thread back (`start_drastic.sh`, [times](DSPERATE.md#drastics-3d-settings)). `hires_3d` stays 0 until dani has picked. Owed on B before 22:
-+  whether the thread adds delay between a press and the picture, a game heavier than Mario Kart, and power on battery.
++- **DraStic keeps what its own menu sets, for the build's notes.** Up to 21 every start wrote DraStic's `hires_3d` and `threaded_3d`
++  as 0, because `system.cfg` has no line for them. From 22 that happens once for each profile, and then DraStic's menu decides
++  (`start_drastic.sh`, [why both stay 0](DSPERATE.md#drastics-3d-settings)). On B a change made in that menu was still there after the next start. dani picks `hires_3d` from a pair of pictures.
  - **Found on C with build 20 and repaired after 21 was frozen:** ports start the quick way and get the in-game menu, and a guide's `.txt` beside a PSP or DS game
    no longer takes that game's menu away (`2f885849`, tried on C); the game switch sees a second card's games (`6b24f99a`) and
    shows the next game's name in RetroArch while Menu is held, which zoom and brightness need as well (RetroArch from `main`, [why](GAME_SWITCH.md#on-c)).
+diff --git a/tools/dsperate/key3d-test.c b/tools/dsperate/key3d-test.c
+new file mode 100644
+index 00000000..3d0d08d1
+--- /dev/null
++++ b/tools/dsperate/key3d-test.c
+@@ -0,0 +1,22 @@
++// SPDX-License-Identifier: GPL-2.0-or-later
++/* Shows a press in the 3D picture alone: a quad over the whole top screen is white while any of KEYINPUT's ten buttons
++   is held, read once in each VBlank, as games do. Everything drawn in 2D stays dark. */
++#define R16(a) (*(volatile unsigned short*)(a))
++#define R32(a) (*(volatile unsigned*)(a))
++__attribute__((section(".start"),naked)) void _start(void){asm("ldr sp,=0x02380000\n b main");}
++static void corner(unsigned xy){ R32(0x400048c)=xy; R32(0x400048c)=0; }
++int main(void){
++  R32(0x4000304)=0x820f; R32(0x4000000)=0x10108; R32(0x4001000)=0x10000;
++  R16(0x5000000)=0x0010; R16(0x5000400)=0x0010;
++  R32(0x4000600)=0; R16(0x4000060)=0; R32(0x4000350)=0x001f0010; R16(0x4000354)=0x7fff;
++  R32(0x4000580)=0xbfff0000;
++  for(int m=0;m<3;m++){ R32(0x4000440)=m; R32(0x4000454)=0; }
++  for(;;){ while(R16(0x4000006)>=192); while(R16(0x4000006)<192);
++    int up=(R16(0x4000130)&0x3ff)==0x3ff;
++#ifdef BLINK
++    static int n; up=(n++&16)!=0;
++#endif
++    R32(0x40004a4)=0x001f00c0; R32(0x4000480)=up?0x0010:0x7fff; R32(0x4000500)=1;
++    corner(0x1000f000); corner(0xf000f000); corner(0xf0001000); corner(0x10001000);
++    R32(0x4000504)=0; R32(0x4000540)=0;
++  }}
+diff --git a/tools/dsperate/key3d-test.nds.gz b/tools/dsperate/key3d-test.nds.gz
+new file mode 100644
+index 0000000000000000000000000000000000000000..a89bd84b3f60723c5d0e1e83854b50ebaae9484b
+GIT binary patch
+literal 543
+zcmb2|=3oE;Cg!)7Z2d(XCD=bi@?BWa=$+HStF}!fW6{otxhz68ngX63ovrc*9`&qk
+zi*|Z))JwXT_cx=)x@C-iSlW)v+kMik#Xo`PwM;@{e)GS&+5gYIN&EE1c=Fu34F;bx
+zzTJHE=JHX4y#~hCrlS9@_(^(%?>c|=m;R<H#~kdNALe^3o%K+@^m{GXA-IVLNk6uQ
+z?&E!^(Q>Te@Q?p*^u-HxL<*}GbsRSDl33OiaaPo@daqdcx^2m3^NzoH=5=RoWUu0y
+zsgb&CS8hL@qq0`gf8|#H`R#1o5$nY_2H$_37T#rHa>H(Jy?^QJm33vh{le347yd4b
+zdw1vOt=c(Rp=*`&_D6Qly;fIVWTo%Cx#RfRJ!fXE-dmuppPgv<Z^f$D^Sjp?-S#ov
+zx8z>jlKeB<t8YGxTz~UamCWxQg4z1_k6xVk_1=ray>aR97wndvcYJ>6)|;8KCEpJP
+z)z_`xfBoOSvZ(pHKKp+v+EMzlz(S|A{(E4)=+=|rl{@dAJ?%DaQdPzsdwKgg{XcKs
+r@U-;n3@tUO3<~|Hf;)UbGCO|wt$KAr6Tc#YvLCqbJ%0ECm?#(k(nZ-2
+
+literal 0
+HcmV?d00001
+
 diff --git a/tools/system/check-drastic.py b/tools/system/check-drastic.py
-index 2320ee73..bf3bcff8 100644
+index f4a8def6..bc84f0b0 100644
 --- a/tools/system/check-drastic.py
 +++ b/tools/system/check-drastic.py
 @@ -81,6 +81,7 @@ sed() { [[ $1 == -i ]] || exit 3; shift; command sed -i '' "$@"; }
@@ -117,8 +189,8 @@ index 2320ee73..bf3bcff8 100644
 +            cfg.write_text(theirs)
 +            launch(before='sed() { exit 3; }')
 +            assert cfg.read_text() == theirs
-+    # A card from before: builds up to 21 wrote both zeros. The 3D gets its thread
-+    # back once, and the size stays. A new profile comes with ones and gets the same.
++    # DraStic comes with ones. They go to 0 once: a card from before has zeros
++    # already, unless no DS game was started on it.
 +    def shape(hires, threaded):
 +        return (f"hires_3d = {hires}\nthreaded_3d = {threaded}\nfix_main_2d_screen = 0\n"
 +                "backup_in_savestates = 1\nfirmware.language = 1\n")
@@ -130,11 +202,11 @@ index 2320ee73..bf3bcff8 100644
 +        assert not marker.exists() and cfg.read_text() == before
 +        marker.symlink_to("missing/own-3d-settings")
 +        launch()
-+        assert not marker.exists() and cfg.read_text() == shape(0, 1)
++        assert not marker.exists() and cfg.read_text() == shape(0, 0)
 +        marker.unlink()
 +        cfg.write_text(before)
 +        launch()
-+        assert marker.exists() and cfg.read_text() == shape(0, 1)
++        assert marker.exists() and cfg.read_text() == shape(0, 0)
 +        # From here on it is the player's, whatever they pick.
 +        for theirs in (shape(0, 0), shape(1, 1), shape(1, 0)):
 +            cfg.write_text(theirs)
@@ -160,10 +232,10 @@ index 2320ee73..bf3bcff8 100644
      launch()
      assert "own = 1" in (theirs / "config/drastic.cfg").read_text() and "own" not in cfg.read_text()
      assert tree() == before and data.read_bytes() == b"cartridge"
-+    # A profile copied after the first person's 3D settings were put right stays as
-+    # they have them. One copied before is put right by itself, and only that one.
++    # A profile copied after the first person's 3D settings went to 0 stays as they
++    # have them now. One copied before goes to 0 by itself, and only that one.
 +    settings.write_text(quiet)
-+    for number, done, mine, copied in (("3", True, shape(0, 0), shape(0, 0)), ("4", False, shape(0, 0), shape(0, 1))):
++    for number, done, mine, copied in (("3", True, shape(1, 1), shape(1, 1)), ("4", False, shape(1, 1), shape(0, 0))):
 +        if done:
 +            marker.touch()
 +        else:
@@ -176,7 +248,7 @@ index 2320ee73..bf3bcff8 100644
 +        assert cfg.read_text() == mine and marker.exists() == done
 +    (root / "player").unlink()
 +    launch()
-+    assert marker.exists() and cfg.read_text() == shape(0, 1)
++    assert marker.exists() and cfg.read_text() == shape(0, 0)
 +    settings.write_text(base)
 +    launch()
 +    (root / "player").write_text("2\n")
@@ -184,20 +256,20 @@ index 2320ee73..bf3bcff8 100644
          (root / "player").write_text(text)
          launch(False)
 diff --git a/tools/system/start_drastic.sh b/tools/system/start_drastic.sh
-index f70d9a7b..c59ddcce 100755
+index f70d9a7b..43501659 100755
 --- a/tools/system/start_drastic.sh
 +++ b/tools/system/start_drastic.sh
 @@ -111,6 +111,19 @@ if [[ ! -e drastic.gptk && ! -L drastic.gptk ]]; then
  fi
  [[ -f drastic.gptk ]] || fail "$profile/drastic.gptk"
  
-+# Up to build 21 every start wrote both 3D settings as 0, because system.cfg has no
-+# line for them. Once for each profile the 3D gets its own thread back, which is
-+# faster, and hires_3d is 0 on new profiles as well: it is sharper but slower. The
-+# empty file says so. It comes last, and a game starts even if this fails.
++# DraStic comes with both 3D settings on: hires_3d draws four times the dots and is
++# slower, threaded_3d shows a press about a picture later. Once for each profile both
++# go to 0, as every start wrote them up to build 21. The empty file says so. It
++# comes last, and a game starts even if this fails.
 +if [[ ! -e own-3d-settings ]]; then
 +    { file=$(readlink -f config/drastic.cfg) &&
-+        sed -i -e 's/^threaded_3d = 0/threaded_3d = 1/' -e 's/^hires_3d = 1/hires_3d = 0/' "$file" &&
++        sed -i -e 's/^hires_3d = 1/hires_3d = 0/' -e 's/^threaded_3d = 1/threaded_3d = 0/' "$file" &&
 +        : >own-3d-settings; } 2>/dev/null ||
 +        printf 'The 3D settings in %s could not be changed, the next start tries again.\n' "$profile" >&2
 +fi
