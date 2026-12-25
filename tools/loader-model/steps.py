@@ -69,38 +69,48 @@ def whole(tree):
         (work / "uboot.h").write_text("#define UBOOT_SECTOR 1024\n#define UBOOT_BYTES 4\n#define UBOOT_CRC 0x2144df1cu\n")
         subprocess.run(["cc", "-std=gnu11", "-w", "-O1", "-I", work, "-I", boot, f'-DLOCK_C="{work}/lock.c"', HERE / "lock-host.c",
                         boot / "step.c", boot / "choice.c", "-o", work / "lock"], check=True)
+        def run(*how):
+            return rows(subprocess.run([work / "lock", *map(str, how)], check=True, stdout=subprocess.PIPE, text=True).stdout)
         for gone, how in enumerate(("no file", "no LINUX line", "too long")):
             for place, read in enumerate(("folders", "finding", "selector", "START")):
                 for there in (1, 0):
-                    yield (how, read, there), rows(subprocess.run([work / "lock", str(gone), str(place), str(there)],
-                                                                  check=True, stdout=subprocess.PIPE, text=True).stdout)
+                    yield (how, read, there, 0), run(gone, place, there, 0)
+        for bad in range(1, 6):
+            for place, read in enumerate(("folders", "finding", "selector", "START")):
+                yield ("no file", read, 1, bad), run(0, place, 1, bad)
 
 
 def compare(tree):
     want, runs, wrong = rows(blood("where")), 0, 0
     assert len(want) == 45 and {len(ends) for ends in want.values()} == {500}
-    for (how, read, there), got in whole(tree):
-        assert got.keys() == want.keys()
+    for (how, read, there, bad), got in whole(tree):
+        assert got.keys() >= want.keys() and len(got) == 63
         shown = 0
         for at, ends in got.items():
             for i, end in enumerate(ends):
                 old, new, count, fails = i // 100, i // 20 % 5, i // 4 % 5, i % 4
+                if bad and 1 not in (old, new):
+                    continue
                 if how != "no file" and 2 not in at[:2] or not fails & 1 and read != "folders" or at[2] == 4 and not there:
                     continue
-                first, other = at[:2] if at[2] != 1 else at[1::-1]
+                word = at[2]
+                stuck = word > 4        # a trial's word that takes no change is no trial
+                first, other = at[:2] if word != 1 else at[1::-1]
                 build = first if first != 2 else other
                 # A read that fails has to be reached, and the first try looks for BL31's tree before it reads.
-                reached = read in ("folders", "finding") or (read, how) == ("selector", "no LINUX line") or build != 2 and (read == "selector" or (old, new)[build] != 1)
-                lost = not there and (not count or at[2] in (1, 2))
+                reached = read in ("folders", "finding") or (read, how) == ("selector", "no LINUX line") or build != 2 and (read == "selector" or bad or (old, new)[build] != 1)
+                lost = not there and (not count or word in (1, 2))
                 failed = lost or fails & 1 and reached
-                expected = want[at][i & 2 | bool(failed) | i // 4 * 4]
+                expected = want[(*at[:2], 3 if stuck else word)][i & 2 | bool(failed) | i // 4 * 4]
+                if stuck:
+                    expected = f"{expected[:3]}{word - 4}{expected[4]}"
                 runs += 1
                 if end != expected:
                     wrong += 1
                     shown += 1
                     if shown <= 3:
                         print(f"extlinux.conf={'old new gone'.split()[at[0]]} trial.conf={'old new gone'.split()[at[1]]} trial={at[2]} "
-                              f"old={old} new={new} count={count} fails={fails} ({how}, {read}, tree {there}): lock.c {end}, the model {expected}")
+                              f"old={old} new={new} count={count} fails={fails} ({how}, {read}, tree {there}, START {bad}): lock.c {end}, the model {expected}")
         if shown > 3:
             print(f"  and {shown - 3} more like these")
     print(f"{runs} whole runs, {wrong} end elsewhere")

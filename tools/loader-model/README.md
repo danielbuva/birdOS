@@ -86,9 +86,10 @@ The model is written by hand, so a proof here says nothing about a loader file u
 1. **Path by path against the [map](../../docs/LOADER_WEB.md) of the exact file:** each branch that ends in a restart, U-Boot, another selector or a stop has its step here, or a reason why not.
 2. **The locked part run on a computer.** [steps.py](steps.py) first asks `step.c` for every count, result and kind of build: 7,680 answers, none differ.
    Then `lock.c` runs whole, from its first instruction to where it gives the machine away ([lock-host.c](lock-host.c)): every pair of selectors, trial word, count, kind of
-   both builds, read that fails, and a clock chip that keeps nothing. Where it ends, the words it leaves and the watchdog have to be the model's. 37ae4b6f0 (not on main yet):
-   **213,750 runs, 7,360 end elsewhere, all for one reason:** a selector that is there but names no kernel, or is too long, isn't passed over for the other one, only a missing or
-   empty one is. With the change proposed to its thread none differ. It is C compiled for a PC: card driver, caches and registers are stand-ins.
+   both builds, read that fails, a selector without a `LINUX` line or too long, a `START` damaged in five ways, a clock chip that keeps nothing and one that takes no change.
+   Where it ends, the words it leaves and the watchdog have to be the model's. **c2d2fb9dc (2026-12-25, not on main yet): 450,500 runs, none ends elsewhere.** 14 faults put
+   into the C on purpose are all found. In 37ae4b6f0 it had found one: a selector that names no kernel wasn't passed over for the other one.
+   It is C compiled for a PC: card driver, caches and registers are stand-ins, and the first stage isn't in it, only read against the model.
 3. **Each kind of start on the emulated board,** with the built file: the words and the fault put in, and who starts and which words are left compared with the model.
    [check-bird-boot.py](../cloud/check-bird-boot.py) has a part of these cases for today's bird-boot.
 4. **Updates as in [replay.py](../update-model/replay.py):** the real updater ended before each write, the folders compared.
