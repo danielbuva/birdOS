@@ -2,6 +2,7 @@
 # Opt-in: run the real H700 gamepad driver in an AArch64 guest with simulated
 # lines and ADC. Needs QEMU, an AArch64 GCC, dtc and an unpacked Linux tree.
 # Pass another driver source to compare. The second build is incremental.
+# STICKS=0 leaves the ADC out of the tree, as on the RG SP.
 set -euo pipefail
 if [[ $# -lt 2 || $# -gt 3 ]]; then
     echo "usage: $0 LINUX_TREE OUTPUT_DIR [DRIVER.c]" >&2
@@ -46,7 +47,7 @@ if [[ ! -s .config ]]; then
     done
 fi
 make -s -j"$(nproc)" Image
-"${CROSS_COMPILE}gcc" -std=gnu11 -O2 -Wall -Wextra -Werror -static "-DCHECK_SCANS=$(($# == 2))" "$bench/init.c" -o "$out/root/init"
+"${CROSS_COMPILE}gcc" -std=gnu11 -O2 -Wall -Wextra -Werror -static "-DCHECK_SCANS=$(($# == 2))" "-DSTICKS=${STICKS:-1}" "$bench/init.c" -o "$out/root/init"
 (cd "$out/root" && find . | cpio --quiet -o -H newc) >"$out/root.cpio"
 machine=(-M virt -cpu cortex-a53 -smp 2 -m 256 -nographic -no-reboot -nic none)
 qemu-system-aarch64 "${machine[@]}" -M dumpdtb="$out/virt.dtb" >/dev/null 2>&1
@@ -54,7 +55,8 @@ qemu-system-aarch64 "${machine[@]}" -M dumpdtb="$out/virt.dtb" >/dev/null 2>&1
     dtc -q -I dtb -O dts "$out/virt.dtb"
     echo '/ { bench: bench { compatible = "bird,gamepad-bench"; gpio-controller; #gpio-cells = <2>;'
     echo '#io-channel-cells = <0>; #pwm-cells = <2>; };'
-    echo 'pad { compatible = "rocknix-singleadc-joypad"; io-channels = <&bench>; io-channel-names = "amux_adc";'
+    echo 'pad { compatible = "rocknix-singleadc-joypad";'
+    [ "${STICKS:-1}" = 0 ] || echo 'io-channels = <&bench>; io-channel-names = "amux_adc";'
     echo 'pwms = <&bench 0 1000000>; pwm-names = "enable"; amux-a-gpios = <&bench 17 1>; amux-b-gpios = <&bench 18 1>;'
     i=0
     for code in 304 305 307 308 {310..318} {544..547}; do

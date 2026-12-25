@@ -374,15 +374,17 @@ static int gamepad_open(struct input_dev *input)
 	int i;
 
 	mutex_lock(&pad->control);
-	for (i = 0; i < AXES; i++) {
-		int center = sample(pad, i);
+	if (pad->adc) {
+		for (i = 0; i < AXES; i++) {
+			int center = sample(pad, i);
 
-		if (!center)
-			center = sample(pad, i);
-		if (center)
-			pad->center[i] = center;
+			if (!center)
+				center = sample(pad, i);
+			if (center)
+				pad->center[i] = center;
+		}
+		report_sticks(pad, false);
 	}
-	report_sticks(pad, false);
 	reconcile(pad, true);
 	spin_lock_irqsave(&pad->effects, flags);
 	pad->opened = true;
@@ -482,9 +484,22 @@ static int setup_sticks(struct device *dev, struct gamepad *pad)
 	enum iio_chan_type type;
 	int err;
 
+	/* Programs know the pad by its four axes, so it has them without sticks too. */
+	input_set_abs_params(pad->input, ABS_X, -LIMIT, LIMIT, 32, 32);
+	input_set_abs_params(pad->input, ABS_Y, -LIMIT, LIMIT, 32, 32);
+	input_set_abs_params(pad->input, ABS_RX, -LIMIT, LIMIT, 32, 32);
+	input_set_abs_params(pad->input, ABS_RY, -LIMIT, LIMIT, 32, 32);
+
 	pad->adc = devm_iio_channel_get(dev, "amux_adc");
-	if (IS_ERR(pad->adc))
-		return PTR_ERR(pad->adc);
+	if (IS_ERR(pad->adc)) {
+		err = PTR_ERR(pad->adc);
+		if (device_property_present(dev, "io-channels"))
+			return err;
+		/* The RG SP has no sticks (sun50i-h700-bird-rg-sp.dts).
+		 * Its axes rest at 0 and nothing is polled. */
+		pad->adc = NULL;
+		return 0;
+	}
 	if (iio_get_channel_type(pad->adc, &type) || type != IIO_VOLTAGE)
 		return -EINVAL;
 
@@ -501,10 +516,6 @@ static int setup_sticks(struct device *dev, struct gamepad *pad)
 	if (err)
 		return err;
 
-	input_set_abs_params(pad->input, ABS_X, -LIMIT, LIMIT, 32, 32);
-	input_set_abs_params(pad->input, ABS_Y, -LIMIT, LIMIT, 32, 32);
-	input_set_abs_params(pad->input, ABS_RX, -LIMIT, LIMIT, 32, 32);
-	input_set_abs_params(pad->input, ABS_RY, -LIMIT, LIMIT, 32, 32);
 	err = input_setup_polling(pad->input, poll_sticks);
 	if (err)
 		return err;

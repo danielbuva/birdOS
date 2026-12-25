@@ -263,6 +263,22 @@ int main(void)
 	drive(5, 0);
 	need(event(EV_KEY, &value, 100) && value == 0);
 
+	if (!STICKS) {
+		/* Whatever the ADC input floats to, no axis moves and nothing reads it. */
+		struct input_absinfo axis;
+		int before = conversions(), codes[] = { ABS_X, ABS_Y, ABS_RX, ABS_RY };
+		need(access(POLL, F_OK));
+		for (int i = 0; i < 8; i++) {
+			put(BENCH "sample", i & 1 ? 4000 : 100);
+			need(!event(EV_ABS, &value, 30));
+		}
+		for (int i = 0; i < 4; i++)
+			need(!ioctl(pad, EVIOCGABS(codes[i]), &axis) && !axis.value && axis.maximum == 1800);
+		need(conversions() == before);
+		puts("PASS gamepad guest");
+		reboot(RB_POWER_OFF);
+		for (;;) pause();
+	}
 	/* The driver's own choice first, then what a write to poll gives. */
 	int fd = open(POLL, O_RDONLY);
 	need(fd >= 0 && read(fd, name, sizeof(name)) > 0);

@@ -567,10 +567,14 @@ cp .config "$out/config"
 dt=allwinner/sun50i-h700-anbernic-rg34xx-sp.dtb
 # The revised panel's tree. A card carries it when PANEL2 in card.py is 1.
 revised=allwinner/sun50i-h700-anbernic-rg34xx-sp-v2-panel.dtb
-make -j4 DTC_FLAGS=-@ "$dt" "$revised"
+# The RG SP's. No card carries it: it waits beside the kernel for a trial.
+sister=allwinner/sun50i-h700-bird-rg-sp.dtb
+cp "$recipe/$(basename "$sister" .dtb).dts" arch/arm64/boot/dts/allwinner/
+make -j4 DTC_FLAGS=-@ "$dt" "$revised" "$sister"
 sha256sum -c - <<EOF
 f3a4273986d6e4f431b110cead8aa19e8da52ff08c64c4b204ef9664d28b5c31  arch/arm64/boot/dts/$dt
 4920d5051d5d139d33cb655bdaeae24071a32889302dd7f539a8938cb0cdde91  arch/arm64/boot/dts/$revised
+a6660c4793e3451e96aa99c615c34c5782938af1388fcda316295126a721e6c1  arch/arm64/boot/dts/$sister
 EOF
 # Reserve the crash log window (docs/CRASH_LOG.md) and keep the DRAM supply
 # the loader chose for this unit's RAM (docs/LPDDR3.md).
@@ -583,7 +587,7 @@ for overlay in $overlays; do
     scripts/dtc/dtc -q -@ -I dts -O dtb -o "/tmp/$overlay.dtbo" "/recipe/$overlay.dtso"
     blobs="$blobs /tmp/$overlay.dtbo"
 done
-for tree in "$dt" "$revised"; do
+for tree in "$dt" "$revised" "$sister"; do
     scripts/dtc/fdtoverlay -i "arch/arm64/boot/dts/$tree" -o "$out/${tree##*/}" $blobs
 done
 if [ "$video_decoder" = 0 ]; then
