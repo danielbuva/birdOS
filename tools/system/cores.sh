@@ -130,6 +130,8 @@ cores_prepare_source() {
         np2kai)
             sed -i 's/\r$//' sdl/Makefile.common
             recipe_patch "$recipe/np2kai-adpcm.patch" -p1 --fuzz=0 ;;
+        # A game's folder holds many files and the menu lists one, an empty .ecwolf beside them.
+        ecwolf) recipe_patch "$recipe/ecwolf-marker.patch" -p1 --fuzz=0 ;;
         nestopia)
             sed -i 's/\r$//' source/core/NstApu.cpp source/core/NstVideoFilterNone.cpp \
                 source/core/Nst{Cartridge,CartridgeInes,Crc32,ImageDatabase}.cpp source/core/NstImageDatabase.hpp \
@@ -471,6 +473,8 @@ one() (
             cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
                 -DCMAKE_BUILD_TYPE=Release -DNJ_BUILD_TESTS=OFF -DNJ_BUILD_CLI=OFF -DNJ_BUILD_SDL2=OFF -DNJ_BUILD_EMBEDDED_PORTS=OFF
             args=(-C build nano_j2me_libretro) ;;
+        ecwolf) args=(-C src/libretro platform=unix) ;;
+        cannonball) args=(platform=unix) ;;
         sameduck) args=(-C libretro) ;;
         # The Makefile wants the archive mode inside AR, and a later assignment wins.
         scummvm) args=(-C backends/platform/libretro platform=unix FORCE_OPENGLES2=1 "AR=$AR cru") ;;

@@ -105,6 +105,8 @@ ROM_ALIASES: dict[str, tuple[str, ...]] = {
     "PET": ("commodore pet",),
     "3DO": ("panasonic 3do", "3do interactive"),
     "J2ME": ("java", "j2me phone"),
+    "WOLF": ("wolfenstein", "wolf3d", "wolfenstein 3d"),
+    "OUTRUN": ("out run", "cannonball"),
     "CHIP8": ("chip-8", "chip 8", "chai", "schip"),
     "COLECO": ("colecovision",),
     "CPC": ("amstradcpc", "amstrad cpc", "amstrad"),
@@ -713,32 +715,51 @@ class Scanner:
         return paths()
 
 
-def scummvm_hooks(paths: Paths, scanner: Scanner) -> int:
-    """A ScummVM game is a folder, and the menu lists files. Leave an empty
-    .scummvm file in a game folder that has none: the core then finds out what
-    the game is (scummvm-hook.patch). Only folders without one are looked into,
-    and nothing that exists is written over."""
+def is_wolfenstein(names: set) -> bool:
+    return any(f"vswap.{game}" in names for game in ("wl1", "wl6", "sod", "sdm", "n3d"))
 
-    key = "ROMS/SCUMMVM"
+
+# A game that is a folder of files, of which the menu lists none: system, the
+# ending of the empty file that stands for it, and which folder is one.
+HOOKS = (
+    ("SCUMMVM", ".scummvm", bool),           # the core finds out what the game is (scummvm-hook.patch)
+    ("WOLF", ".ecwolf", is_wolfenstein),     # ecwolf-marker.patch
+    ("OUTRUN", ".game", lambda names: "epr-10380b.133" in names),
+)
+
+
+def folder_hooks(paths: Paths, scanner: Scanner) -> int:
+    """Leave the empty file in a game folder that has none. Only folders without
+    one are looked into, and nothing that exists is written over."""
+
     made = 0
-    for name in scanner.new.get(key, [None, [], []])[1]:
-        if any(files for folder, (_, _, files) in scanner.new.items()
-               if folder == f"{key}/{name}" or folder.startswith(f"{key}/{name}/")):
-            continue
-        folder = paths.roms / "SCUMMVM" / name
-        # An archive often unpacks as a folder inside a folder of the same game.
-        for _ in range(3):
+    for system, ending, is_game in HOOKS:
+        key = f"ROMS/{system}"
+        _, subfolders, listed = scanner.new.get(key, [None, [], []])
+        # Out Run is one game: its files may lie in the system's folder itself.
+        games = [(name, name) for name in subfolders]
+        if system == "OUTRUN" and not listed:
+            games.append(("", "Out Run"))
+        for below, name in games:
+            path = f"{key}/{below}" if below else key
+            if below and any(files for folder, (_, _, files) in scanner.new.items()
+                             if folder == path or folder.startswith(f"{path}/")):
+                continue
+            folder = paths.roms / system / below
             entries = [e for e in list_dir(folder) if not hidden(e.name)]
-            if len(entries) != 1 or not entries[0].is_dir(follow_symlinks=False):
-                break
-            folder = folder / entries[0].name
-        if not any(e.is_file(follow_symlinks=False) for e in entries):
-            continue
-        try:
-            with open(folder / f"{name}.scummvm", "xb"):
-                made += 1
-        except OSError:
-            pass                            # there already, or a name too long
+            # An archive often unpacks as a folder inside a folder of the same game.
+            for _ in range(3 if below else 0):
+                if len(entries) != 1 or not entries[0].is_dir(follow_symlinks=False):
+                    break
+                folder = folder / entries[0].name
+                entries = [e for e in list_dir(folder) if not hidden(e.name)]
+            if not is_game({e.name.lower() for e in entries if e.is_file(follow_symlinks=False)}):
+                continue
+            try:
+                with open(folder / f"{name}{ending}", "xb"):
+                    made += 1
+            except OSError:
+                pass                        # there already, or a name too long
     return made
 
 
@@ -1105,7 +1126,7 @@ def run_locked(args: argparse.Namespace, held: list) -> int:
     if patcher:
         patcher.save()
     # A card that keeps its own layout is left as it is.
-    if normalizer and not args.dry_run and scummvm_hooks(paths, scanner):
+    if normalizer and not args.dry_run and folder_hooks(paths, scanner):
         scanner = Scanner(scanner.old, gate, time.time_ns())
         sources = scan_folders(paths, scanner)
     second_file = args.second

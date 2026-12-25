@@ -1435,5 +1435,30 @@
     ],
     "restriction": "redistribution-limited",
     "sha256": "0ff2c1663dd46ae8d88e6449b13a7bf368fc3f91866fa3f54ce4179a967fa0c8"
+  },
+  "core/cannonball.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/cannonball.tgz:docs/license.txt, sha256:ce6ab2bc1ef0c7ba97574e9e28fb8019ab11827ec5181f34f930a0dbfc60c432"
+    ],
+    "license": "Cannonball license: redistribution only non-commercial, modified versions with full source; no Sega ROM file",
+    "patches": [
+      "patches.tgz: pinned ROCKNIX package directory has no patches for this core"
+    ],
+    "restriction": "non-commercial",
+    "sha256": "b197e480bb7c8e60b0f2090ca2bb5073bc8cb025d8ac4bbd5a0fe6554ea0b249"
+  },
+  "core/ecwolf.tgz": {
+    "evidence": [
+      "tools/system/cores.sh",
+      "core/ecwolf.tgz:docs/copyright, sha256:393fea03bd54c4b67908edab7100ba58cbfd583634a6151f4a914205cc70793d",
+      "core/ecwolf.tgz:docs/license-gpl.txt, sha256:31af02b73a7d7fa7c533ec0d32997b09bd5dfc5e87898978b5846d7d5b4eb35b"
+    ],
+    "license": "GPL-2.0-or-later or id EULA (we take the GPL), with BSD-3-Clause parts; no game data",
+    "patches": [
+      "tools/system/ecwolf-marker.patch"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "5c11c4aeb4ad3bbe315702c9869e6faeaf3a797658758f98f88324c94a155f25"
   }
 }

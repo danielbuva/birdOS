@@ -54,6 +54,8 @@ core-hatari	Atari ST
 core-px68k	Sharp X68000
 core-o2em	Odyssey 2
 core-freechaf	Channel F
+core-ecwolf	Wolfenstein 3D
+core-cannonball	Out Run
 core-quasi88	PC-88
 core-x1	Sharp X1
 core-np2kai	PC-98

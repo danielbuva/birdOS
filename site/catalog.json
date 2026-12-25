@@ -218,6 +218,19 @@
    },
    {
     "requires": [],
+    "bios": [],
+    "shared": [],
+    "id": "core-cannonball",
+    "part": "core-cannonball",
+    "bytes": 278528,
+    "name": "Out Run",
+    "desc": "",
+    "covers": [
+     "sys-outrun"
+    ]
+   },
+   {
+    "requires": [],
     "bios": [
      "quasi88/n88.rom"
     ],
@@ -297,6 +310,19 @@
     "desc": "",
     "covers": [
      "sys-vic20"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [],
+    "id": "core-ecwolf",
+    "part": "core-ecwolf",
+    "bytes": 954368,
+    "name": "Wolfenstein 3D",
+    "desc": "",
+    "covers": [
+     "sys-wolf"
     ]
    }
   ],
@@ -2992,6 +3018,23 @@
    "requires": []
   },
   {
+   "id": "sys-outrun",
+   "group": "consoles",
+   "name": "Out Run",
+   "desc": "Cannonball. Needs your own Out Run arcade ROM files.",
+   "packs": [
+    "core-cannonball"
+   ],
+   "folder": "OUTRUN",
+   "core": "cannonball",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".game"
+   ],
+   "requires": []
+  },
+  {
    "id": "sys-pc88",
    "group": "computers",
    "name": "PC-88",
@@ -3538,6 +3581,23 @@
    "requires": []
   },
   {
+   "id": "sys-wolf",
+   "group": "consoles",
+   "name": "Wolfenstein 3D",
+   "desc": "ECWolf. One folder for each game, with its own data files. Spear of Destiny too.",
+   "packs": [
+    "core-ecwolf"
+   ],
+   "folder": "WOLF",
+   "core": "ecwolf",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".ecwolf"
+   ],
+   "requires": []
+  },
+  {
    "id": "sys-ws",
    "group": "consoles",
    "name": "WonderSwan",
@@ -3961,6 +4021,10 @@
    "bytes": 1174403,
    "download_bytes": 172032
   },
+  "core-cannonball": {
+   "bytes": 538288,
+   "download_bytes": 278528
+  },
   "core-cap32": {
    "bytes": 1517154,
    "download_bytes": 401408
@@ -3972,6 +4036,10 @@
   "core-easyrpg": {
    "bytes": 11310000,
    "download_bytes": 4880000
+  },
+  "core-ecwolf": {
+   "bytes": 1901104,
+   "download_bytes": 954368
   },
   "core-fake08": {
    "bytes": 740509,
@@ -4276,7 +4344,6 @@
    "desc": "All consoles, arcade, PSP and DS, music, video and books.",
    "options": [
     "sys-32x",
-    "sys-3do",
     "sys-a2600",
     "sys-a5200",
     "sys-a7800",
@@ -4303,7 +4370,6 @@
     "sys-gw",
     "sys-hbmame",
     "sys-intv",
-    "sys-j2me",
     "sys-lynx",
     "sys-mame",
     "sys-md",
@@ -4401,6 +4467,7 @@
     "sys-neogeo",
     "sys-ngp",
     "sys-odyssey2",
+    "sys-outrun",
     "sys-pc88",
     "sys-pc98",
     "sys-pce",
@@ -4428,6 +4495,7 @@
     "sys-vic20",
     "sys-vircon32",
     "sys-wasm4",
+    "sys-wolf",
     "sys-ws",
     "sys-x1",
     "sys-x68000",

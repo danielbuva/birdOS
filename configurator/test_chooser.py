@@ -279,10 +279,13 @@ class Chooser(unittest.TestCase):
                 self.reads(now) if old in texts else self.sees(now)
 
     def test_old_links_name_systems_inside_a_part(self):
+        # The systems that are a choice each: "full" takes them, no other preset does.
+        single = runpy.run_path(str(ROOT / "tools/system/alpha-parts.py"))["CHOSEN"]
+        single = [c["id"] for c in self.offer["choices"] if c["part"] in single]
         for fragment, chosen, gone in [
                 ("#p=minimal&add=sys-mame,music", ["arcade"], 0), ("#p=ultra-minimal&add=wifi,hdmi,music,sys-mame", ["arcade"], 2),
                 ("#p=minimal&add=nonsense", [], 1), ("#p=standard&del=wifi", ["books", "arcade", "psp", "nds", "portmaster"], 0),
-                ("#p=full&del=sys-mame,sys-gb,psp", ["books", "arcade", "nds", "portmaster", "port-compat", "scummvm", "scummvm-cjk", "scummvm-ultima"], 0),
+                ("#p=full&del=sys-mame,sys-gb,psp", ["books", "arcade", "nds", "portmaster", "port-compat", "scummvm", "scummvm-cjk", "scummvm-ultima", *single], 0),
                 ("#p=standard&del=sys-cps1,sys-cps2,sys-cps3,sys-fbneo,sys-hbmame,sys-mame,sys-neogeo", ["books", "psp", "nds", "portmaster"], 0)]:
             with self.subTest(fragment):
                 self.visit()
@@ -540,7 +543,7 @@ class Chooser(unittest.TestCase):
         # Two rows can be one part (the players), and some parts have no row.
         ids = list(dict.fromkeys([*(c["part"] for c in self.offer["choices"]), *self.offer["shared"]]))
         wide = (len(ids) + 7) // 8
-        # Edited cluster: a bitmap bit per part, one directory entry per part, 1000 bytes for the choices, 128 for the tiles.
+        # Edited cluster: a bitmap bit per part, one directory entry per part, 4096 bytes for the choices, 128 for the tiles.
         add(b"base" * 1000)
         # The matrix needs distinguishable download sizes even after KB
         # rounding. Keep the small original fixture for the PSP/retry check.
@@ -549,11 +552,11 @@ class Chooser(unittest.TestCase):
                   for n, pack in enumerate(ids)}
         for n, pack in enumerate(ids):
             packs[pack] = dict(bytes=len(bodies[pack]), entries=[4000 + wide + n], bits=[4000, n, 1])
-        add(b"\xff" * wide + b"\x85" * len(ids) + b" " * 999 + b"\n" + b" " * 127 + b"\n", plain=True)
+        add(b"\xff" * wide + b"\x85" * len(ids) + b" " * 4095 + b"\n" + b" " * 127 + b"\n", plain=True)
         for pack in ids:
             add(bodies[pack], pack=pack)
-        plan = dict(schema=1, name="v0.1.0-alpha.1-i0000000", raw=at, choices=[4000 + wide + len(ids), 1000],
-                    tiles=[5000 + wide + len(ids), 128], parts=parts, packs=packs)
+        plan = dict(schema=1, name="v0.1.0-alpha.1-i0000000", raw=at, choices=[4000 + wide + len(ids), 4096],
+                    tiles=[8096 + wide + len(ids), 128], parts=parts, packs=packs)
         data = json.dumps(plan).encode()
         self.files["card/card.json"] = data
         self.offer.update(download=dict(release=plan["name"], sha256=hashlib.sha256(data).hexdigest()))

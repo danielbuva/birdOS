@@ -23,7 +23,7 @@ static const struct { const char *folder, *name; } all[] = {
     {"AMIGA", "amiga"}, {"ARDUBOY", "arduboy"}, {"ATARI800", "atari800"}, {"ATARIST", "atarist"},
     {"ATOMISWAVE", "atomiswave"}, {"C64", "c64"}, {"CAVESTORY", "cavestory"}, {"SCUMMVM", "scummvm"}, {"EASYRPG", "easyrpg"},
     {"PC88", "pc88"}, {"PC98", "pc98"}, {"X1", "x1"}, {"SAMCOUPE", "samcoupe"}, {"VIC20", "vic20"}, {"PLUS4", "plus4"}, {"C128", "c128"}, {"PET", "pet"}, {"3DO", "3do"}, {"J2ME", "j2me"}, 
-    {"CHANNELF", "channelf"}, {"CHIP8", "chip8"}, {"COLECO", "colecovision"}, {"CPC", "amstradcpc"},
+    {"WOLF", "wolf"}, {"OUTRUN", "outrun"}, {"CHANNELF", "channelf"}, {"CHIP8", "chip8"}, {"COLECO", "colecovision"}, {"CPC", "amstradcpc"},
     {"CPS1", "cps1"}, {"CPS2", "cps2"}, {"CPS3", "cps3"}, {"DOOM", "doom"}, {"DOS", "pc"},
     {"DREAMCAST", "dreamcast"}, {"FBNEO", "fbneo"}, {"FC", "famicom"}, {"GB", "gb"}, {"GBA", "gba"},
     {"GBC", "gbc"}, {"GG", "gamegear"}, {"GW", "gameandwatch"}, {"HBMAME", "arcade"},

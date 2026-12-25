@@ -39,6 +39,8 @@ system	C128	.d64 .d71 .d81 .t64 .tap .prg .crt .zip .m3u	commodore 128|commodore
 system	PET	.d64 .d80 .d82 .t64 .tap .prg .zip .m3u	commodore pet
 system	3DO	.iso .chd .cue	panasonic 3do|3do interactive
 system	J2ME	.jar	java|j2me phone
+system	WOLF	.ecwolf	wolfenstein|wolf3d|wolfenstein 3d
+system	OUTRUN	.game	out run|cannonball
 system	CHIP8	.ch8 .sc8 .xo8 .hc8 .zip	chip-8|chip 8|chai|schip
 system	DOOM	.wad .iwad .pwad	prboom
 system	MAME	.zip	mame2003|mame2003plus|mame2003-plus|mame 2003 plus
@@ -90,6 +92,7 @@ route	ARDUBOY	.hex
 route	ATARI800	.atr .atx .xex .xfd	
 route	ATARIST	.msa .stx	
 route	C128	.d71 .d81	
+route	C64	.crt .d64 .prg .t64 .tap	
 route	CHANNELF	.chf	
 route	CHIP8	.ch8 .hc8 .sc8 .xo8	
 route	COLECO	.col	
@@ -114,6 +117,7 @@ route	N64	.n64 .v64 .z64
 route	NDS	.nds	
 route	NGP	.ngc .ngp	
 route	OPENBOR	.pak	
+route	OUTRUN	.game	
 route	PC88	.cmt .t88 .u88	
 route	PC98	.98d .d98 .fdd .fdi .hdd .hdi .nhd .thd	
 route	PCE	.pce	
@@ -135,12 +139,14 @@ route	VECTREX	.vec
 route	VIC20	.20 .40 .60 .a0 .b0	
 route	VIRCON32	.v32	
 route	WASM4	.wasm	
+route	WOLF	.ecwolf	
 route	WS	.ws .wsc	
 route	X1	.2d .dup .dx1	
+route	X68000	.2hd .xdf	
 route	ZX81	.p .t81	
 route	ZXS	.tzx .z80	
 called	32X		Sega 32X
-called	3DO		3do
+called	3DO		3DO
 called	A2600		Atari 2600
 called	A5200		Atari 5200
 called	A7800		Atari 7800
@@ -172,7 +178,7 @@ called	GG		Game Gear
 called	GW		Game & Watch
 called	HBMAME		HBMAME
 called	INTV		Intellivision
-called	J2ME		Java Phone
+called	J2ME		Java phone games
 called	LYNX		Atari Lynx
 called	MAME		MAME
 called	MD		Mega Drive
@@ -187,19 +193,20 @@ called	NEOGEO		Neo Geo
 called	NGP		Neo Geo Pocket
 called	ODYSSEY2		Odyssey 2
 called	OPENBOR		OpenBOR
-called	PC88		Pc-88
-called	PC98		Pc-98
+called	OUTRUN		Out Run
+called	PC88		PC-88
+called	PC98		PC-98
 called	PCE		PC Engine
 called	PCECD		PC Engine CD
-called	PET		Commodore Pet
+called	PET		Commodore PET
 called	PICO		PICO-8
-called	PLUS4		Plus 4
+called	PLUS4		Plus/4
 called	POKEMINI		Pokémon Mini
 called	PS		PlayStation
 called	PSP		PSP (PPSSPP)
 called	Ports		PortMaster
 called	QUAKE		Quake
-called	SAMCOUPE		Sam Coupe
+called	SAMCOUPE		SAM Coupé
 called	SATURN		Sega Saturn
 called	SCUMMVM		Scummvm
 called	SEGACD		Sega CD
@@ -213,9 +220,10 @@ called	TIC80		TIC-80
 called	UZEBOX		Uzebox
 called	VB		Virtual Boy
 called	VECTREX		Vectrex
-called	VIC20		Vic-20
+called	VIC20		VIC-20
 called	VIRCON32		Vircon32
 called	WASM4		WASM-4
+called	WOLF		Wolfenstein 3D
 called	WS		WonderSwan
 called	X1		Sharp X1
 called	X68000		Sharp X68000
@@ -227,6 +235,18 @@ part	ppsspp	PSP	psp|PSP
 part	ds	NDS	nds|Nintendo DS
 part	portmaster-runtime	Ports	portmaster|PortMaster
 part	scummvm	SCUMMVM	scummvm|ScummVM
+part	core-opera	3DO	core-opera|3DO
+part	core-vice-x128	C128	core-vice-x128|C128
+part	core-vice-xpet	PET	core-vice-xpet|Commodore PET
+part	core-nano-j2me	J2ME	core-nano-j2me|Java phone games
+part	core-cannonball	OUTRUN	core-cannonball|Out Run
+part	core-quasi88	PC88	core-quasi88|PC-88
+part	core-np2kai	PC98	core-np2kai|PC-98
+part	core-vice-xplus4	PLUS4	core-vice-xplus4|Plus/4
+part	core-simcp	SAMCOUPE	core-simcp|SAM Coupé
+part	core-x1	X1	core-x1|Sharp X1
+part	core-vice-xvic	VIC20	core-vice-xvic|VIC-20
+part	core-ecwolf	WOLF	core-ecwolf|Wolfenstein 3D
 media	LISTEN	.aac .flac .m3u .m3u8 .m4a .mp3 .ogg .opus .song .wav	music|audio|songs|podcasts|audiobooks
 media	READ	.epub .pdf	books|ebooks|e-books
 media	WATCH	.avi .m2ts .m4v .mkv .mov .mp4 .mpeg .mpg .ts .webm	video|videos|movies|films|tv|shows
@@ -277,6 +297,7 @@ starts	NEOCD		neocd
 starts	NEOGEO		fbneo
 starts	NGP		beetle_ngp
 starts	ODYSSEY2		o2em
+starts	OUTRUN		cannonball
 starts	PC88		quasi88
 starts	PC98		np2kai
 starts	PCE		beetle_pce_fast
@@ -304,6 +325,7 @@ starts	VECTREX		vecx
 starts	VIC20		vice_xvic
 starts	VIRCON32		vircon32
 starts	WASM4		wasm4
+starts	WOLF		ecwolf
 starts	WS		beetle_wswan
 starts	X1		x1
 starts	X68000		px68k
