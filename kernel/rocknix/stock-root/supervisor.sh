@@ -566,17 +566,19 @@ after_games() {
 	done <<<"$1"
 	exit "$finished"
 }
-after_game_start() {
+# What a switch-off left, once: behind the first menu, or before a switch-off that
+# comes sooner writes the file again. One failed open without it.
+after_game_load() {
 	local kept=
-	# What a switch-off left, behind the first menu: one failed open without it.
-	if [ -z "$AFTER_LOADED" ]; then
-		AFTER_LOADED=1
-		{ IFS= read -r -d '' kept <"$AFTER_KEPT"; } 2>/dev/null || :
-		if [ -n "$kept" ]; then
-			AFTER_GAME=${kept%$'\n'}${AFTER_GAME:+$'\n'$AFTER_GAME}
-			read_apps
-		fi
-	fi
+	[ -z "$AFTER_LOADED" ] || return 0
+	AFTER_LOADED=1
+	{ IFS= read -r -d '' kept <"$AFTER_KEPT"; } 2>/dev/null || :
+	[ -n "$kept" ] || return 0
+	AFTER_GAME=${kept%$'\n'}${AFTER_GAME:+$'\n'$AFTER_GAME}
+	read_apps
+}
+after_game_start() {
+	after_game_load
 	[ -n "$AFTER_GAME" ] || return 0
 	case "$APPS_TEXT" in
 		*$'\tafter-game\t'*) ;;
@@ -614,6 +616,7 @@ after_game_keep() {
 	local key id event flag program
 	after_game_end
 	[ -n "$AFTER_GAME" ] || return 0
+	after_game_load
 	case "$APPS_TEXT" in *$'\tafter-game\t'*) ;; *) return 0 ;; esac
 	while IFS=$'\t' read -r key id event flag program; do
 		[ "$key:$event" = on:after-game ] && [ -n "$program" ] && [ -e "$AFTER_HOMES/$id/$flag" ] || continue

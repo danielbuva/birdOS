@@ -211,7 +211,7 @@ def session(m):
 
 OFF = {"no app": ("game1:0,power:8", "apps=none"), "not set up": ("game1:0,power:8", "mark=no"),
        "done": ("game1:0,power:8", "work=0"), "before its turn": ("game1:0,power:2", "work=0"),
-       "during its work": ("game1:0,late:1", "work=20"), "during, deaf to TERM": ("game1:0,late:1", "work=deaf")}
+       "during its work": ("game1:0,late:1", "work=20"), "during and deaf to TERM": ("game1:0,late:1", "work=deaf")}
 
 
 def main():
