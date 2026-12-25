@@ -7,8 +7,8 @@ work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
 mkdir -p "$work/repo/tools/system" "$work/bin" "$work/keys"
 cp "$root/tools/system/release.sh" "$work/repo/tools/system/"
 touch "$work/keys/key.pem" "$work/keys/key.pub"
-printf '#!/bin/bash\necho "stage $1" >>"$CALLS"\n[[ $1 != "${FAIL:-}" ]]\n' >"$work/repo/tools/system/build.sh"
-printf '#!/bin/bash\necho "docker $1 $2" >>"$CALLS"\n' >"$work/bin/docker"
+printf '#!/bin/bash\necho "stage $1${BIRD_ALPHA_PARTS:+ parts}" >>"$CALLS"\n[[ $1 != "${FAIL:-}" ]]\n' >"$work/repo/tools/system/build.sh"
+printf '#!/bin/bash\necho "docker $1 $2" >>"$CALLS"\n[[ "$*" != *" tar cf - "* ]] || tar cf - -T /dev/null\n' >"$work/bin/docker"
 printf '#!/bin/bash\n[[ $1 != rev-parse ]] || echo "${COMMIT:-one}"\n' >"$work/bin/git"
 chmod +x "$work/bin/"* "$work/repo/tools/system/build.sh"
 export PATH="$work/bin:$PATH" CALLS="$work/calls" BIRD_SOURCE_VOLUME=test-pair
@@ -34,4 +34,12 @@ grep -q '^stage fetch$' "$CALLS" && grep -q '^stage cores$' "$CALLS" && ! grep -
 ! FAIL=armhf release c prepare base || fail 'a failed base passed'
 ! release d prepare nonsense || fail 'an unknown last step'
 [[ ! -s $CALLS ]] || fail 'an unknown last step ran something'
+# The system step builds and checks the whole SYSTEM first, then the parts one,
+# which only that one stage is told about.
+release e system system || fail 'the system step'
+[[ $(grep -c '^stage system-multilib$' "$CALLS") = 1 ]] || fail 'the whole SYSTEM'
+[[ $(grep -c ' parts$' "$CALLS") = 1 ]] && grep -q '^stage system-multilib parts$' "$CALLS" || fail 'the parts SYSTEM'
+[[ $(grep -n '^stage boot-test$' "$CALLS" | cut -d: -f1) -lt $(grep -n ' parts$' "$CALLS" | cut -d: -f1) ]] ||
+    fail 'the parts came before the checks of the whole one'
+[[ -s $work/e/system-parts.log || -e $work/e/system-parts.log ]] || fail 'its log'
 echo 'release steps: PASS'

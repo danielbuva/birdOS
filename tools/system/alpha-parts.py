@@ -218,6 +218,8 @@ def verify(full, base, unpacked, parts=PARTS, *, release=None):
             if name in COMPILED_FOR_PARTS:
                 if not a.st_size or not b.st_size:
                     raise ValueError(f"changed file bytes: {name}")
+                if contents(left) != contents(right):
+                    by_design.append(name)
                 return None
             if a.st_size != b.st_size:
                 raise ValueError(f"changed file bytes: {name}")
@@ -233,6 +235,7 @@ def verify(full, base, unpacked, parts=PARTS, *, release=None):
     if release is not None and not re.fullmatch(r"v?[0-9][0-9A-Za-z.-]{0,62}", release):
         raise ValueError("invalid build label")
     moved = {}
+    by_design = []  # Compiled for parts: other bytes, said rather than passed over.
     links = {}
     owners = {}
     manifests = {}
@@ -298,7 +301,8 @@ def verify(full, base, unpacked, parts=PARTS, *, release=None):
         expected = expected.encode()
         if header.stat().st_size != len(expected) or header.read_bytes() != expected:
             raise ValueError(f"wrong pack file manifest: {part}")
-    return {"entries": len(original), "packed_entries": len(moved), "packs": len(required_packs)}
+    return {"entries": len(original), "packed_entries": len(moved), "packs": len(required_packs),
+            "compiled_for_parts": sorted(by_design)}
 
 
 def main():

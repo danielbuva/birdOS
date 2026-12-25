@@ -203,7 +203,9 @@ So reading early matters far more than whether the emulator lies in SYSTEM (PSP 
 
 **How.** Somebody rests 0.4 s on a console, on its list or on a game of it (Recent and Favorites too). The menu writes that game's path to
 `/run/bird/ahead` and asks PID 1 for `bird-ahead` ([bird-ahead.h](../launcher/bird-ahead.h)). `bird-scope ahead` finds the emulator as a launch does, the chosen one
-included, and mounts its part. `bird-ready ahead` then reads its files at idle priority, one block of 128 KB at a time.
+included, and mounts its part. `bird-ready ahead` then reads its files at idle priority, one block of 128 KB at a time: the emulator's own, the
+kiosk's when it is not a core, and what all games share. The start has read the last two already, so they cost nothing unless a long game pushed them out. When
+they are gone they matter: with only PPSSPP's own file read before, PSP still took 7 MB from the card and showed its picture at 1.82 s, with everything in memory at 1.33 (C).
 
 | Limit | How it is held |
 | --- | --- |

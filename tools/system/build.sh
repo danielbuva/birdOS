@@ -284,6 +284,8 @@ if [[ $cmd = system*-test ]]; then
                     -o /tmp/probe -s -Llib -Wl,--start-group -lCommon -lcityhash \
                     -lxxhash -llibzip -lz -Wl,--end-group -ldl -lpthread
                 cat /tmp/probe' >"$guest/check-ppsspp"
+        # release.sh runs it again, on the signed parts build.
+        [[ -z ${BIRD_PPSSPP_PROBE:-} ]] || cp "$guest/check-ppsspp" "$BIRD_PPSSPP_PROBE"
     fi
     if [[ $cmd = system-native-test || $cmd = system-multilib-test ]]; then
         docker run --rm --network none --platform linux/arm64 --pull never -v "$volume:/work:ro" \
