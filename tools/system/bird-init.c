@@ -78,9 +78,9 @@ struct service {
 #include BIRD_INIT_TABLE
 #else
 #include "bird-init.h"
+#endif
 #if __has_include("bird-charger-start.h")
 #include "bird-charger-start.h"
-#endif
 #endif
 
 /* Transient services from systemd-run: a fixed pool after the table,

@@ -54,15 +54,27 @@ it on. With it off, the one change on a unit is that `bird-suspend.sh` ignores t
 | --- | --- |
 | Once, after the menu: was it the cable alone? (`on 0x04`, cable in, our own charge limit running) | `bird-powerstate` |
 | A mark goes on the card before anything goes dark | `Bird/state/charger-start` |
-| Battery and percent for 5 s, then the ordinary standby | `bird-standby`, `power charger`, [the picture](../tools/system/bird-charge-picture.h) |
+| Battery and percent for 5 s, then the ordinary standby, also with sleep switched off | `bird-standby`, `power charger`, [the picture](../tools/system/bird-charge-picture.h) |
 | Power or opening the lid: the menu | As after any sleep |
 | Any other button during the picture: an ordinary start, and the press is not passed to the menu | `bird-standby` |
-| Cable gone for 10 s: switch off, also with OFF AFTER off | `bird-standby` |
-| Power off removes the mark | `bird-init` |
-| A game saved by holding Power stays unopened, its note kept for the next start | the menu |
+| Lid shut before or during the picture: dark, and the rule below holds there too | `bird-standby`, `/run/bird/standby.charger` |
+| Cable gone for 10 s: switch off, also with OFF AFTER off; it is asked before any deep sleep | `bird-standby` |
+| Woken by hand: an ordinary session, pulling the cable switches nothing off | `bird-standby` |
+| The sleeper leaves `bird-powerstate`'s group, so it lives on if that fails | `bird-powerstate` |
+| Power off removes the mark; a restart writes into it | `bird-init` |
+| A game saved by holding Power stays unopened at a charger start; playing something else drops it | the menu |
 
-Left as an ordinary start: the power button pressed with the cable (the chip records both), a TV, sleep switched off, a
-game already running, a lid already known to be shut (the sleeper for the lid then has it).
+Left as an ordinary start: the power button pressed with the cable (the chip records both), a TV, a game already
+running. A press on Power during the picture brings the menu and goes no further, held or not.
+
+**Telling it apart costs an ordinary start nothing before the menu.** The cause is one register read. `bird-crashlog`
+already makes it once after the menu; `bird-powerstate` makes the same read, also after the menu, only with the switch
+on. The menu asks it only when there is a game to go back to, and then looks for the mark and a TV too.
+
+**The mark** is there because the chip keeps the cause through a restart. A restart after a charger start finds it and
+starts as usual. So does the start after one that fell over, was forced off or lost the battery: **one failed charger
+start cannot repeat itself**, and the next Shutdown clears it. After such a fall the mark is empty, so the menu takes
+that one start for a charger start and leaves a waiting game for the next.
 
 **Telling it apart costs an ordinary start nothing before the menu.** The cause is one register read. `bird-crashlog`
 already makes it once after the menu; `bird-powerstate` makes the same read, also after the menu, only with the switch
@@ -89,12 +101,22 @@ The lower charge voltage at power off stays, under all of this.
 
 ## Before it can be switched on
 
-- **The early menu's size limit:** with the switch on it is 644,152 bytes, 152 over 644,000.
-- [The power model](../tools/power-model/README.md) does not have the charger start.
-- A run in the AArch64 guest.
+- **A clean Shutdown with the cable in must stay off.** Every clean power off removes the mark, also one for an empty
+  battery. If the chip then started again because of the cable, it would go round: start, empty, off, start. The chip
+  decides that, so [B38](HANDHELD_CHECKS.md) step 1 has to pass first, and once more with a nearly empty battery and a
+  weak cable.
 - [B44](HANDHELD_CHECKS.md) on a unit, and [standby-draw.sh](../tools/system/standby-draw.sh) for what standby draws.
   What a charger feeds with the cable in needs a USB power meter; the handheld can't read it.
 - A press tapped and released before the battery shows is not seen. A press held is.
+
+## Checked without a handheld
+
+- [The sleeper](../kernel/rocknix/tests/test-charger-start.py) as built, against a fake panel, cable and battery.
+- [Starts and power offs in the AArch64 guest](../tools/cloud/check-charger-start-guest.py), switch off and on: real
+  `bird-init`, `bird-powerstate`, `bird-suspend.sh` and `bird-standby`, with plain files for the chip, cable and panel.
+  It is not the complete start: no menu, no full SYSTEM, no charger.
+- [The power model](../tools/power-model/README.md) has the charger start.
+- The early menu fits its size limit with the switch on.
 
 ## What a trial writes to the power chip
 

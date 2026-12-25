@@ -359,7 +359,9 @@ yet.
   dark. Open: the menu. (4) Again, then pull the charger: off within about 15 s. (5) Again with Power held as the
   charger goes in: the menu stays; note `power_reason`. (6) Restart from the menu after (2): an ordinary start.
   (7) Hold Power in a game, then charger in: no game opens; the next start by Power opens it. (8) Leave it on the
-  charger until the lamp goes out: the percent is the limit. [What it does](CHARGER_START.md#what-is-built).
+  charger until the lamp goes out: the percent is the limit. First of all, B38 step 1: Shutdown with the wall
+  charger in stays off; then again with a nearly empty battery and a weak cable. If it starts again, stop there.
+  [What it does](CHARGER_START.md#what-is-built).
 - **B42 The early first game (build 20 or later, A or C):** a game chosen before the menu's shell is there starts beside it
   ([row 9](APPS_READY_PATH.md#what-could-change-ranked)). With build 19 and build 20's two start switches, A's shell takes over at 550 ms and applications are ready at 375. Off without
   the file `Bird/dev/first-game` on BIRD-DATA, and removing it takes it back. Use a card where nobody but the owner plays, no app takes part in

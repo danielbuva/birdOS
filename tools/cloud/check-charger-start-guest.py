@@ -4,21 +4,21 @@ guest, with the switch off and on.
 
 Usage: check-charger-start-guest.py IMAGE BUSYBOX
 
-IMAGE is an arm64 kernel with PL011, virtio-blk and ext4 built in (the update
-guests' guest-Image), BUSYBOX a static arm64 one. Real bird-init as PID 1,
-bird-powerstate, bird-suspend.sh and bird-standby, for AArch64. The battery,
+IMAGE is an arm64 kernel with PL011, PCI SDHCI, FAT, inotify and cgroups built
+in (the update guests' guest-Image lacks the last two), BUSYBOX a static arm64
+one. Real bird-init as PID 1, bird-powerstate, bird-suspend.sh and bird-standby, for AArch64. The battery,
 the cable, the power chip's record and the panel are plain files in the guest:
 no charger, chip or screen is emulated, and the menu is not started. The
 wrapper's pinned stock provider is replaced by a stand-in with its own digest,
 in the disposable copy only. Needs aarch64-linux-gnu-gcc, qemu-system-aarch64,
-clang, lld, llvm-readelf, mkfs.ext4, debugfs and cpio; exits 77 without.
+clang, lld, llvm-readelf, mkfs.vfat, mtype and cpio; exits 77 without.
 """
-import hashlib, os, re, shutil, subprocess, sys, tempfile, time
+import hashlib, os, re, shutil, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 CC = os.environ.get("CC", "aarch64-linux-gnu-gcc")
-TOOLS = (CC, "qemu-system-aarch64", "clang", "ld.lld", "llvm-readelf", "mkfs.ext4", "debugfs", "cpio")
+TOOLS = (CC, "qemu-system-aarch64", "clang", "ld.lld", "llvm-readelf", "mkfs.vfat", "mtype", "cpio")
 MARK = "/bird-data/Bird/state/charger-start"  # on the disk mounted at /storage
 
 TABLE = r'''
@@ -45,7 +45,8 @@ b=/usr/bin/busybox
 $b mount -t proc proc /proc
 $b mount -t sysfs sys /sys
 $b mount -t devtmpfs dev /dev
-$b mount -t ext4 /dev/vda /storage || echo GUEST-NO-DISK >/dev/console
+for i in 1 2 3 4 5 6 7 8 9 10; do [ -b /dev/mmcblk0 ] && break; $b sleep 0.2; done
+$b mount -t vfat /dev/mmcblk0 /storage || echo GUEST-NO-DISK >/dev/console
 $b mkdir -p /storage/bird-data/Bird/log /storage/bird-data/Bird/state
 read -r cmdline </proc/cmdline
 reason=${cmdline##*reason=}; reason=${reason%% *}
@@ -87,13 +88,28 @@ standby=no; for p in /proc/[0-9]*; do
     read -r name <$p/comm 2>/dev/null && [ "$name" = bird-standby ] && standby=yes
 done
 read -r panel </sys/class/backlight/backlight/bl_power
+group=-
+for p in /proc/[0-9]*; do
+    read -r name <$p/comm 2>/dev/null && [ "$name" = bird-standby ] && read -r group <$p/cgroup
+done
 echo "GUEST-STATE mark=$mark standby=$standby panel=$panel"
+echo "GUEST-GROUP $group"
 read -r up _ </proc/uptime
 echo "GUEST-END $end at=$up"
 case $end in
     unplug) echo 0 >/sys/class/power_supply/axp20x-usb/online ;;
     poweroff) /usr/bin/systemctl --no-block poweroff ;;
     reboot) /usr/bin/systemctl --no-block reboot ;;
+    crash)
+        for p in /proc/[0-9]*; do
+            read -r name <$p/comm 2>/dev/null && [ "$name" = bird-powerstate ] && $b kill -9 ${p#/proc/}
+        done
+        $b sleep 3
+        alive=no; for p in /proc/[0-9]*; do
+            read -r name <$p/comm 2>/dev/null && [ "$name" = bird-standby ] && alive=yes
+        done
+        echo "GUEST-AFTER standby=$alive"
+        echo 0 >/sys/class/power_supply/axp20x-usb/online ;;
     press)
         /flash/bird/bird-suspend.sh power
         $b sleep 2
@@ -115,8 +131,11 @@ def build(tmp, busybox, on):
     root = work / "root"
     for d in ("usr/bin", "usr/sbin", "flash/bird", "proc", "sys", "dev", "run", "storage", "bin", "tmp"):
         (root / d).mkdir(parents=True)
-    launcher = work / "launcher"
+    tree = work / "tree"  # the build script takes its sources from beside itself
+    launcher = tree / "launcher"
     shutil.copytree(ROOT / "launcher", launcher)
+    (tree / "kernel/rocknix").mkdir(parents=True)
+    shutil.copy(ROOT / "kernel/rocknix/build-bird-local-binary.sh", tree / "kernel/rocknix")
     header = launcher / "bird-charger-start.h"
     header.write_text(header.read_text().replace("#define BIRD_CHARGER_START 0 ", f"#define BIRD_CHARGER_START {on} "))
     assert f"#define BIRD_CHARGER_START {on} " in header.read_text()
@@ -128,8 +147,8 @@ def build(tmp, busybox, on):
         ROOT / "tools/system/bird-init.c")
     run(CC, *strict, "-o", root / "usr/bin/bird-standby", ROOT / "tools/system/bird-standby.c")
     env = dict(os.environ, CLANG=shutil.which("clang"), LLD=shutil.which("ld.lld"),
-               READELF=shutil.which("llvm-readelf"), BIRD_LOCAL_LAUNCHER_DIR=str(launcher))
-    run("sh", ROOT / "kernel/rocknix/build-bird-local-binary.sh", "--build", "bird-powerstate",
+               READELF=shutil.which("llvm-readelf"))
+    run("sh", tree / "kernel/rocknix/build-bird-local-binary.sh", "--build", "bird-powerstate",
         "--object", work / "power.o", "--output", root / "flash/bird/bird-powerstate", env=env)
 
     shutil.copy(busybox, root / "usr/bin/busybox")
@@ -157,42 +176,48 @@ def build(tmp, busybox, on):
 def disk(tmp, name):
     path = tmp / name
     with open(path, "wb") as f:
-        f.truncate(32 << 20)
-    run("mkfs.ext4", "-q", path)
+        f.truncate(64 << 20)
+    run("mkfs.vfat", "-F", "32", path, stdout=subprocess.DEVNULL)
     return path
 
 
-def marked(path):
-    out = subprocess.run(["debugfs", "-R", f"stat {MARK}", str(path)], capture_output=True, text=True)
-    return "Inode:" in out.stdout
+def mark(path):
+    """The mark on the card: None, or what is in it."""
+    out = subprocess.run(["mtype", "-i", str(path), f"::{MARK}"], capture_output=True, text=True)
+    return out.stdout if not out.returncode else None
 
 
 def start(tmp, image, initrd, card, reason, end, cable=1):
-    log = tmp / "serial"
-    began = time.monotonic()
-    with open(log, "wb") as out:
-        subprocess.run(
-            ["qemu-system-aarch64", "-machine", "virt", "-cpu", "cortex-a53", "-smp", "2", "-m", "512",
-             "-display", "none", "-serial", "stdio", "-monitor", "none", "-nic", "none", "-no-reboot",
-             "-drive", f"file={card},format=raw,if=none,id=d", "-device", "virtio-blk-pci,drive=d",
-             "-kernel", str(image), "-initrd", str(initrd), "-append",
-             f"console=ttyAMA0 rdinit=/init reason={reason} cable={cable} end={end}"],
-            stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, timeout=150, check=True)
-    text = log.read_text(errors="replace").replace("\r", "")
+    qemu = subprocess.Popen(
+        ["qemu-system-aarch64", "-machine", "virt", "-cpu", "cortex-a53", "-smp", "2", "-m", "512",
+         "-display", "none", "-serial", "stdio", "-monitor", "none", "-nic", "none", "-no-reboot",
+         "-drive", f"file={card},format=raw,if=none,id=d", "-device", "sdhci-pci", "-device", "sd-card,drive=d",
+         "-kernel", str(image), "-initrd", str(initrd), "-append",
+         f"console=ttyAMA0 rdinit=/init reason={reason} cable={cable} end={end}"],
+        stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    stop = threading.Timer(150, qemu.kill)
+    stop.start()
+    text, told, down = "", None, None
+    for raw in qemu.stdout:  # our own clock: a guest kernel need not print times
+        line = raw.decode(errors="replace").replace("\r", "")
+        text += line
+        if line.startswith("GUEST-END "):
+            told = time.monotonic()
+        found = re.search(r"reboot: (Power down|Restarting)", line)
+        if found:
+            down = found.group(1), time.monotonic()
+    qemu.wait()
+    stop.cancel()
     state = re.search(r"GUEST-STATE mark=(\w+) standby=(\w+) panel=(\w+)", text)
-    assert state, text[-4000:]
-    told = re.search(r"GUEST-END \w+ at=([\d.]+)", text)
-    down = re.search(r"\[ *([\d.]+)\] reboot: (Power down|Restarting)", text)
-    assert told and down, text[-4000:]
-    return dict(text=text, state=state.groups(), seconds=time.monotonic() - began,
-                way_out=float(down.group(1)) - float(told.group(1)), how=down.group(2))
+    assert state and told and down, text[-4000:]
+    return dict(text=text, state=state.groups(), way_out=down[1] - told, how=down[0])
 
 
 def check(tmp, image, initrd, on):
     dark, awake = ("yes", "yes", "4"), ("no", "no", "0")
 
     def one(name, reason, end, card=None, want=awake, cable=1):
-        card = card or disk(tmp, f"{on}-{name}")
+        card = card or disk(tmp, f"{on}-" + re.sub(r"\W+", "-", name))
         r = start(tmp, image, initrd, card, reason, end, cable)
         assert r["state"] == want, (name, r["state"], r["text"][-4000:])
         assert r["way_out"] < 20, (name, r["way_out"], r["text"][-4000:])
@@ -202,22 +227,25 @@ def check(tmp, image, initrd, on):
 
     if not on:
         card, _ = one("a cable start is an ordinary one", "04", "poweroff")
-        assert not marked(card)
+        assert mark(card) is None
         card, r = one("a button start", "01", "reboot")
-        assert not marked(card) and r["how"] == "Restarting"
+        assert mark(card) is None and r["how"] == "Restarting"
         return
     card, r = one("cable start, then unplugged", "04", "unplug", want=dark)
-    assert r["how"] == "Power down" and r["way_out"] >= 9 and not marked(card)
+    assert r["how"] == "Power down" and r["way_out"] >= 9 and mark(card) is None, (r["how"], r["way_out"], mark(card))
+    assert "GUEST-GROUP 0::/\n" in r["text"], r["text"][-4000:]
     card, r = one("cable start, then shut down while asleep", "04", "poweroff", want=dark)
-    assert not marked(card)
+    assert mark(card) is None
     one("the next cable start is one again", "04", "poweroff", card=card, want=dark)
     card, r = one("cable start, then restart", "04", "reboot", want=dark)
-    assert marked(card) and r["how"] == "Restarting"
+    assert mark(card) == "r\n" and r["how"] == "Restarting", mark(card)
     one("the start after that restart is ordinary", "04", "poweroff", card=card,
         want=("yes", "no", "0"))
-    assert not marked(card)
+    assert mark(card) is None
     card, r = one("cable start, then Power", "04", "press", want=dark)
-    assert "GUEST-WOKEN panel=0" in r["text"] and not marked(card)
+    assert "GUEST-WOKEN panel=0" in r["text"] and mark(card) is None
+    card, r = one("bird-powerstate killed while asleep, then unplugged", "04", "crash", want=dark)
+    assert "GUEST-AFTER standby=yes" in r["text"] and r["how"] == "Power down", r["text"][-4000:]
     one("the button with the cable", "05", "poweroff")
     one("a button start", "01", "poweroff")
 

@@ -170,6 +170,16 @@ To include the native `bird-scope` client in the same check, set
 also have `libm.so.6`. The client and those libraries are copied only
 into the disposable guest.
 
+## Charger start guest
+
+Starts and power offs around the [charger start](../../docs/CHARGER_START.md), with its switch off and on, in about
+a minute. The kernel needs PL011, PCI SDHCI, FAT, inotify and cgroups built in: an `allnoconfig` with those, built
+from the pinned version in a few minutes, is enough.
+
+```sh
+python3 tools/cloud/check-charger-start-guest.py IMAGE AARCH64_STATIC_BUSYBOX
+```
+
 ## Page-table guest
 
 `check-va39-guest.sh IMAGE48 IMAGE39` boots two kernels that differ only in
