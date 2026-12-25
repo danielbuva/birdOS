@@ -194,6 +194,32 @@ class Emulators:
                 for other in "EJ":                                  # as after the first sync
                     self.region(self.two, other).write_bytes(cd_memory(b"old"))
 
+    def test_two_regions_ask_only_once(self):
+        self.know_sega_cd()
+        (self.one.data/"ROMS/SEGACD").mkdir(parents=True, exist_ok=True)
+        (self.one.data/"ROMS"/DISC).write_bytes(b"game")
+        self.put(self.one, DISC, cd_memory(b"a"), suffix=CD)
+        self.run_(self.one)
+        os.utime(self.region(self.one, "U"), (1e9, 1e9))
+        self.region(self.one, "J").write_bytes(cd_memory(b"b"))
+        state = self.one.data/"States/genesis_plus_gx_p2_s3"/DISC/"Disc Hero (USA).state.auto"
+        state.parent.mkdir(parents=True)
+        state.write_bytes(b"goes with b")
+        sync = self.sync(self.one)
+        item, = sync.run().asked
+        sync.answer(item, True)
+        self.assertEqual([self.region(self.one, r).read_bytes() for r in "UEJ"], [cd_memory(b"b")]*3)
+        self.assertIn(cd_memory(b"a"), self.kept(self.one))
+        self.assertEqual([p.name for p in state.parent.iterdir()], [state.name])
+        for n, letter in enumerate("JUEU"):                         # any region from now on
+            self.region(self.one, letter).write_bytes(cd_memory(b"c%d" % n))
+            sync = self.sync(self.one)
+            for item in sync.run().asked:
+                self.assertGreater(n, 0)
+                sync.answer(item, True)
+            self.assertEqual(self.run_(self.one), (0, 0, 0, 1))
+            self.assertEqual(self.region(self.one, letter).read_bytes(), cd_memory(b"c%d" % n))
+
     def test_a_first_copy_needs_no_question(self):
         """With nothing in the store, a guess is better than no copy."""
         self.know_sega_cd()
@@ -216,7 +242,7 @@ class Emulators:
         os.utime(self.path(self.one, CLOCKED), (1e9, 1e9))
         self.run_(self.one)
         self.run_(self.two)
-        self.assertEqual((self.two.data/"Saves/.cores"/CLOCKED).read_text(), "mgba\n")
+        self.assertEqual((self.two.data/"Saves/.cores"/CLOCKED).read_text(), "?\n")
         self.assertEqual(self.run_(self.two), (0, 0, 0, 2))
 
 
@@ -233,10 +259,10 @@ class Choices(Base):
                     os.utime(self.path(card, CLOCKED, suffix), (when, when))
             card.note_newer(CLOCKED)
             return note.read_text() if note.exists() else None
-        self.assertEqual(there(save(1), save(2)), "mgba\n")
-        self.assertEqual(there(None, save(2)), "mgba\n")
-        self.assertEqual(there(bytes(8192), save(2)), "mgba\n")
-        self.assertEqual(there(save(1), save(2), 60), "mgba\n")      # sent one after the other
+        self.assertEqual(there(save(1), save(2)), "?\n")
+        self.assertEqual(there(None, save(2)), "?\n")
+        self.assertEqual(there(bytes(8192), save(2)), "?\n")
+        self.assertEqual(there(save(1), save(2), 60), "?\n")      # sent one after the other
         self.assertIsNone(there(save(1), save(2), 7200))            # the usual one was played since
         self.assertIsNone(there(save(1), save(1)))
         self.assertIsNone(there(save(1), None))
@@ -245,6 +271,13 @@ class Choices(Base):
         note.write_text("gambatte\n")                               # bird-carry knows better
         card.note_newer(CLOCKED)
         self.assertEqual(note.read_text(), "gambatte\n")
+        # But not if its emulator has no save here: the usual one ran and saved nothing.
+        self.path(card, CLOCKED).unlink()
+        card.note_newer(CLOCKED)
+        self.assertEqual(note.read_text(), "?\n")
+        note.write_text("mgba\n")
+        card.note_newer(CLOCKED)
+        self.assertEqual(note.read_text(), "mgba\n")
         note.unlink()
         (card.run/"content-runner-1.state").touch()
         card.note_newer(CLOCKED)

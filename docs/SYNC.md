@@ -65,8 +65,8 @@ its own last agreed save, its own question and its own 20 older saves. The rules
 - The list of emulators is `other_cores()` in [run-content.sh](../kernel/rocknix/stock-root/run-content.sh). Any other folder in `Saves` is left alone, and
   so is `Saves/.cores`, the note which emulator ran last. It and the chosen emulator stay on their card.
 - **Which save the game opens.** The chosen emulator doesn't travel, so on a new card a game opens the usual one's save even if mGBA's is newer. Then
-  a run leaves the note that mGBA ran last, and the next start asks, as after any [change of the emulator](MENU.md#emulator-and-power). Only
-  without a note, never over one, and not if the usual one's save is over an hour newer. Dates decide here only whether to ask. No other start gets slower.
+  a run leaves the note `?`: nobody knows who ran last. The next start asks, whichever emulator it is, as after any [change of the emulator](MENU.md#emulator-and-power). Only
+  without a note, or over one whose emulator has no save here, and not if the usual one's save is over an hour newer. Dates decide here only whether to ask. No other start gets slower.
 - An emulator that birdOS knows but this card lacks: its save is brought here too and waits. One that this birdOS doesn't know: its file stays where it is, unread.
 - If a game is really called `Game.mgba.gb`, `Game.mgba.srm` is that game's. mGBA's save of `Game.gb` then stays here and is listed, as with two games of one name.
 - After a game all its emulators' saves are looked at, so it doesn't matter which one ran.
@@ -83,7 +83,7 @@ Genesis GX, the usual emulator, keeps a game's memory in a file for each region 
 - The one played last is sent. What comes in is written to all three with one date, because the region is only known once the game runs. So one that differs from two
   equal ones was played since, whatever its date. Otherwise the newest counts. `bird-carry` has the same rule.
 - Otherwise it is a guess, for example when the file played last is empty or gone and the two others hold an older save. **A guess never goes over
-  another save unasked**: the person picks. Only a store without any save of the game gets it as it is.
+  another save unasked**: the person picks, and what they keep is written to all three. Only a store without any save of the game gets it as it is.
 - Every file that loses and differs is kept first. A cut can leave files of two saves until the next run ends the replacement, with all of them kept.
 - A memory that is only formatted counts as empty, for both emulators.
 - **A resume point holds this memory too, and RetroArch doesn't know these files**, so it would put the old memory back. Before a save is put in

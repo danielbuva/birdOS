@@ -40,6 +40,7 @@ FOOTER = b"|-DESMUME SAVE-|"        # ends the 122 bytes DraStic puts after a DS
 # page calls them. Their saves are Game.mgba.srm in a store.
 EMULATORS = {"fbneo": "FBNeo", "gambatte": "Gambatte", "gearsystem": "Gearsystem", "genesis_plus_gx": "Genesis GX",
              "mame2003_plus": "MAME 2003+", "mgba": "mGBA", "picodrive": "PicoDrive"}
+NOBODY = "?"                    # in bird-carry's note
 KEEP = 20                       # replaced saves kept for each game
 LARGEST = cards.MOST            # only PSP saves come near this
 RUN = Path("/run/bird")
@@ -803,14 +804,33 @@ class Card:
             state.unlink()              # last: while it is there, a cut starts over
             sync_dir(place)
 
+    def alike(self, item):
+        """The person said which Sega CD file counts: write it to the other regions, so
+        nobody has to guess again. That file and the resume point, which goes with
+        it, stay as they are. After a cut the question comes once more."""
+        with open(self.run/"save-adopt.lock", "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            before = item.here
+            if playing(self.run, self.own) or self.copying() or self.look(item).here != before:
+                return
+            data, when = self.cd_memory(item)
+            for dest, _, _ in self.parts(item, data, when):         # keeps those that differ
+                target = ios.safe(self.data, dest)
+                if self.state(target) != before:
+                    tmp = target.with_name(".bird-sync-new")
+                    write_new(tmp, data, when)
+                    os.replace(tmp, target)
+            sync_dir(target.parent)
+        self.look(item)
+        self.prune(item)
+
     def note_newer(self, title):
         """The game opens its usual emulator's save, though the newer one that came
-        here is another's. So leave bird-carry's note (docs/SAVE_CARRY.md) that the
-        other ran last: the next start then asks, and every other start stays as
-        it is. A note that is there knows better."""
+        here is another's. So leave bird-carry's note (docs/SAVE_CARRY.md), which
+        else says who ran last, with a name no emulator has: nobody knows. The next
+        start then asks, whichever emulator it is, and other games' stay as they
+        are. A note that is there knows better, if its emulator has a save here."""
         path = ios.safe(self.data, f"{self.at('Saves')}/.cores/{title}")
-        if os.path.lexists(path):
-            return False
         saves = [i for i in (self.look(self.item(title, suffix)) for suffix in self.slots(title)) if i.here]
         others, usual = [i for i in saves if i.other], [i for i in saves if not i.other]
         if not others:
@@ -821,12 +841,18 @@ class Card:
             return False
         with open(self.run/"save-adopt.lock", "a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
-            if playing(self.run, self.own) or os.path.lexists(path):
+            if playing(self.run, self.own):
+                return False
+            try:
+                known = path.read_text().split("\n")[0]
+            except FileNotFoundError:
+                known = ""
+            if known == NOBODY or known in {i.core for i in saves}:
                 return False
             self.stage.mkdir(parents=True, exist_ok=True)
             path.parent.mkdir(parents=True, exist_ok=True)
             tmp = self.stage/"note"
-            write_new(tmp, f"{last.other}\n".encode())
+            write_new(tmp, f"{NOBODY}\n".encode())
             os.rename(tmp, path)
             at = path.parent
             while at != self.data:
@@ -993,6 +1019,8 @@ class Sync:
         """The person looked at both. The other one is kept either way."""
         if mine:
             self.send(item, over=True)
+            if item.unsure:
+                self.card.alike(item)
         else:
             if item.why == "other core" and not item.other:
                 self.trusted.append([item.system, ios.canonical(item.there.core)])
