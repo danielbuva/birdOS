@@ -31,11 +31,11 @@ Judged by what ends up on the card, not by what the page can export.
 | TV output | No. The TV module is in no build | The [checks on a TV](HDMI.md#on-a-handheld), then a part |
 | USB pads, drives and sound | Drivers | A try on a console |
 | Books unpacked ahead, homebrew games | No | Building them |
-| Presets, packs, "Add to my card", source plans | Not connected to the image | This design |
+| Presets and packs | Not connected to the image | This design |
 | Menu backgrounds, cartridge menu | Need a launcher built for them | Themes, later |
 | Hardware | The loader detects memory at every start. Nothing is asked | Nothing |
 
-The public page shows the first two rows as a preview and hides the rest
+The public page lets anyone try the choices and makes no card yet
 ([how](../configurator/README.md#what-the-public-page-shows)).
 
 ## The design
@@ -305,18 +305,17 @@ right files. In Chromium on a cloud machine, joining 215 MB took 1.2 s and 493 M
 1.8 s, not counting the download. Not checked: a phone, Safari itself, or a
 real card.
 
-**Host, board task 48 (67c327c):** the existing offline picker test can run
-with `PLAYWRIGHT_BROWSER=chromium|firefox|webkit` (choose one value) and an
+The offline test of the page can run with `PLAYWRIGHT_BROWSER=chromium|firefox|webkit` (choose one value) and an
 installed engine, for example:
 
 ```sh
 PLAYWRIGHT_BROWSER=webkit python3 -B configurator/test_chooser.py \
-  Chooser.test_download_a_card_made_from_choices \
-  Chooser.test_no_download_when_the_build_list_is_wrong
+  Chooser.test_choice_matrix_uses_exact_parts_and_sizes \
+  Chooser.test_no_card_when_the_build_list_is_wrong
 ```
 
-Chromium 156.0.8078.79 (Debian headless shell) and WebKit 26.5 under
-Playwright 1.62 passed both tests. Each produced a 370-byte joined gzip; all
+**Host, board task 48 (67c327c), with the page before 2026-12-25:** Chromium 156.0.8078.79 (Debian headless shell) and WebKit 26.5 under
+Playwright 1.62 made a card. Each produced a 370-byte joined gzip; all
 25,208 decompressed fixture bytes matched (SHA-256
 `6089c1367f51c0f2ce7a6a1811e3992e72a5e95f5f95dd71d99ef9887a42184a`).
 The libarchive 3.7.4 reader with every filter/format plus raw enabled returned

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Host tests for the birdOS release configurator catalog and pack builder."""
+"""Host tests for the birdOS release configurator catalog, the published site and the pack builder."""
 
 import hashlib
 import importlib.util
@@ -185,97 +185,6 @@ for (const diff of [
             with self.assertRaises(SystemExit):
                 check(folder, offer)
 
-    @unittest.skipUnless(shutil.which("node"), "Node.js needed for the page download test")
-    def test_page_downloads_complete_matching_pack_sets(self):
-        # Exercise the page script up to UI startup, supplying just the DOM
-        # and fetch calls used by the download. Read the actual generated zip.
-        page = (ROOT / "site/index.html").read_text()
-        script = page.split("<script>")[-1].split("  // ---------- Start ----------")[0]
-        harness = """
-const assert = require('node:assert/strict');
-const crypto = require('node:crypto').webcrypto;
-const window = {}, location = {href: 'https://example.test/'};
-const elements = {download: {}, status: {replaceChildren() {}, append() {}}};
-const document = {
-  getElementById: id => elements[id],
-  createElement: () => ({setAttribute() {}, click() {}, remove() {}}),
-  createTextNode: text => text, body: {append() {}}
-};
-let zip, requests = [];
-const URL = {createObjectURL(blob) { zip = blob; }};
-const setTimeout = () => {};
-const fetch = async path => {
-  requests.push(path);
-  return {ok: true, arrayBuffer: async () => new Uint8Array([1,2,3]).buffer};
-};
-"""
-        scenario = """
-  catalog = JSON.parse(require('node:fs').readFileSync('site/catalog.json'));
-  offer = catalog.offer;
-  offer.parts.zip = true; // the older ZIP of packs
-  catalog.options.forEach(o => byId[o.id] = o);
-  closureAdd("portmaster");
-  assert(selected.has("wifi"));
-  const pm = catalog.packs["portmaster-runtime"];
-  assert(pm.download_bytes > 0 && pm.expanded_bytes > 0);
-  assert.equal(packBytes("portmaster-runtime"), pm.download_bytes);
-  const estimate = totals(selected);
-  assert.equal(estimate.installed, catalog.sizes.base + pm.expanded_bytes +
-    pm.download_bytes + packBytes("wifi") + packBytes("python"));
-  assert.equal(estimate.download, baseBytes() + pm.download_bytes + packBytes("wifi") + packBytes("python"));
-  assert.equal(packBytes("koreader"), Math.round(catalog.packs.koreader.bytes * LZ4_RATIO));
-  assert(updateDownload());
-  assert.equal($("download").textContent, "Download plan");
-  const packs = {};
-  manifest = {release: "v1", packs};
-  assert(!updateDownload());
-  assert.match($("status").textContent, /wifi/);
-  download();
-  assert.equal(zip, undefined);
-  addMode = true;
-  owned = new Set(["wifi"]);
-  ownedPacks = new Set(["wifi"]);
-  for (const id of ["portmaster-runtime", "python"]) {
-    packs[id] = {file: id + ".birdpack", bytes: 3,
-      sha256: require('node:crypto').createHash('sha256').update(Buffer.from([1,2,3])).digest('hex')};
-  }
-  packs["portmaster-runtime"].expanded_bytes = 42;
-  assert.equal(totals(selected).download, 6);
-  assert.equal(totals(selected).installed, catalog.sizes.base + packBytes("wifi") + 6 + 42);
-  for (const release of ["v2", null]) {
-    card = {release};
-    assert(!updateDownload());
-    assert.match($("status").textContent, /require birdOS v1/);
-    download();
-  }
-  assert.deepEqual(requests, []);
-  card = {release: "v1"};
-  assert(updateDownload());
-  assert.equal($("status").textContent, "");
-  const job = download();
-  closureAdd("hdmi");
-  assert(!updateDownload());
-  download();
-  job.then(async () => {
-    assert.deepEqual(requests, ["packs/portmaster-runtime.birdpack", "packs/python.birdpack"]);
-    assert($("download").disabled);
-    assert.match($("status").textContent, /dtb-hdmi-on/);
-    process.stdout.write(Buffer.from(await zip.arrayBuffer()));
-  }).catch(e => { console.error(e); process.exitCode = 1; });
-})();
-"""
-        import io
-        import zipfile
-        result = subprocess.run(["node", "-"], cwd=ROOT, input=(harness + script + scenario).encode(),
-                                stdout=subprocess.PIPE, check=True)
-        with zipfile.ZipFile(io.BytesIO(result.stdout)) as archive:
-            cfg = json.loads(archive.read("BIRD/bird-config.json"))
-            self.assertEqual(cfg["release"], "v1")
-            self.assertEqual(cfg["dtb"], "hdmi-off")
-            self.assertEqual(cfg["packs"], ["portmaster-runtime", "python", "wifi"])
-            self.assertEqual([f for f in archive.namelist() if f.endswith(".birdpack")],
-                             ["BIRD-DATA/Bird/packs/portmaster-runtime.birdpack", "BIRD-DATA/Bird/packs/python.birdpack"])
-
     def test_radio_packs_carry_firmware_and_modules(self):
         wifi = self.model["packs"]["wifi"]
         self.assertTrue(any("firmware/rtw88" in p for p in wifi))
@@ -303,6 +212,97 @@ const fetch = async path => {
         self.assertFalse(bc.matches("usr/lib/iwdx", "usr/lib/iwd"))
         self.assertTrue(bc.matches("usr/lib/libbluetooth.so.3.19", "usr/lib/libbluetooth.so"))
         self.assertTrue(bc.matches("usr/lib/systemd/system/hdmi-hotplug.path", "usr/lib/systemd/system/hdmi-hotplug."))
+
+
+class Site(unittest.TestCase):
+    """What the workflow puts online. test_chooser.py uses it in a browser."""
+
+    def publish(self, source=ROOT / "site"):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        out = pathlib.Path(folder.name) / "public"
+        result = subprocess.run([sys.executable, "-B", source / "publish.py", out], capture_output=True, text=True)
+        return out, result
+
+    def copy(self, offer):
+        """The sources with another offer, in place of the real one."""
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = pathlib.Path(folder.name)
+        for entry in ROOT.iterdir():
+            if entry.name not in ("site", ".git"):
+                (root / entry.name).symlink_to(entry)
+        shutil.copytree(ROOT / "site", root / "site")
+        catalog = json.loads((root / "site/catalog.json").read_text())
+        catalog["offer"].update(offer)
+        (root / "site/catalog.json").write_text(json.dumps(catalog))
+        return root / "site"
+
+    def files(self, out):
+        return {p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()}
+
+    def test_the_public_files_are_only_what_the_page_uses(self):
+        out, result = self.publish()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        catalog = json.loads((out / "catalog.json").read_text())
+        offer = catalog["offer"]
+        self.assertIsNone(offer["download"], "dani decides when the download goes up")
+        # Other tools read this address: converter/fetch.go, and cards made from a link.
+        self.assertEqual((out / "catalog.json").read_bytes(), (ROOT / "site/catalog.json").read_bytes())
+        wanted = {"index.html", "site.css", "app.js", "menu.js", "plans.js", "compose.js", "catalog.json", "apps.json", "menu-data.json",
+                  "backdrop.png", "menu.png", "icon.svg", "logo.svg", "social.png"}
+        looks = {look[k] for look in offer["looks"].values() if not look.get("off") for k in ("picture", "clip") if look.get(k)}
+        apps = json.loads((out / "apps.json").read_text())
+        pictures = {a["picture"] for a in apps.values() if a.get("picture")}
+        self.assertTrue(looks and pictures)
+        # So no card, no update, no credits of a release, no background, no themes.json, no notes and no sources.
+        self.assertEqual(self.files(out), wanted | looks | pictures)
+        for name, look in offer["looks"].items():
+            if look.get("off"):
+                self.assertNotIn(name, apps)
+                self.assertFalse([f for f in self.files(out) if name in f])
+        self.assertFalse([p for p in out.rglob("*") if p.is_symlink()])
+
+    def test_the_page_asks_nobody_else_for_anything(self):
+        out, result = self.publish()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        import re
+        page = (out / "index.html").read_text()
+        self.assertNotRegex(page, r'(?:src|srcset)="(?:https?:)?//')
+        self.assertFalse([t for t in re.findall(r"<link [^>]*>", page) if "//" in t])
+        self.assertNotRegex((out / "site.css").read_text(), r"@import|url\([\"']?(?:https?:)?//")
+        for name in ("app.js", "menu.js", "plans.js", "compose.js"):
+            self.assertNotRegex((out / name).read_text(), r"""(?:fetch|getJSON|picture|import|Beacon|WebSocket|importScripts)\(["'`](?:https?:)?//""")
+
+    def test_a_release_brings_its_files_to_the_same_addresses(self):
+        site = self.copy(dict(download=dict(release="v1", sha256="0" * 64)))
+        out, result = self.publish(site)
+        self.assertNotEqual(result.returncode, 0)  # the workflow didn't fetch them
+        for name in ("card/card.json", "card/000.gz", "update/newest", "update/languages"):
+            (site / name).parent.mkdir(exist_ok=True)
+            (site / name).write_text(name)
+        out, result = self.publish(site)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for name in ("card/card.json", "card/000.gz", "update/newest", "update/languages"):
+            self.assertEqual((out / name).read_text(), name)
+        self.assertEqual((out / "credits.txt").read_bytes(), (ROOT / "tools/system/credits.txt").read_bytes())
+
+    def test_background_files_follow_the_offer(self):
+        parts = json.loads((ROOT / "site/catalog.json").read_text())["offer"]["parts"]
+        files = {"default-background.png", "themes.json", "menu-colors.js"}
+        for on in (False, True):
+            out, result = self.publish(self.copy(dict(parts=dict(parts, background=on))))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(files & self.files(out), files if on else set())
+
+    def test_the_workflow_puts_only_the_published_folder_online(self):
+        workflow = (ROOT / ".github/workflows/pages.yml").read_text()
+        self.assertIn('python3 -B site/publish.py "$RUNNER_TEMP/public"', workflow)
+        self.assertIn("path: ${{ runner.temp }}/public\n", workflow)
+        self.assertNotIn("path: site\n", workflow)
+        # publish.py has to run after what it copies was fetched.
+        self.assertGreater(workflow.index("site/publish.py"), workflow.index("--dir site/update"))
+        self.assertGreater(workflow.index("site/publish.py"), workflow.index("check-card.py site/card"))
 
 
 class Backdrop(unittest.TestCase):

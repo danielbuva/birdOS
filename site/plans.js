@@ -81,7 +81,7 @@ var birdPlans = (function () {
     var split = [].concat.apply([], offer.choices.concat(switches).map(function (c) { return c.covers; }));
     return Object.assign({}, catalog, {
       groups: [{ id: "choices", name: "Optional parts", note: "Left out, these make the card smaller." },
-        { id: "switches", name: "Emulators", note: "Switched off, these stay on the card, so it isn't any smaller. " +
+        { id: "switches", name: "Emulators", note: "Each is on every card. Switched off, they stay on the card, so it isn't any smaller. " +
           "To switch one back on, start one of its games on the handheld. Nothing has to be downloaded." }],
       options: choices.map(function (c) {
         return { id: c.id, name: c.name, desc: c.desc, group: "choices", status: "supported",
