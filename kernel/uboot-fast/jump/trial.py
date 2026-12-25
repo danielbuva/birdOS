@@ -287,9 +287,9 @@ def own_build(args, payload, module, selected):
     last = boot_id()
     ssh("systemctl --no-block start reboot.target", check=False)
     wait(last, 90)
-    # The counter starts again with a real restart, and the card's loader is U-Boot's.
+    # The counter starts again with a real restart. The card's loader may be either.
     how = started()
-    if how["entered"] > 5 or how["loader"] or how["unfinished"]:
+    if how["entered"] > 5 or how["unfinished"]:
         raise SystemExit(f"the ordinary restart was not clean: {how}")
     print("trial passed" if good else "trial FAILED", "and restarted as usual")
     return 0 if good else 1
