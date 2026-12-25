@@ -567,7 +567,19 @@ static void am_map(void) {
             if (square >= edge * edge) {
                 am_where[y * AW2 + x] = AM_NO_DISK;
             } else {
-                u32 r = am_root(square) * (AM_TEX_R - 1U) / (182U * 16U);
+                /* The disk's bounded squared distances fit exactly in a
+                 * float. Correct the rounded hardware root at the integer
+                 * boundary before deriving the same radial texel. */
+#if defined(__clang__)
+                _Static_assert((AM_TEX_R * (182U * 16U) + AM_TEX_R - 2U) /
+                               (AM_TEX_R - 1U) <= 4096U, "exact float disk square");
+                u32 distance = (u32)__builtin_elementwise_sqrt((float)square);
+                if (distance * distance > square) distance--;
+                else if ((distance + 1U) * (distance + 1U) <= square) distance++;
+#else
+                u32 distance = am_root(square);
+#endif
+                u32 r = distance * (AM_TEX_R - 1U) / (182U * 16U);
                 am_where[y * AW2 + x] = r << 16 | am_angle(u, v);
             }
         }

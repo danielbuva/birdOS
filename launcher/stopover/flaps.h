@@ -144,9 +144,19 @@ static void sp_face(u16 face, u8 style, u32 seed, u32 *tile, int stride) {
     for (int y = 0; y < SP_CELL_H; y++) {
         u32 flap = y < SP_SEAM ? sp_style[style].top : sp_style[style].bottom;
         flap = sp_mix(flap, 0U, shade + (u32)(y < SP_SEAM ? SP_SEAM - y : SP_CELL_H - y) / 2U);
-        for (int x = 0; x < SP_CELL_W; x++) {
-            u32 ink = mask[y * SP_CELL_W + x];
-            tile[y * stride + x] = ink ? sp_mix(flap, sp_style[style].ink, ink + (ink >> 7)) : flap;
+        if (!face) {
+            /* The generated space mask is empty. Its flap is all one shade. */
+            typedef u32 sp_four __attribute__((vector_size(16),aligned(4),may_alias));
+            sp_four fill = {flap,flap,flap,flap};
+            u32 *row = tile + y * stride;
+            int x = 0;
+            for (; x + 4 <= SP_CELL_W; x += 4) *(sp_four *)(row + x) = fill;
+            for (; x < SP_CELL_W; x++) row[x] = flap;
+        } else {
+            for (int x = 0; x < SP_CELL_W; x++) {
+                u32 ink = mask[y * SP_CELL_W + x];
+                tile[y * stride + x] = ink ? sp_mix(flap, sp_style[style].ink, ink + (ink >> 7)) : flap;
+            }
         }
     }
 }

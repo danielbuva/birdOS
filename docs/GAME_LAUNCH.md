@@ -54,6 +54,9 @@ Request at 0.32 s of Linux's clock, first Game Boy picture at 1.94 (M, n=8, `too
 
 Inside RetroArch its main thread ran 185 ms and was in uninterruptible sleep, mostly the card, in about 280 of the
 samples taken every 2 to 2.5 ms: **roughly three quarters of it is waiting.** 13.5 MB left the card in that window.
+**Caveat:** in all 24 starts RetroArch and `bird-scope` were plain uncompressed copies laid over build 20's from the data
+partition (16.8 MB), not read from the packed SYSTEM. Part of the waiting may be the overlay's own; starts as installed
+are owed.
 One traced start (order and shares, E):
 
 | Inside RetroArch | ms |
@@ -67,6 +70,33 @@ One traced start (order and shares, E):
 The largest piece is the card, on both sides of RetroArch's start: that also explains why moving the sound wait
 ([B47](HANDHELD_CHECKS.md)) and starting early gain little. Tried next: the same packed pages of SYSTEM read in one
 pass from the game's request (`tools/bench/page-replay.c`). Not measured yet.
+
+### The everyday case beside it (A)
+
+A game opened after the start, when `bird-ready unpack` has read what every game shares. These are **older builds**
+(Game Boy: 15, with a stand-in; SNES and N64: 17), medians of about four presses, so the columns compare in shape only.
+From the A press to the game's first own picture, ms (M).
+
+| State | Game Boy | SNES, 6 MB | N64, 8 MB |
+| --- | ---: | ---: | ---: |
+| Pressed at the start, nothing read (build 20, table above) | about 1620 | | |
+| A minute later, or after another system's game: emulator read ahead | 288 | 848 | 914 |
+| The same, and it is the game played last: its file read too | | 559 | 476 |
+| The same game again | 242 | 499 | 448 |
+
+| Second start, by piece | Game Boy | SNES | N64 |
+| --- | ---: | ---: | ---: |
+| Menu hands over to a new process | 11 | about 11 | about 11 |
+| Process, settings, core, game, screen (to the first blank buffer) | 81 | about 340 | about 254 |
+| Input search, shaders, fonts, sound, save claim, first frame | 150 | 148 | 183 |
+
+**Here the card is not the largest piece for a light game.** A second start reads nothing, and the emulator read ahead
+leaves a Game Boy game 46 ms from it. What is largest is RetroArch setting itself up (the last row; build 20's
+[lean start](GAMING_STACK.md#what-a-retroarch-start-leaves-out) cuts at it and has no time yet). For a larger game not
+played last, the card returns: reading the game costs SNES about 290 ms and N64 about 440. "After another game" has no
+run of its own; it should match the row "a minute later" or be a little under it (E). C's split run times both again on
+build 20. When the one-pass read has a number, [late sound](HANDHELD_CHECKS.md) and the early first game are tried
+again on top of it, because the busy card may be what hid their gain.
 
 ### What the unpacking holds (C)
 

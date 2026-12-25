@@ -522,7 +522,12 @@ static void sp_put(u32 top, u32 end, u32 left, u32 wide) {
     for (u32 y = top; y < end; y++) {
         const u64 *from = (const u64 *)(sp_back + y * SP_W + left);
         volatile u64 *to = (volatile u64 *)(fb + (u64)y * RG34XX_FB_STRIDE + (u64)left * 4U);
-        for (u32 n = wide / 2U; n; n--) *to++ = *from++;
+        u32 n = wide / 2U;
+        for (; n >= 4U; n -= 4U, from += 4, to += 4) {
+            ((volatile xrgb_quad *)to)[0] = ((const xrgb_quad *)from)[0];
+            ((volatile xrgb_quad *)to)[1] = ((const xrgb_quad *)from)[1];
+        }
+        for (; n; n--) *to++ = *from++;
     }
 }
 

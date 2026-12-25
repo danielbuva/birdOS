@@ -242,6 +242,21 @@ static void lv_holds(const struct lv_row *r, int x, int y, int w) {
     }
 }
 
+/* Each diagonal wallpaper stripe is constant until the next boundary.
+ * The opaque paper above covers the broad middle of its bounding box. */
+static void lv_wall_row(int left, int right, int y, u32 wall, u32 stripe) {
+    int x = left;
+    u32 phase = (u32)(x + y) / 36U;
+    int next = (int)(phase + 1U) * 36 - y;
+    while (x < right) {
+        int end = next < right ? next : right;
+        ink_fill(x, y, end, y + 1, phase & 1U ? stripe : wall, 256U);
+        x = end;
+        next += 36;
+        phase++;
+    }
+}
+
 static void lv_above(u32 root, u32 level, u32 hue, int home) {
     struct lv_row r;
     char words[96], crumb[64], count_words[32];
@@ -249,8 +264,12 @@ static void lv_above(u32 root, u32 level, u32 hue, int home) {
     /* Wallpaper: the colour of the part of the menu, in soft stripes. */
     u32 wall = ink_mix(INK_PAPER, hue, 46U), stripe = ink_mix(INK_PAPER, hue, 62U);
     for (int y = 0; y < LV_RAIL; y++) {
-        u32 *out = ink_to + y * INK_SW;
-        for (int x = 0; x < INK_SW; x++) out[x] = ((u32)(x + y) / 36U & 1U) ? stripe : wall;
+        if (y >= 8 && y < LV_PANEL) {
+            lv_wall_row(0, 28, y, wall, stripe);
+            lv_wall_row(INK_SW - 28, INK_SW, y, wall, stripe);
+        } else {
+            lv_wall_row(0, INK_SW, y, wall, stripe);
+        }
     }
     ink_box(12, 8, INK_SW - 12, LV_PANEL, 16, INK_PAPER);
     int status = ink_status(INK_SW - 26, 30, INK_SOFT);
@@ -474,6 +493,33 @@ static void lv_compose(int way, int slide, int rise) {
     lv_rail(bird, way * (256 - way) / 900);
 }
 
+/* Keep the same scanline damage, comparing groups of eight pixels. */
+static int lv_same_line(const u32 *a, const u32 *b) {
+    const xrgb_quad *left = (const xrgb_quad *)a, *right = (const xrgb_quad *)b;
+    for (int i = 0; i < INK_SW / 4; i += 2)
+        if ((left[i] ^ right[i]) | (left[i+1] ^ right[i+1])) return 0;
+    return 1;
+}
+
+static void lv_present(const u32 *to, const u32 *was, int shown) {
+    for (int y = 0; y < INK_FOOT;) {
+        if (shown && lv_same_line(to + y * INK_SW, was + y * INK_SW)) {
+            y++;
+            continue;
+        }
+        int from = y++;
+        while (y < INK_FOOT &&
+               (!shown || !lv_same_line(to + y * INK_SW, was + y * INK_SW))) y++;
+        const xrgb_quad *in = (const xrgb_quad *)(to + from * INK_SW);
+        volatile xrgb_quad *out = (volatile xrgb_quad *)(fb + (u64)from * RG34XX_FB_STRIDE);
+        for (int i = 0; i < INK_SW * (y - from) / 4; i += 2) {
+            out[i] = in[i]; out[i+1] = in[i+1];
+        }
+        BIRD_PROFILE_RECTANGLE(0, from, INK_SW, y - from);
+    }
+    framebuffer_barrier();
+}
+
 static void lv_frame_at(u64 now) {
     int shown = lv_at.shown, way = 256, slide = 0, rise = 256;
     if (lv_at.started && now < lv_at.started + lv_at.ms) {
@@ -486,7 +532,7 @@ static void lv_frame_at(u64 now) {
     }
     lv_at.slide = slide;
     lv_compose(way, slide, rise);
-    ink_present(lv_back[!lv_at.flip], lv_back[lv_at.flip], shown);
+    lv_present(lv_back[!lv_at.flip], lv_back[lv_at.flip], shown);
     lv_at.flip = !lv_at.flip;
 }
 

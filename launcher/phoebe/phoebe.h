@@ -277,16 +277,28 @@ static void pb_ornate(int x0, int y0, int x1, int y1, u32 jewel) {
 static void pb_ribbon(int x0, int x1, int cy, int half, u32 from, u32 to, u32 alpha, int notch_left) {
     int w = x1 - x0;
     if (w <= 0) return;
+    /* Colour depends on the column and whether the row is the top gloss. */
+    int start = x0 < dp_clip.x0 ? dp_clip.x0 : x0;
+    int end = x1 > dp_clip.x1 ? dp_clip.x1 : x1;
+    u32 tones[DW], gloss[DW];
+    for (int x = start; x < end; x++) {
+        tones[x] = dp_mix(from, to, (u32)(x - x0) * 256U / (u32)w);
+        gloss[x] = dp_mix(tones[x], 0xffffffU, 36U);
+    }
     for (int dy = -half; dy <= half; dy++) {
+        if (cy + dy < dp_clip.y0 || cy + dy >= dp_clip.y1) continue;
         int cut = half - (dy < 0 ? -dy : dy);
         int left = x0 + (notch_left ? cut * 2 / 3 : 0), right = x1 - cut * 2 / 3;
-        for (int x = left; x < right; x++) {
-            u32 tone = dp_mix(from, to, (u32)(x - x0) * 256U / (u32)w);
-            if (dy < -half / 3) tone = dp_mix(tone, 0xffffffU, 36U);
-            pb_dot(x, cy + dy, tone, alpha);
-        }
+        if (left < start) left = start;
+        if (right > end) right = end;
+        const u32 *shade = dy < -half / 3 ? gloss : tones;
+        u32 *row = dp_back + (cy + dy) * DW;
+        if (alpha >= 256U)
+            for (int x = left; x < right; x++) row[x] = shade[x];
+        else
+            for (int x = left; x < right; x++) row[x] = dp_mix(row[x], shade[x], alpha);
         if (dy == -half || dy == half)
-            for (int x = left; x < right; x++) pb_dot(x, cy + dy, PB_GOLD, 220U);
+            for (int x = left; x < right; x++) row[x] = dp_mix(row[x], PB_GOLD, 220U);
     }
 }
 
