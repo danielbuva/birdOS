@@ -243,7 +243,7 @@ def read_state(path, default):
         value = json.loads(path.read_text())
     except (OSError, ValueError):
         return default
-    return value if isinstance(value, type(default)) else default
+    return value if default is None or isinstance(value, type(default)) else default
 
 
 def playing(run=RUN, own=()):
@@ -281,8 +281,10 @@ class Card:
         self.stage = data/self.at("Bird/sync/stage")
         # Every app that syncs has the same one, as they share the stage: whichever
         # runs next ends what another left, and none clears what another needs.
-        shared = shared or home
-        self.journal = (shared/"players"/person.key if person and person.folder else shared)/"replacing.json"
+        within = f"players/{person.key}/replacing.json" if person and person.folder else "replacing.json"
+        self.journal = (shared or home)/within
+        # Until 2026-12-25 each app had its own. One not updated yet still has.
+        self.older = (home.parent, "*/" + within) if shared else None
         self._titles = None
         self.second = {}        # {title: where a game on the second card is}
 
@@ -729,7 +731,7 @@ class Card:
             note.append([str(n), dest, self.state(staged), self.state(ios.safe(self.data, dest)), *stay])
         sync_dir(self.stage)
         write_state(self.journal, note)
-        self.settle(note)
+        self.settle(note, self.journal)
 
     def parts(self, item, data, when):
         """[(path, bytes or a folder's files, date)] that make `data` the save."""
@@ -867,12 +869,17 @@ class Card:
                 at = at.parent
         return True
 
-    def settle(self, note):
+    def settle(self, note, journal):
         """Put staged saves in place. The staged copy goes last, so a cut at any
         point leaves either the old save or everything needed to do it again."""
         for name, dest, new, before, *stay in note:
-            staged, target = self.stage/name, ios.safe(self.data, dest)
+            staged, target, old = self.stage/name, ios.safe(self.data, dest), self.stage/(name + "-old")
             now = self.state(target)
+            # Cut between the two renames, and the new folder is damaged: the old one is the save.
+            if not target.exists() and old.is_dir() and self.state(staged) != new and self.state(old) == before:
+                os.rename(old, target)
+                sync_dir(target.parent)
+                continue
             # Played on after the cut: that is newer progress, so leave it. The
             # next comparison sees both and asks.
             if (now not in (None, new, before) and (target.is_dir() or not blank(target.read_bytes()))) or \
@@ -886,8 +893,9 @@ class Card:
                 if now != new:
                     target.parent.mkdir(parents=True, exist_ok=True)
                     if target.is_dir():
-                        self.clear(self.stage/(name + "-old"))
-                        os.rename(target, self.stage/(name + "-old"))
+                        if old.exists():
+                            self.set_aside([old])
+                        os.rename(target, old)
                         sync_dir(target.parent)
                     os.rename(staged, target)
             elif now != new:
@@ -899,15 +907,52 @@ class Card:
             while at != self.data:
                 sync_dir(at)
                 at = at.parent
-        self.journal.unlink(missing_ok=True)
-        sync_dir(self.journal.parent)
-        for name, *_ in note:
-            self.clear(self.stage/name)
-            self.clear(self.stage/(name + "-old"))
+        # Only what is this note's: another app's may use the same names.
+        for name, dest, new, before, *_ in note:
+            staged, old = self.stage/name, self.stage/(name + "-old")
+            if self.state(ios.safe(self.data, dest)) == new and self.state(old) == before:
+                self.clear(old)
+            if self.state(staged) == new:
+                self.clear(staged)
+        journal.unlink(missing_ok=True)
+        sync_dir(journal.parent)
+
+    def set_aside(self, paths):
+        """What only a person can judge: whole, and never deleted by us."""
+        folder = self.kept/"unfinished"
+        folder.mkdir(parents=True, exist_ok=True)
+        day, n = time.strftime("%Y%m%d-%H%M%S"), 1
+        while (place := folder/f"{day}-{n}").exists():
+            n += 1
+        place.mkdir()
+        for path in paths:
+            os.rename(path, place/path.name)
+        at = place
+        while at != self.data:
+            sync_dir(at)
+            at = at.parent
+        sync_dir(self.stage)
+
+    def journals(self):
+        """Every note of a begun change to this person's saves, the older apps' own first."""
+        older = sorted(self.older[0].glob(self.older[1])) if self.older else []
+        return [p for p in older if p != self.journal] + [self.journal]*self.journal.exists()
+
+    def begun(self, journal):
+        """What a note says, or None if it can't be read."""
+        note = read_state(journal, None)
+        try:
+            ios.check(isinstance(note, list) and note, "bad note")
+            for name, dest, new, before, *_ in note:
+                ios.check(name.isdecimal() and isinstance(new, str) and isinstance(before, (str, type(None))), "bad note")
+                ios.safe(self.data, dest)
+        except (TypeError, ValueError, AttributeError):
+            return None
+        return note
 
     def finish(self):
         """The first thing every run does: end a replacement a power cut left."""
-        if self.journal.exists() or self.stage.is_dir() and any(self.stage.iterdir()):
+        if self.journals() or self.stage.is_dir() and any(self.stage.iterdir()):
             with open(self.run/"save-adopt.lock", "a") as lock:
                 fcntl.flock(lock, fcntl.LOCK_EX)
                 if playing(self.run, self.own) or self.copying():
@@ -915,11 +960,22 @@ class Card:
                 self.unfinished()
 
     def unfinished(self):
-        """With save-adopt.lock held. Staged copies that no note names are left over from
-        a cut after the last step. bird-carry would take one for a half-done change."""
-        if note := read_state(self.journal, []):
-            self.settle(note)
-        for path in self.stage.iterdir() if self.stage.is_dir() else ():
+        """With save-adopt.lock held. A staged copy that no note names is left over from
+        a cut before the note or after the last step. bird-carry would take it for a
+        half-done change, so it goes. A person's old folder never does."""
+        notes = [(journal, self.begun(journal)) for journal in self.journals()]
+        for journal, note in notes:
+            if note is not None:
+                self.settle(note, journal)
+        left = list(self.stage.iterdir()) if self.stage.is_dir() else []
+        damaged = [journal for journal, note in notes if note is None]
+        old = left if damaged else [p for p in left if p.name.endswith("-old")]
+        if old:
+            self.set_aside(old)
+        for journal in damaged:
+            os.replace(journal, journal.with_suffix(".damaged"))
+            sync_dir(journal.parent)
+        for path in left:
             self.clear(path)
 
 
