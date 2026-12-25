@@ -1,0 +1,514 @@
+GLideN64: draw the screen once for each picture, not once for each refresh.
+
+A game that draws 20 or 30 pictures a second was drawn into the frontend's framebuffer, handed
+over and queued for the display 60 times. Each time cost the graphics chip as much as a new
+picture, and a picture that came a little late then waited a whole refresh more: the speed
+stood at exactly 50, 67 or 80 percent for long stretches. The core before had mupen-repeat.patch
+for this, and it went out together with that core. parallel-repeat.patch covers the other
+renderers only.
+
+The same buffer, texture, display registers and place on the screen, and nothing drawn or copied
+into the buffer since, is the same picture. The core then hands over none, which our RetroArch
+answers by drawing and queueing nothing (bird-repeat.patch). Everything the emulation counts by
+still happens at every refresh. Interlaced pictures, two buffers on one screen, a picture nobody
+saw (run-ahead), a loaded state and every fourth in a row are always drawn.
+
+Check: tools/cloud/check-n64-again.py.
+
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+index 39f01b9..60a2a07 100644
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -97,6 +97,9 @@ extern void riceRomClosed(void);
+ #ifdef HAVE_GLIDEN64
+ #include "../mupen64plus-video-gliden64/src/Graphics/VulkanContext/vk_device.h"
+ #include "../mupen64plus-video-gliden64/src/Graphics/VulkanContext/vk_ContextImpl.h"
++/* birdOS: a picture drawn while a context comes up is in nobody's framebuffer */
++extern void gli_fb_draw_again(void);
++static bool gliden64_first = true;
+ #endif
+ #ifdef HAVE_GLIDE64
+ #include "../glide2gl/src/Glitch64/glitch64_vk.h"
+@@ -1215,6 +1218,11 @@ void emu_step_render(void)
+     * us from feeding the frontend a stale buffer on the hidden frame. */
+    if (frame_hidden)
+    {
++#ifdef HAVE_GLIDEN64
++      /* birdOS: nobody saw it, so the next one is no repeat of it */
++      if (gfx_plugin == GFX_GLIDEN64 && frame_latched)
++         gli_fb_draw_again();
++#endif
+       frame_latched = false;
+       return;
+    }
+@@ -1424,6 +1432,9 @@ void reinit_gfx_plugin(void)
+     /* birdOS: the first time EmuThreadInit opens the renderer, in this very
+      * context. Opened again, it built every program twice. */
+     bool just_opened = false;
++#ifdef HAVE_GLIDEN64
++    gliden64_first = true;
++#endif
+     if(first_context_reset)
+     {
+         just_opened = initializing;
+@@ -4301,6 +4312,11 @@ void retro_run (void)
+          gfx_set_filtering();
+          EmuThreadInit();
+       }
++#ifdef HAVE_GLIDEN64
++      if (gliden64_first && gfx_plugin == GFX_GLIDEN64)
++         gli_fb_draw_again();
++      gliden64_first = false;
++#endif
+       
+ #ifdef HAVE_GLIDEN64
+       vr_aim_update();
+diff --git a/mupen64plus-video-gliden64/src/BufferCopy/RDRAMtoColorBuffer.cpp b/mupen64plus-video-gliden64/src/BufferCopy/RDRAMtoColorBuffer.cpp
+index 7738d70..0ff71fd 100644
+--- a/mupen64plus-video-gliden64/src/BufferCopy/RDRAMtoColorBuffer.cpp
++++ b/mupen64plus-video-gliden64/src/BufferCopy/RDRAMtoColorBuffer.cpp
+@@ -143,6 +143,7 @@ void RDRAMtoColorBuffer::_copyFromRDRAM(u32 _height, bool _fullAlpha)
+ 
+ 	if (!bCopy)
+ 		return;
++	m_pCurBuffer->m_unseen = true;
+ 
+ 	const u32 cycleType = gDP.otherMode.cycleType;
+ 	gDP.otherMode.cycleType = G_CYC_COPY;
+diff --git a/mupen64plus-video-gliden64/src/DisplayWindow.c b/mupen64plus-video-gliden64/src/DisplayWindow.c
+index b88bea1..16b2583 100644
+--- a/mupen64plus-video-gliden64/src/DisplayWindow.c
++++ b/mupen64plus-video-gliden64/src/DisplayWindow.c
+@@ -98,11 +98,13 @@ void gli_window_stop(void)
+ 	gli_window_gpu_stop();
+ }
+ 
+-void gli_window_swap_buffers(void)
++void gli_window_swap_buffers(bool _repeat)
+ {
+-	if (renderCallback)
+-		(*renderCallback)(1);
+-	retro_return(true);
++	if (!_repeat) {
++		if (renderCallback)
++			(*renderCallback)(1);
++		retro_return(true);
++	}
+ 
+ 	if (!RSP.LLE) {
+ 		if ((config.generalEmulation.hacks & hack_doNotResetOtherModeL) == 0)
+diff --git a/mupen64plus-video-gliden64/src/DisplayWindow.h b/mupen64plus-video-gliden64/src/DisplayWindow.h
+index 62a4e85..6996d55 100644
+--- a/mupen64plus-video-gliden64/src/DisplayWindow.h
++++ b/mupen64plus-video-gliden64/src/DisplayWindow.h
+@@ -29,7 +29,9 @@ typedef struct gli_window
+ 
+ extern gli_window g_window;
+ 
+-void gli_window_swap_buffers(void);
++/* @_repeat: the picture is the one before and was not drawn. The frontend is told so, and
++ * everything the emulation counts by still happens. */
++void gli_window_swap_buffers(bool _repeat);
+ void gli_window_set_size_now(u32 _width, u32 _height);
+ 
+ /* DisplayWindowGpu.c; the drawer's in GraphicsDrawer.cpp */
+@@ -50,7 +52,7 @@ void gli_gl_reset_error(void);
+ class DisplayWindow
+ {
+ public:
+-	void swapBuffers() { gli_window_swap_buffers(); }
++	void swapBuffers(bool _repeat = false) { gli_window_swap_buffers(_repeat); }
+ 	void updateScale();
+ 
+ 	f32 getScaleX() const { return g_window.scaleX; }
+diff --git a/mupen64plus-video-gliden64/src/FrameBuffer.cpp b/mupen64plus-video-gliden64/src/FrameBuffer.cpp
+index 0b4128a..b04f921 100644
+--- a/mupen64plus-video-gliden64/src/FrameBuffer.cpp
++++ b/mupen64plus-video-gliden64/src/FrameBuffer.cpp
+@@ -46,6 +46,7 @@ FrameBuffer::FrameBuffer()
+ {
+ 	memset(static_cast<gli_fb *>(this), 0, sizeof(gli_fb));
+ 	m_loadType = LOADTYPE_BLOCK;
++	m_unseen = true;
+ 	m_pTexture = gli_textures_add_fb(u32(config.video.multisampling != 0 ?
+ 		textureTarget::TEXTURE_2D_MULTISAMPLE : textureTarget::TEXTURE_2D));
+ 	m_FBO = u32(gfxContext.createFramebuffer());
+@@ -452,6 +453,7 @@ void FrameBufferList::init()
+ 	 m_prevColorImageHeight = 0;
+ 	 m_overscan.init();
+ 	 gli_vi_state_init(&m_rdpUpdate);
++	 drawAgain();
+ }
+ 
+ void FrameBufferList::destroy() {
+@@ -462,6 +464,7 @@ void FrameBufferList::destroy() {
+ 	gli_StereoFrames_destroy();
+ 	m_pCurrent = nullptr;
+ 	m_pCopy = nullptr;
++	drawAgain();
+ 	m_overscan.destroy();
+ }
+ 
+@@ -474,6 +477,7 @@ void FrameBufferList::setBufferChanged(f32 _maxY)
+ 		m_pCurrent->m_height = max(m_pCurrent->m_height, gDP.colorImage.height);
+ 		m_pCurrent->m_cfb = false;
+ 		m_pCurrent->m_changed = true;
++		m_pCurrent->m_unseen = true;
+ 		m_pCurrent->m_copiedToRdram = false;
+ 	}
+ }
+@@ -706,6 +710,7 @@ void FrameBufferList::saveBuffer(u32 _address, u16 _format, u16 _size, u16 _widt
+ 		gli_StereoFrames_noteEntered(m_pCurrent->m_startAddress);
+ 	m_pCurrent->m_isPauseScreen = m_pCurrent->m_isOBScreen = false;
+ 	m_pCurrent->m_copied = false;
++	m_pCurrent->m_unseen = true;
+ 	m_pCurrent->m_swapCount = wnd.getBuffersSwapCount();
+ }
+ 
+@@ -1026,6 +1031,38 @@ void FrameBufferList::OverscanBuffer::draw(u32 _fullHeight, bool _PAL, s32 _x, u
+ 	drawer.copyTexturedRect(blitParams);
+ }
+ 
++/* birdOS: would drawing the screen give the picture it shows already? Many games keep one
++ * picture for two or three refreshes, and drawing it again costs as much as a new one. The
++ * core then says "the same again", and the frontend draws and queues nothing. In any doubt
++ * it is new, and every fourth is drawn whatever happens. */
++bool FrameBufferList::_isRepeat(FrameBuffer * _pBuffer, const RdpUpdateResult & _vi, const s32 * _src, const s32 * _dst)
++{
++	DisplayWindow & wnd = dwnd();
++	Shown now = {};
++	now.buffer = _pBuffer;
++	now.texture = u32(_pBuffer->m_pTexture->name);
++	now.status = *REG.VI_STATUS;
++	now.vi = _vi;
++	for (u32 i = 0; i < 4; ++i) {
++		now.coord[i] = _src[i];
++		now.coord[4 + i] = _dst[i];
++	}
++	now.coord[8] = static_cast<s32>(wnd.getWidth());
++	now.coord[9] = static_cast<s32>(wnd.getHeight());
++	now.coord[10] = static_cast<s32>(wnd.getScreenWidth());
++	now.coord[11] = static_cast<s32>(wnd.getScreenHeight());
++	now.coord[12] = static_cast<s32>(wnd.getHeightOffset());
++	const bool repeat = !_pBuffer->m_unseen && !VI.interlaced && (gDP.changed & CHANGED_CPU_FB_WRITE) == 0 &&
++		m_shown.repeats < 3 && m_shown.buffer == now.buffer && m_shown.texture == now.texture &&
++		m_shown.status == now.status && memcmp(&m_shown.vi, &now.vi, sizeof(now.vi)) == 0 &&
++		memcmp(m_shown.coord, now.coord, sizeof(now.coord)) == 0;
++	if (repeat)
++		now.repeats = m_shown.repeats + 1;
++	m_shown = now;
++	_pBuffer->m_unseen = false;
++	return repeat;
++}
++
+ extern "C" uint32_t RemoveFBBlackBars;
+ void FrameBufferList::renderBuffer()
+ {
+@@ -1038,6 +1075,7 @@ void FrameBufferList::renderBuffer()
+ 	if (!gli_vi_update(&m_rdpUpdate, &rdpRes)) {
+ 		gfxContext.bindFramebuffer(bufferTarget::DRAW_FRAMEBUFFER(), ObjectHandle::defaultFramebuffer);
+ 		gfxContext.clearColorBuffer(0.0f, 0.0f, 0.0f, 0.0f);
++		drawAgain();
+ 		dwnd().swapBuffers();
+ 		if (m_pCurrent != nullptr)
+ 			gfxContext.bindFramebuffer(bufferTarget::DRAW_FRAMEBUFFER(), ObjectHandle(m_pCurrent->m_FBO));
+@@ -1114,7 +1152,12 @@ void FrameBufferList::renderBuffer()
+ 	const u32 eyes = config.stereo.mode == stereoBothEyes ? 2U : 1U;
+ 	const s32 eyeWidth = static_cast<s32>(wnd.getScreenWidth());
+ 	const bool overscan = config.frameBufferEmulation.enableOverscan != 0;
+-	for (u32 eye = 0; eye < eyes; ++eye) {
++	bool repeat = false;
++	if (pNextBuffer != nullptr || eyes != 1 || gliden64_vulkan_enabled())
++		drawAgain();
++	else
++		repeat = _isRepeat(pBuffer, rdpRes, srcCoord, dstCoord);
++	for (u32 eye = repeat ? eyes : 0; eye < eyes; ++eye) {
+ 		const s32 eyeOffset = static_cast<s32>(eye) * eyeWidth;
+ 		const s32 dstOffset = overscan ? 0 : eyeOffset;
+ 		const u32 dstWidth = overscan ? m_overscan.getBufferWidth() : m_overscan.getBufferWidth() * eyes;
+@@ -1206,7 +1249,7 @@ void FrameBufferList::renderBuffer()
+ 		gli_gSPStereoEndFrame();
+ 	// Immersive mode: tell the headset which head pose this picture was drawn for
+ 	gli_gSPImmersivePresent(pBuffer->m_startAddress);
+-	wnd.swapBuffers();
++	wnd.swapBuffers(repeat);
+ 	if (m_pCurrent != nullptr) {
+ 		gfxContext.bindFramebuffer(bufferTarget::DRAW_FRAMEBUFFER(), ObjectHandle(m_pCurrent->m_FBO));
+ 	}
+@@ -1455,6 +1498,11 @@ void gli_fb_render(void)
+ 	frameBufferList().renderBuffer();
+ }
+ 
++void gli_fb_draw_again(void)
++{
++	frameBufferList().drawAgain();
++}
++
+ void gli_fb_clear_changed(void)
+ {
+ 	frameBufferList().clearBuffersChanged();
+diff --git a/mupen64plus-video-gliden64/src/FrameBuffer.h b/mupen64plus-video-gliden64/src/FrameBuffer.h
+index 83561dd..fba1b10 100644
+--- a/mupen64plus-video-gliden64/src/FrameBuffer.h
++++ b/mupen64plus-video-gliden64/src/FrameBuffer.h
+@@ -69,6 +69,8 @@ public:
+ 	void setCurrent(FrameBuffer * _pCurrent) { m_pCurrent = _pCurrent; }
+ 	void updateCurrentBufferEndAddress();
+ 	void renderBuffer();
++	/** birdOS: the next picture counts as new, whatever it shows */
++	void drawAgain() { m_shown.buffer = nullptr; }
+ 	void setBufferChanged(f32 _maxY);
+ 	void clearBuffersChanged();
+ 	void setCurrentDrawBuffer() const;
+@@ -139,6 +141,16 @@ private:
+ 
+ 	typedef gli_vi_result RdpUpdateResult;
+ 	gli_vi_state m_rdpUpdate;
++
++	/* birdOS: what the last picture was drawn from */
++	struct Shown
++	{
++		const FrameBuffer * buffer;
++		u32 texture, status, repeats;
++		RdpUpdateResult vi;
++		s32 coord[13];
++	} m_shown = {};
++	bool _isRepeat(FrameBuffer * _pBuffer, const RdpUpdateResult & _vi, const s32 * _src, const s32 * _dst);
+ };
+ 
+ inline
+diff --git a/mupen64plus-video-gliden64/src/PluginAPI.c b/mupen64plus-video-gliden64/src/PluginAPI.c
+index f43ceba..0a51387 100644
+--- a/mupen64plus-video-gliden64/src/PluginAPI.c
++++ b/mupen64plus-video-gliden64/src/PluginAPI.c
+@@ -143,6 +143,7 @@ EXPORT void CALL gliden64UpdateScreen(void)
+ 
+ EXPORT void CALL gliden64ViStatusChanged(void)
+ {
++	gli_fb_draw_again(); /* also called after a state load */
+ }
+ 
+ EXPORT void CALL gliden64ViWidthChanged(void)
+diff --git a/mupen64plus-video-gliden64/src/gli_fb_rdram.h b/mupen64plus-video-gliden64/src/gli_fb_rdram.h
+index cd5f37c..d2641be 100644
+--- a/mupen64plus-video-gliden64/src/gli_fb_rdram.h
++++ b/mupen64plus-video-gliden64/src/gli_fb_rdram.h
+@@ -40,6 +40,7 @@ typedef struct gli_fb
+ 	u8 m_fingerprint;
+ 	u8 m_cleared;
+ 	u8 m_changed;
++	u8 m_unseen; /* birdOS: may hold something the screen has not shown */
+ 	u8 m_cfb;
+ 	u8 m_isDepthBuffer;
+ 	u8 m_isPauseScreen;
+diff --git a/mupen64plus-video-gliden64/src/gli_framebuffer.h b/mupen64plus-video-gliden64/src/gli_framebuffer.h
+index c471f92..51ee383 100644
+--- a/mupen64plus-video-gliden64/src/gli_framebuffer.h
++++ b/mupen64plus-video-gliden64/src/gli_framebuffer.h
+@@ -1,102 +1,104 @@
+-#ifndef GLI_FRAMEBUFFER_H
+-#define GLI_FRAMEBUFFER_H
+-
+-#include <stddef.h>
+-#include <boolean.h>
+-#include "Types.h"
+-#include "PluginAPI.h"
+-
+-#ifdef __cplusplus
+-extern "C" {
+-#endif
+-
+-struct FrameBuffer;
+-struct DepthBuffer;
+-
+-/* a graphics::ShaderProgram, opaque to C */
+-struct gli_cprog;
+-
+-/* The buffer lists, for C command handlers */
+-void gli_fb_set_color_image(u32 _address, u32 _format, u32 _size, u32 _width);
+-void gli_fb_fill_rdram(s32 _ulx, s32 _uly, s32 _lrx, s32 _lry);
+-void gli_fb_set_changed(f32 _maxY);
+-void gli_fb_stereo_sync(void);
+-void gli_fb_full_sync(bool _lle);
+-bool gli_fb_check_texture(u32 _address, u32 _width, u32 _bytes);
+-void gli_depth_set_image(u32 _address);
+-void gli_fb_clear_depth_buffer(struct DepthBuffer *_pDepthBuffer);
+-void gli_fb_attach_depth_buffer(void);
+-void gli_fb_set_is_depth(struct FrameBuffer *_pBuffer);
+-void gli_depth_set_cleared(bool _cleared);
+-struct FrameBuffer *gli_fb_find(u32 _address);
+-struct FrameBuffer *gli_fb_current(void);
+-/* a buffer's plain state, NULL for none */
+-struct gli_fb *gli_fb_of(struct FrameBuffer *_pBuffer);
+-/* the current buffer as C reads it, NULL for none; whether it has a depth
+- * buffer; whether a buffer starts at @_address */
+-const struct gli_fb *gli_fb_current_info(void);
+-bool gli_fb_current_has_depth(void);
+-bool gli_fb_is_at(u32 _address);
+-bool gli_fb_is_cpu(const struct FrameBuffer *_pBuffer);
+-void gli_fb_remove(u32 _address);
+-/* the buffer copied from while it is drawn to; NULL for none */
+-void gli_fb_set_copy_buffer(struct FrameBuffer *_pBuffer);
+-/* a buffer other than the current one to borrow, for a blit */
+-struct FrameBuffer *gli_fb_find_tmp(u32 _address);
+-u32 gli_fb_start_address(const struct FrameBuffer *_pBuffer);
+-bool gli_fb_has_texture(const struct FrameBuffer *_pBuffer);
+-/* copies the color image into *_ppLeftEye, made or remade to fit */
+-bool gli_fb_stereo_copy(struct FrameBuffer *_pBuffer, struct FrameBuffer **_ppLeftEye);
+-void gli_fb_stereo_delete(struct FrameBuffer *_pBuffer);
+-void gli_fb_delete(struct FrameBuffer *_pBuffer);
+-/* a buffer the size of _pMainBuffer for the post-processors to draw into */
+-struct FrameBuffer *gli_fb_pp_create(const struct FrameBuffer *_pMainBuffer);
+-/* the scales from N64 to screen coordinates of @_pBuffer */
+-void gli_fb_coords_scales(const struct FrameBuffer *_pBuffer, f32 *_x, f32 *_y);
+-void gli_fb_pp_draw(struct FrameBuffer *_pBuffer, struct FrameBuffer *_pResult, struct gli_cprog *_pShader);
+-void gli_fb_make_current(u32 _address);
+-void gli_fb_bind_draw(const struct FrameBuffer *_pBuffer);
+-void gli_fb_set_current_draw_buffer(void);
+-bool gli_fb_copy_depth(u32 _address);
+-u32 gli_fb_width(const struct FrameBuffer *_pBuffer);
+-bool gli_fb_is_valid_scanout(struct FrameBuffer *_pBuffer);
+-bool gli_fb_rendered_uncopied(const struct FrameBuffer *_pBuffer);
+-void gli_fb_copy_rdram(struct FrameBuffer *_pBuffer);
+-bool gli_fb_depth_width_differs(u32 _address, u32 _width);
+-void gli_fb_vi_resized(u32 _widthPrev, u32 _width);
+-void gli_fb_save_cpu_buffer(u32 _address, u32 _size, u32 _width);
+-void gli_fb_copy_from_rdram(u32 _address, bool _useAlpha);
+-void gli_fb_render(void);
+-void gli_fb_clear_changed(void);
+-bool gli_FBInfo_supported(void);
+-void gli_fb_add_address(u32 _address, u32 _size);
+-bool gli_fb_is_depth(const struct FrameBuffer *_pBuffer);
+-void gli_fb_copy_depth_chunk(u32 _address);
+-void gli_fb_copy_chunk(u32 _address);
+-void gli_fb_copy_to_rdram(u32 _address, bool _sync);
+-void gli_fb_fill_info(void *_pinfo, u32 _size);
+-bool gli_depth_current(u32 *_address, u32 *_width);
+-void gli_window_start(void);
+-void gli_window_stop(void);
+-void gli_window_set_size(u32 _width, u32 _height);
+-void gli_window_destroy_gfx_context(void);
+-void gli_window_reinit_gfx_context(void);
+-bool gli_window_resize(void);
+-void gli_window_update_scale(void);
+-bool gli_window_is_adjust_screen(void);
+-f32 gli_window_adjust_scale(void);
+-u32 gli_window_swap_count(void);
+-s32 gli_gfx_max_texture_size(void);
+-void gli_gfx_touch_error(void);
+-void gli_gfx_clear_color(void);
+-void gli_gfx_set_no_near_clip(bool _noNearClip);
+-/* the clamp mode: 0 clipping, 1 no near plane clipping, 2 no clipping;
+- * whether polygon offset fill is on */
+-u32 gli_gfx_clamp_mode(void);
+-bool gli_gfx_polygon_offset_fill(void);
+-
+-#ifdef __cplusplus
+-}
+-#endif
+-
+-#endif
++#ifndef GLI_FRAMEBUFFER_H
++#define GLI_FRAMEBUFFER_H
++
++#include <stddef.h>
++#include <boolean.h>
++#include "Types.h"
++#include "PluginAPI.h"
++
++#ifdef __cplusplus
++extern "C" {
++#endif
++
++struct FrameBuffer;
++struct DepthBuffer;
++
++/* a graphics::ShaderProgram, opaque to C */
++struct gli_cprog;
++
++/* The buffer lists, for C command handlers */
++void gli_fb_set_color_image(u32 _address, u32 _format, u32 _size, u32 _width);
++void gli_fb_fill_rdram(s32 _ulx, s32 _uly, s32 _lrx, s32 _lry);
++void gli_fb_set_changed(f32 _maxY);
++void gli_fb_stereo_sync(void);
++void gli_fb_full_sync(bool _lle);
++bool gli_fb_check_texture(u32 _address, u32 _width, u32 _bytes);
++void gli_depth_set_image(u32 _address);
++void gli_fb_clear_depth_buffer(struct DepthBuffer *_pDepthBuffer);
++void gli_fb_attach_depth_buffer(void);
++void gli_fb_set_is_depth(struct FrameBuffer *_pBuffer);
++void gli_depth_set_cleared(bool _cleared);
++struct FrameBuffer *gli_fb_find(u32 _address);
++struct FrameBuffer *gli_fb_current(void);
++/* a buffer's plain state, NULL for none */
++struct gli_fb *gli_fb_of(struct FrameBuffer *_pBuffer);
++/* the current buffer as C reads it, NULL for none; whether it has a depth
++ * buffer; whether a buffer starts at @_address */
++const struct gli_fb *gli_fb_current_info(void);
++bool gli_fb_current_has_depth(void);
++bool gli_fb_is_at(u32 _address);
++bool gli_fb_is_cpu(const struct FrameBuffer *_pBuffer);
++void gli_fb_remove(u32 _address);
++/* the buffer copied from while it is drawn to; NULL for none */
++void gli_fb_set_copy_buffer(struct FrameBuffer *_pBuffer);
++/* a buffer other than the current one to borrow, for a blit */
++struct FrameBuffer *gli_fb_find_tmp(u32 _address);
++u32 gli_fb_start_address(const struct FrameBuffer *_pBuffer);
++bool gli_fb_has_texture(const struct FrameBuffer *_pBuffer);
++/* copies the color image into *_ppLeftEye, made or remade to fit */
++bool gli_fb_stereo_copy(struct FrameBuffer *_pBuffer, struct FrameBuffer **_ppLeftEye);
++void gli_fb_stereo_delete(struct FrameBuffer *_pBuffer);
++void gli_fb_delete(struct FrameBuffer *_pBuffer);
++/* a buffer the size of _pMainBuffer for the post-processors to draw into */
++struct FrameBuffer *gli_fb_pp_create(const struct FrameBuffer *_pMainBuffer);
++/* the scales from N64 to screen coordinates of @_pBuffer */
++void gli_fb_coords_scales(const struct FrameBuffer *_pBuffer, f32 *_x, f32 *_y);
++void gli_fb_pp_draw(struct FrameBuffer *_pBuffer, struct FrameBuffer *_pResult, struct gli_cprog *_pShader);
++void gli_fb_make_current(u32 _address);
++void gli_fb_bind_draw(const struct FrameBuffer *_pBuffer);
++void gli_fb_set_current_draw_buffer(void);
++bool gli_fb_copy_depth(u32 _address);
++u32 gli_fb_width(const struct FrameBuffer *_pBuffer);
++bool gli_fb_is_valid_scanout(struct FrameBuffer *_pBuffer);
++bool gli_fb_rendered_uncopied(const struct FrameBuffer *_pBuffer);
++void gli_fb_copy_rdram(struct FrameBuffer *_pBuffer);
++bool gli_fb_depth_width_differs(u32 _address, u32 _width);
++void gli_fb_vi_resized(u32 _widthPrev, u32 _width);
++void gli_fb_save_cpu_buffer(u32 _address, u32 _size, u32 _width);
++void gli_fb_copy_from_rdram(u32 _address, bool _useAlpha);
++void gli_fb_render(void);
++void gli_fb_clear_changed(void);
++/* birdOS: the next picture counts as new, whatever it shows */
++void gli_fb_draw_again(void);
++bool gli_FBInfo_supported(void);
++void gli_fb_add_address(u32 _address, u32 _size);
++bool gli_fb_is_depth(const struct FrameBuffer *_pBuffer);
++void gli_fb_copy_depth_chunk(u32 _address);
++void gli_fb_copy_chunk(u32 _address);
++void gli_fb_copy_to_rdram(u32 _address, bool _sync);
++void gli_fb_fill_info(void *_pinfo, u32 _size);
++bool gli_depth_current(u32 *_address, u32 *_width);
++void gli_window_start(void);
++void gli_window_stop(void);
++void gli_window_set_size(u32 _width, u32 _height);
++void gli_window_destroy_gfx_context(void);
++void gli_window_reinit_gfx_context(void);
++bool gli_window_resize(void);
++void gli_window_update_scale(void);
++bool gli_window_is_adjust_screen(void);
++f32 gli_window_adjust_scale(void);
++u32 gli_window_swap_count(void);
++s32 gli_gfx_max_texture_size(void);
++void gli_gfx_touch_error(void);
++void gli_gfx_clear_color(void);
++void gli_gfx_set_no_near_clip(bool _noNearClip);
++/* the clamp mode: 0 clipping, 1 no near plane clipping, 2 no clipping;
++ * whether polygon offset fill is on */
++u32 gli_gfx_clamp_mode(void);
++bool gli_gfx_polygon_offset_fill(void);
++
++#ifdef __cplusplus
++}
++#endif
++
++#endif
