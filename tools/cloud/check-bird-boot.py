@@ -15,6 +15,7 @@ With BROTLI_TGZ, the archive that build.sh names, IMAGE needs held_core=1 too, a
 kernels of two halves for two cores (pair.py) are tested as well, with SPLIT instead of the zstd kernel.
 With TWO_PARTS=1 bird-boot is built in two parts (kernel/bird-boot/agreement.h), and what can happen to START is
 tested too.
+With LOADER, a finished loader file, it stops unless bird-boot and U-Boot are byte for byte the ones in it.
 With SPLIT, a directory of tools/kernel-split/order.py whose kernel has kernel-split.patch and
 BIRD_LATE_TEST, only starts with late code are tested (docs/KERNEL_SPLIT.md). IMAGE is not used
 then, and UBOOT_DIRECTORY needs the item small-kernel.
@@ -354,6 +355,8 @@ def main():
         run(BOOT / 'build.sh', archive, work / 'proper', UBOOT_SECTOR, work / 'build', stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL)
         loader = b''.join((work / 'build' / name).read_bytes() for name in ('bird-boot.bin', 'bird-boot.dtb'))
+        if os.environ.get('LOADER') and (loader.rstrip(b'\0') not in Path(os.environ['LOADER']).read_bytes() or proper not in Path(os.environ['LOADER']).read_bytes()):
+            sys.exit('FAIL not the bird-boot or the U-Boot of that file')
         def build_stage(name, *more):
             run(cc, '-O2', '-ffreestanding', '-nostdlib', '-static', '-mgeneral-regs-only', '-fno-stack-protector', *more,
                 '-Wl,-e,begin', f'-Wl,-Ttext={STAGE:#x}', '-Wl,--build-id=none', BOOT / 'check/first-stage.c', '-o', work / name)
