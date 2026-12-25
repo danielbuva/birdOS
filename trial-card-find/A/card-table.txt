@@ -1,0 +1,209 @@
+median (range), ms
+times n=3: menu 94 (93-94), storage 307 (303-311), apps 410 (400-410), initialized->card 47.1 (45.2-47.7) ms, CMD41 per start [3, 3, 3]
+find n=3: menu 93 (91-96), storage 293 (292-295), apps 400 (400-400), initialized->card 18.9 (18.4-24.1) ms, CMD41 per start [3, 3, 3]
+splitfind n=5: menu 91 (90-95), storage 317 (317-319), apps 420 (410-420), initialized->card 17.4 (16.3-17.6) ms, CMD41 per start [3, 3, 3, 3, 3]
+
+== ctimes-1: menu 93, storage 303, apps 400, initialized->card 45.2 ms, CMD41 3
+[    0.064092] sunxi-mmc 4021000.mmc: allocated mmc-pwrseq
+[    0.064173] sunxi-mmc 4021000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.076859] sunxi-mmc 4022000.mmc: Got CD GPIO
+[    0.077138] sunxi-mmc 4022000.mmc: initialized, max. request size: 2048 KB, uses new timings mode
+[    0.110470] mmc0: new high speed SDHC card at address 0001
+[    0.113131] bird-card: CMD52 at 0 us, took 826, answer 00000000, error -110
+[    0.113140] bird-card: CMD52 at 827 us, took 812, answer 00000000, error -110
+[    0.113147] bird-card: CMD0 at 3707 us, took 372, answer 00000000, error 0
+[    0.113154] bird-card: CMD8 at 6649 us, took 315, answer 000001aa, error 0
+[    0.113160] bird-card: CMD5 at 6966 us, took 3242, answer 00000000, error -110
+[    0.113167] bird-card: CMD55 at 10214 us, took 305, answer 00000120, error 0
+[    0.113173] bird-card: CMD41 at 10519 us, took 303, answer 40ff8000, error 0
+[    0.113180] bird-card: CMD0 at 12119 us, took 362, answer 40ff8000, error 0
+[    0.113186] bird-card: CMD8 at 15066 us, took 302, answer 000001aa, error 0
+[    0.113192] bird-card: CMD55 at 15371 us, took 301, answer 00000120, error 0
+[    0.113199] bird-card: CMD41 at 15673 us, took 304, answer 40ff8000, error 0
+[    0.113205] bird-card: CMD55 at 33775 us, took 326, answer 00000120, error 0
+[    0.113212] bird-card: CMD41 at 34102 us, took 307, answer c0ff8000, error 0
+[    0.113218] bird-card: CMD2 at 34412 us, took 522, answer --------, error 0
+[    0.113224] bird-card: CMD3 at 34942 us, took 309, answer --------, error 0
+[    0.113231] bird-card: CMD9 at 35252 us, took 529, answer --------, error 0
+[    0.113237] bird-card: CMD7 at 35785 us, took 313, answer 00000700, error 0
+[    0.113243] bird-card: CMD55 at 36101 us, took 308, answer 00000920, error 0
+[    0.113250] bird-card: CMD51 at 36412 us, took 572, answer 00000920, error 0
+[    0.113256] bird-card: CMD55 at 36986 us, took 309, answer 00000920, error 0
+[    0.113263] bird-card: CMD13 at 37295 us, took 1700, answer 00000920, error 0
+[    0.113269] bird-card: CMD6 at 38999 us, took 1738, answer 00000900, error 0
+[    0.113275] bird-card: CMD6 at 40739 us, took 1734, answer 00000900, error 0
+[    0.113282] bird-card: CMD55 at 42553 us, took 11, answer 00000920, error 0
+[    0.113288] bird-card: CMD6 at 42564 us, took 10, answer 00000920, error 0
+[    0.113294] bird-card: known at 45423 us
+[    0.116027] Checking disk(s):  /dev/mmcblk0p1
+[    0.148400] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.300309] sunxi-mmc 4021000.mmc: card claims to support voltages below defined range
+[    0.311020] mmc2: new high speed SDIO card at address 0001
+[    2.096356] rtw88_8821cs mmc2:0001:1: Firmware version 24.11.0, H2C version 12
+== ctimes-2: menu 94, storage 311, apps 410, initialized->card 47.1 ms, CMD41 3
+[    0.065283] sunxi-mmc 4021000.mmc: allocated mmc-pwrseq
+[    0.065375] sunxi-mmc 4021000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.076661] sunxi-mmc 4022000.mmc: Got CD GPIO
+[    0.076883] sunxi-mmc 4022000.mmc: initialized, max. request size: 2048 KB, uses new timings mode
+[    0.113644] mmc0: new high speed SDHC card at address 0001
+[    0.121499] Checking disk(s):  /dev/mmcblk0p1
+[    0.153919] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.296908] sunxi-mmc 4021000.mmc: card claims to support voltages below defined range
+[    0.307255] mmc2: new high speed SDIO card at address 0001
+[    2.137581] rtw88_8821cs mmc2:0001:1: Firmware version 24.11.0, H2C version 12
+== ctimes-3: menu 94, storage 307, apps 410, initialized->card 47.7 ms, CMD41 3
+[    0.066175] sunxi-mmc 4021000.mmc: allocated mmc-pwrseq
+[    0.066285] sunxi-mmc 4021000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.078482] sunxi-mmc 4022000.mmc: Got CD GPIO
+[    0.078711] sunxi-mmc 4022000.mmc: initialized, max. request size: 2048 KB, uses new timings mode
+[    0.113782] mmc0: new high speed SDHC card at address 0001
+[    0.119707] Checking disk(s):  /dev/mmcblk0p1
+[    0.152327] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.300227] sunxi-mmc 4021000.mmc: card claims to support voltages below defined range
+[    0.310563] mmc2: new high speed SDIO card at address 0001
+[    2.193318] rtw88_8821cs mmc2:0001:1: Firmware version 24.11.0, H2C version 12
+== cfind-1: menu 91, storage 292, apps 400, initialized->card 18.4 ms, CMD41 3
+[    0.064232] sunxi-mmc 4021000.mmc: allocated mmc-pwrseq
+[    0.064350] sunxi-mmc 4021000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.076298] sunxi-mmc 4022000.mmc: Got CD GPIO
+[    0.076526] sunxi-mmc 4022000.mmc: initialized, max. request size: 2048 KB, uses new timings mode
+[    0.083606] mmc0: new high speed SDHC card at address 0001
+[    0.087206] bird-card: CMD0 at 0 us, took 374, answer 00000000, error 0
+[    0.087215] bird-card: CMD8 at 1639 us, took 318, answer 000001aa, error 0
+[    0.087222] bird-card: CMD55 at 1962 us, took 303, answer 00000120, error 0
+[    0.087228] bird-card: CMD41 at 2266 us, took 303, answer 40ff8000, error 0
+[    0.087235] bird-card: CMD0 at 2573 us, took 363, answer 40ff8000, error 0
+[    0.087241] bird-card: CMD8 at 4270 us, took 310, answer 000001aa, error 0
+[    0.087248] bird-card: CMD55 at 4583 us, took 945, answer 00000120, error 0
+[    0.087254] bird-card: CMD41 at 5529 us, took 306, answer 40ff8000, error 0
+[    0.087261] bird-card: CMD55 at 6851 us, took 305, answer 00000120, error 0
+[    0.087267] bird-card: CMD41 at 7157 us, took 304, answer c0ff8000, error 0
+[    0.087273] bird-card: CMD2 at 7463 us, took 527, answer --------, error 0
+[    0.087280] bird-card: CMD3 at 7996 us, took 313, answer --------, error 0
+[    0.087286] bird-card: CMD9 at 8310 us, took 530, answer --------, error 0
+[    0.087292] bird-card: CMD7 at 8856 us, took 310, answer 00000700, error 0
+[    0.087299] bird-card: CMD55 at 9170 us, took 504, answer 00000920, error 0
+[    0.087305] bird-card: CMD51 at 9677 us, took 586, answer 00000920, error 0
+[    0.087312] bird-card: CMD55 at 10266 us, took 311, answer 00000920, error 0
+[    0.087318] bird-card: CMD13 at 10579 us, took 1706, answer 00000920, error 0
+[    0.087325] bird-card: CMD6 at 12289 us, took 1734, answer 00000900, error 0
+[    0.087331] bird-card: CMD6 at 14027 us, took 1733, answer 00000900, error 0
+[    0.087338] bird-card: CMD55 at 15834 us, took 11, answer 00000920, error 0
+[    0.087344] bird-card: CMD6 at 15846 us, took 10, answer 00000920, error 0
+[    0.087351] bird-card: known at 19619 us
+[    0.104697] Checking disk(s):  /dev/mmcblk0p1
+[    0.136987] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.298622] sunxi-mmc 4021000.mmc: card claims to support voltages below defined range
+[    0.310110] mmc2: new high speed SDIO card at address 0001
+[    2.120192] rtw88_8821cs mmc2:0001:1: Firmware version 24.11.0, H2C version 12
+== cfind-2: menu 96, storage 295, apps 400, initialized->card 24.1 ms, CMD41 3
+[    0.063986] sunxi-mmc 4021000.mmc: allocated mmc-pwrseq
+[    0.064040] sunxi-mmc 4021000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.077076] sunxi-mmc 4022000.mmc: Got CD GPIO
+[    0.077317] sunxi-mmc 4022000.mmc: initialized, max. request size: 2048 KB, uses new timings mode
+[    0.088641] mmc0: new high speed SDHC card at address 0001
+[    0.108849] Checking disk(s):  /dev/mmcblk0p1
+[    0.141052] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.294424] sunxi-mmc 4021000.mmc: card claims to support voltages below defined range
+[    0.305055] mmc2: new high speed SDIO card at address 0001
+[    2.116733] rtw88_8821cs mmc2:0001:1: Firmware version 24.11.0, H2C version 12
+== cfind-3: menu 93, storage 293, apps 400, initialized->card 18.9 ms, CMD41 3
+[    0.064556] sunxi-mmc 4021000.mmc: allocated mmc-pwrseq
+[    0.064664] sunxi-mmc 4021000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.077122] sunxi-mmc 4022000.mmc: Got CD GPIO
+[    0.077381] sunxi-mmc 4022000.mmc: initialized, max. request size: 2048 KB, uses new timings mode
+[    0.083458] mmc0: new high speed SDHC card at address 0001
+[    0.106504] Checking disk(s):  /dev/mmcblk0p1
+[    0.138644] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.298475] sunxi-mmc 4021000.mmc: card claims to support voltages below defined range
+[    0.309049] mmc2: new high speed SDIO card at address 0001
+[    2.153587] rtw88_8821cs mmc2:0001:1: Firmware version 24.11.0, H2C version 12
+== splitfind-1: menu 91, storage 317, apps 420, initialized->card 16.3 ms, CMD41 3
+[    0.105413] sunxi-mmc 4022000.mmc: Got CD GPIO
+[    0.105568] sunxi-mmc 4021000.mmc: allocated mmc-pwrseq
+[    0.105754] sunxi-mmc 4022000.mmc: initialized, max. request size: 2048 KB, uses new timings mode
+[    0.105765] sunxi-mmc 4021000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.123280] mmc0: new high speed SDHC card at address 0001
+[    0.127790] bird-card: CMD0 at 0 us, took 372, answer 00000000, error 0
+[    0.127829] bird-card: CMD8 at 1631 us, took 304, answer 000001aa, error 0
+[    0.127836] bird-card: CMD55 at 1938 us, took 303, answer 00000120, error 0
+[    0.127842] bird-card: CMD41 at 2242 us, took 302, answer 40ff8000, error 0
+[    0.127849] bird-card: CMD0 at 2547 us, took 362, answer 40ff8000, error 0
+[    0.127855] bird-card: CMD8 at 4167 us, took 303, answer 000001aa, error 0
+[    0.127862] bird-card: CMD55 at 4472 us, took 302, answer 00000120, error 0
+[    0.127868] bird-card: CMD41 at 4774 us, took 302, answer 40ff8000, error 0
+[    0.127874] bird-card: CMD55 at 6085 us, took 303, answer 00000120, error 0
+[    0.127880] bird-card: CMD41 at 6389 us, took 299, answer c0ff8000, error 0
+[    0.127887] bird-card: CMD2 at 6689 us, took 539, answer --------, error 0
+[    0.127893] bird-card: CMD3 at 7234 us, took 311, answer --------, error 0
+[    0.127899] bird-card: CMD9 at 7547 us, took 529, answer --------, error 0
+[    0.127906] bird-card: CMD7 at 8090 us, took 308, answer 00000700, error 0
+[    0.127912] bird-card: CMD55 at 8401 us, took 347, answer 00000920, error 0
+[    0.127918] bird-card: CMD51 at 8751 us, took 574, answer 00000920, error 0
+[    0.127924] bird-card: CMD55 at 9327 us, took 310, answer 00000920, error 0
+[    0.127930] bird-card: CMD13 at 9637 us, took 1705, answer 00000920, error 0
+[    0.127936] bird-card: CMD6 at 11345 us, took 1736, answer 00000900, error 0
+[    0.127943] bird-card: CMD6 at 13083 us, took 1736, answer 00000900, error 0
+[    0.127950] bird-card: CMD55 at 14893 us, took 10, answer 00000920, error 0
+[    0.127956] bird-card: CMD6 at 14903 us, took 9, answer 00000920, error 0
+[    0.127962] bird-card: known at 19623 us
+[    0.129488] Checking disk(s):  /dev/mmcblk0p1
+[    0.160885] bird-late: all 35 blocks there at 38606 ms, in place at 38663, 1 misses, longest 1669 us
+[    0.160922] bird-late: missed 0x963d60
+[    0.162757] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.335097] sunxi-mmc 4021000.mmc: card claims to support voltages below defined range
+[    0.347386] mmc2: new high speed SDIO card at address 0001
+[    2.118846] rtw88_8821cs mmc2:0001:1: Firmware version 24.11.0, H2C version 12
+== splitfind-2: menu 90, storage 318, apps 420, initialized->card 17.4 ms, CMD41 3
+[    0.105263] sunxi-mmc 4022000.mmc: Got CD GPIO
+[    0.105283] sunxi-mmc 4021000.mmc: allocated mmc-pwrseq
+[    0.105459] sunxi-mmc 4021000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.105596] sunxi-mmc 4022000.mmc: initialized, max. request size: 2048 KB, uses new timings mode
+[    0.123058] mmc0: new high speed SDHC card at address 0001
+[    0.129374] Checking disk(s):  /dev/mmcblk0p1
+[    0.160690] bird-late: all 35 blocks there at 38543 ms, in place at 38599, 1 misses, longest 1675 us
+[    0.160727] bird-late: missed 0x963d60
+[    0.162590] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.332351] sunxi-mmc 4021000.mmc: card claims to support voltages below defined range
+[    0.342676] mmc2: new high speed SDIO card at address 0001
+[    2.174701] rtw88_8821cs mmc2:0001:1: Firmware version 24.11.0, H2C version 12
+== splitfind-3: menu 91, storage 319, apps 420, initialized->card 17.6 ms, CMD41 3
+[    0.105155] sunxi-mmc 4022000.mmc: Got CD GPIO
+[    0.105192] sunxi-mmc 4021000.mmc: allocated mmc-pwrseq
+[    0.105376] sunxi-mmc 4021000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.105570] sunxi-mmc 4022000.mmc: initialized, max. request size: 2048 KB, uses new timings mode
+[    0.123072] mmc0: new high speed SDHC card at address 0001
+[    0.132847] Checking disk(s):  /dev/mmcblk0p1
+[    0.159242] bird-late: all 35 blocks there at 36369 ms, in place at 36424, 1 misses, longest 1563 us
+[    0.159277] bird-late: missed 0x963d60
+[    0.165865] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.339355] sunxi-mmc 4021000.mmc: card claims to support voltages below defined range
+[    0.350597] mmc2: new high speed SDIO card at address 0001
+[    2.183841] rtw88_8821cs mmc2:0001:1: Firmware version 24.11.0, H2C version 12
+== splitfind-4: menu 93, storage 317, apps 410, initialized->card 17.4 ms, CMD41 3
+[    0.105332] sunxi-mmc 4022000.mmc: Got CD GPIO
+[    0.105390] sunxi-mmc 4021000.mmc: allocated mmc-pwrseq
+[    0.105533] sunxi-mmc 4021000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.105667] sunxi-mmc 4022000.mmc: initialized, max. request size: 2048 KB, uses new timings mode
+[    0.123372] mmc0: new high speed SDHC card at address 0001
+[    0.129993] Checking disk(s):  /dev/mmcblk0p1
+[    0.159127] bird-late: all 35 blocks there at 37038 ms, in place at 37094, 1 misses, longest 1672 us
+[    0.159161] bird-late: missed 0x963d60
+[    0.163144] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.338119] sunxi-mmc 4021000.mmc: card claims to support voltages below defined range
+[    0.348448] mmc2: new high speed SDIO card at address 0001
+[    2.166598] rtw88_8821cs mmc2:0001:1: Firmware version 24.11.0, H2C version 12
+== splitfind-5: menu 95, storage 317, apps 420, initialized->card 17.6 ms, CMD41 3
+[    0.105894] sunxi-mmc 4022000.mmc: Got CD GPIO
+[    0.106135] sunxi-mmc 4022000.mmc: initialized, max. request size: 2048 KB, uses new timings mode
+[    0.106174] sunxi-mmc 4021000.mmc: allocated mmc-pwrseq
+[    0.106273] sunxi-mmc 4021000.mmc: initialized, max. request size: 16384 KB, uses new timings mode
+[    0.123223] mmc0: new high speed SDHC card at address 0001
+[    0.129552] Checking disk(s):  /dev/mmcblk0p1
+[    0.159496] bird-late: all 35 blocks there at 38796 ms, in place at 38851, 2 misses, longest 1670 us
+[    0.159530] bird-late: missed 0x93c480
+[    0.159536] bird-late: missed 0x963d60
+[    0.162758] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+[    0.341586] sunxi-mmc 4021000.mmc: card claims to support voltages below defined range
+[    0.353661] mmc2: new high speed SDIO card at address 0001
+[    2.173090] rtw88_8821cs mmc2:0001:1: Firmware version 24.11.0, H2C version 12
