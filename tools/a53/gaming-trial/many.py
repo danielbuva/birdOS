@@ -289,6 +289,7 @@ def once(rel, arm, cross=False, seed=False):   # seed: the installed core plays 
             s, a, b = (x.replace('%20', ' ') for x in l.split())
             if rel.startswith(s+'/'): sp.run(['mount', '--bind', a if a[0] == '/' else L+a, b], check=True); mounts.append(b)
         open(L+'env', 'w').write(r(f'{L}arms/{arm}/env')+'\n' if r(f'{L}arms/{arm}/env') else '')   # read by the wrapper around RetroArch
+        if os.environ.get('SNDREC'): f = L+'shots/'+name+'.core.pcm'; os.path.exists(f) and os.unlink(f); open(L+'env', 'a').write(f'export SNDREC={f}\n')   # what the core hands over, first start only: core-sound.py
         open(L+'mode', 'w').write('' if psp else 'run.so'); os.path.exists(L+'clock') and os.unlink(L+'clock')
         if GPU: open(GPU, 'w').write('1')
         if not cross: o['start'] = launch(rel); keep = play(o, name, psp); LOG and not os.environ.get('KEEP') == 'now' and emulator() and inside(o, name, rel)

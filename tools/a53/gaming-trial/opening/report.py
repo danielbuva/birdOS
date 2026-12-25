@@ -1,0 +1,21 @@
+# Host: python3 report.py out    The medians a run gives, ms. Times of a start are from the A press.
+import collections, json, os, re, statistics as S, sys
+D = sys.argv[1]
+def rows(name):
+    p = os.path.join(D, name); return [json.loads(l) for l in open(p)] if os.path.exists(p) else []
+for name, title in (('build20.jsonl', 'build 20'), ('player.jsonl', 'small player')):
+    T = collections.defaultdict(list); bad = 0
+    for i, d in enumerate(rows(name)):
+        if 'error' in d: bad += 1; continue
+        core, way, n = d['label'].rsplit('-', 2)
+        if way == 'warm' and n == '1': continue   # the first warm start only notes which files a start maps
+        T[core, way].append((d.get('sound'), d.get('picture')))
+    for (core, way), v in T.items():
+        med = lambda i: round(S.median(x[i] for x in v if x[i] is not None)) if any(x[i] is not None for x in v) else None
+        print(f'{title} | {core} | {way} | sound {med(0)} | picture {med(1)} | n={len(v)}')
+    if bad: print(f'{title}: {bad} starts FAILED')
+E = collections.defaultdict(list)
+for d in rows('exits.jsonl'): E[d['label']].append(d['menu'])
+for k, v in E.items(): print(f'exit | {k} | menu {round(S.median(v))} ({min(v)} to {max(v)}) | n={len(v)}')
+for l in open(os.path.join(D, 'run.log')):
+    if re.search('SP1|PASS|STOP|FAILED|MISSING', l): print(l.rstrip())
