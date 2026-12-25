@@ -20,6 +20,7 @@ Nothing is published until dani says so. To install it, see
 - **Joining Wi-Fi is barely tested**, on very few networks. PortMaster needs it to
   download games.
 - **The console may restart by itself.** We saw it once and do not know why.
+- **Nintendo DS games need your own DraStic.** It is not included. [How to add it](INSTALL.md#add-your-games).
 - **There is no TV output yet.**
 - **Many game systems were never tried on a console with this version.** Tell us
   which ones work.
@@ -82,9 +83,11 @@ The rest of this page is for the people building birdOS.
   the image. The older loaders are no longer supported.
 - **BIRD size:** 128 MiB for good (dani, 2026-12-25), also in the public release. No update can change it, so
   [no build may take more than its half](UPDATE_SPACE_BUDGET.md#a-builds-half-of-bird), and signing refuses one that does.
-- **DraStic is included**, although its author has not given permission yet.
-  Credit Exophase in the notices. If they object, withdraw the image and
-  publish one without it.
+- **DraStic is not included** (dani, 2026-12-25, replacing 2026-12-22). Its author
+  did not answer dani's request. A person can add their own copy, in the folder
+  `DraStic` on BIRD-DATA ([what birdOS needs](DSPERATE.md#adding-your-own-drastic)),
+  and the card page, the install guide and the handheld say so. No link and no hint
+  where to get one, unless its author offers it officially.
 - **Update key:** testers' consoles trust the final release key from the
   first alpha, plus a spare key kept offline. The spare only saves testers from
   a reinstall if their build [can update itself](#updating-an-alpha). No private
@@ -155,7 +158,6 @@ M15 to M17 are there because dani asked for them, not because a tester could be 
 | Confirm the alpha still ships loader `fe50103b` | A runs the faster `next-b`. A loader never changes by update, so testers would keep the one in the image |
 | HDMI stays hidden until tried | [Device checks](HDMI.md#on-a-handheld) not run |
 | Box64 and Box86 with the replaced x86 files | Checked as files only |
-| Ask for DraStic permission | Not sent. The alpha does not wait for the answer |
 
 #### Can wait
 
@@ -169,7 +171,7 @@ the cause of C's one restart.
 
 1. Later, when the features are enough: say what the alpha holds (M1).
 2. Look through the [mascot check](../brand/README.md) results, once they are in (M18).
-3. Optional: send the DraStic request. Only if those apps are listed: Habbening's OK for the Brattoi
+3. Only if those apps are listed: Habbening's OK for the Brattoi
    logo, and RetroAchievements listing "birdOS-Offline".
 
 **At the Mac, about ten minutes**
@@ -265,7 +267,7 @@ From here nobody should have to reflash, so these must be final first.
 | What happens when a new build hangs before its rescue check. Today that needs a card reader. Recommended: the loader tries a new build once and falls back | Open: dani's decision, with the loader |
 | The release keys and how a lost or leaked one is replaced | Set at alpha, to be confirmed |
 | The save recovery messages never show in normal play ([decision 3](../DEV_PLAN.md#decisions-for-dani)) | Medium |
-| A lawyer's answers on DraStic's save hook, non-commercial cores and AI-written code ([list](DISTRIBUTION_READINESS.md#licence-duties-once-images-are-published)) | Only dani |
+| A lawyer's answers on our save hook inside a person's DraStic, non-commercial cores and AI-written code ([list](DISTRIBUTION_READINESS.md#licence-duties-once-images-are-published)) | Only dani |
 | Another download host: GitHub Pages allows about 100 GB a month ([CHOICES](CHOICES.md#where-the-parts-live)) | Small |
 | The [pre-release architecture pass](BOOT_CONTRACT.md#pre-release-architecture-pass-deferred) and the [first-image gates](BOOT_CONTRACT.md#first-image-proposed-owner-review) | Large |
 

@@ -92,11 +92,17 @@ class Card:
         self.put("usr/lib/libretro/snes9x_libretro.info")
         self.put("usr/lib/bird/core-id/snes9x", "0" * 64 + "_" + "0" * 64 + "\n")
         for name in ("usr/bin/retroarch", "usr/bin/ppsspp", "usr/bin/start_drastic.sh", "usr/bin/bash", "usr/bin/mpv",
-                     "usr/config/drastic/drastic", "flash/bird/bird-mpv-player.sh", "flash/bird/bird-mpv-controls",
+                     "flash/bird/bird-mpv-player.sh", "flash/bird/bird-mpv-controls",
                      "flash/bird/bird-input-tester", "usr/lib/koreader/luajit"):
             self.program(name)
         self.put("usr/lib/koreader/reader.lua")
         self.put("usr/lib/libdrastouch.so")
+        # The person's own DraStic (bird-drastic.h): its sizes and build ID.
+        for name, size in (("drastic", 1581200), ("system/drastic_bios_arm7.bin", 16384),
+                           ("system/drastic_bios_arm9.bin", 4096), ("drastic_logo_0.raw", 120000),
+                           ("drastic_logo_1.raw", 120000), ("game_database.xml", 1)):
+            build = bytes.fromhex("7a5e0e5fc6e52e6e8f5499c3d4d667ef51db0748") if name == "drastic" else b""
+            self.put(f"storage/bird-data/DraStic/{name}", build.ljust(size, b"\0")).chmod(0o755)
         self.put("storage/roms/ports/PortMaster/.bird-release-complete", "one\n")
         self.put("run/bird/ports-ready", "one\n")
         self.put("flash/bird/bird-kiosk", f'#!/bin/sh\n: >"{self.top}/run/bird/kr"\n'

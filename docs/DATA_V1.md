@@ -10,6 +10,7 @@ configuration parser is involved.
 | Location | Owner and compatibility |
 | --- | --- |
 | ROMS/<system>/, ROMS/bios/, ROMS/Ports/ | User content. Preserve exact filenames and sidecars. Use the existing [library aliases](LIBRARY_INDEX.md) only on import. No MUOS folder required on new media. |
+| DraStic/ | The person's own copy of DraStic, if they added one. Never written, replaced or removed. |
 | MEDIA/LISTEN, MEDIA/READ, MEDIA/WATCH | User music, books and video. Keep book sidecars with the book, KOReader settings under STORAGE .config/koreader, both MPV watch_later trees and the private bird-positions tree. |
 | Saves/[owner/]<ROM-relative path>/ | User SRAM and related files. The final directory includes the ROM extension. Share only across providers with a compatible format. |
 | States/<owner or legacy core>/<ROM-relative path>/ | User snapshots. Never implicitly import into another core or an incompatible serialization version. Keep old files on core removal. |
@@ -28,7 +29,7 @@ configuration parser is involved.
 | Bird/Themes/ and Bird/Config/ | Reserved user assets and exports, including personal presets. Preserve them independently of installed selections. Runtime themes remain built in; no dynamic theme or config loading. |
 | STORAGE .config/, remappings/, playlists/, .local/ | User preferences, accessibility, core options, controller overrides, play history, application data, system.cfg and its backup. Keep unknown keys and files. Fixed suspend and swap policy is managed. |
 | STORAGE .config/ppsspp/assets | PPSSPP reads its assets from SYSTEM, because they must match the program. Cards set up before build 18 hold a copy here, which nothing updates or deletes. Only a file that SYSTEM lacks is still found in it, such as an extra translation. |
-| STORAGE .config/drastic/ | Keep settings, custom files, old executables and real or linked backup and savestates directories. The source starter runs the executable from SYSTEM. It links missing stores to ROMS/nds (or the only NDS directory) and ROMS/savestates/nds. Keep both stores on conflict. Cartridge and slot names use the outer filename stem. Never merge by stem or assume compatibility with another DS provider. |
+| STORAGE .config/drastic/ | Keep settings, custom files, old executables and real or linked backup and savestates directories. The starter runs the person's own DraStic from DATA `DraStic/`, which it only reads, and copies its game database, logos, cheat list and BIOS stand-ins here when missing. It links missing stores to ROMS/nds (or the only NDS directory) and ROMS/savestates/nds. Keep both stores on conflict. Cartridge and slot names use the outer filename stem. Never merge by stem or assume compatibility with another DS provider. |
 | STORAGE .cache/ | Regenerate incompatible shader and tuple caches only. Preserve private network profiles (including iwd), Bluetooth bonds (bluetooth) and USB host identity (bird-usb). Exclude sensitive and device-bound state from portable exports. |
 | Bird/dev/, Bird/log/, /run/bird/ | Owner-authorized development access, diagnostics and temporary launch state respectively. UI and frame resume are session-only and rejected on mismatch. |
 | Raw SPL and unit calibration | Device-owned. Keep out of user exports. Check SID and record version before use. Run full detection on a miss or transfer. |

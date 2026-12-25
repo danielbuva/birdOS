@@ -144,8 +144,6 @@ def inventory(info, system=None, build=None, readelf="readelf"):
          "GPLv2 + bundled notices", "LICENSE.TXT", "PPSSPPSDL target; patched OpenGL launch", INSTALL),
         ("openbor", "standalone engine", ABI64, "usr/bin/OpenBOR", "providers/openbor.tgz",
          "OpenBOR license", "LICENSE", "native engine; worker model not audited", INSTALL),
-        ("drastic", "staged emulator", ABI64, "usr/config/drastic/drastic", "providers/drastic.tar.gz",
-         "proprietary; needs-owner-review", None, "opaque binary with birdOS SDL shim", INSTALL),
         ("box64", "translator", ABI64, "usr/bin/box64", "providers/box64.tgz",
          "MIT", "LICENSE", "ARM_DYNAREC=ON; x86-64 guest", PROVIDERS),
         ("box86", "translator", ABI32, "usr/bin/box86", "box86.tgz",

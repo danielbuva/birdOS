@@ -835,9 +835,21 @@ DS_GAME = Path("/storage/roms/NDS/A (1) & B.nds")
 
 def check_ds(client, helper):
     """DraStic's own starter is in check-drastic.py. Here it is a stand-in."""
-    if not os.access("/usr/config/drastic/drastic", os.X_OK):
+    if not os.access("/usr/bin/start_drastic.sh", os.X_OK):
         print("skip - DraStic session: the optional component is absent", flush=True)
         return
+    # No build holds DraStic. Without a copy on the card, files that pass for one:
+    # the owner looks at sizes and the build ID, and the starter is a stand-in.
+    copy = Path("/storage/bird-data/DraStic")
+    made = not copy.exists()
+    if made:
+        (copy / "system").mkdir(parents=True)
+        build = bytes.fromhex("7a5e0e5fc6e52e6e8f5499c3d4d667ef51db0748")
+        for name, size in (("drastic", 1581200), ("system/drastic_bios_arm7.bin", 16384),
+                           ("system/drastic_bios_arm9.bin", 4096), ("drastic_logo_0.raw", 120000),
+                           ("drastic_logo_1.raw", 120000), ("game_database.xml", 1)):
+            (copy / name).write_bytes((build if name == "drastic" else b"").ljust(size, b"\0"))
+        (copy / "drastic").chmod(0o755)
     stand_in, target = RUN / "check-ds", "/usr/bin/start_drastic.sh"
     stand_in.write_text(FRONTEND.replace('"$1" = @FIRST@', f'"$1" = "{DS_GAME}"'))
     stand_in.chmod(0o755)
@@ -874,6 +886,8 @@ def check_ds(client, helper):
         SYSTEM_CFG.write_text(settings)
         subprocess.run(["umount", target], check=True)
         DS_GAME.unlink()
+        if made:
+            shutil.rmtree(copy)
     print("PASS DraStic session, settings, exit control and declined overrides", flush=True)
 
 

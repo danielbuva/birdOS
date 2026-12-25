@@ -342,6 +342,7 @@ static bool reader_available(void)
 }
 
 #include "bird-part.h"
+#include "bird-drastic.h"
 #ifdef BIRD_SPLIT
 #include "bird-pack.h"
 #endif
@@ -432,6 +433,8 @@ static bool request_parts(const struct game *g)
     if (!strcmp(g->tuple->program, "retroarch") && !part_needed("retroarch"))
         return false;
     if (name && !part_needed(name))
+        return false;
+    if (name && !strcmp(name, "ds") && !drastic_needed())
         return false;
     if (name && !strcmp(name, "scummvm"))
         scummvm_extras();
@@ -559,7 +562,7 @@ static bool provider(struct game *g)
         return present("/storage/roms/savestates/psp/ppsspp-sa");
     /* An optional component. Its starter owns the profile and save folders. */
     if (g->app == DS)
-        return filled(g->path) && !access(DRASTIC, X_OK) && !access("/usr/config/drastic/drastic", X_OK) &&
+        return filled(g->path) && !access(DRASTIC, X_OK) && !access(DRASTIC_COPY "drastic", X_OK) &&
                filled("/usr/lib/libdrastouch.so");
     /* The script verifies and prepares PortMaster once in each boot. */
     if (g->app == PORT)

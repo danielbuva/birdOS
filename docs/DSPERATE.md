@@ -2,7 +2,8 @@
 
 A review of and plan for [DSperate](https://github.com/beebono/DSperate) v4.6.0
 (`6e87946d`, 2026-12-13) as an open replacement for DraStic. **Proposal.**
-Nothing here is in a build or on a unit, and DraStic stays in the alpha.
+Nothing here is in a build or on a unit. No build carries DraStic any more:
+[a person adds their own copy](#adding-your-own-drastic).
 The [first partial numbers on B](#first-numbers-on-b) have it slower than DraStic.
 
 Labels: **source** was read, **emulated** ran under QEMU on a cloud machine
@@ -203,6 +204,49 @@ numbers and constants removed.
 It would see copied assembly or copied tables. It cannot see C written after reading
 decompiled code, which is the way the notes describe, so it narrows the question and
 does not settle it.
+
+## Adding your own DraStic
+
+dani, 2026-12-25: DraStic's author did not answer, so no build or image carries
+any file of it. A person can add their own. On main for the build after 20, on
+no unit, host-tested.
+
+**Where.** The folder `DraStic` on BIRD-DATA, next to `ROMS`. An update never
+touches it, and nothing of it is ever written.
+
+**What it must hold,** as the program's own package has it: `drastic`,
+`system/drastic_bios_arm7.bin`, `system/drastic_bios_arm9.bin`,
+`drastic_logo_0.raw`, `drastic_logo_1.raw`, `game_database.xml`. `usrcheat.dat`
+is taken if it is there.
+
+**Which version.** 2.5.2.2 for 64-bit ARM Linux, stripped or not, known by its
+GNU build ID and size ([bird-drastic.h](../tools/system/bird-drastic.h)). Our save
+hook was made for this program, so another one is refused. It is the only one
+tried; others that copies in the wild may hold are unknown.
+
+**At a start.** Eight stats and the first 4 KB of the program, before anything
+else. A missing or wrong copy gets two plain lines on the screen and nothing
+starts. [start_drastic.sh](../tools/system/start_drastic.sh) runs the program from
+the card and copies the files it reads beside its settings into the profile, once.
+Ours stay in SYSTEM: settings, touch library and save hook, controller map and the
+microphone sound.
+
+**Speed.** Not measured on a handheld. The program is now read from the card
+uncompressed (1.6 MB, or 1.4 MB stripped) instead of from SYSTEM. It is on the
+list read before a first DS game, which should hide that. Time a DS start against
+build 19 before calling it equal.
+
+**Guard.** [check-no-drastic.py](../tools/system/check-no-drastic.py) fails a
+build that holds a file of DraStic, and the image check refuses such an image.
+
+**Units A, B and C** need the folder on their card before their DS games start
+with such a build. Their profiles and saves stay as they are.
+
+**Going back** to an older build works as before: it runs its own DraStic from
+its own SYSTEM.
+
+**Another DS emulator** can stand beside this: the folder is DraStic's alone, and
+the `ds` part and menu name the console.
 
 ## Plan to replace DraStic
 

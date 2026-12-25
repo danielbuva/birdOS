@@ -246,7 +246,7 @@ class Graph(unittest.TestCase):
             self.assertNotIn("be",lr["reader"]["menu_ids"])
             self.assertTrue({"es_ES","es_LA","he_IL","tg_PH"} <= set(lr["ppsspp"]["ini_ids"]))
         self.assertNotIn("drastic",{o["id"] for o in g[0]["optional_outputs"]})
-        self.assertIn("drastic",{o["id"] for o in g[1]["optional_outputs"]})
+        self.assertNotIn("drastic",{o["id"] for o in g[1]["optional_outputs"]})
         a32={x["id"] for x in g[2]["optional_outputs"] if x.get("abi")==r.ABI32}
         self.assertEqual(a32,{"box86"})
         a32_entries = {x["id"]: x["entry"] for x in g[2]["optional_outputs"] if x.get("abi") == r.ABI32}
@@ -260,7 +260,7 @@ class Graph(unittest.TestCase):
                     r.compile_plan(choice(profile=profile))["top_level_archives"]}
 
         opaque = {"providers/" + name for name in (
-            "drastic.tar.gz", "koreader.zip", "compat.tar.gz", "PortMaster.zip", "box64.tgz"
+            "koreader.zip", "compat.tar.gz", "PortMaster.zip", "box64.tgz"
         )}
         for profile in ("native", "full", "multilib"):
             with self.subTest(profile=profile):
