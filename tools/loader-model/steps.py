@@ -13,7 +13,7 @@ import subprocess
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-NAMES = ("begin", "read", "uncounted", "back", "no-uboot")
+NAMES = ("begin", "read", "uncounted", "back", "no-uboot", "spare", "back-spare")
 
 
 def blood(test):
@@ -73,17 +73,20 @@ def whole(tree):
             for place, read in enumerate(READS):
                 for there in (1, 0):
                     for bad in range(1, 6) if there and not gone else (1,):
-                        said = subprocess.run([work / "lock", *map(str, (gone, place, there, bad))], check=True, stdout=subprocess.PIPE, text=True)
-                        yield (how, read, there, bad), rows(said.stdout, 3)
+                        for kept in range(8) if bad == 1 else (0, 5):
+                            for word in range(3) if kept == 5 else (1,):
+                                said = subprocess.run([work / "lock", *map(str, (gone, place, there, bad, kept, word))],
+                                                      check=True, stdout=subprocess.PIPE, text=True)
+                                yield (how, read, there, bad, kept, word), rows(said.stdout, 3)
 
 
 HOW = ("no file", "damaged", "too long", "KERNEL")     # the last two are a person's, and U-Boot's
-READS = ("folders", "finding", "selector", "START")
-GONE, NO_START = 2, 1
+READS = ("folders", "finding", "selector", "START", "START but the spare's", "selector but the spare's")
+GONE, NO_START, DAMAGED = 2, 1, 5
 FAILED, DEAD, STUCK, STUCK_TRIED, COUNT_STUCK, COUNT_STUCK_TRY = range(3, 9)      # lock-host.c's words
 
 
-def model_end(want, rule, at, kinds, count, fails, how, read, there):
+def model_end(want, at, kinds, count, fails, how, read, there, kept, promised):
     """Where the model ends for one run."""
     first, other, word = at
     dead = word == DEAD or word == COUNT_STUCK and not count
@@ -91,57 +94,64 @@ def model_end(want, rule, at, kinds, count, fails, how, read, there):
     fresh = not count or word in (1, 2, COUNT_STUCK_TRY)        # starts as if none before it had failed
     if armed:
         first, other = other, first
-    text_read = first != GONE or how in ("damaged", "KERNEL") or how == "no file" and other != GONE
-    kinds = list(kinds)
-    if how in HOW[2:] and first == GONE:
-        # A person's: as a build without START, and there is no other.
+    kinds, spare, persons = list(kinds), max(kept - 4, 0), how in HOW[2:]
+    if first == GONE and persons or first == GONE and other == GONE and how == "damaged":
+        texts = how != "too long"
+    else:
+        texts = first != GONE or other != GONE or how == "damaged"
+    if persons and first == GONE:
+        # A person's selector is U-Boot's: as a build without START, and there is no other and no spare.
         first = other = int(armed)
         kinds[first] = NO_START
-    elif how in HOW[2:] and other == GONE:
+        spare = 0
+    elif persons and other == GONE:
         other = first
     build = first if first != GONE else other
-    start_read = build != GONE and (kinds[build] != NO_START or rule and (dead or not fresh) and first != GONE and other != GONE and kinds[other] != NO_START)
     # A read that fails has to be reached. Only a first try looks for BL31's tree, and takes a lost one for a failed read.
-    reached = {"folders": True, "finding": True, "selector": text_read, "START": start_read}[read]
+    reached = {"folders": True, "finding": True, "selector": texts, READS[5]: texts}.get(read, build != GONE and kinds[build] != NO_START)
     failed = not there and fresh and not dead or fails & 1 and reached
+    if fails & 1 and (read not in READS[4:] or read == READS[5] and reached):
+        spare = 0       # it fails when the spare is read, or no selector promised a START
+    if build != GONE and promised != 1:
+        spare = 0
+    if promised == 1:
+        kinds = [DAMAGED if kind == NO_START else kind for kind in kinds]
     row = {STUCK: FAILED, STUCK_TRIED: FAILED, COUNT_STUCK: 5, COUNT_STUCK_TRY: 6}.get(word, word)
     if armed:
         first, other = other, first
-    end = want[rule, first, other, row][((kinds[0] * 6 + kinds[1]) * 5 + count) * 4 + (fails & 2) + bool(failed)]
+    end = want[spare, first, other, row][((kinds[0] * 6 + kinds[1]) * 5 + count) * 4 + (fails & 2) + bool(failed)]
     return f"{end[:3]}{word - 4}{end[4]}" if word in (STUCK, STUCK_TRIED) else end
 
 
-def compare(tree, rule):
+def compare(tree):
     want, runs, wrong = rows(blood("where"), 4), 0, 0
-    assert len(want) == 2 * 63 and {len(ends) for ends in want.values()} == {720}
+    assert len(want) == 4 * 63 and {len(ends) for ends in want.values()} == {720}
     names = "old new gone".split()
-    for (how, read, there, bad), got in whole(tree):
+    for (how, read, there, bad, kept, word), got in whole(tree):
         assert len(got) == 81 and {len(ends) for ends in got.values()} == {720}
         shown = 0
         for at, ends in got.items():
+            if how != "no file" and GONE not in at[:2]:
+                continue
             for i, end in enumerate(ends):
                 old, new, count, fails = i // 120, i // 20 % 6, i // 4 % 5, i % 4
-                if how != "no file" and GONE not in at[:2] or not fails & 1 and read != "folders" or bad > 1 and 5 not in (old, new):
+                if not fails & 1 and read != "folders" or bad > 1 and 5 not in (old, new):
                     continue
                 runs += 1
-                model = model_end(want, rule, at, (old, new), count, fails, how, read, there)
+                model = model_end(want, at, (old, new), count, fails, how, read, there, kept, word)
                 if end != model:
                     wrong += 1
                     shown += 1
-                    if shown <= 2:
+                    if shown <= 2 and wrong < 1000:
                         print(f"extlinux.conf={names[at[0]]} trial.conf={names[at[1]]} trial={at[2]} old={old} new={new} count={count} fails={fails} "
-                              f"({how}, {read}, tree {there}, START {bad}): lock.c {end}, the model {model}")
-        if shown > 2:
-            print(f"  and {shown - 2} more like these")
+                              f"({how}, {read}, tree {there}, START {bad}, spare {kept}, word {word}): lock.c {end}, the model {model}")
     print(f"{runs} whole runs, {wrong} end elsewhere")
     return wrong
 
 
 parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
 parser.add_argument("--tree", type=Path, default=HERE.parents[1])
-parser.add_argument("--spare", type=int, default=1, help="0: no spare build. 1: whatever the other selector names")
-arguments = parser.parse_args()
-tree = arguments.tree
+tree = parser.parse_args().tree
 want, got = model(), code(tree)
 assert {key[0] for key in got} == set(NAMES) and max(key[1] for key in got) == 255
 wrong = 0
@@ -153,4 +163,4 @@ for (name, count, result, alone), answer in sorted(got.items()):
         if count < 5:
             print(f"{name} count={count} result={result} alone={alone}: step.c says {answer}, the model {expected}")
 print(f"{len(got)} answers, {wrong} differ")
-raise SystemExit(bool(wrong + compare(tree, arguments.spare)))
+raise SystemExit(bool(wrong + compare(tree)))

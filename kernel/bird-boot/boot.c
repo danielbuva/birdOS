@@ -2,37 +2,13 @@
 /*
  * bird-boot: from the end of BL31 to the first instruction of Linux, for the
  * RG34XX-SP only. README.md says why each step is here and what is left out.
+ * lock.c comes first and decides. This is the part that knows a build: what its
+ * selector says, how its kernel is packed and what its Linux is told.
  */
 #include "boot.h"
-#include "uboot.h"		/* where build.sh put U-Boot, and its checksum */
 #include <libfdt.h>
 #include "bird-panel.h"
 #include "pair.h"
-
-#ifndef SELECTOR
-#define SELECTOR	"/extlinux/extlinux.conf"
-#endif
-/*
- * The other selector, in the same form. During an update it names the new build
- * while SELECTOR still names the old one. Otherwise both say the same.
- */
-#define SECOND		"/extlinux/trial.conf"
-
-/*
- * Unfinished starts, counted where U-Boot counts them (its safe patch), with
- * the same meaning. A start that this code did not finish is U-Boot's.
- */
-#define COUNT		0x07000118UL	/* an RTC word that survives a restart */
-#define COUNT_MAGIC	0x42534600u
-
-#define TRIAL		0x0700011cUL	/* boot.h: trial_step() */
-
-#define WATCHDOG	0x030090a0UL
-#define WATCHDOG_16S	0xb1
-#define WATCHDOG_HALF_S	1
-
-#define LED_PIN		12		/* port I: the green power light */
-#define PORT_I		(SUNXI_PIO_BASE + 8 * 0x24)
 
 /* bird-bench.py reads U-Boot's slots. Ours mean the same or happen at once. */
 enum { T_ENTRY, T_ENTRY_DONE, T_SETUP, T_MAIN, T_CHOICE, T_KERNEL, T_ARCHIVE, T_TREE, T_FILE4,
@@ -55,15 +31,7 @@ static u32 choice_bytes, tree_bytes;
 static bool panel_started;
 static bool two_halves;			/* the kernel is pair.py's */
 static bool leave_archive;		/* Linux waits for it, not this program */
-static bool on_trial;			/* this start is a new build's one try */
-static u8 text[4096] NOINIT;
-
-static void watchdog(u32 mode)
-{
-	writel(1, WATCHDOG + 0x14);	/* resets the whole system */
-	writel(mode, WATCHDOG + 0x18);
-	writel(0x0a57 << 1 | 1, WATCHDOG + 0x10);
-}
+static u8 text[SECTOR] NOINIT;		/* what the kernel begins with */
 
 #ifdef STRESS
 /* Before each round. One start has eight seconds for the card, many have more. */
@@ -73,51 +41,6 @@ static void feed_watchdog(void)
 	card_renew();
 }
 #endif
-
-static void __attribute__((noreturn)) go(u64 entry, u64 tree, u64 to, u64 from, u64 bytes, u64 icache)
-{
-	typeof(leave) *there = (void *)LEAVE;
-	u64 size = leave_end - (char *)leave;
-
-	memcpy(there, leave, size);
-	cache_write(LEAVE, LEAVE + size);
-	asm volatile("ic iallu; dsb sy; isb");
-	there(entry, tree, to, from, bytes, icache);
-	__builtin_unreachable();
-}
-
-/*
- * With all: it may try everything, so the count goes. Not before U-Boot is
- * there: a restart in this read must not come back here.
- */
-static void __attribute__((noreturn)) uboot(bool all)
-{
-	u32 crc = ~0u, sectors = (UBOOT_BYTES + SECTOR - 1) / SECTOR, i, k;
-	const u8 *at = (const u8 *)UBOOT_COPY;
-
-	card_open();		/* a time limit of its own */
-	if (!card_read_slowly(UBOOT_SECTOR, UBOOT_COPY, sectors)) {
-		for (i = 0; i < UBOOT_BYTES; i++)
-			for (crc ^= at[i], k = 0; k < 8; k++)
-				crc = crc >> 1 ^ (crc & 1 ? 0xedb88320u : 0);
-		if (~crc == UBOOT_CRC) {
-			if (all)
-				writel(COUNT_MAGIC, COUNT);
-			go(BASE, 0, BASE, UBOOT_COPY, sectors * SECTOR, 0);
-		}
-	}
-	/* Nothing can be read. After the second try stop, and blink to show it. */
-	if ((readl(COUNT) & ~0xffu) == COUNT_MAGIC && (readl(COUNT) & 0xff) < 3) {
-		writel(readl(COUNT) + 1, COUNT);
-		watchdog(WATCHDOG_HALF_S);
-		for (;;)
-			;
-	}
-	writel(0, WATCHDOG + 0x18);
-	for (;;)
-		clrsetbits_le32(PORT_I + 0x10, 1u << LED_PIN,
-				(counter() / (250 * TICKS_MS) & 1) << LED_PIN);
-}
 
 /*
  * With nothing more to come the card would stand still while we unpack. The
@@ -187,27 +110,18 @@ static bool says(const char *want)
 	}
 }
 
-static int load(void)
+static int load(const struct start_told *from)
 {
 	void *tree = (void *)TREE;
 	struct file file;
 	int err, kind;
 
-	card_open();
-	if ((err = files_open()))
+	card_resume(from->opened);
+	if ((err = files_take(from)) ||
+	    (err = choice_parse((const char *)from->selector, from->selector_bytes, &choice)))
 		return err;
-	/* A selector that is gone or empty, as a cut can leave it: the other one says what to start. */
-	if ((err = file_find(on_trial ? SECOND : SELECTOR, &file)) == ODD)
-		err = file_find(on_trial ? SELECTOR : SECOND, &file);
-	if (err)
-		return err;
-	if (file.bytes > sizeof(text))
-		return ODD;
-	if ((err = file_read(&file, (u64)text, NULL)) ||
-	    (err = choice_parse((char *)text, file.bytes, &choice)))
-		return err;
-	choice_bytes = file.bytes;
-	ticks[T_CHOICE] = counter();
+	choice_bytes = from->selector_bytes;
+	ticks[T_CHOICE] = from->chosen;
 	cpu_clock();
 
 	/* The tree first. It names the panel. */
@@ -443,63 +357,22 @@ static void arriving(u64 bytes, u64 to_come)
 		unpack(bytes, to_come);
 }
 
-/*
- * Which selector does this start read? Moves the trial's word on before anything
- * of the new build runs. A word that does not take the change is no trial:
- * it would be tried at every start.
- */
-static int which_build(void)
+int start_linux(const struct start_told *from)
 {
-	u32 word = readl(TRIAL), next = word;
-	int which = trial_step(&next);
+	u64 bytes;
+	int err;
 
-	if (which == TRIAL_NONE)
-		return which;
-	writel(next, TRIAL);
-	return readl(TRIAL) == next ? which : TRIAL_NONE;
-}
-
-void __attribute__((noreturn)) boot(u64 entered, u32 tree)
-{
-	u32 count = readl(COUNT);
-	int which, err;
-
-	setbits_le32(PORT_I + 0x10, 1u << LED_PIN);
-	clrsetbits_le32(PORT_I + 4, 0xfu << (LED_PIN % 8 * 4), SUNXI_GPIO_OUTPUT << (LED_PIN % 8 * 4));
-
-	which = which_build();
-	on_trial = which == TRIAL_NEW;
-	/* A count from before neither uses up a try nor sends the start after a failed one to U-Boot. */
-	if (which == TRIAL_NONE && (count & ~0xffu) == COUNT_MAGIC && count & 0xff)
-		uboot(false);
-	writel(COUNT_MAGIC | 1, COUNT);
-	if (readl(COUNT) != (COUNT_MAGIC | 1)) {
-		/* Without a count that works a restart could loop for ever. */
-		writel(0, WATCHDOG + 0x18);
-		uboot(false);
-	}
-	watchdog(WATCHDOG_16S);
-	ticks[T_ENTRY] = entered;
-	ticks[T_ENTRY_DONE] = ticks[T_SETUP] = ticks[T_MAIN] = counter();
+	ticks[T_ENTRY] = from->entered;
+	ticks[T_ENTRY_DONE] = ticks[T_SETUP] = ticks[T_MAIN] = from->opened;
 	cpu_voltage();
-
-	/*
-	 * Without the tree behind this program BL31 found no power chip, and the
-	 * unit could not be switched off. The read that lost it may work next time.
-	 */
-	if (tree != 0xedfe0dd0)
-		err = BROKEN;
-	else
-		err = two_gigabytes() ? load() : ODD;
+	err = two_gigabytes() ? load(from) : ODD;
 	if (!err) {
-		u64 bytes = two_halves ? pair_end() : unpack_end();
-
+		bytes = two_halves ? pair_end() : unpack_end();
 #ifdef STRESS
 		if (two_halves && bytes && !pair_stress(&kernel, fdt_getprop_w((void *)TREE, fdt_path_offset((void *)TREE, "/chosen"),
 									       "bird,two-cores", NULL), feed_watchdog))
 			bytes = 0;
 #endif
-
 		ticks[T_UNPACKED] = ticks[T_PLACED] = counter();
 		err = !bytes || !placed(bytes) ? ODD : told.err ? told.err : tell_rest();
 		/*
@@ -517,21 +390,17 @@ void __attribute__((noreturn)) boot(u64 entered, u32 tree)
 	/* U-Boot's Linux could not switch on a core that is already on. */
 	if (err == ODD && pair_second_on())
 		err = BROKEN;
-	if (err == BROKEN) {
-		watchdog(WATCHDOG_HALF_S);
-		for (;;)
-			;
-	}
-	if (err) {
-		watchdog(WATCHDOG_16S);		/* what came before took some of it */
-		uboot(true);
-	}
+	if (err)
+		return err;
 	/*
 	 * The watchdog runs on until Linux's driver takes it. A Linux that hangs
 	 * before it says it runs leaves the count, and U-Boot starts next. Builds
 	 * that can't say so don't have the word, and would end there every time.
+	 * A build with a START of its own always has it.
 	 */
+#ifndef TWO_PARTS
 	if (!says("bird.unfinished=1"))
 		writel(0, COUNT);
+#endif
 	go(KERNEL, TREE, 0, 0, 0, 1);
 }

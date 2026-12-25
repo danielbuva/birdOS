@@ -750,6 +750,15 @@ def horizon(scene):
     scene.want(0, 209, 320, 24, BLUE, "the ground")
 
 
+def rim(scene):
+    """A drawing area without the first and the last column and the last row, which the video chip hides."""
+    scene.cmd(0xE7000000)
+    scene.cmd(0xED000000 | 1 * 4 << 12, 319 * 4 << 12 | 239 * 4)
+    scene.shape(0, 0, 400, 300, GREEN)
+    scene.dots = [(0, y, GREEN, "the first column") for y in range(0, 240, 8)] + [
+        (319, y, GREEN, "the last column") for y in range(0, 240, 8)] + [(x, 239, GREEN, "the last row") for x in range(0, 320, 8)]
+
+
 SCENES = {
     "corners beside the picture": (hidden, {}),
     "corners beside the picture, in Fast3D's numbers": (hidden, {"name": OLD, "old": True}),
@@ -777,6 +786,7 @@ SCENES = {
     "a texture mirrored after 512 dots, ISS 2000": (turned, {}),
     "a sky without an end, Vigilante 8": (horizon, {}),
     "a hole drawn into the depth, Snowboard Kids 2": (blend, {}),
+    "a drawing area without the rim, GoldenEye": (rim, {}),
     "Nintendo's F3DEX 2.06, Harvest Moon 64": (mirrored, {"name": named(b"F3DEX       fifo 2.06 "), "adds": 0x28B9E}),
     "words, GoldenEye": (words, {"name": b"RSP SW Version: 2.0G, 09-30-96", "old": True, "total": 0x302BCA09}),
 }

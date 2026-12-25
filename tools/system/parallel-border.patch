@@ -1,0 +1,105 @@
+gln64: the last column and row of the window are drawn, also where a game leaves them out.
+
+The N64's video chip hides a few columns at both sides of the picture and its last rows, so games may leave
+them out: GoldenEye draws from column 1 to 318, BattleTanx - Global Assault from 0 to 318 and down to row
+238. The window shows all of them, and there what the picture was cleared with: a thin line, blue in
+GoldenEye. A drawing area that ends one short of the picture now goes to its end. GLideN64 cuts these
+columns off instead.
+
+The drawing area's and the viewport's edges are rounded instead of cut to a whole number. A picture of 222
+rows on 480 points ended at 479.99997 and lost its last one the same way.
+
+Found on C, December 25: GoldenEye, BattleTanx - Global Assault, Jet Force Gemini.
+
+Check: tools/cloud/check-n64-commands.py, "a drawing area without the rim, GoldenEye".
+
+--- a/gles2n64/src/OpenGL.c
++++ b/gles2n64/src/OpenGL.c
+@@ -167,6 +167,13 @@
+       glDisable(GL_CULL_FACE);
+ }
+ 
++/* Where a row or column of the N64's picture begins in the window. A picture of 222 rows on 480 points
++ * ends at 479.99997: cut to a whole number its last row was never drawn. */
++static GLint _edge(float at, float scale)
++{
++   return (GLint)floorf(at * scale + 0.5f);
++}
++
+ /* TODO/FIXME - not complete yet */
+ static void _updateViewport(void)
+ {
+@@ -174,14 +181,15 @@
+    const uint32_t VI_height = buffer ? buffer->m_height : OGL_Rows();
+    const float scaleX = buffer ? buffer->m_scaleX : OGL_GetScaleX();
+    const float scaleY = buffer ? buffer->m_scaleY : OGL_GetScaleY();
+-   float Xf = gSP.viewport.vscale[0] < 0 ? (gSP.viewport.x + gSP.viewport.vscale[0] * 2.0f) : gSP.viewport.x;
+-   const GLint X = (GLint)(Xf * scaleX);
+-   const GLint Y = gSP.viewport.vscale[1] < 0 ? (GLint)((gSP.viewport.y + gSP.viewport.vscale[1] * 2.0f) * scaleY) : (GLint)((VI_height - (gSP.viewport.y + gSP.viewport.height)) * scaleY);
++   const float left = gSP.viewport.vscale[0] < 0 ? (gSP.viewport.x + gSP.viewport.vscale[0] * 2.0f) : gSP.viewport.x;
++   const float bottom = gSP.viewport.vscale[1] < 0 ? (gSP.viewport.y + gSP.viewport.vscale[1] * 2.0f) : (VI_height - (gSP.viewport.y + gSP.viewport.height));
++   const GLint X = _edge(left, scaleX);
++   const GLint Y = _edge(bottom, scaleY);
+ 
+    glViewport(X,
+          Y + (buffer ? 0 : OGL_GetHeightOffset()),
+-         MAX((GLint)(gSP.viewport.width * scaleX), 0),
+-         MAX((GLint)(gSP.viewport.height * scaleY), 0));
++         MAX(_edge(left + gSP.viewport.width, scaleX) - X, 0),
++         MAX(_edge(bottom + gSP.viewport.height, scaleY) - Y, 0));
+ 
+ 	gSP.changed &= ~CHANGED_VIEWPORT;
+ }
+@@ -198,8 +206,7 @@
+ {
+    uint32_t heightOffset, screenHeight;
+    float scaleX, scaleY;
+-   float SX0 = gDP.scissor.ulx;
+-   float SX1 = gDP.scissor.lrx;
++   float left = gDP.scissor.ulx, right = gDP.scissor.lrx, bottom = gDP.scissor.lry;
+ 
+    if (_pBuffer == NULL)
+    {
+@@ -207,6 +214,16 @@
+       scaleY       = OGL_GetScaleY();
+       heightOffset = OGL_GetHeightOffset();
+       screenHeight = OGL_Rows();
++
++      /* The N64's video chip hides a few columns at both sides and the last rows. Games leave out column 319,
++       * row 239 and GoldenEye column 0. The window shows them all, so they are drawn like the ones beside them:
++       * what the picture was cleared with showed there as a thin line. */
++      if (left == 1.0f)
++         left = 0.0f;
++      if (right + 1.0f == gln64VI.width)
++         right += 1.0f;
++      if (bottom + 1.0f == screenHeight)
++         bottom += 1.0f;
+    }
+    else
+    {
+@@ -216,17 +233,14 @@
+       screenHeight = (_pBuffer->m_height == 0) ? OGL_Rows() : _pBuffer->m_height;
+    }
+ 
+-#if 0
+-	if (ogl.isAdjustScreen() && gSP.viewport.width < gDP.colorImage.width && gDP.colorImage.width > gln64VI.width * 98 / 100)
+-		_adjustScissorX(SX0, SX1, ogl.getAdjustScale());
+-#endif
+-
+-   glScissor(
+-         (GLint)(SX0 * scaleX),
+-         (GLint)((screenHeight - gDP.scissor.lry) * scaleY + heightOffset),
+-         MAX((GLint)((SX1 - gDP.scissor.ulx) * scaleX), 0),
+-         MAX((GLint)((gDP.scissor.lry - gDP.scissor.uly) * scaleY), 0)
+-         );
++   {
++      const GLint X = _edge(left, scaleX);
++      const GLint Y = _edge(screenHeight - bottom, scaleY);
++
++      glScissor(X, Y + heightOffset,
++            MAX(_edge(right, scaleX) - X, 0),
++            MAX(_edge(screenHeight - gDP.scissor.uly, scaleY) - Y, 0));
++   }
+ 	gDP.changed &= ~CHANGED_SCISSOR;
+ }
+ 
