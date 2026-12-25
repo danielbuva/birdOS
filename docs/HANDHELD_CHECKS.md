@@ -403,6 +403,10 @@ change Buildroot, FFmpeg, two kernel files and the reader. A Docker trial build 
 
   With a build that has it: put the file `Bird/dev/emulator-ahead` on BIRD-DATA, start again (it is read once at the start), rest on PSP for two seconds, start a game. `/run/bird/log/init` says `bird-ahead start`
   once for each console, and `/proc/mounts` has the part. Scroll the list with box art while it reads. Delete an emulator right after resting on it: no refusal.
+- **B45 Sleep, wake and Power held after the empty-battery change (the first build with it, any unit, by hand):** the switch is
+  off, but [bird-standby](LOW_BATTERY.md#where-it-stands) changed for everybody. In a game: a short press sleeps and another
+  wakes, the same with the lid; two quick presses leave it awake with sound and buttons; hold Power and it saves, goes off,
+  and the next start goes on there. At the menu: sleep, wake and hold once each.
 
 ## 4. Checks kept with their subject
 Not repeated above. Each page holds the steps and what would reject the change.
@@ -412,6 +416,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Buttons and sticks | [INPUT_LATENCY](INPUT_LATENCY.md#needs-c) | Installed |
 | Leaving a game | [RETURN_PATH](RETURN_PATH.md#needs-c) | Installed. Game Boy timed, DraStic, ports and the rare cases not |
 | Power off, step by step (P1 to P5, the build after 19; P1, P2 and P4 on A and P5 on C without hands, P5 before a build with the changed RetroArch is signed, P3 with dani) | [POWER_OFF](POWER_OFF.md#marks) | Emulator and host test, on no unit |
+| Goodbye at switching off (in no build, A, the first build with it; the panel switch too, P3 with dani) | [POWER_OFF](POWER_OFF.md#a-goodbye-on-the-screen-in-no-build) | Host test and emulator, off, in no build |
 | Leaving a game without a shell, and the quicker close (steps 8 and 9, C, the build after 19) | [RETURN_PATH](RETURN_PATH.md#needs-c) | Host test and emulator. The quicker close is off |
 | N64 pages after coming back (`n64_page=1` against `0` in otherwise the same build after 20, C). All of it before the switch goes on: a position saved by build 20 loads with it. Positions of 18 and 19 are another emulator's and are left alone, as in build 20: the game starts from its own save, nothing crashes. A position saved with it, taken back to build 20, loads or is refused, and the game's own save has the same checksum before and after. Then ten exits and ten returns of each, alternating, in Super Mario 64 and in Pokemon Stadium on the page for choosing Pokemon: the page is whole at once, and leaving and coming back are no slower. Slower: numbers to dani first | [PARALLEL](../tools/a53/gaming-trial/PARALLEL.md#a-page-that-is-drawn-once) | Off. On a computer build 20's core loads the new file, and the pictures match |
 | From game to game without the menu (GS1 to GS8, C, the first build with it) | [GAME_SWITCH](GAME_SWITCH.md#on-c) | Host test and emulator, off, in no build |

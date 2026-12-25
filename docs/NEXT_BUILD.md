@@ -17,7 +17,7 @@ been [built whole on the Mac](#the-first-whole-build), and those runs are owed o
 | Starting a game | save carry-over, patches, ScummVM's two parts, second card, "why it can't start" notice | `bird-scope.c`, `bird-run.h`, `supervisor.sh` |
 | Leaving a game | closing earlier, save written behind the menu, sound without a click, exFAT order | `bird-pair.h`, `bird-handover.h`, `bird-audio`, `exfat-*.patch` |
 | Saves | carry-over, sync of the emulator in use, Sega CD's three files, import, small player | `bird-save-queue.h`, `bird-carry.h`, `apps/backup` |
-| Sleep and power off | lid while a game closes, power off inside a game, goodbye picture and empty battery (not on main) | `bird-standby.c`, `bird-suspend.sh`, `bird-powerstate.c` |
+| Sleep and power off | lid while a game closes, power off inside a game, goodbye picture and empty battery (on main, off) | `bird-standby.c`, `bird-suspend.sh`, `bird-powerstate.c` |
 | Updates | themes renewed or left off with a reason, more room for the next build, languages in the file, the card's looks beside it | `offline.py`, `handheld.py`, `themes.py` |
 
 ## What has to be built
@@ -50,7 +50,7 @@ Until the freeze says otherwise 21 may replace 15 and newer, as 20 does.
 
 - **Base, both ABIs:** Buildroot 2025.02.21, glibc, FFmpeg 6.1.7, curl 8.24, libarchive 3.8.12, wlroots
   patch. Everything after it is built again for that reason.
-- **Kernel:** `folder_pages`, `loop_read_only`, `closed_list`, `small_parts`, `zstd_registers`, `copy_ahead`, `power_chip_first`, `packet_numbers`, `early_records`, `records_beside` and `card_find` on; the watchdog's driver
+- **Kernel:** `folder_pages`, `loop_read_only`, `closed_list`, `small_parts`, `zstd_registers`, `copy_ahead`, `power_chip_first`, `packet_numbers`, `early_records`, `records_beside`, `card_find` and `late_archive` (with its two words in the selector, [why safe with older loaders](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives)) on; the watchdog's driver
   last; two security patches, the pin supply patch, `exfat-new-file.patch`. All other start switches stay off.
   Three more save reading but change the modules' checksums, so only a whole build can try them on A: `nameless`
   ([23 ms](KERNEL_SPECIALIZATION.md#names-and-unused-exports)), `unused_calls_off` and `only_a53`, 35 ms together (E). A build of our own for A with
@@ -123,7 +123,7 @@ measured speed, "handheld" is a unit. Nothing with "no" in the last column goes 
 | Emulators as parts, in a build that uses none | none since `20462adc` on `main`. Before, about 34 ms of work at each start | counted | nothing to agree to |
 | The big emulators as parts (dani's choice: PSP, DS, arcade, ScummVM and the like; the small ones stay in SYSTEM), `67dc3f04`, on `main` | at start only the last game's part is attached, beside the first reads. Apps ready 0.36 to 0.38 s against 0.40 to 0.42 on 20, last game's read-ahead starts at 0.84 to 0.88 s against 0.95 to 0.97. Kernel memory 0.1 to 0.5 MB more with one part attached. A big emulator's first game after a start attaches its part after the press; the difference was within the spread. Power off the same | counted against 20 on the same card with 6,000 games, two sessions for each case and four starts; stand-in game, so real start times are owed | layout yes, the 0.1 to 0.5 MB **no** |
 | An emulator read ahead from its console's list (branch, off) | off: 432 bytes more to read in the menu program, one wake-up and one lookup in memory when somebody rests on a console, one lookup on the card at the start. On: each emulator is read from the card once, PSP about 20 MB, and 0.65 MB of memory for each part mounted | counted; the memory on C | off |
-| Empty battery (branch, off) | one lookup in RAM at each game start | read in code | told |
+| Empty battery (on `main`, off) | one lookup in RAM at each game start | read in code | told |
 | Patched games | the patched copy lies beside the original on the card | by design | yes |
 | New versions of looks and languages | 0.1 MB of languages in the file. About 0.9 MB of download for each look the card has. Nothing at a start | counted on the trial build | yes: only the looks a person chose |
 | DS and 32-bit ports packed like SYSTEM | about 0.6 MB more memory than as LZ4 while one is attached, as for every big part; 8 MB smaller | memory measured on C with other parts | with the parts |

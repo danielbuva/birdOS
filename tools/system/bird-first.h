@@ -54,6 +54,8 @@ static const char *const first_shells[] = {
     FIRST_STATE "/player", BIRD_RUN "/player",
     /* Two linked handhelds, and what a cut link left to put back (tidy_link). */
     BIRD_RUN "/netplay", FIRST_STATE "/link-resume", FIRST_STATE "/link-bt-was-off", FIRST_PSP,
+    /* No game on an empty battery (battery_may_start). */
+    BIRD_RUN "/battery-empty",
 };
 
 /* Our own menu drew and then asked for a game. Another menu writes its name

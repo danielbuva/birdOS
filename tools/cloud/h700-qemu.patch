@@ -422,12 +422,12 @@ Configure with --target-list=aarch64-softmmu --without-default-features
 +#define R(a) regs[((a) - RBASE) >> 2]
 +static void regs_reset(void)
 +{
-+    uint32_t word = R(0x7000118), i;
++    uint32_t word = R(0x7000118), trial = R(0x700011c), i;
 +
 +    /* Most of it was never touched and takes no memory. */
 +    for (i = 0; i < RSIZE / 4; i++)
 +        if (regs[i]) regs[i] = 0;
-+    R(0x7000118) = word;
++    R(0x7000118) = word; R(0x700011c) = trial;
 +    R(0x3001020) = 0xb8003100; R(0x3001010) = 0xb8003100; R(0x3001000) = 0xb8002900;
 +    R(0x3001028) = 0xb8003100; R(0x3001030) = 0xb8002301; R(0x3001040) = 0xb8006203;
 +    R(0x3001048) = 0xb8006203; R(0x3001060) = 0xb8002301; R(0x3001078) = 0xb8002301;

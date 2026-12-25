@@ -190,7 +190,12 @@ with tempfile.TemporaryDirectory() as tmp:
     (recipe / "parallel-pixels.patch").write_text(diff("notes.txt", fog, pixels))
     (recipe / "parallel-return.patch").write_text(diff("page.txt", "", "kept\n"))
     (recipe / "parallel-late.patch").write_text(diff("late.txt", "", "left alone\n"))
+    for name in ("interrupts", "joined"):
+        (recipe / f"parallel-{name}.patch").write_text(diff(f"{name}.txt", "", "shorter\n"))
     (recipe / "parallel-leave.patch").write_text(diff("leave.txt", "", "at once\n"))
+    (recipe / "parallel-turn.patch").write_text(diff("turn.txt", "", "applied\n"))
+    (recipe / "parallel-mask.patch").write_text(diff("mask.txt", "", "applied\n"))
+    (recipe / "parallel-sky.patch").write_text(diff("sky.txt", "", "applied\n"))
     (recipe / "parallel-wrap.patch").write_text(diff("wrap.txt", "", "applied\n"))
     (recipe / "parallel-rows.patch").write_text(diff("rows.txt", "", "applied\n"))
     (recipe / "parallel-twice.patch").write_text(diff("twice.txt", "", "applied\n"))
@@ -290,6 +295,9 @@ with tempfile.TemporaryDirectory() as tmp:
     stage_core(inputs, work, vendor, "mupen64plus_next", recipe)
     assert (work / "notes.txt").read_text() == pixels
     assert (work / "leave.txt").read_text() == "at once\n"
+    assert (work / "turn.txt").read_text() == "applied\n"
+    assert (work / "mask.txt").read_text() == "applied\n"
+    assert (work / "sky.txt").read_text() == "applied\n"
     assert (work / "wrap.txt").read_text() == "applied\n"
     assert (work / "rows.txt").read_text() == "applied\n"
     assert (work / "twice.txt").read_text() == "applied\n"
@@ -297,9 +305,9 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (work / "haze.txt").read_text() == "applied\n"
     assert (work / "area.txt").read_text() == "applied\n"
     # Off: Factor 5's lists read by GLideN64, the picture in a position, and the late copy's look at what it lands on.
-    assert not any((work / name).exists() for name in ("factor5.txt", "page.txt", "late.txt"))
+    assert not any((work / name).exists() for name in ("factor5.txt", "page.txt", "late.txt", "interrupts.txt", "joined.txt"))
     on = off
-    for switch in ("n64_factor5", "n64_page", "n64_late"):
+    for switch in ("n64_factor5", "n64_page", "n64_late", "n64_shorter"):
         assert off.count(f"\n{switch}=0\n") == 1
         on = on.replace(f"\n{switch}=0\n", f"\n{switch}=1\n")
     cores.write_text(on)
@@ -307,6 +315,7 @@ with tempfile.TemporaryDirectory() as tmp:
     stage_core(inputs, work, vendor, "mupen64plus_next", recipe)
     assert (work / "factor5.txt").read_text() == "read by GLideN64\n" and (work / "page.txt").read_text() == "kept\n"
     assert (work / "late.txt").read_text() == "left alone\n"
+    assert all((work / f"{name}.txt").read_text() == "shorter\n" for name in ("interrupts", "joined"))
     assert (work / "notes.txt").read_text() == pixels
     cores.write_text(off)
     assert (work / GL_FUNCTIONS).read_bytes() == renderer.encode()

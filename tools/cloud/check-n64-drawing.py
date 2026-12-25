@@ -9,7 +9,8 @@ should come out: 48 shapes a picture, each with settings picked at random from w
 drawn once by the renderer and once by Angrylion, which works the chip out bit by bit. A
 group varies one part of the chip and leaves the rest plain, so a fault names itself. In the
 last, "mixed", everything varies and only what changed from one shape to the next is sent, as
-games do.
+games do. "carried on" changes one to three things from shape to shape and finds what a renderer
+wrongly keeps, or wrongly thinks unchanged.
 
 A cell is wrong when over 5% of its pixels are far from every neighbour of the same place in
 the exact picture. The edges of shapes may lie half a pixel off.
@@ -239,9 +240,10 @@ def flat(dice, state):
 def scaled(dice, state):
     """Flat pictures at any size, mirrored ones too, with the texture's edge inside or not."""
     flat(dice, state)
-    zoom = dice.choice((.125, .25, .375, .5, .75, 1, 1.5, 2)) * dice.choice((1, 1, -1))
+    zoom = dice.choice((.125, .25, .375, .5, .75, 1, 1.5, 2))
+    signs = dice.choice(((1, 1), (1, 1), (-1, -1), (1, -1), (-1, 1)))      # turned by a quarter, one way runs back
     state["tex0"].update(shifts=dice.choice((0, 0, 1, 15)), shiftt=dice.choice((0, 0, 1, 15)))
-    state.update(zoom=zoom, start=tuple(dice.choice((0, .5, 1.25, 4)) + (16 if zoom < 0 else 0) for _ in range(2)))
+    state.update(zoom=zoom, signs=signs, start=tuple(dice.choice((0, .5, 1.25, 4)) + (16 if sign < 0 else 0) for sign in signs))
 
 
 def mixed(dice, state):
@@ -263,12 +265,41 @@ def mixed(dice, state):
     sharp(state)
 
 
+def carried(dice, state, last=None):
+    """The shape before with one to three things changed, out of a handful that take turns. Each is right by
+    itself. A fault here is something the renderer kept from an earlier shape, or thought unchanged."""
+    few = [dict(state["tex0"], kind=CI, size=size, wide=wide, high=high, cms=cms, cmt=cmt, masks=wide, maskt=high,
+                block=block, seed=seed)
+           for size, wide, high, cms, cmt, block, seed in ((0, 4, 3, 1, 1, True, 1), (0, 4, 4, 0, 1, True, 1),
+                                                           (1, 4, 4, 1, 0, False, 2), (1, 3, 3, 0, 0, True, 2))]
+    if last:
+        state.update(last)
+    place = lambda: dict(start=(dice.choice((0, 0, 8, 16, 40)), dice.choice((0, 0, 8, 16, 40))))
+    shape = lambda: dict(zip(("shape", "deep"), dice.choice((("rect", False), ("flip", False), ("tri", False), ("tri", True)))))
+    colours = ("tex0", "0", "prim", "0"), ("0", "0", "0", "tex0"), ("prim", "env", "tex0", "env"), ("0", "0", "0", "prim")
+    changes = [("place", place)] * 3 + [("shape", shape)] * 3 + [
+        ("zoom", lambda: dict(zoom=dice.choice((.25, .5, 1)))),
+        ("texture", lambda: dict(tex0=dice.choice(few))), ("other", lambda: dict(tex1=dice.choice(few))),
+        ("colors", lambda: dict(colors=dice.randrange(3))),
+        ("mix", lambda: dict(two=False, mix=(dice.choice(colours), TEXTURED[1]) * 2)),
+        ("mix twice", lambda: dict(two=True, mix=(("tex1", "tex0", "prim.a", "tex0"), TEXTURED[1],
+                                                  ("last", "0", dice.choice(("prim", "env")), "0"), PASSED))),
+        ("tint", lambda: dict(prim=colour(dice))), ("back", lambda: dict(env=colour(dice))),
+        ("over", lambda: dict(over=dice.choice(("opaque", "cloud")))), ("filter", lambda: dict(filter=dice.choice((0, 2)))),
+        ("before", lambda: dict(before=dice.choice(("nothing", "nothing", "fill", "copy"))))]
+    for name, change in dice.sample(changes, dice.choice((1, 2, 3))) if last else changes:
+        state.update(change())
+    if state["shape"] == "tri":     # without a filter glN64 has them half a texel off, whatever came before
+        state.update(filter=2)
+
+
 # The groups, and how many of a hundred cells glN64 with our patches has wrong. What is left are edges
 # cut by how much of a pixel they cover and light added until it runs over ("laying", "fog", most of
 # "mixed"), both meant, and flat pictures shrunk to half and less ("scaled").
 GROUPS = {"mixing": (mixing, 0), "mixing twice": (mixing_twice, 2), "keys": (keys, 0), "detail": (detail, 0),
           "laying over": (laying, 31), "laying over twice": (laying_twice, 32), "fog": (fog, 32), "formats": (formats, 0),
           "palettes": (palettes, 0), "edges": (edges, 5), "flat": (flat, 0), "scaled": (scaled, 9), "depth": (None, 9),
+          "carried on": (carried, 0),
           "mixed": (mixed, 31)}
 
 
@@ -341,10 +372,21 @@ class Grid(commands.Scene):
             cmd(0xF0000000, 7 << 24 | 255 << 14)
             self.load(0, state["tex0"])
             self.load(1, state["tex1"])
+        before = state.get("before", "nothing")
+        if before != "nothing":     # what the shape then covers
+            cmd(0xE7000000)
+            cmd(0xEF000000 | (3 if before == "fill" else 2) << 20 | (state["table"] << 14 if state["tex0"]["kind"] == CI else 0))
+            if before == "fill":
+                cmd(0xF7000000, 0x07C107C1)
+                cmd(0xF6000000 | (x + size - 1) * 4 << 12 | (y + size - 1) * 4, x * 4 << 12 | y * 4)
+            else:
+                cmd(0xE4000000 | (x + size - 1) * 4 << 12 | (y + size - 1) * 4, x * 4 << 12 | y * 4)
+                cmd(0xE1000000, 0)
+                cmd(0xF1000000, 4 << 26 | 1 << 10)
         flags, way = OVER[state["over"]]
         first = FIRST[state["first"]] if state["two"] else way
         cmd(0xE7000000)
-        if new("two", "deep", "filter", "table", "tex0", "over", "first", "cut"):
+        if before != "nothing" or new("two", "deep", "filter", "table", "tex0", "over", "first", "cut"):
             cmd(0xEF000000 | state["two"] << 20 | state["deep"] << 19 |
                 (state["table"] << 14 if state["tex0"]["kind"] == CI else 0) | state["filter"] << 12 | 0xCF0,
                 flags | blend(first, 0) | blend(way, 1) | state["cut"])
@@ -362,7 +404,8 @@ class Grid(commands.Scene):
         if state["shape"] != "tri":
             cmd((0xE4 if state["shape"] == "rect" else 0xE5) << 24 | (x + size) * 4 << 12 | (y + size) * 4, x * 4 << 12 | y * 4)
             cmd(0xE1000000, (int(s * 32) & 0xFFFF) << 16 | int(t * 32) & 0xFFFF)
-            cmd(0xF1000000, (int(step * 1024) & 0xFFFF) << 16 | int(step * 1024) & 0xFFFF)
+            steps = [int(step * sign * 1024) & 0xFFFF for sign in state.get("signs", (1, 1))]
+            cmd(0xF1000000, steps[0] << 16 | steps[1])
             return
         self.mode((commands.SMOOTH if state["smooth"] else 4) | (0x10000 if state["fog"] else 0))
         if state["fog"]:
@@ -469,8 +512,11 @@ def build(at, group, seed):
         return grid.finish(), states
     for number in range(ACROSS * DOWN):
         state = plain(dice)
-        GROUPS[group][0](dice, state)
         last = states[-1] if states else None
+        if group == "carried on":
+            carried(dice, state, last)
+        else:
+            GROUPS[group][0](dice, state)
         if group == "mixed" and last:
             for names in ("two", "mix", "first"), ("tex0", "tex1"), *((name,) for name in state if name not in
                                                                     ("two", "mix", "first", "tex0", "tex1", "shape", "deep", "scale")):
@@ -478,7 +524,7 @@ def build(at, group, seed):
                     state.update({name: last[name] for name in names})
             sharp(state)
         states.append(state)
-        grid.draw(number, state, last if group == "mixed" else None)
+        grid.draw(number, state, last if group in ("mixed", "carried on") else None)
     return grid.finish(), states
 
 
@@ -517,14 +563,16 @@ def main():
                           options=chosen)
 
         for group in options.only.split(",") if options.only else GROUPS:
-            grids = [build(at, group, seed) for seed in range(options.grids)]
+            # What is kept from an earlier shape shows in few of the later ones, 14 of 1000 at the last fault
+            number_of = options.grids * (10 if group == "carried on" else 1)
+            grids = [build(at, group, seed) for seed in range(number_of)]
             right = list(pool.map(lambda grid: doubled(play(grid[0], exact, "angrylion", "parallel-n64-angrylion-vioverlay=Unfiltered")),
                                   grids))
             for renderer in options.renderers.split(","):
                 frames = list(pool.map(lambda grid: play(grid[0], options.core, renderer), grids))
                 wrong = [(share, seed, number) for seed, (frame, exactly) in enumerate(zip(frames, right))
                          for number, share in enumerate(cells(frame, exactly)) if share > .05]
-                count = options.grids * ACROSS * DOWN
+                count = number_of * ACROSS * DOWN
                 bad = len(wrong) * 100 > GROUPS[group][1] * count
                 failed |= bad
                 print(f"{'WRONG' if bad else 'ok   '} {renderer}, {group}: {len(wrong)} of {count} cells wrong")

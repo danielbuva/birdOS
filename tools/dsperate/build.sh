@@ -11,6 +11,7 @@
 #   dsperate-generic          upstream flags and compiler profile, our patch
 #   dsperate-a53              the same with -mcpu=cortex-a53
 #   dsperate-a53-noprofile    -mcpu=cortex-a53, no profile
+#   dsperate-stages           the same without SDL, for DS_PROFILE's time per stage
 #   libSDL2-2.0.so.0          SDL with only its dummy drivers, for ds-bench.sh:
 #                             the system's SDL has no screenless driver
 set -euo pipefail
@@ -57,7 +58,7 @@ build() {
 }
 finish() {
     ninja -C "$work/$1" >"$work/$1.log" 2>&1 || { tail -30 "$work/$1.log" >&2; exit 1; }
-    aarch64-linux-gnu-strip -o "$out/dsperate-$1" "$work/$1/src/frontend/sdl/dsperate"
+    aarch64-linux-gnu-strip -o "$out/dsperate-$1" "$work/$1/src/frontend/${2:-sdl/dsperate}"
     rm -rf "${work:?}/$1"
 }
 
@@ -86,4 +87,7 @@ finish a53
 
 build a53-noprofile $tune || { tail -30 "$work/a53-noprofile.log" >&2; exit 1; }
 finish a53-noprofile
-(cd "$out" && sha256sum dsperate-generic dsperate-a53 dsperate-a53-noprofile libSDL2-2.0.so.0 | tee SHA256SUMS)
+
+build stages $tune -DDSPERATE_HEADLESS=ON -DDSPERATE_SDL=OFF || { tail -30 "$work/stages.log" >&2; exit 1; }
+finish stages headless/dsperate-headless
+(cd "$out" && sha256sum dsperate-generic dsperate-a53 dsperate-a53-noprofile dsperate-stages libSDL2-2.0.so.0 | tee SHA256SUMS)
