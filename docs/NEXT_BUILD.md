@@ -76,7 +76,7 @@ measured speed, "handheld" is a unit. Nothing with "no" in the last column goes 
 | Emulators as parts (built, not switched on: `LAYOUT` is `in-system`, so today's price is none) | with separate parts 0.3 to 0.9 MB for each system with games, 1 to 2 mounts for a very early game | emulator; time not measured | parts yes, price open |
 | Empty battery (branch, off) | one lookup in RAM at each game start | read in code | told |
 | Patched games | the patched copy lies beside the original on the card | by design | yes |
-| Looks and languages in the update file | 36 MB more in the file with 41 looks, about 56 MB with all 64 | counted | told |
+| Looks and languages in the update file | 55 MB more in the file, all 64 looks built | counted | told |
 | SYSTEM | 427.0 to 428.4 MB | counted, with 20's cores | **no** |
 
 Same as 20, counted over whole sessions: memory in use, number of programs, wakeups in the idle menu

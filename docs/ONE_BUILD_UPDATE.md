@@ -240,6 +240,8 @@ So the update file carries every look and every language made for its build, in 
   have the apps key's signature inside, as from the store. Their number is the build's number, so it always goes up.
 - **They come last,** once the new build is the one that starts, and just before the chosen look is made part of its start. Nothing
   about them can fail the update: a look that did not come gives the birdOS menu, a language some English.
+- **If one did not come,** a full card for example, the screen says so and why, the others still come, and the update file stays.
+  Updates then asks "FINISH THIS UPDATE?" until everything is there. Only then does it say "THE UPDATE IS FINISHED".
 - **After a cut** in between, Updates asks "FINISH THIS UPDATE?" as long as the file is on the card. A look whose file is there
   but not yet in the list of apps counts as missing. Over Wi-Fi the same question comes from a new look at the page. The menu
   is ours then, and the look has to be chosen again.
@@ -247,12 +249,23 @@ So the update file carries every look and every language made for its build, in 
   with the next update.
 - **A look that doesn't come along** (Art Book Next, whose art can't be passed on) goes on working while the menu tree is the
   same. Otherwise the update says that the theme is off for now and that the birdOS page has its new version.
-- **Size:** about 0.9 MB a look. 41 of them are 36 MB, and all 64 about 56 MB by estimate. A card without looks copies none of it.
+- **Size:** about 0.9 MB a look. All 64 that may be passed on are 55 MB (built 2026-12-25). A card without looks copies none of it.
 - **Over Wi-Fi** a build up to 20 calls such a file's length wrong and refuses it, so no public release may be older than this.
 
 `release.sh` makes them in its `sign` step, looks only when KEYS holds `apps.pem`. By hand: `card-themes.py --number BUILD`,
 `generate-launcher-menu.py --languages`, `finalize_layout(along=...)` and the folder as the last word of `handheld.py pack`,
 which refuses files other than the signed ones. The power-cut check is case `along-install`.
+
+### Names a card has written down
+
+A card keeps names of ours in its own files: roots in `Bird/state/home-tiles`, values of a setting, parts and
+hidden rows in `Bird/choices.txt`, cores in `Bird/state/play-choices`. A build that no longer knows such a name ignores it, and
+for tiles the whole line, so the person's choice would be silently gone. Therefore:
+
+- **The name stays, the label changes.** What people read is a column of its own in `launcher/menu.tsv`.
+- [launcher/kept-names.tsv](../launcher/kept-names.tsv) lists every name. `test-kept-names.py` fails when one is gone,
+  until its line says what carries an old card over, or why nothing is lost.
+- Carrying over is built with the first name that needs it. None does so far, so no start pays for a map.
 
 ### Over Wi-Fi
 

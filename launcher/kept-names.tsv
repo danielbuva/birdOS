@@ -1,0 +1,190 @@
+# Names of ours that a card may have written down (docs/ONE_BUILD_UPDATE.md, test-kept-names.py).
+# kind	name	once it is gone: what carries an old card over, or why nothing is lost
+core	fbneo
+core	genesis_plus_gx
+core	mame2003_plus
+core	mgba
+core	picodrive
+part	arcade
+part	compat32
+part	core-81
+part	core-a5200
+part	core-arduous
+part	core-atari800
+part	core-beetle-ngp
+part	core-beetle-pce-fast
+part	core-beetle-supergrafx
+part	core-beetle-vb
+part	core-beetle-wswan
+part	core-cap32
+part	core-dosbox-pure
+part	core-easyrpg
+part	core-fake08
+part	core-flycast2021
+part	core-fmsx
+part	core-freechaf
+part	core-freeintv
+part	core-fuse
+part	core-gambatte
+part	core-gearcoleco
+part	core-gearsystem
+part	core-genesis-plus-gx
+part	core-gw
+part	core-handy
+part	core-hatari
+part	core-jaxe
+part	core-mgba
+part	core-mupen64plus-next
+part	core-neocd
+part	core-nestopia
+part	core-nxengine
+part	core-o2em
+part	core-pcsx-rearmed
+part	core-picodrive
+part	core-pokemini
+part	core-potator
+part	core-prboom
+part	core-prosystem
+part	core-puae2021
+part	core-px68k
+part	core-sameduck
+part	core-snes9x
+part	core-stella
+part	core-tic80
+part	core-tyrquake
+part	core-uzem
+part	core-vecx
+part	core-vice-x64
+part	core-vircon32
+part	core-wasm4
+part	core-yabasanshiro
+part	ds
+part	koreader
+part	mpv
+part	openbor
+part	portmaster-runtime
+part	ppsspp
+part	retroarch
+part	save-import
+part	scummvm
+part	scummvm-cjk
+part	scummvm-ultima
+root	collections
+root	create
+root	favorites
+root	listen
+root	manage
+root	play
+root	quit
+root	read
+root	recent
+root	tools
+root	watch
+row	create-art
+row	create-music
+row	create-writing
+row	manage-appearance
+row	manage-appearance-clips
+row	manage-appearance-haptics
+row	manage-appearance-picture
+row	manage-appearance-pictures
+row	manage-appearance-saver
+row	manage-appearance-sound
+row	manage-appearance-themes
+row	manage-appearance-tiles
+row	manage-appearance-tiles-1
+row	manage-appearance-tiles-2
+row	manage-appearance-tiles-3
+row	manage-appearance-tiles-4
+row	manage-appearance-tiles-5
+row	manage-appearance-tiles-6
+row	manage-appearance-tiles-7
+row	manage-appearance-tiles-8
+row	manage-appearance-tiles-9
+row	manage-content
+row	manage-content-recent
+row	manage-content-saves
+row	manage-content-saves-import
+row	manage-hardware
+row	manage-hardware-battery
+row	manage-hardware-battery-left
+row	manage-hardware-battery-light
+row	manage-hardware-battery-limit
+row	manage-hardware-battery-passthrough
+row	manage-hardware-battery-power
+row	manage-hardware-display
+row	manage-hardware-display-dimming
+row	manage-hardware-sleep
+row	manage-hardware-sleep-auto
+row	manage-hardware-sleep-off
+row	manage-hardware-sleep-resume
+row	manage-hardware-tester
+row	manage-network
+row	manage-network-bluetooth
+row	manage-network-wifi
+row	manage-players
+row	manage-software
+row	manage-software-emulators
+row	manage-software-updates
+row	manage-storage
+row	manage-storage-cards
+row	manage-system
+row	manage-system-code
+row	manage-system-diagnostics
+row	manage-system-diagnostics-report
+row	manage-system-gamelanguage
+row	manage-system-information
+row	manage-system-information-licenses
+row	manage-system-information-reserve
+row	manage-system-language
+row	manage-system-lock
+row	play-ports
+row	play-ports-installed
+row	play-ports-portmaster
+row	play-search
+row	play-systems
+row	play-together
+row	quit-restart
+row	quit-shutdown
+row	quit-sleep
+setting	auto-sleep 0
+setting	auto-sleep 10
+setting	auto-sleep 30
+setting	auto-sleep 5
+setting	game-clips on
+setting	game-language off
+setting	haptics light
+setting	haptics medium
+setting	haptics strong
+setting	language es
+setting	language pt
+setting	lock-mode kids
+setting	low-light 10
+setting	low-light 15
+setting	low-light 20
+setting	low-light 25
+setting	low-light 30
+setting	low-light 40
+setting	low-light 45
+setting	low-light 5
+setting	low-light 50
+setting	menu-dim D10
+setting	menu-dim D11
+setting	menu-sound both
+setting	menu-sound clicks
+setting	menu-sound music
+setting	off-after 240
+setting	off-after 30
+setting	off-after 5
+setting	off-after 60
+setting	pictures behind
+setting	pictures off
+setting	pictures rows
+setting	power-mode performance
+setting	power-mode saver
+setting	recent-games 0
+setting	recent-games 18
+setting	recent-games 36
+setting	recent-games 9
+setting	resume-game off
+setting	screensaver on
