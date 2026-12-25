@@ -298,7 +298,7 @@ def carried(dice, state, last=None):
 # "mixed"), both meant, and flat pictures shrunk to half and less ("scaled").
 GROUPS = {"mixing": (mixing, 0), "mixing twice": (mixing_twice, 2), "keys": (keys, 0), "detail": (detail, 0),
           "laying over": (laying, 31), "laying over twice": (laying_twice, 32), "fog": (fog, 32), "formats": (formats, 0),
-          "palettes": (palettes, 0), "edges": (edges, 5), "flat": (flat, 0), "scaled": (scaled, 9), "depth": (None, 9),
+          "palettes": (palettes, 0), "edges": (edges, 6), "flat": (flat, 0), "scaled": (scaled, 9), "depth": (None, 9),
           "carried on": (carried, 0),
           "mixed": (mixed, 31)}
 

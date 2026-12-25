@@ -78,8 +78,13 @@ The rest of this page is for the people building birdOS.
 
 - **Version:** the first alpha is **0.1.0-alpha.1**, then 0.1.0-alpha.2 and so
   on. It replaces the v6.23 numbers. See [version and build name](#version-and-build-name).
-- **Loader:** `fe50103b`, the one loader for LPDDR3 and LPDDR4, on A, B, C and
-  the image. The older loaders are no longer supported.
+- **Loader:** a later one than today's `fe50103b`, for LPDDR3 and LPDDR4 alike. It is finished and
+  [locked before the alpha](LOADER_LOCK.md) (dani, 2026-12-25), so that no tester ever has to write it again. What is
+  likely to change becomes a file of each build. It is locked only when dani says so.
+- **A build that hangs before its own check:** the loader tries a new build once, and the old one stays selected until the
+  new one has started ([design](LOADER_SAFETY.md)). Part of that loader.
+- **A newer RG34XX-SP comes first:** dani buys one before the lock (2026-12-25). It is the first unit with LPDDR3 and probably the
+  revised screen.
 - **BIRD size:** 128 MiB for good (dani, 2026-12-25), also in the public release. No update can change it, so
   [no build may take more than its half](UPDATE_SPACE_BUDGET.md#a-builds-half-of-bird), and signing refuses one that does.
 - **DraStic is included**, although its author has not given permission yet.
@@ -91,8 +96,9 @@ The rest of this page is for the people building birdOS.
   key ever enters this repository.
 - **The alpha waits for the updater on the console**, checked on C first.
 - **It also waits for the configurator:** a person picks a preset, adjusts options
-  and gets a birdOS made from them. A few themes come before the first alpha too, but
-  later: nobody starts on them yet.
+  and gets a birdOS made from them.
+- **People choose their own themes** (dani, 2026-12-25). A card holds only those its owner added, and an update brings
+  [new versions of those alone](ONE_BUILD_UPDATE.md#looks-and-languages-that-come-along). A handpicked set would belong to a preset. That isn't decided.
 - **One signature covers every optional part of a build.** What a person chose is not
   signed. Changing it can only add or drop parts we signed ([design](CHOICES.md)).
 - **Apps are part of the alpha** (dani, 2026-12-24). Create and Tools are on Home only
@@ -108,9 +114,10 @@ release were last checked on 2026-12-23.
 
 ### Alpha
 
-**Where the builds stand.** C runs build 17, A and B run build 18. Build 19 is built and checked on
-the Mac and is on no unit. Build 20, which holds most of the newest features, has not been built as a
-whole. The alpha is none of these: it is one later build, signed with the release keys.
+**Where the builds stand** (2026-12-25). C runs build 17, A and B run build 18. Build 19 was built and checked and
+is on no unit. Build 20, which holds most of the newest features, is being finished: it built and passed its tests, and waits for
+its last N64 repairs. `main` after it has built as a whole once, with a development key, and started in the emulator.
+The alpha is none of these: it is one later build, signed with the release keys.
 
 **Proven already:** install, keep and go back through the updater (on C, and builds 13 to 15 on A and
 C); a card image that grows to fill its card (card A, with a permission fix made afterwards); L2 + R2
@@ -123,7 +130,7 @@ going back (card A); the crash log; the image privacy sweep, once, on a test ima
 | # | What | State | Owner | Proven by | Only dani? |
 | --- | --- | --- | --- | --- | --- |
 | M1 | **Say what the alpha holds**, and freeze it. Each new menu row or feature also has to be tried or hidden (M5) | Not frozen: dani chose to keep adding for now (2026-12-24) | dani | A commit named as the alpha | Yes |
-| M2 | That commit builds as a whole and passes the complete start in the emulator | Build 19 does. Build 20 is not built | Replace startup with a birdOS supervisor | Every stage and guest start passes | No |
+| M2 | That commit builds as a whole and passes the complete start in the emulator | Build 19 does, 20 did and is built once more for N64. `main` with the big emulators as parts did on 2026-12-25 | Replace startup with a birdOS supervisor | Every stage and guest start passes | No |
 | M3 | **No save lost to a power cut during an update or Keep**, also after a disk repair on a computer | Fixed on `main`. Builds 17 and 18 still have faults in Keep. With `main`'s updater Keep of build 18 passes, and repair fails at [one cut, on its own log](SOURCE_SYSTEM_HANDOFF.md). That log is changed on `main`, in no build yet | Design updates and recovery for one build | The power-cut check of the alpha build itself, with no `FAIL`, keep included | No |
 | M4 | **No save lost to a power cut in play or on leaving a game** (exFAT rename, late writes) | Fixed on `main` and in build 19. On no unit | Replace startup with a birdOS supervisor | The alpha's kernel on A: save and return to the menu, timed | No |
 | M5 | **Everything a tester can see was used once on a handheld, or is hidden** | Since the [tester pass](TESTER_PASS.md): new systems, collections, search, players, kid mode, the in-game menu, sounds, filters, network play, remote access and more, none seen by a person | Try every app like a tester, then each feature's thread | [TESTER_PASS](TESTER_PASS.md) and [HANDHELD_CHECKS](HANDHELD_CHECKS.md) | Partly: looking, listening, buttons |
@@ -137,10 +144,14 @@ going back (card A); the crash log; the image privacy sweep, once, on a test ima
 | M13 | The default menu background's origin is known, or it is replaced | Replaced on `main` by our own drawing, the quail (dani, 2026-12-24), for the build after 20. Build 20 and older still carry the old one | Design a cute birdOS quail character | Seen on a handheld ([SP6](START_PICTURE.md)) | No |
 | M14 | Testers are told what was never run: the newer screen and the LPDDR3 consoles (512 MB, 1 GB) | Done, in [known problems](#known-problems). No such unit exists here | | Only the hardware can prove they work | No |
 | M15 | The configurator makes the download a person chose (dani, 2026-12-22) | Works in host tests. No build with parts ran on a handheld; the download is off | Make the birdOS page easy to use | [Steps 3 to 7](CHOICES.md#order-to-build-it) | No |
-| M16 | A few themes (dani, 2026-12-22) | Adding and choosing one is on `main`, on no unit. Styles not picked | dani picks | One look on a handheld | Yes, the pick |
+| M16 | Themes (dani, 2026-12-22): people choose their own | Adding and choosing one is on `main`, on no unit. New versions of a card's own looks beside an update are on a branch | Each theme's thread. For updates: Test the next build as a whole | Looks added, used and updated on a handheld | No |
 | M17 | [Apps and the app store](#apps-in-the-alpha) (dani, 2026-12-24) | Store off, nothing signed with the apps key, no app ran on a handheld | Try every app like a tester | Checks A1 to A7, then each listed app once | The key and publishing |
 | M18 | Our quail, his name Tangi and the name birdOS are not someone else's | The name Tangi (dani, 25 December) is not checked anywhere yet. 24 December, web search: no quail like ours turned up. The US register has no BIRDOS and no live BIRD OS; Bird Rides holds BIRD there for software (class 9, serial 88120346), as do others. The name is used by others: Bird, the scooter company, calls its own operating system [Bird OS](https://techcrunch.com/2021/05/27/next-gen-bird-three-scooter-comes-with-bigger-battery-and-better-software/) (2021); there are small projects called [BirdOS](https://sourceforge.net/projects/birdos/), [Bird OS](https://sourceforge.net/projects/birdoperatingsystem/) and [birdos](https://github.com/fospesoftware-eng/birdos) (not looked into). EU and WIPO registers and a search by picture not done: the sites block automated visits | Prepare licenses and source download | By hand: a reverse-image search of `brand/svg/mark.svg`, and birdos in [TMview](https://www.tmdn.org/tmview/) and the [WIPO database](https://branddb.wipo.int/). A lawyer on the name before the public release | Yes, decides about the name and anything close |
 | M19 | **What the first public build leaves on a card stays usable after its first update** | Not written. That build makes the first positions (resume points, save states) that others have. Names and [arcade game lists](ONE_BUILD_UPDATE.md#arcade-games) have their checks | Design updates and recovery for one build, with the gaming thread | A few positions of every emulator, made by the release build with free test games, kept with their picture and save; the next build opens them all. Our own lists and playtime are read by the build before | No |
+
+| M20 | **The loader is final and locked** (dani, 2026-12-25) | Its parts are written, off. [LOADER_LOCK](LOADER_LOCK.md) says what has to be true first, its last file is written to A, then B and C | Loader threads: boot, boot audit, safety | Clean starts of exactly that file on A, B, C and the newer unit. Then every card image carries it | Yes: the unit, starts from off, the word to lock |
+| M21 | **A new build that hangs falls back by itself** | The loader's part is on `main`, off, emulator only. The updater's and Linux's parts are being written | Finish the loader's safety part | A hanging build on A goes back to the old one without help | No |
+| M22 | **The first public build takes every later one** | On a branch: [what it may no longer refuse](ONE_BUILD_UPDATE.md#what-a-later-build-may-change). Host tests and emulator | Design updates and recovery for one build | `release.sh` tries each release with the updater of every public build before it | No |
 
 M15 to M17 are there because dani asked for them, not because a tester could be harmed without them.
 
@@ -152,16 +163,14 @@ M15 to M17 are there because dani asked for them, not because a tester could be 
 | A second brand of card | Only the cards in A, B and C |
 | Join Wi-Fi and pair a controller on a handheld | One Wi-Fi join, no pad ([checks 8 and 9](HANDHELD_CHECKS.md#what-needs-a-person)) |
 | macOS and Windows with the card: the BIRD drive, their disk checkers | Not tried |
-| Confirm the alpha still ships loader `fe50103b` | A runs the faster `next-b`. A loader never changes by update, so testers would keep the one in the image |
 | HDMI stays hidden until tried | [Device checks](HDMI.md#on-a-handheld) not run |
 | Box64 and Box86 with the replaced x86 files | Checked as files only |
 | Ask for DraStic permission | Not sent. The alpha does not wait for the answer |
 
 #### Can wait
 
-An LPDDR3 and a newer-screen unit, support for that screen ([written, off](UNIT_SETUP.md)), the loader design,
-BIRD size, automatic fallback, a lawyer's answers, identical clean builds, another download host and
-the cause of C's one restart.
+Support for the newer screen ([written, off](UNIT_SETUP.md)), a lawyer's answers, identical clean builds, another
+download host and the cause of C's one restart.
 
 #### dani's part, shortest first
 
@@ -179,7 +188,8 @@ the cause of C's one restart.
 
 **To buy**
 
-5. A spare microSD card of another brand and a USB card reader. A 512 MB or 1 GB console is optional.
+5. An RG34XX-SP sold new now, best one listed with 1 GB, before the loader is locked. Leave its own card as it is: its
+   memory settings are read from it first, and it is the way back. A spare microSD card of another brand, and one for that unit, and a USB card reader.
 
 **One sitting beside the handhelds**, once the alpha build and its image are on the Mac. About 50
 minutes by the guesses in [HANDHELD_CHECKS](HANDHELD_CHECKS.md#what-needs-a-person), plus the new card
@@ -191,7 +201,7 @@ and the apps.
 8. Everyday use (checks 4, 5 and 14 to 17), then headphones, a controller and Wi-Fi (checks 7 to 9).
 9. Open each new menu row and each listed app once (M5 and M17).
 
-**Last:** pick the theme styles when they are offered (M16), then say when to publish and open the
+**Last:** say that the loader is locked (M20), then when to publish and open the
 invite. Nothing is published before that.
 
 #### Apps in the alpha
@@ -259,10 +269,9 @@ From here nobody should have to reflash, so these must be final first.
 
 | Open | Kind |
 | --- | --- |
-| The loader. It is never part of an update. It should carry the [restart fix](FIRST_STAGE_RESULTS.md#a-restart-that-bl31-can-miss) that `fe50103b` lacks, and be tried cold, on other cards and on both memory types. Recommended design: our first stage and `bird-boot`, with U-Boot for failed starts | Open: dani's decision, then large |
+| The loader and the fallback for a hanging build. Neither is ever part of an update | **Decided: before the alpha** (dani, 2026-12-25), M20 and M21 |
 | The BIRD size. An update cannot change it | **Decided: 128 MiB** (dani, 2026-12-25) |
 | The updater. What the first public build refuses, it refuses for ever | [What a later build may change](ONE_BUILD_UPDATE.md#what-a-later-build-may-change). Each release is tried with the updater of every public build before it |
-| What happens when a new build hangs before its rescue check. Today that needs a card reader. Recommended: the loader tries a new build once and falls back | Open: dani's decision, with the loader |
 | The release keys and how a lost or leaked one is replaced | Set at alpha, to be confirmed |
 | The save recovery messages never show in normal play ([decision 3](../DEV_PLAN.md#decisions-for-dani)) | Medium |
 | A lawyer's answers on DraStic's save hook, non-commercial cores and AI-written code ([list](DISTRIBUTION_READINESS.md#licence-duties-once-images-are-published)) | Only dani |

@@ -193,6 +193,8 @@ cores_prepare_source() {
             recipe_patch "$recipe/parallel-sky.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-mask.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-turn.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-border.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-nearer.patch" -p1 --fuzz=0
             if (( n64_shorter )); then
                 recipe_patch "$recipe/parallel-interrupts.patch" -p1 --fuzz=0
                 recipe_patch "$recipe/parallel-joined.patch" -p1 --fuzz=0

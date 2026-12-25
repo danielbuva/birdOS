@@ -235,6 +235,9 @@ class Rescue(fixtures.BuildFixture):
         for body in (json.dumps(good).encode(), u.encode(good)+b"\n", u.encode(good)[:-1]):
             signed(body)
             self.refused("unsupported build description")
+        for name in ("model", "layout"):
+            signed(u.encode({**good, "contract": {k: v for k, v in good["contract"].items() if k != name}}))
+            self.refused("unsupported build description")
 
     def test_never_turns_one_variant_into_another(self):
         other = self.root/"variant"
@@ -481,6 +484,48 @@ class Rescue(fixtures.BuildFixture):
         self.assertEqual((self.run_tool("offered"), self.said), (0, "v2"))
         self.assertEqual(self.run_tool("revert"), DONE, self.log)
         self.assertEqual(self.active(), "v2")
+
+    def test_a_build_with_files_nobody_knows_yet(self):
+        """What lies beside the kernel is the signed list's to say: the loader's START, or anything later."""
+        def with_more(bundle):
+            desc = json.loads((bundle/"build.json").read_bytes())
+            for name, body in (("START", b"BIRDSTRT"*600), ("START2.BIN", b"y"), ("later/x", b"x")):
+                fixtures.put(bundle/"boot", name, body)
+                desc["boot"][name] = list(u.record(bundle/"boot"/name))
+            (bundle/"build.json").write_bytes(u.encode(desc))
+            (bundle/"build.sig").write_bytes(subprocess.check_output(
+                ["openssl", "dgst", "-sha256", "-sign", self.key], input=u.encode(desc)))
+            return desc
+        def on_card(bundle, name, desc):
+            """As its own updater leaves it: another list of names than ours."""
+            for tree, there in zip(("boot", "runtime"), u.paths(self.flash, self.data, name)):
+                shutil.copytree(bundle/tree, there, dirs_exist_ok=True)
+            for member in u.BUILD_MEMBERS:
+                shutil.copyfile(bundle/member, self.data/"Bird/runtime"/f"{name}.{member}")
+            put_back = (bundle/"boot"/u.SELECTOR).read_bytes()
+            (self.flash/u.SELECTOR).write_bytes(put_back)
+            self.assertEqual(self.active(), name)
+        on_card(self.v1, "v1", with_more(self.v1))
+        whole = self.card()
+        self.damage()
+        (self.boot/"START").write_bytes(b"torn")
+        (self.boot/"START2.BIN").unlink()
+        shutil.rmtree(self.boot/"later")
+        self.offer_bundle()
+        self.assertEqual(self.run_tool("repair", "v1"), DONE, self.log)
+        self.assert_repaired()
+        self.assertEqual(self.card(), whole)
+        # Going back from such a build, and to one: the tool, and the updater of today.
+        v2 = self.bundle("v2", 2, 1)
+        on_card(v2, "v2", with_more(v2))
+        self.assertEqual((self.run_tool("offered"), self.said), (0, "v1"))
+        self.assertEqual(self.run_tool("revert"), DONE, self.log)
+        self.assertEqual(self.active(), "v1")
+        # Today's updater deletes the newer one, files and all.
+        u.accept_build(self.flash, self.data, self.pub)
+        self.assertEqual(u.stored_builds(self.data), ["v1"])
+        self.assertFalse((self.flash/"bird-releases/v2").exists())
+        self.assertEqual(self.card(), whole)
 
     def test_the_screen_picks_the_start_file(self):
         """Both ways, at every cut, and never without a clear answer."""
