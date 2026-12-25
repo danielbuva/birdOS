@@ -111,7 +111,7 @@ The decoder and the display both need contiguous memory. Two ways exist:
 
 With the IOMMU every scanout read of the panel would go through address translation, in games
 too, for the sake of films. So the pool wins until B shows
-the pool costs something. nuubOS's way is the fallback then. `h700-video.dtso` reserves 96 MB, `reusable`. The default 32 MB pool
+the pool costs something. nuubOS's way is the fallback then. `h700-video.dtso` reserves 64 MB, `reusable`. The default 32 MB pool
 stays with the display. What a film takes from it, by arithmetic from the driver's sizes and
 the picture counts seen in the guest:
 
@@ -220,6 +220,26 @@ Checked on a computer on 2026-12-25, against that day's recipe: the three kernel
 with no fuzz, the changed driver folders compile for arm64 with warnings as errors, both device
 trees take the overlay, FFmpeg 6.1.7 with the patch builds all five decoders (on x86), and the
 mpv patch applies. Not done: a whole kernel or card image, and anything on a handheld.
+
+What the reservation may cost, from reading the kernel and not measured. A trial times each, and
+the pool can only stay on for everybody if the first two come out at nothing:
+
+1. **Start.** Reserved memory is prepared early, on one core. Time the overlay alone against the
+   same build without it.
+2. **Games.** Only memory that can be moved is lent, so graphics memory can't use the pool. Run the
+   largest games with memory tight.
+3. **The first film.** Lent pages are moved out before it starts. Time it right after a big game.
+
+The trial has three sizes. The recipe's is 64 MB. For the others change `size` in
+h700-video.dtso, or remove the pool node and the `memory-region` line so the decoder uses the
+32 MB default pool (720p with 4 references takes 21 MB by the table; whether it fits beside the
+display is to be seen), and give kernel.sh the matching tree hashes:
+
+| Pool | RG34XX-SP tree | Revised panel tree |
+| --- | --- | --- |
+| none | `ba1d9673a70972acd025632425fe8071797859d7e4ef24a89f804b7077cd181b` | `ac8cacb43f0466adc1e37fbdd8ab5c8d7278f21d7a24410fe1a1a68cd41fc57a` |
+| 64 MB | in kernel.sh | in kernel.sh |
+| 96 MB | `b26925c0f629537928dc241c4e214ae2bcff5557bd346f3cd4ff444dd9d2279e` | `7b2fbb99d46ee99667fa6e7dbcc5721db576b9449094fa3efadadaac6e9e9947` |
 
 **Keep it** if the pictures equal software decoding, no film drops more pictures
 than today, and battery or heat improve. **Drop it** if the decoder can hang the unit or the display
