@@ -63,7 +63,7 @@ J_CONF=$LAB/system.cfg
         # BSD utilities on the host. The provider check runs Linux as well.
         header += """
 ln() { [[ $1 == -sT ]] || exit 3; command ln -s "$2" "$3"; }
-mv() { [[ $1 == -nT ]] || exit 3; command mv -n "$2" "$3"; }
+mv() { if [[ $1 == -nT ]]; then shift; set -- -n "$@"; fi; command mv "$@"; }
 sed() { [[ $1 == -i ]] || exit 3; shift; command sed -i '' "$@"; }
 """
     script = starter.read_text()
