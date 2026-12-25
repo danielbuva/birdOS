@@ -26,9 +26,9 @@ before (C, December 25). Off, as in build 19's core. Check: tools/cloud/check-n6
 
 GLideN64 leaves the depth of a pixel to the graphics chip, as in build 19's core. The core's default
 had the shader write it, and on the Mali-G31 what a shader reads as its depth lacks the polygon
-offset that lifts a shape off the floor it lies on. Kirby 64 lost its path, its feet and its shadow, Mario
-Tennis a line of the court (C, December 25, beside build 19's picture). Resident Evil 2 needs the
-other way and still has it from the list of games in GLideN64.
+offset that lifts a shape off the floor it lies on. Kirby 64 lost its path, its feet and its shadow (C,
+December 25, beside build 19's picture). Resident Evil 2 needs the other way and still has it from
+the list of games in GLideN64.
 
 Two build lines: our SDK has no desktop OpenGL headers, so GLideN64 takes its own copy.
 
@@ -153,8 +153,8 @@ index 80a77c2..3a0f102 100644
 - * no less capable than the desktop one this already defaults to True for. */
 -#ifdef HAVE_OPENGLES2
 +/* birdOS: on the Mali-G31 the depth a shader reads lacks the polygon offset,
-+ * so with True whatever lies on a floor sinks into it: paths, court lines,
-+ * shadows (Kirby 64, Mario Tennis). It also costs the early depth test. */
++ * so with True whatever lies on a floor sinks into it: the path, feet and
++ * shadow in Kirby 64. It also costs the early depth test. */
          "False"
 -#else
 -        "True"

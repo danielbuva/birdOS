@@ -225,7 +225,8 @@ def aside(scene, shown=False):
     cmd(0xED000000, 1280 << 12 | 960)
     scene.pixels(SHADE)
     scene.shape(150, 40, 32, 32, BLUE)
-    scene.want(0, 0, 32, 32, BACK, "the place where the small picture would lie on the screen")
+    # GLideN64 leaves the first four columns black, as a console does
+    scene.want(4, 0, 28, 32, BACK, "the place where the small picture would lie on the screen")
     scene.want(150, 40, 32, 32, BLUE, "a shape from after it")
     if shown:
         scene.pixels(TEXTURE)
@@ -237,6 +238,158 @@ def aside(scene, shown=False):
 def shown(scene):
     """The same as a texture on a shape: so a shadow gets onto the ground."""
     aside(scene, True)
+
+
+def figure(scene):
+    """Shapes in small pictures of the three kinds the chip draws to, each then laid on the screen."""
+    cmd, at = scene.cmd, scene.at
+    scene.shape(20, 40, 32, 32, RED)
+    scene.want(20, 40, 32, 32, RED, "a shape from before the small pictures")
+    for number, (kind, bits, color, seen, what) in enumerate((
+            (0, 2, GREEN, GREEN, "a colour in two bytes"), (0, 3, YELLOW, YELLOW, "a colour in four bytes"),
+            (4, 1, sprites.GREY, sprites.GREY, "a byte of light"))):
+        small, place = scene.keep(bytes(32 * 32 * 4)), kind << 21 | bits << 19
+        cmd(0xE7000000)
+        cmd(0xFF000000 | place | 31, small)
+        cmd(0xED000000, 32 * 4 << 12 | 32 * 4)
+        cmd(0xEF000000 | 3 << 20)
+        cmd(0xF7000000, 0)
+        cmd(0xF6000000 | 31 * 4 << 12 | 31 * 4, 0)
+        cmd(0xDC080008, scene.keep(struct.pack(">8h", 64, 64, 0x1FF, 0, 64, 64, 0x1FF, 0)))
+        scene.pixels(SHADE)
+        scene.shape(80, 60, 160, 120, color)                # a half of the picture each way
+        cmd(0xE7000000)
+        cmd(0xFF000000 | 2 << 19 | at.WIDTH - 1, at.FB)
+        cmd(0xED000000, 1280 << 12 | 960)
+        cmd(0xDC080008, scene.view())
+        scene.pixels(TEXTURE)
+        cmd(0xFCFFFFFF, 0xFFFCF279)                         # the texture with its own alpha
+        cmd(0xFD000000 | place | 31, small)
+        line = (32 << min(bits, 2) >> 1) // 8
+        cmd(0xF5000000 | place | line << 9, 7 << 24)
+        cmd(0xE6000000)
+        cmd(0xF4000000, 7 << 24 | 31 * 4 << 12 | 31 * 4)
+        cmd(0xE7000000)
+        cmd(0xF5000000 | place | line << 9, 2 << 18 | 5 << 14 | 2 << 8 | 5 << 4)
+        cmd(0xF2000000, 31 << 14 | 31 << 2)
+        cmd(0xD7000002, 0xFFFFFFFF)
+        x = 80 + 60 * number
+        scene.shape(x, 100, 32, 32, BLUE, inside=(32, 32))
+        scene.want(x + 8, 108, 16, 16, seen, f"the figure, {what}")
+        scene.want(x, 100, 32, 8, (0, 0, 0), f"what is around it, {what}")
+        if bits == 2:
+            scene.pixels(TEXTURE, CLEAR)
+            cmd(0xFCFFFFFF, 0xFFFCF279)
+            scene.shape(x, 160, 32, 32, BLUE, inside=(32, 32))
+            scene.want(x + 8, 168, 16, 16, seen, "the figure cut out")
+            scene.want(x, 160, 32, 8, BACK, "nothing around the figure cut out")
+        cmd(0xD7000000)
+
+
+def screen(scene):
+    """The picture drawn so far, taken as a texture: a screen in the scene, or the picture behind a pause menu."""
+    cmd, at = scene.cmd, scene.at
+    scene.shape(100, 40, 32, 32, RED)
+    scene.want(100, 40, 32, 32, RED, "a shape")
+    cmd(0xE7000000)
+    cmd(0xFD000000 | 2 << 19 | at.WIDTH - 1, at.FB)
+    cmd(0xF5000000 | 2 << 19 | 8 << 9, 7 << 24)
+    cmd(0xE6000000)
+    cmd(0xF4000000 | 100 * 4 << 12 | 40 * 4, 7 << 24 | 131 * 4 << 12 | 71 * 4)
+    cmd(0xE7000000)
+    cmd(0xF5000000 | 2 << 19 | 8 << 9, 2 << 18 | 5 << 14 | 2 << 8 | 5 << 4)
+    cmd(0xF2000000, 31 << 14 | 31 << 2)
+    cmd(0xD7000002, 0xFFFFFFFF)
+    scene.pixels(TEXTURE)
+    scene.shape(200, 120, 32, 32, BLUE, inside=(32, 32))
+    scene.want(200, 120, 32, 32, RED, "the same place of the screen as a texture")
+
+
+def wide(scene):
+    """A picture as wide as the screen that is never shown: what stands still behind a pause menu."""
+    cmd, at = scene.cmd, scene.at
+    place = 0x300000
+
+    def whole(address, color):
+        cmd(0xE7000000)
+        cmd(0xFF000000 | 2 << 19 | at.WIDTH - 1, address)
+        cmd(0xE3000A01, 3 << 20)
+        cmd(0xF7000000, color)
+        cmd(0xF6000000 | (at.WIDTH - 1) * 4 << 12 | (at.HEIGHT - 1) * 4)
+        cmd(0xE7000000)
+        cmd(0xE3000A01, 0)
+    whole(place, 0x00010001)
+    scene.shape(100, 40, 32, 32, RED)
+    whole(at.FB, 0x00010001)
+    cmd(0xFD000000 | 2 << 19 | at.WIDTH - 1, place)
+    cmd(0xF5000000 | 2 << 19 | 8 << 9, 7 << 24)
+    cmd(0xE6000000)
+    cmd(0xF4000000 | 100 * 4 << 12 | 40 * 4, 7 << 24 | 131 * 4 << 12 | 71 * 4)
+    cmd(0xE7000000)
+    cmd(0xF5000000 | 2 << 19 | 8 << 9, 2 << 18 | 5 << 14 | 2 << 8 | 5 << 4)
+    cmd(0xF2000000, 31 << 14 | 31 << 2)
+    cmd(0xD7000002, 0xFFFFFFFF)
+    scene.pixels(TEXTURE)
+    scene.shape(200, 120, 32, 32, BLUE, inside=(32, 32))
+    scene.want(200, 120, 32, 32, RED, "the hidden picture as a texture")
+    scene.want(100, 40, 32, 32, (0, 0, 0), "the screen where the hidden picture has its shape")
+
+
+def deep(scene):
+    """Mario Tennis: the memory for depth holds a picture for a while, then depth again."""
+    cmd, at = scene.cmd, scene.at
+    place = at.FB + 0x80000
+
+    def fill(color):
+        cmd(0xE3000A01, 3 << 20)
+        cmd(0xF7000000, color)
+        cmd(0xF6000000 | (at.WIDTH - 1) * 4 << 12 | (at.HEIGHT - 1) * 4)
+        cmd(0xE7000000)
+        cmd(0xE3000A01, 0)
+
+    scene.shape(100, 40, 32, 32, RED)
+    cmd(0xE7000000)
+    cmd(0xFE000000, place)
+    cmd(0xFF000000 | 2 << 19 | at.WIDTH - 1, place)
+    fill(0x00010001)
+    scene.shape(160, 40, 32, 32, GREEN)
+    cmd(0xE7000000)
+    cmd(0xFF000000 | 2 << 19 | at.WIDTH - 1, at.FB)
+    cmd(0xFD000000 | 2 << 19 | at.WIDTH - 1, place)
+    cmd(0xF5000000 | 2 << 19 | 8 << 9, 7 << 24)
+    cmd(0xE6000000)
+    cmd(0xF4000000 | 160 * 4 << 12 | 40 * 4, 7 << 24 | 191 * 4 << 12 | 71 * 4)
+    cmd(0xE7000000)
+    cmd(0xF5000000 | 2 << 19 | 8 << 9, 2 << 18 | 5 << 14 | 2 << 8 | 5 << 4)
+    cmd(0xF2000000, 31 << 14 | 31 << 2)
+    cmd(0xD7000002, 0xFFFFFFFF)
+    scene.pixels(TEXTURE)
+    scene.shape(200, 120, 32, 32, BLUE, inside=(32, 32))
+    scene.want(100, 40, 32, 32, RED, "the shape drawn before")
+    scene.want(160, 40, 32, 32, BACK, "the screen where the picture has its shape")
+    scene.want(200, 120, 32, 32, GREEN, "the picture as a texture")
+
+
+def wiped(scene):
+    """A fill that leaves out what a console never shows, as in Ogre Battle 64: nothing may stay there."""
+    cmd = scene.cmd
+
+    def fill(color, right, bottom):
+        cmd(0xF7000000, color)
+        cmd(0xF6000000 | right * 4 << 12 | bottom * 4)
+        cmd(0xE7000000)
+
+    cmd(0xE7000000)
+    cmd(0xE3000A01, 3 << 20)
+    fill(0xF801F801, 319, 239)                              # red everywhere
+    cmd(0xED000000, 319 * 4 << 12 | 239 * 4)
+    fill(0x00010001, 319, 239)                              # black, but for a column and a row
+    fill(0xF801F801, 99, 99)                                # and a red corner, which wipes nothing else
+    cmd(0xED000000, 1280 << 12 | 960)
+    scene.want(4, 0, 92, 96, RED, "a corner filled")
+    scene.want(104, 0, 216, 240, (0, 0, 0), "the rest")
+    scene.want(317, 0, 5, 240, (0, 0, 0), "the last column")    # which starts two pixels further in
+    scene.want(0, 237, 320, 5, (0, 0, 0), "the last row")
 
 
 def forced(scene):
@@ -393,6 +546,11 @@ SCENES = {
     "a matrix forced": (forced, {}),
     "a small picture beside the screen": (aside, {}),
     "a small picture as a texture": (shown, {}),
+    "shapes in small pictures": (figure, {}),
+    "the screen as a texture": (screen, {}),
+    "a hidden picture as wide as the screen": (wide, {}),
+    "a picture in the memory for depth": (deep, {}),
+    "a wipe but for the last column and row": (wiped, {}),
     "matrices multiplied by command": (multiplied, {"name": named(b"F3DEX.NoN   fifo 2.04H")}),
     "both sides hidden": (both_sides, {}),
     "a texture, wider and higher": (textured, {}),
@@ -426,8 +584,10 @@ def main():
                 draw(scene)
                 cartridge = f"{temporary}/scene.z64"
                 at.cartridge(cartridge, False, "BIRD COMMANDS", areas=scene.finish())
+                # GLideN64 as it is when nobody chose otherwise
                 try:
-                    frame = at.run(host, core, cartridge, temporary, "opengl", renderer)
+                    frame = at.run(host, core, cartridge, temporary, "opengl", renderer,
+                                   options=["parallel-n64-gliden64-EnableFBEmulation=True"])
                 except subprocess.TimeoutExpired:
                     wrong += 1
                     print(f"WRONG {renderer}, {name}: it stands still")
