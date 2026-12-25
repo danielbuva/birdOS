@@ -346,6 +346,12 @@ class Ready(unittest.TestCase):
             with self.subTest(text):
                 recent.write_text(text)
                 check("last", kiosk, *loaded)
+        # The switched-off emulators, which a game's start reads.
+        choices = self.root/"storage/bird-data/Bird/choices.txt"
+        choices.write_text("bird-choices 1\n-core-mgba\n")
+        recent.write_text("")
+        check("last", kiosk, choices)
+        choices.unlink()
         # A game that starts needs the card for itself. What every game shares goes on.
         lease = self.root/"run/bird/content-runner-1-2.state"
         lease.parent.mkdir(parents=True, exist_ok=True)

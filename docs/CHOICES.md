@@ -76,8 +76,12 @@ core, not a delete. Repair follows the same rules in all three.
 - The page lists each emulator by its systems. Core sizes come from
   `configurator/pack-downloads.tsv`; RetroArch's is an estimate (5 MB).
 - Where they are mounted (host tests only, never on a handheld):
+  - Only a build split into parts (`BIRD_ALPHA_PARTS=1`) has the two services below and the lock a
+    game holds (`-DBIRD_PARTS`). A whole build runs and waits for none of it. Its single emulators
+    are still switched in `choices.txt`, which `bird-ready last` reads ahead, so only a game started
+    before that waits for the card to read it.
   - `bird-retroarch`, after `rocknix-autostart`: RetroArch's part, before the read-ahead
-    (`bird-ready retroarch`; a whole build does nothing). Nothing is added before apps are ready.
+    (`bird-ready retroarch`). Nothing is added before apps are ready.
   - `bird-parts`, after the read-ahead and before `bird-last-game`: the emulator of every
     system with games, those played last first (`bird-scope parts`, from the library's
     `inventory.tsv`). A game stops it: it holds `/run/bird/packs/.game`, shared, until its
