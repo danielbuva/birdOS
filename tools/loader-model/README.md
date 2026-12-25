@@ -53,7 +53,7 @@ step and two power cuts, which may empty the clock chip's words. **Rule:** every
 **A second copy of the loader:** a first stage that can't read its own images may take the other copy's only if they are its own file's, so it carries their checksum.
 Between the two writes the copies differ, and with "any whole ones" it can start another file's images.
 
-The thread for the loader's safety took this order, with its loader part written in 2cdb5043 ([its design](../../docs/LOADER_LOCK.md)). Read against the model: the same, and the second row is in its design since.
+The thread for the loader's safety took this order, with its loader part written in 2cdb5043 ([its design](../../docs/LOADER_SAFETY.md)). Read against the model: the same, and the second row is in its design since.
 
 **The other order, `extlinux.conf` = new and `previous.conf` = old,** ends dark if the new build hangs and then one start of the old one fails: U-Boot only knows
 `extlinux.conf`. It holds if the locked part then stays with `previous.conf`, the old build puts itself back before it clears the words, and arming comes before switching.
@@ -141,8 +141,9 @@ Run it like the [others](../power-model/README.md#run-it). A second on four core
 
 ## Assumed or left out
 
-- **The one try for a new build** ([LOADER_SAFETY](../../docs/LOADER_SAFETY.md), 2026-12-25) is not in `starts.blood` yet, so
-  `tools/model-marks.py` reports `boot.c` as changed. The emulated board's starts cover its cases.
+- **The one try for a new build** ([LOADER_SAFETY](../../docs/LOADER_SAFETY.md)) is in `split.blood`, not in `starts.blood`. In today's program in one piece no build arms it, and
+  without the word and a `trial.conf` it starts as before (read, 2026-12-25). There a `trial.conf` that stands in for a missing `extlinux.conf` is lost after an unfinished start,
+  which U-Boot takes: only the locked part has the rule against it.
 - Which steps fail is made up, not measured. How likely a half good session is, nobody knows.
 - The ROM always reads the first stage. [A card still sending at a restart](../../kernel/bird-boot/README.md#a-card-that-was-still-sending) has to be tried on A.
 - Caches, times, sizes, BL31 and the lamp are not in it. Neither is a card or a U-Boot that is itself damaged.
