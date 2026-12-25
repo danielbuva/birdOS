@@ -30,7 +30,7 @@ starts while more than five wait for a handheld. dani can't help by hand for a w
 | exFAT: new files, deleted files | on | A save, a state and a delete, timed, then the card checked | |
 | Updater, looks beside the file | on | 21 itself, with C's looks and a language beside it | L2+R2 on a card without a build to go back to |
 | Big emulators as parts, Add or delete | on | First game of each from its part, timed. PSP deleted and added again | |
-| N64: 20's core. The [later repairs](HANDHELD_CHECKS.md#n64-repairs-one-at-a-time) are off, one switch each | as in 20 | Nothing new. Each repair comes in a later build, once C has played the games it changes | |
+| N64: 20's core, with Yoshi's Story on GLideN64 (its texts were bands of dots in 20). The [later repairs](HANDHELD_CHECKS.md#n64-repairs-one-at-a-time) are off, one switch each | that one line on | Yoshi's Story: the pause menu's lines are readable in a picture of the screen. Each repair comes in a later build, once C has played the games it changes | |
 | Saves that move with the emulator | on | SC1 to SC3, with a test game | |
 | Quick panel, notices, patches, new background | on | M10, PA1 to PA3, a broken game file, SP6 | How the panel feels |
 | Haptics | off until chosen, as built | The motor's times | Whether it feels good |
