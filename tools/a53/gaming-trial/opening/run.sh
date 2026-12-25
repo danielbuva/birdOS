@@ -2,6 +2,7 @@
 # On C, build 20, at the menu:  cd /run/bird-lab && bash quiet.sh bash run.sh [step...]
 # Steps in order: b48 split sp save build20 player exits. No restart, no kernel start. Nothing is installed.
 # LOOK=1 waits after the first game of each step for a look from the Mac (touch go, or no).
+# B48=0 leaves only the browsing of the first step.
 # Results: /run/bird-lab/out/. Copy it off, then: python3 report.py out
 set -u; MADE=
 L=/run/bird-lab; cd $L; O=$L/out; S=/run/bird-shadow; STATE=/storage/bird-data/Bird/state; mkdir -p $O
@@ -31,7 +32,7 @@ b48) # first of all, the menu still on the list it was left on
     have=; for g; do [ -f "/storage/roms/$g" ] || { say "MISSING $g"; continue; }; have="$have $g"
         printf '/storage/roms/%s' "$g" >/run/bird/ahead; bird-scope ahead >/dev/null 2>&1; rm -f /run/bird/ahead; done   # mounts a part, where the build has parts
     cp /usr/lib/bird/first-game $L/first-game && chmod 755 bird-ready
-    python3 -B b48.py $O/b48.jsonl 6 $have </dev/null || say "FAILED b48" ;;
+    python3 -B b48.py $O/b48.jsonl ${B48:-6} $have </dev/null || say "FAILED b48" ;;
 sp) sh small-player/trial.sh on || stop "small player"
     games 'fit|time|both' | while read -r core rel; do
         case ${rel%%/*} in GB) system=gb ;; GBC) system=gbc ;; GBA) system=gba ;; FC) system=famicom ;; SNES) system=snes ;;
