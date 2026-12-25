@@ -15,6 +15,8 @@ case ${1:-} in
 on) grep -q "bird-shadow.* /storage/bird-data/Saves " /proc/self/mountinfo && grep -q "bird-shadow.* $R/Saves " /proc/self/mountinfo || stop "shadow.sh first"
     [ ! -e $B ] || stop "already on"; quiet_now
     [ ! -e $C/state/player ] && [ ! -e $C/players ] && [ ! -e /run/bird/player ] && [ ! -e $P ] || stop "this card has players of its own: leave them alone"
+    ! grep "deleted $C/state\|$S/state" /proc/self/mountinfo || stop "another cover lies over Bird/state: take it off first"
+    [ -s $C/state/save-profile ] || stop "Bird/state is not the card's own"   # without its lists the build falls back to its old save places
     : > $S/made; : > $S/over; sums $C/state > $S/lists; mkdir $B $S/apart $S/apart/bird-players $S/media $S/media/LISTEN
     for x in $C/* $C/.[!.]*; do n=${x##*/}
         case $n in state|library|dev) cp -a "$x" $B/ || stop "copy $n" ;; *) if [ -d "$x" ]; then mkdir "$B/$n" && mount --bind "$x" "$B/$n" || stop "$n"; elif [ -f "$x" ]; then cp -a "$x" $B/; fi ;; esac; done

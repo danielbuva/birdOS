@@ -161,9 +161,12 @@ def keys(out):
     tell(step='menu open', **opened()); side(LOUDER); time.sleep(.5); tell(step='volume up in the menu', open=P.menu(), **level()); side(QUIETER); time.sleep(.5); chord(LOUDER, side); time.sleep(.5); tell(step='brighter in the menu', open=P.menu(), **level()); P.photo(f'v-{game}-keys')
     if not P.menu(): opened()   # Menu itself closes it
     chord(QUIETER, side); time.sleep(.5); P.menu() and closed({}, B); tell(step='at last', open=P.menu(), held=held(), **level(), **pictures())
+def both(out):   # Select and Start together while the menu is open: does the menu go, does the game stay?
+    tell(step='menu open', **opened()); [p.key(k, 1) for k in (314, 315)]; time.sleep(.1); [p.key(k, 0) for k in (315, 314)]
+    time.sleep(1.5); tell(step='Select and Start in the menu', open=P.menu(), program=menu_program(), retroarch=sp.run(["pidof", "retroarch"], capture_output=True, text=True).stdout.split(), session=os.path.exists('/run/bird/content-session.pid')); P.photo(f'v-{game}-both'); P.menu() and closed({}, B)
 if what == 'now': visits({}); sys.exit()
 def body(out):
-    time.sleep(4); out['presses'] = []; {'rows': rows, 'open': visits, 'save': save, 'keys': keys}[what](out)
+    time.sleep(4); out['presses'] = []; {'rows': rows, 'open': visits, 'save': save, 'keys': keys, 'both': both}[what](out)
 end = lambda o: tell(step='end', **{k: o.get(k) for k in ('resumed', 'mC', 'gov', 'pcm')}, log=[x[-160:] for x in p.r('/storage/bird-data/Bird/log/stock-root-content-latest.log').splitlines() if 'Menu]' in x or 'no plane' in x or 'State]' in x or 'ERROR' in x][-12:])
 o = p.session('default', body); end(o)
 if what == 'save':

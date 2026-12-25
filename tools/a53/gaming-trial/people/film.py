@@ -7,11 +7,11 @@
 #   song N GAME...  KS4 and KS5. N times the state is kept, four seconds apart: pictures late within half a second of it, against the same half seconds in between. Then the song is played from Listen for
 #                   ten seconds and left: the game's own files must have the same checksums and dates as before
 # No power cut, no power off. Sound: only whether the card ran dry, by its own counter; a hitch in the tune itself needs an ear.
-import sys; A = sys.argv; L = '/run/bird-lab/'; sys.argv = [A[0], A[1], '0']
+import sys; A = ARGV = sys.argv; L = '/run/bird-lab/'; sys.argv = [A[0], A[1], '0']
 s = open(L+'starts.py').read().split('KINDS =')[0]; assert s.count('menu = menu or fb') == 1; exec(s)
 import gzip, hashlib, traceback
-STATE = '/storage/bird-data/Bird/state/'; FILM, SONG = STATE+'last-time', STATE+'keep-song'; LOGFILE = '/storage/bird-data/Bird/log/stock-root-content-latest.log'; ROMS = '/storage/roms/'; SONGS = '/storage/media/LISTEN/Game songs/'; KEEP = L+'film-fix/'
-step, rest = A[2], A[3:]; os.makedirs(L+'shots', exist_ok=True); note = lambda **o: print(json.dumps(o), file=open(out, 'a'), flush=True); SELECT, START, BTN_A = 314, 315, 305; ms = lambda a, b: round((b-a)*1000)
+STATE = '/storage/bird-data/Bird/state/'; FILM, SONG = STATE+'last-time', STATE+'keep-song'; LOGFILE = '/var/log/exec.log'; ROMS = '/storage/roms/'; SONGS = '/storage/media/LISTEN/Game songs/'; KEEP = L+'film-fix/'
+step, rest = ARGV[2], ARGV[3:]; os.makedirs(L+'shots', exist_ok=True); note = lambda **o: print(json.dumps(o), file=open(out, 'a'), flush=True); SELECT, START, BTN_A = 314, 315, 305; ms = lambda a, b: round((b-a)*1000)
 def word(f, on): open(f, 'w').write('on\n') if on else os.path.exists(f) and os.unlink(f)
 def files(g): return [f for top in ('States', 'Saves') for d in glob.glob(f'/storage/bird-data/{top}/*/'+glob.escape(g)) for f in glob.glob(glob.escape(d)+'/**', recursive=True) if os.path.isfile(f)]
 def sums(g): return {f: [hashlib.sha256(open(f, 'rb').read()).hexdigest(), os.stat(f).st_mtime_ns] for f in files(g)}

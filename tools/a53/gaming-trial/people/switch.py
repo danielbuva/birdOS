@@ -5,11 +5,11 @@
 #      not one plain color, sound = the sound card runs. After each: did it go on from its position, and after the writing is done, is the counting right?
 # GS2: taps. One, two, a whole round, B, Start, ten seconds of waiting, and a quick tap with Menu let go at once: which game runs afterwards. shots/ has the name as it stood on the panel.
 # GS6: B held and then the chord; Menu + volume still dims (and back); Select + Start still leaves; Menu + Select + Start still recovers. The last one ends the game hard and writes a report, so it comes last.
-import sys; A = sys.argv; L = '/run/bird-lab/'; sys.argv = [A[0], A[1], '0']
+import sys; A = ARGV = sys.argv; L = '/run/bird-lab/'; sys.argv = [A[0], A[1], '0']
 s = open(L+'starts.py').read().split('KINDS =')[0]; assert s.count('menu = menu or fb') == 1
 exec(s.replace('menu = menu or fb', 'menu = -1'))   # here the panel shows no menu first, so every buffer counts
 import gzip, runpy, traceback
-rom = runpy.run_path(L+'rom.py'); N, GAMES = int(A[2]), A[3:6]; SWITCH = P+'game-switch'; CARD = '/storage/bird-data/Bird/'; LOGFILE = CARD+'log/stock-root-content-latest.log'; ROMS = '/storage/roms/'
+rom = runpy.run_path(L+'rom.py'); N, GAMES = int(ARGV[2]), ARGV[3:6]; SWITCH = P+'game-switch'; CARD = '/storage/bird-data/Bird/'; LOGFILE = '/var/log/exec.log'; ROMS = '/storage/roms/'
 SELECT, START, MENU, B, X_A = 314, 315, 316, 304, 305; os.makedirs(L+'shots', exist_ok=True); note = lambda **o: print(json.dumps(o), file=open(out, 'a'), flush=True); stat = {}
 side = os.open('/dev/input/event2', os.O_WRONLY | os.O_CLOEXEC); light = glob.glob('/sys/class/backlight/*/brightness')[0]
 def louder(code):
@@ -42,13 +42,14 @@ def chord(taps, name='', end=None):   # Menu held, Select tapped, a picture of w
 def out_of():
     key(SELECT, 1); time.sleep(.1); t = now(); key(START, 1); time.sleep(.1); key(START, 0); key(SELECT, 0); return t
 def count(g):   # what the card's folder holds of a game that was left: whole, further than before, and no second power-on
-    wait(lambda: not claims(), 60, 'a save stays'); time.sleep(.5); f = glob.glob('/storage/bird-data/Saves/*/'+g+'/*.srm'); assert len(f) == 1, (g, f); at = rom['read'](open(f[0], 'rb').read()); was = stat.get(g)
+    wait(lambda: not [c for c in glob.glob(P+'unsaved-*')+glob.glob(P+'saving-*') if not (token() and token() in c)], 60, 'a save stays'); time.sleep(.5); f = glob.glob('/storage/bird-data/Saves/*/'+g+'/*.srm'); assert len(f) == 1, (g, f); at = rom['read'](open(f[0], 'rb').read()); was = stat.get(g)   # the running game holds one of its own
     bad = rom['judge'](at, was[0]+60 if was else 60, {was[1]} if was else {0, 1}); stat[g] = at; note(game=g, at=at, wrong=bad); assert not bad, bad
 def stays(label, was, game, taps): time.sleep(3); ok = token() == was and running() == game; note(check=label, taps=taps, stayed=ok); assert ok, label
 def goes(label, was, want, t): o = seen(t, was); o.update(check=label, to=running(), right=running() == want); note(**o); assert o['right'] and o['went on'], label
 try:
     a, b, c = GAMES; assert all('ZZTEST-count.' in g and os.path.isfile(ROMS+g) for g in GAMES) and '/run/bird-shadow/' not in SWITCH; assert not os.path.exists(P+'quick-close') and not os.path.exists(P+'player')
     assert 'bird-shadow/Bird ' in open('/proc/self/mountinfo').read(), 'aside.sh first'; assert not glob.glob('/storage/bird-data/Saves/*/*/ZZTEST-count*'), 'counting saves of before'
+    open(CARD+'state/recent.txt', 'w').close()   # aside.sh's copy: a whole round is as many taps as there are games in Recent
     open(SWITCH, 'w').close(); wait(lambda: not busy() and not claims() and menu(), 60, 'not at the menu')
     for g in (c, b, a):   # each has a position, and Recent reads a, b, c
         gate(); request(g); wait(token, 40, 'no game'); wait(sounds, 40, 'no sound'); time.sleep(8)
