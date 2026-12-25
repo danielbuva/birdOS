@@ -341,8 +341,8 @@ def main():
             archive_file = subprocess.run(['cpio', '--quiet', '-o', '-H', 'newc'], input=b'init\nfiller\n', cwd=work,
                                           stdout=subprocess.PIPE, check=True).stdout
             cases = late_code(os.environ['SPLIT'], {**late, 'bird-initramfs.cpio.gz': gzip.compress(archive_file, 1)}, work)
-        only = os.environ.get('ONLY')
-        for name, change, options, who, restarts in cases:
+        only, times = os.environ.get('ONLY'), int(os.environ.get('TIMES', 1))    # some cases, or one of them often
+        for name, change, options, who, restarts in cases * times:
             if only and not re.search(only, name):
                 continue
             files = {key: data for key, data in {**good, **change}.items() if data is not None}

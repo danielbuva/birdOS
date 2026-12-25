@@ -57,7 +57,7 @@ To test the first idea our kernel (main at `e114cdf8`, all its default patches) 
 started three times in the emulator. Its times are not A's, its list of waits is. What Linux itself waits for before `/init`:
 
 - **The display**: the kernel waits for all late drivers to finish, the panel's among them. Known, [LINUX_BEFORE_MENU](LINUX_BEFORE_MENU.md).
-- **The power chip**: `power_chip_first` is [written, off](LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a).
+- **The power chip**: `power_chip_first` is [on for the build after 20](LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a).
 - **Page records**: `records_beside` is written, off.
 - **The card**: eight or nine waits of 1 ms while it is identified, beside the display. The card is there before `/init`, so cutting them gives nothing today.
 - The rest is a few tenths of a ms each, for new threads and `/dev` entries.

@@ -389,7 +389,11 @@ static void pt_top_now(struct pt_top *top) {
     top->note = selected_note();
     top->title = view == VIEW_CHOICES ? item_name(choices.item)
                  : view == VIEW_SEARCH ? menu_node[view_node()].label
+#ifdef BIRD_GOODBYE
+                 : view == VIEW_MENU ? (menu_page ? menu_node[menu_page].label : LOOK_SAYS("HOME"))
+#else
                  : view == VIEW_MENU ? menu_node[menu_page].label
+#endif
                                      : current_sidebar_label();
     if (!top->title) top->title = "";
     if (pending_launch.kind != PENDING_LAUNCH_NONE) {

@@ -58,11 +58,67 @@ static void rewrite(int dir, int version)
 }
 
 /* A game deleted just before the next save. Each one is there once. */
+#define MANY 100  /* More of them at once than the driver remembers. */
 static const char *old(int version)
 {
-    static char name[16];
+    static char name[24];
     snprintf(name, sizeof name, "Deleted %d.gba", version);
     return name;
+}
+
+/* A file whose name goes away with a rename, deleted before the next save. By folder:
+ * moved to another one, renamed to a longer name that needs a new place, or
+ * replaced by a file that was not synced. Each has a folder of its own, where three
+ * files fill the rest of its 512 bytes: nothing else brings that block to the card. */
+static void leave(int n, int version, int make)
+{
+    static const char *const kind[3] = { "moved", "renamed", "replaced" };
+    char name[64], other[128];
+    int i = n % 3, dir;
+    snprintf(name, sizeof name, "/card/%d", 100 * version + n);
+    if (make && mkdir(name, 0755))
+        end("folder");
+    dir = open(name, O_RDONLY | O_DIRECTORY);
+    snprintf(name, sizeof name, "Deleted, %s %d", kind[i], version);
+    if (make) {
+        for (int k = 0; k < 3; k++) {
+            snprintf(other, sizeof other, "Stays where it is %d", k);
+            close(openat(dir, other, O_WRONLY | O_CREAT | O_EXCL, 0644));
+        }
+        int fd = openat(dir, name, O_WRONLY | O_CREAT | O_EXCL, 0644);
+        if (fd < 0 || write(fd, body, 100) != 100 || fsync(fd) || close(fd))
+            end("write what a rename takes");
+        close(dir);
+        return;
+    }
+    snprintf(other, sizeof other, i ? "%s, to a much longer name that needs more room" : "/card/moved", name);
+    if (i == 2) {
+        int fd = openat(dir, "Not synced", O_WRONLY | O_CREAT | O_EXCL, 0644);
+        if (fd < 0 || close(fd) || renameat(dir, "Not synced", dir, name))
+            end("replace without a sync");
+    } else if (renameat(dir, name, dir, other) || unlinkat(dir, other, 0))
+        end("rename and delete");
+    close(dir);
+}
+
+/* The card refuses the block of a deleted name once. One fsync says so, the next
+ * ones, in another folder, go through. */
+static void refused(void)
+{
+    int one = open("/card/0", O_RDONLY | O_DIRECTORY), two = open("/card/1", O_RDONLY | O_DIRECTORY), bad = 0;
+    if (one < 0 || two < 0 || unlinkat(one, old(1), 0))
+        end("delete");
+    for (int i = 0; i < 4; i++) {
+        char name[24];
+        snprintf(name, sizeof name, "Save %d", i);
+        int fd = openat(two, name, O_WRONLY | O_CREAT | O_EXCL, 0644);
+        if (fd < 0 || write(fd, body, 100) != 100)
+            end("write after a refused block");
+        bad = bad * 2 + !!fsync(fd);
+        close(fd);
+    }
+    printf("REFUSED %d\n", bad);
+    end(NULL);
 }
 
 static int version(int dir)
@@ -136,6 +192,8 @@ int main(int argc, char **argv)
     for (int i = 0; i < 100 && access("/dev/vda", F_OK); i++)
         usleep(50000);
     card(1);
+    if (first == 7)
+        refused();
     for (int n = 0; n < folders; n++) {
         snprintf(path, sizeof path, "/card/%d", n);
         if (!first)  /* A new card. Half of the folders have a hole before the save. */
@@ -157,7 +215,10 @@ int main(int argc, char **argv)
             for (int v = 1; v < 6; v++) {
                 fill(20 + v);
                 put(dir, old(v));
+                leave(n, v, 1);
             }
+            for (int i = 0; n == folders - 1 && i < MANY; i++)
+                put(dir, old(100 + i));
             for (int i = 1; n & 1 && i < 4; i++) {
                 snprintf(name, sizeof name, i & 1 ? "A longer state's name number %d.state" : "%d.st", i);
                 unlinkat(dir, name, 0);
@@ -165,8 +226,12 @@ int main(int argc, char **argv)
             fsync(dir);
         }
         for (int v = first; first && v <= last; v++) {
+            for (int i = 0; n == folders - 1 && v == 1 && i < MANY; i++)
+                if (unlinkat(dir, old(100 + i), 0))
+                    end("delete many");
             if (unlinkat(dir, old(v), 0))
                 end("delete");
+            leave(n, v, 0);
             replace(dir, v);
             rewrite(dir, v);
         }

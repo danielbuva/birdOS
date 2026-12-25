@@ -248,9 +248,11 @@ static int part_game_lock(void)
 
 static void part_game_begins(void)
 {
+#ifdef BIRD_PARTS /* A whole build has no attach at start to stop. */
     int fd = part_game_lock();  /* stays open */
     if (fd >= 0 && flock(fd, LOCK_SH))
         close(fd);
+#endif
 }
 
 static bool part_game_runs(void)

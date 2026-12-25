@@ -21,9 +21,9 @@ A: use them to compare two variants, not as a forecast.
 | 3 | `fw_devlink=off`. **On for the build after 18** (`links_off=1`) | **4 ms**, measured on A | Medium | Boot thread | From memory on A, 2026-12-24, 5 starts each, alternating, build 15's userland: menu 124 (123 to 125) against 128 (127 to 131), picture 109 against 113, storage 425 against 429. Same device numbers, names and regulator users. New: `Couldn't request ID GPIO` from the USB driver at 59 ms. Harmless: the pin controller isn't there yet, the driver gives up, prints even that as an error (`phy-sun4i-usb.c`), and is tried again once it is. Owed: sleep order, HDMI, cable pulled and put back, build 17's userland |
 | 4 | Device tree without the parts this board switches off. Written, off, on no handheld | about 2 ms (E), 1.8 million instructions beside rows 6 to 8 (G) | Low to medium | Boot thread, as a step of the build | Same device numbers, overlays and the rescue still work. Checked again on 2026-12-24 with rows 6 to 9 on: both panels keep their numbers and messages |
 | 5 | No files in `/sys/kernel/irq`, which nobody reads. **On for the build after 18** (`interrupt_files_off=1`) | about 5 ms (E, 5.1 of 124 million instructions) | Low | A53 optimizer thread | Dot's branch `dot/pinctrl-irq-review` (interrupts for pins only when a pin asks) is correct and saves the same 5.0 million, both together 6.1. It touches pin code, so it isn't merged |
-| 6 | The power chip starts first. **Written, off** (`power_chip_first=1`) | up to 5 ms (E) | Medium: driver order | Boot thread, on A | [Below](#four-cuts-that-wait-for-a). Filling the wait with other work stays **dropped**: Dot's branch `dot/pmic-overlap-review` moves under 0.1 ms, and all steps nearby add up to 1 ms |
-| 7 | Device-tree files in `/sys` on another core, all there before `/init`. **Written, off** (`tree_files_late=1`) | 4 to 5 ms (E), less with row 4 | Low | Boot thread, on A | [Below](#four-cuts-that-wait-for-a) |
-| 8 | Less memory set-up before the clock. **Written, off** (`early_records=1`) | 2 to 3 ms (E) | Low to medium | As above | [Below](#four-cuts-that-wait-for-a) |
+| 6 | The power chip starts first. **On for the build after 20** (`power_chip_first=1`) | 4 ms, with `packet_numbers` (M) | Medium: driver order | Boot thread, on A | [Below](#four-cuts-that-wait-for-a). Filling the wait with other work stays **dropped**: Dot's branch `dot/pmic-overlap-review` moves under 0.1 ms, and all steps nearby add up to 1 ms |
+| 7 | Device-tree files in `/sys` on another core, all there before `/init`. **Written, off**, one start in eight was late (`tree_files_late=1`) | 3 ms (M) | Low | Boot thread, on A | [Below](#four-cuts-that-wait-for-a) |
+| 8 | Less memory set-up before the clock. **On for the build after 20** (`early_records=1`) | 4 ms (M) | Low to medium | As above | [Below](#four-cuts-that-wait-for-a) |
 | 9 | Go on while the page records are written. **Written, off** (`records_beside=1`) | 3 to 5 ms (E) | **High**: memory | As above | [Below](#four-cuts-that-wait-for-a) |
 
 Rows 3, 4 and 7 overlap a little and row 2 shares memory bandwidth with the
@@ -150,7 +150,7 @@ the loader would end that, but it is a question of trust, not of speed.
 
 ## Four cuts that wait for A
 
-Written on 2026-12-24, **off**, in no build and on no handheld. One switch each in [kernel.sh](../tools/system/kernel.sh). All of it is work after
+Written on 2026-12-24, in no build. [Three are on](#four-cuts-that-wait-for-a) since A tried them, two are off. One switch each in [kernel.sh](../tools/system/kernel.sh). All of it is work after
 the jump, so it still counts after the [kernel split](KERNEL_SPLIT.md). Instructions are counted on one emulated core (G), gains on A are estimates (E).
 
 | Switch | Before | Now | Counted |
@@ -159,6 +159,20 @@ the jump, so it still counts after the [kernel split](KERNEL_SPLIT.md). Instruct
 | `power_chip_first` | The power chip is found in tree order, on a slow bus, and the boot core waits for its regulators before the pin controller | Its bus and what the bus needs come before the other devices. The chip answers on another core while those are made. The wait stays as a guard | The wait falls from 2.7 to 0 ms, with the emulated bus |
 | `early_records` | 128 MB of page records are made one by one, those of reserved memory too, and the bounce buffer is cleared twice | 64 MB, the rest by the quicker walk. Records of reserved memory above that are copies of the first in each block. Cleared once | 9.7 to 7.7 million before the clock |
 | `records_beside` | The boot core waits for the records of all memory before the first device | It goes on and waits at the first subsys initcall | Nothing saved, 6 million run beside |
+
+**On A (M, 2026-12-25),** from memory, eight starts each in turn with build 18's programs, medians and ranges in ms:
+
+| | Without | `tree_files_late` | `power_chip_first` with `packet_numbers` | `early_records` |
+|---|---:|---:|---:|---:|
+| Jump to the menu, chip's counter | 383.6 (382.5–385.3) | 380.9 (379.4–393) | **379.6** (377.8–383.4) | **379.3** (378–380.7) |
+| Menu, Linux's clock | 92.5 (92–94) | 90.5 (89–103) | 87.5 (86–91) | 92 (91–94) |
+| Loader's hand-over to Linux's first moment | 20.0 | 19.3 | 20.6 | 15.9 |
+| Storage | 274 | 275.5 | 271 | 277 |
+| Applications | 430 | 430 | 430 | 440 |
+
+`power_chip_first`, `packet_numbers` and `early_records` are **on for the build after 20**: about 4 ms each way, devices, numbers, regulators, Wi-Fi, sound and buttons as before,
+nothing new in the log. The first two together still owe one kernel with everything on, and a standby and wake-up. `tree_files_late` stays **off**: in one of its
+eight starts the mixer found no reset line, the display's parts were bound a second time and the menu came 10 ms late.
 
 The gains don't add up: together 10 to 15 ms (E). The walk fills the memory's bandwidth alone, so what runs beside it gets slower.
 With the wait for the chip gone, `packet_numbers` pays as well, about 2 ms (E).
@@ -184,6 +198,10 @@ the next one is written. The boot core has about 20 million instructions to do b
 
 **What only A can show:** the gains, and for `power_chip_first` the real bus, sleep and wake. The bus now sleeps after the devices that use it, which is the safer order,
 but no one has tried it. Try each alone from memory with `early_marks=1` in two starts, `records_beside` last.
+
+**`records_beside` on A (M, 2026-12-25),** on top of `early_records`, eight starts each in turn with a control: jump to the menu 383.3 (381.8–385.2) to **373.2 ms** (370.8–375.6),
+menu by Linux's clock 92 to 88, applications 430 both. No new line in the log, the same devices and free memory. It stays **off** until twenty starts with
+all gains together, each followed by filling and checking most of the memory, have passed.
 
 ## The rows
 

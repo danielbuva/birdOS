@@ -48,7 +48,7 @@ Until the freeze says otherwise 21 may replace 15 and newer, as 20 does.
 
 - **Base, both ABIs:** Buildroot 2025.02.21, glibc, FFmpeg 6.1.7, curl 8.24, libarchive 3.8.12, wlroots
   patch. Everything after it is built again for that reason.
-- **Kernel:** `folder_pages`, `loop_read_only`, `closed_list`, `small_parts`, `zstd_registers` and `copy_ahead` on; the watchdog's driver
+- **Kernel:** `folder_pages`, `loop_read_only`, `closed_list`, `small_parts`, `zstd_registers`, `copy_ahead`, `power_chip_first`, `packet_numbers` and `early_records` on; the watchdog's driver
   last; two security patches, the pin supply patch, `exfat-new-file.patch`. All other start switches stay off.
   Three more save reading but change the modules' checksums, so only a whole build can try them on A: `nameless`
   ([23 ms](KERNEL_SPECIALIZATION.md#names-and-unused-exports)), `unused_calls_off` and `only_a53`. A build of our own for A with
@@ -70,6 +70,7 @@ measured speed, "handheld" is a unit. Nothing with "no" in the last column goes 
 | --- | --- | --- | --- |
 | Save carry-over | one lookup that finds nothing at each game start; the program itself only runs after a switch | counted | told |
 | Saves safe from a power cut on a new file (`exfat-new-file.patch`) | none in writes: the same 534 card writes for the same saves. A game that loads does not wait for a save longer than on 20 | counted; on A no difference beyond the spread, two runs each ([P4b](HANDHELD_CHECKS.md)) | nothing to agree to |
+| Deleted files stay deleted after a power cut (`deleted_names`, off until A's [P4b](HANDHELD_CHECKS.md)) | one small card write more for a save that follows a delete in the same folder, none otherwise | counted, 55 for 196 deletes and 48 saves; 36 bytes more for each open file in memory; time not measured | **no** |
 | The menu program | 6.4 KB larger, 646,448 bytes in the early archive: quick panel 4.1 KB, app store 1.2 KB, haptic tick 1.0 KB, the rest 0.1 KB. 3.4 KB more to read at start, about 0.15 ms | counted with the Mac's compiler (LLVM 22.1.8 gives 20's program byte for byte), estimate | **no** (inside the 370 KB saved below) |
 | Supervisor's new notices | 4 KB more in the file every start reads and hashes, about 0.2 ms; a few lookups in RAM at each start and game | counted, estimate | **no** (same) |
 | `start-look` | one lookup that finds nothing at power off | counted | **no**, far below 0.1 ms |

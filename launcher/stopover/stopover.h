@@ -736,3 +736,15 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     sp_overs = overs;
     return (struct quick_rect){at.x, at.y, at.x + at.w, at.y + at.h};
 }
+
+#ifdef BIRD_GOODBYE
+#define LOOK_GOODBYE
+static void look_goodbye(void) {
+    if (!look_startup()) return;
+    u32 length = (u32)string_length(goodbye_word), row = SP_ROWS / 2U;
+    (void)sp_write((SP_COLS - length) / 2U, row, goodbye_word, length, 0U);
+    sp_commit(0U, ~0U);
+    sp_row_draw(sp_back, row, 0U);
+    sp_put(0U, SP_H, 0U, SP_W);
+}
+#endif
