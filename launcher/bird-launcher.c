@@ -42,7 +42,11 @@ typedef signed long s64;
 #define CHARGER_SMALL
 #endif
 #include "menu.generated.h"
+#ifdef BIRD_CATALOG_HEADER /* host tests: a made-up library */
+#include BIRD_CATALOG_HEADER
+#else
 #include "catalog.generated.h"
+#endif
 #include "theme.generated.h"
 /* A build from a private launcher folder has a copy there. */
 #pragma clang diagnostic push

@@ -217,6 +217,8 @@ compile_launcher() {
 	[ -f "$LAUNCHER_DIR/$LAUNCHER_SOURCE" ] && \
 		[ ! -L "$LAUNCHER_DIR/$LAUNCHER_SOURCE" ] || \
 		fail 'Bird local launcher source is missing, unsafe, or symlinked'
+	# Only a private local launcher may carry a card's library.
+	[ "$LAUNCHER_DIR" != "$ROOT/launcher" ] || sh "$ROOT/tools/check-catalog.sh" || exit 1
 	"$CLANG" "$@" -c "$LAUNCHER_DIR/$LAUNCHER_SOURCE" -o "$OBJECT_PATH"
 	# -O2 here only merges strings that end alike.
 	"$LLD" -static -O2 --gc-sections --build-id=none -z noexecstack -s \
