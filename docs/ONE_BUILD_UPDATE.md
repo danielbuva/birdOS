@@ -174,7 +174,8 @@ signature check, the version comparison and the file format (a ZIP of the
 signed bundle). Everything else comes from the update being installed, so a
 later build can change the kernel, the layout checks or the screens without
 stranding older testers. `handheld.py pack` refuses a bundle without the
-updater and a trust file, for the same reason.
+updater and a trust file, for the same reason. The whole list is in
+[what a later build may change](#what-a-later-build-may-change).
 
 The release carries [handheld.py](../kernel/rocknix/provision/handheld.py),
 `offline.py`, what they import and `trust.pubs` in `update/` on BIRD, outside
@@ -222,40 +223,116 @@ and a death at every write.
 emulated card with real buttons and power cuts, with Linux 7.0.11 (Ubuntu's 6.8 before
 2026-12-23) and Ubuntu's Python rather than ours.
 
+### What a later build may change
+
+*Gone through on 2026-12-25 for the first public build. In no build yet.* Whatever that build's updater refuses, it refuses
+for ever. An update has two halves. The **old half** runs in the installed build: it finds the file, checks the signature, unpacks
+`update/` and starts the installer in there. The **new half** is that installer. It comes with the update, so its rules can change with every build.
+
+| The old half refuses | Could a later build need it? | So |
+| --- | --- | --- |
+| A file without a signature by one of its keys | Yes, once a key is replaced | Stays, it protects the card. Sign with a key that every public build knows, or keep a build in between |
+| A name other than `*.birdupdate`, a file that is no ZIP, `build.json` over 1 MiB, `build.sig` over 8 KiB | No | Fixed format |
+| `build.json` without `release`, `build`, `follows`, `boot`, `runtime` (each file with size and SHA-256), or with a release name other than `v` and a digit first, 64 characters at most | No. More words are fine | Fixed format |
+| An update without `update/handheld.py` and `update/trust.pubs` | No | Fixed format. It is started as `handheld.py apply FILE KEYS`, with `BIRD_UPDATE_AGREED` and `BIRD_UPDATE_NEW` set after a download |
+| A build number that isn't higher | No | Going back is its own way |
+| Two files on one block, a damaged list of used blocks | No | Stays, it protects saves |
+| A card where the selector names another build than the running one | No | Stays: "restart first" |
+| Over Wi-Fi: a file more than 2 MB and 1 KB for each file longer than what is signed | Yes, with new kinds of files | Every file inside is named in `build.json` or `along.tsv`. **Loosened:** it may be shorter, and the answer may say more |
+| Over Wi-Fi: less room than the file and two unpacked copies | Perhaps | Stays. A copied file goes on, there the new half counts |
+| ~~A loader it doesn't know, while an older build is still beside it~~ | Yes, after a loader write by hand | **Removed.** Which loaders are fit is the new half's to say |
+| ~~A line in `along.tsv` that it doesn't know~~ | Yes | **Loosened:** passed over |
+| ~~The newest file on the card needs a build in between, which is there too~~ | Yes | **Loosened:** that build comes first |
+| ~~Another kernel number, or a word it doesn't know, in the description of a build it goes back from and deletes~~ | Yes, with the first new kernel | **Loosened:** only handheld model, chip and card layout count |
+
+Going back also makes the old build read what the new one left. A larger STORAGE is no reason to refuse any more, and L2+R2 calls the
+newer build's file another version, not a damaged one.
+
+**The new half has to read every public build before it.** It compares an installed build only with that build's signed list. Up to now it also held it to
+the new build's own rules, so a kernel other than 7.0.11 would have stopped every update for good. Its remaining rules, for whoever changes them:
+
+- **Loaders:** `LOADERS` never loses one that a public card may hold. A replaceable part that needs a newer locked part has to refuse
+  before it writes.
+- **Room:** at most [56 MiB on BIRD](UPDATE_SPACE_BUDGET.md#a-builds-half-of-bird). BIRD-DATA has no limit of ours: it asks for free space in MB.
+- **What it runs on** is the old build's Python, `bird-store`, `bird-scope` and kernel. Use nothing that the oldest build after `follows` lacks.
+- **Card layout:** `bird-layout-v1-A`, both partitions, their formats and `Bird/runtime/storage.ext4` stay.
+- **The contract** in the description may get more words, but none that sorts between `layout` and `model`, and no list. L2+R2 looks for
+  those two side by side. Signing refuses the rest.
+- **Settings and names on the card** stay readable for the build before, because a person can go back ([names](#names-a-card-has-written-down)).
+- **Keys:** at most three for a build, six for two builds together. A build must trust the key that signs it: the next update checks
+  the installed build with that build's own keys. So **the first build with new keys keeps the signing key as its third**, and the build after drops it.
+  Signing refuses anything else. A build that drops a key can still delete the build before.
+
+**A build in between.** `follows` is the lowest build number that may install directly. Raise it only when nothing else works. For
+copied files the person needs both. For Wi-Fi every build carries its own address in `update/newest`: a release that some cards can't take gets
+a new address, and the old one goes on naming the last build that they can.
+
+**The check before every release.** `release.sh` runs [check-update-path.py](../tools/system/check-update-path.py) with the update file of each
+public build, which lie in `public` beside the release keys. The updater inside each has to install the new build, go back, delete it, install it
+again and keep it, with every loader that build was signed for. [test-update-path.py](../kernel/rocknix/tests/test-update-path.py) does the same with a
+made-up later build: another kernel number, a file for the loader, a second system file, other build inputs, more words in the
+description, new keys. `check-update-guest.py --later` runs that one on an emulated card with FAT32 and exFAT (passed 2026-12-25). No handheld has run it.
+
 ### Looks and languages that come along
 
 *For the build after 20. Host tests and emulator, in no build.*
 
 A menu look fits one [menu tree](FRONTENDS.md#choosing-one-and-keeping-it), and a language file one set of English texts.
-So the update file carries every look and every language made for its build, in `along/`, and a card takes only what it has:
+The update file carries the languages, in `along/`, and **no looks**: people download only the looks they chose
+(dani, 2026-12-25). It lists them all. The looks lie beside it in the same release, each under its own name, `linnet-21.birdapp`.
+A card takes only what it has:
 
-| On the card | Taken from the update |
+| On the card | Taken |
 | --- | --- |
 | A look with a smaller number | The new one. `bird-store index` then names it in the list of apps and deletes the older one |
-| A look that isn't there, or has this number or a higher one | Nothing |
+| A look that isn't there, or has this number or a higher one | Nothing. An update never adds a look |
 | A language file | The new one, if it differs |
 | Any other app, a language or look of somebody else | Nothing |
 
+| How the person updates | How the card's looks come |
+| --- | --- |
+| Over Wi-Fi | After the update file, those the card has, about 0.9 MB each |
+| With a computer | Copy `NAME-NUMBER.birdapp` to the top of BIRD-DATA beside the update file. The copy goes once the list of apps names it |
+| Later | Open Updates. It says which are missing, and fetches only them, or takes them from the top of BIRD-DATA |
+| All looks onto a card of ours | [One command](#every-look-on-a-development-card) |
+
 - **What counts is signed.** `update/along.tsv` in the signed build lists each file with its size and SHA-256. The looks also
   have the apps key's signature inside, as from the store. Their number is the build's number, so it always goes up.
-- **They come last,** once the new build is the one that starts, and just before the chosen look is made part of its start. Nothing
-  about them can fail the update: a look that did not come gives the birdOS menu, a language some English.
-- **If one did not come,** a full card for example, the screen says so and why, the others still come, and the update file stays.
-  Updates then asks "FINISH THIS UPDATE?" until everything is there. Only then does it say "THE UPDATE IS FINISHED".
+- **A look never holds up an update.** One that isn't there, is damaged or doesn't come over Wi-Fi is left for later. The old
+  one stays on the card and goes on working if it was made for the same menu tree. Otherwise the new build starts with our menu,
+  the last screen of the update says "THE THEME IS OFF FOR NOW" and why, and Updates says how to get its new version. The look has to be chosen
+  again then. A start does nothing for any of this.
+- **No update waits for a look's room.** Over Wi-Fi a look is fetched only if it fits beside the update. The first lost connection
+  ends the fetching of looks, and B goes on without them.
+- **During an update the old build's `bird-store` runs.** Once the apps key is replaced it can't use the new looks, and passes over
+  them. So a look counts as taken only when the list of apps names its number. Otherwise the file waits in `Bird/apps`, the person's copy
+  stays, and Updates offers it to the new build ("NEW VERSION OF 1 THEME"). B there goes on to everything else.
+- **They come last,** once the new build is the one that starts, and just before the chosen look is made part of its start.
+- **If one is there but did not get into its place,** a full card for example, the screen says so and why, the others still come,
+  and an update file that holds one of them (a language) stays. Updates then asks "FINISH THIS UPDATE?" until everything that is there is in its place.
   A damaged file that came over Wi-Fi is deleted, so the next try fetches a new one.
-- **After a cut** in between, Updates asks "FINISH THIS UPDATE?" as long as the file is on the card. A look whose file is there
-  but not yet in the list of apps counts as missing. Over Wi-Fi the same question comes from a new look at the page. The menu
-  is ours then, and the look has to be chosen again.
-- **Going back** to the older build starts our menu, as always. The older look is gone by then. The card has the look again
-  with the next update.
-- **A look that doesn't come along** (Art Book Next, whose art can't be passed on) goes on working while the menu tree is the
-  same. Otherwise the update says that the theme is off for now and that the birdOS page has its new version.
-- **Size:** about 0.9 MB a look. All 64 that may be passed on are 55 MB (built 2026-12-25). A card without looks copies none of it.
-- **Over Wi-Fi** a build up to 20 calls such a file's length wrong and refuses it, so no public release may be older than this.
+- **After a cut** in between, Updates goes on. A look whose file is there but not yet in the list of apps counts as missing. The
+  menu is ours then, and the look has to be chosen again. A cut in the moment before the copy at the top of BIRD-DATA is deleted leaves that copy there.
+- **Going back** to the older build starts our menu, as always. The older look is gone by then if the new one had come.
+- **A look we may not pass on** (Art Book Next, whose art can't be) isn't in the list. It goes on working while the menu tree is
+  the same. Otherwise the update says that the birdOS page has its new version.
+- **Over Wi-Fi** the half that fetches is the *running* build's, which nobody can repair any more. So it skips what it doesn't
+  know in the list, and whatever goes wrong with a look means "without this look".
+
+#### Every look on a development card
+
+`release.sh` leaves all of them in `OUT/along/apps`. With the unit's `bird-usb.sh` wrapper, or any SSH to it:
+
+```sh
+tar -C OUT/along/apps -cf - . | bird-usb.sh run 'tar -C /storage/bird-data/Bird/apps -xf - && bird-store index'
+```
+
+A card holds at most 64 apps and looks together. Name some files instead of `.` to put only those on.
 
 `release.sh` makes them in its `sign` step, looks only when KEYS holds `apps.pem`. By hand: `card-themes.py --number BUILD`,
 `generate-launcher-menu.py --languages`, `finalize_layout(along=...)` and the folder as the last word of `handheld.py pack`,
-which refuses files other than the signed ones. The power-cut check is case `along-install`.
+which refuses files other than the signed ones. The power-cut checks are the cases `along-install` (a look beside the file),
+`along-wifi` and `along-later` (the look comes to a build that is already kept).
 
 ### Names a card has written down
 
@@ -353,6 +430,9 @@ Two rules since build 15:
   first and know only `fe50103b`, so on Loader 1 or 2 **Tools > Update** refuses there before the
   new build's code runs. Such a card takes its next update
   [over the developer link](#over-the-developer-link), whose tool brings its own updater.
+
+For the build after 20 a third: Keep and going back don't ask for the loader at all. Both builds started on this card, and a build
+that doesn't know a later loader could otherwise never make room for the next one.
 
 **With `next-b` on the card**, by the build that is installed. All loaders end below 0.6 MB, and BIRD starts at 16 MB.
 Before that loader is written, a build that knows it should be installed, build 18 or later:
@@ -539,7 +619,7 @@ Host tests cover the pinning on its own. A complete release built with
 
 The alpha trusts two keys: the **release key** and an **offline spare**. A
 signature from either one alone is accepted. A trust file is just their public
-keys one after another (one to three), and the rescue tool and `offline.py`
+keys one after another (one to three; six where two builds' keys count together), and the rescue tool and `offline.py`
 both take that file. A, B and C keep the development key.
 
 To create them, on the Mac, never inside the repository:
@@ -566,6 +646,8 @@ rescue tool the new pair. Until it is accepted, the trust file given to
 - *Lost* key: the transition build may keep listing it (three keys), so L2+R2
   can still go back. Drop it in the build after.
 - *Leaked* key: drop it at once. That one update cannot be undone from L2+R2.
+- *Both replaced* though neither is lost: the build trusts the two new ones and the old key that signs it. Signing refuses
+  a build without that one, because it would install and never take another update.
 - Both lost or leaked: there is no path. Testers need a new image.
 
 **Limits to know before shipping:**
@@ -872,7 +954,7 @@ plus the bundle until acceptance. Details are in the
 
 ## Decisions for dani
 
-Both belong to the [pre-release architecture pass](BOOT_CONTRACT.md#pre-release-architecture-pass-deferred).
+BIRD's size is settled, the loader is open. Both belong to the [pre-release architecture pass](BOOT_CONTRACT.md#pre-release-architecture-pass-deferred).
 The design above works with every option. No recommendation is made here.
 
 ### Loader
@@ -913,6 +995,8 @@ It needs all of this:
 - Without a previous build nothing is tried. bird-boot can already blink the power light.
 
 ### BIRD size
+
+**Decided: 128 MiB** (dani, 2026-12-25), with [56 MiB for each build](UPDATE_SPACE_BUDGET.md#a-builds-half-of-bird). What it was chosen from:
 
 Two trees must fit. The required space includes the updater's allowance of
 128 KiB per file and 4 MiB.

@@ -6,24 +6,6 @@
  */
 #include "boot.h"
 
-/*
- * Moves the trial's word on for this start. TRIAL_NEW: this is the new build's
- * try. TRIAL_AFTER: the start right after it, so a count of an unfinished start
- * that still stands is the try's and says nothing about the old build.
- */
-int trial_step(u32 *word)
-{
-	if (*word == TRIAL_ARMED) {
-		*word = TRIAL_TRIED;
-		return TRIAL_NEW;
-	}
-	if (*word == TRIAL_TRIED) {
-		*word = TRIAL_FAILED;
-		return TRIAL_AFTER;
-	}
-	return TRIAL_NONE;
-}
-
 static int word(const char **at, const char *end, const char *want)
 {
 	u32 n = strlen(want);
@@ -50,6 +32,22 @@ static int take(const char *from, const char *end, char *to, u32 room, int path)
 	memcpy(to, from, n);
 	to[n] = 0;
 	return OK;
+}
+
+/* Only the line that names the kernel. The first part of two needs no more, so it knows no more. */
+int choice_kernel(const char *text, u32 bytes, char path[256])
+{
+	const char *at = text, *stop = text + bytes, *end;
+
+	for (path[0] = 0; at < stop; at = end + 1) {
+		for (end = at; end < stop && *end != '\n'; end++)
+			;
+		while (at < end && *at == ' ')
+			at++;
+		if (word(&at, end, "LINUX"))
+			return take(at, end, path, 256, 1);
+	}
+	return ODD;
 }
 
 int choice_parse(const char *text, u32 bytes, struct choice *choice)

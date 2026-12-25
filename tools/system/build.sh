@@ -80,7 +80,9 @@ esac
 cd "$inputs"
 archive() {
     local hash=$1 file=$2 url=$3
-    if [[ $cmd = fetch* && ! -e $file ]]; then
+    # An older download of the same name (a core's name has no version) is replaced
+    # once the right one is here. Any other step stops at it.
+    if [[ $cmd = fetch* ]] && ! { [[ -e $file ]] && echo "$hash  $file" | shasum -a 256 -c --status -; }; then
         curl --proto '=https' -fsSL --retry 3 "$url" -o "$file.part"
         echo "$hash  $file.part" | shasum -a 256 -c -
         mv "$file.part" "$file"

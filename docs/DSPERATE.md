@@ -70,33 +70,139 @@ Labels: **source** was read, **emulated** ran under QEMU on a cloud machine
 - The built-in analog stick codes for about 70 games come from a source
   with no licence. Leave `cheat/analog_db` out.
 
-## What nuubOS's melonDS shows (elsewhere)
+## The other DS emulators
 
-[nuubOS](https://github.com/baf93/nuubOS/blob/7be237d/docs/dev/emulation.md) tuned
-melonDS for the same chip: 27 patches and a trained compiler profile took a Mario Kart DS race
-from 26 to about 50 pictures a second on an RG CubeXX. Its authors found full speed
-out of reach there. That supports DSperate as the base. Read on 2026-12-22, not run.
+Read on 2026-12-25. None of them was run here.
 
+| Emulator | On our chip | License and origin | Verdict |
+| --- | --- | --- | --- |
+| [DSperate](https://github.com/beebono/DSperate) | [Numbers on B](#first-numbers-on-b); upstream measures on the RG35XX SP (same chip) | GPL-3.0, written from a study of DraStic's binary ([origin](#open-risks)) | The one open candidate. v4.6.0 is still its newest commit. spruceOS 4.4.0 ships it for H700 handhelds |
+| [melonDS as nuubOS patches it](https://github.com/baf93/nuubOS/blob/7be237d/docs/dev/emulation.md) | RG CubeXX, Mario Kart DS race: 50 to 55 frames a second, 60 with automatic frame skip. A Pokémon Black 2 town: about 48 with frame skip off | GPL-3.0, melonDS 0.9.3 as a RetroArch core with 27 patches | Behind: DraStic and DSperate hold this kind of game without skipping on our numbers |
+| melonDS upstream (1.1), WatermelonDS | Not measured. WatermelonDS is Android only | GPL-3.0 | No reason to test before the patched one |
+| [SeedlessDS](https://github.com/SapphireRhodonite/SeedlessDS-Core) | Android only | Core "reconstructed from DraStic r2.6.0.4a", no license chosen for it | Cannot use |
+| [SuperDrastic](https://github.com/JorreFog/SuperDrastic) | Not single-screen yet | MIT library beside the closed Linux DraStic | Not an emulator. Its ideas (DraStic drawing straight into screen buffers, a steady sound pump) apply if DraStic stays |
+| DraStic's own source | | Closed. Exophase said they wanted to release it ([2025 report](https://www.androidpolice.com/drastic-ds-emulator-removed-from-play-store/)); not done | Nothing to build on |
+
+Saves: DSperate keeps DraStic's `.dsv`. melonDS cores write raw `.sav`, which is
+a `.dsv` without its 122-byte footer, so a move needs a converter both ways and
+save states do not carry. Delay from button to picture, start and exit time and
+memory are measured for none of them on birdOS; [Test on B](#test-on-b) is for that.
+
+nuubOS's melonDS gained most from a trained compiler profile (26 to 31 frames a
+second with link-time optimization), then from threading and geometry intake.
 Ideas to check in DSperate, none taken yet:
 
-- **Training paid most per hour of work,** 28 to 31.5 with the profile alone. Ours has to be
-  trained with our own compiler ([build notes](#build-notes)).
-- **Fast memory for the DTCM,** where most games keep their stack. melonDS missed it by a
-  bug and lost about 41,000 slow accesses a frame. Count DSperate's slow accesses in one race.
-- **One worker for each 2D screen,** and the 3D picture in balanced bands.
-- **The emulation thread at real-time priority** saved about 1 ms a frame there. Try it
-  with [play-trace](../tools/a53/README.md#play-trace-isolated-lab-only) `--place`, no build needed.
+- **Fast memory for the DTCM,** where most games keep their stack. melonDS missed it
+  and lost about 41,000 slow accesses a frame. Count DSperate's slow accesses in one race.
+- **The emulation thread at real-time priority** saved about 1 ms a frame there.
+  DSperate asks for it by default (`realtime = rr`); check that it gets it.
+
+## What melonDS would take to hold 60
+
+Read on 2026-12-25 from [nuubOS's notes](https://github.com/baf93/nuubOS/blob/7be237d/docs/dev/emulation.md);
+nothing run here. Their numbers are from an RG CubeXX (same chip, 1416 MHz).
+
+| Change | What they measured |
+| --- | --- |
+| 3D on three workers, one worker per 2D engine (0002, 0012, 0014, 0018) | Mario Kart DS race 36 to 49 frames a second; the largest step |
+| Link-time and profile-guided build | 26.0 to 31.4, before any patch |
+| Geometry intake and early rejection (0009, 0025 to 0027) | New Super Mario Bros. menu 37.3 to 42.6; a Pokémon Black 2 town 41.5 to 50.2 |
+| Automatic frame skip (0001, 0024) | Hides the rest: a steady 60 in the games they list |
+| Real-time emulation thread (0019) | 18.5 to 17.4 ms a frame |
+| DTCM in fast memory (0008), a real upstream bug | 41,000 slow accesses a frame gone |
+| Also worth having | Two crash fixes (0010, 0017) |
+
+With all of it, Mario Kart DS holds 50 to 55 without skipping and the Black 2 town
+48 to 50. The limit is one thread that runs both DS CPUs and the geometry: about
+18.7 ms of work in the town against 16.7. A steady 60 with no skipped frames needs
+that thread 15 to 25% cheaper (our estimate, with margin for worst frames). What is
+left there is large work: running the DS's second CPU as a high-level replacement
+(about 3 of 20 ms, risks some games), better recompiled code (their block linking
+guess is 2%), and our own shorter video output. We would not promise 60 without skip.
+
+- **melonDS 1.1** does not change this. Since 0.9.5 upstream added a compute-shader 3D
+  renderer and, after 1.1, an OpenGL 2D renderer, both for desktop graphics. We saw no
+  CPU speed work for this class of chip. The patches are against the older libretro
+  core, so moving to 1.x would mean porting them.
+- **Against DSperate:** DSperate was built with the threaded drawing and fast memory
+  that the patches add. Its time per stage on our chip is not measured yet, and the
+  two have not run the same scene.
+- **Accuracy:** nuubOS's default "fast" mode gives up exact timing. As a reference for
+  correct pictures, use upstream melonDS.
+
+## Matching DraStic
+
+What we know on our chip is thin. B had DSperate 10.5 ms a frame against DraStic's
+8.06 in Mario Kart DS from power-on, with DraStic drawing more 3D pixels. Upstream's
+commits give 10.0 ms median for that game's attract mode on an RG35XX SP, and
+15.6 ms for Guitar Hero: On Tour, which leaves little of the 16.7. Where a heavy
+game's time goes on the A53 is **not measured**: `dsperate-stages` and `DS_PROFILE`
+answer it in the handheld test.
+
+### Our speed patches
+
+dani asked for this work on 2026-12-25: DraStic is the baseline to beat. The
+patches are upstream-licensed (GPL-3.0), in no birdOS build, and only
+`dsperate-fast` and `dsperate-fast-stages` of [build.sh](../tools/dsperate/build.sh)
+have them. **Not timed on a handheld yet.**
+
+| Patch | What it replaces | Checked (emulated) |
+| --- | --- | --- |
+| [short-memory.patch](../tools/dsperate/short-memory.patch) | How translated code reads and writes game memory (`translate.cpp`, `fastmem.*`): about 8 instructions become 1 to 3 | 15,000 random programs against the exact interpreter with registers, flags, memory and time compared; three planted faults were caught; a test cartridge gives the same 300 pictures and sound |
+
+How short-memory works: the address space reserved for the game is four times
+as large, so one rotate finds both an unaligned address and one outside memory by a
+page fault. A block keeps the real addresses of up to three base registers, so
+loads near them need one instruction. A block's time is added up while
+translating and paid at its exits; only the slow path settles it on the spot.
+Exact timing, SWP and the user-bank forms of LDM and STM keep upstream's code.
+
+These are our own design, from DSperate's source and measurements. Two of upstream's
+technique documents, which describe a decompiled DraStic, were read before that was
+clear; nothing here is taken from them, and none of them is read any more.
+
+Estimates, not measurements, in the order to try:
+
+| Change | Guess at the gain | Work |
+| --- | --- | --- |
+| Compiler profile trained with our SDK on this chip | 5 to 15% of frame time | About a day with `tools/pgo_refresh.sh` and a unit |
+| Emulation-thread hot paths (recompiler, memory, geometry) for the A53, after the stage timing | 5 to 15%, uncertain | Weeks |
+| Scale both screens with display planes instead of the CPU or GPU | Little on the emulation thread; frees a core's time and may cut delay | Days |
+| GPU 3D | Little: upstream saw 10.0 to 9.5 ms with the vendor driver, and worse in display-capture games. Panfrost untested | Skip |
+| Start each frame from the refresh | No speed. Up to about 8 ms less delay on average | Days |
+
+Both of the first two together could cover the 23% between 10.5 and 8.06 ms at
+their top end only. Holding every frame under 16.7 ms is the realistic target;
+matching DraStic's average is not to be counted on.
 
 ## Open risks
 
-- **Origin.** The author calls it clean-room, but the
-  [method notes](https://github.com/beebono/DSperate/blob/main/docs/techniques/00-method-and-measurements.md)
-  describe decompiling a DraStic build with symbols, and show no separation
-  between that work and the new code. They say Exophase approved that build for
-  distribution. We have not confirmed it. dani should know this before it ships.
+- **Origin.** The author calls it clean-room. It is not in the usual sense:
+  the [method notes](https://github.com/beebono/DSperate/blob/main/docs/techniques/00-method-and-measurements.md)
+  describe decompiling DraStic with Ghidra, and the same person wrote the code,
+  with commits that say a kernel "takes DraStic's shape". No copied code or data
+  was found ([check](#the-copy-check)). The "approval" the notes cite is, in the
+  license file DraStic's package carries, a 2017 forum reply by Exophase letting
+  RetroPie keep installing the Raspberry Pi beta. It says nothing about taking
+  the program apart. birdOS's own shipping of DraStic cites that same thread.
+  dani should know both before either ships. This is not legal advice.
 - **Author.** Nearly all commits are one person's, written largely with AI
   tools, several releases a month. Pin a commit and rerun our checks per update.
 - **Accuracy.** Its default CPU timing is `fast`, not `exact`.
+
+### The copy check
+
+Run on 2026-12-25: the pinned AArch64 DraStic (unstripped, 274,840 instructions)
+against the `a53-noprofile` DSperate build, comparing instructions with register
+numbers and constants removed.
+
+- No sequence of 16 instructions is shared. At 10, there are 39, all in CRC-32 code.
+  Against a small SDL build there are 6, against libc and libstdc++ none.
+- Identical data blocks of 64 bytes or more: the standard CRC-32 and ADPCM tables only.
+
+It would see copied assembly or copied tables. It cannot see C written after reading
+decompiled code, which is the way the notes describe, so it narrows the question and
+does not settle it.
 
 ## Plan to replace DraStic
 
@@ -228,6 +334,9 @@ The pinned DraStic, run on the test cartridge with a shim that records its SDL c
 ## Test on B
 
 Use disposable copies of games and saves. DSperate pins threads to cores.
+
+Add `dsperate-stages` to the cost run for the time of each stage; it is run once
+per game and not compared.
 
 Build the binaries with [build.sh](../tools/dsperate/build.sh) (Docker, Ubuntu
 24.04, GCC 13.3). It pins the source commit and refuses another compiler.

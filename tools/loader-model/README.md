@@ -31,7 +31,7 @@ the trial word, both selectors, an update or a selector cut anywhere, and the wa
 give up or hang, its Linux can hang (always, or only behind `START`), its kernel can be damaged. The old one's `START` can break later. On top come one failure of any
 step and two power cuts, which may empty the clock chip's words. **Rule:** every start ends in a running build, and nothing goes on with wrong memory.
 
-**It holds, in at most 340,000 states, with these rules.** Each one left out is found:
+**It holds, in at most 520,000 states, with these rules.** Each one left out is found:
 
 | Rule | Without it |
 | --- | --- |
@@ -41,6 +41,7 @@ step and two power cuts, which may empty the clock chip's words. **Rule:** every
 | A build started from the second selector counts as one that U-Boot can't start, whatever its head says | An unfinished start goes to U-Boot, which reads the broken `extlinux.conf` |
 | `START`'s head says if U-Boot can't start this kernel. Then an unfinished start tries `START` again | One failed read ends in the blinking light |
 | Such a build stops with the blinking light at the third unfinished start in a row, and the count is cleared first, so the next switch-on starts over | Cleared never: every later start stops at once. No stop: a build that can't start restarts for ever |
+| **After an unfinished start another build may stand in for a `START` that is no good, but only one that has run,** named by a selector of its own | See [below](#a-spare-build) |
 | First stage under the watchdog from the start, up to three starts in a row that end in it | Once is too few: switched off in there, then one hang, and it stays dark |
 | It is also watched when the count is not 0 | One hang after an unfinished start stays dark |
 | Its own word never goes over a count. **Best in a place of its own**, the wake's word, which is cleared before | A `START` that hangs is tried for ever. In the count's place a start with a count can't be counted, so memory that never comes up restarts twice a second for ever |
@@ -49,6 +50,26 @@ step and two power cuts, which may empty the clock chip's words. **Rule:** every
 | Wake: its word is cleared before anything is read, and the watchdog runs until Linux has it | A wake program that hangs is dark, or tried for ever |
 | Wake: the program clears the first stage's own word | After a few sleeps the first stage is not watched |
 | Wake: it checks RAM and that the card is unchanged. Otherwise an ordinary start | Linux goes on with wrong memory, or writes old folders over a card that a computer has changed: saves can be damaged |
+
+#### A spare build
+
+One build that has run, named by `/extlinux/spare.conf`. Nothing writes that file yet, and without it all is as before. **The model holds with these rules,** also with a spare that hangs or gives up:
+
+| Rule | Without it |
+| --- | --- |
+| The spare has a selector of its own | `trial.conf` can name a build that was never tried (power cut before the trial's word, or the word lost) or that failed its try. If its Linux hangs, nothing restarts it: the watchdog stays on only in a try |
+| It starts only for a chosen `START` that is no good, or at the count 3 for one that can't be read or that U-Boot can't replace | A person who switches off during a start gets another build |
+| Only if the selector says `bird.start=1`, or none names a kernel | A build from before the split has no `START` and would never start again |
+| The count 4 is written, and holds, before it starts. At 4 there is no spare | A spare that hangs is started for ever |
+| **At 3 a `START` that is no good leads to it again** | **One switch-off while the spare starts, and it never starts again:** the count is 4, so U-Boot is asked, can't start the build, leaves a 3 and blinks. Every later switch-on finds the 3 and does the same, until the clock chip loses its words. A 3 with U-Boot never restarts by itself, so there is no loop: only a person's switch-on comes after it |
+
+**Nothing starts any more, the spare neither** (it hangs, its Linux hangs or restarts, it gives up, or it can't be read; `START` damaged, U-Boot no way out): every round ends in U-Boot's blinking light
+or dark, after 7 starts at most, with a failure and power cuts anywhere. From the count 3 on each switch-on gives the spare one turn, then U-Boot, which leaves the 3 again.
+
+**One loop without a person exists, with and without a spare, and in today's loader:** U-Boot clears the count right before Linux. If `START` is damaged and that build's Linux panics, it restarts after
+5 s (`panic=5`), and every start finds a 0. A spare that runs ends it. Two faults at once in a build that has run, so it isn't mended here.
+
+The blinking light counts as the end of a chain. Nothing uses the spare twice before that, before a build runs, or before U-Boot hands over to Linux.
 
 **A second copy of the loader:** a first stage that can't read its own images may take the other copy's only if they are its own file's, so it carries their checksum.
 Between the two writes the copies differ, and with "any whole ones" it can start another file's images.
@@ -86,10 +107,16 @@ The model is written by hand, so a proof here says nothing about a loader file u
 1. **Path by path against the [map](../../docs/LOADER_WEB.md) of the exact file:** each branch that ends in a restart, U-Boot, another selector or a stop has its step here, or a reason why not.
 2. **The locked part run on a computer.** [steps.py](steps.py) first asks `step.c` for every count, result and kind of build: 7,680 answers, none differ.
    Then `lock.c` runs whole, from its first instruction to where it gives the machine away ([lock-host.c](lock-host.c)): every pair of selectors, trial word, count, kind of
-   both builds, read that fails, a selector without a `LINUX` line or too long, a `START` damaged in five ways, a clock chip that keeps nothing and one that takes no change.
-   Where it ends, the words it leaves and the watchdog have to be the model's. **c2d2fb9dc (2026-12-25, not on main yet): 450,500 runs, none ends elsewhere.** 14 faults put
-   into the C on purpose are all found. In 37ae4b6f0 it had found one: a selector that names no kernel wasn't passed over for the other one.
+   both builds, read that fails, a damaged selector or a person's, a `START` damaged in five ways, a clock chip that keeps nothing, and words that take no change.
+   Where it ends, the words it leaves and the watchdog have to be the model's. Faults put into the C on purpose, one at a time, are found, but for two that change nothing.
    It is C compiled for a PC: card driver, caches and registers are stand-ins, and the first stage isn't in it, only read against the model.
+
+   | Commit, on a branch | Result, 2026-12-25 |
+   | --- | --- |
+   | 37ae4b6f0 | A selector that names no kernel wasn't passed over for the other one. Mended |
+   | c2d2fb9dc | None ends elsewhere |
+   | ae2666462 | A person's own `extlinux.conf` was passed over after an unfinished start, and its spare build came from `trial.conf`. Both mended |
+   | 19f01c78c | 11.9 million runs, 29,696 end elsewhere for one reason: at the count 3 a `START` that is no good doesn't lead to the [spare build](#a-spare-build). With `unfinished < SPARED` in `step_spare()` none do |
 3. **Each kind of start on the emulated board,** with the built file: the words and the fault put in, and who starts and which words are left compared with the model.
    [check-bird-boot.py](../cloud/check-bird-boot.py) has a part of these cases for today's bird-boot.
 4. **Updates as in [replay.py](../update-model/replay.py):** the real updater ended before each write, the folders compared.
