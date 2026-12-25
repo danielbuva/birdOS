@@ -28,7 +28,7 @@ RUN set -eu; \
     rm -rf lib*.deb /var/lib/apt/lists/*
 COPY musl.sums /opt/
 RUN set -eu; mkdir /tmp/musl; cd /tmp/musl; \
-    while read -r sum name url; do curl -sSfL -o "$name" "$url"; echo "$sum  $name" | sha256sum -c --quiet; done </opt/musl.sums; \
+    while read -r sum name url; do curl -sSfL --retry 6 --retry-delay 5 -o "$name" "$url"; echo "$sum  $name" | sha256sum -c --quiet; done </opt/musl.sums; \
     tar xf musl.tar.gz --strip-components=1; \
     for p in *.patch; do patch -s -p1 --fuzz=0 <"$p"; done; \
     CC=aarch64-linux-gnu-gcc AR=aarch64-linux-gnu-ar RANLIB=aarch64-linux-gnu-ranlib \

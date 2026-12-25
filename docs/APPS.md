@@ -246,7 +246,7 @@ handheld ([M3](HANDHELD_CHECKS.md) and A4 are owed):
 | Once a start, well after the menu | One lookup | `bird-scope hook start` looks for hooks. These two have none |
 | Memory while closed | 0 | 8 KB in the menu |
 | Memory while open | | File sharing 2.6 MB. Scraper up to 52 MB with 5,700 pictures ([test](SCRAPER.md)) |
-| Card | 0 | File sharing 0.13 MB, Scraper about 10 MB, and the box art it fetches |
+| Card | 0 | File sharing 0.13 MB, Scraper 7 MB, and the box art it fetches |
 
 The first change in the store, or an update that carries looks, writes the list anew without the padding.
 
