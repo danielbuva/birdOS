@@ -76,6 +76,11 @@ The build says that it runs as soon as a menu has drawn, once, and before anythi
 or in a game, far longer than the watchdog waits. Still owed before it is on: in the emulator, a new build left at its menu
 for more than 90 s.
 
+If that step fails on the card, it isn't tried again in that start. Where it failed while promoting, it has stopped the
+watchdog, so nothing restarts in use and the next start is the old build. Where it didn't get that far (the updater itself
+can't start or can't read the word), the watchdog restarts the handheld into the old build, mid-game if one is open. Either
+way the old build stays selected.
+
 With a theme chosen, the new build's very first start shows our menu; the theme is back from the next one.
 
 ### A build's START
