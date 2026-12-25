@@ -114,6 +114,16 @@ def stand_ins(text):
     return head + "static const struct service services[] = {\n" + body + "};\n", names, ready
 
 
+def check_whole_build(cc):
+    """Only a build split into parts runs, or waits for, the programs that mount them."""
+    for flags, has in (([], False), (["-DBIRD_PARTS"], True)):
+        table = subprocess.run([cc, "-E", "-P", *flags, "-x", "c", "-"], capture_output=True, text=True, check=True,
+                               input=re.sub(r"^#include .*$", "", (SOURCE.parent / "bird-init.h").read_text(),
+                                            flags=re.M)).stdout
+        for name in ("bird-retroarch", "bird-parts"):
+            assert (f'"{name}"' in table or f" {name}\"" in table) == has, (name, flags)
+
+
 def check_order(cc, tmp):
     """Start the real table once per provider, with that provider late."""
     text, names, ready = stand_ins((SOURCE.parent / "bird-init.h").read_text())
@@ -147,7 +157,8 @@ def check_order(cc, tmp):
                        "org.freedesktop.NetworkManager) [ -e NetworkManager ];; *) true;; esac\n")
         bus.chmod(0o755)
         subprocess.run([cc, "-std=gnu11", "-O1", "-Wno-missing-field-initializers", f'-DBIRD_INIT_TABLE="{table}"',
-                        f'-DTROOT="{root}"', f'-DBIRD_DBUS_SEND="{bus}"', "-o", binary, SOURCE], check=True)
+                        f'-DTROOT="{root}"', f'-DBIRD_DBUS_SEND="{bus}"', "-DBIRD_PARTS",
+                        "-o", binary, SOURCE], check=True)
         env = {"BIRD_INIT_ROOT": str(root), "PATH": "/usr/bin:/bin"}
         starts.append((late, root, binary, env, subprocess.Popen([binary], env=env)))
     early = set()
@@ -488,6 +499,7 @@ def main():
                     init.kill()
                     init.wait()
         print("ok - bird-init ordering, restarts, control socket and ordered stop")
+        check_whole_build(cc)
         check_order(cc, tmp)
     print("ok - nothing in the real table starts before what it uses, and the menu's supervisor comes back")
 

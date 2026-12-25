@@ -269,9 +269,9 @@ sysfs_activate=$start_code
 [ "$sysfs_activate" = 0 ] || recipe_patch "$recipe/sysfs-activate.patch" -p1 --fuzz=0
 # Two more, on their own because they change more than speed: /sys/kernel/irq is
 # gone (nothing of ours reads it, about 5 million instructions), and a table of random
-# numbers is filled beside the start, which pays only once the wait for the power chip is gone.
+# numbers is filled beside the start, which pays only once the wait for the power chip is gone (power_chip_first below).
 interrupt_files_off=1
-packet_numbers=0
+packet_numbers=1
 [ "$interrupt_files_off" = 0 ] || recipe_patch "$recipe/no-interrupt-files.patch" -p1 --fuzz=0
 [ "$packet_numbers" = 0 ] || recipe_patch "$recipe/packet-numbers.patch" -p1 --fuzz=0
 # No search for links between devices, 4 ms sooner to the menu on A (n=5 each,
@@ -284,12 +284,12 @@ if [ "$links_off" = 1 ]; then
 fi
 # Probe the power chip beside the initcalls instead of after them.
 recipe_patch "$recipe/boot-order.patch" -p1 --fuzz=0
-# Four cuts between the jump and the menu that wait for their first starts on A
-# (docs/LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a). Each can be tried alone.
+# Four cuts between the jump and the menu, tried on A one by one
+# (docs/LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a). With tree_files_late one start in eight was late.
 # The last two need page_records.
 tree_files_late=0
-power_chip_first=0
-early_records=0
+power_chip_first=1
+early_records=1
 records_beside=0
 [ "$tree_files_late" = 0 ] || recipe_patch "$recipe/tree-files-late.patch" -p1 --fuzz=0
 [ "$power_chip_first" = 0 ] || recipe_patch "$recipe/power-chip-first.patch" -p1 --fuzz=0

@@ -309,6 +309,8 @@ cp -a --no-preserve=ownership /work/apps/root/usr/. usr/
 mkdir -p /tmp/scope
 scope_flags=()
 if [[ $2 == console-packs ]]; then scope_flags+=(-DBIRD_SPLIT); fi
+# Only a build split into parts mounts them (bird-init.h, bird-part.h).
+if [[ ${BIRD_ALPHA_PARTS:-} == 1 ]]; then scope_flags+=(-DBIRD_PARTS); fi
 bash /recipe/content-tuples.sh /bird/run-content.sh >/tmp/scope/content-tuples.h
 bash /recipe/content-tuples.sh /bird/run-content.sh others >/tmp/scope/content-others.h
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
@@ -445,6 +447,7 @@ python3 -B /phone/make-ask.py /tmp/phone/ask.generated.h
 # clock starts at 1970 (docs/BASEOS_BOOT.md#the-patch). Off until tried on A.
 input_scan_time=0
 alone -O2 $([ "$input_scan_time" = 0 ] || echo -DINPUT_SCAN_TIME) \
+    $([[ ${BIRD_ALPHA_PARTS:-} != 1 ]] || echo -DBIRD_PARTS) \
     -o usr/lib/systemd/systemd /recipe/bird-init.c
 for link in usr/bin/systemctl usr/bin/systemd-run usr/sbin/bird-init; do
     rm -f "$link"
