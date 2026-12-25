@@ -300,6 +300,33 @@ def main(tmp):
     before = card.files()
     assert card.ask("CPS1/sf2.zip", "mame2003_plus", "fbneo", "b")[:2] == (3, ["cannot"]) and card.files() == before
 
+    # GBA: mGBA and arqGBA write the same bytes. Saved positions stay, and that is said first.
+    title = "GBA/Pet.gba"
+    mine, theirs = "mgba_p2/GBA/Pet.gba/Pet.srm", "arq_gba_p2/GBA/Pet.gba/Pet.srm"
+    position = "States/mgba_p2_s1/GBA/Pet.gba/Pet.state.auto"
+    for size in (0x200, 0x2000, 0x8000, 0x10000, 0x20000):
+        card.fresh()
+        card.put(f"Saves/{mine}", save("g", size))
+        assert card.ask(title, "arq_gba", answers="c")[:2] == (0, ["only-old"])
+        assert card.files()[theirs] == save("g", size) and card.note(title) == "arq_gba\n"
+    card.fresh()
+    card.put(f"Saves/{mine}", save("g", 0x1000))       # no cartridge has this much
+    assert card.ask(title, "arq_gba", answers="s")[:2] == (0, ["cannot"]) and theirs not in card.files()
+    for saved in (None, save("g", 0x8000)):          # no save at all, or the same on both sides
+        card.fresh()
+        card.put(position, b"position")
+        if saved:
+            card.put(f"Saves/{mine}", saved)
+            card.put(f"Saves/{theirs}", saved)
+        assert card.ask(title, "arq_gba", answers="b")[:2] == (3, ["positions"]) and card.note(title) is None
+        assert card.ask(title, "arq_gba", answers="s")[:2] == (0, ["positions"]) and card.note(title) == "arq_gba\n"
+        # Back to mGBA: arqGBA made no position, so nothing is left behind.
+        assert card.ask(title, "mgba", "arq_gba")[:2] == (0, [])
+    card.fresh()            # one screen is enough: the save question says it already
+    card.put(position, b"position")
+    card.put(f"Saves/{mine}", save("g", 0x8000))
+    assert card.ask(title, "arq_gba", answers="c")[:2] == (0, ["only-old"])
+
     # The card took a resume point but not the battery: the newest save is only in there.
     auto = "States/gambatte_p2_s1/GB/Shelf/Pet & Go.gb/Pet & Go.state.auto"
     digest = hashlib.sha256(a).hexdigest().encode()

@@ -14,6 +14,7 @@ ROOT = pathlib.Path(__file__).resolve().parent
 SCRIPT = ROOT / "kernel/rocknix/stock-root/run-content.sh"
 OUT = ROOT / "launcher/emulators.generated.h"
 LABELS = {
+    "arq_gba": "ARQGBA",
     "drastic": "DRASTIC", "dsperate": "DSPERATE",
     "fbneo": "FBNEO", "gambatte": "GAMBATTE", "gearsystem": "GEARSYSTEM",
     "genesis_plus_gx": "GENESIS GX", "mame2003_plus": "MAME 2003+",

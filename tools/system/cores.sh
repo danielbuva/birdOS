@@ -95,6 +95,7 @@ cores_prepare_source() {
     # docs/CORTEX_A53.md. The others mend what a core loses.
     # Preserve cartridge flash through reopening, snapshots and remaps.
     case "$core" in
+        arq_gba) recipe_patch "$recipe/arqgba-crc.patch" -p1 --fuzz=0 ;;
         beetle_ngp) recipe_patch "$recipe/ngp-flash.patch" -p1 --fuzz=0; recipe_patch "$recipe/ngp-lineage.patch" -p1 --fuzz=0 ;;
         mgba)
             recipe_patch "$recipe/mgba-bank.patch" -p1 --fuzz=0
@@ -483,6 +484,13 @@ one() (
                 -DLIBMGBA_ONLY=ON -DBUILD_LIBRETRO=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
                 "-DCMAKE_C_FLAGS=$fast -ffast-math" "-DCMAKE_SHARED_LINKER_FLAGS=$fast -ffast-math $fixed"
             args=(-C build mgba_libretro) ;;
+        arq_gba)
+            # The second GBA emulator (other_cores in run-content.sh). -Ofast and -mcpu as mGBA has
+            # them; -mcpu also turns on the CRC32 instructions arqgba-crc.patch uses.
+            fast="-Ofast -mcpu=cortex-a53 -flto=4 -frename-registers -fomit-frame-pointer -fno-ident"
+            cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
+                -DCMAKE_BUILD_TYPE=Release "-DCMAKE_C_FLAGS=$fast" "-DCMAKE_SHARED_LINKER_FLAGS=$fast"
+            args=(-C build arq_gba_libretro) ;;
         nestopia|snes9x) args=(-C libretro) ;;
         pcsx_rearmed) args=(-f Makefile.libretro platform=H700 GIT_VERSION="$sha") ;;
         picodrive)
@@ -583,6 +591,7 @@ one() (
     esac
     info="$work/info/$metadata.info"
     if [[ $core = fake08 ]]; then info=platform/libretro/fake08_libretro.info; fi
+    if [[ $core = arq_gba ]]; then info=libretro/arq_gba_libretro.info; fi
     dest="$work/pack/usr/lib/libretro"
     mkdir -p "$dest"
     "$STRIP" -o "$dest/${core}_libretro.so" "$so"

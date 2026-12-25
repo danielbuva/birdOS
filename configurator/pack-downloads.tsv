@@ -1,6 +1,7 @@
 # pack	download_bytes	expanded_bytes  (first-use data in addition to the pack)
 bluetooth	2076672	0
 compat32	87470080	0
+core-arq-gba	761856	0
 core-a5200	135168	0
 core-beetle-ngp	126976	0
 core-beetle-pce-fast	761856	0

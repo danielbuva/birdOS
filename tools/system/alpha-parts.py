@@ -41,7 +41,8 @@ PARTS = {
 # Every other core this build compiles is a part of its own, core-NAME.
 for _line in Path(__file__).with_name("cores.lock").read_text().splitlines():
     _core, _source = _line.split()[1:4:2]
-    if _source == "." and _core not in ("fbneo", "mame2003_plus", "scummvm"):
+    # arq_gba is the second GBA emulator, part of SYSTEM with no part of its own: no card goes without it.
+    if _source == "." and _core not in ("fbneo", "mame2003_plus", "scummvm", "arq_gba"):
         PARTS["core-" + _core.replace("_", "-")] = (True, "zstd", ("retroarch",),
                                                     (f"usr/lib/libretro/{_core}_libretro.so",))
 # Which emulators leave SYSTEM (docs/CHOICES.md). dani chose: the small ones,

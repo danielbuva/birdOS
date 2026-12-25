@@ -19,6 +19,7 @@ and no handheld was part of it.
 | | | No, MBC2 | Both ways once translated: gambatte has a nibble a byte, mGBA two. Needs our mGBA fix, see below |
 | | | No, the clock | Both ways once translated. Copied as it is, gambatte freezes |
 | | | Not tried | MBC6, MBC7, HuC3, TAMA5, MMM01, camera: can't |
+| GBA | mgba, arq_gba | Yes | Copied as it is, for the sizes a cartridge has (512 B, 8, 32, 64 and 128 KB). Tried: two games (EEPROM 512 B, SRAM 32 KB), byte for byte, not through `bird-carry` |
 | MD | genesis_plus_gx, picodrive | No | genesis_plus_gx cuts FF off the end and picodrive starts from 00. Filled up with FF: both ways, 512 bytes to 64 KB, with and without a save header, ROMs over 2 MB, Sonic 3 & Knuckles |
 | | | Save chips (I2C) | Filled up: both ways for the EA, Sega and NBA Jam wiring. Can't: NBA Jam TE, NFL Quarterback Club, Big Hurt, College Slam, all Codemasters games with a chip (each core stores or finds the chip differently) |
 | MS | gearsystem, genesis_plus_gx, picodrive | No | All three pairs, all directions, 8, 16 and 32 KB, filled up with FF |
@@ -68,6 +69,10 @@ Nothing, if the old emulator has no save (all 00, all FF, or an empty Sega CD me
 
 Each says that saved positions stay with the emulator that made them, and names the backup cartridge if there is one. The words are in
 [LANGUAGES](LANGUAGES.md)' files for Spanish and Portuguese.
+
+- **GBA, saved positions only:** SAVED POSITIONS STAY BEHIND. "Saved positions made with mGBA don't work in arqGBA. They stay there, and
+  come back when you switch back." Shown before the game first runs on the other emulator whenever no other screen was.
+  arqGBA's positions are its own memory laid out as it is in the program, so neither reads the other's.
 
 B always returns to the menu and changes nothing, so the question comes again. Dates are shown and never decide.
 

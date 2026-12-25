@@ -1056,6 +1056,8 @@ BACK TO THE MENU	VOLTAR AO MENU
 START THE GAME	INICIAR O JOGO
 Saved positions and what is on the backup cartridge do not come along.	As posições salvas e o que está no cartucho de memória não vão junto.
 Saved positions stay with the emulator that made them.	As posições salvas ficam com o emulador que as fez.
+SAVED POSITIONS STAY BEHIND	AS POSIÇÕES FICAM
+Saved positions made with %s don't work in %s. They stay there, and come back when you switch back.	As posições salvas com %s não funcionam no %s. Elas ficam lá e voltam quando você trocar de novo.
 A CHOOSE   B BACK TO THE MENU	A ESCOLHER   B VOLTAR AO MENU
 The card is full or could not be written. Your saves are as they were. Make room on it, then start the game again.	O cartão está cheio ou não foi possível gravar nele. Seus saves continuam como estavam. Libere espaço e inicie o jogo de novo.
 SAVES	SAVES

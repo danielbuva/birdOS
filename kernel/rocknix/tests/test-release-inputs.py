@@ -235,8 +235,8 @@ class Graph(unittest.TestCase):
         g = [r.compile_plan(choice(profile=p,language="be,en,es,he,tl,vi")) for p in
              ("native","full","multilib")]
         for result in g:
-            self.assertEqual(len(result["build_scope"]["requested_cores"]),54)
-            self.assertEqual(len(result["providers"]),55)
+            self.assertEqual(len(result["build_scope"]["requested_cores"]),55)
+            self.assertEqual(len(result["providers"]),56)
             self.assertEqual(result["routes"],[])
             self.assertFalse(result["build_scope"]["deferred_top_level_names"])
             lr = result["languages"]
