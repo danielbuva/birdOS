@@ -5,3 +5,6 @@
 #define LOOK_CODE "roadrunner/roadrunner.h"
 #define LOOK_PICTURES 1
 #define LOOK_FILM_COST(wave) rr_compose((wave) ? 1U : 0U)
+
+/* The panel on the Menu button, in this look's own character. */
+#define LOOK_PANEL_DRAWS 1

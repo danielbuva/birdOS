@@ -583,3 +583,54 @@ static void look_service(void) {
     (void)sys_ioctl(fb_fd, INK_VSYNC, &unused);
     wv_frame_at(now);
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+
+/* A detail of the drawing: a parts list on its own sheet, numbered balloons,
+ * and a leader line to the chosen part. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    char number[2];
+    int h = 112 + v->count * 42, x0 = 130, x1 = 590, top = (INK_SH - h) / 2, bottom = top + h;
+    ink_into((u32 *)(void *)fb, INK_SW, INK_SH);
+    ink_fill(x0, top, x1, bottom, INK_PAPER, 256U);
+    for (int x = x0 + 24; x < x1; x += 24) ink_fill(x, top, x + 1, bottom, WGRID, 256U);
+    for (int y = top + 24; y < bottom; y += 24) ink_fill(x0, y, x1, y + 1, WGRID, 256U);
+    for (int in = 0; in <= 8; in += 8) {
+        int t = in ? 1 : 3;
+        ink_fill(x0 + in, top + in, x1 - in, top + in + t, WLINE, 256U);
+        ink_fill(x0 + in, bottom - in - t, x1 - in, bottom - in, WLINE, 256U);
+        ink_fill(x0 + in, top + in, x0 + in + t, bottom - in, WLINE, 256U);
+        ink_fill(x1 - in - t, top + in, x1 - in, bottom - in, WLINE, 256U);
+    }
+    ink_text(&ink_mid, x0 + 26, top + 34, v->title, INK_TEXT, 280);
+    if (v->battery[0])
+        ink_text(&ink_small, x1 - 26 - ink_width(&ink_small, v->battery), top + 34, v->battery, WDIM, 80);
+    ink_fill(x0 + 8, top + 56, x1 - 8, top + 58, WLINE, 256U);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 42, lit = row == v->at;
+        u32 tone = lit ? WRED : INK_TEXT;
+        number[0] = (char)('1' + row), number[1] = 0;
+        ink_disc((float)(x0 + 48), (float)mid, 15.0f, lit ? WRED : WLINE);
+        if (!lit) ink_disc((float)(x0 + 48), (float)mid, 13.0f, INK_PAPER);
+        ink_text(&ink_small, x0 + 48 - ink_width(&ink_small, number) / 2, mid, number,
+                 lit ? INK_PAPER : WLINE, 20);
+        if (lit) { /* the leader line, its dot on the part */
+            ink_segment((float)(x0 + 64), (float)mid, (float)(x0 + 82), (float)(mid + 17), 1.0f, WRED);
+            ink_segment((float)(x0 + 82), (float)(mid + 17), (float)(x1 - 40), (float)(mid + 17), 1.0f, WRED);
+            ink_disc((float)(x1 - 40), (float)(mid + 17), 4.0f, WRED);
+        }
+        ink_text(&ink_mid, x0 + 92, mid, v->label[row], tone, 250);
+        if (row == v->light) {
+            int at = x1 - 50 - ink_width(&ink_small, v->value);
+            ink_text(&ink_small, at, mid, v->value, tone, 80);
+            ink_text(&ink_small, at - 16, mid, "<", tone, 20);
+            ink_text(&ink_small, x1 - 44, mid, ">", tone, 20);
+        }
+    }
+    int x = x0 + 26, y = bottom - 26;
+    x = ink_text(&ink_small, x, y, "A  ", WRED, 40);
+    x = ink_text(&ink_small, x, y, v->open, WDIM, 150) + 24;
+    x = ink_text(&ink_small, x, y, "B  ", WRED, 40);
+    ink_text(&ink_small, x, y, v->back, WDIM, 150);
+    return (struct quick_rect){x0, top, x1, bottom};
+}

@@ -7,7 +7,15 @@
  *       changes what it likes in the default style, read at each draw
  *   static int look_panel_glyph(int small, u8 c, struct quick_glyph *g);
  *       a letter of its own, for the rows and title or for the hints below.
- *       0: it has none, and that whole text is in the menu's letters. */
+ *       0: it has none, and that whole text is in the menu's letters.
+ *
+ * A look that draws the whole panel in its own character defines LOOK_PANEL_DRAWS
+ * instead, and in its code:
+ *
+ *   static struct quick_rect look_panel_draw(const struct quick_view *v);
+ *       the whole panel, on fb, which holds the screen as it was before the
+ *       panel, in ordinary memory: at opening and after every press in it. It
+ *       answers where the panel is, and only that goes to the screen */
 #ifndef BIRD_QUICK_STYLE_H
 #define BIRD_QUICK_STYLE_H
 
@@ -34,6 +42,17 @@ struct quick_style {
     u8 radius, row_radius, badge_radius;
     u8 letters; /* 0: capitals, 1: Title Case, 2: small */
 };
+
+#define QUICK_ROWS 5
+struct quick_view {
+    const char *title, *open, *back;  /* open: what A does on the chosen row */
+    const char *label[QUICK_ROWS];    /* in the menu's capitals */
+    char value[8];                    /* the brightness, as "45%" */
+    char battery[8];                  /* "64%", or empty */
+    u8 count, at, light;              /* light: the brightness row, or QUICK_ROWS */
+};
+
+struct quick_rect { int x0, y0, x1, y1; };
 
 struct quick_glyph {
     const u8 *mask;
