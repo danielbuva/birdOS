@@ -85,7 +85,7 @@ Genesis GX, the usual emulator, keeps a game's memory in a file for each region 
 `Game.brm` in a store. A backup cartridge is another, `Game.4Mbit_cart.brm` and RomM's slot `birdos-save-4Mbit_cart`. PicoDrive's save is `Game.picodrive.srm`.
 
 - The one played last is sent. What comes in is written to all three with one date, because the region is only known once the game runs. So one that differs from two
-  equal ones was played since, whatever its date. Otherwise the newest counts. `bird-carry` has the same rule.
+  equal ones was played since, whatever its date. Otherwise the newest counts. [`bird-carry`](SAVE_CARRY.md) has the same rule.
 - Otherwise it is a guess, for example when the file played last is empty or gone and the two others hold an older save. **A guess never goes over
   another save unasked**: the person picks, and what they keep is written to all three. Only a store without any save of the game gets it as it is.
 - Every file that loses and differs is kept first. A cut can leave files of two saves until the next run ends the replacement, with all of them kept.
