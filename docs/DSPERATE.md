@@ -430,7 +430,7 @@ handheld. Nothing below is in a build.
 | Battery | Open | An unplugged run of each, and of ending pictures at the VBlank, same game and brightness |
 | Press to picture | Measured on B, 60 presses each: straight to the panel, as this launch does it, 22 to 23 ms; under birdOS's compositor 26; DraStic, started by birdOS, 42.5 | The same with this launch itself |
 | Start of a game | Written ([start-fast](../tools/dsperate/start-fast.patch), kit with B) | The same reader for both, three starts a game |
-| Speed | Measured: slower than DraStic in Mario Kart, 6.7 against about 5.1 ms a picture. No picture of 3,600 was late | The trained profile. DraStic's Chrono Trigger and Pokemon Black 2 for the same pictures |
+| Speed | Measured on B: slower than DraStic in Mario Kart, 6.7 against about 5.1 ms a picture; no picture of 3,600 was late. A profile counted in three games gains another 7 to 11%: Mario Kart 6.85 to 6.37 in one comparison, Chrono Trigger 3.45 to 3.14, Pokemon Black 2 4.47 to 3.97 | The last count with GCC 14.4. DraStic's Chrono Trigger and Pokemon Black 2 for the same pictures |
 
 ## Plan to replace DraStic
 

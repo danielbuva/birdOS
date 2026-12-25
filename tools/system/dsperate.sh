@@ -37,7 +37,9 @@ opts=(-G Ninja -DCMAKE_TOOLCHAIN_FILE="$toolchain" -DCMAKE_BUILD_TYPE=Release
 if [[ -f $ours/profile.tar.xz ]]; then
     mkdir profile
     tar -xf "$ours/profile.tar.xz" -C profile
-    opts+=(-DDSPERATE_PGO=use -DDSPERATE_PGO_DIR="$work/profile" -DDSPERATE_PGO_STRICT=ON)
+    opts+=(-DDSPERATE_PGO=use -DDSPERATE_PGO_DIR="$work/profile" -DDSPERATE_PGO_STRICT=ON
+        # What no counted game reached is still built for speed, not for size.
+        "-DDSPERATE_TUNE=-mcpu=cortex-a53 -fprofile-partial-training")
     cmake -S src -B build "${opts[@]}" >/dev/null 2>&1 || true
     sed -i "s/^fingerprint .*/fingerprint $(cat build/pgo-fingerprint)/" profile/MANIFEST
 fi
