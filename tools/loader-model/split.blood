@@ -102,6 +102,10 @@ pub struct Split {
     pub words_lost: bool = true,
     /// extlinux.conf can't be read: the locked part takes the second selector.
     pub reads_second: bool = true,
+    /// Before extlinux.conf is written, the second selector names the build that runs now, not the one to come.
+    pub second_runs: bool = true,
+    /// Linux keeps the loader's watchdog going until it says that it runs.
+    pub linux_watched: bool = true,
     pub tears: bool = true,
     /// OLD can be a build that U-Boot can't start, and START's head says so.
     pub not_for_uboot: bool = false,
@@ -385,7 +389,8 @@ fn goes_on(m: Split, s: X) -> X {
     }
     if s.at == X_LINUX {
         let how = ill(s, s.build)
-        if how == LINUX_HANGS || how == HANGS_FROM_START && s.from_start { return stops(s) }
+        t.watched = s.watched && m.linux_watched
+        if how == LINUX_HANGS || how == HANGS_FROM_START && s.from_start { return stops(t) }
         if owes(m, s) != B_NONE {
             t.at = X_SAYS
             return t
@@ -519,7 +524,7 @@ impl verify.Model<X, Y> for Split {
             if s.build == B_NEW && s.main == B_NEW && s.old_there {
                 out.push(Y { does: KEEPS, from: s })
                 out.push(Y { does: GOES_BACK, from: s })
-                if m.tears && s.cuts < m.max_cuts && s.old == FINE { out.push(Y { does: TEARS_BACK, from: s }) }
+                if m.tears && s.cuts < m.max_cuts { out.push(Y { does: TEARS_BACK, from: s }) }
             }
             if m.deep { out.push(Y { does: SLEEPS, from: s }) }
         }
@@ -541,7 +546,7 @@ impl verify.Model<X, Y> for Split {
             return .Some(powered_off(t, m.words_lost))
         }
         if a.does == TEARS_BACK {
-            t.second = B_OLD
+            t.second = if m.second_runs { s.build } else { B_OLD }
             t.main = B_NONE
             return .Some(powered_off(t, m.words_lost))
         }
@@ -551,7 +556,7 @@ impl verify.Model<X, Y> for Split {
             return .Some(t)
         }
         if a.does == GOES_BACK {
-            t.second = B_OLD
+            t.second = if m.second_runs { s.build } else { B_OLD }
             t.main = B_OLD
             return .Some(again(t))
         }
