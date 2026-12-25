@@ -6569,6 +6569,8 @@ static __attribute__((noinline, minsize)) void change_language(
     show_view();
 }
 
+static void set_read_ahead(int on); /* bird-ahead.h */
+
 static __attribute__((noinline, minsize)) void change_setting(int direction) {
     u32 node = selected_node();
     u32 index = menu_node[node].target;
@@ -6631,6 +6633,8 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
         if (haptic_fd >= 0) haptic_tick();
         chime_mode = (u8)((chime_mode & CHIME_SOUND) | value * CHIME_HAPTICS);
         chime_known = 1;
+    } else if (index == SETTING_READ_AHEAD) {
+        set_read_ahead(value == 1U);
     } else if (index == SETTING_GAME_CLIPS) {
         clips_on = value == 1U;
         clip_stop();
