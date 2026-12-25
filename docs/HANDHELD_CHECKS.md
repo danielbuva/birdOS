@@ -205,7 +205,7 @@ change Buildroot, FFmpeg, two kernel files and the reader. A Docker trial build 
   B at a question returns to the menu and it asks again. Leave a game right after its
   first save, switch the emulator at once and start it again: the save is offered. Also as the very first game after a start. **SC2** An arcade game with a save: THE SAVE STAYS BEHIND,
   and it is back after switching back. Power off while a question stands, once for a game that `run-content.sh` starts: how long does it take? **SC3** Time from A to the first picture of a game nobody switched, before and after.
-- **PL1 to PL10 Players:** [the list](PLAYERS.md#on-a-handheld). PL2 (each system keeps two people's saves apart) comes first: it guards saves.
+- **PL1 to PL10 Players:** [the list](PLAYERS.md#on-a-handheld). PL2 (each system keeps two people's saves apart) ran on C with 20 for seven systems: none mixed. The others are owed.
 - **M5 Languages:** [the rules](LANGUAGES.md). The card needs `Bird/languages/es.birdlang` and `pt.birdlang`, from `generate-launcher-menu.py --languages`.
   1. In English, against the build before: first picture, step in a list and return from a game, no change expected.
   2. Change to Español: the whole screen at once? Go through Manage: every accent readable, nothing cut off.
@@ -496,7 +496,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Games on a second card (C1 to C5, in no build) | [SECOND_CARD](SECOND_CARD.md#on-a-handheld) | Host-tested and in an ARM guest, on no unit |
 | Backup to a second card (BK1 to BK5, needs the app format) | [backup](../apps/backup/README.md#on-a-handheld) | Host-tested, on no unit |
 | Holding Power, going on at the next start, auto sleep, OFF AFTER with a closed lid (H1 to H6) | [RECENT_GAMES](RECENT_GAMES.md#going-on-after-power-off) | Host-tested, in build 17, not run |
-| The emulators, kiosk and RetroArch start of build 20 | [GAMING_STACK](GAMING_STACK.md#before-build-20) | On `main`, PSP passed 15 games, the rest runs on C |
+| The emulators, kiosk and RetroArch start of build 20 | [GAMING_STACK](GAMING_STACK.md#what-came-with-build-20) | In 20. PSP passed 15 games, the N64 17, the rest runs on C |
 | PSP games go on where they were left, and close sooner (PR1 to PR4) | [RECENT_GAMES](RECENT_GAMES.md#psp-games-go-on-too) | Tested with the whole PPSSPP on a computer, in build 17, not run |
 | Super Game Boy and Watara Supervision (in build 17): a game in `ROMS/SGB` shows its border with straight edges, `ROMS/SUPERVISION` starts, sounds and saves, and a game in `ROMS/GB` still loads its old state | [PAPERPLANE_FEATURES](PAPERPLANE_FEATURES.md#two-more-systems) | Tried on a computer, in build 17, not run |
 | Game picture app (G1 to G3, needs the app format) | [picture](../apps/picture/README.md#on-a-handheld) | Host-tested, on no unit |
