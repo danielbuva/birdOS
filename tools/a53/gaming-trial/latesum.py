@@ -48,7 +48,7 @@ for game, arms in R.items():
     for arm, a in arms.items():
         if arm == 'off': continue
         why = []; k = 'change' if arm in ('hidden', 'both') or min(len(all_(base, 'change')), len(all_(a, 'change'))) >= 10 else 'press'; x, y = all_(base, k), all_(a, k); gain = S.median(x)-S.median(y) if x and y else None
-        beside = arm in ('closed', 'small', 'medium', 'large')   # these may cost nothing. Two medians of 40 answers differ by a millisecond or two by themselves
+        beside = arm in ('closed', 'small', 'medium', 'large', 'arqgba')   # these may cost nothing. Two medians of 40 answers differ by a millisecond or two by themselves
         if arm == 'sound': pass   # heard sooner, not seen sooner
         elif beside:
             work = [S.mean(o['ready'][1][0] for o in v) for v in (base, a)]; print(f"{game} {arm}: {work[1]-work[0]:+.2f} ms from a flip to the next picture")

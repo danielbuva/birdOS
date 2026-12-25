@@ -1,4 +1,4 @@
-# On the unit, under quiet.sh, with probe2.so as the mode (lab.sh on, shadow.sh on). argv: BLOCK... of late, hidden, queue, shrink, sound, beside, or GAME=ARM,ARM,...
+# On the unit, under quiet.sh, with probe2.so as the mode (lab.sh on, shadow.sh on). argv: BLOCK... of late, hidden, queue, shrink, sound, beside, cores (fix/arq_gba_libretro.so against the installed mGBA), or GAME=ARM,ARM,...
 # Checks B6 and B19 and what the longer queue costs (docs/FRAME_LATENCY.md). Prints one JSON line a launch: late.py late >> late.jsonl, then latesum.py late.jsonl on the host.
 # One launch: 26 s to settle (late reading remembers the slow pictures of the start for 17 s, then climbs 5 ms a second), 40 presses of START, 40 s of play with the card's sound counter, 0.7 s of eight busy processes.
 import atexit, json, os, subprocess as sp, sys, threading, time, zlib
@@ -8,13 +8,14 @@ SHRINK = SHORT.replace('"2"', '"4"')   # needs a RetroArch of build 19 or newer
 AHEAD = 'run_ahead_enabled = "false"\nrun_ahead_frames = "1"\npreemptive_frames_enable = "true"\n'
 ARMS = dict(off='', late=LATE, late6=LATE.replace('"0"', '"6"'),   # never reads more than 6 ms after the flip
             hidden=AHEAD, both=LATE+AHEAD, short=SHORT, shortlate=SHORT+LATE,
-            shrink=SHRINK, shrinklate=SHRINK+LATE, sound='audio_latency = "48"\n', closed='', small='', medium='', large='')
+            shrink=SHRINK, shrinklate=SHRINK+LATE, sound='audio_latency = "48"\n', closed='', small='', medium='', large='', arqgba='')
 # (Builds before 21 only: from then on the menu is always there, so "off" is the same as "closed".)
 # beside: does the in-game menu cost anything while it is closed, and the performance display while it shows (docs/GAME_MENU.md, docs/PERFORMANCE_DISPLAY.md)?
 SWITCH = '/run/bird/game-menu'; PANEL = '/storage/bird-data/Bird/state/perf-look'; BESIDE = 'off,closed,small,large,large,small,closed,off'
 ABBA = 'off,late,late,off'; HID = 'off,hidden,both,both,hidden,off'; QUE = 'off,short,shortlate,shortlate,short,off'; SHR = 'off,shrink,shrinklate,shrinklate,shrink,off'
 BLOCKS = dict(late=[(g, ABBA) for g in ('GB', 'SNES', 'FC', 'MD', 'PCE', 'GG')], hidden=[(g, HID) for g in ('FC', 'SNES')], queue=[(g, QUE) for g in ('GBA', 'PS')],
-              shrink=[(g, SHR) for g in ('GBA', 'PS')], sound=[(g, 'off,sound,sound,off') for g in ('GB', 'SNES')], beside=[(g, BESIDE) for g in ('GB', 'SNES', 'PS')])
+              shrink=[(g, SHR) for g in ('GBA', 'PS')], sound=[(g, 'off,sound,sound,off') for g in ('GB', 'SNES')], cores=[(g, 'off,arqgba,arqgba,off') for g in ('GBA', 'CASTLE')],
+              beside=[(g, BESIDE) for g in ('GB', 'SNES', 'PS')])
 plan = [x for a in args for x in (BLOCKS[a] if a in BLOCKS else [tuple(a.split('='))])]
 if len(plan) > 1:   # one process a game: pace2 takes its game once
     for g, arms in plan:
@@ -59,9 +60,27 @@ p.OV.update(ARMS)
 kept = {f: open(f).read() if os.path.exists(f) else None for f in (SWITCH, PANEL)}
 def back(): [lay(f, t) for f, t in kept.items()]
 atexit.register(back)
+# arqGBA lies over mGBA's file for its launches, so saves, settings and folders stay mGBA's. A position of one is refused
+# by the other, so each has a fixture of its own, made by the same presses from power-on (pace2's prep).
+CORE = '/usr/lib/libretro/mgba_libretro.so'; FIX = p.FIX
+def unbind():
+    while sp.run(['mountpoint', '-q', CORE]).returncode == 0: sp.run(['umount', CORE], check=True)
+def use(arm):
+    unbind()
+    if arm == 'arqgba': sp.run(['mount', '--bind', L+'fix/arq_gba_libretro.so', CORE], check=True)
+    p.FIX = FIX+('-arq' if arm == 'arqgba' else '')
+    if p.FIX != FIX and os.path.exists(FIX+'.srm'): open(p.FIX+'.srm', 'wb').write(open(FIX+'.srm', 'rb').read())
+    if os.path.exists(p.FIX): return
+    for f in p.find(): os.unlink(f)   # in memory only: shadow.sh
+    p.STATES.clear(); p.session('prep', None); made = p.find(); assert len(made) == 1, made
+    open(p.FIX, 'wb').write(open(made[0], 'rb').read())
+if 'arqgba' in arms:
+    atexit.register(unbind)
+    assert 'bird-shadow' in open('/proc/self/mountinfo').read(), 'shadow.sh on first: this removes positions'
 for arm in arms:
     if os.path.exists(L+'stop'): break
     if set(arms) & {'closed', 'small', 'medium', 'large'}: lay(SWITCH, '' if arm == 'closed' else None); lay(PANEL, arm+' *\n' if arm in ('small', 'medium', 'large') else None)
+    if 'arqgba' in arms: use(arm)
     open('/var/log/exec.log', 'a').write(f'late.py {game} {arm}\n')   # the line RetroArch leaves must be this launch's own
     try: o = p.session(arm, body)
     except AssertionError as x: print(json.dumps(dict(kind='late', refused=str(x), game=game, mode=arm)), flush=True); continue
