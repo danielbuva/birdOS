@@ -90,13 +90,15 @@ cable still in is not known. The lower charge voltage at power off stays, under 
 
 With the [empty-battery switch-off](LOW_BATTERY.md) also on, a cable too weak for an empty cell starts the handheld and
 the empty battery switches it off. Said while dark, or during the battery picture, it goes off with the cable still in.
-**This must not become a loop**, so a power off while the battery reads empty (`/run/bird/battery-empty`) keeps the mark,
-or makes it, if the cable is in, or if the cable made this start and nobody has woken it (a weak cable may read 0 for a
-moment): every later start the cable makes is then an ordinary one, until a shutdown with a battery that is not empty.
-Played until empty with no cable, the mark goes as at any shutdown, so the charger an hour later starts dark: that is
+**This must not become a loop**, so a power off while the battery reads empty (`/run/bird/battery-empty`) leaves a
+**guard** in the mark if the cable is in, if the cable made this start and nobody has woken it (a weak cable may read 0
+for a moment), or if the guard is already there. While it is there every start the cable makes is ordinary. It goes with
+a reading above 10 % that does not say empty, or with a power off with a battery that isn't. Without that last rule a
+weak cable that reads 0 at an ordinary start's power off would make dark and ordinary starts alternate. Played until
+empty with no cable and no guard, the mark goes as at any shutdown, so the charger an hour later starts dark: that is
 when holding the limit matters. What software can't stop is a chip that itself starts again because the cable is there;
-[B38](HANDHELD_CHECKS.md) and B46 look for that. In the guest, with both on, three weak-cable starts in a row each
-switched off again, only the first dark.
+[B38](HANDHELD_CHECKS.md) and B46 look for that. In the guest, with both switches on, weak-cable starts one after another
+each switched off again, only the first dark.
 
 `bird-init` can end `bird-standby` while it is still asking for the power off. It took that for a failed power off: the
 screen came back on, the note of the cable went (and with it, sometimes, the mark) and a game's resume note too (6 of 18

@@ -925,16 +925,16 @@ static void sync_device(const char *dev)
 }
 
 #if BIRD_CHARGER_START
-static bool cable_in(void)
+static char first_byte(const char *file)
 {
     char c = 0;
-    int fd = open(path(CHARGER_START_CABLE), O_RDONLY | O_CLOEXEC);
+    int fd = open(path(file), O_RDONLY | O_CLOEXEC);
     if (fd < 0)
-        return false;
+        return 0;
     if (read(fd, &c, 1) != 1)
         c = 0;
     close(fd);
-    return c == '1';
+    return c;
 }
 #endif
 
@@ -945,18 +945,22 @@ static void put_card_away(void)
 #if BIRD_CHARGER_START
     /* Really off: the next start the cable makes is one again. A restart says
      * so in the mark, for the menu (docs/CHARGER_START.md). Off for an empty
-     * battery with the cable in, or from a start the cable made and nobody
-     * woke (a weak cable may read 0 for a moment), leaves one too: no second
-     * dark start on a charger too weak. */
+     * battery with the cable in, from a start the cable made and nobody woke
+     * (a weak cable may read 0 for a moment), or with the guard already there,
+     * leaves the guard: no second dark start on a charger too weak. */
     bool off = shutdown_how == RB_POWER_OFF;
-    bool loop = off && !access(path(CHARGER_START_EMPTY), F_OK) &&
-                (cable_in() || !access(path(CHARGER_START_SLEEPER), F_OK));
-    if (off && !loop)
+    bool guarded = first_byte(CHARGER_START_MARK) == CHARGER_START_GUARD;
+    bool guard = off && charger_guards(!access(path(CHARGER_START_EMPTY), F_OK),
+                                       first_byte(CHARGER_START_CABLE) == '1',
+                                       !access(path(CHARGER_START_SLEEPER), F_OK), guarded);
+    if (off && !guard)
         unlink(path(CHARGER_START_MARK));
-    else {
-        int fd = open(path(CHARGER_START_MARK), O_WRONLY | O_CLOEXEC | O_NOFOLLOW | (loop ? O_CREAT : 0), 0600);
+    else if (guard || !guarded) {
+        int fd = open(path(CHARGER_START_MARK),
+                      O_WRONLY | O_TRUNC | O_CLOEXEC | O_NOFOLLOW | (guard ? O_CREAT : 0), 0600);
         if (fd >= 0) {
-            (void)!write(fd, loop ? "e\n" : "r\n", 2);
+            const char word[] = { guard ? CHARGER_START_GUARD : 'r', '\n' };
+            (void)!write(fd, word, sizeof(word));
             close(fd);
         }
     }

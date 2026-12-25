@@ -16,11 +16,22 @@
  * keeps the power chip's record, and finds this. */
 #define CHARGER_START_MARK "/storage/bird-data/Bird/state/charger-start"
 /* There while a reading says the battery is empty (docs/LOW_BATTERY.md). A power off then with the cable in, or
- * from a start the cable made, keeps the mark: the next start the cable makes is ordinary, so this one can't go
- * round on a weak charger. */
+ * from a start the cable made, leaves the mark as a guard: the next start the cable makes is ordinary, so this
+ * one can't go round on a weak charger. */
 #define CHARGER_START_EMPTY "/run/bird/battery-empty"
 /* There while a start the cable made has not been woken by hand (bird-standby). */
 #define CHARGER_START_SLEEPER "/run/bird/standby.charger"
+
+/* A mark that starts with this is the guard. It stays through every further empty power off, whatever the
+ * cable reads by then, and through restarts. It goes with a reading above CHARGER_START_CHARGED percent that
+ * does not say empty, or with a power off with a battery that isn't. */
+#define CHARGER_START_GUARD 'e'
+#define CHARGER_START_CHARGED 10
+
+/* Whether a power off keeps or makes the guard. */
+static inline int charger_guards(int empty, int cable, int sleeper, int guarded) {
+    return empty && (cable || sleeper || guarded);
+}
 
 /* Whether the cable alone switched the power chip on (REG 20H bit 2). With the
  * power button held too, another bit is set and this is an ordinary start. */

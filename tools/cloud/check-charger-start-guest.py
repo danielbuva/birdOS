@@ -35,7 +35,8 @@ static const struct { const char *file, *value; } sysctls[] = { { 0 } };
 static const struct { const char *where, *options; } overlays[] = { { 0 } };
 static const struct service services[] = {
     { .name = "bird-powerstate", .kind = SIMPLE,
-      .argv = ARGV("/flash/bird/bird-powerstate", "--charge-policy") },
+      .argv = ARGV("/flash/bird/bird-powerstate", "--charge-policy"),
+      .restart = ON_FAILURE, .restart_ms = 1000 }, /* as in bird-init.h */
     { .name = "driver", .kind = SIMPLE, .argv = ARGV("/driver") },
 };
 '''
@@ -54,6 +55,7 @@ reason=${cmdline##*reason=}; reason=${reason%% *}
 cable=${cmdline##*cable=}; cable=${cable%% *}
 capacity=45; status=Charging; cell=3900000
 case $cmdline in *battery=empty*) capacity=4; status=Discharging; cell=3250000 ;; esac
+case $cmdline in *battery=flat-charging*) capacity=4; cell=3600000 ;; esac
 $b mount -t tmpfs fake /sys/class
 $b mount -t tmpfs fake /sys/bus
 put() { $b mkdir -p "${1%/*}"; echo "$2" >"$1"; }
@@ -114,6 +116,18 @@ case $end in
         echo "GUEST-AFTER standby=$alive"
         echo 0 >/sys/class/power_supply/axp20x-usb/online ;;
     wait) ;;  # the guest switches itself off
+    charged)  # charged past 10 % on a good cable, which then comes out
+        echo 11 >/sys/class/power_supply/battery/capacity
+        echo 3750000 >/sys/class/power_supply/battery/voltage_now
+        echo 0 >/sys/class/power_supply/axp20x-usb/online
+        echo Discharging >/sys/class/power_supply/battery/status
+        # No driver here to say so: bird-init starts bird-powerstate again, which reads it.
+        for p in /proc/[0-9]*; do
+            read -r name <$p/comm 2>/dev/null && [ "$name" = bird-powerstate ] && $b kill -9 ${p#/proc/}
+        done
+        $b sleep 8
+        echo "GUEST-MARK $($b cat /storage/bird-data/Bird/state/charger-start)"
+        /usr/bin/systemctl --no-block poweroff ;;
     kill-saving)
         # A game is running; its exit and its save are the scripts below.
         echo 999 >/run/bird/content-session.pid
@@ -298,6 +312,31 @@ def check_empty(tmp, image, initrd):
         assert r["state"] == want and r["how"] == "Power down", (name, r["state"], r["text"][-4000:])
         print(f"ok - both switches: {name} (mark/standby/panel {'/'.join(r['state'])}, mark {mark(card)!r})", flush=True)
         return card, r
+
+    # A weak cable that reads 0 at an ordinary start's power off: dark and ordinary
+    # starts would alternate without the guard.
+    card = disk(tmp, "alternate")
+    for name, cable, want in (("weak cable: dark", 1, ("yes", "yes", "4")),
+                              ("then ordinary, the cable read as 0", 0, ("yes", "no", "0")),
+                              ("still ordinary after that", 1, ("yes", "no", "0"))):
+        r = start(tmp, image, initrd, card, "04", "wait", cable, "battery=empty")
+        assert r["state"] == want and r["how"] == "Power down" and mark(card) == "e\n", (name, r["state"], mark(card))
+        print(f"ok - both switches: {name} (mark/standby/panel {'/'.join(r['state'])}, mark {mark(card)!r})", flush=True)
+    # A reading above 10 % ends the guard. A restart then writes "r", which it would not over a guard.
+    r = start(tmp, image, initrd, card, "01", "reboot", 0)
+    assert r["how"] == "Restarting" and mark(card) == "r\n", (mark(card), r["text"][-3000:])
+    print("ok - both switches: charged past 10 %: the guard is gone")
+
+    # Really flat, with the guard: a good cable charges it past 10 % and comes out.
+    card = disk(tmp, "recharged")
+    other_start = start(tmp, image, initrd, card, "04", "wait", 1, "battery=empty")
+    assert mark(card) == "e\n", mark(card)
+    r = start(tmp, image, initrd, card, "04", "charged", 1, "battery=flat-charging")
+    assert r["state"][1:] == ("no", "0") and "GUEST-MARK c" in r["text"], r["text"][-3000:]
+    assert r["how"] == "Power down" and mark(card) is None, mark(card)
+    r = start(tmp, image, initrd, card, "01", "poweroff", 0)
+    assert r["state"] == ("no", "no", "0") and mark(card) is None, (r["state"], mark(card))
+    print("ok - both switches: flat, charged past 10 %, cable out: the guard goes, the button start is ordinary")
 
     card, _ = other("played until empty, no cable: off and no mark", "01", "wait", 0, "battery=empty",
                     ("no", "no", "0"))

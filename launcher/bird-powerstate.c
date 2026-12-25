@@ -523,6 +523,22 @@ static void say_empty(void) {
     }
 }
 
+#if BIRD_CHARGER_START
+/* Charged past empty: the guard against a second dark start has done its work
+ * (docs/CHARGER_START.md). Looked at once, after the menu. */
+static void end_guard(void) {
+    static int looked;
+    if (looked || empty_marked || capacity <= CHARGER_START_CHARGED) return;
+    looked = 1;
+    char text[4];
+    if (read_text(CHARGER_START_MARK, text, sizeof(text)) <= 0 || text[0] != CHARGER_START_GUARD) return;
+    long fd = sys_open(CHARGER_START_MARK, O_WRONLY | O_NOFOLLOW, 0);
+    if (fd < 0) return;
+    sys_write((int)fd, "c\n", 2); /* as long as what was there */
+    sys_close((int)fd);
+}
+#endif
+
 static void look_for_empty(void) {
     struct timespec now = {0, 0};
     int millivolts = -1;
@@ -534,6 +550,9 @@ static void look_for_empty(void) {
     }
     int cable = read_integer("/sys/class/power_supply/axp20x-usb/online");
     mark_empty(empty_reading(discharging, cable, capacity, millivolts));
+#if BIRD_CHARGER_START
+    end_guard();
+#endif
     switch (empty_look(&battery_empty, discharging, cable, capacity, millivolts, now.sec)) {
     case EMPTY_WARN:
         if (!path_exists(STANDBY_STATE)) warn_empty();

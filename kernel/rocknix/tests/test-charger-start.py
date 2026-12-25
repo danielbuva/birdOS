@@ -223,3 +223,17 @@ put(asked, "")
 assert standby("power", "empty").wait(30) == 0 and child.wait(30) == 0
 assert os.path.exists(root + "/run/bird/standby.charger") and read(light) == "4" and os.path.exists(root + going)
 print("ok - ended while asking to switch off: still a switch-off")
+
+# The guard against a loop, as bird-init decides it (bird-charger-start.h): a weak
+# cable that reads 0 at an ordinary start's empty power off must not undo it.
+Path(TMP + "/guard.c").write_text(
+    '#include <assert.h>\n#include <stdio.h>\n#include "bird-charger-start.h"\nint main(void){'
+    # empty, cable, sleeper, guarded
+    'assert(charger_guards(1,0,1,0));'   # dark and empty, the cable reads 0
+    'assert(charger_guards(1,0,0,1));'   # the ordinary start after it, cable reads 0 again
+    'assert(!charger_guards(1,0,0,0));'  # played until empty, no cable
+    'assert(!charger_guards(0,1,1,1));'  # a battery that isn't empty clears it
+    'return 0;}\n')
+subprocess.run(["gcc", "-Wall", "-Werror", *INCLUDE, TMP + "/guard.c", "-o", TMP + "/guard"], check=True)
+subprocess.run([TMP + "/guard"], check=True)
+print("ok - the guard outlasts an empty power off with no cable seen")
