@@ -17,11 +17,12 @@ The list `COMING` in `menu.js` does the same for the menu on the page.
 | Banner | "Coming soon". Closing it is remembered | A release. Take it out of `index.html` then |
 | Make my card | The button says coming soon. No file is made | A published release: `offer.download` and `card/card.json`. The real path runs by itself then |
 | How we measured (`#q-speed`), film | A box that says it is still to come | The [benchmark](../docs/CFW_BENCHMARK.md) film. Set `FILM_URL` in `app.js` |
-| Your build | Sharing is the main button, the card button says coming soon | The same release. Then the card button takes the main place by itself |
+| Your build | Share is on the page, the card button in the bar says coming soon | The same release. Then the card button takes the main place by itself |
 | No release date, start page | "No release date yet" | A release |
 | Hear about releases | GitHub's Watch and the release feed. The feed is empty until then | Check once that both work without being signed in to our account |
 | Get the converter | The button says coming soon | A signed program for each system. Set `CONVERTER_URL`. Its marks (`data-soon="converter"`) follow that, not the release |
-| Sizes | "about" | Real sizes come with `card.json`. Looks and apps show none |
+| Sizes | "about", and "looks and apps add a little more" | Real sizes come with `card.json`. Check then that it is only a little |
+| A game on the start page | Only menu and app screens. The repository has no picture of a game or of the handheld | A capture of a free game on birdOS, and a photo of our own |
 | News | "On the way" | A release, and its real list of changes |
 | Update page, credits | No link | A release. `credits.txt` has to be complete ([M12](../docs/ALPHA.md#what-blocks-each-release)) |
 
@@ -30,8 +31,8 @@ The list `COMING` in `menu.js` does the same for the menu on the page.
 | Claim | Missing |
 | --- | --- |
 | A card file with exactly your parts | Never run on a handheld ([M15](../docs/ALPHA.md#what-blocks-each-release)) |
-| 63 looks and 28 apps to put on it | No package is published, no app has run on a handheld, no look is measured |
-| "The ones we play ourselves" (Systems) | `offer.tried` in the catalog. Everything else is listed as experimental |
+| 63 looks and 29 apps to put on it | No package is published, no app has run on a handheld, no look is measured |
+| "The ones we play ourselves" (Systems) and the counts in `#q-experimental` | `offer.tried` in the catalog. No other system, part, look or app was tried. Said once, on that page with every name, and as one line with the build's own count on Your build. No badge on each row |
 | Experimental: "It works in our tests" | True for host tests and emulation only. Untried parts need a first run |
 | Four steps with Raspberry Pi Imager | A stranger's first install was never done (M10) |
 | Works on 2 GB | Tried on our three units, few cards |
@@ -82,7 +83,9 @@ The list `COMING` in `menu.js` does the same for the menu on the page.
 - App store is shown, but the launcher still hides it (`OPENED` in `publish.py`). Opening it says it is coming.
 - Systems lists every one the build has. A real card lists only those with games. Lists of games, music and books are not acted out.
 - RAM reserve says 61 MB, as read on a 2 GB unit. Charge limit 80 percent is the default.
-- A look is a clip in its usual order and in English. It doesn't follow the choices.
+- A look is a clip in its usual order and in English. It doesn't follow the choices, so Home screen and Language show the birdOS menu large and
+  the look small. "On the handheld it shows your order too" was not checked for each look.
+- App pictures come from `configurator/held/apps/`, taken on the emulated handheld. An app without one is listed without.
 
 ## Publishing
 
@@ -92,6 +95,7 @@ The list `COMING` in `menu.js` does the same for the menu on the page.
 - `configurator/test_configurator.py`, which the workflow runs, reads the script of the old `site/index.html`. It has to
   change before the new page takes that place.
 - An addition such as 32-bit ports or the ScummVM ones brings what it belongs to (`UNDER` in `app.js`). The catalog says so only for 32-bit ports.
+- A link greets whoever opens it as somebody else's build until Make it mine. `to=me`, from Send to my computer, skips that.
 - A build begun with Custom carries `own=1` in its link and keeps that name.
 - A look with `"off": true` keeps its entry in `catalog.json`. The page doesn't show it and its files are not published.
 - The name shown for the file is `offer.version`, now `0.1.0-alpha.1`.

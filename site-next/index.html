@@ -58,7 +58,7 @@
       <p class="fine"><a href="#q-memory">Will it run on mine?</a> <a href="#good-to-know">Free, open source</a><span data-soon>No <span class="wide">release </span>date yet</span></p>
       <p class="resume" id="resume" hidden></p>
     </div>
-    <div class="hero-show" data-stage></div>
+    <div class="hero-show"><div class="fan"><div id="peeks"></div><div data-stage></div></div></div>
     <div class="hero-strip" data-if="looks" hidden>
       <div class="split-head"><h2 id="strip-title">Try a look on it</h2><a class="more" href="#looks">All <span data-count="looks"></span></a></div>
       <div class="strip" id="strip" role="group" aria-labelledby="strip-title"></div>
@@ -76,13 +76,6 @@
       <li><h2>Put it on a card</h2><p>At a computer. You need a memory card of 8 GB or more.</p></li>
       <li><h2>Play</h2><p>Nothing on the console is changed. Your old card still starts your old system.</p></li>
     </ol>
-  </div>
-
-  <div class="wrap wall-row" data-if="looks" hidden>
-    <h2 class="big">Same menu, <span data-count="looks"></span> ways to dress it</h2>
-    <p class="lead">Every look is a whole menu of its own, drawn for this screen. Put one on, or bring several and switch on the handheld.</p>
-    <div class="wall" id="wall"></div>
-    <p><a class="btn quiet" href="#looks"><span>See all <span data-count="looks"></span> looks</span></a></p>
   </div>
 
   <div class="band move-band"><div class="wrap duo">
@@ -119,7 +112,8 @@
       <li><h3>Two handhelds, one game</h3><p>They link directly over Wi-Fi. No router, no account.</p></li>
       <li><h3>More than games</h3><p>Music, films and books. Radio, a web browser, even music making.</p></li>
     </ul>
-    <p><a class="more" href="#features">Everything it does</a> <a class="more" href="#systems">The <span data-count="systems"></span> systems it plays</a></p>
+    <div class="app-pics" id="app-pics" data-if="apps" hidden></div>
+    <p><a class="more" href="#features">Everything it does</a> <a class="more" href="#apps" data-if="apps" hidden>All <span data-count="apps"></span> apps</a> <a class="more" href="#systems">The <span data-count="systems"></span> systems it plays</a></p>
   </div>
 
   <div class="wrap" id="good-to-know">
@@ -174,18 +168,20 @@
       <section class="screen" data-screen="build">
         <div class="notice" id="linked" role="status" hidden></div>
         <h1 id="build-title"></h1>
+        <div id="guest" hidden></div>
         <p class="lead" id="build-line"></p>
-        <p class="name-row"><label for="build-name">Give it a name</label><input id="build-name" type="text" maxlength="24" autocomplete="off" placeholder="Rainy Sunday"></p>
+        <p class="name-row" id="name-row"><label for="build-name">Give it a name</label><input id="build-name" type="text" maxlength="24" autocomplete="off" placeholder="Rainy Sunday"></p>
         <div class="share" id="share">
           <p class="acts" id="share-acts"></p>
-          <p class="link-row"><label for="share-link">The link to your build</label><input id="share-link" type="text" readonly></p>
+          <p class="link-row" id="link-row" hidden><label for="share-link">Your link</label><input id="share-link" type="text" readonly></p>
           <p class="hint" id="share-said" aria-live="polite"></p>
           <p class="hint" id="share-lead"></p>
         </div>
         <h2>What's in it</h2>
         <div class="rows" id="build-rows"></div>
         <p class="fit"><label for="card-size">On a card of</label> <select id="card-size"><option value="8">8 GB</option><option value="16">16 GB</option><option value="32" selected>32 GB</option><option value="64">64 GB</option><option value="128">128 GB or more</option></select> <span id="room" aria-live="polite"></span></p>
-        <details class="over"><summary>Swap it for a ready-made one</summary><div class="chips" id="switch"></div></details>
+        <p class="hint" id="exp-line"></p>
+        <details class="over" id="over"><summary>Swap it for a ready-made one</summary><div class="chips" id="switch"></div></details>
       </section>
 
       <section class="screen" data-screen="looks">
@@ -199,14 +195,14 @@
         <p class="hint" id="look-count" aria-live="polite"></p>
         <div class="look-grid" id="look-out"></div>
         <p class="acts" id="look-all-row"><button type="button" class="btn quiet" id="look-all"></button></p>
-        <p class="hint" id="looks-exp"></p>
+        <p class="hint" data-out hidden>If a look hangs, hold L2 and R2 while turning on to get the birdOS menu back.</p>
       </section>
 
       <section class="screen" data-screen="parts">
         <h1>What should it play?</h1>
         <p class="lead" id="parts-lead"></p>
         <div class="picks" id="part-list"></div>
-        <p><a class="more" href="#systems">See all <span data-count="systems"></span> systems</a> <a class="more" href="#q-experimental">What does experimental mean?</a></p>
+        <p><a class="more" href="#systems">See all <span data-count="systems"></span> systems</a></p>
       </section>
 
       <section class="screen" data-screen="apps">
@@ -214,7 +210,6 @@
         <p class="lead" data-soon>None is needed to play. Pick any you like, and your build remembers them for the first release.</p>
         <p class="lead" data-out hidden>Each one gets its own row in the menu. You can add and remove them on the handheld too.</p>
         <div id="app-list"></div>
-        <p class="hint">Apps are <a href="#q-experimental">experimental</a>.<span data-out hidden> Try them and tell us how they do.</span></p>
       </section>
 
       <section class="screen" data-screen="home-screen">
@@ -406,7 +401,7 @@
       <ul class="plain">
         <li><strong>More languages.</strong> German, French, Italian, Japanese, Korean, Russian and Chinese are drafted. Each waits for somebody who reads it. Is that you?</li>
         <li><strong>The converter, from any system to any other.</strong></li>
-        <li><strong>All RG34XX-SP models without the experimental label:</strong> 1 GB, 512 MB and the newer screen.</li>
+        <li><strong>Every RG34XX-SP tried and tested:</strong> 1 GB, 512 MB and the newer screen too.</li>
         <li><strong>Longer play on one charge.</strong></li>
       </ul>
       <p>What birdOS won't do: other handhelds, or features that slow down the menu.</p></article>
@@ -435,8 +430,8 @@
   <p><a class="back" href="#help">Help</a></p><h1>Will it run on my console?</h1>
   <p class="lead">Only on the folding Anbernic RG34XX-SP. Not on the RG34XX or any other handheld.</p>
   <h2>Which memory size do you have?</h2><p>It is on the box or the shop listing.</p>
-  <ul class="plain"><li><strong>2 GB:</strong> yes. This is the one we play on.</li><li><strong>1 GB or 512 MB:</strong> <span class="pill">experimental</span> birdOS is built for it. Be one of the first and tell us how it goes.</li></ul>
-  <h2>The newer screen</h2><p>Some newer consoles have a different screen. <span class="pill">experimental</span> If yours stays black, put your old card back: nothing on the console has changed. <a data-discord>Tell us</a> and you help us get it right.</p>
+  <ul class="plain"><li><strong>2 GB:</strong> yes. This is the one we play on.</li><li><strong>1 GB or 512 MB:</strong> it is built for these too, but we have none to play on. Be one of the first and tell us how it goes.</li></ul>
+  <h2>The newer screen</h2><p>Some newer consoles have a different screen, which we haven't tried. If yours stays black, put your old card back: nothing on the console has changed. <a data-discord>Tell us</a> and you help us get it right.</p>
 </div></section>
 <section class="screen" data-screen="q-back"><div class="wrap narrow">
   <p><a class="back" href="#help">Help</a></p><h1>Can I go back to my old system?</h1>
@@ -445,9 +440,9 @@
 </div></section>
 <section class="screen" data-screen="q-experimental"><div class="wrap narrow">
   <p><a class="back" href="#help">Help</a></p><h1>What does experimental mean?</h1>
-  <p class="lead" data-soon>It passes our tests on a computer, but it has hardly been used on a real console, or not at all.</p>
-  <p class="lead" data-out hidden>It works in our tests, but few people have used it on a real console yet.</p>
-  <p><span data-soon>When birdOS is out, please try it.</span><span data-out hidden>Please try it.</span> Every report, good or bad, teaches birdOS something, and when enough people say it runs well the label goes away.</p>
+  <p class="lead" id="exp-counts"></p>
+  <p>Experimental means that it passes our tests on a computer, but has hardly been used on a real console, or not at all. <span data-soon>When birdOS is out, please try it.</span><span data-out hidden>Please try it.</span> Every report, good or bad, teaches birdOS something, and when enough people say it runs well it isn't experimental any more.</p>
+  <div id="exp-lists"></div>
   <p>Your saves are looked after in the same way as everywhere else. If something doesn't work, leave it out or switch it off again.</p>
   <p class="acts"><a class="btn" data-discord>Tell us how it went</a> <a class="btn quiet" data-form="bug.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=bug.yml">Report on GitHub</a></p>
 </div></section>
@@ -523,7 +518,7 @@
 <div class="bar" id="bar" role="region" aria-label="Your build" hidden>
   <div class="bar-in">
     <a class="bar-what" id="bar-what" href="#build"><svg id="bar-bird" aria-hidden="true"><use href="#bird"/></svg><span><strong id="bar-name"></strong><span id="bar-size"></span></span></a>
-    <span class="bar-acts"><button type="button" class="btn" id="bar-share" hidden>Share my build</button><a class="btn" id="bar-go" href="#build"></a></span>
+    <span class="bar-acts"><a class="btn" id="bar-go" href="#build"></a></span>
   </div>
 </div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>

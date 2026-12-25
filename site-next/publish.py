@@ -4,7 +4,7 @@
     python3 site-next/publish.py OUT       OUT must be empty or not there yet
     python3 site-next/publish.py --menu    renew menu-data.json from launcher/ after the menu changed
 
-Every app and every look is in it, but nothing of a look marked "off" in the catalog.
+Every app and every look is in it, with their pictures, but nothing of a look marked "off" in the catalog.
 """
 import importlib.util
 import json
@@ -16,6 +16,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 SITE = ROOT / "site"
+APP_PICTURES = ROOT / "configurator/held/apps"
 PAGE = ("index.html", "site.css", "app.js", "menu.js", "plans.js", "compose.js", "catalog.json", "backdrop.png",
         "menu.png", "icon.svg", "logo.svg", "social.png")
 # Released birdOS has these. The menu still calls them "later" (CLAIMS.md).
@@ -101,7 +102,14 @@ def main(out):
                 to = out / look[key]
                 to.parent.mkdir(exist_ok=True)
                 shutil.copyfile(SITE / look[key], to)
-    dump(out / "apps.json", apps(offer["looks"]))
+    listed = apps(offer["looks"])
+    (out / "apps").mkdir()
+    for name, app in listed.items():
+        picture = APP_PICTURES / f"{name}.png"
+        if picture.is_file():
+            app["picture"] = f"apps/{name}.png"
+            shutil.copyfile(picture, out / app["picture"])
+    dump(out / "apps.json", listed)
     dump(out / "menu-data.json", menu())
     # pages.yml takes this file away while backgrounds are off, and stops if it isn't there.
     shutil.copyfile(SITE / "themes.json", out / "themes.json")
