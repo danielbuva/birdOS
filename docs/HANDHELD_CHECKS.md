@@ -140,7 +140,8 @@ Watch for these:
 
 **The build after 20** also needs fresh volumes, `bird-source-2025.02.21` and its
 `-armhf` pair: the [upstream security fixes](UPSTREAM_SECURITY_REVIEW.md#taken-for-the-build-after-20)
-change Buildroot and FFmpeg, and no Docker build of them has run yet.
+change Buildroot, FFmpeg and two kernel files, and no Docker build of them has run
+yet.
 
 ## 2. On C, first install (safety and sound)
 1. Done on build 11 (2026-12-22): no `deep`, boot, memory, saved volume, volume keys, RetroArch, MPV, a port and a 32-bit client ([results](AUDIO_SESSION.md#on-c)).
@@ -438,6 +439,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Themes: start time with none, one, several and one chosen, and the way back (TH1 to TH10, not in build 17) | [FRONTENDS](FRONTENDS.md#on-a-handheld) | Host-tested and in an ARM guest, on no unit |
 | A look chosen with the card, on a card with many games: the first Quit > Shutdown puts it in place behind a dark screen. Time it from the press until the light goes out, against a usual shutdown. The next start shows the look. Holding Power in a game and a closed lid skip the step | [FRONTENDS](FRONTENDS.md#choosing-one-and-keeping-it) | Host-tested only, not in the ARM guest, on no unit |
 | Play > Together: two units, link and two players, saves (N1 to N11, and the round trip over Wi-Fi and Bluetooth, which needs no build) | [NETPLAY](NETPLAY.md#on-a-handheld) | Wi-Fi hosting measured on A and C. Bluetooth re-test owed |
+| Patches beside games and the lookup screens (PA1 to PA3) | [PATCHES](PATCHES.md#on-a-handheld) | Host-tested, on no unit |
 | The menu inside a game (GM1 to GM13, needs the next RetroArch, PPSSPP and kiosk) | [GAME_MENU](GAME_MENU.md#on-a-handheld) | Host-tested, tried with the real RetroArch on a computer, on no unit |
 | Performance display over a game (PD1 to PD6, needs the next RetroArch and the in-game menu) | [PERFORMANCE_DISPLAY](PERFORMANCE_DISPLAY.md#on-a-handheld) | Host-tested, on no unit |
 | Last time, and Keep this song (LT1 to LT6, KS1 to KS7, C, the first build with them) | [LAST_TIME](LAST_TIME.md#on-c), [KEEP_SONG](KEEP_SONG.md#on-c) | Tested on a computer, both off, on no unit |

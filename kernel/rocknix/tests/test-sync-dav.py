@@ -138,7 +138,7 @@ class Base(T.Base):
         self.one, self.two = self.card("one", games), self.card("two", games)
 
 
-class Dav(Base):
+class Dav(T.Emulators, Base):
     def sync(self, card):
         store = dav.Dav(self.lab.address + "/dav", "me", "pass word", card.home)
         self.addCleanup(store.web.close)

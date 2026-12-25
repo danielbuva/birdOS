@@ -79,9 +79,13 @@ A failing run prints every step and write that leads to it.
   in two halves (a cut deletion that left short names is handled since 255e1f6b, tested there), no rename that leaves both names or neither, no FAT folder without blocks.
 - One write of each thing between flushes. The order within a build's own files is not modelled.
 - Damage is a SYSTEM only. Boot files, the loader's own bytes and STORAGE are not damaged.
-- Not modelled: optional parts and `choices.txt`, key changes, low space or battery, a theme being
-  renewed after an install, repair's file by file writes, the old signed pair commands, and getting
-  the update file over Wi-Fi. That ends where the model begins: with a signed file on the card.
+- A card that runs full stops the updater like a power cut, but the menu then clears what it had
+  unpacked. `replay.py` does this to the real code, by refusing new files; no half-written file.
+- Optional parts and `choices.txt` are in [parts-model](../parts-model/README.md), a converted theme's
+  start in [start-model](../start-model/README.md).
+- Not modelled: key changes, low battery, a theme being renewed after an install (`test-themes.py` stops the real code at each write, and on a full card), repair's file by
+  file writes, the old signed pair commands, and getting the update file over Wi-Fi. That ends where
+  the model begins: with a signed file on the card.
 - The screen always gives the right answer, and `bird-rescue screen` is not in the comparison: `test-bird-rescue.py` runs it.
 - A save is made only while no update is running.
 - Versions 15 and 17 are main's steps with the safeguards they lacked taken out, not their sources.

@@ -28,6 +28,7 @@ SCREENS = {
     "apps/games/games.c": "Games", "apps/guide/guide-main.c": "Game guides", "apps/guide/guide.c": "Game guides",
     "apps/guide/page.c": "Game guides", "apps/kit/bird-kit.c": "Every app", "apps/moonlight/app.c": "PC games",
     "apps/moonlight/pc.c": "PC games", "apps/notes/notes-main.c": "Notes", "apps/notes/notes.c": "Notes",
+    "apps/patches/patches.c": "Patches",
     "apps/photos/photos.c": "Photos", "apps/photos/decode.c": "Photos", "apps/photos/heic.c": "Photos",
     "apps/picture/picture.c": "Game picture", "apps/playtime/playtime.c": "Playtime",
     "apps/playtime/screen.c": "Playtime", "apps/radio/app.c": "Radio", "apps/remote-access/remote.c": "Remote access",

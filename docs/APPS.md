@@ -45,13 +45,18 @@ beside the build's (`apps.pub`, see `tools/system/release.sh`) and `open	app:sto
 3. Check and pack it with [app.py](../tools/apps/app.py). A throwaway key will do:
 
    ```sh
-   openssl genrsa -out test.key 2048
+   openssl genrsa -out test.key 3072
    python3 -B tools/apps/app.py check clock/
    python3 -B tools/apps/app.py pack clock/ test.key clock-1.birdapp
    ```
 
 Recipes live in `apps/<id>/` on main: `app.tsv` and a `build.sh OUT` that fills the folder above.
 `app.py build ID KEY FOLDER` does all of it in one go. No built file goes into Git.
+
+**The whole store in one command:** `tools/apps/release.sh KEY FOLDER` builds and signs every app that
+[list.tsv](../tools/apps/list.tsv) offers and writes `apps.tsv`. It needs Docker and a connection, nothing of the
+system's build, and publishes nothing. All compilers are in [one pinned container](../tools/apps/toolbox/Dockerfile).
+An app that `list.tsv` holds back says why there. The browser's engine has a build of its own.
 
 ## Ours, or from upstream
 
@@ -222,7 +227,7 @@ end	4
   app is removed, that line waits, as for a missing game. Apps under Manage are in neither, like settings.
 - App rows stand after the page's own rows, in file order. On Listen, Read and Watch they come first, before the albums. A page birdOS doesn't have becomes the
   nearest one above it, or Tools. Never Quit or the home tiles. A page may have more than nine rows.
-- At most 8 KB, 32 rows and 32 apps.
+- At most 8 KB, 64 rows and 64 apps. Themes count too, one row each.
 - A on a row writes the address and a newline to `/run/bird/bird-launch-request` and leaves with action 23. The supervisor
   runs `bird-scope app REQUEST`. The store is a fixed row with the address `store`, so no app may have that id.
 

@@ -43,6 +43,7 @@ Menu + Y showed RetroArch's speed before. With this menu that has a row of its o
 | No free plane, or the menu can't start | RetroArch's own menu opens |
 | Playing [together](NETPLAY.md) | RetroArch's own menu, because the game can't stop for one of two |
 | Power off, Select + Start or a killed menu while it is open | The game saves and ends, or goes on (tested) |
+| A list of [translations and hacks](PATCHES.md) is on the card | A `PATCHES` row. Not while locked |
 | [Locked](MENU.md#locking-the-menu) | Only continue, states, song, guide, notes, clip and quit |
 | A TV | The menu at its usual size in the middle |
 

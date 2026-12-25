@@ -278,6 +278,19 @@ refused the browser download; CI runs them) and the macOS-only `lockf`
 section of `test-bird-usb-host.sh`. `test-powerstate.sh` fails on Linux on
 untouched `main`.
 
+## App store guests
+
+`check-apps-guest.py IMAGE ROOT` adds, opens, updates and removes a small app on an emulated card, with lost
+connections, a hanging server, a full card and 22 cuts of the power. `run-apps-guest.py IMAGE ROOT SYSTEM PACKAGES
+KEY.pub OUT` does it with what `tools/apps/release.sh` built: each app has a machine of its own, is added in the
+store, opened from there, used with buttons, and leaves pictures. Neither says anything about speed, sound, the
+graphics chip or a real network. The unknown pad and Wi-Fi chip are stand-ins.
+
+IMAGE is Linux with `grow-guest.config` and `apps-guest.config` together and `kernel/rocknix/trim/exfat-dir-plug.patch`,
+`make ARCH=arm64 LLVM=1`. ROOT and SYSTEM are arm64 packages of Ubuntu 24.04 unpacked over each other with
+`apt-get --download-only` and `dpkg-deb -x`. ROOT: bash, busybox-static, coreutils, curl, libsystemd-dev. SYSTEM: xvfb,
+libsdl2-2.0-0, python3-minimal, libpython3-stdlib, libdrm2, libpulse0, xkb-data, x11-xkb-utils, libstdc++6, mpv.
+
 ## Rescue guest
 
 [check-rescue-guest.py](check-rescue-guest.py) runs the shipped `bird-rescue`

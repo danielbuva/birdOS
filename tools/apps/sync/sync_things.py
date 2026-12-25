@@ -16,7 +16,7 @@ import time
 from urllib.parse import quote
 
 import import_os_saves as ios
-from sync_engine import LARGEST, There, digest, md5, suffix_of, write_new, sync_dir
+from sync_engine import LARGEST, There, digest, md5, split_suffix, write_new, sync_dir
 from sync_web import Http, Offline, ServerError
 
 FOLDER = "birdos-saves"
@@ -185,7 +185,8 @@ class Mirror:
         """What Syncthing put aside when two devices changed one file, newest last."""
         top = self.files/folder
         try:
-            names = [p for p in top.iterdir() if p.name.endswith(suffix) and RIVAL.sub("", p.name) == stem + suffix
+            # Syncthing puts its mark before the last dot: Game.mgba.sync-conflict-….srm.
+            names = [p for p in top.iterdir() if p.name.endswith(split_suffix(suffix)[1]) and RIVAL.sub("", p.name) == stem + suffix
                      and p.name != stem + suffix and p.is_file()]
         except FileNotFoundError:
             return []
@@ -196,15 +197,13 @@ class Mirror:
             if not top.is_dir() or top.name not in card.routes:
                 continue
             for path in ios.walk(top):
-                suffix = suffix_of(top.name, path.name)
-                if path.parent != top or not suffix or not 0 < path.stat().st_size <= LARGEST:
+                if path.parent != top or not 0 < path.stat().st_size <= LARGEST:
                     continue
-                stem = RIVAL.sub("", path.name).removesuffix(suffix)
-                title = card.entry(top.name, ios.nfc(stem))
-                if title and (titles is None or title in titles) and (title, suffix) not in items:
-                    items[title, suffix] = card.look(card.item(title, suffix))
+                found = card.save_of(top.name, ios.nfc(RIVAL.sub("", path.name)))
+                if found and (titles is None or found[0] in titles) and found not in items:
+                    items[found] = card.look(card.item(*found))
         for item in items.values():
-            if card.entry(item.system, item.name) != item.title:
+            if not card.alone(item):
                 continue
             item.remote = str(self.files/item.system/(item.name + item.suffix))
             self.refresh(item)

@@ -3,7 +3,7 @@ id	achievements
 number	1
 version	0.1
 name	Achievements
-about	RetroAchievements, earned and kept without Wi-Fi
+about	Earn RetroAchievements, even without Wi-Fi
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/achievements
