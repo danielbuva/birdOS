@@ -191,6 +191,23 @@ static void check_held(struct input_dev *input, struct button *key)
 	assert(!input->keys[key->code]);
 	quiet(key);
 
+	/* An edge on another core restarts the timer while the old run waits
+	 * for the lock. That run must not take a bounce for a release. */
+	edge(key, 1);
+	quiet(key);
+	frames = input->frames;
+	edge(key, 0);
+	int reads = key->line->reads;
+	debounce(&key->debounce);
+	assert(input->keys[key->code] && input->frames == frames);
+	assert(key->line->reads == reads && key->debounce.delay == SETTLE_MS);
+	key->line->value = 1;
+	quiet(key);
+	assert(input->keys[key->code] && input->frames == frames);
+	edge(key, 0);
+	quiet(key);
+	assert(!input->keys[key->code]);
+
 	/* An unreadable held line is asked again. */
 	edge(key, 1);
 	quiet(key);

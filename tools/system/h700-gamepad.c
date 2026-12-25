@@ -160,7 +160,9 @@ static void check_later(struct button *key)
 
 /* The line has been quiet for SETTLE_MS. Report where it settled. Or a held
  * button is due for a look: an edge can be lost, and after a lost release
- * nothing else would ever read the line again. */
+ * nothing else would ever read the line again. Another core can take an edge
+ * while this one waits for the lock. The timer is then queued afresh, and
+ * that run reads the line once it has been quiet. */
 static enum hrtimer_restart debounce(struct hrtimer *timer)
 {
 	struct button *key = container_of(timer, struct button, debounce);
@@ -171,7 +173,7 @@ static enum hrtimer_restart debounce(struct hrtimer *timer)
 	u8 wait;
 
 	spin_lock_irqsave(&pad->frame, flags);
-	if (pad->active) {
+	if (pad->active && !hrtimer_is_queued(timer)) {
 		wait = key->wait;
 		key->wait = EDGE_SETTLES;
 		down = gpiod_get_value(key->line);
