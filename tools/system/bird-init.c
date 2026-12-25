@@ -79,6 +79,7 @@ struct service {
 #else
 #include "bird-init.h"
 #endif
+#include "bird-unfinished.h"
 #if __has_include("bird-charger-start.h")
 #include "bird-charger-start.h"
 #endif
@@ -1097,6 +1098,8 @@ static bool panel_asleep(pid_t panel)
 static void finish_shutdown(void)
 {
     say(anything_running() ? "services left behind" : "all services stopped");
+    /* Somebody may switch off before bird-crashlog has said it: not a start that failed. */
+    (void)clear_unfinished(root);
     if (!pid1) {
         note_clean();
         exit(0);
