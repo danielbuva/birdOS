@@ -127,7 +127,7 @@ def compose(work, release, hdmi, profile="console-full"):
     for name in ("mount-storage.sh", "post-flash.sh"):
         install(STOCK / name, card / name, True)
     bind_inputs(card / "post-flash.sh")
-    for name in ("bird-log-prune.py", "bird-port-notice.py", "bird-library-index.py", "bird-second-card.py",
+    for name in ("bird-log-prune.py", "bird-port-notice.py", "bird-library-index.py", "bird-patch.py", "bird-second-card.py",
                  "generate-launcher-catalog.py", "bird-device-contract.tsv"):
         install(ROOT / name, bird / name, name.startswith("bird-") and name.endswith(".py"))
     # Tools > Update. Outside bird/, so no boot reads or hashes it.

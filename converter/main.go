@@ -6,6 +6,7 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
@@ -24,6 +25,7 @@ const usage = `birdOS converter
   bird-converter back [options] CARD BACKUP
   bird-converter compare CARD BACKUP  every file against the backup
   bird-converter verify BACKUP
+  bird-converter get [-part NAME] FOLDER   birdOS from its page
 
 CARD is a card image, or on a Mac a card such as disk6. To change a real card,
 use the longer name that "look" prints for it.
@@ -33,12 +35,19 @@ use the longer name that "look" prints for it.
   -sha256 SUM          what the birdOS image must be
   -keep FILE           back: first save the card as it is now
   -report FILE         back: then compare every file and write what is the same
-  -other               back: write over a card that is not from this backup
+  -drop                back: what was played on birdOS may go
+  -other               back: everything on the card may go, also when it is not from this backup
 `
 
 func main() {
+	if len(os.Args) > 1 {
+		console()
+	}
 	if err := command(os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, "bird-converter:", err)
+		if e := (cardError{}); errors.As(err, &e) {
+			fmt.Fprintln(os.Stderr, e.detail())
+		}
 		os.Exit(1)
 	}
 }
@@ -59,6 +68,9 @@ func command(args []string) error {
 	if len(args) == 0 {
 		return serve()
 	}
+	if args[0] == "open-disk" { // started by this program itself, see askOpen
+		return openFor(args[1:])
+	}
 	set := flag.NewFlagSet(args[0], flag.ContinueOnError)
 	set.Usage = func() { fmt.Fprint(os.Stderr, usage) }
 	job := Job{Answers: Answers{Folders: map[string]string{}, Cores: map[string]bool{}}}
@@ -67,6 +79,8 @@ func command(args []string) error {
 	set.StringVar(&job.SHA256, "sha256", "", "")
 	keep := set.String("keep", "", "")
 	report := set.String("report", "", "")
+	part := set.String("part", "", "")
+	drop := set.Bool("drop", false, "")
 	other := set.Bool("other", false, "")
 	if err := set.Parse(args[1:]); err != nil {
 		return err
@@ -76,7 +90,7 @@ func command(args []string) error {
 			job.Answers.Cores[s] = true
 		}
 	}
-	need, known := map[string]int{"cards": 0, "look": 1, "preview": 3, "convert": 3, "back": 2, "compare": 2, "verify": 1}[args[0]]
+	need, known := map[string]int{"cards": 0, "look": 1, "preview": 3, "convert": 3, "back": 2, "compare": 2, "verify": 1, "get": 1}[args[0]]
 	if !known || set.NArg() != need {
 		set.Usage()
 		return fmt.Errorf("don't know what to do")
@@ -148,7 +162,13 @@ func command(args []string) error {
 		}
 		return nil
 	case "back":
-		return goBack(set.Arg(0), set.Arg(1), *keep, *report, *other, say)
+		lose := loseNothing
+		if *other {
+			lose = loseAny
+		} else if *drop {
+			lose = loseBird
+		}
+		return goBack(set.Arg(0), set.Arg(1), *keep, *report, lose, say)
 	case "compare":
 		card, err := openCard(set.Arg(0), false)
 		if err != nil {
@@ -156,6 +176,20 @@ func command(args []string) error {
 		}
 		defer card.Close()
 		return compareWith(card, set.Arg(1), set.Arg(1)+".compare.txt", say)
+	case "get":
+		o, err := offered()
+		if err != nil {
+			return err
+		}
+		var needs []Need
+		for _, p := range strings.Split(*part, ",") {
+			needs = append(needs, Need{Part: p})
+		}
+		name, err := getImage(o, o.parts(needs), set.Arg(0), nil)
+		if err == nil {
+			fmt.Println(name)
+		}
+		return err
 	case "verify":
 		b, err := openBackup(set.Arg(0))
 		if err != nil {

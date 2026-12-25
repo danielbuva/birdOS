@@ -174,7 +174,7 @@ class Handhelds(D.Base):
 
     def again(self, card):
         """A new run looks at everything afresh."""
-        new = engine.Card(card.data, T.ROUTES, T.INDEX, card.home, card.run, drastic=card.drastic)
+        new = engine.Card(card.data, T.ROUTES, T.INDEX, card.home, card.run, more=T.MORE, drastic=card.drastic)
         return new
 
     def go(self, card, titles=None, store=None):
@@ -224,7 +224,7 @@ class Players(Handhelds):
                 and p.name[0] != "." and p.suffix not in (".nds", ".iso", ".gdi")}
 
     def back_up(self, card, person):
-        card = engine.Card(card.data, T.ROUTES, T.INDEX, card.home, card.run, drastic=card.drastic, person=person)
+        card = engine.Card(card.data, T.ROUTES, T.INDEX, card.home, card.run, more=T.MORE, drastic=card.drastic, person=person)
         store = spare.Spare(self.top/"sd", person)
         store.begin()
         result = spare.Backup(card, store, card.home/"cards"/(person.key or "first")).run()
@@ -261,7 +261,7 @@ class Players(Handhelds):
         """The note and the staged save are hers: the first person's next run ends nothing of it."""
         one = self.card("one")
         sara = people.Person("2", "SARA", key="a"*16)
-        first, hers = (engine.Card(one.data, T.ROUTES, T.INDEX, one.home, one.run, drastic=one.drastic, person=p) for p in (None, sara))
+        first, hers = (engine.Card(one.data, T.ROUTES, T.INDEX, one.home, one.run, more=T.MORE, drastic=one.drastic, person=p) for p in (None, sara))
         item = hers.look(hers.item(DS, ".dsv"))
         with mock.patch.object(hers, "settle", side_effect=T.Cut):
             with self.assertRaises(T.Cut):
