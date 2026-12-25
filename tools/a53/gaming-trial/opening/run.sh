@@ -1,11 +1,11 @@
 #!/bin/bash
 # On C, build 20, at the menu:  cd /run/bird-lab && bash quiet.sh bash run.sh [step...]
-# Steps in order: sp save build20 player exits. No restart, no kernel start. Nothing is installed.
+# Steps in order: sp save build20 split player exits. No restart, no kernel start. Nothing is installed.
 # LOOK=1 waits after the first game of each step for a look from the Mac (touch go, or no).
 # Results: /run/bird-lab/out/. Copy it off, then: python3 report.py out
 set -u; MADE=
 L=/run/bird-lab; cd $L; O=$L/out; S=/run/bird-shadow; STATE=/storage/bird-data/Bird/state; mkdir -p $O
-steps=${*:-sp save build20 player exits}
+steps=${*:-sp save build20 split player exits}
 say() { echo "$(date -u +%T) $*" | tee -a $O/run.log; }
 stop() { say "STOP: $*"; touch $O/stopped; exit 1; }   # inside a "while" only that loop ends, so the file ends the rest
 # LOOK=1: after the first game of a step it waits for a look from the Mac: touch /run/bird-lab/go, or no
@@ -38,6 +38,22 @@ save) [ -d count ] && cp -a count $O/ || python3 -B rom.py write $O/count
     python3 -B drive.py sp5 ${ROUNDS:-2} 2>&1 | tee -a $O/run.log; [ ${PIPESTATUS[0]} = 0 ] || stop "SP5"; look 1 save
     python3 -B drive.py sp5 50 2>&1 | tee -a $O/run.log; [ ${PIPESTATUS[0]} = 0 ] || stop "SP5" ;;
 build20) games 'time|both' | while read -r core rel; do say "step 2 $rel"; times build20 "$core" "$rel" warm:1 cold:3 ready:3 readylast:3 warm:10 </dev/null; n=$((n+1)); look $n build20 </dev/null; done ;;
+split) games 'both' | while read -r core rel; do say "split $rel"; tag=${core%%_*}
+        python3 -B drive.py recent "$rel" || stop "menu"
+        # cold reads the card and unpacks, packed only unpacks, warm does neither. The last two are traced.
+        for way in warm cold packed cold packed cold packed warm warm warm cold+ warm+; do
+            ./game-start 30 > "$O/split-$tag-gs.tmp" 2>/dev/null & gs=$!
+            rm -f $O/split-one.jsonl
+            RECENT=1 python3 -B firsts.py $O/split-one.jsonl "$core" "$rel" $way </dev/null || say "FAILED $way $rel"
+            wait $gs
+            if [ -s $O/split-one.jsonl ]; then cat $O/split-one.jsonl >> "$O/split-$tag.jsonl"
+                mv "$O/split-$tag-gs.tmp" "$O/split-$tag-gs-$(wc -l < "$O/split-$tag.jsonl").txt"; fi
+            case $way in *+) mv steps-$tag-${way%+}-1.txt "$O/steps-$tag-${way%+}.txt" 2>/dev/null ;; esac
+        done
+        python3 -B drive.py recent "$rel"; n=$((n+1)); look $n split </dev/null
+    done
+    for i in 1 2 3 4 5 6; do [ $i = 1 ] && python3 -c 'import os
+for f in "/usr/bin/retroarch", "/flash/SYSTEM": os.posix_fadvise(os.open(f, os.O_RDONLY), 0, 0, os.POSIX_FADV_DONTNEED)'; LD_DEBUG=statistics /usr/bin/retroarch --version 2>&1 >/dev/null; done > $O/link.txt ;;
 player) sh small-player/trial.sh on || stop "small player"
     games 'both' | while read -r core rel; do say "step 3 $rel"; times player "$core" "$rel" warm:1 cold:3 ready:3 warm:10 </dev/null; n=$((n+1)); look $n player </dev/null; done
     sh small-player/trial.sh off ;;

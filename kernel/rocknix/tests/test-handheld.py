@@ -58,6 +58,21 @@ def add_update(boot, trust, along=None):
     (boot/".complete").write_text(u.record(boot/"deploy-manifest.tsv")[1]+"\n")
 
 
+class Word:
+    """The RTC word and the watchdog. The loader's steps are bird-boot's trial_step()."""
+    def __init__(self):
+        self.value, self.stopped = 0, 0
+
+    def get(self):
+        return self.value
+
+    def set(self, value):
+        self.value = value
+
+    def stop_watchdog(self):
+        self.stopped += 1
+
+
 class Handheld(built.BuildFixture):
     def bundle(self, release, number, follows, *, key=None, options=("music",), trust=None, needs=None,
                extras=(), panel2=False, along=None):
@@ -135,6 +150,155 @@ class Handheld(built.BuildFixture):
         self.assertIn("THE NEW VERSION IS KEPT", shown[-1])  # not "no update file found"
         self.assertEqual(u.stored_builds(self.data), ["v2"])
         self.assertFalse((self.flash/"bird-releases/v1").exists())
+
+    # ---- a loader that gives a new build one try (docs/LOADER_SAFETY.md) ----
+    def fallback(self):
+        self.word = Word()
+        board = self.root/"compatible"
+        board.write_bytes(b"anbernic,rg34xx-sp\0allwinner,sun50i-h700\0")
+        named = patch.object(u, "BOARD", board)
+        named.start()
+        self.addCleanup(named.stop)
+        for owner, name, stand_in in ((u, "FALLBACK_LOADERS", {hashlib.sha256(self.loaders[1]).hexdigest()}),
+                                      (u, "Word", lambda: self.word)):
+            patcher = patch.object(owner, name, stand_in)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+
+    def selects(self):
+        return tuple(u.selected(self.flash/name) for name in (u.SELECTOR, u.SECOND))
+
+    def settle(self, running):
+        with contextlib.redirect_stdout(io.StringIO()):
+            h.settle_trial(self.card(running=running))
+
+    def tried(self):
+        """Install v2 and restart: the loader marks the word tried."""
+        self.fallback()
+        self.copy("v2", 2, 1)
+        status, shown = self.press(True)
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual((self.selects(), self.word.value), (("v1", "v2"), u.TRIAL_ARMED))
+        self.settle("v1")  # The restart has not happened yet: nothing is taken back.
+        self.assertEqual((self.selects(), self.word.value), (("v1", "v2"), u.TRIAL_ARMED))
+        self.word.value = u.TRIAL_TRIED
+
+    def test_a_try_that_starts_is_promoted(self):
+        self.tried()
+        self.settle("v2")
+        self.assertEqual((self.selects(), self.word.value, self.word.stopped), (("v2", "v2"), 0, 1))
+        self.assertEqual((self.flash/u.SELECTOR).read_bytes(), (self.flash/u.SECOND).read_bytes())
+        put(self.flash, u.SPARE_SELECTOR, b"a later updater's")
+        status, shown = self.press(True)  # Keep.
+        self.assertEqual(status, 0, shown)
+        self.assertEqual(u.stored_builds(self.data), ["v2"])
+        self.assertEqual(self.selects(), ("v2", "v2"))
+        self.assertFalse((self.flash/u.SPARE_SELECTOR).exists())
+
+    def test_the_menu_promotes_before_it_keeps(self):
+        self.tried()  # The start's own step did not run: Tools > Update does it first.
+        card = self.card(True, running="v2")
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(h.run(card, []), 0, card.console.shown)
+        self.assertEqual((u.stored_builds(self.data), self.selects()), (["v2"], ("v2", "v2")))
+
+    def test_a_try_that_fails_or_is_lost(self):
+        for word in (u.TRIAL_FAILED, u.TRIAL_TRIED, 0):  # Switched off, or the clock lost power.
+            with self.subTest(word=word):
+                if not hasattr(self, "word"):
+                    self.tried()
+                else:
+                    shutil.rmtree(self.root/"bundle-v2")
+                    self.copy("v2", 2, 1)
+                    self.assertEqual(self.press(True)[0], h.RESTART)
+                self.word.value = word
+                stopped = self.word.stopped + (word == u.TRIAL_TRIED)
+                self.settle("v1")
+                self.assertEqual((self.selects(), self.word.value, self.word.stopped), (("v1", "v1"), 0, stopped))
+                card = self.card(running="v1")
+                with contextlib.redirect_stdout(io.StringIO()):
+                    h.run(card, [])
+                # With the word gone nothing says whether it was ever tried.
+                self.assertEqual("THE LAST UPDATE DID NOT START" in card.console.shown[0], bool(word))
+                self.assertFalse((self.data/h.NOT_STARTED).exists())
+
+    def test_a_try_that_ends_in_the_old_build_stops_the_watchdog(self):
+        self.tried()  # U-Boot started the old build with the word still at tried.
+        self.settle("v1")
+        self.assertEqual((self.selects(), self.word.value, self.word.stopped), (("v1", "v1"), 0, 1))
+
+    def test_a_promotion_that_fails_stops_the_watchdog(self):
+        self.tried()
+        with patch.object(u, "promote", side_effect=OSError(errno.EROFS, "read-only")):
+            with self.assertRaises(OSError):
+                self.settle("v2")
+        self.assertEqual((self.selects(), self.word.stopped), (("v1", "v2"), 1))
+
+    def test_a_full_card_promotes_without_a_spare(self):
+        self.tried()
+        publish = u.publish
+
+        def full(source, target, *rest):
+            if target.name == "spare.conf":
+                raise OSError(errno.ENOSPC, "No space left on device")
+            return publish(source, target, *rest)
+        with patch.object(u, "publish", full):
+            self.settle("v2")
+        self.assertEqual((self.selects(), self.word.value), (("v2", "v2"), 0))
+
+    def test_deleting_or_going_back_takes_the_try_back(self):
+        for step in (u.accept_build, u.revert_build):
+            with self.subTest(step=step.__name__):
+                if not hasattr(self, "word"):
+                    self.fallback()
+                else:
+                    shutil.rmtree(self.root/"bundle-v2")
+                self.copy("v2", 2, 1)
+                self.assertEqual(self.press(True)[0], h.RESTART)
+                self.assertEqual(self.word.value, u.TRIAL_ARMED)
+                step(self.flash, self.data, self.pub)
+                self.assertEqual((self.selects(), self.word.value), (("v1", "v1"), 0))
+
+    def test_a_second_selector_left_behind_changes_nothing(self):
+        self.tried()
+        self.settle("v2")
+        second = (self.flash/u.SECOND).read_bytes()
+        # An updater that knows no second selector goes back and writes only the first.
+        first = (self.flash/"bird-releases/v1/extlinux/extlinux.conf").read_bytes()
+        put(self.flash, u.SELECTOR, first)
+        self.settle("v2")  # Not restarted yet: it is not undone.
+        self.assertEqual((self.selects(), (self.flash/u.SECOND).read_bytes()), (("v1", "v2"), second))
+        self.settle("v1")  # After the restart. v2 had run, so nothing is said.
+        self.assertEqual(self.selects(), ("v1", "v1"))
+        self.assertFalse((self.data/h.NOT_STARTED).exists())
+        # The other way round: the second one is the older build.
+        put(self.flash, u.SELECTOR, second)
+        self.word.value = u.TRIAL_FAILED
+        self.settle("v2")
+        self.assertEqual(self.selects(), ("v2", "v2"))
+        self.assertFalse((self.data/h.NOT_STARTED).exists())
+
+    def test_going_back_after_a_try_names_the_old_build_twice(self):
+        self.tried()
+        self.settle("v2")
+        status, shown = self.press(False, True)  # Not keep, go back.
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual((self.selects(), self.word.value), (("v1", "v1"), 0))
+
+    def test_keeping_never_leaves_a_second_selector_to_a_deleted_build(self):
+        self.fallback()
+        self.copy("v2", 2, 1)
+        self.press(True)  # v2 waits for its try, and v1 still runs.
+        u.accept_build(self.flash, self.data, self.pub)
+        self.assertEqual((u.stored_builds(self.data), self.selects()), (["v1"], ("v1", "v1")))
+
+    def test_another_loader_switches_as_before(self):
+        self.fallback()
+        self.put_loader(self.loaders[0])
+        self.copy("v2", 2, 1)
+        self.assertEqual(self.press(True)[0], h.RESTART)
+        self.assertFalse((self.flash/u.SECOND).exists())
+        self.assertEqual((self.active(), self.word.value), ("v2", 0))
 
     def along(self, files):
         folder = self.root/"along"

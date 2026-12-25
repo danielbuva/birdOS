@@ -180,7 +180,13 @@ have them, applied in this order.
 | [io-short](../tools/dsperate/io-short.patch) | The way from translated code to a register of the console (`runtime.cpp`, `io.cpp`), about 5,000 times a picture in Mario Kart: the 3D command port first, then one switch, instead of the page table and up to four calls | 480,000 random accesses by both processors against the long way |
 | [sound-runs](../tools/dsperate/sound-runs.patch) | Sound mixing (`spu.cpp`) once more, 0.6 to 0.9 ms of every picture on B: a channel's next samples decoded in one go, each written from where it is first heard, all channels added up in one pass. With an echo (the game records its own sound and plays it back) blocks had ended at every eighth sample; they go on when the player is ahead of the recorder | 1,400 random runs against sample by sample, with players started anywhere behind a recorder; five planted faults caught; clean with address checks. The A53 estimate: 1,126 to 529 cycles a sample with an echo, 745 to 440 without. On B (slot8, mean of two or three runs), ms a picture: Pokemon Black 2 4.73 to 4.43, Chrono Trigger 3.51 to 3.45, Mario Kart 6.71 to 6.67, which is within the spread |
 | [start-fast](../tools/dsperate/start-fast.patch) | How long a game's empty beginning takes (`main.cpp`, `gpu.*`, `spu.*`): while a game shows one colour on both screens and plays nothing, its pictures run as fast as they can, 900 at the most. A picture, a sound or a press ends it. `emu.start_fast = false` turns it off. [start.py](../tools/dsperate/start.py) measures any program from its start to its first pictures on the panel | The real program with two test cartridges, emulated. Not timed on B yet |
-| [status-early](../tools/dsperate/status-early.patch) | Reading DISP3DCNT (`gpu3d.*`), which Mario Kart does 1.6 times a picture, waited until every 3D command had run, 0.3 ms a picture on B. The commands decide only one bit, that the polygon or vertex memory is full; when what is queued cannot fill it, the read does not wait. Also a fault of our geometry thread: an overflow could be reported a picture late, or again after the game had cleared it | 180 random 3D scenes with 1,700 of these reads, 140 of them after an overflow; five planted faults were caught. Not timed on B yet |
+| [overflow-once](../tools/dsperate/overflow-once.patch) | A fault of our geometry thread: a full polygon or vertex memory could be reported to the game a picture late, or again after the game had cleared it | 180 random 3D scenes with 1,700 reads of that bit, 140 of them after an overflow; five planted faults were caught |
+| [save-shared](../tools/dsperate/save-shared.patch) | What happens to a save that DraStic uses too (`save_mark.h`, `main.cpp`). A position kept on leaving ends with a mark of the save file's content; if the file changed since, the game starts from its save and the position is put aside, one deep. With `emu.keep_first_save = true` the save is copied to `NAME.dsv.first` before DSperate first writes it, once. Also: power lost between the two renames of a write left no save under its name; it is put back at the next start | `test_save_mark`, and the real program with our save cartridge and a made-up DraStic save (emulated): play, go on from the position, a save by "DraStic" in between, a kill right after a save. Not tried with DraStic itself yet |
+| [birdos](../tools/dsperate/birdos.patch) | Nothing of the emulation. `--defaults FILE` and `--default KEY=VALUE` are settings under the player's own file, so an update reaches everything the player left alone. Built with `DSPERATE_BIRDOS`: the volume bar, and birdOS's menu inside the game | [test-dsperate-host.py](../kernel/rocknix/tests/test-dsperate-host.py) (what is said, rows, picks, power off, no plane), and the bar in the real program's pictures (emulated) |
+
+Tried and dropped: letting a read of DISP3DCNT go on without waiting for the 3D commands (a7cfe508).
+Mario Kart's waiting reads fell from 5,642 to 912, but a picture took 6.73 ms instead of 6.61 in all three
+rounds, and Chrono Trigger and Pokemon Black 2 gained nothing (B, slot9). The game then ran into the same wait a little later.
 
 Tried and dropped: keeping decoded textures as finished dots (860a5028). Identical pictures, but
 no game got faster on B: Mario Kart 6.70, Chrono Trigger 3.46, Pokemon Black 2 4.50 ms.
@@ -401,6 +407,31 @@ its own SYSTEM.
 **Another DS emulator** can stand beside this: the folder is DraStic's alone, and
 the `ds` part and menu name the console.
 
+## A second choice for DS in build 22
+
+Asked for on 2026-12-25: DSperate beside DraStic, DraStic staying the default where an owner
+added it, nothing beyond that. "Upstream" means DSperate has it and nobody tried it on our
+handheld. Nothing below is in a build.
+
+| What | State | What is missing |
+| --- | --- | --- |
+| Launch, screen, volume bar | Written: [bird-dsperate.h](../tools/system/bird-dsperate.h), [birdos.patch](../tools/dsperate/birdos.patch) and [bird_host.c](../tools/dsperate/bird_host.c). Without `/usr/bin/dsperate` in a build nothing changes. Straight to the panel, no compositor. Host tests, and the bar in the real program (emulated) | A start by birdOS itself on B, with sound |
+| The choice itself | Written: DraStic when its folder is on the card, DSperate when `play-choices` names it for the game or for DS, or when there is no DraStic | Seen on a handheld. The menu's [Start page](MENU.md#emulator-and-power) offers both when DraStic's folder is on the card and DSperate in the build, else it says there is only one |
+| Build with our SDK (GCC 14.4) | Written: `build.sh fetch-dsperate` and `dsperate` ([dsperate.sh](../tools/system/dsperate.sh)), which end with a test cartridge played twice. Tried outside the builder with Ubuntu's GCC 13.3, as all times here are. `dsperate=0` in `console.sh` keeps it out of SYSTEM | A run in the builder, the trained profile (made with GCC 14.4, or its counts are refused), sound through PipeWire. To switch it on: its own step in `release.sh` and `changed-steps.py`, its two paths in the `ds` part, its source among the release's reviewed locks |
+| Saves both ways | Written: reads and keeps DraStic's `.dsv`, same folder | `save_file = dsv` as a fixed setting; a round trip DSperate, DraStic, DSperate on B with a real game, also for a game's first save (DSperate's has no footer) |
+| A copy before the first use | Written ([save-shared](../tools/dsperate/save-shared.patch)) | The same round trip on B; a way for a person to put it back, by hand for now |
+| Position kept when leaving | Written: `autosave` and `autoload`, with the rule that a save made since then counts more ([save-shared](../tools/dsperate/save-shared.patch)). DraStic keeps no position | The time it adds to leaving: a position is 5.6 MB, written before the program ends. RetroArch hands that to [a writer behind the menu](RETURN_PATH.md) |
+| After sleep | Open | Standby freezes the game and a long one ends it like leaving. Try both on B: sound, clock, position |
+| Layouts, touch by stick | Written: [birdos.ini](../tools/dsperate/birdos.ini) with DraStic's side by side screens, R3 to touch, L2 and R2 for the layout, L3 for its own menu, as in ROCKNIX's settings for this handheld | Pen speed compared by hand |
+| 3D sharpness | Open, a visible step back | Our DraStic settings draw 3D at four times the dots. DSperate does that only on the GPU with Vulkan, which we lack |
+| In-game menu | Written: DSperate is the third host of [our menu](GAME_MENU.md), with save, load, restart and all settings (its own menu). A locked handheld gets no menu of DSperate's | The plane on B. DraStic can't save from our menu, DSperate can |
+| Sound for 30 minutes | Open, every run so far was muted | Count of dry queues over 30 minutes in two games, and in both modes |
+| Memory | Open | PSS after a minute, both emulators, same game |
+| Battery | Open | An unplugged run of each, and of ending pictures at the VBlank, same game and brightness |
+| Press to picture | Measured on B, 60 presses each: straight to the panel, as this launch does it, 22 to 23 ms; under birdOS's compositor 26; DraStic, started by birdOS, 42.5 | The same with this launch itself |
+| Start of a game | Written ([start-fast](../tools/dsperate/start-fast.patch), kit with B) | The same reader for both, three starts a game |
+| Speed | Measured: slower than DraStic in Mario Kart, 6.7 against about 5.1 ms a picture. No picture of 3,600 was late | The trained profile. DraStic's Chrono Trigger and Pokemon Black 2 for the same pictures |
+
 ## Plan to replace DraStic
 
 This is the one plan for DS (Duet's was folded in on 2026-12-22). Nothing
@@ -417,7 +448,7 @@ below changes a default until B's numbers exist and dani has seen them.
 | 5 | Remove DraStic's shim, starter, checks and `providers.sources` row | Step 4 proven on B, then C |
 | Done in source | Remove DeSmuME, gpSP, the 32-bit PCSX and 32-bit RetroArch | In the build after 12 |
 
-There is never a build with both emulators or a switch between them. Going back
+Build 22 is to carry [DSperate as a second choice](#a-second-choice-for-ds-in-build-22) first. After step 5 there is no build with both and no switch. Going back
 means reverting step 4: `.dsv` saves work in both.
 
 ### DeSmuME: removed, not moved to 64-bit
@@ -454,54 +485,34 @@ and the losing one would have to be withdrawn later.
 
 ### Launch: DSperate drives the screen itself
 
-DSperate flips its own pages, so it takes RetroArch's place on the panel, not a kiosk
-game's. It skips the compositor's start, its 3 ms commit lead and its memory.
+Written on 2026-12-25, off, on no handheld. DSperate flips its own pages, so it takes RetroArch's place on the
+panel, not a kiosk game's. It skips the compositor's start, its 3 ms commit lead and its memory.
 
-Today `g->app` in [bird-run.h](../tools/system/bird-run.h) means both "not RetroArch" and
-"needs the kiosk". Split the second meaning out:
+`kiosk(g)` in [bird-dsperate.h](../tools/system/bird-dsperate.h) splits the two meanings that `g->app` had in
+[bird-run.h](../tools/system/bird-run.h), "not RetroArch" and "needs the kiosk". The rest of that file: when
+DSperate plays, which save folder, language and player, and the command:
 
-```c
-/* DSperate flips its own pages, as RetroArch does. */
-static bool kiosk(const struct game *g) { return g->app && g->app != DS; }
+```text
+dsperate --defaults /usr/share/dsperate/birdos.ini --default ui.language=fr --default user.language=2
+         --saves <where DraStic keeps this save> --states ROMS/savestates/nds/dsperate <game>
 ```
 
-| Where in bird-run.h | Change |
-| --- | --- |
-| `requested`, program name | `"dsperate"` maps to `DS` |
-| `provider`, first check | `kiosk(g) && !filled(KIOSK)`. The guide check stays on `g->app` |
-| `provider`, DS check | Game readable and `/usr/bin/dsperate` executable |
-| `play`, `early` | `kiosk(g) && g->app != PORT` |
-| `session`, `display_path` and `kiosk_start` | Use `kiosk(g)`. Keep the governor write on `g->app`: RetroArch sets its own, DSperate doesn't |
-| `session`, `OSD` | No change if DSperate listens on the kiosk's volume socket (`@bird-kiosk-osd`, free when no kiosk runs) and draws the bar. Without that, DS games lose the volume bar |
-| `child`, environment | **Replace** `SDL_VIDEODRIVER=wayland` with `kmsdrm` and drop `WAYLAND_DISPLAY`. Appending doesn't work, since `getenv` returns the first match |
-| `child`, exec | Below, with no starter script |
-
-```c
-execve("/usr/bin/dsperate", (char *const[]){ "dsperate",
-    "--config", "/usr/share/dsperate/birdos.ini", "--saves", ROMS "nds",
-    "--states", ROMS "savestates/nds", g->path, NULL }, (char **)env);
-```
-
-The fixed settings go in `birdos.ini`: `sink = kms` (automatic can pick fbdev on an H700),
-`limiter = 60`, `save_file = dsv` (the default writes `.sav` for a new game, so going back to
-DraStic would miss it), `cache = off` (zipped games otherwise unpack beside the ROM) and frame skip
-off. Whether a second, writable file is needed for the player's own changes is open.
-
-In [run-content.sh](../kernel/rocknix/stock-root/run-content.sh), one route:
-`nds dsperate dsperate-sa`, with the matching case in `content-tuples.sh`. When the owner
-declines a launch, that script calls `runemu.sh`, which doesn't know DSperate. Its case
-must run the same command itself.
+- `SDL_VIDEODRIVER` is replaced with `kmsdrm` and `WAYLAND_DISPLAY` left out. Appending doesn't work, since `getenv`
+  returns the first match.
+- It listens where the kiosk does (`@bird-kiosk-osd`, free when no kiosk runs), so the button service knows nothing new.
+- Its states have a folder of their own: both programs name theirs `.dss`, and neither reads the other's.
+- When the owner declines a launch (a second screen owner, settings a person added to the profile),
+  `run-content.sh` starts DraStic, or says it is missing. It doesn't know DSperate.
 
 - **Saves.** [start_drastic.sh](../tools/system/start_drastic.sh) refuses to start when two save
   folders hold different saves for one game. A card whose `backup` is a real folder, not a link,
-  keeps its saves outside `ROMS/nds`. Copy them over, never replacing, before the
-  first DSperate launch on such a card.
+  keeps its saves outside `ROMS/nds`. DSperate then uses that same folder and refuses the same pair, so
+  nothing is copied and there is one save.
 - **Leaving.** The exit chord ends the scope with SIGTERM. DSperate handles that and writes the
   save before it closes.
-- **Missing part.** Dot's task 44 adds the mount and the message, and may edit `bird-run.h`.
-  Step 4 goes after it. Nothing here touches that file before then.
-- **Tests.** `check-run.py` needs a DSperate stand-in that checks arguments, the environment, that
-  no kiosk starts and that SIGTERM ends it. `check-drastic.py` goes in step 5.
+- **Missing part.** DSperate belongs to the part `ds`, as DraStic's starter does.
+- **Tests.** [test-open-everything.py](../kernel/rocknix/tests/test-open-everything.py) starts it with every choice, language, save folder and
+  player. `check-run.py` still needs a stand-in in the guest: SIGTERM ends it, and no kiosk starts.
 
 ### The screen's rate
 

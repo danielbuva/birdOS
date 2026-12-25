@@ -1,0 +1,22 @@
+# Our changes to DSperate, in the order they are applied (docs/DSPERATE.md).
+short-memory
+calls-and-constants
+headless-layout
+geometry-thread
+sound-blocks
+background-rows
+polygon-lines
+press-to-picture
+panel-pace
+line-layers
+frame-end
+crossed-edges
+spans
+span-setup
+geometry-late
+io-short
+sound-runs
+start-fast
+overflow-once
+save-shared
+birdos
