@@ -171,7 +171,7 @@
     "id": "core-opera",
     "part": "core-opera",
     "bytes": 303104,
-    "name": "3do",
+    "name": "3DO",
     "desc": "",
     "covers": [
      "sys-3do"
@@ -197,7 +197,7 @@
     "id": "core-vice-xpet",
     "part": "core-vice-xpet",
     "bytes": 987136,
-    "name": "Commodore Pet",
+    "name": "Commodore PET",
     "desc": "",
     "covers": [
      "sys-pet"
@@ -210,7 +210,7 @@
     "id": "core-nano-j2me",
     "part": "core-nano-j2me",
     "bytes": 1716224,
-    "name": "Java Phone",
+    "name": "Java phone games",
     "desc": "",
     "covers": [
      "sys-j2me"
@@ -225,7 +225,7 @@
     "id": "core-quasi88",
     "part": "core-quasi88",
     "bytes": 614400,
-    "name": "Pc-88",
+    "name": "PC-88",
     "desc": "",
     "covers": [
      "sys-pc88"
@@ -241,7 +241,7 @@
     "id": "core-np2kai",
     "part": "core-np2kai",
     "bytes": 933888,
-    "name": "Pc-98",
+    "name": "PC-98",
     "desc": "",
     "covers": [
      "sys-pc98"
@@ -254,7 +254,7 @@
     "id": "core-vice-xplus4",
     "part": "core-vice-xplus4",
     "bytes": 1044480,
-    "name": "Plus 4",
+    "name": "Plus/4",
     "desc": "",
     "covers": [
      "sys-plus4"
@@ -267,7 +267,7 @@
     "id": "core-simcp",
     "part": "core-simcp",
     "bytes": 380928,
-    "name": "Sam Coupe",
+    "name": "SAM Coup\u00e9",
     "desc": "",
     "covers": [
      "sys-samcoupe"
@@ -293,7 +293,7 @@
     "id": "core-vice-xvic",
     "part": "core-vice-xvic",
     "bytes": 1073152,
-    "name": "Vic-20",
+    "name": "VIC-20",
     "desc": "",
     "covers": [
      "sys-vic20"
@@ -2110,7 +2110,7 @@
   {
    "id": "sys-3do",
    "group": "consoles",
-   "name": "3do",
+   "name": "3DO",
    "desc": "Opera. Needs a 3DO BIOS (panafz10.bin). Only some games run well on the H700.",
    "packs": [
     "core-opera"
@@ -2740,7 +2740,7 @@
   {
    "id": "sys-j2me",
    "group": "consoles",
-   "name": "Java Phone",
+   "name": "Java phone games",
    "desc": "nano_j2me: Java phone games, one .jar each. No Java to install.",
    "packs": [
     "core-nano-j2me"
@@ -2988,7 +2988,7 @@
   {
    "id": "sys-pc88",
    "group": "computers",
-   "name": "Pc-88",
+   "name": "PC-88",
    "desc": "QUASI88. Add the machine's ROM files in bios/quasi88/ (n88.rom and its companions).",
    "packs": [
     "core-quasi88"
@@ -3012,7 +3012,7 @@
   {
    "id": "sys-pc98",
    "group": "computers",
-   "name": "Pc-98",
+   "name": "PC-98",
    "desc": "Neko Project II kai. Needs the PC-98 ROM and font files in bios/np2kai/.",
    "packs": [
     "core-np2kai"
@@ -3086,7 +3086,7 @@
   {
    "id": "sys-pet",
    "group": "computers",
-   "name": "Commodore Pet",
+   "name": "Commodore PET",
    "desc": "VICE.",
    "packs": [
     "core-vice-xpet"
@@ -3129,7 +3129,7 @@
   {
    "id": "sys-plus4",
    "group": "computers",
-   "name": "Plus 4",
+   "name": "Plus/4",
    "desc": "VICE: Commodore Plus/4 and C16.",
    "packs": [
     "core-vice-xplus4"
@@ -3208,7 +3208,7 @@
   {
    "id": "sys-samcoupe",
    "group": "computers",
-   "name": "Sam Coupe",
+   "name": "SAM Coup\u00e9",
    "desc": "SimCoupe.",
    "packs": [
     "core-simcp"
@@ -3471,7 +3471,7 @@
   {
    "id": "sys-vic20",
    "group": "computers",
-   "name": "Vic-20",
+   "name": "VIC-20",
    "desc": "VICE.",
    "packs": [
     "core-vice-xvic"

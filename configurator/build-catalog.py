@@ -133,7 +133,10 @@ def title(name: str) -> str:
         "Playstation", "PlayStation").replace("Colecovision", "ColecoVision").replace(
         "Pokemon", "Pokémon").replace("Wonderswan", "WonderSwan").replace("Atari St", "Atari ST").replace(
         "Rpg Maker", "RPG Maker").replace("Zx81", "ZX81").replace("Wasm-4", "WASM-4").replace(
-        "Supergrafx", "SuperGrafx").replace("Chip-8", "CHIP-8")
+        "Supergrafx", "SuperGrafx").replace("Chip-8", "CHIP-8").replace(
+        "3do", "3DO").replace("Pc-88", "PC-88").replace("Pc-98", "PC-98").replace("Vic-20", "VIC-20").replace(
+        "Plus 4", "Plus/4").replace("Commodore PET", "PET").replace("Commodore Pet", "Commodore PET").replace(
+        "Sam Coupe", "SAM Coupé").replace("Java Phone", "Java phone games")
 
 
 def core_pack(core: str) -> str:

@@ -3,9 +3,10 @@
 
 emulators.py RELEASE_DIR    the running build's folder on BIRD
 
-Only the big things are listed, those that are parts of the running build:
-emulators, PortMaster, books. The updater deletes them and adds them back
-(handheld.py part). The small emulators are always on the card and have no row.
+Only the things that are parts of the running build are listed: the big
+emulators, the ones a person chooses one by one, PortMaster, books. The updater
+deletes them and adds them back (handheld.py part). The other emulators are
+always on the card and have no row.
 The screens are bird-ask's (apps/kit/README.md).
 """
 import json
@@ -22,8 +23,11 @@ REAL = Path(os.environ.get("BIRD_REAL_DATA", "/run/bird-data"))
 CMDLINE = Path(os.environ.get("BIRD_CMDLINE", "/proc/cmdline"))
 ASK = os.environ.get("BIRD_ASK", "/usr/bin/bird-ask")
 
+# The cores a card carries only when chosen (CHOSEN in alpha-parts.py).
+CHOSEN = ("quasi88", "x1", "np2kai", "opera", "nano_j2me", "vice_xvic", "vice_xplus4", "vice_x128",
+          "vice_xpet", "simcp")
 BIG = ("ppsspp", "ds", "arcade", "scummvm", "scummvm-cjk", "scummvm-ultima",
-       "portmaster-runtime", "compat32", "koreader")
+       "portmaster-runtime", "compat32", "koreader", *("core-" + c.replace("_", "-") for c in CHOSEN))
 # What stays when one without save folders of its own goes.
 STAYS = {"ppsspp": "Your games and its saves stay.", "ds": "Your games and its saves stay.",
          "portmaster-runtime": "32-bit ports go with it. Your ports and saves stay.",
@@ -31,7 +35,8 @@ STAYS = {"ppsspp": "Your games and its saves stay.", "ds": "Your games and its s
          "scummvm-cjk": "Some ScummVM games then show no text or don't start.",
          "scummvm-ultima": "The Ultima games in ScummVM then don't start."}
 WITH = {"scummvm": ("scummvm-cjk", "scummvm-ultima")}  # its data goes with it
-CORES = {"arcade": ("fbneo", "mame2003_plus"), "scummvm": ("scummvm",)}
+CORES = {"arcade": ("fbneo", "mame2003_plus"), "scummvm": ("scummvm",),
+         **{"core-" + c.replace("_", "-"): (c,) for c in CHOSEN}}
 # handheld.py part's answers (its own head lists them).
 WAITING, RETURNED, NO_FILE = 3, 4, 5
 

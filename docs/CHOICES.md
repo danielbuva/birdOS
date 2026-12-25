@@ -61,7 +61,7 @@ no start and no launch, and an update keeps it without effect.
 The exception is the cores added after that (PC-88, PC-98, Sharp X1, SAM Coupé, VIC-20, Plus/4, C128, PET, 3DO
 and Java; `CHOSEN` in alpha-parts.py): dani asked for each to be a choice on the card page ("all are optional
 through configurator unless they prove better on the device switched on or off", 2026-12-25). Each is a part,
-so its first game mounts it, and a mounted part holds memory (below). The handheld has no delete row for them.
+so its first game mounts it, and a mounted part holds memory (below). The handheld adds and deletes each one.
 
 - The music and video player (`mpv`) is in SYSTEM too, so it is on every card.
 - Where they are mounted (host tests only, never on a handheld):
@@ -83,7 +83,7 @@ so its first game mounts it, and a mounted part holds memory (below). The handhe
 
 Manage > Software > Add or delete emulators ([emulators.py](../tools/system/emulators.py), host tests only, on
 no handheld) lists the big things only, each ON CARD or DELETED: PSP, DS, arcade, ScummVM and its
-two data parts, PortMaster, 32-bit ports and Books. The small emulators have no row. Deleting asks
+two data parts, PortMaster, 32-bit ports, Books, and the systems chosen one by one. The other small emulators have no row. Deleting asks
 first and says what stays; deleting PortMaster takes the 32-bit ports with it. It frees the part
 alone: the copy of PortMaster in the ports folder stays for the person's ports. For arcade and
 ScummVM, which have save folders of their own, it then asks "Delete game save files too?" with No
