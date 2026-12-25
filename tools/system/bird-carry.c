@@ -54,8 +54,8 @@ static const struct { const char *folder, *endings; enum kind kind; } systems[] 
 struct file { uint8_t *data; size_t size; struct timespec when; };
 struct part { char leaf[NAME_MAX + 1]; struct file file; };
 /* What one core has for the game. For a kind nobody can carry, only the date. One whose
- * file nobody can unpack is `broken`. */
-struct side { const char *core; char dir[ROOM]; bool there, broken, cart; struct part save, clock; };
+ * file nobody can unpack is `broken`. `unsure`: it has several and none is surely the last. */
+struct side { const char *core; char dir[ROOM]; bool there, broken, unsure, cart; struct part save, clock; };
 
 /* run-content.sh's cores for each folder, and where each keeps its files. */
 static const struct { const char *folder, *platform, *core, *program, *saves, *states; } rows[] = {
@@ -238,9 +238,38 @@ static bool newer(struct timespec a, struct timespec b)
     return a.tv_sec > b.tv_sec || (a.tv_sec == b.tv_sec && a.tv_nsec > b.tv_nsec);
 }
 
+/* A sync puts one save in all three places and keeps it staged until the last is done
+ * (replace() in sync_engine.py). If it was cut, the old one that is left looks played. */
+static bool half_synced(const struct part one[3], const bool full[3])
+{
+    char path[ROOM] = DATA "/Bird/sync/stage";
+    bool half = false;
+    DIR *players = opendir(DATA "/Bird/players");
+    for (struct dirent *e = NULL; !half; ) {
+        struct part staged = {0};
+        if (e)
+            snprintf(path, sizeof(path), DATA "/Bird/players/%s/sync/stage", e->d_name);
+        if (take(path, "0", &staged) > 0) {
+            int done = 0;
+            for (int i = 0; i < 3; i++)
+                done += full[i] && one[i].file.size == staged.file.size &&
+                        !memcmp(one[i].file.data, staged.file.data, staged.file.size);
+            half = done == 1 || done == 2;
+        }
+        free(staged.file.data);
+        if (!players || !(e = readdir(players)))
+            break;
+    }
+    if (players)
+        closedir(players);
+    return half;
+}
+
 /* genesis_plus_gx has a file for each region. bird-carry writes all three alike, because
  * the region is only known once the game runs. So the one that differs is the one
- * played since, whatever the handheld's clock said. Otherwise the newest is. */
+ * played since, whatever the handheld's clock said. Otherwise it is a guess, the newest:
+ * two alike beside an empty or missing one say that the one played last is gone. The
+ * sync has the same rule (cd_memory in tools/apps/sync/sync_engine.py). */
 static bool look_cd(struct side *s)
 {
     static const char *const regions[] = { "scd_U.brm", "scd_E.brm", "scd_J.brm" };
@@ -260,9 +289,11 @@ static bool look_cd(struct side *s)
     for (int i = 0; i < 3; i++)
         if (full[i] && (best < 0 || newer(one[i].file.when, one[best].file.when)))
             best = i;
-    for (int i = 0; i < 3 && !(alike[0] && alike[1]); i++)
-        if (full[i] && alike[i])
+    int some = full[0] + full[1] + full[2], pairs = alike[0] + alike[1] + alike[2];
+    for (int i = 0; i < 3 && some == 3 && pairs == 1; i++)
+        if (alike[i])
             best = i;
+    s->unsure = some == 2 || (some == 3 && !pairs) || half_synced(one, full);
     for (int i = 0; i < 3; i++)
         if (i == best)
             s->save = one[i];
@@ -399,7 +430,7 @@ static bool convert(const struct side *old, const struct side *new)
     char leaf[NAME_MAX + 1];
     while (needs)
         free(need[--needs].file.data);
-    if (old->broken || !readable() || !from->size)
+    if (old->broken || old->unsure || !readable() || !from->size)
         return false;
     snprintf(leaf, sizeof(leaf), "%s.srm", stem);
     if (two_nibbles()) {
@@ -677,20 +708,19 @@ static bool unfinished(const struct side *new)
 static bool carry(const struct side *new, bool equal)
 {
     char path[ROOM + 2 * NAME_MAX];
-    bool differs = !equal, timed = false;
+    bool timed = false;
     for (int i = 0; i < needs; i++) {
         struct part there = {0};
         int found = take(new->dir, need[i].leaf, &there);
         bool other = found > 0 && !no_progress(&there.file) && !same(&there.file, &need[i].file);
         bool ok = (found >= 0 || (found == BROKEN && is_clock(&need[i]))) && (!other || keep(new->dir, &there));
         timed |= is_clock(&need[i]);
-        differs |= other;
         free(there.file.data);
         if (!ok)
             return false;
     }
-    /* Only files for the other regions are missing: its resume point fits as it is. */
-    if (kind == MEGA_CD && differs && !strcmp(new->core, "genesis_plus_gx") && !resume_aside(new->core))
+    /* If both hold the same, its resume point fits. After a cut it is away already. */
+    if (kind == MEGA_CD && !equal && !strcmp(new->core, "genesis_plus_gx") && !resume_aside(new->core))
         return false;
     /* No clock to bring: the one of another save must not run on with this one. */
     if (!equal && !timed && new->clock.file.size) {
@@ -759,7 +789,7 @@ static void save_again(void)
 /* ---- The screen ---- */
 
 enum answer { BACK, START, BRING };
-enum question { ONLY_OLD, BOTH, EITHER, CANNOT, FIRST_THERE };
+enum question { ONLY_OLD, BOTH, EITHER, CANNOT, UNSURE, FIRST_THERE };
 
 #ifdef CARRY_TEST
 static void card_trouble(void) { puts("SAY not now"); }
@@ -768,7 +798,7 @@ static enum answer ask(enum question q, const struct side *old, const struct sid
 {
     static int turn;
     const char *all = getenv("ANSWERS"), *hook = getenv("WHILE_ASKED");
-    printf("ASK %s old=%s new=%s cart=%d\n", q == ONLY_OLD ? "only-old" : q == BOTH ? "both" : q == EITHER ? "either" : q == CANNOT ? "cannot" : "first-there", old->core, new->core, old->cart);
+    printf("ASK %s old=%s new=%s cart=%d\n", q == ONLY_OLD ? "only-old" : q == BOTH ? "both" : q == EITHER ? "either" : q == CANNOT ? "cannot" : q == UNSURE ? "unsure" : "first-there", old->core, new->core, old->cart);
     if (hook && !turn && system(hook))
         abort();
     char c = all && strlen(all) > (size_t)turn ? all[turn] : 'b';
@@ -917,8 +947,8 @@ int main(int argc, char **argv)
         if (!old.there)
             break;
         bool can = convert(&old, &new);
-        bool equal = can && new.there && same(&new.save.file, &need[0].file);
-        enum answer a = equal ? BRING : ask(!can ? CANNOT : !new.there ? ONLY_OLD : noted ? BOTH : EITHER, &old, &new);
+        bool equal = can && new.there && !new.unsure && same(&new.save.file, &need[0].file);
+        enum answer a = equal ? BRING : ask(old.unsure ? UNSURE : !can ? CANNOT : !new.there ? ONLY_OLD : noted ? BOTH : EITHER, &old, &new);
         if (a == BACK)
             return GO_BACK;
         if (a == START || !can)

@@ -91,8 +91,10 @@ B always returns to the menu and changes nothing, so the question comes again. D
   ([bird-pair.h](../tools/system/bird-pair.h)). genesis_plus_gx's `.brm` files are unknown to it, and an old resume point would
   put the old memory back. So for Sega CD `bird-carry` copies it to a free slot, `fsync`s file and folder, removes it, and only then replaces the memory.
 - **Sega CD's region** is only known once the game runs, so all three `.brm` are written. On the way back the one that differs
-  from two equal ones was played since, whatever its date says. If all differ the newest counts. If both emulators hold the same, only missing files are
-  written and the resume point stays.
+  from two equal ones was played since, whatever its date says. Anything else is a guess:
+  two with a save beside an empty, only formatted or missing one, three that all differ, or a [sync](SYNC.md) cut in the middle. Then nothing is
+  carried ("it is not clear which is the last"), and towards genesis_plus_gx it always asks. The sync has the same rule. If both emulators hold the
+  same, only missing files are written and the resume point stays.
 - **Resume points for an older form of a core's states** (`_sN`) are nobody's: only the folder this build uses counts, from `content-tuples.sh`.
 - **A clock** that would lie in the future is left out. Then the new emulator's own clock file, which belongs to another save, is kept as
   `.bird-N` and removed, and the game sets a new one.

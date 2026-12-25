@@ -420,6 +420,41 @@ def main(tmp):
     assert card.ask(disc, "genesis_plus_gx", "picodrive")[:2] == (0, [])
     assert all(card.files()[genesis % r] == new for r in "UEJ")
     assert [k.rsplit("/", 1)[1] for k in card.files("States")] == ["Pet.state.auto"]
+    # The second time, with older ones for the other regions: it still fits.
+    cd()
+    for region, data_, when in (("U", new, 1_800_000_000), ("E", old, 1), ("J", old, 1)):
+        card.put(f"Saves/{genesis % region}", data_, when)
+    card.put(points + ".state.auto", b"resume" * 1000)
+    assert card.ask(disc, "genesis_plus_gx", "picodrive")[:2] == (0, [])
+    assert [k.rsplit("/", 1)[1] for k in card.files("States")] == ["Pet.state.auto"]
+    # Two alike and the third is empty, only formatted or gone: that one was played last.
+    formatted = bytes(0x1FC0) + new[0x1FC0:]
+    for third in (bytes(0x2000), formatted, b"", None):
+        for from_, to in (("genesis_plus_gx", "picodrive"), ("-", "picodrive"), ("picodrive", "genesis_plus_gx")):
+            cd("UE")
+            if to == "genesis_plus_gx":
+                card.put(f"Saves/{pico}", old)     # the same is no reason to fill it in unasked
+            if third is not None:
+                card.put(f"Saves/{genesis % 'J'}", third, 1_800_000_000)
+            before = card.files()
+            asked = "both" if to == "genesis_plus_gx" else "unsure"
+            assert card.ask(disc, to, from_, "b")[:2] == (3, [asked]) and card.files() == before, (third, to)
+            assert card.ask(disc, to, from_, "s")[:2] == (0, [asked])
+    # All three differ: a guess too.
+    cd()
+    for region in "UEJ":
+        card.put(f"Saves/{genesis % region}", memory(region))
+    assert card.ask(disc, "picodrive", "genesis_plus_gx", "b")[1] == ["unsure"]
+    # A sync was cut: the old one that is left was not played. Also another player's.
+    for place in ("Bird/sync/stage", "Bird/players/p2/sync/stage"):
+        for done in (1, 2, 3):
+            cd("UEJ")
+            for region in "UEJ"[:done]:
+                card.put(f"Saves/{genesis % region}", played)
+            card.put(place + "/0", played)
+            assert card.ask(disc, "picodrive", "genesis_plus_gx", "b")[1] == ["both" if done == 3 else "unsure"], done
+            card.put(place + "/0", memory("another"))       # left over from another game
+            assert card.ask(disc, "picodrive", "genesis_plus_gx", "b")[1] == ["both"]
     # An older number beside the live one stays, and the live one goes.
     cd("U")
     card.put(points.replace("_s1", "_s0") + ".state.auto", b"ancient")

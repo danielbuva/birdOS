@@ -62,7 +62,7 @@ static enum answer ask(enum question q, const struct side *old, const struct sid
     if (!open_screen())
         return BACK;
     dates[0][0] = dates[1][0] = 0;
-    kit_page(q == BOTH || q == EITHER ? "WHICH SAVE DO YOU WANT?" : q == CANNOT ? "THE SAVE STAYS BEHIND" : q == FIRST_THERE ? "ONE STEP FIRST" : "BRING YOUR SAVE ALONG?");
+    kit_page(q == BOTH || q == EITHER ? "WHICH SAVE DO YOU WANT?" : q == CANNOT || q == UNSURE ? "THE SAVE STAYS BEHIND" : q == FIRST_THERE ? "ONE STEP FIRST" : "BRING YOUR SAVE ALONG?");
     if (q == BOTH || q == EITHER) {
         snprintf(text, sizeof(text), q == EITHER ? kit_word("This game now runs with %s. %s has another save of it. "
                  "The one you don't pick is kept.") : kit_word("This game now runs with %s. It ran with %s last, and both have a save. "
@@ -85,7 +85,8 @@ static enum answer ask(enum question q, const struct side *old, const struct sid
         labels[0] = "START WITHOUT IT";
         labels[1] = "BACK TO THE MENU";
     } else {
-        snprintf(text, sizeof(text), kit_word("Your save was made with %s, and %s can't use it. It stays there, and "
+        snprintf(text, sizeof(text), q == UNSURE ? kit_word("There are several saves of this game from %s, and it is not "
+                 "clear which is the last. They stay there.") : kit_word("Your save was made with %s, and %s can't use it. It stays there, and "
                  "comes back when you switch back."), name_of(old->core), name_of(new->core));
         labels[0] = "START THE GAME";
         labels[1] = "BACK TO THE MENU";
