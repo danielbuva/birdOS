@@ -1,6 +1,6 @@
 # Kept code: the laboratory
 
-**An experiment. In no build, installed on no unit; timed once on handheld B with the test disc.** What it is for and what it found:
+**An experiment. In no build, installed on no unit; timed on handheld B with the test disc, and counted there in three games.** What it is for and what it found:
 [docs/KEPT_CODE.md](../../../docs/KEPT_CODE.md). This page says how to run it again.
 
 Flycast translates the Dreamcast's code quickly while the game runs. These tools translate the
@@ -113,10 +113,11 @@ uses one process for each program.
 
 ## On a handheld
 
-Two kits are ready in the project's shared files, under `kept-code/`, with a guide of their
-own: `a53kept` times the eight kinds of test work with and without kept code and needs no
-game, and `keptcount` counts in real games with `BIRD_KEPT_COUNT`. Both go through the thread
-that owns the unit. Their scripts are in [kit](kit): `run.sh` and `read.py` for the timing,
+Two kits are in the project's shared files, under `kept-code/`, with a guide of their own:
+`a53kept` times the eight kinds of test work with and without kept code and needs no game,
+and `keptcount` counts in real games with `BIRD_KEPT_COUNT`. Both ran on B on 2026-12-25;
+what they found is in [the page](../../../docs/KEPT_CODE.md#on-handheld-b). Both go through
+the thread that owns the unit. Their scripts are in [kit](kit): `run.sh` and `read.py` for the timing,
 `count.sh` and `count2.py` for the counting. The rest of a kit is built files (the two cores,
 the kept code of the eight kinds) and the optimizer's own: its test disc, host and libraries,
 and its `starts.py`, `quiet.sh` and `shadow.sh` for B's lab folder, which `count.sh` is

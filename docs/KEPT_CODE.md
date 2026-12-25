@@ -1,10 +1,12 @@
 # Kept code: can a game's translated code be made well once and kept on the card?
 
-**State, 2026-12-25: an experiment. Made, proven and checked on a computer with test programs of
-our own, and timed once on handheld B with the same programs. In no build, installed on no
-unit, never run with a game.** On B kept code saved 27% of the cycles of the test's pictures,
-a little more than the cycle model had said. One thing is still unknown and needs a handheld:
-how much of a real game's translated code the first version can replace.
+**State, 2026-12-25: an experiment that stops at its second line. Made, proven and checked on a
+computer with test programs of our own, then timed and counted on handheld B. In no build,
+installed on no unit, never run with a game.** On B kept code saved 27% of the cycles of the
+test's pictures, a little more than the cycle model had said. In the openings of three games
+this version could replace 48 to 63% of the translated code's work. The line set beforehand
+was half, so by its own rule it stops here. Going on would be a new decision, and it is
+dani's.
 Tools and how to run them: [tools/a53/kept](../tools/a53/kept/README.md). The lab core:
 [flycast-kept.patch](../tools/system/flycast-kept.patch), selected by no build.
 
@@ -17,7 +19,7 @@ behaves exactly like the original?
 
 | System | Is translated code the limit? | What kept code could give |
 | --- | --- | --- |
-| Dreamcast | **Yes.** 75% of the thread that holds Soulcalibur's fight back (samples on A, today's translator) | About 10% of that thread's work beyond the optimizer's shorter translation, by calculation: between 3 and 27% |
+| Dreamcast | **It is the largest part**: 75% of the thread that holds Soulcalibur's fight back (samples on A, today's translator). With the optimizer's shorter translation no scene is known yet where that thread is still the limit: in three openings on B it was drawing | At best about 9% of that thread's work beyond the optimizer's shorter translation: 27% where it covers the code (B), and 48% of Soulcalibur's work within its reach (B) |
 | Saturn | No. 6 to 19% of the game's thread. The calls around it cost as much again | 1.5 to 5% of the thread. An ordinary, better translator comes first |
 | N64 | No sample exists. The slow games are slow for their graphics | Nothing known |
 | PSP | No. The two races measured run at 100% with PPSSPP 2.0.2 | Nothing |
@@ -38,6 +40,9 @@ On Dreamcast the answer to all four parts of the question is yes, **for test pro
 What the first version does **not** do: it does not shorten the start of a game or end the
 stutter after loading a position, because the quick translation still happens every time.
 The first answer in the thread promised that, and it was wrong. See [what is not kept](#what-is-not-kept-the-quick-translation-itself).
+And it reaches only about half of a real game: 48% of the translated code's work in
+Soulcalibur's opening, 49% in ChuChu Rocket's, 63% in Crazy Taxi's
+([counted on B](#in-three-games-on-b)).
 
 ## Where the time goes, system by system
 
@@ -53,11 +58,14 @@ thread is the limit**.
 The calculation for kept code: if the optimizer's 24% came out of translated code, that code is
 now about two thirds of the game thread, (75 - 24) / (100 - 24). Where kept code covers the
 code it saves 25% of the translated cycles in the model and 27% of a whole picture's cycles
-on B ([below](#on-handheld-b)). If it covers 60% of a real game's translated work, that is
-0.67 x 0.6 x 0.25 = 10% of the thread. With 40% covered and the smallest saving B measured,
-9%, it is under 3%. With 90% and the largest, 45%, it is 27%. **How much it covers in a real
-game is the unknown**, and the counting kit below measures it. Together with the optimizer's
-translation, 10% would make it a third less work a picture than today.
+on B ([below](#on-handheld-b)). How much of a real game it covers was the unknown. Before the
+count the guess was 60%: 0.67 x 0.6 x 0.25 = 10% of the thread, with a range of 3 to 27%.
+B's count says this version can reach 48% of the work in Soulcalibur's opening and 63% in
+Crazy Taxi's ([below](#in-three-games-on-b)). That makes 0.67 x 0.48 x 0.27 = **9% of the
+thread in Soulcalibur** and 11% in Crazy Taxi, and only if every block within reach lands in
+a piece that gains as much as on the test disc. That is about the most this version can give.
+Together with the optimizer's translation it would be just under a third less work a
+picture than today.
 
 **Saturn** (the optimizer's samples on B, share of the game thread's busy time):
 
@@ -212,6 +220,60 @@ more than about four fifths of the calls. Everything else goes the old way.
 
 The first stop line, under 10% over the eight kinds, is passed with 27%.
 
+### In three games on B
+
+How much of a real game could this version replace? B's owner ran the counting kit on B
+(2026-12-25): each game's own opening for four minutes with no key pressed, twice, with a
+core from the device recipe that only counts. No kept code ran. The files hold numbers only,
+and the sums that compare two sessions never left the handheld. "Work" is the translated
+code's work in this processor's instructions: how often a time slice ended in a block, times
+the block's instructions for one of the console's cycles. Counting slice ends alone would
+mislead: 56 to 80% of them fall in blocks with a constant beside the code that are only 12
+to 20% of the work, most likely loops that wait.
+
+| | Soulcalibur | Crazy Taxi | ChuChu Rocket |
+| --- | ---: | ---: | ---: |
+| Blocks translated in four minutes | 21,890 | 16,276 | 8,178 |
+| **Work in blocks this version could replace** | **47.8%** | **62.8%** | **48.6%** |
+| Of that work, loads and stores of the console's registers | 42.8% | 42.6% | 41.3% |
+| First thing in the way: a branch inside the block | 31.2% in 177 blocks | 17.9% in 140 | 19.2% in 87 |
+| A constant beside the code | 12.8% | 12.0% | 20.1% |
+| An instruction the checker does not know | 6.0% | 2.9% | 0 |
+| A call to a helper | 0.9% | 0.5% | 6.1% |
+| An access that faulted | 0.5% | 2.8% | 2.4% |
+| Not plain code in memory | 0.8% | 1.0% | 3.6% |
+| Work in blocks that came back the same in the second session | 98.5% | 97.9% | 96.2% |
+| The same, of the work that could be replaced | 99.4% | 98.3% | 99.7% |
+| Blocks that hold half, 80% and 90% of the work | 22, 153, 423 | 42, 236, 531 | 11, 60, 231 |
+
+What it says:
+
+- **The second stop line is missed in two games of three.** It was: under half of the work
+  within reach. Soulcalibur, the game that needs the speed, is at 48%.
+- What kept code removes is as large in games as on the test disc: 41 to 43% of the work
+  within reach only carries the console's registers to and from memory (test disc: 38%).
+- **Keeping works.** 96.2 to 98.5% of the work comes back in blocks that are byte for byte
+  the same at the next start, and 98.3 to 99.7% of the work within reach. A file made in
+  one session fits the next.
+- The work is in few blocks: 423 hold 90% of Soulcalibur's opening. A file for them would
+  be about 0.2 MB. The estimate [below](#size), from samples of the fight on A, is 0.8 MB
+  for 1,651 blocks.
+- **One thing holds most of the rest: a branch inside a block**, in under 200 blocks a
+  game. The quick translator makes one in exactly two cases
+  (`rec_arm64.cpp` of the pinned source, which the optimizer's patches leave as it is): a
+  shift by an amount that a register holds, and the test before a display list is sent
+  through the store queues, which then calls into the core. The count names only the first
+  thing in the way of a block, so it cannot say which of the two it is, or what else is in
+  the same block.
+
+If every branch inside were handled and nothing else stood in those blocks, the reach would
+be 79% in Soulcalibur, 81% in Crazy Taxi and 68% in ChuChu Rocket. With the constants too it
+would be 88 to 93%. Those are upper ends, not results.
+
+What the count does not cover: these are openings that play by themselves. A fight or a race
+with someone playing was not counted and may differ. And work here is counted in
+instructions, not in time.
+
 ### Checks
 
 | Check | Result |
@@ -264,7 +326,17 @@ want of one number, how many blocks a game translates after a load.
 
 The counting mode below reports how many blocks a session translates by which time, how often
 the code area was emptied and how many blocks come back identical. Those are the first numbers
-both ideas need.
+both ideas need, and B has them for three openings ([the count](#in-three-games-on-b)):
+
+| | Soulcalibur | Crazy Taxi | ChuChu Rocket |
+| --- | ---: | ---: | ---: |
+| Blocks translated in the first 9 seconds of game time | 7,748 | 6,031 | 5,399 |
+| In four minutes | 21,904 | 16,338 | 8,188 |
+| Blocks of the second session that are the same as in the first | 21,136 of 21,859 | 15,537 of 16,276 | 7,543 of 8,178 |
+
+The code area was emptied five times in every session, all in the first 9 seconds. So 92 to
+97% of a session's quick translations could be reused as they are at the next start. Why
+the others differ was not looked at, and no position was loaded in these sessions.
 
 ## Where the time to make it comes from
 
@@ -369,7 +441,7 @@ the unit. Their scripts are in [tools/a53/kept/kit](../tools/a53/kept/kit).
 | Kit | What it answers | Needs | Stop if | State |
 | --- | --- | --- | --- | --- |
 | `a53kept` | Is the model right? The eight kinds with the optimizer's core, the patched core, and kept code, three rounds, cycles from the processor's own counter | 15 minutes, 60 MB in memory, no game | Kept code saves under 10% of the whole run, where the model says 13 to 36% | **Passed on B: 27%** ([above](#on-handheld-b)) |
-| `keptcount` | How much of a real game's translated work lies in blocks this version can replace, what is in the way for the rest, and how many blocks come back identical in a second session | A core built by the device recipe with the patch, two sessions of four minutes a game | Under half of the work can be replaced in the games that need speed | Queued on B for 2026-12-25: Soulcalibur, Crazy Taxi and ChuChu Rocket, with a core that B's owner built by the device recipe |
+| `keptcount` | How much of a real game's translated work lies in blocks this version can replace, what is in the way for the rest, and how many blocks come back identical in a second session | A core built by the device recipe with the patch, two sessions of four minutes a game | Under half of the work can be replaced in the games that need speed | **Missed on B in two games of three: 48%, 63%, 49%** ([above](#in-three-games-on-b)) |
 
 `keptcount` writes numbers only. Its second file, one sum per block for comparing two
 sessions, is deleted on the handheld. The timing kit's first try on B failed at once, because
@@ -377,13 +449,28 @@ the handhelds have no `taskset`, and its reader called the empty table "same res
 owner pinned the runs another way. The script now uses Python for that, tries one run first,
 and an empty or partial table is a failure.
 
-If the counting passes too, the order is: the profile on the handheld, the checker in C, the
-maker on the handheld, and only then a real game with kept code.
+**By these lines the first version stops here.** It is faster where it covers the code, and
+it covers about half of a game. What it would give a real game, 9% of Soulcalibur's game
+thread at best, shows as pictures only where that thread is the limit, and with the
+optimizer's translator no game is known yet where it is.
+
+If someone goes on, the order is:
+
+1. One more count on B, an hour: every thing in the way of a block, not only the first, and
+   which of the two branches it is.
+2. Teach the maker and the prover a branch inside a block, then a call to the slow way, then
+   a constant beside the code. Each is checked as before: proof, random programs, timing.
+3. Guess one target of a call through a pointer, and only above four fifths
+   ([above](#on-handheld-b)).
+4. The profile, the maker and the checker on the handheld, so that nothing of a game leaves
+   the card. Only then a real game with kept code, in a scene where the game thread is the
+   limit.
 
 ## Limits of this version
 
 - A block stays out if it calls into the core, loads a constant that lies beside its code,
-  branches inside, or has an access that faulted. Display lists go through the store queues,
+  branches inside, or has an access that faulted. In three games' openings that is 37 to 52%
+  of the work ([counted on B](#in-three-games-on-b)). Display lists go through the store queues,
   which are no plain memory: those accesses fault once and become calls, so such loops get
   nothing yet. That one write was 6% of Soulcalibur's emulation thread on B. Letting a call to
   the slow way into a piece is the first thing to add. To the prover every access is already
