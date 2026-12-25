@@ -43,16 +43,34 @@ struct quick_style {
     u8 letters; /* 0: capitals, 1: Title Case, 2: small */
 };
 
+#define QUICK_RANDOM 0U       /* the other rows are nodes of the menu */
+#define QUICK_BRIGHTNESS 255U
 #define QUICK_ROWS 5
 struct quick_view {
     const char *title, *open, *back;  /* open: what A does on the chosen row */
     const char *label[QUICK_ROWS];    /* in the menu's capitals */
+    u8 what[QUICK_ROWS];              /* the row's node, QUICK_RANDOM, _BRIGHTNESS */
     char value[8];                    /* the brightness, as "45%" */
     char battery[8];                  /* "64%", or empty */
     u8 count, at, light;              /* light: the brightness row, or QUICK_ROWS */
 };
 
 struct quick_rect { int x0, y0, x1, y1; };
+
+/* A look that keeps its screen in ordinary memory draws the panel there and
+ * hands it over: the panel goes to fb and the art keeps what fb had. */
+#if defined LOOK_PANEL_DRAWS || defined LOOK_PANEL_SURPRISE
+static __attribute__((noinline, minsize)) void quick_swap(u32 *art, struct quick_rect at) {
+    for (int y = at.y0; y < at.y1; y++)
+        for (int x = at.x0; x < at.x1; x++) {
+            u32 *out = (u32 *)(void *)fb + y * (int)RG34XX_FB_WIDTH + x;
+            u32 *in = art + y * (int)RG34XX_FB_WIDTH + x;
+            u32 drawn = *in;
+            *in = *out;
+            *out = drawn;
+        }
+}
+#endif
 
 struct quick_glyph {
     const u8 *mask;

@@ -1,7 +1,7 @@
 # Duckling: a menu for ages 2 to 4
 
 A [look](../../docs/FRONTENDS.md#adding-a-look) for a child who cannot read. One big friend stands on a cushion by a pond.
-Left and Right go to the next one, A opens it, and every other button makes it hop. A duckling keeps the child company.
+Left and Right go to the next one, A opens it, Menu shows a present that A opens on a random favorite, and every other button makes it hop. A duckling keeps the child company.
 
 **State: in the source, on no unit, in no build.** Seen on a computer and in the emulated handheld only.
 
