@@ -1,0 +1,202 @@
+From 0ada5167743f6d719bfcca9b0f05f4e19760164a Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Fri, 25 Dec 2026 18:15:17 +0000
+Subject: [PATCH] DraStic: its own 3D settings hold, and cards from before get
+ them back once
+
+start_drastic.sh took a missing line in system.cfg as off and the one we ship
+has none, so every start wrote hires_3d and threaded_3d as 0 over DraStic's 1.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0197URDdz6dyeQeXTUnBp6TE
+---
+ docs/DSPERATE.md              | 16 +++++++++++++++-
+ docs/GAMING_STACK.md          |  3 ++-
+ docs/NEXT_BUILD.md            |  3 +++
+ tools/system/check-drastic.py | 35 +++++++++++++++++++++++++++++++++--
+ tools/system/start_drastic.sh | 25 +++++++++++++++++++------
+ 5 files changed, 72 insertions(+), 10 deletions(-)
+
+diff --git a/docs/DSPERATE.md b/docs/DSPERATE.md
+index f12228e0..135e0f69 100644
+--- a/docs/DSPERATE.md
++++ b/docs/DSPERATE.md
+@@ -425,7 +425,7 @@ handheld. Nothing below is in a build.
+ | Position kept when leaving | Written: `autosave` and `autoload`, with the rule that a save made since then counts more ([save-shared](../tools/dsperate/save-shared.patch)). DraStic keeps no position | On B program and session were gone 0.3 s after Select + Start, with the position written to memory. The time the card needs for its 6 MB comes on top and is being measured. RetroArch hands that to [a writer behind the menu](RETURN_PATH.md) |
+ | After sleep | Open | Standby freezes the game and a long one ends it like leaving. Try both on B: sound, clock, position |
+ | Layouts, touch by stick | Written: [birdos.ini](../tools/dsperate/birdos.ini) with DraStic's side by side screens, R3 to touch, L2 and R2 for the layout, L3 for its own menu, as in ROCKNIX's settings for this handheld | Pen speed compared by hand |
+-| 3D sharpness | A pair of pictures from B, same place on a track: DraStic's edges are smoother, the difference is small on this screen. dani picks | Our DraStic settings draw 3D at four times the dots. DSperate does that only on the GPU with Vulkan, which we lack |
++| 3D sharpness | A pair of pictures from B, same place on a track: DraStic's edges are smoother, the difference is small on this screen. dani picks | DraStic draws 3D at four times the dots, [on birdOS only from build 22 on](#drastics-3d-settings). DSperate does that only on the GPU with Vulkan, which we lack |
+ | In-game menu | Written: DSperate is the third host of [our menu](GAME_MENU.md), with save, load, restart and all settings (its own menu). A locked handheld gets no menu of DSperate's | Seen on B: opens in 22 to 50 ms, closes in 80, save and load work. The first save stood still for 1.4 s ([first-state](../tools/dsperate/first-state.patch) repairs it). DraStic can't save from our menu, DSperate can |
+ | Sound for 30 minutes | Open. In a first run of 35 s the queue ran dry 7 times, at the start and after the menu and the saved position; both causes repaired | Count of dry queues over 30 minutes in two games, and in both modes |
+ | Memory | DSperate on B: 62 MB, and PipeWire 13 | DraStic with the same game |
+@@ -618,6 +618,20 @@ frames N to 2N take the "complete" phase alone; its copy to the screen, about 0.
+ is in it. Frames 1,800 to 3,600 come out the same as the difference of two warm-ups
+ (10,328 ms) and as the complete phase (10,345 ms).
+ 
++### DraStic's 3D settings
++
++2026-12-25 on B, Mario Kart, pictures 1,800 to 3,600, 1416 MHz, no screen, two runs each, ms a picture:
++
++| | 3D on a thread of its own (`threaded_3d = 1`) | Without (0) |
++| --- | --- | --- |
++| 3D at the DS's size (`hires_3d = 0`) | 5.71 and 6.35 | 7.43 and 8.06 |
++| Four times the dots (1) | 8.41 and 9.71 | 10.84 and 11.68 |
++
++DraStic's own file has both on. Up to build 21 our starter wrote both as 0 at every start, because it took
++a line missing in `system.cfg` as "off", so owners got the top right cell. From build 22 a missing
++line leaves the setting to DraStic's own menu, and a card from before gets both back once.
++A line in `system.cfg` (`nds.hires_3d=0`, or for one game) still wins.
++
+ DSperate varies by up to 30% between identical starts of the SDL program (13.1, 8.9,
+ 9.7 and 9.4 ms), DraStic within 1%. The cause is not known. The Cortex-A53 build is
+ no faster than the generic one.
+diff --git a/docs/GAMING_STACK.md b/docs/GAMING_STACK.md
+index 758bc81f..e6c5a6ad 100644
+--- a/docs/GAMING_STACK.md
++++ b/docs/GAMING_STACK.md
+@@ -113,7 +113,8 @@ values predate the new [audio session](AUDIO_SESSION.md).
+ | `audio_driver` | alsathread on B; managed sessions write `pipewire` in the development build | Native PipeWire stream; no ALSA plugin or extra worker | Check routes, underruns and first sound on C |
+ | PPSSPP frame skip | Automatic, at most 3 | A late picture is left out, so sound and speed hold | Fixed at 1 if more games run better that way |
+ | DraStic frame skip | automatic, 3 | Same | Off where the game holds speed |
+-| DraStic `hires_3d` | 1 | Four times the 3D pixels | Per mode |
++| DraStic `hires_3d` | 0 up to build 21, written by our starter; DraStic's own 1 from 22 | Four times the 3D pixels | Per mode |
++| DraStic `threaded_3d` | The same: 0 up to 21, 1 from 22 | 3D on a thread of its own, about 2 ms less a picture in Mario Kart | Keep |
+ | CPU governor in play | performance | 1416 MHz for a Game Boy game and a Dreamcast game alike | Per profile |
+ 
+ The Game Boy probe measured 41.03 ms from injected press to the next queued
+diff --git a/docs/NEXT_BUILD.md b/docs/NEXT_BUILD.md
+index d2bf9a41..a41979e2 100644
+--- a/docs/NEXT_BUILD.md
++++ b/docs/NEXT_BUILD.md
+@@ -59,6 +59,9 @@ and checked by the freeze. The system draws one only after a choice in the Game
+ - **22 goes only over 21, or over USB with `main`'s updater.** 20's own updater refuses a build with `START`. So B needs 21 first.
+ - **A build that shows the menu but never gets applications ready is not counted** when a person switches it off normally. The way back from it is Manage > Software > Updates, or L2+R2 at the start.
+ 
++- **DS games in DraStic look sharper, for the build's notes.** Up to 21 every start wrote DraStic's `hires_3d` and `threaded_3d` as 0, because
++  `system.cfg` has no line for them. From 22 a missing line leaves DraStic's own setting alone, a change in its menu lasts, and cards from before get
++  both back once (`start_drastic.sh`, [what it costs](DSPERATE.md#drastics-3d-settings)).
+ - **Found on C with build 20 and repaired after 21 was frozen:** ports start the quick way and get the in-game menu, and a guide's `.txt` beside a PSP or DS game
+   no longer takes that game's menu away (`2f885849`, tried on C); the game switch sees a second card's games (`6b24f99a`) and
+   shows the next game's name in RetroArch while Menu is held, which zoom and brightness need as well (RetroArch from `main`, [why](GAME_SWITCH.md#on-c)).
+diff --git a/tools/system/check-drastic.py b/tools/system/check-drastic.py
+index 2320ee73..a6ea6867 100644
+--- a/tools/system/check-drastic.py
++++ b/tools/system/check-drastic.py
+@@ -139,12 +139,43 @@ sed() { [[ $1 == -i ]] || exit 3; shift; command sed -i '' "$@"; }
+     settings.write_text(base + f'nds["{game.name}"].shader=\n')
+     launch()
+     assert cfg.is_symlink() and cfg.read_text() == first
++    # Without a line in system.cfg the settings are the player's: whatever
++    # DraStic's own menu left there stays.
+     settings.unlink()
++    quiet = "nds.shader=lcd\nnds.microphone_sensitivity=2\n"
++    marker = profile / "own-3d-settings"
++    assert marker.exists()
++    for text in (None, quiet):
++        if text:
++            settings.write_text(text)
++        for hires, threaded, follow in ((0, 0, 0), (0, 1, 1), (1, 0, 0), (1, 1, 1)):
++            theirs = (f"hires_3d = {hires}\nthreaded_3d = {threaded}\n"
++                      f"fix_main_2d_screen = {follow}\nbackup_in_savestates = 1\nfirmware.language = 1\n")
++            cfg.write_text(theirs)
++            launch(before='sed() { exit 3; }')
++            assert cfg.read_text() == theirs
++    # A card from before: builds up to 21 wrote both zeros. They go once.
++    zeros = "hires_3d = 0\nthreaded_3d = 0\nfix_main_2d_screen = 0\nbackup_in_savestates = 1\nfirmware.language = 1\n"
++    ones = zeros.replace("hires_3d = 0\nthreaded_3d = 0", "hires_3d = 1\nthreaded_3d = 1")
++    marker.unlink()
++    cfg.write_text(zeros)
++    launch(False, 'sed() { return 1; }')
++    assert not marker.exists() and cfg.read_text() == zeros
++    launch()
++    assert marker.exists() and cfg.read_text() == ones
++    cfg.write_text(zeros)
++    launch()
++    assert cfg.read_text() == zeros
++    # A line in system.cfg wins over the repair too.
++    marker.unlink()
++    settings.write_text(quiet + "nds.hires_3d=0\n")
+     launch()
+-    assert cfg.read_text() == first.replace("threaded_3d = 1", "threaded_3d = 0")
++    assert cfg.read_text() == ones.replace("hires_3d = 1", "hires_3d = 0")
++    # A failure leaves everything as it was.
+     settings.write_text(base)
++    cfg.write_text(zeros)
+     launch(False, 'awk() { return 1; }')
+-    assert cfg.read_text() == first.replace("threaded_3d = 1", "threaded_3d = 0")
++    assert cfg.read_text() == zeros
+     launch()
+     assert cfg.read_text() == first
+ 
+diff --git a/tools/system/start_drastic.sh b/tools/system/start_drastic.sh
+index f70d9a7b..1b67747b 100755
+--- a/tools/system/start_drastic.sh
++++ b/tools/system/start_drastic.sh
+@@ -124,6 +124,11 @@ code= wrote=1 games=
+ if [[ -n $code ]]; then { read -r games </storage/bird-data/Bird/state/game-language; } 2>/dev/null; fi
+ if [[ $games == off ]]; then code=; fi
+ { IFS= read -r wrote <language-from-menu; } 2>/dev/null
++# DraStic's own menu decides about its 3D, unless system.cfg has a line for it.
++# Up to build 21 a missing line switched both 3D settings off at every start, so
++# they come back once. The file beside the settings says that this was done.
++restore=1
++[[ ! -e own-3d-settings ]] || restore=0
+ case $code in
+     fr) language=2 ;;
+     de) language=3 ;;
+@@ -131,7 +136,8 @@ case $code in
+     es) language=5 ;;
+     *) language=1 ;;
+ esac
+-options=$(BIRD_GAME="$game" LC_ALL=C awk -v language="$language" -v wrote="$wrote" '
++options=$(BIRD_GAME="$game" LC_ALL=C awk -v language="$language" -v wrote="$wrote" \
++    -v restore="$restore" '
+     function setting(key,    i, v) {
+         for (i = 1; i <= 5; i++) {
+             v = values[prefix[i] key]
+@@ -139,6 +145,13 @@ options=$(BIRD_GAME="$game" LC_ALL=C awk -v language="$language" -v wrote="$wrot
+         }
+         return ""
+     }
++    function choice(key, now,    v) {
++        v = setting(key)
++        if (length(v)) now = v == "1"
++        else if (restore && key != "follow_3d_renderer") now = 1
++        if ($3 != now) dirty = 1
++        return now + 0
++    }
+     BEGIN {
+         prefix[1] = "nds[\"" ENVIRON["BIRD_GAME"] "\"]."
+         prefix[2] = "nds."
+@@ -155,15 +168,14 @@ options=$(BIRD_GAME="$game" LC_ALL=C awk -v language="$language" -v wrote="$wrot
+         }
+         next
+     }
+-    /^hires_3d = /          { if ($3 != (setting("hires_3d") == "1")) dirty = 1 }
+-    /^threaded_3d = /       { if ($3 != (setting("threaded_3d") == "1")) dirty = 1 }
+-    /^fix_main_2d_screen = / { if ($3 != (setting("follow_3d_renderer") == "1")) dirty = 1 }
++    /^hires_3d = /          { hires = choice("hires_3d", $3) }
++    /^threaded_3d = /       { threaded = choice("threaded_3d", $3) }
++    /^fix_main_2d_screen = / { follow = choice("follow_3d_renderer", $3) }
+     /^firmware.language = / { if ($3 != wrote) language = $3; else if ($3 != language) dirty = moved = 1 }
+     END {
+         print setting("microphone_sensitivity")
+         print setting("shader")
+-        print (setting("hires_3d") == "1"), (setting("threaded_3d") == "1"), \
+-              (setting("follow_3d_renderer") == "1"), language, moved + 0, dirty + 0
++        print hires + 0, threaded + 0, follow + 0, language, moved + 0, dirty + 0
+     }
+ ' "$settings" "$cfg") || fail "$settings and $cfg"
+ {
+@@ -179,6 +191,7 @@ if [[ $dirty == 1 ]]; then
+         -e "s/^firmware.language = .*/firmware.language = $language/" "$cfg" || fail "$cfg"
+     [[ $moved == 0 ]] || printf '%s\n' "$language" >language-from-menu || fail "$profile/language-from-menu"
+ fi
++[[ $restore == 0 ]] || : >own-3d-settings || fail "$profile/own-3d-settings"
+ 
+ # control-gen only supplied a link to this same database and the command
+ # below. The mapper and SDL still discover and handle external controllers.
+-- 
+2.43.0
+
