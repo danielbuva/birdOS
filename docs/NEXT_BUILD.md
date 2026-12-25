@@ -33,7 +33,8 @@ BIRD_SOURCE_VOLUME=bird-source-21 BIRD_CACHE_VOLUME=<volumes of 20> \
 ```
 
 It makes the image and a new pair of volumes, copies the checked downloads, fetches what is new and
-stops after the two bases. About 45 minutes for the bases (measured on build 19) plus the downloads.
+stops after the two bases. An older download of the same name (`providers/reader-libarchive.tar`, every
+core) is replaced once the locked one is here. Nothing has to be deleted first, but no older build may use the same download folder meanwhile. About 45 minutes for the bases (measured on build 19) plus the downloads.
 Space: a pair of volumes as large as the one before it (`docker system df -v`); the Mac had 283 GB
 free on 2026-12-25. If a base fails, the same command with `base base` tries it again. Nothing is signed.
 
