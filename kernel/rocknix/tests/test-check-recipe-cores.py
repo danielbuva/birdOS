@@ -173,10 +173,29 @@ with tempfile.TemporaryDirectory() as tmp:
     (recipe / "parallel-direct.patch").write_text(diff("notes.txt", colours, direct))
     aside = before.replace("stage=raw", "stage=aside")
     (recipe / "parallel-aside.patch").write_text(diff("notes.txt", direct, aside))
+    small = before.replace("stage=raw", "stage=small")
+    (recipe / "parallel-small.patch").write_text(diff("notes.txt", aside, small))
+    screen = before.replace("stage=raw", "stage=screen")
+    (recipe / "parallel-screen.patch").write_text(diff("notes.txt", small, screen))
     again = before.replace("stage=raw", "stage=again")
-    (recipe / "parallel-again.patch").write_text(diff("notes.txt", aside, again))
+    (recipe / "parallel-again.patch").write_text(diff("notes.txt", screen, again))
+    edges = before.replace("stage=raw", "stage=edges")
+    (recipe / "parallel-edges.patch").write_text(diff("notes.txt", again, edges))
     ordinary = before.replace("stage=raw", "stage=ordinary")
-    (recipe / "parallel-ordinary.patch").write_text(diff("notes.txt", again, ordinary))
+    (recipe / "parallel-ordinary.patch").write_text(diff("notes.txt", edges, ordinary))
+    fog = before.replace("stage=raw", "stage=fog")
+    (recipe / "parallel-fog.patch").write_text(diff("notes.txt", ordinary, fog))
+    factor5 = before.replace("stage=raw", "stage=factor5")
+    (recipe / "parallel-factor5.patch").write_text(diff("notes.txt", fog, factor5))
+    pixels = before.replace("stage=raw", "stage=pixels")
+    (recipe / "parallel-pixels.patch").write_text(diff("notes.txt", factor5, pixels))
+    (recipe / "parallel-late.patch").write_text(diff("late.txt", "", "left alone\n"))
+    (recipe / "parallel-leave.patch").write_text(diff("leave.txt", "", "at once\n"))
+    (recipe / "parallel-dots.patch").write_text(diff("dots.txt", "", "applied\n"))
+    (recipe / "parallel-twice.patch").write_text(diff("twice.txt", "", "applied\n"))
+    (recipe / "parallel-rows.patch").write_text(diff("rows.txt", "", "applied\n"))
+    (recipe / "parallel-wrap.patch").write_text(diff("wrap.txt", "", "applied\n"))
+    (recipe / "parallel-haze.patch").write_text(diff("haze.txt", "", "applied\n"))
     (recipe / "cores.lock").write_text("\n".join(rows) + "\n")
     (recipe / "disc").mkdir()
     (recipe / "disc/disc-fast.py").write_text('import sys\nopen(sys.argv[1] + "/disc-fast", "x").close()\n')
@@ -239,7 +258,14 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (work / "src/dep/generated/driverlist.h").read_text() == before.replace("stage=raw", "stage=numbered")
     work = fresh("parallel")
     stage_core(inputs, work, vendor, "mupen64plus_next", recipe)
-    assert (work / "notes.txt").read_text() == ordinary
+    assert (work / "notes.txt").read_text() == pixels
+    assert (work / "leave.txt").read_text() == "at once\n"
+    assert (work / "dots.txt").read_text() == "applied\n"
+    assert (work / "twice.txt").read_text() == "applied\n"
+    assert (work / "rows.txt").read_text() == "applied\n"
+    assert (work / "wrap.txt").read_text() == "applied\n"
+    assert (work / "haze.txt").read_text() == "applied\n"
+    assert (work / "late.txt").read_text() == "left alone\n"
     assert (work / GL_FUNCTIONS).read_bytes() == renderer.encode()
     assert (work / GLIDEN / "PluginAPI.c").read_bytes() == files.encode()
     assert sorted(p.name for p in work.glob("mupen64plus-*")) == [

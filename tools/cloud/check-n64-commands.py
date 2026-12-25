@@ -225,7 +225,8 @@ def aside(scene, shown=False):
     cmd(0xED000000, 1280 << 12 | 960)
     scene.pixels(SHADE)
     scene.shape(150, 40, 32, 32, BLUE)
-    scene.want(0, 0, 32, 32, BACK, "the place where the small picture would lie on the screen")
+    # GLideN64 leaves the first four columns black, as a console does
+    scene.want(4, 0, 28, 32, BACK, "the place where the small picture would lie on the screen")
     scene.want(150, 40, 32, 32, BLUE, "a shape from after it")
     if shown:
         scene.pixels(TEXTURE)
@@ -237,6 +238,158 @@ def aside(scene, shown=False):
 def shown(scene):
     """The same as a texture on a shape: so a shadow gets onto the ground."""
     aside(scene, True)
+
+
+def figure(scene):
+    """Shapes in small pictures of the three kinds the chip draws to, each then laid on the screen."""
+    cmd, at = scene.cmd, scene.at
+    scene.shape(20, 40, 32, 32, RED)
+    scene.want(20, 40, 32, 32, RED, "a shape from before the small pictures")
+    for number, (kind, bits, color, seen, what) in enumerate((
+            (0, 2, GREEN, GREEN, "a colour in two bytes"), (0, 3, YELLOW, YELLOW, "a colour in four bytes"),
+            (4, 1, sprites.GREY, sprites.GREY, "a byte of light"))):
+        small, place = scene.keep(bytes(32 * 32 * 4)), kind << 21 | bits << 19
+        cmd(0xE7000000)
+        cmd(0xFF000000 | place | 31, small)
+        cmd(0xED000000, 32 * 4 << 12 | 32 * 4)
+        cmd(0xEF000000 | 3 << 20)
+        cmd(0xF7000000, 0)
+        cmd(0xF6000000 | 31 * 4 << 12 | 31 * 4, 0)
+        cmd(0xDC080008, scene.keep(struct.pack(">8h", 64, 64, 0x1FF, 0, 64, 64, 0x1FF, 0)))
+        scene.pixels(SHADE)
+        scene.shape(80, 60, 160, 120, color)                # a half of the picture each way
+        cmd(0xE7000000)
+        cmd(0xFF000000 | 2 << 19 | at.WIDTH - 1, at.FB)
+        cmd(0xED000000, 1280 << 12 | 960)
+        cmd(0xDC080008, scene.view())
+        scene.pixels(TEXTURE)
+        cmd(0xFCFFFFFF, 0xFFFCF279)                         # the texture with its own alpha
+        cmd(0xFD000000 | place | 31, small)
+        line = (32 << min(bits, 2) >> 1) // 8
+        cmd(0xF5000000 | place | line << 9, 7 << 24)
+        cmd(0xE6000000)
+        cmd(0xF4000000, 7 << 24 | 31 * 4 << 12 | 31 * 4)
+        cmd(0xE7000000)
+        cmd(0xF5000000 | place | line << 9, 2 << 18 | 5 << 14 | 2 << 8 | 5 << 4)
+        cmd(0xF2000000, 31 << 14 | 31 << 2)
+        cmd(0xD7000002, 0xFFFFFFFF)
+        x = 80 + 60 * number
+        scene.shape(x, 100, 32, 32, BLUE, inside=(32, 32))
+        scene.want(x + 8, 108, 16, 16, seen, f"the figure, {what}")
+        scene.want(x, 100, 32, 8, (0, 0, 0), f"what is around it, {what}")
+        if bits == 2:
+            scene.pixels(TEXTURE, CLEAR)
+            cmd(0xFCFFFFFF, 0xFFFCF279)
+            scene.shape(x, 160, 32, 32, BLUE, inside=(32, 32))
+            scene.want(x + 8, 168, 16, 16, seen, "the figure cut out")
+            scene.want(x, 160, 32, 8, BACK, "nothing around the figure cut out")
+        cmd(0xD7000000)
+
+
+def screen(scene):
+    """The picture drawn so far, taken as a texture: a screen in the scene, or the picture behind a pause menu."""
+    cmd, at = scene.cmd, scene.at
+    scene.shape(100, 40, 32, 32, RED)
+    scene.want(100, 40, 32, 32, RED, "a shape")
+    cmd(0xE7000000)
+    cmd(0xFD000000 | 2 << 19 | at.WIDTH - 1, at.FB)
+    cmd(0xF5000000 | 2 << 19 | 8 << 9, 7 << 24)
+    cmd(0xE6000000)
+    cmd(0xF4000000 | 100 * 4 << 12 | 40 * 4, 7 << 24 | 131 * 4 << 12 | 71 * 4)
+    cmd(0xE7000000)
+    cmd(0xF5000000 | 2 << 19 | 8 << 9, 2 << 18 | 5 << 14 | 2 << 8 | 5 << 4)
+    cmd(0xF2000000, 31 << 14 | 31 << 2)
+    cmd(0xD7000002, 0xFFFFFFFF)
+    scene.pixels(TEXTURE)
+    scene.shape(200, 120, 32, 32, BLUE, inside=(32, 32))
+    scene.want(200, 120, 32, 32, RED, "the same place of the screen as a texture")
+
+
+def wide(scene):
+    """A picture as wide as the screen that is never shown: what stands still behind a pause menu."""
+    cmd, at = scene.cmd, scene.at
+    place = 0x300000
+
+    def whole(address, color):
+        cmd(0xE7000000)
+        cmd(0xFF000000 | 2 << 19 | at.WIDTH - 1, address)
+        cmd(0xE3000A01, 3 << 20)
+        cmd(0xF7000000, color)
+        cmd(0xF6000000 | (at.WIDTH - 1) * 4 << 12 | (at.HEIGHT - 1) * 4)
+        cmd(0xE7000000)
+        cmd(0xE3000A01, 0)
+    whole(place, 0x00010001)
+    scene.shape(100, 40, 32, 32, RED)
+    whole(at.FB, 0x00010001)
+    cmd(0xFD000000 | 2 << 19 | at.WIDTH - 1, place)
+    cmd(0xF5000000 | 2 << 19 | 8 << 9, 7 << 24)
+    cmd(0xE6000000)
+    cmd(0xF4000000 | 100 * 4 << 12 | 40 * 4, 7 << 24 | 131 * 4 << 12 | 71 * 4)
+    cmd(0xE7000000)
+    cmd(0xF5000000 | 2 << 19 | 8 << 9, 2 << 18 | 5 << 14 | 2 << 8 | 5 << 4)
+    cmd(0xF2000000, 31 << 14 | 31 << 2)
+    cmd(0xD7000002, 0xFFFFFFFF)
+    scene.pixels(TEXTURE)
+    scene.shape(200, 120, 32, 32, BLUE, inside=(32, 32))
+    scene.want(200, 120, 32, 32, RED, "the hidden picture as a texture")
+    scene.want(100, 40, 32, 32, (0, 0, 0), "the screen where the hidden picture has its shape")
+
+
+def deep(scene):
+    """Mario Tennis: the memory for depth holds a picture for a while, then depth again."""
+    cmd, at = scene.cmd, scene.at
+    place = at.FB + 0x80000
+
+    def fill(color):
+        cmd(0xE3000A01, 3 << 20)
+        cmd(0xF7000000, color)
+        cmd(0xF6000000 | (at.WIDTH - 1) * 4 << 12 | (at.HEIGHT - 1) * 4)
+        cmd(0xE7000000)
+        cmd(0xE3000A01, 0)
+
+    scene.shape(100, 40, 32, 32, RED)
+    cmd(0xE7000000)
+    cmd(0xFE000000, place)
+    cmd(0xFF000000 | 2 << 19 | at.WIDTH - 1, place)
+    fill(0x00010001)
+    scene.shape(160, 40, 32, 32, GREEN)
+    cmd(0xE7000000)
+    cmd(0xFF000000 | 2 << 19 | at.WIDTH - 1, at.FB)
+    cmd(0xFD000000 | 2 << 19 | at.WIDTH - 1, place)
+    cmd(0xF5000000 | 2 << 19 | 8 << 9, 7 << 24)
+    cmd(0xE6000000)
+    cmd(0xF4000000 | 160 * 4 << 12 | 40 * 4, 7 << 24 | 191 * 4 << 12 | 71 * 4)
+    cmd(0xE7000000)
+    cmd(0xF5000000 | 2 << 19 | 8 << 9, 2 << 18 | 5 << 14 | 2 << 8 | 5 << 4)
+    cmd(0xF2000000, 31 << 14 | 31 << 2)
+    cmd(0xD7000002, 0xFFFFFFFF)
+    scene.pixels(TEXTURE)
+    scene.shape(200, 120, 32, 32, BLUE, inside=(32, 32))
+    scene.want(100, 40, 32, 32, RED, "the shape drawn before")
+    scene.want(160, 40, 32, 32, BACK, "the screen where the picture has its shape")
+    scene.want(200, 120, 32, 32, GREEN, "the picture as a texture")
+
+
+def wiped(scene):
+    """A fill that leaves out what a console never shows, as in Ogre Battle 64: nothing may stay there."""
+    cmd = scene.cmd
+
+    def fill(color, right, bottom):
+        cmd(0xF7000000, color)
+        cmd(0xF6000000 | right * 4 << 12 | bottom * 4)
+        cmd(0xE7000000)
+
+    cmd(0xE7000000)
+    cmd(0xE3000A01, 3 << 20)
+    fill(0xF801F801, 319, 239)                              # red everywhere
+    cmd(0xED000000, 319 * 4 << 12 | 239 * 4)
+    fill(0x00010001, 319, 239)                              # black, but for a column and a row
+    fill(0xF801F801, 99, 99)                                # and a red corner, which wipes nothing else
+    cmd(0xED000000, 1280 << 12 | 960)
+    scene.want(4, 0, 92, 96, RED, "a corner filled")
+    scene.want(104, 0, 216, 240, (0, 0, 0), "the rest")
+    scene.want(317, 0, 5, 240, (0, 0, 0), "the last column")    # which starts two pixels further in
+    scene.want(0, 237, 320, 5, (0, 0, 0), "the last row")
 
 
 def forced(scene):
@@ -342,6 +495,157 @@ def near_lights(scene):
     scene.want(64, 40, 32, 32, (242, 64, 248), "a blue shape in a red light")
 
 
+def foggy(scene):
+    """Hybrid Heaven: a floor that reaches under the camera. The console cuts it off in front of the camera and
+    works out the fog there, so the corners behind the camera must not count as far away."""
+    near, far = 32, 1024
+    lens = scene.keep(scene.at.matrix([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, (far + near) / (far - near), 1],
+                                       [0, 0, -2 * far * near / (far - near), 0]]))
+    scene.cmd(0xDA380000 | 7, lens)
+    scene.cmd(0xF8000000, int.from_bytes(bytes(RED) + b"\xFF", "big"))
+    scene.cmd(0xE7000000)
+    scene.cmd(0xEF000000 | 1 << 20 | 6 << 9, 3 << 30 | 2 << 26 | SOLID & 0x33330000 | SOLID & 0xFFFF)
+    scene.mode(SMOOTH | 0x10000)
+    scene.cmd(0xDB080000, 1280 << 16 | -1024 & 0xFFFF)      # none up to 0.8 of the depth, all of it at the end
+    for number, corners in enumerate((
+            [(-600, -64, -200), (600, -64, -200), (600, -64, 240), (-600, -64, 240)],
+            [(-500, 667, 1010), (500, 667, 1010), (500, 167, 1010), (-500, 167, 1010)])):
+        place = scene.keep(b"".join(struct.pack(">hhhHhh4B", *corner, 0, 0, 0, *GREEN, 255) for corner in corners))
+        scene.cmd(0x01000000 | 4 << 12 | (number * 4 + 4) * 2, place)
+        scene.fill(number * 4)
+    scene.want(100, 160, 120, 30, GREEN, "a floor under the camera, at some distance")
+    scene.want(100, 200, 120, 34, GREEN, "the same floor at the feet")
+    scene.want(90, 45, 140, 50, RED, "a wall at the end, all fog")
+
+
+def haze(scene):
+    """BattleTanx - Global Assault: fog only over the last two hundredths of the depth. Its two numbers are so large
+    that the end is far from all fog if they aren't taken in the same measure."""
+    scene.cmd(0xDA380000 | 7, scene.keep(scene.at.matrix([[1, 0, 0, 0], [0, 4 / 3, 0, 0], [0, 0, 1, 0], [0, 0, 0, 160]])))
+    scene.cmd(0xF8000000, int.from_bytes(bytes(RED) + b"\xFF", "big"))
+    scene.cmd(0xE7000000)
+    scene.cmd(0xEF000000 | 1 << 20 | 6 << 9, 3 << 30 | 2 << 26 | SOLID & 0x33330000 | SOLID & 0xFFFF)
+    scene.mode(SMOOTH | 0x10000)
+    scene.cmd(0xDB080000, 25600 << 16 | -25344 & 0xFFFF)
+    scene.shape(16, 40, 64, 64, GREEN, depth=158)           # 158 of 160
+    scene.shape(128, 40, 64, 64, GREEN, depth=159)
+    scene.shape(240, 40, 64, 64, GREEN, depth=160)
+    scene.want(16, 40, 64, 64, GREEN, "a shape before the haze")
+    scene.want(128, 40, 64, 64, tuple(r * 96 // 255 + g * 159 // 255 for r, g in zip(RED, GREEN)), "one within the haze")
+    scene.want(240, 40, 64, 64, RED, "one at the end, all haze")
+
+
+def dots(scene):
+    """BattleTanx - Global Assault: a sign's frame, one dot wide, in a texture whose see-through colour is violet. Laid
+    out one dot of the texture for each of the picture, the console mixes no dots, though the game asks for smooth
+    textures. Beside it a tile out of a sheet of two, whose neighbour must not show either (Choro Q 64 2)."""
+    cmd = scene.cmd
+    grey, dark = (0x42, 0x42, 0x42), (0x18, 0x10, 0x20)
+
+    def load(kind, image, across, down, line, tile, palette=0):
+        """Four bits a dot are loaded as if they were eight, half as many."""
+        cmd(0xFD000000 | kind | across - 1, image)
+        cmd(0xF5000000 | kind | line << 9, 7 << 24)
+        cmd(0xE6000000)
+        cmd(0xF4000000, 7 << 24 | (across - 1) * 4 << 12 | (down - 1) * 4)
+        cmd(0xE7000000)
+        cmd(0xF5000000 | tile | line << 9, palette << 20 | 2 << 18 | 2 << 8)
+
+    def rectangle(x, y, w, h, s=0):
+        cmd(0xF2000000, (s + w - 1) * 4 << 12 | (h - 1) * 4)
+        cmd(0xE4000000 | (x + w) * 4 << 12 | (y + h) * 4, x * 4 << 12 | y * 4)
+        cmd(0xE1000000, s * 32 << 16)
+        cmd(0xF1000000, 0x04000400)
+
+    ring = [[x in (2, 13) and 2 <= y <= 13 or y in (2, 13) and 2 <= x <= 13 for x in range(16)] for y in range(16)]
+    cmd(0xE7000000)
+    cmd(0xEF000000 | 2 << 14 | 2 << 12 | 6 << 9, 0x00504240)
+    cmd(0xFCFFFFFF, 0xFFFCF279)
+    cmd(0xFD100000, scene.keep(struct.pack(">16H", 0xF83E, sprites.texel(grey), *[0xF83E] * 14)))
+    cmd(0xE8000000)
+    cmd(0xF50001F0, 7 << 24)
+    cmd(0xE6000000)
+    cmd(0xF0000000, 7 << 24 | 15 << 14)
+    cmd(0xE7000000)
+    load(2 << 21 | 1 << 19, scene.keep(bytes(row[x] << 4 | row[x + 1] for row in ring for x in range(0, 16, 2))), 8, 16, 1, 2 << 21, 15)
+    rectangle(40, 40, 16, 16)
+    cmd(0xE7000000)
+    cmd(0xEF000000 | 2 << 12 | 6 << 9, SOLID)
+    sheet = scene.keep(b"".join(struct.pack(">H", sprites.texel(dark if x < 16 or y in (0, 15) else GREEN)) for y in range(16) for x in range(32)))
+    load(2 << 19, sheet, 32, 16, 8, 2 << 19)
+    rectangle(80, 40, 16, 16, s=16)
+    scene.dots = [(40 + x, 40 + y, grey if ring[y][x] else BACK, "a frame") for y in range(16) for x in range(16)] + [
+        (80 + x, 40 + y, dark if y in (0, 15) else GREEN, "a tile") for y in range(16) for x in range(16)]
+
+
+def wrong_dots(frame, wanted):
+    """Every dot of the console's picture is four of ours, all of its colour."""
+    off = {}
+    for x, y, color, what in wanted:
+        seen = [frame[(row * 640 + column) * 4:(row * 640 + column) * 4 + 3][::-1] for row in (y * 2, y * 2 + 1) for column in (x * 2, x * 2 + 1)]
+        off.setdefault(what, []).append(any(abs(a - b) > 12 for pixel in seen for a, b in zip(pixel, color)))
+    return [f"{what} ({sum(bad)} of {len(bad)} dots wrong)" for what, bad in off.items() if any(bad)]
+
+
+def twice(scene):
+    """A texture that ends after it was laid out twice: again, or mirrored if and only if the game says so."""
+    cmd = scene.cmd
+    image = sprites.patches(scene, 16, 16, 2, 2, [RED, GREEN, BLUE, YELLOW], "colour")
+    cmd(0xE7000000)
+    cmd(0xEF000000 | 6 << 9, SOLID)
+    cmd(0xFCFFFFFF, 0xFFFCF279)
+    for number, (across, down, mirror_s, mirror_t) in enumerate(((2, 1, 0, 0), (1, 2, 0, 0), (2, 1, 1, 0), (1, 2, 0, 1), (2, 2, 0, 1), (3, 1, 0, 0))):
+        x, y = 16 + number % 4 * 72, 40 + number // 4 * 60
+        cmd(0xFD000000 | 2 << 19 | 15, image)
+        cmd(0xF5000000 | 2 << 19 | 4 << 9, 7 << 24)
+        cmd(0xE6000000)
+        cmd(0xF4000000, 7 << 24 | 15 * 4 << 12 | 15 * 4)
+        cmd(0xE7000000)
+        cmd(0xF5000000 | 2 << 19 | 4 << 9, (2 | mirror_t) << 18 | 4 << 14 | (2 | mirror_s) << 8 | 4 << 4)
+        cmd(0xF2000000, (across * 16 - 1) * 4 << 12 | (down * 16 - 1) * 4)
+        cmd(0xE4000000 | (x + across * 16) * 4 << 12 | (y + down * 16) * 4, x * 4 << 12 | y * 4)
+        cmd(0xE1000000)
+        cmd(0xF1000000, 0x04000400)
+        for row in range(down * 2):
+            for column in range(across * 2):
+                right = column % 2 ^ (mirror_s and column // 2 % 2)
+                low = row % 2 ^ (mirror_t and row // 2 % 2)
+                scene.want(x + column * 8, y + row * 8, 8, 8, (RED, GREEN, BLUE, YELLOW)[low * 2 + right],
+                           f"{across} across and {down} down{', mirrored' if mirror_s or mirror_t else ''}, field {column + 1} {row + 1}")
+
+
+def turned(scene):
+    """ISS 2000 draws the right and lower sides of a box with the left and upper ones: a mirrored texture that would only
+    repeat after 1024 dots, and places near the end of that. The texture itself is far smaller."""
+    cmd = scene.cmd
+    for number, (wide, high, line) in enumerate(((64, 24, 4), (80, 8, 5))):
+        fields = [RED, GREEN, BLUE, YELLOW, PINK]
+        image = scene.keep(bytes((x // 16 + 1) * 17 if y < 8 else 0x66 for y in range(high) for x in range(0, wide, 2)))
+        palette = scene.keep(struct.pack(">16H", *map(sprites.texel, [BACK, *fields, sprites.GREY] + [BACK] * 9)))
+        for copy in (0, 1):
+            cmd(0xE7000000)
+            cmd(0xEF000000 | (2 << 20 if copy else 0) | 2 << 14 | 2 << 12 | 6 << 9, 1 if copy else 0x00504240)
+            cmd(0xFCFFFFFF, 0xFFFCF279)
+            for first, second in ((0xFD100000, palette), (0xE8000000, 0), (0xF5000100, 7 << 24), (0xE6000000, 0),
+                                  (0xF0000000, 7 << 24 | 15 << 14), (0xE7000000, 0), (0xFD500000, image),
+                                  (0xF5500000, 7 << 24 | 1 << 18 | 9 << 14 | 1 << 8 | 9 << 4), (0xE6000000, 0),
+                                  (0xF3000000, 7 << 24 | (wide * high // 4 - 1) << 12 | (2048 + line - 1) // line), (0xE7000000, 0),
+                                  (0xF5400000 | line << 9, 1 << 18 | 9 << 14 | 1 << 8 | 9 << 4),
+                                  (0xF2000000, (wide - 1) * 4 << 12 | (high - 1) * 4)):
+                cmd(first, second)
+            for place, (left, colour) in enumerate(((0, RED), (16, GREEN), (48, YELLOW), (1008, RED), (992, GREEN), (960, YELLOW))):
+                x, y = 16 + place * 24 + copy * 152, 32 + number * 64
+                for low, top in enumerate((0, 1016)):
+                    if low and copy:
+                        continue
+                    end = 1 if copy else 0
+                    cmd(0xE4000000 | (x + 16 - end) * 4 << 12 | (y + low * 24 + 8 - end) * 4, x * 4 << 12 | y * 4 + low * 96)
+                    cmd(0xE1000000, left * 32 << 16 | top * 32)
+                    cmd(0xF1000000, 0x10000400 if copy else 0x04000400)
+                    scene.want(x, y + low * 24, 16, 8, colour,
+                               f"{wide} dots wide, place {left} across and {top} down" + (", copied" if copy else ""))
+
+
 def words(scene):
     """GoldenEye: a second command sets a word, here where a part of the memory begins."""
     scene.cmd(0xBD000000 | 5 << 2 << 8 | 6, 0x200000)
@@ -370,12 +674,22 @@ SCENES = {
     "a matrix forced": (forced, {}),
     "a small picture beside the screen": (aside, {}),
     "a small picture as a texture": (shown, {}),
+    "shapes in small pictures": (figure, {}),
+    "the screen as a texture": (screen, {}),
+    "a hidden picture as wide as the screen": (wide, {}),
+    "a picture in the memory for depth": (deep, {}),
+    "a wipe but for the last column and row": (wiped, {}),
     "matrices multiplied by command": (multiplied, {"name": named(b"F3DEX.NoN   fifo 2.04H")}),
     "both sides hidden": (both_sides, {}),
     "a texture, wider and higher": (textured, {}),
     "reflections": (mirrored, {}),
     "a table of light, F-Zero X": (shining, {"name": named(b"F3DFLX.Rej  fifo 2.04H")}),
     "lights at a place, Turok 2": (near_lights, {"total": 0xE44DF568}),
+    "fog on a floor under the camera, Hybrid Heaven": (foggy, {}),
+    "haze over the last bit of the depth, BattleTanx": (haze, {}),
+    "a rectangle dot for dot, BattleTanx": (dots, {}),
+    "a texture laid out twice, ISS 2000": (twice, {}),
+    "a texture mirrored after 512 dots, ISS 2000": (turned, {}),
     "Nintendo's F3DEX 2.06, Harvest Moon 64": (mirrored, {"name": named(b"F3DEX       fifo 2.06 "), "adds": 0x28B9E}),
     "words, GoldenEye": (words, {"name": b"RSP SW Version: 2.0G, 09-30-96", "old": True, "total": 0x302BCA09}),
 }
@@ -402,15 +716,17 @@ def main():
                 draw(scene)
                 cartridge = f"{temporary}/scene.z64"
                 at.cartridge(cartridge, False, "BIRD COMMANDS", areas=scene.finish())
+                # GLideN64 as it is when nobody chose otherwise
                 try:
-                    frame = at.run(host, core, cartridge, temporary, "opengl", renderer)
+                    frame = at.run(host, core, cartridge, temporary, "opengl", renderer,
+                                   options=["parallel-n64-gliden64-EnableFBEmulation=True"])
                 except subprocess.TimeoutExpired:
                     wrong += 1
                     print(f"WRONG {renderer}, {name}: it stands still")
                     continue
                 if word.pictures:
                     microcodes.save(frame, word.pictures / f"{renderer}-{name.replace(' ', '-').replace(',', '')}.png")
-                bad = sprites.compare(frame, scene.wanted)
+                bad = sprites.compare(frame, scene.wanted) + wrong_dots(frame, getattr(scene, "dots", []))
                 wrong += bool(bad)
                 print(f"{'WRONG' if bad else 'ok   '} {renderer}, {name}" + (": " + "; ".join(bad) if bad else ""))
     return 1 if wrong else 0

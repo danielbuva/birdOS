@@ -1,0 +1,38 @@
+Leaving a game no longer plays one more picture of it.
+
+retro_unload_game ran the emulator for one more picture, from the time when it had a thread of its own to bring to an
+end. It has none: retro_run comes back after every picture. RetroArch takes the graphics context away before it unloads
+the game, so nobody sees that picture and nobody takes a list for the graphics chip. A graphics program that waits for
+the chip (Factor 5's, in Battle for Naboo) was then started again and again until the picture's time was up. On C the
+game once did not end within 20 seconds and was ended by force.
+
+Saves don't depend on it: RetroArch has written the battery save and the position before.
+
+Check: tools/cloud/check-n64-leave.py (607 ms with the picture, 6 ms without, on a computer).
+
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -4043,18 +4043,15 @@
+ 
+ void retro_unload_game(void)
+ {
+-    /* Force the RSP plugin's run loop to bail: the EmuThreadStep() below
+-     * drives one more emulation step, and parallel-rsp's DoRspCycles spins
+-     * until SP_STATUS_HALT, which a half-finished task may never reach.
+-     * Cleared again in retro_load_game(). */
++    /* No further step: retro_run comes back after every picture, so nothing
++     * is left running. The graphics context is gone already, and a graphics
++     * program that waits for the chip to take its list would wait for ever.
++     * g_rsp_force_halt is cleared again in retro_load_game(). */
+     g_rsp_force_halt = 1;
+     mupencorestop = 1;
+     first_time = 1;
+ 
+-    EmuThreadStep();
+-
+-    /* The run loop has stopped (mupencorestop above; r4300_execute torn
+-     * down).  Mark the emulator stopped so the core lets us release the
++    /* Mark the emulator stopped so the core lets us release the
+      * ROM image now: M64CMD_ROM_CLOSE bails while g_EmulatorRunning is
+      * set, which leaked the ROM buffer (up to 64 MiB, allocated by
+      * open_rom()) on every unload and made a subsequent load fail

@@ -1,0 +1,37 @@
+GLideN64: a texture is read with the row length it was written with.
+
+Pictures of 16 bits a dot and an odd width end each row in the middle of four bytes. How far the driver
+moves on from row to row is one setting for everybody. GLideN64 looked it up once, in its first
+picture, and took what it found for its own. That was whatever the frontend's last letters or menu
+picture had needed. glsm puts 4 back in force before every later picture, so from the second picture on
+GLideN64 didn't set what it needed, and each row of such a texture began one dot further on: a torn sign.
+
+Now GLideN64 sets its value itself in the first picture. It goes by way of 2, because two places on the
+way to the driver leave out what they believe is in force already.
+
+Found in Choro Q 64 2 on C, December 25: the signs were torn, and whole again after leaving the game and
+coming back.
+
+Check: tools/cloud/check-n64-rows.py leaves the setting at 1, 2, 4 and 8. GLideN64 was wrong at 1 and
+8, now it is right at all four. gln64 and Glide64 were right before.
+
+--- a/mupen64plus-video-gliden64/src/Textures.c
++++ b/mupen64plus-video-gliden64/src/Textures.c
+@@ -281,8 +281,15 @@
+ {
+ 	u32 slot, name;
+ 	gli_tex *tex;
+-	if (unpackAlignment == 0)
+-		unpackAlignment = gli_ctx.ops->getTextureUnpackAlignment(gli_ctx.impl);
++	if (unpackAlignment == 0) {
++		/* What it stands at now is what the frontend needed for its last letters
++		 * and pictures. glsm has 4 in force for every later picture, so this
++		 * must not be taken for ours. 4 on its own might not reach the driver:
++		 * two places on the way there leave out what they believe is set. */
++		unpackAlignment = 4;
++		set_unpack(2);
++		set_unpack(4);
++	}
+ 	slot = gli_lru_add(&lru, _crc);
+ 	tex = &pool[slot];
+ 	name = tex->name;

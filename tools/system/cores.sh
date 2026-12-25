@@ -149,9 +149,22 @@ cores_prepare_source() {
             recipe_patch "$recipe/parallel-colours.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-direct.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-aside.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-small.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-screen.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-again.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-edges.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-ordinary.patch" -p1 --fuzz=0
-            rm -r mupen64plus-video-angrylion mupen64plus-rsp-paraLLEl ;;
+            recipe_patch "$recipe/parallel-fog.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-factor5.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-pixels.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-late.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-leave.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-haze.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-dots.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-twice.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-rows.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-wrap.patch" -p1 --fuzz=0
+            rm -rf mupen64plus-video-angrylion mupen64plus-rsp-paraLLEl ;;
         mame2003_plus)
             recipe_patch "$recipe/mame-start.patch" -p1 --fuzz=0 ;;
         # Saves go with every other core's, not beside the game among the ROMs.
