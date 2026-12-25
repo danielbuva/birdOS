@@ -401,6 +401,32 @@ its own SYSTEM.
 **Another DS emulator** can stand beside this: the folder is DraStic's alone, and
 the `ds` part and menu name the console.
 
+## A second choice for DS in build 22
+
+Asked for on 2026-12-25: DSperate beside DraStic, DraStic staying the default where an owner
+added it, nothing beyond that. "Upstream" means DSperate has it and nobody tried it on our
+handheld. Nothing below is in a build.
+
+| What | State | What is missing |
+| --- | --- | --- |
+| Launch, screen, volume bar | Open. The program ran on B's screen by hand, without sound | [The launch change](#launch-dsperate-drives-the-screen-itself), now with a choice between two programs, and a volume and brightness bar, which today only the kiosk draws |
+| The choice itself | Open | Choosing an emulator exists for RetroArch cores only. DraStic when the folder is there, else what dani decides |
+| Build with our SDK (GCC 14.4) | Open. All times are from Ubuntu's GCC 13.3 | Recipe, the trained profile, sound through PipeWire |
+| Saves both ways | Upstream: reads and keeps DraStic's `.dsv`, same folder. Our writer thread is written | `save_file = dsv` as a fixed setting; a round trip DSperate, DraStic, DSperate on B with a real game, also for a game's first save (DSperate's has no footer) |
+| A copy before the first use | Open | One copy of the `.dsv` as DraStic left it, made before DSperate first writes it, never replaced |
+| Position kept when leaving | Upstream: `autosave` and `autoload`, off. DraStic does not do this | Turn on, with a rule: a position older than the `.dsv` is not loaded. Otherwise progress made in DraStic in between would be undone and saved over |
+| After sleep | Open | Standby freezes the game and a long one ends it like leaving. Try both on B: sound, clock, position |
+| Layouts, touch by stick | Upstream: six layouts, a pen on the right stick | DraStic's default layout, buttons and pen speed, matched and tried by hand |
+| 3D sharpness | Open, a visible step back | Our DraStic settings draw 3D at four times the dots. DSperate does that only on the GPU with Vulkan, which we lack |
+| In-game menu | Upstream has its own (states, layouts, options). [Ours](GAME_MENU.md) freezes kiosk games and RetroArch only | Menu button opens it, the locked handheld closes it, end and power off from within |
+| Sound for 30 minutes | Open, every run so far was muted | Count of dry queues over 30 minutes in two games, and in both modes |
+| Memory | Open | PSS after a minute, both emulators, same game |
+| Battery | Open | An unplugged run of each, and of ending pictures at the VBlank, same game and brightness |
+| Press to picture | Measured on B: about 23 ms, DraStic about 42 | |
+| Start of a game | Written ([start-fast](../tools/dsperate/start-fast.patch), kit with B) | The same reader for both, three starts a game |
+| Speed | Measured: slower than DraStic in Mario Kart, 6.7 against about 5.1 ms a picture. No picture of 3,600 was late | The trained profile. DraStic's Chrono Trigger and Pokemon Black 2 for the same pictures |
+| Origin | Open, dani's | [The question](#open-risks) before it goes to anyone else |
+
 ## Plan to replace DraStic
 
 This is the one plan for DS (Duet's was folded in on 2026-12-22). Nothing
@@ -417,7 +443,7 @@ below changes a default until B's numbers exist and dani has seen them.
 | 5 | Remove DraStic's shim, starter, checks and `providers.sources` row | Step 4 proven on B, then C |
 | Done in source | Remove DeSmuME, gpSP, the 32-bit PCSX and 32-bit RetroArch | In the build after 12 |
 
-There is never a build with both emulators or a switch between them. Going back
+Build 22 is to carry [DSperate as a second choice](#a-second-choice-for-ds-in-build-22) first. After step 5 there is no build with both and no switch. Going back
 means reverting step 4: `.dsv` saves work in both.
 
 ### DeSmuME: removed, not moved to 64-bit
