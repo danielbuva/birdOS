@@ -1,6 +1,6 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-2.0-or-later
-# The three DSperate test builds of docs/DSPERATE.md, from pinned source.
+# The DSperate test builds of docs/DSPERATE.md, from pinned source.
 # Test binaries only: they never go into SYSTEM.
 #
 #   tools/dsperate/build.sh [OUTPUT]      needs Docker (Mac or Linux)
@@ -11,7 +11,9 @@
 #   dsperate-generic          upstream flags and compiler profile, our patch
 #   dsperate-a53              the same with -mcpu=cortex-a53
 #   dsperate-a53-noprofile    -mcpu=cortex-a53, no profile
-#   dsperate-stages           the same without SDL, for DS_PROFILE's time per stage
+#   dsperate-stages           a53-noprofile without SDL, for DS_PROFILE's time per stage
+#   dsperate-fast             a53-noprofile with our speed patches (short-memory.patch)
+#   dsperate-fast-stages      dsperate-fast without SDL, for the same
 #   libSDL2-2.0.so.0          SDL with only its dummy drivers, for ds-bench.sh:
 #                             the system's SDL has no screenless driver
 set -euo pipefail
@@ -88,6 +90,14 @@ finish a53
 build a53-noprofile $tune || { tail -30 "$work/a53-noprofile.log" >&2; exit 1; }
 finish a53-noprofile
 
-build stages $tune -DDSPERATE_HEADLESS=ON -DDSPERATE_SDL=OFF || { tail -30 "$work/stages.log" >&2; exit 1; }
+# Our speed patches come last, so every build above is upstream's code.
+stages() { build "$1" $tune -DDSPERATE_HEADLESS=ON -DDSPERATE_SDL=OFF || { tail -30 "$work/$1.log" >&2; exit 1; }; }
+stages stages
 finish stages headless/dsperate-headless
-(cd "$out" && sha256sum dsperate-generic dsperate-a53 dsperate-a53-noprofile dsperate-stages libSDL2-2.0.so.0 | tee SHA256SUMS)
+
+for change in short-memory; do git -C "$src" apply "$recipe/$change.patch"; done
+build fast $tune || { tail -30 "$work/fast.log" >&2; exit 1; }
+finish fast
+stages fast-stages
+finish fast-stages headless/dsperate-headless
+(cd "$out" && sha256sum dsperate-{generic,a53,a53-noprofile,fast,stages,fast-stages} libSDL2-2.0.so.0 | tee SHA256SUMS)

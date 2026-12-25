@@ -139,6 +139,28 @@ commits give 10.0 ms median for that game's attract mode on an RG35XX SP, and
 game's time goes on the A53 is **not measured**: `dsperate-stages` and `DS_PROFILE`
 answer it in the handheld test.
 
+### Our speed patches
+
+dani asked for this work on 2026-12-25: DraStic is the baseline to beat. The
+patches are upstream-licensed (GPL-3.0), in no birdOS build, and only
+`dsperate-fast` and `dsperate-fast-stages` of [build.sh](../tools/dsperate/build.sh)
+have them. **Not timed on a handheld yet.**
+
+| Patch | What it replaces | Checked (emulated) |
+| --- | --- | --- |
+| [short-memory.patch](../tools/dsperate/short-memory.patch) | How translated code reads and writes game memory (`translate.cpp`, `fastmem.*`): about 8 instructions become 1 to 3 | 15,000 random programs against the exact interpreter with registers, flags, memory and time compared; three planted faults were caught; a test cartridge gives the same 300 pictures and sound |
+
+How short-memory works: the address space reserved for the game is four times
+as large, so one rotate finds both an unaligned address and one outside memory by a
+page fault. A block keeps the real addresses of up to three base registers, so
+loads near them need one instruction. A block's time is added up while
+translating and paid at its exits; only the slow path settles it on the spot.
+Exact timing, SWP and the user-bank forms of LDM and STM keep upstream's code.
+
+These are our own design, from DSperate's source and measurements. Two of upstream's
+technique documents, which describe a decompiled DraStic, were read before that was
+clear; nothing here is taken from them, and none of them is read any more.
+
 Estimates, not measurements, in the order to try:
 
 | Change | Guess at the gain | Work |
