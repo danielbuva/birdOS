@@ -4,7 +4,7 @@ For every pixel of a tile or sprite the core asked again which priority it has,
 how it is mixed and whether it is a shadow. Within one tile or sprite only the
 pixel's number changes. bird_draw.h asks once and then turns numbers into
 colors with NEON: tiles and bitmaps of 4 and 8 bits, sprites of 4 bits and
-those with 64 or 128 colors. Where the answer hangs on the pixel (special
+those with 64 or 128 colors, and rows of backgrounds that scroll line by line. Where the answer hangs on the pixel (special
 priority or mix, a sprite whose colors change what the next pixel gets) the
 core's own code still runs. tools/cloud/check-saturn-drawing.py compares both,
 byte by byte. cores.sh turns vidogl.c's line ends into Unix ones first.
@@ -13,7 +13,7 @@ License: GPL-2.0-or-later, as the core.
 Upstream-Status: Pending
 --- /dev/null
 +++ b/yabause/src/bird_draw.h
-@@ -0,0 +1,176 @@
+@@ -0,0 +1,202 @@
 +// birdOS: tiles and sprites into the texture, eight or sixteen pixels at a time. GPL-2.0-or-later,
 +// as the core. Included by vidogl.c.
 +//
@@ -83,6 +83,32 @@ Upstream-Status: Pending
 +  }
 +  texture->textdata = to;
 +  info->charaddr += row * h;
++  return 1;
++}
++
++// Eight pixels of row y of a tile, as Vdp2RotationFetchPixel gives them, in the order of the screen
++static int birdReadRow(u32 row[8], const vdp2draw_struct *info, int y)
++{
++  const int eight = info->colornumber == 1, turn = info->flipfunction & 1;
++  u32 alpha = info->alpha, more = 0;
++
++  if (info->colornumber > 1 || (info->cellw & 7))
++    return 0;
++  if (info->specialprimode == 2) {
++    if (info->specialfunction & 1) return 0;
++    more = (info->priority & 0xE) << 16;
++  }
++  if (info->specialcolormode >= 2 && (info->specialcolormode == 3 || info->specialcolorfunction != 0))
++    return 0;
++  if (info->specialcolormode && info->specialcolorfunction == 0) alpha = 0xFF;
++
++  const u32 at = (info->charaddr + (eight ? y * info->cellw : y * info->cellw / 2)) & 0x7FFFF;
++  if (at + 8 > 0x80000)
++    return 0;
++  const bird_colors c = { vdupq_n_u32(info->paladdr << 4), vdupq_n_u32(info->coloroffset), vdupq_n_u32(more | alpha << 24),
++    vdupq_n_u32(info->transparencyenable ? 0 : 0xFFFFFFFF) };
++  const uint8x8_t dots = eight ? vld1_u8(Vdp2Ram + at) : birdNibbles(Vdp2Ram + at);
++  birdEight(row, turn ? vrev64_u8(dots) : dots, &c);
 +  return 1;
 +}
 +
@@ -240,3 +266,47 @@ Upstream-Status: Pending
    switch (info->colornumber)
    {
    case 0: // 4 BPP
+@@ -3059,11 +3079,23 @@
+     if (pagey < 0) pagey = info->pagewh - 1 + pagey;
+ 
+     int inch = 1.0 / info->coordincx*256.0;
++#ifdef BIRD_DRAWING
++    u32 row[8];
++    int cell = 0, known = 0;
++#endif
+ 
+     for (int j = 0; j < info->draww; j += 1) {
+       
+       int h = ((j*inch) >> 8);
+ 
++#ifdef BIRD_DRAWING
++      // The rest of the eight pixels that were read last
++      if (known && (h + sx) >> 3 == cell) {
++        *texture->textdata++ = row[(h + sx) & 7];
++        continue;
++      }
++#endif
++
+       //mapx = (h + sx) / (512 * info->planew);
+       mapx = (h + sx) >> planew_shift;
+       //int dot_on_planex = (h + sx) - mapx*(512 * info->planew);
+@@ -3153,6 +3185,19 @@
+         }
+       }
+ 
++#ifdef BIRD_DRAWING
++      if ((known = birdReadRow(row, info, y))) {
++        cell = (h + sx) >> 3;
++        if (inch == 256 && charx % 8 == 0 && j + 8 <= info->draww) {
++          memcpy(texture->textdata, row, sizeof(row));
++          texture->textdata += 8;
++          j += 7;
++        }
++        else *texture->textdata++ = row[charx % 8];
++        continue;
++      }
++#endif
++
+       *texture->textdata++ = Vdp2RotationFetchPixel(info, x, y, info->cellw);
+ 
+     }

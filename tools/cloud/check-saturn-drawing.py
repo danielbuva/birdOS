@@ -5,8 +5,8 @@
         [--runner "qemu-aarch64 -L /usr/aarch64-linux-gnu"]
 
 TREE is the core's source with saturn-draw.patch, nothing needs to be built. Its vidogl.c is
-compiled twice, with bird_draw.h and without. Both read the same random tiles, bitmaps and
-sprites: every size, color mode, priority and mix, end codes, the end of the memory. The texture,
+compiled twice, with bird_draw.h and without. Both read the same random tiles, bitmaps,
+sprites and maps that scroll line by line: every size, color mode, priority and mix, end codes, the end of the memory. The texture,
 the space around it and where the next one starts must be the same. Then the check breaks one line
 of bird_draw.h and must notice. --speed prints nanoseconds a pixel for what games ask for most,
 which means something only on the handheld itself."""
@@ -23,8 +23,8 @@ FLAGS = ("-static -mcpu=cortex-a53 -O3 -ffast-math -w -std=gnu11 -DNDEBUG -DAARC
          "-DHAVE_BUILTIN_BSWAP16=1 -DHAVE_BUILTIN_BSWAP32=1 -DHAVE_C99_VARIADIC_MACROS=1 -DHAVE_FLOORF=1 -DHAVE_GETTIMEOFDAY=1 -DHAVE_STDINT_H=1 "
          "-DHAVE_SYS_TIME_H=1 -DIMPROVED_SAVESTATES -DARCH_IS_LINUX=1 -DDYNAREC_DEVMIYAX=1 -DHAVE_GLSYM_PRIVATE -DHAVE_SYS_PARAM_H -DHAVE_MUSASHI=1 "
          "-D_OGLES3_ -DHAVE_OPENGLES -DHAVE_OPENGLES3").split()
-# In the header: the number that a planted fault changes, once for tiles and once for sprites
-FAULTS = (("info->paladdr << 4", "info->paladdr << 5"), ("(base & 0x8000) && rgb)", "(base & 0x8000) && rgb && SPD)"))
+# Planted faults: in tiles, in sprites and in the rows of a map
+FAULTS = (("birdNibbles(from), &c", "birdNibbles(from + 1), &c"), ("(base & 0x8000) && rgb)", "(base & 0x8000) && rgb && SPD)"), ("turn ? vrev64_u8(dots) : dots", "dots"))
 
 
 def main():
@@ -52,7 +52,7 @@ def main():
         before = answers(old); different = [(x, y) for x, y in zip(before, answers(new)) if x != y]
         for x, y in different[:8]:
             print(f"old {x}\nnew {y}")
-        print(f"{a.runs} tiles and sprites, {len(different)} different")
+        print(f"{a.runs} tiles, sprites and maps, {len(different)} different")
         for k, (right, wrong) in enumerate(FAULTS):
             assert header.count(right) == 1, right
             place = work / f"fault{k}"; place.mkdir()

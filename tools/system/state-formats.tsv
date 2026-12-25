@@ -55,4 +55,4 @@ vecx	1	-	7b063bb25a9f5f6c2d53db30714fb3c9d421412f277bd82d5d9cbbe5eba2f239
 vice_x64	1	vice-load.patch	aedc771c8c8a64e4882418a22f8c5a1583352f08698dad46209e3112075e1f69
 vircon32	1	-	b0b70b7178c8d2fa919a7dffed0b0827b4163b35ae924fc3d10bb8f58e608d28
 wasm4	1	-	88e9d8fa70770b34105421ad1090f8ecf2fd63e7039f260ae7400ebe0d3a6ceb
-yabasanshiro	1	saturn-sound.patch,saturn-state.patch,saturn-wait-loop.patch,saturn-sh2.patch,saturn-draw.patch	492136f4a61fc5a20cce2ff685acf81d925cbbdf9ae3170c94abc3564095c68f
+yabasanshiro	1	saturn-sound.patch,saturn-state.patch,saturn-wait-loop.patch,saturn-sh2.patch,saturn-draw.patch	ef2d74825ab2e2ab3b6f97cf32e4d9257c12f69aa77394d7224d333ad20d3f8d

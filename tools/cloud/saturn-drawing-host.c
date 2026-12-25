@@ -63,12 +63,38 @@ static void sprite(int k, int print)
   note(out, n * 4); note(&c, sizeof c);
   if (print) printf("sprite %d %08x end %ld: mode %d, %dx%d, pmod %x, colr %x\n", k, sum, (long)(t.textdata - out), mode, s.w, s.h, c.CMDPMOD, c.CMDCOLR);
 }
+static void FASTCALL plane(void *p, int i, Vdp2 *r) { ((vdp2draw_struct *)p)->addr = (i * 0x4000 + r->PLSZ * 0x2000) & 0x7FFFF; }
+static vdp2Lineinfo lines[512];
+/* a whole screen whose lines each have their own scroll */
+static void map(int k, int print)
+{
+  static vdp2draw_struct info; static YglTexture t;
+  memset(&info, 0, sizeof info);
+  vdp2width = any(2) ? 320 : 352; vdp2height = 8 * (1 + any(28));
+  if (!any(100)) { vdp2width *= 2; vdp2height = 448; }
+  info.patternwh = 1 + any(2); info.pagewh = 64 / info.patternwh; info.planew = 1 + any(2); info.planeh = 1 + any(2); info.mapwh = 2;
+  info.cellw = info.cellh = 8; info.patterndatasize = 1 + any(2); info.supplementdata = any(1024); info.auxmode = any(2);
+  info.colornumber = any(8) ? any(2) : any(5); info.alpha = any(3) ? 0xFF : any(256); info.transparencyenable = any(2); info.coloroffset = any(8) * 256;
+  info.priority = any(8); info.specialprimode = any(2) ? 0 : any(3); info.specialcode = any(256); info.specialcolormode = any(2) ? 0 : any(4);
+  info.lineinc = 1 << any(4); info.islinescroll = any(8); info.isverticalscroll = !any(4); info.verticalscrolltbl = any(0x20000) * 4;
+  info.sh = any(2048); info.sv = any(2048); info.lineinfo = lines; info.PlaneAddr = plane;
+  info.coordincx = any(2) ? 1.0f : 1.0f / (any(1023) + 1) * 256; info.coordincy = any(2) ? 1.0f : 1.0f / (any(1023) + 1) * 256; info.maxzoom = any(2) ? 0.5f : 0.25f;
+  for (int i = 0; i < 512; i++) { lines[i].LineScrollValH = any(4096); lines[i].LineScrollValV = any(2048); lines[i].CoordinateIncH = any(4) ? 256 : any(1024); }
+  regs.PLSZ = any(16); regs.VRSIZE = any(2) << 15;
+  t.w = any(64); t.textdata = out + 8;
+  const size_t n = (size_t)(vdp2width + t.w) * vdp2height + 16;
+  memset(out, 0xEE, n * 4); sum = 2166136261u;
+  Vdp2DrawMapPerLine(&info, &t);
+  note(out, n * 4); note(&info.charaddr, 4); note(&info.addr, 4); note(&info.coordincx, 4);
+  if (print) printf("map %d %08x end %ld: %d colors, %dx%d, patterns of %d\n", k, sum, (long)(t.textdata - out), info.colornumber, vdp2width, vdp2height, info.patternwh);
+}
 /* what a game asks for most, in nanoseconds a pixel */
 static void speed(void)
 {
   static vdp2draw_struct info; static vdp1cmd_struct c; static YglSprite s; static YglTexture t;
-  for (int kind = 0; kind < 6; kind++) {
+  for (int kind = 0; kind < 7; kind++) {
     double best = 1e9; int w = 8;
+    if (kind == 6) { seed = 7; double a = now(); for (int i = 0; i < 40; i++) map(i, 0); printf("{\"lines of a map, ms\": %.2f}\n", (now() - a) / 40); break; }
     for (int r = 0; r < 7; r++) {
       double a = now(); const int n = 2000;
       for (int i = 0; i < n; i++) {
@@ -90,6 +116,6 @@ int main(int argc, char **argv)
   memory();
   if (runs == 0) { for (int i = 0; i < 0x80000; i++) ram1[i] = i % 7 ? 0x11 * (1 + i % 14) : 0x10; for (int i = 0; i < 16; i++) ram1[0x800 + i * 2] |= 0x80; speed(); return 0; }
   setvbuf(stdout, NULL, _IOLBF, 0);
-  for (int k = 0; k < runs; k++) { if (k % 500 == 499) { memory(); Vdp2Internal.ColorMode = any(3); } if (k & 1) tile(k, 1); else sprite(k, 1); }
+  for (int k = 0; k < runs; k++) { if (k % 500 == 499) { memory(); Vdp2Internal.ColorMode = any(3); } if (k % 20 == 19) map(k, 1); else if (k & 1) tile(k, 1); else sprite(k, 1); }
   return 0;
 }
