@@ -160,6 +160,12 @@ updates.offline.sign_build(build, keys/"key.pem", int(number), int(follows),
 desc = updates.offline.verify_build(build, keys/"key.pub")
 print("signed", desc["release"], "build", desc["build"], "parts", " ".join(sorted(desc["packs"])))
 PY
+    # The guest starts its own image's kernel, so the signed one is compared here.
+    for file in KERNEL dtb.img; do
+        cmp "$out/scratch/whole/boot/$file" "$out/scratch/signed/boot/$file" || {
+            rm -rf "${out:?}/scratch/signed"
+            echo "FAILED: the parts build has another $file"; exit 1; }
+    done
     # The parts files themselves, started before they count as a build: PID 1 is
     # compiled for parts, so the whole build's start says nothing about it.
     "$repo/tools/cloud/parts-guest-docker.sh" "$out/scratch/signed" "$BIRD_SOURCE_VOLUME" \
