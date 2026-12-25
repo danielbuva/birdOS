@@ -289,7 +289,7 @@ That moment is here:
 
 #### Linux finds the card
 
-**19 ms instead of 47 on A, 2026-12-25 (M, from memory).** `card_find` in [kernel.sh](../tools/system/kernel.sh), off. The pause at "busy" starts at 0.5 ms and doubles. Four waits of 1 ms for a chip
+**19 ms instead of 47 on A, 2026-12-25 (M, from memory).** `card_find` in [kernel.sh](../tools/system/kernel.sh) is on for the build after 20. The pause at "busy" starts at 0.5 ms and doubles. Four waits of 1 ms for a chip
 select go, because this controller has none. TF1 isn't asked for a network card. Every question to a memory card stays.
 
 | ms, medians | Starts | Menu | Card found after | Storage | Applications |
