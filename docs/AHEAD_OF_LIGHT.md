@@ -151,6 +151,10 @@ picture and of every frame's sound. The changed core also has every handed-over 
 | SNES: test programs and homebrew, strips of 1 and of 8 | 164 and 14 | 168,600 each | 0 |
 | GBA: test programs and homebrew (6 more that the pinned core does not run) | 116 and 82 | 227,400 | 0 |
 
+The builds for the handheld's processor, which are the ones in the kit, were compared in the same way under an
+emulated processor on a sample: 72 of these games and the kit's five cartridges, 600 frames each, the same (guest,
+`ARCH=arm64 lab.sh check`).
+
 What the test programs are there for: a split screen, a palette changed in the middle of a picture, the SNES's wide
 and interlaced modes, a Mega Drive that changes its width, a Game Boy that switches its screen off. Each is either
 handed over right or taken back.
