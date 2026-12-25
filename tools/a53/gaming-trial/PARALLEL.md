@@ -123,8 +123,8 @@ Pokemon stayed black until the next page. [parallel-return.patch](../../system/p
 the saved position (614 KB before packing) and back on the screen when it is loaded, for every game with these renderers.
 [check-n64-return.py](../../cloud/check-n64-return.py): glN64 shows the right pictures after coming back, before it showed none.
 Old positions load, and an older core loads new ones. For the build after 20, run on no handheld.
-**Owed on C:** how much longer leaving a game takes, and the page itself. **Open:** GLideN64 still loses such a page, as in
-build 19.
+**Owed on C:** how much longer leaving a game takes, and the page itself. GLideN64
+takes such a page back from the console's memory by itself, though what was drawn last can be missing.
 
 ## The same picture again
 

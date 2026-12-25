@@ -12,8 +12,8 @@ and passes the picture over.
 
 The file grows by 614 KB before it is packed. Saving reads the picture back once and waits for the
 graphics chip; what that adds to leaving a game is not measured on a handheld yet. Run-ahead and
-network play, which save at every picture, leave it out. GLideN64 keeps its pictures elsewhere and
-still loses the page.
+network play, which save at every picture, leave it out. GLideN64 needs none of this: it takes a page
+back from the console's memory by itself.
 
 tools/cloud/check-n64-return.py: with glN64 20 of 21 pictures after coming back are those of the game
 that went on, before 1 of 21.
