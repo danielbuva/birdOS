@@ -172,32 +172,43 @@ The test program counts the processor's own cycles for a picture, over five pict
 three that are not counted. The blocks are translated and the pieces put in place during
 those three. Both cores in the kit were built in this laboratory, not by the device recipe.
 
-| Kind of work | Optimizer's translator, million cycles a picture | The patch, no kept code | With kept code | The model had said, translated code alone |
-| --- | ---: | ---: | ---: | ---: |
-| 1 Transform points | 243.7 | 0.0% | **-20.0%** | -13.9% |
-| 2 Multiply matrices | 68.0 | +0.2% | **-32.3%** | -33.7% |
-| 3 Walk a list | 48.4 | -0.1% | **-31.1%** | -30.7% |
-| 4 Sort | 51.0 | 0.0% | **-43.1%** | -40.2% |
-| 5 Unpack bytes | 48.7 | -0.3% | **-45.3%** | -43.2% |
-| 6 Copy memory | 99.3 | -4.2% | **-30.4%** | -28.1% |
-| 7 Calls through pointers | 64.6 | -0.1% | **-9.4%** | -20.1% |
-| 8 Distances between points | 56.5 | 0.0% | **-30.5%** | -29.8% |
-| All | 680.2 | -0.6% | **-27.0%** | -25.1% |
+| Kind of work | Optimizer's translator, million cycles a picture | The patch, no kept code | With kept code | Instructions | The model had said for translated code: cycles, instructions |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 Transform points | 243.7 | 0.0% | **-20.0%** | -29.1% | -13.9%, -29.2% |
+| 2 Multiply matrices | 68.0 | +0.2% | **-32.3%** | -33.2% | -33.7%, -34.8% |
+| 3 Walk a list | 48.4 | -0.1% | **-31.1%** | -37.9% | -30.7%, -39.2% |
+| 4 Sort | 51.0 | 0.0% | **-43.1%** | -47.9% | -40.2%, -48.8% |
+| 5 Unpack bytes | 48.7 | -0.3% | **-45.3%** | -41.0% | -43.2%, -41.4% |
+| 6 Copy memory | 99.3 | -4.2% | **-30.4%** | -18.6% | -28.1%, -18.7% |
+| 7 Calls through pointers | 64.6 | -0.1% | **-9.4%** | -12.2% | -20.1%, -17.0% |
+| 8 Distances between points | 56.5 | 0.0% | **-30.5%** | -40.8% | -29.8%, -41.1% |
+| All | 680.2 | -0.6% | **-27.0%** | | -25.1% |
 
 Every kind gave the same rounds, result, sound and saved state with all three cores. Every
 piece went in and none came out. The patch costs nothing while it is off: the -4.2% in
 copying is noise, those runs differ by 4.7% among themselves.
 
-What it says about the model. B's figure is for a whole picture, which also holds the core's
-own work, so it should lie a little under the model's figure for translated code alone. It
-lies above it in six kinds. **Kept code is worth a little more on the real processor than the
-model says**, most in the floating-point kind (transform points: 20% against 14%). One kind
-goes the other way: calls through pointers save 9% where the model said 20%. That test calls
-one of four functions chosen by its data, and a piece tests up to three guessed targets one
-after another before it gives up and looks the target up. A likely reason, not checked: the
-real processor guesses those tests wrong more often than the model assumes. Until that is
-known, take the model as too kind for calls chosen by data. A game full of them would gain
-less.
+What it says about the model. B's figures are for a whole picture, which also holds the core's
+own work, so they should lie a little under the model's for translated code alone. The
+instructions do, by 0.1 to 1.6 points in seven kinds. The cycles lie above the model's in six
+kinds. **Kept code is worth a little more on the real processor than the model says**, most
+in the floating-point kind (transform points: 20% against 14%). An instruction that kept
+code removes saves 0.7 to 1.0 cycles on B in every kind.
+
+One kind goes the other way: calls through pointers save 9% where the model said 20%. That
+test calls one of four functions chosen by its data, and a piece tests up to three guessed
+targets one after another before it gives up and looks the target up. Two things add up:
+
+- B ran 12% fewer instructions there, the model's run 17%. No cost model explains a count.
+  The spans differ, B counts five pictures after three and the model the whole run, and
+  that is the likely reason. It is not checked.
+- The model charges the quick code's own jump through a register too much. B's owner, whose
+  model it is: the A53 predicts such a jump well while its target repeats, a test that is
+  guessed wrong costs about nine cycles, and one that is passed over costs one. So a row of
+  guesses can cost more than the jump it replaces.
+
+What follows for the maker, not tried: guess one target only, and only where one target takes
+more than about four fifths of the calls. Everything else goes the old way.
 
 The first stop line, under 10% over the eight kinds, is passed with 27%.
 

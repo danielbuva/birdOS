@@ -14,6 +14,8 @@ cores_with_discs="beetle_pce_fast flycast2021 genesis_plus_gx neocd pcsx_rearmed
 # nuubOS's three patches for the Saturn and our own for its waiting loops
 # (docs/GAMING_STACK.md, "Saturn games at speed").
 saturn_nuub=0
+# With saturn_nuub: our own SH-2 translator (bird_sh2.h). Off until B has timed it.
+saturn_sh2=0
 # Pinned core source preparation. Production supplies its existing aarch64
 # vendor work tree; the audit supplies a disposable tree with the same paths.
 cores_vendor_inputs() {
@@ -187,6 +189,7 @@ cores_prepare_source() {
                     recipe_patch "$recipe/saturn-nuub-$patch.patch" -p1 --fuzz=0
                 done
                 recipe_patch "$recipe/saturn-wait-loop.patch" -p1 --fuzz=0
+                if (( saturn_sh2 )); then recipe_patch "$recipe/saturn-sh2.patch" -p1 --fuzz=0; fi
             fi ;;
     esac
     # Compressed disc images, with the same bytes in under half the work.
