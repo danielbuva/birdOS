@@ -47,9 +47,9 @@ Also in the final file, by the thread that works on safety: the fallback for a b
 
 State: the idea is agreed with that thread. It designs the safety around the file, this one writes the code.
 
-### The agreement, proposed
+### The agreement
 
-The one thing that is frozen between the two. Proposed on 2026-12-25 to the thread for the loader's safety part, not agreed and not written.
+The one thing that is frozen between the two. Agreed on 2026-12-25 with the thread for the loader's safety part, not written.
 
 | | |
 | --- | --- |
@@ -65,7 +65,10 @@ The one thing that is frozen between the two. Proposed on 2026-12-25 to the thre
   read, what a kernel looks like, how much memory there is and what Linux is told belong to the file.
 - **The sectors already read go with it.** Otherwise the file would read the same folders again, about 1 ms (E). It may ignore them.
 - **A new version only adds fields at the end.** The locked part refuses a file that asks for a higher version than its own, and that is the same case as a damaged file.
-- **No file:** U-Boot, as for a build from before the split.
+- **No file, a damaged or a refused one:** at the trial start of a new build the previous build at once, with its own `START`. Otherwise U-Boot. The updater arms a trial
+  only when the old build has a `START`.
+- **`START` never writes the count or the fallback's word.** Every build made after the split carries `bird.unfinished=1`, and its Linux clears both.
+- **The checksum uses the processor's own CRC-32 instruction,** eight bytes at a time.
 - **Half written:** can't be reached, as the updater writes the selector last. The checksum is for a card that forgot something.
 - **Trials need no loader write:** a new `START` can be tried on a unit from memory, like the lab builds today.
 
