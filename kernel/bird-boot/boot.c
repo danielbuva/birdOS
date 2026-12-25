@@ -12,6 +12,11 @@
 #ifndef SELECTOR
 #define SELECTOR	"/extlinux/extlinux.conf"
 #endif
+/*
+ * The other selector, in the same form. During an update it names the new build
+ * while SELECTOR still names the old one. Otherwise both say the same.
+ */
+#define SECOND		"/extlinux/trial.conf"
 
 /*
  * Unfinished starts, counted where U-Boot counts them (its safe patch), with
@@ -19,6 +24,8 @@
  */
 #define COUNT		0x07000118UL	/* an RTC word that survives a restart */
 #define COUNT_MAGIC	0x42534600u
+
+#define TRIAL		0x0700011cUL	/* boot.h: trial_step() */
 
 #define WATCHDOG	0x030090a0UL
 #define WATCHDOG_16S	0xb1
@@ -48,6 +55,7 @@ static u32 choice_bytes, tree_bytes;
 static bool panel_started;
 static bool two_halves;			/* the kernel is pair.py's */
 static bool leave_archive;		/* Linux waits for it, not this program */
+static bool on_trial;			/* this start is a new build's one try */
 static u8 text[4096] NOINIT;
 
 static void watchdog(u32 mode)
@@ -186,7 +194,12 @@ static int load(void)
 	int err, kind;
 
 	card_open();
-	if ((err = files_open()) || (err = file_find(SELECTOR, &file)))
+	if ((err = files_open()))
+		return err;
+	/* A selector that is gone or empty, as a cut can leave it: the other one says what to start. */
+	if ((err = file_find(on_trial ? SECOND : SELECTOR, &file)) == ODD)
+		err = file_find(on_trial ? SELECTOR : SECOND, &file);
+	if (err)
 		return err;
 	if (file.bytes > sizeof(text))
 		return ODD;
@@ -430,15 +443,34 @@ static void arriving(u64 bytes, u64 to_come)
 		unpack(bytes, to_come);
 }
 
+/*
+ * Which selector does this start read? Moves the trial's word on before anything
+ * of the new build runs. A word that does not take the change is no trial:
+ * it would be tried at every start.
+ */
+static int which_build(void)
+{
+	u32 word = readl(TRIAL), next = word;
+	int which = trial_step(&next);
+
+	if (which == TRIAL_NONE)
+		return which;
+	writel(next, TRIAL);
+	return readl(TRIAL) == next ? which : TRIAL_NONE;
+}
+
 void __attribute__((noreturn)) boot(u64 entered, u32 tree)
 {
 	u32 count = readl(COUNT);
-	int err;
+	int which, err;
 
 	setbits_le32(PORT_I + 0x10, 1u << LED_PIN);
 	clrsetbits_le32(PORT_I + 4, 0xfu << (LED_PIN % 8 * 4), SUNXI_GPIO_OUTPUT << (LED_PIN % 8 * 4));
 
-	if ((count & ~0xffu) == COUNT_MAGIC && count & 0xff)
+	which = which_build();
+	on_trial = which == TRIAL_NEW;
+	/* A count from before neither uses up a try nor sends the start after a failed one to U-Boot. */
+	if (which == TRIAL_NONE && (count & ~0xffu) == COUNT_MAGIC && count & 0xff)
 		uboot(false);
 	writel(COUNT_MAGIC | 1, COUNT);
 	if (readl(COUNT) != (COUNT_MAGIC | 1)) {

@@ -373,6 +373,7 @@
       "tools/system/parallel-return.patch",
       "tools/system/parallel-rows.patch",
       "tools/system/parallel-screen.patch",
+      "tools/system/parallel-sky.patch",
       "tools/system/parallel-small.patch",
       "tools/system/parallel-start.patch",
       "tools/system/parallel-textures.patch",

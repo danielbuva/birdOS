@@ -6,20 +6,24 @@ written, the power chip keeps its settings and the [70% cap](../tools/system/REA
 
 ## Where it stands
 
-The code is commit `4ac7015f` on `dani/project-thread-kjzht6`. `BIRD_BATTERY_EMPTY 0` in `launcher/bird-battery-empty.h`
-keeps every build as before; 1 turns it on, and the levels are in the same file. Host tests pass with it on.
-`check-standby.py` passed on x86, not in the AArch64 guest.
+The code is on `dani/project-thread-kjzht6`, to be read by the supervisor thread before it goes on `main`.
+`BIRD_BATTERY_EMPTY 0` in `launcher/bird-battery-empty.h` keeps every build as before; 1 turns it on, and the levels are
+in the same file.
+
+Passed with the switch on: the host tests, and `check-standby.py` in an emulated AArch64 Linux (QEMU, Ubuntu's 6.8
+kernel), including a fake battery run down under a game with `bird-powerstate` and `bird-standby` as compiled: saved and
+off after 40 s. Game, exit script and poweroff were stand-ins there. Not birdOS's own system guest, which needs a full
+build, and no handheld.
+
+To run it again, give `check-standby.py` a third argument, a `bird-powerstate` built with `-DBIRD_BATTERY_EMPTY=1`.
 
 **Waiting on [B32](HANDHELD_CHECKS.md)**, the run that lets the battery go flat, which dani put off on 2026-12-24. Its
 levels are guesses until then.
 
 **To finish it:**
 
-- merge the branch and run the guest;
+- merge the branch and run the system guest;
 - run B32 and put its `Levels:` line in the header;
-- not written: after a start with an empty battery, a game chosen by hand still starts, and the menu does not say
-  "Battery empty. Plug in." (rule 8 of [the model](../tools/power-model/README.md#the-empty-battery-a-plan) asks that none
-  starts; the readings still switch off about a minute later);
 - check the launcher's [size limit](../kernel/rocknix/build-bird-local-binary.sh) with the switch on;
 - `tools/model-marks.py` will flag `tools/power-model` for `bird-standby.c`.
 
@@ -69,7 +73,7 @@ An unreadable value never switches off. Voltage is only read at 20% and below, s
 empty cell is not caught.
 
 **P, V-low and V-high come from B32, and this ships only after it.** P is the lowest percent with 5 minutes left. Exit,
-save and copying at their limits take 207 s (26, 121 and 60), and each time a cable comes and goes after the first call
+save and copying at their limits take 196 s (26, 100 and 70), and each time a cable comes and goes after the first call
 costs one more reading; after that call one reading is enough. A first guess is 5%.
 
 **Is that early enough?** The slowest save measured was a Dreamcast state, safe after 4.4 s (worst 5.9), 2.8 s (3.9)
@@ -97,13 +101,24 @@ ended at the limit. A save of another game that failed earlier does not block.
 **Started with an empty battery and no charger:** the [note to go on](RECENT_GAMES.md#going-on-after-power-off) stays and
 the menu stays. The same readings switch off again after about a minute. A start without a note pays nothing.
 
+**While a reading says empty, no game starts.** A game chosen by hand shows "Battery empty. Plug in." `bird-powerstate`
+keeps `/run/bird/battery-empty` for it, from the first such reading until one that says otherwise, such as a charger. A
+game start looks whether the file is there.
+
+**A switch-off that does not happen is asked for again:** cancelled by a cable, refused by systemd or not started. And
+whatever happened to the call, a handheld still on 5 minutes later is asked once more.
+
+**The note to go on is left only when every save is complete and the game has ended.** After a failed or forced save the
+next start opens the menu, and what was copied stays in `Bird/unsaved`, as after Shutdown.
+
 **Updates** need nothing new: they already refuse to begin below 20% (30% on the handheld unless charging).
 
 **Deep sleep**, in no build, must not begin near P: `bird-powerstate` does not run during it. It keeps 10% today.
 
 ## Cost
 
-Nothing on the start, a game's start, a press or a frame: no code in the menu or in a game. No new wakes above 20%. Below, one
+A game's start looks up one file in RAM (`/run/bird/battery-empty`), also with the switch off. Nothing on the start, a
+press or a frame: no code in the menu or in a game with the switch off. No new wakes above 20%. Below, one
 voltage read on a wake that happens anyway, and at most a few 20 s ones while deciding.
 
 ## Tests and checks
@@ -111,6 +126,6 @@ voltage read on a wake that happens anyway, and at most a few 20 s ones while de
 - Host, written: the decision with made-up readings (`test-battery-empty.py`), `bird-powerstate` running down, the copy
   of a failed save, the kept note, and `check-standby.py` (lid, button and cable during the save, a hung game, a full
   card, a hold's save, music behind the lid).
-- Guest, not written: a fake battery that runs down under a game.
+- Guest, written: a fake battery that runs down under a game (the third argument above).
 - Unit: B32 first. Then, with dani: run down with a game open and once with the lid closed and OFF AFTER 4 HOURS; the
   save and the note are there, the card is clean.
