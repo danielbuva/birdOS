@@ -507,7 +507,16 @@ fi
 grep -qx CONFIG_DEFERRED_STRUCT_PAGE_INIT=y .config
 grep -qx CONFIG_PSTORE_RAM=m .config
 grep -qx CONFIG_UHID=m .config
-[ "$trial_watchdog" = 0 ] || grep -qx CONFIG_WATCHDOG_OPEN_TIMEOUT=90 .config
+if [ "$trial_watchdog" != 0 ]; then
+    grep -qx CONFIG_WATCHDOG_OPEN_TIMEOUT=90 .config
+    # The build has to be able to stop it, and to write the clock chip's word, whose
+    # page a driver owns.
+    grep -qx CONFIG_WATCHDOG_HANDLE_BOOT_ENABLED=y .config
+    grep -qx CONFIG_DEVMEM=y .config
+    for option in WATCHDOG_NOWAYOUT IO_STRICT_DEVMEM; do
+        ! grep -qx "CONFIG_$option=y" .config
+    done
+fi
 grep -qx CONFIG_PSTORE_CONSOLE=y .config
 # cgroup2 itself owns cgroup.freeze and cgroup.kill. Emulators may still ask
 # for transparent huge pages.

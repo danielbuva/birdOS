@@ -1415,6 +1415,49 @@ def publish_description(bundle, data, desc):
             publish(source, target, expected, target.parent/SCRATCH)
 
 
+class Word:
+    """The RTC word. Read and written whole, as the loader and Linux do."""
+    AT, OFFSET = 0x07000000, 0x11c
+
+    def __init__(self, path="/dev/mem"):
+        self.path = path
+
+    def access(self, value=None):
+        import ctypes
+        import mmap
+        fd = os.open(self.path, os.O_RDWR | os.O_SYNC)
+        try:
+            page = mmap.mmap(fd, 4096, offset=self.AT)
+        finally:
+            os.close(fd)
+        word = ctypes.c_uint32.from_buffer(page, self.OFFSET)
+        if value is not None:
+            word.value = value
+        value = word.value
+        del word
+        page.close()
+        return value
+
+    def get(self):
+        return self.access()
+
+    def set(self, value):
+        require(self.access(value) == value, "the clock chip did not keep the word")
+
+    def stop_watchdog(self, path="/dev/watchdog"):
+        """The kernel kept the loader's watchdog running for this try."""
+        with open(path, "wb", buffering=0) as dog:
+            dog.write(b"V")
+
+
+def disarm():
+    """Take back a try that is asked for, before the two selectors are made the same.
+    The next start would count as that try, and nothing would end it."""
+    word = Word()
+    if word.get():
+        word.set(0)
+
+
 def mirror(flash):
     """Make the second selector say what the selector says, if the card has one.
     One that names no build is left alone: the other may be the only whole one."""
@@ -1427,6 +1470,7 @@ def mirror(flash):
         return
     expected = record(selector)
     if record(second) != expected:
+        disarm()
         publish(selector, second, expected, flash/"extlinux"/SCRATCH)
 
 
@@ -1461,8 +1505,11 @@ def keep_spare(flash):
     if not {START_WORD, b"bird.unfinished=1"} <= set(text.split()):
         return
     scratch = flash/"extlinux"/SCRATCH
-    publish(lambda: io.BytesIO(text), flash/SPARE_SELECTOR, [len(text), hashlib.sha256(text).hexdigest()], scratch)
-    sync_volume(flash)
+    try:
+        publish(lambda: io.BytesIO(text), flash/SPARE_SELECTOR, [len(text), hashlib.sha256(text).hexdigest()], scratch)
+        sync_volume(flash)
+    except OSError as error:  # No room. A good new build is not given up for want of a spare.
+        print(f"bird update: no spare: {error}", flush=True)
 
 
 def drop_spare(flash):
@@ -1709,6 +1756,7 @@ def revert_build(flash, data, public):
     require(len(others) == 1, "no previous build to switch back to")
     previous = installed_build(flash, data, public, others[0])
     if previous["build"] > active["build"]:
+        mirror(flash)  # A newer build that still waits for its try does not get it.
         sync_volume(flash)  # A retry after the selector already moved back.
         previous = active
     else:

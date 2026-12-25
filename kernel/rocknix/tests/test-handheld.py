@@ -155,7 +155,7 @@ class Handheld(built.BuildFixture):
     def fallback(self):
         self.word = Word()
         for owner, name, stand_in in ((u, "FALLBACK_LOADERS", {hashlib.sha256(self.loaders[1]).hexdigest()}),
-                                      (h, "Word", lambda: self.word)):
+                                      (u, "Word", lambda: self.word)):
             patcher = patch.object(owner, name, stand_in)
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -207,13 +207,71 @@ class Handheld(built.BuildFixture):
                     self.copy("v2", 2, 1)
                     self.assertEqual(self.press(True)[0], h.RESTART)
                 self.word.value = word
+                stopped = self.word.stopped + (word == u.TRIAL_TRIED)
                 self.settle("v1")
-                self.assertEqual((self.selects(), self.word.value, self.word.stopped), (("v1", "v1"), 0, 0))
+                self.assertEqual((self.selects(), self.word.value, self.word.stopped), (("v1", "v1"), 0, stopped))
                 card = self.card(running="v1")
                 with contextlib.redirect_stdout(io.StringIO()):
                     h.run(card, [])
-                self.assertIn("THE LAST UPDATE DID NOT START", card.console.shown[0])
+                # With the word gone nothing says whether it was ever tried.
+                self.assertEqual("THE LAST UPDATE DID NOT START" in card.console.shown[0], bool(word))
                 self.assertFalse((self.data/h.NOT_STARTED).exists())
+
+    def test_a_try_that_ends_in_the_old_build_stops_the_watchdog(self):
+        self.tried()  # U-Boot started the old build with the word still at tried.
+        self.settle("v1")
+        self.assertEqual((self.selects(), self.word.value, self.word.stopped), (("v1", "v1"), 0, 1))
+
+    def test_a_promotion_that_fails_stops_the_watchdog(self):
+        self.tried()
+        with patch.object(u, "promote", side_effect=OSError(errno.EROFS, "read-only")):
+            with self.assertRaises(OSError):
+                self.settle("v2")
+        self.assertEqual((self.selects(), self.word.stopped), (("v1", "v2"), 1))
+
+    def test_a_full_card_promotes_without_a_spare(self):
+        self.tried()
+        publish = u.publish
+
+        def full(source, target, *rest):
+            if target.name == "spare.conf":
+                raise OSError(errno.ENOSPC, "No space left on device")
+            return publish(source, target, *rest)
+        with patch.object(u, "publish", full):
+            self.settle("v2")
+        self.assertEqual((self.selects(), self.word.value), (("v2", "v2"), 0))
+
+    def test_deleting_or_going_back_takes_the_try_back(self):
+        for step in (u.accept_build, u.revert_build):
+            with self.subTest(step=step.__name__):
+                if not hasattr(self, "word"):
+                    self.fallback()
+                else:
+                    shutil.rmtree(self.root/"bundle-v2")
+                self.copy("v2", 2, 1)
+                self.assertEqual(self.press(True)[0], h.RESTART)
+                self.assertEqual(self.word.value, u.TRIAL_ARMED)
+                step(self.flash, self.data, self.pub)
+                self.assertEqual((self.selects(), self.word.value), (("v1", "v1"), 0))
+
+    def test_a_second_selector_left_behind_changes_nothing(self):
+        self.tried()
+        self.settle("v2")
+        second = (self.flash/u.SECOND).read_bytes()
+        # An updater that knows no second selector goes back and writes only the first.
+        first = (self.flash/"bird-releases/v1/extlinux/extlinux.conf").read_bytes()
+        put(self.flash, u.SELECTOR, first)
+        self.settle("v2")  # Not restarted yet: it is not undone.
+        self.assertEqual((self.selects(), (self.flash/u.SECOND).read_bytes()), (("v1", "v2"), second))
+        self.settle("v1")  # After the restart. v2 had run, so nothing is said.
+        self.assertEqual(self.selects(), ("v1", "v1"))
+        self.assertFalse((self.data/h.NOT_STARTED).exists())
+        # The other way round: the second one is the older build.
+        put(self.flash, u.SELECTOR, second)
+        self.word.value = u.TRIAL_FAILED
+        self.settle("v2")
+        self.assertEqual(self.selects(), ("v2", "v2"))
+        self.assertFalse((self.data/h.NOT_STARTED).exists())
 
     def test_going_back_after_a_try_names_the_old_build_twice(self):
         self.tried()

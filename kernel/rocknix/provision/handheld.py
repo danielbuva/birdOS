@@ -249,41 +249,6 @@ def label(release):
 
 
 # ---- the loader's one try for a new build (docs/LOADER_SAFETY.md) ----
-class Word:
-    """The RTC word. Read and written whole, as the loader and Linux do."""
-    AT, OFFSET = 0x07000000, 0x11c
-
-    def __init__(self, path="/dev/mem"):
-        self.path = path
-
-    def access(self, value=None):
-        import ctypes
-        import mmap
-        fd = os.open(self.path, os.O_RDWR | os.O_SYNC)
-        try:
-            page = mmap.mmap(fd, 4096, offset=self.AT)
-        finally:
-            os.close(fd)
-        word = ctypes.c_uint32.from_buffer(page, self.OFFSET)
-        if value is not None:
-            word.value = value
-        value = word.value
-        del word
-        page.close()
-        return value
-
-    def get(self):
-        return self.access()
-
-    def set(self, value):
-        u.require(self.access(value) == value, "the clock chip did not keep the word")
-
-    def stop_watchdog(self, path="/dev/watchdog"):
-        """The kernel kept the loader's watchdog running for this try."""
-        with open(path, "wb", buffering=0) as dog:
-            dog.write(b"V")
-
-
 NOT_STARTED = "Bird/state/update-not-started"
 
 
@@ -300,28 +265,47 @@ def settle_trial(card):
         except (OSError, ValueError):
             return None
 
-    first, other = release(selector), release(second)
-    if other == card.running and first != card.running:  # This start was the new build's.
+    def newer(name):
+        try:
+            return card.number(name) > card.number(card.running)
+        except (OSError, ValueError, KeyError):
+            return False
+
+    def promote():
         theme = themes.chosen(card.flash) if first else None
         card.change(lambda flash, data: u.promote(flash, data, card.running))
         card.word.set(0)
-        card.word.stop_watchdog()
         if theme:  # The old selector's choice, for the new build.
             try:
                 why = card.change(themes.renew, card.running, card.work, theme[0])
             except (OSError, ValueError) as error:
                 why = str(error)
             print(f"bird update: theme {theme[0]}: {why or 'kept'}", flush=True)
-    elif first == card.running and u.record(selector) != u.record(second):
-        word = card.word.get()
-        if word == u.TRIAL_ARMED and other != first:
-            return  # Not restarted yet.
-        card.change(lambda flash, data: u.mirror(flash))
-        if other != first:
-            card.word.set(0)
-            note = card.data/NOT_STARTED
-            note.parent.mkdir(parents=True, exist_ok=True)
-            note.write_text(f"{other}\n")
+
+    first, other = release(selector), release(second)
+    word = card.word.get()
+    try:
+        if other == card.running and first != card.running:
+            # This start was the new build's one try. Without that word someone has written
+            # the selector since this build started, and nobody has restarted yet.
+            if word == u.TRIAL_TRIED or first is None:
+                promote()
+        elif first == card.running and u.record(selector) != u.record(second):
+            if word == u.TRIAL_ARMED and other != first:
+                return  # Not restarted yet.
+            # Only a newer build that had its try. An older updater leaves the second selector behind.
+            if word in (u.TRIAL_TRIED, u.TRIAL_FAILED) and newer(other):
+                note = card.data/NOT_STARTED
+                note.parent.mkdir(parents=True, exist_ok=True)
+                note.write_text(f"{other}\n")
+            if word:
+                card.word.set(0)
+            card.change(lambda flash, data: u.mirror(flash))
+    finally:
+        # The kernel kept the loader's watchdog running for a try. The menu is up: whatever
+        # happened here, it must not restart the handheld in the middle of use.
+        if word == u.TRIAL_TRIED:
+            card.word.stop_watchdog()
 
 
 # ---- the card ----
@@ -336,7 +320,7 @@ class Card:
         self.flash, self.data, self.work, self.disk, self.power = flash, data, work, disk, power
         self.volume = volume
         self.kept = False  # The question of settle() was just answered with yes.
-        self.word = word or Word()
+        self.word = word or u.Word()
         self.cmdline, self.writable, self.console = cmdline, writable, console or Console()
         self.running, = [w.split("=", 1)[1] for w in cmdline.read_text().split() if w.startswith("bird_release=")]
         self.incoming = data/"Bird/incoming/update"
