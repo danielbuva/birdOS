@@ -132,12 +132,25 @@ guess is 2%), and our own shorter video output. We would not promise 60 without 
 
 ## Matching DraStic
 
-What we know on our chip is thin. B had DSperate 10.5 ms a frame against DraStic's
-8.06 in Mario Kart DS from power-on, with DraStic drawing more 3D pixels. Upstream's
-commits give 10.0 ms median for that game's attract mode on an RG35XX SP, and
-15.6 ms for Guitar Hero: On Tour, which leaves little of the 16.7. Where a heavy
-game's time goes on the A53 is **not measured**: `dsperate-stages` and `DS_PROFILE`
-answer it in the handheld test.
+At equal settings on B, DSperate needs [about 1.9 times DraStic's time](#second-numbers-on-b)
+a frame in Mario Kart DS from power-on. Upstream's commits give 10.0 ms median for
+that game's attract mode on an RG35XX SP, and 15.6 ms for Guitar Hero: On Tour,
+which leaves little of the 16.7. Where a heavy game's time goes on the A53 is not
+measured yet: `dsperate-stages` and `DS_PROFILE` answer it.
+
+Estimates, not measurements, in the order to try:
+
+| Change | Guess at the gain | Work |
+| --- | --- | --- |
+| Compiler profile trained with our SDK on this chip | 5 to 15% of frame time | About a day with `tools/pgo_refresh.sh` and a unit |
+| Emulation-thread hot paths (recompiler, memory, geometry) for the A53, after the stage timing | 5 to 15%, uncertain | Weeks |
+| Scale both screens with display planes instead of the CPU or GPU | Little on the emulation thread; frees a core's time and may cut delay | Days |
+| GPU 3D | Little: upstream saw 10.0 to 9.5 ms with the vendor driver, and worse in display-capture games. Panfrost untested | Skip |
+| Start each frame from the refresh | No speed. Up to about 8 ms less delay on average | Days |
+
+Even at their top end, the first two together do not come near halving DSperate's
+time. Holding every frame under 16.7 ms is the realistic target; matching DraStic's
+average is not to be counted on without much deeper work.
 
 ### Our speed patches
 
@@ -170,20 +183,6 @@ written to stops doing it.
 These are our own design, from DSperate's source and measurements. Two of upstream's
 technique documents, which describe a decompiled DraStic, were read before that was
 clear; nothing here is taken from them, and none of them is read any more.
-
-Estimates, not measurements, in the order to try:
-
-| Change | Guess at the gain | Work |
-| --- | --- | --- |
-| Compiler profile trained with our SDK on this chip | 5 to 15% of frame time | About a day with `tools/pgo_refresh.sh` and a unit |
-| Emulation-thread hot paths (recompiler, memory, geometry) for the A53, after the stage timing | 5 to 15%, uncertain | Weeks |
-| Scale both screens with display planes instead of the CPU or GPU | Little on the emulation thread; frees a core's time and may cut delay | Days |
-| GPU 3D | Little: upstream saw 10.0 to 9.5 ms with the vendor driver, and worse in display-capture games. Panfrost untested | Skip |
-| Start each frame from the refresh | No speed. Up to about 8 ms less delay on average | Days |
-
-Both of the first two together could cover the 23% between 10.5 and 8.06 ms at
-their top end only. Holding every frame under 16.7 ms is the realistic target;
-matching DraStic's average is not to be counted on.
 
 ## Open risks
 
@@ -391,6 +390,24 @@ shut down cleanly, so the cable most likely came loose.
   first makes its number worse, the second could make it better. ds-bench.sh now draws
   every frame and runs both 3D sizes, so these rows can't be compared with later ones.
 - Upstream's profile looks like a loss on our CPU. One run each doesn't prove it.
+
+### Second numbers on B
+
+2026-12-25, with the [kit](../tools/dsperate/ds-bench.sh): Mario Kart DS from
+power-on, frames 1800 to 3600, 1416 MHz, mean ms a frame without the screen
+update, three starts each (two for the last row so far).
+
+| Emulator | ms a frame |
+| --- | --- |
+| DraStic, 3D at the DS's size | 4.96, 4.96, 4.93 |
+| DraStic, 3D at four times the pixels | 7.15, 7.12 |
+| DSperate generic | 9.89, 9.38, 8.86 |
+| DSperate a53 | 10.18, 9.65, 12.53 |
+| DSperate a53-noprofile | 8.97, 9.36, 10.16 |
+
+At equal 3D size DSperate takes about 1.9 times as long as DraStic. The
+Cortex-A53 build is no faster than the generic one. DSperate varies by up to
+30% between identical starts, DraStic within 1%; the cause is not known.
 
 Reject it if it loses frames where DraStic with frame skip off does not, if
 press to picture is longer, or if any save differs.
