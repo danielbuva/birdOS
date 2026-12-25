@@ -95,15 +95,21 @@ its first launch, the highest one:
 
 | Part | Pack, bytes | Codec | Notes |
 | --- | ---: | --- | --- |
-| Books (KOReader) | 38,105,088 | zstd 19 | 47,534,080 with LZ4 HC |
-| PortMaster | 31,866,880 | zstd 19 | 37,978,112 with LZ4 HC. 111 MB more on first use |
-| Arcade: FBNeo, MAME 2003-Plus | 22,765,568 | zstd 19 | 34,963,456 with LZ4 HC. About 2 MB less again with [packed relocations](../tools/system/README.md#second-pass-measured-on-build-15) |
-| PSP | 22,380,544 | zstd 19 | 27,684,864 with LZ4 HC |
-| 32-bit ports (Box86 and Box64 only) | 18,001,920 | LZ4 HC | Needs PortMaster |
-| DS (`ds`, DraStic today) | 8,069,120 | LZ4 HC | Small, but separate so it can be withdrawn. Named for the console, so a card keeps its choice if the emulator changes |
-| Import saves (`save-import`) | 16,384 | LZ4 HC | Too small to matter for size. dani made it a choice. Packed on a host, not in a Mac build yet |
-| ScummVM's Japanese, Chinese and Korean fonts (`scummvm-cjk`) | about 38,300,000 (estimate) | zstd 19 | `fonts-cjk.dat`, after build 20, built nowhere yet. Without it a few games in those languages show no text or stop. So does ScummVM's own menu set to one of them |
-| ScummVM's Ultima data (`scummvm-ultima`) | about 15,800,000 (estimate) | zstd 19 | `ultima.dat`, after build 20, built nowhere yet. Ultima I, IV and VI, Martian Dreams and Savage Empire need it; without it ScummVM says it could not find it. Ultima IV is free and most of the file |
+| Books (KOReader) | 37,998,592 | zstd 19 | 47,534,080 with LZ4 HC |
+| PortMaster | 29,880,320 | zstd 19 | 37,978,112 with LZ4 HC. 111 MB more on first use |
+| Arcade: FBNeo, MAME 2003-Plus | 19,329,024 | zstd 19 | 34,963,456 with LZ4 HC. About 2 MB less again with [packed relocations](../tools/system/README.md#second-pass-measured-on-build-15) |
+| PSP | 19,279,872 | zstd 19 | 27,684,864 with LZ4 HC |
+| 32-bit ports (Box86 and Box64 only) | 11,591,680 | zstd 19 | 18,104,320 with LZ4 HC, as in the trial. Needs PortMaster |
+| DS (`ds`, DraStic today) | 6,623,232 | zstd 19 | 8,069,120 with LZ4 HC, as in the trial. Small, but separate so it can be withdrawn. Named for the console, so a card keeps its choice if the emulator changes |
+| Import saves (`save-import`) | 20,480 | LZ4 HC | Too small to matter for size. dani made it a choice. Packed on a host, not in a Mac build yet |
+| ScummVM's Japanese, Chinese and Korean fonts (`scummvm-cjk`) | 38,264,832 | zstd 19 | `fonts-cjk.dat`, after build 20. Without it a few games in those languages show no text or stop. So does ScummVM's own menu set to one of them |
+| ScummVM's Ultima data (`scummvm-ultima`) | 15,810,560 | zstd 19 | `ultima.dat`, after build 20. Ultima I, IV and VI, Martian Dreams and Savage Empire need it; without it ScummVM says it could not find it. Ultima IV is free and most of the file |
+
+ScummVM itself is 74,027,008 bytes, zstd 19. Sizes are those of the Mac's trial build of 2026-12-25; the zstd
+sizes of DS and 32-bit ports are from build 20's files, packed on a computer. Both had LZ4 HC until then, though in
+build 20's SYSTEM the same files are zstd. On C zstd parts load faster than LZ4 ones, a large core 865 against
+1036 ms and a small one 42 against 45, for about 0.6 MB more memory while the part is attached. DS and Box themselves
+were not timed.
 
 The two ScummVM data packs are two more mounts before the first ScummVM game after power-on, also on a card that
 has them (not timed). A card without ScummVM needs neither. Neither names ScummVM as a prerequisite, so that an
@@ -115,7 +121,7 @@ download and to keep on a card. All four packs together are 115,118,080 bytes, s
 with everything holds 3.6 MB more than today.
 
 **A start from a part must not be slower than from SYSTEM.** Two things make the reads
-the same: the four parts use SYSTEM's codec (zstd 19, 128 KiB blocks), and the mount
+the same: every part but the tiny Import saves uses SYSTEM's codec (zstd 19, 128 KiB blocks), and the mount
 turns read-ahead off on its loop device, as bird-init does for SYSTEM
 ([bird-part.h](../tools/system/bird-part.h)). With LZ4 HC the arcade pack alone was
 12 MB more to read from the card. What is left is the one mount before the first

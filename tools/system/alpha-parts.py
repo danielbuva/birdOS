@@ -18,7 +18,7 @@ import tempfile
 # A new top-level owner needs an explicit root; descendants share that owner.
 PARTS = {
     "koreader": (True, "zstd", (), ("usr/lib/koreader",)),
-    "compat32": (True, "lz4", ("portmaster-runtime",), ("usr/bin/box86", "usr/bin/bash-x86", "usr/share/box86", "usr/bin/box64", "usr/bin/bash-x64", "usr/share/box64")),
+    "compat32": (True, "zstd", ("portmaster-runtime",), ("usr/bin/box86", "usr/bin/bash-x86", "usr/share/box86", "usr/bin/box64", "usr/bin/bash-x64", "usr/share/box64")),
     "portmaster-runtime": (True, "zstd", (), ("usr/config/PortMaster",)),
     "ppsspp": (True, "zstd", (), ("usr/bin/ppsspp", "usr/config/ppsspp", "usr/share/ppsspp-defaults")),
     # RetroArch's program. No choice of its own: it comes with the first emulator
@@ -35,7 +35,7 @@ PARTS = {
     # needs, which would bring ScummVM back to a card that left it out.
     "scummvm-cjk": (True, "zstd", (), ("usr/share/scummvm-cjk",)),
     "scummvm-ultima": (True, "zstd", (), ("usr/share/scummvm-ultima",)),
-    "ds": (True, "lz4", (), ("usr/config/drastic", "usr/lib/libdrastouch.so")),
+    "ds": (True, "zstd", (), ("usr/config/drastic", "usr/lib/libdrastouch.so")),
     "save-import": (True, "lz4", (), ("usr/lib/bird-import",)),
 }
 # Every other core this build compiles is a part of its own, core-NAME.
