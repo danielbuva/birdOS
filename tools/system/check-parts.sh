@@ -1,6 +1,9 @@
 #!/bin/bash
 # In the build's container, after both SYSTEMs: is the parts one, with its
 # parts, the whole SYSTEM with files only moved? (release.sh)
+# One known difference, listed in the answer as compiled_for_parts: PID 1
+# (usr/lib/systemd/systemd, bird-init built with -DBIRD_PARTS). Its bytes are
+# not compared, so release.sh starts the signed parts files in a guest.
 set -euo pipefail
 unsquash() { /work/root/host/bin/unsquashfs -no-progress -d "$1" "$2" >/dev/null; }
 tmp=$(mktemp -d)

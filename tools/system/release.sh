@@ -122,7 +122,6 @@ if step sign; then
     # Only what the system step built and checked from this commit.
     [[ -f $out/checked && $(cat "$out/checked") = "$commit" ]] || { echo 'the system step has not passed'; exit 1; }
     rm -rf "${out:?}/scratch" "$out/b$number"
-    mkdir "$out/b$number"
     release=$(python3 -B "$here/version.py")
     # Every look for this build's menu, and every language. A card takes what it has.
     rm -rf "${out:?}/along"
@@ -138,7 +137,8 @@ import sys
 from pathlib import Path
 import updates
 out, release, number, follows, keys = Path(sys.argv[1]), sys.argv[2], sys.argv[3], sys.argv[4], Path(sys.argv[5])
-guest, build = out/"guest", out/("b" + number)
+# Signed here first: it becomes bNUMBER only after it has started in a guest.
+guest, build = out/"guest", out/"scratch/signed"
 how = dict(rescue_key=keys/"key.pub", apps_key=apps if (apps := keys/"apps.pub").is_file() else None,
            release_build=(keys/"release").is_file(), pack=bool(updates.payload.PACK_BIRD), along=out/"along")
 # The whole build's files are started first: the guest's checks use every emulator.
@@ -159,6 +159,13 @@ updates.offline.sign_build(build, keys/"key.pem", int(number), int(follows),
 desc = updates.offline.verify_build(build, keys/"key.pub")
 print("signed", desc["release"], "build", desc["build"], "parts", " ".join(sorted(desc["packs"])))
 PY
+    # The parts files themselves, started before they count as a build: PID 1 is
+    # compiled for parts, so the whole build's start says nothing about it.
+    "$repo/tools/cloud/parts-guest-docker.sh" "$out/scratch/signed" "$BIRD_SOURCE_VOLUME" >"$out/parts-guest.log" 2>&1 || {
+        rm -rf "${out:?}/scratch/signed"
+        echo "FAILED: the signed parts build did not pass in the guest, see $out/parts-guest.log"
+        tail -25 "$out/parts-guest.log"; exit 1; }
+    mv "$out/scratch/signed" "$out/b$number"
     rm -rf "${out:?}/scratch" "$out/guest"
     file=$out/birdOS-${release#v}-build$number.birdupdate
     rm -f "$file"
