@@ -72,6 +72,10 @@ After the split, a `START` of the new build that is missing, damaged or refused 
 2. Its builds set `trial_watchdog=1`. The watchdog then waits 90 s for the build to say that it runs.
 3. The supervisor reads both, and a unit shows a try that starts and one that hangs.
 
+The build says that it runs as soon as a menu has drawn, once, and before anything that menu chose: a person may stay in it,
+or in a game, far longer than the watchdog waits. Still owed before it is on: in the emulator, a new build left at its menu
+for more than 90 s.
+
 With a theme chosen, the new build's very first start shows our menu; the theme is back from the next one.
 
 ### A build's START
