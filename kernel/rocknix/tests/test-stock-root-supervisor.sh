@@ -834,7 +834,7 @@ echo 0 >"$THEMES.answer"
 
 grep -Fq '10) consume_handoff_action && first_game ;;' "$SUPERVISOR"
 grep -Fq '10) run_games ;;' "$SUPERVISOR"
-grep -Fq '11) consume_handoff_action && request_poweroff ;;' "$SUPERVISOR"
+grep -Fq '11) consume_handoff_action && request_poweroff menu ;;' "$SUPERVISOR"
 grep -Fq '12) consume_handoff_action && run_portmaster ;;' "$SUPERVISOR"
 grep -Fq '14) consume_handoff_action && request_reboot ;;' "$SUPERVISOR"
 grep -Fq '15) consume_handoff_action && run_input_tester ;;' "$SUPERVISOR"
@@ -1044,6 +1044,8 @@ awk '
 	/^close_game\(\) \{/,/^}/ {print; next}
 	/^request_reboot\(\) \{/,/^}/ {print; next}
 	/^request_poweroff\(\) \{/,/^}/ {print; next}
+	/^GOODBYE=/ {print; next}
+	/^goodbye_start\(\) \{/,/^}/ {print; next}
 ' "$SUPERVISOR" >"$SHUTDOWN_FUNCTIONS"
 FAKE_BIN=$TMP/fake-bin
 EVENTS=$TMP/shutdown-events
@@ -1066,6 +1068,7 @@ run_shutdown_case() (
 		BIRD_SAVE_CONFIG_PROGRAM="$TMP/save-config" \
 		BIRD_BACKLIGHT_POWER="$TMP/bl_power" \
 		BIRD_PANEL_BLANK="$TMP/blank" BIRD_PANEL_EARLY="$TMP/panel-early" \
+		BIRD_GOODBYE="$TMP/goodbye" \
 		BIRD_CONFIG_SOURCE="$TMP/system.cfg" \
 		BIRD_CPU_GOVERNOR_PATH="$TMP/governor" \
 		BIRD_PERFORMANCE_PROGRAM="$TMP/performance" \
@@ -1088,7 +1091,7 @@ reset_shutdown_case() {
 	: >"$EVENTS"
 	printf 'ondemand\n' >"$TMP/governor"
 	printf '0\n' >"$TMP/bl_power"
-	rm -f "$TMP/ordered-shutdown" "$TMP/panel-early" "$TMP/system.cfg" "$TMP/system.cfg.backup"
+	rm -f "$TMP/ordered-shutdown" "$TMP/panel-early" "$TMP/goodbye" "$TMP/system.cfg" "$TMP/system.cfg.backup"
 	printf 'untouched\n' >"$TMP/blank"
 }
 
@@ -1373,6 +1376,52 @@ for action in request_reboot request_poweroff; do
 	[ "$(cat "$TMP/blank")" = untouched ]
 done
 
+# The goodbye's program keeps the light and the panel for the menu's own
+# Shutdown, and for nothing else.
+goodbye_program() {
+	printf '#!/bin/sh\necho drawn >>"%s"\n' "$TMP/drawn" >"$1"
+	chmod +x "$1"
+}
+reset_shutdown_case
+rm -f "$TMP/drawn"
+: >"$TMP/panel-early"; goodbye_program "$TMP/goodbye"
+(run_shutdown_case request_poweroff menu; wait) >/dev/null
+[ "$(cat "$TMP/blank")" = untouched ] && [ "$(cat "$TMP/bl_power")" = 0 ]
+for i in 1 2 3 4 5 6 7 8 9 10; do [ -s "$TMP/drawn" ] && break; sleep 0.1; done
+[ -s "$TMP/drawn" ]
+for action in request_poweroff request_reboot; do
+	reset_shutdown_case
+	rm -f "$TMP/drawn"; goodbye_program "$TMP/goodbye"
+	(run_shutdown_case "$action"; wait) >/dev/null
+	[ "$(cat "$TMP/bl_power")" = 4 ] && [ ! -e "$TMP/drawn" ]
+done
+# A look's own program beside its menu goes first. While the folder's name is
+# still on its way from the early menu it is the plain one, and the line is left
+# for settle_launcher.
+mkdir -p "$TMP/theme"
+printf '#!/bin/sh\necho own >>"%s"\n' "$TMP/drawn" >"$TMP/theme/goodbye"
+chmod +x "$TMP/theme/goodbye"
+for early in 0 1; do
+	reset_shutdown_case
+	rm -f "$TMP/drawn" "$TMP/unread"; goodbye_program "$TMP/goodbye"
+	(
+		if [ "$early" = 1 ]; then
+			LAUNCHER=ours OUR_LAUNCHER=ours
+			exec {MENU_PROGRAM}< <(echo "$TMP/theme/menu"); sleep 0.1
+		else
+			LAUNCHER=$TMP/theme/menu OUR_LAUNCHER=ours
+		fi
+		run_shutdown_case request_poweroff menu; wait
+		[ "$early" = 0 ] || { IFS= read -r line <&"$MENU_PROGRAM" && echo "$line" >"$TMP/unread"; }
+	) >/dev/null
+	for i in 1 2 3 4 5 6 7 8 9 10; do [ -s "$TMP/drawn" ] && break; sleep 0.1; done
+	if [ "$early" = 1 ]; then
+		[ "$(cat "$TMP/drawn")" = drawn ] && [ "$(cat "$TMP/unread")" = "$TMP/theme/menu" ]
+	else
+		[ "$(cat "$TMP/drawn")" = own ]
+	fi
+done
+
 # A game still open is ended first, as its exit buttons do, and its save is waited
 # for like any other. One that may still run refuses, the first time. A record left behind does not.
 cat >"$TMP/exit-game" <<'FAKE'
@@ -1554,7 +1603,7 @@ two again' ]
 grep -A2 -Fx '	EARLY_DUE=open' "$SUPERVISOR" | grep -Fqx '	settle_logs'
 grep -B1 -Fx '	after_game_start' "$SUPERVISOR" | grep -Fqx '	settle_logs'
 sed -n '/^supervisor_signal() {/,/^}/p' "$SUPERVISOR" | grep -Fqx '	leave_logs'
-grep -A1 -F '= ordered ] || { backlight_power 4; panel_sleep; }' "$SUPERVISOR" | grep -Fqx '	settle_logs'
+grep -A1 -Fx '		{ backlight_power 4; panel_sleep; }' "$SUPERVISOR" | grep -Fqx '	settle_logs'
 
 # The development entry runs only the request and never rotates logs.
 grep -Fq -- '--request-poweroff) REQUEST_MODE=poweroff ;;' "$SUPERVISOR"

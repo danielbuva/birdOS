@@ -1062,3 +1062,4 @@ SAVES	PARTIDAS
 Your save was made with %s, and %s can't use it. It stays there, and comes back when you switch back.	Tu partida se hizo con %s, y %s no puede usarla. Se queda ahí, y vuelve cuando cambies de nuevo.
 This game now runs with %s. %s has another save of it. The one you don't pick is kept.	Este juego ahora usa %s. %s tiene otra partida de él. La que no elijas se conserva.
 There are several saves of this game from %s, and it is not clear which is the last. They stay there.	Hay varias partidas de este juego de %s, y no está claro cuál es la última. Se quedan ahí.
+GOODBYE	HASTA LUEGO

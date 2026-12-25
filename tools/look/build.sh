@@ -35,3 +35,5 @@ compile "$out/bird-launcher" "$@"
 compile "$out/bird-launcher-early" '-DHANDOFF_ACTION_PATH="/run/bird/bird-launch-action"' \
 	'-DSTORAGE_ANCHOR_MARKER="/run/bird/bird-storage-anchor-ready"' \
 	'-DSTORAGE_READY_SIGNAL="/run/bird/bird-storage-ready"' -DDEVICE_WAIT_MS=20000UL "$@"
+# The look's picture at Shutdown (launcher/bird-goodbye.h), in no package yet.
+[ -z "${BIRD_GOODBYE_PROGRAM:-}" ] || compile "$out/bird-goodbye" -DBIRD_GOODBYE "$@"
