@@ -11,4 +11,4 @@ d7b6ac4766e9c7c1  kernel/bird-boot/unpack.c:unpack
 ccb93c62807c72f8  kernel/bird-boot/halves.h
 b16bbe1bf8ebe5db  kernel/bird-boot/start.S
 b5d39b8b18661947  tools/system/late-archive.patch
-b4bbaa79dc36d7ac  firmware/bird-uboot-flash.sh
+ff7b627d99e852d6  firmware/bird-uboot-flash.sh
