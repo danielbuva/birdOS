@@ -1253,7 +1253,7 @@ static void cr_draw_bar(u32 root, u32 level) {
         (void)cr_text(&cr_small, status, 22, text, CSIGNSOFT, 60);
     }
     if (cr_at_home()) {
-        (void)cr_text(&cr_big, x, 22, "birdOS", CWHITE, 200);
+        (void)cr_text(&cr_big, x, 22, cr_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24), CWHITE, 200);
         return;
     }
     cr_badge(x + 14, 22, root, 14);
@@ -1680,7 +1680,7 @@ static int look_startup(void) {
     if (input_fd >= 0) return 1;
     cr_into(cr_bar, CW, CW, CTOP);
     cr_fill(0, 0, CW, CTOP, CSIGN);
-    (void)cr_text(&cr_big, 12, 22, "birdOS", CWHITE, 200);
+    (void)cr_text(&cr_big, 12, 22, cr_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24), CWHITE, 200);
     cr_copy(cr_bar, 0, CTOP);
     cr_into(cr_page[0], CW, CW, CBODY);
     cr_fill(0, 0, CW, CBODY, CPAPER);

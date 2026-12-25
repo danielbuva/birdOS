@@ -199,13 +199,13 @@ class Store(unittest.TestCase):
     def test_refuses(self):
         source = self.copy(self.package("evil", 1, "bad"))
         self.assertEqual(self.run_tool("add", source), 1)
-        self.assertEqual(self.said, "NOT SIGNED BY BIRDOS")
+        self.assertEqual(self.said, "NOT SIGNED FOR THIS SYSTEM")
         self.assertTrue(source.exists(), "a refused file stays the person's")
         data = self.one.read_bytes()
         for at in (100, len(data)//2, len(data)-20):
             source.write_bytes(data[:at] + bytes([data[at] ^ 1]) + data[at+1:])
             self.assertEqual(self.run_tool("add", source), 1)
-            self.assertIn(self.said, ("THE FILE IS DAMAGED", "NOT SIGNED BY BIRDOS"))
+            self.assertIn(self.said, ("THE FILE IS DAMAGED", "NOT SIGNED FOR THIS SYSTEM"))
             self.assertEqual([n for n in self.names() if n != "installed.tsv"], [])
         source.write_bytes(data[:-1])
         self.assertEqual(self.run_tool("add", source), 1)
@@ -429,7 +429,7 @@ class Store(unittest.TestCase):
         for key in ("bad", "key"):
             self.language(words="HELLO\tMAL\n", key=key)
             self.assertEqual(self.run_tool("language", "refresh"), 1)
-            self.assertEqual(self.said, "NOT SIGNED BY BIRDOS")
+            self.assertEqual(self.said, "NOT SIGNED FOR THIS SYSTEM")
         self.language()
         listed = self.web/"languages"
         listed.write_bytes(listed.read_bytes().replace(b"language\tes", b"language\tpt"))

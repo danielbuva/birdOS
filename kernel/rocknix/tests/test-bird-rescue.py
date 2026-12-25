@@ -267,7 +267,7 @@ class Rescue(fixtures.BuildFixture):
             f.seek(1080)
             f.write(b"\0\0")
             f.flush()
-            self.refused("damaged settings image")
+            self.refused("settings image damaged")
             f.seek(1080)
             f.write(b"\x53\xef")
         put(self.flash, u.SELECTOR, (self.boot/u.SELECTOR).read_bytes().replace(b"v1", b"v9"))
@@ -641,6 +641,22 @@ class Rescue(fixtures.BuildFixture):
         self.assertEqual(frame.stat().st_size, 720*480*4)
         pixels = set(memoryview(frame.read_bytes()).cast("I"))
         self.assertEqual(pixels, {0x102040, 0xffffff})
+
+    def test_every_reason_fits_the_screen(self):
+        """A longer one loses its end, and a sign the font lacks is a gap."""
+        source = (rescue.ROOT/"launcher/bird-rescue.c").read_text()
+        calls = re.findall(r"\b(?:refuse|broken)\((?!const)(.*?)\);", source, re.S)
+        # The ones that hand on what a function answered.
+        calls += re.findall(r"^static const char \*(?:load|other_variant)\(.*?^}", source, re.S | re.M)
+        self.assertEqual({re.match(r"\w+|", c)[0] for c in calls}, {"", "why", "update", "static"})
+        reasons = {text for call in calls for text in re.findall(r'"([^"]*)"', call) if " " in text}
+        self.assertGreater(len(reasons), 30)
+        lines = {text for call in re.findall(r"\b(?:screen|ask|switch_to_target|draw)\((.*?)\);", source, re.S)
+                 for text in re.findall(r'"([^"]*)"', call)}
+        self.assertIn("TO REPAIR THE SYSTEM", lines)
+        for text in lines | {r.rstrip(": ") for r in reasons}:
+            self.assertLessEqual(len(text), 40, text)
+            self.assertRegex(text.upper(), r"^[A-Z0-9 ./?_-]+$")
 
 
 TOOLS = {name: path for name, tool in (("CLANG", "clang"), ("LLD", "ld.lld"), ("READELF", "llvm-readelf"))

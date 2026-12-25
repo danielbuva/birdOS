@@ -23,7 +23,7 @@ const WHY = {
   locked: "This ZIP has a password or can't be read by this browser. Unpack it first.",
   broken: "This ZIP is damaged or isn't one.",
   nogame: "Its game isn't on the handheld. Send the game first, or both together.",
-  nosave: "This game keeps its saves in a way birdOS can't fill from here.",
+  nosave: "This game keeps its saves in a way this handheld can't fill from here.",
   size: "This doesn't look like a plain save file.",
   old: "This card still uses the old save folders.",
   name: "Its name is too long.",
@@ -253,7 +253,7 @@ async function sortFiles(items, card) {
       return `Saves/${card.cores[system]}_p2/${game}/${stemOf(path)}${as}`;
     };
     const note = usable.every((path) => BARE.has(path.split("/")[1])) ? "" :
-      `Works if it was made with ${card.cores[usable[0].split("/")[1]].replace(/_/g, " ")}, the emulator birdOS uses here.`;
+      `Works if it was made with ${card.cores[usable[0].split("/")[1]].replace(/_/g, " ")}, the emulator this handheld uses here.`;
     if (usable.length === 1) add(f, "save", target(usable[0]), { system: usable[0].split("/")[1], note });
     else add(f, "save", null, { choices: usable, target, note });
   }

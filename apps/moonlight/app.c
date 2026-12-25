@@ -381,7 +381,7 @@ static const char *net_text(void)
     return net == NET_JOINING ? "Joining Wi-Fi..." :
            net == NET_NONE_SAVED ? "Set up Wi-Fi in Manage > Network > Wi-Fi" :
            net == NET_FAILED ? "Couldn't join Wi-Fi. X tries again" :
-           net == NET_NO_WIFI ? "This birdOS has no Wi-Fi" : NULL;
+           net == NET_NO_WIFI ? "This system has no Wi-Fi" : NULL;
 }
 
 /* False: the person left with the exit chord. */
