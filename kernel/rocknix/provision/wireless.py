@@ -127,7 +127,7 @@ def trouble(status):
 
 def announced(card, url):
     """(description, address, size, archive) of the newest build, or None before there is one."""
-    from handheld import ALONG_LIST, LANGUAGE, read_update, signed_text
+    from handheld import ALONG_LIST, read_update, signed_text
     for n in range(TRIES):
         body = bytearray()
 
@@ -143,15 +143,13 @@ def announced(card, url):
     u.require(status == 0, trouble(status))
     desc, archive = read_update(io.BytesIO(bytes(body)), card.trust())
     lines = archive.read("where").decode("ascii").split("\n") if archive.getinfo("where").file_size < 2048 else []
-    u.require(len(lines) == 3 and re.fullmatch(r"https?://[!-~]+", lines[0]) and re.fullmatch("[1-9][0-9]{0,11}", lines[1]),
+    u.require(len(lines) >= 3 and re.fullmatch(r"https?://[!-~]+", lines[0]) and re.fullmatch("[1-9][0-9]{0,11}", lines[1]),
               "damaged answer")
     size = int(lines[1])
     listed = [n for n, _ in (*desc["boot"].values(), *desc["runtime"].values())]
-    listed += [int(line.split("\t")[1]) for line in signed_text(archive, desc, ALONG_LIST).splitlines()
-               if LANGUAGE.match(line.split("\t")[0])]  # A look is not in the file but beside it.
-    # Only stored files and their names, so no answer can fill the card.
-    signed = sum(listed)
-    u.require(signed <= size <= signed + SMALL + 1024*len(listed), "damaged answer")
+    listed += [int(line.split("\t")[1]) for line in signed_text(archive, desc, ALONG_LIST).splitlines()]
+    # Not more than the files and their names, so no answer can fill the card. Looks are only listed.
+    u.require(size <= sum(listed) + SMALL + 1024*len(listed), "damaged answer")
     return desc, lines[0], size, archive
 
 

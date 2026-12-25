@@ -18,7 +18,7 @@ been [built whole on the Mac](#the-first-whole-build), and those runs are owed o
 | Leaving a game | closing earlier, save written behind the menu, sound without a click, exFAT order | `bird-pair.h`, `bird-handover.h`, `bird-audio`, `exfat-*.patch` |
 | Saves | carry-over, sync of the emulator in use, Sega CD's three files, import, small player | `bird-save-queue.h`, `bird-carry.h`, `apps/backup` |
 | Sleep and power off | lid while a game closes, power off inside a game, goodbye picture and empty battery (not on main) | `bird-standby.c`, `bird-suspend.sh`, `bird-powerstate.c` |
-| Updates | themes renewed or left off with a reason, more room for the next build, looks and languages in the file | `offline.py`, `handheld.py`, `themes.py` |
+| Updates | themes renewed or left off with a reason, more room for the next build, languages in the file, the card's looks beside it | `offline.py`, `handheld.py`, `themes.py` |
 
 ## What has to be built
 
@@ -99,17 +99,9 @@ is not worth work. Games don't start slower for it: build 20 reads the same file
 load faster than LZ4 ones ([numbers](CHOICES.md#what-became-a-pack-before-that)). It takes about 0.6 MB more memory
 while one of the two is attached. DS and a 32-bit port were not timed themselves.
 
-**Should the file carry every look?** One file serves every card, so it can't hold just the looks one card has. A look
-fits one menu tree, so one that doesn't come along is off after the update until somebody fetches it.
-
-| Way | Download | What it means |
-| --- | ---: | --- |
-| A. All 64, as now | +56 MB for everybody | Built and tested. Every card keeps its look, also without Wi-Fi. A card copies only the looks it has, about 0.9 MB each |
-| B. All 64, packed together | about +13 MB (E) | The looks share most of their bytes: ten of build 20's are 9.65 MB one by one and 2.26 MB together. The updater must unpack them, so new code there, read by the supervisor, with the power-cut cases again |
-| C. None, each look fetched by itself | 0 | A card updated without Wi-Fi loses its look until the person adds it again |
-| D. Over Wi-Fi only what the card needs | 0.9 MB for each look on the card | Also skips the parts a card left out, up to 128 MB for ScummVM. The file for a computer stays whole. The most new code: a download with gaps |
-
-Proposed: A for this build, B after it. dani decides.
+**The file carries no looks** (dani, 2026-12-25: people should only have the themes they decided to add). The next file is
+then about 435 MB, as large as build 20's. Each look lies beside it, and a card
+[gets only a new version of those it has](ONE_BUILD_UPDATE.md#looks-and-languages-that-come-along). In the trial build they were still in the file.
 
 ## Prices
 
@@ -121,7 +113,7 @@ measured speed, "handheld" is a unit. Nothing with "no" in the last column goes 
 | --- | --- | --- | --- |
 | Save carry-over | one lookup that finds nothing at each game start; the program itself only runs after a switch | counted | told |
 | Saves safe from a power cut on a new file (`exfat-new-file.patch`) | none in writes: the same 534 card writes for the same saves. A game that loads does not wait for a save longer than on 20 | counted; on A no difference beyond the spread, two runs each ([P4b](HANDHELD_CHECKS.md)) | nothing to agree to |
-| Deleted and emptied files can't come back on other files' blocks after a power cut (`deleted_names`, off until A's [P4b](HANDHELD_CHECKS.md)) | none to wait for: the blocks are freed in the background, 717 card writes where there were 790 for saves close together, one more later in the background after a single save or delete. A sync right after a delete takes one step more | counted in the emulator. Its first form cost 32 ms on a repeated small save on A and was replaced. Owed before the switch goes on, beside A's times: the SYSTEM guest test on a kernel with it | nothing to agree to if A shows no cost |
+| Deleted and emptied files can't come back on other files' blocks after a power cut (`deleted_names`) | none to wait for: the blocks are freed in the background, 717 card writes where there were 790 for saves close together, one more later in the background after a single save or delete. A sync right after a delete takes one step more | counted in the emulator, and timed on A: no difference beyond the spread, 100 deletes 0.3 ms longer in all ([P4b](HANDHELD_CHECKS.md)) | nothing to agree to |
 | The menu program | 6.4 KB larger, 646,448 bytes in the early archive: quick panel 4.1 KB, app store 1.2 KB, haptic tick 1.0 KB, the rest 0.1 KB. 3.4 KB more to read at start, about 0.15 ms | counted with the Mac's compiler (LLVM 22.1.8 gives 20's program byte for byte), estimate | **no** (inside the 370 KB saved below) |
 | Supervisor's new notices | 4 KB more in the file every start reads and hashes, about 0.2 ms; a few lookups in RAM at each start and game | counted, estimate | **no** (same) |
 | `start-look` | one lookup that finds nothing at power off | counted | **no**, far below 0.1 ms |
@@ -133,7 +125,7 @@ measured speed, "handheld" is a unit. Nothing with "no" in the last column goes 
 | An emulator read ahead from its console's list (branch, off) | off: 432 bytes more to read in the menu program, one wake-up and one lookup in memory when somebody rests on a console, one lookup on the card at the start. On: each emulator is read from the card once, PSP about 20 MB, and 0.65 MB of memory for each part mounted | counted; the memory on C | off |
 | Empty battery (branch, off) | one lookup in RAM at each game start | read in code | told |
 | Patched games | the patched copy lies beside the original on the card | by design | yes |
-| Looks and languages in the update file | 56.0 MB more in the file, all 64 looks | counted on the trial build | told; [which way](#why-the-update-file-grew) is open |
+| New versions of looks and languages | 0.1 MB of languages in the file. About 0.9 MB of download for each look the card has. Nothing at a start | counted on the trial build | yes: only the looks a person chose |
 | DS and 32-bit ports packed like SYSTEM | about 0.6 MB more memory than as LZ4 while one is attached, as for every big part; 8 MB smaller | memory measured on C with other parts | with the parts |
 | SYSTEM | 427.0 to 427.2 MB whole; divided, 0.6 MB more | counted on the trial build | **no** |
 

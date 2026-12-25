@@ -34,6 +34,13 @@ grep -q '^stage fetch$' "$CALLS" && grep -q '^stage cores$' "$CALLS" && ! grep -
 ! FAIL=armhf release c prepare base || fail 'a failed base passed'
 ! release d prepare nonsense || fail 'an unknown last step'
 [[ ! -s $CALLS ]] || fail 'an unknown last step ran something'
+# A release build has to have the public builds beside its keys, and is signed for nothing without them.
+touch "$work/keys/release"
+! release f prepare base || fail 'a release without the public builds'
+[[ ! -s $CALLS ]] && grep -q 'update files of all public builds' "$work/said" || fail 'it says what is missing'
+mkdir "$work/keys/public"
+release f prepare base || fail 'the first release'
+rm -r "$work/keys/release" "$work/keys/public"
 # The system step builds and checks the whole SYSTEM first, then the parts one,
 # which only that one stage is told about.
 release e system system || fail 'the system step'

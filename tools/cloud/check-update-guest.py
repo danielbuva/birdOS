@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Run Tools > Update (provision/handheld.py) on a FAT32 + exFAT card in QEMU.
 
-usage: check-update-guest.py [--chain [--chain-parts]] KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
+usage: check-update-guest.py [--chain [--chain-parts] | --later] KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
        check-update-guest.py --link COMMIT KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
        check-update-guest.py --chain-plan [--chain-parts] [--chain-step NAME]
        check-update-guest.py --chain [--chain-parts] --chain-step NAME KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...]
@@ -21,6 +21,11 @@ still need separate guest evidence. Optional QEMU_GUEST_LOG_DIR and
 QEMU_GUEST_TIMEOUT use the shared rescue guest boot diagnostics. --chain-step
 prepares a separate fresh synthetic card from the signed host oracle, not
 a continuation of a prior guest or an independently replayed full chain.
+
+--later is a build that does not exist yet: another kernel number, files and
+description words that today's updater has never heard of, made and signed by
+tools changed in the same way (test-update-path.py). Today's updater installs
+it, it goes back to today's, which installs it again, and it stays.
 
 --link is a card that got a newer loader after its build, whose updater is
 COMMIT's and which was signed for the loaders COMMIT knows. The card holds the
@@ -662,6 +667,51 @@ def link(commit, kernel, python, busybox, *modules):
                 print(line, flush=True)
 
 
+def later(kernel, python, busybox, *modules):
+    path = importlib.import_module("test-update-path")
+    sys.path.insert(0, str(ROOT/"tools/system"))
+    steps = importlib.import_module("check-update-path")
+    with tempfile.TemporaryDirectory() as temp:
+        work = Path(temp)
+        ours = (path.PARTS, ())
+        tree, public = prepare(work, parts=dict(v1=ours, v2=ours))
+        bundle, tools = work/"v2", work/"tools"
+        for name in u.BUILD_MEMBERS:
+            (bundle/name).unlink()
+        shutil.copytree(bundle/"boot/update", tools)
+        path.make_later(bundle, tools)
+        rows = bundle/"boot/deploy-manifest.tsv"
+        real = {"KERNEL", "dtb.img", u.SYSTEM}
+        kept = [line for line in rows.read_text().splitlines(keepends=True)
+                if not line.startswith("input\t") or line.split("\t")[1] in real]
+        size, sha = u.record(bundle/"runtime"/u.SYSTEM)
+        kept += [f"input\t{name}\t644\t{size}\t{sha}\tfixture\n" for name in sorted(path.later_inputs() - real)]
+        rows.write_text("".join(kept))
+        path.seal(bundle, tools, work/"release", 2, 1)
+        # The same steps in folders say which files have to be on the card.
+        card = work/"oracle"
+        shutil.copytree(tree/"boot", card/"flash")
+        shutil.copytree(tree/"data", card/"data")
+        os.truncate(card/"data"/u.STORAGE, STORAGE_SIZE)
+        steps.around(card)
+        guest = Guest(work, kernel, python, busybox, modules)
+        disk = guest.card("later", tree)
+        for name, offer, keys, status, running in (
+                ("today's updater installs it", True, "A", 10, "v1"), ("it goes back to today's", False, "BA", 10, "v2"),
+                ("today's installs it over itself", True, "A", 10, "v1"), ("it stays", False, "AA", 0, "v2")):
+            if offer:
+                guest.offer(disk, bundle)
+                handheld.pack(bundle, card/"data"/("v2"+handheld.SUFFIX))
+            assert steps.running(card) == running
+            code, said = steps.step(card, DIGESTS[0], keys)
+            assert code == status, (name, said)
+            (card/"flash").rename(card/"boot")
+            want = expected(card)
+            (card/"boot").rename(card/"flash")
+            check(guest, disk, guest.press(disk, keys), status, running, want, storage_hash())
+            print("ok", name, flush=True)
+
+
 def snapshot_chain(state, destination, public, running, storage):
     """Copy an exact pre-operation inventory, with the normal STORAGE seed.
 
@@ -830,6 +880,7 @@ if __name__ == "__main__":
     cli.add_argument("--chain-plan", action="store_true", help="host oracle only; no guest")
     cli.add_argument("--chain-parts", action="store_true", help="use signed optional parts in chain mode")
     cli.add_argument("--chain-step", choices=CHAIN_STEPS, help="separate oracle-prepared selected step")
+    cli.add_argument("--later", action="store_true", help="a build of a time to come, on today's updater")
     cli.add_argument("--link", metavar="COMMIT", help="a card with the second loader, on COMMIT's updater")
     cli.add_argument("paths", type=Path, nargs="*")
     args = cli.parse_args()
@@ -837,6 +888,8 @@ if __name__ == "__main__":
         chain(selected=args.chain_step, parts=args.chain_parts)
     elif len(args.paths) < 3 or args.chain_plan or ((args.chain_step or args.chain_parts) and not args.chain):
         cli.error("provide KERNEL PYTHON_ROOT BUSYBOX [MODULE.ko ...], or --chain-plan; --chain-step and --chain-parts require chain mode")
+    elif args.later:
+        later(*args.paths)
     elif args.link:
         link(args.link, *args.paths)
     elif args.chain:

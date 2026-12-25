@@ -241,7 +241,7 @@ def look_online(card, rows):
 
 
 def come_along(folder, card, rows):
-    """The looks and languages beside the build in its update file. Only their
+    """The looks and languages made with the build. Only their
     list is on BIRD: an update takes the ones a card has (handheld.to_bring)."""
     import handheld
     target = card/handheld.ALONG_LIST

@@ -6,11 +6,16 @@
 # Run it from a clean checkout of a pushed commit. OUT gets one log per stage,
 # times.txt and the signed build in bNUMBER. KEYS holds key.pem and key.pub,
 # and apps.pub once there is a key for apps: without it the store adds none.
-# apps.pem beside it signs the looks that the update file carries along
-# (docs/ONE_BUILD_UPDATE.md). Without it a card's look stays behind.
+# apps.pem beside it signs the looks made for this build, in OUT/along/apps. The
+# update file only lists them (docs/ONE_BUILD_UPDATE.md): a card gets a new version
+# of those it has, and nobody downloads the others. Without it a card's look stays behind.
 # An empty file named release beside them makes a release build, where Auto sleep
 # starts at 10 minutes. Without it the build is a development build and starts
 # with it off. Two keys in key.pub are release keys, so they need that file.
+# A folder named public beside them holds the update file of every build that was
+# ever given to people. A release build needs it, empty before the first one: the
+# own updater of each of them then has to install this build
+# (check-update-path.py). Put this one there once it is published.
 # FOLLOWS is the lowest build number this one may replace. With an unused
 # BIRD_SOURCE_VOLUME pair every stage is rebuilt. BIRD_CACHE_VOLUME names an
 # older pair to copy only the checked downloads from. STEP resumes a stopped
@@ -18,14 +23,15 @@
 # that step. A later commit goes on in the same volumes with a new OUT and fetch.
 # A release build also gets OUT/source, the source to offer beside it, and
 # OUT/newest, which goes into the same GitHub release: a console that is asked to
-# look online finds the update file through it. OUT/languages and OUT/*.birdlang
-# go there too: the Language setting downloads them.
+# look online finds the update file through it. OUT/along/apps/*.birdapp have to be
+# in that release too, under their own names, or a card's look can't be renewed.
+# OUT/languages and OUT/*.birdlang go there too: the Language setting downloads them.
 # The signed SYSTEM holds the big emulators as parts that can be deleted and
 # added again (docs/CHOICES.md). It is made after the whole one has passed its
 # checks, and must be that one with files only moved.
 # Nothing here writes to a card or publishes anything.
 set -euo pipefail
-[[ $# -ge 4 && $# -le 6 ]] || { sed -n '2,25s/^# \{0,1\}//p' "$0"; exit 2; }
+[[ $# -ge 4 && $# -le 6 ]] || { sed -n '2,32s/^# \{0,1\}//p' "$0"; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 repo=$(cd "$here/../.." && pwd)
 mkdir -p "$1"
@@ -36,6 +42,9 @@ done
 [[ $number =~ ^[0-9]+$ && $follows =~ ^[0-9]+$ && -f $keys/key.pem && -f $keys/key.pub ]] || exit 2
 if [[ $(grep -c '^-----BEGIN' "$keys/key.pub") -gt 1 && ! -f $keys/release ]]; then
     echo "release keys without the file $keys/release"; exit 2
+fi
+if [[ -f $keys/release && ! -d $keys/public ]]; then
+    echo "a release build needs $keys/public with the update files of all public builds, empty before the first"; exit 2
 fi
 # The test key for apps is for our own units (dani, 2026-12-24). Its private half
 # lies on a computer that is online, so no build for other people may trust it.
@@ -126,6 +135,7 @@ if step sign; then
     mkdir "$out/scratch"
     release=$(python3 -B "$here/version.py")
     # Every look for this build's menu, and every language. A card takes what it has.
+    # The languages go into the update file, the looks are published beside it.
     rm -rf "${out:?}/along"
     mkdir -p "$out/along/languages"
     python3 -B generate-launcher-menu.py --languages "$out/along/languages"
@@ -180,6 +190,17 @@ PY
     rm -f "$file"
     python3 -B kernel/rocknix/provision/handheld.py pack "$out/b$number" "$file" "$out/along"
     ls -l "$file"
+    # What is on people's cards can't be repaired later. Each has to take this one.
+    shopt -s nullglob
+    older=("$keys"/public/*.birdupdate)
+    shopt -u nullglob
+    if [[ ${#older[@]} -gt 0 ]]; then
+        python3 -B "$here/check-update-path.py" "$file" "${older[@]}" >"$out/update-path.log" 2>&1 || {
+            mv "$file" "$file.refused"
+            echo "FAILED: a public build's own updater does not take this one, see $out/update-path.log"
+            tail -25 "$out/update-path.log"; exit 1; }
+        cat "$out/update-path.log"
+    fi
     # The source offered beside a release (docs/ALPHA_SOURCE_OFFER.md).
     if [[ -f $keys/release ]]; then
         rm -f "$out/newest"
@@ -187,7 +208,7 @@ PY
             "https://github.com/danielbuva/birdOS/releases/download/$release/${file##*/}" "$out/newest"
         # What Manage > System > Language downloads (docs/LANGUAGES.md).
         rm -f "$out"/*.birdlang "$out/languages"
-        python3 -B generate-launcher-menu.py --languages "$out"
+        cp "$out"/along/languages/*.birdlang "$out"
         python3 -B tools/apps/app.py languages "$out" \
             "https://github.com/danielbuva/birdOS/releases/download/$release" "$keys/key.pem" "$out/languages"
         rm -rf "${out:?}/source"

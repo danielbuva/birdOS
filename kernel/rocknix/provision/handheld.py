@@ -434,16 +434,18 @@ def free_up(volume, need):
 def newest(card):
     """(build, path, description) of the newest signed update file, and why the
     others were passed over."""
-    found, refused = [], None
+    found, refused, running = [], None, card.number(card.running)
     folder = card.data/wireless.FOLDER
     for path in sorted([*card.data.iterdir(), *(folder.iterdir() if folder.is_dir() else ())]):
         if path.name.lower().endswith(SUFFIX) and not path.name.startswith("."):
             try:
                 desc, _ = read_update(path, card.trust())
-                found.append((desc["build"], path, desc))
+                # One that asks for a build in between does not hide that build.
+                found.append((desc["follows"] <= running, desc["build"], path, desc))
             except (OSError, ValueError, KeyError, TypeError, EOFError, zipfile.BadZipFile) as error:
                 refused = plain(error)
-    return max(found, default=None, key=lambda x: x[0]), refused
+    best = max(found, default=None, key=lambda x: x[:2])
+    return best and best[1:], refused
 
 
 def settle(card):
@@ -453,7 +455,6 @@ def settle(card):
     others = [n for n in u.stored_builds(card.data) if n != card.running]
     if not others:
         return None
-    check_loader(card.disk)
     u.require(len(others) == 1, "more than one other version is on the card")
     other = others[0]
     if not u.described(card.data, other)[0].is_file():
@@ -509,7 +510,9 @@ def signed_text(archive, desc, name):
 def to_bring(card, listed):
     """{name under Bird/: [size, sha256]} of what comes along: a newer number of a
     look on the card, and another file for a language on the card. A look whose
-    file came just before a power cut is still missing in the list of apps."""
+    file came just before a power cut is still missing in the list of apps. The
+    running build asks this too, before a download: a kind of file that only the
+    new one knows is not its business."""
     held, folder = {}, card.data/"Bird/apps"
     for path in folder.iterdir() if folder.is_dir() else ():
         if found := PACKAGE.fullmatch("apps/"+path.name):
@@ -520,9 +523,10 @@ def to_bring(card, listed):
             held[name] = min(held.get(name, 0), int(number))
     out = {}
     for line in listed.splitlines():
-        name, size, sha = line.split("\t")
+        name, size, sha, *_ = line.split("\t")
         look, record = PACKAGE.fullmatch(name), [int(size), sha]
-        u.require(look or LANGUAGE.fullmatch(name), "damaged update file")
+        if not look and not LANGUAGE.fullmatch(name):
+            continue
         path = card.data/"Bird"/name
         if look:
             if 0 < held.get(look[1], 0) < int(look[2]):
@@ -872,6 +876,7 @@ def pack(bundle, out, along=None):
                     info = zipfile.ZipInfo(start+path.relative_to(root).as_posix())  # no local time
                     with path.open("rb") as source, archive.open(info, "w", force_zip64=True) as target:
                         shutil.copyfileobj(source, target)
+    u.require(out.stat().st_size < 1 << 32, "bird-rescue.c reads update files below 4 GiB")
 
 
 def run(card, argv):

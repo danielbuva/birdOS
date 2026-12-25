@@ -227,35 +227,56 @@ emulated card with real buttons and power cuts, with Linux 7.0.11 (Ubuntu's 6.8 
 *For the build after 20. Host tests and emulator, in no build.*
 
 A menu look fits one [menu tree](FRONTENDS.md#choosing-one-and-keeping-it), and a language file one set of English texts.
-So the update file carries every look and every language made for its build, in `along/`, and a card takes only what it has:
+The update file carries the languages, in `along/`, and **no looks**: people download only the looks they chose
+(dani, 2026-12-25). It lists them all. The looks lie beside it in the same release, each under its own name, `linnet-21.birdapp`.
+A card takes only what it has:
 
-| On the card | Taken from the update |
+| On the card | Taken |
 | --- | --- |
 | A look with a smaller number | The new one. `bird-store index` then names it in the list of apps and deletes the older one |
-| A look that isn't there, or has this number or a higher one | Nothing |
+| A look that isn't there, or has this number or a higher one | Nothing. An update never adds a look |
 | A language file | The new one, if it differs |
 | Any other app, a language or look of somebody else | Nothing |
 
+| How the person updates | How the card's looks come |
+| --- | --- |
+| Over Wi-Fi | After the update file, those the card has, about 0.9 MB each |
+| With a computer | Copy `NAME-NUMBER.birdapp` to the top of BIRD-DATA beside the update file. The copy goes once it is in its place |
+| Later | Open Updates. It says which are missing, and fetches only them, or takes them from the top of BIRD-DATA |
+| All looks onto a card of ours | [One command](#every-look-on-a-development-card) |
+
 - **What counts is signed.** `update/along.tsv` in the signed build lists each file with its size and SHA-256. The looks also
   have the apps key's signature inside, as from the store. Their number is the build's number, so it always goes up.
-- **They come last,** once the new build is the one that starts, and just before the chosen look is made part of its start. Nothing
-  about them can fail the update: a look that did not come gives the birdOS menu, a language some English.
-- **If one did not come,** a full card for example, the screen says so and why, the others still come, and the update file stays.
-  Updates then asks "FINISH THIS UPDATE?" until everything is there. Only then does it say "THE UPDATE IS FINISHED".
+- **A look never holds up an update.** One that isn't there, is damaged or doesn't come over Wi-Fi is left for later. The old
+  one stays on the card and goes on working if it was made for the same menu tree. Otherwise the new build starts with our menu,
+  the last screen of the update says "THE THEME IS OFF FOR NOW" and why, and Updates says how to get its new version. The look has to be chosen
+  again then. A start does nothing for any of this.
+- **They come last,** once the new build is the one that starts, and just before the chosen look is made part of its start.
+- **If one is there but did not get into its place,** a full card for example, the screen says so and why, the others still come,
+  and the update file stays. Updates then asks "FINISH THIS UPDATE?" until everything that is there is in its place.
   A damaged file that came over Wi-Fi is deleted, so the next try fetches a new one.
-- **After a cut** in between, Updates asks "FINISH THIS UPDATE?" as long as the file is on the card. A look whose file is there
-  but not yet in the list of apps counts as missing. Over Wi-Fi the same question comes from a new look at the page. The menu
-  is ours then, and the look has to be chosen again.
-- **Going back** to the older build starts our menu, as always. The older look is gone by then. The card has the look again
-  with the next update.
-- **A look that doesn't come along** (Art Book Next, whose art can't be passed on) goes on working while the menu tree is the
-  same. Otherwise the update says that the theme is off for now and that the birdOS page has its new version.
-- **Size:** about 0.9 MB a look. All 64 that may be passed on are 55 MB (built 2026-12-25). A card without looks copies none of it.
-- **Over Wi-Fi** a build up to 20 calls such a file's length wrong and refuses it, so no public release may be older than this.
+- **After a cut** in between, Updates goes on. A look whose file is there but not yet in the list of apps counts as missing. The
+  menu is ours then, and the look has to be chosen again. A cut in the moment before the copy at the top of BIRD-DATA is deleted leaves that copy there.
+- **Going back** to the older build starts our menu, as always. The older look is gone by then if the new one had come.
+- **A look we may not pass on** (Art Book Next, whose art can't be) isn't in the list. It goes on working while the menu tree is
+  the same. Otherwise the update says that the birdOS page has its new version.
+- **Over Wi-Fi** the half that fetches is the *running* build's, which nobody can repair any more. So it skips what it doesn't
+  know in the list, and whatever goes wrong with a look means "without this look".
+
+#### Every look on a development card
+
+`release.sh` leaves all of them in `OUT/along/apps`. With the unit's `bird-usb.sh` wrapper, or any SSH to it:
+
+```sh
+tar -C OUT/along/apps -cf - . | bird-usb.sh run 'tar -C /storage/bird-data/Bird/apps -xf - && bird-store index'
+```
+
+A card holds at most 64 apps and looks together. Name some files instead of `.` to put only those on.
 
 `release.sh` makes them in its `sign` step, looks only when KEYS holds `apps.pem`. By hand: `card-themes.py --number BUILD`,
 `generate-launcher-menu.py --languages`, `finalize_layout(along=...)` and the folder as the last word of `handheld.py pack`,
-which refuses files other than the signed ones. The power-cut check is case `along-install`.
+which refuses files other than the signed ones. The power-cut checks are the cases `along-install` (a look beside the file),
+`along-wifi` and `along-later` (the look comes to a build that is already kept).
 
 ### Names a card has written down
 

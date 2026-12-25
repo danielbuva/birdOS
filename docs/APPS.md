@@ -274,7 +274,7 @@ the app is still there, and removing it again finishes. Nothing stays behind wit
 
 **When birdOS itself updates**, apps stay. They are outside the build's folder, so installing, going
 back and repairing never touch them. Only a menu look is replaced by the one
-[made for the new build](ONE_BUILD_UPDATE.md#looks-and-languages-that-come-along).
+[made for the new build](ONE_BUILD_UPDATE.md#looks-and-languages-that-come-along). Looks that aren't on the card are never added.
 
 ## The file
 
