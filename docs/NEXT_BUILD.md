@@ -50,6 +50,9 @@ Until the freeze says otherwise 21 may replace 15 and newer, as 20 does.
   patch. Everything after it is built again for that reason.
 - **Kernel:** `folder_pages`, `loop_read_only`, `closed_list`, `small_parts`, `zstd_registers` and `copy_ahead` on; the watchdog's driver
   last; two security patches, the pin supply patch, `exfat-new-file.patch`. All other start switches stay off.
+  Three more save reading but change the modules' checksums, so only a whole build can try them on A: `nameless`
+  ([23 ms](KERNEL_SPECIALIZATION.md#names-and-unused-exports)), `unused_calls_off` and `only_a53`. A build of our own for A with
+  all three on, before the freeze, would settle them together.
 - **RetroArch:** `bird-early.patch` and the changed save headers. **Reader:** `reader.patch`.
 - **Cores:** mGBA, Gambatte, N64 (`parallel-*.patch`), Saturn (switch off), ScummVM and its two new parts.
 - **SYSTEM:** new `bird-carry` and `usr/share/bird/bird-patch.py`; `bird-scope`, `bird-ready`, `bird-store`,
@@ -74,10 +77,11 @@ measured speed, "handheld" is a unit. Nothing with "no" in the last column goes 
 | ScummVM's two parts | two mounts more before a ScummVM game, only with those parts on the card | read in code | with the parts |
 | Library list, version 3 | one full look through the games, in the background of the first start after the update | read in code | **no**, once |
 | Start picture, converted theme | up to 376 KB or 512 KB more read at start | counted | yes, only if chosen |
-| Emulators as parts (built, not switched on: `LAYOUT` is `in-system`, so today's price is none) | with separate parts 0.3 to 0.9 MB for each system with games, 1 to 2 mounts for a very early game | emulator; time not measured | parts yes, price open |
+| Emulators as parts, main as it stands (`9dc1f10a`), although the build uses no parts | two more services at each start, about 34 ms of work; the last game's read-ahead starts about 35 ms later; one small file read at each RetroArch game start. Apps ready is the same | counted, with a list of 6,000 games | **no**. `20462adc` on `dani/project-thread-lqa6i5` takes all of it away (counted) and waits for the supervisor's read |
+| Emulators as separate parts, if that layout is chosen (`LAYOUT` is `in-system`) | about 20 MB less free memory with 18 parts attached; the last game's read-ahead starts about 0.2 s later | counted, with 20's cores and a stand-in game; real emulator start times not measured | parts yes, layout open |
 | Empty battery (branch, off) | one lookup in RAM at each game start | read in code | told |
 | Patched games | the patched copy lies beside the original on the card | by design | yes |
-| Looks and languages in the update file | 36 MB more in the file with 41 looks, about 56 MB with all 64 | counted | told |
+| Looks and languages in the update file | 55 MB more in the file, all 64 looks built | counted | told |
 | SYSTEM | 427.0 to 428.4 MB | counted, with 20's cores | **no** |
 
 Same as 20, counted over whole sessions: memory in use, number of programs, wakeups in the idle menu
@@ -96,7 +100,8 @@ SYSTEM now. The rule: what only a background job uses never goes into `bird/`.
 | Run | Result |
 | --- | --- |
 | Host tests in one checkout | pass; two timing tests need a quiet computer, `test-play-trace.py` cannot run in this cloud |
-| Session: games, saves, sleep in a game, in the menu and while a game closes, power off in a game, next start | passes on 20 and on two candidates (`7bd9b4dd`, `b51b2f82` with the three card reads fewer), same counts |
+| Session: games, saves, sleep in a game, in the menu and while a game closes, power off in a game, next start | passes on 20 and on three candidates (`7bd9b4dd`, `b51b2f82` with the three card reads fewer, `9dc1f10a` with the programs of `20462adc`), same counts |
+| Every emulator as a separate part, with 20's cores | 18 parts attach, two games start, save and end, clean power off |
 | Power cut at 30 random moments, start, compare the save | no save lost, every start fine |
 | Through Manage > Updates: 20 to the candidate, play, go back, play, install again, keep, play | pass; every save is there on both builds, and keeping removes 20 |
 
@@ -117,7 +122,9 @@ affected: only a release build looks over Wi-Fi.
 
 1. The security updates' first Docker build. If the base does not build, this blocks everything else.
 2. `check-pairs.py` and `check-handover.py` on the RetroArch of that build.
-3. This page's runs again on the real files, now that the updater and the emulator parts are on `main` too.
-4. dani's word on the prices marked **no** that remain.
-5. First starts of the new kernel from memory on A, then the [checks owed](HANDHELD_CHECKS.md) for features that are on.
-6. The known limits in [ALPHA](ALPHA.md) that this build fixes come out only when it is installed.
+3. This page's runs again on the real files of the Mac's build. The cloud's candidates carry 20's emulators and a trial
+   kernel without `exfat-new-file.patch`.
+4. `20462adc` on `main`, so that emulators as parts cost nothing while no build uses them.
+5. dani's word on the prices marked **no** that remain.
+6. First starts of the new kernel from memory on A, then the [checks owed](HANDHELD_CHECKS.md) for features that are on.
+7. The known limits in [ALPHA](ALPHA.md) that this build fixes come out only when it is installed.

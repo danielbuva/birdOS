@@ -18,6 +18,8 @@ TICKS = 0x54e14, 0x54ea4, 0x54fec, 0x5505c        # the ROM's counter readings
 SEEDS = 0x2a000, 0x31000, 0x3f000, 0x61000        # synthetic ones
 NOTE, MAGIC = 0x200a0, 0x31534342                  # include/bird_card_note.h
 UNFINISHED = 0x07000118          # bird-boot's and U-Boot's count: "BSF", then the number
+BEGUN = 0x42435301               # there while a session has not led to bird-boot
+WATCHDOG = {0x030090b0: 0x14af, 0x030090b4: 1, 0x030090b8: 0xb1}     # 16 s, whole system
 UNCLAIMED, CLOCK, STATUS, LINES, DESELECT, SETUP, TAKEN = range(1, 8)
 GOOD_OCR, GOOD_RCA = 0xc0ff8000, 0x59b4
 IDLE, READY, IDENT, STBY, TRAN, DATA, RCV, PRG = range(8)
@@ -64,6 +66,7 @@ CASES = {
     "count-cleared": taken(count=0x42534600),
     "one-start-unfinished": untouched(count=0x42534601),
     "three-starts-unfinished": untouched(count=0x42534603),
+    "a-session-that-never-ended": untouched(count=BEGUN),
     "words-zero": untouched(ocr=0, rca=0),
     "rca-zero": untouched(rca=0),
     "byte-addressed": untouched(ocr=0x80ff8000),
@@ -262,6 +265,11 @@ class Session:
         assert b.pc == (b.sym["hang"] if c.gone else b.sym_atf), (self.name, hex(b.pc))
         assert b.uc.mem_read(b.sym["bird_session"], 1) == b"\0", self.name
         assert b.uc.mem_read(b.sym["bird_full_waits"], 1) == b"\1", self.name
+        # Whatever is believed runs under the watchdog, and the next start would know.
+        begun = self.expect != "claims"
+        assert b.regs.get(UNFINISHED) == (BEGUN if begun else c.count), (self.name, hex(b.regs.get(UNFINISHED)))
+        for at, value in WATCHDOG.items():
+            assert b.regs.get(at, 0) == (value if begun else 0), (self.name, hex(at), b.regs.get(at))
         if self.expect == "claims":
             # Today's first command is the first thing the card hears.
             assert not self.sent and self.all[0] == 0 and self.cmd0 == 1, (self.name, self.all[:4])

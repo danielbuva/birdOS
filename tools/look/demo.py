@@ -68,7 +68,7 @@ def main():
         film = subprocess.Popen([tmp / "film", tmp, script], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         video = out / f"{look}.mp4"
         subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr0", "-s",
-                        "720x480", "-r", "30", "-i", "-", "-pix_fmt", "yuv420p", "-crf", "20", video],
+                        "720x480", "-r", "30", "-i", "-", "-pix_fmt", "yuv420p", "-crf", os.environ.get("BIRD_FILM_CRF", "20"), video],
                        stdin=film.stdout, check=True)
         said = film.stderr.read().decode()
         film.wait()

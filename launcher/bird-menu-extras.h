@@ -130,13 +130,13 @@ static __attribute__((noinline)) void copy_screen(volatile u32 *to, const volati
     for (u32 i = 0U; i < RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT; i++) to[i] = from[i];
 }
 
-/* A game's picture at a new place, or the name of the system it runs. */
+/* A game's picture at a new place, or a small square. */
 static __attribute__((noinline, minsize)) void draw_saver(void) {
     volatile u8 *hold = fb;
     fb = saver_display;
     rectangle(0, 0, RG34XX_FB_WIDTH, RG34XX_FB_HEIGHT, 0U);
     picture_width = 0U;
-    /* Kids see the name only: a random game could be any on the card. */
+    /* Kids see the square only: a random game could be any on the card. */
     if (pictures_installed && storage_ready && catalog.entry_count && menu_lock != MENU_LOCK_KIDS)
         for (u32 i = 0U; i < SAVER_TRIES && !picture_width; i++)
             read_picture(saver_random(catalog.entry_count));
@@ -151,9 +151,9 @@ static __attribute__((noinline, minsize)) void draw_saver(void) {
         draw_text_limited((int)x, (int)(y + picture_height) + 10, name,
                           MENU_LABEL_SCALE, color(150, 150, 150), length);
     } else {
-        draw_text(16 + (int)saver_random(RG34XX_FB_WIDTH - 248U),
-                  16 + (int)saver_random(RG34XX_FB_HEIGHT - 72U),
-                  "BIRDOS", 6, color(150, 150, 150));
+        /* Still something that moves, so it doesn't look switched off. */
+        rectangle(16 + (int)saver_random(RG34XX_FB_WIDTH - 44U),
+                  16 + (int)saver_random(RG34XX_FB_HEIGHT - 44U), 12, 12, color(150, 150, 150));
     }
     framebuffer_barrier();
     fb = hold;

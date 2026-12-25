@@ -422,13 +422,11 @@ static void bw_menu_bar(const char *where) {
     struct timespec now = {0, 0};
     char text[16];
     u32 length, year;
-    int end;
     bw_fill(0, 0, BW_W, 28, BW_FACE);
     bw_fill(0, 0, BW_W, 2, BW_WHITE);
     bw_fill(0, 28, BW_W, 2, BW_INK);
     bw_icon(8, -3, BW_ICON_BIRD, 1, BW_ICON_PLAIN);
-    end = bw_text(46, 7, "BIRDOS", 2, BW_INK, 120, 1);
-    if (where) (void)bw_text(end + 20, 7, where, 2, BW_GREY, 420 - end, 0);
+    (void)bw_text(46, 7, where ? where : menu_node[MENU_NODE_HOME].label, 2, BW_INK, 420, 1);
     (void)syscall6(113, 0 /* CLOCK_REALTIME */, (long)&now, 0, 0, 0, 0);
     struct bw_date date = bw_date_of((long)now.sec + bw_offset((long)now.sec), &year);
     if (bw_clock.twelve) date.hour = date.hour % 12U ? date.hour % 12U : 12U;

@@ -714,14 +714,13 @@ static int look_frame(void) {
 }
 
 /* The whole frame follows at once when the buttons work, so there is nothing to
- * draw here then. Before that, the name on black. */
+ * draw here then. Before that, plain black. */
 static int look_startup(void) {
     if (!look_screen()) return 0;
     for (u32 i = 0U; i < CONDOR_STRIPS; i++) condor_shown[i] = 0U;
     if (input_fd >= 0) return 1;
     condor_op_count = 0U;
     condor_box(0, 0, CONDOR_W, CONDOR_H, CONDOR_BLACK);
-    (void)condor_word(CONDOR_L, CONDOR_LEFT, 198, "BIRDOS", CONDOR_WHITE, CONDOR_BLACK);
     condor_flush();
     pending_render_invalid = 0U;
     return 1;

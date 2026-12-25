@@ -698,7 +698,6 @@ static int look_startup(void) {
     shrike_step = SHRIKE_STEPS - 1U;
     shrike_scene(0);
     shrike_band(0, 208, 440, 186, 92, 40, SHRIKE_PAPER);
-    (void)shrike_word(SHRIKE_XL, 24, 215, "BIRDOS", SHRIKE_INK);
     shrike_show();
     pending_render_invalid = 0U;
     return 1;

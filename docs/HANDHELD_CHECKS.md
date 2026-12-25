@@ -67,7 +67,7 @@ Times are guesses.
    [boot roadmap](BOOT_STAGES.md#next-boot-work)**, with PaperPlane filmed the same way.
 
 **Beside A, first starts from memory, nothing installed** (each comes back to the installed build with the power button if it hangs)
-- The split's recording start from memory, two starts ([why](KERNEL_SPLIT.md#on-a)). Then the rehearsal again, five against five.
+- The split's rehearsal again, with A's own list in front, five against five, then in two halves through bird-boot from memory ([why](KERNEL_SPLIT.md#on-a)).
 
 **With headphones, a USB headset and a Bluetooth headset, about 10 minutes**
 7. Plug in and pull out during play: the sound moves each time and never jumps in

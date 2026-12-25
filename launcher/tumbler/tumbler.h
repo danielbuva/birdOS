@@ -156,7 +156,7 @@ static void tm_home(float turn) {
         tm_cabin((int)(cx + r * tm_cos(a)), (int)(cy + r * tm_sin(a)), lit ? 76 : 58,
                  lit ? 54 : 42, hue, ink_node_icon(node), lit);
     }
-    (void)ink_text(&ink_big, 16, 28, "birdOS", INK_TEXT, 200);
+    (void)ink_text(&ink_big, 16, 28, ink_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24), INK_TEXT, 200);
     (void)ink_status(INK_SW - 16, 28, INK_TEXT);
     if (selection < count) {
         u32 node = menu_row[selection], muted = 0U, n = 0U;

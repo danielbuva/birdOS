@@ -85,7 +85,7 @@ async function take(found) {
     }
     tasks = await sortFiles(found, card);
     await compare();
-    note(tasks.length ? "" : "There was nothing in it that birdOS can use.");
+    note(tasks.length ? "" : "There was nothing in it that the handheld can use.");
   } catch (error) { lost(error); return; }
   busy = false;
   showPlan();
@@ -161,7 +161,7 @@ function showPlan() {
   for (const list of groupBy(of("ask"), (t) => t.kind === "save" ? t.from : `${t.kind} ${(t.choices || []).join()}`).values()) {
     const first = list[0], count = things(list).length;
     if (first.kind === "other") {
-      row(count === 1 ? "birdOS doesn't know this file" : `birdOS doesn't know these ${count} files`, namesOf(list),
+      row(count === 1 ? "The handheld doesn't know this file" : `The handheld doesn't know these ${count} files`, namesOf(list),
         pick([["go", "Put in Downloads"], ["", "Don't send"]].map(([v, l]) => [v || "no", l]), (v) => { for (const t of list) if (v === "go") settle(t); else t.skip = true; again(); }));
       continue;
     }
@@ -380,7 +380,7 @@ async function copySaves() {
     }
     if (files.length) {
       const url = URL.createObjectURL(zipOf(files)), day = new Date().toISOString().slice(0, 10);
-      make("a", { href: url, download: `birdOS saves ${day}.zip` }).click();
+      make("a", { href: url, download: `saves ${day}.zip` }).click();
       setTimeout(() => URL.revokeObjectURL(url), 60000);
     }
     note(files.length ? "" : "There are no saves yet.");

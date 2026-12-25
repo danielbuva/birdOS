@@ -16,7 +16,7 @@ QUESTIONS = [
     "How do I leave a game?",
     "How do I change the brightness?",
     "How do I make a favorite?",
-    "How do I update birdOS?",
+    "How do I update the system?",
     "How do I make the battery last longer?",
     "How do I change the home tiles?",
 ]
@@ -38,10 +38,10 @@ def setup():
     chat.MODEL_SETTING = os.path.join(HOME, "model.txt")
     chat.CONTROLS_SEEN = os.path.join(HOME, "controls_seen")
 
-    ask.NAME, ask.SITE = "birdOS", "github.com/danielbuva/birdOS"
+    ask.NAME, ask.SITE = "the handheld", "github.com/danielbuva/birdOS"
     ask.HELP_SYSTEM = (
-        "You are a helper for birdOS, the system of this handheld game console. "
-        "Answer the question using only the notes about birdOS, in two or three short sentences. "
+        "You are a helper for this handheld game console. "
+        "Answer the question using only the notes about it, in two or three short sentences. "
         "If the notes do not answer it, say you are not sure. "
         "Never mention shops, stores or buying games."
     )
@@ -49,7 +49,7 @@ def setup():
                     "favorites": "favorite", "quit": "leave", "exit": "leave", "upgrade": "update"}
     chat.HELP_QUESTIONS = QUESTIONS
     chat.DOCS_DATE = "December 2026"
-    chat.WARNING = chat.WARNING.replace("and MustardOS ", "").replace("muos.dev", "the birdOS page")
+    chat.WARNING = chat.WARNING.replace("and MustardOS ", "").replace("muos.dev", "the project page")
     qwen = next((f for f in CHAT_MODELS if os.path.isfile(os.path.join(FILES, f))), CHAT_MODELS[0])
     chat.AUTO_FILES = dict(chat.AUTO_FILES, chat=qwen)
     if qwen != CHAT_MODELS[0]:

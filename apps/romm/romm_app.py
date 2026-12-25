@@ -74,7 +74,7 @@ class Romm(App):
         there = self.work(lambda note: store.sign_out())
         self.remember(token=None, device=None)
         if not there:
-            self.screen.message("SIGNED OUT", "RomM couldn't be told. You can remove birdOS from its list of devices there.")
+            self.screen.message("SIGNED OUT", "RomM couldn't be told. You can remove this handheld from its list of devices there.")
 
     # -- games
     def rows(self):
@@ -85,7 +85,7 @@ class Romm(App):
         self.online()
         shelves = self.work(lambda note: self.store().shelves(self.card()))
         if not shelves:
-            raise Trouble("RomM has no games for a system that birdOS plays.")
+            raise Trouble("RomM has no games for a system that this handheld plays.")
         at = 0
         while got := self.screen.list("GET GAMES", [(name, count) for _, name, _, count in shelves], at, "A OPEN   B BACK"):
             at = got[1]

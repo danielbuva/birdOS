@@ -255,7 +255,7 @@ static void lv_above(u32 root, u32 level, u32 hue, int home) {
     ink_box(12, 8, INK_SW - 12, LV_PANEL, 16, INK_PAPER);
     int status = ink_status(INK_SW - 26, 30, INK_SOFT);
     /* Where we are. */
-    const char *place = !level ? "birdOS" : ink_place(root, words, sizeof(words));
+    const char *place = !level ? ink_title(menu_node[MENU_NODE_HOME].label, words, sizeof(words)) : ink_place(root, words, sizeof(words));
     int px = 300;
     ink_box(px, 22, px + 10, 34, 3, hue);
     if (level > 1U) {

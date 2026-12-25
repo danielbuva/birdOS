@@ -476,7 +476,7 @@ static const char *rb_title(void) {
     if (view == VIEW_GAMES && active_system != ports_system(&catalog))
         return catalog_system_name(active_system);
     u32 node = view == VIEW_MENU ? menu_page : view_node();
-    return node ? menu_node[node].label : "birdOS";
+    return menu_node[node].label;
 }
 
 static void rb_header(void) {
