@@ -639,14 +639,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     x = jot_text(x, y, "B ", JOT_INK, 16);
     (void)jot_text(x, y, jot_note(v->back, text, sizeof(text)), JOT_PENCIL, 80);
     fb = display;
-    /* Swapped: the panel goes to fb and the menu's own page keeps no trace. */
-    for (int row = top * 2; row < bottom * 2; row++)
-        for (int column = (x0 - 5) * 2; column < x1 * 2; column++) {
-            u32 *out = (u32 *)(void *)fb + row * (int)RG34XX_FB_WIDTH + column;
-            u32 *art = jot_back + (u32)row * JW + (u32)column;
-            u32 drawn = *art;
-            *art = *out;
-            *out = drawn;
-        }
-    return (struct quick_rect){(x0 - 5) * 2, top * 2, x1 * 2, bottom * 2};
+    struct quick_rect at = {(x0 - 5) * 2, top * 2, x1 * 2, bottom * 2};
+    quick_swap(jot_back, at);
+    return at;
 }

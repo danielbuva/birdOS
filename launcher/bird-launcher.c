@@ -699,7 +699,10 @@ static struct selected_text_scroll_state selected_text_scroll;
 __attribute__((noinline, minsize)) static void probe_storage(void);
 static void compact_recent(void);
 /* bird-menu-extras.h */
-static u8 chime_mode;     /* 0: silent */
+#define CHIME_SOUND 3U    /* the menu sound's choice; above it, haptics */
+#define CHIME_HAPTICS 4U
+static u8 chime_mode;     /* 0: silent and still */
+static int haptic_fd = -1;
 static u8 chime_known;    /* the card has said which */
 static u8 clips_on;
 /* Something drawn over the menu: the screensaver or the quick panel. */
@@ -710,6 +713,8 @@ static int start_saver(void);
 static void stop_saver(void);
 static void chime(char what);
 static void restart_chime(void);
+static void haptic_set(u32 strength);
+static void haptic_tick(void);
 static void clip_stop(void);
 static const char *selected_status = "DIRECT FRAMEBUFFER READY";
 
@@ -6595,9 +6600,15 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
     } else if (index == SETTING_PICTURES) {
         pictures_mode = value;
     } else if (index == SETTING_MENU_SOUND) {
-        chime_mode = (u8)value;
+        chime_mode = (u8)((chime_mode & ~CHIME_SOUND) | value);
         chime_known = 1;
         restart_chime();
+    } else if (index == SETTING_HAPTICS) {
+        haptic_set(value);
+        /* The new strength is felt as it is chosen, by A too. */
+        if (haptic_fd >= 0) haptic_tick();
+        chime_mode = (u8)((chime_mode & CHIME_SOUND) | value * CHIME_HAPTICS);
+        chime_known = 1;
     } else if (index == SETTING_GAME_CLIPS) {
         clips_on = value == 1U;
         clip_stop();
@@ -6822,6 +6833,11 @@ static __attribute__((noinline, minsize)) void read_chime_mode(void) {
     done = 1;
     value = read_setting(SETTING_MENU_SOUND);
     chime_mode = value == SETTING_UNKNOWN ? 0U : (u8)value;
+    value = read_setting(SETTING_HAPTICS);
+    if (value && value != SETTING_UNKNOWN) {
+        haptic_set(value);
+        chime_mode |= (u8)(value * CHIME_HAPTICS);
+    }
     chime_known = 1;
     chime(CHIME_HERE);
 }

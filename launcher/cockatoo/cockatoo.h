@@ -1097,3 +1097,56 @@ static void look_service(void) {
     if (cards) ckt_draw(0, 34, CKT_WIDE, 384);
     if (bird) ckt_bird_now();
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+
+/* A sun for brightness: there is no such icon among the sprites. */
+static void ckt_sun(int x, int y, int r) {
+    static const signed char ray[8][2] = {{10, 0}, {7, 7}, {0, 10}, {-7, 7},
+                                          {-10, 0}, {-7, -7}, {0, -10}, {7, -7}};
+    for (u32 i = 0U; i < 8U; i++)
+        ckt_ellipse(x + ray[i][0] * r / 10, y + ray[i][1] * r / 10, r / 6, r / 6, CKT_GOLD);
+    ckt_ellipse(x, y, r / 2 + 3, r / 2 + 3, CKT_INK);
+    ckt_ellipse(x, y, r / 2, r / 2, CKT_GOLD);
+}
+
+/* One big card a row, each with a picture and a word. The chosen one is gold. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int row_h = v->count > 3U ? 80 : 112, icon = row_h - 14;
+    int h = v->count * row_h + 68, x0 = 176, x1 = 604, top = (CKT_HIGH - h) / 2;
+    char text[48];
+    ckt_panel(x0, top, x1 - x0, h, 30, 5, CKT_PAPER, CKT_INK);
+    for (u32 row = 0U; row < v->count; row++) {
+        int y = top + 14 + (int)row * row_h, cy = y + row_h / 2 - 3, cx = x0 + 70;
+        int lit = row == v->at;
+        ckt_panel(x0 + 14, y, x1 - x0 - 28, row_h - 6, 22, lit ? 6 : 3,
+                  lit ? CKT_GOLD : 0xffeab0U, CKT_INK);
+        u32 what = v->what[row];
+        if (what == QUICK_BRIGHTNESS) {
+            ckt_sun(cx, cy, icon / 2 - 4);
+        } else if (what == QUICK_RANDOM) {
+            ckt_friend("?", cx, cy, icon);
+        } else {
+            u32 sprite = what == MENU_NODE_PLAY_SEARCH ? CKT_I_SEARCH
+                         : what == MENU_NODE_MANAGE_NETWORK_WIFI ? CKT_I_WIFI : CKT_I_SLEEP;
+            ckt_sprite_draw(CKT_ICON(sprite, 0), cx - CKT_ICON_SMALL / 2, cy - CKT_ICON_SMALL / 2);
+        }
+        ckt_case(text, sizeof(text), v->label[row], 0);
+        int value = what == QUICK_BRIGHTNESS;
+        ckt_words(text, value ? x0 + 222 : x0 + 260, cy, value ? 160 : 270, row_h - 16,
+                  row_h > 80 ? CKT_L : CKT_M, CKT_XS, CKT_INK);
+        if (value) ckt_words(v->value, x1 - 66, cy, 90, row_h - 16, CKT_M, CKT_XS, CKT_INK);
+    }
+    int y = top + h - 30, x = x0 + 34;
+    const char *word[2] = {v->open, v->back};
+    for (u32 i = 0U; i < 2U; i++) {
+        ckt_key(x, y, i ? "B" : "A", i ? CKT_CORAL : CKT_GREEN);
+        ckt_case(text, sizeof(text), word[i], 0);
+        u32 length = (u32)string_length(text);
+        (void)ckt_text(CKT_S, x + 26, y - ckt_cap[CKT_S] / 2, text, length, CKT_INK);
+        x += 66 + ckt_width(CKT_S, text, length);
+    }
+    struct quick_rect at = {x0, top, x1, top + h};
+    quick_swap(ckt_back, at);
+    return at;
+}

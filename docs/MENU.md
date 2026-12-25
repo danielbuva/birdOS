@@ -97,7 +97,7 @@ screen; Menu or B closes it (dani, 2026-12-24). Code: `launcher/bird-quick.h`. I
 
 - **Locked:** Kiosk leaves out Wi-Fi, as it is under Manage. Kids have Search, Random game and Brightness only. Both
   find what a kid's menu shows ([the lock](#locking-the-menu)), Random game moves to the game's row in Favorites or in
-  its favorite system, and B from that Search leads home. A look with `LOOK_NO_KID_PANEL` (Duckling) has none.
+  its favorite system, and B from that Search leads home. Duckling (ages 2 to 4) shows one thing under any lock, a present: A moves to a random favorite.
 - **Volume** has no row: it has its own keys. Menu held with a volume key still changes the brightness, and the panel
   that opened with the press closes again.
 - **Before the card is there** the panel opens with the buttons. Wi-Fi waits for the card, like its own row.
@@ -106,7 +106,7 @@ screen; Menu or B closes it (dani, 2026-12-24). Code: `launcher/bird-quick.h`. I
 - **A look's own colours, letters and corners:** `#define LOOK_PANEL 1` and two functions
   ([bird-quick-style.h](../launcher/bird-quick-style.h)). Robin, Lyrebird, Condor and Waxbill have them.
 - **A panel a look draws itself:** `#define LOOK_PANEL_DRAWS 1` and `look_panel_draw`. Jay, Nuthatch, Weaver,
-  Goldcrest, Roller, Crossbill, Roadrunner, Waxwing, Courser and Jotter have it. It is drawn in ordinary memory and
+  Goldcrest, Roller, Crossbill, Roadrunner, Waxwing, Courser, Jotter and Cockatoo (big cards, a picture and a word each) have it. It is drawn in ordinary memory and
   only its rectangle goes to the screen. Every other look shows the in-game menu's shape until it has one of the two.
   A language with letters of its own uses the menu's letters.
 - **Cost:** nothing while closed. Opening copies the screen once (720 x 480 read from the framebuffer; not timed on a
@@ -208,11 +208,12 @@ For all of them:
 
 ## Sounds, screensaver and clips
 
-Three rows under **Manage > Appearance**, all off on a new card. Host-tested, on no unit (checks MS1 to MS10).
+Four rows under **Manage > Appearance**, all off on a new card. Host-tested, on no unit (checks MS1 to MS12).
 
 | Row | Choices | File in `Bird/state` |
 | --- | --- | --- |
 | Menu sound | Off, Clicks, Music, Both | `menu-sound` |
+| Haptics | Off, Light, Medium, Strong | `haptics` |
 | Screensaver | Off, On | `screensaver` |
 | Game clips (only with the scraper) | Off, On | `game-clips` |
 
@@ -249,6 +250,16 @@ measured (MS8). It also lets go at once for a game or an app, and after 8 second
 `click-level` is the codec's mixer as it was when `bird-chime` last saw it, so volume and route are the person's. It
 is removed when clicks are turned off, and when sound goes to a TV or a headset. With no file, nothing is started:
 the start with sounds off tests for it once.
+
+**Haptics** (dani, 2026-12-25; for the build after 20) is a tick of the vibration motor for each press, in the plain
+menu and in every look. The menu drives the motor itself, without the sound service: the pad's driver offers it to
+Linux as a force feedback device, so choosing a strength uploads one effect and each press after that writes one
+event, after the picture. The driver starts the motor from a worker and the kernel stops it, so nothing waits. Off,
+nothing is opened or uploaded, and a press makes the same tests as before. The effect belongs to the menu's
+descriptor: leaving for a game or power off drops it and stops the motor. So the press that starts a game may barely
+be felt. It starts once the card is read; presses before that are still. With the system's `rumble.enabled=0` the
+driver ignores it. Light is 16 ms at 63% power, Medium 22 ms and Strong 40 ms at full power: guesses, because a
+motor's start-up time can only be felt (MS12).
 
 **Screensaver:** after a minute without a press, a random game's box art and name (with the scraper's pictures) or
 "BIRDOS", at a new place every 10 seconds. The first press only ends it. The screen still dims, 5 minutes after the
@@ -392,7 +403,7 @@ Kid and kiosk mode (dani, 2026-12-24). Host-tested, on no unit (M7).
 | Manage, Tools, PortMaster | Never opens, also from Recent or Favorites | The same |
 | Y (Add to) | Off | Off |
 
-So for a child: unlocked, press Y on the games, systems or albums they may have, set the mode to Kids, then lock. In Kids, [Search](#search) and Random game are in [the quick panel](#the-quick-panel): they find only the favorite games and the games of a favorite system (not those that are only in a collection), and B from there leads home. A favorite of the Search row does nothing. A look for children who can't read (Duckling) has no panel while locked.
+So for a child: unlocked, press Y on the games, systems or albums they may have, set the mode to Kids, then lock. In Kids, [Search](#search) and Random game are in [the quick panel](#the-quick-panel): they find only the favorite games and the games of a favorite system (not those that are only in a collection), and B from there leads home. A favorite of the Search row does nothing. In Duckling the panel is a single present, with no words: it goes to a random favorite.
 
 - **The mode in force** is one word, `kids` or `kiosk`, in `Bird/state/lock`. No file means unlocked. Anything else in it
   locks as a kiosk, so a damaged file doesn't open the settings. It survives a restart. Deleting the file on a computer unlocks too.
