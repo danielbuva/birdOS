@@ -22,7 +22,7 @@ S = "tools/system/"
 CASES = {
     # A page, a test and what only the system step reads change no earlier step.
     "docs/ALPHA.md": set(), "launcher/bird-launcher.c": set(), S+"console.sh": set(), S+"release.sh": set(),
-    S+"bird-scope.c": set(), S+"card.py": set(), "kernel/rocknix/provision/handheld.py": set(),
+    S+"bird-scope.c": set(), S+"check-run.py": set(), S+"card.py": set(), "kernel/rocknix/provision/handheld.py": set(),
     "kernel/rocknix/stock-root/supervisor.sh": set(), S+"kernel-source-review.json": set(),
     # By name, and the emulators' change runs the checks of saves in the apps step.
     S+"kernel.sh": {"boot"}, S+"exfat-rename.patch": {"boot"}, "kernel/uboot-fast/base.config": {"boot"},
