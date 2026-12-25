@@ -108,7 +108,7 @@ screen; Menu or B closes it (dani, 2026-12-24). Code: `launcher/bird-quick.h`. I
 - **A panel a look draws itself:** `#define LOOK_PANEL_DRAWS 1` and `look_panel_draw`. Jay, Nuthatch, Weaver,
   Goldcrest, Roller, Crossbill, Roadrunner, Waxwing, Courser, Jotter, Cardinal, Lovebird, Tumbler, Fantail, Shearwater, Albatross, Familiar, Raven, Owlet, Turnstone, Roost, Pigeonholes, Lorikeet, Gannet, Halcyon, Dipper, Hummingbird, Birdcube, Bladebird,
   Chorus, Amber, Bellbird, Kingfisher, Lifelist, Linnet, Lookout, Magpie, Nightingale, Nightjar, Skylark, Tanager,
-  Wheelbird, Xmbird, Artbook (the plain one without its art pack) and Cockatoo (big cards, a picture and a word each) have it. It is drawn in ordinary memory and
+  Wheelbird, Xmbird, Artbook (the plain one without its art pack), Tern, Peacock, Finch, Violetear, Bowerbird and Cockatoo (big cards, a picture and a word each) have it. It is drawn in ordinary memory and
   only its rectangle goes to the screen. Every other look shows the in-game menu's shape until it has one of the two.
   A language with letters of its own uses the menu's letters.
 - **Cost:** nothing while closed. Opening copies the screen once (720 x 480 read from the framebuffer; not timed on a
