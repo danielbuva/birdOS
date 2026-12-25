@@ -1,0 +1,168 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: GPL-2.0-or-later
+"""One of everything a person can open, from the menu's request to its program.
+
+The whole of bird-scope with every fixed path moved below a temporary folder, so
+no root is needed. A book, a film and a song have no emulator and no save folder:
+8ae21b36 took the length of that missing name, and all three crashed. Stand-ins:
+the programs, the kiosk, bird-init's socket, and play()'s own group of processes,
+which test-app-start.py and check-run.py try for real."""
+import os
+from pathlib import Path
+import re
+import socket
+import struct
+import subprocess
+import tempfile
+import threading
+
+from systemd_fixture import systemd_flags
+
+ROOT = Path(__file__).resolve().parents[3]
+CC, CFLAGS, LIBS = systemd_flags()
+# The real child(), without the scope around it.
+PLAY = r'''static int play(struct game *g, struct scope *s)
+{
+    int gate[2], status;
+    (void)s;
+    if (g->app && !kiosk_wait(g))
+        return 98;
+    if (pipe2(gate, O_CLOEXEC))
+        return 97;
+    fflush(stdout);
+    pid_t pid = fork();
+    if (!pid) {
+        close(gate[1]);
+        child(g, gate[0]);
+    }
+    if (write(gate[1], "0123456789abcdef0123456789abcdefA", 33) != 33 || waitpid(pid, &status, 0) != pid)
+        return 96;
+    return WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status);
+}
+
+'''
+
+
+class Card:
+    def __init__(self, top):
+        self.top = top
+
+    def put(self, path, data="x"):
+        path = self.top / path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data if isinstance(data, bytes) else data.encode())
+        return path
+
+    def program(self, path, name=None):
+        self.put(path, f'#!/bin/sh\necho "{name or Path(path).name}" "$@" >"{self.top}/opened"\n').chmod(0o755)
+
+    def build(self):
+        source = self.top / "source"
+        source.mkdir()
+        for old in (ROOT / "tools/system").glob("bird-*.[ch]"):
+            text = re.sub(r'"/(?=(?:storage|run|var|flash|usr|sys)\b)', f'"{self.top}/', old.read_text())
+            if old.name == "bird-run.h":
+                text, found = re.subn(r"^static int play\(.*?^}\n", lambda _: PLAY, text, flags=re.M | re.S)
+                assert found == 1
+                # What follows a game in the background is not for this test.
+                text = text.replace("start_saves(true);", "")
+            (source / old.name).write_text(text)
+        for name, more in (("tuples", ()), ("others", ("others",))):
+            (source / f"content-{name}.h").write_bytes(subprocess.check_output(
+                ["bash", ROOT / "tools/system/content-tuples.sh", ROOT / "kernel/rocknix/stock-root/run-content.sh", *more]))
+        self.scope = self.top / "bird-scope"
+        subprocess.run([CC, "-std=gnu11", "-O1", "-g", "-w", *CFLAGS, "-o", self.scope, source / "bird-scope.c", *LIBS], check=True)
+
+    def fill(self):
+        """What a handheld has once applications are ready."""
+        for folder in ("run/bird", "var/log", "var/run/0-runtime-dir", "storage/.config/profile.d", "storage/roms/ports",
+                       "storage/roms/savestates/psp/ppsspp-sa", "storage/bird-data/Bird/log", "storage/bird-data/Bird/state",
+                       "run/bird/portmaster-pycache"):
+            (self.top / folder).mkdir(parents=True)
+        (self.top / "storage/roms/Ports").symlink_to("ports")
+        self.put("run/bird/application-contract-ready", "contract_revision=bird-application-v1\npublished_uptime=0.42\n")
+        self.put("sys/devices/system/cpu/cpufreq/policy0/scaling_governor")
+        self.put("storage/.config/system/configs/system.cfg", "system.language=en\n")
+        self.put("storage/.config/retroarch/retroarch.cfg", 'video_fullscreen_x = "0"\nvideo_fullscreen_y = "0"\n'
+                 'network_cmd_enable = "true"\nnetwork_cmd_port = "55355"\nconfig_save_on_exit = "false"\n')
+        self.put("storage/.config/ppsspp/PSP/SYSTEM/ppsspp.ini", "[General]\n")
+        self.put("storage/bird-data/Bird/state/save-profile", "bird-saves-v1\n")
+        self.put("storage/bird-data/Bird/state/saves-p2", "")
+        self.put("usr/lib/libretro/snes9x_libretro.so")
+        self.put("usr/lib/libretro/snes9x_libretro.info")
+        self.put("usr/lib/bird/core-id/snes9x", "0" * 64 + "_" + "0" * 64 + "\n")
+        for name in ("usr/bin/retroarch", "usr/bin/ppsspp", "usr/bin/start_drastic.sh", "usr/bin/bash", "usr/bin/mpv",
+                     "usr/config/drastic/drastic", "flash/bird/bird-mpv-player.sh", "flash/bird/bird-mpv-controls",
+                     "flash/bird/bird-input-tester", "usr/lib/koreader/luajit"):
+            self.program(name)
+        self.put("usr/lib/koreader/reader.lua")
+        self.put("usr/lib/libdrastouch.so")
+        self.put("storage/roms/ports/PortMaster/.bird-release-complete", "one\n")
+        self.put("run/bird/ports-ready", "one\n")
+        self.put("flash/bird/bird-kiosk", f'#!/bin/sh\n: >"{self.top}/run/bird/kr"\n'
+                 f'mv "{self.top}/run/bird/kr" "{self.top}/run/bird/kiosk-ready"\nexec sleep 100\n').chmod(0o755)
+        self.app("reader", "opens\tREAD/Comics\n")
+
+    def app(self, name, more):
+        """An installed app, mounted already."""
+        text = (f"birdapp\t1\nid\t{name}\nnumber\t1\nversion\t1.0\nname\tReader\nstart\twindow\tbin/run\n"
+                f"row\ttools\tREADER\n{more}").encode()
+        data = bytes(4096) + text + b"birdapp1" + struct.pack("<IIQQ", len(text), 0, 4096, 0)
+        self.put(f"storage/bird-data/Bird/apps/{name}-1.birdapp", data)
+        self.put("storage/bird-data/Bird/apps/installed.tsv",
+                 f"bird-apps 1\napp\t{name}\t1\t1.0\t{len(data)}\tREADER\n{more.replace('opens', 'opens' + chr(9) + name)}end\t2\n")
+        self.put(f"run/bird/apps/{name}-1/app.tsv", text)
+        self.program(f"run/bird/apps/{name}-1/bin/run", "app")
+
+    def open(self, request, command="run"):
+        """What was started, or why nothing was."""
+        opened, asked = self.top / "opened", self.put("run/bird/bird-launch-request", request)
+        opened.unlink(missing_ok=True)
+        logs = self.top / "storage/bird-data/Bird/log"
+        for old in logs.iterdir():
+            old.unlink()
+        with (self.top / "said").open("w+") as said:
+            status = subprocess.run([self.scope, command, asked], stdout=said, stderr=said, timeout=30).returncode
+        assert not list((self.top / "run/bird").glob("content-runner-*")), f"{request!r} left its lease, status {status}"
+        assert status == 0, (request, status, (self.top / "said").read_text(),
+                             "".join(p.read_text() for p in logs.iterdir()))
+        assert not asked.exists(), f"{request!r} would start again"
+        return opened.read_text().replace(f"{self.top}/", "/").rstrip("\n") if opened.exists() else None
+
+
+with tempfile.TemporaryDirectory(prefix="bird-open.") as tmp:
+    card = Card(Path(tmp))
+    card.build()
+    card.fill()
+    init = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
+    init.bind(f"{tmp}/run/bird/init.sock")
+
+    def answer():
+        while True:
+            question, sender = init.recvfrom(200)
+            init.sendto(b"done" if question == b"state bird-mounts" else b"running", sender)
+    threading.Thread(target=answer, daemon=True).start()
+
+    media, roms, saves = "storage/media", "storage/roms", "/storage/bird-data"
+    everything = (
+        ("a book", 7, f"{media}/READ/A Book.epub", "x", "luajit reader.lua {}"),
+        ("a comic", 7, f"{media}/READ/A Comic.pdf", "x", "luajit reader.lua {}"),
+        ("a film", 6, f"{media}/WATCH/A Film.mkv", "x", "bird-mpv-player.sh {} kiosk"),
+        ("a song", 6, f"{media}/LISTEN/A Song.mp3", "x", "bird-mpv-player.sh {} kiosk"),
+        ("a file an app opens", 7, f"{media}/READ/Comics/One.cbz", "x", "app {}"),
+        ("a port", 3, f"{roms}/Ports/A Port.sh", "x", "bash /storage/roms/ports/A Port.sh"),
+        ("a PSP game", 1, f"{roms}/PSP/A Game.iso", "x", "ppsspp --pause-menu-exit {}"),
+        ("a DS game", 1, f"{roms}/NDS/A Game.nds", "x", "start_drastic.sh {}"),
+        ("a game", 1, f"{roms}/SNES/A Game.sfc", "x", "retroarch --bird-session snes snes9x {} "
+         f"{saves}/Saves/snes9x_p2/SNES/A Game.sfc {saves}/States/snes9x_p2_s1/SNES/A Game.sfc"),
+        ("a song kept from that game", 6, f"{media}/LISTEN/Kept.song", "BIRDSONG1\nSNES/A Game.sfc\nsnes9x\n0\nx",
+         "retroarch --bird-session snes snes9x /storage/roms/SNES/A Game.sfc "
+         f"{saves}/Saves/snes9x_p2/SNES/A Game.sfc {saves}/States/snes9x_p2_s1/SNES/A Game.sfc"),
+    )
+    for what, kind, path, data, program in everything:
+        file = card.put(path, data)
+        opened = card.open(f"{kind}\n-\nNAME\n{file}\n")
+        assert opened == program.format(f"/{path}"), (what, opened)
+        print(f"ok - {what}")
+    assert card.open("reader\n", "app") == "app"
+    print("ok - an app")
