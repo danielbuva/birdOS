@@ -631,3 +631,45 @@ static void look_service(void) {
     if (!flock_landing && now - roost_input_ms >= ROOST_REST_MS) flock_land();
     roost_tick();
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+
+/* A patch of evening sky with a few birds at its edge; the chosen line rests
+ * on a lit pill. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    static const u8 bird[8][2] = {{0, 9}, {16, 4}, {31, 12}, {44, 3}, {58, 15}, {72, 8}, {24, 20}, {50, 25}};
+    int h = 116 + v->count * 44, x0 = 170, x1 = 550, top = (RH - h) / 2, bottom = top + h;
+    roost_to = (u32 *)(void *)fb;
+    roost_shade(x0 - 2, top - 2, x1 - x0 + 4, h + 4, 0x8a93b8U, 256U);
+    for (int y = top; y < bottom; y++)
+        roost_shade(x0, y, x1 - x0, 1, scene_mix(0x141a30U, 0x4a3350U, (u32)((y - top) * 256 / h)), 256U);
+    (void)roost_text(&roost_big, x0 + 24, top + 30, v->title, 0xf4efe6U, 256U, 200);
+    if (v->battery[0])
+        (void)roost_text(&roost_small, x1 - 116, top + 56, v->battery, 0xb9b4c8U, 256U, 90);
+    for (u32 i = 0U; i < 8U; i++) {
+        int bx = x1 - 112 + bird[i][0], by = top + 14 + bird[i][1];
+        for (int k = 0; k < 5; k++) {
+            roost_shade(bx - k, by - k / 2, 2, 2, 0xf4efe6U, 220U);
+            roost_shade(bx + k, by - k / 2, 2, 2, 0xf4efe6U, 220U);
+        }
+    }
+    for (int row = 0; row < v->count; row++) {
+        int y = top + 68 + row * 44, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? 0x221a30U : 0xf4efe6U;
+        if (lit) roost_pill(x0 + 14, y + 2, x1 - x0 - 28, 40, 0xffc27aU, 256U);
+        if (row == v->light) {
+            (void)roost_text(&roost_small, end - 10, y + 22, ">", tone, 256U, 20), end -= 22;
+            end -= roost_width(&roost_small, v->value);
+            (void)roost_text(&roost_small, end, y + 22, v->value, tone, 256U, 90);
+            (void)roost_text(&roost_small, end - 20, y + 22, "<", tone, 256U, 20), end -= 30;
+        }
+        (void)roost_text(&roost_big, x0 + 34, y + 22, v->label[row], tone, 256U, end - x0 - 34);
+    }
+    int x = x0 + 30, y = bottom - 22;
+    x = roost_text(&roost_small, x, y, "A ", 0xffc27aU, 256U, 40) + 6;
+    x = roost_text(&roost_small, x, y, v->open, 0xb9b4c8U, 256U, 130) + 24;
+    x = roost_text(&roost_small, x, y, "B ", 0xffc27aU, 256U, 40) + 6;
+    (void)roost_text(&roost_small, x, y, v->back, 0xb9b4c8U, 256U, 130);
+    roost_to = roost_base;
+    return (struct quick_rect){x0 - 2, top - 2, x1 + 2, bottom + 2};
+}

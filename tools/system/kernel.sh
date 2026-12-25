@@ -210,17 +210,17 @@ if [ "$kernel_split" = 1 ]; then
     recipe_patch "$recipe/kernel-split.patch" -p1 --fuzz=0
 fi
 # SYSTEM unpacks about a third faster with zstd's two busiest functions written for
-# this processor (docs/CORTEX_A53.md#system-unpacks-faster). Off until complete starts
-# from memory on A show applications ready sooner. An AArch64 builder also runs the comparison.
-zstd_registers=0
+# this processor (docs/CORTEX_A53.md#system-unpacks-faster): a first N64 game 78 ms
+# sooner on A, starts as before. An AArch64 builder also runs the comparison.
+zstd_registers=1
 if [ "$zstd_registers" = 1 ]; then
     cp -r lib/zstd "$checks/zstd-before"
     recipe_patch "$recipe/zstd-registers.patch" -p1 --fuzz=0
     [ "$(uname -m)" != aarch64 ] || PATH=/work/root/host/bin:$PATH bash "$recipe/check-zstd.sh" . "$checks/zstd-before" lib/zstd
 fi
 # Copying and clearing ask memory for more at once (docs/CORTEX_A53.md#copies-that-ask-early).
-# Off until complete starts from memory on A. The C library has its own half in compose.sh.
-copy_ahead=0
+# Measured on A together with zstd_registers. The C library has its own half in compose.sh.
+copy_ahead=1
 if [ "$copy_ahead" = 1 ]; then
     cp -r arch/arm64/lib "$checks/copy-before"
     recipe_patch "$recipe/copy-ahead.patch" -p1 --fuzz=0

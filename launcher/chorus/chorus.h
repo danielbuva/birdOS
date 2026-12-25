@@ -1162,3 +1162,54 @@ static void look_service(void) {
         else chorus_compose(CR_Y + 26, CR_END);
     }
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void ch_qfill(int x, int y, int w, int h, u32 tone) {
+    for (int row = y; row < y + h; row++)
+        for (int column = x; column < x + w; column++) chorus_back[row * CW + column] = tone;
+}
+
+static void ch_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        ch_qfill(x0 + in, y, x1 - x0 - 2 * in, 1, tone);
+    }
+}
+
+/* A tuner's dial: a red needle beside the chosen station. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 14;
+    ch_top = 0, ch_end = CH;
+    ch_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, 0x7a6a52U);
+    ch_slab(x0, top, x1, bottom, r, 0x171411U);
+    for (int x = x0 + 24; x < x1 - 20; x += 10)
+        ch_qfill(x, top + 52, 2, (x - x0 - 24) % 50 ? 6 : 12, 0x8a7c60U);
+    (void)ch_text(&ch_big, x0 + 26, top + 30, v->title, 0xf1e6ccU, 256U, 220, 256);
+    if (v->battery[0])
+        (void)ch_text(&ch_small, x1 - 26 - ch_width(&ch_small, v->battery), top + 30, v->battery, 0xa89a7cU, 256U, 90, 256);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? 0xffd98aU : 0xf1e6ccU;
+        if (lit) {
+            ch_qfill(x0 + 18, mid - 21, x1 - x0 - 36, 42, 0x2e261cU);
+            ch_qfill(x0 + 30, mid - 21, 4, 42, 0xe8503cU);
+        }
+        if (row == v->light) {
+            (void)ch_text(&ch_mid, end - 10, mid, ">", tone, 256U, 20, 256), end -= 22;
+            end -= ch_width(&ch_mid, v->value);
+            (void)ch_text(&ch_mid, end, mid, v->value, tone, 256U, 90, 256);
+            (void)ch_text(&ch_mid, end - 20, mid, "<", tone, 256U, 20, 256), end -= 34;
+        }
+        (void)ch_text(&ch_mid, x0 + 44, mid, v->label[row], tone, 256U, end - x0 - 44, 256);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = ch_text(&ch_small, x, y, "A ", 0xe8503cU, 256U, 40, 256) + 8;
+    x = ch_text(&ch_small, x, y, v->open, 0xa89a7cU, 256U, 130, 256) + 24;
+    x = ch_text(&ch_small, x, y, "B ", 0xe8503cU, 256U, 40, 256) + 8;
+    (void)ch_text(&ch_small, x, y, v->back, 0xa89a7cU, 256U, 130, 256);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    quick_swap(chorus_back, at);
+    return at;
+}

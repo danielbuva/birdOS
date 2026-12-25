@@ -19,3 +19,5 @@
             am_compose(0, AH); \
         } \
     } while (0)
+/* The quick panel in the look's own drawing. */
+#define LOOK_PANEL_DRAWS 1

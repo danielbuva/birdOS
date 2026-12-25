@@ -563,7 +563,7 @@ used. The worst cards go on in the guest with three more saves. Under a minute. 
 | Builds up to 18 | 3,135 | 39 (8) | 38 (1) | 90 (2) | 102 (49) | 0 of 24 |
 | One flush before the old name goes ([proposal](../save-model/README.md#power-cuts)) | 3,116 | 0 | 204 (101) | 75 (1) | not looked at | 18 of 24 |
 | [exfat-replace.patch](../system/exfat-replace.patch), builds 19 and 20 | 3,026 | 0 | 0 | 0 | 108 (51) | none to try |
-| The same with [exfat-new-file.patch](../system/exfat-new-file.patch), after build 20 | 2,958 | 0 | 0 | 0 | 0 | none to try |
+| The same with [exfat-new-file.patch](../system/exfat-new-file.patch), after build 20 | [below](#exfat-replace-check) | 0 | 0 | 0 | 0 | none to try |
 
 With two files of one name Linux reads the first one it meets, and a later save replaces only that
 one. The other, older one can come first the next time.
@@ -576,8 +576,36 @@ its program never synced is replaced as before.
 **A new file on blocks marked free** (found 2026-12-25). Linux wrote a new file's own entry before the map of used
 blocks. A cut in between leaves the half-made save under its own name (`.srm.bird-save-…`) on blocks that the next
 file gets too. PPSSPP's saver deletes such a leftover when it opens the folder, and that marks the other file's blocks free. The third file then shares them.
-Nothing of this was seen on a handheld. `exfat-new-file.patch` puts the map first for every program:
-438 card writes instead of 390 for the 48 saves, one more for each.
+Nothing of this was seen on a handheld. `exfat-new-file.patch` puts the map first for every program that calls `fsync`,
+without a write more. A file that never gets an `fsync`, or whose entry Linux writes by itself before it, is as before.
+
+**A program that empties its file and writes it again** is in the check since then: `Settings.ini` in each folder,
+48 times, with the saves of the table (534 card writes, 630 with the first version of the patch):
+
+| Driver | Cards | A new file on blocks marked free | Emptied file left empty | Emptied file on blocks marked free |
+| --- | --- | --- | --- | --- |
+| exfat-replace.patch alone, builds 19 and 20 | 3,392 | 96 (48) | 0 | 228 (57) |
+| The first version, for some hours on `main`: the emptied entry went first too | 3,342 | 0 | **204 (101)** | 96 (3) |
+| exfat-new-file.patch | 3,092 | 0 | 0 | 108 (55) |
+
+The last column has no cure in the driver. Such a program has to write beside its file and rename, as ours do.
+
+**A file deleted just before a save** (`Deleted 1.gba`, 48 times). Its freed blocks reach the card before its name goes, so
+a cut can bring the name back on free blocks. Same writes, 570, and about as many of the cards, but more of those
+with every write in order, because the save's own steps now lie between the two:
+
+| Driver | Name back, blocks marked free | Name back, blocks already another file's |
+| --- | --- | --- |
+| exfat-replace.patch alone | 131 (6) | 8 (2) |
+| exfat-new-file.patch | 129 (81) | 2 (2) |
+
+It harms when another file got the blocks and the returned one is then deleted or written over, for example a state slot
+that came back: that frees the other file's blocks. The updater and
+the app store are safe: they take the name off, sync, and free the blocks then. For every other delete that would be one card write more. Not built.
+
+**A save must not hold up a game that loads.** The first version on `main` kept the partition's lock during its writes. With a card
+of 20 writes a second, a program that looked for files during 20 saves waited 2,028 ms together, against 1,036 without the patch.
+The lock is not held any more: 1,021 ms (guest, once each, a throwaway program).
 
 ## exFAT rename check
 
