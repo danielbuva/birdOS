@@ -11,6 +11,7 @@ look=${1:?usage: build.sh LOOK OUT [flags...]}
 out=${2:?usage: build.sh LOOK OUT [flags...]}
 shift 2
 [ -f "$root/launcher/$look/look.h" ] || { echo "no launcher/$look/look.h" >&2; exit 2; }
+sh "$root/tools/check-catalog.sh"
 mkdir -p "$out"
 CC=${CC:-clang}
 # shellcheck disable=SC2086

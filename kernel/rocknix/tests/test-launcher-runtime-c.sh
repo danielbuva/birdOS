@@ -17,14 +17,14 @@ CARD="$TMP/card"
 mkdir -p "$CARD/ROMS/SNES" "$CARD/ROMS/GBA" "$CARD/ROMS/A2600" \
 	"$CARD/MEDIA/LISTEN/Album"
 : >"$CARD/ROMS/A2600/100.a26"
-: >"$CARD/ROMS/A2600/3-D Tic-Tac-Toe (USA).a26"
-mkdir -p "$CARD/MEDIA/LISTEN/aw"
-: >"$CARD/MEDIA/LISTEN/aw/first.mp3"
-: >"$CARD/MEDIA/LISTEN/aw/out of your mind 1.mp3"
+: >"$CARD/ROMS/A2600/3-D Made Up Game.a26"
+mkdir -p "$CARD/MEDIA/LISTEN/talks"
+: >"$CARD/MEDIA/LISTEN/talks/first.mp3"
+: >"$CARD/MEDIA/LISTEN/talks/talk 1.mp3"
 : >"$CARD/ROMS/SNES/Alpha.sfc"
 : >"$CARD/ROMS/SNES/Beta.smc"
 : >"$CARD/ROMS/GBA/Gamma.gba"
-: >"$CARD/ROMS/A2600/2005 Minigame Multicart (USA) (Unl).a26"
+: >"$CARD/ROMS/A2600/2005 Made Up Multicart (Test) (Unl).a26"
 : >"$CARD/MEDIA/LISTEN/Album/Song.mp3"
 python3 "$ROOT/bird-library-index.py" --no-normalize \
 	--catalog "$TMP/card.catalog" "$CARD" >/dev/null
@@ -34,13 +34,8 @@ mkdir "$CARD/ROMS/GB"
 : >"$CARD/ROMS/GB/Tiny.gb"
 python3 "$ROOT/bird-library-index.py" --no-normalize --force \
 	--catalog "$TMP/grown.catalog" "$CARD" >/dev/null
-python3 "$ROOT/generate-launcher-catalog.py" \
-	--from-inventory "$ROOT/launcher/library.inventory.tsv" \
-	--output "$TMP/same.h" --binary-output "$TMP/same.catalog" >/dev/null
-cmp -s "$TMP/same.h" "$ROOT/launcher/catalog.generated.h" || {
-	printf '%s\n' 'committed catalog header is stale against its inventory' >&2
-	exit 1
-}
+# The compiled library of these tests is made up; the committed one is empty.
+python3 -B "$ROOT/kernel/rocknix/tests/made-up-library.py" "$TMP/made-up.h" "$TMP/same.catalog"
 
 python3 -B "$ROOT/generate-launcher-emulators.py" --check || {
 	printf '%s\n' 'committed emulator header is stale against run-content.sh' >&2
@@ -50,7 +45,7 @@ python3 -B "$ROOT/generate-launcher-emulators.py" --check || {
 build_and_run() {
 	NAME=$1
 	shift
-	"$CC" -std=c11 -O1 -Wall -Wextra -Werror \
+	"$CC" -std=c11 -O1 -Wall -Wextra -Werror -DBIRD_CATALOG_HEADER=\"$TMP/made-up.h\" \
 		-Wno-unused-function -Wno-unused-variable "$@" \
 		-DBIRD_TEST_CARD_CATALOG=\"$TMP/card.catalog\" \
 		-DBIRD_TEST_GROWN_CATALOG=\"$TMP/grown.catalog\" \
@@ -67,13 +62,13 @@ for START in early return; do
 	[ "$START" = return ] || set -- \
 		-DSTORAGE_READY_SIGNAL='"/run/bird/bird-storage-ready"' \
 		-DHANDOFF_ACTION_PATH='"/run/bird/bird-launch-action"'
-	"$CC" -std=c11 -O1 -Wall -Wextra -Werror \
+	"$CC" -std=c11 -O1 -Wall -Wextra -Werror -DBIRD_CATALOG_HEADER=\"$TMP/made-up.h\" \
 		-Wno-unused-function -Wno-unused-variable "$@" \
 		"$ROOT/kernel/rocknix/tests/menu-dim-host.c" \
 		-o "$TMP/menu-dim-host-$START"
 	"$TMP/menu-dim-host-$START"
 	# The same menu as people get it: it sleeps until someone turns that off.
-	"$CC" -std=c11 -O1 -Wall -Wextra -Werror -DBIRD_RELEASE_BUILD=1 \
+	"$CC" -std=c11 -O1 -Wall -Wextra -Werror -DBIRD_RELEASE_BUILD=1 -DBIRD_CATALOG_HEADER=\"$TMP/made-up.h\" \
 		-Wno-unused-function -Wno-unused-variable "$@" \
 		"$ROOT/kernel/rocknix/tests/menu-dim-host.c" \
 		-o "$TMP/menu-dim-host-$START-people"
@@ -82,14 +77,14 @@ done
 
 # Recent games from play to resume, over several menus and power cuts.
 python3 -B "$ROOT/generate-launcher-menu.py" --languages "$TMP/languages"
-"$CC" -std=c11 -O1 -Wall -Wextra -Werror \
+"$CC" -std=c11 -O1 -Wall -Wextra -Werror -DBIRD_CATALOG_HEADER=\"$TMP/made-up.h\" \
 	-Wno-unused-function -Wno-unused-variable \
 	-DBIRD_TEST_LANGUAGES=\"$TMP/languages\" \
 	"$ROOT/kernel/rocknix/tests/recent-games-host.c" \
 	-o "$TMP/recent-games-host"
 "$TMP/recent-games-host"
 # The same with the empty battery's switch on (docs/LOW_BATTERY.md).
-"$CC" -std=c11 -O1 -Wall -Wextra -Werror \
+"$CC" -std=c11 -O1 -Wall -Wextra -Werror -DBIRD_CATALOG_HEADER=\"$TMP/made-up.h\" \
 	-Wno-unused-function -Wno-unused-variable -DBIRD_BATTERY_EMPTY=1 \
 	-DBIRD_TEST_LANGUAGES=\"$TMP/languages\" \
 	"$ROOT/kernel/rocknix/tests/recent-games-host.c" \

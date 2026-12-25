@@ -2821,14 +2821,14 @@ static int run_full_render_golden_tests(void) {
     setup_full_render_golden();
     view = VIEW_SYSTEMS;
     selected_status = "CATALOG READY FROM FIRMWARE";
-    ok &= check_full_render_golden(0x8529f3a212b20520UL,
+    ok &= check_full_render_golden(0x873fa86336d7348cUL,
                                    "Phase 9 Systems pixels changed");
 
     setup_full_render_golden();
     view = VIEW_SYSTEMS;
     selection = SYSTEM_ROWS;
     selected_status = "DIRECT EVDEV INPUT READY";
-    ok &= check_full_render_golden(0x962b0fa9201f2f40UL,
+    ok &= check_full_render_golden(0x8f39659df8070534UL,
                                    "Phase 9 fixed-page Systems pixels changed");
 
     setup_full_render_golden();
@@ -2836,7 +2836,7 @@ static int run_full_render_golden_tests(void) {
     set_favorite(0U, 1);
     favorites_loaded = 1;
     selected_status = "ROM STORAGE READY";
-    ok &= check_full_render_golden(0x460af3c5104e6fd0UL,
+    ok &= check_full_render_golden(0x1bd50003269fa214UL,
                                    "Phase 9 Games pixels changed");
 
     setup_full_render_golden();
@@ -2851,13 +2851,13 @@ static int run_full_render_golden_tests(void) {
     set_favorite(1U, 1);
     favorites_loaded = 1;
     selected_status = "FAVORITES READY";
-    ok &= check_full_render_golden(0x57acf708ee4a5098UL,
+    ok &= check_full_render_golden(0x784a5e18f86fa2b8UL,
                                    "Phase 9 Favorites pixels changed");
 
     setup_full_render_golden();
     view = VIEW_MEDIA_CATEGORIES;
     selected_status = "AUDIO CATALOG READY FROM FIRMWARE";
-    ok &= check_full_render_golden(0xbb0e4d82ead57994UL,
+    ok &= check_full_render_golden(0xa3722319ac9c6bf4UL,
                                    "Phase 9 media-category pixels changed");
 
     setup_full_render_golden();
@@ -2877,7 +2877,7 @@ static int run_full_render_golden_tests(void) {
     setup_full_render_golden();
     view = VIEW_MEDIA_ENTRIES;
     selected_status = "MEDIA STORAGE READY";
-    ok &= check_full_render_golden(0x8cae6ec3aaff7608UL,
+    ok &= check_full_render_golden(0xe4ac1044176981ecUL,
                                    "Phase 9 media-entry pixels changed");
 
     setup_full_render_golden();
@@ -6812,7 +6812,7 @@ static u32 host_load_catalog_bytes(const char *data, u64 bytes) {
 
 static int run_card_catalog_tests(void) {
     static const char kept_path[] =
-        "/storage/roms/A2600/2005 Minigame Multicart (USA) (Unl).a26";
+        "/storage/roms/A2600/2005 Made Up Multicart (Test) (Unl).a26";
     u64 same_bytes = 0U;
     u64 card_bytes = 0U;
     char *same = host_read_file(BIRD_TEST_SAME_CATALOG, &same_bytes);
@@ -6937,7 +6937,7 @@ static int run_card_catalog_tests(void) {
     host_reset_card_catalog();
     view = VIEW_MEDIA_ENTRIES;
     media_section = CATALOG_MEDIA_SECTION_LISTEN;
-    active_media_category = find_media_category_by_name(media_section, "AW");
+    active_media_category = find_media_category_by_name(media_section, "TALKS");
     selection = 0;
     reset_fake_file(FAKE_FD, 0, 0);
     fake_payload = card;
