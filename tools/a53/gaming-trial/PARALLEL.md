@@ -486,6 +486,9 @@ most of these. Each fault was then rebuilt in a cartridge of our own, repaired a
 The first four are scenes of [check-n64-commands.py](../../cloud/check-n64-commands.py), the last is
 [check-n64-rows.py](../../cloud/check-n64-rows.py).
 
+Vigilante 8 stays on GLideN64's list: gln64 is faster there (91 against 82 %) but still draws noise under the title's sign
+and leaves the upper part of the sky uncleared. The causes are not found.
+
 What gln64 kept from an earlier shape was missed because each shape of check-n64-drawing.py came with everything set anew.
 Its group "carried on" now changes one to three things from shape to shape: 29 of 2880 wrong before parallel-wrap, 0 after.
 Still open, seen in no game so far: gln64 draws a texture without a filter half a texel off on triangles.
