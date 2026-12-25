@@ -54,6 +54,9 @@ Request at 0.32 s of Linux's clock, first Game Boy picture at 1.94 (M, n=8, `too
 
 Inside RetroArch its main thread ran 185 ms and was in uninterruptible sleep, mostly the card, in about 280 of the
 samples taken every 2 to 2.5 ms: **roughly three quarters of it is waiting.** 13.5 MB left the card in that window.
+**Caveat:** in all 24 starts RetroArch and `bird-scope` were plain uncompressed copies laid over build 20's from the data
+partition (16.8 MB), not read from the packed SYSTEM. Part of the waiting may be the overlay's own; starts as installed
+are owed.
 One traced start (order and shares, E):
 
 | Inside RetroArch | ms |
