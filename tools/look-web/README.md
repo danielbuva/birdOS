@@ -1,0 +1,38 @@
+# A look, playable in a web page
+
+**State: experiment, not on the site.** The real menu program with a look in it, compiled to WebAssembly. Nothing
+is redrawn or imitated: it is `launcher/bird-launcher.c` with the made-up games of
+[`tools/look/demo.py`](../look/demo.py).
+
+```sh
+python3 -B tools/look-web/build.py OUT weaver     # OUT/weaver.wasm; without names every look the site offers
+node tools/look-web/compare.mjs OUT weaver        # each frame of the look's tour against the native program
+```
+
+```js
+import { load } from "./look.mjs";                // served beside the .wasm files
+const menu = await load("weaver", canvas, { onopen: ({ name }) => {} });
+menu.button("right", true); menu.button("right", false);   // a b x y l1 r1 l2 r2 select start menu up down left right
+menu.destroy();
+```
+
+| File | What |
+| --- | --- |
+| `build.py` | Copies the sources, changes the copy, compiles it, and puts the card's files into the same `.wasm` |
+| `shim.c` | The kernel calls the menu makes: screen, pad, clock, mapped files |
+| `look.mjs` | The files, the timer and the canvas. The menu runs only when a button or its own timer is due, and not in a hidden tab |
+| `compare.mjs` | The check. It skips the first frame, which the native film takes in the middle of the start |
+
+**What the copy changes** (the sources and the handheld's programs stay as they are):
+
+* `long` becomes `long long`: it has 32 bits in wasm32, and the launcher needs 64.
+* The one wait in `application()` returns to the page and the next call goes on from there (`LOOP` in `build.py`).
+  If that loop changes, the build stops and says so.
+* The compiled list of games is replaced by the made-up one, so no real title is in a page.
+
+**Not there:** menu sounds, Wi-Fi, apps and games. Opening one calls `onopen`, and the menu comes back after 0.7 s with its
+place kept. Favorites and settings last until `destroy()`.
+
+**Before publishing:** the files hold GPL code, fonts and, for some looks, other people's art. `OUT/licenses/LOOK/` has
+what the look's package carries; link it and the source beside the look. A look marked `off` in the catalog
+is built only when named, because its art is not published.
