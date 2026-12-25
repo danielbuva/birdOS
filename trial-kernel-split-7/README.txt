@@ -1,3 +1,8 @@
+Why two starts failed (2026-12-25): KERNEL-split-rehearse-plain is not an ordinary zstd file. It has branch.py's mark in front, the
+sixth's had not. The trial's bird-boot is older than cf4719f7d and begins such a file before its bytes have arrived. It works
+only when RAM still holds the same file from the start before. The next loader file 43ded73e has the repair, today's kernels have no mark.
+Use KERNEL-split-rehearse-zstd instead: the same Image (51c1dd0f), an ordinary zstd file. late-code and wait-longer.cpio.gz stay as they are.
+
 Kernel split, seventh trial kernel. For A from memory only. Not a release, not signed, not for a card.
 
 New against ../trial-kernel-split-6:
