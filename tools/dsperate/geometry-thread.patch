@@ -1,0 +1,637 @@
+diff --git a/src/core/gpu/gpu3d.cpp b/src/core/gpu/gpu3d.cpp
+index 38f0c1d8..af25f6f4 100644
+--- a/src/core/gpu/gpu3d.cpp
++++ b/src/core/gpu/gpu3d.cpp
+@@ -287,10 +287,12 @@ int clip_polygon(Vertex* v, int nverts, int clipstart, bool far_clip) {
+ 
+ } // namespace
+ 
+-Gpu3D::~Gpu3D() { renderer_.sync_all(); }
++Gpu3D::~Gpu3D() { ahead_.stop(); renderer_.sync_all(); }
+ 
+ Gpu3D::Gpu3D(NDS& nds) : nds_(nds), renderer_(nds) {
+   if (const char* e = std::getenv("DS_GPU_GEOM")) geom_mode_ = !std::strcmp(e, "only") ? GeomMode::Only : GeomMode::Off;   // see geom_mode_
++  const char* const t = std::getenv("DS_GX_THREAD");
++  ahead_on_ = t ? std::atoi(t) != 0 : host_cores() >= 3;
+   reset();
+ }
+ 
+@@ -300,8 +302,13 @@ void Gpu3D::reset_render_state() {
+ }
+ 
+ void Gpu3D::reset() {
++  exec_want_.store(true, std::memory_order_relaxed);
++  std::lock_guard<std::mutex> lk(exec_mu_);   // the geometry thread is out of the state from here on: the log is empty
++  exec_want_.store(false, std::memory_order_relaxed);
++  clear_log();
++  view_ = StackView{}; overflow_ = 0;
+   stack_err_ = 0; box_result_ = 0;
+-  cmd_n_ = par_n_ = inflight_n_ = 0; inflight_cmd_ = 0xFF;
++  inflight_n_ = 0; inflight_cmd_ = 0xFF;
+   parse_ = GxParse{};
+   gxstat_ = 0; geometry_on_ = rendering_on_ = false; render_on_.store(false, std::memory_order_relaxed);
+   dispcnt_ = 0; alpha_ref_val_ = alpha_ref_ = 0;
+@@ -344,6 +351,8 @@ void Gpu3D::reset() {
+ }
+ 
+ void Gpu3D::set_powcnt(u16 value) {
++  // What is logged runs under the switches it was sent under, whichever thread gets to it.
++  if (geometry_on_ != ((value & (1 << 3)) != 0) || rendering_on_ != ((value & (1 << 2)) != 0)) settle();
+   geometry_on_ = value & (1 << 3);
+   rendering_on_ = value & (1 << 2); render_on_.store(rendering_on_, std::memory_order_relaxed);
+   if (!rendering_on_) reset_render_state();
+@@ -375,30 +384,116 @@ u64* gx_cmd_census() {
+   return hist;
+ }
+ 
+-void Gpu3D::drain_all() {
+-  if (!geometry_on_) return;
+-  if (!cmd_n_) return;
+-  DS_PROF(GX_RUN);
+-  // One pass: a command's parameters are already contiguous.
++// Runs commands from exec_i_ up to `end`, or until the emulation thread wants the state. exec_mu_ is held.
++template <bool ahead> void Gpu3D::replay(u32 end) {
+   const u8* const c = cmd_log_.get();
+   const u32* const q = par_log_.get();
+-  u32 pi = 0;
+   // DS_PROFILE: which commands the lists are made of (gx_cmd_census).
+   static u64* const hist = prof::heavy ? gx_cmd_census() : nullptr;
+-  if (hist) for (u32 i = 0; i < cmd_n_; ++i) ++hist[c[i]];
+-  for (u32 i = 0; i < cmd_n_; ++i) {
++  u32 i = exec_i_, pi = exec_p_;
++  for (; i < end; ++i) {
++    if (ahead && exec_want_.load(std::memory_order_relaxed)) break;
+     const u8 k = c[i];
++    if (hist) ++hist[k];
+     exec_single(k, q + pi);
+     pi += CMD_PARAMS[k];
+   }
++  exec_i_ = i; exec_p_ = pi;
++}
++
++void Gpu3D::run_ahead() {
++  std::unique_lock<std::mutex> lk(exec_mu_, std::try_to_lock);
++  if (!lk.owns_lock()) return;   // the emulation thread is at it, and runs all there is
++  DS_PROF(GX_AHEAD);
++  for (;;) {
++    const u32 end = exec_pub_.load(std::memory_order_acquire);
++    if (exec_i_ >= end || exec_want_.load(std::memory_order_relaxed)) return;
++    replay<true>(end);
++  }
++}
++
++void Gpu3D::hand_over() {
++  cmd_limit_ = std::min(cmd_n_ + AHEAD_CMDS, seen_n_ + CMD_CAP - 8);
++  if (!ahead_on_ || !geometry_on_) return;
++  if (!ahead_.running()) ahead_.start(&Gpu3D::ahead_job, this, ThreadRole::Geometry, "3d-geometry");
++  exec_pub_.store(cmd_n_, std::memory_order_release);
++  ahead_.dispatch();
++}
++
++void Gpu3D::log_full() {
++  if (cmd_n_ - seen_n_ + 8 >= CMD_CAP || par_n_ - seen_p_ + 40 >= PAR_CAP) drain_all();
++  else hand_over();
++}
++
++void Gpu3D::settle() {
++  if (!geometry_on_ || !cmd_n_) return;
++  DS_PROF(GX_RUN);
++  if (!exec_mu_.try_lock()) {
++    exec_want_.store(true, std::memory_order_relaxed);
++    exec_mu_.lock();
++    exec_want_.store(false, std::memory_order_relaxed);
++  }
++  replay<false>(cmd_n_);
++  exec_mu_.unlock();
++}
++
++void Gpu3D::clear_log() {   // exec_mu_ held, or no geometry thread at work: it runs nothing past exec_i_
++  exec_pub_.store(0, std::memory_order_relaxed);
++  cmd_n_ = par_n_ = seen_n_ = seen_p_ = view_i_ = view_p_ = 0;
++  exec_i_ = exec_p_ = 0;
++  cmd_limit_ = AHEAD_CMDS;
++}
++
++void Gpu3D::drain_all() {
++  if (!geometry_on_) return;
++  if (!cmd_n_) return;
++  settle();
++  const bool news = cmd_n_ != seen_n_;
+   if (inflight_n_) std::memmove(par_log_.get(), par_log_.get() + par_n_, inflight_n_ * 4);
+-  cmd_n_ = 0; par_n_ = 0;
++  {
++    std::lock_guard<std::mutex> lk(exec_mu_);
++    clear_log();
++  }
++  if (overflow_) { dispcnt_ |= 1u << 13; overflow_ = 0; }
++  view_ = StackView{matrix_mode_, stack_err_, proj_sp_, pos_sp_, tex_sp_, swap_wait_};
+   // Only after something actually ran: firing on every empty-log observation
+   // would re-arm GXFIFO DMA at a different point in the guest's polling loop.
++  if (!news) return;
+   check_fifo_dma();
+   check_fifo_irq_fast();
+ }
+ 
++// The stack commands of exec_single, on positions only.
++bool Gpu3D::look_ahead() {
++  const u8* const c = cmd_log_.get();
++  const u32* const q = par_log_.get();
++  StackView v = view_;
++  u32 pi = view_p_;
++  for (u32 i = view_i_; i < cmd_n_; ++i) {
++    const u8 k = c[i];
++    switch (k) {
++    case 0x10: v.mode = q[pi] & 3; break;
++    case 0x11:
++      if (v.mode == 0) { if (v.proj > 0) v.err = 1u << 15; v.proj = (v.proj + 1) & 1; }
++      else if (v.mode == 3) { if (v.tex > 0) v.err = 1u << 15; v.tex = (v.tex + 1) & 1; }
++      else { if (v.pos > 30) v.err = 1u << 15; v.pos = (v.pos + 1) & 0x3F; }
++      break;
++    case 0x12:
++      if (v.mode == 0) { if (v.proj == 0) v.err = 1u << 15; v.proj = (v.proj - 1) & 1; }
++      else if (v.mode == 3) { if (v.tex == 0) v.err = 1u << 15; v.tex = (v.tex - 1) & 1; }
++      else { v.pos = (v.pos - (static_cast<s32>(q[pi] << 26) >> 26)) & 0x3F; if (v.pos > 30) v.err = 1u << 15; }
++      break;
++    case 0x13: case 0x14: if ((v.mode & 1) + (v.mode >> 1) == 1 && (q[pi] & 0x1F) > 30) v.err = 1u << 15; break;
++    case 0x50: v.swap = true; break;
++    case 0x70: return false;
++    default: break;
++    }
++    pi += CMD_PARAMS[k];
++  }
++  view_ = v; view_i_ = cmd_n_; view_p_ = pi;
++  return true;
++}
++
+ void Gpu3D::check_fifo_irq() {
+   // FIFO always reads empty and under half full, so both IRQ modes are
+   // satisfied whenever either is selected.
+@@ -545,6 +640,7 @@ void Gpu3D::gxfifo_dma_burst(const u8* src, u32 n) {
+   }
+   parse_ = p;
+   cmd_n_ = sink.cn; par_n_ = sink.pn; inflight_n_ = sink.inf;
++  if (cmd_n_ >= cmd_limit_ || (cmd_n_ && cmd_log_[cmd_n_ - 1] == 0x50)) hand_over();
+ }
+ 
+ // ---- command execution --------------------------------------------------------
+@@ -1037,7 +1133,7 @@ struct Gpu3D::StreamEmit {
+   u32 bank_;
+   u32 num_polygons_ = 0, num_vertices_ = 0, num_opaque_ = 0;
+   u32 cur_polygon_attr_ = 0, texparam_ = 0, texpal_ = 0, flush_attr_ = 0, zero_dot_w_limit_ = 0xFFFFFF, poly_mode_ = 0;
+-  u32 dispcnt_ = 0;   // the RAM overflow flag: the game's own came from the counts as it sent the frame
++  u32 overflow_ = 0;  // the RAM overflow flag: the game's own came from the counts as it sent the frame
+   std::array<u32, 6> viewport_{};
+   Polygon* last_strip_poly_ = nullptr;
+   Vertex* cur_vram() { return &vram_[bank_ * VRAM_BANK]; }
+@@ -1090,10 +1186,9 @@ void Gpu3D::record_polygon() {
+   g.zero_dot_w_limit = zero_dot_w_limit_;
+ }
+ 
+-unsigned long long g_cull_stat[5];   // probe: submitted, outside the view, culled by facing, clipped, unclipped
+ void Gpu3D::submit_polygon() {
+   if (geom_skip_) { record_polygon(); return; }
+-  ++g_cull_stat[0];
++  ++cull_stat_[0];
+   const Vertex* src[4];
+   u16 reused_idx[2] = {0, 0};
+   int clipstart = 0, lastpolyverts = 0;
+@@ -1120,7 +1215,7 @@ void Gpu3D::submit_polygon() {
+   // vertices are untested and forbid the reject, as in the clipper.
+   unsigned oc_all = clipstart == 0 ? 0x3Fu : 0u, oc_any = 0;
+   for (int i = clipstart; i < nverts; ++i) { oc_all &= src[i]->oc; oc_any |= src[i]->oc; }
+-  if (oc_all) { ++g_cull_stat[1]; last_strip_poly_ = nullptr; return; }
++  if (oc_all) { ++cull_stat_[1]; last_strip_poly_ = nullptr; return; }
+ 
+   // Culling from the first three vertices' clip-space positions.
+   const Vertex &v0 = *vptr_[0], &v1 = *vptr_[1], &v2 = *vptr_[2];
+@@ -1130,9 +1225,9 @@ void Gpu3D::submit_polygon() {
+   while ((((nx >> 31) ^ (nx >> 63)) != 0) || (((ny >> 31) ^ (ny >> 63)) != 0) || (((nz >> 31) ^ (nz >> 63)) != 0)) { nx >>= 4; ny >>= 4; nz >>= 4; }
+   const s64 dot = static_cast<s64>(v1.pos[0]) * nx + static_cast<s64>(v1.pos[1]) * ny + static_cast<s64>(v1.pos[3]) * nz;
+   const bool facing = dot <= 0;
+-  if (dot < 0) { if (!(cur_polygon_attr_ & (1 << 7))) { ++g_cull_stat[2]; last_strip_poly_ = nullptr; return; } }
+-  else if (dot > 0) { if (!(cur_polygon_attr_ & (1 << 6))) { ++g_cull_stat[2]; last_strip_poly_ = nullptr; return; } }
+-  ++g_cull_stat[oc_any ? 3 : 4];
++  if (dot < 0) { if (!(cur_polygon_attr_ & (1 << 7))) { ++cull_stat_[2]; last_strip_poly_ = nullptr; return; } }
++  else if (dot > 0) { if (!(cur_polygon_attr_ & (1 << 6))) { ++cull_stat_[2]; last_strip_poly_ = nullptr; return; } }
++  ++cull_stat_[oc_any ? 3 : 4];
+ 
+   if (oc_any == 0) emit_polygon_unclipped(src, nverts, clipstart, reused_idx, facing);
+   else emit_polygon_clipped(src, nverts, clipstart, reused_idx, lastpolyverts, facing);
+@@ -1192,7 +1287,7 @@ template <class S> void Gpu3D::finish_polygon_t(S& s, Polygon* poly, int nverts)
+ template <class S> void Gpu3D::emit_unclipped_t(S& s, const Vertex* const* src, int nverts, int clipstart, const u16* reused_idx, bool facing) {
+   if (s.num_polygons_ >= PRAM_BANK || s.num_vertices_ + nverts > VRAM_BANK) {
+     s.last_strip_poly_ = nullptr;
+-    s.dispcnt_ |= (1 << 13);                     // RAM overflow flag
++    s.overflow_ = 1;                               // RAM overflow flag
+     return;
+   }
+   Vertex* vr = s.cur_vram();
+@@ -1238,7 +1333,7 @@ template <class S> void Gpu3D::emit_clipped_t(S& s, const Vertex* const* src, in
+ 
+   if (s.num_polygons_ >= PRAM_BANK || s.num_vertices_ + nverts > VRAM_BANK) {
+     s.last_strip_poly_ = nullptr;
+-    s.dispcnt_ |= (1 << 13);                     // RAM overflow flag
++    s.overflow_ = 1;                               // RAM overflow flag
+     return;
+   }
+ 
+@@ -1433,7 +1528,7 @@ void Gpu3D::vblank() {
+                  dispcnt_, alpha_ref_, clear_attr1_, clear_attr2_, cmd_n_, gxstat_, nds_.io.cpu_io[0].ie, nds_.io.cpu_io[0].if_);
+   if (!geometry_on_) return;
+   drain_all();
+-  { static const bool cs = std::getenv("DS_CULL_STAT") != nullptr; if (cs) std::fprintf(stderr, "cull frame %llu: submitted %llu, outside the view %llu, culled by facing %llu, clipped %llu, whole %llu; in the list %u\n", static_cast<unsigned long long>(nds_.frame_count), g_cull_stat[0], g_cull_stat[1], g_cull_stat[2], g_cull_stat[3], g_cull_stat[4], num_polygons_); std::memset(g_cull_stat, 0, sizeof g_cull_stat); }
++  { static const bool cs = std::getenv("DS_CULL_STAT") != nullptr; if (cs) std::fprintf(stderr, "cull frame %llu: submitted %llu, outside the view %llu, culled by facing %llu, clipped %llu, whole %llu; in the list %u\n", static_cast<unsigned long long>(nds_.frame_count), cull_stat_[0], cull_stat_[1], cull_stat_[2], cull_stat_[3], cull_stat_[4], num_polygons_); std::memset(cull_stat_, 0, sizeof cull_stat_); }
+   // The raster of the frame being displayed may still be running: it reads
+   // its own copy of the render state and a bank the swap below leaves alone.
+   if (rendering_on_) {
+@@ -1480,7 +1575,7 @@ void Gpu3D::vblank() {
+   // The new frame's list on the submit thread from now, not from the render at line 215 (its textures are read then).
+   if (swapped_ && rendering_on_ && streams_[render_bank_].gpu_only) renderer_.gpu_stream_prelist(*this, render_bank_);
+   swapped_ = false;
+-  if (swap_wait_) { swap_busy_until_ = nds_.sched.now() + 650; swap_wait_ = false; }
++  if (swap_wait_) { swap_busy_until_ = nds_.sched.now() + 650; swap_wait_ = view_.swap = false; }
+   // No lock strictly needed here, but taken anyway so every write to a bank
+   // role goes through it.
+   { std::lock_guard<std::mutex> lk(bank_mu_); pending_bank_ = render_bank_; }
+@@ -1527,25 +1622,31 @@ const u32* Gpu3D::line(const Renderer3D::FrameRef& f, u32 y) {
+ // ---- geometry worker ----------------------------------------------------------
+ 
+ void Gpu3D::stack_reset() {
+-  // Applied at once, ahead of anything queued: the write does not drain first.
++  // After what was sent before it, whichever thread runs that: how far the
++  // geometry thread has come must not show.
++  settle();
++  if (!look_ahead()) drain_all();
+   stack_err_ = 0; proj_sp_ = 0; tex_sp_ = 0;
++  view_.err = 0; view_.proj = 0; view_.tex = 0;
+ }
+ 
+ u32 Gpu3D::read(u32 addr, u32 width) {
+   const u32 r = addr - 0x04000000;
+   // Sync on observation: a poll needs to see the busy->idle edge, which
+-  // only advances by draining here.
+-  drain_all();
+-  if ((r & ~3u) == 0x600) {
++  // only advances by draining here. GXSTAT itself is told from the log.
++  const bool gxstat = (r & ~3u) == 0x600;
++  if (gxstat && cmd_n_ != seen_n_ && cmd_n_ < CMD_CAP && par_n_ < PAR_CAP && geometry_on_ && ahead_on_ && look_ahead()) { seen_n_ = cmd_n_; seen_p_ = par_n_; check_fifo_dma(); check_fifo_irq_fast(); }
++  else if (!gxstat || cmd_n_ != seen_n_) drain_all();
++  if (gxstat) {
+     if (prof::enabled) {
+       prof::add(prof::C_GX_READ, 1); prof::add(prof::C_GX_READ_GXSTAT, 1);
+-      if (swap_wait_) prof::add(prof::C_GX_READ_GXSTAT_BUSY, 1);
++      if (view_.swap) prof::add(prof::C_GX_READ_GXSTAT_BUSY, 1);
+     }
+     // Synthesised: FIFO always reads empty and under half full. The busy bit
+     // is held from SWAP_BUFFERS until 650 cycles past the swap so a poll
+     // sees a plausible busy->idle edge instead of an immediate idle.
+-    const u32 sp = stack_err_ | ((pos_sp_ & 0x1F) << 8) | ((proj_sp_ & 1) << 13);
+-    const u32 v = gxstat_ | (swap_wait_ || nds_.sched.now() < swap_busy_until_ ? (1u << 27) : 0)
++    const u32 sp = view_.err | ((view_.pos & 0x1F) << 8) | ((view_.proj & 1) << 13);
++    const u32 v = gxstat_ | (view_.swap || nds_.sched.now() < swap_busy_until_ ? (1u << 27) : 0)
+                 | box_result_ | sp | (1u << 25) | (1u << 26);
+     return width == 32 ? v : width == 16 ? (v >> ((addr & 2) * 8)) & 0xFFFF : (v >> ((addr & 3) * 8)) & 0xFF;
+   }
+@@ -1639,7 +1740,7 @@ void Gpu3D::write(u32 addr, u32 width, u32 value) {
+     case 0x35C: fog_offset_ = value & 0x7FFF; return;
+     case 0x600: if (value & 0x8000) stack_reset(); return;
+     case 0x602: gxstat_ = (gxstat_ & 0x3FFFFFFF) | ((value & 0xC000) << 16); check_fifo_irq(); return;
+-    case 0x610: zero_dot_w_limit_ = ((value & 0x7FFF) * 0x200) + 0x1FF; return;
++    case 0x610: settle(); zero_dot_w_limit_ = ((value & 0x7FFF) * 0x200) + 0x1FF; return;
+     default: break;
+     }
+     if (r >= 0x330 && r < 0x340) { edge_[(r - 0x330) >> 1] = static_cast<u16>(value); return; }
+@@ -1665,7 +1766,7 @@ void Gpu3D::write(u32 addr, u32 width, u32 value) {
+     gxstat_ = (gxstat_ & 0x3FFFFFFF) | (value & 0xC0000000);
+     check_fifo_irq();
+     return;
+-  case 0x610: zero_dot_w_limit_ = ((value & 0x7FFF) * 0x200) + 0x1FF; return;
++  case 0x610: settle(); zero_dot_w_limit_ = ((value & 0x7FFF) * 0x200) + 0x1FF; return;
+   default: break;
+   }
+   if (r >= 0x400 && r < 0x440) { gxfifo_write(value); return; }
+@@ -1694,6 +1795,7 @@ template <class S> void sync_polygon(S& s, Polygon& p) {
+ template <class S> void Gpu3D::sync_state(S& s) {
+   renderer_.gpu_prelist_wait();   // a list being built ahead writes a bank's RAM
+   if constexpr (!S::reading) drain_all();   // the log does not travel; it is replayed out first
++  else settle();
+   // Stream frames have no polygon list: a state stores lists, so they are
+   // built here, and the frame in progress goes on the CPU way.
+   if constexpr (!S::reading) {
+@@ -1707,7 +1809,7 @@ template <class S> void Gpu3D::sync_state(S& s) {
+   // (inflight_n_ of them, at most 32) and the parser state to finish it.
+   u32 inflight = inflight_n_;
+   s.put(inflight);
+-  if constexpr (S::reading) { if (inflight > 32) { s.fail("gx in-flight parameters"); return; } inflight_n_ = inflight; cmd_n_ = par_n_ = 0; }
++  if constexpr (S::reading) { if (inflight > 32) { s.fail("gx in-flight parameters"); return; } std::lock_guard<std::mutex> lk(exec_mu_); inflight_n_ = inflight; clear_log(); overflow_ = 0; }
+   for (u32 i = 0; i < inflight; ++i) s.put(par_log_[i]);
+   s.fields(inflight_cmd_, parse_.num_cmds, parse_.cur_cmd, parse_.param_count, parse_.total_params,
+            gxstat_, geometry_on_, rendering_on_, dispcnt_, alpha_ref_val_, alpha_ref_, toon_, edge_, fog_color_, fog_offset_, fog_density_,
+@@ -1797,6 +1899,7 @@ template <class S> void Gpu3D::sync_state(S& s) {
+   s.end();
+   renderer_.sync_output(s);
+   stack_err_ = gxstat_ & 0x8000u; box_result_ = gxstat_ & 2u; gxstat_ &= ~0x8002u;
++  view_ = StackView{matrix_mode_, stack_err_, proj_sp_, pos_sp_, tex_sp_, swap_wait_};
+   if constexpr (S::reading) {   // the loaded frame is a CPU-list frame; streams start at the next swap
+     geom_skip_ = false;
+     for (GeomStream& g : streams_) { g.begin(clip_); g.gpu_only = false; }
+diff --git a/src/core/gpu/gpu3d.h b/src/core/gpu/gpu3d.h
+index e46c82a1..b60605d3 100644
+--- a/src/core/gpu/gpu3d.h
++++ b/src/core/gpu/gpu3d.h
+@@ -4,6 +4,7 @@
+ #include <algorithm>
+ #include <cstring>
+ #include "core/types.h"
++#include "core/gpu/line_worker.h"
+ #include "core/gpu/render3d.h"
+ #include "core/gpu/geom_stream.h"
+ 
+@@ -110,16 +111,17 @@ public:
+   void gxfifo_dma_burst(const u8* src, u32 n);
+   // Max words a burst can feed without risk of filling the FIFO.
+   u32 fifo_burst_room() const {
+-    const u32 c = cmd_n_ + 8 < CMD_CAP ? (CMD_CAP - 8 - cmd_n_) >> 2 : 0;
+-    const u32 q = par_n_ + 8 < PAR_CAP ? PAR_CAP - 8 - par_n_ : 0;
++    const u32 cn = cmd_n_ - seen_n_, pn = par_n_ - seen_p_;
++    const u32 c = cn + 8 < CMD_CAP ? (CMD_CAP - 8 - cn) >> 2 : 0;
++    const u32 q = pn + 8 < PAR_CAP ? PAR_CAP - 8 - pn : 0;
+     return c < q ? c : q;
+   }
+ 
+   // POWCNT1 bit 3 (geometry) and bit 2 (rendering).
+   void set_powcnt(u16 value);
+ 
+-  bool idle() const { return !geometry_on_ || flush_request_ || cmd_n_ == 0; }
+-  bool swap_pending() const { return flush_request_ != 0 || swap_wait_; }
++  bool idle() const { return !geometry_on_ || flush_request_ || cmd_n_ == seen_n_; }
++  bool swap_pending() const { return flush_request_ != 0 || view_.swap; }   // as the game has seen it
+ 
+   void vblank();            // VCount 192: latch registers, sort, swap buffers
+   void render_frame();      // VCount 215: rasterise the latched frame
+@@ -161,6 +163,7 @@ private:
+   Renderer3D renderer_;
+ public:
+   Renderer3D& renderer() { return renderer_; }   // tests
++  void set_ahead(bool on) { settle(); ahead_on_ = on; }   // tests: the geometry thread
+ private:
+ 
+   // cmd_log_: one byte/command. par_log_: its parameters as contiguous u32
+@@ -168,10 +171,41 @@ private:
+   // VBlank, on an observing read, or here if either log nears full.
+   // par_log_ is over-allocated by PAR_SLACK so exec_single can read p[0] for
+   // a zero-parameter command at the very end of the log.
++  // Twice the room, so that a status read may count the log as replayed
++  // (seen_n_) without emptying it.
+   static constexpr u32 CMD_CAP = 1u << 16, PAR_CAP = 1u << 18, PAR_SLACK = 64;
+-  std::unique_ptr<u8[]> cmd_log_ = std::unique_ptr<u8[]>(new u8[CMD_CAP]());
+-  std::unique_ptr<u32[]> par_log_ = std::unique_ptr<u32[]>(new u32[PAR_CAP + PAR_SLACK]());
++  std::unique_ptr<u8[]> cmd_log_ = std::unique_ptr<u8[]>(new u8[2 * CMD_CAP]());
++  std::unique_ptr<u32[]> par_log_ = std::unique_ptr<u32[]>(new u32[2 * PAR_CAP + PAR_SLACK]());
+   u32 cmd_n_ = 0, par_n_ = 0;
++
++  // The geometry thread works ahead: it replays the log while the emulation
++  // thread goes on filling it, and never decides anything. Whoever holds
++  // exec_mu_ runs the commands from exec_i_ on. The emulation thread takes over
++  // what is left when it needs the result (settle), so it waits for one command
++  // at most, and never for a thread that is asleep or has no core.
++  // DS_GX_THREAD=0 leaves everything to the emulation thread.
++  static constexpr u32 AHEAD_CMDS = 1024;   // logged since the last hand-over: worth a wake-up
++  LineWorker ahead_;
++  bool ahead_on_ = false;
++  std::mutex exec_mu_;
++  std::atomic<bool> exec_want_{false};      // the emulation thread is waiting for exec_mu_
++  std::atomic<u32> exec_pub_{0};            // commands the geometry thread may run
++  u32 exec_i_ = 0, exec_p_ = 0;             // under exec_mu_: the next command, its first parameter
++  u32 cmd_limit_ = AHEAD_CMDS;              // log_room: hand over at this count
++  u32 overflow_ = 0;                        // DISP3DCNT bit 13 as found by the replay; set there by drain_all
++  static void ahead_job(void* self) { static_cast<Gpu3D*>(self)->run_ahead(); }
++  void run_ahead();
++  template <bool ahead> void replay(u32 end);
++  void hand_over();                         // publish what is logged and wake the geometry thread
++  void log_full();
++  void settle();                            // everything logged has run; the log keeps its place
++  void clear_log();
++  // GXSTAT without the replay: the matrix stack positions as the commands logged
++  // so far leave them. seen_*: how far the game's view has come,
++  // which decides when its FIFO DMA and interrupt are looked at.
++  struct StackView { u32 mode = 0, err = 0; s32 proj = 0, pos = 0, tex = 0; bool swap = false; } view_;
++  u32 seen_n_ = 0, seen_p_ = 0, view_i_ = 0, view_p_ = 0;   // view_i_, view_p_: how far view_ has looked
++  bool look_ahead();                        // false: only the replay can tell (a box test is queued)
+   bool swapped_ = false;         // a SWAP_BUFFERS finalised a list since the last VBlank
+   // SWAP_BUFFERS issued since last VBlank; already executed, but GXSTAT bit 27
+   // reads busy until swap_busy_until_ (ARM9 cycles), modelling the ~325-cycle
+@@ -190,8 +224,8 @@ private:
+   friend struct Sink;
+   bool tl_first_ = true;          // DS_GPU_TIMELINE probe: the next command is the first after a swap
+   void tl_note(u8 cmd);
+-  void log_commit(u8 cmd) { if (tl_first_ || cmd == 0x50) tl_note(cmd); cmd_log_[cmd_n_++] = cmd; par_n_ += inflight_n_; inflight_n_ = 0; inflight_cmd_ = 0xFF; }
+-  void log_room() { if (cmd_n_ + 8 >= CMD_CAP || par_n_ + 40 >= PAR_CAP) drain_all(); }
++  void log_commit(u8 cmd) { if (tl_first_ || cmd == 0x50) tl_note(cmd); cmd_log_[cmd_n_++] = cmd; par_n_ += inflight_n_; inflight_n_ = 0; inflight_cmd_ = 0xFF; if (cmd == 0x50) hand_over(); }
++  void log_room() { if (cmd_n_ >= cmd_limit_ || par_n_ - seen_p_ + 40 >= PAR_CAP) [[unlikely]] log_full(); }
+   // Direct command port: one parameter of `cmd` per write.
+   void log_port(u8 cmd, u32 value) {
+     log_room();
+@@ -283,6 +317,7 @@ private:
+   u32 vertex_num_ = 0, vertex_in_poly_ = 0, consecutive_polys_ = 0;
+   Polygon* last_strip_poly_ = nullptr;
+   u32 num_opaque_ = 0;
++  unsigned long long cull_stat_[5] = {};   // DS_CULL_STAT: submitted, outside the view, culled by facing, clipped, unclipped
+ 
+   // Four banks: bank_ is being written, render_bank_ holds the finalised
+   // list for the next render(), raster_bank_ is what an in-flight raster
+diff --git a/src/core/host_cores.cpp b/src/core/host_cores.cpp
+index 93d94496..e5d26a62 100644
+--- a/src/core/host_cores.cpp
++++ b/src/core/host_cores.cpp
+@@ -144,6 +144,7 @@ u64 role_mask_default(ThreadRole role, u32 index) {
+     case ThreadRole::Line:    return u64{1} << c[2];
+     case ThreadRole::Band:    return u64{1} << (index == 0 ? c[1] : index == 1 ? c[2] : c[0]);
+     case ThreadRole::Aux:     return u64{1} << c[0];
++    case ThreadRole::Geometry: return u64{1} << c[0];
+   }
+   return 0;
+ }
+@@ -184,6 +185,7 @@ u64 role_mask(ThreadRole role, u32 index) {
+     case ThreadRole::Line:    std::snprintf(key, sizeof key, "line"); break;
+     case ThreadRole::Band:    std::snprintf(key, sizeof key, "band%u", index); break;
+     case ThreadRole::Aux:     std::snprintf(key, sizeof key, "aux"); break;
++    case ThreadRole::Geometry: std::snprintf(key, sizeof key, "geom"); break;
+   }
+   if (const u64 m = role_mask_env(key)) return m;
+   if (role == ThreadRole::Band) if (const u64 m = role_mask_env("band")) return m;
+diff --git a/src/core/host_cores.h b/src/core/host_cores.h
+index d1221170..e72934c9 100644
+--- a/src/core/host_cores.h
++++ b/src/core/host_cores.h
+@@ -23,9 +23,9 @@ void name_current_thread(const char* name);
+ //          audio, SDL, input, driver threads, anything we did not start
+ //   core B: 2D engine A + 3D band 0      core C: 2D engine B + 3D band 1
+ //   core D: emulation (CPU cores, JIT, scheduler; steals raster bins)
+-// Band 2 (and any past it) shares the aux core. Off, or fewer cores: threads migrate
++// Band 2 (and any past it) and the geometry thread share the aux core. Off, or fewer cores: threads migrate
+ // freely. DS_PIN="emu=3,band0=1,line=2,aux=0,..." overrides per role.
+-enum class ThreadRole { Emu, Band, Line, EngineA, Aux };
++enum class ThreadRole { Emu, Band, Line, EngineA, Aux, Geometry };
+ void set_thread_layout(bool on);
+ bool thread_layout_on();
+ // Latches the calling thread's scheduling policy as the one the video
+diff --git a/src/core/profile.cpp b/src/core/profile.cpp
+index 0dc0bc81..65e6b54f 100644
+--- a/src/core/profile.cpp
++++ b/src/core/profile.cpp
+@@ -32,7 +32,7 @@ bool census_env(const char* var) {
+ inline bool of_which(Stage s) { return s == JIT_TX || s == JIT_TX_GEN || s == JIT_TX_INSTALL || s == JIT_TX_ICACHE || s == JIT_TX_DECODE || s == JIT_TX_LIVE || s == JIT_TX_EMIT || s == JIT_TX_FINISH || s == GX_RUN || s == W2D_JOIN || s == R3D_STEAL; }
+ 
+ const char* const names[COUNT] = {
+-  "cpu arm9", "cpu arm7", "dma", "gx geometry (of which)",
++  "cpu arm9", "cpu arm7", "dma", "gx geometry (of which)", "gx geometry thread",
+   "2d bg draw", "2d obj draw", "2d window", "2d select", "2d effects", "output", "capture",
+   "3d clear", "3d spans", "3d final pass", "3d band wait", "spu",
+   "jit translate", "jit tx codegen", "jit tx install", "jit tx icache", "jit tx decode", "jit tx liveness", "jit tx emit", "jit tx finish",
+@@ -43,7 +43,7 @@ const char* const names[COUNT] = {
+ 
+ // Stable machine keys for DS_PROFILE_LINE; unlike `names`, must not change on rename.
+ const char* const stage_keys[COUNT] = {
+-  "cpu9", "cpu7", "dma", "gx_geom",
++  "cpu9", "cpu7", "dma", "gx_geom", "gx_ahead",
+   "bg_draw", "obj_draw", "window", "select", "effects", "output", "capture",
+   "r3d_clear", "r3d_spans", "r3d_final", "r3d_wait", "spu",
+   "jit_tx",
+diff --git a/src/core/profile.h b/src/core/profile.h
+index fe8ef119..8d0d6fff 100644
+--- a/src/core/profile.h
++++ b/src/core/profile.h
+@@ -12,6 +12,7 @@ namespace ds::prof {
+ enum Stage : u32 {
+   CPU9, CPU7, DMA,
+   GX_RUN,   // geometry command replay (Gpu3D::drain_all); "of which" of DMA/CPU9/GX_VBLANK
++  GX_AHEAD, // the same on the geometry thread, beside the emulation thread
+   BG_DRAW, OBJ_DRAW, WINDOW, SELECT, EFFECTS, OUTPUT, CAPTURE,
+   R3D_CLEAR, R3D_SPANS, R3D_FINAL, R3D_WAIT, SPU,
+   JIT_TX,    // "of which": nests inside CPU9/CPU7, never add to wall time
+diff --git a/tests/gpu3d_test.cpp b/tests/gpu3d_test.cpp
+index da4da3a2..cdd2d1d3 100644
+--- a/tests/gpu3d_test.cpp
++++ b/tests/gpu3d_test.cpp
+@@ -6,6 +6,9 @@
+ #include "core/nds.h"
+ 
+ #include <cstdio>
++#include <cstdlib>
++#include <cstring>
++#include <vector>
+ 
+ using namespace ds;
+ 
+@@ -154,13 +157,109 @@ static void test_final_pass() {
+   }
+ }
+ 
+-int main() {
++// The geometry thread against none: the same writes, bursts, reads and passing of
++// time to two machines. Every read, every list and every picture must agree.
++static void test_geometry_thread(u32 seed0, u32 seeds) {
++  static const u8 cmds[] = {0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x20, 0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28,
++                            0x29, 0x2A, 0x2B, 0x30, 0x31, 0x32, 0x33, 0x34, 0x40, 0x41, 0x60, 0x70, 0x71, 0x72};
++  u64 polys = 0, reads = 0; u32 fullest = 0;
++  for (u32 seed = seed0; seed < seed0 + seeds; ++seed) {
++    u32 x = seed * 2654435761u + 1;
++    auto rnd = [&x](u32 n) { x ^= x << 13; x ^= x >> 17; x ^= x << 5; return (x >> 3) % n; };
++    NDS a, b; NDS* const both[2] = {&a, &b};
++    b.gpu3d.set_ahead(false);
++    for (NDS* n : both) { power_on(*n); n->gpu3d.set_ahead(n == &a); ortho(*n); w32(*n, 0x04000350, 0x001F7FFF); }
++    auto param = [&](u8 c, u32 i) -> u32 {
++      switch (c) {
++      case 0x10: return rnd(8) ? 1 + rnd(2) : rnd(4);
++      case 0x12: return rnd(8) ? rnd(3) : rnd(64);
++      case 0x13: case 0x14: return rnd(16) ? rnd(31) : rnd(32);
++      case 0x16: case 0x18: return i % 5 == 0 ? 0x800 + rnd(0x1000) : rnd(0x200) - 0x100;
++      case 0x17: case 0x19: return i >= 9 ? rnd(0x1000) - 0x800 : i % 4 == 0 ? 0x800 + rnd(0x1000) : rnd(0x200) - 0x100;
++      case 0x1A: return i % 4 == 0 ? 0x800 + rnd(0x1000) : rnd(0x200) - 0x100;
++      case 0x1B: return 0x800 + rnd(0x1000);
++      case 0x1C: return rnd(0x800) - 0x400;
++      case 0x23: case 0x25: case 0x26: case 0x27: return ((rnd(0x2400) - 0x1200) & 0xFFFF) | ((rnd(0x2400) - 0x1200) << 16);
++      case 0x24: return (rnd(1024)) | (rnd(1024) << 10) | (rnd(1024) << 20);
++      case 0x28: return rnd(64) | (rnd(64) << 10) | (rnd(64) << 20);
++      case 0x29: return 0xC0 | (rnd(32) << 16) | rnd(16) | (rnd(4) << 4) | (rnd(64) << 24) | (rnd(2) << 13);
++      case 0x2A: return rnd(8) << 30;
++      case 0x40: return rnd(4);
++      case 0x60: return rnd(8) ? 0xBFFF0000u : (rnd(64) | (rnd(64) << 8) | ((128 + rnd(128)) << 16) | ((100 + rnd(90)) << 24));
++      default: return rnd(0x7FFFFFFF);
++      }
++    };
++    const u32 heavy = rnd(3);   // 2: frames that overrun the polygon RAM
++    std::vector<u32> packed;
++    auto flush = [&](bool burst) {
++      for (NDS* n : both) {
++        if (burst) n->gpu3d.gxfifo_dma_burst(reinterpret_cast<const u8*>(packed.data()), static_cast<u32>(packed.size()));
++        else for (u32 w : packed) w32(*n, 0x04000400, w);
++      }
++      packed.clear();
++    };
++    for (u32 frame = 0; frame < 5; ++frame) {
++      const u32 count = 200 + rnd(heavy == 2 ? 14000 : 4000);
++      u32 style = rnd(3);
++      for (u32 k = 0; k < count; ) {
++        if (!rnd(200)) style = rnd(3);
++        const u32 g = 1 + rnd(4);
++        u8 c[4] = {};
++        for (u32 j = 0; j < g; ++j) c[j] = rnd(3) ? static_cast<u8>(0x24 + rnd(5)) : cmds[rnd(sizeof cmds)];
++        if (style == 0) {   // command ports
++          for (u32 j = 0; j < g; ++j) { const u32 np = gpu::CMD_PARAMS[c[j]]; for (u32 i = 0; i < (np ? np : 1); ++i) { const u32 v = param(c[j], i); for (NDS* n : both) w32(*n, CMD(c[j]), v); } }
++        } else {
++          packed.push_back(c[0] | (c[1] << 8) | (c[2] << 16) | (u32{c[3]} << 24));
++          for (u32 j = 0; j < g; ++j) for (u32 i = 0; i < gpu::CMD_PARAMS[c[j]]; ++i) packed.push_back(param(c[j], i));
++          if (packed.size() > 40 + rnd(300)) flush(style == 2);
++        }
++        k += g;
++        if (!packed.empty()) continue;
++        switch (rnd(400)) {
++        case 0: { const u32 t = rnd(3000); for (NDS* n : both) advance(*n, t); break; }
++        case 1: case 2: case 3: case 4: case 5: CHECK_EQ(r32(a, 0x04000600), r32(b, 0x04000600)); ++reads; break;
++        case 6: { const u32 r = 0x04000640 + rnd(16) * 4; CHECK_EQ(r32(a, r), r32(b, r)); break; }
++        case 7: CHECK_EQ(r32(a, 0x04000604), r32(b, 0x04000604)); break;
++        case 8: { const u32 v = rnd(0x8000); for (NDS* n : both) w16(*n, 0x04000610, static_cast<u16>(v)); break; }
++        case 9: for (NDS* n : both) w16(*n, 0x04000600, 0x8000); break;
++        case 10: CHECK_EQ(r32(a, 0x04000060), r32(b, 0x04000060)); break;
++        case 11: if (!rnd(8)) for (NDS* n : both) { w16(*n, 0x04000304, 0x8207); w16(*n, 0x04000304, 0x820F); } break;
++        default: break;
++        }
++      }
++      if (!packed.empty()) flush(rnd(2));
++      const u32 attr = rnd(4), t = 560190 + rnd(3000);
++      for (NDS* n : both) { w32(*n, CMD(0x50), attr); if (frame & 1) advance(*n, 5); }
++      CHECK_EQ(r32(a, 0x04000600), r32(b, 0x04000600));
++      for (NDS* n : both) advance(*n, t);
++      const u32 np = a.gpu3d.render_polygon_count();
++      CHECK_EQ(np, b.gpu3d.render_polygon_count());
++      polys += np; if (np > fullest) fullest = np;
++      for (u32 i = 0; i < np && i < b.gpu3d.render_polygon_count(); ++i) {
++        const gpu::Polygon &p = *a.gpu3d.render_polygons()[i], &q = *b.gpu3d.render_polygons()[i];
++        CHECK(p.nverts == q.nverts && p.attr == q.attr && p.texparam == q.texparam && p.sort_key == q.sort_key && p.facing == q.facing);
++        for (u32 j = 0; j < p.nverts && j < q.nverts; ++j) {
++          const gpu::Vertex &v = a.gpu3d.vertex(p.vtx[j]), &w = b.gpu3d.vertex(q.vtx[j]);
++          CHECK(v.sx == w.sx && v.sy == w.sy && p.z[j] == q.z[j] && p.w[j] == q.w[j] && v.fcol[0] == w.fcol[0] && v.fcol[1] == w.fcol[1] && v.tex[0] == w.tex[0]);
++        }
++      }
++      const auto ra = a.gpu3d.frame_ref(false), rb = b.gpu3d.frame_ref(false);
++      for (u32 y = 0; y < SCREEN_H; ++y) CHECK(!std::memcmp(a.gpu3d.line(ra, y), b.gpu3d.line(rb, y), SCREEN_W * 4));
++      if (failures) { std::fprintf(stderr, "seed %u frame %u\n", seed, frame); return; }
++    }
++  }
++  std::printf("geometry thread: %u runs, %llu polygons (%u in the fullest frame), %llu status reads\n", seeds, static_cast<unsigned long long>(polys), fullest, static_cast<unsigned long long>(reads));
++}
++
++int main(int argc, char** argv) {
++  if (argc > 2) { test_geometry_thread(static_cast<u32>(std::atoi(argv[1])), static_cast<u32>(std::atoi(argv[2]))); return failures != 0; }
+   test_gxstat_synthesis();
+   test_gxstat_swap_busy();
+   test_matrix_stack();
+   test_clip_follows_mode2();
+   test_flat_quad();
+   test_final_pass();
++  test_geometry_thread(1, 4);
+   if (failures) { std::fprintf(stderr, "%d failure(s)\n", failures); return 1; }
+   std::puts("gpu3d: ok");
+   return 0;

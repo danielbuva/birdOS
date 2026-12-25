@@ -20,9 +20,11 @@ saturn_sh2=0
 # Tiles and sprites of the Saturn read eight or sixteen pixels at a time. Measured on B with mesa-upload.patch: 10 to 29%
 # less of the game's thread. Off until docs/GAMING_STACK.md, "Before the Saturn changes go on", has passed.
 saturn_draw=0
-# Repairs to the N64 pictures written after build 20's emulator was closed. All off: that is build 20's emulator. Each
-# is switched on alone, in the build that runs on C while C plays the games it names (docs/HANDHELD_CHECKS.md, "N64
-# repairs, one at a time"); any mix of them applies (kernel/rocknix/tests/test-n64-switches.py).
+# Repairs to the N64 pictures written after build 20's emulator was closed. All off is build 21's emulator: 20's, and
+# Yoshi's Story with GLideN64. Each goes on alone, in the build that C plays the games it names with
+# (docs/HANDHELD_CHECKS.md, "N64 repairs, one at a time"). Any mix applies (tools/cloud/check-n64-switches.py).
+# Yoshi's Story on gles2n64: texts put together in a second picture, for every game.
+n64_second=0
 # Rocket: Robot on Wheels is black on gles2n64: a drawing area set once, in the first list.
 n64_area=0
 # Vigilante 8 on gles2n64: the sky.
@@ -201,6 +203,7 @@ cores_prepare_source() {
             recipe_patch "$recipe/parallel-wrap.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-turn.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-border.patch" -p1 --fuzz=0
+            if (( n64_second )); then recipe_patch "$recipe/parallel-second.patch" -p1 --fuzz=0; fi
             if (( n64_area )); then recipe_patch "$recipe/parallel-area.patch" -p1 --fuzz=0; fi
             if (( n64_sky )); then recipe_patch "$recipe/parallel-sky.patch" -p1 --fuzz=0; fi
             if (( n64_mask )); then recipe_patch "$recipe/parallel-mask.patch" -p1 --fuzz=0; fi

@@ -114,6 +114,22 @@ first (so a game that hangs is not opened twice), selects the game in its list a
 [pending launch](../ACTIVE_PATH.md). It goes the way of any other A press. A game that is gone, or any button pressed or held during the
 start, means the menu. Without a note this is one failed open after the menu is usable. After the game the menu is on its row.
 
+**RESUME GAME: LAST** opens the last game at every start, also after quitting to the menu and an ordinary
+shutdown (dani, 2026-12-25). With a note the start is as above. Without one, the menu takes the newest game in
+this log, passing over songs, films, books and apps. A DS or DOS game or a port starts from its title screen,
+as A on its row would. The menu comes up instead with a button pressed or held, a locked menu, any player but
+the first, RECENT LIST off, an empty battery without a charger, or a newest game that the card no longer has.
+`Bird/state/resume-game` holds `always` (ON is no file or anything else, OFF is `off`).
+
+A game that freezes the handheld is not opened twice: before it opens a game by itself under LAST, the menu
+writes `Bird/state/resume-tried`, and the next menu that follows a game or a tool removes it. A start that finds
+it stays in the menu, and so does every start until a game has been left for the menu. So a hard power cut
+during play also means one trip through the menu. Cost: ON and OFF gain one failed open after the menu is
+usable. LAST adds one read of the log and one small synced write before the game starts, not before the menu.
+
+State: on `main`, host-tested, in no build, on no unit. The menu still shows before the game; starting on the
+game's last picture instead is designed and not built.
+
 Manage > Hardware > Sleep holds the choices, [plain rows](MENU.md): RESUME GAME, OFF AFTER (5 minutes to 4 hours, for
 menu and game alike; no "never", because an empty battery saves nothing) and AUTO SLEEP. It counts
 from the moment the menu dims with one timer, not on a cable, and wakes the menu no more often than before.
@@ -133,6 +149,8 @@ One-second hold, automatic sleep and the return at start are how [MinUI](https:/
 - **H3** The same in a big Nintendo 64 or Dreamcast game: the save must finish well inside the 6 seconds in which someone may still hold the button. Hold 5 seconds on purpose.
 - **H4** Hold any button while it starts: it stays in the menu, and the next start does too. A port and DOS: saved as they are, then the menu.
 - **H5** Auto sleep 5 minutes on battery: no flash of light before it sleeps, a press wakes it on the same row. On a cable it stays awake. A development build nobody changed shows AUTO SLEEP: OFF.
+- **H7** RESUME GAME: LAST. Play a Game Boy game, quit to the menu, shut down, start: the game opens. Hold a button
+  while starting: the menu. Play a DS game last: its title screen. Film one start for the time to a playable game.
 - **H6** OFF AFTER 5 minutes, on battery: close the lid on a Game Boy Advance game. The light stays for 5 minutes, then goes out, and Power starts it back into the game. The same once from the menu. Set it to 1 HOUR and close the lid for 20 minutes: opening it brings the game back at once. Set it back to 15.
 
 ## PSP games go on too

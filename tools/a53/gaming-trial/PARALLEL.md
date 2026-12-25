@@ -349,7 +349,7 @@ C:** 19's pictures from inside both levels, to lay beside ours.
 
 ## Boss Game Studios' program
 
-**Off on main** (`n64_boss=0` in `cores.sh`, [one of eight switches](#one-switch-for-each-repair-after-build-20)). World Driver Championship and Stunt Racer 64 run a graphics program that speaks with
+**Off on main** (`n64_boss=0` in `cores.sh`, [one of nine switches](#one-switch-for-each-repair-after-build-20)). World Driver Championship and Stunt Racer 64 run a graphics program that speaks with
 the game: twice a list it stops until the game has answered. They ran in the interpreter with every renderer.
 [parallel-boss.patch](../../system/parallel-boss.patch) lets GLideN64 read the lists, which it always could (`ZSortBOSS.c`):
 this copy of it was handed the wrong status register, and the emulator called each task finished at its first stop.
@@ -543,6 +543,7 @@ most of these. Each fault was then rebuilt in a cartridge of our own, repaired a
 | GoldenEye: turned words on the tabs of the briefing page are faint boxes | gln64 swapped the steps of a turned rectangle | [parallel-turn](../../system/parallel-turn.patch) | owed |
 | GoldenEye, BattleTanx, Jet Force Gemini: a thin line at the right or lower edge | The game leaves out column 319 or row 239, which the N64's video chip hides and our window shows | [parallel-border](../../system/parallel-border.patch) | owed |
 | Perfect Dark: no glow at the lamps | The game reads its own depth back to learn whether a lamp is hidden; gln64 never writes it to the console's memory | GLideN64's list | words, pictures and cable right, glow owed |
+| Yoshi's Story: bands of dots for the texts on the page after losing a Yoshi and in the pause menu | The game puts them together in a second picture, a byte for each point; gln64 copied the wrong bytes | GLideN64, 99 % on C against 64 in build 19. gln64 repaired in [parallel-second](../../system/parallel-second.patch), [off](#one-switch-for-each-repair-after-build-20) |
 | Choro Q 64 2 with GLideN64: torn signs | GLideN64 took the frontend's row length for its own | [parallel-rows](../../system/parallel-rows.patch) | right |
 
 All but the last are scenes of [check-n64-commands.py](../../cloud/check-n64-commands.py), that is
@@ -666,11 +667,19 @@ fits with it because the GPL parts say "or later", `rsp-hle` in every source but
 
 ## One switch for each repair after build 20
 
-Build 21 has build 20's Nintendo 64 emulator, unchanged. What was written after it has a switch each in
-[cores.sh](../../system/cores.sh), all off: `n64_area`, `n64_sky`, `n64_mask`, `n64_nearer`, `n64_left`, `n64_boss`, `n64_page` and
+Build 21 has build 20's Nintendo 64 emulator and one line more: Yoshi's Story goes to GLideN64 (`65556cf0`, played on C). What was
+written after it has a switch each in
+[cores.sh](../../system/cores.sh), all off: `n64_second`, `n64_area`, `n64_sky`, `n64_mask`, `n64_nearer`, `n64_left`, `n64_boss`, `n64_page` and
 `n64_shorter`. One goes on per build, when C has played the games it changes beside the day's build
 ([which games](../../../docs/HANDHELD_CHECKS.md#n64-repairs-one-at-a-time)). Then its switch goes away and its patch is an ordinary line
 of the recipe.
 
-[check-n64-switches.py](../../cloud/check-n64-switches.py) runs the recipe on the locked source: all 256 mixes apply, and with all off
-the source is build 20's, byte for byte.
+[check-n64-switches.py](../../cloud/check-n64-switches.py) runs the recipe on the locked source: all 512 mixes apply, and with all off
+the source is build 21's, byte for byte.
+
+### A second picture with a byte for each point
+
+[check-n64-second.py](../../cloud/check-n64-second.py) puts texts together out of letters in 13 ways and asks Angrylion what is right.
+Build 20's gln64 draws 4 of them right in Yoshi's Story and none in a game of another name: the first piece of a second picture was cut
+at the window's drawing area, and a copy was drawn as colours. With `n64_second` all 13 are right, in every game. GLideN64 and Glide64
+have the same special case for Yoshi's Story and fail most of them too; the game itself uses only ways they can (C, December 25).

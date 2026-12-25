@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Does every mix of the N64 switches in tools/system/cores.sh apply, and is "all off" still build 20's emulator?
+"""Does every mix of the N64 switches in tools/system/cores.sh apply, and is "all off" still build 21's emulator?
 
     python3 -B tools/cloud/check-n64-switches.py SOURCE.tar.gz [COMMIT]
 
 SOURCE is the locked archive of ParaLLEl N64 (tools/system/cores.lock). COMMIT is the birdOS commit to compare "all off"
-with, 1bb4ab6a (build 20) unless another is named. The recipe's own lines are run, on the files its patches touch.
+with, 65556cf0 (build 21) unless another is named. The recipe's own lines are run, on the files its patches touch.
 """
 import itertools
 import os
@@ -16,7 +16,7 @@ import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SWITCHES = ("area", "sky", "mask", "nearer", "left", "boss", "page", "shorter")
+SWITCHES = ("second", "area", "sky", "mask", "nearer", "left", "boss", "page", "shorter")
 
 
 def lines(cores):
@@ -37,7 +37,7 @@ def files(where):
 
 
 def main():
-    archive, commit = sys.argv[1], (sys.argv[2:] or ["1bb4ab6a"])[0]
+    archive, commit = sys.argv[1], (sys.argv[2:] or ["65556cf0"])[0]
     now = ROOT / "tools/system"
     with tempfile.TemporaryDirectory() as top:
         top = Path(top)
