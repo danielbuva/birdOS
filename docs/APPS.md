@@ -251,6 +251,19 @@ handheld ([M3](HANDHELD_CHECKS.md) and A4 are owed):
 
 The first change in the store, or an update that carries looks, writes the list anew without the padding.
 
+Do apps that nobody set up slow the way back to the menu? Measured on A on 2026-12-25, plain build 20, with and without
+Backup, Cloud, RomM and Syncthing: 12 blocks in the order A B B A, a restart before each, 48 returns from a Game Boy game with
+`tools/apps/after-game-trial.py` (raw files: `after-game/A` in commit 2c939c74b).
+
+| Game to menu | With, median (mean) | Without, median (mean) | Difference of the means, 95% range |
+| --- | --- | --- | --- |
+| First return after a restart, 6 each | 104.5 (103.1) ms | 98.8 (99.8) ms | 3.3 ms longer, -1.4 to 8.0: open. None of the apps was mounted yet |
+| Later returns, 18 each, by block | 96.9 (95.3) ms | 95.7 (97.3) ms | 2.0 ms shorter, -4.3 to 0.3: not slower |
+
+So the 5 ms or so seen earlier on B did not show on A. What build 20 did leave behind from the first return on: 4 mounts, 4 loop
+devices and about 10 MB less free memory (7 MB less available), and no process. The build after it opens no app that is not
+set up, so this should be gone. That is tested on a computer and in the emulated handheld, and on no handheld yet.
+
 ## On the card
 
 ```text
