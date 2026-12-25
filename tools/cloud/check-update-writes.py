@@ -101,7 +101,8 @@ wireless = handheld.wireless
 WIFI = "wifi-install"  # Get the update from a pretend release page and install it, all with A.
 OLD = {"old-install", "old-install-again", "old-keep"}  # With --since.
 PARTS = {"part-delete": "part-delete-core-gb", "part-delete-last": "part-delete-core-gb", "part-add": "part-add-core-gb",
-         "part-install": "install"}  # In builds of their own, whose emulators are parts.
+         "part-install": "install", "part-into-system": "install", "part-out-of-system": "install"}
+# In builds of their own, whose emulators are parts, and the last two in one of them only (docs/CHOICES.md, LAYOUT).
 AGAIN = {"install", "install-holes", "install-again", "keep", "keep-old", WIFI, *OLD, *PARTS}  # Played on and done again.
 PAIRS = 10  # Writes between two flushes of which any two are left out.
 LOST = MIB  # A lost kernel would be more.
@@ -857,7 +858,7 @@ def recover(card, fat, root, work, builds, name, want, large, theme):
             u.installed_build(flash, data, public)
         if theme and len(builds) == 1 and not name.startswith("repair"):
             pass
-        elif name in PARTS and name != "part-install":
+        elif name in PARTS and PARTS[name] != "install":
             if name == "part-add":
                 offered = data/(builds[0]+handheld.SUFFIX)
                 u.add_parts(data, running, ["core-gb"], handheld.stored(offered, running))
@@ -1338,23 +1339,51 @@ def main():
             case("repair-theme", guest.card("rotten", rotten), lambda card: rescuer.boot(card, "repair", release=new),
                  (new,), ("v2+plain-1", "v2"), final, "plain")
 
-        if not (options.new or options.since or options.pack or options.start or options.only and only.isdisjoint(PARTS)):
+        with_parts, needs = {}, {"core-gb": ["retroarch"], "core-snes": ["retroarch"], "psp": [], "retroarch": []}
+        inside = {"psp": []}  # The others are in SYSTEM.
+
+        def holding(name, *left):
+            """A card without these parts, or with those in SYSTEM switched off."""
+            copy = home/f"tree-{name}"
+            shutil.copytree(full, copy)
+            for part in left:
+                (copy/"data/Bird/runtime/v1"/u.pack_file(part)).unlink(missing_ok=True)
+            (copy/"data"/u.CHOICES).write_text("bird-choices 1\n" + "".join(
+                ("-" if part in left else "")+part+"\n" for part in sorted(needs)))
+            return copy
+
+        def install_parts(name):
+            """The update on a card that left core-snes out, which it stays."""
+            some = holding(name, "core-snes")
+            before = part_guest.card(name+"-from", some)
+            os.truncate(some/"data"/u.STORAGE, update_guest.STORAGE_SIZE)
+            u.install_build(some/"boot", some/"data", home/"v2", key)
+            beside = update_guest.expected(some)
+            u.accept_build(some/"boot", some/"data", key)
+            assert "\n-core-snes\n" in (some/"data"/u.CHOICES).read_text()
+            case(name, before, lambda card: part_guest.press(card, "", "tool link=install"),
+                 ("v1", "v2"), ("v1", "v2"), update_guest.expected(some), at=home)
+            again_with[name] = ["install"], beside
+            return some
+
+        for name, v1, v2 in (("part-into-system", needs, inside), ("part-out-of-system", inside, needs)):
+            if options.new or options.since or options.pack or options.start or options.only and name not in only:
+                continue
+            home = work/name.replace("part-", "home-")
+            home.mkdir()
+            full, key = update_guest.prepare(home, dress=Dress(home, None, busybox), parts={"v1": (v1, ()), "v2": (v2, ())})
+            with_parts[name] = part_guest = update_guest.Guest(home, kernel, python, busybox, modules, link=(home/"v2", key))
+            held = u.present_packs({"packs": v2}, install_parts(name)/"data/Bird/runtime/v2")
+            assert held == v2.keys() - {"core-snes"}, held
+
+        if not (options.new or options.since or options.pack or options.start or options.only and
+                only.isdisjoint(PARTS.keys() - with_parts.keys())):
             home = work/"parts"
             home.mkdir()
-            needs = {"core-gb": ["retroarch"], "core-snes": ["retroarch"], "psp": [], "retroarch": []}
             full, key = update_guest.prepare(home, dress=Dress(home, None, busybox), parts={
                 "v1": (needs, ()), "v2": ({**needs, "core-new": ["retroarch"]}, ("core-new",))})
             part_guest = update_guest.Guest(home, kernel, python, busybox, modules, link=(home/"v2", key))
-
-            def holding(name, *left):
-                """A card without these parts."""
-                copy = home/f"tree-{name}"
-                shutil.copytree(full, copy)
-                for part in left:
-                    (copy/"data/Bird/runtime/v1"/u.pack_file(part)).unlink()
-                (copy/"data"/u.CHOICES).write_text("bird-choices 1\n" + "".join(
-                    ("-" if part in left else "")+part+"\n" for part in sorted(needs)))
-                return copy
+            with_parts.update(dict.fromkeys(PARTS.keys() - with_parts.keys(), part_guest))
             only_psp = holding("psp", "core-gb", "core-snes", "retroarch")
             handheld.pack(home/"v1", only_psp/"data"/("v1"+handheld.SUFFIX))
             for name, before, after in (
@@ -1365,16 +1394,7 @@ def main():
                 case(name, part_guest.card(name+"-before", before),
                      lambda card: part_guest.press(card, "", "tool link="+PARTS[name]), ("v1",), ("v1",), want, at=home)
                 again_with[name] = [PARTS[name]], want
-            some = holding("some", "core-snes")
-            installing = part_guest.card("some-before", some)
-            os.truncate(some/"data"/u.STORAGE, update_guest.STORAGE_SIZE)
-            u.install_build(some/"boot", some/"data", home/"v2", key)
-            beside = update_guest.expected(some)
-            u.accept_build(some/"boot", some/"data", key)
-            assert "-core-new\n" in (some/"data"/u.CHOICES).read_text()
-            case("part-install", installing, lambda card: part_guest.press(card, "", "tool link=install"),
-                 ("v1", "v2"), ("v1", "v2"), update_guest.expected(some), at=home)
-            again_with["part-install"] = ["install"], beside
+            assert "-core-new\n" in (install_parts("part-install")/"data"/u.CHOICES).read_text()
         if options.only:
             jobs = [job for job in jobs if job[0] in only]
         failed = False
@@ -1417,7 +1437,7 @@ def main():
                         steps, left = again_with[name]
                         want = {**left, **played}
                         texts = [guest.press(card, step) if name == WIFI else
-                                 (part_guest if name in PARTS else guest).press(card, "", f"tool link={step}")
+                                 with_parts.get(name, guest).press(card, "", f"tool link={step}")
                                  for step in steps]
                         text, ends = texts[-1], "^RESULT (0|10)$" if name == WIFI else "^RESULT 0$"
                         found = {k: v for k, v in rescue_guest.files(text)[0].items() if "/Bird/.lost-" not in k and not k.endswith(handheld.SUFFIX)}

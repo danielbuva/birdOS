@@ -47,7 +47,7 @@ for _line in Path(__file__).with_name("cores.lock").read_text().splitlines():
 # Which emulators leave SYSTEM, until dani has chosen (docs/CHOICES.md). "parts"
 # takes out every one; "retroarch-in-system" keeps RetroArch's program; with
 # "in-system" the ones that are one program or core stay and can be switched off.
-LAYOUT = "parts"
+LAYOUT = "in-system"
 
 
 def lay_out(parts, layout):
@@ -59,7 +59,8 @@ def lay_out(parts, layout):
     return {name: (False, *row[1:]) if keeps(name) else row for name, row in parts.items()}
 
 
-PARTS = lay_out(PARTS, LAYOUT)
+EVERY = PARTS
+PARTS = lay_out(EVERY, LAYOUT)
 # A part may link into these and do without them: the link then leads nowhere.
 MAY_LACK = {"scummvm": ("scummvm-cjk", "scummvm-ultima")}
 MOUNT_ROOT = "/run/bird/packs"
