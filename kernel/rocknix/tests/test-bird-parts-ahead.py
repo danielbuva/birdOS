@@ -86,6 +86,23 @@ with tempfile.TemporaryDirectory() as temporary:
     (run/"packs/other/usr").mkdir(parents=True)
     (run/"packs/other/usr/file").write_text("x")
     assert not card.let_go("other") and (run/"packs/other/usr/file").exists()
+    # Nor anything that is on another filesystem, which only a mount puts there.
+    deeper = run/"packs/mounted/usr/elsewhere"
+    deeper.mkdir(parents=True)
+    (deeper/"empty").write_text("")
+    real = os.lstat
+
+    def another_device(path, *a, **k):
+        info = list(real(path, *a, **k))
+        if str(path).startswith(str(deeper)):
+            info[2] += 1    # st_dev
+        return os.stat_result(info)
+
+    os.lstat = another_device
+    try:
+        assert not card.let_go("mounted") and (deeper/"empty").exists()
+    finally:
+        os.lstat = real
     # Without the part's file the choice is not taken.
     (packs/"core-mgba.birdpack").unlink()
     assert attached(["GB/a.gb"]) == ["core-gambatte"]

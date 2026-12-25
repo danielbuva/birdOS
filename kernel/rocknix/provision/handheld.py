@@ -319,13 +319,19 @@ class Card:
                 self.unmount(at)
             if at.is_dir() and not at.is_mount():
                 # bird-scope parts leaves empty files here that a mount covers
-                # (bird-run.h show_parts). Only those and their folders go.
+                # (bird-run.h show_parts). Only those and their folders go,
+                # and nothing of anything else mounted deeper in here.
+                device = os.lstat(self.parts).st_dev
                 for folder, folders, files in os.walk(at, topdown=False):
-                    for leaf in (Path(folder)/n for n in files):
-                        if not leaf.lstat().st_size:
-                            leaf.unlink()
-                    for leaf in folders:
-                        (Path(folder)/leaf).rmdir()
+                    for name in (*files, *folders):
+                        leaf = os.path.join(folder, name)
+                        info = os.lstat(leaf)
+                        if info.st_dev != device:
+                            return False
+                        if name in folders:
+                            os.rmdir(leaf)
+                        elif not info.st_size:
+                            os.unlink(leaf)
             if at.is_dir():
                 at.rmdir()  # Also ends the copies that services with mounts of their own hold.
         except OSError:
