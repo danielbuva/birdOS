@@ -141,6 +141,10 @@ class Start(unittest.TestCase):
         script(folder/"bin/wait", WAIT)
         script(folder/"bin/nest", f"#!/bin/bash\nexec {SCOPE} hook waiting clock\n")
         script(folder/"bin/slow", "#!/bin/bash\ntrap '' TERM\necho \"slow $*\" >>/tmp/hooks\nwhile [ -e /tmp/slow ]; do sleep 0.02; done\n")
+        if "use\tvulkan" in more:
+            (folder/"lib").mkdir()
+            for library in A.VULKAN:
+                (folder/"lib"/library).touch()
         (folder/"app.tsv").write_text(
             f"birdapp\t1\nid\t{name}\nnumber\t1\nversion\t1.0\nname\t{name.title()}\nabout\tTest\n"
             f"license\tGPL-2.0-or-later\nsource\thttps://example.org/\nstart\t{kind}\tbin/run\n{more}")
@@ -250,8 +254,8 @@ class Start(unittest.TestCase):
         """Ports find the Vulkan add-on, and nothing changes without it."""
         with_it = self.port()
         home = HOMES/"vulkan"
-        added = {"LD_LIBRARY_PATH": "/run/bird/apps/vulkan-1/lib", "MESA_SHADER_CACHE_DIR": str(home),
-                 "VK_DRIVER_FILES": "/run/bird/apps/vulkan-1/lib/driver.json", "MESA_SHADER_CACHE_MAX_SIZE": "32M"}
+        added = {"LD_LIBRARY_PATH": "/run/bird/apps/vulkan-1/lib", "PANVK_CACHE_DIR": f"{home}/shaders",
+                 "VK_DRIVER_FILES": "/run/bird/apps/vulkan-1/lib/driver.json"}
         self.assertEqual({k: with_it.get(k) for k in added}, added)
         self.assertTrue(home.is_dir())
         ours = [line for line in (APPS/"installed.tsv").read_text().splitlines() if "vulkan" not in line]
@@ -260,6 +264,11 @@ class Start(unittest.TestCase):
         self.assertEqual({k: v for k, v in with_it.items() if k not in added and k != "INVOCATION_ID"},
                          {k: v for k, v in without.items() if k != "INVOCATION_ID"})
         self.assertFalse(added.keys() & without.keys())
+
+    def test_vulkan_of_another_app(self):
+        listed = (APPS/"installed.tsv").read_text()
+        (APPS/"installed.tsv").write_text(listed.replace("use\tvulkan\tvulkan", "use\tclock\tvulkan"))
+        self.assertNotIn("LD_LIBRARY_PATH", self.port())
 
     def test_vulkan_damaged(self):
         subprocess.run(["umount", "/run/bird/apps/vulkan-1"], stderr=subprocess.DEVNULL)
