@@ -240,6 +240,8 @@ So the update file carries every look and every language made for its build, in 
   have the apps key's signature inside, as from the store. Their number is the build's number, so it always goes up.
 - **They come last,** once the new build is the one that starts, and just before the chosen look is made part of its start. Nothing
   about them can fail the update: a look that did not come gives the birdOS menu, a language some English.
+- **If one did not come,** a full card for example, the screen says so and why, the others still come, and the update file stays.
+  Updates then asks "FINISH THIS UPDATE?" until everything is there. Only then does it say "THE UPDATE IS FINISHED".
 - **After a cut** in between, Updates asks "FINISH THIS UPDATE?" as long as the file is on the card. A look whose file is there
   but not yet in the list of apps counts as missing. Over Wi-Fi the same question comes from a new look at the page. The menu
   is ours then, and the look has to be chosen again.
