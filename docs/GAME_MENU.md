@@ -153,6 +153,12 @@ One fault, repaired for 21 (`866efe8d`): All settings did nothing in DS games. D
 which buttons are down. Ours went down and up within one look, and a press of 5 ms does nothing there either. It is held for 60 ms now.
 In DraStic's own settings on C its menu lies on the left stick's click, not on Menu, so in 20 the Menu button did nothing in DS games.
 
+**Ports: not in 21.** Tapping Menu does nothing there. Every port took the way of the old script, which starts
+no menu, because the card's list says `ports` and the launch table `Ports`. The first port after a start would have gone there anyway, and
+so did every PSP, DS or port game with a guide beside it. All three are repaired on `main` for the build after 21, host-tested. With the
+other spelling asked for by hand C showed it working: 10 opens and closes in 6 Feet Under, 24 to 35 ms, 14 to 15 ms back, sound right.
+The way without the script also starts the sound about half a second sooner (658 ms against 1,166 and 1,269, one start each).
+
 ## On a handheld
 
 On C with 21. On 20, `touch /run/bird/game-menu` first.
@@ -169,5 +175,5 @@ On C with 21. On 20, `touch /run/bird/game-menu` first.
 - **GM9** With HDMI, and with the lock on.
 - **GM10** PSP: GM1, GM2, GM3 and GM7 there. Listen when the menu opens: does the sound stop cleanly, and come back without a delay?
 - **GM11** DS: All settings opens DraStic's menu once, and the Menu button alone never does. A state saved there loads.
-- **GM12** Three ports, one of them an X11 one: open, close ten times, quit.
+- **GM12** With the build after 21, from the menu: three ports, one of them an X11 one, the first right after a start: open, close ten times, quit. Their saves land where they did.
 - **GM13** One RetroArch game and one PSP game: open the menu, close the lid, press buttons, open the lid. The menu is on the same row and nothing was chosen.
