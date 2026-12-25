@@ -68,6 +68,7 @@ if [ -n "${BROTLI_TGZ:-}" ]; then
     echo "e720a6ca29428b803f4ad165371771f5398faba397edf6778837a18599ea13ff  $BROTLI_TGZ" | sha256sum -c - >/dev/null
     mkdir "$s/brotli"
     tar -xzf "$BROTLI_TGZ" -C "$s/brotli" --strip-components=2 brotli-1.1.0/c/common brotli-1.1.0/c/dec brotli-1.1.0/c/include
+    patch -d "$s/brotli" -p1 --fuzz=0 -s <"$here/brotli.patch"
     pair=-DPAIR
     # pair.py never uses the word list, so its 123 KB stay out. A file that does is refused.
     flags="$flags $pair -DBROTLI_EXTERNAL_DICTIONARY_DATA -I$s/brotli/include"
