@@ -7,6 +7,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -75,6 +76,39 @@ with tempfile.TemporaryDirectory() as temporary:
     # The menu opens the library through its link to offer it; the others have no part.
     assert mgba.exists() and mgba.stat().st_size == 0 and (system/"usr/lib/libretro/mgba_libretro.so").exists()
     assert not (system/"usr/lib/libretro/gambatte_libretro.so").exists()
+    # Deleting a part has to clear those empty files first (handheld.py let_go).
+    sys.path.insert(0, str(ROOT/"kernel/rocknix/provision"))
+    import handheld
+    card = handheld.Card.__new__(handheld.Card)
+    card.parts, card.loops, card.running = run/"packs", tmp/"no-loops", "v0.1.0-alpha.1-i1234567"
+    # A service's own copy of the mounts still holds the part's file: not yet.
+    held = card.loops/"loop7/loop/backing_file"
+    held.parent.mkdir(parents=True)
+    held.write_text(f"/run/bird-data/Bird/runtime/{card.running}/packs/core-mgba.birdpack\n")
+    assert not card.let_go("core-mgba")
+    held.unlink()
+    assert card.let_go("core-mgba") and not (run/"packs/core-mgba").exists()
+    # Anything with bytes in it is not ours to remove.
+    (run/"packs/other/usr").mkdir(parents=True)
+    (run/"packs/other/usr/file").write_text("x")
+    assert not card.let_go("other") and (run/"packs/other/usr/file").exists()
+    # Nor anything that is on another filesystem, which only a mount puts there.
+    deeper = run/"packs/mounted/usr/elsewhere"
+    deeper.mkdir(parents=True)
+    (deeper/"empty").write_text("")
+    real = os.lstat
+
+    def another_device(path, *a, **k):
+        info = list(real(path, *a, **k))
+        if str(path).startswith(str(deeper)):
+            info[2] += 1    # st_dev
+        return os.stat_result(info)
+
+    os.lstat = another_device
+    try:
+        assert not card.let_go("mounted") and (deeper/"empty").exists()
+    finally:
+        os.lstat = real
     # Without the part's file the choice is not taken.
     (packs/"core-mgba.birdpack").unlink()
     assert attached(["GB/a.gb"]) == ["core-gambatte"]

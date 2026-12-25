@@ -317,6 +317,21 @@ class Card:
         try:
             if at.is_mount():
                 self.unmount(at)
+            if at.is_dir() and not at.is_mount():
+                # bird-scope parts leaves empty files here that a mount covers
+                # (bird-run.h show_parts). Only those and their folders go,
+                # and nothing of anything else mounted deeper in here.
+                device = os.lstat(self.parts).st_dev
+                for folder, folders, files in os.walk(at, topdown=False):
+                    for item in (*files, *folders):
+                        leaf = os.path.join(folder, item)
+                        info = os.lstat(leaf)
+                        if info.st_dev != device:
+                            return False
+                        if item in folders:
+                            os.rmdir(leaf)
+                        elif not info.st_size:
+                            os.unlink(leaf)
             if at.is_dir():
                 at.rmdir()  # Also ends the copies that services with mounts of their own hold.
         except OSError:
@@ -852,6 +867,9 @@ def part(card, action, name=None):
                 print("no update file with this part")
                 return NO_FILE
             print("added:", *u.add_parts(card.data, desc, [name], stored(path, desc)))
+            if os.access(SCOPE, os.X_OK):   # The menu offers it from now on.
+                with contextlib.suppress(OSError, subprocess.SubprocessError):
+                    subprocess.run([SCOPE, "parts"], stdout=subprocess.DEVNULL, timeout=60)
         return 0
     except (OSError, ValueError, KeyError, TypeError, EOFError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
         print(error)

@@ -1,12 +1,13 @@
 # Kept code: can a game's translated code be made well once and kept on the card?
 
-**State, 2026-12-25: an experiment that stops at its second line. Made, proven and checked on a
-computer with test programs of our own, then timed and counted on handheld B. In no build,
-installed on no unit, never run with a game.** On B kept code saved 27% of the cycles of the
-test's pictures, a little more than the cycle model had said. In the openings of three games
-this version could replace 48 to 63% of the translated code's work. The line set beforehand
-was half, so by its own rule it stops here. Going on would be a new decision, and it is
-dani's.
+**State, 2026-12-25: a stopped experiment. Made, proven and checked on a computer with test
+programs of our own, then timed and counted on handheld B. In no build, installed on no
+unit, never run with a game.** On B kept code saved 27% of the cycles of the test's
+pictures, a little more than the cycle model had said. In the openings of three games this
+version could replace 48 to 63% of the translated code's work. The line set beforehand was
+half, so by its own rule it stopped, and dani decided the same day to leave it there: it
+stays on `main`, switched off. It comes back if the check of 15 Dreamcast games finds one
+that its game thread holds back.
 Tools and how to run them: [tools/a53/kept](../tools/a53/kept/README.md). The lab core:
 [flycast-kept.patch](../tools/system/flycast-kept.patch), selected by no build.
 
@@ -435,8 +436,10 @@ The first is the reason for the design, and the second needs a decision.
 
 ## What a handheld has to show
 
-Two kits are in the project's shared files under `kept-code/`, both for the thread that owns
-the unit. Their scripts are in [tools/a53/kept/kit](../tools/a53/kept/kit).
+Two kits answered this on B, through the thread that owns the unit. Their scripts are in
+[tools/a53/kept/kit](../tools/a53/kept/kit). The packed kits were removed when the
+experiment stopped. Their guide and B's raw numbers are still in the project's shared files
+under `kept-code/`.
 
 | Kit | What it answers | Needs | Stop if | State |
 | --- | --- | --- | --- | --- |
@@ -454,7 +457,12 @@ it covers about half of a game. What it would give a real game, 9% of Soulcalibu
 thread at best, shows as pictures only where that thread is the limit, and with the
 optimizer's translator no game is known yet where it is.
 
-If someone goes on, the order is:
+**dani decided on 2026-12-25 to stop here and keep it switched off.** It comes back if the
+gaming thread's check of 15 Dreamcast games, old core against new on C, finds a game that
+its game thread holds back with the optimizer's translator: speed under full while that
+thread is the busy one.
+
+If it comes back, the order is:
 
 1. One more count on B, an hour: every thing in the way of a block, not only the first, and
    which of the two branches it is.

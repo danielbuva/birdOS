@@ -104,7 +104,9 @@ each time. All 18 emulated cases pass, and a complete start with nothing missed.
 **The later cut of the halves on A (M, 2026-12-25):** both cores done 3.1 to 3.3 ms after the last byte instead of 4.9 to 5.2, five runs of 200 rounds each, 0 wrong. The table counts on 2.5.
 
 **What it takes:** `held_core=1` beside `kernel_split=1`, and `split.py --halves`. Late blocks stay in zstd, which Linux unpacks itself. bird-boot is unchanged.
-All 18 emulated cases pass in this form, with late, short and damaged late code, and so does a complete start with build 18's card.
+All 20 emulated cases pass in this form, with late, short and damaged late code, and so does a complete start with build 18's card.
+In two of them the part that brings in code needs missing code itself, half a second after the card's driver came: both restart, and the next start is U-Boot's.
+Other programs run on for the half second until the watchdog bites, so this is like a pulled battery for the card. Only the list of functions in front keeps it from happening.
 
 **With the function names in**, as today's builds have them, 70 ms less are read before the jump (E, 5.61 to 3.95 MB). Without the names the driver files of an
 older build are refused, so a trial on a unit with an older SYSTEM needs a kernel with names.
