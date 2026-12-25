@@ -1,0 +1,307 @@
+kept: Saves/gambatte_p2/GB/Test.gb States/gambatte_p2_s1/GB/Test.gb 
+ready: resume
+resume 1: direct launcher start boot_ms=89
+resume 1: first_frame_visible boot_ms=91 input_ready=1 render=full boot_frame=native-base
+resume 1: first_frame boot_ms=91 input_ready=1 catalog_entries=0 media_entries=0
+resume 1: input /dev/input/event4 name=H700 Gamepad map=mainline-h700 ready_boot_ms=89
+resume 1: power battery_state=not-charging uevent=ready percent=70 boot_ms=92
+resume 1: storage_signal=ready boot_ms=92
+resume 1: storage_signal_received boot_ms=301
+resume 1: storage_anchor_ready boot_ms=301
+resume 1: storage_ready boot_ms=301 path=/storage/roms ui_redraw=deferred
+resume 1: catalog_load boot_ms=303 result=card bytes=6641 entries=73 media=0
+resume 1: resume_note result=queued
+resume 1: pending_launch boot_ms=304 event=dispatch kind=game catalog_index=6
+resume 1: rom_test boot_ms=311 path=/storage/roms/GB/Test.gb result=ready
+resume 1: launch_request boot_ms=311 kind=1 core=gambatte_libretro.so path=/storage/roms/GB/Test.gb result=ready
+resume 1: pending_launch boot_ms=312 event=dispatch-result action=10
+resume 1: exit reason=launch-request boot_ms=312
+resume 1: Bird content stage=session-start uptime=0.72
+resume 1: Bird content stage=provider-start uptime=1.09
+resume 1: at the menu
+ready: press
+press 1: direct launcher start boot_ms=93
+press 1: first_frame_visible boot_ms=95 input_ready=1 render=full boot_frame=native-base
+press 1: first_frame boot_ms=95 input_ready=1 catalog_entries=0 media_entries=0
+press 1: input /dev/input/event4 name=H700 Gamepad map=mainline-h700 ready_boot_ms=93
+press 1: power battery_state=not-charging uevent=ready percent=70 boot_ms=96
+press 1: storage_signal=ready boot_ms=96
+press 1: storage_signal_received boot_ms=304
+press 1: storage_anchor_ready boot_ms=304
+press 1: storage_ready boot_ms=304 path=/storage/roms ui_redraw=deferred
+press 1: catalog_load boot_ms=307 result=card bytes=6641 entries=73 media=0
+press 1: favorites_load boot_ms=315 result=new count=0
+press 1: rom_test boot_ms=470 path=/storage/roms/GB/Test.gb result=ready
+press 1: launch_request boot_ms=470 kind=1 core=gambatte_libretro.so path=/storage/roms/GB/Test.gb result=ready
+press 1: exit reason=launch-request boot_ms=470
+press 1: Bird content stage=session-start uptime=0.65
+press 1: Bird content stage=provider-start uptime=1.06
+press 1: [    0.442528] early-press code=305 at_us=420090
+press 1: [    0.483393] early-press code=305 at_us=460082
+press 1: at the menu
+ready: resume
+resume 2: direct launcher start boot_ms=90
+resume 2: first_frame_visible boot_ms=92 input_ready=1 render=full boot_frame=native-base
+resume 2: first_frame boot_ms=92 input_ready=1 catalog_entries=0 media_entries=0
+resume 2: input /dev/input/event4 name=H700 Gamepad map=mainline-h700 ready_boot_ms=90
+resume 2: power battery_state=not-charging uevent=ready percent=70 boot_ms=93
+resume 2: storage_signal=ready boot_ms=93
+resume 2: storage_signal_received boot_ms=306
+resume 2: storage_anchor_ready boot_ms=306
+resume 2: storage_ready boot_ms=306 path=/storage/roms ui_redraw=deferred
+resume 2: catalog_load boot_ms=308 result=card bytes=6641 entries=73 media=0
+resume 2: resume_note result=queued
+resume 2: pending_launch boot_ms=309 event=dispatch kind=game catalog_index=6
+resume 2: rom_test boot_ms=316 path=/storage/roms/GB/Test.gb result=ready
+resume 2: launch_request boot_ms=316 kind=1 core=gambatte_libretro.so path=/storage/roms/GB/Test.gb result=ready
+resume 2: pending_launch boot_ms=316 event=dispatch-result action=10
+resume 2: exit reason=launch-request boot_ms=316
+resume 2: Bird content stage=session-start uptime=0.71
+resume 2: Bird content stage=provider-start uptime=1.10
+resume 2: at the menu
+ready: press
+press 2: direct launcher start boot_ms=92
+press 2: first_frame_visible boot_ms=94 input_ready=1 render=full boot_frame=native-base
+press 2: first_frame boot_ms=94 input_ready=1 catalog_entries=0 media_entries=0
+press 2: input /dev/input/event4 name=H700 Gamepad map=mainline-h700 ready_boot_ms=92
+press 2: power battery_state=not-charging uevent=ready percent=70 boot_ms=95
+press 2: storage_signal=ready boot_ms=95
+press 2: storage_signal_received boot_ms=304
+press 2: storage_anchor_ready boot_ms=304
+press 2: storage_ready boot_ms=304 path=/storage/roms ui_redraw=deferred
+press 2: catalog_load boot_ms=307 result=card bytes=6641 entries=73 media=0
+press 2: favorites_load boot_ms=315 result=new count=0
+press 2: rom_test boot_ms=468 path=/storage/roms/GB/Test.gb result=ready
+press 2: launch_request boot_ms=468 kind=1 core=gambatte_libretro.so path=/storage/roms/GB/Test.gb result=ready
+press 2: exit reason=launch-request boot_ms=468
+press 2: Bird content stage=session-start uptime=0.65
+press 2: Bird content stage=provider-start uptime=1.06
+press 2: [    0.443404] early-press code=305 at_us=420072
+press 2: [    0.482669] early-press code=305 at_us=460094
+press 2: at the menu
+ready: resume
+resume 3: direct launcher start boot_ms=90
+resume 3: first_frame_visible boot_ms=92 input_ready=1 render=full boot_frame=native-base
+resume 3: first_frame boot_ms=92 input_ready=1 catalog_entries=0 media_entries=0
+resume 3: input /dev/input/event4 name=H700 Gamepad map=mainline-h700 ready_boot_ms=90
+resume 3: power battery_state=not-charging uevent=ready percent=70 boot_ms=93
+resume 3: storage_signal=ready boot_ms=93
+resume 3: storage_signal_received boot_ms=341
+resume 3: storage_anchor_ready boot_ms=341
+resume 3: storage_ready boot_ms=341 path=/storage/roms ui_redraw=deferred
+resume 3: catalog_load boot_ms=344 result=card bytes=6641 entries=73 media=0
+resume 3: resume_note result=queued
+resume 3: pending_launch boot_ms=346 event=dispatch kind=game catalog_index=6
+resume 3: rom_test boot_ms=352 path=/storage/roms/GB/Test.gb result=ready
+resume 3: launch_request boot_ms=352 kind=1 core=gambatte_libretro.so path=/storage/roms/GB/Test.gb result=ready
+resume 3: pending_launch boot_ms=353 event=dispatch-result action=10
+resume 3: exit reason=launch-request boot_ms=353
+resume 3: Bird content stage=session-start uptime=0.74
+resume 3: Bird content stage=provider-start uptime=1.13
+resume 3: at the menu
+ready: press
+press 3: direct launcher start boot_ms=91
+press 3: first_frame_visible boot_ms=93 input_ready=1 render=full boot_frame=native-base
+press 3: first_frame boot_ms=93 input_ready=1 catalog_entries=0 media_entries=0
+press 3: input /dev/input/event4 name=H700 Gamepad map=mainline-h700 ready_boot_ms=92
+press 3: power battery_state=not-charging uevent=ready percent=70 boot_ms=94
+press 3: storage_signal=ready boot_ms=94
+press 3: storage_signal_received boot_ms=303
+press 3: storage_anchor_ready boot_ms=303
+press 3: storage_ready boot_ms=303 path=/storage/roms ui_redraw=deferred
+press 3: catalog_load boot_ms=306 result=card bytes=6641 entries=73 media=0
+press 3: favorites_load boot_ms=314 result=new count=0
+press 3: rom_test boot_ms=467 path=/storage/roms/GB/Test.gb result=ready
+press 3: launch_request boot_ms=467 kind=1 core=gambatte_libretro.so path=/storage/roms/GB/Test.gb result=ready
+press 3: exit reason=launch-request boot_ms=468
+press 3: Bird content stage=session-start uptime=0.65
+press 3: Bird content stage=provider-start uptime=1.07
+press 3: [    0.441872] early-press code=305 at_us=420085
+press 3: [    0.481924] early-press code=305 at_us=460094
+press 3: at the menu
+ready: resume
+resume 4: direct launcher start boot_ms=92
+resume 4: first_frame_visible boot_ms=94 input_ready=1 render=full boot_frame=native-base
+resume 4: first_frame boot_ms=94 input_ready=1 catalog_entries=0 media_entries=0
+resume 4: input /dev/input/event4 name=H700 Gamepad map=mainline-h700 ready_boot_ms=92
+resume 4: power battery_state=not-charging uevent=ready percent=70 boot_ms=95
+resume 4: storage_signal=ready boot_ms=95
+resume 4: storage_signal_received boot_ms=303
+resume 4: storage_anchor_ready boot_ms=303
+resume 4: storage_ready boot_ms=303 path=/storage/roms ui_redraw=deferred
+resume 4: catalog_load boot_ms=307 result=card bytes=6641 entries=73 media=0
+resume 4: resume_note result=queued
+resume 4: pending_launch boot_ms=308 event=dispatch kind=game catalog_index=6
+resume 4: rom_test boot_ms=315 path=/storage/roms/GB/Test.gb result=ready
+resume 4: launch_request boot_ms=315 kind=1 core=gambatte_libretro.so path=/storage/roms/GB/Test.gb result=ready
+resume 4: pending_launch boot_ms=315 event=dispatch-result action=10
+resume 4: exit reason=launch-request boot_ms=315
+resume 4: Bird content stage=session-start uptime=0.72
+resume 4: Bird content stage=provider-start uptime=1.09
+resume 4: at the menu
+ready: press
+press 4: direct launcher start boot_ms=94
+press 4: first_frame_visible boot_ms=96 input_ready=1 render=full boot_frame=native-base
+press 4: first_frame boot_ms=96 input_ready=1 catalog_entries=0 media_entries=0
+press 4: input /dev/input/event4 name=H700 Gamepad map=mainline-h700 ready_boot_ms=94
+press 4: power battery_state=not-charging uevent=ready percent=70 boot_ms=97
+press 4: storage_signal=ready boot_ms=97
+press 4: storage_signal_received boot_ms=311
+press 4: storage_anchor_ready boot_ms=311
+press 4: storage_ready boot_ms=311 path=/storage/roms ui_redraw=deferred
+press 4: catalog_load boot_ms=314 result=card bytes=6641 entries=73 media=0
+press 4: favorites_load boot_ms=322 result=new count=0
+press 4: rom_test boot_ms=470 path=/storage/roms/GB/Test.gb result=ready
+press 4: launch_request boot_ms=471 kind=1 core=gambatte_libretro.so path=/storage/roms/GB/Test.gb result=ready
+press 4: exit reason=launch-request boot_ms=471
+press 4: Bird content stage=session-start uptime=0.67
+press 4: Bird content stage=provider-start uptime=1.06
+press 4: [    0.441597] early-press code=305 at_us=420074
+press 4: [    0.481594] early-press code=305 at_us=460079
+press 4: at the menu
+ready: resume
+resume 5: direct launcher start boot_ms=90
+resume 5: first_frame_visible boot_ms=92 input_ready=1 render=full boot_frame=native-base
+resume 5: first_frame boot_ms=92 input_ready=1 catalog_entries=0 media_entries=0
+resume 5: input /dev/input/event4 name=H700 Gamepad map=mainline-h700 ready_boot_ms=90
+resume 5: power battery_state=not-charging uevent=ready percent=70 boot_ms=93
+resume 5: storage_signal=ready boot_ms=93
+resume 5: storage_signal_received boot_ms=303
+resume 5: storage_anchor_ready boot_ms=303
+resume 5: storage_ready boot_ms=303 path=/storage/roms ui_redraw=deferred
+resume 5: catalog_load boot_ms=307 result=card bytes=6641 entries=73 media=0
+resume 5: resume_note result=queued
+resume 5: pending_launch boot_ms=308 event=dispatch kind=game catalog_index=6
+resume 5: rom_test boot_ms=315 path=/storage/roms/GB/Test.gb result=ready
+resume 5: launch_request boot_ms=315 kind=1 core=gambatte_libretro.so path=/storage/roms/GB/Test.gb result=ready
+resume 5: pending_launch boot_ms=315 event=dispatch-result action=10
+resume 5: exit reason=launch-request boot_ms=315
+resume 5: Bird content stage=session-start uptime=0.72
+resume 5: Bird content stage=provider-start uptime=1.09
+resume 5: at the menu
+ready: press
+press 5: direct launcher start boot_ms=89
+press 5: first_frame_visible boot_ms=91 input_ready=1 render=full boot_frame=native-base
+press 5: first_frame boot_ms=91 input_ready=1 catalog_entries=0 media_entries=0
+press 5: input /dev/input/event4 name=H700 Gamepad map=mainline-h700 ready_boot_ms=89
+press 5: power battery_state=not-charging uevent=ready percent=70 boot_ms=92
+press 5: storage_signal=ready boot_ms=92
+press 5: storage_signal_received boot_ms=303
+press 5: storage_anchor_ready boot_ms=303
+press 5: storage_ready boot_ms=303 path=/storage/roms ui_redraw=deferred
+press 5: catalog_load boot_ms=307 result=card bytes=6641 entries=73 media=0
+press 5: favorites_load boot_ms=315 result=new count=0
+press 5: rom_test boot_ms=471 path=/storage/roms/GB/Test.gb result=ready
+press 5: launch_request boot_ms=471 kind=1 core=gambatte_libretro.so path=/storage/roms/GB/Test.gb result=ready
+press 5: exit reason=launch-request boot_ms=471
+press 5: Bird content stage=session-start uptime=0.68
+press 5: Bird content stage=provider-start uptime=1.07
+press 5: [    0.442155] early-press code=305 at_us=420082
+press 5: [    0.481923] early-press code=305 at_us=460080
+press 5: at the menu
+ready: resume
+Connection to 10.55.1.1 closed by remote host.
+real 1: direct launcher start boot_ms=91
+real 1: first_frame_visible boot_ms=94 input_ready=1 render=full boot_frame=native-base
+real 1: first_frame boot_ms=94 input_ready=1 catalog_entries=0 media_entries=0
+real 1: input /dev/input/event4 name=H700 Gamepad map=mainline-h700 ready_boot_ms=92
+real 1: power battery_state=not-charging uevent=ready percent=70 boot_ms=95
+real 1: storage_signal=ready boot_ms=95
+real 1: storage_signal_received boot_ms=305
+real 1: storage_anchor_ready boot_ms=305
+real 1: storage_ready boot_ms=305 path=/storage/roms ui_redraw=deferred
+real 1: catalog_load boot_ms=308 result=card bytes=6641 entries=73 media=0
+real 1: resume_note result=queued
+real 1: pending_launch boot_ms=310 event=dispatch kind=game catalog_index=6
+real 1: rom_test boot_ms=316 path=/storage/roms/GB/Test.gb result=ready
+real 1: launch_request boot_ms=317 kind=1 core=gambatte_libretro.so path=/storage/roms/GB/Test.gb result=ready
+real 1: pending_launch boot_ms=317 event=dispatch-result action=10
+real 1: exit reason=launch-request boot_ms=317
+real 1: Bird content stage=session-start uptime=0.71
+real 1: Bird content stage=provider-start uptime=1.12
+real 1: at the menu
+ready: resume
+Connection to 10.55.1.1 closed by remote host.
+real 2: direct launcher start boot_ms=89
+real 2: first_frame_visible boot_ms=91 input_ready=1 render=full boot_frame=native-base
+real 2: first_frame boot_ms=91 input_ready=1 catalog_entries=0 media_entries=0
+real 2: input /dev/input/event4 name=H700 Gamepad map=mainline-h700 ready_boot_ms=89
+real 2: power battery_state=not-charging uevent=ready percent=70 boot_ms=92
+real 2: storage_signal=ready boot_ms=92
+real 2: storage_signal_received boot_ms=301
+real 2: storage_anchor_ready boot_ms=301
+real 2: storage_ready boot_ms=301 path=/storage/roms ui_redraw=deferred
+real 2: catalog_load boot_ms=304 result=card bytes=6641 entries=73 media=0
+real 2: resume_note result=queued
+real 2: pending_launch boot_ms=305 event=dispatch kind=game catalog_index=6
+real 2: rom_test boot_ms=312 path=/storage/roms/GB/Test.gb result=ready
+real 2: launch_request boot_ms=312 kind=1 core=gambatte_libretro.so path=/storage/roms/GB/Test.gb result=ready
+real 2: pending_launch boot_ms=312 event=dispatch-result action=10
+real 2: exit reason=launch-request boot_ms=312
+real 2: Bird content stage=session-start uptime=0.71
+real 2: Bird content stage=provider-start uptime=1.08
+real 2: at the menu
+ready: resume
+Connection to 10.55.1.1 closed by remote host.
+real 3: direct launcher start boot_ms=91
+real 3: first_frame_visible boot_ms=94 input_ready=1 render=full boot_frame=native-base
+real 3: first_frame boot_ms=94 input_ready=1 catalog_entries=0 media_entries=0
+real 3: input /dev/input/event4 name=H700 Gamepad map=mainline-h700 ready_boot_ms=92
+real 3: power battery_state=not-charging uevent=ready percent=70 boot_ms=95
+real 3: storage_signal=ready boot_ms=95
+real 3: storage_signal_received boot_ms=304
+real 3: storage_anchor_ready boot_ms=304
+real 3: storage_ready boot_ms=304 path=/storage/roms ui_redraw=deferred
+real 3: catalog_load boot_ms=307 result=card bytes=6641 entries=73 media=0
+real 3: resume_note result=queued
+real 3: pending_launch boot_ms=308 event=dispatch kind=game catalog_index=6
+real 3: rom_test boot_ms=315 path=/storage/roms/GB/Test.gb result=ready
+real 3: launch_request boot_ms=315 kind=1 core=gambatte_libretro.so path=/storage/roms/GB/Test.gb result=ready
+real 3: pending_launch boot_ms=315 event=dispatch-result action=10
+real 3: exit reason=launch-request boot_ms=316
+real 3: Bird content stage=session-start uptime=0.72
+real 3: Bird content stage=provider-start uptime=1.11
+real 3: at the menu
+ready: resume
+Connection to 10.55.1.1 closed by remote host.
+real 4: direct launcher start boot_ms=91
+real 4: first_frame_visible boot_ms=94 input_ready=1 render=full boot_frame=native-base
+real 4: first_frame boot_ms=94 input_ready=1 catalog_entries=0 media_entries=0
+real 4: input /dev/input/event4 name=H700 Gamepad map=mainline-h700 ready_boot_ms=92
+real 4: power battery_state=not-charging uevent=ready percent=70 boot_ms=95
+real 4: storage_signal=ready boot_ms=95
+real 4: storage_signal_received boot_ms=307
+real 4: storage_anchor_ready boot_ms=307
+real 4: storage_ready boot_ms=307 path=/storage/roms ui_redraw=deferred
+real 4: catalog_load boot_ms=310 result=card bytes=6641 entries=73 media=0
+real 4: resume_note result=queued
+real 4: pending_launch boot_ms=311 event=dispatch kind=game catalog_index=6
+real 4: rom_test boot_ms=318 path=/storage/roms/GB/Test.gb result=ready
+real 4: launch_request boot_ms=318 kind=1 core=gambatte_libretro.so path=/storage/roms/GB/Test.gb result=ready
+real 4: pending_launch boot_ms=319 event=dispatch-result action=10
+real 4: exit reason=launch-request boot_ms=319
+real 4: Bird content stage=session-start uptime=0.72
+real 4: Bird content stage=provider-start uptime=1.10
+real 4: at the menu
+ready: resume
+Connection to 10.55.1.1 closed by remote host.
+real 5: direct launcher start boot_ms=89
+real 5: first_frame_visible boot_ms=92 input_ready=1 render=full boot_frame=native-base
+real 5: first_frame boot_ms=92 input_ready=1 catalog_entries=0 media_entries=0
+real 5: input /dev/input/event4 name=H700 Gamepad map=mainline-h700 ready_boot_ms=90
+real 5: power battery_state=not-charging uevent=ready percent=70 boot_ms=93
+real 5: storage_signal=ready boot_ms=93
+real 5: storage_signal_received boot_ms=302
+real 5: storage_anchor_ready boot_ms=302
+real 5: storage_ready boot_ms=302 path=/storage/roms ui_redraw=deferred
+real 5: catalog_load boot_ms=303 result=card bytes=6641 entries=73 media=0
+real 5: resume_note result=queued
+real 5: pending_launch boot_ms=304 event=dispatch kind=game catalog_index=6
+real 5: rom_test boot_ms=311 path=/storage/roms/GB/Test.gb result=ready
+real 5: launch_request boot_ms=311 kind=1 core=gambatte_libretro.so path=/storage/roms/GB/Test.gb result=ready
+real 5: pending_launch boot_ms=311 event=dispatch-result action=10
+real 5: exit reason=launch-request boot_ms=311
+real 5: Bird content stage=session-start uptime=0.71
+real 5: Bird content stage=provider-start uptime=1.10
+real 5: at the menu
+back as before

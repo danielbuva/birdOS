@@ -1,0 +1,175 @@
+direct launcher start boot_ms=89
+first_frame_visible boot_ms=91 input_ready=1 render=full boot_frame=native-base
+first_frame boot_ms=91 input_ready=1 catalog_entries=0 media_entries=0
+path_anchors runtime=ready input=ready power=deferred storage=deferred config=deferred
+framebuffer visible=720x480 virtual=720x480 bpp=32 stride=2880 bytes=1382400 path=rg34xx-xrgb8888 page=fixed-0
+input /dev/input/event4 name=H700 Gamepad map=mainline-h700 ready_boot_ms=89
+frame_recovery result=absent snapshot=none
+power battery_state=not-charging uevent=ready percent=70 boot_ms=92
+storage_signal=ready boot_ms=92
+storage_signal_received boot_ms=301
+storage_anchor_ready boot_ms=301
+storage_ready boot_ms=301 path=/storage/roms ui_redraw=deferred
+catalog_load boot_ms=304 result=card bytes=6641 entries=73 media=0
+resume_note result=queued
+pending_launch boot_ms=305 event=dispatch kind=game catalog_index=6
+rom_test boot_ms=312 path=/storage/roms/GB/Test.gb result=ready
+launch_request boot_ms=312 kind=1 core=gambatte_libretro.so path=/storage/roms/GB/Test.gb result=ready
+pending_launch boot_ms=312 event=dispatch-result action=10
+frame_recovery_publish result=ready
+exit reason=launch-request boot_ms=312
+early_led stage=handoff-missing name=green:power brightness=1
+early_led stage=handoff-missing name=red:status brightness=0
+Bird early-init owner missing before mount move
+=====
+Bird session log shareability=private-raw path=/storage/bird-data/Bird/log/stock-root-content-bbc1c995-71-kind1.log
+Bird content stage=session-start uptime=0.71
+Bird content stage=guard-ready uptime=0.71
+session_mode=content
+kind=1 core=gambatte name=TEST host=/storage/roms/GB/Test.gb content=/storage/roms/GB/Test.gb
+Bird content stage=contract-ready uptime=0.71
+display_path=kms
+Bird content stage=kms-direct uptime=0.71
+Bird content stage=services-start uptime=0.71
+Bird content stage=services-ready uptime=1.08
+Bird content stage=provider-start uptime=1.08
+Bird managed application scope=bird-content-bbc1c995-190-71.scope invocation=000000000000011c000000000000011c
+Bird RetroArch settings=direct
+Bird audio restore jack=off speaker=on route=unchanged desired_volume=35 current_volume=35 volume=unchanged mute=no mute_action=unchanged
+Bird managed scope return status=0 class=success uptime=18.67
+Bird content stage=provider-returned uptime=18.67
+--- ROCKNIX application log (private raw, last 256 KiB) ---
+[WARN] [GameMode] GameMode cannot be enabled on this system ("dlopen failed - libgamemode.so: cannot open shared object file: No such file or directory.") https://github.com/FeralInteractive/gamemode needs to be installed.
+[INFO] [Config] Migrated "quit_press_twice" to "confirm_quit" = "true".
+[INFO] === Build =======================================
+[INFO] Capabilities: ASIMD 
+[INFO] Version: 1.22.2
+[INFO] Built: Nov 17 2026
+[INFO] =================================================
+[INFO] [Input] Found input driver: "udev".
+[INFO] [Core] Loading dynamic libretro core from: "/usr/lib/libretro/gambatte_libretro.so".
+[INFO] [Config] Loading config: "/storage/.config/retroarch/retroarch.cfg".
+[INFO] [Config] Migrated "quit_press_twice" to "confirm_quit" = "true".
+[INFO] [Override] Redirecting save file to "/storage/bird-data/Saves/gambatte_p2/GB/Test.gb/Test.srm".
+[INFO] [Override] Redirecting save state to "/storage/bird-data/States/gambatte_p2_s1/GB/Test.gb/Test.state".
+[INFO] [Environ] GET_CORE_OPTIONS_VERSION.
+[INFO] [Environ] GET_LANGUAGE: "0".
+[INFO] [Environ] SET_CORE_OPTIONS_V2_INTL.
+[INFO] [Environ] GET_VFS_INTERFACE. Core requested version >= V2, providing V4.
+[INFO] [Environ] GET_LOG_INTERFACE.
+[INFO] [Environ] GET_LANGUAGE: "0".
+[INFO] [Content] Loading content file: "/storage/roms/GB/Test.gb".
+[INFO] [Environ] GET_CAN_DUPE: true.
+[INFO] [Environ] GET_RUMBLE_INTERFACE.
+[libretro INFO] [Gambatte] Rumble environment supported.
+[INFO] [Environ] SET_INPUT_DESCRIPTORS.
+[INFO] [Environ] SET_PIXEL_FORMAT: RGB565.
+[INFO] [Environ] GET_SYSTEM_DIRECTORY: "/storage/roms/bios".
+[libretro INFO] [Gambatte] Plain ROM loaded.
+[libretro INFO] [Gambatte] rambanks: 0
+[libretro INFO] [Gambatte] rombanks: 2
+[INFO] [Environ] GET_SYSTEM_DIRECTORY: "/storage/roms/bios".
+[libretro INFO] [Gambatte] Got internal game name: TETRIS.
+[INFO] [Environ] SET_MEMORY_MAPS.
+[INFO] [Environ] SET_SUPPORT_ACHIEVEMENTS: yes.
+[INFO] [SRAM] Skipping SRAM load.
+[INFO] [State] Found auto save state in "/storage/bird-data/States/gambatte_p2_s1/GB/Test.gb/Test.state.auto".
+[INFO] [State] Auto-loading save state from "/storage/bird-data/States/gambatte_p2_s1/GB/Test.gb/Test.state.auto" queued.
+[INFO] [Core] Version of libretro API: 1, Compiled against API: 1
+[INFO] [Core] Geometry: 160x144, Aspect: 1.111, FPS: 59.73, Sample rate: 32768.00 Hz.
+[INFO] [Video] Set video size to: fullscreen.
+[ERROR] [Wayland] Failed to connect to Wayland server.
+[INFO] [DRM] Found 1 connectors.
+[INFO] [DRM] Connector 0 connected: yes
+[INFO] [DRM] Connector 0 has 2 modes.
+[INFO] [DRM] Connector 0 assigned to monitor index: #1.
+[INFO] [DRM] Mode 0: (720x480) 720 x 480, 60.000599 Hz
+[INFO] [DRM] Mode 1: (720x480) 720 x 480, 120.001198 Hz
+[INFO] [GLCore] Found GL context: "kms".
+[INFO] [GLCore] Detecting screen resolution: 720x480.
+[INFO] [EGL] Found EGL_EXT_platform_base, trying eglGetPlatformDisplayEXT.
+[INFO] [EGL] EGL version: 1.4.
+[INFO] [EGL] Current context: 0xaaaaecc656a0.
+[INFO] [KMS] New FB: 720x480 (stride: 2880).
+[INFO] [GLCore] Vendor: Mesa, Renderer: Mali-G31 (Panfrost).
+[INFO] [GLCore] Version: OpenGL ES 3.1 Mesa 24.0.9.
+[INFO] [GLCore] Using resolution 720x480.
+[WARN] [udev] Fullscreen pointer won't be available.
+[INFO] [udev] Keyboard #0: "gpio-keys-lid" (/dev/input/event3).
+[INFO] [udev] Keyboard #1: "gpio-keys-volume" (/dev/input/event2).
+[INFO] [udev] Keyboard #2: "axp20x-pek" (/dev/input/event0).
+[INFO] [udev] Pad #0 (/dev/input/event4) supports force feedback.
+[INFO] [udev] Pad #0 (/dev/input/event4) supports 16 force feedback effects.
+[INFO] [Input] Found joypad driver: "udev".
+[INFO] [GLCore] Using Slang shader backend.
+[INFO] [GLCore] Loading stock shader.
+[INFO] [GLCore] Building pass #0 (N/A)
+[INFO] [GLCore] Not using frame history.
+[INFO] [GLCore] Not using framebuffer feedback.
+[INFO] [Video] Found display server: "kms".
+[WARN] [udev] Mouse grab/ungrab feature unavailable.
+[INFO] [Audio] Set audio input rate to: 32917.50 Hz.
+[W][13:47:45.144408] pw.conf      | [          conf.c: 1212 pw_conf_load_conf_for_context()] setting config.name to client-rt.conf is deprecated, using client.conf
+[INFO] [PipeWire] Found Sink Node: alsa_output.platform-5096000.codec.stereo-fallback.
+[INFO] [Audio] Started synchronous audio driver.
+[INFO] [Display] Found display driver: "glcore".
+[ERROR] [MIDI] Unknown driver "alsa", falling back to "null" driver.
+[INFO] [NetCMD] bringing_up_command_interface_at_port 55355.
+[INFO] [Playlist] Loading favorites file: "/storage/playlists/builtin/content_favorites.lpl".
+[INFO] [Playlist] Loading history file: "/storage/playlists/builtin/content_history.lpl".
+[INFO] [Playlist] Loading history file: "/storage/playlists/builtin/content_image_history.lpl".
+[INFO] [Playlist] Loading history file: "/storage/playlists/builtin/content_music_history.lpl".
+[INFO] [Playlist] Loading history file: "/storage/playlists/builtin/content_video_history.lpl".
+[INFO] [KMS] New FB: 720x480 (stride: 2880).
+[INFO] [State] Resume applied.
+[INFO] [Runtime] Content ran for a total of: 00 hours, 00 minutes, 16 seconds.
+[INFO] [Runtime] Saving runtime log file: "/storage/playlists/logs/Gambatte/Test.lrtl".
+[INFO] [Core] Unloading game...
+[INFO] [Core] Unloading core...
+[INFO] [Core] Unloading core symbols...
+[INFO] [Core] Saved core options file to "/storage/.config/retroarch/config/Gambatte/Gambatte.opt".
+[INFO] [State] Auto save state to "/storage/bird-data/States/gambatte_p2_s1/GB/Test.gb/Test.state.auto" succeeded.
+--- end ROCKNIX application log ---
+Bird content stage=cleanup-start uptime=18.67
+Bird content stage=cleanup-complete uptime=18.67
+Bird ROCKNIX session result=0 uptime=18.67
+=====
+[    0.000000] Linux version 7.0.11 (bird@rg34xxsp) (aarch64-birdos-linux-gnu-gcc.br_real (Buildroot 2025.02.20) 14.4.0, GNU ld (GNU Binutils) 2.43.1) #1 SMP PREEMPT 2026-07-01 04:53:00 UTC
+[    0.000000] Kernel command line: boot=LABEL=BIRD disk=FILE=BIRD-STORAGE bird_release=v0.1.0-alpha.1-i1bb4ab6 quiet fbcon=map:1 vt.global_cursor_default=0 panic=5 pty.legacy_count=0 8250.nr_uarts=2 video=HDMI-A-1:720x480@60
+[    0.000000] Unknown kernel command line parameters "boot=LABEL=BIRD disk=FILE=BIRD-STORAGE bird_release=v0.1.0-alpha.1-i1bb4ab6", will be passed to user space.
+[    0.085979]     bird_release=v0.1.0-alpha.1-i1bb4ab6
+[    0.098592] bird-init step=load_modules
+[    0.098703] bird-init step=recovery_mode
+[    0.101095] bird-init step=check_disks
+[    0.141103] bird-init step=mount_flash
+[    0.144231] bird-init step=card_mode
+[    0.144402] bird-init step=release_loader
+[    0.154165] bird-init release=mount_setup
+[    0.155217] bird-init release=inventory
+[    0.206838] bird-init release=wait_images
+[    0.229237] bird-init release=bind
+[    0.239328] bird-init step=release_loader_done
+[    0.239415] bird-init step=mount_sysroot
+[    0.244672] bird-init step=mount_storage
+[    0.244884] bird-init step=storage_image
+[    0.273354] bird-init step=storage_namespace
+[    0.300502] bird-init step=storage_done
+[    0.300963] bird-init step=load_splash
+[    0.301145] bird-init step=check_update
+[    0.316621] bird-init step=prepare_sysroot
+[    0.334817] bird-init step=done
+[    0.334884] bird-handoff mark=before-handoff
+[    0.343667] bird-handoff mark=before-moves
+[    0.354241] bird-handoff mark=overlays-enter
+[    0.524105] bird-handoff mark=overlays-exit
+[    0.524831] bird-handoff mark=switch-root
+[    0.536944] bird-fixed-controls: start
+[    0.537615] bird-fixed-controls: gamepad-ready
+[    0.537641] bird-fixed-controls: volume-ready
+[    0.537665] bird-fixed-controls: power-ready
+[    0.537689] bird-fixed-controls: lid-ready
+[    1.163683] configfs-gadget.birdlink gadget.0 gadget: renamed from usb0
+[   18.596116] bird-fixed-controls: content-exit
+[   18.615609] early-press code=314+315 at_us=18593221
+=====
+at the menu

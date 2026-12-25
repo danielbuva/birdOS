@@ -1,0 +1,27 @@
+Start back into a game on A, build 20 (i1bb4ab6), Test.gb. Ten starts from memory in turn, then five real restarts. n=5 each.
+boot_ms = ms after the kernel starts (menu program). uptime = s, game session's own log. apps = published_uptime.
+
+arm    n  menu drawn  storage   queued   launch_request   apps ready   session-start   provider-start
+resume 1      91        301       304          311            540          0.72           1.09
+resume 2      92        306       309          316            550          0.71           1.10
+resume 3      92        341       346          352            580          0.74           1.13
+resume 4      94        303       308          315            540          0.72           1.09
+resume 5      92        303       308          315            550          0.72           1.09
+press  1      95        304        -           470            370          0.65           1.06
+press  2      94        304        -           468            370          0.65           1.06
+press  3      93        304        -           467            370          0.65           1.07
+press  4      96        311        -           471            380          0.67           1.06
+press  5      91        303        -           471            390          0.68           1.07
+real   1      94        305       310          317          540-550        0.71           1.12
+real   2      91        301       305          312          540-550        0.71           1.08
+real   3      94        304       308          315          540-550        0.72           1.11
+real   4      94        307       311          318          540-550        0.72           1.10
+real   5      92        302       304          311          540-550        0.71           1.10
+
+medians   menu   storage   queued   request   apps    session   provider
+resume     92      303       308      315     550      0.72      1.09
+press      94      304        -       470     370      0.65      1.06
+real       94      304       308      315     540-550  0.71      1.10
+
+press arm: two A presses, at 420 and 460 ms (by the script), so its launch_request is set by the press.
+apps for the real restarts: polled over SSH every 5 s; values seen across the boots were 0.54 and 0.55, not tied to a row.
