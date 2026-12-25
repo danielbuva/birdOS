@@ -457,6 +457,10 @@ exit {status}
         (self.data/"Bird/apps/linnet-1.birdapp").rename(self.data/"Bird/apps/other-1.birdapp")
         self.assertEqual(with_look-w.need(card, desc, archive, size), len(big))
         (self.data/"Bird/apps/other-1.birdapp").rename(self.data/"Bird/apps/linnet-1.birdapp")
+        # The list of apps is written by the card's own program.
+        patcher = patch.object(h, "STORE", shutil.which("true"))
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.assertEqual(self.press(True, True)[0], h.RESTART)
         self.assertEqual((self.data/"Bird/apps/linnet-2.birdapp").read_bytes(), big)
         self.assertFalse((self.data/"Bird/apps/jay-2.birdapp").exists())
