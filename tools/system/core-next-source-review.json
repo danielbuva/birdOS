@@ -374,7 +374,8 @@
       "tools/system/parallel-screen.patch",
       "tools/system/parallel-small.patch",
       "tools/system/parallel-start.patch",
-      "tools/system/parallel-textures.patch"
+      "tools/system/parallel-textures.patch",
+      "tools/system/parallel-twice.patch"
     ],
     "restriction": "redistribution-unconfirmed",
     "sha256": "fbc32797e66f54007784a93fa7f2972227f086f862edaa1203efd29a80eb55a6"
