@@ -253,8 +253,8 @@ In this order. "Done" needs a result behind it, not a plan. 2026-12-25:
 | 3 | F2, F4, F5: every card replay passes, memory set-up writes the same | Done with the cloud's compiler | Boot audit thread |
 | 4 | F3 and F8, or left out | **Written, all linked replays pass** | Boot audit thread |
 | 5 | F6 and F7, off, or left out: an ordinary start is unchanged | **Written, off.** F2 to F8 together in one first stage pass every linked replay with the cloud's compiler, 28.8 KB | Boot audit thread |
-| 6 | One final file from the pinned compiler, all replays and emulated starts again with exactly that file and a signed build | Candidate `cd6db788`, built twice on the Mac and once in the cloud, equal to the byte. Its replays and emulated starts run (2026-12-25) | Boot thread builds, boot audit thread checks |
-| 7 | [Every path of that file mapped again](LOADER_PATHS.md), and the model compared with it | Open. Done for `43ded73e` | Boot audit thread, models thread |
+| 6 | One final file from the pinned compiler, all replays and emulated starts again with exactly that file and a signed build | `677cf337` (second copy in it) passes all of it, also with the signed 20 (2026-12-25). It is not the last: the map found a gap in the locked part, repaired in 76b4c0971. One more file, and all of this again | Boot thread builds, boot audit thread checks |
+| 7 | [Every path of that file mapped again](LOADER_PATHS.md), and the model compared with it | Done for `677cf337`. Again for the file with the repair | Boot audit thread, models thread |
 | 8 | The boot ROM takes the shorter first stage ([brom.py](../kernel/uboot-fast/check/brom.py)) | In the replay with a cut stand-in: it takes the length, checks the checksum, enters at the same place, and tries sector 512 if the first copy is bad. 7,680 bytes less are 1.30 ms less on the bus. With the candidate's exact first stage and the exact ROM: taken with 28,672 bytes, 6.84 instead of 8.92 ms on the bus. Owed: sector 16 all zeros and the copy at 512 | Boot thread |
 | 9 | Updater: `START` in its file lists, `trial.conf` before `extlinux.conf`, a `START` for a newer locked part refused. Linux: watchdog kept through a new build's try | Open | Updater and safety threads |
 | 10 | A build for this loader carries `START`, and `bird.unfinished=1` and `bird.start=1` in both signed selectors | Open, `START` is in no build | Boot thread |
@@ -272,6 +272,9 @@ In this order. "Done" needs a result behind it, not a plan. 2026-12-25:
 | 18 | [load.sh](../kernel/uboot-fast/check/load.sh), then the final file: 20 starts, 5 from off, standby | Waits for the unit | The same, step 5 |
 | **The decision** | | | |
 | 19 | dani says yes to exactly that file | Open | dani |
+
+**Known and accepted: a healthy handheld can blink once.** After five starts in a row that lost their power while the locked part or U-Boot read the card, as with a nearly empty battery, the next one takes them for
+[crashes](LOADER_PATHS.md#what-the-map-found) and stops with the blinking light. That clears the word, so switching off and on starts normally.
 
 ## A unit we don't own
 

@@ -33,7 +33,7 @@ ATF, PROPER = 0x40000000, 0x4a000000
 
 class Boot(dram.TwsiBoard):
     def __init__(self, pkg, caps, fail=0, low=False, busy=0, fel=False, fault=None, setup_case="",
-                 session=None, copy=None):
+                 session=None, copy=None, upper=False):
         self.pkg, self.fel = pkg, fel
         self.sym_atf, self.session_case = ATF, session
         self.session = None
@@ -61,10 +61,15 @@ class Boot(dram.TwsiBoard):
         # second-copy: what lies 496 sectors on. None: nothing. Or a function on this file's bytes, or "unreadable".
         self.second, self.copy = getattr(pkg, "second", False), copy
         self.asked = 0      # reads of the other copy
+        # The ROM took the copy at sector 512: all lies 496 sectors on, and the other copy 496 back.
+        self.upper, self.other = upper, -OTHER if upper else OTHER
+        if upper:
+            self.base += OTHER
+            self.expected = [(lba + OTHER, n) for lba, n in self.expected]
         self.lost = False
         if self.second and fail:
             lba, n = self.expected[fail - 1]
-            self.expected.insert(fail, (lba + OTHER, n))
+            self.expected.insert(fail, (lba + self.other, n))
         self.setup_case = setup_case
         self.landed = getattr(pkg, "landed", False)
         self.app = False
@@ -81,6 +86,8 @@ class Boot(dram.TwsiBoard):
         self.load()
 
     def instrument(self):
+        if self.upper:
+            self.uc.mem_write(spl_session.MEDIA, bytes([0x10]))
         self.cache = spl_cache.Trace(self)
         self.dma = spl_idma.Engine(self) if "bird_des" in self.sym else None
         if self.session_case:
@@ -291,7 +298,7 @@ class Boot(dram.TwsiBoard):
             buf = self.fit[start:start + size]
             if self.second and self.fail and len(self.transfers) == self.fail + 1:
                 self.asked += 1
-                buf = self.fit[start - OTHER * 512:][:size] if self.copy else bytes(size)
+                buf = self.fit[start - self.other * 512:][:size] if self.copy else bytes(size)
                 if callable(self.copy):
                     buf = self.copy(buf)
             if using_dma:
@@ -458,6 +465,9 @@ def second_copy(pkg):
     for fail in (1, 2):
         for copy in copies:
             for caps in (sd.BOTH, 0):
-                Boot(pkg, caps, fail, copy=copy).check()
-    print(f"PASS {2 * 2 * len(copies)} replays with an image that can't be read: taken from the second copy if every byte "
+                for upper in (False, True):
+                    Boot(pkg, caps, fail, copy=copy, upper=upper).check()
+    for caps in sd.MODES:
+        Boot(pkg, caps, upper=True).check()
+    print(f"PASS {2 * 2 * 2 * len(copies)} replays, from either copy, with an image that can't be read: taken from the second copy if every byte "
           "is right, and a stop without one, with a damaged one or with another version.")

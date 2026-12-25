@@ -220,7 +220,9 @@ class Engine:
             if mode == "descriptor":
                 flags |= ERROR
             uc.mem_write(desc, struct.pack("<I", flags))
-            if self.closed < len(self.desc) or mode == "early-owners":
+            # An image of one piece, as the locked part is: the error comes after it, not instead of it.
+            fails = mode in ("stuck", "abort-timeout") or any(mode in kind for kind in (RINT_ERRORS, IDST_ERRORS, NO_RETRY, BAD_PIO))
+            if self.closed < len(self.desc) or mode == "early-owners" or fails:
                 return
         if mode != "no-auto":
             h[0x38] |= AUTO
@@ -305,7 +307,7 @@ class Engine:
 def faults(Boot, pkg, sd, tables, landed):
     """Every payload in every card mode, plus individual fault bits and orderings."""
     parts = tuple(part for part, *_ in tables)
-    last = [part for part, pieces, *_ in tables if pieces > 2][-1]      # the largest, with pieces in between
+    last = max(tables, key=lambda table: table[1])[0]       # the one in the most pieces
     cases = [(mode, part, caps) for mode in ("crc", "bus", "stuck", "no-owner")
              for part in parts for caps in sd.MODES]
     special = (CLEAN | SETUP | SHUTDOWN | STALL | NO_RETRY | BAD_PIO | set(IDST_ERRORS) |

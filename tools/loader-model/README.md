@@ -8,7 +8,9 @@ of the code, not the code. The loaders' own checks run the built files ([uboot-f
   [`spl:card-session`](../../docs/BOOT_ROM.md#written-splcard-session), [bird-boot](../../kernel/bird-boot/README.md), U-Boot
   behind it, the shared count of unfinished starts, the watchdog and the archive that arrives after the jump.
 - [split.blood](split.blood): the loader that is to be [locked](../../docs/LOADER_LOCK.md), [before it is written](#the-loader-that-is-to-be-locked-2026-12-25).
+- [lock-host.c](lock-host.c) and [lock-crash.c](lock-crash.c): the locked part's real `lock.c` on a PC, one start from every situation, and start after start while one of its reads crashes. The second needs no Blood and is a host test.
 - [writes.blood](writes.blood): a loader file being written, the power cut anywhere and the write tried again.
+  [write-cuts.py](write-cuts.py) does the same to the [real script](#the-real-script).
 - [cores.blood](cores.blood): two cores that unpack the kernel. It follows `pair.c` and `start.S`, which are off.
 - [bytes.blood](bytes.blood): one core that unpacks what has arrived (`unpack.c`), with a mark in front that counts before the first byte is there.
   The subtraction that went below zero then, and started U-Boot (fixed 2026-12-24), is found in one step.
@@ -118,6 +120,8 @@ The model is written by hand, so a proof here says nothing about a loader file u
    | ae2666462 | A person's own `extlinux.conf` was passed over after an unfinished start, and its spare build came from `trial.conf`. Both mended |
    | 19f01c78c | 11.9 million runs, 29,696 end elsewhere for one reason: at the count 3 a `START` that is no good doesn't lead to the [spare build](#a-spare-build). With `unfinished < SPARED` in `step_spare()` none do |
    | db629e847 | That line is in. 0 of 11.9 million runs differ |
+   | 487da0ee5 | A program error in the locked part's own read is counted, and leads to U-Boot after two starts. **A read of the spare that never ends still came back for ever,** as the read before it took the mark away. Mended in 76b4c0971 |
+   | 76b4c0971 | 0 differ. In the model a read that never ends (a `START`, the spare, U-Boot) comes to a build, U-Boot or the light after at most 12 starts, with one failure and two power cuts on top |
 3. **Each kind of start on the emulated board,** with the built file: the words and the fault put in, and who starts and which words are left compared with the model.
    [check-bird-boot.py](../cloud/check-bird-boot.py) has a part of these cases for today's bird-boot.
 4. **Updates as in [replay.py](../update-model/replay.py):** the real updater ended before each write, the folders compared.
@@ -144,6 +148,21 @@ with half written images runs into them and stays dark until the card is in a re
 | In the file's order, or the first stage last (until 2026-12-24) | Can leave that mixture |
 | **Header zeroed first, written last after reading the rest back** ([bird-uboot-flash.sh](../../firmware/bird-uboot-flash.sh) now, [tested](../../kernel/rocknix/tests/test-uboot-flash.py)) | Never a mixture. Dark, but the ROM finds nothing and waits for USB ([FEL](../../docs/FEL.md), untried). Writing again repairs it and keeps the first backup. Ctrl-C or a lost connection does not stop a write |
 | **First stage and images a second time at sector 512**, one copy touched only while the other is whole. Written (2026-12-25: `package.py copy`, and the order in [bird-uboot-flash.sh](../../firmware/bird-uboot-flash.sh), [tested](../../kernel/rocknix/tests/test-uboot-flash.py) on a file with a cut in every write, also of a second try). On no card, and dani decides | **Always starts**, old or new |
+
+### The real script
+
+`python3 -B write-cuts.py` runs `write_area()` itself on a card of ten sectors. A cut leaves any part of what was written between two flushes, and from every card that comes
+out each file is written again: the same, another new one, or the way back. It goes on until no new card comes out, so there is no limit on the cuts. 2026-12-25, 4,700 writes:
+
+| Found | Needs |
+| --- | --- |
+| **On the way back to a loader without a copy that lies across sector 512** (`fe50103b`), the copy's header stays while its images are written over. A cut there starts a mixture | One cut |
+| **The copy is half written, then the way back to a loader without one.** The script takes a copy with a header for a whole one and clears the front, which was the only whole one | Two cuts, with another file in between |
+
+With the repair of both, none of these cards starts a mixture, and none is dark unless `fe50103b` is the old file or the new one. It has only one place, so a moment
+without any loader stays. U-Boot can be missing behind a first stage that starts, until the write is done.
+**Not covered:** a header sector that tears (`--torn` shows it), and the backup. A second try saves the card as the first one left it, so its newest backup may have
+a broken U-Boot behind a good first stage. The first backup is the way back.
 
 The second copy needs no new code: the ROM looks there by itself, today's first stage then reads its images 496 sectors further on
 (U-Boot's own code, and [the linked replay](../../kernel/uboot-fast/check/spl_session.py) runs it), and it costs no time at a start. It needs

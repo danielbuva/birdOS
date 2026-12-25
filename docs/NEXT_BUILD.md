@@ -32,12 +32,13 @@ starts while more than five wait for a handheld. dani can't help by hand for a w
 | Big emulators as parts, Add or delete | on | First game of each from its part, timed. PSP deleted and added again | |
 | N64: 20's core, with Yoshi's Story on GLideN64 (its texts were bands of dots in 20). The [later repairs](HANDHELD_CHECKS.md#n64-repairs-one-at-a-time) are off, one switch each | that one line on | Yoshi's Story: the pause menu's lines are readable in a picture of the screen. Each repair comes in a later build, once C has played the games it changes | |
 | Holding Power in a game: the next start opens it again (`00af0f39`). In 20 the note was lost 10 of 10 times in the emulator, so this part must be in | on | Twenty times: hold Power in a game, start, the game opens by itself (`hold.py`). In the emulator first | A real finger on the button (H1 to H4) |
+| The menu's own list of games is empty in the source (`c4d4a30b`), every look built anew | on | The menu before the card's list is read, and each look of C once | |
 | `RESUME GAME: LAST` (`7d26a297`) | a third choice; what a card has now stays | Off, ON and LAST, one start each, timed against 20 | H7 |
 | DraStic is in no build, the card's own copy counts (`a53349b1`) | on. **C needs its copy on the card first**; it has one since 20 went on | One DS game, first start timed against 20 | |
 | Updater: knows `START`, lets files of later builds pass (`cc3f2268`) | on | The update itself | |
 | `bird-ready` clears the loader's count of unfinished starts after applications are ready (`eb08b7cb`) | on; nothing to clear before 22 | The time to ready applications, which must not move | |
 | Gearsystem: one Master System game no longer crashes (`889b15ba`) | on | That game | |
-| In-game menu, performance display | **open**: gaming's report from C decides. `extras.sh` turns them on, the build is the same either way | GM1 to GM12 as far as C can alone | How they look and feel |
+| In-game menu, performance display, with the repairs of `1c7638e5` | **on if gaming's cost numbers from C are fine** | GM1 to GM12 as far as C can alone | How they look and feel |
 | Saves that move with the emulator | on | SC1 to SC3, with a test game | |
 | Quick panel, notices, patches, new background | on | M10, PA1 to PA3, a broken game file, SP6 | How the panel feels |
 | Haptics | off until chosen, as built | The motor's times | Whether it feels good |
@@ -370,3 +371,9 @@ affected: only a release build looks over Wi-Fi.
 8. The known limits in [ALPHA](ALPHA.md) that this build fixes come out only when it is installed.
 9. Before it goes on a unit of ours that has [extras.sh](../tools/device/extras.sh) on: run `sh extras.sh off` there, or
    check that its four names still mean the same. The switches lie on `/storage` and stay through updates.
+10. **Every look anew from the frozen commit**, which has to hold `c4d4a30b`: looks built before it carry the games and media of
+   one person's card in both menu programs and are never published or passed on. The `sign` step builds all of them and refuses a
+   finished file with such a list; `python3 -B tools/apps/names.py OUT/along/apps/*.birdapp` looks once more, also at
+   files from elsewhere. All 64 take 2.4 minutes on the cloud's four cores, checks included (they were built one after the other
+   before, about four times as long); not timed on the Mac. With 21 the new ones go onto C in place of the old, then onto A
+   and B by the same files. `artbook` and `phoebe` are never built by that step: whoever put them on a unit builds them again by name.
