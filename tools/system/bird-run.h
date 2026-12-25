@@ -1505,7 +1505,7 @@ static int session(struct game *g, struct scope *s, const char *request)
     stage("provider-start");
     /* What follows the core's own folder is the title. */
     saves_quiet();
-    size_t owner = sizeof(DATA "/Saves/") + strlen(g->tuple->saves);
+    size_t owner = sizeof(DATA "/Saves/") + (g->app ? 0 : strlen(g->tuple->saves)); /* a book or a film has none */
     if ((!g->app && !adopted(g->tuple, g->saves + owner)) || !owned_saves(g))
         result = 1;
     else if (!g->app && !*g->song && !carried(g->tuple, g->saves + owner, g->path, g->signals))
