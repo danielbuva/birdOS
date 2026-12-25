@@ -60,7 +60,7 @@ After the split, a `START` of the new build that is missing, damaged or refused 
 | --- | --- |
 | Outside an update | `trial.conf` and `extlinux.conf` say the same. Whoever writes the selector (going back, a theme, L2+R2) first makes `trial.conf` name the build that **runs now**, then writes `extlinux.conf`, then makes `trial.conf` the same. Naming the build to come first could leave only a build the loader cannot start: after a cut in a going back to a build from before the split, the loader would read a `trial.conf` naming a build without `START` |
 | "Keep this version", any delete | Only when the word is zero and `extlinux.conf` names the running build |
-| A spare build (`spare.conf`, [LOADER_LOCK](LOADER_LOCK.md)) | Nothing writes it. "Keep" deletes it before the first file of a build goes. L2+R2 does not, which whoever writes it later has to allow for |
+| A spare build (`spare.conf`, [LOADER_LOCK](LOADER_LOCK.md)) | Promotion writes the selector that ran there, only for a build whose selector says `bird.start=1` and `bird.unfinished=1`. "Keep" deletes it before the first file of a build goes. An older updater or L2+R2 may leave one naming a deleted build, and the loader then behaves as without it |
 | A theme while an update waits | Refused. A theme's start archive stays while either selector names it |
 | A screen choice kept in the selector ([UNIT_SETUP](UNIT_SETUP.md)) | `trial.conf` carries it, as the updater keeps it today |
 | A loader without the fallback | Never gets `trial.conf` alone: it would not read it. Today's switch of `extlinux.conf` |
@@ -73,6 +73,13 @@ After the split, a `START` of the new build that is missing, damaged or refused 
 3. The supervisor reads both, and a unit shows a try that starts and one that hangs.
 
 With a theme chosen, the new build's very first start shows our menu; the theme is back from the next one.
+
+### A build's START
+
+No build has one yet. From the first that does, both signed start files say `bird.start=1` in `APPEND`, and signing and
+installing refuse a build where the word and the file don't come together, where the file's head or sum is wrong, or that
+needs a newer locked part than the updater knows (`START_VERSION` in [offline.py](../kernel/rocknix/provision/offline.py)).
+Before the first such build, `check-update-guest.py` from the signed build 20 is owed, on the Mac.
 
 ### Lost words and cuts
 
