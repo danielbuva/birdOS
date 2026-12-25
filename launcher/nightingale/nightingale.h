@@ -98,13 +98,14 @@ static void ng_blend(int x, int y, int width, int height, u32 tone, u32 share) {
 
 /* A mask in one colour. */
 static void ng_mask(int x, int y, const u8 *mask, int width, int height, u32 tone, u32 alpha) {
-    for (int row = 0; row < height; row++) {
-        if (y + row < ng_y0 || y + row >= ng_y1) continue;
+    int left = x < ng_x0 ? ng_x0 - x : 0, right = x + width > ng_x1 ? ng_x1 - x : width;
+    int top = y < ng_y0 ? ng_y0 - y : 0, bottom = y + height > ng_y1 ? ng_y1 - y : height;
+    for (int row = top; row < bottom; row++) {
         u32 *out = ng_back + (u32)(y + row) * NG_W;
         const u8 *from = mask + row * width;
-        for (int column = 0; column < width; column++) {
+        for (int column = left; column < right; column++) {
             u32 a = from[column];
-            if (!a || x + column < ng_x0 || x + column >= ng_x1) continue;
+            if (!a) continue;
             out[x + column] = ng_mix(out[x + column], tone, (a + (a >> 7)) * alpha >> 8);
         }
     }
@@ -115,8 +116,11 @@ static int ng_sin(u32 turn) { return ng_sine[turn & 511U]; }
 static int ng_cos(u32 turn) { return ng_sine[(turn & 511U) + 128U]; }
 
 static u32 ng_root(u64 value) {
+    if (!value) return 0U;
     u64 root = 0U;
-    for (u64 bit = 1ULL << 40; bit; bit >>= 2) {
+    u32 shift = (63U - (u32)__builtin_clzll(value)) & ~1U;
+    if (shift > 40U) shift = 40U;
+    for (u64 bit = 1ULL << shift; bit; bit >>= 2) {
         if (value >= root + bit) {
             value -= root + bit;
             root = (root >> 1) + bit;
@@ -173,13 +177,27 @@ static void ng_ring(int cx, int cy, int radius, u32 tone, u32 alpha) {
         int far = (int)ng_root((u64)wide) + 1;
         long narrow = (long)(radius - 2) * (radius - 2) - dy * dy;
         int near = narrow > 0 ? (int)ng_root((u64)narrow) : 0;
-        for (int side = -1; side <= 1; side += 2)
-            for (int dx = near; dx <= far; dx++) {
-                if (side < 0 && !dx) continue;
-                int d = (int)(((dx * dx + dy * dy - (long)radius * radius) * per) >> 12);
+        long row = dy * dy - (long)radius * radius;
+        u32 *pixels = ng_back + y * NG_W;
+        for (int side = -1; side <= 1; side += 2) {
+            /* The two arc spans can be clipped before choosing coverage. */
+            int first = side < 0 ? cx - ng_x1 + 1 : ng_x0 - cx;
+            int last = side < 0 ? cx - ng_x0 : ng_x1 - 1 - cx;
+            if (first < near) first = near;
+            if (side < 0 && first < 1) first = 1;
+            if (last > far) last = far;
+            for (int dx = first; dx <= last; dx++) {
+                int d = (int)(((dx * dx + row) * per) >> 12);
                 if (d < 0) d = -d;
-                if (d < 256) ng_dot(cx + side * dx, y, tone, (u32)(256 - d) * alpha >> 8);
+                if (d < 256) {
+                    u32 share = (u32)(256 - d) * alpha >> 8;
+                    if (share) {
+                        int x = cx + side * dx;
+                        pixels[x] = ng_mix(pixels[x], tone, share > 256U ? 256U : share);
+                    }
+                }
             }
+        }
     }
 }
 
@@ -216,7 +234,13 @@ static void ng_clear(void) {
         u32 *out = ng_back + (u32)y * NG_W;
         u32 even = ng_sky(y, y & 1), odd = ng_sky(y, !(y & 1));
         u64 pair = (u64)odd << 32 | even;
-        for (int x = ng_x0 & ~1; x < ng_x1; x += 2) *(u64 *)(out + x) = pair;
+        xrgb_quad quad = (xrgb_quad)pair << 64 | pair;
+        int x = ng_x0 & ~1;
+        for (;x+7<ng_x1;x+=8) {
+            *(xrgb_quad *)(out+x) = quad;
+            *(xrgb_quad *)(out+x+4) = quad;
+        }
+        for (;x<ng_x1;x+=2) *(u64 *)(out+x)=pair;
     }
     for (u32 i = 0U; i < 1100U; i++) {
         u32 a = ng_hash(i * 2U + 1U), b = ng_hash(i * 2U + 2U);
@@ -579,32 +603,59 @@ static void ng_moon_draw(int cx, int cy, const u8 *face, int size, long angle) {
     if (cx + halo < ng_x0 || cx - halo >= ng_x1 || cy + halo < ng_y0 || cy - halo >= ng_y1) return;
     u32 fade = (256U << 16) / (u32)(halo * halo - r * r);
     u32 shine = (u32)(lit_share >> 6);
-    for (int y = -halo; y <= halo; y++)
-        for (int x = -halo; x <= halo; x++) {
-            int far = x * x + y * y;
-            if (far <= r * r || far >= halo * halo) continue;
-            u32 share = (u32)(halo * halo - far) * fade >> 16;
-            ng_dot(cx + x, cy + y, 0xf6dcb0U, (share * share >> 8) * shine >> 10);
+    int top = cy - halo > ng_y0 ? cy - halo : ng_y0;
+    int bottom = cy + halo + 1 < ng_y1 ? cy + halo + 1 : ng_y1;
+    /* The open annulus is two exact row spans. Clip before shading;
+     * strict squared-distance endpoints retain the original halo. */
+    if (shine) for (int py = top; py < bottom; py++) {
+        int y = py - cy, yy = y * y;
+        if (yy >= halo * halo) continue;
+        int extent = (int)ng_root((u64)(halo * halo - yy - 1));
+        int inner = yy <= r * r ? (int)ng_root((u64)(r * r - yy)) + 1 : 0;
+        int left = cx - extent, right = cx + extent + 1;
+        if (left < ng_x0) left = ng_x0;
+        if (right > ng_x1) right = ng_x1;
+        u32 *out = ng_back + py * NG_W;
+        for (int side = 0; side < 2; side++) {
+            int begin = side ? cx + inner : left;
+            int end = side ? right : cx - inner + 1;
+            if (!side && !inner) end = cx;
+            if (begin < left) begin = left;
+            if (end > right) end = right;
+            for (int px = begin; px < end; px++) {
+                int x = px - cx, far = x * x + yy;
+                u32 share = (u32)(halo * halo - far) * fade >> 16;
+                u32 a = (share * share >> 8) * shine >> 10;
+                if (a) out[px] = ng_mix(out[px], 0xf6dcb0U, a);
+            }
         }
-    for (int row = 0; row < size; row++) {
+    }
+    u32 bright[256], dark[256];
+    for (u32 grain = 0; grain < 256U; grain++) {
+        bright[grain] = grain << 16 | (grain * 240U / 255U) << 8 | grain * 208U / 255U;
+        dark[grain] = ng_mix(0x1f1a42U, 0x8a80b0U, grain > 150U ? (grain - 150U) / 2U : 0U);
+    }
+    int left = cx - r, y0 = cy - r;
+    int first = y0 < ng_y0 ? ng_y0 - y0 : 0, last = y0 + size > ng_y1 ? ng_y1 - y0 : size;
+    int from = left < ng_x0 ? ng_x0 - left : 0, to = left + size > ng_x1 ? ng_x1 - left : size;
+    for (int row = first; row < last; row++) {
         int y = 2 * row + 1 - size; /* twice the distance from the middle */
         long inside = (long)size * size - (long)y * y;
         if (inside < 0) continue;
         int wide = (int)ng_root((u64)inside << 14); /* half width, 1/256 pixel */
         int term = (int)((long)wide * cosine / 16384);
-        for (int column = 0; column < size; column++) {
-            int x = (2 * column + 1 - size) * 128; /* 1/256 pixel from the middle */
+        u32 *out = ng_back + (y0 + row) * NG_W;
+        const u8 *src = face + row * size;
+        for (int column = from; column < to; column++) {
+            int x = (2 * column + 1 - size) * 128;
             int edge = wide - (x < 0 ? -x : x) + 128;
             if (edge <= 0) continue;
             u32 cover = edge > 256 ? 256U : (u32)edge;
             int past = (waxing ? x - term : -x - term) + 128;
-            u32 lit = past <= 0 ? 0U : past > 256 ? 256U : (u32)past;
-            u32 grain = face[row * size + column];
-            /* Lit: warm ivory. Unlit: earthshine, barely there. */
-            u32 bright = grain << 16 | (grain * 240U / 255U) << 8 |
-                         grain * 208U / 255U;
-            u32 dark = ng_mix(0x1f1a42U, 0x8a80b0U, grain > 150U ? (grain - 150U) / 2U : 0U);
-            ng_dot(cx - r + column, cy - r + row, ng_mix(dark, bright, lit), cover);
+            u32 grain = src[column];
+            u32 tone = past <= 0 ? dark[grain] : past >= 256 ? bright[grain]
+                       : ng_mix(dark[grain], bright[grain], (u32)past);
+            out[left + column] = cover == 256U ? tone : ng_mix(out[left + column], tone, cover);
         }
     }
     ng_ring(cx, cy, r, NG_GOLD, 110U);
@@ -1177,13 +1228,22 @@ static void ng_present(void) {
         for (int part = ng_x0 / 180; part < (ng_x1 + 179) / 180; part++) {
             const u64 *from = (const u64 *)(ng_back + (u32)y * NG_W + (u32)part * 180U);
             u64 sum = 0xcbf29ce484222325ULL;
-            for (u32 i = 0U; i < 90U; i++) sum = (sum ^ from[i]) * 0x100000001b3ULL;
+            /* Keep the same order and hash, with fewer loop branches. */
+            for (u32 i = 0U; i < 88U; i += 4U) {
+                sum = (sum ^ from[i]) * 0x100000001b3ULL;
+                sum = (sum ^ from[i+1]) * 0x100000001b3ULL;
+                sum = (sum ^ from[i+2]) * 0x100000001b3ULL;
+                sum = (sum ^ from[i+3]) * 0x100000001b3ULL;
+            }
+            sum = (sum ^ from[88]) * 0x100000001b3ULL;
+            sum = (sum ^ from[89]) * 0x100000001b3ULL;
             if (known && sum == ng_shown_sum[y][part]) continue;
             ng_shown_sum[y][part] = sum;
             volatile xrgb_quad *to = (volatile xrgb_quad *)(fb + (u64)(u32)y * RG34XX_FB_STRIDE +
                                                             (u64)(u32)part * 720U);
             const xrgb_quad *quad = (const xrgb_quad *)from;
-            for (u32 n = 0U; n < 45U; n++) to[n] = quad[n];
+            for (u32 n = 0U; n < 44U; n += 2U) { to[n] = quad[n]; to[n+1] = quad[n+1]; }
+            to[44] = quad[44];
             BIRD_PROFILE_RECTANGLE(part * 180, y, 180, 1);
         }
     framebuffer_barrier();
