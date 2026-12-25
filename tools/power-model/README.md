@@ -33,12 +33,12 @@ apps that hold a lock, and power offs whose game or save fails, now and then two
 state the model can settle in. The program before the last fix is refused, and so are three models with a rule taken out.
 Deep sleep, `bird-fixed-controls`, `bird-powerstate` and the menu's timer are still only read, not run.
 
-## The empty battery, a plan
+## The empty battery, off
 
 `empty.blood` is [the design](../../docs/LOW_BATTERY.md) of "power empty", written before the code: `bird-powerstate` says it
 once, `bird-standby` saves and switches off. Every order of lid, button, cable (twice), a hold already saving, a hanging game,
-a failed save, music behind the lid, an update and a start afterwards: 307,000 states, no save lost. The code (c98b7a76e, off, on
-`dani/project-thread-kjzht6`) was read against it and has all nine rules. **Each rule is needed;
+a failed save, music behind the lid, an update and a start afterwards: 307,000 states, no save lost. The code (off, on `main` since
+2026-12-25) was read against it and has all nine rules. With the switch off, the replay's 40 random runs of the changed `bird-standby` all fit `model.blood`. **Each rule is needed;
 without it a run is found that breaks:**
 
 1. The words on the pipe are told apart. "Empty" never counts as a wake. Once it is known, a lid or button no longer cancels.
@@ -90,8 +90,8 @@ every action is optional. "Never sleeps" and "doesn't wake" are states with no d
 - At most two dispatches are on their way at once.
 - One lasting stay-awake or stay-on lock, one game. Apps without a game session, downloads and
   dimming are not in it: dimming changes the backlight level, never who is asleep.
-- A battery that empties is not in `model.blood`: today nothing saves, the power chip just cuts. The plan has
-  [a model of its own](#the-empty-battery-a-plan).
+- A battery that empties is not in `model.blood`: in today's builds nothing saves, the power chip just cuts. The code for it has
+  [a model of its own](#the-empty-battery-off).
 - A killed `bird-standby` or `bird-powerstate`, failed writes to the hardware, charger faults,
   passthrough, a local charge-limit unit and the playtime limit (it already refuses to ask a
   sleeping handheld) are not in it.

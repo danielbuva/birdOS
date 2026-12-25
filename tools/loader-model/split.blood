@@ -24,6 +24,7 @@ pub const X_WRONG: u8 = 12u8   // Linux goes on with wrong memory or another car
 pub const B_OLD: u8 = 0u8
 pub const B_NEW: u8 = 1u8
 pub const B_NONE: u8 = 2u8       // torn, missing, or names nothing whole
+pub const B_KEPT: u8 = 3u8       // an older build that ran, kept as a spare
 
 // The trial's word.
 pub const T_NO: u8 = 0u8
@@ -43,6 +44,17 @@ pub const HANGS_FROM_START: u8 = 6u8 // only when START started it
 pub const BAD_KERNEL: u8 = 7u8     // damaged: START and U-Boot both refuse it
 pub const NOT_FOR_UBOOT: u8 = 8u8  // fine, but packed in a way the locked U-Boot doesn't know
 pub const HANGS_ALONE: u8 = 9u8    // both: START hangs and U-Boot can't start it
+pub const DAMAGED_ALONE: u8 = 10u8 // START is there and no good, and U-Boot can't start it
+pub const DAMAGED: u8 = 11u8       // START is there and no good. U-Boot can
+
+// After an unfinished start, a START that is no good: the other selector's.
+pub const SPARE_NEVER: u8 = 0u8
+pub const SPARE_ANY: u8 = 1u8
+pub const SPARE_KNOWN: u8 = 2u8    // not for a build without a START, which is U-Boot's, and not one that failed its try
+pub const SPARE_OWN: u8 = 3u8      // from a selector of its own, which only ever names a build that has run
+
+fn no_start(how: u8) -> bool { how == NO_START || how == DAMAGED || how == DAMAGED_ALONE }
+fn uboot_cannot(how: u8) -> bool { how == NOT_FOR_UBOOT || how == HANGS_ALONE || how == DAMAGED_ALONE }
 
 @derive(Eq, Ord, Hash, Copy)
 pub struct X {
@@ -148,6 +160,15 @@ pub struct Split {
     /// An unfinished start's read that fails at the count's 2 is tried once more.
     pub reads_again: bool = true,
     pub max_cuts: u8 = 2u8,
+    pub spare: u8 = SPARE_OWN,
+    /// Linux keeps the watchdog in every start, or only in a new build's try.
+    pub linux_always: bool = false,
+    /// A try that fails restarts, and never goes to U-Boot.
+    pub try_restarts: bool = true,
+    /// OLD's START may be damaged while U-Boot can't start its kernel.
+    pub damaged_alone: bool = false,
+    /// The clock chip's count takes no change. Only for steps.py.
+    pub count_stuck: bool = false,
 }
 
 fn again(s: X) -> X {
@@ -173,7 +194,7 @@ fn there(s: X, name: u8) -> u8 {
     name
 }
 
-fn ill(s: X, build: u8) -> u8 { if build == B_NEW { s.new } else { s.old } }
+fn ill(s: X, build: u8) -> u8 { if build == B_KEPT { FINE } else if build == B_NEW { s.new } else { s.old } }
 
 // What kernel/bird-boot/step.c answers, with its names and in its order. steps.py compares every answer.
 pub const NEXT_START: u8 = 0u8
@@ -210,12 +231,31 @@ pub fn step_no_uboot(unfinished: u8) -> Step {
 
 /// U-Boot can't start this build: START's head says so, or its selector is one that U-Boot doesn't read. In a try U-Boot is the way to the old one.
 fn alone(m: Split, s: X) -> bool {
-    m.head_says && s.build != B_NONE && ill(s, s.build) >= NOT_FOR_UBOOT || m.second_is_alone && s.main == B_NONE && s.trial != T_TRIED
+    m.head_says && s.build != B_NONE && uboot_cannot(ill(s, s.build)) || m.second_is_alone && s.build != s.main && s.trial != T_TRIED
+}
+
+fn trying(m: Split, s: X) -> bool { m.proven_first && m.try_restarts && s.trial == T_TRIED && s.second != B_NONE }
+
+fn unless_trying(m: Split, s: X, step: Step) -> Step { if trying(m, s) && step.next == NEXT_UBOOT { kept(NEXT_RESTART) } else { step } }
+
+/// The build whose START is taken for one that is no good, or NONE.
+fn spare(m: Split, s: X) -> u8 {
+    if m.spare == SPARE_NEVER || s.before == 0u8 && !m.dead_clock || s.build != s.main || s.main == B_NONE { return B_NONE }
+    if m.spare == SPARE_OWN { return B_KEPT }
+    let b = there(s, s.second)
+    if b == B_NONE || no_start(ill(s, b)) { return B_NONE }
+    if m.spare == SPARE_KNOWN && (there(s, s.build) == B_NONE || ill(s, s.build) == NO_START || s.trial == T_FAILED) { return B_NONE }
+    b
 }
 
 /// What lock.c does with an answer.
 fn obeys(m: Split, s: X, step: Step) -> X {
     let t = s
+    if m.count_stuck && step.write && step.count != s.count && step.next != NEXT_UBOOT {
+        t.watched = false
+        t.at = X_STOPS
+        return t
+    }
     // The count for U-Boot is written when U-Boot is there. A restart in between finds the old one.
     if step.write && (step.next != NEXT_UBOOT) && !m.dead_clock && (step.next != NEXT_STOP || m.starts_over) { t.count = step.count }
     if step.next == NEXT_RESTART { return again(t) }
@@ -299,7 +339,7 @@ fn lock(m: Split, s: X) -> X {
 /// The selector and START were read, or not.
 fn was_read(m: Split, s: X, read: u8) -> X {
     if m.dead_clock { return obeys(m, s, step_uncounted(read, m.tries_unwatched && alone(m, s))) }
-    obeys(m, s, step_read(s.before, read, alone(m, s), m.reads_again))
+    obeys(m, s, unless_trying(m, s, step_read(s.before, read, alone(m, s), m.reads_again)))
 }
 
 /// It runs, and the words go.
@@ -350,17 +390,22 @@ fn goes_on(m: Split, s: X) -> X {
     if s.at == X_LOCK { return lock(m, s) }
     if s.at == X_FILE {
         let b = there(s, s.build)
-        if b == B_NONE || ill(s, b) == NO_START {
+        if b == B_NONE || no_start(ill(s, b)) {
             if !m.checks_file {
                 t.at = X_DARK
                 return t
+            }
+            let other = spare(m, s)
+            if other != B_NONE {
+                t.build = other
+                return was_read(m, t, S_OK)
             }
             return was_read(m, s, S_ODD)
         }
         return was_read(m, s, S_OK)
     }
     if s.at == X_COPY {
-        if s.before == 0u8 { t.count = 0u8 }
+        if s.before == 0u8 && !m.count_stuck { t.count = 0u8 }
         t.at = X_UBOOT
         return t
     }
@@ -368,7 +413,7 @@ fn goes_on(m: Split, s: X) -> X {
         let how = ill(s, s.build)
         // Nothing counts restarts then.
         if m.dead_clock && (how == UNKNOWN || how == BAD_KERNEL || how == BROKEN) { return obeys(m, s, kept(NEXT_UBOOT)) }
-        if how == UNKNOWN || how == BAD_KERNEL { return obeys(m, s, step_back(S_ODD, alone(m, s))) }
+        if how == UNKNOWN || how == BAD_KERNEL { return obeys(m, s, unless_trying(m, s, step_back(S_ODD, alone(m, s)))) }
         if how == BROKEN { return obeys(m, s, step_back(S_BROKEN, alone(m, s))) }
         if how == HANGS || how == HANGS_ALONE { return stops(s) }
         t.at = X_LINUX
@@ -380,7 +425,7 @@ fn goes_on(m: Split, s: X) -> X {
         let tried = if s.count >= 3u8 { 3u8 } else { s.count + 1u8 }
         t.watched = s.count < 2u8 && !m.dead_clock
         t.build = b
-        if b == B_NONE || ill(s, b) == BAD_KERNEL || ill(s, b) >= NOT_FOR_UBOOT {
+        if b == B_NONE || ill(s, b) == BAD_KERNEL || uboot_cannot(ill(s, b)) {
             t.count = tried
             if t.watched { return again(t) }
             t.at = X_BLINKS
@@ -393,7 +438,8 @@ fn goes_on(m: Split, s: X) -> X {
     }
     if s.at == X_LINUX {
         let how = ill(s, s.build)
-        t.watched = s.watched && m.linux_watched
+        // A build that extlinux.conf names has run. The model takes its Linux as watched.
+        t.watched = s.watched && m.linux_watched && (m.linux_always || s.trial == T_TRIED || s.build == s.main)
         if how == LINUX_HANGS || how == HANGS_FROM_START && s.from_start { return stops(t) }
         if owes(m, s) != B_NONE {
             t.at = X_SAYS
@@ -486,15 +532,15 @@ impl verify.Named<Y> for Split {
     }
 }
 
-fn build_name(b: u8) -> str { if b == B_OLD { "OLD" } else if b == B_NEW { "NEW" } else { "none" } }
+fn build_name(b: u8) -> str { if b == B_OLD { "OLD" } else if b == B_NEW { "NEW" } else if b == B_KEPT { "KEPT" } else { "none" } }
 
 impl verify.Model<X, Y> for Split {
     fn init(m: Self, mut out: Vec<X>) {
-        for old: u8 in 0u8..10u8 { for new: u8 in 0u8..10u8 {
+        for old: u8 in 0u8..12u8 { for new: u8 in 0u8..12u8 {
             // OLD has run on this handheld. Its START may be damaged since, or hang from some day on. Its kernel not.
             if m.hopeless != (old == HANGS_ALONE) { continue }
-            if old != FINE && old != HANGS_ALONE && old != NO_START && old != HANGS && old != HANGS_FROM_START && !(old == NOT_FOR_UBOOT && m.not_for_uboot) { continue }
-            if new >= NOT_FOR_UBOOT && !m.not_for_uboot { continue }
+            if old != FINE && old != HANGS_ALONE && old != NO_START && old != HANGS && old != HANGS_FROM_START && old != DAMAGED && !(old == NOT_FOR_UBOOT && m.not_for_uboot) && !(old == DAMAGED_ALONE && m.damaged_alone) { continue }
+            if uboot_cannot(new) && !m.not_for_uboot { continue }
             // The other way back leads through OLD's START: the updater asks for one.
             if old != FINE && !m.proven_first { continue }
             out.push(X { at: X_RUNS, old, new, written: false, old_there: true, main: B_OLD, second: B_NONE, count: 0u8, begun: 0u8,
@@ -625,15 +671,25 @@ fn locked(m: Split, from: X, read_fails: bool, uboot_fails: bool) -> X {
 }
 
 /// Where it ends, the count, the trial's word and the watchdog. For every kind of both builds, count and failed read.
-pub fn where_to(main: u8, second: u8, trial: u8) -> str {
-    let m: Split = .{ dead_clock: trial == 4u8 }
+/// trial 4: a dead clock chip. 5 and 6: the count takes no change, without and with a try.
+pub fn where_to(main: u8, second: u8, trial: u8, rule: u8) -> str {
     let all = ""
-    for old in [FINE, NO_START, UNKNOWN, BROKEN, NOT_FOR_UBOOT] { for new in [FINE, NO_START, UNKNOWN, BROKEN, NOT_FOR_UBOOT] {
+    let kinds = [FINE, NO_START, UNKNOWN, BROKEN, NOT_FOR_UBOOT, DAMAGED]
+    for old in kinds { for new in kinds {
         for count: u8 in 0u8..5u8 { for fails: u8 in 0u8..4u8 {
-            let s = locked(m, X { at: X_LOCK, old, new, written: true, old_there: true, main, second, count, begun: 0u8,
-                trial: if trial == 3u8 { T_FAILED } else if trial == 4u8 { T_NO } else { trial }, wake: false, build: B_NONE, before: 0u8,
-                watched: !m.dead_clock, from_start: false, ram: false, card_same: true, slept: B_NONE, todo: 0u8, starts: 0u8, glitch: false, cuts: 0u8 },
-                fails == 1u8 || fails == 3u8, fails >= 2u8)
+            // A count that can't be written and doesn't hold already is as none.
+            let stuck = trial >= 5u8 && count != 1u8 && (count == 0u8 || trial == 6u8)
+            let m: Split = .{ dead_clock: trial == 4u8 || trial == 5u8 && stuck, count_stuck: trial >= 5u8, spare: rule }
+            let from = X { at: X_LOCK, old, new, written: true, old_there: true, main, second, count, begun: 0u8,
+                trial: if trial == 3u8 { T_FAILED } else if trial == 6u8 { T_ARMED } else if trial >= 4u8 { T_NO } else { trial }, wake: false, build: B_NONE, before: 0u8,
+                watched: !m.dead_clock, from_start: false, ram: false, card_same: true, slept: B_NONE, todo: 0u8, starts: 0u8, glitch: false, cuts: 0u8 }
+            let s = locked(m, from, fails == 1u8 || fails == 3u8, fails >= 2u8)
+            // The try's own word took the change, so this restart comes once.
+            if trial == 6u8 && stuck {
+                s = again(from)
+                s.trial = T_TRIED
+            }
+            if trial >= 5u8 { s.count = count }
             // A restart is the watchdog's.
             let end = if s.at == X_START { if s.build == B_OLD { "So" } else { "Sn" } } else if s.at == X_UBOOT { "U-" } else if s.at == X_STAGE { "R-" } else { "B-" }
             all = "${all} ${end}${s.count}${if s.trial == T_FAILED { 3u8 } else { s.trial }}${if s.watched || s.at == X_STAGE { "w" } else { "-" }}"
