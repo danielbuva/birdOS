@@ -59,7 +59,6 @@ unpack "$inputs/ppsspp-sdl3-3.4.18.tar.gz" sdl3
 unpack "$inputs/ppsspp-sdl3-ttf-3.2.2.tar.gz" sdl3-ttf
 if [[ $1 == providers ]]; then
     unpack "$inputs/box64.tgz" box64
-    unpack "$inputs/drastic.tar.gz" drastic
 fi
 unpack /inputs/hotkey.tgz hotkey
 cmake_opts=(-G Ninja -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake

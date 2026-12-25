@@ -6,8 +6,7 @@
 #
 # After those come the lines with a name in front. PSP: PPSSPP and what it opens before its
 # first picture, when a PSP game was played last (psp-start-list.txt, same branch).
-# NDS: DraStic, its touch library and SDL2. A build without DraStic must leave these three
-# lines out: the build stops when a file named here is missing.
+# NDS: the person's own DraStic on the card, if they added one, our touch library and SDL2.
 # kiosk: what shows every program but RetroArch.
 # small: our own player (apps/player), read before all others while it is on.
 /usr/bin/bird-scope
@@ -106,7 +105,7 @@ PSP /usr/config/ppsspp/assets/ui_images/drop_shadow.png
 PSP /usr/config/ppsspp/assets/ui_images/icon_gold.png
 PSP /usr/config/ppsspp/assets/ui_images/psp_display.png
 PSP /usr/config/ppsspp/assets/ui_images/retroachievements_logo.png
-NDS /usr/config/drastic/drastic
+NDS /storage/bird-data/DraStic/drastic
 NDS /usr/lib/libdrastouch.so
 NDS /usr/lib/libSDL2-2.0.so.0
 kiosk /usr/lib/libwlroots-0.19.so

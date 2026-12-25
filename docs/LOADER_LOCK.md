@@ -43,7 +43,9 @@ Also in the final file: the [fallback for a build that hangs](LOADER_SAFETY.md).
 | Size | 20.7 KB, 4 of them the memory map and the gap before it | 120 KB with both unpackers, 43 less without zstd (R) |
 | Changes with | Never | Each update, like the kernel |
 
-- **No time lost.** These bytes are read at every start already, only from another place. New are one lookup and one read, about 0.4 ms (E).
+- **What it costs.** These bytes are read at every start already, only from another place. From memory on A (2026-12-25, 12 starts, 3 of a kind) every
+  1,000 bytes cost 0.042 ms, and looking `START` up, opening and checking it 0.9 ms. Both parts together are 16 KB larger than one (0.7 ms). So the split alone is
+  about 1.6 ms later (calculated, no real start yet). What `START` itself saves since is in the [list below](#not-in-the-loader-any-more-each-can-come-with-an-ordinary-update).
   Against it stand 43 KB of zstd (R, 1.8 ms) that a build with a kernel in two halves doesn't carry any more.
 - **If the file is missing, damaged or needs a newer** agreement, U-Boot starts at once, as for an unknown kernel today. If it hangs, the watchdog and the
   count lead there.
@@ -104,12 +106,13 @@ With F1 these need no decision before the lock. Without F1 every one of them wou
 
 | Idea | Gain | State |
 | --- | ---: | --- |
-| [Linux waits for the archive](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives), not the loader | 29 ms, 33 with two halves (M, from memory) | Written, already in `43ded73e`. The card-cut trial passed 3 of 3 on A, 2026-12-25. On in main for the build after 20 |
+| [Linux waits for the archive](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives), not the loader | 29 ms, 33 with two halves (M, from memory) | Written, already in `43ded73e`. The card-cut trial passed 3 of 3 on A, 2026-12-25. Off in build 21, on in the build that goes with the new loader |
 | [Kernel split](KERNEL_SPLIT.md) | nothing at today's sizes (M) | Stopped, off |
 | Device tree packed: 49,524 bytes become about 9,000 (R) | 1.7 ms (E) | **New.** Unpacked while the kernel is read. The panel wakes 1 ms later, which nobody waits for |
-| A kernel in one piece is read before its chain in the file table is checked, because its checksum decides anyway | about 1 ms (E), two or three reads | **New** |
-| Processor voltage set during the first card read, not before it | 0.4 ms (R, 14 bytes on the power chip's bus) | **New** |
-| Kernel's first sector not read twice: the selector says what kind it is | 0.25 ms | Known, kept until now to protect the panel |
+| The sectors of the file table that the kernel and the archive need come in one read each, not eight sectors at a time | about 1.5 ms (E): five or six commands less at 1 KiB clusters | **Written, in `START`,** emulator only. Reading the kernel before its chain is checked would save one more, but a kernel in pieces would then always go the slow way |
+| Processor voltage set while the card sends the device tree, not before it | 0.3 to 0.5 ms (R, 14 bytes on the power chip's bus) | **Written, in `START`,** emulator only |
+| Kernel's first sector not read twice: its first 16 KB say what kind it is, before the panel is touched | 0.25 ms | **Written, in `START`,** emulator only |
+| `START` uses the locked part's memory map, not its own | 0.2 to 0.3 ms: 4 to 8 KB less to read | **Written, in `START`,** emulator only |
 | [Turns of 16 KB](../kernel/bird-boot/README.md#two-halves-on-two-cores) instead of 64 | under 1 ms, only with the late archive | Known |
 | Idle cores do Linux's memory work | up to 10 ms (E), partly gained in Linux since | [After the split](BOOT_TECHNIQUES.md#never-judged-before-today) |
 | Any denser packing of the kernel | 0.3% left in this format (M) | Its unpacker travels with the build |

@@ -16,6 +16,9 @@ with tempfile.TemporaryDirectory() as name:
     selector = out / "extlinux.conf"
     release = "v1.2.3-test"
     plain = (ROOT / "kernel/rocknix/stock-root/extlinux.conf").read_text().replace("v0.0.0-unbuilt", release)
+    # A build with a START also has to say when it runs. The selector does so again when the new loader comes.
+    if " bird.unfinished=1 " not in plain:
+        plain = plain.replace(f" bird_release={release} ", f" bird_release={release} bird.unfinished=1 ")
     rest = b"\1\0\0\0" + b"program" * 40
     good = b"STRT" + zlib.crc32(rest).to_bytes(4, "little") + rest
 

@@ -75,9 +75,9 @@
     "shared": [],
     "id": "nds",
     "part": "ds",
-    "bytes": 8069120,
+    "bytes": 131072,
     "name": "Nintendo DS",
-    "desc": "DraStic, by Exophase.",
+    "desc": "Add your own DraStic. It is not included.",
     "covers": [
      "nds"
     ]
@@ -3346,7 +3346,7 @@
    "id": "nds",
    "group": "standalone",
    "name": "Nintendo DS (DraStic)",
-   "desc": "Standalone DraStic.",
+   "desc": "Plays DS games once you add your own DraStic. It is not included.",
    "packs": [
     "ds"
    ],

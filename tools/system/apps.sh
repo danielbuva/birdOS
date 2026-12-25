@@ -43,6 +43,9 @@ apps_prepare_frontend_inputs() {
     tar -xOf "$inputs/patches.tgz" --wildcards \
         '*/projects/ROCKNIX/packages/rocknix/sources/scripts/setsettings.sh' >setsettings.sh
 }
+# A game's sound falls to silence and rises again instead of breaking off (docs/AUDIO_SESSION.md, "Clicks at a
+# game's edges"). Off until a build with it has been heard on C and leaving a game was timed.
+soft_edge=0
 # The caller has changed into the extracted RetroArch directory.
 apps_patch_frontend() {
     local recipe=$1 contract=$2 patch
@@ -89,6 +92,7 @@ apps_patch_frontend() {
     recipe_git_apply "$recipe/bird-early.patch"
     # Only the core options somebody chose are written down (docs/GAMING_STACK.md#core-options-on-a-card).
     recipe_git_apply "$recipe/bird-options.patch"
+    if (( soft_edge )); then recipe_git_apply "$recipe/sound-soft-edge.patch"; fi
     cp "$recipe/bird-menu.h" "$recipe/bird-menu-plane.h" "$recipe/bird-zoom.h" .
     cp "${GAME_MENU:-$recipe/../../apps/game-menu}/game-menu.h" bird-game-menu.h
     cp "$cheevos/emulator/bird-cheevos.h" .

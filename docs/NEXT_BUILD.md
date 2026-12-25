@@ -79,7 +79,8 @@ A slower start, game start, return or power off is a fault like any other.
 loader is left alone, the start's files are tried through exactly C's loader first, and the first real restart waits until C has nothing urgent to do.
 
 **Which steps to run** says `tools/system/changed-steps.py BUILT`, because no step after the base notices a changed recipe by itself
-([why](SOURCE_SYSTEM_HANDOFF.md#reuse-before-rebuilding)). What it can't place counts as changed. For 21 every step after the base runs.
+([why](SOURCE_SYSTEM_HANDOFF.md#reuse-before-rebuilding)). What it can't place counts as changed.
+`release.sh` keeps in the volume which commit each step was built from, and packs nothing that is out of date. For 21 every step after the base runs.
 
 ### When something is at fault
 
@@ -220,7 +221,7 @@ Until the freeze says otherwise 21 may replace 15 and newer, as 20 does.
 
 - **Base, both ABIs:** Buildroot 2025.02.21, glibc, FFmpeg 6.1.7, curl 8.24, libarchive 3.8.12, wlroots
   patch. Everything after it is built again for that reason.
-- **Kernel:** `folder_pages`, `loop_read_only`, `closed_list`, `small_parts`, `zstd_registers`, `copy_ahead`, `power_chip_first`, `packet_numbers`, `early_records`, `records_beside`, `card_find` and `late_archive` (with its two words in the selector, [why safe with older loaders](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives)) on; the watchdog's driver
+- **Kernel:** `folder_pages`, `loop_read_only`, `closed_list`, `small_parts`, `zstd_registers`, `copy_ahead`, `power_chip_first`, `packet_numbers`, `early_records`, `records_beside` and `card_find` on (`late_archive` is off until the new loader comes, [why](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives)); the watchdog's driver
   last; two security patches, the pin supply patch, `exfat-new-file.patch`. All other start switches stay off.
   Three more save reading but change the modules' checksums, so only a whole build can try them on A: `nameless`
   ([23 ms](KERNEL_SPECIALIZATION.md#names-and-unused-exports)), `unused_calls_off` and `only_a53`, 35 ms together (E). A build of our own for A with
@@ -328,10 +329,10 @@ SYSTEM now. The rule: what only a background job uses never goes into `bird/`.
   into the container. Fixed. `test-recipe-mounts.py` now checks every file a recipe names.
 - **Backup and sync against emulator choices:** they copied only the usual emulator's save. Fixed on `main`.
 - **Sega CD's three files** were three saves to the sync. Fixed on `main`.
-- **One plane above the game, three that want it** (planes looked at on C, 2026-12-25; the rest from the source, **open**): a bezel, the
-  performance display and the in-game menu. Turning the performance display on makes a chosen bezel vanish until the game ends.
-  In 21 the menu and the display come first and bezels stay off.
-  Until the display is drawn into the bezel's own picture, no list for a person says "display with a bezel", and GM5 can't pass.
+- **One plane above the game, three that want it** (planes looked at on C, 2026-12-25): a bezel, the performance display and
+  the in-game menu. The display took the plane from a chosen bezel until the game ended. Repaired on `main`, on a pretend
+  display only: with a bezel the text is drawn into the bezel's own picture, and the menu borrows the plane and gives it back.
+  In 21 the menu and the display still come first. PD1 and GM5 on C say whether bezels may be on as well.
 
 - **The menu program looked over its size limit**, in the cloud only: clang 18 writes it 4.3 KB larger than the
   Mac's compiler. The limits had been raised for that. They now count for the shipping compiler and are 2.5 KB lower;

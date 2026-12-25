@@ -12,4 +12,5 @@ unsigned int lab_place(int which);
 #define FIRST		lab_place(0)
 #define UBOOT_SECTOR	lab_place(1)
 #define SELECTOR	"/trial.con"
+#define SPARE		"/spare.con"
 #endif

@@ -115,7 +115,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert len(offer["entries"]) == len(audited["locked_inputs"])
     assert not offer["cache_checked"] and not offer["can_publish"]
     by_id = {e["file"]: e for e in offer["entries"]}
-    for key in ("assets.tgz", "providers/drastic.tar.gz", "providers/reader-mupdf.tar", "providers/koreader.zip"):
+    for key in ("assets.tgz", "providers/reader-mupdf.tar", "providers/koreader.zip"):
         assert by_id[key]["disposition"] == "held", key
     assert offer["final_bundle_bytes"] is None
     empty = root/"empty"

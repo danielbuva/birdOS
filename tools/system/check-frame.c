@@ -167,7 +167,7 @@ static void picture(const char *folder, const char *name, const struct bird_view
    int x, y;
    snprintf(path, sizeof(path), "%s/%s.ppm", folder, name);
    CHECK((file = fopen(path, "wb")));
-   bird_frame_draw(plane, 720, v, frame, effect, bird_frame_tint(system));
+   bird_frame_draw(plane, 720, v, frame, effect, bird_frame_tint(system), &(struct bird_box){0});
    fprintf(file, "P6 720 480 255\n");
    for (y = 0; y < 480; y++)
       for (x = 0; x < 720; x++)
@@ -277,6 +277,49 @@ int main(int argc, char **argv)
    for (int i = 0; i < 10; i++)
       bird_frame_step_at(card, CRTC, &gba, false);
    CHECK(!fake.sets && !fake.on);
+
+   /* A guest: the display engine fetches its box too, and nothing of ours is
+    * ever drawn there, not even for one picture. */
+   {
+      const struct bird_box guest = { 484, 4, 232, 74 };
+      const struct { const char *look; struct bird_view v; int x, y, w, h; } parts[] = {
+         { "shell grid *\n", gb, 0, 0, 720, 480 },
+         { "off scanlines *\n", view(597, 448, 256, 224), 61, 4, 655, 460 },
+         { "off grid *\n", view(720, 480, 240, 160), 0, 0, 720, 480 },
+         { "slate off *\n", view(720, 480, 240, 160), 484, 4, 232, 74 },
+      };
+      for (unsigned n = 0; n < sizeof(parts) / sizeof(*parts); n++)
+      {
+         struct bird_view one = parts[n].v;
+         reset(parts[n].look);
+         CHECK(bird_frame_read("/storage/roms/GB/a.gb"));
+         CHECK(bird_frame_ready(card, CRTC, 720, 480));
+         bird_frame.guest = guest;
+         for (int y = 0; y < guest.h; y++)
+            for (int x = 0; x < guest.w; x++)
+               bird_frame.map[(size_t)(guest.y + y) * bird_frame.pitch + guest.x + x] = 0xabcd;
+         for (int i = 0; i < 6; i++)
+         {
+            /* Its place changes, the game is zoomed, and it is back. */
+            one.y = parts[n].v.y + (i == 2);
+            bird_frame_step_at(card, CRTC, &one, i == 3 || i == 4);
+            if (i == 3 || i == 4)
+               CHECK(fake.on && fake.x == guest.x && fake.y == guest.y && fake.w == guest.w && fake.h == guest.h);
+            else if (i != 2)
+               CHECK(fake.on && fake.x == parts[n].x && fake.y == parts[n].y && fake.w == parts[n].w && fake.h == parts[n].h);
+            for (int y = 0; y < guest.h; y++)
+               for (int x = 0; x < guest.w; x++)
+                  CHECK(at(guest.x + x, guest.y + y) == 0xabcd);
+         }
+         CHECK(fake.sets == 4);                    /* a step of the zoom sets nothing again */
+         /* The guest goes: the frame is whole again, or nothing is shown. */
+         memset(&bird_frame.guest, 0, sizeof(bird_frame.guest));
+         bird_frame_step_at(card, CRTC, &one, false);
+         CHECK(at(600, 6) != 0xabcd && fake.on == (n != 3));
+         bird_frame_step_at(card, CRTC, &one, true);
+         CHECK(!fake.on);
+      }
+   }
 
    /* A TV, a kernel without a plane above, a refusal: the game goes on. */
    reset("slate off *\n");

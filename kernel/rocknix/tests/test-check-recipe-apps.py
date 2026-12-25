@@ -168,6 +168,17 @@ print('generated fixture')
     assert (retro / "bird-cheevos.h").read_text() == "cheevos fixture\n"
     assert (retro / "bird-cheevos-store.h").read_text() == "store fixture\n"
 
+    # Off, the click repair isn't even looked for. On, it comes last.
+    script = (recipe / "apps.sh").read_text()
+    assert script.count("\nsoft_edge=0\n") == 1
+    (recipe / "apps.sh").write_text(script.replace("\nsoft_edge=0\n", "\nsoft_edge=1\n"))
+    following = previous.replace("stage=bird-options", "stage=bird-options, sound-soft-edge")
+    (recipe / "sound-soft-edge.patch").write_text(diff("notes.txt", previous, following))
+    work = fresh("frontend-soft-edge")
+    stage_app(inputs, work, "frontend", recipe, contract, bird)
+    assert (work / "retroarch/notes.txt").read_text() == following
+    (recipe / "apps.sh").write_text(script)
+
     # Bad context must fail the real shared Git patch call and stop before
     # following patches or generation. No specially crafted input beyond
     # an ordinary mismatched trusted text patch.

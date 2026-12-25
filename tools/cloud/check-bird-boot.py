@@ -140,7 +140,7 @@ _start: ldr     x9, =0x07000118
 ROUNDS = 4                  # of check/stress.h: two through the caches, two from RAM
 
 
-def trial(work, image, files, lab, form='lab'):
+def trial(work, image, files, lab, form='lab', spare=None):
     """What trial.py puts on a unit: its files and U-Boot in one piece on the card. None of ours stay."""
     trials = runpy.run_path(str(BOOT.parent / 'uboot-fast/jump/trial.py'))
     folder, place = work / 'release', 5 << 20    # behind BIRD
@@ -154,7 +154,7 @@ def trial(work, image, files, lab, form='lab'):
     start = files.get('START')
     if start and form == 'stress':
         start = (work / form / 'START').read_bytes()
-    _, disk, uboot_at = trials['image'](folder, uboot=(work / 'uboot').read_bytes(), start=start)
+    _, disk, uboot_at = trials['image'](folder, uboot=(work / 'uboot').read_bytes(), start=start, spare=spare)
     with open(image, 'r+b') as file:
         file.seek(UBOOT_SECTOR * 512)
         file.write(bytes(4096))
@@ -467,7 +467,11 @@ def main():
         elif TWO:
             cases += (
                 ('from memory, START is damaged', {'START': bytes(good['START'][:-1]) + b'?'}, {'lab': 'way back'}, theirs, 0),
-                ('from memory, no START', {'START': None}, {'lab': 'way back'}, theirs, 0)) + two_parts(good['START'], bytes(damaged), (work / 'lz4').read_bytes(), update)
+                ('from memory, no START', {'START': None}, {'lab': 'way back'}, theirs, 0),
+                ('from memory, START is damaged, with a spare', {'START': bytes(good['START'][:-1]) + b'?'},
+                 {'lab': 'way back', 'spare': good['START'], 'count': 0x42534604}, ours, 0),
+                ('from memory, START hangs', {'START': signed(good['START'], at=struct.unpack_from('<Q', good['START'], 16)[0] - 0x4a100000, instruction=0x14000000)},
+                 {'lab': 'way back'}, theirs, 1)) + two_parts(good['START'], bytes(damaged), (work / 'lz4').read_bytes(), update)
         only, times = os.environ.get('ONLY'), int(os.environ.get('TIMES', 1))    # some cases, or one of them often
         for name, change, options, who, restarts in cases * times:
             if only and not re.search(only, name):
@@ -498,7 +502,7 @@ def main():
             lost = start[options['lost']] if options.get('lost') else 0
             dead = start[options['dead']] if options.get('dead') else 0
             if options.get('lab'):
-                trial(work, image_file, files, options['lab'], 'stress' if options.get('stress') else 'lab')
+                trial(work, image_file, files, options['lab'], 'stress' if options.get('stress') else 'lab', options.get('spare'))
             stage = 'stage'
             if options.get('trial'):
                 stage = 'stage-trial'

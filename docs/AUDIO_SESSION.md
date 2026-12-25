@@ -325,7 +325,8 @@ A pause shorter than one turn of the graph fills the ring to its half again, whi
 
 [check-sound-edges.py](../tools/cloud/check-sound-edges.py) plays an even tone through a real RetroArch and sound
 server on a computer, with a late picture every 0.8 s, two pauses and an end in each of six games: **66 clicks
-before, none after**, the same 16 s of tone. Next: a build with it, heavy N64 and Dreamcast games on C, Crazy Taxi going on from a
+before, none after**, the same 16 s of tone (again with `main` of 2026-12-25). `soft_edge=1` in
+[apps.sh](../tools/system/apps.sh) switches it on. Next: a build with it, heavy N64 and Dreamcast games on C, Crazy Taxi going on from a
 position (B39, where two ways to begin meet), dani's ears.
 
 **PSP, DS and ports** play through the PulseAudio server, so their edges are smoothed there, in

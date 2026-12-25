@@ -7,6 +7,31 @@ from an emulated guest unless they say C.
 SYSTEM is a zstd squashfs file on the exFAT data partition, mounted through
 a loop device. A program start goes page fault, squashfs, loop, exFAT, card.
 
+## What one card request costs
+
+Measured on A, build 20 at its menu, 2026-12-25: 200 direct reads of each kind with
+[card-request](../tools/bench/card-request.c), twice, equal to a few µs. Medians in µs.
+"In a row" starts where the read before it ended.
+
+| One request | 4 KB | 16 KB | 64 KB | 128 KB |
+| --- | ---: | ---: | ---: | ---: |
+| In a row, whole | 444 | 976 | 3,128 | 5,901 |
+| Scattered, whole | 601 | 1,128 | 3,276 | 6,044 |
+| of it the bytes on the bus | 170 | 678 | 2,776 | 5,485 |
+| Another request already waits, in a row | 397 | 916 | 3,050 | 5,799 |
+
+- **The card itself takes most of it:** 0.21 ms from the command to the first byte in a row, 0.36 ms elsewhere.
+  The bytes then come at 24 MB/s, close to the bus's limit.
+- **Linux takes 32 µs of a small request** (12 to ask, 3 to the answer, 3 for the interrupt, 14 back), and 12 µs between two when the next one
+  waits. A request path of our own could save at most that, about 5 ms of a game's 245 reads.
+- **An idle core adds about 40 µs:** the same read is that much shorter while another program keeps the handheld awake.
+- **So fewer requests is what pays:** a small read that joins its neighbour saves 0.24 ms, and 0.38 ms if it lay elsewhere. For a first game with
+  2.7 MB in 245 reads the bytes take 0.11 s and the requests 0.06 to 0.09 s on top (calculated, if nothing else could run meanwhile). In one piece in
+  play order those 0.06 to 0.09 s are the most there is to win from the card.
+
+The guest results below assumed 0.15 and 0.5 ms for a request. The real ones are 0.22 to 0.27 and 0.38 to 0.43 ms: an emulated card charges too
+little for reads in a row and too much for the others.
+
 ## What changed
 
 | Change | Why |

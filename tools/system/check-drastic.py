@@ -26,7 +26,13 @@ def check(root, starter):
     (defaults / "config/drastic.cfg").write_text(
         "hires_3d = 1\nthreaded_3d = 1\nfix_main_2d_screen = 0\nbackup_in_savestates = 1\n"
         "firmware.language = 1\n")
-    executable(defaults / "drastic", """
+    # The person's copy on the card (bird-drastic.h).
+    own = root / "storage/bird-data/DraStic"
+    (own / "system").mkdir(parents=True)
+    for name in ("game_database.xml", "drastic_logo_0.raw", "drastic_logo_1.raw",
+                 "system/drastic_bios_arm7.bin", "system/drastic_bios_arm9.bin"):
+        (own / name).write_text("theirs " + name)
+    executable(own / "drastic", """
 [[ -d backup && -d savestates && -f "$1" && $SDL_TOUCH_MOUSE_EVENTS == 0 ]] || exit 2
 if [[ -f $LAB/system.cfg ]]; then
     [[ $DSHOOK_SHADER == lcd && $DSHOOK_MIC_THRESH == 2 ]] || exit 3
@@ -91,14 +97,26 @@ sed() { [[ $1 == -i ]] || exit 3; shift; command sed -i '' "$@"; }
     assert not profile.exists() and not list(profile.parent.glob("drastic.*"))
     launch()
     old = profile / "drastic"
-    assert old.is_symlink() and old.samefile(defaults / "drastic")
-    old.unlink()
+    assert not old.exists() and not old.is_symlink()
+    for name in ("game_database.xml", "drastic_logo_0.raw", "system/drastic_bios_arm9.bin"):
+        copied = profile / name
+        assert not copied.is_symlink() and copied.read_text() == "theirs " + name
+    assert not (profile / "usrcheat.dat").exists()
+    theirs_before = {p: (p.stat().st_mtime_ns, p.read_bytes()) for p in own.rglob("*") if p.is_file()}
+    (profile / "game_database.xml").write_text("changed here")
     old.write_text("prior executable")
     launch()
+    assert (profile / "game_database.xml").read_text() == "changed here"
+    # Power cut right after the copy: an empty file is copied again.
+    for name in ("game_database.xml", "system/drastic_bios_arm7.bin"):
+        (profile / name).write_bytes(b"")
+    launch()
+    for name in ("game_database.xml", "system/drastic_bios_arm7.bin"):
+        assert (profile / name).read_text() == "theirs " + name
     assert old.read_text() == "prior executable"
     old.unlink()
     launch()
-    assert not old.exists()
+    assert theirs_before == {p: (p.stat().st_mtime_ns, p.read_bytes()) for p in own.rglob("*") if p.is_file()}
     backup, slots = profile / "backup", profile / "savestates"
     assert backup.samefile(roms / "NDS") and slots.samefile(roms / "savestates/nds")
     cfg = profile / "config/drastic.cfg"

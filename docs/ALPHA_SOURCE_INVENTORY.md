@@ -31,6 +31,9 @@ archives/inputs** (158 common, boot, provider, reader, ABI and core inputs
 plus 13 port inputs), rejected unknown and stale review records and imported
 a synthetic legal-info manifest without exposing its local source path.
 
+**DraStic is no longer a build input (2026-12-25):** no build carries it, and
+what this page records about its archive is history.
+
 **DraStic notice:** DraStic emulator by **Exophase**. Redistribution
 permission is **unconfirmed**; credit is not permission. Keep this row
 separate from source-built software and record the exact owner's
