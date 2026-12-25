@@ -158,13 +158,37 @@ static void wx_paint(u32 *to) {
             u32 *out = to + y * INK_SW;
             float t = (float)k * 0.25f;
             const float *a = wx_grid[j], *b = wx_grid[j + 1];
-            int left = (int)((a[0] + (b[0] - a[0]) * t) * 32768.0f);
+            /* Interpolate each grid column once with the same arithmetic,
+             * four at a time. The cell painter then works in integers. */
+            typedef float wx_float4 __attribute__((vector_size(16), aligned(4), may_alias));
+            typedef int wx_int4 __attribute__((vector_size(16), aligned(4), may_alias));
+            int field[WX_GX], at = 0;
+            for (; at + 4 <= WX_GX; at += 4) {
+                wx_float4 aa = *(const wx_float4 *)(a + at), bb = *(const wx_float4 *)(b + at);
+                *(wx_int4 *)(field + at) = __builtin_convertvector((aa + (bb - aa) * t) * 32768.0f, wx_int4);
+            }
+            for (; at < WX_GX; at++) field[at] = (int)((a[at] + (b[at] - a[at]) * t) * 32768.0f);
+            int left = field[0];
             for (int i = 1; i < WX_GX; i++) {
-                int right = (int)((a[i] + (b[i] - a[i]) * t) * 32768.0f);
-                if (left < 40 * 256 && right < 40 * 256) {
-                    out[0] = out[1] = out[2] = out[3] = lut[0];
-                    out += WX_CELL;
-                    left = right;
+                int right = field[i];
+                if ((left < 40 * 256 && right < 40 * 256) ||
+                    (left >= 232 * 256 + 3 && right >= 232 * 256 + 3)) {
+                    int low = left < 40 * 256, end = i + 1;
+                    if (low) {
+                        while (end < WX_GX && field[end] < 40 * 256) end++;
+                    } else {
+                        while (end < WX_GX && field[end] >= 232 * 256 + 3) end++;
+                    }
+                    typedef u32 wx_quad __attribute__((vector_size(16), aligned(4), may_alias));
+                    u32 c = lut[low ? 0 : 232];
+                    wx_quad colour = {c, c, c, c};
+                    for (; i + 2 <= end; i += 2, out += 8) {
+                        *(wx_quad *)out = colour;
+                        *(wx_quad *)(out + 4) = colour;
+                    }
+                    if (i < end) { *(wx_quad *)out = colour; out += 4; }
+                    i = end - 1;
+                    left = field[i];
                     continue;
                 }
                 int v = left, step = (right - left) >> 2;
@@ -192,6 +216,33 @@ static void wx_paint(u32 *to) {
                 }
                 left = right;
             }
+        }
+    }
+}
+
+/* Waxwing's icons always use the common half-size masks at full alpha.
+ * Keep the vertical weighted values at full precision, then scale across. */
+static void wx_icon(int cx, int cy, u32 icon, int size, u32 tone) {
+    enum { W = XMB_ICON_SIZE / 2 };
+    int x = cx - size / 2, y = cy - size / 2;
+    int from = x < 0 ? -x : 0, to = x + size > ink_w ? ink_w - x : size;
+    if (size <= 0 || from >= to) return;
+    const u8 *mask = xmb_icons_half + icon * W * W;
+    u32 step = ((u32)W << 16) / (u32)size;
+    for (int row = y < ink_top ? ink_top - y : 0; row < size && y + row < ink_end; row++) {
+        u32 v = (u32)row * step, fy = v >> 8 & 255U;
+        const u8 *upper = mask + (v >> 16) * W;
+        const u8 *lower = (v >> 16) + 1U < W ? upper + W : upper;
+        u16 vertical[W + 1];
+        for (int i = 0; i < W; i++)
+            vertical[i] = (u16)(upper[i] * (256U - fy) + lower[i] * fy);
+        vertical[W] = vertical[W - 1];
+        u32 *out = ink_to + (y + row) * ink_w;
+        u32 u = (u32)from * step;
+        for (int col = from; col < to; col++, u += step) {
+            u32 at = u >> 16, fx = u >> 8 & 255U;
+            u32 a = (vertical[at] * (256U - fx) + vertical[at + 1U] * fx) >> 16;
+            if (a) out[x + col] = ink_mix(out[x + col], tone, a);
         }
     }
 }
@@ -231,7 +282,7 @@ static void wx_rows(const struct wx_pour *p, int home) {
         else if (item < ITEM_SYSTEM || item >= ITEM_CATEGORY) name = ink_name(name, small, sizeof(small));
         else name = ink_system(name, small, sizeof(small));
         if (home || item >= ITEM_NODE) {
-            ink_icon(x + 8, y, ink_item_icon(item), 24,
+            wx_icon(x + 8, y, ink_item_icon(item), 24,
                      lit ? WX_DARK : ink_mix(p->wax_top, INK_TEXT, 60U));
             x += 34;
         }
@@ -256,7 +307,7 @@ static void wx_rows(const struct wx_pour *p, int home) {
             /* A long name keeps the smaller letters and shows more of itself. */
             if (lit && ink_width(font, name) > right - x - (star ? 28 : 0)) font = &ink_mid;
             int end = ink_text(font, x, y, name, ink, right - x - (star ? 28 : 0));
-            if (star) ink_icon(end + 16, y, XI_STAR, 16, lit ? WX_DARK : p->wax_top);
+            if (star) wx_icon(end + 16, y, XI_STAR, 16, lit ? WX_DARK : p->wax_top);
         }
     }
     if (count > WX_ROWS) {
@@ -333,7 +384,7 @@ static void wx_hero(u32 item) {
                list_known(node->target)) {
         behind = list_count(node->target);
     }
-    ink_icon(WX_HEROX, WX_HEROY - (behind || item < ITEM_MEDIA ? 20 : 0), ink_item_icon(item), 76,
+    wx_icon(WX_HEROX, WX_HEROY - (behind || item < ITEM_MEDIA ? 20 : 0), ink_item_icon(item), 76,
              WX_DARK);
     if (behind) {
         u32 n = append_number(small, 0U, behind);
@@ -455,6 +506,38 @@ static int wx_row_line(void) {
     return count ? wx_line_of(selection, count) : WX_ROW0;
 }
 
+/* Preserve the exact dirty-row grouping, with four-pixel comparisons
+ * and two quad copies per iteration for the full-width bands. */
+static void wx_show(const u32 *from, int y, int h) {
+    const xrgb_quad *in = (const xrgb_quad *)(from + y * INK_SW);
+    volatile xrgb_quad *out = (volatile xrgb_quad *)(fb + (u64)y * RG34XX_FB_STRIDE);
+    for (int i = 0; i < INK_SW * h / 4; i += 2) {
+        out[i] = in[i];
+        out[i + 1] = in[i + 1];
+    }
+    BIRD_PROFILE_RECTANGLE(0, y, INK_SW, h);
+}
+
+static void wx_present(const u32 *to, const u32 *was, int shown) {
+    int y = 0;
+    while (y < INK_FOOT) {
+        int from = y;
+        while (y < INK_FOOT) {
+            const xrgb_quad *a = (const xrgb_quad *)(to + y * INK_SW);
+            const xrgb_quad *b = (const xrgb_quad *)(was + y * INK_SW);
+            if (shown) {
+                int i = 0;
+                while (i < INK_SW / 4 && !((a[i] ^ b[i]) | (a[i + 1] ^ b[i + 1]))) i += 2;
+                if (i == INK_SW / 4) break;
+            }
+            y++;
+        }
+        if (y > from) wx_show(to, from, y - from);
+        else y++;
+    }
+    framebuffer_barrier();
+}
+
 static void wx_frame_at(u64 now) {
     int shown = wx_at.shown, line = wx_row_line();
     if (wx_at.started && now < wx_at.started + WX_MS) {
@@ -468,7 +551,7 @@ static void wx_frame_at(u64 now) {
         wx_at.drip = line;
     }
     wx_compose(0);
-    ink_present(wx_back[!wx_at.flip], wx_back[wx_at.flip], shown);
+    wx_present(wx_back[!wx_at.flip], wx_back[wx_at.flip], shown);
     wx_at.flip = !wx_at.flip;
 }
 
@@ -531,7 +614,7 @@ static int look_startup(void) {
 #else
     (void)ink_text(&ink_big, 22, 30, ink_title(menu_node[MENU_NODE_HOME].label, (char[24]){0}, 24), wx_pour_of(MENU_NODE_PLAY)->wax_top, 200);
 #endif
-    ink_show(wx_back[1], 0, INK_FOOT);
+    wx_show(wx_back[1], 0, INK_FOOT);
     pending_render_invalid = 0U;
     framebuffer_barrier();
     return 1;
