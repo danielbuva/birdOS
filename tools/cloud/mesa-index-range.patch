@@ -1,0 +1,180 @@
+--- /dev/null
++++ b/src/panfrost/shared/pan_bird_upload_range.h
+@@ -0,0 +1,96 @@
++/* SPDX-License-Identifier: MIT
++ * Experimental CPU-upload range record, not wired into resource lifetime.
++ */
++#ifndef PAN_BIRD_UPLOAD_RANGE_H
++#define PAN_BIRD_UPLOAD_RANGE_H
++#include <stdbool.h>
++#include <stddef.h>
++#include <stdint.h>
++#include <string.h>
++
++struct pan_bird_extrema {
++   uint32_t lo, hi, next_lo, next_hi;
++};
++
++struct pan_bird_upload_range {
++   uint64_t offset, size;
++   unsigned widths;  /* bits 0/1/2: index widths 1/2/4 */
++   struct pan_bird_extrema e[3];
++};
++
++static inline void
++pan_bird_upload_forget(struct pan_bird_upload_range *r)
++{
++   r->widths = 0;
++}
++
++/* CPU data is still available: never map the GPU resource in this helper.
++ * Caller may publish only after confirmed successful upload. The interval
++ * is exact; no conservative whole-buffer substitution for a subdraw.
++ * If ownership or write completion is uncertain, forget and do not record.
++ */
++static inline void
++pan_bird_upload_record(struct pan_bird_upload_range *r,
++                       uint64_t offset, size_t size, const void *data)
++{
++   pan_bird_upload_forget(r);
++   if (!data || !size || offset > UINT64_MAX - size)
++      return;
++   r->offset = offset;
++   r->size = size;
++   const unsigned char *bytes = data;
++   for (unsigned w = 0; w < 3; w++) {
++      const unsigned width = 1u << w;
++      if (offset % width || size % width)
++         continue;
++      struct pan_bird_extrema e = { UINT32_MAX, 0, UINT32_MAX, 0 };
++      for (size_t i = 0; i < size; i += width) {
++         uint32_t v;
++         if (width == 4) {
++            memcpy(&v, bytes+i, 4);
++         } else if (width == 2) {
++            uint16_t n;
++            memcpy(&n, bytes+i, 2);
++            v = n;
++         } else {
++            v = bytes[i];
++         }
++         if (v < e.lo) { e.next_lo = e.lo; e.lo = v; }
++         else if (v > e.lo && v < e.next_lo) e.next_lo = v;
++         if (v > e.hi) { e.next_hi = e.hi; e.hi = v; }
++         else if (v < e.hi && v > e.next_hi) e.next_hi = v;
++      }
++      r->e[w] = e;
++      r->widths |= 1u << w;
++   }
++}
++
++static inline bool
++pan_bird_upload_lookup(const struct pan_bird_upload_range *r,
++                       uint64_t offset, unsigned count, unsigned width,
++                       bool restart, uint32_t restart_index,
++                       unsigned *lo, unsigned *hi)
++{
++   if (!count || (width != 1 && width != 2 && width != 4))
++      return false;
++   unsigned w = width == 4 ? 2 : width == 2 ? 1 : 0;
++   if (!(r->widths & (1u << w)) || offset != r->offset ||
++       (uint64_t)count * width != r->size)
++      return false;
++   const struct pan_bird_extrema *e = &r->e[w];
++   uint32_t low = e->lo, high = e->hi;
++   /* Excluding a single restart token only changes an extreme when that
++    * token was itself the extreme. If all values are restart, match
++    * u_vbuf's width-dependent empty sentinel exactly. */
++   if (restart && low == high && low == restart_index) {
++      low = width == 1 ? UINT8_MAX : width == 2 ? UINT16_MAX : UINT32_MAX;
++      high = 0;
++   } else if (restart) {
++      if (low == restart_index) low = e->next_lo;
++      if (high == restart_index) high = e->next_hi;
++   }
++   *lo = low;
++   *hi = high;
++   return true;
++}
++#endif
+--- a/src/panfrost/shared/pan_minmax_cache.h
++++ b/src/panfrost/shared/pan_minmax_cache.h
+@@ -28,6 +28,7 @@
+ #define H_PAN_MINMAX_CACHE
+
+ #include "util/u_transfer.h"
++#include "pan_bird_upload_range.h"
+
+ #define PANFROST_MINMAX_SIZE 64
+
+@@ -36,6 +37,7 @@
+    uint64_t values[PANFROST_MINMAX_SIZE];
+    unsigned size;
+    unsigned index;
++   struct pan_bird_upload_range upload;
+ };
+
+ bool panfrost_minmax_cache_get(struct panfrost_minmax_cache *cache,
+@@ -49,4 +51,16 @@
+ void panfrost_minmax_cache_invalidate(struct panfrost_minmax_cache *cache,
+                                       struct pipe_transfer *transfer);
+
++/* Experimental API: no production call site. Resource owner must first
++ * prove a successful private CPU upload and all write/invalidation paths. */
++void panfrost_minmax_cache_note_upload(struct panfrost_minmax_cache *cache,
++                                      uint64_t offset, size_t size,
++                                      const void *data);
++void panfrost_minmax_cache_forget_upload(struct panfrost_minmax_cache *cache);
++bool panfrost_minmax_cache_uploaded(const struct panfrost_minmax_cache *cache,
++                                  unsigned start, unsigned count,
++                                  unsigned width, bool restart,
++                                  uint32_t restart_index,
++                                  unsigned *min_index, unsigned *max_index);
++
+ #endif
+--- a/src/panfrost/shared/pan_minmax_cache.c
++++ b/src/panfrost/shared/pan_minmax_cache.c
+@@ -103,6 +103,9 @@
+    if (!(transfer->usage & PIPE_MAP_WRITE))
+       return;
+
++   /* Any observed write drops the upload record conservatively. */
++   pan_bird_upload_forget(&cache->upload);
++
+    unsigned valid_count = 0;
+
+    for (unsigned i = 0; i < cache->size; ++i) {
+@@ -124,3 +127,33 @@
+    cache->size = valid_count;
+    cache->index = 0;
+ }
++
++void
++panfrost_minmax_cache_note_upload(struct panfrost_minmax_cache *cache,
++                                 uint64_t offset, size_t size,
++                                 const void *data)
++{
++   if (cache)
++      pan_bird_upload_record(&cache->upload, offset, size, data);
++}
++
++void
++panfrost_minmax_cache_forget_upload(struct panfrost_minmax_cache *cache)
++{
++   if (cache)
++      pan_bird_upload_forget(&cache->upload);
++}
++
++bool
++panfrost_minmax_cache_uploaded(const struct panfrost_minmax_cache *cache,
++                              unsigned start, unsigned count,
++                              unsigned width, bool restart,
++                              uint32_t restart_index,
++                              unsigned *min_index, unsigned *max_index)
++{
++   return cache && pan_bird_upload_lookup(&cache->upload,
++                                          (uint64_t)start * width,
++                                          count, width, restart,
++                                          restart_index,
++                                          min_index, max_index);
++}

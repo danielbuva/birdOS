@@ -8,8 +8,8 @@ as references and possible fallbacks.
 
 ## Verified source and decision
 
-The independent system imports Mesa 24.0.9 through Buildroot 2025.02.20
-([package hash](https://github.com/buildroot/buildroot/blob/2025.02.20/package/mesa3d/mesa3d.hash)).
+The independent system imports Mesa 24.0.9 through Buildroot 2025.02.21
+([package hash](https://github.com/buildroot/buildroot/blob/2025.02.21/package/mesa3d/mesa3d.hash)).
 The official Mesa and Buildroot archive hashes are pinned by the checker
 below. The ten Buildroot Mesa patches and the two birdOS Mesa patches
 have no overlapping target files.
@@ -48,7 +48,7 @@ have no overlapping target files.
 
 Host verification, with already obtained official archives (no network):
 ```sh
-python3 tools/cloud/check-mesa-index-diag.py mesa-24.0.9.tar.xz buildroot-2025.02.20.tar.xz
+python3 tools/cloud/check-mesa-index-diag.py mesa-24.0.9.tar.xz buildroot-2025.02.21.tar.xz
 python3 tools/cloud/check-mesa-index-diag.py --host-only
 ```
 SHA256 checks, target overlap checks, exact zero-fuzz apply, and C11
@@ -160,3 +160,55 @@ Instrumentation is not a timing candidate.
    No improvement in pictures/s can repair broken audio, inaccurate
    pictures, or a regression in other workloads. An absent counter,
    unsupported feature or guest-only pass is not hardware evidence.
+
+## Experimental: exact CPU-upload interval, inactive
+
+`tools/cloud/mesa-index-range.patch` adds a bounded 72-byte record to
+the existing Panfrost cache type. No recipe selects it, and no upload or
+draw call site invokes the new API. It uses only the still-available CPU
+bytes, not an uncached GPU read. All three possible aligned widths are
+recorded because a later draw supplies the index type. Two distinct
+extrema on each side suffice to exclude any single primitive-restart
+value, including a custom token; all-restart results match Mesa's
+width-specific empty sentinel. Lookup accepts only the exact uploaded
+byte interval, width, and count; no whole-buffer estimate is substituted
+for a subdraw. The record is discarded on any observed write transfer,
+and a new confirmed partial upload replaces the entire record. No new
+allocation, runtime search, or raw data shadow is needed.
+
+**Verified host / ARM64 guest, not a GPU result.** With the pinned
+Mesa archive:
+
+```sh
+python3 tools/cloud/check-mesa-index-range.py mesa-24.0.9.tar.xz
+```
+
+The checker applies the patch without fuzz and calls the actual
+`u_vbuf_get_minmax_index_mapped` source as the oracle. Native GCC and
+AArch64 Cortex-A53 cross-build/QEMU both checked 14,440 exact recorded
+ranges and 9,145 fallback comparisons: 8/16/32-bit widths, fixed/custom
+restart, repeated/empty/restart-only lists, subranges, nonzero offsets,
+reinterpretation and changed uploads. The existing cache wrapper's
+read-transfer retention, write-transfer invalidation and explicit
+forget paths are also exercised using a small transfer stub. The complete ARM64 Mesa build also linked with all ten pinned
+Buildroot patches, the two existing Bird patches, the counting patch and
+this dormant API (GCC 14.2, Meson 1.7.0, Cortex-A53; libgallium_dri.so
+SHA-256 4ccca311457e0c5f31185a5007d97b603fb6a37cd1cc7158c08ab1d5cf16b766).
+This is not GL draw-path coverage: caller-supplied bounds, indirect draws,
+multi-draw intervals, user indices and any unproved resource ownership
+must retain their current scan paths until integration is proven.
+
+**Needs-owner-review:** `pan_resource.c` owns successful uploads,
+resource creation, maps and BO lifecycle. Only its owner can connect
+the record after confirmed private CPU ownership and successful
+transfer, and clear it before map/write/copy/orphan/discard/GPU writes
+or imported/exported/shared/persistent ownership. No new lookup should
+be used before that audit; a missed update can yield wrong geometry.
+A successful allocation or API submission alone is not proof the
+bytes reached the resource. The ordinary GL threaded draw path packs
+start/count into min/max fields, so do not change that path or bypass
+already-provided bounds. Preserve all current synchronization and
+unknown-path fallbacks. Compute cost (up to three linear passes across
+the upload bytes), extra record memory, and actual hit rate must be
+weighed against avoided uncached scans with real workloads before
+selection. Do not infer a physical latency gain from the host tests.
