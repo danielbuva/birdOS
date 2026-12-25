@@ -47,6 +47,32 @@ release g fetch fetch && release g cores cores || fail 'one step alone'
 [[ $(grep -v '^docker \(build\|image\)' "$CALLS" | tail -3 | cut -d' ' -f1,2 | tr '\n' ,) = 'docker run,stage cores,docker run,' ]] || fail 'the record of a step'
 ! FAIL=cores release g cores cores || fail 'a failed step passed'
 [[ $(tail -1 "$CALLS") = 'stage cores' ]] || fail 'a failed step left a record'
+# The older output goes first, in both volumes, only this step's, and only where the base has a record.
+cat >"$work/bin/docker" <<'STUB'
+#!/bin/bash
+if [[ $1 = ps ]]; then [[ $* != *"=${BUSY:-none}" ]] || echo abc; exit; fi
+[[ $1 = run && ( $* = *' clear '* || $* = *' same '* ) ]] || exit 0
+for a; do case $a in *:/work) volume=${a%:/work} ;; *:/work:ro) volume=${a%:/work:ro} ;; *:/record:ro) record=${a%:/record:ro} ;; esac; done
+while [[ $1 != -ec ]]; do shift; done
+script=${2//\/record/$VOLUMES/$record}; shift 2
+bash -ec "${script//\/work/$VOLUMES/$volume}" "$@"
+STUB
+export VOLUMES=$work/volumes; mkdir -p "$VOLUMES"/test-pair{,-armhf}/{apps,clients,box86,compat,cores,root}/x
+release i fetch fetch && release i apps apps || fail 'a step without a record'
+[[ -d $VOLUMES/test-pair/apps && -d $VOLUMES/test-pair-armhf/compat ]] || fail 'an output went from a volume without a record'
+mkdir "$VOLUMES/test-pair/built"; echo one >"$VOLUMES/test-pair/built/base"
+! release i apps apps || fail 'a pair without its name'
+mkdir "$VOLUMES/test-pair-armhf/built"; echo test-pair >"$VOLUMES/test-pair/built/pair"
+echo other >"$VOLUMES/test-pair-armhf/built/pair"
+! release i apps apps || fail 'the -armhf volume of another pair'
+grep -q 'test-pair-armhf does not say' "$work/said" || fail 'it does not say which volume is wrong'
+echo test-pair >"$VOLUMES/test-pair-armhf/built/pair"
+! BUSY=test-pair-armhf release i apps apps || fail 'a container in the volume'
+[[ -d $VOLUMES/test-pair/apps && -d $VOLUMES/test-pair-armhf/compat ]] || fail 'something went although it was refused'
+release i apps apps || fail 'a step again'
+[[ $(cd "$VOLUMES" && echo */*) = 'test-pair-armhf/built test-pair-armhf/cores test-pair-armhf/root test-pair/built test-pair/cores test-pair/root' ]] || {
+    ls "$VOLUMES"/*; fail 'another output went, or an old one stayed'; }
+printf '#!/bin/bash\necho "docker $1 $2" >>"$CALLS"\n[[ "$*" != *" tar cf - "* ]] || tar cf - -T /dev/null\n' >"$work/bin/docker"
 # Nothing is packed from an output that is out of date.
 ! STALE=1 release h system system || fail 'an old output was packed'
 grep -q '^--check one base= boot= cores= apps= providers=$' "$CALLS" || fail 'nobody asked how old the outputs are'
