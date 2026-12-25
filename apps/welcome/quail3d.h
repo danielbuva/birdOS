@@ -8,12 +8,14 @@
  * outline, one curl, one body colour, yellow beak and feet, and the feather
  * says what it feels.
  *
- *     quail_do(QUAIL_HOP_IN, 360, 230, now);
+ *     quail_do(QUAIL_FLY_IN, 360, 230, now);
  *     wait = quail_draw(now);      after your own drawing; restores what it covers
  *     quail_beak(60);              from the voice, whenever it likes
  *     quail_forget();              you drew the whole screen again: call it before quail_draw
  *
- * Any quail_do takes over from where the bird is, so a press never waits. */
+ * It goes from place to place on its wings and lands on a perch nobody sees; on one
+ * it folds them, and now and then tilts or ruffles. Any quail_do takes over from
+ * where the bird is, in the air too, so a press never waits. */
 #ifndef QUAIL3D_H
 #define QUAIL3D_H
 #include "bird-kit.h"
@@ -27,13 +29,13 @@
 #define QUAIL_RINGS 0x7552
 
 enum quail_move {
-    QUAIL_IDLE, QUAIL_HOP_IN, QUAIL_WALK, QUAIL_LEAVE,  /* x, y: where its feet go */
+    QUAIL_IDLE, QUAIL_FLY_IN, QUAIL_FLY, QUAIL_FLY_OUT, /* x, y: where its feet go */
     QUAIL_LOOK, QUAIL_POINT,                            /* x, y: what it is about */
     QUAIL_TALK, QUAIL_GLAD, QUAIL_SURPRISED             /* to the person */
 };
 
 #define QUAIL_SCALE 0.78f   /* screen pixels to a unit of the brand's drawing */
-#define QUAIL_LW (248 * 78 / 100 / QUAIL_PIXEL)
+#define QUAIL_LW (336 / QUAIL_PIXEL)       /* room for the open wings */
 #define QUAIL_LH (300 * 78 / 100 / QUAIL_PIXEL)
 #define QUAIL_FOOT (QUAIL_LH - 24 / QUAIL_PIXEL)    /* the row of ours its feet stand on */
 #define QUAIL_PI 3.14159265f
@@ -61,9 +63,13 @@ struct q_ease { float at, speed, to; };
 static struct {
     enum quail_move move;
     int64_t begun, clock, blink;
-    float x, y, from_x, to_x, to_y, from_y, up, hop;
-    int hops, hop_at;
-    struct q_ease heading, twist, pitch, tall, size, sway, open, feather[6][3];
+    float x, y, from_x, to_x, to_y, from_y, up;
+    float vx, vy, from_vx, from_vy;     /* so that a new flight goes on from the old one */
+    float flight, length, beat;         /* seconds flown and to fly, where the wings are */
+    int64_t flutter, fidget;            /* wings out until then; the next small movement */
+    int fidgets;
+    bool flying;
+    struct q_ease heading, twist, pitch, tall, size, sway, open, spread, glide, feather[6][3];
     bool smile, here, moving;
     int beak;
     int saved_x, saved_y, saved_w, saved_h;
@@ -163,6 +169,58 @@ static float q_radius(float up)
     return 0;
 }
 
+static void q_folded_wings(float out)
+{
+    for (int hand = -1; hand <= 1; hand += 2) {
+        static const float edge[5][2] = { { 6, 58 }, { -22, 62 }, { -56, 46 }, { -30, 24 }, { 2, 30 } };
+        int id = hand < 0 ? Q_WING : Q_WING2;
+        struct q_point rim[5], foot[5], middle = q_place(hand * (out + 11), 44, -20);
+        for (int n = 0; n < 5; n++) {
+            rim[n] = q_place(hand * (out + 2), edge[n][1], edge[n][0]);
+            foot[n] = q_place(hand * (out - 8), 56 + (edge[n][1] - 56) * 0.9f, edge[n][0] * 0.9f);
+        }
+        for (int n = 0; n < 5; n++) {
+            q_triangle(rim[n], rim[(n + 1) % 5], middle, id, q_shade(rim[n], rim[(n + 1) % 5], middle));
+            q_quad(foot[n], foot[(n + 1) % 5], rim[(n + 1) % 5], rim[n], id);
+        }
+    }
+}
+
+/* A point of an open wing: s out along it, f forward. It bends at Q_ELBOW, and the outer
+ * part follows the inner one a little late, which is what makes a beat look like one. */
+#define Q_ELBOW 50
+static struct q_point q_on_wing(int hand, float root, float s, float f, float inner, float outer)
+{
+    float near = s < Q_ELBOW ? s : Q_ELBOW, far = s - near;
+    float side = root + near * cosf(inner) + far * cosf(outer);
+    float up = 66 + near * sinf(inner) + far * sinf(outer);
+    return q_place(hand * side, up, f - 6);
+}
+
+/* Open wings: short and broad with a pointed tip, one leaf shape and no finger feathers. A burst
+ * of beats, a glide on stiff wings a little lowered, and a flare to land. */
+static void q_open_wings(float out)
+{
+    static const float inner[4][2] = { { 0, 30 }, { Q_ELBOW, 38 }, { Q_ELBOW, -40 }, { 0, -34 } };
+    static const float outer[5][2] = { { Q_ELBOW, 38 }, { 92, 24 }, { 120, -14 }, { 88, -40 }, { Q_ELBOW, -40 } };
+    float open = q.spread.at > 1.15f ? 1.15f : q.spread.at;
+    float a = 0.2f + 0.7f * sinf(q.beat), b = 0.15f + 0.95f * sinf(q.beat - 0.8f);
+    a += (0.05f - a) * q.glide.at, b += (-0.12f - b) * q.glide.at;
+    for (int hand = -1; hand <= 1; hand += 2) {
+        int id = hand < 0 ? Q_WING : Q_WING2;
+        struct q_point p[5], middle = q_on_wing(hand, out - 10, 24 * open, -2, a, b);
+        for (int n = 0; n < 4; n++)
+            p[n] = q_on_wing(hand, out - 10, inner[n][0] * open, inner[n][1], a, b);
+        for (int n = 0; n < 4; n++)
+            q_triangle(p[n], p[(n + 1) & 3], middle, id, q_shade(p[n], p[(n + 1) & 3], middle));
+        middle = q_on_wing(hand, out - 10, 76 * open, -8, a, b);
+        for (int n = 0; n < 5; n++)
+            p[n] = q_on_wing(hand, out - 10, outer[n][0] * open, outer[n][1], a, b);
+        for (int n = 0; n < 5; n++)
+            q_triangle(p[n], p[(n + 1) % 5], middle, id, q_shade(p[n], p[(n + 1) % 5], middle));
+    }
+}
+
 /* Corners stand out a little and sides in a little, so the outline keeps its width. */
 #define Q_CORNER (1 + 0.55f * (1 / cosf(QUAIL_PI / QUAIL_SIDES) - 1))
 
@@ -218,21 +276,11 @@ static void q_shape(void)
     for (int n = 0; n < 4; n++)
         q_triangle(base[n], base[(n + 1) & 3], tip, Q_BODY, q_shade(base[n], base[(n + 1) & 3], tip));
 
-    /* The wings lie on the sides. */
-    float flat = cosf(QUAIL_PI / QUAIL_SIDES) * Q_CORNER, out = 82 * flat;
-    for (int hand = -1; hand <= 1; hand += 2) {
-        static const float edge[5][2] = { { 6, 58 }, { -22, 62 }, { -56, 46 }, { -30, 24 }, { 2, 30 } };
-        int id = hand < 0 ? Q_WING : Q_WING2;
-        struct q_point rim[5], foot[5], middle = q_place(hand * (out + 11), 44, -20);
-        for (int n = 0; n < 5; n++) {
-            rim[n] = q_place(hand * (out + 2), edge[n][1], edge[n][0]);
-            foot[n] = q_place(hand * (out - 8), 56 + (edge[n][1] - 56) * 0.9f, edge[n][0] * 0.9f);
-        }
-        for (int n = 0; n < 5; n++) {
-            q_triangle(rim[n], rim[(n + 1) % 5], middle, id, q_shade(rim[n], rim[(n + 1) % 5], middle));
-            q_quad(foot[n], foot[(n + 1) % 5], rim[(n + 1) % 5], rim[n], id);
-        }
-    }
+    float flat = cosf(QUAIL_PI / QUAIL_SIDES) * Q_CORNER;
+    if (q.spread.at > 0.2f)
+        q_open_wings(82 * flat);
+    else
+        q_folded_wings(82 * flat);
 
     /* The beak: a small point that opens as an O. Nothing below it. */
     float face = q_radius(60) * flat, open = q.open.at;
@@ -245,7 +293,7 @@ static void q_shape(void)
 
     /* Feet: two flat blocks. In a hop they hang. */
     for (int hand = -1; hand <= 1; hand += 2) {
-        float hang = q.up > 2 ? -5 : 0, step = q.up > 2 ? hand * 5 : 0, stiff = q_high;
+        float hang = q.flying ? 7 : 0, step = q.flying ? -18 : 0, stiff = q_high;
         q_high = 1;
         struct q_point p[8];
         for (int n = 0; n < 8; n++)
@@ -391,9 +439,11 @@ static void quail_do(enum quail_move move, int x, int y, int64_t now)
             for (int n = 0; n < 3; n++)
                 q.feather[i][n].at = q.feather[i][n].to;
         q.x = x, q.y = y, q.here = true;
-        q.clock = now, q.blink = now + 1700;
-        if (move == QUAIL_HOP_IN)
-            q.x = x < KIT_W * 2 / 3 ? -90 : KIT_W + 90;
+        q.clock = now, q.blink = now + 1700, q.fidget = now + 4000;
+        if (move == QUAIL_FLY_IN) {
+            q.y = -16;                      /* straight down from above the screen */
+            q.spread.at = 1;
+        }
         q_face(0.42f);
         q.heading.at = q.heading.to, q.twist.at = q.twist.to;
     }
@@ -402,21 +452,24 @@ static void quail_do(enum quail_move move, int x, int y, int64_t now)
     q.size.to = move == QUAIL_SURPRISED ? 1.5f : 1;
     q.pitch.to = 0;
     q.tall.to = 1;
-    q.hops = q.hop_at = 0;
+    q.flutter = 0;
+    q.fidget = now + 4000;
     way = x > q.x ? 1 : -1;
     switch (move) {
-    case QUAIL_HOP_IN: case QUAIL_WALK: case QUAIL_LEAVE: {
-        float far = fabsf(x - q.x), high = fabsf(y - q.y);
+    case QUAIL_FLY_IN: case QUAIL_FLY: case QUAIL_FLY_OUT: {
+        float far = sqrtf((x - q.x) * (x - q.x) + (y - q.y) * (y - q.y));
         q.from_x = q.x, q.from_y = q.y, q.to_x = x, q.to_y = y;
-        q.hops = (int)(fmaxf(far, high) / 74 + 0.9f);
-        if (!q.hops) q.hops = 1;
-        q.hop = 0;
-        q_face(way * 1.05f);
+        q.from_vx = q.vx, q.from_vy = q.vy;
+        q.length = move == QUAIL_FLY_IN ? 0.55f : 0.45f + far / 1500;
+        q.flight = 0;
+        q.flying = true;
+        q_face(fabsf(x - q.x) < 40 ? 0.15f : way * 0.45f);      /* both wings show */
         q_feel(F_REST);
+        q.pitch.to = 0.14f;
         break;
     }
     case QUAIL_LOOK:
-        q_face(way * 0.95f);
+        q_face(way * 0.8f);
         q_feel(F_REST);
         q.pitch.to = fminf(0.16f, fmaxf(-0.1f, (y - (q.y - 60)) * 0.0012f));
         break;
@@ -427,52 +480,64 @@ static void quail_do(enum quail_move move, int x, int y, int64_t now)
         q.pitch.to = 0.17f;
         break;
     case QUAIL_GLAD:
+        /* A flutter of the wings where it sits. */
         q_face(q.heading.to < 0 ? -0.3f : 0.3f);
         q_feel(F_SPRING);
-        q.from_x = q.to_x = q.x, q.from_y = q.to_y = q.y, q.hops = 2, q.hop = 0;
+        q.flutter = now + 700;
         break;
     case QUAIL_SURPRISED:
         q_face(q.heading.to < 0 ? -0.25f : 0.25f);
         q_feel(F_BANG);
-        q.from_x = q.to_x = q.x, q.from_y = q.to_y = q.y, q.hops = 1, q.hop = 0;
+        q.flutter = now + 260;
         break;
     default:
         q_face(q.heading.to < 0 ? -0.35f : 0.35f);
         q_feel(F_REST);
+    }
+    /* Stopped in the air by something that goes nowhere: it stays where it is. */
+    if (move != QUAIL_FLY_IN && move != QUAIL_FLY && move != QUAIL_FLY_OUT) {
+        q.flying = false;
+        q.vx = q.vy = 0;
     }
 }
 
 /* One step of 1/120 second. */
 static void q_step(void)
 {
-    float squash = 1;
+    const float dt = 1 / 120.0f;
     q.up = 0;
-    if (q.hops) {
-        /* A hop: crouch, fly, land. Little ones in place, longer ones on the way. */
-        bool on_way = q.move == QUAIL_WALK || q.move == QUAIL_HOP_IN || q.move == QUAIL_LEAVE;
-        float length = on_way ? 0.34f : 0.36f, high = on_way ? 26 : q.move == QUAIL_SURPRISED ? 16 : 30;
-        q.hop += 1 / 120.0f / length;
-        if (q.hop >= 1) {
-            q.hop = 0;
-            if (++q.hop_at >= q.hops)
-                q.hops = 0, q.x = q.to_x, q.y = q.to_y;
-        }
-        if (q.hops) {
-            float t = (q.hop - 0.2f) / 0.62f;
-            t = t < 0 ? 0 : t > 1 ? 1 : t;
-            float done = (q.hop_at + t) / q.hops, x = q.x;
-            q.x = q.from_x + (q.to_x - q.from_x) * done, q.y = q.from_y + (q.to_y - q.from_y) * done;
-            q.up = 4 * t * (1 - t) * high;
-            squash = t <= 0 ? 0.88f : t >= 1 ? 0.88f : 1.07f;
-            q.sway.speed += (q.x - x) * -3.2f;
-            q.sway.speed += t <= 0 || t >= 1 ? 1.4f : -0.6f;
+    q.sway.to = 0;
+    if (q.flying) {
+        q.flight += dt;
+        float t = q.flight / q.length;
+        if (t >= 1) {
+            q.x = q.to_x, q.y = q.to_y;
+            q.tall.speed -= 2.2f;           /* it settles onto the perch */
+            quail_do(QUAIL_IDLE, 0, 0, q.clock);
         } else {
-            squash = 0.9f;
-            if (q.move == QUAIL_HOP_IN || q.move == QUAIL_WALK)
-                quail_do(QUAIL_IDLE, 0, 0, q.clock);
+            /* A soft curve: from the speed it had, to rest, dipping a little on the way. */
+            float t2 = t * t, t3 = t2 * t, dip = q.from_y < 0 ? 0 : 34 * sinf(t * QUAIL_PI) * sinf(t * QUAIL_PI);
+            float from = 2 * t3 - 3 * t2 + 1, going = (t3 - 2 * t2 + t) * q.length, to = 3 * t2 - 2 * t3;
+            float x = from * q.from_x + going * q.from_vx + to * q.to_x;
+            float y = from * q.from_y + going * q.from_vy + to * q.to_y + dip;
+            q.vx = (x - q.x) / dt, q.vy = (y - q.y) / dt;
+            q.x = x, q.y = y;
+            q.sway.to = fminf(22, fmaxf(-22, q.vx * -0.035f));
+            if (t > 0.82f)
+                q.pitch.to = -0.12f;        /* it rears back to land */
         }
     }
-    q.tall.to = squash;
+    q.glide.to = q.flying && q.flight > q.length * 0.45f && q.flight < q.length * 0.7f;
+    q_pull(&q.glide, 300, 32);
+    bool wings = q.flying ? q.flight < q.length * 0.93f : q.clock < q.flutter;
+    q.spread.to = wings ? 1 : 0;
+    if (q.spread.at > 0.05f) {
+        q.beat += dt * 2 * QUAIL_PI * 3.4f;
+        if (q.flying)
+            q.up = 6 * sinf(q.beat + 1.9f) * fminf(1, q.spread.at);
+    } else
+        q.beat = 0;
+    q.tall.to = 1;
     int64_t since = q.clock - q.begun;
     if (q.move == QUAIL_POINT && since > 420) {
         /* Three small pecks towards it, then it holds still. */
@@ -483,7 +548,7 @@ static void q_step(void)
     q.open.to = open;
     q_pull(&q.heading, 150, 19), q_pull(&q.twist, 70, 11), q_pull(&q.pitch, 260, 24);
     q_pull(&q.tall, 620, 27), q_pull(&q.size, 420, 34), q_pull(&q.sway, 170, 9);
-    q_pull(&q.open, 1500, 70);
+    q_pull(&q.open, 1500, 70), q_pull(&q.spread, 240, 27);
     q.sway.speed -= q.heading.speed * 0.5f;
     for (int i = 0; i < 6; i++)
         for (int n = 0; n < 3; n++)
@@ -492,7 +557,7 @@ static void q_step(void)
 
 static bool q_calm(void)
 {
-    bool busy = q.hops || (q.move == QUAIL_POINT && q.clock - q.begun < 1700) || (q.move == QUAIL_SURPRISED && q.clock - q.begun < 1700) ||
+    bool busy = q.flying || q.clock < q.flutter || q_busy(&q.spread, 0.04f) || (q.move == QUAIL_POINT && q.clock - q.begun < 1700) || (q.move == QUAIL_SURPRISED && q.clock - q.begun < 1700) ||
         q_busy(&q.heading, 0.01f) || q_busy(&q.twist, 0.01f) || q_busy(&q.pitch, 0.005f) || q_busy(&q.tall, 0.004f) ||
         q_busy(&q.size, 0.01f) || q_busy(&q.sway, 0.4f) || q_busy(&q.open, 0.03f);
     for (int i = 0; i < 6; i++)
@@ -507,6 +572,14 @@ static int quail_draw(int64_t now)
         return -1;
     if (now - q.clock > 250)
         q.clock = now - 8;      /* it was still, or the lid was shut */
+    /* Sitting still it is still alive: now and then a tilt of the head, or a ruffle. */
+    if (!q.flying && now >= q.fidget) {
+        if (q.fidgets++ & 1)
+            q.spread.speed += 5, q.sway.speed += 60;
+        else
+            q.twist.speed += 5, q.pitch.speed += 0.9f;
+        q.fidget = now + 3600 + (now * 7919 & 1023);
+    }
     for (; q.clock + 8 <= now; q.clock += 8)
         q_step();
     if (now >= q.blink + 130)
@@ -549,8 +622,9 @@ static int quail_draw(int64_t now)
         }
         kit_changed(x0, y0, x1 - x0, y1 - y0);
     }
-    if (!q_calm() || now >= q.blink)
+    int64_t next = q.fidget < q.blink ? q.fidget : q.blink;
+    if (!q_calm() || now >= next)
         return 16;
-    return (int)(q.blink - now);
+    return (int)(next - now);
 }
 #endif

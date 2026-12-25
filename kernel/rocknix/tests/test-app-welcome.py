@@ -150,7 +150,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert screens[1] != screens[0] and screens[2] != screens[1] and status is None
     samples = memoryview(sound.read_bytes()).cast("h")
     assert 0 < max(samples) <= 7000 and min(samples) >= -7000, (max(samples), min(samples))
-    assert run([], ["a", "a", "a", "menu", "a", "a", "a", "b", "a", "a"])[0] is None
+    assert run([], ["a", "menu", "a", "b", "a"])[0] is None
     assert run([], ["skip"])[0] == 0
     env["WELCOME_STILL"] = "1"
     # A card without a language file has nothing to ask.

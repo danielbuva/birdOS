@@ -36,9 +36,13 @@ int main(void)
     for (int i = 0; i < KIT_W * KIT_H; i++)
         ground[i] = kit_canvas()[i] = (uint32_t)i * 2654435761u >> 8;
     assert(quail_draw(now) == -1 && !painted());        /* nobody there yet */
-    quail_do(QUAIL_HOP_IN, 360, 226, now);
-    for (int n = 0; n < 240; n++)
+    quail_do(QUAIL_FLY_IN, 360, 226, now);
+    for (int n = 0; n < 20; n++)
         quail_draw(now += 16);
+    assert(q.flying && q.spread.at > 0.7f);             /* on its wings */
+    for (int n = 0; n < 200; n++)
+        quail_draw(now += 16);
+    assert(!q.flying && q.spread.at < 0.2f);            /* and they fold when it has landed */
     assert(q.x == 360 && q.y == 226 && painted() > 8000);
     int wait = 0;
     for (int n = 0; n < 240 && wait <= 16; n++)

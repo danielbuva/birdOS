@@ -1,7 +1,8 @@
 # Welcome: the first start of a new card
 
 A short talk with Tangi, the quail (said tan-jee). It says one thought at a time, its words typed straight on the
-background, and hops to another place on the screen for each. A goes on. It asks one thing, whether to connect to
+background. It flies in from the top on beating wings, lands on a perch nobody sees near the top of the screen, and
+flies to another when the talk moves on. A goes on, also while it is in the air. It asks one thing, whether to connect to
 Wi-Fi, and only on a card set up with it. It is dani's way of 2026-12-25, grown from
 [the plan](https://claude.ai/artifact/Q67z6LGeB615aKyLYRaVjN). The first line is the one place on the handheld that
 says birdOS. It takes the colours of the look in use.
@@ -28,7 +29,8 @@ Nothing is half set: the language is printed only when answered, and Wi-Fi is it
   Tangi names taken from the menu's tree). What it admits to is tied to [ALPHA](../../docs/ALPHA.md): the test fails
   when the words there are gone. The Spanish and Portuguese are unread by a native speaker.
 - **The words type in** as Tangi speaks. A press shows them all, the next one goes on. B goes back a line, quiet.
-- **Where it stands** is a table in `welcome.c` (`spots`, `stands`), which also places the words, clear of the quail.
+- **The perches** are a table in `welcome.c` (`spots`, `stands`), which also places the words, beside or below it and
+  never over its head.
 - **The games**: Tangi reads the count in the header of the menu's own list (`Bird/state/library.catalog`) when the talk
   gets there, so nothing is scanned. None: the steps to add some, all on one screen. Some: one glad line. No list
   yet: nothing about games.

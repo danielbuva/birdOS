@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /* The welcome on a new card (apps/welcome/README.md): a short talk with the
  * quail. It says one thought at a time, the person answers, and it goes on from
- * the answer. It goes somewhere else on the screen as it talks, and its words
- * stand on the background where it leaves room for them.
+ * the answer. It flies from perch to perch near the top as it talks, and its
+ * words stand on the background beside or below it, never over its head.
  *
  *   welcome [--language] [--child] [--has PART,PART] [--wifi-screen COMMAND]
  *           [--again] [--flat]
@@ -269,30 +269,26 @@ static int wrap(const char *text, int room, char line[][96], int most)
     return lines;
 }
 
-/* Where the quail stands to say a line, and where that leaves the words and the
- * replies. The quail is 192 wide and about 230 high. On the floor it can cross
- * the screen without going over the words above it. */
+/* The perches nobody sees, and where each leaves the words and the replies. The quail is
+ * 192 wide and about 230 high; its words stand beside or below it, never over its head. */
 struct spot {
     int x, y;               /* its feet */
-    int words, middle;      /* the words: centre, and the middle of the block (0: top at 262) */
+    int words, middle;      /* the words: centre, and the middle of the block (0: top at 272) */
     int room;               /* letters to a line at the large size */
-    int one, two[2], reply; /* centres of a single reply and of a pair, and their line */
+    int two[2], reply;      /* centres of a pair of replies, and their line */
 };
-enum { UP, LEFT, MID, RIGHT, HIGH_LEFT, HIGH_RIGHT };
+enum { CENTRE, LEFT, RIGHT, CORNER };
 static const struct spot spots[] = {
-    [UP]         = { 360, 232, 360,   0, 25, 360, { 250, 470 }, 398 },
-    [LEFT]       = { 104, 410, 462, 116, 20, 462, { 354, 576 }, 300 },
-    [MID]        = { 360, 410, 360, 104, 25, 596, { 120, 600 }, 310 },
-    [RIGHT]      = { 616, 410, 258, 116, 20, 258, { 144, 366 }, 300 },
-    [HIGH_LEFT]  = { 104, 244, 462, 130, 20, 462, { 354, 576 }, 300 },
-    [HIGH_RIGHT] = { 616, 244, 258, 130, 20, 258, { 144, 366 }, 300 },
+    [CENTRE] = { 360, 236, 360,   0, 25, { 120, 600 }, 160 },
+    [LEFT]   = { 104, 240, 462, 150, 20, { 354, 576 }, 320 },
+    [RIGHT]  = { 616, 240, 258, 150, 20, { 144, 366 }, 320 },
+    [CORNER] = { 104, 216, 462,  92, 24, { 354, 576 }, 320 },     /* room for a list under it */
 };
-/* The talk's way round the screen. Up on a side and down the same side, so that
- * it does not fly over what it is saying. */
+/* The talk's way round: it flies when the perch changes, and stays for the next line. */
 static const uint8_t stands[END] = {
-    [HELLO] = UP, [TRY] = LEFT, [SEEN] = MID, [HOME] = RIGHT, [OFF] = HIGH_RIGHT, [MEDIA] = RIGHT,
-    [WIFI] = MID, [ONLINE] = HIGH_LEFT, [OFFLINE] = RIGHT, [NO_WIFI] = RIGHT, [STORE] = LEFT,
-    [EGG] = MID, [SAVE] = RIGHT, [CHILD] = MID, [GAMES] = LEFT, [STEPS] = LEFT, [BYE] = MID,
+    [HELLO] = CENTRE, [TRY] = LEFT, [SEEN] = LEFT, [HOME] = RIGHT, [OFF] = RIGHT, [MEDIA] = CENTRE,
+    [WIFI] = CENTRE, [ONLINE] = LEFT, [OFFLINE] = LEFT, [NO_WIFI] = LEFT, [STORE] = RIGHT,
+    [EGG] = CENTRE, [SAVE] = CENTRE, [CHILD] = LEFT, [GAMES] = RIGHT, [STEPS] = CORNER, [BYE] = CENTRE,
 };
 
 struct state { enum turn turn; int chosen, pick; };
@@ -315,16 +311,16 @@ static void steps(void)
     for (int i = 0; i < COUNT(todo); i++) {
         char number[4];
         snprintf(number, sizeof(number), "%d", i + 1);
-        kit_text(36, 88 + i * 32, 3, KIT_ACTIVE, number);
-        step(78, 88 + i * 32, KIT_TEXT, todo[i]);
+        kit_text(36, 246 + i * 32, 3, KIT_ACTIVE, number);
+        step(78, 246 + i * 32, KIT_TEXT, todo[i]);
     }
     if (has("sharing")) {
-        step(222, 232, KIT_QUIET, "Or send them over Wi-Fi, from");
-        step(222, 264, KIT_QUIET, TRAIL_SHARING);
+        step(78, 384, KIT_QUIET, "Or send them over Wi-Fi, from");
+        step(78, 414, KIT_QUIET, TRAIL_SHARING);
     }
 }
 
-static void draw(const struct state *st)
+static void draw(const struct state *st, bool flying)
 {
     struct said now = words_of_turn(st->turn);
     char words[256], line[6][96];
@@ -337,17 +333,21 @@ static void draw(const struct state *st)
     const struct spot *at = &spots[stands[st->turn]];
     int reply_y = at->reply;
     int scale = 4, lines = wrap(words, at->room, line, 6);
-    if (lines > (at->middle ? 4 : 3))
+    if (st->turn != STEPS && lines > (at->middle ? 4 : 3))
         scale = 3, lines = wrap(words, at->room * 4 / 3, line, 6);
-    int top = at->middle ? at->middle - lines * scale * 11 / 2 + 2 : 262;
+    int top = at->middle ? at->middle - lines * scale * 11 / 2 + 2 : 272;
     told = 0;
     *speech = 0;
     kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
     if (st->turn == STEPS) {
-        lines = wrap(words, 37, line, 2);
-        for (int i = 0; i < lines; i++)
-            kit_text(36, 14 + i * 32, 3, KIT_TEXT, line[i]);
-        steps();
+        /* The list comes when the quail has landed, so that it never flies over it. */
+        if (!flying) {
+            for (int i = 0; i < lines; i++) {
+                const char *word = kit_word(line[i]);
+                kit_text(at->words - (kit_text_width(word, 3) - 3) / 2, at->middle - lines * 16 + i * 32, 3, KIT_TEXT, word);
+            }
+            steps();
+        }
         lines = 0;
     }
     for (int i = 0; i < lines; i++) {
@@ -360,7 +360,7 @@ static void draw(const struct state *st)
         snprintf(name, sizeof(name), "<  %s  >", languages[held[st->chosen]].name);
         kit_text(590 - kit_text_width(name, 2) / 2, 130, 2, KIT_QUIET, name);
     }
-    if (shown >= told && now.other) {
+    if (shown >= told && now.other && !flying) {
         const char *reply[2] = { now.answer, now.other };
         for (int i = 0; i < 2 && reply[i]; i++) {
             const char *said = kit_word(reply[i]);
@@ -376,25 +376,25 @@ static void draw(const struct state *st)
                               : "A NEXT  B BACK  SELECT + START SKIP INTRODUCTION");
 }
 
-/* What the quail does once it is where this line is said from. */
+/* What the quail does once it sits where this line is said from. */
 static void act(const struct state *st, int64_t now)
 {
     const struct spot *at = &spots[stands[st->turn]];
     enum quail_move move = words_of_turn(st->turn).move;
     int x = at->x, y = at->y;
     if (move == QUAIL_LOOK)
-        x = at->one, y = at->reply;         /* at the replies */
+        x = at->words, y = at->middle ? at->middle : 300;
     quail_do(move, x, y, now);
 }
 
-/* Off to where the next line is said from. True: it has a way to go and acts when
- * it gets there. A press can come on the way, and the next walk starts from there. */
+/* Off to the perch this line is said from. True: it has a way to fly and speaks when
+ * it gets there. A press can come on the way, and the next flight starts from there. */
 static bool move_bird(const struct state *st, int64_t now)
 {
     const struct spot *at = &spots[stands[st->turn]];
     bool first = !q.here;
     if (first || fabsf(q.x - at->x) > 4 || fabsf(q.y - at->y) > 4) {
-        quail_do(first ? QUAIL_HOP_IN : QUAIL_WALK, at->x, at->y, now);
+        quail_do(first ? QUAIL_FLY_IN : QUAIL_FLY, at->x, at->y, now);
         return true;
     }
     act(st, now);
@@ -411,7 +411,8 @@ static int talk(void)
     bool speak = true;          /* the words are new to the person */
     bool repaint = true;        /* the screen changed, not only the bird */
     bool move = true;
-    bool acting = false;        /* it is on its way, and acts when it arrives */
+    bool acting = false;        /* it is in the air, and acts when it has landed */
+    bool unsaid = false;        /* the voice waits for that too */
     flat |= pace != NULL;
     shown = INT_MAX;
     for (;;) {
@@ -419,14 +420,24 @@ static int talk(void)
         if (speak) {
             speak = false;
             shown = pace || st.turn == STEPS ? INT_MAX : 0;     /* the list is there at once */
-            draw(&st);              /* learns the words */
-            if (st.turn != STEPS)
-                voice_say(now.move == QUAIL_GLAD || st.turn == HELLO ? VOICE_GLAD : VOICE_CALM, speech);
-            began = kit_now();
+            draw(&st, true);        /* learns the words */
+            unsaid = st.turn != STEPS;
             repaint = true;
         }
+        if (move && !flat) {
+            acting = move_bird(&st, kit_now());
+            repaint = true;
+        }
+        move = false;
+        /* The words begin as it comes in to land. */
+        bool arriving = acting && q.flying && q.flight < q.length * 0.6f;
+        if (unsaid && !arriving) {
+            unsaid = false;
+            voice_say(now.move == QUAIL_GLAD || st.turn == HELLO ? VOICE_GLAD : VOICE_CALM, speech);
+            began = kit_now();
+        }
         int wait = -1;
-        if (shown != INT_MAX) {
+        if (shown != INT_MAX && !arriving) {
             int64_t gone = kit_now() - began;
             int before = shown;
             while (shown < told && voice_time(speech, shown + 1) <= gone)
@@ -438,20 +449,18 @@ static int talk(void)
             repaint |= shown != before;
         }
         if (repaint) {
-            draw(&st);
+            draw(&st, acting);
             quail_forget();
             repaint = false;
         }
         if (!flat) {
             int64_t at = kit_now();
-            if (move)
-                acting = move_bird(&st, at);
-            move = false;
             quail_beak(beak_open() ? 70 : 0);
             int bird = quail_draw(at);
-            if (acting && !q.hops) {
+            if (acting && !q.flying) {
                 act(&st, at);
                 acting = false;
+                repaint = true;
                 bird = 0;
             }
             if (bird >= 0 && (wait < 0 || bird < wait))
@@ -475,8 +484,25 @@ static int talk(void)
             speak = move = true;
         } else if (st.turn == TRY && e.code == KIT_MENU) {
             next = SEEN;
+        } else if (acting && q.flying && e.type == KIT_PRESS && e.code == KIT_A && !now.other && st.turn != STEPS) {
+            /* Nobody waits for the quail: A goes on, also while it flies. */
+            if (st.turn == HELLO && holding > 1) {
+                printf("language %s\n", languages[held[st.chosen]].code);
+                fflush(stdout);
+            }
+            next = after(st.turn, 0);
+            unsaid = false;
+            voice_hush();
+            if (next == END)
+                return 0;
+        } else if (acting && st.turn == STEPS) {
+            q.x = spots[stands[STEPS]].x, q.y = spots[stands[STEPS]].y;     /* a press: it is there */
+            act(&st, kit_now());
+            acting = false;
+            repaint = true;
         } else if (shown != INT_MAX) {
             shown = INT_MAX;            /* this press only shows it all */
+            unsaid = false;
             voice_hush();
             repaint = true;
         } else if (now.other && (e.code == KIT_LEFT || e.code == KIT_RIGHT)) {
