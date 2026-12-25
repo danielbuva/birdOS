@@ -23,6 +23,7 @@ it: 0 done, 1 refused, 3 an update waits for Keep, 4 "forget" has to come first,
 import contextlib
 import errno
 import fcntl
+import functools
 import hashlib
 import json
 import os
@@ -45,8 +46,10 @@ SUFFIX = ".birdupdate"
 TRUST = "update/trust.pubs"
 INSTALLER = "update/"
 TITLES = "update/parts.tsv"  # id, then what a person reads
-# Files that come along for a card that has an older one: looks, which are made
-# for one build's menu, and languages. Beside the bundle in the update file.
+# What a card that has an older one gets with the build: looks, which are made for
+# one build's menu, and languages. The signed list names them all. The languages are
+# in the update file. The looks lie beside it, because nobody downloads a look they
+# did not add (dani, 2026-12-25): see at_hand().
 ALONG, ALONG_LIST = "along/", "update/along.tsv"  # name under Bird/, size, sha256
 PACKAGE = re.compile(r"apps/([a-z0-9]+(?:-[a-z0-9]+)*)-([1-9][0-9]{0,8})\.birdapp")
 LANGUAGE = re.compile(r"languages/[a-z]{2,8}\.birdlang")
@@ -503,7 +506,7 @@ def signed_text(archive, desc, name):
     return body.decode()
 
 
-def to_bring(card, desc, archive):
+def to_bring(card, listed):
     """{name under Bird/: [size, sha256]} of what comes along: a newer number of a
     look on the card, and another file for a language on the card. A look whose
     file came just before a power cut is still missing in the list of apps."""
@@ -516,7 +519,7 @@ def to_bring(card, desc, archive):
             name = name.decode()
             held[name] = min(held.get(name, 0), int(number))
     out = {}
-    for line in signed_text(archive, desc, ALONG_LIST).splitlines():
+    for line in listed.splitlines():
         name, size, sha = line.split("\t")
         look, record = PACKAGE.fullmatch(name), [int(size), sha]
         u.require(look or LANGUAGE.fullmatch(name), "damaged update file")
@@ -529,17 +532,50 @@ def to_bring(card, desc, archive):
     return out
 
 
+def loose(card, name, record):
+    """This very file on the card, not yet in its place: fetched over Wi-Fi, or
+    copied to the top of the drive by the person. None without one."""
+    for folder in (card.data/wireless.FOLDER, card.data):
+        path = folder/Path(name).name
+        with contextlib.suppress(OSError, ValueError):
+            if path.lstat().st_size == record[0] and u.record(path) == record:
+                return path
+    return None
+
+
+def at_hand(card, archive, files):
+    """Those of to_bring()'s files that can come now. A look that isn't here holds
+    nothing up: the old one goes on if it fits the build, or our menu starts."""
+    inside = set(archive.namelist()) if archive else set()
+    return {name: record for name, record in files.items()
+            if ALONG+name in inside or loose(card, name, record)}
+
+
+def running_list(card):
+    """What the running build signed as made for it, or "" without such a list.
+    It never keeps Updates from opening."""
+    with contextlib.suppress(OSError, ValueError, KeyError):
+        path = card.flash/"bird-releases"/card.running/ALONG_LIST
+        if path.is_file() and u.record(path) == running_build(card)["boot"][ALONG_LIST]:
+            return path.read_text()
+    return ""
+
+
 def bring(card, archive, files):
     """Why not everything came along, or "". Never a reason to fail an update
     that is installed: a look that did not come gives our own menu, a language
     some English. The update file stays then, and opening it again goes on."""
-    missing = []
+    missing, used = [], []
     for name, record in sorted(files.items()):
         try:
-            info = archive.getinfo(ALONG+name)
-            u.require(info.file_size == record[0], "damaged update file")
             target = card.data/"Bird"/name
-            u.publish(lambda: archive.open(info), target, record, target.parent/u.SCRATCH)
+            if source := loose(card, name, record):
+                used.append(source)
+            else:
+                info = archive.getinfo(ALONG+name)
+                u.require(info.file_size == record[0], "damaged update file")
+                source = functools.partial(archive.open, info)
+            u.publish(source, target, record, target.parent/u.SCRATCH)
         except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile, zlib.error) as error:
             missing.append(error)
     if any(map(PACKAGE.fullmatch, files)):
@@ -549,6 +585,7 @@ def bring(card, archive, files):
         except (OSError, subprocess.SubprocessError) as error:
             missing.append(error)
     if not missing:
+        u.erase(used)
         return ""
     print(f"bird update: not all came along: {missing}", flush=True)
     if any(isinstance(e, OSError) and e.errno == errno.ENOSPC for e in missing):
@@ -610,7 +647,25 @@ def missing_parts(card, desc):
 
 def unfinished(card, desc, archive):
     """The running build lacks something that this file of it has."""
-    return desc["release"] == card.running and (missing_parts(card, desc) or to_bring(card, desc, archive))
+    return desc["release"] == card.running and (
+        missing_parts(card, desc) or at_hand(card, archive, to_bring(card, signed_text(archive, desc, ALONG_LIST))))
+
+
+def counted(names):
+    """What to_bring() names, as a person calls it."""
+    looks, count = sum(map(bool, map(PACKAGE.fullmatch, names))), len(names)
+    what = "THEME" if looks == count else "THEMES AND LANGUAGE" if looks else "LANGUAGE"
+    return f"{count} {what}{'S' * (count > 1)}"
+
+
+def renew_looks(card, files):
+    """New versions of what the card has, for the build that is running."""
+    card.console.show("ADDING THE NEW VERSIONS", "DO NOT TURN OFF")
+    if why := bring(card, None, files):
+        card.console.tell(*NOT_ALL, why, "", "OPEN UPDATES TO TRY AGAIN")
+        return
+    os.sync()
+    card.console.tell("THE NEW VERSIONS ARE ADDED", "", "CHOOSE A THEME UNDER", "MANAGE > APPEARANCE > THEMES")
 
 
 def offer(card):
@@ -625,7 +680,21 @@ def offer(card):
     found, refused = newest(card)
     number = card.number(card.running)
     if found is None or found[0] <= number and not unfinished(card, found[2], zipfile.ZipFile(found[1])):
-        if found:
+        wanted = to_bring(card, running_list(card))
+        if here := at_hand(card, None, wanted):
+            if card.console.ask(f"NEW VERSION OF {counted(here)}", "", "A  ADD IT" if len(here) == 1 else "A  ADD THEM",
+                                "B  NOT NOW"):
+                u.require(card.charged(), "charge the battery first")
+                free_up(card.data, sum(size for size, _ in here.values()) + (1 << 20))
+                renew_looks(card, here)
+            return 0
+        looks = [name for name in wanted if PACKAGE.fullmatch(name)]
+        if looks:
+            why = [f"{counted(looks)} NEED{'S' * (len(looks) == 1)} A NEW VERSION"]
+            if not wireless.place(card):  # The screen holds ten lines.
+                why += ["", *(Path(name).name for name in looks[:3]), *([f"AND {len(looks) - 3} MORE"] if len(looks) > 3 else []), "",
+                        "COPY TO THE TOP OF BIRD-DATA"]
+        elif found:
             why = ["THIS CARD IS UP TO DATE", *label(card.running)]
         elif card.kept and not refused:
             # Not "no update file found": the update that was kept took its file away.
@@ -686,7 +755,8 @@ def apply(card, path, trust):
     loader = check_loader(card.disk)
     desc, archive = read_update(path, trust)
     u.admit(desc, loader)
-    along = to_bring(card, desc, archive)
+    wanted = to_bring(card, signed_text(archive, desc, ALONG_LIST))
+    along = at_hand(card, archive, wanted)
     adding = missing_parts(card, desc)
     more = adding or along and desc["release"] == card.running
     u.require(more or desc["build"] > card.number(card.running), "not a newer version")
@@ -760,8 +830,11 @@ def apply(card, path, trust):
         print(f"bird update: theme {theme[0]}: {why or 'kept'}", flush=True)
         if why:
             what = "THE START PICTURE" if theme[0] == themes.PICTURE else "THE THEME"
+            listed = any((look := PACKAGE.fullmatch(name)) and look[1] == theme[0] for name in wanted)
             console.tell(what+" IS OFF FOR NOW", why, *(
-                ["ADD ITS NEW VERSION FROM THE WEB PAGE"] if why == themes.OTHER_VERSION else []))
+                [] if why != themes.OTHER_VERSION else
+                ["AFTER THE RESTART, UPDATES SAYS", "HOW TO GET ITS NEW VERSION"] if listed else
+                ["ADD ITS NEW VERSION FROM THE WEB PAGE"]))
     u.clear(card.incoming)
     if not left:
         u.erase([path])
@@ -782,7 +855,8 @@ def list_along(folder):
 
 
 def pack(bundle, out, along=None):
-    """Stored, not compressed: SYSTEM and packs already are."""
+    """Stored, not compressed: SYSTEM and packs already are. The looks in ALONG are
+    only listed. They are published beside this file, each under its own name."""
     u.require(out.name.endswith(SUFFIX), "name the file "+SUFFIX)
     # A release without these would be the last one its testers could install.
     missing = [n for n in (*parts(), "trust.pubs") if not (bundle/"boot"/INSTALLER/n).is_file()]
@@ -794,7 +868,7 @@ def pack(bundle, out, along=None):
     with zipfile.ZipFile(out, "x", zipfile.ZIP_STORED) as archive:
         for root, start in ((bundle, ""), *([(along, ALONG)] if along else [])):
             for path in sorted(root.rglob("*")):
-                if path.is_file():
+                if path.is_file() and not (root == along and PACKAGE.fullmatch(path.relative_to(root).as_posix())):
                     info = zipfile.ZipInfo(start+path.relative_to(root).as_posix())  # no local time
                     with path.open("rb") as source, archive.open(info, "w", force_zip64=True) as target:
                         shutil.copyfileobj(source, target)

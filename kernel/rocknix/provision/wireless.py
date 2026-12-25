@@ -11,6 +11,7 @@ download is already signed, and an unsigned word can only make a download fail.
 """
 import contextlib
 import fcntl
+import hashlib
 import io
 import os
 from pathlib import Path
@@ -126,7 +127,7 @@ def trouble(status):
 
 def announced(card, url):
     """(description, address, size, archive) of the newest build, or None before there is one."""
-    from handheld import ALONG_LIST, read_update, signed_text
+    from handheld import ALONG_LIST, LANGUAGE, read_update, signed_text
     for n in range(TRIES):
         body = bytearray()
 
@@ -146,7 +147,8 @@ def announced(card, url):
               "damaged answer")
     size = int(lines[1])
     listed = [n for n, _ in (*desc["boot"].values(), *desc["runtime"].values())]
-    listed += [int(line.split("\t")[1]) for line in signed_text(archive, desc, ALONG_LIST).splitlines()]
+    listed += [int(line.split("\t")[1]) for line in signed_text(archive, desc, ALONG_LIST).splitlines()
+               if LANGUAGE.match(line.split("\t")[0])]  # A look is not in the file but beside it.
     # Only stored files and their names, so no answer can fill the card.
     signed = sum(listed)
     u.require(signed <= size <= signed + SMALL + 1024*len(listed), "damaged answer")
@@ -246,21 +248,54 @@ def download(card, desc, url, size):
     return whole
 
 
+def fetch(card, address, files):
+    """Signed files that lie beside the update file: only what this card has an
+    older one of, under its own name. Returns the names that did not come. None of
+    them can fail an update, so the reason is only written down."""
+    failed, folder, lost = [], card.data/FOLDER, False
+    for number, (name, record) in enumerate(sorted(files.items()), 1):
+        card.console.show("GETTING THE NEW VERSIONS", f"{number} OF {len(files)}", "", "B  STOP FOR NOW")
+        file, body, status = Path(name).name, bytearray(), -1
+
+        def take(part):
+            body.extend(part)
+            if len(body) > record[0]:
+                raise Damaged("damaged download, try again")
+        try:
+            for _ in range(1 if lost else TRIES):  # Not the whole wait again for each.
+                body.clear()
+                status = curl(card.console, address.rpartition("/")[0]+"/"+file, 0, record[0], take)
+                if status in (0, 63, *GONE):
+                    break
+                wait(card.console, None, WAIT)
+            lost = status not in (0, 63, *GONE)
+            u.require(status == 0, trouble(status))
+            if [len(body), hashlib.sha256(body).hexdigest()] != record:
+                raise Damaged("damaged download, try again")
+            folder.mkdir(parents=True, exist_ok=True)
+            u.publish(lambda: io.BytesIO(body), folder/file, record, folder/u.SCRATCH)
+        except (OSError, ValueError) as error:
+            print(f"bird update: {file}: {error}", flush=True)
+            failed.append(name)
+    return failed
+
+
 def need(card, desc, archive, size, add=()):
     """Bytes that must be free: the file, and what the installer asks for."""
-    from handheld import SPARE, missing_parts, to_bring, to_copy
+    from handheld import ALONG_LIST, SPARE, missing_parts, signed_text, to_bring, to_copy
     there = card.data/FOLDER/f"{desc['build']}-{size}.part"
     if desc["release"] == card.running:  # Only what is missing is taken from it.
         files = [desc["runtime"][u.pack_file(name)] for name in missing_parts(card, desc)]
     else:
         files = 2*[*desc["boot"].values(), *to_copy(card, desc, add).values()]
-    files += to_bring(card, desc, archive).values()
+    files += 2*[*to_bring(card, signed_text(archive, desc, ALONG_LIST)).values()]  # Fetched, then put in place.
     return sum(n for n, _ in files) + SPARE + (0 if there.is_file() else size)
 
 
 def get(card, url):
     """Look, ask, download. The update file, or None when there is nothing to do."""
-    from handheld import label, offer_new, read_update, unfinished
+    from handheld import (ALONG_LIST, PACKAGE, at_hand, counted, label, missing_parts, offer_new, read_update, renew_looks,
+                          signed_text, to_bring)
     console = card.console
     stay_awake()
     try:
@@ -269,10 +304,25 @@ def get(card, url):
             console.show("LOOKING FOR A NEW VERSION", "", "B  STOP")
             found = announced(card, url)
             number = card.number(card.running)
-            if found is None or found[0]["build"] <= number and not unfinished(card, found[0], found[3]):
+            wanted = to_bring(card, signed_text(found[3], found[0], ALONG_LIST)) if found else {}
+            here = found is not None and found[0]["release"] == card.running
+            if found is None or found[0]["build"] <= number and not (here and (missing_parts(card, found[0]) or wanted)):
                 console.tell("THERE IS NO NEWER VERSION", "", *label(card.running))
                 return None
             desc, address, size, archive = found
+            if here and not missing_parts(card, desc):  # Never the whole file for a look or a language.
+                more = sum(n for n, _ in wanted.values())
+                if not console.ask(f"GET THE NEW VERSION OF {counted(wanted)}?", f"{max(1, more >> 20)} MB", "",
+                                   "A  YES", "B  NO"):
+                    return None
+                u.require(card.charged(), "charge the battery first")
+                u.require(shutil.disk_usage(card.data).free > 2*more + (1 << 20), "the card is full")
+                failed = fetch(card, address, wanted)
+                if came := at_hand(card, None, wanted):
+                    renew_looks(card, came)
+                if failed:
+                    console.tell(f"{counted(failed)} DID NOT COME", "OPEN UPDATES TO TRY AGAIN")
+                return None
             if number < desc["follows"]:
                 console.tell("THE NEW VERSION CAN NOT FOLLOW THIS ONE", "SEE THE DOWNLOAD PAGE")
                 return None
@@ -285,6 +335,7 @@ def get(card, url):
             new = [] if desc["build"] <= number else offer_new(
                 card, desc, archive, lambda add: shutil.disk_usage(card.data).free >= need(card, desc, archive, size, add))
             path = download(card, desc, address, size)
+            fetch(card, address, {n: r for n, r in wanted.items() if PACKAGE.fullmatch(n)})
         try:
             whole = read_update(path, card.trust())[0] == desc
         except (ValueError, KeyError, EOFError, zipfile.BadZipFile):

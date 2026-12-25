@@ -143,6 +143,11 @@ class Handheld(built.BuildFixture):
             put(folder, name, body)
         return folder
 
+    def beside(self, *names):
+        """The person copied these looks to the top of the drive."""
+        for name in names:
+            shutil.copy(self.root/"along/apps"/name, self.data/name)
+
     def test_looks_and_languages_come_along(self):
         """Only what the card has, and only what is newer."""
         for name, body in {"apps/linnet-1.birdapp": b"old", "apps/tern-9.birdapp": b"newer", "apps/clock-1.birdapp": b"app",
@@ -154,6 +159,10 @@ class Handheld(built.BuildFixture):
         files = {"apps/linnet-2.birdapp": b"new", "apps/tern-2.birdapp": b"x", "apps/jay-2.birdapp": b"x",
                  "languages/es.birdlang": b"nuevo", "languages/pt.birdlang": b"novo"}
         update = self.copy("v2", 2, 1, along=self.along(files))
+        with zipfile.ZipFile(update) as archive:  # Nobody downloads a look they didn't add.
+            self.assertEqual([n for n in archive.namelist() if n.startswith(h.ALONG)],
+                             ["along/languages/es.birdlang", "along/languages/pt.birdlang"])
+        self.beside("linnet-2.birdapp", "tern-2.birdapp", "jay-2.birdapp")
         with patch.object(h, "STORE", str(store)):
             self.assertEqual(self.press(True)[0], h.RESTART)
         # Every file was there when the list of apps was written.
@@ -162,6 +171,8 @@ class Handheld(built.BuildFixture):
                           for n in ("apps", "languages") for p in (self.data/"Bird"/n).iterdir()},
                          {"apps/linnet-2.birdapp": b"new", "apps/tern-9.birdapp": b"newer", "apps/clock-1.birdapp": b"app",
                           "languages/es.birdlang": b"nuevo", "languages/xx.birdlang": b"theirs"})
+        # Ours is in its place, what this card has no use for is the person's.
+        self.assertEqual(sorted(p.name for p in self.data.glob("*.birdapp")), ["jay-2.birdapp", "tern-2.birdapp"])
         # A cut before they came: the same file finishes it, without a restart.
         self.press(True)
         self.assertFalse(update.exists())
@@ -176,6 +187,7 @@ class Handheld(built.BuildFixture):
         listed = "bird-apps 1\napp\tlinnet\t{}\t1.0\t3\tLINNET\nend\t1\n"
         put(self.data/"Bird", "apps/installed.tsv", listed.format(1).encode())
         h.pack(self.root/"bundle-v2", update, self.root/"along")
+        self.beside("linnet-2.birdapp")
         (self.root/"indexed").unlink()
         with patch.object(h, "STORE", str(store)):
             self.assertEqual(self.press(True)[1][-1], "THE UPDATE IS FINISHED")
@@ -183,6 +195,44 @@ class Handheld(built.BuildFixture):
         put(self.data/"Bird", "apps/installed.tsv", listed.format(2).encode())
         h.pack(self.root/"bundle-v2", update, self.root/"along")
         self.assertIn("THIS CARD IS UP TO DATE", self.press()[1][-1])
+
+    def test_a_look_that_is_not_here_holds_nothing_up(self):
+        """The update goes on and its file goes. Later the look alone is enough."""
+        put(self.data/"Bird", "apps/linnet-1.birdapp", b"old")
+        update = self.copy("v2", 2, 1, along=self.along({"apps/linnet-2.birdapp": b"new", "apps/jay-2.birdapp": b"x"}))
+        put(self.data, "linnet-2.birdapp", b"bad")  # Not the signed one.
+        status, shown = self.press(True)
+        self.assertEqual((status, self.active(), update.exists()), (h.RESTART, "v2", False), shown)
+        self.assertFalse(any("DID NOT COME" in x for x in shown), shown)
+        status, shown = self.press(True)  # Keep it.
+        self.assertEqual((status, shown[-1]),
+                         (0, "1 THEME NEEDS A NEW VERSION / linnet-2.birdapp / COPY TO THE TOP OF BIRD-DATA"))
+        self.assertEqual((self.data/"linnet-2.birdapp").read_bytes(), b"bad")
+        self.beside("linnet-2.birdapp", "jay-2.birdapp")
+        before = u.inventory(self.data)
+        self.assertEqual(self.press(False)[0], 0)
+        self.assertEqual(u.inventory(self.data), before)
+        # The list of apps can't be written: the file stays where it is and is offered again.
+        with patch.object(h, "STORE", shutil.which("false")):
+            self.assertIn("COULD NOT BE WRITTEN", self.press(True)[1][-1])
+        self.assertTrue((self.data/"linnet-2.birdapp").exists())
+        (self.data/"Bird/apps/linnet-2.birdapp").unlink()
+        with patch.object(h, "STORE", shutil.which("true")):
+            status, shown = self.press(True)
+        self.assertEqual((status, shown[0].split(" / ")[0]), (0, "NEW VERSION OF 1 THEME"), shown)
+        self.assertIn("THE NEW VERSIONS ARE ADDED", shown[-1])
+        self.assertEqual((self.data/"Bird/apps/linnet-2.birdapp").read_bytes(), b"new")
+        self.assertEqual([p.name for p in self.data.glob("*.birdapp")], ["jay-2.birdapp"])
+        self.assertFalse((self.data/"Bird/apps/jay-2.birdapp").exists())
+        self.assertIn("NO UPDATE FILE FOUND", self.press()[1][-1])
+
+    def test_a_damaged_list_never_keeps_updates_from_opening(self):
+        put(self.data/"Bird", "apps/linnet-1.birdapp", b"old")
+        self.copy("v2", 2, 1, along=self.along({"apps/linnet-2.birdapp": b"new"}))
+        self.press(True)
+        listed = self.flash/"bird-releases/v2"/h.ALONG_LIST
+        listed.write_bytes(b"\xff" + listed.read_bytes()[1:])
+        self.assertEqual(h.running_list(self.card()), "")
 
     def test_says_when_not_everything_came_along(self):
         """A full card: the update is in, its file stays and finishes it later."""
@@ -222,13 +272,15 @@ class Handheld(built.BuildFixture):
 
     def test_what_comes_along_never_fails_an_update(self):
         put(self.data/"Bird", "apps/linnet-1.birdapp", b"old")
-        update = self.copy("v2", 2, 1, along=self.along({"apps/linnet-2.birdapp": b"a-new-look"}))
+        put(self.data/"Bird", "languages/es.birdlang", b"old")
+        update = self.copy("v2", 2, 1, along=self.along({"apps/linnet-2.birdapp": b"new", "languages/es.birdlang": b"a-new-text"}))
         body = update.read_bytes()
-        self.assertEqual(body.count(b"a-new-look"), 1)
-        update.write_bytes(body.replace(b"a-new-look", b"a-bad-look"))
+        self.assertEqual(body.count(b"a-new-text"), 1)
+        update.write_bytes(body.replace(b"a-new-text", b"a-bad-text"))
         self.assertEqual(self.press(True)[0], h.RESTART)
         self.assertEqual(self.active(), "v2")
         self.assertEqual(os.listdir(self.data/"Bird/apps"), ["linnet-1.birdapp"])
+        self.assertEqual((self.data/"Bird/languages/es.birdlang").read_bytes(), b"old")
 
     def test_only_what_was_signed_can_come_along(self):
         folder = self.along({"languages/es.birdlang": b"a"})

@@ -353,6 +353,7 @@ class Themes(console.Handheld):
         put(self.data, "Bird/apps/plain-1.birdapp", b"old")
         folder = self.along({"apps/plain-2.birdapp": b"new"})
         self.copy("v2", 2, 1, along=folder)
+        put(self.data, "plain-2.birdapp", b"new")
         run, listed = subprocess.run, []
 
         def index(argv, **kwargs):
@@ -367,6 +368,18 @@ class Themes(console.Handheld):
         self.assertEqual(listed, [["installed.tsv", "plain-1.birdapp", "plain-2.birdapp"]])
         self.assertEqual(self.started("v2"), ("plain", "2"))
         self.assertFalse(any("OFF FOR NOW" in x for x in shown), shown)
+
+    def test_the_chosen_look_is_the_one_missing(self):
+        """Our menu starts, the screen says why and Updates how to get it."""
+        self.theme()
+        self.use()
+        put(self.data, "Bird/apps/plain-1.birdapp", b"old")
+        self.copy("v2", 2, 1, along=self.along({"apps/plain-2.birdapp": b"new"}))
+        with patch.object(t, "CONTRACTS", ("1.newtree",)):
+            status, shown = self.press(True)
+        self.assertEqual((status, self.active(), self.started("v2")), (h.RESTART, "v2", None), shown)
+        self.assertTrue(any("THE THEME IS OFF FOR NOW" in x and "UPDATES SAYS / HOW TO GET" in x for x in shown), shown)
+        self.assertIn("plain-2.birdapp", self.press(True)[1][-1])
 
     def test_going_back_starts_our_menu(self):
         self.theme()
