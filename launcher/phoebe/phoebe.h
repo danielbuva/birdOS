@@ -571,7 +571,7 @@ static void pb_list(u32 root, u32 level) {
     struct dp_root look = dp_root_of(root);
     int step = level ? 42 : 37, top = 96, x = 20;
     char words[96], title[96];
-    const char *place = !level ? "BIRDOS" : view == VIEW_CHOICES ? item_name(choices.item)
+    const char *place = !level ? "" : view == VIEW_CHOICES ? item_name(choices.item)
                         : view == VIEW_ADD ? item_name(add_item) : dp_place(root);
     const char *note;
     if (view == VIEW_CHOICES) count = CHOICES_ROWS;
@@ -585,7 +585,7 @@ static void pb_list(u32 root, u32 level) {
         words[length] = 0;
         place = length ? words : dp_title(menu_word[WORD_SEARCH_HINT], title, sizeof(title));
     }
-    if (!level) place = "birdOS";
+    if (!level) place = dp_title(menu_node[MENU_NODE_HOME].label, title, sizeof(title));
     else if (view == VIEW_GAMES) place = dp_item_title(ITEM_SYSTEM | active_system, place, title, sizeof(title));
     else if (view == VIEW_MENU || (view != VIEW_SEARCH && view != VIEW_CHOICES && view != VIEW_ADD))
         place = dp_title(place, title, sizeof(title));
