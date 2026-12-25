@@ -691,3 +691,48 @@ static void sp_cost(int turning) {
     for (u32 row = 0U; row < SP_ROWS; row++) sp_dirty[row] = SP_WHOLE_ROW;
     sp_present(now, 0);
 }
+
+/* ---- the panel on the Menu button (bird-quick.h) ---- */
+
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    static struct sp_cell board[SP_ROWS][SP_COLS];
+    const u32 left = 3U, wide = 23U, rows = 9U;
+    const struct { int x, y, w, h; } at = {SP_LEFT + (int)left * SP_PITCH_X - 10, SP_BODY_Y - 14,
+                                  (int)wide * SP_PITCH_X + 16, (int)rows * SP_PITCH_Y + 14};
+    u32 overs = sp_overs;
+    for (u32 row = 0U; row < SP_ROWS; row++)
+        for (u32 column = 0U; column < SP_COLS; column++) board[row][column] = sp_cells[row][column];
+    rectangle(at.x, at.y, at.w, at.h, SP_BOARD);
+    for (u32 row = 1U; row <= rows; row++)
+        for (u32 column = left; column < left + wide; column++) sp_set(column, row, 0, SP_INK);
+    (void)sp_write(left + 1U, 1U, v->title, 12U, SP_HEAD);
+    if (v->battery[0]) sp_write_right(left + wide - 1U, 1U, v->battery, 4U, SP_MUTED);
+    for (u32 i = 0U; i < v->count; i++) {
+        u32 row = 3U + i;
+        u8 style = i == v->at ? SP_LIT : SP_INK;
+        for (u32 column = left + 1U; column < left + wide - 1U; column++) sp_set(column, row, 0, style);
+        (void)sp_write(left + 2U, row, v->label[i], 12U, style);
+        if (i == v->light) {
+            sp_write_right(left + wide - 4U, row, v->value, 4U, style);
+            (void)sp_write(left + wide - 9U, row, "<", 1U, style);
+            (void)sp_write(left + wide - 3U, row, ">", 1U, style);
+        }
+    }
+    (void)sp_write(left + 1U, rows, "A", 1U, SP_VALUE);
+    (void)sp_write(left + 3U, rows, v->open, 7U, SP_MUTED);
+    (void)sp_write(left + 12U, rows, "B", 1U, SP_VALUE);
+    (void)sp_write(left + 14U, rows, v->back, 7U, SP_MUTED);
+    for (u32 row = 1U; row <= rows; row++)
+        for (u32 column = left; column < left + wide; column++) {
+            struct sp_cell *c = &sp_cells[row][column];
+            c->face = c->want, c->style = c->want_style, c->left = 0;
+            sp_cell_draw((u32 *)(void *)fb, row, column, 0U);
+        }
+    for (u32 i = overs; i < sp_overs; i++)
+        (void)sp_small(sp_over[i].x, (int)sp_row_top((u32)sp_over[i].row) + SP_SEAM, sp_over[i].text,
+                       sp_style[sp_over[i].style].ink, at.x + at.w - sp_over[i].x);
+    for (u32 row = 0U; row < SP_ROWS; row++)
+        for (u32 column = 0U; column < SP_COLS; column++) sp_cells[row][column] = board[row][column];
+    sp_overs = overs;
+    return (struct quick_rect){at.x, at.y, at.x + at.w, at.y + at.h};
+}
