@@ -41,7 +41,7 @@ for path in sorted(glob.glob(O + '/split-*.jsonl')):
     if path.endswith('split-one.jsonl'):
         continue
     rows = [json.loads(l) for l in open(path)]
-    ways = {w: [r for r in rows[1:] if r['way'] == w and not r['trace'] and 'error' not in r] for w in ('cold', 'packed', 'warm')}
+    ways = {w: [r for r in rows[1:] if r['way'] == w and not r['trace'] and 'error' not in r] for w in ('cold', 'packed', 'warm', 'ready')}
     print(f'\n{os.path.basename(path)}: ms from A, median')
     for w, r in ways.items():
         print(f'  {w:7} n={len(r)} ' + ' '.join(f'{k} {med(r, k)}' for k in ('request', 'retroarch', 'core', 'picture', 'frame', 'sound')))
@@ -51,6 +51,17 @@ for path in sorted(glob.glob(O + '/split-*.jsonl')):
             print(f'  to {key}: card reading {c - p}, unpacking {p - w}, everything else {w}')
 for path in sorted(glob.glob(O + '/steps-*.txt')):
     steps(path)
+if os.path.exists(O + '/b48.jsonl'):
+    rows = [json.loads(l) for l in open(O + '/b48.jsonl')]; seen = {}
+    for start, said in zip(rows, rows[1:]):
+        if said.get('kind') == 'with the start above' and 'error' not in start:
+            seen.setdefault((said['game'], said['way']), []).append(start)
+    print('\nb48: ms from A to the picture, median')
+    for (game, way), r in sorted(seen.items()):
+        print(f'  {game:40} {way:11} n={len(r)} picture {med(r, "picture")}')
+    for r in rows:
+        if r.get('kind') == 'browse':
+            print('  browse', {k: v for k, v in r.items() if k != 'kind'})
 if os.path.exists(O + '/link.txt'):
     for line in open(O + '/link.txt'):
         if 'total startup time' in line or 'time needed for relocation' in line or 'time needed to load objects' in line:

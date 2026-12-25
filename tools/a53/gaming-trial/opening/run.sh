@@ -1,11 +1,11 @@
 #!/bin/bash
 # On C, build 20, at the menu:  cd /run/bird-lab && bash quiet.sh bash run.sh [step...]
-# Steps in order: sp save build20 split player exits. No restart, no kernel start. Nothing is installed.
+# Steps in order: b48 split sp save build20 player exits. No restart, no kernel start. Nothing is installed.
 # LOOK=1 waits after the first game of each step for a look from the Mac (touch go, or no).
 # Results: /run/bird-lab/out/. Copy it off, then: python3 report.py out
 set -u; MADE=
 L=/run/bird-lab; cd $L; O=$L/out; S=/run/bird-shadow; STATE=/storage/bird-data/Bird/state; mkdir -p $O
-steps=${*:-sp save build20 split player exits}
+steps=${*:-b48 split sp save build20 player exits}
 say() { echo "$(date -u +%T) $*" | tee -a $O/run.log; }
 stop() { say "STOP: $*"; touch $O/stopped; exit 1; }   # inside a "while" only that loop ends, so the file ends the rest
 # LOOK=1: after the first game of a step it waits for a look from the Mac: touch /run/bird-lab/go, or no
@@ -26,6 +26,12 @@ times() { # name core rel way...
     RECENT=1 FIRST=/usr/lib/bird/first-game BIRD_READY=/usr/bin/bird-ready python3 -B firsts.py $O/$name.jsonl "$core" "$rel" "$@" || say "FAILED $name $rel"
     python3 -B drive.py recent "$rel"; }
 for s in $steps; do [ ! -e $O/stopped ] || exit 1; n=0; case $s in
+b48) # first of all, the menu still on the list it was left on
+    set -- $(grep -E '^both snes9x ' games.txt | awk '{print $3}') $(grep -E '^time mupen64plus_next ' games.txt | awk '{print $3}') $(grep -E '^pack ' games.txt | awk '{print $3}')
+    have=; for g; do [ -f "/storage/roms/$g" ] || { say "MISSING $g"; continue; }; have="$have $g"
+        printf '/storage/roms/%s' "$g" >/run/bird/ahead; bird-scope ahead >/dev/null 2>&1; rm -f /run/bird/ahead; done   # mounts a part, where the build has parts
+    cp /usr/lib/bird/first-game $L/first-game && chmod 755 bird-ready
+    python3 -B b48.py $O/b48.jsonl 6 $have </dev/null || say "FAILED b48" ;;
 sp) sh small-player/trial.sh on || stop "small player"
     games 'fit|time|both' | while read -r core rel; do
         case ${rel%%/*} in GB) system=gb ;; GBC) system=gbc ;; GBA) system=gba ;; FC) system=famicom ;; SNES) system=snes ;;
@@ -40,11 +46,12 @@ save) [ -d count ] && cp -a count $O/ || python3 -B rom.py write $O/count
 build20) games 'time|both' | while read -r core rel; do say "step 2 $rel"; times build20 "$core" "$rel" warm:1 cold:3 ready:3 readylast:3 warm:10 </dev/null; n=$((n+1)); look $n build20 </dev/null; done ;;
 split) games 'both' | while read -r core rel; do say "split $rel"; tag=${core%%_*}
         python3 -B drive.py recent "$rel" || stop "menu"
-        # cold reads the card and unpacks, packed only unpacks, warm does neither. The last two are traced.
-        for way in warm cold packed cold packed cold packed warm warm warm cold+ warm+; do
+        # cold reads the card and unpacks, packed only unpacks, warm does neither, ready has what a start reads ahead
+        # (the everyday first game). Those with + are traced.
+        for way in warm cold packed cold packed cold packed warm warm warm ready ready ready cold+ warm+ ready+; do
             ./game-start 30 > "$O/split-$tag-gs.tmp" 2>/dev/null & gs=$!
             rm -f $O/split-one.jsonl
-            RECENT=1 python3 -B firsts.py $O/split-one.jsonl "$core" "$rel" $way </dev/null || say "FAILED $way $rel"
+            RECENT=1 FIRST=/usr/lib/bird/first-game BIRD_READY=/usr/bin/bird-ready python3 -B firsts.py $O/split-one.jsonl "$core" "$rel" $way </dev/null || say "FAILED $way $rel"
             wait $gs
             if [ -s $O/split-one.jsonl ]; then cat $O/split-one.jsonl >> "$O/split-$tag.jsonl"
                 mv "$O/split-$tag-gs.tmp" "$O/split-$tag-gs-$(wc -l < "$O/split-$tag.jsonl").txt"; fi
@@ -52,8 +59,11 @@ split) games 'both' | while read -r core rel; do say "split $rel"; tag=${core%%_
         done
         python3 -B drive.py recent "$rel"; n=$((n+1)); look $n split </dev/null
     done
-    for i in 1 2 3 4 5 6; do [ $i = 1 ] && python3 -c 'import os
-for f in "/usr/bin/retroarch", "/flash/SYSTEM": os.posix_fadvise(os.open(f, os.O_RDONLY), 0, 0, os.POSIX_FADV_DONTNEED)'; LD_DEBUG=statistics /usr/bin/retroarch --version 2>&1 >/dev/null; done > $O/link.txt ;;
+    # C's loader prints no times of its own (LD_DEBUG says nothing there): the whole of a start that only says its version
+    python3 -c 'import os, subprocess as sp, time
+for i in range(12):
+    if i in (0, 6): [os.posix_fadvise(os.open(f, os.O_RDONLY), 0, 0, os.POSIX_FADV_DONTNEED) for f in ("/usr/bin/retroarch", "/flash/SYSTEM")]
+    t = time.monotonic(); sp.run(["/usr/bin/retroarch", "--version"], stdout=sp.DEVNULL, stderr=sp.DEVNULL); print("cold" if i in (0, 6) else "warm", round((time.monotonic()-t)*1000, 1), "ms")' > $O/link.txt ;;
 player) sh small-player/trial.sh on || stop "small player"
     games 'both' | while read -r core rel; do say "step 3 $rel"; times player "$core" "$rel" warm:1 cold:3 ready:3 warm:10 </dev/null; n=$((n+1)); look $n player </dev/null; done
     sh small-player/trial.sh off ;;
