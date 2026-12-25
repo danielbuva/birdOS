@@ -1,6 +1,6 @@
 # Carrying a save to another emulator
 
-**State, 2026-12-24: written and tested on a computer, in no build, on no handheld.** For the build after 20.
+**State, 2026-12-25: on `main`, written and tested on a computer, in no build, on no handheld.** For the build after 20.
 Code: [bird-carry.c](../tools/system/bird-carry.c), its [screen](../tools/system/bird-carry-screen.h) and the [check before it](../tools/system/bird-carry.h).
 
 Each emulator keeps its own saves (`Saves/CORE_p2/TITLE/`). After a switch under **Emulator and power** ([MENU](MENU.md#emulator-and-power))
