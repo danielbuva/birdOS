@@ -40,14 +40,73 @@ The public page lets anyone try the choices and makes no card yet
 
 ## The design
 
-**One build, one signed list, any set of its packs.** The base always holds the
-system, menu, small cores and players. Only big parts become packs.
+**One build, one signed list, any set of its packs.** The base holds the system and
+the menu.
 
-### What becomes a pack
+### Every emulator is a choice
+
+dani, 2026-12-24, for builds after 20. Built on a branch, in no build.
+
+Which layout ships is dani's choice, still open. `LAYOUT` in
+[alpha-parts.py](../tools/system/alpha-parts.py) holds it, and the card page follows:
+
+| `LAYOUT` | In SYSTEM | A left-out emulator |
+| --- | --- | --- |
+| `parts` | no emulator below | is not on the card |
+| `retroarch-in-system` | RetroArch's program | is not on the card; a card with none keeps RetroArch (about 5 MB, an estimate) |
+| `in-system` | RetroArch, the player, OpenBOR, the single cores | stays on the card and is switched off: its games ask, and switching it on downloads nothing |
+
+Until then it says `in-system`, which costs no mount and no memory for those emulators. The rest of this
+section describes `parts`. Once chosen, the other two go.
+
+An update can move a card from any of the three to any other. A `-core-NAME` line means the same in
+each, so an emulator stays left out or switched off as long as its line is there. `retroarch` has no say
+of its own. If the list is lost, an emulator that moves into SYSTEM is there and on, and one that leaves
+SYSTEM is installed. `part delete` and `part add` work on what is a part of the running build and refuse
+the rest with status 1, so with `in-system` the handheld's screen has to offer a switch for a single
+core, not a delete. Repair follows the same rules in all three.
+
+- Each libretro core is a part of its own, `core-NAME` with hyphens, from `cores.lock`.
+  `fbneo` and `mame2003_plus` stay `arcade`, ScummVM stays `scummvm`. OpenBOR is `openbor`.
+- RetroArch's program is the part `retroarch`. It has no row on the page: every core part
+  requires it, so a card with no RetroArch emulator does not get it. Its data folders stay
+  in SYSTEM, under bird-init's views.
+- The player is the part `mpv`, left out when the card has neither the music nor the video
+  player. The menu's own music and the apps that use it go silent then.
+- The page lists each emulator by its systems. Core sizes come from
+  `configurator/pack-downloads.tsv`; RetroArch's is an estimate (5 MB).
+- Where they are mounted (host tests only, never on a handheld):
+  - `bird-retroarch`, after `rocknix-autostart`: RetroArch's part, before the read-ahead
+    (`bird-ready retroarch`; a whole build does nothing). Nothing is added before apps are ready.
+  - `bird-parts`, after the read-ahead and before `bird-last-game`: the emulator of every
+    system with games, those played last first (`bird-scope parts`, from the library's
+    `inventory.tsv`). A game stops it: it holds `/run/bird/packs/.game`, shared, until its
+    process ends.
+  - `bird-chime` mounts the player before it plays the person's own music. An app with
+    `needs player` does the same and starts either way.
+  - Everything else, and a game pressed before these ran, mounts at the launch: one mount,
+    or two with RetroArch.
+  - Power off leaves parts attached. A read-only mount does not hold the card back: the
+    remount read-only went through and cleared exFAT's dirty flag with a part attached
+    (our kernel in an emulator, 2026-12-24).
+  - What it costs: about 0.9 MB of kernel memory for each system with games, at SYSTEM's
+    128 KB blocks. 64 KB blocks take 0.5 MB and 32 KB 0.3 MB (same emulator), but read a
+    few percent more, so they wait for a core's load timed on C.
+
+### Changing it on the handheld
+
+Manage > Software > Emulators ([emulators.py](../tools/system/emulators.py), host tests only, on no
+handheld). An emulator that is a part of the running build shows ON CARD or DELETED. Deleting asks
+first; where the emulator has save folders of its own (the libretro cores, arcade, ScummVM) it then
+asks "Delete game save files too?" with No first, and counts the games, every player's. Only that
+emulator's folders go, never games, and copies made by backup or sync stay. Adding it back needs an
+update file of the running build on the card. One that is inside SYSTEM shows ON or OFF and is only
+switched. A guest changes nothing. Its texts are English only so far.
+
+### What became a pack before that
 
 A pack saves download and storage, the lowest priority. It costs a mount before
-its first launch, the highest one. So a pack must be big, and nothing small
-leaves SYSTEM:
+its first launch, the highest one:
 
 | Part | Pack, bytes | Codec | Notes |
 | --- | ---: | --- | --- |
@@ -162,12 +221,55 @@ Presets therefore differ in size, not in speed. The page must not say otherwise.
 | listed by name, or needed by one that is kept | installed |
 | listed as `-name` | left out |
 | in neither list | installed, since the card's build had that function |
-| in neither list, and marked `extra` in the signed description | left out: no older build had it |
+| in neither list, and marked `extra` in the signed description | left out, unless the person says yes when the update [offers it](#new-parts-in-an-update) |
+| `retroarch` | whatever the list says: installed with the first part that needs it, gone with the last |
 
-A missing or damaged file leaves nothing out. Before selecting a new build the
+A missing or damaged file brings nothing back: the card keeps the parts its running build
+has, and gets those the running build didn't know. A part whose own file is lost as well looks the same as one that was
+deleted, so nothing guesses: a repair lists in `Bird/log/rescue.txt` what it left out, and the next update names what is
+"NOT ON THIS CARD" and asks before it writes any `-name`. Before selecting a new build the
 updater writes down every one of its parts, so the menu, which hides a row only
 for a `-name` line, matches what is on the card. A part that is brand new, not split off
 from the base, needs `"extra": true` in its `alpha-layout.json` row.
+
+### New parts in an update
+
+*For the build after 20. Host tests and emulator, on no unit.*
+
+Before it installs, an update that has `extra` parts the card never heard of names them and asks once: "NEW IN THIS
+VERSION", their names, "ADD ALL 3? 12 MB". B or no answer leaves them out and writes `-name`, so no later update asks again.
+It asks only when there is room for them. Over Wi-Fi it asks before the download, so nothing waits afterwards. A build up to 20
+has already asked its own questions by then, so its update waits 30 seconds for this one and goes on.
+
+The names come from [parts.tsv](../tools/system/parts.tsv), which travels in the signed update. A
+[test](../kernel/rocknix/tests/test-alpha-parts.py) wants a line there for every part.
+
+### Delete or add one part on the handheld
+
+*For the build after 20. Host tests and emulator, on no unit.* The menu's screen calls the running build's `handheld.py`:
+
+| Call | What it does |
+| --- | --- |
+| `part delete NAME` | Deletes the part, whatever can't run without it, and RetroArch with the last part that needs it. Never a save |
+| `part add NAME` | Copies the part, and what it needs, out of an update file of this same build on the card. No other file is unpacked |
+| `part forget` | After going back to the older build: deletes the newer one, which is the way out of status 4 |
+
+| Exit status | Meaning |
+| --- | --- |
+| 0 | Done |
+| 1 | Refused. The reason is printed |
+| 3 | An update still waits for Keep. Its answer comes first, so a part never differs between two builds |
+| 4 | The older build runs beside a newer one: `part forget` first |
+| 5 | No update file of this build on the card |
+
+The order is what a power cut can't hurt:
+
+- **Delete:** write what games left in memory (`bird-scope save`), take the part's lock `/run/bird/packs/.NAME.lock`, unmount it,
+  remove its empty folder (which ends the copies in services with mounts of their own), wait until no loop device holds the
+  file, write the list, erase the file. Unmounting is tried for two seconds, because something may just be reading ahead. A file deleted while still held would keep BIRD-DATA from going read-only at power off.
+- **Add:** the file, checked against the signed description, then the list. What it needs comes first.
+- **A save that waits in memory** is written by RetroArch or PPSSPP, so those two stay until it is on the card. Any other part
+  can go: on a full card its room is just what the save waits for, and it is tried again right after.
 
 ### In the browser
 
@@ -381,11 +483,15 @@ can be measured, it stays in the base. Steps 8 to 10 don't hold up 1 to 7.
 [`bird-part.h`](../tools/system/bird-part.h) mounts a part in `bird-scope`, at
 the first launch that needs it, before anything looks for its files. It stays
 mounted until power-off. A build that isn't split pays one `lstat` when such a
-game or tool starts, and nothing at boot or in the menu.
+game or tool starts, and nothing at boot or in the menu. Writing a save left over from
+before a restart mounts `retroarch` first.
 
 | Start | Parts |
 | --- | --- |
 | A book | `koreader` |
+| A RetroArch game | `retroarch`, then the core's part |
+| OpenBOR | `openbor` |
+| Films and music | `mpv` |
 | PSP, DS | `ppsspp`, `ds` |
 | FBNeo, MAME 2003-Plus | `arcade` |
 | A port, or Play > Ports > PortMaster | `portmaster-runtime`, then `compat32` if the card has it |

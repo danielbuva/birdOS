@@ -45,6 +45,7 @@ manage.software	SOFTWARE	page
 manage.software.applications	APPLICATIONS	page
 manage.software.applications.store	APP STORE	later
 manage.software.updates	UPDATES	open	update
+manage.software.emulators	EMULATORS	open	emulators
 manage.appearance	APPEARANCE	page
 manage.appearance.tiles	HOME TILES	page
 manage.appearance.tiles.1	1	setting	tile-1

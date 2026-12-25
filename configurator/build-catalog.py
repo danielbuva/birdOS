@@ -245,7 +245,8 @@ def offer(model: dict) -> dict:
     later = src["later"]
     if not set(later) <= {"apps", "themes", "tongues", "menu-layout"}:
         raise SystemExit("offer: unknown row in later")
-    rows = choices(src["choices"], by_id)
+    rows, shared, switched, kept = choices(src["choices"], by_id, src["shared"])
+    tried = sorted({*tried, *(r["id"] for r in rows if set(r["covers"]) <= set(tried))})
     # Each other menu look: its picture and clip, what it is, what it reminds of, whether
     # it moves by itself (null until its maker says), and what A measured against our menu.
     # Until then measured is null and the page says so. Never an estimate.
@@ -263,24 +264,60 @@ def offer(model: dict) -> dict:
                 look["measured"] is None or set(look["measured"]) == MEASURES):
             raise SystemExit("offer: a look needs " + ", ".join(sorted(LOOK)) + "; measured is null or " + ", ".join(sorted(MEASURES)))
     return {"stage": src["stage"], "version": version, "download": download, "parts": parts, "later": later,
-            "base_bytes": src["base_bytes"], "choices": rows, "looks": src["looks"],
+            "base_bytes": src["base_bytes"] + kept, "shared": shared, "choices": rows, "switches": switched, "looks": src["looks"],
             # A part whose every system is hidden is hidden with them.
             "hidden": sorted({*hidden, *(r["id"] for r in rows if set(r["covers"]) <= set(hidden))}), "tried": tried}
 
 
-def choices(rows: list, by_id: dict) -> list:
-    """The parts a card can leave out. The build owns the list and what each needs."""
-    built = {k: v for k, v in runpy.run_path(str(ALPHA_PARTS))["PARTS"].items() if v[0]}
-    if len(rows) != len(built) or {r["part"] for r in rows} != set(built):
+def listed(names: list) -> str:
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
+
+
+def core_rows(built: dict, by_id: dict) -> list:
+    """A row for each emulator that is a part of its own, by the systems it plays."""
+    sizes = {line.split("\t")[0]: int(line.split("\t")[1])
+             for line in DOWNLOADS.read_text().splitlines() if line and not line.startswith("#")}
+    rows = []
+    for part in built:
+        if not part.startswith("core-"):
+            continue
+        users = [o for o in by_id.values() if part in o["packs"]]
+        if not users:
+            raise SystemExit(f"offer: no system uses the part {part}")
+        rows.append({"id": part, "part": part, "bytes": sizes[part], "name": listed([o["name"] for o in users]),
+                     "desc": "", "covers": [o["id"] for o in users],
+                     "bios": sorted({b for o in users for b in o["bios"]})})
+    return sorted(rows, key=lambda r: r["name"].lower())
+
+
+def choices(hand: list, by_id: dict, shared: dict, built: dict | None = None) -> tuple:
+    """The parts a card can leave out. The build owns the list and what each needs.
+    An emulator that alpha-parts.py keeps in SYSTEM is switched off instead, under
+    the id bird-part.h looks for, and its bytes are part of the base."""
+    every = built or runpy.run_path(str(ALPHA_PARTS))["PARTS"]
+    built = {k: v for k, v in every.items() if v[0]}
+    rows = hand + core_rows(every, by_id)
+    stay = [r for r in rows if r["part"] in every and r["part"] not in built]
+    rows = [r for r in rows if r not in stay]
+    # The player has no switch: the menu's own music uses it.
+    switched = [{"id": r["part"], "name": r["name"], "covers": r["covers"], "bios": r.get("bios", []),
+                 "untested": True} for r in stay if r["part"] != "mpv"]
+    kept = sum({r["part"]: r["bytes"] for r in stay}.values()) + \
+        sum(n for p, n in shared.items() if p not in built)
+    shared = {p: n for p, n in shared.items() if p in built}
+    if {r["part"] for r in rows} != set(built) - set(shared):
         raise SystemExit("offer: choices must be the packed parts of alpha-parts.py")
     part = {r["id"]: r["part"] for r in rows}
     covered = [i for r in rows for i in r["covers"]]
     if len(part) != len(rows) or len(covered) != len(set(covered)) or not set(covered) <= set(by_id):
         raise SystemExit("offer: a choice is repeated or covers an unknown option")
+    out = []
     for r in rows:
-        if {part[i] for i in r.get("requires", [])} != set(built[r["part"]][2]):
+        needs = set(built[r["part"]][2]) & set(built)
+        if {part[i] for i in r.get("requires", [])} != needs - set(shared):
             raise SystemExit(f"offer: {r['id']} must require what alpha-parts.py does")
-    return [{"requires": [], **r} for r in rows]
+        out.append({"requires": [], "bios": [], "shared": sorted(needs & set(shared)), **r})
+    return out, shared, switched, kept
 
 
 def prune_rules():

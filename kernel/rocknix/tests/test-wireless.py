@@ -135,7 +135,7 @@ exit {status}
 
     def publish(self, release="v2", number=2, follows=1, **kwargs):
         update = self.root/f"birdOS-{release}{h.SUFFIX}"
-        h.pack(self.bundle(release, number, follows, **kwargs), update)
+        h.pack(self.bundle(release, number, follows, **kwargs), update, kwargs.get("along"))
         out = self.root/"newest"
         out.unlink(missing_ok=True)
         self.assertIsNone(h.main(["announce", str(update), f"{self.site}/get/{update.name}", str(out)]))
@@ -368,12 +368,12 @@ exit {status}
         """What is free when the download starts must also do for the installer."""
         self.publish()
         card = self.card()
-        desc = h.read_update(io.BytesIO(self.update), card.trust())[0]
+        desc, archive = h.read_update(io.BytesIO(self.update), card.trust())
         size = len(self.update)
         unpacked = sum(n for n, _ in [*desc["boot"].values(), *desc["runtime"].values()])
-        self.assertEqual(w.need(card, desc, size), size + 2*unpacked + h.SPARE)
+        self.assertEqual(w.need(card, desc, archive, size), size + 2*unpacked + h.SPARE)
         w.Part(self.data/w.FOLDER, 2, size).out.close()
-        self.assertEqual(w.need(card, desc, size), 2*unpacked + h.SPARE)
+        self.assertEqual(w.need(card, desc, archive, size), 2*unpacked + h.SPARE)
 
     def test_a_closed_lid_stays_a_dark_screen_until_the_end(self):
         """The lock is there while it downloads and passes to the installer."""
@@ -415,6 +415,24 @@ exit {status}
         self.press(False)
         self.assertFalse(folder.exists())
 
+    def test_new_parts_are_offered_before_the_download(self):
+        for release, number, needs, extras, answers, held in (
+                ("v2", 2, {"books": []}, (), (), ["books"]),
+                ("v3", 3, {"books": [], "ds": []}, ("ds",), (False,), ["books"]),
+                ("v4", 4, {"arcade": [], "books": [], "ds": []}, ("arcade", "ds"), (True,), ["arcade", "books"])):
+            self.publish(release, number, number-1, needs=needs, extras=extras)
+            status, shown = self.press(True, True, *answers)
+            self.assertEqual(status, h.RESTART, shown)
+            said = [n for n, text in enumerate(shown) if text.startswith("NEW IN THIS VERSION")]
+            self.assertEqual(len(said), len(answers), shown)
+            if answers:
+                self.assertIn({"v3": "Nintendo DS", "v4": "Arcade"}[release], shown[said[0]])
+                self.assertLess(said[0], next(n for n, text in enumerate(shown) if "DOWNLOADING" in text))
+            self.assertEqual(sorted(p.stem for p in (self.data/"Bird/runtime"/release/"packs").iterdir()), held)
+            os.environ.pop("BIRD_UPDATE_AGREED")
+            os.environ.pop("BIRD_UPDATE_NEW")
+            self.press(True, False)  # Keep it.
+
     def test_chosen_parts_come_over_wifi_too(self):
         needs = {"books": [], "ports": []}
         put(self.data, u.CHOICES, b"bird-choices 1\nbooks\n-compat32\n-ports\n")
@@ -426,6 +444,30 @@ exit {status}
         status, shown = self.press(True, True)
         self.assertEqual((status, shown[-1]), (0, "THE PARTS ARE ADDED"), shown)
         self.assertEqual(self.folder(), [])
+
+    def test_looks_and_languages_come_over_wifi_too(self):
+        big = os.urandom(300 << 10)
+        folder = self.along({"apps/linnet-2.birdapp": big, "apps/jay-2.birdapp": big, "languages/es.birdlang": b"nuevo"})
+        put(self.data/"Bird", "apps/linnet-1.birdapp", b"old")
+        self.publish(along=folder)
+        # The size holds everything in the file, the room only what this card takes.
+        card = self.card()
+        desc, _, size, archive = w.announced(card, w.place(card))
+        with_look = w.need(card, desc, archive, size)
+        (self.data/"Bird/apps/linnet-1.birdapp").rename(self.data/"Bird/apps/other-1.birdapp")
+        self.assertEqual(with_look-w.need(card, desc, archive, size), len(big))
+        (self.data/"Bird/apps/other-1.birdapp").rename(self.data/"Bird/apps/linnet-1.birdapp")
+        self.assertEqual(self.press(True, True)[0], h.RESTART)
+        self.assertEqual((self.data/"Bird/apps/linnet-2.birdapp").read_bytes(), big)
+        self.assertFalse((self.data/"Bird/apps/jay-2.birdapp").exists())
+        self.assertEqual(self.folder(), [])
+        # Cut before they came: the running build is offered once more.
+        os.environ.pop("BIRD_UPDATE_AGREED")
+        self.press(True, False)  # Keep it.
+        (self.data/"Bird/apps/linnet-2.birdapp").unlink()
+        status, shown = self.press(True, True)
+        self.assertEqual((status, shown[-1]), (0, "THE UPDATE IS FINISHED"), shown)
+        self.assertTrue((self.data/"Bird/apps/linnet-2.birdapp").exists())
 
     # ---- the power ----
     def test_what_the_note_does_not_promise_is_fetched_again(self):

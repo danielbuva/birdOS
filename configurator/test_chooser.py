@@ -2,10 +2,12 @@
 """Use the published site in an offline browser: site/publish.py writes it, and only its files are served."""
 import gzip
 import hashlib
+import importlib.util
 import json
 import os
 import random
 from pathlib import Path
+import runpy
 import shutil
 import subprocess
 import sys
@@ -24,6 +26,19 @@ except ImportError:
 ROOT = Path(__file__).resolve().parent.parent
 BASE = "http://localhost/"
 USUAL = "play listen read watch create tools recent manage quit"
+
+
+def every_emulator_a_part(catalog):
+    """The catalogue of the "parts" layout (alpha-parts.py LAYOUT). The committed one is of the layout that ships."""
+    spec = importlib.util.spec_from_file_location("build_catalog", ROOT / "configurator/build-catalog.py")
+    builder = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(builder)
+    alpha = runpy.run_path(str(ROOT / "tools/system/alpha-parts.py"))
+    built, choices = alpha["lay_out"](alpha["EVERY"], "parts"), builder.choices
+    builder.choices = lambda hand, by_id, shared: choices(hand, by_id, shared, built)
+    catalog["offer"] = builder.offer(builder.build_model())
+    catalog["menu"] = builder.menu(catalog["offer"])
+    return catalog
 
 
 class Chooser(unittest.TestCase):
@@ -121,13 +136,19 @@ class Chooser(unittest.TestCase):
 
     def picked(self):
         self.go("parts")
-        return self.page.locator("#part-list input:checked").evaluate_all("e => e.map(i => i.dataset.k.slice(5))")
+        return [i for i in self.page.locator("#part-list input:checked").evaluate_all("e => e.map(i => i.dataset.k.slice(5))")
+                if i not in self.switches()]
+
+    def switches(self):
+        """The emulators that are on every card and can only be switched off (LAYOUT in alpha-parts.py)."""
+        return [c["id"] for c in self.offer["switches"]]
 
     def pick(self, wanted):
         self.go("parts")
         self.unfold()
-        for box in self.page.locator("#part-list input").evaluate_all("e => e.map(i => i.dataset.k)"):
-            self.key(box).set_checked(False)
+        for box in self.page.locator("#part-list input").evaluate_all("e => e.map(i => i.dataset.k.slice(5))"):
+            if box not in self.switches():
+                self.part(box).set_checked(False)
         for name in wanted:
             self.part(name).set_checked(True)
 
@@ -234,7 +255,7 @@ class Chooser(unittest.TestCase):
         # ScummVM is added by whoever wants it (dani): no preset most people take has it.
         self.assertEqual(self.picked(), ["books", "arcade", "psp", "nds", "portmaster"])
         self.assertEqual(self.page.locator("#part-list input").evaluate_all("e => e.map(i => i.dataset.k.slice(5))"),
-                         [c["id"] for c in self.offer["choices"] if c["id"] not in self.offer["hidden"]])
+                         [c["id"] for c in self.offer["choices"] if c["id"] not in self.offer["hidden"]] + self.switches())
         self.go("fine-tune")
         self.unfold()
         rows = self.page.locator("#rows input").evaluate_all("e => e.map(i => i.dataset.k.slice(3))")
@@ -442,13 +463,14 @@ class Chooser(unittest.TestCase):
             parts.append(row)
             self.files["card/" + row["file"]] = data
             at += len(body)
-        ids = [c["part"] for c in self.offer["choices"]]
+        # Two rows can be one part (the players), and some parts have no row.
+        ids = list(dict.fromkeys([*(c["part"] for c in self.offer["choices"]), *self.offer["shared"]]))
         wide = (len(ids) + 7) // 8
         # Edited cluster: a bitmap bit per part, one directory entry per part, 1000 bytes for the choices, 128 for the tiles.
         add(b"base" * 1000)
         # The matrix needs distinguishable download sizes even after KB
         # rounding. Keep the small original fixture for the PSP/retry check.
-        bodies = {pack: (hashlib.shake_256(pack.encode()).digest(4096 * (n+1))
+        bodies = {pack: (hashlib.shake_256(pack.encode()).digest(min(4096, 40000 // len(ids)) * (n+1))
                          if varied else (pack.encode() * 3000)[:3000])
                   for n, pack in enumerate(ids)}
         for n, pack in enumerate(ids):
@@ -538,6 +560,48 @@ class Chooser(unittest.TestCase):
                 continue
             box = self.page.get_by_role("checkbox", name=choice["name"])
             self.assertGreaterEqual(box.count(), 1, choice["name"])
+
+    def test_an_emulator_on_every_card_is_only_switched_off(self):
+        ids = self.card()
+        self.open("#p=standard&to=me")
+        size = self.page.locator("#bar-size").inner_text()
+        self.assertTrue(self.switches())
+        self.go("parts")
+        expect(self.part("core-gambatte")).to_be_hidden()  # in a closed list, not in the way
+        self.unfold()
+        for name in self.switches():
+            expect(self.part(name)).to_be_checked()
+        expect(self.page.locator("#part-list")).to_contain_text("they stay on the card, so it isn't any smaller")
+        self.part("core-gambatte").uncheck()
+        expect(self.page.locator("#bar-size")).to_have_text(size)
+        self.go("build")
+        expect(self.page.locator('#build-rows a[href="#parts"]')).to_contain_text("1 emulator switched off")
+        self.assertIn("&del=core-gambatte", self.page.url)
+        parts = {c["part"] for c in self.offer["choices"] if c["id"] in self.picked()}
+        self.assert_card(ids, self.plan(), parts, ["core-gambatte"])
+        # An old link that leaves out the two systems of one emulator says the same.
+        self.visit()
+        self.open("#p=standard&del=sys-gb,sys-gbc&to=me")
+        self.go("parts")
+        self.unfold()
+        expect(self.part("core-gambatte")).not_to_be_checked()
+
+    def test_every_emulator_a_part(self):
+        """The layout that isn't shipped: each emulator adds its own size, and brings RetroArch."""
+        self.catalog = every_emulator_a_part(self.catalog)
+        self.offer = self.catalog["offer"]
+        self.assertEqual(self.offer["switches"], [])
+        ids = self.card()
+        self.assertIn("retroarch", ids)
+        self.open("#p=ultra-minimal&to=me")
+        self.pick(["core-gambatte", "psp", "music"])
+        self.assertCountEqual(self.picked(), ["core-gambatte", "psp", "music"])
+        self.assertNotIn("retroarch", self.page.locator("#part-list input").evaluate_all("e => e.map(i => i.dataset.k)"))
+        self.assert_card(ids, self.plan(), {"core-gambatte", "retroarch", "ppsspp", "mpv"})
+        self.visit()
+        self.open("#p=ultra-minimal&to=me")
+        self.pick(["books"])
+        self.assert_card(ids, self.plan(), {"koreader"})
 
     def test_menu_reaches_the_card(self):
         ids = self.card()

@@ -157,7 +157,7 @@
         if (offer.hidden.includes(i)) { if (k === "add") gone.push(i); return null; }
         if (split.has(i)) return null;
         const part = catalog.alias && catalog.alias[i];
-        if (part && part !== i && k === "del" && !offer.choices.find(c => c.id === part).covers.every(c => ids.includes(c))) return null;
+        if (part && part !== i && k === "del" && !byId[part].covers.every(c => ids.includes(c))) return null;
         if (part || byId[i]) return part || i;
         gone.push(i);
         return null;
@@ -197,6 +197,10 @@
     if (pickedLooks().length) S.hide.delete("menu-manage-appearance");
     return catalog.menu.rows.filter(r => S.hide.has(r.id) && !rowAbove(r)).map(r => r.id);
   }
+  // The small emulators are on every card (offer.switches). One can only be switched off there, which saves no room.
+  const extras = () => catalog.options.filter(o => !o.off_only);
+  const pickedExtras = () => extras().filter(o => S.sel.has(o.id)).map(o => o.id);
+  const switchedOff = () => catalog.options.filter(o => o.off_only && !S.sel.has(o.id)).map(o => o.id);
   const pickedLooks = () => [...S.apps].filter(id => pkgs[id] && pkgs[id].menu).sort();
   const pickedApps = () => [...S.apps].filter(id => pkgs[id] && !pkgs[id].menu).sort();
   const parts = set => { const out = new Set(); set.forEach(id => byId[id].packs.forEach(p => out.add(p))); return [...out]; };
@@ -297,7 +301,7 @@
   const showing = () => peek || S.look;
   const partFolders = () => {
     const out = new Set(baseSystems().map(o => o.folder));
-    offer.choices.forEach(c => { if (S.sel.has(c.id)) c.covers.forEach(id => { const o = systems.find(x => x.id === id); if (o) out.add(o.folder); }); });
+    catalog.options.forEach(c => { if (S.sel.has(c.id)) c.covers.forEach(id => { const o = systems.find(x => x.id === id); if (o) out.add(o.folder); }); });
     return out;
   };
   function menuState() {
@@ -458,7 +462,7 @@
     if (id === "books") return ["", "read"];
     if (id === "portmaster") return ["play.ports", "play.ports.portmaster"];
     if (id === "port-compat") return ["play.ports", "play.ports.installed"];
-    const o = systems.find(x => offer.choices.find(c => c.id === id).covers.includes(x.id));
+    const o = systems.find(x => byId[id].covers.includes(x.id));
     return o ? ["play.systems", "system:" + o.folder] : UNDER[id] ? placeOfPart(UNDER[id]) : ["play", ""];
   }
 
@@ -494,7 +498,8 @@
       const others = looks.filter(id => id !== S.look).map(id => pkgs[id].name).concat(S.look ? "birdOS" : []);
       $("build-rows").replaceChildren(...[
         lookIds().length && row("looks", "Look", (S.look ? pkgs[S.look].name : "birdOS") + (others.length && looks.length > 1 ? ". Also on the card: " + words(others) : "")),
-        row("parts", "Games and books", S.sel.size ? cap(words(catalog.options.filter(o => S.sel.has(o.id)).map(o => short(o.id)))) : "Only what every build has"),
+        row("parts", "Games and books", (pickedExtras().length ? cap(words(pickedExtras().map(short))) : "Only what every build has") +
+          (switchedOff().length ? ". " + plural(switchedOff().length, "emulator") + " switched off" : "")),
         appIds().length && row("apps", "Apps", apps.length ? words(apps.map(i => pkgs[i].name)) : "None"),
         offer.parts.menu && row("home-screen", "Home screen", (S.tiles.join() === catalog.menu.tiles.join() ? "The usual order" : words(shownTiles(S.tiles, S.apps).slice(0, 3).map(rootName)) + " first") +
           (hidden ? ". " + hidden + (hidden === 1 ? " entry" : " entries") + " hidden" : "")),
@@ -507,7 +512,7 @@
       box.hidden = guest || !arrived;
       if (!box.hidden) box.replaceChildren(h("p", null, arrived), h("button", { type: "button", class: "linkish", onclick: () => { arrived = ""; DRAW.build(); focusOn($("build-title")); } }, "OK"));
       // Said once in the whole build, here, with what is really in it. #q-experimental has the lists.
-      const news = [[[...S.sel].filter(i => !UNDER[i] && experimental(i)).length, "extra"], [looks.length, "look"], [apps.length, "app"]].filter(x => x[0]).map(x => plural(x[0], x[1]));
+      const news = [[pickedExtras().filter(i => !UNDER[i] && experimental(i)).length, "extra"], [looks.length, "look"], [apps.length, "app"]].filter(x => x[0]).map(x => plural(x[0], x[1]));
       $("exp-line").replaceChildren(news.length ? "You'd be one of the first to try " + words(news) + " in here. " : "", h("a", { href: "#q-experimental" }, "What we have tried, and how you can help"));
       drawShare();
     },
@@ -518,8 +523,8 @@
         const on = S.sel.has(o.id);
         const own = o.packs.reduce((n, p) => n + (catalog.packs[p].download_bytes || 0), 0);
         const needs = o.requires.filter(r => !S.sel.has(r)).map(r => byId[r].name);
-        return pick({ k: "part-" + o.id, on, name: o.name, size: "+" + size(own), under: UNDER[o.id],
-          desc: (DESC[o.id] || o.desc) + (needs.length ? " Adds " + words(needs) + " too." : ""),
+        return pick({ k: "part-" + o.id, on, name: o.name, size: o.off_only ? "" : "+" + size(own), under: UNDER[o.id],
+          desc: (DESC[o.id] || o.desc || "") + (needs.length ? " Adds " + words(needs) + " too." : ""),
           run: now => {
             const said = [];
             if (now) add(S.sel, o.id, said); else remove(S.sel, o.id, said);
@@ -530,8 +535,11 @@
             demo(at[0], now ? at[1] : "");
           } });
       };
-      const extras = catalog.options.filter(o => UNDER[o.id] === "scummvm");
-      redraw($("part-list"), catalog.options.filter(o => !extras.includes(o)).flatMap(o => o.id === "scummvm" && extras.length ? [one(o), fold("scummvm", "Extras for ScummVM", extras.filter(x => S.sel.has(x.id)).length, extras.map(one))] : [one(o)]));
+      const more = catalog.options.filter(o => UNDER[o.id] === "scummvm"), chosen = list => list.filter(o => S.sel.has(o.id)).length;
+      // An emulator of its own, with a size or only a switch: one closed list, not sixty rows in the way.
+      const small = catalog.options.filter(o => o.off_only || /^core-/.test(o.id)), note = catalog.groups.find(g => g.id === "switches").note;
+      redraw($("part-list"), extras().filter(o => !more.includes(o) && !small.includes(o)).flatMap(o => o.id === "scummvm" && more.length ? [one(o), fold("scummvm", "Extras for ScummVM", chosen(more), more.map(one))] : [one(o)]),
+        small.length && fold("emulators", "Single emulators", small[0].off_only ? 0 : chosen(small), small.map(one), small[0].off_only && note));
     },
     apps() {
       const ids = appIds(), first = START.filter(id => ids.includes(id) && pkgs[id].picture), rest = ids.filter(id => !first.includes(id)), group = id => GROUPS.findIndex(g => g[1].includes(id));
@@ -711,7 +719,7 @@
       " Keep roughly " + (updateRoom() / 1e9).toFixed(1) + " GB of it free, because updates need room.";
     $("room").className = left < 0 ? "warn" : "";
   }
-  const baseSystems = () => (catalog.included || []).filter(o => o.folder);
+  const baseSystems = () => systems.filter(o => !extras().some(c => c.covers.includes(o.id)));
   const rootName = id => catalog.menu.roots.find(r => r.id === id).name;
   // Create and Tools show only once there is an app for them.
   function shownTiles(tiles, apps) {
@@ -819,7 +827,7 @@
   const sysName = o => SYS_NAMES[o.id] || o.name;
   function drawSystems() {
     const part = {}, q0 = $("sys-find").value;
-    offer.choices.forEach(c => c.covers.forEach(i => { part[i] = c; }));
+    extras().forEach(c => c.covers.forEach(i => { part[i] = c; }));
     const plain = s => s.toLowerCase().normalize("NFD").replace(/[^a-z0-9]/g, ""), q = plain(q0);
     // "ps2" is also in CPS2. Whoever types it means the console.
     const not = Object.keys(NOT_PLAYED).find(n => [n].concat(NOT_PLAYED[n].split(",")).some(t => plain(t) === q));
@@ -857,7 +865,7 @@
   const shots = {};
   function drawPoster() {
     const c = $("poster"), x = c.getContext("2d"), turn = ++posterTurn, id = S.look && look(S.look).picture ? S.look : "";
-    const looks = id ? pkgs[id].name : "", apps = pickedApps(), have = [...S.sel].filter(i => !UNDER[i]).map(short);
+    const looks = id ? pkgs[id].name : "", apps = pickedApps(), have = pickedExtras().filter(i => !UNDER[i]).map(short);
     const line = [have.length && cap(words(have)), apps.length && words(apps.slice(0, 3).map(i => pkgs[i].name)) + (apps.length > 3 ? " and " + (apps.length - 3) + " more" : "")].filter(Boolean).join(". ");
     const font = (w, s) => w + " " + s + "px ui-rounded, 'SF Pro Rounded', 'Arial Rounded MT Bold', Nunito, system-ui, sans-serif";
     c.setAttribute("aria-label", "A picture of your build: " + buildName() + (looks ? ", with the " + looks + " look" : ""));
@@ -978,7 +986,7 @@
     return fetch("card/card.json").then(r => { if (!r.ok) throw new Error(); return r.arrayBuffer(); }).then(buf => crypto.subtle.digest("SHA-256", buf).then(hash => {
       if (hex(hash) !== offer.download.sha256) throw new Error();
       const plan = JSON.parse(new TextDecoder().decode(buf));
-      if (plan.name !== offer.download.release || !plan.tiles || !offer.choices.every(c => plan.packs[c.part])) throw new Error();
+      if (plan.name !== offer.download.release || !plan.tiles || !Object.keys(catalog.packs).every(p => plan.packs[p])) throw new Error();
       // Real sizes take the place of the estimates.
       const sizes = plan.sizes = { "": 0 };
       plan.parts.forEach(p => { sizes[p.pack || ""] = (sizes[p.pack || ""] || 0) + p.bytes; });
@@ -1003,7 +1011,7 @@
   }
   function compose() {
     const packs = parts(S.sel), apps = [...S.apps].filter(id => image.apps && image.apps[id] && pkgs[id]).sort();
-    const texts = { choices: birdPlans.choiceFile(Object.keys(image.packs), packs, hiddenRows()), tiles: S.tiles.join(" ") + "\n" };
+    const texts = { choices: birdPlans.choiceFile(Object.keys(image.packs), packs, hiddenRows().concat(switchedOff())), tiles: S.tiles.join(" ") + "\n" };
     if (image.languages) texts.language = S.start;
     if (image.apps) texts.list = birdCompose.apps(image, apps);
     if (image.look) texts.look = apps.includes(S.look) ? S.look : "";
