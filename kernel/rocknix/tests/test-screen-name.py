@@ -49,6 +49,7 @@ ALLOWED = {
     "kernel/rocknix/stock-root/prepare-ports.sh": ["that birdOS knows"],
     "tools/system/bird-scope.c": ["birdOS foreground content"],
     "tools/system/bird-clip-ve.c": ["MODULE_DESCRIPTION"],
+    "tools/system/bird-dsperate.h": ["/usr/share/dsperate/birdos.ini"],
     "tools/system/bird-crashlog.c": ["birdOS problem report", "birdOS %.64s"],
     # Licence file names in a package, and the name of an update's file.
     "kernel/rocknix/provision/delivery.py": ["birdOS-"],

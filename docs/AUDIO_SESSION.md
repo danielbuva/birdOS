@@ -216,11 +216,18 @@ anyway and the game plays without sound. Before this it did not start.
 The most it can save is those 390 ms, and less where RetroArch gets to its sound sooner than the server is up. Loading the two
 side by side also shares the card.
 
-**On A it does not pay (2026-12-25): it stays off.** Starts from memory into the same Game Boy game, eight each in turn, the two programs of build 20
-with only this change. RetroArch starts 0.255 s sooner (0.79 instead of 1.05 s after Linux begins), but its sound starts only 0.036 s sooner
-(1.859 instead of 1.902 s; by round from 0.128 sooner to 0.026 later). So RetroArch's own way to the sound got about 0.2 s longer. What it waits for there is
-not measured; `bird-readahead` and the sound server load from the card in the same moments. No stream restarted, no gap in the first two seconds, nobody listened. The start of
-the sound stands in for the first picture, which was not measured.
+**On A it does not pay (2026-12-25): closed, it stays off.** Starts from memory into the same Game Boy game, eight each in turn, the two programs of build 20
+with only this change, the panel's buffer read at every refresh ([game-start.c](../tools/bench/game-start.c)). In seconds after Linux begins, median:
+
+| | RetroArch starts | First picture of the game | Sound starts |
+| --- | --- | --- | --- |
+| As it is | 1.106 | **1.940** (1.913 to 1.963) | 1.903 |
+| Late sound | 0.840 | **1.908** (1.863 to 1.926) | 1.868 |
+| As it is, `bird-readahead` stopped once the game starts | 1.100 | **1.947** (1.915 to 1.971) | 1.903 |
+
+RetroArch opens its sound before the game's first frame, so the picture can't come before it. By round the picture is 0.043 s sooner, not the 0.1 s that were asked for.
+What it did 0.27 s sooner took longer: it then reads its files while the start reads others. An earlier run of 16 starts gave the same for the sound (0.036 s).
+Stopping `bird-readahead` changes nothing either: RetroArch then waits more often for the card itself. No game failed, nobody listened.
 
 PSP, DS, ports, films and books wait as before.
 [test-sound-late.py](../kernel/rocknix/tests/test-sound-late.py) runs the owner's side against a stand-in for PID 1.
