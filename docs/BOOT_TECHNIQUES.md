@@ -141,7 +141,10 @@ Then `late_archive` gives the halves about 29 ms (E), so its [card-cut trial](..
 
 bird-boot is built with `-fno-builtin`, so each `memcpy` of a fixed 16 bytes was a call. The setting is on for Brotli's files.
 The loop ([brotli.patch](../kernel/bird-boot/README.md#brotlis-own-loop)) was measured in the form before its last small changes; those take another 3% by estimate, B owes the number.
-Both halves are now done before the card's 204 ms are over, so the 4.8 ms of waiting should go, and `late_archive`'s 35 ms count again. A start on A owes both.
+
+**Whole starts on A with that decoder (M, 2026-12-25),** the same kernel in halves, eight each in turn: first instruction to the menu 339.4 to **332.1 ms**.
+Nothing is left to wait for after the archive, so `late_archive`'s 35 ms count again. Against the zstd kernel that makes **about 31 ms** in all.
+200 rounds of the [stress run](../kernel/bird-boot/README.md): 0 wrong, the same sum as without the loop, the second half ready 8.2 to 8.5 ms after the last byte instead of 34 to 36.
 
 **Denser, same decoder (cloud, 2026-12-25).** 40% of the packed file says how far back a copy starts, 15 bits each, and most copies are one instruction.
 [pair.py](../kernel/bird-boot/pair.py) now tells Brotli that distances are multiples of four, gives it more rounds and a better context: 4,760,015 to 4,724,010 bytes,
