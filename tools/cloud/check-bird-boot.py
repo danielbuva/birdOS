@@ -35,6 +35,7 @@ BOOT = HERE.parent.parent / 'kernel/bird-boot'
 shared = runpy.run_path(str(HERE / 'check-loader-start.py'))
 FIRST, UBOOT_SECTOR = 32768, runpy.run_path(str(BOOT / 'package.py'))['UBOOT_SECTOR']
 MARKS = range(1, 7)
+ARMED, TRIED, FAILED = 0x42545231, 0x42545232, 0x42545230
 MARK = runpy.run_path(str(BOOT / 'branch.py'))['MARK']
 STAGE = 0x4c000000    # the stand-in for the first stage
 RELEASE = '/bird-releases/v0.0.0-check'
@@ -50,6 +51,11 @@ ARRIVE = struct.pack('<2I', 0x52800021, 0xb9000401)
 
 def run(*command, **more):
     return subprocess.run([str(part) for part in command], check=True, **more)
+
+
+def place(name):
+    """Where a file of a case lies. The two selectors are outside the release."""
+    return {'selector': '::extlinux/extlinux.conf', 'second': '::extlinux/trial.conf'}.get(name, f'::{RELEASE}/{name}')
 
 
 def card(work, files, scattered):
@@ -75,10 +81,10 @@ def card(work, files, scattered):
         run('mdel', '-i', fat, *(f'::hole/{i}' for i in range(0, 100, 2)))
     for name, data in files.items():
         small.write_bytes(data)
-        run('mcopy', '-i', fat, small, '::extlinux/extlinux.conf' if name == 'selector' else f'::{RELEASE}/{name}')
+        run('mcopy', '-i', fat, small, place(name))
     run('sfdisk', '-q', image, input=f'{FIRST},,c,*\n'.encode(), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     ranges = {name: re.findall(r'<(\d+)(?:-\d+)?>', subprocess.run(
-        ['mshowfat', '-i', fat, '::extlinux/extlinux.conf' if name == 'selector' else f'::{RELEASE}/{name}'],
+        ['mshowfat', '-i', fat, place(name)],
         stdout=subprocess.PIPE, text=True, check=True).stdout) for name in files}
     data = fat.read_bytes()
     reserved, tables, size = struct.unpack_from('<H', data, 14)[0], data[16], struct.unpack_from('<I', data, 36)[0]
@@ -121,7 +127,7 @@ _start: ldr     x9, =0x07000118
     data[at:at + len(code)] = code
     struct.pack_into('<I', data, 4, 5 << 26 | (at - 4) // 4)
     (work / 'hang').write_bytes(data)
-    run('zstd', '-q', '-3', '--check', work / 'hang', '-o', work / 'hang.zst')
+    run('zstd', '-q', '-f', '-3', '--check', work / 'hang', '-o', work / 'hang.zst')
     return (work / 'hang.zst').read_bytes()
 
 
@@ -206,7 +212,7 @@ def late_code(linked, late, work):
     )
 
 
-def boot(qemu, work, image, unfinished, fault, lost, deaf, patience, lab=None, on=False):
+def boot(qemu, work, image, unfinished, fault, lost, deaf, patience, lab=None, on=False, stage='stage'):
     out, trace = work / 'console', work / 'panel'
     out.unlink(missing_ok=True)
     trace.write_text('')
@@ -215,7 +221,7 @@ def boot(qemu, work, image, unfinished, fault, lost, deaf, patience, lab=None, o
          '-serial', f'file:{out}', '-drive', f'if=sd,index=0,format=raw,file={image}',
          '-device', f'loader,file={work / "sram"},addr={shared["SRAM"]:#x},force-raw=on',
          '-device', f'loader,file={work / ("payload" if lab else "bird-boot.bin")},addr={shared["PROPER"]:#x},force-raw=on',
-         '-device', f'loader,addr={shared["PROPER"]:#x},cpu-num=0' if lab else f'loader,file={work / "stage"},cpu-num=0'],
+         '-device', f'loader,addr={shared["PROPER"]:#x},cpu-num=0' if lab else f'loader,file={work / stage},cpu-num=0'],
         stdin=subprocess.DEVNULL, stderr=open(work / 'card-state', 'w'), env={
             **os.environ, 'H700_CARD_STATE': '1', 'H700_PANEL': str(trace), 'H700_CARD_SLOW': '10',
             'H700_UNFINISHED': str(unfinished), 'H700_CARD_FAULT': str(fault),
@@ -240,7 +246,7 @@ def main():
     with tempfile.TemporaryDirectory() as directory:
         work = Path(directory)
         cc = os.environ.get('CROSS_COMPILE', 'aarch64-linux-gnu-') + 'gcc'
-        source = '#include <sys/mman.h>\n' + shared['INIT'].replace('    int n = klog', '    property("loader", T "chosen/bird,boot-loader");\n    printf("supply=%02x\\n", !access(T "regulator-gpio-lcd-vdd/regulator-boot-on", F_OK));\n    property("spl", T "chosen/bird,spl-ticks");\n    property("held", T "chosen/bird,held-core");\n    property("rounds", T "chosen/bird,two-cores");\n    property("cores", "/sys/devices/system/cpu/online");\n    int mem = open("/dev/mem", O_RDONLY | O_SYNC);\n    volatile unsigned *rtc = mmap(0, 4096, PROT_READ, MAP_SHARED, mem, 0x7000000);\n    printf("count=%08x\\n", rtc == MAP_FAILED ? ~0u : rtc[0x118 / 4]);\n    int n = klog')
+        source = '#include <sys/mman.h>\n' + shared['INIT'].replace('    int n = klog', '    property("loader", T "chosen/bird,boot-loader");\n    printf("supply=%02x\\n", !access(T "regulator-gpio-lcd-vdd/regulator-boot-on", F_OK));\n    property("spl", T "chosen/bird,spl-ticks");\n    property("held", T "chosen/bird,held-core");\n    property("rounds", T "chosen/bird,two-cores");\n    property("cores", "/sys/devices/system/cpu/online");\n    int mem = open("/dev/mem", O_RDONLY | O_SYNC);\n    volatile unsigned *rtc = mmap(0, 4096, PROT_READ, MAP_SHARED, mem, 0x7000000);\n    printf("count=%08x\\n", rtc == MAP_FAILED ? ~0u : rtc[0x118 / 4]);\n    printf("trial=%08x\\n", rtc == MAP_FAILED ? ~0u : rtc[0x11c / 4]);\n    property("args", T "chosen/bootargs");\n    int n = klog')
         (work / 'init.c').write_text(source)
         run(cc, '-O2', '-static', '-o', work / 'init', work / 'init.c')
         (work / 'filler').write_bytes(random.Random(1).randbytes(3 << 20))
@@ -261,8 +267,10 @@ def main():
         run(BOOT / 'build.sh', archive, work / 'proper', UBOOT_SECTOR, work / 'build', stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL)
         loader = b''.join((work / 'build' / name).read_bytes() for name in ('bird-boot.bin', 'bird-boot.dtb'))
-        run(cc, '-O2', '-ffreestanding', '-nostdlib', '-static', '-mgeneral-regs-only', '-fno-stack-protector',
-            '-Wl,-e,begin', f'-Wl,-Ttext={STAGE:#x}', '-Wl,--build-id=none', BOOT / 'check/first-stage.c', '-o', work / 'stage')
+        def build_stage(name, *more):
+            run(cc, '-O2', '-ffreestanding', '-nostdlib', '-static', '-mgeneral-regs-only', '-fno-stack-protector', *more,
+                '-Wl,-e,begin', f'-Wl,-Ttext={STAGE:#x}', '-Wl,--build-id=none', BOOT / 'check/first-stage.c', '-o', work / name)
+        build_stage('stage')
         run(BOOT / 'check/jump-payload.sh', archive, work / 'lab', work / 'proper', stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         kernel = (work / 'zstd').read_bytes()
         good = {'selector': SELECTOR.encode(), 'KERNEL': kernel, 'dtb.img': Path(dtb).read_bytes(),
@@ -274,6 +282,9 @@ def main():
         late = {'selector': SELECTOR.replace('APPEND ', 'APPEND bird.unfinished=1 bird.archive=late ').encode(),
                 'bird-initramfs.cpio.gz': gzip.compress(large, 1)}
         ran = 0x42534601
+        # During an update: the selector names the old build still, trial.conf the new one.
+        newer = SELECTOR.replace('/KERNEL\n', '/KERNEL-new\n').replace('APPEND ', 'APPEND bird.is=new ')
+        update = {'second': newer.encode(), 'KERNEL-new': kernel}
         sending, quiet = ('card at restart: ' + state for state in ('sendingdata', 'transfer'))
         cases = (    # name, changed files, options, who starts Linux, restarts by the watchdog
             ('original panel', {}, {}, ours, 0),
@@ -297,6 +308,20 @@ def main():
             ('the early archive never arrives', {}, {'lost': 'bird-initramfs.cpio.gz'}, theirs, 1),
             ('a kernel without a checksum', {'KERNEL': (work / 'unchecked').read_bytes()}, {}, theirs, 0),
             ('one unfinished start', {}, {'unfinished': 1}, theirs, 0),
+            # A new build's one try (kernel/bird-boot/README.md). ARMED, TRIED and FAILED are boot.h's.
+            ('a new build on trial starts', update, {'trial': ARMED, 'after': TRIED, 'new': True}, ours, 0),
+            ('a new build on trial, after an unfinished start', update,
+             {'trial': ARMED, 'after': TRIED, 'new': True, 'unfinished': 1}, ours, 0),
+            # It says when it runs, so the count is still there as it hangs.
+            ('a new build on trial hangs', {**update, 'second': newer.replace('APPEND ', 'APPEND bird.unfinished=1 ').encode(),
+                                            'KERNEL-new': hanging(work, image)}, {'trial': ARMED, 'after': FAILED}, ours, 1),
+            ('a new build on trial is damaged', {**update, 'KERNEL-new': bytes(damaged)}, {'trial': ARMED, 'after': TRIED}, theirs, 0),
+            ('the try did not end', update, {'trial': TRIED, 'after': FAILED}, ours, 0),
+            ('the try did not end, and left its count', update, {'trial': TRIED, 'after': FAILED, 'unfinished': 1}, ours, 0),
+            ('after a failed try', update, {'trial': FAILED, 'after': FAILED}, ours, 0),
+            ('the old build did not finish either', update, {'trial': FAILED, 'after': FAILED, 'unfinished': 1}, theirs, 0),
+            ('armed with no second selector', {}, {'trial': ARMED, 'after': TRIED}, ours, 0),
+            ('no selector but the second', {'selector': None, 'second': SELECTOR.encode()}, {}, ours, 0),
             ('two unfinished starts', {}, {'unfinished': 2}, theirs, 0),
             ('an LZ4 kernel', {'KERNEL': (work / 'lz4').read_bytes()}, {}, theirs, 0),
             ('a selector in another form', {'selector': ('# by hand\n' + SELECTOR).encode()}, {}, theirs, 0),
@@ -372,10 +397,14 @@ def main():
             lost = start[options['lost']] if options.get('lost') else 0
             if options.get('lab'):
                 trial(work, image_file, files, options['lab'], 'stress' if options.get('stress') else 'lab')
+            stage = 'stage'
+            if options.get('trial'):
+                stage = 'stage-trial'
+                build_stage(stage, f'-DTRIAL={options["trial"]:#x}')
             text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, lost,
-                              options.get('deaf'), 90 if who else 100, options.get('lab'), options.get('on'))
+                              options.get('deaf'), 90 if who else 100, options.get('lab'), options.get('on'), stage)
             found = {key: bytes.fromhex(re.search(f'^{key}=(.*)$', text, re.M)[1]) if '\nEND' in text else b''
-                     for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count', 'supply', 'held', 'cores', 'rounds')}
+                     for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count', 'trial', 'supply', 'held', 'cores', 'rounds', 'args')}
             bad = []
             started = None if options.get('on') or '\nEND' not in text else ours if found['loader'].startswith(b'bird-boot') else theirs
             if started != who:
@@ -408,6 +437,10 @@ def main():
             waited = re.search(r'bird-archive: complete, waited (\d+) us', text)
             if 'late' in options and bool(waited) != options['late']:
                 bad.append('who waited for the archive')
+            if who and int.from_bytes(found['trial'], 'big') != options.get('after', 0):
+                bad.append('the trial word')
+            if who and (b'bird.is=new' in found['args']) != bool(options.get('new')):
+                bad.append('which build started')
             if options.get('card') and options['card'] not in said:
                 bad.append('where the card was at the restart')
             # Linux gave up, not bird-boot: U-Boot knows of one start.

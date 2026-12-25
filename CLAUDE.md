@@ -115,6 +115,7 @@ only what the task needs:
 | Every boot stage with its cost and whether it is needed, ranked proposals (investigation) | [BOOT_STAGES](docs/BOOT_STAGES.md) |
 | Every instruction from reset to a ready app, counted, with ranked findings (audit) | [BOOT_AUDIT](docs/BOOT_AUDIT.md) |
 | Who calls what in Loader 2, BL31 and bird-boot, with counts: ask the map instead of reading the code | [LOADER_WEB](docs/LOADER_WEB.md) |
+| The loader to be locked: every idea, the split, the fallback for a hanging build, sleep, what stays unsafe | [LOADER_LOCK](docs/LOADER_LOCK.md), [LOADER_SAFETY](docs/LOADER_SAFETY.md) |
 | What in the loader can overlap, move or be rethought, with a timeline and the lowest time in reach (study) | [LOADER_STUDY](docs/LOADER_STUDY.md) |
 | How much of Linux has to arrive before the menu, and the rest after the jump (experiment, off) | [KERNEL_SPLIT](docs/KERNEL_SPLIT.md) |
 | Each piece of Linux's work between the jump and the menu, ranked cuts, and whether a game within one second is possible (study) | [LINUX_BEFORE_MENU](docs/LINUX_BEFORE_MENU.md) |

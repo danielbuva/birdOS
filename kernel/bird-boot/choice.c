@@ -6,6 +6,24 @@
  */
 #include "boot.h"
 
+/*
+ * Moves the trial's word on for this start. TRIAL_NEW: this is the new build's
+ * try. TRIAL_AFTER: the start right after it, so a count of an unfinished start
+ * that still stands is the try's and says nothing about the old build.
+ */
+int trial_step(u32 *word)
+{
+	if (*word == TRIAL_ARMED) {
+		*word = TRIAL_TRIED;
+		return TRIAL_NEW;
+	}
+	if (*word == TRIAL_TRIED) {
+		*word = TRIAL_FAILED;
+		return TRIAL_AFTER;
+	}
+	return TRIAL_NONE;
+}
+
 static int word(const char **at, const char *end, const char *want)
 {
 	u32 n = strlen(want);
