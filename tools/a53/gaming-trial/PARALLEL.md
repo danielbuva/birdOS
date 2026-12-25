@@ -122,8 +122,8 @@ graphics chip alone, so it was missing after leaving a game and coming back: on 
 Pokemon stayed black until the next page. [parallel-return.patch](../../system/parallel-return.patch) puts the picture behind
 the saved position (614 KB before packing) and back on the screen when it is loaded, for every game with these renderers.
 [check-n64-return.py](../../cloud/check-n64-return.py): glN64 shows the right pictures after coming back, before it showed none.
-Old positions load, and an older core loads new ones. For the build after 20, run on no handheld.
-**Owed on C:** how much longer leaving a game takes, and the page itself. GLideN64
+Build 20's positions load with it, and build 20's core loads the new ones. Off (`n64_page=0` in cores.sh), run on no
+handheld: how much longer leaving a game takes is [owed on C](../../../docs/HANDHELD_CHECKS.md#4-checks-kept-with-their-subject). GLideN64
 takes such a page back from the console's memory by itself, though what was drawn last can be missing.
 
 ## The same picture again
