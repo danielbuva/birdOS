@@ -63,7 +63,7 @@ class Handheld(built.BuildFixture):
                extras=(), panel2=False, along=None):
         path = self.root/f"bundle-{release}"
         built.fixture(path/"boot", path/"runtime", release, list(options), panel2=panel2)
-        add_update(path/"boot", trust or self.trusted, along)
+        add_update(path/"boot", trust or (self.keys("foreign", key) if key == self.other else self.trusted), along)
         if needs is not None:
             shutil.rmtree(path/"runtime/packs")
             (path/"runtime/components.json").unlink()
@@ -143,25 +143,53 @@ class Handheld(built.BuildFixture):
             put(folder, name, body)
         return folder
 
+    def store(self, *refused):
+        """A bird-store that lists the newest look of each name and deletes the
+        others. Those refused it passes over and still says that all is well."""
+        path = self.root/"bird-store"
+        path.write_text(f"""#!{sys.executable}
+import os, re
+os.chdir({str(self.data/"Bird/apps")!r})
+found = sorted((m[1], int(m[2]), n) for n in os.listdir() if (m := re.fullmatch(r"(.+)-([0-9]+)[.]birdapp", n)))
+open({str(self.root/"indexed")!r}, "w").write("".join(n+"\\n" for _, _, n in found))
+newest = {{i: (k, n) for i, k, n in found if n not in {list(refused)!r}}}
+rows = "".join(f"app\\t{{i}}\\t{{k}}\\t1.0\\t3\\tA LOOK\\n" for i, (k, n) in newest.items())
+open("installed.tsv", "w").write("bird-apps 1\\n"+rows+f"end\\t{{len(newest)}}\\n")
+for i, k, n in found:
+    if i in newest and k < newest[i][0]:
+        os.unlink(n)
+""")
+        path.chmod(0o755)
+        return patch.object(h, "STORE", str(path))
+
+    def beside(self, *names):
+        """The person copied these looks to the top of the drive."""
+        for name in names:
+            shutil.copy(self.root/"along/apps"/name, self.data/name)
+
     def test_looks_and_languages_come_along(self):
         """Only what the card has, and only what is newer."""
         for name, body in {"apps/linnet-1.birdapp": b"old", "apps/tern-9.birdapp": b"newer", "apps/clock-1.birdapp": b"app",
                            "languages/es.birdlang": b"viejo", "languages/xx.birdlang": b"theirs"}.items():
             put(self.data/"Bird", name, body)
-        store = self.root/"bird-store"
-        store.write_text(f"#!/bin/sh\nls {self.data}/Bird/apps >{self.root}/indexed; rm -f {self.data}/Bird/apps/linnet-1.birdapp\n")
-        store.chmod(0o755)
         files = {"apps/linnet-2.birdapp": b"new", "apps/tern-2.birdapp": b"x", "apps/jay-2.birdapp": b"x",
                  "languages/es.birdlang": b"nuevo", "languages/pt.birdlang": b"novo"}
         update = self.copy("v2", 2, 1, along=self.along(files))
-        with patch.object(h, "STORE", str(store)):
+        with zipfile.ZipFile(update) as archive:  # Nobody downloads a look they didn't add.
+            self.assertEqual([n for n in archive.namelist() if n.startswith(h.ALONG)],
+                             ["along/languages/es.birdlang", "along/languages/pt.birdlang"])
+        self.beside("linnet-2.birdapp", "tern-2.birdapp", "jay-2.birdapp")
+        with self.store():
             self.assertEqual(self.press(True)[0], h.RESTART)
+        (self.data/"Bird/apps/installed.tsv").unlink()
         # Every file was there when the list of apps was written.
         self.assertIn("linnet-1.birdapp\nlinnet-2.birdapp", (self.root/"indexed").read_text())
         self.assertEqual({p.relative_to(self.data/"Bird").as_posix(): p.read_bytes()
                           for n in ("apps", "languages") for p in (self.data/"Bird"/n).iterdir()},
                          {"apps/linnet-2.birdapp": b"new", "apps/tern-9.birdapp": b"newer", "apps/clock-1.birdapp": b"app",
                           "languages/es.birdlang": b"nuevo", "languages/xx.birdlang": b"theirs"})
+        # Ours is in its place, what this card has no use for is the person's.
+        self.assertEqual(sorted(p.name for p in self.data.glob("*.birdapp")), ["jay-2.birdapp", "tern-2.birdapp"])
         # A cut before they came: the same file finishes it, without a restart.
         self.press(True)
         self.assertFalse(update.exists())
@@ -176,13 +204,102 @@ class Handheld(built.BuildFixture):
         listed = "bird-apps 1\napp\tlinnet\t{}\t1.0\t3\tLINNET\nend\t1\n"
         put(self.data/"Bird", "apps/installed.tsv", listed.format(1).encode())
         h.pack(self.root/"bundle-v2", update, self.root/"along")
+        self.beside("linnet-2.birdapp")
         (self.root/"indexed").unlink()
-        with patch.object(h, "STORE", str(store)):
+        with self.store():
             self.assertEqual(self.press(True)[1][-1], "THE UPDATE IS FINISHED")
         self.assertTrue((self.root/"indexed").exists())
         put(self.data/"Bird", "apps/installed.tsv", listed.format(2).encode())
         h.pack(self.root/"bundle-v2", update, self.root/"along")
         self.assertIn("THIS CARD IS UP TO DATE", self.press()[1][-1])
+
+    def test_a_look_that_is_not_here_holds_nothing_up(self):
+        """The update goes on and its file goes. Later the look alone is enough."""
+        put(self.data/"Bird", "apps/linnet-1.birdapp", b"old")
+        update = self.copy("v2", 2, 1, along=self.along({"apps/linnet-2.birdapp": b"new", "apps/jay-2.birdapp": b"x"}))
+        put(self.data, "linnet-2.birdapp", b"bad")  # Not the signed one.
+        status, shown = self.press(True)
+        self.assertEqual((status, self.active(), update.exists()), (h.RESTART, "v2", False), shown)
+        self.assertFalse(any("DID NOT COME" in x for x in shown), shown)
+        status, shown = self.press(True)  # Keep it.
+        self.assertEqual((status, shown[-1]),
+                         (0, "1 THEME NEEDS A NEW VERSION / linnet-2.birdapp / COPY TO THE TOP OF BIRD-DATA"))
+        self.assertEqual((self.data/"linnet-2.birdapp").read_bytes(), b"bad")
+        self.beside("linnet-2.birdapp", "jay-2.birdapp")
+        before = u.inventory(self.data)
+        self.assertEqual(self.press(False)[0], 0)
+        self.assertEqual(u.inventory(self.data), before)
+        # The list of apps can't be written: the file stays where it is and is offered again.
+        with patch.object(h, "STORE", shutil.which("false")):
+            self.assertIn("COULD NOT BE WRITTEN", self.press(True)[1][-1])
+        self.assertTrue((self.data/"linnet-2.birdapp").exists())
+        (self.data/"Bird/apps/linnet-2.birdapp").unlink()
+        with self.store():
+            status, shown = self.press(True)
+        self.assertEqual((status, shown[0].split(" / ")[0]), (0, "NEW VERSION OF 1 THEME"), shown)
+        self.assertIn("THE NEW VERSIONS ARE ADDED", shown[-1])
+        self.assertEqual((self.data/"Bird/apps/linnet-2.birdapp").read_bytes(), b"new")
+        self.assertEqual([p.name for p in self.data.glob("*.birdapp")], ["jay-2.birdapp"])
+        self.assertFalse((self.data/"Bird/apps/jay-2.birdapp").exists())
+        self.assertIn("NO UPDATE FILE FOUND", self.press()[1][-1])
+
+    def test_a_look_that_the_list_of_apps_does_not_take(self):
+        """The old build's bird-store doesn't know the key of the new looks, and says nothing."""
+        put(self.data/"Bird", "apps/linnet-1.birdapp", b"old")
+        update = self.copy("v2", 2, 1, along=self.along({"apps/linnet-2.birdapp": b"new"}))
+        self.beside("linnet-2.birdapp")
+        with self.store("linnet-2.birdapp"):
+            status, shown = self.press(True)
+        self.assertEqual((status, self.active()), (h.RESTART, "v2"), shown)
+        self.assertIn("THE NEW VERSION STARTS NOW / FOR THE NEW VERSION OF 1 THEME / OPEN UPDATES AFTER THE RESTART", shown)
+        self.assertFalse(any("DID NOT" in x for x in shown), shown)
+        self.assertEqual((self.data/"linnet-2.birdapp").read_bytes(), b"new")
+        self.assertTrue((self.data/"Bird/apps/linnet-1.birdapp").exists())
+        self.assertFalse(update.exists())  # Nothing in it is missing.
+        self.press(True, False)  # Keep it. It offers the look at once.
+        # The new build's takes it, also without the copy: it is in its place already.
+        saved = self.root/"saved"
+        shutil.copytree(self.data, saved)
+        for copy in (True, False):
+            shutil.rmtree(self.data)
+            shutil.copytree(saved, self.data)
+            if not copy:
+                (self.data/"linnet-2.birdapp").unlink()
+            with self.store(), patch.object(u, "publish", side_effect=AssertionError("written twice")):
+                status, shown = self.press(True)
+            self.assertEqual((status, shown[-1].split(" / ")[0]), (0, "THE NEW VERSIONS ARE ADDED"), shown)
+            self.assertEqual(sorted(p.name for p in self.data.rglob("*.birdapp")), ["linnet-2.birdapp"])
+            self.assertTrue((self.data/"Bird/apps/linnet-2.birdapp").exists())
+        # One that is never taken does not stand in the way of the rest of Updates.
+        shutil.rmtree(self.data)
+        shutil.copytree(saved, self.data)
+        self.copy("v3", 3, 1)
+        self.assertEqual(self.press(True)[0], h.RESTART)
+        self.assertEqual(self.active(), "v3")
+
+    def test_a_copy_that_can_not_be_deleted_does_not_fail_the_update(self):
+        put(self.data/"Bird", "apps/linnet-1.birdapp", b"old")
+        self.copy("v2", 2, 1, along=self.along({"apps/linnet-2.birdapp": b"new"}))
+        self.beside("linnet-2.birdapp")
+        erase = u.erase
+
+        def failing(paths, *rest, **more):
+            paths = list(paths)
+            if any(Path(p).suffix == ".birdapp" and Path(p).parent == self.data for p in paths):
+                raise OSError(errno.EIO, "x")
+            return erase(paths, *rest, **more)
+        with self.store(), patch.object(u, "erase", failing):
+            status, shown = self.press(True)
+        self.assertEqual((status, self.active(), shown[-1]), (h.RESTART, "v2", "RESTARTING"), shown)
+        self.assertFalse(any("DID NOT" in x for x in shown), shown)
+
+    def test_a_damaged_list_never_keeps_updates_from_opening(self):
+        put(self.data/"Bird", "apps/linnet-1.birdapp", b"old")
+        self.copy("v2", 2, 1, along=self.along({"apps/linnet-2.birdapp": b"new"}))
+        self.press(True)
+        listed = self.flash/"bird-releases/v2"/h.ALONG_LIST
+        listed.write_bytes(b"\xff" + listed.read_bytes()[1:])
+        self.assertEqual(h.running_list(self.card()), "")
 
     def test_says_when_not_everything_came_along(self):
         """A full card: the update is in, its file stays and finishes it later."""
@@ -222,13 +339,15 @@ class Handheld(built.BuildFixture):
 
     def test_what_comes_along_never_fails_an_update(self):
         put(self.data/"Bird", "apps/linnet-1.birdapp", b"old")
-        update = self.copy("v2", 2, 1, along=self.along({"apps/linnet-2.birdapp": b"a-new-look"}))
+        put(self.data/"Bird", "languages/es.birdlang", b"old")
+        update = self.copy("v2", 2, 1, along=self.along({"apps/linnet-2.birdapp": b"new", "languages/es.birdlang": b"a-new-text"}))
         body = update.read_bytes()
-        self.assertEqual(body.count(b"a-new-look"), 1)
-        update.write_bytes(body.replace(b"a-new-look", b"a-bad-look"))
+        self.assertEqual(body.count(b"a-new-text"), 1)
+        update.write_bytes(body.replace(b"a-new-text", b"a-bad-text"))
         self.assertEqual(self.press(True)[0], h.RESTART)
         self.assertEqual(self.active(), "v2")
         self.assertEqual(os.listdir(self.data/"Bird/apps"), ["linnet-1.birdapp"])
+        self.assertEqual((self.data/"Bird/languages/es.birdlang").read_bytes(), b"old")
 
     def test_only_what_was_signed_can_come_along(self):
         folder = self.along({"languages/es.birdlang": b"a"})
@@ -645,8 +764,30 @@ class Handheld(built.BuildFixture):
         self.assertEqual(self.press(True)[0], h.RESTART)
         self.assertEqual(self.press(True)[0], 0)  # v1 was signed by the dropped key
         self.assertEqual(u.stored_builds(self.data), ["v2"])
-        self.copy("v3", 3, 2, key=self.key, trust=after)
+        self.copy("v3", 3, 2, key=self.key)
         self.assertIn("CAN NOT BE USED", self.press()[1][-1])
+
+    def test_the_same_key_written_another_way(self):
+        """Two builds' key files may differ in a line break and hold the same keys."""
+        other = self.root/"other.pubs"
+        text = self.trusted.read_text()
+        lines = text.split("\n")
+        other.write_text("\n".join([lines[0], "".join(lines[1:3]), *lines[3:]]).rstrip("\n"))
+        self.assertEqual(u.public_keys(other), u.public_keys(self.trusted))
+        self.copy("v2", 2, 1, trust=other)
+        self.assertEqual(self.press(True)[0], h.RESTART)
+        both = self.card().both_keys("v1")
+        self.assertEqual(u.public_keys(both), u.public_keys(self.trusted))
+        self.assertEqual(self.press(True)[0], 0)
+        self.assertEqual(u.stored_builds(self.data), ["v2"])
+
+    def test_what_signing_refuses(self):
+        """A build that would never take another update, or that L2+R2 can't read."""
+        with self.assertRaisesRegex(ValueError, "keep that key as its third"):
+            self.bundle("v2", 2, 1, key=self.other, trust=self.trusted)
+        for n, more in enumerate((dict(later={"start": 1}), dict(loader="between layout and model")), 3):
+            with patch.dict(u.CONTRACT, more), self.assertRaisesRegex(ValueError, "can't read this contract"):
+                self.bundle(f"v{n}", n, 1)
 
     def test_a_power_cut_at_any_step(self):
         """Cut at each write, then use Tools > Update until the new build is kept."""

@@ -19,6 +19,9 @@ language), the build, bring your games, restart it, what's next. Short texts are
 systems, moving, licenses, roadmap, help and its questions. The address after `#` says which place. All of it comes from
 `catalog.json`, `apps.json` and `menu-data.json`.
 
+How do I update? lists what somebody who copies files needs: the update file and a file for each theme on the card.
+With the optional `build` number beside `download.release`, each one is a link.
+
 | File in `site/` | What it does |
 | --- | --- |
 | `app.js` | The page: draws every part, makes the card, knows the addresses |

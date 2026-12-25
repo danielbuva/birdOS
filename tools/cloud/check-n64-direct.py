@@ -57,15 +57,17 @@ def textured(x, y, w, h):
             0xE4000000 | (x + w) * 4 << 12 | (y + h) * 4, x * 4 << 12 | y * 4, 0, 1024 << 16 | 1024]
 
 
-def triangle(x, y, w, h, color, kind=0, more=()):
-    """The left half below a slope, as the chip takes it: rows and edges, not corners."""
+def triangle(x, y, w, h, color, kind=0, more=(), left=True):
+    """The left half below a slope, or the right one, as the chip takes it: rows and edges, not corners.
+    A bit tells it on which side the long edge lies."""
     plain = 0xFFFFFF, 0xFFFDF6FB                                # the colour PRIMITIVE
     shaded = 0xFFFFFF, 0xFFFE793C                               # the one in the triangle
     first, second = shaded if kind & 4 else plain
-    step = (w << 16) // h & 0xFFFFFFFF
+    step = (w << 16) // h * (1 if left else -1) & 0xFFFFFFFF
+    x += 0 if left else w
     return [0xE7000000, 0, *whole(ONE, 0x0F0A4000), 0xFC000000 | first, second,
             0xFA000000, int.from_bytes(bytes((*color, 255)), "big"),
-            (8 | kind) << 24 | 1 << 23 | (y + h) * 4, (y + h) * 4 << 16 | y * 4,
+            (8 | kind) << 24 | left << 23 | (y + h) * 4, (y + h) * 4 << 16 | y * 4,
             x << 16, 0, x << 16, 0, x << 16, step, *more]
 
 
@@ -180,6 +182,8 @@ def scene(at):
     want((places[6][0], places[6][1] + 30), RED, "a triangle", 28, 28)
     cartridge.give([*triangle(*places[7], 60, 60, GREEN, 4, shade(BLUE)), *DONE])
     want((places[7][0], places[7][1] + 30), BLUE, "a triangle with a colour of its own", 28, 28)
+    cartridge.give([*triangle(*places[9], 60, 60, YELLOW, left=False), *DONE])
+    want((places[9][0] + 32, places[9][1] + 30), YELLOW, "a triangle with its long side at the right", 28, 28)
     cartridge.give([*filled(*places[8], 40, 40, GREEN), *DONE])
     want(places[8], GREEN, "the last list")
     return cartridge

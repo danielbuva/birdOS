@@ -15,7 +15,7 @@ Check: tools/cloud/check-n64-commands.py, "a drawing area without the rim, Golde
 
 --- a/gles2n64/src/OpenGL.c
 +++ b/gles2n64/src/OpenGL.c
-@@ -167,6 +167,13 @@
+@@ -146,6 +146,13 @@
        glDisable(GL_CULL_FACE);
  }
  
@@ -29,8 +29,8 @@ Check: tools/cloud/check-n64-commands.py, "a drawing area without the rim, Golde
  /* TODO/FIXME - not complete yet */
  static void _updateViewport(void)
  {
-@@ -174,14 +181,15 @@
-    const uint32_t VI_height = buffer ? buffer->m_height : OGL_Rows();
+@@ -153,14 +160,15 @@
+    const uint32_t VI_height = buffer ? buffer->m_height : gln64VI.height;
     const float scaleX = buffer ? buffer->m_scaleX : OGL_GetScaleX();
     const float scaleY = buffer ? buffer->m_scaleY : OGL_GetScaleY();
 -   float Xf = gSP.viewport.vscale[0] < 0 ? (gSP.viewport.x + gSP.viewport.vscale[0] * 2.0f) : gSP.viewport.x;
@@ -50,7 +50,7 @@ Check: tools/cloud/check-n64-commands.py, "a drawing area without the rim, Golde
  
  	gSP.changed &= ~CHANGED_VIEWPORT;
  }
-@@ -198,8 +206,7 @@
+@@ -177,8 +185,7 @@
  {
     uint32_t heightOffset, screenHeight;
     float scaleX, scaleY;
@@ -60,10 +60,10 @@ Check: tools/cloud/check-n64-commands.py, "a drawing area without the rim, Golde
  
     if (_pBuffer == NULL)
     {
-@@ -207,6 +214,16 @@
+@@ -186,6 +193,16 @@
        scaleY       = OGL_GetScaleY();
        heightOffset = OGL_GetHeightOffset();
-       screenHeight = OGL_Rows();
+       screenHeight = gln64VI.height;
 +
 +      /* The N64's video chip hides a few columns at both sides and the last rows. Games leave out column 319,
 +       * row 239 and GoldenEye column 0. The window shows them all, so they are drawn like the ones beside them:
@@ -77,8 +77,8 @@ Check: tools/cloud/check-n64-commands.py, "a drawing area without the rim, Golde
     }
     else
     {
-@@ -216,17 +233,14 @@
-       screenHeight = (_pBuffer->m_height == 0) ? OGL_Rows() : _pBuffer->m_height;
+@@ -195,17 +212,14 @@
+       screenHeight = (_pBuffer->m_height == 0) ? gln64VI.height : _pBuffer->m_height;
     }
  
 -#if 0

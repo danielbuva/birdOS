@@ -151,8 +151,11 @@ static struct ft_slot *ft_strip(const struct ft_row *r) {
     }
     ft_round(px, wide, high, 9);
     /* What was drawn on the card is solid. */
-    for (int i = 0; i < FSW * high; i++)
-        if (px[i]) px[i] |= 0xff000000U;
+    typedef u32 ft_quad __attribute__((vector_size(16), aligned(4), may_alias));
+    for (int i = 0; i < FSW * high; i += 4) {
+        ft_quad v = *(const ft_quad *)(px + i);
+        *(ft_quad *)(px + i) = v | ((v != (ft_quad){0, 0, 0, 0}) & 0xff000000U);
+    }
     return old;
 }
 
@@ -167,6 +170,30 @@ static void ft_sincos(float a, float *s, float *c) {
 /* The strip's centre line leaves the rivet at `angle`, downwards if positive.
  * shadow: only the band its shadow shows in, along the lower edge. rough: one
  * sample a pixel, for a frame that is moving. */
+/* Intersect a row's exact fixed-point samples with an inclusive-low,
+ * exclusive-high source range. An affine coordinate is monotonic, so all
+ * samples between valid endpoints are valid too. */
+static void ft_range(int value, int delta, int low, int high, int *first, int *last) {
+    if (*first >= *last) return;
+    long a = (long)value + (long)delta * *first;
+    long b = (long)value + (long)delta * (*last - 1);
+    if (a >= low && a < high && b >= low && b < high) return;
+    if (delta == 0) { *last = *first; return; }
+    long from = *first, to = *last;
+    if (delta > 0) {
+        if (b < low || a >= high) { *last = *first; return; }
+        if (a < low) from += (low - a + delta - 1) / delta;
+        if (b >= high) to -= (b - high) / delta + 1;
+    } else {
+        long step = -(long)delta;
+        if (b >= high || a < low) { *last = *first; return; }
+        if (a >= high) from += (a - high) / step + 1;
+        if (b < low) to -= (low - b + step - 1) / step;
+    }
+    *first = (int)from;
+    *last = (int)to;
+}
+
 static void ft_turn(u32 *to, const struct ft_slot *slot, float angle, int shadow, int rough) {
     float s, c;
     int w = slot->width, h = slot->high + 2;
@@ -210,26 +237,30 @@ static void ft_turn(u32 *to, const struct ft_slot *slot, float angle, int shadow
         float dx = (float)(x0 - FRX) + 0.5f;
         int u = (int)((u0 + dx * c - 0.5f) * 65536.0f), v = (int)((v0 - dx * s - 0.5f) * 65536.0f);
         u32 *out = to + y * INK_SW;
+        int first = 0, last = x1 - x0;
         if (shadow) {
-            for (int x = x0; x < x1; x++, u += du, v += dv)
-                if ((u32)(u >> 16) < (u32)(w - 4) && (u32)(v >> 16) < (u32)(h - 2) &&
-                    (v >> 16) >= h - 8)
-                    out[x] = (out[x] >> 1 & 0x7f7f7fU) + (out[x] >> 2 & 0x3f3f3fU);
+            ft_range(u, du, 0, (w - 4) * 65536, &first, &last);
+            ft_range(v, dv, (h - 8) * 65536, (h - 2) * 65536, &first, &last);
+            for (int x = x0 + first; x < x0 + last; x++)
+                out[x] = (out[x] >> 1 & 0x7f7f7fU) + (out[x] >> 2 & 0x3f3f3fU);
             continue;
         }
+        int offset = rough ? 32768 : 0;
+        ft_range(u + offset, du, 0, (w - !rough) * 65536, &first, &last);
+        ft_range(v + offset, dv, 0, (h - !rough) * 65536, &first, &last);
+        if (first >= last) continue;
+        u += du * first; v += dv * first;
+        x1 = x0 + last; x0 += first;
         if (rough) {
             for (int x = x0; x < x1; x++, u += du, v += dv) {
                 int iu = (u + 32768) >> 16, iv = (v + 32768) >> 16;
-                if ((u32)iu < (u32)w && (u32)iv < (u32)h) {
-                    u32 a = slot->px[iv * FSW + iu];
-                    if (a) out[x] = a & 0xffffffU;
-                }
+                u32 a = slot->px[iv * FSW + iu];
+                if (a) out[x] = a & 0xffffffU;
             }
             continue;
         }
         for (int x = x0; x < x1; x++, u += du, v += dv) {
             int iu = u >> 16, iv = v >> 16;
-            if (iu < 0 || iv < 0 || iu >= w - 1 || iv >= h - 1) continue;
             const u32 *p = slot->px + iv * FSW + iu;
             u32 a = p[0], b = p[1], d = p[FSW], e = p[FSW + 1];
             /* Inside the card: four alike, no mixing. */
@@ -240,6 +271,14 @@ static void ft_turn(u32 *to, const struct ft_slot *slot, float angle, int shadow
             u32 fu = (u32)(u >> 8) & 255U, fv = (u32)(v >> 8) & 255U;
             u32 wa = (256U - fu) * (256U - fv) >> 8, wb = fu * (256U - fv) >> 8;
             u32 wd = (256U - fu) * fv >> 8, we = 256U - wa - wb - wd;
+            if ((a & b & d & e) >> 24) {
+                u32 rb = (a & 0xff00ffU) * wa + (b & 0xff00ffU) * wb +
+                         (d & 0xff00ffU) * wd + (e & 0xff00ffU) * we;
+                u32 g = (a & 0xff00U) * wa + (b & 0xff00U) * wb +
+                        (d & 0xff00U) * wd + (e & 0xff00U) * we;
+                out[x] = ((rb >> 8) & 0xff00ffU) | ((g >> 8) & 0xff00U);
+                continue;
+            }
             u32 wsa = (a >> 24) ? wa : 0U, wsb = (b >> 24) ? wb : 0U;
             u32 wsd = (d >> 24) ? wd : 0U, wse = (e >> 24) ? we : 0U;
             u32 cover = wsa + wsb + wsd + wse;

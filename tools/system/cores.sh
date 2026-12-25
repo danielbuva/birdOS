@@ -20,15 +20,27 @@ saturn_sh2=0
 # Tiles and sprites of the Saturn read eight or sixteen pixels at a time. Measured on B with mesa-upload.patch: 10 to 29%
 # less of the game's thread. Off until docs/GAMING_STACK.md, "Before the Saturn changes go on", has passed.
 saturn_draw=0
-# Factor 5's graphics lists read by GLideN64. Off: on C Rogue Squadron stands still after a level is
-# chosen (tools/a53/gaming-trial/PARALLEL.md, "Factor 5's own program").
-n64_factor5=0
+# Repairs to the N64 pictures written after build 20's emulator was closed. All off is build 21's emulator: 20's, and
+# Yoshi's Story with GLideN64. Each goes on alone, in the build that C plays the games it names with
+# (docs/HANDHELD_CHECKS.md, "N64 repairs, one at a time"). Any mix applies (tools/cloud/check-n64-switches.py).
+# Yoshi's Story on gles2n64: texts put together in a second picture, for every game.
+n64_second=0
+# Rocket: Robot on Wheels is black on gles2n64: a drawing area set once, in the first list.
+n64_area=0
+# Vigilante 8 on gles2n64: the sky.
+n64_sky=0
+# Snowboard Kids 2's round blend between two pages.
+n64_mask=0
+# Less work with the depth picture in GLideN64's games. No picture changes.
+n64_nearer=0
+# Gauntlet Legends: triangles handed to the picture chip itself.
+n64_left=0
+# World Driver Championship's and Stunt Racer 64's graphics lists read by GLideN64, not run in the interpreter.
+# Off until C has shown both beside the interpreter (tools/a53/gaming-trial/PARALLEL.md, "Boss Game Studios' program").
+n64_boss=0
 # An N64 position carries the picture on the screen, so a page the game draws once is there again after coming
 # back. Off until C has timed leaving a game with it (docs/HANDHELD_CHECKS.md, "N64 pages after coming back").
 n64_page=0
-# A picture copied into the N64's memory late leaves alone what the game has written there since: the cause of that
-# standstill. Off until C has played its recipe and every GLideN64 game (PARALLEL.md, "Late pictures").
-n64_late=0
 # The N64 translator's shorter ways: interrupts off and on, and conditional branches joined to their target.
 # Off until build 20 is signed and C has played with it (PARALLEL.md, "Shorter ways for the translator").
 n64_shorter=0
@@ -179,22 +191,25 @@ cores_prepare_source() {
             recipe_patch "$recipe/parallel-edges.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-ordinary.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-fog.patch" -p1 --fuzz=0
-            if (( n64_factor5 )); then recipe_patch "$recipe/parallel-factor5.patch" -p1 --fuzz=0; fi
+            recipe_patch "$recipe/parallel-factor5.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-pixels.patch" -p1 --fuzz=0
             if (( n64_page )); then recipe_patch "$recipe/parallel-return.patch" -p1 --fuzz=0; fi
-            if (( n64_late )); then recipe_patch "$recipe/parallel-late.patch" -p1 --fuzz=0; fi
+            recipe_patch "$recipe/parallel-late.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-leave.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/parallel-area.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-haze.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-dots.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-twice.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-rows.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-wrap.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/parallel-sky.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/parallel-mask.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-turn.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-border.patch" -p1 --fuzz=0
-            recipe_patch "$recipe/parallel-nearer.patch" -p1 --fuzz=0
+            if (( n64_second )); then recipe_patch "$recipe/parallel-second.patch" -p1 --fuzz=0; fi
+            if (( n64_area )); then recipe_patch "$recipe/parallel-area.patch" -p1 --fuzz=0; fi
+            if (( n64_sky )); then recipe_patch "$recipe/parallel-sky.patch" -p1 --fuzz=0; fi
+            if (( n64_mask )); then recipe_patch "$recipe/parallel-mask.patch" -p1 --fuzz=0; fi
+            if (( n64_nearer )); then recipe_patch "$recipe/parallel-nearer.patch" -p1 --fuzz=0; fi
+            if (( n64_left )); then recipe_patch "$recipe/parallel-left.patch" -p1 --fuzz=0; fi
+            if (( n64_boss )); then recipe_patch "$recipe/parallel-boss.patch" -p1 --fuzz=0; fi
             if (( n64_shorter )); then
                 recipe_patch "$recipe/parallel-interrupts.patch" -p1 --fuzz=0
                 recipe_patch "$recipe/parallel-joined.patch" -p1 --fuzz=0
