@@ -82,6 +82,26 @@ The thread for the loader's safety took this order, with its loader part written
 `extlinux.conf`. It holds if the locked part then stays with `previous.conf`, the old build puts itself back before it clears the words, and arming comes before switching.
 Even so **it can't hold when the words are lost** (an empty or pulled battery): nothing knows of `previous.conf` any more.
 
+### Against the final candidate
+
+`da698e31`, built from 3d9a134b7, on no card. 2026-12-25: every row of [where each failure ends](../../docs/LOADER_PATHS.md#where-each-failure-ends) read against the model, `lock.c` and the first stage's patches.
+**No row ends elsewhere than in the model.**
+
+| Row of the map | Here |
+| --- | --- |
+| Boot ROM: one copy or both without a first stage | `writes`, and the [real script](#the-real-script) |
+| First stage: a session that hangs, images from the other copy, three starts in a row that end in it or BL31, no word in the clock chip | `split`, `starts` and `writes` |
+| Locked part: all rows | `split`. [steps.py](steps.py) runs this `lock.c`: 0 of 11.9 million runs differ |
+| BL31 found no power chip | Read only: one restart. The next start has a count and goes on without asking for the chip |
+| `START`: gives up, restarts, hangs, its Linux hangs | `split`. The second core is in `cores` |
+| U-Boot at the count 0, 1 and 2 | `split`. From 2 on it isn't watched, so what hangs there stays dark until a person switches off and on |
+| The opening for the deeper sleep | `split`, with a wake program that isn't written. One difference: a bad program goes on into an ordinary start here, and restarts first in the model |
+
+**The file's own numbers,** counted from its bytes: both copies are the same to the byte and end before sectors 512 and 1024, both checksums that the ROM asks for are right, so are those of BL31 and
+the locked part that the first stage carries for the other copy, and U-Boot's in the locked part. The writer knows it as a locked part.
+
+**Not shown by any of this:** wrong bytes in BL31 or the locked part (nobody looks, only the order of the writes keeps them out), a first stage that is whole and wrong, and all that only a handheld can say.
+
 ### Against the map of `43ded73e`
 
 Every row of [where each failure ends](../../docs/LOADER_PATHS.md#where-each-failure-ends), 2026-12-25. `starts` is today's bird-boot, `split` the one to come.
