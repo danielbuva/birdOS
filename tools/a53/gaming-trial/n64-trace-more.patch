@@ -1,0 +1,96 @@
+More from the recorder (tools/cloud/n64-trace.patch, goes on after it): each command as it is, unknown ones named,
+each viewport, and in screen.txt the screen's registers whenever they change. For a trial only.
+
+--- a/gles2n64/src/gles2n64_rsp.c
++++ b/gles2n64/src/gles2n64_rsp.c
+@@ -1,6 +1,7 @@
+ #include <math.h>
+ #include <stdio.h>
+ #include <stdlib.h>
++#include <string.h>
+ #include "Common.h"
+ #include "gles2N64.h"
+ #include "Debug.h"
+@@ -42,6 +43,9 @@
+ unsigned gln64_draws;
+ const char *gln64_drew = "";
+ 
++unsigned gln64_list;
++void GBI_Unknown(uint32_t w0, uint32_t w1);
++
+ static FILE *trace_list(void)
+ {
+    static unsigned list;
+@@ -49,7 +53,7 @@
+    char name[1024];
+    FILE *file = NULL;
+ 
+-   list++;
++   gln64_list = ++list;
+    while (folder && at && *at)
+    {
+       char *end;
+@@ -74,6 +78,19 @@
+    static uint32_t color, depth, commands;
+    unsigned x, y;
+ 
++   {
++      static float seen[6];
++      const float now[6] = { gSP.viewport.vscale[0], gSP.viewport.vscale[1], gSP.viewport.vscale[2],
++                             gSP.viewport.vtrans[0], gSP.viewport.vtrans[1], gSP.viewport.vtrans[2] };
++      const int unknown = GBI.cmd[__RSP.w0 >> 24] == GBI_Unknown;
++
++      fprintf(file, "raw %06x %08x %08x%s\n", pc, __RSP.w0, __RSP.w1, unknown ? " UNKNOWN" : "");
++      if (memcmp(seen, now, sizeof(now)))
++      {
++         memcpy(seen, now, sizeof(now));
++         fprintf(file, "viewport vscale %g %g %g vtrans %g %g %g\n", now[0], now[1], now[2], now[3], now[4], now[5]);
++      }
++   }
+    commands++;
+    if (program != (int)GBI_GetCurrentMicrocodeType() || !commands)
+    {
+--- a/gles2n64/src/gles2N64.c
++++ b/gles2n64/src/gles2N64.c
+@@ -1,5 +1,8 @@
+ 
+ #ifndef _WIN32
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
+ #include <dlfcn.h>
+ #endif
+ 
+@@ -64,8 +67,32 @@
+ {
+ }
+ 
++/* GLN64_TRACE: the screen's registers, a line whenever they change */
++static void trace_screen(void)
++{
++   extern unsigned gln64_list;
++   static uint32_t seen[6];
++   const char *folder = getenv("GLN64_TRACE");
++   const uint32_t now[6] = { *gfx_info.VI_STATUS_REG, *gfx_info.VI_WIDTH_REG, *gfx_info.VI_X_SCALE_REG,
++                             *gfx_info.VI_Y_SCALE_REG, *gfx_info.VI_H_START_REG, *gfx_info.VI_V_START_REG };
++   char name[1024];
++   FILE *file;
++
++   if (!folder || !memcmp(seen, now, sizeof(now)))
++      return;
++   memcpy(seen, now, sizeof(now));
++   snprintf(name, sizeof(name), "%s/screen.txt", folder);
++   file = fopen(name, "a");
++   if (!file)
++      return;
++   fprintf(file, "list %u status %x width %x x_scale %x y_scale %x h_start %x v_start %x origin %x, core has %ux%u\n", gln64_list, now[0],
++         now[1], now[2], now[3], now[4], now[5], *gfx_info.VI_ORIGIN_REG, gln64VI.width, gln64VI.height);
++   fclose(file);
++}
++
+ void gln64UpdateScreen (void)
+ {
++   trace_screen();
+    //has there been any display lists since last update ?
+    if (OGL.frame_prevdl == OGL.frame_dl)
+       return;

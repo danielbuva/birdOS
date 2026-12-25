@@ -166,7 +166,7 @@ S
         cp /work/cores/symbols/mupen64plus_next_libretro.so /out/$NAME-symbols.so
         sha256sum /out/$NAME.so'
 }
-do_traced() { EXTRA="$FARM/main/tools/cloud/n64-trace.patch" do_core trace; }
+do_traced() { EXTRA="$FARM/main/tools/cloud/n64-trace.patch $here/n64-trace-more.patch" do_core trace; }
 # WORD NAME, then what runs with $run (loader, program), /game and /cores in a container that can draw
 draw() {
     local word=$1 name=$2 game folder found= folders; shift 2
@@ -176,7 +176,7 @@ draw() {
     [ -n "$found" ] || stop "not on this Mac: $game"
     mkdir -p "$FARM/out/$name"
     box "$name" -v "$found:/game/${game##*/}:ro" -v "$VOLUME:/farm:ro" -v "$FARM/main/tools/cloud:/tools/cloud:ro" -v "$INPUTS:/inputs:ro" \
-        -v "$FARM/out:/out" -v "$BEFORE:/before.so:ro" -v "$OLD:/old.so:ro" -e "OUT=/out/$name" -e "AT=${AT:-300,600}" -- '
+        -v "$FARM/out:/out" -v "$BEFORE:/before.so:ro" -v "$OLD:/old.so:ro" -e "OUT=/out/$name" -e "AT=${AT:-300,600}" -e "RUNS=${RUNS:-7200}" -e "STEP=${STEP:-360}" -- '
         export PATH=/work/root/host/bin:$PATH LIBGL_DRIVERS_PATH=/farm/mesa/usr/lib/dri LIBGL_ALWAYS_SOFTWARE=1 EGL_PLATFORM=surfaceless
         mkdir /tmp/headers; tar -xf /inputs/source.tgz -C /tmp/headers --strip-components=3 --wildcards "*/libretro-common/include/*"
         aarch64-birdos-linux-gnu-gcc -O2 -I "$(dirname "$(find /tmp/headers -name libretro.h | head -1)")" /tools/cloud/frames.c -o /tmp/frames -lEGL -ldl
@@ -194,8 +194,8 @@ do_trace() {
     local name=trace-${GAME//[^A-Za-z0-9]/}
     draw "$GAME" "$name" '
         export GLN64_TRACE=$OUT GLN64_TRACE_AT=$AT
-        keys=$(python3 -B -c "import sys; sys.path.insert(0, \"/tools/cloud\"); import importlib; print(importlib.import_module(\"check-games\").presses(7200))")
-        "${run[@]}" /out/trace.so "$game" "$OUT" 7200 360 "press=$keys" parallel-n64-screensize=320x240 | tail -3; ls -la "$OUT"'
+        keys=$(python3 -B -c "import sys; sys.path.insert(0, \"/tools/cloud\"); import importlib; print(importlib.import_module(\"check-games\").presses($RUNS))")
+        "${run[@]}" /out/trace.so "$game" "$OUT" $RUNS $STEP "press=$keys" parallel-n64-screensize=320x240 | tail -3; ls -la "$OUT"'
 }
 do_frozen() {
     compare frozen gln64,gliden64 "$FROZEN" yes; compare harvest 'gln64!,gliden64' 'Harvest Moon 64' yes; do_film
