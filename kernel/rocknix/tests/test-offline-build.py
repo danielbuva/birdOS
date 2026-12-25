@@ -734,6 +734,49 @@ class OneBuild(BuildFixture):
             self.assertFalse(root.exists())
         self.assertEqual(self.active(), "v2")
 
+    def test_the_clock_word_is_only_reached_on_the_handheld(self):
+        """A card from a handheld with the fallback has a second selector. With it in
+        a reader, repair, going back and keeping switch both and leave memory alone."""
+        v2 = self.bundle("v2", 2, 1)
+        u.install_build(self.flash, self.data, v2, self.pub)
+        card = [str(self.flash), str(self.data)]
+        first = (u.paths(self.flash, self.data, "v1")[0]/u.SELECTOR).read_bytes()
+        board, opened, real = self.root/"compatible", [], os.open
+
+        def watched(path, *args, **kwargs):
+            if str(path).startswith("/dev/mem"):
+                opened.append(path)
+                raise AssertionError("opened the computer's memory")
+            return real(path, *args, **kwargs)
+
+        def run(second, *step):
+            put(self.flash, u.SECOND, second)
+            with contextlib.redirect_stdout(io.StringIO()):
+                u.main([step[0], *card, *step[1:], str(self.pub)])
+            self.assertEqual((self.flash/u.SECOND).read_bytes(), (self.flash/u.SELECTOR).read_bytes())
+
+        for name in (None, b"raspberrypi,4-model-b\0brcm,bcm2711\0"):  # A PC, then a board of another kind.
+            with self.subTest(computer=name):
+                board.write_bytes(name or b"")
+                with patch.object(u, "BOARD", board if name else self.root/"none"), patch.object(os, "open", watched):
+                    u.install_build(self.flash, self.data, v2, self.pub)
+                    run((self.flash/u.SELECTOR).read_bytes(), "build-revert")
+                    self.assertEqual(self.active(), "v1")
+                    u.install_build(self.flash, self.data, v2, self.pub)
+                    (u.paths(self.flash, self.data, "v2")[1]/u.SYSTEM).write_bytes(b"rot")
+                    put(self.flash, u.SELECTOR, b"rot")  # Repair writes it again, then the second one.
+                    run(first, "build-repair", str(v2))
+                    self.assertEqual(self.active(), "v2")
+        with patch.object(u, "BOARD", self.root/"none"), patch.object(os, "open", watched):
+            run(first, "build-accept")
+        self.assertEqual((u.stored_builds(self.data), opened), (["v2"], []))
+
+        # On the handheld it is reached: the check above could have failed.
+        board.write_bytes(b"anbernic,rg34xx-sp\0allwinner,sun50i-h700\0")
+        put(self.flash, u.SECOND, first)
+        with patch.object(u, "BOARD", board), patch.object(os, "open", watched):
+            self.assertRaisesRegex(AssertionError, "memory", u.mirror, self.flash)
+
     def test_switch_back_before_acceptance_only(self):
         v2 = self.bundle("v2", 2, 1)
         u.install_build(self.flash, self.data, v2, self.pub)

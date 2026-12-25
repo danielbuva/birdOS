@@ -90,6 +90,11 @@ Before the first such build, `check-update-guest.py` from the signed build 20 is
 | The person switches off during the new build's first start | Old build, which says so. The update can be installed again |
 | A cut while the new build writes `extlinux.conf` | Its write replaces the file whole. If it is empty all the same, the loader reads `trial.conf` |
 
+**With the card in a reader** (`build-repair`, `build-revert`, `build-accept` on a computer) only the card is changed: the
+word is reached on the handheld alone, by the board's name. A limit: a try still `ARMED` in that handheld's clock, which takes
+a switch-off in the instant between the restart and the loader, then counts the next start as a try although both files say
+the same. Nothing ends it, so that one start restarts once after about 100 s. Ending it would cost a register read at every start.
+
 Settings in `/storage` have to stay readable one build back, as going back needs today.
 
 **Not covered:** a start where both builds fail (the loader then behaves as today), and a build that says it is up and is broken

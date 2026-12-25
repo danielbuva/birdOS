@@ -154,6 +154,11 @@ class Handheld(built.BuildFixture):
     # ---- a loader that gives a new build one try (docs/LOADER_SAFETY.md) ----
     def fallback(self):
         self.word = Word()
+        board = self.root/"compatible"
+        board.write_bytes(b"anbernic,rg34xx-sp\0allwinner,sun50i-h700\0")
+        named = patch.object(u, "BOARD", board)
+        named.start()
+        self.addCleanup(named.stop)
         for owner, name, stand_in in ((u, "FALLBACK_LOADERS", {hashlib.sha256(self.loaders[1]).hexdigest()}),
                                       (u, "Word", lambda: self.word)):
             patcher = patch.object(owner, name, stand_in)

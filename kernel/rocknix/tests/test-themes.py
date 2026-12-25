@@ -8,7 +8,6 @@ import importlib.util
 import io
 import os
 from pathlib import Path
-from types import SimpleNamespace
 import shutil
 import struct
 import subprocess
@@ -167,9 +166,6 @@ class Themes(console.Handheld):
 
     def test_both_selectors_say_the_same_and_a_waiting_update_refuses(self):
         self.theme()
-        word = patch.object(u, "Word", lambda: SimpleNamespace(get=lambda: 0))  # The RTC word, not armed.
-        word.start()
-        self.addCleanup(word.stop)
         second = self.flash/u.SECOND
         second.write_bytes((self.flash/u.SELECTOR).read_bytes())
         self.use()

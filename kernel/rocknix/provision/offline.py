@@ -1450,9 +1450,23 @@ class Word:
             dog.write(b"V")
 
 
+BOARD = Path("/proc/device-tree/compatible")
+
+
+def on_handheld():
+    """By the board's name. These steps also run on a computer with the card in a
+    reader, whose memory at that address is its own."""
+    try:
+        return b"anbernic,rg34xx-sp" in BOARD.read_bytes().split(b"\0")
+    except OSError:
+        return False
+
+
 def disarm():
     """Take back a try that is asked for, before the two selectors are made the same.
     The next start would count as that try, and nothing would end it."""
+    if not on_handheld():
+        return
     word = Word()
     if word.get():
         word.set(0)
