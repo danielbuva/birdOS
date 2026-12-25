@@ -345,6 +345,7 @@
     "patches": [
       "tools/system/parallel-again.patch",
       "tools/system/parallel-angrylion.patch",
+      "tools/system/parallel-area.patch",
       "tools/system/parallel-aside.patch",
       "tools/system/parallel-backgrounds.patch",
       "tools/system/parallel-colours.patch",
