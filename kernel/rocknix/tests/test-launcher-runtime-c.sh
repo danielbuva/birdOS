@@ -88,6 +88,13 @@ python3 -B "$ROOT/generate-launcher-menu.py" --languages "$TMP/languages"
 	"$ROOT/kernel/rocknix/tests/recent-games-host.c" \
 	-o "$TMP/recent-games-host"
 "$TMP/recent-games-host"
+# The same with a charger start that leaves the note alone (switched off today).
+"$CC" -std=c11 -O1 -Wall -Wextra -Werror \
+	-Wno-unused-function -Wno-unused-variable -DBIRD_CHARGER_START=1 \
+	-DBIRD_TEST_LANGUAGES=\"$TMP/languages\" \
+	"$ROOT/kernel/rocknix/tests/recent-games-host.c" \
+	-o "$TMP/recent-games-charger-host"
+"$TMP/recent-games-charger-host"
 
 build_and_run release
 build_and_run people -DBIRD_RELEASE_BUILD=1

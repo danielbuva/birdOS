@@ -436,7 +436,7 @@ python3 -B /phone/make-ask.py /tmp/phone/ask.generated.h
 # input_scan_time=1: a port with its own SDL finds the buttons although the
 # clock starts at 1970 (docs/BASEOS_BOOT.md#the-patch). Off until tried on A.
 input_scan_time=0
-alone -O2 $([ "$input_scan_time" = 0 ] || echo -DINPUT_SCAN_TIME) \
+alone -O2 -I/contract $([ "$input_scan_time" = 0 ] || echo -DINPUT_SCAN_TIME) \
     -o usr/lib/systemd/systemd /recipe/bird-init.c
 for link in usr/bin/systemctl usr/bin/systemd-run usr/sbin/bird-init; do
     rm -f "$link"

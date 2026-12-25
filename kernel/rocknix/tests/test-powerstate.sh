@@ -12,3 +12,7 @@ ${CC:-cc} -std=gnu11 -O1 -Wall -Wextra -Werror -Wno-unused-function -I"$TMP" -I"
 	"$ROOT/kernel/rocknix/tests/powerstate-host.c" -o "$TMP/power"
 shift $(( $# > 0 ))
 "$TMP/power" "$@"
+# The charger start (docs/CHARGER_START.md), switched off today.
+${CC:-cc} -std=gnu11 -O1 -Wall -Wextra -Werror -Wno-unused-function -DBIRD_CHARGER_START=1 -I"$TMP" -I"$ROOT/launcher" \
+	"$ROOT/kernel/rocknix/tests/powerstate-host.c" -o "$TMP/power-charger"
+"$TMP/power-charger" "$@"

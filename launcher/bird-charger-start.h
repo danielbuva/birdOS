@@ -1,0 +1,29 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later
+ *
+ * A start from the charger goes dark and only charges (docs/CHARGER_START.md).
+ * No build does this yet. No libc: the menu and bird-powerstate use it too.
+ */
+#ifndef BIRD_CHARGER_START_H
+#define BIRD_CHARGER_START_H
+
+#ifndef BIRD_CHARGER_START
+#define BIRD_CHARGER_START 0   /* 1 turns it on */
+#endif
+
+#define CHARGER_START_REASON "/sys/bus/i2c/devices/0-0034/power_reason"
+#define CHARGER_START_CABLE "/sys/class/power_supply/axp20x-usb/online"
+/* Made at a start the cable made, removed by bird-init at power off. A restart
+ * keeps the power chip's record, and finds this. */
+#define CHARGER_START_MARK "/storage/bird-data/Bird/state/charger-start"
+
+/* Whether the cable alone switched the power chip on (REG 20H bit 2). With the
+ * power button held too, another bit is set and this is an ordinary start. */
+static inline int charger_reason(const char *text, long length) {
+    static const char cable[] = "on 0x04 ";
+    if (length < (long)sizeof(cable) - 1) return 0;
+    for (unsigned i = 0; i < sizeof(cable) - 1; i++)
+        if (text[i] != cable[i]) return 0;
+    return 1;
+}
+
+#endif

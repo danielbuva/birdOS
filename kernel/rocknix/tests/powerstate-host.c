@@ -35,7 +35,7 @@ static char queue[8][256];
 static int queue_len[8], queued;
 static void (*script)(int tenth);
 static jmp_buf done;
-static int led_writes, polls, refused;
+static int led_writes, polls, refused, sleepers;
 
 static int find(const char *path) {
     for (int i = 0; i < 40; i++)
@@ -74,6 +74,7 @@ static long syscall6(long number, long a0, long a1, long a2, long a3, long a4, l
     switch (number) {
     case 56: {
         int i = find((const char *)a1);
+        if (i >= 0 && (a2 & O_CREAT) && (a2 & 0200)) return -17; /* O_EXCL */
         if (i < 0 && (a2 & O_CREAT)) { put((const char *)a1, ""); i = find((const char *)a1); }
         return i < 0 ? -2 : 100 + i;
     }
@@ -166,6 +167,8 @@ static long syscall6(long number, long a0, long a1, long a2, long a3, long a4, l
         strcpy(files[i].path, (const char *)a3);
         return 0;
     }
+    case 267: return 0;
+    case 220: sleepers++; return 2; /* the parent's side */
     case 93: longjmp(done, (int)a0 + 1);
     }
     fprintf(stderr, "unexpected syscall %ld\n", number);
@@ -354,7 +357,43 @@ static void time_left(int t) {
 static void kept_rate(void) { unplugged(); put(RATE_PATH, "300 8\n"); }
 static void from_the_start(int t) { if (t == 5) { assert(is("/run/bird/battery-left", "150")); finish(); } }
 
+#if BIRD_CHARGER_START
+static const char *start_reason, *start_cable;
+static int start_marked;
+static void from_the_cable(void) {
+    unplugged();
+    put(ONLINE, start_cable);
+    put(STATUS, "Charging\n");
+    put(CHARGER_START_REASON, start_reason);
+    if (start_marked) put(CHARGER_START_MARK, "");
+    sleepers = 0;
+}
+static void looked(int t) { if (t == 5) finish(); }
+static void charger_cases(void) {
+    static const struct { const char *name, *reason, *cable; int marked, native, sleeps, mark; } all[] = {
+        {"charger start", "on 0x04 off 0x02 fault 0x00\n", "1\n", 0, 1, 1, 1},
+        {"charger start: a restart after one", "on 0x04 off 0x02 fault 0x00\n", "1\n", 1, 1, 0, 1},
+        {"charger start: the button too", "on 0x05 off 0x02 fault 0x00\n", "1\n", 0, 1, 0, 0},
+        {"charger start: the button", "on 0x01 off 0x02 fault 0x00\n", "1\n", 0, 1, 0, 0},
+        {"charger start: cable already out", "on 0x04 off 0x02 fault 0x00\n", "0\n", 0, 1, 0, 1},
+        {"charger start: reference worker", "on 0x04 off 0x02 fault 0x00\n", "1\n", 0, 0, 0, 0},
+    };
+    for (unsigned i = 0; i < sizeof(all) / sizeof(*all); i++) {
+        start_reason = all[i].reason;
+        start_cable = all[i].cable;
+        start_marked = all[i].marked;
+        simulate(all[i].name, all[i].native, looked, from_the_cable);
+        assert(sleepers == all[i].sleeps);
+        assert((find(CHARGER_START_MARK) >= 0) == all[i].mark);
+        printf("ok - %s\n", all[i].name);
+    }
+}
+#endif
+
 int main(int argc, char **argv) {
+#if BIRD_CHARGER_START
+    charger_cases();
+#endif
     static const struct {
         const char *name;
         int native;

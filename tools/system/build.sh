@@ -184,7 +184,8 @@ case "$cmd" in
         python3 -B "$repo/generate-device-contract.py" "$repo/bird-device-contract.tsv" "$contract" --check
         extra+=(-v "$contract:/contract/bird-device-contract.h:ro"
                 -v "$repo/launcher/bird-menu-dim.h:/contract/bird-menu-dim.h:ro"
-                -v "$repo/launcher/bird-playlog.h:/contract/bird-playlog.h:ro")
+                -v "$repo/launcher/bird-playlog.h:/contract/bird-playlog.h:ro"
+                -v "$repo/launcher/bird-charger-start.h:/contract/bird-charger-start.h:ro")
         # The app store draws with the app kit (docs/APPS.md), and so does
         # bird-playlimit, which counts with the playtime app's code.
         extra+=(-v "$repo/apps/kit:/kit/apps/kit:ro" -v "$repo/launcher:/kit/launcher:ro"

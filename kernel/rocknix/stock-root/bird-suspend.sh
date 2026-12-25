@@ -209,7 +209,7 @@ fi
 
 # Only bird-standby can save a game and switch off. Older providers would
 # take a held button for a second press.
-[ "${2:-}" != hold ] || exit 0
+case "${2:-}" in hold|charger) exit 0 ;; esac
 
 mkdir -p "${LOG%/*}" "${RESUME_READY%/*}"
 if is_resume "${1:-}" "${2:-}"; then

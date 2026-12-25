@@ -15,6 +15,7 @@
  */
 
 #include "bird-battery-policy.h"
+#include "bird-charger-start.h"
 #include "bird-timeleft.h"
 
 typedef unsigned short u16;
@@ -28,6 +29,7 @@ typedef signed long s64;
 #define O_CREAT 0100
 #define O_TRUNC 01000
 #define O_NONBLOCK 04000
+#define O_EXCL 0200
 #define O_NOFOLLOW 0100000
 #define O_PATH 010000000
 
@@ -432,6 +434,31 @@ static void refresh_time_left(void) {
     *--p = '\n';
     replace_file(LEFT_NEW, LEFT_PATH, put_number(p, (unsigned)minutes));
 }
+
+#if BIRD_CHARGER_START
+/* A start the cable made goes dark and only charges (docs/CHARGER_START.md).
+ * Asked once, after the menu. The mark is on the card before anything goes
+ * dark, so a start that fails there is followed by an ordinary one. */
+static void charger_start(void) {
+    static const char *const argv[] = {"/flash/bird/bird-suspend.sh", "power", "charger", 0};
+    static const char *const envp[] = {"PATH=/usr/bin:/bin", 0};
+    char text[48];
+    long n = read_text(CHARGER_START_REASON, text, sizeof(text));
+    if (!charger_reason(text, n)) return;
+    long fd = sys_open(CHARGER_START_MARK, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
+    if (fd < 0) return; /* A restart, or no card to write. */
+    long kept = syscall6(267 /* syncfs */, fd, 0, 0, 0, 0, 0);
+    sys_close((int)fd);
+    if (kept < 0 || read_integer(CHARGER_START_CABLE) != 1) return;
+    log_text("start=charger\n");
+    if (syscall6(220 /* clone */, 17 /* SIGCHLD */, 0, 0, 0, 0, 0) == 0) {
+        u64 none = 0; /* SIGTERM is blocked here and must reach the sleeper. */
+        syscall6(135, 2 /* SIG_SETMASK */, (long)&none, 0, sizeof(none), 0, 0);
+        syscall6(221 /* execve */, (long)argv[0], (long)argv, (long)envp, 0, 0, 0);
+        sys_exit(127);
+    }
+}
+#endif
 
 static void refresh_power_state(int log_mode) {
     int old_discharging = discharging;
@@ -953,6 +980,9 @@ static void run(u64 *stack) {
     refresh_power_state(2);
     if (discharging == 1) arm_timer(CAPACITY_SECONDS, 0);
     if (native) charge_tick(events[CHARGE].fd, 0);
+#if BIRD_CHARGER_START
+    if (native) charger_start(); /* only with the limit in our hands */
+#endif
     for (int i = 0; i < nfds; i++) events[i].events = POLLIN;
 
     for (;;) {

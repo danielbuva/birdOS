@@ -1,6 +1,6 @@
 # Charging while switched off: start from the cable
 
-**Study, 2026-12-24. Nothing here is built.** dani asked: could plugging in the charger start the handheld and put it
+**Built and switched off, 2026-12-25. No build has it and nothing was tried on a unit.** dani asked: could plugging in the charger start the handheld and put it
 to sleep, so that birdOS itself holds the charge limit?
 
 ## Recommendation
@@ -45,30 +45,58 @@ would have to stay awake until the limit anyway, and deep sleep would then only 
 The lamp: it is the chip's own charging output (Type A: lit only while charging), so it should go out at the limit.
 Inferred, not watched on a unit.
 
-## Telling a charger start apart
+## What is built
 
-An ordinary start must not pay for it.
+`BIRD_CHARGER_START 0` in [bird-charger-start.h](../launcher/bird-charger-start.h) keeps every build as before; 1 turns
+it on. With it off, the one change on a unit is that `bird-suspend.sh` ignores the new word on an older provider.
 
-- **In Linux, after the menu (first version).** `bird-powerstate` already runs then. It reads
-  [`power_reason`](CRASH_LOG.md) once: `on 0x04` with the cable in and no button pressed since means a charger start.
-  Nothing is added before the menu. The cost is on the charger start: the logo and menu show for a moment first.
-- **In the loader (later, only if that moment bothers).** One register read at every start, about 0.1 to 0.4 ms
-  (estimate from I2C timing), to keep the screen dark from the beginning. It costs every start something, so not first.
+| Step | Where |
+| --- | --- |
+| Once, after the menu: was it the cable alone? (`on 0x04`, cable in, our own charge limit running) | `bird-powerstate` |
+| A mark goes on the card before anything goes dark | `Bird/state/charger-start` |
+| Battery and percent for 5 s, then the ordinary standby | `bird-standby`, `power charger`, [the picture](../tools/system/bird-charge-picture.h) |
+| Power or opening the lid: the menu | As after any sleep |
+| Any other button during the picture: an ordinary start, and the press is not passed to the menu | `bird-standby` |
+| Cable gone for 10 s: switch off, also with OFF AFTER off | `bird-standby` |
+| Power off removes the mark | `bird-init` |
+| A game saved by holding Power stays unopened, its note kept for the next start | the menu |
 
-**Trap:** 20H survives a restart on A and B (C reads zeros). Restart after a charger start would look like another one.
-Restart has to leave a mark that the next start consumes.
+Left as an ordinary start: the power button pressed with the cable (the chip records both), a TV, sleep switched off, a
+game already running, a lid already known to be shut (the sleeper for the lid then has it).
 
-## (b) in steps
+**Telling it apart costs an ordinary start nothing before the menu.** The cause is one register read. `bird-crashlog`
+already makes it once after the menu; `bird-powerstate` makes the same read, also after the menu, only with the switch
+on. The menu asks it only when there is a game to go back to.
 
-1. Charger start seen: show a battery picture with the percent for a few seconds, then ordinary standby.
-2. The charger policy ticks as it does in standby today and stops at the limit.
-3. A button or the lid shows the picture; Power goes to the menu.
-4. Cable gone: switch off after about 10 s, not after OFF AFTER.
-5. A flat battery: the same path. It starts less than the menu does today.
+**The mark** is there because the chip keeps the cause through a restart. A restart after a charger start finds it and
+starts as usual. So does the start after one that fell over, was forced off or lost the battery: **one failed charger
+start cannot repeat itself**, and the next Shutdown clears it.
 
-If Linux hangs in this state, the charger stays on at 4.2 V, as when the handheld is on today.
+## For the boot work
 
-## What a trial would write to the power chip
+The logo and menu show before the screen goes to the battery. Only the loader can keep the screen dark from the start:
+one read of register 20H at every start, about 0.1 to 0.4 ms (estimated from I2C timing, not measured). Not added.
+
+## An empty battery
+
+No level is set, because none is known ([B32](HANDHELD_CHECKS.md) is not run). What holds without one: the charger start
+asks less of the cable than the menu it replaces, and the mark stops a second attempt by our software. A start that
+falls over before Linux has written the mark is the same as today's, and whether the chip then tries again with the
+cable still in is not known. With the [empty-battery switch-off](LOW_BATTERY.md) also on, a cable too weak for an empty
+cell switches the handheld off through it.
+
+The lower charge voltage at power off stays, under all of this.
+
+## Before it can be switched on
+
+- **The early menu's size limit:** with the switch on it is 644,152 bytes, 152 over 644,000.
+- [The power model](../tools/power-model/README.md) does not have the charger start.
+- A run in the AArch64 guest.
+- [B44](HANDHELD_CHECKS.md) on a unit, and [standby-draw.sh](../tools/system/standby-draw.sh) for what standby draws.
+  What a charger feeds with the cable in needs a USB power meter; the handheld can't read it.
+- A press tapped and released before the battery shows is not seen. A press held is.
+
+## What a trial writes to the power chip
 
 Nothing new. The charger enable, input limit and charge voltage are written as `bird-powerstate` writes them today.
 No register for the cable start is changed.

@@ -32,6 +32,7 @@ typedef signed long s64;
 #include "bird-device-contract.h"
 #include "bird-menu-dim.h"
 #include "bird-battery-policy.h"
+#include "bird-charger-start.h"
 #include "menu.generated.h"
 #include "catalog.generated.h"
 #include "theme.generated.h"
@@ -8553,6 +8554,17 @@ static __attribute__((noinline, minsize)) void take_resume_note(void) {
     struct pending_launch_state launch;
     u32 item;
     if (count < 0) return;
+#if BIRD_CHARGER_START
+    {   /* A charger start opens no game: the note waits for the next one. */
+        char reason[48], cable[4];
+        long n = read_small_file(CHARGER_START_REASON, reason, sizeof(reason));
+        if (charger_reason(reason, n) &&
+            read_small_file(CHARGER_START_CABLE, cable, sizeof(cable)) > 0 && cable[0] == '1') {
+            log_text("resume_note result=kept start=charger\n");
+            return;
+        }
+    }
+#endif
     if (fixed_unlink(RESUME_NOTE) < 0) return;
     /* No end of line: the power went while it was written. */
     if (!count || line[count - 1] != '\n') return;

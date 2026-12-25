@@ -681,6 +681,21 @@ static void go_on_after_power_off(void) {
     put("resume", note);
     RUN(0, {6000, card_ready_while_held}, {6001, at_home}, {6002, done});
     note_gone();
+#if BIRD_CHARGER_START
+    scenario = "a start the cable made";
+    snprintf(note, sizeof(note), "%s\n", catalog_entry_path(games[3]));
+    put("power_reason", "on 0x04 off 0x02 fault 0x00\n");
+    put("online", "1\n");
+    put("resume", note);
+    RUN(0, {6000, card_ready}, {6001, at_home}, {6002, done});
+    expect(find("resume", 0) != 0, "a charger start took the note");
+    /* The button as well: an ordinary start, and the game goes on. */
+    put("power_reason", "on 0x05 off 0x02 fault 0x00\n");
+    RUN(ACTION_LAUNCH, {6000, at_home}, {6001, card_ready});
+    note_gone();
+    restart();
+    put("online", "0\n");
+#endif
     scenario = "a note cut short by a power cut";
     snprintf(note, sizeof(note), "%s\n", catalog_entry_path(games[3]));
     for (size_t length = strlen(note) - 1U; length; length--) {

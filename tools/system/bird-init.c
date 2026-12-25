@@ -78,6 +78,9 @@ struct service {
 #include BIRD_INIT_TABLE
 #else
 #include "bird-init.h"
+#if __has_include("bird-charger-start.h")
+#include "bird-charger-start.h"
+#endif
 #endif
 
 /* Transient services from systemd-run: a fixed pool after the table,
@@ -915,6 +918,11 @@ static void sync_device(const char *dev)
 static void put_card_away(void)
 {
     static struct mnt m[64];
+#if BIRD_CHARGER_START
+    /* Really off: the next start the cable makes is one again. */
+    if (shutdown_how == RB_POWER_OFF)
+        unlink(path(CHARGER_START_MARK));
+#endif
     sync_mounts(m, writable_mounts(m, 64, false));
     off_mark("saves on the card");
     /* Only now is every save on the card. What follows writes the note. */
