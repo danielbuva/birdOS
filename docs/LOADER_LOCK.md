@@ -22,7 +22,7 @@ or runs on a unit.** `43ded73e` itself has not been written to one either.
 | --- | --- | ---: | --- | --- |
 | F1 | **[bird-boot in two parts](#bird-boot-in-two-parts)** | 1.5 ms (E), and no loader write for any later idea on this page | Medium. A frozen agreement between the two parts | Every fault case of `check-bird-boot.py` again, with a missing, old, damaged and hanging second part. Ten starts on A from memory |
 | F2 | **No eMMC code in the first stage** ([`spl:sd-only`](BOOT_ROM.md#could-the-first-stage-be-smaller), written), and a header that names the shorter length ([rom-length.py](../kernel/uboot-fast/check/rom-length.py) with `used`) | 0.4 ms (R for the bytes) | Low. All card replays pass. New is only the length | The ROM under [brom.py](../kernel/uboot-fast/check/brom.py) with the exact file, then the ROM's own time marks on A |
-| F3 | **One read for BL31 and bird-boot, from fixed places,** instead of five reads through a general image format. Our packer writes the places into the first stage | 1 ms for four commands, 0.8 for 4.5 KB less in the ROM's read (E) | Medium: a new way to load, where a fault means a dark unit | The linked replays with each piece missing, late or damaged. If it isn't clean, F3 stays out and the rest goes ahead |
+| F3 | **Two reads for BL31 and bird-boot, from fixed places,** instead of five reads through a general image format. Our packer writes the places into the first stage. **Written as `spl:fixed-places`,** with two reads: one for both would need a new kind of descriptor list for 0.2 ms | 1 ms for four commands, 0.8 for 4.5 KB less in the ROM's read (E) | Medium: a new way to load, where a fault means a dark unit | The linked replays with each piece missing, late or damaged. If it isn't clean, F3 stays out and the rest goes ahead |
 | F4 | **No error texts for the serial pads** in the first stage. **Written as `spl:silent`**: driver, texts and their timers are left out of the build, the pads' clock and pins stay set | 0.9 ms (E), 5.4 KB (R) | Low. The notes in on-chip memory stay. Nobody has pads soldered | Same replays, same register trace for RAM |
 | F5 | **The 16 s watchdog from the first instruction on,** at every start and not only when the card's session is kept. Not in a USB recovery start, and at most three times in a row, or a broken card would restart for ever. It counts a failed memory set-up too, which today restarts twice a second without end | 0. For safety: today a hang in the first stage **or in BL31** stays dark | Low | **Written as [`spl:stage-watchdog`](../kernel/uboot-fast/README.md), replayed, in no loader file.** [Loader model](../tools/loader-model/README.md) and the replays |
 | F6 | **BL31 that can deep sleep,** without the sleep program in it | 0, [see below](#deep-sleep-what-it-really-costs) | Low while switched off | BL31's map with and without it, power off and restart on A |
@@ -30,7 +30,8 @@ or runs on a unit.** `43ded73e` itself has not been written to one either.
 | F8 | **Images that can't be read twice are read from the loader's second copy.** Found by the [map of the failures](LOADER_PATHS.md). Only with the second copy, with a checksum on that path alone | 0. For safety: without it the second copy helps only if the first stage itself is damaged | Low: runs only where today's start stops | Replays with each image unreadable in one copy and in both |
 
 F2 to F4 are separate items, so each can fall out alone. The RAM code stays byte for byte the source it is, and its register trace must not change.
-With F2, F4 and F5 the first stage is 33.3 instead of 40.9 KB, so the ROM reads 14 sectors less: 1.2 ms (E). The memory set-up's writes and waits are the same
+With F2, F4 and F5 the first stage is 33.3 instead of 40.9 KB, so the ROM reads 14 sectors less: 1.2 ms (E). With F3 too it is 27.8 KB: 25 sectors less, 2.2 ms (E),
+and three read commands less, 0.7 ms (E). The memory set-up's writes and waits are the same
 ones in all fourteen emulated cases (seven memory shapes, both supplies), and the card replays pass. In no loader file.
 Also in the final file: the [fallback for a build that hangs](LOADER_SAFETY.md). That page also answers the second copy of the loader.
 
@@ -196,5 +197,51 @@ What can follow the deeper kind is below. First measure what the planned kind lo
 
 ## What the lock then means
 
-Locked: first stage, BL31, the first part of bird-boot, U-Boot behind it. Before that, the final file needs its [map](LOADER_WEB.md), all replays, the complete emulated
-starts of the signed build, the card-cut trial, and clean starts on A, then B, then C. The candidate has them only in part, and F1 to F7 make a new file.
+Locked: first stage, BL31, the first part of bird-boot, U-Boot behind it. **The list of ideas is closed** (2026-12-25): only F1 to F8, the fallback and faults in safety
+still go in. F2, F3 and F8 fall out if they aren't clean. dani buys a newer RG34XX-SP before the lock, so it waits for that unit too.
+
+## What must be true before the lock
+
+In this order. "Done" needs a result behind it, not a plan. 2026-12-25:
+
+| # | Condition | State | Owed by |
+| --- | --- | --- | --- |
+| **On a computer** | | | |
+| 1 | The split and the fallback agree with the [model](../tools/loader-model/README.md), and pass every emulated start in one and in two parts | Model agrees (7,680 answers, 213,750 whole runs before the last fix). Emulated starts nearly done | Boot audit thread, models thread |
+| 2 | Split and fallback read by the safety thread and the supervisor, then on `main` | Safety thread read it. Supervisor open | Supervisor |
+| 3 | F2, F4, F5: every card replay passes, memory set-up writes the same | Done with the cloud's compiler | Boot audit thread |
+| 4 | F3 and F8, or left out | F3 being replayed, F8 open | Boot audit thread |
+| 5 | F6 and F7, off, or left out: an ordinary start is unchanged | Open | Boot audit thread |
+| 6 | One final file from the pinned compiler, all replays and emulated starts again with exactly that file and a signed build | Open | Boot thread builds, boot audit thread checks |
+| 7 | [Every path of that file mapped again](LOADER_PATHS.md), and the model compared with it | Open. Done for `43ded73e` | Boot audit thread, models thread |
+| 8 | The boot ROM takes the shorter first stage ([brom.py](../kernel/uboot-fast/check/brom.py)) | Open, needs the ROM dump on the Mac | Boot thread |
+| 9 | Updater: `START` in its file lists, `trial.conf` before `extlinux.conf`, a `START` for a newer locked part refused. Linux: watchdog kept through a new build's try | Open | Updater and safety threads |
+| 10 | A build for this loader carries `START` and `bird.unfinished=1` | Open, `START` is in no build | Boot thread |
+| **On A** | | | |
+| 11 | The [card-cut trial](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives), somebody beside it | Open | Boot thread, dani |
+| 12 | The new bird-boot with `START` from memory: ten starts, then a missing, a damaged and a hanging `START`, and a build that hangs on its one try | Open | Boot thread |
+| 13 | The file written: 20 starts and 5 from off, read back, times noted. Power off and restart. A start with 1, 2 and 3 unfinished before it | Open | Boot thread, dani for "from off" |
+| 14 | An ordinary update and going back, over the new loader | Open | Updater thread |
+| **On B, then C** | | | |
+| 15 | The same file: 20 starts, 5 from off, power off | Open, only after A | Boot thread, dani |
+| **On the newer unit** | | | |
+| 16 | **Nothing written:** its stock card read in the Mac ([boot0-dram.py](../kernel/uboot-fast/check/boot0-dram.py)), and that card kept as the way back. Expected: set 14, no difference but `tpr11` and `tpr12` | Waits for the unit | [LPDDR3](LPDDR3.md#before-writing-a-unit), step 4 |
+| 17 | A second card with our loader, then [strap.py](../kernel/uboot-fast/check/strap.py): PH6 low, 1200000 uV, 1024 MiB. The screen pin read | Waits for the unit | The same, and [UNIT_SETUP](UNIT_SETUP.md) |
+| 18 | [load.sh](../kernel/uboot-fast/check/load.sh), then the final file: 20 starts, 5 from off, standby | Waits for the unit | The same, step 5 |
+| **The decision** | | | |
+| 19 | dani says yes to exactly that file | Open | dani |
+
+## A unit we don't own
+
+What in the locked parts depends on the hardware, and how it ends there. From source and the emulator; no such unit has run it.
+
+| Differs | First stage | BL31 | Locked part and U-Boot | Together |
+| --- | --- | --- | --- | --- |
+| **1 GB or 512 MB** | Finds the size at every start | Doesn't ask | Everything lies in the first 256 MB. Doesn't ask | **Works, about 90 ms slower** (E): today's `START` knows 2 GB only and leaves the start to U-Boot. An update can teach it, so no reason to wait with the lock |
+| **4 GB** | Finds it | Doesn't ask | Doesn't ask | Works. Nobody sells one |
+| **LPDDR3** | Reads the strap pin, then sets 1.2 V and its own settings. **The one locked thing that has never run** | Doesn't ask | Doesn't ask | **Should work. If the settings don't suit, dark,** and only a new loader helps. This is what the newer unit is for |
+| **Another memory type**, or chips that need other settings | Set-up fails: three restarts, then it stops | - | - | **Dark.** A new loader. None is known in this model |
+| **Another power chip** | Writes the AXP717's registers without asking which chip it is. No answer: three restarts, then it stops | Finds the chip through the tree | - | **Dark** if it doesn't answer. One that answers and has other registers could get wrong voltages, so such a unit must not be tried. None is known in this model |
+| **The revised screen** | Doesn't touch it | - | Doesn't touch it. Only the green light shows a stop | **The loader works.** The picture is a matter of the build: `START` wakes only the screen it knows, Linux takes the tree the card names ([UNIT_SETUP](UNIT_SETUP.md), off) |
+
+So the newer unit decides one locked thing, LPDDR3. Screen and speed can follow with updates.

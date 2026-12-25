@@ -39,7 +39,15 @@ class Boot(dram.TwsiBoard):
         self.dtb = PROPER + len(self.images["uboot"][0])
         first = self.base = pkg.sector   # 96, right behind a 40,960-byte SPL
         self.expected = [(first, 1), (first, blocks)]
-        for name, _ in sd.DIRECT:
+        self.direct = sd.DIRECT
+        self.fixed = "bird_places" in pkg.sym
+        if self.fixed:
+            # fixed-places: no image format, and the program brings its tree.
+            self.expected, self.direct = [], sd.DIRECT[:2]
+            tree = self.images["fdt-1"][0]
+            assert self.images["uboot"][0].endswith(tree)
+            self.dtb -= len(tree)
+        for name, _ in self.direct:
             data, sector = self.images[name]
             if sector is None:
                 if hashlib.sha256(pkg.spl + pkg.fit).hexdigest() != sd.LOADER:
@@ -100,7 +108,7 @@ class Boot(dram.TwsiBoard):
         ready = self.sym["board_init_r"]
         uc.hook_add(unicorn.UC_HOOK_CODE, self.cleared, begin=ready, end=ready)
         uc.mem_write(self.dtb, self.images["fdt-1"][0][:8])  # stale header
-        entry = self.sym["h_spl_load_read"]
+        entry = self.sym["mmc_bread" if self.fixed else "h_spl_load_read"]
         uc.hook_add(unicorn.UC_HOOK_CODE, self.request, begin=entry, end=entry)
         self.calls[self.sym["get_timer"]] = self.timer
         halt = self.sym["return_to_fel" if self.fel else "hang"]
@@ -129,7 +137,8 @@ class Boot(dram.TwsiBoard):
         if not self.transfers:
             self.first_inits = self.inits
         lba, count = self.expected[len(self.transfers)]
-        assert (self.x(1), self.x(2)) == (lba * 512, count * 512)
+        unit = 1 if self.fixed else 512
+        assert (self.x(1), self.x(2)) == (lba * unit, count * unit)
         self.transfers.append((lba, count))
         self.destination = self.x(3)
 
@@ -306,14 +315,14 @@ class Boot(dram.TwsiBoard):
             assert self.first_inits == 1 and self.polls == self.busy + setups
             assert self.refusals == refused * setups
         assert self.transfers == self.expected[:self.fail or None] and not self.fifo
-        if 1 <= self.fail <= 4:
+        if 1 <= self.fail <= 4 or self.fixed and self.fail:
             assert self.pc == self.sym["hang"], hex(self.pc)
             return
         assert self.pc == ATF, hex(self.pc)
         self.check_images()
 
     def check_images(self):
-        for name, address in sd.DIRECT:
+        for name, address in self.direct:
             expected = self.images[name][0]
             if self.fail == 5 and address is None:
                 expected = bytes(8)
@@ -353,7 +362,10 @@ def check_linked(folder, linux_dtb=None, compat=None):
     quiet = hashlib.sha256(images["atf"][0]).hexdigest() == bl31.PATCH["QUIET"]
     assert quiet == ("quiet-bl31" in items)
     if quiet:
-        bl31.check(folder, images)
+        alone = images["uboot"][0]
+        if "spl:fixed-places" in items:
+            alone = alone.removesuffix(images["fdt-1"][0])
+        bl31.check(folder, {**images, "uboot": (alone, None)})
     if "bird_spl_record" in pkg.sym:
         pkg.entry = spl_marks.entry(pkg)
     elif compat:
@@ -363,7 +375,8 @@ def check_linked(folder, linux_dtb=None, compat=None):
     for low in (False, True):
         Boot(pkg, sd.BOTH, low=low, fel=True).check()
     Boot(pkg, sd.BOTH, low=True).check()
-    cases = 6 if sd.layout(pkg.fit)[0]["atf"][1] is not None else 3
+    assert ("bird_places" in pkg.sym) == ("spl:fixed-places" in items)
+    cases = 3 if "bird_places" in pkg.sym else 6 if sd.layout(pkg.fit)[0]["atf"][1] is not None else 3
     for caps in sd.MODES:
         for fail in range(cases):
             boot = Boot(pkg, caps, fail, low=bool(fail % 2))

@@ -159,6 +159,10 @@ once before and once after the third start.
 ([silent.config](jump/patches/silent.config)). It is in no loader. A dead start then says nothing on the serial pads,
 the notes in on-chip memory stay.
 
+`spl:fixed-places` goes after `spl:card-session` and is in no loader. The first stage reads BL31, then bird-boot with its
+tree, from sectors that [package.py](../bird-boot/package.py) writes into the finished file, and no image format any more.
+Without package.py's numbers it starts nothing. The package keeps its image format for the tools that read it on a computer.
+
 ### Does the ROM's time follow the first stage's length?
 
 A smaller first stage is a rewrite, so ask first. [rom-length.py](check/rom-length.py) makes

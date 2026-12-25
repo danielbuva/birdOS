@@ -7,7 +7,7 @@ end. The word has a place of its own: bird-boot has to clear 0x07000104.
 
 --- a/arch/arm/mach-sunxi/board.c
 +++ b/arch/arm/mach-sunxi/board.c
-@@ -470,6 +470,42 @@
+@@ -470,6 +470,44 @@
  	return result;
  }
  
@@ -39,8 +39,10 @@ end. The word has a place of its own: bird-boot has to clear 0x07000104.
 +	}
 +	word = BIRD_STAGE_BEGUN | (begun + 1);
 +	writel(word, BIRD_STAGE_WORD);
-+	if (readl(BIRD_STAGE_WORD) != word)
++	if (readl(BIRD_STAGE_WORD) != word) {
++		bird_last = true;	/* nobody counts, so nothing restarts */
 +		return;
++	}
 +	writel(1, (void *)0x030090b4);
 +	writel(0xb1, (void *)0x030090b8);
 +	writel(0x0a57 << 1 | 1, (void *)0x030090b0);
@@ -50,7 +52,7 @@ end. The word has a place of its own: bird-boot has to clear 0x07000104.
  void board_init_f(ulong dummy)
  {
  	/* card-session: what the ROM knows of its card, and the 24 MHz
-@@ -483,6 +519,7 @@
+@@ -483,6 +521,7 @@
  	BIRD_CARD_NOTE->rom_tick[2] = readl((void *)0x54fec);	/* header read */
  	BIRD_CARD_NOTE->rom_tick[3] = readl((void *)0x5505c);	/* first stage read */
  	BIRD_CARD_NOTE->magic = BIRD_CARD_MAGIC;
@@ -58,7 +60,7 @@ end. The word has a place of its own: bird-boot has to clear 0x07000104.
  
  	sunxi_sram_init();
  
-@@ -508,6 +545,8 @@
+@@ -508,6 +547,8 @@
  #if !CONFIG_IS_ENABLED(SYSRESET)
  void reset_cpu(void)
  {

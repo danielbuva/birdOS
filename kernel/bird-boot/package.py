@@ -9,6 +9,8 @@ LOADER is a loader.bin of uboot-fast/jump/build.sh made with fit-direct. split
 writes its U-Boot proper with its device tree, as build.sh wants it. join keeps
 LOADER's first stage and BL31 to the byte, puts bird-boot and its small tree in
 the places of U-Boot proper and its tree, and U-Boot at UBOOT_SECTOR of the card.
+A first stage with spl:fixed-places reads BL31 and bird-boot with its tree in two
+pieces. join writes into it where they lie.
 Nothing is written to a card.
 """
 from pathlib import Path
@@ -16,6 +18,7 @@ import re
 import runpy
 import struct
 import sys
+import zlib
 
 HERE = Path(__file__).resolve().parent
 nodes = runpy.run_path(str(HERE.parent / "uboot-fast/jump/fit-payload.py"))["fdt_nodes"]
@@ -24,6 +27,7 @@ SPL = 40960
 UBOOT_SECTOR = 1024     # 512 KiB in: today's BL31 and two-core bird-boot end at 417 (README.md)
 FIRST_PARTITION = 32768
 ORDER = "uboot", "atf", "fdt-1"
+PLACES = struct.pack("<8I", 0x434c5042, *[0] * 7)       # fixed-places.patch: struct bird_places
 
 
 def images(loader):
@@ -43,6 +47,19 @@ def uboot(loader):
     return got["uboot"] + got["fdt-1"]
 
 
+def fixed(spl, base, program, tree, bl31):
+    """The first stage with the places of BL31 and of the program with its tree behind it, and its checksum."""
+    at, spl = spl.index(PLACES), bytearray(spl)
+    assert at % 8 == 0 and spl.count(PLACES[:4]) == 1
+    images = (-(-len(program + tree) // 512), bl31), (0, program + tree)
+    numbers = [PLACES[:4], struct.pack("<I", len(program))]
+    numbers += [struct.pack("<3I", base // 512 + sector, len(data), zlib.crc32(data)) for sector, data in images]
+    spl[at:at + len(PLACES)] = b"".join(numbers)
+    struct.pack_into("<I", spl, 12, 0x5f0a6c39)
+    struct.pack_into("<I", spl, 12, sum(struct.unpack(f"<{len(spl) // 4}I", spl)) & 0xffffffff)
+    return bytes(spl)
+
+
 def join(loader, program, tree, proper):
     got, head, base = images(loader)
     assert proper == uboot(loader), "bird-boot was built for another U-Boot"
@@ -50,13 +67,19 @@ def join(loader, program, tree, proper):
     # program must then lie where the tree's first word belongs, and the tree
     # must be read to another place first (link.ld).
     assert len(program) % 64 == 8 and len(program) % 512 < 505
-    new = {"uboot": program, "atf": got["atf"], "fdt-1": tree}
+    spl = loader[:SPL]
+    places = PLACES[:4] in spl
+    if places:
+        assert base % 512 == 0
+        spl = fixed(spl, base, program, tree, got["atf"])
+    # With fixed places the tree arrives with the program. The image format keeps its own for other readers.
+    new = {"uboot": program + tree if places else program, "atf": got["atf"], "fdt-1": tree}
     head, body = bytearray(head), bytearray()
     for name in ORDER:
         for key, value in (("data-offset", len(body)), ("data-size", len(new[name]))):
             struct.pack_into(">I", head, place(head, name, key), value)
         body += new[name].ljust(-(-len(new[name]) // 512) * 512, b"\0")
-    out = loader[:SPL] + bytes(head) + bytes(body)
+    out = spl + bytes(head) + bytes(body)
     room = (UBOOT_SECTOR - CARD) * 512
     assert len(out) <= room, "bird-boot runs into U-Boot"
     out = out.ljust(room, b"\0") + proper.ljust(-(-len(proper) // 512) * 512, b"\0")

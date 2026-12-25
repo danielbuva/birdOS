@@ -30,15 +30,17 @@ def package_end(fit):
 
 
 def used(loader):
-    return max(SMALLEST + 512, -(-len(loader[:SIZE].rstrip(b"\0")) // 512) * 512)
+    # fixed-places takes the length from the header alone.
+    return max(0 if b"BPLC" in loader[:SIZE] else SMALLEST + 512, -(-len(loader[:SIZE].rstrip(b"\0")) // 512) * 512)
 
 
 def resize(loader, length):
     now, _ = FEL["spl_header"](loader)
     if now != SIZE:
         raise ValueError(f"expected a {SIZE}-byte first stage, not {now}")
-    if length % 512 or not SMALLEST < length <= LIMIT:
-        raise ValueError(f"the length must be whole sectors, above {SMALLEST} and up to {LIMIT}")
+    smallest = 0 if b"BPLC" in loader[:SIZE] else SMALLEST
+    if length % 512 or not smallest < length <= LIMIT:
+        raise ValueError(f"the length must be whole sectors, above {smallest} and up to {LIMIT}")
     spl, rest = bytearray(loader[:SIZE]), loader[SIZE:]
     if any(spl[length:]):
         raise ValueError(f"the first stage itself is longer than {length} bytes")
