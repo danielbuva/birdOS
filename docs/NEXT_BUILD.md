@@ -115,7 +115,7 @@ With five as the limit no new feature starts for now. At six to eight a day (a g
 | # | Feature | C alone | What it needs |
 | ---: | --- | --- | --- |
 | 1 | Collections, Add to on Y, a random game on X | yes | M9 |
-| 2 | Players and a guest | yes | PL1 to PL10, PL2 first: it guards saves |
+| 2 | Players and a guest | yes | PL2 passed on C with 20 for seven systems. PL1 and PL3 to PL10 owed |
 | 3 | Kid and kiosk lock | yes | M7 |
 | 4 | Search | yes | M8 |
 | 5 | Emulator and power for a system or a game | yes | M9, second part |
