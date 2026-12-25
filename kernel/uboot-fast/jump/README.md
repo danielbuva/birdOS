@@ -419,6 +419,8 @@ large gains are a smaller kernel and the 290 ms after handoff.
 
 ## One-use trial
 
+A lab item in no item list. [bird-boot's fallback](../../bird-boot/README.md#a-new-build-that-hangs) uses the same word and replaces it: don't build both into one loader.
+
 An ordinary boot cannot count attempts without a card write, and proper has
 no FAT write support. `trial-once.patch` uses an RTC scratch word instead
 (`0x0700011c`, Linux `nvmem0` offset 28). Linux arms it after it has

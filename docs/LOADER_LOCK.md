@@ -30,7 +30,7 @@ or runs on a unit.** `43ded73e` itself has not been written to one either.
 | F8 | **Images that can't be read twice are read from the loader's second copy.** Found by the [map of the failures](LOADER_PATHS.md). Only with the second copy, with a checksum on that path alone | 0. For safety: without it the second copy helps only if the first stage itself is damaged | Low: runs only where today's start stops | Replays with each image unreadable in one copy and in both |
 
 F2 to F4 are separate items, so each can fall out alone. The RAM code stays byte for byte the source it is, and its register trace must not change.
-Also in the final file, by the thread that works on safety: the fallback for a build that hangs, and the second copy of the loader.
+Also in the final file: the [fallback for a build that hangs](LOADER_SAFETY.md). That page also answers the second copy of the loader.
 
 ## bird-boot in two parts
 

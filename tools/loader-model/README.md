@@ -136,6 +136,8 @@ Run it like the [others](../power-model/README.md#run-it). A second on four core
 
 ## Assumed or left out
 
+- **The one try for a new build** ([LOADER_SAFETY](../../docs/LOADER_SAFETY.md), 2026-12-25) is not in `starts.blood` yet, so
+  `tools/model-marks.py` reports `boot.c` as changed. The emulated board's starts cover its cases.
 - Which steps fail is made up, not measured. How likely a half good session is, nobody knows.
 - The ROM always reads the first stage. [A card still sending at a restart](../../kernel/bird-boot/README.md#a-card-that-was-still-sending) has to be tried on A.
 - Caches, times, sizes, BL31 and the lamp are not in it. Neither is a card or a U-Boot that is itself damaged.

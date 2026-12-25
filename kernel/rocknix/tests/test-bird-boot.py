@@ -75,6 +75,20 @@ class BirdBoot(unittest.TestCase):
                 data[source.randrange(len(data))] = source.randrange(256)
             self.selector(bytes(data[:source.randrange(len(data) + 1)]))
 
+    def test_trial(self):
+        """One try for a new build, and no second one whatever ends it."""
+        armed, tried, failed = 0x42545231, 0x42545232, 0x42545230
+        none, new, after = range(3)
+
+        def step(word):
+            then, which = self.say('trial', f'{word:x}').stdout.split()
+            return int(then, 16), int(which)
+        self.assertEqual(step(armed), (tried, new))
+        self.assertEqual(step(tried), (failed, after))
+        # A failed try stays on record and changes no start. Every other word is no trial.
+        for word in (failed, 0, 1, 0xffffffff, armed + 2, failed - 1, 0x42545531, 0x42545530):
+            self.assertEqual(step(word), (word, none))
+
     def test_late_archive(self):
         """Linux has to be able to wait, and to say that it runs, before a selector may let the loader leave early."""
         words = (ROOT / 'kernel/rocknix/stock-root/extlinux.conf').read_text().split()
