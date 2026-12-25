@@ -44,9 +44,9 @@ for _line in Path(__file__).with_name("cores.lock").read_text().splitlines():
     if _source == "." and _core not in ("fbneo", "mame2003_plus", "scummvm"):
         PARTS["core-" + _core.replace("_", "-")] = (True, "zstd", ("retroarch",),
                                                     (f"usr/lib/libretro/{_core}_libretro.so",))
-# Which emulators leave SYSTEM, until dani has chosen (docs/CHOICES.md). "parts"
-# takes out every one; "retroarch-in-system" keeps RetroArch's program; with
-# "in-system" the ones that are one program or core stay and can be switched off.
+# Which emulators leave SYSTEM (docs/CHOICES.md). dani chose: the small ones,
+# one program or core each, always stay with RetroArch; the big
+# ones (PSP, DS, arcade, ScummVM) are parts that can be deleted.
 LAYOUT = "in-system"
 
 
@@ -189,8 +189,8 @@ def split(root, destination, release, build_pack, *, parts=PARTS):
 
 
 # Compiled with -DBIRD_PARTS only in a build split into parts (console.sh), so
-# their bytes differ from the whole tree's. Their mode and owner do not.
-COMPILED_FOR_PARTS = ("usr/lib/systemd/systemd", "usr/bin/bird-scope")
+# its bytes differ from the whole tree's. Its mode and owner do not.
+COMPILED_FOR_PARTS = ("usr/lib/systemd/systemd",)
 
 
 def verify(full, base, unpacked, parts=PARTS, *, release=None):

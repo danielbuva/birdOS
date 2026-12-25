@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
-"""The mounts after apps are ready (bird-run.h): which parts, in what order, and
-that a game stops them. Parts that are not on the card say they are absent. One
-game has a chosen emulator, whose part is on the card and not mounted: it is the
-one asked for, and the menu finds a file to offer."""
-import fcntl
+"""The mount after apps are ready (bird-run.h): only the part of the game played
+last. Parts that are not on the card say they are absent. One game has a chosen
+emulator, whose part is on the card and not mounted: it is the one asked for, and
+the menu finds a file to offer."""
 import os
 from pathlib import Path
 import re
@@ -34,7 +33,6 @@ with tempfile.TemporaryDirectory() as temporary:
     def link(name, path):
         (system/path).symlink_to(f"{run}/packs/{name}/{path}")
 
-    link("retroarch", "usr/bin/retroarch")
     for core in ("gambatte", "snes9x", "nestopia", "mgba", "stella", "prosystem"):
         link(f"core-{core}", f"usr/lib/libretro/{core}_libretro.so")
     link("ds", "usr/bin/drastic-part")
@@ -50,26 +48,19 @@ with tempfile.TemporaryDirectory() as temporary:
         assert out.returncode == 0, out.stderr
         return re.findall(r"Bird part not attached name=(\S+) reason=absent", out.stdout)
 
-    # What was played comes first, newest first, each part once.
-    played = ["A2600/a.a26", "FC/a.nes", "SNES/a.sfc", "GB/a.gb", "GBA/a.gba", "GB/b.gb"]
-    assert attached(played) == ["retroarch", "core-gambatte", "core-mgba", "core-snes9x",
-                                "core-nestopia", "core-stella"]
-    # Then every other system that has games, as the library lists them.
+    # Only what was played last, whatever else was played or is on the card.
     (data/"Bird/library").mkdir()
     (data/"Bird/library/inventory.tsv").write_text(
-        "section\tcategory\tdisplay_name\trelative_path\n" + "".join(
-            f"PLAY\tx\tX\tROMS/{game}\tRETROARCH\tx\n"
-            for game in ("A7800/one.a78", "A7800/two.a78", "GB/a.gb", "SNES/a.sfc")) +
-        "LISTEN\tx\tX\tMEDIA/LISTEN/a.flac\n")
-    assert attached(["SNES/a.sfc"]) == ["retroarch", "core-snes9x", "core-prosystem", "core-gambatte"]
-    assert attached(["GB/a.gb"], player="ann")[:2] == ["retroarch", "core-gambatte"]
-    assert attached([]) == ["retroarch", "core-prosystem", "core-gambatte", "core-snes9x"]
-    # A game holds the lock, shared: nothing is mounted beside it.
-    (run/"packs").mkdir(exist_ok=True)
-    with open(run/"packs/.game", "a") as game:
-        fcntl.flock(game, fcntl.LOCK_SH)
-        assert attached(["SNES/a.sfc"]) == []
-    assert attached(["SNES/a.sfc"]) != []
+        f"PLAY\tx\tX\tROMS/A7800/one.a78\tRETROARCH\tx\n")
+    played = ["A2600/a.a26", "SNES/a.sfc", "GB/b.gb"]
+    assert attached(played) == ["core-gambatte"]
+    assert attached(["GB/a.gb", "SNES/a.sfc"]) == ["core-snes9x"]
+    assert attached(["SNES/a.sfc"], player="ann") == ["core-snes9x"]
+    assert attached([]) == []
+    # A line that is no game is passed over.
+    (data/"Bird/state/recent.txt").write_text(f"{roms}/GB/a.gb\n\napp:clock\n\n")
+    out = subprocess.run([scope, "parts"], capture_output=True, text=True, timeout=20)
+    assert re.findall(r"name=(\S+)", out.stdout) == ["core-gambatte"], out.stdout
     # mGBA chosen for Game Boy, its part on the card, nothing mounted.
     (data/"Bird/state/save-profile").write_text("bird-saves-v1\n")
     (data/"Bird/state/play-choices").write_text("system:GB\tmgba\t-\n")
@@ -86,5 +77,5 @@ with tempfile.TemporaryDirectory() as temporary:
     assert not (system/"usr/lib/libretro/gambatte_libretro.so").exists()
     # Without the part's file the choice is not taken.
     (packs/"core-mgba.birdpack").unlink()
-    assert "core-mgba" not in attached(["GB/a.gb"]) and "core-gambatte" in attached(["GB/a.gb"])
-print("PASS: the systems with games are mounted after apps are ready, and a game stops it")
+    assert attached(["GB/a.gb"]) == ["core-gambatte"]
+print("PASS: after apps are ready only the last game's part is mounted")

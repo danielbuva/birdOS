@@ -3,9 +3,9 @@
 
 emulators.py RELEASE_DIR    the running build's folder on BIRD
 
-An emulator that is a part of the running build is deleted and added back by the
-updater (handheld.py part). One that is inside SYSTEM is switched off and on: a
-"-NAME" line in choices.txt, which bird-part.h reads at a game's start.
+Only the big emulators are listed, those that are parts of the running build:
+the updater deletes them and adds them back (handheld.py part). The small ones
+are always on the card and offer nothing here.
 The screens are bird-ask's (apps/kit/README.md).
 """
 import json
@@ -18,11 +18,10 @@ import sys
 DATA = Path(os.environ.get("BIRD_DATA", "/storage/bird-data"))
 # Never covered by another player's folders (docs/PLAYERS.md).
 REAL = Path(os.environ.get("BIRD_REAL_DATA", "/run/bird-data"))
-SYSTEM = Path(os.environ.get("BIRD_SYSTEM", "/"))
 CMDLINE = Path(os.environ.get("BIRD_CMDLINE", "/proc/cmdline"))
 ASK = os.environ.get("BIRD_ASK", "/usr/bin/bird-ask")
 
-OTHERS = ("ppsspp", "ds", "openbor", "arcade", "scummvm")  # beside core-*
+BIG = ("ppsspp", "ds", "arcade", "scummvm")
 WITH = {"scummvm": ("scummvm-cjk", "scummvm-ultima")}  # its data goes with it
 CORES = {"arcade": ("fbneo", "mame2003_plus"), "scummvm": ("scummvm",)}
 # handheld.py part's answers (its own head lists them).
@@ -66,69 +65,15 @@ def release_name():
     return ""
 
 
-def cores_of(name):
-    if name.startswith("core-"):
-        return (name[5:].replace("-", "_"),)
-    return CORES.get(name, ())
-
-
-def switched_off():
-    return {line.strip()[1:] for line in read(DATA / "Bird/choices.txt").split("\n") if line.startswith("-")}
-
-
-def switch(name, on):
-    """Blank or add the card's "-NAME" line in place. The file keeps its size, so
-    nothing is allocated and a cut leaves the other lines alone."""
-    path = DATA / "Bird/choices.txt"
-    try:
-        data = path.read_bytes()
-    except OSError:
-        data = b""
-    if data and not data.startswith(b"bird-choices 1\n"):
-        return False
-    line = f"-{name}\n".encode()
-    lines = data.split(b"\n")
-    if on:
-        new = b"\n".join(b" " * len(row) if row.rstrip() == line[:-1] else row for row in lines)
-    else:
-        if line[:-1] in (row.rstrip() for row in lines):
-            return True
-        # Into the spaces that fill the file, or after it.
-        end = data.rfind(b"\n", 0, len(data.rstrip(b" \n")) + 1) + 1
-        end = end or len(data)
-        if not data:
-            new = b"bird-choices 1\n" + line
-        elif data[end:].strip(b" \n") == b"" and len(data) - end >= len(line):
-            new = data[:end] + line + data[end + len(line):]
-        else:
-            new = data.rstrip(b" \n") + b"\n" + line
-    fd = os.open(path, os.O_WRONLY | os.O_CREAT, 0o644)
-    try:
-        if os.pwrite(fd, new, 0) != len(new):
-            return False
-        os.fsync(fd)
-    finally:
-        os.close(fd)
-    return True
-
-
 def rows(release_dir):
-    """(name, title, kind, on) for every emulator this card can change."""
+    """(name, title, on card) for every emulator this card can delete or add."""
     build = json.loads(read(DATA / f"Bird/runtime/{release_name()}.build.json") or "{}")
     packs = build.get("packs", {})
-    off, out = switched_off(), []
+    out = []
     for line in read(release_dir / "update/parts.tsv").splitlines():
         name, _, title = line.partition("\t")
-        if not title or not (name.startswith("core-") or name in OTHERS):
-            continue
-        if name in packs:
-            out.append((name, title, "part",
-                        (DATA / f"Bird/runtime/{release_name()}/packs/{name}.birdpack").is_file()))
-            continue
-        program = SYSTEM / ("usr/bin/OpenBOR" if name == "openbor" else
-                            f"usr/lib/libretro/{''.join(cores_of(name)[:1])}_libretro.so")
-        if (name == "openbor" or name.startswith("core-")) and program.is_file():
-            out.append((name, title, "switch", name not in off))
+        if title and name in BIG and name in packs:
+            out.append((name, title, (DATA / f"Bird/runtime/{release_name()}/packs/{name}.birdpack").is_file()))
     return sorted(out, key=lambda r: r[1].lower())
 
 
@@ -138,7 +83,7 @@ def save_folders(name):
     homes = [real, *sorted(p for p in (real / "Bird/players").glob("*") if p.is_dir())]
     found = []
     for home in homes:
-        for core in cores_of(name):
+        for core in CORES.get(name, ()):
             found += [home / "Saves" / f"{core}_p2", home / "States" / core,
                       *sorted((home / "States").glob(f"{core}_p2_s*"))]
     return [f for f in found if f.is_dir() and not f.is_symlink()]
@@ -188,7 +133,7 @@ def change(screen, release_dir, action, name, title):
 def delete(screen, release_dir, name, title):
     folders = save_folders(name)
     games = games_with_saves(folders)
-    after = ("Your games and saves stay." if cores_of(name) else
+    after = ("Your games and saves stay." if name in CORES else
              "Your games and its saves stay.") + " You can add it again from an update file."
     if not screen.confirm(f"DELETE {title.upper()}?", after):
         return
@@ -226,17 +171,14 @@ def main(release_dir):
                 screen.tell("EMULATORS", "This build has none that can be changed.")
                 return 0
             fields = []
-            for _, title, kind, on in found:
-                fields += [title, ("ON CARD" if on else "DELETED") if kind == "part" else ("ON" if on else "OFF")]
+            for _, title, on in found:
+                fields += [title, "ON CARD" if on else "DELETED"]
             answer = screen.answer("list", "EMULATORS", "A CHANGE   B BACK", selected, *fields)
             if not answer.startswith("row "):
                 return 0
             selected = int(answer.split()[1])
-            name, title, kind, on = found[selected]
-            if kind == "switch":
-                if not switch(name, not on):
-                    screen.tell("NOT CHANGED", "The card's list of choices could not be written.")
-            elif on:
+            name, title, on = found[selected]
+            if on:
                 delete(screen, release_dir, name, title)
             elif screen.confirm(f"ADD {title.upper()}?", "It comes from the update file on the card."):
                 if change(screen, release_dir, "add", name, title):
