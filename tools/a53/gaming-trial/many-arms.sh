@@ -28,12 +28,14 @@ O='/storage/.config/retroarch/config/ParaLLEl N64/ParaLLEl N64.opt'   # the new 
     sed "s,arms/gliden64/,arms/$g/," arms/gliden64/binds > arms/$g/binds; done
 # native with one of 19's settings, or with the options winning over the core's own table of games
 one() { [ ! -e fix/n64.so ] || { mkdir -p arms/$1; { cat arms/native/opt; [ $# = 1 ] || printf 'parallel-n64-gliden64-%s\n' "${@:2}"; } > arms/$1/opt; sed "s,arms/native/,arms/$1/," arms/native/binds > arms/$1/binds; }; }
+for t in tdepth:EnableCopyDepthToRDRAM:Off tfb:EnableFBEmulation:False tcmp:EnableN64DepthCompare:True; do g=${t%%:*} v=${t#*:}   # GLideN64 as it is, and one setting
+    [ ! -e fix/n64.so ] || { mkdir -p arms/$g; { cat arms/gliden64/opt; echo "parallel-n64-gliden64-${v%:*} = \"${v#*:}\""; } > arms/$g/opt; sed "s,arms/gliden64/,arms/$g/," arms/gliden64/binds > arms/$g/binds; }; done
 [ ! -e fix/n64.so ] || { mkdir -p arms/fdon; echo 'parallel-n64-gliden64-EnableFragmentDepthWrite = "True"' > arms/fdon/opt; sed 's,arms/native/,arms/fdon/,' arms/native/binds > arms/fdon/binds; }   # nothing but this one, against the core's own settings
 [ ! -e fix/n64.so ] || { mkdir -p arms/copyoff; echo 'parallel-n64-gliden64-EnableCopyColorToRDRAM = "Off"' > arms/copyoff/opt; sed 's,arms/native/,arms/copyoff/,' arms/native/binds > arms/copyoff/binds; }   # the same, only without the copy of a finished picture into the console's memory
 one nodcopy 'EnableCopyDepthToRDRAM = "Off"'; one hwlight 'EnableHWLighting = "True"'; one noblend 'EnableLegacyBlending = "False"'; one early 'GLideN64IniBehaviour = "early"' 'EnableN64DepthCompare = "False"'; one depth 'EnableFragmentDepthWrite = "False"'; one bg 'BackgroundMode = "Stripped"'; one texrect 'EnableNativeResTexrects = "Optimized"'
 one bars 'RemoveFBBlackBars = "disabled"'; one nocolor 'EnableCopyColorToRDRAM = "Off"'; one nocopies 'EnableCopyColorToRDRAM = "Off"' 'EnableCopyDepthToRDRAM = "Off"'; one ccolor 'EnableCopyColorToRDRAM = "Async"'; one cdepth 'EnableCopyDepthToRDRAM = "Software"'; one caux 'EnableCopyAuxToRDRAM = "True"'
-# own is glN64 for Harvest Moon 64, which the core's own list sends elsewhere: a copy of the game with another number in its header, laid over the game.
-H='/storage/roms/N64/Harvest Moon 64 (USA).zip'; [ ! -e fix/n64.so ] || [ ! -e fix/harvest.zip ] || { mkdir -p arms/own; { head -1 arms/gliden64/binds; echo "N64 fix/harvest.zip ${H// /%20}"; } > arms/own/binds; }
+# own is glN64 for a game that the core's own list sends elsewhere (the list wins over the option gln64): a copy with another number in its header, fix/own.zip, laid over the game fix/own.name.
+[ ! -e fix/n64.so ] || [ ! -e fix/own.zip ] || { H="/storage/roms/N64/$(cat fix/own.name)"; mkdir -p arms/own; { head -1 arms/gliden64/binds; echo "N64 fix/own.zip ${H// /%20}"; } > arms/own/binds; }
 [ -z "$LOG" ] || sed -i 's/^libretro_log_level = .*/libretro_log_level = "0"/; s/^frontend_log_level = .*/frontend_log_level = "0"/' /storage/.config/retroarch/retroarch.cfg
 [ ! -e fix/flycast.so ] || echo "DREAMCAST fix/flycast.so /usr/lib/libretro/flycast2021_libretro.so" >> arms/old/binds   # main: a unit's build may be older than the fixes there
 [ ! -e fix/flycast-${FAST:-order}.so ] || echo "DREAMCAST fix/flycast-${FAST:-order}.so /usr/lib/libretro/flycast2021_libretro.so" >> arms/new/binds

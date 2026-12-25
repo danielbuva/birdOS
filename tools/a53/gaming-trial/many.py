@@ -196,7 +196,7 @@ def play(o, name, psp):
             if s > menu and not scene and not WALK and not (PAUSE and s >= PAUSE): key(A, 0); time.sleep(.15); key(A, 1)
     finally: release(); time.sleep(.1); o['stick back'] = axis.get(fd, STICK)[0]; rec.terminate(); rec.wait(); wav.close()
     o['speed'] = speed
-    if 'crash' in o or 'stopped' in o: dry.terminate()
+    if 'crash' in o or 'stopped' in o or os.environ.get('KEEP') == 'now': dry.terminate()   # KEEP=now: the run is for its position, so leave at that very moment
     o['dry'] = dry.communicate(timeout=30)[0].strip()[-400:]; return shots, corners
 
 
@@ -277,6 +277,8 @@ def once(rel, arm, cross=False, seed=False):   # seed: the installed core plays 
     if seed: name = short(rel)+'-seed'; o['arm'] = 'seed'
     for f in positions(rel)+(kept(rel) if cross or os.environ.get('SEED') == 'none' else [])+(glob.glob(PSPS+'*') if psp else []): os.path.isfile(f) and os.unlink(f)
     if psp: fresh()
+    if os.environ.get('POS') and not cross and rel.startswith('N64/'):   # begin where another run left: a position from the Mac, for this one game
+        d = f'{STATES}mupen64plus_next_p2_s1/{rel}/'; os.makedirs(d, exist_ok=True); shutil.copyfile(L+'fix/pos.state', d+os.path.splitext(os.path.basename(rel))[0]+'.state.auto')
     if cross and os.path.isdir(L+cross+'-pos'): shutil.copytree(L+cross+'-pos', '/storage/bird-data', dirs_exist_ok=True)
     o['saves before'] = saves(rel); o['card before'] = card() if rel[:5] == 'DREAM' else None
     mark = r('/proc/uptime').split()[0]; keep = [], []; shot = None
@@ -289,9 +291,9 @@ def once(rel, arm, cross=False, seed=False):   # seed: the installed core plays 
         open(L+'env', 'w').write(r(f'{L}arms/{arm}/env')+'\n' if r(f'{L}arms/{arm}/env') else '')   # read by the wrapper around RetroArch
         open(L+'mode', 'w').write('' if psp else 'run.so'); os.path.exists(L+'clock') and os.unlink(L+'clock')
         if GPU: open(GPU, 'w').write('1')
-        if not cross: o['start'] = launch(rel); keep = play(o, name, psp); LOG and emulator() and inside(o, name, rel)
+        if not cross: o['start'] = launch(rel); keep = play(o, name, psp); LOG and not os.environ.get('KEEP') == 'now' and emulator() and inside(o, name, rel)
         if 'crash' not in o and not cross:
-            o['leave'] = leave(); wait(lambda: not busy() and not claims(), 60, 'the save stayed'); wait(lambda: not sounds(), 20, 'the sound stayed')
+            o['leave'] = leave(); wait(lambda: not busy() and not claims(), 60, 'the save stayed'); wait(lambda: not sounds(), 20, 'the sound stayed'); o['saves left'] = saves(rel)   # nothing is played after this, so the end has to find the same
             if arm in ('old', 'new') and 'stopped' not in o and not psp and not seed:   # before going on: these are what this core saved
                 shutil.rmtree(L+arm+'-pos', ignore_errors=True)
                 for f in ([] if rel.startswith('N64/') else positions(rel))+kept(rel): os.path.isfile(f) and (os.makedirs(os.path.dirname(f'{L}{arm}-pos{f[18:]}'), exist_ok=True), shutil.copy2(f, f'{L}{arm}-pos{f[18:]}'))
@@ -299,7 +301,7 @@ def once(rel, arm, cross=False, seed=False):   # seed: the installed core plays 
             if rel[:3] in ('PS/', 'GBA') or os.environ.get('KEEP'):   # where the script got to: a position for late.py, when the last picture shows play
                 for f in positions(rel)+kept(rel): os.path.isfile(f) and shutil.copyfile(f, L+'shots/'+name+(os.path.splitext(f)[1] if f.endswith(('.srm', '.png')) else '.state'))
             if 'stopped' not in o and not SCENES and not seed:
-                o['again'] = launch(rel); back = now(); time.sleep(8); shot = panel(); [(time.sleep(max(0, back+t-now())), k and (tap(dict(S=START, A=A, B=BACK, u=544, d=545, l=546, r=547)[k]), time.sleep(2)), write(f'{name}-back{t}', panel())) for t, k in AGAIN if not cross]; o['alive'] = bool(emulator()); o['leave2'] = leave(); wait(lambda: not busy(), 60, 'the game stayed'); o['resumed'] = 'Resume applied' in r('/storage/bird-data/Bird/log/stock-root-content-latest.log') if not psp else None   # the log is written at the end
+                o['again'] = launch(rel); back = now(); time.sleep(8); emulator() and open(f'{L}shots/{name}-back.maps', 'w').write(r(emulator()[0]+'/maps')); shot = panel(); [(time.sleep(max(0, back+t-now())), k and (tap(dict(S=START, A=A, B=BACK, u=544, d=545, l=546, r=547)[k]), time.sleep(2)), write(f'{name}-back{t}', panel())) for t, k in AGAIN if not cross]; o['alive'] = bool(emulator()); o['leave2'] = leave(); wait(lambda: not busy(), 60, 'the game stayed'); o['resumed'] = 'Resume applied' in r('/storage/bird-data/Bird/log/stock-root-content-latest.log') if not psp else None   # the log is written at the end
     except Exception as x:
         o['error'] = repr(x)
         if 'did not leave' in repr(x) and emulator():   # it hangs: where each thread stands, twice, before it is ended by force
@@ -327,8 +329,8 @@ def once(rel, arm, cross=False, seed=False):   # seed: the installed core plays 
 assert not SCENES or os.path.isdir(SCENES), 'no positions'; os.makedirs(L+'shots', exist_ok=True); done = {(d['game'], d['arm']) for d in map(json.loads, open(out))} if os.path.exists(out) else set()
 for n, rel in enumerate(x.strip() for x in open(games) if x.strip()):
     if SCENES and not (rel.startswith('PSP/') and os.path.isfile(f'{SCENES}/{short(rel)}.ppst')): print('no position for', rel, short(rel), file=sys.stderr); continue
-    # SEED=1: the installed core plays first. SEED=none: every arm begins with nothing saved. SEED=keep: only when the save here is no longer the one it left
-    if os.environ.get('SEED', 'none') != 'none' and (rel, 'seed') not in done and not (os.environ['SEED'] == 'keep' and saves(rel) and json.loads(r(L+'seeds') or '{}').get(rel) == json.loads(json.dumps(saves(rel)))): once(rel, 'old', seed=True)
+    # SEED=1: the installed core plays first. SEED=none: every arm begins with nothing saved. SEED=left: with what the run before left, for a look at a save after a fresh start. SEED=keep: only when the save here is no longer the one it left
+    if os.environ.get('SEED', 'none') not in ('none', 'left') and (rel, 'seed') not in done and not (os.environ['SEED'] == 'keep' and saves(rel) and json.loads(r(L+'seeds') or '{}').get(rel) == json.loads(json.dumps(saves(rel)))): once(rel, 'old', seed=True)
     for arm in arms if n % 2 == 0 or os.environ.get('SEED') else arms[::-1]:
         if not os.path.exists(f'{L}arms/{arm}/binds'): sys.exit('nothing to lay over for '+arm)
         if os.path.exists(L+'stop'): sys.exit('stopped')
