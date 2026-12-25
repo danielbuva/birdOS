@@ -127,9 +127,9 @@ has nothing to win while the archive hides the wait.
 | **bird-boot's first instruction to the menu** | 363.0 (361.0–366.0) | **338.5** (337.2–341.3) |
 | Menu by Linux's clock | 92 | 92 |
 
-The denser kernel leaves the decoder more to do for each byte, so now it is the last to finish. **`late_archive` would win nothing on top of this:** the
-35 ms it saves are the ones that hide the decoder. Its [card-cut trial](../kernel/bird-boot/README.md#a-card-that-was-still-sending), the riskiest one, can wait until
-Brotli decodes faster, as far as the halves go. With zstd after branch.py it would win more than the halves do, and the kernel split needs it: [all six compared](KERNEL_SPLIT.md#against-the-two-half-kernel). A decoder that needs a sixth less time (240 to 200 ms a core) would give about 5 ms today, and up to 35 more with `late_archive` (E).
+The zstd kernel here had no [branch.py](../kernel/bird-boot/README.md#a-smaller-kernel-file); with it, 5.16 MB, the halves win about 11 ms (E). In these starts the decoder was the last to finish,
+so `late_archive` would have won nothing on top. The optimizer's faster inner loop ends that: both halves at once take 161 ms on B instead of 237 (M, not on main yet).
+Then `late_archive` gives the halves about 29 ms (E), so its [card-cut trial](../kernel/bird-boot/README.md#a-card-that-was-still-sending) is worth doing. The kernel split needs it too: [all of them compared](KERNEL_SPLIT.md#against-the-two-half-kernel).
 
 **The decoder alone on B (M, 2026-12-25),** bird-boot's own `halves.h` on today's smaller kernel already in memory, 1,416 MHz, medians of 24 in turn, always the same Image, ms:
 
@@ -142,6 +142,13 @@ Brotli decodes faster, as far as the halves go. With zstd after branch.py it wou
 bird-boot is built with `-fno-builtin`, so each `memcpy` of a fixed 16 bytes was a call. The setting is on for Brotli's files.
 The loop ([brotli.patch](../kernel/bird-boot/README.md#brotlis-own-loop)) was measured in the form before its last small changes; those take another 3% by estimate, B owes the number.
 Both halves are now done before the card's 204 ms are over, so the 4.8 ms of waiting should go, and `late_archive`'s 35 ms count again. A start on A owes both.
+
+**Denser, same decoder (cloud, 2026-12-25).** 40% of the packed file says how far back a copy starts, 15 bits each, and most copies are one instruction.
+[pair.py](../kernel/bird-boot/pair.py) now tells Brotli that distances are multiples of four, gives it more rounds and a better context: 4,760,015 to 4,724,010 bytes,
+**1.5 ms less reading** (E), the same Image and the same work for the decoder. That is about the end for this format: a second pass with the first one's
+own code tables won another 0.3%, ten minutes of trying its other 14 settings 0.2%. Not taken either, all on one half of the code:
+a list of common instructions with 16-bit numbers in their place (1.0% less, new loader code), call targets by number (0), the bytes or fields of an instruction
+in seven other orders (all larger). LZMA would be 6% smaller, but has to decode bit by bit.
 
 ### The power chip
 
