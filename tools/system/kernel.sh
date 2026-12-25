@@ -323,6 +323,10 @@ fi
 wdt=drivers/watchdog/sunxi_wdt.c
 sed -i 's/^module_platform_driver(sunxi_wdt_driver);$/static int __init sunxi_wdt_init(void)\n{\n\treturn platform_driver_register(\&sunxi_wdt_driver);\n}\nlate_initcall_sync(sunxi_wdt_init);/' "$wdt"
 grep -qx 'late_initcall_sync(sunxi_wdt_init);' "$wdt"
+# A new build's one try keeps that watchdog until the build says it is up
+# (docs/LOADER_SAFETY.md). Off: no loader on a card arms a try yet.
+trial_watchdog=0
+[ "$trial_watchdog" = 0 ] || recipe_patch "$recipe/trial-watchdog.patch" -p1 --fuzz=0
 joy=drivers/input/joystick
 # Keep the v1 manifest name and built-in identity. The independent
 # source is reviewed alongside the polling and button consumers.
@@ -431,6 +435,7 @@ scripts/config --set-str EXTRA_FIRMWARE \
     "panels/anbernic,rg34xx-sp-panel.panel panels/anbernic,rg34xx-sp-v2-panel.panel"
 # Most of early memory setup is one record for each RAM page. Let a kernel
 # thread finish them beside the rest of the boot.
+[ "$trial_watchdog" = 0 ] || scripts/config --set-val WATCHDOG_OPEN_TIMEOUT 90
 scripts/config --enable DEFERRED_STRUCT_PAGE_INIT
 # Keep the kernel's last words across a restart. The RAM backend is a module
 # that the deferred device replay loads, never on the way to the menu.
@@ -503,6 +508,16 @@ fi
 grep -qx CONFIG_DEFERRED_STRUCT_PAGE_INIT=y .config
 grep -qx CONFIG_PSTORE_RAM=m .config
 grep -qx CONFIG_UHID=m .config
+if [ "$trial_watchdog" != 0 ]; then
+    grep -qx CONFIG_WATCHDOG_OPEN_TIMEOUT=90 .config
+    # The build has to be able to stop it, and to write the clock chip's word, whose
+    # page a driver owns.
+    grep -qx CONFIG_WATCHDOG_HANDLE_BOOT_ENABLED=y .config
+    grep -qx CONFIG_DEVMEM=y .config
+    for option in WATCHDOG_NOWAYOUT IO_STRICT_DEVMEM; do
+        ! grep -qx "CONFIG_$option=y" .config
+    done
+fi
 grep -qx CONFIG_PSTORE_CONSOLE=y .config
 # cgroup2 itself owns cgroup.freeze and cgroup.kill. Emulators may still ask
 # for transparent huge pages.

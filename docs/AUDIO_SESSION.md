@@ -214,7 +214,22 @@ order as before. So no sound is lost: the game runs no frame before it. If the s
 anyway and the game plays without sound. Before this it did not start.
 
 The most it can save is those 390 ms, and less where RetroArch gets to its sound sooner than the server is up. Loading the two
-side by side also shares the card, so only a unit can say. PSP, DS, ports, films and books wait as before.
+side by side also shares the card.
+
+**On A it does not pay (2026-12-25): closed, it stays off.** Starts from memory into the same Game Boy game, eight each in turn, the two programs of build 20
+with only this change, the panel's buffer read at every refresh ([game-start.c](../tools/bench/game-start.c)). In seconds after Linux begins, median:
+
+| | RetroArch starts | First picture of the game | Sound starts |
+| --- | --- | --- | --- |
+| As it is | 1.106 | **1.940** (1.913 to 1.963) | 1.903 |
+| Late sound | 0.840 | **1.908** (1.863 to 1.926) | 1.868 |
+| As it is, `bird-readahead` stopped once the game starts | 1.100 | **1.947** (1.915 to 1.971) | 1.903 |
+
+RetroArch opens its sound before the game's first frame, so the picture can't come before it. By round the picture is 0.043 s sooner, not the 0.1 s that were asked for.
+What it did 0.27 s sooner took longer: it then reads its files while the start reads others. An earlier run of 16 starts gave the same for the sound (0.036 s).
+Stopping `bird-readahead` changes nothing either: RetroArch then waits more often for the card itself. No game failed, nobody listened.
+
+PSP, DS, ports, films and books wait as before.
 [test-sound-late.py](../kernel/rocknix/tests/test-sound-late.py) runs the owner's side against a stand-in for PID 1.
 
 ## Menu sounds

@@ -30,6 +30,8 @@ Nothing is published until dani says so. To install it, see
   about ten seconds, the next start brings the newer save back and writes over the older one. To be sure of the older
   one: start the game, leave it without saving, and only then put the older save back. If the newer one is back
   already, do the same again. This is about games in RetroArch: PSP and DS were not looked at. Keep a copy of the save elsewhere.
+- **The first PSP game on a card doesn't go on where you left it** (up to build 20). It starts from its beginning once.
+  Saves made in the game are safe, and from the second time on every PSP game goes on.
 - **START PICTURE does nothing the first time** (up to build 20), when it is the first thing you open after a start.
   The menu only comes up again. Choose it a second time. It is the same with every theme.
 - **A few N64 games run too slow** (build 20): Star Wars: Rogue Squadron, Battle for Naboo, World Driver Championship and Stunt Racer 64.

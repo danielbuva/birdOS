@@ -1734,19 +1734,23 @@ static void languages(void) {
     printf("ok - the menu changes its language at once, and an odd language file changes nothing\n");
 }
 
-/* A console somebody rests on is named once for bird-ahead (bird-ahead.h). */
+/* What somebody rests on is named for bird-ahead (bird-ahead.h): a console once, a game each time. */
 static u32 ahead_games[2]; /* of two consoles */
-static void expect_ahead(u32 game) {
+static void expect_wish(u32 game, int rested) {
     struct file *f = find("ahead", 0);
     const char *path = catalog_entry_path(game);
+    size_t size = strlen(path), word = rested ? 5U : 0U;
     expect(!strcmp(card->command, "restart bird-ahead"), "bird-ahead was not started");
-    expect(f && f->size == strlen(path) && !memcmp(f->data, path, f->size), "not the game rested on");
+    expect(f && f->size == size + word && !memcmp(f->data, path, size) &&
+           !memcmp(f->data + size, "\ngame", word), "not what was rested on");
     memset(card->command, 0, sizeof(card->command));
 }
-static void ahead_first(void) { expect_ahead(ahead_games[0]); wakeups = 0; }
-static void ahead_second(void) { expect_ahead(ahead_games[1]); }
+static void ahead_game_first(void) { expect_wish(ahead_games[0], 1); wakeups = 0; }
+static void ahead_game_next(void) { expect_wish(ahead_games[0] + 1U, 1); }
+static void ahead_game_second(void) { expect_wish(ahead_games[1], 1); }
 static void ahead_quiet(void) { expect(!card->command[0], "bird-ahead was started"); }
-static void ahead_still(void) { ahead_quiet(); expect(wakeups <= 1, "the menu woke for a console it had asked for"); }
+static void ahead_gone(void) { ahead_quiet(); expect(!find("ahead", 0), "the wish stayed after the cursor moved on"); }
+static void ahead_still(void) { ahead_quiet(); expect(wakeups <= 1, "the menu woke for something it had asked for"); }
 static void ahead_reset(void) { wakeups = 0; }
 static void at_console(u32 which) {
     view = VIEW_GAMES;
@@ -1763,10 +1767,8 @@ static void at_consoles(void) {
     draw_screen();
     key(317 /* a stick, which the menu ignores */, 0);
 }
-static void ahead_flicked(void) {
-    ahead_games[0] = catalog_system_first(system_on_row(&catalog, 3U));
-    ahead_first();
-}
+static void ahead_console(void) { expect_wish(catalog_system_first(system_on_row(&catalog, 0U)), 0); wakeups = 0; }
+static void ahead_flicked(void) { expect_wish(catalog_system_first(system_on_row(&catalog, 3U)), 0); wakeups = 0; }
 static void no_console(void) {
     (void)go_to_menu_page(MENU_NODE_MANAGE_CONTENT, 0U);
     key(317 /* a stick, which the menu ignores */, 0);
@@ -1781,17 +1783,18 @@ static void ahead(void) {
         {9001, at_second_console}, {9900, ahead_quiet}, {9901, done});
     new_card();
     put("ahead-on", "");
-    /* Resting asks, once. Other games of the list and the same list again don't. */
-    RUN(ACTION_LAUNCH, {6000, at_first_console}, {6390, ahead_quiet}, {6410, ahead_first}, {6500, press_down},
-        {7900, press_down}, {8000, no_console}, {9000, at_first_console}, {9990, ahead_quiet},
-        {10000, at_second_console}, {10410, ahead_second}, {10500, at_first_console}, {10999, ahead_quiet},
-        {11000, press_a});
+    /* A game is asked for after a short rest; moving on takes the wish back, and resting asks for the next. */
+    RUN(ACTION_LAUNCH, {6000, at_first_console}, {6190, ahead_quiet}, {6210, ahead_game_first}, {6500, ahead_still},
+        {6501, press_down}, {6502, ahead_gone}, {6690, ahead_quiet}, {6710, ahead_game_next},
+        {7000, no_console}, {7001, ahead_gone},
+        {9000, at_second_console}, {9210, ahead_game_second}, {11000, press_a});
     expect(!find("ahead", 0), "the wish outlived the menu");
-    /* The next menu may ask again: what a game pushed out comes back. */
+    /* A console is asked for once, however often it is looked at. */
     restart();
     put("ahead-on", "");
     memset(card->command, 0, sizeof(card->command));
-    RUN(0, {6000, at_first_console}, {6410, ahead_first}, {9000, ahead_quiet}, {9001, done});
+    RUN(0, {6000, at_consoles}, {6390, ahead_quiet}, {6410, ahead_console}, {9000, ahead_still},
+        {9001, done});
     /* Flicking through the consoles asks only for the one where it ends. */
     restart();
     put("ahead-on", "");
@@ -1802,7 +1805,7 @@ static void ahead(void) {
     restart();
     put("ahead-on", "");
     RUN(0, {6000, no_console}, {9000, ahead_quiet}, {9001, done});
-    printf("ok - an emulator is asked for once, after a rest, and the wish goes with the menu\n");
+    printf("ok - a game or an emulator is asked for after a rest, and the wish goes with the menu\n");
 }
 
 #ifdef BIRD_STRAIGHT

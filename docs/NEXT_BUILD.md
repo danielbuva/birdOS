@@ -38,17 +38,26 @@ starts while more than five wait for a handheld. dani can't help by hand for a w
 | Updater: knows `START`, lets files of later builds pass (`cc3f2268`) | on | The update itself | |
 | `bird-ready` clears the loader's count of unfinished starts after applications are ready (`eb08b7cb`) | on; nothing to clear before 22 | The time to ready applications, which must not move | |
 | Gearsystem: one Master System game no longer crashes (`889b15ba`) | on | That game | |
-| In-game menu, performance display, with the repairs of `1c7638e5` | **on if gaming's cost numbers from C are fine** | GM1 to GM12 as far as C can alone | How they look and feel |
+| In-game menu, performance display, with the repairs of `1c7638e5` | on. **C's numbers with 20 are fine:** [no late picture and no later press](PERFORMANCE_DISPLAY.md#on-c-with-build-20) in 24 runs, 88 visits without a fault | The three repairs, GM10 to GM13 | How they look and feel |
+| The first PSP game on a card, or after its settings were changed, keeps its place (found on C with 20) | on | With PPSSPP's settings folder moved away: start, leave, start again, it goes on | |
 | Saves that move with the emulator | on | SC1 to SC3, with a test game | |
 | Quick panel, notices, patches, new background | on | M10, PA1 to PA3, a broken game file, SP6 | How the panel feels |
 | Haptics | off until chosen, as built | The motor's times | Whether it feels good |
 | ScummVM's two parts, reader with the safer archive library | on | One game with the fonts, a CBR | |
 
-**Not in 21:** the split loader, the start into a game without the menu (`BIRD_STRAIGHT`), `START` in a build (planned for 22: its word in the selector needs a trial on A first), the two-half kernel, charger start, empty battery, the sound wait of a first game (`b7e87cb9`), states of mGBA behind `mgba_rest`,
+**Not in 21:** the split loader, the start into a game without the menu (`BIRD_STRAIGHT`), `START` in a build (it is [on for 22](#on-main-for-22)), the two-half kernel, charger start, empty battery, the sound wait of a first game (`b7e87cb9`), states of mGBA behind `mgba_rest`,
 and every switch in
 [the last table](#features-that-wait-for-a-handheld) that is off today. `extras.sh off` runs on C before 21 goes on, and what C passed with 20 goes back on after:
 the in-game menu and the performance display first. **Bezels stay off in 21** ([one plane for three](#clashes-found)) unless the repair is on `main`
 and checked by the freeze. The system draws one only after a choice in the Game picture app, so off means that this app isn't put on C.
+
+### On main for 22
+
+- **`START` beside the kernel and `bird.unfinished=1` in the selector**, on together (`card.py`, `extlinux.conf`). About 116 KB more on BIRD for each build. `fe50103b` passes over both.
+  `1c9d2aa6` on A reads the word: a start that hangs or is cut off before applications are ready sends the next one through U-Boot, about 0.8 s longer, once.
+  An ordered switch-off never counts, `bird-init` clears it. [Tried on A from memory](../kernel/bird-boot/README.md).
+- **22 goes only over 21, or over USB with `main`'s updater.** 20's own updater refuses a build with `START`. So B needs 21 first.
+- **A build that shows the menu but never gets applications ready is not counted** when a person switches it off normally. The way back from it is Manage > Software > Updates, or L2+R2 at the start.
 
 ### One day
 
@@ -114,7 +123,7 @@ With five as the limit no new feature starts for now. At six to eight a day (a g
 | # | Feature | C alone | What it needs |
 | ---: | --- | --- | --- |
 | 1 | Collections, Add to on Y, a random game on X | yes | M9 |
-| 2 | Players and a guest | yes | PL1 to PL10, PL2 first: it guards saves |
+| 2 | Players and a guest | yes | PL2 passed on C with 20 for seven systems. PL1 and PL3 to PL10 owed |
 | 3 | Kid and kiosk lock | yes | M7 |
 | 4 | Search | yes | M8 |
 | 5 | Emulator and power for a system or a game | yes | M9, second part |
@@ -361,6 +370,8 @@ affected: only a release build looks over Wi-Fi.
 
 1. Done: the security updates' first Docker build.
 2. `check-pairs.py` and `check-handover.py` on the RetroArch of that build.
+   Before signing, no program may still know the old trial file of the in-game menu: `strings` finds no `/run/bird/game-menu` in
+   RetroArch, `PPSSPPSDL`, `libdrastouch.so`, `bird-kiosk` and `bird-fixed-controls`. One of 20's in 21 would open two menus at once.
 3. This page's runs again on the real files of the Mac's build: mixed sessions, now also with a book, a film and a
    song, power cuts, the update chain from the final 20. Done on the trial's files (`8d04ab9c`), above. Of 21's own files only
    what changed since then is owed again.

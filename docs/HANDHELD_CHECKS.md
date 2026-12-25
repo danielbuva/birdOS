@@ -205,7 +205,7 @@ change Buildroot, FFmpeg, two kernel files and the reader. A Docker trial build 
   B at a question returns to the menu and it asks again. Leave a game right after its
   first save, switch the emulator at once and start it again: the save is offered. Also as the very first game after a start. **SC2** An arcade game with a save: THE SAVE STAYS BEHIND,
   and it is back after switching back. Power off while a question stands, once for a game that `run-content.sh` starts: how long does it take? **SC3** Time from A to the first picture of a game nobody switched, before and after.
-- **PL1 to PL10 Players:** [the list](PLAYERS.md#on-a-handheld). PL2 (each system keeps two people's saves apart) comes first: it guards saves.
+- **PL1 to PL10 Players:** [the list](PLAYERS.md#on-a-handheld). PL2 (each system keeps two people's saves apart) ran on C with 20 for seven systems: none mixed. The others are owed.
 - **M5 Languages:** [the rules](LANGUAGES.md). The card needs `Bird/languages/es.birdlang` and `pt.birdlang`, from `generate-launcher-menu.py --languages`.
   1. In English, against the build before: first picture, step in a list and return from a game, no change expected.
   2. Change to Español: the whole screen at once? Go through Manage: every accent readable, nothing cut off.
@@ -402,6 +402,8 @@ change Buildroot, FFmpeg, two kernel files and the reader. A Docker trial build 
   eight without and eight with `Bird/dev/sound-late`. **Passes** when the picture comes at least 100 ms sooner in the median,
   every start has its sound from the first frame at the saved volume, and no game fails to start. Then once with PipeWire
   held back past 3 s: the game starts, silent. Then the same eight with `Bird/dev/first-game` as well.
+  **First half done on A, not passed and closed:** the first picture comes 43 ms sooner in the median. Resume Game never takes the early first game's way,
+  and neither does a card with an app that uses the play log (Battery), so the rest needs presses as in B42.
 - **ST1 to ST5 The start without the menu** ([what it is](RECENT_GAMES.md#a-start-without-the-menu), build 22 at the
   earliest, after B47's numbers). Needed first: whoever starts the game keeps a time limit, so the picture can't stay
   for good (never turned on without it; agreed with the work on opening games: 10 s from the hand-over to the
@@ -433,6 +435,11 @@ change Buildroot, FFmpeg, two kernel files and the reader. A Docker trial build 
 
   With a build that has it: put the file `Bird/dev/emulator-ahead` on BIRD-DATA, start again (it is read once at the start), rest on PSP for two seconds, start a game. `/run/bird/log/init` says `bird-ahead start`
   once for each console, and `/proc/mounts` has the part. Scroll the list with box art while it reads. Delete an emulator right after resting on it: no refusal.
+- **B48 The game under the cursor read ahead (C, a build with it, `Bird/dev/emulator-ahead`):** rest one second on a SNES or N64
+  game not played since the start, then A; six times each, against the same without the rest (scroll to it and press at
+  once). **Passes** when the picture comes at least 150 ms sooner in the median, resting through a list of 32 MB games
+  makes no menu press later, and Battery shows no clear extra drain after ten minutes of browsing.
+  [What it is](APPS_READY_PATH.md#the-game-under-the-cursor).
 - **B45 Sleep, wake and Power held after the empty-battery change (the first build with it, any unit, by hand):** the switch is
   off, but [bird-standby](LOW_BATTERY.md#where-it-stands) changed for everybody. In a game: a short press sleeps and another
   wakes, the same with the lid; two quick presses leave it awake with sound and buttons; hold Power and it saves, goes off,
@@ -494,7 +501,7 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | Games on a second card (C1 to C5, in no build) | [SECOND_CARD](SECOND_CARD.md#on-a-handheld) | Host-tested and in an ARM guest, on no unit |
 | Backup to a second card (BK1 to BK5, needs the app format) | [backup](../apps/backup/README.md#on-a-handheld) | Host-tested, on no unit |
 | Holding Power, going on at the next start, auto sleep, OFF AFTER with a closed lid (H1 to H6) | [RECENT_GAMES](RECENT_GAMES.md#going-on-after-power-off) | Host-tested, in build 17, not run |
-| The emulators, kiosk and RetroArch start of build 20 | [GAMING_STACK](GAMING_STACK.md#before-build-20) | On `main`, PSP passed 15 games, the rest runs on C |
+| The emulators, kiosk and RetroArch start of build 20 | [GAMING_STACK](GAMING_STACK.md#what-came-with-build-20) | In 20. PSP passed 15 games, the N64 17, the rest runs on C |
 | PSP games go on where they were left, and close sooner (PR1 to PR4) | [RECENT_GAMES](RECENT_GAMES.md#psp-games-go-on-too) | Tested with the whole PPSSPP on a computer, in build 17, not run |
 | Super Game Boy and Watara Supervision (in build 17): a game in `ROMS/SGB` shows its border with straight edges, `ROMS/SUPERVISION` starts, sounds and saves, and a game in `ROMS/GB` still loads its old state | [PAPERPLANE_FEATURES](PAPERPLANE_FEATURES.md#two-more-systems) | Tried on a computer, in build 17, not run |
 | Game picture app (G1 to G3, needs the app format) | [picture](../apps/picture/README.md#on-a-handheld) | Host-tested, on no unit |
@@ -513,8 +520,9 @@ Not repeated above. Each page holds the steps and what would reject the change.
 | A look chosen with the card, on a card with many games: the first Quit > Shutdown puts it in place behind a dark screen. Time it from the press until the light goes out, against a usual shutdown. The next start shows the look. Holding Power in a game and a closed lid skip the step | [FRONTENDS](FRONTENDS.md#choosing-one-and-keeping-it) | Host-tested only, not in the ARM guest, on no unit |
 | Play > Together: two units, link and two players, saves (N1 to N11, and the round trip over Wi-Fi and Bluetooth, which needs no build) | [NETPLAY](NETPLAY.md#on-a-handheld) | Wi-Fi hosting measured on A and C. Bluetooth re-test owed |
 | Patches beside games and the lookup screens (PA1 to PA3) | [PATCHES](PATCHES.md#on-a-handheld) | Host-tested, on no unit |
-| The menu inside a game (GM1 to GM13, needs the next RetroArch, PPSSPP and kiosk) | [GAME_MENU](GAME_MENU.md#on-a-handheld) | Host-tested, tried with the real RetroArch on a computer, on no unit |
-| Performance display over a game (PD1 to PD6, needs the next RetroArch and the in-game menu) | [PERFORMANCE_DISPLAY](PERFORMANCE_DISPLAY.md#on-a-handheld) | Host-tested, on no unit |
+| The first PSP game on a card keeps its place (21) | [RECENT_GAMES](RECENT_GAMES.md) | Move PPSSPP's settings folder away, start a PSP game, leave, start it again: it goes on. Passed in the emulator with stand-ins |
+| The menu inside a game (GM1 to GM13, needs the next RetroArch, PPSSPP and kiosk) | [GAME_MENU](GAME_MENU.md#on-a-handheld) | GM1 to GM3, GM6 and GM8 passed on C with 20, RetroArch only. Owed: GM4, GM5 with 21, GM7, GM9 to GM13 |
+| Performance display over a game (PD1 to PD6, needs the next RetroArch and the in-game menu) | [PERFORMANCE_DISPLAY](PERFORMANCE_DISPLAY.md#on-a-handheld) | PD1 to PD3 and most of PD5 passed on C with 20. Owed: PD4, the lid, a TV, PSP and Dreamcast |
 | Last time, and Keep this song (LT1 to LT6, KS1 to KS7, C, the first build with them) | [LAST_TIME](LAST_TIME.md#on-c), [KEEP_SONG](KEEP_SONG.md#on-c) | Tested on a computer, both off, on no unit |
 | Game notes (NT1 to NT3, needs the in-game menu) | [notes](../apps/notes/README.md#on-a-handheld) | Host-tested, on no unit |
 | Menu sounds, music, screensaver, clips and haptics (MS1 to MS12, needs the next build) | [below](#menu-sounds-screensaver-and-clips) | Host-tested, on no unit |

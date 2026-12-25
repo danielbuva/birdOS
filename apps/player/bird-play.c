@@ -43,9 +43,7 @@ static struct {
     int menu;                   /* 1 the game's, 2 the guide */
     int socket;
     int64_t quit_until;
-    bool fps;
-    int64_t fps_from;
-    unsigned fps_count, turns;
+    unsigned turns;
 } play = { .socket = -1 };
 
 static void on_signal(int signal) { (void)signal; ended = 1; }
@@ -305,35 +303,13 @@ static void hotkeys(void)
         play_say(core.fast ? "Fast forward" : "Normal speed", 1000);
         bird_pace_idle(&screen.pace);
     }
-    /* With the birdOS menu this one is the guide, and comes as a command. */
-    if (pressed & BIT(Y) && access(PLAY_ROOT "/run/bird/game-menu", F_OK)) {
-        play.fps = !play.fps;
-        play.fps_from = 0;
-    }
+    /* Y is the game's guide, and comes as a command. */
     if (pressed & BIT(START)) {
         if (now_ns(CLOCK_MONOTONIC) < play.quit_until)
             ended = 1;
         play.quit_until = now_ns(CLOCK_MONOTONIC) + 2000000000LL;
         play_say("Press again to quit...", 2000);
     }
-}
-
-static void fps(void)
-{
-    char text[32];
-    const int64_t now = now_ns(CLOCK_MONOTONIC);
-    play.fps_count++;
-    if (!play.fps_from || now - play.fps_from < 1000000000LL) {
-        if (!play.fps_from) {
-            play.fps_from = now;
-            play.fps_count = 0;
-        }
-        return;
-    }
-    snprintf(text, sizeof(text), "%.1f FPS", play.fps_count * 1e9 / (double)(now - play.fps_from));
-    play_say(text, 1100);
-    play.fps_from = now;
-    play.fps_count = 0;
 }
 
 /* ---- A game ---- */
@@ -415,8 +391,6 @@ static void loop(void)
     slot_finish(false);
     battery_step();
     sound_step();
-    if (play.fps)
-        fps();
     /* Behind the first pictures: which place the next state gets. */
     if (++play.turns == 30)
         slots_find();

@@ -242,10 +242,10 @@ Bluetooth and shared configuration blobs and their license.
 
 ### START, the loader's part of a build
 
-Off (`START = 0` in card.py), host-tested, in no build. `build.sh start` compiles [START](../../docs/LOADER_LOCK.md#bird-boot-in-two-parts) in seconds, without
+On for build 22 (`START = 1` in card.py), host-tested, in no build yet. `build.sh start` compiles [START](../../docs/LOADER_LOCK.md#bird-boot-in-two-parts) in seconds, without
 the network. With `START = 1` a build and a trial put it beside KERNEL and add `bird.start=1` to the selector, from which the second selector is made too.
-A damaged file stops the build. It carries zstd alone: Brotli's archive has to become an input before a build may ship a kernel in two halves. Switch it on
-only once a card's loader reads it.
+A damaged file stops the build. It carries zstd alone: Brotli's archive has to become an input before a build may ship a kernel in two halves. `bird.unfinished=1`
+in the selector says that bird-ready clears the loader's count of unfinished starts once applications are ready.
 
 ### Early tools
 
@@ -1168,20 +1168,30 @@ Ports may bring X11 or probe the display, so they still wait for the panel.
 Build the kiosk and `bird-scope` together: an older kiosk ignores the socket.
 
 `start_ppsspp.sh` rewrites the same lines of `ppsspp.ini`
-on each launch. The owner only compares them, and declines when one differs
-or when `system.cfg` sets any PSP, performance, achievement, cloud backup or
-Bluetooth option (Bluetooth [can go](../../docs/BLUETOOTH.md#hooks-for-bird-init)). The script handles that launch, so the first PSP game on a
-new card always goes through it.
+on each launch. The owner does it too, once, when one differs, and copies the
+settings for the first PSP game on a card ([bird-psp-ready.h](bird-psp-ready.h)). It
+declines when `system.cfg` sets any PSP, performance, achievement, cloud backup or
+Bluetooth option (Bluetooth [can go](../../docs/BLUETOOTH.md#hooks-for-bird-init)). The script handles that launch, and such
+a game keeps no place when it is left. Up to build 20 that was so for the first
+PSP game on every card.
 
 DraStic runs [start_drastic.sh](start_drastic.sh) inside the scope. The owner
 supplies the environment and settings path, so the starter skips
 `/etc/profile`. Profiles, save folders and the five DS settings stay with the
 starter. A per-game DS entry, performance option or missing component declines.
 
+DSperate is the open second choice for DS ([bird-dsperate.h](bird-dsperate.h)). No build has it, and its
+program is the switch: without `/usr/bin/dsperate` nothing here changes. It plays when `play-choices`
+names it for the game or for DS, or when the card has no `DraStic` folder. It draws to the panel itself,
+so no compositor starts, and it uses the save file in the folder where DraStic has it. Two different saves
+of one game in DraStic's two old places start nothing, as with DraStic.
+
 A port is any `.sh` in `Ports`, with no list of known ports. The owner adds
-nothing to a port and changes none of its files. It declines until
-`prepare-ports.sh` has checked PortMaster in this boot, so the first port
-after a boot goes through the script. Stardew Valley keeps its own script
+nothing to a port and changes none of its files. For the first port of a
+boot it runs `prepare-ports.sh` beside the display's and the sound's start
+([bird-port-ready.h](bird-port-ready.h)); only the first copy of PortMaster to
+a card goes through the script. Builds up to 21 sent every port there: the menu
+writes `ports`, the table below `Ports` (found on C, 2026-12-25). Stardew Valley keeps its own script
 path. `gptokeyb` turns the pad into keys and sleeps 1 s when asked to stop, so
 the owner kills it once nothing else is left in the scope.
 

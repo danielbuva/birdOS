@@ -13,9 +13,13 @@
  * A wanted file that nobody confirms never starts anything. */
 #include <linux/input.h>
 #include <netinet/in.h>
+#include <sched.h>
 
 #ifndef SWITCH_PAD
 #define SWITCH_PAD "/dev/input/event4" /* BIRD_DEVICE_INPUT_NODE */
+#endif
+#ifndef SWITCH_VIEW
+#define SWITCH_VIEW "/proc/1/ns/mnt"
 #endif
 #define SWITCH_WANTED BIRD_RUN "/switch-wanted"
 #define SWITCH_NEXT BIRD_RUN "/switch-next"
@@ -87,11 +91,8 @@ static int switch_games(char *text, char *games[], int limit)
 static const struct tuple *switch_request(const char *path, char *name, size_t size, char *kind)
 {
     const char *title = path + sizeof(ROMS) - 1, *base = strrchr(path, '/') + 1, *dot = strrchr(base, '.');
-    size_t folder = strcspn(title, "/"), used = 0;
-    const struct tuple *t = NULL;
-    for (size_t i = 0; i < sizeof(tuples) / sizeof(*tuples); i++)
-        if (strlen(tuples[i].folder) == folder && !strncmp(tuples[i].folder, title, folder))
-            t = &tuples[i];
+    size_t used = 0;
+    const struct tuple *t = folder_tuple(title);
     if (!t)
         return NULL;
     *kind = !strcmp(t->program, "retroarch") ? '1' : !strcmp(t->program, "ppsspp") ? '2' :
@@ -204,6 +205,18 @@ static int switch_wait(int pad, int64_t left)
     }
 }
 
+/* bird-fixed-controls has its own view of the mounts, as old as its start
+ * (bird-init.c), and this program begins with it. What was mounted later, like
+ * a second card and its games, is only in PID 1's. */
+static void switch_view(void)
+{
+    int fd = open(SWITCH_VIEW, O_RDONLY | O_CLOEXEC);
+    if (fd < 0 || setns(fd, CLONE_NEWNS))
+        puts("Bird switch: games on a second card are not seen");
+    if (fd >= 0)
+        close(fd);
+}
+
 static int end_foreground(struct scope *s, struct lease *l, const struct timespec *t);
 static int switch_game(struct scope *s)
 {
@@ -227,6 +240,7 @@ static int switch_game(struct scope *s)
     snprintf(path, sizeof(path), BIRD_RUN "/content-runner-%s.state", l.token);
     if (!count || load(path, state, sizeof(state)) <= 0 || strncmp(state, "version=3\n", 10))
         return 1;
+    switch_view();
     /* The running one is the last stop of a round: letting go there stays. */
     count = switch_games(text, games, count < 2 ? 2 : count);
     if (count < 2)

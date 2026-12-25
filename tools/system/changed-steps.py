@@ -36,12 +36,16 @@ FOLDERS = {"boot": ["kernel/uboot-fast/"]}  # Read as a whole.
 STEPS = [step for step in RECIPES if step != "system"]
 # These run every step, or choose what a step sees.
 EVERY = {SYSTEM+"build.sh", SYSTEM+"compose.sh", SYSTEM+"sources"}
+# Only the guest that starts the finished SYSTEM reads these. cores.sh runs "check-$core.py" for three
+# emulators, and "run" is a word there too.
+GUEST = {SYSTEM+name for name in ("check-system.py", "check-run.py", "check-behind-menu.py", "check-scope.py")}
 # Read on the host, by the system and sign steps, by a trial or by a person. Only looked at when no
 # recipe of an earlier step names the file.
 STOCK = "kernel/rocknix/stock-root/"
 HOST = re.compile("|".join([
     re.escape(SYSTEM)+r"(?:release|trial|trial-setup|trial-early|headset-trial)\.sh",
     re.escape(SYSTEM)+r"(?:changed-steps|card|small_tree|updates|version|source-bundle|trial|check-update-path)\.py",
+    re.escape(SYSTEM)+r"dsperate\.sh", r"tools/dsperate/.*",  # In no build (console.sh, dsperate=0).
     re.escape(SYSTEM)+r".*(?:-source-review\.json|\.md)", re.escape(SYSTEM)+r"(?:state-formats|load-map.*)\.tsv",
     re.escape(STOCK)+r"(?:supervisor\.sh|extlinux\.conf|run-content\.sh|bird-(?:wait-tf1|early-init|hand-over)\.c)",
     r"kernel/rocknix/provision/.*", r"kernel/(?:uboot-fast|bird-boot)/(?:check/.*|.*\.md)", r"apps/.*\.md"]))
@@ -162,7 +166,7 @@ class Tree:
 
     def readers(self, name):
         """The steps that read this file, or that could, if no recipe names it."""
-        if name not in self.steps and HOST.fullmatch(name):
+        if name in GUEST or name not in self.steps and HOST.fullmatch(name):
             return set()
         if name in EVERY or name not in self.steps:
             return set().union(*(steps for here, steps in self.users.items()

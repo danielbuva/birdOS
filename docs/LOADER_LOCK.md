@@ -1,9 +1,9 @@
 # The last loader: every idea, in or out
 
 dani, 2026-12-25: a loader change may need a reflash, so the loader is to be exhausted and then locked before the alpha.
-This page is the one list. Each idea that would change the loader and is not in the candidate file
-[`43ded73e`](../kernel/bird-boot/README.md#the-second-loader-file) has a verdict. **Nothing on this page is built into a loader
-or runs on a unit.** `43ded73e` itself has not been written to one either.
+This page is the one list. Each idea that would change the loader has a verdict. **The only candidate is `da698e313fec`** (2026-12-25,
+[every path of it](LOADER_PATHS.md)), which has F1 to F8, the split, the fallback and the second copy. **It is on no unit.** `43ded73e`, `cd6db788` and `677cf337` before it are dropped and never written.
+[Its description in Blood](../tools/loader-model/README.md#against-the-final-candidate) is current: every failure row of its map ends as in the model, and its `lock.c` differs in 0 of 11.9 million runs.
 
 **M** measured on A unless it says B, **R** read or counted in code, **E** estimate. Bytes are taken at the card's 23.8 MB/s (M), so 1 KB is
 0.04 ms, and one more read command at 0.24 ms in a row and 0.38 ms elsewhere (M, [A](SD_CARD.md#what-one-card-request-costs)). What the boot ROM reads is slower: 1 KB is 0.17 ms (R).
@@ -106,7 +106,7 @@ With F1 these need no decision before the lock. Without F1 every one of them wou
 
 | Idea | Gain | State |
 | --- | ---: | --- |
-| [Linux waits for the archive](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives), not the loader | 29 ms, 33 with two halves (M, from memory) | Written, already in `43ded73e`. The card-cut trial passed 3 of 3 on A, 2026-12-25. Off in build 21, on in the build that goes with the new loader |
+| [Linux waits for the archive](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives), not the loader | 29 ms, 33 with two halves (M, from memory) | Written, in the candidate too. The card-cut trial passed 3 of 3 on A, 2026-12-25. Off in build 21, on in the build that goes with the new loader |
 | [Kernel split](KERNEL_SPLIT.md) | nothing at today's sizes (M) | Stopped, off |
 | Device tree packed: 49,524 bytes become about 9,000 (R) | 1.7 ms (E) | **New.** Unpacked while the kernel is read. The panel wakes 1 ms later, which nobody waits for |
 | The sectors of the file table that the kernel and the archive need come in one read each, not eight sectors at a time | about 1.5 ms (E): five or six commands less at 1 KiB clusters | **Written, in `START`.** Reading the kernel before its chain is checked would save one more, but a kernel in pieces would then always go the slow way |
@@ -253,17 +253,18 @@ In this order. "Done" needs a result behind it, not a plan. 2026-12-25:
 | 3 | F2, F4, F5: every card replay passes, memory set-up writes the same | Done with the cloud's compiler | Boot audit thread |
 | 4 | F3 and F8, or left out | **Written, all linked replays pass** | Boot audit thread |
 | 5 | F6 and F7, off, or left out: an ordinary start is unchanged | **Written, off.** F2 to F8 together in one first stage pass every linked replay with the cloud's compiler, 28.8 KB | Boot audit thread |
-| 6 | One final file from the pinned compiler, all replays and emulated starts again with exactly that file and a signed build | `677cf337` (second copy in it) passes all of it, also with the signed 20 (2026-12-25). It is not the last: the map found a gap in the locked part, repaired in 76b4c0971. One more file, and all of this again | Boot thread builds, boot audit thread checks |
-| 7 | [Every path of that file mapped again](LOADER_PATHS.md), and the model compared with it | Done for `677cf337`. Again for the file with the repair | Boot audit thread, models thread |
+| 6 | One final file from the pinned compiler, all replays and emulated starts again with exactly that file and a signed build | **Done for `da698e313fec`** (2026-12-25): locked part and `START` built again in the cloud give the same bytes, all linked replays pass, 105 of 105 emulated starts pass. The Mac's six with the signed 20 are the boot thread's | Boot thread builds, boot audit thread checks |
+| 7 | [Every path of that file mapped again](LOADER_PATHS.md), and the model compared with it | **Mapped for `da698e313fec`**, and `lock.c` agrees with the model in 11.9 million whole runs | Boot audit thread, models thread |
 | 8 | The boot ROM takes the shorter first stage ([brom.py](../kernel/uboot-fast/check/brom.py)) | In the replay with a cut stand-in: it takes the length, checks the checksum, enters at the same place, and tries sector 512 if the first copy is bad. 7,680 bytes less are 1.30 ms less on the bus. With the candidate's exact first stage and the exact ROM: taken with 28,672 bytes, 6.84 instead of 8.92 ms on the bus. With sector 16 empty it takes the copy at 512, 6.94 ms | Boot thread |
 | 9 | Updater: `START` in its file lists, `trial.conf` before `extlinux.conf`, a `START` for a newer locked part refused. Linux: watchdog kept through a new build's try | Open | Updater and safety threads |
-| 10 | A build for this loader carries `START`, and `bird.unfinished=1` and `bird.start=1` in both signed selectors | Prepared for build 22, with the supervisor (2026-12-25). bird-ready clears the count, bird-init at every ordered stop | Boot thread |
+| 10 | A build for this loader carries `START`, and `bird.unfinished=1` and `bird.start=1` in both signed selectors | On for build 22 on `main` (2026-12-25), and tried on A from memory. bird-ready clears the count, bird-init at every ordered stop | Boot thread |
 | 10a | **No loader with a second copy is written before [write-cuts.py](../tools/loader-model/write-cuts.py) has passed with the writer that writes it**, with the way back to `1c9d2aa6` and to `fe50103b` | Passed 2026-12-25: no cut leaves a mixture, and only `fe50103b` as the old or the new file has a moment without a loader | Models thread, boot thread |
-| 10b | Any file in **one** part from this source is a new file too: its own emulated starts and trial on A. `43ded73e` stays as it is | Rule | Boot thread |
+| 10b | Any file in **one** part from this source is a new file too: its own emulated starts and trial on A. | Rule | Boot thread |
 | **On A** | | | |
 | 11 | The [card-cut trial](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives) | **Done** 2026-12-25: 3 of 3, back by itself after about 23 s each time | - |
 | 12 | The new bird-boot with `START` from memory: ten starts, then a missing, a damaged and a hanging `START`, and a build that hangs on its one try | First round with an earlier version (`ae2666462`): **22 of 22 clean** (M), menu, storage and apps as in one part. 309 instead of 303 ms from the first instruction, because a start from memory reads `START`'s 120 KB in addition; a written loader has them out of its own read. **Second round** (2026-12-25, `START` of 19f8f82dd, installed 20): ten starts in turn, choice to kernel 256.8 against 258.3 ms with the `START` before it, no overlap (M). A damaged `START` led to U-Boot, a hanging one through the watchdog to A's own loader, a damaged one with a spare build to that build. Each came back to the menu by itself. Still owed: a build that hangs on its one try | Boot thread |
-| 13 | The file written: 20 starts and 5 from off, read back, times noted. Power off and restart. A start with 1, 2 and 3 unfinished before it | Open | Boot thread, dani for "from off" |
+| 12b | **Before the write, in this order:** the candidate's parts and ten starts of its exact locked part from memory, [the way back](LOADER_SAFETY.md) tried with the exact files, then a build with `START` and `bird.unfinished=1` on A | Open | Boot thread |
+| 13 | **Only with dani's OK for exactly this file and someone with a card reader beside A.** The file written: 20 starts and 5 from off, read back, times noted. Power off and restart. A start with 1, 2 and 3 unfinished before it | Open | Boot thread, dani for "from off" |
 | 14 | An ordinary update and going back, over the new loader | Open | Updater thread |
 | **On B, then C** | | | |
 | 15 | The same file: 20 starts, 5 from off, power off | Open, only after A | Boot thread, dani |

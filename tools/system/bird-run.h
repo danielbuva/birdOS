@@ -52,7 +52,6 @@
 #define DISPLAY_SOCKET "/var/run/0-runtime-dir/wayland-1"
 #define DRASTIC "/usr/bin/start_drastic.sh"
 #define SYSTEM_CFG "/storage/.config/system/configs/system.cfg"
-#define PSP_CONFIG "/storage/.config/ppsspp/PSP/SYSTEM/ppsspp.ini"
 #define PORTS ROMS "ports/"
 #define PORT_PROVIDER PORTS "PortMaster/.bird-release-complete"
 #define PORTS_READY BIRD_RUN "/ports-ready"
@@ -197,10 +196,13 @@ static bool plain_path(const char *title)
     }
 }
 
-/* The runner of a folder below ROMS. */
+/* The runner of a folder below ROMS. The card's list and Recent write "ports",
+ * as PortMaster does, and run-content.sh's table "Ports". */
 static const struct tuple *folder_tuple(const char *title)
 {
     size_t n = strcspn(title, "/");
+    if (!strncmp(title, "ports/", 6))
+        title = "Ports/";
     for (size_t i = 0; i < sizeof(tuples) / sizeof(*tuples); i++)
         if (title[n] && strlen(tuples[i].folder) == n && !strncmp(tuples[i].folder, title, n))
             return &tuples[i];
@@ -313,18 +315,6 @@ static bool requested(struct game *g, const char *request)
                        memcpy(g->path, PORTS, sizeof(PORTS) - 1));
 }
 
-/* The wrapper remembers a guide beside the game, and forgets an old one. */
-static bool guide(const struct game *g)
-{
-    char path[4104];
-    snprintf(path, sizeof(path), "%s", g->path);
-    char *dot = strrchr(path, '.');
-    if (dot)
-        *dot = 0;
-    strcat(path, ".txt");
-    return present(path) || present("/storage/.config/sdl2text/game_guide.path");
-}
-
 static bool missing(const char *path)
 {
     struct stat st;
@@ -413,7 +403,7 @@ static const char *tuple_part(const struct tuple *t, char *core, size_t size)
     const char *program = t->program;
     return !strcmp(program, "retroarch") ? core_part(t->core, core, size) :
            !strcmp(program, "luajit") ? "koreader" : !strcmp(program, "ppsspp") ? "ppsspp" :
-           !strcmp(program, "drastic") ? "ds" : !strcmp(program, "mpv") ? "mpv" : NULL;
+           !strcmp(program, "drastic") || !strcmp(program, "dsperate") ? "ds" : !strcmp(program, "mpv") ? "mpv" : NULL;
 }
 
 /* The parts one request needs, by where it starts from and what runs it. It
@@ -435,7 +425,7 @@ static bool request_parts(const struct game *g)
         return false;
     if (name && !part_needed(name))
         return false;
-    if (name && !strcmp(name, "ds") && !drastic_needed())
+    if (name && !strcmp(g->tuple->program, "drastic") && !drastic_needed())
         return false;
     if (name && !strcmp(name, "scummvm"))
         scummvm_extras();
@@ -450,6 +440,7 @@ static bool request_parts(const struct game *g)
 #define PLAYER_NOW BIRD_RUN "/player"
 #define PLAYER_ROOT DATA "/Bird/"
 #include "bird-player.h"
+#include "bird-dsperate.h"
 
 static void attach_last(void)
 {
@@ -502,7 +493,7 @@ static int attach_after_start(void)
 static int get_ahead(void)
 {
     static struct game g;
-    char core[64], library[128] = "";
+    char core[64], library[128] = "", *word;
     sigset_t stop;
     /* A new wish ends this one. Not between a mount and its settings. */
     sigemptyset(&stop);
@@ -511,6 +502,8 @@ static int get_ahead(void)
     if (load(BIRD_RUN "/ahead", g.path, sizeof(g.path)) <= 0 || strncmp(g.path, ROMS, sizeof(ROMS) - 1) ||
         !(g.tuple = folder_tuple(g.path + sizeof(ROMS) - 1)))
         return 0;
+    if ((word = strchr(g.path, '\n')))    /* "game": its file is wanted too */
+        *word++ = 0;
     const struct tuple *usual = g.tuple;
     g.app = !strcmp(g.tuple->program, "retroarch") ? RETROARCH : PORT;
     apply_choice(&g);
@@ -525,7 +518,8 @@ static int get_ahead(void)
     fflush(stdout);
     if (setpriority(PRIO_PROCESS, 0, 19) || syscall(SYS_ioprio_set, 1 /* this process */, 0, 3 << 13 /* idle */))
         perror("Bird ahead priority");
-    execl(BIRD_READY, BIRD_READY, "ahead", usual->folder, *library ? library : (char *)NULL, (char *)NULL);
+    const char *game = word && !strcmp(word, "game") ? g.path : NULL;
+    execl(BIRD_READY, BIRD_READY, "ahead", usual->folder, *library ? library : game ? "-" : (char *)NULL, game, (char *)NULL);
     return 1;
 }
 
@@ -539,11 +533,14 @@ static bool save_paths(struct game *g)
            (size_t)snprintf(g->states, sizeof(g->states), DATA "/States/%s/%s", g->tuple->states, title) < 1024;
 }
 
+static pid_t spawn(char *const args[]);
+#include "bird-psp-ready.h"
+
 /* Only a managed save profile with a reviewed core identity comes here.
  * PPSSPP and ports have one provider each and keep their own save layout. */
 static bool provider(struct game *g)
 {
-    char path[256], text[256];
+    char text[256];
     const char *core = g->tuple->core;
     const char *const states[] = { "/var/run/0-runtime-dir/sway-ipc.0.sock",
         KIOSK_READY, BIRD_RUN "/sway-owner",
@@ -552,7 +549,7 @@ static bool provider(struct game *g)
     for (size_t i = 0; i < sizeof(states) / sizeof(*states); i++)
         if (present(states[i]))
             return false;
-    if (g->app && (!filled(KIOSK) || guide(g)))
+    if (kiosk(g) && !filled(KIOSK))
         return false;
     if (g->app == READER)
         return filled(g->path) && reader_available();
@@ -560,15 +557,16 @@ static bool provider(struct game *g)
         return filled(g->path) && !access(PLAYER, X_OK) && !access("/usr/bin/mpv", X_OK) &&
                !access("/flash/bird/bird-mpv-controls", X_OK);
     if (g->app == PSP)
-        return present("/storage/roms/savestates/psp/ppsspp-sa");
+        return psp_states();
+    if (dsperate(g))
+        return filled(g->path) && !access(DSPERATE, X_OK) && filled(DSPERATE_DEFAULTS);
     /* An optional component. Its starter owns the profile and save folders. */
     if (g->app == DS)
         return filled(g->path) && !access(DRASTIC, X_OK) && !access(DRASTIC_COPY "drastic", X_OK) &&
                filled("/usr/lib/libdrastouch.so");
-    /* The script verifies and prepares PortMaster once in each boot. */
+    /* The script copies PortMaster to the card once. The rest is bird-port-ready.h. */
     if (g->app == PORT)
-        return filled(g->path) && present(PORT_CACHE) && load(PORTS_READY, path, sizeof(path)) > 0 &&
-               load(PORT_PROVIDER, text, sizeof(text)) > 0 && !strcmp(path, text);
+        return filled(g->path) && load(PORT_PROVIDER, text, sizeof(text)) > 0;
     /* fMSX copies its BIOS set first. */
     if (!strcmp(core, "fmsx") ||
         (!strcmp(core, "gambatte") && !filled("/storage/.config/retroarch/config/Gambatte/Gambatte.opt")))
@@ -579,6 +577,7 @@ static bool provider(struct game *g)
     /* Resolve only the requested game and only after its profile is stable. */
     return true;
 #else
+    char path[256];
     snprintf(path, sizeof(path), PROVIDERS "%s_libretro.so", core);
     if (!filled(path))
         return false;
@@ -757,26 +756,6 @@ static bool default_settings(const char *platform)
             if (!strcmp(line, names[i]))
                 return false;
     }
-    return true;
-}
-
-/* The script rewrites these lines at each launch from the same settings. Skip
- * it only while both sides already agree. */
-static bool psp_ready(void)
-{
-    static char text[1 << 18];
-    static const char *const forced[] = {
-        "AutoFrameSkip = True", "AudioSyncMode = 0", "GraphicsBackend = 0 (OPENGL)", "InternalResolution = 1",
-        "iShowStatusFlags = 0", "SkipBufferEffects = False", "VSyncInterval = False",
-        "CPUSpeed = 0", "AchievementsEnable = False",
-    };
-    if (load(PSP_CONFIG, text, sizeof(text)) < 0)
-        return false;
-    for (char *line = strtok(text, "\r\n"); line; line = strtok(NULL, "\r\n"))
-        for (size_t i = 0; i < sizeof(forced) / sizeof(*forced); i++)
-            if (!strncmp(line, forced[i], strcspn(forced[i], " ")) &&
-                strchr(" =", line[strcspn(forced[i], " ")]) && strcmp(line, forced[i]))
-                return false;
     return true;
 }
 
@@ -1006,6 +985,7 @@ static pid_t spawn(char *const args[])
     return pid;
 }
 
+#include "bird-port-ready.h"
 #include "bird-save-queue.h"
 #include "bird-perf.h"
 #include "bird-app-run.h"
@@ -1199,7 +1179,7 @@ static void child(struct game *g, int gate)
         *more++ = "BIRD_PROFILE_PATH=/dev/null";
     } else {
         *more++ = NO_WORKAROUNDS;
-        if (g->app == DS)
+        if (g->app == DS && !dsperate(g))
             *more++ = "J_CONF=" SYSTEM_CFG;
     }
     if (g->app == PORT || g->app == DS || g->app == READER)
@@ -1235,6 +1215,8 @@ static void child(struct game *g, int gate)
         execve("./luajit", (char *const[]){ "./luajit", "reader.lua", g->path, NULL }, (char **)env);
         _exit(127);
     }
+    if (dsperate(g))
+        dsperate_exec(g, env);
     if (g->app == DS) {
         execve(DRASTIC, (char *const[]){ DRASTIC, g->path, NULL }, (char **)env);
         _exit(127);
@@ -1390,7 +1372,7 @@ static int play(struct game *g, struct scope *s)
     s->bus = sd_bus_flush_close_unref(s->bus);
     /* Ports may bring X11 or their own display probes. The other programs only
      * speak Wayland, so their start overlaps the compositor's. */
-    bool early = g->app && g->app != PORT && (g->app != PACKAGE || g->package->window);
+    bool early = kiosk(g) && g->app != PORT && (g->app != PACKAGE || g->package->window);
     if (ready && g->app == PORT && (ready = kiosk_wait(g)))
         stage("kiosk-ready");
     /* A job or kiosk notification can coincide with cancellation.
@@ -1522,7 +1504,8 @@ static int session(struct game *g, struct scope *s, const char *request)
         return result;
     }
     stage("contract-ready");
-    if (g->app && !default_settings(g->tuple->platform))
+    /* DSperate reads nothing of that file. */
+    if (kiosk(g) && !default_settings(g->tuple->platform))
         return DECLINED;
     if ((g->app == PSP && !psp_ready()) || (!g->app && !settings_ready()) || !known_profile())
         return DECLINED;
@@ -1538,12 +1521,14 @@ static int session(struct game *g, struct scope *s, const char *request)
     }
 #endif
     unlink(request);
-    puts(g->app ? "display_path=kiosk" : "display_path=kms");
+    puts(kiosk(g) ? "display_path=kiosk" : "display_path=kms");
     if (g->app) {
         int fd = open(GOVERNOR, O_WRONLY | O_CLOEXEC);
         if (fd < 0 || write(fd, "performance\n", 12) != 12)
             puts("Bird CPU governor unavailable");
         close(fd);
+    }
+    if (kiosk(g)) {
         stage("kiosk-start");
         if (!kiosk_start(g))
             return 1;
@@ -1552,12 +1537,15 @@ static int session(struct game *g, struct scope *s, const char *request)
     }
     if (!store(OSD, g->app ? "kiosk\n" : "retroarch\n"))
         puts("Bird OSD commands unavailable");
+    pid_t ports = g->app == PORT ? ports_prepare() : 0;
     stage("services-start");
     /* The small player opens the sound chip itself, once the service has set the volume. */
     if (small_player(g)) {
         char reply[64];
         native_ask("start", "pipewire.service", reply, sizeof(reply));
     } else if (needs_audio(g) && !(g->join = sound_late(g)) && !audio_ready(s, g->signals))
+        return 1;
+    if (!ports_prepared(ports))
         return 1;
     stage("services-ready");
     int fd = open(EXEC_LOG, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);

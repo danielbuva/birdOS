@@ -142,4 +142,8 @@ with tempfile.TemporaryDirectory() as temporary:
     (packs/"core-mgba.birdpack").write_text("x")
     (data/"Bird/state/play-choices").write_text("system:GB\tmgba\t-\n")
     assert ahead(f"{roms}/GB/a.gb") == [f"read ahead GB {system}/usr/lib/libretro/mgba_libretro.so"]
+    # Resting on the game itself hands its file on too, after the emulator's.
+    assert ahead(f"{roms}/GB/a.gb\ngame") == [f"read ahead GB {system}/usr/lib/libretro/mgba_libretro.so {roms}/GB/a.gb"]
+    (data/"Bird/state/play-choices").unlink()
+    assert ahead(f"{roms}/GB/a.gb\ngame") == [f"read ahead GB - {roms}/GB/a.gb"]
 print("PASS: after apps are ready only the last game's part is mounted, and the one a person rests on")

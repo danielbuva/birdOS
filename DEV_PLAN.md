@@ -372,8 +372,10 @@ What is wrong today, and where the fix stands. Testers' wording is in
 | Start-up logs are never cleaned up | C, build 12 | Fixed on `main` (fee893a2) |
 | Saturn, Master System, Game Gear, Mega Drive, PC Engine and Game Boy games can resume with wrong sound or slightly off | Host and guest | Fixed on `main` (0d428c19, e544eae3, 933356cb, 67a72c48, ae751bc1), in build 17 on A |
 | A rare SNES file, one with a title a letter too long, takes the game program down while loading | Host | Fixed on `main` (d8acccff), in build 17 on A |
-| N64 games run slow and sound broken (Super Mario 64 at half speed, F-Zero X at a quarter) | All builds up to 13 | [Fixed on `main`](docs/GAMING_STACK.md#the-n64-fix-on-a) for Super Mario 64 and Mario Kart 64, in build 17 on A. F-Zero X reaches 56% and still sounds bad |
-| Soulcalibur shows about 38 pictures a second and its sound breaks up in the intro | All builds up to 16 | [Fixed on `main`](docs/GAMING_STACK.md#soulcaliburs-sound), measured on A, in build 18, not installed |
+| N64 games run slow and sound broken (Super Mario 64 at half speed, F-Zero X at a quarter) | All builds up to 13 | Fixed. [ParaLLEl N64](tools/a53/gaming-trial/PARALLEL.md) in build 20 runs both at full speed, F-Zero X at 97% |
+| Yoshi's Story (N64) shows its texts as bands of dots | C, build 20 | One line gives the game the renderer that draws them, in the N64 core for the build after 20 |
+| The first PSP game on a card, or after its settings were changed, doesn't keep its place | C, build 20 | Fixed on `main` for the build after 20 ([bird-psp-ready.h](tools/system/bird-psp-ready.h)) |
+| Soulcalibur shows about 38 pictures a second and its sound breaks up in the intro | All builds up to 16 | [Fixed on `main`](docs/GAMING_STACK.md#soulcaliburs-sound), measured on A, in build 20 |
 | Games under the kiosk can repeat pictures when the CPU is busy | B, builds 12 and 13 | [The wait is off on `main`](docs/FRAME_LATENCY.md#the-kiosk-that-waits-only-while-it-helps-a-build-13), in the next build |
 | If the sound process dies in a game, only RetroArch reconnects | C | Others stay silent until left |
 | PUAE's resume runs up to two frames ahead | Host | Open, row 6 |

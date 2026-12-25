@@ -693,10 +693,16 @@ exec sleep 30
 
     for request in ("1\nx\nx\n/storage/roms/GB/a.gb", "1\nx\nx\n/storage/roms/GB/a.gb\nmore\n",
                     "3\nx\nx\n/storage/roms/Ports/a.sh\n", "1\nx\nx\n/storage/roms/GB/../a.gb\n",
-                    "1\nx\nx\n/storage/roms/NDS/a.nds\n", "1\nx\nx\n/storage/roms/GB/a.sh\n",
+                    "1\nx\nx\n/storage/roms/GB/a.sh\n",
                     "1\nx\nx\n/storage/roms/MSX/a.rom\n", "6\nx\nx\n/storage/media/a.mkv\n",
                     "1\nx\nx\n/storage/roms/GBX/a.gb\n", "1\nx\nx\n/storage/roms/GB\n", "--portmaster\n"):
         declined(request)
+    # No build holds DraStic. Without a copy on the card the screen has said so, and
+    # the script would only fail.
+    if not Path("/storage/bird-data/DraStic").exists():
+        assert start("exit 0", "1\nx\nx\n/storage/roms/NDS/a.nds\n").wait(10) == 76
+        assert not REQUEST.exists() and not (WORK / "args").exists()
+        clean()
     for path in (flag, extra):
         path.write_text("")
         declined()
@@ -807,10 +813,12 @@ def check_psp(client, helper):
             SYSTEM_CFG.write_text(settings + line + "\n")
             declined()
         SYSTEM_CFG.write_text(settings)
+        # Changed in PPSSPP's own menu: bird-run puts it right, or the game would lose its place.
         for old, new in (("VSyncInterval = False", "VSyncInterval = True"), ("CPUSpeed = 0", "CPUSpeed = 222")):
             assert old in ini
             PSP_INI.write_text(ini.replace(old, new))
-            declined()
+            assert start("exit 0").wait(10) == 0 and PSP_INI.read_text() == ini
+            clean()
         PSP_INI.unlink()
         declined()
     finally:
@@ -827,7 +835,19 @@ def check_psp(client, helper):
     assert start("exit 0").wait(10) == 0
     SYSTEM_CFG.write_text(settings)
     clean()
-    print("PASS PSP declined settings, files and displays", flush=True)
+    # The first PSP game on a card: no settings and no folder for positions yet.
+    folder, places = PSP_INI.parents[2], Path("/storage/roms/savestates/psp/ppsspp-sa")
+    folder.rename(str(folder) + ".kept")
+    places.rename(str(places) + ".kept")
+    assert start("exit 0").wait(10) == 0 and "VSyncInterval = False" in PSP_INI.read_text() and places.is_dir()
+    env = (WORK / "env").read_text()
+    assert not NATIVE or "\nBIRD_SAVE_WRITER=1\n" in "\n" + env
+    clean()
+    shutil.rmtree(folder)
+    places.rmdir()
+    Path(str(folder) + ".kept").rename(folder)
+    Path(str(places) + ".kept").rename(places)
+    print("PASS PSP declined settings, files and displays, and the first game on a card", flush=True)
 
 
 DS_GAME = Path("/storage/roms/NDS/A (1) & B.nds")
@@ -895,6 +915,7 @@ def check_ds(client, helper):
 
 PORT = Path("/storage/roms/ports/Port (A) & B.sh")
 MAPPER = Path("/storage/roms/ports/PortMaster/gptokeyb")
+PORT_PREPARE = Path("/run/bird/check-prepare")
 PORT_SCRIPT = """#!/bin/bash
 echo "$0" >/run/bird/check-run/args
 tr '\\0' '\\n' </proc/$$/environ >/run/bird/check-run/env
@@ -910,16 +931,17 @@ def check_port(client, helper):
         for p in WORK.iterdir():
             p.unlink()
         (WORK / "mode").write_text(mode)
-        REQUEST.write_text(f"3\nx\nTest\n{str(path).replace('/ports/', '/Ports/')}\n")
+        REQUEST.write_text(f"3\nx\nTest\n{path}\n")
         return subprocess.Popen([client, "run", REQUEST], env={"PATH": "/usr/bin"})
 
     def ended():
         assert not alive(int((WORK / "mapper").read_text()))
         clean()
 
-    # The key mapper wants five seconds. A port's own exit must not wait.
-    for code in (0, 3):
-        assert start(f"sleep .3; exit {code}").wait(4) == code, LATEST.read_text()
+    # The key mapper wants five seconds. A port's own exit must not wait. The
+    # menu writes "ports", an old list "Ports".
+    for code, path in ((0, PORT), (3, str(PORT).replace("/ports/", "/Ports/"))):
+        assert start(f"sleep .3; exit {code}", path).wait(4) == code, LATEST.read_text()
         ended()
     assert (WORK / "args").read_text() == f"{PORT}\n"
     env = (WORK / "env").read_text()
@@ -946,10 +968,21 @@ def check_port(client, helper):
     ready, settings = RUN / "ports-ready", SYSTEM_CFG.read_text()
     marker = ready.read_text()
     try:
-        ready.write_text("old\n")
-        declined()
+        # The first port after a start, or after PortMaster changed, prepares it.
+        for old in ("old\n", None):
+            ready.write_text(old) if old else ready.unlink()
+            assert start("exit 0").wait(10) == 0 and ready.read_text() == marker
+            ended()
         ready.unlink()
-        declined()
+        provider = MAPPER.parent / ".bird-release-complete"
+        provider.rename(provider.with_suffix(".gone"))
+        try:
+            declined()  # the first copy to a card is the script's
+        finally:
+            provider.with_suffix(".gone").rename(provider)
+        PORT_PREPARE.write_text("#!/bin/sh\nexit 1\n")
+        assert start("exit 0").wait(10) == 1 and not (WORK / "args").exists() and not REQUEST.exists()
+        clean()
         ready.write_text(marker)
         SYSTEM_CFG.write_text(settings + "ports.cpugovernor=ondemand\n")
         declined()
@@ -1103,12 +1136,14 @@ if __name__ == "__main__":
                                ("reader", FRONTEND.replace("@FIRST@", "reader.lua"), "/usr/lib/koreader/luajit"),
                                ("player", FRONTEND.replace('[ "$1" = @FIRST@ ]', '[ "$2" = kiosk ]'), "/flash/bird/bird-mpv-player.sh"),
                                ("controls", "#!/bin/sh\nexit 0\n", "/flash/bird/bird-mpv-controls"),
+                               ("prepare", "#!/bin/sh\ncp /storage/roms/ports/PortMaster/.bird-release-complete /run/bird/ports-ready\n",
+                                "/flash/bird/prepare-ports.sh"),
                                ("kiosk", KIOSK, "/flash/bird/bird-kiosk")):
         stand_in = RUN / ("check-" + name)
         stand_in.write_text(text)
         stand_in.chmod(0o755)
         # The guest's small fake flash has no runtime executables here.
-        if name in ("kiosk", "player", "controls"):
+        if name in ("kiosk", "player", "controls", "prepare"):
             Path(target).touch()
         subprocess.run(["mount", "--bind", stand_in, target], check=True)
     try:
@@ -1119,7 +1154,7 @@ if __name__ == "__main__":
         check_media(sys.argv[1])
     finally:
         for target in ("/usr/bin/retroarch", "/usr/bin/ppsspp", "/usr/lib/koreader/luajit",
-                       "/flash/bird/bird-mpv-player.sh", "/flash/bird/bird-mpv-controls", "/flash/bird/bird-kiosk"):
+                       "/flash/bird/bird-mpv-player.sh", "/flash/bird/bird-mpv-controls", "/flash/bird/prepare-ports.sh", "/flash/bird/bird-kiosk"):
             subprocess.run(["umount", target], check=True)
         # Later checks unpack the real PortMaster here.
         shutil.rmtree(MAPPER.parent)

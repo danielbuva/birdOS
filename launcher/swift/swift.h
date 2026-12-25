@@ -271,14 +271,26 @@ static void sw_draw_box(const struct sw_op *op) {
 static void sw_dots(u32 *to, int from, int end, const struct sw_op *op,
                     const struct sw_sprite *sprite, int row, u32 colour) {
     u32 ink = ((colour >> 2 & 0x3f3f3fU) * 3U) + (colour >> 4 & 0x0f0f0fU);
-    int line = row / 6, v = row % 6;
-    for (int i = from; i < end; i++) {
-        int x = i - op->x, shifted = x + (line & 1) * 3, u = shifted % 6;
-        /* how far along the slant, 0 at the middle */
-        int far = (x - sprite->w / 2) + (row - sprite->h / 2) * 2;
-        int size = far > 48 ? 4 : far > 30 ? 3 : far > 12 ? 2 : 0;
-        if (size && u < size && v < size && !(size == 4 && (u == 0 || u == 3) && (v == 0 || v == 3)))
-            to[i] = ink;
+    int line = row / 6, v = row % 6, shift = (line & 1) * 3;
+    int centre = op->x + sprite->w / 2 - (row - sprite->h / 2) * 2;
+    /* Each of the three dot sizes occupies one contiguous slant interval.
+     * The ink repeats every six pixels; visit only the marked spans. */
+    for (int size = 2; size <= 4; size++) {
+        if (v >= size) continue;
+        int first = centre + (size == 2 ? 13 : size == 3 ? 31 : 49);
+        int last = size == 2 ? centre + 31 : size == 3 ? centre + 49 : end;
+        if (first < from) first = from;
+        if (last > end) last = end;
+        if (first >= last) continue;
+        int low = size == 4 && (v == 0 || v == 3) ? 1 : 0;
+        int high = low ? 3 : size;
+        int phase = (first - op->x + shift) % 6;
+        int start = first - phase + low;
+        for (; start < last; start += 6) {
+            int a = start < first ? first : start;
+            int b = start + high - low < last ? start + high - low : last;
+            for (int i = a; i < b; i++) to[i] = ink;
+        }
     }
 }
 
@@ -431,12 +443,26 @@ static void sw_compose(void) {
     for (int y = 0; y < SW_STRIP; y++) {
         u32 *at = sw_strip + y * SW_W;
         int line = sw_top + y, v = line % 12;
-        for (int x = 0; x < SW_W; x++) at[x] = deck->back;
-        /* comic dots, every other row of them shifted */
-        if (v >= 1 && v <= 4)
-            for (int x = (line / 12 & 1) ? 6 : 0; x + 4 <= SW_W; x += 12)
-                for (int i = v == 1 || v == 4 ? 1 : 0; i < (v == 1 || v == 4 ? 3 : 4); i++)
-                    at[x + i] = deck->dot;
+        /* Comic paper is exactly periodic in twelve pixels. Write each
+         * completed period once, rather than re-painting the dots. */
+        typedef u32 sw_four __attribute__((vector_size(16), aligned(4), may_alias));
+        sw_four back = {deck->back,deck->back,deck->back,deck->back};
+        if (v >= 1 && v <= 4) {
+            sw_four p[3] = {back,back,back};
+            int start = (line / 12 & 1) ? 6 : 0;
+            for (int i = v == 1 || v == 4 ? 1 : 0; i < (v == 1 || v == 4 ? 3 : 4); i++)
+                p[(start + i) / 4][(start + i) % 4] = deck->dot;
+            for (int x = 0; x < SW_W; x += 12) {
+                *(sw_four *)(at + x) = p[0];
+                *(sw_four *)(at + x + 4) = p[1];
+                *(sw_four *)(at + x + 8) = p[2];
+            }
+        } else {
+            for (int x = 0; x < SW_W; x += 8) {
+                *(sw_four *)(at + x) = back;
+                *(sw_four *)(at + x + 4) = back;
+            }
+        }
     }
     for (u32 i = 0U; i < sw_op_count; i++) {
         const struct sw_op *op = &sw_op[i];
@@ -459,12 +485,16 @@ static void sw_copy(void) {
             past = (sw_pic.x + sw_pic.w) / 2;
         }
         int x = 0;
-        for (; x + 2 <= skip; x += 2)
+        for (; x + 4 <= skip; x += 4) {
             *(volatile xrgb_quad *)(to + x) = *(const xrgb_quad *)(from + x);
-        if (x < skip) to[x] = from[x];
-        for (x = past; x + 2 <= SW_W / 2; x += 2)
+            *(volatile xrgb_quad *)(to + x + 2) = *(const xrgb_quad *)(from + x + 2);
+        }
+        for (; x < skip; x++) to[x] = from[x];
+        for (x = past; x + 4 <= SW_W / 2; x += 4) {
             *(volatile xrgb_quad *)(to + x) = *(const xrgb_quad *)(from + x);
-        if (x < SW_W / 2) to[x] = from[x];
+            *(volatile xrgb_quad *)(to + x + 2) = *(const xrgb_quad *)(from + x + 2);
+        }
+        for (; x < SW_W / 2; x++) to[x] = from[x];
     }
     BIRD_PROFILE_RECTANGLE(0, sw_top, SW_W, SW_STRIP);
 }

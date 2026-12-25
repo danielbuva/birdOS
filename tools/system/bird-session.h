@@ -385,8 +385,7 @@ static void bird_pad_hotkeys(struct retro_keybind *pad)
       bird_pad_button(pad + RARCH_QUIT_KEY, NO_BTN, AXIS_NONE);
    }
    /* Menu + Y is the guide then, and the speed has a row of its own (docs/GAME_MENU.md). */
-   if (!access("/run/bird/game-menu", F_OK) &&
-         pad[RARCH_ENABLE_HOTKEY].joykey != pad[RETRO_DEVICE_ID_JOYPAD_SELECT].joykey)
+   if (pad[RARCH_ENABLE_HOTKEY].joykey != pad[RETRO_DEVICE_ID_JOYPAD_SELECT].joykey)
       bird_pad_button(pad + RARCH_FPS_TOGGLE, NO_BTN, AXIS_NONE);
    /* The controller's own profile or a chosen shortcut names a menu button. */
    if (bird_locked)

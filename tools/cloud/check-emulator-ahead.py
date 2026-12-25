@@ -79,7 +79,8 @@ on)
 	mounted || end FAIL the part is not mounted
 	before=$(sectors) times=$(ahead)
 	for i in 1 2 3; do press UP; $B sleep 1; press DOWN; $B sleep 1; done
-	press A; $B sleep 1; press B; $B sleep 1
+	# Into a list and out before a game's own rest (200 ms) is over.
+	press A; $B usleep 50000; press B; $B sleep 1
 	say looked again $(($(sectors) - before)) sectors, $(($(ahead) - times)) times
 	$B umount $PART || end FAIL the part is held
 	$B grep -q ppsspp.birdpack /sys/block/loop*/loop/backing_file && end FAIL its file is held

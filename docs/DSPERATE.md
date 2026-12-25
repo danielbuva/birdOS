@@ -174,12 +174,22 @@ have them, applied in this order.
 | [line-layers](../tools/dsperate/line-layers.patch) | One pass over the line for each 2D layer becomes one pass for all (`engine2d.cpp`, kernels), with the colour tables read four dots abreast and two lists asked for before they are needed. Also: memory for translated code is fetched a step ahead by a helper (`runtime.cpp`), and the console's square root uses the processor's | 600 random stacks of up to 8 layers with windows, 1.8 million roots, against the old ways |
 | [frame-end](../tools/dsperate/frame-end.patch) | Nothing at first: `emu.frame_end = auto` goes back to upstream's end of a picture while a game needs every millisecond | Made-up runs of slow and fast pictures, and the real program held up on purpose |
 | [crossed-edges](../tools/dsperate/crossed-edges.patch), by the optimizer thread | A fault of upstream's own (`render3d.cpp`): with edge marking on, a thread that draws two bins in a row walked the lines they share twice, and a crossed or concave polygon could go on from the wrong corner. A picture in a few hundred of our random scenes, differing from run to run. Brings `render3d_scenes`, random 3D scenes with one checksum a picture | 960 pictures the same in one piece, in eight bins by one drawer and in eight by fresh ones. Before, at least 5 differed |
-| [spans](../tools/dsperate/spans.patch), by the optimizer thread | The inner loops of 3D drawing (`render3d.cpp`, `kernels_neon.cpp`): perspective, depth test and attributes eight dots at a time, a short way for eight opaque dots, texels asked for ahead, and the lines beside a bin drawn only when edge marking needs them | The same 960 pictures, 575 million perspective factors against exact division; five planted faults were caught. Not timed on B yet |
-| [span-setup](../tools/dsperate/span-setup.patch), by the optimizer thread | What is worked out for each line of a polygon before its dots (`render3d.cpp`, `kernels_neon.cpp`): the ends' colour, texture place and W in one step instead of twelve, depth without a loop, depth along a line stepped instead of multiplied, and the depth test of a line's last dots in the same loop | The same 960 pictures; three planted faults were caught. Not timed on B yet |
-| [geometry-late](../tools/dsperate/geometry-late.patch) | Who waits for the 3D commands (`gpu3d.*`): the end of a picture (VBlank) and the start of the 3D drawing at line 215 waited for the last of them. Now the registers are copied and the game goes on; the geometry thread settles which list is drawn and starts the drawing itself. Needed at line 0 at the latest. When a picture ends at the VBlank, the main thread draws parts of the 3D instead of only waiting. Also a fault of upstream's: a crash when a game shows 3D within its very first picture | 160 random 3D scenes with and without it, also with registers written, results read and commands half sent between the VBlank and line 215; four of six planted faults are caught (the other two change nothing the scenes show); no new report under ThreadSanitizer. Not timed on B yet |
-| [io-short](../tools/dsperate/io-short.patch) | The way from translated code to a register of the console (`runtime.cpp`, `io.cpp`), about 5,000 times a picture in Mario Kart: the 3D command port first, then one switch, instead of the page table and up to four calls | 480,000 random accesses by both processors against the long way. Not timed on B yet |
-| [texel-records](../tools/dsperate/texel-records.patch), by the optimizer thread | How decoded textures are kept for drawing on the processor (`texcache.*`, `render3d.*`): as finished dots instead of a colour and an alpha to be unpacked each time. A polygon of one colour takes one multiply-add a dot, a white one a copy, and a texture without holes no alpha test | The 960 pictures and 480 more like a game's, on top of all the patches above, on one core and for 20 seeds with threads; the texture formats against the plain decoder; planted faults were caught. **Not in the build list:** counted by the emulator it saves 3% of the drawing in game-like scenes, nothing in random ones, and decoding a texture costs 4% more. It goes in only if a run on B shows a gain |
-| [sound-runs](../tools/dsperate/sound-runs.patch) | Sound mixing (`spu.cpp`) once more, 0.6 to 0.9 ms of every picture on B: a channel's next samples decoded in one go, each written from where it is first heard, all channels added up in one pass. With an echo (the game records its own sound and plays it back) blocks had ended at every eighth sample; they go on when the player is ahead of the recorder | 1,400 random runs against sample by sample, with players started anywhere behind a recorder; five planted faults caught; clean with address checks. The A53 estimate: 1,126 to 529 cycles a sample with an echo, 745 to 440 without. Not timed on B yet |
+| [spans](../tools/dsperate/spans.patch), by the optimizer thread | The inner loops of 3D drawing (`render3d.cpp`, `kernels_neon.cpp`): perspective, depth test and attributes eight dots at a time, a short way for eight opaque dots, texels asked for ahead, and the lines beside a bin drawn only when edge marking needs them | The same 960 pictures, 575 million perspective factors against exact division; five planted faults were caught |
+| [span-setup](../tools/dsperate/span-setup.patch), by the optimizer thread | What is worked out for each line of a polygon before its dots (`render3d.cpp`, `kernels_neon.cpp`): the ends' colour, texture place and W in one step instead of twelve, depth without a loop, depth along a line stepped instead of multiplied, and the depth test of a line's last dots in the same loop | The same 960 pictures; three planted faults were caught |
+| [geometry-late](../tools/dsperate/geometry-late.patch) | Who waits for the 3D commands (`gpu3d.*`): the end of a picture (VBlank) and the start of the 3D drawing at line 215 waited for the last of them. Now the registers are copied and the game goes on; the geometry thread settles which list is drawn and starts the drawing itself. Needed at line 0 at the latest. Also a fault of upstream's: a crash when a game shows 3D within its very first picture | 160 random 3D scenes with and without it, also with registers written, results read and commands half sent between the VBlank and line 215; four of six planted faults are caught (the other two change nothing the scenes show); no new report under ThreadSanitizer |
+| [io-short](../tools/dsperate/io-short.patch) | The way from translated code to a register of the console (`runtime.cpp`, `io.cpp`), about 5,000 times a picture in Mario Kart: the 3D command port first, then one switch, instead of the page table and up to four calls | 480,000 random accesses by both processors against the long way |
+| [sound-runs](../tools/dsperate/sound-runs.patch) | Sound mixing (`spu.cpp`) once more, 0.6 to 0.9 ms of every picture on B: a channel's next samples decoded in one go, each written from where it is first heard, all channels added up in one pass. With an echo (the game records its own sound and plays it back) blocks had ended at every eighth sample; they go on when the player is ahead of the recorder | 1,400 random runs against sample by sample, with players started anywhere behind a recorder; five planted faults caught; clean with address checks. The A53 estimate: 1,126 to 529 cycles a sample with an echo, 745 to 440 without. On B (slot8, mean of two or three runs), ms a picture: Pokemon Black 2 4.73 to 4.43, Chrono Trigger 3.51 to 3.45, Mario Kart 6.71 to 6.67, which is within the spread |
+| [start-fast](../tools/dsperate/start-fast.patch) | How long a game's empty beginning takes (`main.cpp`, `gpu.*`, `spu.*`): while a game shows one colour on both screens and plays nothing, its pictures run as fast as they can, 900 at the most. A picture, a sound or a press ends it. `emu.start_fast = false` turns it off. [start.py](../tools/dsperate/start.py) measures any program from its start to its first pictures on the panel | The real program with two test cartridges, emulated. Not timed on B yet |
+| [overflow-once](../tools/dsperate/overflow-once.patch) | A fault of our geometry thread: a full polygon or vertex memory could be reported to the game a picture late, or again after the game had cleared it | 180 random 3D scenes with 1,700 reads of that bit, 140 of them after an overflow; five planted faults were caught |
+| [save-shared](../tools/dsperate/save-shared.patch) | What happens to a save that DraStic uses too (`save_mark.h`, `main.cpp`). A position kept on leaving ends with a mark of the save file's content; if the file changed since, the game starts from its save and the position is put aside, one deep. With `emu.keep_first_save = true` the save is copied to `NAME.dsv.first` before DSperate first writes it, once. Also: power lost between the two renames of a write left no save under its name; it is put back at the next start | `test_save_mark`, and the real program with our save cartridge and a made-up DraStic save (emulated): play, go on from the position, a save by "DraStic" in between, a kill right after a save. Not tried with DraStic itself yet |
+| [birdos](../tools/dsperate/birdos.patch) | Nothing of the emulation. `--defaults FILE` and `--default KEY=VALUE` are settings under the player's own file, so an update reaches everything the player left alone. Built with `DSPERATE_BIRDOS`: the volume bar, and birdOS's menu inside the game | [test-dsperate-host.py](../kernel/rocknix/tests/test-dsperate-host.py) (what is said, rows, picks, power off, no plane), and the bar in the real program's pictures (emulated) |
+
+Tried and dropped: letting a read of DISP3DCNT go on without waiting for the 3D commands (a7cfe508).
+Mario Kart's waiting reads fell from 5,642 to 912, but a picture took 6.73 ms instead of 6.61 in all three
+rounds, and Chrono Trigger and Pokemon Black 2 gained nothing (B, slot9). The game then ran into the same wait a little later.
+
+Tried and dropped: keeping decoded textures as finished dots (860a5028). Identical pictures, but
+no game got faster on B: Mario Kart 6.70, Chrono Trigger 3.46, Pokemon Black 2 4.50 ms.
 
 Measured on B (2026-12-25, 1416 MHz, pictures 1,800 to 3,600 from power-on, no screen,
 threads on fixed cores, mean time a picture; every picture and the sound were
@@ -204,9 +214,31 @@ because the drawing threads finish while the game's thread has nothing to do; it
 for with a picture less of delay. 3D spans are now 46% of all work, 2D backgrounds a third
 of what they were.
 
+With everything up to io-short (2 or 3 rounds, all pictures and sound identical again):
+
+| | Up to polygon-lines | Up to io-short | The same, ending at the VBlank |
+| --- | --- | --- | --- |
+| Mario Kart DS | 7.91 ms | 6.71 (35% less than upstream) | 8.16 |
+| Chrono Trigger | 3.57 | 3.52 | 3.74 |
+| Pokemon Black 2 | 4.98 | 4.73 | 4.87 |
+
+geometry-late gives 0.87 ms of that in Mario Kart. What then holds a picture up is the game's
+own thread, no longer the 3D drawing: 59% of it is DSperate's code, 37% the translated game.
+
+Press to picture on B's own screen, from the pad's A to the buffer the panel shows, with the
+[test cartridge](../tools/dsperate/key-test.c), 60 presses each. All pictures reached the
+panel. DraStic is still to be measured the same way.
+
+| | Mean | Slowest tenth |
+| --- | --- | --- |
+| Upstream | 50.0 ms | 57.8 |
+| The flip as soon as a picture is ready | 37.8 | 46.0 |
+| Pictures ending at the VBlank as well | 23.3 | 30.9 |
+| The same, paced by the panel | 29.2 | 35.1 |
+
 For DraStic's side see the measured baseline below: its own benchmark numbers cover other
 pictures than ours, and 5.1 to 5.75 ms is the fair figure for these. The geometry thread takes
-pictures 0 to 3,600 from 9.22 to 8.29 ms. The last three rows are not timed on B's screen yet. Fixed cores alone, against threads left to the
+pictures 0 to 3,600 from 9.22 to 8.29 ms. Fixed cores alone, against threads left to the
 system, took upstream from 12.1 to 10.6 ms. Compiled with `-O2` instead of `-O3` most of the
 gain is lost. Memory in 64 KB pieces changes nothing here.
 
@@ -375,6 +407,31 @@ its own SYSTEM.
 **Another DS emulator** can stand beside this: the folder is DraStic's alone, and
 the `ds` part and menu name the console.
 
+## A second choice for DS in build 22
+
+Asked for on 2026-12-25: DSperate beside DraStic, DraStic staying the default where an owner
+added it, nothing beyond that. "Upstream" means DSperate has it and nobody tried it on our
+handheld. Nothing below is in a build.
+
+| What | State | What is missing |
+| --- | --- | --- |
+| Launch, screen, volume bar | Written: [bird-dsperate.h](../tools/system/bird-dsperate.h), [birdos.patch](../tools/dsperate/birdos.patch) and [bird_host.c](../tools/dsperate/bird_host.c). Without `/usr/bin/dsperate` in a build nothing changes. Straight to the panel, no compositor. Host tests, and the bar in the real program (emulated) | A start by birdOS itself on B, with sound |
+| The choice itself | Written: DraStic when its folder is on the card, DSperate when `play-choices` names it for the game or for DS, or when there is no DraStic | Seen on a handheld. The menu's [Start page](MENU.md#emulator-and-power) offers both when DraStic's folder is on the card and DSperate in the build, else it says there is only one |
+| Build with our SDK (GCC 14.4) | Written: `build.sh fetch-dsperate` and `dsperate` ([dsperate.sh](../tools/system/dsperate.sh)), which end with a test cartridge played twice. Tried outside the builder, also with GCC 14.4 and counts made by it. All times here are from Ubuntu's GCC 13.3. `dsperate=0` in `console.sh` keeps it out of SYSTEM | A run in the builder, the trained profile (`tools/dsperate/profile.tar.xz`, counted on B by a GCC 14.4 build of the same source, or the recipe stops), sound through PipeWire. To switch it on: its own step in `release.sh` and `changed-steps.py`, its two paths in the `ds` part, its source among the release's reviewed locks |
+| Saves both ways | Written: reads and keeps DraStic's `.dsv`, same folder | `save_file = dsv` as a fixed setting; a round trip DSperate, DraStic, DSperate on B with a real game, also for a game's first save (DSperate's has no footer) |
+| A copy before the first use | Written ([save-shared](../tools/dsperate/save-shared.patch)) | The same round trip on B; a way for a person to put it back, by hand for now |
+| Position kept when leaving | Written: `autosave` and `autoload`, with the rule that a save made since then counts more ([save-shared](../tools/dsperate/save-shared.patch)). DraStic keeps no position | The time it adds to leaving: a position is 5.6 MB, written before the program ends. RetroArch hands that to [a writer behind the menu](RETURN_PATH.md) |
+| After sleep | Open | Standby freezes the game and a long one ends it like leaving. Try both on B: sound, clock, position |
+| Layouts, touch by stick | Written: [birdos.ini](../tools/dsperate/birdos.ini) with DraStic's side by side screens, R3 to touch, L2 and R2 for the layout, L3 for its own menu, as in ROCKNIX's settings for this handheld | Pen speed compared by hand |
+| 3D sharpness | Open, a visible step back | Our DraStic settings draw 3D at four times the dots. DSperate does that only on the GPU with Vulkan, which we lack |
+| In-game menu | Written: DSperate is the third host of [our menu](GAME_MENU.md), with save, load, restart and all settings (its own menu). A locked handheld gets no menu of DSperate's | The plane on B. DraStic can't save from our menu, DSperate can |
+| Sound for 30 minutes | Open, every run so far was muted | Count of dry queues over 30 minutes in two games, and in both modes |
+| Memory | Open | PSS after a minute, both emulators, same game |
+| Battery | Open | An unplugged run of each, and of ending pictures at the VBlank, same game and brightness |
+| Press to picture | Measured on B, 60 presses each: straight to the panel, as this launch does it, 22 to 23 ms; under birdOS's compositor 26; DraStic, started by birdOS, 42.5 | The same with this launch itself |
+| Start of a game | Written ([start-fast](../tools/dsperate/start-fast.patch), kit with B) | The same reader for both, three starts a game |
+| Speed | Measured on B: slower than DraStic in Mario Kart, 6.7 against about 5.1 ms a picture; no picture of 3,600 was late. A profile counted in three games gains another 7 to 11%: Mario Kart 6.85 to 6.37 in one comparison, Chrono Trigger 3.45 to 3.14, Pokemon Black 2 4.47 to 3.97 | The last count with GCC 14.4. DraStic's Chrono Trigger and Pokemon Black 2 for the same pictures |
+
 ## Plan to replace DraStic
 
 This is the one plan for DS (Duet's was folded in on 2026-12-22). Nothing
@@ -391,7 +448,7 @@ below changes a default until B's numbers exist and dani has seen them.
 | 5 | Remove DraStic's shim, starter, checks and `providers.sources` row | Step 4 proven on B, then C |
 | Done in source | Remove DeSmuME, gpSP, the 32-bit PCSX and 32-bit RetroArch | In the build after 12 |
 
-There is never a build with both emulators or a switch between them. Going back
+Build 22 is to carry [DSperate as a second choice](#a-second-choice-for-ds-in-build-22) first. After step 5 there is no build with both and no switch. Going back
 means reverting step 4: `.dsv` saves work in both.
 
 ### DeSmuME: removed, not moved to 64-bit
@@ -428,54 +485,34 @@ and the losing one would have to be withdrawn later.
 
 ### Launch: DSperate drives the screen itself
 
-DSperate flips its own pages, so it takes RetroArch's place on the panel, not a kiosk
-game's. It skips the compositor's start, its 3 ms commit lead and its memory.
+Written on 2026-12-25, off, on no handheld. DSperate flips its own pages, so it takes RetroArch's place on the
+panel, not a kiosk game's. It skips the compositor's start, its 3 ms commit lead and its memory.
 
-Today `g->app` in [bird-run.h](../tools/system/bird-run.h) means both "not RetroArch" and
-"needs the kiosk". Split the second meaning out:
+`kiosk(g)` in [bird-dsperate.h](../tools/system/bird-dsperate.h) splits the two meanings that `g->app` had in
+[bird-run.h](../tools/system/bird-run.h), "not RetroArch" and "needs the kiosk". The rest of that file: when
+DSperate plays, which save folder, language and player, and the command:
 
-```c
-/* DSperate flips its own pages, as RetroArch does. */
-static bool kiosk(const struct game *g) { return g->app && g->app != DS; }
+```text
+dsperate --defaults /usr/share/dsperate/birdos.ini --default ui.language=fr --default user.language=2
+         --saves <where DraStic keeps this save> --states ROMS/savestates/nds/dsperate <game>
 ```
 
-| Where in bird-run.h | Change |
-| --- | --- |
-| `requested`, program name | `"dsperate"` maps to `DS` |
-| `provider`, first check | `kiosk(g) && !filled(KIOSK)`. The guide check stays on `g->app` |
-| `provider`, DS check | Game readable and `/usr/bin/dsperate` executable |
-| `play`, `early` | `kiosk(g) && g->app != PORT` |
-| `session`, `display_path` and `kiosk_start` | Use `kiosk(g)`. Keep the governor write on `g->app`: RetroArch sets its own, DSperate doesn't |
-| `session`, `OSD` | No change if DSperate listens on the kiosk's volume socket (`@bird-kiosk-osd`, free when no kiosk runs) and draws the bar. Without that, DS games lose the volume bar |
-| `child`, environment | **Replace** `SDL_VIDEODRIVER=wayland` with `kmsdrm` and drop `WAYLAND_DISPLAY`. Appending doesn't work, since `getenv` returns the first match |
-| `child`, exec | Below, with no starter script |
-
-```c
-execve("/usr/bin/dsperate", (char *const[]){ "dsperate",
-    "--config", "/usr/share/dsperate/birdos.ini", "--saves", ROMS "nds",
-    "--states", ROMS "savestates/nds", g->path, NULL }, (char **)env);
-```
-
-The fixed settings go in `birdos.ini`: `sink = kms` (automatic can pick fbdev on an H700),
-`limiter = 60`, `save_file = dsv` (the default writes `.sav` for a new game, so going back to
-DraStic would miss it), `cache = off` (zipped games otherwise unpack beside the ROM) and frame skip
-off. Whether a second, writable file is needed for the player's own changes is open.
-
-In [run-content.sh](../kernel/rocknix/stock-root/run-content.sh), one route:
-`nds dsperate dsperate-sa`, with the matching case in `content-tuples.sh`. When the owner
-declines a launch, that script calls `runemu.sh`, which doesn't know DSperate. Its case
-must run the same command itself.
+- `SDL_VIDEODRIVER` is replaced with `kmsdrm` and `WAYLAND_DISPLAY` left out. Appending doesn't work, since `getenv`
+  returns the first match.
+- It listens where the kiosk does (`@bird-kiosk-osd`, free when no kiosk runs), so the button service knows nothing new.
+- Its states have a folder of their own: both programs name theirs `.dss`, and neither reads the other's.
+- When the owner declines a launch (a second screen owner, settings a person added to the profile),
+  `run-content.sh` starts DraStic, or says it is missing. It doesn't know DSperate.
 
 - **Saves.** [start_drastic.sh](../tools/system/start_drastic.sh) refuses to start when two save
   folders hold different saves for one game. A card whose `backup` is a real folder, not a link,
-  keeps its saves outside `ROMS/nds`. Copy them over, never replacing, before the
-  first DSperate launch on such a card.
+  keeps its saves outside `ROMS/nds`. DSperate then uses that same folder and refuses the same pair, so
+  nothing is copied and there is one save.
 - **Leaving.** The exit chord ends the scope with SIGTERM. DSperate handles that and writes the
   save before it closes.
-- **Missing part.** Dot's task 44 adds the mount and the message, and may edit `bird-run.h`.
-  Step 4 goes after it. Nothing here touches that file before then.
-- **Tests.** `check-run.py` needs a DSperate stand-in that checks arguments, the environment, that
-  no kiosk starts and that SIGTERM ends it. `check-drastic.py` goes in step 5.
+- **Missing part.** DSperate belongs to the part `ds`, as DraStic's starter does.
+- **Tests.** [test-open-everything.py](../kernel/rocknix/tests/test-open-everything.py) starts it with every choice, language, save folder and
+  player. `check-run.py` still needs a stand-in in the guest: SIGTERM ends it, and no kiosk starts.
 
 ### The screen's rate
 

@@ -1,17 +1,3 @@
-diff --git a/src/core/gpu/gpu.cpp b/src/core/gpu/gpu.cpp
-index 34f62a35..de8be84c 100644
---- a/src/core/gpu/gpu.cpp
-+++ b/src/core/gpu/gpu.cpp
-@@ -691,6 +691,9 @@ void Gpu::hand_frame() {
- // The frame ends here for the frontend (NDS::set_stop_at_vblank), not at line 0: the picture is finished and
- // becomes the readers', which begin_frame() then leaves alone.
- void Gpu::end_frame_at_vblank() {
-+  // The 2D worker is about to be waited for, and what it waits for is the 3D: draw some of it meanwhile.
-+  static const bool help = !(std::getenv("DS_R3D_HELP") && std::getenv("DS_R3D_HELP")[0] == '0');
-+  if (help && (inflight_[0] || inflight_[1])) nds_.gpu3d.renderer().help();
-   { prof::Scope j(prof::JOIN0); join_worker(JoinSite::Line0); late_join(); }
-   if ((front_[0] != page_[0] || front_[1] != page_[1]) && !lines_in_flight()) settle_pages();
-   settled_ = true;
 diff --git a/src/core/gpu/gpu3d.cpp b/src/core/gpu/gpu3d.cpp
 index af25f6f4..692ece54 100644
 --- a/src/core/gpu/gpu3d.cpp
@@ -413,7 +399,7 @@ index b60605d3..3bfdb65c 100644
    void normalise_temp_vtx();      // put temp_vtx_ back in position order, reset vptr_ to identity
    void gxfifo_write(u32 value);
 diff --git a/src/core/gpu/render3d.cpp b/src/core/gpu/render3d.cpp
-index b7dc8749..440ef602 100644
+index b7dc8749..4ac4040b 100644
 --- a/src/core/gpu/render3d.cpp
 +++ b/src/core/gpu/render3d.cpp
 @@ -3269,9 +3269,6 @@ void Renderer3D::render(const Gpu3D& gx) {
@@ -426,16 +412,7 @@ index b7dc8749..440ef602 100644
    {
      // Next generation's slot; sync_all above guarantees no thief two back is still reading it.
      DispatchCtx& c = ctx_[(gen_ + 1) & 1];
-@@ -3776,6 +3773,8 @@ void Renderer3D::sync_all() {
-   pending_bands_ = 0;
- }
- 
-+void Renderer3D::help() { if (pool_ && pending_bands_ && !gpu_frame_) steal_bins(gen_, nbins_ - 1); }
-+
- // Draw unclaimed bins on the calling thread until bin `upto` is done. Bins
- // are handed out in ascending Y, so an unclaimed bin is never below one a
- // worker still has to reach; whatever is claimed here is on the display's
-@@ -3783,7 +3782,7 @@ void Renderer3D::sync_all() {
+@@ -3783,7 +3780,7 @@ void Renderer3D::sync_all() {
  bool Renderer3D::steal_bins(u64 gen, u32 upto) {
    const u64 mask = u64{1} << upto;
    if (pool_->done(gen, mask)) return true;   // fast path: one atomic load
@@ -445,20 +422,18 @@ index b7dc8749..440ef602 100644
    // thieves are already at it, and this one waits like before.
    StealBand* sb = nullptr;
 diff --git a/src/core/gpu/render3d.h b/src/core/gpu/render3d.h
-index 71f94246..33a72fb5 100644
+index 71f94246..29087d87 100644
 --- a/src/core/gpu/render3d.h
 +++ b/src/core/gpu/render3d.h
-@@ -418,7 +418,9 @@ public:
+@@ -418,6 +418,7 @@ public:
    // Debug: a GPU frame's record at the raster's own scale (Raster3D::fine_for), once a line of `f` has been read.
    const u32* gpu_fine(const FrameRef& f, u32* scale2) const;   // scale2 in half units
    void sync_line(const FrameRef& f, s32 y, int why = 0);   // any thread; each call waits for one band at most (a GPU frame: resolves the record once)
 +  void owned_here() { if (owner_ == std::thread::id{}) owner_ = std::this_thread::get_id(); }
    void sync_all();
-+  void help();           // the thread that dispatched the raster draws parts nobody has begun, without waiting
    u64 last_band_sum_ns() const { return band_sum_ns_[0]; }   // serial raster cost of the last synced frame (sum over bands)
  private:
-   std::function<void(u32)> job_fn_;   // outlives the dispatch, unlike a local
-@@ -526,7 +528,7 @@ private:
+@@ -526,7 +527,7 @@ private:
    DispatchCtx ctx_[2];
    struct StealBand { std::unique_ptr<Renderer3D> band; std::atomic<bool> busy{false}; u64 gen = ~u64{0}; };
    StealBand steal_[2];

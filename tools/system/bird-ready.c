@@ -813,7 +813,7 @@ int main(int argc, char **argv)
 {
     static const char *const ways[] = { "storage", "prepare", "finish", "start" };
     unsigned way = 0;
-    if ((argc == 3 || argc == 4) && !strcmp(argv[1], "ahead")) {
+    if (argc >= 3 && argc <= 5 && !strcmp(argv[1], "ahead")) {
         static char list[16384];
         sigset_t none;
         ahead = true;
@@ -821,7 +821,7 @@ int main(int argc, char **argv)
         sigprocmask(SIG_SETMASK, &none, NULL);    /* bird-scope held TERM back */
         ssize_t size = load(FIRST_GAME, list, sizeof list - 1);
         list[size > 0 ? size : 0] = 0;
-        if (argc == 4)    /* another emulator than the usual one was chosen, a core */
+        if (argc >= 4 && strcmp(argv[3], "-"))    /* another emulator than the usual one was chosen, a core */
             in_memory(argv[3], 1, true, NULL);
         else {
             char core[64];
@@ -833,6 +833,11 @@ int main(int argc, char **argv)
         /* The start read what all games share. A long game may have pushed it out since,
          * and while it is still there this costs microseconds. */
         unpack(list);
+        /* The game somebody rests on, last: the core reads it at once after a press.
+         * A bigger file is a disc, which a core reads as it goes. */
+        struct stat game;
+        if (argc == 5 && !stat(path(argv[4]), &game) && game.st_size <= 32 << 20)
+            in_memory(argv[4], 128 << 10, true, NULL);
         return 0;
     }
     if (argc == 2 && !strcmp(argv[1], "warm")) {

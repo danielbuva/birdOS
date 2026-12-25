@@ -59,7 +59,7 @@ static u64 fake_trace_clock_ns;
 static const char *fake_trace_boot_id;
 static const char *fake_trace_bl_power;
 static int fake_switch, fake_switch_asked, *fake_switched;
-static int fake_menu, fake_clip;
+static int fake_clip;
 static int fake_menu_down = -1; /* what the pad itself says, or -1 for no pad */
 static unsigned fake_keys_let_through; /* by the last key mask */
 static int fake_sway;
@@ -203,8 +203,6 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         fake_switch_asked++;
         return fake_switch ? 0 : -ENOENT_LINUX;
     }
-    if (number == 48 && !strcmp((const char *)a1, MENU_ENABLED))
-        return fake_menu ? 0 : -ENOENT_LINUX;
     if (number == 48 && !strcmp((const char *)a1, CLIP_ENABLED))
         return fake_clip ? 0 : -ENOENT_LINUX;
     if (number == 48) return fake_sway ? 0 : -ENOENT_LINUX;
@@ -936,14 +934,10 @@ int main(int argc, char **argv) {
         ok &= check(shown("[volume]"), "Sway volume helper");
         fake_sway = 0;
 
-        /* Menu alone opens the in-game menu, once its file is there. */
+        /* Menu alone opens the in-game menu. */
         {
             struct control_state menu = {0};
             put_text(OSD_TARGET, "retroarch\n");
-            pad_at(&menu, 1000, BTN_MODE, 1);
-            pad_at(&menu, 1100, BTN_MODE, 0);
-            ok &= check(shown("") && !fake_keys_let_through, "a menu without its file");
-            fake_menu = 1;
             pad_at(&menu, 1000, BTN_MODE, 1);
             ok &= check(fake_keys_let_through == 128, "Menu held does not see the other buttons");
             pad_at(&menu, 1100, BTN_MODE, 0);
@@ -986,7 +980,6 @@ int main(int argc, char **argv) {
             pad_at(&menu, 9600, BTN_MODE, 0);
             ok &= check(shown(""), "a tap at the main menu");
             /* The last 30 seconds need no menu. */
-            fake_menu = 0;
             pad_at(&menu, 10000, BTN_MODE, 1);
             pad_at(&menu, 10100, BTN_B, 1);
             pad_at(&menu, 10200, BTN_MODE, 0);
