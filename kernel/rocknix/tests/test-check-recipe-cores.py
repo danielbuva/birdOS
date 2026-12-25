@@ -192,6 +192,9 @@ with tempfile.TemporaryDirectory() as tmp:
     (recipe / "parallel-late.patch").write_text(diff("late.txt", "", "left alone\n"))
     (recipe / "parallel-leave.patch").write_text(diff("leave.txt", "", "at once\n"))
     (recipe / "parallel-dots.patch").write_text(diff("dots.txt", "", "applied\n"))
+    (recipe / "parallel-twice.patch").write_text(diff("twice.txt", "", "applied\n"))
+    (recipe / "parallel-rows.patch").write_text(diff("rows.txt", "", "applied\n"))
+    (recipe / "parallel-wrap.patch").write_text(diff("wrap.txt", "", "applied\n"))
     (recipe / "parallel-haze.patch").write_text(diff("haze.txt", "", "applied\n"))
     (recipe / "cores.lock").write_text("\n".join(rows) + "\n")
     (recipe / "disc").mkdir()
@@ -258,6 +261,9 @@ with tempfile.TemporaryDirectory() as tmp:
     assert (work / "notes.txt").read_text() == pixels
     assert (work / "leave.txt").read_text() == "at once\n"
     assert (work / "dots.txt").read_text() == "applied\n"
+    assert (work / "twice.txt").read_text() == "applied\n"
+    assert (work / "rows.txt").read_text() == "applied\n"
+    assert (work / "wrap.txt").read_text() == "applied\n"
     assert (work / "haze.txt").read_text() == "applied\n"
     assert (work / "late.txt").read_text() == "left alone\n"
     assert (work / GL_FUNCTIONS).read_bytes() == renderer.encode()

@@ -161,6 +161,9 @@ cores_prepare_source() {
             recipe_patch "$recipe/parallel-leave.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-haze.patch" -p1 --fuzz=0
             recipe_patch "$recipe/parallel-dots.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-twice.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-rows.patch" -p1 --fuzz=0
+            recipe_patch "$recipe/parallel-wrap.patch" -p1 --fuzz=0
             rm -rf mupen64plus-video-angrylion mupen64plus-rsp-paraLLEl ;;
         mame2003_plus)
             recipe_patch "$recipe/mame-start.patch" -p1 --fuzz=0 ;;

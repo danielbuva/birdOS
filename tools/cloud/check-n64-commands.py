@@ -587,6 +587,65 @@ def wrong_dots(frame, wanted):
     return [f"{what} ({sum(bad)} of {len(bad)} dots wrong)" for what, bad in off.items() if any(bad)]
 
 
+def twice(scene):
+    """A texture that ends after it was laid out twice: again, or mirrored if and only if the game says so."""
+    cmd = scene.cmd
+    image = sprites.patches(scene, 16, 16, 2, 2, [RED, GREEN, BLUE, YELLOW], "colour")
+    cmd(0xE7000000)
+    cmd(0xEF000000 | 6 << 9, SOLID)
+    cmd(0xFCFFFFFF, 0xFFFCF279)
+    for number, (across, down, mirror_s, mirror_t) in enumerate(((2, 1, 0, 0), (1, 2, 0, 0), (2, 1, 1, 0), (1, 2, 0, 1), (2, 2, 0, 1), (3, 1, 0, 0))):
+        x, y = 16 + number % 4 * 72, 40 + number // 4 * 60
+        cmd(0xFD000000 | 2 << 19 | 15, image)
+        cmd(0xF5000000 | 2 << 19 | 4 << 9, 7 << 24)
+        cmd(0xE6000000)
+        cmd(0xF4000000, 7 << 24 | 15 * 4 << 12 | 15 * 4)
+        cmd(0xE7000000)
+        cmd(0xF5000000 | 2 << 19 | 4 << 9, (2 | mirror_t) << 18 | 4 << 14 | (2 | mirror_s) << 8 | 4 << 4)
+        cmd(0xF2000000, (across * 16 - 1) * 4 << 12 | (down * 16 - 1) * 4)
+        cmd(0xE4000000 | (x + across * 16) * 4 << 12 | (y + down * 16) * 4, x * 4 << 12 | y * 4)
+        cmd(0xE1000000)
+        cmd(0xF1000000, 0x04000400)
+        for row in range(down * 2):
+            for column in range(across * 2):
+                right = column % 2 ^ (mirror_s and column // 2 % 2)
+                low = row % 2 ^ (mirror_t and row // 2 % 2)
+                scene.want(x + column * 8, y + row * 8, 8, 8, (RED, GREEN, BLUE, YELLOW)[low * 2 + right],
+                           f"{across} across and {down} down{', mirrored' if mirror_s or mirror_t else ''}, field {column + 1} {row + 1}")
+
+
+def turned(scene):
+    """ISS 2000 draws the right and lower sides of a box with the left and upper ones: a mirrored texture that would only
+    repeat after 1024 dots, and places near the end of that. The texture itself is far smaller."""
+    cmd = scene.cmd
+    for number, (wide, high, line) in enumerate(((64, 24, 4), (80, 8, 5))):
+        fields = [RED, GREEN, BLUE, YELLOW, PINK]
+        image = scene.keep(bytes((x // 16 + 1) * 17 if y < 8 else 0x66 for y in range(high) for x in range(0, wide, 2)))
+        palette = scene.keep(struct.pack(">16H", *map(sprites.texel, [BACK, *fields, sprites.GREY] + [BACK] * 9)))
+        for copy in (0, 1):
+            cmd(0xE7000000)
+            cmd(0xEF000000 | (2 << 20 if copy else 0) | 2 << 14 | 2 << 12 | 6 << 9, 1 if copy else 0x00504240)
+            cmd(0xFCFFFFFF, 0xFFFCF279)
+            for first, second in ((0xFD100000, palette), (0xE8000000, 0), (0xF5000100, 7 << 24), (0xE6000000, 0),
+                                  (0xF0000000, 7 << 24 | 15 << 14), (0xE7000000, 0), (0xFD500000, image),
+                                  (0xF5500000, 7 << 24 | 1 << 18 | 9 << 14 | 1 << 8 | 9 << 4), (0xE6000000, 0),
+                                  (0xF3000000, 7 << 24 | (wide * high // 4 - 1) << 12 | (2048 + line - 1) // line), (0xE7000000, 0),
+                                  (0xF5400000 | line << 9, 1 << 18 | 9 << 14 | 1 << 8 | 9 << 4),
+                                  (0xF2000000, (wide - 1) * 4 << 12 | (high - 1) * 4)):
+                cmd(first, second)
+            for place, (left, colour) in enumerate(((0, RED), (16, GREEN), (48, YELLOW), (1008, RED), (992, GREEN), (960, YELLOW))):
+                x, y = 16 + place * 24 + copy * 152, 32 + number * 64
+                for low, top in enumerate((0, 1016)):
+                    if low and copy:
+                        continue
+                    end = 1 if copy else 0
+                    cmd(0xE4000000 | (x + 16 - end) * 4 << 12 | (y + low * 24 + 8 - end) * 4, x * 4 << 12 | y * 4 + low * 96)
+                    cmd(0xE1000000, left * 32 << 16 | top * 32)
+                    cmd(0xF1000000, 0x10000400 if copy else 0x04000400)
+                    scene.want(x, y + low * 24, 16, 8, colour,
+                               f"{wide} dots wide, place {left} across and {top} down" + (", copied" if copy else ""))
+
+
 def words(scene):
     """GoldenEye: a second command sets a word, here where a part of the memory begins."""
     scene.cmd(0xBD000000 | 5 << 2 << 8 | 6, 0x200000)
@@ -629,6 +688,8 @@ SCENES = {
     "fog on a floor under the camera, Hybrid Heaven": (foggy, {}),
     "haze over the last bit of the depth, BattleTanx": (haze, {}),
     "a rectangle dot for dot, BattleTanx": (dots, {}),
+    "a texture laid out twice, ISS 2000": (twice, {}),
+    "a texture mirrored after 512 dots, ISS 2000": (turned, {}),
     "Nintendo's F3DEX 2.06, Harvest Moon 64": (mirrored, {"name": named(b"F3DEX       fifo 2.06 "), "adds": 0x28B9E}),
     "words, GoldenEye": (words, {"name": b"RSP SW Version: 2.0G, 09-30-96", "old": True, "total": 0x302BCA09}),
 }
