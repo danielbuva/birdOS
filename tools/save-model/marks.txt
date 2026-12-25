@@ -69,7 +69,7 @@ c2f9822e4a311cb7  apps/player/play-saves.h:resume_begin
 e658ffa00b540ed0  apps/player/play-saves.h:state_load
 1a61950975101c9d  apps/player/play-saves.h:saves_close
 7fe255c6702dd532  tools/system/bird-save-queue.h:next_save
-8db92ecc1c977afc  tools/system/bird-save-queue.h:write_save
+b2034a780a184935  tools/system/bird-save-queue.h:write_save
 6703310ac68a3924  tools/system/bird-save-queue.h:claim_part
 5ace4547130a26da  tools/system/bird-save-queue.h:claim_target
 0d9404ce85f4ef29  tools/system/bird-save-queue.h:newest_claim
@@ -89,7 +89,7 @@ efc74cbc48d2076b  kernel/rocknix/stock-root/supervisor.sh:finish_saves
 8228b9485b1a3ad6  kernel/rocknix/stock-root/supervisor.sh:use_start_look
 d045fc16a21bea1a  kernel/rocknix/stock-root/supervisor.sh:close_game
 54926ca2fe61b25a  kernel/rocknix/stock-root/supervisor.sh:request_reboot
-937b81c902861d3c  kernel/rocknix/stock-root/supervisor.sh:request_poweroff
+7469d46175233fc9  kernel/rocknix/stock-root/supervisor.sh:request_poweroff
 828ba375dc5d8ee7  kernel/rocknix/stock-root/supervisor.sh:player_enter
 3147d7b7bc9b0739  kernel/rocknix/stock-root/supervisor.sh:player_may_start
 9048015f011cab5d  kernel/rocknix/stock-root/supervisor.sh:run_players

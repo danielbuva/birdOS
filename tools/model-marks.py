@@ -107,10 +107,11 @@ MODELS = {
     },
     "tools/parts-model": {
         SYSTEM + "bird-part.h": ("f", "mount_archive part_mount part_ready"),
+        SYSTEM + "bird-run.h": ("f", "show_parts attach_last"),
         SYSTEM + "bird-init.c": ("f", "unmount_packages detach_free_loops"),
-        PROVISION + "offline.py": ("p", """closure wanted_packs note_choices erase publish install_build add_packs accept_build
+        PROVISION + "offline.py": ("p", """closure wanted_packs note_choices only_build delete_part add_parts erase publish install_build add_packs accept_build
             revert_build"""),
-        PROVISION + "handheld.py": ("p", "settle missing_parts apply"),
+        PROVISION + "handheld.py": ("p", "settle missing_parts apply part detached let_go"),
         "launcher/bird-rescue.c": ("f", "packs_to_keep"),
     },
     "tools/kernel-split/model": {

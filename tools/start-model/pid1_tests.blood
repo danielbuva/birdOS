@@ -116,10 +116,10 @@ test "what starts on something that failed" {
 }
 // Since bd248bd3 the coldplug waits for the first game's files, and since 5c397c9e
 // PID 1 waits for those, the last game's and the hardware rules only so long.
-pub fn limited() -> u64 { bit(BIRD_READAHEAD) | bit(BIRD_HWDB) | bit(BIRD_LAST_GAME) }
+pub fn limited() -> u64 { bit(BIRD_READAHEAD) | bit(BIRD_HWDB) | bit(BIRD_LAST_GAME) | bit(BIRD_PARTS) }
 pub fn hung(i: u8, kind: u8) -> R {
     let r = one(i, kind)
-    r.play = core_set() | bit(BIRD_LAST_GAME) | bit(BIRD_SECOND_CARD)
+    r.play = core_set() | bit(BIRD_PARTS) | bit(BIRD_LAST_GAME) | bit(BIRD_SECOND_CARD)
     r.no_script = true
     r
 }
@@ -141,7 +141,7 @@ test "planted: the limit is gone" {
     assert !live("no limit", r, 3u8)
 }
 test "a file read that ends after its limit" {
-    let r = plain(core_set() | bit(BIRD_LAST_GAME) | bit(BIRD_SECOND_CARD))
+    let r = plain(core_set() | bit(BIRD_PARTS) | bit(BIRD_LAST_GAME) | bit(BIRD_SECOND_CARD))
     r.no_script = true
     r.may_be_late = limited()
     assert safe("late", r)

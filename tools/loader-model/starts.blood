@@ -39,6 +39,8 @@ pub struct S {
     pub at: u8,
     /// The count bird-boot and U-Boot share. It survives a restart.
     pub count: u8,
+    /// The first stage's own word in the count's place: a session was begun.
+    pub begun: bool,
     /// The card's set-up: 0 none, 1 the ROM's session, 2 today's from CMD0.
     pub card: u8,
     pub watched: bool,
@@ -66,6 +68,9 @@ pub struct Loader {
     /// Proposed: the session is counted and watched, so a hang in it is tried once.
     pub counts_session: bool = false,
     pub hangs: bool = false,
+    /// In the patch since 2026-12-25: a word of its own before the session, and the watchdog. bird-boot begins its count over it.
+    pub own_word: bool = false,
+    pub word_watched: bool = true,
     /// In bird-boot since 2026-12-24: something odd found while the archive still arrives restarts at once.
     pub restarts_sending: bool = false,
     // True safeguards, removed to test the model.
@@ -125,10 +130,14 @@ fn goes(m: Loader, s: S) -> S {
     let t = s
     if s.at == ROM {
         t.at = SETUP
-        t.card = if m.session && !(m.asks_count && s.count != 0u8) { 1u8 } else { 2u8 }
+        t.card = if m.session && !(m.asks_count && (s.count != 0u8 || s.begun)) { 1u8 } else { 2u8 }
         if t.card == 1u8 && m.counts_session {
             t.count = s.count + 1u8
             t.watched = true
+        }
+        if t.card == 1u8 && m.own_word {
+            t.begun = true
+            t.watched = m.word_watched
         }
         return t
     }
@@ -148,6 +157,7 @@ fn goes(m: Loader, s: S) -> S {
             return t
         }
         if m.counts { t.count = 1u8 }
+        t.begun = false
         t.watched = m.watches
         t.at = LOAD
         return t
@@ -242,9 +252,10 @@ impl verify.Model<S, A> for Loader {
                 + (if bird != 0u8 { 1u8 } else { 0u8 }) + (if late { 0u8 } else { 1u8 })
             if bad > 1u8 || session == 4u8 && !m.hangs { continue }
             let f = Fault { session, dma, bird, late }
-            out.push(S { f, at: ROM, count: 0u8, card: 0u8, watched: false, sending: false, by_uboot: false, restarts: 0u8, glitch: false })
+            out.push(S { f, at: ROM, count: 0u8, begun: false, card: 0u8, watched: false, sending: false, by_uboot: false, restarts: 0u8, glitch: false })
+            if m.own_word { out.push(S { f, at: ROM, count: 0u8, begun: true, card: 0u8, watched: false, sending: false, by_uboot: false, restarts: 0u8, glitch: false }) }
             // Somebody pulled the battery out of a start before this one.
-            out.push(S { f, at: ROM, count: 1u8, card: 0u8, watched: false, sending: false, by_uboot: false, restarts: 0u8, glitch: false })
+            out.push(S { f, at: ROM, count: 1u8, begun: false, card: 0u8, watched: false, sending: false, by_uboot: false, restarts: 0u8, glitch: false })
         } } } }
     }
 
