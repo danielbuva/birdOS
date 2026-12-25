@@ -427,14 +427,14 @@ handheld. Nothing below is in a build.
 | Position kept when leaving | Written: `autosave` and `autoload`, with the rule that a save made since then counts more ([save-shared](../tools/dsperate/save-shared.patch)). DraStic keeps no position | On B program and session were gone 0.3 s after Select + Start, with the position written to memory. The card needs 0.4 to 0.5 s for its 6 MB, once 1.4 s, and that comes on top. RetroArch hands that to [a writer behind the menu](RETURN_PATH.md) |
 | After sleep | Open | Standby freezes the game and a long one ends it like leaving. Try both on B: sound, clock, position |
 | Layouts, touch by stick | Written: [birdos.ini](../tools/dsperate/birdos.ini) with DraStic's side by side screens, R3 to touch, L2 and R2 for the layout, L3 for its own menu, as in ROCKNIX's settings for this handheld | Pen speed compared by hand |
-| 3D sharpness | A pair of pictures from B, same place on a track: DraStic's edges are smoother, the difference is small on this screen. dani picks | DraStic can draw 3D at four times the dots (`hires_3d = 1`); our settings do not ask for it today. DSperate does that only on the GPU with Vulkan, which we lack |
+| 3D sharpness | A pair of pictures from B, same place on a track: DraStic's edges are smoother, the difference is small on this screen. dani picks | DraStic can draw 3D at four times the dots, [on birdOS only when switched on](#drastics-3d-settings). DSperate does that only on the GPU with Vulkan, which we lack |
 | In-game menu | Written: DSperate is the third host of [our menu](GAME_MENU.md), with save, load, restart and all settings (its own menu). A locked handheld gets no menu of DSperate's | Seen on B: opens in 22 to 50 ms, closes in 80, save and load work. The first save stood still for 1.4 s; with [first-state](../tools/dsperate/first-state.patch) save and game again take 80 ms, load 100. DraStic can't save from our menu, DSperate can |
 | Sound for 30 minutes | Open. In a first run of 35 s the queue ran dry 7 times, at the start and after the menu and the saved position; both causes repaired | Count of dry queues over 30 minutes in two games, and in both modes |
 | Memory | DSperate on B: 56 to 62 MB, and PipeWire 13 | DraStic with the same game |
 | Battery | Open | An unplugged run of each, and of ending pictures at the VBlank, same game and brightness |
 | Press to picture | Measured on B, 60 presses each: straight to the panel, as this launch does it, 22 to 23 ms; under birdOS's compositor 26; DraStic, started by birdOS, 42.5. In the first real start it was a good refresh more, because of a stall at the beginning. With [in-step](../tools/dsperate/in-step.patch) that is gone: 12.95 ms from the buttons to the flip instead of 28 to 34 | |
 | Start of a game | Measured on B: 0.67 s (Chrono Trigger) and 0.87 s (Mario Kart) to the first real picture, half of what it was ([start-fast](../tools/dsperate/start-fast.patch)) | DraStic's, which only runs through birdOS's own start |
-| Speed | Measured on B, pictures 1,800 to 3,600 of Mario Kart, ms a picture: 6.6 to 6.7, 6.32 with a compiler profile. DraStic at the DS's own 3D size 5.7 to 6.4 with its 3D thread and 7.4 to 8.1 without; at four times the dots 8.4 to 9.7 and 10.8 to 11.7. Without its copy to the made-up screen about 0.6 less. Today `start_drastic.sh` writes `hires_3d = 0` and `threaded_3d = 0`, because our settings have no line for either. The profile also gives 7% in a 2D game that was not counted, and nothing in a 3D game that was not | The last count with GCC 14.4 and more 3D games. DraStic's Chrono Trigger and Pokemon Black 2 for the same pictures |
+| Speed | Measured on B, pictures 1,800 to 3,600 of Mario Kart, ms a picture: 6.6 to 6.7, 6.32 with a compiler profile. DraStic at the DS's own 3D size 5.7 to 6.4 with its 3D thread and 7.4 to 8.1 without; at four times the dots 8.4 to 9.7 and 10.8 to 11.7. Without its copy to the made-up screen about 0.6 less. Up to build 21 birdOS starts it at the DS's own size and without that thread ([DraStic's 3D settings](#drastics-3d-settings)). The profile also gives 7% in a 2D game that was not counted, and nothing in a 3D game that was not | The last count with GCC 14.4 and more 3D games. DraStic's Chrono Trigger and Pokemon Black 2 for the same pictures |
 | Late pictures | Measured on B with the screen: Chrono Trigger none of 2,700, Pokemon Black 2 8 of 3,867. Mario Kart 6 of 2,700, all in one change of scene near picture 1,400, the worst 30 to 42 ms. The cause is translating the new scene's code: 23.1 of 30.2 ms in the worst. [bursts](../tools/dsperate/bursts.patch) spreads it | B with six settings of it |
 
 ## Plan to replace DraStic
@@ -619,6 +619,35 @@ off (warm-up, complete, no 2D, no 3D, no geometry, no screen update, no sound), 
 frames N to 2N take the "complete" phase alone; its copy to the screen, about 0.65 ms,
 is in it. Frames 1,800 to 3,600 come out the same as the difference of two warm-ups
 (10,328 ms) and as the complete phase (10,345 ms).
+
+### DraStic's 3D settings
+
+2026-12-25 on B, Mario Kart, pictures 1,800 to 3,600, 1416 MHz, no screen, two runs each, ms a picture:
+
+| | 3D on a thread of its own (`threaded_3d = 1`) | Without (0) |
+| --- | --- | --- |
+| 3D at the DS's size (`hires_3d = 0`) | 5.71 and 6.35 | 7.43 and 8.06 |
+| Four times the dots (1) | 8.41 and 9.71 | 10.84 and 11.68 |
+
+The thread costs a press about one picture. On B's panel, started by birdOS, 60 presses a run,
+three runs each, with a cartridge that shows the press in 3D only
+([key3d-test.c](../tools/dsperate/key3d-test.c)), mean ms from the press to the picture:
+
+| | Mean of three | Each run |
+| --- | ---: | --- |
+| DraStic, no 3D thread | 69.3 | 68.4, 72.9, 66.5 |
+| DraStic, 3D thread | 82.5 | 85.5, 83.2, 78.7 |
+| DSperate, same compositor, one run | 41.4 | 41.4 |
+
+In 2D the thread makes no difference. So birdOS keeps both settings at 0.
+
+DraStic's own file has both on. Up to build 21 our starter wrote both as 0 at every start, because it took
+a line missing in `system.cfg` as "off", and so undid what a person chose in DraStic's menu. From build 22 the
+starter writes both as 0 once for each profile, and an empty file `own-3d-settings` in the profile says that
+this was done. After that DraStic's menu decides (seen on B: changed there, still so after the next start),
+unless `system.cfg` has a line such as `nds.hires_3d=1`. Going back to 20 or 21 writes the zeros again.
+
+"Save for this game" in DraStic's menu writes `config/<game>.cfg`, which our starter never touches.
 
 DSperate varies by up to 30% between identical starts of the SDL program (13.1, 8.9,
 9.7 and 9.4 ms), DraStic within 1%. The cause is not known. The Cortex-A53 build is

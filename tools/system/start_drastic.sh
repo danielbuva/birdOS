@@ -111,6 +111,19 @@ if [[ ! -e drastic.gptk && ! -L drastic.gptk ]]; then
 fi
 [[ -f drastic.gptk ]] || fail "$profile/drastic.gptk"
 
+# DraStic comes with both 3D settings on: hires_3d draws four times the dots and is
+# slower, threaded_3d shows a press about a picture later. Once for each profile both
+# go to 0, as every start wrote them up to build 21. The empty file says so. It
+# comes last, and a game starts even if this fails.
+if [[ ! -e own-3d-settings ]]; then
+    { file=$(readlink -f config/drastic.cfg) &&
+        sed -i -e 's/^hires_3d = 1/hires_3d = 0/' -e 's/^threaded_3d = 1/threaded_3d = 0/' "$file" &&
+        : >own-3d-settings; } 2>/dev/null ||
+        printf 'The 3D settings in %s could not be changed, the next start tries again.\n' "$profile" >&2
+fi
+
+# After that DraStic's own menu decides about its 3D, unless system.cfg has a line
+# for it. A line for one game stays in force for the next one too.
 # Read the five settings together in get_setting order. Match the game
 # literally, including any regexp punctuation, backslashes and '='.
 cfg=config/drastic.cfg
@@ -139,6 +152,12 @@ options=$(BIRD_GAME="$game" LC_ALL=C awk -v language="$language" -v wrote="$wrot
         }
         return ""
     }
+    function choice(key, now,    v) {
+        v = setting(key)
+        if (length(v)) now = v == "1"
+        if ($3 != now) dirty = 1
+        return now + 0
+    }
     BEGIN {
         prefix[1] = "nds[\"" ENVIRON["BIRD_GAME"] "\"]."
         prefix[2] = "nds."
@@ -155,15 +174,14 @@ options=$(BIRD_GAME="$game" LC_ALL=C awk -v language="$language" -v wrote="$wrot
         }
         next
     }
-    /^hires_3d = /          { if ($3 != (setting("hires_3d") == "1")) dirty = 1 }
-    /^threaded_3d = /       { if ($3 != (setting("threaded_3d") == "1")) dirty = 1 }
-    /^fix_main_2d_screen = / { if ($3 != (setting("follow_3d_renderer") == "1")) dirty = 1 }
+    /^hires_3d = /          { hires = choice("hires_3d", $3) }
+    /^threaded_3d = /       { threaded = choice("threaded_3d", $3) }
+    /^fix_main_2d_screen = / { follow = choice("follow_3d_renderer", $3) }
     /^firmware.language = / { if ($3 != wrote) language = $3; else if ($3 != language) dirty = moved = 1 }
     END {
         print setting("microphone_sensitivity")
         print setting("shader")
-        print (setting("hires_3d") == "1"), (setting("threaded_3d") == "1"), \
-              (setting("follow_3d_renderer") == "1"), language, moved + 0, dirty + 0
+        print hires + 0, threaded + 0, follow + 0, language, moved + 0, dirty + 0
     }
 ' "$settings" "$cfg") || fail "$settings and $cfg"
 {
