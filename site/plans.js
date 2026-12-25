@@ -75,21 +75,14 @@ var birdPlans = (function () {
     Object.keys(offer.shared).forEach(function (p) {
       packs[p] = { download_bytes: offer.shared[p], bytes: offer.shared[p] };
     });
-    // The small emulators are on every card and can only be switched off there.
-    var switches = offer.switches || [];
-    switches.forEach(function (c) { c.covers.forEach(function (id) { alias[id] = c.id; }); });
-    var split = [].concat.apply([], offer.choices.concat(switches).map(function (c) { return c.covers; }));
+    // The small emulators are on every card: shown, and never a choice.
     return Object.assign({}, catalog, {
-      groups: [{ id: "choices", name: "Optional parts", note: "Left out, these make the card smaller." },
-        { id: "switches", name: "Emulators", note: "Each is on every card. Switched off, they stay on the card, so it isn't any smaller. " +
-          "To switch one back on, start one of its games on the handheld. Nothing has to be downloaded." }],
+      groups: [{ id: "choices", name: "Optional parts", note: "Left out, these make the card smaller." }],
       options: choices.map(function (c) {
         return { id: c.id, name: c.name, desc: c.desc, group: "choices", status: "supported",
           packs: [c.part].concat(c.shared), requires: c.requires, bios: c.bios, covers: c.covers };
-      }).concat(switches.map(function (c) {
-        return { id: c.id, name: c.name, desc: "", group: "switches", status: "supported",
-          packs: [], requires: [], bios: c.bios, covers: c.covers, untested: c.untested, off_only: true };
-      })),
+      }),
+      emulators: offer.emulators || [],
       packs: packs,
       sizes: { base: offer.base_bytes, base_download: offer.base_bytes },
       alias: alias,
@@ -103,9 +96,7 @@ var birdPlans = (function () {
       presets: catalog.presets.map(function (p) {
         var ids = p.options.map(function (id) { return alias[id]; });
         return Object.assign({}, p, { options: choices.map(function (c) { return c.id; })
-          .filter(function (id) { return ids.includes(id); })
-          // A preset never switches an emulator off: that saves no room.
-          .concat(switches.map(function (c) { return c.id; })) });
+          .filter(function (id) { return ids.includes(id); }) });
       }).filter(function (p) {
         var key = p.options.join();
         merged[p.id] = seen[key] = seen[key] || p.id;
