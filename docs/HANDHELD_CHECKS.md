@@ -404,7 +404,10 @@ change Buildroot, FFmpeg, two kernel files and the reader. A Docker trial build 
   held back past 3 s: the game starts, silent. Then the same eight with `Bird/dev/first-game` as well.
 - **ST1 to ST5 The start without the menu** ([what it is](RECENT_GAMES.md#a-start-without-the-menu), build 22 at the
   earliest, after B47's numbers). Needed first: whoever starts the game keeps a time limit, so the picture can't stay
-  for good (to be agreed with the work on opening games; never turned on without it); a trial build with
+  for good (never turned on without it; agreed with the work on opening games: 10 s from the hand-over to the
+  emulator's start, then the ordinary menu. Time a screen waits on the person, such as carrying a save over or a
+  second card's question, doesn't count. The wait ends with TERM, never KILL: saves are adopted before the
+  emulator starts); a trial build with
   `-DBIRD_STRAIGHT` and 2.5 KB more in the early menu's limit; `Bird/dev/resume-picture`; RESUME GAME: LAST.
   - **ST1** (A, no hands) Write the word into the clock's `nvmem` file from the running system and restart: black, the
     picture, the game; `black_frame_visible` in the log and no `first_frame_visible`; the word is 0 afterwards. Five
