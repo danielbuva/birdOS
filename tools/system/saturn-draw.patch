@@ -1,0 +1,242 @@
+Pictures: tiles and sprites read eight or sixteen pixels at a time
+
+For every pixel of a tile or sprite the core asked again which priority it has,
+how it is mixed and whether it is a shadow. Within one tile or sprite only the
+pixel's number changes. bird_draw.h asks once and then turns numbers into
+colors with NEON: tiles and bitmaps of 4 and 8 bits, sprites of 4 bits and
+those with 64 or 128 colors. Where the answer hangs on the pixel (special
+priority or mix, a sprite whose colors change what the next pixel gets) the
+core's own code still runs. tools/cloud/check-saturn-drawing.py compares both,
+byte by byte. cores.sh turns vidogl.c's line ends into Unix ones first.
+
+License: GPL-2.0-or-later, as the core.
+Upstream-Status: Pending
+--- /dev/null
++++ b/yabause/src/bird_draw.h
+@@ -0,0 +1,176 @@
++// birdOS: tiles and sprites into the texture, eight or sixteen pixels at a time. GPL-2.0-or-later,
++// as the core. Included by vidogl.c.
++//
++// The core asks the same questions again for every pixel: which priority, which way to mix colors,
++// is this color a shadow. Within a tile or a sprite only the pixel's number changes, so here they
++// are asked once. What the numbers cannot answer (a priority or a mix that hangs on the pixel, a
++// sprite whose pixels change what the next one gets) stays with the core: 0 is returned and
++// nothing is touched. tools/cloud/check-saturn-drawing.py compares both, pixel by pixel.
++
++#include <arm_neon.h>
++
++// Eight numbers to eight colors: (number | bank) + offset, with `more` in the upper bits
++typedef struct { uint32x4_t bank, offset, more, solid; } bird_colors;
++
++static INLINE void birdEight(u32 *to, uint8x8_t dots, const bird_colors *c)
++{
++  const uint16x8_t w = vmovl_u8(dots);
++  const uint32x4_t a = vmovl_u16(vget_low_u16(w)), b = vmovl_high_u16(w);
++  vst1q_u32(to, vandq_u32(vorrq_u32(vaddq_u32(vorrq_u32(a, c->bank), c->offset), c->more), vorrq_u32(vtstq_u32(a, a), c->solid)));
++  vst1q_u32(to + 4, vandq_u32(vorrq_u32(vaddq_u32(vorrq_u32(b, c->bank), c->offset), c->more), vorrq_u32(vtstq_u32(b, b), c->solid)));
++}
++
++// Eight numbers of four bits, the upper half of a byte first
++static INLINE uint8x8_t birdNibbles(const u8 *from)
++{
++  u32 v;
++  memcpy(&v, from, 4);
++  const uint8x8_t d = vreinterpret_u8_u32(vdup_n_u32(v));
++  return vzip1_u8(vshr_n_u8(d, 4), vand_u8(d, vdup_n_u8(15)));
++}
++
++// A tile, or a whole bitmap, of 4 or 8 bits a pixel, from info->charaddr on
++static int birdDrawTile(vdp2draw_struct *info, YglTexture *texture)
++{
++  const int eight = info->colornumber == 1, w = info->cellw, h = info->cellh, row = eight ? w : w / 2;
++  const u32 start = info->charaddr & 0x7FFFF;
++  u32 alpha = info->alpha, more = 0;
++  const int add = (fixVdp2Regs->CCCTL >> 8) & 1;
++
++  if (info->colornumber > 1 || w <= 0 || h <= 0 || (w & 7) || start + (u32)row * h > 0x80000)
++    return 0;
++  if (info->specialprimode == 2) {
++    if (info->specialfunction & 1) return 0;
++    more = (info->priority & 0xE) << 16;
++  }
++  if (add) alpha = 0xFF;
++  switch (info->specialcolormode) {
++  case 2:
++    if (info->specialcolorfunction != 0) return 0;
++    // fall through
++  case 1:
++    if (info->specialcolorfunction == 0) alpha = add ? 0x40 : 0xFF;
++    break;
++  case 3:
++    return 0;
++  }
++
++  const bird_colors c = { vdupq_n_u32(info->paladdr << 4), vdupq_n_u32(info->coloroffset), vdupq_n_u32(more | alpha << 24),
++    vdupq_n_u32(info->transparencyenable ? 0 : 0xFFFFFFFF) };
++  const u8 *from = Vdp2Ram + start;
++  u32 *to = texture->textdata;
++  for (int i = 0; i < h; i++) {
++    for (int j = 0; j < w; j += 8, to += 8)
++      if (eight) { birdEight(to, vld1_u8(from), &c); from += 8; }
++      else { birdEight(to, birdNibbles(from), &c); from += 4; }
++    to += texture->w;
++  }
++  texture->textdata = to;
++  info->charaddr += row * h;
++  return 1;
++}
++
++// One row, pixel by pixel: it has end codes, and the second ends it. of[]: the colors of all numbers.
++static void birdEndedRow(u32 *to, const u8 *from, int w, int nibbles, const u32 *of)
++{
++  int ends = 0;
++  for (int j = 0; j < w; j++) {
++    const u32 dot = nibbles ? from[j >> 1] >> (j & 1 ? 0 : 4) & 15 : from[j];
++    to[j] = ends >= 2 ? 0 : of[dot];
++    if (dot == (nibbles ? 15 : 255)) ends++;
++  }
++}
++
++// The sprites of 4 bits, and those of 8 with 64 or 128 colors. bank: CMDCOLR as Vdp1ReadPriority left it.
++static int birdReadSprite(int mode, u32 address, int w, int h, int SPD, int END, int msb, int priority, int colorcl, int shadow, u32 bank, YglTexture *texture)
++{
++  const int nibbles = mode < 2, row = nibbles ? w / 2 : w, rgb = fixVdp2Regs->SPCTL & 0x20;
++  const u32 start = address & 0x7FFFF, dark = VDP1COLOR(1, 0, priority, 1, 0);
++  u32 *to = texture->textdata, of[256];
++
++  if (mode > 3 || w <= 0 || h <= 0 || (w & 7) || start + (u32)row * h > 0x80000)
++    return 0;
++  const u8 *from = Vdp1Ram + start;
++
++  if (nibbles) {
++    int leaves = 0, takes = 0;       // a pixel that sets priority and mix, one that takes what the last left
++    for (u32 dot = 0; dot < 16; dot++) {
++      if ((dot == 0 && !SPD) || (dot == 15 && !END)) { of[dot] = 0; continue; }
++      if (mode == 0) {
++        const u32 index = dot | (bank & 0xFFF0);
++        of[dot] = msb || (int)index == shadow ? dark : (index & 0x8000) && rgb ? VDP1COLOR(0, colorcl, priority, 0, VDP1COLOR16TO24(index)) : VDP1COLOR(1, colorcl, priority, 0, index);
++        continue;
++      }
++      const u32 index = T1ReadWord(Vdp1Ram, (dot * 2 + bank * 8) & 0x7FFFF);
++      if ((index & 0x8000) && msb) { of[dot] = dark; takes = 1; }
++      else if (index == 0) { of[dot] = VDP1COLOR(1, colorcl, priority, 0, 0); takes = 1; }
++      else if ((index & 0x8000) && rgb) { of[dot] = VDP1COLOR(0, colorcl, 0, 0, VDP1COLOR16TO24(index)); takes = 1; }
++      else {
++        int s = 0, n = 0, p = 0, cc = 0;
++        u16 pixel = index;
++        Vdp1ProcessSpritePixel(fixVdp2Regs->SPCTL & 0xF, &pixel, &s, &n, &p, &cc);
++        of[dot] = s || n ? VDP1COLOR(1, 0, p, 1, 0) : VDP1COLOR(1, cc, p, 0, pixel);
++        leaves = 1;
++      }
++    }
++    if (leaves && takes)
++      return 0;
++
++    const uint8x16x4_t t = vld4q_u8((const u8 *)of);
++    const uint8x16_t end = vdupq_n_u8(END ? 0xFF : 15);
++    for (int i = 0; i < h; i++, from += row, to += w + texture->w) {
++      uint8x16_t ended = vdupq_n_u8(0);
++      int j = 0;
++      for (; j + 16 <= w; j += 16) {
++        const uint8x8_t d = vld1_u8(from + j / 2);
++        const uint8x16_t dots = vcombine_u8(vzip1_u8(vshr_n_u8(d, 4), vand_u8(d, vdup_n_u8(15))), vzip2_u8(vshr_n_u8(d, 4), vand_u8(d, vdup_n_u8(15))));
++        const uint8x16x4_t o = { { vqtbl1q_u8(t.val[0], dots), vqtbl1q_u8(t.val[1], dots), vqtbl1q_u8(t.val[2], dots), vqtbl1q_u8(t.val[3], dots) } };
++        vst4q_u8((u8 *)(to + j), o);
++        ended = vorrq_u8(ended, vceqq_u8(dots, end));
++      }
++      if (j < w) {
++        const uint8x8_t dots = birdNibbles(from + j / 2);
++        const uint8x8x4_t o = { { vqtbl1_u8(t.val[0], dots), vqtbl1_u8(t.val[1], dots), vqtbl1_u8(t.val[2], dots), vqtbl1_u8(t.val[3], dots) } };
++        vst4_u8((u8 *)(to + j), o);
++        ended = vorrq_u8(ended, vcombine_u8(vceq_u8(dots, vget_low_u8(end)), vdup_n_u8(0)));
++      }
++      if (vmaxvq_u8(ended)) birdEndedRow(to, from, w, 1, of);
++    }
++  }
++  else {
++    const u32 mask = mode == 2 ? 0x3F : 0x7F, base = bank & 0xFFFF & ~mask, color = VDP1COLOR(1, colorcl, priority, 0, base);
++    int known = 0;
++    if (!msb && (base & 0x8000) && rgb)
++      return 0;
++    // The one number that is a shadow, if this bank has it
++    const int dim = !msb && ((u32)shadow & ~mask) == base;
++    const uint32x4_t all = vdupq_n_u32(msb ? dark : color), low = vdupq_n_u32(msb ? 0 : mask), solid = vdupq_n_u32(SPD ? 0xFFFFFFFF : 0);
++    const uint32x4_t dims = vdupq_n_u32(dim ? VDP1COLOR(1, colorcl, priority, 0, (u32)shadow) : 0), darks = vdupq_n_u32(dark);
++    const uint8x8_t end = vdup_n_u8(0xFF);
++    for (int i = 0; i < h; i++, from += w, to += w + texture->w) {
++      uint8x8_t ended = vdup_n_u8(0);
++      for (int j = 0; j < w; j += 8) {
++        const uint8x8_t dots = vld1_u8(from + j);
++        const uint16x8_t wide = vmovl_u8(dots);
++        uint32x4_t n[2] = { vmovl_u16(vget_low_u16(wide)), vmovl_high_u16(wide) };
++        for (int k = 0; k < 2; k++) {
++          uint32x4_t v = vorrq_u32(vandq_u32(n[k], low), all);
++          if (dim) v = vbslq_u32(vceqq_u32(v, dims), darks, v);
++          vst1q_u32(to + j + k * 4, vandq_u32(v, vorrq_u32(vtstq_u32(n[k], n[k]), solid)));
++        }
++        ended = vorr_u8(ended, vceq_u8(dots, end));
++      }
++      if (!END && vmaxv_u8(ended)) {
++        if (!known) {
++          for (u32 dot = 0; dot < 255; dot++)
++            of[dot] = dot == 0 && !SPD ? 0 : msb || (int)((dot & mask) | base) == shadow ? dark : VDP1COLOR(1, colorcl, priority, 0, (dot & mask) | base);
++          of[255] = 0;
++          known = 1;
++        }
++        birdEndedRow(to, from, w, 0, of);
++      }
++    }
++  }
++  texture->textdata = to;
++  return 1;
++}
+--- a/yabause/src/vidogl.c
++++ b/yabause/src/vidogl.c
+@@ -561,6 +561,11 @@
+   return color;
+ }
+ 
++#if defined(__aarch64__) && !defined(BIRD_OLD_DRAWING)
++#define BIRD_DRAWING
++#include "bird_draw.h"
++#endif
++
+ static void FASTCALL Vdp1ReadTexture(vdp1cmd_struct *cmd, YglSprite *sprite, YglTexture *texture)
+ {
+   int shadow = 0;
+@@ -600,6 +605,11 @@
+ 
+   Vdp1ReadPriority(cmd, &priority, &colorcl, &nromal_shadow);
+ 
++#ifdef BIRD_DRAWING
++  if (birdReadSprite((cmd->CMDPMOD >> 3) & 0x7, charAddr, sprite->w, sprite->h, SPD, END, MSB_SHADOW, priority, colorcl, nromal_shadow, cmd->CMDCOLR, texture))
++    return;
++#endif
++
+   switch ((cmd->CMDPMOD >> 3) & 0x7)
+   {
+   case 0:
+@@ -2072,6 +2082,11 @@
+ {
+   int i, j;
+ 
++#ifdef BIRD_DRAWING
++  if (info->char_bank[0] && info->char_bank[1] && info->char_bank[2] && info->char_bank[3] && birdDrawTile(info, texture))
++    return;
++#endif
++
+   switch (info->colornumber)
+   {
+   case 0: // 4 BPP
+@@ -2215,6 +2230,11 @@
+     return;
+   }
+ 
++#ifdef BIRD_DRAWING
++  if (birdDrawTile(info, texture))
++    return;
++#endif
++
+   switch (info->colornumber)
+   {
+   case 0: // 4 BPP
