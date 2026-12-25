@@ -1,0 +1,166 @@
+GLideN64: pictures go to and from the console's memory sixteen pixels at a time.
+
+Games that read the finished picture have it copied into the console's memory and back for every picture, 16 bits a
+pixel, and both loops went one by one because the console keeps its pixels in swapped pairs. The vector unit turns
+sixteen around at once. An empty pixel still leaves what is in the memory. Odd first pixels and the last few go one by
+one, as does everything with GLI_PIXEL_BY_PIXEL defined.
+
+Check: tools/cloud/check-n64-pixels.py.
+
+--- a/mupen64plus-video-gliden64/src/RdramWrite.c
++++ b/mupen64plus-video-gliden64/src/RdramWrite.c
+@@ -2,6 +2,10 @@
+ #include <string.h>
+ 
+ #include <retro_inline.h>
++#if defined(__aarch64__) && !defined(GLI_PIXEL_BY_PIXEL)
++#include <arm_neon.h>
++#define EIGHTS
++#endif
+ 
+ #include "Types.h"
+ #include "N64.h"
+@@ -36,7 +40,7 @@
+ /* One loop per format with its conversion inlined, so a pixel costs no
+  * call. A copy starting mid-row writes the rest of that row first; an
+  * odd start backs up a pixel to keep the swapped pairs whole */
+-#define DEFINE_WRITE(name, TSrc, TDst, XOR, TEST, CONV) \
++#define DEFINE_WRITE(name, TSrc, TDst, XOR, TEST, CONV, MANY) \
+ void name(const TSrc *_src, const gli_rdram_write *_w) \
+ { \
+ 	TDst *dst = (TDst *)(RDRAM + _w->startAddress); \
+@@ -53,7 +57,9 @@
+ 		for (x = chunkStart; x < _w->width; x += n) { \
+ 			n = _w->width - x < FETCH ? _w->width - x : FETCH; \
+ 			fetch(row, _src + x, n * sizeof(TSrc)); \
+-			for (i = 0; i < n; ++i) { \
++			i = MANY(dst, numStored, row, n); \
++			numStored += i; \
++			for (; i < n; ++i) { \
+ 				c = row[i]; \
+ 				if (c != (TEST)) \
+ 					dst[numStored ^ (XOR)] = CONV(c); \
+@@ -68,7 +74,7 @@
+ 		for (x = 0; x < end; x += n) { \
+ 			n = end - x < FETCH ? end - x : FETCH; \
+ 			fetch(row, _src + x + y * _w->srcStride, n * sizeof(TSrc)); \
+-			for (i = 0; i < n; ++i) { \
++			for (i = MANY(dst, x + dsty * _w->width, row, n); i < n; ++i) { \
+ 				c = row[i]; \
+ 				if (c != (TEST)) \
+ 					dst[(x + i + dsty * _w->width) ^ (XOR)] = CONV(c); \
+@@ -103,6 +109,38 @@
+ }
+ 
+ #define TO_R8(c) (c)
++#define ONE_BY_ONE(dst, at, row, n) 0
++
++/* The same sixteen pixels at a time, for a picture whose pairs start at an
++ * even pixel: how many it did, the rest go one by one. A pixel that stays
++ * is written back as it was read. */
++static INLINE u32 rgba16_many(u16 *_dst, u32 _at, const u32 *_row, u32 _n)
++{
++	u32 i = 0;
++#ifdef EIGHTS
++	if (_at & 1)
++		return 0;
++	for (_dst += _at; i + 16 <= _n; i += 16, _dst += 16) {
++		const uint8x16x4_t p = vld4q_u8((const u8 *)(_row + i));
++		const uint8x16_t a = vtstq_u8(p.val[3], p.val[3]);
++		const uint8x16_t any = vorrq_u8(vorrq_u8(p.val[0], p.val[1]), p.val[2]);
++		const uint8x16_t put = vorrq_u8(vtstq_u8(any, any), a);
++		uint16x8_t lo = vshll_n_u8(vget_low_u8(p.val[0]), 8);
++		uint16x8_t hi = vshll_n_u8(vget_high_u8(p.val[0]), 8);
++		lo = vsriq_n_u16(lo, vshll_n_u8(vget_low_u8(p.val[1]), 8), 5);
++		hi = vsriq_n_u16(hi, vshll_n_u8(vget_high_u8(p.val[1]), 8), 5);
++		lo = vsriq_n_u16(lo, vshll_n_u8(vget_low_u8(p.val[2]), 8), 10);
++		hi = vsriq_n_u16(hi, vshll_n_u8(vget_high_u8(p.val[2]), 8), 10);
++		lo = vsriq_n_u16(lo, vreinterpretq_u16_u8(vzip1q_u8(a, a)), 15);
++		hi = vsriq_n_u16(hi, vreinterpretq_u16_u8(vzip2q_u8(a, a)), 15);
++		lo = vbslq_u16(vreinterpretq_u16_u8(vzip1q_u8(put, put)), lo, vrev32q_u16(vld1q_u16(_dst)));
++		hi = vbslq_u16(vreinterpretq_u16_u8(vzip2q_u8(put, put)), hi, vrev32q_u16(vld1q_u16(_dst + 8)));
++		vst1q_u16(_dst, vrev32q_u16(lo));
++		vst1q_u16(_dst + 8, vrev32q_u16(hi));
++	}
++#endif
++	return i;
++}
+ 
+ u16 gli_depth_to_n64(f32 _z)
+ {
+@@ -121,10 +159,10 @@
+ 	return zLUT[idx];
+ }
+ 
+-DEFINE_WRITE(gli_rdram_write_rgba32, u32, u32, 0, 0, to_rgba32)
+-DEFINE_WRITE(gli_rdram_write_rgba16, u32, u16, 1, 0, to_rgba16)
+-DEFINE_WRITE(gli_rdram_write_r8, u8, u8, 3, 0, TO_R8)
+-DEFINE_WRITE(gli_rdram_write_depth, f32, u16, 1, 2.0f, gli_depth_to_n64)
++DEFINE_WRITE(gli_rdram_write_rgba32, u32, u32, 0, 0, to_rgba32, ONE_BY_ONE)
++DEFINE_WRITE(gli_rdram_write_rgba16, u32, u16, 1, 0, to_rgba16, rgba16_many)
++DEFINE_WRITE(gli_rdram_write_r8, u8, u8, 3, 0, TO_R8, ONE_BY_ONE)
++DEFINE_WRITE(gli_rdram_write_depth, f32, u16, 1, 2.0f, gli_depth_to_n64, ONE_BY_ONE)
+ 
+ void gli_rdram_write_white(u32 _address, u32 _size)
+ {
+--- a/mupen64plus-video-gliden64/src/RdramToColor.c
++++ b/mupen64plus-video-gliden64/src/RdramToColor.c
+@@ -1,6 +1,10 @@
+ #include <string.h>
+ 
+ #include <retro_inline.h>
++#if defined(__aarch64__) && !defined(GLI_PIXEL_BY_PIXEL)
++#include <arm_neon.h>
++#define EIGHTS
++#endif
+ 
+ #include "Types.h"
+ #include "N64.h"
+@@ -71,6 +75,38 @@
+ 	_m->bits[word] |= 1u << (bit & 31);
+ }
+ 
++/* A row's pixels from @_at on, sixteen at a time, all below @_bound: how
++ * many it did, the rest go one by one. The pairs start at an even pixel. */
++static u32 rgba16_many(const u16 *_src, u32 _at, u32 _bound, u32 *_dst, u32 _n, int _fullAlpha, u32 *_any)
++{
++	u32 i = 0;
++#ifdef EIGHTS
++	const uint8x16_t full = vdupq_n_u8(_fullAlpha ? 0xFF : 0);
++	uint16x8_t any = vdupq_n_u16(0);
++	if ((_at & 1) || _at >= _bound)
++		return 0;
++	if (_n > _bound - _at)
++		_n = _bound - _at;
++	for (; i + 16 <= _n; i += 16) {
++		const uint16x8_t lo = vrev32q_u16(vld1q_u16(_src + _at + i));
++		const uint16x8_t hi = vrev32q_u16(vld1q_u16(_src + _at + i + 8));
++		uint8x16x4_t p;
++		any = vorrq_u16(any, vorrq_u16(lo, hi));
++		p.val[0] = vuzp2q_u8(vreinterpretq_u8_u16(lo), vreinterpretq_u8_u16(hi));
++		p.val[1] = vshrn_high_n_u16(vshrn_n_u16(lo, 3), hi, 3);
++		p.val[2] = vuzp1q_u8(vreinterpretq_u8_u16(lo), vreinterpretq_u8_u16(hi));
++		p.val[3] = vorrq_u8(vtstq_u8(p.val[2], vdupq_n_u8(1)), full);
++		p.val[2] = vshlq_n_u8(p.val[2], 2);
++		p.val[0] = vsriq_n_u8(p.val[0], p.val[0], 5);
++		p.val[1] = vsriq_n_u8(p.val[1], p.val[1], 5);
++		p.val[2] = vsriq_n_u8(p.val[2], p.val[2], 5);
++		vst4q_u8((u8 *)(_dst + i), p);
++	}
++	*_any |= vmaxvq_u16(any);
++#endif
++	return i;
++}
++
+ int gli_r2c_copy_image(u32 _address, u32 _size, u32 *_dst, u32 _width, u32 _height, int _fullAlpha)
+ {
+ 	u32 any = 0;
+@@ -79,7 +115,7 @@
+ 		const u16 *src = (const u16 *)(RDRAM + _address);
+ 		const u32 bound = (RDRAMSize + 1 - _address) >> 1;
+ 		for (y = 0; y < _height; ++y) {
+-			for (x = 0; x < _width; ++x) {
++			for (x = rgba16_many(src, y * _width, bound, _dst + y * _width, _width, _fullAlpha, &any); x < _width; ++x) {
+ 				const u32 idx = (x + y * _width) ^ 1;
+ 				u32 col;
+ 				if (idx >= bound)
