@@ -688,3 +688,40 @@ static void look_service(void) {
     ts.next = now + TS_FRAME_MS;
     ts_ride_frame();
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+
+/* A board of stops as on the train: one line runs down it, and the chosen stop
+ * is filled. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 42 + v->count * 15, x0 = 40, x1 = 200, top = (TS_H - h) / 2, bottom = top + h;
+    u32 *back = (u32 *)(void *)fb; /* what the panel covers, kept meanwhile */
+    for (int i = 0; i < TS_W * TS_H; i++) back[i] = ts_frame[i];
+    ts_box(ts_frame, x0 - 2, top - 2, x1 - x0 + 4, h + 4, TS_WARM, 256U);
+    ts_box(ts_frame, x0, top, x1 - x0, h, TS_PANEL, 256U);
+    ts_box(ts_frame, x0 + 8, top + 18, x1 - x0 - 16, 1, TS_QUIET, 256U);
+    ts_box(ts_frame, x0 + 9, top + 28, 1, (v->count - 1) * 15 + 1, TS_WARM, 256U);
+    (void)ts_text(x0 + 10, top + 8, v->title, TS_WARM, 14);
+    if (v->battery[0]) (void)ts_text_end(x1 - 10, top + 8, v->battery, TS_QUIET);
+    for (int row = 0; row < v->count; row++) {
+        int y = top + 22 + row * 15, lit = row == v->at, end = x1 - 14;
+        u32 tone = lit ? TS_INK : TS_TEXT;
+        if (lit) ts_box(ts_frame, x0 + 13, y, x1 - x0 - 21, 14, TS_BAR, 256U);
+        ts_box(ts_frame, x0 + 7, y + 4, 5, 5, lit ? TS_BAR : TS_WARM, 256U);
+        if (!lit) ts_box(ts_frame, x0 + 8, y + 5, 3, 3, TS_PANEL, 256U);
+        if (row == v->light) {
+            end = ts_text_end(end, y + 3, ">", tone) - 3;
+            end = ts_text_end(end, y + 3, v->value, tone) - 3;
+            end = ts_text_end(end, y + 3, "<", tone) - 4;
+        }
+        (void)ts_text(x0 + 16, y + 3, v->label[row], tone, (end - x0 - 16) / 6);
+    }
+    int x = ts_text(x0 + 10, bottom - 14, "A ", TS_WARM, 3);
+    x = ts_text(x, bottom - 14, v->open, TS_QUIET, 10) + 10;
+    x = ts_text(x, bottom - 14, "B ", TS_WARM, 3);
+    (void)ts_text(x, bottom - 14, v->back, TS_QUIET, 10);
+    struct quick_rect at = {x0 - 4, top - 4, x1 + 4, bottom + 4};
+    quick_art3(ts_frame, TS_W, at);
+    for (int i = 0; i < TS_W * TS_H; i++) ts_frame[i] = back[i];
+    return (struct quick_rect){0, 0, 0, 0};
+}

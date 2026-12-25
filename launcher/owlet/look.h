@@ -4,3 +4,5 @@
 #define LOOK_CODE "owlet/owlet.h"
 #define LOOK_PICTURES 1
 #define LOOK_FILM_COST(wave) ((wave) ? ow_tick_frame() : (ow_forget(), (void)look_frame()))
+/* The quick panel in the look's own drawing. */
+#define LOOK_PANEL_DRAWS 1
