@@ -359,6 +359,15 @@ class Ready(unittest.TestCase):
             check("unpack", one, two)
             lease.unlink()
 
+        # The switch of the next part is looked at once, here.
+        switch, mark = self.root/"storage/bird-data/Bird/dev/emulator-ahead", self.root/"run/bird/ahead-on"
+        self.assertFalse(mark.exists())
+        switch.parent.mkdir(parents=True, exist_ok=True)
+        switch.touch()
+        self.assertEqual(self.run_tool("unpack").returncode, 0)
+        self.assertFalse(mark.exists())
+        self.assertEqual(self.run_tool("last").returncode, 0)
+        self.assertTrue(mark.exists())
         # A console somebody rests on: its lines alone, as long as the menu's wish lies there
         # and no game starts, and only into free memory.
         wish = self.root/"run/bird/ahead"

@@ -187,7 +187,7 @@ Being cancelled matters in two rows only: the last one, which already stops for 
 
 ### An emulator before its game is chosen
 
-Written for the build after 20 and **off**: only a card with the file `Bird/dev/emulator-ahead` on BIRD-DATA has it. On no handheld yet.
+Written for the build after 20 and **off**: only a card with the file `Bird/dev/emulator-ahead` on BIRD-DATA has it, from the next start on. On no handheld yet.
 
 **What there is to gain** (C, 2026-12-25, first start with nothing in memory, the emulator as a part, without against with its files read before):
 
@@ -208,6 +208,7 @@ included, and mounts its part. `bird-ready ahead` then reads its files at idle p
 | Limit | How it is held |
 | --- | --- |
 | Nothing before applications are ready | PID 1 starts it only after `bird-last-game` |
+| Off means off | `bird-last-game` looks for the switch once, at the start, and leaves the mark `/run/bird/ahead-on` in memory. The menu and PID 1 look only for the mark, so a card that hangs holds up neither |
 | Never in the way of the menu | One wake-up more for each rest, none while idle. Idle priority for card and CPU. The menu does nothing but one small write in RAM |
 | A game or app chosen meanwhile | The menu takes the file away as it leaves. The reader looks for it before every block, so at most one block is still read. A launch that needs the same part waits for its mount, and never mounts twice |
 | One console at a time | A new wish ends the reader of the one before. Each console is asked for once until the next menu |
@@ -215,8 +216,9 @@ included, and mounts its part. `bird-ready ahead` then reads its files at idle p
 | Parts that can be deleted | A deleted or damaged part is not mounted. Deleting one leaves the menu first, which ends the reader, and a mounted part without a reader can be let go |
 
 **What it costs with the file:** the first rest on each console reads its emulator from the card once, PSP and three small ones together 20.2 MB, so about 0.9 s of card in the background
-on C (E). The second reads and starts nothing. A new menu after a game asks again, and finds the files in memory (G). About 0.65 MB of kernel memory stays for each part mounted, until power off (C). The menu program is 680 bytes larger, 337 packed,
-on every card (clang 18), about 0.015 ms at start (E). Without the file each rest on a new console costs PID 1 one lookup.
+on C (E). The second reads and starts nothing. A new menu after a game asks again, and finds the files in memory (G). About 0.65 MB of kernel memory stays for each part mounted, until power off (C). The menu program is 800 bytes larger, 432 packed,
+on every card (clang 18), about 0.02 ms at start (E). Without the file each rest on another console costs the menu one wake-up
+and one lookup in memory, and the start one lookup on the card.
 
 `bird-last-game` is on in every build and reads the same list, so DraStic's three new lines there also help a DS game that was played last.
 

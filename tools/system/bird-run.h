@@ -491,7 +491,7 @@ static int attach_after_start(void)
 /* Somebody rests on a console's games (launcher/bird-ahead.h) and the file names
  * one of them. Have its part mounted and its emulator in memory before a game is
  * chosen. bird-ready reads, and it and this stop once the menu has taken the file
- * away. Only with the file Bird/dev/emulator-ahead (bird-init.h). */
+ * away. Only with /run/bird/ahead-on (bird-init.h). */
 #ifndef BIRD_READY
 #define BIRD_READY "/usr/bin/bird-ready"
 #endif

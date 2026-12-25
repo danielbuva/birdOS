@@ -398,7 +398,7 @@ yet.
   **It passes when** `ahead` brings PSP's first picture at least 0.25 s forward, `early` is no later than `none` for any game, `other` is no later than Game Boy's own
   `none`, `again` reads nothing from the card, and with the reader beside them the middle of the sleeps is not later and a 32 KB read waits at most 10 ms more.
 
-  With a build that has it: put the file `Bird/dev/emulator-ahead` on BIRD-DATA, rest on PSP for two seconds, start a game. `/run/bird/log/init` says `bird-ahead start`
+  With a build that has it: put the file `Bird/dev/emulator-ahead` on BIRD-DATA, start again (it is read once at the start), rest on PSP for two seconds, start a game. `/run/bird/log/init` says `bird-ahead start`
   once for each console, and `/proc/mounts` has the part. Scroll the list with box art while it reads. Delete an emulator right after resting on it: no refusal.
 
 ## 4. Checks kept with their subject

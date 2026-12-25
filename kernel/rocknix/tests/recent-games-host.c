@@ -1619,6 +1619,7 @@ static void ahead_first(void) { expect_ahead(ahead_games[0]); wakeups = 0; }
 static void ahead_second(void) { expect_ahead(ahead_games[1]); }
 static void ahead_quiet(void) { expect(!card->command[0], "bird-ahead was started"); }
 static void ahead_still(void) { ahead_quiet(); expect(wakeups <= 1, "the menu woke for a console it had asked for"); }
+static void ahead_reset(void) { wakeups = 0; }
 static void at_console(u32 which) {
     view = VIEW_GAMES;
     active_system = catalog_entry_system(ahead_games[which]);
@@ -1647,6 +1648,11 @@ static void ahead(void) {
     ahead_games[1] = catalog_system_first(catalog_entry_system(0U) + 1U);
     scenario = "an emulator got ready";
     new_card();
+    /* Without the mark in /run nothing is asked, and each rest looks once. */
+    RUN(0, {6000, at_consoles}, {6500, ahead_quiet}, {6501, ahead_reset}, {9000, ahead_still},
+        {9001, at_second_console}, {9900, ahead_quiet}, {9901, done});
+    new_card();
+    put("ahead-on", "");
     /* Resting asks, once. Other games of the list and the same list again don't. */
     RUN(ACTION_LAUNCH, {6000, at_first_console}, {6390, ahead_quiet}, {6410, ahead_first}, {6500, press_down},
         {7900, press_down}, {8000, no_console}, {9000, at_first_console}, {9990, ahead_quiet},
@@ -1655,15 +1661,18 @@ static void ahead(void) {
     expect(!find("ahead", 0), "the wish outlived the menu");
     /* The next menu may ask again: what a game pushed out comes back. */
     restart();
+    put("ahead-on", "");
     memset(card->command, 0, sizeof(card->command));
     RUN(0, {6000, at_first_console}, {6410, ahead_first}, {9000, ahead_quiet}, {9001, done});
     /* Flicking through the consoles asks only for the one where it ends. */
     restart();
+    put("ahead-on", "");
     memset(card->command, 0, sizeof(card->command));
     RUN(0, {6000, at_consoles}, {6300, press_down}, {6600, press_down}, {6900, press_down}, {7290, ahead_quiet},
         {7310, ahead_flicked}, {9000, ahead_still}, {9001, done});
     /* Pages without games never ask. */
     restart();
+    put("ahead-on", "");
     RUN(0, {6000, no_console}, {9000, ahead_quiet}, {9001, done});
     printf("ok - an emulator is asked for once, after a rest, and the wish goes with the menu\n");
 }
