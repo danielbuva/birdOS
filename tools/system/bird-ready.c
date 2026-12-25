@@ -731,6 +731,7 @@ static void in_memory(const char *name, size_t each, bool last, const char *part
 {
     static char block[128 << 10];
     struct stat st;
+    if (give_way()) return;
     int file = open(path(name), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
     if (file < 0)
         return;
