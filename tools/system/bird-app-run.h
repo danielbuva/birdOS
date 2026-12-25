@@ -414,14 +414,15 @@ static bool hook_marked(char *const *f, const char *event)
 
 /* One program after the other, each with its own limit. In the group, and with
  * mounts of its own: what it mounts goes with its last process, so the next game
- * and the menu after it find nothing left. What others unmount goes here too. */
+ * and the menu after it find nothing left. Private: what others unmount meanwhile
+ * stays here until this ends, a minute for each program at most. */
 static _Noreturn void hook_programs(const char *event, const char *argument, int seconds)
 {
     static char list[APP_LIST_TEXT + 1];
     static struct package p;
     char line[600], *f[APP_FIELDS];
     const char *at = list;
-    if (!app_list(list) || unshare(CLONE_NEWNS) || mount(NULL, "/", NULL, MS_REC | MS_SLAVE, NULL))
+    if (!app_list(list) || unshare(CLONE_NEWNS) || mount(NULL, "/", NULL, MS_REC | MS_PRIVATE, NULL))
         _exit(0);
     while (app_line(&at, "on", line, sizeof(line), f)) {
         if (!hook_marked(f, event) || package_open(&p, f[1], NULL) != PACKAGE_READY || !package_folders(&p))
