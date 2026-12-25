@@ -83,9 +83,11 @@ The one thing that is frozen between the two. Agreed on 2026-12-25 with the thre
     is never taken for a broken one. No selector that names a kernel at all counts like the word.
   - With it two things lead there. The selected `START` is proven bad (missing, damaged, refused). Or three tries are used up, because `START` can't be read or U-Boot can't start the build.
     Never an unfinished start alone, because switching off says nothing about the build.
-  - It comes before U-Boot, or before the light where U-Boot is no way out. Its start writes the count 4, read back. After that a bad `START` leads to U-Boot, and nothing comes back to the spare by itself.
-    U-Boot makes the 4 a 3 and, if it can't start the build, stops with the light. **A person's next switch-on may take the spare again,** because the last one may just have been switched off
-    too early ([model](../tools/loader-model/README.md): without that a good spare was lost). With a spare that hangs, each switch-on ends at U-Boot or at the light, never in a loop.
+  - It comes before U-Boot, or before the light where U-Boot is no way out. Its start writes the count 4, read back. **The spare gets one turn per chain.** A chain ends when a build runs, when
+    U-Boot hands over to Linux, or when the start stops and waits for a person. After that a bad `START` may lead to it again, also at 3: the spare may only have been switched off too early, and without this a good one was lost
+    ([model](../tools/loader-model/README.md)). With a spare that hangs, each switch-on gives it one turn, then U-Boot, which starts the build or blinks. At most 7 starts, then a person.
+  - **Known limit, not from the split and in today's loader too:** U-Boot clears the count right before Linux. If `START` is damaged and that build's Linux panics each time, `panic=5` restarts it without end.
+    A spare that runs ends it. It takes two faults in a build that has run before, so U-Boot stays as it is.
   - Missing, empty, damaged, without a `START` of its own, or a word that doesn't take the 4: as if there were none, without a restart.
   - Not in a new build's try, not for a selector that a person changed, and not if the clock chip keeps no count.
   - **For whoever writes it later:** only a build that reached its menu and cleared the count, with `bird.unfinished=1` in its line. Delete it, synced, before that build is deleted.
