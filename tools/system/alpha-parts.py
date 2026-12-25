@@ -44,6 +44,22 @@ for _line in Path(__file__).with_name("cores.lock").read_text().splitlines():
     if _source == "." and _core not in ("fbneo", "mame2003_plus", "scummvm"):
         PARTS["core-" + _core.replace("_", "-")] = (True, "zstd", ("retroarch",),
                                                     (f"usr/lib/libretro/{_core}_libretro.so",))
+# Which emulators leave SYSTEM, until dani has chosen (docs/CHOICES.md). "parts"
+# takes out every one; "retroarch-in-system" keeps RetroArch's program; with
+# "in-system" the ones that are one program or core stay and can be switched off.
+LAYOUT = "parts"
+
+
+def lay_out(parts, layout):
+    keeps = {
+        "parts": lambda name: False,
+        "retroarch-in-system": lambda name: name == "retroarch",
+        "in-system": lambda name: name in ("retroarch", "mpv", "openbor") or name.startswith("core-"),
+    }[layout]
+    return {name: (False, *row[1:]) if keeps(name) else row for name, row in parts.items()}
+
+
+PARTS = lay_out(PARTS, LAYOUT)
 # A part may link into these and do without them: the link then leads nowhere.
 MAY_LACK = {"scummvm": ("scummvm-cjk", "scummvm-ultima")}
 MOUNT_ROOT = "/run/bird/packs"

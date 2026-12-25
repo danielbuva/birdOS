@@ -365,12 +365,15 @@ static bool request_parts(const struct game *g)
     }
     /* OpenBOR's runner is the script's, so it has no tuple here. */
     if (!g->tuple)
-        return strncmp(g->path, ROMS "OPENBOR/", sizeof(ROMS "OPENBOR/") - 1) || part_needed("openbor");
+        return strncmp(g->path, ROMS "OPENBOR/", sizeof(ROMS "OPENBOR/") - 1) ||
+               (part_needed("openbor") && emulator_wanted("OpenBOR"));
     char core[64];
     const char *name = tuple_part(g->tuple, core, sizeof(core));
     if (!strcmp(g->tuple->program, "retroarch") && !part_needed("retroarch"))
         return false;
     if (name && !part_needed(name))
+        return false;
+    if (!strcmp(g->tuple->program, "retroarch") && !emulator_wanted(g->tuple->core))
         return false;
     if (name && !strcmp(name, "scummvm"))
         scummvm_extras();

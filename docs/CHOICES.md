@@ -47,6 +47,17 @@ the menu.
 
 dani, 2026-12-24, for builds after 20. Built on a branch, in no build.
 
+Which layout ships is dani's choice, still open. `LAYOUT` in
+[alpha-parts.py](../tools/system/alpha-parts.py) holds it, and the card page follows:
+
+| `LAYOUT` | In SYSTEM | A left-out emulator |
+| --- | --- | --- |
+| `parts` | no emulator below | is not on the card |
+| `retroarch-in-system` | RetroArch's program | is not on the card; a card with none keeps RetroArch (about 5 MB, an estimate) |
+| `in-system` | RetroArch, the player, OpenBOR, the single cores | stays on the card and is switched off: its games ask, and switching it on downloads nothing |
+
+The rest of this section describes `parts`. Once chosen, the other two go.
+
 - Each libretro core is a part of its own, `core-NAME` with hyphens, from `cores.lock`.
   `fbneo` and `mame2003_plus` stay `arcade`, ScummVM stays `scummvm`. OpenBOR is `openbor`.
 - RetroArch's program is the part `retroarch`. It has no row on the page: every core part
