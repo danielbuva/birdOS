@@ -343,7 +343,7 @@ function back(other) {
   $('finish').hidden = !half; $('finish').disabled = !old;
   $('newer').hidden = half || !!other;
 }
-const keepText = own => $('keeptext').textContent = !own ? 'This backup is of another card, so this one is always saved first.' :
+const keepText = own => $('keeptext').textContent = !own ? 'This is not the last backup of this card, so the card is always saved first.' :
   $('keep').checked ? 'Everything you played on it stays in a file of its own.' : 'What is on the card now, with everything you played on it, will be gone for good.';
 $('keep').onchange = () => keepText(true);
 $('restore').onclick = () => { picked = null; seen.backups = []; back(true); };
