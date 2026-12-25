@@ -81,8 +81,7 @@ static inline u32 pg_mix(u32 under, u32 over, u32 share) {
 }
 
 static u32 pg_root(u32 value) {
-    u32 r = 0U, bit = 1U << 30;
-    while (bit > value) bit >>= 2;
+    u32 r = 0U, bit = value ? 1U << ((31U - (u32)__builtin_clz(value)) & ~1U) : 0U;
     for (; bit; bit >>= 2) {
         if (value >= r + bit) value -= r + bit, r = (r >> 1) + bit;
         else r >>= 1;
@@ -93,29 +92,58 @@ static u32 pg_root(u32 value) {
 /* How much of the pixel at (dx, dy) inside a corner of this radius is inside. */
 static u32 pg_corner(int dx, int dy, int radius) {
     int x = radius * 16 - dx * 16 - 8, y = radius * 16 - dy * 16 - 8;
-    int far = radius * 16 + 8 - (int)pg_root((u32)(x * x + y * y));
+    u32 square = (u32)(x * x + y * y), edge = (u32)(radius * 16 + 8);
+    if (square >= edge * edge) return 0U;
+    if (radius > 0 && square < (edge - 15U) * (edge - 15U)) return 256U;
+    int far = (int)edge - (int)pg_root(square);
     return far <= 0 ? 0U : far >= 16 ? 256U : (u32)far * 16U;
 }
 
 /* A rounded rectangle, one colour fading into another from top to bottom. */
+static inline void pg_run(u32 *out, int count, u32 tone, u32 alpha) {
+    if (!alpha) return;
+    if (alpha >= 256U) {
+        for (int i = 0; i < count; i++) out[i] = tone;
+        return;
+    }
+    u32 keep = 256U - alpha, rb = (tone & 0xff00ffU) * alpha, g = (tone & 0x00ff00U) * alpha;
+    for (int i = 0; i < count; i++) {
+        u32 under = out[i];
+        out[i] = (((under & 0xff00ffU) * keep + rb) >> 8 & 0xff00ffU) |
+                 (((under & 0x00ff00U) * keep + g) >> 8 & 0x00ff00U);
+    }
+}
 static void pg_round(struct pg_rect at, int radius, u32 top, u32 bottom, u32 alpha) {
+    if (at.w <= 0 || at.h <= 0 || !alpha) return;
     if (radius * 2 > at.w) radius = at.w / 2;
     if (radius * 2 > at.h) radius = at.h / 2;
-    for (int row = 0; row < at.h; row++) {
-        int y = at.y + row;
+    if (radius < 0) radius = 0;
+    int left = at.x < 0 ? -at.x : 0, right = at.x + at.w > PW ? PW - at.x : at.w;
+    int from = at.y < 0 ? -at.y : 0, to = at.y + at.h > PH ? PH - at.y : at.h;
+    if (left >= right || from >= to) return;
+    for (int row = from; row < to; row++) {
         int dy = row < radius ? row : at.h - 1 - row < radius ? at.h - 1 - row : -1;
-        u32 tone, *out;
-        if (y < 0 || y >= PH) continue;
-        tone = top == bottom ? top : pg_mix(top, bottom, (u32)row * 256U / (u32)at.h);
-        out = pg_back + (u32)y * PW;
-        for (int column = 0; column < at.w; column++) {
-            int x = at.x + column, dx;
-            u32 a = alpha;
-            if (x < 0 || x >= PW) continue;
-            dx = column < radius ? column : at.w - 1 - column < radius ? at.w - 1 - column : -1;
-            if (dx >= 0 && dy >= 0) a = a * pg_corner(dx, dy, radius) >> 8;
-            if (a >= 256U) out[x] = tone;
-            else if (a) out[x] = pg_mix(out[x], tone, a);
+        u32 tone = top == bottom ? top : pg_mix(top, bottom, (u32)row * 256U / (u32)at.h);
+        u32 *out = pg_back + (u32)(at.y + row) * PW;
+        if (dy < 0) {
+            pg_run(out + (at.x + left), right - left, tone, alpha);
+            continue;
+        }
+        int first = left, end = right < radius ? right : radius;
+        for (; first < end; first++) {
+            u32 a = alpha * pg_corner(first, dy, radius) >> 8;
+            if (a >= 256U) out[at.x + first] = tone;
+            else if (a) out[at.x + first] = pg_mix(out[at.x + first], tone, a);
+        }
+        end = right < at.w - radius ? right : at.w - radius;
+        if (first < end) {
+            pg_run(out + (at.x + first), end - first, tone, alpha);
+            first = end;
+        }
+        for (; first < right; first++) {
+            u32 a = alpha * pg_corner(at.w - 1 - first, dy, radius) >> 8;
+            if (a >= 256U) out[at.x + first] = tone;
+            else if (a) out[at.x + first] = pg_mix(out[at.x + first], tone, a);
         }
     }
 }
@@ -132,30 +160,33 @@ static void pg_card(struct pg_rect at, u32 top, u32 bottom, u32 line) {
 /* A mask stretched to a size, in one colour. */
 static void pg_mask(int x, int y, const u8 *mask, int mask_w, int mask_h, int w, int h,
                     u32 tone, u32 alpha) {
-    u32 step_x, step_y;
     if (w <= 0 || h <= 0 || !alpha) return;
-    step_x = ((u32)mask_w << 16) / (u32)w;
-    step_y = ((u32)mask_h << 16) / (u32)h;
-    for (int row = 0; row < h; row++) {
-        int at = y + row;
-        u32 v, fy;
-        const u8 *upper, *lower;
-        u32 *out;
-        if (at < 0 || at >= PH) continue;
-        v = (u32)row * step_y;
-        fy = v >> 8 & 255U;
-        upper = mask + (v >> 16) * (u32)mask_w;
-        lower = (int)(v >> 16) + 1 < mask_h ? upper + mask_w : upper;
-        out = pg_back + (u32)at * PW;
-        for (int column = 0; column < w; column++) {
-            u32 u, fx, x0, x1, a;
-            if (x + column < 0 || x + column >= PW) continue;
-            u = (u32)column * step_x;
-            fx = u >> 8 & 255U;
-            x0 = u >> 16;
-            x1 = x0 + 1U < (u32)mask_w ? x0 + 1U : x0;
-            a = ((upper[x0] * (256U - fx) + upper[x1] * fx) * (256U - fy) +
-                 (lower[x0] * (256U - fx) + lower[x1] * fx) * fy) >> 16;
+    int left = x < 0 ? -x : 0, right = x + w > PW ? PW - x : w;
+    int from = y < 0 ? -y : 0, to = y + h > PH ? PH - y : h;
+    if (left >= right || from >= to) return;
+    if (mask_w == w && mask_h == h) {
+        for (int row = from; row < to; row++) {
+            const u8 *in = mask + row * w;
+            u32 *out = pg_back + (u32)(y + row) * PW;
+            for (int column = left; column < right; column++) {
+                u32 a = in[column];
+                if (a) out[x + column] = pg_mix(out[x + column], tone, a * alpha >> 8);
+            }
+        }
+        return;
+    }
+    u32 step_x = ((u32)mask_w << 16) / (u32)w;
+    u32 step_y = ((u32)mask_h << 16) / (u32)h;
+    for (int row = from; row < to; row++) {
+        u32 v = (u32)row * step_y, fy = v >> 8 & 255U;
+        const u8 *upper = mask + (v >> 16) * (u32)mask_w;
+        const u8 *lower = (int)(v >> 16) + 1 < mask_h ? upper + mask_w : upper;
+        u32 *out = pg_back + (u32)(y + row) * PW;
+        u32 u = (u32)left * step_x;
+        for (int column = left; column < right; column++, u += step_x) {
+            u32 fx = u >> 8 & 255U, x0 = u >> 16, x1 = x0 + 1U < (u32)mask_w ? x0 + 1U : x0;
+            u32 a = ((upper[x0] * (256U - fx) + upper[x1] * fx) * (256U - fy) +
+                     (lower[x0] * (256U - fx) + lower[x1] * fx) * fy) >> 16;
             if (a) out[x + column] = pg_mix(out[x + column], tone, a * alpha >> 8);
         }
     }
