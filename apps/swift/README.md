@@ -42,7 +42,7 @@ the launcher's 5x7.
 ## Movement
 
 After a press that moved: strokes off a sticker or a row, or a page's title sliding in, five steps of 24 ms. The
-first frame already shows the whole result, so no press waits. To compare on a handheld (dani, 2026-12-24: build
+first frame already shows the whole result, so no press waits. To compare on a handheld (2026-12-24: build
 both, decide afterwards):
 
 | Build | Things move |

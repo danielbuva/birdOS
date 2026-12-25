@@ -2,7 +2,7 @@
 
 A [look](../../docs/FRONTENDS.md#adding-a-look), named after the bird that dives. Home is the sunlit surface and every
 level of the menu lies deeper. A dives, B rises, and the water, the animals and a depth gauge at the right edge say
-where you are. **State: on main, in no build, on no unit.** dani's look at the video is owed.
+where you are. **State: on main, in no build, on no unit.** The owner's look at the video is owed.
 
 | Level | Water | Who lives there |
 | --- | --- | --- |
@@ -31,7 +31,7 @@ A press is drawn in the first frame: the new words stand where they stay, and th
 | `-DLOOK_ANIMATE_AFTER_APPS` | Jumps; dives once applications are ready |
 | `-DGANNET_MOTION=0` | Always jumps (for comparison) |
 
-dani decides between the first two after a handheld has timed them. Both are built by
+The owner decides between the first two after a handheld has timed them. Both are built by
 [the test](../../kernel/rocknix/tests/test-gannet.sh); the other two are in the [trial variants](../../tools/gannet/trial-variants).
 
 ## Cost (computer measurements and estimates, no handheld)
