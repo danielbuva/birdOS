@@ -97,7 +97,7 @@ static bool empty, saving, told_other, told_hold, told_empty;
 /* "power charger" (docs/CHARGER_START.md): a start the cable made. */
 #define CABLE_GONE 10000 /* ms without it, then off */
 /* Such a start not yet woken by hand: whoever sleeps, the cable's end switches off. */
-#define CHARGER RUN "/standby.charger"
+#define CHARGER CHARGER_START_SLEEPER
 static bool charger;
 static volatile sig_atomic_t interrupted;
 static struct snapshot saved;
