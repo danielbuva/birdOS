@@ -82,14 +82,28 @@ static void gn_span(int y, int x0, int x1, u32 tone) {
     if (x1 > gn_x1) x1 = gn_x1;
     if (x0 >= x1) return;
     if (x0 & 1) out[x0++] = tone;
-    for (; x0 + 1 < x1; x0 += 2) *(u64 *)(out + x0) = (u64)tone << 32 | tone;
+    u64 pair = (u64)tone << 32 | tone;
+    xrgb_quad quad = (xrgb_quad)pair << 64 | pair;
+    for (; x0 + 3 < x1; x0 += 4) *(xrgb_quad *)(out + x0) = quad;
+    if (x0 + 1 < x1) { *(u64 *)(out + x0) = pair; x0 += 2; }
     if (x0 < x1) out[x0] = tone;
 }
 
 static void gn_blend(int x, int y, int width, int height, u32 tone, u32 share) {
-    for (int row = y < gn_y0 ? gn_y0 : y; row < y + height && row < gn_y1; row++)
-        for (int at = x < gn_x0 ? gn_x0 : x; at < x + width && at < gn_x1; at++)
-            gn_back[row * GN_W + at] = gn_mix(gn_back[row * GN_W + at], tone, share);
+    int first = x < gn_x0 ? gn_x0 : x, last = x + width < gn_x1 ? x + width : gn_x1;
+    u32 keep = 256U - share, rb = (tone & 0xff00ffU) * share, g = (tone & 0x00ff00U) * share;
+    for (int row = y < gn_y0 ? gn_y0 : y; row < y + height && row < gn_y1; row++) {
+        if (share == 256U) {
+            gn_span(row, first, last, tone & 0xffffffU);
+            continue;
+        }
+        u32 *out = gn_back + (u32)row * GN_W;
+        for (int at = first; at < last; at++) {
+            u32 under = out[at];
+            out[at] = (((under & 0xff00ffU) * keep + rb) >> 8 & 0xff00ffU) |
+                      (((under & 0x00ff00U) * keep + g) >> 8 & 0x00ff00U);
+        }
+    }
 }
 
 static u32 gn_root(u64 value) {
@@ -124,15 +138,43 @@ static void gn_bar(int x, int y, int width, int height, u32 tone, u32 share) {
 
 /* Light that adds to what is there: strongest in the middle, gone at the rim. */
 static void gn_glow(int cx, int cy, int rx, int ry, u32 light, u32 strength) {
-    for (int y = cy - ry < gn_y0 ? gn_y0 : cy - ry; y < cy + ry && y < gn_y1; y++) {
+    int top = cy - ry < gn_y0 ? gn_y0 : cy - ry, bottom = cy + ry < gn_y1 ? cy + ry : gn_y1;
+    int first = cx - rx < gn_x0 ? gn_x0 : cx - rx, last = cx + rx < gn_x1 ? cx + rx : gn_x1;
+    if (top >= bottom || first >= last) return;
+    /* The horizontal distance is identical on every row. Each light level
+     * also has the same colour contribution at every pixel. */
+    u32 dx2[GN_W], added[257];
+    for (int x = first; x < last; x++) {
+        int dx = (x - cx) * 256 / rx;
+        dx2[x - first] = (u32)(dx * dx);
+    }
+    for (u32 f = 0; f <= 256U; f++) {
+        u32 share = (f * f >> 8) * strength >> 8;
+        added[f] = ((light >> 16 & 255U) * share >> 8) << 16 |
+                   ((light >> 8 & 255U) * share >> 8) << 8 |
+                   ((light & 255U) * share >> 8);
+    }
+    int middle = cx < first ? first : cx >= last ? last - 1 : cx;
+    int start = middle, end = middle + 1;
+    for (int y = top; y < bottom; y++) {
         int dy = (y - cy) * 256 / ry;
+        int space = 65536 - dy * dy;
+        if ((int)dx2[middle - first] >= space) continue;
+        /* The squared distances increase outward from the centre. Track the
+         * same positive-coverage interval as the previous row. */
+        while (start < middle && (int)dx2[start - first] >= space) start++;
+        while (start > first && (int)dx2[start - first - 1] < space) start--;
+        while (end > middle + 1 && (int)dx2[end - first - 1] >= space) end--;
+        while (end < last && (int)dx2[end - first] < space) end++;
         u32 *out = gn_back + (u32)y * GN_W;
-        for (int x = cx - rx < gn_x0 ? gn_x0 : cx - rx; x < cx + rx && x < gn_x1; x++) {
-            int dx = (x - cx) * 256 / rx;
-            int left = 65536 - dx * dx - dy * dy;
-            if (left <= 0) continue;
-            u32 f = (u32)left >> 8;
-            out[x] = gn_add(out[x], light, (f * f >> 8) * strength >> 8);
+        for (int x = start; x < end; x++) {
+            int left = space - (int)dx2[x - first];
+            u32 a = added[(u32)left >> 8], under = out[x];
+            u32 rb = (under & 0xff00ffU) + (a & 0xff00ffU);
+            u32 g = (under & 0x00ff00U) + (a & 0x00ff00U);
+            u32 carry = rb & 0x01000100U, gc = g & 0x010000U;
+            out[x] = ((rb | (carry - (carry >> 8))) & 0xff00ffU) |
+                     ((g | (gc - (gc >> 8))) & 0x00ff00U);
         }
     }
 }
@@ -225,10 +267,25 @@ static void gn_sea(int camera) {
             continue;
         }
         u32 behind = gn_mix(open, 0x001a36U, (u32)shade);
-        gn_span(y, 0, 396, behind);
-        for (int step = 0; step < 32; step++)
-            gn_span(y, 396 + step * 4, 400 + step * 4, gn_mix(behind, open, (u32)step * 8U + 4U));
-        gn_span(y, 524, GN_W, open);
+        if (gn_x0 == 0 && gn_x1 == GN_W) {
+            xrgb_quad *out = (xrgb_quad *)(gn_back + (u32)y * GN_W);
+            u64 pair = (u64)behind << 32 | behind;
+            xrgb_quad quad = (xrgb_quad)pair << 64 | pair;
+            for (int i = 0; i < 99; i++) out[i] = quad;
+            for (int step = 0; step < 32; step++) {
+                u32 tone = gn_mix(behind, open, (u32)step * 8U + 4U);
+                pair = (u64)tone << 32 | tone;
+                out[99 + step] = (xrgb_quad)pair << 64 | pair;
+            }
+            pair = (u64)open << 32 | open;
+            quad = (xrgb_quad)pair << 64 | pair;
+            for (int i = 131; i < GN_W / 4; i++) out[i] = quad;
+        } else {
+            gn_span(y, 0, 396, behind);
+            for (int step = 0; step < 32; step++)
+                gn_span(y, 396 + step * 4, 400 + step * 4, gn_mix(behind, open, (u32)step * 8U + 4U));
+            gn_span(y, 524, GN_W, open);
+        }
     }
 }
 
