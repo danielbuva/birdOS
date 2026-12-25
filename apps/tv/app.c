@@ -478,16 +478,37 @@ static unsigned long long cpu_ms(pid_t pid)
     return (user + system) * 1000 / (unsigned long long)sysconf(_SC_CLK_TCK);
 }
 
+/* The number after a word in a small file of the kernel's, or -1. An empty word: the first number. */
+static long long number_in(const char *path, const char *word)
+{
+    char text[4096];
+    FILE *f = fopen(path, "re");
+    size_t n = f ? fread(text, 1, sizeof(text) - 1, f) : 0;
+    if (f)
+        fclose(f);
+    text[n] = 0;
+    const char *at = strstr(text, word);
+    long long number = -1;
+    if (!at || sscanf(at + strlen(word), "%lld", &number) != 1)
+        return -1;
+    return number;
+}
+
 /* One line for the channel that is being left. No name and no address. */
 static void meter_line(void)
 {
     if (!meter.out || !meter.from)
         return;
     long held = kit_now() - meter.from;
+    char status[40];
+    snprintf(status, sizeof(status), "/proc/%d/status", (int)player.pid);
     fprintf(meter.out, "channel=%d picture_ms=%ld held_ms=%ld size=%ldx%ld codec=%s hwdec=%s dropped=%ld late=%ld "
-            "player_cpu_ms=%llu app_cpu_ms=%llu\n", meter.channel, meter.picture, held, meter.width, meter.height,
+            "player_cpu_ms=%llu app_cpu_ms=%llu player_kb=%lld free_kb=%lld temp_mc=%lld cpu_khz=%lld\n", meter.channel, meter.picture, held, meter.width, meter.height,
             *meter.codec ? meter.codec : "-", *meter.hwdec ? meter.hwdec : "-", meter.dropped, meter.late,
-            cpu_ms(player.pid) - meter.player_ticks, cpu_ms(getpid()) - meter.app_ticks);
+            cpu_ms(player.pid) - meter.player_ticks, cpu_ms(getpid()) - meter.app_ticks,
+            number_in(status, "VmRSS:"), number_in("/proc/meminfo", "MemAvailable:"),
+            number_in("/sys/class/thermal/thermal_zone0/temp", ""),
+            number_in("/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq", ""));
     fflush(meter.out);
     meter.from = 0;
 }
