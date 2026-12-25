@@ -29,7 +29,7 @@
 <a class="skip" href="#looks">Skip to the looks</a>
 
 <div id="soon" role="region" aria-label="Coming soon">
-  <p>Coming soon. Nothing downloads yet.</p>
+  <p>Coming soon. Mostly untried on a console.</p>
   <button type="button" id="soon-close" aria-label="Close this notice">&times;</button>
 </div>
 <script>/* Before the page is drawn, so a closed notice doesn't show for a moment. */
@@ -44,7 +44,7 @@
     </header>
 
     <div class="console" id="console">
-      <div class="lid" id="lid"><div class="bezel"><div class="screen" id="screen" tabindex="0" role="application" aria-label="The handheld's screen. Arrow keys move, Enter is A, Backspace is B."></div></div></div>
+      <div class="lid" id="lid"><div class="bezel"><div class="screen" id="screen" tabindex="0" role="application" aria-label="The handheld's screen. Arrow keys move, Enter is A, Backspace is B."></div></div><button type="button" class="up" id="up" hidden>&uarr; Buttons</button></div>
       <div class="base" id="base" role="group" aria-label="Buttons of the handheld">
         <div class="more-keys"><button type="button" data-key="l1">L</button><button type="button" data-key="select">Select</button><button type="button" data-key="start">Start</button><button type="button" data-key="r1">R</button></div>
         <div class="dpad">
@@ -66,7 +66,6 @@
       </div>
       <div class="tiles" id="look-tiles" role="group" aria-label="Looks"></div>
       <p class="acts"><button type="button" class="btn quiet" id="look-more"></button><button type="button" class="btn quiet" id="dice">Surprise me</button></p>
-      <p class="fine" data-soon>Only the original has run on a real console so far.</p>
     </div>
   </section>
 
@@ -75,20 +74,19 @@
     <p class="count"><strong id="count"></strong> <span>systems</span></p>
     <div class="choices" id="choices" role="group" aria-label="Builds to start from"></div>
     <div id="extras" hidden></div>
-    <p class="fine"><span id="tried"></span> <a href="#systems">See them all</a></p>
+    <p class="fine"><a href="#systems">See them all</a></p>
   </section>
 
   <section id="more" class="scene">
     <h2>A little more?</h2>
     <div class="folds">
-      <details id="apps"><summary><b>Apps</b><span id="apps-is"></span></summary><div class="in">
-        <p class="fine" data-soon>None has run on a real console yet.</p>
+      <details id="apps" name="more"><summary><b>Apps</b><span id="apps-is"></span></summary><div class="in">
         <div class="tiles" id="app-tiles"></div><p class="warn" id="app-warn" role="status"></p><div id="app-rest"></div>
         <p class="acts"><button type="button" class="btn quiet" id="app-more"></button></p></div></details>
-      <details id="home"><summary><b>Home screen</b><span id="home-is"></span></summary><div class="in">
+      <details id="home" name="more"><summary><b>Home screen</b><span id="home-is"></span></summary><div class="in">
         <ol id="tiles"></ol>
         <p class="acts"><button type="button" class="btn quiet" id="tiles-reset">Usual order</button></p></div></details>
-      <details id="language"><summary><b>Language</b><span id="language-is"></span></summary><div class="in"><div class="choices" id="tongues" role="group" aria-label="Language"></div></div></details>
+      <details id="language" name="more"><summary><b>Language</b><span id="language-is"></span></summary><div class="in"><div class="choices" id="tongues" role="group" aria-label="Language"></div></div></details>
     </div>
   </section>
 
@@ -107,14 +105,14 @@
 
   <section id="move" class="scene">
     <h2>Bring your games</h2>
-    <p>Your card now runs:</p>
+    <p>Your card runs:</p>
     <div class="chips" id="from" role="group" aria-label="What your card runs now"></div>
     <div class="cards" id="cards" aria-hidden="true">
       <div class="card"><b id="old-card"></b></div><div class="card new"><svg><use href="#bird"/></svg></div>
       <ul><li>Games</li><li>Saves</li><li>Favorites</li><li>Box art</li><li>Music</li></ul>
     </div>
-    <p id="move-says">Games, saves and favorites come along. Your old card is backed up first.</p>
-    <p class="fine"><span data-soon="converter">Not out yet, and no real card has been moved so far.</span> <a href="#moving">How it works</a></p>
+    <p id="move-says">Games, saves and favorites will come along. Your old card gets backed up first.</p>
+    <p class="fine"><a href="#moving">How it works</a></p>
   </section>
 
   <section id="speed" class="scene">
@@ -122,13 +120,13 @@
     <div class="race"><canvas id="race" width="720" height="480" aria-hidden="true"></canvas></div>
     <p class="count"><strong id="clock" aria-live="off">0.00</strong> <span>seconds</span></p>
     <p class="acts"><button type="button" class="btn" id="restart">Restart</button></p>
-    <p class="fine">This plays back the time our own console took. <a href="#q-speed">How we measured</a></p>
+    <p class="fine">Measured on our own console, with the original menu. <a href="#q-speed">How we measured</a></p>
   </section>
 
   <section id="news" class="scene">
     <h2>What's next</h2>
     <div class="next">
-      <article><h3>Play on a TV</h3><p>Written, waiting for its first real screens.</p></article>
+      <article><h3>Play on a TV</h3><p>Your games on the big screen.</p></article>
       <article><h3>Keep the last 30 seconds</h3><p>Something good just happened? Two buttons save it as a video.</p></article>
       <article><h3>Close the lid for days</h3><p>Then go on right where you were.</p></article>
     </div>
@@ -184,7 +182,7 @@
   <ol><li><h2>Look</h2><p>It tells you which system is on the card and what will come along. Nothing has happened yet.</p></li>
   <li><h2>Back up</h2><p>It copies the whole card into one file on your computer and reads that file again to be sure. That needs as much free space as the card holds.</p></li>
   <li><h2>Move</h2><p>Only then does it write over the card. If the computer stops halfway, run it again: the backup has everything.</p></li></ol>
-  <h2>It knows cards from</h2><p>muOS, Knulli, ROCKNIX, Anbernic's own system, and another birdOS card.</p>
+  <h2>It knows cards from</h2><p>muOS, Knulli, ROCKNIX, Anbernic's own system, and another card made here.</p>
   <h2>What comes along</h2>
   <ul><li>Games, with folders, box art and manuals</li><li>Saves from inside your games, where the same emulator is used</li><li>Favorites and collections</li><li>BIOS files and screenshots</li><li>Music, books, films and photos</li></ul>
   <p>Save states, themes and settings stay in the backup. A list tells you about every file that stayed behind and why.</p>

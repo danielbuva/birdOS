@@ -93,10 +93,10 @@
       note.replaceChildren();
       return;
     }
-    text.replaceChildren(h("b", null, B.pkgs[id].name), l.about.replace(/\.+$/, "") + ".");
-    const what = { wait: "Starting it\u2026", live: said || "The real menu, running in your browser. Not on a console.",
-      clip: (birdLooks.has(id) ? "It couldn't start here, so this is a recording." : "A recording.") + (STILL ? " A plays it." : " A pauses it.") }[mode];
-    note.replaceChildren(...[what, l.art && credit(l), birdLooks.has(id) && h("a", { href: "#license-" + id }, "License and source")].filter(Boolean).flatMap((x, i) => i ? [" ", x] : [x]));
+    // One line. What a press did takes its place for as long as it holds.
+    const line = mode === "clip" ? "A recording. " + (STILL ? "A plays it." : "A pauses it.") : said || l.about.replace(/\.+$/, "") + ".";
+    text.replaceChildren(h("b", null, B.pkgs[id].name), h("span", null, line));
+    note.replaceChildren(...[l.art && credit(l), birdLooks.has(id) && h("a", { href: "#license-" + id }, "About this look")].filter(Boolean));
   }
   const credit = l => h("span", null, "Art: ", h("a", Object.assign({ href: l.art_url }, ext), l.art), ".");
   function press(key, down) {
@@ -107,7 +107,7 @@
     if (mode === "menu") { drawSays(); $("says-sr").textContent = menu.says(); }
     else if (mode === "live") { if (had && !said) drawSays(); }
     // A recording takes no other button. The line that says so moves a little.
-    else if (mode === "clip" && key !== "a") { const n = $("says-note"); n.classList.remove("nudge"); void n.offsetWidth; n.classList.add("nudge"); }
+    else if (mode === "clip" && key !== "a") { const n = $("says-text"); n.classList.remove("nudge"); void n.offsetWidth; n.classList.add("nudge"); }
     return did;
   }
   // On a phone the lid stays while the looks go by, and its buttons are out of sight.
@@ -124,8 +124,14 @@
       press(key, down);
       e.preventDefault();
     }));
+    // Out of sight of its buttons, the lid says so and all of it goes back up to them, with the strip above it.
+    const pinned = () => { $("up").hidden = !away(); };
+    window.addEventListener("scroll", pinned, { passive: true });
+    window.addEventListener("resize", pinned);
+    pinned();
+    $("lid").addEventListener("click", () => { if (away()) toTop(); });
     box.addEventListener("click", e => {
-      if (away()) { toTop(); return; }
+      if (away()) return;
       const r = box.getBoundingClientRect();
       if (said) { said = ""; drawSays(); }
       screen.tap((e.clientX - r.left) * 720 / r.width, (e.clientY - r.top) * 480 / r.height);
@@ -133,16 +139,34 @@
     });
     // A button answers when it goes down. Held, a direction repeats.
     all("[data-key]").forEach(b => {
-      let timer = 0;
-      const name = b.dataset.key, up = () => { if (!b.classList.contains("down")) return; clearTimeout(timer); b.classList.remove("down"); press(name, false); };
-      b.addEventListener("pointerdown", e => {
-        if (e.button) return;
-        b.classList.add("down");
-        try { b.setPointerCapture(e.pointerId); } catch (x) { /* it left already */ }
+      // "down": told the screen. "wait": a finger is there, and may still turn out to be scrolling the page.
+      let timer = 0, state = "", from = 0;
+      const name = b.dataset.key;
+      const down = () => {
+        clearTimeout(timer);
+        state = "down";
         press(name, true);
         if (mode === "menu" && /^(up|down|left|right)$/.test(name)) { const again = () => { press(name, true); timer = setTimeout(again, 110); }; timer = setTimeout(again, 380); }
+      };
+      const up = () => { clearTimeout(timer); b.classList.remove("down"); if (state === "down") { state = ""; press(name, false); } state = ""; };
+      b.addEventListener("pointerdown", e => {
+        if (e.button) return;
+        up();
+        b.classList.add("down");
+        try { b.setPointerCapture(e.pointerId); } catch (x) { /* it left already */ }
+        if (e.pointerType !== "touch") { down(); return; }
+        state = "wait"; from = e.clientY;
+        timer = setTimeout(down, 90);
       });
-      ["pointerup", "pointercancel", "lostpointercapture"].forEach(ev => b.addEventListener(ev, up));
+      b.addEventListener("pointermove", e => { if (state === "wait" && Math.abs(e.clientY - from) > 6) up(); });
+      b.addEventListener("pointerup", () => {
+        if (state !== "wait") { up(); return; }
+        // Shorter than the wait: a tap. The look gets a moment to see it.
+        down();
+        clearTimeout(timer);
+        timer = setTimeout(up, 60);
+      });
+      b.addEventListener("pointercancel", up);
       b.addEventListener("contextmenu", e => e.preventDefault());
       // From the keyboard or a screen reader there is only a click.
       b.addEventListener("click", e => { if (e.detail === 0) { press(name, true); press(name, false); } });
@@ -168,7 +192,7 @@
   // Picked with a mouse, a look has the keyboard at once.
   function wear(id, e) {
     if (e && e.detail && matchMedia("(hover: hover)").matches) $("screen").focus({ preventScroll: true });
-    if (!B.wear(id)) $("says-note").textContent = "Too many apps for this look. Take one off first.";
+    if (!B.wear(id)) { said = "Too many apps for this look. Take one off first."; drawSays(); }
   }
   function drawLooks() {
     const q = $("look-find").value.trim().toLowerCase(), open = !$("find").hidden;
@@ -212,7 +236,6 @@
     $("extras").hidden = now !== "custom";
     if (now === "custom") redraw($("extras"), B.catalog.options.filter(o => !B.UNDER[o.id] || B.S.sel.has(B.UNDER[o.id]) || B.S.sel.has(o.id))
       .map(o => toggle("x-" + o.id, NAMES[o.id] || o.name, DESC[o.id] || o.desc, B.S.sel.has(o.id), on => B.part(o.id, on), B.UNDER[o.id])));
-    $("tried").textContent = "We have played " + mine.filter(o => B.tried(o.id)).length + " of them on a real console.";
   }
 
   // ---------- A little more ----------
@@ -233,18 +256,62 @@
     $("home").hidden = !B.offer.parts.menu;
     $("home-is").textContent = B.usual() ? "Usual order" : root(S.tiles[0]) + " first";
     $("tiles-reset").hidden = B.usual();
-    const fixed = B.catalog.menu.fixed;
-    const moveTo = (i, to) => { const t = S.tiles.slice(); [t[i], t[to]] = [t[to], t[i]]; S.tiles = t; B.changed(); };
-    redraw($("tiles"), S.tiles.map((id, i) => h("li", null,
-      h("select", { "data-k": "h-" + i, "aria-label": "Place " + (i + 1), onchange: e => { S.tiles = birdPlans.changeTile(S.tiles, i, e.target.value); B.changed(); } },
-        B.catalog.menu.roots.filter(r => !fixed.includes(id) || S.tiles.includes(r.id)).map(r => h("option", { value: r.id, selected: r.id === id }, r.name + (["create", "tools"].includes(r.id) && !roots.has(r.id) ? " (empty)" : "")))),
-      h("button", { type: "button", "data-k": "u-" + id, "aria-label": root(id) + " up", disabled: !i, onclick: () => moveTo(i, i - 1) }, "\u2191"),
-      h("button", { type: "button", "data-k": "d-" + id, "aria-label": root(id) + " down", disabled: i === S.tiles.length - 1, onclick: () => moveTo(i, i + 1) }, "\u2193"))));
+    // Every place there is. The first ones are on the home screen, the rest are not.
+    const many = S.tiles.length, all = S.tiles.concat(B.catalog.menu.roots.map(r => r.id).filter(id => !S.tiles.includes(id)));
+    redraw($("tiles"), all.map((id, i) => h("li", { class: i < many ? "" : "off" },
+      h("span", { class: "grip", "aria-hidden": "true", onpointerdown: e => drag(e, all, i) }),
+      h("span", { class: "what" }, h("b", null, root(id)), h("small", null, i >= many ? "Not shown" : ["create", "tools"].includes(id) && !roots.has(id) ? "Empty" : "")),
+      h("button", { type: "button", "data-k": "u-" + id, "aria-label": root(id) + " up", disabled: !i || i > many, onclick: () => place(all, i, i - 1) }, "\u2191"),
+      h("button", { type: "button", "data-k": "d-" + id, "aria-label": root(id) + " down", disabled: i >= many || i === many - 1 && (all.length === many || B.catalog.menu.fixed.includes(id)), onclick: () => place(all, i, i + 1) }, "\u2193"))));
 
     const can = B.tongues();
     $("language").hidden = !can.length;
     $("language-is").textContent = B.tongue(S.start);
     redraw($("tongues"), [""].concat(can).map(c => h("button", { type: "button", class: "choice", "data-k": "s-" + c, lang: c || "en", "aria-pressed": String(S.start === c), onclick: () => B.speak(c) }, h("b", null, B.tongue(c)))));
+  }
+
+  // What has to stay on the home screen takes its last place rather than fall off.
+  function place(all, from, to) {
+    const now = all.slice(), many = B.S.tiles.length, must = B.catalog.menu.fixed;
+    now.splice(to, 0, ...now.splice(from, 1));
+    const top = now.slice(0, many);
+    must.filter(id => !top.includes(id)).forEach(id => { const i = top.findLastIndex(t => !must.includes(t) && t !== all[from]); top.splice(i, 1); top.push(id); });
+    if (top.join() === B.S.tiles.join()) { drawMore(); return; }
+    B.S.tiles = top;
+    B.changed();
+  }
+  function drag(e, all, from) {
+    if (e.button) return;
+    e.preventDefault();
+    const grip = e.currentTarget, row = grip.parentNode, rows = [...row.parentNode.children], step = rows[1].offsetTop - rows[0].offsetTop, y = e.clientY;
+    let to = from;
+    grip.setPointerCapture(e.pointerId);
+    row.classList.add("held");
+    const move = ev => {
+      const by = Math.max(-from * step, Math.min((rows.length - 1 - from) * step, ev.clientY - y));
+      to = from + Math.round(by / step);
+      rows.forEach((r, i) => { r.style.translate = "0 " + (i === from ? by : i > from && i <= to ? -step : i < from && i >= to ? step : 0) + "px"; });
+    };
+    const end = ev => {
+      grip.removeEventListener("pointermove", move);
+      ["pointerup", "pointercancel"].forEach(n => grip.removeEventListener(n, end));
+      row.classList.remove("held");
+      rows.forEach(r => { r.style.translate = ""; });
+      if (ev.type === "pointerup" && to !== from) place(all, from, to);
+    };
+    grip.addEventListener("pointermove", move);
+    ["pointerup", "pointercancel"].forEach(n => grip.addEventListener(n, end));
+  }
+  // One group at a time. What was pressed stays under the finger when a long one above it closes.
+  function wireFolds() {
+    const folds = all(".folds > details");
+    folds.forEach(d => d.firstElementChild.addEventListener("click", e => {
+      if (d.open) return;
+      e.preventDefault();
+      const was = d.getBoundingClientRect().top;
+      folds.forEach(o => { o.open = o === d; });
+      window.scrollBy({ top: d.getBoundingClientRect().top - was, behavior: "instant" });
+    }));
   }
 
   // ---------- Your build ----------
@@ -272,7 +339,7 @@
       text(buildName(), 96, 1300);
       color(.85, .07, "#C5CEF2");
       text(line, 46, 1372);
-      text(l && l.art ? "Art: " + l.art.normalize("NFD").replace(/[^ -~]/g, "") : "birdOS for the RG34XX-SP", 30, 1444);
+      text(l && l.art ? "Art: " + l.art.normalize("NFD").replace(/[^ -~]/g, "") : "For the RG34XX-SP", 30, 1444);
     };
     const fonts = document.fonts ? document.fonts.load("40px Launcher").catch(() => {}) : Promise.resolve();
     const still = birdMenu.make(menuData, art, () => {});
@@ -298,7 +365,7 @@
     let p;
     try { p = navigator.clipboard.writeText(link); } catch (e) { p = Promise.reject(e); }
     // The button itself says it worked. Nothing lies over the page.
-    p.then(() => { const was = from.dataset.was = from.dataset.was || from.textContent; from.textContent = "Link copied"; clearTimeout(from.timer); from.timer = setTimeout(() => { from.textContent = was; }, 2500); }, () => showLink(link));
+    p.then(() => { from.classList.add("copied"); clearTimeout(from.timer); from.timer = setTimeout(() => from.classList.remove("copied"), 2500); }, () => showLink(link));
   }
   function share(from) {
     if (!navigator.share) { copy(from, B.link()); return; }
@@ -381,17 +448,20 @@
   function drawBuild() {
     const S = B.S, real = B.real(), acts = [], fine = [], warn = $("build-warn");
     const btn = (k, label, run, quiet) => h("button", { type: "button", class: "btn" + (quiet ? " quiet" : ""), "data-k": k, onclick: run }, label);
+    // Both words are in the button from the start, so nothing moves when they change.
+    const twice = label => h("span", { class: "twice" }, h("span", null, label), h("span", null, "Link copied"));
     const about = size(B.total().file);
     warn.textContent = "";
     $("build-title").textContent = B.guest ? "Theirs" : "Yours";
     document.querySelector(".name").hidden = B.guest;
     if (document.activeElement !== $("build-name")) $("build-name").value = S.name;
     $("link-row").hidden = true;
+    // The one place that says it with the notice closed.
+    if (!real) fine.push("Not out yet. Most of it has only run on computers. ", h("a", { href: "#q-experimental" }, "What we've tried"), " ", h("a", Object.assign({ href: DISCORD_URL }, ext), "Tell me when"));
     if (B.guest) acts.push(btn("keep", "Make it mine", B.changed));
     else if (!real) {
-      acts.push(btn("share", "Share it", e => share(e.currentTarget)));
-      acts.push(PHONE ? btn("send", "Send to my computer", e => send(e.currentTarget), true) : btn("save", "Save the picture", savePicture, true));
-      fine.push("You can put it on a card once it's out. ", h("a", Object.assign({ href: DISCORD_URL }, ext), "Tell me when"));
+      acts.push(btn("share", twice("Share it"), e => share(e.currentTarget)));
+      acts.push(PHONE ? btn("send", twice("Send to my computer"), e => send(e.currentTarget), true) : btn("save", "Save the picture", savePicture, true));
     } else {
       const no = cannot(), stale = job.state === "done" && job.of !== B.text();
       if (job.state === "making") acts.push(btn("stop", "Cancel", () => { job.cancelled = true; }, true));
@@ -401,12 +471,12 @@
       } else {
         if (job.state === "failed") warn.textContent = job.why + " Your choices are kept.";
         if (no) { warn.textContent = no; acts.push(btn("again", "Look again", () => getImage().then(() => { B.refresh(); draw(); }))); }
-        else if (PHONE) acts.push(btn("send", "Send to my computer", e => send(e.currentTarget)), btn("make", "Make it here", makeCard, true));
+        else if (PHONE) acts.push(btn("send", twice("Send to my computer"), e => send(e.currentTarget)), btn("make", "Make it here", makeCard, true));
         else acts.push(btn("make", stale ? "Make it again" : "Make my card", makeCard));
         const out = [...S.apps].filter(id => B.pkgs[id] && notYet(id)).map(id => B.pkgs[id].name);
-        if (!no) fine.push("One file, " + about + "." + (out.length ? " Not in this release yet: " + words(out) + "." : ""));
+        if (!no) fine.push(h("a", { href: "#q-experimental" }, "What we've tried"), " One file, " + about + "." + (out.length ? " Not in this release yet: " + words(out) + "." : ""));
       }
-      if (job.state !== "making") acts.push(btn("share", "Share it", e => share(e.currentTarget), true));
+      if (job.state !== "making") acts.push(btn("share", twice("Share it"), e => share(e.currentTarget), true));
     }
     redraw($("build-acts"), acts);
     $("build-fine").replaceChildren(...fine);
@@ -471,6 +541,7 @@
   // ---------- Restart it ----------
   function wireSpeed() {
     const x = $("race").getContext("2d"), clock = $("clock"), b = $("restart"), m = birdMenu.make(menuData, art, () => {});
+    // The time was measured with the original menu, so that is what comes up, whatever look is on.
     const on = () => { m.set(B.menuState()); m.go(""); x.drawImage(m.canvas, 0, 0); };
     on();
     const run = () => {
@@ -538,9 +609,9 @@
   const LICENSE = file => { const n = file.replace(/\.txt$/, ""), f = /^(?:OFL-(.+)|(.+)-OFL)$/.exec(n); return f ? "The font " + (f[1] || f[2]).replace(/-/g, " ") + ", OFL" : n; };
   function drawLicenses() {
     const id = licensed, l = id && B.look(id);
-    $("licenses-title").textContent = id ? B.pkgs[id].name + " on this page" : "Looks on this page";
+    $("licenses-title").textContent = id ? "About " + B.pkgs[id].name : "Looks on this page";
     const link = (name, href) => h("li", null, h("a", Object.assign({ href }, ext), name));
-    $("licenses-in").replaceChildren(h("p", null, "The looks here are the real menu, made to run in a browser instead of on the handheld. The games in them are made up. There is no sound, games and apps don't open, and your home order and language don't show."),
+    $("licenses-in").replaceChildren(h("p", null, (id ? "This is" : "The looks here are") + " the real menu, running in your browser and not on a console. " + (B.real() ? "" : "No look but the original has run on a real console yet. ") + "The games are made up. There is no sound, games and apps don't open, and your home order and language don't show."),
       ...id ? [l.art && h("h2", null, "Art"), l.art && h("p", null, h("a", Object.assign({ href: l.art_url }, ext), l.art)),
         h("h2", null, "Licenses"), h("ul", { class: "list" }, birdLooks.licenses(id).map(f => link(LICENSE(f.file), f.url))),
         h("h2", null, "Source"), h("ul", { class: "list" }, link("The menu", birdLooks.source("launcher")), link("This look", birdLooks.source("apps/" + id)), link("How it is made for a page", birdLooks.source("tools/look-web"))),
@@ -588,7 +659,7 @@
     try { id = decodeURIComponent(id); } catch (e) { /* as it is */ }
     if (/=/.test(id)) {
       const fresh = !/^(source|languages|options)=/.test(id) && location.hash !== B.text();
-      if (fresh && !(first && history.state && history.state.c === location.hash) && !B.arrive(location.hash)) $("says-note").textContent = "";
+      if (fresh && !(first && history.state && history.state.c === location.hash) && !B.arrive(location.hash)) said = "";
       read("");
       draw();
       window.scrollTo(0, 0);
@@ -620,7 +691,7 @@
   }
 
   function wire() {
-    wireConsole(); wireMove(); wireSpeed();
+    wireConsole(); wireFolds(); wireMove(); wireSpeed();
     $("look-more").addEventListener("click", moreLooks);
     $("look-find").addEventListener("input", drawLooks);
     $("dice").addEventListener("click", e => { const l = B.looks().filter(id => id !== B.S.look); wear(l[Math.floor(Math.random() * l.length)], e); });
