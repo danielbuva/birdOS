@@ -254,6 +254,17 @@ So the update file carries every look and every language made for its build, in 
 `generate-launcher-menu.py --languages`, `finalize_layout(along=...)` and the folder as the last word of `handheld.py pack`,
 which refuses files other than the signed ones. The power-cut check is case `along-install`.
 
+### Names a card has written down
+
+A card keeps names of ours in its own files: roots in `Bird/state/home-tiles`, values of a setting, parts and
+hidden rows in `Bird/choices.txt`, cores in `Bird/state/play-choices`. A build that no longer knows such a name ignores it, and
+for tiles the whole line, so the person's choice would be silently gone. Therefore:
+
+- **The name stays, the label changes.** What people read is a column of its own in `launcher/menu.tsv`.
+- [launcher/kept-names.tsv](../launcher/kept-names.tsv) lists every name. `test-kept-names.py` fails when one is gone,
+  until its line says what carries an old card over, or why nothing is lost.
+- Carrying over is built with the first name that needs it. None does so far, so no start pays for a map.
+
 ### Over Wi-Fi
 
 *Written 2026-12-24, [wireless.py](../kernel/rocknix/provision/wireless.py). In no build and on no handheld.
