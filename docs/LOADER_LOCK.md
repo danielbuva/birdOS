@@ -24,7 +24,7 @@ or runs on a unit.** `43ded73e` itself has not been written to one either.
 | F2 | **No eMMC code in the first stage** ([`spl:sd-only`](BOOT_ROM.md#could-the-first-stage-be-smaller), written), and a header that names the shorter length | 0.4 ms (R for the bytes) | Low. All card replays pass. New is only the length | The ROM under [brom.py](../kernel/uboot-fast/check/brom.py) with the exact file, then the ROM's own time marks on A |
 | F3 | **One read for BL31 and bird-boot, from fixed places,** instead of five reads through a general image format. Our packer writes the places into the first stage | 1 ms for four commands, 0.8 for 4.5 KB less in the ROM's read (E) | Medium: a new way to load, where a fault means a dark unit | The linked replays with each piece missing, late or damaged. If it isn't clean, F3 stays out and the rest goes ahead |
 | F4 | **No error texts for the serial pads** in the first stage | 0.6 ms (E), about 3.5 KB | Low. The notes in on-chip memory stay. Nobody has pads soldered | Same replays, same register trace for RAM |
-| F5 | **The 16 s watchdog from the first instruction on,** at every start and not only when the card's session is kept. Not in a USB recovery start, and only once: after a hang the next try runs without it, or a broken card would restart for ever | 0. For safety: today a hang in the first stage **or in BL31** stays dark | Low | [Loader model](../tools/loader-model/README.md) and the replays |
+| F5 | **The 16 s watchdog from the first instruction on,** at every start and not only when the card's session is kept. Not in a USB recovery start, and at most three times in a row, or a broken card would restart for ever | 0. For safety: today a hang in the first stage **or in BL31** stays dark | Low | [Loader model](../tools/loader-model/README.md) and the replays |
 | F6 | **BL31 that can deep sleep,** without the sleep program in it | 0, [see below](#deep-sleep-what-it-really-costs) | Low while switched off | BL31's map with and without it, power off and restart on A |
 | F7 | **[An opening](#an-opening-for-the-deeper-kind) for the deeper sleep's wake** | costs 0.15 ms (E) | Low while nothing sets the word | Replays with the word unset, set, and set with a bad program |
 
@@ -69,6 +69,8 @@ The one thing that is frozen between the two. Agreed on 2026-12-25 with the thre
 - **No file, a damaged or a refused one:** at the trial start of a new build the previous build at once, with its own `START`. Otherwise U-Boot. The updater arms a trial
   only when the old build has a `START`.
 - **`START` never writes the count or the fallback's word.** Every build made after the split carries `bird.unfinished=1`, and its Linux clears both.
+- **One bit in the head says "U-Boot can't start this kernel".** Then an unfinished start tries `START` again instead of U-Boot, as often as the count allows and never without end.
+- **A selector that can't be read:** the other selector is tried before U-Boot.
 - **The checksum uses the processor's own CRC-32 instruction,** eight bytes at a time.
 - **Half written:** can't be reached, as the updater writes the selector last. The checksum is for a card that forgot something.
 - **Trials need no loader write:** a new `START` can be tried on a unit from memory, like the lab builds today.
@@ -156,6 +158,15 @@ the RAM controller up without erasing RAM, and jumps back into BL31.
 - **Work:** the opening is small, and that program is a good part of the wake. The rest is large: nuubOS's part in BL31 is 1,100 lines, and clocks, pins, display, sound and sticks each have to be written back.
 - **Tests:** about 15 to 20 trials on a unit, among them 100 wakes with hashed memory, a whole night, and other temperatures. **Unless the clock's alarm turns out to work, somebody has to press the power button each time.**
   It also writes the power chip's sleep registers, which needs dani's yes. Units with the other RAM type can't be tried here.
+
+**Rules the model of the split, F5 and the opening found** (2026-12-25, before any code):
+
+- **F5 counts to three.** With one watchdog in a row, switching off during the first stage and one hang after it are enough to stay dark. The low byte of the first stage's own word
+  in `0x07000118` counts, `0x42435301` to `03`.
+- **That word is written only when the unfinished count is 0.** Over a count it would wipe it, and a `START` that hangs would be tried for ever. With a count there, the watchdog starts and nothing is written.
+- **The wake program clears the first stage's own word first, and only that word, never a count.** A wake doesn't pass bird-boot, which clears it otherwise. The watchdog runs until Linux has it back.
+- **The wake program checks that RAM is whole and that the card is the same with the same contents.** Linux remembers the old folders, so a card changed on a computer meanwhile could damage saves.
+  Any difference is an ordinary start. The planned kind has the same question.
 
 **Decided (dani, 2026-12-25): both kinds, off until each is proven, and a person can choose.** F6 and the opening go into the final loader as two items, 0.15 ms together (E). Either falls out alone if its
 checks fail. No wake program now, and no trial of either kind without dani's yes to exactly that file.
