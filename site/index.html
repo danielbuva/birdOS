@@ -4,12 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>birdOS</title>
-<meta name="description" content="Coming soon: a new system for the folding Anbernic RG34XX-SP. Pick a look, press the buttons, make it yours.">
+<meta name="description" content="Coming soon: a new system for the folding Anbernic RG34XX-SP. Pick a theme, press the buttons, make it yours.">
 <meta name="color-scheme" content="light dark">
 <link rel="icon" type="image/svg+xml" href="icon.svg">
 <link rel="preload" href="launcher.woff" as="font" type="font/woff" crossorigin>
 <meta property="og:title" content="birdOS">
-<meta property="og:description" content="A new system for the folding Anbernic RG34XX-SP. Pick a look, press the buttons, make it yours.">
+<meta property="og:description" content="A new system for the folding Anbernic RG34XX-SP. Pick a theme, press the buttons, make it yours.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="https://danielbuva.github.io/birdOS/social.png">
 <meta property="og:image:alt" content="The birdOS name beside an orange quail, with three smaller ones">
@@ -26,7 +26,7 @@
     <path d="M113 128C116 121 126 122 136 135C128 140 119 141 114 138C111 135 111 132 113 128Z" fill="#FFD34D" stroke="#0B0D15" stroke-width="5.5" stroke-linejoin="round"/>
   </symbol>
 </svg>
-<a class="skip" href="#looks">Skip to the looks</a>
+<a class="skip" href="#looks">Skip to the themes</a>
 
 <div id="soon" role="region" aria-label="Coming soon">
   <p>Coming soon. Mostly untried on a console.</p>
@@ -59,12 +59,12 @@
     </div>
 
     <div class="looks" id="looks" tabindex="-1">
-      <h2>Pick a look</h2>
+      <h2>Pick a theme</h2>
       <div class="find" id="find" hidden>
-        <input type="search" id="look-find" placeholder="Try rain or pinball" aria-label="Find a look" autocomplete="off">
+        <input type="search" id="look-find" placeholder="Try rain or pinball" aria-label="Find a theme" autocomplete="off">
         <div class="chips" id="look-tags" role="group" aria-label="Show only"></div>
       </div>
-      <div class="tiles" id="look-tiles" role="group" aria-label="Looks"></div>
+      <div class="tiles" id="look-tiles" role="group" aria-label="Themes"></div>
       <p class="acts"><button type="button" class="btn quiet" id="look-more"></button><button type="button" class="btn quiet" id="dice">Surprise me</button></p>
     </div>
   </section>
@@ -179,7 +179,7 @@
   <h1>Bring your games</h1>
   <p data-soon="converter">Not out yet, and no real card has been moved so far. This is the plan.</p>
   <p>A small program for Windows, Mac and Linux. Put in the card you use now.</p>
-  <ol><li><h2>Look</h2><p>It tells you which system is on the card and what will come along. Nothing has happened yet.</p></li>
+  <ol><li><h2>Check</h2><p>It tells you which system is on the card and what will come along. Nothing has happened yet.</p></li>
   <li><h2>Back up</h2><p>It copies the whole card into one file on your computer and reads that file again to be sure. That needs as much free space as the card holds.</p></li>
   <li><h2>Move</h2><p>Only then does it write over the card. If the computer stops halfway, run it again: the backup has everything.</p></li></ol>
   <h2>It knows cards from</h2><p>muOS, Knulli, ROCKNIX, Anbernic's own system, and another card made here.</p>
@@ -192,7 +192,7 @@
 </article>
 
 <article data-page="licenses" hidden>
-  <h1 id="licenses-title">Looks on this page</h1>
+  <h1 id="licenses-title">Themes on this page</h1>
   <div id="licenses-in"></div>
 </article>
 
@@ -221,8 +221,8 @@
   <h2>Is it free?</h2><p>Free and open source, by an independent project that doesn't belong to Anbernic. <a href="https://github.com/danielbuva/birdOS">Read the code</a> or <a href="https://github.com/danielbuva/birdOS/blob/main/LICENSING.md">the license</a>.</p>
   <h2>What happens to my old system?</h2><p>Nothing on the console changes, so your old card still starts it.</p>
   <div data-soon><h2>When is it out?</h2><p>There is no date yet. We say it on the <a data-discord>Discord</a>. Or <a href="https://github.com/danielbuva/birdOS/releases.atom">follow the release feed</a>.</p></div>
-  <h2>What is in it from others?</h2><p>It is built on <a href="https://rocknix.org">ROCKNIX</a>. The Nintendo DS part uses DraStic, by Exophase. <a data-out hidden href="credits.txt">All licenses and credits</a></p>
-  <h2>Art in the looks</h2><ul id="credits"></ul><p><a href="#licenses">Licenses and source of each look</a></p>
+  <h2>What is in it from others?</h2><p>It is built on <a href="https://rocknix.org">ROCKNIX</a>. For Nintendo DS you can add your own DraStic, by Exophase. It is not included. <a data-out hidden href="credits.txt">All licenses and credits</a></p>
+  <h2>Art in the themes</h2><ul id="credits"></ul><p><a href="#licenses">Licenses and source of each theme</a></p>
 </article>
 
 <article data-page="help" hidden>
@@ -233,7 +233,7 @@
   <h2>Installing</h2>
   <ul class="list"><li><a href="#install">Put it on a card</a></li><li><a href="#q-write">Writing the card failed</a></li><li><a href="#q-drive">There is no BIRD-DATA drive</a></li><li><a href="#q-start">The console doesn't start</a></li><li><a href="#q-files">"Could not open its files"</a></li><li><a href="#q-blue">The screen is plain blue</a></li><li><a href="#q-games">My games don't show up</a></li></ul>
   <h2>Using it</h2>
-  <ul class="list"><li><a href="#q-change">Add or remove something later</a></li><li><a href="#q-looks">Switch the look</a></li><li><a href="#q-update">Update</a></li><li><a href="#q-undo">Go back to the old version</a></li><li><a href="#q-worked">It worked before and now it doesn't</a></li></ul>
+  <ul class="list"><li><a href="#q-change">Add or remove something later</a></li><li><a href="#q-looks">Switch the theme</a></li><li><a href="#q-update">Update</a></li><li><a href="#q-drastic">Add DraStic</a></li><li><a href="#q-undo">Go back to the old version</a></li><li><a href="#q-worked">It worked before and now it doesn't</a></li></ul>
   <p class="acts"><a class="btn" data-discord>Ask on the Discord</a><a class="btn quiet" data-form="bug.yml" href="https://github.com/danielbuva/birdOS/issues/new?template=bug.yml">Report a problem</a></p>
 </article>
 
@@ -266,6 +266,7 @@
         <p><a href="#q-start">Didn't work?</a></p></li>
       <li><h2>Add your games</h2>
         <p>Choose Quit, then Shutdown. Put the card in the computer, open the <strong>BIRD-DATA</strong> drive and copy each game into its system's folder under ROMS. <a href="#systems">Which folder?</a></p>
+        <p>Nintendo DS games also need <a href="#q-drastic">your own DraStic</a>.</p>
         <p>Leave the drive called BIRD alone. Eject, put the card back and turn it on. Your games are under Play. <a href="#q-games">They're not?</a></p></li>
     </ol>
     <p>Stuck? <a data-discord>Ask on the Discord</a>.</p>
@@ -350,12 +351,22 @@
   <li>Try your games. Then open Updates again. It asks "Keep this new version?"</li>
   <li>Press <strong>A to keep it</strong>. To go back, press <strong>B, then A</strong>.</li></ol>
   <p>Keeping it deletes the old version, and frees its space. After that you can't go back.</p>
+  <p>Over Wi-Fi, the themes on your card come along by themselves.</p>
   <h2 id="update-file">Without Wi-Fi</h2>
-  <ol><li>Get the update file from <span data-soon>the release page <span>coming soon</span></span> <a data-out data-release hidden href="https://github.com/danielbuva/birdOS/releases">the release page</a>. Its name ends in <code>.birdupdate</code>. It is not the card file.</li>
+  <p>Get these files. They are not the card file.</p>
+  <ul class="files" id="update-files"></ul>
+  <p><select id="add-theme" aria-label="Add a theme on your card"></select></p>
+  <ol>
   <li>On the handheld choose Quit, then Shutdown. Put the card in the computer. If it asks to repair or format, say no.</li>
-  <li>Copy the update file to the top of BIRD-DATA. Leave BIRD alone. Eject.</li>
+  <li>Copy all of them to the top of BIRD-DATA. Leave BIRD alone. Eject.</li>
   <li>Start the handheld and open Updates.</li></ol>
-  <h2>Didn't work?</h2><p>Check that it is the update file and not the card file, that it is at the top of BIRD-DATA and that it copied completely. If the power went off halfway, open Updates and install it again. <a href="#q-undo">It doesn't start any more</a></p>
+  <h2>Didn't work?</h2><p>Check that it is the update file and not the card file, that it is at the top of BIRD-DATA and that it copied completely. If a theme is missing afterwards, copy its file there and open Updates again. If the power went off halfway, open Updates and install it again. <a href="#q-undo">It doesn't start any more</a></p>
+</article>
+<article data-page="q-drastic" hidden>
+  <p><a href="#help">Help</a></p><h1>Add DraStic</h1>
+  <p>Nintendo DS games need DraStic, which is not included.</p>
+  <p>If you have your own copy, make a folder named <code>DraStic</code> on the BIRD-DATA drive, next to <code>ROMS</code>, and copy everything of your DraStic into it. The <code>drastic</code> program and its <code>system</code> folder sit directly inside.</p>
+  <p>It has to be version 2.5.2.2 for 64-bit Linux. Your copy stays as it is, and updates leave it alone.</p>
 </article>
 <article data-page="q-undo" hidden>
   <p><a href="#help">Help</a></p><h1>An update failed, or you want the old version back</h1>
@@ -369,7 +380,7 @@
 <article data-page="q-change" hidden>
   <p><a href="#help">Help</a></p><h1>Add or remove something later</h1>
   <p>Do it on the handheld, over Wi-Fi: Manage &gt; Software &gt; Applications &gt; App store.<span data-soon> We are still finishing this.</span></p>
-  <p>Apps, looks and the extras from Games and books are all there. Your games and saves stay when you remove something. Languages are under Manage &gt; System &gt; Language, and your home screen under Manage &gt; Appearance &gt; Home tiles.</p>
+  <p>Apps, themes and the extras from Games and books are all there. Your games and saves stay when you remove something. Languages are under Manage &gt; System &gt; Language, and your home screen under Manage &gt; Appearance &gt; Home tiles.</p>
   <h2>Without Wi-Fi</h2><p>You can make the card again.</p>
   <ol><li>Choose Quit, then Shutdown. Copy the BIRD-DATA drive, with your games and saves, to your computer. If it asks to repair or format, say no. If the drive can't be read, stop and <a data-discord>ask for help</a> first.</li>
   <li>Open the link you kept, or <a href="#build">put your build together again</a>.</li>
@@ -377,15 +388,15 @@
   <li>Copy the ROMS, MEDIA, Saves and States folders back to BIRD-DATA. Not the Bird folder: it holds the new card's choices. Then set your settings and favorites again.</li></ol>
 </article>
 <article data-page="q-looks" hidden>
-  <p><a href="#help">Help</a></p><h1>Switching the menu look</h1>
-  <p>On the handheld, open Manage &gt; Appearance &gt; Themes and pick a look.</p>
+  <p><a href="#help">Help</a></p><h1>Switching the theme</h1>
+  <p>On the handheld, open Manage &gt; Appearance &gt; Themes and pick one.</p>
   <p>To go back, choose the one you are using: it asks "Go back to the birdOS menu?" To get another one, see <a href="#q-change">Add or remove something later</a>.</p>
-  <p>If a look hangs, turn the handheld off. Turn it on while holding L2 and R2 and choose to start with the original menu. Then <a data-discord>tell us which one</a>.</p>
+  <p>If a theme hangs, turn the handheld off. Turn it on while holding L2 and R2 and choose to start with the original menu. Then <a data-discord>tell us which one</a>.</p>
 </article>
 <article data-page="q-worked" hidden>
   <p><a href="#help">Help</a></p><h1>It worked before and now it doesn't start</h1>
   <ol><li>First copy your games and saves off the BIRD-DATA drive. Say no to repair or format. If the drive can't be read, stop and <a data-discord>ask for help</a>.</li>
-  <li>If it began after an update or after switching the menu look, hold L2 and R2 while it starts, and go back. After an update that works only until you <a href="#q-undo">keep the new version</a>.</li>
+  <li>If it began after an update or after switching the theme, hold L2 and R2 while it starts, and go back. After an update that works only until you <a href="#q-undo">keep the new version</a>.</li>
   <li>If the screen is plain blue, <a href="#q-blue">a USB cable gets your saves off</a>.</li>
   <li>Only then <a href="#install">make the card again</a> and <a href="#q-change">copy your games and saves back</a>.</li></ol>
 </article>

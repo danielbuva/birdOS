@@ -5,6 +5,7 @@
 # with no game open.
 #
 #   ds-bench.sh GAME.nds DSPERATE_BINARY...      (ROUNDS=3 FRAMES=1800)
+# Files copied from a Mac arrive without the right to run: chmod +x dsperate-* first.
 #
 # A binary named dsperate-stages (build.sh) is not compared. It runs once, at
 # the end, and prints where each frame's time went (DS_PROFILE).
@@ -36,7 +37,7 @@ clock() { cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq 2>/dev/null 
 # dsperate BINARY COUNTED_FRAMES, drastic COUNTED_FRAMES [HIRES]: output in $tmp/log.
 dsperate() {
     rm -rf "$tmp/s"; mkdir "$tmp/s"
-    timeout 300 $run "$1" "$game" --no-audio --no-vsync --limiter off \
+    timeout -k 10 300 $run "$1" "$game" --no-audio --no-vsync --limiter off \
         --frames $(($2 * 2)) --stats-from "$2" --saves "$tmp/s" --states "$tmp/s" >"$tmp/log" 2>&1
 }
 drastic() {
@@ -45,7 +46,7 @@ drastic() {
     rm -rf "$tmp/d"; cp -r "$drastic" "$tmp/d"
     sed -i -e 's/^frameskip_type = .*/frameskip_type = 0/' \
         -e "s/^hires_3d = .*/hires_3d = ${2:-0}/" "$tmp/d/config/drastic.cfg" || return 1
-    (cd "$tmp/d" && timeout 300 $run ./drastic --benchmark "$1" "$game") >"$tmp/log" 2>&1
+    (cd "$tmp/d" && timeout -k 10 300 $run ./drastic --benchmark "$1" "$game") >"$tmp/log" 2>&1
 }
 
 # The stage-timing build has no SDL frontend and takes other options.
@@ -56,7 +57,7 @@ for bin; do
 done
 profile() {
     rm -rf "$tmp/s"; mkdir "$tmp/s"
-    DS_PROFILE=1 timeout 600 $run "$stages" --direct "$game" --frames $(($1 * 2)) --stats-from "$1" >"$tmp/log" 2>&1
+    DS_PROFILE=1 timeout -k 10 600 $run "$stages" --direct "$game" --frames $(($1 * 2)) --stats-from "$1" >"$tmp/log" 2>&1
 }
 
 # Everything must start before anything is measured.
@@ -67,7 +68,8 @@ for bin; do
 done
 have=no
 if [ -x "$drastic/drastic" ]; then
-    if drastic 30 && grep -q 'Full run time' "$tmp/log"; then have=yes
+    # Not fewer frames: at 30 DraStic misses a position file, stands still and ignores TERM.
+    if drastic 1800 && grep -q 'Full run time' "$tmp/log"; then have=yes
     else echo "drastic failed:"; tail -5 "$tmp/log"; bad=1; fi
 else
     echo "no DraStic in $drastic"; bad=1
