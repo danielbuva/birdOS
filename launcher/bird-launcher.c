@@ -71,6 +71,7 @@ typedef signed long s64;
 #define O_APPEND 02000
 #define O_NONBLOCK 04000
 #define O_CLOEXEC 02000000
+#define O_SYNC 04010000 /* for /dev/mem */
 #define PROT_READ 1
 #define PROT_WRITE 2
 #define MAP_SHARED 1
@@ -8678,6 +8679,16 @@ static __attribute__((noinline, minsize)) void take_resume_note(void) {
     open_at_start(item);
 }
 
+/* A start straight into a game: not in any build (bird-straight.h). */
+#ifdef BIRD_STRAIGHT
+#include "bird-straight.h"
+#define STRAIGHT(...) __VA_ARGS__
+#define STRAIGHT_BEGAN straight_began
+#else
+#define STRAIGHT(...)
+#define STRAIGHT_BEGAN 0
+#endif
+
 static void probe_storage(void) {
     long fd;
     u64 now;
@@ -8783,6 +8794,7 @@ static void probe_storage(void) {
      * the handheld got through. */
     if (STORAGE_READY_SIGNAL[0]) take_resume_note();
     else (void)fixed_unlink(RESUME_TRIED);
+    STRAIGHT(straight_show_game();)
 }
 
 __attribute__((noinline, minsize)) static void load_favorites_and_update_view(void) {
@@ -9166,7 +9178,8 @@ static void service_startup_work_step(struct startup_work_state *work) {
     case STARTUP_TASK_LOG_FRAME:
         log_text("direct launcher start boot_ms=");
         log_number(work->started_ms);
-        log_text("\nfirst_frame_visible boot_ms=");
+        log_text(STRAIGHT_BEGAN ? "\nblack_frame_visible boot_ms="
+                                : "\nfirst_frame_visible boot_ms=");
         log_number(work->interactive_frame_ms);
         log_text(" input_ready=1 render=");
         log_text(work->frame_recovery == FRAME_RECOVERY_REBUILT
@@ -9578,6 +9591,7 @@ __attribute__((minsize)) static int application(void) {
         return 5;
     }
     open_static_base();
+    STRAIGHT(straight_begin();)
 
     startup_work.started_ms = started;
     startup_work.boot_frame_reused = 0;
@@ -9651,7 +9665,9 @@ __attribute__((minsize)) static int application(void) {
     startup_work.previous_charging = charging_state;
     startup_work.previous_battery = battery_percent;
     startup_work.task = STARTUP_TASK_PROFILE;
-    mark_first_frame();
+    /* Black with a game to come is not a drawn menu: its own mark. */
+    if (STRAIGHT_BEGAN) { STRAIGHT(straight_mark_black();) }
+    else mark_first_frame();
 
 service_events:
     while (exit_action == ACTION_NONE) {
@@ -9668,8 +9684,10 @@ service_events:
         int power_index = -1;
         int storage_index = -1;
         int catalog_index = -1;
-        int startup_ready = !startup_work_pending(&startup_work);
+        int startup_ready;
 
+        STRAIGHT(straight_check();)
+        startup_ready = !startup_work_pending(&startup_work);
         reset_navigation_batch(&navigation_batch);
 
         polls[0].fd = input_fd;
@@ -9717,6 +9735,7 @@ service_events:
             timeout_ms = ahead_poll_timeout(timeout_ms);
             LOOK(timeout_ms = look_poll_timeout(timeout_ms);)
         }
+        STRAIGHT(timeout_ms = straight_timeout(timeout_ms);)
         if (timeout_ms != (u64)-1) {
             poll_timeout.sec = (s64)(timeout_ms / 1000UL);
             poll_timeout.nsec = (s64)((timeout_ms % 1000UL) * 1000000UL);
@@ -9769,6 +9788,7 @@ service_events:
             count = sys_read(input_fd, &event, sizeof(event));
             if (count == (long)sizeof(event)) {
                 note_menu_input(&event);
+                STRAIGHT(if (straight_press(&event)) continue;)
                 LOOK(if (event.type == EV_KEY) look_input();)
                 exit_action = handle_batched_input_event(
                     &navigation_batch, &event);

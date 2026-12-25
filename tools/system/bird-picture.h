@@ -2,7 +2,8 @@
 /* The picture of the last game left, kept as plain pixels for a start that goes
  * straight into it (docs/RECENT_GAMES.md, "The last picture"). Called by the save
  * writer behind the menu, after the state and its thumbnail are on the card, with
- * the pixels that the thumbnail was made from. Nothing shows it yet.
+ * the pixels that the thumbnail was made from. The menu program shows it in a
+ * -DBIRD_STRAIGHT build only (launcher/bird-straight.h).
  *
  * Off unless the card has Bird/dev/resume-picture. Only the first player's, with
  * the menu unlocked. No sync: a lost or torn file is a start without a picture.
@@ -17,6 +18,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <unistd.h>
 
 #ifndef BIRD_PICTURE_STATE
@@ -27,7 +29,7 @@
 #endif
 #define BIRD_PICTURE_FILE BIRD_PICTURE_STATE "resume-picture"
 #define BIRD_PICTURE_TEMP BIRD_PICTURE_STATE "resume-picture.new"
-#define BIRD_PICTURE_MAGIC 0x31504742U /* "BGP1" */
+#define BIRD_PICTURE_MAGIC 0x32504742U /* "BGP2" */
 
 /* libretro's pixel formats. */
 enum { BIRD_PICTURE_0RGB1555, BIRD_PICTURE_XRGB8888, BIRD_PICTURE_RGB565 };
@@ -38,7 +40,10 @@ struct bird_picture
    uint32_t magic;
    uint16_t width, height;         /* of the pixels that follow */
    uint16_t out_width, out_height; /* as the game was shown */
-   char state[244];                /* the state's file name, "Game.state.auto" */
+   /* The state these pixels belong to, as it was just written. A start shows
+    * the picture only while the file still has this size and date. */
+   uint32_t state_size, state_time;
+   char state[236];                /* its path, ".../Game.state.auto" */
 };
 
 /* @pixels as the thumbnail holds them: the bottom row first, rows packed. */
@@ -46,7 +51,7 @@ static inline bool bird_picture_write(const char *state_path, unsigned format, b
       unsigned width, unsigned height, unsigned out_width, unsigned out_height,
       const void *pixels)
 {
-   const char *name = strrchr(state_path, '/');
+   struct stat written;
    unsigned bytes = bgr24 ? 3 : format == BIRD_PICTURE_XRGB8888 ? 4 : 2, step = 1, x, y;
    struct bird_picture head;
    uint16_t *out;
@@ -61,9 +66,8 @@ static inline bool bird_picture_write(const char *state_path, unsigned format, b
       unlink(BIRD_PICTURE_FILE);
       return false;
    }
-   name = name ? name + 1 : state_path;
    if (!width || !height || width > BIRD_PICTURE_MOST || height > BIRD_PICTURE_MOST ||
-         strlen(name) >= sizeof(head.state))
+         strlen(state_path) >= sizeof(head.state) || stat(state_path, &written))
       return false;
    while (width / step > BIRD_PICTURE_WIDE || height / step > BIRD_PICTURE_HIGH)
       step++;
@@ -73,7 +77,9 @@ static inline bool bird_picture_write(const char *state_path, unsigned format, b
    head.height     = height / step;
    head.out_width  = out_width;
    head.out_height = out_height;
-   strcpy(head.state, name);
+   head.state_size = (uint32_t)written.st_size;
+   head.state_time = (uint32_t)written.st_mtime;
+   strcpy(head.state, state_path);
    size = (size_t)head.width * head.height * sizeof(*out);
    if (!size || !(out = (uint16_t*)malloc(size)))
       return false;

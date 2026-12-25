@@ -155,12 +155,36 @@ One-second hold, automatic sleep and the return at start are how [MinUI](https:/
 
 ## The last picture
 
-For a start that goes into a game without showing the menu. [bird-picture.h](../tools/system/bird-picture.h): the save
+[bird-picture.h](../tools/system/bird-picture.h): the save
 writer behind the menu keeps the last game's thumbnail pixels as `Bird/state/resume-picture` (RGB565, at most
 320x240), after the state and its PNG are on the card. Off unless the card has `Bird/dev/resume-picture`. Only the
-first player, with the menu unlocked. **Nothing shows it yet.** The conversion is host-tested. RetroArch with the
+first player, with the menu unlocked. It names the state it was made with, its size and date. The conversion is host-tested. RetroArch with the
 patch compiles for x86 and passes `check-handover.py` with the switch off and on (gambatte, 160x144 picture written);
 it is in no build and has not run on a handheld.
+
+## A start without the menu
+
+**In no build.** The menu program does this only when compiled with `-DBIRD_STRAIGHT`
+([bird-straight.h](../launcher/bird-straight.h)); without it the program is byte for byte as before. It costs the early
+menu 2.5 KB, so turning it on needs the size limit raised.
+
+- **The word.** With `Bird/dev/resume-picture`, bird-standby writes it as the switch-off starts, when a game was left
+  for the next start or RESUME GAME is LAST. It is [0x07000100](MENU.md#the-first-picture): half fixed, half from the release name.
+  Quit > Shutdown from the menu doesn't write it.
+- **The start.** The menu program clears the word first, and shows the menu if that fails. So one word gives one
+  black start at most. It also shows the menu for another release's word, during a new build's try (0x0700011c), and
+  after a start the loader counted as unfinished.
+- **Black.** The menu is drawn into memory, not onto the screen. `/run/bird/bird-black-ready` is written and
+  `black_frame_visible` logged, never `bird-first-frame-ready`. So the supervisor takes it for no drawn menu; it
+  runs the game all the same, and judges health by the next menu that draws.
+- **The end of black.** A button: the menu, and the game is dropped. No card after 1.0 s: the menu (the game still
+  opens from it when the card comes, as today). No game to open, or it can't be started: the menu. Otherwise the
+  picture, or the game's name without one, and the hand-over.
+- **After the hand-over** no program of ours listens, so a button can't cancel the game any more. If the game never
+  draws, the picture stays until its program ends and the menu starts again.
+
+Not checked anywhere but the computer: reading `/dev/mem` this early, the word lasting over a switch-off, and how the
+picture's size sits against the game's own.
 
 ## PSP games go on too
 

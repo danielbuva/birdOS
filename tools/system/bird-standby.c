@@ -20,6 +20,7 @@
 #include <sys/file.h>
 #include <sys/inotify.h>
 #include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <sys/pidfd.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -29,6 +30,7 @@
 #include "bird-menu-dim.h"
 #include "bird-player.h"
 #include "bird-playlog.h"
+#include "bird-straight-word.h"
 
 #define RUN "/run/bird"
 #define LID "/run/lid-closed.flag"
@@ -864,6 +866,30 @@ static void leave_note(const char *line)
         unlink(RESUME);
 }
 
+/* With Bird/dev/resume-picture, the next start is told before its card is
+ * ready that it goes into a game, so that it shows no menu first. Only the menu
+ * program built with -DBIRD_STRAIGHT reads the word (docs/RECENT_GAMES.md). */
+static void go_straight_next(bool note)
+{
+    char text[2048], choice[16];
+    if (access("/storage/bird-data/Bird/dev/resume-picture", F_OK) ||
+        !access(CHOICES "/player", F_OK) || !access(CHOICES "/lock", F_OK) ||
+        (!note && (!get(CHOICES "/resume-game", choice, sizeof(choice)) || strncmp(choice, "always", 6))) ||
+        !get("/proc/cmdline", text, sizeof(text)))
+        return;
+    uint32_t word = bird_straight_word(text);
+    int fd = open("/dev/mem", O_RDWR | O_SYNC | O_CLOEXEC);
+    if (fd < 0)
+        return;
+    volatile uint32_t *page = mmap(NULL, 4096, PROT_READ | PROT_WRITE, MAP_SHARED, fd, BIRD_CLOCK_PAGE);
+    close(fd);
+    if (page == MAP_FAILED)
+        return;
+    if (word)
+        page[BIRD_STRAIGHT_AT / 4] = word;
+    munmap((void *)page, 4096);
+}
+
 /* An app that must ring holds a shared lock while its time is near (docs/APPS.md). The
  * kernel drops it with the app. Below 10% a clean switch-off is worth more than an alarm. */
 static bool stay_on(void)
@@ -968,6 +994,7 @@ static bool poweroff(enum policy policy, struct settings s)
             !run(2000, true, SYSTEMCTL, "--no-block", "start", "poweroff.target")) {
             if (empty)
                 touch(GOING);
+            go_straight_next(note);
             return true;
         }
         if (note)

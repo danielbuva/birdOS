@@ -95,6 +95,14 @@ python3 -B "$ROOT/generate-launcher-menu.py" --languages "$TMP/languages"
 	"$ROOT/kernel/rocknix/tests/recent-games-host.c" \
 	-o "$TMP/recent-games-host-empty"
 "$TMP/recent-games-host-empty"
+# A start straight into a game, which no build has yet (launcher/bird-straight.h).
+"$CC" -std=c11 -O1 -Wall -Wextra -Werror \
+	-Wno-unused-function -Wno-unused-variable -DBIRD_STRAIGHT \
+	-DSTORAGE_READY_SIGNAL=\"/run/bird/bird-storage-ready\" \
+	-DBIRD_TEST_LANGUAGES=\"$TMP/languages\" \
+	"$ROOT/kernel/rocknix/tests/recent-games-host.c" \
+	-o "$TMP/recent-games-host-straight"
+"$TMP/recent-games-host-straight"
 
 build_and_run release
 build_and_run people -DBIRD_RELEASE_BUILD=1

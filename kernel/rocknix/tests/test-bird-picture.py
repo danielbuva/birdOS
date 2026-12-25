@@ -20,10 +20,10 @@ int main(int argc, char **argv)
 {
    unsigned format = atoi(argv[1]), bgr24 = atoi(argv[2]), width = atoi(argv[3]), height = atoi(argv[4]);
    size_t size = (size_t)width * height * (bgr24 ? 3 : format == 1 ? 4 : 2);
-   if (argc != 5) return 2;
+   if (argc != 6) return 2;
    unsigned char *pixels = malloc(size);
    if (fread(pixels, 1, size, stdin) != size) return 2;
-   return !bird_picture_write("/states/gb/Game.state.auto", format, bgr24, width, height, 640, 576, pixels);
+   return !bird_picture_write(argv[5], format, bgr24, width, height, 640, 576, pixels);
 }
 """
 
@@ -36,15 +36,18 @@ with tempfile.TemporaryDirectory(prefix="bird-picture.") as tmp:
                     f'-DBIRD_PICTURE_SWITCH="{switch}"', str(top / "main.c"), "-o", str(top / "picture")],
                    check=True)
     kept = state / "resume-picture"
+    game = top / "Game.state.auto"
+    game.write_bytes(b"s" * 1234)
 
     def write(fmt, bgr24, width, height, pixels):
-        return subprocess.run([str(top / "picture"), str(fmt), str(bgr24), str(width), str(height)],
-                              input=pixels).returncode == 0
+        return subprocess.run([str(top / "picture"), str(fmt), str(bgr24), str(width), str(height),
+                               str(game)], input=pixels).returncode == 0
 
     def read():
         data = kept.read_bytes()
-        magic, width, height, out_w, out_h, name = struct.unpack_from("<4sHHHH244s", data)
-        assert magic == b"BGP1" and (out_w, out_h) == (640, 576) and name.rstrip(b"\0") == b"Game.state.auto"
+        magic, width, height, out_w, out_h, size, when, name = struct.unpack_from("<4sHHHHII236s", data)
+        assert magic == b"BGP2" and (out_w, out_h) == (640, 576) and name.rstrip(b"\0").decode() == str(game)
+        assert size == 1234 and when == int(game.stat().st_mtime)
         assert len(data) == 256 + width * height * 2
         return width, height, list(struct.unpack_from(f"<{width * height}H", data, 256))
 
@@ -69,5 +72,8 @@ with tempfile.TemporaryDirectory(prefix="bird-picture.") as tmp:
         assert not write(1, 0, 2, 2, xrgb) and not kept.exists()
         (state / name).unlink()
     assert sorted(p.name for p in state.iterdir()) == []
+    # No state, no picture.
+    game.unlink()
+    assert not write(1, 0, 2, 2, xrgb) and not kept.exists()
 
 print("bird-picture: formats, rows, halving, switch, player, lock and the patch passed")

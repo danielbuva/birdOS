@@ -354,8 +354,9 @@ read it before the first picture. It costs one small kernel file read and no car
 left out because nobody has shown that the boot ROM ignores that register, and a clash there could
 stop a start before any code of ours runs.
 
-The register is **0x07000100**, the first of the clock's 16 general-purpose words (Linux `nvmem0`,
-offset 0, which reaches the first eight). Who else uses that block, read in the sources on 2026-12-23:
+The register is **0x07000100**, the first of the clock's 16 general-purpose words. Linux offers no
+`nvmem` device for them (read on A with build 20, 2026-12-25: only the chip's fuses are there), so it is reached through
+`/dev/mem`. Who else uses that block, read in the sources on 2026-12-23:
 
 | Who | What it uses there |
 | --- | --- |
@@ -368,11 +369,12 @@ offset 0, which reaches the first eight). Who else uses that block, read in the 
 | birdjump, `bird-fel.sh`, sunxi-fel | None. Returning to USB recovery uses 0x070005c0 |
 | Deep sleep stub | 0x10c to 0x114 and 0x120 to 0x13c, and the RAM pad hold at 0x1f4 |
 | Crash log and restart cause | None. Reserved RAM and the power chip |
-| Linux clock driver | Offers the words as `nvmem0` and uses none itself. The kernel has the reboot-mode driver built in, but no device tree of ours has a node for it |
+| Linux clock driver | Registers no `nvmem` device for this chip (read on A) and uses no word itself. The kernel has the reboot-mode driver built in, but no device tree of ours has a node for it |
 
 **0x07000100 is now "next start goes into a game"** (2026-12-25, for starting straight into the last game): one whole magic
-value, written by Linux at switch-off, cleared by the menu program at every start, never read or written by the loader. Any
-other value means the menu. The home tiles above planned the same word, are in no build, and need another one if they come.
+value, written by Linux at switch-off, cleared by the menu program, never read or written by the loader. Any
+other value means the menu. Only a `-DBIRD_STRAIGHT` build reads it, and no build is one
+([RECENT_GAMES](RECENT_GAMES.md#a-start-without-the-menu)). The home tiles above planned the same word, are in no build, and need another one if they come.
 
 A wrong value can't lose Manage or Quit: anything but nine different roots with both among them
 is ignored and Home starts with the usual order. A valid but old order, from another card for example,
