@@ -57,6 +57,14 @@ static void rewrite(int dir, int version)
         end("rewrite");
 }
 
+/* A game deleted just before the next save. Each one is there once. */
+static const char *old(int version)
+{
+    static char name[16];
+    snprintf(name, sizeof name, "Deleted %d.gba", version);
+    return name;
+}
+
 static int version(int dir)
 {
     int fd = openat(dir, NAME, O_RDONLY);
@@ -146,6 +154,10 @@ int main(int argc, char **argv)
                     put(dir, name);
             }
             rewrite(dir, 0);
+            for (int v = 1; v < 6; v++) {
+                fill(20 + v);
+                put(dir, old(v));
+            }
             for (int i = 1; n & 1 && i < 4; i++) {
                 snprintf(name, sizeof name, i & 1 ? "A longer state's name number %d.state" : "%d.st", i);
                 unlinkat(dir, name, 0);
@@ -153,6 +165,8 @@ int main(int argc, char **argv)
             fsync(dir);
         }
         for (int v = first; first && v <= last; v++) {
+            if (unlinkat(dir, old(v), 0))
+                end("delete");
             replace(dir, v);
             rewrite(dir, v);
         }
