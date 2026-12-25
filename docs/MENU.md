@@ -137,6 +137,7 @@ one, which is saved at once. B goes back. The line under the systems list says s
 | Folder | Usual core | Also offered |
 | --- | --- | --- |
 | GB, GBC | gambatte | mgba |
+| GBA | mgba | arq_gba (arqGBA: much less processor time, its own saved positions) |
 | MD, SEGACD | genesis_plus_gx | picodrive |
 | MS | gearsystem | genesis_plus_gx, picodrive |
 | GG | gearsystem | genesis_plus_gx |
