@@ -5,11 +5,11 @@
  * LOCK_C is lock.c without its few machine instructions. START is really read,
  * checked and called.
  *
- *     lock-host GONE FAILS TREE BAD GONE: how a selector is gone (0 no file, 1 no LINUX
- *                                   line, 2 too long). FAILS: which read fails when one
+ *     lock-host GONE FAILS TREE BAD GONE: how a selector is gone (0 no file, 1 damaged),
+ *                                   or a person's (2 too long, 3 KERNEL and not LINUX). FAILS: which read fails when one
  *                                   does (0 folders, 1 finding, 2 the selector, 3 START).
  *                                   TREE 0: BL31's tree was lost. BAD: how a START is no
- *                                   good (0 missing, 1 a wrong byte, 2 cut short, 3 for a
+ *                                   good (1 a wrong byte, 2 cut short, 3 for a
  *                                   newer locked part, 4 its entry outside, 5 no START)
  */
 #define COMPAT_H
@@ -35,11 +35,11 @@ typedef unsigned long ulong;
 #define LED			(SUNXI_PIO_BASE + 8 * 0x24 + 0x10)
 
 enum { OLD, NEW, GONE };
-enum { FINE, NO_START, UNKNOWN, FAILED, NOT_FOR_UBOOT };	/* as split.blood's */
+enum { FINE, NO_START, UNKNOWN, FAILED, NOT_FOR_UBOOT, DAMAGED };	/* as split.blood's */
 
 static jmp_buf over;
 static u32 count_word, trial_word;
-static bool dead_clock, frozen, late, watched, read_fails, uboot_fails;
+static bool dead_clock, frozen, count_frozen, late, watched, read_fails, uboot_fails;
 static int gone, place, bad, selector[2], build[2], entered;
 static char ended;
 
@@ -58,7 +58,7 @@ static void writel(u32 v, ulong a)
 {
 	if (a == WATCHDOG + 0x18)
 		watched = v & 1;
-	if (a == 0x07000118 && !dead_clock)
+	if (a == 0x07000118 && !dead_clock && !count_frozen)
 		count_word = v;
 	if (a == 0x0700011c && !dead_clock && !frozen)
 		trial_word = v;
@@ -100,7 +100,7 @@ static u32 crc32(u64 at, u64 end)
 
 static const char *const texts[] = {
 	"DEFAULT bird\nLABEL bird\n  LINUX /old/KERNEL\n", "DEFAULT bird\nLABEL bird\n  LINUX /new/KERNEL\n",
-	"DEFAULT bird\nLABEL bird\n",
+	"DEFAULT bird\nLABEL bird\n", "DEFAULT bird\nLABEL bird\n  KERNEL /old/KERNEL\n",
 };
 
 void card_open(void) { }
@@ -122,10 +122,10 @@ int file_find(const char *path, struct file *file)
 		return BROKEN;
 	if (n == 3 && strcmp(path, "/new/START"))
 		abort();
-	if (n < 2 ? selector[n] == GONE && !gone : build[n - 2] == NO_START && !bad)
+	if (n < 2 ? selector[n] == GONE && !gone : build[n - 2] == NO_START)
 		return ODD;
 	file->extents = n;
-	file->bytes = n > 1 ? START_HEAD + 16 : selector[n] == GONE && gone == 2 ? 5000 : strlen(texts[selector[n]]);
+	file->bytes = n > 1 ? START_HEAD + 16 : selector[n] == GONE && gone == 2 ? 5000 : strlen(texts[selector[n] + (selector[n] == GONE && gone == 3)]);
 	return OK;
 }
 
@@ -154,7 +154,8 @@ int file_read(const struct file *file, u64 to, arrived_fn *arrived)
 	if (read_fails && place == (file->extents < 2 ? 2 : 3))
 		return BROKEN;
 	if (file->extents < 2) {
-		memcpy((void *)to, texts[selector[file->extents]], file->bytes);
+		n = file->extents;
+		memcpy((void *)to, texts[selector[n] + (selector[n] == GONE && gone == 3)], file->bytes);
 		return OK;
 	}
 	*head = (struct start_head){ .magic = START_MAGIC, .version = AGREED_VERSION, .bytes = file->bytes, .entry = (u64)jump,
@@ -165,16 +166,16 @@ int file_read(const struct file *file, u64 to, arrived_fn *arrived)
 	memcpy(jump + 2, &at, 8);
 	jump[10] = 0xff;
 	jump[11] = 0xe0;
-	if (build[n] == NO_START && bad == 2)
+	if (build[n] == DAMAGED && bad == 2)
 		head->bytes += 512;
-	if (build[n] == NO_START && bad == 3)
+	if (build[n] == DAMAGED && bad == 3)
 		head->version++;
-	if (build[n] == NO_START && bad == 4)
+	if (build[n] == DAMAGED && bad == 4)
 		head->entry = to + file->bytes;
-	if (build[n] == NO_START && bad == 5)
+	if (build[n] == DAMAGED && bad == 5)
 		head->magic = 0;
 	head->sum = crc32(to + 8, to + file->bytes);
-	if (build[n] == NO_START && bad == 1)
+	if (build[n] == DAMAGED && bad == 1)
 		jump[15] ^= 1;
 	return OK;
 }
@@ -191,7 +192,7 @@ void go(u64 entry, u64 tree, u64 to, u64 from, u64 bytes, u64 icache)
 
 int main(int argc, char **argv)
 {
-	static const u32 words[] = { 0, TRIAL_ARMED, TRIAL_TRIED, TRIAL_FAILED, 0, TRIAL_ARMED, TRIAL_TRIED };
+	static const u32 words[] = { 0, TRIAL_ARMED, TRIAL_TRIED, TRIAL_FAILED, 0, TRIAL_ARMED, TRIAL_TRIED, 0, TRIAL_ARMED };
 	u32 trial, count, k;
 	bool tree;
 
@@ -205,14 +206,15 @@ int main(int argc, char **argv)
 	bad = atoi(argv[4]);
 	for (selector[0] = 0; selector[0] < 3; selector[0]++)
 	for (selector[1] = 0; selector[1] < 3; selector[1]++)
-	for (trial = 0; trial < 7; trial++) {
+	for (trial = 0; trial < 9; trial++) {
 		printf("where %d%d%u", selector[0], selector[1], trial);
-		for (build[0] = 0; build[0] < 5; build[0]++)
-		for (build[1] = 0; build[1] < 5; build[1]++)
+		for (build[0] = 0; build[0] < 6; build[0]++)
+		for (build[1] = 0; build[1] < 6; build[1]++)
 		for (count = 0; count < 5; count++)
 		for (k = 0; k < 4; k++) {
 			dead_clock = trial == 4;
-			frozen = trial > 4;	/* the word takes no change */
+			frozen = trial == 5 || trial == 6;	/* the word takes no change */
+			count_frozen = trial > 6;
 			count_word = dead_clock ? 0 : COUNT_MAGIC | count;
 			trial_word = words[trial];
 			read_fails = k & 1;
