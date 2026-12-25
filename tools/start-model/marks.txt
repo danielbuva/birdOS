@@ -30,14 +30,14 @@ bde59a1d1601059c  kernel/rocknix/stock-root/supervisor.sh:adopt_early_launcher
 6791e359920526c9  kernel/rocknix/stock-root/supervisor.sh:first_game
 0b3106d397b539e8  kernel/rocknix/stock-root/supervisor.sh:join_first_game
 2e11203323b0eacb  kernel/rocknix/stock-root/supervisor.sh:run_games
-e99a31d36595d93c  kernel/rocknix/stock-root/supervisor.sh:run_content
+86eba358b0303fd1  kernel/rocknix/stock-root/supervisor.sh:run_content
 0571201e0c504562  kernel/rocknix/stock-root/supervisor.sh:wait_content_cleanup
 ac9fede571d7aee3  kernel/rocknix/stock-root/supervisor.sh:early_menu_stopped
 f9f5737649099be6  kernel/rocknix/stock-root/supervisor.sh:leave_own_theme
 79a71dc8374bb63e  kernel/rocknix/stock-root/supervisor.sh:menu_crashed
 3bb45b9dbf26d2ca  kernel/rocknix/stock-root/supervisor.sh:read_completed_handoff_action
 655cb8c41792180b  kernel/rocknix/stock-root/supervisor.sh:dispatch_handoff_action
-8b05c6abda84151a  tools/system/bird-first.h
+63474f2a77e4c2eb  tools/system/bird-first.h
 e6632510023d3c04  launcher/bird-launcher.c:probe_storage
 6923e9fcc0b6a89a  launcher/bird-launcher.c:select_current
 c7d94f5427b1fddd  launcher/bird-launcher.c:write_handoff_action

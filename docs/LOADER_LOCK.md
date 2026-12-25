@@ -13,7 +13,7 @@ or runs on a unit.** `43ded73e` itself has not been written to one either.
 1. **The loader can be locked and birdOS can still get faster.** [bird-boot splits in two](#bird-boot-in-two-parts): a small part that is locked, and the
    rest as a file of each build, replaced by ordinary updates. It costs no time and even saves about 1.5 ms (E).
 2. **Then only the first stage and BL31 have to be final.** What is left there is 3 to 4 ms (E), all in the first stage, listed as F1 to F5.
-3. **Everything larger is on the other side of that line:** about 35 ms from the late archive, the kernel split, denser packing.
+3. **Everything larger is on the other side of that line:** 29 to 33 ms from the late archive (M, from memory), the kernel split, denser packing.
 4. **Both kinds of [deep sleep](#deep-sleep-what-it-really-costs) stay possible** (dani, 2026-12-25), off: a hook in BL31 for free and an opening in the first stage for 0.15 ms (E).
 
 ## Into the final loader
@@ -100,7 +100,7 @@ With F1 these need no decision before the lock. Without F1 every one of them wou
 
 | Idea | Gain | State |
 | --- | ---: | --- |
-| [Linux waits for the archive](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives), not the loader | 31 to 35 ms (E) | Written, already in `43ded73e`. Waits for the card-cut trial on A |
+| [Linux waits for the archive](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives), not the loader | 29 ms, 33 with two halves (M, from memory) | Written, already in `43ded73e`. The card-cut trial passed 3 of 3 on A, 2026-12-25. On in main for the build after 20 |
 | [Kernel split](KERNEL_SPLIT.md) | nothing at today's sizes (M) | Stopped, off |
 | Device tree packed: 49,524 bytes become about 9,000 (R) | 1.7 ms (E) | **New.** Unpacked while the kernel is read. The panel wakes 1 ms later, which nobody waits for |
 | A kernel in one piece is read before its chain in the file table is checked, because its checksum decides anyway | about 1 ms (E), two or three reads | **New** |

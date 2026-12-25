@@ -17,7 +17,7 @@ been [built whole on the Mac](#the-first-whole-build), and those runs are owed o
 | Starting a game | save carry-over, patches, ScummVM's two parts, second card, "why it can't start" notice | `bird-scope.c`, `bird-run.h`, `supervisor.sh` |
 | Leaving a game | closing earlier, save written behind the menu, sound without a click, exFAT order | `bird-pair.h`, `bird-handover.h`, `bird-audio`, `exfat-*.patch` |
 | Saves | carry-over, sync of the emulator in use, Sega CD's three files, import, small player | `bird-save-queue.h`, `bird-carry.h`, `apps/backup` |
-| Sleep and power off | lid while a game closes, power off inside a game, goodbye picture and empty battery (not on main) | `bird-standby.c`, `bird-suspend.sh`, `bird-powerstate.c` |
+| Sleep and power off | lid while a game closes, power off inside a game, goodbye picture (on main, off), empty battery (not on main) | `bird-standby.c`, `bird-suspend.sh`, `bird-powerstate.c` |
 | Updates | themes renewed or left off with a reason, more room for the next build, looks and languages in the file | `offline.py`, `handheld.py`, `themes.py` |
 
 ## What has to be built
@@ -50,7 +50,7 @@ Until the freeze says otherwise 21 may replace 15 and newer, as 20 does.
 
 - **Base, both ABIs:** Buildroot 2025.02.21, glibc, FFmpeg 6.1.7, curl 8.24, libarchive 3.8.12, wlroots
   patch. Everything after it is built again for that reason.
-- **Kernel:** `folder_pages`, `loop_read_only`, `closed_list`, `small_parts`, `zstd_registers`, `copy_ahead`, `power_chip_first`, `packet_numbers`, `early_records`, `records_beside` and `card_find` on; the watchdog's driver
+- **Kernel:** `folder_pages`, `loop_read_only`, `closed_list`, `small_parts`, `zstd_registers`, `copy_ahead`, `power_chip_first`, `packet_numbers`, `early_records`, `records_beside`, `card_find` and `late_archive` (with its two words in the selector, [why safe with older loaders](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives)) on; the watchdog's driver
   last; two security patches, the pin supply patch, `exfat-new-file.patch`. All other start switches stay off.
   Three more save reading but change the modules' checksums, so only a whole build can try them on A: `nameless`
   ([23 ms](KERNEL_SPECIALIZATION.md#names-and-unused-exports)), `unused_calls_off` and `only_a53`, 35 ms together (E). A build of our own for A with

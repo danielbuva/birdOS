@@ -129,7 +129,7 @@ has nothing to win while the archive hides the wait.
 
 The zstd kernel here had no [branch.py](../kernel/bird-boot/README.md#a-smaller-kernel-file); with it, 5.16 MB, the halves win about 11 ms (E). In these starts the decoder was the last to finish,
 so `late_archive` would have won nothing on top. The optimizer's faster inner loop ends that: both halves at once take 152 ms on B instead of 237 (M).
-Then `late_archive` gives the halves about 29 ms (E), so its [card-cut trial](../kernel/bird-boot/README.md#a-card-that-was-still-sending) is worth doing. The kernel split needs it too: [all of them compared](KERNEL_SPLIT.md#against-the-two-half-kernel).
+Then `late_archive` gives the halves 33 ms (M, from memory), and its [card-cut trial](../kernel/bird-boot/README.md#a-card-that-was-still-sending) has passed. The kernel split needs it too: [all of them compared](KERNEL_SPLIT.md#against-the-two-half-kernel).
 
 **The decoder alone on B (M, 2026-12-25),** bird-boot's own `halves.h` on today's smaller kernel already in memory, 1,416 MHz, medians of 24 in turn, always the same Image, ms:
 

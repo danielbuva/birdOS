@@ -49,14 +49,15 @@ MODELS = {
         "tools/system/check-claims-psp.cpp": ("a", ""),
     },
     "tools/power-model": {
-        SYSTEM + "bird-standby.c": ("f", """hdmi waking held stay_awake stay_on protected saves_complete poweroff standby
-            restore resume main"""),
+        SYSTEM + "bird-standby.c": ("f", """hdmi hear waking held stay_awake stay_on protected saves_complete poweroff standby
+            restore resume main charging forget_asked unsaid keep_saves"""),
         SYSTEM + "bird-deep.h": ("f", "deep_allowed deep_unwatched deep_sleep"),
         SYSTEM + "bird-dev.c": ("f", "picture_moved"),
         CONTROLS: ("f", """run_suspend queue_power_suspend queue_lid_suspend handle_power process_power_hold handle_lid
             process_resume_transition process_boot_lid"""),
         "launcher/bird-powerstate.c": ("f", """charger_control update_charger lower_charge_voltage restore_charge_voltage
-            charge_stop charge_tick"""),
+            charge_stop charge_tick mark_empty say_empty look_for_empty"""),
+        "launcher/bird-battery-empty.h": ("a", ""),
     },
     "tools/converter-model": {
         "converter/convert.go": ("g", "whose mark finish writeBird putBack runOn goBackOn"),
