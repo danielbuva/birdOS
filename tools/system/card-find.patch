@@ -1,0 +1,64 @@
+Linux 7.0.11, birdOS's own patch. SPDX-License-Identifier: GPL-2.0
+Linux finds TF1's card sooner. It took 46 ms on A, about 30 of them asleep or
+unanswered, and with a kernel split all of it is waited for. No question to a
+memory card is left out, only pauses are shorter and no network card is looked
+for in TF1. docs/BOOT_STAGES.md.
+--- a/drivers/mmc/core/mmc_ops.c
++++ b/drivers/mmc/core/mmc_ops.c
+@@ -164,26 +164,12 @@
+ 	int err;
+ 
+ 	/*
+-	 * Non-SPI hosts need to prevent chipselect going active during
+-	 * GO_IDLE; that would put chips into SPI mode.  Remind them of
+-	 * that in case of hardware that won't pull up DAT3/nCS otherwise.
+-	 *
+-	 * SPI hosts ignore ios.chip_select; it's managed according to
+-	 * rules that must accommodate non-MMC slaves which this layer
+-	 * won't even know about.
++	 * birdOS: Linux drives a chip select around this and waits 1 ms after
++	 * each change. The only host here, sunxi-mmc, has none and ignores it.
++	 * DAT3 is held up by its pull-up.
+ 	 */
+-	if (!mmc_host_is_spi(host)) {
+-		mmc_set_chip_select(host, MMC_CS_HIGH);
+-		mmc_delay(1);
+-	}
+-
+ 	err = __mmc_go_idle(host);
+ 
+-	if (!mmc_host_is_spi(host)) {
+-		mmc_set_chip_select(host, MMC_CS_DONTCARE);
+-		mmc_delay(1);
+-	}
+-
+ 	host->use_spi_crc = 0;
+ 
+ 	return err;
+--- a/drivers/mmc/core/sd_ops.c
++++ b/drivers/mmc/core/sd_ops.c
+@@ -25,7 +25,8 @@
+  * require an increased command timeout to be successfully
+  * initialized.
+  */
+-#define SD_APP_OP_COND_PERIOD_US	(10 * 1000) /* 10ms */
++/* birdOS: 0.5 ms, then twice as long each time. It was 10 ms. */
++#define SD_APP_OP_COND_PERIOD_US	500
+ #define SD_APP_OP_COND_TIMEOUT_MS	2000 /* 2s */
+ 
+ struct sd_app_op_cond_busy_data {
+--- a/drivers/mmc/host/sunxi-mmc.c
++++ b/drivers/mmc/host/sunxi-mmc.c
+@@ -1471,8 +1471,11 @@
+ 	 * TF1's 3.3 V rail never turns off and the loader has just read the
+ 	 * card. Wait the 1 ms and 74 clocks that SD asks for, not 10 ms twice.
+ 	 */
+-	if (mmc->index == 0)
++	if (mmc->index == 0) {
+ 		mmc->ios.power_delay_ms = 1;
++		/* The start comes from a memory card there, so don't ask for a network card first. */
++		mmc->caps2 |= MMC_CAP2_NO_SDIO;
++	}
+ 
+ 	/*
+ 	 * If we don't support delay chains in the SoC, we can't use any

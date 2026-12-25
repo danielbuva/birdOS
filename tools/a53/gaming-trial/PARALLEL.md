@@ -115,6 +115,17 @@ the patch, passes with GL and GLES 2 on software drawing:
 `make test_glsm_draw_target_gles && EGL_PLATFORM=surfaceless ./test_glsm_draw_target_gles`.
 **Owed on A:** Star Fox 64 beside the present core, and the speed.
 
+## A page that is drawn once
+
+A menu or a card is often drawn once, and after that only what moves on it. glN64 and Glide64 keep the page in the
+graphics chip alone, so it was missing after leaving a game and coming back: on C, Pokemon Stadium's page for choosing
+Pokemon stayed black until the next page. [parallel-return.patch](../../system/parallel-return.patch) puts the picture behind
+the saved position (614 KB before packing) and back on the screen when it is loaded, for every game with these renderers.
+[check-n64-return.py](../../cloud/check-n64-return.py): glN64 shows the right pictures after coming back, before it showed none.
+Build 20's positions load with it, and build 20's core loads the new ones. Off (`n64_page=0` in cores.sh), run on no
+handheld: how much longer leaving a game takes is [owed on C](../../../docs/HANDHELD_CHECKS.md#4-checks-kept-with-their-subject). GLideN64
+takes such a page back from the console's memory by itself, though what was drawn last can be missing.
+
 ## The same picture again
 
 [parallel-repeat.patch](../../system/parallel-repeat.patch), last. Most games draw 30 or 20 pictures a

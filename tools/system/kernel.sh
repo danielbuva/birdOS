@@ -286,6 +286,9 @@ if [ "$links_off" = 1 ]; then
 fi
 # Probe the power chip beside the initcalls instead of after them.
 recipe_patch "$recipe/boot-order.patch" -p1 --fuzz=0
+# Linux finds TF1's card with shorter pauses (docs/BOOT_STAGES.md). Off until A has shown what it saves.
+card_find=0
+[ "$card_find" = 0 ] || recipe_patch "$recipe/card-find.patch" -p1 --fuzz=0
 # Four cuts between the jump and the menu, tried on A one by one
 # (docs/LINUX_BEFORE_MENU.md#four-cuts-that-wait-for-a). With tree_files_late one start in eight was late.
 # The last two need page_records.

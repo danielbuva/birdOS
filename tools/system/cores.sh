@@ -17,11 +17,15 @@ saturn_nuub=0
 # With saturn_nuub: our own SH-2 translator (bird_sh2.h). Measured on B: the game's thread
 # needs 15 to 19% less. Off until docs/GAMING_STACK.md, "Before the Saturn changes go on", has passed.
 saturn_sh2=0
-# Tiles and sprites of the Saturn read eight or sixteen pixels at a time. Off until B has timed it.
+# Tiles and sprites of the Saturn read eight or sixteen pixels at a time. Measured on B with mesa-upload.patch: 10 to 29%
+# less of the game's thread. Off until docs/GAMING_STACK.md, "Before the Saturn changes go on", has passed.
 saturn_draw=0
 # Factor 5's graphics lists read by GLideN64. Off: on C Rogue Squadron stands still after a level is
 # chosen (tools/a53/gaming-trial/PARALLEL.md, "Factor 5's own program").
 n64_factor5=0
+# An N64 position carries the picture on the screen, so a page the game draws once is there again after coming
+# back. Off until C has timed leaving a game with it (docs/HANDHELD_CHECKS.md, "N64 pages after coming back").
+n64_page=0
 # Pinned core source preparation. Production supplies its existing aarch64
 # vendor work tree; the audit supplies a disposable tree with the same paths.
 cores_vendor_inputs() {
@@ -171,6 +175,7 @@ cores_prepare_source() {
             recipe_patch "$recipe/parallel-fog.patch" -p1 --fuzz=0
             if (( n64_factor5 )); then recipe_patch "$recipe/parallel-factor5.patch" -p1 --fuzz=0; fi
             recipe_patch "$recipe/parallel-pixels.patch" -p1 --fuzz=0
+            if (( n64_page )); then recipe_patch "$recipe/parallel-return.patch" -p1 --fuzz=0; fi
             rm -rf mupen64plus-video-angrylion mupen64plus-rsp-paraLLEl ;;
         mame2003_plus)
             recipe_patch "$recipe/mame-start.patch" -p1 --fuzz=0 ;;

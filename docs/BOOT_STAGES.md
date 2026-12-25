@@ -285,6 +285,11 @@ beside the menu's start. So 5 to 8 ms for storage at best, none for the menu, fo
 could**: Linux then starts sooner and its card driver later, so most of the 50 ms would be waited for. Look again once the split runs on A. First try the cheap part,
 Linux's own pause of 10 to 20 ms when the card's first answer is "busy" (`SD_APP_OP_COND_PERIOD_US` in `mmc_send_app_op_cond`), at 1 ms. How often A's card says so is not measured.
 
+**That moment is here, 2026-12-25.** The split runs on A, its card driver starts at 105 ms, the card is there at 151, and storage comes 41 ms later than without it (M).
+The cheap part is written, `card_find` in [kernel.sh](../tools/system/kernel.sh), off: the pause starts at 0.5 ms and doubles, four waits of 1 ms for a chip select go, because this controller
+has none, and TF1 isn't asked for a network card. Every question to a memory card stays. In the emulator the last of them is answered 24 ms after the first instead of 51 (n=1, its card is never busy,
+so the pause isn't in there). A gets it with a recorder that lists each question with its time.
+
 Not now: a sector record and reading before BL31 (2 to 3 ms each, more to keep right). RAM training and anything beside it stay as they are.
 
 **What is left in the loader, by time** (2026-12-23, from Codex's [map](LOADER_WEB.md) and A's own marks; a count of

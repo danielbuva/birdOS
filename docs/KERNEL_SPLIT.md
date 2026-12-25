@@ -85,7 +85,7 @@ In the other three of those five starts the shell had given up on the card. `bir
 `check_disks` then went on with `LABEL=BIRD`: a full check of BIRD, after half a second of sleep if the card still wasn't there. Storage came at 469, 972 and 976 ms. Nothing was read wrong,
 and the seal of the quick check was never asked. The logs of A show it: these three lack "Checking disk(s): /dev/mmcblk0p1".
 
-**It isn't the split's alone:** whatever brings Linux to the shell sooner, or the card later, runs into the same limit. The helper with a limit of 500 ms waits for the supervisor's review.
+**It isn't the split's alone:** whatever brings Linux to the shell sooner, or the card later, runs into the same limit. So the helper waits up to 500 ms now, on main for the build after 20, not yet on a unit.
 In the emulator, with the split kernel's card held back 0.9 s, the old helper takes the general path at both starts, the new one takes the quick path and skips the check at the second.
 
 ### Against the two-half kernel

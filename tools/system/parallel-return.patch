@@ -1,0 +1,218 @@
+A page the game draws only once is still there after coming back to it.
+
+Many games draw a still page once, a menu or a card, and then only what moves on it. glN64, Glide64
+and Rice keep that page in the graphics chip alone, so a saved position didn't have it: after leaving
+a game and coming back the page stayed black until the game drew another one. Seen on C on
+December 25, 2026, in Pokemon Stadium: background, heading and the box with the chosen Pokemon gone.
+
+A position now carries the picture behind everything else, 640 x 480 with five or six bits a colour,
+and loading puts it back before the game draws on. It is also shown at once, instead of nothing until
+the first new picture. Positions without a picture load as before, and an older core loads the new ones
+and passes the picture over.
+
+The file grows by 614 KB before it is packed. Saving reads the picture back once and waits for the
+graphics chip; what that adds to leaving a game is not measured on a handheld yet. Run-ahead and
+network play, which save at every picture, leave it out. GLideN64 needs none of this: it takes a page
+back from the console's memory by itself.
+
+tools/cloud/check-n64-return.py: with glN64 20 of 21 pictures after coming back are those of the game
+that went on, before 1 of 21.
+
+diff --git a/libretro/glsm/glsm.c b/libretro/glsm/glsm.c
+index 65f9d86..7f7dba3 100644
+--- a/libretro/glsm/glsm.c
++++ b/libretro/glsm/glsm.c
+@@ -3048,6 +3048,77 @@ static void glsm_draw_target_alloc(void)
+    glBindFramebuffer(GL_FRAMEBUFFER, frontend_framebuffer);
+ }
+ 
++/* birdOS: a game draws a still page once and then only what moves on it,
++ * and these renderers keep that page in the draw target alone. So a saved
++ * position carries the picture. What a position brought waits here until
++ * the target is there. */
++static uint8_t *saved_picture;
++static unsigned saved_w, saved_h;
++
++/* Outside the core's state. False without a target of this size. */
++bool glsm_draw_target_save(uint16_t *to, unsigned width, unsigned height)
++{
++   const size_t count = (size_t)width * height;
++   GLint before = 0;
++   uint8_t *rgba;
++   size_t i;
++
++   if (!draw_fbo || draw_w != width || draw_h != height)
++      return false;
++   if (!(rgba = (uint8_t*)malloc(count * 4)))
++      return false;
++   glGetIntegerv(GL_FRAMEBUFFER_BINDING, &before);
++   glBindFramebuffer(GL_FRAMEBUFFER, draw_fbo);
++   glReadPixels(0, 0, (GLsizei)width, (GLsizei)height, GL_RGBA, GL_UNSIGNED_BYTE, rgba);
++   glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)before);
++   for (i = 0; i < count; i++)
++      to[i] = rgba[i * 4] >> 3 << 11 | rgba[i * 4 + 1] >> 2 << 5 | rgba[i * 4 + 2] >> 3;
++   free(rgba);
++   return true;
++}
++
++void glsm_draw_target_load(const uint16_t *from, unsigned width, unsigned height)
++{
++   const size_t count = (size_t)width * height;
++   size_t i;
++
++   free(saved_picture);
++   if (!(saved_picture = (uint8_t*)malloc(count * 4)))
++      return;
++   saved_w = width;
++   saved_h = height;
++   for (i = 0; i < count; i++)
++   {
++      const unsigned r = from[i] >> 11, g = from[i] >> 5 & 63, b = from[i] & 31;
++
++      saved_picture[i * 4]     = r << 3 | r >> 2;
++      saved_picture[i * 4 + 1] = g << 2 | g >> 4;
++      saved_picture[i * 4 + 2] = b << 3 | b >> 2;
++      saved_picture[i * 4 + 3] = 0xFF;
++   }
++}
++
++static void glsm_draw_target_fill(void)
++{
++   GLint before = 0;
++
++   if (saved_w == draw_w && saved_h == draw_h)
++   {
++      glGetIntegerv(GL_TEXTURE_BINDING_2D, &before);
++      glBindTexture(GL_TEXTURE_2D, draw_color);
++      glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, (GLsizei)draw_w, (GLsizei)draw_h,
++            GL_RGBA, GL_UNSIGNED_BYTE, saved_picture);
++      glBindTexture(GL_TEXTURE_2D, front_color);
++      glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, (GLsizei)draw_w, (GLsizei)draw_h,
++            GL_RGBA, GL_UNSIGNED_BYTE, saved_picture);
++      glBindTexture(GL_TEXTURE_2D, (GLuint)before);
++      front_valid = true;
++      shown_in    = 0;
++   }
++   free(saved_picture);
++   saved_picture = NULL;
++}
++
+ /* Draw into a target of the core's own, width x height, from the next
+  * glsm_state_bind on (0, 0: into the frontend's framebuffer). */
+ void glsm_draw_target(unsigned width, unsigned height)
+@@ -3278,6 +3349,8 @@ static void glsm_state_bind(void)
+    }
+    else if (draw_fbo)
+       glsm_draw_target_free();
++   if (draw_fbo && saved_picture)
++      glsm_draw_target_fill();
+    default_framebuffer = draw_fbo ? draw_fbo : frontend_framebuffer;
+ #ifndef HAVE_OPENGLES2
+    if (gl_state.bindvertex.array != 0) {
+diff --git a/libretro/glsm/glsm.h b/libretro/glsm/glsm.h
+index dc467e3..e5a9802 100644
+--- a/libretro/glsm/glsm.h
++++ b/libretro/glsm/glsm.h
+@@ -142,6 +142,10 @@ void glsm_draw_target_present(void);
+ bool glsm_draw_target_show(bool gamma);
+ /* whether it is still there from an earlier slice, and nothing is to do */
+ bool glsm_draw_target_shown(bool gamma);
++/* What is in it, five or six bits a colour, for a saved position, and back
++ * into it at the next GLSM_CTL_STATE_BIND. False without a target of this size. */
++bool glsm_draw_target_save(uint16_t *to, unsigned width, unsigned height);
++void glsm_draw_target_load(const uint16_t *from, unsigned width, unsigned height);
+ 
+ /* While set, deleting GL objects does nothing: for tearing down a
+  * renderer whose context was lost, after GLSM_CTL_STATE_CONTEXT_RESET,
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+index 08d4c7c..b98865f 100644
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -4401,7 +4401,63 @@ size_t retro_get_memory_size(unsigned type)
+    return 0;
+ }
+ 
++/* birdOS: behind a saved position follows the picture that glN64, Glide64 and
++ * Rice have on the screen (glsm_draw_target_save), so a page the game draws only
++ * once is there again when somebody comes back to it. Positions without it load
++ * as before. */
++#define PICTURE_WIDEST 640
++#define PICTURE_HIGHEST 480
++
++typedef struct
++{
++   char mark[8];             /* "BIRDPIC1", or nothing: no picture */
++   uint32_t width, height;
++   uint16_t pixels[PICTURE_WIDEST * PICTURE_HIGHEST];
++} saved_picture_t;
++
++static size_t position_size(void);
++
++static size_t picture_at(void)
++{
++   return (position_size() + 7) & ~(size_t)7;
++}
++
++static void picture_save(saved_picture_t *to)
++{
++   memset(to, 0, sizeof(*to));
++#if (defined(HAVE_OPENGL) || defined(HAVE_OPENGLES)) && !defined(HAVE_SHARED_CONTEXT)
++   {
++      int context = RETRO_SAVESTATE_CONTEXT_NORMAL;
++
++      /* Run-ahead and network play save at every picture and go on from there
++       * themselves; fetching waits for the graphics chip. */
++      if (environ_cb(RETRO_ENVIRONMENT_GET_SAVESTATE_CONTEXT, &context) && context != RETRO_SAVESTATE_CONTEXT_NORMAL)
++         return;
++      if (screen_width * screen_height > PICTURE_WIDEST * PICTURE_HIGHEST ||
++            !glsm_draw_target_save(to->pixels, screen_width, screen_height))
++         return;
++      to->width  = screen_width;
++      to->height = screen_height;
++      memcpy(to->mark, "BIRDPIC1", 8);
++   }
++#endif
++}
++
++static void picture_load(const saved_picture_t *from)
++{
++#if (defined(HAVE_OPENGL) || defined(HAVE_OPENGLES)) && !defined(HAVE_SHARED_CONTEXT)
++   if (!memcmp(from->mark, "BIRDPIC1", 8) && from->width == screen_width && from->height == screen_height &&
++         screen_width * screen_height <= PICTURE_WIDEST * PICTURE_HIGHEST)
++      glsm_draw_target_load(from->pixels, from->width, from->height);
++#endif
++}
++
+ size_t retro_serialize_size (void)
++{
++    return picture_at() + sizeof(saved_picture_t);
++}
++
++static size_t position_size(void)
+ {
+     /* savestates_save_m64p writes a fixed-size state. The previous value
+      * (16788348 + 1024) was 208 bytes too small once the v1.3 Transfer Pak /
+@@ -4427,10 +4483,11 @@ bool retro_serialize(void *data, size_t size)
+     if (initializing)
+        return false;
+ 
+-    if (savestates_save_m64p(data, size))
+-        return true;
++    if (size < retro_serialize_size() || !savestates_save_m64p(data, position_size()))
++        return false;
+ 
+-    return false;
++    picture_save((saved_picture_t*)((char*)data + picture_at()));
++    return true;
+ }
+ 
+ bool retro_unserialize(const void * data, size_t size)
+@@ -4440,6 +4497,8 @@ bool retro_unserialize(const void * data, size_t size)
+ 
+     if (savestates_load_m64p(data, size))
+     {
++        if (size >= retro_serialize_size())
++            picture_load((const saved_picture_t*)((const char*)data + picture_at()));
+ #if defined(HAVE_PARALLEL)
+         if (parallel_initialized)
+             parallel_upscaler_reset();

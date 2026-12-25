@@ -370,8 +370,7 @@ ran. A TF1 path alone does not prove that the direct checker ran. Extra
 mounts still require the stock dispatcher. Ambiguous or incomplete
 traces omit the split. Look at the counts as well as the medians.
 The development [TF1 helper](kernel/rocknix/stock-root/bird-wait-tf1.c)
-waits on device events for 50 ms. Only a present `/dev/mmcblk0` at
-expiry allows 32 ms more. These are wait budgets. The shell still
+waits on device events for up to 500 ms (50 and 32 ms up to build 20). That is a wait budget. The shell still
 rechecks the block node and label before deciding which path to use.
 
 The storage image mounts on loop1. Within `init_storage_image`,
