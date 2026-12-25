@@ -253,7 +253,7 @@
    },
    {
     "id": "core-hatari",
-    "name": "Atari St",
+    "name": "Atari ST",
     "covers": [
      "sys-atarist"
     ],
@@ -301,7 +301,7 @@
    },
    {
     "id": "core-jaxe",
-    "name": "Chip-8",
+    "name": "CHIP-8",
     "covers": [
      "sys-chip8"
     ],
@@ -529,7 +529,7 @@
    },
    {
     "id": "core-easyrpg",
-    "name": "Rpg Maker",
+    "name": "RPG Maker",
     "covers": [
      "sys-easyrpg"
     ],
@@ -577,7 +577,7 @@
    },
    {
     "id": "core-beetle-supergrafx",
-    "name": "Supergrafx",
+    "name": "SuperGrafx",
     "covers": [
      "sys-supergrafx"
     ],
@@ -631,7 +631,7 @@
    },
    {
     "id": "core-wasm4",
-    "name": "Wasm-4",
+    "name": "WASM-4",
     "covers": [
      "sys-wasm4"
     ],
@@ -667,7 +667,7 @@
    },
    {
     "id": "core-81",
-    "name": "Zx81",
+    "name": "ZX81",
     "covers": [
      "sys-zx81"
     ],
@@ -2097,7 +2097,7 @@
   {
    "id": "sys-atarist",
    "group": "consoles",
-   "name": "Atari St",
+   "name": "Atari ST",
    "desc": "Hatari. Needs a TOS ROM (tos.img); the free EmuTOS works as one.",
    "packs": [
     "core-hatari"
@@ -2202,7 +2202,7 @@
   {
    "id": "sys-chip8",
    "group": "consoles",
-   "name": "Chip-8",
+   "name": "CHIP-8",
    "desc": "RetroArch jaxe core.",
    "packs": [
     "core-jaxe"
@@ -2376,7 +2376,7 @@
   {
    "id": "sys-easyrpg",
    "group": "computers",
-   "name": "Rpg Maker",
+   "name": "RPG Maker",
    "desc": "EasyRPG Player, for RPG Maker 2000 and 2003 games: one .zip or .easyrpg per game.",
    "packs": [
     "core-easyrpg"
@@ -3035,7 +3035,7 @@
   {
    "id": "sys-supergrafx",
    "group": "consoles",
-   "name": "Supergrafx",
+   "name": "SuperGrafx",
    "desc": "RetroArch beetle supergrafx core.",
    "packs": [
     "core-beetle-supergrafx"
@@ -3161,7 +3161,7 @@
   {
    "id": "sys-wasm4",
    "group": "consoles",
-   "name": "Wasm-4",
+   "name": "WASM-4",
    "desc": "RetroArch wasm4 core.",
    "packs": [
     "core-wasm4"
@@ -3229,7 +3229,7 @@
   {
    "id": "sys-zx81",
    "group": "consoles",
-   "name": "Zx81",
+   "name": "ZX81",
    "desc": "RetroArch 81 core.",
    "packs": [
     "core-81"

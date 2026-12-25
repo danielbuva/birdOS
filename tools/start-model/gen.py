@@ -95,11 +95,18 @@ def marks():
     return {k: hashlib.sha256(piece(k, v).encode()).hexdigest()[:16] for k, v in COPIED.items()}
 
 
+PARTS = True  # A build with emulators in parts. replay.py clears it for the log of a build without.
+
+
 def table():
     """bird-init.h's services, in table order."""
     src = re.sub(r'("(?:\\.|[^"\\])*")|/\*.*?\*/', lambda m: m[1] or "",
                  text("tools/system/bird-init.h"), flags=re.S)
+    src = re.sub(r"^#ifdef BIRD_PARTS\n(.*?)(?:^#else\n(.*?))?^#endif\n",
+                 lambda m: (m[1] if PARTS else m[2]) or "", src, flags=re.M | re.S)
+    words = dict(re.findall(r'^#define (\w+) ("[^"]*")$', src, re.M))
     src = src[src.index("static const struct service services[] = {"):]
+    src = re.sub(r"(\.\w+ = )(\w+)\b", lambda m: m[1] + words.get(m[2], m[2]), src)
     src = re.sub(r"#ifdef BIRD_INIT_CHECK.*?#endif", "", src, flags=re.S)
     out = []
     starts = [m.start() for m in re.finditer(r'\{ \.name = "', src)]
@@ -107,6 +114,8 @@ def table():
         e = src[a:b]
         def field(name, pattern=r'"([^"]*)"'):
             f = re.search(rf"\.{name} = {pattern}", e)
+            if not f and f".{name} = " in e:
+                raise SystemExit(f"{e.split(',')[0]}: .{name} is written in a way this does not read")
             return f[1] if f else None
         out.append(dict(
             name=field("name"), simple=field("kind", r"(\w+)") == "SIMPLE",

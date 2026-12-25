@@ -237,7 +237,8 @@ graphics chip in any run. All pictures seen are right, but for the line in Ogre 
 | Rogue Squadron | **58 %** (71) | 38.4 s (25.7) | not reached |
 | Battle for Naboo | **27 %** (48) | 57.4 s (32.1) | not reached, only its film |
 
-The last two are slower than in 19. 19 makes every graphics call on a second thread, this core has one for everything: in Naboo it is
+The last two are slower than in 19. Over a longer run of 142 s Rogue Squadron has 54 % against 60 %; its black moments at 70 and 84 s are the game's
+own, 19 shows them too. 19 makes every graphics call on a second thread, this core has one for everything: in Naboo it is
 busy 98 % of the time. How much of that is the driver decides the repair, and is being recorded on B.
 
 **The line in Ogre Battle 64.** Its picture is 320 by 240, but it draws and wipes only up to column 319 and row 239: a console never shows

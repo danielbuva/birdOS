@@ -622,6 +622,14 @@ class Chooser(unittest.TestCase):
         expect(shown).to_have_count(len(self.offer["emulators"]))
         expect(shown.first).to_contain_text(", included")
         expect(self.page.locator("#included input, #included button, #included a")).to_have_count(0)
+        # The best known in sight, the rest one press away.
+        expect(self.page.locator("#included li:visible")).to_have_count(8)
+        expect(self.key("more-included")).to_contain_text(f"+{len(self.offer['emulators']) - 8}")
+        self.key("more-included").click()
+        expect(self.page.locator("#included li:visible")).to_have_count(len(self.offer["emulators"]))
+        self.key("p-standard").click()
+        self.key("p-custom").click()
+        expect(self.page.locator("#included li:visible")).to_have_count(len(self.offer["emulators"]))
         # An old link or a remembered build that left one out has it back.
         self.visit()
         self.open("#p=standard&del=core-gambatte,sys-gb,sys-gbc&to=me")
