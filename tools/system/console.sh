@@ -396,6 +396,8 @@ install -m644 /recipe/bird-pipewire.conf usr/share/pipewire/bird.conf
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -isystem "$sdk/usr/include/dbus-1.0" -isystem "$sdk/usr/lib/dbus-1.0/include" -I/contract -I/kit/launcher \
     -o usr/bin/bird-bluetooth /recipe/bird-bluetooth.c -ldbus-1
+# Games from patches (docs/PATCHES.md). Here and not in bird/, which every start reads and hashes.
+install -Dm644 /kit/bird-patch.py usr/share/bird/bird-patch.py
 # Tools > Import saves (docs/DATA_V1.md). The supervisor runs it with the
 # system's python3; a card made without that choice leaves the folder out.
 install -d usr/lib/bird-import

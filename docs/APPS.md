@@ -233,6 +233,23 @@ end	4
 
 The menu's half: [Rows of installed apps](MENU.md#rows-of-installed-apps).
 
+### What an installed app costs
+
+For File sharing and Scraper, which a person can add on the page. Measured on a computer on 2026-12-25, not on a
+handheld ([M3](HANDHELD_CHECKS.md) and A4 are owed):
+
+| When | Without apps | With both |
+| --- | --- | --- |
+| Before the first picture of a start | Nothing | Nothing |
+| The menu reads the list, behind the first picture, and before the picture when a game ends | One failed open, 4,000 instructions | 18,000 instructions. 202,000 with the list as the page writes it, padded to 8 KB |
+| A game is started | One failed open | One read of the list: 12 us on the computer, 138 with the padded one |
+| Once a start, well after the menu | One lookup | `bird-scope hook start` looks for hooks. These two have none |
+| Memory while closed | 0 | 8 KB in the menu |
+| Memory while open | | File sharing 2.6 MB. Scraper up to 52 MB with 5,700 pictures ([test](SCRAPER.md)) |
+| Card | 0 | File sharing 0.13 MB, Scraper about 10 MB, and the box art it fetches |
+
+The first change in the store, or an update that carries looks, writes the list anew without the padding.
+
 ## On the card
 
 ```text
@@ -279,8 +296,12 @@ list, and no app can replace a file of birdOS. Apps need a signature of their ow
 than birdOS.
 
 **Decided (dani, 2026-12-23):** a separate **apps key**, with a spare, whose public halves are carried in the signed
-build. A stolen apps key could sign a bad app but never a birdOS, and the next build drops it. Until then
-the real key is made, shortly before the first app release and only when dani says so, everything uses test keys.
+build. A stolen apps key could sign a bad app but never a birdOS, and the next build drops it.
+
+**Made on 2026-12-25 (dani's OK):** the real key and its spare, RSA 3072. [apps.pub](../tools/apps/apps.pub) holds both
+public halves, release first. A build for other people gets that file in its keys folder. The private halves are only on
+dani's Mac, in `~/birdos-keys/apps`, without a passphrase. dani keeps a copy of the spare in another place. Nothing is
+signed with them until dani says so.
 
 **Decided (dani, 2026-12-24):** builds for our own units, from build 20 on, trust one **test apps key**. It lies beside the test
 signing key (`apps.pem`, `apps.pub`), its private half only on the Mac. `release.sh` refuses it in a build for other people.

@@ -134,7 +134,7 @@ RAM was gone too, a start put its older battery save over the newer one. The rea
 
 ## A game changes its emulator
 
-[carry.blood](carry.blood) follows `bird-carry` (1eb0912e; a0ec3ccdb lacked rules 1 to 5): two or three emulators, a save each on the card, in
+[carry.blood](carry.blood) follows `bird-carry` (349f17e2; a0ec3ccdb lacked rules 1 to 5): two or three emulators, a save each on the card, in
 the resume point and in RAM, a full card, a power cut at every step. No save is lost, as long as the one that loses is kept
 first. **But a game must also never start with another save than the last one unless the person was asked.** That needs these rules
 (365,000 states with three saves, 35 million with three emulators). Each one left out is found:
@@ -150,7 +150,7 @@ first. **But a game must also never start with another save than the last one un
 Found with it: an older build that knows no note leaves the same hole. Accepted, the person went back.
 
 **A sync that brings another emulator's save** has to leave a note, or the usual one starts on its older save and nobody says so. Two more rules
-(839,526 states, two emulators), both sent to the sync thread before its code is on main:
+(839,526 states, two emulators), both on main since 92d61266:
 
 7. That note names nobody, so that whichever emulator is chosen asks. With the name of the save's emulator, choosing that one starts it
    unasked, although the usual one's save may be the newer.

@@ -580,3 +580,46 @@ static void look_service(void) {
     (void)sys_ioctl(fb_fd, INK_VSYNC, &unused);
     rl_frame_at(now);
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+
+/* The backglass: a ring of lamps, and a lane insert a row; the chosen one is
+ * lit and the ball stands on it. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 140, x1 = 580, top = (INK_SH - h) / 2, bottom = top + h;
+    ink_into((u32 *)(void *)fb, INK_SW, INK_SH);
+    ink_box(x0, top, x1, bottom, 26, RLAMBER);
+    ink_box(x0 + 5, top + 5, x1 - 5, bottom - 5, 22, INK_PAPER);
+    for (int x = x0 + 30; x <= x1 - 30; x += 38) {
+        ink_disc((float)x, (float)(top + 15), 3.5f, (x / 38) & 1 ? RLWHITE : RLAMBER);
+        ink_disc((float)x, (float)(bottom - 15), 3.5f, (x / 38) & 1 ? RLAMBER : RLWHITE);
+    }
+    ink_box(x0 + 22, top + 26, x1 - 22, top + 66, 8, INK_BACK);
+    ink_text(&ink_mid, x0 + 36, top + 46, v->title, RLAMBER, 280);
+    if (v->battery[0])
+        ink_text(&ink_small, x1 - 36 - ink_width(&ink_small, v->battery), top + 46, v->battery, RLAMBER, 80);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 92 + row * 46, lit = row == v->at;
+        u32 tone = lit ? INK_BACK : INK_TEXT;
+        ink_box(x0 + 66, mid - 19, x1 - 26, mid + 19, 19, lit ? RLAMBER : INK_BACK);
+        if (lit) { /* the ball */
+            ink_disc((float)(x0 + 42), (float)mid, 15.0f, 0x9aa0b8U);
+            ink_disc((float)(x0 + 37), (float)(mid - 5), 5.0f, RLWHITE);
+        } else {
+            ink_disc((float)(x0 + 42), (float)mid, 6.0f, INK_SOFT);
+        }
+        ink_text(&ink_mid, x0 + 88, mid, v->label[row], tone, 240);
+        if (row == v->light) {
+            int at = x1 - 66 - ink_width(&ink_small, v->value);
+            ink_text(&ink_small, at, mid, v->value, tone, 80);
+            ink_text(&ink_small, at - 16, mid, "<", tone, 20);
+            ink_text(&ink_small, x1 - 60, mid, ">", tone, 20);
+        }
+    }
+    int x = x0 + 40, y = bottom - 34;
+    x = ink_text(&ink_small, x, y, "A  ", RLAMBER, 40);
+    x = ink_text(&ink_small, x, y, v->open, INK_SOFT, 150) + 24;
+    x = ink_text(&ink_small, x, y, "B  ", RLAMBER, 40);
+    ink_text(&ink_small, x, y, v->back, INK_SOFT, 150);
+    return (struct quick_rect){x0, top, x1, bottom};
+}

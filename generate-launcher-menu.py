@@ -375,7 +375,8 @@ def translated(name: str, table: str, order: list[Node], settings: dict[str, Set
     said = {k: say(w, word_limit(w), f"word.{k}:") for k, w in words.items()}
     for k, w in said.items():
         marked = w.translate(MARKS) != w and any(c in ACCENTED + "\u0419\u0401" for c in w)
-        if " " not in w and k not in ("on", "off") and not k.startswith("card-") and marked:
+        # The quick panel's two words are drawn large, with room above.
+        if " " not in w and k not in ("on", "off", "quick-title", "brightness", "random-game") and not k.startswith("card-") and marked:
             stop(f"the help line and the picture panel have no room for a mark: {w!r}")
     if unused:
         stop(f"the menu has no {sorted(unused)[0]!r}")

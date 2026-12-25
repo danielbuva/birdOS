@@ -94,7 +94,7 @@ IN ROWS	줄마다
 THE LAST 9 THINGS YOU OPENED	최근에 연 9개
 THE LAST 18 THINGS YOU OPENED	최근에 연 18개
 THE LAST 36 THINGS YOU OPENED	최근에 연 36개
-NO LIST, NO MENU BUTTON	목록도 메뉴 버튼도 없음
+NO RECENT LIST	최근 목록 없음
 THE MENU DIMS AFTER A MINUTE	1분 뒤 화면이 어두워짐
 THE MENU STAYS LIT	화면이 계속 밝음
 FROM THE NEXT GAME	다음 게임부터
@@ -116,6 +116,9 @@ SWAPS PLACES IF IT HAS A TILE	이미 있으면 자리 바꿈
 #
 # What the menu says besides its rows
 LOADING	불러오는 중
+MENU	메뉴
+BRIGHTNESS	밝기
+RANDOM GAME	무작위 게임
 SELECT	선택
 CHANGE	변경
 OPEN	열기

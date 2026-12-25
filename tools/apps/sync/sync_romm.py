@@ -18,7 +18,7 @@ from sync_web import Http, Offline, ServerError, exposed, file_name, reach, stam
 
 SLOT = "autosave"           # what Grout and Argosy use for a game's own save
 CLOCK_SLOT = "birdos-clock" # apart, so no other client takes a clock for a save
-# Another emulator's saves are apart too, slot by slot: birdos-save-mgba and
+# Another emulator's saves, and a Sega CD's cartridge, are apart too, slot by slot: birdos-save-mgba and
 # birdos-clock-mgba. In "autosave" the newest one counts, whoever wrote it.
 OTHER_SLOT = "birdos-save-"
 SCOPES = ["me.read", "platforms.read", "roms.read", "assets.read", "assets.write",
@@ -93,8 +93,8 @@ def pair(origin, code, handheld):
 
 
 # ---- the store ----
-def clock_slot(core):
-    return CLOCK_SLOT + (f"-{core}" if core else "")
+def clock_slot(tag):
+    return CLOCK_SLOT + (f"-{tag}" if tag else "")
 
 
 class Romm:
@@ -284,15 +284,17 @@ class Romm:
                 clocks.append(save)
                 continue
             slot = save.get("slot") or SLOT
-            core = slot.removeprefix(OTHER_SLOT) if slot.startswith(OTHER_SLOT) else ""
-            if suffix in suffixes(folder) and (slot == SLOT or core):
-                out[f".{core}{suffix}" if core else suffix] = There(str(save["id"]), save.get("content_hash"), stamp(save["updated_at"]),
+            if slot != SLOT:
+                # birdos-save-mgba is .mgba.srm, birdos-save-4Mbit_cart is .4Mbit_cart.brm
+                suffix = f".{slot.removeprefix(OTHER_SLOT)}{suffix}" if slot.startswith(OTHER_SLOT) else ""
+            if suffix and split_suffix(suffix)[1] in suffixes(folder):
+                out[suffix] = There(str(save["id"]), save.get("content_hash"), stamp(save["updated_at"]),
                                     core=save.get("emulator") or "", size=save["file_size_bytes"])
         for suffix, there in out.items():
             if there.digest is None:
                 there.digest = digest(suffix, self.get(there))
             there.clock = next((c for c in reversed(clocks) if there.digest[:12] in c["file_name"]
-                                and (c.get("slot") or CLOCK_SLOT) == clock_slot(split_suffix(suffix)[0])), None)
+                                and (c.get("slot") or CLOCK_SLOT) == clock_slot(suffix[1:].rpartition(".")[0])), None)
         return out
 
     def attach(self, card, items, titles):
@@ -374,7 +376,7 @@ class Romm:
                 raise Moved
         if over:
             unmoved()
-        name, slot = item.name + item.suffix, OTHER_SLOT + item.other if item.other else SLOT
+        name, slot = item.name + item.suffix, OTHER_SLOT + item.tag if item.tag else SLOT
         try:
             got = self.upload(item, name, data, slot, over, KEEP)
         except ServerError as error:
@@ -387,7 +389,7 @@ class Romm:
         ios.check(got.get("content_hash") in (None, digest(item.suffix, data)), "the save arrived damaged")
         if clock:
             try:
-                self.upload(item, f"{item.name}.{md5(data)[:12]}.rtc", clock, clock_slot(item.other), True, 5, clock=True)
+                self.upload(item, f"{item.name}.{md5(data)[:12]}.rtc", clock, clock_slot(item.tag), True, 5, clock=True)
             except (ServerError, Offline):
                 pass
 

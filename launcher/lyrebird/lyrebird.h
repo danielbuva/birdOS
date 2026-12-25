@@ -1440,3 +1440,29 @@ static void look_service(void) {
     box = lb_step(now);
     if (box.x1 > box.x0) lb_compose(box);
 }
+
+/* ---- the quick panel (bird-quick-style.h) ---- */
+
+static void look_panel(struct quick_style *s) {
+    u32 paper = lb_paper(), accent = lb_accent();
+    s->back = s->title_bar = s->line = paper;
+    s->edge_px = 0;
+    s->radius = 14;
+    s->row_radius = 8;
+    s->row_h = 36;
+    s->title = lb_mark();
+    s->text = s->lit_ink = lb_ink();
+    s->lit = lb_mix(paper, accent, 90U);
+    s->lit_bar = accent;
+    s->quiet = lb_faint();
+    s->badge = accent;
+    s->badge_ink = paper;
+    s->badge_radius = 10;
+    s->button = 20;
+    s->letters = 2;
+}
+
+static int look_panel_glyph(int small, u8 c, struct quick_glyph *g) {
+    const struct lb_font *font = small ? &lb_small : &lb_mid;
+    QUICK_XMB_GLYPH(g, font->glyphs, font->bits, font->ascent, c);
+}

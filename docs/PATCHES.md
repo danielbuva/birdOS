@@ -8,7 +8,7 @@ screens show only once the Patches app has been added and started.
 
 ## Dropping a patch next to a game
 
-`bird-library-index.py` sees it the next time it runs (8 s after the menu) and calls [bird-patch.py](../bird-patch.py).
+`bird-library-index.py` sees it the next time it runs (8 s after the menu) and calls [bird-patch.py](../bird-patch.py), which lies in SYSTEM (`/usr/share/bird`): in `bird/` every start would read and hash its 11 KB.
 
 | | |
 | --- | --- |

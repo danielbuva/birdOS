@@ -12,7 +12,7 @@ a803261850f370f6  tools/system/bird-init.c:timer
 d703e096cbec4077  tools/system/bird-run.h:contracts
 ca03008a50488a67  tools/system/bird-run.h:wait_contract
 cdb14660ad4862ac  tools/system/bird-run.h:wait_views
-ff0c69b279f244a5  tools/system/bird-run.h:session
+46e19748bffa0809  tools/system/bird-run.h:session
 30c09a767c8358f7  tools/system/bird-init.c:card_stuck
 7a1a4caebacfb832  tools/system/bird-init.c:arm_timer
 768efa8b8700bcd7  tools/system/bird-init.c:awaiting_end

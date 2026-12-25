@@ -32,7 +32,7 @@ CHUNK = int(setting("BIRD_CHUNK", "4096"))     # sectors: 8 to 10 MB
 DURABLE = 4                     # chunks between two records on the card
 WORK = ".patching"
 
-spec = importlib.util.spec_from_file_location("bird_patch", setting("BIRD_PATCHER", "/flash/bird/bird-patch.py"))
+spec = importlib.util.spec_from_file_location("bird_patch", setting("BIRD_PATCHER", "/usr/share/bird/bird-patch.py"))
 bird = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(bird)
 
