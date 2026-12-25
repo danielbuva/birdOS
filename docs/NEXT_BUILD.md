@@ -328,10 +328,10 @@ SYSTEM now. The rule: what only a background job uses never goes into `bird/`.
   into the container. Fixed. `test-recipe-mounts.py` now checks every file a recipe names.
 - **Backup and sync against emulator choices:** they copied only the usual emulator's save. Fixed on `main`.
 - **Sega CD's three files** were three saves to the sync. Fixed on `main`.
-- **One plane above the game, three that want it** (planes looked at on C, 2026-12-25; the rest from the source, **open**): a bezel, the
-  performance display and the in-game menu. Turning the performance display on makes a chosen bezel vanish until the game ends.
-  In 21 the menu and the display come first and bezels stay off.
-  Until the display is drawn into the bezel's own picture, no list for a person says "display with a bezel", and GM5 can't pass.
+- **One plane above the game, three that want it** (planes looked at on C, 2026-12-25): a bezel, the performance display and
+  the in-game menu. The display took the plane from a chosen bezel until the game ended. Repaired on `main`, on a pretend
+  display only: with a bezel the text is drawn into the bezel's own picture, and the menu borrows the plane and gives it back.
+  In 21 the menu and the display still come first. PD1 and GM5 on C say whether bezels may be on as well.
 
 - **The menu program looked over its size limit**, in the cloud only: clang 18 writes it 4.3 KB larger than the
   Mac's compiler. The limits had been raised for that. They now count for the shipping compiler and are 2.5 KB lower;
