@@ -716,7 +716,7 @@ def apply(card, path, trust):
         if why:
             what = "THE START PICTURE" if theme[0] == themes.PICTURE else "THE THEME"
             console.tell(what+" IS OFF FOR NOW", why, *(
-                ["ADD ITS NEW VERSION FROM THE BIRDOS PAGE"] if why == themes.OTHER_VERSION else []))
+                ["ADD ITS NEW VERSION FROM THE WEB PAGE"] if why == themes.OTHER_VERSION else []))
     u.clear(card.incoming)
     u.erase([path])
     os.sync()

@@ -2,6 +2,8 @@
 """Exercise the real Pages picker and downloads in an offline browser, without a server."""
 import gzip
 import hashlib
+import runpy
+import importlib.util
 import io
 import json
 import os
@@ -38,6 +40,21 @@ def asset(name, data):
     return dict(file=name, bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
 
 
+def every_emulator_a_part():
+    """The catalogue of the "parts" layout (alpha-parts.py LAYOUT), which most
+    checks here are written for. The committed one is of the layout that ships."""
+    spec = importlib.util.spec_from_file_location("build_catalog", ROOT / "configurator/build-catalog.py")
+    builder = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(builder)
+    alpha = runpy.run_path(str(ROOT / "tools/system/alpha-parts.py"))
+    built, choices = alpha["lay_out"](alpha["EVERY"], "parts"), builder.choices
+    builder.choices = lambda hand, by_id, shared: choices(hand, by_id, shared, built)
+    catalog = json.loads((SITE / "catalog.json").read_text())
+    catalog["offer"] = builder.offer(builder.build_model())
+    catalog["menu"] = builder.menu(catalog["offer"])
+    return json.dumps(catalog)
+
+
 def parts_of(choices):
     """The parts the card gets for these rows."""
     return {part for c in choices for part in (c["part"], *c["shared"])}
@@ -62,6 +79,7 @@ class Chooser(unittest.TestCase):
                 raise unittest.SkipTest(f"{name} is not installed") from error
             raise
         cls.addClassCleanup(cls.browser.close)
+        cls.layout = every_emulator_a_part()
 
     def setUp(self):
         self.page = self.browser.new_page(viewport={"width": 390, "height": 844}, service_workers="block")
@@ -69,7 +87,7 @@ class Chooser(unittest.TestCase):
         self.addCleanup(self.page.context.close)
         self.errors, self.files, self.requests, self.downloads = [], {}, [], []
         # Most checks cover the whole page, also the parts the public one hides.
-        self.catalog = json.loads((SITE / "catalog.json").read_text())
+        self.catalog = json.loads(self.layout)
         self.offer = self.catalog["offer"]
         self.public = json.loads(json.dumps(self.offer))
         self.offer.update(hidden=[], parts=dict.fromkeys(self.offer["parts"], True), download=dict(
@@ -602,6 +620,15 @@ class Chooser(unittest.TestCase):
     def clear_choices(self):
         self.page.locator('#groups [data-all="None"]').click()
         expect(self.page.locator("#groups input:checked")).to_have_count(0)
+
+    def test_the_shipped_layout_switches_what_stays_in_system(self):
+        self.catalog = json.loads((SITE / "catalog.json").read_text())
+        switches = [c["id"] for c in self.catalog["offer"]["switches"]]
+        self.open()
+        boxes = self.page.locator('#groups [data-group="switches"] input')
+        self.assertCountEqual(boxes.evaluate_all("e => e.map(i => i.value)"), switches)
+        if switches:  # Every one starts on: switching off saves no room.
+            expect(self.page.locator('#groups [data-group="switches"] input:checked')).to_have_count(len(switches))
 
     def test_choice_matrix_uses_exact_parts_and_sizes(self):
         ids = self.choice_fixture()

@@ -407,7 +407,7 @@ portmaster-runtime, which waits for task 44.
 
 | Verdict | Components | Unpacked size | Not sized yet |
 | --- | ---: | ---: | ---: |
-| ours | 16 | ≈0.0 MB | 16 |
+| ours | 17 | ≈0.0 MB | 17 |
 | own | 8 | ≈3.8 MB | 2 |
 | keep | 40 | ≈151 MB | 5 |
 | part | 36 | ≈581 MB | 8 |
@@ -425,6 +425,7 @@ portmaster-runtime, which waits for task 44.
 | bird-game-menu | ? | RetroArch or the kiosk, when Menu is tapped in a game. Gone when it closes | ours | The menu inside a game ([GAME_MENU](GAME_MENU.md)) |
 | bird-chime | ? | Supervisor, only with menu sounds chosen | ours | Clicks and music in the menu. Its music player is mpv, only when the card has files in `Bird/music` |
 | bird-store | ? | Supervisor, only when the App store row is opened | ours | Adds, updates and removes apps. Nothing of it runs while it is closed |
+| bird-emulators | ? | Supervisor, only when the Emulators row is opened | ours | Deletes, adds and switches emulators. Nothing of it runs while it is closed |
 | bird-standby, bird-dim | ? | Lid, power key, menu dimming | ours | Software standby |
 | bird-playlimit | ? | supervisor.sh, only with the playtime app and a limit set | ours | Screen limits |
 | bird-crashlog | ? | PID 1 after the coldplug, Manage > System > Diagnostics | ours | Crash log |
