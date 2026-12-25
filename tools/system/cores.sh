@@ -17,7 +17,8 @@ saturn_nuub=0
 # With saturn_nuub: our own SH-2 translator (bird_sh2.h). Measured on B: the game's thread
 # needs 15 to 19% less. Off until docs/GAMING_STACK.md, "Before the Saturn changes go on", has passed.
 saturn_sh2=0
-# Tiles and sprites of the Saturn read eight or sixteen pixels at a time. Off until B has timed it.
+# Tiles and sprites of the Saturn read eight or sixteen pixels at a time. Measured on B with mesa-upload.patch: 10 to 29%
+# less of the game's thread. Off until docs/GAMING_STACK.md, "Before the Saturn changes go on", has passed.
 saturn_draw=0
 # Factor 5's graphics lists read by GLideN64. Off: on C Rogue Squadron stands still after a level is
 # chosen (tools/a53/gaming-trial/PARALLEL.md, "Factor 5's own program").

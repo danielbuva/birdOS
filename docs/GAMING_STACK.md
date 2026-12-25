@@ -1179,7 +1179,7 @@ when a game used an address above the cache's 32 KB: fixed in the patch. `mac.w`
 saturation loses the upper half of the sum: kept as it is, so that both give the same
 results, and to be corrected in both at once.
 
-**Tiles and sprites, on main, off, being timed on B:** `saturn_draw=1` adds
+**Tiles and sprites, on main, off:** `saturn_draw=1` adds
 [shorter code](../tools/system/saturn-draw.patch) for turning the console's tiles and sprites
 into a picture's parts. In the recordings from B that is 18% of the game's thread in NiGHTS,
 8% in Virtua Fighter 2 and, with backgrounds that scroll line by line, 11% in Sega Rally. The core asks the same questions for every
@@ -1188,6 +1188,15 @@ sixteen numbers into colors at a time. What hangs on the single pixel stays with
 [check-saturn-drawing.py](../tools/cloud/check-saturn-drawing.py) compares both, byte by byte:
 60,000 random tiles, bitmaps, sprites and scrolling maps, 0 different, and all three planted faults found
 (emulated, no measure of speed). Saved positions don't hold any of it.
+
+Measured on B on 2026-12-25 together with [the shorter upload in the graphics driver](MESA_UPLOAD.md), two rounds
+of the same scenes, `saturn_nuub` and `saturn_sh2` in both. Time of the game's own thread for one picture:
+
+| Game | Old driver, old drawing | New driver, new drawing |
+| --- | --- | --- |
+| Sega Rally | 20.8 ms (47.3 pictures a second) | 14.8 ms (57.2) |
+| Virtua Fighter 2 | 13.6 ms | 12.2 ms |
+| NiGHTS | 13.0 ms | 11.4 ms |
 
 ### Before the Saturn changes go on
 
