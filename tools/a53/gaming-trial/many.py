@@ -131,7 +131,9 @@ def work():
     return o
 
 
-KEYS = {int(k.split(':')[0]): k.split(':')[1] for k in os.environ.get('KEYS', '').split(',') if k}   # second:press, S Start, A, B, u d l r the cross, U D L R the stick one step; from the first on nothing else is pressed
+AGAIN = [(int(t.split(':')[0]), t.split(':')[1] if ':' in t else '') for t in os.environ.get('AGAIN', '').split(',') if t]   # more pictures after coming back, at these seconds. 44:d presses first, the picture follows two seconds later
+PICS = [int(t) for t in os.environ.get('PICS', '').split(',') if t]   # more pictures during play, at these seconds
+KEYS = {int(k.split(':')[0]): k.split(':')[1] for k in os.environ.get('KEYS', '').split(',') if k}   # second:press, S Start, A, B, u d l r the cross, U D L R the stick one step, - nothing; from the first on nothing else is pressed
 WALK = int(os.environ.get('WALK', 0))   # second from which to walk about instead of forward
 PAUSE = int(os.environ.get('PAUSE', 0))   # second at which to press Start and leave the buttons alone
 LONG = int(os.environ.get('LONG', 0))   # seconds of a run instead of the usual 85
@@ -156,6 +158,9 @@ def play(o, name, psp):
     dry = sp.Popen([L+'dry-sound', '--presses', '0', '--settle', '0', '--listen', str(end-5)], env=env, stdout=sp.PIPE, stderr=sp.STDOUT, text=True)
     try:
         for tick in range(1, end//2+1):
+            if tick*2-1 in PICS:
+                while now() < t0+tick*2-1: time.sleep(.01)
+                shots.append((tick*2-1, panel()))
             until = t0+tick*2
             while now() < until: time.sleep(.01)
             if not emulator(): o['crash'] = tick*2; crashed(o); break
@@ -166,7 +171,7 @@ def play(o, name, psp):
             if GPU and tick*2 in (8, end-6): o.setdefault('work', []).append(work())
             if c and last and c[4]: speed.append(round((c[0]-last[0])/c[4]/(t-at)*100, 1)); o['pictures'] = o.get('pictures', [])+[round((c[2]-last[2])/(t-at), 1)]
             last, at, s = c, t, tick*2
-            if s in (SCENE if scene else PSP if psp else SHOTS) or LONG and s > 90 and s % 10 == 0: shots.append((s, panel()))
+            if s in (SCENE if scene else PSP if psp else SHOTS) or LONG and s > 90 and s % 10 == 0 or s in PICS: shots.append((s, panel()))
             if psp: corners.append(corner(panel()))
             if s in RECORD and emulator(): os.makedirs(L+'rec', exist_ok=True); n = L+'rec/'+RECORD[s]; open(n+'.maps', 'w').write(r(emulator()[0]+'/maps')); sp.Popen(['sh', '-c', f'{L}whole 8 2> {n}.err | gzip -1 > {n}.txt.gz'])
             if s == 24 and not LOG and speed and sorted(speed)[len(speed)//2] < 60: o['stopped'] = 'below 60%'; break
@@ -177,7 +182,7 @@ def play(o, name, psp):
                 k = KEYS.get(s)
                 if k and k in 'SAB': tap(dict(S=START, A=A, B=BACK)[k])
                 elif k and k in 'udlr': tap(dict(u=544, d=545, l=546, r=547)[k])
-                elif k: walk(*dict(U=(0, -1), D=(0, 1), L=(-1, 0), R=(1, 0))[k]); time.sleep(.2); walk(0, 0)
+                elif k and k != '-': walk(*dict(U=(0, -1), D=(0, 1), L=(-1, 0), R=(1, 0))[k]); time.sleep(.2); walk(0, 0)
                 if s % 4 == 2 and s not in SHOTS: shots.append((s, panel()))
                 continue
             if WALK and s >= WALK and not (PAUSE and s >= PAUSE):   # about in all four ways, mostly down, with one press of A at each turn
@@ -291,12 +296,15 @@ def once(rel, arm, cross=False, seed=False):   # seed: the installed core plays 
                 shutil.rmtree(L+arm+'-pos', ignore_errors=True)
                 for f in ([] if rel.startswith('N64/') else positions(rel))+kept(rel): os.path.isfile(f) and (os.makedirs(os.path.dirname(f'{L}{arm}-pos{f[18:]}'), exist_ok=True), shutil.copy2(f, f'{L}{arm}-pos{f[18:]}'))
         if 'crash' not in o:
-            if rel[:3] in ('PS/', 'GBA'):   # where the script got to: a position for late.py, when the last picture shows play
+            if rel[:3] in ('PS/', 'GBA') or os.environ.get('KEEP'):   # where the script got to: a position for late.py, when the last picture shows play
                 for f in positions(rel)+kept(rel): os.path.isfile(f) and shutil.copyfile(f, L+'shots/'+name+(os.path.splitext(f)[1] if f.endswith(('.srm', '.png')) else '.state'))
             if 'stopped' not in o and not SCENES and not seed:
-                o['again'] = launch(rel); time.sleep(8); shot = panel(); o['alive'] = bool(emulator()); o['leave2'] = leave(); wait(lambda: not busy(), 60, 'the game stayed'); o['resumed'] = 'Resume applied' in r('/storage/bird-data/Bird/log/stock-root-content-latest.log') if not psp else None   # the log is written at the end
+                o['again'] = launch(rel); back = now(); time.sleep(8); shot = panel(); [(time.sleep(max(0, back+t-now())), k and (tap(dict(S=START, A=A, B=BACK, u=544, d=545, l=546, r=547)[k]), time.sleep(2)), write(f'{name}-back{t}', panel())) for t, k in AGAIN if not cross]; o['alive'] = bool(emulator()); o['leave2'] = leave(); wait(lambda: not busy(), 60, 'the game stayed'); o['resumed'] = 'Resume applied' in r('/storage/bird-data/Bird/log/stock-root-content-latest.log') if not psp else None   # the log is written at the end
     except Exception as x:
         o['error'] = repr(x)
+        if 'did not leave' in repr(x) and emulator():   # it hangs: where each thread stands, twice, before it is ended by force
+            for i in 1, 2: o[f'hangs{i}'] = {t.split('/')[-1]: [r(t+'/'+n).strip()[:900] for n in ('comm', 'wchan', 'syscall', 'stack')]+r(t+'/stat').split()[13:15] for t in glob.glob(emulator()[0]+'/task/*')}; time.sleep(2)
+            open(f'{L}shots/{name}-hang.maps', 'w').write(r(emulator()[0]+'/maps'))
         if 'crash' not in o and not emulator(): o['crash'] = 'before or after play'; crashed(o)   # it can end before its first picture
     finally:
         if GPU: open(GPU, 'w').write('0')
