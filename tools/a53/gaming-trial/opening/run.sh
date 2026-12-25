@@ -1,16 +1,21 @@
 #!/bin/bash
 # On C, build 20, at the menu:  cd /run/bird-lab && bash quiet.sh bash run.sh [step...]
 # Steps in order: sp save build20 player exits. No restart, no kernel start. Nothing is installed.
+# LOOK=1 waits after the first game of each step for a look from the Mac (touch go, or no).
 # Results: /run/bird-lab/out/. Copy it off, then: python3 report.py out
-set -u
+set -u; MADE=
 L=/run/bird-lab; cd $L; O=$L/out; S=/run/bird-shadow; STATE=/storage/bird-data/Bird/state; mkdir -p $O
 steps=${*:-sp save build20 player exits}
 say() { echo "$(date -u +%T) $*" | tee -a $O/run.log; }
-stop() { say "STOP: $*"; exit 1; }
+stop() { say "STOP: $*"; touch $O/stopped; exit 1; }   # inside a "while" only that loop ends, so the file ends the rest
+# LOOK=1: after the first game of a step it waits for a look from the Mac: touch /run/bird-lab/go, or no
+look() { [ -z "${LOOK:-}" ] || [ "$1" != 1 ] || { say "LOOK $2: go or no"; for i in $(seq 1800); do [ ! -e no ] || stop "no after the look"; [ ! -e go ] || { rm go; return 0; }; sleep 1; done; stop "nobody looked"; }; }
 end() { sh small-player/trial.sh off >/dev/null 2>&1; rm -f /run/bird/quick-close
-    for p in /storage/roms/*/ZZTEST-count.*; do [ ! -f "$p" ] || rm -f "$p"; done
-    mountpoint -q $STATE && umount $STATE; bash shadow.sh off | tee -a $O/run.log; }
-[ -e $S ] && stop "shadow is already on"
+    for p in /storage/roms/*/ZZTEST-count.*; do [ ! -f "$p" ] || rm -f "$p"; done; for p in $MADE; do rmdir /storage/roms/$p; done
+    mountpoint -q $STATE && umount $STATE; bash shadow.sh off | tee -a $O/run.log; rmdir /storage/.cache/ParallelN64 2>/dev/null; }
+[ -e $S ] && stop "shadow is already on, or left from the run before: look, then delete $S"
+[ ! -e /storage/bird-data/Bird/dev/small-player ] || stop "a small-player file is there already"
+rm -f $O/stopped go no; mkdir -p /storage/.cache/ParallelN64
 bash shadow.sh on || stop "shadow"
 trap end EXIT
 cp -a $STATE $S/state && mount --bind $S/state $STATE || stop "Bird/state not covered"
@@ -20,7 +25,7 @@ times() { # name core rel way...
     python3 -B drive.py recent "$rel" || stop "menu"
     RECENT=1 FIRST=/usr/lib/bird/first-game BIRD_READY=/usr/bin/bird-ready python3 -B firsts.py $O/$name.jsonl "$core" "$rel" "$@" || say "FAILED $name $rel"
     python3 -B drive.py recent "$rel"; }
-for s in $steps; do case $s in
+for s in $steps; do [ ! -e $O/stopped ] || exit 1; n=0; case $s in
 sp) sh small-player/trial.sh on || stop "small player"
     games 'fit|time|both' | while read -r core rel; do
         case ${rel%%/*} in GB) system=gb ;; GBC) system=gbc ;; GBA) system=gba ;; FC) system=famicom ;; SNES) system=snes ;;
@@ -28,19 +33,20 @@ sp) sh small-player/trial.sh on || stop "small player"
         say "SP1 $rel: $(sh small-player/trial.sh fit "$system" "$core" "/storage/roms/$rel" 2>&1 | tail -1)"
     done
     sh small-player/trial.sh off ;;
-save) python3 -B rom.py write $O/count
-    for e in gb:GB gba:GBA nes:FC sfc:SNES md:MD sms:MS; do cp $O/count/ZZTEST-count.${e%:*} /storage/roms/${e#*:}/ || stop "no folder ${e#*:}"; done
+save) [ -d count ] && cp -a count $O/ || python3 -B rom.py write $O/count
+    for e in gb:GB gba:GBA nes:FC sfc:SNES md:MD sms:MS; do [ -d /storage/roms/${e#*:} ] || { mkdir /storage/roms/${e#*:} && MADE="$MADE ${e#*:}"; }; cp $O/count/ZZTEST-count.${e%:*} /storage/roms/${e#*:}/ || stop "no folder ${e#*:}"; done
+    python3 -B drive.py sp5 ${ROUNDS:-2} 2>&1 | tee -a $O/run.log; [ ${PIPESTATUS[0]} = 0 ] || stop "SP5"; look 1 save
     python3 -B drive.py sp5 50 2>&1 | tee -a $O/run.log; [ ${PIPESTATUS[0]} = 0 ] || stop "SP5" ;;
-build20) games 'time|both' | while read -r core rel; do say "step 2 $rel"; times build20 "$core" "$rel" warm:1 cold:3 ready:3 readylast:3 warm:10 </dev/null; done ;;
+build20) games 'time|both' | while read -r core rel; do say "step 2 $rel"; times build20 "$core" "$rel" warm:1 cold:3 ready:3 readylast:3 warm:10 </dev/null; n=$((n+1)); look $n build20 </dev/null; done ;;
 player) sh small-player/trial.sh on || stop "small player"
-    games 'both' | while read -r core rel; do say "step 3 $rel"; times player "$core" "$rel" warm:1 cold:3 ready:3 warm:10 </dev/null; done
+    games 'both' | while read -r core rel; do say "step 3 $rel"; times player "$core" "$rel" warm:1 cold:3 ready:3 warm:10 </dev/null; n=$((n+1)); look $n player </dev/null; done
     sh small-player/trial.sh off ;;
 exits) games 'both' | while read -r core rel; do
         python3 -B drive.py recent "$rel"
         for arm in usual quick; do [ $arm = quick ] && touch /run/bird/quick-close || rm -f /run/bird/quick-close
             say "step 4 $rel $arm"; python3 -B drive.py exits $O/exits.jsonl 10 "$rel $arm" </dev/null || say "FAILED exit $rel $arm"
-        done; rm -f /run/bird/quick-close
+        done; rm -f /run/bird/quick-close; n=$((n+1)); look $n exits </dev/null
     done ;;
 *) say "no such step $s" ;;
 esac; done
-say "done"
+[ ! -e $O/stopped ] || exit 1; say "done"

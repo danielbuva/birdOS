@@ -169,6 +169,10 @@ have them, applied in this order.
 | [sound-blocks](../tools/dsperate/sound-blocks.patch) | The sound mixer's order of work (`spu.*`): up to 16 samples of one channel at once | 900 random runs against sample by sample, with echoes through captures; three planted faults were caught |
 | [background-rows](../tools/dsperate/background-rows.patch), by the optimizer thread | Turned 2D backgrounds dot by dot (`engine2d.cpp`, kernels) | 1.89 million random rows against the old loop |
 | [polygon-lines](../tools/dsperate/polygon-lines.patch), by the optimizer thread | Every bin reading every polygon for its first and last line (`render3d.*`) | Same order by design |
+| [press-to-picture](../tools/dsperate/press-to-picture.patch) | Where a picture ends for the program around the core (`nds.*`, `gpu.*`, `main.cpp`): at the VBlank instead of line 0. `emu.frame_end = line0` is upstream's way | A [test cartridge](../tools/dsperate/key-test.c) that turns white on a press, in the core and in the real program: the picture of the press itself instead of the one after. Pictures, sound and saved states are the same |
+| [panel-pace](../tools/dsperate/panel-pace.patch) | When a picture is flipped and the next one started (`display_drm.*`, `main.cpp`), with `emu.pacing = panel`: [bird-pace.h](../tools/system/bird-pace.h) from our RetroArch | On a panel made of a thread (its `panel_pace_test.cpp`): no picture lost, none late |
+| [line-layers](../tools/dsperate/line-layers.patch) | One pass over the line for each 2D layer becomes one pass for all (`engine2d.cpp`, kernels), with the colour tables read four dots abreast and two lists asked for before they are needed. Also: memory for translated code is fetched a step ahead by a helper (`runtime.cpp`), and the console's square root uses the processor's | 600 random stacks of up to 8 layers with windows, 1.8 million roots, against the old ways |
+| [frame-end](../tools/dsperate/frame-end.patch) | Nothing at first: `emu.frame_end = auto` goes back to upstream's end of a picture while a game needs every millisecond | Made-up runs of slow and fast pictures, and the real program held up on purpose |
 
 Measured on B (2026-12-25, 1416 MHz, pictures 1,800 to 3,600 from power-on, no screen,
 threads on fixed cores, mean time a picture; every picture and the sound were
@@ -180,8 +184,22 @@ identical over 3,600 pictures in all three games):
 | Chrono Trigger (2) | 4.02 | 3.67 | 3.68 (9%) |
 | Pokemon Black 2 (2) | 5.37 | 5.08 | 5.00 (7%) |
 
-DraStic takes 4.95 ms in the same Mario Kart DS pictures at the same size. The other
-patches are not timed yet. Fixed cores alone, against threads left to the
+With everything up to press-to-picture (2 rounds, all pictures and sound identical again):
+
+| | Upstream | All patches | All, ending at the VBlank |
+| --- | --- | --- | --- |
+| Mario Kart DS | 10.32 ms | 8.01 (22% less) | 9.47 |
+| Chrono Trigger | 4.05 | 3.66 (10%) | 3.92 |
+| Pokemon Black 2 | 5.38 | 5.11 (5%) | 5.50 |
+
+Mario Kart's slowest twentieth goes from 13.6 to 10.2 ms. Ending at the VBlank costs time
+because the drawing threads finish while the game's thread has nothing to do; it is paid
+for with a picture less of delay. 3D spans are now 46% of all work, 2D backgrounds a third
+of what they were.
+
+For DraStic's side see the measured baseline below: its own benchmark numbers cover other
+pictures than ours, and 5.1 to 5.75 ms is the fair figure for these. The geometry thread takes
+pictures 0 to 3,600 from 9.22 to 8.29 ms. The last three rows are not timed on B's screen yet. Fixed cores alone, against threads left to the
 system, took upstream from 12.1 to 10.6 ms. Compiled with `-O2` instead of `-O3` most of the
 gain is lost. Memory in 64 KB pieces changes nothing here.
 
@@ -205,6 +223,24 @@ processor could hardly predict. The address is compared, so a slot another call 
 costs the old search, never a wrong jump. A constant is built in only from a page the block
 is in already, the block watches it like its own code, and a block that keeps being
 written to stops doing it.
+
+**From a press to the picture.** Upstream reads the buttons at line 0, runs 263 lines
+and shows the picture. Games read them in the VBlank handler, at line 192, when that
+picture is already drawn, so a press shows in the picture after it. With our change the
+program stops at line 192, shows the picture, waits, reads the buttons, and goes on into the
+handler. That is one picture (16.7 ms) sooner for nothing but doing the same work in
+another order. A second fault cost up to one more refresh: a finished picture was put
+behind a flip that had long happened. On the model panel, from reading the buttons to
+the flip:
+
+| Work a picture | Upstream | Finished pictures go out at once | Paced by the panel |
+| --- | --- | --- | --- |
+| 4 ms | 22.3 ms | 12.3 | 6.7 |
+| 9 ms | 25.0 | 16.9 | 11.6 |
+| 6 ms, 13 every 40th | 24.9 | 19.9 | 14.8 |
+| 15 ms | 25.0 | 23.8 | 18.1 |
+
+Upstream's column needs the 16.7 ms on top. B's real screen is still to be timed.
 
 How the geometry thread works: DSperate already logs the 3D commands and runs them when
 the picture ends or the game asks. Now a thread runs them from the same log as
@@ -275,9 +311,10 @@ Ours stay in SYSTEM: settings, touch library and save hook, controller map and t
 microphone sound.
 
 **Speed.** Not measured on a handheld. The program is now read from the card
-uncompressed (1.6 MB, or 1.4 MB stripped) instead of from SYSTEM. It is on the
-list read before a first DS game, which should hide that. Time a DS start against
-build 19 before calling it equal.
+uncompressed (1.4 MB stripped, 1.6 MB as it came) instead of from SYSTEM. It is on
+the list read before a first DS game, and
+[bird-ready](../tools/system/bird-ready.c) reads a file there in full. Time one DS
+start against build 20 before calling it equal.
 
 **Guard.** [check-no-drastic.py](../tools/system/check-no-drastic.py) fails a
 build that holds a file of DraStic, and the image check refuses such an image.

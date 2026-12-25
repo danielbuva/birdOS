@@ -323,6 +323,23 @@ class Ready(unittest.TestCase):
         with order.open("a") as f:
             f.write("\nsmall /usr/bin/bird-kiosk\n")
         check("unpack", one, two)
+        # A file on the card, like the person's DraStic, is read in full: one byte of
+        # each 128 KiB would leave most of its pages out (read-ahead off here).
+        card = made("storage/bird-data/DraStic/drastic", 3 << 17)
+        cool(card)
+        kept = order.read_text()
+        order.write_text("kiosk /storage/bird-data/DraStic/drastic\n")
+        recent.parent.mkdir(parents=True, exist_ok=True)
+        recent.unlink(missing_ok=True)
+        self.assertEqual(self.run_tool("last").returncode, 0)
+        with card.open("rb") as f:
+            size = card.stat().st_size
+            seen = ctypes.create_string_buffer(size // page + 1)
+            at = libc.mmap(None, size, 1, 1, f.fileno(), 0)
+            libc.mincore(at, size, seen)
+            libc.munmap(ctypes.c_void_p(at), ctypes.c_size_t(size))
+        self.assertTrue(all(byte & 1 for byte in seen.raw[:size // page]))
+        order.write_text(kept)
         small = self.root/"storage/bird-data/Bird/dev/small-player"
         small.parent.mkdir(parents=True, exist_ok=True)
         small.write_text("")

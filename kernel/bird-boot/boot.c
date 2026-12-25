@@ -29,9 +29,9 @@ static struct choice choice;
 static struct file kernel, archive;
 static u32 choice_bytes, tree_bytes;
 static bool panel_started;
+static enum { UNSEEN, KNOWN, FOREIGN } kernel_kind;
 static bool two_halves;			/* the kernel is pair.py's */
 static bool leave_archive;		/* Linux waits for it, not this program */
-static u8 text[SECTOR] NOINIT;		/* what the kernel begins with */
 
 #ifdef STRESS
 /* Before each round. One start has eight seconds for the card, many have more. */
@@ -110,11 +110,19 @@ static bool says(const char *want)
 	}
 }
 
+/* About 0.5 ms on the power chip's own bus, while the card sends the tree for 2. */
+static void tree_arriving(u64 bytes, u64 to_come)
+{
+	(void)to_come;
+	if (!bytes)
+		cpu_voltage();
+}
+
 static int load(const struct start_told *from)
 {
 	void *tree = (void *)TREE;
 	struct file file;
-	int err, kind;
+	int err;
 
 	card_resume(from->opened);
 	if ((err = files_take(from)) ||
@@ -122,41 +130,32 @@ static int load(const struct start_told *from)
 		return err;
 	choice_bytes = from->selector_bytes;
 	ticks[T_CHOICE] = from->chosen;
-	cpu_clock();
 
 	/* The tree first. It names the panel. */
 	if ((err = file_find(choice.tree, &file)))
 		return err;
 	if (file.bytes > TREE_ROOM / 2)
 		return ODD;
-	if ((err = file_read(&file, TREE, NULL)))
+	if ((err = file_read(&file, TREE, tree_arriving)))
 		return err;
 	tree_bytes = file.bytes;
 	if (fdt_check_header(tree) || fdt_totalsize(tree) > file.bytes ||
 	    fdt_open_into(tree, tree, TREE_ROOM))
 		return ODD;
-	if ((err = file_find(choice.kernel, &kernel)) || (err = file_find(choice.archive, &archive)))
+	if ((err = files_ahead(choice.kernel)) || (err = file_find(choice.kernel, &kernel)) ||
+	    (err = files_ahead(choice.archive)) || (err = file_find(choice.archive, &archive)))
 		return err;
 	if (kernel.bytes > STAGED_ROOM - SECTOR || archive.bytes > ARCHIVE_MAX)
-		return ODD;
-	/* Today's LZ4 kernels are U-Boot's. Look before the panel is touched. */
-	if ((err = card_read(kernel.at[0].sector, (u64)text, 1, NULL)))
-		return err;
-	kind = unpack_kind(text);
-	two_halves = pair_known(text);
-	if (!kind && !two_halves)
 		return ODD;
 	/*
 	 * A failure after the jump leads to U-Boot only through the count, so the
 	 * build must clear it itself. A file in pieces needs somebody for the next.
 	 */
 	leave_archive = says("bird.unfinished=1") && says("bird.archive=late") && archive.extents == 1;
-	if (!two_halves)
-		unpack_begin(STAGED, kernel.bytes, KERNEL, KERNEL_ROOM, kind == 2);
-	else if (!pair_begin((const struct pair_head *)text, STAGED, kernel.bytes, KERNEL_ROOM))
-		return ODD;
 	if ((err = file_read(&kernel, STAGED, arriving)))
 		return err;
+	if (kernel_kind != KNOWN)
+		return ODD;
 	ticks[T_KERNEL] = counter();
 	if (leave_archive)
 		err = card_leave(archive.at[0].sector, archive_at(), archive.at[0].sectors,
@@ -341,15 +340,33 @@ static int tell_rest(void)
 	return OK;
 }
 
-/* The kernel's first piece takes the card about 5 ms. */
+/* Today's LZ4 kernels are U-Boot's. Look before the panel is touched. */
+static bool begin_kernel(void)
+{
+	int kind = unpack_kind((void *)STAGED);
+
+	two_halves = pair_known((void *)STAGED);
+	if (two_halves)
+		return pair_begin((const struct pair_head *)STAGED, STAGED, kernel.bytes, KERNEL_ROOM);
+	if (kind)
+		unpack_begin(STAGED, kernel.bytes, KERNEL, KERNEL_ROOM, kind == 2);
+	return kind;
+}
+
+/* Its first piece says what it is. A read of its own for that would cost more than the wait for the piece. */
 static void arriving(u64 bytes, u64 to_come)
 {
 	cpu_clock();
-	if (!bytes) {
-		panel_started = bird_panel_start((void *)TREE);
-		told.err = tell_linux();
+	if (!bytes)
+		return;
+	if (kernel_kind == UNSEEN) {
+		kernel_kind = begin_kernel() ? KNOWN : FOREIGN;
+		if (kernel_kind == KNOWN) {
+			panel_started = bird_panel_start((void *)TREE);
+			told.err = tell_linux();
+		}
 	}
-	if (!to_come)
+	if (!to_come || kernel_kind != KNOWN)
 		return;
 	if (two_halves)
 		pair_unpack(bytes, to_come);
@@ -364,7 +381,6 @@ int start_linux(const struct start_told *from)
 
 	ticks[T_ENTRY] = from->entered;
 	ticks[T_ENTRY_DONE] = ticks[T_SETUP] = ticks[T_MAIN] = from->opened;
-	cpu_voltage();
 	err = two_gigabytes() ? load(from) : ODD;
 	if (!err) {
 		bytes = two_halves ? pair_end() : unpack_end();

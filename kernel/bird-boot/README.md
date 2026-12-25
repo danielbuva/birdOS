@@ -31,8 +31,8 @@ starts, otherwise with the card in a reader. **Open:** a fall back to U-Boot fro
 81 KiB, against 393 KiB for U-Boot proper with its tree.
 
 1. Caches and MMU on, with a page table that is part of the image.
-2. Power light, the count of unfinished starts, the 16 s watchdog and the
-   CPU's voltage. The clock follows during the first reads.
+2. Power light, the count of unfinished starts and the 16 s watchdog. The CPU's
+   voltage goes up while the card sends the device tree, the clock follows.
 3. Files. The first stage has just read this program, so the card is
    selected, on four lines at 50 MHz. The first command is a read. There is no
    second identification.
