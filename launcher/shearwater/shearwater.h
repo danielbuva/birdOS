@@ -44,7 +44,8 @@ enum { SW_UNREAD, SW_ART, SW_NO_ART };
 static u32 sw_face[SW_FACES][SW_FACE_W * SW_FACE_H];
 /* The sea gradient is fixed across each row. Keep the current body's
  * colours and one cover's weighted background outside its pixel loop. */
-static u32 sw_back[PT_H], sw_under_rb[PT_H], sw_under_g[PT_H];
+static u32 sw_back[PT_H];
+static u64 sw_under[PT_H];
 static struct {
     u32 item; /* plus one: 0 is empty */
     u32 used;
@@ -59,6 +60,18 @@ static struct {
     u32 about_tried;
     u64 head_key, body_key, foot_key;
 } sw = {.code = ITEM_NONE, .about_tried = ITEM_NONE};
+
+/* Shearwater's changed bands always span the whole screen. Copy two
+ * four-pixel quads per iteration, retaining the same presented rectangle. */
+static void sw_copy(int y, int h) {
+    const xrgb_quad *from = (const xrgb_quad *)(pt_canvas + y * PT_W);
+    volatile xrgb_quad *to = (volatile xrgb_quad *)(fb + (u64)y * RG34XX_FB_STRIDE);
+    for (int i = 0; i < h * PT_W / 4; i += 2) {
+        to[i] = from[i];
+        to[i + 1] = from[i + 1];
+    }
+    BIRD_PROFILE_RECTANGLE(0, y, PT_W, h);
+}
 
 /* The pages of the tree below home are settings and tools: a list. */
 static int sw_shelf(void) {
@@ -155,8 +168,9 @@ static void sw_slant(const u32 *face, int x0, int w, int h0, int h1, int shade) 
     if (shade < 256) {
         u32 under = 256U - (u32)shade;
         for (int y = SW_HEAD; y < SW_FOOT; y++) {
-            sw_under_rb[y] = (sw_back[y] & 0xff00ffU) * under;
-            sw_under_g[y] = (sw_back[y] & 0x00ff00U) * under;
+            u32 rb = (sw_back[y] & 0xff00ffU) * under;
+            u32 g = (sw_back[y] & 0x00ff00U) * under;
+            sw_under[y] = (u64)rb | (u64)g << 32;
         }
     }
     for (int x = x0 < 0 ? 0 : x0; x < x0 + w && x < PT_W; x++) {
@@ -169,15 +183,21 @@ static void sw_slant(const u32 *face, int x0, int w, int h0, int h1, int shade) 
         const u32 *column = face + (u < SW_FACE_W ? u : SW_FACE_W - 1U);
         int first = (top + 255) >> 8, last = bottom >> 8;
         u32 v = (u32)(((u64)(first * 256 - top) * step) >> 8);
-        for (int y = first; y < last; y++, v += step) {
-            u32 row = v >> 16;
-            u32 px = column[(row < SW_FACE_H ? row : SW_FACE_H - 1U) * SW_FACE_W];
-            if (shade < 256) {
-                u32 rb = (sw_under_rb[y] + (px & 0xff00ffU) * (u32)shade) >> 8 & 0xff00ffU;
-                u32 g = (sw_under_g[y] + (px & 0x00ff00U) * (u32)shade) >> 8 & 0x00ff00U;
-                px = rb | g;
+        /* Every interior sample is strictly before bottom. With step
+         * rounded down this keeps v below the last source-row boundary. */
+        u32 *out = pt_canvas + first * PT_W + x;
+        if (shade >= 256) {
+            for (int y = first; y < last; y++, v += step, out += PT_W)
+                *out = column[(v >> 16) * SW_FACE_W];
+        } else {
+            for (int y = first; y < last; y++, v += step, out += PT_W) {
+                u32 px = column[(v >> 16) * SW_FACE_W];
+                /* Two separated 32-bit lanes: both weighted sums fit their
+                 * lane because the weights total 256. */
+                u64 lanes = (u64)(px & 0xff00ffU) | (u64)(px & 0x00ff00U) << 32;
+                u64 mix = sw_under[y] + lanes * (u32)shade;
+                *out = ((u32)(mix >> 8) & 0xff00ffU) | ((u32)(mix >> 40) & 0x00ff00U);
             }
-            pt_canvas[y * PT_W + x] = px;
         }
         /* The part pixels at both ends, so a slanted edge is smooth. */
         if (top & 255) {
@@ -306,7 +326,7 @@ static void sw_head(void) {
     }
     (void)pt_line(PT_TITLE, 20, top.note ? 8 : 15, top.title, end - 40, PT_INK);
     if (top.note) (void)pt_line(PT_SMALL, 20, 40, top.note, end - 40, PT_ACCENT);
-    pt_copy(0, 0, PT_W, SW_HEAD);
+    sw_copy(0, SW_HEAD);
 }
 
 static u64 sw_body_key(void) {
@@ -350,7 +370,7 @@ static void sw_body(void) {
     } else {
         sw_list();
     }
-    pt_copy(0, SW_HEAD, PT_W, SW_FOOT - SW_HEAD);
+    sw_copy(SW_HEAD, SW_FOOT - SW_HEAD);
 }
 
 static void sw_foot(void) {
@@ -359,7 +379,7 @@ static void sw_foot(void) {
     sw.foot_key = key;
     pt_clear(SW_FOOT, PT_H - SW_FOOT);
     (void)pt_hints(SW_FOOT + 9, 1);
-    pt_copy(0, SW_FOOT, PT_W, PT_H - SW_FOOT);
+    sw_copy(SW_FOOT, PT_H - SW_FOOT);
 }
 
 static void sw_forget(void) {
@@ -453,7 +473,7 @@ static int look_startup(void) {
 #ifdef BIRD_GOODBYE
     pt_centred(PT_TITLE, PT_W / 2, 220, LOOK_SAYS("HOME"), PT_W, PT_INK);
 #endif
-    pt_copy(0, 0, PT_W, PT_H);
+    sw_copy(0, PT_H);
     framebuffer_barrier();
     pending_render_invalid = 0U;
     return 1;

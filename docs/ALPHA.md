@@ -33,7 +33,7 @@ Nothing is published until dani says so. To install it, see
 - **START PICTURE does nothing the first time** (up to build 20), when it is the first thing you open after a start.
   The menu only comes up again. Choose it a second time. It is the same with every theme.
 - **A few N64 games run too slow** (build 20): Star Wars: Rogue Squadron, Battle for Naboo, World Driver Championship and Stunt Racer 64.
-  Their sound breaks up. Donkey Kong 64 loses letters and parts of the floor. Other N64 games may draw something wrong too: tell us which.
+  Their sound breaks up. Yoshi's Story shows bands of dots for its texts (repaired in build 21). Donkey Kong 64 loses letters and parts of the floor. Other N64 games may draw something wrong too: tell us which.
 - **A later version may need a fresh install.** Back up BIRD-DATA first.
 - **If a computer says the card needs repair, copy your saves off it first.** A repair
   can empty files.
