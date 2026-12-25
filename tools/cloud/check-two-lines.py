@@ -18,7 +18,7 @@ of N starts each, with the emulated card's own speed: ordinary starts, after
 a first one, or with --first the first ones. They show order and
 a rough gain, not the handheld's times. --late starts them from the card through
 bird-boot, which leaves while the early archive still arrives: IMAGE then needs
-late_archive=1, and DIRECTORY is what kernel/bird-boot/build.sh made for sector 384.
+late_archive=1, and DIRECTORY is what kernel/bird-boot/build.sh made for sector 1024.
 
 QEMU, IMAGE and DOSFSTOOLS are as for check-update-writes.py. DTB is the board's. BUSYBOX is a
 static AArch64 one. INIT_SCRIPTS is the folder of ROCKNIX's initramfs scripts at
@@ -303,7 +303,7 @@ class Bench:
             run("mcopy", "-o", "-i", fat, source, "::"+target, env=env)
         with image.open("r+b") as f:
             f.truncate(4 << 30)  # It knows cards above 2 GB, which count in blocks.
-            f.seek(384*512)
+            f.seek(1024*512)
             f.write((self.args.late/"uboot.bin").read_bytes())
         (work/"bird-boot").write_bytes(b"".join((self.args.late/f"bird-boot.{x}").read_bytes() for x in ("bin", "dtb")))
         # Leaves the card selected, as our first stage does.

@@ -10,8 +10,7 @@
 900 p 03-home-play
 600 a
 900 p 04-play
-600 d
-700 p 05-play-systems
+1300 p 05-play-systems
 600 a
 900 p 06-systems
 600 d
@@ -59,6 +58,7 @@
 350 u
 700 p 15-home
 600 a
+300 m
 900 a
 900 p 16-search
 300 a

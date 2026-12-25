@@ -26,6 +26,14 @@ Each ends with "Operation canceled" and prints one line of counts and a verdict:
 
 In the early start of a trial it has to run before the start arms its own 30 s limit for storage, because that one ends in power off, not in a restart.
 
-**Emulator, 2026-12-24, four real threads:** 3,000 rounds PASS with and without the contiguous bit, 72,000 calls, a fifth to over a third of the first ones into missing code. A
-planted old function (2 calls) and planted writable pages (90 of 90) were found. The controls find nothing there, because it
-has no caches. Don't run it with `-icount`: one thread then plays all cores and nearly nothing meets. **Not run on a unit yet.**
+**On A, 2026-12-24:** PASS in 41 of 41 loads (one of 10,000 rounds, 40 of 25,000). 24.2 million calls, 2.28 million of them into missing code, 747,000 came first
+and found it ready. No old code, no other fault. `control=1` ran old code 8,255 times, so the test sees that fault on this chip.
+
+**That run says nothing about stray writes.** `control=2` found none, because only the publishing core had ever used the writable
+translation, so no other core could still hold it. Now every visitor reads through it before the code comes. In the emulator
+`control=2` then counts 2,979 writes in 3,000 tries, and an ordinary run none. **This version has not run on a unit.** For the split a missed one would be a lost
+protection, not wrong code: nothing writes to late code after it is published.
+
+**Emulator, four real threads:** 3,000 rounds PASS with and without the contiguous bit, 72,000 calls, a fifth to over a third of the first ones into missing code. A
+planted old function (2 calls) and planted writable pages (90 of 90) were found. `control=1` finds nothing there, because it
+has no caches. Don't run it with `-icount`: one thread then plays all cores and nearly nothing meets.

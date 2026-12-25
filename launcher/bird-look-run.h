@@ -50,3 +50,21 @@ static int look_may_animate(void) { return storage_ready; }
 static u64 look_hold_timeout(u64 now, u64 timeout_ms) { (void)now; return timeout_ms; }
 static int look_hold_over(u64 now) { (void)now; return 0; }
 #endif
+
+#ifdef LOOK_PANEL
+/* The quick panel in the look's own colours and letters. */
+#include "bird-quick-style.h"
+static void look_panel(struct quick_style *s);
+static int look_panel_glyph(int small, u8 c, struct quick_glyph *g);
+
+/* A letter of a font as xmbird made them: a byte of cover a pixel, `top` from
+ * the top of a line whose middle is 55 hundredths of the ascent below. */
+#define QUICK_XMB_GLYPH(g, glyphs, bits, ascent, c)                                      \
+    do {                                                                                 \
+        const struct xmb_glyph *of = &(glyphs)[(u32)(c) - 32U];                          \
+        if ((c) < 32 || (c) > 126) return 0;                                             \
+        *(g) = (struct quick_glyph){(bits) + of->at, 0, of->width, of->height, of->left, \
+                                    of->top - (ascent) * 55 / 100 - 2, of->advance};     \
+        return 1;                                                                        \
+    } while (0)
+#endif

@@ -9,8 +9,7 @@
 700 u
 400 a
 900 p 03-play
-500 d
-600 a
+1100 a
 1200 p 04-systems
 600 r
 700 p 05-systems-moved
@@ -54,6 +53,9 @@
 1100 p 13-songs
 600 b
 600 b
-600 m
+600 d
+150 d
+150 d
+150 a
 1200 p 14-recent
 1500 .
