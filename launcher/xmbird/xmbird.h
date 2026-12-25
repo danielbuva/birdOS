@@ -79,11 +79,10 @@ static void xmb_mask(int x, int y, const u8 *mask, int mask_w, int mask_h,
     int first = x < 0 ? -x : 0, end = x + w > XW ? XW - x : w;
     if (first >= end) return;
     /* Horizontal interpolation is invariant across every visible row. */
-    struct { u32 x0, x1, fx; } columns[XW];
+    struct { u32 x0, fx; } columns[XW];
     for (int column = first; column < end; column++) {
         u32 u = (u32)column * step_x, x0 = u >> 16;
         columns[column - first].x0 = x0;
-        columns[column - first].x1 = x0 + 1U < (u32)mask_w ? x0 + 1U : x0;
         columns[column - first].fx = u >> 8 & 255U;
     }
     int top = clip_top > 0 ? clip_top : 0, bottom = clip_bottom < XH ? clip_bottom : XH;
@@ -99,11 +98,14 @@ static void xmb_mask(int x, int y, const u8 *mask, int mask_w, int mask_h,
         lower = (int)(v >> 16) + 1 < mask_h ? upper + mask_w : upper;
         if (shade) color_here = xmb_mix(tone, xmb_colors[at], (u32)row * 80U / (u32)h);
         out = xmb_back + (u32)at * XW;
+        /* Preserve full vertical precision until the final horizontal sum. */
+        u16 vertical[mask_w + 1];
+        for (int i = 0; i < mask_w; i++)
+            vertical[i] = (u16)(upper[i] * (256U - fy) + lower[i] * fy);
+        vertical[mask_w] = vertical[mask_w - 1];
         for (int column = first; column < end; column++) {
             u32 fx = columns[column - first].fx, x0 = columns[column - first].x0;
-            u32 x1 = columns[column - first].x1, a;
-            a = ((upper[x0] * (256U - fx) + upper[x1] * fx) * (256U - fy) +
-                 (lower[x0] * (256U - fx) + lower[x1] * fx) * fy) >> 16;
+            u32 a = (vertical[x0] * (256U - fx) + vertical[x0 + 1U] * fx) >> 16;
             if (!a) continue;
             out[x + column] = xmb_mix(out[x + column], color_here,
                                       a * alpha >> 8);
@@ -462,24 +464,31 @@ static void xmb_wave(void) {
         }
         if (first < from) first = from;
         if (last + depth > to) last = to - depth;
-        for (int y = first; y < last + depth; y++) {
-            xmb_pixels *out = (xmb_pixels *)(xmb_back + (u32)y * XW);
-            int body = ribbon[i].light, edge = ribbon[i].crest;
-            int fade = (body << 16) / (depth * 16); /* a step down the body */
-            for (u32 x = 0U; x < XW / 4U; x++) {
-                int at = y * 16 + 16;
-                if (at <= upper[x] || at >= lower[x]) continue;
-                /* How far below the crest, in sixteenths. */
-                xmb_four d = y * 16 + 16 - ((const xmb_four *)top)[x];
-                xmb_four share = (body - (d * fade >> 16)) & (d > 0) & (d < depth * 16);
-                /* The crest: in over one row, out over a row and a half. */
-                xmb_four in = d * edge >> 4, out_of = (40 - d) * edge * 11 >> 8;
-                xmb_four line = in ^ ((in ^ out_of) & (d >= 16));
-                line &= (d > 0) & (d < 40);
-                share ^= (share ^ line) & (line > share);
-                xmb_pixels p = out[x], light = (xmb_pixels)share, keep = 256U - light;
-                out[x] = ((((p & 0xff00ffU) * keep + 0xff00ffU * light) >> 8) & 0xff00ffU) |
-                         ((((p & 0x00ff00U) * keep + 0x00ff00U * light) >> 8) & 0x00ff00U);
+        int body = ribbon[i].light, edge = ribbon[i].crest;
+        int fade = (body << 16) / (depth * 16); /* a step down the body */
+        for (u32 x = 0U; x < XW / 4U; x++) {
+            /* Each group lights a bounded vertical interval. Between the
+             * crest and lower edge all four lanes use only the body formula. */
+            int start = upper[x] >> 4, end = ((lower[x] + 15) >> 4) - 1;
+            if (start < first) start = first;
+            if (end > last + depth) end = last + depth;
+            if (start >= end) continue;
+            int body_start = ((lower[x] - reach + 40 + 15) >> 4) - 1;
+            int body_end = ((upper[x] + depth * 16 + 15) >> 4) - 1;
+            xmb_four d = start * 16 + 16 - ((const xmb_four *)top)[x];
+            xmb_pixels *out = (xmb_pixels *)(xmb_back + (u32)start * XW) + x;
+            for (int y = start; y < end; y++, d += 16, out += XW / 4U) {
+                xmb_four share = body - (d * fade >> 16);
+                if (y < body_start || y >= body_end) {
+                    share &= (d > 0) & (d < depth * 16);
+                    xmb_four in = d * edge >> 4, out_of = (40 - d) * edge * 11 >> 8;
+                    xmb_four line = in ^ ((in ^ out_of) & (d >= 16));
+                    line &= (d > 0) & (d < 40);
+                    share ^= (share ^ line) & (line > share);
+                }
+                xmb_pixels p = *out, light = (xmb_pixels)share, keep = 256U - light;
+                *out = ((((p & 0xff00ffU) * keep + 0xff00ffU * light) >> 8) & 0xff00ffU) |
+                       ((((p & 0x00ff00U) * keep + 0x00ff00U * light) >> 8) & 0x00ff00U);
             }
         }
     }
