@@ -51,6 +51,30 @@ static struct {
     u64 started, next, foot;
 } rl_at;
 
+/* The point case of ink_segment: the projection onto a zero-length
+ * segment is zero, so calculate only the distance to its centre. */
+static void rl_disc(float ax, float ay, float r, u32 tone) {
+    int x0 = (int)(ax - r - 1.0f), x1 = (int)(ax + r + 2.0f);
+    int y0 = (int)(ay - r - 1.0f), y1 = (int)(ay + r + 2.0f);
+    float in = r > 0.5f ? (r - 0.5f) * (r - 0.5f) : 0.0f;
+    float out = (r + 0.5f) * (r + 0.5f);
+    if (x0 < 0) x0 = 0;
+    if (y0 < ink_top) y0 = ink_top;
+    if (x1 > ink_w) x1 = ink_w;
+    if (y1 > ink_end) y1 = ink_end;
+    for (int y = y0; y < y1; y++) {
+        u32 *row = ink_to + y * ink_w;
+        float py = (float)y + 0.5f - ay;
+        for (int x = x0; x < x1; x++) {
+            float px = (float)x + 0.5f - ax;
+            float d = px * px + py * py;
+            if (d >= out) continue;
+            if (d <= in) row[x] = tone;
+            else row[x] = ink_mix(row[x], tone, (u32)((r + 0.5f - ink_sqrt(d)) * 256.0f));
+        }
+    }
+}
+
 /* ---- dots ---- */
 
 /* A text in the menu's own letters, each pixel a lamp of the dot display.
@@ -70,7 +94,7 @@ static int rl_dots(int x, int y, const char *text, int pitch, u32 tone, int limi
     for (int row = 0; row < 16; row++)
         for (int column = 0; column < width; column++)
             if (ink_line_of_text[row * INK_SW + column])
-                ink_disc((float)(x + column * pitch), (float)(y + (row - 6) * pitch),
+                rl_disc((float)(x + column * pitch), (float)(y + (row - 6) * pitch),
                          (float)pitch * 0.46f, tone);
     return width * pitch;
 }
@@ -85,8 +109,8 @@ static void rl_panel(int x0, int y0, int x1, int y1) {
 /* ---- the table ---- */
 
 static void rl_ring(float x, float y, float r, float thick, u32 tone, u32 inner) {
-    ink_disc(x, y, r, tone);
-    ink_disc(x, y, r - thick, inner);
+    rl_disc(x, y, r, tone);
+    rl_disc(x, y, r - thick, inner);
 }
 
 static void rl_scatter(u32 hue) {
@@ -95,7 +119,7 @@ static void rl_scatter(u32 hue) {
         {704, 250, 3}, {420, 396, 2}, {160, 404, 2}, {560, 90, 2},
     };
     for (u32 i = 0U; i < sizeof(star) / sizeof(star[0]); i++)
-        ink_disc(star[i][0], star[i][1], (float)star[i][2], ink_mix(INK_PAPER, hue, 140U));
+        rl_disc(star[i][0], star[i][1], (float)star[i][2], ink_mix(INK_PAPER, hue, 140U));
 }
 
 /* How far the arc of lamps stands out at its n-th place. */
@@ -123,9 +147,9 @@ static void rl_sling(float x0, float x1, u32 hue) {
     ink_segment(x0, 298, x1, 366, 3.0f, rubber);
     ink_segment(x0, 298, x0, 366, 3.0f, rubber);
     ink_segment(x0, 366, x1, 366, 3.0f, rubber);
-    ink_disc(x0, 298, 5.0f, hue);
-    ink_disc(x1, 366, 5.0f, hue);
-    ink_disc(x0, 366, 5.0f, hue);
+    rl_disc(x0, 298, 5.0f, hue);
+    rl_disc(x1, 366, 5.0f, hue);
+    rl_disc(x0, 366, 5.0f, hue);
 }
 
 /* An arrow insert, pointing up. */
@@ -157,8 +181,8 @@ static void rl_draw_table(u32 hue, int home) {
         rl_sling(INK_SW - 40, INK_SW - 84, hue);
         ink_segment(56, 392, 120, 428, 10.0f, hue);
         ink_segment(INK_SW - 56, 392, INK_SW - 120, 428, 10.0f, hue);
-        ink_disc(56, 392, 4.0f, RLWHITE);
-        ink_disc(INK_SW - 56, 392, 4.0f, RLWHITE);
+        rl_disc(56, 392, 4.0f, RLWHITE);
+        rl_disc(INK_SW - 56, 392, 4.0f, RLWHITE);
         for (int i = 0; i < 3; i++) {
             rl_arrow(586.0f, 196.0f + (float)i * 22.0f, 14.0f, ink_mix(INK_PAPER, RLAMBER, 90U + (u32)i * 40U));
             rl_arrow(134.0f, 196.0f + (float)i * 22.0f, 14.0f, ink_mix(INK_PAPER, RLAMBER, 90U + (u32)i * 40U));
@@ -178,24 +202,27 @@ static void rl_draw_table(u32 hue, int home) {
 }
 
 static void rl_ball(float x, float y) {
-    ink_disc(x + 3, y + 5, 12.0f, 0x05050bU);
-    ink_disc(x, y, 12.0f, 0x6f7486U);
-    ink_disc(x - 1, y - 1, 10.0f, 0xaeb3c4U);
-    ink_disc(x - 3, y - 3, 6.0f, 0xe2e6f0U);
-    ink_disc(x - 4, y - 5, 2.5f, RLWHITE);
+    rl_disc(x + 3, y + 5, 12.0f, 0x05050bU);
+    rl_disc(x, y, 12.0f, 0x6f7486U);
+    rl_disc(x - 1, y - 1, 10.0f, 0xaeb3c4U);
+    rl_disc(x - 3, y - 3, 6.0f, 0xe2e6f0U);
+    rl_disc(x - 4, y - 5, 2.5f, RLWHITE);
 }
 
 /* Light falling around a lit lamp. */
 static void rl_glow(int cx, int cy, int r, u32 tone) {
-    int inv = (128 << 16) / (r * r);
-    for (int y = cy - r; y < cy + r; y++) {
-        if (y < ink_top || y >= ink_end) continue;
-        int dy = y - cy;
-        for (int x = cx - r; x < cx + r; x++) {
-            int dx = x - cx, d = dx * dx + dy * dy;
-            if (x < 0 || x >= ink_w || d >= r * r) continue;
-            u32 *out = &ink_to[y * ink_w + x];
-            *out = ink_mix(*out, tone, (u32)((r * r - d) * inv >> 16));
+    int rr = r * r, inv = (128 << 16) / rr;
+    int left = cx - r < 0 ? 0 : cx - r;
+    int right = cx + r > ink_w ? ink_w : cx + r;
+    int top = cy - r < ink_top ? ink_top : cy - r;
+    int bottom = cy + r > ink_end ? ink_end : cy + r;
+    for (int y = top; y < bottom; y++) {
+        int dy = y - cy, room = rr - dy * dy;
+        u32 *row = ink_to + y * ink_w;
+        for (int x = left; x < right; x++) {
+            int dx = x - cx, shade = room - dx * dx;
+            if (shade <= 0) continue;
+            row[x] = ink_mix(row[x], tone, (u32)(shade * inv >> 16));
         }
     }
 }
@@ -224,11 +251,11 @@ static void rl_home(void) {
             static const signed char round[12][2] = {{0, -52}, {26, -45}, {45, -26}, {52, 0}, {45, 26}, {26, 45},
                                                      {0, 52}, {-26, 45}, {-45, 26}, {-52, 0}, {-45, -26}, {-26, -45}};
             for (u32 n = 0U; n < 12U; n++)
-                ink_disc(x + round[n][0], y + round[n][1], 3.5f, n & 1U ? RLAMBER : RLWHITE);
+                rl_disc(x + round[n][0], y + round[n][1], 3.5f, n & 1U ? RLAMBER : RLWHITE);
         }
         rl_ring((float)x, (float)y, 42.0f, 4.0f, lit ? RLWHITE : ink_mix(INK_PAPER, RLWHITE, 110U),
                 0x0e0f1eU);
-        ink_disc(x, y, 33.0f, cap);
+        rl_disc(x, y, 33.0f, cap);
         ink_icon(x, y - 1, ink_node_icon(node), 38, lit ? RLWHITE : ink_mix(cap, RLWHITE, 170U));
         ink_box(x - width / 2 - 9, y + 38, x + width / 2 + 9, y + 60, 10,
                 lit ? RLWHITE : 0x0a0b16U);
@@ -277,7 +304,7 @@ static void rl_lamps(u32 hue) {
         }
         off = lit ? RLWHITE : ink_mix(INK_PAPER, hue, muted ? 50U : 130U);
         rl_ring((float)lamp, (float)y, 13.0f, 2.0f, ink_mix(INK_PAPER, RLWHITE, 120U), off);
-        if (lit) ink_disc(lamp, y, 7.0f, hue);
+        if (lit) rl_disc(lamp, y, 7.0f, hue);
         if (value) {
             const char *shown = ink_title(value, value_words, sizeof(value_words));
             int width = ink_width(&ink_mid, shown);
@@ -302,8 +329,8 @@ static void rl_lamps(u32 hue) {
             if (star) ink_icon(end + 16, y, XI_STAR, 17, lit ? 0xc47a00U : 0xffd04aU);
         }
     }
-    if (first > 0) ink_disc(RLX, RLY0 - 24, 3.0f, INK_SOFT);
-    if (first + RLROWS < (int)count) ink_disc(RLX, RLY0 + RLROWS * RLPITCH - 18, 3.0f, INK_SOFT);
+    if (first > 0) rl_disc(RLX, RLY0 - 24, 3.0f, INK_SOFT);
+    if (first + RLROWS < (int)count) rl_disc(RLX, RLY0 + RLROWS * RLPITCH - 18, 3.0f, INK_SOFT);
 }
 
 /* The card beside the lamps: the game's picture, or what opens from here. */
@@ -443,7 +470,8 @@ static void rl_compose(int t) {
     hue = root && level ? ink_hue(root) : 0x5a5fd0U;
     key = (u64)hue << 8 | (level ? 1U : 2U);
     if (rl_at.table != key) rl_draw_table(hue, !level), rl_at.table = key;
-    for (int i = 0; i < INK_SW * INK_FOOT / 2; i++) ((u64 *)to)[i] = ((const u64 *)rl_table)[i];
+    for (int i = 0; i < INK_SW * INK_FOOT / 4; i++)
+        ((xrgb_quad *)to)[i] = ((const xrgb_quad *)rl_table)[i];
     ink_into(to, INK_SW, INK_FOOT);
     x = rl_at.to_x, y = rl_at.to_y;
     if (t < 256) {
@@ -480,6 +508,31 @@ static void rl_compose(int t) {
     rl_at.x = x, rl_at.y = y;
 }
 
+/* Compare in groups of eight pixels, retaining exact scanline damage. */
+static int rl_same_line(const u32 *a, const u32 *b) {
+    const xrgb_quad *left = (const xrgb_quad *)a, *right = (const xrgb_quad *)b;
+    for (int i = 0; i < INK_SW / 4; i += 2)
+        if ((left[i] ^ right[i]) | (left[i+1] ^ right[i+1])) return 0;
+    return 1;
+}
+
+static void rl_present(const u32 *to, const u32 *was, int shown) {
+    for (int y = 0; y < INK_FOOT;) {
+        if (shown && rl_same_line(to + y * INK_SW, was + y * INK_SW)) {
+            y++;
+            continue;
+        }
+        int from = y++;
+        while (y < INK_FOOT &&
+               (!shown || !rl_same_line(to + y * INK_SW, was + y * INK_SW))) y++;
+        const xrgb_quad *in = (const xrgb_quad *)(to + from * INK_SW);
+        volatile xrgb_quad *out = (volatile xrgb_quad *)(fb + (u64)from * RG34XX_FB_STRIDE);
+        for (int i = 0; i < INK_SW * (y - from) / 4; i++) out[i] = in[i];
+        BIRD_PROFILE_RECTANGLE(0, from, INK_SW, y - from);
+    }
+    framebuffer_barrier();
+}
+
 static void rl_frame_at(u64 now) {
     int t = 256, shown = rl_at.shown;
     u32 ms = rl_at.serve ? RLSERVE_MS : RLROLL_MS;
@@ -492,7 +545,7 @@ static void rl_frame_at(u64 now) {
     shown = 0;
 #endif
     rl_compose(t);
-    ink_present(rl_back[!rl_at.flip], rl_back[rl_at.flip], shown);
+    rl_present(rl_back[!rl_at.flip], rl_back[rl_at.flip], shown);
     rl_at.flip = !rl_at.flip;
 }
 
@@ -595,8 +648,8 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     ink_box(x0, top, x1, bottom, 26, RLAMBER);
     ink_box(x0 + 5, top + 5, x1 - 5, bottom - 5, 22, INK_PAPER);
     for (int x = x0 + 30; x <= x1 - 30; x += 38) {
-        ink_disc((float)x, (float)(top + 15), 3.5f, (x / 38) & 1 ? RLWHITE : RLAMBER);
-        ink_disc((float)x, (float)(bottom - 15), 3.5f, (x / 38) & 1 ? RLAMBER : RLWHITE);
+        rl_disc((float)x, (float)(top + 15), 3.5f, (x / 38) & 1 ? RLWHITE : RLAMBER);
+        rl_disc((float)x, (float)(bottom - 15), 3.5f, (x / 38) & 1 ? RLAMBER : RLWHITE);
     }
     ink_box(x0 + 22, top + 26, x1 - 22, top + 66, 8, INK_BACK);
     ink_text(&ink_mid, x0 + 36, top + 46, v->title, RLAMBER, 280);
@@ -607,10 +660,10 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
         u32 tone = lit ? INK_BACK : INK_TEXT;
         ink_box(x0 + 66, mid - 19, x1 - 26, mid + 19, 19, lit ? RLAMBER : INK_BACK);
         if (lit) { /* the ball */
-            ink_disc((float)(x0 + 42), (float)mid, 15.0f, 0x9aa0b8U);
-            ink_disc((float)(x0 + 37), (float)(mid - 5), 5.0f, RLWHITE);
+            rl_disc((float)(x0 + 42), (float)mid, 15.0f, 0x9aa0b8U);
+            rl_disc((float)(x0 + 37), (float)(mid - 5), 5.0f, RLWHITE);
         } else {
-            ink_disc((float)(x0 + 42), (float)mid, 6.0f, INK_SOFT);
+            rl_disc((float)(x0 + 42), (float)mid, 6.0f, INK_SOFT);
         }
         ink_text(&ink_mid, x0 + 88, mid, v->label[row], tone, 240);
         if (row == v->light) {

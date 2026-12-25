@@ -60,15 +60,57 @@ static void nh_centre(const struct ink_font *font, int cx, int y, const char *te
     (void)ink_text(font, cx - width / 2, y, text, tone, limit);
 }
 
+/* These fixed-size square icons all use the same horizontal sampling on
+ * each row. Work out its source indices and weights once. */
+static void nh_icon(int cx, int cy, u32 icon, int size, u32 tone) {
+    if (size <= 0) return;
+    if (size > 64) { ink_icon(cx, cy, icon, size, tone); return; }
+    const int half = XMB_ICON_SIZE / 2;
+    const u8 *mask = xmb_icons_half + icon * (XMB_ICON_SIZE * XMB_ICON_SIZE / 4);
+    int x = cx - size / 2, y = cy - size / 2;
+    u32 step = ((u32)half << 16) / (u32)size;
+    int from = x < 0 ? -x : 0, to = x + size > ink_w ? ink_w - x : size;
+    int top = y < ink_top ? ink_top - y : 0, bottom = y + size > ink_end ? ink_end - y : size;
+    /* The biggest caller is the 64-pixel preview. */
+    struct { u32 lo, hi, fx; } sample[64];
+    for (int col = from; col < to; col++) {
+        u32 u = (u32)col * step, lo = u >> 16;
+        sample[col].lo = lo;
+        sample[col].hi = lo + 1U < (u32)half ? lo + 1U : lo;
+        sample[col].fx = u >> 8 & 255U;
+    }
+    for (int row = top; row < bottom; row++) {
+        u32 v = (u32)row * step, fy = v >> 8 & 255U;
+        const u8 *upper = mask + (v >> 16) * (u32)half;
+        const u8 *lower = (int)(v >> 16) + 1 < half ? upper + half : upper;
+        u32 *out = ink_to + (y + row) * ink_w;
+        for (int col = from; col < to; col++) {
+            u32 lo = sample[col].lo, hi = sample[col].hi, fx = sample[col].fx;
+            u32 a = ((upper[lo] * (256U - fx) + upper[hi] * fx) * (256U - fy) +
+                     (lower[lo] * (256U - fx) + lower[hi] * fx) * fy) >> 16;
+            if (a) out[x + col] = ink_mix(out[x + col], tone, a);
+        }
+    }
+}
+
 /* A packet: a bag with crimped ends and a shine down one side. */
 static void nh_packet(struct nh_rect r, u32 hue) {
     int tooth = r.h > 60 ? 6 : 4;
     u32 dark = ink_mix(hue, 0x000000U, 70U), light = ink_mix(hue, 0xffffffU, 60U);
     ink_fill(r.x, r.y + tooth, r.x + r.w, r.y + r.h - tooth, hue, 256U);
-    for (int x = r.x; x < r.x + r.w; x++) {
-        int at = (x - r.x) % (2 * tooth), up = at < tooth ? at : 2 * tooth - at;
-        ink_fill(x, r.y + up, x + 1, r.y + tooth, dark, 256U);
-        ink_fill(x, r.y + r.h - tooth, x + 1, r.y + r.h - up, dark, 256U);
+    /* Each top and mirrored bottom crimp row has the same two spans per
+     * tooth period. Paint contiguous spans rather than individual columns. */
+    for (int j = 0; j < tooth; j++) {
+        int top = r.y + j, bottom = r.y + r.h - 1 - j;
+        for (int base = r.x; base < r.x + r.w; base += 2 * tooth) {
+            int end = r.x + r.w < base + 2 * tooth ? r.x + r.w : base + 2 * tooth;
+            int mid = base + j + 1 < end ? base + j + 1 : end;
+            int tail = base + 2 * tooth - j;
+            ink_fill(base, top, mid, top + 1, dark, 256U);
+            ink_fill(tail, top, end, top + 1, dark, 256U);
+            ink_fill(base, bottom, mid, bottom + 1, dark, 256U);
+            ink_fill(tail, bottom, end, bottom + 1, dark, 256U);
+        }
     }
     ink_fill(r.x, r.y + tooth, r.x + r.w, r.y + tooth + 2, light, 256U);
     ink_fill(r.x, r.y + r.h - tooth - 2, r.x + r.w, r.y + r.h - tooth, dark, 256U);
@@ -76,9 +118,56 @@ static void nh_packet(struct nh_rect r, u32 hue) {
     ink_fill(r.x + r.w - 4, r.y + tooth, r.x + r.w, r.y + r.h - tooth, 0x000000U, 40U);
 }
 
-/* The spring a packet stands on, seen from the front and a little above. */
+/* The spring repeats the same two short segments. Their origins and all
+ * destination pixels are integral, so translating a tooth does not change
+ * the original floating distance or coverage. Keep only covered points for
+ * this coil and paint them in the original segment order. */
+struct nh_spring_dot { short x, y; u16 alpha; };
+static int nh_spring_points(struct nh_spring_dot *dots, int cap, int high, int second) {
+    float ax = second ? (float)(high / 2) : 0.0f, ay = second ? -(float)high : 0.0f;
+    float bx = second ? (float)(high + 2) : (float)(high / 2), by = second ? 0.0f : -(float)high;
+    float r = second ? 0.9f : 1.6f;
+    float dx = bx - ax, dy = by - ay, len = dx * dx + dy * dy, inv = 1.0f / len;
+    float in = (r - 0.5f) * (r - 0.5f), out = (r + 0.5f) * (r + 0.5f);
+    int count = 0;
+    for (int y = -high - 3; y <= 3; y++) {
+        float py = (float)y + 0.5f - ay;
+        for (int x = (int)ax - 3; x <= (int)bx + 3; x++) {
+            float px = (float)x + 0.5f - ax;
+            float t = (px * dx + py * dy) * inv;
+            t = t < 0.0f ? 0.0f : t > 1.0f ? 1.0f : t;
+            float ex = px - t * dx, ey = py - t * dy, d = ex * ex + ey * ey;
+            if (d >= out) continue;
+            u32 alpha = d <= in ? 256U : (u32)((r + 0.5f - ink_sqrt(d)) * 256.0f);
+            if (!alpha) continue;
+            if (count == cap) return -1;
+            dots[count++] = (struct nh_spring_dot){(short)x, (short)y, (u16)alpha};
+        }
+    }
+    return count;
+}
+
 static void nh_coil(int x0, int x1, int y, int high, u32 tone) {
     int step = high + 2;
+    if (x0 + step > x1) return;
+    if (high > 0 && high <= 18 && x0 + step * 2 <= x1) {
+        struct nh_spring_dot dots[2][256];
+        int count[2] = {nh_spring_points(dots[0], 256, high, 0),
+                        nh_spring_points(dots[1], 256, high, 1)};
+        if (count[0] >= 0 && count[1] >= 0) {
+            u32 color[2] = {tone, ink_mix(tone, NDARK, 130U)};
+            for (int x = x0; x + step <= x1; x += step)
+                for (int side = 0; side < 2; side++)
+                    for (int i = 0; i < count[side]; i++) {
+                        int px = x + dots[side][i].x, py = y + dots[side][i].y;
+                        if (px < 0 || px >= ink_w || py < ink_top || py >= ink_end) continue;
+                        u32 *at = ink_to + py * ink_w + px;
+                        u32 alpha = dots[side][i].alpha;
+                        *at = alpha >= 256U ? color[side] : ink_mix(*at, color[side], alpha);
+                    }
+            return;
+        }
+    }
     for (int x = x0; x + step <= x1; x += step) {
         ink_segment((float)x, (float)y, (float)(x + high / 2), (float)(y - high), 1.6f, tone);
         ink_segment((float)(x + high / 2), (float)(y - high), (float)(x + step), (float)y, 0.9f,
@@ -111,11 +200,31 @@ static void nh_bird(int x, int y) {
 
 /* The machine itself: the body, the window, the panel and the tray. */
 static void nh_case(void) {
-    ink_fill(0, 0, INK_SW, INK_FOOT, NBODY, 256U);
+    /* The window and tray overwrite their opaque middle rectangles. Leave
+     * those pixels to the boxes below instead of painting the body twice. */
+    ink_fill(0, 0, INK_SW, 40, NBODY, 256U);
+    ink_fill(0, 40, 20, NTRAY - 4, NBODY, 256U);
+    ink_fill(NWIN - 10, 40, INK_SW, NTRAY - 4, NBODY, 256U);
+    ink_fill(0, NTRAY - 4, INK_SW, NTRAY, NBODY, 256U);
+    ink_fill(0, NTRAY, 24, INK_FOOT - 4, NBODY, 256U);
+    ink_fill(NWIN - 14, NTRAY, INK_SW, INK_FOOT - 4, NBODY, 256U);
+    ink_fill(0, INK_FOOT - 4, INK_SW, INK_FOOT, NBODY, 256U);
     ink_fill(0, 0, INK_SW, 4, NTRIM, 256U);
     ink_fill(0, 4, 4, INK_FOOT, ink_mix(NBODY, 0xffffffU, 40U), 256U);
     ink_fill(INK_SW - 4, 4, INK_SW, INK_FOOT, NDARK, 90U);
-    ink_box(10, 40, NWIN, NTRAY - 4, 10, NCHROME);
+    /* The inside glass box covers its middle, including the full inner
+     * rectangle x=22..NWIN-12. Leave that middle to the inner box. */
+    for (int y = 40; y < NTRAY - 4; y++) {
+        int d = y < 50 ? 50 - y : y > NTRAY - 15 ? y - (NTRAY - 15) : 0;
+        int in = 0;
+        while (d && (10 - in) * (10 - in) + d * d > 110) in++;
+        if (y >= 44 && y < NTRAY - 8) {
+            ink_fill(10 + in, y, 22, y + 1, NCHROME, 256U);
+            ink_fill(NWIN - 12, y, NWIN - in, y + 1, NCHROME, 256U);
+        } else {
+            ink_fill(10 + in, y, NWIN - in, y + 1, NCHROME, 256U);
+        }
+    }
     ink_box(14, 44, NWIN - 4, NTRAY - 8, 8, INK_PAPER);
     ink_box(14, NTRAY, NWIN - 4, INK_FOOT - 4, 10, NDARK);
     ink_fill(20, NTRAY + 3, NWIN - 10, NTRAY + 5, NCHROME, 120U);
@@ -125,8 +234,9 @@ static void nh_case(void) {
 static void nh_glass(void) {
     for (int y = 46; y < NTRAY - 10; y++) {
         int x = 470 - (y - 46);
-        ink_fill(x < 16 ? 16 : x, y, x + 26, y + 1, 0xffffffU, 14U);
-        ink_fill(x + 34 < 16 ? 16 : x + 34, y, x + 42, y + 1, 0xffffffU, 10U);
+        u32 *row = ink_to + y * ink_w;
+        for (int i = 0; i < 26; i++) row[x + i] = ink_mix(row[x + i], 0xffffffU, 14U);
+        for (int i = 34; i < 42; i++) row[x + i] = ink_mix(row[x + i], 0xffffffU, 10U);
     }
 }
 
@@ -195,7 +305,7 @@ static void nh_home(void) {
             nh_at.lit = bag, nh_at.lit_hue = hue, nh_at.lit_icon = ink_node_icon(node);
         }
         nh_packet(bag, hue);
-        ink_icon(bag.x + bag.w / 2, bag.y + bag.h / 2 - 11, ink_node_icon(node), lit ? 40 : 34,
+        nh_icon(bag.x + bag.w / 2, bag.y + bag.h / 2 - 11, ink_node_icon(node), lit ? 40 : 34,
                  INK_TEXT);
         nh_centre(lit ? &ink_mid : &ink_small, bag.x + bag.w / 2, bag.y + bag.h - 20,
                   ink_title(menu_node[node].label, words, sizeof(words)), INK_TEXT, bag.w - 10);
@@ -253,7 +363,7 @@ static void nh_window(u32 item, u32 hue) {
             count = list_count(node->target);
         nh_coil(cx - 60, cx + 64, 322, 18, NLIT);
         nh_packet(bag, hue);
-        ink_icon(cx, count ? 228 : 242, ink_item_icon(item), 64, INK_TEXT);
+        nh_icon(cx, count ? 228 : 242, ink_item_icon(item), 64, INK_TEXT);
         if (count) {
             u32 length = append_number(words, 0U, count);
             words[length] = 0;
@@ -291,13 +401,13 @@ static void nh_shelves(u32 hue) {
             ink_box(120, y + 5, NWIN - 10, y + NSHELF - 11, 7, NLIT);
             nh_coil(44, 122, y + NSHELF - 5, 10, NLIT);
             nh_packet(bag, paint);
-            ink_icon(83, middle, ink_item_icon(item), 30, INK_TEXT);
+            nh_icon(83, middle, ink_item_icon(item), 30, INK_TEXT);
             nh_at.lit = bag, nh_at.lit_hue = paint, nh_at.lit_icon = ink_item_icon(item);
         } else {
             struct nh_rect bag = {60, y + 7, 46, NSHELF - 18};
             nh_coil(52, 116, y + NSHELF - 7, 10, 0x6e7f90U);
             nh_packet(bag, ink_mix(paint, INK_PAPER, 60U));
-            ink_icon(83, middle, ink_item_icon(item), 22, INK_TEXT);
+            nh_icon(83, middle, ink_item_icon(item), 22, INK_TEXT);
             ink_box(122, y + 7, NWIN - 12, y + NSHELF - 13, 6, 0x223142U);
         }
         length = append_number(code, 0U, row + 1U);
@@ -321,7 +431,7 @@ static void nh_shelves(u32 hue) {
             right -= width + (chevrons ? 26 : 12);
         }
         int end = ink_text(&ink_mid, x, middle, name, ink, right - x - (star ? 24 : 0));
-        if (star) ink_icon(end + 14, middle, XI_STAR, 16, lit ? NDARK : NLIT);
+        if (star) nh_icon(end + 14, middle, XI_STAR, 16, lit ? NDARK : NLIT);
     }
     nh_glass();
     if (selection < count) nh_window(item_on_row(selection), hue);
@@ -345,7 +455,7 @@ static void nh_tray(u32 root, u32 level, const char *here) {
         nh_at.crumb_hue[i] = hue;
         nh_at.crumb_icon[i] = ink_node_icon(at);
         nh_packet(r, last ? hue : ink_mix(hue, NDARK, 90U));
-        ink_icon(r.x + 17, r.y + 15, nh_at.crumb_icon[i], 18, INK_TEXT);
+        nh_icon(r.x + 17, r.y + 15, nh_at.crumb_icon[i], 18, INK_TEXT);
         (void)ink_text(&ink_small, r.x + 31, r.y + 15, name, INK_TEXT, r.w - 37);
     }
 }
@@ -442,19 +552,43 @@ static void nh_drop(int t) {
     /* The tray's place for it is empty until it lands. */
     if (nh_at.way > 0) ink_fill(b.x, b.y, b.x + b.w, b.y + b.h, NDARK, 256U);
     nh_packet(r, nh_at.hue);
-    ink_icon(r.x + r.w / 2, r.y + r.h / 2, nh_at.icon, r.h > 44 ? 34 : 18, INK_TEXT);
+    nh_icon(r.x + r.w / 2, r.y + r.h / 2, nh_at.icon, r.h > 44 ? 34 : 18, INK_TEXT);
+}
+
+/* Exact dirty scanlines, compared eight pixels at a time. */
+static int nh_same_line(const u32 *a, const u32 *b) {
+    const xrgb_quad *left = (const xrgb_quad *)a, *right = (const xrgb_quad *)b;
+    for (int i = 0; i < INK_SW / 4; i += 2)
+        if ((left[i] ^ right[i]) | (left[i+1] ^ right[i+1])) return 0;
+    return 1;
 }
 
 static void nh_present(int shown) {
-    ink_present(nh_out[!nh_at.flip], nh_out[nh_at.flip], shown);
+#ifdef NUTHATCH_ALWAYS_WHOLE
+    shown = 0;
+#endif
+    const u32 *to = nh_out[!nh_at.flip], *was = nh_out[nh_at.flip];
+    for (int y = 0; y < INK_FOOT;) {
+        if (shown && nh_same_line(to + y * INK_SW, was + y * INK_SW)) {
+            y++;
+            continue;
+        }
+        int from = y++;
+        while (y < INK_FOOT &&
+               (!shown || !nh_same_line(to + y * INK_SW, was + y * INK_SW))) y++;
+        const xrgb_quad *in = (const xrgb_quad *)(to + from * INK_SW);
+        volatile xrgb_quad *out = (volatile xrgb_quad *)(fb + (u64)from * RG34XX_FB_STRIDE);
+        for (int i = 0; i < INK_SW * (y - from) / 4; i += 2) {
+            out[i] = in[i]; out[i + 1] = in[i + 1];
+        }
+        BIRD_PROFILE_RECTANGLE(0, from, INK_SW, y - from);
+    }
+    framebuffer_barrier();
     nh_at.flip = !nh_at.flip;
 }
 
 static void nh_frame_at(u64 now) {
     int shown = nh_at.shown;
-#ifdef NUTHATCH_ALWAYS_WHOLE /* for the test: every line written */
-    shown = 0;
-#endif
     if (nh_at.way && now < nh_at.started + NDROP_MS) {
         nh_drop((int)((now - nh_at.started) * 256U / (NDROP_MS ? NDROP_MS : 1U)));
     } else {
@@ -468,7 +602,7 @@ static void nh_frame_at(u64 now) {
 static int look_frame(void) {
     u32 root, level, place;
     u64 now = boot_ms();
-    int may, same;
+    int may, same, page_needed;
     if (!look_screen()) return 0;
     ink_read_clock();
     ink_where(&root, &level);
@@ -485,8 +619,11 @@ static int look_frame(void) {
         int sheet = view == VIEW_ADD || nh_at.view == VIEW_ADD || view == VIEW_CHOICES ||
                     nh_at.view == VIEW_CHOICES;
         nh_at.way = 0;
-        nh_compose(nh_page);
-        if (may && !same && !sheet && level != nh_at.level) {
+        page_needed = may && !same && !sheet && level != nh_at.level;
+        /* A stationary page is already the next display buffer. Only a
+         * drop needs a separate clean page for its subsequent frames. */
+        nh_compose(page_needed ? nh_page : nh_out[!nh_at.flip]);
+        if (page_needed) {
             if (level > nh_at.level && nh_at.crumbs) {
                 nh_at.way = 1;
                 nh_at.from = was, nh_at.to = nh_crumb(nh_at.crumbs - 1U);
@@ -501,7 +638,8 @@ static int look_frame(void) {
         }
     }
     nh_at.view = view, nh_at.page = menu_page, nh_at.place = place, nh_at.level = level;
-    nh_frame_at(now);
+    if (page_needed) nh_frame_at(now);
+    else nh_present(nh_at.shown);
     ink_show_foot(&nh_at.foot, nh_at.shown, level);
     nh_at.shown = 1;
     nh_at.next = now + NFRAME_MS;

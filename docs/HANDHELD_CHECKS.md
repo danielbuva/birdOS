@@ -402,7 +402,7 @@ change Buildroot, FFmpeg, two kernel files and the reader. A Docker trial build 
   eight without and eight with `Bird/dev/sound-late`. **Passes** when the picture comes at least 100 ms sooner in the median,
   every start has its sound from the first frame at the saved volume, and no game fails to start. Then once with PipeWire
   held back past 3 s: the game starts, silent. Then the same eight with `Bird/dev/first-game` as well.
-  **First half done on A, not passed:** 36 ms in the median, by the start of the sound. Resume Game never takes the early first game's way,
+  **First half done on A, not passed and closed:** the first picture comes 43 ms sooner in the median. Resume Game never takes the early first game's way,
   and neither does a card with an app that uses the play log (Battery), so the rest needs presses as in B42.
 - **ST1 to ST5 The start without the menu** ([what it is](RECENT_GAMES.md#a-start-without-the-menu), build 22 at the
   earliest, after B47's numbers). Needed first: whoever starts the game keeps a time limit, so the picture can't stay
@@ -435,6 +435,11 @@ change Buildroot, FFmpeg, two kernel files and the reader. A Docker trial build 
 
   With a build that has it: put the file `Bird/dev/emulator-ahead` on BIRD-DATA, start again (it is read once at the start), rest on PSP for two seconds, start a game. `/run/bird/log/init` says `bird-ahead start`
   once for each console, and `/proc/mounts` has the part. Scroll the list with box art while it reads. Delete an emulator right after resting on it: no refusal.
+- **B48 The game under the cursor read ahead (C, a build with it, `Bird/dev/emulator-ahead`):** rest one second on a SNES or N64
+  game not played since the start, then A; six times each, against the same without the rest (scroll to it and press at
+  once). **Passes** when the picture comes at least 150 ms sooner in the median, resting through a list of 32 MB games
+  makes no menu press later, and Battery shows no clear extra drain after ten minutes of browsing.
+  [What it is](APPS_READY_PATH.md#the-game-under-the-cursor).
 - **B45 Sleep, wake and Power held after the empty-battery change (the first build with it, any unit, by hand):** the switch is
   off, but [bird-standby](LOW_BATTERY.md#where-it-stands) changed for everybody. In a game: a short press sleeps and another
   wakes, the same with the lid; two quick presses leave it awake with sound and buttons; hold Power and it saves, goes off,

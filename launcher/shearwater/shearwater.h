@@ -61,14 +61,16 @@ static struct {
     u64 head_key, body_key, foot_key;
 } sw = {.code = ITEM_NONE, .about_tried = ITEM_NONE};
 
-/* Shearwater's changed bands always span the whole screen. Copy two
+/* Shearwater's changed bands always span the whole screen. Copy four
  * four-pixel quads per iteration, retaining the same presented rectangle. */
 static void sw_copy(int y, int h) {
     const xrgb_quad *from = (const xrgb_quad *)(pt_canvas + y * PT_W);
     volatile xrgb_quad *to = (volatile xrgb_quad *)(fb + (u64)y * RG34XX_FB_STRIDE);
-    for (int i = 0; i < h * PT_W / 4; i += 2) {
+    for (int i = 0; i < h * PT_W / 4; i += 4) {
         to[i] = from[i];
         to[i + 1] = from[i + 1];
+        to[i + 2] = from[i + 2];
+        to[i + 3] = from[i + 3];
     }
     BIRD_PROFILE_RECTANGLE(0, y, PT_W, h);
 }
@@ -165,6 +167,29 @@ static int sw_between(int a, int b, int part) { return a + (b - a) * part / 256;
 /* A cover turned about its upright axis: each column of the face at its own
  * height, taken from the face with the depth in mind, and its reflection. */
 static void sw_slant(const u32 *face, int x0, int w, int h0, int h1, int shade) {
+    if (shade == 256 && w == SW_FACE_W && h0 == SW_FACE_H && h1 == SW_FACE_H) {
+        /* The straight, native-size cover is an exact 1:1 mapping: integral
+         * top and bottom, horizontal sample x, vertical step 65536. */
+        int first = x0 < 0 ? 0 : x0, last = x0 + w < PT_W ? x0 + w : PT_W;
+        int top = SW_MIDDLE - SW_FACE_H / 2, bottom = top + SW_FACE_H;
+        if (first >= last) return;
+        typedef u32 sw_four __attribute__((vector_size(16),aligned(4),may_alias));
+        for (int y = 0; y < SW_FACE_H; y++) {
+            const u32 *from = face + y * SW_FACE_W + (first - x0);
+            u32 *out = pt_canvas + (top + y) * PT_W + first;
+            int x = first;
+            for (; x + 4 <= last; x += 4, out += 4, from += 4) *(sw_four *)out = *(const sw_four *)from;
+            for (; x < last; x++) *out++ = *from++;
+        }
+        for (int k = 0; k < SW_REFLECT && bottom + 3 + k < SW_FOOT; k++) {
+            int y = bottom + 3 + k;
+            const u32 *from = face + (SW_FACE_H - 1 - k) * SW_FACE_W + (first - x0);
+            u32 *out = pt_canvas + y * PT_W + first;
+            u32 light = (u32)(SW_REFLECT - k) * 70U / SW_REFLECT;
+            for (int x = first; x < last; x++) *out++ = pt_mix(sw_back[y], *from++, light);
+        }
+        return;
+    }
     if (shade < 256) {
         u32 under = 256U - (u32)shade;
         for (int y = SW_HEAD; y < SW_FOOT; y++) {

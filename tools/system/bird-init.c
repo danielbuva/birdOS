@@ -79,6 +79,7 @@ struct service {
 #else
 #include "bird-init.h"
 #endif
+#include "bird-unfinished.h"
 #if __has_include("bird-charger-start.h")
 #include "bird-charger-start.h"
 #endif
@@ -923,6 +924,20 @@ static void sync_device(const char *dev)
     }
 }
 
+#if BIRD_CHARGER_START
+static bool cable_in(void)
+{
+    char c = 0;
+    int fd = open(path(CHARGER_START_CABLE), O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return false;
+    if (read(fd, &c, 1) != 1)
+        c = 0;
+    close(fd);
+    return c == '1';
+}
+#endif
+
 /* Everything that waits for the first card, and nothing that waits for the second. */
 static void put_card_away(void)
 {
@@ -930,15 +945,18 @@ static void put_card_away(void)
 #if BIRD_CHARGER_START
     /* Really off: the next start the cable makes is one again. A restart says
      * so in the mark, for the menu (docs/CHARGER_START.md). Off for an empty
-     * battery leaves one too: no second dark start on a charger too weak. */
+     * battery with the cable in, or from a start the cable made and nobody
+     * woke (a weak cable may read 0 for a moment), leaves one too: no second
+     * dark start on a charger too weak. */
     bool off = shutdown_how == RB_POWER_OFF;
-    bool empty = off && !access(path(CHARGER_START_EMPTY), F_OK);
-    if (off && !empty)
+    bool loop = off && !access(path(CHARGER_START_EMPTY), F_OK) &&
+                (cable_in() || !access(path(CHARGER_START_SLEEPER), F_OK));
+    if (off && !loop)
         unlink(path(CHARGER_START_MARK));
     else {
-        int fd = open(path(CHARGER_START_MARK), O_WRONLY | O_CLOEXEC | O_NOFOLLOW | (empty ? O_CREAT : 0), 0600);
+        int fd = open(path(CHARGER_START_MARK), O_WRONLY | O_CLOEXEC | O_NOFOLLOW | (loop ? O_CREAT : 0), 0600);
         if (fd >= 0) {
-            (void)!write(fd, empty ? "e\n" : "r\n", 2);
+            (void)!write(fd, loop ? "e\n" : "r\n", 2);
             close(fd);
         }
     }
@@ -1097,6 +1115,8 @@ static bool panel_asleep(pid_t panel)
 static void finish_shutdown(void)
 {
     say(anything_running() ? "services left behind" : "all services stopped");
+    /* Somebody may switch off before bird-crashlog has said it: not a start that failed. */
+    (void)clear_unfinished(root);
     if (!pid1) {
         note_clean();
         exit(0);

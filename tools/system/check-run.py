@@ -693,10 +693,16 @@ exec sleep 30
 
     for request in ("1\nx\nx\n/storage/roms/GB/a.gb", "1\nx\nx\n/storage/roms/GB/a.gb\nmore\n",
                     "3\nx\nx\n/storage/roms/Ports/a.sh\n", "1\nx\nx\n/storage/roms/GB/../a.gb\n",
-                    "1\nx\nx\n/storage/roms/NDS/a.nds\n", "1\nx\nx\n/storage/roms/GB/a.sh\n",
+                    "1\nx\nx\n/storage/roms/GB/a.sh\n",
                     "1\nx\nx\n/storage/roms/MSX/a.rom\n", "6\nx\nx\n/storage/media/a.mkv\n",
                     "1\nx\nx\n/storage/roms/GBX/a.gb\n", "1\nx\nx\n/storage/roms/GB\n", "--portmaster\n"):
         declined(request)
+    # No build holds DraStic. Without a copy on the card the screen has said so, and
+    # the script would only fail.
+    if not Path("/storage/bird-data/DraStic").exists():
+        assert start("exit 0", "1\nx\nx\n/storage/roms/NDS/a.nds\n").wait(10) == 76
+        assert not REQUEST.exists() and not (WORK / "args").exists()
+        clean()
     for path in (flag, extra):
         path.write_text("")
         declined()

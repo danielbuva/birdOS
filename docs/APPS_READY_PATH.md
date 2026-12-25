@@ -230,6 +230,23 @@ game chosen 50 ms into the reading ends it at once and runs from the part. The p
 Its times say nothing about the handheld.
 **Owed:** [B44](HANDHELD_CHECKS.md) on C.
 
+### The game under the cursor
+
+Behind the same switch (2026-12-25). Resting 0.2 s on a game asks for its own file after the emulator's: the menu writes the path with a
+second line, `game`, and `bird-ready ahead` reads the file if it is at most 32 MB (a bigger one is a disc, read as the game goes). Moving
+off the game takes the request away, so the reader stops within one block, and scrolling never rests long enough to ask. On A with build 17
+a SNES game not read before took 848 ms to its picture and 559 read ahead, N64 914 and 476 ([the table](GAME_LAUNCH.md#the-everyday-case-beside-it-a)).
+A Game Boy file is too small to matter.
+
+| Price | |
+| --- | --- |
+| Menu | One timer wake-up for each rest on a game, one write in memory, one `unlink` when moving off. About 150 to 200 bytes of program |
+| Card and battery | Every game rested on is read once, up to 32 MB (about 1.3 s of card). Not measured |
+| Processor | A new `bird-scope` process for each rest, at idle priority. Not measured |
+| Memory | Page cache only, and only while 64 MB are free |
+
+Nothing of it has run on a unit. **Owed:** B48.
+
 ### The test
 
 [test-bird-init.py](../kernel/rocknix/tests/test-bird-init.py) starts the real service table with a stand-in for every program, once for each
