@@ -193,6 +193,8 @@ with tempfile.TemporaryDirectory() as tmp:
     for name in ("interrupts", "joined"):
         (recipe / f"parallel-{name}.patch").write_text(diff(f"{name}.txt", "", "shorter\n"))
     (recipe / "parallel-leave.patch").write_text(diff("leave.txt", "", "at once\n"))
+    (recipe / "parallel-nearer.patch").write_text(diff("nearer.txt", "", "applied\n"))
+    (recipe / "parallel-border.patch").write_text(diff("border.txt", "", "applied\n"))
     (recipe / "parallel-turn.patch").write_text(diff("turn.txt", "", "applied\n"))
     (recipe / "parallel-mask.patch").write_text(diff("mask.txt", "", "applied\n"))
     (recipe / "parallel-sky.patch").write_text(diff("sky.txt", "", "applied\n"))
@@ -295,6 +297,8 @@ with tempfile.TemporaryDirectory() as tmp:
     stage_core(inputs, work, vendor, "mupen64plus_next", recipe)
     assert (work / "notes.txt").read_text() == pixels
     assert (work / "leave.txt").read_text() == "at once\n"
+    assert (work / "nearer.txt").read_text() == "applied\n"
+    assert (work / "border.txt").read_text() == "applied\n"
     assert (work / "turn.txt").read_text() == "applied\n"
     assert (work / "mask.txt").read_text() == "applied\n"
     assert (work / "sky.txt").read_text() == "applied\n"

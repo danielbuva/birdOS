@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Are GLideN64's picture copies the same sixteen pixels at a time (parallel-pixels.patch) as one by one? No game, no GPU.
+"""Are GLideN64's picture copies (parallel-pixels.patch) and the depth it draws itself (parallel-nearer.patch) the same many
+pixels at a time as one by one? No game, no GPU.
 
     check-n64-pixels.py TREE [--runs N] [--cc aarch64-linux-gnu-gcc] [--runner "qemu-aarch64 -L /usr/aarch64-linux-gnu"]
 
 TREE is ParaLLEl N64 with our patches (tools/system/cores.sh). What the graphics chip drew goes into the console's
 memory and comes back from there: random pictures, widths and first pixels, empty pixels that must stay, and the end of
-the memory. Both ways must leave the same bytes. Two planted faults must be found."""
+the memory. The depth: random triangles, cut at random edges. Both ways must leave the same bytes. Planted faults must be
+found."""
 import argparse
 from pathlib import Path
 import shlex
@@ -13,11 +15,14 @@ import subprocess
 import tempfile
 
 HERE = Path(__file__).resolve().parent
-FILES = ("RdramWrite.c", "RdramToColor.c")
+FILES = ("RdramWrite.c", "RdramToColor.c", "DepthBufferRender/DepthBufferRender.c")
 NAMES = ("gli_rdram_write_rgba32", "gli_rdram_write_rgba16", "gli_rdram_write_r8", "gli_rdram_write_depth", "gli_rdram_write_white",
          "gli_depth_to_n64", "gli_r2c_marks_init", "gli_r2c_marks_clear", "gli_r2c_mark", "gli_r2c_copy_image", "gli_r2c_copy_marked",
-         "gli_r2c_to_float", "gli_r2c_to_565")
-FAULTS = (("RdramWrite.c", "vzip2q_u8(a, a)), 15)", "vzip1q_u8(a, a)), 15)"), ("RdramToColor.c", "vshrn_n_u16(lo, 3), hi, 3)", "vshrn_n_u16(lo, 3), hi, 4)"))
+         "gli_r2c_to_float", "gli_r2c_to_565", "gli_Rasterize", "gli_rdram_marks_take",
+         "gli_rdram_marks_keep", "gli_rdram_marks_restore", "gli_rdram_marks_before", "gli_rdram_marks_after")
+FAULTS = (("RdramWrite.c", "vzip2q_u8(a, a)), 15)", "vzip1q_u8(a, a)), 15)"), ("RdramToColor.c", "vshrn_n_u16(lo, 3), hi, 3)", "vshrn_n_u16(lo, 3), hi, 4)"),
+          ("DepthBufferRender/DepthBufferRender.c", "vminq_u16(ones, vdupq_n_u16(7))", "vminq_u16(ones, vdupq_n_u16(6))"),
+          ("DepthBufferRender/DepthBufferRender.c", "z += dzdx * 8;", "z += dzdx * 7;"))
 
 
 def main():
@@ -26,7 +31,8 @@ def main():
     p.add_argument("--cc", default="aarch64-linux-gnu-gcc"); p.add_argument("--runner", default="qemu-aarch64 -L /usr/aarch64-linux-gnu")
     a = p.parse_args()
     source = a.tree / "mupen64plus-video-gliden64/src"
-    flags = ["-O2", "-mcpu=cortex-a53", f"-I{a.tree}/libretro-common/include", f"-I{source}", f"-I{source}/inc"]
+    flags = ["-O2", "-mcpu=cortex-a53", f"-I{a.tree}/libretro-common/include", f"-I{source}", f"-I{source}/inc",
+             f"-I{source}/DepthBufferRender"]
     with tempfile.TemporaryDirectory(prefix="bird-n64-pixels-") as td:
         work = Path(td)
 
@@ -41,15 +47,16 @@ def main():
             return r.returncode == 0
 
         compile(HERE / "n64-pixels-check.c", "check.o")
-        one = ["one-" + f + ".o" for f in FILES]; many = [f + ".o" for f in FILES]
+        one = ["one-" + Path(f).name + ".o" for f in FILES]; many = [Path(f).name + ".o" for f in FILES]
         for f in FILES:
-            assert "GLI_PIXEL_BY_PIXEL" in (source / f).read_text(), "without parallel-pixels.patch there is nothing to compare"
-            compile(source / f, "one-" + f + ".o", "-DGLI_PIXEL_BY_PIXEL", *(f"-D{n}=one_{n}" for n in NAMES)); compile(source / f, f + ".o")
+            assert "GLI_PIXEL_BY_PIXEL" in (source / f).read_text(), "without our patches there is nothing to compare"
+            compile(source / f, "one-" + Path(f).name + ".o", "-DGLI_PIXEL_BY_PIXEL", *(f"-D{n}=one_{n}" for n in NAMES))
+            compile(source / f, Path(f).name + ".o")
         good = same("as it is", many, a.runs)
         for i, (f, right, wrong) in enumerate(FAULTS):
             text = (source / f).read_text(); assert text.count(right) == 1, right
-            (work / f).write_text(text.replace(right, wrong)); compile(work / f, f"fault{i}.o")
-            good &= not same(f"planted fault in {f}", [f"fault{i}.o" if f == x else x + ".o" for x in FILES], 200)
+            (work / Path(f).name).write_text(text.replace(right, wrong)); compile(work / Path(f).name, f"fault{i}.o")
+            good &= not same(f"planted fault in {f}", [f"fault{i}.o" if f == x else Path(x).name + ".o" for x in FILES], 200)
     raise SystemExit(0 if good else "not right")
 
 
