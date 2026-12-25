@@ -291,7 +291,7 @@ def finalize_layout(work, card, rows, parts, limit, *, alternate=False, base=b""
     private.mkdir()
     # A slot theme build (BIRD_CART_THEME) compiles slot-launcher.c instead.
     for name in ("bird-launcher.c", "slot-launcher.c", "theme.generated.h", "bird-menu-dim.h",
-                 "bird-battery-policy.h", "menu.generated.h", "bird-menu-tree.h",
+                 "bird-battery-policy.h", "bird-battery-empty.h", "menu.generated.h", "bird-menu-tree.h",
                  "bird-pictures.h", "bird-search.h",
                  "bird-choices.h", "emulators.generated.h",
                  "bird-person.h", "bird-menu-extras.h",
