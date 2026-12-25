@@ -246,7 +246,7 @@ In this order. "Done" needs a result behind it, not a plan. 2026-12-25:
 | --- | --- | --- | --- |
 | **On a computer** | | | |
 | 1 | The split and the fallback agree with the [model](../tools/loader-model/README.md), and pass every emulated start | Done for `c2d2fb9dc`: 450,500 runs of `lock.c`, `step.c` and `choice.c` on a PC, none ends elsewhere, and every emulated start. Done for the later rules too (one spare build, no loop with a faulty clock chip, a restart after a failed try): 11.9 million runs agree in the model, on a PC, and every emulated start with them. One start failed once on a panel wait and then passed 40 times; its cause isn't known | Models thread, boot audit thread |
-| 2 | Split and fallback read by the safety thread and the supervisor, then on `main` | Supervisor: yes, on `main`, off. The safety thread has read all but the spare build | Safety thread |
+| 2 | Split and fallback read by the safety thread and the supervisor, then on `main` | **Done** 2026-12-25: yes from both, on `main`, off | - |
 | 3 | F2, F4, F5: every card replay passes, memory set-up writes the same | Done with the cloud's compiler | Boot audit thread |
 | 4 | F3 and F8, or left out | **Written, all linked replays pass** | Boot audit thread |
 | 5 | F6 and F7, off, or left out: an ordinary start is unchanged | **Written, off.** F2 to F8 together in one first stage pass every linked replay with the cloud's compiler, 28.8 KB | Boot audit thread |
