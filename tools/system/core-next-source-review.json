@@ -346,6 +346,7 @@
       "tools/system/parallel-angrylion.patch",
       "tools/system/parallel-aside.patch",
       "tools/system/parallel-backgrounds.patch",
+      "tools/system/parallel-border.patch",
       "tools/system/parallel-colours.patch",
       "tools/system/parallel-commands.patch",
       "tools/system/parallel-direct.patch",
@@ -374,6 +375,7 @@
       "tools/system/parallel-small.patch",
       "tools/system/parallel-start.patch",
       "tools/system/parallel-textures.patch",
+      "tools/system/parallel-turn.patch",
       "tools/system/parallel-twice.patch",
       "tools/system/parallel-wrap.patch"
     ],
