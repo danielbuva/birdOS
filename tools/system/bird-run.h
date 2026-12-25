@@ -540,7 +540,7 @@ static pid_t spawn(char *const args[]);
  * PPSSPP and ports have one provider each and keep their own save layout. */
 static bool provider(struct game *g)
 {
-    char path[256], text[256];
+    char text[256];
     const char *core = g->tuple->core;
     const char *const states[] = { "/var/run/0-runtime-dir/sway-ipc.0.sock",
         KIOSK_READY, BIRD_RUN "/sway-owner",
@@ -577,6 +577,7 @@ static bool provider(struct game *g)
     /* Resolve only the requested game and only after its profile is stable. */
     return true;
 #else
+    char path[256];
     snprintf(path, sizeof(path), PROVIDERS "%s_libretro.so", core);
     if (!filled(path))
         return false;
