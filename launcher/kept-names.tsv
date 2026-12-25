@@ -111,6 +111,7 @@ row	manage-hardware-battery-left
 row	manage-hardware-battery-light
 row	manage-hardware-battery-limit
 row	manage-hardware-battery-passthrough
+row	manage-hardware-battery-plugin
 row	manage-hardware-battery-power
 row	manage-hardware-display
 row	manage-hardware-display-dimming
@@ -180,6 +181,8 @@ setting	off-after 60
 setting	pictures behind
 setting	pictures off
 setting	pictures rows
+setting	plug-in off
+setting	plug-in on
 setting	power-mode performance
 setting	power-mode saver
 setting	recent-games 0

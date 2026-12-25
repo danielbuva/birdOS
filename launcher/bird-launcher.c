@@ -34,13 +34,6 @@ typedef signed long s64;
 #include "bird-battery-policy.h"
 #include "bird-charger-start.h"
 #include "bird-battery-empty.h"
-/* Two drawing helpers made small, so the early menu still fits with the charger
- * start on. With it off the menu is as if they were not marked. */
-#if BIRD_CHARGER_START
-#define CHARGER_SMALL __attribute__((noinline, minsize))
-#else
-#define CHARGER_SMALL
-#endif
 #include "menu.generated.h"
 #ifdef BIRD_CATALOG_HEADER /* host tests: a made-up library */
 #include BIRD_CATALOG_HEADER
@@ -5550,7 +5543,7 @@ static int on_language_row(void) {
            menu_node[selected_node()].target == SETTING_LANGUAGE;
 }
 
-static CHARGER_SMALL const char *selected_action(void) {
+static __attribute__((noinline, minsize)) const char *selected_action(void) {
     u32 item = item_on_row(selection);
     u32 kind = selected_kind();
     if (current_selection_matches_pending()) return menu_word[WORD_CANCEL];
@@ -5619,7 +5612,7 @@ static const char *pending_launch_name(
         catalog_media_category_first(pending->active_index) + pending->index);
 }
 
-static CHARGER_SMALL void draw_pending_status(const struct launcher_palette *palette) {
+static __attribute__((noinline, minsize)) void draw_pending_status(const struct launcher_palette *palette) {
     const char *prefix;
     const char *name;
     u32 prefix_length;
@@ -6089,9 +6082,7 @@ static __attribute__((noinline, minsize)) int publish_handoff_action(int action)
 }
 
 #define RESUME_NOTE MENU_DIM_SETTING_DIRECTORY "/resume"
-#if BIRD_CHARGER_START
 static u8 resume_waits; /* a charger start left the note for later */
-#endif
 
 static __attribute__((noinline, minsize)) int write_content_request(u8 launch_kind, const char *core,
                                  const char *name, const char *path,
@@ -6125,10 +6116,8 @@ static __attribute__((noinline, minsize)) int write_content_request(u8 launch_ki
         return ACTION_NONE;
     }
     sys_close((int)fd);
-#if BIRD_CHARGER_START
     /* Something else is played now: the waiting game is old news. */
     if (resume_waits) fixed_unlink(RESUME_NOTE);
-#endif
     if (save_ui_resume() < 0) {
         fixed_unlink(LAUNCH_REQUEST);
         selected_status = "RETURN STATE SAVE FAILED";
@@ -6380,6 +6369,7 @@ static __attribute__((noinline, minsize)) u32 read_setting(u32 index) {
     for (u32 i = 0U; count > 0 && i < setting->count; i++)
         if (string_equal(text, setting->choice[i].value)) return i;
     /* Otherwise the first choice is the one without a file. */
+    if (index == SETTING_PLUG_IN) return CHARGER_DARK_BY_DEFAULT;
     return index == SETTING_AUTO_SLEEP ? AUTO_SLEEP_DEFAULT : 0U;
 }
 
@@ -8607,6 +8597,7 @@ static __attribute__((noinline, minsize)) void refresh_card_catalog(void) {
 #define RESUME_TRIED MENU_DIM_SETTING_DIRECTORY "/resume-tried"
 #define RESUME_TRIED_TEMP RESUME_TRIED ".new"
 #define RESUME_ALWAYS 1U /* the second choice in menu.tsv */
+#define PLUG_IN_DARK 1U  /* the same, for Start on charger */
 
 static int resume_waits_for_charge(void) {
 #if BIRD_BATTERY_EMPTY
@@ -8677,31 +8668,29 @@ static __attribute__((noinline, minsize)) void take_last_game(void) {
     open_at_start(item);
 }
 
-#if BIRD_CHARGER_START
 /* Whether this start goes dark (docs/CHARGER_START.md): the cable alone made it,
- * it is no restart after such a start, and no TV shows the picture. */
+ * the row is off, it is no restart after such a start, and no TV shows the
+ * picture. */
 static __attribute__((noinline, minsize)) int charger_goes_dark(void) {
     char text[48];
     long n = read_small_file(CHARGER_START_REASON, text, sizeof(text));
     if (!charger_reason(text, n)) return 0;
+    if (read_setting(SETTING_PLUG_IN) != PLUG_IN_DARK) return 0;
     if (read_small_file(CHARGER_START_MARK, text, sizeof(text)) > 0) return 0;
     n = read_small_file("/sys/module/bird_tv/parameters/picture", text, sizeof(text));
     return n <= 0 || text[0] != 'c';
 }
-#endif
 
 static __attribute__((noinline, minsize)) void take_resume_note(void) {
     static char line[CATALOG_PATH_MAX_BYTES + 2U];
     long count = read_small_file(RESUME_NOTE, line, sizeof(line));
     int always = read_setting(SETTING_RESUME_GAME) == RESUME_ALWAYS;
     u32 item;
-#if BIRD_CHARGER_START
     /* A charger start opens no game, neither the waiting one nor the last. */
     if ((count >= 0 || always) && charger_goes_dark()) {
         resume_waits = count >= 0;
         return;
     }
-#endif
     if (count < 0) {
         if (always) take_last_game();
         return;

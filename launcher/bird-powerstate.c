@@ -16,6 +16,9 @@
 
 #include "bird-battery-empty.h"
 #include "bird-battery-policy.h"
+#ifndef BIRD_RELEASE_BUILD
+#define BIRD_RELEASE_BUILD 0 /* payload.py's release builds give 1 */
+#endif
 #include "bird-charger-start.h"
 #include "bird-timeleft.h"
 
@@ -436,7 +439,6 @@ static void refresh_time_left(void) {
     replace_file(LEFT_NEW, LEFT_PATH, put_number(p, (unsigned)minutes));
 }
 
-#if BIRD_CHARGER_START || BIRD_BATTERY_EMPTY
 /* In a child of ours: bird-standby, outside our group. bird-init ends all of
  * the group should we fail, and it may be saving a game, or holding the screen
  * dark. Returns only when the program can't be started. */
@@ -450,9 +452,7 @@ static void run_outside(const char *const *argv, const char *const *envp) {
     }
     syscall6(221 /* execve */, (long)argv[0], (long)argv, (long)envp, 0, 0, 0);
 }
-#endif
 
-#if BIRD_CHARGER_START
 /* A start the cable made goes dark and only charges (docs/CHARGER_START.md).
  * Asked once, after the menu. The mark is on the card before anything goes
  * dark, so a start that fails there is followed by an ordinary one. */
@@ -462,9 +462,13 @@ static void charger_start(void) {
     char text[48];
     long n = read_text(CHARGER_START_REASON, text, sizeof(text));
     if (!charger_reason(text, n)) return;
+    /* The mark is made with the row on too: turning it off later in this run,
+     * then a restart of this service or of the handheld, must not go dark. */
     long fd = sys_open(CHARGER_START_MARK, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0600);
     if (fd < 0) return; /* A restart, or no card to write. */
-    long kept = syscall6(267 /* syncfs */, fd, 0, 0, 0, 0, 0);
+    n = read_text(CHARGER_START_SETTING, text, sizeof(text));
+    long kept = charger_stays_dark(text, n, CHARGER_DARK_BY_DEFAULT)
+                    ? syscall6(267 /* syncfs */, fd, 0, 0, 0, 0, 0) : -1;
     sys_close((int)fd);
     if (kept < 0 || read_integer(CHARGER_START_CABLE) != 1) return;
     log_text("start=charger\n");
@@ -473,7 +477,6 @@ static void charger_start(void) {
         sys_exit(127);
     }
 }
-#endif
 
 #if BIRD_BATTERY_EMPTY
 /* The battery is as good as empty: warn, then have bird-standby save and
@@ -523,7 +526,6 @@ static void say_empty(void) {
     }
 }
 
-#if BIRD_CHARGER_START
 /* Charged past empty: the guard against a second dark start has done its work
  * (docs/CHARGER_START.md). Looked at once, after the menu. */
 static void end_guard(void) {
@@ -537,7 +539,6 @@ static void end_guard(void) {
     sys_write((int)fd, "c\n", 2); /* as long as what was there */
     sys_close((int)fd);
 }
-#endif
 
 static void look_for_empty(void) {
     struct timespec now = {0, 0};
@@ -550,9 +551,7 @@ static void look_for_empty(void) {
     }
     int cable = read_integer("/sys/class/power_supply/axp20x-usb/online");
     mark_empty(empty_reading(discharging, cable, capacity, millivolts));
-#if BIRD_CHARGER_START
     end_guard();
-#endif
     switch (empty_look(&battery_empty, discharging, cable, capacity, millivolts, now.sec)) {
     case EMPTY_WARN:
         if (!path_exists(STANDBY_STATE)) warn_empty();
@@ -1089,9 +1088,7 @@ static void run(u64 *stack) {
     int soon = SOON();
     if (discharging == 1) arm_timer(soon ? EMPTY_APART : CAPACITY_SECONDS, 0);
     if (native) charge_tick(events[CHARGE].fd, 0);
-#if BIRD_CHARGER_START
     if (native) charger_start(); /* only with the limit in our hands */
-#endif
     for (int i = 0; i < nfds; i++) events[i].events = POLLIN;
 
     for (;;) {

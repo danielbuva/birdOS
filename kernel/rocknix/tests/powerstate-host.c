@@ -370,27 +370,31 @@ static void time_left(int t) {
 static void kept_rate(void) { unplugged(); put(RATE_PATH, "300 8\n"); }
 static void from_the_start(int t) { if (t == 5) { assert(is("/run/bird/battery-left", "150")); finish(); } }
 
-#if BIRD_CHARGER_START
-static const char *start_reason, *start_cable;
+static const char *start_reason, *start_cable, *start_setting;
 static int start_marked;
 static void from_the_cable(void) {
     unplugged();
     put(ONLINE, start_cable);
     put(STATUS, "Charging\n");
     put(CHARGER_START_REASON, start_reason);
+    if (start_setting) put(CHARGER_START_SETTING, start_setting);
     if (start_marked) put(CHARGER_START_MARK, "");
 }
 static void looked(int t) { if (t == 5) finish(); }
 static void charger_cases(void) {
-    static const struct { const char *name, *reason, *cable; int marked, native, sleeps, mark; } all[] = {
-        {"charger start", "on 0x04 off 0x02 fault 0x00\n", "1\n", 0, 1, 1, 1},
-        {"charger start: a restart after one", "on 0x04 off 0x02 fault 0x00\n", "1\n", 1, 1, 0, 1},
-        {"charger start: the button too", "on 0x05 off 0x02 fault 0x00\n", "1\n", 0, 1, 0, 0},
-        {"charger start: the button", "on 0x01 off 0x02 fault 0x00\n", "1\n", 0, 1, 0, 0},
-        {"charger start: cable already out", "on 0x04 off 0x02 fault 0x00\n", "0\n", 0, 1, 0, 1},
-        {"charger start: reference worker", "on 0x04 off 0x02 fault 0x00\n", "1\n", 0, 0, 0, 0},
+    static const char cable[] = "on 0x04 off 0x02 fault 0x00\n";
+    static const struct { const char *name, *setting, *reason, *cable; int marked, native, sleeps, mark; } all[] = {
+        {"charger start", "off\n", cable, "1\n", 0, 1, 1, 1},
+        {"charger start: nobody chose, so on in this build", 0, cable, "1\n", 0, 1, 0, 1},
+        {"charger start: chosen on", "on\n", cable, "1\n", 0, 1, 0, 1},
+        {"charger start: a restart after one", "off\n", cable, "1\n", 1, 1, 0, 1},
+        {"charger start: the button too", "off\n", "on 0x05 off 0x02 fault 0x00\n", "1\n", 0, 1, 0, 0},
+        {"charger start: the button", "off\n", "on 0x01 off 0x02 fault 0x00\n", "1\n", 0, 1, 0, 0},
+        {"charger start: cable already out", "off\n", cable, "0\n", 0, 1, 0, 1},
+        {"charger start: reference worker", "off\n", cable, "1\n", 0, 0, 0, 0},
     };
     for (unsigned i = 0; i < sizeof(all) / sizeof(*all); i++) {
+        start_setting = all[i].setting;
         start_reason = all[i].reason;
         start_cable = all[i].cable;
         start_marked = all[i].marked;
@@ -399,8 +403,10 @@ static void charger_cases(void) {
         assert((find(CHARGER_START_MARK) >= 0) == all[i].mark);
         printf("ok - %s\n", all[i].name);
     }
+    /* A release build follows the row's file the same way. */
+    assert(charger_stays_dark("", -2, 1) && !charger_stays_dark("", -2, 0));
+    assert(!charger_stays_dark("on\n", 3, 1) && charger_stays_dark("off   ", 6, 0));
 }
-#endif
 
 #if BIRD_BATTERY_EMPTY
 /* Readings 20 s apart once the first one hits: a warning at the second, "power
@@ -445,9 +451,7 @@ static void the_child(int t) {
 #endif
 
 int main(int argc, char **argv) {
-#if BIRD_CHARGER_START
     charger_cases();
-#endif
 #if BIRD_BATTERY_EMPTY
     simulate("run down", 1, run_down, high_cell);
     simulate("one dip", 1, one_dip, high_cell);

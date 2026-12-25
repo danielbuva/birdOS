@@ -1,7 +1,20 @@
 # Charging while switched off: start from the cable
 
-**Built and switched off, 2026-12-25. No build has it and nothing was tried on a unit.** The owner asked: could plugging in the charger start the handheld and put it
-to sleep, so that birdOS itself holds the charge limit?
+**Built as a setting, 2026-12-25. No build has it and nothing was tried on a unit.** The owner asked: could plugging in the charger start the handheld and put it
+to sleep, so that birdOS itself holds the charge limit? Then: make it a choice.
+
+## The setting
+
+Manage > Hardware > Battery > **Start on charger**, shown as PLUG-IN START, in `Bird/state/plug-in`.
+
+| Choice | Plugging in a switched-off handheld |
+| --- | --- |
+| ON | An ordinary start to the menu, as before this existed |
+| OFF | The battery for a few seconds, then dark, with the charge limit held. A game saved by holding Power waits for the next start by hand |
+
+Without a choice it is ON in every build today. `CHARGER_DARK_IN_RELEASE 1` in
+[bird-charger-start.h](../launcher/bird-charger-start.h) makes a release build start at OFF, after the checks by hand.
+A development build stays ON, so a handheld nobody can reach comes back on a cable; no update writes the file.
 
 ## Recommendation
 
@@ -47,13 +60,14 @@ Inferred, not watched on a unit.
 
 ## What is built
 
-`BIRD_CHARGER_START 0` in [bird-charger-start.h](../launcher/bird-charger-start.h) keeps every build as before; 1 turns
-it on. With it off, the one change on a unit is that `bird-suspend.sh` ignores the new word on an older provider.
+The rest of this page is what OFF does. With ON, a cable start differs from before only by an empty mark on the card,
+written after the menu and removed at power off.
 
 | Step | Where |
 | --- | --- |
-| Once, after the menu: was it the cable alone? (`on 0x04`, cable in, our own charge limit running) | `bird-powerstate` |
-| A mark goes on the card before anything goes dark | `Bird/state/charger-start` |
+| Once, after the menu: was it the cable alone? (`on 0x04`, our own charge limit running) | `bird-powerstate` |
+| A mark goes on the card, whichever the choice, so choosing OFF later can't make a restart go dark | `Bird/state/charger-start` |
+| OFF chosen and the cable still in | `bird-powerstate` |
 | Battery and percent for 5 s, then the ordinary standby, also with sleep switched off | `bird-standby`, `power charger`, [the picture](../tools/system/bird-charge-picture.h) |
 | Power or opening the lid: the menu | As after any sleep |
 | Any other button during the picture: an ordinary start, and the press is not passed to the menu | `bird-standby` |
@@ -68,18 +82,22 @@ Left as an ordinary start: the power button pressed with the cable (the chip rec
 running. A press on Power during the picture brings the menu and goes no further, held or not.
 
 **Telling it apart costs an ordinary start nothing before the menu.** The cause is one register read. `bird-crashlog`
-already makes it once after the menu; `bird-powerstate` makes the same read, also after the menu, only with the switch
-on. The menu asks it only when there is a game to go back to, and then looks for the mark and a TV too.
+already makes it once after the menu; `bird-powerstate` makes the same read, also after the menu, and reads the setting
+only when the cable made the start. The menu asks only when there is a game to go back to, and then looks for the
+setting, the mark and a TV too. The menu's program grows by about 0.4 KB (clang 18; the row and the compiled-in code).
 
 **The mark** is there because the chip keeps the cause through a restart. A restart after a charger start finds it and
 starts as usual. So does the start after one that fell over, was forced off or lost the battery: **one failed charger
 start cannot repeat itself**, and the next Shutdown clears it. After such a fall the mark is empty, so the menu takes
 that one start for a charger start and leaves a waiting game for the next.
 
-## For the boot work
+## The logo and menu before it goes dark
 
-The logo and menu show before the screen goes to the battery. Only the loader can keep the screen dark from the start:
-one read of register 20H at every start, about 0.1 to 0.4 ms (estimated from I2C timing, not measured). Not added.
+With OFF they still show for a moment. Only the loader can keep the screen dark from the start. It would have to read
+register 20H at every start, about 0.1 to 0.4 ms (estimated from I2C timing, not measured), and it would need to see
+the choice, which is on the data partition it does not read: a copy on the boot partition, written when the row
+changes. That is a loader change and makes every start a little later, so it is not built. Linux can't do it either:
+the menu is on screen before the card with the choice is ready.
 
 ## An empty battery
 
@@ -107,8 +125,24 @@ guest runs). A SIGTERM at that point is now read as the switch-off it is.
 `bird-standby` for an empty battery leaves `bird-powerstate`'s group as the charger's sleeper does, so a
 `bird-powerstate` that dies does not take a save with it.
 
-## Before it can be switched on
+## Battery percent and charging speed
 
+Read in the driver, the device tree and [the datasheet](https://server7.whycan.com/files/members/3946/AXP717_Datasheet_V1.2_en.pdf);
+nothing measured, no register written.
+
+- **Speed.** The device tree allows 1,024 mA into the battery and 1,500 mA from the cable. A computer's USB port is held
+  to 500 mA, so charging from one is slow. A wall charger's limit is what the chip's own detection sets at plug-in.
+- **One way to stay slow.** Above the charge limit, with passthrough off, `bird-powerstate` lowers the input to 100 mA.
+  A power off or restart puts it back. After a crash or a forced off it can stay, and on a wall charger birdOS raises it
+  only for a data link; unplugging and plugging in should reset it (the detection runs again). Not seen on a unit.
+- **Percent.** It is the chip's own gauge. birdOS loads no battery profile into it (the datasheet recommends one), so it
+  learns by itself. Charging while off stops at 4.0 or 4.1 V, and whether the gauge then calls that 100 % is not said
+  anywhere we found. B38 should write down the percent and voltage before and after.
+- Dark after a cable start, the limit is held by the gauge's percent as in an ordinary session.
+
+## Before OFF is the default for others
+
+- `payload.py` builds `bird-powerstate` for a release with the same flag as the menu, so both take the same default.
 - **A clean Shutdown with the cable in must stay off.** A clean power off removes the mark, except for an empty
   battery with a cable (above). If the chip then started again because of the cable, it would go round: start, empty, off, start. The chip
   decides that, so B38 step 1 has to pass first, and once more with a nearly empty battery and a
@@ -120,11 +154,11 @@ guest runs). A SIGTERM at that point is now read as the switch-off it is.
 ## Checked without a handheld
 
 - [The sleeper](../kernel/rocknix/tests/test-charger-start.py) as built, against a fake panel, cable and battery.
-- [Starts and power offs in the AArch64 guest](../tools/cloud/check-charger-start-guest.py), switch off, on, and on with the empty battery's: real
+- [Starts and power offs in the AArch64 guest](../tools/cloud/check-charger-start-guest.py), with the row on, off, and off with the empty battery's switch: real
   `bird-init`, `bird-powerstate`, `bird-suspend.sh` and `bird-standby`, with plain files for the chip, cable and panel.
   It is not the complete start: no menu, no full SYSTEM, no charger.
 - [The power model](../tools/power-model/README.md) has the charger start.
-- The early menu fits its size limit with the switch on.
+- The early menu fits its size limit.
 
 ## What a trial writes to the power chip
 

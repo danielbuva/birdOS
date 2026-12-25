@@ -781,7 +781,15 @@ static void go_on_after_power_off(void) {
     put("resume", note);
     RUN(0, {6000, card_ready_while_held}, {6001, at_home}, {6002, done});
     note_gone();
-#if BIRD_CHARGER_START
+    scenario = "a start the cable made, with Start on charger on";
+    snprintf(note, sizeof(note), "%s\n", catalog_entry_path(games[3]));
+    put("power_reason", "on 0x04 off 0x02 fault 0x00\n");
+    put("online", "1\n");
+    put("resume", note);
+    RUN(ACTION_LAUNCH, {6000, at_home}, {6001, card_ready});
+    note_gone();
+    restart();
+    put("plug-in", "off");
     scenario = "a start the cable made";
     snprintf(note, sizeof(note), "%s\n", catalog_entry_path(games[3]));
     put("power_reason", "on 0x04 off 0x02 fault 0x00\n");
@@ -813,7 +821,7 @@ static void go_on_after_power_off(void) {
     expect(find("resume", 0) == 0, "the waiting game outlived a later launch");
     restart();
     put("power_reason", "on 0x01 off 0x02 fault 0x00\n");
-#endif
+    put("plug-in", "");
 #if BIRD_BATTERY_EMPTY
     scenario = "an empty battery at the start keeps the note";
     put("resume", note);
@@ -878,8 +886,8 @@ static void open_the_last_game(void) {
     snprintf(text, sizeof(text), "\n%s\n\napp:clock\n", catalog_entry_path(games[4]));
     put(LOG, text);
     RUN(ACTION_LAUNCH, {6000, at_home}, {6001, card_ready});
-#if BIRD_CHARGER_START
     /* A start the cable made only charges: LAST opens nothing and leaves no mark. */
+    put("plug-in", "off");
     restart();
     put("power_reason", "on 0x04 off 0x02 fault 0x00\n");
     put("online", "1\n");
@@ -887,7 +895,7 @@ static void open_the_last_game(void) {
     expect(!find("resume-tried", 0), "a charger start marked a game as tried");
     put("power_reason", "on 0x01 off 0x02 fault 0x00\n");
     put("online", "0\n");
-#endif
+    put("plug-in", "");
     /* ON keeps to the note. */
     put("resume-game", "");
     restart();
