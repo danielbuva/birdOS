@@ -16,7 +16,7 @@ are off by default and stay out of an ordinary build.
 
 That build carries no DraStic. On each unit, before installing it, make the folder
 from the unit's own build and check it, then check DS after the update
-([steps](DSPERATE.md#units-a-b-and-c)). A: owed. B: owed. C: owed.
+([steps](DSPERATE.md#units-a-b-and-c)). A: folder on its card, check after the update owed. B and C: folder with build 20's install, then the check.
 
 ## Order of work
 Set by the phase lead, 2026-12-22. The sections below hold the steps.

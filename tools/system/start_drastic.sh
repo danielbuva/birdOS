@@ -95,9 +95,10 @@ save_directory savestates "$roms/savestates/nds"
 
 [[ -d system ]] || mkdir system || fail "$profile/system"
 # What DraStic reads beside its settings, copied once. A cheat list may be absent.
+# An empty file counts as missing: power cut right after a copy can leave one.
 for file in game_database.xml usrcheat.dat drastic_logo_0.raw drastic_logo_1.raw \
         system/drastic_bios_arm7.bin system/drastic_bios_arm9.bin; do
-    [[ -e $file || -L $file || ! -f $own/$file ]] ||
+    [[ -s $file || -L $file || ! -s $own/$file ]] ||
         { cp "$own/$file" "$file.part" && mv "$file.part" "$file"; } || fail "$profile/$file"
 done
 for bios in nds_bios_arm9.bin nds_bios_arm7.bin; do

@@ -107,6 +107,12 @@ sed() { [[ $1 == -i ]] || exit 3; shift; command sed -i '' "$@"; }
     old.write_text("prior executable")
     launch()
     assert (profile / "game_database.xml").read_text() == "changed here"
+    # Power cut right after the copy: an empty file is copied again.
+    for name in ("game_database.xml", "system/drastic_bios_arm7.bin"):
+        (profile / name).write_bytes(b"")
+    launch()
+    for name in ("game_database.xml", "system/drastic_bios_arm7.bin"):
+        assert (profile / name).read_text() == "theirs " + name
     assert old.read_text() == "prior executable"
     old.unlink()
     launch()
