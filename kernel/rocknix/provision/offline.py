@@ -252,6 +252,9 @@ CHOICES = "Bird/choices.txt"
 CHOICES_LIMIT = 4096  # For every reader: a longer file counts as damaged.
 # Comes with the parts that need it and goes with the last of them. No one chooses it.
 AUTOMATIC = {"retroarch"}
+# {file of a build: part that now holds what SYSTEM had before it}. The file is
+# in the signed boot list, which every updater and the rescue tool already read.
+MOVED = {"update/lib32-in-part": "compat32"}  # usr/lib32, after build 22.
 
 
 def pack_file(name):
@@ -318,9 +321,11 @@ def wanted_packs(data, desc, running_runtime, running=None, add=()):
     wanted = closure(needs, (chosen | set(add) | ((default | held) - left)) - AUTOMATIC)
     # What the running build still had in SYSTEM comes along with the part that
     # used it, also onto a card that left the new part out while it cost nothing.
-    had = (running or desc).get("moved", {})
-    return closure(needs, wanted | {name for name, user in desc.get("moved", {}).items()
-                                    if name not in had and user in wanted})
+    for file, part in MOVED.items():
+        if (file in desc.get("boot", {}) and file not in (running or desc).get("boot", {})
+                and needs.get(part) and needs[part][0] in wanted):
+            wanted = closure(needs, wanted | {part})
+    return wanted
 
 
 def new_packs(data, desc, running):
@@ -1245,15 +1250,7 @@ def described(root, release):
     return [root/"Bird/runtime"/f"{release_id(release)}.{name}" for name in BUILD_MEMBERS]
 
 
-def moved_parts(rows):
-    """{part: who used it} for what left SYSTEM for a part, from the packed rows
-    of alpha-layout.json: a card with the user gets the part with the update."""
-    # The 32-bit libraries, after build 22 (docs/CHOICES.md). Ports used them.
-    row = rows.get("compat32", {})
-    return {"compat32": row["requires"][0]} if "usr/lib32" in row.get("roots", ()) else {}
-
-
-def sign_build(bundle, key, number, follows, packs=None, extras=(), moved=None):
+def sign_build(bundle, key, number, follows, packs=None, extras=()):
     require(type(number) is int and type(follows) is int and 0 <= follows <= number,
             "build numbers must satisfy 0 <= follows <= build")
     require({p.name for p in bundle.iterdir()} == {"boot", "runtime"}, "unexpected bundle member")
@@ -1264,9 +1261,6 @@ def sign_build(bundle, key, number, follows, packs=None, extras=(), moved=None):
     if extras:
         require(set(extras) <= set(target.get("packs", {})), "an extra is not a part of this build")
         target = dict(target, extras=sorted(extras))
-    if moved:
-        require(set(moved) | set(moved.values()) <= set(target.get("packs", {})), "what moved is not a part of this build")
-        target = dict(target, moved=moved)
     # What bird-rescue.c has room for. Its own build must be one it can repair.
     require(len(target["boot"]) + len(target["runtime"]) <= 1024 and len(target.get("packs", {})) <= 128,
             "too many files or parts for the repair with L2+R2")
@@ -1359,9 +1353,6 @@ def read_description(body_path, sig_path, public):
         require({SYSTEM, *map(pack_file, desc["packs"])} <= set(desc["runtime"]), "invalid pack list")
     extras = desc.get("extras", [])
     require(isinstance(extras, list) and all(name in desc.get("packs", {}) for name in extras), "invalid pack list")
-    moved = desc.get("moved", {})
-    require(isinstance(moved, dict) and all(name in desc.get("packs", {}) and user in desc.get("packs", {})
-                                            for name, user in moved.items()), "invalid pack list")
     return desc
 
 
@@ -1865,13 +1856,12 @@ def build_main(argv):
         parser.error("use disposable directories on macOS, never write BIRD with macOS FAT")
     try:
         if a.action == "build-sign":
-            needs, extras, moved = None, [], {}
+            needs, extras = None, []
             if a.packs:
                 rows = {name: row for name, row in json.loads(a.packs.read_bytes())["parts"].items() if row["packed"]}
                 needs = {name: row["requires"] for name, row in rows.items()}
                 extras = [name for name, row in rows.items() if row.get("extra")]
-                moved = moved_parts(rows)
-            sign_build(a.paths[0], a.paths[1], a.build, a.follows, needs, extras, moved)
+            sign_build(a.paths[0], a.paths[1], a.build, a.follows, needs, extras)
             return
         if a.action == "build-verify":
             desc = verify_build(*a.paths, a.loader)

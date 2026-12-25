@@ -31,6 +31,7 @@
 #endif
 
 enum { PART_DAMAGED = -1, PART_READY, PART_ABSENT };
+#define PORT_SHORT 15 /* seconds: a port that ran longer did not miss its libraries */
 
 /* One path of each part in tools/system/alpha-parts.py, and what to call it.
  * The emulators that are a core alone have no row: core_part() names them. */
@@ -286,7 +287,11 @@ static const char *port_string(const char **at, size_t *length)
 static const char *port_array(const char *json, const char *key)
 {
     const char *at = strstr(json, key);
-    return at && (at = strchr(at, '[')) ? at + 1 : NULL;
+    if (!at)
+        return NULL;
+    at += strlen(key);
+    at += strspn(at, " \t\r\n:");
+    return *at == '[' ? at + 1 : NULL;
 }
 
 /* 1 when this PortMaster description is of the script and offers no 64-bit
@@ -345,13 +350,12 @@ static bool port_needs_32bit(const char *script)
     return says == 1;
 }
 
-/* A 32-bit port without its part says so instead of failing without a word. */
-static bool port_parts(const char *script)
+/* A 32-bit port on a card without its part ends at once, without a word. Asked
+ * only then, so that no port waits for the card to be read before it starts. */
+static void port_ended(const char *script, long seconds)
 {
-    if (part_ready("compat32") != PART_ABSENT || !port_needs_32bit(script))
-        return true;
-    part_screen("compat32", PART_ABSENT);
-    return false;
+    if (seconds < PORT_SHORT && part_ready("compat32") == PART_ABSENT && port_needs_32bit(script))
+        part_screen("compat32", PART_ABSENT);
 }
 
 /* PortMaster's own files, and the 32-bit libraries if the card has them. */

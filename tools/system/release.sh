@@ -215,8 +215,7 @@ rows = {name: row for name, row in json.loads((packs/"alpha-layout.json").read_b
         if row["packed"]}
 updates.offline.sign_build(build, keys/"key.pem", int(number), int(follows),
                            {name: row["requires"] for name, row in rows.items()},
-                           [name for name, row in rows.items() if row.get("extra")],
-                           updates.offline.moved_parts(rows))
+                           [name for name, row in rows.items() if row.get("extra")])
 desc = updates.offline.verify_build(build, keys/"key.pub")
 print("signed", desc["release"], "build", desc["build"], "parts", " ".join(sorted(desc["packs"])))
 PY

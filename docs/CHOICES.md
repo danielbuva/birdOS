@@ -243,12 +243,14 @@ ports". Measured on build 21 (zstd 19, 128 KiB blocks, packed on a computer): SY
 Only 32-bit and x86 ports used the libraries. DraStic, PortMaster itself and the 64-bit ports are 64-bit.
 
 - **A card with PortMaster gets the part with the update,** also one that left it out while the libraries cost nothing. The
-  signed description says so (`moved`), and it is the new build's updater that installs. After that the card's choice holds
+  build says so with a file in its boot list (`update/lib32-in-part`), which older updaters and the rescue tool read as
+  any other file. The new build's updater chooses the parts, also when the older one downloaded the update. After that the card's choice holds
   again: deleting the part stays deleted through later updates.
 - **Going back stays whole.** Each build has its own parts: an older build finds its libraries in its own SYSTEM.
-- **A 32-bit port on a card without the part** says "32-BIT PORTS, NOT ON THIS CARD" and where to add it. It is known by
-  PortMaster's own description beside the port's files (`port.json`, `arch` without `aarch64`), read only on such a card.
-  A port copied by hand with no description, or with an empty `arch`, fails as it would without its libraries.
+- **A 32-bit port on a card without the part** ends at once, and then the screen says "32-BIT PORTS, NOT ON THIS CARD"
+  and where to add it. No port waits for this before it starts. It is asked when a port ran under 15 seconds, and
+  known by PortMaster's own description beside the port's files (`port.json`, an `arch` list without `aarch64`).
+  A port copied by hand with no description, or with no `arch` list, ends as it would without its libraries.
 - PortMaster shows no 32-bit ports without the part: `/usr/lib/ld-linux-armhf.so.3` then leads nowhere.
 
 ### Delete or add one part on the handheld
@@ -501,7 +503,7 @@ before a restart mounts `retroarch` first.
 | Films and music | `mpv` |
 | PSP, DS | `ppsspp`, `ds` |
 | FBNeo, MAME 2003-Plus | `arcade` |
-| A port, or Play > Ports > PortMaster | `portmaster-runtime`, then `compat32` if the card has it. A 32-bit port without it says so |
+| A port, or Play > Ports > PortMaster | `portmaster-runtime`, then `compat32` if the card has it. A 32-bit port that ends at once without it says so |
 | Manage > Content > Saves | `save-import` |
 
 A part gets the same guarantee as SYSTEM: install, repair and Keep verify it,

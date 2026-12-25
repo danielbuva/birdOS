@@ -304,7 +304,8 @@ class Packs(BuildFixture):
     """A build whose optional parts a card may leave out (docs/CHOICES.md)."""
     def packed(self, release, number, follows, extras=(), *, cli_layout=False, libraries=False):
         path = self.root/f"bundle-{release}"
-        fixture(path/"boot", path/"runtime", release, ["music"])
+        # As handheld.parts() puts it into every build whose compat32 holds the libraries.
+        fixture(path/"boot", path/"runtime", release, ["music"], more=list(u.MOVED) if libraries else ())
         shutil.rmtree(path/"runtime/packs")
         (path/"runtime/components.json").unlink()
         for name in NEEDS:
@@ -315,8 +316,6 @@ class Packs(BuildFixture):
             parts = {name: {"packed": True, "requires": wants, "extra": name in extras}
                      for name, wants in NEEDS.items()}
             parts["base"] = {"packed": False, "requires": []}
-            if libraries:  # As alpha-parts.py lists what left SYSTEM for compat32.
-                parts["compat32"]["roots"] = ["usr/lib32", "usr/bin/box86"]
             layout = self.root/f"{release}-alpha-layout.json"
             layout.write_text(json.dumps({"release": release, "parts": parts}) + "\n")
             u.main(["build-sign", "--build", str(number), "--follows", str(follows),
@@ -449,7 +448,7 @@ class Packs(BuildFixture):
         self.assertEqual(self.held("v2"), ["books", "ports"])
         u.accept_build(self.flash, self.data, self.pub)
         v3 = self.packed("v3", 3, 2, cli_layout=True, libraries=True)
-        self.assertEqual(u.verify_build(v3, self.pub)["moved"], {"compat32": "ports"})
+        self.assertIn("update/lib32-in-part", u.verify_build(v3, self.pub)["boot"])
         self.install(v3)
         self.assertEqual(self.held("v3"), ["books", "compat32", "ports"])
         self.assertEqual(self.choice(), ["books", "compat32", "ports"])

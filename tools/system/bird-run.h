@@ -414,7 +414,7 @@ static bool request_parts(const struct game *g)
     if (g->kind == 3) {
         if (n > 12 && !strcmp(g->path + n - 12, "/KOReader.sh"))
             part_ready("koreader");
-        return ports_ready() && port_parts(g->path);
+        return ports_ready();
     }
     /* OpenBOR's runner is the script's, so it has no tuple here. */
     if (!g->tuple)
@@ -1680,7 +1680,10 @@ static int run_game(const char *request)
     unlink(OSD);
     kiosk_stop(&g);
     stage("cleanup-complete");
+    time_t began = t.tv_sec; /* when the run was named */
     clock_gettime(CLOCK_BOOTTIME, &t);
+    if (g.app == PORT && !stopped)
+        port_ended(g.path, (long)(t.tv_sec - began));
     printf("Bird ROCKNIX session result=%d uptime=%lld.%02ld\n", result, (long long)t.tv_sec,
            t.tv_nsec / 10000000);
     fflush(stdout);

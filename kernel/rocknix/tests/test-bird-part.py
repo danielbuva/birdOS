@@ -75,8 +75,10 @@ int main(int argc, char **argv)
     (void)argc;
     if (!strcmp(argv[1], "ports"))
         return !ports_ready();
-    if (!strcmp(argv[1], "port"))
-        return !port_parts(argv[2]);
+    if (!strcmp(argv[1], "port")) {
+        port_ended(argv[2], atol(argv[3]));
+        return 0;
+    }
     int result = part_ready(argv[1]);
     printf("%d\n", result);
     return 0;
@@ -171,7 +173,7 @@ with tempfile.TemporaryDirectory() as temporary:
     check((tmp/"screens").read_text() == "--part-missing PORTS\n", "the screen says what is missing")
     pack("portmaster-runtime")
     check(run("ports").returncode == 0, "a card without the 32-bit libraries still runs ports")
-    # A 32-bit port on a card without the part says so. PortMaster's
+    # A 32-bit port that ends at once on a card without the part says so. PortMaster's
     # description beside a port's files says which ports are.
     ports = tmp/"ports"
     def port(script, arch, *, file="port.json", items=None):
@@ -185,14 +187,27 @@ with tempfile.TemporaryDirectory() as temporary:
     port("New.sh", ["aarch64"], file="new.port.json")
     port("Silent.sh", [])
     port("Odd.sh", ["armhf"], items=['say "no"', "Odd.sh"])
+    # Only an array says anything: what follows another value is another key's.
+    for script, arch in (("Null.sh", "null"), ("Text.sh", '"armhf"'), ("None.sh", None)):
+        port(script, [])
+        said = "" if arch is None else f'"arch": {arch}, '
+        (ports/script.removesuffix(".sh")/"port.json").write_text(
+            f'{{"items": ["{script}"], "attr": {{{said}"runtime": ["mono"]}}}}')
     (ports/"Lone.sh").write_text("#!/bin/bash\n")
     before = (tmp/"screens").read_text()
+    said = 0
     for script, needs in (("Old [x].sh", True), ("Both.sh", False), ("New.sh", False), ("Silent.sh", False),
-                          ("Odd.sh", True), ("Lone.sh", False)):
-        check(run("port", ports/script).returncode == needs, f"{script} without the part")
-    check((tmp/"screens").read_text() == before + "--part-missing 32-BIT PORTS\n" * 2, "the screen names the part")
+                          ("Odd.sh", True), ("Null.sh", False), ("Text.sh", False), ("None.sh", False),
+                          ("Lone.sh", False)):
+        check(run("port", ports/script, "3").returncode == 0, script)
+        said += needs
+        check((tmp/"screens").read_text() == before + "--part-missing 32-BIT PORTS\n" * said,
+              f"{script} without the part")
+    run("port", ports/"Old [x].sh", "15")
     pack("compat32")
-    check(run("port", ports/"Old [x].sh").returncode == 0, "a 32-bit port with the part")
+    run("port", ports/"Old [x].sh", "3")
+    check((tmp/"screens").read_text() == before + "--part-missing 32-BIT PORTS\n" * said,
+          "a port that ran a while, or with the part, says nothing")
     reset()
     (packs/"compat32.birdpack").write_text("short")
     check(run("ports").returncode == 1, "damaged 32-bit libraries")
