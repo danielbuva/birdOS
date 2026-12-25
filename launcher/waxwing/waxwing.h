@@ -123,17 +123,25 @@ static const struct { float x, y, r, ax, ay, rate, phase; } wx_drift[] = {
 /* The field: each drop adds (r*r / distance*distance) squared, so its surface is
  * at r and two that come close run together. */
 static void wx_field(const struct wx_ball *ball, int count) {
+    /* Horizontal distance is the same for every row. Keep the subtraction
+     * separate from the original denominator arithmetic. */
+    float dx_of[WX_BALLS][WX_GX];
+    for (int b = 0; b < count; b++) {
+        float from = ball[b].x, till = from + ball[b].stretch;
+        for (int i = 0; i < WX_GX; i++) {
+            float x = (float)(i * WX_CELL);
+            float near = x < from ? from : x > till ? till : x;
+            dx_of[b][i] = x - near;
+        }
+    }
     for (int j = 0; j < WX_GY; j++) {
         float y = (float)(j * WX_CELL);
         float *line = wx_grid[j];
         for (int i = 0; i < WX_GX; i++) line[i] = 0.0f;
         for (int b = 0; b < count; b++) {
             float r2 = ball[b].r * ball[b].r, dy = y - ball[b].y, dy2 = dy * dy;
-            float from = ball[b].x, till = from + ball[b].stretch;
             for (int i = 0; i < WX_GX; i++) {
-                float x = (float)(i * WX_CELL);
-                float near = x < from ? from : x > till ? till : x;
-                float dx = x - near;
+                float dx = dx_of[b][i];
                 float q = r2 / (dx * dx + dy2 + 1.0f);
                 q = q > 1.6f ? 1.6f : q;
                 line[i] += q * q;
@@ -153,10 +161,34 @@ static void wx_paint(u32 *to) {
             int left = (int)((a[0] + (b[0] - a[0]) * t) * 32768.0f);
             for (int i = 1; i < WX_GX; i++) {
                 int right = (int)((a[i] + (b[i] - a[i]) * t) * 32768.0f);
+                if (left < 40 * 256 && right < 40 * 256) {
+                    out[0] = out[1] = out[2] = out[3] = lut[0];
+                    out += WX_CELL;
+                    left = right;
+                    continue;
+                }
                 int v = left, step = (right - left) >> 2;
-                for (int n = 0; n < WX_CELL; n++, v += step) {
-                    int f = v >> 8;
-                    *out++ = lut[f < 0 ? 0 : f >= WX_SHADES ? WX_SHADES - 1 : f];
+                int f0 = v >> 8, f3 = (v + 3 * step) >> 8;
+                int lo = f0 < f3 ? f0 : f3, hi = f0 > f3 ? f0 : f3;
+                /* The four samples are monotone. These LUT ranges have
+                 * exactly one colour, including the clamped end ranges. */
+                if (hi < 40 || lo >= 232 || (lo >= 136 && hi < 168)) {
+                    u32 colour = lut[hi < 40 ? 0 : lo >= 232 ? 232 : 136];
+                    out[0] = out[1] = out[2] = out[3] = colour;
+                    out += WX_CELL;
+                } else if (lo >= 0 && hi < WX_SHADES) {
+                    /* The end samples are in the LUT's middle and imply
+                     * the two interior samples are too. */
+                    out[0] = lut[f0];
+                    out[1] = lut[(v + step) >> 8];
+                    out[2] = lut[(v + 2 * step) >> 8];
+                    out[3] = lut[f3];
+                    out += WX_CELL;
+                } else {
+                    for (int n = 0; n < WX_CELL; n++, v += step) {
+                        int f = v >> 8;
+                        *out++ = lut[f < 0 ? 0 : f >= WX_SHADES ? WX_SHADES - 1 : f];
+                    }
                 }
                 left = right;
             }

@@ -22,7 +22,7 @@ GAME, OTHER, CLOCKED, save, row = T.GAME, T.OTHER, T.CLOCKED, T.save, P.row
 RIVAL = "Test Quest (USA).sync-conflict-20260201-100000-ABCDEFG.srm"
 
 
-class Rules(T.Base):
+class Rules(T.Emulators, T.Base):
     def setUp(self):
         super().setUp()
         self.files = self.data()/"files"
@@ -73,6 +73,21 @@ class Rules(T.Base):
                 self.assertEqual([(p.name, p.read_bytes()) for p in (self.files/"GBA").iterdir()], [("Test Quest (USA).srm", want)])
                 self.assertIn(save(2 if mine else 1), self.kept(self.one))
                 self.assertEqual(self.run_(self.one), (0, 0, 0, 1))
+
+    def test_the_other_version_of_another_emulator(self):
+        """Syncthing puts its mark before the last dot, after our .mgba."""
+        self.put(self.one, CLOCKED, save(1), suffix=T.MGBA)
+        self.put(self.one, CLOCKED, save(3))
+        self.run_(self.one)
+        rival = self.files/"GB/Block Drop.mgba.sync-conflict-20260101-000000-ABCDEFG.srm"
+        rival.write_bytes(save(2))
+        sync = self.sync(self.one)
+        item, = sync.run().asked
+        self.assertEqual(item.suffix, T.MGBA)
+        sync.answer(item, False)
+        self.assertEqual(self.path(self.one, CLOCKED, T.MGBA).read_bytes(), save(2))
+        self.assertEqual({p.name: p.read_bytes() for p in (self.files/"GB").iterdir()},
+                         {"Block Drop.srm": save(3), "Block Drop.mgba.srm": save(2)})
 
     def test_a_version_we_have_is_no_question(self):
         self.put(self.one, GAME, save(1))

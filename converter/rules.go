@@ -26,6 +26,8 @@ type kind struct { // a system folder or a media folder of birdOS
 	exts []string
 }
 
+type option struct{ part, id, name string } // of birdOS, which a card can leave out
+
 var (
 	rules   []rule
 	order   []string // systems in the order they are tried
@@ -35,11 +37,14 @@ var (
 	shelves = map[string]string{} // the same for media
 	cores   = map[string]string{}
 	routes  = map[string]string{} // extensions only one system uses
+	needs   = map[string]option{} // folders that work only with a part of birdOS
+	called  = map[string]string{} // system folder to what people call the console
+	starts  = map[string]string{} // game folder to RetroArch core, when no image says it
 	makers  *regexp.Regexp        // "Nintendo - ", in front of a console's name
 )
 
 func table(text string, fields int, use func([]string)) {
-	for _, line := range strings.Split(text, "\n") {
+	for _, line := range strings.Split(strings.ReplaceAll(text, "\r", ""), "\n") {
 		if f := strings.Split(line, "\t"); len(f) == fields && line[0] != '#' {
 			use(f)
 		}
@@ -56,13 +61,29 @@ func init() {
 			}
 		}
 	})
-	owners := map[string][]string{}
 	table(namesText, 4, func(f []string) {
 		k := &kind{f[1], strings.Fields(f[2])}
 		to := folders
 		switch f[0] {
 		case "core":
 			cores[f[3]] = f[1]
+			return
+		case "route":
+			for _, e := range k.exts {
+				routes[e] = f[1]
+			}
+			return
+		case "part":
+			for _, d := range k.exts {
+				id, name, _ := strings.Cut(f[3], "|")
+				needs[d] = option{f[1], id, name}
+			}
+			return
+		case "called":
+			called[f[1]] = f[3]
+			return
+		case "starts":
+			starts[f[1]] = f[3]
 			return
 		case "makers":
 			makers = regexp.MustCompile(f[3])
@@ -71,11 +92,6 @@ func init() {
 			to, media[f[1]] = shelves, k
 		default:
 			systems[f[1]] = k
-			for _, e := range k.exts {
-				if f[1] != "SGB" && e != ".png" && e != ".sh" {
-					owners[e] = append(owners[e], f[1])
-				}
-			}
 		}
 		to[strings.ToLower(f[1])] = f[1]
 		for _, a := range strings.Split(f[3], "|") {
@@ -84,11 +100,6 @@ func init() {
 			}
 		}
 	})
-	for e, o := range owners {
-		if len(o) == 1 {
-			routes[e] = o[0]
-		}
-	}
 }
 
 var tag = regexp.MustCompile(`\(([^()]+)\)$`)

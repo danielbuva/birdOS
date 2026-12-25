@@ -71,10 +71,208 @@ system	WASM4	.wasm .zip	wasm-4
 system	WS	.zip .ws .wsc	wonderswan|wsc|wonderswan color|wonderswancolor|wswan|wswanc
 system	ZXS	.tzx .z80 .zip	zxspectrum|zx spectrum|spectrum
 system	ZX81	.p .t81 .zip	zx-81|sinclair zx81
+route	32X	.32x	
+route	A2600	.a26	
+route	A5200	.a52	
+route	A7800	.a78	
+route	AMIGA	.adf .lha	
+route	ARDUBOY	.hex	
+route	ATARI800	.atr .atx .xex .xfd	
+route	ATARIST	.msa .stx	
+route	C64	.crt .d64 .prg .t64 .tap	
+route	CHANNELF	.chf	
+route	CHIP8	.ch8 .hc8 .sc8 .xo8	
+route	COLECO	.col	
+route	CPC	.cdt .sna	
+route	DOOM	.iwad .pwad .wad	
+route	DOS	.dosz	
+route	DREAMCAST	.cdi .gdi	
+route	EASYRPG	.easyrpg	
+route	FC	.fds .nes	
+route	GB	.gb	
+route	GBA	.gba	
+route	GBC	.gbc	
+route	GG	.gg	
+route	GW	.mgw	
+route	INTV	.int	
+route	LYNX	.lnx	
+route	MD	.gen .md	
+route	MS	.sms	
+route	MSX	.cas	
+route	N64	.n64 .v64 .z64	
+route	NDS	.nds	
+route	NGP	.ngc .ngp	
+route	OPENBOR	.pak	
+route	PCE	.pce	
+route	PICO	.p8	
+route	POKEMINI	.min	
+route	PSP	.cso	
+route	SCUMMVM	.scummvm	
+route	SG1000	.sg	
+route	SGB	.sgb	
+route	SNES	.bs .fig .sfc .smc	
+route	SUPERGRAFX	.sgx	
+route	SUPERVISION	.sv	
+route	TIC80	.tic	
+route	UZEBOX	.uze	
+route	VB	.vb	
+route	VECTREX	.vec	
+route	VIRCON32	.v32	
+route	WASM4	.wasm	
+route	WS	.ws .wsc	
+route	X68000	.2hd .xdf	
+route	ZX81	.p .t81	
+route	ZXS	.tzx .z80	
+called	32X		Sega 32X
+called	A2600		Atari 2600
+called	A5200		Atari 5200
+called	A7800		Atari 7800
+called	AMIGA		Amiga
+called	ARDUBOY		Arduboy
+called	ATARI800		Atari 800
+called	ATARIST		Atari St
+called	ATOMISWAVE		Atomiswave
+called	C64		Commodore 64
+called	CAVESTORY		Cave Story
+called	CHANNELF		Channel F
+called	CHIP8		Chip-8
+called	COLECO		ColecoVision
+called	CPC		Amstrad CPC
+called	CPS1		Capcom CPS I
+called	CPS2		Capcom CPS II
+called	CPS3		Capcom CPS III
+called	DOOM		Doom
+called	DOS		DOS
+called	DREAMCAST		Dreamcast
+called	EASYRPG		Rpg Maker
+called	FBNEO		FinalBurn Neo
+called	FC		NES / Famicom
+called	GB		Game Boy
+called	GBA		Game Boy Advance
+called	GBC		Game Boy Color
+called	GG		Game Gear
+called	GW		Game & Watch
+called	HBMAME		HBMAME
+called	INTV		Intellivision
+called	LYNX		Atari Lynx
+called	MAME		MAME
+called	MD		Mega Drive
+called	MEGADUCK		Mega Duck
+called	MS		Master System
+called	MSX		MSX
+called	N64		Nintendo 64
+called	NAOMI		NAOMI
+called	NDS		Nintendo DS (DraStic)
+called	NEOCD		Neo Geo CD
+called	NEOGEO		Neo Geo
+called	NGP		Neo Geo Pocket
+called	ODYSSEY2		Odyssey 2
+called	OPENBOR		OpenBOR
+called	PCE		PC Engine
+called	PCECD		PC Engine CD
+called	PICO		PICO-8
+called	POKEMINI		Pokémon Mini
+called	PS		PlayStation
+called	PSP		PSP (PPSSPP)
+called	Ports		PortMaster
+called	QUAKE		Quake
+called	SATURN		Sega Saturn
+called	SCUMMVM		Scummvm
+called	SEGACD		Sega CD
+called	SEGAPICO		Sega Pico
+called	SG1000		SG-1000
+called	SGB		Super Game Boy
+called	SNES		SNES
+called	SUPERGRAFX		Supergrafx
+called	SUPERVISION		Watara Supervision
+called	TIC80		TIC-80
+called	UZEBOX		Uzebox
+called	VB		Virtual Boy
+called	VECTREX		Vectrex
+called	VIRCON32		Vircon32
+called	WASM4		Wasm-4
+called	WS		WonderSwan
+called	X68000		Sharp X68000
+called	ZX81		Zx81
+called	ZXS		ZX Spectrum
+part	koreader	READ	books|Book reader (KOReader)
+part	arcade	CPS1 CPS2 CPS3 FBNEO HBMAME MAME NEOGEO	arcade|Arcade
+part	ppsspp	PSP	psp|PSP
+part	ds	NDS	nds|Nintendo DS
+part	portmaster-runtime	Ports	portmaster|PortMaster
+part	scummvm	SCUMMVM	scummvm|ScummVM
 media	LISTEN	.aac .flac .m3u .m3u8 .m4a .mp3 .ogg .opus .song .wav	music|audio|songs|podcasts|audiobooks
 media	READ	.epub .pdf	books|ebooks|e-books
 media	WATCH	.avi .m2ts .m4v .mkv .mov .mp4 .mpeg .mpg .ts .webm	video|videos|movies|films|tv|shows
 makers			^(?:nintendo|sega|sony|nec|atari|snk|bandai|commodore|sinclair|mattel|gce|coleco|amstrad)(?: - | )
+starts	32X		picodrive
+starts	A2600		stella
+starts	A5200		a5200
+starts	A7800		prosystem
+starts	AMIGA		puae2021
+starts	ARDUBOY		arduous
+starts	ATARI800		atari800
+starts	ATARIST		hatari
+starts	ATOMISWAVE		flycast2021
+starts	C64		vice_x64
+starts	CAVESTORY		nxengine
+starts	CHANNELF		freechaf
+starts	CHIP8		jaxe
+starts	COLECO		gearcoleco
+starts	CPC		cap32
+starts	CPS1		fbneo
+starts	CPS2		fbneo
+starts	CPS3		fbneo
+starts	DOOM		prboom
+starts	DOS		dosbox_pure
+starts	DREAMCAST		flycast2021
+starts	EASYRPG		easyrpg
+starts	FBNEO		fbneo
+starts	FC		nestopia
+starts	GB		gambatte
+starts	GBA		mgba
+starts	GBC		gambatte
+starts	GG		gearsystem
+starts	GW		gw
+starts	HBMAME		fbneo
+starts	INTV		freeintv
+starts	LYNX		handy
+starts	MAME		mame2003_plus
+starts	MD		genesis_plus_gx
+starts	MEGADUCK		sameduck
+starts	MS		gearsystem
+starts	MSX		fmsx
+starts	N64		mupen64plus_next
+starts	NAOMI		flycast2021
+starts	NEOCD		neocd
+starts	NEOGEO		fbneo
+starts	NGP		beetle_ngp
+starts	ODYSSEY2		o2em
+starts	PCE		beetle_pce_fast
+starts	PCECD		beetle_pce_fast
+starts	PICO		fake08
+starts	POKEMINI		pokemini
+starts	PS		pcsx_rearmed
+starts	QUAKE		tyrquake
+starts	SATURN		yabasanshiro
+starts	SCUMMVM		scummvm
+starts	SEGACD		genesis_plus_gx
+starts	SEGAPICO		genesis_plus_gx
+starts	SG1000		gearsystem
+starts	SGB		mgba
+starts	SNES		snes9x
+starts	SUPERGRAFX		beetle_supergrafx
+starts	SUPERVISION		potator
+starts	TIC80		tic80
+starts	UZEBOX		uzem
+starts	VB		beetle_vb
+starts	VECTREX		vecx
+starts	VIRCON32		vircon32
+starts	WASM4		wasm4
+starts	WS		beetle_wswan
+starts	X68000		px68k
+starts	ZX81		81
+starts	ZXS		fuse
 core	beetlengp		beetleneopop
 core	beetlengp		mednafenngp
 core	beetlepcefast		pcefast

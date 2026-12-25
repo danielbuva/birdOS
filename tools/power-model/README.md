@@ -37,7 +37,8 @@ Deep sleep, `bird-fixed-controls`, `bird-powerstate` and the menu's timer are st
 
 `empty.blood` is [the design](../../docs/LOW_BATTERY.md) of "power empty", written before the code: `bird-powerstate` says it
 once, `bird-standby` saves and switches off. Every order of lid, button, cable (twice), a hold already saving, a hanging game,
-a failed save, music behind the lid, an update and a start afterwards: 307,000 states, no save lost. **Each rule is needed;
+a failed save, music behind the lid, an update and a start afterwards: 307,000 states, no save lost. The code (c98b7a76e, off, on
+`dani/project-thread-kjzht6`) was read against it and has all nine rules. **Each rule is needed;
 without it a run is found that breaks:**
 
 1. The words on the pipe are told apart. "Empty" never counts as a wake. Once it is known, a lid or button no longer cancels.

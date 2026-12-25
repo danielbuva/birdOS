@@ -2,7 +2,7 @@
 # on the patched tree with each defconfig. The 64-bit list adds providers.sh's
 # libogg libvorbis libvpx sdl2_image sdl2_mixer sdl2_ttf sdl2_net.
 # Refresh: tools/system/load-map.py --packages packages64.json packages32.json
-# inputs 4a4a36c880a87488ad36f0369b1ea3157ffc1f4305dd29be243d7d4275adc2ce
+# inputs 4c612606951861533b351d7eeb9ae97db88a2611a7848b64b14de243216ca7c8
 # abi	package	version
 64	alsa-lib	1.2.13
 64	alsa-utils	1.2.13
@@ -24,7 +24,7 @@
 64	fontconfig	2.16.0
 64	freetype	2.13.3
 64	gcc-final	14.4.0
-64	glibc	2.41-182-g43be9fab8ec71b445bc4889a2a66d9c5509d8582
+64	glibc	2.41-194-ge9c59a2443274c9745ec8fee847601ceba682b8d
 64	gmp	6.3.0
 64	gnutls	3.8.14
 64	harfbuzz	10.3.0
@@ -36,10 +36,10 @@
 64	jq	1.7.1
 64	kbd	2.6.4
 64	kmod	33
-64	libarchive	3.8.10
+64	libarchive	3.8.12
 64	libass	0.17.5
 64	libcap	2.73
-64	libcurl	8.23.0
+64	libcurl	8.24.0
 64	libdisplay-info	0.2.0
 64	libdrm	2.4.124
 64	libepoxy	1.5.10
@@ -139,14 +139,14 @@
 32	fontconfig	2.16.0
 32	freetype	2.13.3
 32	gcc-final	14.4.0
-32	glibc	2.41-182-g43be9fab8ec71b445bc4889a2a66d9c5509d8582
+32	glibc	2.41-194-ge9c59a2443274c9745ec8fee847601ceba682b8d
 32	harfbuzz	10.3.0
 32	jpeg-turbo	2.1.5
 32	kbd	2.6.4
 32	kmod	33
 32	libass	0.17.5
 32	libcap	2.73
-32	libcurl	8.23.0
+32	libcurl	8.24.0
 32	libdrm	2.4.124
 32	libepoxy	1.5.10
 32	libffi	3.4.6
