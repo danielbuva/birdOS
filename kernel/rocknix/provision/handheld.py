@@ -536,15 +536,15 @@ def to_bring(card, listed):
     return out
 
 
-def loose(card, name, record):
-    """This very file on the card, not yet in its place: fetched over Wi-Fi, or
-    copied to the top of the drive by the person. None without one."""
-    for folder in (card.data/wireless.FOLDER, card.data):
-        path = folder/Path(name).name
+def copies(card, name, record):
+    """Where this very file is on the card: in its place, where the list of apps may
+    not name it yet, fetched over Wi-Fi, or copied to the top of the drive."""
+    found = []
+    for path in (card.data/"Bird"/name, card.data/wireless.FOLDER/Path(name).name, card.data/Path(name).name):
         with contextlib.suppress(OSError, ValueError):
             if path.lstat().st_size == record[0] and u.record(path) == record:
-                return path
-    return None
+                found.append(path)
+    return found
 
 
 def at_hand(card, archive, files):
@@ -552,7 +552,7 @@ def at_hand(card, archive, files):
     nothing up: the old one goes on if it fits the build, or our menu starts."""
     inside = set(archive.namelist()) if archive else set()
     return {name: record for name, record in files.items()
-            if ALONG+name in inside or loose(card, name, record)}
+            if ALONG+name in inside or copies(card, name, record)}
 
 
 def running_list(card):
@@ -565,21 +565,39 @@ def running_list(card):
     return ""
 
 
+def drop(paths):
+    """Delete what is in its place by now. An installed update doesn't fail over it."""
+    try:
+        u.erase(paths)
+    except (OSError, ValueError) as error:
+        print(f"bird update: not deleted: {error}", flush=True)
+
+
+def listed_look(card, name):
+    """The list of apps names this look with this number."""
+    look = PACKAGE.fullmatch(name)
+    with contextlib.suppress(OSError):
+        return f"\napp\t{look[1]}\t{look[2]}\t".encode() in (card.data/"Bird/apps/installed.tsv").read_bytes()
+    return False
+
+
 def bring(card, archive, files):
     """Why not everything came along, or "". Never a reason to fail an update
     that is installed: a look that did not come gives our own menu, a language
-    some English. The update file stays then, and opening it again goes on."""
-    missing, used = [], []
+    some English. Opening Updates again goes on."""
+    missing, used = [], {}
     for name, record in sorted(files.items()):
         try:
-            target = card.data/"Bird"/name
-            if source := loose(card, name, record):
-                used.append(source)
-            else:
-                info = archive.getinfo(ALONG+name)
-                u.require(info.file_size == record[0], "damaged update file")
-                source = functools.partial(archive.open, info)
-            u.publish(source, target, record, target.parent/u.SCRATCH)
+            target, found = card.data/"Bird"/name, copies(card, name, record)
+            if target not in found:
+                if found:
+                    source = found[0]
+                else:
+                    info = archive.getinfo(ALONG+name)
+                    u.require(info.file_size == record[0], "damaged update file")
+                    source = functools.partial(archive.open, info)
+                u.publish(source, target, record, target.parent/u.SCRATCH)
+            used[name] = [path for path in found if path != target]
         except (OSError, ValueError, KeyError, EOFError, zipfile.BadZipFile, zlib.error) as error:
             missing.append(error)
     if any(map(PACKAGE.fullmatch, files)):
@@ -588,14 +606,28 @@ def bring(card, archive, files):
             subprocess.run([STORE, "index"], check=True, timeout=100)
         except (OSError, subprocess.SubprocessError) as error:
             missing.append(error)
-    if not missing:
-        u.erase(used)
+    # It passes over a look that it can't use, without a word. During an update it is
+    # the old build's, which may not know the key of the new looks. Then the new build
+    # lists it later, and the person's copy stays until it has.
+    refused = [name for name in used if PACKAGE.fullmatch(name) and not listed_look(card, name)]
+    drop([path for name, paths in used.items() if name not in refused for path in paths])
+    if not missing and not refused:
         return ""
-    print(f"bird update: not all came along: {missing}", flush=True)
+    print(f"bird update: not all came along: {missing} {refused}", flush=True)
     if any(isinstance(e, OSError) and e.errno == errno.ENOSPC for e in missing):
         return "THE CARD IS FULL"
+    if not missing:
+        return "THE LIST OF APPS DID NOT TAKE THEM"
     whole = all(isinstance(e, (OSError, subprocess.SubprocessError)) for e in missing)
     return "THEY COULD NOT BE WRITTEN" if whole else DAMAGED
+
+
+def used_up(card, archive, listed):
+    """Nothing that is still to come along is inside this update file."""
+    inside = set(archive.namelist())
+    with contextlib.suppress(OSError):
+        return not any(ALONG+name in inside for name in to_bring(card, listed))
+    return False
 
 
 def not_all(card, path, why, *first):
@@ -691,8 +723,8 @@ def offer(card):
                 u.require(card.charged(), "charge the battery first")
                 free_up(card.data, sum(size for size, _ in here.values()) + (1 << 20))
                 renew_looks(card, here)
-            return 0
-        looks = [name for name in wanted if PACKAGE.fullmatch(name)]
+                return 0
+        looks = [name for name in wanted if PACKAGE.fullmatch(name) and name not in here]
         if looks:
             why = [f"{counted(looks)} NEED{'S' * (len(looks) == 1)} A NEW VERSION"]
             if not wireless.place(card):  # The screen holds ten lines.
@@ -759,7 +791,8 @@ def apply(card, path, trust):
     loader = check_loader(card.disk)
     desc, archive = read_update(path, trust)
     u.admit(desc, loader)
-    wanted = to_bring(card, signed_text(archive, desc, ALONG_LIST))
+    may_come = signed_text(archive, desc, ALONG_LIST)
+    wanted = to_bring(card, may_come)
     along = at_hand(card, archive, wanted)
     adding = missing_parts(card, desc)
     more = adding or along and desc["release"] == card.running
@@ -780,9 +813,8 @@ def apply(card, path, trust):
     u.require(card.charged(), "charge the battery first")
     others = [n for n in u.stored_builds(card.data) if n not in (card.running, desc["release"])]
 
-    def need(add=()):  # One copy unpacked and one installed, beside the file itself.
-        return 2*sum(size for size, _ in [*desc["boot"].values(), *to_copy(card, desc, add).values()]) \
-            + sum(size for size, _ in along.values()) + SPARE
+    def need(add=()):  # One copy unpacked and one installed, beside the file itself. No update waits for a look's room.
+        return 2*sum(size for size, _ in [*desc["boot"].values(), *to_copy(card, desc, add).values()]) + SPARE
 
     def fits(add=()):
         return shutil.disk_usage(card.data).free >= need(add)
@@ -795,6 +827,8 @@ def apply(card, path, trust):
             u.add_parts(card.data, desc, adding, stored(path, desc))
         if why := bring(card, archive, along):
             not_all(card, path, why)
+            if used_up(card, archive, may_come):
+                drop([path])
             return 0
         u.erase([path])
         console.tell("THE PARTS ARE ADDED" if adding else "THE UPDATE IS FINISHED")
@@ -840,8 +874,8 @@ def apply(card, path, trust):
                 ["AFTER THE RESTART, UPDATES SAYS", "HOW TO GET ITS NEW VERSION"] if listed else
                 ["ADD ITS NEW VERSION FROM THE WEB PAGE"]))
     u.clear(card.incoming)
-    if not left:
-        u.erase([path])
+    if not left or used_up(card, archive, may_come):
+        drop([path])
     os.sync()
     console.show("RESTARTING")
     return RESTART

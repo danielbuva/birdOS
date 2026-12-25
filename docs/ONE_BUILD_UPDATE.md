@@ -288,7 +288,7 @@ A card takes only what it has:
 | How the person updates | How the card's looks come |
 | --- | --- |
 | Over Wi-Fi | After the update file, those the card has, about 0.9 MB each |
-| With a computer | Copy `NAME-NUMBER.birdapp` to the top of BIRD-DATA beside the update file. The copy goes once it is in its place |
+| With a computer | Copy `NAME-NUMBER.birdapp` to the top of BIRD-DATA beside the update file. The copy goes once the list of apps names it |
 | Later | Open Updates. It says which are missing, and fetches only them, or takes them from the top of BIRD-DATA |
 | All looks onto a card of ours | [One command](#every-look-on-a-development-card) |
 
@@ -298,9 +298,14 @@ A card takes only what it has:
   one stays on the card and goes on working if it was made for the same menu tree. Otherwise the new build starts with our menu,
   the last screen of the update says "THE THEME IS OFF FOR NOW" and why, and Updates says how to get its new version. The look has to be chosen
   again then. A start does nothing for any of this.
+- **No update waits for a look's room.** Over Wi-Fi a look is fetched only if it fits beside the update. The first lost connection
+  ends the fetching of looks, and B goes on without them.
+- **During an update the old build's `bird-store` runs.** Once the apps key is replaced it can't use the new looks, and passes over
+  them. So a look counts as taken only when the list of apps names its number. Otherwise the file waits in `Bird/apps`, the person's copy
+  stays, and Updates offers it to the new build ("NEW VERSION OF 1 THEME"). B there goes on to everything else.
 - **They come last,** once the new build is the one that starts, and just before the chosen look is made part of its start.
 - **If one is there but did not get into its place,** a full card for example, the screen says so and why, the others still come,
-  and the update file stays. Updates then asks "FINISH THIS UPDATE?" until everything that is there is in its place.
+  and an update file that holds one of them (a language) stays. Updates then asks "FINISH THIS UPDATE?" until everything that is there is in its place.
   A damaged file that came over Wi-Fi is deleted, so the next try fetches a new one.
 - **After a cut** in between, Updates goes on. A look whose file is there but not yet in the list of apps counts as missing. The
   menu is ours then, and the look has to be chosen again. A cut in the moment before the copy at the top of BIRD-DATA is deleted leaves that copy there.

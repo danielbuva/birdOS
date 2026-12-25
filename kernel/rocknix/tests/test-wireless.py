@@ -15,6 +15,7 @@ import sys
 import tempfile
 import threading
 import time
+import types
 import unittest
 from unittest.mock import patch
 import zipfile
@@ -468,7 +469,7 @@ exit {status}
         path = self.publish(along=folder)
         Page.files.update({f"/get/{p.name}": p.read_bytes() for p in folder.rglob("*.bird*")})
         # The list of apps is written by the card's own program.
-        patcher = patch.object(h, "STORE", shutil.which("true"))
+        patcher = self.store()
         patcher.start()
         self.addCleanup(patcher.stop)
         return path
@@ -485,9 +486,9 @@ exit {status}
         self.assertNotIn(self.look, self.update)
         card = self.card()
         desc, _, size, archive = w.announced(card, w.place(card))
-        with_look = w.need(card, desc, archive, size)
+        with_look = w.need(card, desc, archive, size)  # No update is refused for a look's room.
         (self.data/"Bird/apps/linnet-1.birdapp").rename(self.data/"Bird/apps/other-1.birdapp")
-        self.assertEqual(with_look-w.need(card, desc, archive, size), 2*len(self.look))
+        self.assertEqual(with_look, w.need(card, desc, archive, size))
         (self.data/"Bird/apps/other-1.birdapp").rename(self.data/"Bird/apps/linnet-1.birdapp")
         Page.asked.clear()
         self.assertEqual(self.press(True, True)[0], h.RESTART)
@@ -503,7 +504,7 @@ exit {status}
         for tree in (self.flash, self.data):
             shutil.copytree(tree, saved/tree.name)
         for name, body, status in (("gone", None, []), ("short", good[:-1], []), ("long", good+b"x", []),
-                                   ("wrong", bytes(len(good)), []), ("busy", good, [503]*w.TRIES)):
+                                   ("wrong", bytes(len(good)), []), ("busy", good, [503])):
             with self.subTest(name):
                 for tree in (self.flash, self.data):
                     shutil.rmtree(tree)
@@ -529,24 +530,50 @@ exit {status}
         self.assertEqual(self.folder(), [])
         self.assertEqual(self.press(True)[1][-1].split(" / ")[0], "THERE IS NO NEWER VERSION")
 
+    def test_a_look_without_room_is_left_for_later(self):
+        """The update itself just fits."""
+        self.with_looks()
+        card = self.card()
+        desc, _, size, archive = w.announced(card, w.place(card))
+        for more, comes in ((0, False), (2*len(self.look)-1, False), (2*len(self.look), True)):
+            with self.subTest(more):
+                saved = self.root/f"saved{more}"
+                for tree in (self.flash, self.data):
+                    shutil.copytree(tree, saved/tree.name)
+                Page.asked.clear()
+                os.environ.pop("BIRD_UPDATE_AGREED", None)
+                need = w.need(card, desc, archive, size)
+
+                def usage(path):
+                    here = any(p.name.endswith(h.SUFFIX) for p in self.folder_paths())
+                    return types.SimpleNamespace(free=need - size*here + more)
+                with patch.object(shutil, "disk_usage", usage):
+                    status, shown = self.press(True, True)
+                self.assertEqual((status, self.active(), self.has_look()), (h.RESTART, "v2", comes), shown)
+                self.assertEqual("/get/linnet-2.birdapp" in self.fetched(), comes)
+                for tree in (self.flash, self.data):
+                    shutil.rmtree(tree)
+                    shutil.copytree(saved/tree.name, tree)
+
+    def folder_paths(self):
+        folder = self.data/w.FOLDER
+        return list(folder.iterdir()) if folder.is_dir() else []
+
     def test_a_lost_connection_is_not_waited_for_with_every_look(self):
         self.with_looks()
         for name in ("jay", "linnet"):
             put(self.data/"Bird", f"apps/{name}-1.birdapp", b"old")
         Page.status = {f"/get/{name}-2.birdapp": [503]*99 for name in ("jay", "linnet")}
         self.assertEqual(self.press(True, True)[0], h.RESTART)
-        self.assertEqual(len([p for p in self.fetched() if p.endswith(".birdapp")]), w.TRIES + 1)
+        self.assertEqual(len([p for p in self.fetched() if p.endswith(".birdapp")]), 1)
 
-    def test_b_while_a_look_comes_leaves_the_update_for_later(self):
+    def test_b_while_a_look_comes_goes_on_without_it(self):
         self.with_looks()
         Page.hang = "/get/linnet-2.birdapp"
         self.on_show = lambda text: "GETTING THE NEW" in text and self.screen.press_b()
-        self.assertEqual(self.press(True, True)[0], 0)
-        self.assertEqual(self.active(), "v1")
+        status, shown = self.press(True, True)
+        self.assertEqual((status, self.active(), self.has_look()), (h.RESTART, "v2", False), shown)
         self.assertEqual(self.wifi.read_text().split()[-1], "off")
-        Page.hang, self.on_show = None, lambda text: None
-        status, shown = self.press(True)
-        self.assertEqual((status, self.active()), (h.RESTART, "v2"), shown)
 
     # ---- the power ----
     def test_what_the_note_does_not_promise_is_fetched_again(self):
