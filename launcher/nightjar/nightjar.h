@@ -1164,16 +1164,25 @@ static int look_frame(void) {
 /* Before anything can be chosen: the dark, and the first of the towers. */
 static int look_startup(void) {
     if (!look_screen()) return 0;
-    nj_ground(0x02030aU, 0x070a18U, 0x2a2f63U, 4000U);
-    for (u32 i = 0U; i < NW * NH; i += 2U)
-        *(volatile u64 *)(fb + i * 4U) = *(const u64 *)(nj_back + i);
+    /* Keep the waiting screen (and goodbye art), but if input is already
+     * ready the first interactive draw will replace the whole ground. */
+#ifdef BIRD_GOODBYE
+    int waiting = 1;
+#else
+    int waiting = input_fd < 0;
+#endif
+    if (waiting) {
+        nj_ground(0x02030aU, 0x070a18U, 0x2a2f63U, 4000U);
+        for (u32 i = 0U; i < NW * NH; i += 2U)
+            *(volatile u64 *)(fb + i * 4U) = *(const u64 *)(nj_back + i);
+    }
     if (NJ_OPENING_MS) { /* not on the way back from a game or an app */
         long saved = fixed_open(UI_RESUME_PATH, O_RDONLY);
         if (saved >= 0) sys_close((int)saved);
         else nj_opening_due = 1;
     }
     pending_render_invalid = 0U;
-    framebuffer_barrier();
+    if (waiting) framebuffer_barrier();
     return 1;
 }
 
