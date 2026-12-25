@@ -23,8 +23,6 @@ TEXT = ("apps/**/*.html", "apps/**/*.jsonl", "apps/*/app.tsv", "tools/phone/*.ht
         "launcher/screen-text/*.tsv", "launcher/screen-text/same.txt")
 # What may hold it: (file, a part of the text), and None for the whole file.
 ALLOWED = {
-    # On hold (dani).
-    "launcher/phoebe/phoebe.h": None,
     # Rescue, updates and supervisor: change on a branch that waits for review.
     "launcher/bird-card-keys.c": None,
     "launcher/bird-rescue.c": None,
