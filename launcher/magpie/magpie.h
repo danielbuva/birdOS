@@ -115,6 +115,16 @@ static inline u32 mp_mix(u32 under, u32 over, u32 share) {
     return (rb & 0xff00ffU) | (g & 0x00ff00U);
 }
 
+static inline void mp_run_fill(u32 *out, int first, int last, u32 tone) {
+    if (first >= last) return;
+    if (first & 1) out[first++] = tone;
+    u64 pair = (u64)tone << 32 | tone;
+    xrgb_quad quad = (xrgb_quad)pair << 64 | pair;
+    for (; first + 3 < last; first += 4) *(xrgb_quad *)(out + first) = quad;
+    if (first + 1 < last) { *(u64 *)(out + first) = pair; first += 2; }
+    if (first < last) out[first] = tone;
+}
+
 static void mp_fill(int x, int y, int width, int height, u32 tone) {
     int x1 = x + width, y1 = y + height;
     if (x < mp_clip.x0) x = mp_clip.x0;
@@ -124,10 +134,7 @@ static void mp_fill(int x, int y, int width, int height, u32 tone) {
     if (x >= x1) return;
     for (; y < y1; y++) {
         u32 *out = mp_back + (u32)y * MP_W;
-        int at = x;
-        if (at & 1) out[at++] = tone;
-        for (; at + 1 < x1; at += 2) *(u64 *)(out + at) = (u64)tone << 32 | tone;
-        if (at < x1) out[at] = tone;
+        mp_run_fill(out, x, x1, tone);
     }
 }
 
@@ -156,11 +163,24 @@ static void mp_box(int x, int y, int width, int height, int r, u32 tone, u32 edg
 }
 
 static void mp_oval(int cx, int cy, int rx, int ry, u32 tone, u32 share) {
-    for (int dy = -ry; dy <= ry; dy++) {
-        int w = rx;
-        if (cy + dy < mp_clip.y0 || cy + dy >= mp_clip.y1) continue;
-        while (w > 0 && w * w * ry * ry + dy * dy * rx * rx > rx * rx * ry * ry) w--;
-        for (int dx = -w; dx <= w; dx++) mp_dot(cx + dx, cy + dy, tone, share);
+    int top = cy - ry > mp_clip.y0 ? cy - ry : mp_clip.y0;
+    int bottom = cy + ry < mp_clip.y1 - 1 ? cy + ry : mp_clip.y1 - 1;
+    int ry2 = ry * ry, rx2 = rx * rx, area = rx2 * ry2;
+    u32 keep = 256U - share, rb = (tone & 0xff00ffU) * share, g = (tone & 0x00ff00U) * share;
+    int w = 0;
+    for (int y = top; y <= bottom; y++) {
+        int dy = y - cy, row = dy * dy * rx2;
+        while (w < rx && (w + 1) * (w + 1) * ry2 + row <= area) w++;
+        while (w > 0 && w * w * ry2 + row > area) w--;
+        int first = cx - w > mp_clip.x0 ? cx - w : mp_clip.x0;
+        int last = cx + w + 1 < mp_clip.x1 ? cx + w + 1 : mp_clip.x1;
+        u32 *out = mp_back + (u32)y * MP_W;
+        if (share == 256U) mp_run_fill(out, first, last, tone & 0xffffffU);
+        else for (int x = first; x < last; x++) {
+            u32 under = out[x];
+            out[x] = (((under & 0xff00ffU) * keep + rb) >> 8 & 0xff00ffU) |
+                     (((under & 0x00ff00U) * keep + g) >> 8 & 0x00ff00U);
+        }
     }
 }
 
@@ -169,14 +189,16 @@ static void mp_sprite_at(u32 which, int x, int y, int mirrored, int half, int tw
     const struct mp_sprite *s = &mp_sprite[which];
     int width = half ? s->width / 2 : twice ? s->width * 2 : s->width;
     int height = half ? s->height / 2 : twice ? s->height * 2 : s->height;
-    for (int row = 0; row < height; row++) {
+    int from = y < mp_clip.y0 ? mp_clip.y0 - y : 0;
+    int to = y + height > mp_clip.y1 ? mp_clip.y1 - y : height;
+    int first = x < mp_clip.x0 ? mp_clip.x0 - x : 0;
+    int last = x + width > mp_clip.x1 ? mp_clip.x1 - x : width;
+    for (int row = from; row < to; row++) {
         int line = half ? row * 2 : twice ? row / 2 : row;
-        if (y + row < mp_clip.y0 || y + row >= mp_clip.y1) continue;
         u32 *out = mp_back + (u32)(y + row) * MP_W;
-        for (int column = 0; column < width; column++) {
+        for (int column = first; column < last; column++) {
             int at = half ? column * 2 : twice ? column / 2 : column;
             u32 index, alpha;
-            if (x + column < mp_clip.x0 || x + column >= mp_clip.x1) continue;
             if (mirrored) at = s->width - 1 - at;
             index = s->at + (u32)line * s->width + (u32)at;
             alpha = mp_alpha[index];
@@ -199,7 +221,7 @@ static void mp_island(void) {
             int end = x + run[0], at = x < mp_clip.x0 ? mp_clip.x0 : x;
             u32 tone = mp_palette[run[1]];
             if (end > mp_clip.x1) end = mp_clip.x1;
-            while (at < end) out[at++] = tone;
+            mp_run_fill(out, at, end, tone);
             x += run[0];
             run += 2;
         }
@@ -277,12 +299,17 @@ static int mp_text(const struct mp_font *font, int x, int y, const char *text,
         const struct mp_glyph *g = mp_next_glyph(font, &text);
         const unsigned char *bits = font->bits + g->at;
         if (pen + g->advance > end) break;
-        for (int row = 0; row < g->height; row++) {
-            int ry = y - middle + g->top + row;
-            if (ry < mp_clip.y0 || ry >= mp_clip.y1) continue;
-            for (int column = 0; column < g->width; column++) {
-                u32 a = bits[row * g->width + column];
-                if (a) mp_dot(pen + g->left + column, ry, tone, a + (a >> 7));
+        int gx = pen + g->left, gy = y - middle + g->top;
+        int from = gy < mp_clip.y0 ? mp_clip.y0 - gy : 0;
+        int to = gy + g->height > mp_clip.y1 ? mp_clip.y1 - gy : g->height;
+        int first = gx < mp_clip.x0 ? mp_clip.x0 - gx : 0;
+        int last = gx + g->width > mp_clip.x1 ? mp_clip.x1 - gx : g->width;
+        for (int row = from; row < to; row++) {
+            u32 *out = mp_back + (u32)(gy + row) * MP_W;
+            const u8 *in = bits + row * g->width;
+            for (int column = first; column < last; column++) {
+                u32 a = in[column];
+                if (a) out[gx + column] = mp_mix(out[gx + column], tone, a + (a >> 7));
             }
         }
         pen += g->advance;
@@ -693,12 +720,23 @@ static void mp_stamp(const char *name, int x, int y) {
         mp_oval(x + 196, y + i, 5, 5, MP_PAPER, 256U);
     }
     mp_fill(x + 14, y + 14, 168, 180, colour);
-    for (int row = 0; row < 2 * MP_MARK_SIZE; row++)
-        for (int column = 0; column < 2 * MP_MARK_SIZE; column++) {
-            u32 a = mp_marks[mark * MP_MARK_SIZE * MP_MARK_SIZE +
-                             (u32)(row / 2) * MP_MARK_SIZE + (u32)(column / 2)];
-            if (a) mp_dot(x + 42 + column, y + 30 + row, MP_WHITE, (a + (a >> 7)) * 232U >> 8);
+    int sx = x + 42, sy = y + 30;
+    const u8 *mask = mp_marks + mark * MP_MARK_SIZE * MP_MARK_SIZE;
+    int top = sy < mp_clip.y0 ? mp_clip.y0 : sy, bottom = sy + 2 * MP_MARK_SIZE < mp_clip.y1 ? sy + 2 * MP_MARK_SIZE : mp_clip.y1;
+    int start = sx < mp_clip.x0 ? mp_clip.x0 : sx, last = sx + 2 * MP_MARK_SIZE < mp_clip.x1 ? sx + 2 * MP_MARK_SIZE : mp_clip.x1;
+    for (int row = top; row < bottom; row++) {
+        const u8 *in = mask + (u32)((row - sy) / 2) * MP_MARK_SIZE;
+        u32 *out = mp_back + (u32)row * MP_W;
+        for (int at = start; at < last;) {
+            int stop = at + (2 - ((at - sx) & 1));
+            if (stop > last) stop = last;
+            u32 a = in[(at - sx) / 2];
+            if (a) {
+                u32 share = (a + (a >> 7)) * 232U >> 8;
+                for (; at < stop; at++) out[at] = mp_mix(out[at], MP_WHITE, share);
+            } else at = stop;
         }
+    }
     first[0] = name[0];
     while (length < 4U && (name[length] & 0xc0) == 0x80) first[length] = name[length], length++;
     first[length] = 0;
