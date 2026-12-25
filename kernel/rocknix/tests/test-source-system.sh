@@ -1387,3 +1387,28 @@ check_keys(names + ["PortMaster.zip"], False)
 check_keys(names + names[:1], False)
 check_keys(sorted(stock["EXPECTED_INPUTS"]), False, True)
 PY
+
+# A download folder of an older build holds other bytes under the same name. Only a
+# fetch replaces them, and only by the locked ones.
+(
+    old=$BIRD_SOURCE_DIR/downloads
+    mkdir -p "$old/bin"
+    printf '#!/bin/bash\necho curl >>calls\nprintf %%s "$SERVED" >"${@: -1}"\n' >"$old/bin/curl"
+    chmod +x "$old/bin/curl"
+    cd "$old"
+    # As build.sh runs it: the first wrong checksum ends everything.
+    { echo 'set -euo pipefail; cmd=$1 hash=$2'
+      sed -n '/^archive() {$/,/^}$/p' "$OLDPWD/$dir/build.sh"
+      echo 'archive "$hash" lib.tar https://x'; } >run.sh
+    export PATH=$old/bin:$PATH
+    hash=$(printf new | shasum -a 256 | cut -d' ' -f1)
+    printf old >lib.tar
+    if SERVED=new bash run.sh reader "$hash" >/dev/null 2>&1; then exit 1; fi
+    [[ $(cat lib.tar) = old && ! -e calls ]]
+    if SERVED=bad bash run.sh fetch-reader "$hash" >/dev/null 2>&1; then exit 1; fi
+    [[ $(cat lib.tar) = old ]]
+    for again in 1 2; do
+        SERVED=new bash run.sh fetch-reader "$hash" >/dev/null
+        [[ $(cat lib.tar) = new && $(wc -l <calls) -eq 2 ]]
+    done
+)
