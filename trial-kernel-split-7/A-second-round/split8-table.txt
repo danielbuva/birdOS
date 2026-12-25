@@ -1,0 +1,80 @@
+median (range) of menu, storage, apps in ms
+control n=5: menu 91 (91-92), storage 304 (304-307), apps 410 (410-420)
+split zstd n=10: menu 90 (90-91), storage 346 (341-353), apps 460 (440-460)
+split pair n=5: menu 91 (90-93), storage 349 (347-357), apps 460 (450-470)
+
+== split7-control-1: menu 91, storage 307, apps 420
+[    0.116493] Checking disk(s):  /dev/mmcblk0p1
+[    0.148934] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+== split7-control-2: menu 91, storage 304, apps 410
+[    0.116441] Checking disk(s):  /dev/mmcblk0p1
+[    0.148901] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+== split7-control-3: menu 91, storage 304, apps 410
+[    0.116423] Checking disk(s):  /dev/mmcblk0p1
+[    0.148791] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+== split7-control-4: menu 91, storage 306, apps 410
+[    0.116551] Checking disk(s):  /dev/mmcblk0p1
+[    0.149257] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+== split7-control-5: menu 92, storage 304, apps 410
+[    0.116449] Checking disk(s):  /dev/mmcblk0p1
+[    0.148758] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+== split7z-1: menu 90, storage 347, apps 460
+[    0.158787] Checking disk(s):  /dev/mmcblk0p1
+[    0.160240] bird-late: all 35 blocks there at 390585 ms, in place at 390641, 0 misses, longest 0 us
+[    0.191993] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+== split7z-2: menu 91, storage 344, apps 440
+[    0.157198] Checking disk(s):  /dev/mmcblk0p1
+[    0.159561] bird-late: all 35 blocks there at 36978 ms, in place at 37034, 0 misses, longest 0 us
+[    0.190148] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+== split7z-3: menu 91, storage 345, apps 440
+[    0.157226] Checking disk(s):  /dev/mmcblk0p1
+[    0.160817] bird-late: all 35 blocks there at 37296 ms, in place at 37352, 0 misses, longest 0 us
+[    0.189953] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+== split7z-4: menu 90, storage 341, apps 460
+[    0.150433] Checking disk(s):  /dev/mmcblk0p1
+[    0.160983] bird-late: all 35 blocks there at 39850 ms, in place at 39907, 0 misses, longest 0 us
+[    0.183600] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+== split7z-5: menu 91, storage 348, apps 450
+[    0.157050] Checking disk(s):  /dev/mmcblk0p1
+[    0.160568] bird-late: all 35 blocks there at 35836 ms, in place at 35892, 0 misses, longest 0 us
+[    0.190146] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+== split7z-6: menu 90, storage 348, apps 460
+[    0.157461] Checking disk(s):  /dev/mmcblk0p1
+[    0.159890] bird-late: all 35 blocks there at 37022 ms, in place at 37078, 0 misses, longest 0 us
+[    0.190389] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+== split7z-7: menu 90, storage 344, apps 460
+[    0.157292] Checking disk(s):  /dev/mmcblk0p1
+[    0.160502] bird-late: all 35 blocks there at 36906 ms, in place at 36962, 0 misses, longest 0 us
+[    0.190115] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+== split7z-8: menu 91, storage 353, apps 460
+[    0.160114] bird-late: all 35 blocks there at 39999 ms, in place at 40055, 0 misses, longest 0 us
+[    0.160968] Checking disk(s):  /dev/mmcblk0p1
+[    0.193969] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+== split7z-9: menu 90, storage 345, apps 450
+[    0.159058] Checking disk(s):  /dev/mmcblk0p1
+[    0.159678] bird-late: all 35 blocks there at 39140 ms, in place at 39195, 0 misses, longest 0 us
+[    0.191600] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+== split7z-10: menu 90, storage 347, apps 460
+[    0.158925] Checking disk(s):  /dev/mmcblk0p1
+[    0.160626] bird-late: all 35 blocks there at 35867 ms, in place at 35923, 0 misses, longest 0 us
+[    0.191690] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+== split7pair-1: menu 91, storage 349, apps 460
+[    0.158679] Checking disk(s):  /dev/mmcblk0p1
+[    0.160028] bird-late: all 35 blocks there at 35439 ms, in place at 35495, 0 misses, longest 0 us
+[    0.192083] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+== split7pair-2: menu 93, storage 349, apps 460
+[    0.158362] Checking disk(s):  /dev/mmcblk0p1
+[    0.160721] bird-late: all 35 blocks there at 34552 ms, in place at 34609, 0 misses, longest 0 us
+[    0.191739] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+== split7pair-3: menu 90, storage 347, apps 450
+[    0.157731] Checking disk(s):  /dev/mmcblk0p1
+[    0.160872] bird-late: all 35 blocks there at 32875 ms, in place at 32932, 0 misses, longest 0 us
+[    0.190837] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+== split7pair-4: menu 92, storage 348, apps 450
+[    0.157651] Checking disk(s):  /dev/mmcblk0p1
+[    0.159283] bird-late: all 35 blocks there at 76469 ms, in place at 76524, 0 misses, longest 0 us
+[    0.191035] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
+== split7pair-5: menu 91, storage 357, apps 470
+[    0.158725] bird-late: all 35 blocks there at 36676 ms, in place at 36730, 0 misses, longest 0 us
+[    0.169368] Checking disk(s):  /dev/mmcblk0p1
+[    0.201636] fsck: fsck.fat skipped: BIRD unchanged since its last clean check
