@@ -120,7 +120,10 @@ if __name__ == "__main__":
         folder = Path(sys.argv[3])
         out = join(Path(sys.argv[2]).read_bytes(), (folder / "bird-boot.bin").read_bytes(),
                    (folder / "bird-boot.dtb").read_bytes(), (folder / "uboot.bin").read_bytes())
-        assert re.search(rb"bird-boot 1\0", out)
+        # In two parts its name is in START, which goes beside a build's kernel and not in here.
+        start = folder / "START"
+        parts = [out, start.read_bytes()] if start.exists() else [out]
+        assert [b"bird-boot 1\0" in part for part in parts] == [False] * (len(parts) - 1) + [True], "bird-boot and START do not belong together"
         Path(sys.argv[4]).write_bytes(out)
         print(f"{len(out)} bytes, U-Boot at sector {UBOOT_SECTOR}")
     else:
