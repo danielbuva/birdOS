@@ -245,8 +245,8 @@ In this order. "Done" needs a result behind it, not a plan. 2026-12-25:
 | # | Condition | State | Owed by |
 | --- | --- | --- | --- |
 | **On a computer** | | | |
-| 1 | The split and the fallback agree with the [model](../tools/loader-model/README.md), and pass every emulated start | Done for `c2d2fb9dc`: 450,500 runs of `lock.c`, `step.c` and `choice.c` on a PC, none ends elsewhere, and every emulated start. The later rules (one spare build, no loop with a faulty clock chip, a restart after a failed try): 11.9 million runs agree with them in the model, on a PC. **Open:** their emulated starts | Models thread, boot audit thread |
-| 2 | Split and fallback read by the safety thread and the supervisor, then on `main` | Yes from both for `c2d2fb9dc`. The change after it needs their yes too | Safety thread, supervisor |
+| 1 | The split and the fallback agree with the [model](../tools/loader-model/README.md), and pass every emulated start | Done for `c2d2fb9dc`: 450,500 runs of `lock.c`, `step.c` and `choice.c` on a PC, none ends elsewhere, and every emulated start. Done for the later rules too (one spare build, no loop with a faulty clock chip, a restart after a failed try): 11.9 million runs agree in the model, on a PC, and every emulated start with them. One start failed once on a panel wait and then passed 40 times; its cause isn't known | Models thread, boot audit thread |
+| 2 | Split and fallback read by the safety thread and the supervisor, then on `main` | Supervisor: yes, on `main`, off. The safety thread has read all but the spare build | Safety thread |
 | 3 | F2, F4, F5: every card replay passes, memory set-up writes the same | Done with the cloud's compiler | Boot audit thread |
 | 4 | F3 and F8, or left out | **Written, all linked replays pass** | Boot audit thread |
 | 5 | F6 and F7, off, or left out: an ordinary start is unchanged | **Written, off.** F2 to F8 together in one first stage pass every linked replay with the cloud's compiler, 28.8 KB | Boot audit thread |
@@ -258,7 +258,7 @@ In this order. "Done" needs a result behind it, not a plan. 2026-12-25:
 | 10b | Any file in **one** part from this source is a new file too: its own emulated starts and trial on A. `43ded73e` stays as it is | Rule | Boot thread |
 | **On A** | | | |
 | 11 | The [card-cut trial](../kernel/bird-boot/README.md#leaving-while-the-archive-still-arrives) | **Done** 2026-12-25: 3 of 3, back by itself after about 23 s each time | - |
-| 12 | The new bird-boot with `START` from memory: ten starts, then a missing, a damaged and a hanging `START`, and a build that hangs on its one try | A first round with an earlier version runs. **Again with the last version,** and a damaged `START` with a spare build | Boot thread |
+| 12 | The new bird-boot with `START` from memory: ten starts, then a missing, a damaged and a hanging `START`, and a build that hangs on its one try | First round with an earlier version (`ae2666462`): **22 of 22 clean** (M), menu, storage and apps as in one part. 309 instead of 303 ms from the first instruction, because a start from memory reads `START`'s 120 KB in addition; a written loader has them out of its own read. **Open with the last version:** ten starts, damaged, missing, hanging, and a damaged `START` with a spare build | Boot thread |
 | 13 | The file written: 20 starts and 5 from off, read back, times noted. Power off and restart. A start with 1, 2 and 3 unfinished before it | Open | Boot thread, dani for "from off" |
 | 14 | An ordinary update and going back, over the new loader | Open | Updater thread |
 | **On B, then C** | | | |
