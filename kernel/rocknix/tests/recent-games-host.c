@@ -721,6 +721,18 @@ static void power_cuts(void) {
  * launcher-runtime-host.c. */
 static void card_ready(void) { take_resume_note(); }
 static void card_ready_while_held(void) { button_held = 1; take_resume_note(); }
+#if BIRD_BATTERY_EMPTY
+static void card_ready_empty(void) {
+    battery_percent = EMPTY_PERCENT;
+    charging_state = 0;
+    take_resume_note();
+}
+static void card_ready_empty_charging(void) {
+    battery_percent = EMPTY_PERCENT;
+    charging_state = 1;
+    take_resume_note();
+}
+#endif
 static void note_gone(void) { expect(!find("resume", 0), "the note is still there"); }
 static void on_game(void) {
     expect(view == VIEW_GAMES && item_on_row(selection) == games[start_row], "not on the game's row");
@@ -751,6 +763,16 @@ static void go_on_after_power_off(void) {
     put("resume", note);
     RUN(0, {6000, card_ready_while_held}, {6001, at_home}, {6002, done});
     note_gone();
+#if BIRD_BATTERY_EMPTY
+    scenario = "an empty battery at the start keeps the note";
+    put("resume", note);
+    RUN(0, {6000, card_ready_empty}, {6001, at_home}, {6002, done});
+    expect(find("resume", 0) != 0, "the note was taken with an empty battery");
+    /* On a charger it goes on. */
+    RUN(ACTION_LAUNCH, {6000, at_home}, {6001, card_ready_empty_charging});
+    note_gone();
+    restart();
+#endif
     scenario = "a note cut short by a power cut";
     snprintf(note, sizeof(note), "%s\n", catalog_entry_path(games[3]));
     for (size_t length = strlen(note) - 1U; length; length--) {
