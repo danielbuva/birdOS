@@ -219,7 +219,7 @@ start models with real recordings. The [safety checks of the handhelds](docs/HAN
 
 | State | What it is |
 | --- | --- |
-| Installed | See [where things stand](#where-things-stand-24-december). Both birdOS units run bird-init as PID 1 and have the updater on the handheld ([one-build updates](docs/ONE_BUILD_UPDATE.md)). The [baseline](docs/BASELINE.md) is build 12's. |
+| Installed | See [where things stand](#where-things-stand-25-december). Both birdOS units run bird-init as PID 1 and have the updater on the handheld ([one-build updates](docs/ONE_BUILD_UPDATE.md)). The [baseline](docs/BASELINE.md) is build 12's. |
 | Integrated development build | `main`, named `v0.1.0-alpha.1-i<commit>` ([rules](docs/ALPHA.md#version-and-build-name)). What it has beyond build 17 is in `git log 9d5b19a8..`. |
 | Retired | The stock ROCKNIX release chain left `main` on 2026-12-20 (last at `fc41e3c`), the systemd build on 2026-12-21. |
 | Loader | [`fe50103b`](kernel/uboot-fast/README.md) for both memory types is the one for new cards, on B and C ([memory types](docs/LPDDR3.md)). A runs `1c9d2aa6` on trial since 24 December, [Loader 2](docs/FIRST_STAGE_RESULTS.md) (`3b970cbb`, its way back) with [bird-boot](kernel/bird-boot/README.md#on-a). Cold starts on C are open. |
