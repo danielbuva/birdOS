@@ -58,12 +58,19 @@ which draws one still picture ([bird-goodbye.h](../launcher/bird-goodbye.h)) and
 `/run/bird/goodbye-drawn`, and `request_poweroff` then leaves the light on for the menu's own Shutdown. Nothing waits for
 the picture. Restart, the sleep timer, a held button and the empty battery show nothing new.
 
-How long it is seen is how long steps 3 to 9 and the kernel's way to the panel take: about 0.2 s (E, from the 217 ms of
-P2 below). No unit has shown it.
+**The panel sleeps beside the card.** With the mark, PID 1 darkens the panel once every program has ended (step 7),
+in a process of its own, and waits for it only after the card is put away, at most 1 s. The goodbye is seen through
+steps 3 to 7. The panel's 120 ms run beside steps 8 and 9, so switching off gets shorter by the time those take, up to
+120 ms. A restart and a power off without the mark keep the order above. The driver allows it: its whole power-down,
+ENTER_SLEEP, the 120 ms, reset and supply off, is done by the one write to `fb0/blank`.
 
-**It takes from the early dark screen.** The panel goes dark with the first command of its power-down and the 120 ms
-follow, so there is no "dark at the end, wait already done". A goodbye of length G gives up to G of that gain back,
-unless the other work takes longer than G + 120 ms. The marker therefore overrides `/run/bird/panel-early`.
+**Not known until P1 has run on a unit with the marks of steps 7 to 9:** how long the goodbye is seen (from the press to
+`all ended`, which may be a blink) and what is gained (from `all ended` to `card put away`, at most 120 ms). Nor has a
+panel been blanked this way, or a card written while the driver holds the console's lock.
+
+**In a guest** ([check-session-note-qemu.py](../tools/system/check-session-note-qemu.py)) a program that can't end for
+120 ms holds `all ended` back that long, as the supervisor's writer of `blank` would. With the mark and a 120 ms sleep in
+the panel's place, the card is put away while it sleeps.
 
 **Before it can be turned on:** the early menu has no room for the plain picture (about 7 KB over its limit of
 644,000 bytes).

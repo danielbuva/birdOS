@@ -160,6 +160,10 @@ static void init(void)
     must(chdir("/newroot") || mount(".", "/", NULL, MS_MOVE, NULL) || chroot(".") || chdir("/"), "root");
     must(mount("run", "/run", "tmpfs", 0, NULL), "run");
     if (collect) close(open("/run/collect", O_CREAT | O_WRONLY, 0644));
+    if (strstr(cmd, "end=goodbye")) {
+        mkdir("/run/bird", 0755);
+        close(open("/run/bird/goodbye-drawn", O_CREAT | O_WRONLY, 0644));
+    }
     execl("/bird-init", "bird-init", (char *)NULL);
 }
 static void ctl(const char *a, const char *b)
@@ -177,6 +181,15 @@ static void late(int sig)
     for (int ms = 0; ms < save_ms; ms += 100) usleep(100000);
     int fd = open(SAVE, O_CREAT | O_TRUNC | O_WRONLY, 0644);
     if (fd < 0 || write(fd, "whole\n", 6) != 6) perror(SAVE);
+    _exit(0);
+}
+/* Stands for the supervisor's writer of fb0/blank, which the panel's driver
+ * holds for 120 ms: to PID 1, a program that cannot end before that. */
+static void held(void)
+{
+    if (fork()) return;
+    signal(SIGTERM, SIG_IGN);
+    usleep(120000);
     _exit(0);
 }
 static void busy(int stubborn)
@@ -215,8 +228,9 @@ int main(int argc, char **argv)
     show(SAVE, "SAVE");
     if (!strcmp(end, "slow")) save_ms = 12000;
     if (!strcmp(end, "busy") || !strcmp(end, "slow") || !strcmp(end, "stubborn")) busy(!strcmp(end, "stubborn"));
+    if (!strcmp(end, "held")) held();
     if (!strcmp(end, "force")) ctl("--force", "reboot");
-    else if (!strcmp(end, "busy") || !strcmp(end, "slow") || !strcmp(end, "stubborn")) ctl("--force", "poweroff");
+    else if (!strcmp(end, "busy") || !strcmp(end, "slow") || !strcmp(end, "stubborn") || !strcmp(end, "held") || !strcmp(end, "goodbye")) ctl("--force", "poweroff");
     else if (!strcmp(end, "poweroff")) ctl("--no-block", "poweroff");
     else if (!strcmp(end, "sysrq")) { put("/proc/sys/kernel/sysrq", "1"); put("/proc/sysrq-trigger", "b"); }
     else if (strcmp(end, "cut")) ctl("--no-block", "reboot");
@@ -234,7 +248,9 @@ def build(tmp, modules):
     root.mkdir()
     (tmp / "table.h").write_text(TABLE)
     flags = ["-static", "-Os", "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-Wno-missing-field-initializers"]
-    run(CC, *flags, f'-DBIRD_INIT_TABLE="{tmp / "table.h"}"', "-o", root / "bird-init", HERE / "bird-init.c")
+    # The guest has no panel: the sleep its driver does stands in for it.
+    run(CC, *flags, f'-DBIRD_INIT_TABLE="{tmp / "table.h"}"', "-DPANEL_SLEEP()=usleep(120000)",
+        "-o", root / "bird-init", HERE / "bird-init.c")
     run(CC, *flags, "-o", root / "bird-crashlog", HERE / "bird-crashlog.c")
     run(CC, "-static", "-Os", "-w", "-o", root / "init", "-x", "c", "-", input=GUEST.encode())
     (root / "driver").symlink_to("init")
@@ -361,7 +377,8 @@ def main():
         for end, kind in (("reboot", "no-record"), ("force", "clean-restart"), ("poweroff", "clean-restart"),
                           ("busy", "clean-restart"), ("slow", "clean-restart"), ("stubborn", "clean-restart"),
                           ("cut", "clean-restart"), ("sysrq", "ended-without-shutdown"),
-                          ("early", None), ("oops", "ended-without-shutdown"), ("poweroff", "kernel-oops")):
+                          ("early", None), ("oops", "ended-without-shutdown"), ("poweroff", "kernel-oops"),
+                          ("held", "clean-restart"), ("goodbye", "clean-restart")):
             text = start(tmp, image, disk, end)
             last, note = fields(text)
             assert note_bytes(text, "BEFORE_NOTE") == expected_on_card, (end, "before note")
@@ -391,7 +408,16 @@ def main():
             before = end
             if orderly:
                 off = steps(text)
-                assert list(off) == ["end everything"] + ["not all ended, kill"] * (end == "stubborn") + STEPS, (end, off)
+                marks = ["end everything"] + ["not all ended, kill"] * (end == "stubborn") + STEPS
+                if end == "goodbye":
+                    marks = marks[:2] + ["panel told to sleep"] + marks[2:] + ["panel asleep"]
+                assert list(off) == marks, (end, off)
+                # A program the panel holds keeps the card waiting. PID 1's own
+                # sleep of the panel does not: the card is put away beside it.
+                assert end != "held" or 0.05 <= off["all ended"] < 1, off
+                if end == "goodbye":
+                    told = off["panel told to sleep"]
+                    assert off["saves on the card"] - told < 0.12 <= off["panel asleep"] - told < 1, off
                 assert end != "busy" or 0.4 <= off["all ended"] < 1, off
                 assert end != "slow" or 12 <= off["all ended"] < 13, off
                 assert end != "stubborn" or 21 <= off["all ended"] < 22, off

@@ -1024,6 +1024,44 @@ static bool wait_for_card(void (*work)(void), int which)
     return done;
 }
 
+/* A goodbye is still on the screen (launcher/bird-goodbye.h; no build draws one
+ * yet). Now that every program has ended, the panel goes dark, and the 120 ms
+ * its driver sleeps before the power goes (ENTER_SLEEP, then reset and supply
+ * off) run beside the card, in a process of its own (docs/POWER_OFF.md). */
+#ifndef PANEL_SLEEP
+#define PANEL_SLEEP() write_file("/sys/class/graphics/fb0/blank", "4")
+#endif
+#define PANEL_LIMIT_MS 1000
+
+static pid_t panel_sleep(void)
+{
+    if (shutdown_how != (int)RB_POWER_OFF || access(path("/run/bird/goodbye-drawn"), F_OK))
+        return 0;
+    pid_t panel = fork();
+    if (!panel) {
+        PANEL_SLEEP();
+        _exit(0);
+    }
+    if (panel > 0)
+        off_mark("panel told to sleep");
+    return panel > 0 ? panel : 0;
+}
+
+/* Only here is it waited for, and not for ever: the kernel's own way out puts
+ * a panel to sleep that is still lit. */
+static void panel_asleep(pid_t panel)
+{
+    long long end = now() + PANEL_LIMIT_MS * MS, left;
+    sigset_t child;
+    sigemptyset(&child);
+    sigaddset(&child, SIGCHLD);
+    while (!waitpid(panel, NULL, WNOHANG) && (left = end - now()) > 0) {
+        struct timespec wait = { .tv_nsec = left < 100 * MS ? left : 100 * MS };
+        sigtimedwait(&child, NULL, &wait);
+    }
+    off_mark("panel asleep");
+}
+
 /* A card that stopped answering holds whoever waits for it, KILL or not. That
  * must not be PID 1, or the handheld could only be switched off by force. */
 static void finish_shutdown(void)
@@ -1043,12 +1081,15 @@ static void finish_shutdown(void)
     kill(-1, SIGKILL);
     all_ended(SHUTDOWN_KILL_MS);
     off_mark("all ended");
+    pid_t panel = panel_sleep();
 
     /* The saves' card first: a stuck second one can't hold them up. */
     bool done = wait_for_card(put_card_away, FIRST_CARD);
     if (second_card_mounted())
         done &= wait_for_card(put_second_card_away, SECOND_CARD);
     off_mark("card put away, on to the kernel");
+    if (panel)
+        panel_asleep(panel);
     if (done)
         reboot(shutdown_how);  /* The usual end. */
     /* The kernel's own way out also stops the card first and may never return.
