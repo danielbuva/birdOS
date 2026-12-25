@@ -62,6 +62,12 @@ _Static_assert(RG34XX_FB_STRIDE == RG34XX_FB_WIDTH * 4U, "the copy has the scree
 static u32 saver_hold[RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT]
     __attribute__((aligned(RETURN_PAGE)));
 static volatile u8 *saver_display;
+#ifdef LOOK_PANEL_DRAWS
+/* Where a look draws the quick panel: blending on the screen itself would read
+ * it back, which is slow. Whole pages, so giving it back takes nothing else. */
+static u32 quick_page[(RG34XX_FB_BYTES + RETURN_PAGE - 1U) / RETURN_PAGE * RETURN_PAGE / 4U]
+    __attribute__((aligned(RETURN_PAGE)));
+#endif
 static u64 saver_due_ms;
 static u32 saver_seed;
 
@@ -128,6 +134,9 @@ static __attribute__((noinline, minsize)) void stop_saver(void) {
     copy_screen((volatile u32 *)fb, saver_hold);
     framebuffer_barrier();
     discard_pages(saver_hold, sizeof(saver_hold));
+#ifdef LOOK_PANEL_DRAWS
+    discard_pages(quick_page, sizeof(quick_page));
+#endif
     forget_pictures();
     menu_dim_deadline_ms = 0U;
 }

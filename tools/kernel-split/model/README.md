@@ -27,10 +27,13 @@ five planted mistakes, among them publishing under a lock a waiter can hold.
 ## Version A as built
 
 [built.blood](built.blood) follows the built code ([kernel-split.patch](../../system/kernel-split.patch), off) where it differs from the design. Up to 3 cores with 2 blocks and
-2 cores with 3, a card that stops, a damaged piece, and an unpacker that needs missing code (up to 51,000 states each).
+2 cores with 3, a card that stops, a damaged piece, and an unpacker that needs missing code (up to 118,000 states each).
 **It holds, and both gaps above are closed**: the core that finds its own flag restarts, and the thread has the 3 s limit too.
 
 - Code runs only when it is complete and right. A restart for bad data never comes once the drivers are there, and no restart comes without a fault.
+- **The thread unpacks without the flag and with interrupts on** (99a2c789c), so a core in missing code may bring in the same block meanwhile. That is safe
+  because of two rules, each found when left out: the thread has memory of its own, and with the flag it looks again whether the block is there
+  already. Otherwise it would write over code that runs.
 - Each run ends: with all code, the drivers and the spare stacks given back, or with a restart.
 - Each rule left out is found: the last piece counting before controller and card say so (the card's driver then comes while the read still ends),
   "was all of it sent" asked after reading instead of before (a restart for nothing), one try only, the message before the timer, drivers at once,

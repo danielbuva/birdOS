@@ -41,6 +41,43 @@ static __attribute__((noinline, minsize)) void quick_percent_text(char *out, u64
     (void)append_text(out, length, after);
 }
 
+#ifdef LOOK_PANEL_DRAWS
+static __attribute__((noinline, minsize)) const char *quick_label(u32 what) {
+    return what == QUICK_RANDOM ? menu_word[WORD_RANDOM_GAME]
+           : what == QUICK_BRIGHTNESS ? menu_word[WORD_BRIGHTNESS]
+                                      : menu_node_label(what);
+}
+
+/* The look draws all of it. */
+static __attribute__((noinline, minsize)) void quick_draw(int whole) {
+    struct quick_view v;
+    volatile u8 *hold = fb;
+    (void)whole;
+    v.title = menu_word[WORD_QUICK_TITLE];
+    v.open = menu_word[quick_row[quick_at] == QUICK_BRIGHTNESS ? WORD_CHANGE : WORD_OPEN];
+    v.back = menu_word[WORD_BACK];
+    v.count = (u8)quick_count;
+    v.at = (u8)quick_at;
+    v.light = QUICK_ROWS;
+    v.value[0] = v.battery[0] = 0;
+    for (u32 row = 0U; row < quick_count; row++) {
+        v.label[row] = quick_label(quick_row[row]);
+        if (quick_row[row] != QUICK_BRIGHTNESS) continue;
+        v.light = (u8)row;
+        quick_percent_text(v.value, quick_light_percent(), "%");
+    }
+    if (battery_percent >= 0) quick_percent_text(v.battery, (u64)battery_percent, "%");
+    copy_screen(quick_page, (volatile u32 *)saver_hold);
+    fb = (volatile u8 *)quick_page;
+    struct quick_rect at = look_panel_draw(&v);
+    for (int y = at.y0; y < at.y1; y++)
+        for (int x = at.x0; x < at.x1; x++)
+            ((volatile u32 *)saver_display)[y * (int)RG34XX_FB_WIDTH + x] =
+                quick_page[y * (int)RG34XX_FB_WIDTH + x];
+    framebuffer_barrier();
+    fb = hold;
+}
+#else
 static __attribute__((noinline, minsize)) void quick_style_now(struct quick_style *s) {
     *s = (struct quick_style){
         .back = 0x0a0e14U, .edge = 0xffd24aU, .title_bar = 0xefe2d9U, .title = 0x240a12U,
@@ -255,6 +292,8 @@ static __attribute__((noinline, minsize)) void quick_draw(int whole) {
     framebuffer_barrier();
     fb = hold;
 }
+
+#endif
 
 /* 0: nothing to open here. A kid's menu has Search, Random game and
  * Brightness; a look for children who can't read has none there yet. */

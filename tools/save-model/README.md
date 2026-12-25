@@ -150,7 +150,7 @@ first. **But a game must also never start with another save than the last one un
 Found with it: an older build that knows no note leaves the same hole. Accepted, the person went back.
 
 **A sync that brings another emulator's save** has to leave a note, or the usual one starts on its older save and nobody says so. Two more rules
-(839,526 states, two emulators), both sent to the sync thread before its code is on main:
+(839,526 states, two emulators), both on main since 92d61266:
 
 7. That note names nobody, so that whichever emulator is chosen asks. With the name of the save's emulator, choosing that one starts it
    unasked, although the usual one's save may be the newer.

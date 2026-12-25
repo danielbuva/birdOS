@@ -104,8 +104,11 @@ screen; Menu or B closes it (dani, 2026-12-24). Code: `launcher/bird-quick.h`. I
 - **Every look has it** without any code of its own: the box is drawn over the look's screen, and while it is open all
   other drawing goes to a copy, which is put back when it closes (the screensaver's way).
 - **A look's own colours, letters and corners:** `#define LOOK_PANEL 1` and two functions
-  ([bird-quick-style.h](../launcher/bird-quick-style.h)). Robin, Lyrebird, Condor and Waxbill have them. Every other look
-  shows the in-game menu's shape until it does. A language with letters of its own uses the menu's letters.
+  ([bird-quick-style.h](../launcher/bird-quick-style.h)). Robin, Lyrebird, Condor and Waxbill have them.
+- **A panel a look draws itself:** `#define LOOK_PANEL_DRAWS 1` and `look_panel_draw`. Jay, Nuthatch, Weaver,
+  Goldcrest, Roller, Crossbill, Roadrunner, Waxwing, Courser and Jotter have it. It is drawn in ordinary memory and
+  only its rectangle goes to the screen. Every other look shows the in-game menu's shape until it has one of the two.
+  A language with letters of its own uses the menu's letters.
 - **Cost:** nothing while closed. Opening copies the screen once (720 x 480 read from the framebuffer; not timed on a
   unit). The menu program is 3.7 KB larger in both copies, about 1.6 KB compressed: an estimated 0.07 ms of each start.
 

@@ -567,6 +567,7 @@ class Normalizer:
         )
 
 
+PATCHER = pathlib.Path("/usr/share/bird/bird-patch.py")
 PATCH_SUFFIXES = (".ips", ".bps", ".ups", ".xdelta", ".vcdiff", ".ppf")
 
 
@@ -586,9 +587,11 @@ class Patcher:
         if parts[0] != "ROMS" or parts[-1] == "patches":
             return files, False
         if self.module is None:
-            spec = importlib.util.spec_from_file_location("bird_patch", HERE / "bird-patch.py")
-            if spec is None or spec.loader is None or not (HERE / "bird-patch.py").is_file():
+            # In SYSTEM on a handheld, beside this file in the source tree.
+            program = next((p for p in (HERE / "bird-patch.py", PATCHER) if p.is_file()), None)
+            if program is None:
                 return files, False
+            spec = importlib.util.spec_from_file_location("bird_patch", program)
             self.module = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(self.module)
         if parts[1] in self.module.NOT_PATCHED:
