@@ -163,7 +163,7 @@
     ]
    }
   ],
-  "switches": [
+  "emulators": [
    {
     "id": "openbor",
     "name": "OpenBOR",
