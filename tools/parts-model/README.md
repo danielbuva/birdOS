@@ -48,6 +48,14 @@ every build on the card. No save gets blocks of a part's file.
 
 Each rule left out is found. Rules 1 to 5 and 9 are in the design or its review, 6 to 8 are new. Rule 10 is what `install_build` does today.
 
+## As built (on `main` since 1eb750239, read 2026-12-25)
+
+- Only the big ones became parts: PSP, DS, arcade and ScummVM. RetroArch and the small emulators stay in SYSTEM, so the order of rule 2 has no use yet.
+- **The background (`bird-scope parts`) attaches only the part of the game played last.** A press then waits for at most that one, and rules 1 to 4
+  of attaching have nothing left to do. Rules 5 to 9 and the card's rules are followed.
+- **One fault, found by reading and shown with the real programs:** `show_parts()` leaves empty files where a part is mounted, so a delete could not
+  remove the folder and said that arcade or ScummVM was in use, always. Repaired in 1f5c0808, not on `main` yet. The model has no such files.
+
 ## Read, not modelled
 
 - **A deleted part can stay held by a copy of the mounts.** `handheld.py`'s `Writable`, and services with mounts of their own, copy all mounts there are when they begin. Detaching in the main
@@ -71,4 +79,4 @@ blood test --show-output --timeout=480
 - A step of the background can always end: no part is so large that its mount takes long.
 - The bytes for adding are there and signed. Free space, the battery and the card check before a deletion are not in it.
 - Detaching parts during a heavy game, and which systems the background picks.
-- Compared with no real run yet: there is no code to compare with.
+- Compared with no real run. `test-bird-parts-ahead.py` and `test-emulators-screen.py` run the real programs.

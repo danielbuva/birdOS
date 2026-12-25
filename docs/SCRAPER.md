@@ -131,7 +131,7 @@ the finished card in 0.15 s with no request at all. One picture takes 12 ms to m
 handheld will be several times slower, but with three makers the network should stay the limit.
 Nothing runs once the app is closed.
 
-The package is 6 MB: a static program of 1.2 MB, the index and a list of certificates.
+The package is 7 MB: a static program of 1.2 MB, the index and a list of certificates.
 
 ## Left out on purpose
 

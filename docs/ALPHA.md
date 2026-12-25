@@ -212,9 +212,9 @@ An app left out of `apps.tsv` is not offered, so one that isn't ready does not h
 
 **Built on 2026-12-25 from `main`, with a throwaway key.** [One command](APPS.md#an-app-in-one-minute) makes all 26
 packages of [the first list](../tools/apps/list.tsv), 41 MB together, and `apps.tsv`. Each was added, opened, used and
-left in the emulated handheld ([what was seen](TESTER_PASS.md#apps)). **No app has run on a handheld.** The scraper's
-picture index comes from 66 GitHub projects the cloud can't read, so that run used a small one: build the
-real one on the Mac.
+left in the emulated handheld ([what was seen](TESTER_PASS.md#apps)). **No app has run on a handheld.** That run's
+scraper had a small picture index. The real one takes about a minute to make: 297,821 pictures of 63 collections, on
+the Mac on 2026-12-25, a package of 7 MB.
 
 | App | Before it goes on the list, beyond its handheld try |
 | --- | --- |

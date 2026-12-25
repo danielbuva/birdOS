@@ -8,6 +8,10 @@ test "the late archive, U-Boot while it arrives" { starts("the late archive, U-B
 test "the late archive, restarts when odd" { starts("the late archive, restarts when odd", .{ archive_late: true, restarts_sending: true }, false) }
 test "a session that hangs" { starts("a session that hangs", .{ hangs: true }, true) }
 test "a session that hangs, counted" { starts("a session that hangs, counted", .{ hangs: true, counts_session: true }, false) }
+test "a session with a word of its own" { starts("a session with a word of its own", .{ hangs: true, own_word: true }, false) }
+test "a session with its word, late archive" { starts("a session with its word, late archive", .{ hangs: true, own_word: true, archive_late: true, restarts_sending: true }, false) }
+test "its word without the watchdog" { starts("its word without the watchdog", .{ hangs: true, own_word: true, word_watched: false }, true) }
+test "its word, nobody asks" { starts("its word, nobody asks", .{ hangs: true, own_word: true, asks_count: false }, true) }
 // The model is tested: each safeguard removed has to be missed.
 test "a build without bird.unfinished" { starts("a build without bird.unfinished", .{ session: false, unfinished: false }, true) }
 test "without the count" { starts("without the count", .{ counts: false }, true) }
