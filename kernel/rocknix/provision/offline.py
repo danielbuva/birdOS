@@ -45,6 +45,9 @@ SELECTOR = "extlinux/extlinux.conf"
 # same. A card without it never gets one here but from try_build().
 SECOND = "extlinux/trial.conf"
 # The RTC word an update arms for the new build's one try (kernel/bird-boot/boot.h).
+# A spare build the locked loader may start (docs/LOADER_LOCK.md). Nothing writes
+# it yet. It has to go before its build does, and without it all is as before.
+SPARE_SELECTOR = "extlinux/spare.conf"
 TRIAL_ARMED, TRIAL_TRIED, TRIAL_FAILED = 0x42545231, 0x42545232, 0x42545230
 # Loaders in LOADERS that give a new build that try. None yet: the locked one comes here.
 FALLBACK_LOADERS = frozenset()
@@ -1408,6 +1411,14 @@ def pending(flash):
         return False
 
 
+def drop_spare(flash):
+    """Before going back or deleting a build, which the spare may name or outrank."""
+    spare = flash/SPARE_SELECTOR
+    if os.path.lexists(spare):
+        erase([regular(spare)])
+        sync_volume(flash)
+
+
 def forget_adopted(data):
     """Builds before the shared save folders write elsewhere. After any switch
     the next start looks once whether they left newer saves (bird-adopt.h)."""
@@ -1594,6 +1605,7 @@ def accept_build(flash, data, public, *, checkpoint=lambda step: None):
     active = installed_build(flash, data, public)
     tidy(flash)
     mirror(flash)  # Before the first file of a build the second selector may name goes.
+    drop_spare(flash)
     for left in (data/"Bird/runtime").glob(".*.deleting"):
         clear(left)
     drop(data/"Bird/runtime"/SCRATCH)
@@ -1645,6 +1657,7 @@ def revert_build(flash, data, public):
         sync_volume(flash)  # A retry after the selector already moved back.
         previous = active
     else:
+        drop_spare(flash)
         select_build(flash, data, previous, public)
     try:  # The older build may not know themes, so nobody would tidy theirs.
         if tidy_themes(flash):

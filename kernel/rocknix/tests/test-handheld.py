@@ -183,10 +183,12 @@ class Handheld(built.BuildFixture):
         self.settle("v2")
         self.assertEqual((self.selects(), self.word.value, self.word.stopped), (("v2", "v2"), 0, 1))
         self.assertEqual((self.flash/u.SELECTOR).read_bytes(), (self.flash/u.SECOND).read_bytes())
+        put(self.flash, u.SPARE_SELECTOR, b"a later updater's")
         status, shown = self.press(True)  # Keep.
         self.assertEqual(status, 0, shown)
         self.assertEqual(u.stored_builds(self.data), ["v2"])
         self.assertEqual(self.selects(), ("v2", "v2"))
+        self.assertFalse((self.flash/u.SPARE_SELECTOR).exists())
 
     def test_the_menu_promotes_before_it_keeps(self):
         self.tried()  # The start's own step did not run: Tools > Update does it first.
