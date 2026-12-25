@@ -120,13 +120,17 @@ def menu_program(): return sp.run(['pidof', 'bird-game-menu'], capture_output=Tr
 
 def visits(out):
     sizes = ('off', 'small', 'medium', 'large')
+    try: frame = bool(open('/storage/bird-data/Bird/state/picture-look').read().strip())
+    except OSError: frame = False
+    if frame: sizes = ('off',)*4   # build 20 shows a frame or the display, not both
     for i in range(count):
         if os.path.exists(L+'stop'): break
         size = sizes[i % 4]; lay(PANEL, size+' *\n')   # read again when the menu closes
-        o = visit(i, f'v-{game}-menu' if i == 0 else None); time.sleep(1.5); o['size'] = size; o['over'] = P.over()
+        o = visit(i, f'v-{game}-menu' if i == 0 else f'v-{game}-menu-large' if i == 4 else None)   # the fifth opens over the large display
+        time.sleep(1.5); o['size'] = size; o['over'] = P.over()
         if i < 4: o['shown'] = P.photo(f'v-{game}-{size}')
         if menu_program(): o['FAULT'] = 'the menu program is still there'
-        if (size == 'off') != (not o['over']): o['FAULT'] = 'display and choice differ'
+        if (size == 'off' and not frame) != (not o['over']): o['FAULT'] = 'display and choice differ'
         tell(n=i, **o)
 def rows(out):
     o = opened(f'v-{game}-row00'); tell(**o)
