@@ -278,6 +278,23 @@ refused the browser download; CI runs them) and the macOS-only `lockf`
 section of `test-bird-usb-host.sh`. `test-powerstate.sh` fails on Linux on
 untouched `main`.
 
+## App store guests
+
+`check-apps-guest.py IMAGE ROOT` adds, opens, updates and removes a small app on an emulated card, with lost
+connections, a hanging server, a full card and 22 cuts of the power. `run-apps-guest.py IMAGE ROOT SYSTEM PACKAGES
+KEY.pub OUT` does it with what `tools/apps/release.sh` built: each app has a machine of its own, is added in the
+store, opened from there, used with buttons, and leaves pictures. Neither says anything about speed, sound, the
+graphics chip or a real network. The unknown pad and Wi-Fi chip are stand-ins.
+
+IMAGE is Linux with `grow-guest.config` and `apps-guest.config` together and `kernel/rocknix/trim/exfat-dir-plug.patch`,
+`make ARCH=arm64 LLVM=1`. ROOT and SYSTEM are arm64 packages of Ubuntu 24.04 unpacked over each other with
+`apt-get --download-only` and `dpkg-deb -x`. ROOT: bash, busybox-static, coreutils, curl, libsystemd-dev. SYSTEM: xvfb,
+libsdl2-2.0-0, python3-minimal, libpython3-stdlib, libdrm2, libpulse0, xkb-data, x11-xkb-utils, libstdc++6, mpv.
+
+`check-store-writes.py IMAGE BUSYBOX` (those of [Update writes](#update-writes), ten seconds) cuts the power after every
+write of an update and a removal, and fails if a name is ever on the card while its blocks are marked free. Run it when
+`bird-store.h` creates, renames or deletes differently.
+
 ## Rescue guest
 
 [check-rescue-guest.py](check-rescue-guest.py) runs the shipped `bird-rescue`
@@ -541,11 +558,12 @@ since the last flush missing. The save has to be there once, whole, old or new, 
 used. The worst cards go on in the guest with three more saves. Under a minute. Result (guest, Linux
 7.0.11, 2026-12-24; in brackets with every write in order, as cards without a write cache store them):
 
-| Driver | Cards | No save of the name | Two of them | On blocks marked free | Later saves, then an older one is read |
-| --- | --- | --- | --- | --- | --- |
-| Builds up to 18 | 3,135 | 39 (8) | 38 (1) | 90 (2) | 0 of 24 |
-| One flush before the old name goes ([proposal](../save-model/README.md#power-cuts)) | 3,116 | 0 | 204 (101) | 75 (1) | 18 of 24 |
-| [exfat-replace.patch](../system/exfat-replace.patch) | 3,026 | 0 | 0 | 0 | none to try |
+| Driver | Cards | No save of the name | Two of them | On blocks marked free | A new file on such blocks | Later saves, then an older one is read |
+| --- | --- | --- | --- | --- | --- | --- |
+| Builds up to 18 | 3,135 | 39 (8) | 38 (1) | 90 (2) | 102 (49) | 0 of 24 |
+| One flush before the old name goes ([proposal](../save-model/README.md#power-cuts)) | 3,116 | 0 | 204 (101) | 75 (1) | not looked at | 18 of 24 |
+| [exfat-replace.patch](../system/exfat-replace.patch), builds 19 and 20 | 3,026 | 0 | 0 | 0 | 108 (51) | none to try |
+| The same with [exfat-new-file.patch](../system/exfat-new-file.patch), after build 20 | 2,958 | 0 | 0 | 0 | 0 | none to try |
 
 With two files of one name Linux reads the first one it meets, and a later save replaces only that
 one. The other, older one can come first the next time.
@@ -554,6 +572,12 @@ The patch writes two sectors of the folder at the rename and waits for them, whe
 the folder wrote most of that anyway: 390 card writes instead of 333 for 48 saves. Not timed on a
 handheld. States and saves are written by a program of their own after the menu is back. A file that
 its program never synced is replaced as before.
+
+**A new file on blocks marked free** (found 2026-12-25). Linux wrote a new file's own entry before the map of used
+blocks. A cut in between leaves the half-made save under its own name (`.srm.bird-save-…`) on blocks that the next
+file gets too. PPSSPP's saver deletes such a leftover when it opens the folder, and that marks the other file's blocks free. The third file then shares them.
+Nothing of this was seen on a handheld. `exfat-new-file.patch` puts the map first for every program:
+438 card writes instead of 390 for the 48 saves, one more for each.
 
 ## exFAT rename check
 
@@ -638,3 +662,10 @@ ones that stumble. It counts how often the sound runs dry and how much of it is 
 `no-gpu.c` and `start-list.py` record the functions of a RetroArch start on Panfrost, without
 a GPU, for the layout of both programs:
 [Programs laid out by use](../../docs/SD_CARD.md#programs-laid-out-by-use).
+
+## Carrying a save to another emulator
+
+`save-carry/check.py CORES [WORD]` takes a folder with this computer's builds of gambatte, mgba, gearsystem, genesis_plus_gx and
+picodrive, made from [cores.sh](../system/cores.sh)'s sources and patches. Self-made cartridges fill their save memory with a numbered pattern, the
+real `bird-carry` brings it over, and the other core checks it, there and back ([SAVE_CARRY](../../docs/SAVE_CARRY.md)). Under a minute.
+Needs `z80asm` and `binutils-m68k-linux-gnu`. WORD picks cases by name. Run it when one of these cores or its save patches change.

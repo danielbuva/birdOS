@@ -7,3 +7,6 @@
 #define LOOK_OWNS_UP_DOWN (view == VIEW_MENU && !menu_page)
 #define LOOK_PICTURES 1
 #define LOOK_FILM_COST(wave) ((wave) ? (jy_at.way = 1, jy_fold(96)) : jy_compose(jy_back[0]))
+
+/* The panel on the Menu button, in this look's own character. */
+#define LOOK_PANEL_DRAWS 1

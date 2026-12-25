@@ -33,9 +33,12 @@ var birdCompose = (function () {
   }
 
   // Bird/apps/installed.tsv for these apps (docs/APPS.md). A line nobody reads
-  // fills the room, since the last one has to be the count.
+  // fills the room, since the last one has to be the count. The page may offer more
+  // apps than a card takes, so the limit is on what is chosen: APP_MOST in bird-app.h.
   function apps(plan, ids) {
     var lines = [].concat.apply([], ids.slice().sort().map(function (id) { return plan.apps[id].lines; }));
+    if (Math.max(ids.length, lines.filter(function (line) { return line.startsWith("row"); }).length) > 64)
+      fail("Too many apps and looks for one card");
     var text = "bird-apps 1\n" + lines.concat("pad\t").join("\n"), end = "\nend\t" + (lines.length + 1) + "\n";
     return text.padEnd(plan.list[1] - end.length) + end;
   }

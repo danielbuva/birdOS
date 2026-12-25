@@ -5,8 +5,7 @@
 600 u
 600 u
 700 a
-600 d
-600 a
+1200 a
 900 p 03-consoles
 700 d
 700 p 04-next-console

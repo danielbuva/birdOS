@@ -112,6 +112,12 @@ _Static_assert(RG34XX_FB_STRIDE == RG34XX_FB_WIDTH * 4U, "the copy has the scree
 static u32 saver_hold[RG34XX_FB_WIDTH * RG34XX_FB_HEIGHT]
     __attribute__((aligned(RETURN_PAGE)));
 static volatile u8 *saver_display;
+#ifdef LOOK_PANEL_DRAWS
+/* Where a look draws the quick panel: blending on the screen itself would read
+ * it back, which is slow. Whole pages, so giving it back takes nothing else. */
+static u32 quick_page[(RG34XX_FB_BYTES + RETURN_PAGE - 1U) / RETURN_PAGE * RETURN_PAGE / 4U]
+    __attribute__((aligned(RETURN_PAGE)));
+#endif
 static u64 saver_due_ms;
 static u32 saver_seed;
 
@@ -165,7 +171,7 @@ static __attribute__((noinline, minsize)) int start_saver(void) {
     copy_screen(saver_hold, (volatile u32 *)fb);
     saver_display = fb;
     fb = (volatile u8 *)saver_hold;
-    saver = 1;
+    saver = SAVER_PICTURE;
     saver_seed = (u32)boot_ms();
     draw_saver();
     return 1;
@@ -178,20 +184,23 @@ static __attribute__((noinline, minsize)) void stop_saver(void) {
     copy_screen((volatile u32 *)fb, saver_hold);
     framebuffer_barrier();
     discard_pages(saver_hold, sizeof(saver_hold));
+#ifdef LOOK_PANEL_DRAWS
+    discard_pages(quick_page, sizeof(quick_page));
+#endif
     forget_pictures();
     menu_dim_deadline_ms = 0U;
 }
 
 static __attribute__((noinline, minsize)) u64 saver_poll_timeout(u64 timeout_ms) {
     u64 now, wait;
-    if (!saver || menu_dim_level) return timeout_ms;
+    if (saver != SAVER_PICTURE || menu_dim_level) return timeout_ms;
     now = boot_ms();
     wait = saver_due_ms > now ? saver_due_ms - now : 0U;
     return wait < timeout_ms ? wait : timeout_ms;
 }
 
 static __attribute__((noinline, minsize)) int service_saver(long poll_result) {
-    if (poll_result != 0 || !saver || menu_dim_level || boot_ms() < saver_due_ms)
+    if (poll_result != 0 || saver != SAVER_PICTURE || menu_dim_level || boot_ms() < saver_due_ms)
         return 0;
     draw_saver();
     return 1;

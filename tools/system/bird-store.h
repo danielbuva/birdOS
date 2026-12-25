@@ -67,9 +67,6 @@ static void store_change(void)
 #endif
 }
 
-static int store_unlink(const char *path) { store_change(); return unlink(path); }
-static int store_rename(const char *from, const char *to) { store_change(); return rename(from, to); }
-
 static bool store_sync(const char *path)
 {
     int fd = open(path, O_RDONLY | O_CLOEXEC);
@@ -78,6 +75,84 @@ static bool store_sync(const char *path)
     if (fd >= 0)
         close(fd);
     return ok;
+}
+
+/* Deleting, as offline.erase does it. Linux frees a file's blocks at its last
+ * close, and writes exFAT's map of free blocks before the folder. After a cut
+ * between the two a new save could get blocks that an old name still leads to.
+ * So the file stays open until its name is off the card. */
+static int store_held[64], store_holding;
+static char store_held_in[512];  /* the folder of the last one */
+
+static bool store_let_go(void)
+{
+    bool ok = !store_holding || store_sync(store_held_in);
+    while (store_holding)
+        close(store_held[--store_holding]);
+    return ok;
+}
+
+/* A file or an empty folder. Many can share one store_let_go(), which must
+ * follow before the program ends. */
+static bool store_erase(const char *path, bool folder)
+{
+    const char *slash = strrchr(path, '/');
+    if ((store_holding == sizeof(store_held) / sizeof(*store_held) && !store_let_go()) ||
+        !slash || slash - path >= (long)sizeof(store_held_in))
+        return false;
+    int fd = open(path, O_PATH | O_NOFOLLOW | O_CLOEXEC);  /* holds it, whatever it is */
+    if (fd < 0)
+        return errno == ENOENT;
+    store_change();
+    if (folder ? rmdir(path) : unlink(path)) {
+        close(fd);
+        return false;
+    }
+    store_held[store_holding++] = fd;
+    snprintf(store_held_in, sizeof(store_held_in), "%.*s", (int)(slash - path), path);
+    return true;
+}
+
+/* One file, or none. */
+static bool store_drop(const char *path)
+{
+    bool gone = store_erase(path, false);
+    return store_let_go() && gone;
+}
+
+/* The name is on the card when this returns. A file it replaces keeps its
+ * blocks until then. */
+static bool store_rename(const char *from, const char *to)
+{
+    char folder[512];
+    const char *slash = strrchr(to, '/');
+    if (!slash || slash - to >= (long)sizeof(folder))
+        return false;
+    snprintf(folder, sizeof(folder), "%.*s", (int)(slash - to), to);
+    int old = open(to, O_PATH | O_NOFOLLOW | O_CLOEXEC);
+    if (old < 0 && errno != ENOENT)
+        return false;
+    store_change();
+    bool ok = !rename(from, to) && store_sync(folder);
+    if (old >= 0)
+        close(old);
+    return ok;
+}
+
+/* A new file's bytes. fsync alone puts the name on the card before the map of
+ * free blocks, syncfs the map first. */
+static bool store_settle(int fd)
+{
+    return !syncfs(fd) && !fsync(fd);
+}
+
+/* A new file. What a cut left there is not emptied but dropped. */
+static int store_create(const char *path)
+{
+    if (!store_drop(path))
+        return -1;
+    store_change();
+    return open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0644);
 }
 
 static bool store_folders(const char *path, mode_t mode)
@@ -309,13 +384,12 @@ static const char *store_write(const char *path, const char *text)
     const char *slash = strrchr(path, '/');
     size_t n = strlen(text);
     snprintf(temp, sizeof(temp), "%.*s/.new-%s", (int)(slash - path), path, slash + 1);
-    store_change();
-    int fd = open(temp, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644);
+    int fd = store_create(temp);
     if (fd < 0)
         return SAY_CARD;
-    bool ok = write(fd, text, n) == (ssize_t)n && !fsync(fd);
-    if (close(fd) || !ok || store_rename(temp, path)) {
-        unlink(temp);
+    bool ok = write(fd, text, n) == (ssize_t)n && store_settle(fd);
+    if (close(fd) || !ok || !store_rename(temp, path)) {
+        store_drop(temp);
         return SAY_CARD;
     }
     return NULL;
@@ -409,8 +483,8 @@ static const char *store_index(void)
     snprintf(text + used, sizeof(text) - used, "end\t%d\n", lines);
     if (strcmp(text, old)) {
         const char *why = store_write(APP_LIST, text);
-        if (why || !store_sync(APP_DIR))
-            return why ? why : SAY_CARD;
+        if (why)
+            return why;
     }
     /* Only now that the list names the newer one. */
     for (size_t i = 0; i < count; i++) {
@@ -419,7 +493,7 @@ static const char *store_index(void)
         if (app_find(text, found[i].id, &number, &bytes) && found[i].number < number) {
             store_unmount(found[i].id, found[i].number);
             app_file(path, sizeof(path), found[i].id, found[i].number);
-            store_unlink(path);
+            store_erase(path, false);
         }
     }
     /* A copy or download that a cut left, of what is in by now. */
@@ -432,11 +506,12 @@ static const char *store_index(void)
             store_name(e->d_name + sizeof(STORE_PARTIAL) - 1, one.id, &one.number) &&
             app_find(text, one.id, &number, &bytes) && one.number <= number) {
             snprintf(path, sizeof(path), APP_DIR "/%s", e->d_name);
-            store_unlink(path);
+            store_erase(path, false);
         }
     }
     if (dir)
         closedir(dir);
+    store_let_go();
     return problem;
 }
 
@@ -472,6 +547,31 @@ static bool store_fits(const struct app_package *p, const struct store_app *a)
     return apps <= APP_MOST && used < APP_LIST_TEXT && store_lines(p, a, text, &used, &lines, &rows);
 }
 
+/* An update may bring an extra file under the old name. By its size alone the
+ * old one would pass for it, so it goes before the new package is there. */
+static void store_extra_changed(const char *id, const char *now)
+{
+    static struct app_package old;
+    static char list[APP_LIST_TEXT + 1];
+    char path[512], line[1200], other[1200], *f[APP_FIELDS], *g[APP_FIELDS];
+    const char *at, *next;
+    unsigned long number;
+    uint64_t bytes;
+    if (!app_list(list) || !app_find(list, id, &number, &bytes))
+        return;
+    app_file(path, sizeof(path), id, number);
+    int fd = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    bool ok = fd >= 0 && app_read(fd, &old);
+    if (fd >= 0)
+        close(fd);
+    for (at = now; ok && app_line(&at, "get", line, sizeof(line), f) == 7; )
+        for (next = old.text; app_line(&next, "get", other, sizeof(other), g) == 7; )
+            if (!strcmp(f[3], g[3]) && strcmp(f[5], g[5]) && app_path_ok(f[3])) {
+                snprintf(path, sizeof(path), APP_FILES "/%s/%s", id, f[3]);
+                store_drop(path);
+            }
+}
+
 /* A checked hidden file becomes the app. */
 static const char *store_publish(const char *partial, const struct store_app *a)
 {
@@ -485,7 +585,7 @@ static const char *store_publish(const char *partial, const struct store_app *a)
     if (fd < 0)
         return SAY_CARD;
     store_change();
-    const char *why = fsync(fd) ? SAY_CARD : store_check(fd, &p, &now);
+    const char *why = !store_settle(fd) ? SAY_CARD : store_check(fd, &p, &now);
     close(fd);
     if (!why && (strcmp(now.id, a->id) || now.number != a->number))
         why = SAY_DAMAGED;
@@ -493,17 +593,18 @@ static const char *store_publish(const char *partial, const struct store_app *a)
         why = SAY_FULL;
     if (why) {
         if (strcmp(why, SAY_STOPPED))
-            store_unlink(partial);
+            store_drop(partial);
         return why;
     }
+    store_extra_changed(a->id, p.text);
     app_file(path, sizeof(path), a->id, a->number);
-    if (store_rename(partial, path) || !store_sync(APP_DIR))
+    if (!store_rename(partial, path))
         return SAY_CARD;
     why = store_index();
     /* Another app may be the one that doesn't fit. */
     if (app_list(text) && app_find(text, a->id, &number, &bytes) && number == a->number)
         return NULL;
-    store_unlink(path);
+    store_drop(path);
     return why ? why : SAY_CARD;
 }
 
@@ -535,19 +636,18 @@ static const char *store_add(const char *source)
         why = SAY_CARD;
     if (!why) {
         store_partial(partial, sizeof(partial), a.id, a.number);
-        store_change();
-        int to = open(partial, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, 0644);
+        int to = store_create(partial);
         why = to < 0 ? SAY_CARD : store_hash(from, to, p.file_bytes, "COPYING", NULL);
         if (to >= 0 && close(to) && !why)
             why = SAY_CARD;
         if (why)
-            store_unlink(partial);
+            store_drop(partial);
         else
             why = store_publish(partial, &a);
     }
     close(from);
     if (!why)
-        store_unlink(source);
+        store_drop(source);
     return why;
 }
 
@@ -568,7 +668,7 @@ static const char *store_curl(const char *url, const char *path, u64 bytes, cons
         if (bytes && !stat(path, &st) && (u64)st.st_size == bytes)
             return NULL;
         if (bytes && !stat(path, &st) && (u64)st.st_size > bytes)
-            store_unlink(path);
+            store_drop(path);
         char most[24];
         snprintf(most, sizeof(most), "%llu", bytes ? bytes : (u64)STORE_CATALOGUE_TEXT);
         store_change();
@@ -594,7 +694,7 @@ static const char *store_curl(const char *url, const char *path, u64 bytes, cons
                 kill(pid, SIGTERM);
                 waitpid(pid, &status, 0);
                 if (bytes && done > bytes) {
-                    store_unlink(path);
+                    store_drop(path);
                     return SAY_DAMAGED;
                 }
                 return SAY_STOPPED;
@@ -605,7 +705,7 @@ static const char *store_curl(const char *url, const char *path, u64 bytes, cons
         if (!code && !stat(path, &st) && (!bytes || (u64)st.st_size == bytes))
             return NULL;
         if (code == 33 || code == 36 || code == 63)  /* it can't go on in the middle, or is too long */
-            store_unlink(path);
+            store_drop(path);
         else if (code == 23)
             return store_free() < STORE_MARGIN ? SAY_SPACE : SAY_CARD;
         else if (code == 22)
@@ -639,7 +739,7 @@ static const char *store_fetch(const char *url, const char *path, u64 bytes, con
         close(fd);
         if (why || store_hex(digest, hex))
             return why;
-        store_unlink(path);
+        store_drop(path);
         if (!have)
             return SAY_DAMAGED;
         have = 0;
@@ -699,10 +799,11 @@ static void store_sweep(const char *id, unsigned long number)
         if (!strncmp(e->d_name, STORE_PARTIAL, sizeof(STORE_PARTIAL) - 1) &&
             store_name(e->d_name + sizeof(STORE_PARTIAL) - 1, found, &n) && !strcmp(found, id) && n != number) {
             store_partial(path, sizeof(path), found, n);
-            store_unlink(path);
+            store_erase(path, false);
         }
     if (dir)
         closedir(dir);
+    store_let_go();
 }
 
 static const char *store_download(const struct store_offer *o)
@@ -750,8 +851,7 @@ static const char *store_extra(const char *id, char *const f[])
     /* Copied to the card beside the package: check it and take it over. */
     snprintf(beside, sizeof(beside), DATA "/%s", slash + 1);
     if (!lstat(beside, &st) && S_ISREG(st.st_mode) && (u64)st.st_size == bytes) {
-        store_unlink(partial);
-        if (store_rename(beside, partial))
+        if (!store_rename(beside, partial))
             return SAY_CARD;
     }
     const char *why = store_fetch(f[6], partial, bytes, f[5]);
@@ -759,15 +859,14 @@ static const char *store_extra(const char *id, char *const f[])
         return why;
     int fd = open(partial, O_RDWR | O_CLOEXEC);
     store_change();
-    ok = fd >= 0 && !fsync(fd);
+    ok = fd >= 0 && store_settle(fd);
     if (fd >= 0)
         close(fd);
-    if (ok)
-        unlink(path);
-    return ok && !store_rename(partial, path) && store_sync(APP_DIR) ? NULL : SAY_CARD;
+    return ok && store_rename(partial, path) ? NULL : SAY_CARD;
 }
 
 /* ---- removing ---- */
+/* store_let_go() follows. */
 static bool store_clear(const char *path)
 {
     struct stat st;
@@ -776,7 +875,7 @@ static bool store_clear(const char *path)
     if (lstat(path, &st))
         return errno == ENOENT;
     if (!S_ISDIR(st.st_mode))
-        return !store_unlink(path);
+        return store_erase(path, false);
     DIR *dir = opendir(path);
     bool ok = dir;
     while (ok && (e = readdir(dir)))
@@ -784,8 +883,7 @@ static bool store_clear(const char *path)
             ok = (size_t)snprintf(at, sizeof(at), "%s/%s", path, e->d_name) < sizeof(at) && store_clear(at);
     if (dir)
         closedir(dir);
-    store_change();
-    return ok && !rmdir(path);
+    return ok && store_erase(path, true);
 }
 
 /* The package and what can be fetched again. Settings only when asked, and the
@@ -807,7 +905,7 @@ static const char *store_remove(const char *id, bool settings)
             if (store_name(e->d_name, found, &number) && !strcmp(found, id)) {
                 app_file(path, sizeof(path), id, number);
                 if (gone)
-                    ok &= !store_unlink(path);
+                    ok &= store_erase(path, false);
                 else
                     store_unmount(id, number);
             }
@@ -817,11 +915,12 @@ static const char *store_remove(const char *id, bool settings)
             snprintf(path, sizeof(path), APP_FILES "/%s", id);
             ok = store_clear(path);
             if (settings) {
+                ok &= store_let_go();  /* the settings are on another drive */
                 snprintf(path, sizeof(path), APP_HOMES "/%s", id);
-                ok &= store_clear(path) && (access(APP_HOMES, F_OK) || store_sync(APP_HOMES));
+                ok &= store_clear(path);
             }
         }
-        if (!ok || (!access(APP_DIR, F_OK) && !store_sync(APP_DIR)))
+        if (!store_let_go() || !ok)
             return SAY_CARD;
     }
     const char *why = store_index();
@@ -955,14 +1054,14 @@ static const char *language_download(const char *code, const struct store_langua
         return SAY_CARD;
     if (pread(fd, start, 8, 0) != 8 || memcmp(start, "BIRDLANG", 8))
         why = SAY_DAMAGED;
-    if (!why && fsync(fd))
+    if (!why && !store_settle(fd))
         why = SAY_CARD;
     close(fd);
     language_path(path, sizeof(path), "", code);
-    if (!why && (store_rename(partial, path) || !store_sync(LANGUAGE_DIR)))
+    if (!why && !store_rename(partial, path))
         why = SAY_CARD;
     if (why)
-        store_unlink(partial);
+        store_drop(partial);
     return why;
 }
 
@@ -981,19 +1080,15 @@ static void language_chosen(char code[8])
 
 static const char *language_choose(const char *code)
 {
-    if (!*code) {
-        if (store_unlink(LANGUAGE_CHOSEN) && errno != ENOENT)
-            return SAY_CARD;
-        return store_sync(DATA "/Bird") ? NULL : SAY_CARD;
-    }
+    if (!*code)
+        return store_drop(LANGUAGE_CHOSEN) ? NULL : SAY_CARD;
     if (!language_code_ok(code) || !store_folders(DATA "/Bird/state", 0755))
         return SAY_CARD;
-    int fd = open(LANGUAGE_CHOSEN ".tmp", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-    store_change();
-    bool ok = fd >= 0 && write(fd, code, strlen(code)) == (ssize_t)strlen(code) && !fsync(fd);
+    int fd = store_create(LANGUAGE_CHOSEN ".tmp");
+    bool ok = fd >= 0 && write(fd, code, strlen(code)) == (ssize_t)strlen(code) && store_settle(fd);
     if (fd >= 0)
         close(fd);
-    if (!ok || store_rename(LANGUAGE_CHOSEN ".tmp", LANGUAGE_CHOSEN) || !store_sync(DATA "/Bird/state"))
+    if (!ok || !store_rename(LANGUAGE_CHOSEN ".tmp", LANGUAGE_CHOSEN))
         return SAY_CARD;
     return NULL;
 }
@@ -1008,9 +1103,8 @@ static const char *language_remove(const char *code)
     if (!strcmp(chosen, code) && language_choose(""))
         return SAY_CARD;
     language_path(path, sizeof(path), STORE_PARTIAL, code);
-    store_unlink(path);
+    store_erase(path, false);
     language_path(path, sizeof(path), "", code);
-    if (store_unlink(path) && errno != ENOENT)
-        return SAY_CARD;
-    return store_sync(LANGUAGE_DIR) ? NULL : SAY_CARD;
+    bool gone = store_erase(path, false);
+    return store_let_go() && gone ? NULL : SAY_CARD;
 }

@@ -864,37 +864,6 @@ static void run_volume(int direction) {
         log_text("bird-fixed-controls: volume-spawn-failed\n");
 }
 
-static u64 brightness_raw_target(u64 current, u64 maximum, int direction) {
-    u64 percent;
-    u64 target;
-    u64 raw;
-
-    if (!maximum) return 0;
-    percent = (current * 100U + maximum / 2U) / maximum;
-    if (direction > 0) {
-        if (percent < 1U)
-            target = 1U;
-        else if (percent < 3U)
-            target = 3U;
-        else if (percent < 5U)
-            target = 5U;
-        else
-            target = percent + 5U;
-        if (target > 100U) target = 100U;
-    } else {
-        if (percent > 5U)
-            target = percent - 5U;
-        else if (percent > 3U)
-            target = 3U;
-        else
-            target = 1U;
-    }
-    raw = (target * maximum + 50U) / 100U;
-    if (raw < 1U) raw = 1U;
-    if (raw > maximum) raw = maximum;
-    return raw;
-}
-
 /* The menu cannot see these keys. End its dimming first, so that a step
  * starts from the user's level and not from the dimmed one. */
 static void light_menu(void) {
@@ -913,7 +882,7 @@ static void run_brightness(int direction) {
         log_text("bird-fixed-controls: brightness-read-failed\n");
         return;
     }
-    raw = brightness_raw_target(current, maximum, direction);
+    raw = bird_brightness_step(current, maximum, direction);
     if (write_number(BRIGHTNESS_CURRENT, raw)) {
         u64 percent = (raw * 100U + maximum / 2U) / maximum;
         if (needs_osd_program("Brightness", percent ? percent : 1U))

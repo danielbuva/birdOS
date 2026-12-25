@@ -705,7 +705,10 @@ static u8 chime_mode;     /* 0: silent and still */
 static int haptic_fd = -1;
 static u8 chime_known;    /* the card has said which */
 static u8 clips_on;
-static u8 saver;          /* the screensaver is on the screen */
+/* Something drawn over the menu: the screensaver or the quick panel. */
+#define SAVER_PICTURE 1U
+#define SAVER_PANEL 2U
+static u8 saver;
 static int start_saver(void);
 static void stop_saver(void);
 static void chime(char what);
@@ -715,6 +718,7 @@ static void haptic_tick(void);
 static void clip_stop(void);
 static const char *selected_status = "DIRECT FRAMEBUFFER READY";
 
+#define MENU_SEARCH_IN_PANEL 1
 #include "bird-menu-tree.h"
 
 /* The page of the tree on screen (docs/MENU.md). Its rows are the nodes that
@@ -3630,6 +3634,8 @@ static __attribute__((noinline, minsize)) int load_ui_resume(void) {
         for (u32 i = 0U; i < search_length; i++)
             search_query[i] = state.search_query[i];
         search_run();
+        /* A kid's results wait for the favorites, restored after this. */
+        if (menu_lock == MENU_LOCK_KIDS) state.selection = SEARCH_KEYS;
         if (state.selection != SEARCH_KEYS && state.selection >= search_count)
             goto invalid;
     } else if (state.view == VIEW_SYSTEMS) {
@@ -3992,6 +3998,7 @@ __attribute__((noinline, minsize)) static void restore_frame_resume_snapshot(
     favorite_place_count = state->favorite_place_count;
     for (offset = 0; offset < favorite_place_count; offset++)
         favorite_places[offset] = state->favorite_places[offset];
+    if (menu_lock == MENU_LOCK_KIDS && view == VIEW_SEARCH) search_run();
     if (state->recent_loaded) {
         recent_loaded = 1;
         recent_limit = state->recent_limit;
@@ -7100,6 +7107,8 @@ static void open_recent(void);
 static void move_selection(int direction, u32 steps);
 
 #define EXIT_TO_COLLECTION 0x8000U
+/* Search was opened by the quick panel: B goes back to where that was. */
+static u8 search_from_panel;
 
 /* A place in the menu: a page, a list, a system or an album. */
 static __attribute__((noinline, minsize)) void open_place(u32 item) {
@@ -7133,6 +7142,7 @@ static __attribute__((noinline, minsize)) void open_place(u32 item) {
         }
         selection = 0U;
         if (list == MENU_LIST_SEARCH) {
+            search_from_panel = 0;
             view = VIEW_SEARCH;
             search_open();
         } else if (list == MENU_LIST_PORTS) {
@@ -7253,9 +7263,8 @@ static u32 random_below(u32 count) {
 }
 
 /* X: the highlight goes to a random game. A starts it, X takes another. */
-static __attribute__((noinline, minsize)) void press_random(void) {
-    u32 scope = random_scope(), count;
-    if (scope == RANDOM_NONE) return;
+static __attribute__((noinline, minsize)) void random_pick(u32 scope) {
+    u32 count;
     if (scope == RANDOM_HERE) {
         move_selection(1, 1U + random_below(current_count() - 1U));
         return;
@@ -7276,6 +7285,11 @@ static __attribute__((noinline, minsize)) void press_random(void) {
     reset_selected_text_scroll();
     show_view();
     preserve_early_handoff_state();
+}
+
+static __attribute__((noinline, minsize)) void press_random(void) {
+    u32 scope = random_scope();
+    if (scope != RANDOM_NONE) random_pick(scope);
 }
 
 static __attribute__((noinline, minsize)) int select_current(void) {
@@ -7425,14 +7439,18 @@ static void move_selection(int direction, u32 steps) {
     commit_navigation_batch(&batch);
 }
 
-/* From its tile, or from anywhere with the Menu button. */
-static __attribute__((noinline, minsize)) void open_recent(void) {
+static __attribute__((noinline, minsize)) void remember_origin(void) {
     recent_origin.view = view;
     recent_origin.selection = view == VIEW_MENU ? menu_row[selection] : selection;
     recent_origin.active_system = active_system;
     recent_origin.active_media_category = active_media_category;
     recent_origin.media_section = media_section;
     recent_origin.page = menu_page;
+}
+
+/* From its tile or a row. */
+static __attribute__((noinline, minsize)) void open_recent(void) {
+    remember_origin();
     if (selected_note()) pending_render_invalid |= RENDER_INVALID_PENDING_STATUS;
     view = VIEW_RECENT;
     selection = 0U;
@@ -7461,17 +7479,6 @@ static __attribute__((noinline, minsize)) void return_from_recent(void) {
     (void)leave_empty_list();
 }
 
-/* Menu opens and closes the list. Hidden or empty, the button does nothing. */
-static __attribute__((noinline, minsize)) int toggle_recent(void) {
-    if (view == VIEW_RECENT) return_from_recent();
-    else if (menu_lock != MENU_LOCK_KIDS && recent_limit &&
-             (!recent_loaded || recent_shown())) open_recent();
-    else return 0;
-    show_view();
-    preserve_early_handoff_state();
-    return 1;
-}
-
 static __attribute__((noinline, minsize)) int handle_back(void) {
     u32 node = view_node();
     if (pending_launch.kind == PENDING_LAUNCH_NONE)
@@ -7498,6 +7505,9 @@ static __attribute__((noinline, minsize)) int handle_back(void) {
     }
     if (view == VIEW_RECENT) {
         return_from_recent();
+    } else if (view == VIEW_SEARCH && search_from_panel) {
+        search_from_panel = 0;
+        return_from_recent();
     } else if (favorite_exit && (favorite_exit & 0xffffU) == view_code()) {
         u32 rows;
         view = favorite_exit >> 16 & EXIT_TO_COLLECTION ? VIEW_COLLECTION
@@ -7513,6 +7523,8 @@ static __attribute__((noinline, minsize)) int handle_back(void) {
         selection = find_collection(open_name);
         if (selection >= collection_count) selection = 0U;
         (void)leave_empty_list();
+    } else if (view == VIEW_SEARCH && menu_lock == MENU_LOCK_KIDS) {
+        (void)go_to_menu_page(MENU_NODE_HOME, 0U); /* never to Play */
     } else if (view == VIEW_GAMES && node == MENU_NODE_PLAY_SYSTEMS &&
                (menu_lock != MENU_LOCK_KIDS || favorite_exit)) {
         view = VIEW_SYSTEMS;
@@ -7663,6 +7675,8 @@ static void abandon_input(void) {
     if (input_fd >= 0) sys_close(input_fd);
     input_fd = -1;
 }
+
+#include "bird-quick.h"
 
 /* Left and right go down and up in value on a setting, and move elsewhere. */
 __attribute__((noinline, minsize)) static int event_changes_setting(const struct input_event *event) {
@@ -7852,9 +7866,7 @@ static int handle_event(const struct input_event *event) {
         /* On the press, not the release. Menu is also the brightness chord:
          * see service_power_poll_event(). */
         if (event->code == BTN_MODE) {
-            if (view == VIEW_ADD) close_add();
-            choices_leave();
-            if (toggle_recent()) menu_chord = !menu_press_woke;
+            if (quick_open()) menu_chord = !menu_press_woke;
             return 0;
         }
     }
@@ -7877,6 +7889,9 @@ static int handle_batched_input_event(struct navigation_batch *batch,
     u32 steps;
     int navigation;
 
+    if (saver == SAVER_PANEL)
+        return event->type == EV_KEY && event->value == 1 ? quick_press(event->code)
+                                                          : ACTION_NONE;
     if (saver) {
         navigation = decode_navigation_event(event, &direction, &steps);
         if (navigation == NAVIGATION_EVENT_MOVEMENT ||
@@ -9331,11 +9346,11 @@ __attribute__((noinline, minsize)) static int service_power_poll_event(short rev
             break;
         }
         notice_menu_light();
-        /* Menu was held for a volume key, to change the brightness. The list
+        /* Menu was held for a volume key, to change the brightness. The panel
          * opened with the press, so take that back. */
         if (light_changed && menu_chord) {
             menu_chord = 0;
-            (void)toggle_recent();
+            if (saver == SAVER_PANEL) stop_saver();
         }
         if (power_changed) {
             charging_state = read_charging_state();

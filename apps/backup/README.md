@@ -4,12 +4,9 @@ Saves and save states on a second SD card, from **Manage > Storage > Backup** an
 
 State: tested on a computer with a folder in place of the card. In no build, on no handheld.
 
-**Not copied yet, and the app doesn't say so:** the saves of a game played with [another emulator than the usual one](../../docs/MENU.md#emulator-and-power),
-such as mGBA for Game Boy, and Sega CD saves of the usual one (`scd_*.brm`). RomM, own cloud and Syncthing have the same gap.
-
 | Row | |
 | --- | --- |
-| BACK UP NOW | Copies the saves and states that are new or changed. On a new birdOS card it brings the saves back |
+| BACK UP NOW | Copies every save and state that is new or changed. On a new birdOS card it brings the saves back |
 | AFTER EACH GAME | In the background once the menu is up, only when a card with a backup is in. A new launch ends it |
 | OLDER SAVES | What a backup replaced, 20 for each game, on the birdOS card |
 | BRING BACK SAVE STATES | Those that aren't on this handheld. Never replaces one |
@@ -20,6 +17,7 @@ The card must be exFAT or FAT32. The app adds a folder and touches nothing else:
 
 ```text
 birdOS/saves/GBA/Game.srm         plain files, for any emulator or computer
+birdOS/saves/GB/Game.mgba.srm     the save of an emulator you chose instead of the usual one
 birdOS/states/mgba_p2_s2/GBA/...  as on the birdOS card
 birdOS/players/KEY/saves, states  the same for every other player, with the name in player.json
 ```
@@ -36,6 +34,13 @@ Every [player](../../docs/PLAYERS.md) is backed up, also the guest and those tak
   first backup says who can come back. The first player's saves return by themselves, as before.
 - With several players every save is shown with its name, as in `SARA: Game`, and OLDER SAVES asks whose.
 - Every player's saves are copied before the first save state, so a full card costs states, not saves.
+
+## Several emulators
+
+A game played with [two emulators](../../docs/MENU.md#emulator-and-power) has two saves, and [each is a save of its own](../../docs/SYNC.md#several-emulators):
+copied, compared, asked about and brought back apart, as in `Game (mGBA)`. On a card without that emulator its save comes back too and waits.
+Which emulator you chose is a setting and doesn't come back. If the newer save is another emulator's, the game's next start
+[asks which one to use](../../docs/SYNC.md#several-emulators).
 
 ## How it stays safe
 

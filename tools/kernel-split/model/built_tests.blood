@@ -13,3 +13,5 @@ test "built, message before the timer" { built("built, message before the timer"
 test "built, drivers at once" { built("built, drivers at once", .{ drivers_wait: false }, Expect.Unsafe) }
 test "built, stacks at once" { built("built, stacks at once", .{ kicks: false }, Expect.Unsafe) }
 test "built, no limit for the thread" { built("built, no limit for the thread", .{ thread_limit: false }, Expect.Hangs) }
+test "built, one memory for both" { built("built, one memory for both", .{ own_memory: false }, Expect.Unsafe) }
+test "built, thread does not look again" { built("built, thread does not look again", .{ looks_again: false }, Expect.Unsafe) }
