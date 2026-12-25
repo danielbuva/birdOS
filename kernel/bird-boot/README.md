@@ -4,7 +4,7 @@ birdOS's own step between BL31 and Linux, for the RG34XX-SP only. It is
 meant to take U-Boot proper's place at `0x4a000000`. U-Boot stays behind it
 on the card and starts whenever bird-boot meets something it does not know.
 
-**The next loader file, `43ded73e`,** built 2026-12-25, is on no unit ([below](#the-second-loader-file)).
+**The next loader file is `da698e313fec`,** in two parts, on no unit ([its state](../../docs/LOADER_LOCK.md), [its paths](../../docs/LOADER_PATHS.md)). `43ded73e` ([below](#the-second-loader-file)) is dropped.
 **State: on A for trial**, since 2026-12-24, in the loader file `1c9d2aa6` built from `5939d035` ([below](#on-a)).
 B, C and new cards keep `fe50103b`. Every other card and every other file needs dani's typed yes.
 What came after `5939d035` has only run on the [emulated board](../../tools/cloud/README.md#boot-order-guest).
@@ -48,7 +48,7 @@ starts, otherwise with the card in a reader. **Open:** a fall back to U-Boot fro
 
 ## Leaving while the archive still arrives
 
-**Off in build 21 (`late_archive=0`, neither word), on again in the build that goes with the new loader. It needs a loader file from `43ded73e` on, which no unit has yet: the one
+**Off in build 21 (`late_archive=0`, neither word), on again in the build that goes with the new loader. It needs the next loader file, which no unit has yet: the one
 on A is built from `5939d035` and waits itself.** The card's
 controller needs no processor once it has its list. So bird-boot can start the early archive's read, finish the kernel
 beside it and jump. The archive's 35 ms then pass while Linux starts, which looks at it only 60 ms in. The idea
@@ -191,7 +191,7 @@ back, `leave()` keeps it on while it cleans the data caches, then empties it and
 allows that as long as nothing old is in it. For U-Boot it goes off before the cleaning,
 because U-Boot is moved over this program.
 By count, about 120,000 instructions in `leave()` and Linux's first 29,600 no longer come from RAM one line at a time.
-**Expected 1.5 to 2 ms, not measured.** The emulator has no caches. All its starts pass. In `43ded73e`, on no unit.
+**Expected 1.5 to 2 ms, not measured.** The emulator has no caches. All its starts pass. In `da698e313fec`, on no unit.
 
 ## A smaller kernel file
 
@@ -334,7 +334,7 @@ A normal start never reads U-Boot, so the place costs nothing. The file grows to
 
 ### The second loader file
 
-`43ded73e08f6886649e0d983d67115470909f9ed4c7f935b06f625486389a83b`, 943,616 bytes, **written nowhere** (2026-12-25). First stage, BL31 and U-Boot from `54a412806`,
+`43ded73e08f6886649e0d983d67115470909f9ed4c7f935b06f625486389a83b`, 943,616 bytes, **written nowhere and dropped** (2026-12-25), as `da698e313fec` has all of it. First stage, BL31 and U-Boot from `54a412806`,
 the build on the Mac, bird-boot by GCC 13.3 from the commit that added this section. `items` as next-b, then `spl:card-session,small-kernel,bird-boot`. New in it:
 
 - The first stage keeps the boot ROM's card session, about 10 ms (E), under the 16 s watchdog. A session that hangs is not tried again in the next start.

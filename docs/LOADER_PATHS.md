@@ -104,5 +104,5 @@ It may come back to the locked part or restart. The [agreement](LOADER_LOCK.md#t
 ## Open
 
 - [The model](../tools/loader-model/README.md) has the three crashes of the locked part in it and agrees: at most 12 starts without a person.
-- The emulated screen said twice, in some 300 starts, that U-Boot's first command came 2 ms too early after its reset. U-Boot waits by the clock and reads right, and 81 repeats with the emulator's clock written down beside it were all clean.
-  So the cause isn't known. Each time it was U-Boot's part, which is on every unit today.
+- The emulated screen said twice, in some 400 starts, that U-Boot's first command came 2 ms too early after its reset. U-Boot waits by the clock and reads right, and 81 repeats with the emulator's clock written down beside it were all clean.
+  So the cause isn't known, and nobody looks for it now. Each time it was U-Boot's part, which is on every unit today.
