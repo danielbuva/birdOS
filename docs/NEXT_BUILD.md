@@ -66,7 +66,7 @@ measured speed, "handheld" is a unit. Nothing with "no" in the last column goes 
 | Change | Price against 20 | How known | dani agreed |
 | --- | --- | --- | --- |
 | Save carry-over | one lookup that finds nothing at each game start; the program itself only runs after a switch | counted | told |
-| Saves safe from a power cut on a new file (`exfat-new-file.patch`) | one small card write more for each save: behind the menu after a game, but part of the wait at a power off inside a game | counted; time not measured, 1 to 3 ms by estimate; asked its thread whether it can go | **no** |
+| Saves safe from a power cut on a new file (`exfat-new-file.patch`) | none in writes: the same 534 card writes for the same saves. **Owed before the freeze:** it holds the card's one lock while it writes, so a save in the middle of a game could hold up a game that loads. The change is on its way | counted; time not measured ([P4b](HANDHELD_CHECKS.md)) | nothing to agree to |
 | Quick panel and patch rows in the menu program | 2.5 KB more in the early archive, about 0.1 ms | counted, estimate | **no** (inside the 370 KB saved below) |
 | Supervisor's new notices | 4 KB more in the file every start reads and hashes, about 0.2 ms; a few lookups in RAM at each start and game | counted, estimate | **no** (same) |
 | `start-look` | one lookup that finds nothing at power off | counted | **no**, far below 0.1 ms |
@@ -115,4 +115,5 @@ SYSTEM now. The rule: what only a background job uses never goes into `bird/`.
 3. This page's runs again on the real files, and with the emulator parts and their updater once on `main`.
 4. dani's word on the prices marked **no** that remain.
 5. First starts of the new kernel from memory on A, then the [checks owed](HANDHELD_CHECKS.md) for features that are on.
-6. The known limits in [ALPHA](ALPHA.md) that this build fixes come out only when it is installed.
+6. The exFAT patch without a lock held during its writes (see Prices), read once more by the supervisor.
+7. The known limits in [ALPHA](ALPHA.md) that this build fixes come out only when it is installed.
