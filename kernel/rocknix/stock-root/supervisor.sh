@@ -956,11 +956,15 @@ port_notice() { # port started result
 # game that played longer than this, or that was stopped, returns as before, and
 # so does 76: a card or part is missing and bird-scope has said it (bird-run.h).
 GAME_NOTICE_PROGRAM=${BIRD_GAME_NOTICE_PROGRAM:-/usr/bin/bird-ask}
+GAME_NOTICE_CARD=${BIRD_GAME_NOTICE_CARD:-/storage/bird-data}
 game_notice() { # result kind seconds
 	case "$2:$1" in [1245]:1|[1245]:13[24569]) ;; *) return 0 ;; esac
 	[ "$3" -le 10 ] && [ ! -s "$PORT_NOTICE" ] && [ -x "$GAME_NOTICE_PROGRAM" ] || return 0
-	/usr/bin/timeout 60s "$GAME_NOTICE_PROGRAM" message 'GAME DID NOT START' \
-		'Its file may be damaged, or be of a kind this system cannot read.' >/dev/null || :
+	local why='Its file may be damaged, or be of a kind this system cannot read.' free=
+	# A new game makes its save folders first, and a full card has no room for them.
+	free=$(stat -f -c %a "$GAME_NOTICE_CARD" 2>/dev/null) || free=
+	[ "${free:-9}" -gt 8 ] || why='The card is full. Delete something you no longer need and try again.'
+	/usr/bin/timeout 60s "$GAME_NOTICE_PROGRAM" message 'GAME DID NOT START' "$why" >/dev/null || :
 }
 
 # A game chosen before this shell was there may run already, owned by
