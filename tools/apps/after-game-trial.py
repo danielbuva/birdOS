@@ -131,6 +131,8 @@ def main():
     commands.add_parser("report").add_argument("out", type=Path)
     commands.add_parser("restore")
     args = parser.parse_args()
+    if args.command != "report" and not {"BIRD_USB_SLOT", "BIRD_BENCH_USB"} & set(os.environ):
+        raise SystemExit("name the handheld first: BIRD_USB_SLOT, or BIRD_BENCH_USB for its own wrapper")
     if args.command == "run":
         run(args)
     elif args.command == "report":
