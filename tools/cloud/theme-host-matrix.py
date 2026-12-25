@@ -248,6 +248,31 @@ def main():
                     row['tour_coverage'] = coverage(tour_obs)
                     if not tour_obs:
                         raise RuntimeError('no observed launcher state in normal tour')
+                    # These four authored tours used to mistake the Quit tile
+                    # for Manage when optional home rows were absent. Guard
+                    # the meaning of the checkpoints, not just their count.
+                    menu_checkpoints = {
+                        'amber': {'03-play': 'PLAY', '09-manage': 'MANAGE',
+                                  '10-appearance': 'MANAGE_APPEARANCE',
+                                  '11-value-changed': 'MANAGE_APPEARANCE', '16-home-again': 'HOME'},
+                        'artbook': {'manage': 'MANAGE', 'appearance': 'MANAGE_APPEARANCE',
+                                    'setting': 'MANAGE_APPEARANCE', 'play': 'PLAY', 'home-end': 'HOME'},
+                        'birdcube': {'07-play': 'PLAY', '13-manage-screen': 'MANAGE',
+                                     '14-appearance': 'MANAGE_APPEARANCE', '15-value-changed': 'MANAGE_APPEARANCE'},
+                        'familiar': {'03-play': 'PLAY', '09-manage': 'MANAGE',
+                                     '10-appearance': 'MANAGE_APPEARANCE', '11-value': 'MANAGE_APPEARANCE'},
+                    }.get(look, {})
+                    if menu_checkpoints:
+                        if not re.search(r'^filmed \d+ frames$', log, re.M):
+                            row['tour_unverified'] = 'tour did not finish on the menu'
+                        nodes = {name: int(value) for name, value in re.findall(
+                            r'^#define MENU_NODE_(\w+) (\d+)U$', (repo / 'launcher/menu.generated.h').read_text(), re.M)}
+                        by_label = {entry['label']: entry for entry in tour_obs}
+                        for label, node in menu_checkpoints.items():
+                            entry = by_label.get(label)
+                            if entry is None or entry['view'] != 0 or entry['menu'] != nodes[node]:
+                                row['tour_unverified'] = f'{label}: expected menu {node}'
+                                break
                     # A few looks begin inside Play rather than on Home. The
                     # actual first named checkpoint distinguishes those routes;
                     # always verify real game-view and exact path afterward.

@@ -2,10 +2,10 @@
 900 r
 900 r
 600 p home-read
-700 r
-700 r
-700 r
-900 r
+700 l
+700 l
+700 l
+900 l
 600 p home-manage
 900 a
 600 p manage
@@ -14,7 +14,8 @@
 700 d
 900 a
 600 p appearance
-900 d
+900 u
+900 a
 600 p setting
 900 b
 900 b

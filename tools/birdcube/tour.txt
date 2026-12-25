@@ -30,8 +30,7 @@
 600 b
 600 b
 900 d
-900 d
-800 l
+900 r
 900 r
 900 p 12-manage
 600 a
@@ -41,6 +40,7 @@
 400 d
 500 a
 900 p 14-appearance
+600 u
 600 a
 900 p 15-value-changed
 700 b
