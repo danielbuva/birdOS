@@ -470,6 +470,22 @@ shrunk to half and less, and the fade between copies of a texture, where the lar
 **Build the exact core from an empty tree with `HAVE_THR_AL=1`.** One built first without it still takes the name
 `angrylion` and answers with Glide64. The check now refuses such a core.
 
+## Beside build 19's pictures on C
+
+Every scene was laid beside the same one from build 19's core (December 25). A picture judged alone had looked right in
+most of these. Each fault was then rebuilt in a cartridge of our own, repaired and checked on x86.
+
+| Seen in | Cause | Repair | On C |
+| --- | --- | --- | --- |
+| BattleTanx - Global Assault, Vigilante 8, Castlevania: haze too weak | gln64 took the haze for 256ths of its strength, it is counted in 255ths | [parallel-haze](../../system/parallel-haze.patch) | owed |
+| BattleTanx, Choro Q 64 2: rings around every dot of a sign | gln64 smoothed pictures that are laid out dot for dot | [parallel-dots](../../system/parallel-dots.patch) | right in Choro Q |
+| ISS 2000: boxes with parts missing | gln64 held a texture to its edge for a rectangle and never let go | [parallel-wrap](../../system/parallel-wrap.patch) | owed |
+| Found on the way | gln64 mirrored what was laid out exactly twice | [parallel-twice](../../system/parallel-twice.patch) | |
+| Choro Q 64 2 with GLideN64: torn signs | GLideN64 took the frontend's row length for its own | [parallel-rows](../../system/parallel-rows.patch) | owed |
+
+The first four are scenes of [check-n64-commands.py](../../cloud/check-n64-commands.py), the last is
+[check-n64-rows.py](../../cloud/check-n64-rows.py).
+
 ## Lists without a graphics program
 
 A few games write a list's place into the drawing chip's own registers and sleep until its signal comes. glN64 compared the
