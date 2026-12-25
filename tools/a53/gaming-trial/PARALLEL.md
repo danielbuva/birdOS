@@ -561,6 +561,15 @@ Also open: the console blends the corners' colours evenly across the screen. gln
 which differs on large shapes that reach close to the camera. GLideN64 blends evenly, and is off only where such a shape was
 cut behind the camera. The shapes themselves are right in all three (150 random ones with corners behind the camera).
 
+## The crash that build 19's emulator had
+
+Three times on C (Yoshi's Story after 16 s, Majora's Mask after 34 s, Shadows of the Empire after coming back) the
+emulator of builds 17 and 19, Mupen64Plus-Next, ended in play with a bad read. The return address and the length in the
+registers name the place: `wrDrawArrays` in its GLideN64's threaded drawing copies `(count + 1)` vertices where there are
+`count`, 19 for 18 and 28 for 27. Where a list ends at the edge of its memory, the one too many isn't there. Any game of that
+core could meet it. The core of build 20 has an older GLideN64 without that layer, and the function isn't in it (searched in
+its symbols and disassembly).
+
 ## Lists without a graphics program
 
 A few games write a list's place into the drawing chip's own registers and sleep until its signal comes. glN64 compared the

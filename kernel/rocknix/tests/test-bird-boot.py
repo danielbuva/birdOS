@@ -333,6 +333,21 @@ class BirdBoot(unittest.TestCase):
             with self.assertRaises(AssertionError):
                 package['join'](loader, bad[0], tree, bad[1])
 
+        # The name that Linux reads is in the loader file, or in START beside it. Never in both, never in none.
+        name = b'bird-boot 1\0'
+        named = program[:-len(name)] + name
+        for inside, start, fine in ((named, None, True), (program, name, True), (named, name, False),
+                                    (program, None, False), (program, b'another', False)):
+            with self.subTest(start=start, fine=fine), tempfile.TemporaryDirectory() as folder:
+                folder = Path(folder)
+                for file, data in (('loader.bin', loader), ('bird-boot.bin', inside), ('bird-boot.dtb', tree), ('uboot.bin', proper)):
+                    (folder / file).write_bytes(data)
+                if start:
+                    (folder / 'START').write_bytes(start)
+                done = subprocess.run([sys.executable, '-B', BOOT / 'package.py', 'join', folder / 'loader.bin', folder, folder / 'new.bin'],
+                                      capture_output=True)
+                self.assertEqual((done.returncode == 0, (folder / 'new.bin').exists()), (fine, fine), done.stderr)
+
 
 def fit(parts):
     """A minimal FIT with its data behind it, as build.sh packs a loader."""
