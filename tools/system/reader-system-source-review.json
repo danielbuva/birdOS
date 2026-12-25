@@ -61,18 +61,19 @@
     "evidence": [
       "tools/system/reader.sh: pinned archive recipe",
       "providers/koreader-base.tgz:thirdparty/libarchive/CMakeLists.txt, sha256:4a5f65d7927c3a1516a21e50196dc0f378675fe87df3c74ec0e10064a18dd88f",
-      "providers/reader-libarchive.tar:COPYING, sha256:b2cdf763345de2de34cebf54394df3c61a105c3b71288603c251f2fa638200ba",
-      "providers/reader-libarchive.tar:libarchive/archive_blake2.h, sha256:23f9d734a79558f0bd8bba5d0b742e65865b6deb003be39cea8ba8806de321bb",
-      "providers/reader-libarchive.tar:libarchive/archive_read_support_filter_compress.c, sha256:c7fb5bd1d8a597fef6c78bf0429f96ffd1baae5ff5d2057ab5c3dcea5dfaae16",
+      "providers/reader-libarchive.tar:COPYING, sha256:30e556b3959e3985d66efefec5eaac51d4995053caa1d3cffe6eb916f146f229",
+      "providers/reader-libarchive.tar:libarchive/archive_blake2.h, sha256:f6cbec059ad25b02a1d885c6089a0a907b1d0400bdcc5daa03560cb89e71a7af",
+      "providers/reader-libarchive.tar:libarchive/archive_read_support_filter_compress.c, sha256:35d7a4e9863ede41acf271fefcdf1a7b753513590e7038b41504640e3f845ee6",
       "providers/koreader-base.tgz:thirdparty/libarchive/android.patch, sha256:667b3532c8c5f6003697a9922f517a0c6c187b438f0f29bd8394337d1a2233ab",
       "Android-only header move also not selected for Linux; actual BLAKE2 choice and per-file notices need exact candidate match"
     ],
     "license": "BSD-2-Clause base notice; BSD-3-Clause Regents, public-domain and Blake2 CC0-1.0/OpenSSL/Apache-2.0 choices; build-script notices vary",
     "patches": [
-      "koreader-base.tgz:thirdparty/libarchive/android.patch (Android only; not applied)"
+      "koreader-base.tgz:thirdparty/libarchive/android.patch (Android only; not applied)",
+      "tools/system/reader.patch (thirdparty/libarchive/CMakeLists.txt: 3.8.12 in place of 3.7.9)"
     ],
     "restriction": "none-recorded",
-    "sha256": "ed8b5732e4cd6e30fae909fb945cad8ff9cb7be5c6cdaa3944ec96e4a200c04c"
+    "sha256": "eee4c0cd98fd69ca77fa1d8aaca8fc5ecbb93551f3f577ab4fa81cee86faa950"
   },
   "providers/reader-libressl.tar": {
     "evidence": [

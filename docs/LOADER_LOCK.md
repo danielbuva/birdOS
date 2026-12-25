@@ -14,7 +14,7 @@ or runs on a unit.** `43ded73e` itself has not been written to one either.
    rest as a file of each build, replaced by ordinary updates. It costs no time and even saves about 1.5 ms (E).
 2. **Then only the first stage and BL31 have to be final.** What is left there is 3 to 4 ms (E), all in the first stage, listed as F1 to F5.
 3. **Everything larger is on the other side of that line:** about 35 ms from the late archive, the kernel split, denser packing.
-4. **One choice is dani's:** [deep sleep](#deep-sleep-what-it-really-costs). The kind we have planned costs a start nothing. The deeper kind can't be added after the lock.
+4. **Both kinds of [deep sleep](#deep-sleep-what-it-really-costs) stay possible** (dani, 2026-12-25), off: a hook in BL31 for free and an opening in the first stage for 0.15 ms (E).
 
 ## Into the final loader
 
@@ -24,8 +24,10 @@ or runs on a unit.** `43ded73e` itself has not been written to one either.
 | F2 | **No eMMC code in the first stage** ([`spl:sd-only`](BOOT_ROM.md#could-the-first-stage-be-smaller), written), and a header that names the shorter length | 0.4 ms (R for the bytes) | Low. All card replays pass. New is only the length | The ROM under [brom.py](../kernel/uboot-fast/check/brom.py) with the exact file, then the ROM's own time marks on A |
 | F3 | **One read for BL31 and bird-boot, from fixed places,** instead of five reads through a general image format. Our packer writes the places into the first stage | 1 ms for four commands, 0.8 for 4.5 KB less in the ROM's read (E) | Medium: a new way to load, where a fault means a dark unit | The linked replays with each piece missing, late or damaged. If it isn't clean, F3 stays out and the rest goes ahead |
 | F4 | **No error texts for the serial pads** in the first stage | 0.6 ms (E), about 3.5 KB | Low. The notes in on-chip memory stay. Nobody has pads soldered | Same replays, same register trace for RAM |
-| F5 | **The 16 s watchdog from the first instruction on,** at every start and not only when the card's session is kept | 0. For safety: today a first stage that hangs stays dark | Low | [Loader model](../tools/loader-model/README.md) and the replays |
+| F5 | **The 16 s watchdog from the first instruction on,** at every start and not only when the card's session is kept. Not in a USB recovery start, and at most three times in a row, or a broken card would restart for ever. It counts a failed memory set-up too, which today restarts twice a second without end | 0. For safety: today a hang in the first stage **or in BL31** stays dark | Low | [Loader model](../tools/loader-model/README.md) and the replays |
 | F6 | **BL31 that can deep sleep,** without the sleep program in it | 0, [see below](#deep-sleep-what-it-really-costs) | Low while switched off | BL31's map with and without it, power off and restart on A |
+| F7 | **[An opening](#an-opening-for-the-deeper-kind) for the deeper sleep's wake** | costs 0.15 ms (E) | Low while nothing sets the word | Replays with the word unset, set, and set with a bad program |
+| F8 | **Images that can't be read twice are read from the loader's second copy.** Found by the [map of the failures](LOADER_PATHS.md). Only with the second copy, with a checksum on that path alone | 0. For safety: without it the second copy helps only if the first stage itself is damaged | Low: runs only where today's start stops | Replays with each image unreadable in one copy and in both |
 
 F2 to F4 are separate items, so each can fall out alone. The RAM code stays byte for byte the source it is, and its register trace must not change.
 Also in the final file, by the thread that works on safety: the fallback for a build that hangs, and the second copy of the loader.
@@ -68,6 +70,8 @@ The one thing that is frozen between the two. Agreed on 2026-12-25 with the thre
 - **No file, a damaged or a refused one:** at the trial start of a new build the previous build at once, with its own `START`. Otherwise U-Boot. The updater arms a trial
   only when the old build has a `START`.
 - **`START` never writes the count or the fallback's word.** Every build made after the split carries `bird.unfinished=1`, and its Linux clears both.
+- **One bit in the head says "U-Boot can't start this kernel".** Then an unfinished start tries `START` again instead of U-Boot, as often as the count allows and never without end.
+- **A selector that can't be read:** the other selector is tried before U-Boot.
 - **The checksum uses the processor's own CRC-32 instruction,** eight bytes at a time.
 - **Half written:** can't be reached, as the updater writes the selector last. The checksum is for a card that forgot something.
 - **Trials need no loader write:** a new `START` can be tried on a unit from memory, like the lab builds today.
@@ -117,15 +121,15 @@ With F1 these need no decision before the lock. Without F1 every one of them wou
 
 ## Deep sleep: what it really costs
 
-**Two kinds, and the lock treats them differently.** Neither is ready, and trying either needs dani's own yes.
+**Two kinds, and the lock treats them differently.** Neither is ready, and a trial of either needs dani's own yes.
 
 | | RAM asleep, power chip on ([planned](DEEP_SLEEP.md)) | Almost everything off |
 | --- | --- | --- |
 | Battery | 3 to 4% an hour elsewhere, unmeasured here | 0 to 0.1% an hour elsewhere |
 | Opening the lid wakes it | Yes | No, only the power button |
 | In the loader | BL31 | BL31 **and the first stage**, which has to bring RAM back without erasing it |
-| Cost at every start | [0.9 ms as designed](DEEP_SLEEP.md#what-the-larger-loader-costs-at-every-start), **about 0 in the form below** | Not known. The first stage would get larger and its RAM code would change |
-| After the lock | Can still come, if F6 is in | **Can't come without a new loader** |
+| Cost at every start | [0.9 ms as designed](DEEP_SLEEP.md#what-the-larger-loader-costs-at-every-start), **about 0 in the form below** | **About 0.15 ms** as an [opening](#an-opening-for-the-deeper-kind), 1.5 with all of it in the first stage (E) |
+| After the lock | Can still come, if F6 is in | Can still come **only if the opening is in** |
 
 **The 0.9 ms can go.** 18,904 of BL31's 20,480 extra bytes are the program that runs while RAM sleeps. Nobody needs it at a start. Linux can put it into BL31's reserved memory
 just before it sleeps, and BL31 checks it there. BL31 with everything but that program is **exactly as long as without deep sleep** (built here with GCC 13.3:
@@ -133,9 +137,59 @@ just before it sleeps, and BL31 checks it there. BL31 with everything but that p
 Without it, or with a damaged one, BL31 has to refuse the sleep. Neither the hand-over nor that check is written. The Mac's compiler lays BL31 out differently: if the
 remaining code misses its page there, the price is 4 KB, 0.17 ms.
 
-**My advice:** F6 in, off. Leave the second kind out: it changes the RAM code, which is the one part nobody wants to touch, and the lid would no longer wake the handheld.
+### An opening for the deeper kind
+
+dani, 2026-12-25: what does it cost? Worked out from [nuubOS's patches](https://github.com/baf93/nuubOS/tree/7be237d/patches/u-boot/platform/h700) (0003 and 0007) and our
+first stage. Nothing built. nuubOS puts the wake into the first stage: the power key starts the unit from cold, the first stage finds a word in the clock chip, sets
+the RAM controller up without erasing RAM, and jumps back into BL31.
+
+| Where the wake code lives | First stage | Every ordinary start | RAM code of an ordinary start |
+| --- | ---: | ---: | --- |
+| nuubOS's way: conditions inside the RAM code | about +1 KB | 0.2 ms (E) | Changed, though it should write the same values |
+| A second copy beside it | about +9 KB (R: today's is 7.2 KB, with tables) | 1.5 ms (E) | Same |
+| **An opening:** with the word set, read a program from the card into **on-chip memory**, check it, run it | **under 1 KB** (E) | **0.15 ms** (E), one register read and the bytes | **Same source and register trace. All wake code is in the build's own files** |
+
+- **Nothing overwrites the sleeping RAM,** because the program never goes there. The system notes the program's place on the card in the clock chip before it sleeps.
+  The read goes on from the card session the ROM leaves. Without one the wake is given up.
+- **The way into this sleep comes with a build too,** if BL31 runs a program handed over by Linux, as in F6. So F6 should take any such program, not only the planned one.
+- **Never dark:** the word is cleared before anything else, so there is one try, under the watchdog. Any failure is an ordinary start. What was in RAM is lost, as with an empty battery, so
+  the game's position has to be on the card before the sleep.
+- **Damaged memory can't be ruled out, only found.** nuubOS had flipped bits after wakes: games crashed within 1 to 3 minutes, until it kept every trained value.
+  Our RAM code is U-Boot's, not theirs. The [planned kind's program](DEEP_SLEEP.md#what-it-is) repeats it without erasing RAM and is used on ROCKNIX, but with the chip's own supply on. A checksum over the memory in use at each wake would find it, for up to a second of wake time (E).
+- **Work:** the opening is small, and that program is a good part of the wake. The rest is large: nuubOS's part in BL31 is 1,100 lines, and clocks, pins, display, sound and sticks each have to be written back.
+- **Tests:** about 15 to 20 trials on a unit, among them 100 wakes with hashed memory, a whole night, and other temperatures. **Unless the clock's alarm turns out to work, somebody has to press the power button each time.**
+  It also writes the power chip's sleep registers, which needs dani's yes. Units with the other RAM type can't be tried here.
+
+**Rules the model of the split, F5 and the opening found** (2026-12-25, before any code):
+
+- **F5 counts to three.** With one watchdog in a row, switching off during the first stage and one hang after it are enough to stay dark. The low byte of the first stage's own word
+  in `0x07000118` counts, `0x42435301` to `03`.
+- **That word is written only when the unfinished count is 0.** Over a count it would wipe it, and a `START` that hangs would be tried for ever. With a count there, the watchdog starts and nothing is written.
+- **The wake program clears the first stage's own word first, and only that word, never a count.** A wake doesn't pass bird-boot, which clears it otherwise. The watchdog runs until Linux has it back.
+- **The wake program checks that RAM is whole and that the card is the same with the same contents.** Linux remembers the old folders, so a card changed on a computer meanwhile could damage saves.
+  Any difference is an ordinary start. The planned kind has the same question.
+
+**Decided (dani, 2026-12-25): both kinds, off until each is proven, and a person can choose.** F6 and the opening go into the final loader as two items, 0.15 ms together (E). Either falls out alone if its
+checks fail. No wake program now, and no trial of either kind without dani's yes to exactly that file.
+
+**The opening's two words** in the clock chip: `0x07000104` says wake, `0x07000108` is the program's sector. Length and checksum are in the program's own head. No one else uses them: not the ROM, the
+unfinished count (`118`), the trial word (`11c`), the launcher (`100`), the crash log or the planned kind's own notes. The wake word is cleared before anything is read. A wrong or old word, no program, or a bad checksum end in an ordinary start.
+
+**In stages while the lid is shut:** possible. From the planned kind the clock already wakes the unit [once an hour](DEEP_SLEEP.md#policy) with the screen off, by design and untried here. That wake can decide to go deeper.
+What can follow the deeper kind is below. First measure what the planned kind loses in an hour: near 1% nobody needs the deeper one.
+
+**Can the deeper kind end by switching off?** (dani, 2026-12-25; from documents, nothing tried.) Yes for a low battery, open for a timer.
+
+- **Known:** in that sleep the power chip wakes the unit from its own events. nuubOS leaves two on: the power button and the lower battery warning, which can be set from 0 to 15%
+  ([AXP717 datasheet](https://dl.100ask.net/Hardware/MPU/R818-DshanPI-ROSx/AXP717_Datasheet_V1.0_en.pdf), `1BH`, `40H`). The wake program can read which it was (`48H`) and switch off instead of waking.
+- **Known:** the power chip has no clock that could wait for hours. Its only general timer is a watchdog of up to 128 s.
+- **Likely:** the main chip's clock keeps running and has an alarm that can "wake external devices" (H616 manual). The power chip wakes when its interrupt line is held low for 4 ms (`25H` bit 5), and
+  it can even start from off after 16 ms if the factory left that on. Not known: whether the alarm pulls that line on this board. [Check K3](../apps/clock/README.md#on-a-handheld) tells the off case: set an alarm, power off, see if it starts.
+  A yes there proves the wire. A no leaves the sleep case open, because the factory setting could be the reason.
+- **Without any of it:** the planned kind wakes once an hour and can choose to switch off itself, so the order can be planned kind, then either the deeper one or off.
+- **Worth it?** nuubOS lost 0 to 1% in 8.6 hours in this sleep. Switching off adds little beyond a safe end at a low battery, and the wake after it is a whole start. The locked part needs nothing extra for any of this.
 
 ## What the lock then means
 
 Locked: first stage, BL31, the first part of bird-boot, U-Boot behind it. Before that, the final file needs its [map](LOADER_WEB.md), all replays, the complete emulated
-starts of the signed build, the card-cut trial, and clean starts on A, then B, then C. The candidate has them only in part, and F1 to F6 make a new file.
+starts of the signed build, the card-cut trial, and clean starts on A, then B, then C. The candidate has them only in part, and F1 to F7 make a new file.
