@@ -25,7 +25,7 @@ PLAY = r'''static int play(struct game *g, struct scope *s)
 {
     int gate[2], status;
     (void)s;
-    if (g->app && !kiosk_wait(g))
+    if (kiosk(g) && !kiosk_wait(g))
         return 98;
     if (pipe2(gate, O_CLOEXEC))
         return 97;
@@ -174,6 +174,77 @@ with tempfile.TemporaryDirectory(prefix="bird-open.") as tmp:
         print(f"ok - {what}")
     assert card.open("reader\n", "app") == "app"
     print("ok - an app")
+
+    # DSperate, the second emulator for DS (bird-dsperate.h). No build has it yet: the program is the switch.
+    ds, options = roms + "/NDS/A Game.nds", "--saves {} --states /storage/roms/savestates/nds/dsperate /{}"
+    first = "dsperate --defaults /usr/share/dsperate/birdos.ini --default ui.language={} --default user.language={} "
+
+    def play(saves="/storage/roms/NDS", ui="en", number=1, want=0):
+        (card.top / "run/bird/kiosk-ready").unlink(missing_ok=True)
+        opened = card.open(f"1\n-\nNAME\n{card.top / ds}\n", want=want)
+        if want:
+            assert opened is None, opened
+            return
+        assert opened == first.format(ui, number) + options.format(saves, ds), opened
+        assert not (card.top / "run/bird/kiosk-ready").exists(), "a compositor started"
+
+    (card.top / "usr/bin").mkdir(exist_ok=True)
+    card.put("usr/share/dsperate/birdos.ini")
+    card.put("usr/bin/dsperate", f'#!/bin/sh\necho "dsperate $*" >"{tmp}/opened"\nenv >"{tmp}/env"\n').chmod(0o755)
+    choices = card.put("storage/bird-data/Bird/state/play-choices", f"system:NDS\t-\tsaver\n")
+    assert card.open(f"1\n-\nNAME\n{card.top / ds}\n") == f"start_drastic.sh /{ds}"
+    print("ok - DraStic stays the usual one")
+    choices.write_text("system:NDS\tdsperate\t-\n")
+    play()
+    given = (card.top / "env").read_text().splitlines()
+    assert "SDL_VIDEODRIVER=kmsdrm" in given and "XDG_CONFIG_HOME=/storage/.config" in given
+    assert not [line for line in given if line.startswith(("WAYLAND_DISPLAY=", "J_CONF="))]
+    # Settings meant for DraStic's starter don't concern it, and it needs no compositor's files.
+    settings = card.top / "storage/.config/system/configs/system.cfg"
+    before = settings.read_text()
+    settings.write_text(before + "nds.cpugovernor=ondemand\n")
+    play()
+    settings.write_text(before)
+    choices.write_text(f"system:NDS\tdsperate\t-\n{card.top / ds}\tdrastic\t-\n")
+    assert card.open(f"1\n-\nNAME\n{card.top / ds}\n") == f"start_drastic.sh /{ds}"
+    print("ok - DSperate when it is chosen, without a compositor")
+    choices.unlink()
+    (card.top / "storage/bird-data/DraStic").rename(card.top / "drastic-away")
+    play()
+    print("ok - DSperate when there is no DraStic")
+    state = card.top / "storage/bird-data/Bird/state"
+    for code, number in (("fr", 2), ("es", 5), ("ja", 1)):
+        (state / "language").write_text(code + "\n")
+        play(ui=code, number=number)
+    (state / "game-language").write_text("off\n")
+    (state / "language").write_text("de\n")
+    play(ui="de")
+    (state / "language").unlink()
+    (state / "game-language").unlink()
+    print("ok - DSperate speaks the menu's language")
+    # The save is where DraStic has it.
+    backup = card.top / "storage/.config/drastic/backup"
+    backup.parent.mkdir(parents=True, exist_ok=True)
+    backup.symlink_to(card.top / "storage/roms/NDS")
+    play("/storage/.config/drastic/backup")
+    backup.unlink()
+    card.put("storage/.config/drastic/backup/A Game.dsv", "old")
+    play("/storage/.config/drastic/backup")
+    other = card.put("storage/roms/NDS/A Game.dsv", "new")
+    play(want=1)
+    other.unlink()
+    (backup / "A Game.dsv").unlink()
+    backup.rmdir()
+    print("ok - DSperate and DraStic have one save, and two that differ start nothing")
+    who = card.put("run/bird/player", "ana\n")
+    play("/storage/bird-data/Bird/players/ana/nds")
+    assert f"XDG_CONFIG_HOME={tmp}/storage/.config/bird-players/ana" in (card.top / "env").read_text().splitlines()
+    who.write_text("-\n")
+    play(want=1)
+    who.unlink()
+    print("ok - another player has saves and settings of their own")
+    (card.top / "drastic-away").rename(card.top / "storage/bird-data/DraStic")
+    (card.top / "usr/bin/dsperate").unlink()
 
     # In a build with parts these paths lead nowhere until the part is attached. Nothing can be
     # attached here, so each has to name its own part. A book went on without, and never opened.

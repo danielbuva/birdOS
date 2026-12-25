@@ -1,0 +1,290 @@
+diff --git a/src/frontend/sdl/CMakeLists.txt b/src/frontend/sdl/CMakeLists.txt
+index 7ffb30e0..5b888d79 100644
+--- a/src/frontend/sdl/CMakeLists.txt
++++ b/src/frontend/sdl/CMakeLists.txt
+@@ -33,6 +33,17 @@ if(DSPERATE_NET)
+   target_link_libraries(dsperate PRIVATE dsperate_net)
+   target_compile_definitions(dsperate PRIVATE DSPERATE_NET=1)
+ endif()
++# birdOS's volume bar and its menu inside a game: the folder with bird_host.[ch] and birdOS's game-menu.h, bird-menu-plane.h and
++# bird-plane-find.h. Needs libdrm.
++set(DSPERATE_BIRDOS "" CACHE PATH "birdOS's part of DSperate (empty: built without)")
++if(DSPERATE_BIRDOS)
++  find_package(PkgConfig REQUIRED)
++  pkg_check_modules(BIRD_DRM REQUIRED libdrm)
++  target_sources(dsperate PRIVATE ${DSPERATE_BIRDOS}/bird_host.c)
++  target_include_directories(dsperate PRIVATE ${DSPERATE_BIRDOS} ${BIRD_DRM_INCLUDE_DIRS})
++  target_link_libraries(dsperate PRIVATE ${BIRD_DRM_LIBRARIES})
++  target_compile_definitions(dsperate PRIVATE DSPERATE_BIRDOS=1)
++endif()
+ target_sources(dsperate PRIVATE gpu_present.cpp video/present_vk_import.cpp)
+ if(DSPERATE_VULKAN AND DSPERATE_VULKAN_INCLUDE)
+   target_include_directories(dsperate PRIVATE ${DSPERATE_VULKAN_INCLUDE})
+diff --git a/src/frontend/sdl/display.h b/src/frontend/sdl/display.h
+index fb94ae5e..cde51136 100644
+--- a/src/frontend/sdl/display.h
++++ b/src/frontend/sdl/display.h
+@@ -326,6 +326,7 @@ public:
+   void panel_pacing(bool on) { if (out_) out_->panel_pacing(on); }
+   bool panel_wait() { return out_ && !gpu_ && out_->panel_wait(); }
+   void note_read(long long ns) { if (out_) out_->note_read(ns); }
++  int drm_panel(u32& crtc) const { return out_ ? out_->drm_panel(crtc) : -1; }
+   ScanoutOut::Shown shown() const { return out_ ? out_->panel_shown() : ScanoutOut::Shown{}; }
+   void shown_reset() { if (out_) out_->panel_shown_reset(); }
+ private:
+diff --git a/src/frontend/sdl/display_drm.h b/src/frontend/sdl/display_drm.h
+index a52f6b10..0429200d 100644
+--- a/src/frontend/sdl/display_drm.h
++++ b/src/frontend/sdl/display_drm.h
+@@ -56,6 +56,7 @@ public:
+   bool panel_wait() override;
+   void panel_pacing(bool on) override;
+   void note_read(long long ns) override { read_ns_ = ns; }
++  int drm_panel(u32& crtc) const override { crtc = crtc_; return dead_ ? -1 : fd_; }
+   Shown panel_shown() const override;
+   void panel_shown_reset() override { lat_.clear(); shown_ = late_ = 0; last_flip_ = 0; }
+ 
+diff --git a/src/frontend/sdl/main.cpp b/src/frontend/sdl/main.cpp
+index 0c3531af..505be4d0 100644
+--- a/src/frontend/sdl/main.cpp
++++ b/src/frontend/sdl/main.cpp
+@@ -53,6 +53,9 @@
+ #include "host_battery.h"
+ #include "host_clock.h"
+ #include "volume_keys.h"
++#if DSPERATE_BIRDOS
++#include "bird_host.h"
++#endif
+ #include "headphone_jack.h"
+ #include "power_key.h"
+ #include <fcntl.h>
+@@ -292,6 +295,8 @@ const char* kUsage =
+     "  --cheevos-user U  the account that token signs in as, instead of cheevos.username\n"
+ #endif
+     "  --autoload      start from the auto slot (emu.autosave's state) when there is one\n"
++    "  --defaults F    a file of settings (as the config file) that hold where the config files say nothing\n"
++    "  --default K=V   one such setting, e.g. user.language=2\n"
+     "  --no-autoload   ignore it for this run, whatever emu.autoload says\n"
+     "  --saves DIR     battery saves go in DIR (paths.saves; default beside the ROM). A game's\n"
+     "                  <rom>.dsv (DraStic) or <rom>.srm (RetroArch) there or beside the ROM is\n"
+@@ -1259,6 +1264,30 @@ ds::sdl::Rect draw_label(const ds::sdl::Canvas& d, const char* text, bool right)
+   return ds::sdl::Rect{X, Y, w, h};
+ }
+ 
++#if DSPERATE_BIRDOS
++// birdOS's bar for the volume and the brightness, and its one line about another game: as bird-kiosk draws them.
++struct BirdBar { std::string text; int percent = -1, left = 0; };
++constexpr int BIRD_BAR_FRAMES = 72;   // 1.2 seconds
++ds::sdl::Rect draw_bird_bar(const ds::sdl::Canvas& d, const BirdBar& bar) {
++  const int s = std::max(1, d.w / 240), pad = 4 * s;
++  const std::string text = bar.percent < 0 ? bar.text : bar.text + " " + std::to_string(bar.percent) + "%";
++  const int tw = ds::sdl::text_width(s, text.c_str()), w = std::min(d.w, std::max(tw + 2 * pad, d.w / 3));
++  const int h = pad + 7 * s + pad + (bar.percent < 0 ? 0 : 4 * s + pad), x0 = (d.w - w) / 2, y0 = 2 * pad;
++  const auto fill = [&](int x, int y, int fw, int fh, u32 colour) {
++    for (int yy = std::max(0, y); yy < std::min(d.h, y + fh); ++yy)
++      for (int xx = std::max(0, x); xx < std::min(d.w, x + fw); ++xx) d.px[static_cast<size_t>(yy) * d.pitch + static_cast<size_t>(xx)] = colour;
++  };
++  fill(x0, y0, w, h, 0xFF000000);
++  ds::sdl::draw_text(d, x0 + (w - tw) / 2, y0 + pad, s, 0xFFFFFFFF, text.c_str());
++  if (bar.percent >= 0) {
++    const int bw = w - 2 * pad, by = y0 + pad + 7 * s + pad;
++    fill(x0 + pad, by, bw, 4 * s, 0xFF404040);
++    fill(x0 + pad, by, bw * bar.percent / 100, 4 * s, 0xFFFFFFFF);
++  }
++  return ds::sdl::Rect{x0, y0, w, h};
++}
++#endif
++
+ // Slot digit or status ("STATE 3 SAVED") shown after a state hotkey.
+ constexpr int SLOT_OSD_FRAMES = 90;
+ 
+@@ -1813,6 +1842,7 @@ static int run(int argc, char** argv) {
+   const char* rom = nullptr;
+   int rom_argi = -1;                  // argv index of the ROM, for POWER CYCLE / SWAP's command line
+   const char* config_arg = nullptr;
++  const char* defaults_arg = nullptr;   // --defaults: a system's own settings, under the player's
+   long frame_limit = 0;
+   const char *record = nullptr, *replay = nullptr, *save_arg = nullptr, *load_state = nullptr;
+   bool clear_cache = false;
+@@ -1870,6 +1900,13 @@ static int run(int argc, char** argv) {
+     else if (flag("--dsi-menu")) dsi_menu = true;
+     else if (flag("--dsi-hide-installed")) dsi_hide_installed = true;
+     else if (arg("--config")) config_arg = argv[++i];
++    else if (arg("--defaults")) defaults_arg = argv[++i];
++    else if (arg("--default")) {
++      const std::string kv = argv[++i];
++      const size_t eq = kv.find('=');
++      if (eq == std::string::npos) { std::fprintf(stderr, "--default wants section.key=value\n"); return 2; }
++      ds::sdl::Config::set_default(kv.substr(0, eq), kv.substr(eq + 1));
++    }
+     else if (arg("--write-config")) { ds::sdl::Config::write_default(argv[++i], true); return 0; }
+     else if (arg("--scale")) cli.set("video.scale", argv[++i]);
+     else if (flag("--lite")) lite_arg = true;
+@@ -1973,7 +2010,12 @@ static int run(int argc, char** argv) {
+   if (!dsi_mode && rom && !dsi_nand && (rom_shortcut || ds::io::file_is_dsiware(rom))) dsi_mode = true;
+   ds::sdl::Config cfg;
+   const std::string global_ini = config_arg ? std::string(config_arg) : ds::sdl::Config::global_path();
+-  if (!config_arg) ds::sdl::Config::write_default(global_ini);
++  if (defaults_arg) {
++    // Values under every file: the player's own hold only what was changed, and a system's update reaches the rest.
++    ds::sdl::Config given;
++    if (!given.load(defaults_arg)) { std::fprintf(stderr, "cannot read %s\n", defaults_arg); return 2; }
++    for (const std::string& k : given.keys()) ds::sdl::Config::set_default(k, given.str(k));
++  } else if (!config_arg) ds::sdl::Config::write_default(global_ini);
+   if (!cfg.load(global_ini) && config_arg) { std::fprintf(stderr, "cannot read %s\n", config_arg); return 2; }
+   // The profile, from the global file alone and before anything else reads a setting (features.h).
+   ds::sdl::feat::apply(cfg, lite_arg);
+@@ -3515,6 +3557,10 @@ sdl_ready:
+   int slot_shown = 0;                                        // frames left to show the slot field
+   std::string slot_text;                                     // ... and what it says
+   auto show_slot = [&](const std::string& text) { slot_text = text; slot_shown = SLOT_OSD_FRAMES; };
++#if DSPERATE_BIRDOS
++  BirdBar bird_bar;
++  const int bird_socket = cfg.flag("bird.host", false) ? bird_host_listen() : -1;
++#endif
+   int pip_touch_hold = std::max(0, cfg.num("video.pip_touch_hold", 60));
+   constexpr int PIP_FADE_STEP = 24;                          // ~10 frames rest to opaque
+   int pip_alpha = static_cast<int>(layout.pip_alpha * 255.0 + 0.5), pip_hold = 0;
+@@ -4964,6 +5010,35 @@ sdl_ready:
+     menu.set_open(false);
+     set_paused(false);
+   };
++  auto reset_game = [&] {
++        if (net_live) { std::fprintf(stderr, "reset: not during a network session\n"); return; }
++        if (save_readonly) { std::fprintf(stderr, "reset: not during a replay\n"); return; }
++        if (log.writing()) { std::fprintf(stderr, "reset: not while recording\n"); return; }
++        apply_cheat_changes();
++        // The game starts over, wherever it was started from (POWER CYCLE is the way back to the console's menu).
++        // Same as the power-off path below, but no autosave.
++        std::fprintf(stderr, "reset\n");
++        flush_save();
++#if DSPERATE_JIT
++        if (jit) ds::jit::flush_all();
++#endif
++        nds.reset();
++        if (!boot_firmware || nds.dsi || from_list) nds.setup_direct_boot();   // a game off the list was booted directly too
++        bl_seen = nds.io.backlight();   // a reset's registers are not the console's brightness (see launch_game)
++        if (nds.dsi && dsi_title_lo && !dsi_menu) nds.dsi_autoload(dsi_title_lo);
++        mp_ever = false;
++        nds.io.wifi.retell_transport();   // a host alone may reset; the radio is off again
++#if DSPERATE_CHEEVOS
++        if (cheevos_on) cheevos.reset();
++#endif
++        sram_writes_seen = nds.cart ? nds.cart->sram_writes() : 0;
++        menu.set_open(false);
++        display.set_page(false);
++        set_paused(false);
++        audio.clear();
++        pacer.reset();
++        fs_debt_ms = 0;
++  };
+   auto pump_menu = [&] {
+       if (!menu.open()) return;
+       // Ticked every idle pass: held-direction repeat and name scrolling need elapsed time.
+@@ -5060,35 +5135,7 @@ sdl_ready:
+         break;
+       }
+       // Same guards as a load.
+-      case Menu::Result::Reset:
+-        if (net_live) { std::fprintf(stderr, "reset: not during a network session\n"); break; }
+-        if (save_readonly) { std::fprintf(stderr, "reset: not during a replay\n"); break; }
+-        if (log.writing()) { std::fprintf(stderr, "reset: not while recording\n"); break; }
+-        apply_cheat_changes();
+-        // The game starts over, wherever it was started from (POWER CYCLE is the way back to the console's menu).
+-        // Same as the power-off path below, but no autosave.
+-        std::fprintf(stderr, "reset\n");
+-        flush_save();
+-#if DSPERATE_JIT
+-        if (jit) ds::jit::flush_all();
+-#endif
+-        nds.reset();
+-        if (!boot_firmware || nds.dsi || from_list) nds.setup_direct_boot();   // a game off the list was booted directly too
+-        bl_seen = nds.io.backlight();   // a reset's registers are not the console's brightness (see launch_game)
+-        if (nds.dsi && dsi_title_lo && !dsi_menu) nds.dsi_autoload(dsi_title_lo);
+-        mp_ever = false;
+-        nds.io.wifi.retell_transport();   // a host alone may reset; the radio is off again
+-#if DSPERATE_CHEEVOS
+-        if (cheevos_on) cheevos.reset();
+-#endif
+-        sram_writes_seen = nds.cart ? nds.cart->sram_writes() : 0;
+-        menu.set_open(false);
+-        display.set_page(false);
+-        set_paused(false);
+-        audio.clear();
+-        pacer.reset();
+-        fs_debt_ms = 0;
+-        break;
++      case Menu::Result::Reset: reset_game(); break;
+       }
+   };
+   // The emulation thread takes its core; the audio, SDL and driver threads
+@@ -5130,7 +5177,44 @@ sdl_ready:
+       net_toast(net_live ? tr("PLAYER JOINED") : tr("PLAYER LEFT"), net_live ? tr("SAVE STATES ARE OFF") : tr("SAVE STATES ARE BACK"), TOAST_INFO_FRAMES);
+     }
+ #endif
+-    for (ds::sdl::Action a : input.take_actions()) {
++    std::vector<ds::sdl::Action> actions = input.take_actions();
++#if DSPERATE_BIRDOS
++    char bird_text[64];
++    int bird_percent = -1;
++    for (bird_said said; (said = bird_host_hear(bird_socket, bird_text, sizeof bird_text, &bird_percent)) != BIRD_NOTHING;) {
++      if (said == BIRD_LEVEL || said == BIRD_WORDS) {
++        bird_bar = BirdBar{bird_text, said == BIRD_LEVEL ? bird_percent : -1, BIRD_BAR_FRAMES};
++        continue;
++      }
++      // DSperate's own menu is open: Menu closes it, as it closes birdOS's.
++      if (paused || menu.open()) { actions.push_back(ds::sdl::Action::Pause); continue; }
++      struct Self { decltype(session)& s; ds::NDS& nds; decltype(input)& in; } self{session, nds, input};
++      bird_menu bm{};
++      bm.drm = display.drm_panel(bm.crtc);
++      display.output_size(bm.width, bm.height);
++      bm.game = rom_path.c_str();
++      bm.guide = said == BIRD_GUIDE;
++      bm.states = nds.cart && !net_live && !save_readonly && !log.writing();
++      bm.slot = state_slot;
++      bm.self = &self;
++      bm.slot_path = [](void* p, int slot, char* path, size_t size) {
++        Self& me = *static_cast<Self*>(p);
++        std::snprintf(path, size, "%s", state_path(me.nds, me.s.states_dir, slot).c_str());
++      };
++      bm.ending = [](void* p) { return g_signalled || static_cast<Self*>(p)->in.quit(); };
++      char picked[16] = "";
++      display.flush();   // the last picture is what stays around the menu
++      set_paused(true);
++      const bool seen = bird_host_menu(&bm, picked);
++      set_paused(false);
++      state_slot = bm.slot;
++      if (!std::strcmp(picked, "save")) actions.push_back(ds::sdl::Action::SaveState);
++      else if (!std::strcmp(picked, "load")) actions.push_back(ds::sdl::Action::LoadState);
++      else if (!std::strcmp(picked, "reset")) reset_game();
++      else if ((!std::strcmp(picked, "settings") || !seen) && !bird_host_locked()) actions.push_back(ds::sdl::Action::Pause);
++    }
++#endif
++    for (ds::sdl::Action a : actions) {
+       using A = ds::sdl::Action;
+       if (!ds::sdl::feat::action(a)) continue;   // not this profile's (the bindings are none already: Input)
+       switch (a) {
+@@ -5897,6 +5981,9 @@ sdl_ready:
+           // Nothing repaints the letterbox, so each overlay must note what it covered.
+           const auto note = [&](const ds::sdl::Rect& r) { display.note_canvas_draw(r.x, r.y, r.w, r.h); };
+           if (slot_osd) note(draw_label(c, slot_text.c_str(), false));
++#if DSPERATE_BIRDOS
++          if (bird_bar.left > 0) { --bird_bar.left; note(draw_bird_bar(c, bird_bar)); }
++#endif
+           if (fps_field) note(draw_label(c, fps_text.c_str(), true));
+           if (menu_over_live) { menu.draw(c); display.note_canvas_draw_all(); }
+           // Toast's area must be handed back even the frame it stops drawing.
+diff --git a/src/frontend/sdl/scanout.h b/src/frontend/sdl/scanout.h
+index e42fc135..84f8acb2 100644
+--- a/src/frontend/sdl/scanout.h
++++ b/src/frontend/sdl/scanout.h
+@@ -55,6 +55,9 @@ public:
+   virtual bool dmabuf_plane(int buf, DmabufPlane& out) const { (void)buf; (void)out; return false; }
+   virtual void set_gpu_writes(bool on) { (void)on; }   // skip the CPU-write cache sync once the GPU owns writes
+ 
++  // The file and the CRTC of a tier that drives the panel through DRM, for a plane above the game. -1: not one.
++  virtual int drm_panel(u32& crtc) const { (void)crtc; return -1; }
++
+   // What reached the panel (DS_FRAME_STATS), where the tier is told: frames shown, frames given to the tier and
+   // never shown, and refreshes that showed a frame again because no new one was ready. `known` false: the tier
+   // has no such report. Counted from panel_shown_reset() on.
