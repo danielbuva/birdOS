@@ -389,7 +389,7 @@ No build uses these. Keep each file until its fix lands or dani drops it.
 | `flycast-wait.patch` | Waits for a Dreamcast picture instead of dropping it | [A reason](docs/GAMING_STACK.md#soulcaliburs-sound): it adds nothing beside the range patch |
 | `sound-ports.patch` | [1,024 samples for ports](docs/AUDIO_SESSION.md#review-of-the-smaller-buffers) that name no sound buffer: about 85 ms sooner in the guest | A trial on a unit, headphones by a person |
 | `h700-sticks-between.patch` | [A held stick is read twice as often](docs/INPUT_LATENCY.md#sticks): 1.6 ms sooner, guest-tested | The next kernel built for a trial |
-| `flycast-kept.patch` | The laboratory core for [kept code](docs/KEPT_CODE.md), on top of the optimizer's shorter Dreamcast translation: 25% fewer cycles in translated code, emulated on test programs only | The two handheld kits: is the model right, and how much of a real game it covers |
+| `flycast-kept.patch` | The laboratory core for [kept code](docs/KEPT_CODE.md), on top of the optimizer's shorter Dreamcast translation: 25% fewer cycles in translated code in the model, 27% of a picture's cycles on B, both with test programs only | The counting kit on B: how much of a real game it covers |
 
 Settled for now: no silent audio prewake, no signed-offset opcode tables, no
 O3 launcher, no OpenSSL digest in the service path, no global early-ready
