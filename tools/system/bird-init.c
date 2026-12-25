@@ -841,8 +841,12 @@ static bool detach_free_loops(void)
     char mounts[16384] = "";
     int fd = open("/proc/self/mounts", O_RDONLY | O_CLOEXEC);
     if (fd >= 0) {
-        ssize_t r = read(fd, mounts, sizeof mounts - 1);
-        mounts[r > 0 ? r : 0] = 0;
+        /* One read gives about a page, less than a card with parts lists. */
+        size_t have = 0;
+        ssize_t r;
+        while (have < sizeof mounts - 1 && (r = read(fd, mounts + have, sizeof mounts - 1 - have)) > 0)
+            have += r;
+        mounts[have] = 0;
         close(fd);
     }
     bool any = false;
