@@ -5,3 +5,5 @@
 #define LOOK_PICTURES 1
 #define LOOK_MOVES 1 /* Home is three floors of three rooms */
 #define LOOK_FILM_COST(wave) ((wave) ? rv_tick_frame() : (rv_forget(), (void)look_frame()))
+/* The quick panel in the look's own drawing. */
+#define LOOK_PANEL_DRAWS 1

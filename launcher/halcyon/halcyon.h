@@ -1089,3 +1089,52 @@ static void look_service(void) {
     if (hy.live) hy_step();
     hy_compose();
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void hy_qfill(int x, int y, int w, int h, u32 tone) {
+    for (int row = y; row < y + h; row++)
+        for (int column = x; column < x + w; column++) hy_back[row * HY_W + column] = tone;
+}
+
+static void hy_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        hy_qfill(x0 + in, y, x1 - x0 - 2 * in, 1, tone);
+    }
+}
+
+/* The island's card: teal sea at the top, sand-white below, the chosen line orange. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 22;
+    hy_x0 = 0, hy_x1 = HY_W, hy_y0 = 0, hy_y1 = HY_H;
+    hy_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, HY_RIM);
+    hy_slab(x0, top, x1, bottom, r, HY_PAPER);
+    hy_slab(x0, top, x1, top + 56, 22, HY_TEAL);
+    hy_qfill(x0, top + 34, x1 - x0, 22, HY_TEAL);
+    for (int x = x0; x < x1 - 20; x += 40) hy_slab(x + 4, top + 50, x + 36, top + 62, 6, HY_PAPER);
+    (void)hy_text(&hy_big, x0 + 26, top + 30, v->title, HY_INK, 256U, 220);
+    if (v->battery[0])
+        (void)hy_text(&hy_small, x1 - 26 - hy_width(&hy_small, v->battery), top + 30, v->battery, HY_DIM, 256U, 90);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? HY_INK : HY_INK;
+        if (lit) hy_slab(x0 + 18, mid - 21, x1 - 18, mid + 21, 20, HY_ORANGE);
+        if (row == v->light) {
+            (void)hy_text(&hy_mid, end - 10, mid, ">", tone, 256U, 20), end -= 22;
+            end -= hy_width(&hy_mid, v->value);
+            (void)hy_text(&hy_mid, end, mid, v->value, tone, 256U, 90);
+            (void)hy_text(&hy_mid, end - 20, mid, "<", tone, 256U, 20), end -= 34;
+        }
+        (void)hy_text(&hy_mid, x0 + 44, mid, v->label[row], tone, 256U, end - x0 - 44);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = hy_text(&hy_small, x, y, "A ", HY_RIM, 256U, 40) + 8;
+    x = hy_text(&hy_small, x, y, v->open, HY_DIM, 256U, 130) + 24;
+    x = hy_text(&hy_small, x, y, "B ", HY_RIM, 256U, 40) + 8;
+    (void)hy_text(&hy_small, x, y, v->back, HY_DIM, 256U, 130);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    quick_swap(hy_back, at);
+    return at;
+}

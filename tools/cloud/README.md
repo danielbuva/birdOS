@@ -599,7 +599,8 @@ with every write in order, because the save's own steps now lie between the two:
 | exfat-replace.patch alone | 131 (6) | 8 (2) |
 | exfat-new-file.patch | 129 (81) | 2 (2) |
 
-It harms only when the person deletes the returned file again after another file got the blocks. The updater and
+It harms when another file got the blocks and the returned one is then deleted or written over, for example a state slot
+that came back: that frees the other file's blocks. The updater and
 the app store are safe: they take the name off, sync, and free the blocks then. For every other delete that would be one card write more. Not built.
 
 **A save must not hold up a game that loads.** The first version on `main` kept the partition's lock during its writes. With a card

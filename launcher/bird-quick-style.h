@@ -72,6 +72,18 @@ static __attribute__((noinline, minsize)) void quick_swap(u32 *art, struct quick
 }
 #endif
 
+/* For a look whose art is a third of the screen each way: this part of it, in
+ * the art's own pixels, three times its size onto the screen. */
+#if defined LOOK_PANEL_DRAWS
+static __attribute__((noinline, minsize, unused)) void quick_art3(const u32 *art, int width,
+                                                                 struct quick_rect at) {
+    for (int y = at.y0 * 3; y < at.y1 * 3; y++)
+        for (int x = at.x0 * 3; x < at.x1 * 3; x++)
+            ((volatile u32 *)saver_display)[y * (int)RG34XX_FB_WIDTH + x] =
+                art[y / 3 * width + x / 3];
+}
+#endif
+
 struct quick_glyph {
     const u8 *mask;
     u8 runs;       /* 0: a byte of cover a pixel; 1: runs of 4 levels (condor) */

@@ -48,7 +48,7 @@ Until the freeze says otherwise 21 may replace 15 and newer, as 20 does.
 
 - **Base, both ABIs:** Buildroot 2025.02.21, glibc, FFmpeg 6.1.7, curl 8.24, libarchive 3.8.12, wlroots
   patch. Everything after it is built again for that reason.
-- **Kernel:** `folder_pages`, `loop_read_only`, `closed_list` and `small_parts` on; the watchdog's driver
+- **Kernel:** `folder_pages`, `loop_read_only`, `closed_list`, `small_parts`, `zstd_registers` and `copy_ahead` on; the watchdog's driver
   last; two security patches, the pin supply patch, `exfat-new-file.patch`. All other start switches stay off.
 - **RetroArch:** `bird-early.patch` and the changed save headers. **Reader:** `reader.patch`.
 - **Cores:** mGBA, Gambatte, N64 (`parallel-*.patch`), Saturn (switch off), ScummVM and its two new parts.
@@ -83,7 +83,8 @@ Same as 20, counted over whole sessions: memory in use, number of programs, wake
 and in a game, card reads until the menu has settled, A to the game's start, leaving.
 
 **What is faster:** first picture 12 ms sooner on the emulator's clock (the early archive is 494 KB
-instead of 864 KB), apps ready 300 instead of 380 ms on A, started from memory.
+instead of 864 KB), storage about 18 ms sooner on that clock, apps ready 300 instead of 380 ms on A, started
+from memory. F-Zero X starts 78 ms sooner on A.
 
 **Found and removed:** `bird-patch.py` was in `bird/`, so in `bird.sqfs`, which every start reads and
 hashes whole: 11 KB, about half a millisecond, for a program that runs 8 s later if at all. It is in
@@ -94,9 +95,9 @@ SYSTEM now. The rule: what only a background job uses never goes into `bird/`.
 | Run | Result |
 | --- | --- |
 | Host tests in one checkout | pass; two timing tests need a quiet computer, `test-play-trace.py` cannot run in this cloud |
-| Session: games, saves, sleep in a game, in the menu and while a game closes, power off in a game, next start | passes on 20 and on the candidate, same counts |
-| Power cut at 18 random moments, start, compare the save | no save lost, every start fine |
-| 20 to the candidate through Manage > Updates, play, go back, play | pass; the save written on the newer build is there on 20 |
+| Session: games, saves, sleep in a game, in the menu and while a game closes, power off in a game, next start | passes on 20 and on two candidates (`7bd9b4dd`, `b51b2f82` with the three card reads fewer), same counts |
+| Power cut at 30 random moments, start, compare the save | no save lost, every start fine |
+| Through Manage > Updates: 20 to the candidate, play, go back, play, install again, keep, play | pass; every save is there on both builds, and keeping removes 20 |
 
 ## Clashes found
 
@@ -106,7 +107,6 @@ SYSTEM now. The rule: what only a background job uses never goes into `bird/`.
   into the container. Fixed. `test-recipe-mounts.py` now checks every file a recipe names.
 - **Backup and sync against emulator choices:** they copied only the usual emulator's save. Fixed on `main`.
 - **Sega CD's three files** were three saves to the sync. Fixed on `main`.
-- **Updates branch against `main`:** `claude/project-thread-9o5xok` conflicts in `handheld.py`. For its thread.
 
 ## What the freeze still needs
 
