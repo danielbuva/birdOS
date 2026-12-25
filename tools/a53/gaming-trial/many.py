@@ -131,7 +131,7 @@ def work():
     return o
 
 
-KEYS = {int(k.split(':')[0]): k.split(':')[1] for k in os.environ.get('KEYS', '').split(',') if k}   # second:press, S Start, A, B, or the stick one step U D L R; from the first on nothing else is pressed
+KEYS = {int(k.split(':')[0]): k.split(':')[1] for k in os.environ.get('KEYS', '').split(',') if k}   # second:press, S Start, A, B, u d l r the cross, U D L R the stick one step; from the first on nothing else is pressed
 WALK = int(os.environ.get('WALK', 0))   # second from which to walk about instead of forward
 PAUSE = int(os.environ.get('PAUSE', 0))   # second at which to press Start and leave the buttons alone
 LONG = int(os.environ.get('LONG', 0))   # seconds of a run instead of the usual 85
@@ -174,6 +174,7 @@ def play(o, name, psp):
             if KEYS and s >= min(KEYS):
                 k = KEYS.get(s)
                 if k and k in 'SAB': tap(dict(S=START, A=A, B=BACK)[k])
+                elif k and k in 'udlr': tap(dict(u=544, d=545, l=546, r=547)[k])
                 elif k: walk(*dict(U=(0, -1), D=(0, 1), L=(-1, 0), R=(1, 0))[k]); time.sleep(.2); walk(0, 0)
                 if s % 4 == 2 and s not in SHOTS: shots.append((s, panel()))
                 continue
