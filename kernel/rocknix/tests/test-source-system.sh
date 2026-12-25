@@ -1266,6 +1266,10 @@ for swap in 0 498000; do
         '1gb 3:2 720x480 aarch64 analog_0 analog_1 analog_2 opengl power restore rumble wide' | cmp - "$fixture/seen"
     test ! -e "$fixture/probed"
 done
+# A port still finds the Vulkan add-on after get_controls, and before all else.
+VK_DRIVER_FILES=/run/bird/apps/vulkan-1/lib/driver.json bash -c \
+    ". '$fixture/control.txt'; get_controls; echo \"\$LD_LIBRARY_PATH\"" >"$fixture/seen"
+echo "/run/bird/apps/vulkan-1/lib:/usr/lib/compat/:$fixture/libs.aarch64" | cmp - "$fixture/seen"
 
 # Only prepare-ports owns installation. Even a broken local directory must
 # survive cancellation, missing preparation, and mismatched checkpoints.

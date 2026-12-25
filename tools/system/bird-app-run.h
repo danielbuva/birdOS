@@ -160,11 +160,12 @@ static bool package_folders(const struct package *p)
     return true;
 }
 
-/* The Vulkan add-on (apps/vulkan), the app that says "use vulkan": ports find
- * its driver, loader and SDL before the system's. Without it this is one missing
- * file or a short read, and a broken one leaves the port as it was. Shaders take
- * seconds to compile, so they are kept in the app's own folder. */
-#define VULKAN_ENV 4
+/* The Vulkan add-on (apps/vulkan), when it says "use vulkan": ports find its driver,
+ * loader and SDL before the system's, also after PortMaster's get_controls, which
+ * goes by VK_DRIVER_FILES (portmaster-control.txt). No other app may do this to every
+ * port. Without it this is one missing file or a short read. Shaders take seconds to
+ * compile, so they are kept, in a folder that OpenGL ports don't use. */
+#define VULKAN_ENV 3
 static int package_vulkan(char env[VULKAN_ENV][256])
 {
     static char list[APP_LIST_TEXT + 1];
@@ -174,13 +175,12 @@ static int package_vulkan(char env[VULKAN_ENV][256])
     if (!app_list(list))
         return 0;
     while (app_line(&at, "use", line, sizeof(line), f))
-        if (f[2] && !strcmp(f[2], "vulkan")) {
-            if (package_open(&p, f[1], NULL) != PACKAGE_READY || !package_folders(&p))
+        if (f[2] && !strcmp(f[1], "vulkan") && !strcmp(f[2], "vulkan")) {
+            if (package_open(&p, "vulkan", NULL) != PACKAGE_READY || !package_folders(&p))
                 return 0;
             snprintf(env[0], sizeof(*env), "LD_LIBRARY_PATH=%s/lib", p.dir);
             snprintf(env[1], sizeof(*env), "VK_DRIVER_FILES=%s/lib/driver.json", p.dir);
-            snprintf(env[2], sizeof(*env), "MESA_SHADER_CACHE_DIR=%s", p.home);
-            snprintf(env[3], sizeof(*env), "MESA_SHADER_CACHE_MAX_SIZE=32M");
+            snprintf(env[2], sizeof(*env), "PANVK_CACHE_DIR=%s/shaders", p.home);
             return VULKAN_ENV;
         }
     return 0;

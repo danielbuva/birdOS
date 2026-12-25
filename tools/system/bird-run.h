@@ -1135,7 +1135,7 @@ static bool left_behind(int events)
 static void child(struct game *g, int gate)
 {
     const size_t fixed = sizeof(profile) / sizeof(*profile);
-    const char *env[sizeof(profile) / sizeof(*profile) + 15] = {0};
+    const char *env[sizeof(profile) / sizeof(*profile) + 14] = {0};
     char id[33], program[64], extra[7][4200], song[4200], vulkan[VULKAN_ENV][256];
     size_t used = 0;
     /* While the compositor starts */
