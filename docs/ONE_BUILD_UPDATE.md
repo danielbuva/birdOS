@@ -1068,6 +1068,10 @@ before any handheld gets it. `KERNEL` in the build must start with the bytes `28
    copy the file again and install again.
 7. After all checks on a unit: Manage > Software > Updates, A keeps the build and deletes the old one.
    Time it: it no longer reads the old build. L2+R2 cannot go back after this.
+8. Then remove every build that nothing uses, on the Mac too: signed folder, update file, `guest`, looks, and the
+   worktrees and Docker volumes made only for it (dani, 2026-12-25: "stop keeping more builds than we are using"). In use
+   are the build on the handhelds, the one a handheld goes back to, the one being made, and what a running test reads.
+   Ask the other sessions first. Old builds come from Git again, not from an archive.
 
 If a unit does not come up, stop there and don't touch the next one. Holding L2+R2 at
 power-on and pressing A goes back, and needs a person.
