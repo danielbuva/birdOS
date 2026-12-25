@@ -25,8 +25,8 @@ or runs on a unit.** `43ded73e` itself has not been written to one either.
 | F3 | **Two reads for BL31 and bird-boot, from fixed places,** instead of five reads through a general image format. Our packer writes the places into the first stage. **Written as `spl:fixed-places`,** with two reads: one for both would need a new kind of descriptor list for 0.2 ms | 1 ms for four commands, 0.8 for 4.5 KB less in the ROM's read (E) | Medium: a new way to load, where a fault means a dark unit | The linked replays with each piece missing, late or damaged. If it isn't clean, F3 stays out and the rest goes ahead |
 | F4 | **No error texts for the serial pads** in the first stage. **Written as `spl:silent`**: driver, texts and their timers are left out of the build, the pads' clock and pins stay set | 0.9 ms (E), 5.4 KB (R) | Low. The notes in on-chip memory stay. Nobody has pads soldered | Same replays, same register trace for RAM |
 | F5 | **The 16 s watchdog from the first instruction on,** at every start and not only when the card's session is kept. Not in a USB recovery start, and at most three times in a row, or a broken card would restart for ever. It counts a failed memory set-up too, which today restarts twice a second without end | 0. For safety: today a hang in the first stage **or in BL31** stays dark | Low | **Written as [`spl:stage-watchdog`](../kernel/uboot-fast/README.md), replayed, in no loader file.** [Loader model](../tools/loader-model/README.md) and the replays |
-| F6 | **BL31 that can deep sleep,** without the sleep program in it | 0, [see below](#deep-sleep-what-it-really-costs) | Low while switched off | BL31's map with and without it, power off and restart on A |
-| F7 | **[An opening](#an-opening-for-the-deeper-kind) for the deeper sleep's wake** | costs 0.15 ms (E) | Low while nothing sets the word | Replays with the word unset, set, and set with a bad program |
+| F6 | **BL31 runs a sleep program that the system hands over.** The loader holds none, so both kinds of deep sleep, or neither, come with a build. **Written as [`program-bl31`](#the-hook-in-bl31)** | 0: 280 bytes in a hole that BL31 already has, and one branch. Nothing moves (R) | Low: no start and no power off comes past it | BL31's own handler on an emulated A53 with 25 calls, each with and without it. Power off and restart on A |
+| F7 | **[An opening](#an-opening-for-the-deeper-kind) for the deeper sleep's wake. Written as `spl:opening`** | costs 872 bytes, 0.15 ms (E) | Low while nothing sets the word | All replays pass, and 39 with the word unset, set, and set with a bad program: RAM set-up is the same, write for write |
 | F8 | **Images that can't be read twice are read from the loader's second copy.** Found by the [map of the failures](LOADER_PATHS.md). **Written as `spl:second-copy`.** Without a second copy, or with another version in it, the first stage stops as today. The checksum is asked for on that path alone | 0. For safety: without it the second copy helps only if the first stage itself is damaged | Low: runs only where today's start stops | Replays with each image unreadable in one copy and in both |
 
 F2 to F4 are separate items, so each can fall out alone. The RAM code stays byte for byte the source it is, and its register trace must not change.
@@ -155,6 +155,17 @@ just before it sleeps, and BL31 checks it there. BL31 with everything but that p
 Without it, or with a damaged one, BL31 has to refuse the sleep. Neither the hand-over nor that check is written. The Mac's compiler lays BL31 out differently: if the
 remaining code misses its page there, the price is 4 KB, 0.17 ms.
 
+### The hook in BL31
+
+[`program-bl31`](../kernel/uboot-fast/jump/patches/program-bl31.S), off, in no loader. A new call to BL31 (`0xc4004257`, with the program's address) checks the program's head, length and CRC-32,
+switches translation and the data cache off, copies it to on-chip memory and runs it there. When it returns, everything is as before and Linux gets its answer. A wrong or damaged program is refused.
+
+- **Why not the [older design](DEEP_SLEEP.md) with the program inside BL31:** it adds 24 KB to every start, fits one RAM type, and a fault in it would be locked.
+- **What it leaves to a build:** the program itself (today's stub needs a small frame around it), a small Linux driver that switches the other cores off and makes the call, and for the deeper kind keeping
+  the whole state of the processor. The program returns like a function, also after a wake through the [opening](#an-opening-for-the-deeper-kind). PSCI knows nothing of it, so Linux doesn't offer `deep` by itself.
+- **Who may call it:** only Linux's own kernel can. It gets more power than before: code at the highest level. Whoever has the kernel on this handheld can already write the loader, and nothing secret lives there.
+- An older loader answers -1 to the call, this one -2 to the question alone, so a build can tell.
+
 ### An opening for the deeper kind
 
 dani, 2026-12-25: what does it cost? Worked out from [nuubOS's patches](https://github.com/baf93/nuubOS/tree/7be237d/patches/u-boot/platform/h700) (0003 and 0007) and our
@@ -224,8 +235,8 @@ In this order. "Done" needs a result behind it, not a plan. 2026-12-25:
 | 1 | The split and the fallback agree with the [model](../tools/loader-model/README.md), and pass every emulated start | Done for `c2d2fb9dc`: 450,500 runs of `lock.c`, `step.c` and `choice.c` on a PC, none ends elsewhere, and every emulated start. **Open again** for the supervisor's points 1 to 3, now written: one spare build, no loop with a faulty clock chip, a restart after a failed try | Models thread, boot audit thread |
 | 2 | Split and fallback read by the safety thread and the supervisor, then on `main` | Yes from both for `c2d2fb9dc`. The change after it needs their yes too | Safety thread, supervisor |
 | 3 | F2, F4, F5: every card replay passes, memory set-up writes the same | Done with the cloud's compiler | Boot audit thread |
-| 4 | F3 and F8, or left out | Written. Main replays pass, the long ones run | Boot audit thread |
-| 5 | F6 and F7, off, or left out: an ordinary start is unchanged | Open | Boot audit thread |
+| 4 | F3 and F8, or left out | **Written, all linked replays pass** | Boot audit thread |
+| 5 | F6 and F7, off, or left out: an ordinary start is unchanged | **Written, all linked replays pass** for F7 and the call's own test for F6. Both together in one file: open | Boot audit thread |
 | 6 | One final file from the pinned compiler, all replays and emulated starts again with exactly that file and a signed build | Open | Boot thread builds, boot audit thread checks |
 | 7 | [Every path of that file mapped again](LOADER_PATHS.md), and the model compared with it | Open. Done for `43ded73e` | Boot audit thread, models thread |
 | 8 | The boot ROM takes the shorter first stage ([brom.py](../kernel/uboot-fast/check/brom.py)) | Open, needs the ROM dump on the Mac | Boot thread |

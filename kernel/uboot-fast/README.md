@@ -163,6 +163,15 @@ the notes in on-chip memory stay.
 tree, from sectors that [package.py](../bird-boot/package.py) writes into the finished file, and no image format any more.
 Without package.py's numbers it starts nothing. The package keeps its image format for the tools that read it on a computer.
 
+`spl:second-copy` goes after that and is in no loader. BL31 or bird-boot's piece that can't be read, the driver's own retry included,
+is read from the loader's other copy, 496 sectors on or back, and taken only if its CRC-32 is the one this first stage was packed
+with. Without such a copy it stops as before. The linked check reads each piece from a good, a missing, an unreadable and a damaged copy.
+
+`spl:opening` goes after `spl:stage-watchdog` and `spl:card-idma` and is in no loader, `program-bl31` goes after `restart-bl31` and is
+in no loader either. Both are [ways in for a build's own deep sleep](../../docs/LOADER_LOCK.md#deep-sleep-what-it-really-costs) and hold no sleep code.
+[spl_opening.py](check/spl_opening.py) and [bl31_program.py](check/bl31_program.py) check them, the second also alone:
+`python3 -B kernel/uboot-fast/check/bl31_program.py bl31-reference.elf`.
+
 ### Does the ROM's time follow the first stage's length?
 
 A smaller first stage is a rewrite, so ask first. [rom-length.py](check/rom-length.py) makes

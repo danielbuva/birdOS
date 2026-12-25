@@ -46,8 +46,11 @@ class Package:
         length, _ = import_module("fel-image").spl_header(raw)
         if length != SIZE and not (folder / "rom-length").is_file():     # made by rom-length.py
             raise ValueError(f"{folder}: expected a {SIZE}-byte SPL")
-        self.spl, self.fit = raw[:length], raw[length:]
-        self.sector = 16 + length // 512
+        start = max(length, 32768)      # where sunxi-fel looks, and rom-length.py leaves the package
+        if any(raw[length:start]):
+            raise ValueError(f"{folder}: something lies between the first stage and its package")
+        self.spl, self.fit = raw[:length], raw[start:]
+        self.sector = 16 + start // 512
         self.digest = hashlib.sha256(self.spl).hexdigest()
         self.sym = linked(folder / "spl.elf", BASE + 96, self.spl[96:])
         self.used = self.sym["_end"] - BASE

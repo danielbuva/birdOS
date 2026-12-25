@@ -1,0 +1,188 @@
+SPDX-License-Identifier: GPL-2.0+
+RG34XX-SP legacy SPL only, after stage-watchdog and card-idma. A way in for the
+deeper sleep of a later build, which nothing uses yet: with one exact word in
+the clock chip the wake program of that build is read into on-chip memory,
+checked and run before the RAM is set up. One try, under the watchdog. The code
+that sets up RAM is the same, and a start without the word reads one flag more.
+
+--- a/arch/arm/mach-sunxi/board.c
++++ b/arch/arm/mach-sunxi/board.c
+@@ -483,11 +483,21 @@
+ bool bird_first __section(".data");		/* watched, and none before it ended here */
+ static bool bird_last __section(".data");	/* stop, don't restart */
+ 
++/* opening: a system that let the power chip cut everything but the RAM's supply
++ * left this value where the starts are counted, and the first sector of its wake
++ * program in the word behind it. Never a count.
++ */
++#define BIRD_WAKE_WORD		0x4b415742U	/* BWAK */
++#define BIRD_WAKE_SECTOR	((void *)0x07000108)
++static bool bird_asleep __section(".data");
++void bird_opening(u32 sector);			/* sunxi_mmc.c */
++
+ static void bird_watch(void)
+ {
+-	u32 word = readl(BIRD_STAGE_WORD);
++	u32 word = readl(BIRD_STAGE_WORD), wake = word == BIRD_WAKE_WORD;
+ 	u32 begun = (word & ~0xffU) == BIRD_STAGE_BEGUN ? word & 0xff : 0;
+ 
++	BUILD_BUG_ON((BIRD_WAKE_WORD & ~0xffU) == BIRD_STAGE_BEGUN);
+ 	/* A start over USB takes as long as a person does. */
+ 	if (sunxi_get_boot_device() != BOOT_DEVICE_MMC1)
+ 		return;
+@@ -505,7 +515,9 @@
+ 	writel(1, (void *)0x030090b4);
+ 	writel(0xb1, (void *)0x030090b8);
+ 	writel(0x0a57 << 1 | 1, (void *)0x030090b0);
+-	bird_first = !begun;
++	/* One try: the count has replaced the word, and the clock chip kept it. */
++	bird_asleep = wake;
++	bird_first = !begun && !wake;
+ }
+ 
+ void board_init_f(ulong dummy)
+@@ -532,6 +544,10 @@
+ 	clock_init();
+ 	gpio_init();
+ 
++	/* Before anything knows of the RAM. It comes back if there is no wake. */
++	if (bird_asleep)
++		bird_opening(readl(BIRD_WAKE_SECTOR));
++
+ 	spl_init();
+ 	preloader_console_init();
+ 
+--- a/drivers/mmc/mmc.c
++++ b/drivers/mmc/mmc.c
+@@ -39,14 +39,14 @@
+ /* One short setup on the ROM boot card. All later inits, including
+  * the re-identification after an IDMA fault, get the original waits.
+  */
+-bool bird_full_waits;
++bool bird_full_waits __section(".data");	/* opening: read while the RAM sleeps */
+ 
+ /* card-session: the ROM has just read this stage and left the card
+  * selected. Its OCR and RCA words, copied first thing in board_init_f,
+  * are claims: the card has to confirm them or it is set up from CMD0.
+  * bird_session: this setup is going on from what the ROM left.
+  */
+-bool bird_session;
++bool bird_session __section(".data");
+ 
+ static void bird_wait(uint us)
+ {
+--- a/drivers/mmc/sunxi_mmc.c
++++ b/drivers/mmc/sunxi_mmc.c
+@@ -33,6 +33,7 @@
+ #include "sunxi_mmc.h"
+ #include "mmc_private.h"
+ #include <hang.h>
++#include <bird_card_note.h>
+ 
+ #if !defined(CONFIG_XPL_BUILD) || CONFIG_IS_ENABLED(DM_MMC)
+ #error "card-idma is for the legacy SPL only"
+@@ -41,7 +42,7 @@
+ /* One five-second polling budget for re-identification and all PIO
+  * reads after a fault. No extra timer read on normal data transfers.
+  */
+-static bool bird_pio;
++static bool bird_pio __section(".data");	/* opening: read while the RAM sleeps */
+ static ulong bird_failed;
+ 
+ static bool bird_timeout(ulong start, uint limit)
+@@ -807,6 +808,95 @@
+ 	return sunxi_mmc_send_cmd_common(priv, mmc, cmd, data);
+ }
+ 
++/* opening: the wake from a sleep in which only the RAM keeps its supply. Its
++ * program belongs to the build that went to sleep, not to this stage. It comes
++ * over the session the ROM left, into on-chip memory: the RAM is not set up, and
++ * nothing here may touch it (the heap and .bss are there). No card set-up from
++ * the start either. Any doubt ends in an ordinary start.
++ *
++ * On the card: whole sectors in one piece. "BWP1", the number of bytes, 8 bytes
++ * of its own, code from byte 16, and at the end the CRC-32 of all before it.
++ * It is entered at EL3 with interrupts masked, the data cache and translation
++ * off, the 16 s watchdog running and the card selected and idle. x0 is its first
++ * byte, x1 its sector, x2 the card's address. It may use 0x2c000 to 0x44000. It
++ * clears 0x07000104 before it leaves for the system, or returns before it has
++ * changed anything but that memory and this controller.
++ */
++#define BIRD_WAKE		0x2c000UL
++#define BIRD_WAKE_MAX		0x18000U
++#define BIRD_WAKE_MAGIC		0x31505742U	/* BWP1 */
++
++static bool bird_wake_read(struct sunxi_mmc_priv *priv, u32 sector, ulong to, uint blocks)
++{
++	struct mmc_cmd cmd = {
++		.cmdidx = blocks > 1 ? MMC_CMD_READ_MULTIPLE_BLOCK : MMC_CMD_READ_SINGLE_BLOCK,
++		.resp_type = MMC_RSP_R1,
++		.cmdarg = sector,
++	};
++	struct mmc_data data = {
++		.dest = (char *)to,
++		.flags = MMC_DATA_READ,
++		.blocks = blocks,
++		.blocksize = 512,
++	};
++
++	return !sunxi_mmc_send_cmd_common(priv, NULL, &cmd, &data);
++}
++
++void bird_opening(u32 sector)
++{
++	void *gate = (void *)SUNXI_CCM_BASE + CCU_H6_MMC_GATE_RESET;
++	volatile u32 *head = (volatile u32 *)BIRD_WAKE;
++	struct sunxi_mmc_priv priv;
++	struct mmc_cmd cmd;
++	struct mmc mmc;
++	u32 rca = BIRD_CARD_NOTE->rca & 0xffff, crc = ~0U, bytes, i;
++
++	if (!rca || (BIRD_CARD_NOTE->ocr & (OCR_BUSY | OCR_HCS)) != (OCR_BUSY | OCR_HCS))
++		return;
++	for (i = SUNXI_GPF(0); i <= SUNXI_GPF(5); i++) {
++		sunxi_gpio_set_cfgpin(i, SUNXI_GPF_SDC0);
++		sunxi_gpio_set_pull(i, SUNXI_GPIO_PULL_UP);
++		sunxi_gpio_set_drv(i, 2);
++	}
++	priv.mmc_no = 0;
++	priv.fatal_err = 0;
++	priv.reg = (struct sunxi_mmc *)SUNXI_MMC0_BASE;
++	priv.mclkreg = (void *)SUNXI_CCM_BASE + CCU_MMC0_CLK_CFG;
++	setbits_le32(gate, 1);
++	setbits_le32(gate, 1 << RESET_SHIFT);
++	mmc.clock = 25000000;
++	mmc.bus_width = 4;
++	if (mmc_set_mod_clk(&priv, 24000000) || sunxi_mmc_reset(priv.reg) ||
++	    sunxi_mmc_set_ios_common(&priv, &mmc))
++		return;
++
++	/* transfer state, ready for data, unlocked, no error bit */
++	cmd.cmdidx = MMC_CMD_SEND_STATUS;
++	cmd.resp_type = MMC_RSP_R1;
++	cmd.cmdarg = rca << 16;
++	if (sunxi_mmc_send_cmd_common(&priv, NULL, &cmd, NULL) ||
++	    (cmd.response[0] & 0xfff99f08) != 0x900)
++		return;
++
++	if (!bird_wake_read(&priv, sector, BIRD_WAKE, 1))
++		return;
++	bytes = head[1];
++	if (head[0] != BIRD_WAKE_MAGIC || !bytes || bytes % 512 || bytes > BIRD_WAKE_MAX)
++		return;
++	if (bytes > 512 && !bird_wake_read(&priv, sector + 1, BIRD_WAKE + 512, bytes / 512 - 1))
++		return;
++	for (i = 0; i < bytes / 4 - 1; i++)
++		asm(".arch_extension crc\n\tcrc32w %w0, %w0, %w1" : "+r" (crc) : "r" (head[i]));
++	if (~crc != head[i])
++		return;
++	asm volatile("dsb sy\n"
++		     "ic iallu\n"
++		     "dsb sy\n"
++		     "isb" : : : "memory");
++	((void (*)(ulong, u32, u32))(BIRD_WAKE + 16))(BIRD_WAKE, sector, rca);
++}
++
+ /* .getcd is not needed by the SPL */
+ static const struct mmc_ops sunxi_mmc_ops = {
+ 	.send_cmd	= sunxi_mmc_send_cmd_legacy,

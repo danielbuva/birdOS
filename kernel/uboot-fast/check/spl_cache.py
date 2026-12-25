@@ -42,6 +42,10 @@ def sites(pkg):
     if not writes and not invalidations:
         return {}
     a, b = writes
+    if "bird_opening" in pkg.sym:       # one before it enters a wake program, in no ordinary start
+        own = [i for i in invalidations if 0 <= BASE + 4 * i - pkg.sym["bird_opening"] < 1024]
+        assert len(own) == 1 and tuple(words[own[0] - 1:own[0] + 3]) == (DSB, IC, DSB, ISB)
+        invalidations.remove(own[0])
     assert invalidations == [a - 5, b + 2]
     assert pkg.sym["spl_mmc_load_image"] <= BASE + 4 * (a - 6) < BASE + 4 * (b - 3)
     ops = {}

@@ -1,0 +1,52 @@
+SPDX-License-Identifier: GPL-2.0+
+RG34XX-SP legacy SPL only, after fixed-places. One damaged place on the card
+under BL31 or the program behind it no longer leaves a dark unit, if the card
+has a second copy of the loader at sector 512. No copy: nothing changes but the
+time until this stage gives up. A start that reads its images runs none of this.
+
+--- a/common/spl/spl_mmc.c
++++ b/common/spl/spl_mmc.c
+@@ -16,6 +16,8 @@
+ #include <mmc.h>
+ #include <image.h>
+ #include <imx_container.h>
++#include <sunxi_image.h>
++#include <asm/io.h>
+ 
+ /* fixed-places: where BL31 and the program behind it lie, written into the
+  * finished file by bird-boot/package.py. The program has its tree at its end.
+@@ -30,6 +32,24 @@
+ 	} image[2];
+ } bird_places __aligned(8) = { .magic = 0x434c5042 };	/* BPLC */
+ 
++/* second-copy: an image that can't be read, the driver's own second try
++ * included, is read from the loader's other copy, 496 sectors on or back. It
++ * may be another version, or anything, so only the bytes this stage was
++ * packed with are taken.
++ */
++static bool bird_other(struct blk_desc *bd, ulong first, const volatile struct bird_place *p, u8 *to)
++{
++	ulong count = DIV_ROUND_UP(p->bytes, 512), i;
++	u32 crc = ~0U;
++
++	first += readb(&((struct boot_file_head *)CONFIG_SUNXI_SRAM_ADDRESS)->boot_media) == 0x10 ? -496 : 496;
++	if (blk_dread(bd, first + p->sector, count, to) != count)
++		return false;
++	for (i = 0; i < p->bytes; i++)
++		asm(".arch_extension crc\n\tcrc32b %w0, %w0, %w1" : "+r" (crc) : "r" (readb(to + i)));
++	return ~crc == p->crc;
++}
++
+ static int bird_read(struct blk_desc *bd, ulong first, struct spl_image_info *spl_image)
+ {
+ 	static const u32 to[2] = { 0x40000000, CONFIG_TEXT_BASE };
+@@ -39,7 +59,8 @@
+ 		const volatile struct bird_place *p = &bird_places.image[i];
+ 		ulong count = DIV_ROUND_UP(p->bytes, 512);
+ 
+-		if (!count || blk_dread(bd, first + p->sector, count, (void *)(ulong)to[i]) != count)
++		if (!count || (blk_dread(bd, first + p->sector, count, (void *)(ulong)to[i]) != count &&
++			       !bird_other(bd, first, p, (void *)(ulong)to[i])))
+ 			break;
+ 		bird_spl_mark(BIRD_SPL_READ);
+ 	}
