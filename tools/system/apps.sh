@@ -87,6 +87,8 @@ apps_patch_frontend() {
     recipe_git_apply "$recipe/bird-local.patch"
     # A closing arcade game's state is copied beside the closing (docs/RETURN_PATH.md).
     recipe_git_apply "$recipe/bird-early.patch"
+    # Only the core options somebody chose are written down (docs/GAMING_STACK.md#core-options-on-a-card).
+    recipe_git_apply "$recipe/bird-options.patch"
     cp "$recipe/bird-menu.h" "$recipe/bird-menu-plane.h" "$recipe/bird-zoom.h" .
     cp "${GAME_MENU:-$recipe/../../apps/game-menu}/game-menu.h" bird-game-menu.h
     cp "$cheevos/emulator/bird-cheevos.h" .

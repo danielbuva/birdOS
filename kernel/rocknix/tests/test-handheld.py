@@ -214,6 +214,7 @@ class Handheld(built.BuildFixture):
             self.assertTrue(any(x.startswith("FINISH THIS UPDATE?") for x in shown), shown)
             kept = []
             self.assertIn(f"DID NOT COME ALONG / {why}", shown[-1])
+            self.assertIn("COPY THE FILE" if "DAMAGED" in why else "OPEN UPDATES", shown[-1])
             self.assertTrue(update.exists())
         self.assertEqual(self.press(True)[1][-1], "THE UPDATE IS FINISHED")
         self.assertFalse(update.exists())

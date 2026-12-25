@@ -188,6 +188,11 @@ def split(root, destination, release, build_pack, *, parts=PARTS):
     return layout
 
 
+# Compiled with -DBIRD_PARTS only in a build split into parts (console.sh), so
+# their bytes differ from the whole tree's. Their mode and owner do not.
+COMPILED_FOR_PARTS = ("usr/lib/systemd/systemd", "usr/bin/bird-scope")
+
+
 def verify(full, base, unpacked, parts=PARTS, *, release=None):
     """Compare a full tree with extracted base and extracted named packs."""
     full, base, unpacked = map(Path, (full, base, unpacked))
@@ -210,6 +215,10 @@ def verify(full, base, unpacked, parts=PARTS, *, release=None):
             if os.readlink(left) != os.readlink(right):
                 raise ValueError(f"changed existing link: {name}")
         elif stat.S_ISREG(a.st_mode):
+            if name in COMPILED_FOR_PARTS:
+                if not a.st_size or not b.st_size:
+                    raise ValueError(f"changed file bytes: {name}")
+                return None
             if a.st_size != b.st_size:
                 raise ValueError(f"changed file bytes: {name}")
             digest = contents(left)

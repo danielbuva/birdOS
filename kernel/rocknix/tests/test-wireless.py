@@ -472,6 +472,14 @@ exit {status}
         status, shown = self.press(True, True)
         self.assertEqual((status, shown[-1]), (0, "THE UPDATE IS FINISHED"), shown)
         self.assertTrue((self.data/"Bird/apps/linnet-2.birdapp").exists())
+        # One look in the file we fetched can't be read: the next try fetches a new file.
+        (self.data/"Bird/apps/linnet-2.birdapp").unlink()
+        with patch.object(u, "publish", side_effect=zipfile.BadZipFile("x")):
+            status, shown = self.press(True, True)
+        self.assertEqual(status, 0)
+        self.assertIn("THE UPDATE FILE IS DAMAGED / OPEN UPDATES TO GET IT AGAIN", shown[-1])
+        self.assertEqual(self.folder(), [])
+        self.assertEqual(self.press(True, True)[1][-1], "THE UPDATE IS FINISHED")
 
     # ---- the power ----
     def test_what_the_note_does_not_promise_is_fetched_again(self):
