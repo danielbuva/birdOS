@@ -6,3 +6,5 @@
 #define LOOK_PICTURES 1
 /* For FILM_COST: a whole screen, or the island alone. */
 #define LOOK_FILM_COST(wave) ((wave) ? (void)0 : (void)(hy_shown = 0), hy_compose())
+/* The quick panel in the look's own drawing. */
+#define LOOK_PANEL_DRAWS 1

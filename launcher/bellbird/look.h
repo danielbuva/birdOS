@@ -6,3 +6,5 @@
 #define LOOK_PICTURES 1
 /* 0: a whole board. 1: one frame of a sweep. */
 #define LOOK_FILM_COST(moving) bb_cost(moving)
+/* The quick panel in the look's own drawing. */
+#define LOOK_PANEL_DRAWS 1

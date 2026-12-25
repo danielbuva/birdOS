@@ -1025,3 +1025,48 @@ static void look_service(void) {
     }
     if (box.x1 > box.x0 && box.y1 > box.y0) hb_compose(box);
 }
+
+/* ---- the panel on the Menu button (docs/MENU.md, The quick panel) ---- */
+static void hb_slab(int x0, int y0, int x1, int y1, int r, u32 tone) {
+    for (int y = y0; y < y1; y++) {
+        int e = y - y0 < r ? y0 + r - y : y1 - 1 - y < r ? y - (y1 - 1 - r) : 0, in = 0;
+        while (e && (r - in) * (r - in) + e * e > r * r + r) in++;
+        hb_fill(x0 + in, y, x1 - x0 - 2 * in, 1, tone, 256U);
+    }
+}
+
+/* A chain down the side with a charm for each line; the chosen charm is gold. */
+static struct quick_rect look_panel_draw(const struct quick_view *v) {
+    int h = 116 + v->count * 46, x0 = 160, x1 = 560, top = (480 - h) / 2, bottom = top + h;
+    int r = 24;
+    hb_clip = (struct hb_box){0, 0, HW, HH};
+    hb_slab(x0 - 3, top - 3, x1 + 3, bottom + 3, r + 3, 0xc9a0e0U);
+    hb_slab(x0, top, x1, bottom, r, 0xfbeaf7U);
+    for (int y = top + 62; y < top + 82 + (v->count - 1) * 46; y += 9)
+        hb_slab(x0 + 23, y, x0 + 29, y + 7, 3, 0xb9a0c8U);
+    (void)hb_text(&hb_big, x0 + 26, top + 30, v->title, HB_INK, 256U, 220);
+    if (v->battery[0])
+        (void)hb_text(&hb_small, x1 - 26 - hb_width(&hb_small, v->battery), top + 30, v->battery, HB_DIM, 256U, 90);
+    for (int row = 0; row < v->count; row++) {
+        int mid = top + 82 + row * 46, lit = row == v->at, end = x1 - 34;
+        u32 tone = lit ? HB_WHITE : HB_INK;
+        if (lit) hb_slab(x0 + 36, mid - 21, x1 - 18, mid + 21, 20, 0xc2407fU);
+        hb_slab(x0 + 17, mid - 9, x0 + 35, mid + 9, 9, lit ? 0xf2b53cU : 0x8a6aa8U);
+        hb_slab(x0 + 22, mid - 4, x0 + 30, mid + 4, 4, 0xfbeaf7U);
+        if (row == v->light) {
+            (void)hb_text(&hb_mid, end - 10, mid, ">", tone, 256U, 20), end -= 22;
+            end -= hb_width(&hb_mid, v->value);
+            (void)hb_text(&hb_mid, end, mid, v->value, tone, 256U, 90);
+            (void)hb_text(&hb_mid, end - 20, mid, "<", tone, 256U, 20), end -= 34;
+        }
+        (void)hb_text(&hb_mid, x0 + 44, mid, v->label[row], tone, 256U, end - x0 - 44);
+    }
+    int x = x0 + 30, y = bottom - 24;
+    x = hb_text(&hb_small, x, y, "A ", 0xc2407fU, 256U, 40) + 8;
+    x = hb_text(&hb_small, x, y, v->open, HB_DIM, 256U, 130) + 24;
+    x = hb_text(&hb_small, x, y, "B ", 0xc2407fU, 256U, 40) + 8;
+    (void)hb_text(&hb_small, x, y, v->back, HB_DIM, 256U, 130);
+    struct quick_rect at = {x0 - 3, top - 3, x1 + 3, bottom + 3};
+    quick_swap(hb_back, at);
+    return at;
+}
