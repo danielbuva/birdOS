@@ -124,8 +124,8 @@ row	manage-appearance-topbar-bluetooth
 row	manage-appearance-topbar-clock
 row	manage-appearance-topbar-wifi
 row	manage-applications
-row	manage-applications-emulators
 row	manage-applications-downloads
+row	manage-applications-emulators
 row	manage-battery
 row	manage-battery-auto
 row	manage-battery-left
@@ -148,6 +148,7 @@ row	manage-controls-tester
 row	manage-games
 row	manage-games-ahead
 row	manage-games-ds3d
+row	manage-games-folders
 row	manage-games-language
 row	manage-games-power
 row	manage-games-recent
@@ -213,6 +214,7 @@ row	manage-system-report
 row	manage-system-storage
 row	manage-system-storage-cards
 row	manage-system-updates
+row	manage-system-welcome
 row	play-ports
 row	play-ports-installed
 row	play-ports-portmaster
