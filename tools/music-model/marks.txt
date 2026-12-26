@@ -16,3 +16,15 @@ ac02f9846c2fe3c3  tools/system/bird-chime.c:chosen
 4e17eeafd5479ef1  tools/system/bird-chime.c:on_second_look
 50cbff21b2228b9a  tools/system/bird-chime.c:take_socket
 baa429580105b6ff  tools/system/bird-chime.c:main
+b9df9b0408230dfd  tools/music/bird-music.c:settle
+014c018a6f2cd45e  tools/music/bird-music.c:load
+058ef7e57000e46b  tools/music/bird-music.c:hold
+c4174c1b43000c4e  tools/music/bird-music.c:content
+dabefe36b3bfbb8a  tools/music/bird-music.c:message
+6937ec9516f3c210  tools/music/bird-music.c:event
+48f6bca3b87b5e11  tools/music/bird-music.c:watch_over
+1ea355f256b019ca  tools/music/bird-music.c:keep
+bd01cb32dc26cc5c  tools/music/bird-music.c:keep_awake
+b69ec793915398e6  tools/system/bird-standby.c:play_on
+96801746650cebfa  tools/system/bird-standby.c:standby
+f36f83e8597d7fe6  tools/system/bird-standby.c:restore

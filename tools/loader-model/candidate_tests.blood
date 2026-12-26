@@ -149,10 +149,11 @@ fn taken_and_broken(m: Split) -> u8 {
     for i: u8 in 0u8..3u8 { s = updates(m, s) }
     s = goes_on(m, s)
     for i: u8 in 0u8..60u8 { if s.at != X_RUNS { s = goes_on(m, s) } }
+    if s.main != B_NEW { return B_NONE }
     s.new = DAMAGED_RESTARTS
     s = goes_on(m, s)
     for i: u8 in 0u8..120u8 { if s.at != X_RUNS { s = goes_on(m, s) } }
-    if s.at == X_RUNS && s.main == B_NEW { s.build } else { B_NONE }
+    if s.at == X_RUNS { s.build } else { B_NONE }
 }
 test "spare, before d90d8a0dd" {
     let m: Split = .{ spare_rewritten: true, spare_forgets_return: true }
@@ -163,6 +164,29 @@ test "spare, today" {
     assert back_and_broken(m) == B_NEW && taken_and_broken(m) == B_OLD
 }
 test "spare, always one that ran" { split("the spare ran", .{ spare_rewritten: true }, false) }
+
+// The spare has run: it is the chosen build from then on (offline.py:stay_on). OLD, or NEW after an update, can't start any more.
+test "staying" { split("staying", .{ kept: FINE, damaged_restarts: true }, false) }
+test "staying, any START" { split("staying, any START", .{ kept: FINE, not_for_uboot: true, damaged_alone: true, person_helps: true }, false) }
+test "staying, after updates and going back" { split("staying after updates", .{ kept: FINE, spare_rewritten: true, damaged_restarts: true, max_cuts: 0u8 }, false) }
+test "staying, the spare removed first" { split("spare removed first", .{ kept: FINE, damaged_restarts: true, spare_dropped_first: true }, true) }
+// How many starts the next switch-on takes, once the spare has run.
+fn next_switch_on(stays: bool) -> u8 {
+    let m: Split = .{ spare_stays: stays }
+    let s = again(initial(RESTARTS, FINE, FINE))
+    s.second = B_OLD
+    for i: u8 in 0u8..120u8 { if s.at != X_RUNS { s = goes_on(m, s) } }
+    if s.build != B_KEPT { return 0u8 }
+    s = again(s)
+    s.starts = 1u8
+    for i: u8 in 0u8..120u8 { if s.at != X_RUNS {
+        let last = s.starts
+        s = goes_on(m, s)
+        if s.at == X_RUNS { return if s.build == B_KEPT { last } else { 0u8 } }
+    } }
+    0u8
+}
+test "staying, the next switch-on" { assert next_switch_on(true) == 1u8 && next_switch_on(false) == 4u8 }
 
 // Controls. Check specific intermediate results, including the byte saved before c(1).
 test "control five intact marks after consecutive stalls" {

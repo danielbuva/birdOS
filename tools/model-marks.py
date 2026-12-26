@@ -50,7 +50,7 @@ MODELS = {
         "tools/system/check-claims-psp.cpp": ("a", ""),
     },
     "tools/power-model": {
-        SYSTEM + "bird-standby.c": ("f", """hdmi hear waking held stay_awake stay_on protected saves_complete poweroff standby
+        SYSTEM + "bird-standby.c": ("f", """hdmi hear waking held play_on stay_awake stay_on protected saves_complete poweroff standby
             restore resume main charging forget_asked unsaid keep_saves"""),
         SYSTEM + "bird-deep.h": ("f", "deep_allowed deep_unwatched deep_sleep"),
         SYSTEM + "bird-dev.c": ("f", "picture_moved"),
@@ -113,6 +113,8 @@ MODELS = {
         "tools/system/late-archive.patch": ("a", ""),
         "firmware/bird-uboot-flash.sh": ("a", ""),
         "docs/LOADER_LOCK.md": ("h", ["The agreement"]),
+        PROVISION + "offline.py": ("p", "stay_on"),
+        PROVISION + "handheld.py": ("p", "settle_trial"),
     },
     "tools/parts-model": {
         SYSTEM + "bird-part.h": ("f", "mount_archive part_mount part_ready"),
@@ -144,6 +146,8 @@ MODELS = {
     "tools/music-model": {
         SYSTEM + "bird-chime.c": ("f", """own_music stop_player close_stream on_room open_stream on_idle rest_later apply heard on_datagram
             on_run_changed on_child on_context menu_runs chosen on_second_look take_socket main"""),
+        "tools/music/bird-music.c": ("f", """settle load hold content message event watch_over keep keep_awake"""),
+        SYSTEM + "bird-standby.c": ("f", "play_on standby restore"),
     },
     "tools/home-model": {
         "launcher/bird-home.h": ("f", "home_place_of item_can_be_home write_home add_rows add_item_on_row add_row_is_member add_home_rows change_home"),
