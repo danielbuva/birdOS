@@ -32,7 +32,7 @@
     "part": "koreader",
     "bytes": 47534080,
     "name": "Book reader (KOReader)",
-    "desc": "EPUB and PDF.",
+    "desc": "EPUB, PDF and comics.",
     "covers": [
      "books"
     ]
@@ -4134,7 +4134,7 @@
    "id": "books",
    "group": "media",
    "name": "Book reader (KOReader)",
-   "desc": "EPUB and PDF.",
+   "desc": "EPUB, PDF and comics.",
    "packs": [
     "koreader",
     "portmaster-runtime",

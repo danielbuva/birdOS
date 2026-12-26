@@ -136,7 +136,7 @@ SYSTEMS = (
 
 # Media is indexed on the Mac alongside games and compiled into the launcher.
 # The active dispatcher routes LISTEN/WATCH through the pinned ROCKNIX MPV
-# provider and EPUB/PDF through the installed fixed KOReader PortMaster app;
+# provider and books and comics (book_file in bird-run.h) through the installed fixed KOReader PortMaster app;
 # stored labels remain inventory metadata, not launch authority.
 MEDIA_KINDS = (
     MediaKind(
@@ -145,7 +145,7 @@ MEDIA_KINDS = (
         "MPV",
         "ext-mpv-general",
     ),
-    MediaKind("READ", (".epub", ".pdf"), "KOREADER", "ext-koreader"),
+    MediaKind("READ", (".cbr", ".cbt", ".cbz", ".epub", ".fb2", ".mobi", ".pdf"), "KOREADER", "ext-koreader"),
     MediaKind(
         "WATCH",
         (".avi", ".m2ts", ".m4v", ".mkv", ".mov", ".mp4", ".mpeg", ".mpg", ".ts", ".webm"),
