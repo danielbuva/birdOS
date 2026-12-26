@@ -55,6 +55,31 @@ class Shortcuts(unittest.TestCase):
         self.assertIsNone(self.use("down", "up", shot="shortcuts"))
         self.assertIsNone(self.use("down", "a", "r1"))
 
+    def test_a_pipe_in_place_of_the_settings_stops_the_app(self):
+        os.mkfifo(self.file)
+        app = App([str(self.app)], {"BIRD_STATE": str(self.state)})
+        self.assertEqual(app.end(), 1)  # the launcher shows the app error
+        self.assertTrue(self.file.is_fifo())
+
+    def test_an_unwritable_temporary_file_keeps_the_old_button(self):
+        os.mkfifo(self.state / "shortcuts.tmp")
+        reader = os.open(self.state / "shortcuts.tmp", os.O_RDONLY | os.O_NONBLOCK)
+        self.addCleanup(os.close, reader)
+        app = App([str(self.app)], {"BIRD_STATE": str(self.state)})
+        time.sleep(0.3)
+        app.press("down")
+        before = app.pixels()
+        app.press("a")
+        app.press("a")
+        failed = app.pixels()
+        app.press("b")
+        self.assertEqual(app.end(), 0)
+        self.assertFalse(self.file.exists())
+        self.assertTrue((self.state / "shortcuts.tmp").is_fifo())
+        self.assertEqual(os.read(reader, 1), b"")
+        self.assertEqual(failed[:400 * 720 * 4], before[:400 * 720 * 4])
+        self.assertNotEqual(failed[400 * 720 * 4:426 * 720 * 4], before[400 * 720 * 4:426 * 720 * 4])
+
     def test_change_swap_none_and_reset(self):
         lines = self.use("down", "a", "a")
         self.assertIn("save a", lines)
@@ -68,6 +93,19 @@ class Shortcuts(unittest.TestCase):
         lines = self.use("down", "x")
         self.assertFalse([line for line in lines if line.startswith("save ")])
         self.assertIsNone(self.use("y"))
+
+    def test_moving_clears_the_message_once(self):
+        app = App([str(self.app)], {"BIRD_STATE": str(self.state)})
+        time.sleep(0.3)
+        first = app.pixels()
+        app.press("x")  # HOLD cannot be cleared
+        self.assertNotEqual(app.pixels(), first)
+        app.press("select")  # ignored, the message is still there
+        app.press("down")
+        app.press("up")
+        self.assertEqual(app.pixels(), first)
+        app.press("b")
+        self.assertEqual(app.end(), 0)
 
     def test_refused_buttons(self):
         for row in (["a", "start"], ["a", "r1"], ["x"], ["down", "a", "select"],

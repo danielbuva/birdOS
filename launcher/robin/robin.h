@@ -549,7 +549,7 @@ static void rb_choices(void) {
     char shown[96];
     (void)rb_say(&rb_mid, RB_LEFT, 98, rb_title_case(item_name(choices.item), shown, sizeof(shown)),
                  RB_TEXT, RB_END - RB_LEFT);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int y = 150 + (int)row * 84, lit = row == selection;
         int fixed = !row && !choices.emulators;
         u32 tone = lit ? RB_INK : fixed ? RB_QUIET : RB_TEXT;

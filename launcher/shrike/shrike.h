@@ -591,7 +591,7 @@ static void shrike_typing(void) {
 /* A game's or a system's emulator and power: two slashes. */
 static void shrike_choices(int dx) {
     const char *note = choices_note();
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int top = 104 + (int)row * 150, lit = row == selection;
         int fixed = !row && !choices.emulators, at = lit ? dx : 0;
         u32 ink = lit ? SHRIKE_INK : fixed ? SHRIKE_FAINT : SHRIKE_PAPER;

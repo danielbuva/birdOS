@@ -31,6 +31,10 @@ kit_close();
 ## What to know
 
 - **One wait.** Draw, then call `kit_wait`. It shows what changed and sleeps. No frame loop.
+- **A row of plain background costs no canvas of its own.** The kit keeps one such row and
+  copies it to the panel wherever needed. For drawing a few lines yourself, use
+  `kit_rows(y, height)`, then `kit_changed`. Asking for `kit_canvas()` makes the whole
+  picture available as before, including through later clears. Nothing reads the panel.
 - **Your own sockets and files** go to `kit_watch`. They are served inside every wait, also while
   a question or the keyboard is open. `kit_post()` in there ends the current wait.
 - **Standby costs nothing.** A time limit stops counting down while the screen is off.

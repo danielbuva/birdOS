@@ -808,7 +808,7 @@ static void pl_choices_page(void) {
     struct pl_words w;
     const char *value;
     pl_line(60, 60, 600, pl_row(choices.item, 0U, &w, &value), 0, 1);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int y = 150 + (int)row * 92, fixed = !row && !choices.emulators, lit = row == selection;
         pl_line(180, y - 34, 360, pl_cased(menu_word[row ? WORD_POWER : WORD_EMULATOR], 0U, w.label, sizeof(w.label), 0), 0, 1);
         pl_line(180, y, 360, pl_cased(row ? choices_power_text() : choices_core_text(), 0U, w.label, sizeof(w.label), 0), lit, 1);

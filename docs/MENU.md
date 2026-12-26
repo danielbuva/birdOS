@@ -666,6 +666,9 @@ page about it: its picture, year, maker, genre, players, the time played and whe
 down) go to the games beside it, A plays it, B or Select goes back to the list, on the game last shown. A detail that
 isn't known has no line.
 
+**X on the game's Start page** opens the same page, and the footer there says X Details. So the page stays reachable in a
+look that gives Select to something else. On a system's Start page X does nothing and has no hint.
+
 - **Every look has it** without knowing about it: like the quick panel it takes the screen while the list is drawn to a copy.
   A look gives its colors with `LOOK_PAGE`, else they are the plain ones. Magpie uses Select to find things, so there the
   page is on a click of the right stick (`LOOK_PAGE_BUTTON`).

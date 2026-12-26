@@ -1193,7 +1193,7 @@ static void tn_choose(void) {
     char title[96], value[64], head[32];
     const char *note;
     tn_middle(&tn_mid, 360, 80, tn_title(choices.item, title, sizeof(title)), TN_WHITE, 256U, 600);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++)
+    for (u32 row = 0U; row < current_count(); row++)
         tn_line((struct tn_rect){90, 140 + (int)row * 62, 540, 46}, row == selection,
                 tn_case(menu_word[row ? WORD_POWER : WORD_EMULATOR], head, sizeof(head), 0),
                 tn_case(row ? choices_power_text() : choices_core_text(), value, sizeof(value), 0));
