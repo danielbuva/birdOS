@@ -412,12 +412,10 @@ int main(int argc, char **argv)
          p->px[0][i] = 0xf00f, p->px[1][i] = 0x0f0f;
       for (int i = 0; i < BIRD_PIP_BAR_W * BIRD_PIP_BAR_H; i++)
          p->bar[i] = 0xfffe;
-      /* Nobody asked for a window: a game without a frame looks for none. */
-      if (!framed)
-      {
-         bird_frame_step_at(card, CRTC, &gb, false);
-         CHECK(!fake.sets && !bird_pip.looks);
-      }
+      /* Nobody asked for a window: no game looks for one, with a frame or without. */
+      bird_pip.woken = bird_pip.looks = 0;
+      bird_frame_step_at(card, CRTC, &gb, false);
+      CHECK(!bird_pip.looks && !bird_pip.map && (framed || !fake.sets));
       bird_pip_wake();
       bird_frame_step_at(card, CRTC, &gb, false);
       CHECK(fake.on && at(409, 11) == 0xf00f && at(708, 178) == 0xf00f && at(406, 8) == 0x000f);

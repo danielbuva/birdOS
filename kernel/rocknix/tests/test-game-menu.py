@@ -427,6 +427,24 @@ class Menu(unittest.TestCase):
         self.assertEqual(steps, ["hide", "sound", "toggle", "toggle", "deep0", "first1", "again0",
                                  "still", "quiet", "frame", "frame", "show", "hide", "sound"])
 
+    def test_the_game_is_heard_again_however_a_video_window_ends(self):
+        work = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for name in ("bird-menu.h", "bird-pip.h"):
+            shutil.copy(ROOT / "tools/system" / name, work)
+        shutil.copy(ROOT / "apps/game-menu/game-menu.h", work / "bird-game-menu.h")
+        def ways(how):
+            subprocess.run([CC, "-std=gnu11", "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function",
+                            f'-DMENU_PROGRAM="{work}/host"', f'-DBIRD_PIP_PROGRAM="{work}/host"',
+                            f'-DBIRD_PIP_FILE="{work}/pip"', f"-I{work}", "-o", work / "host",
+                            ROOT / "kernel/rocknix/tests/check-game-menu-host.c"], check=True)
+            (work / "pip").unlink(missing_ok=True)
+            out = subprocess.run([work / "host", "window", how], check=True, capture_output=True, text=True, timeout=10)
+            return [word for word in out.stdout.split() if word[-1].isdigit()]
+        self.assertEqual(ways("refuses"), ["mute1", "mute0", "wanted0"])
+        self.assertEqual(ways("crashes"), ["mute1", "mute0", "wanted0"])
+        # The in-game menu can't open over a window: the video doesn't wait for one.
+        self.assertEqual(ways("stays"), ["mute1", "mute1", "covered0", "mute0", "wanted0"])
+
     GAMES = ("BIRD QUEST (USA)", "TOWER", "MOON GARDEN")
     CHORD = [(316, 1), (314, 1), (314, 0), (316, 0)]  # Menu held, Select tapped
 

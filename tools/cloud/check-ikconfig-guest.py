@@ -110,7 +110,7 @@ def main():
                                   ("on-request", a.module_image, a.module_config, a.module)):
             initrd = Path(d) / (label + ".cpio.gz")
             initrd.write_bytes(archive(a.busybox, c, a.release, mod))
-            args = [os.environ.get("QEMU_AARCH64", "qemu-system-aarch64"), "-machine", "virt,gic-version=3",
+            args = [os.environ.get("QEMU_AARCH64", "qemu-system-aarch64"), "-machine", "virt,gic-version=2",
                     "-accel", "tcg", "-cpu", "cortex-a53", "-smp", "2", "-m", "256", "-nodefaults",
                     "-nographic", "-serial", "stdio", "-nic", "none", "-no-reboot", "-kernel", str(k.resolve()),
                     "-initrd", str(initrd), "-append", "rdinit=/init console=ttyAMA0 quiet panic=0"]

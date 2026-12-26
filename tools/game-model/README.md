@@ -12,6 +12,7 @@ Saves have [their own model](../save-model/README.md), players' folders too.
 [join.blood](join.blood): joining over Bluetooth until the games meet, with a lost link, a lid, leaving, and another pair nearby.
 [linked.blood](linked.blood): what a linked game starts from, and what is left after it, a power cut or a supervisor that died.
 [behind.blood](behind.blood): [the menu back at once](#the-menu-back-while-the-game-closes) while the game still closes, with one action that waits. A design, in no build.
+[window.blood](window.blood): [the video window](#the-video-window) over a game, whose player may crash and whose lid may close.
 
 ## Result, 2026-12-24 (host, on no handheld)
 
@@ -71,6 +72,20 @@ rules nothing is lost and nothing waits for ever (32,444 states). Each one left 
 | The game that was left has no buttons before the menu shows, and a port that drives the panel itself keeps the menu waiting | It hears the menu's presses, or both draw |
 
 Assumed: a game that works ends before the last limit, the owner alone starts what waits, and at most two games are left at once.
+
+## The video window
+
+[Picture in picture](../../docs/PIP.md), 88 states. Reading its code for the model found six faults, repaired with tests that fail on
+the old code, except the last, which only the model shows. It is in no build yet.
+
+| Found, 2026-12-26 | How likely |
+| --- | --- |
+| A video that could not be played, or a player that crashed, left the game without sound | A broken file is enough |
+| A player that crashed while it had the buttons: the game stood still until Select + Start | Rare |
+| Presses in a bag reached the window at the wake and could close it | Likely, if the lid closes while it has the buttons |
+| With many of them, a button counted as held for good and the game never got the buttons back | The same, less often |
+| An in-game menu that could not open left the video standing still | Rare |
+| Closed and opened again while the first still saved its place: a video that nobody could see or close | A second or less |
 
 ## Assumed or left out
 

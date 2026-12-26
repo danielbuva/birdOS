@@ -8,7 +8,8 @@ da03fce80cd64b99  kernel/rocknix/stock-root/bird-fixed-controls.c:run_emergency
 2a54b54688b2921a  kernel/rocknix/stock-root/bird-fixed-controls.c:handle_menu
 ce7e24ef8fd5ed11  kernel/rocknix/stock-root/bird-fixed-controls.c:send_zoom
 0f2a7be6fa8f5216  kernel/rocknix/stock-root/bird-fixed-controls.c:change_dpad
-0d82668e4a32844f  kernel/rocknix/stock-root/bird-fixed-controls.c:handle_with_menu
+56af067c66b6e7fb  kernel/rocknix/stock-root/bird-fixed-controls.c:move_video
+c093d0adfef623b0  kernel/rocknix/stock-root/bird-fixed-controls.c:handle_with_menu
 c00d52bf200a5152  kernel/rocknix/stock-root/bird-fixed-controls.c:handle_gamepad
 e4aaab40afdc6e80  kernel/rocknix/stock-root/bird-fixed-controls.c:menu_down
 9ce416fcd20248c7  kernel/rocknix/stock-root/bird-fixed-controls.c:handle_volume

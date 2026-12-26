@@ -32,6 +32,9 @@
 #ifndef BIRD_PIP_INPUT
 #define BIRD_PIP_INPUT "/dev/input"
 #endif
+#ifndef BIRD_PIP_ASLEEP
+#define BIRD_PIP_ASLEEP "/run/bird/standby.state"
+#endif
 
 enum { PANEL_W = 720, PANEL_H = 480, SIZES = 3, TICK_MS = 16, DEVICES = 4 };
 static const int widths[SIZES] = { 220, 300, 400 };
@@ -172,14 +175,22 @@ static void resize(int to)
     draw();
 }
 
-/* Subtitles are sized by the window's height, which makes them too small to read
- * in a small one. */
+/* Subtitles are sized by the window's height, which makes plain text too small
+ * to read in a small one, so that is enlarged. A file that brings its own look
+ * (ASS styles and signs, pictures) is drawn as it is: enlarged, its signs run
+ * out of the window. */
 static void subtitle_size(void)
 {
+    static const char *const plain[] = { "subrip", "webvtt", "mov_text", "text" };
+    char *codec = mpv_get_property_string(mpv, "current-tracks/sub/codec");
     int w, h;
-    double scale;
+    double scale = 1;
+    size_t i;
     window_size(&w, &h);
-    scale = 360.0 / h;
+    for (i = 0; codec && i < sizeof(plain) / sizeof(*plain); i++)
+        if (!strcmp(codec, plain[i]))
+            scale = 360.0 / h;
+    mpv_free(codec);
     scale = scale < 1 ? 1 : scale > 2.2 ? 2.2 : scale;
     mpv_set_property(mpv, "sub-scale", MPV_FORMAT_DOUBLE, &scale);
 }
@@ -252,23 +263,29 @@ static bool any_down(void)
     return false;
 }
 
-static void device_add(int fd)
+/* What is held on it, and where its stick is, right now. */
+static void device_look(struct device *d)
 {
-    struct device *d = &devices[device_count++];
     uint8_t keys[sizeof(down)] = {0};
     size_t i;
     int axis;
-    *d = (struct device){ .fd = fd };
     for (axis = 0; axis < 2; axis++) {
         struct input_absinfo info = { .minimum = -32768, .maximum = 32767 };
-        ioctl(fd, EVIOCGABS(axis ? ABS_Y : ABS_X), &info);
+        ioctl(d->fd, EVIOCGABS(axis ? ABS_Y : ABS_X), &info);
         d->low[axis] = info.minimum;
         d->high[axis] = info.maximum;
-        d->value[axis] = (info.minimum + info.maximum) / 2;
+        d->value[axis] = info.value;
     }
-    if (ioctl(fd, EVIOCGKEY(sizeof(keys)), keys) >= 0)
+    if (ioctl(d->fd, EVIOCGKEY(sizeof(keys)), keys) >= 0)
         for (i = 0; i < sizeof(down); i++)
             down[i] |= keys[i];
+}
+
+static void device_add(int fd)
+{
+    struct device *d = &devices[device_count++];
+    *d = (struct device){ .fd = fd };
+    device_look(d);
 }
 
 /* The gamepad and the lid. A test gives one pipe instead of the folder. */
@@ -390,7 +407,9 @@ static bool device_read(struct device *d)
     struct input_event e[32];
     ssize_t n;
     size_t i;
-    bool stay = true;
+    /* Standby takes the buttons from everybody, but not from who has them alone:
+     * what was pressed in a bag does nothing here. */
+    bool stay = true, bag = !access(BIRD_PIP_ASLEEP, F_OK);
     while ((n = read(d->fd, e, sizeof(e))) > 0)
         for (i = 0; i < (size_t)n / sizeof(*e); i++) {
             if (e[i].type == EV_ABS && (e[i].code == ABS_X || e[i].code == ABS_Y))
@@ -404,8 +423,15 @@ static bool device_read(struct device *d)
                 else
                     down[e[i].code / 8] &= (uint8_t)~(1 << (e[i].code % 8));
                 /* Only presses made after the buttons became the window's. */
-                if (e[i].value == 1 && grabbed && !leaving_focus && !pressed(e[i].code))
+                if (e[i].value == 1 && grabbed && !leaving_focus && !bag && !pressed(e[i].code))
                     stay = false;
+            } else if (e[i].type == EV_SYN && e[i].code == SYN_DROPPED) {
+                /* Too many came to keep them all. A button that came up among them would
+                 * count as held for good, and the game would never get the buttons back. */
+                int j;
+                memset(down, 0, sizeof(down));
+                for (j = 0; j < device_count; j++)
+                    device_look(&devices[j]);
             }
         }
     return stay;
@@ -451,6 +477,7 @@ static bool player_start(const char *video)
     mpv_render_context_set_update_callback(render, woken, NULL);
     mpv_set_wakeup_callback(mpv, woken, NULL);
     mpv_observe_property(mpv, 0, "video-params", MPV_FORMAT_NONE);
+    mpv_observe_property(mpv, 1, "current-tracks/sub/codec", MPV_FORMAT_NONE);
     const char *load[] = { "loadfile", video, NULL };
     return mpv_command(mpv, load) >= 0;
 }
@@ -471,6 +498,10 @@ static bool player_events(void)
         }
         if (event->event_id == MPV_EVENT_PROPERTY_CHANGE) {
             int64_t w = 0, h = 0;
+            if (event->reply_userdata) { /* another kind of subtitles */
+                subtitle_size();
+                changed();
+            }
             if (!mpv_get_property(mpv, "video-params/dw", MPV_FORMAT_INT64, &w) &&
                 !mpv_get_property(mpv, "video-params/dh", MPV_FORMAT_INT64, &h) && w > 0 && h > 0 &&
                 w < 100000 && h < 100000 && (w != picture_w || h != picture_h)) {
@@ -485,17 +516,18 @@ static bool player_events(void)
     }
 }
 
-/* Its place is saved on the way out. */
+/* Its place is saved on the way out. The picture is let go only after that: a
+ * video without its picture is no longer playing, and mpv saves no place. */
 static void player_end(void)
 {
     const char *quit[] = { "quit-watch-later", NULL };
     int tries;
     mpv_set_wakeup_callback(mpv, NULL, NULL);
-    mpv_render_context_free(render);
     mpv_command(mpv, quit);
     for (tries = 0; tries < 100; tries++)
         if (mpv_wait_event(mpv, 0.02)->event_id == MPV_EVENT_SHUTDOWN)
             break;
+    mpv_render_context_free(render);
     mpv_terminate_destroy(mpv);
 }
 
@@ -597,8 +629,9 @@ int main(int argc, char **argv)
     changed();
     if (grabbed)
         grab(false);
+    /* Before the video's place is saved: a window opened meanwhile has a file of its own. */
+    unlink(BIRD_PIP_FILE);
     window_write();
     player_end();
-    unlink(BIRD_PIP_FILE);
     return 0;
 }

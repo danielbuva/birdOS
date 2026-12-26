@@ -8,12 +8,17 @@ src = open(L0 + 'games.py').read(); cut = 'for label, rel, _ in jobs:'; assert s
 exec(src.split(cut)[0])
 label, rel, _ = jobs[0]; TRACE = os.environ['TRACE']; GLES = os.path.realpath('/usr/lib/libGLESv2.so.2')
 shutil.copyfile(GLES, L + 'real-gles.so')
+over = (L + 'egltrace.so', GLES)
+if rel.startswith('PSP/'):   # PPSSPP runs under bird-kiosk, which can't start with the recorder over its own library: only the player gets it
+    os.makedirs('/tmp/psprec', exist_ok=True); shutil.copy('/usr/bin/ppsspp', '/tmp/psprec/ppsspp')
+    open(L + 'ppsspp-traced', 'w').write('#!/bin/sh\nLD_PRELOAD=' + L + 'egltrace.so exec /tmp/psprec/ppsspp "$@"\n'); os.chmod(L + 'ppsspp-traced', 0o755)
+    over = (L + 'ppsspp-traced', os.path.realpath('/usr/bin/ppsspp'))
 for f in glob.glob(L + 'look-*') + glob.glob('/storage/roms/savestates/*'): os.path.isfile(f) and os.unlink(f)
 if os.path.exists(TRACE): os.unlink(TRACE)
 open(L + 'trace-to', 'w').write(TRACE + '\n'); done = []
 with open(LOG, 'wb') as f: f.truncate(8 + 24 * 40000)
 try:
-    for x, y in ((L + 'swaps.so', EGL), (L + 'egltrace.so', GLES)): sp.run(['mount', '--bind', x, y], check=True); done.append(y)
+    for x, y in ((L + 'swaps.so', EGL), over): sp.run(['mount', '--bind', x, y], check=True); done.append(y)
     once(label, rel, '', 'again')
 finally:
     for y in reversed(done): sp.run(['umount', y], check=True)
