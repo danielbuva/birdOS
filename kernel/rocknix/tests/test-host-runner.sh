@@ -27,6 +27,18 @@ echo 'exit 1' >>kernel/rocknix/tests/test-small.sh
 if bash run-host-tests.sh >/dev/null; then exit 1; fi
 grep -qx result temp/bird-host-tests.*/test-small.sh.log
 
+# A Mac with a newer Bash installed should use it for Bash tests, just as
+# it uses the selected Python for Python tests. Keep /bin/sh for sh tests.
+mkdir bin
+printf '%s\n' '#!/bin/sh' 'export LOCAL_BASH=yes' 'exec /bin/bash "$@"' >bin/bash
+chmod +x bin/bash
+printf '%s\n' '#!/bin/bash' '[[ ${LOCAL_BASH:-} = yes ]]' >kernel/rocknix/tests/test-selected.sh
+if ! PATH="$PWD/bin:$PATH" sh run-host-tests.sh selected >/dev/null; then
+    echo 'The runner missed the selected Bash.' >&2
+    exit 1
+fi
+rm kernel/rocknix/tests/test-selected.sh
+
 # Exercise real overlap using the reviewed names but harmless synthetic tests.
 # They rendezvous in this fixture cwd only in parallel mode. Every test must
 # run exactly once, receive a private TMPDIR, and preserve its raw log.

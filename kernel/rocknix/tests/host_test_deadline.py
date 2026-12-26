@@ -14,7 +14,7 @@ def command(test):
     if test.suffix == ".py":
         return "python3", test
     with test.open("rb") as script:
-        shell = "/bin/sh" if script.readline().rstrip(b"\n") == b"#!/bin/sh" else "/bin/bash"
+        shell = "/bin/sh" if script.readline().rstrip(b"\n") == b"#!/bin/sh" else "bash"
     return shell, test
 
 
