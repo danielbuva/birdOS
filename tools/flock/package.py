@@ -21,7 +21,7 @@ LOOKS = {
               "A museum wall at night: each game a framed work with a placard",
               "places", ["dark", "calm"], "museum gallery art frames paintings mode green gold elegant", "",
               False, ("eb-garamond",)),
-    "lark": ("The menu as an old workstation: a dock with drawers, and windows",
+    "lark": ("The menu as an old workstation: a dock, drawers and windows",
              "An old workstation's front panel: a drawer shows what is inside before you press",
              "tech", ["calm", "old"], "unix workstation cde panel dock drawer window retro teal bevel", "",
              False, ("ibm-plex-mono",)),
