@@ -337,7 +337,7 @@ async function look(path) {
         const remove = make("button", { className: "quiet", textContent: "Delete" });
         remove.onclick = async () => {
           if (remove.textContent === "Delete") { remove.textContent = f.folder ? "Delete all of it?" : "Really delete?"; setTimeout(() => { remove.textContent = "Delete"; }, 4000); return; }
-          try { const word = (await hand.ask("/api/remove", full)).trim(); if (word !== "ok") note("That couldn't be deleted."); look(path); } catch (error) { lost(error); }
+          try { const word = (await hand.ask("/api/remove", full)).trim(); if (word !== "ok") note(word === "busy" ? "A game is still saving. Try again in a moment." : "That couldn't be deleted."); look(path); } catch (error) { lost(error); }
         };
         const rename = make("button", { className: "quiet", textContent: "Rename" });
         rename.onclick = () => {

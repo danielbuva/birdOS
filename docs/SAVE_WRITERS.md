@@ -46,5 +46,7 @@ The lock is `/run/bird/save-adopt.lock`. "A save on its way" is `/run/bird/unsav
 - Whoever writes to the card from outside goes by no rule: a card reader, USB, [SFTP](REMOTE_ACCESS.md).
 - A port's save that lies in no `save`, `saves` or `savedata` folder and has no such ending looks like any other file. File sharing's page
   asks before it replaces a port, and no old one stays.
+- The kept copy of a port's save, `NAME.bird-N`, lies in the port's own folder. A port that lists every file there could show it as a
+  save of its own. None is known. If one is found, its copies belong outside that folder.
 - The emulators that write in place can leave one save half new for the time until it is synced. Their states are safe.
 - The programs that run on a computer (`relocate.py`, `import_save.py`, the [converter](CONVERTER.md)) work on a card that nobody else uses.

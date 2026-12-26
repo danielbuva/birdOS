@@ -252,6 +252,8 @@ def files(program, card, unsaved):
           page.put((str(psp.relative_to(card)), b"second", seen(psp))) == [["psp", ""]] and psp.read_bytes() == b"first")
     unsaved.mkdir()
     check("not while a game still saves", page.put((name, b"third", seen(save))) == [["busy", ""]])
+    kart = card / "ROMS/NDS/Mario.dsv"
+    check("nor is one deleted", "busy" in str(page.post("/api/remove", "ROMS/NDS/Mario.dsv")) and kart.exists())
     unsaved.rmdir()
     check("one name twice asks", page.put(("ROMS/GBA/A.gba", b"1"), ("ROMS/GBA/a.gba", b"2")) == [["ok", ""], ["changed", ""]])
 

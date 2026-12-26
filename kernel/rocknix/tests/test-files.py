@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The file browser (apps/files, docs/TRANSFER.md): its jobs on a real folder,
 putting downloads in their place, and the screen with its buttons."""
+import fcntl
 import os
 from pathlib import Path
 import shutil
@@ -29,7 +30,8 @@ def check(what, true):
 
 def build(out, card):
     command = [CC, "-std=gnu17", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function", f"-I{ROOT}/tools/phone",
-               f"-I{ROOT}/apps/kit", f'-DFILES_ROOT="{card}"', f'-DFILES_PYTHON="{sys.executable}"', f"{ROOT}/apps/files/files.c",
+               f"-I{ROOT}/apps/kit", f'-DFILES_ROOT="{card}"', f'-DFILES_PYTHON="{sys.executable}"',
+               f'-DFILES_UNSAVED="{card.parent}/unsaved-*"', f'-DFILES_SAVES="{card.parent}/saves.lock"', f"{ROOT}/apps/files/files.c",
                f"{ROOT}/apps/kit/bird-kit.c", f"{ROOT}/apps/kit/qrcodegen.c", "-o", str(out)]
     done = subprocess.run([*command, "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined"], capture_output=True, text=True)
     if done.returncode:
@@ -101,6 +103,25 @@ def main():
         check("not of a game", "isn't an old save" in do("again", "ROMS/GBA/Game.gba.bird-1"))
         (card / "ROMS/GBA/Game.gba.bird-1").unlink()
         check("only an old save", "isn't an old save" in do("again", save))
+
+        # The last game's save is still on its way. Everything that is no save can go: the card may be full.
+        for path in ("ROMS/NDS/Kart.dsv", "ROMS/NDS/Set/deep/Kart.nds", "ROMS/NDS/Set/deep/Kart.dsv", "ROMS/PSP/PSP/SAVEDATA/ULUS1/DATA.BIN", "ROMS/GG/Set/one.gg"):
+            put(path)
+        put("Saves/mgba_p2/GBA/Two.gba/Two.srm")
+        (temporary / "unsaved-1").write_text("")
+        waits = ("Saves/mgba_p2/GBA/Two.gba/Two.srm", "Saves/mgba_p2/GBA/Two.gba", "ROMS/NDS/Kart.dsv", "ROMS/NDS/Set", "ROMS/PSP/PSP/SAVEDATA", "ROMS/PSP/PSP/SAVEDATA/ULUS1")
+        for path in waits:
+            check(f"{path} waits for the last game's save", "still being saved" in do("remove", path) and (card / path).exists())
+        check("a game doesn't", do("remove", "ROMS/GG/Set") == "" and not (card / "ROMS/GG/Set").exists())
+        (temporary / "unsaved-1").unlink()
+        with open(temporary / "saves.lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            behind = subprocess.Popen([program, "do", "remove", waits[0]], stdout=subprocess.DEVNULL)
+            time.sleep(0.3)
+            check("a sync is not disturbed", behind.poll() is None and (card / waits[0]).exists())
+        check("then it goes", process_wait(behind, "delete after a sync", 60) == 0 and not (card / waits[0]).exists())
+        for path in waits[1:-1]:
+            check(f"{path} goes", do("remove", path) == "" and not (card / path).exists())
 
         # A copy of its own is running: nobody else changes files.
         put("ROMS/PS/Big.chd", b"")

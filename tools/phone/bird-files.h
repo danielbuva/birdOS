@@ -492,6 +492,60 @@ static int files_lock_saves(void)
     return lock;
 }
 
+/* Is path a save, or a folder with one in it? What can't be read counts. */
+static bool files_holds_save(int root, const char *path)
+{
+    const char *leaf;
+    char *inner;
+    if (files_keeps_old(path) || files_in_psp_save(path))
+        return true;
+    if (asprintf(&inner, "%s/x", path) < 0)
+        return true;
+    int fd = files_folder(root, inner, false, &leaf);
+    free(inner);
+    if (fd < 0)
+        return errno != ENOTDIR && errno != ELOOP && errno != ENOENT;
+    DIR *dir = fdopendir(fd);
+    bool any = !dir;
+    for (struct dirent *entry; !any && (entry = readdir(dir));) {
+        if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
+            continue;
+        if (asprintf(&inner, "%s/%s", path, entry->d_name) < 0) {
+            any = true;
+            break;
+        }
+        any = entry->d_type == DT_REG ? files_keeps_old(inner) || files_in_psp_save(inner) : files_holds_save(root, inner);
+        free(inner);
+    }
+    if (dir)
+        closedir(dir);
+    else
+        close(fd);
+    return any;
+}
+
+/* The person deletes path. A save that is still on its way would come back, so then
+ * nothing goes (EBUSY), and a sync behind us waits. The rest can always go: a full
+ * card may be why that save has not landed. */
+static int files_delete(int root, const char *path)
+{
+    int lock = -1, result = -1;
+    if (files_holds_save(root, path)) {
+        lock = files_lock_saves();
+        if (files_saving()) {
+            errno = EBUSY;
+            goto out;
+        }
+    }
+    result = files_remove(root, path);
+out:;
+    int saved = errno;
+    if (lock >= 0)
+        close(lock);
+    errno = saved;
+    return result;
+}
+
 /* Finish what a power cut interrupted. The journal names each old file that
  * was moved aside. If nothing took its place, it goes back. A card that can't say
  * whether something did is asked again the next time. */

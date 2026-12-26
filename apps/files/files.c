@@ -66,7 +66,8 @@ static void trouble(const char *path, const char *why)
 
 static const char *reason(int error)
 {
-    return error == ENOSPC ? "the card is full" : error == ENOENT ? "it's gone" : error == EROFS ? "the card can't be written" : "it didn't work";
+    return error == ENOSPC ? "the card is full" : error == ENOENT ? "it's gone" : error == EROFS ? "the card can't be written"
+         : error == EBUSY ? "the last game is still being saved" : "it didn't work";
 }
 
 static void flush(void)
@@ -283,7 +284,7 @@ static void job_remove(char **paths, int count)
         step(paths[i], true);
         if (!files_may_change(paths[i]))
             trouble(paths[i], "it has to stay");
-        else if (files_remove(files.root, paths[i]))
+        else if (files_delete(files.root, paths[i]))
             trouble(paths[i], reason(errno));
         else
             written++;
