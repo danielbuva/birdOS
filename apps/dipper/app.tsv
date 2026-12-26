@@ -3,7 +3,7 @@ id	dipper
 number	1
 version	0.1
 name	Dipper
-about	Panels that swell out of the screen's edge
+about	Tiles and panels that expand from the screen edge
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/menu

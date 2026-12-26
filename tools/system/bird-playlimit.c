@@ -56,7 +56,7 @@ static int gate(void)
         return 0;
     int result = TIME_UP;
     kit_page("TIME IS UP");
-    kit_text_wrap(50, 120, 620, 3, KIT_TEXT, "PLAY TIME IS OVER FOR NOW. YOUR SAVES ARE SAFE.");
+    kit_text_wrap(50, 120, 620, 3, KIT_TEXT, "PLAY TIME IS UP. YOUR SAVES ARE SAFE.");
     kit_help("A 15 MORE MINUTES   B BACK");
     for (;;) {
         struct kit_event e = kit_wait_press(-1);
@@ -143,7 +143,7 @@ static int watch(void)
             sleep(left);
         } else {
             if (!up)
-                notice(l.sleep ? "Time is up. Save now. Sleeping in a minute" : "Time is up");
+                notice(l.sleep ? "Time is up. Save now. Sleeping in 1 minute" : "Time is up");
             if (!l.sleep)
                 return 0;
             /* A minute to save, at the limit and after every waking. */

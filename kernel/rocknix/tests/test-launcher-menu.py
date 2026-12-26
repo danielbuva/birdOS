@@ -64,7 +64,7 @@ refused("open\tsleep", "open\tapp:My App", "bad app")
 refused("power\tshutdown", "power\t", "has one")
 refused("menu-dim\tword\tON\tD11", "menu-dim\tword\tON\tD 11", "not one short word")
 refused("menu-dim\tword\tON", "menu-dim\tword\tEVERY MINUTE", "row does not fit")
-refused("THE MENU STAYS BRIGHT", "THE MENU STAYS BRIGHT FOR AS LONG AS IT IS OPEN AND EVEN LONGER", "note does not fit")
+refused("THE SCREEN DOESN'T DIM IN THE MENU", "THE SCREEN DOESN'T DIM IN THE MENU FOR AS LONG AS IT IS OPEN AND EVEN LONGER", "note does not fit")
 refused("setting\tmenu-dim", "setting\tcharge-limit", "exactly one row")
 
 # Every language has every text, each one fits, and its file is for this menu only.

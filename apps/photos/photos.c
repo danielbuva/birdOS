@@ -896,8 +896,7 @@ static void nothing(void)
     kit_page("PHOTOS");
     kit_text_wrap(66, 120, 590, 3, KIT_TEXT, "No pictures yet.");
     kit_text_wrap(66, 170, 590, 2, KIT_QUIET,
-                  "Put them on the card in MEDIA/Photos. Folders in there become albums. "
-                  "JPEG, PNG, WebP, GIF, BMP and the HEIC pictures of phones are shown.");
+                  "Add pictures to MEDIA/Photos on the card. Folders appear as albums. Supported formats: JPEG, PNG, WebP, GIF, BMP and HEIC.");
     kit_help("B BACK");
     for (;;) {
         struct kit_event e = kit_wait_press(-1);

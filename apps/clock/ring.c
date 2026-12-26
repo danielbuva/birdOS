@@ -213,7 +213,7 @@ static enum answer ring(const struct clock_data *data, enum ring what, int64_t w
     localtime_r(&t, &tm);
     clock_text(data, at, sizeof(at), tm.tm_hour, tm.tm_min);
     if (what == RING_TIMER)
-        snprintf(text, sizeof(text), "%s", kit_word("TIMER DONE. A VOLUME KEY STOPS IT"));
+        snprintf(text, sizeof(text), "%s", kit_word("TIMER DONE. PRESS A VOLUME KEY TO STOP"));
     else
         snprintf(text, sizeof(text), kit_word("ALARM %s. VOL DOWN: STOP, VOL UP: SNOOZE"), at);
 
