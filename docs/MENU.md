@@ -672,6 +672,7 @@ So for a child: unlocked, press Y on the games, systems or albums they may have,
 - **Cost:** a cold start reads that file once, when the card is there, before anything queued can start. A return from a game reads
   nothing: the mode travels in the return record. Nothing is added before the first picture, so for the moment until the card is
   there (about 0.3 s on A, estimate) a locked cold start still shows the usual Home. Nothing under Settings can be changed in that time.
+  If the card calls for a lock, a game page or quick panel opened before the card was ready closes.
 - **Inside a game** the menus are locked too: RetroArch's (its hold-button shortcuts to save, load and quit stay), the
   PSP pause menu and the DS menu button. The [game switcher](GAME_SWITCH.md) is off in Kids.
 - **Unlock code** (Settings > System > Unlock code, off by default): turning it on asks for four presses of A, B, X, Y,

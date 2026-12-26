@@ -7947,6 +7947,9 @@ static __attribute__((noinline, minsize)) void apply_menu_lock(void) {
     lock_known = 1;
     menu_lock = read_menu_lock();
     if (!menu_lock) return;
+    /* The old panel or game page was opened before the lock was known.
+     * Its buttons may no longer apply to the menu underneath. */
+    if (saver == SAVER_PANEL || saver == SAVER_DETAILS) stop_saver();
     leave = menu_lock == MENU_LOCK_KIDS ? view != VIEW_MENU || menu_page
                                         : node_is_locked(view_node());
     if (menu_lock == MENU_LOCK_KIDS ||

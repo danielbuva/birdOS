@@ -5876,12 +5876,32 @@ static int run_menu_lock_tests(void) {
                     !strcmp(fake_unlink_path, "lock"),
                 "the chord did not unlock");
 
+    /* A game page or panel opened on the compiled list must not stay
+     * over the locked menu when the card finally arrives. */
+    storage_ready = 0;
+    view = VIEW_GAMES;
+    active_system = selection = 0U;
+    reset_fake_file(-ENOENT, 0, 0);
+    details_open();
+    ok &= check(saver == SAVER_DETAILS, "the early game page did not open");
+    storage_ready = 1;
+    reset_fake_file(FAKE_FD, "kids", 0);
+    apply_menu_lock();
+    ok &= check(!saver && home_is(kids, 2U), "a game page stayed over the locked menu");
+    stop_saver();
+    menu_lock = 0U;
+    storage_ready = 0;
+    (void)go_to_menu_page(MENU_NODE_HOME, 0U);
+    reset_fake_file(-ENOENT, 0, 0);
+    ok &= check(quick_open(0), "the early panel did not open");
+    storage_ready = 1;
     /* The card says kids: on Home with two rows, and no list of recent things. */
     reset_fake_file(FAKE_FD, "kids", 0);
     apply_menu_lock();
     refresh_menu(); /* as when the card arrives */
-    ok &= check(menu_lock == MENU_LOCK_KIDS && home_is(kids, 2U),
+    ok &= check(!saver && menu_lock == MENU_LOCK_KIDS && home_is(kids, 2U),
                 "kids did not get Favorites and Quit alone");
+    stop_saver();
     /* A favorite system whose way back was lost does not lead to all of them. */
     view = VIEW_GAMES;
     active_system = 0U;
