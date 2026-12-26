@@ -313,7 +313,8 @@ what CI runs):
 
 A test exits 77 with `SKIP: reason` when the host lacks something real
 (Docker, or the Mac-only `kernel/work` ROCKNIX trees); sections that can't
-run print `skip - reason`. Linux needs `clang`, `lld` and `libclang-rt-dev`.
+run print `skip - reason`. A skip is not a pass: read the `NOT TESTED` list; a run in which
+nothing was tested exits 77, a name no test has exits 2. Linux needs `clang`, `lld` and `libclang-rt-dev`.
 CI runs hourly when `main` has an untested commit, and on manual dispatch.
 CI also compiles the C we ship with GCC 14 for AArch64 and a recent clang,
 warnings as errors: `tools/compilers/check.py gcc|clang`.
