@@ -110,6 +110,7 @@ from the same sources with changes in memory. None is used for training.
 | SNES | voices.sfc, math.sfc | Eight voices, noise, pitch modulation and echo, then half subtraction and two background modes |
 | Mega Drive | layers.md, envelopes.md | Two planes, sprite overlap, shadow and highlight, then the FM envelope shapes |
 | PC Engine | layers.pce, noise.pce | Layer enables, flips and sprite overflow, then volume changes and noise |
+| PC Engine | banks.pce, registers.pce | All four work RAM mirrors, then an idle loop that uses only registers |
 
 For example, exercise a different sound pattern and a reload.
 

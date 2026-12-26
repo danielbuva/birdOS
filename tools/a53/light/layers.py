@@ -116,10 +116,35 @@ def _pce_noise(source):
 \tsta $0805""")
 
 
+def _pce_banks(source):
+    # All four banks must see the same RAM. Use the result for scrolling.
+    source = _once(source, "\tcli\nmain:\tinc $2008", """\tlda #$f9
+\ttam #$08
+\tlda #$fa
+\ttam #$10
+\tlda #$fb
+\ttam #$20
+\tcli
+main:\tinc $6008
+\tlda $8008
+\teor $2001
+\tsta $a008
+\tinc $2008
+\tinc $7fff
+\tinc $9fff
+\tinc $bfff""")
+    return _once(source, "\tadc $2001\n\tsta $2003", """\tadc $2001
+\tadc $2008
+\teor $3fff
+\tsta $2003""")
+
+
 def variants(name, source):
     """Return assembly source for each named variant of a Frame program."""
     if name == "md":
         return {"layers": _md_layers(source), "envelopes": _md_envelopes(source)}
     if name == "pce":
-        return {"layers": _pce_layers(source), "noise": _pce_noise(source)}
+        return {"layers": _pce_layers(source), "noise": _pce_noise(source),
+                "banks": _pce_banks(source),
+                "registers": _once(source, "main:\tinc $2008", "main:\tinx\n\ttxa\n\teor #$3d")}
     raise ValueError(f"Unknown system {name!r}")
