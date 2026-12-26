@@ -426,6 +426,7 @@ CATALOG_BINARY_MAGIC = b"BIRDCAT\0"
 CATALOG_BINARY_VERSION = 1
 CATALOG_BINARY_HEADER_BYTES = 128
 CATALOG_BINARY_MAX_BYTES = 16 << 20
+CATALOG_ORDERED_INITIALS_OFFSET = 80
 
 
 @dataclass
@@ -456,6 +457,21 @@ class CatalogTables:
     media_entry_name_offsets: list[int]
     media_entry_path_offsets: list[int]
     media_entry_categories: list[int]
+    ordered_initials: bool = False
+
+
+def ordered_initials(pool: bytearray, offsets: list[int], counts: list[int]) -> bool:
+    """A generated list is sorted by display name. An imported list might not be."""
+    first = 0
+    for count in counts:
+        previous = 0
+        for row in range(first, first + count):
+            initial = pool[offsets[row]]
+            if initial < previous or 97 <= initial <= 122:  # lowercase a to z
+                return False
+            previous = initial
+        first += count
+    return True
 
 
 def build_tables(
@@ -563,6 +579,14 @@ def build_tables(
                 )
             )
             tables.media_entry_categories.append(category_index)
+    # No need to check the order on a card of short lists. An older file
+    # or a hand-ordered inventory keeps the ordinary walk in the launcher.
+    if max(tables.system_counts + tables.media_category_counts, default=0) >= 32:
+        tables.ordered_initials = ordered_initials(
+            pool.data, tables.entry_name_offsets, tables.system_counts
+        ) and ordered_initials(
+            pool.data, tables.media_entry_name_offsets, tables.media_category_counts
+        )
     return tables
 
 
@@ -635,7 +659,9 @@ def _binary_without_id(tables: CatalogTables) -> bytearray:
         ranges["WATCH"][1],
     )
     header += b"\0" * (CATALOG_BINARY_HEADER_BYTES - len(header))
-    return bytearray(header) + body
+    data = bytearray(header) + body
+    data[CATALOG_ORDERED_INITIALS_OFFSET] = int(tables.ordered_initials)
+    return data
 
 
 # The 16-byte content identity lives at this header offset. It is the first
@@ -708,6 +734,7 @@ def render(
         f"#define CATALOG_ENTRY_COUNT {total}U",
         f"#define CATALOG_MEDIA_CATEGORY_COUNT {tables.media_category_count}U",
         f"#define CATALOG_MEDIA_ENTRY_COUNT {tables.media_entry_count}U",
+        *(["#define CATALOG_ORDERED_INITIALS 1U"] if tables.ordered_initials else []),
         f"#define CATALOG_PATH_MAX_BYTES {CATALOG_PATH_MAX_BYTES}U",
         f"#define CATALOG_STRING_POOL_BYTES {pool.size}UL",
         f"#define CATALOG_RECORD_BYTES {record_bytes}UL",
