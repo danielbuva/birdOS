@@ -92,7 +92,7 @@ def measure(kernel, cluster_shift):
         # private RAM after poweroff. No host disk is passed to the guest.
         subprocess.run(["qemu-system-aarch64", "-object",
                         f"memory-backend-file,id=ram,size=256M,mem-path={ram},share=on",
-                        "-machine", "virt,gic-version=3,memory-backend=ram", "-cpu", "cortex-a53",
+                        "-machine", "virt,gic-version=2,memory-backend=ram", "-cpu", "cortex-a53",
                         "-m", "256", "-smp", "2", "-nodefaults", "-nographic", "-nic", "none",
                         "-kernel", str(kernel), "-initrd", str(initrd),
                         "-append", "rdinit=/check panic=0"], check=True,
