@@ -93,3 +93,28 @@ each instruction belongs to its containing function, including inlined
 work. Brackets group code outside the core by library. The share is a
 percentage of modeled cycles. Instruction counts and model estimates
 cannot establish a speedup on a Cortex-A53.
+
+## Test other scenes
+
+`python3 -B "$src/programs.py" "$lab/extra"` needs z80asm, cc65,
+binutils-arm-none-eabi and binutils-m68k-linux-gnu. It first rebuilds
+each original [Frame program](../frame-roms/) and checks every byte
+against the training input. Then it assembles the following programs
+from the same sources with changes in memory. None is used for training.
+
+| System | Files | What changes |
+| --- | --- | --- |
+| Game Boy | stereo.gb | Fast wave and noise, silence and midframe channel swaps |
+| Game Boy Advance | switch.gba, tiles.gba | ARM and Thumb interworking, odd addresses, overlapping sprites and two palette sizes |
+| NES | sprites.nes | Sprite priority and overflow, left edge masks and x = 255 |
+| SNES | voices.sfc, math.sfc | Eight voices, noise, pitch modulation and echo, then half subtraction and two background modes |
+| Mega Drive | layers.md, envelopes.md | Two planes, sprite overlap, shadow and highlight, then the FM envelope shapes |
+| PC Engine | layers.pce, noise.pce | Layer enables, flips and sprite overflow, then volume changes and noise |
+
+For example, exercise a different sound pattern and a reload.
+
+```sh
+mkdir "$lab/stereo"
+(cd "$lab/stereo" && ../compare ../old/gambatte_libretro.so ../new/gambatte_libretro.so \
+    ../extra/stereo.gb 1800 --active --reload)
+```

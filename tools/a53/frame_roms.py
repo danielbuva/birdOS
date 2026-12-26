@@ -99,8 +99,8 @@ DATA = {
 }  # end of DATA
 
 
-def rom(name):
-    data = bytearray(zlib.decompress(base64.b85decode(DATA[name])))
+def rom(name, raw=None):
+    data = bytearray(zlib.decompress(base64.b85decode(DATA[name])) if raw is None else raw)
     if name == "gb":
         data = data.ljust(32768, b"\xff")
         data[0x14d] = -sum(data[0x134:0x14d]) - 25 & 255
