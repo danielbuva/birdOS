@@ -9,6 +9,15 @@ the bird that stores its food, walks head first down the side of the machine.
 State: in the source, **on no unit**. It runs on a computer and in the emulated handheld. Not meant
 for build 20.
 
+## Home
+
+The machine is stocked with games ([Home style](../../docs/MENU.md#home-style)): a
+packet each, in its console's color, with the game's cover on it, and the chosen one large where the
+keypad otherwise is. Going round the end of a page turns it; the roots come after the games.
+Settings > Appearance > Home changes it: Systems stocks a packet for each console, Everything the
+nine roots. Covers are read one at a time once no button is waiting, and until then the packet shows
+its console. Ten are kept, 660 KB.
+
 ## Moving
 
 | | |

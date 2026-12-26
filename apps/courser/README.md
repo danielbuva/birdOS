@@ -8,6 +8,13 @@ Open Font License).
 
 State: in the source, **on no unit**. Host runs and the emulated handheld only. Not meant for build 20.
 
+## Home
+
+Each console is a line of the map ([Home style](../../docs/MENU.md#home-style)), in
+its own color and stripe with a letter on a pointed badge, and A rides it to its games. Play,
+Settings and the other roots are lines too, on the pages after the consoles. Settings > Appearance >
+Home changes it: Games gives a station for each game, Everything the nine roots.
+
 ## Buttons
 
 | On the map (Home) | |
