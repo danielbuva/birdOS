@@ -248,7 +248,8 @@ cat >kernel/rocknix/tests/test-a-cancel.sh <<'SH'
 python3 child.py hold cancel &
 wait "$!"
 SH
-BIRD_TEST_LOGS="$PWD/cancel-logs" bash run-host-tests.sh >cancel-result &
+echo 'stale result' >cancel-times
+BIRD_TEST_LOGS="$PWD/cancel-logs" BIRD_TEST_TIMES=cancel-times bash run-host-tests.sh >cancel-result &
 runner=$!
 for _ in $(seq 100); do
     [ ! -e cancel-ready ] || break
@@ -266,3 +267,7 @@ wait "$runner" || status=$?
 test "$status" -eq 143
 grep -q 'Canceled test process .*test-a-cancel.sh' cancel-logs/test-a-cancel.sh.log
 python3 child.py check cancel
+printf 'test\texit\tseconds\n' | cmp - cancel-times || {
+    echo 'The canceled run left old times behind.' >&2
+    exit 1
+}

@@ -33,7 +33,7 @@ def groups(tests, jobs):
         yield 1, deque(t for t in tests if t.name not in PARALLEL)
 
 
-def report(tests, results, logs, elapsed):
+def report(tests, results, logs, start):
     failed, skipped, partial = [], [], []
     passed = 0
     for test in tests:
@@ -61,6 +61,7 @@ def report(tests, results, logs, elapsed):
     what = f"{len(skipped)} SKIPPED (NOT TESTED)" if skipped else "0 skipped"
     if partial:
         what += f", parts left out: {len(partial)},"
+    elapsed = time.monotonic() - start
     print(f"\n{passed} passed, {len(failed)} failed, {what} in {elapsed:.0f}s on {os.uname().sysname}")
     if skipped or partial:
         print("\nNOT TESTED on this host:")
@@ -85,6 +86,7 @@ def error(message):
 
 
 def main(words):
+    start = time.monotonic()
     jobs = os.environ.get("BIRD_TEST_JOBS") or "1"
     part = os.environ.get("BIRD_TEST_PART") or "1/1"
     deadline = os.environ.get("BIRD_TEST_DEADLINE_SECONDS") or "21600"
@@ -107,6 +109,10 @@ def main(words):
     dest = os.environ.get("BIRD_TEST_LOGS")
     logs = Path(dest) if dest else Path(tempfile.mkdtemp(prefix="bird-host-tests."))
     logs.mkdir(exist_ok=True, parents=True)
+    times = os.environ.get("BIRD_TEST_TIMES")
+    if times:
+        # A canceled run must not leave a previous run's numbers behind.
+        Path(times).write_text("test\texit\tseconds\n")
     overrides = {"DATA", "OUTPUT", "CLANG", "LLD", "READELF", "CC", "CFLAGS", "CPPFLAGS", "LDFLAGS"}
     env = {k: v for k, v in os.environ.items() if not k.startswith("BIRD_") and k not in overrides}
     # The guide and game menu can read the same font source. If it is
@@ -124,21 +130,18 @@ def main(words):
             child["BIRD_TEST_FIXTURES"] = fixtures
         return child
 
-    start = time.monotonic()
     if int(jobs) > 1:
         print(f"Running reviewed host fixtures with up to {jobs} workers; all other tests serially.", flush=True)
     with tempfile.TemporaryDirectory(prefix="bird-fixtures.") as fixtures:
         canceled = run(groups(tests, int(jobs)), int(deadline), logs, environment, finished)
     if canceled:
         return canceled
-    times = os.environ.get("BIRD_TEST_TIMES")
     if times:
-        with open(times, "w") as out:
-            print("test\texit\tseconds", file=out)
+        with open(times, "a") as out:
             for test in tests:
                 status, duration = results[test]
                 print(f"{test}\t{status}\t{duration:.6f}", file=out)
-    status = report(tests, results, logs, time.monotonic() - start)
+    status = report(tests, results, logs, start)
     if not dest and status != 1:
         shutil.rmtree(logs)
     return status
