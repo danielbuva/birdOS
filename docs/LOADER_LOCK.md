@@ -87,7 +87,7 @@ The one thing that is frozen between the two. Agreed on 2026-12-25 with the thre
     Never an unfinished start alone, because switching off says nothing about the build.
   - It comes before U-Boot. Its start writes the count 4, read back, so **the spare gets one turn per chain.**
   - **`da698e313fec` and every loader before it** had a fault here, found 2026-12-26: U-Boot cleared the count right before Linux, so a build whose Linux dies early restarted without end, with or
-    without a spare. One fault is enough. Repaired on a branch, in no loader file yet: [below](#how-a-chain-of-failed-starts-ends).
+    without a spare. One fault is enough. Repaired 2026-12-26, in no loader file yet: [below](#how-a-chain-of-failed-starts-ends).
   - **Who writes it:** the updater, when a new build has started once (the old one becomes the spare) and, for build 23, when somebody goes back (the newer one does, and Tools > Update says so). Only a build that has run:
     going back straight after an install, before the new build was ever started, leaves no spare. After "Keep" there is one build and no spare.
     So after going back the spare is a build that somebody had turned down. It did start, and it comes only when the chosen one can't.
@@ -104,7 +104,7 @@ The one thing that is frozen between the two. Agreed on 2026-12-25 with the thre
 
 ### How a chain of failed starts ends
 
-Repaired 2026-12-26, on a branch, in no loader file and on no handheld. **Every start raises the count before anything of a build runs, and only a system that runs clears it.** U-Boot follows it too: it leaves
+Repaired 2026-12-26 on `main`, in no loader file and on no handheld. **Every start raises the count before anything of a build runs, and only a system that runs clears it.** U-Boot follows it too: it leaves
 the count to a build that says `bird.unfinished=1`.
 
 | Count | What starts |
