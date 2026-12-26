@@ -15,8 +15,7 @@ for B and C. It was taken under systemd, before
   ([contract](docs/DATA_V1.md#managed-core-ownership)). Earlier ones made a
   fresh directory for a changed core hash. Check those trees separately. Use authored content and preserve personal data.
 - Capture both the initial and settled USB input limit, advertised budget,
-  inhibit state and voltage. Recheck on reconnect. Keep C open and verify
-  the protected CPU controls before trials. Its earlier restart is unresolved.
+  inhibit state and voltage. Recheck on reconnect.
 - Count ordinary shutdown, cold start and restart independently. Compare
   the card-specific prefix and manifest as well as the common SYSTEM.
 

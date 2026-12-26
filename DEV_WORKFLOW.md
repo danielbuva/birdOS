@@ -3,8 +3,9 @@
 Every card gets the independent build.
 A, B and C all run it, with [bird-init](docs/SUPERVISOR.md) as PID 1. Read the
 local device lab guide and select the matching wrapper before SSH. USB supports diagnostics and personal file
-checks. The boot and data filesystems need offline recovery. Keep C open
-and avoid CPU and sleep transitions. The stock ROCKNIX release tooling was
+checks. The boot and data filesystems need offline recovery. C is a normal test
+unit. Deep sleep needs the owner's own OK on every unit, and no unit is used for
+electrical experiments. The stock ROCKNIX release tooling was
 retired on 2026-12-20; its last source is commit `fc41e3c`.
 
 ### Independent development inputs
