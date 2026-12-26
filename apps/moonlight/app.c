@@ -29,7 +29,7 @@
 #define NOTICE_H 34
 
 enum { W_WIFI, W_FIND, W_JOB, WATCHED };
-enum net { NET_JOINING, NET_UP, NET_NONE_SAVED, NET_FAILED, NET_NO_WIFI };
+enum net { NET_JOINING, NET_UP, NET_NONE_SAVED, NET_FAILED, NET_NO_WIFI, NET_OFF };
 
 static struct pollfd watched[WATCHED];
 static enum net net = NET_JOINING;
@@ -232,7 +232,7 @@ static void wifi_ready(void)
         wifi.pid = 0;
         close(wifi.out);
         wifi.out = watched[W_WIFI].fd = -1;
-        net = code == 69 ? NET_NO_WIFI : code == 75 ? NET_FAILED : code == 78 ? NET_NONE_SAVED : NET_UP;
+        net = code == 69 ? NET_NO_WIFI : code == 77 ? NET_OFF : code == 75 ? NET_FAILED : code == 78 ? NET_NONE_SAVED : NET_UP;
     }
     if (net == NET_UP && finder.pid <= 0)
         look(false);
@@ -381,7 +381,8 @@ static const char *net_text(void)
     return net == NET_JOINING ? "Joining Wi-Fi..." :
            net == NET_NONE_SAVED ? "Set up Wi-Fi in Manage > Network > Wi-Fi" :
            net == NET_FAILED ? "Couldn't join Wi-Fi. X tries again" :
-           net == NET_NO_WIFI ? "This system has no Wi-Fi" : NULL;
+           net == NET_NO_WIFI ? "This system has no Wi-Fi" :
+           net == NET_OFF ? "Wi-Fi is off" : NULL;
 }
 
 /* False: the person left with the exit chord. */

@@ -462,6 +462,13 @@ BIRD_NETWORK_FOR=keeper run job ready 0 start-interactive
 run job ready 1 stop job
 [ ! -e "$TMP/job/wifi-on" ] || fail 'a job switches nothing on'
 
+# Turned off: an app, PortMaster or a job gets no radio.
+mkdir -p "$TMP/off-start/state"
+: >"$TMP/off-start/wifi-off"
+run off-start ready 69 start
+[ ! -s "$TMP/off-start/state/systemctl" ] && [ ! -e "$TMP/off-start/network-request" ] ||
+	fail 'off starts nothing'
+
 # A saved network connects with no password: by its profile.
 mkdir -p "$TMP/connect/conn" "$TMP/connect/state"
 printf '%s\n' '[connection]' 'uuid=11111111-2222-4333-8444-555555555555' '[wifi]' 'ssid=72;105;' \

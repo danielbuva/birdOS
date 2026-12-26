@@ -28,10 +28,16 @@ Wi-Fi stays in the configurator's `hidden` list
 3. "Connected to ..." and A to finish, or "Couldn't connect to ... Check the password, or move closer to the router",
    where A brings the keyboard back with the password still typed. A network that was never seen in the 15 s before the
    join says "Can't see ..." instead, and a radio that isn't there says "Wi-Fi didn't start".
-4. X opens MORE: "Turn Wi-Fi off" (or on), "Join a hidden network", which asks for its exact name and then its password
+4. X opens MORE: "Turn Wi-Fi off", "Join a hidden network", which asks for its exact name and then its password
    (empty for an open one), and the saved networks, where A asks once and then forgets one.
 
 ## On until switched off
+
+The first row of the Wi-Fi page is the switch, "Wi-Fi: on" or "Wi-Fi: off". Off stays off across restarts and sleep,
+keeps the saved networks, and nothing turns it back on: the page looks for nothing, and an app, PortMaster or a job
+gets no radio (`bird-network.sh start` answers 69; apps say "Wi-Fi is off"). Turning it on joins saved networks again.
+Playing together is its own press and still works. The Menu panel's Wi-Fi row shows the state and opens this page.
+Still missing: an app offering to turn it on itself.
 
 Only a person on the Wi-Fi page switches it on (`Bird/state/wifi-on`): by joining, connecting or "Turn Wi-Fi on", or
 by leaving the page while connected. An app, PortMaster or a background job brings Wi-Fi up for its own use and never

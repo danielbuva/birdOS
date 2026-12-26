@@ -1104,8 +1104,6 @@ SIGNAL: WEAK	신호: 약함
 IF ITS PASSWORD CHANGED, TYPE THE NEW ONE	비밀번호가 바뀌었으면 새로 입력하세요
 A TYPE PASSWORD   B BACK	A 비밀번호 입력   B 뒤로
 TURNING WI-FI OFF	WI-FI 끄는 중
-WI-FI IS OFF	WI-FI가 꺼졌습니다
-IT COMES BACK WHEN YOU JOIN A NETWORK	네트워크에 연결하면 다시 켜집니다
 WI-FI STAYS ON UNTIL YOU TURN IT OFF	끌 때까지 WI-FI가 켜져 있습니다
 START SETTINGS   B BACK	START 설정   B 뒤로
 X SHOW THEM   START SETTINGS   B BACK	X 보기   START 설정   B 뒤로
@@ -1142,3 +1140,8 @@ A SIGN IN   X MOVE   Y ON/OFF   B BACK	A 로그인   X 이동   Y 켬/끔   B �
 A MOVE   Y ON/OFF   B BACK	A 이동   Y 켬/끔   B 뒤로
 SCRAPER SETTINGS	스크레이퍼 설정
 A CHANGE   B BACK	A 바꾸기   B 뒤로
+WI-FI: ON	WI-FI: 켜짐
+YOUR SAVED NETWORKS ARE KEPT	저장한 네트워크는 남아 있습니다
+A TURN ON   B BACK	A 켜기   B 뒤로
+Wi-Fi is off	Wi-Fi가 꺼져 있습니다
+WI-FI: OFF	WI-FI: 꺼짐

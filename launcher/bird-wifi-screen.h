@@ -19,19 +19,20 @@
 #define WIFI_SHELL "/bin/bash"
 #define WIFI_HELPER "/flash/bird/bird-network.sh"
 /* There while Wi-Fi is switched on (bird-network.sh). */
-#define WIFI_SWITCH "/storage/bird-data/Bird/state/wifi-on"
+/* There once Wi-Fi was turned off by hand. */
+#define WIFI_OFF_MARK "/storage/bird-data/Bird/state/wifi-off"
 #define WIFI_MAX_NETWORKS 32
 #define WIFI_SSID_MAX 32
 #define WIFI_PASSWORD_MAX 64
 #define WIFI_OUTPUT_MAX 4096
-#define WIFI_LIST_ROWS 7
+#define WIFI_LIST_ROWS 6
 
 #define WIFI_OPEN 0
 #define WIFI_PSK 1
 #define WIFI_SAE 2
 #define WIFI_OTHER 3
 
-#define WIFI_ROW_Y 80
+#define WIFI_ROW_Y 124
 #define WIFI_ROW_H 44
 
 struct wifi_network {
@@ -236,17 +237,23 @@ struct wifi_screen {
 #define WIFI_VIEW_MESSAGE 2
 #define WIFI_VIEW_MORE 3
 #define WIFI_VIEW_ASK 4
+#define WIFI_VIEW_OFF 5
+
+/* The on/off row above the networks: the selection one above the first. */
+#define WIFI_SWITCH_ROW (-1)
+#define WIFI_SWITCH_Y (WIFI_ROW_Y - WIFI_ROW_H)
 
 /* MORE: the switch, a hidden network, then the saved ones. */
 #define WIFI_MORE_SWITCH 0
 #define WIFI_MORE_HIDDEN 1
 #define WIFI_MORE_SAVED 2
 
+/* On unless someone turned it off: the page looks for networks either way. */
 static int wifi_switched_on(void) {
-    long fd = sys_open(WIFI_SWITCH, O_RDONLY | O_CLOEXEC);
-    if (fd < 0) return 0;
+    long fd = sys_open(WIFI_OFF_MARK, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 1;
     sys_close((int)fd);
-    return 1;
+    return 0;
 }
 
 static void wifi_read_saved(struct wifi_screen *screen) {
@@ -370,6 +377,12 @@ static void wifi_draw_row(const struct wifi_screen *screen, int index) {
     }
 }
 
+static void wifi_draw_switch(int selected) {
+    rectangle(50, WIFI_SWITCH_Y, 620, WIFI_ROW_H - 4, selected ? COLOR_ACTIVE : WIFI_COLOR_BACKGROUND);
+    label_text(62, WIFI_SWITCH_Y + 7, wifi_switched_on() ? "WI-FI: ON" : "WI-FI: OFF", 3,
+               selected ? WIFI_COLOR_BAR_TEXT : COLOR_TEXT);
+}
+
 /* What the handheld is on right now, above the list. */
 static void wifi_draw_state(const struct wifi_screen *screen) {
     int index, joining = 0;
@@ -390,8 +403,14 @@ static void wifi_draw_state(const struct wifi_screen *screen) {
 }
 
 static void wifi_list_status(const struct wifi_screen *screen) {
-    const struct wifi_network *network = &wifi_networks[screen->selected];
+    const struct wifi_network *network;
     wifi_draw_state(screen);
+    wifi_draw_switch(screen->selected == WIFI_SWITCH_ROW);
+    if (screen->selected == WIFI_SWITCH_ROW) {
+        screen_line(400, "YOUR SAVED NETWORKS ARE KEPT", 2, COLOR_MUTED);
+        return;
+    }
+    network = &wifi_networks[screen->selected];
     screen_line(400, network->security == WIFI_OTHER
                        ? "THIS ONE NEEDS A SIGN-IN THIS CAN'T DO YET"
                        : (network->security == WIFI_OPEN
@@ -424,16 +443,18 @@ static void wifi_draw_list(struct wifi_screen *screen) {
 static void wifi_list_move(struct wifi_screen *screen, int step) {
     int previous = screen->selected;
     int top = screen->top;
-    screen->selected = (screen->selected + step + screen->count) % screen->count;
-    if (screen->selected < screen->top) screen->top = screen->selected;
+    /* count networks and the switch above them. */
+    screen->selected = (screen->selected + step + screen->count + 2) % (screen->count + 1) - 1;
+    if (screen->selected == WIFI_SWITCH_ROW) screen->top = 0;
+    else if (screen->selected < screen->top) screen->top = screen->selected;
     if (screen->selected >= screen->top + WIFI_LIST_ROWS)
         screen->top = screen->selected - WIFI_LIST_ROWS + 1;
     if (screen->top != top) {
         wifi_draw_list(screen);
         return;
     }
-    wifi_show_row(screen, previous);
-    wifi_show_row(screen, screen->selected);
+    if (previous != WIFI_SWITCH_ROW) wifi_show_row(screen, previous);
+    if (screen->selected != WIFI_SWITCH_ROW) wifi_show_row(screen, screen->selected);
     wifi_list_status(screen);
 }
 
@@ -459,13 +480,14 @@ static void wifi_grow_list(struct wifi_screen *screen) {
     int before = screen->count;
     int top = screen->top;
     int index;
+    if (screen->selected == WIFI_SWITCH_ROW) before = 0;
     if (before) radio_copy(&held, &wifi_networks[screen->selected], sizeof(held));
     if (!radio_collect(&screen->radio, wifi_networks, &screen->count)) return;
     radio_sort(wifi_networks, screen->count);
     if (before)
         for (index = 0; index < screen->count; index++)
             if (radio_same(&held, &wifi_networks[index])) screen->selected = index;
-    if (screen->selected < screen->top) screen->top = screen->selected;
+    if (screen->selected != WIFI_SWITCH_ROW && screen->selected < screen->top) screen->top = screen->selected;
     if (screen->selected >= screen->top + WIFI_LIST_ROWS)
         screen->top = screen->selected - WIFI_LIST_ROWS + 1;
     if (screen->message_looking) {
@@ -679,8 +701,20 @@ static int wifi_connect(struct wifi_screen *screen, const struct wifi_network *n
     return 0;
 }
 
-/* The switch: off takes the radio and its services down for good. */
-static int wifi_switch(struct wifi_screen *screen) {
+static int wifi_scan(struct wifi_screen *screen);
+
+/* Off: nothing is scanned or started until it is turned on. */
+static void wifi_draw_off(struct wifi_screen *screen) {
+    screen->view = WIFI_VIEW_OFF;
+    screen->message_looking = 0;
+    screen_clear();
+    wifi_draw_switch(1);
+    screen_line(400, "YOUR SAVED NETWORKS ARE KEPT", 2, COLOR_MUTED);
+    wifi_hint("A TURN ON   B BACK");
+}
+
+/* The switch: off takes the radio and its services down, and they stay down. */
+static void wifi_switch(struct wifi_screen *screen) {
     int off = wifi_switched_on();
     wifi_message(off ? "TURNING WI-FI OFF" : "TURNING WI-FI ON", 0, 0, 0, COLOR_TEXT);
     wifi_services_wait(screen);
@@ -690,10 +724,8 @@ static int wifi_switch(struct wifi_screen *screen) {
     screen->services_up = 0;
     (void)wifi_helper(off ? "off" : "on", 0, 0, 0, 0, 0);
     wifi_drain_input(screen->input);
-    screen->view = WIFI_VIEW_MESSAGE;
-    if (!off) return 0;
-    wifi_message("WI-FI IS OFF", 0, "IT COMES BACK WHEN YOU JOIN A NETWORK", "A DONE", COLOR_TEXT);
-    return 1;
+    if (off) wifi_draw_off(screen);
+    else (void)wifi_scan(screen);
 }
 
 static int wifi_scan(struct wifi_screen *screen) {
@@ -817,10 +849,16 @@ static void wifi_session(struct wifi_screen *screen) {
     const struct wifi_network *network = 0;
     int connected = 0;
     wifi_read_saved(screen);
-    (void)wifi_scan(screen);
+    if (wifi_switched_on()) (void)wifi_scan(screen);
+    else wifi_draw_off(screen);
     for (;;) {
         u16 code = wifi_wait_press(screen);
         if (!code) return;
+        if (screen->view == WIFI_VIEW_OFF) {
+            if (code == BIRD_BUTTON_B) return;
+            if (code == BIRD_BUTTON_A) wifi_switch(screen);
+            continue;
+        }
         if (screen->view == WIFI_VIEW_MESSAGE) {
             if (connected) {
                 if (code == BIRD_BUTTON_A || code == BIRD_BUTTON_B) return;
@@ -849,6 +887,10 @@ static void wifi_session(struct wifi_screen *screen) {
                 screen->more_selected = 0;
                 wifi_open_more(screen);
             }
+            else if (code == BIRD_BUTTON_A && screen->selected == WIFI_SWITCH_ROW) {
+                network = 0;
+                wifi_switch(screen);
+            }
             else if (code == BIRD_BUTTON_A) {
                 network = wifi_choose(screen);
                 if (!network) continue;
@@ -870,8 +912,7 @@ static void wifi_session(struct wifi_screen *screen) {
                 wifi_message("FORGET", &wifi_saved[screen->more_selected - WIFI_MORE_SAVED],
                              "ITS PASSWORD HAS TO BE TYPED AGAIN TO JOIN", "A FORGET   B KEEP", COLOR_TEXT);
             } else if (code == BIRD_BUTTON_A && screen->more_selected == WIFI_MORE_SWITCH) {
-                connected = wifi_switch(screen);
-                if (!connected) (void)wifi_scan(screen);
+                wifi_switch(screen);
                 network = 0;
             } else if (code == BIRD_BUTTON_A) {
                 screen->unseen = 1;

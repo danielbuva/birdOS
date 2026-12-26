@@ -1104,8 +1104,6 @@ SIGNAL: WEAK	信号: 弱い
 IF ITS PASSWORD CHANGED, TYPE THE NEW ONE	パスワードが変わった場合は入力してください
 A TYPE PASSWORD   B BACK	A パスワード入力   B 戻る
 TURNING WI-FI OFF	WI-FIをオフにしています
-WI-FI IS OFF	WI-FIはオフです
-IT COMES BACK WHEN YOU JOIN A NETWORK	ネットワークに接続すると再びオンになります
 WI-FI STAYS ON UNTIL YOU TURN IT OFF	オフにするまでWI-FIはオンのままです
 START SETTINGS   B BACK	START 設定   B 戻る
 X SHOW THEM   START SETTINGS   B BACK	X 表示   START 設定   B 戻る
@@ -1142,3 +1140,8 @@ A SIGN IN   X MOVE   Y ON/OFF   B BACK	A ログイン   X 移動   Y オン/オ�
 A MOVE   Y ON/OFF   B BACK	A 移動   Y オン/オフ   B 戻る
 SCRAPER SETTINGS	スクレイパー設定
 A CHANGE   B BACK	A 変更   B 戻る
+WI-FI: ON	WI-FI: オン
+YOUR SAVED NETWORKS ARE KEPT	保存したネットワークは残ります
+A TURN ON   B BACK	A オンにする   B もどる
+Wi-Fi is off	Wi-Fiはオフです
+WI-FI: OFF	WI-FI: オフ

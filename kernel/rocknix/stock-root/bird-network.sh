@@ -890,6 +890,12 @@ case "${1:-}" in
 		printf 'Bird network request start mode=%s uptime=' "$START_MODE"
 		cut -d ' ' -f 1 "$UPTIME_PATH"
 		network_turn
+		# Off is off: an app, PortMaster or a job gets no radio until someone
+		# turns Wi-Fi on.
+		if [ "$START_MODE" = start ] && [ -e "$UNWANTED" ]; then
+			printf 'Bird network request readiness=offline mode=start status=69 reason=off\n'
+			exit 69
+		fi
 		mark_held
 		# Wi-Fi left on and connected: nothing to start, nobody waits.
 		if [ "$START_MODE" = start ] && [ -e "$FLAG" ] && wifi_connected; then
