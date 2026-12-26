@@ -58,7 +58,6 @@ them again.
 
 ## Not done
 
-- Pipit's hints still say A and B in every layout.
 - A press before the card is ready is read the Nintendo way.
 - Binding any button to anything is not built.
 
