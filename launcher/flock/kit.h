@@ -207,7 +207,7 @@ static __attribute__((unused)) u32 fk_behind(u32 sel, char names[][48], u32 room
         while (s[j] && j + 1U < 48U) names[i][j] = s[j], j++;
         names[i][j] = 0;
     }
-    return n;
+    return n < room ? n : room;     /* how many names were written */
 }
 
 /* ---- the chosen game ---- */

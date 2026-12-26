@@ -1088,6 +1088,20 @@
     "moves": false,
     "about": "Glass tiles in bright water, with bubbles"
    },
+   "lark": {
+    "picture": "looks/lark.jpg",
+    "clip": "looks/lark.mp4",
+    "kind": "tech",
+    "tags": [
+     "calm",
+     "old"
+    ],
+    "words": "unix workstation cde panel dock drawer window retro teal bevel",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "An old workstation's front panel: a drawer shows what is inside before you press"
+   },
    "lifelist": {
     "picture": "looks/lifelist.jpg",
     "clip": "looks/lifelist.mp4",

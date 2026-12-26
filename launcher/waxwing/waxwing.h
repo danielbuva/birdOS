@@ -365,7 +365,7 @@ static void wx_picture(const struct wx_pour *p) {
 
 /* A game's details on a dark pill under its drop, like the status. */
 static void wx_details(void) {
-    struct ink_details details;
+    struct look_lines details;
     if (!ink_details(&details)) return;
     int high = details.what[0] ? 48 : 28;
     ink_box(WX_HEROX - 124, 368, WX_HEROX + 124, 368 + high, 14, INK_BACK);
