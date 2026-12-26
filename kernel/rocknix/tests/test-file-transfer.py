@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """The transfer server (apps/file-transfer, docs/TRANSFER.md) against a real
 folder: who gets in, what may be written where, and what a cut leaves."""
+import fcntl
 import hashlib
 import hmac
 import http.client
@@ -147,7 +148,7 @@ def main():
         source = generated / "transfer.c"
         shutil.copy(ROOT / "apps/file-transfer/transfer.c", source)
         program = temporary / "transfer"
-        compile_(source, program, *KIT, f'-DTRANSFER_CORES="{temporary}/cores.sh"', f'-DFILES_UNSAVED="{temporary}/unsaved-*"')
+        compile_(source, program, *KIT, f'-DTRANSFER_CORES="{temporary}/cores.sh"', f'-DFILES_UNSAVED="{temporary}/unsaved-*"', f'-DFILES_SAVES="{temporary}/saves.lock"')
 
         without_phone(temporary, source)
         door(program, card)
@@ -414,6 +415,7 @@ int main(int argc, char **argv)
     files_commit(&files, items, 3);
     for (int i = 0; i < 3; i++)
         free(items[i].kept);
+    free(files.left);
     return items[0].result || items[1].result || items[2].result;
 }
 """
@@ -422,7 +424,7 @@ int main(int argc, char **argv)
 def cuts(temporary, card):
     """The program dies at each step. The next one has to find every old file."""
     (temporary / "cut.c").write_text(CUT)
-    compile_(temporary / "cut.c", temporary / "cut", "-Wno-unused-function", f'-DFILES_UNSAVED="{temporary}/unsaved-*"')
+    compile_(temporary / "cut.c", temporary / "cut", "-Wno-unused-function", f'-DFILES_UNSAVED="{temporary}/unsaved-*"', f'-DFILES_SAVES="{temporary}/saves.lock"')
     for step in [*STEPS, "never"]:
         shutil.rmtree(card)
         old, save = card / "ROMS/GBA/Old.gba", card / "Saves/c/Old/Old.srm"
@@ -450,6 +452,52 @@ def cuts(temporary, card):
         kept = list(save.parent.glob("*.bird-*"))
         check(f"{how}: the old save", save.exists() == there and (not there or save.read_bytes() == b"old"))
         check(f"{how}: its copy", len(kept) == copies and all(k.read_bytes() == b"old" for k in kept))
+        # What the card took is there again as soon as one of the apps opens.
+        if not there:
+            subprocess.run([temporary / "cut", card])
+            check(f"{how}: the save is back", save.exists() and save.read_bytes() == b"old")
+    # A sync puts a save in place under this lock. Ours was made against the one before.
+    shutil.rmtree(card)
+    save.parent.mkdir(parents=True)
+    save.write_bytes(b"old")
+    with open(temporary / "saves.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        program = subprocess.Popen([temporary / "cut", card, "never"])
+        time.sleep(1)
+        waits = program.poll() is None
+        save.write_bytes(b"from the server")
+    program.wait(10)
+    check("it waits for a sync, and leaves its save", waits and save.read_bytes() == b"from the server")
+    # Putting one back after a cut waits too, and then sees the sync's.
+    kept = Path(f"{save}.bird-1")
+    kept.write_bytes(b"old")
+    save.unlink()
+    (card / "Bird/incoming/journal").write_text("Saves/c/Old/Old.srm\tSaves/c/Old/Old.srm.bird-1\n")
+    with open(temporary / "saves.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        program = subprocess.Popen([temporary / "cut", card])
+        time.sleep(1)
+        waits = program.poll() is None
+        save.write_bytes(b"from the server")
+    program.wait(10)
+    check("a repair waits for a sync", waits and save.read_bytes() == b"from the server" and kept.read_bytes() == b"old")
+    # Another player's Saves are a mount of their own, which nothing can be renamed into.
+    own = card.parent / "own"
+    for new in (False, True):
+        shutil.rmtree(card)
+        shutil.rmtree(own, ignore_errors=True)
+        (card / "Saves").mkdir(parents=True)
+        (own / "c/Old").mkdir(parents=True)
+        if not new:
+            (own / "c/Old/Old.srm").write_bytes(b"old")
+        result = subprocess.run(["unshare", "-rm", "sh", "-c", 'mount --bind "$1" "$2/Saves" || exit 77; exec "$3" "$2" never',
+                                 "sh", own, card, temporary / "cut"])
+        if result.returncode == 77 or not (card / "ROMS").exists():
+            print("skip - another player's saves (no mounts here)")
+            break
+        found = {p.name: p.read_bytes() for p in (own / "c/Old").iterdir()}
+        check("a save for another player", found == ({"Old.srm": b"new"} if new else {"Old.srm": b"new", "Old.srm.bird-1": b"old"}))
+        check("nothing for the first one", not list((card / "Saves").iterdir()))
     # The last game's save is still on its way to the card.
     shutil.rmtree(card)
     save.parent.mkdir(parents=True)

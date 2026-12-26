@@ -340,6 +340,17 @@ with tempfile.TemporaryDirectory() as tmp:
     adopt("gambatte", PET)
     assert read(SAVE + "/Pet & Go.srm") == "fifty hours" and read(SAVE + "/Pet & Go.srm.bird-1") == "forty-one hours"
 
+    # An old copy can start with every byte of the current save and still be
+    # a different file. In particular, 16 KiB is a whole comparison block.
+    fresh()
+    prefix = b"v1" * 8192
+    put(f"Saves/{old}/{PET}/Pet & Go.srm", "newer", 60)
+    live = put(SAVE + "/Pet & Go.srm", prefix, 20)
+    longer = put(SAVE + "/Pet & Go.srm.bird-1", prefix + b"extra", 10)
+    adopt("gambatte", PET)
+    assert live.read_bytes() == b"newer" and longer.read_bytes() == prefix + b"extra"
+    assert (live.parent / "Pet & Go.srm.bird-2").read_bytes() == prefix
+
     # A folder that can't be read to its end hides saves. Then nothing counts as done.
     for args in ((), ("gambatte", PET)):
         for at in range(1, 1000):
