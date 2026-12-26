@@ -47,6 +47,8 @@ for game, arms in R.items():
     if not base: continue
     for arm, a in arms.items():
         if arm == 'off': continue
+        # A comparison of two emulators stands on the picture that answers. Without it (START does nothing on that screen) there is no result.
+        if arm == 'arqgba' and min(len(all_(base, 'change')), len(all_(a, 'change'))) < 10: print(f'{game} {arm}: NO ANSWER, START changed no picture'); bad += 1; continue
         why = []; k = 'change' if arm in ('hidden', 'both') or min(len(all_(base, 'change')), len(all_(a, 'change'))) >= 10 else 'press'; x, y = all_(base, k), all_(a, k); gain = S.median(x)-S.median(y) if x and y else None
         beside = arm in ('closed', 'small', 'medium', 'large', 'arqgba')   # these may cost nothing. Two medians of 40 answers differ by a millisecond or two by themselves
         if arm == 'sound': pass   # heard sooner, not seen sooner

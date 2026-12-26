@@ -60,8 +60,9 @@ p.OV.update(ARMS)
 kept = {f: open(f).read() if os.path.exists(f) else None for f in (SWITCH, PANEL)}
 def back(): [lay(f, t) for f, t in kept.items()]
 atexit.register(back)
-# arqGBA lies over mGBA's file for its launches, so saves, settings and folders stay mGBA's. A position of one is refused
-# by the other, so each has a fixture of its own, made by the same presses from power-on (pace2's prep).
+# arqGBA lies over mGBA's file for its launches, so saves, settings and folders stay mGBA's. Both start from one position,
+# mGBA's, which arqGBA converts as it loads (arqgba-states.patch): the two stand on the same screen. It has to be in play,
+# where START pauses; put such a position at fixture-GBAGAME (or CASTLE...) when the prep presses don't get there.
 CORE = '/usr/lib/libretro/mgba_libretro.so'; FIX = p.FIX
 def unbind():
     while sp.run(['mountpoint', '-q', CORE]).returncode == 0: sp.run(['umount', CORE], check=True)
@@ -69,7 +70,10 @@ def use(arm):
     unbind()
     if arm == 'arqgba': sp.run(['mount', '--bind', L+'fix/arq_gba_libretro.so', CORE], check=True)
     p.FIX = FIX+('-arq' if arm == 'arqgba' else '')
-    if p.FIX != FIX and os.path.exists(FIX+'.srm'): open(p.FIX+'.srm', 'wb').write(open(FIX+'.srm', 'rb').read())
+    if p.FIX != FIX:
+        assert os.path.exists(FIX), 'mGBA goes first: arqGBA starts from its position'
+        for end in ('', '.srm'):
+            if os.path.exists(FIX+end): open(p.FIX+end, 'wb').write(open(FIX+end, 'rb').read())
     if os.path.exists(p.FIX): return
     for f in p.find(): os.unlink(f)   # in memory only: shadow.sh
     p.STATES.clear(); p.session('prep', None); made = p.find(); assert len(made) == 1, made
