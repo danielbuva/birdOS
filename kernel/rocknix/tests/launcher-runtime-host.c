@@ -7332,6 +7332,17 @@ static u32 host_load_catalog_bytes(const char *data, u64 bytes) {
     return catalog_load_runtime_once();
 }
 
+/* A replacement catalog, then one list from the same card. */
+static void refresh_with_list(const char *data, u64 bytes, const char *list) {
+    const struct fake_read_step reads[] = {
+        {128, data}, {(long)bytes - 128, data + 128}, {0, NULL},
+        {(long)strlen(list), list}, {0, NULL}
+    };
+    reset_fake_file(FAKE_FD, 0, 0);
+    set_fake_read_script(reads, sizeof(reads) / sizeof(reads[0]));
+    refresh_card_catalog();
+}
+
 static int run_card_catalog_tests(void) {
     static const char kept_path[] =
         "/storage/roms/A2600/2005 Made Up Multicart (Test) (Unl).a26";
@@ -7428,6 +7439,23 @@ static int run_card_catalog_tests(void) {
                     strcmp(catalog_entry_path(pending_launch.index), kept_path) == 0,
                 "queued launch did not follow its path into the card catalogue");
     take_pending_launch();
+
+    /* Even a search made before the first catalog arrives follows its path.
+     * The new list has fewer matches than the old row number. */
+    host_reset_card_catalog();
+    view = VIEW_SEARCH;
+    search_open();
+    search_type(12U);
+    for (selection = 0; selection < search_count && search_result[selection] != embedded_kept;
+         selection++) {}
+    ok &= check(selection < search_count, "the early search fixture has no match");
+    reset_fake_file(FAKE_FD, 0, 0);
+    fake_payload = card;
+    fake_payload_bytes = card_bytes;
+    adopt_card_catalog_after_storage();
+    ok &= check(selection < search_count &&
+                !strcmp(catalog_entry_path(item_on_row(selection)), kept_path),
+                "the first card list lost a search result");
 
     host_reset_card_catalog();
     open_test_page(MENU_NODE_HOME, 0U);
@@ -7593,6 +7621,76 @@ static int run_card_catalog_tests(void) {
             selection = 2U;
             pool = catalog.pool;
         }
+
+        /* A game added above the result moves its row and its number.
+         * The search, the pending game and the list under it all follow. */
+        host_load_catalog_bytes(card, card_bytes);
+        old_beta = catalog_find_entry_by_path(beta, (u32)strlen(beta));
+        view = VIEW_COLLECTION;
+        strcpy(open_name, "Trip");
+        open_count = 1U;
+        open_items[0] = old_beta;
+        selection = 0U;
+        quick_search();
+        search_type(0U);
+        selection = search_count - 1U;
+        ok &= check(item_on_row(selection) == old_beta, "the test needs the last A match");
+        queue_pending_launch(PENDING_LAUNCH_GAME, old_beta, 0U);
+        refresh_with_list(grown, grown_bytes, "/storage/roms/GB/Tiny.gb\n/storage/roms/SNES/Beta.smc\n");
+        u32 new_beta = catalog_find_entry_by_path(beta, (u32)strlen(beta));
+        ok &= check(view == VIEW_SEARCH && item_on_row(selection) == new_beta &&
+                    pending_launch.kind == PENDING_LAUNCH_GAME && pending_launch.index == new_beta,
+                    "Search or the pending game took the new occupant of the old row");
+        take_pending_launch();
+        (void)go_back();
+        ok &= check(view == VIEW_COLLECTION && selection == 1U && open_count == 2U &&
+                    item_on_row(selection) == new_beta, "the collection under Search kept old indexes");
+
+        /* A removed result leaves its row to another game. A pending
+         * decision to replace a queued launch must not pass to that game. */
+        quick_search();
+        search_type(0U);
+        selection = 0U;
+        ok &= check(!strcmp(catalog_entry_name(item_on_row(selection)), "AARDVARK"),
+                    "the first match should disappear on the smaller card");
+        queue_pending_launch(PENDING_LAUNCH_GAME, new_beta, 0U);
+        pending_replacement = PENDING_REPLACEMENT_CONFIRM;
+        refresh_with_list(card, card_bytes, "/storage/roms/SNES/Beta.smc\n");
+        ok &= check(selection == 0U && pending_launch.index == old_beta &&
+                    pending_replacement == PENDING_REPLACEMENT_NONE &&
+                    !strcmp(catalog_entry_name(item_on_row(selection)), "ALPHA"),
+                    "a new search result inherited a confirmation");
+        take_pending_launch();
+        (void)go_back();
+
+        /* Same path, new title. The match goes from the first group to
+         * the last. Use the writable copy of the old table for this. */
+        memcpy((char *)catalog_entry_name(old_beta), "ABCD", 4U);
+        quick_search();
+        search_type(0U);
+        selection = 1U;
+        ok &= check(item_on_row(selection) == old_beta, "wrong search group in fixture");
+        refresh_with_list(grown, grown_bytes, "/storage/roms/SNES/Beta.smc\n");
+        ok &= check(selection == search_count - 1U && item_on_row(selection) == new_beta,
+                    "the highlight did not follow a renamed result into its new group");
+        (void)go_back();
+
+        /* The Add to row itself is unrelated to the highlighted game. */
+        host_load_catalog_bytes(card, card_bytes);
+        view = VIEW_FAVORITES;
+        clear_favorites();
+        set_favorite(old_beta, 1);
+        favorites_loaded = 1;
+        selection = 0U;
+        reset_fake_file(-ENOENT, 0, 0);
+        open_add();
+        ok &= check(view == VIEW_ADD, "Add to did not open over Favorites");
+        refresh_with_list(grown, grown_bytes, "/storage/roms/SNES/Beta.smc\n/storage/roms/GB/Tiny.gb\n");
+        ok &= check(view == VIEW_FAVORITES && selection == 1U && item_on_row(selection) == new_beta,
+                    "Add to lost the favorite on a card change");
+        favorites_loaded = 0;
+        clear_favorites();
+        recent_origin = (struct menu_place){0};
 
         /* Recent and Favorites follow by path as well. */
         host_load_catalog_bytes(card, card_bytes);

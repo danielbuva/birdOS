@@ -2940,8 +2940,7 @@ static int is_favorite(u32 catalog_index) {
     return bitmap_is_favorite(favorites, catalog_index);
 }
 
-static u32 favorite_index_lower_bound(const u16 *indices, u32 count,
-                                      u32 catalog_index) {
+static u32 game_index_lower_bound(const u16 *indices, u32 count, u32 catalog_index) {
     u32 low = 0U;
     u32 high = count;
     while (low < high) {
@@ -2961,8 +2960,7 @@ static void set_favorite(u32 catalog_index, int enabled) {
     if (catalog_index >= catalog.entry_count) return;
     current = is_favorite(catalog_index);
     if (current == !!enabled) return;
-    position = favorite_index_lower_bound(favorite_indices, favorite_count,
-                                          catalog_index);
+    position = game_index_lower_bound(favorite_indices, favorite_count, catalog_index);
     if (enabled) {
         for (offset = favorite_count; offset > position; offset--)
             favorite_indices[offset] = favorite_indices[offset - 1U];
@@ -8825,9 +8823,10 @@ static __attribute__((noinline, minsize)) u32 remap_media(const struct catalog_v
     return catalog.media_entry_count;
 }
 
-/* What a row of Favorites or Recent holds, while the lists still use the old
- * tables. */
+/* What this row holds, while the lists still use the old tables. */
 static __attribute__((noinline, minsize)) u32 place_listed_item(const struct menu_place *place) {
+    if (place->view == VIEW_SEARCH && place->selection < search_count)
+        return search_result[place->selection];
     if (place->view == VIEW_FAVORITES) return favorite_item(place->selection);
     if (place->view == VIEW_RECENT && place->selection < recent_shown())
         return recent_items[place->selection];
@@ -8929,7 +8928,26 @@ static __attribute__((noinline, minsize)) int remap_place(
         }
     } else if (listed != ITEM_NONE) {
         u32 match = remap_item(c, listed);
-        u32 count = place->view == VIEW_FAVORITES ? favorite_rows()
+        if (place->view == VIEW_SEARCH) {
+            u32 first = 0U;
+            for (u32 rank = 0U; first < search_count && rank < 3U; rank++) {
+                u32 end = search_end[rank];
+                u32 row = first + game_index_lower_bound(search_result + first, end - first, match);
+                if (row < end && search_result[row] == match) {
+                    place->selection = row;
+                    return 1;
+                }
+                first = end;
+            }
+            return 0;
+        }
+        if (place->view == VIEW_FAVORITES && match < ITEM_MEDIA) {
+            if (!is_favorite(match)) return 0;
+            place->selection = favorite_place_count +
+                game_index_lower_bound(favorite_indices, favorite_count, match);
+            return 1;
+        }
+        u32 count = place->view == VIEW_FAVORITES ? favorite_place_count
                     : place->view == VIEW_COLLECTION ? open_count : recent_shown();
         for (u32 row = 0U; match != ITEM_NONE && row < count; row++)
             if ((place->view == VIEW_FAVORITES ? favorite_item(row)
@@ -8980,8 +8998,15 @@ static __attribute__((noinline, minsize)) void follow_catalog_change(
     }
 
     if (view == VIEW_MENU) here.selection = menu_row[selection];
+    /* Search and Recent keep the list under them for B. Rebuild those
+     * rows too, before looking up the new position of either highlight. */
+    int origin_open = view == VIEW_RECENT || (view == VIEW_SEARCH && search_from_panel);
+    if (view == VIEW_SEARCH || (origin_open && recent_origin.view == VIEW_SEARCH))
+        search_run();
+    if (view == VIEW_COLLECTION || (origin_open && recent_origin.view == VIEW_COLLECTION))
+        (void)load_open_collection();
     retained = remap_place(c, &here, listed);
-    (void)remap_place(c, &recent_origin, origin_listed);
+    (void)remap_place(c, &recent_origin, origin_open ? origin_listed : ITEM_NONE);
     /* The page B leads back from may have another number now. */
     favorite_exit = 0U;
     if (here.view == VIEW_MENU && view != VIEW_MENU) {
@@ -9005,7 +9030,6 @@ static __attribute__((noinline, minsize)) void follow_catalog_change(
     reset_selected_text_scroll();
     if (!retained) dismiss_pending_replacement();
     if (view == VIEW_SEARCH) {
-        search_run();
         if (selection >= search_count) selection = SEARCH_KEYS;
         BIRD_PROFILE_RENDER(PROFILE_RENDER_VIEW_CHANGE);
         draw_interactive_screen();
@@ -9035,7 +9059,9 @@ static void adopt_card_catalog_after_storage(void) {
         if (moving) draw_screen();
         return;
     }
-    follow_catalog_change(&catalog_embedded, ITEM_NONE, ITEM_NONE);
+    const struct menu_place here = { view, selection, 0U, 0U, 0U, 0U };
+    follow_catalog_change(&catalog_embedded, place_listed_item(&here),
+                          place_listed_item(&recent_origin));
     if (moving) draw_screen();
 }
 
@@ -9045,7 +9071,6 @@ static __attribute__((noinline, minsize)) void refresh_card_catalog(void) {
     choices_leave();
     static struct catalog_view previous;
     struct catalog_view next;
-    const struct menu_place here = { view, selection, 0U, 0U, 0U, 0U };
     const u64 *from = (const u64 *)&catalog;
     volatile u64 *to = (volatile u64 *)&previous;
     u32 listed, origin_listed, index;
@@ -9063,6 +9088,7 @@ static __attribute__((noinline, minsize)) void refresh_card_catalog(void) {
     }
     int moving = move_end(); /* first: its numbers are the old list's */
     if (view == VIEW_ADD) close_add();
+    const struct menu_place here = { view, selection, 0U, 0U, 0U, 0U };
     listed = place_listed_item(&here);
     origin_listed = place_listed_item(&recent_origin);
     for (index = 0U; index < sizeof(previous) / 8U; index++) to[index] = from[index];
@@ -9076,7 +9102,6 @@ static __attribute__((noinline, minsize)) void refresh_card_catalog(void) {
         load_favorites();
     }
     if (recent_loaded) load_recent();
-    if (view == VIEW_COLLECTION) (void)load_open_collection();
     forget_pictures();
     follow_catalog_change(&previous, listed, origin_listed);
     refresh_menu();

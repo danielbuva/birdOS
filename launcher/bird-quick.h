@@ -508,7 +508,7 @@ static __attribute__((noinline, minsize)) void quick_kid_random(void) {
     favorite_exit = 0U;
     if (is_favorite(game)) {
         selection = favorite_place_count +
-                    favorite_index_lower_bound(favorite_indices, favorite_count, game);
+                    game_index_lower_bound(favorite_indices, favorite_count, game);
     } else {
         system = catalog_entry_system(game);
         while (row < favorite_place_count &&

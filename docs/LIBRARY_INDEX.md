@@ -168,11 +168,14 @@ for 0.5 s without a button press, then reads the file into a second buffer. The
 list on the screen stays in use until the new one passed every check, so a torn
 or damaged file changes nothing.
 
-The selected game, song or book stays selected by its path, also in Favorites
-and Recent, even when rows come in above it. A queued launch and the place
-behind Recent follow the same way. If the selected file is gone, the
-highlight stays at that row number or the last row. The old buffer's memory is
-given back. Pages without library rows are not redrawn.
+The selected game, song or book stays selected by its path, even when rows
+come in above it. This includes Favorites, Recent, collections and Search.
+Search runs the same query again and looks for the game in each of the three
+groups of results. A queued launch and the list under Recent or Search follow
+the same way. If the selected file is gone, the highlight stays at that row
+number or the last row. In Search it goes back to the keyboard if the row
+is gone. The old buffer's memory is given back. Pages without library rows
+are not redrawn.
 
 The cost is two system calls when the card becomes ready, a short wake when
 another file in that folder is renamed (saving a favorite) and 2.5 KB of launcher.

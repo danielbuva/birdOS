@@ -75,6 +75,10 @@ static __attribute__((noinline, minsize)) int kid_may_play(u32 game) {
            is_item_favorite(ITEM_SYSTEM | catalog_entry_system(game));
 }
 
+/* Each of the three groups is sorted by game number. Keep its end so the
+ * highlighted game can be found again after the catalog changes. */
+static u32 search_end[3];
+
 /* An added letter can only remove matches or change their rank. The old
  * results are in rank order, so collect the new ones by game number. Each
  * bit names a matching game, each bit in 'used' a nonempty word of bits.
@@ -95,7 +99,7 @@ static __attribute__((noinline, minsize)) void search_filter(int narrower) {
         hits[game >> 6][rank] |= 1UL << (game & 63U);
         used[rank][game >> 12] |= 1UL << ((game >> 6) & 63U);
     }
-    for (u32 rank = 0U; rank < 3U; rank++)
+    for (u32 rank = 0U; rank < 3U; rank++) {
         for (u32 i = 0U; i < (catalog.entry_count + 4095U) / 4096U; i++) {
             u64 words = used[rank][i];
             used[rank][i] = 0U;
@@ -107,6 +111,8 @@ static __attribute__((noinline, minsize)) void search_filter(int narrower) {
                     search_result[search_count++] = (u16)(word * 64U + (u32)__builtin_ctzl(bits));
             }
         }
+        search_end[rank] = search_count;
+    }
 }
 
 static void search_run(void) {
