@@ -159,10 +159,12 @@ static __attribute__((noinline, minsize)) int menu_node_leads_somewhere(u32 inde
     for (u32 child = node->first; child < node->first + node->count; child++)
         if (menu_node_leads_somewhere(child)) return 1;
     if (next_app(index, 0U)) return 1;
-    for (u32 root = 1U; root <= MENU_ROOTS; root++)
-        if (root_has_no_tile(root) && menu_parent(root) == index &&
-            menu_node_leads_somewhere(root))
-            return 1;
+    /* Only these can hold a root that has no tile. */
+    if (!index || index == MENU_NODE_PLAY || index == MENU_NODE_MANAGE)
+        for (u32 root = 1U; root <= MENU_ROOTS; root++)
+            if (root_has_no_tile(root) && menu_parent(root) == index &&
+                menu_node_leads_somewhere(root))
+                return 1;
     return 0;
 }
 
@@ -200,10 +202,11 @@ static __attribute__((noinline, minsize)) u32 menu_page_rows(u32 page, u8 *row, 
             row[count++] = (u8)child;
     for (u32 app = 0U; (app = next_app(page, app));)
         if (menu_node_leads_somewhere(app)) row[count++] = (u8)app;
-    for (u32 root = 1U; root <= MENU_ROOTS; root++)
-        if (root_has_no_tile(root) && menu_parent(root) == page &&
-            menu_node_leads_somewhere(root))
-            row[count++] = (u8)root;
+    if (page == MENU_NODE_PLAY || page == MENU_NODE_MANAGE)
+        for (u32 root = 1U; root <= MENU_ROOTS; root++)
+            if (root_has_no_tile(root) && menu_parent(root) == page &&
+                menu_node_leads_somewhere(root))
+                row[count++] = (u8)root;
     return count;
 }
 
@@ -257,11 +260,14 @@ static __attribute__((noinline, minsize)) void read_home_tiles(void) {
         char *next = *end ? end + 1 : end;
         if (tab) {
             u32 n = 0U, node = HOME_TILE_FIRST + count;
-            if (count == HOME_MAX) break;
+            if (count == HOME_MAX) {
+                bad = 1U;
+                break;
+            }
             *tab = 0;
             *end = 0;
             for (const char *from = tab + 1; *from && n < MENU_TEXT_MAX; from++)
-                name[count][n++] = *from;
+                name[count][n++] = (u8)*from < ' ' ? ' ' : *from;
             name[count][n] = 0;
             if (!n || tab == at) bad = 1U;
             for (u32 i = 0U; i < count; i++)

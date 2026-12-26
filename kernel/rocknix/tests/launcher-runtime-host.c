@@ -5084,6 +5084,133 @@ static int run_card_menu_tests(void) {
     }
     for (u32 k = 0U; k < MENU_TILES; k++) home_tile[k] = tile[k];
     menu_hidden = 0U;
+
+    /* Any number of home tiles, and a tile for a system (docs/MENU.md, Tiles). */
+    {
+        static char text[768], expected[256];
+        static struct ui_resume_state note;
+        static struct fake_read_step steps[2];
+        int ready = storage_ready, favorites = favorites_loaded;
+        u32 node, used, rows, collections = collection_count;
+        int collections_were = collections_read;
+        storage_ready = 1;
+        favorites_loaded = 1;
+        collections_read = 1;
+        collection_count = 0U;
+        setup_test_framebuffer(1U, fake_framebuffer);
+        snprintf(text, sizeof(text), "play manage quit\nsystem:%s\tMY\tSYSTEM\n",
+                 catalog_system_name(0U));
+        reset_fake_file(FAKE_FD, text, 0);
+        read_home_tiles();
+        node = home_tile[3];
+        ok &= check(home_count == 4U && node >= HOME_TILE_FIRST &&
+                        !strcmp(menu_node[node].label, "MY SYSTEM"),
+                    "a system's tile was not read, or kept a tab in its name");
+        open_test_page(MENU_NODE_HOME, node);
+        draw_screen();
+        ok &= check(menu_row_count == 4U && on_node(MENU_NODE_HOME, node),
+                    "a system's tile is not on Home");
+        capture_ui_resume_state(&note);
+
+        /* Back from a game started on that tile: the same tile is lit. */
+        steps[0] = (struct fake_read_step){sizeof(note), (const char *)&note};
+        steps[1] = (struct fake_read_step){(long)strlen(text), text};
+        open_test_page(MENU_NODE_MANAGE, 0U);
+        reset_fake_file(FAKE_FD, 0, 0);
+        set_fake_read_script(steps, 2U);
+        ok &= check(load_ui_resume() == 1 && on_node(MENU_NODE_HOME, node),
+                    "return from a game did not come back to its Home tile");
+
+        /* The file can't be read after the game: the usual tiles, all named. */
+        steps[1] = (struct fake_read_step){-5, 0};
+        reset_fake_file(FAKE_FD, 0, 0);
+        set_fake_read_script(steps, 2U);
+        ok &= check(load_ui_resume() == 1 && home_count == MENU_TILES &&
+                        view == VIEW_MENU && !menu_page && !selection,
+                    "a lost tile file left the note's tiles on Home");
+        for (u32 row = 0U; row < menu_row_count; row++)
+            ok &= check(menu_node[menu_row[row]].label != 0, "a tile without a name");
+        draw_screen();
+
+        /* Eighteen tiles are taken, nineteen are refused whole. */
+        for (u32 items = 7U; items <= 8U; items++) {
+            used = (u32)snprintf(text, sizeof(text),
+                                 "play listen read watch favorites collections tools "
+                                 "recent create manage quit\n");
+            for (u32 i = 0U; i < items; i++)
+                used += (u32)snprintf(text + used, sizeof(text) - used,
+                                      "system:S%u\tS%u\n", i, i);
+            reset_fake_file(FAKE_FD, text, 0);
+            read_home_tiles();
+            ok &= check(home_count == (items == 7U ? HOME_MAX : MENU_TILES),
+                        "eighteen tiles were not taken, or nineteen were");
+        }
+
+        /* Y on a system adds it, before Manage. */
+        reset_fake_file(FAKE_FD, "play manage quit\n", 0);
+        read_home_tiles();
+        view = VIEW_SYSTEMS;
+        selection = 0U;
+        open_add();
+        rows = add_rows();
+        ok &= check(view == VIEW_ADD && rows &&
+                        add_item_on_row(rows - 1U) == (ITEM_HOME | HOME_ROW_ON),
+                    "Home is not the last row of Add to");
+        {
+            char name[64];
+            u32 n = 0U;
+            for (const char *from = catalog_system_name(0U); *from && n < MENU_TEXT_MAX; from++)
+                name[n++] = (char)(*from >= 'a' && *from <= 'z' ? *from - 32 : *from);
+            name[n] = 0;
+            snprintf(expected, sizeof(expected), "play\nsystem:%s\t%s\nmanage quit",
+                     catalog_system_name(0U), name);
+        }
+        selection = rows - 1U;
+        reset_fake_file(FAKE_FD, 0, 0);
+        fake_capture_file_writes = 1;
+        (void)choose_add();
+        ok &= check(captured(expected) == 0, "adding a tile wrote another file");
+
+        /* Y on a tile moves it, and takes it off. Manage can't be taken off. */
+        reset_fake_file(FAKE_FD, "play manage quit\n", 0);
+        read_home_tiles();
+        open_test_page(MENU_NODE_HOME, MENU_NODE_PLAY);
+        open_add();
+        ok &= check(add_item_on_row(0U) == (ITEM_HOME | HOME_ROW_LATER),
+                    "the first tile does not offer Move later");
+        selection = 0U;
+        reset_fake_file(FAKE_FD, 0, 0);
+        fake_capture_file_writes = 1;
+        (void)choose_add();
+        ok &= check(captured("manage play quit") == 0, "moving a tile wrote another file");
+        reset_fake_file(FAKE_FD, "play manage quit\n", 0);
+        read_home_tiles();
+        open_test_page(MENU_NODE_HOME, MENU_NODE_PLAY);
+        open_add();
+        selection = 1U;
+        reset_fake_file(FAKE_FD, 0, 0);
+        fake_capture_file_writes = 1;
+        (void)choose_add();
+        ok &= check(captured("manage quit") == 0, "removing a tile wrote another file");
+        reset_fake_file(FAKE_FD, "play manage quit\n", 0);
+        read_home_tiles();
+        open_test_page(MENU_NODE_HOME, MENU_NODE_MANAGE);
+        open_add();
+        for (u32 row = 0U; row < add_rows(); row++)
+            ok &= check(add_item_on_row(row) != (ITEM_HOME | HOME_ROW_ON),
+                        "Manage can be taken off Home");
+
+        reset_fake_file(FAKE_FD, 0, 0);
+        read_home_tiles();
+        open_test_page(MENU_NODE_HOME, 0U);
+        selection = 0U;
+        storage_ready = ready;
+        favorites_loaded = favorites;
+        collections_read = collections_were;
+        collection_count = collections;
+    }
+    for (u32 k = 0U; k < MENU_TILES; k++) home_tile[k] = tile[k];
+    home_count = MENU_TILES;
 #undef ROW
 
     /* How much memory the kernel keeps back is read from the handheld: each

@@ -3678,21 +3678,29 @@ static __attribute__((noinline, minsize)) int load_ui_resume(void) {
         (!state.language || use_language(state.language)))
         language = state.language;
     menu_hidden = hidden;
-    /* Item tiles keep their address and name in the card's file, not here. */
-    for (u32 i = 0U; i < state.home_count; i++)
-        if (state.home_tile[i] >= HOME_TILE_FIRST) {
+    {
+        /* An item tile's address and name are in the card's file, not in the
+         * note. With one, Home is what the file holds now: the note's numbers
+         * would name tiles that may have no name. */
+        u32 roots = 0U;
+        while (roots < state.home_count && state.home_tile[roots] < HOME_TILE_FIRST) roots++;
+        if (roots < state.home_count) {
             read_home_tiles();
-            break;
+        } else {
+            for (u32 i = 0U; i < state.home_count; i++) home_tile[i] = state.home_tile[i];
+            home_count = state.home_count;
         }
-    for (u32 i = 0U; i < state.home_count; i++) home_tile[i] = state.home_tile[i];
-    home_count = state.home_count;
+    }
     if (state.view == VIEW_MENU) {
         if (state.active_index >= MENU_NODE_COUNT || !state.selection ||
             menu_node[state.active_index].kind != MENU_KIND_PAGE)
             goto invalid;
         /* After an app came or went, another one's number means nothing. Any
          * number past the end leads to the last row before it. */
-        if (state.selection >= MENU_NODE_COUNT && state.active_index &&
+        if (!state.active_index && state.selection >= HOME_TILE_FIRST &&
+            state.selection < HOME_TILE_FIRST + HOME_MAX) {
+            /* A system's or game's tile on Home; the first one if it went. */
+        } else if (state.selection >= MENU_NODE_COUNT && state.active_index &&
             state.app_rows_tag != app_rows_tag)
             state.selection = MENU_NODE_COUNT + MENU_APPS;
         else if (state.selection >= menu_node_count ||
