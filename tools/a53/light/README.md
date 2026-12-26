@@ -27,3 +27,42 @@ the training cartridges with the same output before and after training.
 mGBA uses link-time optimization. The lab keeps symbols and uses the
 guest compiler and C library. The birdOS SDK, installation and timing
 on the device are separate checks.
+
+## Compare every frame
+
+```sh
+src=$PWD/tools/a53/light
+gcc -O2 -mcpu=cortex-a53 -rdynamic -I"$lab/old" -Wall -Wextra -Werror \
+    "$src/compare.c" -ldl -o "$lab/compare"
+python3 -B "$src/check.py" "$lab/compare" "$lab/old" "$lab/new" "$lab/check"
+```
+
+Use `--system gb`, `gba`, `nes`, `snes`, `md` or `pce` to check just one
+system. The two players are children of the same process, each with its
+own working directory. They see the same button sequence, reference frame
+interval and fixed wall clock. Neither player starts the next frame until
+the reader has compared the current one.
+
+* First run two copies of the original for 240 frames, including a reload.
+* Run 3,600 frames and compare the visible bytes of every row, every signed
+  stereo pair, system and cartridge RAM where available and the full
+  serialized buffer. Clear the buffer before each write. Compare the bytes
+  directly, including any padding the core writes. No fields are masked.
+* Run 1,800 more frames with snapshots. At frame 1,200 each side reads
+  the other's state from frame 600. Compare immediately and continue.
+  Skip cartridge RAM queries here since they can complete a pending write.
+* Run another 1,800 frames with no snapshots or memory queries. In every
+  run compare callback order, frame and sample rates, dimensions, pitch,
+  repeated pictures, audio batch sizes and input polls. This checks the
+  timing seen by the frontend. It cannot measure device latency.
+
+Each run needs changing pictures, nonzero sound and a button read. The
+reader then has to catch a flipped bit in each available byte stream,
+a changed sample rate, a changed audio callback boundary and a skipped
+reload. An unexpected error or a mismatch in the wrong stream fails the
+check. Each system's `results.json` records the inputs, counts and first
+mismatch for each fault.
+
+For a single comparison, run `compare OLD.so NEW.so ROM FRAMES` in a new
+scratch directory. Add `--active`, `--plain` or `--reload` as needed.
+`--set KEY=VALUE` requires a listed option that the core actually reads.
