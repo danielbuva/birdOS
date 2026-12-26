@@ -418,10 +418,28 @@ static int wx_home(void) { return view == VIEW_MENU && !menu_page; }
 #define COVER_BACK WX_PAPER
 #include "../bird-covers.h"
 
+#define WX_NAME 140 /* the room for a name under an icon */
+
 static void wx_cover(int x, int y, u32 item, const u32 *pixel) {
     struct wx_op *op = wx_new();
     *op = (struct wx_op){(const char *)pixel, (u32)cover_key(item), 0, (short)x, (short)y,
                          COVER_PIX, COVER_PIX, 0, WX_PIXELS, 0};
+}
+
+/* A name under an icon: what doesn't fit goes from its end. 1: it was cut. */
+static int wx_under(u32 size, int middle, const char *text, int room, u32 colour) {
+    u32 length = (u32)string_length(text), head = length;
+    u32 drawn = wx_has(size, text);
+    int dots = 0;
+    if (wx_width(drawn, text, length) > room) {
+        dots = wx_width(drawn, "...", 3U);
+        while (head && wx_width(drawn, text, head) + dots > room) head--;
+        while (head && text[head - 1U] == ' ') head--;
+    }
+    int wide = wx_width(drawn, text, head), x = middle - (wide + dots) / 2;
+    (void)wx_put(drawn, x, 266, text, head, colour, WX_PAPER);
+    if (dots) (void)wx_put(drawn, x + wide, 266, "...", 3U, colour, WX_PAPER);
+    return dots != 0;
 }
 
 /* Home: four icons to a page, and a dot for each page. */
@@ -430,6 +448,12 @@ static void wx_grid(void) {
     if (selection >= count) return;
     first = selection / WX_PAGE * WX_PAGE;
     pages = (count + WX_PAGE - 1U) / WX_PAGE;
+    /* One size for the row: the smaller one once any name on it is long. */
+    u32 size = WX_M;
+    for (u32 i = 0U; i < WX_PAGE && first + i < count; i++) {
+        const char *name = item_name(item_on_row(first + i));
+        if (name && (int)wx_length(WX_M, name) > WX_NAME) size = WX_S;
+    }
     for (u32 i = 0U; i < WX_PAGE && first + i < count; i++) {
         u32 row = first + i, item = item_on_row(row);
         int middle = 138 + (int)i * 148, lit = row == selection;
@@ -441,9 +465,11 @@ static void wx_grid(void) {
                      cover);
         else
             wx_icon(middle - WX_ICON / 2, 144 - up, wx_icon_of(item), lit);
-        if (name) /* a long name steps down a size before it loses its middle */
-            wx_middle((int)wx_length(WX_M, name) > 140 ? WX_S : WX_M, middle - 70, 266, 140, name,
-                      row_is_muted(row) ? WX_GREY : lit ? WX_INK : WX_PLUM, WX_PAPER);
+        if (name &&
+            wx_under(size, middle, name, WX_NAME,
+                     row_is_muted(row) ? WX_GREY : lit ? WX_INK : WX_PLUM) && lit)
+            /* The chosen one's whole name, on the line below. */
+            wx_middle(WX_M, 24, 304, WX_W - 48, name, WX_INK, WX_PAPER);
     }
     for (u32 i = 0U; pages > 1U && i < pages; i++)
         wx_box(WX_W / 2 - (int)pages * 8 + (int)i * 16 + 4, 344, 8, 8, 4,
