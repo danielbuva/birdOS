@@ -1,14 +1,19 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later
  *
- * A start from the charger goes dark and only charges (docs/CHARGER_START.md).
- * No build does this yet. No libc: the menu and bird-powerstate use it too.
+ * With Start on charger off, a start from the charger goes dark and only
+ * charges (docs/CHARGER_START.md). On, it is an ordinary start. No libc: the
+ * menu and bird-powerstate use this too.
  */
 #ifndef BIRD_CHARGER_START_H
 #define BIRD_CHARGER_START_H
 
-#ifndef BIRD_CHARGER_START
-#define BIRD_CHARGER_START 0   /* 1 turns it on */
-#endif
+/* The row's file: "on" or "off". Without it the kind of build decides. */
+#define CHARGER_START_SETTING "/storage/bird-data/Bird/state/plug-in"
+/* 1 once the checks by hand have passed (docs/CHARGER_START.md): a release
+ * build then starts at off. A development build stays on, so a handheld
+ * nobody can reach comes back on a cable. */
+#define CHARGER_DARK_IN_RELEASE 0
+#define CHARGER_DARK_BY_DEFAULT (BIRD_RELEASE_BUILD && CHARGER_DARK_IN_RELEASE)
 
 #define CHARGER_START_REASON "/sys/bus/i2c/devices/0-0034/power_reason"
 #define CHARGER_START_CABLE "/sys/class/power_supply/axp20x-usb/online"
@@ -31,6 +36,13 @@
 /* Whether a power off keeps or makes the guard. */
 static inline int charger_guards(int empty, int cable, int sleeper, int guarded) {
     return empty && (cable || sleeper || guarded);
+}
+
+/* Whether the setting's file says to stay dark. */
+static inline int charger_stays_dark(const char *text, long length, int by_default) {
+    if (length >= 3 && text[0] == 'o' && text[1] == 'f' && text[2] == 'f') return 1;
+    if (length >= 2 && text[0] == 'o' && text[1] == 'n') return 0;
+    return by_default;
 }
 
 /* Whether the cable alone switched the power chip on (REG 20H bit 2). With the

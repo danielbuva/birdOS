@@ -34,13 +34,6 @@ typedef signed long s64;
 #include "bird-battery-policy.h"
 #include "bird-charger-start.h"
 #include "bird-battery-empty.h"
-/* Two drawing helpers made small, so the early menu still fits with the charger
- * start on. With it off the menu is as if they were not marked. */
-#if BIRD_CHARGER_START
-#define CHARGER_SMALL __attribute__((noinline, minsize))
-#else
-#define CHARGER_SMALL
-#endif
 #include "menu.generated.h"
 #ifdef BIRD_CATALOG_HEADER /* host tests: a made-up library */
 #include BIRD_CATALOG_HEADER
@@ -105,6 +98,12 @@ typedef signed long s64;
 #define BTN_SELECT 314
 #define BTN_START 315
 #define BTN_MODE 316
+#define BTN_THUMBR 318 /* a click of the right stick */
+/* What opens a game's page (bird-details.h). A look that has a use of its own
+ * for Select names another button in its look.h. */
+#ifndef LOOK_PAGE_BUTTON
+#define LOOK_PAGE_BUTTON BTN_SELECT
+#endif
 #define H700_BTN_TL 310
 #define H700_BTN_TR 311
 #define H700_BTN_TL2 312
@@ -721,6 +720,7 @@ static u8 clips_on;
 /* Something drawn over the menu: the screensaver or the quick panel. */
 #define SAVER_PICTURE 1U
 #define SAVER_PANEL 2U
+#define SAVER_DETAILS 3U /* a game's page (bird-details.h) */
 static u8 saver;
 static int start_saver(void);
 static void stop_saver(void);
@@ -5561,7 +5561,7 @@ static int on_language_row(void) {
            menu_node[selected_node()].target == SETTING_LANGUAGE;
 }
 
-static CHARGER_SMALL const char *selected_action(void) {
+static __attribute__((noinline, minsize)) const char *selected_action(void) {
     u32 item = item_on_row(selection);
     u32 kind = selected_kind();
     if (current_selection_matches_pending()) return menu_word[WORD_CANCEL];
@@ -5630,7 +5630,7 @@ static const char *pending_launch_name(
         catalog_media_category_first(pending->active_index) + pending->index);
 }
 
-static CHARGER_SMALL void draw_pending_status(const struct launcher_palette *palette) {
+static __attribute__((noinline, minsize)) void draw_pending_status(const struct launcher_palette *palette) {
     const char *prefix;
     const char *name;
     u32 prefix_length;
@@ -6100,9 +6100,7 @@ static __attribute__((noinline, minsize)) int publish_handoff_action(int action)
 }
 
 #define RESUME_NOTE MENU_DIM_SETTING_DIRECTORY "/resume"
-#if BIRD_CHARGER_START
 static u8 resume_waits; /* a charger start left the note for later */
-#endif
 
 static __attribute__((noinline, minsize)) int write_content_request(u8 launch_kind, const char *core,
                                  const char *name, const char *path,
@@ -6136,10 +6134,8 @@ static __attribute__((noinline, minsize)) int write_content_request(u8 launch_ki
         return ACTION_NONE;
     }
     sys_close((int)fd);
-#if BIRD_CHARGER_START
     /* Something else is played now: the waiting game is old news. */
     if (resume_waits) fixed_unlink(RESUME_NOTE);
-#endif
     if (save_ui_resume() < 0) {
         fixed_unlink(LAUNCH_REQUEST);
         selected_status = "RETURN STATE SAVE FAILED";
@@ -6391,6 +6387,7 @@ static __attribute__((noinline, minsize)) u32 read_setting(u32 index) {
     for (u32 i = 0U; count > 0 && i < setting->count; i++)
         if (string_equal(text, setting->choice[i].value)) return i;
     /* Otherwise the first choice is the one without a file. */
+    if (index == SETTING_PLUG_IN) return CHARGER_DARK_BY_DEFAULT;
     return index == SETTING_AUTO_SLEEP ? AUTO_SLEEP_DEFAULT : 0U;
 }
 
@@ -7723,6 +7720,7 @@ static void abandon_input(void) {
 }
 
 #include "bird-quick.h"
+#include "bird-details.h"
 
 /* Left and right go down and up in value on a setting, and move elsewhere. */
 __attribute__((noinline, minsize)) static int event_changes_setting(const struct input_event *event) {
@@ -7800,7 +7798,8 @@ static int input_event_is_action_boundary(const struct input_event *event) {
     if (code_state || view == VIEW_SEARCH || view == VIEW_CHOICES) return 1;
     if (event->code == BTN_EAST || event->code == BTN_SOUTH ||
         event->code == BTN_MODE || event->code == BTN_SELECT ||
-        event->code == BTN_START || event_changes_setting(event))
+        event->code == BTN_START || event->code == LOOK_PAGE_BUTTON ||
+        event_changes_setting(event))
         return 1;
     if (LOOK_OWNS_LEFT_RIGHT && (event->code == BTN_DPAD_LEFT || event->code == BTN_DPAD_RIGHT))
         return 1;
@@ -7904,6 +7903,16 @@ static int handle_event(const struct input_event *event) {
             choices_open();
             return 0;
         }
+        if (event->code == LOOK_PAGE_BUTTON && details_row()) {
+            /* Select with the four shoulders is the lock, not the page. */
+            u64 held[12] = {0};
+            if (event->code != BTN_SELECT ||
+                (sys_ioctl(input_fd, EVIOCGKEY_HELD, held) >= 0 &&
+                 !(held[H700_BTN_TL / 64] & LOCK_SHOULDERS))) {
+                details_open();
+                return 0;
+            }
+        }
         if (event->code == BTN_SELECT) {
             if (view == VIEW_ADD) close_add();
             toggle_menu_lock();
@@ -7937,6 +7946,9 @@ static int handle_batched_input_event(struct navigation_batch *batch,
 
     if (saver == SAVER_PANEL)
         return event->type == EV_KEY && event->value == 1 ? quick_press(event->code)
+                                                          : ACTION_NONE;
+    if (saver == SAVER_DETAILS)
+        return event->type == EV_KEY && event->value == 1 ? details_press(event->code)
                                                           : ACTION_NONE;
     if (saver) {
         navigation = decode_navigation_event(event, &direction, &steps);
@@ -8639,6 +8651,7 @@ static __attribute__((noinline, minsize)) void refresh_card_catalog(void) {
 #define RESUME_TRIED MENU_DIM_SETTING_DIRECTORY "/resume-tried"
 #define RESUME_TRIED_TEMP RESUME_TRIED ".new"
 #define RESUME_ALWAYS 1U /* the second choice in menu.tsv */
+#define PLUG_IN_DARK 1U  /* the same, for Start on charger */
 
 static int resume_waits_for_charge(void) {
 #if BIRD_BATTERY_EMPTY
@@ -8709,31 +8722,31 @@ static __attribute__((noinline, minsize)) void take_last_game(void) {
     open_at_start(item);
 }
 
-#if BIRD_CHARGER_START
-/* Whether this start goes dark (docs/CHARGER_START.md): the cable alone made it,
- * it is no restart after such a start, and no TV shows the picture. */
+/* Whether this start goes dark (docs/CHARGER_START.md): the row is off, the
+ * cable alone made it, it is no restart after such a start, and no TV shows the
+ * picture. The row is asked first: with it on, nothing asks the power chip
+ * before a waiting game opens. */
 static __attribute__((noinline, minsize)) int charger_goes_dark(void) {
     char text[48];
-    long n = read_small_file(CHARGER_START_REASON, text, sizeof(text));
+    long n;
+    if (read_setting(SETTING_PLUG_IN) != PLUG_IN_DARK) return 0;
+    n = read_small_file(CHARGER_START_REASON, text, sizeof(text));
     if (!charger_reason(text, n)) return 0;
     if (read_small_file(CHARGER_START_MARK, text, sizeof(text)) > 0) return 0;
     n = read_small_file("/sys/module/bird_tv/parameters/picture", text, sizeof(text));
     return n <= 0 || text[0] != 'c';
 }
-#endif
 
 static __attribute__((noinline, minsize)) void take_resume_note(void) {
     static char line[CATALOG_PATH_MAX_BYTES + 2U];
     long count = read_small_file(RESUME_NOTE, line, sizeof(line));
     int always = read_setting(SETTING_RESUME_GAME) == RESUME_ALWAYS;
     u32 item;
-#if BIRD_CHARGER_START
     /* A charger start opens no game, neither the waiting one nor the last. */
     if ((count >= 0 || always) && charger_goes_dark()) {
         resume_waits = count >= 0;
         return;
     }
-#endif
     if (count < 0) {
         if (always) take_last_game();
         return;

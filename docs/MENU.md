@@ -402,6 +402,23 @@ and left and right pass over the ones it doesn't. A on the row opens the Languag
 address `languages` of an `open-app` request), where one is also downloaded or removed; a frontend can open it the same
 way and reads the choice again afterwards. The design, the file and how to add texts are in [LANGUAGES](LANGUAGES.md).
 
+## A game's page
+
+Host-tested, on no unit. **Select** on a game in any list (also Favorites, Recent, a collection and a search result) opens a
+page about it: its picture, year, maker, genre, players, the time played and whether it is finished. Left and right (or up and
+down) go to the games beside it, A plays it, B or Select goes back to the list, on the game last shown. A detail that
+isn't known has no line.
+
+- **Every look has it** without knowing about it: like the quick panel it takes the screen while the list is drawn to a copy.
+  A look gives its colours with `LOOK_PAGE`, else they are the plain ones. Magpie uses Select to find things, so there the
+  page is on a click of the right stick (`LOOK_PAGE_BUTTON`).
+- **Not in Kids.** With L1, L2, R1 and R2 held, Select still locks.
+- **Time played** is the [Playtime](PLAYTIME.md) app's totals and the journal since, for the person playing. Without the app
+  there is no journal and no line.
+- The words are drawn first, then the picture, then the time, so a step never waits for a picture. The setting for pictures
+  beside the list doesn't apply here.
+- **Cost:** nothing until Select. Its labels are English only so far.
+
 ## Locking the menu
 
 Kid and kiosk mode (2026-12-24). Host-tested, on no unit (M7).
