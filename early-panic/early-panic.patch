@@ -1,0 +1,51 @@
+diff --git a/docs/LOADER_LOCK.md b/docs/LOADER_LOCK.md
+index 937d2d6e6..e33779786 100644
+--- a/docs/LOADER_LOCK.md
++++ b/docs/LOADER_LOCK.md
+@@ -88,7 +88,7 @@ The one thing that is frozen between the two. Agreed on 2026-12-25 with the thre
+   - It comes before U-Boot, or before the light where U-Boot is no way out. Its start writes the count 4, read back. **The spare gets one turn per chain.** A chain ends when a build runs, when
+     U-Boot hands over to Linux, or when the start stops and waits for a person. After that a bad `START` may lead to it again, also at 3: the spare may only have been switched off too early, and without this a good one was lost
+     ([model](../tools/loader-model/README.md)). With a spare that hangs, each switch-on gives it one turn, then U-Boot, which starts the build or blinks. At most 7 starts, then a person.
+-  - **Known limit, not from the split and in today's loader too:** U-Boot clears the count right before Linux. If `START` is damaged and that build's Linux panics each time, `panic=5` restarts it without end.
++  - **Known limit, not from the split and in today's loader too:** U-Boot clears the count right before Linux. If `START` is damaged and that build's Linux panics each time, `panic=` restarts it without end.
+     A spare that runs ends it. It takes two faults in a build that has run before, so U-Boot stays as it is.
+     Once `spare.conf` exists, a damaged `START` leads to the spare before U-Boot, so the loop also needs a spare that can't be used. Holding the power button ends it at any time.
+   - Missing, empty, damaged, without a `START` of its own, or a word that doesn't take the 4: as if there were none, without a restart.
+diff --git a/docs/LOADER_SAFETY.md b/docs/LOADER_SAFETY.md
+index af0887c5f..19f22ceb6 100644
+--- a/docs/LOADER_SAFETY.md
++++ b/docs/LOADER_SAFETY.md
+@@ -48,7 +48,7 @@ the first one could end dark.)
+ | Arm | New build's updater | Only if the card's loader has the fallback. Writes `trial.conf` and syncs, **then** writes `BTR1` to RTC word `0x0700011c`, then restarts. `extlinux.conf` is not touched | No |
+ | One try | Locked bird-boot | [`trial_step()`](../kernel/bird-boot/README.md#a-new-build-that-hangs) marks the word tried before anything of the new build runs | **Yes** |
+ | A hang before Linux | Watchdog, 16 s | Armed by the loader | Yes |
+-| A panic | `panic=5` | Restarts | Yes |
++| A panic | `panic=20`, 5 s once bird-init runs | Before Linux's watchdog driver starts, the loader's 16 s watchdog restarts. After that Linux does | Proposed, untested on a handheld |
+ | A hang in Linux or before the menu | New build's kernel | Its watchdog driver stops the loader's watchdog today. For a start with the word at `BTR2` it has to leave it running, with a limit until the build says it is up (`WATCHDOG_OPEN_TIMEOUT`). Needed, not an extra: without it a Linux that hangs stays dark until the person switches off and on | No |
+ | A good start | New build | Writes `trial.conf`'s text into `extlinux.conf`, then clears the word, stops the watchdog. Before the menu can open Updates, or Updates does it first | No |
+ | The next start after a try that did not get that far | Locked bird-boot | `extlinux.conf`, so the old build | **Yes** |
+diff --git a/kernel/rocknix/stock-root/extlinux.conf b/kernel/rocknix/stock-root/extlinux.conf
+index 0859b7db5..12bbcddcd 100644
+--- a/kernel/rocknix/stock-root/extlinux.conf
++++ b/kernel/rocknix/stock-root/extlinux.conf
+@@ -2,4 +2,4 @@ LABEL BIRD
+   LINUX /bird-releases/v0.0.0-unbuilt/KERNEL
+   INITRD /bird-releases/v0.0.0-unbuilt/bird-initramfs.cpio.gz
+   FDT /bird-releases/v0.0.0-unbuilt/dtb.img
+-  APPEND boot=LABEL=BIRD disk=FILE=BIRD-STORAGE bird_release=v0.0.0-unbuilt bird.unfinished=1 quiet fbcon=map:1 vt.global_cursor_default=0 panic=5 pty.legacy_count=0 8250.nr_uarts=2 video=HDMI-A-1:720x480@60
++  APPEND boot=LABEL=BIRD disk=FILE=BIRD-STORAGE bird_release=v0.0.0-unbuilt bird.unfinished=1 quiet fbcon=map:1 vt.global_cursor_default=0 panic=20 pty.legacy_count=0 8250.nr_uarts=2 video=HDMI-A-1:720x480@60
+diff --git a/tools/system/bird-init.h b/tools/system/bird-init.h
+index 4392d5f71..bc5fb3719 100644
+--- a/tools/system/bird-init.h
++++ b/tools/system/bird-init.h
+@@ -92,6 +92,10 @@ static const struct { const char *path, *target; } links[] = {
+  * have no interface at boot. */
+ static const struct { const char *file, *value; } sysctls[] = {
+     { "/proc/sys/kernel/sysrq", "16" },
++    /* The selector says 20, so that a kernel that crashes in its first moments leaves the
++     * restart to the loader's 16 s watchdog: the firmware of older loaders can't restart
++     * while that runs (kernel/uboot-fast/jump/patches/restart-bl31.py). Here it is off. */
++    { "/proc/sys/kernel/panic", "5" },
+     { "/proc/sys/kernel/core_uses_pid", "1" },
+     { "/proc/sys/kernel/pid_max", "4194304" },
+     { "/proc/sys/fs/protected_hardlinks", "1" },
