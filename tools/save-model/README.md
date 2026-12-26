@@ -224,6 +224,8 @@ so a step with many writes needs more than 16 GB.
   what only RAM had, as it did before. The recorder does not run a power off's shell code: its tests do.
 - A game that hangs through two requests: the second goes on without that game's own save. Others are copied or named (29e062a3).
 - A kill right after a periodic save, before an older refused state is marked, is not in it: that copy is still read first.
+- arqGBA's copies of mGBA's saved positions (`bring_positions()`), read by hand: they go to names that are free, or that still hold what was copied
+  before, by size and date. mGBA's own files are only read.
 - One game, one automatic state, one battery file. In model.blood slots are only remembered, slots.blood loads one, without anything left in RAM.
 - A file write is one step that happens or fails. Partial files are the cut test's subject.
 - Two DS games of one file name on the first card share a save.
