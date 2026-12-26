@@ -8,7 +8,7 @@ arq_gba	1	arqgba-crc.patch,arqgba-arrive.patch,arqgba-states.patch,arqgba-sound.
 arduous	1	-	1bd22c0c288eb5aea751ba891d0eff57d82085afc3ce4ebb7b7a9669ec9f742a
 atari800	1	-	650d41ce3e552f89c3b6263fcfaa3da1a05641689c7a9336d696615feed04978
 beetle_ngp	1	ngp-flash.patch,ngp-lineage.patch	3bb0d392a95b5e1aac252504d41ae9df328f1fecfe78b8853794895fbf917e04
-beetle_pce_fast	1	pce-fast-state.patch,pce-pixels.patch,pce-start.patch	5e6f7dfb49ca9b5714d385298e525a6f39e7854eab56f4cf1678abd4bfc1368b
+beetle_pce_fast	1	pce-fast-state.patch,pce-pixels.patch,pce-start.patch,pce-discs.patch	4396fc1e5a8b828ea268558bcf479463da527b8e603ba1e1b8e8bacef755d36f
 beetle_supergrafx	1	-	7b69441e5a4eb931009489b3b8fec1524db87e00cb3181d1cced12616626c6ef
 beetle_vb	1	-	0c3d2836e7d2993b5a8580ee144dc44b5975645f913974d44347cb2942fb3417
 beetle_wswan	1	-	9d431dbc6694732a299a27de02ad9d0f937237a90b7b5d0e3920e0fa3bdad2d0
@@ -47,7 +47,7 @@ puae2021	1	puae-refuse.patch,puae-load.patch	0fff8bab2e3e59973b66f3a4918741a5e7d
 px68k	1	-	4f9a57d58c11f9a032a762267e9d46b9266218a0a9a30345549bb52724f85725
 sameduck	1	-	32dd719c712f40037af4f5fc335f4fcc8f0a9526433e3bbebe5d13184ff0c2c2
 scummvm	1	scummvm-data.patch,scummvm-hook.patch,scummvm-leave.patch,scummvm-saves.patch	065bab8b3e84728e69155d4e2ea4381ea3c93785b352df6c3b80a9fd10d5061c
-snes9x	1	snes9x-load.patch,snes9x-pixels.patch,snes9x-start.patch	55999506954775a49a188217f49976b59ed25218a6d9e2cd93bc048a69fda518
+snes9x	1	snes9x-load.patch,snes9x-pixels.patch,snes9x-start.patch,snes9x-chips.patch	34768bdb92d518eb39ec228932f9307dbcfd5d6d6ad5ac83f40fe93c324e533a
 stella	1	stella-state.patch,stella-start.patch	f664817d8151b5762d3e67c494634c379b4022bb79a0ce3a859d11e3ed16c927
 tic80	1	-	047c173250546dfd9ee2c616c9307444ef67a72478487b2a08c90f513fee23d6
 tyrquake	1	-	0b5b747ea62b837a3f053b0ba5bbf337c8faba5c570127f6534ea84b34e86d06
