@@ -60,7 +60,9 @@ words on its face in place of each row's picture.
   is drawn again for each frame, which is the most a theme can cost; its power on a handheld is unmeasured.
 * Zooming or sliding the whole screen as it was.
 * Anything from data the program is not given: sightings, several games' pictures of different systems.
-* Sound and video.
+* Video, and music. A theme can have short sounds of its own for moving, opening, going back and two other
+  presses: the editor makes them the handheld's kind of WAV and puts them in `Bird/app-files/wren/sounds/`,
+  where `themes.py` takes them as it takes a look's ([FRONTENDS](FRONTENDS.md)).
 * New buttons, pages or places in the menu.
 
 Only the three looks above are remade. Each other look is more work, and one that needs something in this list
