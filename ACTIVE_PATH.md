@@ -327,7 +327,7 @@ benchmark outputs rather than brittle equality contracts.
 
 ## Ports that do not run
 
-In source since 2026-12-23, not installed. After a port returns, `port_notice` in
+Added on 2026-12-23, in build 20 and later. After a port returns, `port_notice` in
 `supervisor.sh` compares two uptimes. Only a port that closed within 10 s, or within
 60 s when its script fetches a runtime, starts `bird-port-notice.py`. It reads the
 port's own `port.json` and either exits quietly or shows one screen until A or B:

@@ -15,7 +15,7 @@ application readiness and game start first, then resident memory, then
 idle wakeups, then SYSTEM size. Saves, recovery and USB developer access
 must not get weaker.
 
-## What the manager costs today
+## What systemd cost
 
 Integrated build v6.23-i08fe2b7 on C, idle at the menu, December 20, 2026,
 n=1, PSS in KiB from `smaps_rollup`:
@@ -129,9 +129,9 @@ fixture lived only in C's RAM (`/tmp/bird-pid1`).
 
 ## Installed test build on C
 
-Since 2026-12-21 C boots with `bird-init` as the real PID 1, and B runs the
-same image. It is a **test build**, not a release.
-The release on the card is still v6.23-i08fe2b7; only its data-partition
+From 2026-12-21 C booted with `bird-init` as the real PID 1, and B ran the
+same image. It was a **test build**, not a release.
+The release on the card was still v6.23-i08fe2b7; only its data-partition
 SYSTEM image (`Bird/runtime/v6.23-i08fe2b7/ROCKNIX-SYSTEM`) was replaced
 by the installed image with four changes: `/usr/lib/systemd/systemd` is
 `bird-init`, `systemctl`, `systemd-run` and `/usr/sbin/bird-init` link to
@@ -189,7 +189,7 @@ restart and a power-off, and on after a power cut and a sysrq reset
 ([check-session-note-qemu.py](../tools/system/check-session-note-qemu.py),
 2026-12-22, three runs).
 
-Four changes on `main` since 2026-12-24, in no build yet:
+Changes made on 2026-12-24, in build 20 and later:
 
 - **A used app, port runtime or pack left the exFAT flag on.** Its package stayed
   mounted, so the partition could not go read-only. The packages are now unmounted
@@ -263,12 +263,12 @@ between them (process accounting). Two changes (C, 2026-12-21):
 
 Not yet checked on the install: a game chosen with the buttons, USB and Bluetooth hotplug, the power button and the lid.
 
-## Every job systemd runs today, and its replacement
+## Every job systemd ran, and its replacement
 
 Taken from the active units on C. "First consumer" is who would notice if
 the job were missing.
 
-| Job today | First consumer | Replacement | When |
+| Job | First consumer | Replacement | When |
 | --- | --- | --- | --- |
 | `tmp.mount`, `var.mount`, `bird-mounts.service` (six RetroArch overlays) | RetroArch, everything writing `/tmp` and `/var` | Fixed mount table in PID 1, one pass | Before any service |
 | `systemd-tmpfiles-setup{,-dev}`, `kmod-static-nodes` | Services expecting `/run` dirs and static nodes | Directory list generated at build time from the tmpfiles.d inputs | Before any service |
@@ -326,7 +326,7 @@ udev does three jobs here:
    events to libudev monitors. wlroots/libinput and SDL depend on this for
    the built-in pad and for hotplugged controllers.
 
-Replacement, first step (built and timed in the C trial, not installed):
+Replacement, first step (built and timed in the C trial, and part of every build since):
 [bird-dev.c](../tools/system/bird-dev.c).
 
 - **Boot set from a recorded table.** The built-in pad, keys, lid, codec
@@ -540,8 +540,6 @@ trials need the Mac.
 
 ## Open questions
 
-- Does WirePlumber behave identically with no system bus at boot, including
-  jack detection and the device reservation it does over D-Bus?
 - Answered by `check-systemd-users.py` on the console-multilib SYSTEM of
   v6.23-i08fe2b7 (2026-12-21):
   - `sd_notify` outside systemd's own daemons: `dbus-daemon`, `udevadm`,

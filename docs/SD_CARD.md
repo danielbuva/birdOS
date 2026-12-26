@@ -92,7 +92,7 @@ left is reading fewer bytes, in longer runs, while something else happens.
 
 ## Folders on the data partition
 
-**Found on 2026-12-24. The fix is on for the build after 20 (`folder_pages` in [kernel.sh](../tools/system/kernel.sh)), [measured on A](#all-three-together-on-a), installed nowhere.**
+**Found on 2026-12-24. The fix is in build 21 and later (`folder_pages` in [kernel.sh](../tools/system/kernel.sh)), [measured on A](#all-three-together-on-a).**
 [card-line](../tools/bench/card-line.c) wrote down on A what the card does in each millisecond of a start. Between the menu and
 applications (92 to 375 ms) it is busy most of the time and brings about 3.5 MB, much of it in single reads of exactly 128 KB, 6 ms each.
 Those are folders. When Linux's exFAT looks at the first name in a folder it asks for the whole cluster, up to 128 KB, and
@@ -123,7 +123,7 @@ full volumes, memory dropped in between, clusters from 512 bytes to 128 KB. In 6
 
 ## The FAT read for nothing
 
-**Found on 2026-12-24. The fix is on for the build after 20 (`loop_read_only` in [kernel.sh](../tools/system/kernel.sh)), [measured on A](#all-three-together-on-a), installed nowhere.** The same recording shows
+**Found on 2026-12-24. The fix is in build 21 and later (`loop_read_only` in [kernel.sh](../tools/system/kernel.sh)), [measured on A](#all-three-together-on-a).** The same recording shows
 506 KB more at 180 to 205 ms of every start, 21 ms of the card, just before the data partition opens. No program asks for them.
 When a file is attached as a loop device, Linux asks its file system for the block size, for discards. FAT answers together with its
 free space, and if nobody has counted that yet, it reads the whole table. Here the files are `bird.sqfs` and SYSTEM, attached read-only, which never discard.
