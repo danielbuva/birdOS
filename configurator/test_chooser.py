@@ -843,6 +843,14 @@ class Chooser(unittest.TestCase):
                                  "about": "A browser", "needs": ["wifi"], "later": 0, "job": "web",
                                  "lines": [f"app\t{app}\t1\t1.0\t{len(app) * 1000}\t{name.upper()}", f"row\t{app}\ttools\tWEB"], **more}
         self.republish(plan)
+        # A release offers only cleared looks: one the card has and the offer hasn't is nowhere.
+        self.open("#p=ultra-minimal&apps=night&look=night&to=me")
+        self.step("look")
+        self.page.locator("#look-more").click()
+        self.page.locator("#look-find").fill("night")
+        expect(self.key("l-night")).to_have_count(0)
+        self.offer["looks"]["night"] = {}
+        self.page.goto("about:blank")
         # A look that this release's card hasn't got is said and left out, never fetched.
         self.open("#p=ultra-minimal&apps=tiny,gone,courser&to=me")
         self.step("review")

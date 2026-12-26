@@ -1365,48 +1365,18 @@ static int save_battery_settings(const struct battery_settings *settings) {
     return 0;
 }
 
-/* Tools > Problem report (docs/CRASH_LOG.md#problem-report). bird-crashlog
- * prints where it saved the report; only that exact shape is shown, in the
- * font's capitals. Returns 0 for anything else. */
-#define REPORT_NAME_PREFIX "Bird/reports/report-"
-static int report_name_text(const char *name, char *out, int limit) {
-    int length = 0;
-    const char *prefix = REPORT_NAME_PREFIX;
-    if (!name) return 0;
-    for (; *prefix; prefix++)
-        if (name[length++] != *prefix) return 0;
-    for (length = 0; name[length]; length++) {
-        char c = name[length];
-        if (length + 1 >= limit) return 0;
-        if (c >= 'a' && c <= 'z') c = (char)(c - 32);
-        else if (!((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') ||
-                   c == '/' || c == '.' || c == '-'))
-            return 0;
-        out[length] = c;
-    }
-    out[length] = 0;
-    return length > 4 && strings_equal(out + length - 4, ".TXT");
-}
-
-static void draw_report_result(const char *name) {
+/* Tools > Problem report could not write its file (docs/CRASH_LOG.md#problem-report).
+ * One that is saved is a --notice from supervisor.sh. */
+static void draw_report_result(void) {
     const u32 panel = 0x00240a12U;
     const u32 paper = 0x00efe2d9U;
-    char path[32];
-    int saved = report_name_text(name, path, sizeof(path));
     rectangle(0, 0, BIRD_DEVICE_FB_WIDTH, BIRD_DEVICE_FB_HEIGHT, 0x000a0e14U);
     rectangle(88, 54, 544, 52, paper);
     draw_text(108, 70, "SYSTEM / PROBLEM REPORT", 3, panel);
     rectangle(88, 130, 544, 176, panel);
-    if (saved) {
-        draw_text(108, 150, "REPORT SAVED", 3, paper);
-        draw_text(108, 196, "SAVED TO THE BIRD-DATA DRIVE AS", 2, paper);
-        draw_text(108, 226, path, 3, paper);
-        draw_text(108, 272, "IT HAS NO GAME OR NETWORK NAMES", 2, paper);
-    } else {
-        draw_text(108, 150, "REPORT NOT SAVED", 3, paper);
-        draw_text(108, 196, "COULDN'T WRITE TO THE CARD", 2, paper);
-        draw_text(108, 226, "CHECK THAT BIRD-DATA HAS FREE SPACE", 2, paper);
-    }
+    draw_text(108, 150, "REPORT NOT SAVED", 3, paper);
+    draw_text(108, 196, "COULDN'T WRITE TO THE CARD", 2, paper);
+    draw_text(108, 226, "CHECK THAT BIRD-DATA HAS FREE SPACE", 2, paper);
     draw_text(108, 405, "A OR B BACK", 2, paper);
 #ifndef BIRD_HOST_TEST
     __asm__ volatile("dmb ishst" ::: "memory");
@@ -1506,7 +1476,7 @@ static void result_application(const char *name, int part, const char *text) {
     if ((long)framebuffer >= 0) {
         if (text) more = draw_notice(name, text, page);
         else if (part) draw_part_result(name, part == 2);
-        else draw_report_result(name);
+        else draw_report_result();
         for (;;) {
             struct input_event event;
             long result;
@@ -1865,9 +1835,8 @@ static void start_c(u64 *stack) {
     if (stack[0] != 1U) read_press_layout();
     if (stack[0] == 2U && strings_equal((const char *)stack[2], "--battery-settings"))
         battery_application();
-    else if ((stack[0] == 2U || stack[0] == 3U) &&
-             strings_equal((const char *)stack[2], "--problem-report"))
-        result_application(stack[0] == 3U ? (const char *)stack[3] : 0, 0, 0);
+    else if (stack[0] == 2U && strings_equal((const char *)stack[2], "--problem-report"))
+        result_application(0, 0, 0);
     else if (stack[0] == 2U && strings_equal((const char *)stack[2], "--collection"))
         collection_application();
     else if (stack[0] == 3U &&
