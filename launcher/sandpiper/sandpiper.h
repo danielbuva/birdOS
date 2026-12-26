@@ -182,7 +182,7 @@ static void sp_home(const struct fk *s) {
     /* What lies under the chosen shell, on a slip of paper. */
     u32 n = fk_behind(s->sel, behind, 8U);
     int rows = n ? (int)(n + 1U) / 2 : 0;
-    int top = 186;
+    int top = rows > 3 ? 150 : 186; /* a long slip stays clear of the shells */
     (void)fk_text_c(&sandpiper_title, FW / 2, top, row.name, INK_TEXT, FW - 80);
     if (n) {
         fn_shadow(150, top + 30, FW - 150, top + 42 + rows * 28, 6, 10, 80U);
