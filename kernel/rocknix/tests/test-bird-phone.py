@@ -52,7 +52,10 @@ def main():
         profiles.mkdir()
         log.touch()
         network.write_text(f"""#!/bin/sh
-echo "$1" >>{log}
+echo $* >>{log}
+# The radio, and the mark of a screen that asked for it (docs/WIFI.md).
+[ "$1" != start ] || touch {temporary}/radio
+[ "$1" != stop ] || [ "$2" = job -a -e {temporary}/held ] || rm -f {temporary}/radio {temporary}/held
 [ "$1" = start ] && {{ [ ! -e {temporary}/slow ] || sleep 30; [ ! -e {temporary}/broken ] || exit 69; }}
 exit 0
 """)
@@ -84,6 +87,30 @@ exit 0
         check("nothing was started for that", words() == [])
         (profiles / "home.nmconnection").write_text("[connection]\nuuid=11111111-2222\ntype=wifi\n[wifi-security]\npsk=x\n")
 
+        # A background job's keeper leaves the job's group (bird-jobs.h).
+        away = temporary / "away"
+        away.mkdir()
+        (away / "cgroup.procs").write_text("")
+        outside = job(env=dict(os.environ, BIRD_PHONE_CGROUP=str(away)))
+        check("its keeper moved first", outside.stdout.readline().startswith("ready") and (away / "cgroup.procs").read_text() == "0")
+        outside.stdin.close()
+        outside.wait()
+        check("a job's stop says so", until(lambda: words() == ["start", "stop", "job"]))
+        time.sleep(0.2)
+        log.write_text("")
+
+        # An app ends and a screen takes the radio before the linger is over.
+        (temporary / "run" / "linger").write_text("")
+        mine = job()
+        check("an app of the person's", mine.stdout.readline().startswith("ready"))
+        mine.stdin.close()
+        mine.wait()
+        (temporary / "held").write_text("")
+        time.sleep(10)
+        check("the screen still has its radio", (temporary / "radio").exists() and words() == ["start", "stop", "job"])
+        (temporary / "held").unlink()
+        log.write_text("")
+
         first = job()
         check("ready", process_read(first, first.stdout.readline, "first Wi-Fi job ready") == "ready 127.0.0.1 locked\n")
         second = job()
@@ -94,7 +121,7 @@ exit 0
         check("Wi-Fi stays for the second", words() == ["start"])
         second.kill()
         process_wait(second, "killed second Wi-Fi job exit")
-        check("a killed job lets go too", until(lambda: words() == ["start", "stop"]))
+        check("a killed job lets go too", until(lambda: words() == ["start", "stop", "job"]))
         (profiles / "home.nmconnection").write_text("[connection]\nuuid=11111111-2222\ntype=wifi\n")
 
         group = subprocess.Popen(["/bin/sh", "-c", f"{program} online & sleep 60"], stdout=subprocess.PIPE, stdin=subprocess.PIPE,
@@ -102,7 +129,7 @@ exit 0
         check("an open network says so", process_read(group, group.stdout.readline, "open-network group ready", group=True) == "ready 127.0.0.1 open\n")
         os.killpg(group.pid, signal.SIGKILL)
         process_wait(group, "killed open-network group exit", group=True)
-        check("killing a whole group turns Wi-Fi off", until(lambda: words() == ["start", "stop"] * 2))
+        check("killing a whole group turns Wi-Fi off", until(lambda: words() == ["start", "stop", "job"] * 2))
 
         log.write_text("")
         for _ in range(15):
@@ -110,19 +137,19 @@ exit 0
             check("on and off in a hurry", process_read(quick, quick.stdout.readline, "rapid Wi-Fi job ready").startswith("ready"))
             quick.stdin.close()
             process_wait(quick, "rapid Wi-Fi job exit")
-        check("each on has its off", until(lambda: words().count("stop") == words().count("start") and words()[-1] == "stop"))
+        check("each on has its off", until(lambda: words().count("stop") == words().count("start") and words()[-1] == "job"))
 
         log.write_text("")
         (temporary / "slow").touch()
         slow = job()
         wait_until(lambda: words() == ["start"], "slow Wi-Fi job start log")
         slow.stdin.close()
-        check("leaving while it connects", process_wait(slow, "canceled slow Wi-Fi job exit") == 0 and until(lambda: words() == ["start", "stop"]))
+        check("leaving while it connects", process_wait(slow, "canceled slow Wi-Fi job exit") == 0 and until(lambda: words() == ["start", "stop", "job"]))
         (temporary / "slow").unlink()
         time.sleep(0.2)
         log.write_text("")
         (temporary / "broken").touch()
-        check("no connection", process_wait(job(), "broken Wi-Fi job exit") == 75 and until(lambda: words() == ["start", "stop"]))
+        check("no connection", process_wait(job(), "broken Wi-Fi job exit") == 75 and until(lambda: words() == ["start", "stop", "job"]))
         (temporary / "broken").unlink()
 
         log.write_text("")
@@ -131,7 +158,7 @@ exit 0
         check("off leaves a running job alone", subprocess.run([program, "off"]).returncode == 0 and words() == ["start"])
         kept.stdin.close()
         process_wait(kept, "kept Wi-Fi job exit")
-        wait_until(lambda: words() == ["start", "stop"], "kept Wi-Fi job stop log")
+        wait_until(lambda: words() == ["start", "stop", "job"], "kept Wi-Fi job stop log")
 
         (temporary / "scope").write_text(f"#!/bin/sh\necho $*|tr ' ' - >>{log}\n[ $2 = online ] || exit 0\nsleep 0.5\necho done >>{log}\n")
         (temporary / "scope").chmod(0o755)
@@ -140,7 +167,7 @@ exit 0
         process_read(kept, kept.stdout.readline, "scoped Wi-Fi job ready")
         kept.stdin.close()
         process_wait(kept, "scoped Wi-Fi job exit")
-        check("waiting apps get their turn before Wi-Fi goes", until(lambda: words() == ["start", "hook-wifi", "hook-online", "done", "hook-stop-wifi", "stop"]))
+        check("waiting apps get their turn before Wi-Fi goes", until(lambda: words() == ["start", "hook-wifi", "hook-online", "done", "hook-stop-wifi", "stop", "job"]))
 
         (temporary / "scope").write_text(f"#!/bin/sh\necho $*|tr ' ' - >>{log}\n")
         log.write_text("")
@@ -174,7 +201,7 @@ exit 0
             return True
 
         check("the locks went with their programs", until(nobody))
-        check("off cleans up after everything was killed", subprocess.run([program, "off"]).returncode == 0 and words()[3:] == ["hook-stop-wifi", "stop"])
+        check("off cleans up after everything was killed", subprocess.run([program, "off"]).returncode == 0 and words()[3:] == ["hook-stop-wifi", "stop", "job"])
         (temporary / "scope").unlink()
 
         forms(temporary, program, words, log)
@@ -255,14 +282,14 @@ def forms(temporary, program, words, log):
     check("and comes out", process_read(app.process, app.process.stdout.read, "screen form answers EOF").encode() == answer and app.end() == 0)
     time.sleep(1)
     check("Wi-Fi stays a moment", words() == ["start"])
-    check("then goes", until(lambda: words() == ["start", "stop"]))
+    check("then goes", until(lambda: words() == ["start", "stop", "job"]))
 
     app = App([str(program), "ask", str(form)], stdout=subprocess.PIPE, text=True)
     wait_until(lambda: words() and words()[-1] == "start", "screen form Wi-Fi start log")
     time.sleep(0.3)
     app.press("b")
     check("B leaves it", app.end() == 1)
-    wait_until(lambda: words() and words()[-1] == "stop", "screen form Wi-Fi stop log")
+    wait_until(lambda: words() and words()[-1] == "job", "screen form Wi-Fi stop log")
     drawn_elsewhere(program, form, words, log)
 
 
@@ -299,12 +326,12 @@ def drawn_elsewhere(program, form, words, log):
     check("the answer arrives there too", post(1, "/api/answer", hidden) == (200, b"ok"))
     conn.close()
     check("and comes out after its line", process_read(job, job.stdout.read, "headless form answers EOF").encode() == b"answers\n" + answer and process_wait(job, "answered headless form exit") == 0)
-    check("and Wi-Fi goes", until(lambda: words() == ["start", "stop"]))
+    check("and Wi-Fi goes", until(lambda: words() == ["start", "stop", "job"]))
     log.write_text("")
     job = subprocess.Popen([program, "form", str(form)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     process_read(job, job.stdout.readline, "second headless form page code")
     job.stdin.close()
-    check("closing its input ends it", process_wait(job, "closed-input headless form exit") == 1 and until(lambda: words() == ["start", "stop"]))
+    check("closing its input ends it", process_wait(job, "closed-input headless form exit") == 1 and until(lambda: words() == ["start", "stop", "job"]))
 
     # A form with "again" takes answer after answer on the one code.
     log.write_text("")
@@ -328,7 +355,7 @@ def drawn_elsewhere(program, form, words, log):
                            f"repeat form answer {number} lines").encode() == b"answers\n" + answer)
     conn.close()
     job.stdin.close()
-    check("and ends well when closed", process_wait(job, "repeat form exit") == 0 and until(lambda: words() == ["start", "stop"]))
+    check("and ends well when closed", process_wait(job, "repeat form exit") == 0 and until(lambda: words() == ["start", "stop", "job"]))
 
 
 if __name__ == "__main__":

@@ -55,3 +55,30 @@ test "light: after a wake or the volume keys the menu dims again" {
     assert until(awake, 10 * MINUTE + 1).level == DIM
     assert touch(dark, .Volume(300), 2 * MINUTE).record == 0
 }
+test "light: a screensaver comes first, the screen dims four minutes later, and sleep still counts from the first minute" {
+    let start = fresh(.{ sleep_minutes: 5, saver_on: true }, 0)
+    let s = until(start, 2 * MINUTE)
+    assert s.over == .Screensaver && s.level == 250
+    assert until(start, 5 * MINUTE).level == 250 && until(start, 5 * MINUTE + 1).level == DIM
+    assert until(start, 9 * MINUTE).asked == .Some(6 * MINUTE)
+    assert touch(s, .Press, 2 * MINUTE).over == .Nothing && until(touch(s, .Press, 2 * MINUTE), 7 * MINUTE).asked is .None
+}
+test "light: a wake under the screensaver dims after a minute, and gives a whole wait" {
+    let s = until(fresh(.{ sleep_minutes: 5, saver_on: true }, 0), 5 * MINUTE + 1)
+    let awake = touch(until(touch(s, .Sleep, 5 * MINUTE + 1), 8 * MINUTE + 1), .Wake, 8 * MINUTE + 1)
+    assert until(awake, 9 * MINUTE + 1).level == 250 && until(awake, 9 * MINUTE + 2).level == DIM
+    assert until(awake, 30 * MINUTE).asked == .Some(14 * MINUTE + 1)
+    let busy = touch(awake, .Press, 9 * MINUTE)
+    assert until(busy, 10 * MINUTE + 1).over == .Screensaver && until(busy, 30 * MINUTE).asked == .Some(15 * MINUTE)
+}
+test "light: a panel left open dims and sleeps as the menu does, without a screensaver" {
+    let s = touch(fresh(.{ sleep_minutes: 5, saver_on: true }, 0), .OpenPanel, 1000)
+    assert until(s, 2 * MINUTE).level == DIM && until(s, 2 * MINUTE).over == .Panel
+    assert until(s, 9 * MINUTE).asked == .Some(6 * MINUTE + 1000)
+    assert touch(s, .Press, 2000).over == .Panel
+}
+test "light: the brightness keys under a panel or a screensaver start the wait for sleep over" {
+    let s = until(touch(fresh(.{ sleep_minutes: 5 }, 0), .OpenPanel, 0), 6 * MINUTE - 1000)
+    let bright = touch(s, .Volume(300), 6 * MINUTE - 1000)
+    assert until(bright, 30 * MINUTE).asked == .Some(12 * MINUTE - 1000)
+}

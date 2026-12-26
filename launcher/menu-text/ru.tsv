@@ -129,6 +129,8 @@ MENU	МЕНЮ
 BRIGHTNESS	ЯРКОСТЬ
 RANDOM GAME	СЛУЧАЙНАЯ ИГРА
 BUILT-IN MENU	ВСТРОЕННОЕ МЕНЮ
+PAUSE MUSIC	ПАУЗА МУЗЫКИ
+PLAY MUSIC	ИГРАТЬ МУЗЫКУ
 SELECT	ВЫБОР
 CHANGE	СМЕНИТЬ
 OPEN	ОТКРЫТЬ
@@ -243,6 +245,12 @@ MEDIUM	СРЕДНЯЯ
 MEDIUM VIBRATION WHEN YOU MOVE	ТОЛЧОК ПРИ КАЖДОМ ШАГЕ
 STRONG	СИЛЬНАЯ
 STRONG VIBRATION WHEN YOU MOVE	СИЛЬНЫЙ ТОЛЧОК
+KEEP PLAYING	НЕ СТОПАТЬ
+LISTEN KEEPS PLAYING AFTER YOU LEAVE	МУЗЫКА ИГРАЕТ И ПОСЛЕ ВЫХОДА
+LISTEN STOPS WHEN YOU LEAVE	ПРИ ВЫХОДЕ МУЗЫКА СТИХАЕТ
+LID AUDIO	ЗВУК ЗАКР.
+KEEPS PLAYING AUDIO WHEN THE LID IS CLOSED	ЗВУК ИГРАЕТ ПРИ ЗАКРЫТОЙ КРЫШКЕ
+THE HANDHELD SLEEPS AND YOUR AUDIO IS PAUSED	УСТРОЙСТВО СПИТ, А ЗВУК НА ПАУЗЕ
 GAMES LOAD WHEN YOU PRESS A	ИГРА ГРУЗИТСЯ ПОСЛЕ A
 GAMES LOAD FASTER, BUT USE MORE BATTERY	БЫСТРЕЕ, НО РАСХОД БОЛЬШЕ
 DS 3D	3D В DS
@@ -278,3 +286,8 @@ UPDATE AVAILABLE	ДОСТУПНО ОБНОВЛЕНИЕ
 DOWNLOAD FINISHED	ЗАГРУЗКА ЗАВЕРШЕНА
 WI-FI DISCONNECTED	WI-FI ОТКЛЮЧЁН
 BOX ART FINISHED	КАРТИНКИ ЗАГРУЖЕНЫ
+HOW MUCH ONE PRESS CHANGES THE BRIGHTNESS	НА СКОЛЬКО МЕНЯЕТСЯ ЯРКОСТЬ ЗА НАЖАТИЕ
+HOW MUCH ONE PRESS CHANGES THE VOLUME	НА СКОЛЬКО МЕНЯЕТСЯ ГРОМКОСТЬ ЗА НАЖАТИЕ
+2%	2%
+STEP SIZE	ШАГ
+VOLUME	ГРОМКОСТЬ

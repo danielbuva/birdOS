@@ -299,6 +299,10 @@ marks those that the prices were made from: they show how well two prices descri
 3 to 5 points: −13.7 instead of −10.3%, −18.8 instead of −16.0%, −9.6 instead of −4.8%. The direction and the
 order were right. The last one replaced reads that cross a line of memory; such a read is probably two trips, and the count takes it
 for one (a guess, not looked at).
+The fifth was the first that promised too much: draws whose constants sit in a buffer that changes for every draw, −45.1%
+foretold, −31% measured (17.8 to 12.3 µs a draw). Both drivers were slower than priced, by 3.1 and 4.2 µs, so
+something costs time that neither count sees; the program's own writes into the uncached buffer are the likely part (a guess).
+With a buffer that the program fills itself, take the difference in µs from the price, not the share.
 `variants.py` leaves all of them out of the cycle model's usual error.
 
 | What | Price | Where from |
@@ -329,6 +333,17 @@ What didn't pay, so nobody tries it again without a new reason:
   leave out themselves. What did help is counted: constants of a stage uploaded only when they changed (one of two
   uploads, 2.4% of a PSP-style draw), and two shortcuts in the shader compiler's schedulers (1.8% fewer
   instructions, the same shader text).
+
+What found the drawing faults of 2026-12-26 ([MESA_REPAIRS](../../docs/MESA_REPAIRS.md)), and what let one through:
+
+- Read the source for a claim, then draw it on the real chip with today's driver as the control. Of nine faults read out of the
+  source five show on B. For the other four the test pictures were right without the repair too. A count or an emulated chip shows none of this.
+- Where reading less is the gain, ask who may change what is no longer read. The driver noted a change of the constants only when
+  a buffer was bound, not when a bound one was written. So the picture test needs each way to change a value: another buffer,
+  another place in the same one, a write into the bound one, and a write through a mapping.
+- A program that crashes can hide a wrong picture before it. The control had both, and only its crash was seen, because its
+  output was still in memory. Picture tests write each line out at once.
+- When a new driver shows a wrong picture, run the control as far as the same picture before blaming the new one.
 
 [test-a53-gpu-reads.py](../../kernel/rocknix/tests/test-a53-gpu-reads.py) checks the counting and the prices.
 

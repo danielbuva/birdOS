@@ -37,11 +37,14 @@ manage.network.bluetooth	BLUETOOTH	open	bluetooth	bluetooth
 manage.network.sharing	FILE SHARING	later
 manage.screen	SCREEN & SOUND	page
 manage.screen.brightness	BRIGHTNESS	later
-manage.screen.brightnessstep	BRIGHTNESS STEP	later
 manage.screen.volume	VOLUME	later
-manage.screen.volumestep	VOLUME STEP	later
+manage.screen.step	STEP SIZE	page
+manage.screen.step.brightness	BRIGHTNESS	setting	brightness-step
+manage.screen.step.volume	VOLUME	setting	volume-step
 manage.screen.sound	MENU SOUND	setting	menu-sound
 manage.screen.haptics	VIBRATION	setting	haptics
+manage.screen.keepplaying	KEEP PLAYING	setting	keep-playing	mpv
+manage.screen.lid	LID AUDIO	setting	lid-sound	mpv
 manage.screen.dimming	DIM THE MENU	setting	menu-dim
 manage.appearance	APPEARANCE	page
 manage.appearance.themes	THEMES	apps
@@ -116,6 +119,12 @@ recent-games	word	36	36	KEEPS THE LAST 36 ITEMS YOU OPENED
 recent-games	word	OFF	0	DOESN'T SAVE A RECENT LIST
 menu-dim	word	ON	D11	DIMS THE MENU AFTER A MINUTE
 menu-dim	word	OFF	D10	THE SCREEN DOESN'T DIM IN THE MENU
+brightness-step	word	5%		HOW MUCH ONE PRESS CHANGES THE BRIGHTNESS
+brightness-step	word	10%	10	HOW MUCH ONE PRESS CHANGES THE BRIGHTNESS
+brightness-step	word	2%	2	HOW MUCH ONE PRESS CHANGES THE BRIGHTNESS
+volume-step	word	5%		HOW MUCH ONE PRESS CHANGES THE VOLUME
+volume-step	word	10%	10	HOW MUCH ONE PRESS CHANGES THE VOLUME
+volume-step	word	2%	2	HOW MUCH ONE PRESS CHANGES THE VOLUME
 power-mode	word	BALANCED		APPLIES TO THE NEXT GAME YOU OPEN
 power-mode	word	PERFORMANCE	performance	FASTEST GRAPHICS. APPLIES TO THE NEXT GAME
 power-mode	word	SAVER	saver	LONGER BATTERY LIFE. APPLIES TO THE NEXT GAME
@@ -174,6 +183,10 @@ haptics	word	OFF		MENU VIBRATION IS OFF
 haptics	word	LIGHT	light	LIGHT VIBRATION WHEN YOU MOVE
 haptics	word	MEDIUM	medium	MEDIUM VIBRATION WHEN YOU MOVE
 haptics	word	STRONG	strong	STRONG VIBRATION WHEN YOU MOVE
+keep-playing	word	ON		LISTEN KEEPS PLAYING AFTER YOU LEAVE
+keep-playing	word	OFF	off	LISTEN STOPS WHEN YOU LEAVE
+lid-sound	word	ON		KEEPS PLAYING AUDIO WHEN THE LID IS CLOSED
+lid-sound	word	OFF	off	THE HANDHELD SLEEPS AND YOUR AUDIO IS PAUSED
 screensaver	word	OFF		NO SCREENSAVER. THE MENU ONLY DIMS
 screensaver	word	ON	on	STARTS AFTER 1 MINUTE, DIMS AFTER 5 MINUTES
 read-ahead	word	OFF		GAMES LOAD WHEN YOU PRESS A
@@ -204,6 +217,8 @@ wifi-waiting	WI-FI: NOT CONNECTED
 wifi-off	WI-FI: OFF
 random-game	RANDOM GAME
 built-in-menu	BUILT-IN MENU
+pause-music	PAUSE MUSIC
+play-music	PLAY MUSIC
 select	SELECT
 change	CHANGE
 open	OPEN

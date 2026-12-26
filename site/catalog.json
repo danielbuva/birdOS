@@ -88,7 +88,7 @@
     "shared": [],
     "id": "nds-dsperate",
     "part": "dsperate",
-    "bytes": 3000000,
+    "bytes": 3878912,
     "name": "Nintendo DS with DSperate",
     "desc": "Open-source Nintendo DS emulator.",
     "covers": [
@@ -2072,6 +2072,24 @@
     "depth": 0
    },
    {
+    "id": "menu-manage-screen-step",
+    "name": "Step size",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-screen-step-brightness",
+    "name": "Brightness",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-screen-step-volume",
+    "name": "Volume",
+    "root": "manage",
+    "depth": 2
+   },
+   {
     "id": "menu-manage-screen-sound",
     "name": "Menu sound",
     "root": "manage",
@@ -2080,6 +2098,18 @@
    {
     "id": "menu-manage-screen-haptics",
     "name": "Vibration",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-screen-keepplaying",
+    "name": "Keep playing",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-screen-lid",
+    "name": "Lid audio",
     "root": "manage",
     "depth": 1
    },
@@ -4616,8 +4646,8 @@
    "download_bytes": 8048640
   },
   "dsperate": {
-   "bytes": 6200000,
-   "download_bytes": 3000000
+   "bytes": 6763207,
+   "download_bytes": 3878912
   },
   "dtb-hdmi-on": {
    "bytes": 49090,

@@ -715,7 +715,8 @@ static void look_service(void) {
 /* A second little machine before the big one: a lit sign, a packet a row, and
  * the chosen one pushed forward in its own light. */
 static struct quick_rect look_panel_draw(const struct quick_view *v) {
-    static const u32 hue[] = {0xd0773cU, 0x4f9d8bU, 0xc9a23aU, 0x6d7fd0U, 0xb85a6eU};
+    static const u32 hue[QUICK_ROWS] = {0xd0773cU, 0x4f9d8bU, 0xc9a23aU, 0x6d7fd0U, 0xb85a6eU,
+                                        0x6f9a58U, 0x8a6bb0U};
     char text[64], code[3];
     int h = 112 + v->count * 48, x0 = 140, x1 = 580, top = (INK_SH - h) / 2, bottom = top + h;
     ink_into((u32 *)(void *)fb, INK_SW, INK_SH);
@@ -732,7 +733,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
                             lit ? 44 : 38};
         code[0] = 'A', code[1] = (char)('1' + row), code[2] = 0;
         ink_text(&ink_small, x0 + 26, y + 22, code, lit ? NLIT : INK_SOFT, 30);
-        nh_packet(r, lit ? NLIT : hue[row]);
+        nh_packet(r, lit ? NLIT : hue[row % 5U]);
         ink_text(&ink_mid, r.x + 30, y + 23, ink_title(v->label[row], text, sizeof(text)),
                  lit ? NDARK : INK_TEXT, 220);
         if (row == v->light) {

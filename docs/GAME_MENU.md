@@ -70,6 +70,11 @@ PSP and DS open their emulator's own menu, and B there still goes back to the ga
 **Asleep, a press does nothing.** Standby takes the buttons from everybody, but it can't take them from this menu,
 which has them alone. So the kit drops what arrives while `/run/bird/standby.state` exists.
 
+## Music
+
+While something [plays on](MUSIC.md) the menu adds pause or play, next, its volume and what it does in games
+(quieter, as loud, or pause). While locked the last of these is left out.
+
 ## Adding a row
 
 * **In every game:** `own_rows()` in `game-menu.c`, and what A does beside `"guide"` and `"clip"` there.

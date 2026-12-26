@@ -24,7 +24,13 @@ def main():
     with tempfile.TemporaryDirectory() as folder:
         top = Path(folder)
         host = (TESTS/"menu-dim-host.c").read_text()
-        for old, new in (("\nint main(void)", "\nint tests_main(void)"), ('"../../../launcher/', f'"{ROOT}/launcher/')):
+        for old, new in (("\nint main(void)", "\nint tests_main(void)"), ('"../../../launcher/', f'"{ROOT}/launcher/'),
+                         ('        if (ends(path, "axp20x-usb/online")) return USB;', """
+        if (ends(path, "bird-data/Bird/state/screensaver")) return saver_on ? SAVER_SETTING : -ENOENT;
+        if (ends(path, "axp20x-usb/online")) return USB;"""),
+                         ("    if (n == 63 && a0 == USB)", """
+    if (n == 63 && a0 == SAVER_SETTING) return give("on", (char *)a1, (u64)a2);
+    if (n == 63 && a0 == USB)"""), ("USB, STANDBY };", "USB, STANDBY, SAVER_SETTING };\nstatic int saver_on;")):
             if old not in host:
                 sys.exit(f"menu-dim-host.c has changed: {old!r}")
             host = host.replace(old, new)

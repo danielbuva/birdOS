@@ -15,15 +15,26 @@ static void uevent_light(void) {
     memcpy(power, "change@/x\0SUBSYSTEM=backlight", power_bytes);
 }
 static void stand(void) {
-    printf("    s = until(s, %lu)\n    assert s.level == %d && s.record == %d && s.asked is .None\n",
-           (unsigned long)clock_ms, brightness, atoi(record));
+    printf("    s = until(s, %lu)\n    assert s.level == %d && s.record == %d && s.over == .%s && s.asked is .None\n",
+           (unsigned long)clock_ms, brightness, atoi(record),
+           !saver ? "Nothing" : saver == SAVER_PICTURE ? "Screensaver" : "Panel");
 }
 static void something(void) {
     char what[32];
+    framebuffer_path = FRAMEBUFFER_PATH_RG34XX_XRGB8888; /* only this screen has a screensaver and a panel */
+    storage_ready = 1;
     stand();
     if (!left_steps--) { puts("}"); fflush(stdout); _exit(0); }
     switch (asleep ? 4 + one_of(3) : one_of(7)) {
-    case 0: case 1:
+    case 0:
+        if (!saver && !menu_dim_level && !record[0]) {
+            strcpy(what, "OpenPanel");
+            event(EV_KEY, BTN_MODE, 1);
+            event(EV_KEY, BTN_MODE, 0);
+            event(0, 0, 0);
+            break;
+        } /* fall through */
+    case 1:
         strcpy(what, "Press");
         event(EV_KEY, one_of(2) ? BTN_DPAD_DOWN : BTN_DPAD_UP, 1);
         event(0, 0, 0);
@@ -69,8 +80,9 @@ int main(int argc, char **argv) {
             strcpy(auto_sleep, waits[one_of(5)]);
             strcpy(setting, one_of(4) ? "" : "D10");
             brightness = one_of(5) ? 250 : 25;
+            saver_on = one_of(2);
             left_steps = 12;
-            script[0] = (struct step){ 6000 + (u64)one_of(200000), something };
+            script[0] = (struct step){ 6000 + (u64)one_of(58000), something };
             script[1] = (struct step){ (u64)-1, something };
             steps = script;
             fb_var = (struct fb_var_screeninfo){ .xres = RG34XX_FB_WIDTH, .yres = RG34XX_FB_HEIGHT,
@@ -78,8 +90,8 @@ int main(int argc, char **argv) {
                 .red = { 16, 8, 0 }, .green = { 8, 8, 0 }, .blue = { 0, 8, 0 } };
             fb_fix = (struct fb_fix_screeninfo){ .smem_len = sizeof(pixels), .type = FB_TYPE_PACKED_PIXELS,
                 .visual = FB_VISUAL_TRUECOLOR, .line_length = RG34XX_FB_WIDTH * 4 };
-            printf("test \"run %d\" {\n    let s = fresh(.{ level: %d, dim_on: %s, sleep_minutes: %s }, %lu)\n", run,
-                   brightness, bool_of(!setting[0]), auto_sleep, (unsigned long)clock_ms);
+            printf("test \"run %d\" {\n    let s = fresh(.{ level: %d, dim_on: %s, sleep_minutes: %s, saver_on: %s }, %lu)\n", run,
+                   brightness, bool_of(!setting[0]), auto_sleep, bool_of(saver_on), (unsigned long)clock_ms);
             if (application() != ACTION_SLEEP) _exit(1);
             printf("    s = until(s, %lu)\n    assert s.asked == .Some(%lu)\n}\n", (unsigned long)clock_ms + 1,
                    (unsigned long)clock_ms);

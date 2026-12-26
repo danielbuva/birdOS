@@ -7,17 +7,18 @@
 # DRIVER  panfrost_dri.so with mesa-ready.patch, the very file of the build
 # CORE    parallel_n64_libretro.so          HOST  lrhost_gl from the core's tools/, for the same machine
 # SHIM    libpanfrost_noop_drm_shim.so of a Mesa with -Dtools=drm-shim
-# OUT     OUT.foz and OUT_idx.foz: the name for MESA_READY_SHADERS
+# OUT     OUT-gliden64.foz and OUT-gliden64_idx.foz, the same with gln64, one pair for each of the core's two
+#         drawing plugins. MESA_READY_SHADERS takes the name without the ending.
 # It writes the core's lists to /storage/.cache/ParallelN64, so run it where that is nobody's: a container.
 set -euo pipefail
-[[ $# = 5 ]] || { sed -n '3,13s/^# \?//p' "$0" >&2; exit 2; }
+[[ $# = 5 ]] || { sed -n '3,14s/^# \?//p' "$0" >&2; exit 2; }
 driver=$(realpath "$1") core=$(realpath "$2") host=$(realpath "$3") shim=$(realpath "$4") out=$(realpath -m "$5")
 lists=$(cd "$(dirname "$0")/../system/n64-programs" && pwd)
 kept=/storage/.cache/ParallelN64/shaders
 [[ ! -e $kept ]] || { echo "$kept is there already" >&2; exit 1; }
 work=$(mktemp -d)
 trap 'rm -rf "$work" "$kept"' EXIT
-mkdir -p "$work/drv" "$work/sys" "$work/cache" "$kept"
+mkdir -p "$work/drv" "$work/sys" "$kept"
 cp "$driver" "$work/drv/panfrost_dri.so"
 # A cartridge that does nothing. Its name and sums decide what the core calls the two lists.
 python3 - "$work/cart.z64" <<'P'
@@ -36,14 +37,13 @@ cp "$lists/gln64.keys" "$kept/gln64_1234567800000001.keys"
 for plugin in gliden64 gln64; do
     # shellcheck disable=SC2086
     (cd "$work" && timeout 300 ${QEMU:-} env LD_PRELOAD="$shim" PAN_GPU_ID=7093 LIBGL_DRIVERS_PATH="$work/drv" EGL_PLATFORM=surfaceless \
-        MESA_SHADER_CACHE_DIR="$work/cache" MESA_DISK_CACHE_SINGLE_FILE=1 LRHOST_SYSTEM_DIR="$work/sys" "$host" "$core" cart.z64 3 \
+        MESA_SHADER_CACHE_DIR="$work/$plugin" MESA_DISK_CACHE_SINGLE_FILE=1 LRHOST_SYSTEM_DIR="$work/sys" "$host" "$core" cart.z64 3 \
         parallel-n64-gfxplugin=$plugin parallel-n64-rspplugin=hle parallel-n64-gliden64-EnableShadersStorage=True) >"$work/$plugin.log" 2>&1 ||
         { cat "$work/$plugin.log" >&2; exit 1; }
-done
-found=$(find "$work/cache" -name foz_cache.foz)
-[[ -s $found ]]
-# The driver writes on several threads, so in any order. By key, the same input gives the same files.
-python3 - "$found" "$out" <<'P'
+    found=$(find "$work/$plugin" -name foz_cache.foz)
+    [[ -s $found ]]
+    # The driver writes on several threads, so in any order. By key, the same input gives the same files.
+    python3 - "$found" "$out-$plugin" <<'P'
 import struct, sys
 data, index = open(sys.argv[1], "rb").read(), open(sys.argv[1][:-4] + "_idx.foz", "rb").read()
 parts = {}
@@ -62,8 +62,9 @@ assert len(new) == len(data) and len(table) == len(index)
 open(sys.argv[2] + ".foz", "wb").write(new)
 open(sys.argv[2] + "_idx.foz", "wb").write(table)
 P
-# Every program has at least its two sources and itself in the index: 64 bytes each after 16.
-made=$((($(stat -c %s "$out"_idx.foz) - 16) / 64))
-listed=$(($(wc -l <"$lists/gliden64.keys") - 3 + $(wc -l <"$lists/gln64.keys") - 1))
-echo "$listed programs listed, $made entries, $(stat -c %s "$out.foz") bytes"
-[[ $made -gt $((listed * 2)) ]]
+    # Every program has at least its two sources and itself in the index: 64 bytes each after 16.
+    made=$((($(stat -c %s "$out-$plugin"_idx.foz) - 16) / 64))
+    listed=$(grep -cE '^(0x)?[0-9a-f]{16}' "$lists/$plugin.keys")
+    echo "$plugin: $listed programs listed, $made entries, $(stat -c %s "$out-$plugin.foz") bytes"
+    [[ $made -gt $((listed * 2)) ]]
+done

@@ -24,6 +24,7 @@ bird-crashlog	-	ours	PID 1 after the coldplug, Settings > System > Report a prob
 bird-ready	-	ours	PID 1, before a game can start	Checks the settings files and sets the fixed controls. Runs the scripts only for a repair	usr/bin/bird-ready
 bird-bluetooth	-	ours	PID 1 once after the coldplug, Settings > Network > Bluetooth	Switch and pairing. Stays in the base when Bluetooth becomes a part	usr/bin/bird-bluetooth usr/lib/tmpfiles.d/bird-bluetooth.conf usr/lib/modprobe.d/bird-bluetooth.conf
 bird-phone	-	ours	An app or the store, for its own job	Wi-Fi for a job and the form on the phone	usr/bin/bird-phone
+bird-music	-	ours	Sound that goes on after its app is left	The player that keeps radio, music and podcasts going	usr/bin/bird-music
 bird-kiosk copy	-	remove	Nobody. Every launch path runs /flash/bird/bird-kiosk	A second copy of the compositor	usr/bin/bird-kiosk
 Audio session	-	ours	The pipewire process, at start	Session and routes inside the daemon	usr/lib/pipewire-0.3/libpipewire-module-bird-audio.so usr/share/pipewire/bird.conf usr/share/alsa-card-profile/mixer/*/bird-*.conf
 Import saves	-	part	Settings > Games > Saves	Already the save-import part	usr/lib/bird-import/*
@@ -38,6 +39,7 @@ MPV	-	part	bird-mpv-player.sh, Listen and Watch	The mpv part: left out when the 
 MPV, placebo, LuaJIT	-	keep	bird-mpv-player.sh, Listen and Watch	Lua serves only MPV's own scripts: check an MPV without it	usr/lib/libplacebo.so* usr/lib/libluajit-5.1.so* usr/config/mpv/* etc/mpv/* usr/share/applications/mpv.desktop usr/share/icons/*
 PPSSPP	-	part	bird-scope, PSP	Already the ppsspp part	usr/bin/ppsspp usr/bin/start_ppsspp.sh usr/config/ppsspp/* usr/share/ppsspp-defaults/*
 DraStic	-	part	bird-scope through start_drastic.sh, DS	No build holds it: the person adds their own (DSPERATE.md). Here: our settings, touch library and starter	usr/config/drastic/* usr/lib/libdrastouch.so usr/bin/start_drastic.sh
+DSperate	-	part	bird-scope, DS	The dsperate part: the open emulator for DS games, only on a card whose owner added it. It draws straight to the screen, without the compositor	usr/bin/dsperate usr/share/dsperate/*
 OpenBOR	-	part	bird-scope, OpenBOR	The openbor part, so that it can be left out	usr/bin/OpenBOR
 OpenBOR starter and settings	-	keep	bird-scope, OpenBOR	Under 10 KB	usr/bin/start_OpenBOR.sh usr/config/openbor/*
 KOReader	-	part	bird-scope, Read	Already the koreader part. Carries its own libraries	usr/lib/koreader/*

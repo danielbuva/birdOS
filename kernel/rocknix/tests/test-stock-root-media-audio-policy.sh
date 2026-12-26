@@ -107,6 +107,14 @@ sed -e "s#/etc/profile.d/001-functions#$TMP/functions#" \
 	-e "s#/usr/bin/amixer#$TMP/bin/amixer#" \
 	-e "s#/storage#$TMP/storage#g" "$VOLUME" >"$TMP/volume-test.sh"
 chmod 0755 "$TMP/volume-test.sh"
+
+# One key press moves by the chosen step: MENU's word, 5 without one.
+sed -n '/^volume_step() {/,/^}/p' "$VOLUME" >"$TMP/step.sh"
+for case in ':5' '2:2' '10:10' '10  :10' 'junk:5' '20:5'; do
+	printf '%s' "${case%:*}" >"$TMP/volume-step"
+	[ "$(STEP_FILE=$TMP/volume-step sh -uc ". $TMP/step.sh; volume_step; echo \$STEP")" = "${case##*:}" ]
+done
+[ "$(STEP_FILE=$TMP/no-step sh -uc ". $TMP/step.sh; volume_step; echo \$STEP")" = 5 ]
 export BIRD_TEST_EVENTS=$TMP/audio-events
 export BIRD_TEST_VOLUME=50 BIRD_TEST_MUTE=no
 export BIRD_TEST_CONFIG=$TMP/storage/.config/system/configs/system.cfg

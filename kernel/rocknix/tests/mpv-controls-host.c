@@ -212,6 +212,13 @@ int main(void) {
                          "physical B emitted pause or more than one frame step");
 
     reset_fixture(&state, &queue);
+    state.music = 1;
+    key(&state, &queue, BIRD_BUTTON_B, 1);
+    key(&state, &queue, BIRD_BUTTON_B, 0);
+    ok &= commands_equal(&queue, (const char *const[]){command_back}, 1U,
+                         "B on music did not go back with the song playing on");
+
+    reset_fixture(&state, &queue);
     key(&state, &queue, BTN_TL, 1);
     ok &= check(queue.count == 0U,
                 "left bumper adjusted volume before chord resolution");

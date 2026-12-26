@@ -1,5 +1,5 @@
 {"what": "Game Boy sound resampler vectorized", "unit": "A", "predicted": -26, "measured": -25}
-{"what": "Gambatte laid out from a profile", "unit": "A", "predicted": -33, "measured": -31}
+{"what": "Gambatte laid out from a profile", "unit": "A", "predicted": -33, "measured": -31, "missed": "both drivers 3 to 4 us slower than priced, likely the program's own writes into the uncached buffer"}
 {"what": "zstd sequences: state in registers, start-up blocks", "unit": "A", "predicted": -21.5, "measured": -22.3}
 {"what": "zstd sequences: K_TOP=1 K_MATCH=2 K_SMALL=1 K_EARLY=2 names=-frename-registers", "unit": "B", "predicted": -7.24, "measured": -6.65}
 {"what": "zstd sequences: K_TOP=1 K_MATCH=2 K_SMALL=1 K_EARLY=2 level=-O3 names=-frename-registers ifs=-fno-if-conversion -fno-if-conversion2", "unit": "B", "predicted": -7.5, "measured": -6.57}
@@ -18,3 +18,4 @@
 {"model": "draw", "what": "the same built from counts, like a port", "unit": "B", "driver": "vk", "before": [5233, 0], "after": [4263, 0], "predicted": -18.5, "measured": -18.2, "fitted": true}
 {"model": "draw", "what": "PanVK 0038, one shared job, like PPSSPP", "unit": "B", "driver": "vk", "before": [5469, 0], "after": [4907, 0], "predicted": -10.3, "measured": -13.7}
 {"model": "draw", "what": "PanVK 0038, one shared job, like a port", "unit": "B", "driver": "vk", "before": [4615, 0], "after": [3876, 0], "predicted": -16.0, "measured": -18.8}
+{"model": "draw", "what": "OpenGL ES 24.0.9, constants from a buffer that changes for every draw, all four switches", "unit": "B", "driver": "gl", "before": [6688, 18.75], "after": [3692, 10.2], "predicted": -45.1, "measured": -31, "missed": "both drivers 3 to 4 us slower than priced, likely the program's own writes into the uncached buffer"}

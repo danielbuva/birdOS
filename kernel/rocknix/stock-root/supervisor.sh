@@ -635,6 +635,30 @@ ART_GROUP=${BIRD_ART_GROUP:-/sys/fs/cgroup/system.slice/bird-hook-fetch.scope}
 # keeps on the card is safe against a cut at any point (apps/scraper/store.h).
 art_stop() {
 	[ ! -e "$ART_GROUP" ] || { echo 1 >"$ART_GROUP/cgroup.kill"; } 2>/dev/null || :
+	jobs_stop
+}
+
+# Long jobs behind the menu (docs/BACKGROUND_JOBS.md). One glob without any.
+# Stopped like the above, and started again with the next menu.
+JOBS_DIR=${BIRD_JOBS_DIR:-/storage/.config/bird-jobs}
+JOBS_GROUP=${BIRD_JOBS_GROUP:-/sys/fs/cgroup/system.slice/bird-hook-jobs.scope}
+JOBS_DELAY=${BIRD_JOBS_DELAY:-5}
+# Empty: no. The runner starts beside us, so a game chosen before the menu was
+# up can come before its group is there to kill. It looks here once it is in it.
+JOBS_MAY=${BIRD_JOBS_MAY:-/run/bird/jobs-may}
+jobs_stop() {
+	[ ! -s "${JOBS_MAY-}" ] || { : >"$JOBS_MAY"; } 2>/dev/null || :
+	[ ! -e "${JOBS_GROUP-}" ] || { echo 1 >"$JOBS_GROUP/cgroup.kill"; } 2>/dev/null || :
+}
+jobs_start() {
+	local job
+	for job in "$JOBS_DIR"/*; do
+		[ -e "$job" ] || return 0
+		break
+	done
+	[ -x "$CONTENT_CLIENT" ] || return 0
+	{ echo 1 >"$JOBS_MAY"; } 2>/dev/null || :
+	"$CONTENT_CLIENT" jobs run "/flash/bird-releases/$RELEASE_ID" "$JOBS_DELAY" </dev/null >/dev/null 2>&1 &
 }
 # Between a screen that had Wi-Fi and the menu, once: by itself or not?
 art_ask() {
@@ -1285,6 +1309,7 @@ run_battery_settings() {
 # Tools > Update (docs/ONE_BUILD_UPDATE.md). Exit 10: a build changed.
 run_update() {
 	local result=0
+	jobs_stop
 	python3 -B "/flash/bird-releases/$RELEASE_ID/update/handheld.py" || result=$?
 	printf 'bird update result=%s uptime=' "$result"
 	uptime_now
@@ -1369,6 +1394,7 @@ run_licenses() {
 # NetworkManager, and the menu comes straight back.
 WIFI_STOP_PID=
 run_wifi() {
+	jobs_stop
 	if [ ! -x /usr/sbin/NetworkManager ]; then
 		printf 'bird wifi not on this card\n'
 		return 0
@@ -1396,6 +1422,7 @@ LINK=${BIRD_LINK:-/usr/bin/bird-link}
 NETPLAY_DIR=${BIRD_NETPLAY_DIR:-/run/bird/netplay}
 run_together() {
 	local result=0
+	jobs_stop
 	if [ ! -x "$TOGETHER" ] || [ ! -x /usr/libexec/iwd ]; then
 		printf 'bird together not on this card\n'
 		return 0
@@ -1561,7 +1588,8 @@ service_handoff_action() {
 	# A first menu that was left before we could adopt it, for a game or a tool:
 	# settled before that runs. One that stopped without a choice is not.
 	[ ! -e "$FIRST_FRAME" ] || [ ! -e "$HANDOFF_ACTION" ] ||
-		! read_completed_handoff_action || settle_selectors
+		! read_completed_handoff_action ||
+		{ settle_selectors; update_note "$ACTION" || { consume_handoff_action || :; return 0; }; }
 	dispatch_handoff_action
 	# Preserve the existing behavior for a runner or poweroff-client failure:
 	# those results resume the launcher rather than becoming health failures.
@@ -1734,9 +1762,26 @@ settle_selectors() {
 	[ -e "$EXTLINUX/trial.conf" ] || return 0
 	{ IFS= read -r -d '' one <"$EXTLINUX/extlinux.conf"; } 2>/dev/null || :
 	{ IFS= read -r -d '' two <"$EXTLINUX/trial.conf"; } 2>/dev/null || :
-	[ "$one" != "$two" ] || return 0
+	# Alike and about this build: nothing happened. Alike about another: the
+	# loader started its spare.
+	[ "$one" != "$two" ] || case "$one" in *"bird_release=$RELEASE_ID"[[:space:]]*) return 0 ;; esac
 	python3 -B "/flash/bird-releases/$RELEASE_ID/update/handheld.py" trial ||
 		printf 'bird update trial failed\n'
+}
+
+# "The other version did not start", once, when the menu hands the screen over
+# for what a person chose: it owns the screen until then. Power off and restart
+# don't wait. The note is written by the step above. 1: a restart was asked for.
+NOTE_DUE=1
+NOT_STARTED=${BIRD_NOT_STARTED:-/storage/bird-data/Bird/state/update-not-started}
+update_note() { # action
+	local result=0
+	case "$1" in 11|14) return 0 ;; esac
+	[ -n "$NOTE_DUE" ] || return 0
+	NOTE_DUE= # Looked for once a start, there or not.
+	[ -e "$NOT_STARTED" ] || return 0
+	python3 -B "/flash/bird-releases/$RELEASE_ID/update/handheld.py" note || result=$?
+	[ "$result" -ne 10 ] || { request_reboot || :; return 1; }
 }
 
 adopt_early_launcher() {
@@ -1747,6 +1792,7 @@ adopt_early_launcher() {
 	uptime_now
 	EARLY_DUE=open
 	settle_logs
+	jobs_start
 	settle_selectors
 	# pidfd_open + ppoll sleeps inside the kernel. The supervisor does no
 	# periodic kill(2), /proc scan or timer wakeup while Bird owns the menu.
@@ -2068,6 +2114,7 @@ while :; do
 	fi
 	settle_logs
 	after_game_start
+	jobs_start
 	settle_selectors
 	transition_settle
 	reap_launcher "$LAUNCHER_PID"
@@ -2076,6 +2123,7 @@ while :; do
 	after_game_stop
 	printf 'bird launcher result=%s uptime=' "$RESULT"
 	uptime_now
+	case "$RESULT" in 1[0-9]|2[0-9]) update_note "$RESULT" || RESULT=13 ;; esac
 	case "$RESULT" in
 		10) run_games ;;
 		11) request_poweroff menu ;;

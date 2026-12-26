@@ -225,6 +225,20 @@ def main():
             c.log(start)
             assert reader.wait() == 0
             assert (c.state / "play-log").read_text().count(start.strip()) == 1, wait
+        # Nor one whose writer had the old journal open and writes only after the swap.
+        for wait in (0, 0.02):
+            (c.state / "play-log").write_text("".join(line("q", "%08x" % i, 3000, NOON, "0" * 60) for i in range(400)))
+            before = (c.state / "play-log").stat().st_ino
+            with open(c.state / "play-log", "a") as writer:
+                reader = subprocess.Popen([binary, "report"], stdout=subprocess.DEVNULL, env=dict(
+                    os.environ, TZ="UTC", BIRD_PLAYTIME_STATE=str(c.state), BIRD_HOME=str(c.state), BIRD_PLAYTIME_BOOT="ffffffff",
+                    BIRD_PLAYTIME_UPTIME="9", BIRD_PLAYTIME_EPOCH=str(NOON)))
+                while (c.state / "play-log").stat().st_ino == before:
+                    assert reader.poll() is None
+                time.sleep(wait)
+                writer.write(start)
+            assert reader.wait() == 0
+            assert (c.state / "play-log").read_text().count(start.strip()) == 1, wait
 
         # Limits.
         c = card("limits")

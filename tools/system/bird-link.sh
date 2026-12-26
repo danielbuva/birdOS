@@ -72,12 +72,14 @@ say() { printf 'bird link %s\n' "$*"; }
 
 # The radio and its daemon only: no NetworkManager, resolver or clock service.
 radio_up() {
-	if [ -e "$WANTED" ] && [ -e "$FLAG" ]; then
-		"$NETWORK" stop force || return 1
-	fi
 	mkdir -p "$RUN" "${FLAG%/*}" || return 1
 	# bird-network.sh's lock: a stop still running must not block the radio again.
 	exec {turn}>"${FLAG%/*}/network.lock" && flock -w 10 "$turn" || say turn=busy
+	# Whoever had Wi-Fi up, also a background job: NetworkManager would take
+	# the radio from the link. Looked at only now, as it may have just come up.
+	if "$SYSTEMCTL" is-active NetworkManager.service >/dev/null 2>&1; then
+		BIRD_NETWORK_TURN=held "$NETWORK" stop force || { exec {turn}>&-; return 1; }
+	fi
 	local status=0
 	# And its mark: a background job's "stop" leaves this radio alone.
 	[ "${BIRD_NETWORK_FOR:-}" = keeper ] ||

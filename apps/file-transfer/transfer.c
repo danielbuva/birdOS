@@ -11,7 +11,6 @@
  *   code CODE HOST | open CLIENTS | file PATH DONE SIZE | saved FILES BYTES | full | idle
  */
 #define _GNU_SOURCE
-#include <glob.h>
 #include <signal.h>
 #include <sys/prctl.h>
 #include "bird-files.h"
@@ -25,9 +24,6 @@
 
 #ifndef TRANSFER_CORES
 #define TRANSFER_CORES "/flash/bird/run-content.sh"
-#endif
-#ifndef TRANSFER_UNSAVED
-#define TRANSFER_UNSAVED "/run/bird/unsaved-*"
 #endif
 
 /* A big file arrives in several requests and may go on after a break. */
@@ -73,16 +69,6 @@ static void tell(const char *line)
     size_t n = strlen(line);
     if (write(STDOUT_FILENO, line, n) != (ssize_t)n)
         stop = 1;
-}
-
-/* A save on its way out of a game that just closed must land first. */
-static bool saving(void)
-{
-    glob_t found;
-    bool any = !glob(TRANSFER_UNSAVED, 0, NULL, &found);
-    if (any)
-        globfree(&found);
-    return any;
 }
 
 /* The request that filled this part stops: its number may soon be another file's. */
@@ -161,7 +147,7 @@ static void record_start(struct batch *batch)
     batch->sizes[slot] = size;
     if (!files_may_change(item->path))
         item->result = FILES_BAD_NAME;
-    else if (files_is_save(item->path) && saving())
+    else if (files_is_save(item->path) && files_saving())
         item->result = FILES_BUSY;
     if (item->result != FILES_OK)
         return;
