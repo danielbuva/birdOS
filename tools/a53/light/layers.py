@@ -139,12 +139,48 @@ main:\tinc $6008
 \tsta $2003""")
 
 
+def _pce_modulation(source):
+    # Channel 1 changes the pitch of channel 0. Switch it in and out
+    # while the last two channels play noise and ordinary waves.
+    return _once(_pce_noise(source), "\tlda balance,x\n\tsta $0805", """\tlda balance,x
+\tsta $0805
+\tlda #$01
+\tsta $0800
+\tlda $2000
+\tand #$07
+\tsta $0802
+\tstz $0803
+\tlda $2000
+\tlsr a
+\tlsr a
+\tlsr a
+\tand #$03
+\ttax
+\tlda balance,x
+\tsta $0805
+\tlda $2000
+\tand #$07
+\tsta $0808
+\tlda $2000
+\tand #$83
+\tsta $0809
+\tlda #$05
+\tsta $0800
+\tlda $2000
+\tand #$40
+\tora #$98
+\tsta $0804
+\tlda $2000
+\tand #$1f
+\tsta $0806""")
+
+
 def variants(name, source):
     """Return assembly source for each named variant of a Frame program."""
     if name == "md":
         return {"layers": _md_layers(source), "envelopes": _md_envelopes(source)}
     if name == "pce":
         return {"layers": _pce_layers(source), "noise": _pce_noise(source),
-                "banks": _pce_banks(source),
+                "banks": _pce_banks(source), "modulation": _pce_modulation(source),
                 "registers": _once(source, "main:\tinc $2008", "main:\tinx\n\ttxa\n\teor #$3d")}
     raise ValueError(f"Unknown system {name!r}")

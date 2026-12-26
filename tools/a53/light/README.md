@@ -111,6 +111,7 @@ from the same sources with changes in memory. None is used for training.
 | Mega Drive | layers.md, envelopes.md | Two planes, sprite overlap, shadow and highlight, then the FM envelope shapes |
 | PC Engine | layers.pce, noise.pce | Layer enables, flips and sprite overflow, then volume changes and noise |
 | PC Engine | banks.pce, registers.pce | All four work RAM mirrors, then an idle loop that uses only registers |
+| PC Engine | modulation.pce | A muted channel that changes another channel's pitch, changes in volume and direct sample writes |
 
 For example, exercise a different sound pattern and a reload.
 
