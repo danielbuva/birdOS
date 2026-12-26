@@ -252,12 +252,18 @@ static __attribute__((noinline, minsize)) void read_home_tiles(void) {
     u8 tile[HOME_MAX];
     u32 count = 0U, bad = 0U;
     char *at = text;
-    long size = 0;
+    long size = read_small_file(menu_setting[SETTING_TILE_1].path, text, sizeof(text));
 #ifdef MENU_HOME_STYLE
-    size = menu_home_style(text);
-    if (size > 0) text[size] = 0;
+    /* A made Home takes the tiles' place. Before the card, when their file
+     * can't be there, it is what the start archive says. */
+    if (storage_ready || size <= 0) {
+        long made = menu_home_style(text);
+        if (made > 0) {
+            size = made;
+            text[made] = 0;
+        }
+    }
 #endif
-    if (size <= 0) size = read_small_file(menu_setting[SETTING_TILE_1].path, text, sizeof(text));
     /* A list that fills the buffer is cut off: not used. */
     if (size <= 0 || size >= (long)sizeof(text) - 1) text[0] = 0;
     while (*at && !bad) {

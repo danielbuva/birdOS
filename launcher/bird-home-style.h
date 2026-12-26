@@ -18,6 +18,7 @@ static const u8 home_dock[] = {MENU_NODE_PLAY,  MENU_NODE_LISTEN, MENU_NODE_READ
 __attribute__((noinline, minsize)) static u32 recent_shown(void);
 static __attribute__((noinline, minsize)) u32 ports_system(const struct catalog_view *c);
 static __attribute__((noinline, minsize)) void load_recent(void);
+static u32 item_on_row(u32 row);
 
 /* One tile's line, unless it is there already. Returns the new length. */
 static __attribute__((noinline, minsize)) u32 home_style_add(char *text, u32 length,
@@ -42,22 +43,29 @@ static __attribute__((noinline, minsize)) u32 home_style_add(char *text, u32 len
     return length;
 }
 
-/* The style the start archive was made with (themes.py home): what the first
- * picture shows, before the card can say. */
-#define HOME_STYLE_BUILT "/opt/bird/theme/home"
-static __attribute__((noinline, minsize)) u32 built_home_style(void) {
-    char text[12];
-    long count = read_small_file(HOME_STYLE_BUILT, text, sizeof(text));
-    if (count <= 0) return 0U;
-    return text[0] == 'g' ? HOME_STYLE_GAMES : text[0] == 's' ? HOME_STYLE_SYSTEMS : 0U;
+/* What the start archive was made with (themes.py home), for the first picture,
+ * before the card can say: the word "games" or "systems", or else the person's
+ * own tiles as the card keeps them. */
+#define HOME_BUILT "/opt/bird/theme/home"
+static __attribute__((noinline, minsize)) int built_home_note(void) {
+    char text[2];
+    return read_small_file(HOME_BUILT, text, sizeof(text)) > 0;
 }
 
 /* Bytes written, or 0: the person's own tiles. */
 static long menu_home_style(char *text) {
-    u32 style = read_setting(SETTING_HOME_STYLE), length = 0U, count = 0U, docks = 0U, room;
+    u32 style, length = 0U, count = 0U, docks = 0U, room;
     u8 dock[sizeof(home_dock)];
     home_made = 0U;
-    if (!storage_ready) style = built_home_style();
+    if (storage_ready) {
+        style = read_setting(SETTING_HOME_STYLE);
+    } else {
+        long size = read_small_file(HOME_BUILT, text, HOME_TEXT_MAX);
+        if (size <= 0) return 0;
+        style = line_is(text, 5U, "games") && text[5] == '\n' ? HOME_STYLE_GAMES
+                : line_is(text, 7U, "systems") && text[7] == '\n' ? HOME_STYLE_SYSTEMS : 0U;
+        if (!style) return size; /* the person's own tiles */
+    }
     if (!style) return 0;
     if (storage_ready) {
         if (!favorites_loaded) load_favorites();
@@ -111,12 +119,23 @@ static long menu_home_style(char *text) {
     return (long)length;
 }
 
-/* A on an empty frame is kept by its place, and done when the card has said
- * what stands there. Any other button lets it go. */
-static int tile_is_empty(u32 row) {
+static int tile_is_item(u32 row) {
     return view == VIEW_MENU && !menu_page && row < menu_row_count &&
-           menu_row[row] >= HOME_TILE_FIRST &&
-           menu_node[menu_row[row]].app[0] == HELD_TILE;
+           menu_row[row] >= HOME_TILE_FIRST;
+}
+
+/* A frame of a made Home with nothing in it yet: a look leaves it blank. */
+static __attribute__((unused)) int tile_is_empty(u32 row) {
+    return tile_is_item(row) && menu_node[menu_row[row]].app[0] == HELD_TILE;
+}
+
+/* A tile whose system or game the card has yet to show. A on it is kept by its
+ * place, and done when the card has said what stands there. Any other button
+ * lets it go. */
+static __attribute__((noinline, minsize)) int tile_waits(u32 row) {
+    return tile_is_item(row) &&
+           (tile_is_empty(row) || (!storage_ready && item_on_row(row) >= ITEM_NODE &&
+                                   item_on_row(row) < ITEM_SYSTEM));
 }
 
 #endif

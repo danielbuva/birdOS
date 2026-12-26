@@ -740,6 +740,7 @@ __attribute__((unused)) static const char *selected_status = "DIRECT FRAMEBUFFER
 #define MENU_HOME_STYLE
 static u8 home_made; /* Home was made from the card (bird-home-style.h) */
 static u32 held_press; /* 1 + the row of an empty frame that A was on */
+static u8 home_changed; /* the start archive has yet to hear of Home's style or tiles */
 #include "bird-menu-tree.h"
 
 /* The page of the tree on screen (docs/MENU.md). Its rows are the nodes that
@@ -6730,6 +6731,7 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
         remember_home_tiles();
 #endif
     } else if (index == SETTING_HOME_STYLE) {
+        home_changed = 1U;
         read_home_tiles();
     } else if (index == SETTING_PICTURES) {
         pictures_mode = value;
@@ -7530,7 +7532,7 @@ static __attribute__((noinline, minsize)) int select_current(void) {
     int queued = 0;
 
     if (view == VIEW_ADD) return choose_add();
-    if (tile_is_empty(selection)) {
+    if (tile_waits(selection)) {
         held_press = selection + 1U;
         return ACTION_NONE;
     }
@@ -7710,7 +7712,7 @@ static __attribute__((noinline, minsize)) void return_from_recent(void) {
     (void)leave_empty_list();
 }
 
-static __attribute__((noinline, minsize)) int handle_back(void) {
+static __attribute__((noinline, minsize)) int go_back(void) {
     u32 node = view_node();
     if (pending_launch.kind == PENDING_LAUNCH_NONE)
         BIRD_PROFILE_CANCEL_SELECTION();
@@ -7778,6 +7780,21 @@ static __attribute__((noinline, minsize)) int handle_back(void) {
     show_view();
     preserve_early_handoff_state();
     return ACTION_NONE;
+}
+
+/* Back, and after Home's style or tiles changed, once the Appearance page is
+ * left: the start archive is told, so that the next start's first picture is
+ * already that Home. It is
+ * themes.py's safe rewrite, asked for as an app is. */
+static __attribute__((noinline, minsize)) int handle_back(void) {
+    int action = go_back();
+    if (!home_changed || action != ACTION_NONE ||
+        (view == VIEW_MENU && menu_page == MENU_NODE_MANAGE_APPEARANCE))
+        return action;
+    if (write_app_request("home-style") < 0 || save_ui_resume() != 0) return action;
+    home_changed = 0U;
+    selected_status = "OPENING";
+    return ACTION_OPEN_APP;
 }
 
 /* A mode the card has just told of: whatever is open or queued and is no longer
@@ -9118,7 +9135,7 @@ static __attribute__((noinline, minsize)) void do_held_press(void) {
     struct pending_launch_state launch;
     held_press = 0U;
     refresh_menu();
-    if (view != VIEW_MENU || menu_page || selection != row || tile_is_empty(row)) return;
+    if (view != VIEW_MENU || menu_page || selection != row || tile_waits(row)) return;
     launch = launch_of_item(item_on_row(row));
     /* As a press made before the card was there: started when it can be. */
     if (launch.kind == PENDING_LAUNCH_NONE) {
@@ -9455,7 +9472,10 @@ static void prepare_startup_resume(struct startup_work_state *work,
 #ifdef BIRD_TILE_WORD
     if (fresh_run) recall_home_tiles();
 #endif
-    if (fresh_run && built_home_style()) read_home_tiles();
+        /* Only the start's own menu has a card to wait for. */
+#ifdef HANDOFF_ACTION_PATH
+    if (fresh_run && built_home_note()) read_home_tiles();
+#endif
     (void)go_to_menu_page(MENU_NODE_HOME, home_tile[0]);
     /* The initramfs starts exactly once on a new /run tmpfs. Only the
      * final-root launcher can inherit a checkpoint from another process. */

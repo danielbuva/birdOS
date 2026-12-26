@@ -1448,6 +1448,13 @@ run_app() {
 		result=0
 		IFS= read -r address 2>/dev/null <"$REQUEST" || :
 	fi
+	# Home's style or tiles changed: the start archive is rewritten to match
+	# (docs/MENU.md, Home). It asks nothing and wants no restart.
+	if [ "$address" = home-style ]; then
+		rm -f "$REQUEST"
+		run_theme home
+		return 0
+	fi
 	# An app that plays games is refused like a game once the time is up. The
 	# others, such as the clock and the calculator, stay open.
 	local limited=

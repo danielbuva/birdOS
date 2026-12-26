@@ -628,6 +628,57 @@ class Themes(console.Handheld):
         self.press(True)
         self.assertEqual(self.in_the_start("v2")["choice"], b"3\n")
 
+    def test_homes_style_in_the_start(self):
+        """Games or Systems first, or tiles of one's own: the start archive carries a note."""
+        before, signed = u.inventory(self.flash), (self.flash/"bird-releases/v1"/t.ARCHIVE).read_bytes()
+        setting = self.data/t.HOME_SETTING
+        follow = lambda release="v1": t.follow_home(self.flash, self.data, release, self.root/"run")
+        self.assertFalse(follow())  # No file: nothing is written.
+        put(self.data, t.HOME_SETTING, b"games")
+        self.assertTrue(follow())
+        self.assertEqual((self.started()[0], t.built_home(self.flash)), (t.HOME, b"games\n"))
+        archive = next((self.flash/"bird-menu/v1").iterdir()).read_bytes()
+        self.assertTrue(archive.startswith(signed))  # Our menu, byte for byte.
+        self.assertLess(len(archive) - len(signed), 1024)
+        self.assertFalse(follow())
+        setting.write_bytes(b"systems\n")
+        self.assertTrue(follow())
+        self.assertEqual((self.started(), t.built_home(self.flash)), (("home-style", t.number_of(b"systems\n")), b"systems\n"))
+        self.assertEqual([p.name for p in (self.flash/"bird-menu/v1").iterdir()],
+                         [f"home-style-{t.number_of(b'systems\n')}.cpio.gz"])
+        # A theme takes the word along, and keeps it through a change and back.
+        self.theme()
+        self.use()
+        self.assertEqual((self.started(), t.built_home(self.flash)), (("plain", "1"), b"systems\n"))
+        setting.write_bytes(b"games\n")
+        self.assertTrue(follow())
+        self.assertEqual((self.started(), t.built_home(self.flash)), (("plain", "1"), b"games\n"))
+        t.leave(self.flash, self.data, "v1", self.root/"run")
+        self.assertEqual((self.started()[0], t.built_home(self.flash)), (t.HOME, b"games\n"))
+        # A new build gets it too.
+        self.copy("v2", 2, 1)
+        status, shown = self.press(True)
+        self.assertEqual(status, h.RESTART, shown)
+        self.assertEqual((self.started("v2")[0], t.built_home(self.flash)), (t.HOME, b"games\n"))
+        self.assertFalse(any("OFF FOR NOW" in x for x in shown), shown)
+        self.assertEqual(self.press(True)[0], 0)
+        # Tiles of one's own, as the menu wrote them. A style hides them.
+        tiles = b"play manage quit\nsystem:GBA\tGAME BOY ADVANCE\n"
+        put(self.data, t.HOME_TILES, tiles)
+        self.assertFalse(follow("v2"))
+        setting.unlink()
+        self.assertTrue(follow("v2"))
+        self.assertEqual((self.started("v2")[0], t.built_home(self.flash)), (t.HOME, tiles))
+        put(self.data, t.HOME_TILES, b"x"*(t.HOME_LIMIT+1))  # Too long: left out.
+        self.assertTrue(follow("v2"))
+        self.assertIsNone(self.started("v2"))
+        put(self.data, t.HOME_TILES, tiles)
+        self.assertTrue(follow("v2"))
+        (self.data/t.HOME_TILES).unlink()  # Everything again: the build as signed, and nothing left.
+        self.assertTrue(follow("v2"))
+        self.assertIsNone(self.started("v2"))
+        self.assertFalse((self.flash/u.THEMES).exists())
+
     def test_a_damaged_start_still_leads_back(self):
         put(self.data, "Bird/state/theme-choice-plain", b"5\n")
         self.theme()

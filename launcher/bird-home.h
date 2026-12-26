@@ -69,6 +69,7 @@ static __attribute__((noinline, minsize)) int write_home(const u8 *tile, u32 cou
     /* A changed tile keeps what was on screen and ends a made Home. */
     const char *style = menu_setting[SETTING_HOME_STYLE].path;
     if (read_setting(SETTING_HOME_STYLE)) (void)fixed_unlink(style);
+    home_changed = 1U;
     return 0;
 }
 

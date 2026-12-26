@@ -1760,11 +1760,12 @@ static int run_phase5_startup_tests(void) {
     work.frame_recovery = FRAME_RECOVERY_CANDIDATE;
     prepare_startup_resume(&work, &state, STORAGE_READY_SIGNAL[0]);
     ok &= check(!work.resume_loaded && work.frame_recovery == FRAME_RECOVERY_NONE &&
-                    fake_open_calls == 0U,
+                    /* One open: the start archive's note of Home. */
+                    fake_open_calls == (STORAGE_READY_SIGNAL[0] ? 1U : 0U),
                 "fresh boot probed a previous launcher's checkpoints");
     prepare_startup_resume(&work, &state, 0);
     ok &= check(!work.resume_loaded && work.frame_recovery == FRAME_RECOVERY_NONE &&
-                    fake_open_calls == 1U,
+                    fake_open_calls == (STORAGE_READY_SIGNAL[0] ? 2U : 1U),
                 "missing authoritative checkpoint did not skip the snapshot");
     setup_main_view();
     clear_favorites();
@@ -4858,10 +4859,11 @@ static menu_mask hidden_by(const char *choices) {
     menu_hidden = 0U;
     storage_ready = 1;
     reset_fake_file(choices ? FAKE_FD : -ENOENT, choices, 0);
-    fake_open_script[0] = -ENOENT; /* the tiles are read first */
-    fake_open_script[1] = choices ? FAKE_FD : -ENOENT;
-    fake_open_script[2] = own_drastic;
-    fake_open_script_count = 3U;
+    fake_open_script[0] = -ENOENT; /* Home's style, then the tiles */
+    fake_open_script[1] = -ENOENT;
+    fake_open_script[2] = choices ? FAKE_FD : -ENOENT;
+    fake_open_script[3] = own_drastic;
+    fake_open_script_count = 4U;
     read_card_menu();
     return menu_hidden & ~(menu_mask)1;
 }
@@ -4934,7 +4936,7 @@ static int run_card_menu_tests(void) {
                 "Saves without Import saves is still listed");
     own_drastic = -ENOENT;
     ok &= check(hidden_by(0) == ROW(MANAGE_CONTENT_DS3D) &&
-                    strstr(fake_open_path[2], "bird-data/DraStic") &&
+                    strstr(fake_open_path[3], "bird-data/DraStic") &&
                     hidden_by("bird-choices 1\nds\n") == ROW(MANAGE_CONTENT_DS3D),
                 "the DS 3D row is there without a DraStic");
     own_drastic = FAKE_FD;

@@ -26,7 +26,8 @@ done
 # Before the card is read, the start's word gives empty frames. A on one is kept
 # and opens that game once the card is there.
 printf '200 r\n300 a\n300 G\n2000 p later\n' >"$TMP/held"
-BIRD_HOME_BUILT=games BIRD_HOME_STYLE=games BIRD_LOOK_FLAGS='-DSTORAGE_READY_SIGNAL="/run/none"' \
+BIRD_HOME_BUILT=games BIRD_HOME_STYLE=games \
+	BIRD_LOOK_FLAGS='-DSTORAGE_READY_SIGNAL="/run/none" -DHANDOFF_ACTION_PATH="/run/bird/bird-launch-action"' \
 	python3 -B "$ROOT/tools/look/demo.py" "$name" "$TMP/early" "$TMP/held" >"$TMP/early.log" 2>&1 || true
 grep -q 'menu left with 10' "$TMP/early.log" || { tail -5 "$TMP/early.log"; echo "$name: the press on an empty frame was lost"; exit 1; }
 echo "$name: ok"

@@ -386,11 +386,30 @@ it small ([Bunting](../apps/bunting/README.md), Wagtail, Sparrow); any other dra
 - `Bird/state/home-style` holds `games` or `systems`; without the file it is Everything. The tiles file is not touched.
 - Changing a tile with Y writes what is on screen as the person's tiles and goes back to Everything.
 - At most 18 tiles. What doesn't fit is under Play.
-- **A cold start shows Everything until the card is read**, like any changed Home. The first tile stays chosen when
-  the made Home arrives.
+- **The first picture of a cold start** is already that Home, or the person's own tiles, as
+  [below](#home-in-the-first-picture).
 - Looks built around the roots show the games but were not designed for them: bladebird, chorus, jotter, lifelist,
   linnet, tern and xmbird. Each needs work of its own.
 - On a handheld: not tried. To check there: how long the first Home takes to change, and recent order after a game.
+
+### Home in the first picture
+
+The start archive carries one note, `/opt/bird/theme/home`: the word `games` or `systems`, or else the person's
+tiles file as it was. The start's menu reads it before its first picture, without the card.
+
+- With Games or Systems it draws the dock and empty frames, then fills them when the card is read. Own tiles show
+  their names at once; their pictures come with the card.
+- A on a frame or a tile that has nothing behind it yet is kept by its place and done when the card is read. Any
+  other button lets it go.
+- `themes.py home` writes it, with the same checks and the same order of writes as choosing a theme. The menu asks
+  for it once the person leaves the Appearance page or the "Add to" page after a change. Nothing is written at
+  switch-off. A theme's archive carries the note too, and an update renews it.
+- With our own menu the note is one small part after the signed archive, under the name `home-style`. The note is
+  at most 4,094 bytes; a longer tiles file is left out.
+- Cost (estimates): one open and read before the first picture, and one 512-byte block in the archive for the
+  style word. One rewrite of the archive per change; its time is not measured.
+- Not covered yet: a freshly made card has no note until the menu has asked once.
+- On a handheld: not tried.
 
 ## Tiles
 
