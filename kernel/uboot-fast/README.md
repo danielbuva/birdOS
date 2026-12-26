@@ -102,7 +102,7 @@ descriptor chains. It verifies destinations and word addresses before
 each transfer, watches for CPU access to a live buffer, then checks
 placement and completion. Injected errors cover setup, transfer, shutdown
 and a single retry through the FIFO, including changed media and a failed
-reset. See card controller reads.
+reset.
 
 `spl:quiet-spl` leaves out the first stage's banner. Error messages stay.
 
@@ -114,7 +114,7 @@ the four changes to the original symbols and compare the PSCI handlers.
 The [BL31 check](check/bl31.py) also runs the linked console code with
 and without a valid control DTB. With the tree present it checks that
 both runtime fixups yield identical packed trees under the same modeled
-L2 geometry. See quiet BL31.
+L2 geometry.
 
 `restart-bl31` goes after it. BL31 ends every restart by shortening the
 watchdog to 0.5 s, but never reloads its count as Linux and U-Boot do. With a
@@ -127,8 +127,7 @@ like the one that misses (measured).
 For the legacy SPL, put `spl:card-waits` after `spl:card-idma`.
 This leaves proper's separate `card-quick` item in place. The linked
 [card scripts](check/spl_waits.py) check the first setup and the original
-waits on retry, including re-identification during DMA recovery. See
-short card waits.
+waits on retry, including re-identification during DMA recovery.
 
 `spl:card-25mhz` goes after `spl:card-waits` and is in no loader. The first setup leaves
 400 kHz for 25 MHz once the card has its address (CMD3), where the SD rules allow it.

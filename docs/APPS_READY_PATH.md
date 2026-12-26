@@ -21,7 +21,7 @@ stays the plan. Numbers are ms after Linux starts. **M** measured on A, **S** a 
 ## The line today
 
 A, eight starts from memory, medians, most within 5 ms: build 15's early archive with the kernel and start-up of the build after 16. The raw files are
-`A-three/*-TN` in the Mac's device lab. Card bytes are from build 15 in the emulator (G). At 23.8 MB/s, 100 KB take 4 ms.
+`A-three/*-TN` in our private device lab. Card bytes are from build 15 in the emulator (G). At 23.8 MB/s, 100 KB take 4 ms.
 
 | From | Step | ms, M | Card reads, G | What it really needs | On main, E |
 | ---: | --- | ---: | ---: | --- | ---: |

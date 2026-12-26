@@ -398,7 +398,6 @@ to insert 54 busy ACMD41 replies before ready on both sides. A pair
 of commands adds 192 clocks per round. The linked delays are reported
 separately. Keeping the number of replies fixed tests sensitivity to
 that count. A physical card may need more polls with a shorter interval.
-See the setup calculation.
 
 `images` reports each payload's bytes, separate sectors (`null` for an
 embedded image), and the number of placement stores by width in bytes.
@@ -976,8 +975,7 @@ Check silence_matches even when callbacks and hashes agree. FNV-1a on
 zero-valued stereo S16 input multiplies the accumulator by the prime
 four times per sample pair. Modular exponentiation checks older traces
 offline. A matching hash is weak audio evidence. A different hash alone
-cannot establish audible sound or synchronization. See the replay
-controls.
+cannot establish audible sound or synchronization.
 
 If a core registers a frame-time callback, the probe copies the
 registration and sends its reference interval immediately before each
@@ -1013,7 +1011,7 @@ can be freed immediately. Use BIRD_CORE_PRIME=1 for a separate manual
 restore experiment when frame zero is unsupported. This runs one frame
 on the reader and reset control before the measured calls. Apply flags
 equally to both arms and record them outside the trace. Never count a
-primed restore as automatic load. See the cartridge tests.
+primed restore as automatic load.
 Some frontend audio and
 frame duplication history may be absent from snapshots. FNV-1a signatures
 of visible pixel data and stereo samples screen for divergence. They
@@ -1313,7 +1311,6 @@ also carry workload (input SHA-256). Each stage has stage, regions
 Private_Dirty and Swap in KiB from smaps_rollup). Results are median,
 minimum and maximum. Keep the sample count. Reject mismatched builds,
 outputs, boots, incomplete stages, overlapping load pages and timings.
-See the 38-core screen.
 
 ### Isolated reading engines
 
