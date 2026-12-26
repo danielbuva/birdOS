@@ -44,6 +44,9 @@ n64_page=0
 # The N64 translator's shorter ways: interrupts off and on, and conditional branches joined to their target.
 # Off until build 20 is signed and C has played with it (PARALLEL.md, "Shorter ways for the translator").
 n64_shorter=0
+# The programs of N64 games compiled with the build (docs/MESA_FIRST.md, "Compiled with the build"): the emulator names
+# them to the driver, and image.sh makes them. Off until B has shown a first picture with and without them.
+n64_ready=0
 # A loaded Game Boy Advance state goes on just as it did when it was saved (docs/GO_BACK.md, "The repair alone").
 # For build 22, off until then. The build then checks it with check-runahead.py --mended.
 mgba_rest=0
@@ -239,6 +242,7 @@ cores_prepare_source() {
                 recipe_patch "$recipe/parallel-interrupts.patch" -p1 --fuzz=0
                 recipe_patch "$recipe/parallel-joined.patch" -p1 --fuzz=0
             fi
+            if (( n64_ready )); then recipe_patch "$recipe/parallel-ready.patch" -p1 --fuzz=0; fi
             rm -rf mupen64plus-video-angrylion mupen64plus-rsp-paraLLEl ;;
         mame2003_plus)
             recipe_patch "$recipe/mame-start.patch" -p1 --fuzz=0 ;;
@@ -673,6 +677,13 @@ one() (
                 -Wl,--wrap=setM68kCounter,--wrap=setM68kDoneCounter,--wrap=ScspClock,--wrap=YabThreadStart \
                 -lGLESv2 -lm -lpthread -o "$work/check-saturn"
             python3 -B /recipe/check-saturn.py run "$work/check-saturn" "${loader[@]}" ;;
+        mupen64plus_next)
+            # Runs the core without a frontend, for image.sh. It stays beside the pack's usr, so in no SYSTEM.
+            if (( n64_ready )); then
+                mkdir -p "$work/pack"
+                "$CC" -O2 -w -DLRHOST_GL -Ilibretro-common/include tools/lrhost.c libretro-common/features/features_cpu.c \
+                    libretro-common/compat/compat_strl.c -lEGL -ldl -lpthread -lm -o "$work/pack/n64-host"
+            fi ;;
     esac
     info="$work/info/$metadata.info"
     if [[ $core = fake08 ]]; then info=platform/libretro/fake08_libretro.info; fi

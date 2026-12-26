@@ -113,18 +113,37 @@ static void si_play(int x, int y, int back) {
     fk_poly(p, 3, SI_PALE, 256U);
 }
 
+/* The colours of a row's tape. On a Home of games or consoles
+ * (docs/MENU.md, Home style) each console has its own. */
+static const u32 *si_colours(const struct fk *s, u32 row) {
+    if (s->home) {
+        u32 item = item_on_row(row);
+        if (item < ITEM_MEDIA && item < catalog.entry_count)
+            return si_tapes[catalog_entry_system(item) % 8U];
+        if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY)
+            return si_tapes[(item & ITEM_INDEX) % 8U];
+    }
+    return si_tapes[row % 8U];
+}
+
+/* A list, and a Home of games or consoles: the stack, the chosen tape, the deck. */
 static void si_list(const struct fk *s) {
     char words[96], line[96], behind[9][48];
     struct fk_row row;
     struct fk_game game;
     si_shelf();
     int x = FW - 426, x1 = FW - 18;
-    (void)ink_text(&siskin_note, 18, 22, ink_place(s->root, words, sizeof(words)), SI_AMBER, x - 30);
+    if (s->home)
+        (void)ink_text(&siskin_title, 18, 24, "THE SHELF", SI_AMBER, x - 30);
+    else
+        (void)ink_text(&siskin_note, 18, 22, ink_place(s->root, words, sizeof(words)), SI_AMBER,
+                       x - 30);
     (void)ink_status(FW - 18, 22, SI_PALE);
     if (!s->count) return;
     if (!fk_row(s->sel, &row)) return;
     /* The chosen tape: its label above, its reels in the window below. */
-    u32 label = si_tapes[s->sel % 8U][1];
+    const u32 *colours = si_colours(s, s->sel);
+    u32 label = colours[1];
     ink_box(x, 42, x1, 292, 12, SI_CASE);
     ink_box(x + 15, 54, x1 - 15, 276, 6, label);
     int mid = (x + x1) / 2, room = x1 - x - 54;
@@ -158,7 +177,7 @@ static void si_list(const struct fk *s) {
     /* The deck: its slot with the tape's edge in it, a knob and the keys. */
     ink_box(x, 308, x1, 434, 9, SI_DARK);
     ink_fill(x + 30, 328, x1 - 30, 352, 0x0d0a08U, 256U);
-    ink_fill(mid - 138, 320, mid + 138, 329, si_tapes[s->sel % 8U][0], 256U);
+    ink_fill(mid - 138, 320, mid + 138, 329, colours[0], 256U);
     ink_disc((float)(x + 72), 395.0f, 21.0f, SI_PALE);
     int bx = mid - 24;
     si_play(bx, 395, 0);
@@ -168,15 +187,19 @@ static void si_list(const struct fk *s) {
     si_play(bx + 134, 395, 0);
     si_play(bx + 153, 395, 0);
     ink_top = 42;
+    int n = (int)s->count;
     for (int k = -5; k <= 6; k++) {
         int i = (int)s->sel + k;
-        if (i < 0 || i >= (int)s->count) continue;
+        /* Home goes round. */
+        if (s->home && n >= 5) i = (i % n + n) % n;
+        else if (i < 0 || i >= n) continue;
         int moved = k * 256 - s->off;
         int y = 210 + moved * SI_PITCH / 256;
-        if (y < 0 || y > FH || !fk_row((u32)i, &row)) continue;
+        if (y < 44 || y > FH || !fk_row((u32)i, &row)) continue; /* under the name */
         int near = 256 - (moved < 0 ? -moved : moved);
         if (near < 0) near = 0;
-        si_spine(-30 + 48 * near / 256, y, 300, si_tapes[i % 8][0], row.name, row.value, row.star);
+        si_spine(-30 + 48 * near / 256, y, 300, si_colours(s, (u32)i)[0], row.name, row.value,
+                 row.star);
     }
     ink_top = 0;
 }
@@ -186,7 +209,7 @@ static void ink_own_foot(void) {
 }
 
 static void lk_draw(const struct fk *s) {
-    if (s->home) si_home(s);
+    if (s->home && !home_made) si_home(s);
     else si_list(s);
 }
 

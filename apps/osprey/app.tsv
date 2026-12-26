@@ -1,0 +1,11 @@
+birdapp	1
+id	osprey
+number	1
+version	0.1
+name	osprey
+about	Console tabs over a grid of covers
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	OSPREY
+menu	1

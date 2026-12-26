@@ -42,7 +42,7 @@ fi
 # upload patch the counts were taken with. On, the base needs a fresh volume. Off, nothing here changes.
 mesa_counted=0
 if [[ $mesa_counted = 1 && $1 != *armhf ]]; then
-    fingerprint+=$(sha256sum /recipe/mesa-{upload.patch,half.patch,index.patch,counted.mk,counts.tar.xz})
+    fingerprint+=$(sha256sum /recipe/mesa-{upload.patch,half.patch,index.patch,counted.mk,counts.tar.xz,counts-check.sh})
 fi
 # Drawing faults of Mesa 24.0.9 on this graphics chip (docs/MESA_REPAIRS.md), for the 64-bit side only until
 # a 32-bit port has been tried with them. On, the base needs a fresh volume. Off, nothing here changes.

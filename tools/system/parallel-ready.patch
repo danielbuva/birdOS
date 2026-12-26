@@ -1,0 +1,83 @@
+birdOS: name the graphics programs that were compiled with the build (docs/MESA_FIRST.md, "Compiled with the build").
+
+The driver reads MESA_READY_SHADERS when the frontend opens the display, which it does after the core has asked for a
+context. Named here and not by whoever starts the game, because only the core knows which renderer it takes. A missing
+file, or one of another driver, changes nothing. A name that is set already stays, for trials.
+
+The second part is no part of the core. tools/lrhost.c, which runs the core without a frontend, asked for desktop
+OpenGL only. Our driver is built without that, so it asks for OpenGL ES 3.1 here. n64-ready.sh compiles the programs with it.
+
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -1921,6 +1921,12 @@
+ 
+    params.framebuffer_lock      = context_framebuffer_lock;
+ 
++   /* birdOS: the programs of this renderer that were compiled with the build. The
++    * driver looks for the name when the frontend opens the display, after this. */
++   if (gfx_plugin == GFX_GLIDEN64 || gfx_plugin == GFX_GLN64)
++      setenv("MESA_READY_SHADERS", gfx_plugin == GFX_GLN64 ?
++            "/usr/lib/n64-ready/gln64" : "/usr/lib/n64-ready/gliden64", 0);
++
+    if (!glsm_ctl(GLSM_CTL_STATE_CONTEXT_INIT, &params))
+    {
+       if (log_cb)
+--- a/tools/lrhost.c
++++ b/tools/lrhost.c
+@@ -286,14 +286,13 @@
+     case RETRO_ENVIRONMENT_SET_HW_RENDER:
+     {
+         struct retro_hw_render_callback *cb = (struct retro_hw_render_callback*)data;
+-        if (cb->context_type != RETRO_HW_CONTEXT_OPENGL && cb->context_type != RETRO_HW_CONTEXT_OPENGL_CORE) return false;
+         cb->get_current_framebuffer = gl_get_current_framebuffer;
+         cb->get_proc_address = gl_get_proc_address;
+         gl_hw = *cb;
+         return true;
+     }
+     case RETRO_ENVIRONMENT_GET_PREFERRED_HW_RENDER:
+-        *(unsigned*)data = RETRO_HW_CONTEXT_OPENGL; return true;
++        *(unsigned*)data = RETRO_HW_CONTEXT_OPENGLES3; return true;
+ #endif
+ #ifdef LRHOST_VULKAN
+     case RETRO_ENVIRONMENT_SET_HW_RENDER:
+@@ -472,7 +471,7 @@
+     load_ms = now_ms();
+     if (!r_load(&game)) { fprintf(stderr, "retro_load_game failed\n"); return 1; }
+ #ifdef LRHOST_GL
+-    if (gl_hw.context_type == RETRO_HW_CONTEXT_OPENGL || gl_hw.context_type == RETRO_HW_CONTEXT_OPENGL_CORE)
++    if (gl_hw.context_type)
+     {
+         struct retro_system_av_info gav;
+         r_get_av(&gav);
+--- a/tools/lrhost_gl.h
++++ b/tools/lrhost_gl.h
+@@ -60,7 +60,7 @@
+     EGLint major, minor, n;
+     EGLConfig cfg;
+     EGLint *ctx_attr = gl_ctx_attr;
+-    const EGLint cfg_attr[] = { EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_BIT, EGL_NONE };
++    const EGLint cfg_attr[] = { EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT, EGL_NONE };
+     int i = 0;
+     PFNEGLGETPLATFORMDISPLAYEXTPROC get_platform_display =
+         (PFNEGLGETPLATFORMDISPLAYEXTPROC)eglGetProcAddress("eglGetPlatformDisplayEXT");
+@@ -73,8 +73,8 @@
+         gl_dpy = eglGetDisplay(EGL_DEFAULT_DISPLAY);
+     if (gl_dpy == EGL_NO_DISPLAY || !eglInitialize(gl_dpy, &major, &minor))
+     { fprintf(stderr, "lrhost_gl: no EGL display\n"); return 0; }
+-    if (!eglBindAPI(EGL_OPENGL_API) || !eglChooseConfig(gl_dpy, cfg_attr, &cfg, 1, &n) || n < 1)
+-    { fprintf(stderr, "lrhost_gl: no OpenGL config\n"); return 0; }
++    if (!eglBindAPI(EGL_OPENGL_ES_API) || !eglChooseConfig(gl_dpy, cfg_attr, &cfg, 1, &n) || n < 1)
++    { fprintf(stderr, "lrhost_gl: no OpenGL ES config\n"); return 0; }
+ 
+     if (gl_hw.context_type == RETRO_HW_CONTEXT_OPENGL_CORE)
+     {
+@@ -84,7 +84,8 @@
+     }
+     else
+     {
+-        ctx_attr[i++] = EGL_CONTEXT_OPENGL_PROFILE_MASK; ctx_attr[i++] = EGL_CONTEXT_OPENGL_COMPATIBILITY_PROFILE_BIT;
++        ctx_attr[i++] = EGL_CONTEXT_MAJOR_VERSION; ctx_attr[i++] = 3;
++        ctx_attr[i++] = EGL_CONTEXT_MINOR_VERSION; ctx_attr[i++] = 1;
+     }
+     ctx_attr[i++] = EGL_NONE;
+     gl_cfg = cfg;
