@@ -32,7 +32,7 @@
     "part": "koreader",
     "bytes": 47534080,
     "name": "Book reader (KOReader)",
-    "desc": "EPUB and PDF.",
+    "desc": "EPUB, PDF and comics.",
     "covers": [
      "books"
     ]
@@ -1541,6 +1541,20 @@
     "like": "the channel grids of motion-control consoles",
     "moves": true,
     "about": "A wall of little animated scenes; the one you pick lifts and opens to fill the screen"
+   },
+   "pipit": {
+    "picture": "looks/pipit.jpg",
+    "clip": "looks/pipit.mp4",
+    "kind": "places",
+    "tags": [
+     "dark",
+     "colourful"
+    ],
+    "words": "video game store shop first person 3d blocky low poly pixel retro walk mall",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A little game store you walk in: go up to a corner, take a game off the shelf"
    },
    "plover": {
     "picture": "looks/plover.jpg",
@@ -4134,7 +4148,7 @@
    "id": "books",
    "group": "media",
    "name": "Book reader (KOReader)",
-   "desc": "EPUB and PDF.",
+   "desc": "EPUB, PDF and comics.",
    "packs": [
     "koreader",
     "portmaster-runtime",

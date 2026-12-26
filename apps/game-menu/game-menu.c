@@ -488,7 +488,9 @@ int main(void)
 #if HAS_GUIDE
 out:
 #endif
-    if (!quit)
+    if (quit)
+        say("quit", "");        /* so that no sound and no picture of the game comes back for a moment */
+    else
         give_back();
     kit_on_show(NULL);
     kit_close();
