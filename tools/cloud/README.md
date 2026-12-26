@@ -512,7 +512,7 @@ python3 tools/cloud/check-panel-wake.py QEMU IMAGE DTB REVISED_PANEL_DTB
 ```
 
 It fails on a broken reset or wait, on different set-up commands between two
-wakes, when a panel the loader woke is touched before its first picture, and
+wakes, when the trial waits can't be set on a running system, when a panel the loader woke is touched before its first picture, and
 when the screen does not come back after it was switched off.
 
 The same board starts Linux from a card through **our own U-Boot proper**: its

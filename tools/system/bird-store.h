@@ -43,7 +43,7 @@ typedef unsigned long long u64;
 #endif
 
 #define SAY_STOPPED "STOPPED"
-#define SAY_CARD "THE CARD COULD NOT BE WRITTEN"
+#define SAY_CARD "COULDN'T WRITE TO THE CARD"
 #define SAY_SPACE "NOT ENOUGH FREE SPACE"
 #define SAY_DAMAGED "THE FILE IS DAMAGED"
 #define SAY_UNTRUSTED "NOT SIGNED FOR THIS SYSTEM"
@@ -719,7 +719,7 @@ static const char *store_curl(const char *url, const char *path, u64 bytes, cons
         else if (code == 23)
             return store_free() < STORE_MARGIN ? SAY_SPACE : SAY_CARD;
         else if (code == 22)
-            return "IT IS NOT THERE ANY MORE";
+            return "IT'S NO LONGER AVAILABLE";
         else if (code == 127)
             return "THIS CARD HAS NO WI-FI PART";
     }

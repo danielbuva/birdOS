@@ -4,10 +4,11 @@
 played, and Menu + Y flips between guide and game, each left where it was
 (2026-12-24).
 
-State: **in the system recipe; tested on a computer with a stand-in for StrategyWiki, and the ARM
-`bird-page` in an emulator. In no build and on no handheld. The download is off**
-until StrategyWiki has been asked (below): `build.sh` ships no `titles.txt`, and
-without it the reader offers only the search code. Your own files work.
+State: **in the system recipe; tested on a computer with a stand-in for both sources, and the ARM
+`bird-page` in an emulator. On no handheld.** "Download guide" searches Wikibooks over Wi-Fi
+(2026-12-26, not yet run against the real site) and offers a search on the phone as its last
+row. StrategyWiki is off until it has been asked (below): `build.sh` ships no `titles.txt`.
+Your own files work.
 
 ## Where guides come from
 
@@ -16,7 +17,7 @@ without it the reader offers only the search code. Your own files work.
 | [StrategyWiki](https://strategywiki.org/wiki/StrategyWiki:Guide/License) | The text's license allows it (CC BY-SA 4.0, 3.0 before October 2024; most images are not free). The site's access rules are not clear: **ask first** | See below |
 | The person's own files | Yes | Text, PDF, EPUB, PNG or JPEG |
 | GameFAQs and other sites | Not fetched. Their guides belong to their authors and we have no permission | When there is no open guide, a code to scan opens a search on the phone |
-| Wikibooks | Would be allowed (CC BY-SA) | Not used yet |
+| [Wikibooks](https://en.wikibooks.org/wiki/Category:Subject:Strategy_guides/all_books) | Yes: CC BY-SA 4.0, through its API under Wikimedia's [robot policy](https://wikitech.wikimedia.org/wiki/Robot_policy) | About 170 game guides, so most games have none |
 
 ### StrategyWiki's rules, looked at 2026-12-24
 
@@ -29,11 +30,15 @@ without it the reader offers only the search code. Your own files work.
 A person fetching one guide is not a crawler, but that is our reading, not theirs. `get.py` and `index.py` are
 written to the bot rules (10 s between requests, up to 50 pages a request) and have **not** been run against the site.
 
-**Which guide** is decided on the handheld from `titles.txt`, the list of
-StrategyWiki's guides that `index.py` makes when birdOS is built, with the
-scraper's reading of a file name. The site learns nothing until a person picks
-a title. The same title comes first, then titles that begin like it. Arcade short
-names (`sfa3.zip`) are not looked up yet.
+**Which guide** is decided on the handheld, with the scraper's reading of a file
+name, from two lists of titles: Wikibooks' shelf of strategy guides, asked for
+when "Download guide" is chosen, and `titles.txt`, the list of StrategyWiki's
+guides that `index.py` makes when birdOS is built. The request for the list does
+not name the game; a site learns it only when a person picks a title. The same
+title comes first, then titles that begin like it. Arcade short names
+(`sfa3.zip`) are not looked up yet. Wikimedia asks a program to name a contact
+in its User-Agent; `get.py` sends `birdOS-guide/1`, and a client with no contact
+gets a lower request limit (a cloud machine was refused with 429 on 2026-12-26).
 
 The web browser app is not opened from a game: it would load WebKit beside the
 paused game.
@@ -42,7 +47,7 @@ paused game.
 
 | | |
 | --- | --- |
-| Downloaded | `MEDIA/Read/Guides/<system>/<game> (StrategyWiki).txt` |
+| Downloaded | `MEDIA/Read/Guides/<system>/<game> (Wikibooks).txt`, or `(StrategyWiki)` |
 | Your own | `MEDIA/Read/Guides/` or its `<system>` folder, named like the game (`(USA)` and such don't matter). Or beside the game under the same name, `.txt`, `.md`, `.pdf` or `.epub`, as ROCKNIX does |
 | Places | `/storage/.config/bird-guide/places`, written 0.6 s after a move |
 
@@ -72,11 +77,10 @@ with the game's full path. Compile `guide.c` with `apps/kit`; its letters,
 **In the system build** (`console.sh`) the reader is part of `bird-game-menu`,
 and `page.sh` builds `bird-page` from the MuPDF 1.25.6 that `reader.sources`
 pins for KOReader (about 5.5 MB, and about two minutes of image build). `get.py`
-is not in the image. Where `bird-page` is missing, no PDF, EPUB or picture is offered.
+is in `/usr/share/bird/guide`. Where `bird-page` is missing, no PDF, EPUB or picture is offered.
 `BIRD_GUIDE_PAGES=0 tools/system/build.sh ...` leaves it out, if that step ever stops a build.
-`bird-page` (PDF, EPUB, pictures; 5.5 to 7.4 MB, needs only the C library), `get.py`
-and `titles.txt` belong in
-`/usr/share/bird/guide`. Nothing runs or is loaded while the menu is closed.
+`bird-page` (PDF, EPUB, pictures; 5.5 to 7.4 MB, needs only the C library) and
+`titles.txt` belong there too. Nothing runs or is loaded while the menu is closed.
 
 ## Licenses
 

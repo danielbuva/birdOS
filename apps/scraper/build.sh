@@ -55,6 +55,16 @@ for part in mbedx509 mbedcrypto; do	# the names curl asks for: all of it is in t
 done
 cp -R include/mbedtls include/psa "$all/include"
 
+# JPEG for the sources that have no PNG, decoding only as far as the linker keeps.
+cmake -S "$src/libjpeg-turbo" -B "$src/libjpeg-turbo/out" -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
+	-DCMAKE_C_COMPILER="$cc" -DCMAKE_AR="$(command -v "$ar")" -DCMAKE_RANLIB="$(command -v "$ranlib")" \
+	-DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS="$flags" -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
+	-DENABLE_SHARED=OFF -DWITH_TURBOJPEG=OFF -DWITH_TOOLS=OFF -DWITH_TESTS=OFF >/dev/null
+cmake --build "$src/libjpeg-turbo/out" -j"$jobs" --target jpeg-static >/dev/null
+cp "$src/libjpeg-turbo/out/libjpeg.a" "$all/lib"
+cp "$src/libjpeg-turbo"/src/jpeglib.h "$src/libjpeg-turbo"/src/jmorecfg.h "$src/libjpeg-turbo"/src/jerror.h \
+	"$src/libjpeg-turbo/out/jconfig.h" "$all/include"
+
 # curl with HTTPS downloads and nothing else.
 mkdir -p "$src/curl/out"
 cd "$src/curl/out"
@@ -74,9 +84,9 @@ cp lib/.libs/libcurl.a "$all/lib"
 cd "$src"
 # shellcheck disable=SC2086
 $cc $flags -std=gnu11 -Wno-parentheses -static -s -Wl,--gc-sections -DCURL_STATICLIB \
-	-I"$repo/apps/kit" -I"$src/curl/include" -I"$all/include" \
+	-I"$repo/apps/kit" -I"$repo/tools/phone" -I"$src/curl/include" -I"$all/include" \
 	-o "$out/bin/scraper" "$here/bird-scraper.c" "$repo/apps/kit/bird-kit.c" "$repo/apps/kit/qrcodegen.c" \
-	-L"$all/lib" -lcurl -lmbedtls -lpng -lz -lm -lpthread
+	-L"$all/lib" -lcurl -lmbedtls -lpng -ljpeg -lz -lm -lpthread
 
 # What birdOS runs by itself (app.tsv), which takes no argument from there.
 for word in auto ask; do
@@ -99,6 +109,7 @@ fi
 cp "$repo/LICENSE" "$out/LICENSES/GPL-2.0"
 cp "$src/zlib/LICENSE" "$out/LICENSES/zlib"
 cp "$src/libpng/LICENSE" "$out/LICENSES/libpng"
+cp "$src/libjpeg-turbo/LICENSE.md" "$out/LICENSES/libjpeg-turbo"
 cp "$src/mbedtls/LICENSE" "$out/LICENSES/mbedtls"
 cp "$src/curl/COPYING" "$out/LICENSES/curl"
 sed -n '1,/\*\//p' "$repo/apps/kit/qrcodegen.c" >"$out/LICENSES/qrcodegen-MIT"

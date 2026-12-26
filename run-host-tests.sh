@@ -4,6 +4,7 @@
 #   ./run-host-tests.sh            run everything
 #   ./run-host-tests.sh kiosk xor  run only tests whose file name contains a word
 #   BIRD_TEST_PART=1/4 ./run-host-tests.sh  one quarter of the tests (CI runs all four)
+#   BIRD_TEST_JOBS=1 ./run-host-tests.sh  force the original serial order
 #   BIRD_TEST_JOBS=4 ./run-host-tests.sh  overlap only reviewed host fixtures
 #
 # A test exits 77 to skip itself with a "SKIP:" reason, when the host truly
@@ -16,8 +17,8 @@ set -u
 ROOT=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 cd "$ROOT" || exit 1
 
-# The default is serial. Opt-in bounded workers are deliberately separate from
-# the workload environment and never run unreviewed tests or heavy builds.
+# The default remains serial. Opt-in bounded workers are deliberately separate
+# from the workload environment and never run unreviewed tests or heavy builds.
 jobs=${BIRD_TEST_JOBS:-1}
 case "$jobs" in
 	1|2|3|4) ;;
@@ -80,14 +81,35 @@ command_for() {
 
 # Only explicitly reviewed, disposable host fixtures can overlap. In particular,
 # raw/guest card, delivery/transaction, storage seed, browser, live socket,
-# device/sudo/Docker and image-building tests stay serial. Unknown tests stay
-# serial until reviewed. The parallel lane and serial lane never overlap.
+# device/sudo/Docker and image-building tests stay serial. The named look
+# fixtures below build into their private TMPDIR, use a disposable card and
+# hosted film, and only read/check checked-in assets. They need no shared
+# writable tree. External-art, sanitizer-matrix and unusual look fixtures
+# remain serial. Unknown tests stay serial until reviewed. The parallel lane
+# and serial lane never overlap.
 parallel_safe() {
 	case "$1" in
 		test-cart-theme.py|test-fetch-cart-labels.py|test-launcher-runtime-c.sh|\
 		test-uboot-fel.py|test-post-flash-transactions.sh|test-launcher-boot-frame.sh|\
 		test-launcher-theme.py|test-fixed-controls-c.sh|test-bird-library-index.py|\
 		test-launcher-catalog.py|test-core-options.sh) return 0 ;;
+		test-albatross.sh|test-bellbird.sh|test-birdcube.sh|test-birdtext.sh|\
+		test-bladebird.sh|test-bowerbird.sh|test-cardinal.sh|test-chorus.sh|\
+		test-condor.sh|test-cormorant.sh|test-courser.sh|test-crossbill.sh|\
+		test-dipper.sh|test-duckling.sh|test-dunnock.sh|test-egret.sh|\
+		test-fantail.sh|test-finch.sh|test-gannet.sh|test-goldcrest.sh|\
+		test-goshawk.sh|test-halcyon.sh|test-heron.sh|test-hummingbird.sh|\
+		test-jay.sh|test-jotter.sh|test-kestrel.sh|test-kingfisher.sh|\
+		test-lark.sh|test-lifelist.sh|test-linnet.sh|test-lorikeet.sh|\
+		test-lovebird.sh|test-merlin.sh|test-nightingale.sh|test-nightjar.sh|\
+		test-nuthatch.sh|test-oriole.sh|test-owlet.sh|test-peacock.sh|\
+		test-pigeonholes.sh|test-plover.sh|test-puffin.sh|test-raven.sh|\
+		test-roadrunner.sh|test-robin.sh|test-roller.sh|test-roost.sh|\
+		test-sandpiper.sh|test-shearwater.sh|test-shrike.sh|test-siskin.sh|\
+		test-skylark.sh|test-stopover.sh|test-swift.sh|test-tanager.sh|\
+		test-tern.sh|test-toucan.sh|test-treecreeper.sh|test-tumbler.sh|\
+		test-turnstone.sh|test-violetear.sh|test-warbler.sh|test-waxbill.sh|\
+		test-waxwing.sh|test-weaver.sh|test-xmbird.sh) return 0 ;;
 		*) return 1 ;;
 	esac
 }

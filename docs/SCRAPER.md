@@ -2,8 +2,8 @@
 
 The goal, set on 2026-12-23: a scraper that is very simple and complete, as easy, responsive and quick for the person as we can make it. An app of our own, [added like any other](APPS.md), in no build and on no unit yet.
 
-**What a person does:** opens Manage > Content > Scraper. That is all. There is no account, no source to choose, no
-system to tick and no question about regions. Pictures appear on the screen as they arrive. B leaves at any moment
+**What a person does:** opens Manage > Content > Scraper. That is all. Nothing has to be chosen and no account is
+needed; who wants to choose presses START ([Settings](#settings)). Pictures appear on the screen as they arrive. B leaves at any moment
 and keeps everything so far, and opening it again goes on there. A card that is already done says so at once,
 without Wi-Fi.
 
@@ -98,7 +98,7 @@ left), get theirs the next time something else brings Wi-Fi up.
 
 - **The words**, all of them, are in [auto-words.h](../apps/scraper/auto-words.h). They are placeholders until the owner
   writes them.
-- **The setting** is `HOME/auto`, "on" or "off". The screen shows it as **Y AUTO PICTURES**, standing on ON. No file
+- **The setting** is `HOME/auto`, "on" or "off": **GET ART AUTOMATICALLY** on the settings page, standing on ON. No file
   means nobody was asked, and then nothing is fetched by itself.
 - **Asked once:** the welcome of a new card asks, with Yes chosen (not wired yet: nothing opens the welcome). Who was
   not asked there is asked the first time Wi-Fi comes on with new games on the card: the question shows between the
@@ -116,10 +116,56 @@ left), get theirs the next time something else brings Wi-Fi up.
   the radio stays on up to 60 s longer. On a computer (x86, not the handheld), killing it in the middle of a download held
   the game start for 0.19 ms (median; worst 3.0 ms, n=15). None of it is measured on a handheld.
 
+## Settings
+
+START on the app's screen, also in the middle of a run: the run stops, and starts over when the page is left.
+[settings.h](../apps/scraper/settings.h) holds the choices, one a line in `HOME/settings`.
+
+| Row | Values | |
+| --- | --- | --- |
+| SOURCES | a page of its own | [Sources](#sources) |
+| BOX ART | ON, OFF | |
+| SCREENSHOTS | OFF, ON | [Screenshots](#screenshots) |
+| DESCRIPTIONS | OFF, ON | From Arcade Database and IGDB, into `art_about.text`, plain ASCII, up to 399 letters. Looks that show details show it |
+| REGION | USA, EUROPE, JAPAN | Which release's picture a file that names no region gets (libretro) |
+| REPLACE OLD ART | NO, YES | YES fetches downloaded pictures again in the next whole run, then returns to NO. A person's own pictures always stay |
+| SYSTEMS | ALL, or one | |
+| GET ART AUTOMATICALLY | ON, OFF | [By itself](#by-itself) |
+
+The language of descriptions is English: neither source that gives them takes a language we use yet.
+
+## Sources
+
+Asked from the top down until one has the game. A moves a source (X for one that A signs in to), up and down carry it,
+A puts it down, Y turns it on or off.
+
+| Source | Needs | Gives | State |
+| --- | --- | --- | --- |
+| libretro | nothing | box, screenshot | the index in the package, [Matching](#matching) |
+| ScreenScraper | a developer login for this program, asked for on [their forum](https://www.screenscraper.fr/), only for free programs | | NOT YET: the owner has to ask |
+| TheGamesDB | an API key for this program, asked for on [their forum](https://forums.thegamesdb.net/) | | NOT YET: the owner has to ask |
+| [Arcade Database](https://adb.arcadeitalia.net/service_scraper.php) | nothing | flyer, else title screen; history | arcade systems, by the file's short name. One request at a time, credited on the page |
+| [IGDB](https://api-docs.igdb.com/) | the person's own Twitch Client ID and Secret | cover (JPEG), summary | free for non-commercial use |
+| SteamGridDB | the person's own API key | cover made by its users | |
+
+**The last three have never been asked for real.** They are written from the services' public descriptions and tested
+against stand-ins of our own; this computer can't reach them. The IGDB platform numbers in
+[online.h](../apps/scraper/online.h) are from memory and need checking against the real service.
+
+- An answer counts only when its title is the game's, word for word as matching compares them. No likeness, no
+  checksum.
+- One thread asks, one game at a time, 260 ms apart. A source that fails three times, or turns a sign-in down, is left
+  alone for the rest of the run; its games are tried next time. A refused sign-in shows SIGN IN AGAIN.
+- A game that no source had is noted in `HOME/asked` and not asked about again until a setting or sign-in changes.
+- **Sign-ins** are typed with the handheld's keyboard or sent from a phone ([bird-phone form](TRANSFER.md#wi-fi-for-a-job),
+  encrypted with the code on screen). They are kept in `HOME/accounts`, readable by the owner of the files only, and are
+  never printed. They are not encrypted on the card.
+- These services learn the titles of the games asked about. libretro learns only which pictures are fetched.
+
 ## Screenshots
 
 A second picture for each game, of the game in play. **Off unless somebody turns it on**: it takes card space.
-`SELECT SCREENSHOTS: ON` on the app's screen (`HOME/shots`). Switching starts the run over, which fetches only what is
+**SCREENSHOTS** on the settings page (`HOME/shots`). Switching starts the run over, which fetches only what is
 missing, and by itself runs fetch them too.
 
 They are libretro's `Named_Snaps` picture of the same name as the box, fetched the same way, so no account and nothing
@@ -171,12 +217,11 @@ the finished card in 0.15 s with no request at all. One picture takes 12 ms to m
 handheld will be several times slower, but with three makers the network should stay the limit.
 Nothing runs once the app is closed.
 
-The package is 7 MB: a static program of 1.2 MB, the index and a list of certificates.
+The package is 7 MB: a static program, the index and a list of certificates (measured before JPEG was added).
 
 ## Left out on purpose
 
-- **ScreenScraper and TheGamesDB.** They need an account or a developer key, and count requests. They would add texts,
-  ratings and pictures for systems libretro lacks. A later second source if the owner wants to ask for a key.
+- **MobyGames** (its API is paid for) and **LaunchBox** (one file of everything, too large to carry).
 - **Clips and logos.** Large, and nothing here would show them.
 - **An image service that shrinks pictures first.** It would cut the download by about nine tenths, but a third party would
   see every request and could stop at any time.
@@ -207,6 +252,9 @@ Not in any build. Once the app format and `bird-phone` are on a unit:
 8. **S8** By itself, including the time from A to a game's first picture while it downloads: add a game, open File sharing and leave, then open Radio or Updates. The question comes once.
    Answer Yes, add another, bring Wi-Fi up again: its picture appears. Start a game while it fetches: it starts as fast
    as ever and `bird-scope` shows nothing of the scraper left.
+
+9. **S9** Settings and sources: sign in to IGDB and SteamGridDB by phone and by keyboard, move IGDB to the top, turn
+   DESCRIPTIONS on, run on one system. Note which games get a picture and a description, and whether any is wrong.
 
 Rejected if: a button press waits for a download, Wi-Fi stays on afterwards, or a game shows another game's picture.
 
