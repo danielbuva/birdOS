@@ -1,0 +1,26 @@
+PulseAudio client: its own thread at real-time 5, so a busy game does not break its own sound
+(docs/SCHEDULING.md#sound-under-load). Covers every program that uses Pulse: SDL games, ports, PPSSPP.
+
+--- a/src/pulse/thread-mainloop.c
++++ b/src/pulse/thread-mainloop.c
+@@ -24,6 +24,7 @@
+ 
+ #ifndef OS_IS_WIN32
+ #include <pthread.h>
++#include <sched.h>
+ #endif
+ 
+ #include <signal.h>
+@@ -80,6 +81,12 @@
+     sigset_t mask;
+     sigset_t prev_mask;
+     struct sigaction sa;
++    /* birdOS: every piece of sound passes through this thread twice. At normal priority it
++     * waits behind a busy game's threads for longer than a piece lasts, and the sound
++     * breaks. Children start at normal priority. Not allowed to: as before. */
++    const struct sched_param param = { .sched_priority = 5 };
++
++    (void) pthread_setschedparam(pthread_self(), SCHED_RR | SCHED_RESET_ON_FORK, &param);
+ 
+     sigfillset(&mask);
+ 

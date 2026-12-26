@@ -32,8 +32,12 @@ for key in ("req", "frag", "quantum"):
     assert re.search(rf"pulse\.min\.{key}\s*=\s*128/48000", conf), key
 # The fixes no release has, and the smaller tables, must reach the build and its fingerprint.
 compose = (SYSTEM / "compose.sh").read_text()
-for name in ("pipewire-alloca.patch", "pipewire-midi.patch", "pipewire-tables.patch"):
+for name in ("pipewire-alloca.patch", "pipewire-midi.patch", "pipewire-tables.patch", "pulse-thread.patch"):
     assert (SYSTEM / name).is_file() and compose.count(name) == 2, name
+# Both ends of a Pulse program's sound run at one priority (docs/SCHEDULING.md#sound-under-load).
+ends = [re.search(p, (SYSTEM / name).read_text())[1] for name, p in (
+    ("pulse-thread.patch", r"\.sched_priority = (\d+)"), ("bird-audio.c", r"#define PULSE_PRIORITY (\d+)"))]
+assert ends == ["5", "5"], ends
 assert conf.count("{") == conf.count("}") and conf.count("[") == conf.count("]")
 
 header = (SYSTEM / "bird-audio.h").read_text()
