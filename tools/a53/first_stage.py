@@ -21,6 +21,17 @@ def profile_name(digest):
                 "unreviewed")
 
 
+def barriers(hits, word):
+    """DMB, DSB and ISB that ran. readl and writel hide one each, and no instruction count prices them."""
+    kinds = {4: "dsb", 5: "dmb", 6: "isb"}
+    counts = dict.fromkeys(kinds.values(), 0)
+    for pc, times in hits.items():
+        code = word(pc)
+        if code & 0xfffff01f == 0xd503301f and code >> 5 & 7 in kinds:
+            counts[kinds[code >> 5 & 7]] += times
+    return counts
+
+
 def split_work(visits, delays, first_request):
     """Split the same replay at entry to the block reader, before any sectors."""
     if first_request is None:
@@ -112,6 +123,8 @@ def measure(folder, mode="4x50", busy=0):
             self.words = 0
             self.delays = []
             self.first_request = None
+            # With fixed places the loader reads by itself, without U-Boot's image format.
+            self.request_at = self.sym["mmc_bread" if self.fixed else "h_spl_load_read"]
             self.setup_commands = self.setup_clocks = 0
             self.stores = {}
             for name, dest in sd.DIRECT:
@@ -135,7 +148,7 @@ def measure(folder, mode="4x50", busy=0):
             super().udelay()
 
         def visit(self, cpu, pc, size, data):
-            if self.first_request is None and pc == self.sym["h_spl_load_read"]:
+            if self.first_request is None and pc == self.request_at:
                 self.first_request = sum(self.hits.values()), len(self.delays)
             self.hits[pc] += 1
 
@@ -151,6 +164,8 @@ def measure(folder, mode="4x50", busy=0):
             super().command(cmd)
 
     pkg = Package(folder)
+    items = folder / "items"
+    pkg.landed = items.is_file() and "spl:card-landed" in items.read_text()
     blob = pkg.spl + pkg.fit
     placement = import_module("fel-image").check(blob)
     if "bird_spl_record" in pkg.sym:
@@ -170,12 +185,16 @@ def measure(folder, mode="4x50", busy=0):
     report = summarize(boot.hits, elf["functions"], sum(n for _, n in boot.transfers),
                        boot.words, boot.delays, boot.dma.bytes if boot.dma else 0,
                        sum(n for _, n, _, _ in boot.dma.tables) if boot.dma else 0)
+    report["barriers"] = barriers(boot.hits, lambda pc: int.from_bytes(pkg.spl[pc - BASE:pc - BASE + 4], "little"))
     report.update(split_work(report["pc_visits"], boot.delays, boot.first_request))
     report.update(image_work(boot.images, boot.stores, report["sectors"],
                              placement["spl_copied_bytes"], mode))
     return dict(loader=hashlib.sha256(blob).hexdigest(), elf=elf["sha256"],
                 spl_profile=profile_name(elf["sha256"]), bl31=bl31_hash,
                 bl31_profile=profile_name(bl31_hash), **notices,
+                # A loader that goes on with the boot ROM's session does less than this: its card is
+                # ready, at 25 MHz and without ACMD41. This replay starts the card anew, its way out.
+                keeps_rom_session="bird_session" in pkg.sym,
                 acmd41_busy_replies=busy, setup_commands=boot.setup_commands,
                 setup_frame_clocks=boot.setup_clocks,
                 text_bytes=elf["bytes"], used_bytes=pkg.used, pad_bytes=SIZE - pkg.used,
