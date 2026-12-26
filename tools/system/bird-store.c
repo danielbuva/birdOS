@@ -1,4 +1,4 @@
-/* The birdOS app store (docs/APPS.md): Manage > Software > Applications.
+/* The birdOS app store (docs/APPS.md): Settings > Applications.
  *
  * Without arguments it is the screen. With them it does one thing, for tests
  * and the developer link. Nothing of it runs while it is closed. */

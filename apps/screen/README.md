@@ -1,7 +1,7 @@
 # Screen colors
 
 Night light, color styles and a screen darker than the lowest brightness step.
-**Manage > Hardware > Display > Screen colors** once the app is added.
+**Settings > Screen & sound > Screen colors** once the app is added.
 
 State: tested on a computer. In no build, on no unit. **No handheld register has been read yet**, so whether the
 panel's color unit answers on this chip is the first thing to check (S1).

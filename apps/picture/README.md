@@ -2,7 +2,7 @@
 
 Shape, size and sharpness of the picture for each system or for all at once, and a
 [frame and screen effect](../../docs/PICTURE_FRAMES.md) for all games, a system or one game.
-**Manage > Hardware > Display > Game picture** once the app is added.
+**Settings > Games > Game picture** once the app is added.
 
 State: tested on a computer. In no build, on no unit. Every build already reads the first three settings when a
 game starts. FRAME and EFFECT need a RetroArch built with `bird-frame.patch`.

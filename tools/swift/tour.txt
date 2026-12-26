@@ -81,7 +81,6 @@
 1100 p 11-manage
 500 d
 500 d
-500 d
 600 a
 1100 p 12-appearance
 500 d

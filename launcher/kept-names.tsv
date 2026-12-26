@@ -99,12 +99,12 @@ row	create-art
 row	create-music
 row	create-writing
 row	manage-appearance
-row	manage-appearance-clips
-row	manage-appearance-haptics
+row	manage-appearance-clips	the row is gone; nothing is released, so at most a hidden row shows again
+row	manage-appearance-haptics	moved to manage-screen-haptics; nothing is released, so at most a hidden row shows again
 row	manage-appearance-picture
 row	manage-appearance-pictures
 row	manage-appearance-saver
-row	manage-appearance-sound
+row	manage-appearance-sound	moved to manage-screen-sound; nothing is released, so at most a hidden row shows again
 row	manage-appearance-themes
 row	manage-appearance-tiles
 row	manage-appearance-tiles-1	home-tiles is unchanged; Home tiles is now arranged on Home itself
@@ -116,49 +116,86 @@ row	manage-appearance-tiles-6	home-tiles is unchanged; Home tiles is now arrange
 row	manage-appearance-tiles-7	home-tiles is unchanged; Home tiles is now arranged on Home itself
 row	manage-appearance-tiles-8	home-tiles is unchanged; Home tiles is now arranged on Home itself
 row	manage-appearance-tiles-9	home-tiles is unchanged; Home tiles is now arranged on Home itself
-row	manage-content
-row	manage-content-ahead
-row	manage-content-ds3d
-row	manage-content-recent
-row	manage-content-saves
-row	manage-content-saves-import
-row	manage-hardware
-row	manage-hardware-battery
-row	manage-hardware-battery-left
-row	manage-hardware-battery-light
-row	manage-hardware-battery-limit
-row	manage-hardware-battery-passthrough
-row	manage-hardware-battery-plugin
-row	manage-hardware-battery-power
-row	manage-hardware-controls
-row	manage-hardware-controls-pad
-row	manage-hardware-controls-style
-row	manage-hardware-display
-row	manage-hardware-display-dimming
-row	manage-hardware-sleep
-row	manage-hardware-sleep-auto
-row	manage-hardware-sleep-off
-row	manage-hardware-sleep-resume
-row	manage-hardware-tester
+row	manage-applications
+row	manage-applications-emulators
+row	manage-battery
+row	manage-battery-auto
+row	manage-battery-left
+row	manage-battery-light
+row	manage-battery-limit
+row	manage-battery-off
+row	manage-battery-passthrough
+row	manage-battery-plugin
+row	manage-battery-resume
+row	manage-content	moved to manage-games; nothing is released, so at most a hidden row shows again
+row	manage-content-ahead	moved to manage-games-ahead; nothing is released, so at most a hidden row shows again
+row	manage-content-ds3d	moved to manage-games-ds3d; nothing is released, so at most a hidden row shows again
+row	manage-content-recent	moved to manage-games-recent; nothing is released, so at most a hidden row shows again
+row	manage-content-saves	moved to manage-games-saves; nothing is released, so at most a hidden row shows again
+row	manage-content-saves-import	moved to manage-games-saves-import; nothing is released, so at most a hidden row shows again
+row	manage-controls
+row	manage-controls-pad
+row	manage-controls-style
+row	manage-controls-tester
+row	manage-games
+row	manage-games-ahead
+row	manage-games-ds3d
+row	manage-games-language
+row	manage-games-power
+row	manage-games-recent
+row	manage-games-saves
+row	manage-games-saves-import
+row	manage-hardware	moved to manage-controls; nothing is released, so at most a hidden row shows again
+row	manage-hardware-battery	moved to manage-battery; nothing is released, so at most a hidden row shows again
+row	manage-hardware-battery-left	moved to manage-battery-left; nothing is released, so at most a hidden row shows again
+row	manage-hardware-battery-light	moved to manage-battery-light; nothing is released, so at most a hidden row shows again
+row	manage-hardware-battery-limit	moved to manage-battery-limit; nothing is released, so at most a hidden row shows again
+row	manage-hardware-battery-passthrough	moved to manage-battery-passthrough; nothing is released, so at most a hidden row shows again
+row	manage-hardware-battery-plugin	moved to manage-battery-plugin; nothing is released, so at most a hidden row shows again
+row	manage-hardware-battery-power	moved to manage-games-power; nothing is released, so at most a hidden row shows again
+row	manage-hardware-controls	moved to manage-controls; nothing is released, so at most a hidden row shows again
+row	manage-hardware-controls-pad	moved to manage-controls-pad; nothing is released, so at most a hidden row shows again
+row	manage-hardware-controls-style	moved to manage-controls-style; nothing is released, so at most a hidden row shows again
+row	manage-hardware-display	moved to manage-screen; nothing is released, so at most a hidden row shows again
+row	manage-hardware-display-dimming	moved to manage-screen-dimming; nothing is released, so at most a hidden row shows again
+row	manage-hardware-sleep	moved to manage-battery; nothing is released, so at most a hidden row shows again
+row	manage-hardware-sleep-auto	moved to manage-battery-auto; nothing is released, so at most a hidden row shows again
+row	manage-hardware-sleep-off	moved to manage-battery-off; nothing is released, so at most a hidden row shows again
+row	manage-hardware-sleep-resume	moved to manage-battery-resume; nothing is released, so at most a hidden row shows again
+row	manage-hardware-tester	moved to manage-controls-tester; nothing is released, so at most a hidden row shows again
 row	manage-network
 row	manage-network-bluetooth
 row	manage-network-wifi
 row	manage-players
-row	manage-software
-row	manage-software-emulators
-row	manage-software-updates
-row	manage-storage
-row	manage-storage-cards
+row	manage-screen
+row	manage-screen-dimming
+row	manage-screen-haptics
+row	manage-screen-sound
+row	manage-software	moved to manage-applications; nothing is released, so at most a hidden row shows again
+row	manage-software-emulators	moved to manage-applications-emulators; nothing is released, so at most a hidden row shows again
+row	manage-software-updates	moved to manage-system-updates; nothing is released, so at most a hidden row shows again
+row	manage-storage	moved to manage-system-storage; nothing is released, so at most a hidden row shows again
+row	manage-storage-cards	moved to manage-system-storage-cards; nothing is released, so at most a hidden row shows again
 row	manage-system
-row	manage-system-code
-row	manage-system-diagnostics
-row	manage-system-diagnostics-report
-row	manage-system-gamelanguage
-row	manage-system-information
-row	manage-system-information-licenses
-row	manage-system-information-reserve
+row	manage-system-about
+row	manage-system-about-licenses
+row	manage-system-about-reserve
+row	manage-system-code	moved to manage-system-menulock-code; nothing is released, so at most a hidden row shows again
+row	manage-system-diagnostics	moved to manage-system-report; nothing is released, so at most a hidden row shows again
+row	manage-system-diagnostics-report	moved to manage-system-report; nothing is released, so at most a hidden row shows again
+row	manage-system-gamelanguage	moved to manage-games-language; nothing is released, so at most a hidden row shows again
+row	manage-system-information	moved to manage-system-about; nothing is released, so at most a hidden row shows again
+row	manage-system-information-licenses	moved to manage-system-about-licenses; nothing is released, so at most a hidden row shows again
+row	manage-system-information-reserve	moved to manage-system-about-reserve; nothing is released, so at most a hidden row shows again
 row	manage-system-language
-row	manage-system-lock
+row	manage-system-lock	moved to manage-system-menulock-mode; nothing is released, so at most a hidden row shows again
+row	manage-system-menulock
+row	manage-system-menulock-code
+row	manage-system-menulock-mode
+row	manage-system-report
+row	manage-system-storage
+row	manage-system-storage-cards
+row	manage-system-updates
 row	play-ports
 row	play-ports-installed
 row	play-ports-portmaster
@@ -181,7 +218,7 @@ setting	button-style colour
 setting	button-style no-letters
 setting	button-style purple
 setting	ds-3d sharper
-setting	game-clips on
+setting	game-clips on	pictures has the choice video; off unless chosen, on no handheld
 setting	game-language off
 setting	haptics light
 setting	haptics medium
@@ -217,6 +254,7 @@ setting	off-after 60
 setting	pictures behind
 setting	pictures off
 setting	pictures rows
+setting	pictures video
 setting	plug-in off
 setting	plug-in on
 setting	power-mode performance

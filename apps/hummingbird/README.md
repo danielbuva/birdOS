@@ -24,7 +24,7 @@ Inside a root the buttons do what they do in the plain menu.
 ## The charms
 
 Play a heart, Listen headphones, Read a book, Watch a clapperboard, Create a paint palette, Tools a key, Recent a
-pocket watch, Manage a daisy, Quit a moon and star. Favorites is a gold star, Collections a butterfly, any other
+pocket watch, Settings a daisy, Quit a moon and star. Favorites is a gold star, Collections a butterfly, any other
 tile a cut stone. A game without a picture leaves the root's charm and name beside the list.
 
 ## What moves

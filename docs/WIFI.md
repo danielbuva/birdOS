@@ -15,7 +15,7 @@ Wi-Fi stays in the configurator's `hidden` list
 
 ## What a person does
 
-1. Manage > Network > Wi-Fi. The line above the list says what the handheld is on: "Connected to ...", "Connecting..."
+1. Settings > Network > Wi-Fi. The line above the list says what the handheld is on: "Connected to ...", "Connecting..."
    or "Not connected". The screen says "Looking for networks" while the radio starts, then adds nearby networks as they
    are found: the connected one first, then by signal. The highlight stays on its network while the list grows, and a
    network can be picked before the scan has ended. Networks are marked CONNECTED, SAVED or OPEN. Enterprise (802.1X),
@@ -66,7 +66,7 @@ NetworkManager, the resolver and the clock service resident, also while a game r
 
 | Part | Where | What it does |
 | --- | --- | --- |
-| Menu entry | `launcher/bird-launcher.c` | Manage > Network > WI-FI ([the tree](MENU.md)), Tools > WI-FI up to build 15. Exits with action 21 |
+| Menu entry | `launcher/bird-launcher.c` | Settings > Network > WI-FI ([the tree](MENU.md)), Tools > WI-FI up to build 15. Exits with action 21 |
 | Supervisor | `kernel/rocknix/stock-root/supervisor.sh` `run_wifi` | Runs `bird-input-tester --wifi`, then `bird-network.sh stop` (which keeps Wi-Fi that is switched on). Returns at once on a card without NetworkManager |
 | Screen | `launcher/bird-wifi-screen.h`, inside `bird-input-tester` | List, keyboard, messages. Runs `bird-network.sh` and reads its one answer |
 | List | `launcher/bird-wifi-radio.h`, inside the same program | Asks the kernel for scans over nl80211, without iwd, NetworkManager or `iw`. Channels 1, 6 and 11 first, then the other 2.4 GHz and non-DFS 5 GHz ones, then 12, 13 and DFS |
@@ -221,7 +221,7 @@ changes that for one card.
 - **A Wi-Fi-less card.** Wi-Fi is in the base today. The plan to make it a
   part a card can leave out is W1 to W3 in
   [OPTIONAL_HARDWARE](OPTIONAL_HARDWARE.md). Until then, `run_wifi` returns
-  straight to the menu on a card without NetworkManager, as Manage > Network > Bluetooth
+  straight to the menu on a card without NetworkManager, as Settings > Network > Bluetooth
   does without its program; that plan asks both screens to say the feature
   isn't on this card instead. The screen and script live on BIRD, where they
   cost the bytes above on every card.
@@ -241,7 +241,7 @@ changes that for one card.
   scripted presses and a fake helper, checks the arguments, that the password
   goes only to stdin, the keyboard covers every printable character, and the
   AArch64 builds with and without Wi-Fi.
-- `test-launcher-runtime-c.sh`: Manage > Network > Wi-Fi hands off action 21.
+- `test-launcher-runtime-c.sh`: Settings > Network > Wi-Fi hands off action 21.
 
 ## On simulated radios
 
@@ -259,7 +259,7 @@ built from source (the handheld has 1.51.4 and 3.0), this script as it is. Guest
 
 ## Needs C (or B)
 
-1. Manage > Network > Wi-Fi in the first build with the fix: the first names appear within
+1. Settings > Network > Wi-Fi in the first build with the fix: the first names appear within
    about 2 s and the list fills while it is on screen.
 2. Join a WPA2 network, once picked within 2 s of opening the screen, then a wrong password (message, the old profile
    still in `system-connections`, also for a network that is already saved), then an open network if one is near.

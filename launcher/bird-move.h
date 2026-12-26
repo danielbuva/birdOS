@@ -156,7 +156,7 @@ static __attribute__((noinline, minsize)) void move_light(u32 at) {
         selection = at;
 }
 
-/* Y > Move picks up at once and ends when put down. From Manage > Home tiles
+/* Y > Move picks up at once and ends when put down. From Settings > Home tiles
  * nothing is held yet, and B leaves. */
 static void move_start(int hold) {
     move_mode = MOVE_ARRANGING;

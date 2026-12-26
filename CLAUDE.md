@@ -168,7 +168,7 @@ only what the task needs:
 | From one game straight to another without the menu (Menu held, Select tapped), off until C has tried it | [GAME_SWITCH](docs/GAME_SWITCH.md) |
 | The last 30 seconds of a game as a video: recorder, encoder driver, saver, what C must find first | [CLIPS](docs/CLIPS.md) |
 | Bluetooth switch, pairing and controllers | [BLUETOOTH](docs/BLUETOOTH.md) |
-| Wi-Fi: Manage > Network > Wi-Fi, saved networks, the network stack | [WIFI](docs/WIFI.md) |
+| Wi-Fi: Settings > Network > Wi-Fi, saved networks, the network stack | [WIFI](docs/WIFI.md) |
 | How birdOS itself should play games: menu, game, sound and saves as one design (proposal) | [PLAYING_GAMES](docs/PLAYING_GAMES.md) |
 | Play-time tuning, power modes, how play is measured; what is changed in each emulator; Saturn | [gaming stack](docs/GAMING_STACK.md), [emulators](docs/EMULATORS.md), [Saturn](docs/SATURN.md) |
 | The small player for light consoles (off): what it lacks, its tests | [player](apps/player/README.md) |

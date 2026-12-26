@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Manage > Software > Add or delete (docs/CHOICES.md).
+"""Settings > Applications > Emulators (docs/CHOICES.md).
 
 emulators.py RELEASE_DIR    the running build's folder on BIRD
 
@@ -153,7 +153,7 @@ def change(screen, release_dir, action, name, title):
     if status == 0:
         return True
     if status == WAITING:
-        screen.tell("KEEP THE UPDATE FIRST", "Open Manage, Software, Updates and keep it or go back.")
+        screen.tell("KEEP THE UPDATE FIRST", "Open Settings, System, Software update and keep it or go back.")
     elif status == NO_FILE:
         screen.tell("NO UPDATE FILE", "Put the update file of this version on the card, then add it again.")
     else:

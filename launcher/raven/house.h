@@ -422,7 +422,7 @@ static __attribute__((noinline)) void rv_room(int x, int y, u32 root, int lit, i
         rv_small_frame(x + 30, y + 13, root);
         rv_small_frame(x + 50, y + 13, root + 5U);
         break;
-    case 8U: /* MANAGE, the study */
+    case 8U: /* SETTINGS, the study */
         RV_DRAW(x + 6, y + 22, rv_desk);
         RV_DRAW(x + 52, y + 13, rv_keys);
         break;
