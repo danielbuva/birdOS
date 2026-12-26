@@ -1,5 +1,7 @@
 # Deep sleep
 
+A deeper sleep than the one birdOS uses today. It would save battery, but waking up would take longer.
+
 **Source and host only, 2026-12-22.** No loader with deep sleep has been written
 to a card or started on a unit, and the owner has approved none. No normal
 build makes one. `bird-standby` knows how to use deep sleep, but does nothing

@@ -4,7 +4,7 @@ What a bad file, a bad update, or someone on the same Wi-Fi or in Bluetooth
 range could do to a handheld, its saves and a person's passwords. Reviewed
 2026-12-24 on a computer: by reading, by feeding the parsers damaged input, and
 with a failing test for a fault where one fits. Nothing here was tried on a
-handheld, and no fix below is in an installed build: they arrive with build 20.
+handheld. The fixes below are in build 20 and later.
 
 One fact shapes everything: birdOS runs its programs as root. Only the web
 browser, the name resolver and the clock service have accounts of their own. A

@@ -186,7 +186,7 @@ function key(name) {
   else if (name === 'a') play('open');
   else if (name === 'b') play('back');
   if (name === 'b' && pressed.at(-1) === 'a') pressed.pop(); else pressed.push(name);
-  if (pressed.length > 40) pressed = [];
+  if (pressed.length > 400) pressed = [];
   press(name);
 }
 function opened() { pressed.pop(); say('That would open it on the handheld. The menu comes back by itself.'); }
@@ -446,7 +446,10 @@ for (const part of document.querySelectorAll('.stage, .mk-view .base')) {
 for (const n of ['pointerup', 'pointercancel']) addEventListener(n, () => { holding = false; }, true);
 document.addEventListener('selectstart', (e) => { if (holding) e.preventDefault(); });
 for (const b of document.querySelectorAll('[data-tab]')) b.addEventListener('click', () => show(b.dataset.tab));
-for (const b of document.querySelectorAll('[data-key]')) b.addEventListener('click', () => key(b.dataset.key));
+// The D-pad and the face buttons answer as they go down (pad.js). The keyboard only clicks them.
+for (const c of document.querySelectorAll('.mk-view .dpad, .mk-view .faces'))
+  birdPad(c, (name, down) => { if (down) key(name); }, (name) => ['up', 'down', 'left', 'right'].includes(name));
+for (const b of document.querySelectorAll('[data-key]')) b.addEventListener('click', (e) => { if (!e.detail || b.closest('.more-keys')) key(b.dataset.key); });
 for (const b of document.querySelectorAll('[data-go]')) b.addEventListener('click', () => { pressed = b.dataset.go ? b.dataset.go.split(',') : []; build(); });
 const KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', Enter: 'a', Backspace: 'b', x: 'x', y: 'y' };
 $('screen').addEventListener('keydown', (e) => { if (KEYS[e.key]) { e.preventDefault(); key(KEYS[e.key]); } });

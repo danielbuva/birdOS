@@ -4,7 +4,7 @@ What runs between Select+Start in a game and a usable menu, what was cut on
 2026-12-21, and what other owners could cut next. Written from source and
 host tests. The changes are **installed since build 12**, where a Game Boy game
 reaches the menu 111 ms after the exit helper starts (baseline).
-A second round, 2026-12-24, is on `main` for the build after 19: [counted and cut again](#counted-again-2026-12-24).
+A second round, 2026-12-24, is in build 20 and later: [counted and cut again](#counted-again-2026-12-24).
 
 ## The path today
 
@@ -91,12 +91,12 @@ trace [below](#where-retroarch-spends-its-exit).
    waits for it where it did before.
 
 3. **RetroArch sees the request one picture sooner, 16 ms, in every system with a drawing thread** (GBA, PlayStation, arcade and all others
-   without the short queue; for the build after 21, in no build yet). It asked only the display, and there the thread answers after its next picture. A game that
+   without the short queue; in build 22 and later). It asked only the display, and there the thread answers after its next picture. A game that
    drew nothing at that moment never heard the request, was killed after 4 s and lost its place. Seen on C with a kept GBA song, 5 of 5. Now the
    request itself counts (`bird-early.patch`). [check-quit.c](../tools/system/check-quit.c) on a computer: 1 picture later before, 0 now,
    and never against 0 with nothing drawn. Owed on C: the exits of a GBA, a PlayStation and an arcade game against 21.
 4. **RetroArch puts the menu's picture back before it takes its own away**, on every exit ([bird-leave.patch](../tools/system/bird-leave.patch),
-   for the build after 21, in no build yet). In RetroArch's own order the panel loses its picture first: black for a refresh, and a refresh of
+   in build 22 and later). In RetroArch's own order the panel loses its picture first: black for a refresh, and a refresh of
    waiting. It frees everything as before, only later, so nothing else changes.
    Expected: no black and the menu 17 ms sooner. Owed on C: [step 9](#needs-c).
 
@@ -147,7 +147,7 @@ TERM to the end of the process, median of 8 exits (range). Not a device result.
 | Neo Geo, Metal Slug | 12.7 (11.1 to 13.4) | 7.4 (6.4 to 8.9) |
 
 - **The names of 24,858 games** are over half of the difference. FBNeo allocates them one by one at start. On leaving it frees them one by one
-  (2.5 ms) and the C library then joins the pieces (2.7 ms). `fbneo-start.patch` (d252fe53, on the gaming branch, in no build) never
+  (2.5 ms) and the C library then joins the pieces (2.7 ms). `fbneo-start.patch` (in build 20 and later) never
   allocates them. The freeing alone is 12 million instructions and 99,000 cache misses in a simulated 512 KB cache, so the handheld pays
   many times the host's figure. How many is not known.
 - **The rest that the host sees** is small: freeing the game's memory, writing its settings and high scores, unloading the core, one checksum.
@@ -272,7 +272,7 @@ every exit now starts this process, which so far only a saved state did.
 A, build 17 with this `bird-scope`, against its own, 2026-12-24, medians: exit to menu 121 ms against 122 for a Game Boy game and
 282 against 278 for an arcade game, a game started right after leaving another no slower, and a restart from the menu
 after 0.3 s no slower. Both volumes were synced 1.5 to 2.8 s after the exit, before that 5.7 to 6.9 s. With little to
-write the sync takes up to 15 ms. In no build yet.
+write the sync takes up to 15 ms. In build 20 and later.
 
 **ScummVM.** Select, the first button of the chord, opens ScummVM's on-screen keyboard, and that keyboard kept the
 one quit event for itself. The game's main loop asks for the quit another way and ended, 1.6 s later, but an opening
@@ -379,7 +379,7 @@ measure what is left first.
    record must be gone.
 7. Read `content-exit-latest.log` after each. It must hold the request, the
    signal and `state=empty`.
-8. The build after 19, against 19: step 1's ten runs again. The gap from the chord to `provider` shows the shell's end.
+8. Build 20 or later, against 19: step 1's ten runs again. The gap from the chord to `provider` shows the shell's end.
    The probe uses `bird-scope exit` when the build has it.
 9. The new RetroArch against the last build's, each with and without `touch /run/bird/quick-close`, alternating, ten exits each: a Game Boy, an N64 and an arcade
    game, 60 Hz and one at 50 ([`run.sh exits`](../tools/a53/gaming-trial/README.md), which also says how long the panel had no picture). `black` must be 0 with the new

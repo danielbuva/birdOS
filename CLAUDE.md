@@ -137,7 +137,6 @@ only what the task needs:
 | Could the loader show a working menu, or only its background, before Linux? No, and why (study) | [MENU_BEFORE_LINUX](docs/MENU_BEFORE_LINUX.md) |
 | Who waits for whom between the usable menu and applications, when a person could first need each step, and ranked changes (study) | [APPS_READY_PATH](docs/APPS_READY_PATH.md) |
 | From A on a game to its first picture, piece by piece, with ranked ideas (study, checked against the recordings) | [GAME_LAUNCH](docs/GAME_LAUNCH.md) |
-| BaseOS's start beside ours, every idea judged | [BASEOS_BOOT](docs/BASEOS_BOOT.md) |
 | DSperate as a replacement for DraStic | [DSPERATE](docs/DSPERATE.md) |
 | Kept code: a Dreamcast game's hot paths translated again across blocks, proven equal and kept on the card (experiment, stopped, off) | [KEPT_CODE](docs/KEPT_CODE.md), [its tools](tools/a53/kept/README.md) |
 | Who loads each file in SYSTEM, with a first verdict | [load map](docs/COMPONENTS.md#load-map) |
@@ -183,6 +182,7 @@ only what the task needs:
 | Is a newer Mesa worth it on the Mali-G31? | [MESA](docs/MESA.md) |
 | How a picture gets from a program to the GPU, and the shorter way (off) | [MESA_UPLOAD](docs/MESA_UPLOAD.md) |
 | The graphics driver built from counts of real drawing: numbers, the switch (off), new counts | [MESA_COUNTED](docs/MESA_COUNTED.md) |
+| Eight drawing faults of the graphics driver, repaired (off), with a picture test for each | [MESA_REPAIRS](docs/MESA_REPAIRS.md) |
 | Software games on the display plane, without the GPU (experiment) | [PLANE_DISPLAY](docs/PLANE_DISPLAY.md) |
 | Films on the H700 video decoder (experiment) | [VIDEO_DECODE](docs/VIDEO_DECODE.md) |
 | How the Cortex-A53 runs code: pairing, delays, branches, caches, and what it changed | [CORTEX_A53](docs/CORTEX_A53.md) |
@@ -234,7 +234,7 @@ don't copy its content back. A page that explains how something works stays here
   check active sessions, mounts, unique work and reproduction inputs.
   Use targeted cleanup, never a global prune.
 - Keep only backups with a current recovery purpose. Rarely used copies
-  may live on `/Volumes/blue`. Verify the volume and copied bytes before
+  may live on an external disk (the private handoff note names it). Verify the volume and copied bytes before
   removing local copies. Keep required on-hand recovery files available
   during device work. Retire superseded copies once replacement is verified.
 
@@ -320,7 +320,7 @@ CI also compiles the C we ship with GCC 14 for AArch64 and a recent clang,
 warnings as errors: `tools/compilers/check.py gcc|clang`.
 
 For B and C use the identity-checking wrappers in the private device lab
-guide. They call `bird-usb.sh` and `bird-bench.py`. Keep C open.
+guide. They call `bird-usb.sh` and `bird-bench.py`.
 
 ```sh
 tools/system/build.sh check      # independent system stages, see its README

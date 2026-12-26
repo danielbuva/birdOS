@@ -133,6 +133,8 @@ input[type="text"], input[type="search"], select { min-height: 3rem; padding: .5
    magnifier, flashes or zooms. Text everywhere else is still selected as usual. */
 .console, .base, .stage { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 .bezel, .base { touch-action: manipulation; }
+/* A finger on the D-pad or the face buttons, or between them, never moves the page (pad.js). */
+.base .dpad, .base .faces, .base .dpad button, .base .faces button { touch-action: none; }
 .screen img { -webkit-user-drag: none; }
 .says { max-width: 30rem; min-height: 9rem; margin: 1rem auto 0; text-align: center; }
 #says-text b { display: block; font-size: 1.1875rem; }

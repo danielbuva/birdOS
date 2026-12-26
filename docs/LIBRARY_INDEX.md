@@ -1,5 +1,7 @@
 # Library index: any card, any files
 
+How the menu finds the games, music, videos and books on any card without slowing down the start.
+
 Why it changed: the launcher's catalog used to be generated from one card on
 a Mac and compiled into the launcher, so the menu only ever showed that card's
 files. That kept boot fast (no scan, browse before storage mounts), but a

@@ -117,7 +117,6 @@ SHOWS BOX ART NEXT TO THE LIST	КАРТИНКА СПРАВА ОТ СПИСКА
 SHOWS BOX ART BEHIND THE LIST	КАРТИНКА ЗА СПИСКОМ
 SHOWS SMALL BOX ART BY EVERY NAME	МАЛЕНЬКАЯ У КАЖДОГО
 SHOWS THE LIST WITHOUT BOX ART	ТОЛЬКО СПИСОК
-SWAPS PLACES IF IT HAS A TILE	МЕНЯЕТ МЕСТАМИ
 #
 # What the menu says besides its rows
 LOADING	ЗАГРУЗКА
@@ -179,17 +178,10 @@ RANDOM	СЛУЧ
 ADD	ДОБ
 REMOVE	УДАЛ
 NEW COLLECTION	НОВАЯ ПОДБОРКА
-MOVE EARLIER	РАНЬШЕ
-MOVE LATER	ПОЗЖЕ
+MOVE	ПЕРЕМЕСТИТЬ
+A PICK UP, B FINISH	A ВЗЯТЬ, B ГОТОВО
+A PUT DOWN, B PUT BACK	A ПОЛОЖИТЬ, B ВЕРНУТЬ
 FINISHED	ПРОЙДЕНО
-1	1
-2	2
-3	3
-4	4
-5	5
-6	6
-7	7
-8	8
 EMULATOR	ЭМУЛЯТОР
 AS SYSTEM	КАК СИСТЕМА
 DEFAULT	ОБЫЧНОЕ

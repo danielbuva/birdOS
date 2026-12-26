@@ -21,7 +21,7 @@ stays the plan. Numbers are ms after Linux starts. **M** measured on A, **S** a 
 ## The line today
 
 A, eight starts from memory, medians, most within 5 ms: build 15's early archive with the kernel and start-up of the build after 16. The raw files are
-`A-three/*-TN` in the Mac's device lab. Card bytes are from build 15 in the emulator (G). At 23.8 MB/s, 100 KB take 4 ms.
+`A-three/*-TN` in our private device lab. Card bytes are from build 15 in the emulator (G). At 23.8 MB/s, 100 KB take 4 ms.
 
 | From | Step | ms, M | Card reads, G | What it really needs | On main, E |
 | ---: | --- | ---: | ---: | --- | ---: |
@@ -125,7 +125,7 @@ The owner's idea of 2026-12-23. One table, not a scheduler: the order is fixed w
 
 ### How quickly people really press
 
-The menu has always logged each step, so no new run was needed. The Mac keeps logs of 256 starts of our handhelds, most from before December 11, the newest from build 13. In 103
+The menu has always logged each step, so no new run was needed. We have logs of 256 starts of our handhelds, most from before December 11, the newest from build 13. In 103
 a button was pressed within 10 s, in 31 a game was chosen within 10 s. Times are after the usable menu (M):
 
 | | Quickest | One in ten is quicker than | Half are quicker than |

@@ -1,5 +1,7 @@
 # Alpha source inventory
 
+**History.** The current page is [ALPHA_SOURCE_OFFER](ALPHA_SOURCE_OFFER.md).
+
 **Since December 24** the bundle command and the current gaps are in
 [ALPHA_SOURCE_OFFER](ALPHA_SOURCE_OFFER.md). All explicit locks, now 173,
 including `assets.tgz`, have a review record. The counts below are the history

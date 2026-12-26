@@ -37,6 +37,10 @@ static void av_line(int ax, int ay, int bx, int by, u32 tone, u32 share) {
         a = b, b = t, t = c, c = d, d = t;
     }
     long at = (long)c << 8, step = b > a ? ((long)(d - c) << 8) / (b - a) : 0;
+    /* The grid's slants run far off the screen: walk only what is on it. */
+    int near = steep ? ink_top : 0, past = steep ? ink_end : ink_w;
+    if (a < near) at += step * (near - a), a = near;
+    if (b >= past) b = past - 1;
     for (; a <= b; a++, at += step) {
         int lo = (int)(at >> 8);
         u32 part = (u32)(at & 255);

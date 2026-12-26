@@ -375,6 +375,15 @@ static void ink_mask(int x, int y, const u8 *mask, int mask_w, int mask_h,
         upper = mask + (v >> 16) * (u32)mask_w;
         lower = (int)(v >> 16) + 1 < mask_h ? upper + mask_w : upper;
         out = ink_to + at * ink_w;
+        /* Letters and icons at their own size, the usual case: the samples
+         * fall on the mask's own dots, so there is nothing to blend them from. */
+        if (w == mask_w && h == mask_h) {
+            const u8 *dot = mask + row * mask_w;
+            int from = x < 0 ? -x : 0, to = x + w > ink_w ? ink_w - x : w;
+            for (int column = from; column < to; column++)
+                if (dot[column]) out[x + column] = ink_mix(out[x + column], tone, dot[column] * alpha >> 8);
+            continue;
+        }
         for (int column = 0; column < w; column++) {
             u32 u, fx, x0, x1, a;
             if (x + column < 0 || x + column >= ink_w) continue;
@@ -736,7 +745,28 @@ static void ink_segment(float ax, float ay, float bx, float by, float r, u32 ton
     for (int y = y0; y < y1; y++) {
         u32 *row = ink_to + y * ink_w;
         float py = (float)y + 0.5f - ay;
-        for (int x = x0; x < x1; x++) {
+        int first = x0, past = x1, from = x1, to = x1;
+        if (dy > 1.0f || dy < -1.0f) {
+            /* A slant's line crosses this row in one short stretch: nothing
+             * further from the line than `r` can be near the segment. */
+            float mid = ax + dx * py / dy;
+            float reach = (r + 1.5f) * ink_sqrt(len) / (dy < 0.0f ? -dy : dy) + 1.5f;
+            if (mid - reach > (float)first) first = (int)(mid - reach);
+            if (mid + reach < (float)past) past = (int)(mid + reach) + 1;
+        } else if (len <= 0.0f && py * py < in) {
+            /* A disc's middle needs no sums: fill the run surely inside. */
+            float half = ink_sqrt(in - py * py) - 1.0f;
+            if (half > 1.0f) {
+                from = (int)(ax - half), to = (int)(ax + half);
+                if (from < x0) from = x0;
+                if (to > x1) to = x1;
+            }
+        }
+        for (int x = first; x < past; x++) {
+            if (x == from && from < to) {
+                while (x < to) row[x++] = tone;
+                if (x >= past) break;
+            }
             float px = (float)x + 0.5f - ax;
             float t = (px * dx + py * dy) * inv;
             float ex, ey, d;
