@@ -5,7 +5,8 @@ import runpy
 import subprocess
 
 root = Path(__file__).resolve().parents[3]
-diff = runpy.run_path(str(root / "tools/cloud/check-boot-order.py"))["inventory_differences"]
+check = runpy.run_path(str(root / "tools/cloud/check-boot-order.py"))
+diff = check["inventory_differences"]
 normal = {"13:64": "/devices/input/gamepad", "b179:0": "/devices/mmc/card",
           "+drm:card0": "/devices/gpu/card0", "10:122": "/devices/misc/owner"}
 assert diff(normal, normal) == []
@@ -16,6 +17,21 @@ assert diff(normal, {k: v for k, v in normal.items() if k != "b179:0"}) == [
 assert diff(normal, {**normal, "10:123": "/devices/misc/extra"}) == [
     ("10:123", None, "/devices/misc/extra")]
 print("4 matched inventory cases passed")
+
+early = check["early_errors"]
+want = {"13:68": "/devices/pad/event4", "29:0": "/devices/display/fb0"}
+sample = {**want, **{"early:" + k: v for k, v in want.items()}}
+assert not list(early(want, sample, False))
+assert len(list(early(want, sample, True))) == 1
+for name in want:
+    # Both final nodes are correct in every case.
+    assert list(early(want, {**sample, "early:" + name: want[name] + "0"}, False))
+    assert list(early(want, {k: v for k, v in sample.items() if k != "early:" + name}, False))
+udc = "musb-hdrc.2.auto"
+sample["+udc:" + udc] = f"/devices/{udc}/udc/{udc}"
+assert not list(early(want, sample, True))
+assert list(early(want, {**sample, "+udc:" + udc: "/devices/other/udc/" + udc}, True))
+print("Early menu nodes and USB identity cases passed")
 
 # Exercise the exact opt-in kernel recipe block without building a kernel.
 # The normal audited cuts remain absent; alternatives stay isolated.
