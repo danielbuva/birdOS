@@ -96,6 +96,7 @@ only what the task needs:
 | Sandpiper, a shore: shells, photos, footprints, its cost | [sandpiper](apps/sandpiper/README.md) |
 | Plover, a small planet: places that turn, its cost | [plover](apps/plover/README.md) |
 | Puffin, little things on a floor of tiles: the objects, the hopping pointer, its cost | [puffin](apps/puffin/README.md) |
+| Avocet, vector lines: a ring of wire things over a grid, its cost | [avocet](apps/avocet/README.md) |
 | Screen colours and night light; battery history and time left | [screen](apps/screen/README.md), [battery](apps/battery/README.md) |
 | Zoom in a game | [ZOOM](docs/ZOOM.md) |
 | A picture of one's own behind the menu at start, and the menu's colors from it | [START_PICTURE](docs/START_PICTURE.md) |
