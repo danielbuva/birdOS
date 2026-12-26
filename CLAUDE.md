@@ -137,7 +137,6 @@ only what the task needs:
 | Could the loader show a working menu, or only its background, before Linux? No, and why (study) | [MENU_BEFORE_LINUX](docs/MENU_BEFORE_LINUX.md) |
 | Who waits for whom between the usable menu and applications, when a person could first need each step, and ranked changes (study) | [APPS_READY_PATH](docs/APPS_READY_PATH.md) |
 | From A on a game to its first picture, piece by piece, with ranked ideas (study, checked against the recordings) | [GAME_LAUNCH](docs/GAME_LAUNCH.md) |
-| BaseOS's start beside ours, every idea judged | [BASEOS_BOOT](docs/BASEOS_BOOT.md) |
 | DSperate as a replacement for DraStic | [DSPERATE](docs/DSPERATE.md) |
 | Kept code: a Dreamcast game's hot paths translated again across blocks, proven equal and kept on the card (experiment, stopped, off) | [KEPT_CODE](docs/KEPT_CODE.md), [its tools](tools/a53/kept/README.md) |
 | Who loads each file in SYSTEM, with a first verdict | [load map](docs/COMPONENTS.md#load-map) |

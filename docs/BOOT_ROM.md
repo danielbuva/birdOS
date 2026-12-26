@@ -30,7 +30,7 @@ Caches off, CPU at 408 MHz (24 MHz for the first moments). About 42,000 instruct
 | Check, jump | Checksum, pins back to idle, card clock off and controller in reset | small |
 
 If sector 16 is bad it tries 6 MHz, then **sector 512** (256 KiB), then eMMC, SPI flash and so on, then USB (FEL). So
-[BaseOS's observation](BASEOS_BOOT.md#for-the-loader) is in the code. It never asks the card for high speed (no CMD6).
+what [BaseOS's author saw](https://github.com/pvaibhav/BaseOS/blob/9ec61bc/experiments/h700-boot-speed/HANDOFF.md) on real handhelds is in the code. It never asks the card for high speed (no CMD6).
 
 ### Against the 27.8 ms measured on A
 
@@ -222,7 +222,4 @@ the card's busy time, which both fall before the first mark. `rom-facts.py` says
 which means something has used that memory since. A's zeros at `rom_ocr` make that likely. So
 `spl:card-session` copies all four at its first instruction, and `rom-facts.py` prints them as `first stage rom_tick`.
 
-## How others do it
-
-[BaseOS](BASEOS_BOOT.md) takes the same ROM as given, and its
-notes don't mention keeping its card session. Mainline U-Boot identifies the card again.
+Mainline U-Boot identifies the card again.

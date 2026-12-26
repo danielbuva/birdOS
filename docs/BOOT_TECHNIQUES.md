@@ -233,7 +233,6 @@ range flushes, hardware access flags, SVE, SME, memory tags. Today every functio
 | Menu or background before Linux | No | [MENU_BEFORE_LINUX](MENU_BEFORE_LINUX.md) |
 | 1.8 V card modes | The board can't | [SD_CARD](SD_CARD.md#the-bus-is-at-its-limit) |
 | No early archive | Loses the menu that works without a card | [BOOT_STAGES](BOOT_STAGES.md) |
-| BaseOS | Nothing of its start is faster and missing here | [BASEOS_BOOT](BASEOS_BOOT.md) |
 | systemd, udev and SELinux tuning, service order | We have none of them on this path | [SUPERVISOR](SUPERVISOR.md) |
 
 ## Where the list comes from

@@ -250,7 +250,7 @@ images cover sector 512, the first write can still leave a dark unit. A new layo
 
 **Not solved by a second copy:** images that can't be read. The first stage reads them twice and stops, and the ROM doesn't know. A read
 error in the first stage itself does lead to the second copy. **Assumed:** a card writes a sector whole or not at all. If one tears,
-the ROM may stop before it looks at sector 512, as [BaseOS saw](../../docs/BASEOS_BOOT.md#for-the-loader).
+the ROM may stop before it looks at sector 512, as [BaseOS's author saw](https://github.com/pvaibhav/BaseOS/blob/9ec61bc/experiments/h700-boot-speed/HANDOFF.md).
 
 **Two cores** ([pair.c](../../kernel/bird-boot/pair.c), off, in no loader file). Core 1 unpacks what core 0 says
 has arrived. If it has not come when core 0 is done, core 0 takes its half. Every order of their single writes and reads (156 states):
