@@ -130,8 +130,9 @@ Pictures a second, processor time and button to picture stayed the same. The thr
 **What the build does (from 24, on no unit as a build yet):**
 
 - [pulse-thread.patch](../tools/system/pulse-thread.patch): the Pulse library puts its own thread at round-robin 5, and
-  with it the thread that hands over sound, if that one asked for nice -20. SDL's sound thread does. The change is in
-  the Pulse library and not in SDL because many ports bring an SDL of their own.
+  with it the thread that hands over sound, if that one asked for nice -20. SDL's sound thread does. A program's main
+  thread is never raised, because its game may run there. The change is in the Pulse library and not in SDL because
+  many ports bring an SDL of their own.
 - [bird-audio.c](../tools/system/bird-audio.c) puts the server's main thread there while a Pulse program plays, and
   back afterward. Not before: at the start this thread looks for the sound cards, which is long work beside the menu.
 

@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import sys
 import tempfile
 
 REPO = Path(__file__).resolve().parents[3]
@@ -35,9 +36,44 @@ compose = (SYSTEM / "compose.sh").read_text()
 for name in ("pipewire-alloca.patch", "pipewire-midi.patch", "pipewire-tables.patch", "pulse-thread.patch"):
     assert (SYSTEM / name).is_file() and compose.count(name) == 2, name
 # Both ends of a Pulse program's sound run at one priority (docs/SCHEDULING.md#sound-under-load).
-ends = [re.search(p, (SYSTEM / name).read_text())[1] for name, p in (
+ends = [re.findall(p, (SYSTEM / name).read_text()) for name, p in (
     ("pulse-thread.patch", r"\.sched_priority = (\d+)"), ("bird-audio.c", r"#define PULSE_PRIORITY (\d+)"))]
-assert ends == ["5", "5"], ends
+assert ends == [["5", "5"], ["5"]], ends
+# The Pulse library raises a thread that asked for the highest normal priority, once, and never a
+# program's main thread: its game may run there. Here with the patch's own lines.
+patch = (SYSTEM / "pulse-thread.patch").read_text()
+lines = [x[1:] for x in patch[patch.index("+static void bird_sound_thread"):].split("\n")]
+with tempfile.TemporaryDirectory() as name:    # Linux only: gettid
+    source, program = Path(name, "raise.c"), Path(name, "raise")
+    source.write_text("""#define _GNU_SOURCE
+#include <pthread.h>
+#include <sched.h>
+#include <stdbool.h>
+#include <sys/resource.h>
+#include <unistd.h>
+static int nice_of_all, raised;
+static int raise(const struct sched_param *p) { return raised += p->sched_priority; }
+#define getpriority(which, who) nice_of_all
+#define sched_getscheduler(who) SCHED_OTHER
+#define sched_setscheduler(who, policy, param) ((policy) == (SCHED_RR | SCHED_RESET_ON_FORK) ? raise(param) : 99)
+""" + "\n".join(lines[:lines.index("}") + 1]) + """
+static void *thread(void *unused) { bird_sound_thread(); bird_sound_thread(); return unused; }
+static int all(void) {
+    pthread_t t;
+    raised = 0;
+    thread(NULL);
+    if (raised || pthread_create(&t, NULL, thread, NULL) || pthread_join(t, NULL)) return -1;
+    return raised;
+}
+int main(void) {
+    int usual = all();
+    nice_of_all = -20;
+    return usual || all() != 5;
+}
+""")
+    if sys.platform == "linux":
+        subprocess.run([os.environ.get("CC", "cc"), "-Wall", "-Werror", "-pthread", source, "-o", program], check=True)
+        assert subprocess.run([program]).returncode == 0, "the wrong thread is raised"
 assert conf.count("{") == conf.count("}") and conf.count("[") == conf.count("]")
 
 header = (SYSTEM / "bird-audio.h").read_text()
