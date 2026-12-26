@@ -1,0 +1,157 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 26 Dec 2026 06:06:33 +0000
+Subject: [PATCH] panvk: no more texel buffers in a table than Bifrost can
+ address
+
+Uniform texel buffers count as sampled images, of which a program may have
+65,534 since large arrays of those are read from a heap. Texel buffers aren't:
+they go through attributes, whose 9 bits for the attribute buffer hold 256 of
+them. More wrote over the other fields of the attribute, and the GPU read from
+address 0 and stopped (dEQP-VK.descriptor_indexing.uniform_texel_buffer_
+after_bind and three like it). Say in vkGetDescriptorSetLayoutSupport() that
+such a layout isn't supported, and keep the table and the index inside the
+limit if a program uses one anyway: it reads a wrong buffer, but nothing stops.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ .../vulkan/panvk_vX_descriptor_set_layout.c   | 31 ++++++++++++-
+ .../vulkan/panvk_vX_nir_lower_descriptors.c   | 44 +++++++++++++++++++
+ 2 files changed, 74 insertions(+), 1 deletion(-)
+
+diff --git a/src/panfrost/vulkan/panvk_vX_descriptor_set_layout.c b/src/panfrost/vulkan/panvk_vX_descriptor_set_layout.c
+index 4906d919180..6941ca5cc49 100644
+--- a/src/panfrost/vulkan/panvk_vX_descriptor_set_layout.c
++++ b/src/panfrost/vulkan/panvk_vX_descriptor_set_layout.c
+@@ -308,6 +308,15 @@ is_mutable_type_list_supported(const VkMutableDescriptorTypeListEXT *const lst)
+    return true;
+ }
+ 
++/* Descriptors that Bifrost reads through the attribute table */
++static bool
++is_img_table_type(VkDescriptorType type)
++{
++   return type == VK_DESCRIPTOR_TYPE_STORAGE_IMAGE ||
++          type == VK_DESCRIPTOR_TYPE_STORAGE_TEXEL_BUFFER ||
++          type == VK_DESCRIPTOR_TYPE_UNIFORM_TEXEL_BUFFER;
++}
++
+ void
+ panvk_per_arch(GetDescriptorSetLayoutSupport)(
+    VkDevice _device, const VkDescriptorSetLayoutCreateInfo *pCreateInfo,
+@@ -326,7 +335,7 @@ panvk_per_arch(GetDescriptorSetLayoutSupport)(
+    pSupport->supported = false;
+ 
+    unsigned desc_count = 0, dyn_buf_count = 0, non_variable_count = 0,
+-            variable_stride = 0;
++            variable_stride = 0, img_count = 0, variable_img_count = 0;
+    VkDescriptorType variable_type = {0};
+    for (unsigned i = 0; i < pCreateInfo->bindingCount; i++) {
+       const VkDescriptorSetLayoutBinding *binding = &pCreateInfo->pBindings[i];
+@@ -418,8 +427,22 @@ panvk_per_arch(GetDescriptorSetLayoutSupport)(
+ 
+       if (!has_variable_count)
+          non_variable_count += count;
++
++      if (is_img_table_type(type)) {
++         if (has_variable_count)
++            variable_img_count = binding_desc_count;
++         else
++            img_count += binding_desc_count;
++      }
+    }
+ 
++   /* Images and texel buffers share MALI_ATTRIBUTE::buffer_index. The limits
++    * on sampled images are far higher and hold for uniform texel buffers too,
++    * so this is the only place to say no. */
++   if (PAN_ARCH < 9 &&
++       img_count + variable_img_count > MAX_PER_SET_STORAGE_IMAGES)
++      return;
++
+    if (desc_count > PANVK_MAX_DESCS_PER_SET ||
+        dyn_buf_count > MAX_DYNAMIC_BUFFERS)
+       return;
+@@ -444,5 +467,11 @@ panvk_per_arch(GetDescriptorSetLayoutSupport)(
+       /* Maximum descriptor count for any other descriptor type */
+       var_desc_count->maxVariableDescriptorCount =
+          (PANVK_MAX_DESCS_PER_SET - non_variable_count) / variable_stride;
++
++      if (PAN_ARCH < 9 && is_img_table_type(variable_type)) {
++         var_desc_count->maxVariableDescriptorCount =
++            MIN2(var_desc_count->maxVariableDescriptorCount,
++                 MAX_PER_SET_STORAGE_IMAGES - img_count);
++      }
+    }
+ }
+diff --git a/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c b/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c
+index b64ad98c89d..b7ab2b36126 100644
+--- a/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c
++++ b/src/panfrost/vulkan/panvk_vX_nir_lower_descriptors.c
+@@ -134,6 +134,18 @@ desc_type_to_table_type(
+ }
+ #endif
+ 
++#if PAN_ARCH < 9
++/* Each image or texel buffer takes two of the 512 attribute buffers that
++ * MALI_ATTRIBUTE::buffer_index can tell apart, and so does each vertex buffer
++ * of a vertex shader. */
++static uint32_t
++max_img_table_size(const struct lower_desc_ctx *ctx)
++{
++   return MAX_PER_SET_STORAGE_IMAGES -
++          (ctx->stage == MESA_SHADER_VERTEX ? MAX_VS_ATTRIBS : 0);
++}
++#endif
++
+ /* Is this descriptor read from the descriptor heap? If any large array of a
+  * shader is, the hardware table is the heap, and all descriptors of that type
+  * have to be. */
+@@ -1052,6 +1064,22 @@ get_img_index(nir_builder *b, nir_deref_instr *deref,
+ 
+    unsigned img_offset = shader_desc_idx(set, binding, NO_SUBDESC, ctx);
+ 
++#if PAN_ARCH < 9
++   /* Not all of the array may be in the table, see record_binding(). */
++   const uint32_t img_count =
++      ctx->desc_info.others[PANVK_BIFROST_DESC_TABLE_IMG].count;
++
++   if (img_count >= max_img_table_size(ctx)) {
++      const uint32_t first =
++         img_offset - (ctx->stage == MESA_SHADER_VERTEX ? MAX_VS_ATTRIBS : 0);
++      const uint32_t last = img_count - 1 - first;
++
++      index_imm = MIN2(index_imm, last);
++      if (index_ssa != NULL)
++         index_ssa = nir_umin_imm(b, index_ssa, last);
++   }
++#endif
++
+    if (index_ssa == NULL) {
+       return nir_imm_int(b, img_offset + index_imm);
+    } else {
+@@ -1216,6 +1244,22 @@ record_binding(struct lower_desc_ctx *ctx, unsigned set, unsigned binding,
+ 
+    assert(new_desc_count <= binding_layout->desc_count);
+ 
++#if PAN_ARCH < 9
++   /* The limits on sampled images hold for uniform texel buffers too, so a
++    * program can have more of them than the hardware can address, although
++    * vkGetDescriptorSetLayoutSupport() says no. More would write over the
++    * other fields of the attributes and fault. */
++   if (desc_type_to_table_type(binding_layout, false) ==
++       PANVK_BIFROST_DESC_TABLE_IMG) {
++      const uint32_t used =
++         ctx->desc_info.others[PANVK_BIFROST_DESC_TABLE_IMG].count -
++         old_desc_count;
++      const uint32_t max = max_img_table_size(ctx);
++
++      new_desc_count = MIN2(new_desc_count, used < max ? max - used : 1);
++   }
++#endif
++
+    if (old_desc_count >= new_desc_count)
+       return;
+ 
+-- 
+2.43.0
+
