@@ -7,6 +7,7 @@ static const struct { const char *title, *code; u32 colour; } lo_systems[] = {
     {"WOLFENSTEIN 3D", "WOLF", 0x6b1d1dU},
     {"OUT RUN", "OUTRUN", 0xc81e5aU},
     {"ONSCRIPTER", "ONS", 0x8b3a62U},
+    {"APPLE II", "AP2", 0x2e6b3aU},
     {"3DO", "3DO", 0x7a1b2eU},
     {"C128", "C128", 0x56606bU},
     {"COMMODORE PET", "PET", 0x14532dU},

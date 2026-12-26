@@ -23,6 +23,7 @@ WAIT = float(os.environ.get("CHECK_WAIT", "90"))
 
 # folder, core, the test file, what A should do (None: the program has no A test)
 SYSTEMS = (
+    ("APPLE2", "applewin", "bird.dsk", "A RECEIVED, and the tone rises"),
     ("PC88", "quasi88", "bird-pc88.d88", "the colours change and the beep stops"),
     ("PC98", "np2kai", "pc98.d88", "the colour and the tone change"),
     ("X1", "x1", "bird-x1.d88", "four colours become eight and the tone drops"),

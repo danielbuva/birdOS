@@ -132,6 +132,8 @@ cores_prepare_source() {
         np2kai)
             sed -i 's/\r$//' sdl/Makefile.common
             recipe_patch "$recipe/np2kai-adpcm.patch" -p1 --fuzz=0 ;;
+        # No firmware of Apple or of the clone makers: the person's own, from BIOS/apple2.
+        applewin) recipe_patch "$recipe/applewin-roms.patch" -p1 --fuzz=0 ;;
         # A game's folder holds many files and the menu lists one, an empty .ecwolf beside them.
         ecwolf) recipe_patch "$recipe/ecwolf-marker.patch" -p1 --fuzz=0 ;;
         nestopia)
@@ -475,6 +477,10 @@ one() (
             cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
                 -DCMAKE_BUILD_TYPE=Release -DNJ_BUILD_TESTS=OFF -DNJ_BUILD_CLI=OFF -DNJ_BUILD_SDL2=OFF -DNJ_BUILD_EMBEDDED_PORTS=OFF
             args=(-C build nano_j2me_libretro) ;;
+        applewin)
+            cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE=/work/root/host/share/buildroot/toolchainfile.cmake \
+                -DCMAKE_BUILD_TYPE=Release -DBUILD_LIBRETRO=ON
+            args=(-C build applewin_libretro) ;;
         ecwolf) args=(-C src/libretro platform=unix) ;;
         cannonball) args=(platform=unix) ;;
         # Its libraries and the engine come as one archive beside the release, not in the repository.

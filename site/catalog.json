@@ -181,6 +181,19 @@
     "requires": [],
     "bios": [],
     "shared": [],
+    "id": "core-applewin",
+    "part": "core-applewin",
+    "bytes": 1077248,
+    "name": "Apple II",
+    "desc": "",
+    "covers": [
+     "sys-apple2"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [],
     "id": "core-vice-x128",
     "part": "core-vice-x128",
     "bytes": 1474560,
@@ -2246,6 +2259,30 @@
    "requires": []
   },
   {
+   "id": "sys-apple2",
+   "group": "consoles",
+   "name": "Apple II",
+   "desc": "AppleWin. You bring three Apple II ROM files, in bios/apple2.",
+   "packs": [
+    "core-applewin"
+   ],
+   "folder": "APPLE2",
+   "core": "applewin",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".do",
+    ".dsk",
+    ".po",
+    ".nib",
+    ".woz",
+    ".2mg",
+    ".hdv",
+    ".zip"
+   ],
+   "requires": []
+  },
+  {
    "id": "sys-arduboy",
    "group": "consoles",
    "name": "Arduboy",
@@ -3996,6 +4033,10 @@
    "bytes": 300389,
    "download_bytes": 135168
   },
+  "core-applewin": {
+   "bytes": 3460928,
+   "download_bytes": 1077248
+  },
   "core-arduous": {
    "bytes": 203536,
    "download_bytes": 73728
@@ -4430,6 +4471,7 @@
     "sys-a5200",
     "sys-a7800",
     "sys-amiga",
+    "sys-apple2",
     "sys-arduboy",
     "sys-atari800",
     "sys-atarist",

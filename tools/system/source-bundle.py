@@ -53,9 +53,14 @@ NOT_SOURCE = {
 # (x86.tsv), and the bundle does not pass them on. ParaLLEl N64's archive holds
 # Angrylion, which has no license file; cores.sh builds without it.
 BOX = r"/(tests/(box64-)?bash|x8[6]lib/lib(stdc\+\+|gcc_s)\.[^/]*|x64lib/lib(stdc\+\+|gcc_s)\.[^/]*)$"
+# AppleWin's repository carries Apple's and the clone makers' firmware and Apple's
+# system disks. applewin-roms.patch builds without them.
+APPLE = (r"/(resource/(?!Hddrvr|HDC-SmartPort)[^/]*\.(rom|ROM|bin)|resource/CHARSET[^/]*\.bmp"
+         r"|firmware/(OS|BootSector)/[^/]*|bin/[^/]*\.(dsk|DSK|po)|docs/DiskII Formatter/[^/]*)$")
 STRIP = {"patches.tgz": r"/projects/ROCKNIX/packages/emulators/libretro/retroarch/sounds/",
          "providers/box64.tgz": BOX, "providers/box86.tgz": BOX, "box86.tgz": BOX,
-         "core/mupen64plus_next.tgz": r"/mupen64plus-video-angrylion/"}
+         "core/mupen64plus_next.tgz": r"/mupen64plus-video-angrylion/",
+         "core/applewin.tgz": APPLE}
 # Buildroot host packages whose code ends up on the card (libgcc, libstdc++).
 HOST_SHIPPED = ("gcc-final-",)
 # Legal-info folders in the build volumes, and the volume they come from.

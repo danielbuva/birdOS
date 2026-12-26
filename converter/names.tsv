@@ -41,6 +41,7 @@ system	J2ME	.jar	java|j2me phone
 system	WOLF	.ecwolf	wolfenstein|wolf3d|wolfenstein 3d
 system	OUTRUN	.game	out run|cannonball
 system	ONSCRIPTER	.ons	onscripter|nscripter
+system	APPLE2	.do .dsk .po .nib .woz .2mg .hdv .zip	apple ii|apple 2|apple-ii
 system	CHIP8	.ch8 .sc8 .xo8 .hc8 .zip	chip-8|chip 8|chai|schip
 system	DOOM	.wad .iwad .pwad	prboom
 system	MAME	.zip	mame2003|mame2003plus|mame2003-plus|mame 2003 plus
@@ -88,6 +89,7 @@ route	A2600	.a26
 route	A5200	.a52	
 route	A7800	.a78	
 route	AMIGA	.adf .lha	
+route	APPLE2	.2mg .do .nib .woz	
 route	ARDUBOY	.hex	
 route	ATARI800	.atr .atx .xex .xfd	
 route	ATARIST	.msa .stx	
@@ -151,6 +153,7 @@ called	A2600		Atari 2600
 called	A5200		Atari 5200
 called	A7800		Atari 7800
 called	AMIGA		Amiga
+called	APPLE2		Apple II
 called	ARDUBOY		Arduboy
 called	ATARI800		Atari 800
 called	ATARIST		Atari ST
@@ -236,6 +239,7 @@ part	ds	NDS	nds|Nintendo DS
 part	portmaster-runtime	Ports	portmaster|PortMaster
 part	scummvm	SCUMMVM	scummvm|ScummVM
 part	core-opera	3DO	core-opera|3DO
+part	core-applewin	APPLE2	core-applewin|Apple II
 part	core-vice-x128	C128	core-vice-x128|C128
 part	core-vice-xpet	PET	core-vice-xpet|Commodore PET
 part	core-nano-j2me	J2ME	core-nano-j2me|Java phone games
@@ -257,6 +261,7 @@ starts	A2600		stella
 starts	A5200		a5200
 starts	A7800		prosystem
 starts	AMIGA		puae2021
+starts	APPLE2		applewin
 starts	ARDUBOY		arduous
 starts	ATARI800		atari800
 starts	ATARIST		hatari
