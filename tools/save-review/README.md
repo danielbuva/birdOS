@@ -4,6 +4,7 @@ Source baseline [6f8651ca](https://github.com/danielbuva/birdOS/tree/6f8651ca4af
 
 * [The writer queue, automatic states and PSP savedata](writers.md)
 * [Load, slot selection, Undo, OpenBOR and DraStic](frontend.md)
+* [Player profiles, card identity, emulator switching and migration](routing.md)
 
 ## Reproduce
 

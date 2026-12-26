@@ -118,7 +118,42 @@ def drastic(work):
                  "-ldl", "-lz")
 
 
+def tuples(work):
+    for header, args in (("content-tuples.h", []), ("content-others.h", ["others"])):
+        table = subprocess.check_output(["bash", SYSTEM / "content-tuples.sh", STOCK / "run-content.sh",
+                                         *args], text=True)
+        (work / header).write_text(table)
+
+
+def switches(work):
+    tuples(work)
+    compile_test(work, "switches", "switch.c", "-Wl,--wrap=open,--wrap=openat", "-lz")
+
+
+def routes(work):
+    tuples(work)
+    run = SYSTEM / "bird-run.h"
+    owner = (SYSTEM / "bird-owner.h").read_text()
+    players = SYSTEM / "bird-players.c"
+    (work / "run.h").write_text(
+        section(run, "static const struct tuple {", '\n};') +
+        section(run, "static const struct tuple other_tuples", '\n};') +
+        section(run, "struct game {", '\n};') +
+        "static bool plain_title(char *title);\n" + "".join(section(run, "static " + start) for start in (
+            "ssize_t load(", "bool store(", "const struct tuple *folder_tuple(", "bool folders(",
+            "bool save_paths(", "pid_t spawn(char *const args[])\n{")))
+    (work / "owner.h").write_text(owner[:owner.index("/* The title and the file")])
+    (work / "profiles.h").write_text("".join(section(players, "static bool " + name + "(")
+        for name in ("saves_waiting", "after_the_writer")).replace("/run/bird", "run"))
+    compile_test(work, "carry-helper", str(SYSTEM / "bird-carry.c"), "-DCARRY_TEST",
+                 '-DDATA="data"', '-DBIRD_RUN="run"', '-DCLIENT="./no-client"', "-lz")
+    compile_test(work, "routes", "routes.c", "-Wl,--wrap=open,--wrap=rename,--wrap=readdir,--wrap=pread")
+
+
 CASES = {
+    switches: "carry-resume carry-claim carry-regions",
+    routes: ("card-control card-retry card-read card-disc card-owner card-samples card-cores profile-name profile-ds profile-lock "
+             "profile-scan adopt-control adopt-name adopt-scan adopt-aside carry-control carry-note carry-name carry-exec"),
     manual: "manual-control manual-undo",
     bor: "bor-control bor-crash",
     drastic: "ds-control ds-exit ds-slot",
@@ -159,7 +194,8 @@ def main():
             if result.returncode not in (0, 1) or (result.returncode and "FAIL " not in result.stdout):
                 sys.stderr.write(result.stdout + result.stderr)
                 raise RuntimeError(f"{case}: fixture exited {result.returncode}")
-            print(f"{case:<24} {result.stdout.strip() or 'ok'}", flush=True)
+            detail = next((line for line in result.stdout.splitlines() if line.startswith("FAIL ")), "ok")
+            print(f"{case:<24} {detail}", flush=True)
             ran += 1
             failed += result.returncode
     print(f"{ran} checks, {failed} failed")
