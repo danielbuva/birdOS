@@ -1,7 +1,10 @@
 # PPSSPP early-game hang
 
-**Fixed and installed; the result is in the [gaming stack](GAMING_STACK.md#first-baselines-on-b).
-This page keeps the analysis,** made with 1.20.2. 2.0.2 still returns zero there, so
+**Fixed and installed.** Wipeout Pure and Burnout Legends stuck in their opening movie in 6 of 7 launches, with one thread
+near 100%, an idle GPU and a stop that needed a kill. The movie reader returned 0 when its queue ran dry, and FFmpeg asks
+again forever. [The fix](../tools/system/ppsspp.patch) returns `AVERROR_EOF`, and
+[check-movie.c](../tools/system/check-movie.c) proves that the movie goes on after a refill. On B, 2026-12-21, 3 of 3
+launches of each game then passed the movie and closed in 0.61 to 0.74 s. This page keeps the analysis, made with 1.20.2. 2.0.2 still returns zero there, so
 `ppsspp.patch` carries the same line for it and the provider build checks it with `check-movie.c`. The board reports WipEout
 Pure hung twice and Burnout Legends once on B, with a hot PPSSPP thread
 and idle GPU. WipEout Pulse ran. The source audit used no game, firmware, or device.
