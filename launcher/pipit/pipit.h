@@ -287,18 +287,18 @@ static void pp_take(u32 game) {
     sh_fill(&pp_back_tex, 0, 0, (int)w, (int)h, tone);
     sh_fill(&pp_back_tex, 0, 0, (int)w, 4, sh_band_of(game));
     char line[48];
-    u32 room = (w - 10U) / 6U;
+    u32 room = (w - 21U) / 6U;
     pp_upper(line, room + 1U < sizeof(line) ? room + 1U : sizeof(line), catalog_entry_name(game));
-    px_write(pp_back_px, (int)w, (int)h, 5, 9, line, 0xfff0c0, 1);
-    sh_fill(&pp_back_tex, 5, 20, (int)w - 10, 1, sh_shade(tone, 90));
+    px_write(pp_back_px, (int)w, (int)h, 16, 9, line, 0xfff0c0, 1);
+    sh_fill(&pp_back_tex, 16, 20, (int)w - 21, 1, sh_shade(tone, 90));
     const char *const fact[4] = {pp_facts.year, pp_facts.maker, pp_facts.genre, pp_facts.players};
     int y = 27;
     for (u32 i = 0U; i < 4U; i++) {
         if (!fact[i][0]) continue;
         pp_upper(line, room + 1U < sizeof(line) ? room + 1U : sizeof(line), fact[i]);
-        px_write(pp_back_px, (int)w, (int)h, 5, y, line, 0xe0e4f0, 1);
+        px_write(pp_back_px, (int)w, (int)h, 16, y, line, 0xe0e4f0, 1);
         if (i == 3U)
-            px_write(pp_back_px, (int)w, (int)h, 5 + (int)string_length(line) * 6 + 6, y,
+            px_write(pp_back_px, (int)w, (int)h, 16 + (int)string_length(line) * 6 + 6, y,
                      pp_facts.players[0] == '1' && !pp_facts.players[1] ? "PLAYER" : "PLAYERS", 0xe0e4f0, 1);
         y += 13;
     }
