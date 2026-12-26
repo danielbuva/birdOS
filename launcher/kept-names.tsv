@@ -10,6 +10,7 @@ part	arcade
 part	compat32
 part	core-81
 part	core-a5200
+part	core-applewin
 part	core-arduous
 part	core-atari800
 part	core-beetle-ngp
@@ -17,27 +18,15 @@ part	core-beetle-pce-fast
 part	core-beetle-supergrafx
 part	core-beetle-vb
 part	core-beetle-wswan
+part	core-cannonball
 part	core-cap32
 part	core-dosbox-pure
 part	core-easyrpg
+part	core-ecwolf
 part	core-fake08
 part	core-flycast2021
 part	core-fmsx
 part	core-freechaf
-part	core-hypseushw
-part	core-applewin
-part	core-onscripter
-part	core-ecwolf
-part	core-cannonball
-part	core-quasi88
-part	core-x1
-part	core-np2kai
-part	core-opera
-part	core-nano-j2me
-part	core-vice-xvic
-part	core-vice-xplus4
-part	core-vice-x128
-part	core-vice-xpet
 part	core-freeintv
 part	core-fuse
 part	core-gambatte
@@ -47,13 +36,18 @@ part	core-genesis-plus-gx
 part	core-gw
 part	core-handy
 part	core-hatari
+part	core-hypseushw
 part	core-jaxe
 part	core-mgba
 part	core-mupen64plus-next
+part	core-nano-j2me
 part	core-neocd
 part	core-nestopia
+part	core-np2kai
 part	core-nxengine
 part	core-o2em
+part	core-onscripter
+part	core-opera
 part	core-pcsx-rearmed
 part	core-picodrive
 part	core-pokemini
@@ -62,6 +56,7 @@ part	core-prboom
 part	core-prosystem
 part	core-puae2021
 part	core-px68k
+part	core-quasi88
 part	core-sameduck
 part	core-snes9x
 part	core-stella
@@ -69,9 +64,14 @@ part	core-tic80
 part	core-tyrquake
 part	core-uzem
 part	core-vecx
+part	core-vice-x128
 part	core-vice-x64
+part	core-vice-xpet
+part	core-vice-xplus4
+part	core-vice-xvic
 part	core-vircon32
 part	core-wasm4
+part	core-x1
 part	core-yabasanshiro
 part	ds
 part	koreader
@@ -119,6 +119,7 @@ row	manage-appearance-tiles-9
 row	manage-content
 row	manage-content-ahead
 row	manage-content-ds3d
+row	manage-content-listen
 row	manage-content-recent
 row	manage-content-saves
 row	manage-content-saves-import
@@ -175,6 +176,7 @@ setting	game-language off
 setting	haptics light
 setting	haptics medium
 setting	haptics strong
+setting	keep-playing off
 setting	language de
 setting	language es
 setting	language fr

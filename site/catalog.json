@@ -2074,6 +2074,12 @@
     "depth": 1
    },
    {
+    "id": "menu-manage-content-listen",
+    "name": "Keep playing",
+    "root": "manage",
+    "depth": 1
+   },
+   {
     "id": "menu-manage-storage",
     "name": "Storage",
     "root": "manage",
