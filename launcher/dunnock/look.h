@@ -11,3 +11,4 @@
 #define LOOK_FILM_COST(wave) ((void)(wave), dk_redraw())
 /* bird-toast.h: the small message. Back, edge, letters. */
 #define LOOK_TOAST_COLOURS DK_BLACK, DK_QUIET, DK_WHITE
+#define LOOK_LEVEL_COLOURS 0x1b1b1bU, 0x1b1b1bU, 0xffffffU, 0x4a4a4aU, 0xffffffU

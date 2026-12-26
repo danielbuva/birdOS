@@ -849,8 +849,9 @@ HOME_WRITER=
 HOME_LATER=1
 home_write_wait() {
 	[ -n "$HOME_WRITER" ] || return 0
-	[ -e "$CARD_SILENT" ] || wait "$HOME_WRITER" 2>/dev/null || :
-	HOME_WRITER=
+	[ -e "$CARD_SILENT" ] || wait "$HOME_WRITER" 2>/dev/null ||
+		[ -z "${THEME_WRITING:-}" ] || THEME_FAILED=1
+	HOME_WRITER= THEME_WRITING=
 }
 # home_write_start [again]
 home_write_start() {
@@ -1371,6 +1372,14 @@ run_update() {
 	return 0
 }
 
+# Settings > Applications > Downloads (docs/BACKGROUND_JOBS.md). The row is there
+# only while the runner lists a job. The screen starts the runner itself.
+run_downloads() {
+	python3 -B "/flash/bird-releases/$RELEASE_ID/update/handheld.py" downloads "$CONTENT_CLIENT" ||
+		printf 'bird downloads screen failed; returning to launcher\n'
+	return 0
+}
+
 # Settings > Applications > Emulators (docs/CHOICES.md). Its screen runs the updater
 # for the ones that are parts.
 run_emulators() {
@@ -1510,15 +1519,91 @@ run_sleep() {
 	return 0
 }
 
-# A theme's row (docs/FRONTENDS.md): start with its menu from now on, or with
-# ours again. It asks, writes the start file and wants a restart.
+# A theme's row (docs/FRONTENDS.md): its menu, or ours again, from now on. It
+# asks, and 11 says that the next menu is another one: no restart. 10 is a
+# restart, for the picture behind our menu.
 run_theme() {
 	local result=0
 	python3 -B "$THEMES" "$1" || result=$?
 	printf 'bird theme=%s result=%s uptime=' "$1" "$result"
 	uptime_now
 	[ "$result" -ne 10 ] || request_reboot || :
+	[ "$result" -ne 11 ] || switch_menu
+	# A theme that was refused may have left its colors for our own screens.
+	[ "$result" -ne 1 ] || own_look
 	return 0
+}
+
+# A menu chosen on the handheld takes over at once. themes.py left "menu pick
+# back" ("-": ours). The start is given `pick` behind the new menu, and only once
+# that has drawn. THEME_BACK stays set while this boot lasts: should the chosen
+# menu stop, the one before comes back and the start gets `back` again.
+THEME_SWITCH=${BIRD_THEME_SWITCH:-/run/bird/theme-switch}
+THEME_WHY=${BIRD_THEME_WHY:-/run/bird/theme-why}
+THEME_WRITE= THEME_WRITING= THEME_FAILED= THEME_BACK= THEME_BACK_NAME=
+
+# The menu called $1 comes next, "-" or nothing for ours. Fails, changing
+# nothing, when the theme has no program.
+use_menu() {
+	local program=
+	if [ -z "$1" ] || [ "$1" = - ]; then
+		MENU_NAME=
+		LAUNCHER=$OUR_LAUNCHER
+		rm -f /run/bird/look
+		return 0
+	fi
+	program=$("$CONTENT_CLIENT" menu "$1" 2>/dev/null </dev/null) && [ -x "$program" ] || return 1
+	MENU_NAME=$1
+	LAUNCHER=$program
+}
+# The colors of the menu that is up, for birdOS's own screens (bird-scope.c).
+own_look() {
+	if [ "$LAUNCHER" = "$OUR_LAUNCHER" ]; then
+		rm -f /run/bird/look
+	else
+		"$CONTENT_CLIENT" menu "$MENU_NAME" >/dev/null 2>&1 </dev/null || :
+	fi
+}
+switch_menu() {
+	local menu= pick= back= before=${MENU_NAME:-}
+	# The early menu's theme may not have been settled yet: it is still the one up.
+	[ "$LAUNCHER" != "$OUR_LAUNCHER" ] || [ -n "${MENU_PROGRAM:-}" ] || before=
+	read -r menu pick back 2>/dev/null <"$THEME_SWITCH" || :
+	rm -f "$THEME_SWITCH" "$THEME_WHY"
+	case "$menu:$pick:$back" in *[!a-z0-9:-]*|:*|*::*|*:) return 0 ;; esac
+	# And its program is not the next one any more.
+	if [ -n "${MENU_PROGRAM:-}" ]; then
+		exec {MENU_PROGRAM}<&-
+		MENU_PROGRAM=
+	fi
+	if ! use_menu "$menu"; then
+		own_look
+		/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'THE THEME CAN NOT BE USED' \
+			'ITS MENU DOES NOT OPEN.' || :
+		return 0
+	fi
+	# A picture behind our menu goes with the start that held it.
+	[ "$menu" != - ] || umount "$START_WALL" 2>/dev/null || :
+	THEME_WRITE=$pick THEME_BACK=$back THEME_BACK_NAME=$before THEME_FAILED=
+}
+theme_write_start() {
+	home_write_wait
+	nice -n 19 /usr/bin/timeout --signal=KILL 120s python3 -B "$THEMES" write "$THEME_WRITE" </dev/null &
+	HOME_WRITER=$! THEME_WRITING=1 THEME_WRITE=
+}
+# The start could not be given the new menu: the one before is up again, so that
+# the screen and the next start agree. Said once, before what was chosen.
+theme_refused() { # action
+	local why=
+	THEME_FAILED=
+	[ -n "$THEME_BACK" ] || return 0
+	use_menu "$THEME_BACK_NAME" || use_menu -
+	THEME_BACK=
+	{ IFS= read -r why <"$THEME_WHY"; } 2>/dev/null || :
+	case "${1:-}" in 11|14) return 0 ;; esac
+	/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'THE NEW MENU WAS NOT KEPT' \
+		"${why:-IT COULD NOT BE WRITTEN.}
+THE MENU BEFORE IT IS BACK." || :
 }
 
 # A row of an installed app, or the store itself (docs/APPS.md). The request is
@@ -1612,6 +1697,7 @@ dispatch_handoff_action() {
 		27) consume_handoff_action && run_players ;;
 		28) consume_handoff_action && run_theme picture ;;
 		29) consume_handoff_action && run_emulators ;;
+		30) consume_handoff_action && run_downloads ;;
 		*) rm -f "$HANDOFF_ACTION" ;;
 	esac
 }
@@ -1624,7 +1710,7 @@ read_completed_handoff_action() {
 	# atomic rename. The shared reader rejects partial and multi-line files; the
 	# exact enum below rejects extended single-line prefixes.
 	case "$ACTION" in
-		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29) return 0 ;;
+		10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -2125,6 +2211,16 @@ menu_crashed() {
 		first-frame-timeout:*) ;;
 		*:129|*:130|*:143) exit 1 ;;
 	esac
+	# A menu chosen on the handheld that stops gives way to the one before it,
+	# and so does the start.
+	if [ -n "${THEME_BACK:-}" ]; then
+		printf 'bird menu=%s stopped, back to the one before\n' "${MENU_NAME:--}"
+		THEME_WRITE=$THEME_BACK THEME_BACK=
+		use_menu "$THEME_BACK_NAME" || use_menu -
+		/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'THE MENU STOPPED' \
+			'THE MENU BEFORE IT IS BACK.' || :
+		return 0
+	fi
 	# Another menu gets one crash. Ours stays until the next start.
 	if [ "$LAUNCHER" != "$OUR_LAUNCHER" ]; then
 		printf 'bird menu=%s stopped, back to ours\n' "${MENU_NAME:-}"
@@ -2182,10 +2278,13 @@ while :; do
 	after_game_start
 	jobs_start
 	settle_selectors
-	# The start could not be given a changed Home last time (docs/MENU.md).
-	# Tried once a start, and only now: a new build's one try is settled above,
-	# and both write the start files.
-	if [ -n "$HOME_LATER" ]; then
+	# A menu chosen on the handheld has drawn: now the start may show it too.
+	# Then the start could not be given a changed Home last time (docs/MENU.md).
+	# Tried once a start. Both wait for a new build's one try, settled above:
+	# all of them write the start files.
+	if [ -n "${THEME_WRITE:-}" ]; then
+		theme_write_start
+	elif [ -n "$HOME_LATER" ]; then
 		HOME_LATER=
 		[ ! -e "$HOME_RETRY" ] || home_write_start again
 	fi
@@ -2193,6 +2292,7 @@ while :; do
 	reap_launcher "$LAUNCHER_PID"
 	RESULT=$LAUNCHER_RESULT
 	home_write_wait
+	[ -z "${THEME_FAILED:-}" ] || theme_refused "$RESULT"
 	case "$RESULT" in 1[0-9]|2[0-8]) MENU_CRASHES=0 ;; esac
 	after_game_stop
 	printf 'bird launcher result=%s uptime=' "$RESULT"
@@ -2232,6 +2332,7 @@ while :; do
 		27) run_players ;;
 		28) run_theme picture ;;
 		29) run_emulators ;;
+		30) run_downloads ;;
 		*)
 			printf 'bird launcher unexpected post-frame exit=%s\n' "$RESULT"
 			menu_crashed

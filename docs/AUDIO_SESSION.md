@@ -32,6 +32,7 @@ build time.
 | Follow a TV | An attached TV outranks the codec; unplugged, the codec returns. The connector decides ([HDMI](HDMI.md#sound)) |
 | Connect streams | Named target or default, moved when either changes |
 | Close idle devices | Five seconds after the last sound, as WirePlumber did |
+| Hold its place in a busy game | The server's main thread runs at round-robin 5 while a Pulse program plays ([why](SCHEDULING.md#sound-under-load)) |
 
 It works from events and has no periodic wakeup. Node names match
 WirePlumber's, so `bird-volume.sh`, `bird-gain` and `bird-standby` need no
@@ -56,7 +57,8 @@ Costs to accept: a crash in the Pulse server now restarts all audio, not only
 Pulse clients. The Pulse code also runs in the daemon, so its security fixes
 matter more. The [idle memory notes](IDLE_MEMORY.md) judged that move alone not
 worth its 0.6 MB. It is separable: drop `protocol-pulse` from `bird.conf` and
-keep `pipewire-pulse` running, and the WirePlumber saving stays.
+keep `pipewire-pulse` running, and the WirePlumber saving stays. On A with build 20 a killed sound process was back after 1.07 s (once, December 26, 2026);
+one that is asked to end stays off, because the supervisor only brings back what crashed.
 
 ## Guest results
 

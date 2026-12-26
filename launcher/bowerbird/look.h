@@ -10,3 +10,5 @@
 #define LOOK_PANEL_DRAWS 1
 /* bird-toast.h: the small message. Back, edge, letters. */
 #define LOOK_TOAST_COLOURS BW_FACE, BW_INK, BW_INK
+#define LOOK_LEVEL_COLOURS 0xd8d8d8U, 0x111013U, 0x25357bU, 0xa8a8acU, 0x111013U
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

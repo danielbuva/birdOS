@@ -6,7 +6,7 @@ settings is in the [gaming stack](GAMING_STACK.md).
 | System | Here | More |
 | --- | --- | --- |
 | Every RetroArch system | [What a start leaves out](#what-a-retroarch-start-leaves-out) | [RETROARCH_LATENCY](RETROARCH_LATENCY.md) |
-| Game Boy Advance | [Version](#mgba-version), [starting while the file comes in](#starting-while-the-file-comes-in) | |
+| Game Boy Advance | [Version](#mgba-version), [starting while the file comes in](#starting-while-the-file-comes-in), [tilt and turn games](TILT.md) | |
 | Arcade | [Names, files and graphics](#arcade-games-names-files-and-graphics) | |
 | PlayStation | [Two faults of the translator](#playstation-two-faults-of-the-translator), repaired. [The version of December 2026](#pcsx-rearmed-version) waits for a handheld | |
 | Nintendo 64 | [Pictures read back by the graphics chip](#why-soulcalibur-and-f-zero-x-show-few-pictures) | [ParaLLEl N64](../tools/a53/gaming-trial/PARALLEL.md) |
@@ -413,7 +413,8 @@ the accelerator held, 2026-12-23 and 24. Speed is the race clock against real ti
 - **A game's own save** is several files. PPSSPP wrote over them one by one, so a power cut in between could damage a save. Now all
   are written beside the old ones, then take their places, `PARAM.SFO` last. Before the first one moves, a note in `SAVEDATA` holds the whole
   save. What was cut off is written again from it, before the next save and the next start of any PSP game. While the card doesn't
-  let that happen, the game can't read this one save, and no save is written. The note of an older build is finished too. As people share
+  let that happen, the game can't read this one save, and no save is written. If the card can't give back the note itself,
+  no save is read or written for a minute. Then the note is set aside, or no game could ever save again. The note of an older build is finished too. As people share
   save folders, a note may only name files in one folder of `SAVEDATA`, or nothing of it is done (`BirdSaveFiles` in
   [bird-psp.h](../tools/system/bird-psp.h), [check-psp-files.cpp](../tools/system/check-psp-files.cpp)). It happens on PPSSPP's own save thread, so the game doesn't
   wait. Homebrew that writes files by itself is not covered.

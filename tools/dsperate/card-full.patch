@@ -1,0 +1,56 @@
+diff --git a/src/frontend/sdl/main.cpp b/src/frontend/sdl/main.cpp
+index a9b481bf..79c43667 100644
+--- a/src/frontend/sdl/main.cpp
++++ b/src/frontend/sdl/main.cpp
+@@ -450,7 +450,11 @@ bool g_save_theirs = true;        // the save file on disk is not one this progr
+ 
+ std::string g_our_save;           // KEY.saved beside the positions (save_mark.h), for emu.keep_first_save
+ 
++// Why load_save() said no, for the panel.
++const char* g_save_why = "";
++
+ bool load_save(NDS& nds, const std::string& path) {
++  g_save_why = N_("SAVE CANNOT BE READ");
+   const ds::sdl::OffRealtime off_rt;
+   g_dsv = {};
+   g_dsv.dsv = path.size() > 4 && path.compare(path.size() - 4, 4, ".dsv") == 0;
+@@ -484,6 +488,7 @@ bool load_save(NDS& nds, const std::string& path) {
+   std::string err;
+   if (ds::sdl::keep_original(bak, data, err)) return true;
+   std::fprintf(stderr, "save: %s\n", err.c_str());
++  if (err.find(std::strerror(ENOSPC)) != std::string::npos) g_save_why = N_("THE CARD IS FULL");
+   return false;   // the game's first save would replace the original
+ }
+ 
+@@ -3174,7 +3179,7 @@ sdl_ready:
+   session.sav = choose_cart_save();
+   g_keep_first_save = cfg.flag("emu.keep_first_save", false);
+   // A replay must start from the same battery save every time, so it's loaded read-only.
+-  if (!load_save(nds, session.sav)) { start_failed(rom_path, tr("SAVE CANNOT BE READ")); return quit_early(1); }
++  if (!load_save(nds, session.sav)) { start_failed(rom_path, tr(g_save_why)); return quit_early(1); }
+   const bool save_readonly = replay != nullptr;
+   if (save_readonly) VLOG("save: read-only for the replay\n");
+ 
+@@ -4999,7 +5004,7 @@ sdl_ready:
+     rumble_seen = gba_writes_seen = 0;
+     if (!load_save(nds, session.sav)) {
+       // Nothing of this game may be written over a save that could not be read.
+-      start_failed(pick, tr("SAVE CANNOT BE READ"));
++      start_failed(pick, tr(g_save_why));
+       saves_blocked = true;
+       input.request_quit();
+       return;
+diff --git a/src/frontend/sdl/save_mark.h b/src/frontend/sdl/save_mark.h
+index b38b649b..29252d06 100644
+--- a/src/frontend/sdl/save_mark.h
++++ b/src/frontend/sdl/save_mark.h
+@@ -139,7 +139,8 @@ inline bool keep_first_copy(const std::string& save, const std::string& ours, st
+ // A save of a size no chip has, or not this game's: kept as `bak` before the game
+ // writes one of its own. An earlier original wins, readable or not. False: there is
+ // no copy. A name too long for the card is no reason: `save`.tmp is as long, so the
+-// original cannot be replaced either.
++// original cannot be replaced either. Up to four letters shorter, only the copy's own
++// .tmp is too long; the original could be replaced then, so that one is a reason.
+ inline bool keep_original(const std::string& bak, const std::vector<u8>& data, std::string& err) {
+   struct stat st;
+   if (::lstat(bak.c_str(), &st) == 0) return true;

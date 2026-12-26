@@ -17,3 +17,5 @@
 #define LOOK_TOAST_NAME tern_name
 #define LOOK_TOAST_WORDS(words, out, size) tern_case(words, out, size, 1)
 #define LOOK_GROUPED_HOME 1 /* a made Home is one category, before the roots */
+#define LOOK_LEVEL_COLOURS 0x1a1d26U, 0x8ed36aU, 0x8ed36aU, 0x3b5039U, 0xedeef3U
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

@@ -9,3 +9,4 @@
 
 /* The panel on the Menu button, in this look's own character. */
 #define LOOK_PANEL_DRAWS 1
+#define LOOK_LEVEL_COLOURS 0x0d0320U, 0xf33399U, 0xff7e85U, 0x2c084bU, 0xfeb676U

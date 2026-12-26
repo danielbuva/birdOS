@@ -200,6 +200,7 @@ class Start(unittest.TestCase):
             Path("/tmp", name).unlink(missing_ok=True)
         Path("/tmp/battery/uevent").touch()
         (RUN/"jobs").unlink(missing_ok=True)
+        (RUN/"menu-notice").unlink(missing_ok=True)
         (RUN/"application-contract-ready").write_text(
             "contract_revision=bird-application-v1\npublished_uptime=1.0\n")
         lines = [line for app in self.lines.values() for line in app]
@@ -583,6 +584,15 @@ class Start(unittest.TestCase):
         self.assertIn("phone online\nfetch v2\n", self.heard())
         self.assertEqual(Path("/tmp/keeper").read_text().strip(), "/sys/fs/cgroup/system.slice/bird-wifi.scope")
         self.assertEqual(Path("/tmp/battery/uevent").read_text(), "change")
+        self.assertEqual((RUN/"menu-notice").read_text(), "notice 3000 download-finished\n")
+
+    def test_the_menu_hears_of_a_job_at_once(self):
+        """Before the runner's wait: the row is there as soon as the menu is."""
+        self.job("update", "v2")
+        runner = self.jobs(delay=2)
+        self.assertTrue(until(lambda: (RUN/"jobs").exists(), 1.5))
+        self.assertEqual(self.says(), [["update", "queued", "0"]])
+        self.done(runner)
 
     def test_no_jobs(self):
         self.done(self.jobs())
@@ -603,6 +613,12 @@ class Start(unittest.TestCase):
                 self.assertIn("job x /storage/.config/bird-apps/worker", self.heard())
                 self.assertIn(["update", state], [line[:2] for line in self.says()])
                 self.assertFalse((JOBS/"app-worker").exists())
+
+    def test_no_notice_without_a_download(self):
+        for arg in ("later", "broken", "notnow"):
+            self.job("update", arg)
+            self.done(self.jobs())
+        self.assertFalse((RUN/"menu-notice").exists())
 
     def test_three_failures_then_no_more(self):
         self.job("update", "broken")

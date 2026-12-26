@@ -14,3 +14,5 @@
 #define LOOK_TOAST_BEGIN pt_into(saver_hold, PT_W, PT_H)
 #define LOOK_TOAST_MID 428
 #define LOOK_TOAST_HIGH 30
+#define LOOK_LEVEL_COLOURS 0x09121dU, 0xfece6dU, 0xfece6dU, 0x203948U, 0xffffffU
+#define LOOK_LEVEL_Y 96 /* under the header, over the pictures */

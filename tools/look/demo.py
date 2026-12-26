@@ -4,6 +4,7 @@ usage: demo.py LOOK OUT [SCRIPT]   writes OUT/LOOK.mp4 and a PNG for each "p NAM
 SCRIPT is tools/LOOK/tour.txt if it is not named.
 A line "WAIT j X,Y" holds the left stick there (-1800 to 1800; 0,0 lets go).
 BIRD_LOOK_FLAGS adds compiler flags, to film a variant. Needs clang, ffmpeg."""
+import importlib.util
 import os
 import pathlib
 import shutil
@@ -28,7 +29,7 @@ GAMES = {
     "GBC": ["Pokemon Crystal Version"],
     "FC": ["Super Mario Bros. 3", "Mega Man 2", "Metroid", "Castlevania", "The Legend of Zelda"],
     "MD": ["Sonic the Hedgehog 2", "Streets of Rage 2", "Gunstar Heroes", "Aladdin"],
-    "PSX": ["Castlevania - Symphony of the Night", "Crash Bandicoot", "Final Fantasy VII"],
+    "PS": ["Castlevania - Symphony of the Night", "Crash Bandicoot", "Final Fantasy VII"],
 }
 
 
@@ -82,7 +83,7 @@ COLLECTIONS = {
 def make_card(card):
     state = card / "bird-data/Bird/state"
     state.mkdir(parents=True)
-    ext = {"GBA": "gba", "SNES": "sfc", "GB": "gb", "MD": "md", "PSX": "chd", "FC": "nes", "GBC": "gbc"}
+    ext = {"GBA": "gba", "SNES": "sfc", "GB": "gb", "MD": "md", "PS": "chd", "FC": "nes", "GBC": "gbc"}
     for folder, names in GAMES.items():
         (card / "roms" / folder).mkdir(parents=True)
         for name in names:
@@ -117,10 +118,14 @@ def main():
         tmp = pathlib.Path(tmp)
         make_card(tmp / "storage")
         extra = ROOT / "tools" / look / "card.py"  # what a look wants on the card besides
+        if "BIRD_CARD" in os.environ:  # a test's own, or "" for none
+            extra = pathlib.Path(os.environ["BIRD_CARD"] or "/nonexistent")
         if extra.exists():
             subprocess.run([sys.executable, "-B", extra, tmp / "storage"], check=True)
-        if not os.environ.get("BIRD_NO_COVERS"):  # set for a film with no network
+        if library.wanted() and importlib.util.find_spec("PIL"):
             library.dress(tmp / "storage")
+        else:
+            print("demo: the card has no covers", file=sys.stderr)
         battery = tmp / "sys/class/power_supply/battery"
         battery.mkdir(parents=True)
         (battery / "capacity").write_text("64\n")

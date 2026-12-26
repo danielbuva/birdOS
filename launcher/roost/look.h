@@ -13,3 +13,5 @@
 #define LOOK_TOAST_BEGIN roost_to = saver_hold
 #define LOOK_TOAST_NAME roost_case
 #define LOOK_TOAST_WORDS toast_sentence
+#define LOOK_LEVEL_COLOURS 0x29345cU, 0xf2a67cU, 0xf2a67cU, 0x525682U, 0xffffffU
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

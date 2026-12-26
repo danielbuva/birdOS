@@ -4,4 +4,5 @@
 #define LOOK_CODE "siskin/siskin.h"
 #define LOOK_PICTURES 1
 #define LOOK_PANEL 1
+#define LOOK_HOME_DEFAULT HOME_STYLE_GAMES /* a shelf of the games */
 #define LOOK_FILM_COST(wave) ((void)(wave), fk_frame_at(boot_ms()))

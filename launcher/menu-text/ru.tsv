@@ -15,6 +15,7 @@ MENU BACKGROUND	ФОН МЕНЮ
 PLUG TURNS ON	ОТ СЕТИ
 GAME LANGUAGE	ЯЗЫК ИГР
 EMULATORS	ЭМУЛЯТОРЫ
+DOWNLOADS	ЗАГРУЗКИ
 SOFTWARE UPDATE	ОБНОВЛЕНИЕ
 MENU LOCK	БЛОКИРОВКА
 VIDEO	ВИДЕО
@@ -142,10 +143,9 @@ REPLACE	ЗАМЕНИТЬ
 KEEP	ОСТАВИТЬ
 QUEUED	В ОЧЕРЕДИ
 CLOSING %	ЗАКРЫВАЕТСЯ %
-% OPENS NEXT	ЗАТЕМ ОТКРОЕТСЯ %
-OPENS AGAIN NEXT	ЗАТЕМ ОТКРОЕТСЯ СНОВА
-RESTARTS NEXT	ЗАТЕМ ПЕРЕЗАПУСК
-TURNS OFF NEXT	ЗАТЕМ ВЫКЛЮЧЕНИЕ
+OPENING %	ОТКРЫВАЕТСЯ %
+RESTARTING	ПЕРЕЗАПУСК
+SHUTTING DOWN	ВЫКЛЮЧЕНИЕ
 PLAYER	ИГРОК
 PLAYERS	ИГРОКА
 NONE	НЕТ
@@ -239,12 +239,6 @@ STARTS AFTER 1 MINUTE, DIMS AFTER 5 MINUTES	ЧЕРЕЗ 1 МИН, ГАСНЕТ 5
 
 # Haptics
 MENU VIBRATION IS OFF	МЕНЮ НЕ ВИБРИРУЕТ
-LIGHT	СЛАБАЯ
-LIGHT VIBRATION WHEN YOU MOVE	ЛЁГКИЙ ТОЛЧОК
-MEDIUM	СРЕДНЯЯ
-MEDIUM VIBRATION WHEN YOU MOVE	ТОЛЧОК ПРИ КАЖДОМ ШАГЕ
-STRONG	СИЛЬНАЯ
-STRONG VIBRATION WHEN YOU MOVE	СИЛЬНЫЙ ТОЛЧОК
 KEEP PLAYING	НЕ СТОПАТЬ
 LISTEN KEEPS PLAYING AFTER YOU LEAVE	МУЗЫКА ИГРАЕТ И ПОСЛЕ ВЫХОДА
 LISTEN STOPS WHEN YOU LEAVE	ПРИ ВЫХОДЕ МУЗЫКА СТИХАЕТ
@@ -289,11 +283,13 @@ UPDATE AVAILABLE	ДОСТУПНО ОБНОВЛЕНИЕ
 DOWNLOAD FINISHED	ЗАГРУЗКА ЗАВЕРШЕНА
 WI-FI DISCONNECTED	WI-FI ОТКЛЮЧЁН
 BOX ART FINISHED	КАРТИНКИ ЗАГРУЖЕНЫ
+A SAVE IS NOT ON THE CARD	СОХРАНЕНИЕ НЕ ЗАПИСАНО НА КАРТУ
 HOW MUCH ONE PRESS CHANGES THE BRIGHTNESS	НА СКОЛЬКО МЕНЯЕТСЯ ЯРКОСТЬ ЗА НАЖАТИЕ
 HOW MUCH ONE PRESS CHANGES THE VOLUME	ШАГ ГРОМКОСТИ
 2%	2%
 STEP SIZE	ШАГ
 VOLUME	ГРОМКОСТЬ
+VERSION	ВЕРСИЯ
 TOP BAR	ВЕРХНЯЯ СТРОКА
 PERCENT	%
 ICON	ЗНАЧОК
@@ -315,3 +311,7 @@ EVERYTHING	ВСЁ
 SHOWS PLAY, LISTEN, READ AND MORE	ИГРЫ, МУЗЫКА, КНИГИ И ДР.
 PUTS YOUR GAMES FIRST	СНАЧАЛА ВАШИ ИГРЫ
 PUTS YOUR CONSOLES FIRST	СНАЧАЛА КОНСОЛИ
+LEFT AND RIGHT CHANGE IT	МЕНЯЕТСЯ ВЛЕВО И ВПРАВО
+NOTIFICATIONS	УВЕДОМЛЕНИЯ
+UPDATES, DOWNLOADS AND MORE	ОБНОВЛЕНИЯ, ЗАГРУЗКИ И ДР.
+ONLY WARNINGS STILL SHOW	ТОЛЬКО ПРЕДУПРЕЖДЕНИЯ

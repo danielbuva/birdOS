@@ -11,6 +11,7 @@ test "lid: headphones pulled out beside a download" { explore("lid: headphones p
 test "lid: only the first look stops a game" { explore("lid: only the first look stops a game", .{ each_look: false }, true) }
 test "lid: the lowest clocks for a download" { explore("lid: the lowest clocks for a download", .{ clocks_stay: false }, true) }
 test "lid: the clocks stay down once they are" { explore("lid: the clocks stay down once they are", .{ clocks_back: false }, true) }
+test "lid: the lowest clocks for a port that saves" { explore("lid: the lowest clocks for a port that saves", .{ closing_counts: false }, true) }
 test "lid: a lock counts at 10 percent" { explore("lid: a lock counts at 10 percent", .{ low_counts: false }, true) }
 
 pub fn explore(name: str, m: Rules, broken: bool) needs { std.test.Asserts } {

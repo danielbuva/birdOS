@@ -384,6 +384,9 @@ between picture on and backlight.
   it, 1 and 10 ms (original) or 10 and 50 (revised). Root can also set all four in `/sys/module/panel_mipi/parameters`.
   They count from the next time the screen comes on, and -1 or a restart brings the panel file's waits back. `wake_ms=5` is what `panel_light=1` and its older patch
   did, so the two switches exclude each other.
+- The waits after the reset go by the clock, not by `msleep()`. That one counts from the last tick that was handled, which
+  on a busy processor can lie some milliseconds back. Emulated, with both kernels kept busy: 13 of 755 wakes with `msleep()` sent the first command
+  up to 2 ms too soon, none of 755 without. On a handheld the difference is not measured, and no screen has failed over it.
 - **What the panel says.** Half a second after the first picture the driver
   reads the panel's power mode (0x10 awake, 0x04 picture on) and its self-test
   and logs them with the times of the wake and of picture on. A unit can

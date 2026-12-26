@@ -94,8 +94,12 @@ static char *slurp(const char *path, size_t *size)
     FILE *f = fopen(path, "r");
     char *text = NULL;
     size_t n = 0, cap = 0, got;
-    if (!f)
-        return NULL;
+    if (!f) {
+        if (errno == ENOENT)
+            return NULL;
+        perror(path);
+        exit(1);
+    }
     do {
         if (cap - n < 4096) {
             cap = cap * 2 + 8192;

@@ -12,6 +12,11 @@
 #define LEVEL_SHOW_MS 1200U
 #define LEVEL_SOCKET "bird-menu-level"
 
+/* A look whose title is at the top says in its look.h how far down the bar goes. */
+#ifndef LOOK_LEVEL_Y
+#define LOOK_LEVEL_Y BIRD_LEVEL_TOP
+#endif
+
 static int level_fd = -1; /* -2: none could be made */
 static u64 level_until_ms;
 static struct quick_rect level_at;
@@ -147,9 +152,9 @@ static __attribute__((noinline, minsize)) void level_show(u32 kind, u32 percent)
     {
         struct bird_level_colours colours;
         level_colours(&colours);
-        level_at = (struct quick_rect){((int)RG34XX_FB_WIDTH - BIRD_LEVEL_W) / 2, BIRD_LEVEL_TOP,
+        level_at = (struct quick_rect){((int)RG34XX_FB_WIDTH - BIRD_LEVEL_W) / 2, LOOK_LEVEL_Y,
                                        ((int)RG34XX_FB_WIDTH + BIRD_LEVEL_W) / 2,
-                                       BIRD_LEVEL_TOP + BIRD_LEVEL_H};
+                                       LOOK_LEVEL_Y + BIRD_LEVEL_H};
         bird_level_draw(level_rect, 0, level_at.x0, level_at.y0, (int)kind, percent, &colours);
     }
     fb = hold;

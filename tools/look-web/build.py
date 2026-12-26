@@ -124,7 +124,8 @@ def leb(n):
 def covers(out):
     """OUT/covers.bin: the sample library's pictures and details, one file for all looks (tools/look/library.py)."""
     with tempfile.TemporaryDirectory() as tmp:
-        library.dress(pathlib.Path(tmp) / "storage")
+        if library.wanted():  # fails without Pillow or a network: the site must not go out with no covers
+            library.dress(pathlib.Path(tmp) / "storage")
         (out / "covers.bin").write_bytes(pack(pathlib.Path(tmp)))
 
 

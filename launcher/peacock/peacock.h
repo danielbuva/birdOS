@@ -1045,7 +1045,7 @@ static void pk_header(void) {
         }
         end -= 18;
     }
-    if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH))
+    if (menu_marks & (MARK_SHOWN))
         end = draw_bar_smooth(peacock_mark_put, end + 8, 14, KINK, BAR_REGULAR) - 14;
     if (view != VIEW_CHOICES && !(view == VIEW_SEARCH && selection == SEARCH_KEYS) && count > 1U &&
         selection < count) {

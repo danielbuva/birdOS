@@ -20,6 +20,8 @@ pub struct S {
     pub rests: bool,
     pub job: bool,
     pub game: bool,
+    /// A port that was left still saves behind the menu (bird-behind.h).
+    pub closes: bool,
     pub lid_audio: bool,
     pub jack: bool,
     pub low: bool,
@@ -40,7 +42,7 @@ pub struct S {
 }
 
 @derive(Eq, Ord, Hash, Copy)
-pub enum A { Look, SongEnds, AppDone, JobStarts, JobEnds, GameOpens, Unplug, Low }
+pub enum A { Look, SongEnds, AppDone, Closed, JobStarts, JobEnds, GameOpens, Unplug, Low }
 
 @derive(Copy)
 pub struct Rules {
@@ -60,6 +62,8 @@ pub struct Rules {
     pub clocks_stay: bool = true,
     /// They come up again when one starts beside music.
     pub clocks_back: bool = true,
+    /// And for a port that still saves.
+    pub closing_counts: bool = true,
     /// 10 percent counts more than any lock.
     pub low_counts: bool = true,
 }
@@ -111,7 +115,7 @@ pub fn look(m: Rules, s: S) -> S {
         t.stopped = true
         if !music && !s.for_music && m.job_rests { t.rests = true }
     }
-    let low = !app && (!job || !m.clocks_stay) && t.stopped
+    let low = !app && (!job || !m.clocks_stay) && t.stopped && !(s.closes && m.closing_counts)
     t.slow = low || s.slow && !m.clocks_back
     if !app && t.stopped && (m.each_look || !s.stopped) && (s.game || s.app != NONE) { t.frozen = true }
     if s.seen && !s.jack && m.pull_ends {
@@ -139,6 +143,7 @@ impl verify.Named<A> for Rules {
             A.Look => "bird-standby looks",
             A.SongEnds => "the last song is over",
             A.AppDone => "the app is done, or its sound is",
+            A.Closed => "the port has saved and is gone",
             A.JobStarts => "a download starts",
             A.JobEnds => "the download is done, or stops at 15 percent",
             A.GameOpens => "a game opens that was chosen before",
@@ -150,14 +155,14 @@ impl verify.Named<A> for Rules {
 
 impl verify.Model<S, A> for Rules {
     fn init(m: Self, mut out: Vec<S>) {
-        for n in 0u8..64u8 {
+        for n in 0u8..128u8 {
             let app = n % 4u8
             let song = n / 4u8 % 2u8 == 1u8
             // Two sounds at once don't exist: a new one takes the music's place. 3 is an open game.
             if app == SOUNDS && song { continue }
             let s = S { app: if app == 3u8 { NONE } else { app }, busy: app == QUIET || app == SOUNDS, song: song, paused: false,
                 rests: false, job: n / 8u8 % 2u8 == 1u8 && app != 3u8, game: app == 3u8, lid_audio: n / 16u8 % 2u8 == 1u8,
-                jack: n / 32u8 == 1u8, low: false, pulled: false, for_music: false, sound: false, stopped: false, slow: false,
+                jack: n / 32u8 % 2u8 == 1u8, closes: n >= 64u8 && app == NONE, low: false, pulled: false, for_music: false, sound: false, stopped: false, slow: false,
                 silenced: false, seen: false, waits: false, frozen: false, asleep: false, looked: false }
             out.push(close(m, s))
         }
@@ -171,7 +176,9 @@ impl verify.Model<S, A> for Rules {
         if s.job { out.push(A.JobEnds) } else {
             if !s.game { out.push(A.JobStarts) }
         }
-        if !s.game && s.app == NONE { out.push(A.GameOpens) }
+        if s.closes { out.push(A.Closed) }
+        // The next game waits until the one before is gone.
+        if !s.game && s.app == NONE && !s.closes { out.push(A.GameOpens) }
         if s.jack { out.push(A.Unplug) }
         if !s.low { out.push(A.Low) }
     }
@@ -183,6 +190,7 @@ impl verify.Model<S, A> for Rules {
             A.Look => { t = look(m, t) },
             A.SongEnds => { t.song = false },
             A.AppDone => { t.busy = false },
+            A.Closed => { t.closes = false },
             A.JobStarts => { t.job = true },
             A.JobEnds => { t.job = false },
             A.GameOpens => {
@@ -209,6 +217,7 @@ impl verify.Model<S, A> for Rules {
         if works && s.frozen && !s.low && !s.pulled { broken.push(rule("app", move "an app that should go on stands still")) }
         if s.low && !s.asleep { broken.push(rule("battery", move "it stays awake at 10 percent")) }
         if s.slow && !s.asleep && s.job { broken.push(rule("clocks", move "a download runs at the lowest clocks")) }
+        if s.slow && !s.asleep && s.closes { broken.push(rule("saves", move "a port saves at the lowest clocks")) }
         if !s.asleep && !s.job && !works && !(s.song && !s.paused && s.lid_audio) && !s.waits {
             broken.push(rule("nothing", move "it stays awake for nothing"))
         }

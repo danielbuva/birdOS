@@ -15,6 +15,7 @@ import sys
 import tempfile
 import time
 import unittest
+import zipfile
 from contextlib import redirect_stdout
 from unittest.mock import patch
 
@@ -476,6 +477,64 @@ index["main"](["--no-normalize", str(card)])
         (snes / "Copy 2.sfc").unlink()
         run_index(str(self.card))
         self.assertTrue(rpg.read_text().startswith("/storage/roms/SNES/Copy 1.sfc\n"))
+
+    def test_tilt_cartridge_gets_mgba_once(self) -> None:
+        def cartridge(kind: int) -> bytes:
+            rom = bytearray(0x8000)
+            rom[0x147] = kind
+            return bytes(rom)
+
+        folder = self.card / "ROMS" / "GBC"
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / "Tilt.gbc").write_bytes(cartridge(0x22))
+        (folder / "Plain.gbc").write_bytes(cartridge(0x1B))
+        (folder / "Mine.gbc").write_bytes(cartridge(0x22))
+        (folder / "Broken.zip").write_bytes(b"not an archive")
+        with zipfile.ZipFile(folder / "Packed.zip", "w", zipfile.ZIP_DEFLATED) as packed:
+            packed.writestr("Packed.gbc", cartridge(0x22))
+        choices = self.card / "Bird" / "state" / "play-choices"
+        choices.parent.mkdir(parents=True, exist_ok=True)
+        choices.write_bytes(b"/storage/roms/GBC/Mine.gbc\tgambatte\t-\n")
+        run_index(str(self.card))
+        lines = choices.read_bytes().split(b"\n")
+        self.assertEqual(sorted(lines), [
+            b"", b"/storage/roms/GBC/Mine.gbc\tgambatte\t-",
+            b"/storage/roms/GBC/Packed.zip\tmgba\t-", b"/storage/roms/GBC/Tilt.gbc\tmgba\t-"])
+        # The person takes the choice back: it stays taken back, also when the library changes.
+        choices.write_bytes(b"")
+        (folder / "New.gbc").write_bytes(cartridge(0x1B))
+        run_index(str(self.card))
+        self.assertEqual(choices.read_bytes(), b"")
+
+    def test_a_list_the_menu_changes_meanwhile_is_not_written_over(self) -> None:
+        state, snes = self.card / "Bird" / "state", self.card / "ROMS" / "SNES"
+        for folder in (state, snes):
+            folder.mkdir(parents=True, exist_ok=True)
+        (snes / "Old.sfc").write_bytes(b"game")
+        favorites = state / "favorites.txt"
+        favorites.write_text("/storage/roms/SNES/Old.sfc\n")
+        run_index(str(self.card))
+        (snes / "Old.sfc").rename(snes / "New.sfc")
+        flush, presses = os.fsync, []
+
+        def press(fd) -> None:
+            flush(fd)
+            if len(presses) < many and os.readlink(f"/proc/self/fd/{fd}").endswith(".favorites.txt.tmp"):
+                presses.append(f"system:S{len(presses)}\n")
+                favorites.write_text("/storage/roms/SNES/Old.sfc\n" + "".join(presses))
+
+        many = 9
+        with patch.object(os, "fsync", press):
+            run_index(str(self.card))
+        self.assertEqual(favorites.read_text(), "/storage/roms/SNES/Old.sfc\nsystem:S0\nsystem:S1\nsystem:S2\n")
+        self.assertEqual([p.name for p in state.glob(".favorites*")], [])
+        # The next change on the card follows it, one press later.
+        many = 4
+        (snes / "Another.sfc").write_bytes(b"another")
+        with patch.object(os, "fsync", press):
+            run_index(str(self.card))
+        self.assertEqual(favorites.read_text(),
+                         "/storage/roms/SNES/New.sfc\nsystem:S0\nsystem:S1\nsystem:S2\nsystem:S3\n")
 
     def test_added_and_removed_files_are_picked_up(self) -> None:
         touch(self.card / "ROMS/SNES/A.sfc")

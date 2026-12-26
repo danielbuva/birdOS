@@ -2,9 +2,9 @@
 6cd825e1af2d4715  tools/system/bird-jobs.h:job_write
 f76d1c13cda3f8e7  tools/system/bird-jobs.h:job_drop
 e54fdf9d3c5af900  tools/system/bird-jobs.h:jobs_scan
-cb29f2b3d9876f6e  tools/system/bird-jobs.h:job_run
+943981212273a038  tools/system/bird-jobs.h:job_run
 00d9ab962fe22721  tools/system/bird-jobs.h:jobs_work
-ab7b3a52f4452015  tools/system/bird-jobs.h:jobs_command
+4bf4b463a858662f  tools/system/bird-jobs.h:jobs_command
 ccbcc12f8ba19282  kernel/rocknix/stock-root/supervisor.sh:jobs_stop
 a52916755b25b2e9  kernel/rocknix/stock-root/supervisor.sh:jobs_start
 1bdfd7669c3d0d26  kernel/rocknix/provision/wireless.py:__init__
