@@ -560,4 +560,10 @@ cp "$TMP/connect/conn/bird-wifi-1.nmconnection" "$TMP/connect-gone/conn/"
 run connect-gone gone 70 wifi-connect "$(hex Hi)" </dev/null
 [ -f "$TMP/connect-gone/conn/bird-wifi-1.nmconnection" ] || fail 'out of range keeps the network'
 
+# What IWD keeps stays over a restart: PID 1 and the helper name one folder on
+# the card, not in /var, which is in RAM.
+grep -Fq 'ENV("STATE_DIRECTORY=/storage/.cache/iwd")' "$ROOT/tools/system/bird-init.h" ||
+	fail 'iwd keeps its networks on the card'
+grep -Fq 'IWD_STATE_DIR:-/storage/.cache/iwd}' "$SCRIPT" || fail 'the helper looks where iwd writes'
+
 printf '%s\n' 'bird-network wifi: ok'

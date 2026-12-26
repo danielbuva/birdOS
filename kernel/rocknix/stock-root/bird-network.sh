@@ -34,8 +34,9 @@ UUID_PATH=${BIRD_UUID_PATH:-/proc/sys/kernel/random/uuid}
 SYNC_PROGRAM=${BIRD_SYNC_PROGRAM:-/usr/bin/sync}
 # NetworkManager's note of when each saved network last connected.
 NM_TIMESTAMPS=${BIRD_NM_TIMESTAMPS:-/var/lib/NetworkManager/timestamps}
-# IWD's own copies of passwords that worked, in RAM until the next restart.
-IWD_STATE_DIR=${BIRD_IWD_STATE_DIR:-/var/lib/iwd}
+# IWD's own copies of passwords that worked, and the channels it found them on.
+# bird-init.h gives iwd the same folder.
+IWD_STATE_DIR=${BIRD_IWD_STATE_DIR:-/storage/.cache/iwd}
 IWD_ASIDE_DIR=${BIRD_IWD_ASIDE_DIR:-/run/bird/wifi-aside}
 # The switch. There: Wi-Fi stays on, and comes back at the next start.
 WANTED=${BIRD_WIFI_WANTED:-/storage/bird-data/Bird/state/wifi-on}

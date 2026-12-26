@@ -326,7 +326,12 @@ static const struct service services[] = {
       .ready_bus = "org.freedesktop.timesync1" },
     { .name = "iwd", .kind = SIMPLE, .on_demand = true, .after = "dbus", .requires = "dbus",
       .if_exists = "/run/bird/network-request", .argv = ARGV("/usr/lib/iwd"),
-      /* iwd waits one fixed second after TERM and saves nothing that lasts. */
+      /* What iwd learns of a network it joined (its copy of the password and
+       * the channel) stays on the card, so the first join after a start scans
+       * that channel alone first. In /var/lib/iwd it was lost at every start.
+       * It writes as it joins, not as it stops, and iwd waits one fixed second
+       * after TERM. */
+      .env = ENV("STATE_DIRECTORY=/storage/.cache/iwd"),
       .restart = ON_FAILURE, .restart_ms = 1000, .ready_bus = "net.connman.iwd", .stop_ms = 100 },
     { .name = "NetworkManager", .kind = SIMPLE, .on_demand = true, .after = "dbus iwd", .requires = "dbus",
       .argv = ARGV("/usr/sbin/NetworkManager", "--no-daemon"), .restart = ON_FAILURE, .restart_ms = 1000,

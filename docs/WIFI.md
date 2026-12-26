@@ -86,9 +86,14 @@ NetworkManager lists the network (about 15 s at most, rescanning now and then).
 
 IWD joins a network it knows with its own copy of the password and never asks
 for the new one, so a mistyped password "worked" on C and replaced the right
-one in the saved profile. IWD's copies in `/var/lib/iwd` (tmpfs) now step aside
+one in the saved profile. IWD's copies in `/storage/.cache/iwd` now step aside
 to `/run/bird/wifi-aside` for a join, and `stop` brings them back, except the
 one a successful join replaced.
+
+That folder stays over a restart. IWD needs its copy of a network and the
+channel it last used to look on that channel first; without them the first
+join after a start waited for a full scan. Forgetting a network removes the
+copy. Not measured on a unit yet.
 
 `wifi-scan` prints one line per network, `in-use<TAB>signal<TAB>open|psk|sae|other<TAB>SSID hex`,
 strongest entry per name, at most 32. `nmcli device wifi rescan` returns at
