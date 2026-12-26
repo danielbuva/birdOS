@@ -159,6 +159,8 @@ cores_prepare_source() {
         # FM busy time, bus refresh, pads and the sound still on its way.
         genesis_plus_gx)
             sed -i 's/\r$//' core/state.[ch] core/system.[ch] core/sound/sound.[ch] core/input_hw/gamepad.[ch] core/vdp_render.c core/loadrom.c core/z80/z80.c libretro/libretro.c
+            sed -i 's/\r$//' core/sound/ym2612.c
+            recipe_patch "$recipe/genesis-envelopes.patch" -p1 --fuzz=0
             recipe_patch "$recipe/genesis-state.patch" -p1 --fuzz=0
             recipe_patch "$recipe/genesis-pixels.patch" -p1 --fuzz=0
             recipe_patch "$recipe/genesis-planes.patch" -p1 --fuzz=0
