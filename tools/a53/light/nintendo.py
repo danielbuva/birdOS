@@ -88,11 +88,26 @@ def _math(source):
 \tsta $210e""")
 
 
+def _second(source):
+    # Alternate between addition and subtraction. Put BG2 on the second
+    # screen, so its transparent pixels leave the fixed color in use.
+    return _once(source, "\tlda #$01\n\tsta $2130\n\tlda #$e7", """\tlda #$15
+\tsta $212c
+\tlda #$02
+\tsta $212d
+\tsta $2130
+\tlda $00
+\tand #$80
+\tora #$67""")
+
+
 def variants(name, source):
     """Return ca65 source for each named variant of a Frame program."""
     if name == "nes":
         return {"sprites": _sprites(source)}
     if name == "snes":
         voices = _voices(source)
-        return {"voices": voices, "math": _math(voices)}
+        math = _math(voices)
+        return {"voices": voices, "math": math, "add": _once(math, "#$e7\n\tsta $2131", "#$67\n\tsta $2131"),
+                "second": _second(math)}
     raise ValueError(f"Unknown system {name!r}")

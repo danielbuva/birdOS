@@ -108,6 +108,7 @@ from the same sources with changes in memory. None is used for training.
 | Game Boy Advance | switch.gba, tiles.gba | ARM and Thumb interworking, odd addresses, overlapping sprites and two palette sizes |
 | NES | sprites.nes | Sprite priority and overflow, left edge masks and x = 255 |
 | SNES | voices.sfc, math.sfc | Eight voices, noise, pitch modulation and echo, then half subtraction and two background modes |
+| SNES | add.sfc, second.sfc | Fixed half addition, then an alternating sum and difference with the second screen |
 | Mega Drive | layers.md, envelopes.md | Two planes, sprite overlap, shadow and highlight, then the FM envelope shapes |
 | PC Engine | layers.pce, noise.pce | Layer enables, flips and sprite overflow, then volume changes and noise |
 | PC Engine | banks.pce, registers.pce | All four work RAM mirrors, then an idle loop that uses only registers |
