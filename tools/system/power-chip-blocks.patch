@@ -1,0 +1,58 @@
+Four longer questions to the power chip instead of 24 short ones.
+Linux reads the AXP717's supplies and interrupt switches one register at a time, and the boot core
+waits for that (docs/LINUX_BEFORE_MENU.md#fewer-questions-to-the-power-chip). A read of one register
+is 38 bits on the 400 kHz bus and an interrupt for each byte, a longer one adds only 9 bits for each
+further register. The chip counts up by itself, its voltage reader (axp20x_adc.c) takes two at a time
+already. No register is read that was not read before, and none that changes by being read. The writes,
+their values and their order stay as they are.
+--- a/drivers/mfd/axp20x-i2c.c
++++ b/drivers/mfd/axp20x-i2c.c
+@@ -22,6 +22,37 @@
+ #include <linux/regmap.h>
+ #include <linux/slab.h>
+ 
++/*
++ * birdOS: 24 registers that every start reads on its way to the regulators, none of
++ * them volatile, in four reads. They go into the register cache as if each had been
++ * read by itself. Without an answer the cache starts empty. No read passes over a
++ * register that Linux doesn't read by itself too: 0x81, 0x82 and 0x92 are left out.
++ */
++static struct regmap *axp717_regmap_init(struct i2c_client *i2c, const struct regmap_config *usual)
++{
++	static const struct { u8 reg, count; } blocks[] = {
++		{ AXP717_IRQ0_EN, 5 },			/* interrupts on and off */
++		{ AXP717_DCDC1_CONTROL, 4 },		/* the big supplies */
++		{ AXP717_LDO0_OUTPUT_CONTROL, 2 },	/* the small ones, on and off */
++		{ AXP717_ALDO1_CONTROL, 13 },		/* and their voltages */
++	};
++	struct regmap_config config = *usual;
++	struct reg_default known[24];
++	u8 values[13];
++	int n = 0;
++
++	for (int i = 0; i < ARRAY_SIZE(blocks); i++) {
++		if (i2c_smbus_read_i2c_block_data(i2c, blocks[i].reg, blocks[i].count,
++						  values) != blocks[i].count)
++			return devm_regmap_init_i2c(i2c, usual);
++		for (int k = 0; k < blocks[i].count; k++)
++			known[n++] = (struct reg_default){ blocks[i].reg + k, values[k] };
++	}
++	config.reg_defaults = known;	/* regmap makes a copy */
++	config.num_reg_defaults = n;
++	return devm_regmap_init_i2c(i2c, &config);
++}
++
+ static int axp20x_i2c_probe(struct i2c_client *i2c)
+ {
+ 	struct axp20x_dev *axp20x;
+@@ -39,7 +70,9 @@
+ 	if (ret)
+ 		return ret;
+ 
+-	axp20x->regmap = devm_regmap_init_i2c(i2c, axp20x->regmap_cfg);
++	axp20x->regmap = axp20x->variant == AXP717_ID ?
++		axp717_regmap_init(i2c, axp20x->regmap_cfg) :
++		devm_regmap_init_i2c(i2c, axp20x->regmap_cfg);
+ 	if (IS_ERR(axp20x->regmap)) {
+ 		ret = PTR_ERR(axp20x->regmap);
+ 		dev_err(&i2c->dev, "regmap init failed: %d\n", ret);

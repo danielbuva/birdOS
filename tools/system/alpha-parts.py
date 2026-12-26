@@ -48,9 +48,6 @@ for _line in Path(__file__).with_name("cores.lock").read_text().splitlines():
     if _source == "." and _core not in ("fbneo", "mame2003_plus", "scummvm", "arq_gba"):
         PARTS["core-" + _core.replace("_", "-")] = (True, "zstd", ("retroarch",),
                                                     (f"usr/lib/libretro/{_core}_libretro.so",))
-# Parts an update only offers: no card gets one that did not ask. The row says
-# "extra" in alpha-layout.json, so the signed description lists it in "extras".
-OFFERED = ("dsperate",)
 # Which emulators leave SYSTEM (docs/CHOICES.md). dani chose: the small ones,
 # one program or core each, always stay with RetroArch; the big
 # ones (PSP, DS, arcade, ScummVM) are parts that can be deleted.
@@ -60,6 +57,10 @@ LAYOUT = "in-system"
 # The cores added after that are a choice each, small as they are (the owner, 2026-12-25).
 CHOSEN = {"core-" + name for name in (
     "quasi88", "x1", "np2kai", "opera", "nano-j2me", "vice-xvic", "vice-xplus4", "vice-x128", "vice-xpet", "ecwolf", "cannonball", "onscripter", "applewin", "hypseushw")}
+# Parts an update only offers: no card gets one that did not ask. No build before
+# had them. The row says "extra" in alpha-layout.json, so the signed description
+# lists it in "extras".
+OFFERED = CHOSEN | {"dsperate"}
 
 
 def lay_out(parts, layout):

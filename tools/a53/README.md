@@ -43,6 +43,7 @@ phase lead keeps this table true.
 | A rest at the lowest voltage between frames ([FRAME_POWER](../../docs/FRAME_POWER.md)), a study: nothing is in a build | `frame-rest --arms top,frame,rest` | [frame-rest](#power-inside-a-frame-isolated-lab-only): the time of every step change, frames that began before the top step was back, the work's own time after a rest, and what each arm saves in busy cores by the chip's thermometer. [frame_power.py](frame_power.py) `read` gives the verdict | Milliwatts, and a real game: it plays a loop of its own |
 | Code for the A53 itself ([CORTEX_A53](../../docs/CORTEX_A53.md)) | `zstd_registers=1`, `only_a53=1`, a compiler flag | [why](#why-a-program-takes-its-cycles) for a core or a program outside a game, [core_model.py](#what-the-core-does-with-short-sequences) for a rule, [cycles.py](#where-a-program-would-lose-cycles) to find the line without a handheld. A complete start decides for the kernel | Kernel code by cause: `why` counts user time |
 | Graphics drivers: a draw's cost ([MESA_COUNTED](../../docs/MESA_COUNTED.md)) | a build | [gpu_reads.py](#where-a-driver-reads-back-from-graphics-memory) for loads from uncached memory, `tools/cloud/mesa-draws.c` for processor time a picture on a unit | Time of the graphics chip |
+| Graphics drivers: is every picture right | a build | [gl-replay](gl-replay/README.md): a recorded game through both drivers and the software renderer, bit for bit. Its first day found tiles missing with the installed driver and the new one | Ports, Vulkan |
 | Lid, menu idle, memory | | `tune.py standby`, `power`, `memory` | |
 
 ## Build and review
@@ -269,6 +270,32 @@ about half a minute, so take a few hundred frames.
 
 `test-a53-cycles.py` compares 34 sequences with A's numbers when
 `QEMU_PLUGIN_HEADERS` names the folder with `qemu-plugin.h`.
+
+### Linux's start in the model
+
+The same model reads a whole start, from reset to the first instruction that leads into
+`/init`, in about ten seconds:
+
+```sh
+python3 -B tools/a53/cycles.py start "$out/run" --plugin "$out/cycles.so" --qemu "$qemu_h700" \
+    --dtb rg34xx-sp.dtb --image Image --map System.map --steps 20 --at driver_init
+```
+
+`$qemu_h700` is the [emulated board](../cloud/README.md), built with `--enable-plugins`. The report gives a sum in
+milliseconds, the functions that take most of it with their cause, the initcalls that take
+longest and when each `--at` function first ran. `--order FILE` counts as if the functions
+named in the file lay in front of the others, in that order, which prices a new layout
+without a build.
+
+**What it is good for:** comparing two kernels, and choosing what to work on. Before
+Linux's own clock it agrees with A's marks: 1.05 against 1.0 ms to check the device tree, 1.66
+against 2.6 to unpack it, 0.82 against 1.1 to set up the scheduler.
+
+**What it can't tell:** one core does everything, also what another core does beside the
+start on a handheld. No device is waited for: no power chip, card or panel. The next line of
+memory costs a guessed 40 cycles (`NEXT_WAIT` in `cycles.c`), a line further away the 284 that
+were measured. Two runs of one kernel differ by up to 2 ms, so compare the median of three.
+Without `stop=` every number of the model is what it was before.
 
 ## Where a driver reads back from graphics memory
 

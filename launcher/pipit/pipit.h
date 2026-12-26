@@ -477,6 +477,10 @@ static void pp_draw_shop(void) {
         does = "A OPEN   L1 R1 NEXT PLACE";
     }
     if (pp_at_door) what = pp_name(item_on_row(selection)), does = "A OPEN   L1 R1 NEXT PLACE";
+    /* A game among Home's rows (a games-first Home) starts with A. */
+    if (pp.game == SH_NO_GAME && item_on_row(selection) < ITEM_MEDIA &&
+        (pp_at_door || (pp.spot >= 0 && sh_spot[pp.spot].kind == SH_AT_STAND)))
+        does = "A PLAY   L1 R1 NEXT PLACE";
     if (pending_launch.kind != PENDING_LAUNCH_NONE) what = pending_launch_name(&pending_launch);
     else if (selected_note()) what = selected_note();
     pp_upper(name, sizeof(name), what);
@@ -505,8 +509,12 @@ static void pp_make_rooms(void) {
     for (u32 y = 0U; y < PX_H; y++) { /* soft across */
         const u32 *from = px_screen + y * PX_W;
         u32 *to = pp_clear_room + y * PX_W;
-        for (u32 x = 0U; x < PX_W; x++)
-            to[x] = pp_mean(pp_mean(from[x ? x - 1U : x], from[x + 1U < PX_W ? x + 1U : x]), from[x]);
+        /* Only the end pixels repeat a neighbor. Keep the same two
+         * rounded averages, and leave the interior without edge checks. */
+        to[0] = pp_mean(pp_mean(from[0], from[1]), from[0]);
+        for (u32 x = 1U; x + 1U < PX_W; x++)
+            to[x] = pp_mean(pp_mean(from[x - 1U], from[x + 1U]), from[x]);
+        to[PX_W - 1U] = pp_mean(pp_mean(from[PX_W - 2U], from[PX_W - 1U]), from[PX_W - 1U]);
     }
     for (u32 y = 0U; y < PX_H; y++) { /* and down, then the light off it */
         const u32 *up = pp_clear_room + (y ? y - 1U : y) * PX_W, *at = pp_clear_room + y * PX_W,

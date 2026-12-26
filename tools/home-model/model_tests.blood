@@ -162,3 +162,11 @@ test "H26 a tile whose game has gone can be moved and taken off" {
     assert rows(s) == .MoveThenHome
     assert step(s, .ChooseHome).saved.count == 2
 }
+test "H27 a changed tile keeps what a made Home showed" {
+    let made = read(.{ count: 4, row: [.Game(1), .Game(2), .Manage, .Quit, .Empty, .Empty, .Empty, .Empty, .Empty,
+                                      .Empty, .Empty, .Empty, .Empty, .Empty, .Empty, .Empty, .Empty, .Empty] })
+    let s = toggle(made, .Game(1))
+    assert s.saved == s.live && s.saved.count == 3 && s.saved.row[0] == .Game(2)
+    let no = toggle(State { can_save: false, ..made }, .Game(1))
+    assert no.saved == made.saved && no.live == made.live
+}

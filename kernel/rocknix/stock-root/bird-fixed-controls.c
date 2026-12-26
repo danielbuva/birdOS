@@ -85,6 +85,7 @@ typedef signed long s64;
 #define KEY_VOLUMEDOWN 114
 #define KEY_VOLUMEUP 115
 #define KEY_POWER 116
+#define BTN_A 305
 #define BTN_B 304
 #define BTN_X 308 /* the printed X, as in apps/kit */
 #define BTN_Y 307
@@ -110,6 +111,7 @@ typedef signed long s64;
 #define VOLUME_PROGRAM "/flash/bird/bird-volume.sh"
 #define OSD_PROGRAM "/flash/bird/bird-control-osd.sh" /* Sway sessions only */
 #define SWAY_SOCKET "/var/run/0-runtime-dir/sway-ipc.0.sock"
+#define PIP_WINDOW "/run/bird/pip"
 #define OSD_TARGET "/run/bird/osd-target"
 #define VOLUME_UNSAVED "/run/bird/volume-unsaved" /* the level after a failed change */
 #define KIOSK_SOCKET "bird-kiosk-osd"
@@ -1336,6 +1338,16 @@ static void change_dpad(void) {
     tell_player(&player, text, end);
 }
 
+/* Menu + A with a video window open (docs/PIP.md): the game's program stops the
+ * game and the window takes the buttons. Without one, A pauses as it did. */
+static void move_video(void) {
+    struct player player;
+    char text[24];
+
+    if (sys_faccessat(PIP_WINDOW) != 0 || !find_player(&player) || player.family != AF_INET) return;
+    tell_player(&player, text, append(text, "BIRD_MENU pip"));
+}
+
 static void handle_with_menu(const struct input_event *event,
                              struct control_state *state) {
     if (!state->menu_held || event->value != 1) return;
@@ -1345,6 +1357,8 @@ static void handle_with_menu(const struct input_event *event,
         change_dpad();
     else if (event->code == BTN_Y)
         open_menu(1);
+    else if (event->code == BTN_A)
+        move_video();
     else if (event->code == BTN_B && state->clip_wanted)
         run_clip();
 }

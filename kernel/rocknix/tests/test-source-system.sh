@@ -1440,3 +1440,8 @@ PY
         [[ $(cat lib.tar) = new && $(wc -l <calls) -eq 2 ]]
     done
 )
+# The guest's PID 1 is compiled beside its recipe only: each header from outside has to be handed in.
+init=$(sed -n '/^init_check() {/,/^}/p' "$dir/build.sh")
+while read -r header; do
+    grep -qF ":/contract/$header:ro" <<<"$init" || { echo "init_check lacks $header" >&2; exit 1; }
+done < <(sed -n 's/^#if __has_include("\([^"]*\)").*/\1/p' "$dir/bird-init.c")
