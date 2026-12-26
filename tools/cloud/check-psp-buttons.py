@@ -20,7 +20,7 @@ spec = importlib.util.spec_from_file_location("resume", Path(__file__).with_name
 psp = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(psp)
 
-L1, R1, L2, R2, START, MENU, L3 = 310, 311, 312, 313, 315, 316, 317
+L1, R1, L2, R2, START, MENU, L3, DOWN = 310, 311, 312, 313, 315, 316, 317, 545
 KEYS = [304, 305, 307, 308, 310, 311, 312, 313, 314, 315, 316, 317, 318, 544, 545, 546, 547]
 FACTORY = """[ControlMapping]
 Up = 10-19
@@ -140,6 +140,22 @@ class Game:
             time.sleep(.06)
         time.sleep(.5)
 
+    def holding(self, first, *then):
+        """first is down, then Menu, then something else moves: a button, or the stick."""
+        def event(kind, key, value):
+            os.write(self.pad, struct.pack("<qqHHi", 0, 0, kind, key, value) + bytes(24))
+            time.sleep(.06)
+        event(1, first, 1)
+        event(1, MENU, 1)
+        for key in then:
+            event(1, key, 1)
+            event(1, key, 0)
+        for value in (900, 1800, 900, 0):
+            event(3, 0, value)
+        event(1, MENU, 0)
+        event(1, first, 0)
+        time.sleep(.5)
+
     def state(self, slot=0):
         path = Path(self.page()[4].split(b"\0")[0].decode() % slot)
         return path.stat().st_mtime_ns if path.exists() else 0
@@ -179,6 +195,10 @@ def main():
     check("Menu + R1 saves", saved)
     game.press(MENU, L1)
     check("Menu + L1 saves nothing", game.state() == saved)
+    for key in (R1, R2):
+        game.holding(key, DOWN)
+        game.holding(key)
+    check("R1 or R2 held before Menu: nothing is saved, nothing is fast", game.state() == saved and game.fast() == 1)
     game.press(MENU)
     check("Menu alone still opens nothing", game.program.poll() is None and game.fast() == 1)
     game.end()
@@ -198,6 +218,14 @@ def main():
     game.press(MENU, L1)
     back = game.end()
     check(f"Menu + L1 loads ({back} pictures)", back < plain * .6)
+
+    game = Game()
+    game.press(MENU, R1)
+    time.sleep(6)
+    game.holding(L1, DOWN)
+    game.holding(L1)
+    on = game.end()
+    check(f"L1 held before Menu loads nothing ({on} pictures)", on > plain)
 
     INI.write_text(FACTORY.replace("Fast-forward = 1-61", "Fast-forward = 10-106"))
     game = Game()

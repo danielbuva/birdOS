@@ -1,8 +1,50 @@
 birdOS in PPSSPP: the in-game menu (docs/GAME_MENU.md) and the buttons every game has with
 Menu held (docs/GAME_MENU.md#buttons-in-a-game). With the menu on, its button opens nothing here, and what was
-picked there is done here. Menu with R1, L1 and R2 saves, loads and speeds up. Applied last.
+picked there is done here. Menu with R1, L1 and R2 saves, loads and speeds up, if Menu was down first. Applied last.
 GPL-2.0-or-later.
 
+--- a/Core/ControlMapper.cpp
++++ b/Core/ControlMapper.cpp
+@@ -391,6 +391,12 @@
+ 	}
+ }
+ 
++// birdOS: Menu held with another button only counts when Menu was down first, whatever the setting says
++// (docs/GAME_MENU.md#buttons-in-a-game). Or a tap on Menu while L1 is held in play would load a state.
++static bool InOrder(const KeyMap::MultiInputMapping &combo) {
++	return g_Config.bStrictComboOrder || combo.mappings[0] == InputMapping(DEVICE_ID_PAD_0, NKCODE_BACK);
++}
++
+ // Works out which mappings are currently being overridden by a longer one. If you map something
+ // to L2+R2, you don't want whatever L2 and R2 are mapped to on their own to fire as well, so while
+ // a combo is fully held, the shorter mappings sharing an input with it are suppressed.
+@@ -420,7 +426,7 @@
+ 				break;
+ 			}
+ 			// Stop reverse ordering from triggering.
+-			if (g_Config.bStrictComboOrder && iter->second.timestamp < curTime) {
++			if (InOrder(combo) && iter->second.timestamp < curTime) {
+ 				all = false;
+ 				break;
+ 			}
+@@ -531,7 +537,7 @@
+ 					continue;
+ 				}
+ 				// Stop reverse ordering from triggering.
+-				if (g_Config.bStrictComboOrder && iter->second.timestamp < curTime) {
++				if (InOrder(multiMapping) && iter->second.timestamp < curTime) {
+ 					all = false;
+ 					break;
+ 				} else {
+@@ -588,7 +594,7 @@
+ 
+ 				if (iter != curInput_.end()) {
+ 					// Stop reverse ordering from triggering.
+-					if (g_Config.bStrictComboOrder && iter->second.timestamp < curTime) {
++					if (InOrder(multiMapping) && iter->second.timestamp < curTime) {
+ 						product = 0.0f;
+ 						break;
+ 					} else {
 --- a/Core/KeyMap.cpp
 +++ b/Core/KeyMap.cpp
 @@ -851,6 +851,24 @@ static void ApplyLegacyAxisRemap(MultiInputMapping *input) {

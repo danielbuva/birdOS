@@ -32,6 +32,10 @@ everything the emulator's menu had, and what birdOS adds: song, guide, notes, th
   the library beside it presses them. Buttons picked in DraStic stay, and are what gets pressed then.
 - **Ports** have none of the three. RetroArch's and the small player's can be [changed](../apps/shortcuts/README.md), these can't.
 
+**Menu comes first.** A button that is already held when Menu is pressed belongs to the game, so neither of the two saves, loads or speeds up.
+Without that rule, tapping Menu with L1 held in play would load the old state over what was just played. PPSSPP had it so while
+these buttons were written, found before any build had them.
+
 While the menu is open, Menu closes it on its press. Volume then still means brightness, and Select + Start still
 ends the game: both repaired after the first round on C, in no build yet (20 changes the volume, and only closes the menu).
 
