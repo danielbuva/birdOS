@@ -2,7 +2,7 @@
 
 Every card gets the independent build.
 A, B and C all run it, with [bird-init](docs/SUPERVISOR.md) as PID 1. Read the
-device lab guide, which is kept on the Mac, and select the matching wrapper before SSH. USB supports diagnostics and personal file
+device lab guide, which is private, and select the matching wrapper before SSH. USB supports diagnostics and personal file
 checks. The boot and data filesystems need offline recovery. C is a normal test
 unit. Deep sleep needs the owner's own OK on every unit, and no unit is used for
 electrical experiments. The stock ROCKNIX release tooling was
@@ -193,7 +193,7 @@ three `evtest` processes and shell delay flag are specific to the
 reference provider. Do not weaken the reference lab checks when
 testing a native worker in isolation. Observe an actual wake and
 restore the original timer before leaving a reference device closed.
-C's one unexplained restart sets no limits any more.
+C's one unexplained restart no longer limits what is tested on it.
 Use virtual inputs and mocked hotplug
 for recovery. Check PLL ordering separately from clock gating, the
 USB PHY, PSCI, TF2 power and wake sources before any physical trial.

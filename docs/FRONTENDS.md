@@ -76,7 +76,7 @@ Program and pictures of each frontend, gzip -9, built from `3e409c9b` (host). Ti
 
 * The shelf build of 2026-12-14 was 1 ms slower than ours on A (device, 205 against 204, 5 starts, kernel time). It
   still carried our wallpaper, which it does not need. The 13 ms come from leaving that out.
-* A theme with big pictures should put only its first screen in the archive and [read the rest from the card](#without-an-early-archive-as-paperplane-does-it).
+* A theme with big pictures should put only its first screen in the archive and [read the rest from the card](#without-an-early-archive).
 * 153 KB of each program is read-only data, nearly all of it the compiled game list. As one shared file in the
   archive, in the format the card already uses, every frontend gets smaller and none is built around a list.
 
@@ -86,7 +86,7 @@ Program and pictures of each frontend, gzip -9, built from `3e409c9b` (host). Ti
 | --- | --- | --- |
 | Our menu | Yes | It does |
 | Shelf theme | Yes | `slot-launcher.c` keeps the same contract, and has started this way on A |
-| Another small native menu, such as PaperPlane's | In principle | It draws on `/dev/fb0` too, but expects its own system around it. That is a port, not a swap |
+| Another small native menu from other firmware | In principle | It draws on `/dev/fb0` too, but expects its own system around it. That is a port, not a swap |
 | SDL programs | No | Libraries, a video backend and usually the GPU, none of which are in the archive |
 | EmulationStation (ROCKNIX's) | No | [Its recipe](https://github.com/ROCKNIX/distribution/blob/3e4ee5852e6ca5ea73a38369d2639fad2262648b/projects/ROCKNIX/packages/ui/emulationstation/package.mk) needs SDL2, OpenGL ES, FreeType, FreeImage, curl, VLC and ALSA. Its settings folder alone is [13.2 MB](STORAGE.md) |
 | Pegasus | No | Qt and OpenGL |
@@ -95,7 +95,7 @@ A GPU frontend would also be slower where it counts most. The supervisor starts 
 game: 111 ms today (device, C). EmulationStation would either start from nothing each time, or stay in RAM during
 games and rebuild its pictures. **Its start time and memory on this handheld are not measured.**
 
-## Without an early archive, as PaperPlane does it
+## Without an early archive
 
 The owner asked on 2026-12-23 whether to drop the archive, wait for the card and show a richer menu. Nothing here
 is built. **Estimate** from C's build 13 log ([marks](../kernel/boot-logs/README.md#linux-from-its-own-time-0)), with everything counted in favour of that way.
@@ -346,8 +346,8 @@ menu is the one on the screen. Put any of these in the package folder:
 
 ## What must stay open in the boot work
 
-For [roadmap](BOOT_STAGES.md#next-boot-work) steps 7 and 8. `dot/early-init` at `7b045290` closes nothing: it starts
-`/opt/bird/bird-launcher` as its own process and falls back when that fails.
+For [roadmap](BOOT_STAGES.md#next-boot-work) steps 7 and 8. The branch `dot/early-init` (at `7b045290`) keeps all of this
+possible: it starts `/opt/bird/bird-launcher` as its own process and falls back when that fails.
 
 1. **The menu stays its own program at that path.** Do not make it `/init` itself. That saves 2 to 3 ms (estimate), but then a frontend's crash is a kernel panic. A native `/init` that starts it gets nearly all of it.
 2. **The archive stays a file beside the kernel**, not inside it, and may consist of several archives in a row.

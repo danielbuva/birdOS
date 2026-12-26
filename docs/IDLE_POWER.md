@@ -21,12 +21,12 @@ Read in Linux 7.0.11, our patches and the device tree on 2026-12-23. All source,
 | Part | At rest in the menu | In standby | Lowest it can go |
 | --- | --- | --- | --- |
 | Idle cores | **No.** Clock stopped, still powered | The same, at 480 MHz | Power off one by one: [written, not in a build](#idle-cores-that-power-down). Needs the loader |
-| CPU supply | 0.90 V at 480 MHz, also its lowest | The same | Off only in deep sleep of nuubOS's second kind |
+| CPU supply | 0.90 V at 480 MHz, also its lowest | The same | Off only in a deeper kind of deep sleep that we don't have |
 | GPU | **Yes.** 50 ms after its last job the driver stops both clocks, holds it in reset, and the power controller cuts the block's power. The menu never starts it | Yes, unless the frozen game left a job running | Its supply is shared with the rest of the chip and stays |
 | Panel, display engine | On, showing the menu | [On, dark](#on-for-nothing) | Off in deep sleep |
 | Sound | Off 5 s after the last sound | [On with a game open](#on-for-nothing) | Off |
 | SD host | Clocks off 50 ms after the last access | The same | The same |
-| Wi-Fi, radio off | Chip powered down by its driver, 3.3 V supply on | The same | Supply off, which only nuubOS does, in deep sleep |
+| Wi-Fi, radio off | Chip powered down by its driver, 3.3 V supply on | The same | Supply off, in deep sleep |
 | Bluetooth, off | Driver not loaded, enable pin low | The same | The same |
 | USB | [Clocks on](#what-stays-powered) | The same | Off in deep sleep |
 | RAM | Full clock | Full clock | Refreshes itself in deep sleep |
@@ -98,27 +98,15 @@ each costs is unknown.
 | Panel and display engine in standby | Standby turns off the backlight only. The panel goes on showing 60 dark pictures a second, read from RAM | Blanking costs the panel's 251 ms start on every wake, so no. Stopping only the reads from RAM might cost one picture. Unwritten |
 | USB hosts with nothing attached | See above | Stop their clocks until the port sees a device. A kernel change with hotplug at stake. Measure first |
 
-### What others do on this chip
+### Where the ideas came from
 
-ROCKNIX's standby is like ours, in software: it mutes, freezes the game and lowers the
-clocks, and turns the panel itself off where that is enabled. Its patches 0158 to 0163
-switch off display, panel pins, codec and USB clocks in deep sleep, and
-[ours take them](DEEP_SLEEP.md#what-it-is). muOS and Knulli use Anbernic's
-old 4.9 kernel, with that kernel's own deep sleep and idle cores that can lose power.
-muOS turns the panel, the speaker amplifier, both radios and their modules off when it
-sleeps, and lets Wi-Fi save power only once nobody is using the console. Mainline has no idle state for
-this chip's cores, and its device tree has none of the above. [nuubOS](https://github.com/baf93/nuubOS)
-(GPL-3.0-or-later, read at `docs/dev/platform.md`) has the deepest work:
-
-| Theirs | Here |
-| --- | --- |
-| Idle cores lose power, 74 to 78% of the time at their menu | [Written, not in a build](#idle-cores-that-power-down) |
-| Sticks read every 16 ms in menus, 100 ms with the screen off | Standby stops them. At the menu [no saving was found](#sticks-rest-without-a-reader-not-merged) |
-| Speaker amplifier off while the screen is off and nothing plays (muOS too, in sleep) | [Written, off](#speaker-amplifier-in-standby) |
-| Wi-Fi card without power in deep sleep | Radio off whenever nothing uses it. The card's supply stays on |
-| Wi-Fi saves power except in streaming and netplay | [Always saves power](WIFI.md#against-the-priorities), which costs delay |
-| RAM alone stays on in sleep | [Compared in DEEP_SLEEP](DEEP_SLEEP.md) |
-| No figure for power: `current_now` did not move with the backlight | [Same finding](#first-unplugged-run-on-b), and [a way around it](#measuring-it) |
+ROCKNIX's patches 0158 to 0163 switch off the display, panel pins, codec and USB
+clocks in deep sleep, and [ours take them](DEEP_SLEEP.md#what-it-is). Mainline Linux
+has no idle state for this chip's cores, and its device tree has none.
+[nuubOS](https://github.com/baf93/nuubOS) (GPL-3.0-or-later, read at
+`docs/dev/platform.md`) showed that idle cores can lose power on this chip, which
+led to [our version](#idle-cores-that-power-down) and to
+[switching the amplifier off in standby](#speaker-amplifier-in-standby).
 
 ## Speaker amplifier in standby
 
@@ -155,8 +143,8 @@ time, not battery, and so far nobody has measured battery.
 
 1. **Core 0 never uses it.** Every interrupt from the pad, the screen, sound and
    the card goes there.
-2. **The kernel starts with it off** on every core, unlike Linux and nuubOS, which
-   use it from the middle of the start on
+2. **The kernel starts with it off** on every core, unlike a standard Linux setup, which
+   uses it from the middle of the start on
    ([h700-cpu-idle.patch](../tools/system/h700-cpu-idle.patch)). Only a card with
    the option turns it on, for cores 1 to 3, after the menu is usable.
 3. **A game holds a zero latency request.** While `/dev/cpu_dma_latency` is open
@@ -176,16 +164,16 @@ Points 3 to 5 are not written. `bird-run.h` opens the file close-on-exec, writes
 with `exec 9>/dev/cpu_dma_latency; echo 0 >&9`. These two files wait for the birdOS project,
 which owns them; the third only makes sense once B shows a gain.
 
-### What we did not take over from nuubOS and Linux
+### Where we differ from nuubOS and Linux
 
-- **One set of firmware code for both sleeps.** nuubOS has no deep sleep. Ours
-  comes on top of [birdOS's](DEEP_SLEEP.md), so there is one loader to approve.
+- **One set of firmware code for both sleeps.** It comes on top of
+  [deep sleep](DEEP_SLEEP.md), so there is one loader to approve.
 - **A loader without it must change nothing.** Linux would register the state on
   today's loader and then have every idle core ask in vain, without ever
   sleeping. The patch makes the driver step back instead.
 - **Its own wake-up timer.** A core without power loses its timer, and Linux then
   borrows another core's, which so has to stay up. Mainline's `timer0` node
-  frees it. [cpu-idle.dtso](../tools/system/cpu-idle.dtso) has it, nuubOS doesn't.
+  frees it. [cpu-idle.dtso](../tools/system/cpu-idle.dtso) has it.
 - **The times are a guess.** 100 µs in, 500 µs out and 5 ms to be worth it are
   nuubOS's declared values. [core-wake](../tools/a53/README.md#core-wake-isolated-lab-only)
   measures the real one on B, and then the overlay gets it.

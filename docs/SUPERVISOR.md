@@ -122,8 +122,7 @@ session record went away and the menu returned. `systemctl poweroff`
 during a game reached RetroArch as TERM; it saved SRAM and its automatic
 state, the session ended with 143 and the namespace ended.
 
-Not covered yet: a physical restart and power-off as the real PID 1, and
-reboot as the real PID 1, a physical restart, hotplug, Bluetooth, Wi-Fi and
+Not covered yet: a physical restart and power-off as the real PID 1, hotplug, Bluetooth, Wi-Fi and
 the screen-off charger (absent from a fresh seed in both arms). The trial
 fixture lived only in C's RAM (`/tmp/bird-pid1`).
 
@@ -343,7 +342,7 @@ Replacement, first step (built and timed in the C trial, and part of every build
   it (`bird-dev udevd` waits for its control socket) after the menu or a
   queued game, then triggers the kinds of device that load a module or
   whose record is read later (costs).
-- **udevd only around events.** `bird-dev watch` stays on kernel uevents. On `main` the
+- **udevd only around events.** `bird-dev watch` stays on kernel uevents. Since build 20 the
   USB host drivers load once applications are ready (`bird-dev hosts`), before that with the
   watcher. The USB cable's port needs none, its driver is in the kernel. With udevd
   stopped, an `add` starts it and triggers that device and its children; a
@@ -386,6 +385,20 @@ Later, to take udevd out of SYSTEM:
 A libudev-compatible drop-in (such as libudev-zero) is the alternative.
 It avoids writing `/run/udev/data` but derives properties on every lookup
 inside each client. Compare both on C before choosing.
+
+## Buttons after a flat clock battery
+
+`input_scan_time=1` in [`console.sh`](../tools/system/console.sh), **off, on no handheld**. SDL without libudev looks for controllers only when the
+change time of `/dev/input` is not 0, in whole seconds. Our buttons appear in the first second, so a clock that starts at 1970 leaves it at 0:
+seen with our kernel (G). SDL 2.30 on a host then never opens the folder, and does with any other time (host, system calls recorded).
+
+- **Who it hits:** a port that brings its own SDL without libudev, only after the clock lost its time and until a controller is plugged in.
+  SYSTEM's SDL and RetroArch use libudev. No such port has been seen failing.
+- **What it does:** bird-init sets that time to second 1. One system call, no speed gained.
+- **Proof so far:** `test-input-scan-time.py` (host). Owed on A: the time of `/dev/input` after a start with the clock at 1970, before and after,
+  and buttons in one such port.
+
+The idea comes from [BaseOS](https://github.com/pvaibhav/BaseOS) by Prashant Vaibhav (MIT, `rootfs/src/baseos-init.c`). The code is ours.
 
 ## Kernel and early archive inputs
 

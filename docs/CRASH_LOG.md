@@ -8,8 +8,8 @@ The [note on the card](#the-note-on-the-card) tells a crash from a normal restar
 on every console. It is installed on A, B and C since v0.1.0-alpha.1-i4e5879b and
 [named every ending tried so far](#device-trial).
 
-C restarted once during standby trials and left nothing behind
-(reset evidence). After the next
+C restarted once during standby trials and left nothing behind.
+After the next
 unexpected restart this log should name how the previous boot ended. The
 kernel's last words need RAM that survives.
 
@@ -154,7 +154,7 @@ The slot theme's launcher has no row yet, like Update and Bluetooth.
 Needs a unit (B): open Manage > System > Diagnostics > Problem report twice with BIRD-DATA mounted.
 Expect the saved screen with report-01 and then report-02, both files on the
 card, A back to its row, `bird problem report saved=` in the menu log,
-and no change to `bird-bench.py` menu numbers. Then read a report on the Mac:
+and no change to `bird-bench.py` menu numbers. Then read a report on a computer:
 no game, Wi-Fi or Bluetooth name, address or serial number, and the kernel
 section filled (klogctl works under bird-init). Fill BIRD-DATA or remove it
 and expect the not-saved screen and the menu back.

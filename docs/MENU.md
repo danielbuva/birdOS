@@ -59,7 +59,7 @@ without its page. The menu parses nothing at run time.
 
 ## Rows of installed apps
 
-State: in build 17 (on A), host-tested, not yet run there. The store's own row stays `later` until the owner opens it.
+State: in build 17 and later, host-tested, not yet tried on a handheld. The store's own row stays `later` until the owner opens it.
 
 The rows come from `Bird/apps/installed.tsv`, so an app needs no rebuild and no action number.
 `launcher/menu.tsv` stays the only place for fixed rows. A `later` row such as `tools.clock`
@@ -385,12 +385,12 @@ Home holds 2 to 18 tiles. A tile is a root, a system or a game. It starts as the
 
 - **Add:** Y on a root, a system or a game, then **Home** on the "Add to" page. It is the last row, so
   Y, Up, A does it. A new tile goes just before Manage.
-- **Move or remove:** Y on a tile. The page starts with **Move earlier**, **Move later** and **Home**
+- **Move or remove:** Y on a tile. The page starts with **Move**, which picks the tile up, and **Home**
   (ticked; choosing it takes the tile off).
 - **Manage and Quit always have a tile.** Without them nobody could change it back or switch off.
 - **A root without a tile stays in reach.** Favorites and Collections are then the last rows of Play, any
   other root the last row of Manage.
-- **Manage > Appearance > Home tiles** still sets which root stands on each of the first nine places.
+- **Manage > Appearance > Home tiles** goes to Home to arrange it ([Moving things](#moving-things)).
 - `Bird/state/home-tiles`: root ids separated by spaces, as
   `play listen read watch favorites tools recent manage quit`. A system or game tile is a line of its own,
   its address, a tab and the name shown, as `system:SNES<tab>SNES`. A file that is damaged in any way,
@@ -398,6 +398,20 @@ Home holds 2 to 18 tiles. A tile is a root, a system or a game. It starts as the
   A file is never saved past 4,094 bytes: a tile that would pass that is not added, and the menu says so.
   An older build ignores a file with a system or game tile and shows the nine; changing a tile there loses the others.
 - **A tile whose game or system is gone** keeps its name. A does nothing on it; Y takes it off.
+
+### Moving things
+
+**A** picks a thing up, the **D-pad** carries it (the others close up behind it), **A** puts it down and **B**
+puts it back where it was. A strip over the bottom says so while it lasts, the held tile's name reads
+`> NAME <`, and no other button does anything.
+
+- **Home:** from Manage > Appearance > Home tiles (A picks up, B leaves), or Y on a tile and **Move**,
+  which picks it up at once and ends when it is put down.
+- **Favorites and a collection:** Y on a row and **Move**. Favorite games stay in library order, so only the
+  places above them move.
+
+The new order is written when the thing is put down. If the card can't be written, it goes back and the menu
+says so.
 
 A look draws every tile, or says how many it holds at once (`LOOK_HOME_CAP`, [FRONTENDS](FRONTENDS.md)).
 In such a look the others are a page on: a press that goes round the end of the page turns it.
@@ -429,7 +443,7 @@ offset 0, which reaches the first eight). On our Linux its file is under the clo
 | --- | --- |
 | Boot ROM | Not touched in the public H616 ROM ([BOOT_ROM](BOOT_ROM.md#what-depends-on-us)); that A has that ROM is unchecked. Its CPU wake-up flag and address are outside the block, at 0x070005c0 and 0x070005c4 (U-Boot 2026.01, `fel_utils.S`, H616). |
 | Allwinner's own first stage (stock firmware) | 0x108 on an older chip, the A23: 0x5aa5a55a there starts USB recovery ([Chen-Yu Tsai](https://www.mail-archive.com/linux-sunxi@googlegroups.com/msg34500.html)). Not read for the H700, so other words are open |
-| PaperPlane and other firmware | Not checked. A card of theirs in the same handheld could read or change the word |
+| Other firmware | Not checked. A card of theirs in the same handheld could read or change the word |
 | BL31 (upstream, H616 port) | None. CPU entry and power are at 0x07000400 and up, 0x08100000 and 0x09010000 |
 | Our U-Boot | 0x118 counts unfinished starts, 0x11c is the one-use trial. Upstream U-Boot has no other use on H616 |
 | bird-boot | 0x118 |
@@ -556,7 +570,7 @@ Builds up to 15 have the old places.
 
 ## What it costs
 
-Any number of home tiles, against main on 2026-12-26: the early menu program is 4.4 KB larger, 2.5 KB
+What any number of home tiles costs, compared with `main` on 2026-12-26: the early menu program is 4.4 KB larger, 2.5 KB
 compressed, about 0.1 ms of a start by the same rate (estimate). It reaches the first picture in fewer
 instructions than before in all 79 looks, because the same change stops searching pages for a root without
 a tile where none can be (counted on a computer, not timed on a handheld). No file is added.

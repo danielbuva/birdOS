@@ -321,22 +321,7 @@ static int pp_in_list(void) {
     return selection < current_count() && item_on_row(selection) < ITEM_MEDIA;
 }
 
-static void pp_present(void) {
-    for (u32 y = 0U; y < PX_H; y++) {
-        const u32 *line = px_screen + y * PX_W;
-        u32 *kept = pp_shown + y * PX_W, changed = !pp_shown_right;
-        for (u32 x = 0U; x < PX_W && !changed; x++) changed = line[x] != kept[x];
-        if (!changed) continue;
-        u64 *to = (u64 *)(fb + (u64)y * 2U * RG34XX_FB_STRIDE);
-        u64 *under = (u64 *)(fb + (u64)(y * 2U + 1U) * RG34XX_FB_STRIDE);
-        for (u32 x = 0U; x < PX_W; x++) {
-            u64 two = (u64)line[x] | (u64)line[x] << 32;
-            to[x] = two, under[x] = two;
-            kept[x] = line[x];
-        }
-    }
-    pp_shown_right = 1U;
-}
+static void pp_present(void) { px_show(fb, RG34XX_FB_STRIDE, pp_shown, &pp_shown_right); }
 
 /* The picture onto the sharp sheet, and the sheet onto the screen. */
 static void pp_sharpen(int dim) {

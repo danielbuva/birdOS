@@ -11,8 +11,8 @@ This page is about choosing what goes on your card: which systems and features, 
 >   `hidden` list of [options.json](../configurator/options.json) until they have been
 >   tried on a handheld. [What each needs](#before-an-option-appears-on-the-page).
 
-State: **the page is ready with its download off. The split is built but installed
-nowhere, and the console side is being written.**
+State: **the page is ready with its download off.** Since build 21 the big emulators are
+separate parts that the handheld can delete and add.
 The owner set the goal on 2026-12-22: a person picks a preset, adjusts options and gets
 a birdOS made from those choices. The first alpha [waits for it](ALPHA.md).
 
@@ -25,7 +25,7 @@ Judged by what ends up on the card, not by what the page can export.
 
 | Choice | In the image | What is missing |
 | --- | --- | --- |
-| GB, GBA, SNES, Mega Drive, PC Engine, PlayStation, N64, Dreamcast, DS, PSP, music, video, books | Yes, tried on a console with our own build | Choosing them: everyone gets all of them |
+| GB, GBA, SNES, Mega Drive, PC Engine, PlayStation, N64, Dreamcast, DS, PSP, music, video, books | Yes, tried on a console with our own build | Choosing them on the website: its download is off |
 | Every other game system and OpenBOR | Yes, never tried on a console with our own build | A try on a console, and choosing them |
 | Wi-Fi | Drivers, NetworkManager and [Manage > Network > Wi-Fi](WIFI.md), host-tested only | A try on a handheld |
 | PortMaster, 32-bit ports | Yes | Wi-Fi |
@@ -500,7 +500,7 @@ written from the code and have **not been run**.
 Step 5 decides whether a part may be a pack: if its launch gets slower in a way that
 can be measured, it stays in the base. Steps 8 to 10 don't hold up 1 to 7.
 
-### The launch path (task 44, built, on no unit)
+### The launch path
 
 [`bird-part.h`](../tools/system/bird-part.h) mounts a part in `bird-scope`, at
 the first launch that needs it, before anything looks for its files. It stays

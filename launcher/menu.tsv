@@ -49,16 +49,7 @@ manage.software.applications.store	APP STORE	later
 manage.software.updates	UPDATES	open	update
 manage.software.emulators	ADD OR DELETE	open	emulators
 manage.appearance	APPEARANCE	page
-manage.appearance.tiles	HOME TILES	page
-manage.appearance.tiles.1	1	setting	tile-1
-manage.appearance.tiles.2	2	setting	tile-2
-manage.appearance.tiles.3	3	setting	tile-3
-manage.appearance.tiles.4	4	setting	tile-4
-manage.appearance.tiles.5	5	setting	tile-5
-manage.appearance.tiles.6	6	setting	tile-6
-manage.appearance.tiles.7	7	setting	tile-7
-manage.appearance.tiles.8	8	setting	tile-8
-manage.appearance.tiles.9	9	setting	tile-9
+manage.appearance.tiles	HOME TILES	open	home-tiles
 manage.appearance.pictures	PICTURES	setting	pictures	app:scraper
 manage.appearance.picture	START PICTURE	open	start-picture
 manage.appearance.clips	GAME CLIPS	setting	game-clips	app:scraper
@@ -186,15 +177,6 @@ ds-3d	word	DS SIZE		3D LOOKS AS SHARP AS ON A REAL DS
 ds-3d	word	SHARPER	sharper	SHARPER, BUT HEAVY GAMES MAY STUTTER
 game-clips	word	OFF		SHOWS ONLY THE PICTURE
 game-clips	word	ON	on	PLAYS A SHORT VIDEO NEXT TO THE LIST
-tile-1	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
-tile-2	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
-tile-3	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
-tile-4	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
-tile-5	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
-tile-6	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
-tile-7	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
-tile-8	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
-tile-9	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
 #
 # word	text
 # What the menu says besides its rows. The other languages, row by row and word
@@ -222,8 +204,9 @@ random	RANDOM
 add	ADD
 remove	REMOVE
 new-collection	NEW COLLECTION
-move-earlier	MOVE EARLIER
-move-later	MOVE LATER
+move	MOVE
+move-pick	A PICK UP, B FINISH
+move-drop	A PUT DOWN, B PUT BACK
 finished	FINISHED
 type	TYPE
 erase	ERASE

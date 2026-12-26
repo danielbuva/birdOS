@@ -37,15 +37,24 @@ place in the store: Listen, Read, Watch and so on stay one A away.
 
 Counted on a computer, not measured on a handheld.
 
-| What | 1,000 games | 5,000 games |
+| What (AArch64, counted in an emulator) | 1,000 games | 5,000 games |
 | --- | --- | --- |
-| Building the store, once | about 10 million instructions | about 30 million |
-| A frame while walking (AArch64, in an emulator) | about 8 million | about 13 million |
+| Building the store, once | about 9 million instructions | about 29 million |
+| First picture after that | about 9 million | about 15 million |
+| A frame while walking | about 8 million | about 13 million |
 
-The early menu program is 176 KB with gzip -9 (the plain menu's is 79 KB). The
-store and the box art take about 5 MB more memory than a flat look. Nothing is
-drawn while nothing moves. Pictures are read one at a time, after what is on
-screen.
+The early menu program is 176 KB with gzip -9 (the plain menu's is 79 KB; a
+look with smooth letters is about 170 KB). The store holds up to about 10 MB
+more memory than the plain menu. Nothing is drawn while nothing moves. Pictures
+are read one at a time, after what is on screen.
+
+The store is built before the first picture, so with this look chosen the menu
+is that much later at start.
+
+`tools/pipit/kit.sh OUT` builds a program that walks the store on a handheld,
+with made-up libraries of 100, 1,000 and 5,000 games, and prints the frame
+times, the time to build and the first picture. It draws to the screen and
+changes nothing; `pipit-kit ram` draws into memory.
 
 ## Where things are
 
@@ -57,3 +66,4 @@ screen.
 | `launcher/pipit/read.h` | The reading view |
 | `tools/pipit/tour.txt`, `clip.txt` | The test's tour and the page's clip |
 | `tools/pipit/still.sh` | Stills of stores of 100 to 20,000 games |
+| `tools/pipit/kit.sh`, `kit.c` | The handheld's measuring program |

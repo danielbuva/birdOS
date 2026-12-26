@@ -295,7 +295,10 @@ maps its own buffers cached (`PAN_KMOD_BO_FLAG_WB_MMAP`). The stand-in claims an
 The prices come from B at 1416 MHz with small draws. Every change goes into `predictions.jsonl` as a line with
 `"model": "draw"`, the counts before and after, what the price says and later what B measured. `"fitted"`
 marks those that the prices were made from: they show how well two prices describe eight changes (within
-2.8 points), not that they foretell. The lines without `measured` are the first real test.
+2.8 points), not that they foretell. The first three that were foretold on 2026-12-26 all came out better than said, by
+3 to 5 points: −13.7 instead of −10.3%, −18.8 instead of −16.0%, −9.6 instead of −4.8%. The direction and the
+order were right. The last one replaced reads that cross a line of memory; such a read is probably two trips, and the count takes it
+for one (a guess, not looked at).
 `variants.py` leaves all of them out of the cycle model's usual error.
 
 | What | Price | Where from |
@@ -309,7 +312,8 @@ What didn't pay, so nobody tries it again without a new reason:
 
 - Fewer reads from the Vulkan driver's own buffers: cached already, see above.
 - One small graphics job before a draw instead of three: 5% of 0.12 ms. The waiting costs, not the work. Only
-  fewer jobs help.
+  fewer jobs help: one for up to 64 draws costs 0.007 ms a draw (measured on B, 800 draws: 204 ms, then 137, and 131
+  without any). For 8 draws 145 ms, for 256 no better than for 64.
 - Fewer threads for such a job: 1 to 2% with short index lists.
 - Copying a shader before every round of the compiler's passes, or skipping repeated matches of
   commutative operations: no gain in compile time.
@@ -398,7 +402,6 @@ to insert 54 busy ACMD41 replies before ready on both sides. A pair
 of commands adds 192 clocks per round. The linked delays are reported
 separately. Keeping the number of replies fixed tests sensitivity to
 that count. A physical card may need more polls with a shorter interval.
-See the setup calculation.
 
 `images` reports each payload's bytes, separate sectors (`null` for an
 embedded image), and the number of placement stores by width in bytes.
@@ -976,8 +979,7 @@ Check silence_matches even when callbacks and hashes agree. FNV-1a on
 zero-valued stereo S16 input multiplies the accumulator by the prime
 four times per sample pair. Modular exponentiation checks older traces
 offline. A matching hash is weak audio evidence. A different hash alone
-cannot establish audible sound or synchronization. See the replay
-controls.
+cannot establish audible sound or synchronization.
 
 If a core registers a frame-time callback, the probe copies the
 registration and sends its reference interval immediately before each
@@ -1013,7 +1015,7 @@ can be freed immediately. Use BIRD_CORE_PRIME=1 for a separate manual
 restore experiment when frame zero is unsupported. This runs one frame
 on the reader and reset control before the measured calls. Apply flags
 equally to both arms and record them outside the trace. Never count a
-primed restore as automatic load. See the cartridge tests.
+primed restore as automatic load.
 Some frontend audio and
 frame duplication history may be absent from snapshots. FNV-1a signatures
 of visible pixel data and stereo samples screen for divergence. They
@@ -1313,7 +1315,6 @@ also carry workload (input SHA-256). Each stage has stage, regions
 Private_Dirty and Swap in KiB from smaps_rollup). Results are median,
 minimum and maximum. Keep the sample count. Reject mismatched builds,
 outputs, boots, incomplete stages, overlapping load pages and timings.
-See the 38-core screen.
 
 ### Isolated reading engines
 

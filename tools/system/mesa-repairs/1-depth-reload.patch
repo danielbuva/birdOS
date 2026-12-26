@@ -1,0 +1,38 @@
+panfrost: fix G31 use of SHADER_MODE_EARLY_ZS_ALWAYS
+
+Backport of upstream 13b35a3c9c3 (2025-05-29, for stable). The mode was
+introduced in architecture 7.2; a Mali-G31 is 7.0. In 24.0.9 the code is in
+pan_blitter.c and asks the device for the GPU id.
+---
+--- a/src/panfrost/lib/pan_blitter.c
++++ b/src/panfrost/lib/pan_blitter.c
+@@ -1296,7 +1296,14 @@
+       enum pipe_format fmt = fb->zs.view.zs
+                                 ? fb->zs.view.zs->planes[0]->layout.format
+                                 : fb->zs.view.s->planes[0]->layout.format;
+-      bool always = false;
++      /* On some GPUs (e.g. G31), we must use SHADER_MODE_ALWAYS rather than
++       * SHADER_MODE_INTERSECT for full screen operations. Since the full
++       * screen rectangle will always intersect, this won't affect
++       * performance.
++       */
++      bool always = !fb->extent.minx && !fb->extent.miny &&
++                    fb->extent.maxx == (fb->width - 1) &&
++                    fb->extent.maxy == (fb->height - 1);
+ 
+       /* If we're dealing with a combined ZS resource and only one
+        * component is cleared, we need to reload the whole surface
+@@ -1314,9 +1321,12 @@
+        * Thing's haven't been benchmarked to determine what's
+        * preferable (saving bandwidth vs having ZS preloaded
+        * earlier), so let's leave it like that for now.
++       *
++       * EARLY_ZS_ALWAYS was introduced in 7.2, so we have to check the
++       * GPU id to find if it's supported, not just the architecture.
+        */
+       fb->bifrost.pre_post.modes[dcd_idx] =
+-         desc_pool->dev->arch > 6
++         panfrost_device_gpu_id(desc_pool->dev) >= 0x7200
+             ? MALI_PRE_POST_FRAME_SHADER_MODE_EARLY_ZS_ALWAYS
+          : always ? MALI_PRE_POST_FRAME_SHADER_MODE_ALWAYS
+                   : MALI_PRE_POST_FRAME_SHADER_MODE_INTERSECT;
