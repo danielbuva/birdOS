@@ -1,12 +1,12 @@
 # Frame latency
 
-The whole way in one table, sound included, with everything that can still go: [PRESS_PATH](PRESS_PATH.md).
-
 From a button press to light on the panel, on each of the three ways a
 picture reaches the screen: what each step costs, what changed, and what is
 left. Started 2026-12-22. Labels as in [GAMING_STACK](GAMING_STACK.md):
 **source** was read, **measured** has a device number behind it,
 **model** is arithmetic on a model panel and **unknown** needs a unit.
+
+[PRESS_PATH](PRESS_PATH.md) has the whole way in one table, sound included, with everything that can still go.
 
 The panel runs 60.0006 Hz: one refresh is 16.67 ms (813 x 533 at 26 MHz).
 Scanout of a refresh takes that long too, so the last line lights up to
@@ -468,8 +468,8 @@ because it runs 60 times a second in every game.
 
 What became of the five largest costs:
 
-1. **Hotkeys and pads for five players: done, 62,000 to 110,000 less. On main, in
-   no build yet.** RetroArch asked for the buttons of five players and searched every
+1. **Hotkeys and pads for five players: done, 62,000 to 110,000 less. In build 20
+   and later.** RetroArch asked for the buttons of five players and searched every
    hotkey in each frame. Now a pad, keyboard or mouse is an event
    ([bird-input.h](../tools/system/bird-input.h),
    [bird-input.patch](../tools/system/bird-input.patch)). Hotkeys are searched only

@@ -17,7 +17,7 @@ nothing slides; pages opened close together cut straight. At rest nothing moves.
 ## Cost
 
 One composed frame a press, only the changed lines written. No moving frames at all, so it should be
-the cheapest look we have after Dunnock (**estimate**, not measured). **Owed on a handheld:** time to
+a cheap look to move about in. On a computer (x86 instructions under callgrind, **not the handheld's processor**), a frame is 1.5 million and everything up to the first picture about 7 million. **Owed on a handheld:** time to
 a usable menu, and the colors on the real screen.
 
 ## Files

@@ -1,5 +1,8 @@
 # Component sets v1
 
+birdOS can leave optional parts off a card, such as an emulator or music playback. This page says how those parts are
+packed, which ones a release contains and how they are put together.
+
 The configurator already owns the option IDs, shared dependencies and
 SquashFS pack format. The previous full SYSTEM intentionally carried
 the optional binaries so that existing absolute paths worked. An

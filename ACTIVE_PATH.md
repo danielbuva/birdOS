@@ -2,9 +2,8 @@
 
 This document records the launcher, readiness and runtime contracts that
 every birdOS build keeps. The independent build is the only build. Its
-state, recipes and differences are in the
-source handoff
-and [tools/system](tools/system/README.md). The stock ROCKNIX release tooling
+recipes are in
+[tools/system](tools/system/README.md), and its state is in `SOURCE_SYSTEM_HANDOFF.md`. The stock ROCKNIX release tooling
 was retired on 2026-12-20 (last source at commit `fc41e3c`). Accepted
 behavior to protect is in [REGRESSION_BASELINES.md](REGRESSION_BASELINES.md).
 
@@ -327,7 +326,7 @@ benchmark outputs rather than brittle equality contracts.
 
 ## Ports that do not run
 
-In source since 2026-12-23, not installed. After a port returns, `port_notice` in
+Added on 2026-12-23, in build 20 and later. After a port returns, `port_notice` in
 `supervisor.sh` compares two uptimes. Only a port that closed within 10 s, or within
 60 s when its script fetches a runtime, starts `bird-port-notice.py`. It reads the
 port's own `port.json` and either exits quietly or shows one screen until A or B:
