@@ -1,5 +1,7 @@
 # Resident menu supervisor experiment (board 52)
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 **Analysis / experimental host.** The map below is against `f72aa8d`
 (2026-12-22; `supervisor.sh` 946 lines). The older [IDLE_MEMORY](IDLE_MEMORY.md#next-largest)
 measurement was 1343 KiB on C with an 833-line script. Those numbers

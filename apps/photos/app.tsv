@@ -3,7 +3,7 @@ id	photos
 number	1
 version	1.0
 name	Photos
-about	Look at your pictures, also those from an iPhone
+about	View photos and albums
 license	GPL-3.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/photos

@@ -30,7 +30,7 @@ and fault fixes, installed on B and C since December 20, 2026. `main` also
 turns off [accounting nobody reads](../docs/IDLE_MEMORY.md#changed-in-source)
 and [two options only systemd used](../docs/KERNEL_SPECIALIZATION.md#one-bird-init-kernel-config-tasks-17-and-21),
 and adds the [crash log](../docs/CRASH_LOG.md). They are installed since build 12.
-The installed pin is in the source handoff.
+The installed pin is recorded in `SOURCE_SYSTEM_HANDOFF.md`.
 
 Candidates are built twice and compared before a device gate. Records of
 the ROCKNIX kernels (`git show b9ba081:docs/history/kernel/ROCKNIX.md`),

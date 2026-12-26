@@ -84,7 +84,11 @@ The one thing that is frozen between the two. Agreed on 2026-12-25 with the thre
   - A build with a `START` says so in its selector: the word `bird.start=1` inside `APPEND`, as `bird.unfinished=1` is. **Without it nothing leads to the spare,** so a build from before the split
     is never taken for a broken one. No selector that names a kernel at all counts like the word.
   - With it two things lead there. The selected `START` is proven bad (missing, damaged, refused). Or three tries are used up, because `START` can't be read or U-Boot can't start the build.
-    Never an unfinished start alone, because switching off says nothing about the build.
+    One or two unfinished starts never do, because switching off says nothing about the build. Three in a row do: the owner decided on 2026-12-26 that the older build may come by itself
+    then, and after a failed first start of an update.
+  - **Not built yet, in the system and not in the loader:** a note on the screen after such a start, and a way to stay on the spare. Today only Updates says that an update didn't start, nothing speaks of a spare
+    start, and the chosen build is tried again at the next switch-on.
+    It is to stay on the spare by itself, written once the menu runs, and to offer the newer build again.
   - It comes before U-Boot. Its start writes the count 4, read back, so **the spare gets one turn per chain.**
   - **`da698e313fec` and every loader before it** had a fault here, found 2026-12-26: U-Boot cleared the count right before Linux, so a build whose Linux dies early restarted without end, with or
     without a spare. One fault is enough. Repaired 2026-12-26, in no loader file yet: [below](#how-a-chain-of-failed-starts-ends).

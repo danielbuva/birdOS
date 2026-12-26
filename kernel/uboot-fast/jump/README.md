@@ -385,7 +385,7 @@ Median [min–max] ms, including every start. Savings use paired differences.
 
 Position medians were 54.71 and 52.86 ms (five pairs each). The interval to Linux
 includes the archive read. The harness unpacked the source files and ran
-the installed programs. See the separate RAM and guest execution checks. The extra installed member, names, paths, kernel and jump entry
+the installed programs. The extra installed member, names, paths, kernel and jump entry
 all limit extrapolation to a cold start. Keep the earlier fair 1 ms gzip
 versus zstd result separate. Do not add timings from different series.
 

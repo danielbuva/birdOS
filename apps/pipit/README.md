@@ -6,12 +6,16 @@ library on the card. Asked for by the owner on 2026-12-26.
 
 ## What a person does
 
-The person starts inside the store.
+The person starts inside the store, in the aisle between the shelves. The first
+picture shows the room with its lights off. When the card is read and the shelves
+hold the library, the lights come up (0.16 s, one fade). With the menu set to
+hold still they are simply on. Buttons work from the first picture: A opens Play
+there; a step, a turn or L1 and R1 sets off into the shelves.
 
 | Where | Buttons |
 | --- | --- |
 | Home, the store | Stick or D-pad: walk and turn. L1 and R1: the place before or after. A: open what is in front |
-| A game in the hand | A: play. L1 and R1: turn the box. X: read it. Up and Down: the game before or after. Left and Right: ten. L2 and R2: by letter. Y: add to. B: put it back |
+| A game in the hand | The box comes off its shelf to you from where you stand. The camera stays still, and the room behind goes a little dim, pale and soft. A: play. L1 and R1: turn the box. X: read it. Up and Down: the game before or after. Left and Right: ten. L2 and R2: by letter. Y: add to. B: put it back on its shelf |
 | Reading | The room is dimmed; the front is shown sharp beside the year, maker, genre, players and text. B or X: back to the box |
 | Any other page | A card of rows over the dimmed store |
 
@@ -37,15 +41,30 @@ place in the store: Listen, Read, Watch and so on stay one A away.
 
 Counted on a computer, not measured on a handheld.
 
-| What | 1,000 games | 5,000 games |
+| What (AArch64, counted in an emulator) | 1,000 games | 5,000 games |
 | --- | --- | --- |
-| Building the store, once | about 10 million instructions | about 30 million |
-| A frame while walking (AArch64, in an emulator) | about 8 million | about 13 million |
+| First picture | about 0.5 million instructions | the same |
+| Building the store, once, after the card is read | about 9 million | about 29 million |
+| A frame while walking | about 8 million | about 13 million |
+| Lifting a box: the room behind, once | about 9 million | about 13 million |
+| A frame of a box lifting or turning | about 0.9 million | about 0.9 million |
 
-The early menu program is 176 KB with gzip -9 (the plain menu's is 79 KB). The
-store and the box art take about 5 MB more memory than a flat look. Nothing is
-drawn while nothing moves. Pictures are read one at a time, after what is on
-screen.
+The first picture is the aisle with the lights off, drawn ahead of time and kept
+in the program (`tools/pipit/door.sh` draws it for the handheld's processor; the
+test fails if the kept one is old). It is the same for every library: shelves of
+stock too far or too dark to tell apart, and signs without their words. The store
+is built when the card is ready, or after 3 s without it, and the lights then
+show it. A step or a turn before that walks the dark store.
+
+The early menu program is 213 KB with gzip -9 (the kept view is part of it; the
+plain menu's is 79 KB, a look with smooth letters about 170 KB). The store holds
+up to about 11 MB more memory than the plain menu. Nothing is drawn while
+nothing moves. Pictures are read one at a time, after what is on screen.
+
+`tools/pipit/kit.sh OUT` builds a program that walks the store on a handheld,
+with made-up libraries of 100, 1,000 and 5,000 games, and prints the frame
+times, the time to build and the first picture. It draws to the screen and
+changes nothing; `pipit-kit ram` draws into memory.
 
 ## Where things are
 
@@ -55,5 +74,7 @@ screen.
 | `launcher/pipit/shop3d.h` | The store, built from the library |
 | `launcher/pipit/pipit.h` | Walking, the box in the hand |
 | `launcher/pipit/read.h` | The reading view |
+| `launcher/pipit/door.generated.h`, `tools/pipit/door.sh`, `door.c` | The kept dark view |
 | `tools/pipit/tour.txt`, `clip.txt` | The test's tour and the page's clip |
 | `tools/pipit/still.sh` | Stills of stores of 100 to 20,000 games |
+| `tools/pipit/kit.sh`, `kit.c` | The handheld's measuring program |

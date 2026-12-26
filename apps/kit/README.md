@@ -55,6 +55,11 @@ aarch64-birdos-linux-gnu-gcc -mcpu=cortex-a53 -Os -std=gnu11 -s -I../kit \
 
 `bird-kit.c` takes its letters from `launcher/bird-label.h` in this repository.
 
+## The Menu button
+
+`KIT_MENU` is told as pressed and released together, when Menu is let go after a tap. A hold of more than half a second,
+or Menu with another button or a volume key, is not told. `kit_held(KIT_MENU)` works while it is down, for chords.
+
 ## Inside a program that has its own window
 
 A browser or a player under `bird-kiosk` calls `kit_open_inside(wait, data)` instead of `kit_open`.

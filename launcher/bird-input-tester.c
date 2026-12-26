@@ -1399,13 +1399,13 @@ static void draw_report_result(const char *name) {
     rectangle(88, 130, 544, 176, panel);
     if (saved) {
         draw_text(108, 150, "REPORT SAVED", 3, paper);
-        draw_text(108, 196, "ON THE BIRD-DATA DRIVE AS", 2, paper);
+        draw_text(108, 196, "SAVED TO THE BIRD-DATA DRIVE AS", 2, paper);
         draw_text(108, 226, path, 3, paper);
-        draw_text(108, 272, "NO GAME OR NETWORK NAMES IN IT", 2, paper);
+        draw_text(108, 272, "IT HAS NO GAME OR NETWORK NAMES", 2, paper);
     } else {
         draw_text(108, 150, "REPORT NOT SAVED", 3, paper);
         draw_text(108, 196, "COULDN'T WRITE TO THE CARD", 2, paper);
-        draw_text(108, 226, "CHECK THAT BIRD-DATA HAS SPACE", 2, paper);
+        draw_text(108, 226, "CHECK THAT BIRD-DATA HAS FREE SPACE", 2, paper);
     }
     draw_text(108, 405, "A OR B BACK", 2, paper);
 #ifndef BIRD_HOST_TEST
@@ -1432,7 +1432,7 @@ static void draw_part_result(const char *title, int damaged) {
         if (strings_equal(title, "SAVE IMPORT"))
             draw_text(108, 226, "ADD IT WITH AN UPDATE", 2, paper);
         else
-            draw_text(108, 226, "ADD IT IN MANAGE, SOFTWARE", 2, paper);
+            draw_text(108, 226, "ADD IT IN MANAGE > SOFTWARE", 2, paper);
     }
     draw_text(108, 405, "A OR B BACK", 2, paper);
 #ifndef BIRD_HOST_TEST
@@ -1520,6 +1520,7 @@ static void result_application(const char *name, int part, const char *text) {
             if (result == -EINTR || result == -EAGAIN) continue;
             if (result != sizeof(event)) break;
             if (event.type != EV_KEY || event.value != 1) continue;
+            event.code = (u16)layout_code(press_layout, event.code);
             if (event.code == BIRD_BUTTON_A && more)
                 more = draw_notice(name, text, ++page);
             else if (event.code == BIRD_BUTTON_A || event.code == BIRD_BUTTON_B)
@@ -1589,6 +1590,7 @@ static void battery_application(void) {
             if (result == -EINTR || result == -EAGAIN) continue;
             if (result != sizeof(event)) break;
             if (event.type != EV_KEY || event.value != 1) continue;
+            event.code = (u16)layout_code(press_layout, event.code);
             if (event.code == BIRD_BUTTON_B) break;
             if (event.code == BTN_DPAD_UP || event.code == BTN_DPAD_DOWN) {
                 selected ^= 1;
@@ -1844,8 +1846,23 @@ static __attribute__((noinline)) void words_start(void) {
     if (size > 0) (void)words_file(file, size);
 }
 
+static void read_press_layout(void) {
+    static const char *const file[2] = {LAYOUT_SETTING, LAYOUT_STYLE_SETTING};
+    char text[2][16];
+    long count[2] = {0, 0};
+    for (int i = 0; i < 2; i++) {
+        long fd = sys_open(file[i], O_RDONLY | O_CLOEXEC);
+        if (fd < 0) continue;
+        count[i] = sys_read((int)fd, text[i], sizeof(text[i]));
+        sys_close((int)fd);
+    }
+    press_layout = layout_named(text[0], count[0], text[1], count[1]);
+}
+
 static void start_c(u64 *stack) {
     words_start();
+    /* Our screens go by the layout; the button test shows the buttons as they are. */
+    if (stack[0] != 1U) read_press_layout();
     if (stack[0] == 2U && strings_equal((const char *)stack[2], "--battery-settings"))
         battery_application();
     else if ((stack[0] == 2U || stack[0] == 3U) &&

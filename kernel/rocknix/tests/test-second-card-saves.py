@@ -773,6 +773,31 @@ with tempfile.TemporaryDirectory() as tmp:
     assert ds("A")[0].read_text() == "stars"
     put(roms/"NDS/C/Pair.nds", "game a, version 2")
     assert ds("C")[0].read_text() == "a's"
+    # The same in folders that keep their own names (keep-layout), of which only the one in play is shown.
+    if own_mounts():
+        pair()
+        shown = ("ds", "nintendo ds")
+        def shown_ds(folder):
+            link = Path(start(f"NDS/.as/{folder}/Pair.nds")[1])
+            return roms/"NDS"/(link.stem + ".dsv")
+        def list_shown(*folders):
+            put(data/"Bird/library/same-name/NDS/Pair.dsv", "".join(f"{x}/Pair.nds\n" for x in folders))
+        put(roms/"ds/Pair.nds", "game a"), list_shown("NDS/B", "ds")
+        a = shown_ds("ds")
+        b = ds("B")[0]
+        assert a != b
+        put(a, "a's")
+        put(roms/"ds/Pair.nds", "game a, version 2")
+        assert shown_ds("ds").read_text() == "a's"
+        put(roms/"ds/Pair.nds", "game a")
+        assert shown_ds("ds") == a
+        (roms/"nintendo ds").mkdir(), (roms/"ds/Pair.nds").rename(roms/"nintendo ds/Pair.nds")
+        put(roms/"ds/Pair.nds", "game c"), list_shown("NDS/B", "ds", "nintendo ds")
+        c = shown_ds("ds")
+        assert c not in (a, b) and c.read_text() == "stars" and shown_ds("nintendo ds") == a
+        for folder in shown:
+            subprocess.run(["umount", roms/"NDS/.as"/folder], check=True)
+            shutil.rmtree(roms/folder)
     # The notes can't be listed: nobody knows, and that is not "none".
     put(roms/"NDS/B/Pair.nds", "game b, version 2")
     start("NDS/B/Pair.nds", ok=False, bad={"NODIR": ".emulators/nds/NDS"}, asked="WHOSE SAVES ARE THESE?", answer=1)

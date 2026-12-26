@@ -1,9 +1,12 @@
 # Every boot stage, questioned
 
+Everything that happens between pressing power and seeing the menu, how long each part takes, and whether it is
+needed.
+
 **The plan is the [boot roadmap](#next-boot-work).** The rest of this page is the
 investigation of 2026-12-22 behind it, measured on build 13. The owner asked
 for every stage from power-on to the menu to be judged as necessary, movable or
-removable, after PaperPlane, another H700 system, claimed a start in 1.3 s
+removable, after another system for this chip claimed a start in 1.3 s
 without an initramfs. This page collects numbers that other pages own and adds
 the verdicts. Each number says where it comes from:
 
@@ -13,15 +16,13 @@ the verdicts. Each number says where it comes from:
 
 ## Answer in short
 
-1. **By its own clock birdOS already starts faster than PaperPlane claims.**
-   A restart of C reaches a usable menu 1067 ms after the ARM counter starts
+1. **A restart of C reaches a usable menu 1067 ms after the ARM counter starts**
    (measured, build 13, n=12). A power-on of B took 1090 ms (measured, n=5, an
-   older system). PaperPlane states under 1.6 s from the start of the boot ROM.
-2. **That comparison is not yet fair, because our mark is not light.** The menu
-   is drawn into screen memory at 140 ms of kernel time, but the panel driver
-   then waits 120 ms twice. The first visible menu is probably near 1.3 s after
-   the counter starts on a restart (estimate, never filmed). This is the largest
-   wait in the whole start that does no work.
+   older system).
+2. **Our mark is not light.** The menu is drawn into screen memory at 140 ms of
+   kernel time, but the panel driver then waits 120 ms twice. The first visible
+   menu is probably near 1.3 s after the counter starts on a restart (estimate,
+   never filmed). This is the largest wait in the whole start that does no work.
 3. **The initramfs is not our problem.** Reading it costs 34 ms. It lets the
    menu draw 15 ms before Linux has found the card and about 30 ms before a
    menu on the card could start. Removing it would gain almost nothing and lose
@@ -34,24 +35,6 @@ the verdicts. Each number says where it comes from:
 5. **A game waits for two checks the menu does not**: a full file check of
    BIRD (122 ms) and the release check (139 ms), one after the other, at every
    start.
-
-## PaperPlane: what could be checked
-
-Its site, [paperplane.gg](https://paperplane.gg/), states: "Under 1.3 s from
-power LED to menu, under 1.6 s from boot ROM start. Measured on an RG SP."
-U-Boot 2026.01, mainline Linux 7.2, no service manager, a native menu under
-1 MB, Wi-Fi and other services after the menu.
-
-Its source was not public on the morning of 2026-12-22 and was later that day.
-PAPERPLANE_BOOT reads it: its panel lights inside the
-kernel, before `/init`, and its menu starts from the system partition. First
-light is about level with ours (estimate, nobody filmed either). A game can probably start sooner, because nothing
-runs between the card and the menu. The items worth taking are ranked there.
-
-The owner allowed a run on A if an image turns up. The supervisor's notes for that
-are in the project thread: start it from memory with
-[birdjump](../kernel/uboot-fast/jump/README.md), time it from the same origin as
-birdOS on the same unit, and say that a jump skips the ROM and first stage.
 
 ## The stages today
 
@@ -100,8 +83,8 @@ on another CPU beside the driver set-up (60 to 90 ms of kernel time) and
 | Menu in memory, kernel time | 140 ms, measured | card and partitions at 157 ms, measured, then mount and start the menu from the card: about 170 to 175 ms, estimate |
 | Net, to the menu | | **about level: 0 to 5 ms sooner, estimate** |
 
-So PaperPlane's choice is reasonable for a menu that lives on the card, and for
-us it would be worth nearly nothing. It would cost the menu that draws before
+So starting without an archive is reasonable for a menu that lives on the card, but
+for us it would be worth nearly nothing. It would cost the menu that draws before
 the card is found and with a card Linux cannot read, which is also where the
 recovery keys are sampled.
 
@@ -207,8 +190,8 @@ replace a fast power-on: a flat battery and an update still end in one.
 
 **The boot roadmap, agreed with the owner on 2026-12-23.** Two goals at once: birdOS starts faster
 than anything else on this handheld, and every piece on the way from the first instruction to the
-first game becomes our own version, holding only what this handheld needs. The film against
-PaperPlane comes **last**, once our start is at its best. Every step before it still has to
+first game becomes our own version, holding only what this handheld needs. The film of the
+whole start comes **last**, once our start is at its best. Every step before it still has to
 prove itself with its own times on A.
 
 Build 15 (607a8df1), with the zstd kernel, FAT gate and release check, is on A and C. "Gain" is an estimate
@@ -225,7 +208,7 @@ unless it says measured.
 | 7 | **Small early archive with a native `/init`** | 2 to 3 ms (estimate). The 15 to 28 were for a smaller archive, which this isn't, and go to the late archive | A, from memory | Dot. **The shell `/init` stays.** The [native one](NATIVE_EARLY_INIT.md) is on main, off, and adds 2 KB. Once the late archive runs on A, eight starts with each: under 2 ms sooner to the usable menu, it is removed. Keep [these six things](FRONTENDS.md#what-must-stay-open-in-the-boot-work) open for other frontends |
 | 7a | **No start waits for one write to the card**: [random numbers from the H700's generator](KERNEL_SPECIALIZATION.md#random-numbers-before-pid-1), [mounts that write nothing](KERNEL_SPECIALIZATION.md#overlays-without-a-write), the seed written later, storage and profiles in one `bird-ready` | **85 ms to applications (measured on A)**: 715 ms against 800, n=8 each, and no late start among the 8 | the next build | **On main, installed nowhere** since 2026-12-23. The kernel part alone gives about 20 ms, `bird-ready` alone 30 |
 | 8 | **The loader shows the menu's background** ([design](#panel-3-the-loader-shows-the-menus-background)) | A picture up to 0.3 s sooner than the current plan, about 0.05 to 0.1 s sooner than with the kernel split. The usable menu about 15 ms later either way ([study](MENU_BEFORE_LINUX.md), estimates) | the split's result | **Not now** (2026-12-23): it makes the menu later. Looked at again only if the split stops |
-| 9 | **The film against PaperPlane**, key press to light, menu and first game, both systems on one unit | | The owner | Last |
+| 9 | **The film of the start**, key press to light, menu and first game | | The owner | Last |
 
 **The [loader study's](LOADER_STUDY.md) ideas, judged, in the order they get done** (all gains are estimates):
 
@@ -380,8 +363,7 @@ instructions says little here, because most of the time is the card's):
   No other device is being added now.
 
 **Where this could end.** If every estimate held on a unit whose first stage behaves like B's, the
-usable menu would come near **0.5 s** on the counter. PaperPlane's first frame is at 1.37 s and its full
-menu near 1.46 (measured on B). These estimates come from different units, so this is a direction and
+usable menu would come near **0.5 s** on the counter. These estimates come from different units, so this is a direction and
 not a promise. C needed 80 ms more than B in the first stage, for an unknown reason.
 
 **Rules for every step.** RAM training runs live at every start. Every change first passes a complete guest

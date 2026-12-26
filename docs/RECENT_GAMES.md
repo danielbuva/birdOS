@@ -48,7 +48,7 @@ trial, off).
 - **One number, not two.** Zero games and hidden are the same thing.
 - **9 by default** because nine rows are one screen: no paging, a move redraws two
   rows, and going up from the first row wraps to the last, so every game is at most
-  four presses away. PaperPlane shows 20.
+  four presses away.
 - **An on-device settings screen can take it over** without a change here. Write the
   file (temp, sync, rename, as `store_setting()` does). The menu reads it at its next
   start or after any tool, so it may offer every number, not only the row's four.

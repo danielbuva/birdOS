@@ -3,7 +3,7 @@ id	kerf
 number	1
 version	0.5.7
 name	Kerf
-about	Chop up a sound and make a beat from it
+about	Sample editor and beat maker
 license	MIT
 source	https://github.com/dferreiramarques/kerf
 start	window	bin/kerf.sh

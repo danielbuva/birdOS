@@ -13,7 +13,7 @@ trap 'rm -rf "$TMP"' EXIT INT TERM HUP
 grep -Fq 'LAUNCHER=/flash/bird/bird-launcher' "$SUPERVISOR"
 # No process runs between a game and the menu to clear the frame marker, but
 # a stale one can never vouch for the next launcher.
-grep -A1 -Fx '	[ ! -e "$FIRST_FRAME" ] || rm -f "$FIRST_FRAME"' "$SUPERVISOR" | \
+grep -A2 -Fx '	[ ! -e "$FIRST_FRAME" ] || rm -f "$FIRST_FRAME"' "$SUPERVISOR" | \
 	grep -Fqx '	"$LAUNCHER" ${SWITCHED:+"$SWITCHED"} &'
 grep -Fq 'RUNNER=/flash/bird/run-content.sh' "$SUPERVISOR"
 grep -Fq 'INPUT_TESTER=/flash/bird/bird-input-tester' "$SUPERVISOR"
@@ -255,7 +255,7 @@ rm -f "$STATE"
 # The native owner comes first for a library request only. A decline goes to
 # the script once. Any other status is final. A dead owner's lease calls
 # recovery until it is gone.
-eval "$(sed -n '/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p;/^play_note() {$/,/^}$/p;/^play_enabled() {$/,/^}$/p;/^read_apps() {$/,/^}$/p;/^play_limit_begin() {$/,/^}$/p;/^play_limit_end() {$/,/^}$/p;/^after_game_start() {$/,/^}$/p;/^after_game_stop() {$/,/^}$/p;/^after_game_end() {$/,/^}$/p;/^after_game_load() {$/,/^}$/p;/^after_game_keep() {$/,/^}$/p;/^after_games() {$/,/^}$/p;/^take_switch() {$/,/^}$/p;/^run_games() {$/,/^}$/p;/^player_enter() {$/,/^}$/p;/^player_known() {$/,/^}$/p;/^player_may_start() {$/,/^}$/p;/^battery_may_start() {$/,/^}$/p;/^run_players() {$/,/^}$/p;/^stop_save_adoption() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^dpad_reset() {$/,/^}$/p;/^run_content() {$/,/^}$/p;/^classify_exit_status() {$/,/^}$/p;/^wait_content_cleanup() {$/,/^}$/p;/^play_note() {$/,/^}$/p;/^play_enabled() {$/,/^}$/p;/^read_apps() {$/,/^}$/p;/^play_limit_begin() {$/,/^}$/p;/^play_limit_end() {$/,/^}$/p;/^after_game_start() {$/,/^}$/p;/^after_game_stop() {$/,/^}$/p;/^after_game_end() {$/,/^}$/p;/^after_game_load() {$/,/^}$/p;/^after_game_keep() {$/,/^}$/p;/^after_games() {$/,/^}$/p;/^take_switch() {$/,/^}$/p;/^run_games() {$/,/^}$/p;/^player_enter() {$/,/^}$/p;/^player_known() {$/,/^}$/p;/^player_may_start() {$/,/^}$/p;/^battery_may_start() {$/,/^}$/p;/^run_players() {$/,/^}$/p;/^stop_save_adoption() {$/,/^}$/p' "$SUPERVISOR")"
 PLAYER= PLAYER_LOST= PLAYERS=$TMP/players PLAYER_CHOICE=$TMP/Bird/state/player PLAYER_NOW=$TMP/player ADOPTION_PID=
 APPS_LIST=$TMP/installed.tsv PLAY_LOG=$TMP/play-log PLAYING=$TMP/playing BOOT_ID=0a1b2c3d
 PLAY_LIMIT=$TMP/play-limit PLAY_LIMITER=$TMP/limiter PLAY_WATCH=
@@ -270,6 +270,7 @@ game_notice() { echo "$1:$2:$3" >>"$TMP/game-noticed"; }
 usleep() { :; }
 CONTENT_DECLINED=75 REQUEST=$TMP/request
 FIRST_GAME=$TMP/first-game HANDOFF_ACTION=$TMP/no-action
+DPAD_STICK=$TMP/no-dpad-stick
 CONTENT_CLIENT=$TMP/client RUNNER=$TMP/runner CALLS=$TMP/calls CONTENT_LEASE=$CONTENT_STATE_DIR/content-runner-native.state
 export CALLS CONTENT_LEASE
 cat >"$CONTENT_CLIENT" <<'EOF'
@@ -901,6 +902,20 @@ grep -A3 -Fx 'early_menu_stopped' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'early
 [ "$(sed -n '/^while :; do$/,$p' "$SUPERVISOR" | grep -n -e 'mark_healthy' -e '^	settle_selectors$' -e 'reap_launcher "$LAUNCHER_PID"$' |
 	tail -n 2 | sed 's/.*://' | tr -d '\t' | tr '\n' ';')" = 'settle_selectors;reap_launcher "$LAUNCHER_PID";' ]
 [ "$(grep -c '^settle_selectors$' "$SUPERVISOR")" = 0 ]
+
+# A killed game leaves the D-pad as the left stick. It is a D-pad again before
+# anything of ours reads it (docs/DPAD_STICK.md).
+(
+	eval "$(sed -n '/^dpad_reset() {$/,/^}$/p' "$SUPERVISOR")"
+	DPAD_STICK=$TMP/dpad-stick
+	dpad_reset
+	[ ! -e "$DPAD_STICK" ]
+	echo 1 >"$DPAD_STICK"
+	dpad_reset
+	[ "$(cat "$DPAD_STICK")" = 0 ]
+)
+[ "$(sed -n '/^while :; do$/,$p' "$SUPERVISOR" | grep -e '^	dpad_reset$' -e '^	"$LAUNCHER" ' | tr -d '\t' | head -n 1)" = dpad_reset ]
+[ "$(sed -n '/^run_content() {$/,/^}$/p' "$SUPERVISOR" | grep -A1 -x '	wait_content_cleanup' | tail -n 1)" = '	dpad_reset' ]
 
 # The menu's list is renewed after PortMaster only when Ports changed.
 eval "$(sed -n '/^run_portmaster() {$/,/^}$/p;/^renew_library() {$/,/^}$/p;/^run_app() {$/,/^}$/p;/^run_theme() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p;/^art_stop() {$/,/^}$/p;/^art_ask() {$/,/^}$/p' "$SUPERVISOR")"

@@ -146,6 +146,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         int safe = (a0 == (long)return_strip && a1 == sizeof(return_strip)) ||
                    /* the copy behind the screensaver and the quick panel */
                    (a0 == (long)saver_hold && a1 == sizeof(saver_hold)) ||
+                   (a0 == (long)quick_ready && a1 == sizeof(quick_ready)) ||
                    ((a0 == (long)catalog_runtime_storage[0] ||
                      a0 == (long)catalog_runtime_storage[1]) &&
                     a0 != (long)catalog_runtime_storage[catalog_runtime_slot] &&
@@ -2626,7 +2627,8 @@ static int run_phase6_background_tests(void) {
     set_fake_read_script(read_steps, 5U);
     ok &= check(service_power_poll_event(POLLIN, 1) &&
                     fake_read_count_for_fd(42) <= POWER_EVENT_READ_BUDGET &&
-                    fake_open_calls <= 2U && charging_state == 1 &&
+                    /* charging, percent and the Wi-Fi mark */
+                    fake_open_calls <= 3U && charging_state == 1 &&
                     battery_percent == 75 && displayed_charging_state == 1 &&
                     displayed_battery_percent == 75,
                 "relevant power burst did not coalesce one sysfs snapshot");
@@ -2913,17 +2915,17 @@ static int run_selected_text_scroll_tests(void) {
                 "scroll fixture no longer overflows the selected row");
     draw_screen();
     ok &= check(selected_text_scroll.offset == 0U &&
-                    selected_text_scroll.deadline_ms == 3500U &&
-                    selected_text_scroll_poll_timeout((u64)-1) == 2500U,
-                "overflow selection did not arm the 2.5-second delay");
-    fake_now_ms = 3499;
+                    selected_text_scroll.deadline_ms == 2800U &&
+                    selected_text_scroll_poll_timeout((u64)-1) == 1800U,
+                "overflow selection did not arm the 1.8-second delay");
+    fake_now_ms = 2799;
     ok &= check(!service_selected_text_scroll() &&
                     selected_text_scroll.offset == 0U,
                 "selected text scrolled before its initial delay");
-    fake_now_ms = 3500;
+    fake_now_ms = 2800;
     ok &= check(service_selected_text_scroll() &&
                     selected_text_scroll.offset == 1U &&
-                    selected_text_scroll.deadline_ms == 3650U,
+                    selected_text_scroll.deadline_ms == 2950U,
                 "selected text did not advance at its deadline");
 
     cycle_end = selected_text_scroll.length + MENU_SCROLL_GAP - 1U;
@@ -2932,8 +2934,8 @@ static int run_selected_text_scroll_tests(void) {
     fake_now_ms = 4000;
     ok &= check(service_selected_text_scroll() &&
                     selected_text_scroll.offset == 0U &&
-                    selected_text_scroll.deadline_ms == 6500U,
-                "wrapped text did not pause for 2.5 seconds at its origin");
+                    selected_text_scroll.deadline_ms == 5800U,
+                "wrapped text did not pause for 1.8 seconds at its origin");
 
     selection = 1U;
     reset_selected_text_scroll();
@@ -3109,6 +3111,50 @@ static int run_search_tests(void) {
     (void)quick_press(BTN_MODE);
     ok &= check(!saver && view == VIEW_SEARCH && selection == SEARCH_KEYS && search_length == 3U,
                 "closing the panel lost the search");
+
+    /* Menu acts when it is let go. Its panel is drawn at the press, out of
+     * sight, and a brightness step or another button drops it. */
+    {
+        struct navigation_batch menu_batch = {0};
+        struct input_event key = {0};
+        u32 was = view, row = selection;
+        key.type = EV_KEY;
+        view = VIEW_MENU;
+        selection = 0U;
+        draw_screen();
+        key.code = BTN_MODE;
+        key.value = 1;
+        (void)handle_batched_input_event(&menu_batch, &key);
+        ok &= check(saver == SAVER_PANEL && quick_screen, "Menu's panel was not drawn at the press");
+        key.value = 0;
+        (void)handle_batched_input_event(&menu_batch, &key);
+        ok &= check(saver == SAVER_PANEL && !quick_screen, "letting go did not show the panel");
+        key.value = 1;
+        (void)handle_batched_input_event(&menu_batch, &key);
+        ok &= check(saver == SAVER_PANEL, "Menu closed the panel at the press");
+        menu_cancel(); /* a brightness step while held */
+        key.value = 0;
+        (void)handle_batched_input_event(&menu_batch, &key);
+        ok &= check(saver == SAVER_PANEL, "Menu closed the panel after a brightness step");
+        stop_saver();
+        key.value = 1;
+        (void)handle_batched_input_event(&menu_batch, &key);
+        menu_cancel();
+        ok &= check(!saver && !quick_screen, "a brightness step left the hidden panel");
+        key.value = 0;
+        (void)handle_batched_input_event(&menu_batch, &key);
+        ok &= check(!saver, "Menu opened the panel after a brightness step");
+        key.value = 1;
+        (void)handle_batched_input_event(&menu_batch, &key);
+        key.value = 0;
+        key.usec = (MENU_TAP_MS + 1U) * 1000; /* held too long */
+        (void)handle_batched_input_event(&menu_batch, &key);
+        key.usec = 0;
+        ok &= check(!saver && !quick_screen, "a long hold opened the panel");
+        view = was;
+        selection = row;
+        draw_screen();
+    }
 
     /* B erases, and leaves once nothing is left. */
     ok &= search_step(BTN_SOUTH, "erasing differs");
@@ -3852,7 +3898,7 @@ static int run_dirty_region_render_tests(void) {
     draw_screen();
     reset_selected_text_scroll();
     fake_now_ms = 2000;
-    ok &= check(selected_text_scroll_poll_timeout((u64)-1) == 2500U,
+    ok &= check(selected_text_scroll_poll_timeout((u64)-1) == 1800U,
                 "retained marquee fixture did not rebind its deadline");
     fake_now_ms = 4500;
     ok &= check(service_selected_text_scroll(),
@@ -4634,6 +4680,8 @@ static int run_back_and_handoff_tests(void) {
         if (menu_node[node].kind != MENU_KIND_OPEN &&
             menu_node[node].kind != MENU_KIND_POWER)
             continue;
+        if (node == MENU_NODE_MANAGE_APPEARANCE_TILES)
+            continue; /* the menu's own: it arranges Home and leaves nothing */
         snprintf(wanted, sizeof(wanted), "%02u\n", (unsigned)menu_node[node].target % 100U);
         reset_fake_file(FAKE_FD, 0, 0);
         begin_fake_file_write_capture();
@@ -4709,7 +4757,7 @@ static int run_setting_row_tests(void) {
                     strstr(fake_rename_new_path, "menu-dim") != 0 &&
                     strcmp(fake_rename_new_path, fake_rename_old_path) != 0 &&
                     !strcmp(current_selected_text(), "MENU DIMMING  OFF") &&
-                    note_is("THE MENU STAYS BRIGHT"),
+                    note_is("THE SCREEN DOESN'T DIM IN THE MENU"),
                 "Menu dimming did not turn off in place");
     action = press_row(DISPLAY, DIM, "D10");
     ok &= check(action == ACTION_NONE && !captured("D10") &&
@@ -4721,7 +4769,7 @@ static int run_setting_row_tests(void) {
                     strstr(fake_rename_new_path, "power-mode") != 0,
                 "Power did not move from balanced to performance");
     (void)press_row(BATTERY, POWER, "performance\n");
-    ok &= check(captured("saver") && note_is("BATTERY LASTS LONGER, FROM THE NEXT GAME"),
+    ok &= check(captured("saver") && note_is("LONGER BATTERY LIFE. APPLIES TO THE NEXT GAME"),
                 "Power did not move from performance to saver");
     (void)press_row(BATTERY, POWER, "saver");
     ok &= check(fake_rename_calls == 0 && fake_unlink_calls >= 1 &&
@@ -4764,7 +4812,7 @@ static int run_setting_row_tests(void) {
     /* Both battery settings are one record, which only the battery service's
      * reader decodes. */
     (void)press_row(BATTERY, LIMIT, "B1P");
-    ok &= check(!fake_rename_calls && note_is("BATTERY SERVICE UNAVAILABLE"),
+    ok &= check(!fake_rename_calls && note_is("CAN'T READ THE BATTERY"),
                 "a damaged battery record was overwritten");
     storage_ready = 1;
     reset_fake_file(FAKE_FD, 0, 0);
@@ -5067,49 +5115,6 @@ static int run_card_menu_tests(void) {
     ok &= check(on_node(MENU_NODE_MANAGE, MENU_NODE_LISTEN),
                 "B from a root without a tile went elsewhere");
 
-    /* Changing a tile swaps it with the tile that has the new root, and going
-     * past a root leaves that root where it was. */
-    for (u32 k = 0U; k < MENU_TILES; k++) home_tile[k] = tile[k];
-    (void)press_row(MENU_NODE_MANAGE_APPEARANCE_TILES,
-                    MENU_NODE_MANAGE_APPEARANCE_TILES_5, "");
-    ok &= check(home_tile[4] == MENU_NODE_TOOLS && home_tile[5] == MENU_NODE_CREATE &&
-                    captured("play listen read watch tools create recent manage quit") == 0 &&
-                    !strncmp(fake_write_capture,
-                             "play listen read watch tools create recent manage quit\n", 55) &&
-                    strstr(fake_rename_new_path, "home-tiles") != 0 &&
-                    !strcmp(current_selected_text(), "5  TOOLS"),
-                "a tile did not swap with the next root");
-    memcpy(tile_seen, home_tile, sizeof(tile_seen));
-    recall_home_tiles();
-    ok &= check(!memcmp(tile_seen, home_tile, sizeof(tile_seen)) &&
-                    fake_tile_word != 0x9U,
-                "a tile changed on the handheld was not remembered");
-    (void)select_current();
-    ok &= check(home_tile[4] == MENU_NODE_RECENT && home_tile[5] == MENU_NODE_TOOLS &&
-                    home_tile[6] == MENU_NODE_CREATE,
-                "going past a root moved it");
-    for (u32 i = 0U; i < 3U; i++) (void)select_current();
-    ok &= check(home_tile[4] == MENU_NODE_FAVORITES && home_tile[6] == MENU_NODE_RECENT &&
-                    home_tile[7] == MENU_NODE_MANAGE && home_tile[8] == MENU_NODE_QUIT &&
-                    root_has_no_tile(MENU_NODE_CREATE) && root_has_no_tile(MENU_NODE_COLLECTIONS),
-                "Favorites did not take the place of Create");
-    setup_test_framebuffer(1U, fake_framebuffer);
-    BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
-    draw_screen();
-    (void)select_current();
-    ok &= dirty_framebuffer_matches_full(1U, "changing a tile differs from a full render");
-    /* A failed write puts all nine back. */
-    fake_rename_result = -5;
-    {
-        u8 before[MENU_TILES];
-        memcpy(before, home_tile, sizeof(before));
-        (void)select_current();
-        ok &= check(!memcmp(before, home_tile, sizeof(before)),
-                    "tiles that were not saved stayed changed");
-        recall_home_tiles();
-        ok &= check(!memcmp(before, home_tile, sizeof(before)),
-                    "tiles that were not saved were remembered");
-    }
     for (u32 k = 0U; k < MENU_TILES; k++) home_tile[k] = tile[k];
     menu_hidden = 0U;
 
@@ -5204,13 +5209,36 @@ static int run_card_menu_tests(void) {
         read_home_tiles();
         open_test_page(MENU_NODE_HOME, MENU_NODE_PLAY);
         open_add();
-        ok &= check(add_item_on_row(0U) == (ITEM_HOME | HOME_ROW_LATER),
-                    "the first tile does not offer Move later");
-        selection = 0U;
-        reset_fake_file(FAKE_FD, 0, 0);
-        fake_capture_file_writes = 1;
-        (void)choose_add();
-        ok &= check(captured("manage play quit") == 0, "moving a tile wrote another file");
+        ok &= check(add_item_on_row(0U) == (ITEM_HOME | HOME_ROW_MOVE),
+                    "a tile does not offer Move");
+        /* Picked up, carried right and put down; then with a card that can't
+         * be written, which leaves Home as it was. */
+        for (u32 broken = 0U; broken < 2U; broken++) {
+            struct input_event key = {0};
+            reset_fake_file(FAKE_FD, "play manage quit\n", 0);
+            read_home_tiles();
+            open_test_page(MENU_NODE_HOME, MENU_NODE_PLAY);
+            open_add();
+            selection = 0U;
+            reset_fake_file(FAKE_FD, 0, 0);
+            fake_capture_file_writes = 1;
+            fake_rename_result = broken ? -5 : 0;
+            (void)choose_add();
+            ok &= check(move_mode == MOVE_HOLDING && on_node(MENU_NODE_HOME, MENU_NODE_PLAY),
+                        "Move did not pick the tile up");
+            key.type = EV_KEY;
+            key.value = 1;
+            key.code = BTN_DPAD_RIGHT;
+            move_input(&key);
+            ok &= check(home_tile[1] == MENU_NODE_PLAY && selection == 1U,
+                        "the tile was not carried");
+            key.code = BTN_EAST;
+            move_input(&key);
+            ok &= check(!move_mode && home_tile[broken ? 0U : 1U] == MENU_NODE_PLAY &&
+                            (broken || captured("manage play quit") == 0),
+                        broken ? "a move that was not saved stayed" : "moving wrote another file");
+            fake_rename_result = 0;
+        }
         reset_fake_file(FAKE_FD, "play manage quit\n", 0);
         read_home_tiles();
         open_test_page(MENU_NODE_HOME, MENU_NODE_PLAY);
@@ -5355,7 +5383,7 @@ static int run_card_menu_tests(void) {
         refresh_page_info();
         storage_dir_fd = storage;
         ok &= check(!strcmp(current_selected_text(), "RAM RESERVE: 61 MB") &&
-                        note_is("KEEPS HEAVY GAMES SMOOTH"),
+                        note_is("HELPS DEMANDING GAMES RUN WELL"),
                     "the memory row did not show this handheld's reserve");
         ok &= check(strcmp(fake_open_path[fake_open_path_count - 1U],
                            "../proc/zoneinfo") == 0,
@@ -5372,13 +5400,13 @@ static int run_card_menu_tests(void) {
     /* The second slot: what the card there holds, or why nothing shows. */
     {
         static const struct { const char *file, *row, *note; } said[] = {
-            { "", "CARD 2: NONE", "PUT IN A CARD WITH GAMES" },
-            { "reading\n", "CARD 2: READING", "ITS GAMES APPEAR BY THEMSELVES" },
-            { "files 1234\n", "CARD 2: 1234 FILES", "IN THE LISTS WITH CARD 1" },
-            { "some 7\n", "CARD 2: 7 FILES", "SOME LEFT OUT, SEE REPORT.TXT" },
+            { "", "CARD 2: NONE", "INSERT A CARD WITH GAMES" },
+            { "reading\n", "CARD 2: READING", "ITS GAMES WILL APPEAR SOON" },
+            { "files 1234\n", "CARD 2: 1234 FILES", "LISTED WITH CARD 1'S FILES" },
+            { "some 7\n", "CARD 2: 7 FILES", "SOME SKIPPED. SEE REPORT.TXT" },
             { "format\n", "CARD 2: UNREADABLE", "NEEDS EXFAT, FAT32 OR EXT4" },
-            { "a word of a later build\n", "CARD 2: NONE", "PUT IN A CARD WITH GAMES" },
-            { "files 123456789\n", "CARD 2: FILES", "IN THE LISTS WITH CARD 1" },
+            { "a word of a later build\n", "CARD 2: NONE", "INSERT A CARD WITH GAMES" },
+            { "files 123456789\n", "CARD 2: FILES", "LISTED WITH CARD 1'S FILES" },
         };
         int storage = storage_dir_fd, watch = catalog_watch_fd;
         _Alignas(8) char bytes[sizeof(struct inotify_event) + 16U] = {0};
@@ -5421,11 +5449,11 @@ static int run_card_menu_tests(void) {
         open_test_page(MENU_NODE_HOME, 0U);
         catalog.system_count = 0U;
         catalog_load_result = CATALOG_LOAD_MISSING;
-        ok &= check(!note_is("PUT GAMES IN ROMS ON A PC"), "said before the card was read");
+        ok &= check(!note_is("COPY GAMES INTO THE ROMS FOLDER"), "said before the card was read");
         catalog_load_result = CATALOG_LOAD_ADOPTED;
-        ok &= check(note_is("PUT GAMES IN ROMS ON A PC"), "an empty card says nothing");
+        ok &= check(note_is("COPY GAMES INTO THE ROMS FOLDER"), "an empty card says nothing");
         catalog.system_count = 1U;
-        ok &= check(!note_is("PUT GAMES IN ROMS ON A PC"), "said on a card with games");
+        ok &= check(!note_is("COPY GAMES INTO THE ROMS FOLDER"), "said on a card with games");
         catalog.system_count = systems;
         catalog_load_result = result;
     }
@@ -5491,7 +5519,10 @@ static int run_place_favorite_tests(void) {
 
     /* Settings and the roots are not favorites. */
     open_test_page(MENU_NODE_HOME, 0U);
-    mark_favorite();
+    mark_favorite(); /* on a tile, row 0 picks it up */
+    ok &= check(move_mode == MOVE_HOLDING, "Y then A on a tile did not pick it up");
+    move_mark(0);
+    move_mode = MOVE_NONE;
     open_test_page(MENU_NODE_MANAGE_NETWORK, 0U);
     mark_favorite();
     ok &= check(favorite_rows() == 5U, "a root or a setting became a favorite");
@@ -7406,6 +7437,38 @@ static int run_card_catalog_tests(void) {
         ok &= check(catalog.pool == pool &&
                         fake_payload_offset == CATALOG_BINARY_HEADER_BYTES,
                     "an unchanged list was read whole");
+
+        /* A new list while a row is held: the move is over first, what was
+         * held is back in its place and nothing is written. */
+        {
+            u32 first, second;
+            host_load_catalog_bytes(card, card_bytes);
+            clear_favorites();
+            favorite_places[0] = ITEM_SYSTEM | 0U;
+            favorite_places[1] = ITEM_SYSTEM | 1U;
+            favorite_place_count = 2U;
+            first = favorite_places[0];
+            second = favorite_places[1];
+            view = VIEW_FAVORITES;
+            selection = 0U;
+            move_start(1);
+            struct input_event down = { .type = EV_KEY, .code = BTN_DPAD_DOWN, .value = 1 };
+            move_input(&down);
+            ok &= check(move_mode == MOVE_HOLDING && favorite_places[1] == first,
+                        "the row was not held and carried");
+            reset_fake_file(FAKE_FD, 0, 0);
+            fake_payload = grown;
+            fake_payload_bytes = grown_bytes;
+            fake_rename_new_path[0] = 0;
+            refresh_card_catalog();
+            ok &= check(!move_mode && catalog.entry_count == 8U && favorite_places[0] == first &&
+                            favorite_places[1] == second && !fake_rename_new_path[0],
+                        "a new list found a row still held");
+            clear_favorites();
+            view = VIEW_GAMES;
+            selection = 2U;
+            pool = catalog.pool;
+        }
 
         /* Recent and Favorites follow by path as well. */
         host_load_catalog_bytes(card, card_bytes);
