@@ -2,9 +2,11 @@
 """Manage > Software > Emulators (tools/system/emulators.py) against a made-up
 card, a screen that answers from a script and an updater that only notes what it
 was asked."""
+import importlib
 import json
 import os
 import pathlib
+import runpy
 import shutil
 import subprocess
 import sys
@@ -125,6 +127,25 @@ with tempfile.TemporaryDirectory() as directory:
     asked, _ = run(tmp, data, release, "row\t1", "yes")
     assert asked == ["delete scummvm-cjk", "delete scummvm"], asked
 
+    # A system chosen one by one is a row like the big ones, with saves of its own.
+    with (release / "update/parts.tsv").open("a") as rows:
+        rows.write("core-vice-xvic\tVIC-20\n")
+    (data / "Bird/runtime/v1.build.json").write_text(json.dumps({"packs": {"core-vice-xvic": []}}))
+    (data / "Bird/runtime/v1/packs/core-vice-xvic.birdpack").write_text("x")
+    save = data / "Saves/vice_xvic_p2/VIC20/a.prg/a.srm"
+    save.parent.mkdir(parents=True)
+    save.write_text("save")
+    asked, shown = run(tmp, data, release, "row\t0", "yes", "row\t1")
+    assert asked == ["delete core-vice-xvic"] and "VIC-20\tON CARD" in shown, shown
+    assert not list(data.glob("Saves/vice_xvic_p2"))
+    assert (data / "Saves/gambatte_p2/GB/b.gb/b.srm").exists()
+
+    # The list is the one the build splits out.
+    sys.path.insert(0, str(ROOT / "tools/system"))
+    alpha = importlib.import_module("alpha-parts")
+    screen = runpy.run_path(str(SCREEN), run_name="emulators")
+    assert {"core-" + c.replace("_", "-") for c in screen["CHOSEN"]} == alpha.CHOSEN
+
     # A guest changes nothing.
     (data / "Bird/state").mkdir(parents=True, exist_ok=True)
     (data / "Bird/state/player").write_text("guest\n")
@@ -195,4 +216,4 @@ else:
             assert real(directory, presses(button)) == ("", True), button
         assert real(directory, b_while_deleting, slow=1.5) == ("delete arcade\n", True)
 
-print("PASS the emulators screen deletes and adds the big ones, and asks about saves")
+print("PASS the emulators screen deletes and adds what has a row, and asks about saves")

@@ -54,7 +54,7 @@ GCC_CRT=$(ls -d "$SR"/usr/lib/gcc/aarch64-linux-gnu/*)
 "$CLANG" --target=aarch64-linux-gnu -mcpu=cortex-a53 -mno-outline-atomics -O2 -std=c11 \
 	-fno-ident -ffunction-sections -fdata-sections \
 	-Wall -Wextra -Werror --sysroot="$SR" -isystem "$SR/usr/include" \
-	-I "$ROOT/apps/game-menu" -I "$ROOT/tools/system" -I "$SR/gen" -I "$SR/usr/include/wlroots-0.19" \
+	-I "$ROOT/apps/game-menu" -I "$ROOT/tools/system" -I "$ROOT/launcher" -I "$SR/gen" -I "$SR/usr/include/wlroots-0.19" \
 	-I "$SR/usr/include/pixman-1" -I "$SR/usr/include/libdrm" \
 	-c "$SOURCE" -o "$WORK/bird-kiosk.o"
 
