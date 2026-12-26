@@ -317,6 +317,7 @@ static void key(u16 code, s32 value) {
 static void done(void) { _exit(0); }
 static void press_a(void) { key(BTN_EAST, 1); key(BTN_EAST, 0); }
 static void press_right(void) { key(BTN_DPAD_RIGHT, 1); key(BTN_DPAD_RIGHT, 0); }
+static void press_left(void) { key(BTN_DPAD_LEFT, 1); key(BTN_DPAD_LEFT, 0); }
 static void press_b(void) { key(BTN_SOUTH, 1); key(BTN_SOUTH, 0); }
 static void press_down(void) { key(BTN_DPAD_DOWN, 1); key(BTN_DPAD_DOWN, 0); }
 static void press_menu(void) { key(BTN_MODE, 1); key(BTN_MODE, 0); }
@@ -1667,9 +1668,16 @@ static void at_haptics_row(void) {
 }
 static void haptics_started(void) {
     expect(chime_mode == CHIME_HAPTICS && haptic_uploads == 1U && haptic_ticks == 1U && haptic_length == 16U,
-           "light was not tried as it was chosen");
+           "step 1, the old Light, was not tried as it was chosen");
     expect(!card->command[0], "a service was restarted for haptics");
-    expect(find("haptics", 0) && !memcmp(find("haptics", 0)->data, "light", 5), "the choice was not kept");
+    expect(find("haptics", 0) && !memcmp(find("haptics", 0)->data, "1", 1), "the choice was not kept");
+}
+static void haptics_at_top(void) {
+    expect(haptic_length == 40U && haptic_power == 0xffffU, "step 10 is not the old Strong");
+    expect(!memcmp(find("haptics", 0)->data, "strong", 6), "Right did not stop at 10");
+}
+static void haptics_down_to_off(void) {
+    expect(haptic_fd < 0 && !find("haptics", 0)->size, "Left did not stop at off");
 }
 static void silent(void) { expect(!card->chimes[0] && !card->command[0], "a datagram without sounds"); }
 static void before_the_card(void) {
@@ -1754,6 +1762,14 @@ static void extras(void) {
     scenario = "switching haptics on";
     new_card();
     RUN(0, {6000, at_haptics_row}, {6001, press_a}, {6002, haptics_started}, {6003, done});
+
+    scenario = "vibration steps with Left and Right and stops at the ends";
+    new_card();
+    put("haptics", "strong");
+    RUN(0, {6000, at_haptics_row}, {6001, press_right}, {6002, haptics_at_top}, {6003, press_left},
+        {6004, press_left}, {6004, press_left}, {6005, press_left}, {6006, press_left}, {6007, press_left},
+        {6008, press_left}, {6009, press_left}, {6010, press_left}, {6011, press_left}, {6012, press_left},
+        {6013, haptics_down_to_off}, {6014, done});
 
     scenario = "a press before the card is read";
     new_card();

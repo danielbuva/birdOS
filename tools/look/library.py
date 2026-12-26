@@ -92,6 +92,11 @@ def about(game):
             + text(game["maker"], 40) + text("", 40) + text("", 400))
 
 
+def wanted():
+    """Not when BIRD_NO_COVERS is set: a test, or a film made with no network."""
+    return not os.environ.get("BIRD_NO_COVERS")
+
+
 def dress(card, kind="Named_Boxarts", store=""):
     """CARD is what demo.make_card made. One table a system, as the Scraper writes them.
     A card with Bird/want-snaps gets the pictures of games in play too, as the Scraper's Screenshots."""

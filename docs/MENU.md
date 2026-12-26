@@ -99,7 +99,7 @@ A second tap, pressed within 400 ms of the first, opens [Recent](RECENT_GAMES.md
 | --- | --- |
 | Search | Opens [Search](#search). B there comes back to where the panel was opened |
 | Random game | A game from the system or the games on the screen, otherwise any game |
-| Brightness | Left and right (or A) change it in the steps of Menu + volume |
+| Brightness | Left and right (or A) change it in the steps of Menu + volume. Settings > Screen & sound > Brightness opens the panel on this row |
 | Wi-Fi | The Wi-Fi screen. Only on a card with Wi-Fi |
 | Settings | The Settings page. Not under a menu lock |
 | Sleep | The same standby as Quit > Sleep |
@@ -145,8 +145,8 @@ It costs two small writes to memory when a game is opened, and one search throug
 
 ## A game that still closes
 
-**Off**, and [tried on C](RETURN_PATH.md#the-menu-first-on-c) with ports and PSP games: today the menu comes back when the game is gone. When a game closes
-[behind the menu](RETURN_PATH.md#the-menu-first), the file `/run/bird/content-runner-closing.state` says which one, and the
+For PSP games ([tried on C](RETURN_PATH.md#the-menu-first-on-c)) from build 24. For ports and games in RetroArch only on a card that asks for it; otherwise
+the menu comes back when the game is gone. When one closes [behind the menu](RETURN_PATH.md#the-menu-first), the file `/run/bird/content-runner-closing.state` says which one, and the
 menu ([bird-closing.h](../launcher/bird-closing.h)) works as always:
 
 - **A [toast](#the-toast)** says "Closing Celeste Classic" once it has taken a second, for three seconds. A game that
@@ -203,6 +203,28 @@ calls `draw_bar_smooth`, with antialiased icons in three weights, drawn ahead of
 Every look that shows a battery has them. Avocet, Cormorant, Egret, Heron, Merlin, Oriole, Plover, Puffin, Sandpiper,
 Siskin and Toucan show no status. Looks with a clock also have a row for it. A download has one more mark, with no choice to hide it
 ([background jobs](BACKGROUND_JOBS.md#in-the-menu)). Not built: a music mark, and the order of the marks.
+
+## Notifications
+
+Settings > System > Notifications, on by default. Off hides the notes that appear by themselves and only inform.
+It does not hide a warning that progress could be lost, or the answer to something you just pressed.
+
+| Note | Who draws it | Off |
+| --- | --- | --- |
+| Update available, download finished, Wi-Fi disconnected, box art finished | [The toast](#the-toast), in the menu | Hidden |
+| Achievement unlocked, mastery, progress, the line at a game's start | RetroArch | Hidden; the achievements app still lists them |
+| A save is not on the card, save questions, who is playing, second card out | A screen of its own | Shows |
+| Battery empty, a menu or theme that stopped | A screen of its own | Shows |
+| The screen-time limit coming up, an alarm | RetroArch or the clock | Shows: someone set it |
+| Closing, Opening, game switched, D-pad as stick, clip saved, volume and brightness | The menu or the game | Shows: it answers a press |
+| The box art question | The scraper, once | Shows: it asks, it does not tell |
+
+- **A new note** goes through `bird_notice` ([The toast](#the-toast)); one that warns of lost progress is
+  marked `always` in its line of `toast_receive`. A note over a game that only informs reads
+  `Bird/state/notifications` where the game is set up. `toast_say` inside the menu is for answers and warnings.
+- **Apps' own notes** use `bird_notice`, so they follow it.
+- **Cost:** nothing before the menu and nothing while a game runs. The file is read when a note arrives, and at
+  the launch of a game with achievements on.
 
 ## The level bar
 
@@ -306,6 +328,11 @@ nearest ten, to `/run/bird/battery-left`. It shows nothing until it has timed fi
 from one hour on only whole hours: the chip can't measure what is drawn. The learned rate is kept over a restart
 (`Bird/state/battery-rate`), so a much heavier game than usual is followed only percent by percent.
 
+## Version
+
+Settings > System > About shows the version, from [tools/system/VERSION](../tools/system/VERSION). It is
+fixed when the menu is built, so no start reads anything for it.
+
 ## Start picture
 
 In build 20 and later, not yet checked on a handheld. **Settings > Appearance > Menu background** (action 28) chooses the picture behind the menu:
@@ -352,7 +379,7 @@ Three rows under **Settings > Screen & sound** and **Appearance**, all off on a 
 | Row | Choices | File in `Bird/state` |
 | --- | --- | --- |
 | Menu sound | Off, Clicks, Music, Both | `menu-sound` |
-| Vibration | Off, Light, Medium, Strong | `haptics` |
+| Vibration | Off, 1 to 10. Left and Right step and stop at the ends; A goes round | `haptics` |
 | Screensaver | Off, On | `screensaver` |
 
 **Sounds** are a separate program, `bird-chime` (`tools/system/bird-chime.c`). The menu sends it one byte in a
@@ -391,13 +418,15 @@ the start with sounds off tests for it once.
 
 **Haptics** (2026-12-25; in build 21 and later) is a tick of the vibration motor for each press, in the plain
 menu and in every look. The menu drives the motor itself, without the sound service: the pad's driver offers it to
-Linux as a force feedback device, so choosing a strength uploads one effect and each press after that writes one
+Linux as a force feedback device, so choosing a step uploads one effect and each press after that writes one
 event, after the picture. The driver starts the motor from a worker and the kernel stops it, so nothing waits. Off,
 nothing is opened or uploaded, and a press makes the same tests as before. The effect belongs to the menu's
 descriptor: leaving for a game or power off drops it and stops the motor. So the press that starts a game may barely
 be felt. It starts once the card is read; presses before that are still. With the system's `rumble.enabled=0` the
-driver ignores it. Light is 16 ms at 63% power, Medium 22 ms and Strong 40 ms at full power: guesses, because a
-motor's start-up time can only be felt (MS12).
+driver ignores it. Step 1 is 16 ms at 63% power (what was Light), step 4 is
+22 ms at full power (Medium) and step 10 is 40 ms (Strong). From step 4 the motor has full power, so higher steps only
+run longer. The lengths are guesses, because a motor's start-up time can only be felt (MS12). A card that says
+`light`, `medium` or `strong` reads as 1, 4 or 10.
 
 **Screensaver:** after a minute without a press, a random game's box art and name (with the scraper's pictures) at a
 new place every 10 seconds, or a small gray square without one. The first press only ends it. The screen still dims, 5 minutes after the
@@ -456,7 +485,7 @@ order. Up to 128 places, any number of games. B from something opened there lead
 ## Themes
 
 **Settings > Appearance > Themes** holds one row for each added [theme](FRONTENDS.md#choosing-one-and-keeping-it) and is absent without one.
-A row asks before it restarts with that menu, and in the theme that is in use it leads back to ours. So a theme must
+A row asks, then puts that menu up [without a restart](FRONTENDS.md#switching-without-a-restart), and in the theme that is in use it leads back to ours. So a theme must
 show this page like any other.
 
 ## Home style
@@ -509,8 +538,9 @@ tiles file as it was. The start's menu reads it before its first picture, withou
   switch-off. A theme's archive carries the note too, and an update renews it.
 - The rewrite runs beside the menu, at idle priority, and shows nothing. **Before the supervisor does anything the
   menu asks next, a power off or restart included, it waits for it.** With nothing running that costs one test.
-- If it can't be done (battery low, a card fault), the start keeps what it had, and `Bird/state/home-retry` has
+- If it can't be done (battery low, a card fault, killed or cut off), the start keeps what it had, and `Bird/state/home-retry` has
   the supervisor try again at the next three starts, beside the menu too. After that only a change of Home asks.
+  The file is written before each try and erased once the start is written.
 - If the start's menu stops, `themes.py failed` goes back to the signed start file (or the theme without the
   note) and keeps the release and that note in `Bird/state/home-refused`. A new build tries it again, and so does
   a change of Home.

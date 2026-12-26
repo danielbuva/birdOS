@@ -19,6 +19,7 @@
 #ifndef BIRD_LANGUAGE
 #define BIRD_LANGUAGE "/storage/bird-data/Bird/state/language"
 #define BIRD_GAME_LANGUAGE "/storage/bird-data/Bird/state/game-language"
+#define BIRD_NOTIFICATIONS "/storage/bird-data/Bird/state/notifications"
 #endif
 
 static const char *const bird_keys[] = {
@@ -565,6 +566,18 @@ static bool bird_session_apply(config_file_t *conf)
       BIRD_PUT("cheevos_visibility_lboard_submit", "false");
       BIRD_PUT("cheevos_visibility_lboard_cancel", "false");
       BIRD_PUT("cheevos_visibility_lboard_trackers", "false");
+      /* Settings > System > Notifications, off: no pop-ups. An unlock is
+       * still counted, and the achievements app lists it. */
+      {
+         char word[8];
+         if (bird_state_word(BIRD_NOTIFICATIONS, word) && !strcmp(word, "off"))
+         {
+            BIRD_PUT("cheevos_visibility_summary", "2");
+            BIRD_PUT("cheevos_visibility_unlock", "false");
+            BIRD_PUT("cheevos_visibility_mastery", "false");
+            BIRD_PUT("cheevos_visibility_progress_tracker", "false");
+         }
+      }
    }
    else
       BIRD_PUT("cheevos_enable", "false");

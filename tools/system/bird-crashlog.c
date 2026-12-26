@@ -16,7 +16,8 @@
  * bird-crashlog report [ROOT] is Tools > Problem report: it writes one text
  * file a tester can post, with the build, the console's state, birdOS's own
  * settings, this log and the latest kernel messages, nothing private
- * (bird-report.h), and prints its name on the card. It runs only when asked.
+ * (bird-report.h), and prints what the screen then says: its name on the card
+ * and the lines it begins with. It runs only when asked.
  */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -31,8 +32,10 @@
 #include <sys/statvfs.h>
 #include <sys/syscall.h>
 #include <sys/utsname.h>
+#include <time.h>
 #include <unistd.h>
 
+#include "bird-loaders.h"
 #include "bird-report.h"
 #include "bird-unfinished.h"
 
@@ -45,6 +48,7 @@
 #define CMDLINE "/proc/cmdline"
 #define DATA "/storage/bird-data"
 #define LOG DATA "/Bird/log"
+#define LAST_RESTART LOG "/last-restart.txt"
 /* Shared with bird-init.c: STATE BOOT_ID BUILD, states of equal length. */
 #define NOTE LOG "/session.txt"
 #define NOTE_SIZE 128
@@ -287,6 +291,82 @@ static void started(void)
         perror("bird-crashlog: the loader's count in the RTC");
 }
 
+/* What all starts of this card add up to, two lines of last-restart.txt
+ * (docs/CRASH_LOG.md#totals): "starts N unfinished N row N" and
+ * "menu-ms FASTEST SLOWEST SUM N". */
+struct totals { unsigned long starts, unfinished, row, fastest, slowest, sum, timed; };
+
+static void read_totals(struct totals *t)
+{
+    char path[512], line[128];
+    memset(t, 0, sizeof *t);
+    at(path, sizeof path, LAST_RESTART);
+    FILE *f = fopen(path, "re");
+    while (f && fgets(line, sizeof line, f)) {
+        if (sscanf(line, "starts %lu unfinished %lu row %lu", &t->starts, &t->unfinished, &t->row) == 3)
+            continue;
+        sscanf(line, "menu-ms %lu %lu %lu %lu", &t->fastest, &t->slowest, &t->sum, &t->timed);
+    }
+    if (f)
+        fclose(f);
+}
+
+/* From the chip's counter, which begins with the chip, to Linux's clock. */
+static unsigned long before_linux(void)
+{
+#ifdef __aarch64__
+    unsigned long count, rate;
+    struct timespec now;
+    if (!root[0] && !clock_gettime(CLOCK_BOOTTIME, &now)) {
+        __asm__ volatile("isb\nmrs %0, cntvct_el0\nmrs %1, cntfrq_el0" : "=r"(count), "=r"(rate));
+        long ms = (long)(count / (rate / 1000)) - (now.tv_sec * 1000 + now.tv_nsec / 1000000);
+        return ms > 0 ? ms : 0;
+    }
+#endif
+    return 0;
+}
+
+/* This start's usable menu in ms from the chip's start, 0 when it showed none:
+ * the first menu's own lines, as bird-bench.py reads them. */
+static unsigned long menu_time(void)
+{
+    char path[512], line[512];
+    unsigned long frame = 0, input = 0;
+    at(path, sizeof path, "/run/bird/initramfs-launcher.log");
+    FILE *f = fopen(path, "re");
+    while (f && !(frame && input) && fgets(line, sizeof line, f)) {
+        char *ready = strncmp(line, "input ", 6) ? NULL : strstr(line, " ready_boot_ms=");
+        if (ready && !input)
+            input = strtoul(ready + 15, NULL, 10);
+        else if (!frame)
+            sscanf(line, "first_frame_visible boot_ms=%lu input_ready=1", &frame);
+    }
+    if (f)
+        fclose(f);
+    return !frame || !input ? 0 : before_linux() + (frame > input ? frame : input);
+}
+
+static void add_start(struct totals *t)
+{
+    char path[512], line[16];
+    read_totals(t);
+    at(path, sizeof path, "/run/bird/unfinished");
+    first_line(path, line, sizeof line);
+    unsigned long lost = strtoul(line, NULL, 10), menu = menu_time();
+    t->starts += lost + 1;
+    t->unfinished += lost;
+    if (lost > t->row)
+        t->row = lost;
+    if (!menu)
+        return;
+    if (!t->timed || menu < t->fastest)
+        t->fastest = menu;
+    if (menu > t->slowest)
+        t->slowest = menu;
+    t->sum += menu;
+    t->timed++;
+}
+
 /* ---- Tools > Problem report (docs/CRASH_LOG.md#problem-report) ---- */
 
 #define REPORTS DATA "/Bird/reports"
@@ -459,6 +539,98 @@ static void put_console(const char *release)
         fprintf(report, "uptime %ld s\n", strtol(line, NULL, 10));
 }
 
+/* The first eight digits of the loader's checksum on the card, if we know it. */
+static void loader_name(char *out, size_t size)
+{
+    char disk[300], command[512], sum[65];
+    unsigned read = 0;
+    snprintf(out, size, "unknown");
+    at(disk, sizeof disk, "/dev/mmcblk0");
+    if (access(disk, R_OK))
+        return;
+    for (size_t i = 0; i < sizeof loaders / sizeof loaders[0]; i++) {
+        if (loaders[i].bytes != read) {
+            read = loaders[i].bytes;
+            sum[0] = 0;
+            /* It lies 8 KiB into the card. */
+            FILE *p = FMT(command, "tail -c +8193 '%s' | head -c %u | sha256sum", disk, read)
+                          ? popen(command, "re") : NULL;
+            if (p && !fgets(sum, sizeof sum, p))
+                sum[0] = 0;
+            if (p)
+                pclose(p);
+        }
+        if (!strcmp(sum, loaders[i].sum)) {
+            snprintf(out, size, "%.8s", sum);
+            return;
+        }
+    }
+}
+
+/* The lines the report begins with, which the screen shows too. A photo of them
+ * is what we ask testers for, so all of it has to fit on one page. */
+static void put_summary(char *out, size_t size, const char *release, const char *cmdline)
+{
+    static const struct { unsigned id; const char *name; } makers[] = {
+        { 0x02, "Kioxia" }, { 0x03, "SanDisk" }, { 0x1b, "Samsung" }, { 0x28, "Lexar" },
+        { 0x41, "Kingston" }, { 0x74, "Transcend" },
+    };
+    char path[512], line[256], value[128], name[64], loader[16];
+    size_t n;
+    FILE *f = fmemopen(out, size, "w");
+    if (!f)
+        return;
+    loader_name(loader, sizeof loader);
+    at(path, sizeof path, "/proc/device-tree/chosen/bird,boot-loader");
+    fprintf(f, "Version %s\nLoader %s, %s\n", release, loader,
+            strstr(cmdline, "bird.spare=1") ? "started the older version"
+            : access(path, F_OK) ? "started by U-Boot" : "started by bird-boot");
+    for (int card = 0; card < 2; card++) {
+        value[0] = name[0] = 0;
+        if (!FMT(path, "%s/sys/block/mmcblk%d/size", root, card) || access(path, F_OK))
+            continue;
+        first_line(path, line, sizeof line);
+        double size_gb = strtoull(line, NULL, 10) * 512.0 / 1e9;
+        if (FMT(path, "%s/sys/block/mmcblk%d/device/manfid", root, card))
+            attribute(path, value, sizeof value);
+        if (FMT(path, "%s/sys/block/mmcblk%d/device/name", root, card))
+            attribute(path, name, sizeof name);
+        const char *maker = NULL;
+        for (n = 0; n < sizeof makers / sizeof makers[0]; n++)
+            if (strtoul(value, NULL, 16) == makers[n].id)
+                maker = makers[n].name;
+        fprintf(f, "%s %s%s %s, %.0f GB\n", card ? "Second card" : "Card", maker ? "" : "maker ",
+                maker ? maker : value[0] ? value : "?", name, size_gb);
+    }
+    unsigned long kib = 0;
+    at(path, sizeof path, "/proc/meminfo");
+    first_line(path, line, sizeof line);
+    sscanf(line, "MemTotal: %lu kB", &kib);
+    at(path, sizeof path, "/sys/bus/spi/devices/spi0.0/of_node/compatible");
+    first_line(path, value, sizeof value);
+    fprintf(f, "Memory %lu MB, %s screen\n", kib / 1024,
+            !strcmp(value, "anbernic,rg34xx-sp-panel") ? "first"
+            : !strcmp(value, "anbernic,rg34xx-sp-v2-panel") ? "second" : "unknown");
+    struct totals t;
+    read_totals(&t);
+    if (t.starts)
+        fprintf(f, "Starts %lu, not finished %lu, in a row %lu\n", t.starts, t.unfinished, t.row);
+    if (t.timed)
+        fprintf(f, "Menu after %.2f s, fastest %.2f, slowest %.2f\n",
+                t.sum / t.timed / 1000.0, t.fastest / 1000.0, t.slowest / 1000.0);
+    at(path, sizeof path, LAST_RESTART);
+    FILE *last = fopen(path, "re");
+    while (last && fgets(line, sizeof line, last))
+        if (!strncmp(line, "kind ", 5)) {
+            line[strcspn(line, "\n")] = 0;
+            bird_plain(value, sizeof value, line + 5);
+            fprintf(f, "Last ending %s\n", value);
+        }
+    if (last)
+        fclose(last);
+    fclose(f);
+}
+
 /* birdOS's own choices on the card, read the way their owners read them. */
 static void put_settings(const char *release)
 {
@@ -617,10 +789,11 @@ static int report_main(void)
 
     at(path, sizeof path, CMDLINE);
     first_line(path, line, sizeof line);
+    char build[80], cmdline[4096], begins[1024] = "";
+    strcpy(cmdline, line);
     for (char *next = line, *arg; (arg = strsep(&next, " "));)
         if (!strncmp(arg, "bird_release=", 13))
             release = arg + 13;
-    char build[80];
     bird_plain(build, sizeof build, release ? release : "unknown");
 
     at(reports, sizeof reports, REPORTS);
@@ -649,11 +822,13 @@ static int report_main(void)
     }
     fprintf(report, "birdOS problem report\n"
                     "Game, file and network names, addresses and serial numbers are left out.\n\n");
+    put_summary(begins, sizeof begins, build, cmdline);
+    fprintf(report, "%s\n", begins);
     put_console(build);
     section("settings");
     put_settings(build);
     section("last restart");
-    at(path, sizeof path, LOG "/last-restart.txt");
+    at(path, sizeof path, LAST_RESTART);
     put_file_tail(path, 4096);
     section("crashes");
     put_crashes();
@@ -696,7 +871,7 @@ static int report_main(void)
         fsync(fd);
         close(fd);
     }
-    printf("Bird/reports/%s\n", name);
+    printf("Bird/reports/%s\n%s", name, begins);
     return 0;
 }
 
@@ -821,10 +996,14 @@ int main(int argc, char **argv)
     else
         kind = "no-record";
 
+    struct totals t;
+    add_start(&t);
     char summary[1024];
     int len = snprintf(summary, sizeof summary,
-                       "birdOS %.64s\nkind %s\nboot %s\nbefore %s\nbackend %s\npmic %s\nrecords",
-                       release, kind, boot, running || clean ? note : "unknown", backend, pmic);
+                       "birdOS %.64s\nkind %s\nboot %s\nbefore %s\nbackend %s\npmic %s\n"
+                       "starts %lu unfinished %lu row %lu\nmenu-ms %lu %lu %lu %lu\nrecords",
+                       release, kind, boot, running || clean ? note : "unknown", backend, pmic,
+                       t.starts, t.unfinished, t.row, t.fastest, t.slowest, t.sum, t.timed);
     for (int i = 0; i < records && len < (int)sizeof summary; i++)
         len += snprintf(summary + len, sizeof summary - len, " %s%s", names[i],
                         damaged[i] ? " (unreadable)" : "");

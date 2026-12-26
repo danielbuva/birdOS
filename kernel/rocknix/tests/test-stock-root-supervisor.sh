@@ -844,7 +844,7 @@ echo "$TMP/outside" >"$TMP/theme-added"
 	home_write_wait
 	[ "$((SECONDS - BEGAN))" -lt 10 ]
 )
-grep -A1 -Fx '	home_write_wait' "$SUPERVISOR" | grep -Fq 'case "$RESULT" in'
+grep -A2 -Fx '	home_write_wait' "$SUPERVISOR" | grep -Fq 'case "$RESULT" in'
 # A later try and a new build's one try both write the start files: the build is
 # settled first, and the try comes once a start.
 (
@@ -860,7 +860,7 @@ grep -A1 -Fx '	home_write_wait' "$SUPERVISOR" | grep -Fq 'case "$RESULT" in'
 )
 [ "$(grep -c 'home_write_start again' "$SUPERVISOR")" = 1 ]
 grep -Fqx 'HOME_LATER=1' "$SUPERVISOR"
-[ "$(grep -c '^	home_write_wait$' "$SUPERVISOR")" = 6 ]
+[ "$(grep -c '^	home_write_wait$' "$SUPERVISOR")" = 7 ]
 # Removed while the handheld runs, with the page it opened.
 echo "$TMP/no-more" >"$TMP/theme-added"
 [ "$(choose 'added\n' '10\n')" = /ours ]
@@ -968,7 +968,7 @@ grep -A3 -Fx 'early_menu_stopped' "$SUPERVISOR" | tr '\n' ' ' | grep -Fqx 'early
 [ "$(sed -n '/^run_content() {$/,/^}$/p' "$SUPERVISOR" | grep -A1 -x '	wait_content_cleanup' | tail -n 1)" = '	dpad_reset' ]
 
 # The menu's list is renewed after PortMaster only when Ports changed.
-eval "$(sed -n '/^run_portmaster() {$/,/^}$/p;/^renew_library() {$/,/^}$/p;/^run_app() {$/,/^}$/p;/^run_theme() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p;/^art_stop() {$/,/^}$/p;/^jobs_stop() {$/,/^}$/p;/^home_write_wait() {$/,/^}$/p;/^home_write_start() {$/,/^}$/p;/^art_ask() {$/,/^}$/p' "$SUPERVISOR")"
+eval "$(sed -n '/^run_portmaster() {$/,/^}$/p;/^renew_library() {$/,/^}$/p;/^run_app() {$/,/^}$/p;/^run_theme() {$/,/^}$/p;/^own_look() {$/,/^}$/p;/^switch_menu() {$/,/^}$/p;/^use_menu() {$/,/^}$/p;/^settle_launcher() {$/,/^}$/p;/^art_stop() {$/,/^}$/p;/^jobs_stop() {$/,/^}$/p;/^home_write_wait() {$/,/^}$/p;/^home_write_start() {$/,/^}$/p;/^art_ask() {$/,/^}$/p' "$SUPERVISOR")"
 ART_ASK=$TMP/art-ask ART_GROUP=$TMP/art-group
 LAUNCHER=/ours OUR_LAUNCHER=/ours MENU_PROGRAM= THEMES=$TMP/choose.py HOME_WRITER=
 LIBRARY_CHANGED=$TMP/changed
@@ -1079,9 +1079,94 @@ echo 0 >"$THEMES.answer"
 app plain 'themes plain;'
 echo 10 >"$THEMES.answer"
 app plain 'themes plain;reboot;'
+# Another menu takes over at once: no restart. A refusal gives the screen's
+# colors back to the menu that is up.
+printf '%s\n' '#!/bin/sh' '[ "$1" != app ] || exit 24' '[ "$1" != menu ] || echo "client $*" >>"$CALLS"' >"$CONTENT_CLIENT"
+THEME_SWITCH=$TMP/theme-switch THEME_WHY=$TMP/theme-why
+echo 11 >"$THEMES.answer"
+app plain 'themes plain;'
+echo 1 >"$THEMES.answer"
+MENU_NAME=shelf LAUNCHER=/other/shelf
+app plain 'themes plain;client menu shelf;'
+MENU_NAME= LAUNCHER=/ours
 unset -f request_reboot
 REQUEST=$APP_REQUEST
 unset -f timeout app
+
+# A menu chosen on the handheld (docs/FRONTENDS.md): it is the next one at once,
+# the start is written behind it once it has drawn, and it gives way to the one
+# before when it stops or the start can not take it.
+(
+	eval "$(sed -n '/^use_menu() {$/,/^}$/p;/^own_look() {$/,/^}$/p;/^switch_menu() {$/,/^}$/p;/^theme_write_start() {$/,/^}$/p;/^theme_refused() {/,/^}$/p;/^home_write_wait() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#notice#')"
+	eval "$(sed -n '/^menu_crashed() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#notice#')"
+	CALLS=$TMP/switch-calls THEMES=$TMP/write.py CONTENT_CLIENT=$TMP/theme-client
+	THEME_SWITCH=$TMP/theme-switch THEME_WHY=$TMP/theme-why START_WALL=$TMP/wall CARD_SILENT=$TMP/no-silent
+	OUR_LAUNCHER=/ours LAUNCHER=/ours MENU_NAME= MENU_PROGRAM= HOME_WRITER= THEME_WRITE= THEME_BACK= INPUT_TESTER=screen
+	HEALTH_REASON= LAUNCHER_RESULT=139 MENU_CRASHES=0 MENU_CRASHED_AT=0
+	printf '#!/bin/sh\n[ -x "%s/menu-$2" ] && echo "%s/menu-$2"\n' "$TMP" "$TMP" >"$CONTENT_CLIENT"
+	for name in shelf other; do printf '#!/bin/sh\n' >"$TMP/menu-$name"; done
+	chmod 0755 "$CONTENT_CLIENT" "$TMP/menu-shelf" "$TMP/menu-other"
+	printf '%s\n' 'import os, sys' 'open(os.environ["CALLS"], "a").write(" ".join(sys.argv[1:]) + ";")' \
+		'why = os.path.exists(__file__ + ".why")' \
+		'why and open(os.environ["WHY"], "w").write("NO ROOM ON THE BOOT DRIVE\n")' 'sys.exit(why)' >"$THEMES"
+	export CALLS WHY=$THEME_WHY
+	notice() { shift; printf 'notice %s;' "$3" >>"$CALLS"; }
+	umount() { printf 'umount;' >>"$CALLS"; }
+	chosen() { printf '%s\n' "$1" >"$THEME_SWITCH"; switch_menu; [ ! -e "$THEME_SWITCH" ]; }
+	told() { [ "$(cat "$CALLS")" = "$1" ]; : >"$CALLS"; }
+	: >"$CALLS"
+	# To a theme: nothing is written until it has drawn.
+	chosen 'shelf shelf -'
+	[ "$LAUNCHER:$MENU_NAME:$THEME_WRITE:$THEME_BACK:$THEME_BACK_NAME" = "$TMP/menu-shelf:shelf:shelf:-:" ]
+	told ''
+	theme_write_start
+	home_write_wait
+	[ -z "$THEME_WRITE$HOME_WRITER$THEME_FAILED" ]
+	told 'write shelf;'
+	# To ours: a picture behind our menu goes with the start that held it.
+	chosen '- - shelf'
+	[ "$LAUNCHER:$MENU_NAME:$THEME_BACK_NAME" = /ours::shelf ]
+	told 'umount;'
+	# Ours stops: the theme comes back, and the start gets it again.
+	menu_crashed >/dev/null
+	[ "$LAUNCHER:$THEME_WRITE:$THEME_BACK" = "$TMP/menu-shelf:shelf:" ]
+	told 'notice THE MENU BEFORE IT IS BACK.;'
+	# It was put back once. From here the usual rules hold.
+	menu_crashed >/dev/null
+	[ "$LAUNCHER" = /ours ]
+	: >"$CALLS"; THEME_WRITE=
+	# The start can not take it: the one before is up again, told why, once.
+	chosen 'other other -'
+	: >"$THEMES.why"
+	theme_write_start
+	home_write_wait
+	[ "$THEME_FAILED" = 1 ]
+	: >"$CALLS"
+	theme_refused 10
+	[ "$LAUNCHER:$MENU_NAME:$THEME_FAILED$THEME_BACK" = /ours:: ]
+	grep -Fq 'NO ROOM ON THE BOOT DRIVE' "$THEME_WHY"
+	told 'notice NO ROOM ON THE BOOT DRIVE
+THE MENU BEFORE IT IS BACK.;'
+	# A power off is not held up by the message.
+	chosen 'other other -'; theme_write_start; home_write_wait; : >"$CALLS"
+	theme_refused 11
+	[ "$LAUNCHER" = /ours ]
+	told ''
+	# The theme of the early menu, not yet settled, is the one before.
+	MENU_NAME=shelf
+	exec {MENU_PROGRAM}< <(echo "$TMP/menu-shelf")
+	chosen 'other other shelf'
+	[ "$THEME_BACK_NAME:$MENU_PROGRAM:$LAUNCHER" = "shelf::$TMP/menu-other" ]
+	# No program, or a note that is not one: nothing changes.
+	THEME_WRITE= THEME_BACK=
+	for note in 'gone gone -' '../x x -' 'shelf shelf' ''; do
+		chosen "$note"
+		[ "$LAUNCHER:$THEME_WRITE:$THEME_BACK" = "$TMP/menu-other::" ]
+	done
+)
+# It is written after the first frame and a new build's try, before Home's.
+sed -n '/^while :; do$/,$p' "$SUPERVISOR" | grep -A20 -x '	settle_selectors' | grep -Fqx '		theme_write_start'
+grep -Fqx '	[ -z "${THEME_FAILED:-}" ] || theme_refused "$RESULT"' "$SUPERVISOR"
 
 # The look chosen with the card is put in place at a power off or restart, and
 # only while its file says one. A failure, one that never ends and a card that
@@ -1174,7 +1259,7 @@ IMPORT_SAVES=$TMP/missing-import.py
 printf 'import sys\nsys.exit(1)\n' >"$TMP/import.py"
 IMPORT_SAVES=$TMP/import.py
 [ "$(run_import_saves)" = 'bird import saves failed; returning to launcher' ]
-# Tools > Problem report: the saved name reaches the result screen, a failure
+# Tools > Problem report: the saved name and first lines reach the screen, a failure
 # shows the not-saved screen, and either way the menu comes back.
 awk '/^run_problem_report\(\) \{/,/^}/' "$SUPERVISOR" >"$TMP/report.sh"
 # shellcheck source=/dev/null
@@ -1182,11 +1267,16 @@ settle_logs() { :; }
 . "$TMP/report.sh"
 printf '#!/bin/sh\necho "$#:$*" >"%s"\nexit 1\n' "$TMP/report-tester.args" >"$TMP/fake-report-tester"
 chmod 0755 "$TMP/fake-report-tester"
-printf '#!/bin/sh\n[ "$1" = report ] && echo Bird/reports/report-03.txt\n' >"$TMP/fake-crashlog"
+printf '#!/bin/sh\n[ "$1" = report ] && printf "Bird/reports/report-03.txt\\nVersion 1\\n"\n' >"$TMP/fake-crashlog"
 chmod 0755 "$TMP/fake-crashlog"
 INPUT_TESTER=$TMP/fake-report-tester CRASHLOG=$TMP/fake-crashlog
 [ "$(run_problem_report)" = 'bird problem report saved=Bird/reports/report-03.txt' ]
-[ "$(cat "$TMP/report-tester.args")" = '2:--problem-report Bird/reports/report-03.txt' ]
+[ "$(cat "$TMP/report-tester.args")" = '3:--notice REPORT SAVED SAVED TO THE BIRD-DATA DRIVE AS
+Bird/reports/report-03.txt
+Version 1
+
+IT HAS NO GAME OR NETWORK NAMES
+ALSO IN IT: SETTINGS, SYSTEM LOGS' ]
 CRASHLOG=$TMP/missing-crashlog
 [ "$(run_problem_report 2>/dev/null)" = 'bird problem report failed' ]
 [ "$(cat "$TMP/report-tester.args")" = '1:--problem-report' ]

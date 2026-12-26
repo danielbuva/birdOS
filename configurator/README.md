@@ -69,6 +69,7 @@ stays complete, so switching something on is one line there.
 
 | Field | Meaning |
 | --- | --- |
+| `cleared` | The themes a release may offer: their ids, and `original` for the built-in menu. The owner adds each one after going through it. Empty today. While `download` is `null` the page shows every theme; with a download, only these, the catalog build refuses a release without `original`, and `check-card.py` refuses a card with any other theme |
 | `download` | `null` until the owner says go: the page says it is coming soon and offers no files. Then `release`, the build name, and `sha256` of that release's `card.json` |
 | `choices` | The parts a card can leave out, one per packed row of [alpha-parts.py](../tools/system/alpha-parts.py), with the older options each covers |
 | `parts` | `menu`, the [tiles and languages](#home-tiles-and-menu-rows), is on. `background` publishes the files of the [menu background](#menu-background-theme-schema-1). The page has no place for it, nor for `zip`, `add` and `source`, which are off, and it doesn't read `apps`: it shows every app and look |
