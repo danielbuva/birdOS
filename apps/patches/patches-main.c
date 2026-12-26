@@ -73,7 +73,11 @@ static bool read_package(int in, const char *to, off_t size, patches_row row)
         line[used] = 0;
         row(line);
     }
-    return at == size && (same || replace_list(in, to, text));
+    /* A full card keeps the older installed list, which only the menu reads.
+     * The rows just read are whole either way. */
+    if (at == size && !same)
+        replace_list(in, to, text);
+    return at == size;
 }
 
 static bool publish(patches_row row)

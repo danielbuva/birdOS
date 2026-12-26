@@ -141,6 +141,17 @@ class Screen(unittest.TestCase):
         self.assertNotEqual(error[0], first[0])
         self.assertEqual(self.index.read_bytes(), kept)
 
+    def test_a_card_that_takes_no_new_list(self):
+        expected = self.run_screen("b")
+        app = self.work / "package"
+        app.mkdir()
+        (app / self.index.name).write_bytes(self.index.read_bytes())
+        self.index.write_text("")
+        os.mkfifo(self.index.parent / (self.index.name + ".new"))
+        self.env["BIRD_APP"] = str(app)
+        self.assertEqual(self.run_screen("b"), expected)
+        self.assertEqual(self.index.read_text(), "")
+
     def test_a_game_made_only_when_asked(self):
         folder = self.roms / "PSP"
         folder.mkdir()
@@ -227,6 +238,14 @@ class Screen(unittest.TestCase):
             self.assertNotEqual(seen[2], seen[0])
             self.assertEqual(seen[3], seen[0])
             self.assertEqual(queue.read_text(), old)
+
+    def test_a_cue_whose_track_is_gone_says_nothing(self):
+        cue = self.game.with_suffix(".cue")
+        cue.write_text('FILE "Part.bin" BINARY\n')
+        (cue.parent / "Part.bin").write_bytes(b"x")     # a size no patch is for
+        expected = self.run_screen("b", game=cue)
+        (cue.parent / "Part.bin").unlink()
+        self.assertEqual(self.run_screen("b", game=cue), expected)
 
     def test_a_pipe_in_place_of_a_cue_or_its_track(self):
         cue = self.game.with_suffix(".cue")

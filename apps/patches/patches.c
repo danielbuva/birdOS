@@ -343,7 +343,13 @@ static void look_at(const char *path, int first, const struct stat *info)
         facts = zip_facts(path, size, crc);
     } else {
         if (cue) {
-            if (!track_of(path, data, sizeof(data)) || stat(data, &st) || !S_ISREG(st.st_mode)) {
+            /* A track that isn't there is an ordinary broken set: say nothing. */
+            if (!track_of(path, data, sizeof(data)) || stat(data, &st)) {
+                if (errno != ENOENT)
+                    p.unreadable = true;
+                return;
+            }
+            if (!S_ISREG(st.st_mode)) {
                 p.unreadable = true;
                 return;
             }
