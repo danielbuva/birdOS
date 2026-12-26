@@ -56,6 +56,12 @@ mesa_few=0
 if [[ $mesa_few = 1 ]]; then
     fingerprint+=$(sha256sum /recipe/mesa-few-{builtins,configs,steps}.patch)
 fi
+# The driver can read programs that were compiled with the build (docs/MESA_FIRST.md). Nobody names it such a
+# file yet. On, the base needs a fresh volume. Off, nothing here changes.
+mesa_ready=0
+if [[ $mesa_ready = 1 && $1 != *armhf ]]; then
+    fingerprint+=$(sha256sum /recipe/mesa-ready.patch)
+fi
 if [[ $1 == port-libs ]]; then
     [[ $(cat /base/prepared) = "$fingerprint" ]]
     bash /recipe/check-config.sh "$config" /base/root/.config
@@ -96,6 +102,9 @@ if [[ ! -f prepared ]]; then
         cp /recipe/mesa-few-builtins.patch fresh/package/mesa3d/0120-bird-few-builtins.patch
         cp /recipe/mesa-few-configs.patch fresh/package/mesa3d/0121-bird-few-configs.patch
         cp /recipe/mesa-few-steps.patch fresh/package/mesa3d/0122-bird-few-steps.patch
+    fi
+    if [[ $mesa_ready = 1 && $1 != *armhf ]]; then
+        cp /recipe/mesa-ready.patch fresh/package/mesa3d/0125-bird-ready.patch
     fi
     cp /recipe/sdl2-wayland.patch fresh/package/sdl2/0003-wayland-recreate.patch
     cp /recipe/sdl2-mappings.patch fresh/package/sdl2/0002-index-mappings.patch
