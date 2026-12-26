@@ -74,11 +74,25 @@ static void picture(const void *data, unsigned width, unsigned height, size_t pi
     refresh(data, width, height, pitch);
 }
 
+static bool waiting;
+
+static void first(const void *data, unsigned width, unsigned height, size_t pitch)
+{
+    // A request to repeat the previous picture cannot be the first picture.
+    if (waiting && data && width && height && data != RETRO_HW_FRAME_BUFFER_VALID) {
+        __asm__ volatile("hint #42" ::: "memory");
+        mark(4, frame);
+        waiting = false;
+    }
+    refresh(data, width, height, pitch);
+}
+
 int main(int argc, char **argv)
 {
     CHECK(argc == 5);
     bool each = !strcmp(argv[3], "each");
-    unsigned warm = each ? 0 : count(argv[3]), n = count(argv[4]);
+    bool start = !strcmp(argv[3], "start");
+    unsigned warm = (each || start) ? 0 : count(argv[3]), n = count(argv[4]);
     CHECK(n);
     void *lib = dlopen(argv[1], RTLD_NOW | RTLD_LOCAL);
     if (!lib) { fprintf(stderr, "%s\n", dlerror()); return 1; }
@@ -92,34 +106,47 @@ int main(int argc, char **argv)
     get_system_info(&info);
     provide_defaults = true;
     set_environment(setup);
-    set_video_refresh(each ? picture : refresh);
+    set_video_refresh(start ? first : each ? picture : refresh);
     set_audio_sample(single);
     set_audio_sample_batch(batch);
     set_input_poll(poll_pad);
     set_input_state(read_pad);
     init();
     struct retro_game_info game = {.path = argv[2]};
+    if (start) mark(1, 0);
     if (!info.need_fullpath) game.data = read_file(game.path, &game.size);
-    CHECK(load_game(&game));
-    struct retro_system_av_info av = {0};
-    get_system_av_info(&av);
-    for (frame = 0; frame < warm; ++frame) run_frame(run);
-    samples = pixels = 0;
-    if (each) {
-        for (; frame < n; ++frame) {
-            callbacks = 0;
-            mark(1, frame);
-            run_frame(run);
-            mark(2, frame);
-            CHECK(callbacks == 1);
-        }
-    } else {
-        __asm__ volatile("hint #42" ::: "memory");
-        for (; frame < warm + n; ++frame) run_frame(run);
+    if (start) {
+        waiting = true;
+        mark(2, 0);
         __asm__ volatile("hint #42" ::: "memory");
     }
-    CHECK(pixels && samples);
-    printf("%u frames, %" PRIu64 " pixels, %" PRIu64 " stereo pairs\n", n, pixels, samples);
+    CHECK(load_game(&game));
+    if (waiting) mark(3, 0);
+    struct retro_system_av_info av = {0};
+    get_system_av_info(&av);
+    if (start) {
+        for (frame = 0; waiting && frame < n; ++frame) run_frame(run);
+        CHECK(!waiting && pixels);
+        printf("First picture at call %u, %" PRIu64 " pixels\n", frame, pixels);
+    } else {
+        for (frame = 0; frame < warm; ++frame) run_frame(run);
+        samples = pixels = 0;
+        if (each) {
+            for (; frame < n; ++frame) {
+                callbacks = 0;
+                mark(1, frame);
+                run_frame(run);
+                mark(2, frame);
+                CHECK(callbacks == 1);
+            }
+        } else {
+            __asm__ volatile("hint #42" ::: "memory");
+            for (; frame < warm + n; ++frame) run_frame(run);
+            __asm__ volatile("hint #42" ::: "memory");
+        }
+        CHECK(pixels && samples);
+        printf("%u frames, %" PRIu64 " pixels, %" PRIu64 " stereo pairs\n", n, pixels, samples);
+    }
     unload_game();
     deinit();
     clear_defaults();

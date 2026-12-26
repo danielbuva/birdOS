@@ -16,7 +16,7 @@ the six `core/NAME.tgz` archives from [sources](../../system/sources) and
 lab=$(mktemp -d)
 base=683446854cae27700798492e2268676f0c636852
 git archive "$base" tools/system | tar -xf - -C "$lab"
-tools/a53/light/build.sh "$INPUTS" "$lab/tools/system" "$lab/old"
+LIGHT_CHANGES='' tools/a53/light/build.sh "$INPUTS" "$lab/tools/system" "$lab/old"
 LIGHT_CHANGES=all tools/a53/light/build.sh "$INPUTS" tools/system "$lab/new"
 ```
 
@@ -127,6 +127,35 @@ frame. Ties for the largest count go to the first such frame. The raw
 marks and hashes stay beside the results. A comparison requires the
 same tools, input, frame, pixel and sample totals and different libraries.
 The largest count can fall on a different frame from the longest time.
+
+## Count up to the first picture
+
+Use the same programs and both plugins.
+
+```sh
+for side in old new; do
+    before=()
+    if [ "$side" = new ]; then before=(--before "$lab/first-old"); fi
+    python3 -B "$src/first.py" "$QEMU" "$lab/cycles.so" "$lab/count.so" "$lab/play" \
+        "$lab/$side" "$lab/old/games" "$lab/extra" "$lab/accuracy/assets" \
+        "$lab/first-$side" "${before[@]}"
+done
+```
+
+Start just before `retro_load_game`. Stop at the first software picture
+with data and nonzero dimensions, even if the core sends it while loading.
+Allow up to 120 calls to `retro_run`. A request to repeat a picture does
+not count. A blank picture with pixels does. This excludes opening the
+library, initial setup and waiting for the panel. If the driver reads the
+file into memory first, its count appears separately under `read`. If the
+core reads the file itself, that work is inside `load`.
+
+`load` includes the return check and its mark. `draw` includes the query
+for picture and sound settings, the first run up to the video callback
+and any preceding runs. The two counts add up to `total`. The model's
+instruction count and the block counter must agree within the few
+instructions needed for the outer marks. The results also list any
+function or group above five million instructions in the whole interval.
 
 ## Test other scenes
 
