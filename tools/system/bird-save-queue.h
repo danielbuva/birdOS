@@ -34,7 +34,15 @@ static void oom_score(const char *value)
     close(fd);
 }
 
-/* The claim whose game closed first, or false when none is waiting. */
+static bool claim_part(const char *entry, const char *part, struct stat *st)
+{
+    char path[128];
+    snprintf(path, sizeof(path), BIRD_RUN "/%.40s/%s", entry, part);
+    return !lstat(path, st);
+}
+
+/* The claim whose game closed first, or false when none is waiting. A claim's
+ * date is that of its 0.path (bird_claim_date in bird-save.h), here and below. */
 static bool next_save(char id[33])
 {
     DIR *dir = opendir(BIRD_RUN);
@@ -42,15 +50,15 @@ static bool next_save(char id[33])
     struct timespec oldest = {0};
     bool found = false;
     while (dir && (e = readdir(dir))) {
-        char path[128];
         struct stat st;
         const char *name = e->d_name + 8;
         if (strncmp(e->d_name, "unsaved-", 8) || strlen(name) != 32 ||
             strspn(name, "0123456789abcdef") != 32)
             continue;
-        snprintf(path, sizeof(path), BIRD_RUN "/unsaved-%.32s/job", name);
-        if (lstat(path, &st) || !S_ISREG(st.st_mode))
+        if (!claim_part(e->d_name, "job", &st) || !S_ISREG(st.st_mode))
             continue;
+        if (!claim_part(e->d_name, "0.path", &st))
+            st.st_mtim = (struct timespec){0};  /* its writer says what is wrong with it */
         if (found && (st.st_mtim.tv_sec > oldest.tv_sec ||
                       (st.st_mtim.tv_sec == oldest.tv_sec && st.st_mtim.tv_nsec >= oldest.tv_nsec)))
             continue;
@@ -103,13 +111,6 @@ static bool claim_name(const char *entry)
            strspn(entry + 8, "0123456789abcdef") == 32;
 }
 
-static bool claim_part(const char *entry, const char *part, struct stat *st)
-{
-    char path[128];
-    snprintf(path, sizeof(path), BIRD_RUN "/%.40s/%s", entry, part);
-    return !lstat(path, st);
-}
-
 /* Which save a claim is for, 0 when it does not say. */
 static ssize_t claim_target(const char *entry, char target[PATH_MAX])
 {
@@ -123,13 +124,14 @@ static ssize_t claim_target(const char *entry, char target[PATH_MAX])
 }
 
 /* Is there no later state for the same save? One in RAM counts whatever became
- * of it, with the date bird_claim_find() gives it: a game that was killed may
- * have written it to the card without marking this one. */
-static bool newest_claim(const char *entry, const struct timespec *date)
+ * of it, as for bird_claim_find(): a game that was killed may have written it to
+ * the card without marking this one. */
+static bool newest_claim(const char *entry)
 {
+    struct stat date;
     char target[PATH_MAX], other[PATH_MAX];
     ssize_t length = claim_target(entry, target);
-    bool newest = length > 0;
+    bool newest = length > 0 && claim_part(entry, "0.path", &date);
     DIR *dir = opendir(BIRD_RUN);
     struct dirent *e;
     while (newest && dir && (e = readdir(dir))) {
@@ -141,8 +143,9 @@ static bool newest_claim(const char *entry, const struct timespec *date)
             (claim_part(e->d_name, "superseded", &st) ||
              (!claim_part(e->d_name, "failed", &st) && !claim_part(e->d_name, "0.data", &st))))
             continue;
-        newest = st.st_mtim.tv_sec < date->tv_sec ||
-                 (st.st_mtim.tv_sec == date->tv_sec && st.st_mtim.tv_nsec < date->tv_nsec);
+        newest = claim_part(e->d_name, "0.path", &st) &&
+                 (st.st_mtim.tv_sec < date.st_mtim.tv_sec ||
+                  (st.st_mtim.tv_sec == date.st_mtim.tv_sec && st.st_mtim.tv_nsec < date.st_mtim.tv_nsec));
     }
     if (!dir)
         return false;
@@ -150,8 +153,8 @@ static bool newest_claim(const char *entry, const struct timespec *date)
     return newest;
 }
 
-/* What the card refused goes into the queue once more, under the lock, with
- * its date. Never an older state over a later one: writing the newest marks
+/* What the card refused goes into the queue once more, under the lock, in its
+ * old place. Never an older state over a later one: writing the newest marks
  * the others `superseded` (tools/save-model/README.md). */
 static void requeue_failed(void)
 {
@@ -159,9 +162,9 @@ static void requeue_failed(void)
     struct dirent *e;
     while (dir && (e = readdir(dir))) {
         char job[128], failed[128];
-        struct stat st, date;
+        struct stat st;
         if (!claim_name(e->d_name) || claim_part(e->d_name, "job", &st) || claim_part(e->d_name, "superseded", &st) ||
-            !claim_part(e->d_name, "failed", &date) || !newest_claim(e->d_name, &date.st_mtim))
+            !claim_part(e->d_name, "failed", &st) || !newest_claim(e->d_name))
             continue;
         snprintf(job, sizeof(job), BIRD_RUN "/%.40s/job", e->d_name);
         snprintf(failed, sizeof(failed), BIRD_RUN "/%.40s/failed", e->d_name);

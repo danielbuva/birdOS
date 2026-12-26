@@ -721,12 +721,30 @@ static bool ahead;    /* for a game that somebody may choose: also FBNeo and Scu
 #ifndef KEEP_FREE
 #define KEEP_FREE (64ull << 20)
 #endif
-static bool give_way(void)
+static bool short_of_memory(void)
 {
     struct sysinfo now;
-    return ahead && (access(path(AHEAD), F_OK) || sysinfo(&now) ||
-                     (unsigned long long)now.freeram * now.mem_unit < KEEP_FREE);
+    return sysinfo(&now) || (unsigned long long)now.freeram * now.mem_unit < KEEP_FREE;
 }
+static bool give_way(void)
+{
+    return ahead && (access(path(AHEAD), F_OK) || short_of_memory());
+}
+
+/* A core reads a disc as it goes, but all of an arcade set and of an N64 game before its
+ * first picture: a CPS3 game then shows 2.4 s sooner from memory (C, build 20). */
+#define DISC (32 << 20)
+#define WHOLE (192 << 20)
+static off_t largest_game(const char *folder, size_t length)
+{
+    char name[16];
+    snprintf(name, sizeof name, " %.*s ", length < 8 ? (int)length : 0, folder);
+    return strstr(" CPS1 CPS2 CPS3 FBNEO HBMAME MAME NEOGEO N64 ", name) && length ? WHOLE : DISC;
+}
+static off_t most = DISC;    /* of one file, for "last" */
+/* More than DISC at every start is more card and battery than "last" may spend unasked:
+ * only with the setting "Read ahead". */
+static bool wished;
 
 static void in_memory(const char *name, size_t each, bool last, const char *parts)
 {
@@ -736,7 +754,7 @@ static void in_memory(const char *name, size_t each, bool last, const char *part
     int file = open(path(name), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY);
     if (file < 0)
         return;
-    if (!fstat(file, &st) && S_ISREG(st.st_mode) && (!last || ahead || st.st_size <= 32 << 20)) {
+    if (!fstat(file, &st) && S_ISREG(st.st_mode) && (!last || ahead || st.st_size <= most)) {
         long from = 0, to = st.st_size >> 17;
         do {
             if (parts) {
@@ -747,7 +765,10 @@ static void in_memory(const char *name, size_t each, bool last, const char *part
                 parts = *end == ' ' && end > parts ? end + 1 : NULL;
             }
             for (off_t at = (off_t)from << 17; at < st.st_size && at >> 17 <= to; at += sizeof block)
-                if (give_way() || (last && at % (1 << 20) == 0 && any("/run/bird", "content-runner-", ".state")) ||
+                /* A large file is asked about at every block, so that a game gets the card sooner. */
+                if (give_way() || (last && (st.st_size > DISC || at % (1 << 20) == 0) &&
+                                   any("/run/bird", "content-runner-", ".state")) ||
+                    (st.st_size > DISC && at % (1 << 20) == 0 && short_of_memory()) ||
                     pread(file, block, each, at) <= 0)
                     break;
         } while (parts);
@@ -804,7 +825,9 @@ static void last_game(char *list)
     size_t folder = game ? strcspn(game + strlen(GAMES), "/") : 0;
     if (folder) {
         group(list, game + strlen(GAMES), folder);
+        most = wished ? largest_game(game + strlen(GAMES), folder) : DISC;
         in_memory(game, 128 << 10, true, NULL);
+        most = DISC;
     }
     group(list, "kiosk", 5);
 }
@@ -834,9 +857,9 @@ int main(int argc, char **argv)
          * and while it is still there this costs microseconds. */
         unpack(list);
         /* The game somebody rests on, last: the core reads it at once after a press.
-         * A bigger file is a disc, which a core reads as it goes. */
+         * A bigger file than that console's largest is left to the core. */
         struct stat game;
-        if (argc == 5 && !stat(path(argv[4]), &game) && game.st_size <= 32 << 20)
+        if (argc == 5 && !stat(path(argv[4]), &game) && game.st_size <= largest_game(argv[2], strlen(argv[2])))
             in_memory(argv[4], 128 << 10, true, NULL);
         return 0;
     }
@@ -850,9 +873,12 @@ int main(int argc, char **argv)
         list[size > 0 ? size : 0] = 0;
         if (*argv[1] == 'u' && !access(path(DEV "small-player"), F_OK))
             group(list, "small", 5);    /* apps/player starts first then, and needs little */
-        /* The switch of "ahead" is on the card. Looked at once and here, so that neither
-         * PID 1 nor the menu ever waits for the card to learn that it is off. */
-        if (*argv[1] == 'l' && !access(path(DEV "emulator-ahead"), F_OK))
+        /* The setting "Read ahead" is on the card (the menu writes "on"). Looked at once
+         * and here, so that neither PID 1 nor the menu ever waits for the card to learn
+         * that it is off. */
+        char wish[4];
+        wished = *argv[1] == 'l' && load(DATA "Bird/state/read-ahead", wish, sizeof wish) >= 2 && !strncmp(wish, "on", 2);
+        if (wished)
             close(open(path(AHEAD_ON), O_WRONLY | O_CREAT | O_CLOEXEC, 0600));
         (*argv[1] == 'u' ? unpack : last_game)(list);
         return 0;

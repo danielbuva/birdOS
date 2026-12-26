@@ -100,7 +100,10 @@ fi
 if [[ $selected = true ]]; then
     # compose.sh fingerprints Buildroot; cores.sh consumes the other three.
     # The SDK volume and its separately verified Buildroot cache are still required.
-    for needed in buildroot.tar.xz patches.tgz source.tgz info.tgz; do
+    extra=
+    # ONScripter's libraries are one archive of its own.
+    [[ " ${*:2} " != *" onscripter "* ]] || extra=onscripter-deps.tar.xz
+    for needed in buildroot.tar.xz patches.tgz source.tgz info.tgz $extra; do
         row=$(awk -v file="$needed" '$2 == file {print; n++} END {if (n != 1) exit 1}' "$here/sources")
         read -r hash file url <<< "$row"
         archive "$hash" "$file" "$url"
@@ -333,9 +336,9 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = multilib-update-test || $
         tar cf - -C root init.template -C /work/root/target usr/bin/busybox usr/lib/{ld-linux-aarch64.so.1,libc.so.6,libm.so.6,libresolv.so.2} \
             -C /work/boot firmware linux/{Image,Image.lz4,Image.zst,config,modules.builtin,rocknix-singleadc-joypad.c,sun50i-h700-anbernic-rg34xx-sp.dtb} early/{busybox,base.cpio.gz}' |
         extract_guest
-    if grep -q '^PANEL2 = 1' "$here/card.py"; then
+    if grep -q '^PANEL2 = [12]' "$here/card.py"; then
         docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
-            "$image" tar cf - -C /work/boot linux/sun50i-h700-anbernic-rg34xx-sp-v2-panel.dtb | extract_guest
+            "$image" tar cf - -C /work/boot linux/sun50i-h700-{anbernic-rg34xx-sp-v2-panel,bird-rg-sp}.dtb | extract_guest
     fi
     if grep -q '^START = 1' "$here/card.py"; then
         docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
@@ -439,6 +442,7 @@ docker run --platform linux/arm64 --rm --pull never --network "$network" --init 
     -v "$repo/apps/achievements:/cheevos:ro" -e CHEEVOS=/cheevos \
     -v "$repo/apps/game-menu:/game-menu:ro" -e GAME_MENU=/game-menu \
     -v "$repo/launcher/bird-label.h:/bird-label.h:ro" -e BIRD_LABEL=/bird-label.h \
+    -v "$repo/launcher/bird-level-draw.h:/bird-level-draw.h:ro" -e LEVEL_DRAW=/bird-level-draw.h \
     -v "$repo/LICENSE:/own/LICENSE:ro" -v "$repo/LICENSING.md:/own/LICENSING.md:ro" \
     -v "$repo/kernel/rocknix:/integration:ro" -v "$repo/kernel/uboot-fast:/loader:ro" \
     -v "$repo/kernel/uboot-fast:/kernel/uboot-fast:ro" -v "$repo/kernel/bird-boot:/kernel/bird-boot:ro" \

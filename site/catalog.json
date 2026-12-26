@@ -21,7 +21,7 @@
   "later": [
    "menu-layout"
   ],
-  "base_bytes": 171024384,
+  "base_bytes": 142778368,
   "shared": {},
   "choices": [
    {
@@ -103,9 +103,9 @@
     "shared": [],
     "id": "port-compat",
     "part": "compat32",
-    "bytes": 18001920,
+    "bytes": 39841792,
     "name": "32-bit ports",
-    "desc": "For ports that need Box86 or Box64.",
+    "desc": "For 32-bit ports, and ports that need Box86 or Box64.",
     "covers": [
      "port-compat"
     ]
@@ -160,6 +160,195 @@
     "desc": "Copy saves from a muOS, Knulli or ROCKNIX card.",
     "covers": [
      "save-import"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [
+     "panafz10.bin"
+    ],
+    "shared": [],
+    "id": "core-opera",
+    "part": "core-opera",
+    "bytes": 303104,
+    "name": "3DO",
+    "desc": "",
+    "covers": [
+     "sys-3do"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [],
+    "id": "core-applewin",
+    "part": "core-applewin",
+    "bytes": 1077248,
+    "name": "Apple II",
+    "desc": "",
+    "covers": [
+     "sys-apple2"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [],
+    "id": "core-vice-x128",
+    "part": "core-vice-x128",
+    "bytes": 1474560,
+    "name": "C128",
+    "desc": "",
+    "covers": [
+     "sys-c128"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [],
+    "id": "core-vice-xpet",
+    "part": "core-vice-xpet",
+    "bytes": 987136,
+    "name": "Commodore PET",
+    "desc": "",
+    "covers": [
+     "sys-pet"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [],
+    "id": "core-nano-j2me",
+    "part": "core-nano-j2me",
+    "bytes": 1716224,
+    "name": "Java phone games",
+    "desc": "",
+    "covers": [
+     "sys-j2me"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [],
+    "id": "core-hypseushw",
+    "part": "core-hypseushw",
+    "bytes": 4583424,
+    "name": "Laserdisc",
+    "desc": "",
+    "covers": [
+     "sys-daphne"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [],
+    "id": "core-onscripter",
+    "part": "core-onscripter",
+    "bytes": 1077248,
+    "name": "ONScripter",
+    "desc": "",
+    "covers": [
+     "sys-onscripter"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [],
+    "id": "core-cannonball",
+    "part": "core-cannonball",
+    "bytes": 278528,
+    "name": "Out Run",
+    "desc": "",
+    "covers": [
+     "sys-outrun"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [
+     "quasi88/n88.rom"
+    ],
+    "shared": [],
+    "id": "core-quasi88",
+    "part": "core-quasi88",
+    "bytes": 614400,
+    "name": "PC-88",
+    "desc": "",
+    "covers": [
+     "sys-pc88"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [
+     "np2kai/bios.rom",
+     "np2kai/font.bmp"
+    ],
+    "shared": [],
+    "id": "core-np2kai",
+    "part": "core-np2kai",
+    "bytes": 933888,
+    "name": "PC-98",
+    "desc": "",
+    "covers": [
+     "sys-pc98"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [],
+    "id": "core-vice-xplus4",
+    "part": "core-vice-xplus4",
+    "bytes": 1044480,
+    "name": "Plus/4",
+    "desc": "",
+    "covers": [
+     "sys-plus4"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [],
+    "id": "core-x1",
+    "part": "core-x1",
+    "bytes": 167936,
+    "name": "Sharp X1",
+    "desc": "",
+    "covers": [
+     "sys-x1"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [],
+    "id": "core-vice-xvic",
+    "part": "core-vice-xvic",
+    "bytes": 1073152,
+    "name": "VIC-20",
+    "desc": "",
+    "covers": [
+     "sys-vic20"
+    ]
+   },
+   {
+    "requires": [],
+    "bios": [],
+    "shared": [],
+    "id": "core-ecwolf",
+    "part": "core-ecwolf",
+    "bytes": 954368,
+    "name": "Wolfenstein 3D",
+    "desc": "",
+    "covers": [
+     "sys-wolf"
     ]
    }
   ],
@@ -702,6 +891,20 @@
     "moves": true,
     "about": "Rounded tiles over a slowly turning disk of dust, with amber lists"
    },
+   "avocet": {
+    "picture": "looks/avocet.jpg",
+    "clip": "looks/avocet.mp4",
+    "kind": "tech",
+    "tags": [
+     "dark",
+     "old"
+    ],
+    "words": "vector wireframe arcade 1980s neon grid retro space lines",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "Vector lines in the dark: a ring of wire things over a grid swings to your choice"
+   },
    "bellbird": {
     "picture": "looks/bellbird.jpg",
     "clip": "looks/bellbird.mp4",
@@ -825,6 +1028,20 @@
     "easy": true,
     "about": "The biggest letters the screen can carry, black on yellow"
    },
+   "cormorant": {
+    "picture": "looks/cormorant.jpg",
+    "clip": "looks/cormorant.mp4",
+    "kind": "tech",
+    "tags": [
+     "colourful",
+     "old"
+    ],
+    "words": "y2k player lcd clear blue jog wheel minidisc mp3 2001",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A clear blue pocket player: dot letters on a green screen and a jog wheel"
+   },
    "courser": {
     "picture": "looks/courser.jpg",
     "clip": "looks/courser.mp4",
@@ -894,6 +1111,20 @@
     "like": "",
     "moves": false,
     "about": "One row of squares on black and nothing else"
+   },
+   "egret": {
+    "picture": "looks/egret.jpg",
+    "clip": "looks/egret.mp4",
+    "kind": "lists",
+    "tags": [
+     "light",
+     "calm"
+    ],
+    "words": "minimal simple plain eink paper swiss poster typography mode white red",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "One huge number and word on paper, black and one red; nothing moves"
    },
    "familiar": {
     "picture": "looks/familiar.jpg",
@@ -992,6 +1223,20 @@
     "moves": false,
     "about": "A quiet sea and one small island that grows into the menu"
    },
+   "heron": {
+    "picture": "looks/heron.jpg",
+    "clip": "looks/heron.mp4",
+    "kind": "places",
+    "tags": [
+     "dark",
+     "calm"
+    ],
+    "words": "museum gallery art frames paintings mode green gold elegant",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A museum wall at night: each game a framed work with a placard"
+   },
    "hummingbird": {
     "picture": "looks/hummingbird.jpg",
     "clip": "looks/hummingbird.mp4",
@@ -1059,6 +1304,20 @@
     "like": "glossy water styles of the mid-2000s",
     "moves": false,
     "about": "Glass tiles in bright water, with bubbles"
+   },
+   "lark": {
+    "picture": "looks/lark.jpg",
+    "clip": "looks/lark.mp4",
+    "kind": "tech",
+    "tags": [
+     "calm",
+     "old"
+    ],
+    "words": "unix workstation cde panel dock drawer window retro teal bevel",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "An old workstation's front panel: a drawer shows what is inside before you press"
    },
    "lifelist": {
     "picture": "looks/lifelist.jpg",
@@ -1156,6 +1415,19 @@
     "ages": "8 to 10",
     "about": "An island map to explore, with twelve small things to find"
    },
+   "merlin": {
+    "picture": "looks/merlin.jpg",
+    "clip": "looks/merlin.mp4",
+    "kind": "tech",
+    "tags": [
+     "light"
+    ],
+    "words": "synth modular patch cable socket knob sequencer lcd audio",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A patch panel: an orange cable goes to the socket you choose"
+   },
    "nightingale": {
     "picture": "looks/nightingale.jpg",
     "clip": "looks/nightingale.mp4",
@@ -1197,6 +1469,20 @@
     "like": "vending machines",
     "moves": false,
     "about": "A vending machine: packets on coils behind glass, and a keypad"
+   },
+   "oriole": {
+    "picture": "looks/oriole.jpg",
+    "clip": "looks/oriole.mp4",
+    "kind": "cards",
+    "tags": [
+     "old",
+     "calm"
+    ],
+    "words": "library card catalog index drawer typewriter paper wood",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A card catalog drawer: leaf through tabbed index cards"
    },
    "owlet": {
     "picture": "looks/owlet.jpg",
@@ -1255,6 +1541,34 @@
     "like": "the channel grids of motion-control consoles",
     "moves": true,
     "about": "A wall of little animated scenes; the one you pick lifts and opens to fill the screen"
+   },
+   "plover": {
+    "picture": "looks/plover.jpg",
+    "clip": "looks/plover.mp4",
+    "kind": "places",
+    "tags": [
+     "colourful",
+     "dark"
+    ],
+    "words": "planet world houses trees space sky cute turn",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A small planet: every part of the menu is a place on it, and a press turns the world"
+   },
+   "puffin": {
+    "picture": "looks/puffin.jpg",
+    "clip": "looks/puffin.mp4",
+    "kind": "places",
+    "tags": [
+     "colourful",
+     "light"
+    ],
+    "words": "isometric miniature diorama cute tiles toys 3d blocks",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A floor of tiles with a little thing for each part; a red pointer hops between them"
    },
    "raven": {
     "picture": "looks/raven.jpg",
@@ -1323,6 +1637,20 @@
     "moves": true,
     "about": "Starlings at dusk fly into the shape of what you pick"
    },
+   "sandpiper": {
+    "picture": "looks/sandpiper.jpg",
+    "clip": "looks/sandpiper.mp4",
+    "kind": "places",
+    "tags": [
+     "light",
+     "calm"
+    ],
+    "words": "beach sea shells sand footprints photos summer",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A shore: shells on the tide line, and games as photos with footprints under them"
+   },
    "shearwater": {
     "picture": "looks/shearwater.jpg",
     "clip": "looks/shearwater.mp4",
@@ -1335,6 +1663,20 @@
     "like": "cover shelves",
     "moves": false,
     "about": "A shelf of turned covers; the one you reach stands upright"
+   },
+   "siskin": {
+    "picture": "looks/siskin.jpg",
+    "clip": "looks/siskin.mp4",
+    "kind": "cards",
+    "tags": [
+     "dark",
+     "old"
+    ],
+    "words": "tape cassette spine shelf mixtape reels retro warm",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A shelf of tapes: the chosen one slides out, with its inlay card beside it"
    },
    "skylark": {
     "picture": "looks/skylark.jpg",
@@ -1405,6 +1747,20 @@
     "like": "",
     "moves": false,
     "about": "Pages of big bright icons with a clock and your last game"
+   },
+   "toucan": {
+    "picture": "looks/toucan.jpg",
+    "clip": "looks/toucan.mp4",
+    "kind": "tiles",
+    "tags": [
+     "light",
+     "colourful"
+    ],
+    "words": "brutalist blocks grid bold colour shadow poster loud",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "Loud colour blocks with hard black shadows; the chosen one lifts"
    },
    "tumbler": {
     "picture": "looks/tumbler.jpg",
@@ -1692,6 +2048,18 @@
     "depth": 1
    },
    {
+    "id": "menu-manage-content-ahead",
+    "name": "Read ahead",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-content-ds3d",
+    "name": "Ds 3d",
+    "root": "manage",
+    "depth": 1
+   },
+   {
     "id": "menu-manage-storage",
     "name": "Storage",
     "root": "manage",
@@ -1790,6 +2158,12 @@
    {
     "id": "menu-manage-hardware-battery-passthrough",
     "name": "Passthrough",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-hardware-battery-plugin",
+    "name": "Plug-in start",
     "root": "manage",
     "depth": 2
    },
@@ -1910,7 +2284,14 @@
   ],
   "languages": [
    "es",
-   "pt"
+   "pt",
+   "fr",
+   "de",
+   "it",
+   "ru",
+   "zh",
+   "ja",
+   "ko"
   ]
  },
  "groups": [
@@ -1967,6 +2348,27 @@
    "types": [
     ".zip",
     ".32x"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-3do",
+   "group": "consoles",
+   "name": "3DO",
+   "desc": "Opera. Needs a 3DO BIOS (panafz10.bin). Only some games run well on the H700.",
+   "packs": [
+    "core-opera"
+   ],
+   "folder": "3DO",
+   "core": "opera",
+   "bios": [
+    "panafz10.bin"
+   ],
+   "status": "untested",
+   "types": [
+    ".iso",
+    ".chd",
+    ".cue"
    ],
    "requires": []
   },
@@ -2046,6 +2448,30 @@
     ".lha",
     ".hdf",
     ".m3u"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-apple2",
+   "group": "consoles",
+   "name": "Apple II",
+   "desc": "AppleWin. You bring three Apple II ROM files, in bios/apple2.",
+   "packs": [
+    "core-applewin"
+   ],
+   "folder": "APPLE2",
+   "core": "applewin",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".do",
+    ".dsk",
+    ".po",
+    ".nib",
+    ".woz",
+    ".2mg",
+    ".hdv",
+    ".zip"
    ],
    "requires": []
   },
@@ -2135,6 +2561,31 @@
    "status": "supported",
    "types": [
     ".zip"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-c128",
+   "group": "computers",
+   "name": "C128",
+   "desc": "VICE.",
+   "packs": [
+    "core-vice-x128"
+   ],
+   "folder": "C128",
+   "core": "vice_x128",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".d64",
+    ".d71",
+    ".d81",
+    ".t64",
+    ".tap",
+    ".prg",
+    ".crt",
+    ".zip",
+    ".m3u"
    ],
    "requires": []
   },
@@ -2308,6 +2759,24 @@
    "status": "supported",
    "types": [
     ".zip"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-daphne",
+   "group": "consoles",
+   "name": "Laserdisc",
+   "desc": "HypseusHW. You bring each game's files. Some recorded arcade sounds are left out.",
+   "packs": [
+    "core-hypseushw"
+   ],
+   "folder": "DAPHNE",
+   "core": "hypseushw",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".zip",
+    ".bat"
    ],
    "requires": []
   },
@@ -2555,6 +3024,23 @@
    "requires": []
   },
   {
+   "id": "sys-j2me",
+   "group": "consoles",
+   "name": "Java phone games",
+   "desc": "nano_j2me: Java phone games, one .jar each. No Java to install.",
+   "packs": [
+    "core-nano-j2me"
+   ],
+   "folder": "J2ME",
+   "core": "nano_j2me",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".jar"
+   ],
+   "requires": []
+  },
+  {
    "id": "sys-lynx",
    "group": "consoles",
    "name": "Atari Lynx",
@@ -2786,6 +3272,99 @@
    "requires": []
   },
   {
+   "id": "sys-onscripter",
+   "group": "consoles",
+   "name": "ONScripter",
+   "desc": "ONScripter: NScripter visual novels. One folder for each, with its script, its data and a default.ttf.",
+   "packs": [
+    "core-onscripter"
+   ],
+   "folder": "ONSCRIPTER",
+   "core": "onscripter",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".ons"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-outrun",
+   "group": "consoles",
+   "name": "Out Run",
+   "desc": "Cannonball. Needs your own Out Run arcade ROM files.",
+   "packs": [
+    "core-cannonball"
+   ],
+   "folder": "OUTRUN",
+   "core": "cannonball",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".game"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-pc88",
+   "group": "computers",
+   "name": "PC-88",
+   "desc": "QUASI88. Add the machine's ROM files in bios/quasi88/ (n88.rom and its companions).",
+   "packs": [
+    "core-quasi88"
+   ],
+   "folder": "PC88",
+   "core": "quasi88",
+   "bios": [
+    "quasi88/n88.rom"
+   ],
+   "status": "untested",
+   "types": [
+    ".d88",
+    ".u88",
+    ".m3u",
+    ".t88",
+    ".cmt",
+    ".zip"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-pc98",
+   "group": "computers",
+   "name": "PC-98",
+   "desc": "Neko Project II kai. Needs the PC-98 ROM and font files in bios/np2kai/.",
+   "packs": [
+    "core-np2kai"
+   ],
+   "folder": "PC98",
+   "core": "np2kai",
+   "bios": [
+    "np2kai/bios.rom",
+    "np2kai/font.bmp"
+   ],
+   "status": "untested",
+   "types": [
+    ".d88",
+    ".88d",
+    ".d98",
+    ".98d",
+    ".fdi",
+    ".fdd",
+    ".hdm",
+    ".xdf",
+    ".2hd",
+    ".tfd",
+    ".hdi",
+    ".thd",
+    ".nhd",
+    ".hdd",
+    ".m3u",
+    ".zip"
+   ],
+   "requires": []
+  },
+  {
    "id": "sys-pce",
    "group": "consoles",
    "name": "PC Engine",
@@ -2825,6 +3404,30 @@
    "requires": []
   },
   {
+   "id": "sys-pet",
+   "group": "computers",
+   "name": "Commodore PET",
+   "desc": "VICE.",
+   "packs": [
+    "core-vice-xpet"
+   ],
+   "folder": "PET",
+   "core": "vice_xpet",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".d64",
+    ".d80",
+    ".d82",
+    ".t64",
+    ".tap",
+    ".prg",
+    ".zip",
+    ".m3u"
+   ],
+   "requires": []
+  },
+  {
    "id": "sys-pico",
    "group": "consoles",
    "name": "PICO-8",
@@ -2840,6 +3443,30 @@
     ".zip",
     ".p8",
     ".png"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-plus4",
+   "group": "computers",
+   "name": "Plus/4",
+   "desc": "VICE: Commodore Plus/4 and C16.",
+   "packs": [
+    "core-vice-xplus4"
+   ],
+   "folder": "PLUS4",
+   "core": "vice_xplus4",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".d64",
+    ".t64",
+    ".tap",
+    ".prg",
+    ".crt",
+    ".bin",
+    ".zip",
+    ".m3u"
    ],
    "requires": []
   },
@@ -3142,6 +3769,34 @@
    "requires": []
   },
   {
+   "id": "sys-vic20",
+   "group": "computers",
+   "name": "VIC-20",
+   "desc": "VICE.",
+   "packs": [
+    "core-vice-xvic"
+   ],
+   "folder": "VIC20",
+   "core": "vice_xvic",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".d64",
+    ".t64",
+    ".tap",
+    ".prg",
+    ".crt",
+    ".20",
+    ".40",
+    ".60",
+    ".a0",
+    ".b0",
+    ".zip",
+    ".m3u"
+   ],
+   "requires": []
+  },
+  {
    "id": "sys-vircon32",
    "group": "consoles",
    "name": "Vircon32",
@@ -3177,6 +3832,23 @@
    "requires": []
   },
   {
+   "id": "sys-wolf",
+   "group": "consoles",
+   "name": "Wolfenstein 3D",
+   "desc": "ECWolf. One folder for each game, with its own data files. Spear of Destiny too.",
+   "packs": [
+    "core-ecwolf"
+   ],
+   "folder": "WOLF",
+   "core": "ecwolf",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".ecwolf"
+   ],
+   "requires": []
+  },
+  {
    "id": "sys-ws",
    "group": "consoles",
    "name": "WonderSwan",
@@ -3192,6 +3864,32 @@
     ".zip",
     ".ws",
     ".wsc"
+   ],
+   "requires": []
+  },
+  {
+   "id": "sys-x1",
+   "group": "computers",
+   "name": "Sharp X1",
+   "desc": "X Millennium.",
+   "packs": [
+    "core-x1"
+   ],
+   "folder": "X1",
+   "core": "x1",
+   "bios": [],
+   "status": "untested",
+   "types": [
+    ".dx1",
+    ".2d",
+    ".2hd",
+    ".tfd",
+    ".d88",
+    ".88d",
+    ".hdm",
+    ".xdf",
+    ".dup",
+    ".zip"
    ],
    "requires": []
   },
@@ -3546,6 +4244,10 @@
    "bytes": 300389,
    "download_bytes": 135168
   },
+  "core-applewin": {
+   "bytes": 3460928,
+   "download_bytes": 1077248
+  },
   "core-arduous": {
    "bytes": 203536,
    "download_bytes": 73728
@@ -3574,6 +4276,10 @@
    "bytes": 1174403,
    "download_bytes": 172032
   },
+  "core-cannonball": {
+   "bytes": 538288,
+   "download_bytes": 278528
+  },
   "core-cap32": {
    "bytes": 1517154,
    "download_bytes": 401408
@@ -3585,6 +4291,10 @@
   "core-easyrpg": {
    "bytes": 11310000,
    "download_bytes": 4880000
+  },
+  "core-ecwolf": {
+   "bytes": 1901104,
+   "download_bytes": 954368
   },
   "core-fake08": {
    "bytes": 740509,
@@ -3642,6 +4352,10 @@
    "bytes": 3516139,
    "download_bytes": 1220608
   },
+  "core-hypseushw": {
+   "bytes": 9887184,
+   "download_bytes": 4583424
+  },
   "core-jaxe": {
    "bytes": 68742,
    "download_bytes": 12288
@@ -3658,6 +4372,10 @@
    "bytes": 3822304,
    "download_bytes": 1871872
   },
+  "core-nano-j2me": {
+   "bytes": 4266024,
+   "download_bytes": 1716224
+  },
   "core-neocd": {
    "bytes": 1383707,
    "download_bytes": 675840
@@ -3666,6 +4384,10 @@
    "bytes": 5380681,
    "download_bytes": 884736
   },
+  "core-np2kai": {
+   "bytes": 2820280,
+   "download_bytes": 933888
+  },
   "core-nxengine": {
    "bytes": 918937,
    "download_bytes": 307200
@@ -3673,6 +4395,14 @@
   "core-o2em": {
    "bytes": 363955,
    "download_bytes": 131072
+  },
+  "core-onscripter": {
+   "bytes": 1989344,
+   "download_bytes": 1077248
+  },
+  "core-opera": {
+   "bytes": 677688,
+   "download_bytes": 303104
   },
   "core-pcsx-rearmed": {
    "bytes": 1717460,
@@ -3706,6 +4436,10 @@
    "bytes": 1432859,
    "download_bytes": 442368
   },
+  "core-quasi88": {
+   "bytes": 2392032,
+   "download_bytes": 614400
+  },
   "core-sameduck": {
    "bytes": 135311,
    "download_bytes": 49152
@@ -3738,9 +4472,25 @@
    "bytes": 172012,
    "download_bytes": 57344
   },
+  "core-vice-x128": {
+   "bytes": 4296200,
+   "download_bytes": 1474560
+  },
   "core-vice-x64": {
    "bytes": 3525730,
    "download_bytes": 1601536
+  },
+  "core-vice-xpet": {
+   "bytes": 2632360,
+   "download_bytes": 987136
+  },
+  "core-vice-xplus4": {
+   "bytes": 2762592,
+   "download_bytes": 1044480
+  },
+  "core-vice-xvic": {
+   "bytes": 2921192,
+   "download_bytes": 1073152
   },
   "core-vircon32": {
    "bytes": 1317079,
@@ -3749,6 +4499,10 @@
   "core-wasm4": {
    "bytes": 199856,
    "download_bytes": 61440
+  },
+  "core-x1": {
+   "bytes": 462112,
+   "download_bytes": 167936
   },
   "core-yabasanshiro": {
    "bytes": 1570640,
@@ -3913,6 +4667,7 @@
     "psp",
     "nds",
     "portmaster",
+    "port-compat",
     "music",
     "movies",
     "books",
@@ -3927,14 +4682,17 @@
    "desc": "Everything you can pick, including older computers.",
    "options": [
     "sys-32x",
+    "sys-3do",
     "sys-a2600",
     "sys-a5200",
     "sys-a7800",
     "sys-amiga",
+    "sys-apple2",
     "sys-arduboy",
     "sys-atari800",
     "sys-atarist",
     "sys-atomiswave",
+    "sys-c128",
     "sys-c64",
     "sys-cavestory",
     "sys-channelf",
@@ -3944,6 +4702,7 @@
     "sys-cps1",
     "sys-cps2",
     "sys-cps3",
+    "sys-daphne",
     "sys-doom",
     "sys-dos",
     "sys-dreamcast",
@@ -3957,6 +4716,7 @@
     "sys-gw",
     "sys-hbmame",
     "sys-intv",
+    "sys-j2me",
     "sys-lynx",
     "sys-mame",
     "sys-md",
@@ -3969,9 +4729,15 @@
     "sys-neogeo",
     "sys-ngp",
     "sys-odyssey2",
+    "sys-onscripter",
+    "sys-outrun",
+    "sys-pc88",
+    "sys-pc98",
     "sys-pce",
     "sys-pcecd",
+    "sys-pet",
     "sys-pico",
+    "sys-plus4",
     "sys-pokemini",
     "sys-ps",
     "sys-quake",
@@ -3988,9 +4754,12 @@
     "sys-uzebox",
     "sys-vb",
     "sys-vectrex",
+    "sys-vic20",
     "sys-vircon32",
     "sys-wasm4",
+    "sys-wolf",
     "sys-ws",
+    "sys-x1",
     "sys-x68000",
     "sys-zx81",
     "sys-zxs",

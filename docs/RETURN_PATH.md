@@ -74,7 +74,7 @@ trace [below](#where-retroarch-spends-its-exit).
 | 3 | RetroArch copies its state, the core closes | The core. Battery save first | About 15 | same | same |
 | 4 | Sound closes | The sound process | 15 B | same | same |
 | 5 | Wait for the last flip | A refresh | up to 17 | same | same |
-| 6 | Take away its pictures | A refresh | 17 B | same | 0 |
+| 6 | Take away its pictures | A refresh, black | 17 B | 0 E, after step 7 | 0 |
 | 7 | Put the menu's picture back | A refresh | 16 B | same | 16 |
 | 8 | Free the GPU's memory | The GPU driver | 20 B | same | Left to step 10 |
 | 9 | Close the display. The last one to close it makes the kernel set the menu's picture up again | A refresh | 14 B | same | 0, waited for behind the menu |
@@ -95,13 +95,16 @@ trace [below](#where-retroarch-spends-its-exit).
    drew nothing at that moment never heard the request, was killed after 4 s and lost its place. Seen on C with a kept GBA song, 5 of 5. Now the
    request itself counts (`bird-early.patch`). [check-quit.c](../tools/system/check-quit.c) on a computer: 1 picture later before, 0 now,
    and never against 0 with nothing drawn. Owed on C: the exits of a GBA, a PlayStation and an arcade game against 21.
+4. **RetroArch puts the menu's picture back before it takes its own away**, on every exit ([bird-leave.patch](../tools/system/bird-leave.patch),
+   for the build after 21, in no build yet). In RetroArch's own order the panel loses its picture first: black for a refresh, and a refresh of
+   waiting. It frees everything as before, only later, so nothing else changes.
+   Expected: no black and the menu 17 ms sooner. Owed on C: [step 9](#needs-c).
 
 **Built, off, for a trial on C:** the file `/run/bird/quick-close` turns both on until the next start.
 
-4. **RetroArch puts the menu's picture back first and then just ends** ([bird-leave.patch](../tools/system/bird-leave.patch)).
-   Steps 6 and 8 go: with another picture on the screen the kernel frees the old ones without a wait. The core has closed and the saves have
+5. **RetroArch then just ends** (the same patch). Step 8 goes too: with another picture on the screen the kernel frees the old ones without a wait. The core has closed and the saves have
    been handed over or written exactly as before, and only the final exit takes this way.
-5. **The owner keeps the display open**, so RetroArch's end is not the last close (step 9). The process that writes the
+6. **The owner keeps the display open**, so RetroArch's end is not the last close (step 9). The process that writes the
    saves closes it behind the menu. After a game that failed the owner closes it at once, so the kernel restores the
    picture as today.
 
@@ -111,8 +114,8 @@ exits each, mean from the last flip to the end of the process:
 | | Pictures away | Menu's picture back | To the process's end | All |
 | --- | ---: | ---: | ---: | ---: |
 | Today | 10 to 11 ms | 16 | 25 | 50 to 52 |
-| Restore first (4) | 0 | 11 | 25 | 36 |
-| Restore first, display held open (4 and 5) | 0 | 11 | 10 | 21 |
+| Restore first, then end (4 and 5) | 0 | 11 | 25 | 36 |
+| The same, display held open (4 to 6) | 0 | 11 | 10 | 21 |
 
 The menu's picture was back every time. The guest shows the waits for a refresh, not the GPU's 20 ms or A53 times, and neither
 part has run inside the real RetroArch: the changed file compiles, no more. If C agrees, 121 ms becomes
@@ -250,7 +253,8 @@ a `job` belongs to the writer. RetroArch then ends without deleting the claim.
 `BIRDPSP1`, so one implementation owns each state format. `bird-scope run` starts it in `bird-save.scope` before it
 drops its lease, and never waits for it. `bird-scope recover` starts a missing
 one. One queue ([bird-save-queue.h](../tools/system/bird-save-queue.h)) writes the
-claims oldest first. Each writer works beside the old state, syncs, then
+claims oldest first. A claim is as old as its `0.path`, which gets the time since power-on as its date: by the
+wall clock, set back in between, a state the card had refused could pass for newer than the one after it. Each writer works beside the old state, syncs, then
 renames, so the old state stays until the new one is safe. Only then does it
 rename the claim to `done-ID` in one step and delete it. A killed or stuck
 writer (45 seconds) is run once more. After that `job` becomes `failed`, the
@@ -269,6 +273,17 @@ A, build 17 with this `bird-scope`, against its own, 2026-12-24, medians: exit t
 282 against 278 for an arcade game, a game started right after leaving another no slower, and a restart from the menu
 after 0.3 s no slower. Both volumes were synced 1.5 to 2.8 s after the exit, before that 5.7 to 6.9 s. With little to
 write the sync takes up to 15 ms. In no build yet.
+
+**ScummVM.** Select, the first button of the chord, opens ScummVM's on-screen keyboard, and that keyboard kept the
+one quit event for itself. The game's main loop asks for the quit another way and ended, 1.6 s later, but an opening
+film looks for the event alone and played on until it was killed after 20 s: C, 2026-12-26, builds 20 and 21, every
+time in a film, never in play. A question before leaving, if someone turns it on in ScummVM, held it the same way.
+[scummvm-leave.patch](../tools/system/scummvm-leave.patch) offers the quit again at every turn until the engine has
+ended, turns that question off, lets the engine's pauses at the end pass at once (Beneath a Steel Sky waits 1.5 s) and
+gives up on an engine that has not ended after 5 s. It also makes ScummVM's own autosave first, unless one is less
+than 5 s old: before, only the one it makes every five minutes was there. On a PC with that game: 10 to 60 ms from
+leaving to the end in a film, in play and with its menus open, and the autosave loads at the same place. In no build
+yet, not tried on a handheld.
 
 **What may run into a pending save**
 
@@ -366,9 +381,10 @@ measure what is left first.
    signal and `state=empty`.
 8. The build after 19, against 19: step 1's ten runs again. The gap from the chord to `provider` shows the shell's end.
    The probe uses `bird-scope exit` when the build has it.
-9. The same build with and without `touch /run/bird/quick-close`, alternating, ten exits each: a Game Boy, an N64 and an arcade
-   game, 60 Hz and one at 50. `provider` should come 30 to 50 ms sooner. The menu's picture must be whole after every one, with no
-   flash of black. Then a DraStic and a PSP game after such an exit, and a game ended with
+9. The new RetroArch against the last build's, each with and without `touch /run/bird/quick-close`, alternating, ten exits each: a Game Boy, an N64 and an arcade
+   game, 60 Hz and one at 50 ([`run.sh exits`](../tools/a53/gaming-trial/README.md), which also says how long the panel had no picture). `black` must be 0 with the new
+   one, and the menu sooner. A first run on build 20 looked for the menu's process only every 20 ms, too coarse to say anything about these waits.
+   The menu's picture must be whole after every one. Then a DraStic and a PSP game after such an exit, and a game ended with
    `kill -9` of RetroArch: the menu must come back each time. Then it can be on for everyone.
    Leave `/run/bird/game-switch` away meanwhile: the [switch](GAME_SWITCH.md) does nothing beside it.
 10. **An arcade game's 160 ms**, with build 17 and one named Neo Geo or CPS game. Ten exits each with

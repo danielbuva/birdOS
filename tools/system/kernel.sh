@@ -115,6 +115,10 @@ recipe_patch "$recipe/h700-pll-search.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-codec.patch" -p1 --fuzz=0
 # The crackle in every game: a misread position stopped the sound (docs/AUDIO_SESSION.md).
 recipe_patch "$recipe/h700-dma-position.patch" -p1 --fuzz=0
+# Changing the brightness slept inside a spinlock, and could restart the handheld (docs/CRASH_LOG.md).
+recipe_patch "$recipe/h700-pwm-lock.patch" -p1 --fuzz=0
+# A graphics clock that is off never locks: 70 ms at every closed lid.
+recipe_patch "$recipe/h700-pll-idle.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-uart.patch" -p1 --fuzz=0
 # Two fixes 7.0.y did not get before it ended (docs/UPSTREAM_SECURITY_REVIEW.md).
 recipe_patch "$recipe/bluetooth-index-list.patch" -p1 --fuzz=0
@@ -191,6 +195,8 @@ closed_list=1
 [ "$closed_list" = 0 ] || recipe_patch "$recipe/ext4-closed-list.patch" -p1 --fuzz=0
 # Drivers that start side by side counted the users of a pin bank's supply wrong.
 recipe_patch "$recipe/sunxi-pin-supply.patch" -p1 --fuzz=0
+# A pin asked for before the pin driver was ready was given back without having been taken.
+recipe_patch "$recipe/sunxi-pin-ready.patch" -p1 --fuzz=0
 python3 "$integration/transform-sunxi-mmc-deferred-wifi.py" drivers/mmc/host/sunxi-mmc.c --defer-sd
 python3 "$integration/transform-arm64-fixed-xor.py" arch/arm64/include/asm/xor.h
 python3 "$integration/transform-dw-uart-fixed-type.py" drivers/tty/serial/8250/8250_dw.c
@@ -567,7 +573,7 @@ cp .config "$out/config"
 dt=allwinner/sun50i-h700-anbernic-rg34xx-sp.dtb
 # The revised panel's tree. A card carries it when PANEL2 in card.py is 1.
 revised=allwinner/sun50i-h700-anbernic-rg34xx-sp-v2-panel.dtb
-# The RG SP's. No card carries it: it waits beside the kernel for a trial.
+# The RG SP's. Only a trial card carries it, when PANEL2 is 2.
 sister=allwinner/sun50i-h700-bird-rg-sp.dtb
 cp "$recipe/$(basename "$sister" .dtb).dts" arch/arm64/boot/dts/allwinner/
 make -j4 DTC_FLAGS=-@ "$dt" "$revised" "$sister"

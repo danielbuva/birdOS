@@ -6,96 +6,80 @@ reading as one product. The goal is the fastest possible console: every
 press answered at once, then less memory, longer battery life and less
 storage, in that order.
 
-There is no public image yet. This page lists what birdOS offers today on
-development units and what comes next. Agents and contributors plan the work
-in [DEV_PLAN.md](DEV_PLAN.md).
+There is no public image yet. The first three parts below are sorted by how far
+each thing has got. "Build 20" is what our development handhelds run now.
 
-## Available on development units
+## In build 20 and used on a handheld
 
-- **A menu in under a second.** Development units reach a usable menu
-  about 0.6 to 1 second after a restart (measured; the faster figure is one unit with a
-  newer loader on trial, and a start from switched off takes longer). You can browse and pick a game
-  while the card is still mounting, and it starts as soon as storage is ready.
-- **One menu for everything**: Play, Listen, Read, Watch, Recent, Manage and
-  Quit, with room for Create and Tools. Leaving a game or a book returns you to
-  the same row.
-- **Your own Home.** Change any of the nine tiles, and mark games, songs,
-  albums, systems and apps as favorites with one button.
-- **Collections.** Make your own lists from any system, play a list of songs,
-  and let the handheld pick a random game.
-- **Kid and kiosk mode.** One button combination locks the menu: play only, or
-  only the games you picked.
-- **Players.** Several people share a handheld, each with their own saves, Recent
-  and Favorites. Lend it to a guest, and your saves can't change. Mark a child, and the menu locks.
-  The backup on a second SD card keeps everyone's saves apart.
-- **Recent.** What you opened last, newest first.
-- **Switch off in the middle of a game.** Hold Power for a second. The next start goes
-  on where you were. Or choose to start in your last game every time.
-- **Games** through RetroArch and its cores, with a DraStic you add yourself for Nintendo DS,
-  PPSSPP for PSP and OpenBOR. Native ports run under birdOS's own compositor.
-- **Music, video and books** through mpv and KOReader.
-- **Saves you can trust.** Saves are written completely or not at all, kept
-  across power loss and restored quietly if something goes wrong.
-- **Charging and standby** that respect a charge limit and resume charging
-  below it.
+Used does not mean finished: much has been tried once, on one handheld, and
+nobody has judged the sound on build 20 yet.
+
+- **A menu in under a second** after a restart, about 0.6 to 1 second
+  (measured; a start from switched off takes longer). You can pick a game while
+  the card is still mounting.
+- **One menu for everything.** Leaving a game returns you to the same row.
+- **Games** through RetroArch and its cores, PSP, Nintendo DS and PortMaster ports.
+- **Music and video.**
+- **Saves stay** byte for byte through updates.
 - **Updates on the console.** Copy one signed file to the card and choose
-  Manage > Software > Updates. You can go back to the build before it. Games, saves and
-  settings stay.
-- **A menu that dims when idle** and lights up on the first press, with a
-  setting to turn it off.
-- **Sounds, music, a screensaver and game clips** in the menu, all off until you turn them on.
-- **Power modes** in the battery settings: performance, balanced or battery saver.
-- **A quick panel on Menu.** Search, a random game, brightness, Wi-Fi and sleep, from anywhere in the menu.
-- **Search.** Find a game by name, typed with the buttons.
-- **Your emulator per system or game.** Press Start to choose the core and the power mode. The save in the game comes along where both can read it.
-- **The memory reserve in plain view.** The menu shows how much RAM is kept back
-  so heavy games stay smooth.
-- **Built from source.** The system is built from pinned upstream sources
-  instead of a prebuilt image.
+  Manage > Software > Updates.
+- **Players.** Several people share a handheld, each with their own saves
+  (tried for some systems).
+- **Power modes:** performance, balanced or battery saver.
+- **Wi-Fi.**
+- **Built from source**, from pinned upstream projects.
 
-## Coming next
+## In build 20, not yet tried on a handheld
 
-- **More systems.** Atari ST, Atari 8-bit, Sharp X68000, ZX81, Odyssey 2,
+Tested on a computer or an emulated handheld, or not at all. Themes and apps
+are on the handhelds, but most have not been opened there.
+
+- **Home and lists:** your own Home tiles, favorites, collections, a random game,
+  search, recent games and pictures of games in the lists.
+- **The quiet extras:** menu sounds, music, a screensaver, game clips, dimming.
+- **Kid and kiosk lock.**
+- **A core and a power mode** for each system or game.
+- **Themes and apps**, among them play history with a year in review, night light
+  and screen colours, and bezels and screen filters.
+- **A picture of your own** behind the menu from the start.
+- **The menu in Spanish and Brazilian Portuguese.**
+- **More systems:** Atari ST, Atari 8-bit, Sharp X68000, ZX81, Odyssey 2,
   Channel F, Mega Duck, SuperGrafx, Sega Pico, Arduboy, CHIP-8, WASM-4, Uzebox,
-  Vircon32, Doom, Quake, Cave Story, RPG Maker 2000 and 2003 games and ScummVM adventures.
-- **A missing BIOS is named.** A game that needs a BIOS file says which one.
+  Vircon32, Doom, Quake, Cave Story, RPG Maker 2000 and 2003, ScummVM, OpenBOR,
+  Super Game Boy borders and Watara Supervision. A missing BIOS file is named.
+- **Books.**
+- **Going back** to the build before an update.
+- **Charge limit, time left on the battery** and the level where the red light comes on.
+- **A second SD card** with more games, and **importing saves** from a muOS,
+  Knulli or ROCKNIX card.
+- **Play together** on two handhelds, and **Bluetooth** controllers and headsets.
 
-- **Translations and hacks.** Drop a patch next to a game and it becomes a game
-  of its own, with its own saves. See which translations exist for your games.
-- **Even faster starts and returns.** Shorter time from selecting a game to
-  playing it, from quitting back to the menu, and on shutdown.
-- **First sound and first frame** without stalls or pops.
+## Coming
+
+- **One menu in every game** on Menu, with save, load, guides, notes, zoom, a
+  performance display and a quick switch to another game. Build 20 carries an
+  early part of it, switched off.
+- **A quick panel** on Menu from anywhere in the menu.
+- **Carry on where you left off** after holding Power in a game, or start in your
+  last game every time.
+- **Saves that move** when you change a game's emulator.
+- **Translations and hacks** as games of their own.
+- **Add or delete big emulators** on the console.
+- **32-bit ports as an option**, so a card without them is smaller.
+- **Your own DraStic** for Nintendo DS: birdOS will not include it.
+- **More systems:** Apple II, PC-88, PC-98, Sharp X1, VIC-20, Plus/4, C128, PET, Java
+  phone games, 3DO, laserdisc, Wolfenstein 3D, Out Run and ONScripter novels.
+- **arqGBA** as a second choice for Game Boy Advance.
+- **Vulkan** for recompiled ports, as an experimental add-on.
+- **Live TV** over Wi-Fi from your own channel lists.
+- **Updates over Wi-Fi**, sending games over Wi-Fi, and reaching the console
+  from your computer.
+- **Faster starts and returns**, smoother games and longer battery life.
 - **Recovery** that repairs a damaged system without touching your saves.
 - **Your build, your way.** A [configurator](configurator/README.md) on the
-  release page with presets (ultra minimal, minimal and more) and options
-  such as HDMI, Bluetooth, Wi-Fi and PortMaster.
-- **Themes** with their own look and menus, chosen as a build option.
-- **Bring your saves along** from muOS, Knulli or ROCKNIX. Put the old card
-  in the second slot and use Manage > Content > Saves. It never replaces a save.
-- **Smoother, quicker games.** Less delay between a button and the picture.
-- **Your play history and your year.** With the Playtime app: what you played by
-  day, week and month, and a year in review you can save as a picture and share.
-  Everything stays on the console.
-- **Send games over Wi-Fi.** Open a page on your phone or computer, drop your
-  files, and they land in the right folder. It never replaces a save without asking.
-- **Updates over Wi-Fi.** Look for a new version from the menu, and it downloads and installs. Only when you ask.
-- **Reach it from your computer.** Turn on Remote access for a terminal and all your files over SSH and SFTP,
-  with a new password each time. It is off the moment you leave the screen.
-- **The menu in Spanish and Brazilian Portuguese.**
-- **Games on a second SD card.** Put it in and its games join the menu, also a card from another
-  system. Your saves stay on the first card.
-- **Better battery life** in the menu, in games and in standby.
-- **One menu in every game.** Press Menu while you play: save, load, guide, notes, all settings and quit, in
-  the same look everywhere.
-- **Play together.** Two handhelds link directly over Wi-Fi or Bluetooth for two-player
-  games, the Game Boy link cable and PSP multiplayer.
-- **A public release** once updates, recovery and other RG34XX-SP units and
-  cards are qualified.
-- **Night light, screen colours and colour-blind filters**, applied by the screen hardware so a game loses nothing.
-- **Zoom in a game**, with buttons to move the picture.
-- **Time left on the battery**, in the menu and in a game, learned from how you play. And a history of the battery.
-- **A picture of your own** behind the menu from the start: the screen of a photo, or plain black.
-  If you like, the menu takes its colors from the photo, and the text stays easy to read.
+  release page, where you pick what goes on your card.
+- **A public release** once updates, recovery and other units and cards are
+  qualified.
 
 ## Not planned
 

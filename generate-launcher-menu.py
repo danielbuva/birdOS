@@ -43,6 +43,7 @@ MAX_TEXT = 18      # what a row shows without scrolling
 MAX_PAGE_TEXT = 14  # what the name down the side has room for
 MAX_NOTE = 30      # the line under the list
 MAX_WORD = 12      # one of the words in the help line
+MAX_INSIDE = 28    # a line under a row of the page that Start opens
 MAX_RESERVE = 11   # its row goes on with ": 999 MB"
 # The menu's letters are one byte each. Names never hold a small letter, so the
 # letters with a mark take those codes. The launcher's font has them in this order.
@@ -147,7 +148,7 @@ def parse(text: str) -> tuple[Node, dict[str, Setting], dict[str, str]]:
             fail(number, f"bad or repeated id {node.id!r}")
         if not re.fullmatch(r"[a-z0-9-]{1,40}", node.key):
             fail(number, "id is too long for choices.txt")
-        if node.part and not re.fullmatch(r"(app:)?[a-z0-9-]{1,40}", node.part):
+        if node.part and not re.fullmatch(r"((app:)?[a-z0-9-]{1,40}|own:[A-Za-z]{1,40})", node.part):
             fail(number, f"bad part {node.part!r}")
         if node.kind not in KINDS:
             fail(number, f"unknown kind {node.kind!r}")
@@ -387,6 +388,9 @@ def translated(name: str, table: str, order: list[Node], settings: dict[str, Set
 def fit(order: list[Node], settings: dict[str, Setting], words: dict[str, str], stop) -> None:
     """A setting's row shows its name and any of its values without scrolling,
     and so does the second card's, up to 9999 files."""
+    for name in ("fastest-note", "fastest-more", "all-extras-note", "all-extras-more"):
+        if columns(words.get(name, "")) > MAX_INSIDE:
+            stop(f"longer than {MAX_INSIDE}: {words[name]!r}")
     for node in order:
         if node.target == "second-card":
             for k, word in words.items():

@@ -249,8 +249,13 @@ class Site(unittest.TestCase):
         self.assertIsNone(offer["download"], "dani decides when the download goes up")
         # Other tools read this address: converter/fetch.go, and cards made from a link.
         self.assertEqual((out / "catalog.json").read_bytes(), (ROOT / "site/catalog.json").read_bytes())
-        wanted = {"index.html", "site.css", "app.js", "build.js", "screen.js", "live.js", "menu.js", "plans.js", "compose.js",
-                  "catalog.json", "apps.json", "menu-data.json", "looks-live/looks.json", "launcher.woff", "backdrop.png", "menu.png", "icon.svg", "logo.svg", "social.png"}
+        wanted = {"index.html", "site.css", "app.js", "build.js", "screen.js", "live.js", "menu.js", "plans.js", "compose.js", "code.js", "codes.json",
+                  "catalog.json", "apps.json", "menu-data.json", "looks-live/looks.json", "launcher.woff", "backdrop.png", "menu.png", "icon.svg", "logo.svg", "social.png",
+                  "tangi.svg",
+                  # The theme maker (create.html) and what it takes from tools/.
+                  "create.html", "create.js", "create.css", "create/model.js", "create/templates.js", "create-lib/Nunito.ttf", "create-lib/Nunito-OFL.txt",
+                  *(f"create-lib/es-theme/{n}.js" for n in ("convert", "theme", "xml", "layout", "systems", "pack")),
+                  *(f"create-lib/theme-script/{n}.js" for n in ("build", "compile"))}
         looks = {look[k] for look in offer["looks"].values() if not look.get("off") for k in ("picture", "clip") if look.get(k)}
         apps = json.loads((out / "apps.json").read_text())
         pictures = {a["picture"] for a in apps.values() if a.get("picture")}
@@ -385,7 +390,8 @@ class Layouts(unittest.TestCase):
         self.assertEqual(seen["retroarch-in-system"][0], seen["parts"][0])
         self.assertEqual(seen["retroarch-in-system"][1:], ({}, set(), source["shared"]["retroarch"]))
         parts, shared, switched, kept = seen["in-system"]
-        self.assertFalse([p for p in parts if p.startswith("core-") or p in ("openbor", "mpv")])
+        self.assertEqual({p for p in parts if p.startswith("core-")}, alpha["CHOSEN"])
+        self.assertFalse(parts & {"openbor", "mpv"})
         self.assertIn("openbor", switched)
         self.assertIn("core-mgba", switched)
         self.assertEqual(shared, {})

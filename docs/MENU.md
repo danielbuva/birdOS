@@ -40,7 +40,7 @@ screen. A dot in the id puts a row on the page before it.
 | `apps` | A page that has no rows of its own and shows once an [installed app](#rows-of-installed-apps) is on it |
 | `later` | Not built yet. Kept here as the agreed place, never shown |
 
-`part` names the [optional part](CHOICES.md) a row needs. `recent` means opening it counts
+`part` names the [optional part](CHOICES.md) a row needs. `own:NAME` instead: the row is there only with the folder NAME in `bird-data`, for something a person adds themselves. `recent` means opening it counts
 as activity.
 
 After a change run `./generate-launcher-menu.py`. It writes `launcher/menu.generated.h` and
@@ -114,6 +114,34 @@ screen; Menu or B closes it (2026-12-24). Code: `launcher/bird-quick.h`. It look
 - **Cost:** nothing while closed. Opening copies the screen once (720 x 480 read from the framebuffer; not timed on a
   unit). The menu program is 3.7 KB larger in both copies, about 1.6 KB compressed: an estimated 0.07 ms of each start.
 
+## The level bar
+
+Volume and brightness, our own, everywhere. Written and run on a computer, **on no unit**.
+The keys' side (`bird-fixed-controls`) is not on `main` yet, so nothing calls the bar there.
+
+| Where | Who draws it |
+| --- | --- |
+| The menu, every look | [bird-level.h](../launcher/bird-level.h), over the look's screen |
+| RetroArch games, in place of its message | [bird-level.h](../tools/system/bird-level.h), as cleared boxes into the GL picture |
+| PSP, DS and ports | `bird-kiosk` |
+
+- **One drawing:** [bird-level-draw.h](../launcher/bird-level-draw.h) is a list of rectangles. A sign, twenty steps (one
+  a press) and the number.
+- **With the press.** `bird-fixed-controls` says the new level before the slow volume worker has saved it, as a datagram:
+  to the game's host, else to the menu. Presses that follow each other step from the level last shown.
+- **It leaves by itself** after 1.2 s. In the menu any button takes it away at once and then does what it does.
+- **A look's colours:** its quick panel's, or `LOOK_LEVEL_COLOURS` in its `look.h` (back, edge, filled, empty, sign and
+  number). A look that draws its own panel and names none gets a neutral dark bar.
+- **A look's own drawing**, a knob that turns: `#define LOOK_LEVEL 1` and `look_level()`
+  ([bird-quick-style.h](../launcher/bird-quick-style.h)).
+- **Cost:** hidden, one idle socket in the menu and one comparison a picture in RetroArch. Shown, the menu copies the
+  screen once when the bar comes and after each thing it does; RetroArch clears some 70 small boxes a picture; the
+  kiosk composes with the GPU, as its bar did before. None of it timed on a unit.
+- Not there: the apps that draw the screen themselves (app kit, DSperate).
+- **On a handheld (LB1):** press volume in the menu under three looks, in a GBA, a PlayStation and an N64 game with and
+  without a bezel, and in a PSP game. The bar comes with the press, RetroArch shows no box of its own, the late-picture
+  count does not rise, and Menu + volume shows brightness.
+
 ## Search
 
 Host-tested, on no unit (M8). **Menu > Search**, in the [quick panel](#the-quick-panel), finds games by name. The Play page does not show it. The screen holds what was typed, four results and a keyboard of letters and
@@ -134,6 +162,11 @@ Host-tested, on no unit (M9). **Start** on a system in Play > Systems, or on a g
 Favorites, Recent and a search result), opens two rows: the emulator and the power mode. Left, Right or A change the lit
 one, which is saved at once. B goes back. The line under the systems list says so.
 
+While our [small player](../apps/player/README.md) is on (it is off today), its systems have a third row, **Opens**:
+**Fastest**, as it comes, or **With all extras**, which starts the game in RetroArch for rewind, shaders and cheats. No
+program is named, and nothing has to be chosen: a game that asks for an extra gets it by itself. A game shows what its
+system does until it is told otherwise. The words are the owner's (2026-12-26).
+
 | Folder | Usual core | Also offered |
 | --- | --- | --- |
 | GB, GBC | gambatte | mgba |
@@ -152,7 +185,8 @@ isn't on the card is not shown, and a system with one core says **Only one**.
   (`bird-saves-v1`) the choice of core is ignored, and so it is while two handhelds [play together](NETPLAY.md), which need the same one. Arcade cores expect different ROM sets, so a game may not start on the other.
 - **Order.** The game's own line, then its system's, then the usual core and [the power mode in settings](GAMING_STACK.md),
   field by field. A game whose emulator says **As system** follows the system.
-- **The file** is `Bird/state/play-choices`: address, tab, core or `-`, tab, `balanced`, `performance`, `saver` or `-`.
+- **The file** is `Bird/state/play-choices`: address, tab, core or `-`, tab, `balanced`, `performance`, `saver` or `-`,
+  and where it was chosen a tab and `extras` or `fastest`.
   The address is the game's path or `system:` and its folder. A line that chooses nothing is removed.
 - **Cost.** Nothing at start. The menu reads the file when the page opens, a launch reads it once.
 - A locked menu (Kiosk, Kids) has no such page.
@@ -395,6 +429,25 @@ change on the handheld would rewrite a start-up file), and reading the card befo
 and left and right pass over the ones it doesn't. A on the row opens the Language screen (`bird-store languages`, the
 address `languages` of an `open-app` request), where one is also downloaded or removed; a frontend can open it the same
 way and reads the choice again afterwards. The design, the file and how to add texts are in [LANGUAGES](LANGUAGES.md).
+
+## A game's page
+
+Host-tested, on no unit. **Select** on a game in any list (also Favorites, Recent, a collection and a search result) opens a
+page about it: its picture, year, maker, genre, players, the time played and whether it is finished. Left and right (or up and
+down) go to the games beside it, A plays it, B or Select goes back to the list, on the game last shown. A detail that
+isn't known has no line.
+
+- **Every look has it** without knowing about it: like the quick panel it takes the screen while the list is drawn to a copy.
+  A look gives its colours with `LOOK_PAGE`, else they are the plain ones. Magpie uses Select to find things, so there the
+  page is on a click of the right stick (`LOOK_PAGE_BUTTON`).
+- **Not in Kids.** With L1, L2, R1 and R2 held, Select still locks.
+- **Time played** is the [Playtime](PLAYTIME.md) app's totals and the journal since, for the person playing. Without the app
+  there is no journal and no line.
+- The words are drawn first, then the picture, then the time, so a step never waits for a picture. The setting for pictures
+  beside the list doesn't apply here.
+- **Screenshot.** If the [Scraper](SCRAPER.md#screenshots) was told to fetch them, the box and the game in play stand side
+  by side and the facts go under them.
+- **Cost:** nothing until Select. Its labels are English only so far.
 
 ## Locking the menu
 

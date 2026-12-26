@@ -2,7 +2,7 @@
 
 Decided 2026-12-25: a loader change may need a reflash, so the loader is to be exhausted and then locked before the alpha.
 This page is the one list. Each idea that would change the loader has a verdict. **The only candidate is `da698e313fec`** (2026-12-25,
-[every path of it](LOADER_PATHS.md)), which has F1 to F8, the split, the fallback and the second copy. **It is on no unit.** `43ded73e`, `cd6db788` and `677cf337` before it are dropped and never written.
+[every path of it](LOADER_PATHS.md)), which has F1 to F8, the split, the fallback and the second copy. **It is on no unit and will not be locked as it is** (2026-12-26): a second review found faults in how failed starts end, listed under [the agreement](#the-agreement) and being repaired. `43ded73e`, `cd6db788` and `677cf337` before it are dropped and never written.
 [Its description in Blood](../tools/loader-model/README.md#against-the-final-candidate) is current: every failure row of its map ends as in the model, and its `lock.c` differs in 0 of 11.9 million runs.
 
 **M** measured on A unless it says B, **R** read or counted in code, **E** estimate. Bytes are taken at the card's 23.8 MB/s (M), so 1 KB is
@@ -79,7 +79,7 @@ The one thing that is frozen between the two. Agreed on 2026-12-25 with the thre
   selector and `START` without DMA then, the way it reads U-Boot, so a start after a failure needs nothing that U-Boot's would not.
 - **A selector that is missing, empty or damaged:** the other selector is tried before U-Boot. Damaged means that neither "linux" nor "kernel" stands anywhere in it. One that speaks of a kernel in a form this
   part doesn't read (line ends of Windows, `KERNEL`, over 4 KB) is a person's: it stays U-Boot's.
-- **One spare build,** named by `/extlinux/spare.conf`. Nothing writes that file yet, and without it all is as before. (`trial.conf` can't serve, as the [model](../tools/loader-model/README.md) showed:
+- **One spare build,** named by `/extlinux/spare.conf`. The updater writes it (below), and without it all is as before. (`trial.conf` can't serve, as the [model](../tools/loader-model/README.md) showed:
   it may name a build that was never tried or failed, and a hang in it would then stay dark.)
   - A build with a `START` says so in its selector: the word `bird.start=1` inside `APPEND`, as `bird.unfinished=1` is. **Without it nothing leads to the spare,** so a build from before the split
     is never taken for a broken one. No selector that names a kernel at all counts like the word.
@@ -88,9 +88,12 @@ The one thing that is frozen between the two. Agreed on 2026-12-25 with the thre
   - It comes before U-Boot, or before the light where U-Boot is no way out. Its start writes the count 4, read back. **The spare gets one turn per chain.** A chain ends when a build runs, when
     U-Boot hands over to Linux, or when the start stops and waits for a person. After that a bad `START` may lead to it again, also at 3: the spare may only have been switched off too early, and without this a good one was lost
     ([model](../tools/loader-model/README.md)). With a spare that hangs, each switch-on gives it one turn, then U-Boot, which starts the build or blinks. At most 7 starts, then a person.
-  - **Known limit, not from the split and in today's loader too:** U-Boot clears the count right before Linux. If `START` is damaged and that build's Linux panics each time, `panic=5` restarts it without end.
-    A spare that runs ends it. It takes two faults in a build that has run before, so U-Boot stays as it is.
-    Once `spare.conf` exists, a damaged `START` leads to the spare before U-Boot, so the loop also needs a spare that can't be used. Holding the power button ends it at any time.
+  - **Known fault, in `da698e313fec` and in every loader before it. Found 2026-12-26, to be repaired before the lock:** U-Boot clears the count right before Linux. So a build whose Linux dies
+    early restarts without end, with or without a spare. **One fault is enough,** `START` need not be damaged: this page said two until 2026-12-26. `START` brings Linux, Linux dies, the count is 1, U-Boot starts the same build and
+    clears the count, and it begins again. A new build's one [try](LOADER_SAFETY.md) is not affected once it is on. Holding the power button ends it.
+  - **Who writes it:** the updater, when a new build has started once (the old one becomes the spare) and, for build 23, when somebody goes back (the newer one does, and Tools > Update says so). Only a build that has run:
+    going back straight after an install, before the new build was ever started, leaves no spare. After "Keep" there is one build and no spare.
+    So after going back the spare is a build that somebody had turned down. It did start, and it comes only when the chosen one can't.
   - Missing, empty, damaged, without a `START` of its own, or a word that doesn't take the 4: as if there were none, without a restart.
   - Not in a new build's try, not for a selector that a person changed, and not if the clock chip keeps no count.
   - **For whoever writes it later:** only a build that reached its menu and cleared the count, with `bird.unfinished=1` in its line. Delete it, synced, before that build is deleted.

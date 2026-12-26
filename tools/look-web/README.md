@@ -1,8 +1,9 @@
 # A look, playable in a web page
 
-**State: used by the [release page](../../configurator/README.md#the-page-as-one-visit).** Every look it offers runs there.
-The real menu program with a look in it, compiled to WebAssembly. Nothing is redrawn or imitated: it is `launcher/bird-launcher.c` with the made-up games of
-[`tools/look/demo.py`](../look/demo.py).
+**State: used by the [release page](../../configurator/README.md#the-page-step-by-step).** Every look it offers runs there.
+The real menu program with a look in it, compiled to WebAssembly. Nothing is redrawn or imitated: it is `launcher/bird-launcher.c` with the demo card of
+[`tools/look/demo.py`](../look/demo.py): games, music, books and films. The page's own menu lists the same card. Names are real
+and are text only; the games are free and homebrew ones, and no cover, logo or photo of anyone's is in it.
 
 ```sh
 python3 -B tools/look-web/build.py OUT weaver     # OUT/weaver.wasm; without names every look the site offers
@@ -29,7 +30,7 @@ menu.destroy();
 * `long` becomes `long long`: it has 32 bits in wasm32, and the launcher needs 64.
 * The one wait in `application()` returns to the page and the next call goes on from there (`LOOP` in `build.py`).
   If that loop changes, the build stops and says so.
-* The compiled list of games is replaced by the made-up one, so no real title is in a page.
+* The compiled list of games is replaced by the demo card's.
 
 **Not there:** menu sounds, Wi-Fi, apps and games. Opening one calls `onopen`, and the menu comes back after 0.7 s with its
 place kept. Favorites and settings last until `destroy()`.

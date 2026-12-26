@@ -228,6 +228,16 @@ EOF
     cc -std=c11 -Wall -Wextra -Werror -I. "$OLDPWD/$dir/check-codec.c" -o check-codec
     ./check-codec
 )
+# Setting the brightness must not sleep inside a spinlock: the PWM core's mutex is enough.
+grep -Fq 'recipe_patch "$recipe/h700-pwm-lock.patch" -p1 --fuzz=0' "$dir/kernel.sh"
+test "$(grep -c '^-.*spin' "$dir/h700-pwm-lock.patch")" = 6
+! grep '^+.*spin' "$dir/h700-pwm-lock.patch"
+# A PLL that nobody uses is off, and never locks: the wait has to be skipped.
+grep -Fq 'recipe_patch "$recipe/h700-pll-idle.patch" -p1 --fuzz=0' "$dir/kernel.sh"
+grep -Fq '+	if (!clk_hw_is_enabled(&pll->common->hw))' "$dir/h700-pll-idle.patch"
+# A pin is refused until the pin driver is ready, or it is given back without having been taken.
+grep -Fq 'recipe_patch "$recipe/sunxi-pin-ready.patch" -p1 --fuzz=0' "$dir/kernel.sh"
+grep -Fq '+	pctl->chip->request = sunxi_pinctrl_gpio_request;' "$dir/sunxi-pin-ready.patch"
 # The sound engine's position must be right at a block's end, where Linux 7.0.11's is not.
 (
     cd "$BIRD_SOURCE_DIR"
@@ -711,7 +721,7 @@ for row in (base/"cores.lock").read_text().splitlines():
         entries.add(name)
         source = name
     else:
-        assert name in entries and re.fullmatch("[a-z0-9_/-]+", path)
+        assert name in entries and re.fullmatch("[A-Za-z0-9_/-]+", path)
         assert not path.startswith("/")
         source = name + "-" + Path(path).name
     assert source not in sources
@@ -909,7 +919,7 @@ with tempfile.TemporaryDirectory() as folder:
     assert img.read_bytes() == data + bytes(512)
 packs = runpy.run_path(str(root / "packs.py"))
 providers = packs["split"].providers()
-assert len(providers) == 109 and providers["usr/bin/mpv"] == "mpv"
+assert len(providers) == 137 and providers["usr/bin/mpv"] == "mpv"
 assert packs["components"].resolve(["movies", "music"])[1] == ["mpv"]
 for options in (["hdmi"], ["sys-unknown"]):
     try:
@@ -1266,6 +1276,10 @@ for swap in 0 498000; do
         '1gb 3:2 720x480 aarch64 analog_0 analog_1 analog_2 opengl power restore rumble wide' | cmp - "$fixture/seen"
     test ! -e "$fixture/probed"
 done
+# A port still finds the Vulkan add-on after get_controls, and before all else.
+VK_DRIVER_FILES=/run/bird/apps/vulkan-1/lib/driver.json bash -c \
+    ". '$fixture/control.txt'; get_controls; echo \"\$LD_LIBRARY_PATH\"" >"$fixture/seen"
+echo "/run/bird/apps/vulkan-1/lib:/usr/lib/compat/:$fixture/libs.aarch64" | cmp - "$fixture/seen"
 
 # Only prepare-ports owns installation. Even a broken local directory must
 # survive cancellation, missing preparation, and mismatched checkpoints.

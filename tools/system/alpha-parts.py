@@ -18,7 +18,8 @@ import tempfile
 # A new top-level owner needs an explicit root; descendants share that owner.
 PARTS = {
     "koreader": (True, "zstd", (), ("usr/lib/koreader",)),
-    "compat32": (True, "zstd", ("portmaster-runtime",), ("usr/bin/box86", "usr/bin/bash-x86", "usr/share/box86", "usr/bin/box64", "usr/bin/bash-x64", "usr/share/box64")),
+    "compat32": (True, "zstd", ("portmaster-runtime",), ("usr/lib32", "usr/bin/box86", "usr/bin/bash-x86", "usr/share/box86",
+                                                     "usr/bin/box64", "usr/bin/bash-x64", "usr/share/box64")),
     "portmaster-runtime": (True, "zstd", (), ("usr/config/PortMaster",)),
     "ppsspp": (True, "zstd", (), ("usr/bin/ppsspp", "usr/config/ppsspp", "usr/share/ppsspp-defaults")),
     # RetroArch's program. No choice of its own: it comes with the first emulator
@@ -50,11 +51,16 @@ for _line in Path(__file__).with_name("cores.lock").read_text().splitlines():
 LAYOUT = "in-system"
 
 
+# The cores added after that are a choice each, small as they are (the owner, 2026-12-25).
+CHOSEN = {"core-" + name for name in (
+    "quasi88", "x1", "np2kai", "opera", "nano-j2me", "vice-xvic", "vice-xplus4", "vice-x128", "vice-xpet", "ecwolf", "cannonball", "onscripter", "applewin", "hypseushw")}
+
+
 def lay_out(parts, layout):
     keeps = {
         "parts": lambda name: False,
         "retroarch-in-system": lambda name: name == "retroarch",
-        "in-system": lambda name: name in ("retroarch", "mpv", "openbor") or name.startswith("core-"),
+        "in-system": lambda name: name in ("retroarch", "mpv", "openbor") or name.startswith("core-") and name not in CHOSEN,
     }[layout]
     return {name: (False, *row[1:]) if keeps(name) else row for name, row in parts.items()}
 

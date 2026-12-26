@@ -124,13 +124,15 @@ def parse(text, packed=False):
              and re.fullmatch(r"https://[!-~]{4,400}", url), f"bad download {label!r}")
         need(names.setdefault(inside(file).lower(), group) == group, f"two groups write {file}")
     for event, *rest in app["on"]:
-        need(event in ("start", "online", "after-game", "wifi", "waiting") and len(rest) == 2 and re.fullmatch(WORD, rest[0]),
-             f"bad hook {event!r}")
+        # A flag of "-": no file has to be there, the program looks for itself.
+        need(event in ("start", "online", "after-game", "wifi", "waiting", "fetch", "ask") and len(rest) == 2
+             and (rest[0] == "-" and event in ("fetch", "ask") or re.fullmatch(WORD, rest[0])), f"bad hook {event!r}")
         inside(rest[-1])
     for stays in ("waiting", "wifi"):
         need(sum(event == stays for event, *_ in app["on"]) <= 1, f"an app has one {stays} program")
     for name, in app["use"]:
-        need(name in ("play-log", "battery-log"), f"unknown use {name!r}")
+        need(name in ("play-log", "battery-log", "vulkan"), f"unknown use {name!r}")
+        need(name != "vulkan" or app["id"] == "vulkan", "only the Vulkan add-on lends its libraries to ports")
     need(("job" in app) == ("pick" in app), "job and pick belong together")
     if "job" in app:
         need(re.fullmatch(WORD, app["job"]), "bad job")
@@ -184,10 +186,18 @@ def libraries(path):
     return names, max(versions, default=(0,))
 
 
+def brought(folder):
+    return {p.name for p in (folder/"lib").glob("*")} if (folder/"lib").is_dir() else set()
+
+
+# What ports get from the Vulkan add-on: driver, loader, SDL and the file that names the driver.
+VULKAN = {"libvulkan_panfrost.so", "libvulkan.so.1", "libSDL2-2.0.so.0", "driver.json"}
+
+
 def look(folder, app):
     """Everything a first start on a handheld would trip over."""
     promised = {l for l in (Path(__file__).parent/"system-1.txt").read_text().split("\n") if l and l[0] != "#"}
-    brought = {p.name for p in (folder/"lib").glob("*")} if (folder/"lib").is_dir() else set()
+    own = brought(folder)
     need(any((folder/"LICENSES").glob("*")), "LICENSES/ is missing or empty")
     for path in sorted(folder.rglob("*")):
         name = path.relative_to(folder).as_posix()
@@ -198,7 +208,7 @@ def look(folder, app):
         elif path.is_file():
             found = libraries(path)
             if found:
-                missing = [n for n in found[0] if n not in promised | brought]
+                missing = [n for n in found[0] if n not in promised | own]
                 need(not missing, f"{name} needs {', '.join(missing)}: put it in lib/")
                 need(found[1] <= (2, 41), f"{name} was built for a newer glibc than birdOS has (2.41)")
         else:
@@ -235,6 +245,8 @@ def load(folder):
     look(folder, app)
     if "menu" in app:
         look_early(folder, app)
+    if ("vulkan",) in map(tuple, app["use"]):
+        need(brought(folder) == VULKAN, "lib/ goes to every port, so it holds only " + ", ".join(sorted(VULKAN)))
     return app
 
 

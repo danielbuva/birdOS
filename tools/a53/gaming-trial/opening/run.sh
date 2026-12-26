@@ -1,8 +1,8 @@
 #!/bin/bash
 # On C, build 20, at the menu:  cd /run/bird-lab && bash quiet.sh bash run.sh [step...]
-# Steps in order: b48 split sp save build20 player exits. No restart, no kernel start. Nothing is installed.
+# Steps in order: b48 split sp save build20 player exits. By name only: button scene. No restart, no kernel start. Nothing is installed.
 # LOOK=1 waits after the first game of each step for a look from the Mac (touch go, or no).
-# B48=0 leaves only the browsing of the first step.
+# B48=0 leaves only the browsing of the first step. EXITS='both|time' leaves more games than the first two.
 # Results: /run/bird-lab/out/. Copy it off, then: python3 report.py out
 set -u; MADE=
 L=/run/bird-lab; cd $L; O=$L/out; S=/run/bird-shadow; STATE=/storage/bird-data/Bird/state; mkdir -p $O
@@ -11,8 +11,8 @@ say() { echo "$(date -u +%T) $*" | tee -a $O/run.log; }
 stop() { say "STOP: $*"; touch $O/stopped; exit 1; }   # inside a "while" only that loop ends, so the file ends the rest
 # LOOK=1: after the first game of a step it waits for a look from the Mac: touch /run/bird-lab/go, or no
 look() { [ -z "${LOOK:-}" ] || [ "$1" != 1 ] || { say "LOOK $2: go or no"; for i in $(seq 1800); do [ ! -e no ] || stop "no after the look"; [ ! -e go ] || { rm go; return 0; }; sleep 1; done; stop "nobody looked"; }; }
-end() { sh small-player/trial.sh off >/dev/null 2>&1; rm -f /run/bird/quick-close
-    for p in /storage/roms/*/ZZTEST-count.*; do [ ! -f "$p" ] || rm -f "$p"; done; for p in $MADE; do rmdir /storage/roms/$p; done
+end() { sh small-player/trial.sh off >/dev/null 2>&1; rm -f /run/bird/quick-close /run/bird/exit-probe; ! mountpoint -q /usr/bin/retroarch || umount -l /usr/bin/retroarch
+    for p in /storage/roms/*/ZZTEST-*.*; do [ ! -f "$p" ] || rm -f "$p"; done; for p in $MADE; do rmdir /storage/roms/$p; done
     ! mountpoint -q $STATE || umount $STATE 2>/dev/null || { umount -l $STATE; systemctl restart essway; }   # the menu holds a file in it
     bash shadow.sh off | tee -a $O/run.log; rmdir /storage/.cache/ParallelN64 2>/dev/null; }
 [ -e $S ] && stop "shadow is already on, or left from the run before: look, then delete $S"
@@ -70,11 +70,37 @@ for i in range(12):
 player) sh small-player/trial.sh on || stop "small player"
     games 'both' | while read -r core rel; do say "step 3 $rel"; times player "$core" "$rel" warm:1 cold:3 ready:3 warm:10 </dev/null; n=$((n+1)); look $n player </dev/null; done
     sh small-player/trial.sh off ;;
-exits) games 'both' | while read -r core rel; do
+exits) arms="usual quick"; [ ! -x new-retroarch ] || arms="usual new quick newquick"   # new-retroarch: another RetroArch to try beside the build's,
+    [ ! -x before-retroarch ] || arms="$arms before"   # before-retroarch: the same without the one change in question
+    [ ! -x probe-retroarch ] || arms=probe   # probe-retroarch: with ../exit/probe.patch, how early a picture could be there. Alone: its log is not free
+    games "${EXITS:-both}" | while read -r core rel; do
         python3 -B drive.py recent "$rel"
-        for arm in usual quick; do [ $arm = quick ] && touch /run/bird/quick-close || rm -f /run/bird/quick-close
-            say "step 4 $rel $arm"; python3 -B drive.py exits $O/exits.jsonl 10 "$rel $arm" </dev/null || say "FAILED exit $rel $arm"
-        done; rm -f /run/bird/quick-close; n=$((n+1)); look $n exits </dev/null
+        for arm in $arms $(printf '%s\n' $arms | tac); do
+            case $arm in *quick) touch /run/bird/quick-close ;; probe) touch /run/bird/exit-probe ;; esac
+            case $arm in new*|before|probe) mount --bind "${arm%quick}-retroarch" /usr/bin/retroarch || stop "$arm" ;; esac
+            say "step 4 $rel $arm"; python3 -B drive.py exits $O/exits.jsonl 5 "$rel $arm" </dev/null || say "FAILED exit $rel $arm"
+            rm -f /run/bird/quick-close /run/bird/exit-probe; ! mountpoint -q /usr/bin/retroarch || umount /usr/bin/retroarch
+        done
+        if [ -z "${EXITS:-}" ]; then sh small-player/trial.sh on || stop "small player"
+            say "step 4 $rel player"; python3 -B drive.py exits $O/exits.jsonl 10 "$rel player" </dev/null || say "FAILED exit $rel player"
+            sh small-player/trial.sh off; fi
+        n=$((n+1)); look $n exits </dev/null
+    done ;;
+button) mkdir -p $O/button; python3 -B button.py write $O/button || stop "button.py"
+    for e in gb:GB gba:GBA sfc:SNES; do d=/storage/roms/${e#*:}; [ -d $d ] || { mkdir $d && MADE="$MADE ${e#*:}"; }
+        cp $O/button/ZZTEST-button.${e%:*} $d/ || stop "no folder $d"; done
+    python3 /flash/bird/bird-library-index.py --wait /storage/bird-data || stop "index"   # the menu knows only games in its catalogue
+    for rel in GB/ZZTEST-button.gb GBA/ZZTEST-button.gba SNES/ZZTEST-button.sfc; do
+        python3 -B drive.py recent "$rel" || stop "menu"
+        for arm in RetroArch player player RetroArch; do [ $arm = RetroArch ] || sh small-player/trial.sh on || stop "small player"
+            say "button $rel $arm"; python3 -B drive.py button $O/button.jsonl 40 "$rel $arm" "$rel" </dev/null || say "FAILED button $rel $arm"
+            [ $arm = RetroArch ] || sh small-player/trial.sh off; done
+    done ;;
+scene) games 'both|fit' | while read -r core rel; do   # SECONDS_EACH: ten minutes for the heaviest games, two otherwise
+        python3 -B drive.py recent "$rel" || stop "menu"
+        for arm in RetroArch player; do [ $arm = RetroArch ] || sh small-player/trial.sh on || stop "small player"
+            say "scene $rel $arm"; python3 -B drive.py scene $O/scene.jsonl ${SECONDS_EACH:-120} "$rel $arm" "$rel" </dev/null || say "FAILED scene $rel $arm"
+            [ $arm = RetroArch ] || sh small-player/trial.sh off; done; n=$((n+1)); look $n scene </dev/null
     done ;;
 *) say "no such step $s" ;;
 esac; done

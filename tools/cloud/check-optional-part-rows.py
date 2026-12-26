@@ -57,11 +57,43 @@ PROBE = r'''
                                 selected_action() != NULL, launch.kind);
                     }
                 }
+                /* Ports use the same game view, but are not in Systems. */
+                active_system = ports_system(&catalog);
+                if (active_system < catalog.system_count) {
+                    view = VIEW_GAMES;
+                    for (selection = 0; selection < current_count(); selection++) {
+                        u32 game = item_on_row(selection);
+                        struct pending_launch_state launch = launch_of_item(game);
+                        fprintf(stderr, "PART_PORT\t%s\t%u\t%u\n", catalog_entry_path(game),
+                                selected_action() != NULL, launch.kind);
+                    }
+                }
+                /* Observe each actual media list and its entries. */
+                for (media_section = CATALOG_MEDIA_SECTION_LISTEN;
+                     media_section <= CATALOG_MEDIA_SECTION_WATCH; media_section++) {
+                    view = VIEW_MEDIA_CATEGORIES;
+                    u32 count = current_count();
+                    for (u32 row = 0; row < count; row++) {
+                        view = VIEW_MEDIA_CATEGORIES;
+                        u32 item = item_on_row(row);
+                        if (item < ITEM_CATEGORY || item >= ITEM_COLLECTION) continue;
+                        active_media_category = item & ITEM_INDEX;
+                        view = VIEW_MEDIA_ENTRIES;
+                        for (selection = 0; selection < current_count(); selection++) {
+                            u32 media = item_on_row(selection);
+                            if (media < ITEM_MEDIA || media >= ITEM_NODE) continue;
+                            struct pending_launch_state launch = launch_of_item(media);
+                            fprintf(stderr, "PART_MEDIA\t%s\t%u\t%u\n", catalog_media_entry_path(media & ITEM_INDEX),
+                                    selected_action() != NULL, launch.kind);
+                        }
+                    }
+                }
                 view = VIEW_FAVORITES;
                 for (selection = 0; selection < current_count(); selection++) {
                     u32 item = item_on_row(selection);
                     struct pending_launch_state launch = launch_of_item(item);
                     const char *key = item < catalog.entry_count ? catalog_entry_path(item) :
+                        item >= ITEM_MEDIA && item < ITEM_NODE ? catalog_media_entry_path(item & ITEM_INDEX) :
                         item >= ITEM_NODE && item < ITEM_SYSTEM ? menu_node[item & ITEM_INDEX].key : NULL;
                     if (key) fprintf(stderr, "PART_FAVORITE\t%s\t%u\t%u\n", key,
                                      selected_action() != NULL, launch.kind);
@@ -88,23 +120,40 @@ def main():
     model = config["build_model"]()
     offered = config["offer"](model)
     options = {row["id"]: row for row in model["options"]}
-    choices = {row["part"]: row for row in offered["choices"]}
-    packed = {k for k, v in runpy.run_path(str(repo/"tools/system/alpha-parts.py"))["PARTS"].items() if v[0]}
-    assert set(choices) == packed
-    paths, menu_parts = {}, {}
+    choices = offered["choices"]
+    planner = runpy.run_path(str(repo/"tools/system/alpha-parts.py"))
+    parts = planner["PARTS"]
+    packed = {k for k, v in parts.items() if v[0]}
+    needs = {part: planner["descendants"](parts, part) & packed for part in packed}
+    shared = set(offered["shared"])
+    assert {row["part"] for row in choices} | set(offered["shared"]) == packed
+    media_kinds = runpy.run_path(str(repo/"generate-launcher-catalog.py"))["MEDIA_KINDS"]
+    paths, menu_parts, fixture_paths, coverage = {}, {}, {}, {}
     emulator_groups = {"arcade", "computers", "consoles", "standalone"}
-    emulator_parts = {part for part, row in choices.items()
+    emulator_parts = {row["part"] for row in choices
                       if any(options[i]["group"] in emulator_groups for i in row["covers"])}
-    for part, row in choices.items():
+    for row in choices:
+        part = row["part"]
         for identifier in row["covers"]:
             option = options[identifier]
-            if (not option.get("folder") or not option.get("types")
-                    or option["group"] not in emulator_groups):
+            scope = coverage.setdefault(row["id"], {"part": part, "covers": {}, "static_rows": []})
+            routes = scope["covers"].setdefault(identifier, [])
+            if option["group"] == "media":
+                for kind in media_kinds:
+                    if kind.launcher.lower() == part:
+                        path = f"/storage/media/{kind.directory}/Optional fixture{kind.extensions[0]}"
+                        paths[path] = part
+                        routes.append(path)
+            if not option.get("folder") or not option.get("types"):
                 continue
             folder = option["folder"]
             # A diagnostic ZIP is structurally valid, not a game.
             extension = option["types"][0]
-            paths[f"/storage/roms/{folder}/Optional fixture{extension}"] = part
+            fixture = f"/storage/roms/{folder}/Optional fixture{extension}"
+            canonical = fixture.replace("/roms/Ports/", "/roms/ports/")
+            paths[canonical] = part
+            fixture_paths[canonical] = fixture
+            routes.append(canonical)
     # At least one ordinary always-present control (no repeated system list).
     control = next(o for o in model["options"] if o.get("folder") and o.get("core")
                    and o["status"] == "supported" and
@@ -116,16 +165,37 @@ def main():
         fields = line.split("\t")
         if len(fields) >= 5 and fields[4] in packed:
             menu_parts["menu-" + fields[0].replace(".", "-")] = fields[4]
-    by_choice_id = {row["id"]: part for part, row in choices.items()}
-    # When a prerequisite is removed, the page also drops its dependents.
+    # These are reviewed capability/data exceptions, not an enumeration of
+    # optional parts. New route-less choices are REVIEW, never presumed absent.
+    data_only = {
+        "port-compat": "runtime support for eligible ports; no independent launch row",
+        "scummvm-cjk": "language data consumed by ScummVM; no independent launch row",
+        "scummvm-ultima": "game data consumed by ScummVM; no independent launch row",
+    }
+    review = []
+    for choice, scope in coverage.items():
+        scope["static_rows"] = sorted(key for key, part in menu_parts.items() if part == scope["part"])
+        scope["classification"] = {}
+        for identifier, routes in scope["covers"].items():
+            if routes:
+                kind = "fixture"
+            elif scope["static_rows"] and len(scope["covers"]) == 1:
+                kind = "static"
+            elif identifier in data_only:
+                kind = data_only[identifier]
+            else:
+                kind = "REVIEW: no independent route identified"
+                review.append(identifier)
+            scope["classification"][identifier] = kind
+    print("coverage", json.dumps(coverage, sort_keys=True), flush=True)
     def closed(removed):
+        # A dependent cannot stay without an omitted prerequisite; a shared
+        # part stays only if a remaining choice consumes it.
         removed = set(removed)
-        while True:
-            grew = {part for part, row in choices.items()
-                    if any(by_choice_id[r] in removed for r in row["requires"])}
-            if grew <= removed:
-                return removed
-            removed |= grew
+        removed |= {part for part, required in needs.items() if required & removed}
+        retained = packed - removed - shared
+        used = set().union(*(needs[p] for p in retained))
+        return removed | (shared - used)
 
     def serialized(removed):
         return subprocess.check_output(["node", "-e",
@@ -135,7 +205,7 @@ def main():
             str(repo/"site/plans.js"), json.dumps(sorted(packed)), json.dumps(sorted(packed-removed))], text=True)
 
     result = {"source":subprocess.check_output(["git","-C",repo,"rev-parse","HEAD"],text=True).strip(),
-              "parts":sorted(packed),"paths":paths,"menu_parts":menu_parts,"cases":[]}
+              "parts":sorted(packed),"choices": choices, "shared":offered["shared"],"coverage":coverage,"review":review,"paths":paths,"menu_parts":menu_parts,"cases":[]}
     with tempfile.TemporaryDirectory(dir=out, prefix="card-") as temp:
         temp = Path(temp)
         source = matrix.film_source(repo, temp)
@@ -147,7 +217,7 @@ def main():
         matrix.run([a.cc,"-std=gnu11","-O2","-w","-o",binary,source])
         plan = temp/"plan.txt"
         plan.write_text("5000 p check\n")
-        cases = [("all-present",set())] + [(f"omit-{part}",closed({part})) for part in sorted(packed)]
+        cases = [("all-present",closed(set()))] + [(f"omit-{part}",closed({part})) for part in sorted(packed)]
         cases.append(("all-emulator-routes",closed({p for p in paths.values() if p})))
         cases.append(("all-emulator-parts",closed(emulator_parts)))
         cases.append(("all-packed",packed))
@@ -158,7 +228,7 @@ def main():
             state.mkdir(parents=True)
             (card/"media").mkdir()
             for address in paths:
-                target = card/address.removeprefix("/storage/")
+                target = card/fixture_paths.get(address, address).removeprefix("/storage/")
                 target.parent.mkdir(parents=True, exist_ok=True)
                 if target.suffix == ".zip":
                     with zipfile.ZipFile(target,"w") as archive:
@@ -179,14 +249,18 @@ def main():
             assert completed[2] == "1", "favorites were not loaded"
             assert (state/"favorites.txt").read_text() == favorites
             assert not (root/"run/bird/bird-launch-request").exists()
-            holes = []
+            holes, actionable = [], []
             for entry in observed:
                 if entry[0]=="PART_MENU" and entry[2] in omitted:
                     holes.append(entry)
-                if entry[0] in ("PART_GAME","PART_FAVORITE") and entry[2]=="1" and entry[3]!="0":
+                    if entry[3] == "2" and entry[4] != "0":
+                        actionable.append(entry)
+                if entry[0] in ("PART_GAME","PART_PORT","PART_MEDIA","PART_FAVORITE"):
                     part = paths.get(entry[1]) or menu_parts.get(entry[1])
                     if part in omitted:
                         holes.append(entry)
+                        if entry[2]=="1" and entry[3]!="0":
+                            actionable.append(entry)
             # Check positive control in every case rather than assuming a
             # failed fixture means no omitted item was visible.
             control_path = next(k for k,v in paths.items() if v is None)
@@ -195,21 +269,22 @@ def main():
                 expected = set(paths)
                 favorite_paths = {x[1] for x in observed if x[0]=="PART_FAVORITE"}
                 assert expected <= favorite_paths, f"baseline missing fixture paths: {expected-favorite_paths}"
-                game_paths = {x[1] for x in observed if x[0]=="PART_GAME" and x[2]=="1" and x[3]!="0"}
-                assert expected <= game_paths, f"baseline missing game rows: {expected-game_paths}"
+                game_paths = {x[1] for x in observed if x[0] in ("PART_GAME", "PART_PORT", "PART_MEDIA") and x[2]=="1" and x[3]!="0"}
+                assert expected <= game_paths, f"baseline missing content rows: {expected-game_paths}"
                 assert set(menu_parts) <= {x[1] for x in observed if x[0]=="PART_MENU"}
             row = {"case":label,"omitted":sorted(omitted),
                    "catalog_sha256":hashlib.sha256(catalog.read_bytes()).hexdigest(),
                    "entries":int(completed[1]),
                    "tagged_menu_rows":[x for x in observed if x[0]=="PART_MENU" and x[1] in menu_parts],
                    "tagged_favorites":[x for x in observed if x[0]=="PART_FAVORITE" and x[1] in menu_parts],
-                   "holes":holes}
+                   "holes":holes, "actionable":actionable, "observed_content": [x for x in observed if x[0] in ("PART_GAME", "PART_PORT", "PART_MEDIA", "PART_FAVORITE")]}
             result["cases"].append(row)
-            print(label,"holes",len(holes),flush=True)
+            print(label,"visible",len(holes),"actionable",len(actionable),flush=True)
     (out/"results.json").write_text(json.dumps(result,indent=2)+"\n")
     holes = sum(len(r["holes"]) for r in result["cases"])
-    print("TOTAL",len(result["cases"]),"cases",holes,"visible missing-part routes")
-    return int(a.require_complete and holes > 0)
+    print("TOTAL",len(result["cases"]),"cases",holes,"visible missing-part routes",
+          sum(len(r["actionable"]) for r in result["cases"]),"actionable")
+    return int(bool(review) or (a.require_complete and holes > 0))
 
 if __name__ == "__main__":
     raise SystemExit(main())

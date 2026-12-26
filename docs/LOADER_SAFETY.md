@@ -48,7 +48,7 @@ the first one could end dark.)
 | Arm | New build's updater | Only if the card's loader has the fallback. Writes `trial.conf` and syncs, **then** writes `BTR1` to RTC word `0x0700011c`, then restarts. `extlinux.conf` is not touched | No |
 | One try | Locked bird-boot | [`trial_step()`](../kernel/bird-boot/README.md#a-new-build-that-hangs) marks the word tried before anything of the new build runs | **Yes** |
 | A hang before Linux | Watchdog, 16 s | Armed by the loader | Yes |
-| A panic | `panic=5` | Restarts | Yes |
+| A panic | `panic=20`, 5 s once bird-init runs | Before Linux's watchdog driver starts, the loader's 16 s watchdog restarts. After that Linux does | Proposed, untested on a handheld |
 | A hang in Linux or before the menu | New build's kernel | Its watchdog driver stops the loader's watchdog today. For a start with the word at `BTR2` it has to leave it running, with a limit until the build says it is up (`WATCHDOG_OPEN_TIMEOUT`). Needed, not an extra: without it a Linux that hangs stays dark until the person switches off and on | No |
 | A good start | New build | Writes `trial.conf`'s text into `extlinux.conf`, then clears the word, stops the watchdog. Before the menu can open Updates, or Updates does it first | No |
 | The next start after a try that did not get that far | Locked bird-boot | `extlinux.conf`, so the old build | **Yes** |
@@ -65,7 +65,7 @@ After the split, a `START` of the new build that is missing, damaged or refused 
 | --- | --- |
 | Outside an update | `trial.conf` and `extlinux.conf` say the same. Whoever writes the selector (going back, a theme, L2+R2) first makes `trial.conf` name the build that **runs now**, then writes `extlinux.conf`, then makes `trial.conf` the same. Naming the build to come first could leave only a build the loader cannot start: after a cut in a going back to a build from before the split, the loader would read a `trial.conf` naming a build without `START` |
 | "Keep this version", any delete | Only when the word is zero and `extlinux.conf` names the running build |
-| A spare build (`spare.conf`, [LOADER_LOCK](LOADER_LOCK.md)) | Promotion writes the selector that ran there, only for a build whose selector says `bird.start=1` and `bird.unfinished=1`. "Keep" deletes it before the first file of a build goes. An older updater or L2+R2 may leave one naming a deleted build, and the loader then behaves as without it |
+| A spare build (`spare.conf`, [LOADER_LOCK](LOADER_LOCK.md)) | Promotion writes the selector that ran there, only for a build whose selector says `bird.start=1` and `bird.unfinished=1`. Going back writes the build that runs then, or removes the file if that isn't the one the selector names. "Keep" deletes it before the first file of a build goes. An older updater or L2+R2 may leave one naming a deleted build, and the loader then behaves as without it |
 | A theme while an update waits | Refused. A theme's start archive stays while either selector names it |
 | A screen choice kept in the selector ([UNIT_SETUP](UNIT_SETUP.md)) | `trial.conf` carries it, as the updater keeps it today |
 | A loader without the fallback | Never gets `trial.conf` alone: it would not read it. Today's switch of `extlinux.conf` |

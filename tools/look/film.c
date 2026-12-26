@@ -7,7 +7,8 @@
  *
  * usage: film ROOT SCRIPT | ffmpeg -f rawvideo -pix_fmt bgr0 -s 720x480 -r 30 -i - OUT.mp4
  * ROOT holds storage/, sys/ and so on. SCRIPT has lines "WAIT_MS BUTTON": u d l r
- * a b x y m (Menu) s (Start) t (Select) L R, Z C (L2 R2), D holds Down until ^, "." only waits, "p NAME" waits and notes the frame. */
+ * a b x y m (Menu) s (Start) t (Select) L R, Z C (L2 R2), D holds Down until ^, "." only waits, "p NAME" waits and notes the frame,
+ * "V 40" and "S 40" are the volume and brightness keys' word to the menu. */
 #include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,6 +28,8 @@
 
 #define PAD_FD 900
 #define FB_FD 901
+#define LEVEL_FD 902
+static char film_level[32];
 static _Alignas(4096) u8 film_screen[RG34XX_FB_BYTES];
 static const char *film_root;
 static FILE *film_script;
@@ -60,7 +63,7 @@ static void film_read_script(void) {
         name[0] = 0;
         if (sscanf(line, "%lu %15s %63s", &wait, button, name) < 2) continue;
         film_due += wait;
-        snprintf(film_note, sizeof(film_note), "%s", button[0] == 'p' ? name : "");
+        snprintf(film_note, sizeof(film_note), "%s", button[0] == 'p' || button[0] == 'j' || button[0] == 'V' || button[0] == 'S' ? name : "");
         film_button = button[0];
         return;
     }
@@ -73,13 +76,28 @@ static void film_press(void) {
     static const struct { char name; u16 code; } codes[] = {
         {'u', BTN_DPAD_UP}, {'d', BTN_DPAD_DOWN}, {'l', BTN_DPAD_LEFT}, {'r', BTN_DPAD_RIGHT},
         {'a', BTN_EAST}, {'b', BTN_SOUTH}, {'x', BTN_WEST}, {'y', BTN_NORTH}, {'m', BTN_MODE},
-        {'s', BTN_START}, {'t', BTN_SELECT}, {'L', H700_BTN_TL}, {'R', H700_BTN_TR}, {'Z', H700_BTN_TL2}, {'C', H700_BTN_TR2},
+        {'s', BTN_START}, {'t', BTN_SELECT}, {'T', BTN_THUMBR}, {'L', H700_BTN_TL}, {'R', H700_BTN_TR}, {'Z', H700_BTN_TL2}, {'C', H700_BTN_TR2},
     };
     if (film_button == 'D' || film_button == '^') {
         film_held = film_button == 'D';
         memset(film_pad, 0, sizeof(film_pad));
         film_pad[0].type = EV_KEY, film_pad[0].code = BTN_DPAD_DOWN, film_pad[0].value = film_held;
         film_pad_count = 1, film_pad_at = 0;
+        return;
+    }
+    if (film_button == 'V' || film_button == 'S') { /* bird-level.h's datagram */
+        snprintf(film_level, sizeof(film_level), "%s %d\n", film_button == 'V' ? "Volume" : "Brightness",
+                 atoi(film_note));
+        film_pad_count = film_pad_at = 0;
+        return;
+    }
+    if (film_button == 'j') { /* "j X,Y": the left stick is there, -1800 to 1800 */
+        int x = 0, y = 0;
+        sscanf(film_note, "%d,%d", &x, &y);
+        memset(film_pad, 0, sizeof(film_pad));
+        film_pad[0].type = 3, film_pad[0].code = 0, film_pad[0].value = x;
+        film_pad[1].type = 3, film_pad[1].code = 1, film_pad[1].value = y;
+        film_pad_count = 3, film_pad_at = 0; /* the third is the report's end */
         return;
     }
     for (size_t i = 0; i < sizeof(codes) / sizeof(*codes); i++) {
@@ -118,6 +136,12 @@ static long film_wait(struct pollfd *polls, u64 count, const struct timespec *ti
             fprintf(stderr, "frame %llu %s\n", (unsigned long long)(film_frames - 1), film_note);
         film_press();
         film_button = 0;
+        if (film_level[0])
+            for (u64 i = 0; i < count; i++)
+                if (polls[i].fd == LEVEL_FD) {
+                    polls[i].revents = POLLIN;
+                    return 1;
+                }
         if (!film_pad_count || film_pad_at >= film_pad_count) return 0;
     }
     for (u64 i = 0; i < count; i++)
@@ -150,13 +174,22 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3, long a4
         if (getenv("FILM_OPENS")) fprintf(stderr, "open %s %ld\n", path, got);
         return got < 0 ? failed() : got;
     }
-    case 57: return a0 == PAD_FD || a0 == FB_FD ? 0 : close((int)a0);
+    case 198: return a0 == 1 ? LEVEL_FD : -38;
+    case 200: return a0 == LEVEL_FD ? 0 : -38;
+    case 57: return a0 == PAD_FD || a0 == FB_FD || a0 == LEVEL_FD ? 0 : close((int)a0);
     case 62: got = lseek((int)a0, a1, (int)a2); return got < 0 ? failed() : got;
     case 63:
         if (a0 == PAD_FD) {
             if (film_pad_at >= film_pad_count) return -11;
             memcpy((void *)a1, &film_pad[film_pad_at++], sizeof(struct input_event));
             return sizeof(struct input_event);
+        }
+        if (a0 == LEVEL_FD) {
+            long length = (long)strlen(film_level);
+            if (!length) return -11;
+            memcpy((void *)a1, film_level, (size_t)length);
+            film_level[0] = 0;
+            return length;
         }
         got = read((int)a0, (void *)a1, a2);
         return got < 0 ? failed() : got;

@@ -19,7 +19,7 @@ import tempfile
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 sys.path.insert(0, str(ROOT / "tools/look"))
-import demo  # noqa: E402  the made-up library
+import demo  # noqa: E402  the demo card
 
 # wasm32 has a 32-bit long and the launcher counts on 64, so every long becomes
 # a long long, and 1UL a 1ULL. Not in strings, characters and comments.
@@ -71,6 +71,10 @@ def patched(text):
             raise SystemExit(f"look-web: the menu's loop changed, update LOOP in {__file__}: {old.strip()!r}")
         tail = tail.replace(old, new)
     return head + tail
+
+
+# Not offered to pick: a page runs them to show what a person is making (site/create.html).
+EDITORS = ("plumage",)
 
 
 def make_card(at, look=None):
@@ -126,7 +130,7 @@ def pack(at):
 
 
 def copy_sources(work):
-    """launcher/ and the headers it takes from apps/, with 64-bit longs and a made-up list of games."""
+    """launcher/ and the headers it takes from apps/, with 64-bit longs and the demo card's list of games."""
     for folder in ("launcher", "apps"):
         for file in (ROOT / folder).rglob("*.[ch]"):
             if folder == "apps" and file.suffix == ".c" or file.name == "catalog.generated.h":
@@ -149,7 +153,7 @@ def build(look, work, out):
         make_card(tmp / "card", look)
         package_files(look, tmp / "card", tmp, out / "licenses" / look)
         wasm = tmp / "look.wasm"
-        flags = ["-DROM_ROOT=\"/storage/roms\"", "-DLIVE_STORAGE_ROOT=\"/storage\"", f"-DBIRD_LOOK=\"{look}/look.h\""]
+        flags = ["-DROM_ROOT=\"/storage/roms\"", "-DLIVE_STORAGE_ROOT=\"/storage\"", f"-DBIRD_LOOK=\"{look}/look.h\"", "-DPL_PROGRAMS=1"]
         done = subprocess.run(
             [os.environ.get("CC", "clang"), "--target=wasm32", "-O2", "-mbulk-memory", "-ffreestanding", "-fno-builtin",
              "-fvisibility=hidden", "-nostdlib", "-Wall", "-Wextra", "-Werror", "-Wno-unused-function",
@@ -168,7 +172,7 @@ def build(look, work, out):
 def main():
     out = pathlib.Path(sys.argv[1]).resolve()
     offered = json.loads((ROOT / "site/catalog.json").read_text())["offer"]["looks"]
-    looks = sys.argv[2:] or sorted(look for look, about in offered.items() if not about.get("off"))
+    looks = sys.argv[2:] or sorted(look for look, about in offered.items() if not about.get("off")) + list(EDITORS)
     out.mkdir(parents=True, exist_ok=True)
     done, failed = {}, {}
     with tempfile.TemporaryDirectory() as work, concurrent.futures.ThreadPoolExecutor(os.cpu_count()) as pool:

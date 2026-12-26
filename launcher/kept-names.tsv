@@ -23,6 +23,20 @@ part	core-fake08
 part	core-flycast2021
 part	core-fmsx
 part	core-freechaf
+part	core-hypseushw
+part	core-applewin
+part	core-onscripter
+part	core-ecwolf
+part	core-cannonball
+part	core-quasi88
+part	core-x1
+part	core-np2kai
+part	core-opera
+part	core-nano-j2me
+part	core-vice-xvic
+part	core-vice-xplus4
+part	core-vice-x128
+part	core-vice-xpet
 part	core-freeintv
 part	core-fuse
 part	core-gambatte
@@ -102,6 +116,8 @@ row	manage-appearance-tiles-7
 row	manage-appearance-tiles-8
 row	manage-appearance-tiles-9
 row	manage-content
+row	manage-content-ahead
+row	manage-content-ds3d
 row	manage-content-recent
 row	manage-content-saves
 row	manage-content-saves-import
@@ -111,6 +127,7 @@ row	manage-hardware-battery-left
 row	manage-hardware-battery-light
 row	manage-hardware-battery-limit
 row	manage-hardware-battery-passthrough
+row	manage-hardware-battery-plugin
 row	manage-hardware-battery-power
 row	manage-hardware-display
 row	manage-hardware-display-dimming
@@ -151,13 +168,21 @@ setting	auto-sleep 0
 setting	auto-sleep 10
 setting	auto-sleep 30
 setting	auto-sleep 5
+setting	ds-3d sharper
 setting	game-clips on
 setting	game-language off
 setting	haptics light
 setting	haptics medium
 setting	haptics strong
+setting	language de
 setting	language es
+setting	language fr
+setting	language it
+setting	language ja
+setting	language ko
 setting	language pt
+setting	language ru
+setting	language zh
 setting	lock-mode kids
 setting	low-light 10
 setting	low-light 15
@@ -180,8 +205,11 @@ setting	off-after 60
 setting	pictures behind
 setting	pictures off
 setting	pictures rows
+setting	plug-in off
+setting	plug-in on
 setting	power-mode performance
 setting	power-mode saver
+setting	read-ahead on
 setting	recent-games 0
 setting	recent-games 18
 setting	recent-games 36

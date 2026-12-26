@@ -80,8 +80,10 @@ struct service {
 #include "bird-init.h"
 #endif
 #include "bird-unfinished.h"
-#if __has_include("bird-charger-start.h")
+#if __has_include("bird-charger-start.h") /* the image's build: -I/contract */
 #include "bird-charger-start.h"
+#else
+#include "../../launcher/bird-charger-start.h"
 #endif
 
 /* Transient services from systemd-run: a fixed pool after the table,
@@ -924,7 +926,6 @@ static void sync_device(const char *dev)
     }
 }
 
-#if BIRD_CHARGER_START
 static char first_byte(const char *file)
 {
     char c = 0;
@@ -936,13 +937,11 @@ static char first_byte(const char *file)
     close(fd);
     return c;
 }
-#endif
 
 /* Everything that waits for the first card, and nothing that waits for the second. */
 static void put_card_away(void)
 {
     static struct mnt m[64];
-#if BIRD_CHARGER_START
     /* Really off: the next start the cable makes is one again. A restart says
      * so in the mark, for the menu (docs/CHARGER_START.md). Off for an empty
      * battery with the cable in, from a start the cable made and nobody woke
@@ -964,7 +963,6 @@ static void put_card_away(void)
             close(fd);
         }
     }
-#endif
     sync_mounts(m, writable_mounts(m, 64, false));
     off_mark("saves on the card");
     /* Only now is every save on the card. What follows writes the note. */

@@ -85,7 +85,8 @@ def device(action, public, incoming, flash=Path("/flash"), data=Path("/storage/b
                     why = str(error)
                 result["theme"] = why or "kept"
         else:
-            result = {"accept": u.accept_build, "revert": u.revert_build}[action](bird, data, public)
+            result = (u.accept_build(bird, data, public) if action == "accept" else
+                      u.revert_build(bird, data, public, running=running))
         kernel = u.paths(bird, data, result["release"])[0]/"KERNEL"
         result["kernel_extents"] = extents(kernel)
     result["running"] = running

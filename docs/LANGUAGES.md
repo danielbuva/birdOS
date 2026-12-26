@@ -56,7 +56,7 @@ hash and address, and is signed with the key the build's updates are signed with
 key. A development build asks nowhere.
 
 **To publish**, nothing by hand beyond the release itself: with release keys `tools/system/release.sh` writes
-`OUT/languages` and `OUT/es.birdlang`, `OUT/pt.birdlang`. They go into the same GitHub release as the update file
+`OUT/languages` and each language's `OUT/<code>.birdlang`. They go into the same GitHub release as the update file
 and `newest`, and the release page's workflow puts the list beside `newest`. **Until a release is published that
 way, no handheld can download a language**; choosing and removing work from the card alone.
 
@@ -79,14 +79,20 @@ the English, ours, and a column for a better wording.
 ## Adding a language
 
 Its `.tsv` files, a line for it under `language` in `menu.tsv`, and any new letter in `ACCENTED` and in the
-launcher's font. **A language stays hidden until somebody who reads it has checked it**: without a line in
-`menu.tsv` its texts are checked like the others and no card gets a file. Spanish and Brazilian Portuguese are
-released; no native speaker has read them. French, German, Italian, Russian, Chinese (simplified), Japanese and
-Korean wait for a reader.
+launcher's font. Without a line in
+`menu.tsv` its texts are checked like the others and no card gets a file. **One that nobody who reads it has checked
+is marked so** (2026-12-26): French, German, Italian, Russian, Chinese (simplified), Japanese and Korean say
+`NOT CHECKED BY A READER YET` under the menu's row and on the Language screen. Spanish and Brazilian Portuguese carry
+no mark, though no native speaker has read them either. The names of the four that don't use our letters are written
+in English, because a language's glyphs are only there once it is in use. The Language screen shows their own name
+beside it as well, as a small picture built into that program (`tools/language-names.py`), so nothing is loaded and
+the start reads nothing.
 
 Russian letters are five by seven like ours. Chinese, Japanese and Korean are 12 by 12, drawn at two screen dots
 each, and take two letter cells, so a row holds nine. For a reader to judge: the wide characters stand apart, the
 name down the side lies on its side like the Latin ones, and Japanese uses the Chinese shapes of shared characters.
+A wrapped line may break between any two Chinese or Japanese characters, though not before a comma or full stop.
+Korean breaks at spaces.
 
 ## In games
 
@@ -108,7 +114,7 @@ a saved position keeps the language it was made in.
 ## Not yet
 
 - No release is published, so there is nothing to download yet.
-- Screen and app translations for the seven hidden languages. Spanish and Brazilian Portuguese have them, unread.
+- The seven marked languages' screens have not been looked at on a screen or by a reader.
 - Texts a program puts together before drawing them (messages about a game that didn't start, the button test's live
   lines, a few menu status lines) stay English.
 - Python apps, and the messages of the start and of rescue.

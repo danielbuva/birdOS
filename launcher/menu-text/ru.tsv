@@ -49,6 +49,7 @@ IMPORT SAVES	ИМПОРТ
 MENU DIMMING	ЗАТЕМНЕНИЕ
 CHARGE LIMIT	ЗАРЯД ДО
 PASSTHROUGH	ПИТАНИЕ USB
+PLUG-IN START	ОТ ЗАРЯДКИ
 RED LIGHT AT	КРАСНЫЙ С
 POWER	РЕЖИМ
 AUTO SLEEP	АВТОСОН
@@ -110,6 +111,8 @@ OPENS YOUR LAST GAME AT START	ОТКРОЕТ ПОСЛЕДНЮЮ ИГРУ
 STARTS IN THE MENU	СТАРТ С МЕНЮ
 CHARGING STOPS HERE	ЗАРЯДКА ДО ЭТОГО УРОВНЯ
 ON RUNS FROM USB, NO CHARGING	ВКЛ: ОТ USB, БЕЗ ЗАРЯДА
+PLUGGING IN SWITCHES IT ON	ВКЛЮЧАЕТСЯ ОТ КАБЕЛЯ
+IT ONLY CHARGES, SCREEN OFF	ТОЛЬКО ЗАРЯДКА, БЕЗ ЭКРАНА
 A GAME'S PICTURE, LIST AT LEFT	КАРТИНКА СПРАВА ОТ СПИСКА
 A GAME'S PICTURE BEHIND IT	КАРТИНКА ЗА СПИСКОМ
 SMALL, BESIDE EVERY NAME	МАЛЕНЬКАЯ У КАЖДОГО
@@ -175,6 +178,7 @@ RANDOM	СЛУЧ
 ADD	ДОБ
 REMOVE	УДАЛ
 NEW COLLECTION	НОВАЯ ПОДБОРКА
+FINISHED	ПРОЙДЕНО
 1	1
 2	2
 3	3
@@ -191,6 +195,13 @@ AS IN SETTINGS	КАК В НАСТРОЙКАХ
 AS ITS SYSTEM	КАК У СИСТЕМЫ
 EACH KEEPS ITS OWN SAVES	У КАЖДОГО СВОИ СОХРАНЕНИЯ
 SOME GAMES FAIL ON THE OTHER	НЕ ВСЕ ИГРЫ ПОЙДУТ
+OPENS	ЗАПУСК
+FASTEST	БЫСТРЕЕ
+WITH ALL EXTRAS	СО ВСЕМ НАБОРОМ
+READY AT ONCE. ANY EXTRA YOU	ГОТОВО СРАЗУ. ВСЁ, ЧТО ТЫ
+TURN ON STILL WORKS	ВКЛЮЧИШЬ, БУДЕТ РАБОТАТЬ
+FOR REWIND, SHADERS AND	ПЕРЕМОТКА, ШЕЙДЕРЫ И ЧИТЫ.
+CHEATS. OPENS A LITTLE LATER	ОТКРЫВАЕТСЯ ЧУТЬ ПОЗЖЕ
 START: EMULATOR, POWER	START: ЭМУЛЯТОР, ПИТАНИЕ
 TOGETHER	ВМЕСТЕ
 UNLOCK CODE	КОД СНЯТИЯ
@@ -226,3 +237,11 @@ MEDIUM	СРЕДНЯЯ
 A TICK AS YOU MOVE	ТОЛЧОК ПРИ КАЖДОМ ШАГЕ
 STRONG	СИЛЬНАЯ
 A STRONG TICK AS YOU MOVE	СИЛЬНЫЙ ТОЛЧОК
+READ AHEAD	ЗАРАНЕЕ
+GAMES LOAD WHEN YOU PRESS A	ИГРА ГРУЗИТСЯ ПОСЛЕ A
+FASTER, MORE CARD AND BATTERY	БЫСТРЕЕ, НО РАСХОД БОЛЬШЕ
+DS 3D	3D В DS
+DS SIZE	КАК НА DS
+AS SHARP AS ON A REAL DS	ЧЁТКОСТЬ КАК НА DS
+SHARPER	ЧЁТЧЕ
+HEAVY GAMES MAY DROP PICTURES	ТЯЖЁЛЫЕ ИГРЫ МОГУТ ТОРМОЗИТЬ

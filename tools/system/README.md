@@ -91,6 +91,8 @@ driver, after the list in [mesa-start.txt](mesa-start.txt). See
 ([measured on A](../../docs/UPSTREAM_FIXES.md#measure-before-deciding)).
 [mesa-upload.patch](mesa-upload.patch) is in no build: a program's picture goes to the GPU
 [without a copy](../../docs/MESA_UPLOAD.md).
+[mesa-counted.mk](mesa-counted.mk), [mesa-half.patch](mesa-half.patch) and `mesa-counts.tar.xz` are off, in no build:
+the driver [built from counts of real drawing](../../docs/MESA_COUNTED.md), `mesa_counted` in compose.sh.
 
 [sdl2-mappings.patch](sdl2-mappings.patch) indexes SDL's controller mappings by
 GUID. Upstream walks the whole list twice for each line of the controller
@@ -261,6 +263,19 @@ dosfstools 4.2 (GPL-3.0+) uses its built-in CP850 table for the one early
 check. The old glibc archive also used that fallback because it omitted the
 gconv modules. Keep the pinned fortify-headers 3.0.2 (0BSD) for the checker.
 Review all four sources and their notices together on upgrades.
+
+The checker is patched where 4.2 loses data: a folder Windows had marked became
+a file, a file of 4 GiB less one byte was cut to nothing (both upstream's,
+`dosfstools-83name.patch` and `dosfstools-4gib.patch`), and repairing a long
+name could write over what lay between its two clusters or drop the name
+(`dosfstools-long-name.patch`, ours). [check-fsck.py](check-fsck.py) makes a
+card image for each and the build runs it. `fsck.fat` checks the start
+partition (BIRD) and nothing else on the handheld; no build has these yet.
+
+RetroArch is built without Cloud Sync (`HAVE_CLOUDSYNC=0`). Its one record of
+what it last saw covers one save folder, and each system has its own here, so
+it would delete the other systems' saves from the server. Own cloud, Backup and
+RomM are our own programs and do not use it.
 
 The archive shares a single loader and libc between the 88-applet BusyBox
 and `fsck.fat`. The export map comes from both programs' actual imports,
@@ -489,6 +504,26 @@ installed kernel. Confirm onset and pops by ear before relying on it.
 crackle in every game: [what happened](../../docs/AUDIO_SESSION.md#the-crackle-in-every-game).
 [check-dma.c](check-dma.c) asks the patched function for its position at every
 moment of three trips round a buffer.
+
+### The brightness lock
+
+[h700-pwm-lock.patch](h700-pwm-lock.patch) takes a needless spinlock out of the
+backlight's PWM driver. Asking for a clock's rate can wait, and waiting inside a
+spinlock leaves the processor's counters wrong until the program's next sleep:
+[what it did](../../docs/CRASH_LOG.md#the-brightness-lock). [check-pwm-lock.sh](../device/check-pwm-lock.sh)
+provokes it on a handheld.
+
+### The idle graphics clock
+
+[h700-pll-idle.patch](h700-pll-idle.patch): changing the graphics chip's speed while it was
+idle waited 70 ms for a clock that is off, with the whole clock tree locked, and left a
+warning in the kernel's log. Closing the lid does that. In no build yet.
+
+### Pins asked for too early
+
+[sunxi-pin-ready.patch](sunxi-pin-ready.patch): a driver that asked for a pin while the pin
+driver was still starting got it without the bank's supply being counted, and giving it back
+left the count one short. It is told to come again instead. In no build yet.
 
 ### H700 gamepad
 
@@ -818,9 +853,27 @@ This is scheduling work, not a measured battery saving.
 
 ### Power decisions for the pre-release pass
 
-- A crash or hard reset at 100 mA can leave a wall charger at 100 mA. The
-  PMIC keeps that limit through reboot and power-off. No data link exists
-  to prove a higher budget, and the charger label is not proof.
+- **An input left at 100 mA** (changed 2026-12-26). A crash or forced off above
+  the charge limit leaves the PMIC there through reboot and power-off. It was
+  left so because no data link proves a higher budget and the chip's charger
+  label is not proof. But nothing then raised it on a wall charger until a
+  replug, and a handheld nobody is at can sit on its charger and run down. Now
+  a start, or a replug, that finds 100 mA with a healthy cable waits ten
+  seconds and sets 500 mA, never more, if a host is configured, or if there is
+  none and the chip detects a charger. The label is still not proof: an
+  ordinary port wrongly labelled a charger would be asked for 500 mA.
+
+  | On the cable | `usb_type` ([driver](https://github.com/torvalds/linux/blob/master/drivers/power/supply/axp20x_usb_power.c)) | Data link | Input after |
+  | --- | --- | --- | --- |
+  | Wall charger | DCP | None | 500 mA |
+  | Computer, running | SDP, or DCP as a Mac has been called | Configured | 500 mA |
+  | Computer, asleep or enumerating | SDP | Suspended or unfinished | 100 mA, as before |
+  | Charging port of a hub or computer | CDP | Any finished or none | 500 mA |
+  | Cable without data wires, or an odd supply | Expected SDP or unknown | None | 100 mA, as before |
+  | Cable that sags below 4.75 V | Any | Any | 100 mA, as before |
+
+  The labels in the table come from the USB charging detection method and the
+  driver. None was read on a handheld with a real charger.
 - Restoring a saved limit needs 4.75–5.25 V. The PMIC is rated to 5.5 V, so
   a charger above 5.25 V stays at 100 mA. Measure real chargers first.
 - The menu polls the sticks at 100 Hz but ignores them. Pausing the poll

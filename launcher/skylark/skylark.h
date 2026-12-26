@@ -886,6 +886,11 @@ static void sk_caption(void) {
     }
     under[length] = 0;
     if (length) sk_middle(&sk_small, SK_W / 2, 170, under, SK_SOFT, 200);
+    struct look_lines told;
+    if (look_lines(&told, in_small)) {
+        sk_middle(&sk_small, SK_W / 2, 364, told.who, SK_PAPER, 660);
+        sk_middle(&sk_small, SK_W / 2, 386, told.what, SK_SOFT, 660);
+    }
     if (mark) sk_icon(SK_ICONS - 1U, SK_W / 2 - 11, 74, 22, 0xffd86aU, 256U);
     if (said) sk_middle(&sk_small, SK_W / 2, 428, said, SK_PAPER, 680);
 }

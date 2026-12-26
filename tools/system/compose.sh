@@ -38,6 +38,12 @@ video_decoder=0
 if [[ $video_decoder = 1 && $1 != *armhf ]]; then
     fingerprint+=$(sha256sum /recipe/ffmpeg-v4l2-request.patch)
 fi
+# Mesa built from counts of real drawing (docs/MESA_COUNTED.md), for the 64-bit side only, with the
+# upload patch the counts were taken with. On, the base needs a fresh volume. Off, nothing here changes.
+mesa_counted=0
+if [[ $mesa_counted = 1 && $1 != *armhf ]]; then
+    fingerprint+=$(sha256sum /recipe/mesa-{upload.patch,half.patch,counted.mk,counts.tar.xz})
+fi
 if [[ $1 == port-libs ]]; then
     [[ $(cat /base/prepared) = "$fingerprint" ]]
     bash /recipe/check-config.sh "$config" /base/root/.config
@@ -59,6 +65,15 @@ if [[ ! -f prepared ]]; then
         done
     } >fresh/package/mesa3d/0101-bird-order.patch
     cp /recipe/mesa-mapped-bo.patch fresh/package/mesa3d/0102-bird-mapped-bo.patch
+    if [[ $mesa_counted = 1 && $1 != *armhf ]]; then
+        cp /recipe/mesa-upload.patch fresh/package/mesa3d/0103-bird-upload.patch
+        cp /recipe/mesa-half.patch fresh/package/mesa3d/0104-bird-half.patch
+        # The compiler puts much-used functions into sections of their own name after ".text.hot".
+        sed -i 's/ " .text." $1 ".\*)\\n"/ " .text." $1 ".* .text.hot." $1 " .text.hot." $1 ".*)\\n"/' fresh/package/mesa3d/0101-bird-order.patch
+        grep -qF '.text.hot." $1 ".*)' fresh/package/mesa3d/0101-bird-order.patch
+        sed -i '/^$(eval $(meson-package))$/d' fresh/package/mesa3d/mesa3d.mk
+        cat /recipe/mesa-counted.mk >>fresh/package/mesa3d/mesa3d.mk
+    fi
     cp /recipe/sdl2-wayland.patch fresh/package/sdl2/0003-wayland-recreate.patch
     cp /recipe/sdl2-mappings.patch fresh/package/sdl2/0002-index-mappings.patch
     cp /recipe/pipewire-alloca.patch fresh/package/pipewire/0001-bound-alloca.patch
@@ -120,7 +135,7 @@ case $1 in
         # Link the same objects with four menu actions on test hotkeys.
         # Leave the production frontend, bindings and core API unchanged.
         PATH=/work/root/host/bin:$PATH make -s -C /work/apps/retroarch -f Makefile -f - \
-            HAVE_UPDATE_ASSETS=0 HAVE_LIBRETRODB=1 HAVE_BLUETOOTH=0 HAVE_NETWORKING=1 \
+            HAVE_UPDATE_ASSETS=0 HAVE_LIBRETRODB=1 HAVE_BLUETOOTH=0 HAVE_NETWORKING=1 HAVE_CLOUDSYNC=0 \
             HAVE_ZARCH=1 HAVE_QT=0 HAVE_LANGEXTRA=1 check-load <<'MAKE'
 check-load:
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(DEFINES) -fPIC -shared /recipe/check-load.c -o /tmp/test_libretro.so

@@ -765,7 +765,7 @@ static void sw_cover(int x, int y, int w, int h, const char *name, u32 font) {
 }
 
 /* A name under its cover, on at most three lines broken between words. */
-static void sw_name_below(int x, int w, int y, const char *name) {
+static int sw_name_below(int x, int w, int y, const char *name) {
     for (u32 line = 0U; line < 3U && *name; line++, y += 22) {
         int width;
         u32 length = sw_fit(SW_S, name, w, &width);
@@ -776,14 +776,25 @@ static void sw_name_below(int x, int w, int y, const char *name) {
         }
         if (name[length] && line == 2U) {
             (void)sw_text(SW_S, x, y, name, SW_WHITE, w);
-            return;
+            return y + 22;
         }
-        if (!length) return;
+        if (!length) return y;
         const char *part = sw_keep(name, length, 0);
         sw_text_middle(SW_S, x, w, y, part, SW_WHITE);
         name += length;
         while (*name == ' ') name++;
     }
+    return y;
+}
+
+/* What is known of the game, under its name. */
+static void sw_told(int x, int w, int y) {
+    struct look_lines told;
+    if (!look_lines(&told, in_small)) return;
+    sw_text_middle(SW_S, x, w, y + 4, sw_keep(told.who, (u32)string_length(told.who), 0), SW_SOFT);
+    if (told.what[0])
+        sw_text_middle(SW_S, x, w, y + 26, sw_keep(told.what, (u32)string_length(told.what), 0),
+                       SW_FAINT);
 }
 
 /* ---- the bars ---- */
@@ -1090,11 +1101,11 @@ static void sw_panel(int x) {
         sw_slab(middle - 30, py - 18, 60, 18, 8, 0xe8e0c0U);
         sw_pic.x = (short)px, sw_pic.y = (short)py, sw_pic.w = (short)w, sw_pic.h = (short)h;
         sw_pic.item = picture_item;
-        sw_name_below(x + 8, SW_PANEL_W - 16, py + h + 20, name);
+        sw_told(x + 8, SW_PANEL_W - 16, sw_name_below(x + 8, SW_PANEL_W - 16, py + h + 20, name));
         return;
     }
     sw_cover(middle - 96 + slide, 78, 192, 232, name, SW_HUGE);
-    sw_name_below(x + 8, SW_PANEL_W - 16, 334, name);
+    sw_told(x + 8, SW_PANEL_W - 16, sw_name_below(x + 8, SW_PANEL_W - 16, 334, name));
 }
 
 static void sw_list(void) {

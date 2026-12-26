@@ -1,0 +1,38 @@
+diff --git a/src/frontend/sdl/display_drm.cpp b/src/frontend/sdl/display_drm.cpp
+index f47812f1..b768bd76 100644
+--- a/src/frontend/sdl/display_drm.cpp
++++ b/src/frontend/sdl/display_drm.cpp
+@@ -204,7 +204,8 @@ void DrmOut::retire(long long ns) {
+   // The first pictures start late by up to a refresh, until the loop is in step with the flips: their times
+   // would count as slow pictures, and be remembered for 17 s.
+   if (panel_paced_ && ++paced_ > 10) bird_pace_shown(&pace_, ready_);
+-  if (bufs_[on_screen_].read && lat_.size() < 200000) lat_.push_back(static_cast<float>((ns - bufs_[on_screen_].read) / 1e6));
++  static const bool kept = std::getenv("DS_FRAME_STATS") || std::getenv("DS_PROFILE");
++  if (kept && bufs_[on_screen_].read && lat_.size() < 200000) lat_.push_back(static_cast<float>((ns - bufs_[on_screen_].read) / 1e6));
+   if (last_flip_ && pace_.period) late_ += static_cast<u64>((ns - last_flip_ + pace_.period / 2) / pace_.period) - (ns > last_flip_ + pace_.period / 2 ? 1 : 0);
+   last_flip_ = ns; ++shown_;
+   if (queued_ >= 0) { const int q = queued_; queued_ = -1; if (!flip(q)) dead_ = true; }
+diff --git a/src/frontend/sdl/main.cpp b/src/frontend/sdl/main.cpp
+index 25d861ea..0f9a8a10 100644
+--- a/src/frontend/sdl/main.cpp
++++ b/src/frontend/sdl/main.cpp
+@@ -3448,7 +3448,9 @@ sdl_ready:
+   std::vector<double> late_ms;             // how far past its deadline each paced frame's work ended (frame_report.h pacing_report)
+   double late_lost = 0; u64 late_slips = 0;   // the time over the debt the pacer keeps (lost for good), and the frames that lost some
+   bool stats_frame = false, shown_started = false;
+-  if (frame_limit > 0) { frame_ms.reserve(static_cast<size_t>(frame_limit)); work_ms.reserve(static_cast<size_t>(frame_limit)); }
++  // Three times a picture, 5 MB an hour: kept only for what reads them.
++  const bool stats_kept = ds::prof::enabled || std::getenv("DS_FRAME_STATS") || std::getenv("DS_FRAME_SERIES") || std::getenv("DS_HITCH_PNG");
++  if (stats_kept && frame_limit > 0) { frame_ms.reserve(static_cast<size_t>(frame_limit)); work_ms.reserve(static_cast<size_t>(frame_limit)); }
+   Uint64 pace_ticks = 0, draw_ticks_total = 0;
+   bool paused = false;
+   // Set once the transport has actually started (not from the flags). While
+@@ -6230,7 +6232,7 @@ sdl_ready:
+     emu_ticks += t1 - t0;
+     draw_ticks += t2 - t1;
+     draw_ticks_total += t2 - t1;
+-    stats_frame = static_cast<long>(frames) >= stats_from;
++    stats_frame = stats_kept && static_cast<long>(frames) >= stats_from;
+     if (stats_frame && !shown_started) { shown_started = true; display.shown_reset(); display2.shown_reset(); }
+     if (stats_frame) {
+       frame_ms.push_back(static_cast<double>(t1 - t0) * ticks_to_ms);

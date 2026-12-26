@@ -6,8 +6,9 @@
  *
  * Resting on a console, or on one of its games, for AHEAD_REST_MS is what asks.
  * Each console is asked for once until the next menu, so looking again costs
- * nothing, and a new one takes the place of the one before. Without AHEAD_ON, in
- * memory, nothing is asked, so a card without the switch is never touched for it.
+ * nothing, and a new one takes the place of the one before. It is Manage >
+ * Content > Read ahead, off unless the person turns it on. Without AHEAD_ON, in
+ * memory, nothing is asked, so nothing is read or started while it is off.
  *
  * Resting on a game for AHEAD_GAME_REST_MS asks for its own file too (up to 32 MB,
  * bird-ready.c), named by the word "game" on a second line. Moving on takes the
@@ -15,7 +16,7 @@
 #define AHEAD_REST_MS 400U
 #define AHEAD_GAME_REST_MS 200U
 #define AHEAD_REQUEST "/run/bird/ahead"
-#define AHEAD_ON "/run/bird/ahead-on" /* bird-ready last, once at the start: this card wants it */
+#define AHEAD_ON "/run/bird/ahead-on" /* bird-ready last at the start, or the setting turned on */
 
 static u8 ahead_asked[(CATALOG_SYSTEM_CAPACITY + 7U) / 8U];
 static u32 ahead_system = ITEM_NONE; /* rested on since ahead_since_ms */
@@ -87,6 +88,19 @@ static __attribute__((noinline, minsize)) void service_ahead(long poll_result) {
     sys_close(fd);
     tell_init("restart bird-ahead", sizeof("restart bird-ahead") - 1U);
     ahead_open = 1;
+}
+
+/* The setting changed: it holds from this press on. */
+static __attribute__((noinline, minsize)) void set_read_ahead(int on) {
+    if (on) {
+        int fd = (int)fixed_create(AHEAD_ON, O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+        if (fd >= 0) sys_close(fd);
+    } else {
+        fixed_unlink(AHEAD_ON);
+        fixed_unlink(AHEAD_REQUEST);
+    }
+    ahead_refused = ITEM_NONE;
+    for (u32 i = 0U; i < sizeof(ahead_asked); i++) ahead_asked[i] = 0U;
 }
 
 /* The menu goes. Without the file bird-ahead stops at its next block, so what

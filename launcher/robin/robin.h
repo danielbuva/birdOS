@@ -651,7 +651,14 @@ static void rb_show(void) {
                          RB_END - RB_LEFT);
             rb_list(RB_ROW_Y + 26, 8U);
         } else {
-            rb_list(RB_ROW_Y, RB_ROWS);
+            /* What is known of the game takes the last rows' place. */
+            struct look_lines told;
+            if (!look_lines(&told, in_small)) rb_list(RB_ROW_Y, RB_ROWS);
+            else {
+                rb_list(RB_ROW_Y, (RB_ROWS - 2U));
+                (void)rb_say(&rb_small, RB_LEFT, 364, told.who, 0xffffffU, RB_END - RB_LEFT);
+                (void)rb_say(&rb_small, RB_LEFT, 388, told.what, RB_QUIET, RB_END - RB_LEFT);
+            }
         }
     }
     rb_footer();

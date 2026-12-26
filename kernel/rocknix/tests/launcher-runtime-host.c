@@ -2338,6 +2338,7 @@ static int run_phase6_background_tests(void) {
     storage_ready = 1;
     favorites_loaded = 1;
     recent_loaded = 1;
+    finished_read = 1;
     storage_signal_fd = -1;
     storage_signal_disabled = 0;
     storage_probe_attempted = 1;
@@ -3172,6 +3173,86 @@ static void choices_step(u16 code, const char *file) {
     fake_capture_file_writes = 0;
 }
 
+/* How a game opens: there only while our small player is on, for its systems. */
+static int run_opens_tests(void) {
+    int ok = 1;
+    u32 row, rows;
+    char line[256], file[512], system[64];
+    /* Without the player's file: two rows, and what the card says stays. */
+    for (u32 on = 0U; on < 2U; on++) {
+        view = VIEW_SYSTEMS;
+        rows = current_count();
+        for (row = 0U; row < rows; row++) {
+            (void)choices_name(item_on_row(row));
+            if (choices.small) break;
+        }
+        ok &= check(row < rows, "no system here is one of the small player's");
+        if (row >= rows) return 0;
+        selection = row;
+        snprintf(system, sizeof(system), "%s", choices.address);
+        fake_open_calls = 0U;
+        fake_open_script_count = 0U;
+        choices_step(BTN_START, "");
+        ok &= check(view == VIEW_CHOICES && choices.small, "the row is not there");
+        if (!on) {
+            u32 last = fake_open_calls - 1U;
+            ok &= check(!strcmp(fake_open_path[last], SMALL_PLAYER_ON), "its switch is not looked at last");
+            choices_step(BTN_SOUTH, "");
+            for (u32 i = 0U; i < last; i++) fake_open_script[i] = FAKE_FD;
+            fake_open_script[last] = -ENOENT;
+            fake_open_script_count = last + 1U;
+            fake_open_calls = 0U;
+            choices_step(BTN_START, "");
+            fake_open_script_count = 0U;
+            ok &= check(view == VIEW_CHOICES && !choices.small, "the row is there without the player");
+            for (u32 i = 0U; i < 3U; i++) {
+                choices_step(BTN_DPAD_DOWN, "");
+                ok &= check(selection < 2U, "a row that is not there was reached");
+            }
+            choices_step(BTN_SOUTH, "");
+            continue;
+        }
+        while (selection != 2U) choices_step(BTN_DPAD_DOWN, "");
+        draw_screen();
+        search_shot("choices-opens-system");
+        ok &= check(!choices.extras, "it does not open the fastest way by itself");
+        choices_step(BTN_DPAD_RIGHT, "");
+        snprintf(file, sizeof(file), "%s\t-\t-\textras\n", system);
+        ok &= check(choices.extras && !strcmp(fake_write_capture, file), "with all extras was not saved");
+        draw_screen();
+        search_shot("choices-opens-extras");
+        choices_step(BTN_DPAD_RIGHT, file);
+        ok &= check(!choices.extras && !fake_write_capture_bytes, "the usual way left a line");
+        choices_step(BTN_SOUTH, "");
+
+        /* A game of this system follows it, until it is told otherwise. */
+        active_system = system_on_row(&catalog, row);
+        view = VIEW_GAMES;
+        selection = 0U;
+        choices_step(BTN_START, file);
+        ok &= check(choices.small && choices.extras, "a game does not follow its system");
+        while (selection != 2U) choices_step(BTN_DPAD_UP, file);
+        choices_step(BTN_DPAD_LEFT, file);
+        snprintf(line, sizeof(line), "%s%s\t-\t-\tfastest\n", file, choices.address);
+        ok &= check(!choices.extras && !strcmp(fake_write_capture, line), "a game's own way was not saved");
+        /* The power mode beside it changes nothing about it, and it nothing about the mode. */
+        snprintf(line, sizeof(line), "%s\t-\tsaver\tfastest\n%s", choices.address, file);
+        choices_step(BTN_SOUTH, "");
+        choices_step(BTN_START, line);
+        ok &= check(!choices.extras && choices.power == 3U, "power and way were not both read");
+        while (selection != 1U) choices_step(BTN_DPAD_DOWN, line);
+        choices_step(BTN_DPAD_LEFT, line);
+        snprintf(line, sizeof(line), "%s%s\t-\tperformance\tfastest\n", file, choices.address);
+        ok &= check(!strcmp(fake_write_capture, line), "a new power mode lost the way it opens");
+        choices_step(BTN_DPAD_DOWN, line);
+        choices_step(BTN_DPAD_RIGHT, line);
+        snprintf(line, sizeof(line), "%s%s\t-\tperformance\n", file, choices.address);
+        ok &= check(choices.extras && !strcmp(fake_write_capture, line), "a game says what its system does anyway");
+        choices_step(BTN_SOUTH, "");
+    }
+    return ok;
+}
+
 static int run_choices_tests(void) {
     int ok = 1;
     u32 row = 0U, rows;
@@ -3267,6 +3348,8 @@ static int run_choices_tests(void) {
     menu_lock = MENU_LOCK_KIOSK;
     choices_step(BTN_START, "");
     ok &= check(view == VIEW_GAMES, "a locked menu opened choices");
+    menu_lock = 0U;
+    ok &= run_opens_tests();
     menu_lock = 0U;
     storage_ready = 0;
     open_test_page(MENU_NODE_HOME, 0U);
@@ -4658,11 +4741,11 @@ static int run_setting_row_tests(void) {
     storage_ready = 1;
     reset_fake_file(FAKE_FD, 0, 0);
     open_test_page(BATTERY, LIMIT);
-    for (u32 i = 0U; i < 5U; i++) {
+    for (u32 i = 0U; i < 6U; i++) {
         fake_read_script[i].result = 4;
         fake_read_script[i].payload = "B1\x50\x00";
     }
-    fake_read_script_count = 5U;
+    fake_read_script_count = 6U;
     begin_fake_file_write_capture();
     (void)select_current();
     end_fake_file_write_capture();
@@ -4673,11 +4756,11 @@ static int run_setting_row_tests(void) {
                 "the charge limit was not saved with passthrough");
     reset_fake_file(FAKE_FD, 0, 0);
     open_test_page(BATTERY, PASSTHROUGH);
-    for (u32 i = 0U; i < 5U; i++) {
+    for (u32 i = 0U; i < 6U; i++) {
         fake_read_script[i].result = 4;
         fake_read_script[i].payload = "B1\x55\x00";
     }
-    fake_read_script_count = 5U;
+    fake_read_script_count = 6U;
     begin_fake_file_write_capture();
     (void)select_current();
     end_fake_file_write_capture();
@@ -4769,12 +4852,16 @@ static int run_setting_row_tests(void) {
 /* A row that needs an optional part (docs/CHOICES.md) is not there on a card
  * that left it out, and the same file can leave out any row. A card that
  * never chose, or whose choice is damaged, has every row. */
+static long own_drastic = FAKE_FD; /* the folder a person adds */
+
 static menu_mask hidden_by(const char *choices) {
     menu_hidden = 0U;
     storage_ready = 1;
     reset_fake_file(choices ? FAKE_FD : -ENOENT, choices, 0);
     fake_open_script[0] = -ENOENT; /* the tiles are read first */
-    fake_open_script_count = 1U;
+    fake_open_script[1] = choices ? FAKE_FD : -ENOENT;
+    fake_open_script[2] = own_drastic;
+    fake_open_script_count = 3U;
     read_card_menu();
     return menu_hidden & ~(menu_mask)1;
 }
@@ -4842,9 +4929,15 @@ static int run_card_menu_tests(void) {
         ok &= check(menu_row[row] != MENU_NODE_MANAGE_NETWORK,
                     "a page with nothing in it is still listed");
     open_test_page(MENU_NODE_MANAGE_CONTENT, 0U);
-    ok &= check(menu_row_count == 1U &&
+    ok &= check(menu_row_count == 3U &&
                     selected_node() == MENU_NODE_MANAGE_CONTENT_RECENT,
                 "Saves without Import saves is still listed");
+    own_drastic = -ENOENT;
+    ok &= check(hidden_by(0) == ROW(MANAGE_CONTENT_DS3D) &&
+                    strstr(fake_open_path[2], "bird-data/DraStic") &&
+                    hidden_by("bird-choices 1\nds\n") == ROW(MANAGE_CONTENT_DS3D),
+                "the DS 3D row is there without a DraStic");
+    own_drastic = FAKE_FD;
     (void)hidden_by("bird-choices 1\n-bluetooth\n");
     ok &= check(press_row(MENU_NODE_MANAGE_NETWORK, 0U, 0) == ACTION_WIFI,
                 "the row left after a hidden one opens the wrong app");

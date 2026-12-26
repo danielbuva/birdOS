@@ -28,8 +28,9 @@ is mounted, so the watchdog's hard restart cannot damage a mounted partition.
 Use it: without it the trial runs on into the system before the timer ends it.
 
 The card's selector keeps naming the working build, so any restart returns to
-it. BOOT's exact KERNEL and early archive start, unless told otherwise. Only the device tree differs:
-its watchdog node is disabled, so Linux's driver never stops the 16 s timer
+it. BOOT's exact KERNEL and early archive start, unless told otherwise. Two things differ. When storage
+doesn't come up, the early watchdog waits for the timer in place of switching the handheld off (stays_on).
+And in the device tree the watchdog node is disabled, so Linux's driver never stops the 16 s timer
 that birdjump started. This program feeds the timer over USB. A hang anywhere
 before the USB link is up, or in the system later, restarts the handheld into
 the working build. Nobody has to press a button.
@@ -42,7 +43,7 @@ after the card is mounted still ends in a hard restart.
 Set BIRDJUMP_KO to the built module, and the unit for bird-usb.sh as usual.
 PAYLOAD comes from build.sh, see README.md, "Trying a build from memory".
 """
-import argparse, contextlib, json, os, re, runpy, shlex, struct, subprocess, sys, tempfile, threading, time
+import argparse, contextlib, gzip, json, os, re, runpy, shlex, struct, subprocess, sys, tempfile, threading, time, zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -69,6 +70,35 @@ def device_tree(blob):
         if subprocess.check_output(["fdtget", path, NODE, "status"], text=True).strip() != "disabled":
             raise SystemExit("the watchdog node is still enabled")
         return path.read_bytes()
+
+
+def stays_on(archive):
+    """The early archive, and behind it once more its /bird-early.sh, which Linux unpacks over the first. When
+    storage doesn't come up, that script shows a message and switches the handheld off, about as soon as the timer
+    would restart it. Nobody may be there to switch it on again. This one leaves the card written as before and
+    waits for the timer. Nothing else in the archive changes, and a start that works never gets to that line."""
+    off, text, at = b"$BUSYBOX poweroff -n -f &", [], 0
+    while at < len(archive):
+        if not archive[at]:
+            at += 1
+            continue
+        piece = zlib.decompressobj(31)
+        files, at = piece.decompress(archive[at:]), len(archive) - len(piece.unused_data or b"")
+        p = 0
+        while files[p:p + 6] == b"070701":
+            sizes = [int(files[p + 6 + 8 * i:p + 14 + 8 * i], 16) for i in range(13)]
+            body = (p + 110 + sizes[11] + 3) & ~3
+            if files[p + 110:p + 110 + sizes[11] - 1].removeprefix(b"./") == b"bird-early.sh":
+                text.append(files[body:body + sizes[6]])
+            p = (body + sizes[6] + 3) & ~3
+            while p < len(files) and not files[p]:
+                p += 1
+    if len(text) != 1 or text[0].count(off) != 1:
+        raise SystemExit("the early archive has another way to switch off: look at bird-early.sh before a trial")
+    record = runpy.run_path(str(ROOT / "kernel/rocknix/trim/test-lean-initramfs.py"))["record"]
+    ours = text[0].replace(off, b"while :; do $BUSYBOX sleep 1; done")
+    return archive + bytes(-len(archive) % 4) + gzip.compress(
+        record("bird-early.sh", ours, 0o100755) + record("TRAILER!!!"), mtime=0)
 
 
 def image(boot, kernel=None, extra="", initrd=None, uboot=None, start=None, spare=None, fed=False):
@@ -103,8 +133,9 @@ def image(boot, kernel=None, extra="", initrd=None, uboot=None, start=None, spar
     def row(name, first, size, kind=0x20):
         return struct.pack("<11sB8xH4xHI", name, kind, first >> 16, first & 0xffff, size)
 
+    early = (boot / "bird-initramfs.cpio.gz").read_bytes()
     build = [(b"KERNEL     ", (kernel or boot / "KERNEL").read_bytes()),
-             (b"INITRD     ", (initrd or boot / "bird-initramfs.cpio.gz").read_bytes()),
+             (b"INITRD     ", initrd.read_bytes() if initrd else early if fed else stays_on(early)),
              (b"BOARD   DTB", (boot / "dtb.img").read_bytes() if fed else device_tree((boot / "dtb.img").read_bytes()))]
     rows, at = b"", 0
     if spare:

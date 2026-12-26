@@ -1,0 +1,11 @@
+birdapp	1
+id	plover
+number	1
+version	0.1
+name	plover
+about	The menu as a small planet: each press turns the world
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	PLOVER
+menu	1

@@ -25,8 +25,11 @@ void bird_menu_panel_close(void);
 #define BIRD_LOCK "/storage/bird-data/Bird/state/lock"
 #endif
 
-enum { BIRD_MENU_NOT, BIRD_MENU_GAME, BIRD_MENU_GUIDE };
-static int bird_menu_wanted;
+/* The small player (apps/player) became this program because somebody chose ALL
+ * SETTINGS there. The first look tells, so an ordinary game asks once and never again. */
+#define BIRD_MENU_WISH "BIRD_ALL_SETTINGS"
+enum { BIRD_MENU_NOT, BIRD_MENU_GAME, BIRD_MENU_GUIDE, BIRD_MENU_FIRST, BIRD_MENU_SETTINGS };
+static int bird_menu_wanted = BIRD_MENU_FIRST;
 
 bool command_bird_menu(command_t *cmd, const char *arg)
 {
@@ -218,8 +221,16 @@ static bool bird_menu_run(runloop_state_t *runloop_st, settings_t *settings, boo
 /* At the top of the main loop, only when it was asked for. */
 static void bird_menu_open(runloop_state_t *runloop_st, settings_t *settings)
 {
-   bool guide = bird_menu_wanted == BIRD_MENU_GUIDE;
-   bool locked;
+   bool guide, wish, locked;
+   if (bird_menu_wanted == BIRD_MENU_FIRST)
+   {
+      bird_menu_wanted = getenv(BIRD_MENU_WISH) ? BIRD_MENU_SETTINGS : BIRD_MENU_NOT;
+      unsetenv(BIRD_MENU_WISH);
+      if (!bird_menu_wanted)
+         return;
+   }
+   guide = bird_menu_wanted == BIRD_MENU_GUIDE;
+   wish  = bird_menu_wanted == BIRD_MENU_SETTINGS;
    if (!(runloop_st->flags & RUNLOOP_FLAG_CORE_RUNNING) && !(menu_state_get_ptr()->flags & MENU_ST_FLAG_ALIVE))
       return;
    /* The game goes on from its last state in a moment. Then the menu opens. */
@@ -236,10 +247,17 @@ static void bird_menu_open(runloop_state_t *runloop_st, settings_t *settings)
    /* RetroArch's own menu is open: Menu closes it, as it closes ours. */
    if (menu_state_get_ptr()->flags & MENU_ST_FLAG_ALIVE)
    {
-      command_event(CMD_EVENT_MENU_TOGGLE, NULL);
+      if (!wish)
+         command_event(CMD_EVENT_MENU_TOGGLE, NULL);
       return;
    }
    locked = !access(BIRD_LOCK, F_OK);
+   if (wish)
+   {
+      if (!locked)
+         command_event(CMD_EVENT_MENU_TOGGLE, NULL);
+      return;
+   }
 #ifdef HAVE_NETWORKING
    /* Another person is in this game. It can't stand still for one of them. */
    if (!netplay_driver_ctl(RARCH_NETPLAY_CTL_ALLOW_PAUSE, NULL))
