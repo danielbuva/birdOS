@@ -146,6 +146,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
         int safe = (a0 == (long)return_strip && a1 == sizeof(return_strip)) ||
                    /* the copy behind the screensaver and the quick panel */
                    (a0 == (long)saver_hold && a1 == sizeof(saver_hold)) ||
+                   (a0 == (long)quick_ready && a1 == sizeof(quick_ready)) ||
                    ((a0 == (long)catalog_runtime_storage[0] ||
                      a0 == (long)catalog_runtime_storage[1]) &&
                     a0 != (long)catalog_runtime_storage[catalog_runtime_slot] &&
@@ -2629,7 +2630,8 @@ static int run_phase6_background_tests(void) {
     set_fake_read_script(read_steps, 5U);
     ok &= check(service_power_poll_event(POLLIN, 1) &&
                     fake_read_count_for_fd(42) <= POWER_EVENT_READ_BUDGET &&
-                    fake_open_calls <= 2U && charging_state == 1 &&
+                    /* charging, percent and the Wi-Fi mark */
+                    fake_open_calls <= 3U && charging_state == 1 &&
                     battery_percent == 75 && displayed_charging_state == 1 &&
                     displayed_battery_percent == 75,
                 "relevant power burst did not coalesce one sysfs snapshot");
@@ -2720,11 +2722,10 @@ static int run_full_render_golden_tests(void) {
                     MENU_ROW_LEFT + MENU_ROW_WIDTH == MENU_FRAME_RIGHT &&
                     MENU_DIVIDER_WIDTH == 10,
                 "selection no longer preserves its dark divider and flush right edge");
-    ok &= check(MENU_HELP_X_OFFSET == 2 && MENU_HELP_Y == 429 &&
-                    MENU_HELP_Y + 7 * MENU_LABEL_SCALE ==
-                        (MENU_CONTENT_Y + MENU_CONTENT_H + RG34XX_FB_HEIGHT) /
-                            2 + 7,
-                "footer legend is not centered below the menu");
+    ok &= check(MENU_HELP_X_OFFSET == 2 && MENU_HELP_Y == 453 &&
+                    MENU_NOTE2_Y == MENU_STATUS_Y + MENU_STATUS_H &&
+                    MENU_HELP_Y + MENU_STATUS_H < RG34XX_FB_HEIGHT,
+                "two note lines and the legend do not fit below the menu");
     ok &= check(MENU_SIDEBAR_SCALE == 3 &&
                     MENU_SIDEBAR_LETTER_ADVANCE == 20,
                 "sidebar label lost its larger, letter-spaced type");
@@ -2813,26 +2814,26 @@ static int run_full_render_golden_tests(void) {
     setup_full_render_golden();
     open_test_page(MENU_NODE_HOME, 0U);
     selected_status = "DIRECT FRAMEBUFFER READY";
-    ok &= check_full_render_golden(0x29d68a7c551177bcUL,
+    ok &= check_full_render_golden(0x8165e02e14831bf8UL,
                                    "Phase 9 main-view pixels changed");
 
     setup_full_render_golden();
     open_test_page(MENU_NODE_PLAY, 0U);
     selected_status = "PLAY SYSTEMS READY";
-    ok &= check_full_render_golden(0x4574c87caa0980c8UL,
+    ok &= check_full_render_golden(0x34b142071b36a0c8UL,
                                    "Phase 9 Play-view pixels changed");
 
     setup_full_render_golden();
     view = VIEW_SYSTEMS;
     selected_status = "CATALOG READY FROM FIRMWARE";
-    ok &= check_full_render_golden(0x873fa86336d7348cUL,
+    ok &= check_full_render_golden(0xa370c556340b2c8cUL,
                                    "Phase 9 Systems pixels changed");
 
     setup_full_render_golden();
     view = VIEW_SYSTEMS;
     selection = SYSTEM_ROWS;
     selected_status = "DIRECT EVDEV INPUT READY";
-    ok &= check_full_render_golden(0x8f39659df8070534UL,
+    ok &= check_full_render_golden(0x203b3b61c65d9934UL,
                                    "Phase 9 fixed-page Systems pixels changed");
 
     setup_full_render_golden();
@@ -2840,13 +2841,13 @@ static int run_full_render_golden_tests(void) {
     set_favorite(0U, 1);
     favorites_loaded = 1;
     selected_status = "ROM STORAGE READY";
-    ok &= check_full_render_golden(0x1bd50003269fa214UL,
+    ok &= check_full_render_golden(0x21fbe1e766002214UL,
                                    "Phase 9 Games pixels changed");
 
     setup_full_render_golden();
     view = VIEW_FAVORITES;
     selected_status = "FAVORITES LOAD WITH STORAGE";
-    ok &= check_full_render_golden(0xbc9421957aec12a4UL,
+    ok &= check_full_render_golden(0x240cf068aa6f72a4UL,
                                    "Phase 9 loading-Favorites pixels changed");
 
     setup_full_render_golden();
@@ -2855,13 +2856,13 @@ static int run_full_render_golden_tests(void) {
     set_favorite(1U, 1);
     favorites_loaded = 1;
     selected_status = "FAVORITES READY";
-    ok &= check_full_render_golden(0x784a5e18f86fa2b8UL,
+    ok &= check_full_render_golden(0x9741fbfb7a7922b8UL,
                                    "Phase 9 Favorites pixels changed");
 
     setup_full_render_golden();
     view = VIEW_MEDIA_CATEGORIES;
     selected_status = "AUDIO CATALOG READY FROM FIRMWARE";
-    ok &= check_full_render_golden(0xa3722319ac9c6bf4UL,
+    ok &= check_full_render_golden(0x7a907a6977636bf4UL,
                                    "Phase 9 media-category pixels changed");
 
     setup_full_render_golden();
@@ -2875,13 +2876,13 @@ static int run_full_render_golden_tests(void) {
                         CATALOG_READ_CATEGORY_FIRST) ==
                         CATALOG_LAUNCH_KOREADER,
                 "embedded Read catalog did not retain five KOReader entries");
-    ok &= check_full_render_golden(0x40c566a6c9dafadcUL,
+    ok &= check_full_render_golden(0x93a7207c1567fadcUL,
                                    "Phase 9 Read-category pixels changed");
 
     setup_full_render_golden();
     view = VIEW_MEDIA_ENTRIES;
     selected_status = "MEDIA STORAGE READY";
-    ok &= check_full_render_golden(0xe4ac1044176981ecUL,
+    ok &= check_full_render_golden(0xa0a9702e187201ecUL,
                                    "Phase 9 media-entry pixels changed");
 
     setup_full_render_golden();
@@ -2889,7 +2890,7 @@ static int run_full_render_golden_tests(void) {
     battery_percent = 100;
     charging_state = 1;
     selected_status = "DIRECT FRAMEBUFFER READY";
-    ok &= check_full_render_golden(0xc02b8a4eaea2345cUL,
+    ok &= check_full_render_golden(0xf8efac978ae63fd8UL,
                                    "Phase 9 charging pixels changed");
 
     return ok;
@@ -2917,17 +2918,17 @@ static int run_selected_text_scroll_tests(void) {
                 "scroll fixture no longer overflows the selected row");
     draw_screen();
     ok &= check(selected_text_scroll.offset == 0U &&
-                    selected_text_scroll.deadline_ms == 3500U &&
-                    selected_text_scroll_poll_timeout((u64)-1) == 2500U,
-                "overflow selection did not arm the 2.5-second delay");
-    fake_now_ms = 3499;
+                    selected_text_scroll.deadline_ms == 2800U &&
+                    selected_text_scroll_poll_timeout((u64)-1) == 1800U,
+                "overflow selection did not arm the 1.8-second delay");
+    fake_now_ms = 2799;
     ok &= check(!service_selected_text_scroll() &&
                     selected_text_scroll.offset == 0U,
                 "selected text scrolled before its initial delay");
-    fake_now_ms = 3500;
+    fake_now_ms = 2800;
     ok &= check(service_selected_text_scroll() &&
                     selected_text_scroll.offset == 1U &&
-                    selected_text_scroll.deadline_ms == 3650U,
+                    selected_text_scroll.deadline_ms == 2950U,
                 "selected text did not advance at its deadline");
 
     cycle_end = selected_text_scroll.length + MENU_SCROLL_GAP - 1U;
@@ -2936,8 +2937,8 @@ static int run_selected_text_scroll_tests(void) {
     fake_now_ms = 4000;
     ok &= check(service_selected_text_scroll() &&
                     selected_text_scroll.offset == 0U &&
-                    selected_text_scroll.deadline_ms == 6500U,
-                "wrapped text did not pause for 2.5 seconds at its origin");
+                    selected_text_scroll.deadline_ms == 5800U,
+                "wrapped text did not pause for 1.8 seconds at its origin");
 
     selection = 1U;
     reset_selected_text_scroll();
@@ -3113,6 +3114,50 @@ static int run_search_tests(void) {
     (void)quick_press(BTN_MODE);
     ok &= check(!saver && view == VIEW_SEARCH && selection == SEARCH_KEYS && search_length == 3U,
                 "closing the panel lost the search");
+
+    /* Menu acts when it is let go. Its panel is drawn at the press, out of
+     * sight, and a brightness step or another button drops it. */
+    {
+        struct navigation_batch menu_batch = {0};
+        struct input_event key = {0};
+        u32 was = view, row = selection;
+        key.type = EV_KEY;
+        view = VIEW_MENU;
+        selection = 0U;
+        draw_screen();
+        key.code = BTN_MODE;
+        key.value = 1;
+        (void)handle_batched_input_event(&menu_batch, &key);
+        ok &= check(saver == SAVER_PANEL && quick_screen, "Menu's panel was not drawn at the press");
+        key.value = 0;
+        (void)handle_batched_input_event(&menu_batch, &key);
+        ok &= check(saver == SAVER_PANEL && !quick_screen, "letting go did not show the panel");
+        key.value = 1;
+        (void)handle_batched_input_event(&menu_batch, &key);
+        ok &= check(saver == SAVER_PANEL, "Menu closed the panel at the press");
+        menu_cancel(); /* a brightness step while held */
+        key.value = 0;
+        (void)handle_batched_input_event(&menu_batch, &key);
+        ok &= check(saver == SAVER_PANEL, "Menu closed the panel after a brightness step");
+        stop_saver();
+        key.value = 1;
+        (void)handle_batched_input_event(&menu_batch, &key);
+        menu_cancel();
+        ok &= check(!saver && !quick_screen, "a brightness step left the hidden panel");
+        key.value = 0;
+        (void)handle_batched_input_event(&menu_batch, &key);
+        ok &= check(!saver, "Menu opened the panel after a brightness step");
+        key.value = 1;
+        (void)handle_batched_input_event(&menu_batch, &key);
+        key.value = 0;
+        key.usec = (MENU_TAP_MS + 1U) * 1000; /* held too long */
+        (void)handle_batched_input_event(&menu_batch, &key);
+        key.usec = 0;
+        ok &= check(!saver && !quick_screen, "a long hold opened the panel");
+        view = was;
+        selection = row;
+        draw_screen();
+    }
 
     /* B erases, and leaves once nothing is left. */
     ok &= search_step(BTN_SOUTH, "erasing differs");
@@ -3330,6 +3375,35 @@ static int run_choices_tests(void) {
                     selected_note() == menu_word[WORD_NOT_SAVED],
                 "a failed save was not said");
     choices_step(BTN_SOUTH, "");
+
+    /* The GBA page weighs its two emulators, more under arqGBA. */
+    for (selection = 0U; selection < rows; selection++) {
+        const struct play_system *system = choices_name(item_on_row(selection));
+        if (system && system->cores[1] == PLAY_CORE_ARQ_GBA) break;
+    }
+    ok &= check(selection < rows, "no GBA system here");
+    if (selection < rows) {
+        choices_step(BTN_START, "");
+        ok &= check(choices_pair() && !choices.core && !choices_note(),
+                    "the GBA page does not open on mGBA");
+        setup_test_framebuffer(1U, fake_framebuffer);
+        draw_screen();
+        search_shot("choices-gba-mgba");
+        choices_step(BTN_DPAD_RIGHT, "");
+        ok &= check(choices.core == 1U, "arqGBA was not chosen");
+        ok &= dirty_framebuffer_matches_full(1U, "the lines under arqGBA differ");
+        search_shot("choices-gba-arqgba");
+        /* With the small player on, mGBA has a third row; arqGBA, which it can't run, doesn't. */
+        choices.small = 1;
+        setup_test_framebuffer(1U, fake_framebuffer);
+        draw_screen();
+        ok &= check(!choices_opens(), "arqGBA is offered how it opens");
+        choices_step(BTN_DPAD_LEFT, "");
+        ok &= check(!choices.core && choices_opens(), "the row is not there under mGBA");
+        ok &= dirty_framebuffer_matches_full(1U, "three rows on the GBA page differ");
+        search_shot("choices-gba-opens");
+        choices_step(BTN_SOUTH, "");
+    }
 
     /* A game starts from "as its system". */
     active_system = system_on_row(&catalog, row);
@@ -3827,7 +3901,7 @@ static int run_dirty_region_render_tests(void) {
     draw_screen();
     reset_selected_text_scroll();
     fake_now_ms = 2000;
-    ok &= check(selected_text_scroll_poll_timeout((u64)-1) == 2500U,
+    ok &= check(selected_text_scroll_poll_timeout((u64)-1) == 1800U,
                 "retained marquee fixture did not rebind its deadline");
     fake_now_ms = 4500;
     ok &= check(service_selected_text_scroll(),
@@ -3912,12 +3986,12 @@ static int run_pending_launch_ui_tests(void) {
                                   0U, 0U, RG34XX_FB_WIDTH, MENU_STATUS_Y) &&
             !framebuffer_regions_equal(
                 fake_framebuffer, fake_framebuffer_reference,
-                MENU_FRAME_X, MENU_STATUS_Y,
+                MENU_FRAME_X, MENU_NOTE2_Y,
                 MENU_TOP_BAR_WIDTH, MENU_STATUS_H) &&
             framebuffer_regions_equal(
                 fake_framebuffer, fake_framebuffer_reference,
-                0U, MENU_STATUS_Y + MENU_STATUS_H, RG34XX_FB_WIDTH,
-                MENU_HELP_Y - MENU_STATUS_Y - MENU_STATUS_H) &&
+                0U, MENU_NOTE2_Y + MENU_STATUS_H, RG34XX_FB_WIDTH,
+                MENU_HELP_Y - MENU_NOTE2_Y - MENU_STATUS_H) &&
             !framebuffer_regions_equal(
                 fake_framebuffer, fake_framebuffer_reference,
                 MENU_FRAME_X, MENU_HELP_Y,
@@ -4001,13 +4075,13 @@ static int run_pending_launch_ui_tests(void) {
                                   0U, 0U, RG34XX_FB_WIDTH, MENU_STATUS_Y) &&
             !framebuffer_regions_equal(
                 fake_framebuffer, fake_framebuffer_reference,
-                MENU_FRAME_X, MENU_STATUS_Y,
+                MENU_FRAME_X, MENU_NOTE2_Y,
                 MENU_TOP_BAR_WIDTH, MENU_STATUS_H) &&
             framebuffer_regions_equal(
                 fake_framebuffer, fake_framebuffer_reference,
-                0U, MENU_STATUS_Y + MENU_STATUS_H,
+                0U, MENU_NOTE2_Y + MENU_STATUS_H,
                 RG34XX_FB_WIDTH,
-                MENU_HELP_Y - MENU_STATUS_Y - MENU_STATUS_H) &&
+                MENU_HELP_Y - MENU_NOTE2_Y - MENU_STATUS_H) &&
             !framebuffer_regions_equal(
                 fake_framebuffer, fake_framebuffer_reference,
                 MENU_FRAME_X, MENU_HELP_Y,
@@ -4133,7 +4207,7 @@ static int run_pending_launch_ui_tests(void) {
     storage_ready = 0;
     event.code = BTN_EAST;
     (void)handle_event(&event);
-    open_test_page(MENU_NODE_MANAGE_HARDWARE, MENU_NODE_MANAGE_HARDWARE_TESTER);
+    open_test_page(MENU_NODE_MANAGE_CONTROLS, MENU_NODE_MANAGE_CONTROLS_TESTER);
     BIRD_PROFILE_RENDER(PROFILE_RENDER_VIEW_CHANGE);
     draw_interactive_screen();
     reset_fake_file(FAKE_FD, 0, 0);
@@ -4145,7 +4219,7 @@ static int run_pending_launch_ui_tests(void) {
                 "launcher app bypassed replacement confirmation");
     action = handle_event(&event);
     ok &= check(action == ACTION_NONE && pending_launch.kind == PENDING_LAUNCH_TOOL &&
-                    pending_launch.index == MENU_NODE_MANAGE_HARDWARE_TESTER &&
+                    pending_launch.index == MENU_NODE_MANAGE_CONTROLS_TESTER &&
                     !pending_launch_dispatch_ready() &&
                     pending_replacement == PENDING_REPLACEMENT_NONE,
                 "confirmed tool exited before the storage acknowledgement");
@@ -4609,6 +4683,8 @@ static int run_back_and_handoff_tests(void) {
         if (menu_node[node].kind != MENU_KIND_OPEN &&
             menu_node[node].kind != MENU_KIND_POWER)
             continue;
+        if (node == MENU_NODE_MANAGE_APPEARANCE_TILES)
+            continue; /* the menu's own: it arranges Home and leaves nothing */
         snprintf(wanted, sizeof(wanted), "%02u\n", (unsigned)menu_node[node].target % 100U);
         reset_fake_file(FAKE_FD, 0, 0);
         begin_fake_file_write_capture();
@@ -4665,14 +4741,15 @@ static int note_is(const char *text) {
 /* Settings change in place: the page stays open, the file is replaced whole,
  * and nothing happens before the card is up. */
 static int run_setting_row_tests(void) {
-    enum { DISPLAY = MENU_NODE_MANAGE_HARDWARE_DISPLAY,
-           DIM = MENU_NODE_MANAGE_HARDWARE_DISPLAY_DIMMING,
-           BATTERY = MENU_NODE_MANAGE_HARDWARE_BATTERY,
-           LIMIT = MENU_NODE_MANAGE_HARDWARE_BATTERY_LIMIT,
-           PASSTHROUGH = MENU_NODE_MANAGE_HARDWARE_BATTERY_PASSTHROUGH,
-           POWER = MENU_NODE_MANAGE_HARDWARE_BATTERY_POWER,
-           SLEEP = MENU_NODE_MANAGE_HARDWARE_SLEEP,
-           AUTO = MENU_NODE_MANAGE_HARDWARE_SLEEP_AUTO };
+    enum { DISPLAY = MENU_NODE_MANAGE_SCREEN,
+           DIM = MENU_NODE_MANAGE_SCREEN_DIMMING,
+           BATTERY = MENU_NODE_MANAGE_BATTERY,
+           LIMIT = MENU_NODE_MANAGE_BATTERY_LIMIT,
+           PASSTHROUGH = MENU_NODE_MANAGE_BATTERY_PASSTHROUGH,
+           POWER = MENU_NODE_MANAGE_GAMES_POWER,
+           GAMES = MENU_NODE_MANAGE_GAMES,
+           SLEEP = MENU_NODE_MANAGE_BATTERY,
+           AUTO = MENU_NODE_MANAGE_BATTERY_AUTO };
     struct input_event event = { .type = EV_KEY, .value = 1 };
     int ok = 1;
     int action;
@@ -4683,27 +4760,27 @@ static int run_setting_row_tests(void) {
                     fake_rename_calls == 1 &&
                     strstr(fake_rename_new_path, "menu-dim") != 0 &&
                     strcmp(fake_rename_new_path, fake_rename_old_path) != 0 &&
-                    !strcmp(current_selected_text(), "MENU DIMMING  OFF") &&
-                    note_is("THE MENU STAYS LIT"),
+                    !strcmp(current_selected_text(), "DIM THE MENU  OFF") &&
+                    note_is("THE SCREEN DOESN'T DIM IN THE MENU"),
                 "Menu dimming did not turn off in place");
     action = press_row(DISPLAY, DIM, "D10");
     ok &= check(action == ACTION_NONE && !captured("D10") &&
-                    !strcmp(current_selected_text(), "MENU DIMMING  ON"),
+                    !strcmp(current_selected_text(), "DIM THE MENU  ON"),
                 "Menu dimming did not turn back on");
 
-    action = press_row(BATTERY, POWER, "");
+    action = press_row(GAMES, POWER, "");
     ok &= check(action == ACTION_NONE && captured("performance") &&
                     strstr(fake_rename_new_path, "power-mode") != 0,
                 "Power did not move from balanced to performance");
-    (void)press_row(BATTERY, POWER, "performance\n");
-    ok &= check(captured("saver") && note_is("LONGER BATTERY, NEXT GAME"),
+    (void)press_row(GAMES, POWER, "performance\n");
+    ok &= check(captured("saver") && note_is("LONGER BATTERY LIFE. APPLIES TO THE NEXT GAME"),
                 "Power did not move from performance to saver");
-    (void)press_row(BATTERY, POWER, "saver");
+    (void)press_row(GAMES, POWER, "saver");
     ok &= check(fake_rename_calls == 0 && fake_unlink_calls >= 1 &&
                     !captured("saver") && !captured("performance") &&
                     !strcmp(current_selected_text(), "POWER  BALANCED"),
                 "Power did not go back to balanced by removing its file");
-    (void)press_row(BATTERY, POWER, "turbo");
+    (void)press_row(GAMES, POWER, "turbo");
     ok &= check(captured("performance"),
                 "an unknown power mode was not read as balanced");
 
@@ -4712,26 +4789,26 @@ static int run_setting_row_tests(void) {
     open_test_page(SLEEP, AUTO);
     reset_fake_file(FAKE_FD, "", 0);
     (void)read_page_settings();
-    ok &= check(!strcmp(current_selected_text(), BIRD_RELEASE_BUILD ? "AUTO SLEEP  10 MIN" : "AUTO SLEEP  OFF"),
+    ok &= check(!strcmp(current_selected_text(), BIRD_RELEASE_BUILD ? "IDLE SLEEP  10 MIN" : "IDLE SLEEP  OFF"),
                 "Auto sleep did not start as its kind of build does");
     (void)press_row(SLEEP, AUTO, "30");
     ok &= check(captured("0") && !fake_unlink_calls &&
                     strstr(fake_rename_new_path, "auto-sleep") != 0 &&
-                    !strcmp(current_selected_text(), "AUTO SLEEP  OFF"),
+                    !strcmp(current_selected_text(), "IDLE SLEEP  OFF"),
                 "Auto sleep off was not written down");
     (void)press_row(SLEEP, AUTO, "0");
-    ok &= check(captured("5") && !strcmp(current_selected_text(), "AUTO SLEEP  5 MIN"),
+    ok &= check(captured("5") && !strcmp(current_selected_text(), "IDLE SLEEP  5 MIN"),
                 "a chosen off was not read as off");
 
     /* Left and right step through the values, both ways. */
     for (int right = 0; right < 2; right++) {
-        open_test_page(BATTERY, POWER);
+        open_test_page(GAMES, POWER);
         reset_fake_file(FAKE_FD, "", 0);
         begin_fake_file_write_capture();
         event.code = right ? BTN_DPAD_RIGHT : BTN_DPAD_LEFT;
         action = handle_event(&event);
         end_fake_file_write_capture();
-        ok &= check(action == ACTION_NONE && on_node(BATTERY, POWER) &&
+        ok &= check(action == ACTION_NONE && on_node(GAMES, POWER) &&
                         captured(right ? "performance" : "saver"),
                     "left or right did not step the setting");
     }
@@ -4739,37 +4816,37 @@ static int run_setting_row_tests(void) {
     /* Both battery settings are one record, which only the battery service's
      * reader decodes. */
     (void)press_row(BATTERY, LIMIT, "B1P");
-    ok &= check(!fake_rename_calls && note_is("BATTERY SERVICE UNAVAILABLE"),
+    ok &= check(!fake_rename_calls && note_is("CAN'T READ THE BATTERY"),
                 "a damaged battery record was overwritten");
     storage_ready = 1;
     reset_fake_file(FAKE_FD, 0, 0);
     open_test_page(BATTERY, LIMIT);
-    for (u32 i = 0U; i < 6U; i++) {
+    for (u32 i = 0U; i < 24U; i++) {
         fake_read_script[i].result = 4;
         fake_read_script[i].payload = "B1\x50\x00";
     }
-    fake_read_script_count = 6U;
+    fake_read_script_count = 24U;
     begin_fake_file_write_capture();
     (void)select_current();
     end_fake_file_write_capture();
     ok &= check(fake_write_capture_bytes >= 4U &&
                     !memcmp(fake_write_capture, "B1\x55\x00", 4U) &&
                     !strcmp(current_selected_text(), "CHARGE LIMIT  85%") &&
-                    note_is("CHARGING STOPS HERE"),
+                    note_is("CHARGING STOPS AT THIS LEVEL"),
                 "the charge limit was not saved with passthrough");
     reset_fake_file(FAKE_FD, 0, 0);
     open_test_page(BATTERY, PASSTHROUGH);
-    for (u32 i = 0U; i < 6U; i++) {
+    for (u32 i = 0U; i < 24U; i++) {
         fake_read_script[i].result = 4;
         fake_read_script[i].payload = "B1\x55\x00";
     }
-    fake_read_script_count = 6U;
+    fake_read_script_count = 24U;
     begin_fake_file_write_capture();
     (void)select_current();
     end_fake_file_write_capture();
     ok &= check(fake_write_capture_bytes >= 4U &&
                     !memcmp(fake_write_capture, "B1\x55\x01", 4U) &&
-                    !strcmp(current_selected_text(), "PASSTHROUGH  ON"),
+                    !strcmp(current_selected_text(), "BYPASS CHARGE  ON"),
                 "passthrough was not saved with the charge limit");
 
     /* The new value shows before the card is written, and a write that
@@ -4788,7 +4865,7 @@ static int run_setting_row_tests(void) {
     ok &= check(favorite_visible_at_create,
                 "a setting was written before it was drawn");
     ok &= check(note_is("SETTING NOT SAVED") &&
-                    !strcmp(current_selected_text(), "MENU DIMMING  ON"),
+                    !strcmp(current_selected_text(), "DIM THE MENU  ON"),
                 "a failed setting write was not noticed");
     ok &= dirty_framebuffer_matches_full(1U, "a failed setting differs from a full render");
 
@@ -4816,8 +4893,10 @@ static int run_setting_row_tests(void) {
     draw_screen();
     storage_ready = 1;
     reset_fake_file(FAKE_FD, "D10", 0);
+    for (u32 i = 0U; i < 3U; i++) fake_read_script[i] = (struct fake_read_step){3, "D10"};
+    fake_read_script_count = 3U;
     refresh_menu();
-    ok &= check(!strcmp(current_selected_text(), "MENU DIMMING  OFF"),
+    ok &= check(!strcmp(current_selected_text(), "DIM THE MENU  OFF"),
                 "an open settings page stayed without a value");
     ok &= dirty_framebuffer_matches_full(1U, "values that arrived differ from a full render");
 
@@ -4872,7 +4951,7 @@ static menu_mask hidden_by(const char *choices) {
 static int run_card_menu_tests(void) {
 #define ROW(name) HIDDEN_BIT(MENU_NODE_##name)
     static char padded[4096];
-    const menu_mask ports = ROW(PLAY_PORTS_PORTMASTER), saves = ROW(MANAGE_CONTENT_SAVES_IMPORT),
+    const menu_mask ports = ROW(PLAY_PORTS_PORTMASTER), saves = ROW(MANAGE_GAMES_SAVES_IMPORT),
               radios = ROW(MANAGE_NETWORK_WIFI) | ROW(MANAGE_NETWORK_BLUETOOTH) |
                        ROW(PLAY_TOGETHER);
     const struct { const char *choices; menu_mask hidden; } cards[] = {
@@ -4931,14 +5010,14 @@ static int run_card_menu_tests(void) {
     for (u32 row = 0U; row < menu_row_count; row++)
         ok &= check(menu_row[row] != MENU_NODE_MANAGE_NETWORK,
                     "a page with nothing in it is still listed");
-    open_test_page(MENU_NODE_MANAGE_CONTENT, 0U);
-    ok &= check(menu_row_count == 3U &&
-                    selected_node() == MENU_NODE_MANAGE_CONTENT_RECENT,
+    open_test_page(MENU_NODE_MANAGE_GAMES, 0U);
+    ok &= check(menu_row_count == 5U &&
+                    selected_node() == MENU_NODE_MANAGE_GAMES_POWER,
                 "Saves without Import saves is still listed");
     own_drastic = -ENOENT;
-    ok &= check(hidden_by(0) == ROW(MANAGE_CONTENT_DS3D) &&
+    ok &= check(hidden_by(0) == ROW(MANAGE_GAMES_DS3D) &&
                     strstr(fake_open_path[2], "bird-data/DraStic") &&
-                    hidden_by("bird-choices 1\nds\n") == ROW(MANAGE_CONTENT_DS3D),
+                    hidden_by("bird-choices 1\nds\n") == ROW(MANAGE_GAMES_DS3D),
                 "the DS 3D row is there without a DraStic");
     own_drastic = FAKE_FD;
     (void)hidden_by("bird-choices 1\n-bluetooth\n");
@@ -5042,49 +5121,6 @@ static int run_card_menu_tests(void) {
     ok &= check(on_node(MENU_NODE_MANAGE, MENU_NODE_LISTEN),
                 "B from a root without a tile went elsewhere");
 
-    /* Changing a tile swaps it with the tile that has the new root, and going
-     * past a root leaves that root where it was. */
-    for (u32 k = 0U; k < MENU_TILES; k++) home_tile[k] = tile[k];
-    (void)press_row(MENU_NODE_MANAGE_APPEARANCE_TILES,
-                    MENU_NODE_MANAGE_APPEARANCE_TILES_5, "");
-    ok &= check(home_tile[4] == MENU_NODE_TOOLS && home_tile[5] == MENU_NODE_CREATE &&
-                    captured("play listen read watch tools create recent manage quit") == 0 &&
-                    !strncmp(fake_write_capture,
-                             "play listen read watch tools create recent manage quit\n", 55) &&
-                    strstr(fake_rename_new_path, "home-tiles") != 0 &&
-                    !strcmp(current_selected_text(), "5  TOOLS"),
-                "a tile did not swap with the next root");
-    memcpy(tile_seen, home_tile, sizeof(tile_seen));
-    recall_home_tiles();
-    ok &= check(!memcmp(tile_seen, home_tile, sizeof(tile_seen)) &&
-                    fake_tile_word != 0x9U,
-                "a tile changed on the handheld was not remembered");
-    (void)select_current();
-    ok &= check(home_tile[4] == MENU_NODE_RECENT && home_tile[5] == MENU_NODE_TOOLS &&
-                    home_tile[6] == MENU_NODE_CREATE,
-                "going past a root moved it");
-    for (u32 i = 0U; i < 3U; i++) (void)select_current();
-    ok &= check(home_tile[4] == MENU_NODE_FAVORITES && home_tile[6] == MENU_NODE_RECENT &&
-                    home_tile[7] == MENU_NODE_MANAGE && home_tile[8] == MENU_NODE_QUIT &&
-                    root_has_no_tile(MENU_NODE_CREATE) && root_has_no_tile(MENU_NODE_COLLECTIONS),
-                "Favorites did not take the place of Create");
-    setup_test_framebuffer(1U, fake_framebuffer);
-    BIRD_PROFILE_RENDER(PROFILE_RENDER_STARTUP_FULL);
-    draw_screen();
-    (void)select_current();
-    ok &= dirty_framebuffer_matches_full(1U, "changing a tile differs from a full render");
-    /* A failed write puts all nine back. */
-    fake_rename_result = -5;
-    {
-        u8 before[MENU_TILES];
-        memcpy(before, home_tile, sizeof(before));
-        (void)select_current();
-        ok &= check(!memcmp(before, home_tile, sizeof(before)),
-                    "tiles that were not saved stayed changed");
-        recall_home_tiles();
-        ok &= check(!memcmp(before, home_tile, sizeof(before)),
-                    "tiles that were not saved were remembered");
-    }
     for (u32 k = 0U; k < MENU_TILES; k++) home_tile[k] = tile[k];
     menu_hidden = 0U;
 
@@ -5179,13 +5215,36 @@ static int run_card_menu_tests(void) {
         read_home_tiles();
         open_test_page(MENU_NODE_HOME, MENU_NODE_PLAY);
         open_add();
-        ok &= check(add_item_on_row(0U) == (ITEM_HOME | HOME_ROW_LATER),
-                    "the first tile does not offer Move later");
-        selection = 0U;
-        reset_fake_file(FAKE_FD, 0, 0);
-        fake_capture_file_writes = 1;
-        (void)choose_add();
-        ok &= check(captured("manage play quit") == 0, "moving a tile wrote another file");
+        ok &= check(add_item_on_row(0U) == (ITEM_HOME | HOME_ROW_MOVE),
+                    "a tile does not offer Move");
+        /* Picked up, carried right and put down; then with a card that can't
+         * be written, which leaves Home as it was. */
+        for (u32 broken = 0U; broken < 2U; broken++) {
+            struct input_event key = {0};
+            reset_fake_file(FAKE_FD, "play manage quit\n", 0);
+            read_home_tiles();
+            open_test_page(MENU_NODE_HOME, MENU_NODE_PLAY);
+            open_add();
+            selection = 0U;
+            reset_fake_file(FAKE_FD, 0, 0);
+            fake_capture_file_writes = 1;
+            fake_rename_result = broken ? -5 : 0;
+            (void)choose_add();
+            ok &= check(move_mode == MOVE_HOLDING && on_node(MENU_NODE_HOME, MENU_NODE_PLAY),
+                        "Move did not pick the tile up");
+            key.type = EV_KEY;
+            key.value = 1;
+            key.code = BTN_DPAD_RIGHT;
+            move_input(&key);
+            ok &= check(home_tile[1] == MENU_NODE_PLAY && selection == 1U,
+                        "the tile was not carried");
+            key.code = BTN_EAST;
+            move_input(&key);
+            ok &= check(!move_mode && home_tile[broken ? 0U : 1U] == MENU_NODE_PLAY &&
+                            (broken || captured("manage play quit") == 0),
+                        broken ? "a move that was not saved stayed" : "moving wrote another file");
+            fake_rename_result = 0;
+        }
         reset_fake_file(FAKE_FD, "play manage quit\n", 0);
         read_home_tiles();
         open_test_page(MENU_NODE_HOME, MENU_NODE_PLAY);
@@ -5202,6 +5261,24 @@ static int run_card_menu_tests(void) {
         for (u32 row = 0U; row < add_rows(); row++)
             ok &= check(add_item_on_row(row) != (ITEM_HOME | HOME_ROW_ON),
                         "Manage can be taken off Home");
+
+        /* The game on a tile is gone: Y still offers Move, and Home to take it off. */
+        {
+            struct input_event key = {.type = EV_KEY, .code = BTN_NORTH, .value = 1};
+            reset_fake_file(FAKE_FD, "play\n/storage/roms/gba/Gone.gba\tGONE\nmanage quit\n", 0);
+            read_home_tiles();
+            open_test_page(MENU_NODE_HOME, home_tile[1]);
+            (void)handle_event(&key);
+            ok &= check(view == VIEW_ADD && add_rows() == 2U &&
+                            add_item_on_row(0U) == (ITEM_HOME | HOME_ROW_MOVE) &&
+                            add_item_on_row(1U) == (ITEM_HOME | HOME_ROW_ON),
+                        "Y does nothing on a tile whose game is gone");
+            selection = 1U;
+            reset_fake_file(FAKE_FD, 0, 0);
+            fake_capture_file_writes = 1;
+            if (view == VIEW_ADD) (void)choose_add();
+            ok &= check(captured("play manage quit") == 0, "a tile whose game is gone stayed on Home");
+        }
 
         /* The writer stops where the reader does: a file of 4,094 bytes is
          * saved and read, one more byte is not written. */
@@ -5322,7 +5399,7 @@ static int run_card_menu_tests(void) {
                     "        high     0\n";
         int storage = storage_dir_fd;
         setup_test_framebuffer(1U, fake_framebuffer);
-        open_test_page(MENU_NODE_MANAGE_SYSTEM_INFORMATION, 0U);
+        open_test_page(MENU_NODE_MANAGE_SYSTEM_ABOUT, 0U);
         draw_screen();
         info_text[MENU_INFO_RESERVE][0] = 0;
         storage_dir_fd = FAKE_FD;
@@ -5330,7 +5407,7 @@ static int run_card_menu_tests(void) {
         refresh_page_info();
         storage_dir_fd = storage;
         ok &= check(!strcmp(current_selected_text(), "RAM RESERVE: 61 MB") &&
-                        note_is("KEEPS HEAVY GAMES SMOOTH"),
+                        note_is("HELPS DEMANDING GAMES RUN WELL"),
                     "the memory row did not show this handheld's reserve");
         ok &= check(strcmp(fake_open_path[fake_open_path_count - 1U],
                            "../proc/zoneinfo") == 0,
@@ -5340,26 +5417,26 @@ static int run_card_menu_tests(void) {
         fake_create_calls = 0U;
         ok &= check(select_current() == ACTION_NONE && !fake_rename_calls &&
                         pending_launch.kind == PENDING_LAUNCH_NONE &&
-                        menu_page == MENU_NODE_MANAGE_SYSTEM_INFORMATION,
+                        menu_page == MENU_NODE_MANAGE_SYSTEM_ABOUT,
                     "pressing the memory row did something");
     }
 
     /* The second slot: what the card there holds, or why nothing shows. */
     {
         static const struct { const char *file, *row, *note; } said[] = {
-            { "", "CARD 2: NONE", "PUT IN A CARD WITH GAMES" },
-            { "reading\n", "CARD 2: READING", "ITS GAMES APPEAR BY THEMSELVES" },
-            { "files 1234\n", "CARD 2: 1234 FILES", "IN THE LISTS WITH CARD 1" },
-            { "some 7\n", "CARD 2: 7 FILES", "SOME LEFT OUT, SEE REPORT.TXT" },
+            { "", "CARD 2: NONE", "INSERT A CARD WITH GAMES" },
+            { "reading\n", "CARD 2: READING", "ITS GAMES WILL APPEAR SOON" },
+            { "files 1234\n", "CARD 2: 1234 FILES", "LISTED WITH CARD 1'S FILES" },
+            { "some 7\n", "CARD 2: 7 FILES", "SOME SKIPPED. SEE REPORT.TXT" },
             { "format\n", "CARD 2: UNREADABLE", "NEEDS EXFAT, FAT32 OR EXT4" },
-            { "a word of a later build\n", "CARD 2: NONE", "PUT IN A CARD WITH GAMES" },
-            { "files 123456789\n", "CARD 2: FILES", "IN THE LISTS WITH CARD 1" },
+            { "a word of a later build\n", "CARD 2: NONE", "INSERT A CARD WITH GAMES" },
+            { "files 123456789\n", "CARD 2: FILES", "LISTED WITH CARD 1'S FILES" },
         };
         int storage = storage_dir_fd, watch = catalog_watch_fd;
         _Alignas(8) char bytes[sizeof(struct inotify_event) + 16U] = {0};
         struct inotify_event *event = (struct inotify_event *)bytes;
         setup_test_framebuffer(1U, fake_framebuffer);
-        open_test_page(MENU_NODE_MANAGE_STORAGE, 0U);
+        open_test_page(MENU_NODE_MANAGE_SYSTEM_STORAGE, 0U);
         draw_screen();
         storage_dir_fd = FAKE_FD;
         for (u32 i = 0U; i < sizeof(said) / sizeof(said[0]); i++) {
@@ -5396,11 +5473,11 @@ static int run_card_menu_tests(void) {
         open_test_page(MENU_NODE_HOME, 0U);
         catalog.system_count = 0U;
         catalog_load_result = CATALOG_LOAD_MISSING;
-        ok &= check(!note_is("PUT GAMES IN ROMS ON A PC"), "said before the card was read");
+        ok &= check(!note_is("COPY GAMES INTO THE ROMS FOLDER"), "said before the card was read");
         catalog_load_result = CATALOG_LOAD_ADOPTED;
-        ok &= check(note_is("PUT GAMES IN ROMS ON A PC"), "an empty card says nothing");
+        ok &= check(note_is("COPY GAMES INTO THE ROMS FOLDER"), "an empty card says nothing");
         catalog.system_count = 1U;
-        ok &= check(!note_is("PUT GAMES IN ROMS ON A PC"), "said on a card with games");
+        ok &= check(!note_is("COPY GAMES INTO THE ROMS FOLDER"), "said on a card with games");
         catalog.system_count = systems;
         catalog_load_result = result;
     }
@@ -5466,7 +5543,10 @@ static int run_place_favorite_tests(void) {
 
     /* Settings and the roots are not favorites. */
     open_test_page(MENU_NODE_HOME, 0U);
-    mark_favorite();
+    mark_favorite(); /* on a tile, row 0 picks it up */
+    ok &= check(move_mode == MOVE_HOLDING, "Y then A on a tile did not pick it up");
+    move_mark(0);
+    move_mode = MOVE_NONE;
     open_test_page(MENU_NODE_MANAGE_NETWORK, 0U);
     mark_favorite();
     ok &= check(favorite_rows() == 5U, "a root or a setting became a favorite");
@@ -5567,7 +5647,7 @@ static int run_unlock_code_tests(void) {
     int ok = 1;
 
     menu_lock = 0U;
-    open_test_page(MENU_NODE_MANAGE_SYSTEM, MENU_NODE_MANAGE_SYSTEM_CODE);
+    open_test_page(MENU_NODE_MANAGE_SYSTEM_MENULOCK, MENU_NODE_MANAGE_SYSTEM_MENULOCK_CODE);
     reset_fake_file(-ENOENT, 0, 0);
     (void)select_current();
     ok &= check(code_state == CODE_NEW, "A on an unset code did not ask for one");
@@ -5660,7 +5740,7 @@ static int run_menu_lock_tests(void) {
     /* Recent can name what is locked. A does nothing, and Y is gone. */
     view = VIEW_RECENT;
     selection = 0U;
-    recent_items[0] = ITEM_NODE | MENU_NODE_MANAGE_HARDWARE_TESTER;
+    recent_items[0] = ITEM_NODE | MENU_NODE_MANAGE_CONTROLS_TESTER;
     recent_count = 1U;
     ok &= check(select_current() == ACTION_NONE && !selected_action() &&
                     !selected_can_be_favorite(),
@@ -5727,16 +5807,16 @@ static int run_help_width_tests(void) {
 
 static int run_menu_tree_tests(void) {
     static const char *const home[MENU_TILES] = {
-        "PLAY", "LISTEN", "READ", "WATCH", "CREATE", "TOOLS", "RECENT", "MANAGE", "QUIT"};
+        "PLAY", "LISTEN", "READ", "WATCH", "CREATE", "TOOLS", "RECENT", "SETTINGS", "QUIT"};
     static const struct { u32 page, node; int action; const char *published; } app[] = {
         {MENU_NODE_PLAY_PORTS, MENU_NODE_PLAY_PORTS_PORTMASTER, ACTION_PORTMASTER, "12\n"},
-        {MENU_NODE_MANAGE_HARDWARE, MENU_NODE_MANAGE_HARDWARE_TESTER, ACTION_INPUT_TESTER, "15\n"},
-        {MENU_NODE_MANAGE_SOFTWARE, MENU_NODE_MANAGE_SOFTWARE_UPDATES, ACTION_UPDATE, "17\n"},
+        {MENU_NODE_MANAGE_CONTROLS, MENU_NODE_MANAGE_CONTROLS_TESTER, ACTION_INPUT_TESTER, "15\n"},
+        {MENU_NODE_MANAGE_SYSTEM, MENU_NODE_MANAGE_SYSTEM_UPDATES, ACTION_UPDATE, "17\n"},
         {MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_BLUETOOTH, ACTION_BLUETOOTH, "18\n"},
-        {MENU_NODE_MANAGE_CONTENT_SAVES, MENU_NODE_MANAGE_CONTENT_SAVES_IMPORT, ACTION_IMPORT_SAVES, "19\n"},
-        {MENU_NODE_MANAGE_SYSTEM_DIAGNOSTICS, MENU_NODE_MANAGE_SYSTEM_DIAGNOSTICS_REPORT, ACTION_PROBLEM_REPORT, "20\n"},
+        {MENU_NODE_MANAGE_GAMES_SAVES, MENU_NODE_MANAGE_GAMES_SAVES_IMPORT, ACTION_IMPORT_SAVES, "19\n"},
+        {MENU_NODE_MANAGE_SYSTEM, MENU_NODE_MANAGE_SYSTEM_REPORT, ACTION_PROBLEM_REPORT, "20\n"},
         {MENU_NODE_MANAGE_NETWORK, MENU_NODE_MANAGE_NETWORK_WIFI, ACTION_WIFI, "21\n"},
-        {MENU_NODE_MANAGE_SYSTEM_INFORMATION, MENU_NODE_MANAGE_SYSTEM_INFORMATION_LICENSES, ACTION_LICENSES, "24\n"},
+        {MENU_NODE_MANAGE_SYSTEM_ABOUT, MENU_NODE_MANAGE_SYSTEM_ABOUT_LICENSES, ACTION_LICENSES, "24\n"},
         {MENU_NODE_PLAY, MENU_NODE_PLAY_TOGETHER, ACTION_TOGETHER, "25\n"},
         {MENU_NODE_QUIT, MENU_NODE_QUIT_SLEEP, ACTION_SLEEP, "22\n"},
         {MENU_NODE_QUIT, MENU_NODE_QUIT_RESTART, ACTION_REBOOT, "14\n"},
@@ -6902,8 +6982,8 @@ static int run_profile_tests(void) {
 
     /* The app path performs a real atomic resume write. It too must happen
      * only after the confirmation footer has visibly cleared. */
-    setup_navigation_test(&batch, TEST_PAGE(MENU_NODE_MANAGE_HARDWARE));
-    open_test_page(MENU_NODE_MANAGE_HARDWARE, MENU_NODE_MANAGE_HARDWARE_TESTER);
+    setup_navigation_test(&batch, TEST_PAGE(MENU_NODE_MANAGE_CONTROLS));
+    open_test_page(MENU_NODE_MANAGE_CONTROLS, MENU_NODE_MANAGE_CONTROLS_TESTER);
     storage_ready = 1;
     pending_launch.kind = PENDING_LAUNCH_GAME;
     pending_launch.index = catalog_system_first(0U);
@@ -7381,6 +7461,38 @@ static int run_card_catalog_tests(void) {
         ok &= check(catalog.pool == pool &&
                         fake_payload_offset == CATALOG_BINARY_HEADER_BYTES,
                     "an unchanged list was read whole");
+
+        /* A new list while a row is held: the move is over first, what was
+         * held is back in its place and nothing is written. */
+        {
+            u32 first, second;
+            host_load_catalog_bytes(card, card_bytes);
+            clear_favorites();
+            favorite_places[0] = ITEM_SYSTEM | 0U;
+            favorite_places[1] = ITEM_SYSTEM | 1U;
+            favorite_place_count = 2U;
+            first = favorite_places[0];
+            second = favorite_places[1];
+            view = VIEW_FAVORITES;
+            selection = 0U;
+            move_start(1);
+            struct input_event down = { .type = EV_KEY, .code = BTN_DPAD_DOWN, .value = 1 };
+            move_input(&down);
+            ok &= check(move_mode == MOVE_HOLDING && favorite_places[1] == first,
+                        "the row was not held and carried");
+            reset_fake_file(FAKE_FD, 0, 0);
+            fake_payload = grown;
+            fake_payload_bytes = grown_bytes;
+            fake_rename_new_path[0] = 0;
+            refresh_card_catalog();
+            ok &= check(!move_mode && catalog.entry_count == 8U && favorite_places[0] == first &&
+                            favorite_places[1] == second && !fake_rename_new_path[0],
+                        "a new list found a row still held");
+            clear_favorites();
+            view = VIEW_GAMES;
+            selection = 2U;
+            pool = catalog.pool;
+        }
 
         /* Recent and Favorites follow by path as well. */
         host_load_catalog_bytes(card, card_bytes);

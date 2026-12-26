@@ -7,9 +7,9 @@ Left and Right go to the next one, A opens it, Menu shows a present that A opens
 
 ## For the grown-up
 
-1. Choose it under **Manage > Appearance > Themes**. Unlocked, the menu looks and works as before: that is your side of it.
+1. Choose it under **Settings > Appearance > Themes**. Unlocked, the menu looks and works as before: that is your side of it.
 2. Press **Y** on the games, music, books or films the child may have. That makes them favorites.
-3. Turn **Manage > Appearance > Menu sound** to Clicks if you want it to make sounds. It is off on a new card.
+3. Turn **Settings > Screen & sound > Menu sound** to Clicks if you want it to make sounds. It is off on a new card.
 4. **Hold L1, L2, R1 and R2 and press Select.** Now it is the child's. The same buttons give you the menu back.
 
 It is the menu's own [lock](../../docs/MENU.md#locking-the-menu), with no second one: Kids or Kiosk, the child sees the
@@ -26,7 +26,7 @@ same pond with the favorites. The lock's unlock code works too, and is asked for
 | B | Back out of a system or an album. On the child's own list, a hop |
 | Y, Start, Menu, Select | A hop and a peep |
 
-Nothing under Manage opens, nothing is added, removed or changed, and there is no Quit. The list goes round, so there is no
+Nothing under Settings opens, nothing is added, removed or changed, and there is no Quit. The list goes round, so there is no
 end to get stuck at. While something is still loading, every button just hops, so pressing A again does not cancel it.
 The power button sleeps and wakes as always.
 
@@ -38,7 +38,7 @@ and the DS's own menus are closed by the lock only once a build carries that par
 
 Ten friends: frog, fish, turtle, snail, owl, bee, whale, hedgehog, crab and ladybird. Which one stands for a thing follows
 from its name, so a child can learn that the whale is the music. In a list of ten or fewer each has its own. A game without
-artwork is therefore as recognisable as one with it. A game with a [picture](../../docs/SCRAPER.md) shows the picture, with
+artwork is therefore as recognizable as one with it. A game with a [picture](../../docs/SCRAPER.md) shows the picture, with
 its friend in the corner. A music note, a book or a play sign marks what is not a game, and two cushions behind mark a place
 with more inside. The name is written below, small, for the grown-up.
 
@@ -57,7 +57,7 @@ The last study is about touch screens, not buttons.
 
 ## Calm
 
-Soft colours on a light ground. Nothing moves unless a button was pressed, and it stops within a fifth of a second. No
+Soft colors on a light ground. Nothing moves unless a button was pressed, and it stops within a fifth of a second. No
 flashing. The sounds are short round notes with a soft start and a small peep, all quiet, made from numbers in
 [`tools/look/sounds.py`](../../tools/look/sounds.py).
 
@@ -97,5 +97,5 @@ sh kernel/rocknix/tests/test-duckling.sh
 sh tools/look/build.sh duckling /tmp/g -DLOOK_GUEST     # then tools/frontend/check.py with plans uaa=22 uaua=11
 ```
 
-**Owed:** the start times and drawing cost on a handheld (in the themes' joint trial), a look at the colours and sounds on
+**Owed:** the start times and drawing cost on a handheld (in the themes' joint trial), a look at the colors and sounds on
 the panel and speaker, and a real child with a grown-up beside them.

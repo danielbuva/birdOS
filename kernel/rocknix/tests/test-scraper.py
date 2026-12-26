@@ -3,7 +3,9 @@
 of our own, going on after cuts, and what frontends read. No real network.
 
 BIRD_SCRAPER="qemu-aarch64-static OUT/bin/scraper" tests a finished package's program."""
+import base64
 import http.server
+import json
 import importlib.util
 import os
 import pathlib
@@ -13,6 +15,7 @@ import signal
 import ssl
 import struct
 import subprocess
+from host_wait import process_communicate
 import sys
 import tempfile
 import threading
@@ -33,9 +36,9 @@ if sys.platform != "linux" or not CC:
     sys.exit(77)
 with tempfile.TemporaryDirectory() as probe:
     source = pathlib.Path(probe, "x.c")
-    source.write_text("#include <curl/curl.h>\n#include <png.h>\n#include <zlib.h>\nint main(void){return !curl_version();}\n")
-    if subprocess.run([CC, source, "-o", pathlib.Path(probe, "x"), "-lcurl", "-lpng", "-lz"], capture_output=True).returncode:
-        print("SKIP: the scraper needs the development files of curl, libpng and zlib")
+    source.write_text("#include <curl/curl.h>\n#include <png.h>\n#include <zlib.h>\n#include <stdio.h>\n#include <jpeglib.h>\nint main(void){return !curl_version();}\n")
+    if subprocess.run([CC, source, "-o", pathlib.Path(probe, "x"), "-lcurl", "-lpng", "-ljpeg", "-lz"], capture_output=True).returncode:
+        print("SKIP: the scraper needs the development files of curl, libpng, libjpeg and zlib")
         sys.exit(77)
 
 
@@ -66,12 +69,40 @@ def color_of(name):
     return value & 255, value >> 8 & 255, value >> 16 & 255
 
 
+SERVICES = ("adb.arcadeitalia.net", "id.twitch.tv", "api.igdb.com", "images.igdb.com",
+            "www.steamgriddb.com", "cdn.example")
+JPEG = base64.b64decode(
+    "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAIBAQEBAQIBAQECAgICAgQDAgICAgUEBAMEBgUGBgYFBgYGBwkIBgcJBwYGCAsICQoK"
+    "CgoKBggLDAsKDAkKCgr/2wBDAQICAgICAgUDAwUKBwYHCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoK"
+    "CgoKCgoKCgr/wAARCAEsAMgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUF"
+    "BAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVW"
+    "V1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi"
+    "4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAEC"
+    "AxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVm"
+    "Z2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq"
+    "8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDzeiiivw8/hsKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiig"
+    "AooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooo"
+    "oAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKK"
+    "KKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAC"
+    "iiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiig"
+    "AooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooo"
+    "oAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKK"
+    "KKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAC"
+    "iiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiig"
+    "AooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooo"
+    "oAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKK"
+    "KKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKAC"
+    "iiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiig"
+    "AooooAKKKKACiiigAooooAKKKKACiiigAooooAKKKKACiiigAooooA//2Q==")
+
+
 class Server(http.server.ThreadingHTTPServer):
     daemon_threads = True
 
     def __init__(self):
         super().__init__(("127.0.0.1", 0), Handler)
         self.asked, self.special, self.delay, self.empty = [], {}, 0.0, False
+        self.services, self.sent = None, []      # the sources that are asked game by game
         self.lock = threading.Lock()
         threading.Thread(target=self.serve_forever, args=(0.02,), daemon=True).start()
 
@@ -85,8 +116,24 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def log_message(self, *_):
         pass
 
+    def service(self, path, body):
+        """(status, bytes) from the test's own stand-in for a source."""
+        with self.server.lock:
+            self.server.asked.append(path)
+            self.server.sent.append((path, dict(self.headers), body))
+        status, data = self.server.services(path, body)
+        self.send_response(status)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def do_POST(self):
+        self.service(urllib.parse.unquote(self.path), self.rfile.read(int(self.headers["Content-Length"])).decode())
+
     def do_GET(self):
         path = urllib.parse.unquote(self.path)
+        if path.split("/")[1] in SERVICES:
+            return self.service(path, "")
         name = path.rsplit("/", 1)[1][:-4]
         with self.server.lock:
             self.server.asked.append(path)
@@ -118,11 +165,11 @@ class Scraper(unittest.TestCase):
     def setUpClass(cls):
         cls.tools = pathlib.Path(tempfile.mkdtemp())
         flags = ["-std=gnu11", "-O1", "-g", "-Wall", "-Wextra", "-Werror", "-Wno-parentheses", "-Wno-unused-function",
-                 "-I", str(KIT), "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined"]
+                 "-I", str(KIT), "-I", str(ROOT / "tools/phone"), "-fsanitize=address,undefined", "-fno-sanitize-recover=undefined"]
         cls.program = cls.tools / "bird-scraper"
         cls.command = os.environ.get("BIRD_SCRAPER", str(cls.program)).split()
         sources = [APP / "bird-scraper.c", KIT / "bird-kit.c", KIT / "qrcodegen.c"]
-        libraries = ["-lcurl", "-lpng", "-lz", "-lm", "-lpthread"]
+        libraries = ["-lcurl", "-lpng", "-ljpeg", "-lz", "-lm", "-lpthread"]
         built = subprocess.run([CC, *flags, "-o", cls.program, *sources, *libraries], capture_output=True, text=True)
         if built.returncode and "sanitize" not in built.stderr and "asan" not in built.stderr:
             raise AssertionError(built.stderr)
@@ -204,13 +251,41 @@ class Scraper(unittest.TestCase):
                 systems.append((system, entries))
         (self.state / "library.catalog").write_bytes(catalog.render_binary(systems, []))
 
+    def home(self):
+        (self.folder / "home").mkdir(exist_ok=True)
+        return self.folder / "home"
+
+    def settings(self, **wanted):
+        (self.home() / "settings").write_text("".join(f"{k} {v}\n" for k, v in wanted.items()))
+
+    def accounts(self, **wanted):
+        (self.home() / "accounts").write_text("".join(f"{k}={v}\n" for k, v in wanted.items()))
+
+    def presses(self, app, *names):
+        for name in names:
+            app.press(name, settle=0.3)
+
+    def about_text(self, system, file):
+        data = (self.files / f"{system}.pix").read_bytes()
+        key = fnv(f"/storage/roms/{system}/{file}")
+        for slot in "ab":
+            table = self.files / f"{system}.{slot}"
+            if table.exists():
+                for row in ENTRY.iter_unpack(table.read_bytes()[HEAD.size:]):
+                    about = ENTRY.unpack(ENTRY.pack(*row))[-1]
+                    if row[0] == key and about:
+                        return data[about * 512 + 112:(about + 1) * 512].split(b"\0")[0].decode()
+        return ""
+
     def start(self, env=None, argument=None, **options):
         return try_app.App(self.command + ([argument] if argument else []), env={**(env or {}),
             "BIRD_ROMS": str(self.roms), "BIRD_FILES": str(self.files), "BIRD_STATE": str(self.state),
             "BIRD_PHONE": str(self.folder / "phone"), "BIRD_STAY_AWAKE": str(self.folder / "awake"),
             "BIRD_WIFI_SCREEN": str(self.folder / "wifi-screen"), "ASAN_OPTIONS": "detect_leaks=0",
             "BIRD_PICTURE_INDEX": str(self.index), "no_proxy": "127.0.0.1",
-            "BIRD_PICTURE_HOST": f"{self.scheme}://127.0.0.1:{self.server.server_port}"},
+            "BIRD_PICTURE_HOST": f"{self.scheme}://127.0.0.1:{self.server.server_port}",
+            "BIRD_SOURCE_HOST": f"{self.scheme}://127.0.0.1:{self.server.server_port}",
+            "HOME": str(self.home()), "BIRD_SCRAPER_FORM": str(self.folder / "form"), **(env or {})},
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, **options)
 
     def leave(self, app):
@@ -372,13 +447,16 @@ class Scraper(unittest.TestCase):
         self.assertFalse(any(app.pixels()))
         app.end()
 
-    def test_y_turns_it_off_and_on(self):
+    def test_settings_turn_the_automatic_fetch_off_and_on(self):
         self.games({"SNES": {"Chrono Trigger (USA).sfc": b"x"}})
         app = self.start(env=self.by_itself())
         self.finished(app)
+        self.presses(app, "start", *["down"] * 7)
         for wanted in ("off\n", "on\n"):
-            app.press("y", settle=0.5)
-            self.assertEqual((self.folder / "home/auto").read_text(), wanted)
+            self.presses(app, "a")
+            self.assertEqual((self.home() / "auto").read_text(), wanted)
+        self.presses(app, "b")
+        self.finished(app)
         self.leave(app)
 
     # ---- matching ----
@@ -450,7 +528,7 @@ class Scraper(unittest.TestCase):
         self.clip_run(env)
         self.assertEqual(self.filmed(), [])
         self.assertFalse((self.files / "clips").exists())
-        (self.state / "game-clips").write_text("on\n")
+        (self.state / "pictures").write_text("video\n")
         self.clip_run(env, ["Chrono Trigger (USA).sfc"])
         data = self.clip("Chrono Trigger (USA).sfc").read_bytes()
         self.assertEqual(data[:8], b"BIRDCLP1")
@@ -477,7 +555,7 @@ class Scraper(unittest.TestCase):
         videos.mkdir(parents=True)
         subprocess.run([ffmpeg, "-v", "error", "-f", "lavfi", "-i", "testsrc=size=320x240:rate=30:duration=2",
                         "-pix_fmt", "yuv420p", videos / "Contra.mp4"], check=True)
-        (self.state / "game-clips").write_text("on\n")
+        (self.state / "pictures").write_text("video\n")
         self.clip_run({"BIRD_PLAYER": mpv}, ["Contra.sfc"])
         data = self.clip("Contra.sfc").read_bytes()
         width, height, fps, frames = struct.unpack_from("<HHHH", data, 8)
@@ -560,18 +638,160 @@ class Scraper(unittest.TestCase):
         self.assertEqual(len(self.server.asked), asked)
 
     def test_screenshots_switched(self):
-        """Select turns them on from the finished screen, and they arrive."""
+        """Turned on in the settings, they arrive."""
         self.games({"SNES": {"Chrono Trigger (USA).sfc": b"1"}})
         home = self.folder / "home"
         home.mkdir()
         app = self.start(env={"HOME": str(home)})
         self.finished(app)
-        app.press("select")
+        self.presses(app, "start", "down", "down", "a", "b")
         self.until(lambda: (self.files / "SNES.snap.pix").exists() and self.table("SNES.snap")[0])
         self.finished(app)
         self.leave(app)
         self.assertEqual((home / "shots").read_text(), "on\n")
         self.assertTrue(self.table("SNES.snap")[0][fnv("/storage/roms/SNES/Chrono Trigger (USA).sfc")][2])
+
+    # ---- settings and the other sources (docs/SCRAPER.md#sources) ----
+
+    def arcade(self, path, body):
+        if path.startswith("/cdn.example/"):
+            return 200, png(300, 400, (30, 60, 200))
+        name = path.rsplit("game_name=", 1)[1]
+        if name != "mystery":
+            return 200, b'{"release":6,"result":[]}'
+        return 200, json.dumps({"release": 6, "result": [{
+            "game_name": name, "url_image_flyer": f"{self.address()}/cdn.example/mystery.png",
+            "history": "A caf\u00e9 game \u2013 with a \"cat\".", "history_copyright_short": "(c) Someone"}]}).encode()
+
+    def address(self):
+        return f"{self.scheme}://127.0.0.1:{self.server.server_port}"
+
+    def test_arcade_database_fills_what_libretro_lacks(self):
+        self.games({"FBNEO": {"mystery.zip": b"x", "nobody.zip": b"x"}})
+        self.settings(about="on")
+        self.server.services = self.arcade
+        result = self.run_once()
+        self.assertEqual((result["with"], result["without"], result["failed"]), ("1", "1", "0"))
+        self.assertEqual(self.picture("FBNEO", "mystery.zip")[:2], (204, 272))
+        self.assertEqual(self.about_text("FBNEO", "mystery.zip"), 'A cafe game - with a "cat". (c) Someone')
+        asked = len(self.server.asked)
+        self.run_once()                 # neither is asked about again
+        self.assertEqual(len(self.server.asked), asked)
+        self.assertEqual(self.about_text("FBNEO", "mystery.zip"), 'A cafe game - with a "cat". (c) Someone')
+
+    def igdb(self, path, body):
+        if path == "/id.twitch.tv/oauth2/token":
+            return 200, b'{"access_token":"tok123","expires_in":5000000}'
+        if path == "/api.igdb.com/v4/games":
+            return 200, json.dumps([
+                {"id": 1, "name": "Homebrew Thing II", "cover": {"id": 8, "image_id": "wrong"}},
+                {"id": 2, "name": "Homebrew Thing", "summary": "Small.", "cover": {"id": 9, "image_id": "co1"}}]).encode()
+        return 200, JPEG
+
+    def test_igdb_with_the_persons_own_sign_in(self):
+        self.games({"SNES": {"Homebrew Thing (World).sfc": b"x"}})
+        self.accounts(igdb_id="myid", igdb_secret="s3cret&more")
+        self.settings(about="on")
+        self.server.services = self.igdb
+        app = self.start()
+        self.finished(app)
+        app.press("b")
+        out, err = app.process.communicate(timeout=20)
+        app.end()
+        self.assertNotIn("s3cret", out + err)
+        picture = self.picture("SNES", "Homebrew Thing (World).sfc")
+        self.assertEqual(picture[:2], (181, 272))
+        for got, wanted in zip(picture[2], (30, 160, 60)):
+            self.assertLessEqual(abs(got - wanted), 12)
+        self.assertEqual(self.about_text("SNES", "Homebrew Thing (World).sfc"), "Small.")
+        self.assertIn("/images.igdb.com/igdb/image/upload/t_cover_big/co1.jpg", self.server.asked)
+        token, games = (next(s for s in self.server.sent if s[0] == p) for p in
+                        ("/id.twitch.tv/oauth2/token", "/api.igdb.com/v4/games"))
+        self.assertIn("client_secret=s3cret%26more", token[2])
+        self.assertEqual((games[1]["Client-ID"], games[1]["Authorization"]), ("myid", "Bearer tok123"))
+        self.assertIn('search "Homebrew Thing"', games[2])
+        self.assertIn("platforms = (19)", games[2])
+
+    def test_a_description_keeps_the_picture_and_the_facts(self):
+        self.games({"SNES": {"Chrono Trigger (USA).sfc": b"x"}})
+        self.accounts(igdb_id="myid", igdb_secret="mine")
+        self.settings(about="on", system="N64")        # a system that left the card: all of them
+
+        def answers(path, body):
+            if path == "/api.igdb.com/v4/games":
+                return 200, b'[{"name":"Chrono Trigger","summary":"Time."}]'
+            return self.igdb(path, body)
+
+        self.server.services = answers
+        for _ in range(2):
+            self.run_once()
+            self.assertColor(self.picture("SNES", "Chrono Trigger (USA).sfc"), "Chrono Trigger (USA)")
+            self.assertEqual(self.about_text("SNES", "Chrono Trigger (USA).sfc"), "Time.")
+        self.assertIn(b"Role-playing", (self.files / "SNES.pix").read_bytes()[-512:])
+
+    def test_steamgriddb_and_a_key_it_turns_down(self):
+        self.games({"SNES": {"Homebrew Thing.sfc": b"x"}})
+        self.accounts(steamgriddb_key="k3y")
+
+        def answers(path, body):
+            if "/search/autocomplete/" in path:
+                return 200, b'{"success":true,"data":[{"id":7,"name":"Homebrew Thing"}]}'
+            if "/grids/game/7" in path:
+                return 200, json.dumps({"success": True, "data": [
+                    {"url": f"{self.address()}/cdn.example/g.png"}]}).encode()
+            return 200, png(600, 900, (200, 200, 30))
+
+        self.server.services = answers
+        self.assertEqual(self.run_once()["with"], "1")
+        self.games({"SNES": {"Homebrew Thing.sfc": b"x", "Another One.sfc": b"x"}})
+        self.server.services = lambda path, body: (401, b"{}")
+        result = self.run_once()
+        self.assertEqual((result["with"], result["failed"]), ("1", "1"))     # not settled: asked again later
+        self.assertTrue((self.home() / "steamgriddb.refused").exists())
+
+    def test_a_source_moved_above_libretro_is_asked_first(self):
+        self.games({"FBNEO": {"mystery.zip": b"x"}, "SNES": {"Chrono Trigger (USA).sfc": b"x"}})
+        self.settings(sources="arcade libretro")
+        self.server.services = self.arcade
+        self.run_once()
+        self.assertTrue(any("adb.arcadeitalia" in p for p in self.server.asked))
+        self.assertColor(self.picture("SNES", "Chrono Trigger (USA).sfc"), "Chrono Trigger (USA)")
+
+    def test_moving_and_turning_off_sources(self):
+        self.games({"SNES": {"Chrono Trigger (USA).sfc": b"x"}})
+        app = self.start()
+        self.finished(app)
+        self.presses(app, "start", "a", "a", "down", "down", "a")         # libretro, two places down
+        self.presses(app, "y")                                            # and off
+        self.presses(app, "b", "b")
+        time.sleep(0.5)
+        self.leave(app)
+        self.assertIn("sources screenscraper thegamesdb -libretro arcade igdb steamgriddb\n",
+                      (self.home() / "settings").read_text())
+
+    def test_signing_in_by_phone(self):
+        self.games({"SNES": {"Chrono Trigger (USA).sfc": b"x"}})
+        self.phone(f'if [ "$1" = form ]; then cp "$2" {self.folder}/form-shown; echo "page 10.0.0.2 ABCD locked"; '
+                   'printf "answers\\na\\tmyid\\nb\\tmysecret\\n"; else echo ready 10.0.0.2 locked; cat >/dev/null; fi')
+        app = self.start()
+        self.finished(app)
+        self.presses(app, "start", "a", "down", "down", "down", "down", "a", "a")
+        self.until(lambda: (self.home() / "accounts").exists())
+        self.assertEqual((self.home() / "accounts").read_text(), "igdb_id=myid\nigdb_secret=mysecret\n")
+        self.assertEqual((self.home() / "accounts").stat().st_mode & 0o777, 0o600)
+        self.assertIn("secret\tb\tClient Secret", (self.folder / "form-shown").read_text())
+        self.presses(app, "b", "b")
+        self.finished(app)
+        self.leave(app)
+
+    def test_box_art_off_and_one_system(self):
+        self.games({"SNES": {"Chrono Trigger (USA).sfc": b"x"}, "FC": {"Contra (USA).nes": b"x"}})
+        self.settings(system="FC")
+        self.assertEqual(self.run_once()["games"], "1")
+        self.assertFalse((self.files / "SNES.pix").exists())
+        self.settings(boxart="off")
+        self.run_once()
+        self.assertIsNone(self.picture("SNES", "Chrono Trigger (USA).sfc"))
 
     def test_details(self):
         """They need no network and no picture, and a picture that comes later keeps them."""
@@ -749,7 +969,7 @@ class Scraper(unittest.TestCase):
             app = self.start()
             time.sleep(pause)
             app.process.kill()
-            app.process.communicate()
+            process_communicate(app.process, "killed scraper fixture output")
             app.end()
             self.check_all()
         self.server.delay = 0

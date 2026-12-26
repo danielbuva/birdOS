@@ -1,33 +1,37 @@
 # Library index: any card, any files
 
-Why it changed: the launcher's catalogue used to be generated from one card on
+How the menu finds the games, music, videos and books on any card without slowing down the start.
+
+Why it changed: the launcher's catalog used to be generated from one card on
 a Mac and compiled into the launcher, so the menu only ever showed that card's
 files. That kept boot fast (no scan, browse before storage mounts), but a
 different card showed the wrong library until someone rebuilt the launcher.
 
-Now the library belongs to the card. The compiled catalogue stays as the
-zero-cost fast path; the card carries its own catalogue that the launcher adopts
+Now the library belongs to the card. The compiled catalog stays as the
+zero-cost fast path; the card carries its own catalog that the launcher adopts
 when it differs.
 
 ## Pieces
 
 | Piece | Where | Runs |
 |---|---|---|
-| Catalogue model, display names, binary format | `generate-launcher-catalog.py` (`render_binary`, `build_tables`) | build time and on device |
-| Indexer: sort files into birdOS folders, incremental scan, write catalogue | `bird-library-index.py` | on device in the background, or on a Mac against a mounted card |
+| Catalog model, display names, binary format | `generate-launcher-catalog.py` (`render_binary`, `build_tables`) | build time and on device |
+| Indexer: sort files into birdOS folders, incremental scan, write catalog | `bird-library-index.py` | on device in the background, or on a Mac against a mounted card |
 | Loader: read, bounds-check, swap tables | `launcher/bird-launcher.c` (`catalog_load_runtime_once`, `adopt_card_catalog_after_storage`, `refresh_card_catalog`) | launcher |
 | Background start | `kernel/rocknix/stock-root/supervisor.sh` (`start_library_index`) | once per boot |
 | After PortMaster | `supervisor.sh` (`run_portmaster`) | before the menu returns, only if the names in `ROMS/Ports` changed |
 
 Files on the card (`BIRD-DATA`, seen as `/storage/bird-data` on device):
 
-- `Bird/state/library.catalog`: the runtime catalogue (binary, written atomically).
+- `Bird/state/library.catalog`: the runtime catalog (binary, written atomically).
 - `Bird/library/index-state.json` stores per-folder mtimes, matching names and
-  the identity of the catalogue produced from them.
+  the identity of the catalog produced from them.
 - `Bird/library/inventory.tsv`: the card's list as text.
 - `Bird/library/report.txt`: last summary, files it could not place, conflicts.
 - `Bird/library/moves.tsv`: every rename the indexer made (from, to), for undo.
-- `Bird/library/keep-layout`: create it to stop the indexer moving anything.
+- `Bird/library/same-name/NDS/`: a file for each save name that several different DS games would share, with a line for where each of them lies ([SECOND_CARD](SECOND_CARD.md#saves)).
+- `Bird/library/keep-layout`: create it to stop the indexer moving anything. Folders of other names are then
+  [shown where they lie](#folders-that-keep-their-own-names).
 - `Bird/dev/no-library-index`: create it to stop the background run entirely.
 
 A patch dropped beside a game is made into a game of its own in the same run ([PATCHES](PATCHES.md)).
@@ -51,6 +55,38 @@ already works as `ROMS/SNES`.
 A card in the second slot is listed as it is. Nothing on it is renamed or
 moved ([SECOND_CARD](SECOND_CARD.md)).
 
+## Folders that keep their own names
+
+For a card whose `ROMS` is synced with other devices, ES-DE's names included (`megadrive`, `nes`, `psx`). With
+`Bird/library/keep-layout` nothing is renamed, and every folder whose name we know is listed under its system
+(`arcade` under FinalBurn Neo), its games at `ROMS/<SYSTEM>/.as/<folder>/...`. Without the file, the indexer
+renames as above. Names that differ only in capitals (`snes`) need neither.
+
+- The folder is mounted at that address **read-only**, and under `/storage/roms` only: by `bird-scope` just before
+  a game starts, a few system calls once a start, and by the indexer after each run (folders with listed games
+  only) for whoever reads games before that. Nothing runs before the menu, and a card without the file is not
+  touched. Power off unmounts them with the second card's folders.
+- Deleting a system's folder (`MD`) by file sharing, SFTP or the terminal takes nothing out of `megadrive`: file
+  sharing works beside the mount, where the folder is empty and refuses removal while shown, and a shell meets the
+  read-only mount. A game is deleted in the folder it lies in.
+- Because the mount is read-only, **a game that saves onto its own disk image can't do so from a shown folder**
+  (Amiga, Atari, Amstrad CPC, C64, MSX, X68000 names such as `amiga1200`, `msx2` or `x68k`). Save states work.
+  To save that way, put the games in birdOS's own folder (`AMIGA`, `MSX`, ...); `amiga`, `c64`, `msx` and
+  `x68000` differ from those in capitals only and stay writable. `report.txt` says it for each such folder.
+- Saves and states go by the system's name (`MD/Sonic.md`), as after a rename or a conversion, so they stay when
+  the card's layout changes. They are not in the synced folder.
+- With both `ROMS/MD` and `ROMS/megadrive`, both are listed. A file whose path under them is the same is listed
+  once, from birdOS's own folder (else the first folder by name), and `report.txt` names the other: the two would
+  share their saves. Deleting the listed one lists the other next time, with the same saves.
+- RetroArch's settings by folder go by the folder's own name. Pictures a person put in
+  `ROMS/<folder>/images` are not found. ES-DE keeps its own media outside `ROMS`.
+- Save import looks in these folders too and files a save under the system's name. Sync and backup were not
+  checked with such a card.
+
+State: host-tested, and `tools/cloud/check-second-card-guest.py` on an emulated ARM64 machine (delete, start,
+index, power off, card clean); on no unit. To check there: start one game from `ROMS/megadrive`, leave it,
+start it again after a power off, and see that both cards are clean.
+
 ## Incremental updates
 
 Adding or removing a file changes its folder's mtime. The indexer checks each
@@ -60,15 +96,15 @@ timestamp granularity. Layout conversion still checks the two top-level folders.
 
 The old cache saved directory reads but still sorted and encoded every title
 on each boot. Now the indexer compares the complete folder set, including
-deleted folders, with the cache and checks the catalogue header and file size.
-When the folder data and catalogue identity match, it skips building paths,
+deleted folders, with the cache and checks the catalog header and file size.
+When the folder data and catalog identity match, it skips building paths,
 sorting titles and rendering the binary. A changed generator, a missing or
-truncated catalogue, a missing inventory, `--force` or `--header-output`
-triggers a rebuild. Use `--force` to check every catalogue byte and repair
+truncated catalog, a missing inventory, `--force` or `--header-output`
+triggers a rebuild. Use `--force` to check every catalog byte and repair
 a damaged body even if its header looks intact. The indexer publishes the
-catalogue and inventory before updating the cache.
+catalog and inventory before updating the cache.
 
-## Catalogue file (v1)
+## Catalog file (v1)
 
 Little-endian. 128-byte header: magic `BIRDCAT\0`, version, header size, file
 size, counts (systems, games, media categories, media entries, string pool
@@ -84,18 +120,18 @@ Limits: 65,536 games (u16 path order), 256 systems, 256 media categories,
 ## Latency
 
 - First frame: unchanged. The early launcher still draws from the compiled
-  catalogue before storage exists.
+  catalog before storage exists.
 - Storage ready (cold boot, asynchronous): one open and one 128-byte read. If
-  the identity matches the compiled catalogue, that is all. Otherwise the file
+  the identity matches the compiled catalog, that is all. Otherwise the file
   is read (about 0.5 MB for 6,000 games), bounds-checked in one pass and
-  swapped in; the visible list is redrawn only if it showed catalogue rows, and
+  swapped in; the visible list is redrawn only if it showed catalog rows, and
   the visible game or media row and queued launch follow their paths
   independently. A missing file or changed provider cannot inherit a
   pending launch or replacement confirmation. Parent rows follow their
   names within the same section.
 - Return from content: the final-root launcher reads the same header (page
   cache) before restoring the saved page, so saved indexes always refer to the
-  right catalogue. The saved UI carries the catalogue tag. The [return
+  right catalog. The saved UI carries the catalog tag. The [return
   record](../launcher/README.md#return-from-content) also checks both full
   identity words and stores only the used bytes of the Favorites bitmap.
 - Binary: about 8 KB larger (loader and view); budgets raised by 10 KB.
@@ -172,7 +208,7 @@ and recent files matched their initial SHA-256 digests.
 The indexer ignores Windows `System Volume Information` and `$RECYCLE.BIN`
 throughout the scan, as well as dot-prefixed macOS metadata and artwork. It
 leaves unknown system folders and ambiguous loose archives untouched and reports
-both, even when the rest of the catalogue is unchanged. If case-distinct system
+both, even when the rest of the catalog is unchanged. If case-distinct system
 folders coexist on a case-sensitive source, the noncanonical folder is reported
 rather than silently dropped or merged. Same-folder distinct filenames remain
 separate entries. Disc images and their playlist remain separate selectable
@@ -183,15 +219,15 @@ bumped so existing cards cannot reuse old metadata-folder entries.
 fresh index runs with 10,000 empty GBA files in ten directories took
 429–483 ms (23,576–23,624 KiB peak process RSS); three unchanged runs took
 3–5 ms (15,696–15,704 KiB), listed zero folders and reused eleven. The
-590,182-byte catalogue was identical on every run. This is a synthetic Linux
+590,182-byte catalog was identical on every run. This is a synthetic Linux
 filesystem tree with warm OS caches, not FAT/exFAT or handheld timing.
 The regression also covers non-ASCII/long names, ZIPs, multi-disc entries,
 empty folders, layout conversion order and preserving unplaced files.
 **Needs Mac/guest:** actual FAT/exFAT mount semantics, menu display/navigation
-with the resulting catalogue, device memory and scan measurements.
+with the resulting catalog, device memory and scan measurements.
 
 **Host C reader replay, Clang 19.1.7:** a disposable wrapper around the
-existing `launcher-runtime-host.c` reader adopted a 590,522-byte catalogue
+existing `launcher-runtime-host.c` reader adopted a 590,522-byte catalog
 with 10,006 entries (the 10,000-file set plus the six Unicode, ZIP and
 multi-disc paths). All 10,006 path-to-index lookups matched; the excluded
 metadata and unplaced archive were absent. No launcher source changed.
@@ -230,7 +266,7 @@ temporary, regular sparse image; never supply a real card.
 The guest records the mount-specific scan elapsed time, Linux process
 `VmHWM` in KiB in a fresh process for each invocation, and verifies the
 second scan reuses every folder. It exports the actual metadata and
-10,000-file catalogue bytes to a temporary FAT results directory for
+10,000-file catalog bytes to a temporary FAT results directory for
 the production C loader replay; the host C check compares every
 path-to-index lookup against the fixture's independent expected path
 set, checks the entry count, and confirms both filesystem checks are

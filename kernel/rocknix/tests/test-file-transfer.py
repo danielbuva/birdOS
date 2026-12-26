@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+from host_wait import process_read
 import sys
 import tempfile
 import time
@@ -106,7 +107,7 @@ class Server:
     def __init__(self, program, root):
         self.process = subprocess.Popen([program, "serve", root, "127.0.0.1", "0"], stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, text=True)
-        line = self.process.stdout.readline().split()
+        line = process_read(self.process, self.process.stdout.readline, "file-transfer server code").split()
         check("the server says its code", line and line[0] == "code")
         self.code, self.port = line[1], int(line[2].split(":")[1])
 
@@ -275,6 +276,32 @@ def files(program, card, unsaved):
     check("a download is whole", status == 200 and data == big)
     check("the system's files stay private", page.get_file("Bird/state/save-profile")[0] == 404)
     check("rename", page.post("/api/rename", "ROMS/GBA/A.gba\nROMS/GBA/B.gba")[1] == b"ok\n")
+    for where, there, frm, to, word in (
+            ("Saves/mgba_p2/GBA/B.gba/B.srm", True, "GBA/B.gba", "GBA/C.gba", b"saves"),
+            ("Saves/mgba_p2/GBA/C.gba/C.srm", True, "GBA/B.gba", "GBA/C.gba", b"others"),
+            ("Saves/mgba_p2/GBA/B.gba/B.srm", False, "GBA/B.gba", "GBA/C.gba", b"ok"),        # made at a start, never saved
+            ("Bird/players/2/States/mgba_p2/GBA/B.gba/B.state", True, "GBA", "GBA2", b"saves"),
+            ("ROMS/NDS/Pair.dsv", True, "NDS/Pair.nds", "NDS/Pear.nds", b"saves"),
+            ("Bird/players/2/nds/Pair.dsv", True, "NDS/Pair.nds", "NDS/Pear.nds", b"saves"),
+            ("ROMS/NDS/Pair@0123abcd.dsv", True, "NDS/Pair.nds", "NDS/Pear.nds", b"saves"),         # only a place of its own
+            ("Bird/players/2/nds/Pair@0123abcd.dsv", True, "NDS/Pair.nds", "NDS/Pear.nds", b"saves"),
+            ("Saves/mgba_p2/GBA/B.gba@0123abcd/B.srm", True, "GBA/B.gba", "GBA/C.gba", b"saves"),
+            ("Saves/mgba_p2/GBA/B.gba@was/B.srm", True, "GBA/B.gba", "GBA/C.gba", b"ok"),
+            ("ROMS/NDS/Pair 2.dsv", True, "NDS/Pair.nds", "NDS/Pear.nds", b"ok"),
+            ("ROMS/NDS/Pair.dsv", True, "NDS/Pair.nds", "NDS/Shelf/Pair.nds", b"ok")):         # by its name alone
+        (card / where).parent.mkdir(parents=True, exist_ok=True)
+        if there:
+            (card / where).write_bytes(b"save")
+        (card / "ROMS/NDS").mkdir(exist_ok=True)
+        (card / "ROMS/NDS/Pair.nds").write_bytes(b"game")
+        got = page.post("/api/rename", f"ROMS/{frm}\nROMS/{to}")[1]
+        check(f"renaming {frm} with {where}", got == word + b"\n")
+        if word != b"ok":
+            check("nothing was renamed", (card / "ROMS" / frm).exists())
+            check("unless asked to", page.post("/api/rename", f"ROMS/{frm}\nROMS/{to}\nanyway")[1] == b"ok\n")
+        os.rename(card / "ROMS" / to, card / "ROMS" / frm)
+        if there:
+            (card / where).unlink()
     check("rename never replaces", page.post("/api/rename", "ROMS/GBA/B.gba\nROMS/GBA/Old.gba")[1] == b"exists\n")
     check("remove a folder", page.post("/api/remove", "ROMS/Ports/tiny")[1] == b"ok\n" and not (card / "ROMS/Ports/tiny").exists())
     check("saves are not removed", page.post("/api/remove", name)[1] == b"name\n" and save.exists())
@@ -319,7 +346,7 @@ def replays(program, card):
     first.post("/api/open")
     introduction = {"X-Bird": first.proof("POST", "/api/open", 0, hashlib.sha256(b"").hexdigest(), 0),
                     "X-Body": hashlib.sha256(b"").hexdigest(), "Content-Length": "0"}
-    rename = b"ROMS/GBA/Old.gba\nROMS/GBA/Older.gba"
+    rename = b"ROMS/GBA/Old.gba\nROMS/GBA/Older.gba\nanyway"
     digest = hashlib.sha256(rename).hexdigest()
     recorded = {"X-Bird": first.proof("POST", "/api/rename", len(rename), digest), "X-Body": digest,
                 "Content-Length": str(len(rename))}

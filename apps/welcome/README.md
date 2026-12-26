@@ -5,7 +5,7 @@ background. It flies in from the top on beating wings, lands on a perch nobody s
 flies to another when the talk moves on. A goes on, also while it is in the air. It asks whether to connect to
 Wi-Fi, only on a card set up with it, and on one that also has the Scraper app, whether pictures for new games should be
 fetched by themselves (`pictures on|off`, Yes chosen; the caller writes it to `/storage/.config/bird-apps/scraper/auto`). The first line is the one place on the handheld that
-says birdOS. It takes the colours of the look in use.
+says birdOS. It takes the colors of the look in use.
 
 **State: wired on a branch, in no build.** A new card opens it once. Seen and heard on a computer only.
 
@@ -17,7 +17,7 @@ says birdOS. It takes the colours of the look in use.
   welcome as it asks for any app. With someone at the buttons, or the menu locked, the file stays for a later start.
 - `run_welcome` in the supervisor runs it, writes down the language and the pictures answer, and brings the menu back.
   Exit 1 puts the file back.
-- **Again:** Manage > System > Welcome plays the talk once more, without the language list (Language has its own
+- **Again:** Settings > System > Welcome plays the talk once more, without the language list (Language has its own
   row) and without a mark left behind.
 - **Cost on every other card:** one `openat` that finds nothing, once a start, after the menu takes buttons
   (`launcher-runtime-host.c` counts it). No later menu looks.

@@ -11,6 +11,7 @@ import shutil
 import signal
 import socket
 import subprocess
+from host_wait import process_wait
 import sys
 import tempfile
 import threading
@@ -207,6 +208,8 @@ class Start(unittest.TestCase):
         self.assertTrue(env["PATH"].startswith("/run/bird/apps/clock-1/bin:"))
         self.assertNotIn("WAYLAND_DISPLAY", env)
         self.assertNotIn("LD_LIBRARY_PATH", env)
+        # The pad by printed letters: A is the right button (b1), X the top one (b3).
+        self.assertIn(",a:b1,b:b0,x:b3,y:b2,", env["SDL_GAMECONTROLLERCONFIG"])
         self.assertEqual((HOMES/"clock").stat().st_mode & 0o777, 0o700)
         self.assertTrue(Path("/storage/bird-data/MEDIA/CREATE/Clock").is_dir())
         self.assertIn("log line from", Path("/storage/bird-data/Bird/log/app-clock.log").read_text())
@@ -296,7 +299,7 @@ class Start(unittest.TestCase):
     def test_cannot_start(self):
         self.run_app("clock/other", 1, "CLOCK IS NOT ON THIS CARD")
         self.run_app("radio", 1, "RADIO IS NOT ON THIS CARD")
-        self.run_app("part", 1, "PART NEEDS A PART")
+        self.run_app("part", 1, "PART NEEDS AN EXTRA PART")
         self.run_app("model", 1, "MODEL IS NOT COMPLETE")
         files = Path("/storage/bird-data/Bird/app-files/model")
         files.mkdir(parents=True)
@@ -339,7 +342,7 @@ class Start(unittest.TestCase):
         p = self.start("clock/stay")
         self.assertTrue(until(lambda: OUT.exists() and OUT.read_text()))
         p.kill()
-        p.wait()
+        process_wait(p, "killed app fixture exit")
         subprocess.run([SCOPE, "recover"], check=True, stdout=subprocess.DEVNULL)
 
     def test_changed(self):

@@ -42,7 +42,19 @@ fi
 # upload patch the counts were taken with. On, the base needs a fresh volume. Off, nothing here changes.
 mesa_counted=0
 if [[ $mesa_counted = 1 && $1 != *armhf ]]; then
-    fingerprint+=$(sha256sum /recipe/mesa-{upload.patch,half.patch,counted.mk,counts.tar.xz})
+    fingerprint+=$(sha256sum /recipe/mesa-{upload.patch,half.patch,index.patch,counted.mk,counts.tar.xz})
+fi
+# Drawing faults of Mesa 24.0.9 on this graphics chip (docs/MESA_REPAIRS.md), for both sides. On, the base
+# needs a fresh volume. Off, nothing here changes.
+mesa_repairs=0
+if [[ $mesa_repairs = 1 ]]; then
+    fingerprint+=$(sha256sum /recipe/mesa-repairs/*.patch)
+fi
+# Less work before a program's first new shader and its first window (docs/MESA_FIRST.md), for both sides.
+# On, the base needs a fresh volume. Off, nothing here changes.
+mesa_few=0
+if [[ $mesa_few = 1 ]]; then
+    fingerprint+=$(sha256sum /recipe/mesa-few-{builtins,configs,steps}.patch)
 fi
 if [[ $1 == port-libs ]]; then
     [[ $(cat /base/prepared) = "$fingerprint" ]]
@@ -68,11 +80,22 @@ if [[ ! -f prepared ]]; then
     if [[ $mesa_counted = 1 && $1 != *armhf ]]; then
         cp /recipe/mesa-upload.patch fresh/package/mesa3d/0103-bird-upload.patch
         cp /recipe/mesa-half.patch fresh/package/mesa3d/0104-bird-half.patch
+        cp /recipe/mesa-index.patch fresh/package/mesa3d/0105-bird-index.patch
         # The compiler puts much-used functions into sections of their own name after ".text.hot".
         sed -i 's/ " .text." $1 ".\*)\\n"/ " .text." $1 ".* .text.hot." $1 " .text.hot." $1 ".*)\\n"/' fresh/package/mesa3d/0101-bird-order.patch
         grep -qF '.text.hot." $1 ".*)' fresh/package/mesa3d/0101-bird-order.patch
         sed -i '/^$(eval $(meson-package))$/d' fresh/package/mesa3d/mesa3d.mk
         cat /recipe/mesa-counted.mk >>fresh/package/mesa3d/mesa3d.mk
+    fi
+    if [[ $mesa_repairs = 1 ]]; then
+        for file in /recipe/mesa-repairs/*.patch; do
+            cp "$file" "fresh/package/mesa3d/011${file##*/}"
+        done
+    fi
+    if [[ $mesa_few = 1 ]]; then
+        cp /recipe/mesa-few-builtins.patch fresh/package/mesa3d/0120-bird-few-builtins.patch
+        cp /recipe/mesa-few-configs.patch fresh/package/mesa3d/0121-bird-few-configs.patch
+        cp /recipe/mesa-few-steps.patch fresh/package/mesa3d/0122-bird-few-steps.patch
     fi
     cp /recipe/sdl2-wayland.patch fresh/package/sdl2/0003-wayland-recreate.patch
     cp /recipe/sdl2-mappings.patch fresh/package/sdl2/0002-index-mappings.patch

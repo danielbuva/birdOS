@@ -1,13 +1,13 @@
 birdapp	1
 id	romm
-number	2
-version	1.1
+number	3
+version	1.2
 name	RomM
-about	Saves and games from your own RomM server
+about	Sync saves and download games from a RomM server
 license	GPL-2.0-or-later
 source	https://github.com/danielbuva/birdOS
 start	screen	bin/romm
-row	manage.content.saves	ROMM
+row	manage.games.saves	ROMM
 needs	wifi
 library
 on	after-game	auto	bin/romm-after

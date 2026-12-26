@@ -465,7 +465,7 @@ player_enter() {
 player_may_start() {
 	if [ -n "$PLAYER_LOST" ]; then
 		"$INPUT_TESTER" --notice 'WHO IS PLAYING?' \
-			$'YOUR SAVES ARE SAFE, BUT NOT READY.\nCHOOSE YOUR NAME IN MANAGE > PLAYERS.' || :
+			$'YOUR SAVES ARE SAFE, BUT NOT READY.\nCHOOSE YOUR NAME IN SETTINGS > PROFILES.' || :
 		return 1
 	fi
 	case "$PLAYER:$1" in
@@ -1113,6 +1113,14 @@ join_first_game() {
 	return "$result"
 }
 
+# A game may have left the D-pad as the left stick, also one that was killed
+# with its owner. Our menu reads no stick, so the D-pad is a D-pad again before
+# whatever follows a game, and before every menu (docs/DPAD_STICK.md).
+DPAD_STICK=${BIRD_DPAD_STICK:-/sys/devices/platform/rocknix-singleadc-joypad/dpad_stick}
+dpad_reset() {
+	[ ! -e "$DPAD_STICK" ] || echo 0 >"$DPAD_STICK" || :
+}
+
 run_content() {
 	local result kind= port= started= ignored address= first=${2-} chosen=$SECONDS
 	if [ "$1" = "$REQUEST" ]; then
@@ -1171,6 +1179,7 @@ run_content() {
 	# reconcile the exact scope and display resources.  Its atomic state file is
 	# the foreground lease and the guard removes it only after cleanup completes.
 	wait_content_cleanup
+	dpad_reset
 	if [ -n "$address" ] && [ -z "$first" ]; then
 		play_note e "$result"
 		play_limit_end
@@ -1283,7 +1292,7 @@ run_update() {
 	return 0
 }
 
-# Manage > Software > Emulators (docs/CHOICES.md). Its screen runs the updater
+# Settings > Applications > Emulators (docs/CHOICES.md). Its screen runs the updater
 # for the ones that are parts.
 run_emulators() {
 	if [ ! -x /usr/bin/bird-emulators ]; then
@@ -1334,7 +1343,7 @@ run_problem_report() {
 	return 0
 }
 
-# Manage > Players (docs/PLAYERS.md). Bringing over older saves works by path and
+# Settings > Profiles (docs/PLAYERS.md). Bringing over older saves works by path and
 # only for the first person, so it stops before the paths become someone else's.
 run_players() {
 	if [ ! -x "$PLAYERS" ]; then
@@ -1349,23 +1358,27 @@ run_players() {
 	return 0
 }
 
-# Manage > System > Information > Licenses: the notices of what the image holds.
+# Settings > System > About > Licenses: the notices of what the image holds.
 run_licenses() {
 	"$LICENSES" || printf 'bird licenses screen failed; returning to launcher\n'
 	return 0
 }
 
 # Tools > Wi-Fi (docs/WIFI.md). The screen starts the network itself; the
-# radio goes off again before the menu returns. A card without Wi-Fi has no
+# radio goes off again behind the menu. A card without Wi-Fi has no
 # NetworkManager, and the menu comes straight back.
+WIFI_STOP_PID=
 run_wifi() {
 	if [ ! -x /usr/sbin/NetworkManager ]; then
 		printf 'bird wifi not on this card\n'
 		return 0
 	fi
+	# The last stop must not switch off the radio this screen switches on.
+	[ -z "$WIFI_STOP_PID" ] || wait "$WIFI_STOP_PID"
 	"$INPUT_TESTER" --wifi || printf 'bird wifi screen failed; returning to launcher\n'
-	/flash/bird/bird-network.sh stop ||
-		printf 'bird wifi network stop unresolved status=%s\n' "$?"
+	{ /flash/bird/bird-network.sh stop page ||
+		printf 'bird wifi network stop unresolved status=%s\n' "$?"; } &
+	WIFI_STOP_PID=$!
 	return 0
 }
 
@@ -1428,7 +1441,7 @@ run_theme() {
 }
 
 # The welcome (apps/welcome/README.md). The menu of a new card asks for it once,
-# having taken the card's mark, and Manage > System > Welcome asks for it
+# having taken the card's mark, and Settings > System > Welcome asks for it
 # again. It prints what was answered and draws the rest.
 WELCOME=${BIRD_WELCOME:-/usr/bin/bird-welcome}
 WELCOME_STATE=${BIRD_WELCOME_STATE:-/storage/bird-data/Bird/state}
@@ -1473,7 +1486,7 @@ run_app() {
 		settle_launcher
 		return 0
 	fi
-	# The screen behind Manage > System > Language is in the same program.
+	# The screen behind Settings > System > Language is in the same program.
 	if [ "$address" = store ] || [ "$address" = languages ]; then
 		rm -f "$REQUEST"
 		if [ "$address" = store ]; then "$APP_STORE" || result=$?; else "$APP_STORE" languages || result=$?; fi
@@ -2077,6 +2090,7 @@ while :; do
 	# A launcher that left for a game has removed its own marker. A crash, the
 	# early launcher and the slot launcher leave one behind.
 	[ ! -e "$FIRST_FRAME" ] || rm -f "$FIRST_FRAME"
+	dpad_reset
 	"$LAUNCHER" ${SWITCHED:+"$SWITCHED"} &
 	LAUNCHER_PID=$!
 	SWITCHED=

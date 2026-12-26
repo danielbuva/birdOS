@@ -1,6 +1,6 @@
 # Lyrebird
 
-A theme for the menu that is the player's own: a picture behind it, an accent colour, one of three layouts and a dark or
+A theme for the menu that is the player's own: a picture behind it, an accent color, one of three layouts and a dark or
 light page, all changed on the handheld. The favorites stand in a row on the top screen, games beside music and films,
 and what has no artwork gets a sleeve of its own. Named after the bird that makes every sound it hears its own.
 
@@ -17,7 +17,7 @@ State: in the source, **on no unit**. Host runs only; the emulated handheld's
 | Up, Down | The next root |
 | Right, Left | Into the row of favorites, from its first or last one |
 | In the row: Left, Right, A, then Up, Down or B | Along it; open it; back to the roots |
-| **Start** | **Make it yours**: Up, Down picks Layout, Colour, Picture or Page; Left, Right changes it, shown at once; A, B or Start closes and keeps it |
+| **Start** | **Make it yours**: Up, Down picks Layout, Color, Picture or Page; Left, Right changes it, shown at once; A, B or Start closes and keeps it |
 
 In the Wall layout all four arrows move among the tiles, and Down from the last line goes to the favorites. Inside a
 root the buttons do what they do in the plain menu.
@@ -25,12 +25,12 @@ root the buttons do what they do in the plain menu.
 | Choice | Values |
 | --- | --- |
 | Layout | **Deck** (the roots, and beside them what the chosen one holds), **Wall** (tiles), **Poster** (one name as large as fits) |
-| Colour | Coral, Tangerine, Lemon, Mint, Aqua, Sky, Violet, Pink |
-| Picture | Dusk, Tide, Plume, Grid, Dots, Plain (ours, drawn in the accent colour), **My photo**, then the art of each favorite game that has any |
+| Color | Coral, Tangerine, Lemon, Mint, Aqua, Sky, Violet, Pink |
+| Picture | Dusk, Tide, Plume, Grid, Dots, Plain (ours, drawn in the accent color), **My photo**, then the art of each favorite game that has any |
 | Page | Night, Paper |
 
 **My photo** is the one [Photos keeps as a start picture](../../docs/START_PICTURE.md): open a picture, SELECT, Start
-picture, Yes. It does not have to be chosen under Manage as well. It is one for the whole handheld.
+picture, Yes. It does not have to be chosen under Settings as well. It is one for the whole handheld.
 
 ## What it works with
 
@@ -47,10 +47,10 @@ picture, Yes. It does not have to be chosen under Manage as well. It is one for 
 | What was found | What the look does with it |
 | --- | --- |
 | Teens dislike anything childish and the word "kid", and want neutral, uncluttered pages with readable type ([Nielsen Norman Group](https://nngroup.com/articles/usability-of-websites-for-teenagers)) | Lower-case titles, flat panels, no mascot, no age anywhere |
-| They like to make and change things themselves (the same source), and Instagram gave only teen accounts a choice of app icon because teens like to customise ([TechCrunch, 2025](https://techcrunch.com/2025/10/22/instagram-rolls-out-custom-icons-but-only-for-teens)) | Four choices, two or three presses each, seen at once |
+| They like to make and change things themselves (the same source), and Instagram gave only teen accounts a choice of app icon because teens like to customize ([TechCrunch, 2025](https://techcrunch.com/2025/10/22/instagram-rolls-out-custom-icons-but-only-for-teens)) | Four choices, two or three presses each, seen at once |
 | 85% of US teens aged 13 to 17 play video games, 98% of those for fun and 72% partly to be with others ([Pew, 2024](https://www.pewresearch.org/wp-content/uploads/sites/20/2024/05/PI_2024.05.09_Video-Games_REPORT.pdf)) | Games in front; music and films in the same row |
 | Home screens treated as mood boards (a widget maker's [blog post](https://24qw.app/articles/why-gen-z-treats-home-screen-like-mood-board/), not a study) | An own photo or a game's art behind everything |
-| Designs for children should not push them to share more or weaken their protections; nudges towards their wellbeing are fine ([UK ICO](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/childrens-information/childrens-code-guidance-and-resources/age-appropriate-design-a-code-of-practice-for-online-services/13-nudge-techniques/)) | Nothing is sent anywhere. Leaving out streaks and time rewards is our own rule, not from this page |
+| Designs for children should not push them to share more or weaken their protections; nudges toward their wellbeing are fine ([UK ICO](https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/childrens-information/childrens-code-guidance-and-resources/age-appropriate-design-a-code-of-practice-for-online-services/13-nudge-techniques/)) | Nothing is sent anywhere. Leaving out streaks and time rewards is our own rule, not from this page |
 
 None of these sources studied a game handheld's menu, and nobody of that age has tried this one.
 
@@ -67,7 +67,7 @@ shows until the card is there**, then turns into the player's: the choices are o
 Game art and the photo are read only once applications are ready, so that games and apps are not held up.
 
 They can also be in the very first picture (from the build after 20, tried in an emulated machine). Closing the panel also writes `Bird/state/theme-choice-lyrebird` on the
-card: up to 8 digits and a newline (here layout, colour, picture, night or paper), the same form for every look. A cold
+card: up to 8 digits and a newline (here layout, color, picture, night or paper), the same form for every look. A cold
 start reads `/opt/bird/theme/choice` from the theme's start archive, if there is one. The theme updater puts it there when the
 theme is chosen and when an update makes the start anew. After a later change the panel has one more row, **Show from the
 start**: it leaves for the theme's own question, "START WITH YOUR CHOICES IN LYREBIRD?", which writes them, never behind
@@ -90,9 +90,9 @@ Its menu sounds are a synth pluck, two bird notes and a camera shutter, computed
 | Changing the picture | Drawn once. My photo reads 1 MB from the card (not measured) |
 | Closing the panel | One small file written and synced, after the screen shows the result |
 
-**Not there yet:** the clock, game clips, pictures behind the list or in rows, the colours of the in-game menu, smooth
+**Not there yet:** the clock, game clips, pictures behind the list or in rows, the colors of the in-game menu, smooth
 accented letters (words that need them use the menu's square letters, and no other language has been looked at), and a
-colour taken from the picture.
+color taken from the picture.
 
 ## Files
 

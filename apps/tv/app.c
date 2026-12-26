@@ -27,7 +27,7 @@
 #define HELD_MS 220          /* while a button repeats, only the last channel is opened */
 
 enum { W_PLAYER, W_TIMER, W_LIST, W_GUIDE, W_PROBE, W_WIFI, WATCHED };
-enum net { NET_JOINING, NET_UP, NET_NONE_SAVED, NET_FAILED, NET_NO_WIFI };
+enum net { NET_JOINING, NET_UP, NET_NONE_SAVED, NET_FAILED, NET_NO_WIFI, NET_OFF };
 
 static struct radio_player player;
 static struct pollfd watched[WATCHED];
@@ -803,7 +803,7 @@ static void wifi_ready(void)
     wifi.pid = 0;
     watched[W_WIFI].fd = -1;
     close(wifi.out);
-    network_is(code == ONLINE_NO_WIFI ? NET_NO_WIFI : code == ONLINE_NOT_CONNECTED ? NET_FAILED :
+    network_is(code == ONLINE_OFF ? NET_OFF : code == ONLINE_NO_WIFI ? NET_NO_WIFI : code == ONLINE_NOT_CONNECTED ? NET_FAILED :
                code == ONLINE_NO_NETWORK ? NET_NONE_SAVED : NET_UP);
 }
 
@@ -1042,9 +1042,11 @@ static bool watch(struct tv_list *from, const uint32_t *channels, int count, int
 static const char *empty_text(void)
 {
     if (net == NET_NONE_SAVED)
-        return "Set up Wi-Fi in Manage > Network > Wi-Fi";
+        return "Set up Wi-Fi in Settings > Network > Wi-Fi";
     if (net == NET_NO_WIFI)
         return "This system has no Wi-Fi";
+    if (net == NET_OFF)
+        return "Wi-Fi is off";
     if (listing.failed || net == NET_FAILED)
         return "Couldn't load your list";
     return "Getting your list...";
@@ -1312,7 +1314,7 @@ static bool ask_phone(char *url, size_t size)
 
 static void add_link(void)
 {
-    static const char *const ways[] = { "On my phone", "Here, with the buttons" };
+    static const char *const ways[] = { "On my phone", "Type it on this handheld" };
     static char url[TV_URL];
     int way = kit_choose("ADD A LINK", ways, 2);
     if (way < 0)
@@ -1586,7 +1588,7 @@ int main(int argc, char **argv)
                 kit_text_wrap(24, 300, KIT_W - 48, 2, KIT_QUIET,
                               "Add a link, or copy your channel list (.m3u) to MEDIA/WATCH/TV on the card.");
             kit_status(note ? note : current >= 0 && !have_list ? empty_text() : "");
-            kit_help("A OPEN   B LEAVE");
+            kit_help("A OPEN   B EXIT");
             redraw = false;
         }
         if (!warm) {

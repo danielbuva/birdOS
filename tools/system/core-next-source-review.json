@@ -204,7 +204,9 @@
       "include/config.h enables MIDI TSF, MIDI MT32 and Nuked OPL3; source includes these implementations, so match exact combined core and LGPL obligations. README requires externally supplied MT-32 control/PCM ROMs or SoundFont, no .rom/.bin/.sf2 media found in exact archive; do not package those without verified permissions"
     ],
     "license": "GPL-2.0-or-later DOSBox Pure; LGPL-2.1-or-later MT32Emu and Nuked OPL3; MIT TinySoundFont; MIT or Unlicense stb_vorbis; verify combined output obligations and preserve notices",
-    "patches": [],
+    "patches": [
+      "tools/system/dosbox-saves.patch: the old saves stay whole while new ones are written"
+    ],
     "restriction": "redistribution-limited",
     "sha256": "f1591a71ad8dcfc652a46f6b34aad6f0b5785e4ea59eb4ad5e5b1dbb567d85da"
   },
@@ -1262,7 +1264,8 @@
     "patches": [
       "tools/system/scummvm-data.patch: finds the engine data in the system",
       "tools/system/scummvm-hook.patch: an empty hook file autodetects the game",
-      "tools/system/scummvm-leave.patch: leaving always ends the game, and saves first"
+      "tools/system/scummvm-leave.patch: leaving always ends the game, and saves first",
+      "tools/system/scummvm-saves.patch: a save is written beside the old one"
     ],
     "restriction": "none-recorded",
     "sha256": "2f87ca94ce79af39571951f797712e350870c3e56f5b5d288328f377f73d15f9"
@@ -1300,7 +1303,8 @@
     ],
     "license": "GPL-3.0-or-later; bundled fonts and FmMidi under their own notices",
     "patches": [
-      "tools/system/easyrpg-saves.patch: saves go to the save folder"
+      "tools/system/easyrpg-saves.patch: saves go to the save folder",
+      "tools/system/easyrpg-beside.patch: a save is written beside the old one"
     ],
     "restriction": "none-recorded",
     "sha256": "e42812273526e1e9af382f2cf92a5dadfef4971acd28124a2571e96222e49c78"
@@ -1580,5 +1584,36 @@
     ],
     "restriction": "none-recorded",
     "sha256": "09269ef2262c00d479ac602cb73820081a69d38e2145337c74d23775efde20f2"
-  }
+  },
+ "core/arq_gba.tgz": {
+  "evidence": [
+   "tools/system/cores.sh: the arq_gba_libretro target only; 06ce1ec",
+   "core/arq_gba.tgz:LICENSE, sha256:ab15fd526bd8dd18a9e77ebc139656bf4d33e97fc7238cd11bf60e2b9b8666c6",
+   "core/arq_gba.tgz:LICENSES/MPL-2.0.txt, sha256:3f3d9e0024b1921b067d6f7f88deb4a60cbe7a78e76c64e3f1d7fc3b779b9d04",
+   "core/arq_gba.tgz:LICENSES/SameBoy.txt, sha256:875b2c940181c315fa99ce5292326b985a43cdc4e878b38995066d6b495ff151",
+   "core/arq_gba.tgz:README.md, sha256:1f22085e8c08a76664bc6bae84c5957f2e0b29152bd86b84d50f2a50d009d06d"
+  ],
+  "license": "GPL-2.0-or-later for arqGBA; its BIOS routines carry MPL-2.0 (mGBA) notices, SameBoy parts the Expat license",
+  "patches": [
+   "tools/system/arqgba-arrive.patch",
+   "tools/system/arqgba-states.patch",
+   "tools/system/arqgba-sound.patch"
+  ],
+  "restriction": "none-recorded",
+  "sha256": "d797cc04ebf56dd084d2c677c024e5088ccf115d99b768a391a1e6699c5e4241"
+ },
+ "core/arq_gba-arqulators.tgz": {
+  "evidence": [
+   "tools/system/cores.sh: links arqulators-gb, -libretro and -archive (libretro-common, the LZMA SDK's 7z decoder) into arq_gba_libretro; libco, libchdr and the fonts are not in it",
+   "core/arq_gba-arqulators.tgz:LICENSE, sha256:8177f97513213526df2cf6184d8ff986c675afb514d4e68a404010521b880643",
+   "core/arq_gba-arqulators.tgz:LICENSES/SameBoy.txt, sha256:875b2c940181c315fa99ce5292326b985a43cdc4e878b38995066d6b495ff151",
+   "core/arq_gba-arqulators.tgz:README.md, sha256:278681a31fc104e776e6e7b8de9e6b5bc68a93b9ecfb9dbbdaaa1d45911da045"
+  ],
+  "license": "GPL-2.0-or-later for Arqulators; libretro-common MIT, LZMA SDK public domain, SameBoy parts Expat",
+  "patches": [
+   "tools/system/arqgba-crc.patch"
+  ],
+  "restriction": "none-recorded",
+  "sha256": "79b69d4417fbae7820d0676e3077c7e04762457db52f2001f83ef16363930127"
+ }
 }

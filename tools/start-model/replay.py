@@ -68,8 +68,8 @@ def record(job):
     rnd, root = random.Random(seed), tmp / f"run-{seed}"
     for folder in ("made", "n", "plan", "run", "tmp", "var", "storage", "sys/fs/cgroup"):
         (root / folder).mkdir(parents=True)
-    for path in conditions:
-        if rnd.random() < 0.5:
+    for path in sorted(set(conditions), reverse=True):  # what lies in a folder before the folder
+        if rnd.random() < 0.5 and not (root / path[1:]).exists():
             (root / path[1:]).parent.mkdir(parents=True, exist_ok=True)
             (root / path[1:]).touch()
     trouble = rnd.choice((0, 0, 0.1, 0.3))

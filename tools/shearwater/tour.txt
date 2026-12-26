@@ -47,10 +47,10 @@
 700 p 11-manage
 700 a
 900 p 12-manage-page
+600 d
 600 a
 900 p 13-inside
 600 d
-600 a
 900 p 14-settings
 600 b
 600 b

@@ -1,5 +1,7 @@
 # RG34XX-SP driver candidates (board 53)
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 **Analysis + verified host source/config only, 2026-12-22.** Reviewed
 `8732aaed`, pinned Linux 7.0.11 and the exact vendor archive. This is a
 narrow candidate list, not a complete module inventory, a new config, or

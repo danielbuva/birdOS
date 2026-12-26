@@ -32,9 +32,9 @@ one has a layout written for 720x480, so it is the one followed.
 | As the theme | Different, and why |
 | --- | --- |
 | Four angled slices, the lit one bright and the others at half; instant changes, nothing moves | The nine roots are slices too, each with art from the theme's collection sets |
-| Logo over the lit system, its name in Changa One where there is none | Pages of the menu are the theme's plain list (logo or name on top, seven lines, centred) |
+| Logo over the lit system, its name in Changa One where there is none | Pages of the menu are the theme's plain list (logo or name on top, seven lines, centered) |
 | Game lists: list at the left, box art at the right, help bar, clock and battery | Left and Right change the system, as there; in other lists they move a page |
-| Colour schemes and art sets | Box art only: birdOS's scraper has no screenshots, videos or ratings |
+| Color schemes and art sets | Box art only: birdOS's scraper has no screenshots, videos or ratings |
 | Release date and players under the picture | Shown where the theme would show a description, because the scraper has none yet. The theme shows them only with its help bar off |
 | | Long names are cut with dots instead of scrolling. No Wi-Fi icon, sounds of our own, not the theme's |
 
@@ -64,7 +64,7 @@ Without its pack the program draws the plain menu.
 ## Owed
 
 `tools/frontend/check.py`, a signed package, times and memory on a handheld, a look at the
-colours on the panel, and the [author's answer](CREDITS.md). The configurator does not offer it.
+colors on the panel, and the [author's answer](CREDITS.md). The configurator does not offer it.
 
 ## Sounds
 

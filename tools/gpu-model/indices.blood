@@ -1,0 +1,175 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// The chip needs the lowest and highest index before it shades the vertices of a draw. When may they be looked for,
+/// and for how long do they hold? `Range` is one Vulkan recording given to the chip twice, `Remembered` the ranges that
+/// the OpenGL driver keeps for each index buffer.
+namespace gpu
+
+/// Who looks through the indices, and when.
+@derive(Eq, Ord, Hash, Copy)
+pub enum Reader {
+    /// The processor, while the draw is recorded (PANVK_DEBUG=cpu_index, patch 0036).
+    AtRecording,
+    /// The processor, at each submit.
+    AtSubmit,
+    /// The chip, in or right before the draw (upstream).
+    Chip,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct R {
+    /// 0 bound, 1 drawn, 2 submitted, 3 ended; then 2 and 3 again.
+    pub at: u8,
+    pub run: u8,
+    /// Which content the indices have, and which one the range was taken from.
+    pub content: u8,
+    pub range: u8,
+    pub mapped: bool,
+    pub bad: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum X { Draw, Submit, ChipWrites, Runs, Writes, Unmaps }
+
+@derive(Copy)
+pub struct Range {
+    pub reader: Reader = Reader.Chip,
+    /// The program writes indices between drawing and submitting, or between two submits. Vulkan allows both.
+    pub writes_late: bool = false,
+    /// A copy or a compute shader before the draw in the queue's order writes them.
+    pub chip_writes: bool = false,
+    /// The program unmaps the memory at any time, and the driver keeps the address from the binding.
+    pub unmaps: bool = false,
+}
+
+impl verify.Named<X> for Range {
+    fn action_name(_m: Self, a: X) -> str {
+        match (a) {
+            X.Draw => "the draw is recorded",
+            X.Submit => "the recording is submitted",
+            X.ChipWrites => "the chip writes the indices",
+            X.Runs => "the chip draws",
+            X.Writes => "the program writes the indices",
+            X.Unmaps => "the program unmaps the index buffer's memory",
+        }
+    }
+}
+
+impl verify.Model<R, X> for Range {
+    fn init(m: Self, mut out: Vec<R>) { out.push(R { at: 0u8, run: 0u8, content: 1u8, range: 0u8, mapped: true, bad: 0u8 }) }
+
+    fn actions(m: Self, s: R, mut out: Vec<X>) {
+        if s.bad != 0u8 { return }
+        if s.at == 0u8 { out.push(X.Draw) }
+        if s.at == 1u8 || s.at == 3u8 && s.run < 2u8 { out.push(X.Submit) }
+        if s.at == 2u8 {
+            if m.chip_writes && s.content < 4u8 { out.push(X.ChipWrites) }
+            out.push(X.Runs)
+        } else if m.writes_late && s.content < 4u8 && s.mapped { out.push(X.Writes) }
+        if m.unmaps && s.mapped { out.push(X.Unmaps) }
+    }
+
+    fn step(m: Self, s: R, a: X) -> Option<R> {
+        let t = s
+        match (a) {
+            X.Draw => {
+                t.at = 1u8
+                if m.reader == Reader.AtRecording {
+                    t.range = s.content
+                    if !s.mapped { t.bad = 2u8 }
+                }
+            },
+            X.Submit => {
+                t.at = 2u8
+                if m.reader == Reader.AtSubmit { t.range = s.content }
+            },
+            X.ChipWrites => { t.content = s.content + 1u8 },
+            X.Runs => {
+                t.at = 3u8
+                t.run = s.run + 1u8
+                if m.reader == Reader.Chip { t.range = s.content }
+                if t.range != s.content { t.bad = 1u8 }
+            },
+            X.Writes => { t.content = s.content + 1u8 },
+            X.Unmaps => { t.mapped = false },
+        }
+        .Some(t)
+    }
+
+    fn check(m: Self, s: R, mut broken: Vec<verify.FailureId>) {
+        if s.bad == 1u8 { broken.push(rule("range", move "the chip draws with the range of other indices")) }
+        if s.bad == 2u8 { broken.push(rule("unmapped", move "the driver reads memory that is not mapped any more")) }
+    }
+}
+
+/// Four 16-bit indices, one drawn at a time. Each is 0 or 1, and what is remembered of it 0 nothing, 1 or 2.
+@derive(Eq, Ord, Hash, Copy)
+pub struct Q {
+    pub index: [u8; 4],
+    pub known: [u8; 4],
+    pub wrong: bool,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Y { Draws { i: u8 }, Writes { i: u8 }, ChipWrites { i: u8 } }
+
+@derive(Copy)
+pub struct Remembered {
+    /// Kept and forgotten in bytes (mesa-index.patch), or kept in indices and forgotten in bytes (Mesa 24.0.9).
+    pub in_bytes: bool = true,
+    /// A shader or transform feedback writes into the index buffer.
+    pub chip_writes: bool = false,
+    /// Such a write forgets everything known of the buffer.
+    pub chip_forgets: bool = false,
+}
+
+impl verify.Named<Y> for Remembered {
+    fn action_name(_m: Self, a: Y) -> str {
+        match (a) {
+            Y.Draws { i } => "the game draws with index ${i}",
+            Y.Writes { i } => "the game writes index ${i}",
+            Y.ChipWrites { i } => "a shader writes index ${i}",
+        }
+    }
+}
+
+impl verify.Model<Q, Y> for Remembered {
+    fn init(m: Self, mut out: Vec<Q>) { out.push(Q { index: [0u8; 4], known: [0u8; 4], wrong: false }) }
+
+    fn actions(m: Self, s: Q, mut out: Vec<Y>) {
+        if s.wrong { return }
+        for i: u8 in 0..4u8 {
+            out.push(Y.Draws { i })
+            out.push(Y.Writes { i })
+            if m.chip_writes { out.push(Y.ChipWrites { i }) }
+        }
+    }
+
+    fn step(m: Self, s: Q, a: Y) -> Option<Q> {
+        let t = s
+        match (a) {
+            Y.Draws { i } => {
+                let k = i.to_u64()
+                if s.known[k] == 0u8 { t.known[k] = s.index[k] + 1u8 } else {
+                    if s.known[k] != s.index[k] + 1u8 { t.wrong = true }
+                }
+            },
+            Y.Writes { i } => {
+                t.index[i.to_u64()] = 1u8 - s.index[i.to_u64()]
+                for k: u8 in 0..4u8 {
+                    let from = if m.in_bytes { k * 2u8 } else { k }
+                    let to = if m.in_bytes { k * 2u8 + 2u8 } else { k + 1u8 }
+                    if from < i * 2u8 + 2u8 && i * 2u8 < to { t.known[k.to_u64()] = 0u8 }
+                }
+            },
+            Y.ChipWrites { i } => {
+                t.index[i.to_u64()] = 1u8 - s.index[i.to_u64()]
+                if m.chip_forgets { t.known = [0u8; 4] }
+            },
+        }
+        .Some(t)
+    }
+
+    fn check(m: Self, s: Q, mut broken: Vec<verify.FailureId>) {
+        if s.wrong { broken.push(rule("old", move "a draw takes the remembered range of older indices")) }
+    }
+}

@@ -65,12 +65,12 @@ static void send_rows(const struct menu_host *m, const struct bird_menu *menu) {
     bool there = !stat(path, &st) && st.st_size;
     snprintf(slot, sizeof(slot), "%d", menu->slot);
     if (there) {
-      menu_age(old, sizeof(old), "REPLACES THE ONE SAVED", st.st_mtime);
+      menu_age(old, sizeof(old), "REPLACES THE CURRENT SAVE", st.st_mtime);
       menu_age(note, sizeof(note), "SAVED", st.st_mtime);
     }
-    menu_row(m, "save", "SAVE STATE", slot, "k<", there ? old : "THIS PLACE IS FREE");
+    menu_row(m, "save", "SAVE STATE", slot, "k<", there ? old : "THIS SLOT IS EMPTY");
     menu_row(m, "load", "LOAD STATE", slot, there ? "k<" : "k<x", there ? note : "NOTHING SAVED HERE");
-    menu_row(m, "reset", "RESTART GAME", "", "!", "WHAT ISN'T SAVED IN THE GAME IS LOST");
+    menu_row(m, "reset", "RESTART GAME", "", "!", "UNSAVED PROGRESS WILL BE LOST");
   }
   menu_row(m, "settings", "ALL SETTINGS", "", "", "PICTURE, BUTTONS, CHEATS, THIS GAME'S OPTIONS");
   menu_send(m, "go");

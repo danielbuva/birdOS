@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 /* Several people on one handheld (docs/PLAYERS.md).
  *
- *   bird-players          Manage > Players
+ *   bird-players          Settings > Profiles
  *   bird-players enter    puts the chosen player's folders in place
  *
  * The first person's files are where they always were, and nothing here moves
@@ -158,7 +158,9 @@ static void nobody(void)
 static bool in_place(const char *id)
 {
     char on[PLAYER_ID + 1];
-    return access(PLAYER_NOW, F_OK) ? !strcmp(id, FIRST) : player_read(PLAYER_NOW, on) && !strcmp(on, id);
+    if (access(PLAYER_NOW, F_OK))
+        return errno == ENOENT && !strcmp(id, FIRST);
+    return player_read(PLAYER_NOW, on) && !strcmp(on, id);
 }
 
 /* A save on its way to the card is still going to the folders of before. The
@@ -176,7 +178,11 @@ static bool after_the_writer(void)
     static const char *const locks[] = { "/run/bird/save-queue.lock", "/run/bird/save-writer.lock" };
     for (int i = 0; i < 2; i++) {
         int lock = open(locks[i], O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
-        while (lock >= 0 && flock(lock, LOCK_EX | LOCK_NB) && (errno == EWOULDBLOCK || errno == EINTR)) {
+        if (lock < 0)
+            return false;       /* nobody knows whether it still writes */
+        while (flock(lock, LOCK_EX | LOCK_NB)) {
+            if (errno != EWOULDBLOCK && errno != EINTR)
+                return false;
             clock_gettime(CLOCK_BOOTTIME, &t);
             if (t.tv_sec >= end)
                 return false;
@@ -420,7 +426,8 @@ static bool only_for_rescue(const char *claim)
 }
 
 /* A save that only RAM has. It is kept by its path, and the next game at that
- * path takes it, so it must be on the card before the path is someone else's. */
+ * path takes it, so it must be on the card before the path is someone else's.
+ * A folder that can't be read to its end may hold one more. */
 static bool saves_waiting(void)
 {
     char path[300];
@@ -429,7 +436,12 @@ static bool saves_waiting(void)
     DIR *dir = opendir("/run/bird");
     if (!dir)
         return true;
-    while (!waiting && (e = readdir(dir))) {
+    while (!waiting) {
+        errno = 0;
+        if (!(e = readdir(dir))) {
+            waiting = errno;
+            break;
+        }
         if (strncmp(e->d_name, "unsaved-", 8))
             continue;
         snprintf(path, sizeof(path), "/run/bird/%s", e->d_name);
@@ -439,8 +451,14 @@ static bool saves_waiting(void)
         /* An empty one is a game that crashed before it wrote anything. */
         if (!claim)
             waiting = errno != ENOENT;
-        while (claim && !waiting && (in = readdir(claim)))
+        while (claim && !waiting) {
+            errno = 0;
+            if (!(in = readdir(claim))) {
+                waiting = errno;
+                break;
+            }
             waiting = strcmp(in->d_name, ".") && strcmp(in->d_name, "..");
+        }
         if (claim)
             closedir(claim);
     }
@@ -454,8 +472,7 @@ static bool saves_finished(void)
         return true;
     if (!*now) {
         /* Nobody's folders are in place, so it would be written into the first person's. */
-        kit_message("NOT NOW", "A game's last save is not on the card yet, and it is not clear whose it is. "
-                    "Restart: the save is kept on the card.");
+        kit_message("NOT NOW", "A game's last save isn't on the card yet, and it's unclear whose it is. Restart the handheld to save it to the card.");
         return false;
     }
     kit_status("SAVING THE LAST GAME");
@@ -470,8 +487,7 @@ static bool saves_finished(void)
     kit_status("");
     if (!saves_waiting())
         return true;
-    kit_message("NOT NOW", "A game's last save does not fit on the card yet. Make room, then choose again. "
-                "If that does not help, start that game once more and leave it.");
+    kit_message("NOT NOW", "The card doesn't have room for a game's last save. Free up space and try again. If that doesn't help, open that game again and quit it.");
     return false;
 }
 
@@ -526,7 +542,7 @@ static bool change_to(const struct person *to)
         nobody();
     if (to->kind == KID && !locked)
         drop(LOCK_FILE);
-    kit_message("NOT CHANGED", "The card did not take it. Maybe it is full.");
+    kit_message("NOT CHANGED", "Couldn't write to the card. It may be full.");
     return false;
 }
 
@@ -572,7 +588,7 @@ static const char *value(void *data, int row)
 {
     (void)data;
     return row >= row_count ? NULL : !strcmp(rows[row]->id, now) ? "PLAYING" :
-           rows[row]->kind == KID ? "KID" : NULL;
+           rows[row]->kind == KID ? "CHILD" : NULL;
 }
 
 static bool ask_name(const char *title, char name[NAME * 4 + 1])
@@ -602,18 +618,18 @@ static bool ask_name(const char *title, char name[NAME * 4 + 1])
 static void not_saved(void)
 {
     load_names();
-    kit_message("NOT SAVED", "The card did not take it. Maybe it is full.");
+    kit_message("NOT SAVED", "Couldn't write to the card. It may be full.");
 }
 
 /* The row of the new player, or -1. */
 static int add(void)
 {
-    const char *choices[PEOPLE + 1] = { "SOMEONE NEW" };
+    const char *choices[PEOPLE + 1] = { "NEW PLAYER" };
     struct person *was[PEOPLE + 1];
     char back[PEOPLE][NAME * 4 + 8], id[PLAYER_ID + 1], name[NAME * 4 + 1] = "", own[128];
     int n = 1, at = 0;
     if (row_count > MOST) {
-        kit_message("NO MORE ROOM", "Seven players and a guest can share this handheld.");
+        kit_message("PLAYER LIMIT REACHED", "Seven players and a guest can share this handheld.");
         return -1;
     }
     for (int i = people_count; i-- && n < 8;)
@@ -633,7 +649,7 @@ static int add(void)
             return -1;
         new_id(id);
         if (!(p = person(id, name, PLAYER))) {
-            kit_message("NO MORE ROOM", "This card has had too many players.");
+            kit_message("PLAYER LIMIT REACHED", "This card has reached its player limit.");
             return -1;
         }
     }
@@ -651,7 +667,7 @@ static int add(void)
 
 static void more(struct person *p)
 {
-    const char *choices[3] = { "RENAME", p->kind == KID ? "NOT A KID" : "THIS IS A KID", "REMOVE" };
+    const char *choices[3] = { "RENAME", p->kind == KID ? "NOT A CHILD" : "THIS IS A CHILD", "REMOVE" };
     bool first = !strcmp(p->id, FIRST);
     if (p->kind == IS_GUEST)
         return;
@@ -660,17 +676,15 @@ static void more(struct person *p)
         if (!ask_name("NAME", p->name))
             return;
     } else if (at == 1) {
-        if (p->kind != KID && !kit_confirm("THIS IS A KID", "The menu locks when this player is chosen, and shows "
-                "only this player's Favorites. Hold L1 L2 R1 R2 and press SELECT to unlock.", "YES", "NO"))
+        if (p->kind != KID && !kit_confirm("THIS IS A CHILD", "Choosing this player locks the menu and shows only their Favorites. To unlock, hold L1 L2 R1 R2 and press SELECT.", "YES", "NO"))
             return;
         p->kind = p->kind == KID ? PLAYER : KID;
     } else if (at == 2) {
         if (!strcmp(p->id, now)) {
-            kit_message("STILL PLAYING", "Choose someone else first.");
+            kit_message("CURRENTLY PLAYING", "Switch to another player first.");
             return;
         }
-        if (!kit_confirm("REMOVE THIS PLAYER?", "The name leaves the list. The saves stay on the card, and "
-                "ADD A PLAYER brings both back.", "REMOVE", "KEEP"))
+        if (!kit_confirm("REMOVE THIS PLAYER?", "The player is removed from the list. Their saves stay on the card, and ADD A PLAYER restores both.", "REMOVE", "KEEP"))
             return;
         p->kind = REMOVED;
     } else
@@ -690,8 +704,7 @@ static bool choose(struct person *p)
         static const char *const choices[] = { "START FRESH", "KEEP THE LAST SAVES" };
         if (!access(PLAYERS GUEST "/Saves", F_OK)) {
             int at = kit_choose("GUEST", choices, 2);
-            if (at < 0 || (!at && !kit_confirm("START FRESH?", "This deletes what the last guest saved. "
-                    "Nobody else's saves are touched.", "DELETE", "BACK")))
+            if (at < 0 || (!at && !kit_confirm("START FRESH?", "This deletes the last guest's saves. Other players' saves aren't affected.", "DELETE", "BACK")))
                 return false;
             if (!at && !guest_fresh()) {
                 kit_message("NOT CHANGED", "The last guest's saves could not be deleted.");
@@ -727,7 +740,7 @@ static int screen(void)
             list.selected = list.count - 1;
         kit_page("PLAYERS");
         kit_list_draw(&list);
-        kit_status(*now ? "EVERYONE HAS THEIR OWN SAVES AND LISTS" : "CHOOSE WHO IS PLAYING");
+        kit_status(*now ? "EACH PLAYER HAS SEPARATE SAVES AND LISTS" : "CHOOSE WHO IS PLAYING");
         kit_help("A PLAY   X CHANGE   B BACK");
         struct kit_event e = kit_wait_press(-1);
         while (kit_list_event(&list, e))

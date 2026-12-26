@@ -1,0 +1,108 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// One pixel of a picture and three draws over it, in their order. When may a draw test and change the pixel's depth
+/// or stencil? "Strong early" doesn't wait for the draws before it, "force early" and a late program do.
+namespace gpu
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct Over {
+    /// Its program may throw the pixel away, so it knows only at its end whether it changes anything.
+    pub program: bool,
+    pub thrown: bool,
+    /// It passes only over a smaller value. Else always.
+    pub tests: bool,
+    pub writes: bool,
+    pub value: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct Spot {
+    pub draws: [Over; 3],
+    /// The value of the pixel, which draws are done with it, and which of them passed.
+    pub value: u8,
+    pub done: [bool; 3],
+    pub passed: [bool; 3],
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum Turn { Settles { i: u64 } }
+
+/// Which draws without a program are marked "strong early".
+@derive(Eq, Ord, Hash, Copy)
+pub enum Strong { Never, Always, Blind, Idle }
+
+@derive(Copy)
+pub struct Pixel { pub strong: Strong = Strong.Never }
+
+pub fn is_strong(m: Pixel, d: Over) -> bool {
+    if d.program { return false }
+    match (m.strong) {
+        Strong.Never => false,
+        Strong.Always => true,
+        // It asks for nothing, so "early" looks harmless.
+        Strong.Blind => !d.tests,
+        Strong.Idle => !d.tests && !d.writes,
+    }
+}
+
+pub fn passes(d: Over, value: u8) -> bool { !d.thrown && (!d.tests || value < d.value) }
+
+pub fn after(d: Over, value: u8) -> u8 { if passes(d, value) && d.writes { d.value } else { value } }
+
+impl verify.Named<Turn> for Pixel {
+    fn action_name(_m: Self, a: Turn) -> str { match (a) { Turn.Settles { i } => "draw ${i + 1u64} tests and changes the pixel" } }
+}
+
+impl verify.Model<Spot, Turn> for Pixel {
+    fn init(_m: Self, mut out: Vec<Spot>) {
+        let kinds: Vec<Over> = Vec.new()
+        for program in [false, true] {
+            for thrown in [false, true] {
+                if thrown && !program { continue }
+                for tests in [false, true] {
+                    for writes in [false, true] {
+                        for value in 1u8..4u8 { kinds.push(Over { program, thrown, tests, writes, value }) }
+                    }
+                }
+            }
+        }
+        for a in 0..kinds.len() {
+            for b in 0..kinds.len() {
+                for c in 0..kinds.len() {
+                    out.push(Spot { draws: [kinds[a], kinds[b], kinds[c]], value: 0u8, done: [false; 3], passed: [false; 3] })
+                }
+            }
+        }
+    }
+
+    fn actions(m: Self, s: Spot, mut out: Vec<Turn>) {
+        let earlier = true
+        for i: u64 in 0..3u64 {
+            if !s.done[i] && (earlier || is_strong(m, s.draws[i])) { out.push(Turn.Settles { i }) }
+            earlier = earlier && s.done[i]
+        }
+    }
+
+    fn step(_m: Self, s: Spot, a: Turn) -> Option<Spot> {
+        let t = s
+        match (a) {
+            Turn.Settles { i } => {
+                t.done[i] = true
+                t.passed[i] = passes(s.draws[i], s.value)
+                t.value = after(s.draws[i], s.value)
+            },
+        }
+        .Some(t)
+    }
+
+    fn check(_m: Self, s: Spot, mut broken: Vec<verify.FailureId>) {
+        let value = 0u8
+        let right = true
+        for i: u64 in 0..3u64 {
+            if !s.done[i] { return }
+            if s.passed[i] != passes(s.draws[i], value) { right = false }
+            value = after(s.draws[i], value)
+        }
+        if s.value != value { broken.push(rule("depth", move "an older depth or stencil stays in the pixel")) }
+        if !right { broken.push(rule("order", move "a draw is tested against a value of another moment")) }
+    }
+}

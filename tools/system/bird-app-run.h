@@ -5,6 +5,11 @@
  * mounted at its first start and stays until power-off or an update. As with
  * SYSTEM and the parts, its bytes were checked when it was added. */
 #include "bird-app.h"
+#if __has_include("../../launcher/bird-layout.h")
+#include "../../launcher/bird-layout.h"
+#else
+#include "bird-layout.h" /* the build's copy of launcher/, -I/kit/launcher */
+#endif
 #include <sched.h>
 #include <sys/resource.h>
 #include <sys/syscall.h>
@@ -215,13 +220,37 @@ static void package_say(const struct package *p, const char *title, const char *
         waitpid(pid, NULL, 0);
 }
 
+/* The pad as SDL is to see it: A is the button that says yes in the person's layout
+ * (bird-layout.h). b0 is printed B, b1 A, b2 Y, b3 X. */
+static void pad_mapping(char *out, size_t size)
+{
+    static const int number[AT_COUNT] = { 1, 0, 3, 2 };     /* right, bottom, top, left */
+    static const char *const file[2] = { LAYOUT_SETTING, LAYOUT_STYLE_SETTING };
+    char text[2][16];
+    ssize_t count[2];
+    for (int i = 0; i < 2; i++) {
+        int fd = open(file[i], O_RDONLY | O_CLOEXEC);
+        count[i] = fd < 0 ? 0 : read(fd, text[i], sizeof(text[i]));
+        if (fd >= 0)
+            close(fd);
+    }
+    unsigned layout = layout_named(text[0], count[0], text[1], count[1]);
+    snprintf(out, size,
+             "SDL_GAMECONTROLLERCONFIG=190000004b480000df14000000010000,H700 Gamepad,platform:Linux,"
+             "a:b%d,b:b%d,x:b%d,y:b%d,back:b8,start:b9,guide:b10,leftshoulder:b4,rightshoulder:b5,"
+             "lefttrigger:b6,righttrigger:b7,leftstick:b11,rightstick:b12,dpup:b13,dpdown:b14,"
+             "dpleft:b15,dpright:b16,leftx:a0,lefty:a1,rightx:a2,righty:a3,",
+             number[layout_at(layout, DOES_A)], number[layout_at(layout, DOES_B)],
+             number[layout_at(layout, DOES_X)], number[layout_at(layout, DOES_Y)]);
+}
+
 /* Replace this process with one program of the package. */
 static _Noreturn void package_exec(const struct package *p, const char *program, const char *argument,
                                    const char *invocation)
 {
     static const char *const own[] = { "HOME=", "PATH=" };
     static const char *const display[] = { "WAYLAND_DISPLAY=", "SDL_VIDEODRIVER=", "SWAYSOCK=" };
-    const char *env[sizeof(profile) / sizeof(*profile) + 12];
+    const char *env[sizeof(profile) / sizeof(*profile) + 13];
     char extra[10][400], path[380];
     size_t n = 0, m = 0;
     for (size_t i = 0; i < sizeof(profile) / sizeof(*profile); i++) {
@@ -248,6 +277,12 @@ static _Noreturn void package_exec(const struct package *p, const char *program,
     env[n++] = "BIRD_MEDIA=" DATA "/MEDIA";
     env[n++] = "BIRD_ROMS=" DATA "/ROMS";
     env[n++] = "BIRD_CHANGED=" APP_CHANGED;
+    /* The pad by the person's layout, also when SDL finds no list of pads: its own guess
+     * for this one swaps A with B and X with Y. Only for apps: a port may bring its own
+     * list, which this would override. */
+    char pad[400];
+    pad_mapping(pad, sizeof(pad));
+    env[n++] = pad;
     env[n] = NULL;
     snprintf(path, sizeof(path), "%s/%s", p->dir, program);
     umask(022);

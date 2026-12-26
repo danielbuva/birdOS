@@ -24,7 +24,7 @@
 #define FRESH_SECONDS 86400
 
 enum { W_PLAYER, W_TIMER, W_FETCH, W_WIFI, W_CLICK, WATCHED };
-enum net { NET_JOINING, NET_UP, NET_NONE_SAVED, NET_FAILED, NET_NO_WIFI };
+enum net { NET_JOINING, NET_UP, NET_NONE_SAVED, NET_FAILED, NET_NO_WIFI, NET_OFF };
 
 static struct radio_player player;
 static struct pollfd watched[WATCHED];
@@ -76,9 +76,9 @@ static void status(void)
     else if (player.state == RADIO_STOPPED)
         snprintf(line, sizeof(line), "%s",
                  net == NET_JOINING ? "Joining Wi-Fi..." :
-                 net == NET_NONE_SAVED ? "Set up Wi-Fi in Manage > Network > Wi-Fi" :
+                 net == NET_NONE_SAVED ? "Set up Wi-Fi in Settings > Network > Wi-Fi" :
                  net == NET_FAILED ? "Couldn't join Wi-Fi" :
-                 net == NET_NO_WIFI ? "This system has no Wi-Fi" : "");
+                 net == NET_NO_WIFI ? "This system has no Wi-Fi" : net == NET_OFF ? "Wi-Fi is off" : "");
     else if (player.state == RADIO_PLAYING)
         snprintf(line, sizeof(line), "%s%s%s", what, *player.title ? " - " : "", player.title);
     else
@@ -256,7 +256,7 @@ static void wifi_ready(void)
     watched[W_WIFI].fd = -1;
     close(wifi.out);
     wifi.out = -1;
-    network_is(code == 69 ? NET_NO_WIFI : code == 75 ? NET_FAILED : code == 78 ? NET_NONE_SAVED : NET_UP);
+    network_is(code == 69 ? NET_NO_WIFI : code == 77 ? NET_OFF : code == 75 ? NET_FAILED : code == 78 ? NET_NONE_SAVED : NET_UP);
 }
 
 /* ---- The kit's one wait serves all of these ---- */
@@ -299,7 +299,7 @@ static void play(const struct station *s)
         current = *s;
     note = NULL;
     if (!radio_play(&player, current.url))
-        note = "This station's address doesn't work";
+        note = "This station isn't working";
     else {
         radio_sleep_after(&player, minutes);
         if (net == NET_UP)
@@ -428,10 +428,12 @@ static void left_list(void)
 static const char *empty_text(void)
 {
     if (net == NET_NONE_SAVED)
-        return "Set up Wi-Fi in Manage > Network > Wi-Fi";
+        return "Set up Wi-Fi in Settings > Network > Wi-Fi";
     if (net == NET_NO_WIFI)
         return "This system has no Wi-Fi";
-    return fetch.failed ? "Couldn't load. A tries again" : "Loading...";
+    if (net == NET_OFF)
+        return "Wi-Fi is off";
+    return fetch.failed ? "Couldn't load. Press A to try again" : "Loading...";
 }
 
 /* One station list. src is NULL for the favorites. */
@@ -449,7 +451,7 @@ static bool station_list(const char *title, const struct source *src)
             if (count)
                 kit_list_draw(&list);
             else
-                kit_text_center(220, 2, KIT_QUIET, src ? empty_text() : "Press Y on a station to keep it here");
+                kit_text_center(220, 2, KIT_QUIET, src ? empty_text() : "Press Y on a station to add it to Favorites");
             status();
             kit_help("A PLAY   X STOP   Y FAVORITE   L1 R1 NEXT   B BACK");
             redraw = false;
@@ -676,7 +678,7 @@ int main(int argc, char **argv)
             list.count = R_SLEEP + 1 - first_row();
             kit_list_draw(&list);
             status();
-            kit_help("A OPEN   X STOP   B LEAVE");
+            kit_help("A OPEN   X STOP   B EXIT");
             redraw = false;
         }
         if (!warm) {

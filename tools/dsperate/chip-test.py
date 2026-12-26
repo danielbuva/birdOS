@@ -8,7 +8,7 @@ import json, os, struct, subprocess, sys, tempfile
 # name: chip size, game code. A listed code makes an emulator take the chip from its list;
 # an unlisted one makes it find out. "ir": behind an infrared eye, as Pokemon Black 2.
 CHIPS = {'512b': (512, 'BA2E'), '8k': (0x2000, 'AB2E'), '64k': (0x10000, 'CA2E'), '128k': (0x20000, 'C2SE'),
-         '256k': (0x40000, 'BS2E'), '512k': (0x80000, 'YC2E'), '1m': (0x100000, 'VAAE'), 'ir': (0x80000, 'IREO'),
+         '256k': (0x40000, 'BS2E'), '512k': (0x80000, 'YC2E'), '1m': (0x100000, 'VAAE'), '1mz': (0x100000, 'BKIE'), 'ir': (0x80000, 'IREO'),
          'new8k': (0x2000, 'ZZ1E'), 'new512k': (0x80000, 'ZZ2E')}
 COOKIE = b'|-DESMUME SAVE-|'
 
@@ -40,8 +40,9 @@ def pattern(turn, i):
     return (h ^ h >> 13) >> 8 & 0xFF
 
 
-def read(data):
-    """What a save file holds: the chip's bytes, the footer, the turn, and every byte checked."""
+def read(data, chip=0):
+    """What a save file holds: the chip's bytes, the footer, the turn, and every byte checked, those
+    of the chip alone if its size is told: an emulator may take a small one for a larger one."""
     o = dict(bytes=len(data), footer=data[-16:] == COOKIE)
     if o['footer']: o['sizes'] = [struct.unpack_from('<I', data, len(data)-122+at)[0] for at in (82, 86, 98)]; data = data[:-122]
     o['chip'] = len(data)
@@ -49,7 +50,8 @@ def read(data):
     if data[:4] != b'BSAV': return dict(o, state='BAD', why='no mark', head=data[:16].hex())
     turn, again = struct.unpack_from('<2I', data, 4)
     o.update(turn=turn, found={1: 'empty', 2: 'good'}.get(data[12], data[12]), presses=data[13], read_back_wrong=data[14])
-    size = min(len(data), max([s for s, _ in CHIPS.values() if s <= len(data)] or [0]))
+    size = chip or max([s for s, _ in CHIPS.values() if s <= len(data)] or [0])
+    if size > len(data): return dict(o, state='BAD', why='shorter than the chip')
     wrong = sum(data[i] != pattern(turn, i) for i in range(16, size))
     return dict(o, state='good' if again == turn and not wrong and not data[14] else 'BAD', wrong=wrong, again=again)
 

@@ -110,7 +110,7 @@ SYSTEM_TREE=${SYSTEM_TREE:-$ROOT/kernel/work/rocknix-system-exact-20260701}
 SYSROOT=${BIRD_KIOSK_SYSROOT_TARBALL:-$ROOT/kernel/rocknix/kiosk/bird-kiosk-sysroot-v1.tar.gz}
 if [ -z "$CLANG" ] || [ -z "$LLD" ] || [ ! -f "$SYSROOT" ] || \
 	[ ! -e "$SYSTEM_TREE/usr/lib/libwlroots-0.19.so" ]; then
-	printf '%s\n' 'bird-kiosk tests: source PASS (build skipped: toolchain, sysroot or SYSTEM tree absent)'
+	printf '%s\n' 'skip - build and run: toolchain, sysroot or SYSTEM tree absent' 'bird-kiosk tests: source PASS'
 	exit 0
 fi
 CLANG=$CLANG LLD=$LLD READELF=$READELF SYSTEM_TREE=$SYSTEM_TREE \
@@ -119,7 +119,7 @@ BIRD_KIOSK_SYSROOT_TARBALL=$SYSROOT \
 
 QEMU=$(command -v qemu-aarch64 || :)
 if [ -z "$QEMU" ]; then
-	printf '%s\n' 'bird-kiosk tests: build PASS (runtime skipped: qemu-aarch64 absent)'
+	printf '%s\n' 'skip - run: qemu-aarch64 absent' 'bird-kiosk tests: build PASS'
 	exit 0
 fi
 

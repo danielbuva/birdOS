@@ -1,23 +1,26 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /* Avocet: the menu drawn in lines of light, as an early vector game drew space
- * (apps/avocet/README.md). On Home a ring of wire things stands over a grid and
+ * (apps/avocet/README.md). On Home a ring of wire shapes stands over a grid and
  * the D-pad swings the next one to the front. A list is a column of names beside
- * a frame with the picture, or the row's thing, and what is known. Nothing moves
- * at rest. */
+ * a frame with the row's shape and what is known. Nothing moves at rest. */
 
 #define INK_PAPER 0x02070aU
-#define INK_TEXT 0x8df7e8U
-#define INK_SOFT 0x4aa89fU
+#define INK_TEXT 0x50f0dcU
+#define INK_SOFT 0x3a9f94U
 #define INK_BACK 0x0c2229U
 #define INK_HUE 0xffd24aU
 #define LK_MS 170U
 #define LK_RADIUS 0
+/* The hints stand on the dark itself. */
+#define INK_OWN_FOOT
+#define FOOT_WORD 0xbffff6U
+#define FOOT_DISC 0x8df7e8U
+#define FOOT_LETTER 0x02070aU
+#define FOOT_TEXT 0xbffff6U
 #include "../flock/kit.h"
 #include "assets.generated.h"
-#include "shapes.h"
 
-#define AV_ROWS 9
-#define AV_HORIZON 196
+#define AV_HORIZON 288
 
 static u32 lk_columns(void) { /* one column: every direction steps round the ring */
     return view == VIEW_MENU && !menu_page ? 1U : 0U;
@@ -34,6 +37,10 @@ static void av_line(int ax, int ay, int bx, int by, u32 tone, u32 share) {
         a = b, b = t, t = c, c = d, d = t;
     }
     long at = (long)c << 8, step = b > a ? ((long)(d - c) << 8) / (b - a) : 0;
+    /* The grid's slants run far off the screen: walk only what is on it. */
+    int near = steep ? ink_top : 0, past = steep ? ink_end : ink_w;
+    if (a < near) at += step * (near - a), a = near;
+    if (b >= past) b = past - 1;
     for (; a <= b; a++, at += step) {
         int lo = (int)(at >> 8);
         u32 part = (u32)(at & 255);
@@ -47,58 +54,92 @@ static void av_line(int ax, int ay, int bx, int by, u32 tone, u32 share) {
     }
 }
 
-/* The same with a glow beside it. */
-static void av_beam(int ax, int ay, int bx, int by, u32 tone, u32 share) {
-    int wide = (ax > bx ? ax - bx : bx - ax) > (ay > by ? ay - by : by - ay);
-    int ox = wide ? 0 : 1, oy = wide ? 1 : 0;
-    av_line(ax - ox, ay - oy, bx - ox, by - oy, tone, share / 3U);
-    av_line(ax + ox, ay + oy, bx + ox, by + oy, tone, share / 3U);
-    av_line(ax, ay, bx, by, tone, share);
+/* A solid line a little over three pixels thick with soft edges: at each step
+ * along its longer way, one short span. */
+static void av_thick(int ax, int ay, int bx, int by, u32 tone) {
+    int dx = bx - ax, dy = by - ay;
+    int steep = (dy < 0 ? -dy : dy) > (dx < 0 ? -dx : dx);
+    int a = steep ? ay : ax, b = steep ? by : bx, c = steep ? ax : ay, d = steep ? bx : by;
+    if (a > b) {
+        int t = a;
+        a = b, b = t, t = c, c = d, d = t;
+    }
+    long at = ((long)c << 8) + 128, step = b > a ? ((long)(d - c) << 8) / (b - a) : 0;
+    int half = 420 + (int)(step * step * 172 >> 16); /* wider across a slant */
+    for (; a <= b; a++, at += step) {
+        int lo = (int)at - half, hi = (int)at + half;
+        for (int p = lo >> 8; p <= (hi - 1) >> 8; p++) {
+            int cover = (hi < (p + 1) * 256 ? hi : (p + 1) * 256) - (lo > p * 256 ? lo : p * 256);
+            int x = steep ? p : a, y = steep ? a : p;
+            if (x < 0 || x >= ink_w || y < ink_top || y >= ink_end) continue;
+            u32 *out = ink_to + y * ink_w + x;
+            *out = ink_mix(*out, tone, (u32)cover);
+        }
+    }
 }
 
-/* The grid under everything never moves: painted once and kept. */
-static void av_floor(void) {
-    static u32 kept[FW * FH] __attribute__((aligned(16)));
-    static int painted;
-    if (painted) {
-        for (int i = 0; i < FW * FH; i++) ink_to[i] = kept[i];
+/* A line `wide` pixels thick, one to three. */
+static void av_stroke(int ax, int ay, int bx, int by, int wide, u32 tone, u32 share) {
+    if (wide > 2) { /* a solid, smooth line */
+        av_thick(ax, ay, bx, by, tone);
         return;
     }
-    ink_fill(0, 0, FW, FH, INK_PAPER, 256U);
-    for (int i = 0; i < 70; i++) { /* a few stars */
-        u32 h = (u32)i * 2654435761U;
-        int x = (int)(h >> 8) % FW, y = (int)(h >> 20) % (AV_HORIZON - 10);
-        ink_fill(x, y, x + 2, y + 2, 0x8df7e8U, 40U + (h & 63U));
-    }
-    for (int k = -8; k <= 8; k++)
-        av_line(FW / 2 + k * 18, AV_HORIZON, FW / 2 + k * 190, FH + 60, 0x17767dU, 130U);
-    for (int k = 1; k < 9; k++) {
-        int y = AV_HORIZON + k * k * 4;
-        if (y < FH) av_line(0, y, FW - 1, y, 0x17767dU, 70U + (u32)k * 12U);
-    }
-    av_beam(0, AV_HORIZON, FW - 1, AV_HORIZON, 0x1fa7a0U, 200U);
-    for (int i = 0; i < FW * FH; i++) kept[i] = ink_to[i];
-    painted = 1;
+    int flat = (ax > bx ? ax - bx : bx - ax) > (ay > by ? ay - by : by - ay);
+    int ox = flat ? 0 : 1, oy = flat ? 1 : 0;
+    av_line(ax, ay, bx, by, tone, share);
+    if (wide > 1) av_line(ax + ox, ay + oy, bx + ox, by + oy, tone, share);
 }
 
-/* A wire thing, `size` pixels from its middle to its edge, turned `turn` (65536
- * to a full turn) about its upright axis and seen a little from above. */
-static void av_thing(u32 which, int cx, int cy, int size, int turn, u32 tone, u32 share, int glow) {
-    const struct av_shape *shape = &av_shapes[which];
-    int at[AV_POINTS_MAX][2];
-    int co = fk_cos(turn), si = fk_sin(turn);
-    for (int i = 0; i < shape->points; i++) {
-        int x = shape->point[i][0], y = shape->point[i][1], z = shape->point[i][2];
-        int rx = (x * co - z * si) >> 15, rz = (x * si + z * co) >> 15;
-        int ry = y + rz * 3 / 10;
-        int depth = 420 + rz; /* nearer is larger */
-        at[i][0] = cx + rx * size * 420 / (depth * 100);
-        at[i][1] = cy + ry * size * 420 / (depth * 100);
+/* The grid running to its horizon, as the sketch rules it, `up` rows higher. */
+static void av_grid(int up) {
+    for (int k = -8; k <= 8; k++)
+        av_stroke(FW / 2 + k * 18, AV_HORIZON - up, FW / 2 + k * 180, 480 - up, 2, 0x0d4a4fU, 230U);
+    for (int k = 1; k < 8; k++) {
+        int y = AV_HORIZON + k * k * 39 / 10 - up;
+        if (y < 479 - up) av_stroke(0, y, FW - 1, y, 2, 0x0d4a4fU, 230U);
     }
-    for (int i = 0; i < shape->edges; i++) {
-        const int *a = at[shape->edge[i][0]], *b = at[shape->edge[i][1]];
-        if (glow) av_beam(a[0], a[1], b[0], b[1], tone, share);
-        else av_line(a[0], a[1], b[0], b[1], tone, share);
+    av_stroke(0, AV_HORIZON - up, FW - 1, AV_HORIZON - up, 2, 0x17767dU, 256U);
+}
+
+static void av_floor(void) {
+    for (int i = 0; i < FW * FH; i++) ink_to[i] = 0xff000000U | INK_PAPER;
+    av_grid(0);
+}
+
+/* The sketch's three wire shapes, in tenths: a cube, a pyramid, a gem. */
+static const signed char av_point[3][8][3] = {
+    {{-10, -10, -10}, {10, -10, -10}, {10, 10, -10}, {-10, 10, -10},
+     {-10, -10, 10}, {10, -10, 10}, {10, 10, 10}, {-10, 10, 10}},
+    {{0, -14, 0}, {10, 8, 10}, {-10, 8, 10}, {-10, 8, -10}, {10, 8, -10}},
+    {{0, -15, 0}, {0, 15, 0}, {12, 0, 0}, {-12, 0, 0}, {0, 0, 12}, {0, 0, -12}},
+};
+static const u8 av_edge[3][12][2] = {
+    {{0, 1}, {1, 2}, {2, 3}, {3, 0}, {4, 5}, {5, 6}, {6, 7}, {7, 4}, {0, 4}, {1, 5}, {2, 6}, {3, 7}},
+    {{0, 1}, {0, 2}, {0, 3}, {0, 4}, {1, 2}, {2, 3}, {3, 4}, {4, 1}},
+    {{0, 2}, {0, 3}, {0, 4}, {0, 5}, {1, 2}, {1, 3}, {1, 4}, {1, 5}, {2, 4}, {4, 3}, {3, 5}, {5, 2}},
+};
+static const u8 av_points[3] = {8, 5, 6}, av_edges[3] = {12, 8, 12};
+
+/* The shape of the nth row, `size` pixels from its middle to its edge, turned
+ * `turn` (65536 to a full turn) and seen a little from above. */
+static void av_thing(u32 row, int cx, int cy, int size, int turn, u32 tone, u32 share, int wide) {
+    u32 kind = row % 3U;
+    int at[8][2], co = fk_cos(turn), si = fk_sin(turn);
+    for (int i = 0; i < av_points[kind]; i++) {
+        int x = av_point[kind][i][0], y = av_point[kind][i][1], z = av_point[kind][i][2];
+        int rx = (x * co - z * si) >> 7, rz = (x * si + z * co) >> 7; /* tenths, in 1/256 */
+        int ry = y * 256 + rz * 3 / 10;
+        int depth = 40 * 256 + rz;
+        at[i][0] = cx + (int)((long)rx * size * 40 / (depth * 10L));
+        at[i][1] = cy + (int)((long)ry * size * 40 / (depth * 10L));
+    }
+    for (int i = 0; i < av_edges[kind]; i++) {
+        const int *a = at[av_edge[kind][i][0]], *b = at[av_edge[kind][i][1]];
+        if (wide > 2) { /* the chosen one's faint glow */
+            av_stroke(a[0] - 2, a[1], b[0] - 2, b[1], 1, tone, share / 6U);
+            av_stroke(a[0] + 2, a[1], b[0] + 2, b[1], 1, tone, share / 6U);
+        }
+        av_stroke(a[0], a[1], b[0], b[1], wide, tone, share);
     }
 }
 
@@ -114,27 +155,18 @@ static void av_copy(char *to, u32 room, const char *from) {
     to[n] = 0;
 }
 
-/* Corners of a frame, as a gun sight marks a target. */
-static void av_brackets(int x0, int y0, int x1, int y1, int arm, u32 tone) {
-    for (int k = 0; k < 4; k++) {
-        int x = k & 1 ? x1 : x0, y = k & 2 ? y1 : y0;
-        av_beam(x, y, x + (k & 1 ? -arm : arm), y, tone, 256U);
-        av_beam(x, y, x, y + (k & 2 ? -arm : arm), tone, 256U);
-    }
-}
-
 static void av_home(const struct fk *s) {
     char words[96], behind[9][48];
     struct fk_row row;
     av_floor();
     int n = (int)s->count;
-    u32 length = append_number(words, 0U, s->sel + 1U);
+    u32 length = 0U;
+    if (s->sel + 1U < 10U) words[length++] = '0';
+    length = append_number(words, length, s->sel + 1U);
     words[length] = 0;
-    int x = ink_text(&avocet_note, 18, 24, "SECTOR ", INK_SOFT, 120);
-    x = ink_text(&avocet_note, x, 24, words, INK_TEXT, 60);
-    words[0] = '/', length = append_number(words, 1U, s->count), words[length] = 0;
-    (void)ink_text(&avocet_note, x, 24, words, INK_SOFT, 60);
-    (void)ink_status(FW - 18, 24, INK_TEXT);
+    int x = ink_text(&avocet_note, 18, 26, "SECTOR ", INK_TEXT, 140);
+    (void)ink_text(&avocet_note, x, 26, words, INK_TEXT, 60);
+    (void)ink_status(FW - 18, 26, INK_TEXT);
     if (!n) return;
     /* The ring: the furthest first, so that near lines lie over far ones. */
     int where = (int)s->sel * 256 + s->off; /* in 1/256 of a place */
@@ -145,105 +177,107 @@ static void av_home(const struct fk *s) {
         while (j && near[j - 1] > z) near[j] = near[j - 1], order[j] = order[j - 1], j--;
         near[j] = z, order[j] = i;
     }
-    int crowd = n > 9 ? n - 9 : 0;
     for (int k = 0; k < count; k++) {
         int i = order[k];
-        if (!fk_row((u32)i, &row)) continue;
         int angle = (int)((long)(i * 256 - where) * 65536 / (n * 256));
-        int f = (near[k] + 32768) >> 7; /* 0 at the back, 512 in front */
-        int px = FW / 2 + fk_sin(angle) * (FW / 2 - 70) / 32768;
-        int py = 118 + f * 90 / 512;
-        int size = 16 + (int)((long)f * f * (56 - crowd * 3) / (512 * 512));
+        int f = (near[k] + 32768) >> 8; /* 0 at the back, 256 in front */
+        int px = FW / 2 + fk_sin(angle) * (FW / 2 - 84) / 32768;
+        int py = 186 + f * 66 / 256;
+        int size = 12 + f * f * 54 / 65536;
         int on = i == (int)s->sel;
-        av_thing(av_shape_of(row.icon), px, py, size, i * 9000 + s->off * 96, on ? INK_HUE : INK_TEXT,
-                 on ? 256U : 60U + (u32)f * 160U / 512U, on);
+        av_thing((u32)i, px, py, size, where * 33 + i * 10430, on ? INK_HUE : INK_TEXT,
+                 on ? 256U : 51U + (u32)f * 154U / 256U, on ? 3 : 2);
     }
     if (!fk_row(s->sel, &row)) return;
     av_up(row.name);
-    av_brackets(FW / 2 - 102, 122, FW / 2 + 102, 292, 20, INK_HUE);
-    ink_fill(0, 312, FW, FH - 16, INK_PAPER, 190U);
-    (void)fk_text_c(&avocet_title, FW / 2, 340, row.name, INK_HUE, FW - 60);
+    (void)fk_text_c(&avocet_title, FW / 2, 382, row.name, INK_HUE, FW - 60);
     /* What is behind it, in one line. */
     char line[128];
     u32 used = 0U, found = fk_behind(s->sel, behind, 5U);
     line[0] = 0;
     for (u32 i = 0U; i < found; i++) {
         u32 len = (u32)string_length(behind[i]);
-        if (used + len + 4U >= sizeof(line)) break;
-        if (used) line[used++] = ' ', line[used++] = '.', line[used++] = ' ';
+        if (used + len + 3U >= sizeof(line)) break;
+        if (used) line[used++] = ',', line[used++] = ' ';
         av_copy(line + used, sizeof(line) - used, behind[i]);
         used += len;
     }
     if (!found && row.value[0]) av_copy(line, sizeof(line), row.value);
-    (void)fk_text_c(&avocet_note, FW / 2, 378, av_up(line), INK_TEXT, FW - 40);
+    (void)fk_text_c(&avocet_note, FW / 2, 422, av_up(line), INK_TEXT, FW - 24);
+}
+
+/* A line of the frame's facts: a label, then what is known. */
+static void av_fact(int x, int *y, const char *label, char *value, int room) {
+    char up[96];
+    if (!value[0]) return;
+    av_copy(up, sizeof(up), value);
+    *y += 27;
+    int at = ink_text(&avocet_note, x, *y, label, INK_TEXT, 90);
+    (void)at;
+    (void)ink_text(&avocet_note, x + 66, *y, av_up(up), INK_TEXT, room - 66);
 }
 
 static void av_list(const struct fk *s) {
-    char words[96], behind[9][48];
+    char words[96], behind[9][48], title[128];
     struct fk_row row;
     struct fk_game game;
     av_floor();
-    ink_fill(0, 0, FW, FH, INK_PAPER, 120U); /* the grid stays faint behind words */
-    int right = ink_status(FW - 18, 24, INK_TEXT);
+    int right = ink_status(FW - 18, 26, INK_TEXT);
     av_copy(words, sizeof(words), ink_place(s->root, behind[0], sizeof(behind[0])));
-    (void)ink_text(&avocet_text, 18, 24, av_up(words), INK_SOFT, right - 40);
-    av_beam(18, 44, FW - 19, 44, 0x1fa7a0U, 180U);
+    av_copy(title, sizeof(title), join_facts(title, sizeof(title), av_up(words), " // ", "TARGETS"));
+    (void)ink_text(&avocet_note, 24, 26, title, INK_TEXT, right - 40);
     if (!s->count) return;
-    int first = (int)s->sel - AV_ROWS / 2;
-    if (first > (int)s->count - AV_ROWS) first = (int)s->count - AV_ROWS;
-    if (first < 0) first = 0;
-    int wide = 380;
-    for (int k = 0; k < AV_ROWS && first + k < (int)s->count; k++) {
-        if (!fk_row((u32)(first + k), &row)) continue;
-        int y = 70 + k * 40, on = first + k == (int)s->sel;
-        u32 tone = on ? INK_HUE : row.muted ? INK_SOFT : INK_TEXT;
+    int x = FW - 312, w = 288;
+    for (int k = -4; k <= 4; k++) {
+        int i = (int)s->sel + k;
+        if (i < 0 || i >= (int)s->count || !fk_row((u32)i, &row)) continue;
+        int d = k * 256 - s->off, far = d < 0 ? -d : d;
+        int y = 216 + 45 * d / 256;
+        if (y < 62 || y > 420) continue;
+        int on = !k, left = 24 + 12 * far / 256;
+        u32 tone = on ? INK_HUE : ink_mix(INK_PAPER, INK_TEXT, far > 1024 ? 60U : (u32)(256 - far * 51 / 256));
         av_up(row.name), av_up(row.value);
-        int x = on ? 24 + 10 * s->t / 256 : 24;
         if (on) {
-            av_brackets(12, y - 18, 12 + wide, y + 18, 9, INK_HUE);
-            av_beam(x, y - 7, x + 9, y, INK_HUE, 256U);
-            av_beam(x + 9, y, x, y + 7, INK_HUE, 256U);
+            int p[3][2] = {{left, y - 8}, {left + 13, y}, {left, y + 8}};
+            fk_poly(p, 3, INK_HUE, 256U);
         }
-        int end = wide + 2;
-        if (row.star) ink_icon(end - 9, y, XI_STAR, 17, tone), end -= 26;
-        if (row.value[0]) end = fk_text_r(&avocet_note, end, y, row.value, tone, 150) - 8;
-        else if (row.leads) end = fk_text_r(&avocet_text, end, y, ">", tone, 20) - 8;
-        (void)ink_text(&avocet_text, x + 18, y, row.name, tone, end - x - 18);
+        int end = x - 16;
+        if (row.star) ink_icon(end - 8, y, XI_STAR, 15, tone), end -= 24;
+        if (row.value[0]) end = fk_text_r(&avocet_note, end, y, row.value, tone, 130) - 8;
+        (void)ink_text(on ? &avocet_text : &avocet_note, left + 24, y, row.name, tone, end - left - 24);
     }
+    ink_fill(x, 48, x + w, 432, INK_PAPER, 256U);
+    ink_fill(x, 48, x + w, 50, INK_TEXT, 200U);
+    ink_fill(x, 430, x + w, 432, INK_TEXT, 200U);
+    ink_fill(x, 48, x + 2, 432, INK_TEXT, 200U);
+    ink_fill(x + w - 2, 48, x + w, 432, INK_TEXT, 200U);
     if (!fk_row(s->sel, &row)) return;
-    int x = 414, w = FW - x - 18;
-    ink_fill(x, 58, x + w, FH - 12, INK_PAPER, 256U);
-    av_brackets(x, 58, x + w, FH - 12, 18, INK_TEXT);
-    int is_game = fk_game(&game);
-    if (!fk_art(x + 14, 72, w - 28, 160))
-        av_thing(av_shape_of(row.icon), x + w / 2, 150, 66, 7000 + (int)s->sel * 9000 + s->off * 96,
-                 INK_HUE, 256U, 1);
-    int y = 258, room = w - 28;
+    av_thing(s->sel, x + w / 2, 160, 62, ((int)s->sel * 256 + s->off) * 57 + 6000, INK_HUE, 256U, 3);
+    int at = x + 16, y = 282, room = w - 30;
     av_up(row.name);
-    (void)ink_text(&avocet_text, x + 14, y, row.name, INK_HUE, room);
-    if (is_game) {
-        char line[64];
-        av_copy(line, sizeof(line), join_facts(words, sizeof(words), game.year, "  ", game.genre));
-        (void)ink_text(&avocet_note, x + 14, y += 32, av_up(line), INK_TEXT, room);
-        (void)ink_text(&avocet_note, x + 14, y += 24, av_up(game.system), INK_SOFT, room);
-        if (game.maker[0])
-            (void)ink_text(&avocet_note, x + 14, y += 24, av_up(game.maker), INK_SOFT, room);
+    (void)ink_text(&avocet_note, at, y, row.name, INK_HUE, room);
+    if (fk_game(&game)) {
+        av_fact(at, &y, "SYS", (char *)game.system, room);
+        av_fact(at, &y, "YEAR", (char *)game.year, room);
+        av_fact(at, &y, "KIND", (char *)game.genre, room);
         if (game.players[0]) {
-            av_copy(line, sizeof(line), ink_note(game.players, words, sizeof(words)));
-            (void)ink_text(&avocet_note, x + 14, y += 24, av_up(line), INK_SOFT, room);
+            char crew[64];
+            av_copy(crew, sizeof(crew), ink_note(game.players, words, sizeof(words)));
+            av_fact(at, &y, "CREW", crew, room);
         }
+        av_fact(at, &y, "BY", (char *)game.maker, room);
     } else if (row.value[0]) {
-        (void)ink_text(&avocet_title, x + 14, y + 46, av_up(row.value), INK_TEXT, room);
+        (void)ink_text(&avocet_text, at, y + 40, av_up(row.value), INK_TEXT, room);
     } else {
         u32 found = fk_behind(s->sel, behind, 5U);
         for (u32 i = 0U; i < found; i++)
-            (void)ink_text(&avocet_note, x + 14, y += 24, av_up(behind[i]), INK_TEXT, room);
+            (void)ink_text(&avocet_note, at, y += 27, av_up(behind[i]), INK_TEXT, room);
     }
-    u32 length = append_number(words, 0U, s->sel + 1U);
-    words[length++] = '/';
-    length = append_number(words, length, s->count);
-    words[length] = 0;
-    (void)fk_text_r(&avocet_note, x + w - 10, FH - 28, words, INK_SOFT, 120);
+}
+
+static void ink_own_foot(void) {
+    ink_fill(0, 0, INK_SW, INK_SH - INK_FOOT, INK_PAPER, 256U);
+    av_grid(INK_FOOT); /* the grid runs on under the hints */
 }
 
 static void lk_draw(const struct fk *s) {
@@ -253,5 +287,5 @@ static void lk_draw(const struct fk *s) {
 
 static void lk_start(void) {
     av_floor();
-    av_thing(0U, FW / 2, 200, 66, 6000, INK_HUE, 256U, 1);
+    av_thing(0U, FW / 2, 252, 66, 0, INK_HUE, 256U, 3);
 }

@@ -1,7 +1,7 @@
 # Birdtext
 
-A theme for the menu in the manner of television text pages: 40 columns by 24 rows, eight colours, 2x3 block
-graphics, a page number for every row, coloured links on our buttons, and pages that write themselves in from the
+A theme for the menu in the manner of television text pages: 40 columns by 24 rows, eight colors, 2x3 block
+graphics, a page number for every row, colored links on our buttons, and pages that write themselves in from the
 top. A block-graphic bird stands on the front page. It is our own work: no broadcaster's name, logo, pictures or
 font.
 
@@ -14,7 +14,7 @@ search, "Add to", a game's emulator and power, pictures and languages with accen
 
 | On the screen | What it is |
 | --- | --- |
-| P100 to P900 | The roots, always the same: Play 100, Listen 200, Read 300, Watch 400, Create 500, Tools 600, Recent 700, Manage 800, Quit 900. A hidden root keeps its number. Rows below them count on: 130, 131. The front page is P000 |
+| P100 to P900 | The roots, always the same: Play 100, Listen 200, Read 300, Watch 400, Create 500, Tools 600, Recent 700, Settings 800, Quit 900. A hidden root keeps its number. Rows below them count on: 130, 131. The front page is P000 |
 | Header | The page number, the battery, the date and the Clock app's time and zone. It changes with the next press, not by itself: nothing wakes for it |
 | Red, green, yellow, cyan | B, A, Y and X |
 | Right of the title | Which page of a long list this is, such as 2/5 |
@@ -26,7 +26,7 @@ search, "Add to", a game's emulator and power, pictures and languages with accen
 
 A new page is written row by row, 8 ms a row, so a whole page takes 0.2 s. Anything that changes on the page while
 it writes, a press above all, shows the whole page at once, so no press waits for it. The first picture of a start
-is always written at once. To compare on a handheld (2026-12-24: build both, decide afterwards):
+is always written at once. To compare on a handheld (2026-12-24: build both, decide afterward):
 
 | Build | Pages write in |
 | --- | --- |
@@ -64,7 +64,7 @@ that differ: no second screen and no wallpaper in memory. At rest nothing wakes 
 | --- | --- |
 | [`launcher/birdtext/`](../../launcher/birdtext) | The look. Everything else is the launcher ([Adding a look](../../docs/FRONTENDS.md#adding-a-look)). Letters are the launcher's own, tripled with rounded diagonals; the clock's time zones are xmbird's |
 | `tools/birdtext/` | The film's tour and the variant for the joint handheld trial |
-| `apps/birdtext/` | The package, and `look`, the same colours for the in-game menu and our app screens |
+| `apps/birdtext/` | The package, and `look`, the same colors for the in-game menu and our app screens |
 
 ```sh
 python3 -B tools/look/demo.py birdtext /tmp/out       # film the real menu on a computer, invented titles

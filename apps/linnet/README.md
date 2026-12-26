@@ -1,7 +1,7 @@
 # Linnet
 
-A theme for the menu: a journal of pressed flowers. Each root is a page with a coloured tab: its rows
-written on the left, its plant pressed, taped and labelled on the right, over a wash of watercolour. Left
+A theme for the menu: a journal of pressed flowers. Each root is a page with a colored tab: its rows
+written on the left, its plant pressed, taped and labeled on the right, over a wash of watercolor. Left
 and Right turn the page. A linnet is a small finch named for the flax whose seed it eats.
 
 State: in the source, **on no unit**, in no build. Host runs and the emulated handheld only: the
@@ -33,7 +33,7 @@ and L2, R2 do what they do in the plain menu.
 | Create | Oxeye daisy | a whole armful |
 | Tools | Queen Anne's lace | roadside, after rain |
 | Recent | Forget-me-not | down by the stream |
-| Manage | Lavender | still smells of July |
+| Settings | Lavender | still smells of July |
 | Quit | Evening primrose | opens at dusk |
 | Favorites (a tile) | Blue flax | what the linnet eats |
 | Any other tile | Fern | off the shady wall |
@@ -41,7 +41,7 @@ and L2, R2 do what they do in the plain menu.
 ## Games
 
 A scraped picture is taped onto the page. **A game without one gets a card with a small sprig**, one of
-eight, either way round, with its own colour of tape, chosen by its name. It is the same every time, so a
+eight, either way round, with its own color of tape, chosen by its name. It is the same every time, so a
 list with no artwork still looks different on every row. A game in Recent says "opened lately". Nothing
 else is read from the card.
 
@@ -84,7 +84,7 @@ sh apps/linnet/build.sh FOLDER                      # then pack it, as apps/xmbi
 The art and code are ours (GPL-2.0-or-later). The letters are Caveat and Lora, SIL Open Font License,
 texts in [`tools/linnet/fonts`](../../tools/linnet/fonts). The name has not been searched as a trademark.
 
-**Not there yet:** the colours of the in-game menu (a `look` file), accented letters in the menu's own
+**Not there yet:** the colors of the in-game menu (a `look` file), accented letters in the menu's own
 translations (those words use the plain menu's letters).
 
 ## Sounds

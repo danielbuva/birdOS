@@ -1,7 +1,7 @@
 # Saves and games in step with a server
 
 One set of rules, several ways to connect. Each way is an app of its own, added in the configurator or
-the store, with a row under **Manage > Content > Saves**. Nothing runs unless a person opens it, or asked
+the store, with a row under **Settings > Games > Saves**. Nothing runs unless a person opens it, or asked
 for a sync after each game.
 
 State, 2026-12-23: **RomM is written, for no build and on no handheld.** It ran against a real RomM 5.5.2 with
@@ -166,13 +166,13 @@ Before going on with a game from another device, sync by hand. Forgetting it los
 - An unchanged file isn't read again: its ETag says so. A server without ETags is read each time.
 - A new save is uploaded under another name and moved into place, so a cut upload never becomes somebody's save. If the file there changed
   meanwhile, the person is asked.
-- Two games with one name in different folders stay on the handheld, because there both would be one file.
+- Two games with one name in different folders stay on the handheld, because there both would be one file. One that has a place of its own (`Zelda.sfc@04552b55`, [SECOND_CARD](SECOND_CARD.md#saves)) goes along as `Zelda@04552b55.srm`, but not to RomM, which has one game of the name. `@was` copies stay.
 - Between two devices that write in the same instant, plain WebDAV has no lock that all servers honor. The save that loses is still on its own
   handheld, and in "Older saves" there after the next sync.
 
 ## Tailscale
 
-A row of its own under **Manage > Network**. Not a way to sync, but a road: with it on, the address of a server at home works
+A row of its own under **Settings > Network**. Not a way to sync, but a road: with it on, the address of a server at home works
 anywhere, in every app that uses Wi-Fi.
 
 - **Connect**, scan, sign in on the phone. A person's own Headscale server works too. "Devices" lists who is there, and A tries the way to it.
@@ -226,7 +226,7 @@ For Syncthing: a sync with a phone on the same Wi-Fi and with one elsewhere, the
 process is left after the app, after a game and after Wi-Fi off.
 
 1. Time from A on the row to the first screen, and the memory of Python with it. Both are unmeasured.
-2. First sync, sync with nothing to do, and one after a game: seconds, and that Wi-Fi is off afterwards.
+2. First sync, sync with nothing to do, and one after a game: seconds, and that Wi-Fi is off afterward.
 3. Start a game while the after-game sync runs: the game must not start later than without it.
 4. Pull the power during a sync, ten times. Every save is the old or the new one, and "Older saves" has the old one.
 5. Get a disc game of 500 MB or more, stop it with B, go on.

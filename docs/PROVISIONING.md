@@ -1,5 +1,7 @@
 # RG34XX-SP provisioning and recovery
 
+How a new card is set up for a handheld, and how to get a card working again.
+
 The old development card grew from a vendor installation. Keep its
 partition map and recovery inputs. Never use its STORAGE or a dump of
 its bootloader as a template. The trial builder takes a target capacity
@@ -19,7 +21,7 @@ hardcoded and never checked.
 | Kind | Examples | What we do |
 | --- | --- | --- |
 | Same on every unit | Input names, H700 controller addresses, screen size, paths, clocks, sysfs names | Write it into the [device contract](../launcher/bird-device-contract.h) or the source. No search, no fallback for another device |
-| Differs between units | Panel version, CPU speed bin | Find out once in setup, store the answer on the card, read nothing afterwards |
+| Differs between units | Panel version, CPU speed bin | Find out once in setup, store the answer on the card, read nothing afterward |
 | Comes and goes | SD cards, USB, Bluetooth, headphones, a TV | Not discovery. Keep watching events. SD power-up, card detect, negotiation, capacity, label checks and repair stay live |
 
 * **RAM is the exception for now.** The loader is
@@ -138,9 +140,10 @@ release after whole-disk eject. No update plan was needed.
    The device checks duplicate FAT short names before rebooting.
    A red screen requires host intervention. Never change DATA on a
    different card just because its label matches.
-3. Earlier ROCKNIX recovery uses Volume Down during boot. It can
-   expose **every** MMC disk. Remove any secondary card with the unit
-   off first. Eject all exported volumes before Volume Up to reboot.
+3. Build 22 and older, and ROCKNIX, have a second way: Volume Down held
+   during the start. It exposes **every** SD card, raw. Remove any second
+   card with the unit off first. Eject all volumes before Volume Up,
+   which is meant to restart it.
    Both methods still require a working bootloader, kernel and initramfs.
 4. If those cannot load, power off and use an external reader. Preserve
    DATA, STORAGE and the raw prefix before repair. Check unmounted FAT

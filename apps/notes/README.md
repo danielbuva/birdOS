@@ -3,10 +3,10 @@
 Notes pinned to a game, opened from the in-game menu: a password, where a key
 was, what to do next. State: tested on a computer. In no build, on no unit.
 
-- Write them with the pad's keyboard, or send one from a phone: the handheld
+- Write them with the pad's keyboard, or send them from a phone, one after another with one scan: the handheld
   shows a code, the phone opens a page, what is typed there is encrypted with
   that code ([TRANSFER](../../docs/TRANSFER.md#wi-fi-for-a-job)). Wi-Fi goes
-  off again afterwards.
+  off again afterward.
 - One note is one line of up to 480 bytes, 64 notes a game.
 - A opens a note, A again edits it, Y deletes it after asking. B goes back to
   the menu, a tap on Menu to the game.

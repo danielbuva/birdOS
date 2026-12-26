@@ -8,7 +8,7 @@ HERE = pathlib.Path(__file__).resolve().parent
 # The places the quail names, by their ids in the menu's own tree, so a moved or
 # renamed row is named right.
 TRAILS = {"TRAIL_WIFI": "manage.network.wifi", "TRAIL_SHARING": "manage.network.sharing",
-          "TRAIL_STORE": "manage.software.applications"}
+          "TRAIL_STORE": "manage.applications"}
 
 
 def labels():

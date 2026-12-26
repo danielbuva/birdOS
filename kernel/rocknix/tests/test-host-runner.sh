@@ -5,6 +5,8 @@ cd "$(dirname "$0")/../../.."
 root=$(mktemp -d "${TMPDIR:-/tmp}/bird-runner.XXXXXX")
 trap 'rm -rf "$root"' EXIT
 cp run-host-tests.sh "$root/"
+mkdir -p "$root/kernel/rocknix/tests"
+cp kernel/rocknix/tests/host_test_deadline.py "$root/kernel/rocknix/tests/"
 cd "$root"
 mkdir -p kernel/rocknix/tests "caller logs" temp
 export TMPDIR="$PWD/temp"
@@ -93,8 +95,9 @@ for jobs in 1 2; do
         echo 'runner lost a failing status' >&2
         exit 1
     fi
-    grep -q '^2 passed, 1 failed, 1 skipped ' "result-$jobs"
+    grep -q '^2 passed, 1 failed, 1 SKIPPED (NOT TESTED), parts left out: 1, in ' "result-$jobs"
     grep -q '^FAIL .*test-alpha-serial.sh (exit 42)' "result-$jobs"
+    grep -q '^SKIP .*test-core-options.sh: NOT TESTED (fixture facility)' "result-$jobs"
     grep -q '^  test-core-options.sh: fixture facility' "result-$jobs"
     grep -q '^  test-launcher-runtime-c.sh: fixture partial' "result-$jobs"
     for marker in python-start python-end shell-start shell-end skip-once serial-once; do
@@ -105,7 +108,7 @@ for jobs in 1 2; do
     for scratch in temp/bird-test.* temp/bird-test-state.*; do
         test ! -e "$scratch"
     done
-    grep -E '^(ok|skip|FAIL) |^[0-9]+ passed|^  test' "result-$jobs" |
+    grep -E '^(ok|SKIP|FAIL) |^[0-9]+ passed|^  test' "result-$jobs" |
         sed -E 's/ +[0-9]+s / TIME /; s/ in [0-9]+s / in TIME /' >"normalized-$jobs"
 done
 cmp normalized-1 normalized-2
@@ -125,3 +128,76 @@ done
 cat half-1 half-2 | sort >halves
 (cd kernel/rocknix/tests && ls test-*) | sort | cmp - halves
 if BIRD_TEST_PART=3/2 bash run-host-tests.sh >/dev/null 2>&1; then exit 1; fi
+
+# A skip can't be read as a pass: alone it exits 77, and cases that a Python
+# test leaves out are counted. A name that no test has is an error.
+status() { bash run-host-tests.sh "$@" >said 2>&1 && echo 0 || echo $?; }
+echo 'echo "SKIP: no library"; exit 77' >kernel/rocknix/tests/test-left.sh
+printf '%s\n' 'import unittest' 'class T(unittest.TestCase):' '    def test_a(self): pass' \
+    '    def test_b(self): self.skipTest("no tool")' 'unittest.main()' >kernel/rocknix/tests/test-cases.py
+test "$(status left)" = 77
+grep -q '^NOTHING WAS TESTED' said
+test "$(status left one)" = 0
+grep -q '^1 passed, 0 failed, 1 SKIPPED (NOT TESTED) in ' said
+test "$(status cases)" = 0
+grep -q '^1 passed, 0 failed, 0 skipped, parts left out: 1, in ' said
+grep -q '^  test-cases.py: 1 of its cases' said
+test "$(status nosuchname)" = 2
+grep -q '^NOTHING WAS TESTED: no test has' said
+
+# An intentionally never-ending child and a normal test take the ordinary
+# runner path. The watchdog must fail (not skip), name the wait, terminate
+# the owned group, keep the raw log, and run the following entrypoint.
+rm kernel/rocknix/tests/test-*
+cat >kernel/rocknix/tests/test-a-never-ready.sh <<'SH'
+#!/bin/sh
+echo 'began waiting'
+# This child ignores TERM; it must still be stopped with its owned group.
+(trap '' TERM; sleep 4; touch escaped-deadline-child; sleep 60) &
+wait "$!"
+SH
+echo 'echo next' >kernel/rocknix/tests/test-b-after.sh
+if BIRD_TEST_DEADLINE_SECONDS=1 BIRD_TEST_LOGS="$PWD/deadline-logs" bash run-host-tests.sh >deadline-result; then
+    echo 'runner did not fail a never-ready test' >&2
+    exit 1
+fi
+grep -q '^1 passed, 1 failed, 0 skipped ' deadline-result
+grep -q '^FAIL .* test-a-never-ready.sh (exit 124)' deadline-result
+grep -qx 'began waiting' deadline-logs/test-a-never-ready.sh.log
+grep -q 'timed out waiting for test process .*test-a-never-ready.sh after 1s' deadline-logs/test-a-never-ready.sh.log
+grep -qx next deadline-logs/test-b-after.sh.log
+# A surviving child would now reach the marker.
+sleep 3
+test ! -e escaped-deadline-child
+if BIRD_TEST_DEADLINE_SECONDS=0 bash run-host-tests.sh >/dev/null 2>&1; then
+    echo 'runner accepted zero deadline' >&2
+    exit 1
+fi
+
+# Cancel the runner during a named fixture, without touching other processes.
+rm kernel/rocknix/tests/test-*
+cat >kernel/rocknix/tests/test-a-cancel.sh <<'SH'
+#!/bin/sh
+touch cancel-ready
+(trap '' TERM; sleep 4; touch escaped-cancel-child; sleep 60) &
+wait "$!"
+SH
+BIRD_TEST_LOGS="$PWD/cancel-logs" bash run-host-tests.sh >cancel-result &
+runner=$!
+for _ in $(seq 100); do
+    [ ! -e cancel-ready ] || break
+    sleep .02
+done
+if [ ! -e cancel-ready ]; then
+    kill -TERM "$runner" 2>/dev/null || :
+    wait "$runner" || :
+    echo 'runner cancellation fixture never became ready' >&2
+    exit 1
+fi
+kill -TERM "$runner"
+status=0
+wait "$runner" || status=$?
+test "$status" -eq 143
+grep -q 'Canceled test process .*test-a-cancel.sh' cancel-logs/test-a-cancel.sh.log
+sleep 3
+test ! -e escaped-cancel-child

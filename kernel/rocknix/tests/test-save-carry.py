@@ -19,11 +19,13 @@ CC = os.environ.get("CC", "cc")
 # Stops before the Nth change to the card, or refuses to write from there on.
 SHIM = r'''
 #define _GNU_SOURCE
+#include <dirent.h>
 #include <dlfcn.h>
 #include <errno.h>
 #include <fcntl.h>
 #include <stdarg.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
 static int step(void)
@@ -34,6 +36,7 @@ static int step(void)
     return full && left == 1 ? 1 : 0;
 }
 #define NEXT(name) __typeof__(&name) next = (__typeof__(&name))dlsym(RTLD_NEXT, #name)
+static int broken(const char *path) { return getenv("BROKEN") && strstr(path, getenv("BROKEN")); }
 int rename(const char *a, const char *b) { NEXT(rename); step(); return next(a, b); }
 int unlink(const char *a) { NEXT(unlink); step(); return next(a); }
 int mkdir(const char *a, mode_t m) { NEXT(mkdir); step(); return next(a, m); }
@@ -52,7 +55,33 @@ int open(const char *path, int flags, ...)
     int mode = flags & O_CREAT ? va_arg(args, int) : 0;
     va_end(args);
     if (flags & O_CREAT) step();
+    if (broken(path)) { errno = EIO; return -1; }
     return next(path, flags, mode);
+}
+int openat(int dir, const char *path, int flags, ...)
+{
+    NEXT(openat);
+    if (broken(path)) { errno = EIO; return -1; }
+    return next(dir, path, flags);
+}
+int access(const char *path, int how)
+{
+    NEXT(access);
+    if (broken(path)) { errno = EIO; return -1; }
+    return next(path, how);
+}
+DIR *opendir(const char *path)
+{
+    NEXT(opendir);
+    if (broken(path)) { errno = EIO; return 0; }
+    return next(path);
+}
+struct dirent *readdir(DIR *dir)
+{
+    NEXT(readdir);
+    struct dirent *e = next(dir);
+    if (e && getenv("UNREAD") && !strcmp(e->d_name, getenv("UNREAD"))) { errno = EIO; return 0; }
+    return e;
 }
 '''
 CHECK = r'''
@@ -122,6 +151,8 @@ class Card:
     def ask(self, title, new, old="-", answers="", cut=0, full=False, **env):
         rom = self.data / "ROMS" / title
         env = dict(os.environ, ANSWERS=answers, TZ="UTC", **env)
+        if "BROKEN" in env or "UNREAD" in env:
+            env.update(LD_PRELOAD=str(self.shim), CUT="0")
         if cut:
             env.update(LD_PRELOAD=str(self.shim), CUT=str(cut), **({"FULL": "1"} if full else {}))
         run = subprocess.run([self.tool, title.split("/")[0], title, rom, new, old], capture_output=True, text=True, env=env)
@@ -300,6 +331,90 @@ def main(tmp):
     before = card.files()
     assert card.ask("CPS1/sf2.zip", "mame2003_plus", "fbneo", "b")[:2] == (3, ["cannot"]) and card.files() == before
 
+    # GBA: mGBA and arqGBA write the same bytes. Saved positions stay, and that is said first.
+    title = "GBA/Pet.gba"
+    mine, theirs = "mgba_p2/GBA/Pet.gba/Pet.srm", "arq_gba_p2/GBA/Pet.gba/Pet.srm"
+    position = "States/mgba_p2_s1/GBA/Pet.gba/Pet.state.auto"
+    for size in (0x200, 0x2000, 0x8000, 0x10000, 0x20000):
+        card.fresh()
+        card.put(f"Saves/{mine}", save("g", size))
+        assert card.ask(title, "arq_gba", answers="c")[:2] == (0, ["only-old"])
+        assert card.files()[theirs] == save("g", size) and card.note(title) == "arq_gba\n"
+    card.fresh()
+    card.put(f"Saves/{mine}", save("g", 0x1000))       # no cartridge has this much
+    assert card.ask(title, "arq_gba", answers="s")[:2] == (0, ["cannot"]) and theirs not in card.files()
+    # mGBA's positions come along to arqGBA, which opens them. The one the game resumes from doesn't,
+    # and the originals stay as they were.
+    kept_mgba, arq = "States/mgba_p2_s1/GBA/Pet.gba/Pet", "States/arq_gba_p2_s1/GBA/Pet.gba/Pet"
+    copies = {f"{arq[7:]}.state{n}" for n in ("", ".png", "2")}
+    for saved in (None, save("g", 0x8000)):          # no save at all, or the same on both sides
+        card.fresh()
+        for n in ("", ".png", "2", ".auto"):
+            card.put(f"{kept_mgba}.state{n}", f"mgba{n}".encode())
+        card.put(f"{kept_mgba}.other", b"not a position")
+        if saved:
+            card.put(f"Saves/{mine}", saved)
+            card.put(f"Saves/{theirs}", saved)
+        before = card.files("States/mgba_p2_s1")
+        assert card.ask(title, "arq_gba")[:2] == (0, []) and card.note(title) == "arq_gba\n"
+        assert {k for k in card.files("States") if k.startswith("arq") and ".carried" not in k} == copies
+        assert card.files("States")[f"{arq[7:]}.state2"] == b"mgba2" and card.files("States/mgba_p2_s1") == before
+        # Back to mGBA: what was copied is mGBA's own, so nothing is left behind.
+        assert card.ask(title, "mgba", "arq_gba")[:2] == (0, [])
+        # A newer mGBA position replaces the copy. One saved in arqGBA is never replaced.
+        card.put(f"{kept_mgba}.state", b"mgba later", when=1_700_000_100)
+        card.put(f"{arq}.state2", b"made in arqGBA", when=1_700_000_050)
+        card.put(f"{kept_mgba}.state2", b"mgba later", when=1_700_000_100)
+        assert card.ask(title, "arq_gba", "mgba")[:2] == (0, [])
+        after = card.files("States")
+        assert after[f"{arq[7:]}.state"] == b"mgba later" and after[f"{arq[7:]}.state2"] == b"made in arqGBA"
+        # ...and that one stays behind on the way back, which is said first.
+        assert card.ask(title, "mgba", "arq_gba", "b")[:2] == (3, ["positions"])
+        assert card.ask(title, "mgba", "arq_gba", "s")[:2] == (0, ["positions"])
+    card.fresh()            # one screen is enough: the save question says it already
+    card.put(f"{kept_mgba}.state", b"position")
+    card.put(f"Saves/{mine}", save("g", 0x8000))
+    assert card.ask(title, "arq_gba", answers="c")[:2] == (0, ["only-old"])
+    assert card.files("States")[f"{arq[7:]}.state"] == b"position"
+    card.fresh()            # a card that won't take the copy says that the positions stay
+    card.put(f"{kept_mgba}.state", b"position")
+    (card.data / f"{arq}.state").mkdir(parents=True)
+    assert card.ask(title, "arq_gba", answers="s")[1] in ([], ["positions"])
+
+    # A cut at any change, and a card that is full from there on: mGBA's positions and arqGBA's own are never
+    # touched, a copy is whole or absent, and it is still known as one, so a newer position replaces it later.
+    card.tool = tool
+    for full in (False, True):
+        for cut in range(1, 80):
+            card.fresh()
+            for n in ("", "1", ".png"):
+                card.put(f"{kept_mgba}.state{n}", b"mgba" * 9)
+            card.put(f"{arq}.state2", b"made in arqGBA")
+            before = card.files("States/mgba_p2_s1")
+            done = card.ask(title, "arq_gba", answers="s", cut=cut, full=full)
+            after = card.files("States")
+            assert card.files("States/mgba_p2_s1") == before and after[f"{arq[7:]}.state2"] == b"made in arqGBA"
+            assert all(after.get(f"{arq[7:]}.state{n}") in (None, b"mgba" * 9) for n in ("", "1", ".png")), (cut, full)
+            if card.note(title) is None:
+                assert card.ask(title, "arq_gba", answers="s")[0] == 0
+            assert card.ask(title, "mgba", "arq_gba", "s")[0] == 0
+            card.put(f"{kept_mgba}.state1", b"mgba later", when=1_700_000_100)
+            assert card.ask(title, "arq_gba", "mgba", "s")[0] == 0
+            assert card.files("States")[f"{arq[7:]}.state1"] == b"mgba later", (cut, full)
+            if done[0] != 99 and not full:
+                break
+    card.tool = tmp / "checked"
+    card.fresh()            # an empty file is no position, and stops no other one
+    for n, held in (("", b""), ("1", b"one"), ("2", b"two")):
+        card.put(f"{kept_mgba}.state{n}", held)
+    assert card.ask(title, "arq_gba")[:2] == (0, [])
+    assert {f"{arq[7:]}.state{n}" for n in "12"} <= set(card.files("States"))
+    card.fresh()            # a card that won't take them says so, also after the question about the save
+    card.put(f"{kept_mgba}.state", b"one")
+    card.put(f"Saves/{mine}", save("g", 0x8000))
+    card.put(arq.rsplit("/", 1)[0], b"no folder")
+    assert card.ask(title, "arq_gba", answers="cs")[:2] == (0, ["only-old", "positions"])
+
     # The card took a resume point but not the battery: the newest save is only in there.
     auto = "States/gambatte_p2_s1/GB/Shelf/Pet & Go.gb/Pet & Go.state.auto"
     digest = hashlib.sha256(a).hexdigest().encode()
@@ -470,6 +585,38 @@ def main(tmp):
     card.put(f"Saves/{gambatte}.srm", c)
     assert card.ask(pet, "mgba", answers="b")[1] == ["either"]
 
+    # What can't be read is not missing: back to the menu, and nothing noted.
+    card.tool = tool
+    def unread(asked=(), **env):
+        before = card.files()
+        assert card.ask(pet, "mgba", "gambatte", "c", **env)[:2] == (3, list(asked)) and card.files() == before, env
+    game(mine=None)
+    card.put(auto, state(b, hashlib.sha256(b"").hexdigest().encode()))
+    unread(BROKEN=".state.auto")
+    unread(BROKEN="Pet & Go.srm")
+    game(mine=None)
+    card.claim("a", target % ("gambatte", pet), "failed")
+    for env in ({"BROKEN": "0.path"}, {"BROKEN": "/unsaved-"}, {"UNREAD": "0.path"}, {"UNREAD": "unsaved-" + "a" * 32}):
+        unread(**env)
+    card.fresh()
+    card.put("ROMS/CPS1/sf2.zip", b"x")
+    card.put("Saves/fbneo_p2/CPS1/sf2.zip/sf2.fs", save("fs"))
+    assert card.ask("CPS1/sf2.zip", "mame2003_plus", "fbneo", "s", UNREAD="sf2.fs")[:2] == (3, [])
+    # A game's name may hold what marks a kept save. Only the end of the name counts.
+    card.put("Saves/fbneo_p2/CPS1/sf2.zip/sf2.bird-edition.fs", save("fs"))
+    (data / "Saves/fbneo_p2/CPS1/sf2.zip/sf2.fs").rename(data / "Saves/fbneo_p2/CPS1/sf2.zip/sf2.fs.bird-12")
+    assert card.ask("CPS1/sf2.zip", "mame2003_plus", "fbneo", "b")[:2] == (3, ["cannot"])
+    (data / "Saves/fbneo_p2/CPS1/sf2.zip/sf2.bird-edition.fs").unlink()
+    assert card.ask("CPS1/sf2.zip", "mame2003_plus", "fbneo", "b")[:2] == (0, [])
+    # The longest name the menu's list takes.
+    card.fresh()
+    title = "GB/" + "n" * 232 + ".gb"
+    card.put(f"ROMS/{title}", game_boy(0x1B))
+    card.put(f"Saves/gambatte_p2/{title}/{'n' * 232}.srm", a)
+    card.put(f"Saves/mgba_p2/{title}/{'n' * 232}.srm", b)
+    assert card.ask(title, "mgba", "gambatte", "c")[:2] == (0, ["both"])
+    assert card.files()[f"mgba_p2/{title}/{'n' * 232}.srm"] == a and b in card.files().values()
+
     # A cut before every change, and a card that is full from there on. The old emulator's
     # files never change. The new one's name holds its old save or the carried one, whole,
     # and once it is replaced the old one is kept. Starting again finishes the work.
@@ -534,7 +681,10 @@ def main(tmp):
     fake = tmp / "fake"
     fake.write_text(f'#!/bin/sh\necho "$*" >>{tmp}/called\nexit ${{STATUS:-0}}\n')
     fake.chmod(0o755)
-    subprocess.run([cc, *cflags, "-O1", "-w", f'-DCARRY="{fake}"', *common, "-o", tmp / "check", tmp / "check.c", *libs],
+    screen, seen = tmp / "screen", tmp / "seen"
+    screen.write_text(f'#!/bin/sh\necho "$*" >>{seen}\nexit 1\n')
+    screen.chmod(0o755)
+    subprocess.run([cc, *cflags, "-O1", "-w", f'-DCARRY="{fake}"', f'-DASK="{screen}"', f'-DPART_SCREEN="{screen}"', *common, "-o", tmp / "check", tmp / "check.c", *libs],
                    check=True)
 
     def check(core, title=pet, status=0):
@@ -548,7 +698,23 @@ def main(tmp):
     (data / "Bird/state/saves-p2").touch()
     assert check("gambatte") == (0, None) and check("snes9x", "SNES/x.sfc") == (0, None)
     assert check("mgba") == (0, f"GB {pet} /rom mgba -")
-    assert check("mgba", status=3)[0] == 3 and check("mgba", status=127)[0] == 0
+    assert check("mgba", status=3)[0] == 3 and not seen.exists()
+    # Nobody is sent back to the menu without a word: bird-carry fails, crashes, or an older build's saves stay behind.
+    for status in 2, 127:
+        assert check("mgba", status=status)[0] == 3 and "COULDN'T CHECK YOUR SAVES" in seen.read_text(), status
+        seen.unlink()
+    works = fake.read_text()
+    fake.write_text("#!/bin/sh\nkill -SEGV $$\n")
+    assert check("mgba")[0] == 3 and "COULDN'T CHECK YOUR SAVES" in seen.read_text()
+    fake.write_text(works)
+    seen.unlink()
+    (data / "Bird/state/saves-p2").unlink()
+    card.put(f"Saves/mgba_p1_{'a' * 64}_{'b' * 64}/{pet}/Pet & Go.srm", b"older")
+    (data / "Saves/mgba_p2").write_text("not a folder")
+    assert check("mgba") == (3, None) and "THE CARD CAN'T BE WRITTEN" in seen.read_text()
+    seen.unlink()
+    (data / "Saves/mgba_p2").unlink()
+    (data / "Bird/state/saves-p2").touch()
     card.put(f"Saves/.cores/{pet}", b"mgba\n")
     assert check("mgba") == (0, None) and check("gambatte") == (0, f"GB {pet} /rom gambatte mgba")
     card.put(f"Saves/.cores/{pet}", b"?\n")     # a sync left it: asked whatever starts
@@ -558,6 +724,14 @@ def main(tmp):
     (run / "netplay/args").touch()
     assert check("gambatte") == (0, None)       # two handhelds playing together
     shutil.rmtree(run / "netplay")
+    # A note that can't be read, or a cut left empty, is no missing one. Nobody asks without a second emulator.
+    card.put(f"Saves/.cores/{pet}", b"")
+    assert check("gambatte") == (0, f"GB {pet} /rom gambatte ?")
+    (data / f"Saves/.cores/{pet}").unlink()
+    (data / f"Saves/.cores/{pet}").mkdir()
+    (data / "Saves/.cores/SNES/x.sfc").mkdir(parents=True)
+    assert check("gambatte") == (0, f"GB {pet} /rom gambatte ?") and check("snes9x", "SNES/x.sfc") == (0, None)
+    (data / f"Saves/.cores/{pet}").rmdir()
     # Turned off while it asks: over at once, and nothing noted.
     fake.write_text("#!/bin/sh\nexec sleep 60\n")
     card.put("Saves/.cores/GB/other.gb", b"mgba\n")

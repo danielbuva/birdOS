@@ -1,5 +1,8 @@
 # Component sets v1
 
+birdOS can leave optional parts off a card, such as an emulator or music playback. This page says how those parts are
+packed, which ones a release contains and how they are put together.
+
 The configurator already owns the option IDs, shared dependencies and
 SquashFS pack format. The previous full SYSTEM intentionally carried
 the optional binaries so that existing absolute paths worked. An
@@ -429,20 +432,20 @@ kiosk's first refusal, its own X relocations not counted). A PSP, DS or port gam
 | bird-dev | ? | PID 1 at start, then resident | ours | Writes the built-in devices' records, runs udevd only around device events |
 | bird-scope | ? | Supervisor, each launch, save and return | ours | Owns a game's processes |
 | bird-gain | ? | bird-volume.sh, boot and each volume key | ours | Sets volume without pactl |
-| bird-clip, bird-clip-save, bird-clip-ve.ko | ? | bird-scope beside a game, only while clips are on; the saver by Menu + B | ours | [Clips](CLIPS.md). Off until C has found the encoder's colour number |
+| bird-clip, bird-clip-save, bird-clip-ve.ko | ? | bird-scope beside a game, only while clips are on; the saver by Menu + B | ours | [Clips](CLIPS.md). Off until C has found the encoder's color number |
 | bird-game-menu | ? | RetroArch or the kiosk, when Menu is tapped in a game. Gone when it closes | ours | The menu inside a game ([GAME_MENU](GAME_MENU.md)) |
 | bird-chime | ? | Supervisor, only with menu sounds chosen | ours | Clicks and music in the menu. Its music player is mpv, only when the card has files in `Bird/music` |
 | bird-store | ? | Supervisor, only when the App store row is opened | ours | Adds, updates and removes apps. Nothing of it runs while it is closed |
 | bird-emulators | ? | Supervisor, only when the Emulators row is opened | ours | Deletes and adds the big emulators. Nothing of it runs while it is closed |
 | bird-standby, bird-dim | ? | Lid, power key, menu dimming | ours | Software standby |
 | bird-playlimit | ? | supervisor.sh, only with the playtime app and a limit set | ours | Screen limits |
-| bird-crashlog | ? | PID 1 after the coldplug, Manage > System > Diagnostics | ours | Crash log |
+| bird-crashlog | ? | PID 1 after the coldplug, Settings > System > Report a problem | ours | Crash log |
 | bird-ready | ? | PID 1, before a game can start | ours | Checks the settings files and sets the fixed controls. Runs the scripts only for a repair |
-| bird-bluetooth | ? | PID 1 once after the coldplug, Manage > Network > Bluetooth | ours | Switch and pairing. Stays in the base when Bluetooth becomes a part |
+| bird-bluetooth | ? | PID 1 once after the coldplug, Settings > Network > Bluetooth | ours | Switch and pairing. Stays in the base when Bluetooth becomes a part |
 | bird-phone | ? | An app or the store, for its own job | ours | Wi-Fi for a job and the form on the phone |
 | bird-kiosk copy | ? | Nobody. Every launch path runs /flash/bird/bird-kiosk | remove | A second copy of the compositor |
 | Audio session | ? | The pipewire process, at start | ours | Session and routes inside the daemon |
-| Import saves | 0.0 MB | Manage > Content > Saves | part | Already the save-import part |
+| Import saves | 0.0 MB | Settings > Games > Saves | part | Already the save-import part |
 | Core identities, first-use copy | ? | Each RetroArch launch; first start of a card | ours | One small read for each core; seeds settings |
 
 ### Games and media
@@ -517,7 +520,7 @@ kiosk's first refusal, its own X relocations not counted). A PSP, DS or port gam
 | Component | Size | Started or loaded by, and when | Verdict | Why, and what next |
 | --- | ---: | --- | --- | --- |
 | udev | ≈11.9 MB | bird-dev starts udevd after the menu and around device events | keep | USB and Bluetooth pads, cards and sound devices still need its rules. A small birdOS handler can replace it after the accessory list is known |
-| Network helpers from systemd | ≈0.7 MB | bird-network.sh, PortMaster and Manage > Network > Wi-Fi | part | resolved, timesyncd and rfkill go with Wi-Fi |
+| Network helpers from systemd | ≈0.7 MB | bird-network.sh, PortMaster and Settings > Network > Wi-Fi | part | resolved, timesyncd and rfkill go with Wi-Fi |
 | systemd's private library | ≈6.1 MB | udevadm, systemd-hwdb, resolved, timesyncd, rfkill and sysctl | remove | The largest system library, for six small programs. Goes when they do |
 | libsystemd | ≈1.0 MB | D-Bus, seatd's library, PipeWire, bluetoothd, NetworkManager, bird-scope | keep | 25 programs link it (Mac scan). bird-scope uses it only when systemd is PID 1, which no build has: drop that half and each launch loads one library less |
 | systemd unit files and settings | ? | Nobody. bird-init runs a fixed table | remove | A few hundred small files |
@@ -530,7 +533,7 @@ kiosk's first refusal, its own X relocations not counted). A PSP, DS or port gam
 | Kernel modules: USB and the rest | ? | bird-dev, when an accessory is plugged in; crash log and zram at start | keep | USB pads, drives, sound and network adapters. Later the usb-host part |
 | Bluetooth daemon | ≈2.0 MB | PID 1, when Bluetooth is switched on | part | Goes with Bluetooth |
 | Bluetooth tools | ≈3.4 MB | Nobody. bird-bluetooth pairs by itself | remove | bluetoothctl, btmon, hcitool, obexd and test tools |
-| NetworkManager | ≈6.5 MB | bird-network.sh, only for PortMaster and Manage > Network > Wi-Fi | part | Goes with Wi-Fi. iwd alone could join a network and get an address, which would also end the GnuTLS row |
+| NetworkManager | ≈6.5 MB | bird-network.sh, only for PortMaster and Settings > Network > Wi-Fi | part | Goes with Wi-Fi. iwd alone could join a network and get an address, which would also end the GnuTLS row |
 | Other NetworkManager files | ≈2.6 MB | Nobody, or only NetworkManager itself | remove | Phone modems, ADSL, teams, the text screen, cloud and start-up generators. libndp stays as long as NetworkManager does |
 | GnuTLS and its helpers | ≈4.8 MB | NetworkManager only, to read certificates (nettle also libarchive) | remove | A second TLS library beside OpenSSL. NetworkManager has no OpenSSL option, so it goes with NetworkManager |
 | GMP | ≈0.5 MB | nettle, for GnuTLS | remove | coreutils is built without it. It goes with GnuTLS |
@@ -553,13 +556,13 @@ kiosk's first refusal, its own X relocations not counted). A PSP, DS or port gam
 | Compiler libraries | ≈3.1 MB | Every C++ program, OpenMP ports | keep | Runtime of the compiler |
 | Bash | ≈1.6 MB | Supervisor (resident), application set-up, volume, network and every port script | keep | Ports need Bash. The supervisor should be ours: 1.3 MB resident |
 | Readline, ncurses | ≈2.4 MB | iwctl, nmcli and bluetoothctl | keep | Bash has its own copy built in, so scripts no longer open them. iwctl and nmcli still do |
-| coreutils | ? | All scripts: supervisor, start-up, volume, network, ports | keep | Ports expect GNU behaviour. Build it without OpenSSL and GMP: one program serves every small command, so each one maps and links a crypto library that only the checksum commands and sort -R use |
+| coreutils | ? | All scripts: supervisor, start-up, volume, network, ports | keep | Ports expect GNU behavior. Build it without OpenSSL and GMP: one program serves every small command, so each one maps and links a crypto library that only the checksum commands and sort -R use |
 | BusyBox | ? | Early start, awk, sed, grep, find, tar, PID 1's helpers, the USB address server | keep | Already the second copy of most small commands |
 | util-linux tools in use | ≈1.7 MB | flock, ionice, mount, umount, mountpoint, dmesg, rfkill, unshare; lscpu for PortMaster | keep | BusyBox has most of them. Compare options, then keep only what differs |
 | Other util-linux tools | ≈6.0 MB | Nobody | remove | Partitioning, logins, fsck front ends and Python's libmount |
 | Disk repair tools | ≈2.7 MB | Nobody in SYSTEM. The early archive carries its own fsck.fat | remove | Repair happens before SYSTEM is mounted or on a computer |
 | com_err library | ≈0.1 MB | One old port library links to it | part | Goes with the old port libraries |
-| Python | ≈32.4 MB | Library index 8 s after the menu, Manage > Software > Updates, the developer link, save import, PortMaster | keep | The index should become a small native program; then Python follows PortMaster and updates out of the base |
+| Python | ≈32.4 MB | Library index 8 s after the menu, Settings > System > Software update, the developer link, save import, PortMaster | keep | The index should become a small native program; then Python follows PortMaster and updates out of the base |
 | SQLite | ≈1.9 MB | Python's sqlite3 module and one port's start script (stringrolled) | remove | Goes with the ports, not before |
 | libffi | ≈0.1 MB | Python's ctypes (updates, PortMaster), GLib, Wayland | keep | Small |
 | GLib | ≈5.3 MB | The pipewire process at every start, through its unused GSettings module; bluetoothd, NetworkManager, WirePlumber | part | Build PipeWire without GSettings. Then only Wi-Fi and Bluetooth need it |

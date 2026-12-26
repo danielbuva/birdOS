@@ -13,6 +13,7 @@ import shutil
 import signal
 import struct
 import subprocess
+from host_wait import process_communicate, process_wait
 import sys
 import tempfile
 import time
@@ -188,11 +189,11 @@ try:
 
     # Nothing changes when the codec is taken or the clock is not the kernel's.
     p = start("taken", TAKEN="1")
-    assert "Wait five" in p.communicate()[1] and p.returncode == 1 and words("taken") == (0, 0)
+    assert "Wait five" in process_communicate(p, "codec rejected request output", 120)[1] and p.returncode == 1 and words("taken") == (0, 0)
     p = start("odd", ODD="1")
-    assert "Nothing was changed" in p.communicate()[1] and p.returncode == 1
+    assert "Nothing was changed" in process_communicate(p, "codec rejected request output", 120)[1] and p.returncode == 1
     assert words("odd") == (FAMILY[48][0], FAMILY[48][1] ^ 1)
-    assert start("bad", "--rate", 22050).wait() == 2
+    assert process_wait(start("bad", "--rate", 22050), "invalid codec rate exit", 120) == 2
 
     # The reader finds what it should, in a recording with a little noise.
     def tone(cut=0, add=0, hold=0, pitch=440.0):

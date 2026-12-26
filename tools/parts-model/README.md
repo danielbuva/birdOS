@@ -8,7 +8,7 @@ it, and nothing in Blood ships.**
 ## Attaching a part ([attach.blood](attach.blood))
 
 A background service attaches RetroArch and two emulators one after the other. Two presses come at any moment, also before it
-has begun: a game of either emulator, or Manage deleting one, RetroArch too. One of them may be killed. A port takes and gives back a loop device in between, twice. Power goes off at any step.
+has begun: a game of either emulator, or Settings deleting one, RetroArch too. One of them may be killed. A port takes and gives back a loop device in between, twice. Power goes off at any step.
 
 **With these rules it holds (214,000 states): a pressed game waits for at most one attach, and only for a part it needs itself. No sound part
 is called damaged. Power off lets the one call into the kernel end that is under way. Every part is attached in the end.**
@@ -58,7 +58,7 @@ Each rule left out is found. Rules 1 to 5 and 9 are in the design or its review,
 - **A second one, in that repair:** after clearing those files `let_go()` asked whether `usr` was still attached, not the part. So a file that a
   service still held could have been deleted under it. Repaired with a test in the commit that adds this line.
 
-## Read, not modelled
+## Read, not modeled
 
 - **A deleted part can stay held by a copy of the mounts.** `handheld.py`'s `Writable`, and services with mounts of their own, copy all mounts there are when they begin. Detaching in the main
   view leaves the copy, and the file's blocks stay taken until that process ends. So detach before `Writable` is entered, and look whether the loop device is really free

@@ -15,7 +15,9 @@
  *     trial file is there (docs/GAME_SWITCH.md);
  *   - a tap on Menu alone for the in-game menu, and Menu + Y for the game's
  *     guide (docs/GAME_MENU.md);
- *   - Menu + B to keep the last 30 seconds, while they are being recorded; and
+ *   - Menu + B to keep the last 30 seconds, while they are being recorded;
+ *   - Menu + X to make the D-pad the left stick and back, in a game
+ *     (docs/DPAD_STICK.md); and
  *   - Menu + Select + Start through an on-demand logged UI recovery contract.
  *
  * It never grabs the H700 gamepad, so Bird and selected applications continue
@@ -80,7 +82,9 @@ typedef signed long s64;
 #define KEY_VOLUMEUP 115
 #define KEY_POWER 116
 #define BTN_B 304
+#define BTN_X 308 /* the printed X, as in apps/kit */
 #define BTN_Y 307
+#define BTN_THUMBL 317
 #define BTN_THUMBR 318
 #define BTN_DPAD_UP 544
 #define BTN_DPAD_DOWN 545
@@ -103,7 +107,9 @@ typedef signed long s64;
 #define OSD_PROGRAM "/flash/bird/bird-control-osd.sh" /* Sway sessions only */
 #define SWAY_SOCKET "/var/run/0-runtime-dir/sway-ipc.0.sock"
 #define OSD_TARGET "/run/bird/osd-target"
+#define VOLUME_UNSAVED "/run/bird/volume-unsaved" /* the level after a failed change */
 #define KIOSK_SOCKET "bird-kiosk-osd"
+#define MENU_SOCKET "bird-menu-level" /* launcher/bird-level.h */
 #define RETROARCH_COMMAND_PORT 55355
 #define SETTINGS "/storage/.config/system/configs/system.cfg"
 #define BRIGHTNESS_CURRENT BIRD_DEVICE_BACKLIGHT_DIRECTORY "/brightness"
@@ -118,6 +124,7 @@ typedef signed long s64;
 #ifndef EXIT_PROGRAM
 #define EXIT_PROGRAM "/usr/bin/bird-scope"
 #endif
+#define DPAD_STICK "/sys/devices/platform/rocknix-singleadc-joypad/dpad_stick"
 #define SWITCH_ENABLED "/run/bird/game-switch"
 #define MENU_TAP_US 500000 /* held longer it was meant as something else */
 /* A second tap this soon after the first asks for the switcher (docs/GAME_SWITCH.md).
@@ -614,6 +621,7 @@ static void trace_suspend(const char *source, const char *action,
 
 /* The saved volume as bird-volume.sh reads it: the last system.audio.volume,
  * else audio.volume, else global.audio.volume, and 50 for anything else. */
+static int settings_read; /* the file has been opened at least once */
 static u64 saved_volume(void) {
     static const char *const keys[] = {
         "system.audio.volume", "audio.volume", "global.audio.volume"};
@@ -626,6 +634,7 @@ static u64 saved_volume(void) {
     long fd = sys_open(SETTINGS, O_RDONLY | O_CLOEXEC);
 
     if (fd < 0) return 50;
+    settings_read = 1;
     do {
         long index;
         count = sys_read((int)fd, buffer, sizeof(buffer));
@@ -670,6 +679,7 @@ static char *append(char *to, const char *text) {
 /* Tell the program that draws the screen, which the session names in
  * OSD_TARGET. One datagram: it is lost if nobody listens yet. */
 #define PLAYER_ADDRESS_SIZE (2 + 1 + sizeof(KIOSK_SOCKET))
+_Static_assert(sizeof(MENU_SOCKET) <= sizeof(KIOSK_SOCKET) + 1, "the address holds both");
 struct player {
     char address[PLAYER_ADDRESS_SIZE];
     u64 address_size;
@@ -716,21 +726,32 @@ static void tell_player(const struct player *player, const char *text,
     sys_close((int)fd);
 }
 
+/* The bar for a new level, over whatever is on the screen: the game's host draws
+ * it, else the menu if that is what is up. 1: a game's host was told. */
 static int show_level(const char *label, u64 level) {
     struct player player;
     char text[40];
     char *end = text;
+    int found = find_player(&player);
 
-    if (!find_player(&player)) return 0;
-    if (player.family == AF_INET) end = append(end, "SHOW_MSG ");
+    if (!found) {
+        u64 index;
+        for (index = 0; index < sizeof(player.address); index++)
+            player.address[index] = 0;
+        player.family = AF_UNIX;
+        player.address[0] = AF_UNIX;
+        append(player.address + 3, MENU_SOCKET); /* abstract, as the kiosk's */
+        player.address_size = 2 + 1 + sizeof(MENU_SOCKET) - 1;
+    }
+    if (player.family == AF_INET) end = append(end, "BIRD_LEVEL ");
     end = append(end, label);
-    end = append(end, player.family == AF_INET ? ": " : " ");
+    *end++ = ' ';
     if (level >= 100U) *end++ = '1';
     if (level >= 10U) *end++ = (char)('0' + level / 10U % 10U);
     *end++ = (char)('0' + level % 10U);
-    end = append(end, player.family == AF_INET ? "%" : "\n");
+    if (player.family != AF_INET) *end++ = '\n';
     tell_player(&player, text, end);
-    return 1;
+    return found;
 }
 
 /* The program that shows the game pauses it and starts the menu. */
@@ -766,7 +787,7 @@ static void say_twice(void) {
     sys_close((int)fd);
 }
 
-/* The menu shows its own levels. Only a Sway session needs the helper. */
+/* We draw our own levels. Only a Sway session needs the helper. */
 static int needs_osd_program(const char *label, u64 level) {
     return !show_level(label, level) && sys_faccessat(SWAY_SOCKET) == 0;
 }
@@ -779,6 +800,22 @@ static int report_exec_failure(int fd) {
         result = sys_write(fd, &marker, 1);
     } while (result == -EINTR);
     return result == 1;
+}
+
+/* A worker failed, so the level shown at its press never came. Show the one
+ * that holds, and leave it for the next press to step from (tmpfs). */
+static void report_unsaved(void) {
+    u64 level = saved_volume();
+    long fd = sys_open_mode(VOLUME_UNSAVED, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC,
+                            0600);
+
+    if (fd >= 0) {
+        char text[4] = {(char)('0' + level / 100U), (char)('0' + level / 10U % 10U),
+                        (char)('0' + level % 10U), '\n'};
+        write_all((int)fd, text, sizeof(text));
+        sys_close((int)fd);
+    }
+    (void)show_level("Volume", level);
 }
 
 /*
@@ -833,8 +870,13 @@ static int dispatch_action(const char *path, const char *first,
                     do {
                         result = sys_wait4(worker, &status, 0);
                     } while (result == -EINTR);
-                    if (result == worker && status != 127 << 8 &&
-                        needs_osd_program("Volume", saved_volume()))
+                    /* The bar was shown with the press (run_volume). A
+                     * worker that could not start is run_volume's. */
+                    struct player player;
+                    int ran = result == worker && status != 127 << 8;
+                    if (ran && status) report_unsaved();
+                    if (ran && !find_player(&player) &&
+                        sys_faccessat(SWAY_SOCKET) == 0)
                         sys_execve(OSD_PROGRAM, osd);
                     sys_exit(0);
                 }
@@ -875,10 +917,35 @@ static int spawn_action(const char *path, const char *first,
     return dispatch_action(path, first, second, THEN_NOTHING);
 }
 
+/* The bar comes with the press, before the slow worker has saved anything. The
+ * level is read from the card once, then stepped here as the workers, one after
+ * another, step the saved one: a stuck card holds up no later button. */
+static u64 volume_level;
+static int volume_known;
+
 static void run_volume(int direction) {
+    u64 before;
+
+    if (read_number(VOLUME_UNSAVED, &volume_level)) {
+        (void)sys_unlink(VOLUME_UNSAVED);
+        volume_known = 1;
+    }
+    if (!volume_known) {
+        volume_level = saved_volume();
+        volume_known = settings_read; /* not before storage is there */
+    }
+    before = volume_level;
+    if (direction > 0) volume_level = before > 95U ? 100U : before + 5U;
+    else volume_level = before < 5U ? 0U : before - 5U;
+    (void)show_level("Volume", volume_level);
+
     int result = dispatch_action(VOLUME_PROGRAM, direction > 0 ? "up" : "down",
                                  0, THEN_SHOW_VOLUME);
 
+    if (result != SPAWN_DISPATCHED) {
+        volume_level = before;
+        (void)show_level("Volume", before);
+    }
     if (result == SPAWN_DISPATCHED)
         log_text(direction > 0
                      ? "bird-fixed-controls: volume-up\n"
@@ -1176,12 +1243,13 @@ static void handle_menu(const struct input_event *event,
 }
 
 /* Any other button. They only arrive while Menu is held. */
-/* Zoom in a game (docs/ZOOM.md): R3 changes it, the D-pad moves the picture.
+/* Zoom in a game (docs/ZOOM.md): R3 zooms in, L3 out, the D-pad moves the picture.
  * Only RetroArch knows the words; the other players' menus have no zoom. */
 static void send_zoom(u16 code) {
     struct player player;
     char text[24];
-    const char *word = code == BTN_THUMBR ? "next" :
+    const char *word = code == BTN_THUMBR ? "in" :
+                       code == BTN_THUMBL ? "out" :
                        code == BTN_DPAD_UP ? "up" :
                        code == BTN_DPAD_DOWN ? "down" :
                        code == BTN_DPAD_LEFT ? "left" :
@@ -1191,12 +1259,30 @@ static void send_zoom(u16 code) {
     tell_player(&player, text, append(append(text, "BIRD_ZOOM "), word));
 }
 
+/* The driver changes what the D-pad sends. Whoever shows the game says so. */
+static void change_dpad(void) {
+    struct player player;
+    char text[40];
+    char *end = text;
+    u64 stick;
+
+    if (!find_player(&player) || !read_number(DPAD_STICK, &stick) ||
+        !write_number(DPAD_STICK, !stick))
+        return;
+    end = append(end, player.family == AF_INET ? "SHOW_MSG " : "SAY ");
+    end = append(end, stick ? "D-PAD: BUTTONS" : "D-PAD: LEFT STICK");
+    if (player.family != AF_INET) end = append(end, "\n");
+    tell_player(&player, text, end);
+}
+
 static void handle_with_menu(const struct input_event *event,
                              struct control_state *state) {
     if (!state->menu_held || event->value != 1) return;
     state->menu_alone = 0;
     send_zoom(event->code);
-    if (event->code == BTN_Y)
+    if (event->code == BTN_X)
+        change_dpad();
+    else if (event->code == BTN_Y)
         open_menu(1);
     else if (event->code == BTN_B && state->clip_wanted)
         run_clip();

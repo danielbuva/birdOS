@@ -89,7 +89,7 @@ parent (read in their pinned sources). It would take a change in each core.
 
 ## Looking up what exists
 
-[apps/patches](../apps/patches): `PATCHES` in the in-game menu for that game, and Manage > Content > Translations for
+[apps/patches](../apps/patches): `PATCHES` in the in-game menu for that game, and Settings > Games > Translations for
 every game. A game is known by the CRC32 of its content. The list is on the card, so **nothing is sent anywhere**. A row
 shows who made it, its page and a code for a phone. The person fetches the patch themselves.
 
@@ -117,5 +117,5 @@ and a PSP game on request: waiting, stopping, a kill, and with `LIBCHDR` set the
 
 - **PA1** Copy a real translation beside its game, restart, wait, reload the menu: the new game is there and starts, with its own save.
 - **PA2** Ask for a patched CHD: how long it really takes, that a game started meanwhile is not slowed, that it carries
-  on afterwards and after a restart, and that the made game starts. The same with a PSP game.
+  on afterward and after a restart, and that the made game starts. The same with a PSP game.
 - **PA3** Add the Patches app, start it, then open a game's menu: PATCHES is there. Read the code on the screen with a phone.

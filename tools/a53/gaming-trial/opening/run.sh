@@ -1,6 +1,6 @@
 #!/bin/bash
 # On C, build 20, at the menu:  cd /run/bird-lab && bash quiet.sh bash run.sh [step...]
-# Steps in order: b48 split sp save build20 player exits. By name only: button scene. No restart, no kernel start. Nothing is installed.
+# Steps in order: b48 split sp save build20 player exits. By name only: button scene port closing. No restart, no kernel start. Nothing is installed.
 # LOOK=1 waits after the first game of each step for a look from the Mac (touch go, or no).
 # B48=0 leaves only the browsing of the first step. EXITS='both|time' leaves more games than the first two.
 # Results: /run/bird-lab/out/. Copy it off, then: python3 report.py out
@@ -11,7 +11,10 @@ say() { echo "$(date -u +%T) $*" | tee -a $O/run.log; }
 stop() { say "STOP: $*"; touch $O/stopped; exit 1; }   # inside a "while" only that loop ends, so the file ends the rest
 # LOOK=1: after the first game of a step it waits for a look from the Mac: touch /run/bird-lab/go, or no
 look() { [ -z "${LOOK:-}" ] || [ "$1" != 1 ] || { say "LOOK $2: go or no"; for i in $(seq 1800); do [ ! -e no ] || stop "no after the look"; [ ! -e go ] || { rm go; return 0; }; sleep 1; done; stop "nobody looked"; }; }
-end() { sh small-player/trial.sh off >/dev/null 2>&1; rm -f /run/bird/quick-close /run/bird/exit-probe; ! mountpoint -q /usr/bin/retroarch || umount -l /usr/bin/retroarch
+scope() { local pm; case $1 in   # another bird-scope and PortMaster file over the build's, from the folder new-scope/
+    new) mount --bind new-scope/bird-scope /usr/bin/bird-scope || stop "bird-scope"; for pm in /storage/roms/Ports /storage/.config; do [ ! -f $pm/PortMaster/control.txt ] || mount --bind new-scope/portmaster-control.txt $pm/PortMaster/control.txt || stop "control.txt"; done ;;
+    *) for pm in /usr/bin/bird-scope /storage/roms/Ports/PortMaster/control.txt /storage/.config/PortMaster/control.txt; do ! mountpoint -q $pm || umount $pm 2>/dev/null || umount -l $pm; done ;; esac; }
+end() { [ ! -f closing.py ] || { scope old; python3 -B closing.py away; }; sh small-player/trial.sh off >/dev/null 2>&1; rm -f /run/bird/quick-close /run/bird/exit-probe; ! mountpoint -q /usr/bin/retroarch || umount -l /usr/bin/retroarch
     for p in /storage/roms/*/ZZTEST-*.*; do [ ! -f "$p" ] || rm -f "$p"; done; for p in $MADE; do rmdir /storage/roms/$p; done
     ! mountpoint -q $STATE || umount $STATE 2>/dev/null || { umount -l $STATE; systemctl restart essway; }   # the menu holds a file in it
     bash shadow.sh off | tee -a $O/run.log; rmdir /storage/.cache/ParallelN64 2>/dev/null; }
@@ -20,13 +23,18 @@ end() { sh small-player/trial.sh off >/dev/null 2>&1; rm -f /run/bird/quick-clos
 rm -f $O/stopped go no; mkdir -p /storage/.cache/ParallelN64
 bash shadow.sh on || stop "shadow"
 trap end EXIT
-cp -a $STATE $S/state && mount --bind $S/state $STATE || stop "Bird/state not covered"
+cp -a $STATE $S/state && rm -f $S/state/home-tiles && mount --bind $S/state $STATE || stop "Bird/state not covered"   # without the person's own order of the home tiles: drive.py finds Recent by its place
 games() { grep -E "^($1) " games.txt | while read -r _ core rel; do [ -f "/storage/roms/$rel" ] && echo "$core $rel" || say "MISSING $rel" >&2; done; }
 times() { # name core rel way...
     local name=$1 core=$2 rel=$3; shift 3
     python3 -B drive.py recent "$rel" || stop "menu"
     RECENT=1 FIRST=/usr/lib/bird/first-game BIRD_READY=/usr/bin/bird-ready python3 -B firsts.py $O/$name.jsonl "$core" "$rel" "$@" || say "FAILED $name $rel"
     python3 -B drive.py recent "$rel"; }
+# The first menu after a start stays through a restart of its service, so drive.py can't give it another list. One game started and left, and an ordinary one follows it.
+early=$(cat /run/bird/initramfs-launcher.pid 2>/dev/null)
+if [ -n "$early" ] && grep -q bird-launcher /proc/$early/comm 2>/dev/null; then
+    first=$(grep -E '^both ' games.txt | awk 'NR == 1 {print $3}'); python3 -B starts.py $O/first-menu.jsonl 1 "first=$first" || stop "the first menu stayed"
+fi
 for s in $steps; do [ ! -e $O/stopped ] || exit 1; n=0; case $s in
 b48) # first of all, the menu still on the list it was left on
     set -- $(grep -E '^both snes9x ' games.txt | awk '{print $3}') $(grep -E '^time mupen64plus_next ' games.txt | awk '{print $3}') $(grep -E '^pack ' games.txt | awk '{print $3}')
@@ -67,6 +75,16 @@ split) games 'both' | while read -r core rel; do say "split $rel"; tag=${core%%_
 for i in range(12):
     if i in (0, 6): [os.posix_fadvise(os.open(f, os.O_RDONLY), 0, 0, os.POSIX_FADV_DONTNEED) for f in ("/usr/bin/retroarch", "/flash/SYSTEM")]
     t = time.monotonic(); sp.run(["/usr/bin/retroarch", "--version"], stdout=sp.DEVNULL, stderr=sp.DEVNULL); print("cold" if i in (0, 6) else "warm", round((time.monotonic()-t)*1000, 1), "ms")' > $O/link.txt ;;
+port) # PORT='PORTS/Name.sh' [N=5] [PLAY=15]: how long closing it takes, and whom it waited for
+    [ -f "/storage/roms/${PORT:?}" ] || stop "MISSING $PORT"
+    python3 -B drive.py recent "$PORT" && python3 -B drive.py port $O/port.jsonl ${N:-5} "$PORT" ${PLAY:-15} || stop "port" ;;
+closing) # ../ports: is a save made in a port's last second whole, with the build's bird-scope and with new-scope's. Then REAL='Ports/A.sh|Ports/B.sh', as port does
+    python3 -B closing.py make && python3 /flash/bird/bird-library-index.py --wait /storage/bird-data || stop "closing"
+    for arm in ${ARMS:-old new new old}; do scope $arm; for kind in ${KIND:-tee gptokeyb gptokeyb2}; do say "closing $arm $kind"
+            python3 -B drive.py recent "Ports/ZZTEST-$kind.sh" </dev/null || stop "menu"; python3 -B closing.py run $O/closing.jsonl $kind $arm ${N:-3} </dev/null || say "FAILED closing $arm $kind"; done
+        printf '%s' "${REAL:-}" | tr '|' '\n' | while read -r rel || [ -n "$rel" ]; do say "closing $arm $rel"
+            python3 -B drive.py recent "$rel" </dev/null && python3 -B drive.py port $O/port.jsonl ${N:-3} "$arm $rel" ${PLAY:-15} </dev/null || say "FAILED port $arm $rel"; done
+        scope old; done ;;
 player) sh small-player/trial.sh on || stop "small player"
     games 'both' | while read -r core rel; do say "step 3 $rel"; times player "$core" "$rel" warm:1 cold:3 ready:3 warm:10 </dev/null; n=$((n+1)); look $n player </dev/null; done
     sh small-player/trial.sh off ;;

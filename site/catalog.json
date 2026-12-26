@@ -77,7 +77,7 @@
     "part": "ds",
     "bytes": 131072,
     "name": "Nintendo DS",
-    "desc": "Add your own DraStic. It is not included.",
+    "desc": "Requires a copy of DraStic, which isn\u2019t included.",
     "covers": [
      "nds"
     ]
@@ -876,7 +876,7 @@
     "measured": null,
     "like": "a widening home screen",
     "moves": false,
-    "about": "The chosen game opens wide and long lists fold up"
+    "about": "List with a wide banner for the selected game"
    },
    "amber": {
     "picture": "looks/amber.jpg",
@@ -889,7 +889,7 @@
     "measured": null,
     "like": "",
     "moves": true,
-    "about": "Rounded tiles over a slowly turning disk of dust, with amber lists"
+    "about": "Amber lists and tiles over a turning disk of dust"
    },
    "avocet": {
     "picture": "looks/avocet.jpg",
@@ -903,7 +903,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "Vector lines in the dark: a ring of wire things over a grid swings to your choice"
+    "about": "Glowing vector line design"
    },
    "bellbird": {
     "picture": "looks/bellbird.jpg",
@@ -916,7 +916,7 @@
     "measured": null,
     "like": "stadium scoreboards",
     "moves": false,
-    "about": "A night at an arena, with a light-bulb scoreboard and lineups"
+    "about": "Scoreboard layout"
    },
    "birdcube": {
     "picture": "looks/birdcube.jpg",
@@ -930,7 +930,7 @@
     "measured": null,
     "like": "the cube menus of early 2000s consoles",
     "moves": true,
-    "about": "A glass cube that turns a quarter at a time"
+    "about": "Glass cube menu"
    },
    "birdtext": {
     "picture": "looks/birdtext.jpg",
@@ -944,21 +944,21 @@
     "measured": null,
     "like": "television text pages",
     "moves": false,
-    "about": "Television text pages in eight colours, a number for every row"
+    "about": "Television text design"
    },
    "bladebird": {
     "picture": "looks/bladebird.jpg",
     "clip": "looks/bladebird.mp4",
     "kind": "tech",
     "tags": [
-     "colourful",
+     "colorful",
      "old"
     ],
     "words": "retro green",
     "measured": null,
     "like": "the blade dashboards of 2005",
     "moves": false,
-    "about": "Coloured blades that sweep in from the side, one for each part of the menu"
+    "about": "Sliding color panels"
    },
    "bowerbird": {
     "picture": "looks/bowerbird.jpg",
@@ -972,7 +972,7 @@
     "measured": null,
     "like": "early 1990s computers",
     "moves": false,
-    "about": "A desktop with icons and windows"
+    "about": "Early-1990s desktop design"
    },
    "cardinal": {
     "picture": "looks/cardinal.jpg",
@@ -983,20 +983,20 @@
     "measured": null,
     "like": "a deck of cards",
     "moves": false,
-    "about": "Big cards one behind the other, walked through"
+    "about": "Large stacked cards"
    },
    "chorus": {
     "picture": "looks/chorus.jpg",
     "clip": "looks/chorus.mp4",
     "kind": "tech",
     "tags": [
-     "colourful"
+     "colorful"
     ],
     "words": "retro brown orange",
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A radio dial: tune between stations, then turn a drum of names"
+    "about": "Radio dial layout"
    },
    "cockatoo": {
     "picture": "looks/cockatoo.jpg",
@@ -1004,7 +1004,7 @@
     "kind": "tiles",
     "tags": [
      "light",
-     "colourful",
+     "colorful",
      "big"
     ],
     "words": "cute toddler little child poor eyesight mode blue white baby",
@@ -1012,7 +1012,7 @@
     "like": "",
     "moves": false,
     "ages": "5 to 7",
-    "about": "Three big cards, each a picture and a word, and a cockatoo that answers every button"
+    "about": "Menu for ages 5 to 7"
    },
    "condor": {
     "picture": "looks/condor.jpg",
@@ -1026,21 +1026,21 @@
     "like": "",
     "moves": false,
     "easy": true,
-    "about": "The biggest letters the screen can carry, black on yellow"
+    "about": "Large text for low vision"
    },
    "cormorant": {
     "picture": "looks/cormorant.jpg",
     "clip": "looks/cormorant.mp4",
     "kind": "tech",
     "tags": [
-     "colourful",
+     "colorful",
      "old"
     ],
     "words": "y2k player lcd clear blue jog wheel minidisc mp3 2001",
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A clear blue pocket player: dot letters on a green screen and a jog wheel"
+    "about": "Transparent music player design"
    },
    "courser": {
     "picture": "looks/courser.jpg",
@@ -1048,13 +1048,13 @@
     "kind": "places",
     "tags": [
      "light",
-     "colourful"
+     "colorful"
     ],
     "words": "mode white",
     "measured": null,
     "like": "subway maps",
     "moves": false,
-    "about": "The menu as a subway map, each part a line"
+    "about": "Subway map layout"
    },
    "crossbill": {
     "picture": "looks/crossbill.jpg",
@@ -1067,7 +1067,7 @@
     "measured": null,
     "like": "crossword puzzles",
     "moves": false,
-    "about": "A crossword: every choice is a word in letter squares"
+    "about": "Crossword layout"
    },
    "dipper": {
     "picture": "looks/dipper.jpg",
@@ -1080,7 +1080,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "Panels that swell out of the edge of the screen"
+    "about": "Tiles and panels that expand from the screen edge"
    },
    "duckling": {
     "picture": "looks/duckling.jpg",
@@ -1088,7 +1088,7 @@
     "kind": "friends",
     "tags": [
      "light",
-     "colourful",
+     "colorful",
      "big"
     ],
     "words": "cute toddler little child poor eyesight mode cartoon blue green baby",
@@ -1096,7 +1096,7 @@
     "like": "",
     "moves": false,
     "ages": "2 to 4",
-    "about": "One big friend at a time, for a child who cannot read. It shows only while the menu is locked: hold L1, L2, R1 and R2 and press Select"
+    "about": "Menu for ages 2 to 4"
    },
    "dunnock": {
     "picture": "looks/dunnock.jpg",
@@ -1110,7 +1110,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "One row of squares on black and nothing else"
+    "about": "One row of squares on black"
    },
    "egret": {
     "picture": "looks/egret.jpg",
@@ -1124,7 +1124,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "One huge number and word on paper, black and one red; nothing moves"
+    "about": "E-ink poster design with large text and no animation"
    },
    "familiar": {
     "picture": "looks/familiar.jpg",
@@ -1138,20 +1138,20 @@
     "measured": null,
     "like": "the system the handheld is sold with",
     "moves": false,
-    "about": "A row of pictures, systems as cards and box art beside the list"
+    "about": "Layout like the handheld's original system"
    },
    "fantail": {
     "picture": "looks/fantail.jpg",
     "clip": "looks/fantail.mp4",
     "kind": "cards",
     "tags": [
-     "colourful"
+     "colorful"
     ],
     "words": "black",
     "measured": null,
     "like": "paint swatches",
     "moves": false,
-    "about": "A fan of paint swatches, one colour for each part of the menu"
+    "about": "Paint swatch fan layout"
    },
    "finch": {
     "picture": "looks/finch.jpg",
@@ -1165,7 +1165,7 @@
     "measured": null,
     "like": "",
     "moves": true,
-    "about": "A small cafe in soft colours, with a finch in the window"
+    "about": "Caf\u00e9 design in soft colors"
    },
    "gannet": {
     "picture": "looks/gannet.jpg",
@@ -1173,13 +1173,13 @@
     "kind": "places",
     "tags": [
      "calm",
-     "colourful"
+     "colorful"
     ],
     "words": "ocean sea peaceful cozy blue cosy",
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A dive into the sea: each level of the menu lies deeper"
+    "about": "Underwater design"
    },
    "goldcrest": {
     "picture": "looks/goldcrest.jpg",
@@ -1192,7 +1192,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "Boxes inside boxes: A brings one up to fill the screen"
+    "about": "Nested boxes with zoom"
    },
    "goshawk": {
     "picture": "looks/goshawk.jpg",
@@ -1205,7 +1205,7 @@
     "measured": null,
     "like": "mecha anime",
     "moves": false,
-    "about": "A robot cockpit with machines in its hangar",
+    "about": "Mecha cockpit design",
     "art": "piacenti, Skorpio and Julius, changed, CC BY-SA",
     "art_url": "https://opengameart.org/content/mech"
    },
@@ -1221,7 +1221,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A quiet sea and one small island that grows into the menu"
+    "about": "Island design"
    },
    "heron": {
     "picture": "looks/heron.jpg",
@@ -1235,7 +1235,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A museum wall at night: each game a framed work with a placard"
+    "about": "Museum gallery design"
    },
    "hummingbird": {
     "picture": "looks/hummingbird.jpg",
@@ -1243,13 +1243,13 @@
     "kind": "places",
     "tags": [
      "light",
-     "colourful"
+     "colorful"
     ],
     "words": "cute pink mode white",
     "measured": null,
     "like": "charm bracelets of the early 2000s",
     "moves": false,
-    "about": "Glossy charms on a bracelet that swing and come to rest"
+    "about": "Charm bracelet design"
    },
    "jay": {
     "picture": "looks/jay.jpg",
@@ -1262,7 +1262,7 @@
     "measured": null,
     "like": "newspapers",
     "moves": false,
-    "about": "A newspaper whose pages unfold, with your choice circled in red"
+    "about": "Newspaper layout"
    },
    "jotter": {
     "picture": "looks/jotter.jpg",
@@ -1276,7 +1276,7 @@
     "measured": null,
     "like": "pocket organizers",
     "moves": false,
-    "about": "Black ink on pale green, tabs across the top and a ruled list"
+    "about": "Pocket organizer design"
    },
    "kestrel": {
     "picture": "looks/kestrel.jpg",
@@ -1289,7 +1289,7 @@
     "measured": null,
     "like": "computer screens in films",
     "moves": false,
-    "about": "A film computer in thin glowing frames"
+    "about": "Science fiction computer design"
    },
    "kingfisher": {
     "picture": "looks/kingfisher.jpg",
@@ -1297,13 +1297,13 @@
     "kind": "tiles",
     "tags": [
      "light",
-     "colourful"
+     "colorful"
     ],
     "words": "aquarium mode blue",
     "measured": null,
     "like": "glossy water styles of the mid-2000s",
     "moves": false,
-    "about": "Glass tiles in bright water, with bubbles"
+    "about": "Glass tiles in water"
    },
    "lark": {
     "picture": "looks/lark.jpg",
@@ -1317,7 +1317,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "An old workstation's front panel: a drawer shows what is inside before you press"
+    "about": "Old workstation desktop design"
    },
    "lifelist": {
     "picture": "looks/lifelist.jpg",
@@ -1331,7 +1331,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A book of birds: a plate on the left page, the menu on the right"
+    "about": "Bird book design"
    },
    "linnet": {
     "picture": "looks/linnet.jpg",
@@ -1345,7 +1345,7 @@
     "measured": null,
     "like": "a flower press journal",
     "moves": false,
-    "about": "A journal of pressed flowers, a page for each part of the menu"
+    "about": "Pressed flower journal design"
    },
    "lookout": {
     "picture": "looks/lookout.jpg",
@@ -1358,20 +1358,20 @@
     "measured": null,
     "like": "slide viewers",
     "moves": false,
-    "about": "A round card of bird slides clicked past a lens"
+    "about": "Slide viewer with bird pictures"
    },
    "lorikeet": {
     "picture": "looks/lorikeet.jpg",
     "clip": "looks/lorikeet.mp4",
     "kind": "lists",
     "tags": [
-     "colourful"
+     "colorful"
     ],
     "words": "red pink blue orange",
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "One strong colour for each console, with box art and details"
+    "about": "A color for each console, with box art and game details"
    },
    "lovebird": {
     "picture": "looks/lovebird.jpg",
@@ -1385,7 +1385,7 @@
     "measured": null,
     "like": "two-screen handhelds",
     "moves": false,
-    "about": "Two panels: the chosen thing above, little doors below"
+    "about": "Two-panel layout"
    },
    "lyrebird": {
     "picture": "looks/lyrebird.jpg",
@@ -1399,21 +1399,21 @@
     "like": "",
     "moves": false,
     "ages": "14 to 17",
-    "about": "Your own picture and colour, with favorites in a row"
+    "about": "Your choice of picture and color, with a favorites row"
    },
    "magpie": {
     "picture": "looks/magpie.jpg",
     "clip": "looks/magpie.mp4",
     "kind": "friends",
     "tags": [
-     "colourful"
+     "colorful"
     ],
     "words": "cute cartoon green blue",
     "measured": null,
     "like": "",
     "moves": false,
     "ages": "8 to 10",
-    "about": "An island map to explore, with twelve small things to find"
+    "about": "Island map for ages 8 to 10"
    },
    "merlin": {
     "picture": "looks/merlin.jpg",
@@ -1426,7 +1426,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A patch panel: an orange cable goes to the socket you choose"
+    "about": "Synthesizer patch panel design"
    },
    "nightingale": {
     "picture": "looks/nightingale.jpg",
@@ -1440,7 +1440,7 @@
     "measured": null,
     "like": "old star atlases",
     "moves": false,
-    "about": "Constellations in fine gold lines and tonight's moon"
+    "about": "Night sky with constellations and the moon"
    },
    "nightjar": {
     "picture": "looks/nightjar.jpg",
@@ -1454,7 +1454,7 @@
     "measured": null,
     "like": "the glowing menus of 2000s consoles",
     "moves": true,
-    "about": "Lights circling in the dark and shelves of small turning things"
+    "about": "Glowing lights and shelves of spinning objects"
    },
    "nuthatch": {
     "picture": "looks/nuthatch.jpg",
@@ -1462,13 +1462,13 @@
     "kind": "tiles",
     "tags": [
      "dark",
-     "colourful"
+     "colorful"
     ],
     "words": "mode red green orange blue",
     "measured": null,
     "like": "vending machines",
     "moves": false,
-    "about": "A vending machine: packets on coils behind glass, and a keypad"
+    "about": "Vending machine design"
    },
    "oriole": {
     "picture": "looks/oriole.jpg",
@@ -1482,7 +1482,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A card catalog drawer: leaf through tabbed index cards"
+    "about": "Library card catalog design"
    },
    "owlet": {
     "picture": "looks/owlet.jpg",
@@ -1496,7 +1496,7 @@
     "measured": null,
     "like": "",
     "moves": true,
-    "about": "A rainy window with a small owl beside a large list"
+    "about": "Large list with a rainy window and an owl"
    },
    "peacock": {
     "picture": "looks/peacock.jpg",
@@ -1510,7 +1510,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "One level at a time, in very large cards of art"
+    "about": "Large picture cards, one section at a time"
    },
    "phoebe": {
     "picture": "looks/phoebe.jpg",
@@ -1524,7 +1524,7 @@
     "measured": null,
     "like": "magical girl anime",
     "moves": false,
-    "about": "A magical anime menu with a painting for each part",
+    "about": "Magical anime design with a painting for each section",
     "art": "paintings by David Revoy, cropped and faded, CC BY 4.0",
     "art_url": "https://www.peppercarrot.com/"
    },
@@ -1540,7 +1540,7 @@
     "measured": null,
     "like": "the channel grids of motion-control consoles",
     "moves": true,
-    "about": "A wall of little animated scenes; the one you pick lifts and opens to fill the screen"
+    "about": "Grid of animated tiles"
    },
    "pipit": {
     "picture": "looks/pipit.jpg",
@@ -1548,41 +1548,41 @@
     "kind": "places",
     "tags": [
      "dark",
-     "colourful"
+     "colorful"
     ],
     "words": "video game store shop first person 3d blocky low poly pixel retro walk mall",
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A little game store you walk in: go up to a corner, take a game off the shelf"
+    "about": "3D game store"
    },
    "plover": {
     "picture": "looks/plover.jpg",
     "clip": "looks/plover.mp4",
     "kind": "places",
     "tags": [
-     "colourful",
+     "colorful",
      "dark"
     ],
     "words": "planet world houses trees space sky cute turn",
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A small planet: every part of the menu is a place on it, and a press turns the world"
+    "about": "Small planet design"
    },
    "puffin": {
     "picture": "looks/puffin.jpg",
     "clip": "looks/puffin.mp4",
     "kind": "places",
     "tags": [
-     "colourful",
+     "colorful",
      "light"
     ],
     "words": "isometric miniature diorama cute tiles toys 3d blocks",
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A floor of tiles with a little thing for each part; a red pointer hops between them"
+    "about": "3D objects on a tiled floor"
    },
    "raven": {
     "picture": "looks/raven.jpg",
@@ -1595,7 +1595,7 @@
     "measured": null,
     "like": "doll's houses",
     "moves": true,
-    "about": "A haunted house cut open, with a room for each part"
+    "about": "Haunted house design"
    },
    "roadrunner": {
     "picture": "looks/roadrunner.jpg",
@@ -1603,13 +1603,13 @@
     "kind": "places",
     "tags": [
      "dark",
-     "colourful"
+     "colorful"
     ],
     "words": "mode purple violet pink",
     "measured": null,
     "like": "neon sunset themes",
     "moves": false,
-    "about": "A road into a neon sunset that rolls as you move"
+    "about": "Neon sunset road"
    },
    "robin": {
     "picture": "looks/robin.jpg",
@@ -1623,7 +1623,7 @@
     "measured": null,
     "like": "",
     "moves": true,
-    "about": "A garden that follows the seasons, beside a large list"
+    "about": "List with a garden that changes with the seasons"
    },
    "roller": {
     "picture": "looks/roller.jpg",
@@ -1636,7 +1636,7 @@
     "measured": null,
     "like": "pinball tables",
     "moves": false,
-    "about": "A pinball table: bumpers, lit inserts and a ball"
+    "about": "Pinball table design"
    },
    "roost": {
     "picture": "looks/roost.jpg",
@@ -1649,7 +1649,7 @@
     "measured": null,
     "like": "",
     "moves": true,
-    "about": "Starlings at dusk fly into the shape of what you pick"
+    "about": "Animated flock of starlings"
    },
    "sandpiper": {
     "picture": "looks/sandpiper.jpg",
@@ -1663,7 +1663,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A shore: shells on the tide line, and games as photos with footprints under them"
+    "about": "Beach design with shells and photos"
    },
    "shearwater": {
     "picture": "looks/shearwater.jpg",
@@ -1676,7 +1676,7 @@
     "measured": null,
     "like": "cover shelves",
     "moves": false,
-    "about": "A shelf of turned covers; the one you reach stands upright"
+    "about": "Cover shelf"
    },
    "siskin": {
     "picture": "looks/siskin.jpg",
@@ -1690,7 +1690,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A shelf of tapes: the chosen one slides out, with its inlay card beside it"
+    "about": "Cassette tape shelf"
    },
    "skylark": {
     "picture": "looks/skylark.jpg",
@@ -1703,21 +1703,21 @@
     "measured": null,
     "like": "a simple row under a big sky",
     "moves": false,
-    "about": "One row over still water, under a sky that is the time of day"
+    "about": "One row under a sky that follows the time of day"
    },
    "shrike": {
     "picture": "looks/shrike.jpg",
     "clip": "looks/shrike.mp4",
     "kind": "friends",
     "tags": [
-     "colourful",
+     "colorful",
      "big"
     ],
     "words": "poor eyesight cartoon green purple",
     "measured": null,
     "like": "action anime",
     "moves": false,
-    "about": "An action anime, with slanted slashes and a masked bird",
+    "about": "Action anime design",
     "art": "Morevna Project, changed, CC BY-SA 4.0",
     "art_url": "https://morevnaproject.org/"
    },
@@ -1732,7 +1732,7 @@
     "measured": null,
     "like": "departure boards",
     "moves": false,
-    "about": "A departures board of split flaps"
+    "about": "Airport departure board design"
    },
    "swift": {
     "picture": "looks/swift.jpg",
@@ -1746,21 +1746,21 @@
     "like": "comic books",
     "moves": false,
     "ages": "11 to 13",
-    "about": "A wall of stickers and comic panels"
+    "about": "Sticker and comic book design"
    },
    "tanager": {
     "picture": "looks/tanager.jpg",
     "clip": "looks/tanager.mp4",
     "kind": "tiles",
     "tags": [
-     "colourful",
+     "colorful",
      "big"
     ],
     "words": "poor eyesight blue",
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "Pages of big bright icons with a clock and your last game"
+    "about": "Large icons with a clock and your last game"
    },
    "toucan": {
     "picture": "looks/toucan.jpg",
@@ -1768,13 +1768,13 @@
     "kind": "tiles",
     "tags": [
      "light",
-     "colourful"
+     "colorful"
     ],
-    "words": "brutalist blocks grid bold colour shadow poster loud",
+    "words": "brutalist blocks grid bold color shadow poster loud",
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "Loud colour blocks with hard black shadows; the chosen one lifts"
+    "about": "Bright color blocks with black shadows"
    },
    "tumbler": {
     "picture": "looks/tumbler.jpg",
@@ -1782,13 +1782,13 @@
     "kind": "places",
     "tags": [
      "dark",
-     "colourful"
+     "colorful"
     ],
     "words": "mode purple violet orange blue pink fairground sky",
     "measured": null,
     "like": "a Ferris wheel",
     "moves": false,
-    "about": "A Ferris wheel at dusk: it turns until your choice is at the bottom"
+    "about": "Ferris wheel layout"
    },
    "turnstone": {
     "picture": "looks/turnstone.jpg",
@@ -1801,7 +1801,7 @@
     "measured": null,
     "like": "a view from a train window",
     "moves": true,
-    "about": "A seat on an evening train: every press rides one stop past the city"
+    "about": "Evening train window"
    },
    "tern": {
     "picture": "looks/tern.jpg",
@@ -1814,7 +1814,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "An endless strip of columns, with the next ones peeking in"
+    "about": "Scrolling columns"
    },
    "treecreeper": {
     "picture": "looks/treecreeper.jpg",
@@ -1828,7 +1828,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "A tree drawn in text characters that grows as you play"
+    "about": "Text-character bonsai that grows as you play"
    },
    "violetear": {
     "picture": "looks/violetear.jpg",
@@ -1841,7 +1841,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "Thin violet tiles that divide anew as you go deeper"
+    "about": "Violet tile layout"
    },
    "warbler": {
     "picture": "looks/warbler.jpg",
@@ -1855,7 +1855,7 @@
     "measured": null,
     "like": "music players on 1990s computers",
     "moves": true,
-    "about": "A small yellow bird on a music player with green digits"
+    "about": "1990s computer music player design"
    },
    "waxbill": {
     "picture": "looks/waxbill.jpg",
@@ -1868,7 +1868,7 @@
     "measured": null,
     "like": "",
     "moves": false,
-    "about": "Soft, light and friendly, with four icons to a page",
+    "about": "Light design with large icons",
     "art": "GamePal icons by vacarotti, CC0",
     "art_url": "https://github.com/vacarotti/muOS_GamePal_Theme"
    },
@@ -1884,7 +1884,7 @@
     "measured": null,
     "like": "a lava lamp",
     "moves": false,
-    "about": "A lava lamp whose wax moves a step with each press"
+    "about": "Lava lamp design"
    },
    "weaver": {
     "picture": "looks/weaver.jpg",
@@ -1897,7 +1897,7 @@
     "measured": null,
     "like": "technical drawings",
     "moves": false,
-    "about": "A technical drawing of the handheld, with a numbered label for each part"
+    "about": "Technical drawing of the handheld"
    },
    "wheelbird": {
     "picture": "looks/wheelbird.jpg",
@@ -1911,7 +1911,7 @@
     "measured": null,
     "like": "click-wheel music players",
     "moves": true,
-    "about": "White lists that slide sideways, and a shelf of tilted covers for games"
+    "about": "Click-wheel music player design"
    },
    "xmbird": {
     "picture": "looks/xmbird.jpg",
@@ -1925,7 +1925,7 @@
     "measured": null,
     "like": "the cross menus of 2000s consoles",
     "moves": true,
-    "about": "Icons across and lists down, over a gently moving wave"
+    "about": "Cross menu over a moving wave"
    }
   },
   "hidden": [
@@ -1988,7 +1988,7 @@
    },
    {
     "id": "manage",
-    "name": "Manage"
+    "name": "Settings"
    },
    {
     "id": "quit",
@@ -2050,46 +2050,28 @@
     "depth": 1
    },
    {
-    "id": "menu-manage-content",
-    "name": "Content",
+    "id": "menu-manage-screen",
+    "name": "Screen & sound",
     "root": "manage",
     "depth": 0
    },
    {
-    "id": "menu-manage-content-recent",
-    "name": "Recent list",
+    "id": "menu-manage-screen-sound",
+    "name": "Menu sound",
     "root": "manage",
     "depth": 1
    },
    {
-    "id": "menu-manage-content-ahead",
-    "name": "Read ahead",
+    "id": "menu-manage-screen-haptics",
+    "name": "Vibration",
     "root": "manage",
     "depth": 1
    },
    {
-    "id": "menu-manage-content-ds3d",
-    "name": "Ds 3d",
+    "id": "menu-manage-screen-dimming",
+    "name": "Dim the menu",
     "root": "manage",
     "depth": 1
-   },
-   {
-    "id": "menu-manage-storage",
-    "name": "Storage",
-    "root": "manage",
-    "depth": 0
-   },
-   {
-    "id": "menu-manage-storage-cards",
-    "name": "Card 2",
-    "root": "manage",
-    "depth": 1
-   },
-   {
-    "id": "menu-manage-software-emulators",
-    "name": "Add or delete",
-    "root": "manage",
-    "depth": 0
    },
    {
     "id": "menu-manage-appearance",
@@ -2105,19 +2087,7 @@
    },
    {
     "id": "menu-manage-appearance-picture",
-    "name": "Start picture",
-    "root": "manage",
-    "depth": 1
-   },
-   {
-    "id": "menu-manage-appearance-sound",
-    "name": "Menu sound",
-    "root": "manage",
-    "depth": 1
-   },
-   {
-    "id": "menu-manage-appearance-haptics",
-    "name": "Haptics",
+    "name": "Menu background",
     "root": "manage",
     "depth": 1
    },
@@ -2128,104 +2098,134 @@
     "depth": 1
    },
    {
-    "id": "menu-manage-hardware",
-    "name": "Hardware",
+    "id": "menu-manage-controls",
+    "name": "Controls",
     "root": "manage",
     "depth": 0
    },
    {
-    "id": "menu-manage-hardware-display",
-    "name": "Display",
+    "id": "menu-manage-controls-pad",
+    "name": "Type",
     "root": "manage",
     "depth": 1
    },
    {
-    "id": "menu-manage-hardware-display-dimming",
-    "name": "Menu dimming",
-    "root": "manage",
-    "depth": 2
-   },
-   {
-    "id": "menu-manage-hardware-tester",
-    "name": "Input tester",
+    "id": "menu-manage-controls-style",
+    "name": "Style",
     "root": "manage",
     "depth": 1
    },
    {
-    "id": "menu-manage-hardware-battery",
-    "name": "Battery",
+    "id": "menu-manage-controls-tester",
+    "name": "Test buttons",
     "root": "manage",
     "depth": 1
    },
    {
-    "id": "menu-manage-hardware-battery-left",
+    "id": "menu-manage-battery",
+    "name": "Power & sleep",
+    "root": "manage",
+    "depth": 0
+   },
+   {
+    "id": "menu-manage-battery-left",
     "name": "Time left",
     "root": "manage",
-    "depth": 2
+    "depth": 1
    },
    {
-    "id": "menu-manage-hardware-battery-limit",
+    "id": "menu-manage-battery-limit",
     "name": "Charge limit",
-    "root": "manage",
-    "depth": 2
-   },
-   {
-    "id": "menu-manage-hardware-battery-passthrough",
-    "name": "Passthrough",
-    "root": "manage",
-    "depth": 2
-   },
-   {
-    "id": "menu-manage-hardware-battery-plugin",
-    "name": "Plug-in start",
-    "root": "manage",
-    "depth": 2
-   },
-   {
-    "id": "menu-manage-hardware-battery-power",
-    "name": "Power",
-    "root": "manage",
-    "depth": 2
-   },
-   {
-    "id": "menu-manage-hardware-battery-light",
-    "name": "Red light at",
-    "root": "manage",
-    "depth": 2
-   },
-   {
-    "id": "menu-manage-hardware-sleep",
-    "name": "Sleep",
     "root": "manage",
     "depth": 1
    },
    {
-    "id": "menu-manage-hardware-sleep-auto",
-    "name": "Auto sleep",
+    "id": "menu-manage-battery-passthrough",
+    "name": "Bypass charge",
     "root": "manage",
-    "depth": 2
+    "depth": 1
    },
    {
-    "id": "menu-manage-hardware-sleep-off",
+    "id": "menu-manage-battery-plugin",
+    "name": "Plug turns on",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-battery-light",
+    "name": "Red light at",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-battery-auto",
+    "name": "Idle sleep",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-battery-off",
     "name": "Off after",
     "root": "manage",
-    "depth": 2
+    "depth": 1
    },
    {
-    "id": "menu-manage-hardware-sleep-resume",
+    "id": "menu-manage-battery-resume",
     "name": "Resume game",
     "root": "manage",
-    "depth": 2
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-games",
+    "name": "Games",
+    "root": "manage",
+    "depth": 0
+   },
+   {
+    "id": "menu-manage-games-power",
+    "name": "Power",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-games-recent",
+    "name": "Recent list",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-games-ahead",
+    "name": "Load early",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-games-ds3d",
+    "name": "Ds 3d",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-games-language",
+    "name": "Game language",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-applications",
+    "name": "Applications",
+    "root": "manage",
+    "depth": 0
+   },
+   {
+    "id": "menu-manage-applications-emulators",
+    "name": "Emulators",
+    "root": "manage",
+    "depth": 1
    },
    {
     "id": "menu-manage-players",
-    "name": "Players",
-    "root": "manage",
-    "depth": 0
-   },
-   {
-    "id": "menu-manage-system",
-    "name": "System",
+    "name": "Profiles",
     "root": "manage",
     "depth": 0
    },
@@ -2233,22 +2233,34 @@
     "id": "menu-manage-system-language",
     "name": "Language",
     "root": "manage",
-    "depth": 1
+    "depth": 0
    },
    {
-    "id": "menu-manage-system-gamelanguage",
-    "name": "Use in games",
+    "id": "menu-manage-system-storage",
+    "name": "Storage",
+    "root": "manage",
+    "depth": 0
+   },
+   {
+    "id": "menu-manage-system-storage-cards",
+    "name": "Card 2",
     "root": "manage",
     "depth": 1
    },
    {
-    "id": "menu-manage-system-lock",
+    "id": "menu-manage-system-menulock",
+    "name": "Menu lock",
+    "root": "manage",
+    "depth": 0
+   },
+   {
+    "id": "menu-manage-system-menulock-mode",
     "name": "Lock mode",
     "root": "manage",
     "depth": 1
    },
    {
-    "id": "menu-manage-system-code",
+    "id": "menu-manage-system-menulock-code",
     "name": "Unlock code",
     "root": "manage",
     "depth": 1
@@ -2257,37 +2269,31 @@
     "id": "menu-manage-system-welcome",
     "name": "Welcome",
     "root": "manage",
-    "depth": 1
+    "depth": 0
    },
    {
-    "id": "menu-manage-system-information",
-    "name": "Information",
+    "id": "menu-manage-system-about",
+    "name": "About",
     "root": "manage",
-    "depth": 1
+    "depth": 0
    },
    {
-    "id": "menu-manage-system-information-reserve",
+    "id": "menu-manage-system-about-reserve",
     "name": "RAM reserve",
     "root": "manage",
-    "depth": 2
+    "depth": 1
    },
    {
-    "id": "menu-manage-system-information-licenses",
+    "id": "menu-manage-system-about-licenses",
     "name": "Licenses",
-    "root": "manage",
-    "depth": 2
-   },
-   {
-    "id": "menu-manage-system-diagnostics",
-    "name": "Diagnostics",
     "root": "manage",
     "depth": 1
    },
    {
-    "id": "menu-manage-system-diagnostics-report",
-    "name": "Problem report",
+    "id": "menu-manage-system-report",
+    "name": "Report a problem",
     "root": "manage",
-    "depth": 2
+    "depth": 0
    },
    {
     "id": "menu-quit-sleep",
@@ -2312,6 +2318,56 @@
    "zh",
    "ja",
    "ko"
+  ],
+  "homes": [
+   "games",
+   "systems"
+  ],
+  "controllers": [
+   {
+    "id": "nintendo",
+    "styles": [
+     "plain",
+     "colour",
+     "purple",
+     "no-letters"
+    ]
+   },
+   {
+    "id": "xbox",
+    "styles": [
+     "plain",
+     "colour"
+    ]
+   },
+   {
+    "id": "playstation",
+    "styles": [
+     "plain",
+     "colour"
+    ]
+   },
+   {
+    "id": "dreamcast",
+    "styles": [
+     "colour",
+     "plain"
+    ]
+   },
+   {
+    "id": "gamecube",
+    "styles": [
+     "colour",
+     "plain"
+    ]
+   },
+   {
+    "id": "neogeo",
+    "styles": [
+     "colour",
+     "plain"
+    ]
+   }
   ]
  },
  "groups": [
@@ -3642,7 +3698,7 @@
    "id": "sys-sgb",
    "group": "consoles",
    "name": "Super Game Boy",
-   "desc": "mGBA as a Super Game Boy, with the border and colours a game brings. Copy those Game Boy games here.",
+   "desc": "mGBA as a Super Game Boy, with the border and colors a game brings. Copy those Game Boy games here.",
    "packs": [
     "core-mgba"
    ],
@@ -3998,7 +4054,7 @@
    "id": "bluetooth",
    "group": "hardware",
    "name": "Bluetooth",
-   "desc": "Bluetooth controllers and headphones. Pair, connect and forget them in Manage > Network > Bluetooth.",
+   "desc": "Bluetooth controllers and headphones. Pair, connect and forget them in Settings > Network > Bluetooth.",
    "packs": [
     "bluetooth"
    ],
@@ -4064,7 +4120,7 @@
    "id": "nds",
    "group": "standalone",
    "name": "Nintendo DS (DraStic)",
-   "desc": "Plays DS games once you add your own DraStic. It is not included.",
+   "desc": "Requires a copy of DraStic, which isn\u2019t included.",
    "packs": [
     "ds"
    ],
@@ -4196,7 +4252,7 @@
    "id": "save-import",
    "group": "tools",
    "name": "Import saves",
-   "desc": "Copy battery saves from a muOS, Knulli or ROCKNIX card in the second slot, in Manage > Content > Saves. It never replaces a save, and save states stay on the old card.",
+   "desc": "Copy battery saves from a muOS, Knulli or ROCKNIX card in the second slot, in Settings > Games > Saves. It never replaces a save, and save states stay on the old card.",
    "packs": [
     "save-import"
    ],
@@ -4240,7 +4296,7 @@
    "id": "homebrew",
    "group": "preload",
    "name": "Free homebrew starter games",
-   "desc": "A handful of freely licensed homebrew games to try right away.",
+   "desc": "A few freely licensed homebrew games.",
    "packs": [],
    "status": "planned",
    "requires": [],
@@ -4271,6 +4327,10 @@
   "core-arduous": {
    "bytes": 203536,
    "download_bytes": 73728
+  },
+  "core-arq-gba": {
+   "bytes": 1752608,
+   "download_bytes": 761856
   },
   "core-atari800": {
    "bytes": 1002721,

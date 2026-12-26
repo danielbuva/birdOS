@@ -31,7 +31,7 @@ levels are guesses until then.
 
 | | In play | Lid closed |
 | --- | --- | --- |
-| Warning | The light turns red at 35% (Manage > Hardware > Battery > RED LIGHT AT). Nothing on the screen in a game. The menu shows the percent | None |
+| Warning | The light turns red at 35% (Settings > Power & sleep > RED LIGHT AT). Nothing on the screen in a game. The menu shows the percent | None |
 | Saving | RetroArch writes changed battery saves [every 10 s](IDLE_MEMORY.md) | The game is frozen. After OFF AFTER (15 minutes) it is saved and the handheld is off |
 | At the end | The power goes, as if the battery were pulled | The same, if it comes before OFF AFTER ends |
 
@@ -50,7 +50,7 @@ really stops is not known**; B32 measures it. `deep sleep`, which is in no build
 | Who | What | Read |
 | --- | --- | --- |
 | [Onion](https://github.com/OnionUI/Onion) | Warns at a low percent (`batmon`), and `keymon` ends RetroArch or DraStic at 4% so that the auto save state is written. One reading decides, and only with auto save state on | Source |
-| [ROCKNIX](https://github.com/ROCKNIX/distribution) | `battery_led_status` colours and blinks the light on some devices. No switch-off found in the packages searched | Source, in part |
+| [ROCKNIX](https://github.com/ROCKNIX/distribution) | `battery_led_status` colors and blinks the light on some devices. No switch-off found in the packages searched | Source, in part |
 | [muOS](https://muos.dev/tour/modules/muxpower) | A "low battery indicator" for the light. No switch-off described | Its page |
 | [Knulli](https://knulli.org/configure/power-management/) | Nothing about a low battery described | Its page |
 
@@ -105,7 +105,7 @@ the menu stays. The same readings switch off again after about a minute. A start
 keeps `/run/bird/battery-empty` for it, from the first such reading until one that says otherwise, such as a charger. A
 game start looks whether the file is there.
 
-**A switch-off that does not happen is asked for again:** cancelled by a cable, refused by systemd or not started. And
+**A switch-off that does not happen is asked for again:** canceled by a cable, refused by systemd or not started. And
 whatever happened to the call, a handheld still on 5 minutes later is asked once more.
 
 **The note to go on is left only when every save is complete and the game has ended.** After a failed or forced save the

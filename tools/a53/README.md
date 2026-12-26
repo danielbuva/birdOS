@@ -28,7 +28,7 @@ phase lead keeps this table true.
 | PipeWire and press to sound ([AUDIO_SESSION](../../docs/AUDIO_SESSION.md)) | `--arm q256` | Probe: `W`, the first buffer with sound in it that RetroArch hands to PipeWire. play-trace for the sound threads' wakeups | Underruns inside a real game: press-sound plays its own programs |
 | Buffers under 64 ms, and SDL's sound ([steps](../../docs/AUDIO_SESSION.md#measuring-it-on-a-unit)) | `audio_latency`, `SDL_AUDIO_SAMPLES` | [press-sound](#press-to-sound-isolated-lab-only): button to the speaker's monitor through the whole server, gaps, card underruns, the least that was left. In a RetroArch core and in an SDL program | Headphones on a radio link |
 | Thread placement ([SCHEDULING](../../docs/SCHEDULING.md)) | `--place` | play-trace | |
-| Saturn's sound thread ([GAMING_STACK](../../docs/GAMING_STACK.md#saturns-sound-chip-in-batches)) | `--arm batch` | play-trace: CPU time and wakeups of each thread, late pictures. It marks a thread that never sleeps. In a batch run that means the game keeps the chip's interrupt on, so no gain is expected there | Whether the sound is the same: [check-saturn.py](../system/check-saturn.py) on the host, ears on B |
+| Saturn's sound thread ([GAMING_STACK](../../docs/SATURN.md#saturns-sound-chip-in-batches)) | `--arm batch` | play-trace: CPU time and wakeups of each thread, late pictures. It marks a thread that never sleeps. In a batch run that means the game keeps the chip's interrupt on, so no gain is expected there | Whether the sound is the same: [check-saturn.py](../system/check-saturn.py) on the host, ears on B |
 | Page tables and page size, `va39=1` ([three levels](../../docs/KERNEL_SPECIALIZATION.md#three-level-page-tables)) | `--arm va39` | play-trace: `page_tables` in every run, `--tlb` for translation misses, late pictures, CPU time | How many misses walk the tables: the A53 has no counter for it |
 | Games ahead of the light, sound at their own rate ([PLAYING_GAMES](../../docs/PLAYING_GAMES.md)) | step 0, no build | [light-race](#drawing-ahead-of-the-light-isolated-lab-only): late lines and the time left. [codec-rate](#a-tone-at-a-games-own-rate-isolated-lab-only): the codec's real rate, gaps, and clicks from a recording | |
 | A game's rows shown while the frame is drawn ([AHEAD_OF_LIGHT](../../docs/AHEAD_OF_LIGHT.md)) | lab, no build | [ahead/core-race](ahead/README.md): a changed core against the panel's own clock, drawing nothing. Frames on screen, pictures a refresh late, torn refreshes, the gain, and how long each frame was kept from running | That a write reaches the glass at once: light-race's sweep, with eyes |
@@ -272,8 +272,8 @@ about half a minute, so take a few hundred frames.
 
 ## Where a driver reads back from graphics memory
 
-Our kernel maps the graphics chip's memory uncached, so one load from it waits for RAM, about
-0.2 µs, as long as 280 instructions. Counts of instructions and the model above don't show that.
+A driver that maps the graphics chip's memory uncached waits for RAM at every load from it, about
+0.25 µs, as long as 280 instructions. Counts of instructions and the model above don't show that.
 `gpu-reads.c` finds those loads while a program draws with Mesa's stand-in for the chip
 (`-Dtools=drm-shim`), and `gpu_reads.py` names them. Take away a run that only starts and stops.
 
@@ -284,9 +284,52 @@ python3 -B tools/a53/gpu_reads.py build "$out/gpu-reads.so" --headers "$qemu/inc
 python3 -B tools/a53/gpu_reads.py report "$out/run" --less "$out/start" --per 4800
 ```
 
-2026-12-26: the Vulkan driver read 6 to 39 times a draw (descriptors out of their sets), now never.
-The OpenGL ES driver reads only the indices of draws that name no range, 8 times a draw.
-[test-a53-gpu-reads.py](../../kernel/rocknix/tests/test-a53-gpu-reads.py) checks both parts.
+2026-12-26: the OpenGL ES driver (24.0.9, all uncached) reads only the indices of draws that name no
+range: 36 times a draw today, 6 with `mesa_counted`. **Look at the driver's flags first.** The Vulkan
+driver (26.3.3) reads 6 to 39 descriptors a draw, and B showed that this costs nothing: on our kernel it
+maps its own buffers cached (`PAN_KMOD_BO_FLAG_WB_MMAP`). The stand-in claims an older kernel and can't tell.
+
+### What a change of a driver will bring
+
+`gpu_reads.py price gl 6198 7.8 6169 5.8` turns counted instructions and uncached reads of a draw into time.
+The prices come from B at 1416 MHz with small draws. Every change goes into `predictions.jsonl` as a line with
+`"model": "draw"`, the counts before and after, what the price says and later what B measured. `"fitted"`
+marks those that the prices were made from: they show how well two prices describe eight changes (within
+2.8 points), not that they foretell. The first three that were foretold on 2026-12-26 all came out better than said, by
+3 to 5 points: −13.7 instead of −10.3%, −18.8 instead of −16.0%, −9.6 instead of −4.8%. The direction and the
+order were right. The last one replaced reads that cross a line of memory; such a read is probably two trips, and the count takes it
+for one (a guess, not looked at).
+`variants.py` leaves all of them out of the cycle model's usual error.
+
+| What | Price | Where from |
+| --- | --- | --- |
+| An instruction, OpenGL ES 24.0.9 | 1.5 ns | B, fitted |
+| An instruction, Vulkan 26.3.3 | 1.1 ns | B, fitted |
+| An uncached load of up to 16 bytes | 0.25 µs | B, fitted, and 0.26 µs from reading long index lists |
+| A graphics job that others wait for, however small | about 0.08 ms of the graphics chip | B, Vulkan, one job or three before each draw against none |
+
+What didn't pay, so nobody tries it again without a new reason:
+
+- Fewer reads from the Vulkan driver's own buffers: cached already, see above.
+- One small graphics job before a draw instead of three: 5% of 0.12 ms. The waiting costs, not the work. Only
+  fewer jobs help: one for up to 64 draws costs 0.007 ms a draw (measured on B, 800 draws: 204 ms, then 137, and 131
+  without any). For 8 draws 145 ms, for 256 no better than for 64.
+- Fewer threads for such a job: 1 to 2% with short index lists.
+- Copying a shader before every round of the compiler's passes, or skipping repeated matches of
+  commutative operations: no gain in compile time.
+- Six ideas for the OpenGL ES driver from a second reader of its source (2026-12-26). Keeping split vertex streams
+  together: none of our emulators sends such a layout. Keeping the vertex buffer's reference, and one reservation for both
+  attribute arrays: counted, within 0.1%. Tighter bounds for partial updates: nothing on birdOS reports damage. Asking for
+  depth only where a tile was drawn: Mesa turned exactly that off for this chip because pictures broke. Checksums that
+  skip unchanged tiles: unsound in Mesa itself. The two that remain, a depth clear without a full-screen draw and no
+  write-back of a stencil nobody changed, wait for a count of how often real games do it.
+- Two for the Vulkan driver (same day). Fewer comparisons of memory handles when work is sent: a picture has a dozen, so
+  nothing to win. Leaving out draws with an empty scissor: a question at every draw for something our programs already
+  leave out themselves. What did help is counted: constants of a stage uploaded only when they changed (one of two
+  uploads, 2.4% of a PSP-style draw), and two shortcuts in the shader compiler's schedulers (1.8% fewer
+  instructions, the same shader text).
+
+[test-a53-gpu-reads.py](../../kernel/rocknix/tests/test-a53-gpu-reads.py) checks the counting and the prices.
 
 ## Trying many forms of one function
 
@@ -370,7 +413,6 @@ to insert 54 busy ACMD41 replies before ready on both sides. A pair
 of commands adds 192 clocks per round. The linked delays are reported
 separately. Keeping the number of replies fixed tests sensitivity to
 that count. A physical card may need more polls with a shorter interval.
-See the setup calculation.
 
 `images` reports each payload's bytes, separate sectors (`null` for an
 embedded image), and the number of placement stores by width in bytes.
@@ -948,8 +990,7 @@ Check silence_matches even when callbacks and hashes agree. FNV-1a on
 zero-valued stereo S16 input multiplies the accumulator by the prime
 four times per sample pair. Modular exponentiation checks older traces
 offline. A matching hash is weak audio evidence. A different hash alone
-cannot establish audible sound or synchronization. See the replay
-controls.
+cannot establish audible sound or synchronization.
 
 If a core registers a frame-time callback, the probe copies the
 registration and sends its reference interval immediately before each
@@ -985,7 +1026,7 @@ can be freed immediately. Use BIRD_CORE_PRIME=1 for a separate manual
 restore experiment when frame zero is unsupported. This runs one frame
 on the reader and reset control before the measured calls. Apply flags
 equally to both arms and record them outside the trace. Never count a
-primed restore as automatic load. See the cartridge tests.
+primed restore as automatic load.
 Some frontend audio and
 frame duplication history may be absent from snapshots. FNV-1a signatures
 of visible pixel data and stereo samples screen for divergence. They
@@ -1285,7 +1326,6 @@ also carry workload (input SHA-256). Each stage has stage, regions
 Private_Dirty and Swap in KiB from smaps_rollup). Results are median,
 minimum and maximum. Keep the sample count. Reject mismatched builds,
 outputs, boots, incomplete stages, overlapping load pages and timings.
-See the 38-core screen.
 
 ### Isolated reading engines
 

@@ -735,18 +735,18 @@ static u32 tn_glyph_of(u32 item, u32 *tone) {
         {"menu-play-search", TI_SEARCH}, {"menu-play-systems", TI_GAME},
         {"menu-play-ports-portmaster", TI_DOWNLOAD}, {"menu-play-ports", TI_APP},
         {"menu-play-together", TI_USERS}, {"menu-favorites", TI_STAR},
-        {"menu-collections", TI_STACK}, {"menu-manage-content-saves", TI_CARD},
-        {"menu-manage-content", TI_FOLDER}, {"menu-manage-storage", TI_CARD},
-        {"menu-manage-software-updates", TI_DOWNLOAD}, {"menu-manage-software", TI_APP},
+        {"menu-collections", TI_STACK}, {"menu-manage-games-saves", TI_CARD},
+        {"menu-manage-games", TI_FOLDER}, {"menu-manage-system-storage", TI_CARD},
+        {"menu-manage-system-updates", TI_DOWNLOAD}, {"menu-manage-applications", TI_APP},
         {"menu-manage-appearance-tiles", TI_APP}, {"menu-manage-appearance-picture", TI_WATCH},
-        {"menu-manage-appearance-clips", TI_PLAY}, {"menu-manage-appearance-sound", TI_LISTEN},
-        {"menu-manage-appearance-saver", TI_MOON}, {"menu-manage-appearance", TI_PALETTE}, {"menu-manage-hardware-display", TI_SCREEN},
-        {"menu-manage-hardware-battery", TI_BATTERY}, {"menu-manage-hardware-sleep", TI_MOON},
-        {"menu-manage-hardware", TI_SYSTEM}, {"menu-manage-network-wifi", TI_WIFI},
+        {"menu-manage-screen-sound", TI_LISTEN},
+        {"menu-manage-appearance-saver", TI_MOON}, {"menu-manage-appearance", TI_PALETTE}, {"menu-manage-screen", TI_SCREEN},
+        {"menu-manage-battery", TI_BATTERY}, 
+        {"menu-manage-controls", TI_SYSTEM}, {"menu-manage-network-wifi", TI_WIFI},
         {"menu-manage-network-bluetooth", TI_BLUETOOTH}, {"menu-manage-network", TI_GLOBE},
         {"menu-manage-players", TI_USERS}, {"menu-manage-system-language", TI_GLOBE},
-        {"menu-manage-system-lock", TI_LOCK}, {"menu-manage-system-code", TI_LOCK},
-        {"menu-manage-system-information", TI_INFO}, {"menu-manage-system", TI_WRENCH},
+        {"menu-manage-system-menulock-mode", TI_LOCK}, {"menu-manage-system-menulock-code", TI_LOCK},
+        {"menu-manage-system-about", TI_INFO}, {"menu-manage-system", TI_WRENCH},
         {"menu-quit-sleep", TI_MOON}, {"menu-quit-restart", TI_RESTART},
         {"menu-quit-shutdown", TI_POWER},
     };
@@ -993,9 +993,9 @@ static void tn_widgets(void) {
     tn_middle(&tn_time, 120, 104, text, TN_WHITE, 256U, 196);
     for (const char *at = day[now.weekday]; *at; at++) text[length++] = *at;
     text[length++] = ' ';
-    length = append_number(text, length, now.day);
-    text[length++] = ' ';
     for (u32 i = 0U; i < 3U; i++) text[length++] = month[now.month - 1U][i];
+    text[length++] = ' ';
+    length = append_number(text, length, now.day);
     text[length] = 0;
     tn_middle(&tn_small, 120, 156, text, TN_SUN, 256U, 196);
     /* The game played last. */

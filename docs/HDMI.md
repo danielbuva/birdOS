@@ -26,7 +26,7 @@ same engine to the TV's controller instead:
 | Panel light off | The panel's controller goes on running, so coming back needs no panel start |
 | Sound card, if the TV has speakers | See [Sound](#sound) |
 
-Unplugging does the same steps backwards. While a TV is attached, and only then, it is looked
+Unplugging does the same steps backward. While a TV is attached, and only then, it is looked
 at every two seconds: some TVs drop only one of the two plug signals, a TV in standby may
 answer only after it wakes, and a mode set by a program must not take the picture away.
 

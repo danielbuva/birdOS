@@ -32,6 +32,15 @@ LOG=${BIRD_LINK_LOG:-/storage/bird-data/Bird/log/link-latest.log}
 # Tries of 200 ms. Tests make them few.
 TRIES=${BIRD_LINK_TRIES:-150}
 DEV=wlan0
+# The radio has another number after its chip was rescued (bird-network.sh).
+find_dev() {
+	local path
+	[[ ! -d $SYS_NET/$DEV ]] || return 0
+	for path in "$SYS_NET"/wlan[0-9]*; do
+		[[ ! -d $path ]] || { DEV=${path##*/}; return 0; }
+	done
+}
+find_dev
 HOST_ADDRESS=10.42.42.1
 GUEST_ADDRESS=10.42.42.2
 PORT=55435
@@ -56,16 +65,30 @@ GUESSES=5
 GRACE=${BIRD_LINK_GRACE:-3}
 # The name says nothing: the code on the host's screen is the password.
 SSID=birdOS-link
+# Wi-Fi switched on (bird-network.sh): the link needs the radio to itself.
+WANTED=${BIRD_WIFI_WANTED:-/storage/bird-data/Bird/state/wifi-on}
 
 say() { printf 'bird link %s\n' "$*"; }
 
 # The radio and its daemon only: no NetworkManager, resolver or clock service.
 radio_up() {
-	mkdir -p "$RUN" "${FLAG%/*}" && touch "$FLAG" || return 1
-	"$SYSTEMCTL" start dbus.service iwd.service || return 1
-	"$RFKILL" unblock wifi || return 1
+	if [ -e "$WANTED" ] && [ -e "$FLAG" ]; then
+		"$NETWORK" stop force || return 1
+	fi
+	mkdir -p "$RUN" "${FLAG%/*}" || return 1
+	# bird-network.sh's lock: a stop still running must not block the radio again.
+	exec {turn}>"${FLAG%/*}/network.lock" && flock -w 10 "$turn" || say turn=busy
+	local status=0
+	# And its mark: a background job's "stop" leaves this radio alone.
+	[ "${BIRD_NETWORK_FOR:-}" = keeper ] ||
+		{ mkdir -p -m 700 "${FLAG%/*}/wifi-jobs" && : >"${FLAG%/*}/wifi-jobs/held"; }
+	touch "$FLAG" && "$SYSTEMCTL" start dbus.service iwd.service &&
+		"$RFKILL" unblock wifi || status=1
+	exec {turn}>&-
+	[ "$status" -eq 0 ] || return 1
 	for ((i = 0; i < TRIES; i++)); do
 		# iwd removes the kernel's wlan0 as it starts and makes it again.
+		find_dev
 		[[ -d $SYS_NET/$DEV && $("$IWCTL" device list 2>/dev/null) == *$DEV* ]] && return 0
 		sleep 0.2
 	done
@@ -135,7 +158,7 @@ join() {
 }
 
 # The fallback where the radio cannot host: both on one network, the one saved
-# under Manage > Network > Wi-Fi (a router or a phone's hotspot).
+# under Settings > Network > Wi-Fi (a router or a phone's hotspot).
 lan() {
 	local here
 	mkdir -p "$RUN" || return 1
@@ -377,8 +400,15 @@ stop() {
 		"$IWCTL" device "$DEV" set-property Mode station 2>/dev/null || :
 		"$IP" addr flush dev "$DEV" 2>/dev/null || :
 	fi
+	if [ -e "$RUN/lan" ] || [ ! -e "$WANTED" ]; then
+		rm -rf "$RUN"
+		"$NETWORK" stop
+		return
+	fi
 	rm -rf "$RUN"
-	"$NETWORK" stop
+	"$NETWORK" stop force || return
+	# Back to the network Wi-Fi was on, without making the menu wait.
+	"$NETWORK" wifi-start kept </dev/null >/dev/null 2>&1 &
 }
 
 case "${1:-}" in

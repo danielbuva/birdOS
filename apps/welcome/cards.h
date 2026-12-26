@@ -19,9 +19,9 @@ static const struct card_line new_lines[] = {
 static const struct card_line foot_lines[] = {
     { "", "SAVE IN THE GAME, AND KEEP A COPY" },
 };
-#define TRAIL_WIFI "MANAGE > NETWORK > WI-FI"
-#define TRAIL_SHARING "MANAGE > NETWORK > FILE SHARING"
-#define TRAIL_STORE "MANAGE > SOFTWARE > APPLICATIONS"
+#define TRAIL_WIFI "SETTINGS > NETWORK > WI-FI"
+#define TRAIL_SHARING "SETTINGS > NETWORK > FILE SHARING"
+#define TRAIL_STORE "SETTINGS > APPLICATIONS"
 #define SAY_HELLO "Oh, hi! I'm %s, and this is birdOS."
 #define SAY_TRY "Press (M) for a second. I'll wait."
 #define SAY_SEEN "See? The quick stuff lives there."

@@ -6,13 +6,12 @@
 #define BIRD_HOME_H
 
 #define HOME_ROW_ON 0U /* the HOME row: on Home or not */
-#define HOME_ROW_EARLIER 1U
-#define HOME_ROW_LATER 2U
+#define HOME_ROW_MOVE 1U /* pick it up (bird-move.h) */
 #define HOME_NEW 255U  /* in a list to write: the thing being added */
 
 static int store_setting(const char *temp, const char *path, const char *text);
 
-static u8 add_head[3];  /* the page's Home rows */
+static u8 add_head[2];  /* the page's Home rows */
 static u32 add_heads;
 static u8 add_listable; /* it can be in Favorites and collections */
 static u8 add_tile;     /* opened on this tile of home_tile, or HOME_MAX */
@@ -42,7 +41,6 @@ static __attribute__((noinline, minsize)) int write_home(const u8 *tile, u32 cou
                                                          const char *address,
                                                          const char *name) {
     static char text[HOME_TEXT_MAX];
-    const struct menu_setting *setting = &menu_setting[SETTING_TILE_1];
     u32 length = 0U, was_root = 0U;
     for (u32 i = 0U; i < count; i++) {
         u32 node = tile[i], root = node && node <= MENU_ROOTS;
@@ -64,7 +62,7 @@ static __attribute__((noinline, minsize)) int write_home(const u8 *tile, u32 cou
         was_root = root;
     }
     (void)append_text(text, length, "\n");
-    return store_setting(setting->temp, setting->path, text);
+    return store_setting(HOME_TILES_TEMP, HOME_TILES_PATH, text);
 }
 
 /* The rows of the "Add to" page: Favorites, each collection, a new one, and
@@ -85,7 +83,7 @@ static u32 add_item_on_row(u32 row) {
         if (row == collection_count + 1U) return ITEM_NEW_COLLECTION;
         row -= collection_count + 2U;
     }
-    return add_tile >= HOME_MAX && row < add_heads ? ITEM_HOME | HOME_ROW_ON : ITEM_NONE;
+    return add_tile >= HOME_MAX && row < add_heads ? ITEM_HOME | add_head[row] : ITEM_NONE;
 }
 
 static int add_row_is_member(u32 row) {
@@ -105,12 +103,17 @@ static __attribute__((noinline, minsize)) void add_home_rows(u32 item, u32 tile,
     add_listable = (u8)item_can_be_favorite(item);
     if (tile < HOME_MAX) {
         u32 node = home_tile[tile];
-        if (row) add_head[add_heads++] = HOME_ROW_EARLIER;
-        if (row + 1U < rows) add_head[add_heads++] = HOME_ROW_LATER;
+        if (row < rows && rows > 1U) add_head[add_heads++] = HOME_ROW_MOVE;
         /* Without these nobody could change Home back or switch off. */
         if (node != MENU_NODE_MANAGE && node != MENU_NODE_QUIT)
             add_head[add_heads++] = HOME_ROW_ON;
-    } else if (item_can_be_home(item)) {
+        return;
+    }
+    /* A favorite that isn't a game, or a row of a collection, can be moved. */
+    if ((view == VIEW_FAVORITES && selection < favorite_place_count && favorite_place_count > 1U) ||
+        (view == VIEW_COLLECTION && open_count > 1U))
+        add_head[add_heads++] = HOME_ROW_MOVE;
+    if (item_can_be_home(item)) {
         u32 place = home_place_of(item);
         u32 node = place < HOME_MAX ? home_tile[place] : 0U;
         if (node != MENU_NODE_MANAGE && node != MENU_NODE_QUIT &&
@@ -119,26 +122,14 @@ static __attribute__((noinline, minsize)) void add_home_rows(u32 item, u32 tile,
     }
 }
 
-/* A on a Home row. row_on_home is the row of the tile the page was opened
- * from. Writes the new list and returns the tile to select, HOME_MAX if none
- * in particular, or -1 if it was not saved. */
-static __attribute__((noinline, minsize)) int change_home(u32 what, u32 row_on_home) {
+/* A on the HOME row. Writes the new list and returns the tile to select,
+ * HOME_MAX if none in particular, or -1 if it was not saved. */
+static __attribute__((noinline, minsize)) int change_home(void) {
     u8 tile[HOME_MAX + 1U];
     char address[CATALOG_PATH_MAX_BYTES + 1U], name[MENU_TEXT_MAX + 1U];
     u32 count = home_count, at = add_tile, select = HOME_MAX, place;
     for (u32 i = 0U; i < count; i++) tile[i] = home_tile[i];
-    if (what != HOME_ROW_ON) {
-        u8 all[MENU_ROWS_MAX];
-        u32 muted;
-        (void)menu_page_rows(0U, all, &muted);
-        /* The neighbour on screen: a hidden tile is passed over. */
-        u32 other = all[what == HOME_ROW_EARLIER ? row_on_home - 1U : row_on_home + 1U];
-        for (place = 0U; place < count && tile[place] != other; place++) {}
-        if (at >= count || place >= count) return -1;
-        tile[place] = tile[at];
-        tile[at] = (u8)other;
-        select = place;
-    } else if ((place = at < HOME_MAX ? at : home_place_of(add_item)) < count) {
+    if ((place = at < HOME_MAX ? at : home_place_of(add_item)) < count) {
         for (count--; place < count; place++) tile[place] = tile[place + 1U];
     } else {
         u32 node = add_item & ITEM_INDEX, length;
@@ -156,7 +147,7 @@ static __attribute__((noinline, minsize)) int change_home(u32 what, u32 row_on_h
             name[n] = 0;
             node = HOME_NEW;
         }
-        /* Before Manage, where Home ends as it came. */
+        /* Before Settings, where Home ends as it came. */
         for (place = 0U; place < count && tile[place] != MENU_NODE_MANAGE; place++) {}
         for (u32 i = count++; i > place; i--) tile[i] = tile[i - 1U];
         tile[place] = (u8)node;

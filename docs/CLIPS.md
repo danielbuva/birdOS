@@ -8,7 +8,7 @@ Asked for by the owner on 2026-12-24.
 **It does not work yet, and nothing offers it.** One number is missing: how the H700's encoder is
 told that a picture is RGB. No public source has it, so [C has to find it](#on-c) in one run of about
 a minute. The rest is written, on `main`, tested on a computer and in an emulated Linux, on no unit.
-CLIPS under Manage > Content stays hidden until C has passed.
+CLIPS under Settings > Games stays hidden until C has passed.
 
 ## How
 
@@ -70,7 +70,7 @@ cost a frame, and only a unit can show it.
   was cut out, and time followed the pictures within one refresh. The console's picture came back when the recorder had ended.
 - birdOS's audio session on a computer's PipeWire: the stream is linked, left and right are right, the speaker may still go to sleep. With
   eight busy programs on four cores a tone had no holes, after its thread got a priority of its own. Before that it had one.
-- **Not tested:** the real encoder, the driver's clocks, reset and interrupt, colours, both programs built with birdOS's own SDK,
+- **Not tested:** the real encoder, the driver's clocks, reset and interrupt, colors, both programs built with birdOS's own SDK,
   and the full kernel recipe with the module. The driver compiles without warnings against 7.0.11.
 
 ## On C
@@ -78,19 +78,19 @@ cost a frame, and only a unit can show it.
 Needs a build that has the module and the two programs. Order matters: CL1 decides whether the rest can run.
 
 - **CL1, the missing number.** `modprobe bird-clip-ve`, then [`bird-clip-trial`](../tools/system/bird-clip-trial.c), built with the SDK. It
-  encodes known colours in 96 ways and prints the best. Below 3 is right. The two words go to `/run/bird/clip-isp`, and
+  encodes known colors in 96 ways and prints the best. Below 3 is right. The two words go to `/run/bird/clip-isp`, and
   `touch /storage/bird-data/Bird/state/clips` turns clips on for the next game. If none is right, stop: the
   picture then needs another way into the encoder.
 - **CL2, never a late picture.** The same minute with clips on and off: SNES, a heavy N64 game, a PSP game and Soulcalibur.
   Late pictures and press to picture must be the same. Any difference rejects it for that kind of game.
-- **CL3, a clip looks right.** Colours beside the screen, a flash and its sound together, no torn or mixed pictures.
+- **CL3, a clip looks right.** Colors beside the screen, a flash and its sound together, no torn or mixed pictures.
 - **CL4, leaving.** Ten exits on and off: time to the menu, and the menu's picture is there at once.
 - **CL5, the rest.** Memory while on, heat and battery over 20 minutes, lid closed and opened, Menu + B twice, a full card,
   a DS game, a port, a TV.
 - **CL6, with the owner.** Does the clip open and play on a phone, sent with file sharing?
 
 **When CL1 to CL4 have passed:** write the numbers into `ISP_XRGB` and `ISP_XRGB_STRIDE` in the driver, remove the
-`clip-isp` file from the recorder, and turn `manage.content.clips` in [menu.tsv](../launcher/menu.tsv) into a setting of store
+`clip-isp` file from the recorder, and turn `manage.games.clips` in [menu.tsv](../launcher/menu.tsv) into a setting of store
 `word` in the file `clips` (OFF without a value first, ON with `on`), with its texts in every language.
 
 ## Sources

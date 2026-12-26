@@ -134,7 +134,7 @@ def history():
 
 def off(rows):
     """Points by which earlier predictions of a change were wrong: (middle, largest)."""
-    wrong = sorted(abs(r['measured'] - r['predicted']) for r in rows if not r.get('blind'))
+    wrong = sorted(abs(r['measured'] - r['predicted']) for r in rows if not r.get('blind') and 'model' not in r)
     return (wrong[len(wrong) // 2], wrong[-1]) if wrong else (0, 0)
 
 
@@ -305,7 +305,8 @@ def main():
         read(a)
     else:
         for row in history():
-            print(f"predicted {row['predicted']:+6.1f}%  measured {row['measured']:+6.1f}%  {'(model blind) ' if row.get('blind') else ''}{row['what']}")
+            print(f"predicted {row['predicted']:+6.1f}%  measured {row['measured']:+6.1f}%  {'(model blind) ' if row.get('blind') else '(fitted) ' if row.get('fitted') else ''}{row['what']}" if 'measured' in row
+                  else f"predicted {row['predicted']:+6.1f}%  not measured yet  {row['what']}")
         print('%.1f points off in the middle, %.1f at most' % off(history()))
 
 

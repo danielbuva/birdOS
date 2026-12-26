@@ -21,7 +21,7 @@ copy written at a time a cut leaves the old or the new loader. What stays unsafe
 | --- | --- |
 | A new first stage with a good checksum that hangs | The ROM takes it every time and never looks at sector 512. A watchdog only restarts into it. Card in a reader |
 | A new BL31 or locked part that is wrong behind a good first stage | The first stage does not check them. Card in a reader |
-| Sector 16 torn in the middle | Others saw the ROM [stop there](BASEOS_BOOT.md#for-the-loader). Not tried by us |
+| Sector 16 torn in the middle | BaseOS's author saw the ROM [stop there](https://github.com/pvaibhav/BaseOS/blob/9ec61bc/experiments/h700-boot-speed/HANDOFF.md). Not tried by us |
 | A read error behind the first stage | The ROM does not know. It does not try the copy |
 | The first such write over `fe50103b` | Its images cover sector 512, so one cut there can still leave a dark unit |
 
@@ -52,7 +52,7 @@ the first one could end dark.)
 | A hang in Linux or before the menu | New build's kernel | Its watchdog driver stops the loader's watchdog today. For a start with the word at `BTR2` it has to leave it running, with a limit until the build says it is up (`WATCHDOG_OPEN_TIMEOUT`). Needed, not an extra: without it a Linux that hangs stays dark until the person switches off and on | No |
 | A good start | New build | Writes `trial.conf`'s text into `extlinux.conf`, then clears the word, stops the watchdog. Before the menu can open Updates, or Updates does it first | No |
 | The next start after a try that did not get that far | Locked bird-boot | `extlinux.conf`, so the old build | **Yes** |
-| Saying so | Old build | At start it makes `trial.conf` the same again and clears the word. Manage > Software > Updates then says that the last update did not start | No |
+| Saying so | Old build | At start it makes `trial.conf` the same again and clears the word. Settings > System > Software update then says that the last update did not start | No |
 
 The old build needs to know nothing for this: it starts by the ordinary way. The loader writes nothing to the card, and no step
 deletes a build or a save. An ordinary start pays one register read.

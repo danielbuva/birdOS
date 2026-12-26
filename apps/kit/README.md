@@ -35,14 +35,14 @@ kit_close();
   a question or the keyboard is open. `kit_post()` in there ends the current wait.
 - **Standby costs nothing.** A time limit stops counting down while the screen is off.
 - **The panel dims after a minute without a press**, like the menu and with the menu's own switch
-  (Manage > Hardware > Display). Any button lights it and does its job. A QR code gets five minutes.
+  (Settings > Screen & sound). Any button lights it and does its job. A QR code gets five minutes.
   Call `kit_light()` when something happens that should be seen: an alarm, the next picture of a show.
   An app that asks nothing gets this for free. Not inside a window of its own (below).
 - **`KIT_QUIT`** means the handheld wants the app gone. Save and leave. A finished screen answers it
   with "no" and the next wait says it again.
 - Names are UTF-8. Letters the menu's font lacks show without their accent, or as `?`.
 - Volume, brightness, the power button and the lid are not the app's. They work as always.
-- **Colours are not constants.** `KIT_BACK` and the others follow the [frontend in use](../../docs/GAME_MENU.md#a-frontends-own-look), so draw with them and not with numbers.
+- **Colors are not constants.** `KIT_BACK` and the others follow the [frontend in use](../../docs/GAME_MENU.md#a-frontends-own-look), so draw with them and not with numbers.
 - **Hints show round buttons.** `kit_help`, or `kit_hint` anywhere else, draws a button's name at the front of each part on a button. The drawing is [`bird-hint.h`](../../launcher/bird-hint.h), which the Wi-Fi and Bluetooth screens share.
 - **B goes back, A does it, START finishes.** Help lines are in capitals: `A OPEN   B BACK`.
 
@@ -54,6 +54,11 @@ aarch64-birdos-linux-gnu-gcc -mcpu=cortex-a53 -Os -std=gnu11 -s -I../kit \
 ```
 
 `bird-kit.c` takes its letters from `launcher/bird-label.h` in this repository.
+
+## The Menu button
+
+`KIT_MENU` is told as pressed and released together, when Menu is let go after a tap. A hold of more than half a second,
+or Menu with another button or a volume key, is not told. `kit_held(KIT_MENU)` works while it is down, for chords.
 
 ## Inside a program that has its own window
 
@@ -100,7 +105,7 @@ answer, 1 is back.
 
 - **X and Y.** The launcher and films take BTN_WEST as the printed X. The input tester and the Bluetooth page take
   BTN_NORTH. The kit follows the launcher, whose Favorites button was accepted on a unit. Press both in `demo`: the wrong side changes.
-- Every page of `demo` on the panel: letters, colours, no torn or left-over pieces. Time from a press to the changed row.
+- Every page of `demo` on the panel: letters, colors, no torn or left-over pieces. Time from a press to the changed row.
 - Typing a 16-letter word, and a USB keyboard. Close the lid on a running progress bar: no work until it opens.
 
 ## Who else draws

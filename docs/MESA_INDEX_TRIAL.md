@@ -1,10 +1,17 @@
 # Mesa indexed-draw investigation (task 4)
 
+**A one-time review from December 2026, kept for the record.** It describes the source as it was then, so parts of it may be out of date.
+
 **Analysis / host build only.** No device, physical timing, canonical
 Mesa binary or performance fix claimed. This diagnostic is deliberately not selected by
 the normal composition recipe. No change to the core patches, loader or
 GPU synchronization contract. Keep the Flycast and PPSSPP range experiments
 as references and possible fallbacks.
+
+**2026-12-26:** the look through the indices got wider loads and the driver's memory of ranges a repair, in
+[MESA_COUNTED](MESA_COUNTED.md#what-the-switch-does) (off). It needs no record of uploads, so the experiment at the end stays unused.
+The pixel fixture below now also draws one place again after its indices were replaced, names each wrong picture and goes on.
+Today's driver is expected to fail some of them. On a handheld it has not run yet.
 
 ## Verified source and decision
 
@@ -156,7 +163,7 @@ Instrumentation is not a timing candidate.
 3. Any later *noninstrumented* candidate needs identical ordinary fixture
    pixels, same visual captures/frame pacing, sound and control timing,
    settings and progress, matched repeated ABBA runs against stock driver.
-   Record full distributions and slow tails with [the race of the PSP runs](GAMING_STACK.md#wipeout-on-psp).
+   Record full distributions and slow tails with [the race of the PSP runs](EMULATORS.md#wipeout-on-psp).
    No improvement in pictures/s can repair broken audio, inaccurate
    pictures, or a regression in other workloads. An absent counter,
    unsupported feature or guest-only pass is not hardware evidence.

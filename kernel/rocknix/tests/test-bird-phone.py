@@ -14,6 +14,8 @@ import sys
 import tempfile
 import time
 
+from host_wait import process_read, process_wait, wait_until
+
 ROOT = Path(__file__).resolve().parents[3]
 CC = os.environ.get("CC", "clang")
 sys.path.insert(0, str(ROOT / "apps/kit"))
@@ -75,82 +77,82 @@ exit 0
         def job(**more):
             return subprocess.Popen([program, "online"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, **more)
 
-        check("no Wi-Fi on this card", job().wait() == 69)
+        check("no Wi-Fi on this card", process_wait(job(), "no-Wi-Fi job exit") == 69)
         (temporary / "manager").write_text("")
         (temporary / "manager").chmod(0o755)
-        check("no saved network", job().wait() == 78)
+        check("no saved network", process_wait(job(), "no-saved-network job exit") == 78)
         check("nothing was started for that", words() == [])
         (profiles / "home.nmconnection").write_text("[connection]\nuuid=11111111-2222\ntype=wifi\n[wifi-security]\npsk=x\n")
 
         first = job()
-        check("ready", first.stdout.readline() == "ready 127.0.0.1 locked\n")
+        check("ready", process_read(first, first.stdout.readline, "first Wi-Fi job ready") == "ready 127.0.0.1 locked\n")
         second = job()
-        check("a second job joins it", second.stdout.readline() == "ready 127.0.0.1 locked\n" and words() == ["start"])
+        check("a second job joins it", process_read(second, second.stdout.readline, "second Wi-Fi job ready") == "ready 127.0.0.1 locked\n" and words() == ["start"])
         first.stdin.close()
-        check("the first ends", first.wait(20) == 0)
+        check("the first ends", process_wait(first, "first Wi-Fi job exit") == 0)
         time.sleep(0.2)
         check("Wi-Fi stays for the second", words() == ["start"])
         second.kill()
-        second.wait()
+        process_wait(second, "killed second Wi-Fi job exit")
         check("a killed job lets go too", until(lambda: words() == ["start", "stop"]))
         (profiles / "home.nmconnection").write_text("[connection]\nuuid=11111111-2222\ntype=wifi\n")
 
         group = subprocess.Popen(["/bin/sh", "-c", f"{program} online & sleep 60"], stdout=subprocess.PIPE, stdin=subprocess.PIPE,
                                  text=True, start_new_session=True)
-        check("an open network says so", group.stdout.readline() == "ready 127.0.0.1 open\n")
+        check("an open network says so", process_read(group, group.stdout.readline, "open-network group ready", group=True) == "ready 127.0.0.1 open\n")
         os.killpg(group.pid, signal.SIGKILL)
-        group.wait()
+        process_wait(group, "killed open-network group exit", group=True)
         check("killing a whole group turns Wi-Fi off", until(lambda: words() == ["start", "stop"] * 2))
 
         log.write_text("")
         for _ in range(15):
             quick = job()
-            check("on and off in a hurry", quick.stdout.readline().startswith("ready"))
+            check("on and off in a hurry", process_read(quick, quick.stdout.readline, "rapid Wi-Fi job ready").startswith("ready"))
             quick.stdin.close()
-            quick.wait()
+            process_wait(quick, "rapid Wi-Fi job exit")
         check("each on has its off", until(lambda: words().count("stop") == words().count("start") and words()[-1] == "stop"))
 
         log.write_text("")
         (temporary / "slow").touch()
         slow = job()
-        until(lambda: words() == ["start"])
+        wait_until(lambda: words() == ["start"], "slow Wi-Fi job start log")
         slow.stdin.close()
-        check("leaving while it connects", slow.wait(20) == 0 and until(lambda: words() == ["start", "stop"]))
+        check("leaving while it connects", process_wait(slow, "canceled slow Wi-Fi job exit") == 0 and until(lambda: words() == ["start", "stop"]))
         (temporary / "slow").unlink()
         time.sleep(0.2)
         log.write_text("")
         (temporary / "broken").touch()
-        check("no connection", job().wait(20) == 75 and until(lambda: words() == ["start", "stop"]))
+        check("no connection", process_wait(job(), "broken Wi-Fi job exit") == 75 and until(lambda: words() == ["start", "stop"]))
         (temporary / "broken").unlink()
 
         log.write_text("")
         kept = job()
-        kept.stdout.readline()
+        process_read(kept, kept.stdout.readline, "kept Wi-Fi job ready")
         check("off leaves a running job alone", subprocess.run([program, "off"]).returncode == 0 and words() == ["start"])
         kept.stdin.close()
-        kept.wait()
-        until(lambda: words() == ["start", "stop"])
+        process_wait(kept, "kept Wi-Fi job exit")
+        wait_until(lambda: words() == ["start", "stop"], "kept Wi-Fi job stop log")
 
         (temporary / "scope").write_text(f"#!/bin/sh\necho $*|tr ' ' - >>{log}\n[ $2 = online ] || exit 0\nsleep 0.5\necho done >>{log}\n")
         (temporary / "scope").chmod(0o755)
         log.write_text("")
         kept = job()
-        kept.stdout.readline()
+        process_read(kept, kept.stdout.readline, "scoped Wi-Fi job ready")
         kept.stdin.close()
-        kept.wait()
+        process_wait(kept, "scoped Wi-Fi job exit")
         check("waiting apps get their turn before Wi-Fi goes", until(lambda: words() == ["start", "hook-wifi", "hook-online", "done", "hook-stop-wifi", "stop"]))
 
         (temporary / "scope").write_text(f"#!/bin/sh\necho $*|tr ' ' - >>{log}\n")
         log.write_text("")
         kept = job()
-        kept.stdout.readline()
+        process_read(kept, kept.stdout.readline, "both Wi-Fi hooks job ready")
         check("both hooks ran", until(lambda: words() == ["start", "hook-wifi", "hook-online"]))
         pids = subprocess.run(["pgrep", "-f", str(program)], capture_output=True, text=True).stdout.split()
         # All at the same moment, or the keeper starts to clean up when the job goes.
         for kill in (signal.SIGSTOP, signal.SIGKILL):
             for pid in pids:
                 os.kill(int(pid), kill)
-        kept.wait()
+        process_wait(kept, "both Wi-Fi hooks job exit")
 
         def gone(pid):
             try:
@@ -250,17 +252,17 @@ def forms(temporary, program, words, log):
     check("an answer to another form is refused", post("/api/answer", hide(b"other\tx\n"))[0] == 400)
     conn.close()
     check("the answer arrives", post("/api/answer", hide(answer)) == (200, b"ok"))
-    check("and comes out", app.process.stdout.read().encode() == answer and app.end() == 0)
+    check("and comes out", process_read(app.process, app.process.stdout.read, "screen form answers EOF").encode() == answer and app.end() == 0)
     time.sleep(1)
     check("Wi-Fi stays a moment", words() == ["start"])
     check("then goes", until(lambda: words() == ["start", "stop"]))
 
     app = App([str(program), "ask", str(form)], stdout=subprocess.PIPE, text=True)
-    until(lambda: words()[-1] == "start")
+    wait_until(lambda: words() and words()[-1] == "start", "screen form Wi-Fi start log")
     time.sleep(0.3)
     app.press("b")
     check("B leaves it", app.end() == 1)
-    until(lambda: words()[-1] == "stop")
+    wait_until(lambda: words() and words()[-1] == "stop", "screen form Wi-Fi stop log")
     drawn_elsewhere(program, form, words, log)
 
 
@@ -268,7 +270,7 @@ def drawn_elsewhere(program, form, words, log):
     """"form": no screen. The code comes out as a line, then the answers."""
     log.write_text("")
     job = subprocess.Popen([program, "form", str(form)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-    word, host, code, kind = job.stdout.readline().split()
+    word, host, code, kind = process_read(job, job.stdout.readline, "headless form page code").split()
     check("the caller gets the code to draw", word == "page" and len(code) == 8 and kind == "open")
     conn = http.client.HTTPConnection("127.0.0.1", int(host.split(":")[1]) if ":" in host else 80, timeout=10)
 
@@ -289,20 +291,44 @@ def drawn_elsewhere(program, form, words, log):
         return call("POST", path, body, {"X-Bird": f"0123456789abcdef.{number}.{mac}", "X-Body": digest, "Content-Length": str(len(body))})
 
     check("the form comes to the phone", post(0, "/api/open") == (200, form.read_bytes()))
-    check("the caller hears of the phone", job.stdout.readline() == "phone\n")
+    check("the caller hears of the phone", process_read(job, job.stdout.readline, "headless form phone-connected line") == "phone\n")
     answer = b"user\tdani\npass\tx\nwhat\tAll\n"
     nonce = b"00112233aabbccdd"
     stream = hmac.new(key, b"secret\n%s\n0" % nonce, hashlib.sha256).digest() + hmac.new(key, b"secret\n%s\n1" % nonce, hashlib.sha256).digest()
     hidden = nonce + b"." + bytes(a ^ b for a, b in zip(answer, stream)).hex().encode()
     check("the answer arrives there too", post(1, "/api/answer", hidden) == (200, b"ok"))
     conn.close()
-    check("and comes out after its line", job.stdout.read().encode() == b"answers\n" + answer and job.wait(20) == 0)
+    check("and comes out after its line", process_read(job, job.stdout.read, "headless form answers EOF").encode() == b"answers\n" + answer and process_wait(job, "answered headless form exit") == 0)
     check("and Wi-Fi goes", until(lambda: words() == ["start", "stop"]))
     log.write_text("")
     job = subprocess.Popen([program, "form", str(form)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
-    job.stdout.readline()
+    process_read(job, job.stdout.readline, "second headless form page code")
     job.stdin.close()
-    check("closing its input ends it", job.wait(20) == 1 and until(lambda: words() == ["start", "stop"]))
+    check("closing its input ends it", process_wait(job, "closed-input headless form exit") == 1 and until(lambda: words() == ["start", "stop"]))
+
+    # A form with "again" takes answer after answer on the one code.
+    log.write_text("")
+    more = form.with_name("form-again")
+    more.write_bytes(form.read_bytes() + b"again\t1\n")
+    job = subprocess.Popen([program, "form", str(more)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+    _, host, code, _ = process_read(job, job.stdout.readline, "repeat form page code").split()
+    conn = http.client.HTTPConnection("127.0.0.1", int(host.split(":")[1]) if ":" in host else 80, timeout=10)
+    salt = call("GET", "/api/hello")[1].decode()
+    first = key = hashlib.sha256(f"bird-phone 1\n{salt}\n{code}".encode()).digest()
+    for _ in range(20000):
+        key = hashlib.sha256(key + first).digest()
+    post(0, "/api/open")
+    process_read(job, job.stdout.readline, "repeat form phone-connected line")
+    for number in (1, 2):
+        stream = hmac.new(key, b"secret\n%s\n0" % nonce, hashlib.sha256).digest() + hmac.new(key, b"secret\n%s\n1" % nonce, hashlib.sha256).digest()
+        hidden = nonce + b"." + bytes(a ^ b for a, b in zip(answer, stream)).hex().encode()
+        check("answer %d arrives" % number, post(number, "/api/answer", hidden) == (200, b"ok"))
+        check("answer %d comes out" % number,
+              process_read(job, lambda: "".join(job.stdout.readline() for _ in range(4)),
+                           f"repeat form answer {number} lines").encode() == b"answers\n" + answer)
+    conn.close()
+    job.stdin.close()
+    check("and ends well when closed", process_wait(job, "repeat form exit") == 0 and until(lambda: words() == ["start", "stop"]))
 
 
 if __name__ == "__main__":

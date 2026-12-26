@@ -45,7 +45,7 @@ def prepared(word):
                 f"The old folder is still there, as ROMS/Ports/{name}. "
                 "Your ports and their saves stayed where they were.")
     if kind == "kept":
-        return ("birdOS does not recognise the PortMaster folder on this card, so it changed nothing "
+        return ("birdOS does not recognize the PortMaster folder on this card, so it changed nothing "
                 "and ports can't start.\n\n"
                 "Rename ROMS/Ports/PortMaster on a computer, then start the port again.")
     if kind == "unready":

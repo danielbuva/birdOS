@@ -118,7 +118,7 @@ retroarch_save_profile() {
 		done
 		# Only until the idle menu has brought every older folder over.
 		[ -e "$RAD_DATA/Bird/state/saves-p2" ] || [ ! -x /usr/bin/bird-scope ] ||
-			/usr/bin/bird-scope adopt "$RAD_CORE" "$RAD_TITLE" || return 1
+			/usr/bin/bird-scope adopt "$RAD_CORE" "$RAD_TITLE" || return
 		export BIRD_PROVIDER_STATES=$RAD_STATE BIRD_PROVIDER_SAVES=$RAD_SAVE
 		export LIBRETRO_DIRECTORY=$BIRD_PROVIDER_DIR
 	fi
@@ -149,6 +149,7 @@ retroarch_save_profile() {
 other_cores() {
 	case $1 in
 		GB|GBC) echo mgba ;;
+		GBA) echo arq_gba ;;
 		MD|SEGACD) echo picodrive ;;
 		MS) echo 'genesis_plus_gx picodrive' ;;
 		GG) echo genesis_plus_gx ;;
@@ -330,7 +331,7 @@ retroarch_direct() {
 	RAD_DATA=$RAD_ROOT/storage/bird-data
 	if [ -n "${BIRD_PROVIDER_DIR:-}" ] || [ -f "$RAD_DATA/Bird/state/save-profile" ]; then
 		RAD_SOURCE=$RAD_KEY.cfg
-		retroarch_save_profile || return 1
+		retroarch_save_profile || return
 	else
 		cp -f "$RAD_KEY.cfg" "$RAD_APPEND" || return 64
 	fi
@@ -404,8 +405,9 @@ if [ "${1:-}" = --stock-pak ]; then
 	BOR_LINK=$BOR_DIR/$BOR_LEAF
 	bor_cleanup() {
 		if [ "${BOR_MAPPER:-}" = started ]; then
-			kill %1 2>/dev/null || :
-			wait || :
+			# Asked to end it would sleep for a second first.
+			kill -KILL %1 2>/dev/null || :
+			wait 2>/dev/null || :
 		fi
 		rm -f -- "$BOR_LINK"
 		rmdir "$BOR_DIR"
@@ -2876,11 +2878,13 @@ run_selected() {
 			fi
 			local OWNED
 			unset BIRD_SAVE_TITLE
-			# A second card's game (docs/SECOND_CARD.md), or one that
-			# met a namesake from there. OpenBOR has no such table row.
-			if [[ -d /storage/bird-data/Saves/.games || $CONTENT == */.sd2/* ]] &&
+			# A second card's game (docs/SECOND_CARD.md), one that met a
+			# namesake, or one in a folder that keeps its own name
+			# (docs/LIBRARY_INDEX.md). OpenBOR has no such table row.
+			if [[ -d /storage/bird-data/Saves/.games || $CONTENT == */.sd2/* || $CONTENT == */.as/* ||
+				-d /storage/bird-data/Bird/library/same-name ]] &&
 				[[ $BIRD_EMULATOR != OpenBOR ]]; then
-				OWNED=$(/usr/bin/bird-scope owner "$CONTENT") || return 1
+				OWNED=$(/usr/bin/bird-scope owner "$CONTENT") || return
 				export BIRD_SAVE_TITLE=${OWNED%%$'\n'*}
 				CONTENT=${OWNED#*$'\n'}
 			fi
@@ -2891,6 +2895,11 @@ run_selected() {
 				OWNED=0
 				/usr/bin/bird-scope carry "$BIRD_CORE" "${BIRD_SAVE_TITLE:-${CONTENT#/storage/roms/}}" "$CONTENT" || OWNED=$?
 				[ "$OWNED" -ne 3 ] || return 0
+				if [ "$OWNED" -ne 0 ]; then
+					run_managed /usr/bin/bird-ask message "COULDN'T CHECK YOUR SAVES" \
+						"The game didn't start. No save was changed. Try again."
+					return 0
+				fi
 			fi
 			if [[ $BIRD_EMULATOR == retroarch && ${BIRD_ARCH_READY:-} == 1 &&
 				$CONTENT != *.sh && ! -e /storage/roms/bezels &&
@@ -2899,7 +2908,7 @@ run_selected() {
 				( $BIRD_CORE != gambatte || -f /storage/.config/retroarch/config/Gambatte/Gambatte.opt ) ]]; then
 				local RAD_CORE=$BIRD_CORE RAD_ROM=$CONTENT RAD_DATA=/storage/bird-data
 				local RAD_SAVE RAD_STATE RAD_TITLE
-				retroarch_save_profile paths || return 1
+				retroarch_save_profile paths || return
 				run_managed /usr/bin/retroarch --bird-session "$BIRD_PLATFORM" \
 					"$RAD_CORE" "$CONTENT" "$RAD_SAVE" "$RAD_STATE"
 			elif [ "$BIRD_EMULATOR" = retroarch ]; then

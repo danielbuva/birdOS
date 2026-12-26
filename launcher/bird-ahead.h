@@ -6,8 +6,8 @@
  *
  * Resting on a console, or on one of its games, for AHEAD_REST_MS is what asks.
  * Each console is asked for once until the next menu, so looking again costs
- * nothing, and a new one takes the place of the one before. It is Manage >
- * Content > Read ahead, off unless the person turns it on. Without AHEAD_ON, in
+ * nothing, and a new one takes the place of the one before. It is Settings >
+ * Games > Load early, off unless the person turns it on. Without AHEAD_ON, in
  * memory, nothing is asked, so nothing is read or started while it is off.
  *
  * Resting on a game for AHEAD_GAME_REST_MS asks for its own file too (up to 32 MB,

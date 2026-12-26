@@ -7,6 +7,7 @@
 #define _GNU_SOURCE
 #endif
 #define BIRD_LOOK_READER
+#include "bird-held.h"
 #include "bird-kit.h"
 #include "qrcodegen.h"
 #include "../../launcher/bird-device-contract.h"
@@ -35,7 +36,7 @@
 #ifndef KIT_LIGHT               /* the panel's brightness */
 #define KIT_LIGHT (getenv("KIT_LIGHT") ? getenv("KIT_LIGHT") : BIRD_DEVICE_BACKLIGHT_DIRECTORY "/brightness")
 #endif
-#ifndef KIT_DIMMING             /* the person's choice, Manage > Hardware > Display */
+#ifndef KIT_DIMMING             /* the person's choice, Settings > Screen & sound */
 #define KIT_DIMMING (getenv("KIT_DIMMING") ? getenv("KIT_DIMMING") : MENU_DIM_SETTING)
 #endif
 #ifndef KIT_DIM_AFTER
@@ -310,12 +311,38 @@ static int hint_letters(int x, int y, uint32_t color, const char *text, int byte
 #define HINT_LETTERS hint_letters
 #include "../../launcher/bird-hint.h"
 
+/* The person's button layout (bird-layout.h), read as the app opens. */
+static void read_layout(void)
+{
+    const char *path[2] = { getenv("KIT_LAYOUT"), getenv("KIT_LAYOUT_STYLE") };
+    char text[2][16];
+    ssize_t count[2];
+    for (int i = 0; i < 2; i++) {
+        const char *file = path[i] ? path[i] : i ? LAYOUT_STYLE_SETTING : LAYOUT_SETTING;
+        int fd = open(file, O_RDONLY | O_CLOEXEC);
+        count[i] = fd < 0 ? 0 : read(fd, text[i], sizeof(text[i]));
+        if (fd >= 0)
+            close(fd);
+    }
+    hint_layout = layout_named(text[0], count[0], text[1], count[1]);
+}
+
 void kit_hint(int x, int y, uint32_t color, uint32_t behind, const char *text)
 {
     text = words_of(text);
     hint_draw(x, y, color, behind, kit_look.buttons ? kit_look.button : hint_mix(color, behind, 5),
               kit_look.buttons ? kit_look.button_text : color, text);
-    kit_changed(x - 7, y - 5, letters(text) * 12 + 14, HINT_BUTTON);
+    /* "PS" is a letter wider than the M it stands for. */
+    kit_changed(x - 7, y - 5, letters(text) * 12 + 26, HINT_BUTTON);
+}
+
+int kit_button(int x, int y, uint32_t color, uint32_t behind, const char *name)
+{
+    int n = (int)strlen(name), w = n * 12 - 2 + (n == 1 ? 14 : 10);
+    hint_button(x, y - 5, w, kit_look.buttons ? kit_look.button : hint_mix(color, behind, 5), behind);
+    hint_letters(x + (w - n * 12 + 2) / 2, y, kit_look.buttons ? kit_look.button_text : color, name, n);
+    kit_changed(x, y - 5, w, HINT_BUTTON);
+    return x + w;
 }
 
 /* Bytes and letters of the line that starts at text and has room for n letters. */
@@ -476,6 +503,10 @@ void kit_light(void)
 static int pad = -1, keyboards[KEYBOARDS], plugs = -1, standby_watch = -1;
 static bool wants_keyboard, held[KIT_BUTTONS], shift, ctrl, caps, dropped;
 static int repeat_code, center[4], reach[4];
+#define MENU_TAP_MS 500     /* as in the menu and in games */
+static int volume = -2;     /* the volume keys, from the first press of Menu */
+static bool menu_tap;
+static int64_t menu_up_at;
 static bool repeat_char;
 static int64_t repeat_at;
 static volatile sig_atomic_t quit, posted;
@@ -486,6 +517,8 @@ static void *watched_data;
 static struct input_event queue[64];
 static int queued, queue_at, queue_source;
 static struct kit_event pending[8];     /* one input event can mean several */
+static bool stamped;
+static int64_t menu_at;
 static int pendings;
 
 static struct kit_event (*outer_wait)(int, void *);
@@ -495,9 +528,15 @@ void kit_open_inside(struct kit_event (*wait)(int, void *), void *data)
 {
     words_start();
     bird_look_read(&kit_look, KIT_LOOK);
+    read_layout();
     outer_wait = wait;
     outer_data = data;
     kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
+}
+
+int64_t kit_menu_at(void)
+{
+    return menu_at;
 }
 
 int64_t kit_now(void)
@@ -549,6 +588,25 @@ static int open_pad(void)
     return -1;
 }
 
+static bool volume_pressed(void)
+{
+    struct input_event events[16];
+    bool pressed = false;
+    ssize_t n;
+    if (volume == -2) {
+        const char *test = getenv("KIT_VOLUME");
+        char name[128];
+        volume = test ? open(test, O_RDWR | O_NONBLOCK | O_CLOEXEC) : -1;
+        for (int event = 0; !test && volume < 0 && event < 32; event++)
+            if (device_name(event, name, sizeof(name)) && !strcmp(name, "gpio-keys-volume"))
+                volume = open_event(event);
+    }
+    while (volume >= 0 && (n = read(volume, events, sizeof(events))) > 0)
+        for (size_t i = 0; i < (size_t)n / sizeof(*events); i++)
+            pressed |= events[i].type == EV_KEY && events[i].value == 1;
+    return pressed;
+}
+
 /* A keyboard has the letters. Its key bits are words of hex, highest first. */
 static bool is_keyboard(int event)
 {
@@ -597,12 +655,17 @@ bool kit_open_on(int fd, int flags)
     if (map == MAP_FAILED)
         return false;
     pad = open_pad();
+    /* Presses stamped by the clock of kit_now (kit_menu_at). At once: changing it
+     * drops what already waits. */
+    int clock = CLOCK_BOOTTIME;
+    stamped = pad >= 0 && !ioctl(pad, EVIOCSCLOCKID, &clock);
     if (pad < 0) {
         munmap(map, sizeof(canvas));
         return false;
     }
     panel = map;
     bird_look_read(&kit_look, KIT_LOOK);
+    read_layout();
     for (int i = 0; i < 4; i++) {
         static const int axis[4] = { ABS_X, ABS_Y, ABS_RX, ABS_RY };
         struct input_absinfo info = { .minimum = -32768, .maximum = 32767 };
@@ -683,11 +746,36 @@ static void push(enum kit_type type, int code)
         pending[pendings++] = (struct kit_event){ (int)type, code };
 }
 
+static bool volume_pressed(void);
+
+/* Menu is told as pressed when it is let go after a tap: not when it was held
+ * longer, and not when another button or a volume key came while it was down.
+ * With a volume key it changes the brightness, and nothing else may happen. */
+static void menu_button(bool down)
+{
+    if (down) {
+        menu_tap = true;
+        for (int i = 0; i < KIT_BUTTONS; i++)
+            menu_tap &= i == KIT_MENU || !held[i] || i >= KIT_STICK_UP;
+        (void)volume_pressed();     /* what came before does not count */
+        kit_light();
+    } else if (menu_tap && menu_up_at - menu_at <= MENU_TAP_MS && !volume_pressed()) {
+        push(KIT_PRESS, KIT_MENU);
+        push(KIT_RELEASE, KIT_MENU);
+    }
+}
+
 static void set_button(int button, bool down)
 {
     if (held[button] == down)
         return;
     held[button] = down;
+    if (button == KIT_MENU) {
+        menu_button(down);
+        return;
+    }
+    if (down && button < KIT_STICK_UP)
+        menu_tap = false;
     push(down ? KIT_PRESS : KIT_RELEASE, button);
     if (down) {
         repeat_code = button;
@@ -699,7 +787,7 @@ static void set_button(int button, bool down)
 
 int kit_button_of(int code)
 {
-    switch (code) {
+    switch (layout_code(hint_layout, code)) {
     case BTN_DPAD_UP: return KIT_UP;
     case BTN_DPAD_DOWN: return KIT_DOWN;
     case BTN_DPAD_LEFT: return KIT_LEFT;
@@ -784,23 +872,12 @@ static void keyboard_event(const struct input_event *e)
         repeat_code = 0;
 }
 
-static bool nothing_held(void)
-{
-    unsigned char keys[KEY_CNT / 8] = {0};
-    if (ioctl(pad, EVIOCGKEY(sizeof(keys)), keys) < 0)
-        return false;
-    for (size_t i = 0; i < sizeof(keys); i++)
-        if (keys[i])
-            return false;
-    return true;
-}
-
 /* Who saw a button go down has to see it come up, so only between two presses. */
 static void try_grab(void)
 {
-    if (!nothing_held() || ioctl(pad, EVIOCGRAB, 1))
+    if (!nothing_held(pad) || ioctl(pad, EVIOCGRAB, 1))
         return;
-    if (nothing_held()) {
+    if (nothing_held(pad)) {
         grab_wanted = false;
         grabbed = true;
     } else
@@ -847,6 +924,7 @@ static void pad_event(const struct input_event *e)
         try_grab();
     if (e->type == EV_SYN && e->code == SYN_DROPPED) {
         dropped = true;         /* events were lost: let go of everything */
+        menu_tap = false;
         for (int i = 0; i < KIT_BUTTONS; i++)
             held[i] = false;
         repeat_code = 0;
@@ -856,6 +934,14 @@ static void pad_event(const struct input_event *e)
         return;
     else if (e->type == EV_KEY && e->value != 2) {
         int button = kit_button_of(e->code);
+        if (button == KIT_MENU) {       /* by the kernel's stamps: the app may be late */
+            int64_t at = stamped && !queue_source ?
+                         (int64_t)e->input_event_sec * 1000 + e->input_event_usec / 1000 : kit_now();
+            if (e->value)
+                menu_at = at;
+            else
+                menu_up_at = at;
+        }
         if (button)
             set_button(button, e->value);
     } else if (e->type == EV_ABS) {
@@ -1573,7 +1659,7 @@ bool kit_ask(const char *title, const char *hint, char *text, size_t size, int f
                                 : "A TYPE  B DELETE  Y PAGE  X SPACE  START DONE");
     for (;;) {
         draw_field(text, at, hidden);
-        kit_status(full ? "THERE IS NO ROOM FOR MORE" : length ? "L1 AND R1 MOVE IN THE TEXT" : "B GOES BACK");
+        kit_status(full ? "NO ROOM FOR MORE" : length ? "L1 R1 MOVE THE CURSOR" : "B BACK");
         full = false;
         struct kit_event e = kit_wait(-1);
         int c = kit_keys_event(&keys, e);

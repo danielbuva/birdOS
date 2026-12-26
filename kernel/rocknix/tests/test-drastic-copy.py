@@ -80,7 +80,7 @@ def main(root):
     os.truncate(own / "drastic", 1000000)
     ask("DRASTIC IS NOT COMPLETE")
     (fill() / "drastic").write_bytes(bytes(1581200))    # the right size, another program
-    ask("THIS DRASTIC DOES NOT WORK")
+    ask("THIS DRASTIC ISN'T SUPPORTED")
 
     # The build and image check.
     found = runpy.run_path(str(SYSTEM / "check-no-drastic.py"))["found"]

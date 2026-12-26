@@ -6,6 +6,7 @@ import os
 import re
 import signal
 import subprocess
+from host_wait import process_wait, wait_until
 import sys
 import tempfile
 import threading
@@ -34,6 +35,17 @@ except OSError as error:
 from systemd_fixture import systemd_flags  # noqa: E402
 
 CC, CFLAGS, LIBS = systemd_flags()
+# Whether this kernel and folder count what a program writes (not on a tmpfs).
+with tempfile.TemporaryFile() as probe:
+    def wrote():
+        try:
+            return int(re.search(r"^write_bytes: (\d+)", Path("/proc/self/io").read_text(), re.M)[1])
+        except (OSError, TypeError):
+            return 0
+    was = wrote()
+    probe.write(b"0" * 65536)
+    probe.flush()
+    COUNTS = wrote() > was
 BOOT = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
 
 with tempfile.TemporaryDirectory() as name:
@@ -59,38 +71,105 @@ with tempfile.TemporaryDirectory() as name:
     unit = f"bird-content-{BOOT[:8]}-{os.getpid()}-12345.scope"
     group = SLICE / unit
 
-    def chord(on_term, change=lambda text: text, owner=True):
-        """Start a game that runs on_term at TERM, press the chord."""
+    # What a port's own program does when it is asked: it says so, which needs its
+    # log's reader, then takes its time to save.
+    (tmp / "game.c").write_text("""
+#define _DEFAULT_SOURCE
+#include <fcntl.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/wait.h>
+#include <unistd.h>
+static volatile sig_atomic_t asked;
+static void ask(int s) { asked = s; }
+int main(int argc, char **argv)
+{
+    if (strstr(argv[0], "gptokeyb")) for (;;) pause();
+    int seconds = atoi(argv[2]), again = argc > 3 && !strcmp(argv[3], "again"), loops = argc > 3 && !again;
+    static char block[4096];
+    signal(SIGTERM, ask);
+    if (!strcmp(argv[1], "-")) signal(SIGTERM, SIG_DFL);
+    if (*argv[1] == '/') { int r = open(argv[1], O_CREAT | O_WRONLY, 0644); close(r); }
+    while (!asked) usleep(100);
+    if (again) {
+        pid_t next = fork();
+        if (next) return waitpid(next, NULL, 0) != next;
+        for (asked = 0; !asked;) usleep(5000);
+    }
+    puts("saving"); fflush(stdout); usleep(100000);
+    puts("saving"); fflush(stdout);
+    char name[256]; snprintf(name, sizeof(name), "%s.save", argv[1]);
+    int fd = open(name, O_CREAT | O_TRUNC | O_WRONLY, 0644);
+    for (int i = 0; i < seconds * 10 || loops; i++) {
+        if (!loops && write(fd, block, sizeof(block)) != sizeof(block)) return 1;
+        usleep(100000);
+    }
+    if (write(fd, "end", 3) != 3 || close(fd)) return 1;
+    puts("saved");
+    return 0;
+}
+""")
+    program = tmp / "game"
+    subprocess.run([CC, "-O1", "-Wall", "-Wextra", "-Werror", "-Wno-format-truncation", "-o", program, tmp / "game.c"],
+                   check=True)
+
+    def chord(on_term, change=lambda text: text, owner=True, port=None):
+        """Start a game that runs on_term at TERM, or a port's script, press the chord."""
         asked.unlink(missing_ok=True)
         log.unlink(missing_ok=True)
         (tmp / "governor").write_text("ondemand\n")
         group.mkdir()
         ready = tmp / "ready"
         ready.unlink(missing_ok=True)
-        game = subprocess.Popen(["/bin/sh", "-c", f"trap '{on_term}' TERM; echo >{ready}; "
-                                 "while :; do sleep .02; done"])
-        (group / "cgroup.procs").write_text(str(game.pid))
-        while not ready.exists():
-            time.sleep(.005)
+        if port:
+            game = subprocess.Popen(["bash", "-c", f'read -r _; exec > >(tee "{tmp}/log.txt") 2>&1\n' + port],
+                                    stdin=subprocess.PIPE, stdout=subprocess.DEVNULL)
+            (group / "cgroup.procs").write_text(str(game.pid))
+            game.stdin.write(b"go\n")
+            game.stdin.close()
+        else:
+            game = subprocess.Popen(["/bin/sh", "-c", f"trap '{on_term}' TERM; echo >{ready}; "
+                                     "while :; do sleep .02; done"])
+            (group / "cgroup.procs").write_text(str(game.pid))
+        try:
+            wait_until(ready.exists, "exit-chord game ready marker", 20, interval=.005)
+        except AssertionError:
+            if game.poll() is None:
+                game.kill()
+            process_wait(game, "unready exit-chord game exit")
+            raise
         inode = f"{group.stat().st_ino:016x}"
         record.write_text(change(
             f"version=2\nboundary=systemd-scope\nstate=active\nsession_token={BOOT[:8]}-{os.getpid()}-1\n"
             f"boot_id={BOOT}\nunit={unit}\ninvocation_id={inode * 2}\ncontrol_group=/system.slice/{unit}\n"))
 
+        finish_errors = []
+
         def finish():  # as bird-scope run: collect the game, drop its record
-            game.wait()
-            time.sleep(.03)
-            record.unlink()
-        if owner:
-            threading.Thread(target=finish).start()
+            try:
+                process_wait(game, "exit-chord owner waiting for game", 30)
+                time.sleep(.03)
+                record.unlink()
+            except Exception as error:
+                finish_errors.append(error)
+        owner_thread = threading.Thread(target=finish) if owner else None
+        if owner_thread:
+            owner_thread.start()
         start = time.monotonic()
-        result = subprocess.run([client, "exit"], timeout=20, stdout=subprocess.PIPE, text=True)
+        result = subprocess.run([client, "exit"], timeout=30, stdout=subprocess.PIPE, text=True)
         took = time.monotonic() - start
         assert not result.stdout, result.stdout
         alive = game.poll() is None and not owner
         if game.poll() is None:
             game.send_signal(signal.SIGKILL)
-        game.wait()
+        process_wait(game, "exit-chord game exit")
+        if owner_thread:
+            owner_thread.join(timeout=5)
+            assert not owner_thread.is_alive(), "timed out waiting for exit-chord owner thread"
+            if finish_errors:
+                raise finish_errors[0]
         for _ in range(100):
             if not group.exists():
                 break
@@ -112,6 +191,55 @@ with tempfile.TemporaryDirectory() as name:
         code, took, _ = chord("")
         assert code == 0 and took >= 4 and "action=kill" in log.read_text(), (code, took)
         assert not asked.exists()
+
+        # A port: its script, its game and the log's reader. Only the game is asked. It
+        # can still write to its log, finishes its save, and the script does its rest.
+        rest = tmp / "rest"
+        save = tmp / "ready.save"
+        code, took, _ = chord("", port=f'"{program}" "{tmp}/ready" 0\necho done >"{rest}"\n')
+        assert (code, save.read_text(), rest.read_text()) == (0, "end", "done\n") and took < 2, (code, took)
+        assert (tmp / "log.txt").read_text() == "saving\nsaving\nsaved\n" and "action=kill" not in log.read_text()
+        save.unlink()
+        rest.unlink()
+        # Six seconds of saving are no reason to kill it.
+        code, took, _ = chord("", port=f'"{program}" "{tmp}/ready" 6\n')
+        counted = "action=kill" not in log.read_text()
+        assert code == 0 and (counted and save.stat().st_size == 60 * 4096 + 3 and took > 6 or not COUNTS), (code, took)
+        save.unlink()
+        # The name its gptokeyb got says which program is the game. Another one, such as
+        # the display program a port brings, is left alone until the game has gone.
+        other = tmp / "weston"
+        other.write_bytes(program.read_bytes())
+        keys = tmp / "gptokeyb"
+        keys.write_bytes(program.read_bytes())
+        for each in (other, keys):
+            each.chmod(0o755)
+        for called in ("game", "nobody"):
+            (tmp / "other.save").unlink(missing_ok=True)
+            code, took, _ = chord("", port=f'"{other}" "{tmp}/other" 0 &\n"{keys}" -1 {called} -c x &\n'
+                                  f'"{program}" "{tmp}/ready" 0\n[ -e "{tmp}/other.save" ] || echo alone >"{rest}"\n')
+            assert code == 0 and save.read_text() == "end" and "action=kill" not in log.read_text(), (called, code, took)
+            assert (rest.exists(), took > 1) == ((True, True) if called == "game" else (False, True)), (called, took)
+            save.unlink()
+            rest.unlink(missing_ok=True)
+        # One that hangs after it was asked, and writes nothing, is.
+        code, took, _ = chord("", port=f'"{program}" "{tmp}/ready" 0 hangs\n')
+        assert code == 0 and 4 <= took < 6 and "action=kill" in log.read_text(), (code, took)
+        save.unlink()
+        # A script that starts its game again, or something else after it, is asked again.
+        code, took, _ = chord("", port=f'"{program}" "{tmp}/ready" 0\n"{program}" - 0\necho done >"{rest}"\n')
+        assert code == 0 and 1 < took < 4 and save.read_text() == "end" and rest.exists(), (code, took)
+        assert "action=kill" not in log.read_text()
+        rest.unlink()
+        # One that starts while the others are being asked is asked a second later.
+        code, took, _ = chord("", port=f'"{program}" "{tmp}/ready" 0 again\n')
+        assert code == 0 and 1 < took < 4 and save.read_text() == "end", (code, took)
+        assert "action=kill" not in log.read_text()
+        save.unlink()
+        # One that waits for a press nobody can give.
+        os.mkfifo(tmp / "press")
+        code, took, _ = chord("", port=f'"{program}" "{tmp}/ready" 0\nread -r _ <>"{tmp}/press"\necho done >"{rest}"\n')
+        assert code == 0 and 1 < took < 4 and not rest.exists() and "action=kill" not in log.read_text(), (code, took)
 
         # The owner is dead: the game still ends, its record is the script's.
         code, _, alive = chord("exit 0", owner=False)

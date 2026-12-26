@@ -66,21 +66,35 @@ static void me_worn(int cx, int cy, int black) {
 /* One module of the rack: brushed aluminium (or, `black`, a powder coat) with a
  * lit top and left edge, a shaded bottom and right, and a screw in each corner. */
 static void me_module(int x0, int y0, int x1, int y1, int black) {
+    /* What depends on the column alone is worked out once, and the brush's
+     * runs once a line, so that the plate's own loop holds only sums the
+     * compiler can do several pixels at a time. */
+    static int aslant[FW], run[FW];
+    int w = x1 - x0;
+    for (int i = 0; i < w; i++) aslant[i] = i * 20 / w - 6;
     for (int y = y0; y < y1; y++) {
-        u32 *out = ink_to + y * ink_w;
+        u32 *out = ink_to + y * ink_w + x0;
+        int down = (y - y0) * 34 / (y1 - y0);
+        if (black) {
+            for (int i = 0; i < w; i++) {
+                /* The light comes from the top left and falls away. */
+                int tone = 46 - (down + aslant[i]) / 2 +
+                           (int)(me_noise((u32)(x0 + i) / 2U, (u32)y / 2U) % 15U) - 7;
+                out[i] = (u32)tone * 0x010101U;
+            }
+            continue;
+        }
         /* The brush's long strokes: one tone for a line, broken along it. */
         int line = (int)(me_noise(7U, (u32)y) % 13U) - 6;
-        for (int x = x0; x < x1; x++) {
-            /* The light comes from the top left and falls away across the plate. */
-            int fall = (y - y0) * 34 / (y1 - y0) + (x - x0) * 20 / (x1 - x0) - 6;
-            int tone;
-            if (black) {
-                tone = 46 - fall / 2 + (int)(me_noise((u32)x / 2U, (u32)y / 2U) % 15U) - 7;
-            } else {
-                int run = (int)(me_noise((u32)(x + y * 37) / 23U, (u32)y) % 9U) - 4;
-                tone = 220 - fall + line + run + (int)(me_noise((u32)x, (u32)y) % 11U) - 5;
-            }
-            out[x] = (u32)tone << 16 | (u32)(tone - (black ? 0 : 2)) << 8 | (u32)(tone - (black ? 0 : 7));
+        for (int i = 0; i < w;) {
+            u32 at = (u32)(x0 + i + y * 37), stroke = at / 23U;
+            int tone = (int)(me_noise(stroke, (u32)y) % 9U) - 4;
+            for (u32 left = 23U - at % 23U; left && i < w; left--) run[i++] = tone;
+        }
+        for (int i = 0; i < w; i++) {
+            int tone = 220 - down - aslant[i] + line + run[i] +
+                       (int)(me_noise((u32)(x0 + i), (u32)y) % 11U) - 5;
+            out[i] = (u32)tone << 16 | (u32)(tone - 2) << 8 | (u32)(tone - 7);
         }
     }
     u32 high = black ? 0x6a6a6aU : 0xf4f2ecU, low = black ? 0x0c0c0cU : 0x76726aU;

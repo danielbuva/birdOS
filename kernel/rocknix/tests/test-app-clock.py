@@ -8,6 +8,7 @@ import signal
 import socket
 import struct
 import subprocess
+from host_wait import process_wait
 import sys
 import tempfile
 import time
@@ -79,7 +80,7 @@ class Clock(unittest.TestCase):
     def tearDown(self):
         if self.waiter and self.waiter.poll() is None:
             self.waiter.kill()
-            self.waiter.wait()
+            process_wait(self.waiter, "killed clock waiter exit")
         os.close(self.keys)
         shutil.rmtree(self.home)
 
@@ -216,7 +217,7 @@ class Clock(unittest.TestCase):
             time.sleep(0.3)
             self.assertNotEqual(subprocess.run(["flock", "-n", self.run_folder / "stay-on", "true"]).returncode, 0,
                                 "standby must not switch off")
-            self.assertEqual(osd.recv(200), b"ALARM %s. VOLUME DOWN STOPS, UP GIVES 9 MINUTES\n" %
+            self.assertEqual(osd.recv(200), b"ALARM %s. VOL DOWN: STOP, VOL UP: SNOOZE\n" %
                              time.strftime("%H:%M", time.gmtime()).encode())
         self.until(self.pcm.exists)
         self.key(114)

@@ -243,20 +243,20 @@ static void menu_rows(const struct menu_host *m)
             snprintf(slot, sizeof(slot), "%d", number);
         if (exists) {
             menu_age(note, sizeof(note), "SAVED", st.st_mtime);
-            menu_age(old, sizeof(old), "REPLACES THE ONE SAVED", st.st_mtime);
+            menu_age(old, sizeof(old), "REPLACES THE CURRENT SAVE", st.st_mtime);
         }
         menu_row(m, "save", "SAVE STATE", fresh ? "NEW" : slot, fresh ? "k" : "k<",
-                 fresh ? "KEEPS THE OLDER ONES" : exists ? old : "THIS PLACE IS FREE");
+                 fresh ? "OLDER SAVES ARE KEPT" : exists ? old : "THIS SLOT IS EMPTY");
         menu_row(m, "load", "LOAD STATE", slot, exists ? "k<" : "k<x", exists ? note : "NOTHING SAVED HERE");
         if (undo_load.data)
             menu_row(m, "unload", "UNDO LOAD", "", "k", "BACK TO WHERE YOU WERE BEFORE LOADING");
         if (undo_save.fd >= 0)
-            menu_row(m, "unsave", "UNDO SAVE", "", "k", "BRINGS BACK THE STATE THAT WAS REPLACED");
+            menu_row(m, "unsave", "UNDO SAVE", "", "k", "RESTORES THE PREVIOUS SAVE STATE");
     }
-    menu_row(m, "stats", "PERFORMANCE", bird_stats_names[bird_stats_level(play.args[4])], "<",
-             "SPEED AND LOAD WHILE YOU PLAY THIS GAME");
-    menu_row(m, "zoom", "ZOOM", bird_zoom_name(&screen.zoom), "<", "MENU AND D-PAD MOVE IT, MENU AND R3 CHANGE IT");
-    menu_row(m, "reset", "RESTART GAME", "", "!", "WHAT ISN'T SAVED IN THE GAME IS LOST");
+    menu_row(m, "stats", "SHOW STATS", bird_stats_names[bird_stats_level(play.args[4])], "<",
+             "FPS AND SYSTEM INFO ON SCREEN");
+    menu_row(m, "zoom", "ZOOM", bird_zoom_name(&screen.zoom), "<", MENU_ZOOM_NOTE);
+    menu_row(m, "reset", "RESTART GAME", "", "!", "UNSAVED PROGRESS WILL BE LOST");
     menu_row(m, "settings", "ALL SETTINGS", "", "", "PICTURE, BUTTONS, CHEATS, DISCS, THIS SYSTEM'S OPTIONS");
     menu_send(m, "go");
 }
@@ -386,14 +386,13 @@ static void hotkeys(void)
         slot_save(play_settings.ints.state_slot);
     if (pressed & BIT(L))
         slot_load();
-    if (pressed & BIT(X))
-        leave();
     if (pressed & BIT(R2)) {
         core.fast = !core.fast;
         play_say(core.fast ? "Fast forward" : "Normal speed", 1000);
         bird_pace_idle(&screen.pace);
     }
-    /* Y is the game's guide, and comes as a command. */
+    /* Y is the game's guide, and comes as a command. X is the D-pad's mode
+     * (docs/DPAD_STICK.md), the controls' own. */
     if (pressed & BIT(START)) {
         if (now_ns(CLOCK_MONOTONIC) < play.quit_until)
             ended = 1;

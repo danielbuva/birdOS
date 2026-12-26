@@ -61,7 +61,7 @@ the problem. Other link games would not work. In the way:
   RetroArch needs no change.
 - Leaving the game turns everything off (`bird-link stop`).
 - **Shared Wi-Fi** (Host or Join on shared Wi-Fi) is the fallback if the radio
-  cannot host: both use the network saved under Manage > Network > Wi-Fi, a
+  cannot host: both use the network saved under Settings > Network > Wi-Fi, a
   router's or a phone's hotspot. The guest broadcasts the code and the host
   answers. A hotspot that keeps its clients apart will not do.
 - **PSP** changes four lines in `ppsspp.ini` (WLAN on, who serves, the server's
@@ -100,7 +100,7 @@ password. After five tries with nobody let in, the host takes the link down and
 asks for A, which opens it under a new code. A guest of ours tries twice.
 
 That stops guessing, not listening: someone who records the guest's join can
-work the code out afterwards, and join while that session is still open.
+work the code out afterward, and join while that session is still open.
 RetroArch and the cable take one player only, and nothing else of ours listens
 (no SSH, no file sharing). RetroArch's own command port takes commands only
 from the handheld itself ([bird-local.patch](../tools/system/bird-local.patch), builds from 20 on).

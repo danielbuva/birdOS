@@ -4,11 +4,15 @@
 #   ./run-host-tests.sh            run everything
 #   ./run-host-tests.sh kiosk xor  run only tests whose file name contains a word
 #   BIRD_TEST_PART=1/4 ./run-host-tests.sh  one quarter of the tests (CI runs all four)
+#   BIRD_TEST_JOBS=1 ./run-host-tests.sh  force the original serial order
 #   BIRD_TEST_JOBS=4 ./run-host-tests.sh  overlap only reviewed host fixtures
 #
 # A test exits 77 to skip itself with a "SKIP:" reason, when the host truly
 # lacks what it needs (Docker, the Mac-only kernel/work ROCKNIX trees). Tests
-# that run but skip a section print "skip - ..."; those lines are listed too.
+# that run but skip a section print "skip - ..."; those lines are listed too, and
+# so is a Python test that left cases out ("skipped=3"). A skip is never a pass:
+# the summary says SKIPPED, and a run in which nothing was tested exits 77, or 2
+# when no test has such a name.
 # Keep $BIRD_TEST_LOGS on every run. Remove only our temporary logs on success.
 
 set -u
@@ -16,14 +20,25 @@ set -u
 ROOT=$(CDPATH= cd -- "$(dirname "$0")" && pwd)
 cd "$ROOT" || exit 1
 
-# The default is serial. Opt-in bounded workers are deliberately separate from
-# the workload environment and never run unreviewed tests or heavy builds.
+# The default remains serial. Opt-in bounded workers are deliberately separate
+# from the workload environment and never run unreviewed tests or heavy builds.
 jobs=${BIRD_TEST_JOBS:-1}
 case "$jobs" in
 	1|2|3|4) ;;
 	*) printf '%s\n' 'BIRD_TEST_JOBS must be 1, 2, 3 or 4' >&2; exit 2 ;;
 esac
 
+# Last-resort whole-entrypoint deadline in seconds. Six hours allows much
+# slower hosts and multiple clean builds; individual tests keep their own
+# workload limits. Raise for exceptionally slow builds.
+deadline=${BIRD_TEST_DEADLINE_SECONDS:-21600}
+case "$deadline" in
+    ''|*[!0-9]*) printf '%s\n' 'BIRD_TEST_DEADLINE_SECONDS must be a positive integer' >&2; exit 2 ;;
+esac
+if ! [ "$deadline" -gt 0 ] 2>/dev/null; then
+    printf '%s\n' 'BIRD_TEST_DEADLINE_SECONDS must be a positive integer' >&2
+    exit 2
+fi
 part=${BIRD_TEST_PART:-1/1}
 case "$part" in
 	1/1|1/2|2/2|1/4|2/4|3/4|4/4) ;;
@@ -66,6 +81,11 @@ for test in kernel/rocknix/tests/test-* configurator/test_*.py; do
 	TESTS+=("$test")
 done
 
+if [ "$count" -eq 0 ]; then
+	printf 'NOTHING WAS TESTED: no test has a name with: %s\n' "$*" >&2
+	exit 2
+fi
+
 command_for() {
 	case "$1" in
 		*.py) printf '%s\n' python3 ;;
@@ -80,14 +100,35 @@ command_for() {
 
 # Only explicitly reviewed, disposable host fixtures can overlap. In particular,
 # raw/guest card, delivery/transaction, storage seed, browser, live socket,
-# device/sudo/Docker and image-building tests stay serial. Unknown tests stay
-# serial until reviewed. The parallel lane and serial lane never overlap.
+# device/sudo/Docker and image-building tests stay serial. The named look
+# fixtures below build into their private TMPDIR, use a disposable card and
+# hosted film, and only read/check checked-in assets. They need no shared
+# writable tree. External-art, sanitizer-matrix and unusual look fixtures
+# remain serial. Unknown tests stay serial until reviewed. The parallel lane
+# and serial lane never overlap.
 parallel_safe() {
 	case "$1" in
 		test-cart-theme.py|test-fetch-cart-labels.py|test-launcher-runtime-c.sh|\
 		test-uboot-fel.py|test-post-flash-transactions.sh|test-launcher-boot-frame.sh|\
 		test-launcher-theme.py|test-fixed-controls-c.sh|test-bird-library-index.py|\
 		test-launcher-catalog.py|test-core-options.sh) return 0 ;;
+		test-albatross.sh|test-bellbird.sh|test-birdcube.sh|test-birdtext.sh|\
+		test-bladebird.sh|test-bowerbird.sh|test-cardinal.sh|test-chorus.sh|\
+		test-condor.sh|test-cormorant.sh|test-courser.sh|test-crossbill.sh|\
+		test-dipper.sh|test-duckling.sh|test-dunnock.sh|test-egret.sh|\
+		test-fantail.sh|test-finch.sh|test-gannet.sh|test-goldcrest.sh|\
+		test-goshawk.sh|test-halcyon.sh|test-heron.sh|test-hummingbird.sh|\
+		test-jay.sh|test-jotter.sh|test-kestrel.sh|test-kingfisher.sh|\
+		test-lark.sh|test-lifelist.sh|test-linnet.sh|test-lorikeet.sh|\
+		test-lovebird.sh|test-merlin.sh|test-nightingale.sh|test-nightjar.sh|\
+		test-nuthatch.sh|test-oriole.sh|test-owlet.sh|test-peacock.sh|\
+		test-pigeonholes.sh|test-plover.sh|test-puffin.sh|test-raven.sh|\
+		test-roadrunner.sh|test-robin.sh|test-roller.sh|test-roost.sh|\
+		test-sandpiper.sh|test-shearwater.sh|test-shrike.sh|test-siskin.sh|\
+		test-skylark.sh|test-stopover.sh|test-swift.sh|test-tanager.sh|\
+		test-tern.sh|test-toucan.sh|test-treecreeper.sh|test-tumbler.sh|\
+		test-turnstone.sh|test-violetear.sh|test-warbler.sh|test-waxbill.sh|\
+		test-waxwing.sh|test-weaver.sh|test-xmbird.sh) return 0 ;;
 		*) return 1 ;;
 	esac
 }
@@ -121,7 +162,7 @@ run_one() {
 	started=$(date +%s)
 	if tmp=$(mktemp -d "${TMPDIR:-/tmp}/bird-test.XXXXXX"); then
 		active_tmp=$tmp
-		TMPDIR=$tmp "$(command_for "$test")" "$test" </dev/null >"$log" 2>&1 &
+		TMPDIR=$tmp python3 "$ROOT/kernel/rocknix/tests/host_test_deadline.py" "$deadline" "$(command_for "$test")" "$test" </dev/null >"$log" 2>&1 &
 		active_child=$!
 		wait "$active_child"
 		status=$?
@@ -187,11 +228,15 @@ for test in ${TESTS[@]+"${TESTS[@]}"}; do
 			while IFS= read -r line; do
 				PARTIAL+=("$name: ${line#skip - }")
 			done < <(grep '^skip - ' "$log")
+			# Python's own summary, which gives only the number.
+			while IFS= read -r line; do
+				PARTIAL+=("$name: $line of its cases (run it with -v for the reasons)")
+			done < <(sed -nE 's/^OK \(.*skipped=([0-9]+).*/\1/p' "$log")
 			;;
 		77)
 			skip=$((skip + 1))
 			reason=$(grep -m1 '^SKIP:' "$log" | sed 's/^SKIP: *//')
-			printf 'skip %3ss  %s (%s)\n' "$seconds" "$name" "${reason:-no reason given}"
+			printf 'SKIP %3ss  %s: NOT TESTED (%s)\n' "$seconds" "$name" "${reason:-no reason given}"
 			SKIPPED+=("$name: ${reason:-no reason given}")
 			;;
 		*)
@@ -202,10 +247,13 @@ for test in ${TESTS[@]+"${TESTS[@]}"}; do
 	esac
 done
 
-printf '\n%s passed, %s failed, %s skipped in %ss on %s\n' \
-	"$pass" "$fail" "$skip" "$(($(date +%s) - start_all))" "$(uname -s)"
+skipped="$skip skipped"
+[ "$skip" -eq 0 ] || skipped="$skip SKIPPED (NOT TESTED)"
+[ "${#PARTIAL[@]}" -eq 0 ] || skipped="$skipped, parts left out: ${#PARTIAL[@]},"
+printf '\n%s passed, %s failed, %s in %ss on %s\n' \
+	"$pass" "$fail" "$skipped" "$(($(date +%s) - start_all))" "$(uname -s)"
 if [ "${#SKIPPED[@]}" -gt 0 ] || [ "${#PARTIAL[@]}" -gt 0 ]; then
-	printf '\nNot covered on this host:\n'
+	printf '\nNOT TESTED on this host:\n'
 	# macOS Bash 3 treats an empty array as unset under nounset.
 	for line in ${SKIPPED[@]+"${SKIPPED[@]}"} ${PARTIAL[@]+"${PARTIAL[@]}"}; do
 		printf '  %s\n' "$line"
@@ -220,4 +268,8 @@ if [ "$fail" -gt 0 ]; then
 	exit 1
 fi
 if [ "$temporary_logs" = 1 ]; then rm -rf -- "$LOGS"; fi
+if [ "$pass" -eq 0 ] && [ "$skip" -gt 0 ]; then
+	printf '\nNOTHING WAS TESTED: every chosen test was skipped.\n'
+	exit 77
+fi
 exit 0

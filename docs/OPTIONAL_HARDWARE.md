@@ -89,7 +89,7 @@ nothing a person can notice. Otherwise Bluetooth stays in every card.
 - **B1. Part row.** `bluetooth` with BlueZ, `bluetoothctl`, the Bluetooth
   modules and `rtl_bt` firmware. `bird-bluetooth` itself stays in the base.
 - **B2. Mount on switch-on.** `bird-bluetooth on` and `start` mount the pack
-  before loading `hci_uart`. Without the pack, `on` and the Manage > Network > Bluetooth
+  before loading `hci_uart`. Without the pack, `on` and the Settings > Network > Bluetooth
   screen say Bluetooth isn't on this card, and `start` exits silently. Nothing changes at boot.
 - **B3. Checks on A.** Time from `on` to `hci0` with the pack against today
   (0.7 to 0.9 s, n=3). If the difference is within the spread, keep the part.
@@ -122,7 +122,7 @@ behaves.
 ## Order
 
 1. Gap 2 (`needs`) and gap 4 (quiet missing modules). Neither changes
-   behaviour on today's cards.
+   behavior on today's cards.
 2. W1 to W3, then B1 to B3. Each part moves back into the base with one edit.
 3. H1 and H4 (both decided), then H2 and H3.
 4. Each option leaves `offer.hidden` only after its handheld checks pass.

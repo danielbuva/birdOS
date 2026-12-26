@@ -30,12 +30,37 @@ void bird_menu_panel_close(void);
 #define BIRD_MENU_WISH "BIRD_ALL_SETTINGS"
 enum { BIRD_MENU_NOT, BIRD_MENU_GAME, BIRD_MENU_GUIDE, BIRD_MENU_FIRST, BIRD_MENU_SETTINGS };
 static int bird_menu_wanted = BIRD_MENU_FIRST;
+/* ALL SETTINGS was opened from our menu, so B on its first page leads back to it. */
+static bool bird_menu_from;
+/* The row the menu opens on, or NULL for the first. */
+static const char *bird_menu_at;
 
 bool command_bird_menu(command_t *cmd, const char *arg)
 {
    (void)cmd;
    bird_menu_wanted = !strcmp(arg, "guide") ? BIRD_MENU_GUIDE : BIRD_MENU_GAME;
    return true;
+}
+
+/* B in RetroArch's menu, `depth` pages deep: its main page and the quick menu are the
+ * two we showed, so B there goes back to ours. menu_driver.c asks (bird-menu.patch). */
+bool bird_menu_back(size_t depth)
+{
+   if (!bird_menu_from || depth > 2)
+      return false;
+   bird_menu_from   = false;
+   bird_menu_at     = "settings";
+   bird_menu_wanted = BIRD_MENU_GAME;
+   command_event(CMD_EVENT_MENU_TOGGLE, NULL);
+   return true;
+}
+
+/* The game stands still, so a changed picture has to be asked for. Twice, as one
+ * picture may still wait to be shown. */
+static void bird_menu_redraw(void)
+{
+   video_driver_cached_frame();
+   video_driver_cached_frame();
 }
 
 static void bird_menu_rows(const struct menu_host *m, const settings_t *settings)
@@ -54,26 +79,26 @@ static void bird_menu_rows(const struct menu_host *m, const settings_t *settings
       if (exists)
       {
          menu_age(note, sizeof(note), "SAVED", st.st_mtime);
-         menu_age(old, sizeof(old), "REPLACES THE ONE SAVED", st.st_mtime);
+         menu_age(old, sizeof(old), "REPLACES THE CURRENT SAVE", st.st_mtime);
       }
       menu_row(m, "save", "SAVE STATE", fresh ? "NEW" : slot, fresh ? "k" : "k<",
-            fresh ? "KEEPS THE OLDER ONES" : exists ? old : "THIS PLACE IS FREE");
+            fresh ? "OLDER SAVES ARE KEPT" : exists ? old : "THIS SLOT IS EMPTY");
       menu_row(m, "load", "LOAD STATE", slot, exists ? "k<" : "k<x", exists ? note : "NOTHING SAVED HERE");
       if (!content_undo_load_buf_is_empty())
          menu_row(m, "unload", "UNDO LOAD", "", "k", "BACK TO WHERE YOU WERE BEFORE LOADING");
       if (!content_undo_save_buf_is_empty())
-         menu_row(m, "unsave", "UNDO SAVE", "", "k", "BRINGS BACK THE STATE THAT WAS REPLACED");
+         menu_row(m, "unsave", "UNDO SAVE", "", "k", "RESTORES THE PREVIOUS SAVE STATE");
    }
    if (bird_song_can())
-      menu_row(m, "song", "KEEP THIS SONG", "", "k", "PUTS IT IN LISTEN");
+      menu_row(m, "song", "KEEP THIS SONG", "", "k", "ADDS IT TO LISTEN");
 #ifdef BIRD_STATS
-   menu_row(m, "stats", "PERFORMANCE", bird_stats_names[bird_stats_level(path_get(RARCH_PATH_CONTENT))],
-         "<", "SPEED AND LOAD WHILE YOU PLAY THIS GAME");
+   menu_row(m, "stats", "SHOW STATS", bird_stats_names[bird_stats_level(path_get(RARCH_PATH_CONTENT))],
+         "<", "FPS AND SYSTEM INFO ON SCREEN");
 #endif
 #if __has_include("bird-zoom.h")
-   menu_row(m, "zoom", "ZOOM", bird_zoom_name(&bird_zoom), "<", "MENU AND D-PAD MOVE IT, MENU AND R3 CHANGE IT");
+   menu_row(m, "zoom", "ZOOM", bird_zoom_name(&bird_zoom), "<", MENU_ZOOM_NOTE);
 #endif
-   menu_row(m, "reset", "RESTART GAME", "", "!", "WHAT ISN'T SAVED IN THE GAME IS LOST");
+   menu_row(m, "reset", "RESTART GAME", "", "!", "UNSAVED PROGRESS WILL BE LOST");
    menu_row(m, "settings", "ALL SETTINGS", "", "", "PICTURE, BUTTONS, CHEATS, DISCS, THIS SYSTEM'S OPTIONS");
    menu_send(m, "go");
 }
@@ -107,7 +132,10 @@ static void bird_menu_turn(settings_t *settings, const char *id, int by)
    if (!strcmp(id, "zoom"))
    {
       if (bird_zoom_word(&bird_zoom, by < 0 ? "back" : "next"))
+      {
          video_driver_apply_state_changes();
+         bird_menu_redraw();
+      }
       return;
    }
 #endif
@@ -128,7 +156,12 @@ static void bird_menu_pick(const char *id)
    else if (!strcmp(id, "reset"))
       command_event(CMD_EVENT_RESET, NULL);
    else if (!strcmp(id, "settings") && access(BIRD_LOCK, F_OK))
+   {
+      /* Its quick menu, wherever it was left the last time. */
+      menu_driver_ctl(RARCH_MENU_CTL_SET_PENDING_QUICK_MENU, NULL);
       command_event(CMD_EVENT_MENU_TOGGLE, NULL);
+      bird_menu_from = true;
+   }
    else if (!strcmp(id, "song"))
       bird_song_keep();
 }
@@ -169,6 +202,14 @@ static bool bird_menu_run(runloop_state_t *runloop_st, settings_t *settings, boo
    }
    if (guide)
       menu_send(&m, "guide");
+   if (bird_menu_at)
+   {
+      snprintf(text, sizeof(text), "at\t%s", bird_menu_at);
+      menu_send(&m, text);
+      bird_menu_at = NULL;
+      /* RetroArch's own menu is still the picture behind ours. */
+      bird_menu_redraw();
+   }
    bird_menu_rows(&m, settings);
    for (;;)
    {
@@ -250,6 +291,8 @@ static void bird_menu_open(runloop_state_t *runloop_st, settings_t *settings)
    if (bird_recap_on())
       return;
    bird_menu_wanted = BIRD_MENU_NOT;
+   if (!bird_menu_at)
+      bird_menu_from = false;
    /* A song in Listen is no game. */
    if (bird_song_on())
       return;

@@ -121,7 +121,7 @@ var birdPlans = (function () {
   // As tiles_are_valid in the launcher.
   function validTiles(tiles, menu) {
     return choices(tiles, menu.roots.map(function (r) { return r.id; })) &&
-      tiles.length === menu.tiles.length && menu.fixed.every(function (id) { return tiles.includes(id); });
+      tiles.length >= 2 && tiles.length <= 18 && menu.fixed.every(function (id) { return tiles.includes(id); });
   }
   // A tile takes a root. The tile that had it takes the old one.
   function changeTile(tiles, at, root) {
@@ -166,7 +166,7 @@ var birdPlans = (function () {
     requirePlan(!plan.menu || plan.menu === "list",
       "Other menu styles aren't available yet");
     requirePlan(plan.tiles === undefined || validTiles(plan.tiles, catalog.menu),
-      "Home needs nine different tiles, Manage and Quit among them");
+      "Home takes 2 to 18 different tiles, Settings and Quit among them");
     requirePlan(plan.hide === undefined ||
       choices(plan.hide, catalog.menu.rows.map(function (r) { return r.id; })), "Unknown or repeated menu row");
     requirePlan(catalog.offer.parts.menu || !(plan.tiles || plan.hide), "The menu can't be changed here yet");

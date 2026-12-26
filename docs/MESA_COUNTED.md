@@ -20,7 +20,10 @@ the first step alone, "whole" is all that the switch does. The upload is in all 
 | Without saying which vertices a draw uses | ports | 15.57 ms | 9.48 ms | 9.08 ms | −42% |
 
 In the last row the driver has to look through the indices of every draw, in memory that the
-processor doesn't cache. With counts the compiler reads them 16 bytes at a time.
+processor doesn't cache: each load is a trip to RAM, about 0.25 µs. [gpu_reads.py](../tools/a53/README.md#where-a-driver-reads-back-from-graphics-memory)
+counts 36 such loads a draw today and 8 with counts, because the compiler then reads 16 bytes at a time.
+The index patch below makes it 6. Measured on B in a later run, three rounds: today 15.71 ms, whole without that patch
+8.89, whole with it 8.04 (−49%). The other three ways stay as they are, within 1%.
 
 **Counted in the cloud** with the base's own compiler (GCC 14.4.0), its exact patches and settings, today's
 driver against the switch's:
@@ -43,13 +46,22 @@ so expect a few percent of a game's time. That measurement on B is owed.
    was taken in those four ways of drawing, with the shaders compiled on the way. GCC puts the common way first, keeps rare
    code apart and brings much-used small functions into their callers. What was never counted is
    still built for speed (`-fprofile-partial-training`).
-2. **One program.** Link-time optimisation, so that this also works across Mesa's files.
+2. **One program.** Link-time optimization, so that this also works across Mesa's files.
 3. **Half floats** by the processor's own instruction ([mesa-half.patch](../tools/system/mesa-half.patch)).
    Checked against the old code for every half and at every place where a float's result changes, 5.7
    million values, none differs.
 4. **Atomic counters inline.** The Cortex-A53 has only one kind, so the call that asks the
    processor which kind it has goes away.
-5. **[The shorter upload](MESA_UPLOAD.md)**, because the counts were taken with it.
+5. **Indices** ([mesa-index.patch](../tools/system/mesa-index.patch)). The lowest and highest index are
+   looked for with wide loads that don't depend on what the compiler makes of a loop. And a fault is
+   repaired: the driver remembers the range of a draw, but forgot it by comparing indices with bytes. A
+   program that replaced a part of a buffer of 16 or 32 bit indices, and drew the same place again, could get the
+   old range, so vertices outside it were undefined. Later Mesa compares bytes too. Neither forgets a range when
+   the graphics chip itself writes the indices (from a shader's buffer or image, or transform feedback), so for
+   such a buffer the patch keeps none; [our models](../tools/model-marks.py) pointed at it. [check-mesa-index.py](../tools/cloud/check-mesa-index.py)
+   runs Mesa's own functions: before the patch half of the random draws from a buffer that the processor changes got a
+   wrong range, and nearly all when the graphics chip changes it. After it none. Which games it touches is not known.
+6. **[The shorter upload](MESA_UPLOAD.md)**, because the counts were taken with it.
 
 The driver stays [laid out by use](SD_CARD.md#programs-laid-out-by-use). GCC gives much-used functions
 sections of their own name, which the list for the start did not know. compose.sh teaches it those names.
@@ -57,7 +69,7 @@ sections of their own name, which the list for the start did not know. compose.s
 ## New counts
 
 A change of Mesa or of the compiler needs new counts. GCC ignores the counts of a function that has
-changed and says so in the build's log (none today), and ignores all of them from another version of itself. So the counts
+changed and says so in the build's log (today one, the look for the lowest and highest index, which needs none), and ignores all of them from another version of itself. So the counts
 come from the base's exact compiler, GCC 14.4.0 (sha256 of the file: `a334e58c5fa36c13`). [mesa-counts.sh](../tools/cloud/mesa-counts.sh)
 makes them in half a minute from a counting build, without a GPU: Mesa's own stand-in for the
 graphics chip takes the draws and does nothing with them.

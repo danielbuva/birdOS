@@ -317,7 +317,7 @@ bash /recipe/content-tuples.sh /bird/run-content.sh >/tmp/scope/content-tuples.h
 bash /recipe/content-tuples.sh /bird/run-content.sh others >/tmp/scope/content-others.h
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
-    "${scope_flags[@]}" -I/tmp/scope -o usr/bin/bird-scope /recipe/bird-scope.c -lsystemd
+    "${scope_flags[@]}" -I/tmp/scope -I/kit/launcher -o usr/bin/bird-scope /recipe/bird-scope.c -lsystemd
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -o usr/bin/bird-gain /recipe/bird-gain.c -lpulse
@@ -329,7 +329,7 @@ BIRD_RECIPE=/recipe sh /kit/apps/player/build.sh usr/bin/bird-play "$host/aarch6
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
     -o usr/bin/bird-chime /recipe/bird-chime.c -lpulse
-# Manage > Software > Applications (docs/APPS.md). Idle until it is opened.
+# Settings > Applications (docs/APPS.md). Idle until it is opened.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-store /recipe/bird-store.c \
@@ -363,7 +363,7 @@ install -m755 /recipe/emulators.py usr/bin/bird-emulators
 # The Bluetooth link's relay. bird-link starts it for one session.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now -o usr/bin/bird-linkd /recipe/bird-linkd.c
-# Manage > Players (docs/PLAYERS.md). Runs from its row, and once behind the menu
+# Settings > Profiles (docs/PLAYERS.md). Runs from its row, and once behind the menu
 # when someone other than the first person plays.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
@@ -385,6 +385,9 @@ if [[ ${BIRD_GUIDE_PAGES:-1} = 1 && -f /inputs/providers/reader-mupdf.tar ]]; th
 else
     echo "Game guides: no bird-page in this image, text guides only" >&2
 fi
+# "Download guide" runs this with the system's python3. StrategyWiki's list of
+# titles stays out until they agree, so it asks Wikibooks alone (apps/guide).
+install -Dm644 /kit/apps/guide/get.py usr/share/bird/guide/get.py
 # The menu inside a game (docs/GAME_MENU.md). It starts when Menu is tapped, with
 # the game's guide reader compiled in (apps/guide).
 menu_flags=(/kit/apps/guide/guide.c -lm)
@@ -454,7 +457,7 @@ python3 -B /phone/make-ask.py /tmp/phone/ask.generated.h
 # systemctl and systemd-run; bird-dev replays the recorded device set and
 # runs udevd only around device events. bird-scope picks its native backend.
 # input_scan_time=1: a port with its own SDL finds the buttons although the
-# clock starts at 1970 (docs/BASEOS_BOOT.md#the-patch). Off until tried on A.
+# clock starts at 1970 (docs/SUPERVISOR.md). Off until tried on A.
 input_scan_time=0
 alone -O2 -I/contract $([ "$input_scan_time" = 0 ] || echo -DINPUT_SCAN_TIME) \
     $([[ ${BIRD_ALPHA_PARTS:-} != 1 ]] || echo -DBIRD_PARTS) \
@@ -478,7 +481,7 @@ check_session() {
 }
 check_session usr/bin/retroarch
 bash /recipe/assets.sh "$vendor"
-# The notices of what this image carries, one file a part, for Manage > System >
+# The notices of what this image carries, one file a part, for Settings > System >
 # Information > Licenses. Read by nothing else.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \

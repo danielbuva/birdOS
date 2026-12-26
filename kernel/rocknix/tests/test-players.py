@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Manage > Players (tools/system/bird-players.c, docs/PLAYERS.md): the real
+"""Settings > Profiles (tools/system/bird-players.c, docs/PLAYERS.md): the real
 program with real mounts, on a small root of its own. Nothing outside it is
 touched: it needs a private mount namespace."""
 import fcntl
 import os
 import shutil
 import subprocess
+from host_wait import process_read
 import sys
 import tempfile
 import time
@@ -190,6 +191,16 @@ def program(card):
     card.put("Bird/state/player", "2\n")
     check(card.enter() == 0 and card.who() == "2\n", "it did not recover from a stuck writer")
 
+    # A lock that can't be asked says nothing about the writer, so it counts as one that is stuck.
+    lock = card.top/"run/bird/save-writer.lock"
+    lock.unlink()
+    lock.mkdir()
+    card.put("Bird/state/player", "damaged")
+    check(card.enter() == 1 and card.who() == "-\n" and card.covered(), "changed without knowing the writer")
+    lock.rmdir()
+    card.put("Bird/state/player", "2\n")
+    check(card.enter() == 0 and card.who() == "2\n", "it did not recover from an unknown writer")
+
     # A save still on its way goes by the usual paths: its folders stay until it is there.
     for name in ("save-queue.lock", "save-writer.lock"):
         card.put("Bird/state/player", "2\n")
@@ -275,7 +286,7 @@ def stop(*_):
 signal.signal(signal.SIGTERM, stop)
 f = open(sys.argv[1], "w"); fcntl.lockf(f, fcntl.LOCK_EX); print("on", flush=True); time.sleep(60)""",
                                films, card.top/"run/bird/gone"], stdout=subprocess.PIPE)
-    writer.stdout.readline()
+    process_read(writer, writer.stdout.readline, "film writer lock ready")
     card.screen("down", "a")
     check(card.choice() == "2\n" and not list((card.top/"run/bird").glob("film-*")), f"a film waits for the next person: {card.choice()} {os.listdir(card.top/"run/bird")}")
     check((card.top/"run/bird/gone").exists() and writer.wait(2) == 0, "changed while a film was written")

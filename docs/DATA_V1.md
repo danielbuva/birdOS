@@ -1,5 +1,8 @@
 # Library and state ownership v1
 
+This page says where birdOS keeps your games, saves and settings on the card, and what an update or a change of
+emulator must never touch.
+
 ROCKNIX previously put SRAM next to a ROM and tried to put states
 under ROMS/savestates/<platform>. When the parent was absent, our first
 fresh-card launch wrote Test.state.auto to the small ext4 volume. This
@@ -52,8 +55,10 @@ checked replacement as birdArch. Unchanged sectors need no replacement.
 Keep the previous file through a failed update. A complete failed save
 can be retried with the next flush in the same process. Never replace a
 short read, broken link or concurrently replaced file. The shim can only
-protect writes the emulator submits. A failed save may still be in memory
-at exit. Use disposable copies until the handheld checks.
+protect writes the emulator submits. A complete save that the card refused
+is also kept in RAM, as any other game's, so it outlives DraStic: the menu
+says so after the game, and a power off copies it to `Bird/unsaved`.
+Use disposable copies until the handheld checks.
 
 Loading a numbered state may also replace the cartridge in memory. For
 the pinned 2.5.2.2 v14 layout, keep those bytes private until the game
@@ -84,6 +89,14 @@ writer inside each state. The frontend already uses that name:
   the battery file (mixed generations).
 - The first new resume point after an update or going back leaves the other
   build's one in a slot.
+- A battery file or a state counts as missing only when the card says so. After
+  any other answer the game tries to read it, and what can't be read is kept
+  and never replaced by an empty one.
+- A new state with an automatic number takes the place after the newest one
+  ([bird-slots.h](../tools/system/bird-slots.h)), whichever slot is chosen for
+  loading. A state asked for while another one or its picture is still being
+  written waits for it. If the folder can't be read to its end, nothing is
+  saved and the game says so.
 
 The remaining risk is a core that accepts an incompatible state without
 noticing. [state-formats.tsv](../tools/system/state-formats.tsv) lists each
@@ -400,7 +413,7 @@ Save states stay on the old card: they need the exact same emulator build.
 DraStic, PPSSPP, OpenBOR and ports keep their own layouts and are not
 imported yet.
 
-On the handheld, **Manage > Content > Saves** (launcher action 19) runs
+On the handheld, **Settings > Games > Saves** (launcher action 19) runs
 [import_screen.py](../kernel/rocknix/provision/import_screen.py) from the
 menu with no game running. It takes the library index lock, mounts each
 partition of the TF2 card read-only (`ro,noexec`, and `noload` for ext4

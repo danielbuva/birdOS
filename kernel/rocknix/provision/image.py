@@ -221,9 +221,10 @@ def stage_signed(bundle, public, seed, loader, loader_sha, start, work, data, ap
     # A new card: its first menu opens the welcome (apps/welcome/README.md).
     (data/"Bird/state/welcome").write_text("1\n")
     if "packs" in desc:
-        # card_parts.py cuts the image at these two files and the page fills
+        # card_parts.py cuts the image at these files and the page fills
         # them in (docs/CHOICES.md). Blank, the card keeps every part.
-        for name, size in ((offline.CHOICES, 4096), ("Bird/state/home-tiles", 128), ("Bird/state/language", 16)):
+        for name, size in ((offline.CHOICES, 4096), ("Bird/state/home-tiles", 128), ("Bird/state/language", 16),
+                           *((f"Bird/state/{name}", 16) for name in ("home-style", "button-layout", "button-style"))):
             (data/name).write_bytes(b" "*(size-1) + b"\n")
         # Every released menu language, for the page to leave out what isn't chosen.
         subprocess.run([sys.executable, "-B", Path(__file__).resolve().parents[3]/"generate-launcher-menu.py",

@@ -59,6 +59,12 @@ static void game_name(char *out, size_t size, const char *path)
 static const char *const month_names[] = { "JAN", "FEB", "MAR", "APR", "MAY", "JUN", "JUL", "AUG",
                                            "SEP", "OCT", "NOV", "DEC" };
 
+/* English writes the month first; the translations put the day first. */
+static bool month_first(void)
+{
+    return !strcmp(kit_word("WEEK OF %d %s %d"), "WEEK OF %d %s %d");
+}
+
 static void date_text(char *out, size_t size, long long when)
 {
     if (when < PLAUSIBLE) {
@@ -66,7 +72,11 @@ static void date_text(char *out, size_t size, long long when)
         return;
     }
     int date = date_of(when, NULL);
-    snprintf(out, size, "%d %s %d", date % 100, kit_word(month_names[date / 100 % 100 - 1]), date / 10000);
+    const char *month = kit_word(month_names[date / 100 % 100 - 1]);
+    if (month_first())
+        snprintf(out, size, "%s %d, %d", month, date % 100, date / 10000);
+    else
+        snprintf(out, size, "%d %s %d", date % 100, month, date / 10000);
 }
 
 static void period_text(char *out, size_t size, int start, enum by by)
@@ -75,8 +85,13 @@ static void period_text(char *out, size_t size, int start, enum by by)
     const char *month = kit_word(month_names[start / 100 % 100 - 1]);
     if (by == BY_MONTH)
         snprintf(out, size, "%s %d", month, start / 10000);
+    else if (by == BY_WEEK && month_first())
+        snprintf(out, size, "WEEK OF %s %d, %d", month, start % 100, start / 10000);
     else if (by == BY_WEEK)
         snprintf(out, size, kit_word("WEEK OF %d %s %d"), start % 100, month, start / 10000);
+    else if (month_first())
+        snprintf(out, size, "%s, %s %d, %d", days[day_tm(day_number(start)).tm_wday], month, start % 100,
+                 start / 10000);
     else
         snprintf(out, size, "%s %d %s %d", kit_word(days[day_tm(day_number(start)).tm_wday]), start % 100,
                  month, start / 10000);
@@ -186,7 +201,7 @@ static void details(const char *path)
     duration(text, sizeof(text), t->total);
     fact(x, &y, "PLAYED", text);
     snprintf(text, sizeof(text), "%ld", t->sessions);
-    fact(x, &y, "TIMES", text);
+    fact(x, &y, "TIMES PLAYED", text);
     duration(text, sizeof(text), t->sessions ? t->total / t->sessions : 0);
     fact(x, &y, "ON AVERAGE", text);
     date_text(text, sizeof(text), t->first);
@@ -371,7 +386,7 @@ static void draw_card(int which, bool so_far)
         centered(x + 100, 310, 2, KIT_QUIET, value);
     }
 
-    snprintf(text, sizeof(text), kit_word("MOSTLY %s.  %d NEW.  LONGEST RUN OF DAYS: %d."), y.system,
+    snprintf(text, sizeof(text), kit_word("MOST PLAYED: %s.  %d NEW.  LONGEST STREAK: %d DAYS."), y.system,
              y.new_games, y.streak);
     centered(360, 338, 2, KIT_TEXT, text);
 
@@ -502,9 +517,9 @@ static void show_time(void)
             bool so_far = now_epoch >= PLAUSIBLE && date_of(now_epoch, NULL) / 10000 == found[at] &&
                           date_of(now_epoch, NULL) % 10000 < 1231;
             if (save_card(found[at], so_far))
-                kit_message("SAVED", "IT IS IN PHOTOS, IN MY YEAR. FILE SHARING CAN SEND IT ON.");
+                kit_message("SAVED", "IT'S IN PHOTOS UNDER MY YEAR. SEND IT WITH FILE SHARING.");
             else
-                kit_message("NOT SAVED", "THE CARD COULD NOT TAKE IT.");
+                kit_message("NOT SAVED", "COULDN'T WRITE TO THE CARD.");
             moved = false;
         } else
             continue;
@@ -568,7 +583,7 @@ static const char *setting_value(void *data, int i)
         snprintf(text[i], sizeof(text[i]), "%02d:%02d", set.morning / 60, set.morning % 60);
         break;
     case AT_LIMIT:
-        return set.sleep ? "SLEEP" : "TELL ME";
+        return set.sleep ? "SLEEP" : "REMIND ONLY";
     case CODE:
         return *set.code ? "SET" : "OFF";
     default:
@@ -609,7 +624,7 @@ static void draw_limits(struct kit_list *list)
 {
     kit_page("SCREEN LIMITS");
     kit_list_draw(list);
-    kit_status("A GAME IS NEVER CLOSED. NO SAVE IS TOUCHED.");
+    kit_status("LIMITS NEVER CLOSE A GAME OR CHANGE SAVES.");
     kit_help("LEFT RIGHT CHANGE   B BACK");
 }
 
@@ -642,13 +657,13 @@ static void show_limits(void)
                 if (!strcmp(first, second))
                     memcpy(set.code, first, sizeof(first));
                 else
-                    kit_message("NOT THE SAME", "NO CODE WAS SET.");
+                    kit_message("CODES DON'T MATCH", "NO CODE WAS SET.");
             }
         } else
             change(list.selected, step);
         if (!save_limits()) {
             set = old;
-            kit_message("NOT SAVED", "THE CARD COULD NOT TAKE IT.");
+            kit_message("NOT SAVED", "COULDN'T WRITE TO THE CARD.");
         }
         draw_limits(&list);
     }

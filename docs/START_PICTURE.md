@@ -1,6 +1,6 @@
 # A start picture of one's own
 
-**Manage > Appearance > Start picture** puts another picture behind the menu: the
+**Settings > Appearance > Menu background** puts another picture behind the menu: the
 screen of a photo, a flat dark blue, or plain black. State: tested on a computer. In no build, on no
 unit. For build 20.
 
@@ -8,9 +8,9 @@ In Photos, open a picture, press SELECT and choose **Start picture**. Then open 
 row. A takes a choice, B shows the next one: your photo, dark blue, black,
 and, once something else is chosen, the birdOS picture. The handheld restarts.
 
-Dark blue is a flat `#0A0E14`, the colour the menu fills in without a picture and our apps and other screens
-stand on (`FLAT` in [themes.py](../kernel/rocknix/provision/themes.py)). The menu's own colours stay. Unlike a
-photo it gets no darker strip behind the help line, so the screen is one colour. It goes through the same path as
+Dark blue is a flat `#0A0E14`, the color the menu fills in without a picture and our apps and other screens
+stand on (`FLAT` in [themes.py](../kernel/rocknix/provision/themes.py)). The menu's own colors stay. Unlike a
+photo it gets no darker strip behind the help line, so the screen is one color. It goes through the same path as
 a photo, so the first menu already has it, and it packs to almost nothing.
 
 ## Colors from the picture
@@ -23,7 +23,7 @@ row again and take the same photo.
   from the photo as it is, not from the plainer copy a start may show. The 12 finished colors and an 8-byte mark,
   56 bytes, follow the picture in the file the menu reads. The menu only reads them.
 * **Which colors:** the picture's main color goes to the menu, the text and the top bar, a second one that is far from
-  it to the chosen row and the label beside the list. A picture with next to no color gives greys. The charging mark
+  it to the chosen row and the label beside the list. A picture with next to no color gives grays. The charging mark
   stays green.
 * **Readable on any picture:** only the hue and its strength come from the picture. How light each color is stays
   fixed, close to birdOS's own, so the chosen row is a light bar on a dark list whatever the hues are, and nothing
@@ -44,7 +44,7 @@ in [menu-colors.js](../site/menu-colors.js), and the test compares them with the
 No more than any start through build 20. The picture is not a new step: it replaces the menu's
 own picture inside the start archive, and packed it may take 376,000 bytes (`PICTURE_ROOM`), which is what our
 own picture took until then. The quail that replaced it takes 15,491, so a start with our own picture reads
-360 KB less, about 16 ms at the 21.8 MB/s of the loader (calculated, not timed on a handheld). A photo gets fewer colours, then 2x2 or 4x4 blocks, until it fits
+360 KB less, about 16 ms at the 21.8 MB/s of the loader (calculated, not timed on a handheld). A photo gets fewer colors, then 2x2 or 4x4 blocks, until it fits
 (`PLAINER` in [themes.py](../kernel/rocknix/provision/themes.py)). A detailed
 photo can look coarse for that reason. The lines of text at the foot stay
 readable because that strip is darkened.
@@ -79,7 +79,7 @@ With a picture chosen:
 
 ## On a handheld
 
-- **SP7** Choose dark blue: one colour from edge to edge at the first picture and after a game, with no
+- **SP7** Choose dark blue: one color from edge to edge at the first picture and after a game, with no
   darker strip behind the help line.
 - **SP1** Choose a photo. After the restart it is behind the menu, the text is
   readable, and the menu after a game shows the same picture.
