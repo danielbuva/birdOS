@@ -12,23 +12,55 @@
 #define LK_RADIUS 8
 #include "../flock/kit.h"
 #include "assets.generated.h"
+#include "parts.generated.h" /* the jog wheel and the shell's screws */
 
 #define CO_GLASS 0xa9bd9aU
 #define CO_DIM 0x6d8162U
 #define CO_WHITE 0xeaf6ffU
 #define CO_PITCH 44
 
-/* The clear shell: a slant of blue with the works showing faintly through. It is
- * painted once and kept. */
+/* The clear shell: moulded blue plastic with the board faintly showing through,
+ * its rounded edges catching the light, and a gleam across the top. It is painted
+ * once and kept. */
 static void co_paint_shell(void) {
-    fk_gradient(0, 0, FW, FH, 0x6fa9ceU, 0x2a5a82U);
-    static const int gears[3][3] = {{636, 368, 54}, {96, 412, 26}, {188, 428, 16}};
-    for (int i = 0; i < 3; i++) {
-        ink_disc((float)gears[i][0], (float)gears[i][1], (float)gears[i][2], 0x7fb0d2U);
-        ink_disc((float)gears[i][0], (float)gears[i][1], (float)(gears[i][2] - 12), 0x3a719aU);
-        ink_disc((float)gears[i][0], (float)gears[i][1], (float)(gears[i][2] / 3), 0x8fbcdbU);
+    fk_gradient(0, 0, FW, FH, 0x6fa9ceU, 0x1f4a70U);
+    /* The board behind: traces, pads, a chip and the gears of the drive. */
+    for (int i = 0; i < 26; i++) {
+        int x = (i * 211 + 40) % (FW - 120) + 20, y = (i * 97 + 30) % (FH - 90) + 30;
+        int run = 40 + i * 37 % 120, drop = 16 + i * 23 % 50;
+        ink_fill(x, y, x + run, y + 3, 0x8fc4e4U, 46U);
+        fk_line(x + run, y + 1, x + run + drop, y + 1 + drop, 3, ink_mix(0x6fa9ceU, 0x8fc4e4U, 80U));
+        ink_disc((float)(x + run + drop), (float)(y + 1 + drop), 5.0f, 0x6b9fc2U);
     }
-    ink_box(24, 8, FW - 24, 20, 6, 0x9cc6e2U);
+    ink_box(560, 320, 660, 400, 4, 0x2b5576U);
+    for (int k = 0; k < 8; k++) {
+        ink_fill(550, 328 + k * 9, 560, 332 + k * 9, 0x9cbfd6U, 160U);
+        ink_fill(660, 328 + k * 9, 670, 332 + k * 9, 0x9cbfd6U, 160U);
+    }
+    static const int gears[3][3] = {{636, 368, 40}, {96, 414, 26}, {188, 430, 16}};
+    for (int i = 0; i < 3; i++) {
+        float x = (float)gears[i][0], y = (float)gears[i][1], r = (float)gears[i][2];
+        for (int t = 0; t < 14; t++) {
+            int a = t * 65536 / 14;
+            ink_disc(x + (float)fk_cos(a) * r / 32768.0f, y + (float)fk_sin(a) * r / 32768.0f, r / 7.0f,
+                     0x6c9ec0U);
+        }
+        ink_disc(x, y, r, 0x6c9ec0U);
+        ink_disc(x, y, r * 0.7f, 0x3f739aU);
+        ink_disc(x, y, r * 0.22f, 0xc6dceaU);
+    }
+    /* The moulded edge. */
+    for (int k = 0; k < 10; k++) {
+        u32 share = (u32)(10 - k) * 16U;
+        ink_fill(k, k, FW - k, k + 1, 0xffffffU, share);
+        ink_fill(k, k, k + 1, FH - k, 0xffffffU, share * 3U / 4U);
+        ink_fill(k, FH - 1 - k, FW - k, FH - k, 0x001828U, share);
+        ink_fill(FW - 1 - k, k, FW - k, FH - k, 0x001828U, share);
+    }
+    /* The gleam of the plastic. */
+    for (int y = 10; y < 46; y++) ink_fill(40, y, FW - 40, y + 1, 0xffffffU, (u32)(46 - y) * 2U);
+    fk_part(12, FH - 30, co_screw, CO_SCREW, CO_SCREW);
+    fk_part(FW - 30, FH - 30, co_screw, CO_SCREW, CO_SCREW);
 }
 
 static void co_shell(void) {
@@ -44,22 +76,30 @@ static void co_shell(void) {
 }
 
 static void co_glass(int x, int y, int w, int h) {
-    ink_box(x - 10, y - 10, x + w + 10, y + h + 10, 14, 0xc9d6deU);
+    ink_box(x - 12, y - 8, x + w + 12, y + h + 14, 16, 0x1c3f5cU);  /* its shadow in the shell */
+    ink_box(x - 11, y - 11, x + w + 11, y + h + 11, 15, 0x8ea2b2U);
+    ink_box(x - 10, y - 10, x + w + 10, y + h + 8, 14, 0xf4f8fbU);
+    ink_box(x - 8, y - 8, x + w + 8, y + h + 8, 12, 0xc3d1dcU);
+    ink_box(x - 3, y - 3, x + w + 3, y + h + 3, 8, 0x42524aU);
     ink_box(x, y, x + w, y + h, 6, CO_GLASS);
+    ink_fill(x + 2, y + 1, x + w - 2, y + 6, 0x243020U, 70U);
+    ink_fill(x + 1, y + 2, x + 5, y + h - 2, 0x243020U, 50U);
+    ink_fill(x + 6, y + h - 3, x + w - 6, y + h - 1, 0xeef8e0U, 120U);
 }
 
-/* The wheel: twelve dimples that stand where the presses have left them. */
+/* The wheel: chrome drawn at build time, and twelve dimples that stand where the
+ * presses have left them. */
 static void co_wheel(const struct fk *s, int x, int y, int r) {
-    ink_disc((float)x, (float)y, (float)r, 0xdfe8eeU);
-    ink_disc((float)x, (float)y, (float)(r * 5 / 6), 0xaebcc6U);
+    int big = r > 60, size = big ? CO_WHEEL : CO_WHEEL_SMALL;
+    fk_part(x - size / 2 + 3, y - size / 2 + 3, big ? co_wheel_face : co_wheel_small_face, size, size);
     int turn = ((int)s->sel * 256 - s->off) * 65536 / (12 * 256);
     for (int k = 0; k < 12; k++) {
         int a = turn + k * 65536 / 12;
-        ink_disc((float)(x + fk_cos(a) * (r * 2 / 3) / 32768), (float)(y + fk_sin(a) * (r * 2 / 3) / 32768), (float)(r / 15 + 1),
-                 k ? 0x7b8b97U : INK_HUE);
+        fk_part(x + fk_cos(a) * (r * 2 / 3) / 32768 - CO_DIMPLE / 2,
+                y + fk_sin(a) * (r * 2 / 3) / 32768 - CO_DIMPLE / 2, k ? co_dimple : co_dimple_lit,
+                CO_DIMPLE, CO_DIMPLE);
     }
-    ink_disc((float)x, (float)y, (float)(r * 2 / 5), 0xeef4f8U);
-    if (r > 60) (void)fk_text_c(&cormorant_note, x, y + r + 24, "JOG", CO_WHITE, 80);
+    if (big) (void)fk_text_c(&cormorant_note, x, y + r + 24, "JOG", CO_WHITE, 80);
 }
 
 static void co_status(int x, int y) {
@@ -104,7 +144,7 @@ static void co_home(const struct fk *s) {
                    ink_title(menu_node[MENU_NODE_HOME].label, words, sizeof(words)), INK_TEXT, 200);
     ink_fill(x + 10, y + 36, x + w - 10, y + 38, INK_TEXT, 256U);
     if (s->count) {
-        co_rows(s, x, y + 42, w, y + 304);
+        co_rows(s, x, y + 42, w, y + 282);
         u32 n = fk_behind(s->sel, behind, 9U), length = 0U;
         for (u32 i = 0U; i < n; i++) {
             if (length && length + 3U < sizeof(words)) words[length++] = ' ', words[length++] = ' ';
@@ -162,7 +202,7 @@ static void co_list(const struct fk *s) {
             (void)ink_text(&cormorant_note, rx + 10, ty, behind[i], INK_TEXT, room);
         if (!n) ink_icon(rx + rw / 2, 184, row.icon, 90, INK_TEXT);
     }
-    co_wheel(s, rx + rw / 2, 372, 52);
+    co_wheel(s, rx + rw / 2, 372, 50);
 }
 
 static void lk_draw(const struct fk *s) {
