@@ -661,7 +661,7 @@ awk -v table="$PAYLOAD/etc/fstab" '
 		# to be gone before anything needs them closed (early-ahead.c).
 		print "BIRD_AHEAD_PID="
 		print "if [ -x /usr/sbin/bird-ahead ]; then"
-		print "  /usr/sbin/bird-ahead /run/bird/ahead /dev/mmcblk0p1 /dev/mmcblk0p6 /dev/mmcblk0p2 &"
+		print "  /usr/sbin/bird-ahead /run/bird/ahead \"/flash/bird-releases/$bird_release\" /dev/mmcblk0p1 /dev/mmcblk0p6 /dev/mmcblk0p2 &"
 		print "  BIRD_AHEAD_PID=$!"
 		print "fi"
 		print "bird_ahead_end() {"

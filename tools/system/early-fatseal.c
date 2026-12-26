@@ -187,6 +187,17 @@ static int read_table(long fd, const u8 *map, u64 at, u32 bytes) {
     return 1;
 }
 
+/* Ask for a folder's first piece, and for what follows it on the card without a gap.
+ * Not for more than MOST_ASKED: a damaged entry may lead into a large file. */
+#define MOST_ASKED (64u << 10)
+static void ask_folder(long fd, const u8 *fat, u64 data, u32 first, u32 clusters, u32 cluster_bytes) {
+    u32 end = first;
+    if (first < 2 || first >= clusters) return;
+    do end++;
+    while (end < clusters && (end - first) * cluster_bytes < MOST_ASKED && (le32(fat + (u64)(end - 1) * 4) & 0x0fffffff) == end);
+    ask(fd, data + (u64)(first - 2) * cluster_bytes, (u64)(end - first) * cluster_bytes);
+}
+
 /* Digest of what the check depends on. Returns the seal's sector, or 0 for
  * a volume this program does not vouch for. With make, the map is made from
  * the whole table. Otherwise it comes from the seal on the card. */
@@ -236,6 +247,7 @@ static u32 measure(long fd, struct digest *d, u8 *map, int make) {
     clusters = fat_sectors * (SECTOR / 4);
     data = ((u64)reserved + 2ul * fat_sectors) * SECTOR;
     dirs[0] = le32(boot + 44);
+    ask_folder(fd, fat, data, dirs[0], clusters, cluster_bytes);
     for (dir = 0; dir < dir_count; dir++) {
         u32 cluster = dirs[dir], steps = 0;
         int end = 0;
@@ -256,7 +268,7 @@ static u32 measure(long fd, struct digest *d, u8 *map, int make) {
                 dirs[dir_count++] = next;
                 /* It is read soon. The card can fetch it while this folder is looked through,
                  * and folders that lie side by side come in one read. */
-                if (next >= 2 && next < clusters) ask(fd, data + (u64)(next - 2) * cluster_bytes, cluster_bytes);
+                ask_folder(fd, fat, data, next, clusters, cluster_bytes);
             }
             /* A page that was not read holds zeros here, which ends in a full check. */
             cluster = le32(fat + (u64)cluster * 4) & 0x0fffffff;

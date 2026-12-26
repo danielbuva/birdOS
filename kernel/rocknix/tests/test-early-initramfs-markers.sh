@@ -362,10 +362,11 @@ sed -n '/^BIRD_AHEAD_PID=$/,/^}/p' "$PAYLOAD/init" | sed 's|/usr/sbin/bird-ahead
     printf '#!/bin/sh\necho "$*" >"$PAYLOAD/ahead-args"\nexec sleep 60\n' >"$PAYLOAD/ahead"
     chmod +x "$PAYLOAD/ahead"
     export PAYLOAD
+    bird_release='a release' # Linux hands the start line's words to /init.
     . "$PAYLOAD/reader"
     READER=$BIRD_AHEAD_PID
     while [ ! -s "$PAYLOAD/ahead-args" ]; do sleep 0.05; done
-    [ "$(cat "$PAYLOAD/ahead-args")" = '/run/bird/ahead /dev/mmcblk0p1 /dev/mmcblk0p6 /dev/mmcblk0p2' ] &&
+    [ "$(cat "$PAYLOAD/ahead-args")" = '/run/bird/ahead /flash/bird-releases/a release /dev/mmcblk0p1 /dev/mmcblk0p6 /dev/mmcblk0p2' ] &&
         kill -0 "$READER" || fail 'the reader ahead was not started'
     bird_ahead_end
     [ -z "$BIRD_AHEAD_PID" ] && ! kill -0 "$READER" 2>/dev/null || fail 'the reader ahead outlived its end'

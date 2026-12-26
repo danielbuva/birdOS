@@ -1,7 +1,7 @@
 /*
  * Read what the first checks and the first two mounts need, while the card is still idle.
  *
- *   bird-ahead MARK BIRD DATA...
+ *   bird-ahead MARK RELEASE BIRD DATA...
  *
  * Between the menu and /storage Linux reads about a hundred small pieces, one
  * after the other, and each waits for the card on its own, about 0.3 ms on A.
@@ -11,10 +11,14 @@
  * And the card has nothing to do for about 15 ms after the menu, while /init
  * gets ready.
  *
+ * Then the check of the release waits for its files, the largest read on the
+ * way, and the card is idle again while the shell reads its scripts.
+ *
  * So /init starts this beside itself, right after the menu. It reads what
  * fsck.vfat will read (the same function), then what the exFAT mount and the
  * way to SYSTEM read, and keeps both partitions open, so that all of it is
- * still in memory when the real readers come. It judges nothing, writes
+ * still in memory when the real readers come. When /init has mounted BIRD, it
+ * asks for the files in RELEASE, the release's folder there. It judges nothing, writes
  * nothing and mounts nothing. Each reader still checks what it gets, and a
  * start without this program is only slower.
  *
@@ -26,7 +30,7 @@
  *
  * It ends when /init stops it: when both are mounted, or before card mode and
  * before the first start makes the data partition larger, which need the
- * partitions closed. After WAIT seconds it ends by itself. The first DATA
+ * partitions closed. WAIT seconds after its last step it ends by itself. The first DATA
  * that is there counts. Of a partition that isn't exFAT only the start is read.
  * Exit status: 0, 1 when a partition or MARK could not be opened.
  * Freestanding AArch64 Linux.
@@ -39,12 +43,22 @@
 #define TRIES 40                /* for a card that answers later than /init starts */
 #define FIRST 4096u             /* of a folder: 40 to 60 names */
 #define MOST_MAP (1u << 20)     /* of the map of free space */
+#define MOST_FILE (1u << 20)
+#define PIECE (128u << 10)      /* Linux may cut a longer request short. */
+
+/* What the check of the release reads, in its order (bird-release-verify.c). */
+static const char *const files[] = { ".complete", "deploy-manifest.tsv", "post-flash.sh", "mount-storage.sh", "bird.sqfs" };
 
 #ifdef EARLY_FATSEAL_HOST
 #include <stdio.h>
 static int small_blocks(long fd) { (void)fd; return 1; }
 static int mark(const char *path) { return open(path, O_WRONLY | O_CREAT | O_CLOEXEC, 0600) >= 0; }
 static void stay(void) {}
+static long mounts(void) { return 0; }
+static int another(long fd) { (void)fd; return 0; }
+static long inside_of(long folder, const char *name) { return openat((int)folder, name, O_RDONLY | O_CLOEXEC); }
+static long folder_at(const char *path) { return open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC); }
+static long length(long fd) { return lseek((int)fd, 0, SEEK_END); }
 static void moment(void) { usleep(500); }
 #else
 static int small_blocks(long fd) {
@@ -53,12 +67,22 @@ static int small_blocks(long fd) {
 }
 /* O_WRONLY | O_CREAT | O_CLOEXEC */
 static int mark(const char *path) { return syscall6(56, -100, (long)path, 02000101, 0600, 0) >= 0; }
-static void rest(long seconds, long nanoseconds) {
+struct pollfd { int fd; short events, revents; };
+static long rest(struct pollfd *what, long seconds, long nanoseconds) {
     long limit[2] = { seconds, nanoseconds };
-    syscall6(73, 0, 0, (long)limit, 0, 0); /* ppoll */
+    return syscall6(73, (long)what, what != 0, (long)limit, 0, 0); /* ppoll */
 }
-static void stay(void) { rest(WAIT, 0); }
-static void moment(void) { rest(0, 500000); }
+static void stay(void) { rest(0, WAIT, 0); }
+static void moment(void) { rest(0, 0, 500000); }
+static long mounts(void) { return sys_open("/proc/self/mounts", 0); }
+/* Wait until something is mounted. POLLPRI is Linux's sign for that. No after WAIT seconds. */
+static int another(long fd) {
+    struct pollfd one = { (int)fd, 2, 0 };
+    return rest(&one, WAIT, 0) > 0;
+}
+static long inside_of(long folder, const char *name) { return syscall6(56, folder, (long)name, 02000000, 0, 0); }
+static long folder_at(const char *path) { return syscall6(56, -100, (long)path, 02040000, 0, 0); }
+static long length(long fd) { return syscall6(62, fd, 0, 2, 0, 0); } /* lseek to the end */
 #endif
 
 struct exfat { u64 heap; u32 cluster, count; };
@@ -120,17 +144,36 @@ static void exfat(long fd) {
     if (root) folder(fd, &v, root, "", 0);
 }
 
+/* Ask for the files the release check reads. BIRD is mounted by /init in its own time. */
+static void release(const char *path) {
+    long table = mounts(), folder;
+    u32 i, more = 8; /* mounts at most: BIRD is the first */
+    if (table < 0) return;
+    while ((folder = folder_at(path)) < 0)
+        if (!more-- || !another(table)) break;
+    for (i = 0; folder >= 0 && i < sizeof files / sizeof *files; i++) {
+        long fd = inside_of(folder, files[i]), size, at;
+        if (fd < 0) continue;
+        size = length(fd);
+        for (at = 0; at < size && at < (long)MOST_FILE; at += PIECE) ask(fd, (u64)at, PIECE);
+        sys_close(fd);
+    }
+    if (folder >= 0) sys_close(folder);
+    sys_close(table);
+}
+
 static int ahead(int argc, char **argv) {
     struct digest d;
     u8 map[MAP_BYTES];
     long bird = -1, data = -1;
     int i;
-    if (argc < 4) return 1;
-    for (i = 0; i < TRIES && (bird = sys_open(argv[2], 0)) < 0; i++) moment();
-    for (i = 3; i < argc && data < 0; i++) data = sys_open(argv[i], 0);
+    if (argc < 5) return 1;
+    for (i = 0; i < TRIES && (bird = sys_open(argv[3], 0)) < 0; i++) moment();
+    for (i = 4; i < argc && data < 0; i++) data = sys_open(argv[i], 0);
     if (bird < 0 || data < 0 || !small_blocks(bird) || !small_blocks(data) || !mark(argv[1])) return 1;
     measure(bird, &d, map, 0);
     exfat(data);
+    release(argv[2]);
     stay();
     return 0;
 }

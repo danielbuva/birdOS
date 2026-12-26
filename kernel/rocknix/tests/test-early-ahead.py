@@ -90,6 +90,14 @@ run("mformat", "-i", bird, "-C", "-T", 262144, "-F", "-c", "2", "-v", "BIRD", ":
 folders = ["::a", "::a/b", "::a/b/c", "::d", "::bird-releases"] + [f"::d/{i}" for i in range(20)]
 run("mmd", "-i", bird, *folders)
 run("mcopy", "-i", bird, tmp / "file", "::a/b/c/a-long-name.bin")
+# Files without contents take no place, so this folder's own pieces lie in one row.
+(tmp / "none").mkdir()
+for i in range(150):
+    (tmp / "none" / f"a name that needs three entries {i}").touch()
+run("mcopy", "-s", "-i", bird, tmp / "none", "::many")
+folders.append("::many")
+(tmp / "large").write_bytes(os.urandom(300000))
+run("mcopy", "-i", bird, tmp / "large", "::LARGE")
 run(tmp / "fsck.vfat", "-p", "-a", bird, stdout=subprocess.DEVNULL)
 
 # exFAT with what the way to SYSTEM needs. Clusters of 4 KiB, 1,000 of them.
@@ -125,6 +133,13 @@ def exfat(root=5):
     return bytes(body)
 
 
+# The release's folder, as it stands on BIRD once /init has mounted it.
+release = tmp / "release"
+release.mkdir()
+FILES = {".complete": 65, "deploy-manifest.tsv": 7944, "post-flash.sh": 15245, "mount-storage.sh": 2708, "bird.sqfs": 300001}
+for name, size in dict(FILES, KERNEL=5000).items():
+    (release / name).write_bytes(bytes(size))
+
 data = tmp / "data"
 data.write_bytes(exfat())
 
@@ -137,24 +152,25 @@ def watch(*command, status=0):
 
 before = bird.read_bytes(), data.read_bytes()
 real = watch(tmp / "fsck.vfat", "-p", "-a", bird)
-seen = watch(tmp / "ahead", tmp / "mark1", bird, tmp / "nothing", data)
+seen = watch(tmp / "ahead", tmp / "mark1", release, bird, tmp / "nothing", data)
 assert (bird.read_bytes(), data.read_bytes()) == before and (tmp / "mark1").read_bytes() == b""
 # Opened for reading only, and the mark comes before the first byte.
-assert [x[1] for x in seen if x[0] == "open"] == [os.O_RDONLY]*3
+assert [x[1] for x in seen if x[0] == "open"] == [os.O_RDONLY]*4
 assert [x[0] for x in seen][:4] == ["open", "open", "open", "mark"] and sum(x[0] == "mark" for x in seen) == 1
 one, two = bird.stat().st_ino, data.stat().st_ino
 # BIRD: what the check reads, in its order. The check itself then compares the seal once more.
 same = [x for x in seen if x[1] == one and x[0] in ("read", "ask")]
 check = [x for x in real if x[1] == one and x[0] in ("read", "ask")]
 assert len(same) > 60 and check[:len(same)] == same and len(check) - len(same) == 1, (len(same), len(check))
-# Every folder was asked for before it was read, but the root folder.
-asked, unasked = set(), []
+# Every piece of a folder was asked for before it was read, one after the other in one request.
+first, asked = (32 + 2*struct.unpack_from("<I", before[0], 36)[0])*512, []
 for what, _, where, size in same:
     if what == "ask":
-        asked.add(where)
-    elif where >= (32 + 2*struct.unpack_from("<I", before[0], 36)[0])*512 and where not in asked:
-        unasked.append(where)
-assert len(asked) == len(folders) and len(unasked) == 1
+        assert size <= 65536
+        asked.append((where, where+size))
+    elif where >= first:
+        assert any(x <= where and where+size <= y for x, y in asked), where
+assert len(asked) == len(folders) + 1 and sorted(y-x for x, y in asked)[-1] > 14000
 # The data partition: all that the mount and the way to SYSTEM read.
 got = [(where, where+size) for what, inode, where, size in seen if inode == two]
 
@@ -168,17 +184,34 @@ need = [(0, 12*512), (TABLE*512, TABLE*512 + 512), (heap(5), heap(5) + 512), (he
 for a, b in need:
     assert any(x <= a and b <= y for x, y in got), (a, b, got)
 assert not any(x < heap(50) + 1 and y > heap(50) or y > heap(41) for x, y in got)       # no file, nothing else
+# The release: its files that the check reads, whole, in its order, and no other.
+places = {(release / x).stat().st_ino: x for x in FILES}
+wanted = [(places[x[1]], x[2], x[3]) for x in seen if x[1] in places]
+assert list(dict.fromkeys(x[0] for x in wanted)) == list(FILES) and all(x[0] == "ask" for x in seen if x[1] in places)
+for name, size in FILES.items():
+    mine = [x[1:] for x in wanted if x[0] == name]
+    assert mine[0][0] == 0 and all(a+n == b for (a, n), (b, _) in zip(mine, mine[1:])) and sum(mine[-1]) >= size
+assert (release / "KERNEL").stat().st_ino not in {x[1] for x in seen}
+assert [x for x in seen if x[1] in (one, two)] == [x for x in watch(tmp / "ahead", tmp / "mark5", tmp / "no-release", bird, data) if x[1] in (one, two)]
 print(f"ok - {len(same)} reads and requests like the check's own, {len(got)} for the exFAT mount, nothing written")
 
 # Without a card it gives up soon, without a mark, and /init goes on alone.
 for args in ((bird,), (tmp / "nothing", data), (bird, tmp / "nothing")):
-    assert not [x for x in watch(tmp / "ahead", tmp / "mark2", *args, status=1) if x[0] == "mark"]
+    assert not [x for x in watch(tmp / "ahead", tmp / "mark2", release, *args, status=1) if x[0] == "mark"]
 assert not (tmp / "mark2").exists()
 
 # Another file system on the second partition: a look at its start, no more.
 (tmp / "other").write_bytes(os.urandom(1 << 20))
-other = [x for x in watch(tmp / "ahead", tmp / "mark3", bird, tmp / "other") if x[1] == (tmp / "other").stat().st_ino]
+other = [x for x in watch(tmp / "ahead", tmp / "mark3", release, bird, tmp / "other") if x[1] == (tmp / "other").stat().st_ino]
 assert [x[0] for x in other] == ["ask", "read"] and all(where + size <= 12*512 for _, _, where, size in other)
+
+# A file's entry that says it is a folder: not the whole file is fetched for it.
+wrong = bytearray(before[0])
+at = wrong.index(b"LARGE      ", first)
+wrong[at+11] = 0x10
+(tmp / "wrong").write_bytes(wrong)
+sizes = [x[3] for x in watch(tmp / "ahead", tmp / "mark6", release, tmp / "wrong", data) if x[0] == "ask" and x[1] == (tmp / "wrong").stat().st_ino]
+assert max(sizes) == 65536
 
 rng = random.Random(20261226)
 fat = struct.unpack_from("<I", before[0], 36)[0]
@@ -193,7 +226,7 @@ for turn in range(150):
         del pair[turn // 10 % 2][rng.randrange(1, 200000):]
     for body, name in zip(pair, ("bad1", "bad2")):
         (tmp / name).write_bytes(body)
-    done = run(checked, tmp / "mark4", tmp / "bad1", tmp / "bad2", check=False, capture_output=True, text=True, timeout=30)
+    done = run(checked, tmp / "mark4", release, tmp / "bad1", tmp / "bad2", check=False, capture_output=True, text=True, timeout=30)
     assert done.returncode == 0, (turn, done.stderr[-2000:])
     assert (tmp / "bad1").read_bytes() == pair[0] and (tmp / "bad2").read_bytes() == pair[1]
 print("ok - 150 damaged pairs of volumes, none changed")
@@ -202,7 +235,8 @@ print("ok - 150 damaged pairs of volumes, none changed")
 source = (ROOT / "tools/system/early-ahead.c").read_text()
 body = source[source.index("static int ahead(int argc"):]
 assert body.index("small_blocks(bird)") < body.index("small_blocks(data)") < body.index("mark(argv[1])") < \
-    body.index("measure(bird") < body.index("exfat(data)") < body.index("stay()")
+    body.index("measure(bird") < body.index("exfat(data)") < \
+    body.index("release(argv[2])") < body.index("stay()")
 recipe = (ROOT / "tools/system/early.sh").read_text()
 assert re.search(r"^early_ahead=[01]$", recipe, re.M) and recipe.count("early-ahead.c") == 1
 shutil.rmtree(tmp)
