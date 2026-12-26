@@ -370,9 +370,13 @@ held_core=0
 # sooner (medians of 8), every device as before. The watchdog's driver stays in line: a trial
 # from memory can't try it.
 drivers_beside=1
+# The graphics chip too. It is card0 and the display card1 whoever comes first (boot-order.patch).
+# Off until A has run it; driver_async_probe= with this list tries it on any kernel.
+graphics_beside=0
 if [ "$drivers_beside" = 1 ]; then
     beside=sun50i-h616-pinctrl,sun6i-dma,armv8-pmu,sun8i-ce,axp20x-adc,sun8i-thermal
     beside+=,sunxi-mmc,panel-mipi,spi_gpio,sun50i-de2-bus,sunxi-de2-clks
+    [ "$graphics_beside" = 0 ] || beside+=,panfrost
     sed -i "s/^static char async_probe_drv_names\[ASYNC_DRV_NAMES_MAX_LEN\];$/static char async_probe_drv_names[ASYNC_DRV_NAMES_MAX_LEN] = \"$beside\";/" \
         drivers/base/dd.c
     grep -q "^static char async_probe_drv_names.*\"$beside\";$" drivers/base/dd.c

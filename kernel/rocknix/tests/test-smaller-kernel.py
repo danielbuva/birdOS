@@ -34,6 +34,10 @@ for switch, (name, files) in PATCHES.items():
 assert re.findall(r"^boot_waits=(.*)$", RECIPE, re.M) == ["0"], "a test kernel's log, in no build"
 order = [RECIPE.index(f"/{name}.patch") for name in ("driver-match", "sysfs-activate", "boot-order", "nodes-beside", "start-names")]
 assert order == sorted(order), "the patches build on each other"
+# The graphics chip goes on the list of drivers that start side by side, and only with that list.
+assert "\ngraphics_beside=0\n" in RECIPE
+beside = RECIPE.split('if [ "$drivers_beside" = 1 ]; then', 1)[1].split("\nfi\n", 1)[0]
+assert '[ "$graphics_beside" = 0 ] || beside+=,panfrost\n' in beside and beside.index("panfrost") < beside.index("sed -i")
 # Both would move the files of the device tree.
 step = RECIPE.split('if [ "$files_later" = 1 ]; then', 1)[1].split("\nfi\n", 1)[0]
 assert '[ "$tree_files_late" = 0 ] || {' in step and "exit 1" in step and "/files-later.patch" in step

@@ -31,6 +31,7 @@ A: use them to compare two variants, not as a forecast.
 | 13 | Files in `/dev` beside the start. **Written, off** (`nodes_beside=1`) | 1.3 ms (E) | Low | As above | [Below](#files-in-dev) |
 | 14 | No error line for a driver that is only early. **Written, off** (`quiet_retry=1`) | 6 ms (E, from a gap measured in 42 starts) | Low | As above | [Below](#a-line-on-the-serial-port) |
 | 15 | Drivers that missed the pin controller tried again at once, on another core. **Written, off** (`retry_early=1`) | 8 ms (E) | Medium: driver order | As above | [Below](#drivers-that-are-tried-twice) |
+| 16 | The graphics chip starts beside the others. **Written, off** (`graphics_beside=1`) | 4 ms (E) | Low | As above | [Below](#drivers-that-are-tried-twice) |
 
 Rows 3, 4 and 7 overlap a little and row 2 shares memory bandwidth with the
 rest, so the sum is not exact: about 35 ms without row 2 and 45 to 50 with it
@@ -379,7 +380,14 @@ USB, the light and the speed control all start at the very end, one after anothe
 - **Until nothing more starts.** The wait at the end used to be two rounds. Now it goes on until a whole round has started nothing.
 
 **Tested with random delays:** a test kernel holds back every driver by up to 40 ms and puts one in eight off once more, the same delays with and without the patch, and
-compares the numbers and drivers of all devices.
+compares the numbers and drivers of all devices. 54 of 60 delays gave the same devices, and the other six hang with and without the patch, so early that the delay itself
+is the reason. At three bus speeds every number stays. In the emulator `/init` runs 92 of 965 emulated ms sooner, which rank two kernels and are no forecast for A.
+
+`graphics_beside` starts the graphics chip's driver beside the others too, another 45 emulated ms. It passes the same tests (41 of 45 delays the same, four hang
+in both). Any kernel can try it with `driver_async_probe=` and the list in [kernel.sh](../tools/system/kernel.sh) plus `panfrost`.
+
+**Three kinds of numbers change from start to start,** since build 20 and not because of these switches: `/sys/class/hwmon/hwmonN`, `regulator.N` and `wakeupN`. Nothing
+of ours uses them. Find a sensor by its device, not by its number.
 
 ## Two serial ports, one name
 
