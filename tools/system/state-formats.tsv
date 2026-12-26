@@ -2,6 +2,9 @@
 # The number is part of the folder under States. An update keeps it while the old and
 # new core can each load or refuse the other's states. See docs/DATA_V1.md.
 # 1 is the starting point of 2026-12-22, not the result of a test.
+# 2026-12-26, the added cores, numbers kept: eight got a corrected sum for the same commits (the
+# archives equal their commits file for file, only the folder name inside differed). onscripter's
+# libretro-common moved to the commit its makers pin; it has no save states. None was in a card's build.
 81	1	-	e1c0eb176a2b22e5c6166e4643840951137d1242a6f1010cc27391da046af71d
 a5200	1	-	20b8a29e140a6610942d1e6adcbed8ddec3f4738859df53da7e910bb30d01fe7
 arq_gba	1	arqgba-crc.patch,arqgba-arrive.patch,arqgba-states.patch,arqgba-sound.patch	f8b80fde5a76ec579b55ad57baf953d6dbf3ea3eff6429e388ded31a43608e79
@@ -57,17 +60,17 @@ vice_x64	1	vice-load.patch	aedc771c8c8a64e4882418a22f8c5a1583352f08698dad46209e3
 vircon32	1	-	b0b70b7178c8d2fa919a7dffed0b0827b4163b35ae924fc3d10bb8f58e608d28
 wasm4	1	-	88e9d8fa70770b34105421ad1090f8ecf2fd63e7039f260ae7400ebe0d3a6ceb
 yabasanshiro	1	saturn-sound.patch,saturn-state.patch,saturn-wait-loop.patch,saturn-sh2.patch,saturn-draw.patch	ef2d74825ab2e2ab3b6f97cf32e4d9257c12f69aa77394d7224d333ad20d3f8d
-quasi88	1	-	6181b6e5347659f1c3af0f472852fc1f0a39ea3fd295ca772afd878d461f7568
-x1	1	-	da63d7254e6007806bd44ea4ba934b34b22bd874883f05599ef6bab55e7672be
-np2kai	1	np2kai-adpcm.patch	e1be3af72187a8b7c77d752a9950a996fae7bb663df4a2a3434d4c3b2983957b
-opera	1	-	faa46018910730f06862970a4e97424f65e131ab7e84cb07b50bd1d63c79166d
-nano_j2me	1	-	1e3e0f5130d7477fae726d1830004973e62769bfa5b13376de06c7d9e7ed9b51
+quasi88	1	-	703b67f2ef22b2b87d7c4eb72e45d9e09584b498ec80102eca11ee5292059429
+x1	1	-	e017119e09245e468f1bc4f7230cca41ccacbbbc22ee78c523083789b8c2cea1
+np2kai	1	np2kai-adpcm.patch	054dc35e59aa37699e548e286d3b9453f83d06cafd55d08b6a5f8a3385f4eeb0
+opera	1	-	3af3329c2093fd1093369c7c491afa77174bafc87d531df7b22d92b6e9e1a095
+nano_j2me	1	-	28634ce0ef231b2a6ab08be7041c6c20b65bfc9161b0f663c4b94558d198fca8
 vice_xvic	1	vice-load.patch	03f045aa3768541282eeb30ac6f757054c53c8972bd10e2bf428a99c25fa302e
 vice_xplus4	1	vice-load.patch	cbd980eff393730d9faef3ae1d8e7eed553939f47721f5f3011a9006e0dd1f66
 vice_x128	1	vice-load.patch,vice-crop.patch	6e8a1558527886c25400788eb4efc5bee916f2b29254fb9c7a2079e404b40693
 vice_xpet	1	vice-load.patch	0e2955a7befd0358bece9255b4cbf862e57dfcc0af7cd1ec6907bfea30712c9a
-ecwolf	1	ecwolf-marker.patch	cf0dbed0446ca232f64b4089c3342ac20c67b8707bbb7eecfeed295354ddb18b
-cannonball	1	-	3d68de53446c4a9ceb6e3d714d49db7aca3ad41e6c0d006cfe8c485b38747795
-onscripter	1	-	015e1cb86c41f339e80f3b5c1128c1722fb5e777e9f897a49a754631bd1fb530
-applewin	1	applewin-roms.patch	e15dcc52985860eac3c5d5ed055487cdcf6891803e2b8e37b121a8e49a1e9776
+ecwolf	1	ecwolf-marker.patch	862d7b305d7c2964b8edb1fe4bdd63cb775672378f698f9f6efabaf19de31a2b
+cannonball	1	-	8325cb2a1a81e5dea63316cb21213371f123e037900ec4d399f832711c6a584e
+onscripter	1	-	8f503a05bb8ed8e49161a7990c45dbb3d7c96b70acf93f5bbb5755c77291e412
+applewin	1	applewin-roms.patch	3d1f432b9b6f4e83c8619d292f1f6ae93b6b78480c5780daebd94f36cb1d3aad
 hypseushw	1	hypseushw.patch	b7894ee32eaa5036e7bd0dcc99776906c9bb1654ee74a74fb3ec00b634427a2c
