@@ -644,7 +644,12 @@ def use(flash, data, release, theme, work, *, folder=mounted):
     name_start(plain.replace(ours, f"/{u.THEMES}/{release}/{name}.cpio.gz".encode()), flash, work)
     u.require(chosen(flash) == (theme, number) and u.selected(flash/u.SELECTOR) == release, "the choice failed")
     u.tidy(flash)
-    keep_sounds(data, work, package, app)
+    if theme == MADE:
+        # A made theme brings its sounds beside its two files. The menu that
+        # draws it is Plumage's, and says so.
+        keep_sounds(data, work, data/f"Bird/app-files/{MADE_APP}", OWN_APP)
+    else:
+        keep_sounds(data, work, package, app)
 
 
 def leave(flash, data, release, work):

@@ -558,6 +558,12 @@ class Themes(console.Handheld):
         self.assertEqual((theme, number), (t.MADE, t.installed(self.data, t.MADE)))
         self.assertEqual(self.in_the_start()["start.bird"], made)
         self.assertNotEqual(number, t.installed(self.data, t.OWN))
+        # Its sounds lie beside its files, and are kept under the name its menu says.
+        wav = b"RIFF" + (36+960).to_bytes(4, "little") + b"WAVEfmt " + t.struct.pack("<IHHIIHH", 16, 1, 1, 48000, 96000, 2, 16) + b"data" + (960).to_bytes(4, "little") + b"\x10\x00"*480
+        put(self.data, f"Bird/app-files/{t.MADE_APP}/sounds/move.wav", wav)
+        put(self.data, t.MADE_FILE, made[::-1])
+        self.assertEqual(self.choose(True, argv=(t.MADE_APP,))[0], 0)
+        self.assertEqual((self.data/"Bird/state"/t.SOUND_FILE).read_bytes()[:16], b"BSOUNDS1plumage\0")
         # A crash of it gives the start our menu back, like a converted one.
         self.assertEqual(self.choose(argv=("failed",))[0], 0)
         self.assertIsNone(self.started())
