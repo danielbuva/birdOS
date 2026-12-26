@@ -38,7 +38,7 @@ A, a restart with loader next-b, ms from the chip's counter. The power key's hol
 Build 19 on A, started from memory, medians of eight (M): usable menu 100 ms of Linux's clock, applications ready 420,
 but a game chosen early waits until 595, when the menu's shell has adopted the menu. "Everything written" starts the
 game beside that shell. The last row rests on 779 ms from a press as the read begins (M, A, build 15, [first game's read](SD_CARD.md#needs-c)).
-Build 20's [lean start](GAMING_STACK.md#what-a-retroarch-start-leaves-out) and code order have no time from a unit.
+Build 20's [lean start](EMULATORS.md#what-a-retroarch-start-leaves-out) and code order have no time from a unit.
 "Everything written" adds the start-up cuts for applications ready ([audit](BOOT_AUDIT.md)), the game started beside the shell, and the read ahead below.
 Someone who presses a second or more after applications are ready gets the picture about 0.3 s after the press.
 
@@ -96,7 +96,7 @@ From the A press to the game's first own picture, ms (M).
 
 **Here the card is not the largest piece for a light game.** A second start reads nothing, and the emulator read ahead
 leaves a Game Boy game 46 ms from it. What is largest is RetroArch setting itself up (the last row; build 20's
-[lean start](GAMING_STACK.md#what-a-retroarch-start-leaves-out) cuts at it and has no time yet). For a larger game not
+[lean start](EMULATORS.md#what-a-retroarch-start-leaves-out) cuts at it and has no time yet). For a larger game not
 played last, the card returns: reading the game costs SNES about 290 ms and N64 about 440. "After another game" has no
 run of its own; it should match the row "a minute later" or be a little under it (E). C's split run times both again on
 build 20. When the one-pass read has a number, late sound and the early first game are tried

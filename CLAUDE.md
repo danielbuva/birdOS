@@ -170,7 +170,7 @@ only what the task needs:
 | Bluetooth switch, pairing and controllers | [BLUETOOTH](docs/BLUETOOTH.md) |
 | Wi-Fi: Manage > Network > Wi-Fi, saved networks, the network stack | [WIFI](docs/WIFI.md) |
 | How birdOS itself should play games: menu, game, sound and saves as one design (proposal) | [PLAYING_GAMES](docs/PLAYING_GAMES.md) |
-| Play-time tuning, profiles and power modes | [gaming stack](docs/GAMING_STACK.md) |
+| Play-time tuning, power modes, how play is measured; what is changed in each emulator; Saturn | [gaming stack](docs/GAMING_STACK.md), [emulators](docs/EMULATORS.md), [Saturn](docs/SATURN.md) |
 | The small player for light consoles (off): what it lacks, its tests | [player](apps/player/README.md) |
 | Threads in play: cores, priority, what wakes them | [SCHEDULING](docs/SCHEDULING.md) |
 | One press from the button to the picture and the sound: every stage, what can go, ranked, and the film that would settle it | [PRESS_PATH](docs/PRESS_PATH.md) |
