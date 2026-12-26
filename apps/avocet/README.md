@@ -14,7 +14,10 @@ handheld. The grid is painted once and copied.
 
 | What | Million instructions |
 | --- | --- |
-| A frame composed, on average over the look's frames | 1.6 |
+| A frame composed, on average over the look's frames | 2.4 (1.6 before it was finished) |
+| Everything up to the first picture at rest | about 11 (7) |
+
+The early-start program packs to 194 KB (191 before); memory set aside for kept drawings: no change.
 
 ## Where things are
 

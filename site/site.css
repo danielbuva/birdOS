@@ -192,7 +192,7 @@ summary::-webkit-details-marker { display: none; }
 #tiles small { display: block; font-size: .8125rem; color: var(--soft); }
 #tiles .off b { color: var(--soft); font-weight: 400; }
 .grip { flex: none; width: 2.25rem; height: 3rem; padding: 1rem .875rem 1rem .375rem; cursor: grab; touch-action: none; background: repeating-linear-gradient(var(--soft) 0 .125rem, transparent .125rem .4375rem) content-box; }
-#tiles button { flex: none; width: 3rem; height: 3rem; border: 0; border-radius: 1rem; font-size: 1.25rem; }
+#tiles button { flex: none; width: 2.75rem; height: 3rem; border: 0; border-radius: 1rem; font-size: 1.25rem; }
 #tiles button:disabled { opacity: .35; }
 
 #poster { width: 100%; max-width: 20rem; height: auto; margin: 0 auto; border-radius: 1.75rem; display: block; }
