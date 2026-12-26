@@ -69,7 +69,7 @@ manage.hardware.tester	INPUT TESTER	open	input-tester		recent
 manage.hardware.battery	BATTERY	page
 manage.hardware.battery.left	TIME LEFT	info	time-left
 manage.hardware.battery.limit	CHARGE LIMIT	setting	charge-limit
-manage.hardware.battery.passthrough	PASSTHROUGH	setting	passthrough
+manage.hardware.battery.passthrough	BYPASS CHARGE	setting	passthrough
 manage.hardware.battery.plugin	PLUG-IN START	setting	plug-in
 manage.hardware.battery.power	POWER	setting	power-mode
 manage.hardware.battery.light	RED LIGHT AT	setting	low-light

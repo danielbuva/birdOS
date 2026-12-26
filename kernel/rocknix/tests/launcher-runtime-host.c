@@ -4842,7 +4842,7 @@ static int run_setting_row_tests(void) {
     end_fake_file_write_capture();
     ok &= check(fake_write_capture_bytes >= 4U &&
                     !memcmp(fake_write_capture, "B1\x55\x01", 4U) &&
-                    !strcmp(current_selected_text(), "PASSTHROUGH  ON"),
+                    !strcmp(current_selected_text(), "BYPASS CHARGE  ON"),
                 "passthrough was not saved with the charge limit");
 
     /* The new value shows before the card is written, and a write that

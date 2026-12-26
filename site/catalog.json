@@ -2189,7 +2189,7 @@
    },
    {
     "id": "menu-manage-hardware-battery-passthrough",
-    "name": "Passthrough",
+    "name": "Bypass charge",
     "root": "manage",
     "depth": 2
    },

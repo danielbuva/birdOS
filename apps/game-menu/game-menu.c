@@ -139,7 +139,7 @@ static void own_rows(void)
     count = theirs;
     int stick = dpad_stick();
     if (stick >= 0)
-        add("dpad", "D-PAD", stick ? "LEFT STICK" : "BUTTONS", "k<", "MENU + X IN THE GAME DOES THE SAME");
+        add("dpad", "D-PAD", stick ? "LEFT STICK" : "BUTTONS", "k<", "GAME SHORTCUT: MENU + X");
     if (!access(MENU_CLIP_RING, F_OK))
         add("clip", "SAVE LAST 30 SECONDS", "", "k", "SAVES A VIDEO TO WATCH");
 #if HAS_GUIDE

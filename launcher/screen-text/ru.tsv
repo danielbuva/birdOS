@@ -754,10 +754,10 @@ IT WASN'T ADDED TO THIS CARD	КАРТА СОБРАНА БЕЗ ЭТОГО
 ADD IT WITH AN UPDATE	ДОБАВЬТЕ ОБНОВЛЕНИЕМ
 A NEXT PAGE   B BACK	A ДАЛЬШЕ   B НАЗАД
 CHARGE LIMIT	ПРЕДЕЛ ЗАРЯДА
-USB PASSTHROUGH	ПИТАНИЕ ОТ USB НАПРЯМУЮ
+BYPASS CHARGE	ПИТАНИЕ ОТ USB НАПРЯМУЮ
 A OR LEFT/RIGHT TO CHANGE   B BACK	A ИЛИ ВЛЕВО/ВПРАВО МЕНЯЕТ   B НАЗАД
 TOOLS / BATTERY	СРЕДСТВА / БАТАРЕЯ
-LIMIT APPLIES WHEN PASSTHROUGH IS OFF	ПРЕДЕЛ ДЕЙСТВУЕТ БЕЗ ПРЯМОГО ПИТАНИЯ
+LIMIT APPLIES WHEN BYPASS CHARGE IS OFF	ПРЕДЕЛ ДЕЙСТВУЕТ БЕЗ ПРЯМОГО ПИТАНИЯ
 BATTERY SERVICE UNAVAILABLE	СЛУЖБА БАТАРЕИ НЕДОСТУПНА
 RUN ON USB POWER WITHOUT CHARGING	РАБОТА ОТ USB, ЗАРЯДКА НА ПАУЗЕ
 ADJUST IN 5% STEPS	ШАГ 5%
@@ -1099,7 +1099,7 @@ NOT CONNECTED	НЕ ПОДКЛЮЧЕНО
 SIGNAL: STRONG	СИГНАЛ: СИЛЬНЫЙ
 SIGNAL: FAIR	СИГНАЛ: СРЕДНИЙ
 SIGNAL: WEAK	СИГНАЛ: СЛАБЫЙ
-IF ITS PASSWORD CHANGED, TYPE THE NEW ONE	ПАРОЛЬ ИЗМЕНИЛСЯ? ВВЕДИТЕ НОВЫЙ
+IF THE PASSWORD CHANGED, ENTER THE NEW ONE	ПАРОЛЬ ИЗМЕНИЛСЯ? ВВЕДИТЕ НОВЫЙ
 A TYPE PASSWORD   B BACK	A ВВЕСТИ ПАРОЛЬ   B НАЗАД
 TURNING WI-FI OFF	ВЫКЛЮЧАЕМ WI-FI
 WI-FI STAYS ON UNTIL YOU TURN IT OFF	WI-FI ВКЛЮЧЕН, ПОКА ВЫ ЕГО НЕ ВЫКЛЮЧИТЕ
@@ -1139,9 +1139,9 @@ A MOVE   Y ON/OFF   B BACK	A ДВИГАТЬ   Y ВКЛ/ВЫКЛ   B НАЗАД
 SCRAPER SETTINGS	НАСТРОЙКИ ОБЛОЖЕК
 A CHANGE   B BACK	A ИЗМЕНИТЬ   B НАЗАД
 WI-FI: ON	WI-FI: ВКЛ.
-YOUR SAVED NETWORKS ARE KEPT	СОХРАНЁННЫЕ СЕТИ ОСТАЮТСЯ
+SAVED NETWORKS ARE KEPT	СОХРАНЁННЫЕ СЕТИ ОСТАЮТСЯ
 A TURN ON   B BACK	A ВКЛЮЧИТЬ   B НАЗАД
 Wi-Fi is off	WI-FI ВЫКЛЮЧЕН
 WI-FI: OFF	WI-FI: ВЫКЛ.
 THIS CAN TAKE OVER A MINUTE	ЭТО МОЖЕТ ЗАНЯТЬ БОЛЬШЕ МИНУТЫ
-MENU + X IN THE GAME DOES THE SAME	MENU + X В ИГРЕ ДЕЛАЕТ ТО ЖЕ
+GAME SHORTCUT: MENU + X	MENU + X В ИГРЕ ДЕЛАЕТ ТО ЖЕ

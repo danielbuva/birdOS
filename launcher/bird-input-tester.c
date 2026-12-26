@@ -1546,7 +1546,7 @@ static void draw_battery_settings(const struct battery_settings *settings,
         const char *value = !available ? "--" :
             (row == 0 ? percent : (settings->passthrough ? "ON" : "OFF"));
         rectangle(88, y, 544, 60, row == selected ? paper : panel);
-        draw_text(108, y + 19, row == 0 ? "CHARGE LIMIT" : "USB PASSTHROUGH", 3, ink);
+        draw_text(108, y + 19, row == 0 ? "CHARGE LIMIT" : "BYPASS CHARGE", 3, ink);
         draw_text(608 - 18 * words_length(value), y + 19, value, 3, ink);
     }
     rectangle(88, 319, 544, 48, panel);
@@ -1575,7 +1575,7 @@ static void battery_application(void) {
         draw_text(108, 70, "TOOLS / BATTERY", 3, 0x00240a12U);
         draw_text(108, 405, help, 2, 0x00efe2d9U);
         draw_battery_settings(&settings, selected, available,
-                              available ? "LIMIT APPLIES WHEN PASSTHROUGH IS OFF"
+                              available ? "LIMIT APPLIES WHEN BYPASS CHARGE IS OFF"
                                         : "BATTERY SERVICE UNAVAILABLE");
         for (;;) {
             struct input_event event;
