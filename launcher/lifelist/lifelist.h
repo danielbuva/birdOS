@@ -230,6 +230,27 @@ static const char *ll_case(const char *label, char *out, u32 size, int sentence)
     return out;
 }
 
+/* The selected note has room for 18 cells. Keep the final three for
+ * dots, and never cut between the two bytes of an encoded wide letter.
+ * Wide-language help starts higher than Latin help: leave one more glyph
+ * and a cell of space clear of that help, without moving fitting notes. */
+static __attribute__((noinline)) const char *ll_note_case(const char *under, char *note, u32 size) {
+    enum { CELLS = 220 / (6 * 2) };
+    const char *text = ll_case(under, note, size, 1);
+    if (text == under && string_length(text) > CELLS) {
+        u32 count = CELLS - 3U - (menu_wide_glyphs ? 3U : 0U);
+        u8 last = (u8)text[count - 1U];
+        if (last > menu_glyphs[0] && last < 0x20U) count--;
+        for (u32 i = 0U; i < count; i++) note[i] = text[i];
+        note[count++] = '.';
+        note[count++] = '.';
+        note[count++] = '.';
+        note[count] = 0;
+        return note;
+    }
+    return text;
+}
+
 /* Game and song names are kept in capitals. */
 static const char *ll_name(const char *name, char *out, u32 size) {
     u32 length = 0U, word = 0U;
@@ -891,7 +912,7 @@ static void ll_rows(void) {
         if (under && pending_launch.kind == PENDING_LAUNCH_NONE) {
             /* The lit row's note, at the foot of the list. */
             char note[96];
-            (void)ll_text(&ll_note, 384, 428, is_name ? under : ll_case(under, note, sizeof(note), 1),
+            (void)ll_text(&ll_note, 384, 428, is_name ? under : ll_note_case(under, note, sizeof(note)),
                           LL_LEAF, 220);
         }
         if (value) {
