@@ -159,7 +159,7 @@ MODELS = {
         SYSTEM + "axp717-charge.h": ("f", "axp717_charge"),
     },
     "tools/playtime-model": {
-        "apps/playtime/playtime.c": ("f", "read_now add_boot awake account date_of still_needed fold save_totals add_finished collect"),
+        "apps/playtime/playtime.c": ("f", "read_now add_boot awake account date_of still_needed fold late_lines save_totals add_finished collect"),
         "launcher/bird-playlog.h": ("a", ""),
         "kernel/rocknix/stock-root/supervisor.sh": ("s", "play_note play_enabled"),
     },
