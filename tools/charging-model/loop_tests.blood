@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace charging
+
+/// `broken`: what has to be found, with the shortest way to it printed. Empty: nothing may be.
+fn walk(name: str, m: Loop, broken: str) needs { std.test.Asserts } {
+    let sp = verify.spec<Loop, World, Act>(m)
+    let found = sp.try_explore(.{ name: name.clone(), deadlock: true, max_states: .Some(2000000u64) })
+    match (found.verdict) {
+        verify.Proof.Proved { stats } => {
+            if stats is verify.ProofStats.Graph { states, .. } { let _x = dbg("${name}: holds in ${states} states") }
+            assert broken == ""
+        },
+        verify.Proof.Violated { detail, witness, .. } => {
+            let _x = dbg("${name}: ${detail}")
+            if witness is verify.Witness.Trace { steps, .. } {
+                for i in 0..steps.len() { let _y = dbg("    ${verify.Named.action_name(m, steps[i])}") }
+            }
+            assert broken != "" && "${detail}".contains(broken)
+        },
+        _ => { assert false },
+    }
+}
+
+test "the limit holds in every order" { walk("70", .{}, "") }
+test "without a limit it charges" { walk("100", .{ limit: 100 }, "") }
+test "the switch has to be read again" { walk("no reading", .{ no_reading: true }, "not charging") }
+test "the budget has to be remembered" { walk("budget", .{ forget_budget: true }, "100 mA") }
