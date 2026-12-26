@@ -32,6 +32,50 @@ ROWS = [SAVE, LOAD, RESET, SETTINGS]
 WHOLE = ["show", "0", "0", "720", "480"]
 
 
+def scraper_files(folder, system, pictures):
+    """The scraper's two files for one system (apps/scraper/bird-art.h). pictures:
+    path, width, height and a function giving the colour of a pixel."""
+    def bc1(w, h, colour):
+        out = bytearray()
+        pack = lambda c: (c[0] >> 3) << 11 | (c[1] >> 2) << 5 | c[2] >> 3
+        for y in range(0, h, 4):
+            for x in range(0, w, 4):
+                block = [colour(min(x + c, w - 1), min(y + r, h - 1)) for r in range(4) for c in range(4)]
+                low, high = min(block, key=sum), max(block, key=sum)
+                a, b = pack(high), pack(low)
+                if a < b:
+                    a, b, low, high = b, a, high, low
+                bits = 0
+                for i, c in enumerate(block):
+                    far = lambda o: sum((p - q) ** 2 for p, q in zip(c, o))
+                    mix = [high, low, [(2 * p + q) // 3 for p, q in zip(high, low)],
+                           [(p + 2 * q) // 3 for p, q in zip(high, low)]]
+                    bits |= (min(range(4), key=lambda n: far(mix[n])) if a != b else 0) << 2 * i
+                out += struct.pack("<HHI", a, b, bits)
+        return bytes(out)
+
+    def mixed(value, word):
+        value = (value ^ word) * 1099511628211 & (1 << 64) - 1
+        return value ^ value >> 32
+
+    entries, pix = [], bytearray(512)
+    for path, w, h, colour in pictures:
+        game = 14695981039346656037
+        for byte in str(path).encode():
+            game = (game ^ byte) * 1099511628211 & (1 << 64) - 1
+        entries.append((game, struct.pack("<QQIHHB3sI", game, game, len(pix) // 512, w, h, ord("B"), b"", 0)))
+        pix += bc1(w, h, colour) + bc1((w + 3) // 4, (h + 3) // 4, lambda x, y: colour(min(x * 4, w - 1), min(y * 4, h - 1)))
+        pix += bytes(-len(pix) % 512)
+    body = b"".join(entry for _, entry in sorted(entries))
+    total = 14695981039346656037 ^ 1 ^ len(entries) << 32
+    for i in range(0, len(body), 8):
+        total = mixed(total, struct.unpack_from("<Q", body, i)[0])
+    pathlib.Path(folder).mkdir(parents=True, exist_ok=True)
+    (pathlib.Path(folder) / f"{system}.a").write_bytes(
+        struct.pack("<QQQII", 0x3154524144524942, 1, total, len(entries), 0) + body)
+    (pathlib.Path(folder) / f"{system}.pix").write_bytes(pix)
+
+
 def letters(work):
     """The guide's font header, or None. SPLEEN names a copy of its source."""
     spleen = pathlib.Path(os.environ.get("SPLEEN", work / "spleen"))
@@ -79,7 +123,10 @@ class Host:
             "KIT_LIGHT": str(self.folder / "light"), "KIT_DIMMING": str(self.folder / "dimming"),
             "BIRD_LOCK": str(self.folder / "lock"), "MENU_KEYS": str(self.keys),
             "BIRD_MEDIA": str(self.folder / "media"), "BIRD_GUIDE_STATE": str(self.folder / "places"),
-            "BIRD_GUIDE_SHARE": str(self.folder)}
+            "BIRD_GUIDE_SHARE": str(self.folder),
+            "MENU_SCOPE": str(self.folder / "scope"), "MENU_ROMS": str(self.folder / "roms"),
+            "MENU_ART": str(self.folder / "art")}
+        self.switch()
         self.program, self.theirs, self.start = program, theirs, (game, rows, straight)
 
     def open(self):
@@ -98,6 +145,22 @@ class Host:
             self.send("guide")
         self.rows(rows)
         return self
+
+    def switch(self, *names):
+        """What bird-scope would answer: the games for the switcher, or a refusal."""
+        lines = "".join(f"{name}\\t{self.folder}/roms/GB/{name}.gb\\n" for name in names)
+        script = self.folder / "scope"
+        script.write_text(f'#!/bin/sh\necho "$1 $2" >>{self.folder}/scope.log\n'
+                          f'[ "$1" = switch-list ] || exit 0\nprintf "{lines}"\nexit {0 if names else 1}\n')
+        script.chmod(0o755)
+
+    def asked(self):
+        log = self.folder / "scope.log"
+        return log.read_text().split("\n")[:-1] if log.exists() else []
+
+    def picked(self):
+        pick = self.folder / "switch-pick"
+        return pick.read_text() if pick.exists() else None
 
     def send(self, *fields):
         self.socket.send("\t".join(fields).encode())
@@ -247,6 +310,86 @@ class Menu(unittest.TestCase):
         host.press("start")
         self.assertEqual(host.hear(), [])
         self.assertEqual(host.injected(314, 315)[-4:], chord)
+        host.end()
+
+    GAMES = ("BIRD QUEST (USA)", "TOWER", "MOON GARDEN")
+    CHORD = [(316, 1), (314, 1), (314, 0), (316, 0)]  # Menu held, Select tapped
+
+    def switcher(self, host):
+        self.box(host, 680)
+
+    def test_a_second_tap_is_the_switcher(self):
+        host = self.ready()
+        host.switch(*self.GAMES)
+        host.press("menu")
+        self.switcher(host)
+        self.assertEqual(host.asked(), ["switch-list "])
+        time.sleep(0.4)                         # resting on a game reads it ahead
+        self.assertEqual(host.asked()[1:], [f"switch-warm {host.folder}/roms/GB/{self.GAMES[0]}.gb"])
+        host.press("right", "right", "right", "left", "a")   # round, and one back
+        self.assertEqual(host.hear(), [])
+        self.assertEqual(host.picked(), f"{host.folder}/roms/GB/MOON GARDEN.gb\n")
+        self.assertEqual(host.injected(), self.CHORD)
+        host.end()
+
+    def test_the_switcher_stays(self):
+        for button in ("b", "menu"):
+            host = self.ready()
+            host.switch(*self.GAMES)
+            host.press("menu")
+            self.switcher(host)
+            host.press("right", button)
+            self.assertEqual(host.hear(), [])
+            self.assertEqual((host.picked(), host.injected()), (None, []))
+            host.end()
+
+    def test_a_slow_second_tap_closes_as_before(self):
+        host = self.ready()
+        host.switch(*self.GAMES)
+        time.sleep(0.5)
+        host.press("menu")
+        self.assertEqual(host.hear(), [])
+        self.assertEqual(host.asked(), [])
+        host.end()
+
+    def test_nothing_to_switch_to_closes_as_before(self):
+        host = self.ready()                     # kids, no Recent, an app, no trial file
+        host.press("menu")
+        self.assertEqual(host.hear(), [])
+        self.assertEqual((host.picked(), host.injected()), (None, []))
+        host.end()
+
+    def test_the_word_of_the_button_program(self):
+        for age, width in ((0, 680), (60, 440)):
+            host = Host(PROGRAMS[self.guide])
+            host.switch(*self.GAMES)
+            word = host.folder / "menu-twice"
+            word.write_text("2\n")
+            os.utime(word, (time.time() - age,) * 2)
+            host.open()
+            self.addCleanup(lambda h=host: h.process.poll() is None and h.process.kill())
+            self.box(host, width)
+            self.assertFalse(word.exists())
+            host.press("b")
+            self.assertEqual(host.hear(), [])
+            host.end()
+
+    def test_pictures(self):
+        host = self.ready()
+        host.switch(*self.GAMES)
+        scraper_files(host.folder / "art", "GB",
+                      [(host.folder / f"roms/GB/{name}.gb", 288, 216, lambda x, y: (200, 40, 40))
+                       for name in self.GAMES[:2]])
+        host.press("menu")
+        self.switcher(host)
+        def colour(x, y):
+            at = (y * W + x) * 4
+            return tuple(host.pixels()[at + i] for i in (2, 1, 0))
+        self.assertEqual(colour(W // 2, H // 2 - 30), (206, 40, 41))    # large, in the middle
+        host.press("right", "right")            # MOON GARDEN has none: its name on a tile
+        time.sleep(0.2)
+        self.assertNotEqual(colour(W // 2 - 130, H // 2 - 60), (206, 40, 41))
+        host.press("b")
         host.end()
 
     def test_lock_leaves_only_its_rows(self):

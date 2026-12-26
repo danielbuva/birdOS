@@ -13,6 +13,11 @@ static const u8 quick_offer[] = {MENU_NODE_PLAY_SEARCH, QUICK_RANDOM, QUICK_BRIG
 static u8 quick_row[sizeof(quick_offer)];
 static u32 quick_count, quick_at;
 static u64 quick_light_max;
+/* A second press this soon after the panel opened asks for what was played last
+ * (docs/GAME_SWITCH.md, A double tap). Only while the trial file is there. */
+#define QUICK_TWICE_MS 400U
+#define QUICK_TWICE_FILE "/run/bird/game-switch"
+static u64 quick_twice_until;
 
 static __attribute__((noinline, minsize)) u64 quick_light_percent(void) {
     return (read_menu_dim_number(menu_dim_light_fd) * 100UL + quick_light_max / 2U) /
@@ -347,6 +352,28 @@ static __attribute__((noinline, minsize)) int quick_open(void) {
     fb = (volatile u8 *)saver_hold;
     saver = SAVER_PANEL;
     quick_draw(1);
+    quick_twice_until = boot_ms() + QUICK_TWICE_MS;
+    return 1;
+}
+
+/* The second tap: Recent, as from its root, with the game left last on top, so A
+ * goes back to it and B to where one was. Where Recent is not to be had, kids'
+ * menus and RECENT LIST off, the second press closes the panel as ever. */
+static __attribute__((noinline, minsize)) int quick_twice(void) {
+    long fd;
+    if (menu_lock == MENU_LOCK_KIDS || view == VIEW_RECENT || boot_ms() > quick_twice_until)
+        return 0;
+    fd = fixed_open(QUICK_TWICE_FILE, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return 0;
+    sys_close((int)fd);
+    if (!recent_loaded) load_recent();
+    if (!recent_shown()) return 0;
+    stop_saver();
+    open_recent();
+    reset_selected_text_scroll();
+    show_view();
+    preserve_early_handoff_state();
+    chime(CHIME_SELECT);
     return 1;
 }
 
@@ -429,6 +456,8 @@ static __attribute__((noinline, minsize)) int quick_press(u32 code) {
     } else if (what == QUICK_BRIGHTNESS &&
                (code == BTN_DPAD_LEFT || code == BTN_DPAD_RIGHT || code == BTN_EAST)) {
         quick_brightness(code == BTN_DPAD_LEFT ? -1 : 1);
+    } else if (code == BTN_MODE && quick_twice()) {
+        return ACTION_NONE;
     } else if (code == BTN_SOUTH || code == BTN_MODE) {
         stop_saver();
         chime(CHIME_BACK);

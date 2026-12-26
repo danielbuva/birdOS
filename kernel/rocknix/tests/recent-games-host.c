@@ -449,6 +449,10 @@ static void restart(void) {
     for (u32 i = 0; i < 16; i++)
         if (card->file[i].volatile_run) card->file[i].name[0] = 0;
 }
+static void f_remove(const char *name) {
+    struct file *f = find(name, 0);
+    if (f) f->name[0] = 0;
+}
 static void new_card(void) {
     memset(card, 0, sizeof(*card));
     card->cut_at = -1;
@@ -612,6 +616,38 @@ static void quick_panel(void) {
     RUN(0, {6000, kid_locked}, {6001, press_menu}, {6002, kid_rows}, {6003, kid_finds_favorites_only},
         {6004, press_a}, {6005, on_search}, {6006, press_b}, {6007, kid_at_home},
         {6008, press_menu}, {6009, press_down}, {6010, press_a}, {6011, on_the_favorite}, {6012, done});
+}
+
+/* A second press right after the panel opened (docs/GAME_SWITCH.md, A double tap). */
+static void again(void) { press_menu(); }
+static void too_late(void) { clock_ms += 500; press_menu(); }
+static void double_tap_list(void) {
+    expect(!saver && view == VIEW_RECENT && selection == 0U && item_on_row(0) == games[0],
+           "a double tap didn't open Recent on the game left last");
+}
+static void quick_twice_tap(void) {
+    scenario = "a double tap on Menu";
+    new_card();
+    play(0);
+    put("game-switch", "");
+    restart();
+    put("game-switch", "");
+    RUN(0, {6000, press_menu}, {6001, panel_open}, {6100, again}, {6101, double_tap_list},
+        {6102, press_b}, {6103, at_home}, {6104, done});
+    RUN(ACTION_LAUNCH, {6000, press_menu}, {6100, again}, {6102, press_a});
+    scenario = "a slow second tap";
+    restart();
+    put("game-switch", "");
+    RUN(0, {6000, press_menu}, {6001, too_late}, {6502, panel_shut}, {6503, done});
+    scenario = "a double tap without the trial file";
+    f_remove("game-switch");
+    RUN(0, {6000, press_menu}, {6100, again}, {6101, panel_shut}, {6102, done});
+    scenario = "a double tap in a kid's menu";
+    put("game-switch", "");
+    RUN(0, {6000, kid_locked}, {6001, press_menu}, {6100, again}, {6101, kid_at_home}, {6102, done});
+    scenario = "a double tap with RECENT LIST off";
+    put("recent-games", "0\n");
+    RUN(0, {6000, press_menu}, {6100, again}, {6101, panel_shut}, {6102, done});
 }
 
 static void damaged_logs(void) {
@@ -1949,6 +1985,7 @@ int main(void) {
     on_the_handheld();
     brightness_chord();
     quick_panel();
+    quick_twice_tap();
     damaged_logs();
     long_log();
     installed_apps();

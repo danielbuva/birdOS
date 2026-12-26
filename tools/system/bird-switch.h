@@ -6,6 +6,10 @@
  * long as Menu stays down, names the game it would open, and ends when the
  * choice is made: nothing of it is in memory during play.
  *
+ * The in-game menu's switcher (a second tap on Menu) asks here too: `switch-list`
+ * says which games it may offer, `switch-warm` reads one ahead, and a name left in
+ * switch-pick is taken by the next `switch` instead of the taps.
+ *
  * Two files under /run/bird carry the choice:
  *   switch-wanted  from here: the invocation being left, then a launch request
  *   switch-next    from the owner of that game, once it ended with its progress
@@ -24,6 +28,8 @@
 #define SWITCH_WANTED BIRD_RUN "/switch-wanted"
 #define SWITCH_NEXT BIRD_RUN "/switch-next"
 #define SWITCH_LOCK BIRD_RUN "/switch.lock"
+#define SWITCH_PICK BIRD_RUN "/switch-pick"
+#define SWITCH_ENABLED BIRD_RUN "/game-switch" /* bird-fixed-controls reads it too */
 #define PLAYER_NOW BIRD_RUN "/player"
 #define PLAYER_ROOT DATA "/Bird/"
 #include "bird-player.h"
@@ -217,11 +223,57 @@ static void switch_view(void)
         close(fd);
 }
 
+/* Whether another game may be asked for now, and the games, the running one
+ * first. 0: no. Every refusal of the chord and of the switcher is here. */
+static int switch_ready(struct scope *s, struct lease *l, char *text, char *games[])
+{
+    char path[128], state[64];
+    /* That trial keeps the display open behind the next screen, and nobody has
+     * tried a second game in that moment. */
+    if (present(BIRD_RUN "/quick-close"))
+        return 0;
+    /* Not from an app, and only from a game whose owner can say how it ended:
+     * run-content.sh runs a few games itself. */
+    int count = native && !present(BIRD_RUN "/app-open") && foreground(s, l) ? switch_limit() : 0;
+    snprintf(path, sizeof(path), BIRD_RUN "/content-runner-%s.state", l->token);
+    if (!count || load(path, state, sizeof(state)) <= 0 || strncmp(state, "version=3\n", 10))
+        return 0;
+    switch_view();
+    /* The running one is the last stop of a round: letting go there stays. */
+    count = switch_games(text, games, count < 2 ? 2 : count);
+    return count < 2 ? 0 : count;
+}
+
+/* For the switcher: one line for each other game it may offer, newest first,
+ * the name as the chord says it and the path. */
+static int switch_list(struct scope *s)
+{
+    static char text[SWITCH_LOG + 1];
+    char *games[SWITCH_GAMES], name[512], kind;
+    struct lease l = {0};
+    int count = present(SWITCH_ENABLED) ? switch_ready(s, &l, text, games) : 0;
+    for (int i = 1; i < count; i++)
+        if (switch_request(games[i], name, sizeof(name), &kind))
+            printf("%s\t%s\n", name, games[i]);
+    return fflush(stdout) || !count;
+}
+
+/* The switcher rests on a game. */
+static int switch_ahead(const char *path)
+{
+    char name[512], kind;
+    const struct tuple *t = strncmp(path, ROMS, sizeof(ROMS) - 1) || strstr(path, "/../") ?
+                            NULL : switch_request(path, name, sizeof(name), &kind);
+    if (t)
+        switch_warm(t, path);
+    return !t;
+}
+
 static int end_foreground(struct scope *s, struct lease *l, const struct timespec *t);
 static int switch_game(struct scope *s)
 {
     static char text[SWITCH_LOG + 1];
-    char *games[SWITCH_GAMES], request[8192], path[128], state[64], name[512], kind;
+    char *games[SWITCH_GAMES], request[8192], name[512], picked[4096], kind;
     unsigned char held[KEY_CNT / 8] = {0};
     struct lease l = {0};
     struct timespec t = {0};
@@ -230,22 +282,20 @@ static int switch_game(struct scope *s)
     int lock = open(SWITCH_LOCK, O_RDWR | O_CREAT | O_CLOEXEC, 0600), pad = switch_pad();
     if (lock < 0 || flock(lock, LOCK_EX | LOCK_NB) || pad < 0)
         return 1;
-    /* That trial keeps the display open behind the next screen, and nobody has
-     * tried a second game in that moment. */
-    if (present(BIRD_RUN "/quick-close"))
-        return 1;
-    /* Not from an app, and only from a game whose owner can say how it ended:
-     * run-content.sh runs a few games itself. */
-    int count = native && !present(BIRD_RUN "/app-open") && foreground(s, &l) ? switch_limit() : 0;
-    snprintf(path, sizeof(path), BIRD_RUN "/content-runner-%s.state", l.token);
-    if (!count || load(path, state, sizeof(state)) <= 0 || strncmp(state, "version=3\n", 10))
-        return 1;
-    switch_view();
-    /* The running one is the last stop of a round: letting go there stays. */
-    count = switch_games(text, games, count < 2 ? 2 : count);
-    if (count < 2)
+    /* A choice left by the switcher is good once, whatever becomes of it. */
+    ssize_t wanted = load(SWITCH_PICK, picked, sizeof(picked));
+    unlink(SWITCH_PICK);
+    int count = switch_ready(s, &l, text, games);
+    if (!count)
         return 1;
     int at = 0, what = SWITCH_TAP;
+    if (wanted > 0) {
+        picked[strcspn(picked, "\n")] = 0;
+        for (at = count - 1; at && strcmp(games[at], picked); at--) {}
+        if (!at || !(to = switch_request(games[at], name, sizeof(name), &kind)))
+            return 1;
+        goto ask;
+    }
     int64_t end = now_us() + SWITCH_SECONDS * (int64_t)SECOND;
     /* Asking for the keys also empties the queue of older ones. The first tap
      * may be over by now, and so may the whole chord. */
@@ -273,6 +323,7 @@ static int switch_game(struct scope *s)
             switch_say("STAY", switch_request(games[0], name, sizeof(name), &kind) ? name : "HERE");
         return 0;
     }
+ask:
     close(pad);
     int n = snprintf(request, sizeof(request), "%s\n%c\n%s\n%s\n%s\n", l.invocation, kind, to->core, name, games[at]);
     if (n >= (int)sizeof(request) || !store(SWITCH_WANTED, request))

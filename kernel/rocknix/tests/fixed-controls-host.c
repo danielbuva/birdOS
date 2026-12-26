@@ -196,7 +196,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     if (number == 56 && fake_panel[0]) {
         char path[128];
         int fd = open(panel_path((const char *)a1, path, sizeof(path)),
-                      (int)a2 & O_ACCMODE);
+                      (int)a2 & (O_ACCMODE | O_CREAT), 0600);
         return fd < 0 ? -ENOENT_LINUX : fd;
     }
     if (number == 48 && !strcmp((const char *)a1, SWITCH_ENABLED)) {
@@ -990,6 +990,42 @@ int main(int argc, char **argv) {
             pad_at(&menu, 11200, BTN_MODE, 0);
             ok &= check(shown("[clip]"), "Menu and B did not keep the clip");
             fake_clip = 0;
+        }
+        /* A second tap soon after the first: the in-game menu that was asked
+         * for is to become the switcher, and no other one opens. */
+        {
+            struct control_state menu = {0};
+            put_text(OSD_TARGET, "kiosk\n");
+            forget(MENU_TWICE);
+            fake_switch = 1;
+            pad_at(&menu, 1000, BTN_MODE, 1);
+            pad_at(&menu, 1100, BTN_MODE, 0);
+            ok &= check(shown("1<MENU\n>") && get_level(MENU_TWICE) == -1, "one tap said twice");
+            pad_at(&menu, 1449, BTN_MODE, 1);
+            pad_at(&menu, 1550, BTN_MODE, 0);
+            ok &= check(shown("") && get_level(MENU_TWICE) == 2, "a double tap");
+            /* A third is a first one again. */
+            forget(MENU_TWICE);
+            pad_at(&menu, 1600, BTN_MODE, 1);
+            pad_at(&menu, 1700, BTN_MODE, 0);
+            ok &= check(shown("1<MENU\n>") && get_level(MENU_TWICE) == -1, "a tap after a double tap");
+            /* Too late, another button between, or no trial file: as before. */
+            pad_at(&menu, 2051, BTN_MODE, 1);
+            pad_at(&menu, 2100, BTN_MODE, 0);
+            ok &= check(shown("1<MENU\n>") && get_level(MENU_TWICE) == -1, "a slow second tap");
+            pad_at(&menu, 2150, BTN_SELECT, 1);
+            pad_at(&menu, 2200, BTN_MODE, 1);
+            pad_at(&menu, 2250, BTN_MODE, 0);
+            pad_at(&menu, 2300, BTN_SELECT, 0);
+            (void)shown("");
+            ok &= check(get_level(MENU_TWICE) == -1, "Menu with Select said twice");
+            fake_switch = 0;
+            pad_at(&menu, 3000, BTN_MODE, 1);
+            pad_at(&menu, 3100, BTN_MODE, 0);
+            pad_at(&menu, 3200, BTN_MODE, 1);
+            pad_at(&menu, 3300, BTN_MODE, 0);
+            ok &= check(shown("1<MENU\n>1<MENU\n>") && get_level(MENU_TWICE) == -1,
+                        "a double tap without the trial file");
         }
         {
             static const struct { const char *text; u64 level; } saved[] = {

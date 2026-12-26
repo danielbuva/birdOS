@@ -119,6 +119,11 @@ typedef signed long s64;
 #endif
 #define SWITCH_ENABLED "/run/bird/game-switch"
 #define MENU_TAP_US 500000 /* held longer it was meant as something else */
+/* A second tap this soon after the first asks for the switcher (docs/GAME_SWITCH.md).
+ * The in-game menu keeps the buttons once it is up and sees that tap itself. This
+ * process hears it only before that, and leaves the menu a word. */
+#define MENU_TWICE_US 350000
+#define MENU_TWICE "/run/bird/menu-twice"
 #define CLIP_ENABLED "/run/bird/clip/ring"
 #ifndef CLIP_PROGRAM
 #define CLIP_PROGRAM "/usr/bin/bird-clip-save"
@@ -182,6 +187,7 @@ struct control_state {
     int switch_latched; /* one switch for each hold of Menu */
     int menu_alone;     /* nothing else was pressed since Menu went down */
     s64 menu_at_us;     /* when that was */
+    s64 twice_until_us; /* a press before this is a second tap */
     int clip_wanted;    /* the last seconds are there to be kept */
     int all_buttons;    /* the pad should report every button */
     int all_reported;   /* it does */
@@ -727,17 +733,27 @@ static int show_level(const char *label, u64 level) {
 }
 
 /* The program that shows the game pauses it and starts the menu. */
-static void open_menu(int guide) {
+static int open_menu(int guide) {
     struct player player;
     char text[24];
     char *end = text;
 
-    if (!find_player(&player)) return;
+    if (!find_player(&player)) return 0;
     if (player.family == AF_INET)
         end = append(end, guide ? "BIRD_MENU guide" : "BIRD_MENU game");
     else
         end = append(end, guide ? "GUIDE\n" : "MENU\n");
     tell_player(&player, text, end);
+    return 1;
+}
+
+/* The menu that the first tap asked for becomes the switcher. */
+static void say_twice(void) {
+    long fd = sys_open_mode(MENU_TWICE, O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+
+    if (fd < 0) return;
+    (void)sys_write((int)fd, "2\n", 2);
+    sys_close((int)fd);
 }
 
 /* The menu shows its own levels. Only a Sway session needs the helper. */
@@ -1052,6 +1068,7 @@ static void clear_gamepad_state(struct control_state *state) {
     state->emergency_latched = 0;
     state->switch_latched = 0;
     state->menu_alone = 0;
+    state->twice_until_us = 0;
     state->all_buttons = 0;
 }
 
@@ -1132,10 +1149,17 @@ static void handle_menu(const struct input_event *event,
         state->menu_alone = !state->select_held && !state->start_held;
         state->menu_at_us = at;
         state->all_buttons = 1;
+        /* Not a second menu then: its release opens nothing. */
+        if (state->menu_alone && at < state->twice_until_us &&
+            sys_faccessat(SWITCH_ENABLED) == 0) {
+            say_twice();
+            state->menu_alone = 0;
+        }
+        state->twice_until_us = 0;
     } else if (event->value == 0) {
         if (state->menu_alone &&
-            at - state->menu_at_us <= MENU_TAP_US)
-            open_menu(0);
+            at - state->menu_at_us <= MENU_TAP_US && open_menu(0))
+            state->twice_until_us = at + MENU_TWICE_US;
         state->menu_alone = 0;
         state->all_buttons = 0;
     }
