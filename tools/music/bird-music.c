@@ -593,6 +593,32 @@ static bool start_player(void)
     return false;
 }
 
+/* The menu's own music stays silent while music.now exists (bird-chime). A keeper
+ * that crashes or is killed can't remove it, so a small child waits for the
+ * keeper's end of a pipe to close, however that happens, and removes it. */
+static void watch_over(int sock, int stopped)
+{
+    int end[2];
+    if (pipe2(end, O_CLOEXEC))
+        return;
+    pid_t pid = fork();
+    if (pid) {
+        close(end[0]);
+        if (pid < 0)
+            close(end[1]);
+        return; /* end[1] stays open for as long as the keeper lives */
+    }
+    close(end[1]);
+    close(sock);
+    close(stopped);
+    char byte;
+    while (read(end[0], &byte, 1) < 0 && errno == EINTR)
+        ;
+    unlink(BIRD_MUSIC_NOW ".new");
+    unlink(BIRD_MUSIC_NOW);
+    _exit(0);
+}
+
 static int keep(const char *first)
 {
     struct sockaddr_un a = { .sun_family = AF_UNIX };
@@ -609,6 +635,7 @@ static int keep(const char *first)
     sigaddset(&stop, SIGINT);
     sigprocmask(SIG_BLOCK, &stop, NULL);
     int stopped = signalfd(-1, &stop, SFD_CLOEXEC);
+    watch_over(k.sock, stopped);
     posix_spawnattr_init(&child);
     posix_spawnattr_setsigmask(&child, &none);
     posix_spawnattr_setflags(&child, POSIX_SPAWN_SETSIGMASK);
