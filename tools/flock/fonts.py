@@ -45,6 +45,9 @@ LOOKS = {
     "sandpiper": (("title", 36, "eb-garamond-500", None),
                   ("text", 26, "eb-garamond-500", None),
                   ("note", 20, "eb-garamond-500", None)),
+    "plover": (("big", 44, "nunito-800", None),
+               ("title", 28, "nunito-800", None),
+               ("note", 19, "nunito-800", None)),
 }
 
 
