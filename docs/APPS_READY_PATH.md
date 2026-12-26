@@ -233,7 +233,10 @@ Its times say nothing about the handheld.
 ### The game under the cursor
 
 Behind the same setting (2026-12-25). Resting 0.2 s on a game asks for its own file after the emulator's: the menu writes the path with a
-second line, `game`, and `bird-ready ahead` reads the file if it is at most 32 MB (a bigger one is a disc, read as the game goes). Moving
+second line, `game`, and `bird-ready ahead` reads the file if it is at most 32 MB (a bigger one is a disc, read as the game goes). Arcade sets
+(CPS1 to 3, FBNeo, HBMAME, MAME, Neo Geo) and N64 games are read up to 192 MB, here and, with the setting on, by
+`bird-ready last` for the game played last (without it 32 MB, as before), while 64 MB stay free: their cores read all of such a file before the first picture, so there is no smaller part to read. On C with build 20 a
+CPS3 game showed its picture after 3.95 s from the card, 3.55 s with programs in memory and 1.03 s with its own file there too. Moving
 off the game takes the request away, so the reader stops within one block, and scrolling never rests long enough to ask. On A with build 17
 a SNES game not read before took 848 ms to its picture and 559 read ahead, N64 914 and 476 ([the table](GAME_LAUNCH.md#the-everyday-case-beside-it-a)).
 A Game Boy file is too small to matter.
@@ -241,7 +244,7 @@ A Game Boy file is too small to matter.
 | Price | |
 | --- | --- |
 | Menu | One timer wake-up for each rest on a game, one write in memory, one `unlink` when moving off. About 150 to 200 bytes of program |
-| Card and battery | Every game rested on is read once, up to 32 MB (about 1.3 s of card). Not measured |
+| Card and battery | Every game rested on is read once, up to 32 MB (about 1.3 s of card), an arcade or N64 game up to 192 MB. Not measured |
 | Processor | A new `bird-scope` process for each rest, at idle priority. Not measured |
 | Memory | Page cache only, and only while 64 MB are free |
 

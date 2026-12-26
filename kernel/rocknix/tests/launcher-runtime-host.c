@@ -4789,12 +4789,16 @@ static int run_setting_row_tests(void) {
 /* A row that needs an optional part (docs/CHOICES.md) is not there on a card
  * that left it out, and the same file can leave out any row. A card that
  * never chose, or whose choice is damaged, has every row. */
+static long own_drastic = FAKE_FD; /* the folder a person adds */
+
 static menu_mask hidden_by(const char *choices) {
     menu_hidden = 0U;
     storage_ready = 1;
     reset_fake_file(choices ? FAKE_FD : -ENOENT, choices, 0);
     fake_open_script[0] = -ENOENT; /* the tiles are read first */
-    fake_open_script_count = 1U;
+    fake_open_script[1] = choices ? FAKE_FD : -ENOENT;
+    fake_open_script[2] = own_drastic;
+    fake_open_script_count = 3U;
     read_card_menu();
     return menu_hidden & ~(menu_mask)1;
 }
@@ -4862,9 +4866,15 @@ static int run_card_menu_tests(void) {
         ok &= check(menu_row[row] != MENU_NODE_MANAGE_NETWORK,
                     "a page with nothing in it is still listed");
     open_test_page(MENU_NODE_MANAGE_CONTENT, 0U);
-    ok &= check(menu_row_count == 2U &&
+    ok &= check(menu_row_count == 3U &&
                     selected_node() == MENU_NODE_MANAGE_CONTENT_RECENT,
                 "Saves without Import saves is still listed");
+    own_drastic = -ENOENT;
+    ok &= check(hidden_by(0) == ROW(MANAGE_CONTENT_DS3D) &&
+                    strstr(fake_open_path[2], "bird-data/DraStic") &&
+                    hidden_by("bird-choices 1\nds\n") == ROW(MANAGE_CONTENT_DS3D),
+                "the DS 3D row is there without a DraStic");
+    own_drastic = FAKE_FD;
     (void)hidden_by("bird-choices 1\n-bluetooth\n");
     ok &= check(press_row(MENU_NODE_MANAGE_NETWORK, 0U, 0) == ACTION_WIFI,
                 "the row left after a hidden one opens the wrong app");

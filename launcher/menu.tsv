@@ -38,6 +38,7 @@ manage.content.saves	SAVES	page
 manage.content.saves.import	IMPORT SAVES	open	import-saves	save-import
 manage.content.recent	RECENT LIST	setting	recent-games
 manage.content.ahead	READ AHEAD	setting	read-ahead
+manage.content.ds3d	DS 3D	setting	ds-3d	own:DraStic
 manage.content.clips	CLIPS	later
 manage.storage	STORAGE	page
 manage.storage.cards	CARD 2	info	second-card
@@ -170,6 +171,8 @@ screensaver	word	OFF		ONLY THE MENU DIMS
 screensaver	word	ON	on	AT 1 MIN, DIMS AT 5 MIN
 read-ahead	word	OFF		GAMES LOAD WHEN YOU PRESS A
 read-ahead	word	ON	on	FASTER, BUT MORE CARD READS
+ds-3d	word	DS SIZE		AS SHARP AS ON A REAL DS
+ds-3d	word	SHARPER	sharper	HEAVY GAMES MAY DROP PICTURES
 game-clips	word	OFF		ONLY THE PICTURE
 game-clips	word	ON	on	A SHORT VIDEO BESIDE THE LIST
 tile-1	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
@@ -204,6 +207,7 @@ random	RANDOM
 add	ADD
 remove	REMOVE
 new-collection	NEW COLLECTION
+finished	FINISHED
 type	TYPE
 erase	ERASE
 space	SPC

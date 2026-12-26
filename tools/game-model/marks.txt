@@ -16,7 +16,7 @@ ee30db2d0312d364  tools/system/bird-run.h:clip_gone
 cd6f2bc9d278f155  tools/system/bird-players.c:stop_films
 a29aabf6a77259d7  tools/system/bird-players.c:change_to
 c97fcd53bd567993  tools/system/bird-menu.h:bird_menu_run
-7556a954ac60dff7  tools/system/bird-menu.h:bird_menu_open
+50b791af2f18d627  tools/system/bird-menu.h:bird_menu_open
 2b97c5b6bd55226d  kernel/rocknix/stock-root/bird-kiosk.c:game_menu_open
 8f170eb73622f3a2  kernel/rocknix/stock-root/supervisor.sh:run_games
 744f7302e545ad66  kernel/rocknix/stock-root/supervisor.sh:take_switch

@@ -35,11 +35,49 @@ type Offer struct {
 		Part     string   `json:"part"`
 		Covers   []string `json:"covers"`
 		Requires []string `json:"requires"`
+		Shared   []string `json:"shared"`
 		ID       string   `json:"id"`
 	} `json:"choices"`
-	standard []string
-	tiles    string
+	Hidden    []string `json:"hidden"`
+	Emulators []struct {
+		ID string `json:"id"`
+	} `json:"emulators"`
+	Looks map[string]struct {
+		Name string `json:"name"`
+	} `json:"looks"`
+
+	menu struct {
+		Roots, Rows  []menuRow
+		Tiles, Fixed []string
+	}
+	presets    []preset
+	everywhere []string // on every card, so a link that names one says nothing
 }
+
+type menuRow struct {
+	ID string `json:"id"`
+}
+
+type preset struct {
+	ID      string   `json:"id"`
+	Options []string `json:"options"`
+}
+
+// needs of a choice. The last ones are UNDER in site/build.js.
+func (o *Offer) needs(id string) []string {
+	var out []string
+	for _, c := range o.Choices {
+		if c.ID == id {
+			out = c.Requires
+		}
+	}
+	if under := map[string]string{"port-compat": "portmaster", "scummvm-cjk": "scummvm", "scummvm-ultima": "scummvm"}[id]; under != "" {
+		out = append(slices.Clone(out), under)
+	}
+	return out
+}
+
+var errChangedPage = errors.New("the birdOS page has changed. Get the newest installer")
 
 func init() {
 	if a := os.Getenv("BIRD_PAGE"); a != "" {
@@ -82,47 +120,40 @@ func offered() (*Offer, error) {
 		return nil, err
 	}
 	var c struct {
-		Offer   Offer `json:"offer"`
-		Presets []struct {
-			ID      string   `json:"id"`
-			Options []string `json:"options"`
-		} `json:"presets"`
+		Offer   Offer    `json:"offer"`
+		Presets []preset `json:"presets"`
+		Options []struct {
+			ID     string `json:"id"`
+			Status string `json:"status"`
+		} `json:"options"`
 		Menu struct {
-			Tiles []string `json:"tiles"`
+			Roots []menuRow `json:"roots"`
+			Rows  []menuRow `json:"rows"`
+			Tiles []string  `json:"tiles"`
+			Fixed []string  `json:"fixed"`
 		} `json:"menu"`
 	}
 	if err := json.Unmarshal(b, &c); err != nil {
-		return nil, errors.New("the birdOS page has changed. Get the newest converter")
+		return nil, errChangedPage
 	}
-	c.Offer.tiles = strings.Join(c.Menu.Tiles, " ")
-	for _, p := range c.Presets {
-		if p.ID == "standard" {
-			c.Offer.standard = p.Options
+	o := &c.Offer
+	o.presets = c.Presets
+	o.menu.Roots, o.menu.Rows, o.menu.Tiles, o.menu.Fixed = c.Menu.Roots, c.Menu.Rows, c.Menu.Tiles, c.Menu.Fixed
+	for _, x := range c.Options {
+		if x.Status == "supported" || x.Status == "untested" {
+			o.everywhere = append(o.everywhere, x.ID)
 		}
 	}
-	return &c.Offer, nil
-}
-
-// parts are what the page's own Standard card has, and what the files need.
-func (o *Offer) parts(needs []Need) []string {
-	var ids, out []string
-	for _, c := range o.Choices {
-		if slices.ContainsFunc(needs, func(n Need) bool { return n.Part == c.Part }) ||
-			slices.ContainsFunc(c.Covers, func(x string) bool { return slices.Contains(o.standard, x) }) {
-			ids = append(append(ids, c.ID), c.Requires...)
-		}
+	for _, x := range o.Emulators {
+		o.everywhere = append(o.everywhere, x.ID)
 	}
-	for _, c := range o.Choices {
-		if slices.Contains(ids, c.ID) {
-			out = append(out, c.Part)
-		}
-	}
-	return out
+	return o, nil
 }
 
 type spot struct { // of one pack in the image
 	Entries []int64  `json:"entries"`
 	Bits    [3]int64 `json:"bits"`
+	Lines   []string `json:"lines"` // of an app in the card's list
 }
 
 // cardPlan is card.json: a finished image in pieces. site/compose.js puts
@@ -150,36 +181,16 @@ type cardPlan struct {
 }
 
 // compose fetches the wanted parts and writes one .img.gz.
-func compose(p *cardPlan, parts []string, tiles string, read func(string, int64) ([]byte, error), out io.Writer, progress Progress) error {
+func compose(p *cardPlan, b *Build, read func(string, int64) ([]byte, error), out io.Writer, progress Progress) error {
 	packs := map[string]spot{}
 	for prefix, all := range map[string]map[string]spot{"": p.Packs, "app:": p.Apps, "lang:": p.Languages} {
 		for id, x := range all {
 			packs[prefix+id] = x
 		}
 	}
-	for _, id := range parts {
-		if _, ok := p.Packs[id]; !ok {
-			return fmt.Errorf("%s isn't in this version", id)
-		}
-	}
-	choices := "bird-choices 1\n"
-	for _, id := range sortedKeys(p.Packs) {
-		if !slices.Contains(parts, id) {
-			choices += "-"
-		}
-		choices += id + "\n"
-	}
-	texts := []struct {
-		at   [2]int64
-		text string
-	}{{p.Choices, choices}, {p.Tiles, tiles + "\n"}, {p.Language, ""}, {p.Look, ""}}
-	if p.List[1] > 0 {
-		end := "\nend\t2\n"
-		list := "bird-apps 1\npad\t"
-		texts = append(texts, struct {
-			at   [2]int64
-			text string
-		}{p.List, list + strings.Repeat(" ", max(0, int(p.List[1])-len(list)-len(end))) + end})
+	parts, texts, err := b.texts(p)
+	if err != nil {
+		return err
 	}
 	var all, done, raw int64
 	for _, x := range p.Parts {
@@ -237,16 +248,19 @@ func compose(p *cardPlan, parts []string, tiles string, read func(string, int64)
 					}
 				}
 			}
-			for _, t := range texts {
-				if t.at[1] == 0 || !in(t.at[0]) {
+			for place, text := range texts {
+				if place[1] == 0 || !in(place[0]) {
 					continue
 				}
-				if int64(len(t.text)) > t.at[1] || t.at[0]+t.at[1] > end {
+				if place[0]+place[1] > end {
 					return errors.New("the card plan is damaged")
 				}
-				room := b[t.at[0]-at:][:t.at[1]]
+				if int64(len(text)) > place[1] {
+					return errors.New("too many choices for the card")
+				}
+				room := b[place[0]-at:][:place[1]]
 				copy(room, bytes.Repeat([]byte(" "), len(room)))
-				copy(room, t.text)
+				copy(room, text)
 				room[len(room)-1] = '\n'
 			}
 			if err := pack(bytes.NewReader(b)); err != nil {
@@ -268,25 +282,28 @@ type zeros struct{}
 
 func (zeros) Read(p []byte) (int, error) { clear(p); return len(p), nil }
 
-// getImage puts birdOS with these parts into a folder and returns the file.
+// getImage puts this birdOS into a folder and returns the file.
 // One that is already there from before is taken again.
-func getImage(o *Offer, parts []string, folder string, progress Progress) (string, error) {
+func getImage(o *Offer, b *Build, folder string, progress Progress) (string, error) {
 	if o.Download == nil {
 		return "", errors.New("birdOS can't be downloaded yet")
 	}
-	b, err := fetch("card/card.json", 16*mib, 3)
+	raw, err := fetch("card/card.json", 16*mib, 3)
 	if err != nil {
 		return "", err
 	}
-	if sum := sha256.Sum256(b); !strings.EqualFold(hex.EncodeToString(sum[:]), o.Download.SHA256) {
+	if sum := sha256.Sum256(raw); !strings.EqualFold(hex.EncodeToString(sum[:]), o.Download.SHA256) {
 		return "", errors.New("the birdOS page is just being changed. Try again in a few minutes")
 	}
 	var p cardPlan
-	if err := json.Unmarshal(b, &p); err != nil || p.Schema != 1 || p.Name != o.Download.Release {
-		return "", errors.New("the birdOS page has changed. Get the newest converter")
+	if err := json.Unmarshal(raw, &p); err != nil || p.Schema != 1 || p.Name != o.Download.Release {
+		return "", errChangedPage
 	}
-	parts = slices.DeleteFunc(slices.Clone(parts), func(id string) bool { _, ok := p.Packs[id]; return !ok })
-	sum := sha256.Sum256(append(b, strings.Join(parts, " ")...))
+	chosen, texts, err := b.texts(&p)
+	if err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(fmt.Appendf(raw, "%q %q %q %q %q", chosen, texts[&p.Choices], texts[&p.Tiles], texts[&p.Language], texts[&p.Look]))
 	name := filepath.Join(folder, fmt.Sprintf("birdOS-%s-%x.img.gz", safeName(o.Version), sum[:4]))
 	if _, err := os.Stat(name); err == nil {
 		return name, nil
@@ -303,7 +320,7 @@ func getImage(o *Offer, parts []string, folder string, progress Progress) (strin
 		return "", err
 	}
 	defer func() { f.Close(); os.Remove(f.Name()) }()
-	if err := compose(&p, parts, o.tiles, func(n string, size int64) ([]byte, error) { return fetch("card/"+n, size, 3) }, f, progress); err != nil {
+	if err := compose(&p, b, func(n string, size int64) ([]byte, error) { return fetch("card/"+n, size, 3) }, f, progress); err != nil {
 		return "", err
 	}
 	if err := f.Sync(); err != nil {

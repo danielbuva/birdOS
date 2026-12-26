@@ -895,6 +895,20 @@
     "moves": false,
     "about": "One row of squares on black and nothing else"
    },
+   "egret": {
+    "picture": "looks/egret.jpg",
+    "clip": "looks/egret.mp4",
+    "kind": "lists",
+    "tags": [
+     "light",
+     "calm"
+    ],
+    "words": "minimal simple plain eink paper swiss poster typography mode white red",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "One huge number and word on paper, black and one red; nothing moves"
+   },
    "familiar": {
     "picture": "looks/familiar.jpg",
     "clip": "looks/familiar.mp4",
@@ -991,6 +1005,20 @@
     "like": "",
     "moves": false,
     "about": "A quiet sea and one small island that grows into the menu"
+   },
+   "heron": {
+    "picture": "looks/heron.jpg",
+    "clip": "looks/heron.mp4",
+    "kind": "places",
+    "tags": [
+     "dark",
+     "calm"
+    ],
+    "words": "museum gallery art frames paintings mode green gold elegant",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A museum wall at night: each game a framed work with a placard"
    },
    "hummingbird": {
     "picture": "looks/hummingbird.jpg",
@@ -1694,6 +1722,12 @@
    {
     "id": "menu-manage-content-ahead",
     "name": "Read ahead",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-content-ds3d",
+    "name": "Ds 3d",
     "root": "manage",
     "depth": 1
    },

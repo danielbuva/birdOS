@@ -1,0 +1,9 @@
+# Khronos CTS selected draw shaders; names relative to external/vulkancts/data.
+vulkan/draw/NegateData.comp
+vulkan/draw/VertexFetch.frag
+vulkan/draw/VertexFetch.vert
+vulkan/draw/VertexFetchCount.frag
+vulkan/draw/VertexFetchCount.vert
+vulkan/draw/VertexFetchInstanceIndex.vert
+vulkan/draw/VertexFetchInstanced.vert
+vulkan/draw/VertexFetchInstancedFirstInstance.vert

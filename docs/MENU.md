@@ -40,7 +40,7 @@ screen. A dot in the id puts a row on the page before it.
 | `apps` | A page that has no rows of its own and shows once an [installed app](#rows-of-installed-apps) is on it |
 | `later` | Not built yet. Kept here as the agreed place, never shown |
 
-`part` names the [optional part](CHOICES.md) a row needs. `recent` means opening it counts
+`part` names the [optional part](CHOICES.md) a row needs. `own:NAME` instead: the row is there only with the folder NAME in `bird-data`, for something a person adds themselves. `recent` means opening it counts
 as activity.
 
 After a change run `./generate-launcher-menu.py`. It writes `launcher/menu.generated.h` and

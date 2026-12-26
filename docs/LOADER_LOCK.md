@@ -88,7 +88,7 @@ The one thing that is frozen between the two. Agreed on 2026-12-25 with the thre
   - It comes before U-Boot, or before the light where U-Boot is no way out. Its start writes the count 4, read back. **The spare gets one turn per chain.** A chain ends when a build runs, when
     U-Boot hands over to Linux, or when the start stops and waits for a person. After that a bad `START` may lead to it again, also at 3: the spare may only have been switched off too early, and without this a good one was lost
     ([model](../tools/loader-model/README.md)). With a spare that hangs, each switch-on gives it one turn, then U-Boot, which starts the build or blinks. At most 7 starts, then a person.
-  - **Known limit, not from the split and in today's loader too:** U-Boot clears the count right before Linux. If `START` is damaged and that build's Linux panics each time, `panic=5` restarts it without end.
+  - **Known limit, not from the split and in today's loader too:** U-Boot clears the count right before Linux. If `START` is damaged and that build's Linux panics each time, `panic=` restarts it without end.
     A spare that runs ends it. It takes two faults in a build that has run before, so U-Boot stays as it is.
     Once `spare.conf` exists, a damaged `START` leads to the spare before U-Boot, so the loop also needs a spare that can't be used. Holding the power button ends it at any time.
   - Missing, empty, damaged, without a `START` of its own, or a word that doesn't take the 4: as if there were none, without a restart.

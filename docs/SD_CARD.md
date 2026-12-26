@@ -228,6 +228,13 @@ another driver. A stale name costs nothing, a missing one costs a block.
 For PPSSPP: build it and SDL as `providers.sh` does, on x86-64, and start the disc that
 [check-psp-resume.py](../tools/cloud/check-psp-resume.py) makes, under the same callgrind for 90 seconds.
 
+What the recordings miss shows on a handheld: after `bird-ready unpack`, start a game and ask
+[page-replay.c](../tools/bench/page-replay.c) what it added. On A with build 20 a first Game Boy game still took 26 blocks
+of RetroArch and Panfrost from the card, 3.4 MB of code; in memory beforehand, its first picture came after 395 ms instead
+of 491 (medians of five each). [block-names.py](../tools/system/block-names.py) turns such block numbers into function
+names, with the build's copy of the program that still has its symbols, and the names go into the lists: the numbers fit
+one build only.
+
 RetroArch's list also names whole files for what this run cannot see: PipeWire, pads,
 messages, saved places. On A the page tables of a running game tell what is missing.
 
@@ -261,7 +268,7 @@ messages, saved places. On A the page tables of a running game tell what is miss
    Bluetooth controller come a second later. A read that hangs holds them back 4 seconds and no
    longer. If a game is chosen meanwhile, `bird-coldplug` waits its usual 4 seconds after the read.
    `bird-ready last` then reads the program and the file
-   of the game played last, up to 32 MB, and the kiosk that shows every program but RetroArch.
+   of the game played last, up to 32 MB (192 MB for arcade and N64 with the setting "Read ahead"), and the kiosk that shows every program but RetroArch.
    It stops when a game starts. A, 1416 MHz, press to the game's own first frame, medians of 4 in ms. SNES
    and N64 on build 17 with `bird-ready` itself, 2026-12-24, Game Boy on build 15 with a stand-in. Game Boy
    begins with a picture, the other two with black:

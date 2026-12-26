@@ -5319,6 +5319,12 @@ static u32 row_text_limit(void) {
 
 static void draw_row_picture(u32 item, u32 screen_row);
 
+/* A game marked finished: the font has no tick. */
+static __attribute__((noinline, minsize)) void draw_tick(int x, int y, u32 value) {
+    static const u8 rise[6] = { 6, 8, 10, 8, 6, 4 };
+    for (int i = 0; i < 6; i++) rectangle(x + 2 * i, y + rise[i], 2, 4, value);
+}
+
 __attribute__((noinline, minsize)) static void reset_selected_text_scroll(void) {
     selected_text_scroll.text = 0;
     selected_text_scroll.deadline_ms = 0U;
@@ -5410,6 +5416,11 @@ static void draw_list_row(u32 item_index, u32 screen_row,
                          : view != VIEW_FAVORITES && is_item_favorite(item))
         draw_text(MENU_CONTENT_RIGHT - 18,
                   y, "*", MENU_LABEL_SCALE,
+                  is_selected ? palette->ink : palette->primary);
+    if (item < ITEM_MEDIA && view != VIEW_ADD &&
+        !(view == VIEW_COLLECTION && is_finished_name(open_name)) &&
+        is_finished(item))
+        draw_tick(MENU_CONTENT_RIGHT - 36, y,
                   is_selected ? palette->ink : palette->primary);
 }
 
@@ -7218,6 +7229,7 @@ static __attribute__((noinline, minsize)) void open_add(void) {
     }
     line[length] = 0;
     read_collections();
+    if (item < ITEM_MEDIA) offer_finished();
     add_item = item;
     add_members = 0U;
     for (u32 i = 0U; i < collection_count; i++)
@@ -7250,8 +7262,12 @@ static __attribute__((noinline, minsize)) int choose_add(void) {
         }
         return ACTION_COLLECTIONS;
     }
+    int finished = add_item < ITEM_MEDIA &&
+                   is_finished_name(collection_file[row - 1U]);
+    if (finished) set_finished(add_item, add);
     close_add();
     if (write_collection(collection_file[row - 1U], line, add) < 0) {
+        finished_read = 0;
         log_text("collection_save result=failed\n");
         draw_status_with("COLLECTION SAVE FAILED");
         return ACTION_NONE;
@@ -7933,6 +7949,16 @@ static int handle_batched_input_event(struct navigation_batch *batch,
     }
     if (event->type == EV_KEY && event->value == 1 && clip_item != PICTURE_NOT_READ)
         clip_stop();
+#ifdef LOOK_STICK
+    if (event->type != EV_KEY && look_stick(event)) {
+        /* A choice made with the stick is someone here, as a button is. */
+        menu_dim_deadline_ms = 0U;
+        menu_sleep_ms = 0U;
+        show_view();
+        preserve_early_handoff_state();
+        return ACTION_NONE;
+    }
+#endif
 
 #ifdef BIRD_PROFILE
     if ((!batch->active && bird_profile_event_may_start(event)) ||
@@ -8475,6 +8501,8 @@ static __attribute__((noinline, minsize)) void follow_catalog_change(
     struct menu_place here = { view, selection, active_system,
                                active_media_category, media_section, menu_page };
     int retained;
+
+    finished_read = 0; /* kept by number */
 
     /* An empty card gets its line under the list. */
     if (!catalog.system_count)

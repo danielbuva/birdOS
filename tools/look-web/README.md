@@ -1,6 +1,6 @@
 # A look, playable in a web page
 
-**State: used by the [release page](../../configurator/README.md#the-page-as-one-visit).** Every look it offers runs there.
+**State: used by the [release page](../../configurator/README.md#the-page-step-by-step).** Every look it offers runs there.
 The real menu program with a look in it, compiled to WebAssembly. Nothing is redrawn or imitated: it is `launcher/bird-launcher.c` with the made-up games of
 [`tools/look/demo.py`](../look/demo.py).
 
