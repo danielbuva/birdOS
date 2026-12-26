@@ -359,7 +359,7 @@ def psp_again(tools):
     in_front(owner, PSP)
     assert program("closed").wait(8) == 0 and program("save").wait(10) == 0 and leaving.wait(2) == 0
     all_gone(group)
-    assert not left() and point() == "3", (point(), log())
+    assert not left() and point() == "3" and not (RUN / "menu-notice").exists(), (point(), log())
     return "three times in a row, each from the last position"
 
 
@@ -399,6 +399,8 @@ def psp_full(tools):
     program("save").wait(5)
     assert leaving.wait(2) == 0
     # What stays there makes a power off refuse, and say why (select_shutdown_mode()).
+    # The menu that the person came back to says it now.
+    assert (RUN / "menu-notice").read_text() == "warning 8000 save-not-on-card\n"
     assert [(p / "failed").exists() for p in left()] == [True] and not point(), log()
     owner, _ = psp_next(PSP)
     assert (CHECK / "from").read_text().split() == [left()[0].name, "1"]

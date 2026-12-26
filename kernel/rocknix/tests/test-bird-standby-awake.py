@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """bird-standby's "Stay awake" hook (docs/APPS.md) in a disposable chroot: the
 real program, static, with fake panel files and a recording bird-gain."""
-import fcntl, os, shutil, subprocess, sys, time, tempfile
+import fcntl, os, shutil, socket, subprocess, sys, time, tempfile
 from pathlib import Path
 
 if not sys.platform.startswith("linux") or os.getuid():
@@ -48,7 +48,13 @@ os.remove(root + "/run/calls")
 s = standby("lid", "close"); time.sleep(0.5)
 assert "mute" in read("/run/calls")
 print("no lock held (file left over): as before")
+# A message for the menu that came meanwhile (launcher/bird-notice.h) is shown now.
+menu = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM); menu.bind("\0bird-menu-level"); menu.settimeout(5)
+put("/run/bird/menu-notice", "warning 8000 save-not-on-card")
 assert standby("lid", "open").wait(5) == 0 and s.wait(5) == 0
+assert menu.recv(64) == b"Notice" and not os.path.exists(root + "/run/bird/standby.state")
+menu.close(); os.remove(root + "/run/bird/menu-notice")
+print("lid open: the menu is told to look at what waits")
 lock = os.open(root + "/run/bird/stay-awake", os.O_WRONLY)
 fcntl.flock(lock, fcntl.LOCK_EX)
 os.remove(root + "/run/calls")

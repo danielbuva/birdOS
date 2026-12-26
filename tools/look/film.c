@@ -9,7 +9,7 @@
  * ROOT holds storage/, sys/ and so on. SCRIPT has lines "WAIT_MS BUTTON": u d l r
  * a b x y m (Menu) s (Start) t (Select) L R, Z C (L2 R2), D holds Down until ^, "." only waits, "p NAME" waits and notes the frame,
  * G: the game that was left has closed (bird-closing.h), "N notice 3000 box-art-finished": another
- * program has something to say (bird-notice.h),
+ * program has something to say (bird-notice.h), W: the lid opens after a sleep (bird-standby),
  * "V 40" and "S 40" are the volume and brightness keys' word to the menu. */
 #include <fcntl.h>
 #include <stdio.h>
@@ -104,6 +104,13 @@ static void film_press(void) {
     if (film_button == 'G') {
         char gone[512];
         (void)unlink(film_path(CLOSING_GAME, gone, sizeof(gone)));
+        film_pad_count = film_pad_at = 0;
+        return;
+    }
+    if (film_button == 'W') {
+        char state[512];
+        (void)unlink(film_path(TOAST_ASLEEP, state, sizeof(state)));
+        snprintf(film_level, sizeof(film_level), "Notice");
         film_pad_count = film_pad_at = 0;
         return;
     }

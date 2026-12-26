@@ -169,10 +169,14 @@ button and delays none. Written and run on a computer, **on no unit** ([bird-toa
 - **In the menu:** `toast_say(TOAST_NOTICE, 3000, text)`. A stay of 0 is until `toast_end()`.
 - **From another program:** `bird_notice("notice", 3000, "box-art-finished")`
   ([bird-notice.h](../launcher/bird-notice.h)). The names it knows are `update-available`, `download-finished`,
-  `wifi-disconnected` and `box-art-finished`; a new one is a word in [menu.tsv](../launcher/menu.tsv) and a line in
-  `toast_receive`. Each is said once until the handheld is switched off. **No program sends one yet.**
-- **When:** never during a game, never before applications are ready: the message waits in its file. Not while a game
-  still closes, and not in the kids' menu.
+  `wifi-disconnected`, `box-art-finished` and `save-not-on-card`; a new one is a word in
+  [menu.tsv](../launcher/menu.tsv) and a line in `toast_receive`. Each is said once until the handheld is switched off, a
+  save each time.
+- **A save that did not reach the card:** when the write behind the menu has failed twice, most likely because the card is
+  full, the menu says "A save is not on the card" for eight seconds. The save stays in memory. After the next game, or at a
+  power off, a screen names the game and says to make room ([RETURN_PATH](RETURN_PATH.md)).
+- **When:** never during a game, never before applications are ready, never while the handheld sleeps: the message waits
+  in its file. Not while a game still closes, and not in the kids' menu.
 - **One at a time,** and the newest wins, but a notice waits behind a warning. The volume bar and the quick panel take its
   place at once; a message that could not be read yet comes back.
 - **Every look has it** in its quick panel's colors and letters, or in its own (`LOOK_TOAST_...` in its `look.h`). It never
