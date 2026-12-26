@@ -402,12 +402,11 @@ the accelerator held, 2026-12-23 and 24. Speed is the race clock against real ti
   every game, by 30 to 410 ms. A start takes about 45 ms longer (1,300 against 1,345). Nine of the 15 were still in a menu or at a question.
 - **Less work at the start, on C** (Ridge Racer, ten starts each by turns, everything in memory, build 20's PPSSPP against 19's): the first
   visible picture after **0.79 s instead of 1.34**, the sound card 35 ms sooner, the menu back after 0.26 s instead of 0.33.
-- **Sound that follows the game** (numbers from a model). In one racing game automatic skip left 15 short holes in half a minute, a fixed skip none.
-  PPSSPP holds 38 ms of sound ready for every game, too much for one that keeps up and too little after a picture that took 45 ms.
-  Our build now remembers how far the sound ran down in the last half minute and keeps just that ready. In
-  [a model](../tools/cloud/check-psp-sound.py) a game that keeps up gets its sound 14 to 16 ms sooner, still without a hole, and one
-  that stumbles every two seconds has 2 holes a minute against 100. PPSSPP's own "lag sync" has the same idea, but only without automatic skip.
-- **Settings:** automatic skip, at most three, and sound without PPSSPP's own stretching (`AudioSyncMode = 0`).
+- **Holes in the sound of a heavy game** come from the way to the speaker, not from PPSSPP: [sound under load](SCHEDULING.md#sound-under-load), repaired for build 24.
+- **Tried and taken out: keeping just as much sound ready as the game needs.** PPSSPP 2 has two mixers and birdOS uses the newer one (`GranularMixer`), so our first version, in
+  the older one, did nothing in builds up to 23. Moved to the newer one it was 8 to 29 ms sooner in a model. On A it was not (December 26, 2026, two runs of 50 s each): one action game held 66 to 72 ms instead of
+  46 to 51, Burnout 62 in place of 48 and 63 with peaks of 175 ms. The mixer runs dry 0 or 1 time in 40 s with or without it.
+- **Settings:** automatic skip, at most three, and the newer sound mixer (`AudioSyncMode = 0`), which doesn't change the sound's speed.
   `DepthRasterMode` 1 gained nothing. birdOS writes both at every start; what a person sets for one game stays.
 - Saving, closing, resuming and achievements: `tools/cloud/check-psp-resume.py`.
 - **A game's own save** is several files. PPSSPP wrote over them one by one, so a power cut in between could damage a save. Now all

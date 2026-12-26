@@ -788,11 +788,6 @@ Every start boots the archive that the card's own selector names. It covers goin
 a removal of the theme, a damaged archive, a theme file the person converted (tried first, left for good after a crash), a look's digits, and power cuts
 while choosing. About eight minutes. PYTHON_ROOT must not share symbolic links with ROOT (`cp -rL`).
 
-## PPSSPP's sound buffer
-
-`check-psp-sound.py PPSSPP-TREE` plays eight made-up games through the tree's own `StereoResampler.cpp`, steady ones and
-ones that stumble. It counts how often the sound runs dry and how much of it is held. Ten seconds, no PSP file needed.
-
 ## What a game's start runs
 
 `no-gpu.c` and `start-list.py` record the functions of a RetroArch start on Panfrost, without

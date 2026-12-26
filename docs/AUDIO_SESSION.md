@@ -416,7 +416,7 @@ At 48 kHz, from the pinned sources (PipeWire 1.2.8, RetroArch bdba046, SDL
 | SDL game that names no size | one callback of 85.3 (4096 frames) | 62.7 in the Pulse server | 21.3 (1024) | SDL's default, then the server from that size |
 | SDL game, 2048 frames | 42.7 | 32 | 10.7 (512) | The game |
 | SDL game, 1024 frames | 21.3 | 16 | 5.3 (256) | The game, or `SDL_AUDIO_SAMPLES` when it names none |
-| PPSSPP | 38 in its resampler, 5.8 a callback (256 at 44.1 kHz) | about 9 | 2.7 (128) | `AudioBufferSize`; the 38 is fixed in its source |
+| PPSSPP | 46 to 63 in its mixer (A, two games), 5.8 a callback (256 at 44.1 kHz) | about 9 | 2.7 (128) | `AudioBufferSize`; the mixer sets its own |
 | MPV | 200, plus 21.3 for a stream without a request | none | 21.3 (1024) | `--audio-buffer`. Pause drops it, so it is no delay a person feels |
 | DraStic | Unknown, closed. It asks through SDL | As SDL above | As SDL above | Read `node.latency` with `pw-dump` while it runs |
 
