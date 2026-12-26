@@ -1,0 +1,4 @@
+13f5c98f4908cf99  launcher/bird-grow.c
+f58fa746a18dda7e  kernel/rocknix/stock-root/bird-card-mode.sh:grow
+faabfefa067e450b  kernel/rocknix/stock-root/bird-card-mode.sh:ask_screen
+1850007b98ad21d4  kernel/rocknix/stock-root/bird-card-mode.sh:consume
