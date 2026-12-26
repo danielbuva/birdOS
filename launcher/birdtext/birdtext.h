@@ -653,7 +653,18 @@ static void ttx_compose(void) {
         u32 length = current_breadcrumb(path, sizeof(path));
         ttx_banner(view == VIEW_MENU ? menu_node[menu_page].label : current_sidebar_label(),
                    ttx_has_parent(path, length) ? path : 0);
-        ttx_list(4, narrow);
+        struct game_facts facts;
+        int told = view != VIEW_ADD && look_facts(&facts);
+        ttx_list(4, narrow || told);
+        if (told) {
+            /* A fact box beside the list, above the picture. */
+            char when[32];
+            raise_facts(&facts);
+            (void)ttx_text(4, 23, facts.maker, TTX_FG(TTX_CYAN), 16);
+            (void)ttx_text(6, 23, facts.genre, TTX_FG(TTX_YELLOW), 16);
+            (void)ttx_text(8, 23, join_facts(when, sizeof(when), facts.year, "  ", facts.players),
+                           TTX_FG(TTX_GREEN), 16);
+        }
         if (narrow) {
             /* The cells the picture covers, numbered so a new one is drawn. */
             int columns = (int)(picture_width + TTX_CELL_W - 1U) / TTX_CELL_W;
