@@ -149,6 +149,7 @@ retroarch_save_profile() {
 other_cores() {
 	case $1 in
 		GB|GBC) echo mgba ;;
+		GBA) echo arq_gba ;;
 		MD|SEGACD) echo picodrive ;;
 		MS) echo 'genesis_plus_gx picodrive' ;;
 		GG) echo genesis_plus_gx ;;

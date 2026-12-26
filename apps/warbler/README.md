@@ -30,7 +30,7 @@ Title, time and spectrum are the song's own, and the equalizer changes the sound
 | L2, R2 | The player's volume |
 | Y | Equalizer: Left and Right pick a slider, Up and Down move it, A on or off, X flat |
 | Select | In order, repeat all, shuffle |
-| Start | Next skin |
+| Start | Every button on one card, also shown at the first start. X there takes the next skin |
 | B | Leave. The music stops |
 
 A closed lid keeps playing. While the panel is off nothing is measured or drawn.
@@ -42,7 +42,7 @@ nothing for it.
 ## Your own skin
 
 Copy a classic skin file (`.wsz`) into `MEDIA/LISTEN/Warbler/` on the card. One skin is used by
-itself; with several, Start goes through them and back to ours. The player turns it into
+itself; with several, Start then X goes through them and back to ours. The player turns it into
 `skin.bin` in its own folder, which the menu reads once applications are ready. Until then the
 menu shows our skin, so **with your own skin the menu changes its look once, shortly after it
 appears**. A new choice reaches the menu when you leave the player.
