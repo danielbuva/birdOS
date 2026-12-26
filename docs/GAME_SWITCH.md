@@ -32,7 +32,8 @@ always did, at once: nothing waits to see whether a second one comes. Off with t
   started by the menu itself, which is one of the game's programs and ends with it.
 - **A choice can't be left behind.** `switch-pick` holds the invocation of the game it was made over, the time, and the
   path. It is taken only over that game and for 2 seconds, and it is deleted by the next `bird-scope switch` whatever
-  becomes of it. The menu deletes it itself when the keys can't be written. Any other chord is an ordinary one.
+  becomes of it. The menu deletes it itself when the keys can't be written. A choice over the running game that is only too old makes that
+  `switch` do nothing, because the keys that started it are the menu's. Any other chord is an ordinary one.
 - A game rested on for a quarter of a second begins to be read (`bird-scope switch-warm`).
 - Pictures are the [scraper's](SCRAPER.md#the-files). A game without one shows its name.
 

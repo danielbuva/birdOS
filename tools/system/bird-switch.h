@@ -275,7 +275,9 @@ static int switch_ahead(const char *path)
 /* The switcher's choice is three lines: the invocation it was made over, when
  * by the clock that can't be set, and the path. It counts only over that game
  * and for a moment: one that was left behind must never turn a later, ordinary
- * chord into a switch. NULL: not a choice for now. */
+ * chord into a switch. NULL: not a choice for now. "": the choice made over this
+ * game, come too late. Then the keys that follow it are still the menu's, not a
+ * person's quick chord, so nothing at all is done. */
 static const char *switch_picked(char *text, const char *invocation)
 {
     struct timespec t;
@@ -286,7 +288,9 @@ static const char *switch_picked(char *text, const char *invocation)
     if (end == when + 1 || *end != '\n' || clock_gettime(CLOCK_BOOTTIME, &t))
         return NULL;
     long long age = (long long)t.tv_sec * 1000 + t.tv_nsec / 1000000 - then;
-    if (age < 0 || age > SWITCH_PICK_MS)
+    if (age > SWITCH_PICK_MS)
+        return "";
+    if (age < 0)
         return NULL;
     end[1 + strcspn(end + 1, "\n")] = 0;
     return end + 1;
@@ -313,6 +317,8 @@ static int switch_game(struct scope *s)
         return 1;
     int at = 0, what = SWITCH_TAP;
     const char *picked = left > 0 ? switch_picked(pick, l.invocation) : NULL;
+    if (picked && !*picked)
+        return 1;
     if (picked) {
         for (at = count - 1; at && strcmp(games[at], picked); at--) {}
         if (!at || !(to = switch_request(games[at], name, sizeof(name), &kind)))

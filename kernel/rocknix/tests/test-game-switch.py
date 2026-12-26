@@ -239,9 +239,13 @@ with tempfile.TemporaryDirectory() as name:
         for path, change in ((gb, {}), (odd, {}), ("/etc/passwd", {}), (port, {"version": 2})):
             code, ended, choice, names = chord([], before=chose(path), **change)
             assert (code, ended, choice, names) == (1, False, None, []) and not pick.exists(), (path, code)
-        # One that was left behind, over another game, too old or from the future,
+        # The choice made over this game, come too late: the keys behind it are the
+        # menu's, so they switch to nothing.
+        code, ended, choice, names = chord([GO], before=chose(port, age=3))
+        assert (code, ended, choice, names) == (1, False, None, []) and not pick.exists(), (code, choice)
+        # One that was left behind, over another game or from the future,
         # changes nothing about an ordinary chord, and is gone.
-        for what, left in (("another game", chose(port, over="b" * 32)), ("old", chose(port, age=3)),
+        for what, left in (("another game", chose(port, over="b" * 32)), ("another, old", chose(port, age=3, over="b" * 32)),
                            ("from the future", chose(port, age=-60)), ("cut short", lambda: pick.write_text("a\n"))):
             code, ended, choice, names = chord([GO], before=left)
             assert (code, ended, choice) == (0, True, requests[sfc]) and not pick.exists(), (what, code, choice)
