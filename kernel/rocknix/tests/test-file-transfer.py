@@ -468,6 +468,23 @@ def cuts(temporary, card):
         save.write_bytes(b"from the server")
     program.wait(10)
     check("it waits for a sync, and leaves its save", waits and save.read_bytes() == b"from the server")
+    # Another player's Saves are a mount of their own, which nothing can be renamed into.
+    own = card.parent / "own"
+    for new in (False, True):
+        shutil.rmtree(card)
+        shutil.rmtree(own, ignore_errors=True)
+        (card / "Saves").mkdir(parents=True)
+        (own / "c/Old").mkdir(parents=True)
+        if not new:
+            (own / "c/Old/Old.srm").write_bytes(b"old")
+        result = subprocess.run(["unshare", "-rm", "sh", "-c", 'mount --bind "$1" "$2/Saves" || exit 77; exec "$3" "$2" never',
+                                 "sh", own, card, temporary / "cut"])
+        if result.returncode == 77 or not (card / "ROMS").exists():
+            print("skip - another player's saves (no mounts here)")
+            break
+        found = {p.name: p.read_bytes() for p in (own / "c/Old").iterdir()}
+        check("a save for another player", found == ({"Old.srm": b"new"} if new else {"Old.srm": b"new", "Old.srm.bird-1": b"old"}))
+        check("nothing for the first one", not list((card / "Saves").iterdir()))
     # The last game's save is still on its way to the card.
     shutil.rmtree(card)
     save.parent.mkdir(parents=True)

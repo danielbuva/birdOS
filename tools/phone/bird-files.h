@@ -189,6 +189,49 @@ static bool files_gone(int error)
     return error == ENOENT || error == ENOTDIR;
 }
 
+/* All bytes and the date. Closes both. */
+static bool files_pour(int from, int to, bool flush)
+{
+    char block[16384];
+    struct stat info;
+    ssize_t n = -1;
+    if (from >= 0 && to >= 0 && !fstat(from, &info)) {
+        while ((n = read(from, block, sizeof(block))) > 0 && write(to, block, (size_t)n) == n) {}
+        if (!n && (futimens(to, (struct timespec[]){info.st_atim, info.st_mtim}) || lseek(to, 0, SEEK_CUR) != info.st_size ||
+                   (flush && fsync(to))))
+            n = -1;
+    }
+    int saved = errno;
+    if (to >= 0 && close(to))
+        n = -1;
+    if (from >= 0)
+        close(from);
+    errno = saved;
+    return !n;
+}
+
+/* One rename. Another player's Saves are a mount of their own (docs/PLAYERS.md), which a rename can't
+ * enter: then a copy beside the new name takes it, and the old one goes. */
+static int files_rename(int source, const char *a, int target, const char *b, bool over)
+{
+    static const char fresh[] = ".bird-new";
+    int result = -1;
+    if (!over)
+        result = (int)syscall(SYS_renameat2, source, a, target, b, 1 /* RENAME_NOREPLACE */);
+    if (over || (result && (errno == EINVAL || errno == ENOSYS))) /* not every file system has it */
+        result = renameat(source, a, target, b);
+    if (!result || errno != EXDEV)
+        return result;
+    int from = openat(source, a, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    if (files_pour(from, from < 0 ? -1 : openat(target, fresh, O_RDWR | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0644), true) &&
+        !files_rename(target, fresh, target, b, over))
+        return unlinkat(source, a, 0);
+    int saved = errno;
+    unlinkat(target, fresh, 0);
+    errno = saved;
+    return -1;
+}
+
 /* Rename, but never over something, also not over what the card can't show us. */
 static int files_move(int root, const char *from, const char *to)
 {
@@ -200,15 +243,12 @@ static int files_move(int root, const char *from, const char *to)
         /* Another spelling of one name is the same file on exFAT. */
         struct stat self;
         if (fstatat(target, b, &info, AT_SYMLINK_NOFOLLOW)) {
-            if (errno == ENOENT) {
-                result = (int)syscall(SYS_renameat2, source, a, target, b, 1 /* RENAME_NOREPLACE */);
-                if (result && (errno == EINVAL || errno == ENOSYS)) /* not every file system has it */
-                    result = renameat(source, a, target, b);
-            }
+            if (errno == ENOENT)
+                result = files_rename(source, a, target, b, false);
         } else if (fstatat(source, a, &self, AT_SYMLINK_NOFOLLOW) || self.st_ino != info.st_ino || self.st_dev != info.st_dev)
             errno = EEXIST;
         else
-            result = renameat(source, a, target, b);
+            result = files_rename(source, a, target, b, true);
     }
     int saved = errno;
     if (target >= 0)
@@ -504,22 +544,8 @@ static int files_stage(struct files *files, unsigned *stage)
 /* A copy of an old save among the stages, with its date. */
 static bool files_copy(struct files *files, struct files_item *item)
 {
-    char block[16384];
-    struct stat info;
-    ssize_t n = -1;
-    int from = files_get(files->root, item->path), to = from < 0 ? -1 : files_stage(files, &item->copy);
-    if (to >= 0 && !fstat(from, &info)) {
-        while ((n = read(from, block, sizeof(block))) > 0 && write(to, block, (size_t)n) == n) {}
-        if (!n && (futimens(to, (struct timespec[]){info.st_atim, info.st_mtim}) || lseek(to, 0, SEEK_CUR) != info.st_size))
-            n = -1;
-    }
-    int saved = errno;
-    if (to >= 0 && close(to))
-        n = -1;
-    if (from >= 0)
-        close(from);
-    errno = saved;
-    return !n;
+    int from = files_get(files->root, item->path);
+    return files_pour(from, from < 0 ? -1 : files_stage(files, &item->copy), false);
 }
 
 /* The new save takes the old one's place in one step. The old one has its copy by now. */
@@ -527,7 +553,7 @@ static int files_place_save(struct files *files, const struct files_item *item, 
 {
     const char *leaf;
     int folder = files_folder(files->root, item->path, false, &leaf);
-    int result = folder < 0 ? -1 : renameat(files->root, stage, folder, leaf), saved = errno;
+    int result = folder < 0 ? -1 : files_rename(files->root, stage, folder, leaf, true), saved = errno;
     if (folder >= 0)
         close(folder);
     errno = saved;
