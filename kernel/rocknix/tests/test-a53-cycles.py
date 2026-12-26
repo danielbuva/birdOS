@@ -155,6 +155,24 @@ int main(int argc, char **argv) {
                 totals = json.loads(path.with_suffix(".json").read_text())
                 assert totals["window_markers"] == 2 and totals["instructions"] == 2
 
+        # Eight consecutive lines each of code and data. Only the code
+        # after the opening marker and the eight loads enter the caches.
+        (folder / "rows.c").write_text(r"""
+static char data[8 * 64] __attribute__((aligned(64)));
+int main(void) {
+    char *p = data;
+    __asm__ volatile(".balign 64\nhint #42\n.rept 8\nldr x9, [%0], #64\n.endr\n"
+                     ".rept 119\nnop\n.endr\nhint #42" : "+r"(p) : : "x9", "memory");
+    return 0;
+}
+""")
+        subprocess.run([cc, "-O2", "-static", folder / "rows.c", "-o", folder / "rows"], check=True)
+        subprocess.run([emulator, "-plugin", f"{plugin},out={folder / 'rows'},window=on", folder / "rows"], check=True)
+        row = json.loads((folder / "rows.json").read_text())
+        assert row["instructions"] == 127
+        assert (row["code_far"], row["code_next"]) == (5, 3), row
+        assert (row["data_far"], row["data_next"]) == (3, 5), row
+
         def rounds(only, name):
             command = [emulator, "-plugin", f"{plugin},out={folder / name}", model, "--marks", "1", "--only", only]
             text = subprocess.run(command, check=True, capture_output=True, text=True).stdout.split("\n")

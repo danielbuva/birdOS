@@ -624,7 +624,7 @@ static void step(struct insn *i, uint64_t next)
         core.fetch = core.fetch + 1 > room ? core.fetch + 1 : room;
         if (i->address % 64 < 8 || !core.second_half) {
             if (!hit(&l1i, i->place)) {
-                core.fetch += stop_at ? code_wait(i->place) : CODE_WAIT;
+                core.fetch += (stop_at || window) ? code_wait(i->place) : CODE_WAIT;
                 code_misses++;
             }
         }
@@ -686,7 +686,7 @@ static void step(struct insn *i, uint64_t next)
             bool far = !hit(&l2, last_memory);
             l2_misses += far;
             if (!i->store)
-                extra = !far ? L2_WAIT : stop_at ? data_wait(last_memory) : RAM_WAIT;
+                extra = !far ? L2_WAIT : (stop_at || window) ? data_wait(last_memory) : RAM_WAIT;
         }
     }
     if (i->store && last_has_memory) {
@@ -868,9 +868,11 @@ static void on_exit_(qemu_plugin_id_t id, void *user)
         fprintf(f, ",\"alone_%s\":%" PRIu64, cause_names[c], halves[c]);
     if (window)
         fprintf(f, ",\"window_markers\":%u", boundaries);
+    if (stop_at || window)
+        fprintf(f, ",\"code_far\":%" PRIu64 ",\"code_next\":%" PRIu64 ",\"data_far\":%" PRIu64 ",\"data_next\":%" PRIu64,
+                code_far, code_next, data_far, data_next);
     if (stop_at) {
-        fprintf(f, ",\"code_far\":%" PRIu64 ",\"code_next\":%" PRIu64 ",\"data_far\":%" PRIu64 ",\"data_next\":%" PRIu64
-                ",\"steps\":[", code_far, code_next, data_far, data_next);
+        fputs(",\"steps\":[", f);
         for (unsigned k = 1; k <= n_steps; k++)
             fprintf(f, "%s[%" PRIu64 ",%" PRIu64 ",%" PRIu64 "]", k > 1 ? "," : "", steps[k].address, steps[k].cycle, steps[k].executed);
         fputs("]", f);
