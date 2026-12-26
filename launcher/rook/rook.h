@@ -194,19 +194,6 @@ static void rk_media(u32 item, int cx, int cy, int r, int turn, int open) {
     else rk_cart(item, cx, cy, r, open);
 }
 
-/* A console's name where there is no logo for it: all capitals. */
-static const char *rk_console(u32 system, char *out, u32 size) {
-    char words[96];
-    const char *name = catalog_system_name(system);
-    if (bs_named(name, "NES FAMICOM")) name = "NES";
-    else name = ink_system(name, words, sizeof(words));
-    u32 n = 0U;
-    for (; name[n] && n + 1U < size; n++)
-        out[n] = name[n] >= 'a' && name[n] <= 'z' ? (char)(name[n] - 32) : name[n];
-    out[n] = 0;
-    return out;
-}
-
 /* The short name large, with its shadow. */
 static void rk_title(int cx, int cy, const char *text, u32 tone) {
     static u32 aside[240 * 36];
@@ -243,7 +230,7 @@ static void rk_tabs(u32 chosen) {
     for (int y = 0; y < 60; y++) ink_fill(0, y, FW, y + 1, 0x05060aU, (u32)(150 - y * 5 / 2));
     /* Outwards from the chosen one; with many consoles they go round, so the
      * row is full on both sides. */
-    int mid = ink_width(&ink_small, rk_console(list[at], words, sizeof(words))) + 26;
+    int mid = ink_width(&ink_small, pl_console(list[at], words, sizeof(words))) + 26;
     for (int way = -1; way <= 1; way += 2) {
         int x = way < 0 ? FW / 2 - mid / 2 - 8 : FW / 2 + mid / 2 + 8;
         for (u32 k = way < 0 ? 1U : 0U; k < n; k++) {
@@ -254,7 +241,7 @@ static void rk_tabs(u32 chosen) {
                 i = (i + (int)n) % (int)n;
             }
             if (k > n / 2U) break;
-            const char *name = rk_console(list[i], words, sizeof(words));
+            const char *name = pl_console(list[i], words, sizeof(words));
             int w = ink_width(&ink_small, name) + 26, left;
             if (way > 0 && !k) left = FW / 2 - mid / 2, x = left + w + 8;
             else if (way < 0) left = x - w, x = left - 8;
@@ -344,7 +331,7 @@ static void rk_page(const struct fk *s) {
     u32 base = catalog_system_first(system);
     rk_country(at, slide);
     rk_tabs(system);
-    rk_title(FW / 2 + slide, 98, rk_console(system, words, sizeof(words)),
+    rk_title(FW / 2 + slide, 98, pl_console(system, words, sizeof(words)),
              INK_TEXT);
     /* The count and the random pick on one line. */
     rk_count(games, line);
@@ -430,7 +417,7 @@ static void rk_painted(u32 row, int x, int y) {
                  (u32)(80 - (k < 32 ? 32 - k : k - 32) * 5 / 2));
     int cx = x + RK_TILE / 2;
     if (item >= ITEM_SYSTEM && item < ITEM_CATEGORY) {
-        const char *shown = rk_console(item & ITEM_INDEX, words, sizeof(words));
+        const char *shown = pl_console(item & ITEM_INDEX, words, sizeof(words));
         rk_name(shown, cx, y + 80, RK_TILE - 16);
         rk_count(catalog_system_entry_count(item & ITEM_INDEX), line);
         pl_text(&ink_small, cx, y + RK_TILE - 18, line, RK_CREAM, RK_TILE - 12);
