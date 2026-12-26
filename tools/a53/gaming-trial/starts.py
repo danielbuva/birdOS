@@ -14,7 +14,7 @@ assert f' {S[:-1]} ' in ''.join(l for l in open('/proc/self/mountinfo') if 'bird
 pad = next(e for e in glob.glob('/sys/class/input/event*') if r(e+'/device/name') == 'H700 Gamepad'); fd = os.open('/dev/input/'+os.path.basename(pad), os.O_RDWR | os.O_NONBLOCK | os.O_CLOEXEC); MINE = open(L+'mine.log', 'a', buffering=1)
 def key(c, v): MINE.write(f'{now():.4f} {c} {v}\n'); os.write(fd, struct.pack('=qqHHi', 0, 0, 1, c, v)+struct.pack('=qqHHi', 0, 0, 0, 0, 0)); held.add(c) if v else held.discard(c)
 def gate():
-    t = max(int(r(f'/sys/class/thermal/thermal_zone{i}/temp', '99999')) for i in range(4)); assert t < 70000 and 20 <= int(r('/sys/class/power_supply/battery/capacity', '0')) <= 70, ('gate', t); return t
+    t = max(int(r(f'/sys/class/thermal/thermal_zone{i}/temp', '99999')) for i in range(4)); assert t < 70000 and 20 <= int(r('/sys/class/power_supply/battery/capacity', '0')) <= int(os.environ.get('FULL', 70)), ('gate', t); return t   # FULL: for a run that charges nothing and only counts closing
 def wait(f, s, why):
     t = now()
     while not f(): assert now()-t < s, why; time.sleep(.004)
