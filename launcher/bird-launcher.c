@@ -8970,6 +8970,15 @@ static __attribute__((noinline, minsize)) void follow_catalog_change(
     int retained;
 
     finished_read = 0; /* kept by number */
+    int kid_system = menu_lock == MENU_LOCK_KIDS && view == VIEW_GAMES &&
+                     is_item_favorite(ITEM_SYSTEM | active_system);
+    /* Both lists are kept as paths on the card. Read the new numbers
+     * only after checking where the old list allowed a child to go. */
+    if (favorites_loaded) {
+        favorites_loaded = 0;
+        load_favorites();
+    }
+    if (recent_loaded) load_recent();
 
     /* An empty card gets its line under the list. */
     if (!catalog.system_count)
@@ -8980,7 +8989,8 @@ static __attribute__((noinline, minsize)) void follow_catalog_change(
         int game = pending_launch.kind == PENDING_LAUNCH_GAME;
         u32 found = game ? remap_game(c, pending_launch.index) :
             remap_media(c, pending_launch.active_index, pending_launch.index);
-        if (found == (game ? catalog.entry_count : catalog.media_entry_count)) {
+        if (found == (game ? catalog.entry_count : catalog.media_entry_count) ||
+            (game && menu_lock == MENU_LOCK_KIDS && !kid_may_play(found))) {
             /* Old indexes cannot be queried against the new tables. */
             struct pending_launch_state cancelled = pending_launch;
             pending_launch.kind = PENDING_LAUNCH_NONE;
@@ -9010,16 +9020,17 @@ static __attribute__((noinline, minsize)) void follow_catalog_change(
     if (!retained && saver == SAVER_DETAILS) stop_saver();
     /* The page B leads back from may have another number now. */
     favorite_exit = 0U;
-    if (here.view == VIEW_MENU && view != VIEW_MENU) {
-        (void)go_to_menu_page(here.page, here.selection);
+    /* The list above a missing system or album holds everything. A
+     * favorite system may also have lost its star, or failed to load. */
+    if (menu_lock == MENU_LOCK_KIDS &&
+        (here.view != view || (kid_system && !is_item_favorite(ITEM_SYSTEM | here.active_system)))) {
+        (void)go_to_menu_page(MENU_NODE_HOME, 0U);
         dismiss_pending_replacement();
         show_view();
         return;
     }
-    /* The row may be gone, and the list it falls back to holds everything. */
-    if (menu_lock == MENU_LOCK_KIDS && here.view == VIEW_SYSTEMS &&
-        view != VIEW_SYSTEMS) {
-        (void)go_to_menu_page(MENU_NODE_HOME, 0U);
+    if (here.view == VIEW_MENU && view != VIEW_MENU) {
+        (void)go_to_menu_page(here.page, here.selection);
         dismiss_pending_replacement();
         show_view();
         return;
@@ -9097,12 +9108,6 @@ static __attribute__((noinline, minsize)) void refresh_card_catalog(void) {
     catalog_runtime_active = 1;
     catalog_runtime_slot = slot;
     log_catalog_load("card-changed", bytes);
-    /* Both lists are kept as paths on the card. */
-    if (favorites_loaded) {
-        favorites_loaded = 0;
-        load_favorites();
-    }
-    if (recent_loaded) load_recent();
     forget_pictures();
     follow_catalog_change(&previous, listed, origin_listed);
     refresh_menu();

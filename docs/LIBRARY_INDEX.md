@@ -180,6 +180,8 @@ are not redrawn.
 A game's page stays open if the same game is still selected. Otherwise it
 closes so A can't start a different game from that page. The emulator and
 power choices close only after the new list passes its checks.
+In Kids, B from Search leads Home even if the system behind it disappeared.
+An open favorite system closes if it loses its star.
 
 The cost is two system calls when the card becomes ready, a short wake when
 another file in that folder is renamed (saving a favorite) and 2.5 KB of launcher.

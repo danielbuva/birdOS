@@ -7730,6 +7730,51 @@ static int run_card_catalog_tests(void) {
         clear_favorites();
         recent_origin = (struct menu_place){0};
 
+        /* In Kids, B from Search must not open the list of all systems
+         * when a favorite system vanishes from the card. */
+        menu_lock = MENU_LOCK_KIDS;
+        view = VIEW_FAVORITES;
+        const char *small = "/storage/roms/GB/Tiny.gb";
+        u32 tiny = catalog_find_entry_by_path(small, (u32)strlen(small));
+        ok &= check(tiny < catalog.entry_count, "the card needs the extra system");
+        favorites_loaded = 1;
+        selection = 0U;
+        set_item_favorite(ITEM_SYSTEM | catalog_entry_system(tiny), 1);
+        open_place(favorite_item(0U));
+        quick_search();
+        search_type(19U); /* T */
+        ok &= check(search_count == 1U && search_result[0] == tiny,
+                    "a kid could not find the game in a favorite system");
+        refresh_with_list(card, card_bytes, "system:GAME BOY\n");
+        ok &= check(view == VIEW_SEARCH && !search_count, "a removed favorite stayed in Search");
+        (void)go_back();
+        ok &= check(view == VIEW_MENU && !menu_page,
+                    "B from Search took a kid to the list of all systems");
+
+        /* The card still has the games, but the system is no longer a
+         * favorite. Its other games must not be left on screen. */
+        view = VIEW_FAVORITES;
+        selection = 0U;
+        set_item_favorite(ITEM_SYSTEM | catalog_entry_system(old_beta), 1);
+        open_place(favorite_item(0U));
+        selection = old_beta - catalog_system_first(active_system);
+        refresh_with_list(grown, grown_bytes, "system:SNES\n");
+        ok &= check(view == VIEW_GAMES && item_on_row(selection) == new_beta,
+                    "a kid lost a game in a system that stayed a favorite");
+        queue_pending_launch(PENDING_LAUNCH_GAME, item_on_row(0U), 0U);
+        refresh_with_list(card, card_bytes, "system:SNES\n");
+        ok &= check(view == VIEW_GAMES && item_on_row(selection) == old_beta &&
+                    pending_launch.kind == PENDING_LAUNCH_NONE,
+                    "a removed game stayed queued in Kids");
+        queue_pending_launch(PENDING_LAUNCH_GAME, item_on_row(0U), 0U);
+        refresh_with_list(grown, grown_bytes, "/storage/roms/SNES/Beta.smc\n");
+        ok &= check(view == VIEW_MENU && !menu_page && pending_launch.kind == PENDING_LAUNCH_NONE,
+                    "a kid kept the whole system after it left Favorites");
+        menu_lock = 0U;
+        favorites_loaded = 0;
+        clear_favorites();
+        recent_origin = (struct menu_place){0};
+
         /* Recent and Favorites follow by path as well. */
         host_load_catalog_bytes(card, card_bytes);
         old_beta = catalog_find_entry_by_path(beta, (u32)strlen(beta));
