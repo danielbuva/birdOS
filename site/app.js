@@ -108,6 +108,16 @@
     else if (mode === "clip" && key !== "a") { const n = $("says-text"); n.classList.remove("nudge"); void n.offsetWidth; n.classList.add("nudge"); }
     return did;
   }
+  // Safari can start a selection beside what can't be selected. None starts while the handheld is held.
+  function keepUnselected(parts) {
+    let held = false;
+    parts.forEach(p => {
+      p.addEventListener("pointerdown", () => { held = true; });
+      p.addEventListener("contextmenu", e => { if (!e.target.closest("a")) e.preventDefault(); });
+    });
+    ["pointerup", "pointercancel"].forEach(n => window.addEventListener(n, () => { held = false; }, true));
+    document.addEventListener("selectstart", e => { if (held) e.preventDefault(); });
+  }
   function wireConsole() {
     const KEYS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right", Enter: "a", " ": "a", Backspace: "b", Escape: "b", x: "x", y: "y", l: "l1", r: "r1" };
     const box = $("screen");
@@ -125,6 +135,7 @@
       screen.tap((e.clientX - r.left) * 720 / r.width, (e.clientY - r.top) * 480 / r.height);
       if (mode === "menu") { drawSays(); $("says-sr").textContent = menu.says(); }
     });
+    keepUnselected([$("lid"), $("base"), $("says")]);
     // A button answers when it goes down. Held, a direction repeats.
     all("[data-key]").forEach(b => {
       // "down": told the screen. "wait": a finger is there, and may still turn out to be scrolling the page.
@@ -155,7 +166,6 @@
         timer = setTimeout(up, 60);
       });
       b.addEventListener("pointercancel", up);
-      b.addEventListener("contextmenu", e => e.preventDefault());
       // From the keyboard or a screen reader there is only a click.
       b.addEventListener("click", e => { if (e.detail === 0) { press(name, true); press(name, false); } });
     });
