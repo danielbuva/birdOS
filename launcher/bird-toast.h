@@ -303,7 +303,6 @@ static __attribute__((noinline, minsize)) void toast_receive(void) {
     }
     (void)read_small_file(TOAST_FILE, line, sizeof(line));
     fixed_unlink(TOAST_FILE);
-    if (menu_lock == MENU_LOCK_KIDS) return;
     while (line[at] && line[at] != ' ') at++;
     while (line[at] == ' ') at++;
     for (; line[at] >= '0' && line[at] <= '9'; at++) stay = stay * 10U + (u32)(line[at] - '0');
@@ -316,12 +315,20 @@ static __attribute__((noinline, minsize)) void toast_receive(void) {
     /* A folder only the player can name. The index says each once, and its
      * list is written by now, so the row is there (Settings > Games). */
     if (string_starts_with(name, "unknown-folder ")) {
+        if (menu_lock == MENU_LOCK_KIDS) return;
         menu_hidden &= ~HIDDEN_BIT(MENU_NODE_MANAGE_GAMES_FOLDERS);
         closing_say(stay, menu_word[WORD_NEW_FOLDER], name + 15);
         return;
     }
     for (u32 i = 0U; i < sizeof(known) / sizeof(known[0]); i++) {
         if (!string_equal(known[i].name, name)) continue;
+        /* The files changed even if this notice is hidden or was already
+         * shown. The usual idle work will fetch only visible pictures. */
+        if (known[i].word == WORD_BOX_ART_FINISHED) {
+            close_art();
+            forget_pictures();
+        }
+        if (menu_lock == MENU_LOCK_KIDS) return;
         told[0] = 0;
         if (!known[i].always) (void)read_small_file(TOAST_TOLD, told, sizeof(told));
         for (const char *c = told; *c; c++)

@@ -347,6 +347,7 @@ For all of them:
 - **Mixed lists** can keep a table for each of the nine visible rows and one more for screenshots.
   Together the tables use up to 4 MiB plus one page. A missing table also gets a spot so a step to the
   next game can skip a failed lookup. Leaving the lists or replacing the catalog clears them.
+  The scraper's completion notice clears them too, even when the menu hides the notice.
 - **Code:** `launcher/bird-pictures.h`. The open menu is composed out of sight and copied, so the slide draws no text twice.
 
 ## Sounds, screensaver and clips

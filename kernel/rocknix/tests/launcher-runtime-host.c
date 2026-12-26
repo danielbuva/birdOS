@@ -4493,6 +4493,27 @@ static int run_art_table_tests(void) {
                 "the game page reopened its picture tables");
     stop_saver();
     close_art();
+    /* Even a notice already shown this session, or hidden in Kids,
+     * means the scraper has published new files. */
+    const char notice[] = "notice 3000 box-art-finished\n";
+    const char told[] = "box-art-finished\n";
+    const struct fake_read_step updates[] = {
+        {sizeof(notice) - 1U, notice}, {sizeof(told) - 1U, told}
+    };
+    u32 lock = menu_lock;
+    for (u32 k = 0U; k < 2U; k++) {
+        menu_lock = k ? MENU_LOCK_KIDS : 0U;
+        reset_fake_file(-ENOENT, 0, 0);
+        read_picture(0U);
+        ok &= check(current_art && picture_item == 0U, "a missing cover was not remembered");
+        reset_fake_file(FAKE_FD, 0, 0);
+        set_fake_read_script(updates, 2U);
+        toast_receive();
+        ok &= check(!current_art && picture_item == PICTURE_NOT_READ && !toast_now.kind,
+                    "a silent scraper completion left a missing cover in the cache");
+        close_art();
+    }
+    menu_lock = lock;
     view = old_view;
     active_system = old_system;
     selection = old_selection;
