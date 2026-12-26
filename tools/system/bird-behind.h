@@ -1,11 +1,11 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
-/* The menu first: a port that was left closes behind the menu (docs/RETURN_PATH.md).
- * Part of bird-scope.
+/* The menu first: a port or a PSP game that was left closes behind the menu
+ * (docs/RETURN_PATH.md). Part of bird-scope. "Port" below means both, and RetroArch too.
  *
  * `bird-scope exit` asks the port, as always, and stays the only one who waits for it,
  * ends one that hangs and cleans up. Only the order changes. In the same moment the
  * compositor puts the menu's picture back, and the game's owner (bird-run.h) is let go, so
- * the supervisor starts the menu.
+ * the supervisor starts the menu. RetroArch has no compositor: the panel is taken from it.
  *
  * From then on CLOSING stands for the port. What has to wait until no game is open looks
  * for content-runner-*.state and so waits for this one too: backups, the scraper, the
@@ -14,30 +14,36 @@
  *
  * The owner holds a lock on the file for as long as it works. A free lock means that it
  * died: whoever needs the port gone takes over (`bird-scope closed`) and counts on from the
- * same request. Without the file MENU_FIRST all of this is one name that isn't there. */
+ * same request. The game's owner makes the file MENU_FIRST for a PSP game (bird-run.h), and for the
+ * others on a card that asks. Without it all of this is one name that isn't there. */
+#include <linux/fb.h>
 #include <linux/input.h>
 #include <sys/ioctl.h>
 #include <sys/syscall.h>
 
 #define CLOSING BIRD_RUN "/content-runner-closing.state"
-#ifndef MENU_FIRST
-#define MENU_FIRST BIRD_RUN "/menu-first"
-#endif
 #ifndef GAIN_PROGRAM
 #define GAIN_PROGRAM "/usr/bin/bird-gain"
 #endif
 #ifndef KIOSK_COMMANDS
 #define KIOSK_COMMANDS "bird-kiosk-osd"
 #endif
+#ifndef PANEL
+#define PANEL "/dev/fb0"
+#endif
+#define PANEL_KIND "panel\n" /* what MENU_FIRST says before the game's path, for RetroArch */
+#define DRM_SET_MASTER _IO('d', 0x1e)
+#define DRM_DROP_MASTER _IO('d', 0x1f)
 enum { LEAVE_MS = 100, LET_GO_MS = 200, CLOSED_SECONDS = 27 };
 
-/* What holds from the moment the menu may come. closing: the locked file. */
+/* What holds from the moment the menu may come. closing: the locked file. display:
+ * RetroArch's own, as it has it open. path: its game. */
 static struct {
-    int closing, runner, log;
-    char id[33];
+    int closing, runner, log, kiosk, display;
+    char id[33], path[4200];
     unsigned frames;
     unsigned long long worked;
-} behind = { .closing = -1, .runner = -1, .log = -1 };
+} behind = { .closing = -1, .runner = -1, .log = -1, .kiosk = -1, .display = -1 };
 
 static bool behind_menu(void)
 {
@@ -79,8 +85,9 @@ static bool kiosk_answer(int fd, int ms, int *pid, unsigned *frames, char *path,
 
 /* From here on the port hears no button. The kernel is told so for the files that it
  * has open itself, so it sees no error, and a pad it kept for itself is let go for
- * the menu. False with the old kind of controller file open: that one can't be made silent. */
-static bool buttons_end(const char *procs)
+ * the menu. False with the old kind of controller file open: that one can't be made silent.
+ * display: also where to put the display, if one of them has it open. */
+static bool buttons_end(const char *procs, int *display)
 {
     int pids[MEMBERS], n = members(procs, pids);
     bool quiet = n > 0;
@@ -95,6 +102,8 @@ static bool buttons_end(const char *procs)
             if (k <= 0)
                 continue;
             link[k] = 0;
+            if (display && *display < 0 && !strcmp(link, DISPLAY_CARD))
+                *display = (int)syscall(SYS_pidfd_getfd, process, atoi(e->d_name), 0);
             if (!strncmp(link, "/dev/input/js", 13))
                 quiet = false;
             if (strncmp(link, "/dev/input/event", 16))
@@ -176,45 +185,94 @@ static int closing_publish(const struct lease *l, const char *path, unsigned lon
     return -1;
 }
 
-/* Before the request, for the exit chord only: what may still refuse. Returns the
- * compositor's answer to come, or -1: then the menu waits for the port. */
-static int menu_first_ask(const struct scope *s, const struct lease *l)
+/* A copy of a game's own file of the display keeps the display open with it. */
+static void display_close(void)
+{
+    if (behind.display >= 0)
+        close(behind.display);
+    behind.display = -1;
+}
+
+/* Before the request, for the exit chord only: what may still refuse. False: the menu
+ * waits for the port. The buttons' program can't see an emulator that was mounted after it
+ * started. What it leaves is written from here, so without everybody's view of the mounts
+ * nothing comes first. */
+static bool menu_first_ask(const struct scope *s, const struct lease *l)
 {
     char procs[160];
-    if (!l || access(MENU_FIRST, F_OK) || present(CLOSING) || !native_procs(s, procs) ||
-        !buttons_end(procs) || (behind.runner = runner_open(l->token)) < 0)
-        return -1;
-    int fd = kiosk_ask();
-    if (fd >= 0 && !setenv("PULSE_SERVER", "unix:/run/0-runtime-dir/pulse/native", 0))
+    if (!l || load(MENU_FIRST, behind.path, sizeof(behind.path)) < 0 || present(CLOSING) || !native_procs(s, procs))
+        return false;
+    size_t kind = sizeof(PANEL_KIND) - 1, length = strlen(behind.path);
+    bool panel = length > kind && !strncmp(behind.path, PANEL_KIND, kind);
+    if (panel) {
+        memmove(behind.path, behind.path + kind, length - kind + 1);
+        behind.path[strcspn(behind.path, "\n")] = 0;
+    }
+    if (!common_view() || !buttons_end(procs, panel ? &behind.display : NULL) ||
+        (behind.runner = runner_open(l->token)) < 0 || (panel ? behind.display : (behind.kiosk = kiosk_ask())) < 0) {
+        display_close();
+        return false;
+    }
+    if (!setenv("PULSE_SERVER", "unix:/run/0-runtime-dir/pulse/native", 0))
         spawn((char *const[]){ GAIN_PROGRAM, "silence", procs, NULL });
-    return fd;
+    return true;
+}
+
+/* The kernel's own picture is the menu's. It comes back in one step, with its own refresh rate
+ * and without the layers that a game had over its picture. This waits for the panel, two
+ * refreshes at most, and the menu starts meanwhile. */
+static void panel_show(void)
+{
+    struct fb_var_screeninfo var;
+    int fd = open(PANEL, O_RDWR | O_CLOEXEC), result = -1;
+    if (fd >= 0 && !ioctl(fd, FBIOGET_VSCREENINFO, &var))
+        /* Whoever opens the display for a look owns it until it says that it doesn't want to. */
+        for (int i = 0; i < 20 && (result = ioctl(fd, FBIOPAN_DISPLAY, &var)) && errno == EBUSY; i++)
+            usleep(500);
+    if (result) {
+        perror("Bird menu's picture");
+        ioctl(behind.display, DRM_SET_MASTER); /* then the game puts it back as it ends */
+    }
+    if (fd >= 0)
+        close(fd);
 }
 
 /* After it. True: the port is ours alone now, and the menu is on its way. */
-static bool menu_first(const struct lease *l, int answer, unsigned long long asked)
+static bool menu_first(const struct lease *l, unsigned long long asked)
 {
     struct scope again = {0};
     struct lease now = {0};
-    char path[4200];
-    int kiosk;
-    if (!kiosk_answer(answer, LEAVE_MS, &kiosk, &behind.frames, path, sizeof(path)))
+    int kiosk = -1;
+    bool panel = behind.display >= 0;
+    /* RetroArch isn't asked for the panel: from here on the kernel refuses its pictures.
+     * It goes on saving. */
+    if (panel ? ioctl(behind.display, DRM_DROP_MASTER) != 0 :
+                !kiosk_answer(behind.kiosk, LEAVE_MS, &kiosk, &behind.frames, behind.path, sizeof(behind.path))) {
+        display_close();
         return false;
+    }
     int lock = session_lock();
-    if (lock < 0)
-        return false;
-    bool ours = foreground(&again, &now) && !strcmp(now.unit, l->unit) &&
+    bool ours = lock >= 0 && foreground(&again, &now) && !strcmp(now.unit, l->unit) &&
                 !strcmp(now.invocation, l->invocation) &&
-                (behind.closing = closing_publish(l, path, asked)) >= 0;
+                (behind.closing = closing_publish(l, behind.path, asked)) >= 0;
     free(again.path);
     if (ours) {
         snprintf(behind.id, sizeof(behind.id), "%s", l->invocation);
         own_group(getpid());
-        own_group(kiosk);
+        if (!panel)
+            own_group(kiosk);
         unlink(RECORD);
     }
-    session_unlock(lock);
+    if (lock >= 0)
+        session_unlock(lock);
     if (ours && pidfd_send_signal(behind.runner, SIGUSR1, NULL, 0))
         puts("Bird owner of the game is gone");
+    if (panel && ours) {
+        panel_show();
+    } else if (panel) {
+        ioctl(behind.display, DRM_SET_MASTER);
+        display_close();
+    }
     return ours;
 }
 
@@ -227,6 +285,8 @@ static bool computes(const struct scope *s)
     unsigned long long used = 0;
     unsigned frames = behind.frames;
     int pid;
+    if (behind.display >= 0) /* it says itself when it saves: saving() */
+        return false;
     if (!native_path(s->name, "cpu.stat", path, sizeof(path)) || load(path, text, sizeof(text)) <= 0 ||
         sscanf(text, "usage_usec %llu", &used) != 1)
         return false;
@@ -250,7 +310,7 @@ static int behind_look(struct scope *s, const char *procs)
     if (fd >= 0)
         close(fd);
     if (result == ACTIVE)
-        buttons_end(procs); /* what a script started since */
+        buttons_end(procs, NULL); /* what a script started since */
     return result;
 }
 
@@ -283,7 +343,8 @@ static void behind_end(void)
     struct timespec t = {0};
     int out = dup(1);
     if (*behind.id) {
-        kiosk_end();
+        if (behind.display < 0)
+            kiosk_end();
         drop_claim(behind.id);
     }
     if (behind.runner >= 0) {
@@ -303,6 +364,8 @@ static void behind_end(void)
         close(out);
     }
     unlink(CLOSING);
+    /* The last one to let go of the display waits for a refresh. The next game doesn't. */
+    display_close();
     start_saves(true);
 }
 

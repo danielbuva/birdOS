@@ -194,7 +194,8 @@ def two_parts(start, damaged, lz4, update, dies):
     endless, back = 0x14000000, 0xd65f03c0
     hangs = signed(start, at=entry, instruction=endless)
     other = update['second'].replace(b'/KERNEL-new', b'/new/KERNEL')
-    spared = {'spare': other, 'new/START': start, 'new/KERNEL': update['KERNEL-new']}
+    # The updater's word, by which Linux knows that the loader took the spare (offline.py).
+    spared = {'spare': re.sub(rb'(?m)^(  APPEND .*)$', rb'\1 bird.spare=1', other), 'new/START': start, 'new/KERNEL': update['KERNEL-new']}
     return (
         ('no START', {'START': None}, {}, theirs, 0),
         ('START is damaged', {'START': spoiled(len(start) // 2)}, {}, theirs, 0),
@@ -582,6 +583,8 @@ def main():
                 bad.append('the trial word')
             if who and (b'bird.is=new' in found['args']) != bool(options.get('new')):
                 bad.append('which build started')
+            if TWO and who and 'lab' not in options and (b'bird.spare=1' in found['args']) != bool(options.get('new') and options.get('count') == 0x42534604):
+                bad.append('the word that a spare started')
             if options.get('card') and options['card'] not in said:
                 bad.append('where the card was at the restart')
             # Linux gave up, not bird-boot: U-Boot knows of one start.

@@ -50,4 +50,17 @@ with tempfile.TemporaryDirectory() as d:
     linker = "=====\n  .text   :\n  {\n  }\n  .rodata :\n=====\n"
     out = subprocess.run(["awk", "-f", "order.awk", "list", "-"], cwd=d, input=linker, text=True, capture_output=True, check=True).stdout
     assert "*(.text.draw .text.draw.* .text.hot.draw .text.hot.draw.*)" in out, out
+# The build stops when the compiler didn't use the counts: refused, or not found under a function's name.
+counted = (SYSTEM / "mesa-counted.mk").read_text()
+assert "-Wmissing-profile" in counted and "-Wno-missing-profile" not in counted
+assert "mesa-counts-check.sh $(@D)/counts.log" in counted and "counts-check.sh})" in compose
+refused = "../src/a.c:1:1: warning: the control flow of function 'f{}' does not match its profile data (counter 'arcs') [-Wcoverage-mismatch]\n"
+lost = "../src/a.c:1:1: warning: profile for function 'f{}' not found in profile data [-Wmissing-profile]\n"
+with tempfile.TemporaryDirectory() as d:
+    log = Path(d) / "log"
+    for line, many, fine in ((refused, 3, 0), (refused, 21, 1), (lost, 40, 0), (lost, 41, 1)):
+        log.write_text("[1/9] Compiling\n" + "".join(line.format(i // 2) for i in range(2 * many)))   # GCC names some twice
+        assert subprocess.run(["sh", SYSTEM / "mesa-counts-check.sh", log], capture_output=True).returncode == fine, (line, many)
+    log.write_text("")
+    assert subprocess.run(["sh", SYSTEM / "mesa-counts-check.sh", log], capture_output=True).returncode == 1
 print("PASS: the counted graphics driver: its counts and its layout fit the base")

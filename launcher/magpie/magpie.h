@@ -550,8 +550,8 @@ static void mp_battery(void) {
     char text[8];
     u32 length;
     int shown = battery_percent >= 0 && battery_percent <= 100 && bar_battery();
-    if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH)) {
-        int wide = !!(menu_marks & MARK_WIFI) * 28 + !!(menu_marks & MARK_BLUETOOTH) * 18;
+    if (menu_marks & (MARK_SHOWN)) {
+        int wide = bar_marks_wide();
         int end = shown ? 606 : 712;
         mp_box(end - wide - 12, 8, wide + 12, 28, 12, MP_INK, 0U);
         (void)draw_bar_smooth(magpie_mark_put, end - 6, 13, MP_WHITE, BAR_BOLD);
@@ -866,7 +866,7 @@ static void mp_choice(void) {
     mp_sea();
     mp_head(name ? name : "");
     mp_box(10, 54, 700, 384, 18, MP_PAPER, MP_INK);
-    for (u32 index = 0U; index < CHOICES_ROWS; index++) {
+    for (u32 index = 0U; index < current_count(); index++) {
         int top = 90 + (int)index * 120, lit = index == selection;
         int fixed = !index && !choices.emulators;
         (void)mp_text(&mp_mid, 60, top, menu_word[index ? WORD_POWER : WORD_EMULATOR], MP_WOOD,

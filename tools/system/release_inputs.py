@@ -207,6 +207,7 @@ def compile_plan(plan):
                               outputs=provider_outputs(owner), selected_by=sorted(
                                   row["choice"] for row in routes if row["provider"] == key),
                               common_resources=(["usr/config/mpv/input.conf", "usr/lib/libplacebo.so.*",
+                                                 "usr/lib/libmpv.so.*", "usr/bin/bird-pip",
                                                  "usr/lib/libluajit-5.1.so.*"] if key == "mpv" else
                                                 ["usr/bin/retroarch", "usr/config/retroarch"])))
     common = groups["sources"] | groups["boot.sources"]

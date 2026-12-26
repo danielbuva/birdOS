@@ -32,8 +32,9 @@ struct bird_menu {
   bool (*ending)(void *self);          /* the game was asked to end */
   void *self;
 };
-/* birdOS's menu, until it is closed. False: it cannot be shown here. picked: "", "save", "load", "reset" or
- * "settings". The machine has to stand still and its last picture has to be on the panel. */
+/* birdOS's menu, until it is closed. False: it cannot be shown here. picked: "", "save", "load", "reset", "settings",
+ * or "quit": the player leaves, and nothing of the game is to be seen or heard any more. The machine has to stand
+ * still and its last picture has to be on the panel. */
 bool bird_host_menu(struct bird_menu *menu, char picked[16]);
 
 #ifdef __cplusplus

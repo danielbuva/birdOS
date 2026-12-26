@@ -55,6 +55,14 @@ Play the way you normally would. These help us most:
 
 Tell us what felt slow, too. Speed is what birdOS is for.
 
+## The loader in the alpha
+
+The loader is the first program that runs from the card, before birdOS itself. Decided 2026-12-26: the alpha carries the final candidate, and
+[the loader is locked](LOADER_LOCK.md#what-the-lock-then-means) after the alpha. So testers try it with cards and consoles we don't have.
+
+- **Software update does not change it.** If the alpha finds a fault in it, a new version reaches testers as a new image, written to the card with a card reader. Back up BIRD-DATA first.
+- **Most useful to us:** starts with different brands and sizes of card, after a cold night, with a nearly empty battery, and on 1 GB or 512 MB consoles.
+
 ## Report a problem
 
 Tell us in the Discord, or open a
@@ -64,11 +72,14 @@ Tell us in the Discord, or open a
    the file you downloaded.
 2. What you did, what you expected and what happened, and whether it happens every time.
 3. How much memory your console has, and your card's brand and size.
-4. A photo or video, if it helps.
+4. If the screen stayed dark: what the light beside it did (on, off, or blinking).
+5. A photo or video, if it helps.
 
 Then open **Settings > System > Report a problem** on the console. It saves one file,
 `Bird/reports/report-01.txt` on the BIRD-DATA drive, with your birdOS version,
-settings and recent logs. Put the card in your computer and attach that file.
+settings and recent logs, and shows you the lines it begins with: version, loader, card, memory, and how often and how fast the console started.
+**A photo of that screen already helps us**, also when nothing is wrong: once after your first day and once at the end of the test.
+For a problem put the card in your computer and attach the file.
 It leaves out the names of your games and files, Wi-Fi networks, addresses and
 serial numbers. If the console restarted or froze, turn it on again first.
 

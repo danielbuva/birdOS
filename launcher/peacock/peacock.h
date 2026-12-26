@@ -1045,7 +1045,7 @@ static void pk_header(void) {
         }
         end -= 18;
     }
-    if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH))
+    if (menu_marks & (MARK_SHOWN))
         end = draw_bar_smooth(peacock_mark_put, end + 8, 14, KINK, BAR_REGULAR) - 14;
     if (view != VIEW_CHOICES && !(view == VIEW_SEARCH && selection == SEARCH_KEYS) && count > 1U &&
         selection < count) {
@@ -1139,7 +1139,7 @@ static void pk_typing(void) {
 static void pk_two(void) {
     const char *note = choices_note();
     char sentence[96];
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int top = 60 + (int)row * 168, lit = row == selection;
         int fixed = !row && !choices.emulators;
         const char *value = row ? choices_power_text() : choices_core_text();

@@ -670,6 +670,11 @@ static struct kf_rect kf_tile(u32 cell) {
     return r;
 }
 
+#define COVER_PIX 64U
+#define COVER_SLOTS 12U
+#include "../bird-covers.h"
+static u32 kf_covers; /* how many were read: the tiles are drawn again */
+
 static void kf_home_tile(u32 row, u32 cell) {
     struct kf_rect at = kf_tile(cell);
     char title[96], value_case[64];
@@ -684,10 +689,16 @@ static void kf_home_tile(u32 row, u32 cell) {
     u32 alpha = muted ? 160U : 256U;
     kf_jewel(at.x, at.y, at.w, at.h, 20, tone);
     int cx = at.x + at.w / 2, iy = at.y + (value ? 8 : 16);
-    kf_mask(cx - KF_ICON / 2 + 2, iy + 3, kf_icons + icon * (KF_ICON * KF_ICON), KF_ICON, KF_ICON,
-            0x04304fU, 110U);
-    kf_mask(cx - KF_ICON / 2, iy, kf_icons + icon * (KF_ICON * KF_ICON), KF_ICON, KF_ICON,
-            KF_WHITE, alpha);
+    const u32 *cover = cover_of(item);
+    if (cover) {
+        cover_put(kf_line(0), KF_W, kf_x0, kf_y0, kf_x1, kf_y1, cx - (int)COVER_PIX / 2, at.y + 8,
+                  12, cover);
+    } else {
+        kf_mask(cx - KF_ICON / 2 + 2, iy + 3, kf_icons + icon * (KF_ICON * KF_ICON), KF_ICON,
+                KF_ICON, 0x04304fU, 110U);
+        kf_mask(cx - KF_ICON / 2, iy, kf_icons + icon * (KF_ICON * KF_ICON), KF_ICON, KF_ICON,
+                KF_WHITE, alpha);
+    }
     kf_lit(&kf_mid, cx, at.y + (value ? 78 : 94), name, alpha, at.w - 16);
     if (value)
         kf_lit(&kf_small, cx, at.y + 101, kf_case(value, value_case, sizeof(value_case), 0),
@@ -1044,7 +1055,7 @@ static void kf_scene_list(void) {
 
 /* A game's or a system's emulator and power. */
 static void kf_scene_choices(void) {
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = kf_case(row ? choices_power_text() : choices_core_text(), words,
                                     sizeof(words), 0);
@@ -1157,7 +1168,7 @@ static void kf_scene(int x0, int y0, int x1, int y1) {
 /* What the nine tiles show, as one number. */
 static u32 kf_tiles_mark(void) {
     u32 count = current_count(), first = selection / KF_CELLS * KF_CELLS;
-    u32 mark = 2166136261U ^ count ^ first << 8;
+    u32 mark = 2166136261U ^ count ^ first << 8 ^ kf_covers << 16;
     for (u32 row = first; row < count && row < first + KF_CELLS; row++) {
         char title[96];
         const char *value = 0;
@@ -1634,6 +1645,7 @@ static int kf_moving(u64 now) {
 static u64 look_poll_timeout(u64 timeout_ms) {
     u64 now = boot_ms(), wait;
     timeout_ms = look_hold_timeout(now, timeout_ms);
+    if (kf.shown && cover_due()) return 0U;
     if (!kf_moving(now)) return timeout_ms;
     wait = kf.next > now ? kf.next - now : 0U;
     return wait < timeout_ms ? wait : timeout_ms;
@@ -1644,6 +1656,15 @@ static void look_service(void) {
     u64 now = boot_ms();
     if (look_hold_over(now)) kf_read_clock(); /* the next frame has the zone */
     kf_greet(now);
+    if (kf.shown && cover_due()) { /* the presses are handled: one cover */
+        cover_read();
+        kf_covers++;
+        if (look_screen() && !kf.popping) {
+            kf_scene_all();
+            kf_present(1);
+        }
+        return;
+    }
     if (!kf_moving(now) || now < kf.next) return;
     if (kf.popping) {
         kf.next = now + KF_LENS_MS;

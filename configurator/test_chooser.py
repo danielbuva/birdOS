@@ -301,6 +301,9 @@ class Chooser(unittest.TestCase):
                 self.go(link)
                 if link.startswith("license-"):
                     self.reads("licenses")
+                elif link.startswith("theme-"):
+                    self.reads("theme")
+                    expect(self.page.locator("#one-name")).not_to_have_text("Theme")
                 elif link in texts:
                     self.reads(link)
                 elif link == "update-file":
@@ -324,7 +327,7 @@ class Chooser(unittest.TestCase):
     def test_addresses_of_the_pages_before_this_one(self):
         """They are in posts, in issues and in people's bookmarks."""
         views = dict(top="", home="", move="move", news="news", nonsense="", start="make-start", plays="make-games", add="make-games",
-                     parts="make-games", themes="make-look", looks="make-look", look="make-look", apps="make-apps", tiles="make-prefs",
+                     parts="make-games", looks="make-look", look="make-look", apps="make-apps", tiles="make-prefs",
                      language="make-prefs", languages="make-prefs", get="make-review", make="make-review", summary="make-review",
                      build="make-review", card="make-review", share="make-review", send="make-ready", source="make-review", install="install",
                      **{"fine-tune": "make-prefs", "menu-layout": "make-prefs", "home-screen": "make-prefs",
@@ -394,9 +397,34 @@ class Chooser(unittest.TestCase):
             expect(self.page.locator("#licenses-title")).to_have_text("Themes on this page")
         self.assertFalse([r for r in self.requests for name in off if name in r])
 
+    def test_the_themes_page(self):
+        self.open()
+        self.page.locator("#home a[href='#themes']").click()
+        offered = [i for i, look in self.offer["looks"].items() if not look.get("off")]
+        tiles = self.page.locator("#all-tiles a")
+        expect(tiles).to_have_count(len(offered) + 1)
+        self.page.locator("#all-find").fill("pinball")
+        expect(self.page.locator('#all-tiles a[href="#theme-roller"]')).to_be_visible()
+        self.page.locator("#all-find").fill("")
+        self.page.locator('#all-tags [data-k="t-kids"]').click()
+        young = [i for i in offered if self.offer["looks"][i].get("ages") and int(self.offer["looks"][i]["ages"].split()[0]) < 13]
+        expect(tiles).to_have_count(len(young))
+        self.page.locator('#all-tags [data-k="t-kids"]').click()
+        last = self.page.locator('#all-tiles a[href="#theme-weaver"]')
+        last.scroll_into_view_if_needed()
+        at = self.page.evaluate("scrollY")
+        last.click()
+        expect(self.page.locator("#one-name")).to_have_text("Weaver")
+        expect(self.page.locator("#one-in video")).to_have_count(1)
+        self.page.locator("#back").click()
+        expect(tiles).to_have_count(len(offered) + 1)
+        self.page.wait_for_function(f"Math.abs(scrollY - {at}) < 80")
+
     def test_find_a_look(self):
         self.open("#make-look")
-        self.page.locator("#look-more").click()
+        # The search and the tags are there without a tap.
+        expect(self.page.locator("#look-find")).to_be_visible()
+        expect(self.key("t-kids")).to_be_visible()
         self.page.locator("#look-find").fill("pinball")
         expect(self.key("l-roller")).to_be_visible()
         self.page.locator("#look-find").fill("")
@@ -432,6 +460,14 @@ class Chooser(unittest.TestCase):
             self.skipTest("no touch screen in Firefox")
         self.visit(is_mobile=True, has_touch=True)
         self.open("#make-look")
+        expect(self.page.locator("#base")).to_be_visible()
+        # The search and the tags are on the first screen, and the buttons make way while one is on.
+        expect(self.page.locator("#look-find")).to_be_in_viewport()
+        expect(self.key("t-kids")).to_be_in_viewport()
+        self.key("t-kids").tap()
+        expect(self.page.locator("#base")).to_be_hidden()
+        expect(self.page.locator("#look-tiles button").first).to_be_in_viewport()
+        self.key("t-kids").tap()
         expect(self.page.locator("#base")).to_be_visible()
         self.page.evaluate("scrollTo(0, document.body.scrollHeight / 2)")
         self.page.wait_for_function("() => { const r = document.getElementById('lid').getBoundingClientRect(); return r.top >= 0 && r.top < 20 }")
@@ -807,6 +843,14 @@ class Chooser(unittest.TestCase):
                                  "about": "A browser", "needs": ["wifi"], "later": 0, "job": "web",
                                  "lines": [f"app\t{app}\t1\t1.0\t{len(app) * 1000}\t{name.upper()}", f"row\t{app}\ttools\tWEB"], **more}
         self.republish(plan)
+        # A release offers only cleared looks: one the card has and the offer hasn't is nowhere.
+        self.open("#p=ultra-minimal&apps=night&look=night&to=me")
+        self.step("look")
+        self.page.locator("#look-more").click()
+        self.page.locator("#look-find").fill("night")
+        expect(self.key("l-night")).to_have_count(0)
+        self.offer["looks"]["night"] = {}
+        self.page.goto("about:blank")
         # A look that this release's card hasn't got is said and left out, never fetched.
         self.open("#p=ultra-minimal&apps=tiny,gone,courser&to=me")
         self.step("review")

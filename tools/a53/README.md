@@ -43,6 +43,7 @@ phase lead keeps this table true.
 | A rest at the lowest voltage between frames ([FRAME_POWER](../../docs/FRAME_POWER.md)), a study: nothing is in a build | `frame-rest --arms top,frame,rest` | [frame-rest](#power-inside-a-frame-isolated-lab-only): the time of every step change, frames that began before the top step was back, the work's own time after a rest, and what each arm saves in busy cores by the chip's thermometer. [frame_power.py](frame_power.py) `read` gives the verdict | Milliwatts, and a real game: it plays a loop of its own |
 | Code for the A53 itself ([CORTEX_A53](../../docs/CORTEX_A53.md)) | `zstd_registers=1`, `only_a53=1`, a compiler flag | [why](#why-a-program-takes-its-cycles) for a core or a program outside a game, [core_model.py](#what-the-core-does-with-short-sequences) for a rule, [cycles.py](#where-a-program-would-lose-cycles) to find the line without a handheld. A complete start decides for the kernel | Kernel code by cause: `why` counts user time |
 | Graphics drivers: a draw's cost ([MESA_COUNTED](../../docs/MESA_COUNTED.md)) | a build | [gpu_reads.py](#where-a-driver-reads-back-from-graphics-memory) for loads from uncached memory, `tools/cloud/mesa-draws.c` for processor time a picture on a unit | Time of the graphics chip |
+| Graphics drivers: is every picture right | a build | [gl-replay](gl-replay/README.md): a recorded game through both drivers and the software renderer, bit for bit. Its first day found tiles missing with the installed driver and the new one | Ports, Vulkan |
 | Lid, menu idle, memory | | `tune.py standby`, `power`, `memory` | |
 
 ## Build and review
@@ -270,6 +271,33 @@ about half a minute, so take a few hundred frames.
 `test-a53-cycles.py` compares 34 sequences with A's numbers when
 `QEMU_PLUGIN_HEADERS` names the folder with `qemu-plugin.h`.
 
+### Linux's start in the model
+
+The same model reads a whole start, from reset to the first instruction that leads into
+`/init`, in about ten seconds:
+
+```sh
+python3 -B tools/a53/cycles.py start "$out/run" --plugin "$out/cycles.so" --qemu "$qemu_h700" \
+    --dtb rg34xx-sp.dtb --image Image --map System.map --steps 20 --at driver_init
+```
+
+`$qemu_h700` is the [emulated board](../cloud/README.md), built with `--enable-plugins`. The report gives a sum in
+milliseconds, the functions that take most of it with their cause, the initcalls that take
+longest and when each `--at` function first ran. `--order FILE` counts as if the functions
+named in the file lay in front of the others, in that order, which prices a new layout
+without a build.
+
+**What it is good for:** comparing two kernels, and choosing what to work on. Before
+Linux's own clock it agrees with A's marks: 1.05 against 1.0 ms to check the device tree, 1.66
+against 2.6 to unpack it, 0.82 against 1.1 to set up the scheduler.
+
+**What it can't tell:** one core does everything, also what another core does beside the
+start on a handheld. No device is waited for: no power chip, card or panel. Lines
+of memory cost what [B measured](../../docs/CORTEX_A53.md#memory): data the whole wait for the first three of a row and
+then 60 cycles, code the whole wait for every second line. Until 2026-12-26 the next line cost a guessed 40, and
+the same kernel's start came out 5% shorter (130.4 against 137.7 ms): forecasts of a new layout made before then promise too much. Two runs of one kernel differ by up to 2 ms, so compare the median of three.
+Without `stop=` every number of the model is what it was before.
+
 ## Where a driver reads back from graphics memory
 
 A driver that maps the graphics chip's memory uncached waits for RAM at every load from it, about
@@ -327,7 +355,8 @@ What didn't pay, so nobody tries it again without a new reason:
   attribute arrays: counted, within 0.1%. Tighter bounds for partial updates: nothing on birdOS reports damage. Asking for
   depth only where a tile was drawn: Mesa turned exactly that off for this chip because pictures broke. Checksums that
   skip unchanged tiles: unsound in Mesa itself. The two that remain, a depth clear without a full-screen draw and no
-  write-back of a stencil nobody changed, wait for a count of how often real games do it.
+  write-back of a stencil nobody changed, were counted in seven games on B the same day: one drawn or late clear every
+  third picture up to three a picture, and a stored depth about once a picture that five of six PSP games never read. Too little to build for.
 - Two for the Vulkan driver (same day). Fewer comparisons of memory handles when work is sent: a picture has a dozen, so
   nothing to win. Leaving out draws with an empty scissor: a question at every draw for something our programs already
   leave out themselves. What did help is counted: constants of a stage uploaded only when they changed (one of two
@@ -348,8 +377,15 @@ What found the drawing faults of 2026-12-26 ([MESA_REPAIRS](../../docs/MESA_REPA
 What a test scene hides (2026-12-26). 800 small draws a picture showed little time left for the graphics chip in the Vulkan
 driver's search for each draw's vertices. A real PSP scene on A spent 22 of 50 s on its vertex engine, OpenGL 3.7. The scene has some 14 draws
 in each piece of work and one of them has more than 1,024 indices, for which one thread still went through them one
-by one: about 0.7 ms (computed from two samples, no chip has run the repair yet). So count what a real game sends first, the
+by one: about 0.7 ms (computed from two samples). The repair, measured on A since: 0.3 to 0.8 ms less for a **picture**
+with several such draws, not for each. The samples had counted waiting as work. So count what a real game sends first, the
 sizes of its draws and of its pieces of work, and give the test the same mix. `BIG=3000 vk-draws port 100 14` does.
+
+**Measure the file that ships.** Counts, flags and even the name of the build folder decide what the compiler does with a
+[profile](../../docs/MESA_COUNTED.md#new-counts). A lab build did 16 to 42% less work than today's driver, the real one 11 to 36%, and nothing but
+a count of instructions of the real file showed it. So a gain is only claimed from the build's own file, and every build from
+counts reads its log for functions that got none. `gambatte` and the four other counted cores can't have this fault: they
+are counted and built in the same folder with the same flags.
 
 [test-a53-gpu-reads.py](../../kernel/rocknix/tests/test-a53-gpu-reads.py) checks the counting and the prices.
 
@@ -410,6 +446,11 @@ This omits work replaced by model hooks, including timer loops.
 `h_spl_load_read`. `read_to_bl31_visits` includes that instruction and
 all later work through handoff. The matching delay totals and ordered
 `before_read_waits_us` list distinguish setup waits from reads.
+`barriers` counts the DMB, DSB and ISB among them. `readl` and `writel` hide a DMB each: a card read by
+descriptors runs 24 of them and 3 more for every piece, and an instruction count doesn't price that.
+A loader that goes on with the boot ROM's card session (`keeps_rom_session`) is replayed on the path where it has to start
+the card anew, with 400 kHz and ACMD41. An ordinary start does less, so don't take that part as its cost.
+A loader with `spl:fixed-places` counts its first read at `mmc_bread`. The replay of that kind hasn't been tried yet.
 `fit_fifo_words` counts CPU reads at the FIFO for the firmware sectors,
 excluding the short data replies during card setup. `fit_dma_bytes` counts
 the bytes written by the simulated controller through the linked SPL's

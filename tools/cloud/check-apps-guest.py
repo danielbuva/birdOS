@@ -224,7 +224,7 @@ def build(work, system, port):
         if lib.resolve().is_file():
             shutil.copy(lib.resolve(), root/"usr/lib/aarch64-linux-gnu"/lib.name)
     shutil.copy((libraries/"ld-linux-aarch64.so.1").resolve(), root/"usr/lib/ld-linux-aarch64.so.1")
-    for name in ("bash", "busybox", "curl"):
+    for name in ("bash", "busybox", "curl", "nice"):
         shutil.copy(system/"usr/bin"/name, root/"usr/bin"/name)
     shutil.copy(system/"usr/bin/timeout", root/"usr/bin/timeout")
     for name in ("sh cat rm mkdir ls sleep usleep grep cp readlink mount umount poweroff sync df tail tr cut truncate "
@@ -289,7 +289,7 @@ class Machine:
         drives += [x for path, name in self.drives for x in
                    ("-drive", f"file={path},format=raw,if=none,id={name},readonly=on", "-device", f"virtio-blk-pci,drive={name}")]
         process = subprocess.Popen(
-            [os.environ.get("QEMU_AARCH64", "qemu-system-aarch64"), "-machine", "virt,gic-version=3", "-accel", "tcg",
+            [os.environ.get("QEMU_AARCH64", "qemu-system-aarch64"), "-machine", "virt,gic-version=2", "-accel", "tcg",
              "-cpu", "cortex-a53", "-smp", "2", "-m", "768", "-nodefaults", "-nographic", "-serial", "stdio",
              "-nic", "user,model=virtio-net-pci", "-no-reboot", *drives, "-kernel", self.image, "-initrd", self.initrd,
              "-append", f"rdinit=/init console=ttyAMA0 loglevel=4 panic=-1 bird_release=v1 {more} plan={plan}"],

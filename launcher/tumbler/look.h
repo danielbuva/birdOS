@@ -11,3 +11,5 @@
 #define LOOK_FILM_COST(wave) ((wave) ? tm_draw(tm_back[0], 8.0f) : tm_draw(tm_back[0], 0.0f))
 /* The quick panel in the look's own drawing. */
 #define LOOK_PANEL_DRAWS 1
+#define LOOK_LEVEL_COLOURS 0x16112eU, 0x6c3a72U, 0xf5c76aU, 0x442c6bU, 0xf4ecf6U
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

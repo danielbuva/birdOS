@@ -963,6 +963,11 @@ class Profile(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "first read"):
                 first_stage.split_work(90, waits, bad)
 
+    def test_barriers_that_ran_have_their_own_count(self):
+        words = {0: 0xd5033fbf, 4: 0xd5033f9f, 8: 0xd5033fdf, 12: 0xd5033bbf, 16: 0xd503201f, 20: 0xb9400000, 24: 0xd5033f5f}
+        self.assertEqual(first_stage.barriers({0: 9, 4: 2, 8: 3, 12: 1, 16: 7, 20: 50, 24: 4}, words.get),
+                         {"dsb": 2, "dmb": 10, "isb": 3})    # NOP, a load and CLREX are none
+
     def test_flat_bl31_profiles_require_the_whole_digest(self):
         reference = "431009313966f9a6579ae5741976c15082071b387a3da82a8dee985383e97673"
         self.assertEqual(first_stage.profile_name(reference), "bl31-rocknix")

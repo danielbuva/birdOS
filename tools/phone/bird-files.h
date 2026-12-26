@@ -25,12 +25,17 @@
 #include <sys/file.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 #define FILES_PATH 1024
 #define FILES_SPARE (16ULL << 20) /* always left free, for saves */
 #ifndef FILES_UNSAVED
 #define FILES_UNSAVED "/run/bird/unsaved-*"
+#endif
+/* Held while a save is put in place, also by a sync that runs behind us. */
+#ifndef FILES_SAVES
+#define FILES_SAVES "/run/bird/save-adopt.lock"
 #endif
 
 /* The only top folders anything here may change. States belong to one exact
@@ -41,6 +46,7 @@ struct files {
     int root;     /* the games drive */
     int incoming; /* Bird/incoming, locked by us */
     unsigned next;
+    char *left;   /* journal lines that the card would not let us finish */
 };
 
 /* What the asker saw under that name: nothing, or a size and a time. */
@@ -50,8 +56,8 @@ struct files_seen {
     int64_t time;
 };
 
-enum files_result { FILES_OK, FILES_CHANGED, FILES_FULL, FILES_BAD_NAME, FILES_BUSY, FILES_FAILED };
-static const char *const files_words[] = {"ok", "changed", "full", "name", "busy", "failed"};
+enum files_result { FILES_OK, FILES_CHANGED, FILES_FULL, FILES_BAD_NAME, FILES_BUSY, FILES_FAILED, FILES_PSP };
+static const char *const files_words[] = {"ok", "changed", "full", "name", "busy", "failed", "psp"};
 
 struct files_item {
     char *path;
@@ -128,6 +134,29 @@ static bool files_is_save(const char *path)
     return !strncasecmp(path, "Saves/", 6);
 }
 
+/* The old one stays beside a new one: also what DraStic, Dreamcast and ports keep under ROMS. */
+static bool files_keeps_old(const char *path)
+{
+    static const char *const ends[] = {".dsv", ".sav", ".save", ".srm"};
+    const char *leaf = strrchr(path, '/'), *end = strrchr(path, '.');
+    if (files_is_save(path))
+        return true;
+    if (strncasecmp(path, "ROMS/", 5))
+        return false;
+    for (size_t i = 0; i < sizeof(ends) / sizeof(*ends); i++)
+        if (end && !strcasecmp(end, ends[i]))
+            return true;
+    return (leaf && !strncasecmp(leaf, "/vmu_save_", 10)) ||
+           (!strncasecmp(path, "ROMS/Ports/", 11) &&
+            (strcasestr(path, "/save/") || strcasestr(path, "/saves/") || strcasestr(path, "/savedata/")));
+}
+
+/* The files of one PSP save belong together, so none is replaced alone. */
+static bool files_in_psp_save(const char *path)
+{
+    return !strncasecmp(path, "ROMS/PSP/PSP/SAVEDATA/", 22);
+}
+
 /* A save on its way out of a game that just closed must land first. */
 static bool files_saving(void)
 {
@@ -178,8 +207,55 @@ static int files_stat(int root, const char *path, struct stat *info)
     return result;
 }
 
-/* Rename, but never over something. exFAT can't promise that by itself, and
- * the lock keeps our own programs apart. */
+static bool files_gone(int error)
+{
+    return error == ENOENT || error == ENOTDIR;
+}
+
+/* All bytes and the date. Closes both. */
+static bool files_pour(int from, int to, bool flush)
+{
+    char block[16384];
+    struct stat info;
+    ssize_t n = -1;
+    if (from >= 0 && to >= 0 && !fstat(from, &info)) {
+        while ((n = read(from, block, sizeof(block))) > 0 && write(to, block, (size_t)n) == n) {}
+        if (!n && (futimens(to, (struct timespec[]){info.st_atim, info.st_mtim}) || lseek(to, 0, SEEK_CUR) != info.st_size ||
+                   (flush && fsync(to))))
+            n = -1;
+    }
+    int saved = errno;
+    if (to >= 0 && close(to))
+        n = -1;
+    if (from >= 0)
+        close(from);
+    errno = saved;
+    return !n;
+}
+
+/* One rename. Another player's Saves are a mount of their own (docs/PLAYERS.md), which a rename can't
+ * enter: then a copy beside the new name takes it, and the old one goes. */
+static int files_rename(int source, const char *a, int target, const char *b, bool over)
+{
+    static const char fresh[] = ".bird-new";
+    int result = -1;
+    if (!over)
+        result = (int)syscall(SYS_renameat2, source, a, target, b, 1 /* RENAME_NOREPLACE */);
+    if (over || (result && (errno == EINVAL || errno == ENOSYS))) /* not every file system has it */
+        result = renameat(source, a, target, b);
+    if (!result || errno != EXDEV)
+        return result;
+    int from = openat(source, a, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    if (files_pour(from, from < 0 ? -1 : openat(target, fresh, O_RDWR | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0644), true) &&
+        !files_rename(target, fresh, target, b, over))
+        return unlinkat(source, a, 0);
+    int saved = errno;
+    unlinkat(target, fresh, 0);
+    errno = saved;
+    return -1;
+}
+
+/* Rename, but never over something, also not over what the card can't show us. */
 static int files_move(int root, const char *from, const char *to)
 {
     const char *a, *b;
@@ -189,11 +265,13 @@ static int files_move(int root, const char *from, const char *to)
     if (target >= 0) {
         /* Another spelling of one name is the same file on exFAT. */
         struct stat self;
-        if (!fstatat(target, b, &info, AT_SYMLINK_NOFOLLOW) &&
-            (fstatat(source, a, &self, AT_SYMLINK_NOFOLLOW) || self.st_ino != info.st_ino || self.st_dev != info.st_dev))
+        if (fstatat(target, b, &info, AT_SYMLINK_NOFOLLOW)) {
+            if (errno == ENOENT)
+                result = files_rename(source, a, target, b, false);
+        } else if (fstatat(source, a, &self, AT_SYMLINK_NOFOLLOW) || self.st_ino != info.st_ino || self.st_dev != info.st_dev)
             errno = EEXIST;
         else
-            result = renameat(source, a, target, b);
+            result = files_rename(source, a, target, b, true);
     }
     int saved = errno;
     if (target >= 0)
@@ -385,14 +463,98 @@ static bool files_same(int root, const char *one, const char *other)
     return same;
 }
 
+/* Not finished: this line is for the next one that opens. */
+static void files_leave(struct files *files, const char *path, const char *kept)
+{
+    char *left;
+    if (asprintf(&left, "%s%s\t%s\n", files->left ? files->left : "", path, kept) < 0)
+        return;
+    free(files->left);
+    files->left = left;
+}
+
+/* What is left from before, then the files about to move aside. */
+static bool files_note(const struct files *files, const struct files_item *items, int count)
+{
+    int fd = openat(files->incoming, "journal", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
+    bool saved = fd >= 0 && (!files->left || dprintf(fd, "%s", files->left) > 0);
+    for (int i = 0; i < count && saved; i++)
+        if (items[i].kept)
+            saved = dprintf(fd, "%s\t%s\n", items[i].path, items[i].kept) > 0;
+    return !(fd >= 0 && close(fd)) && saved;
+}
+
+/* A sync behind us waits, and we for it. Closed, it is free again. */
+static int files_lock_saves(void)
+{
+    int lock = open(FILES_SAVES, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    while (lock >= 0 && flock(lock, LOCK_EX) && errno == EINTR) {}
+    return lock;
+}
+
+/* Is path a save, or a folder with one in it? What can't be read counts. */
+static bool files_holds_save(int root, const char *path)
+{
+    const char *leaf;
+    char *inner;
+    if (files_keeps_old(path) || files_in_psp_save(path))
+        return true;
+    if (asprintf(&inner, "%s/x", path) < 0)
+        return true;
+    int fd = files_folder(root, inner, false, &leaf);
+    free(inner);
+    if (fd < 0)
+        return errno != ENOTDIR && errno != ELOOP && errno != ENOENT;
+    DIR *dir = fdopendir(fd);
+    bool any = !dir;
+    for (struct dirent *entry; !any && (entry = readdir(dir));) {
+        if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, ".."))
+            continue;
+        if (asprintf(&inner, "%s/%s", path, entry->d_name) < 0) {
+            any = true;
+            break;
+        }
+        any = entry->d_type == DT_REG ? files_keeps_old(inner) || files_in_psp_save(inner) : files_holds_save(root, inner);
+        free(inner);
+    }
+    if (dir)
+        closedir(dir);
+    else
+        close(fd);
+    return any;
+}
+
+/* The person deletes path. A save that is still on its way would come back, so then
+ * nothing goes (EBUSY), and a sync behind us waits. The rest can always go: a full
+ * card may be why that save has not landed. */
+static int files_delete(int root, const char *path)
+{
+    int lock = -1, result = -1;
+    if (files_holds_save(root, path)) {
+        lock = files_lock_saves();
+        if (files_saving()) {
+            errno = EBUSY;
+            goto out;
+        }
+    }
+    result = files_remove(root, path);
+out:;
+    int saved = errno;
+    if (lock >= 0)
+        close(lock);
+    errno = saved;
+    return result;
+}
+
 /* Finish what a power cut interrupted. The journal names each old file that
- * was moved aside. If nothing took its place, it goes back. */
+ * was moved aside. If nothing took its place, it goes back. A card that can't say
+ * whether something did is asked again the next time. */
 static void files_recover(struct files *files)
 {
     FILE *in = NULL;
     char *line = NULL;
     size_t room = 0;
-    int fd = openat(files->incoming, "journal", O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    int lock = -1, fd = openat(files->incoming, "journal", O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
     if (fd >= 0 && !(in = fdopen(fd, "r")))
         close(fd);
     for (ssize_t n; in && (n = getline(&line, &room, in)) > 0;) {
@@ -402,17 +564,27 @@ static void files_recover(struct files *files)
             break;
         *kept++ = 0;
         line[n - 1] = 0;
-        if (!files_may_change(line) || !files_may_change(kept) || files_stat(files->root, kept, &info))
+        if (!files_may_change(line) || !files_may_change(kept))
             continue;
-        if (files_stat(files->root, line, &info) && errno == ENOENT)
-            files_move(files->root, kept, line);
-        else if (!files_is_save(line) || files_same(files->root, kept, line))
+        if (lock < 0 && files_keeps_old(line))
+            lock = files_lock_saves();
+        int aside = files_stat(files->root, kept, &info) ? errno : 0;
+        int place = files_stat(files->root, line, &info) ? errno : 0;
+        if (files_gone(aside))
+            continue;
+        if (aside || (place && !files_gone(place)) || (place && files_move(files->root, kept, line)))
+            files_leave(files, line, kept);
+        else if (place)
+            continue;
+        else if (!files_keeps_old(line) || files_same(files->root, kept, line))
             files_remove(files->root, kept);
     }
     free(line);
     if (in)
         fclose(in);
     files_settle(files->root);
+    if (lock >= 0)
+        close(lock);
     fd = fcntl(files->incoming, F_DUPFD_CLOEXEC, 0);
     DIR *dir = fd < 0 ? NULL : fdopendir(fd);
     if (dir)
@@ -424,6 +596,8 @@ static void files_recover(struct files *files)
         closedir(dir);
     else if (fd >= 0)
         close(fd);
+    if (files->left)
+        files_note(files, NULL, 0);
 }
 
 /* False with EWOULDBLOCK when another of our programs is at work. */
@@ -431,6 +605,7 @@ static bool files_open(struct files *files, const char *root)
 {
     const char *leaf;
     files->next = 1;
+    files->left = NULL;
     files->root = open(root, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
     files->incoming = files->root < 0 ? -1 : files_folder(files->root, "Bird/incoming/x", true, &leaf);
     if (files->incoming < 0 || flock(files->incoming, LOCK_EX | LOCK_NB))
@@ -458,22 +633,8 @@ static int files_stage(struct files *files, unsigned *stage)
 /* A copy of an old save among the stages, with its date. */
 static bool files_copy(struct files *files, struct files_item *item)
 {
-    char block[16384];
-    struct stat info;
-    ssize_t n = -1;
-    int from = files_get(files->root, item->path), to = from < 0 ? -1 : files_stage(files, &item->copy);
-    if (to >= 0 && !fstat(from, &info)) {
-        while ((n = read(from, block, sizeof(block))) > 0 && write(to, block, (size_t)n) == n) {}
-        if (!n && (futimens(to, (struct timespec[]){info.st_atim, info.st_mtim}) || lseek(to, 0, SEEK_CUR) != info.st_size))
-            n = -1;
-    }
-    int saved = errno;
-    if (to >= 0 && close(to))
-        n = -1;
-    if (from >= 0)
-        close(from);
-    errno = saved;
-    return !n;
+    int from = files_get(files->root, item->path);
+    return files_pour(from, from < 0 ? -1 : files_stage(files, &item->copy), false);
 }
 
 /* The new save takes the old one's place in one step. The old one has its copy by now. */
@@ -481,7 +642,7 @@ static int files_place_save(struct files *files, const struct files_item *item, 
 {
     const char *leaf;
     int folder = files_folder(files->root, item->path, false, &leaf);
-    int result = folder < 0 ? -1 : renameat(files->root, stage, folder, leaf), saved = errno;
+    int result = folder < 0 ? -1 : files_rename(files->root, stage, folder, leaf, true), saved = errno;
     if (folder >= 0)
         close(folder);
     errno = saved;
@@ -522,7 +683,7 @@ static char *files_kept_name(int root, const char *path)
 #define FILES_STEP(name) ((void)0)
 #endif
 
-static void files_commit(struct files *files, struct files_item *items, int count)
+static void files_commit_held(struct files *files, struct files_item *items, int count)
 {
     bool replacing = false, saved = true;
     for (int i = 0; i < count; i++) {
@@ -535,7 +696,9 @@ static void files_commit(struct files *files, struct files_item *items, int coun
             item->result = FILES_BAD_NAME;
         else if (missing && missing != ENOENT)
             item->result = FILES_FAILED; /* a file where a folder should be */
-        else if (files_is_save(item->path) && files_saving())
+        else if (!missing && files_in_psp_save(item->path))
+            item->result = FILES_PSP;
+        else if (files_keeps_old(item->path) && files_saving())
             item->result = FILES_BUSY;
         else if (!files_as_seen(&info, missing, &item->seen))
             item->result = FILES_CHANGED;
@@ -549,7 +712,7 @@ static void files_commit(struct files *files, struct files_item *items, int coun
             free(item->kept);
             item->kept = NULL;
         }
-        if (item->kept && files_is_save(item->path) && !files_copy(files, item)) {
+        if (item->kept && files_keeps_old(item->path) && !files_copy(files, item)) {
             item->result = errno == ENOSPC ? FILES_FULL : FILES_FAILED;
             files_drop(files, item->copy);
             free(item->kept);
@@ -557,15 +720,8 @@ static void files_commit(struct files *files, struct files_item *items, int coun
         }
         replacing |= item->kept != NULL;
     }
-    if (replacing) {
-        int fd = openat(files->incoming, "journal", O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
-        saved = fd >= 0;
-        for (int i = 0; i < count && saved; i++)
-            if (items[i].kept)
-                saved = dprintf(fd, "%s\t%s\n", items[i].path, items[i].kept) > 0;
-        if (fd >= 0 && close(fd))
-            saved = false;
-    }
+    if (replacing)
+        saved = files_note(files, items, count);
     FILES_STEP("written");
     if (!saved || files_settle(files->root)) {
         for (int i = 0; i < count; i++)
@@ -604,7 +760,8 @@ static void files_commit(struct files *files, struct files_item *items, int coun
                                      files_remove(files->root, items[i].kept))) {
                 free(items[i].kept);
                 items[i].kept = NULL;
-            }
+            } else if (items[i].kept)
+                files_leave(files, items[i].path, items[i].kept);
         }
     }
     FILES_STEP("named");
@@ -617,13 +774,27 @@ static void files_commit(struct files *files, struct files_item *items, int coun
     FILES_STEP("names synced");
     if (replacing) {
         for (int i = 0; i < count; i++)
-            if (items[i].result == FILES_OK && items[i].kept && !files_is_save(items[i].path)) {
+            if (items[i].result == FILES_OK && items[i].kept && !files_keeps_old(items[i].path)) {
                 files_remove(files->root, items[i].kept);
                 free(items[i].kept);
                 items[i].kept = NULL;
             }
-        unlinkat(files->incoming, "journal", 0);
+        if (files->left)
+            files_note(files, NULL, 0);
+        else
+            unlinkat(files->incoming, "journal", 0);
         FILES_STEP("cleaned");
     }
+}
+
+static void files_commit(struct files *files, struct files_item *items, int count)
+{
+    int lock = -1;
+    for (int i = 0; i < count && lock < 0; i++)
+        if (files_keeps_old(items[i].path))
+            lock = files_lock_saves();
+    files_commit_held(files, items, count);
+    if (lock >= 0)
+        close(lock);
 }
 #endif

@@ -122,6 +122,8 @@ recipe_patch "$recipe/h700-pwm-lock.patch" -p1 --fuzz=0
 # A graphics clock that is off never locks: 70 ms at every closed lid.
 recipe_patch "$recipe/h700-pll-idle.patch" -p1 --fuzz=0
 recipe_patch "$recipe/h700-uart.patch" -p1 --fuzz=0
+# Drivers that start side by side could give the console's name to the Bluetooth port.
+recipe_patch "$recipe/uart-number.patch" -p1 --fuzz=0
 # Two fixes 7.0.y did not get before it ended (docs/UPSTREAM_SECURITY_REVIEW.md).
 recipe_patch "$recipe/bluetooth-index-list.patch" -p1 --fuzz=0
 recipe_patch "$recipe/rtw88-sdio-tx-padding.patch" -p1 --fuzz=0
@@ -218,6 +220,8 @@ grep -Pqx '#define MAX_DECOMPRESSOR\t2' "$multi"
 # game on A were as before (docs/KERNEL_SPECIALIZATION.md#rarely-run-parts-for-size).
 small_parts=1
 [ "$small_parts" = 0 ] || recipe_patch "$recipe/small-parts.patch" -p1 --fuzz=0
+# With nameless=1 a crash log says which module an address lies in. A kernel with names compiles none of it.
+recipe_patch "$recipe/module-place.patch" -p1 --fuzz=0
 # Linux may start while the card still copies the early archive, if the loader
 # and the selector say so (kernel/bird-boot/README.md): the menu 29 to 33 ms sooner
 # on A from memory. Every loader on a card today waits itself, so this is off until
@@ -271,6 +275,12 @@ early_marks=0
 if [ "$early_marks" = 1 ]; then
     recipe_patch "$recipe/early-marks.patch" -p1 --fuzz=0
 fi
+# Test kernels only, in no build: one line in the log for each wait until /init runs
+# (tools/a53/bird-waits.py adds them up).
+boot_waits=0
+if [ "$boot_waits" = 1 ]; then
+    recipe_patch "$recipe/boot-waits.patch" -p1 --fuzz=0
+fi
 # Slow code in Linux's own start, written again with the same results: matching
 # drivers to devices, texts of events nobody listens to, page records, names in
 # the device tree and files in /sys (docs/LINUX_BEFORE_MENU.md#slow-code).
@@ -321,6 +331,44 @@ records_beside=1
 [ "$power_chip_first" = 0 ] || recipe_patch "$recipe/power-chip-first.patch" -p1 --fuzz=0
 [ "$early_records" = 0 ] || recipe_patch "$recipe/early-records.patch" -p1 --fuzz=0
 [ "$records_beside" = 0 ] || recipe_patch "$recipe/records-beside.patch" -p1 --fuzz=0
+# Test kernels only, with early_marks=1: the entry, the bounce buffer and the page allocator apart.
+early_spans=0
+[ "$early_spans" = 0 ] || recipe_patch "$recipe/early-spans.patch" -p1 --fuzz=0
+# A driver that comes before the pin controller is tried again. Its error line went out on the
+# serial port at 115,200 baud, 7 ms of standing still on A in every start. On for build 23
+# (docs/LINUX_BEFORE_MENU.md#a-line-on-the-serial-port).
+quiet_retry=1
+[ "$quiet_retry" = 0 ] || recipe_patch "$recipe/quiet-retry.patch" -p1 --fuzz=0
+# Drivers that missed the pin controller are tried again beside the other initcalls, on another
+# core, and not after them all while the boot core waits (docs/LINUX_BEFORE_MENU.md#drivers-that-are-tried-twice).
+retry_early=0
+[ "$retry_early" = 0 ] || recipe_patch "$recipe/retry-early.patch" -p1 --fuzz=0
+# Four longer reads of the power chip instead of 24 short ones, while the boot core waits for it
+# (docs/LINUX_BEFORE_MENU.md#fewer-questions-to-the-power-chip). It only reads.
+power_chip_blocks=0
+[ "$power_chip_blocks" = 0 ] || recipe_patch "$recipe/power-chip-blocks.patch" -p1 --fuzz=0
+# Six pieces, on for build 23 after complete starts in the emulator, except files_later, which waits until
+# the others have run on a handheld (docs/LINUX_BEFORE_MENU.md#what-a-start-does-with-names and
+# docs/KERNEL_SPECIALIZATION.md#bytes-before-the-menu). Files in /dev are made beside the start,
+# not one by one in front of it. Names take fewer steps (needs driver_match and sysfs_activate).
+# A driver and a device without a string in common are told apart by one test. Four in ten names in
+# /sys are made 100 ms after /init has started, and bird-init waits for them. Atomics and device
+# reads come only in the form a Cortex-A53 has. The linker drops what nothing refers to.
+nodes_beside=1
+start_names=1
+driver_bits=1
+files_later=0
+a53_plain=1
+drop_unreached=1
+[ "$nodes_beside" = 0 ] || recipe_patch "$recipe/nodes-beside.patch" -p1 --fuzz=0
+[ "$start_names" = 0 ] || recipe_patch "$recipe/start-names.patch" -p1 --fuzz=0
+[ "$driver_bits" = 0 ] || recipe_patch "$recipe/driver-bits.patch" -p1 --fuzz=0
+if [ "$files_later" = 1 ]; then
+    [ "$tree_files_late" = 0 ] || { echo "files_later and tree_files_late move the same files" >&2; exit 1; }
+    recipe_patch "$recipe/files-later.patch" -p1 --fuzz=0
+fi
+[ "$a53_plain" = 0 ] || recipe_patch "$recipe/a53-plain.patch" -p1 --fuzz=0
+[ "$drop_unreached" = 0 ] || recipe_patch "$recipe/drop-unreached.patch" -p1 --fuzz=0
 # Take over the core that helped the loader unpack this kernel. Only a kernel file
 # from kernel/bird-boot/pair.py needs it (kernel/bird-boot/README.md). Off with that.
 held_core=0
@@ -332,9 +380,13 @@ held_core=0
 # sooner (medians of 8), every device as before. The watchdog's driver stays in line: a trial
 # from memory can't try it.
 drivers_beside=1
+# The graphics chip too. It is card0 and the display card1 whoever comes first (boot-order.patch).
+# Off until A has run it; driver_async_probe= with this list tries it on any kernel.
+graphics_beside=0
 if [ "$drivers_beside" = 1 ]; then
     beside=sun50i-h616-pinctrl,sun6i-dma,armv8-pmu,sun8i-ce,axp20x-adc,sun8i-thermal
     beside+=,sunxi-mmc,panel-mipi,spi_gpio,sun50i-de2-bus,sunxi-de2-clks
+    [ "$graphics_beside" = 0 ] || beside+=,panfrost
     sed -i "s/^static char async_probe_drv_names\[ASYNC_DRV_NAMES_MAX_LEN\];$/static char async_probe_drv_names[ASYNC_DRV_NAMES_MAX_LEN] = \"$beside\";/" \
         drivers/base/dd.c
     grep -q "^static char async_probe_drv_names.*\"$beside\";$" drivers/base/dd.c
@@ -473,21 +525,23 @@ if [ "$video_decoder" = 1 ]; then
 fi
 # The kernel's own names and the exports no module of this build uses: about 0.5
 # of 5.9 MB that every start reads before the menu. Crash logs then hold
-# addresses, and kernel-names.py puts the names back from this build's
-# System.map. BUG and WARN lose their file and line the same way. MODVERSIONS
+# addresses, and kernel-names.py puts the names back from the lists that this
+# build keeps beside its Image. BUG and WARN lose their file and line the same way. MODVERSIONS
 # stays: a kernel tried from memory must not load modules that don't fit it.
-# Off until the complete guest and A have run it (docs/KERNEL_SPECIALIZATION.md).
-nameless=0
+# Modules from outside, which start those trials, name what they need in kept-symbols.txt.
+# On for build 23 (docs/KERNEL_SPECIALIZATION.md#names-and-unused-exports).
+nameless=1
 if [ "$nameless" = 1 ]; then
     absent+=' KALLSYMS DEBUG_BUGVERBOSE'
     for option in KALLSYMS DEBUG_BUGVERBOSE; do scripts/config --disable "$option"; done
-    scripts/config --enable TRIM_UNUSED_KSYMS
+    sed 's/[[:space:]]*#.*//; /^$/d' "$recipe/kept-symbols.txt" >bird-kept-symbols
+    scripts/config --enable TRIM_UNUSED_KSYMS --set-str UNUSED_KSYMS_WHITELIST bird-kept-symbols
 fi
 # Two doors into the kernel that nothing on the card uses: programs for the kernel's
 # own machine (bpf) and io_uring. Packet and seccomp filters stay. About 0.3 MB of the
-# packed Image. Off until the complete guest and A have run it
+# packed Image. On for build 23
 # (docs/KERNEL_SPECIALIZATION.md#rarely-run-parts-for-size).
-unused_calls_off=0
+unused_calls_off=1
 if [ "$unused_calls_off" = 1 ]; then
     absent+=' BPF_SYSCALL IO_URING'
     for option in BPF_SYSCALL IO_URING; do scripts/config --disable "$option"; done
@@ -523,15 +577,32 @@ if [ "$va39" = 1 ]; then
 fi
 # Without support for processor features the Cortex-A53 does not have. Pointer
 # authentication alone puts two instructions that do nothing into almost every
-# function. Off until the complete guest and A have run it
+# function. On for build 23
 # (docs/CORTEX_A53.md#a-kernel-for-this-processor-only).
-only_a53=0
+only_a53=1
 if [ "$only_a53" = 1 ]; then
     cp .config .config.any
     scripts/kconfig/merge_config.sh -m .config /integration/trim/bird-only-a53.config
     make olddefconfig
     scripts/diffconfig .config.any .config | sed -E 's/^-([^ ]+) (.*)/\1 \2 -> gone/; s/^ //; s/ -> / /; s/ /\t/g' | LC_ALL=C sort |
         diff <(grep -v '^#' /integration/trim/expected/only-a53.tsv) -
+fi
+# Parts nobody uses before the menu come as modules, when first asked for. Off, see
+# docs/KERNEL_SPECIALIZATION.md#bytes-before-the-menu.
+on_demand=0
+if [ "$on_demand" = 1 ]; then
+    cp .config .config.before
+    scripts/kconfig/merge_config.sh -m .config /integration/trim/bird-on-demand.config
+    make olddefconfig
+    scripts/diffconfig .config.before .config | sed -E 's/^-([^ ]+) (.*)/\1 \2 -> gone/; s/^ //; s/ -> / /; s/ /\t/g' | LC_ALL=C sort |
+        diff <(grep -v '^#' /integration/trim/expected/on-demand.tsv) -
+fi
+[ "$a53_plain" = 0 ] || scripts/config --enable ARM64_CORTEX_A53_CAPS
+[ "$drop_unreached" = 0 ] || scripts/config --enable LD_DEAD_CODE_DATA_ELIMINATION
+if [ "$a53_plain$drop_unreached" != 00 ]; then
+    make olddefconfig
+    [ "$a53_plain" = 0 ] || grep -qx CONFIG_ARM64_CORTEX_A53_CAPS=y .config
+    [ "$drop_unreached" = 0 ] || grep -qx CONFIG_LD_DEAD_CODE_DATA_ELIMINATION=y .config
 fi
 grep -qx CONFIG_DEFERRED_STRUCT_PAGE_INIT=y .config
 grep -qx CONFIG_PSTORE_RAM=m .config
@@ -566,7 +637,10 @@ fi
 if [ "$tv_out" = 1 ]; then
     for option in DRM_SUN4I_BIRD_TV SND_SUN50I_H616_AHUB_HDMI SND_SIMPLE_CARD; do grep -qx "CONFIG_$option=m" .config; done
 fi
-[ "$nameless" = 0 ] || grep -qx CONFIG_TRIM_UNUSED_KSYMS=y .config
+if [ "$nameless" = 1 ]; then
+    grep -qx CONFIG_TRIM_UNUSED_KSYMS=y .config
+    grep -qx 'CONFIG_UNUSED_KSYMS_WHITELIST="bird-kept-symbols"' .config
+fi
 # Bug checkers are for the guest (tools/cloud/debug-kernel). Each of them slows
 # every start and every frame, so none may reach a kernel that ships.
 checkers='KASAN|KCSAN|KMSAN|UBSAN|KFENCE|LOCKDEP|PROVE_LOCKING|LOCK_STAT|DEBUG_ATOMIC_SLEEP|DEBUG_SPINLOCK'
@@ -620,6 +694,10 @@ order=$("${CROSS_COMPILE}objdump" --disassemble=sun50i_h616_ccu_probe vmlinux |
     sed -n 's/.*<ccu_\(pll\|mux\)_notifier_register>$/\1/p' | paste -sd ' ' -)
 test "$order" = 'pll mux pll mux' || { echo "check H616 notifier order ($order)" >&2; exit 1; }
 cp arch/arm64/boot/Image System.map Module.symvers "$out/"
+# Modules from outside this build, which start trials from memory, still have to load.
+sed 's/[[:space:]]*#.*//; /^$/d' "$recipe/kept-symbols.txt" |
+    awk 'NR == FNR {has[$2] = 1; next} !($1 in has) {print "the kernel lacks " $1 " from kept-symbols.txt"; bad = 1}
+        {n++} END {exit bad || !n}' Module.symvers - >&2
 if [ "$only_a53" = 1 ]; then
     # Poly1305 for WireGuard has one pair written by hand. It does nothing on this processor.
     for file in vmlinux $(find . -name '*.ko' ! -name libpoly1305.ko); do
@@ -644,5 +722,10 @@ zstd=/work/root/host/bin/zstd
 "$zstd" -q -19 -T1 --check "$out/Image" -o "$out/Image.zst"
 "$zstd" -q -t "$out/Image.zst"
 test "$(stat -c %s "$out/Image.zst")" -lt "$(stat -c %s "$out/Image.lz4")"
+# What turns the addresses of a crash log back into names. release.sh keeps it beside the signed build.
+mkdir "$out/names"
+cp System.map "$out/names/"
+python3 -B "$recipe/kernel-names.py" --modules "$out/lib/modules/7.0.11" >"$out/names/modules.map"
 cd "$out"
+sha256sum Image.zst | sed 's/Image.zst$/KERNEL/' >names/KERNEL.sha256
 sha256sum Image Image.lz4 Image.zst *.dtb config

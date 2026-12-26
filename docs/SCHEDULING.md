@@ -4,8 +4,8 @@ Every thread that runs during play, what wakes it, and where it should run.
 Started 2026-12-22 for phase 4. Labels as in
 [GAMING_STACK](GAMING_STACK.md): **source** was read in our tree, a pinned
 input or Linux 7.0, **guest** ran in an emulator, **device** was measured,
-**model** and **estimate** are arithmetic. **No proposal here has run on a unit
-and none is in a build.** [play-trace](../tools/a53/README.md#play-trace-isolated-lab-only)
+**model** and **estimate** are arithmetic. **No proposal in the tables has run on a unit
+and none is in a build**, except [the sound threads](#sound-under-load). [play-trace](../tools/a53/README.md#play-trace-isolated-lab-only)
 is how each one gets its answer.
 
 ## Rules that follow from the chip
@@ -29,7 +29,8 @@ is how each one gets its answer.
    core waits when that core is taken, while another sits idle.
 5. **Real-time is for short work that sleeps.** A game thread at real-time
    priority that loops, like the [PSP hang](PPSSPP_HANG.md), would lock out
-   its core. Games stay at normal priority.
+   its core. Games stay at normal priority. The threads that only pass sound on are the
+   short kind: [sound under load](#sound-under-load).
 
 Nobody chooses any placement today: nothing in birdOS sets a thread's cores
 (source). Linux puts a waking thread on an idle core, often a different one.
@@ -41,7 +42,7 @@ Nobody chooses any placement today: nothing in birdOS sets a thread's cores
 | Interrupts, CPU 0 | - | Pad sticks, refresh, sound DMA, GPU, card | Sticks about 290/s (device), 600 with the new driver (guest). Refresh 60 | Leave on CPU 0 |
 | `irq/…-panfros` (GPU jobs), `irq/…-sunxi-m` (card) | fifo 50, CPU 0 | Their interrupt | At least 2 per GPU-drawn picture | Leave |
 | `kworker/u…` | normal | Each page flip's commit, each GPU job handed over | 1 per flip plus 1 or more per GPU job | Leave. Fewer jobs is the only cure: pictures without the GPU |
-| `pipewire`, main | normal, nice -11 | A stream starting, volume, a jack | Near 0 | Leave |
+| `pipewire`, main | normal, nice -11. From build 24 round-robin 5 while a Pulse program plays | A stream starting, volume, a jack. With a Pulse program each piece of its sound, twice | Near 0; with PPSSPP about 700/s | [Done](#sound-under-load) |
 | `pipewire`, data loop | fifo 88 | Its timer, once a quantum, then the client finishing | 47/s at 1024 frames, 63/s at 768 | Leave free. On CPU 0 it would hold up the GPU's interrupt thread |
 | `bird-fixed-contr` | normal | Buttons it watches (source) | 0 unless pressed | Leave |
 | `bird-powerstate`, `bird-dev`, `bird-init`, `seatd`, the launch owner | normal | Cable, 40 s timer, device events, the game's exit | Under 1/s | Leave |
@@ -80,8 +81,8 @@ PCSX's threads for its GPU and sound are off by default (source).
 | Session | Thread | Class | Woken by | Proposal | Reject if |
 | --- | --- | --- | --- | --- | --- |
 | All | `bird-kiosk` | normal | Each buffer, each flip's end, its commit timer: about 3 per refresh | fifo 1, any core. Its deadline is 3 ms before the refresh | More refreshes without a new frame, in [B1 step 3](FRAME_LATENCY.md#device-checks) |
-| All SDL games | `SDLAudioP…` | normal, nice -20 (source: SDL asks, and root gets it) | The sound server wanting a buffer: 12/s at 85 ms, 47/s at 21 | Comes with the game | - |
-| | `PulseMainloop`: the Pulse client | normal | Every message from the server | Comes with the game | - |
+| All SDL games | `SDLAudioP…` | normal, nice -20 (source: SDL asks, and root gets it). From build 24 round-robin 5 | The sound server wanting a buffer: 12/s at 85 ms, 47/s at 21 | Comes with the game | - |
+| | `PulseMainloop`: the Pulse client | normal. From build 24 round-robin 5 | Every message from the server, and `SDLAudioP…` | [Done](#sound-under-load) | - |
 | **PSP** | Main: runs the GL queue, swaps | normal | `EmuThread`, 60/s; the kiosk's frame-done | CPUs 1 to 3 | More late pictures |
 | | `EmuThread`: the game, builds the GL queue | normal | Its own timer at the end of a frame | CPUs 1 to 3 | Same |
 | | `SAS` sound mixer, `IO` | normal | `EmuThread` | CPUs 1 to 3 | Same |
@@ -99,6 +100,65 @@ runs at nice 19.
 
 The rows for DraStic come from the names in its binary, those for ports from
 [the kinds of engine](GAMING_STACK.md#how-each-source-runs). A trace replaces both.
+
+## Sound under load
+
+**A busy game broke its own sound.** Every piece of sound from a program that uses the Pulse interface (SDL
+games, ports, PPSSPP) passes through five wakeups before it reaches the speaker's buffer:
+
+| Step | Thread | Priority before |
+| --- | --- | --- |
+| "Next piece, please" | The server's main thread | normal, nice -11 |
+| Receives it | `PulseMainloop` in the game | **normal, 0** |
+| Makes the piece | `SDLAudioP…` in the game | normal, nice -20 |
+| Sends it | `PulseMainloop` again | **normal, 0** |
+| Takes it | The server's main thread | normal, nice -11 |
+
+PPSSPP's piece lasts 2.9 ms. When all four cores are busy, a thread at normal priority waits about that long for
+its turn, and the piece is missed. The game's mixer had the sound ready all along.
+
+On A (device; God of War, OpenGL, skipping, 50 s, recorded behind the server; holes in the first and second round):
+
+| | Holes | Together |
+| --- | --- | --- |
+| As it was | 109, 87 | 407, 311 ms |
+| Both threads of the game at round-robin 5 | 21, 10 | 66, 29 ms |
+| **The same and the server's main thread** | **0, 1** | 0, 3 ms |
+
+Pictures a second, processor time and button to picture stayed the same. The threads together use about 5% of a core.
+
+**What the build does (from 24, on no unit as a build yet):**
+
+- [pulse-thread.patch](../tools/system/pulse-thread.patch): the Pulse library puts its own thread at round-robin 5, and
+  with it the thread that hands over sound, if that one asked for nice -20. SDL's sound thread does. A program's main
+  thread is never raised, because its game may run there. The change is in the Pulse library and not in SDL because
+  many ports bring an SDL of their own.
+- [bird-audio.c](../tools/system/bird-audio.c) puts the server's main thread there while a Pulse program plays, and
+  back afterward. Not before: at the start this thread looks for the sound cards, which is long work beside the menu.
+
+**What A said to it** (build 20 with these files mounted, the same game, two rounds of 50 s):
+
+| | Holes | Together |
+| --- | --- | --- |
+| As it was | 69, 99 | 256, 383 ms |
+| The server and `PulseMainloop` raised, `SDLAudioP…` at nice -20 | 15, 20 | 68, 77 ms |
+| `SDLAudioP…` at round-robin 5 too, by hand | 0, 0 | 0 |
+
+A computer had called the middle row enough (no holes in twelve runs of 7 s), so the handheld decides here. The library
+does the last step by itself now. On a computer it raises SDL's thread and leaves children and other threads alone. A
+has to run it once more.
+
+RetroArch uses PipeWire directly, with a thread of its own at fifo 83, so nothing changes for it.
+
+**If such a thread ever loops** it takes one core of four and Linux still gives normal threads their share of that one.
+The menu (fifo 1) and the game move to another core, and Select + Start still ends the game. There is no limit that kills:
+it would hit the game's sound thread after one slow piece, and end the game with it.
+
+**Why not SDL's own switches.** `SDL_THREAD_FORCE_REALTIME_TIME_CRITICAL` asks a service we don't ship and leaves the
+thread at nice 0, which is worse than before.
+
+**Later:** PPSSPP could speak to PipeWire directly, in the sound server's own rhythm: no holes in 78 s and 4 ms sooner on a
+computer. But a program that the Menu button freezes then stops everybody's sound, so it needs a buffer in between first.
 
 ## Work that spins
 

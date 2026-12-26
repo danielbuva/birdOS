@@ -11,7 +11,14 @@
  * FILE.json holds the totals by cause: whole cycles lost, and "alone_", the times an
  * instruction started without a partner because of the next one. FILE.lines holds, for
  * each instruction address, how often it ran, the cycles up to its start, those of them
- * that were lost, and the largest cause. cycles.py reads them. */
+ * that were lost, and the largest cause. cycles.py reads them.
+ *
+ * It also follows the start of a whole system on one core (cycles.py start):
+ *     stop=ADDRESS       write the result when this address runs
+ *     at=ADDRESS+...     and the cycle at which each of these first ran
+ *     map=FILE           lines of "from to new": where code would lie in another order
+ * Only with stop= does code that is not in the level 2 cache wait for memory, does a line
+ * beside one that was just missed cost NEXT_WAIT, and is a device's register no memory. */
 #include <glib.h>
 #include <inttypes.h>
 #include <qemu-plugin.h>
@@ -57,7 +64,9 @@ struct insn {
     uint64_t address, runs, cycles, lost, by[CAUSES], halves[CAUSES];
     uint8_t reads[6], read_place[6], writes[4], write_maker[4], n_read, n_write;
     bool mark;
+    uint64_t place;
     uint32_t word;
+    uint16_t step;
     uint8_t kind, port, three, alone, slots_after, vector, float_half, memory, store, bytes;
 };
 
@@ -86,6 +95,12 @@ static GHashTable *lines;
 static GPtrArray *replaced;
 static GArray *marks;
 static char *out_name;
+static struct { uint64_t address, cycle, executed; } steps[4096];
+static unsigned n_steps;
+static struct { uint64_t from, to, add; } *moved;
+static unsigned n_moved;
+static uint64_t stop_at, code_far, code_next, data_far, data_next;
+static bool stopped;
 
 /* ---- caches: least recently used, 64-byte lines ---- */
 struct cache { unsigned sets, ways; uint64_t *tag, *age, now; };
@@ -516,6 +531,45 @@ static struct insn *decode(uint64_t address, uint32_t w)
 
 /* ---- the pipeline ---- */
 enum { TAKEN = 2, VIA_REGISTER = 1, WRONG = 9, L2_WAIT = 11, RAM_WAIT = 270, CODE_WAIT = 12, QUEUE_SIZE = 8 };
+/* Lines in a row, measured on B with line-cost.c (docs/CORTEX_A53.md, Memory): data costs the whole wait three times,
+ * then the core fetches ahead. Code is fetched ahead one line at a time, so every second line of a row costs the whole wait. */
+enum { DATA_ALONE = 3, DATA_AHEAD = 60, CODE_AHEAD = 18 };
+
+static uint64_t code_wait(uint64_t place)
+{
+    static uint64_t before;
+    static bool ahead; /* the last line went to the memory and asked for this one too */
+    bool here = ahead && place >> 6 == before + 1, row = place >> 6 == before + 1;
+    before = place >> 6;
+    ahead = false;
+    if (hit(&l2, place))
+        return CODE_WAIT;
+    ahead = row && !here;
+    *(here ? &code_next : &code_far) += 1;
+    return here ? CODE_AHEAD : RAM_WAIT;
+}
+
+static unsigned data_wait(uint64_t address)
+{
+    static uint64_t rows[8];
+    static unsigned length[8], oldest;
+    unsigned k;
+    for (k = 0; k < 8; k++)
+        if (rows[k] + 1 == address >> 6 || rows[k] - 1 == address >> 6) {
+            rows[k] = address >> 6;
+            if (++length[k] <= DATA_ALONE)
+                break;
+            data_next++;
+            return DATA_AHEAD;
+        }
+    if (k == 8) {
+        k = oldest++ & 7;
+        rows[k] = address >> 6;
+        length[k] = 1;
+    }
+    data_far++;
+    return RAM_WAIT;
+}
 
 static void new_cycle(uint64_t to)
 {
@@ -565,8 +619,8 @@ static void step(struct insn *i, uint64_t next)
         uint64_t room = core.starts[(core.position - QUEUE_SIZE) & 15];
         core.fetch = core.fetch + 1 > room ? core.fetch + 1 : room;
         if (i->address % 64 < 8 || !core.second_half) {
-            if (!hit(&l1i, i->address)) {
-                core.fetch += CODE_WAIT;
+            if (!hit(&l1i, i->place)) {
+                core.fetch += stop_at ? code_wait(i->place) : CODE_WAIT;
                 code_misses++;
             }
         }
@@ -628,7 +682,7 @@ static void step(struct insn *i, uint64_t next)
             bool far = !hit(&l2, last_memory);
             l2_misses += far;
             if (!i->store)
-                extra = far ? RAM_WAIT : L2_WAIT;
+                extra = !far ? L2_WAIT : stop_at ? data_wait(last_memory) : RAM_WAIT;
         }
     }
     if (i->store && last_has_memory) {
@@ -685,9 +739,16 @@ static void step(struct insn *i, uint64_t next)
     executed++;
 }
 
+static void on_exit_(qemu_plugin_id_t id, void *user);
+
 static void on_memory(unsigned cpu, qemu_plugin_meminfo_t info, uint64_t address, void *user)
 {
-    (void)cpu; (void)info; (void)user;
+    (void)user;
+    if (stop_at) {
+        struct qemu_plugin_hwaddr *where = qemu_plugin_get_hwaddr(info, address);
+        if (cpu || (where && qemu_plugin_hwaddr_is_io(where)))
+            return;
+    }
     if (!last_has_memory)
         last_memory = address;
     last_has_memory = true;
@@ -696,12 +757,34 @@ static void on_memory(unsigned cpu, qemu_plugin_meminfo_t info, uint64_t address
 static void on_insn(unsigned cpu, void *user)
 {
     struct insn *now = user;
-    if (cpu)
+    if (cpu || stopped)
         return;
+    if (now->step && !steps[now->step].cycle) {
+        steps[now->step].cycle = core.cycle;
+        steps[now->step].executed = executed;
+    }
+    if (stop_at && now->address == stop_at) {
+        on_exit_(0, NULL);
+        stopped = true;
+        return;
+    }
     if (last)
         step(last, now->address);
     last = now;
     last_has_memory = false;
+}
+
+static uint64_t placed(uint64_t address)
+{
+    unsigned low = 0, high = n_moved;
+    while (low < high) {
+        unsigned middle = (low + high) / 2;
+        if (moved[middle].to <= address)
+            low = middle + 1;
+        else
+            high = middle;
+    }
+    return low < n_moved && moved[low].from <= address ? address + moved[low].add : address;
 }
 
 static void on_block(qemu_plugin_id_t id, struct qemu_plugin_tb *tb)
@@ -711,7 +794,11 @@ static void on_block(qemu_plugin_id_t id, struct qemu_plugin_tb *tb)
         struct qemu_plugin_insn *insn = qemu_plugin_tb_get_insn(tb, n);
         uint64_t address = qemu_plugin_insn_vaddr(insn);
         uint32_t w = 0;
+#if QEMU_PLUGIN_VERSION < 3
+        memcpy(&w, qemu_plugin_insn_data(insn), sizeof(w));
+#else
         qemu_plugin_insn_data(insn, &w, sizeof(w));
+#endif
         struct insn *i = g_hash_table_lookup(lines, &address);
         /* An emulator writes new code over old. Blocks made from the old keep theirs. */
         if (!i || i->word != w) {
@@ -719,6 +806,10 @@ static void on_block(qemu_plugin_id_t id, struct qemu_plugin_tb *tb)
                 g_ptr_array_add(replaced, i);
             i = decode(address, w);
             i->word = w;
+            i->place = placed(address);
+            for (unsigned k = 1; k <= n_steps && !i->step; k++)
+                if (steps[k].address == address)
+                    i->step = (uint16_t)k;
             g_hash_table_replace(lines, &i->address, i);
         }
         qemu_plugin_register_vcpu_insn_exec_cb(insn, on_insn, QEMU_PLUGIN_CB_NO_REGS, i);
@@ -740,6 +831,8 @@ static void write_line(FILE *f, const struct insn *i)
 static void on_exit_(qemu_plugin_id_t id, void *user)
 {
     (void)id; (void)user;
+    if (stopped)
+        return;
     g_autofree char *json = g_strconcat(out_name, ".json", NULL), *text = g_strconcat(out_name, ".lines", NULL);
     FILE *f = fopen(json, "w");
     if (!f)
@@ -751,6 +844,13 @@ static void on_exit_(qemu_plugin_id_t id, void *user)
         fprintf(f, ",\"%s\":%" PRIu64, cause_names[c], totals[c]);
     for (int c = 1; c < CAUSES; c++)
         fprintf(f, ",\"alone_%s\":%" PRIu64, cause_names[c], halves[c]);
+    if (stop_at) {
+        fprintf(f, ",\"code_far\":%" PRIu64 ",\"code_next\":%" PRIu64 ",\"data_far\":%" PRIu64 ",\"data_next\":%" PRIu64
+                ",\"steps\":[", code_far, code_next, data_far, data_next);
+        for (unsigned k = 1; k <= n_steps; k++)
+            fprintf(f, "%s[%" PRIu64 ",%" PRIu64 ",%" PRIu64 "]", k > 1 ? "," : "", steps[k].address, steps[k].cycle, steps[k].executed);
+        fputs("]", f);
+    }
     fputs("}\n", f);
     fclose(f);
     g_autofree char *maps = g_strconcat(out_name, ".maps", NULL), *now = NULL;
@@ -781,9 +881,28 @@ static void on_exit_(qemu_plugin_id_t id, void *user)
 QEMU_PLUGIN_EXPORT int qemu_plugin_install(qemu_plugin_id_t id, const qemu_info_t *info, int argc, char **argv)
 {
     (void)info;
-    for (int a = 0; a < argc; a++)
+    for (int a = 0; a < argc; a++) {
         if (g_str_has_prefix(argv[a], "out="))
             out_name = g_strdup(argv[a] + 4);
+        if (g_str_has_prefix(argv[a], "stop="))
+            stop_at = g_ascii_strtoull(argv[a] + 5, NULL, 16);
+        if (g_str_has_prefix(argv[a], "at="))
+            for (char *p = argv[a] + 3; *p && n_steps < G_N_ELEMENTS(steps) - 1; p += *p == '+')
+                steps[++n_steps].address = g_ascii_strtoull(p, &p, 16);
+        if (g_str_has_prefix(argv[a], "map=")) {
+            FILE *f = fopen(argv[a] + 4, "r");
+            uint64_t from, to, new;
+            while (f && fscanf(f, "%" SCNx64 " %" SCNx64 " %" SCNx64, &from, &to, &new) == 3) {
+                moved = g_renew(typeof(*moved), moved, n_moved + 1);
+                moved[n_moved].from = from;
+                moved[n_moved].to = to;
+                moved[n_moved++].add = new - from;
+            }
+            if (!f)
+                return -1;
+            fclose(f);
+        }
+    }
     if (!out_name)
         return -1;
     struct cache *caches[] = { &l1d, &l1i, &l2 };

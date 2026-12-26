@@ -311,6 +311,21 @@ printf '%s\\n' "$RAD_APPEND" "${{RAD_NET[*]:-}}" "$BIRD_PROVIDER_SAVES" "$BIRD_P
     subprocess.run(["bash", LINK, "tidy"], env=link, check=True)
     check(auto.read_text() == "only copy" and not (data/"Bird/state/link-resume").exists(),
           "a power cut lost the resume point")
+    # A cut while it went back: a part of it lies there, and the whole one is still aside.
+    (state/"A.state.auto.png").write_text("picture")
+    check(apply("host", "cable", "", after=None)[0] == 0 and not list(state.iterdir()), "all of it goes aside")
+    (state/".bird-link").write_text("only")
+    # Linked again before it is back: the only copy isn't cleared for a new one.
+    check(apply("host", "cable", "", after=None)[0] == 9, "a link threw away a resume point")
+    subprocess.run(["bash", LINK, "tidy"], env=link, check=True)
+    check({p.name: p.read_text() for p in state.iterdir()} ==
+          {"A.state.auto": "only copy", "A.state.auto.png": "picture"}, "a cut on the way back")
+    (state/"A.state.auto.png").unlink()
+    # A cut on the way out: both places have it, and it stays.
+    record = data/"Bird/state/link-resume"
+    record.write_text(f"{data}/Bird/link-backup/nestopia/FC/A.nes\n{save}\n{state}\n")
+    subprocess.run(["bash", LINK, "tidy"], env=link, check=True)
+    check(auto.read_text() == "only copy" and not record.exists(), "a cut on the way out")
     # Played on from the save before that: the newer one stays.
     apply("host", "cable", "", after=None)
     auto.write_text("newer")

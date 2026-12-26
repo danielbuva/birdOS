@@ -404,7 +404,7 @@ static void ttx_header(u32 number) {
     struct ttx_date date = ttx_date_of((long)now.sec + ttx_offset((long)now.sec), &year);
     /* The weekday makes room for the marks. */
     length = 0U;
-    if (!(menu_marks & (MARK_WIFI | MARK_BLUETOOTH))) {
+    if (!(menu_marks & (MARK_SHOWN))) {
         for (; length < 3U; length++) text[length] = days[date.weekday * 3U + length];
         text[length++] = ' ';
     }
@@ -568,7 +568,7 @@ static void ttx_search(void) {
 static void ttx_choices(void) {
     const char *note = choices_note();
     ttx_banner(menu_node[view_node()].label, item_name(choices.item));
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int top = 6 + (int)row * 6, lit = row == selection;
         int fixed = !row && !choices.emulators;
         u32 back = lit ? TTX_CYAN : TTX_BLACK;

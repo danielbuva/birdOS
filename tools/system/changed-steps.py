@@ -37,9 +37,9 @@ FOLDERS = {"boot": ["kernel/uboot-fast/"], "dsperate": ["tools/dsperate/"]}  # R
 STEPS = [step for step in RECIPES if step != "system"]
 # These run every step, or choose what a step sees.
 EVERY = {SYSTEM+"build.sh", SYSTEM+"compose.sh", SYSTEM+"sources"}
-# Only the guest that starts the finished SYSTEM reads these. cores.sh runs "check-$core.py" for three
-# emulators, and "run" is a word there too.
-GUEST = {SYSTEM+name for name in ("check-system.py", "check-run.py", "check-behind-menu.py", "check-scope.py")}
+# Only the guests that start the finished kernel and SYSTEM read these. cores.sh runs "check-$core.py" for
+# three emulators, and "run" and "boot" are words there too.
+GUEST = {SYSTEM+name for name in ("check-boot.py", "check-system.py", "check-run.py", "check-behind-menu.py", "check-scope.py")}
 # Read on the host, by the system and sign steps, by a trial or by a person. Only looked at when no
 # recipe of an earlier step names the file.
 STOCK = "kernel/rocknix/stock-root/"

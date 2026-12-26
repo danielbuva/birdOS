@@ -449,7 +449,7 @@ static void rv_search(void) {
 static void rv_choices(void) {
     const char *note = choices_note();
     (void)rv_text(11, 24, item_name(choices.item), RV_INK, 22);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int y = 44 + (int)row * 32, lit = row == selection;
         int fixed = !row && !choices.emulators;
         u32 tone = lit ? RV_CREAM : fixed ? RV_FADED : RV_INK;

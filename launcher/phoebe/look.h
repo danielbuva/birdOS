@@ -13,3 +13,4 @@
 #define LOOK_TOAST_BEGIN dp_clip = (struct dp_box){0, 0, DW, DH}
 #define LOOK_TOAST_NAME dp_title
 #define LOOK_TOAST_WORDS toast_sentence
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

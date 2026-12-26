@@ -200,7 +200,7 @@ static void jot_title_bar(u32 root, u32 level) {
         right -= 6;
     }
     right = draw_bar_marks(jot_mark_fill, right * 2, 8, JOT_PAPER) / 2;
-    if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH)) right -= 4;
+    if (menu_marks & (MARK_SHOWN)) right -= 4;
     length = append_number(text, 0U, now.month);
     text[length++] = '/';
     length = append_number(text, length, now.day);
@@ -455,7 +455,7 @@ static void jot_add(void) {
 
 static void jot_choices(void) {
     jot_sheet_head(choices.item, "");
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = jot_title(row ? choices_power_text() : choices_core_text(),
                                       words, sizeof(words));

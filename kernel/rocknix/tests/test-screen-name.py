@@ -26,7 +26,9 @@ ALLOWED = {
     # The web address a person needs to get help.
     "launcher/bird-rescue.c": ["GITHUB.COM/DANIELBUVA/BIRDOS/RELEASES"],
     # Tangi's first line in the welcome: the one place that says it (dani).
-    "apps/welcome/welcome.c": ["this is birdOS"],
+    "apps/welcome/cards.h": ["this is birdOS"],
+    "launcher/screen-text/es.tsv": ["this is birdOS"],
+    "launcher/screen-text/pt.tsv": ["this is birdOS"],
     "kernel/rocknix/provision/wireless.py": ['"-A", "birdOS"'],
     # Names other devices and saved pairings know.
     "kernel/rocknix/stock-root/bird-card-mode.sh": ["birdOS", "birdos-"],
@@ -40,7 +42,8 @@ ALLOWED = {
     "apps/backup/backup_app.py": ['"birdOS/players"', "a folder called birdOS"],
     # What we tell servers we are.
     "apps/achievements/achievements.c": ["birdOS-Offline/"],
-    "apps/guide/get.py": ["birdOS-guide/"],
+    # The second is the contact Wikibooks asks for, sent to it and never shown.
+    "apps/guide/get.py": ["birdOS-guide/", "github.com/danielbuva/birdOS"],
     "apps/radio/radio-data.c": ["birdOS-radio/"],
     "apps/radio/radio-player.c": ["birdOS-radio/"],
     "apps/tv/app.c": ["birdOS-tv/"],

@@ -644,9 +644,57 @@ static u32 xmb_item_icon(u32 item) {
     return XI_STACK;
 }
 
-/* The categories: Home's rows, in the order the person set. */
+/* Where a Home row stands in the PS3's row of columns (Users, Settings, Photo,
+ * Music, Video, TV, Game, Network): Quit holds what Users does there, Read is
+ * our Photo, Play is Game and Tools is Network. Create stands where TV does,
+ * and what belongs to games stands beside Play. */
+static u32 xmb_column_rank(u32 node) {
+    static const u8 rank[MENU_ROOTS + 1U] = {
+        [MENU_NODE_QUIT] = 1,   [MENU_NODE_MANAGE] = 2,    [MENU_NODE_READ] = 3,
+        [MENU_NODE_LISTEN] = 4, [MENU_NODE_WATCH] = 5,     [MENU_NODE_CREATE] = 6,
+        [MENU_NODE_PLAY] = 7,   [MENU_NODE_FAVORITES] = 9, [MENU_NODE_COLLECTIONS] = 10,
+        [MENU_NODE_RECENT] = 11, [MENU_NODE_TOOLS] = 12,
+    };
+    /* A system or game tile, and the column of games of a Home that puts games
+     * or consoles first: beside Play, where the PS3 has Game. */
+    if (node >= HOME_TILE_FIRST) return 8U;
+    return node <= MENU_ROOTS ? rank[node] : 12U;
+}
+
+/* 1 until the person moves something on Home. Taking a tile off leaves the rest
+ * in order, and one that is added goes just before Settings. */
+static int xmb_home_unmoved(void) {
+    u32 last = 0U, added = 0U;
+    if (home_made) return 1;
+    for (u32 i = 0U; i < home_count; i++) {
+        u32 node = home_tile[i];
+        if (node > MENU_NODE_QUIT) {
+            added = 1U;
+        } else {
+            if (node < last || (added && node != MENU_NODE_MANAGE)) return 0;
+            last = node;
+            added = 0U;
+        }
+    }
+    return 1;
+}
+
+/* The categories: Home's rows, in the PS3's order, or in the person's own once
+ * they have moved one. A locked menu's two rows stay as they are. */
 static u32 xmb_categories(u8 *row, u32 *muted) {
-    return menu_page_rows(MENU_NODE_HOME, row, muted);
+    u32 count = menu_page_rows(MENU_NODE_HOME, row, muted);
+    if (menu_lock || !xmb_home_unmoved()) return count;
+    for (u32 i = 1U; i < count; i++) {
+        u8 node = row[i];
+        u32 dim = *muted >> i & 1U, at = i;
+        for (; at && xmb_column_rank(row[at - 1U]) > xmb_column_rank(node); at--) {
+            row[at] = row[at - 1U];
+            *muted = (*muted & ~(1U << at)) | (*muted >> (at - 1U) & 1U) << at;
+        }
+        row[at] = node;
+        *muted = (*muted & ~(1U << at)) | dim << at;
+    }
+    return count;
 }
 
 /* Where the screen is: the category, and how many folders down. */
@@ -1050,7 +1098,7 @@ static void xmb_choices(void) {
     int width = xmb_width(&xmb_mid, name);
     if (width > 300) width = 300;
     (void)xmb_text(&xmb_mid, XCAT_X - width / 2, XSEL_Y + 24, name, 230U, 304, 0);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = xmb_title(row ? choices_power_text() : choices_core_text(),
                                       words, sizeof(words));

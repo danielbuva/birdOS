@@ -316,11 +316,19 @@ static void fam_top_bar(const char *title) {
 static int fam_hint(int x, const char *button, const char *word) {
     char title[48];
     const char *name = jot_note(word, title, sizeof(title));
-    for (int row = -12; row <= 12; row++)
-        for (int column = -12; column <= 12; column++) {
-            int d = row * row + column * column;
-            if (d <= 144 + 8 && d >= 100) fam_blend(x + 12 + column, 460 + row, bird_key_fill(button, FAM_WHITE), 255U);
+    /* The opaque ring is exactly 100 <= x*x + y*y <= 152.
+     * Its two spans in each row do not depend on the button layout. */
+    static const u8 inner[13] = {10, 10, 10, 10, 10, 9, 8, 8, 6, 5, 0, 0, 0};
+    static const u8 outer[13] = {12, 12, 12, 11, 11, 11, 10, 10, 9, 8, 7, 5, 2};
+    const u32 tone = bird_key_fill(button, FAM_WHITE);
+    for (int row = -12; row <= 12; row++) {
+        int n = row < 0 ? -row : row, lo = inner[n], hi = outer[n];
+        if (!lo) fam_fill(x + 12 - hi, 460 + row, 2 * hi + 1, 1, tone);
+        else {
+            fam_fill(x + 12 - hi, 460 + row, hi - lo + 1, 1, tone);
+            fam_fill(x + 12 + lo, 460 + row, hi - lo + 1, 1, tone);
         }
+    }
     fam_centred(&fam_font_small, x + 12, 460, bird_key_mark(button), FAM_WHITE, 24);
     bird_key_over(button, x + 12, 460, 24, FAM_WHITE, fam_fill);
     return fam_text(&fam_font_small, x + 31, 460, name, FAM_WHITE, 160) + 22;
@@ -553,7 +561,7 @@ static void fam_choices(void) {
     const char *note;
     fam_sheet(90, 70, 540, 340);
     fam_sheet_title(choices.item, 100);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = jot_title(row ? choices_power_text() : choices_core_text(),
                                       words, sizeof(words));

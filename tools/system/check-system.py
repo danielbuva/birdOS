@@ -500,6 +500,7 @@ LD_BIND_NOW=1 /usr/bin/retroarch --version
 test -x /usr/bin/bird-scope
 test -x /usr/bin/bird-gain
 test -x /usr/bin/bird-store
+test -x /usr/bin/bird-welcome
 test -x /usr/bin/bird-clip
 test -x /usr/bin/bird-clip-save
 test -x /usr/bin/bird-game-menu
@@ -1182,7 +1183,7 @@ if __name__ == "__main__":
             append = "rdinit=/init rootfstype=ramfs"
             if args.packs:
                 append += " bird_release=v6.23-source"
-        cmd = ["qemu-system-aarch64", "-machine", "virt,gic-version=3", "-cpu", "cortex-a53",
+        cmd = ["qemu-system-aarch64", "-machine", "virt,gic-version=2", "-cpu", "cortex-a53",
                "-m", "2048" if args.handoff else "1024", "-smp", "4", "-nodefaults", "-nographic", "-serial", "stdio",
                "-nic", "none", "-kernel", str(args.boot / "linux/Image"), "-initrd", str(archive),
                "-append", append + " panic=0 console=tty0 console=ttyAMA0 systemd.log_target=console systemd.show_status=1"]

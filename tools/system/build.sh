@@ -192,6 +192,10 @@ case "$cmd" in
     # check-psp leaves a game's state there, as a closing PPSSPP does.
     providers|native-apps) extra+=(--tmpfs /run/bird:mode=1777) ;;
     dsperate) extra+=(-v "$repo/tools/dsperate:/dsperate:ro") ;;
+esac
+# n64-ready.sh runs the Nintendo 64 emulator, which keeps its lists there.
+case "$cmd" in system|system-native|system-full|system-multilib|system-packs) extra+=(--tmpfs /storage:mode=1777) ;; esac
+case "$cmd" in
     kernel|apps|apps-armhf|system|system-native|system-full|system-multilib|system-packs)
         contract="$repo/launcher/bird-device-contract.h"
         python3 -B "$repo/generate-device-contract.py" "$repo/bird-device-contract.tsv" "$contract" --check
@@ -209,6 +213,9 @@ case "$cmd" in
                 -v "$repo/tools/music:/kit/tools/music:ro"
                 -v "$repo/apps/player:/kit/apps/player:ro" -v "$repo/apps/patches:/kit/apps/patches:ro"
                 -v "$repo/bird-patch.py:/kit/bird-patch.py:ro")
+        # The welcome of a new card, with the two headers it takes from elsewhere.
+        extra+=(-v "$repo/apps/welcome:/kit/apps/welcome:ro"
+                -v "$repo/tools/system/language-names.generated.h:/kit/tools/system/language-names.generated.h:ro")
         # Tools > Import saves: three plain Python files, nothing compiled.
         for name in import_os_saves.py import_screen.py relocate.py; do
             extra+=(-v "$repo/kernel/rocknix/provision/$name:/import/$name:ro")
@@ -341,7 +348,8 @@ if [[ $cmd = boot-test || $cmd = update-test || $cmd = multilib-update-test || $
     docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
         "$image" bash -ec 'cd /work
         tar cf - -C root init.template -C /work/root/target usr/bin/busybox usr/lib/{ld-linux-aarch64.so.1,libc.so.6,libm.so.6,libresolv.so.2} \
-            -C /work/boot firmware linux/{Image,Image.lz4,Image.zst,config,modules.builtin,rocknix-singleadc-joypad.c,sun50i-h700-anbernic-rg34xx-sp.dtb} early/{busybox,base.cpio.gz}' |
+            -C /work/boot firmware linux/{Image,Image.lz4,Image.zst,config,modules.builtin,rocknix-singleadc-joypad.c,sun50i-h700-anbernic-rg34xx-sp.dtb} early/{busybox,base.cpio.gz} \
+                $(cd boot; ls -d linux/names || true)' |
         extract_guest
     if grep -q '^PANEL2 = [12]' "$here/card.py"; then
         docker run --rm --platform linux/arm64 --network none --pull never -v "$volume:/work:ro" \
@@ -449,6 +457,7 @@ docker run --platform linux/arm64 --rm --pull never --network "$network" --init 
     -e "BIRD_PPSSPP_O3=${BIRD_PPSSPP_O3:-0}" \
     -v "$repo/apps/achievements:/cheevos:ro" -e CHEEVOS=/cheevos \
     -v "$repo/apps/game-menu:/game-menu:ro" -e GAME_MENU=/game-menu \
+    -v "$repo/apps/kit:/kit/apps/kit:ro" -v "$repo/launcher:/kit/launcher:ro" -v "$repo/tools/pip:/kit/tools/pip:ro" \
     -v "$repo/launcher/bird-label.h:/bird-label.h:ro" -e BIRD_LABEL=/bird-label.h \
     -v "$repo/launcher/bird-level-draw.h:/bird-level-draw.h:ro" -e LEVEL_DRAW=/bird-level-draw.h \
     -v "$repo/LICENSE:/own/LICENSE:ro" -v "$repo/LICENSING.md:/own/LICENSING.md:ro" \

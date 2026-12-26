@@ -1,0 +1,44 @@
+#!/usr/bin/env python3
+"""The early archive's smaller BusyBox (small_tools in early.sh) lacks nothing that a script run from that archive calls."""
+from pathlib import Path
+import re
+
+ROOT = Path(__file__).resolve().parents[3]
+STOCK = ROOT / "kernel/rocknix/stock-root"
+recipe = (ROOT / "tools/system/early.sh").read_text()
+listed = re.sub(r"#.*", "", (ROOT / "tools/system/early-tools-off.txt").read_text()).split()
+assert len(listed) == len(set(listed))
+assert re.findall(r"^small_tools=(.*)$", recipe, re.M) == ["0"], "on only after a complete guest start and a card repair"
+
+NAMES = {"FLASH_ERASEALL": "flash_eraseall", "NBDCLIENT": "nbd-client", "ETHER_WAKE": "ether-wake"}
+gone = {NAMES.get(option, option.lower()) for option in listed
+        if not option.startswith("FEATURE_") and option not in ("SHOW_USAGE", "UNICODE_SUPPORT")}
+# Other names of the programs that go.
+gone |= {"dc", "vim", "more"}
+
+SCRIPTS = [STOCK / name for name in (
+    "bird-early.sh", "bird-card-mode.sh", "bird-card-update.sh", "bird-card-apply.sh", "bird-release-loader.sh",
+    "mount-storage.sh", "post-flash.sh")] + [ROOT / "tools/system/early-fsck.sh"]
+
+
+def called(text):
+    """Every word where a command can stand, also behind busybox and in a trap or an eval."""
+    text = "\n".join(re.sub(r"(^|\s)#.*", "", line) for line in text.replace("\\\n", " ").splitlines())
+    return set(re.findall(r"(?<![\w./$-])([a-z][\w-]*)(?![\w/.=-])", text))
+
+
+for script in SCRIPTS:
+    text = script.read_text()
+    words = called(text)
+    assert {"mount", "sync", "rm", "exec"} & words, script
+    allowed = set()
+    assert not (words & gone) - allowed, (script.name, sorted(words & gone))
+
+# The kinds of file system the start mounts keep their names.
+for kind in ("FAT", "EXFAT", "EXT", "SQUASHFS"):
+    assert "FEATURE_VOLUMEID_" + kind not in listed, kind
+# What /init, the card mode and a rescue need by name stays.
+for kept in ("ASH", "MOUNT", "UMOUNT", "SWITCH_ROOT", "LOSETUP", "INSMOD", "STAT", "SHA256SUM", "MD5SUM", "TAR", "GUNZIP", "SETSID",
+             "CTTYHACK", "REBOOT", "POWEROFF", "DD", "AWK", "SED", "GREP", "MOUNTPOINT", "MKNOD", "CHROOT", "BLOCKDEV", "DMESG"):
+    assert kept not in listed, kept
+print(f"ok - {len(gone)} programs go, and none of {len(SCRIPTS)} early scripts calls one")

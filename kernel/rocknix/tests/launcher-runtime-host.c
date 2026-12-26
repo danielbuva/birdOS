@@ -166,7 +166,7 @@ long bird_test_syscall6(long number, long a0, long a1, long a2, long a3,
     }
     /* The top bar's own looks at the card and at Bluetooth: none of them there,
      * and none counted among the opens that a test scripts. */
-    if (number == 56 && (strstr((const char *)a1, "bar-") || strstr((const char *)a1, "bluetooth") || strstr((const char *)a1, "operstate")))
+    if (number == 56 && (strstr((const char *)a1, "bar-") || strstr((const char *)a1, "bluetooth") || strstr((const char *)a1, "operstate") || strstr((const char *)a1, "/run/bird/jobs")))
         return -2;
     if (number == 56) {
         long result = fake_open_result;
@@ -1067,7 +1067,7 @@ static void reset_storage_handoff_state(void) {
 static int run_storage_handoff_tests(void) {
     unsigned opens;
     unsigned closes;
-    long open_script[6];
+    long open_script[7];
     int ok = 1;
 
     /* The pending-selection queue covers the whole pre-signal interval. The
@@ -1093,20 +1093,23 @@ static int run_storage_handoff_tests(void) {
     open_script[3] = FAKE_FD;
     open_script[4] = -ENOENT;
     open_script[5] = -ENOENT;
-    set_fake_open_script(open_script, 6U);
+    open_script[6] = -ENOENT;
+    set_fake_open_script(open_script, 7U);
     receive_storage_handoff_signal();
     ok &= check(storage_ready && storage_probe_attempted,
                 "post-signal storage acquisition did not become ready");
-    /* The last two look for a game to go on with: the note, then RESUME GAME. */
-    ok &= check(fake_open_calls == 6,
-                "post-signal storage acquisition did not perform six exact opens");
+    /* The last three look for a game to go on with (the note, then RESUME
+     * GAME) and for a new card's welcome mark, which is all it costs any other. */
+    ok &= check(fake_open_calls == 7,
+                "post-signal storage acquisition did not perform seven exact opens");
     ok &= check(fake_close_calls == 4,
                 "post-signal storage acquisition did not close stale and validation descriptors");
-    ok &= check(fake_open_path_count == 6 &&
+    ok &= check(fake_open_path_count == 7 &&
                     strcmp(fake_open_path[0],
                            "/storage") == 0 &&
                     strcmp(fake_open_path[4], "resume") == 0 &&
                     strcmp(fake_open_path[5], "resume-game") == 0 &&
+                    strcmp(fake_open_path[6], "welcome") == 0 &&
                     strcmp(fake_open_path[1],
                            "/storage/bird-data/Bird/state") == 0 &&
                     strcmp(fake_open_path[2], "roms") == 0,
@@ -3300,6 +3303,21 @@ static int run_opens_tests(void) {
         ok &= check(choices.extras && !strcmp(fake_write_capture, line), "a game says what its system does anyway");
         choices_step(BTN_SOUTH, "");
     }
+    /* X on a game's Start page: its own page, said in the footer. */
+    view = VIEW_GAMES;
+    selection = 0U;
+    (void)random_scope();
+    const char *x = menu_word[WORD_RANDOM];
+    choices_step(BTN_START, "");
+    ok &= check(random_scope() != RANDOM_NONE && menu_word[WORD_RANDOM] == menu_word[WORD_DETAILS],
+                "a game's Start page does not say Details");
+    choices_step(BTN_WEST, "");
+    ok &= check(view == VIEW_GAMES && selection == 0U, "X did not leave the Start page");
+    ok &= check(framebuffer_path != FRAMEBUFFER_PATH_RG34XX_XRGB8888 || saver == SAVER_DETAILS,
+                "X did not open the game's page");
+    if (saver == SAVER_DETAILS) stop_saver();
+    (void)random_scope();
+    ok &= check(menu_word[WORD_RANDOM] == x, "the word for X was not put back");
     return ok;
 }
 
@@ -4685,8 +4703,8 @@ static int run_back_and_handoff_tests(void) {
         if (menu_node[node].kind != MENU_KIND_OPEN &&
             menu_node[node].kind != MENU_KIND_POWER)
             continue;
-        if (node == MENU_NODE_MANAGE_APPEARANCE_TILES)
-            continue; /* the menu's own: it arranges Home and leaves nothing */
+        if (node == MENU_NODE_MANAGE_APPEARANCE_TILES || node == MENU_NODE_MANAGE_SCREEN_BRIGHTNESS)
+            continue; /* the menu's own: they arrange Home and open the panel */
         snprintf(wanted, sizeof(wanted), "%02u\n", (unsigned)menu_node[node].target % 100U);
         reset_fake_file(FAKE_FD, 0, 0);
         begin_fake_file_write_capture();
@@ -5405,7 +5423,7 @@ static int run_card_menu_tests(void) {
                     "        high     0\n";
         int storage = storage_dir_fd;
         setup_test_framebuffer(1U, fake_framebuffer);
-        open_test_page(MENU_NODE_MANAGE_SYSTEM_ABOUT, 0U);
+        open_test_page(MENU_NODE_MANAGE_SYSTEM_ABOUT, MENU_NODE_MANAGE_SYSTEM_ABOUT_RESERVE);
         draw_screen();
         info_text[MENU_INFO_RESERVE][0] = 0;
         storage_dir_fd = FAKE_FD;

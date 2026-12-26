@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
-/// **A design, not built (2026-12-26).** The menu comes back at once while the game closes behind it, and one
-/// action that would harm its save waits. Its rules are what the code has to keep.
+/// The menu comes back at once while the game closes behind it, and one action that would harm its save waits.
+/// `one_file` is what was built (bird-behind.h), on for PSP games, off for ports and RetroArch: one game closes at a time, and whatever
+/// would leave the menu waits for its file. Then the writer may still have its position: games start, all else waits.
+/// Without it, it is the wider design.
 ///
 /// Three games: 1 needs the memory or the graphics chip until it is gone, 2 needs neither, 3 holds the screen itself
-/// until it is gone (a port without the kiosk).
+/// until it is gone (a port without the kiosk, and RetroArch).
 namespace game
 
 pub const NOTHING: u8 = 0u8
@@ -29,6 +31,8 @@ pub struct Left {
     pub ill: u8,
     /// The first limit has passed, and the last.
     pub limit: u8,
+    /// Who waited for it and would end it has died.
+    pub alone: bool,
 }
 
 @derive(Eq, Ord, Hash, Copy)
@@ -57,7 +61,7 @@ pub enum BA {
     Write { late: bool }, Written { late: bool }, HangsStill { late: bool }, HangsBusy { late: bool },
     First { late: bool }, Final { late: bool }, Force { late: bool }, Ended { late: bool }, Handed { late: bool },
     OnCard { late: bool }, Refuses { late: bool },
-    Shut, Unshut, Must, OwnerDies,
+    Shut, Unshut, Must, OwnerDies, CloserDies { late: bool }, TakenOver { late: bool },
 }
 
 @derive(Copy)
@@ -86,9 +90,15 @@ pub struct Behind {
     pub lid_spares: bool = true,
     /// A supervisor that starts again looks for games that still close and for their saves.
     pub finds: bool = true,
+    /// Whoever needs the game gone takes over when the one that closes it died (`bird-scope closed`).
+    pub taken_over: bool = true,
+    /// As built.
+    pub one_file: bool = false,
+    /// The panel is taken from RetroArch before the menu comes.
+    pub takes_panel: bool = false,
 }
 
-pub fn nobody_left() -> Left { Left { game: 0u8, phase: 0u8, writes: false, ill: 0u8, limit: 0u8 } }
+pub fn nobody_left() -> Left { Left { game: 0u8, phase: 0u8, writes: false, ill: 0u8, limit: 0u8, alone: false } }
 
 pub fn is_open(l: Left) -> bool { l.phase == ENDS || l.phase == SAVES }
 
@@ -100,6 +110,12 @@ pub fn is_clear(m: Behind, last: Left, before: Left, what: u8) -> bool {
 
 pub fn one_clear(m: Behind, l: Left, what: u8) -> bool {
     if !is_open(l) { return true }
+    if m.one_file {
+        if l.phase == ENDS { return false }
+        // The same game goes on from the position in memory: the save model has that.
+        if what <= 3u8 { return true }
+        return !m.risky_wait
+    }
     if what <= 3u8 || what == DELETES {
         let game = if what == DELETES { 1u8 } else { what }
         if l.game == game { return if m.same_waits { false } else { l.phase != ENDS } }
@@ -172,6 +188,8 @@ impl verify.Named<BA> for Behind {
             BA.Unshut => "the lid opens",
             BA.Must => "the battery is empty, or 15 minutes asleep",
             BA.OwnerDies => "the supervisor starts again",
+            BA.CloserDies { late } => if late { "who closes the earlier game dies" } else { "who closes the game dies" },
+            BA.TakenOver { late } => if late { "somebody else closes the earlier game" } else { "somebody else closes the game" },
         }
     }
 }
@@ -196,6 +214,11 @@ impl verify.Model<B, BA> for Behind {
         for late in [false, true] {
             let l = at(s, late)
             if l.phase == 0u8 || l.phase == IN_MEMORY || frozen(m, s) { continue }
+            if l.alone {
+                if m.taken_over { out.push(BA.TakenOver { late }) }
+                continue
+            }
+            if l.phase == ENDS { out.push(BA.CloserDies { late }) }
             if l.phase == SAVES {
                 out.push(BA.OnCard { late })
                 out.push(BA.Refuses { late })
@@ -236,7 +259,7 @@ impl verify.Model<B, BA> for Behind {
                 if s.before.phase == IN_MEMORY { t.before = nobody_left() }
             },
             BA.Go => {
-                let right = Behind {}
+                let right = Behind { one_file: m.one_file }
                 if !is_clear(right, s.last, s.before, s.waits) {
                     t.wrong = if s.waits <= 3u8 {
                         if s.last.game == s.waits && is_open(s.last) || s.before.game == s.waits && is_open(s.before) { 1u8 } else { 2u8 }
@@ -258,11 +281,11 @@ impl verify.Model<B, BA> for Behind {
                 if s.waits == TURNS_OFF { t.off = true }
             },
             BA.Leave => {
-                t.last = Left { game: s.plays, phase: ENDS, writes: false, ill: 0u8, limit: 0u8 }
+                t.last = Left { game: s.plays, phase: ENDS, writes: false, ill: 0u8, limit: 0u8, alone: false }
                 if s.last.phase != 0u8 { t.before = s.last }
                 t.plays = 0u8
-                t.menu = s.plays != 3u8 || !m.panel_waits
-                if s.plays == 3u8 && t.menu { t.wrong = 10u8 }
+                t.menu = s.plays != 3u8 || !m.panel_waits || m.takes_panel
+                if s.plays == 3u8 && t.menu && !m.takes_panel { t.wrong = 10u8 }
                 t.forgot = false
                 if s.must { t.waits = TURNS_OFF }
             },
@@ -315,6 +338,17 @@ impl verify.Model<B, BA> for Behind {
             },
             BA.OnCard { late } => { t = settled(m, s, late, true) },
             BA.Refuses { late } => { t = settled(m, s, late, false) },
+            BA.CloserDies { late } => {
+                let l = at(s, late)
+                l.alone = true
+                t = put_left(s, late, l)
+            },
+            BA.TakenOver { late } => {
+                // The limits count on from the one request.
+                let l = at(s, late)
+                l.alone = false
+                t = put_left(s, late, l)
+            },
             BA.Shut => { t.shut = true },
             BA.Unshut => { t.shut = false },
             BA.Must => {
@@ -350,7 +384,7 @@ impl verify.Model<B, BA> for Behind {
         for late in [false, true] {
             let l = at(s, late)
             if l.phase == SAVES && !frozen(m, s) { moves = true }
-            if l.phase == ENDS && !frozen(m, s) && (l.ill != 2u8 || l.limit < 2u8 || m.last_limit) { moves = true }
+            if l.phase == ENDS && !frozen(m, s) && (!l.alone || m.taken_over) && (l.ill != 2u8 || l.limit < 2u8 || m.last_limit) { moves = true }
         }
         if s.must && !moves { broken.push(rule("for ever", move "it should switch off, and nothing happens any more")) }
         if !s.menu && !moves && !s.shut { broken.push(rule("dark", move "no game and no menu")) }

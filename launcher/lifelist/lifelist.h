@@ -981,7 +981,7 @@ static void ll_add(void) {
 
 static void ll_choices(void) {
     ll_header("How it lives", "Field notes");
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = ll_case(row ? choices_power_text() : choices_core_text(), words,
                                     sizeof(words), 0);

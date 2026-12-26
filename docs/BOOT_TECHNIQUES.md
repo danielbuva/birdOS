@@ -43,7 +43,7 @@ Ranked by what they could give for their risk.
 
 | # | Technique | Gain, E | Verdict | Risk | What proves it |
 | ---: | --- | ---: | --- | --- | --- |
-| 1 | **Build the rarely used parts of the kernel for size**, and leave out two unused system calls and code for newer processors | **32 ms**, everything (G) | **`small_parts` is on for the build after 20 (17 to 19 ms of it), the others are built, off.** `small_parts`, `unused_calls_off` and `only_a53` in kernel.sh | Low to medium: hot drivers must stay fast for games | G: 0.76 MB less, no more work at the start, a game's calls even or cheaper ([numbers](KERNEL_SPECIALIZATION.md#rarely-run-parts-for-size)). Owed: eight starts from memory on A, and frame times on C |
+| 1 | **Build the rarely used parts of the kernel for size**, and leave out two unused system calls and code for newer processors | **32 ms**, everything (G) | **`small_parts` is on for the build after 20 (17 to 19 ms of it), the others for build 23.** `small_parts`, `unused_calls_off` and `only_a53` in kernel.sh | Low to medium: hot drivers must stay fast for games | G: 0.76 MB less, no more work at the start, a game's calls even or cheaper ([numbers](KERNEL_SPECIALIZATION.md#rarely-run-parts-for-size)). Owed: eight starts from memory on A, and frame times on C |
 | 2 | **Keep the ROM's card session** | about 10 ms, everything | **Try**, with the next first stage | Medium: a loader file, the owner's typed words | Written and replayed in the emulator as [`spl:card-session`](BOOT_ROM.md#written-splcard-session), off, in no loader |
 | 3 | **Start drivers side by side** (Android, i.MX: `driver_async_probe`) | 7 ms to the menu, 10 to applications (M) | **On for build 20.** `drivers_beside` in kernel.sh, no loader file | Low by what was tested | G: [below](#drivers-side-by-side). On A, build 19 from memory (n=8). Owed: sleep and wake |
 | 4 | **Brotli instead of zstd** for the kernel, unpacked by two cores | about 16 ms (from A's numbers), 12 if Linux already starts before the archive is here | **Written, off**, works on the emulated board. Waits for a loader file | Medium: new code in the loader | [Below](#brotli), [the code](../kernel/bird-boot/README.md#two-halves-on-two-cores) |
@@ -78,6 +78,11 @@ The boot core runs 5.2 of 37.9 million instructions less, so up to about 5 ms (E
 | 25 starts where each probe waits up to 5 ms at random and some drivers ask to come back later | The same devices as today's order with the same delays, 25 of 25 |
 | Each listed driver made to fail for good | The same devices missing as today, 14 of 14 (two that Linux never starts side by side were still listed then) |
 | Sleep and wake up to the devices' own calls | Every call answers 0. The order varies more than today, but among the 19 devices checked against pins, I2C, DMA, regulators, ADC and PWM none that sleeps before its supplier today slept after it. One exception with random delays: the GPU after the pins, which it doesn't use |
+
+**The power chip's drivers write in an order that changes from start to start, and that is all right.** They wait for the same supplier, start beside each other since then and
+share one bus. Six emulated starts of main's kernel on 2026-12-26 gave five orders for: the processor's voltage, the charge current and voltage, the temperature pin, the
+detection of a charger and one supply's switch. A second reading found no case where the order matters: no driver switches charging on at the start, the charge settings are one
+driver's and in one order, and registers that two drivers share end the same both ways. Every value was the same in every start. So nothing is put back in line.
 
 **The display sometimes needs a second try, and always gets it.** In 2 of 71 starts on A with this list (0 of 480 without it) Linux wrote
 "Couldn't bind all pipelines components" at 77 ms. The picture came at 88 and 93 ms instead of about 80, the menu at 98 and 102 instead of 92 (M). Read in the source of the kernel and its patches (nothing was tried):

@@ -87,12 +87,16 @@ MODELS = {
         "apps/kit/bird-kit.c": ("f", "try_grab fill_queue in_standby"),
         SYSTEM + "bird-run.h": ("f", "wait_empty clip_start clip_gone clip_stop run_game"),
         SYSTEM + "bird-switch.h": ("f", "switch_limit confirm_switch"),
+        SYSTEM + "bird-behind.h": ("f", "menu_first_ask menu_first closing_publish computes behind_look behind_end take_over closed closes_behind"),
+        SYSTEM + "bird-scope.c": ("f", "see_out"),
+        "launcher/bird-closing.h": ("f", "closing_there closing_holds closing_moved closing_service"),
         SYSTEM + "bird-save-queue.h": ("f", "write_films start_saves"),
         SYSTEM + "bird-clip-save.c": ("f", "leave_game list_clip main"),
         SYSTEM + "bird-players.c": ("f", "stop_films change_to"),
-        SYSTEM + "bird-menu.h": ("f", "bird_menu_run bird_menu_open"),
+        SYSTEM + "bird-menu.h": ("f", "bird_pip_sound bird_pip_reap bird_pip_open_now bird_pip_start bird_pip_focus bird_menu_run bird_menu_asked bird_menu_open"),
+        "tools/pip/bird-pip.c": ("f", "device_read main"),
         "kernel/rocknix/stock-root/bird-kiosk.c": ("f", "game_menu_open"),
-        "kernel/rocknix/stock-root/supervisor.sh": ("s", "run_games take_switch run_players run_together tidy_link"),
+        "kernel/rocknix/stock-root/supervisor.sh": ("s", "run_games take_switch run_players run_together tidy_link closing_wait closing_watch close_game"),
         SYSTEM + "bird-linkd.c": ("f", "carry host knock find visible"),
         SYSTEM + "bird-link.sh": ("s", "saves_written resume_back session stop relay bt_wait"),
         "kernel/rocknix/stock-root/run-content.sh": ("s", "retroarch_netplay"),
@@ -134,7 +138,7 @@ MODELS = {
         "kernel/rocknix/stock-root/bird-card-mode.sh": ("s", "grow ask_screen consume"),
     },
     "tools/menu-button-model": {
-        CONTROLS: ("f", """open_menu say_twice run_switch run_clip run_emergency clear_gamepad_state update_exit_combo handle_menu send_zoom change_dpad
+        CONTROLS: ("f", """open_menu say_twice run_switch run_clip run_emergency clear_gamepad_state update_exit_combo handle_menu send_zoom change_dpad move_video
             handle_with_menu handle_gamepad menu_down handle_volume"""),
         "launcher/bird-quick.h": ("f", "quick_open quick_present quick_twice quick_press menu_cancel"),
         "apps/kit/bird-kit.c": ("f", "menu_button set_button volume_pressed pad_event"),
@@ -179,6 +183,13 @@ MODELS = {
         "apps/playtime/playtime.c": ("f", "read_now add_boot awake account date_of still_needed fold late_lines save_totals add_finished collect"),
         "launcher/bird-playlog.h": ("a", ""),
         "kernel/rocknix/stock-root/supervisor.sh": ("s", "play_note play_enabled"),
+    },
+    "tools/driver-model": {
+        SYSTEM + "boot-order.patch": ("a", ""),
+        SYSTEM + "uart-number.patch": ("a", ""),
+        SYSTEM + "retry-early.patch": ("a", ""),
+        SYSTEM + "driver-bits.patch": ("a", ""),
+        SYSTEM + "quiet-retry.patch": ("a", ""),
     },
     "tools/kernel-split/model": {
         "docs/KERNEL_SPLIT.md": ("h", ["The changed design"]),

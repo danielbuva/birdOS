@@ -733,7 +733,7 @@ static void cube_list(u32 root, float come, float gather, u32 under) {
     cube_runs = 0;
     cube_grid(cube_mix(0x808090U, tone, 90U), fly * 70U >> 8);
     if (under < 256U) cube_burst(tone, under, 130U);
-    if (view == VIEW_CHOICES) count = CHOICES_ROWS;
+    if (view == VIEW_CHOICES) count = current_count();
     if (view == VIEW_ADD) count = add_rows();
     if (view == VIEW_SEARCH) {
         count = search_count;

@@ -236,6 +236,9 @@ install -m644 "$vendor"/rocknix/profile.d/* "$busy/profile.d/098-busybox" \
 echo 'd /storage/.cache/bluetooth 0700 root root - -' >usr/lib/tmpfiles.d/bird-bluetooth.conf
 # bird-bluetooth loads the radio's driver when Bluetooth is switched on.
 echo 'blacklist hci_uart' >usr/lib/modprobe.d/bird-bluetooth.conf
+# With on_demand=1 (kernel.sh) IPv6 is a module. Any program that asks for it loads it, but the
+# network services look for it once when they start, so it comes with the first network device.
+printf 'softdep %s pre: ipv6\n' cfg80211 usbnet >usr/lib/modprobe.d/bird-network.conf
 # kernel.sh's video_decoder. The device is there from the start, so nothing may load its
 # driver by itself: only the player will (docs/VIDEO_DECODE.md).
 video_decoder=0
@@ -334,6 +337,11 @@ BIRD_RECIPE=/recipe sh /kit/apps/player/build.sh usr/bin/bird-play "$host/aarch6
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-store /recipe/bird-store.c \
     /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c
+# The welcome of a new card (apps/welcome/README.md). Opened once, by its menu.
+"$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
+    -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
+    -I/kit/apps/kit -I/kit/launcher -o usr/bin/bird-welcome /kit/apps/welcome/welcome.c \
+    /kit/apps/welcome/voice.c /kit/apps/kit/bird-kit.c /kit/apps/kit/qrcodegen.c -lm -ldl -lpthread
 # One message on the panel, for run-content.sh: a game's BIOS file is missing.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
@@ -412,7 +420,7 @@ install -m644 /import/import_os_saves.py /import/import_screen.py /import/reloca
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
     -fno-asynchronous-unwind-tables -fno-unwind-tables \
-    -I/contract -o usr/bin/bird-standby /recipe/bird-standby.c
+    -I/contract -I/kit/launcher -o usr/bin/bird-standby /recipe/bird-standby.c
 # Screen limits (docs/PLAYTIME.md). Runs only with that app and a limit set.
 "$host/aarch64-birdos-linux-gnu-gcc" -mcpu=cortex-a53 -Os -std=gnu11 \
     -Wall -Wextra -Werror -s -fpie -pie -Wl,-z,relro,-z,now \
@@ -494,6 +502,8 @@ case $2 in console-full|console-multilib) notices+=(--tree "port libraries=/work
 /usr/bin/python3 -B /recipe/licenses.py usr/share/bird-licenses --inputs /inputs "${notices[@]}" \
     --front /recipe/credits.txt --front /own/LICENSING.md --front /own/LICENSE
 for core in /work/cores/core-*; do cp -a --no-preserve=ownership "$core/usr/." usr/; done
+# image.sh made them for this driver.
+if [[ -d $vendor/n64-ready ]]; then install -Dm644 -t usr/lib/n64-ready "$vendor"/n64-ready/*.foz; fi
 test "$(find usr/lib/libretro -name '*_libretro.so' | wc -l)" = "$(awk '$4=="."{n++} END{print n}' /recipe/cores.lock)"
 for file in usr/bin/{retroarch,mpv,bird-kiosk,evtest,nm-online,iwctl,pactl,wpctl} \
     usr/lib/{openssh/sftp-server,iwd,systemd/systemd} usr/sbin/{ip,sshd,rfkill,NetworkManager}; do

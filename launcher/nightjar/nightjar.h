@@ -1032,7 +1032,7 @@ static void nj_options(u32 t) {
         }
         return;
     }
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char head[32];
         const char *value = nj_case(row ? choices_power_text() : choices_core_text(),
                                     words, sizeof(words), 0);

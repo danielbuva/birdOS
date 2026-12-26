@@ -35,3 +35,6 @@ save-ours
 in-flight
 save-size
 kept-texture
+save-careful
+dma-overlap
+card-full

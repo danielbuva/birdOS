@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// This board's drivers in the order of their first turn, and what each waits for. check.py holds this table against starts of a
+/// real kernel. Left out: drivers that nobody waits for and that wait for the same as one that is here (graphics chip, card, LEDs).
+namespace drivers
+
+pub const SUPPLIES: u8 = 0u8
+pub const POWERKEY: u8 = 1u8
+pub const LCDSUPPLY: u8 = 2u8
+pub const USBSUPPLY: u8 = 3u8
+pub const DMA: u8 = 4u8
+pub const BUS: u8 = 5u8
+pub const PHY: u8 = 6u8
+pub const PINS: u8 = 7u8
+pub const LIGHT: u8 = 8u8
+pub const CLOCKS: u8 = 9u8
+pub const SRAM: u8 = 10u8
+pub const UART0: u8 = 11u8
+pub const UART1: u8 = 12u8
+pub const LCD: u8 = 13u8
+pub const PLANES: u8 = 14u8
+pub const USB: u8 = 15u8
+pub const WIRE: u8 = 16u8
+pub const PANEL: u8 = 17u8
+pub const CHARGER: u8 = 18u8
+pub const CODEC: u8 = 19u8
+pub const ADC: u8 = 20u8
+pub const VOLUME: u8 = 21u8
+pub const LID: u8 = 22u8
+pub const PAD: u8 = 23u8
+pub const PICTURE: u8 = 24u8
+
+pub const NAMES: [str; 25] = [
+    "axp20x-regulator",
+    "axp20x-pek",
+    "regulator-gpio-lcd-vdd",
+    "regulator-usb0-vbus",
+    "3002000.dma-controller",
+    "1000000.bus",
+    "5100400.phy",
+    "300b000.pinctrl",
+    "backlight",
+    "1008000.clock",
+    "3000000.syscon",
+    "5000000.serial",
+    "5000400.serial",
+    "6511000.lcd-controller",
+    "1100000.planes",
+    "5100000.usb",
+    "spi",
+    "spi0.0",
+    "axp20x-usb-power-supply",
+    "5096000.codec",
+    "axp717-adc",
+    "gpio-keys-volume",
+    "gpio-keys-lid",
+    "rocknix-singleadc-joypad",
+    "the display",
+]
+
+/// input0 to input4.
+pub const INPUTS: [u8; 5] = [POWERKEY, CODEC, VOLUME, LID, PAD]
+
+/// All drivers at once are too many orders to look at. These groups wait for nobody in another one.
+pub const SCREEN: u32 = bit(BUS) | bit(LIGHT) | bit(CLOCKS) | bit(SRAM) | bit(LCD) | bit(PLANES) | bit(WIRE) | bit(PANEL) | bit(PICTURE) | bit(LCDSUPPLY)
+pub const CABLE: u32 = bit(USBSUPPLY) | bit(PHY) | bit(USB) | bit(CHARGER) | bit(ADC)
+pub const PORTS: u32 = bit(UART0) | bit(UART1)
+pub const SOUND: u32 = bit(DMA) | bit(CODEC)
+/// All that have an input number of their own, with the sound chip.
+pub const BUTTONS: u32 = bit(POWERKEY) | bit(VOLUME) | bit(LID) | bit(PAD)
+/// The display's bus and what hangs on it.
+pub const LAYERS: u32 = bit(BUS) | bit(CLOCKS) | bit(SRAM) | bit(PLANES) | bit(PICTURE)
+pub const GLASS: u32 = bit(LIGHT) | bit(WIRE) | bit(PANEL) | bit(LCDSUPPLY)
+
+/// With `drivers_beside` (tools/system/kernel.sh).
+pub fn board() -> [Driver; 25] {
+    let d: [Driver; 25] = [Driver {}; 25]
+    d[SUPPLIES.to_u64()] = Driver { beside: true }
+    d[POWERKEY.to_u64()] = Driver { beside: true }
+    d[LCDSUPPLY.to_u64()] = Driver { needs: bit(PINS) | bit(SUPPLIES), beside: true }
+    d[USBSUPPLY.to_u64()] = Driver { needs: bit(PINS) | bit(SUPPLIES), beside: true }
+    d[DMA.to_u64()] = Driver { beside: true }
+    d[BUS.to_u64()] = Driver { needs: bit(SRAM), beside: true }
+    d[PHY.to_u64()] = Driver { needs: bit(PINS) | bit(USBSUPPLY) | bit(CHARGER) }
+    d[PINS.to_u64()] = Driver { beside: true }
+    d[LIGHT.to_u64()] = Driver { needs: bit(PINS) | bit(SUPPLIES) }
+    d[CLOCKS.to_u64()] = Driver { needs: bit(BUS), beside: true }
+    d[UART0.to_u64()] = Driver { needs: bit(PINS) | bit(SUPPLIES) }
+    d[UART1.to_u64()] = Driver { needs: bit(PINS) | bit(SUPPLIES) }
+    d[LCD.to_u64()] = Driver { needs: bit(PANEL) }
+    d[PLANES.to_u64()] = Driver { needs: bit(BUS) | bit(CLOCKS) }
+    d[USB.to_u64()] = Driver { needs: bit(PHY) }
+    d[WIRE.to_u64()] = Driver { needs: bit(PINS) | bit(SUPPLIES), beside: true }
+    d[PANEL.to_u64()] = Driver { needs: bit(WIRE) | bit(LCDSUPPLY) | bit(LIGHT), beside: true }
+    d[CHARGER.to_u64()] = Driver { needs: bit(ADC), beside: true }
+    d[CODEC.to_u64()] = Driver { needs: bit(PINS) | bit(SUPPLIES) | bit(DMA) }
+    d[ADC.to_u64()] = Driver { beside: true }
+    d[VOLUME.to_u64()] = Driver { needs: bit(PINS) }
+    d[LID.to_u64()] = Driver { needs: bit(PINS) }
+    d[PAD.to_u64()] = Driver { needs: bit(PINS) }
+    d[PICTURE.to_u64()] = Driver { needs: bit(LCD) | bit(PLANES) }
+    d
+}
+
+
+/// How the boot core waits for everything.
+@derive(Eq, Copy)
+pub enum Wait {
+    /// boot-order.patch: twice for the other cores and the list, then all of that again.
+    Twice,
+    /// Its first half.
+    Once,
+    /// For the list alone, twice, as Linux does without that patch.
+    ListOnly,
+    /// retry-early.patch: in rounds, until one has brought up nothing. The buttons come before the last wait.
+    Rounds,
+    /// No patch does this: the buttons before any wait.
+    ButtonsFirst,
+}
+
+pub fn order_of(wait: Wait) -> [Line; 56] {
+    let l: [Line; 56] = [Line.End; 56]
+    let n = 0u64
+    let first: [u8; 5] = [SUPPLIES, POWERKEY, LCDSUPPLY, USBSUPPLY, DMA]
+    for i: u64 in 0..5u64 { l[n] = Line.Turn { who: first[i] }; n = n + 1u64 }
+    // pmic_ready_initcall.
+    for i: u64 in 0..2u64 { l[n] = Line.Beside; l[n + 1u64] = Line.Flush; n = n + 2u64 }
+    let then: [u8; 17] = [BUS, PHY, PINS, LIGHT, CLOCKS, SRAM, UART0, UART1, PICTURE, LCD, PLANES, WIRE, PANEL, USB, CHARGER, CODEC, ADC]
+    // retry-early.patch takes the power chip's voltage reader before the sound chip.
+    if wait == Wait.Rounds { then[15] = ADC; then[16] = CODEC }
+    for i: u64 in 0..17u64 { l[n] = Line.Turn { who: then[i] }; n = n + 1u64 }
+    let last: [u8; 3] = [VOLUME, LID, PAD]
+    if wait == Wait.Rounds {
+        // deferred_probe_initcall: a wait only if the pins or the headphone jack are late.
+        l[n] = Line.AgainUnless { past: (n + 6u64).to_u8() }
+        n = n + 1u64
+        l[n] = Line.Look; l[n + 1u64] = Line.Beside; l[n + 2u64] = Line.Flush; l[n + 3u64] = Line.Beside; l[n + 4u64] = Line.Repeat { line: n.to_u8() }
+        n = n + 5u64
+        for i: u64 in 0..3u64 { l[n] = Line.Turn { who: last[i] }; n = n + 1u64 }
+        // deferred_probe_finish.
+        l[n] = Line.Again
+        n = n + 1u64
+        l[n] = Line.Look; l[n + 1u64] = Line.Beside; l[n + 2u64] = Line.Flush; l[n + 3u64] = Line.Beside; l[n + 4u64] = Line.Repeat { line: n.to_u8() }
+        n = n + 5u64
+        l[n] = Line.Beside
+        l[n + 1u64] = Line.Init
+        return l
+    }
+    if wait == Wait.ButtonsFirst { for i: u64 in 0..3u64 { l[n] = Line.Turn { who: last[i] }; n = n + 1u64 } }
+    // deferred_probe_initcall.
+    for half: u64 in 0..(if wait == Wait.Once { 1u64 } else { 2u64 }) {
+        l[n] = Line.Again
+        n = n + 1u64
+        if wait == Wait.ListOnly { l[n] = Line.Flush; n = n + 1u64 }
+        else { for i: u64 in 0..2u64 { l[n] = Line.Beside; l[n + 1u64] = Line.Flush; n = n + 2u64 } }
+    }
+    if wait != Wait.ButtonsFirst { for i: u64 in 0..3u64 { l[n] = Line.Turn { who: last[i] }; n = n + 1u64 } }
+    // Linux waits for the other cores once more in front of /init.
+    l[n] = Line.Beside
+    l[n + 1u64] = Line.Init
+    l
+}
+
+/// One start of build 23, without some of the drivers.
+pub fn now(without: u32) -> Start { Start { drivers: board(), lines: order_of(Wait.Twice), without } }

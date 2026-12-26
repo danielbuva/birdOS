@@ -4,6 +4,7 @@ usage: demo.py LOOK OUT [SCRIPT]   writes OUT/LOOK.mp4 and a PNG for each "p NAM
 SCRIPT is tools/LOOK/tour.txt if it is not named.
 A line "WAIT j X,Y" holds the left stick there (-1800 to 1800; 0,0 lets go).
 BIRD_LOOK_FLAGS adds compiler flags, to film a variant. Needs clang, ffmpeg."""
+import importlib.util
 import os
 import pathlib
 import shutil
@@ -11,20 +12,24 @@ import subprocess
 import sys
 import tempfile
 
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
+import library
+
 HERE = pathlib.Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 # The one card every demo uses: the films, the looks that run on the release page,
-# the theme maker and the page's own menu (site/publish.py). The names are real and
-# are text only: free and homebrew games, and well-known music, books and films.
+# the theme maker and the page's own menu (site/publish.py). The games are the sample
+# library's (library.tsv), which gives films and the page their covers and details
+# (library.py); the music, books and films are names only.
 GAMES = {
-    "GBA": ["Anguna - Warriors of Virtue", "Apotris", "Blind Jump", "Butano Fighter", "Celeste Classic",
-            "Goodboy Galaxy", "Skyland", "United States Asteroid Mining Company Compliance Officer Simulator"],
-    "SNES": ["N-Warp Daisakusen", "Skipp and Friends", "Super Boss Gaiden", "Sydney Hunter and the Caverns of Death"],
-    "GB": ["Adjustris", "Deadeus", "Libbet and the Magic Floor", "Tobu Tobu Girl", "uCity"],
-    "GBC": ["Tobu Tobu Girl Deluxe"],
-    "FC": ["Alter Ego", "Lizard", "Micro Mages", "Nova the Squirrel", "Thwaite"],
-    "MD": ["Cave Story MD", "Miniplanets", "Old Towers", "Tanglewood"],
-    "PSX": ["Magic Castle"],
+    "GBA": ["Advance Wars", "Metroid Fusion", "Golden Sun", "Mario Kart Super Circuit", "Pokemon Emerald Version",
+            "The Legend of Zelda - The Minish Cap", "Castlevania - Aria of Sorrow", "Kirby and the Amazing Mirror"],
+    "SNES": ["Super Mario World", "Chrono Trigger", "Super Metroid", "Donkey Kong Country"],
+    "GB": ["Tetris", "Pokemon Red Version", "Kirby's Dream Land", "Super Mario Land 2", "The Legend of Zelda - Link's Awakening"],
+    "GBC": ["Pokemon Crystal Version"],
+    "FC": ["Super Mario Bros. 3", "Mega Man 2", "Metroid", "Castlevania", "The Legend of Zelda"],
+    "MD": ["Sonic the Hedgehog 2", "Streets of Rage 2", "Gunstar Heroes", "Aladdin"],
+    "PS": ["Castlevania - Symphony of the Night", "Crash Bandicoot", "Final Fantasy VII"],
 }
 
 
@@ -48,8 +53,8 @@ MEDIA = {
     "LISTEN/Rumours - Fleetwood Mac": tracks(
         "Second Hand News", "Dreams", "Never Going Back Again", "Don't Stop", "Go Your Own Way", "Songbird",
         "The Chain", "You Make Loving Fun", "I Don't Want to Know", "Oh Daddy", "Gold Dust Woman"),
-    "READ/Game guides": ["Anguna - Warriors of Virtue walkthrough.pdf", "Deadeus - all the endings.pdf",
-                         "Tanglewood manual.pdf"],
+    "READ/Game guides": ["Advance Wars walkthrough.pdf", "Pokemon Red Version - all the endings.pdf",
+                         "Aladdin manual.pdf"],
     "READ/Manga": ["Akira v01.pdf", "Astro Boy v01.pdf", "Yotsuba&! v01.pdf", "Yotsuba&! v02.pdf"],
     "READ/Sci-fi": ["Frankenstein.epub", "Journey to the Center of the Earth.epub", "The Time Machine.epub",
                     "The War of the Worlds.epub", "Twenty Thousand Leagues Under the Seas.epub"],
@@ -61,24 +66,24 @@ MEDIA = {
     "WATCH/Shorts": ["Big Buck Bunny.mp4", "Sintel.mp4", "Tears of Steel.mp4"],
 }
 # Oldest first, as the card keeps them.
-RECENT = ["roms/MD/Tanglewood.md", "roms/GB/uCity.gb", "media/READ/To read/Dracula.epub",
-          "roms/FC/Micro Mages.nes", "media/LISTEN/Road Trip/Toto - Africa.mp3", "roms/GB/Tobu Tobu Girl.gb",
-          "roms/GBA/Apotris.gba", "roms/SNES/Super Boss Gaiden.sfc", "roms/SNES/N-Warp Daisakusen.sfc",
-          "roms/GBA/Blind Jump.gba"]
-FAVORITES = ["roms/GBA/Blind Jump.gba", "roms/GBA/Celeste Classic.gba", "roms/GB/Libbet and the Magic Floor.gb",
-             "roms/SNES/Super Boss Gaiden.sfc", "roms/MD/Cave Story MD.md",
+RECENT = ["roms/MD/Aladdin.md", "roms/GB/The Legend of Zelda - Link's Awakening.gb", "media/READ/To read/Dracula.epub",
+          "roms/FC/Metroid.nes", "media/LISTEN/Road Trip/Toto - Africa.mp3", "roms/GB/Super Mario Land 2.gb",
+          "roms/GBA/Metroid Fusion.gba", "roms/SNES/Super Metroid.sfc", "roms/SNES/Super Mario World.sfc",
+          "roms/GBA/Golden Sun.gba"]
+FAVORITES = ["roms/GBA/Golden Sun.gba", "roms/GBA/Pokemon Emerald Version.gba", "roms/GB/Kirby's Dream Land.gb",
+             "roms/SNES/Super Metroid.sfc", "roms/MD/Sonic the Hedgehog 2.md",
              "media/LISTEN/Discovery - Daft Punk/01 One More Time.mp3"]
 COLLECTIONS = {
-    "Finished": ["roms/GB/Adjustris.gb", "roms/GB/Libbet and the Magic Floor.gb", "roms/GBA/Celeste Classic.gba"],
-    "On the train": ["roms/GB/Tobu Tobu Girl.gb", "roms/GBA/Apotris.gba", "roms/GBA/Skyland.gba"],
-    "With friends": ["roms/SNES/Super Boss Gaiden.sfc", "roms/FC/Thwaite.nes"],
+    "Finished": ["roms/GB/Tetris.gb", "roms/GB/Kirby's Dream Land.gb", "roms/GBA/Pokemon Emerald Version.gba"],
+    "On the train": ["roms/GB/Super Mario Land 2.gb", "roms/GBA/Metroid Fusion.gba", "roms/GBA/Castlevania - Aria of Sorrow.gba"],
+    "With friends": ["roms/SNES/Super Metroid.sfc", "roms/FC/The Legend of Zelda.nes"],
 }
 
 
 def make_card(card):
     state = card / "bird-data/Bird/state"
     state.mkdir(parents=True)
-    ext = {"GBA": "gba", "SNES": "sfc", "GB": "gb", "MD": "md", "PSX": "chd", "FC": "nes", "GBC": "gbc"}
+    ext = {"GBA": "gba", "SNES": "sfc", "GB": "gb", "MD": "md", "PS": "chd", "FC": "nes", "GBC": "gbc"}
     for folder, names in GAMES.items():
         (card / "roms" / folder).mkdir(parents=True)
         for name in names:
@@ -113,8 +118,14 @@ def main():
         tmp = pathlib.Path(tmp)
         make_card(tmp / "storage")
         extra = ROOT / "tools" / look / "card.py"  # what a look wants on the card besides
+        if "BIRD_CARD" in os.environ:  # a test's own, or "" for none
+            extra = pathlib.Path(os.environ["BIRD_CARD"] or "/nonexistent")
         if extra.exists():
             subprocess.run([sys.executable, "-B", extra, tmp / "storage"], check=True)
+        if library.wanted() and importlib.util.find_spec("PIL"):
+            library.dress(tmp / "storage")
+        else:
+            print("demo: the card has no covers", file=sys.stderr)
         battery = tmp / "sys/class/power_supply/battery"
         battery.mkdir(parents=True)
         (battery / "capacity").write_text("64\n")

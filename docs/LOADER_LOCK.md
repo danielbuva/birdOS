@@ -1,6 +1,8 @@
 # The last loader: every idea, in or out
 
-Decided 2026-12-25: a loader change may need a reflash, so the loader is to be exhausted and then locked before the alpha.
+Decided 2026-12-25: a loader change may need a reflash, so the loader is to be exhausted and then locked.
+**Order, decided 2026-12-26: the final candidate ships in the [alpha](ALPHA.md#the-loader-in-the-alpha) and is locked after it,** so testers try cards and handhelds we don't have.
+If the alpha finds a fault, there is a new candidate, and testers write their card again.
 This page is the one list. Each idea that would change the loader has a verdict. **The only candidate is `da698e313fec`** (2026-12-25,
 [every path of it](LOADER_PATHS.md)), which has F1 to F8, the split, the fallback and the second copy. **It is on no unit and will not be locked as it is** (2026-12-26): a second review found faults in how failed starts end, listed under [the agreement](#the-agreement) and being repaired. `43ded73e`, `cd6db788` and `677cf337` before it are dropped and never written.
 [Its description in Blood](../tools/loader-model/README.md#against-the-final-candidate) is current: every failure row of its map ends as in the model, and its `lock.c` differs in 0 of 11.9 million runs.
@@ -273,12 +275,17 @@ What can follow the deeper kind is below. First measure what the planned kind lo
 
 ## What the lock then means
 
+**A rule, not a switch.** Nothing in the handheld changes, and nothing stops anyone from writing that part of the card. It means that we don't change those bytes any more: no update writes them, and every later
+build is made to work with them. The loader is on the SD card, so a card reader can always replace it. What is locked is the file with exactly one checksum, named here on the day.
+
 Locked: first stage, BL31, the first part of bird-boot, U-Boot behind it. **The list of ideas is closed** (2026-12-25): only F1 to F8, the fallback and faults in safety
 still go in. F2, F3 and F8 fall out if they aren't clean. The owner buys a newer RG34XX-SP before the lock, so it waits for that unit too.
 
+**The bar** (the owner, 2026-12-26): clean code in the locked part, nothing left to make faster, and every instruction in its best place.
+
 ## What must be true before the lock
 
-In this order. "Done" needs a result behind it, not a plan. 2026-12-25:
+In this order. "Done" needs a result behind it, not a plan. 2026-12-26. Rows 6 to 8 and 12b were done for `da698e313fec`, which will not be locked: **they are owed again for the next file.**
 
 | # | Condition | State | Owed by |
 | --- | --- | --- | --- |
@@ -288,7 +295,11 @@ In this order. "Done" needs a result behind it, not a plan. 2026-12-25:
 | 3 | F2, F4, F5: every card replay passes, memory set-up writes the same | Done with the cloud's compiler | Boot audit thread |
 | 4 | F3 and F8, or left out | **Written, all linked replays pass** | Boot audit thread |
 | 5 | F6 and F7, off, or left out: an ordinary start is unchanged | **Written, off.** F2 to F8 together in one first stage pass every linked replay with the cloud's compiler, 28.8 KB | Boot audit thread |
+| 5a | Every line of the locked part read again by someone who didn't write it, with a list of what can go; the list judged, the changes made and read by the supervisor | Open (2026-12-26). The locked source stays as it is until then | Boot audit thread |
+| 5b | **The last change to the code: placement.** A build step sets the order of the functions, the alignment of the hot ones and what fills the gaps. First measure: sectors read. Second: instruction cache lines touched. [What it can give](#placement) | A trial on a computer, nothing on `main` | Boot audit thread |
+| 5c | The hand-over to `START` with files of a later agreement version, longer heads, wrong lengths and damaged bytes | A later version, an empty, a cut and a damaged file (head, body, last byte) pass emulated. To be run again with the final file | Boot audit thread |
 | 6 | One final file from the pinned compiler, all replays and emulated starts again with exactly that file and a signed build | **Done for `da698e313fec`** (2026-12-25): locked part and `START` built again in the cloud give the same bytes, all linked replays pass, 105 of 105 emulated starts pass. The Mac's six with the signed 20 pass too: from the first copy and from the one at sector 512, with `START` twice each by bird-boot, without it once each by U-Boot | Boot thread builds, boot audit thread checks |
+| 6a | **The same source gives the same file, byte for byte, on two computers** with the pinned compiler | The locked part and `START` did, for `da698e313fec`. The first stage, BL31, U-Boot and the whole file: open | Boot thread, boot audit thread |
 | 7 | [Every path of that file mapped again](LOADER_PATHS.md), and the model compared with it | **Mapped for `da698e313fec`**, and `lock.c` agrees with the model in 11.9 million whole runs | Boot audit thread, models thread |
 | 8 | The boot ROM takes the shorter first stage ([brom.py](../kernel/uboot-fast/check/brom.py)) | In the replay with a cut stand-in: it takes the length, checks the checksum, enters at the same place, and tries sector 512 if the first copy is bad. 7,680 bytes less are 1.30 ms less on the bus. With the candidate's exact first stage and the exact ROM: taken with 28,672 bytes, 6.84 instead of 8.92 ms on the bus. With sector 16 empty it takes the copy at 512, 6.94 ms | Boot thread |
 | 9 | Updater: `START` in its file lists, `trial.conf` before `extlinux.conf`, a `START` for a newer locked part refused. Linux: watchdog kept through a new build's try | Open | Updater and safety threads |
@@ -307,11 +318,31 @@ In this order. "Done" needs a result behind it, not a plan. 2026-12-25:
 | 16 | **Nothing written:** its stock card read in the Mac ([boot0-dram.py](../kernel/uboot-fast/check/boot0-dram.py)), and that card kept as the way back. Expected: set 14, no difference but `tpr11` and `tpr12` | Waits for the unit | [LPDDR3](LPDDR3.md#before-writing-a-unit), step 4 |
 | 17 | A second card with our loader, then [strap.py](../kernel/uboot-fast/check/strap.py): PH6 low, 1200000 uV, 1024 MiB. The screen pin read | Waits for the unit | The same, and [UNIT_SETUP](UNIT_SETUP.md) |
 | 18 | [load.sh](../kernel/uboot-fast/check/load.sh), then the final file: 20 starts, 5 from off, standby | Waits for the unit | The same, step 5 |
-| **The decision** | | | |
-| 19 | The owner says yes to exactly that file | Open | The owner |
+| **In the alpha** | | | |
+| 19 | The owner says yes to shipping exactly that file | Open | The owner |
+| 20 | **Many starts with many kinds of SD card,** also cold and with a nearly empty battery. A fault of the loader ends the row, a card that no system can read doesn't | Open. Our own handhelds have seen few cards | Testers |
+| 21 | **Each memory type and size we don't own is started by someone, or named here as untested:** 1 GB, 512 MB, LPDDR3 | All three untested | Testers, and the newer unit |
+| 22 | Nothing in the testers' reports points at the loader: no start counted as unfinished without a reason | Open | Boot audit thread |
+| **The lock** | | | |
+| 23 | The owner says yes to locking exactly that file, by its checksum | Open | The owner |
 
 **Known and accepted: a healthy handheld can blink once.** After five starts in a row that lost their power while the locked part or U-Boot read the card, as with a nearly empty battery, the next one takes them for
 [crashes](LOADER_PATHS.md#what-the-map-found) and stops with the blinking light. That clears the word, so switching off and on starts normally.
+
+## Placement
+
+Counted on a computer with the cloud's compiler (2026-12-26), for a trial copy that is on no branch. One sector is about 0.02 ms for what bird-boot's own part of the file costs, and 0.09 ms for what the boot ROM reads (R).
+
+| Piece | Today | Of it filler | What placement could give |
+| --- | --- | --- | --- |
+| Locked part of bird-boot | 20,808 bytes, 41 sectors | About 8,600: 4,076 are the unused end of a page table with three entries, 840 stand before it, 1,784 before the exception table, 1,900 inside it | 9 sectors with a page table of four entries, 3 to 4 more with functions in the gap. **About 0.27 ms (E)** |
+| BL31 | 41,065 bytes, 81 sectors | 2,752, most of it inside the exception table | 1 to 5 sectors, up to 0.1 ms (E) |
+| First stage | 28,643 bytes expected with the pinned compiler, 56 sectors | 249 | Nothing by order alone. The next sector needs about 480 bytes less code |
+
+**Tried on that copy: 10,888 bytes, 22 sectors.** The exception table begins at the file's first byte and has only the four places that can be entered, the page table has four entries, and code that waits for the
+card is built for size. `START` is 5.6 KB smaller too. Together 30 sectors, about 0.6 ms (E). All 99 kinds of emulated start pass; one of them failed once on the emulated screen's timing and passed when repeated. No unit has run it.
+
+The smaller page table changes a constant that `START`'s second core uses too, so it has to come before the lock. The order of functions alone reads no sector less and touches 115 instead of 120 cache lines.
 
 ## A unit we don't own
 

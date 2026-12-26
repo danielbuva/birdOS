@@ -53,6 +53,22 @@ only after the card copy succeeds. `bird-usb.sh logs` already copies
 A trial that ends by the watchdog timer writes a record each time, and only eight are kept: copy `Bird/log/crash`
 off the card first.
 
+### Totals
+
+`last-restart.txt` also carries two lines from start to start, so nothing more is written than before:
+
+```
+starts 214 unfinished 3 row 1
+menu-ms 470 610 101280 211
+```
+
+- **`starts`:** all starts of this card, how many of them did not finish, and the most of those in a row. The loader counts in the clock chip.
+  Whoever clears that count ([bird-unfinished.h](../tools/system/bird-unfinished.h)) leaves a number above one in `/run/bird/unfinished` first.
+  Holding the power button in the first second counts as well, and so one now and then is normal. A loader before the one that is to be locked doesn't count these.
+- **`menu-ms`:** fastest, slowest, sum and number of the usable menus that were timed, from the chip's start.
+  A start straight into a game has no menu to time.
+- A lost file begins again at nothing: after a power cut in the first seconds the card may still hold the older one.
+
 Read the PMIC line with the [AXP717 datasheet](https://server7.whycan.com/files/members/3946/AXP717_Datasheet_V1.2_en.pdf).
 21H survives everything but a total loss of PMIC power. Bit 3 is VSYS
 undervoltage, 5 and 6 DCDC under and over voltage, 7 die over-temperature,
@@ -62,6 +78,23 @@ necessarily the last restart. Pair them with the kind.
 
 Nothing else empties pstore first. The collector mounts pstore itself when
 bird-init has not.
+
+## Names for the addresses
+
+A kernel built with [`nameless=1`](KERNEL_SPECIALIZATION.md#names-and-unused-exports) (on for build 23) writes addresses where others write function names. Put them back on a computer:
+
+```sh
+tools/system/kernel-names.py OUT/names-bNUMBER CRASH-FOLDER
+```
+
+```
+pc : 0xffff80008006af18 [param_attr_store+0x98]
+lr : 0xffff800078ae001c [hid+0x1c hid_input_report+0x1c]
+```
+
+The folder has to be the one of the build that crashed. **`before` in `last-restart.txt` and in the crash folder's `summary` names that build.** The line
+`birdOS` is the build that started after it, and the kernel's "Linux version" is the same for every build. The tool refuses a log that names another build.
+release.sh writes the folder beside each signed build. Keep it as long as anybody runs that build: without it a crash can't be read.
 
 ## The note on the card
 
@@ -99,10 +132,29 @@ unit.**
 | --- | --- | --- |
 | Press | [launcher](../launcher/bird-launcher.c) | The only row of that page, action 20. The menu's frame stays on screen |
 | Write | `bird-crashlog report` ([bird-crashlog.c](../tools/system/bird-crashlog.c)), started by [supervisor.sh](../kernel/rocknix/stock-root/supervisor.sh) | Builds the file as `report.tmp`, fsyncs it, renames it to the next free number without replacing anything (`RENAME_NOREPLACE`), fsyncs the folder, prints the name |
-| Show | `bird-input-tester --problem-report NAME` ([bird-input-tester.c](../launcher/bird-input-tester.c)) | "REPORT SAVED ON THE BIRD-DATA DRIVE AS BIRD/REPORTS/REPORT-NN.TXT", or "REPORT NOT SAVED". A or B returns to its row |
+| Show | `bird-input-tester --notice` or, when it failed, `--problem-report` ([bird-input-tester.c](../launcher/bird-input-tester.c)) | "REPORT SAVED", the file's name, the lines it begins with and what else is in it, on one page; or "REPORT NOT SAVED". A or B returns to its row |
+
+A photo of that page is enough for us to count a card as tried:
+
+```
+Version v0.1.0-alpha.1-iabd7fa4
+Loader 1c9d2aa6, started by bird-boot
+Card SanDisk SN128, 128 GB
+Memory 1984 MB, first screen
+Starts 214, not finished 3, in a row 1
+Menu after 0.48 s, fastest 0.47, slowest 0.61
+Last ending clean-restart
+```
+
+- **Loader:** the checksum of its bytes on the card, read only when a report is made, against the updater's list
+  ([bird-loaders.h](../tools/system/bird-loaders.h)). "unknown" is one that the updater doesn't know. Then who started this Linux: bird-boot,
+  U-Boot, or either of them with the older version.
+- **Screen:** which of the two the display tree names.
+- **Starts and times:** the card's [totals](#totals).
 
 What the file holds, in this order:
 
+- **Those lines**, exactly as the screen shows them.
 - **The console:** build name (`bird_release`), kernel, model, memory, each
   card's size, maker and product name, free space on BIRD-DATA, battery,
   CPU temperature and uptime.
@@ -139,8 +191,7 @@ Costs: nothing at start or in the menu, and nothing runs until the row is
 pressed. Launcher text grows 16 bytes (final 62,364 -> 62,380, early 58,868
 -> 58,884), the input tester's 1,240 (14,772 -> 16,012; aarch64, clang 18,
 the pinned command contract). `bird-crashlog` grows by about
-13 KiB of text on an x86-64 host build; the code its boot run uses is
-unchanged. A report is about 160 KiB at most; old reports stay until the
+13 KiB of text on an x86-64 host build. Its boot run, after applications are ready, adds [two lines](#totals) to a file that it writes anyway. A report is about 160 KiB at most; old reports stay until the
 tester deletes them.
 
 Not a configurator choice: it has no dependency and no background cost, and
@@ -152,7 +203,7 @@ The slot theme's launcher has no row yet, like Update and Bluetooth.
 ```
 
 Needs a unit (B): open Settings > System > Report a problem twice with BIRD-DATA mounted.
-Expect the saved screen with report-01 and then report-02, both files on the
+Expect the saved screen with report-01 and then report-02, a known loader and plausible totals on it, both files on the
 card, A back to its row, `bird problem report saved=` in the menu log,
 and no change to `bird-bench.py` menu numbers. Then read a report on a computer:
 no game, Wi-Fi or Bluetooth name, address or serial number, and the kernel

@@ -1,0 +1,206 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+/// The video window over a game (docs/PIP.md): bird-pip plays, RetroArch shows it, and one of the
+/// two has the buttons. The player may refuse its video or crash at any moment, and the lid may close.
+namespace game
+
+pub const NOBODY: u8 = 0u8
+pub const PLAYS: u8 = 1u8
+/// It crashed. Until its parent waits for it, it still counts as there.
+pub const DEAD: u8 = 2u8
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct Win {
+    pub player: u8,
+    /// Its file is where the game looks for it.
+    pub file: bool,
+    /// The one closed before it still saves its place.
+    pub earlier: bool,
+    /// The window has the buttons and the game stands still.
+    pub focus: bool,
+    pub muted: bool,
+    pub menu: bool,
+    pub covered: bool,
+    pub asleep: bool,
+    /// Pressed asleep, and not read yet. `flood`: more than the kernel keeps.
+    pub presses: bool,
+    pub flood: bool,
+    /// The player takes a button for held that came up long ago.
+    pub ghost: bool,
+    pub bad: u8,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum V {
+    Start, Crash, Focus, Back, CloseIt, Round, Menu, MenuFails, MenuRow, MenuCloses, Sleep, Press, Many, Wake, Reads, Saved,
+}
+
+@derive(Copy)
+pub struct Window {
+    /// The game waits for its player in every round, also while the window has the buttons.
+    pub reaps: bool = true,
+    /// The game is heard again when the player is gone, not only when the person closed it.
+    pub sounds: bool = true,
+    /// The video is told of a menu only once there is one.
+    pub covers_late: bool = true,
+    pub drops: bool = true,
+    /// After too many events it asks the kernel what is held.
+    pub looks_again: bool = true,
+    /// The file goes before the place is saved.
+    pub file_first: bool = true,
+}
+
+pub fn gone(m: Window, s: Win) -> Win {
+    let t = s
+    t.player = NOBODY
+    t.file = false
+    t.focus = false
+    if m.sounds { t.muted = false }
+    t
+}
+
+/// The person closed it. Its place is saved after that.
+pub fn closed(s: Win) -> Win {
+    let t = s
+    t.player = NOBODY
+    t.file = false
+    t.focus = false
+    t.muted = false
+    t.ghost = false
+    t.earlier = true
+    t
+}
+
+impl verify.Named<V> for Window {
+    fn action_name(_m: Self, a: V) -> str {
+        match (a) {
+            V.Start => "a video window is opened",
+            V.Crash => "the player refuses its video or crashes",
+            V.Focus => "Menu and A give it the buttons",
+            V.Back => "B gives them back",
+            V.CloseIt => "X closes the window",
+            V.Round => "a round of the game's loop",
+            V.Menu => "the in-game menu opens",
+            V.MenuFails => "the in-game menu can't open",
+            V.MenuRow => "its row closes the window",
+            V.MenuCloses => "the in-game menu closes",
+            V.Sleep => "the lid closes",
+            V.Press => "a button is pressed in the bag",
+            V.Many => "more is pressed than the kernel keeps",
+            V.Wake => "the lid opens",
+            V.Reads => "the player reads what waits",
+            V.Saved => "the earlier player has saved its place",
+        }
+    }
+}
+
+impl verify.Model<Win, V> for Window {
+    fn init(m: Self, mut out: Vec<Win>) {
+        out.push(Win { player: NOBODY, file: false, earlier: false, focus: false, muted: false, menu: false, covered: false,
+            asleep: false, presses: false, flood: false, ghost: false, bad: 0u8 })
+    }
+
+    fn actions(m: Self, s: Win, mut out: Vec<V>) {
+        if s.bad != 0u8 { return }
+        if s.earlier { out.push(V.Saved) }
+        if s.asleep {
+            out.push(V.Wake)
+            if s.focus && s.player == PLAYS {
+                out.push(V.Press)
+                out.push(V.Many)
+            }
+            return
+        }
+        if s.player == PLAYS { out.push(V.Crash) }
+        if s.presses && s.player == PLAYS {
+            out.push(V.Reads)
+            return
+        }
+        out.push(V.Sleep)
+        if s.menu {
+            out.push(V.MenuCloses)
+            if s.player == PLAYS && s.file { out.push(V.MenuRow) }
+            // The row is there again at once, the earlier player is not done.
+            if s.player == NOBODY { out.push(V.Start) }
+            return
+        }
+        out.push(V.Round)
+        if s.focus {
+            if s.player == PLAYS {
+                out.push(V.Back)
+                out.push(V.CloseIt)
+            }
+            return
+        }
+        out.push(V.Menu)
+        out.push(V.MenuFails)
+        if s.player == PLAYS && s.file { out.push(V.Focus) }
+    }
+
+    fn step(m: Self, s: Win, a: V) -> Option<Win> {
+        let t = s
+        match (a) {
+            V.Start => {
+                t.player = PLAYS
+                t.file = true
+                t.muted = true
+                t.covered = false
+                t.ghost = false
+                // The menu closes with the choice.
+                t.menu = false
+            },
+            V.Crash => { t.player = DEAD },
+            V.Focus => { t.focus = true },
+            V.Back => { if s.ghost { t.bad = 5u8 } else { t.focus = false } },
+            V.CloseIt => { t = closed(s) },
+            V.Round => {
+                if s.player == DEAD {
+                    if m.reaps { t = gone(m, s) } else { t.bad = if s.focus { 1u8 } else { 2u8 } }
+                }
+                if s.player == NOBODY && s.muted { t.bad = 2u8 }
+                if s.player == PLAYS && s.covered { t.bad = 3u8 }
+                if s.player == PLAYS && !s.file { t.bad = 6u8 }
+            },
+            V.Menu => {
+                t.menu = true
+                t.covered = s.player == PLAYS
+            },
+            V.MenuFails => { if !m.covers_late { t.covered = s.player == PLAYS } },
+            V.MenuRow => {
+                t = closed(s)
+                t.menu = false
+                t.covered = false
+            },
+            V.MenuCloses => {
+                t.menu = false
+                t.covered = false
+            },
+            V.Sleep => { t.asleep = true },
+            V.Press => { t.presses = true },
+            V.Many => {
+                t.presses = true
+                t.flood = true
+            },
+            V.Wake => { t.asleep = false },
+            V.Reads => {
+                t.presses = false
+                t.flood = false
+                if s.flood && !m.looks_again { t.ghost = true }
+                if !m.drops { t.bad = 4u8 }
+            },
+            V.Saved => {
+                t.earlier = false
+                if !m.file_first { t.file = false }
+            },
+        }
+        .Some(t)
+    }
+
+    fn check(m: Self, s: Win, mut broken: Vec<verify.FailureId>) {
+        if s.bad == 1u8 { broken.push(rule("frozen", move "the game stands still for a player that crashed")) }
+        if s.bad == 2u8 { broken.push(rule("silent", move "the game has no sound and there is no video")) }
+        if s.bad == 3u8 { broken.push(rule("covered", move "the video waits for a menu that isn't there")) }
+        if s.bad == 4u8 { broken.push(rule("window-bag", move "a button pressed asleep did something to the window")) }
+        if s.bad == 5u8 { broken.push(rule("buttons", move "the game never gets the buttons back")) }
+        if s.bad == 6u8 { broken.push(rule("unseen", move "a video plays that nobody can see or close")) }
+    }
+}
