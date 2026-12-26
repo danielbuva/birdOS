@@ -22,6 +22,9 @@
 #define GIVE .16f     /* past an end, in cards */
 #define ENTER_MS 130
 
+#ifndef SCREEN_CARD
+#define SCREEN_CARD "/dev/dri/card1" /* the display, as in tools/system/bird-screen.h; card0 is the GPU */
+#endif
 #define RUN_DIR (getenv("KIT_RUN") ? getenv("KIT_RUN") : "/run/bird")
 #define SCOPE (getenv("MENU_SCOPE") ? getenv("MENU_SCOPE") : "/usr/bin/bird-scope")
 #define ART_DIR (getenv("MENU_ART") ? getenv("MENU_ART") : "/storage/bird-data/Bird/app-files/scraper")
@@ -301,8 +304,8 @@ static bool next_picture(void)
 /* The choice goes where the chord's own program looks for it, and that program is
  * started the one way it has: Menu held and Select tapped, which bird-fixed-controls
  * hears outside the game's group of programs. A choice whose keys could not be
- * written is taken back. */
-static void switch_to(const char *path)
+ * written is taken back. True: it is on its way. */
+static bool switch_to(const char *path)
 {
     static const struct { int code, value; } keys[] = {
         { BTN_MODE, 0 }, { BTN_SELECT, 0 },
@@ -313,11 +316,11 @@ static void switch_to(const char *path)
     snprintf(temp, sizeof(temp), "%s.new", file);
     FILE *f = fopen(temp, "we");
     if (!f)
-        return;
+        return false;
     bool ok = fprintf(f, "%s\n%lld\n%s\n", front, boot_time_ms(), path) > 0;
     if (fclose(f) || !ok || rename(temp, file)) {
         unlink(temp);
-        return;
+        return false;
     }
     const char *test = getenv("MENU_KEYS");
     int fd = open(test ? test : "/dev/input/event4", O_WRONLY | O_CLOEXEC);
@@ -333,6 +336,7 @@ static void switch_to(const char *path)
         close(fd);
     if (!ok)
         unlink(file);
+    return ok;
 }
 
 /* From the second tap until a choice. The path to go to, or NULL to stay. */
@@ -343,7 +347,7 @@ static const char *switcher(bool *quit)
     float position = 0, give = 0;
     int64_t entered = kit_now(), last = entered;
     const char *test = getenv("MENU_CARD");
-    screen_card = open(test ? test : "/dev/dri/card0", O_RDWR | O_CLOEXEC);
+    screen_card = open(test ? test : SCREEN_CARD, O_RDWR | O_CLOEXEC);
     while (!gone) {
         int64_t now = kit_now();
         float passed = (float)(now - last), in = (now - entered) / (float)ENTER_MS;

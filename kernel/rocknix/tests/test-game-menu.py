@@ -381,6 +381,25 @@ class Menu(unittest.TestCase):
         self.assertEqual((host.picked(), (host.folder / "switch-pick.new").exists()), (None, False))
         host.end()
 
+    def test_a_choice_that_fails_gives_the_game_what_is_held(self):
+        host = self.grabbing()
+        host.switch(*self.GAMES)
+        (host.folder / "switch-pick.new").mkdir()   # the choice can't be written
+        host.open()
+        self.addCleanup(lambda: host.process.poll() is None and host.process.kill())
+        self.box(host)
+        host.press("menu")
+        self.switcher(host)
+        bits = bytearray(96)
+        for code in (314, 315):                     # Select and Start went down as it closed
+            bits[code // 8] |= 1 << code % 8
+        (host.folder / "down").write_bytes(bits)
+        host.press("a")
+        self.assertEqual(host.hear(), [])
+        self.assertEqual(host.injected(314, 315), [(314, 0), (315, 0), (314, 1), (315, 1)])
+        self.assertIsNone(host.picked())
+        host.end()
+
     def test_the_switcher_stays(self):
         for button in ("b", "menu"):
             host = self.ready()

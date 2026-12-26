@@ -356,15 +356,20 @@ static void quit_game(void)
 }
 
 /* What was pressed while this was on its way out belongs to the game. */
-static void give_back(void)
+static void press_again(const int *codes, int count)
 {
-    int codes[KIT_BUTTONS], count = kit_ungrab(codes, KIT_BUTTONS);
     struct key keys[2 * KIT_BUTTONS];
     for (int i = 0; i < count; i++) {
         keys[i] = (struct key){ codes[i], 0 };
         keys[count + i] = (struct key){ codes[i], 1 };
     }
     say_keys(keys, 2 * (size_t)count);
+}
+
+static void give_back(void)
+{
+    int codes[KIT_BUTTONS], count = kit_ungrab(codes, KIT_BUTTONS);
+    press_again(codes, count);
 }
 
 static bool save_clip(void)
@@ -500,13 +505,16 @@ int main(void)
     }
 out:
     told_twice(); /* a word for this menu is not for the next one */
-    if (!quit && !to)
-        give_back(); /* not when another game is coming: what is held is not for this one */
+    int codes[KIT_BUTTONS], held_down = 0;
+    if (to)
+        held_down = kit_ungrab(codes, KIT_BUTTONS);
+    else if (!quit)
+        give_back();
     kit_on_show(NULL);
     kit_close();
     if (quit)
         quit_game();
-    else if (to)
-        switch_to(to);
+    else if (to && !switch_to(to))
+        press_again(codes, held_down); /* the game goes on: what is held is its own */
     return 0;
 }

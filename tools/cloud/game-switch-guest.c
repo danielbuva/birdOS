@@ -143,7 +143,7 @@ static void menu(const char *path)
             continue;
         if (!up++)
             keep(RUN "/menu-up", 1);
-        if (width == 680 && !switcher++)
+        if (width == 720 && !switcher++)
             say("switcher up");
     }
     close(pair[0]);
