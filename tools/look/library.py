@@ -18,8 +18,8 @@ HERE = pathlib.Path(__file__).resolve().parent
 REPOS = {"GBA": "Nintendo_-_Game_Boy_Advance", "SNES": "Nintendo_-_Super_Nintendo_Entertainment_System",
          "GB": "Nintendo_-_Game_Boy", "GBC": "Nintendo_-_Game_Boy_Color",
          "FC": "Nintendo_-_Nintendo_Entertainment_System", "MD": "Sega_-_Mega_Drive_-_Genesis",
-         "PSX": "Sony_-_PlayStation"}
-EXT = {"GBA": "gba", "SNES": "sfc", "GB": "gb", "MD": "md", "PSX": "chd", "FC": "nes", "GBC": "gbc"}
+         "PS": "Sony_-_PlayStation"}
+EXT = {"GBA": "gba", "SNES": "sfc", "GB": "gb", "MD": "md", "PS": "chd", "FC": "nes", "GBC": "gbc"}
 BOX = (208, 208)
 
 
@@ -90,6 +90,11 @@ def about(game):
     text = lambda s, n: s.encode("ascii")[:n - 1].ljust(n, b"\0")
     return (struct.pack("<HBB", int(game["year"]), int(game["players"]), 0) + text(game["genre"], 28)
             + text(game["maker"], 40) + text("", 40) + text("", 400))
+
+
+def wanted():
+    """Not when BIRD_NO_COVERS is set: a test, or a film made with no network."""
+    return not os.environ.get("BIRD_NO_COVERS")
 
 
 def dress(card):

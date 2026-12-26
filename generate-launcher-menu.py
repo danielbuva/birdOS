@@ -32,7 +32,8 @@ ACTIONS = {"launch": 10, "shutdown": 11, "portmaster": 12, "reboot": 14,
            "together": 25,
            "collections": 26,  # what to do is in the request file
            "players": 27, "start-picture": 28,
-           "emulators": 29}
+           "emulators": 29,
+           "downloads": 30}
 # Rows the menu acts on itself. It never leaves one for the supervisor.
 OWN_ACTIONS = ("home-tiles",)  # A starts arranging Home
 STORES = ("word", "battery", "code")  # code: ON with a saved unlock code
@@ -389,8 +390,8 @@ def translated(name: str, table: str, order: list[Node], settings: dict[str, Set
     said = {k: say(w, word_limit(w), f"word.{k}:") for k, w in words.items()}
     for k, w in said.items():
         marked = w.translate(MARKS) != w and any(c in ACCENTED + "\u0419\u0401" for c in w)
-        # The quick panel's two words are drawn large, with room above.
-        if " " not in w and k not in ("on", "off", "quick-title", "brightness", "random-game") and not k.startswith("card-") and marked:
+        # The quick panel's two words are drawn large, with room above, and a toast has room.
+        if " " not in w and k not in ("on", "off", "quick-title", "brightness", "random-game", "restarting") and not k.startswith("card-") and marked:
             stop(f"the help line and the picture panel have no room for a mark: {w!r}")
     if unused:
         stop(f"the menu has no {sorted(unused)[0]!r}")

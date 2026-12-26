@@ -11,8 +11,8 @@ Saves have [their own model](../save-model/README.md), players' folders too.
 [relay.blood](relay.blood): two games over the Bluetooth relay, which may hang up and connect again while messages are on the way.
 [join.blood](join.blood): joining over Bluetooth until the games meet, with a lost link, a lid, leaving, and another pair nearby.
 [linked.blood](linked.blood): what a linked game starts from, and what is left after it, a power cut or a supervisor that died.
-[behind.blood](behind.blood): [the menu back at once](#the-menu-back-while-the-game-closes) while the game still closes, with one action that waits. A design, in no build.
 [window.blood](window.blood): [the video window](#the-video-window) over a game, whose player may crash and whose lid may close.
+[behind.blood](behind.blood): [the menu back at once](#the-menu-back-while-the-game-closes) while the game still closes, with one action that waits. Built, off.
 
 ## Result, 2026-12-24 (host, on no handheld)
 
@@ -29,7 +29,7 @@ Reading the code for the model found five more, fixed in b0b9a32a with tests tha
 | A clip that was ready only after the game had ended was not in Watch until the next game's end | Likely with clips on |
 | ZOOM was in the in-game menu twice, a merge mistake | Always |
 
-For Play > Together, never tried on a radio with a game, four more, fixed with tests:
+For Play > Together, never tried on a radio with a game, five more, fixed with tests:
 
 | Found | How likely |
 | --- | --- |
@@ -38,6 +38,7 @@ For Play > Together, never tried on a radio with a game, four more, fixed with t
 | A link right after a game started from the save before that one, and the writer then wrote over what the link saved | Only with a slow or full card |
 | With several players, that resume point could reach the one who was chosen after the power cut, and their next link threw away the only copy (found by the thread that owns the supervisor, then in the model) | A power cut in a link, then another player |
 | A guest's session of a supervisor that died switched the saves off for that game, played alone | Rare |
+| A resume point that could not go back at the start (a second cut, a card that refused) was thrown away by the next link. A cut while it moved could lose it on exFAT | Two faults at once, or a cut within a moment |
 
 For joining over Bluetooth, five more. Four are shown by the tests with the real program, the first also with BlueZ on two
 emulated adapters. No handheld has tried them:
@@ -54,9 +55,11 @@ Run it like the [others](../power-model/README.md#run-it). A second on four core
 
 ## The menu back while the game closes
 
-**A design on paper, 2026-12-26: the model came before the code.** The next game can be left while an earlier one still saves, the
+The model came before the code. What was [built](../../docs/RETURN_PATH.md#the-menu-first) for ports, PSP games and RetroArch is its narrower half (`one_file`, 24,340 states): one game
+closes at a time, and whatever would leave the menu waits for its file. While the writer then still has its position, games start, also the same one, which goes on
+from the copy in memory ([save model](../save-model/README.md)). Everything else waits for the writer too. From RetroArch the panel is taken first (30,996 states). In the wider design the next game can be left while an earlier one still saves, the
 lid can close, the battery can run out, the card can refuse a save and the supervisor can start again, all at any moment. With these
-rules nothing is lost and nothing waits for ever (32,444 states). Each one left out is found:
+rules nothing is lost and nothing waits for ever (95,572 states). Each one left out is found:
 
 | Rule | Without it |
 | --- | --- |
@@ -69,7 +72,10 @@ rules nothing is lost and nothing waits for ever (32,444 states). Each one left 
 | But a power off by an empty battery or after 15 minutes asleep goes on, after what is in memory was copied to the card | It stays on in the bag until the battery is empty |
 | A closed lid freezes neither the closing game nor its writer | What waits, waits for ever |
 | A supervisor that starts again looks for games that still close and for their saves | It switches off or starts the same game over them |
-| The game that was left has no buttons before the menu shows, and a port that drives the panel itself keeps the menu waiting | It hears the menu's presses, or both draw |
+| Whoever needs the game gone takes over when the program that closes it died | A port that hangs is never ended, and what waits, waits for ever |
+| The game that was left has no buttons before the menu shows, and a port that drives the panel itself keeps the menu waiting, unless the panel is taken from it | It hears the menu's presses, or both draw |
+
+Read, not modeled: if the kernel refuses the menu's picture, RetroArch gets the display back and the menu is unseen until it has ended.
 
 Assumed: a game that works ends before the last limit, the owner alone starts what waits, and at most two games are left at once.
 

@@ -10,3 +10,4 @@
 
 /* bird-toast.h: the small message. Back, edge, letters. */
 #define LOOK_TOAST_COLOURS WX_WHITE, WX_ACCENT, WX_INK
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

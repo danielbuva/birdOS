@@ -14,3 +14,5 @@
 #define LOOK_TOAST_INTO lk_back
 #define LOOK_TOAST_NAME lk_title
 #define LOOK_TOAST_WORDS(words, out, size) lk_case(words, out, size, 1)
+#define LOOK_LEVEL_COLOURS 0x122421U, 0xeadec4U, 0xe8c568U, 0x3f6d65U, 0xf9f5ebU
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

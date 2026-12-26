@@ -494,7 +494,7 @@ static void rb_header(void) {
         text[length] = 0;
         end = rb_say_end(&rb_small, end, 44, text, charging_state == 1 ? 0x9be08c : RB_QUIET) - 12;
     }
-    if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH)) {
+    if (menu_marks & (MARK_SHOWN)) {
         u32 *was = rb_to;
         rb_to = rb_frame;
         end = draw_bar_smooth(robin_mark_put, end + 4, 35, RB_QUIET, BAR_REGULAR) - 8;
