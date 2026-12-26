@@ -53,9 +53,11 @@ the pin here with it.
   GCC which paths run often. It fits GCC 14 and these sources. A function changed later is built without it.
 - **Index ranges (36 to 38).** An indexed draw needs its lowest and highest index first. Upstream runs three jobs on
   the chip for each draw to find them, which costs the chip 0.12 ms, because each waits for the last one. 38 lets up
-  to 64 draws share one job. That is not measured on a handheld yet. The switch `PANVK_DEBUG=cpu_index` (36), off,
-  lets the processor look when the draw is recorded: 800 draws, 600 with indices, then take the chip 130 ms instead
-  of 203. With the switch, a program that writes its indices after recording gets wrong triangles, which Vulkan
+  to 64 draws share one job. On a handheld, 800
+  draws like PPSSPP's then take the chip 137 ms instead of 204 and the processor 4.40 ms instead of 5.10, and 800 like a
+  port's 156 instead of 247, with the same pictures bit for bit. The switch `PANVK_DEBUG=cpu_index` (36), off,
+  lets the processor look when the draw is recorded. It gains the chip 5% more and costs the
+  processor more, so nothing needs it. With the switch, a program that writes its indices after recording gets wrong triangles, which Vulkan
   allows it to do. PPSSPP 2.0.2 writes them before, by its source.
 - **Recordings that are sent again (40 to 44).** Upstream put job headers and tiler state back with the processor
   while the last run could still use them. That gives faults, or a wrong picture without a fault. Only a recording
