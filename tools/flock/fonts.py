@@ -20,6 +20,18 @@ LOOKS = {
               ("title", 38, "archivo-black-400", None),
               ("text", 26, "space-grotesk-700", None),
               ("note", 19, "space-grotesk-500", None)),
+    "heron": (("title", 34, "eb-garamond-500", None),
+              ("text", 27, "eb-garamond-500", None),
+              ("note", 21, "eb-garamond-500", None)),
+    "lark": (("title", 24, "ibm-plex-mono-500", None),
+             ("text", 21, "ibm-plex-mono-500", None),
+             ("note", 17, "ibm-plex-mono-500", None)),
+    "siskin": (("title", 28, "nunito-800", None),
+               ("text", 21, "nunito-800", None),
+               ("note", 17, "nunito-800", None)),
+    "toucan": (("title", 34, "archivo-black-400", None),
+               ("text", 22, "archivo-black-400", None),
+               ("note", 18, "space-grotesk-700", None)),
 }
 
 

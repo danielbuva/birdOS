@@ -37,6 +37,7 @@ only what the task needs:
 | Linnet, the pressed-flower journal theme: plants, page turn, game cards, cost | [linnet](apps/linnet/README.md) |
 | Birdtext, the television text theme: page numbers, pages that write in, its cost | [birdtext](apps/birdtext/README.md) |
 | ES-DE and Batocera themes converted ahead of time: what is kept and lost, speed, safety, licenses | [ES_THEMES](docs/ES_THEMES.md) |
+| The theme maker page, the small program a made theme is, and the machine that runs it (off on handhelds) | [THEME_EDITOR](docs/THEME_EDITOR.md) |
 | Skylark, one row under a wide sky that follows the clock: its sky, cost, credit | [skylark](apps/skylark/README.md) |
 | Turnstone, the view from an evening train: a stop for each press, its cost, credit | [turnstone](apps/turnstone/README.md) |
 | tern, the endless strip theme: buttons, what a scrolling frame costs, why the panel is not panned | [tern](apps/tern/README.md) |
@@ -85,6 +86,10 @@ only what the task needs:
 | wheelbird, the click-wheel style theme: lists, split view, shelf of covers, costs, legal points | [wheelbird](apps/wheelbird/README.md) |
 | Violetear, the violet tile theme: the tiles that divide anew, its cost | [violetear](apps/violetear/README.md) |
 | Egret, the menu as a Swiss poster on e-ink: nothing moves; and the kit the other looks of that research share (`launcher/flock/kit.h`, `tools/flock`) | [egret](apps/egret/README.md) |
+| Heron, the museum at night: framed works under a lamp, a placard for each game, its cost | [heron](apps/heron/README.md) |
+| Lark, an old workstation's front panel: dock, drawers, windows | [lark](apps/lark/README.md) |
+| Siskin, a shelf of tapes: spines, the inlay card, reels, its cost | [siskin](apps/siskin/README.md) |
+| Toucan, loud blocks with hard shadows: the grid, its cost | [toucan](apps/toucan/README.md) |
 | Screen colours and night light; battery history and time left | [screen](apps/screen/README.md), [battery](apps/battery/README.md) |
 | Zoom in a game | [ZOOM](docs/ZOOM.md) |
 | A picture of one's own behind the menu at start, and the menu's colors from it | [START_PICTURE](docs/START_PICTURE.md) |

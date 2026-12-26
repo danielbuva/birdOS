@@ -1006,6 +1006,20 @@
     "moves": false,
     "about": "A quiet sea and one small island that grows into the menu"
    },
+   "heron": {
+    "picture": "looks/heron.jpg",
+    "clip": "looks/heron.mp4",
+    "kind": "places",
+    "tags": [
+     "dark",
+     "calm"
+    ],
+    "words": "museum gallery art frames paintings mode green gold elegant",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A museum wall at night: each game a framed work with a placard"
+   },
    "hummingbird": {
     "picture": "looks/hummingbird.jpg",
     "clip": "looks/hummingbird.mp4",
@@ -1073,6 +1087,20 @@
     "like": "glossy water styles of the mid-2000s",
     "moves": false,
     "about": "Glass tiles in bright water, with bubbles"
+   },
+   "lark": {
+    "picture": "looks/lark.jpg",
+    "clip": "looks/lark.mp4",
+    "kind": "tech",
+    "tags": [
+     "calm",
+     "old"
+    ],
+    "words": "unix workstation cde panel dock drawer window retro teal bevel",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "An old workstation's front panel: a drawer shows what is inside before you press"
    },
    "lifelist": {
     "picture": "looks/lifelist.jpg",
@@ -1350,6 +1378,20 @@
     "moves": false,
     "about": "A shelf of turned covers; the one you reach stands upright"
    },
+   "siskin": {
+    "picture": "looks/siskin.jpg",
+    "clip": "looks/siskin.mp4",
+    "kind": "cards",
+    "tags": [
+     "dark",
+     "old"
+    ],
+    "words": "tape cassette spine shelf mixtape reels retro warm",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "A shelf of tapes: the chosen one slides out, with its inlay card beside it"
+   },
    "skylark": {
     "picture": "looks/skylark.jpg",
     "clip": "looks/skylark.mp4",
@@ -1419,6 +1461,20 @@
     "like": "",
     "moves": false,
     "about": "Pages of big bright icons with a clock and your last game"
+   },
+   "toucan": {
+    "picture": "looks/toucan.jpg",
+    "clip": "looks/toucan.mp4",
+    "kind": "tiles",
+    "tags": [
+     "light",
+     "colourful"
+    ],
+    "words": "brutalist blocks grid bold colour shadow poster loud",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "Loud colour blocks with hard black shadows; the chosen one lifts"
    },
    "tumbler": {
     "picture": "looks/tumbler.jpg",
@@ -1816,6 +1872,12 @@
    {
     "id": "menu-manage-hardware-battery-passthrough",
     "name": "Passthrough",
+    "root": "manage",
+    "depth": 2
+   },
+   {
+    "id": "menu-manage-hardware-battery-plugin",
+    "name": "Plug-in start",
     "root": "manage",
     "depth": 2
    },

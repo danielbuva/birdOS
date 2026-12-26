@@ -32,8 +32,16 @@ about 49 MB and too large for `check-bird-boot.py`, so use the KCSAN one there.
 kernels test it. Neither sees what KASAN would, and KCSAN does not see the writes made by the patch's
 inline assembly.
 
+**Clocks:** Linux's clock code tries its lock before it waits for it, so lockdep and the sleep check
+miss a driver that asks for a clock while it may not sleep, unless another program holds the lock at
+that moment. That is how the backlight fault repaired by
+[h700-pwm-lock.patch](../../system/h700-pwm-lock.patch) got through the runs below. `build.sh` adds one
+line that reports it every time. To see it work, take that patch out of the prepared source with
+`patch -R -p1 < tools/system/h700-pwm-lock.patch`: `STEP light` must then bring a report.
+**Not run yet** (2026-12-26).
+
 **What a run does:** mounts FAT, exFAT, ext4, a squashfs image and an overlay; creates, renames to a
-shorter name and deletes files; sets up the sound card; blanks the screen; presses buttons with
+shorter name and deletes files; sets up the sound card; blanks the screen; steps the brightness; presses buttons with
 bounces; runs rumble; reads power, thermal and clock values; unloads and reloads the gamepad driver
 while a program holds it; powers off.
 It also fills 70% of free memory twice and reads it back, listens for device events, and on exFAT

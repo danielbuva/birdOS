@@ -717,6 +717,27 @@ static bool saves_supported(void)
     return known > 0;
 }
 
+/* Would the card take the state of this moment, and the battery and picture that go with it? A
+ * game that goes on in RetroArch is closed before its state is written, and a full card would
+ * then end it. So as many bytes are written and flushed beside the state first, and removed. */
+static bool saves_fit(void)
+{
+    enum { ROOM = 256 * 1024 };
+    char path[PATH_MAX_LENGTH + 4];
+    size_t size = 0;
+    uint8_t *data = state_take(&size), *more = data ? realloc(data, size + ROOM) : NULL;
+    bool ok = false;
+    if (more) {
+        memset((data = more) + size, 0, ROOM);
+        state_path(path, PATH_MAX_LENGTH, -1);
+        strcat(path, ".try");
+        ok = bird_save_buffer(path, data, size + ROOM, false);
+        unlink(path);
+    }
+    free(data);
+    return ok;
+}
+
 /* Everything of the game is safe when this returns true: on the card, or in this game's
  * claim for the writer. After bird_save_closing(). The core is closed before anything is named, because some write
  * files of their own while they close (bird-pair.h). */

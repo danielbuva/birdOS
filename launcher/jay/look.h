@@ -10,3 +10,4 @@
 
 /* The panel on the Menu button, in this look's own character. */
 #define LOOK_PANEL_DRAWS 1
+#define LOOK_PAGE 0xf1ead8U, 0x1b1a17U, 0x6e675aU, 0xb3261eU, 0xffffffU /* a game's page (bird-details.h) */

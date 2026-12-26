@@ -342,11 +342,16 @@ static void rl_board(u32 hue) {
     if (item == ITEM_NONE || !item_name(item)) return;
     ink_box(x, top, x + w, bottom, 14, ink_mix(INK_PAPER, hue, 190U));
     ink_box(x + 4, top + 4, x + w - 4, bottom - 4, 11, 0x0f1022U);
+    struct look_lines details;
+    if (ink_details(&details)) {
+        ink_details_centred(&details, &ink_small, x + w / 2, bottom - 40, w - 20, RLAMBER, INK_SOFT);
+        bottom -= 50;
+    }
     if (ink_picture_shown() && picture_width <= 288U && picture_height <= 272U) {
         int wide = (int)picture_width, high = (int)picture_height;
         art_draw(rl_scratch.art, picture_width, picture_blocks, picture_width, picture_height);
         if (wide > 204) high = high * 204 / wide, wide = 204;
-        if (high > 290) wide = wide * 290 / high, high = 290;
+        if (high > bottom - top - 12) wide = wide * (bottom - top - 12) / high, high = bottom - top - 12;
         int px = x + (w - wide) / 2, py = (top + bottom - high) / 2;
         u32 sx = (picture_width << 16) / (u32)wide, sy = (picture_height << 16) / (u32)high;
         for (int y = 0; y < high; y++) {
