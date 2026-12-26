@@ -15,6 +15,10 @@ static void claim(const char *n, const char *name) {
         FILE *f = fopen((dir + file.first).c_str(), "w");
         assert(f && fputs(file.second, f) >= 0 && !fclose(f));
     }
+    // The clock goes back by an hour with every session. Only 0.path's date counts.
+    static time_t clock = 1000000;
+    const timespec back[] = { { clock -= 3600, 0 }, { clock, 0 } };
+    assert(!utimensat(AT_FDCWD, (dir + name).c_str(), back, 0) && bird_claim_date((dir + "/0.path").c_str()));
     usleep(20000); // claim times must differ
 }
 
@@ -24,13 +28,13 @@ int main() {
     assert(BirdPending("point") == "run/unsaved-00000000000000000000000000000001/0.data");
     claim("2", "/job");
     struct stat st;
-    assert(!stat("run/unsaved-00000000000000000000000000000002/job", &st));
+    assert(!stat("run/unsaved-00000000000000000000000000000002/0.path", &st));
     claim("3", "/failed");
     BirdPointSupersede("point", st.st_mtim); // 2 reached the card
     unlink("run/unsaved-00000000000000000000000000000002/job");
     assert(BirdPending("point") == "run/unsaved-00000000000000000000000000000003/0.data");
     assert(!access("run/unsaved-00000000000000000000000000000001/superseded", F_OK));
-    assert(!stat("run/unsaved-00000000000000000000000000000003/failed", &st));
+    assert(!stat("run/unsaved-00000000000000000000000000000003/0.path", &st));
     BirdPointSupersede("point", st.st_mtim);
     assert(BirdPending("point").empty());
     puts("psp claims: ok");
