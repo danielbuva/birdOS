@@ -32,7 +32,7 @@ A: use them to compare two variants, not as a forecast.
 | 14 | No error line for a driver that is only early. **Written, off** (`quiet_retry=1`) | 6 ms (E, from a gap measured in 42 starts) | Low | As above | [Below](#a-line-on-the-serial-port) |
 | 15 | Drivers that missed the pin controller tried again at once, on another core. **Written, off** (`retry_early=1`) | 8 ms (E) | Medium: driver order | As above | [Below](#drivers-that-are-tried-twice) |
 | 16 | The graphics chip starts beside the others. **Written, off** (`graphics_beside=1`) | 4 ms (E) | Low | As above | [Below](#drivers-that-are-tried-twice) |
-| 17 | Four longer reads of the power chip in place of 30 short ones. **Written, off** (`power_chip_blocks=1`) | 2 to 3 ms (E) | Low: it only reads | As above | [Below](#fewer-questions-to-the-power-chip) |
+| 17 | Five longer reads of the power chip in place of 29 short ones. **Written, off** (`power_chip_blocks=1`) | 2 to 3 ms (E) | Low: it only reads | As above | [Below](#fewer-questions-to-the-power-chip) |
 
 Rows 3, 4 and 7 overlap a little and row 2 shares memory bandwidth with the
 rest, so the sum is not exact: about 35 ms without row 2 and 45 to 50 with it
@@ -392,15 +392,23 @@ of ours uses them. Find a sensor by its device, not by its number.
 
 ## Fewer questions to the power chip
 
-The boot core waits about 5 ms for the power chip (row 6), and most of that is a 400 kHz bus. Counted on the emulated bus: 103 transfers in a start, 32 of them single
+The boot core waits about 5 ms for the power chip (row 6), and most of that is a 400 kHz bus. Counted on the emulated bus: 104 transfers in a start, 32 of them single
 reads before the supplies are known. A single read is 38 bits and four interrupts. Each further register in the same read is 9 bits.
 
-[`power_chip_blocks`](../tools/system/power-chip-blocks.patch) reads the interrupt switches (5 registers), the big supplies (7), the small ones (16) and the
-interrupt states (5) in one read each. The first three go into the register cache that Linux keeps anyway, before anybody asks. The states are read after all
-interrupts are off, as before.
+[`power_chip_blocks`](../tools/system/power-chip-blocks.patch) reads the interrupt switches (0x40 to 0x44), the voltages of the big supplies (0x83 to 0x86), the
+switches of the small ones (0x90, 0x91), their voltages (0x93 to 0x9f) and the interrupt states (0x48 to 0x4c) in one read each. The first four go into the register
+cache that Linux keeps anyway, before anybody asks.
 
-- **Counted:** 77 transfers instead of 103, all 26 on the path the boot core waits for. 1.8 ms less on the bus, and 26 waits for a transfer less.
-- **The same:** every write, its value and its order. If a long read fails, Linux asks one by one as today.
+- **No new register:** each of these 29 is read by itself at every start today. 0x81, 0x82 and 0x92, which Linux never reads, lie between them, so the reads stop
+  before them.
+- **None changes by being read.** The switches and voltages are plain settings, not among the registers Linux treats as changing by themselves. An interrupt state is
+  cleared by writing a one to it, not by reading, and Linux already reads all five in one go at every interrupt of the chip.
+- **Not the battery gauge.** Its percentage is at 0xa4, its curve goes through 0xa1 and 0xa2. The last read ends at 0x9f, where a single read ends today.
+- **Counted:** 79 transfers in a start instead of 104, all 25 fewer on the path the boot core waits for. 1.8 ms less on the bus, and 25 waits for a transfer less.
+- **The same writes** in each register. One order differs: today Linux switches off the interrupts of one register, clears its old states and goes on to the next. Now
+  all five are off before the first is cleared. If a long read fails, Linux asks one by one as today. The values read count as the cache's starting values. That
+  matters only when a driver writes its whole cache back, and none of this chip's drivers does.
+- **Checked in the emulator:** a complete start gives the same 72 voltages, switches and charger values and the same device numbers.
 - **Owed on A:** one look that a long read gives what single reads give (`i2ctransfer`, reading only), then starts as for the others.
 
 ## Two serial ports, one name

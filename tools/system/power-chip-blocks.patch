@@ -1,9 +1,11 @@
-Four longer questions to the power chip instead of 30 short ones.
+Five longer questions to the power chip instead of 29 short ones.
 Linux reads the AXP717's supplies and interrupts one register at a time, and the boot core waits
 for that (docs/LINUX_BEFORE_MENU.md#fewer-questions-to-the-power-chip). A read of one register is
 38 bits on the 400 kHz bus and an interrupt for each byte, a longer one adds only 9 bits for each
 further register. The chip counts up by itself, its voltage reader (axp20x_adc.c) takes two at a
-time already. Nothing is written that was not written before, and the writes keep their order.
+time already. No register is read that was not read before, and none that changes by being read.
+Every register gets the writes it got before. The five interrupt registers are now all switched
+off before the first old state is cleared, not one after the other.
 --- a/drivers/base/regmap/regmap-irq.c
 +++ b/drivers/base/regmap/regmap-irq.c
 @@ -677,6 +677,7 @@
@@ -39,25 +41,27 @@ time already. Nothing is written that was not written before, and the writes kee
  			ret = regmap_read(map, reg, &d->status_buf[i]);
 --- a/drivers/mfd/axp20x-i2c.c
 +++ b/drivers/mfd/axp20x-i2c.c
-@@ -22,6 +22,35 @@
+@@ -22,6 +22,37 @@
  #include <linux/regmap.h>
  #include <linux/slab.h>
  
 +/*
-+ * birdOS: the registers every start reads on its way to the regulators, none of
-+ * them volatile, in three reads instead of 25. They go into the register cache as
-+ * if each had been read by itself. Without an answer the cache starts empty.
++ * birdOS: 24 registers that every start reads on its way to the regulators, none of
++ * them volatile, in four reads. They go into the register cache as if each had been
++ * read by itself. Without an answer the cache starts empty. No read passes over a
++ * register that Linux doesn't read by itself too: 0x81, 0x82 and 0x92 are left out.
 + */
 +static struct regmap *axp717_regmap_init(struct i2c_client *i2c, const struct regmap_config *usual)
 +{
 +	static const struct { u8 reg, count; } blocks[] = {
 +		{ AXP717_IRQ0_EN, 5 },			/* interrupts on and off */
-+		{ AXP717_DCDC_OUTPUT_CONTROL, 7 },	/* the big supplies */
-+		{ AXP717_LDO0_OUTPUT_CONTROL, 16 },	/* the small ones */
++		{ AXP717_DCDC1_CONTROL, 4 },		/* the big supplies */
++		{ AXP717_LDO0_OUTPUT_CONTROL, 2 },	/* the small ones, on and off */
++		{ AXP717_ALDO1_CONTROL, 13 },		/* and their voltages */
 +	};
 +	struct regmap_config config = *usual;
-+	struct reg_default known[28];
-+	u8 values[16];
++	struct reg_default known[24];
++	u8 values[13];
 +	int n = 0;
 +
 +	for (int i = 0; i < ARRAY_SIZE(blocks); i++) {
@@ -75,7 +79,7 @@ time already. Nothing is written that was not written before, and the writes kee
  static int axp20x_i2c_probe(struct i2c_client *i2c)
  {
  	struct axp20x_dev *axp20x;
-@@ -39,7 +68,9 @@
+@@ -39,7 +70,9 @@
  	if (ret)
  		return ret;
  
