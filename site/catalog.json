@@ -2086,6 +2086,18 @@
     "depth": 1
    },
    {
+    "id": "menu-manage-screen-keepplaying",
+    "name": "Keep playing",
+    "root": "manage",
+    "depth": 1
+   },
+   {
+    "id": "menu-manage-screen-lid",
+    "name": "Lid audio",
+    "root": "manage",
+    "depth": 1
+   },
+   {
     "id": "menu-manage-screen-dimming",
     "name": "Dim the menu",
     "root": "manage",

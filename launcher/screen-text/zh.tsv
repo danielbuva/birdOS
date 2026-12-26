@@ -1091,6 +1091,16 @@ Only while Wi-Fi is on anyway.	只在 Wi-Fi 已开启时进行。
 Never while you play.	游戏时绝不进行。
 A YES   B NO	A 是   B 否
 New games get theirs while Wi-Fi is on.	开着 Wi-Fi 时，新游戏会获得图片。
+A OPEN   X STOP   B EXIT, KEEPS PLAYING	A 打开   X 停止   B 返回, 继续播放
+AS LOUD	原样
+PAUSE	暂停
+QUIETER	调低
+PLAY MUSIC	播放音乐
+PAUSE MUSIC	暂停音乐
+NEXT SONG	下一首
+MUSIC VOLUME	音乐音量
+IN GAMES	游戏中
+MUSIC WHILE A GAME PLAYS	游戏进行时的音乐
 TURN WI-FI OFF	关闭 WI-FI
 TURN WI-FI ON	打开 WI-FI
 CONNECTING...	正在连接...

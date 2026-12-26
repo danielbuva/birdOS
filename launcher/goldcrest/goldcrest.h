@@ -541,7 +541,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
     for (int row = 0; row < v->count; row++) {
         int y = top + 64 + row * 48, lit = row == v->at;
         u32 tone = lit ? GWHITE : INK_TEXT;
-        ink_box(x0 + 22, y + 2, x1 - 22, y + 44, 10, hue[row]);
+        ink_box(x0 + 22, y + 2, x1 - 22, y + 44, 10, hue[row % 5U]);
         if (!lit) ink_box(x0 + 25, y + 5, x1 - 25, y + 41, 8, GWHITE);
         else ink_box(x1 - 66, y + 12, x1 - 34, y + 34, 5, GWHITE); /* a box inside */
         gc_text(&ink_mid, x0 + 40, y + 23, ink_title(v->label[row], text, sizeof(text)), tone, 240);

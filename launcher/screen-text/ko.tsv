@@ -1091,6 +1091,16 @@ Only while Wi-Fi is on anyway.	Wi-Fi가 켜져 있을 때만 받아요.
 Never while you play.	게임 중에는 받지 않아요.
 A YES   B NO	A 예   B 아니요
 New games get theirs while Wi-Fi is on.	새 게임은 Wi-Fi로 그림을 받아요.
+A OPEN   X STOP   B EXIT, KEEPS PLAYING	A 열기   X 정지   B 뒤로, 계속 재생
+AS LOUD	그대로
+PAUSE	일시정지
+QUIETER	작게
+PLAY MUSIC	음악 재생
+PAUSE MUSIC	음악 정지
+NEXT SONG	다음 곡
+MUSIC VOLUME	음악 음량
+IN GAMES	게임 중
+MUSIC WHILE A GAME PLAYS	게임 중의 음악
 TURN WI-FI OFF	WI-FI 끄기
 TURN WI-FI ON	WI-FI 켜기
 CONNECTING...	연결 중...

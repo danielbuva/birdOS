@@ -993,6 +993,22 @@ static bool folders(char *path)
     }
 }
 
+#include "bird-music.h"
+
+/* What the card shows now, for music that plays on its own (docs/MUSIC.md).
+ * Nothing playing: one datagram nobody takes. */
+static void music_off(void)
+{
+    bird_music_tell("content off");
+}
+
+static void music_content(const char *what)
+{
+    static bool told;
+    if (bird_music_tell(what) && !told)
+        told = !atexit(music_off);
+}
+
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wunused-function"
 #define BIRD_SAVE_RAW
@@ -1584,6 +1600,9 @@ static int session(struct game *g, struct scope *s, const char *request)
             puts("Bird CPU governor unavailable");
         close(fd);
     }
+    music_content(g->app == PLAYER_APP ? !strncmp(g->path, MEDIA "LISTEN/", sizeof(MEDIA "LISTEN/") - 1) ?
+                        "content listen" : "content watch" :
+                    g->app == READER ? "content off" : "content game");
     if (kiosk(g)) {
         stage("kiosk-start");
         if (!kiosk_start(g))
@@ -1778,6 +1797,11 @@ static int package_session(struct game *g, struct scope *s)
     int fd = open(EXEC_LOG, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
     if (fd >= 0)
         close(fd);
+    if (p->sound) {
+        char word[64];
+        snprintf(word, sizeof(word), "content app %s", p->id);
+        music_content(word);
+    }
     stage("app-start");
     result = play(g, s);
     stage("app-returned");

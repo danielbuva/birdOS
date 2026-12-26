@@ -1561,7 +1561,8 @@ service_handoff_action() {
 	# A first menu that was left before we could adopt it, for a game or a tool:
 	# settled before that runs. One that stopped without a choice is not.
 	[ ! -e "$FIRST_FRAME" ] || [ ! -e "$HANDOFF_ACTION" ] ||
-		! read_completed_handoff_action || settle_selectors
+		! read_completed_handoff_action ||
+		{ settle_selectors; update_note "$ACTION" || { consume_handoff_action || :; return 0; }; }
 	dispatch_handoff_action
 	# Preserve the existing behavior for a runner or poweroff-client failure:
 	# those results resume the launcher rather than becoming health failures.
@@ -1734,9 +1735,26 @@ settle_selectors() {
 	[ -e "$EXTLINUX/trial.conf" ] || return 0
 	{ IFS= read -r -d '' one <"$EXTLINUX/extlinux.conf"; } 2>/dev/null || :
 	{ IFS= read -r -d '' two <"$EXTLINUX/trial.conf"; } 2>/dev/null || :
-	[ "$one" != "$two" ] || return 0
+	# Alike and about this build: nothing happened. Alike about another: the
+	# loader started its spare.
+	[ "$one" != "$two" ] || case "$one" in *"bird_release=$RELEASE_ID"[[:space:]]*) return 0 ;; esac
 	python3 -B "/flash/bird-releases/$RELEASE_ID/update/handheld.py" trial ||
 		printf 'bird update trial failed\n'
+}
+
+# "The other version did not start", once, when the menu hands the screen over
+# for what a person chose: it owns the screen until then. Power off and restart
+# don't wait. The note is written by the step above. 1: a restart was asked for.
+NOTE_DUE=1
+NOT_STARTED=${BIRD_NOT_STARTED:-/storage/bird-data/Bird/state/update-not-started}
+update_note() { # action
+	local result=0
+	case "$1" in 11|14) return 0 ;; esac
+	[ -n "$NOTE_DUE" ] || return 0
+	NOTE_DUE= # Looked for once a start, there or not.
+	[ -e "$NOT_STARTED" ] || return 0
+	python3 -B "/flash/bird-releases/$RELEASE_ID/update/handheld.py" note || result=$?
+	[ "$result" -ne 10 ] || { request_reboot || :; return 1; }
 }
 
 adopt_early_launcher() {
@@ -2076,6 +2094,7 @@ while :; do
 	after_game_stop
 	printf 'bird launcher result=%s uptime=' "$RESULT"
 	uptime_now
+	case "$RESULT" in 1[0-9]|2[0-9]) update_note "$RESULT" || RESULT=13 ;; esac
 	case "$RESULT" in
 		10) run_games ;;
 		11) request_poweroff menu ;;
