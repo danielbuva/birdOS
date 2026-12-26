@@ -73,7 +73,10 @@ struct job {
     struct art_entry result;            /* once over: what any further game gets */
     uint8_t *data;
     size_t size, room;
-    CURL *curl;
+    union {
+        CURL *curl;                     /* cleared before the job goes to a maker */
+        struct job *next_ready;
+    };
 };
 struct cell { uint32_t pixel[80 * 80]; int width, height; };
 
@@ -91,8 +94,9 @@ static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t makers_wake = PTHREAD_COND_INITIALIZER, network_wake = PTHREAD_COND_INITIALIZER,
                       asker_wake = PTHREAD_COND_INITIALIZER;
 static int wishes_left;                 /* games waiting for a source that is asked */
-static struct job **jobs, **ready;      /* to fetch, in order; and fetched or on the card */
-static int job_count, job_room, job_next, ready_count, ready_room, open_jobs, network_jobs, network_done;
+static struct job **jobs;               /* to fetch, in order */
+static struct job *ready, **ready_tail = &ready;  /* fetched or on the card */
+static int job_count, job_room, job_next, ready_count, open_jobs, network_jobs, network_done;
 static int have, none, given_up;
 static _Atomic bool stop, made;         /* leave; and nothing more will be added */
 static bool planned, online, lost, full, waiting, broken_clock;
@@ -666,6 +670,27 @@ static bool push(struct job ***queue, int *count, int *room, struct job *j)
     return true;
 }
 
+/* With the lock held. A folder of local pictures can all arrive at once.
+ * Link the jobs in order so a maker never has to move the rest of the line. */
+static void queue_ready(struct job *j)
+{
+    j->next_ready = NULL;
+    *ready_tail = j;
+    ready_tail = &j->next_ready;
+    ready_count++;
+    pthread_cond_signal(&makers_wake);
+}
+
+static struct job *take_ready(void)
+{
+    struct job *j = ready;
+    ready = j->next_ready;
+    if (!ready)
+        ready_tail = &ready;
+    ready_count--;
+    return j;
+}
+
 static void settle(int game, bool picture)
 {
     if (games[game].settled)
@@ -726,7 +751,7 @@ static void want(struct job *found, int game, int *seen)
     j->game = game;
     found->file = NULL;
     if (j->file)
-        push(&ready, &ready_count, &ready_room, j), open_jobs++, pthread_cond_signal(&makers_wake);
+        queue_ready(j), open_jobs++;
     else if (push(&jobs, &job_count, &job_room, j)) {
         open_jobs++, network_jobs++;
         j->previous = seen[bucket];
@@ -1025,8 +1050,7 @@ static void *maker(void *unused)
             pthread_mutex_unlock(&lock);
             return NULL;
         }
-        struct job *j = ready[0];
-        memmove(ready, ready + 1, (size_t)--ready_count * sizeof(*ready));
+        struct job *j = take_ready();
         pthread_cond_signal(&asker_wake);
         pthread_mutex_unlock(&lock);
         if (j->file)
@@ -1168,8 +1192,7 @@ static bool ended(struct job *j, CURLcode result)
         if (j->missing >> first_host & 1 && ++host_lacks >= 2)
             first_host = j->host, host_lacks = 0;       /* don't ask an empty server for every game */
         pthread_mutex_lock(&lock);
-        push(&ready, &ready_count, &ready_room, j);
-        pthread_cond_signal(&makers_wake);
+        queue_ready(j);
         pthread_mutex_unlock(&lock);
         return true;
     }

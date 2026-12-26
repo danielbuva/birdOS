@@ -519,10 +519,8 @@ static bool fetch_picture(CURL *c, int s, const char *url, int g, struct answer 
     j->data = (uint8_t *)a->data, j->size = a->size;
     a->data = NULL, a->room = a->size = 0;
     pthread_mutex_lock(&lock);
-    if (push(&ready, &ready_count, &ready_room, j))
-        open_jobs++, network_jobs++, pthread_cond_signal(&makers_wake);
-    else
-        free(j->data), free(j);
+    queue_ready(j);
+    open_jobs++, network_jobs++;
     pthread_mutex_unlock(&lock);
     return true;
 }

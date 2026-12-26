@@ -100,6 +100,41 @@ static void completed(void)
     free(seen);
 }
 
+static void waiting_pictures(void)
+{
+    enum { N = 10000 };
+    struct job *line = calloc(N, sizeof(*line));
+    assert(line);
+    int head = 0;
+    for (int i = 0; i < N; i++) {
+        queue_ready(&line[i]);
+        if (i % 3 == 0)
+            assert(take_ready() == &line[head++]);
+        assert(ready_count == i + 1 - head);
+    }
+    while (head < N)
+        assert(take_ready() == &line[head++]);
+    assert(!ready && !ready_count);
+    free(line);
+
+    /* After an empty queue, a local picture from the planner still arrives
+     * first. The next maker can take a downloaded picture while it works. */
+    game_count = 1;
+    games = calloc(1, sizeof(*games));
+    systems = calloc(1, sizeof(*systems));
+    int *seen = calloc(wanted_buckets(), sizeof(*seen));
+    assert(games && systems && seen && store_open(&systems[0].store, ".", "local"));
+    struct job local = { .file = strdup("own.png") }, downloaded = { 0 };
+    assert(local.file);
+    want(&local, 0, seen);
+    queue_ready(&downloaded);
+    assert(ready_count == 2 && open_jobs == 1 && !network_jobs);
+    struct job *first = take_ready();
+    assert(first->file && !strcmp(first->file, "own.png"));
+    assert(take_ready() == &downloaded && !ready_count && !ready);
+    free(seen);
+}
+
 int main(int argc, char **argv)
 {
     assert(argc == 2);
@@ -107,6 +142,8 @@ int main(int argc, char **argv)
         sharing();
     else if (!strcmp(argv[1], "completed"))
         completed();
+    else if (!strcmp(argv[1], "queue"))
+        waiting_pictures();
     else
         return 2;
     return 0;

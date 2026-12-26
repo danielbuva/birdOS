@@ -45,7 +45,7 @@ def build(work):
 
 def run(work):
     exe = build(work)
-    for case in ("sharing", "completed"):
+    for case in ("sharing", "completed", "queue"):
         subprocess.run([exe, case], check=True, cwd=work)
         print("ok -", case)
 

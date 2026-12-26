@@ -54,6 +54,9 @@ A person's own picture always wins and needs no network: `NAME.png`, `NAME-image
 `imgs` of a system's folder. So a card scraped elsewhere just works. PICO-8 cartridges are their own
 picture, and ports bring one through `gameinfo.xml`. Favorites and recent games are fetched before the rest.
 
+The scraper processes pictures in the order they become available. Taking the next picture leaves the others in
+place, even when a whole folder is waiting.
+
 To use another picture for a game, put a PNG there and open the scraper again. JPEG isn't read there.
 
 ES-DE's `downloaded_media` is read too, PNG and JPEG ([what comes over](LIBRARY_INDEX.md#folders-keep-their-own-names)).
