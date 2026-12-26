@@ -56,6 +56,25 @@ class CatalogPathLookupTests(unittest.TestCase):
         "TEST", "TEST", (".zip",), "RETROARCH", "test_libretro.so"
     )
 
+    def test_letter_jumps_require_order_in_every_list(self) -> None:
+        def check(letters, expected, media=()):
+            entries = [(letter, f"/storage/roms/TEST/{i}.zip", f"TEST/{i}.zip")
+                       for i, letter in enumerate(letters)]
+            games = [(self.system, entries)]
+            data = CATALOG.render_binary(games, media)
+            self.assertEqual(data[80], int(expected))
+            self.assertEqual("#define CATALOG_ORDERED_INITIALS 1U" in CATALOG.render(games, media),
+                             expected)
+
+        check("AAZ", False)
+        check("0" * 30 + "AZ[", True)
+        check("A" * 30 + "ZA", False)
+        check("A" * 30 + "Za", False)
+        media = CATALOG.MediaCategory(CATALOG.MEDIA_KINDS[0], "SET", tuple(
+            CATALOG.MediaEntry(letter, f"/storage/media/LISTEN/{i}.mp3", f"LISTEN/{i}.mp3")
+            for i, letter in enumerate("ZA")))
+        check("A" * 40, False, [media])
+
     def systems_with_paths(
         self, paths: tuple[str, ...]
     ) -> list[tuple[object, list[tuple[str, str, str]]]]:

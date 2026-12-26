@@ -129,6 +129,13 @@ header has, in order, each padded to 4 bytes, then the NUL-terminated string
 pool. Table offsets follow from the counts; there is nothing to parse. The C
 header carries the identity of its equivalent file as `CATALOG_CONTENT_ID_A/B`.
 
+For letter jumps, byte 80 is 1 when the indexer has checked that the first
+bytes of the titles are in order within every list, with no lowercase
+initials. It skips the check if every list has fewer than 32 rows. The
+launcher checks short runs directly and uses a binary search on longer
+ones. Older launchers ignore this byte. An older file or a list in a custom
+order still works by checking each row in turn.
+
 Limits: 65,536 games (u16 path order), 256 systems, 256 media categories,
 16 MiB file.
 

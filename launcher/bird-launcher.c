@@ -146,6 +146,9 @@ typedef signed long s64;
  * embedded in catalog.generated.h. New catalogues define the same value. */
 #define CATALOG_PATH_MAX_BYTES 4095U
 #endif
+#ifndef CATALOG_ORDERED_INITIALS
+#define CATALOG_ORDERED_INITIALS 0U
+#endif
 /* A card catalogue may be larger than the compiled one. Game indexes are u16
  * in the path-order table, so 65,536 entries is the format's hard limit. */
 #define CATALOG_ENTRY_CAPACITY 65536U
@@ -1396,6 +1399,7 @@ struct catalog_view {
     u32 read_count;
     u32 watch_first;
     u32 watch_count;
+    u32 ordered_initials;
     u64 id_a;
     u64 id_b;
 };
@@ -1431,6 +1435,7 @@ static const struct catalog_view catalog_embedded = {
     CATALOG_READ_CATEGORY_COUNT,
     CATALOG_WATCH_CATEGORY_FIRST,
     CATALOG_WATCH_CATEGORY_COUNT,
+    CATALOG_ORDERED_INITIALS,
     CATALOG_CONTENT_ID_A,
     CATALOG_CONTENT_ID_B,
 };
@@ -1466,6 +1471,7 @@ static struct catalog_view catalog = {
     CATALOG_READ_CATEGORY_COUNT,
     CATALOG_WATCH_CATEGORY_FIRST,
     CATALOG_WATCH_CATEGORY_COUNT,
+    CATALOG_ORDERED_INITIALS,
     CATALOG_CONTENT_ID_A,
     CATALOG_CONTENT_ID_B,
 };
@@ -8151,23 +8157,47 @@ __attribute__((noinline, minsize)) static int event_changes_setting(const struct
 
 /* L2 and R2 go to the first game of the last or the next letter. All that
  * doesn't start with a letter is one group. */
+static u32 initial_on_row(u32 row) {
+    if (view == VIEW_GAMES)
+        return (u8)catalog_entry_name(catalog_system_first(active_system) + row)[0];
+    if (view == VIEW_MEDIA_ENTRIES)
+        return (u8)catalog_media_entry_name(catalog_media_category_first(active_media_category) + row)[0];
+    return (u8)item_name(item_on_row(row))[0];
+}
+
 __attribute__((noinline, minsize)) static u32 letter_on_row(u32 row) {
-    u32 letter = (u8)item_name(item_on_row(row))[0] | 32U;
+    u32 letter = initial_on_row(row) | 32U;
     return letter - 'a' < 26U ? letter : 0U;
 }
 
 static __attribute__((noinline, minsize)) u32 letter_steps(int direction) {
-    u32 count = current_count(), row = selection, letter;
+    u32 count = current_count();
     if (!count) return 0U;
-    if (direction > 0) {
-        letter = letter_on_row(row);
-        while (++row < count && letter_on_row(row) == letter) {}
-        return row - selection; /* past the end is the first row */
+    int forward = direction > 0;
+    u32 first = forward ? selection : 0U;
+    u32 end = forward || !selection ? count : selection;
+    u32 letter = letter_on_row(forward ? first : end - 1U);
+    u32 low = first, high = end;
+    /* Walk short runs and any list whose order isn't known. */
+    for (;;) {
+        if (forward) low++;
+        else high--;
+        if (low == high || letter_on_row(forward ? low : high - 1U) != letter)
+            return forward ? low - first : end - high;
+        if (catalog.ordered_initials && high - low > 12U) break;
     }
-    if (!row) row = count;
-    letter = letter_on_row(--row);
-    while (row && letter_on_row(row - 1U) == letter) row--;
-    return (selection ? selection : count) - row;
+    /* Find the first title with this initial (back) or the next one
+     * (forward). Symbols can sort on either side of A through Z. When
+     * there are no letters between them, they make one continuous run. */
+    u32 cut = letter ? letter - 'a' + 'A' + (u32)forward : forward ? 'A' : 'Z' + 1U;
+    while (low < high) {
+        u32 mid = low + (high - low) / 2U;
+        if (initial_on_row(mid) < cut) low = mid + 1U;
+        else high = mid;
+    }
+    if (!letter && (forward ? low < end : low > first) &&
+        !letter_on_row(forward ? low : low - 1U)) return end - first;
+    return forward ? low - first : end - low;
 }
 
 /* In the theme the rows are a column: left and right mean something else. */
@@ -8728,6 +8758,7 @@ static __attribute__((noinline, minsize)) int catalog_build_runtime_view(const u
     view->read_count = header->read_count;
     view->watch_first = header->watch_first;
     view->watch_count = header->watch_count;
+    view->ordered_initials = header->reserved[0] == 1U;
     view->id_a = header->id_a;
     view->id_b = header->id_b;
     return 1;

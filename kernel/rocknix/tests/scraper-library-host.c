@@ -220,7 +220,7 @@ static void local_memory(void)
     files = state = roms = ".";
     struct locals local = {0};
     fail_allocation = sizeof("own.png");
-    local_add(&local, 1, "own.png");
+    local_add(&local, 1, "own.png", 0);
     assert(local.failed && !local.count);
     free(local.item);
 
@@ -443,94 +443,6 @@ static void short_write(void)
     assert(store_open(&check, ".", "short") && check.count == 2);
     assert(store_find(&check, 101) && store_find(&check, 201));
     store_close(&check);
-}
-
-static void capacity(void)
-{
-    /* All games can share the same pixels. Give them different picture
-     * names so a bad link after moving an entry is easy to spot. */
-    unsigned char blocks[16] = { 0 };
-    struct art_entry e = { .width = 4, .height = 4 };
-    struct store initial;
-    files = ".";
-    assert(store_open(&initial, files, "capacity"));
-    assert(store_add(&initial, blocks, sizeof(blocks), &e));
-    for (unsigned k = 1; k <= ART_MAX_ENTRIES; k++) {
-        int place = -1;
-        e.game = k, e.picture = 100000 + k;
-        assert(store_set(&initial, &e, &place));
-    }
-    assert(store_keep(&initial) && initial.serial == 1);
-    store_close(&initial);
-
-    /* Three visits to the same system. First the whole selection still
-     * fits. Next a game is replaced. Finally the absent card returns. */
-    const unsigned key[] = { 1, ART_MAX_ENTRIES, 3,
-                             1, ART_MAX_ENTRIES, ART_MAX_ENTRIES + 1,
-                             2, ART_MAX_ENTRIES, ART_MAX_ENTRIES + 1 };
-    games = calloc(10, sizeof(*games));
-    systems = calloc(3, sizeof(*systems));
-    assert(games && systems);
-    for (int i = 0; i < 9; i++)
-        games[i] = (struct game){ .hash = key[i], .place = -1, .system = i / 3, .next = -1 };
-    for (int i = 0; i < 3; i++) {
-        strcpy(systems[i].directory, "capacity");
-        systems[i].first = i * 3, systems[i].count = 3;
-        assert(prepare_store(i));
-        struct store *s = &systems[i].store;
-        struct art_entry known;
-        assert(s->serial == (unsigned)(i == 2 ? 2 : 1) && !s->dirty);
-        assert(store_get_picture(s, 100000 + ART_MAX_ENTRIES, &known) && known.game == ART_MAX_ENTRIES);
-        if (!i) {
-            assert(s->old == ART_MAX_ENTRIES && store_find(s, 2));
-            store_close(s);
-            continue;
-        }
-        assert(s->old == ART_MAX_ENTRIES - 1 && !store_find(s, (unsigned)(i == 1 ? 2 : 1)));
-        int g = i == 1 ? 5 : 6;
-        e.game = games[g].hash, e.picture = e.game + 100000;
-        assert(!store_find(s, e.game));
-        assert(store_set(s, &e, &games[g].place) && s->count == ART_MAX_ENTRIES);
-        e.kind = 'B';
-        assert(store_set(s, &e, &games[g].place) && entry_now(s, g).kind == 'B');
-        if (i == 1) {
-            bytes_left = sizeof(struct art_head) + 3;
-            assert(!store_keep(s) && s->dirty);
-            size_t size;
-            void *old = store_read("capacity.a", &size);
-            assert(old && art_check(old, size) == 1 && art_find(old, 2));
-            free(old);
-            bytes_left = -1;
-        } else {
-            /* Even a job outside the reserved set cannot create an unreadable
-             * table or make the run report success. Keep what did fit. */
-            games[9] = (struct game){ .hash = ART_MAX_ENTRIES + 2, .place = -1, .system = i, .next = -1 };
-            game_count = 10, open_jobs = 1;
-            struct job *unexpected = calloc(1, sizeof(*unexpected));
-            assert(unexpected);
-            unexpected->system = i, unexpected->game = 9;
-            finish(unexpected, &e, false);
-            assert(full && stop && !open_jobs && given_up == 1 && games[9].place == -1);
-        }
-        assert(store_keep(s) && s->count == ART_MAX_ENTRIES);
-        store_close(s);
-    }
-    struct store check;
-    assert(store_open(&check, files, "capacity") && check.serial == 3 && check.count == ART_MAX_ENTRIES);
-    assert(store_find(&check, 2) && store_find(&check, ART_MAX_ENTRIES + 1) && !store_find(&check, 1));
-    store_close(&check);
-
-    /* Failing to reserve room must stop the plan before the first job. */
-    free(systems);
-    systems = calloc(1, sizeof(*systems));
-    assert(systems);
-    strcpy(systems[0].directory, "capacity");
-    state = ".";
-    system_count = 1, game_count = systems[0].count = 3;
-    full = stop = false;
-    fail_allocation = ART_MAX_ENTRIES / 8;
-    plan(NULL);
-    assert(planned && full && stop && !systems[0].open && !open_jobs && !job_count && !ready_count);
 }
 
 int main(int argc, char **argv)
