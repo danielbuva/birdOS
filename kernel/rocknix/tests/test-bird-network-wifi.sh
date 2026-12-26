@@ -419,6 +419,19 @@ run switch ready 1 off
 run switch-on ready 0 on
 [ -e "$TMP/switch-on/wifi-on" ] || fail 'on switches Wi-Fi on'
 
+# A network that is connected stays when its user leaves, whoever connected it,
+# unless Wi-Fi was turned off by hand.
+mkdir -p "$TMP/left/state"
+: >"$TMP/left/network-request"
+echo 11111111-2222-4333-8444-555555555555 >"$TMP/left/state/active"
+run left ready 0 stop
+[ -e "$TMP/left/wifi-on" ] && [ -e "$TMP/left/network-request" ] || fail 'a connected network stays'
+run left ready 1 off
+[ -e "$TMP/left/wifi-off" ] && [ ! -e "$TMP/left/wifi-on" ] || fail 'off is remembered'
+: >"$TMP/left/network-request"
+run left ready 1 stop
+[ ! -e "$TMP/left/wifi-on" ] || fail 'off stays off'
+
 # A saved network connects with no password: by its profile.
 mkdir -p "$TMP/connect/conn" "$TMP/connect/state"
 printf '%s\n' '[connection]' 'uuid=11111111-2222-4333-8444-555555555555' '[wifi]' 'ssid=72;105;' \

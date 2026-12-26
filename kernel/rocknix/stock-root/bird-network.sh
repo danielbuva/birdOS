@@ -574,6 +574,9 @@ wifi_forget() {
 	return "$status"
 }
 
+# Turned off by hand. Without this, any connection switches Wi-Fi on.
+UNWANTED=${WANTED%-on}-off
+
 # One stop at a time, and no start beside it: the menu leaves a stop running.
 STOP_LOCK=${FLAG%/*}/network-stop.lock
 network_turn() {
@@ -585,13 +588,15 @@ network_turn_over() {
 }
 
 wifi_want() {
+	rm -f "$UNWANTED"
 	[ -e "$WANTED" ] && return 0
 	mkdir -p "${WANTED%/*}" && : >"$WANTED" &&
 		bounded_command 4s "$SYNC_PROGRAM" "$WANTED" "${WANTED%/*}"
 }
 
 wifi_unwant() {
-	[ -e "$WANTED" ] || return 0
+	mkdir -p "${WANTED%/*}" && : >"$UNWANTED" || return 1
+	[ -e "$WANTED" ] || { bounded_command 4s "$SYNC_PROGRAM" "${WANTED%/*}"; return; }
 	rm -f "$WANTED" && bounded_command 4s "$SYNC_PROGRAM" "${WANTED%/*}"
 }
 
@@ -1117,6 +1122,12 @@ case "${1:-}" in
 		cut -d ' ' -f 1 "$UPTIME_PATH"
 		network_turn
 		# "stop" is "I am done with it"; "stop force" takes it down.
+		# A network that is connected stays, whoever connected it, unless
+		# Wi-Fi was turned off by hand.
+		if [ "${2:-}" != force ] && [ -e "$FLAG" ] && [ ! -e "$UNWANTED" ] &&
+			[ ! -e "$WANTED" ] && wifi_connected; then
+			wifi_want || printf '%s\n' 'Bird network step=wifi-switch-save status=1'
+		fi
 		if [ "${2:-}" != force ] && [ -e "$WANTED" ] && [ -e "$FLAG" ]; then
 			wifi_release_kept
 			exit 0
@@ -1144,8 +1155,7 @@ case "${1:-}" in
 		printf 'Bird network step=systemctl-stop-network-stack status=%s\n' \
 			"$NM_STOP_STATUS"
 		STOP_CONFIRMED=0
-		# Gone, not merely asked to go: IWD has 2 s before it is killed.
-		for _ in $(seq 1 60); do
+		for _ in $(seq 1 10); do
 			if network_stopped_confirmed; then
 				STOP_CONFIRMED=1
 				break

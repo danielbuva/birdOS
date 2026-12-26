@@ -41,7 +41,8 @@ Joining or connecting switches Wi-Fi on (`Bird/state/wifi-on`), and it then stay
   network by itself. Without the switch file nothing runs.
 - Sleep blocks the radio and wake unblocks it. With music playing on behind a closed lid it stays on.
 - Playing together over the direct link needs the radio alone: it takes Wi-Fi down and brings it back afterwards.
-- "Turn Wi-Fi off" takes everything down and it stays down.
+- A connection made any other way, by an app or by the services themselves, also switches it on when its user leaves.
+- "Turn Wi-Fi off" takes everything down and it stays down (`Bird/state/wifi-off`) until a join or a connect.
 
 The Menu panel's Wi-Fi row says connected, not connected or off, in every look. The plain menu also shows a small mark
 beside the battery while joined, refreshed when the battery is read (up to 40 s late); the other looks don't draw it yet.
@@ -111,12 +112,9 @@ else wrote are not listed and not touched. `wifi-join`, `wifi-saved` and `wifi-f
 
 On C (2026-12-26, one start) every login failed with NetworkManager's "secrets
 were required" although the password was right, after Wi-Fi had been opened and
-left several times within seconds. Which layer held on to it is not known. Two
-answers, neither tried on a handheld yet:
+left several times within seconds. Which layer held on to it is not known. One
+answer, not tried on a handheld yet:
 
-- `stop` now waits until the daemons have really ended. `systemctl is-active`
-  called a service still ending "inactive", so the next opening could begin
-  beside the old daemons. It says `deactivating` now, as systemd does.
 - A saved network that is in range and refuses is tried once more after both
   daemons and the radio's driver have started over. A changed password costs
   that wait once before the screen asks for the new one. Each time, a line goes
@@ -159,7 +157,7 @@ a handheld: B41.
 ## Against the priorities
 
 - **Latency.** Nothing runs before the menu. With Wi-Fi switched on, the stack starts after applications are ready.
-  Switched off, `bird-network.sh stop` runs behind the menu, so leaving the screen and starting a game wait for nothing. It gives up after about 8 s, and a start that comes meanwhile waits for it.
+  Switched off, the screen's `bird-network.sh stop` runs behind the menu, so leaving it waits for nothing. It gives up after about 8 s, and a start that comes meanwhile waits for it. PortMaster's exit still waits for its stop (0.3 to 0.4 s measured before this change).
 - **Time to the list.** On C from RAM (2026-12-23, build 13, n=2 opens): first
   names after 1.2 s, all seven rows of the screen after 1.2 and 2.2 s. The
   fixed script alone took 11.3 s, because IWD scans only about 5 s after it

@@ -1843,8 +1843,7 @@ static int client(int argc, char **argv)
         if (is_active) {
             bool up = !strncmp(reply, "running", 7) || !strncmp(reply, "done", 4);
             if (!quiet)
-                /* As systemd: a service still ending is not "inactive" yet. */
-                puts(up ? "active" : !strncmp(reply, "stopping", 8) ? "deactivating" : "inactive");
+                puts(up ? "active" : "inactive");
             status = up ? status : 3;
             continue;
         }
