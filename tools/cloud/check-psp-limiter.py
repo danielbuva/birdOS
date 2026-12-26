@@ -5,7 +5,7 @@
     check-psp-limiter.py PPSSPP --table  only show the numbers, for a tree without it too
 
 Compiles the tree's own DoFrameTiming with a clock that only moves when the game works or the limiter waits.
-Some games flip twice for one picture, the second time without a vblank in between (God of War). It knows
+Some games flip twice for one picture, the second time without a vblank in between. It knows
 nothing of the graphics chip, the sound or the short sleeps inside a picture."""
 import re, subprocess, sys, tempfile
 from pathlib import Path

@@ -787,7 +787,7 @@ while choosing. About eight minutes. PYTHON_ROOT must not share symbolic links w
 ## PPSSPP's sound buffer
 
 `check-psp-limiter.py PPSSPP-TREE` runs the tree's own `DoFrameTiming` with seven made-up games, some of which flip twice for one
-picture as God of War does. A game that fits into its time must reach full speed and need no skipping. It fails without our change.
+picture as one action game does. A game that fits into its time must reach full speed and need no skipping. It fails without our change.
 
 `check-psp-sound.py PPSSPP-TREE` plays eight made-up games through the tree's own `StereoResampler.cpp`, steady ones and
 ones that stumble. It counts how often the sound runs dry and how much of it is held. Ten seconds, no PSP file needed.
