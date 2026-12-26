@@ -17,8 +17,14 @@ lab=$(mktemp -d)
 base=c6799c7a67c4fc2dd1fe051b26390835dd5e9223
 git archive "$base" tools/system | tar -xf - -C "$lab"
 tools/a53/light/build.sh "$INPUTS" "$lab/tools/system" "$lab/old"
-tools/a53/light/build.sh "$INPUTS" tools/system "$lab/new"
+LIGHT_CHANGES=all tools/a53/light/build.sh "$INPUTS" tools/system "$lab/new"
 ```
+
+The system recipe leaves every change off. For a lab build only, set
+`LIGHT_CHANGES` to `all` or to a space-separated list such as
+`"mgba-thumb mgba-objects"`. An empty list gives the ordinary build.
+The output file `changes` lists the selection. Find the available names
+with `awk '$1 == "light" {print $2}' tools/system/cores.sh`.
 
 To build one core, append its name from the lock file. Give each build a
 fresh output directory. Both sides use the recipe's source preparation,

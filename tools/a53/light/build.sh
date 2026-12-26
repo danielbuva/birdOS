@@ -21,6 +21,18 @@ for name in "$@"; do
     esac
 done
 source "$recipe/cores.sh"
+# Only this lab can override the recipe without editing it. Older recipes
+# have no switches and still build with an empty selection.
+available=$(awk '$1 == "light" {print $2}' "$recipe/cores.sh" | xargs)
+light_changes=${LIGHT_CHANGES-${light_changes-}}
+if [[ $light_changes == all ]]; then
+    [[ -n $available ]] || { echo 'This recipe has no light switches' >&2; exit 2; }
+    light_changes=$available
+fi
+for change in $light_changes; do
+    [[ " $available " == *" $change "* ]] || { echo "Unknown light change $change" >&2; exit 2; }
+done
+printf '%s\n' "$light_changes" >"$work/changes"
 cd "$work"
 unset MAKEFLAGS MFLAGS MAKEOVERRIDES LDFLAGS CPPFLAGS
 export GIT_CEILING_DIRECTORIES="$work" SOURCE_DATE_EPOCH=1794939800 LC_ALL=C TZ=UTC
