@@ -25,6 +25,8 @@ with a counter on every instruction of the locked part ([check-bird-boot.py](../
 
 ## What the map found
 
+**This page is the map of `da698e313fec`, which will not be locked.** A second review found faults in it. The repairs are on a branch and change the rows about the count, the first stage's fourth start and U-Boot ([rule](LOADER_LOCK.md#how-a-chain-of-failed-starts-ends)). The map is made again for the next file.
+
 **A crash in the locked part's own read came back for ever.** Before the split, a start after an unfinished one went to U-Boot at once. Now it first looks for the selector and `START`, and the count stands still until that is done.
 An exception or an endless loop there (a program error that only a certain card shows) restarted into the same read, twice a second, and U-Boot never had its turn. Shown with a planted fault. No card is known that causes it.
 

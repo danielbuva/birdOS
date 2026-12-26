@@ -104,8 +104,8 @@ def card(work, files, scattered):
     return image, {**starts, 'FAT': FIRST + reserved}, len(ranges['KERNEL'])
 
 
-def hanging(work, image):
-    """A kernel that never begins when bird-boot starts it. The watchdog bites half a second later, U-Boot's start goes on."""
+def hanging(work, image, always=False):
+    """A kernel that never begins when bird-boot starts it, or never at all. The watchdog bites half a second later, U-Boot's start goes on."""
     cc = os.environ.get('CROSS_COMPILE', 'aarch64-linux-gnu-')
     data, at = bytearray(Path(image).read_bytes()), 0x8000    # nothing lies between the header and the code
     assert not any(data[at:at + 256])
@@ -118,7 +118,7 @@ _start: ldr     x9, =0x07000118
         ldr     w11, =0x42534601
         cmp     w10, w11
         b.eq    1f
-        b       kernel
+        b       ''' + ('1f' if always else 'kernel') + '''
 1:      ldr     x9, =0x030090a0
         mov     w10, #1
         str     w10, [x9, #0x14]
@@ -182,7 +182,7 @@ def signed(start, flags=0, version=1, at=None, instruction=0):
     return bytes(data)
 
 
-def two_parts(start, damaged, lz4, update):
+def two_parts(start, damaged, lz4, update, dies):
     """START missing, damaged, refused, hanging, and one whose kernel U-Boot can't start."""
     def spoiled(at):
         data = bytearray(start)
@@ -210,9 +210,9 @@ def two_parts(start, damaged, lz4, update):
         ('only START can start it', {'START': signed(start, alone)}, {}, ours, 0),
         ('only START can, after an unfinished start', {'START': signed(start, alone)}, {'unfinished': 1, 'count': 0x42534602}, ours, 0),
         ('only START can, after two', {'START': signed(start, alone)}, {'unfinished': 2, 'count': 0x42534603}, ours, 0),
-        ('only START can, after three', {'START': signed(start, alone), 'KERNEL': lz4}, {'unfinished': 3, 'stops': True}, None, 0),
-        ('only START can, and it hangs', {'START': signed(start, alone, at=entry, instruction=endless), 'KERNEL': lz4}, {'stops': True}, None, 3),
-        ('only START can, and it gives up', {'START': signed(start, alone), 'KERNEL': lz4}, {'stops': True}, None, 3),
+        ('only START can, after three', {'START': signed(start, alone), 'KERNEL': lz4}, {'unfinished': 3}, theirs, 0),
+        ('only START can, and it hangs', {'START': signed(start, alone, at=entry, instruction=endless), 'KERNEL': lz4}, {}, theirs, 3),
+        ('only START can, and it gives up', {'START': signed(start, alone), 'KERNEL': lz4}, {}, theirs, 3),
         ('only START can, and the card stops in the kernel', {'START': signed(start, alone)}, {'fault': 'KERNEL', 'count': 0x42534602}, ours, 1),
         ('only START can, and the selector never arrives', {'START': signed(start, alone)}, {'lost': 'selector', 'count': 0x42534602}, ours, 1),
         # The new build's folder has no START.
@@ -240,7 +240,14 @@ def two_parts(start, damaged, lz4, update):
         ('only START can, after three, with a spare', {'START': signed(start, alone), 'KERNEL': lz4, **spared},
          {'unfinished': 3, 'count': 0x42534604, 'new': True}, ours, 0),
         ('only START can, after three, and the spare hangs', {'START': signed(start, alone), 'KERNEL': lz4, **spared, 'new/START': hangs},
-         {'unfinished': 3, 'stops': True}, None, 1),
+         {'unfinished': 3}, theirs, 1),     # nobody reads START again, so U-Boot is asked
+        # Whoever starts it, this Linux ends before it says that it runs. U-Boot cleared the count before it, for ever.
+        ('Linux ends early every time', {'KERNEL': dies}, {'stops': True}, None, 5),
+        ('Linux ends early every time, with a spare', {'KERNEL': dies, **spared}, {'count': 0x42534604, 'new': True}, ours, 3),
+        ('Linux ends early every time, and the spare hangs', {'KERNEL': dies, **spared, 'new/START': hangs}, {'stops': True}, None, 5),
+        ("nobody can read the kernel, with a spare", spared, {'dead': 'KERNEL', 'count': 0x42534604, 'new': True}, ours, 3),
+        # 3 KiB long and dead near its end, or the folders beside it would come with the same read.
+        ("nobody can read the selector, but the second", {'selector': SELECTOR.encode().ljust(3000), 'second': SELECTOR.encode()}, {'dead': 'selector', 'at': 2900, 'count': 0x42534603}, ours, 2),
         ('no selector but the second, after an unfinished start', {'selector': None, 'second': SELECTOR.encode()},
          {'unfinished': 1, 'count': 0x42534602}, ours, 0),
         # A program error at every start, as an unknown card could cause it. The count goes to U-Boot all the same.
@@ -251,7 +258,7 @@ def two_parts(start, damaged, lz4, update):
         ('looking for the spare goes wrong', {'START': None, **spared}, {'wrong': ('spare', 0)}, theirs, 3),
         # Not even U-Boot can be read: the light, and all tries again for the next switch-on.
         ('opening the card goes wrong', {}, {'wrong': ('card_open', 0), 'stops': True}, None, 6),
-        ('no selector but the second, after three', {'selector': None, 'second': SELECTOR.encode()}, {'unfinished': 3, 'stops': True}, None, 0),
+        ('no selector but the second, after three', {'selector': None, 'second': SELECTOR.encode()}, {'unfinished': 3, 'stops': True}, None, 2),
     )
 
 
@@ -327,7 +334,8 @@ def boot(qemu, work, image, unfinished, fault, lost, dead, deaf, patience, lab=N
         while time.monotonic() < end and guest.poll() is None and (on or '\nEND' not in text):
             time.sleep(0.1)
             text = out.read_text(errors='replace').replace('\r', '') if out.exists() else ''
-        return text, ([line.split(' ', 1)[1] for line in trace.read_text().splitlines()] +
+        off = [] if guest.poll() is None else ['switched off']
+        return text, off + ([line.split(' ', 1)[1] for line in trace.read_text().splitlines()] +
                       (work / 'card-state').read_text().splitlines())
     finally:
         guest.kill()
@@ -367,11 +375,7 @@ def main():
             sys.exit('FAIL not the bird-boot or the U-Boot of that file')
         symbols = {name: int(at, 16) for at, _, name in (line.split() for line in run(
             'aarch64-linux-gnu-nm', '--defined-only', work / 'build/bird-boot.elf', stdout=subprocess.PIPE, text=True).stdout.splitlines())}
-        if TWO:    # where boot() begins with the spare: the first call of card_slowly() behind the one of step_spare()
-            word = lambda at: struct.unpack_from('<I', loader, at - 0x4a000000)[0]
-            calls = lambda at, name: word(at) == 0x94000000 | (symbols[name] - at) // 4 & 0x3ffffff
-            at = next(at for at in range(symbols['boot'], symbols['step_begin'], 4) if calls(at, 'step_spare'))
-            symbols['spare'] = next(at for at in range(at, symbols['step_begin'], 4) if calls(at, 'card_slowly'))
+        symbols['spare'] = symbols.get('spare_take')
         def build_stage(name, *more):
             run(cc, '-O2', '-ffreestanding', '-nostdlib', '-static', '-mgeneral-regs-only', '-fno-stack-protector', *more,
                 '-Wl,-e,begin', f'-Wl,-Ttext={STAGE:#x}', '-Wl,--build-id=none', BOOT / 'check/first-stage.c', '-o', work / name)
@@ -489,7 +493,7 @@ def main():
                 ('from memory, START is damaged, with a spare', {'START': bytes(good['START'][:-1]) + b'?'},
                  {'lab': 'way back', 'spare': good['START'], 'count': 0x42534604}, ours, 0),
                 ('from memory, START hangs', {'START': signed(good['START'], at=struct.unpack_from('<Q', good['START'], 16)[0] - 0x4a100000, instruction=0x14000000)},
-                 {'lab': 'way back'}, theirs, 1)) + two_parts(good['START'], bytes(damaged), (work / 'lz4').read_bytes(), update)
+                 {'lab': 'way back'}, theirs, 1)) + two_parts(good['START'], bytes(damaged), (work / 'lz4').read_bytes(), update, hanging(work, image, True))
         only, times = os.environ.get('ONLY'), int(os.environ.get('TIMES', 1))    # some cases, or one of them often
         for name, change, options, who, restarts in cases * times:
             if only and not re.search(only, name):
@@ -520,7 +524,7 @@ def main():
                 image_file, start, pieces = card(work, files, options.get('scattered'))
             fault = start[options['fault']] + options.get('at', len(files[options['fault']]) // 2) // 512 if options.get('fault') else 0
             lost = start[options['lost']] if options.get('lost') else 0
-            dead = start[options['dead']] if options.get('dead') else 0
+            dead = start[options['dead']] + options.get('at', 0) // 512 if options.get('dead') else 0
             if options.get('lab'):
                 trial(work, image_file, files, options['lab'], 'stress' if options.get('stress') else 'lab', options.get('spare'))
             stage = 'stage'
@@ -528,7 +532,7 @@ def main():
                 stage = 'stage-trial'
                 build_stage(stage, f'-DTRIAL={options["trial"]:#x}')
             text, said = boot(qemu, work, image_file, options.get('unfinished', 0), fault, lost, dead,
-                              options.get('deaf'), 90 if who else 100, options.get('lab'), options.get('on'), stage)
+                              options.get('deaf'), 90 if who and restarts < 3 else 200, options.get('lab'), options.get('on'), stage)
             found = {key: bytes.fromhex(re.search(f'^{key}=(.*)$', text, re.M)[1]) if '\nEND' in text else b''
                      for key in ('report', 'awake', 'safe', 'loader', 'spl', 'count', 'trial', 'supply', 'held', 'cores', 'rounds', 'args')}
             bad = []
@@ -539,6 +543,8 @@ def main():
                 bad.append(f'{said.count("watchdog")} restarts')
             if options.get('stops') and said.count('watchdog') != restarts:
                 bad.append('did not stop')
+            if options.get('stops') and 'switched off' not in said:
+                bad.append('stayed on')
             if who and (bool(found['held']) != bool(options.get('held')) or found['cores'] != options.get('cores', b'0-3\n')):
                 bad.append('the second core')
             rounds = struct.unpack('>8Q', found['rounds']) if found['rounds'] else ()
@@ -560,7 +566,9 @@ def main():
                 bad.append('supply')
             if who == ours and found['spl'] != struct.pack('>6Q', *MARKS):
                 bad.append('marks of the first stage')
-            if who and int.from_bytes(found['count'], 'big') != options.get('count', ran if TWO and who == ours else 0):
+            # U-Boot leaves its own count to a build that says when it runs.
+            counted = 0x42534601 + found['safe'][3] if b'bird.unfinished=1' in found['args'] else 0
+            if who and int.from_bytes(found['count'], 'big') != options.get('count', ran if TWO and who == ours else counted):
                 bad.append('count of unfinished starts')
             waited = re.search(r'bird-archive: complete, waited (\d+) us', text)
             if 'late' in options and bool(waited) != options['late']:

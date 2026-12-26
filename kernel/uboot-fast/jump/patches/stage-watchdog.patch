@@ -7,16 +7,30 @@ end. The word has a place of its own: bird-boot has to clear 0x07000104.
 
 --- a/arch/arm/mach-sunxi/board.c
 +++ b/arch/arm/mach-sunxi/board.c
-@@ -470,6 +470,44 @@
+@@ -470,6 +470,60 @@ u32 spl_mmc_boot_mode(struct mmc *mmc, const u32 boot_device)
  	return result;
  }
  
++/* The green power light, port I pin 12. The pins need no clock switched on. */
++static void bird_blink(void)
++{
++	void *port = (void *)(SUNXI_PIO_BASE + 8 * 0x24);
++	u64 now;
++
++	clrsetbits_le32(port + 4, 0xf << 16, 1 << 16);
++	for (;;) {
++		asm volatile("mrs %0, cntpct_el0" : "=r" (now));
++		clrsetbits_le32(port + 0x10, 1 << 12, (now >> 23 & 1) << 12);	/* 0.35 s of 24 MHz */
++	}
++}
++
 +/* stage-watchdog: starts in a row that ended in this stage or in BL31 are
 + * counted in a clock chip's word, and the 16 s watchdog runs from here on.
-+ * bird-boot, which starts it again, clears the word. After three of them
-+ * this stage goes on without the watchdog and stops where it fails: a fault
-+ * that lasts must not restart for ever. The word is cleared here then,
-+ * because a stage that hangs can't, so the next start is watched again.
++ * bird-boot, which starts it again, clears the word. After three of them the
++ * power light blinks and nothing is tried: a fault that lasts must not restart
++ * for ever, and without the watchdog it could end dark. The word is cleared
++ * then, so the next switch-on has all tries again. Only if the clock chip keeps
++ * no word does this stage go on without the watchdog, and stops where it fails.
 + */
 +#define BIRD_STAGE_WORD		((void *)0x07000104)
 +#define BIRD_STAGE_BEGUN	0x42435300U
@@ -35,6 +49,8 @@ end. The word has a place of its own: bird-boot has to clear 0x07000104.
 +	if (begun >= BIRD_STAGE_TRIES) {
 +		bird_last = true;
 +		writel(0, BIRD_STAGE_WORD);
++		if (!readl(BIRD_STAGE_WORD))
++			bird_blink();
 +		return;
 +	}
 +	word = BIRD_STAGE_BEGUN | (begun + 1);
@@ -52,7 +68,7 @@ end. The word has a place of its own: bird-boot has to clear 0x07000104.
  void board_init_f(ulong dummy)
  {
  	/* card-session: what the ROM knows of its card, and the 24 MHz
-@@ -483,6 +521,7 @@
+@@ -483,6 +537,7 @@ void board_init_f(ulong dummy)
  	BIRD_CARD_NOTE->rom_tick[2] = readl((void *)0x54fec);	/* header read */
  	BIRD_CARD_NOTE->rom_tick[3] = readl((void *)0x5505c);	/* first stage read */
  	BIRD_CARD_NOTE->magic = BIRD_CARD_MAGIC;
@@ -60,7 +76,7 @@ end. The word has a place of its own: bird-boot has to clear 0x07000104.
  
  	sunxi_sram_init();
  
-@@ -508,6 +547,8 @@
+@@ -508,6 +563,8 @@ void board_init_f(ulong dummy)
  #if !CONFIG_IS_ENABLED(SYSRESET)
  void reset_cpu(void)
  {
@@ -71,7 +87,7 @@ end. The word has a place of its own: bird-boot has to clear 0x07000104.
  		 &((struct sunxi_timer_reg *)SUNXI_TIMER_BASE)->wdog;
 --- a/drivers/mmc/mmc.c
 +++ b/drivers/mmc/mmc.c
-@@ -2914,25 +2914,16 @@
+@@ -2914,25 +2914,16 @@ static bool bird_claims(void)
  	BIRD_CARD_NOTE->outcome = BIRD_CARD_UNCLAIMED;
  	/* A start before this one did not finish (the low byte of the RTC word
  	 * bird-boot and U-Boot count in), maybe because a session served this
@@ -102,7 +118,7 @@ end. The word has a place of its own: bird-boot has to clear 0x07000104.
  
 --- a/include/bird_card_note.h
 +++ b/include/bird_card_note.h
-@@ -14,8 +14,7 @@
+@@ -14,8 +14,7 @@ struct bird_card_note {
  #define BIRD_CARD_NOTE	((volatile struct bird_card_note *) \
  			 (CONFIG_SUNXI_SRAM_ADDRESS + 0xa0))
  #define BIRD_CARD_MAGIC	0x31534342U	/* BCS1 */

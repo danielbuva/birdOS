@@ -25,6 +25,27 @@ def run(*command, **more):
                           stderr=subprocess.PIPE, **more).stdout.decode()
 
 
+# What U-Boot's bird-safe.c needs on a PC. check/chain.c has the rest.
+SAFE_HOST = '''
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#undef __section
+#define __section(x)
+#define readl		chain_readl
+#define writel		chain_writel
+#define mdelay(ms)	((void)0)
+#define cpu_to_fdt32(v)	(v)
+#define fdt_setprop(...) 0
+#define min(a, b)	((a) < (b) ? (a) : (b))
+typedef uint32_t u32, fdt32_t;
+u32 chain_readl(unsigned long a);
+void chain_writel(u32 v, unsigned long a);
+char *env_get(const char *name);
+'''
+
+
 class BirdBoot(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -80,7 +101,7 @@ class BirdBoot(unittest.TestCase):
 
     def test_steps(self):
         """step.c against the rules in words (docs/LOADER_LOCK.md), for every count, result and kind of build."""
-        start, uboot, restart, stop = range(4)
+        start, uboot, restart, stop, look, spare = range(6)
         ok, odd, broken = 0, -1, -2
         lines = self.say('steps').stdout.splitlines()
         self.assertEqual(len(lines), 256 * 3 * 2 * 7)
@@ -89,18 +110,16 @@ class BirdBoot(unittest.TestCase):
             what, count, said, alone = asked.split()
             count, said, alone = int(count), int(said), alone == '1'
             got = tuple(map(int, answer.split()))        # what next, and the count to write or -1
-            if what == 'spare' and (said == odd and count < 4 or count == 3 and (said == broken or said == ok and alone)):
-                want = (start, 4)       # the spare build, and never a second time in one chain
+            if what == 'spare' and said == odd:
+                want = (start, 4)       # the spare build. From a count of 3 on lock.c doesn't ask any more
             elif what == 'back-spare':
                 want = (uboot, -1) if said == odd else (restart, -1)
             elif what == 'begin':
-                want = (uboot, -1) if count else (start, 1)
+                want = {0: (start, 1), 1: (look, -1), 2: (look, -1), 3: (spare, -1), 4: (uboot, -1)}.get(count, (stop, 0))
             elif what in ('read', 'spare') and not count:
                 want = {ok: (start, -1), odd: (uboot, 0), broken: (restart, -1)}[said]
-            elif what in ('read', 'spare') and count == 2 and said == broken:
-                want = (restart, 3)
             elif what in ('read', 'spare'):
-                want = (uboot, -1) if said or not alone else (start, count + 1) if count < 3 else (stop, 0)
+                want = (uboot, -1) if said or not alone else (start, count + 1)
             elif what == 'uncounted':
                 want = (start if said == ok and alone else uboot, -1)
             elif what == 'back':
@@ -261,7 +280,7 @@ class BirdBoot(unittest.TestCase):
             print('skip - bird-boot image: no aarch64-linux-gnu-gcc or pinned U-Boot archive')
             return
         uboot = self.work / 'uboot'
-        uboot.write_bytes(bytes(1000))
+        uboot.write_bytes(bytes(1000) + b'bird.unfinished=1')
         out = self.work / 'build'
         run(BOOT / 'build.sh', archive, uboot, 640, out)
         image = (out / 'bird-boot.bin').read_bytes()
@@ -277,7 +296,7 @@ class BirdBoot(unittest.TestCase):
             print('skip - bird-boot in two parts: no aarch64-linux-gnu-gcc or pinned U-Boot archive')
             return
         uboot = self.work / 'uboot'
-        uboot.write_bytes(bytes(1000))
+        uboot.write_bytes(bytes(1000) + b'bird.unfinished=1')
         for alone in (0, 1):
             out = self.work / f'two-{alone}'
             run(BOOT / 'build.sh', archive, uboot, 640, out, env={**os.environ, 'TWO_PARTS': '1', 'START_ALONE': str(alone)})
@@ -290,10 +309,10 @@ class BirdBoot(unittest.TestCase):
             # The first part must not know how a kernel is packed or what a tree is.
             self.assertNotIn(b'pmic', image)
 
-    def test_reads_that_crash(self):
-        """A program error in any read of the locked part ends in U-Boot or at the light."""
+    def test_chains(self):
+        """Start after start, with U-Boot's own count: every chain ends in a system that runs or at the light."""
         if platform.machine() != 'x86_64':
-            print('skip - reads that crash: lock-host.c makes x86-64 code')
+            print('skip - chains of starts: lock-host.c makes x86-64 code')
             return
         lock = (BOOT / 'lock.c').read_text()
         lock, sums = re.subn(r'static u32 crc32\(.*?\n}\n', '', lock, flags=re.S)
@@ -303,10 +322,21 @@ class BirdBoot(unittest.TestCase):
             work = Path(work)
             (work / 'lock.c').write_text(lock)
             (work / 'uboot.h').write_text('#define UBOOT_SECTOR 1024\n#define UBOOT_BYTES 4\n#define UBOOT_CRC 0x2144df1cu\n')
-            run(os.environ.get('CC', 'cc'), '-std=gnu11', '-w', '-O1', '-I', work, '-I', BOOT, f'-DLOCK_C="{work}/lock.c"',
-                ROOT / 'tools/loader-model/lock-crash.c', BOOT / 'step.c', BOOT / 'choice.c', '-o', work / 'lock')
-            done = subprocess.run([work / 'lock'], stdout=subprocess.PIPE, text=True)
-        self.assertEqual(done.returncode, 0, done.stdout)
+            # The one file that the two patches make in U-Boot.
+            place = 'board/sunxi/bird-safe.c'
+            (work / place).parent.mkdir(parents=True)
+            for name in ('safe', 'count'):
+                text = (ROOT / f'kernel/uboot-fast/jump/patches/{name}.patch').read_text()
+                part, = re.findall(rf'^--- [^\n]*\n\+\+\+ b/{place}\n.*?(?=^diff --git|\Z)', text, flags=re.S | re.M)
+                subprocess.run(['patch', '-p1', '--fuzz=0', '-s', '-d', work], input=part, text=True, check=True)
+            (work / 'safe.c').write_text(SAFE_HOST + re.sub('#include <.*>\n', '', (work / place).read_text()) + '''
+                void uboot_reset(void) { bird_safe = says_it_runs = false; memset(state, 0, sizeof(state)); }
+                ''')
+            run(os.environ.get('CC', 'cc'), '-std=gnu11', '-w', '-O1', '-I', work, '-I', BOOT, '-I', ROOT / 'tools/loader-model',
+                f'-DLOCK_C="{work}/lock.c"', BOOT / 'check/chain.c', work / 'safe.c', BOOT / 'step.c', BOOT / 'choice.c', '-o', work / 'chain')
+            for times in '123':
+                done = subprocess.run([work / 'chain', times], stdout=subprocess.PIPE, text=True)
+                self.assertEqual(done.returncode, 0, done.stdout)
 
     def test_branch(self):
         """What branch.py packs, branch.h undoes: every kind of word, at the ends of each range."""
