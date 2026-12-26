@@ -44,9 +44,27 @@ static void px_clear(void) {
 
 struct px_vert { float x, y, iz, u, v, light, haze; };
 
+/* Four dots at a time: the compiler's vectors, NEON on the handheld. */
+typedef int px_i4 __attribute__((vector_size(16)));
+typedef float px_f4 __attribute__((vector_size(16)));
+#define PX_I4(a) ((px_i4){(a), (a), (a), (a)})
+#define PX_PICK(mask, a, b) (((a) & (mask)) | ((b) & ~(mask)))
+static inline int px_any(px_i4 m) {
+    union { px_i4 v; unsigned long long q[2]; } u = {m};
+    return (u.q[0] | u.q[1]) != 0ULL;
+}
+static inline px_i4 px_load(const void *p) {
+    px_i4 v;
+    __builtin_memcpy_inline(&v, p, sizeof(v));
+    return v;
+}
+static inline void px_store(void *p, px_i4 v) { __builtin_memcpy_inline(p, &v, sizeof(v)); }
+
 static void px_triangle(const struct px_vert *a, const struct px_vert *b, const struct px_vert *c,
                         const struct px_tex *tex) {
-    static const u8 bayer[4][4] = {{0, 4, 1, 5}, {6, 2, 7, 3}, {1, 5, 0, 4}, {7, 3, 6, 2}};
+    static const px_i4 bayer[4] = {{0, 4, 1, 5}, {6, 2, 7, 3}, {1, 5, 0, 4}, {7, 3, 6, 2}};
+    const px_i4 lane = {0, 1, 2, 3};
+    const px_f4 lanef = {0.0f, 1.0f, 2.0f, 3.0f};
     const struct px_vert *t;
     if (b->y < a->y) t = a, a = b, b = t;
     if (c->y < a->y) t = a, a = c, c = t;
@@ -62,45 +80,66 @@ static void px_triangle(const struct px_vert *a, const struct px_vert *b, const 
     int top = px_ceil(a->y - 0.5f), bottom = px_ceil(c->y - 0.5f);
     if (top < 0) top = 0;
     if (bottom > PX_H) bottom = PX_H;
+    if (top >= bottom) return;
     /* a power of two repeats, any other size stops at its edge */
     int wm = tex->w & (tex->w - 1) ? 0 : tex->w - 1, hm = tex->h & (tex->h - 1) ? 0 : tex->h - 1;
-    u32 hr = px_haze >> 16 & 255U, hg = px_haze >> 8 & 255U, hb = px_haze & 255U;
+    px_i4 wide = PX_I4(tex->w), umax = PX_I4(tex->w - 1), vmax = PX_I4(tex->h - 1);
+    const u32 *texels = tex->px;
+    px_i4 hr = PX_I4((int)(px_haze >> 16 & 255U)), hg = PX_I4((int)(px_haze >> 8 & 255U)), hb = PX_I4((int)(px_haze & 255U));
+    px_f4 izstep = lanef * izx;
+    px_i4 us = lane * PX_I4((int)(ux * 65536.0f)), vs = lane * PX_I4((int)(vx * 65536.0f));
+    px_i4 us4 = PX_I4((int)(ux * 65536.0f) * 4), vs4 = PX_I4((int)(vx * 65536.0f) * 4);
+    float long_slope = (c->x - a->x) / (c->y - a->y);
+    float upper_slope = b->y > a->y ? (b->x - a->x) / (b->y - a->y) : 0.0f;
+    float lower_slope = c->y > b->y ? (c->x - b->x) / (c->y - b->y) : 0.0f;
     for (int y = top; y < bottom; y++) {
         float line = (float)y + 0.5f;
-        float long_x = a->x + (c->x - a->x) * (line - a->y) / (c->y - a->y);
-        float short_x = line < b->y ? a->x + (b->x - a->x) * (line - a->y) / (b->y - a->y)
-                                    : b->x + (c->x - b->x) * (line - b->y) / (c->y - b->y);
+        float long_x = a->x + long_slope * (line - a->y);
+        float short_x = line < b->y ? a->x + upper_slope * (line - a->y) : b->x + lower_slope * (line - b->y);
         int from = px_ceil((long_x < short_x ? long_x : short_x) - 0.5f);
         int to = px_ceil((long_x < short_x ? short_x : long_x) - 0.5f);
         if (from < 0) from = 0;
         if (to > PX_W) to = PX_W;
-        float dx = (float)from + 0.5f - a->x, dy = line - a->y;
-        float iz = a->iz + izx * dx + izy * dy;
-        /* 16.16 from here on: whole numbers for every dot */
-#define PX_FIX(name) int name = (int)((a->name + name##x * dx + name##y * dy) * 65536.0f), name##s = (int)(name##x * 65536.0f)
-        PX_FIX(u); PX_FIX(v); PX_FIX(light); PX_FIX(haze);
-#undef PX_FIX
+        if (from >= to) continue;
+        int x = from & ~3; /* in fours: the screen is a whole number of them wide */
+        float dx = (float)x + 0.5f - a->x, dy = line - a->y;
+        px_f4 iz = a->iz + izx * dx + izy * dy + izstep;
+        px_i4 u = PX_I4((int)((a->u + ux * dx + uy * dy) * 65536.0f)) + us;
+        px_i4 v = PX_I4((int)((a->v + vx * dx + vy * dy) * 65536.0f)) + vs;
+        /* light and haze move slowly: one value for each four dots */
+        float light = a->light + lightx * (dx + 1.5f) + lighty * dy;
+        float haze = a->haze + hazex * (dx + 1.5f) + hazey * dy;
         u32 *to_at = &px_screen[y * PX_W];
         float *near_at = &px_near_of[y * PX_W];
-        const u8 *dither = bayer[y & 3];
-        for (int x = from; x < to; x++, iz += izx, u += us, v += vs, light += lights, haze += hazes) {
-            if (iz < near_at[x]) continue;
-            int tu = u >> 16, tv = v >> 16;
-            tu = wm ? tu & wm : tu < 0 ? 0 : tu >= tex->w ? tex->w - 1 : tu;
-            tv = hm ? tv & hm : tv < 0 ? 0 : tv >= tex->h ? tex->h - 1 : tv;
-            u32 texel = tex->px[tv * tex->w + tu];
-            if (texel >> 24) continue; /* a hole */
-            near_at[x] = iz;
-            /* light, then haze */
-            u32 l = (u32)(light >> 16), h = haze > 0 ? (u32)(haze >> 16) : 0U, k = 256U - h;
-            u32 r = (texel >> 16 & 255U) * l >> 8, g = (texel >> 8 & 255U) * l >> 8, bl = (texel & 255U) * l >> 8;
-            r = (r * k + hr * h) >> 8, g = (g * k + hg * h) >> 8, bl = (bl * k + hb * h) >> 8;
-            u32 d = dither[x & 3];
-            r += d, g += d, bl += d;
-            r = r > 255U ? 255U : r & 0xf8U;
-            g = g > 255U ? 255U : g & 0xf8U;
-            bl = bl > 255U ? 255U : bl & 0xf8U;
-            to_at[x] = (r << 16 | g << 8 | bl) | ((r << 16 | g << 8 | bl) >> 5 & 0x070707U);
+        px_i4 dither = bayer[y & 3];
+        for (; x < to; x += 4, iz += izx * 4.0f, u += us4, v += vs4, light += lightx * 4.0f, haze += hazex * 4.0f) {
+            px_i4 at = PX_I4(x) + lane;
+            px_f4 old;
+            __builtin_memcpy_inline(&old, near_at + x, sizeof(old));
+            px_i4 keep = (at >= PX_I4(from)) & (at < PX_I4(to)) & (iz >= old);
+            if (!px_any(keep)) continue;
+            px_i4 tu = u >> 16, tv = v >> 16;
+            if (wm) tu &= umax;
+            else tu = PX_PICK(tu < PX_I4(0), PX_I4(0), tu), tu = PX_PICK(tu > umax, umax, tu);
+            if (hm) tv &= vmax;
+            else tv = PX_PICK(tv < PX_I4(0), PX_I4(0), tv), tv = PX_PICK(tv > vmax, vmax, tv);
+            px_i4 n = tv * wide + tu;
+            px_i4 texel = {(int)texels[n[0]], (int)texels[n[1]], (int)texels[n[2]], (int)texels[n[3]]};
+            keep &= (texel >> 24) == PX_I4(0); /* a hole */
+            int l = (int)light, h = (int)haze;
+            h = h < 0 ? 0 : h > 256 ? 256 : h;
+            l = l < 0 ? 0 : l;
+            px_i4 m = PX_I4(l * (256 - h) >> 8), add = PX_I4(h);
+            px_i4 r = (((texel >> 16 & PX_I4(255)) * m + hr * add) >> 8) + dither;
+            px_i4 g = (((texel >> 8 & PX_I4(255)) * m + hg * add) >> 8) + dither;
+            px_i4 bl = (((texel & PX_I4(255)) * m + hb * add) >> 8) + dither;
+            r = PX_PICK(r > PX_I4(255), PX_I4(255), r & PX_I4(0xf8));
+            g = PX_PICK(g > PX_I4(255), PX_I4(255), g & PX_I4(0xf8));
+            bl = PX_PICK(bl > PX_I4(255), PX_I4(255), bl & PX_I4(0xf8));
+            px_i4 tone = r << 16 | g << 8 | bl;
+            tone |= tone >> 5 & PX_I4(0x070707);
+            px_store(to_at + x, PX_PICK(keep, tone, px_load(to_at + x)));
+            px_store(near_at + x, PX_PICK(keep, (px_i4)iz, (px_i4)old));
         }
     }
 }
@@ -117,6 +156,15 @@ static __attribute__((noinline)) void px_draw(const struct px_quad *q) {
         seen[i].x = dx * px_cam.cos - dz * px_cam.sin;
         seen[i].y = q->p[i].y - px_cam.y;
         seen[i].z = dx * px_cam.sin + dz * px_cam.cos;
+    }
+    { /* all four beyond one side of the view, or behind: nothing to do */
+        u32 out_left = 0U, out_right = 0U, behind = 0U;
+        for (u32 i = 0U; i < 4U; i++) {
+            out_left += seen[i].x * PX_F < seen[i].z * -(float)(PX_W / 2);
+            out_right += seen[i].x * PX_F > seen[i].z * (float)(PX_W / 2);
+            behind += seen[i].z < PX_NEAR;
+        }
+        if (out_left == 4U || out_right == 4U || behind == 4U) return;
     }
     for (u32 i = 0U; i < 4U; i++) {
         const struct px_point *a = &seen[i], *b = &seen[(i + 1U) & 3U];
@@ -163,7 +211,7 @@ static void px_label(float wx, float wy, float wz, const char *text, u32 tone, i
     float x = dx * px_cam.cos - dz * px_cam.sin, z = dx * px_cam.sin + dz * px_cam.cos;
     int n = 0;
     while (text[n]) n++;
-    if (z < 0.5f || z > 7.2f) return; /* too far to read: the board alone */
+    if (z < 0.5f || z > 8.5f) return; /* too far to read: the board alone */
     float iz = 1.0f / z;
     int left = px_floor((float)(PX_W / 2) + x * PX_F * iz) - (n * 6 - 1) * size / 2;
     int top = px_floor((float)(PX_H / 2) - px_cam.pitch - (wy - px_cam.y) * PX_F * iz) - 7 * size / 2;

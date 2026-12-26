@@ -27,6 +27,8 @@
 #define PL_CARD LIVE_STORAGE_ROOT "/bird-data/Bird/app-files/" PL_APP "/theme.bird"
 
 static int pl_shown, pl_tried_card, pl_missing;
+static int pl_themed; /* what is on the screen is the theme's own list */
+static u32 pl_own; /* the things on the page before anything of ours */
 static int pl_missing_id[32];
 static u32 pl_bad[128]; /* pictures that could not be read, until another page */
 static u32 pl_ahead_at, pl_ahead_serial;
@@ -908,6 +910,7 @@ static void pl_ops(const int (*ops)[PL_OP], u32 count, int cam) {
         default: break;
         }
     }
+    pl_own = pl_page.count;
     pl_notice(said);
 }
 
@@ -934,30 +937,40 @@ static PL_COUNTED void pl_compose(u64 now) {
         ops = pl_screen(pl_root_place(pl_root()), 2U, &count);
         for (u32 i = 0U; i < count; i++)
             if (ops[i][0] == PL_HELP) pl_help(ops[i]);
+        pl_themed = 0;
         pl_show();
         return;
     }
     if (ms_serial != pl_pack.serial) ms_serial = pl_pack.serial, ms_find();
+    int blank = 0;
     if (ms.code) {
         int ran = !ms.failed && ms_frame(now);
-        /* A late frame (script.h) is not shown: what was there stays. */
-        if (!ran && !ms.failed) return;
-        /* pl_begin() has put the background there: the theme's own things come after it. */
-        if (!ran || (pl_page.count <= 1U && current_count())) { /* stopped, or a blank screen: a plain list */
-            static const int plain[PL_OP] = {PL_LIST, 0, 80, 60, 560, 360, 0, (int)0xffc8c8c8U, 0, 0, (int)0xffffffffU, 0, 36 * 16, 10, 8, -1, 0, 0, 30, (int)0xff303038U, 10, 10, 6, 0, 0};
-            pl_begin();
-            pl_ours = 1;
-            pl_list(plain);
-        }
+        /* A late frame (script.h) is not shown: what was there stays. When
+         * nothing of the theme's is there, the plain list is. */
+        if (!ran && !ms.failed && pl_themed) return;
+        blank = !ran;
+        pl_own = pl_page.count;
+    } else {
+        ops = pl_screen(pl_place_of(selection), pl_kind(), &count);
+        pl_ops(ops, count, pl_at.from + (pl_at.to - pl_at.from) * (int)eased / 256);
+    }
+    /* pl_begin() has put the background there: the theme's own things come after
+     * it. Stopped, or a blank screen: a plain list, in a theme with a program or
+     * without one. */
+    if (pl_own <= 1U && current_count()) blank = 1;
+    if (blank) {
+        static const int plain[PL_OP] = {PL_LIST, 0, 80, 60, 560, 360, 0, (int)0xffc8c8c8U, 0, 0, (int)0xffffffffU, 0, 36 * 16, 10, 8, -1, 0, 0, 30, (int)0xff303038U, 10, 10, 6, 0, 0};
+        pl_begin();
+        pl_ours = 1;
+        pl_list(plain);
+    }
+    if (blank || ms.code) {
         pl_ours = 1;
         pl_notice(0);
-        pl_show();
-        pl_ours = 0;
-        return;
     }
-    ops = pl_screen(pl_place_of(selection), pl_kind(), &count);
-    pl_ops(ops, count, pl_at.from + (pl_at.to - pl_at.from) * (int)eased / 256);
+    pl_themed = !blank;
     pl_show();
+    pl_ours = 0;
 #ifdef PL_MEASURE
     fprintf(stderr, "m frame %u %d\n", (u32)now, pl_missing);
 #endif
