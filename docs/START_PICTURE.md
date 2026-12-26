@@ -1,14 +1,14 @@
 # A start picture of one's own
 
 **Manage > Appearance > Start picture** puts another picture behind the menu: the
-screen of a photo, a flat blue-black, or plain black. State: tested on a computer. In no build, on no
+screen of a photo, a flat dark blue, or plain black. State: tested on a computer. In no build, on no
 unit. For build 20.
 
 In Photos, open a picture, press SELECT and choose **Start picture**. Then open the
-row. A takes a choice, B shows the next one: your photo, the flat blue-black, black,
+row. A takes a choice, B shows the next one: your photo, dark blue, black,
 and, once something else is chosen, the birdOS picture. The handheld restarts.
 
-The flat blue-black is `#0A0E14`, the colour the menu fills in without a picture and our apps and other screens
+Dark blue is a flat `#0A0E14`, the colour the menu fills in without a picture and our apps and other screens
 stand on (`FLAT` in [themes.py](../kernel/rocknix/provision/themes.py)). The menu's own colours stay. Unlike a
 photo it gets no darker strip behind the help line, so the screen is one colour. It goes through the same path as
 a photo, so the first menu already has it, and it packs to almost nothing.
@@ -79,7 +79,7 @@ With a picture chosen:
 
 ## On a handheld
 
-- **SP7** Choose the flat blue-black: one colour from edge to edge at the first picture and after a game, with no
+- **SP7** Choose dark blue: one colour from edge to edge at the first picture and after a game, with no
   darker strip behind the help line.
 - **SP1** Choose a photo. After the restart it is behind the menu, the text is
   readable, and the menu after a game shows the same picture.

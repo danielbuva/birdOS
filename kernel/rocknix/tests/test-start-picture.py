@@ -319,7 +319,7 @@ class StartPicture(themed.Themes):
     def test_the_flat_colour_is_taken_and_not_offered_again(self):
         status, shown = self.pick(True)
         self.assertEqual(status, h.RESTART, shown)
-        self.assertTrue(shown[0].startswith("START WITH FLAT BLUE-BLACK?"), shown)
+        self.assertTrue(shown[0].startswith("START WITH DARK BLUE?"), shown)
         kept = t.kept(self.data, self.number()).read_bytes()
         self.assertEqual(kept, t.wallpaper(bytes(t.FLAT)*(WIDTH*HEIGHT), shade=False))
         # Black and ours are left, and no question about colours.
@@ -332,7 +332,7 @@ class StartPicture(themed.Themes):
         before = u.inventory(self.flash)
         status, shown = self.pick(False, False)
         self.assertEqual(status, 0, shown)
-        self.assertIn("FLAT BLUE-BLACK", shown[0])
+        self.assertIn("DARK BLUE", shown[0])
         self.assertIn("BLACK", shown[1])
         self.assertIn("PHOTOS", shown[0])
         self.assertEqual(shown[-1], "NOTHING CHANGED")

@@ -677,7 +677,7 @@ def choose_picture(card, desc_boot):
     staged = card.data/STAGED
     if staged.is_file():
         choices.append(("YOUR PHOTO", u.regular(staged).read_bytes()))
-    choices.append(("FLAT BLUE-BLACK", bytes(FLAT)*(SCREEN[0]*SCREEN[1])))
+    choices.append(("DARK BLUE", bytes(FLAT)*(SCREEN[0]*SCREEN[1])))
     choices.append(("BLACK", bytes(SCREEN[0]*SCREEN[1]*3)))
     if now:
         choices.append(("THE BUILT-IN PICTURE", None))
@@ -688,7 +688,7 @@ def choose_picture(card, desc_boot):
                 continue
             return lambda: card.change(back_to_ours, card.running, card.work)
         photo = name == "YOUR PHOTO"
-        shade = name != "FLAT BLUE-BLACK"
+        shade = name != "DARK BLUE"
         # What is on the screen already is not offered. A photo still is, for
         # its colours.
         if not photo and now == (PICTURE, number_of(fitted(signed_archive, rgb, shade=shade)[0])):
