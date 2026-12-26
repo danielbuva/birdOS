@@ -1,0 +1,64 @@
+Subject: pwm: sun20i: ask for the clock's rate without holding a spinlock
+
+birdOS. The driver came with ROCKNIX's 0008-sun20i-add-pwm-driver.patch and is
+not in Linux.
+
+apply() held a spinlock while clk_get_rate() waited for the clock tree's mutex.
+Whenever another processor was changing a clock just then, as each step of the
+CPU's speed does, the program that wrote the brightness slept with the lock held:
+"BUG: scheduling while atomic", and it went on with a preemption count of -1
+until its next sleep. On C, with build 20, writing the brightness as fast as
+possible restarted the handheld within seconds (no kernel message survived, so
+that this is the way it died is a conclusion). One dimming in six starts of
+build 21 showed the message, and A's log of 2026-12-23 has it from the controls program.
+
+The PWM core already holds the chip's mutex around every apply() and get_state()
+(pwmchip_lock, as this chip is not marked atomic), so the lock guarded nothing.
+--- a/drivers/pwm/pwm-sun20i.c
++++ b/drivers/pwm/pwm-sun20i.c
+@@ -19,7 +19,6 @@
+ #include <linux/pwm.h>
+ #include <linux/reset.h>
+ #include <linux/slab.h>
+-#include <linux/spinlock.h>
+ #include <linux/time.h>
+ 
+ // SoC specific offsets
+@@ -83,7 +82,6 @@
+ 	struct clk *clk_apb;
+ 	struct reset_control *rst;
+ 	void __iomem *base;
+-	spinlock_t ctrl_lock;
+ 	const struct sun20i_pwm_data *data;
+ 
+ 	unsigned int clk_src[(SUN20I_PWM_CHANNELS_MAX + 1) / 2];
+@@ -224,8 +222,6 @@
+ 	struct sun20i_pwm_chip *sun20i_chip = to_sun20i_pwm_chip(chip);
+ 	u64 clk_rate;
+ 	u32 ctrl;
+-
+-	spin_lock(&sun20i_chip->ctrl_lock);
+ 
+ 	// Period and Duty cycle
+ 	if (state->duty_cycle != pwm->state.duty_cycle || state->period != pwm->state.period) {
+@@ -268,11 +264,9 @@
+ 	if (state->enabled != pwm->state.enabled)
+ 		sun20i_pwm_enable_channel(sun20i_chip, pwm, state->enabled);
+ 
+-	spin_unlock(&sun20i_chip->ctrl_lock);
+ 	return 0;
+ 
+ err:
+-	spin_unlock(&sun20i_chip->ctrl_lock);
+ 	return -EINVAL;
+ }
+ 
+@@ -389,8 +383,6 @@
+ 
+ 	chip->ops = &sun20i_pwm_ops;
+ 
+-	spin_lock_init(&sun20i_chip->ctrl_lock);
+-
+ 	ret = pwmchip_add(chip);
+ 	if (ret < 0) {
+ 		reset_control_assert(sun20i_chip->rst);

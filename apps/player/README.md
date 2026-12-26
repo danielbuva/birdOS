@@ -34,24 +34,27 @@ buttons as late as the core allows (`bird-pace.h`), `log` writes every message, 
   `bird-gain release` makes it let go, and the player opens the chip. The next program that plays gets it back. An alarm and
   a sleep tell the player to let go first (`BIRD_SOUND_AWAY`), or the alarm would be silent.
   A sound service that starts again during a game waits until the player lets go (a lock on `/run/bird-player.sound`).
-- **ALL SETTINGS** in the in-game menu, and Menu + X, save this moment, start RetroArch and go on there.
+- **ALL SETTINGS** in the in-game menu, and Menu + X, save this moment, start RetroArch and go on there, with its menu open
+  (`BIRD_ALL_SETTINGS`, [`bird-menu.h`](../../tools/system/bird-menu.h)).
+- **A pad, a headset or a TV that comes during a game** does the same without the menu. The kernel's own messages say so: one look
+  a picture that finds nothing. A size chosen under PERFORMANCE goes there too, because the display counts what RetroArch does.
+- **A bezel** is drawn once into the black around the picture, by the drawing half of [`bird-frame.h`](../../tools/system/bird-frame.h).
+  After the first two pictures it costs nothing, and it needs no plane of the display engine. **Zoom** draws a part of the picture larger.
+- What somebody chose for one game (a bezel, the performance display) counts for that game, read by the same code as in RetroArch.
 
 ## What it lacks
 
 These start RetroArch instead, by themselves:
 
-- rewind, run-ahead, smoothing, shaders, filters, bezels, scanlines, zoom, whole-number scaling, rotation, frames per second
+- rewind, run-ahead, smoothing, shaders, filters, scanlines, LCD grid, whole-number scaling, rotation, frames per second
 - achievements, clips, netplay, kept songs, the performance display, the last-time film
 - a TV, Bluetooth, USB sound, a second pad, own shortcuts or button settings
 - settings or buttons of its own for this game, folder or core, `.7z` files, a `.zip` with several games
 
 These are missing or different in play:
 
-- The in-game menu has no rows for ZOOM and PERFORMANCE, and Menu + R3 does nothing.
-- A bezel or a performance display chosen for one game sends every game to RetroArch: only the file is looked for, not its lines.
-- A pad or headset that connects after the start is not used until the next one. Headphones in the socket work.
-- All settings are a restart away: about as long as a RetroArch start, and only with automatic saving on. RetroArch's
-  menu then has to be opened again. Cheats are there only.
+- All settings, and what is connected during a game, are a restart away: about as long as a RetroArch start, and only with
+  automatic saving on. Cheats are there only.
 - The sound chip belongs to the game: the menu's own sounds, or a second program's, wait until it ends.
 - RetroArch's own play-time log and history are not written. birdOS keeps its own.
 - The processor draws each picture, 1.4 MB, where RetroArch uses the GPU. What that costs in battery is not known.

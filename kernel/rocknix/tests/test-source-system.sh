@@ -228,6 +228,10 @@ EOF
     cc -std=c11 -Wall -Wextra -Werror -I. "$OLDPWD/$dir/check-codec.c" -o check-codec
     ./check-codec
 )
+# Setting the brightness must not sleep inside a spinlock: the PWM core's mutex is enough.
+grep -Fq 'recipe_patch "$recipe/h700-pwm-lock.patch" -p1 --fuzz=0' "$dir/kernel.sh"
+test "$(grep -c '^-.*spin' "$dir/h700-pwm-lock.patch")" = 6
+! grep '^+.*spin' "$dir/h700-pwm-lock.patch"
 # The sound engine's position must be right at a block's end, where Linux 7.0.11's is not.
 (
     cd "$BIRD_SOURCE_DIR"
