@@ -16,6 +16,7 @@ grep -q 'menu left\|frame .* 12-recent' "$TMP/log"
 [ -s "$TMP/out/06-add-to.png" ]
 # The PS3's order of columns: right of Play stands Recent, so A there opens a game.
 printf '1500 r\n900 a\n1500 p after\n' >"$TMP/script"
-python3 -B "$ROOT/tools/look/demo.py" xmbird "$TMP/order" "$TMP/script" >"$TMP/order.log" 2>&1 || true
+python3 -B "$ROOT/tools/look/demo.py" xmbird "$TMP/order" "$TMP/script" >"$TMP/order.log" 2>&1 ||
+	{ tail -5 "$TMP/order.log"; exit 1; }
 grep -q 'menu left with 10' "$TMP/order.log" || { tail -5 "$TMP/order.log"; echo "xmbird: Recent is not right of Play"; exit 1; }
 echo "xmbird: ok"
