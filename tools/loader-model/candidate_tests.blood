@@ -80,9 +80,10 @@ test "finding 16 trial with ordinary Linux probe" {
 // What the other tests leave out, because it is by design or because it is the updater's.
 test "limit, the last try fails" { split("the last try fails", .{ last_try_fails: true }, true) }
 test "limit, the last try fails, switched off and on" { split("the last try fails, switched off and on", .{ last_try_fails: true, person_helps: true }, false) }
-test "limit, the spare is rewritten" { split("the spare is rewritten", .{ kept: FINE, spare_rewritten: true, damaged_restarts: true, max_cuts: 0u8 }, true) }
+test "spare, a damaged build after going back" { split("damaged after going back", .{ kept: FINE, spare_rewritten: true, damaged_restarts: true, max_cuts: 0u8 }, false) }
+test "spare, a damaged build after going back, before d90d8a0dd" { split("damaged after going back, before", .{ kept: FINE, spare_rewritten: true, spare_forgets_return: true, damaged_restarts: true, max_cuts: 0u8 }, true) }
 
-// The rule for the spare that the updater is to follow. OLD to NEW and back, then OLD breaks: who starts?
+// The updater's spare. OLD to NEW and back, then OLD breaks: who starts?
 fn back_and_broken(m: Split) -> u8 {
     let s = initial(FINE, FINE, NO_START)
     for i: u8 in 0u8..3u8 { s = updates(m, s) }
@@ -105,18 +106,15 @@ fn taken_and_broken(m: Split) -> u8 {
     for i: u8 in 0u8..120u8 { if s.at != X_RUNS { s = goes_on(m, s) } }
     if s.at == X_RUNS && s.main == B_NEW { s.build } else { B_NONE }
 }
-test "spare, today" {
-    let m: Split = .{ spare_rewritten: true }
+test "spare, before d90d8a0dd" {
+    let m: Split = .{ spare_rewritten: true, spare_forgets_return: true }
     assert back_and_broken(m) == B_NONE && taken_and_broken(m) == B_OLD
 }
-test "spare, wanted" {
-    let m: Split = .{ spare_ahead: true }
+test "spare, today" {
+    let m: Split = .{ spare_rewritten: true }
     assert back_and_broken(m) == B_NEW && taken_and_broken(m) == B_OLD
 }
-test "spare, wanted, but in promote" {
-    let m: Split = .{ spare_ahead: true, spare_in_promote: true }
-    assert back_and_broken(m) == B_NEW && taken_and_broken(m) == B_NONE
-}
+test "spare, always one that ran" { split("the spare ran", .{ spare_rewritten: true }, false) }
 
 // Controls. Check specific intermediate results, including the byte saved before c(1).
 test "control five intact marks after consecutive stalls" {

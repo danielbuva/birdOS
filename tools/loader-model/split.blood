@@ -112,6 +112,7 @@ pub struct X {
     pub fresh: bool,       // ignore the incoming byte, including its marks, for NEW or AFTER
     pub uncounted: bool,   // initial count store was attempted and did not stick
     pub spare: u8,         // the build that spare.conf names. B_KEPT: the one that the test gives
+    pub proven: bool,      // NEW has run: only then may it be the spare
     pub dirty: bool,       // caller continued after a BROKEN return
     pub spared: bool,      // it had its turn, and since then nothing ran or gave up, and U-Boot reached no Linux
     pub starts: u8,        // since a build last ran
@@ -190,10 +191,8 @@ pub struct Split {
     /// keep_spare replaces the spare with the build that extlinux.conf names, or a power cut there leaves none.
     /// Keeping a new build takes the spare away. False: the spare stays the one that the test gives.
     pub spare_rewritten: bool = false,
-    /// Wanted: the build that runs, if extlinux.conf names it, goes into spare.conf before a new build is put in
-    /// place and before going back. In promote() that would be too late, the new build runs there.
-    pub spare_ahead: bool = false,
-    pub spare_in_promote: bool = false,
+    /// The updater before d90d8a0dd: going back leaves the spare alone, which names the build that is gone back to.
+    pub spare_forgets_return: bool = false,
     /// The clock chip keeps no word at all.
     pub dead_clock: bool = false,
     pub tries_unwatched: bool = true,
@@ -795,6 +794,7 @@ pub fn goes_on(m: Split, s: X) -> X {
             t = store_count(m, t, 0u8)
             t.spared = false // the chain ends here, and not only when the selectors are settled
         }
+        if m.spare_rewritten && s.build == B_NEW { t.proven = true }
         t.at = X_SETTLE
         return t
     }
@@ -810,7 +810,6 @@ pub fn goes_on(m: Split, s: X) -> X {
         return t
     }
     if s.at == X_PUBLISH {
-        if m.spare_in_promote { t = keep_running(t) }
         // Failure still passes through finally for a sampled TRIED, leaving T unchanged.
         if m.promotion_fails { return runs(m, s) }
         if !m.proven_first { t.second = s.build }
@@ -873,16 +872,15 @@ pub fn goes_on(m: Split, s: X) -> X {
     t
 }
 
-/// The rule for the spare: only the build that runs and that extlinux.conf names, else none.
-fn keep_running(s: X) -> X {
-    let t = s
-    t.spare = if s.build == s.main { s.main } else { B_KEPT }
-    t.kept = NO_START
-    t
-}
-
+/// offline.py:revert_build. spare_for_going_back removes the spare and names the build that runs, if extlinux.conf
+/// does. Without a second selector no loader reads one. The second selector then names the build that runs, too.
 pub fn goes_back(m: Split, s: X) -> X {
-    let t = if m.spare_ahead { keep_running(s) } else { s }
+    let t = s
+    if m.spare_rewritten && !m.spare_forgets_return {
+        let good = s.second != B_NONE && s.build == s.main && promised(m, s) && !m.spare_write_fails
+        t.spare = if good { s.build } else { B_KEPT }
+        t.kept = NO_START
+    }
     if s.second != B_NONE {
         t.second = if m.second_runs { s.build } else { B_OLD }
     }
@@ -892,7 +890,7 @@ pub fn goes_back(m: Split, s: X) -> X {
 
 /// One step of the update, on the running OLD.
 pub fn updates(m: Split, s: X) -> X {
-    let t = if m.spare_ahead && s.todo == 1u8 { keep_running(s) } else { s }
+    let t = s
     t.todo = s.todo + 1u8
     if s.todo == 0u8 { t.written = true }
     if m.direct_install {
@@ -978,7 +976,7 @@ pub fn initial(old: u8, new: u8, spare: u8) -> X {
     X { at: X_RUNS, old, new, kept: spare, written: false, old_there: true, main: B_OLD, second: B_NONE,
         count: 0u8, reading: 0u8, begun: 0u8, trial: T_NO, wake: false, session: false, build: B_OLD, before: 0u8,
         watched: false, will_watch: false, from_start: false, ram: false, card_same: true, slept: B_NONE, todo: 0u8,
-        without: kept(NEXT_START), which: 0u8, on_trial: false, fresh: false, uncounted: false, spare: B_KEPT,
+        without: kept(NEXT_START), which: 0u8, on_trial: false, fresh: false, uncounted: false, spare: B_KEPT, proven: false,
         dirty: false, spared: false, lights: 0u8, starts: 0u8, glitch: false, cuts: 0u8 }
 }
 
@@ -1101,7 +1099,7 @@ impl verify.Model<X, Y> for Split {
         }
         if a.does == UPDATES { return .Some(updates(m, s)) }
         if a.does == KEEPS {
-            if m.spare_rewritten || m.spare_ahead { // drop_spare, before any build is deleted
+            if m.spare_rewritten { // drop_spare, before any build is deleted
                 t.spare = B_KEPT
                 t.kept = NO_START
             }
@@ -1140,6 +1138,7 @@ impl verify.Model<X, Y> for Split {
     }
 
     fn check(m: Self, s: X, mut broken: Vec<verify.FailureId>) {
+        if s.spare == B_NEW && !s.proven { broken.push(rule("spare never ran", move "the spare names a build that has never run")) }
         if s.dirty && s.at == X_COPY { broken.push(rule("broken-reuse", move "the controller is reused after an uncounted BROKEN")) }
         if s.at == X_UNCLAIMED { broken.push(rule("trial-watchdog", move "the tried watchdog has no stop request")) }
         if m.pending_new && s.at == X_START && s.build == B_NEW && !s.on_trial { broken.push(rule("unarmed", move "pending NEW starts without a live trial")) }
