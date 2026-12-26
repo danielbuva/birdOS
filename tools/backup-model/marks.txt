@@ -1,0 +1,13 @@
+8df771de6c13928d  tools/apps/sync/sync_spare.py:states
+c08bff21c3d13f9f  tools/apps/sync/sync_spare.py:stale
+c211e9f654aeb39e  tools/apps/sync/sync_spare.py:state_places
+27157ff2ac20251f  tools/apps/sync/sync_spare.py:back_up_states
+4d9d4b3ce01681e7  tools/apps/sync/sync_spare.py:write_on_card
+3ec7740bf670b498  tools/apps/sync/sync_spare.py:missing_states
+23ba058827359ca6  tools/apps/sync/sync_spare.py:bring_states
+c89fac9d849a3be9  tools/apps/sync/sync_engine.py:write_new
+73ecc8f2c5853ee1  tools/apps/sync/sync_engine.py:sync_dir
+df78b2ff04cbfc7a  apps/backup/backup_app.py:after
+4e1282db2f73f3e5  apps/backup/backup_app.py:bring
+7d01301d5636f8c8  tools/apps/sync/sync_screen.py:sync
+e4d04a01fe2b4ffa  tools/apps/sync/sync_screen.py:report

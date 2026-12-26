@@ -121,6 +121,12 @@ MODELS = {
         PROVISION + "handheld.py": ("p", "settle missing_parts apply part detached let_go"),
         "launcher/bird-rescue.c": ("f", "packs_to_keep"),
     },
+    "tools/backup-model": {
+        "tools/apps/sync/sync_spare.py": ("p", "states stale state_places back_up_states write_on_card missing_states bring_states"),
+        "tools/apps/sync/sync_engine.py": ("p", "write_new sync_dir"),
+        "apps/backup/backup_app.py": ("p", "after bring"),
+        "tools/apps/sync/sync_screen.py": ("p", "sync report"),
+    },
     "tools/kernel-split/model": {
         "docs/KERNEL_SPLIT.md": ("h", ["The changed design"]),
         "tools/system/kernel-split.patch": ("a", ""),

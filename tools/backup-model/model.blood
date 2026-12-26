@@ -1,0 +1,173 @@
+// SPDX-License-Identifier: GPL-2.0-or-later
+namespace backup
+
+pub const LIST: u8 = 0u8
+pub const READ: u8 = 1u8
+pub const TEMP: u8 = 2u8
+pub const CHECKED: u8 = 3u8
+pub const VISIBLE: u8 = 4u8
+pub const DONE: u8 = 5u8
+pub const HALT: u8 = 6u8
+pub const OFFER: u8 = 7u8
+pub const RESTORED: u8 = 8u8
+
+@derive(Eq, Ord, Hash, Copy)
+pub struct S {
+    pub phase: u8,
+    /// The named file on the second card. 0 absent, 1 old, 2 current, 3 damaged.
+    pub copy: u8,
+    pub stage: u8,
+    /// Same size, dates no more than two seconds apart.
+    pub close_date: bool,
+    pub retried: bool,
+    /// A live state restored by the user before answering the question is version 4.
+    pub local: u8,
+    pub lost: bool,
+}
+
+@derive(Eq, Ord, Hash, Copy)
+pub enum A {
+    Compare,
+    Copy,
+    BadWrite,
+    Verify,
+    Replace,
+    Sync,
+    Rollback,
+    Stop,
+    Retry,
+    Missing,
+    Returns,
+    Bring,
+}
+
+@derive(Copy)
+pub struct Rules {
+    /// Proposed check of bytes when metadata cannot distinguish the files.
+    pub compare: bool = false,
+    /// Include a changed file with the same size and a nearby date.
+    pub near: bool = true,
+    /// write_on_card verifies the temporary before replacing.
+    pub readback: bool = true,
+    /// bring_states looks again after the question.
+    pub missing: bool = true,
+}
+
+impl verify.Named<A> for Rules {
+    fn action_name(_m: Self, a: A) -> str {
+        match (a) {
+            A.Compare => "list both folders and choose states to copy",
+            A.Copy => "room available, stable source, write and sync the temporary",
+            A.BadWrite => "temporary reads back different bytes",
+            A.Verify => "read back the temporary",
+            A.Replace => "replace the backup name",
+            A.Sync => "sync its folder and finish",
+            A.Rollback => "power cut before folder sync loses the rename",
+            A.Stop => "card full or removed, failure, kill or cut retaining the visible names",
+            A.Retry => "try again with the same card",
+            A.Missing => "the first card is replaced, list states missing here",
+            A.Returns => "a state is present again before confirmation",
+            A.Bring => "confirm, check the destination and bring back an absent state",
+        }
+    }
+}
+
+impl verify.Model<S, A> for Rules {
+    fn init(m: Self, mut out: Vec<S>) {
+        out.push(S { phase: LIST, copy: 0u8, stage: 0u8, close_date: false, retried: false, local: 2u8, lost: false })
+        out.push(S { phase: LIST, copy: 1u8, stage: 0u8, close_date: false, retried: false, local: 2u8, lost: false })
+        if m.near {
+            out.push(S { phase: LIST, copy: 1u8, stage: 0u8, close_date: true, retried: false, local: 2u8, lost: false })
+        }
+    }
+
+    fn actions(_m: Self, s: S, mut out: Vec<A>) {
+        if s.phase == LIST { out.push(A.Compare) }
+        if s.phase == READ {
+            out.push(A.Copy)
+            out.push(A.BadWrite)
+        }
+        if s.phase == TEMP { out.push(A.Verify) }
+        if s.phase == CHECKED { out.push(A.Replace) }
+        if s.phase == VISIBLE {
+            out.push(A.Sync)
+            out.push(A.Rollback)
+        }
+        if s.phase < DONE { out.push(A.Stop) }
+        if s.phase == HALT && !s.retried { out.push(A.Retry) }
+        if s.phase == DONE { out.push(A.Missing) }
+        if s.phase == OFFER {
+            if s.local == 0u8 { out.push(A.Returns) }
+            out.push(A.Bring)
+            out.push(A.Stop)
+        }
+    }
+
+    fn step(m: Self, s: S, a: A) -> Option<S> {
+        let t = s
+        match (a) {
+            A.Compare => {
+                if s.copy == 2u8 || (s.copy == 1u8 && s.close_date && !m.compare) {
+                    t.phase = DONE
+                } else { t.phase = READ }
+            },
+            A.Copy => {
+                t.stage = s.local
+                t.phase = TEMP
+            },
+            A.BadWrite => {
+                t.stage = 3u8
+                t.phase = TEMP
+            },
+            A.Verify => {
+                t.phase = if m.readback && s.stage != s.local { HALT } else { CHECKED }
+            },
+            A.Replace => {
+                t.stage = s.copy
+                t.copy = s.stage
+                t.phase = VISIBLE
+            },
+            A.Sync => {
+                t.phase = DONE
+            },
+            A.Rollback => {
+                t.copy = s.stage
+                t.phase = HALT
+            },
+            A.Stop => {
+                t.phase = HALT
+                if s.phase == OFFER { t.retried = true }
+            },
+            A.Retry => {
+                t.retried = true
+                t.stage = 0u8
+                t.phase = LIST
+            },
+            A.Missing => {
+                t.local = 0u8
+                t.phase = OFFER
+            },
+            A.Returns => {
+                t.local = 4u8
+            },
+            A.Bring => {
+                if !m.missing || s.local == 0u8 {
+                    t.lost = s.local != 0u8
+                    t.local = s.copy
+                }
+                t.phase = RESTORED
+            },
+        }
+        Option.Some { value: t }
+    }
+
+    fn check(_m: Self, s: S, mut broken: Vec<verify.FailureId>) {
+        if s.copy == 3u8 { broken.push(rule("damaged", move "a bad copy took the backup name")) }
+        if s.phase == DONE && s.copy != 2u8 { broken.push(rule("stale", move "the stable changed state was silently skipped")) }
+        if s.lost { broken.push(rule("overwrite", move "restore replaced a state already here")) }
+    }
+}
+
+pub fn rule(id: str, move what: str) -> verify.FailureId {
+    verify.FailureId.invariant(id, verify.FailureKind.Custom(what))
+}
