@@ -17,7 +17,9 @@
 #include <sys/mman.h>
 #include <time.h>
 #include "bird-pace.h"
+#include "bird-zoom.h"
 #include "play-core.h"
+#include "play-fit.h"
 
 #ifndef PLAY_CARD
 #define PLAY_CARD "/dev/dri/card1"
@@ -42,8 +44,13 @@ static struct {
     double ratio;                       /* 0: the core's own */
     unsigned shape, w, h;
     float aspect;
-    int x, y, vw, vh;
+    int x, y, vw, vh;                   /* zoomed it can be larger than the panel */
+    int left, top, right, bottom;       /* the part of that which is on it */
     uint16_t column[SCREEN_MOST];
+    struct bird_zoom zoom;
+    int zoomed;                         /* what the numbers above were made for: level, right, up */
+    uint32_t *around;                   /* a bezel, the size of the panel. Made once for a place */
+    struct bird_view around_for;
     /* one or two lines of text over it */
     int say_w, say_h;
     int64_t say_until;
@@ -223,6 +230,35 @@ static bool screen_open(int pictures)
 
 /* ---- Drawing ---- */
 
+/* The bezel somebody chose (docs/PICTURE_FRAMES.md), into the black around the picture.
+ * RetroArch has the display engine lay it over the game. Here it is part of the picture
+ * and costs nothing after the first ones. */
+static void around(void)
+{
+    const struct bird_view v = { screen.x, screen.y, screen.vw, screen.vh, (int)screen.width, (int)screen.height, 1, 1 };
+    const size_t pixels = (size_t)screen.width * screen.height;
+    if (screen.around && !memcmp(&v, &screen.around_for, sizeof(v)))
+        return;
+    char folder[64], title[512];
+    uint16_t *drawn = malloc(pixels * 2);
+    if (!screen.around)
+        screen.around = malloc(pixels * 4);
+    if (!drawn || !screen.around || !bird_frame_title(play_content, folder, sizeof(folder), title, sizeof(title))) {
+        free(drawn);
+        free(screen.around);
+        screen.around = NULL;
+        fit.frame = 0;
+        return;
+    }
+    bird_frame_draw(drawn, screen.width, &v, fit.frame, BIRD_EFFECT_NONE, bird_frame_tint(folder), &(struct bird_box){0});
+    for (size_t i = 0; i < pixels; i++) {       /* four bits a colour, already darkened by its alpha */
+        const uint32_t c = drawn[i];
+        screen.around[i] = ((c >> 12) << 16 | (c >> 8 & 15) << 8 | (c >> 4 & 15)) * 17;
+    }
+    screen.around_for = v;
+    free(drawn);
+}
+
 /* RetroArch's video_viewport_get_scaled_aspect2(), counted from the bottom as GL does,
  * so that every pixel lies where it lies there. */
 static void shape(unsigned w, unsigned h)
@@ -233,7 +269,8 @@ static void shape(unsigned w, unsigned h)
                  (float)g->base_width / (g->base_height ? g->base_height : 1);
     if (screen.ratio < 0)
         want = full;
-    if (w == screen.w && h == screen.h && want == screen.aspect && screen.shape)
+    const int zoomed = screen.zoom.level * 256 + (screen.zoom.right + 8) * 16 + screen.zoom.up + 8;
+    if (w == screen.w && h == screen.h && want == screen.aspect && zoomed == screen.zoomed && screen.shape)
         return;
     int x = 0, y = 0, vw = (int)screen.width, vh = (int)screen.height;
     if (fabsf(full - want) < 0.0001f)
@@ -247,16 +284,28 @@ static void shape(unsigned w, unsigned h)
         y = (int)roundf(vh * (0.5f - delta));
         vh = (int)roundf(2.0f * vh * delta);
     }
+    unsigned width = (unsigned)vw, height = (unsigned)vh;
+    bird_zoom_place(&screen.zoom, &x, &y, &width, &height, screen.width, screen.height, false);
+    y = (int)screen.height - y - (int)height;
+    vw = (int)width;
+    vh = (int)height;
+    /* A console that only changes how fine its picture is leaves the rest of the panel alone. */
+    if (!screen.shape || x != screen.x || y != screen.y || vw != screen.vw || vh != screen.vh)
+        screen.shape++;
     screen.w = w;
     screen.h = h;
     screen.aspect = want;
+    screen.zoomed = zoomed;
     screen.x = x;
-    screen.y = (int)screen.height - y - vh;
+    screen.y = y;
     screen.vw = vw;
     screen.vh = vh;
-    screen.shape++;
-    for (int i = 0; i < vw; i++)
-        screen.column[i] = (uint16_t)((2 * i + 1) * (uint64_t)w / (2 * (unsigned)vw));
+    screen.left = x > 0 ? x : 0;
+    screen.top = y > 0 ? y : 0;
+    screen.right = x + vw < (int)screen.width ? x + vw : (int)screen.width;
+    screen.bottom = y + vh < (int)screen.height ? y + vh : (int)screen.height;
+    for (int i = screen.left; i < screen.right; i++)
+        screen.column[i] = (uint16_t)((2 * (i - x) + 1) * (uint64_t)w / (2 * (unsigned)vw));
 }
 
 static void row_pixels(uint32_t *to, const uint8_t *from, unsigned w, enum retro_pixel_format format)
@@ -286,19 +335,25 @@ static void draw(struct picture *p, const uint8_t *frame, unsigned w, unsigned h
         return;
     shape(w, h);
     if (p->shape != screen.shape) {
-        memset(p->map, 0, p->bytes);
+        if (fit.frame && !screen.zoom.level)
+            around();
+        if (fit.frame && !screen.zoom.level)    /* around() had the memory for it */
+            for (unsigned y = 0; y < screen.height; y++)
+                memcpy(p->map + (size_t)y * screen.pitch, screen.around + (size_t)y * screen.width, screen.width * 4);
+        else
+            memset(p->map, 0, p->bytes);
         p->shape = screen.shape;
     }
-    uint8_t *to = p->map + (size_t)screen.y * screen.pitch + screen.x * 4;
-    for (int y = 0; y < screen.vh; y++, to += screen.pitch) {
-        unsigned from = (unsigned)((2 * y + 1) * (uint64_t)h / (2 * (unsigned)screen.vh));
+    uint8_t *to = p->map + (size_t)screen.top * screen.pitch + screen.left * 4;
+    for (int y = screen.top; y < screen.bottom; y++, to += screen.pitch) {
+        unsigned from = (unsigned)((2 * (y - screen.y) + 1) * (uint64_t)h / (2 * (unsigned)screen.vh));
         if (from != last) {
             row_pixels(line, frame + from * pitch, w, format);
-            for (int x = 0; x < screen.vw; x++)
+            for (int x = screen.left; x < screen.right; x++)
                 row[x] = line[screen.column[x]];
             last = from;
         }
-        memcpy(to, row, (size_t)screen.vw * 4);
+        memcpy(to, row + screen.left, (size_t)(screen.right - screen.left) * 4);
     }
     if (screen.say_until) {
         if (now_ns(CLOCK_MONOTONIC) > screen.say_until)
