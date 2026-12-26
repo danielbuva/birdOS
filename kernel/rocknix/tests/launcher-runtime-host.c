@@ -3075,6 +3075,64 @@ static int check_search_order(void) {
     return check(row == search_count, "Search included an extra game");
 }
 
+/* Compare each possible random draw and both search passes with asking
+ * about every game individually, including games starred both ways. */
+static int run_kid_lists(void) {
+    struct catalog_view saved = catalog;
+    static u32 offsets[CATALOG_ENTRY_CAPACITY];
+    static u8 systems[CATALOG_ENTRY_CAPACITY];
+    u32 firsts[CATALOG_SYSTEM_CAPACITY], counts[CATALOG_SYSTEM_CAPACITY];
+    u32 lock = menu_lock, seed = 271U;
+    int ok = 1;
+    catalog.pool = "AB\0BA\0XA\0";
+    catalog.entry_name_offsets = offsets;
+    catalog.entry_systems = systems;
+    catalog.system_firsts = firsts;
+    catalog.system_counts = counts;
+    menu_lock = MENU_LOCK_KIDS;
+    for (u32 trial = 0; trial <= 32U && ok; trial++) {
+        clear_favorites();
+        catalog.system_count = trial == 32U ? 256U : trial * 8U + 1U;
+        catalog.entry_count = 0U;
+        for (u32 s = 0; s < catalog.system_count; s++) {
+            seed = seed * 1664525U + 1013904223U;
+            firsts[s] = catalog.entry_count;
+            counts[s] = trial == 32U ? 256U : (seed >> 27) % 7U;
+            for (u32 i = 0; i < counts[s]; i++) {
+                u32 game = catalog.entry_count++;
+                offsets[game] = (game % 3U) * 3U;
+                systems[game] = (u8)s;
+                seed = seed * 1664525U + 1013904223U;
+                if (trial && (trial == 32U ? game % 257U == 0U : (seed >> 29) < 3U))
+                    set_favorite(game, 1);
+            }
+        }
+        set_item_favorite(ITEM_NODE | MENU_NODE_FAVORITES, 1);
+        for (u32 s = catalog.system_count; s--;) {
+            seed = seed * 1664525U + 1013904223U;
+            if (trial == 32U ? s == 255U : trial % 3U && seed >> 31)
+                set_item_favorite(ITEM_SYSTEM | s, 1);
+        }
+        u32 expected = 0U;
+        for (u32 i = 0U; i < catalog.entry_count && ok; i++)
+            if (kid_may_play(i))
+                ok &= check(kid_game_at(expected++) == i, "Kids random draw changed catalog order");
+        ok &= check(kid_game_at(ITEM_NONE) == expected && kid_game_at(expected) == ITEM_NONE,
+                    "Kids random draw repeated a star or included an extra game");
+        search_open();
+        search_type(0U);
+        ok &= check(search_count == expected, "Kids search and random draw disagree");
+        ok &= check_search_order();
+        search_type(1U);
+        ok &= check_search_order();
+    }
+    menu_lock = lock;
+    catalog = saved;
+    clear_favorites();
+    search_open();
+    return ok;
+}
+
 static int run_search_libraries(void) {
     struct catalog_view saved = catalog;
     static u32 offsets[CATALOG_ENTRY_CAPACITY];
@@ -3127,7 +3185,8 @@ static int run_search_libraries(void) {
 }
 
 static int run_search_tests(void) {
-    int ok = run_search_libraries();
+    int ok = run_kid_lists();
+    ok &= run_search_libraries();
     setup_main_view();
     setup_test_framebuffer(1U, fake_framebuffer);
     pending_launch.kind = PENDING_LAUNCH_NONE;

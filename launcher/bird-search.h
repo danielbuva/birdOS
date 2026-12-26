@@ -75,6 +75,54 @@ static __attribute__((noinline, minsize)) int kid_may_play(u32 game) {
            is_item_favorite(ITEM_SYSTEM | catalog_entry_system(game));
 }
 
+/* Kids can pick a favorite game or any game in a favorite system.
+ * Merge the two in catalog order, skipping individual stars inside
+ * those systems. Search and Random must offer the same games. */
+struct kid_list {
+    u64 systems[CATALOG_SYSTEM_CAPACITY / 64U];
+    u32 word, favorite;
+};
+
+static __attribute__((noinline, minsize)) void kid_begin(struct kid_list *list) {
+    list->word = list->favorite = 0U;
+    for (u32 i = 0; i < CATALOG_SYSTEM_CAPACITY / 64U; i++) list->systems[i] = 0U;
+    for (u32 i = 0; i < favorite_place_count; i++) {
+        u32 s = favorite_places[i] - ITEM_SYSTEM;
+        if (s < catalog.system_count) list->systems[s >> 6] |= 1UL << (s & 63U);
+    }
+}
+
+/* The next group is either a slice of favorite_indices or a whole
+ * system starting at first. A zero count means the list is exhausted. */
+static __attribute__((noinline, minsize)) u32 kid_next(
+    struct kid_list *list, const u16 **indices, u32 *first) {
+    u32 at = list->favorite;
+    while (list->word < CATALOG_SYSTEM_CAPACITY / 64U) {
+        u64 *bits = &list->systems[list->word];
+        if (!*bits) {
+            list->word++;
+            continue;
+        }
+        u32 s = list->word * 64U + (u32)__builtin_ctzl(*bits);
+        *first = catalog_system_first(s);
+        if (at < favorite_count && favorite_indices[at] < *first) {
+            *indices = favorite_indices + at;
+            list->favorite = game_index_lower_bound(favorite_indices, favorite_count, *first);
+            return list->favorite - at;
+        }
+        *bits &= *bits - 1U;
+        u32 count = catalog_system_entry_count(s);
+        if (!count) continue;
+        if (at < favorite_count && favorite_indices[at] < *first + count)
+            list->favorite = game_index_lower_bound(favorite_indices, favorite_count, *first + count);
+        *indices = 0;
+        return count;
+    }
+    *indices = favorite_indices + at;
+    list->favorite = favorite_count;
+    return favorite_count - at;
+}
+
 /* Each of the three groups is sorted by game number. Keep its end so the
  * highlighted game can be found again after the catalog changes. */
 static u32 search_end[3];
@@ -87,18 +135,29 @@ static __attribute__((noinline, minsize)) void search_filter(int narrower) {
     static u64 hits[CATALOG_ENTRY_CAPACITY / 64U][3];
     static u64 used[3][CATALOG_ENTRY_CAPACITY / 4096U];
     struct search_pattern p;
+    struct kid_list kids;
+    int restricted = menu_lock == MENU_LOCK_KIDS;
     u32 count = narrower ? search_count : catalog.entry_count;
     search_count = 0U;
     if (!search_length || !count) return;
     search_prepare(&p);
-    for (u32 i = 0U; i < count; i++) {
-        u32 game = narrower ? search_result[i] : i;
-        if (menu_lock == MENU_LOCK_KIDS && !kid_may_play(game)) continue;
-        u32 rank = search_rank(catalog_entry_name(game), &p);
-        if (rank == 3U) continue;
-        hits[game >> 6][rank] |= 1UL << (game & 63U);
-        used[rank][game >> 12] |= 1UL << ((game >> 6) & 63U);
-    }
+    const u16 *indices = narrower ? search_result : 0;
+    u32 first = 0U;
+    if (restricted) kid_begin(&kids);
+    do {
+        if (restricted && !narrower) count = kid_next(&kids, &indices, &first);
+        for (u32 i = 0U; i < count; i++) {
+            u32 game = indices ? indices[i] : first + i;
+            if (restricted && narrower) {
+                u32 s = catalog_entry_system(game);
+                if (!(kids.systems[s >> 6] >> (s & 63U) & 1U) && !is_favorite(game)) continue;
+            }
+            u32 rank = search_rank(catalog_entry_name(game), &p);
+            if (rank == 3U) continue;
+            hits[game >> 6][rank] |= 1UL << (game & 63U);
+            used[rank][game >> 12] |= 1UL << ((game >> 6) & 63U);
+        }
+    } while (restricted && !narrower && count);
     for (u32 rank = 0U; rank < 3U; rank++) {
         for (u32 i = 0U; i < (catalog.entry_count + 4095U) / 4096U; i++) {
             u64 words = used[rank][i];
