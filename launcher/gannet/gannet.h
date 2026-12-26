@@ -667,7 +667,7 @@ static void gn_read_clock(void) {
 }
 
 
-static void gn_mark_fill(int x, int y, int w, int h, u32 colour) { gn_blend(x, y, w, h, colour, 256U); }
+BAR_PUT(gannet_mark_put, gn_blend(x, y, 1, 1, colour, share))
 
 /* The clock and the battery, ending at x. Not redrawn by themselves: nothing
  * wakes for them. */
@@ -699,7 +699,7 @@ static void gn_status(int end, int y, u32 ink, u32 charging) {
         }
         end -= 6;
     }
-    end = draw_bar_marks(gn_mark_fill, end, y - 9, ink);
+    end = draw_bar_smooth(gannet_mark_put, end, y - 9, ink, BAR_BOLD);
     if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH)) end -= 6;
     if (!bar_clock()) return;
     length = append_number(text, 0U, date.hour);

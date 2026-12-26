@@ -810,7 +810,7 @@ static const char *ll_heading(u32 root, u32 level, char *out, u32 size) {
     return ll_case(menu_node_label(view_node()), out, size, 0);
 }
 
-static void ll_mark_fill(int x, int y, int w, int h, u32 colour) { ll_fill(x, y, w, h, colour, 256U); }
+BAR_PUT(lifelist_mark_put, ll_fill(x, y, 1, 1, colour, share))
 
 static void ll_status(void) {
     char text[32];
@@ -825,7 +825,7 @@ static void ll_status(void) {
         (void)ll_text(&ll_note, x, 20, text, tone, 60);
         x -= 14;
     }
-    x = draw_bar_marks(ll_mark_fill, x + 6, 11, LL_FADED) - 14;
+    x = draw_bar_smooth(lifelist_mark_put, x + 6, 11, LL_FADED, BAR_REGULAR) - 14;
     if (ll_loaded) {
         n = ll_date_text(ll_now(), text, 0);
         x -= ll_width(&ll_note, text);

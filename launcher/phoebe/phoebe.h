@@ -556,7 +556,7 @@ static void pb_banner(const char *title, u32 tone) {
     pb_star(182 + w / 2 + 16, 34, 8, tone, 256U);
 }
 
-static void pb_mark_fill(int x, int y, int w, int h, u32 colour) { dp_fill(x, y, w, h, colour, 256U); }
+BAR_PUT(phoebe_mark_put, dp_fill(x, y, 1, 1, colour, share))
 
 static void pb_battery(void) {
     char text[8];
@@ -566,13 +566,13 @@ static void pb_battery(void) {
     if (!shown && !marks) return;
     pb_ribbon((shown ? 644 : 704) - marks, 716, 22, 13, PB_NIGHT, PB_NIGHT, 215U, 1);
     if (!shown) {
-        (void)draw_bar_marks(pb_mark_fill, 706, 13, DP_CREAM);
+        (void)draw_bar_smooth(phoebe_mark_put, 706, 13, DP_CREAM, BAR_REGULAR);
         return;
     }
     length = append_number(text, 0U, (u32)battery_percent);
     text[length++] = '%';
     text[length] = 0;
-    (void)draw_bar_marks(pb_mark_fill, 646, 13, DP_CREAM);
+    (void)draw_bar_smooth(phoebe_mark_put, 646, 13, DP_CREAM, BAR_REGULAR);
     pb_star(658, 22, 6, charging_state == 1 ? 0x8ee08eU : PB_GOLD, 256U);
     (void)dp_text(&dp_small, 704 - dp_width(&dp_small, text), 22, text,
                   charging_state == 1 ? 0x8ee08eU : DP_CREAM, 256U, 60);

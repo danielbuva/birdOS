@@ -799,7 +799,7 @@ static void ink_segment(float ax, float ay, float bx, float by, float r, u32 ton
 
 static void ink_disc(float x, float y, float r, u32 tone) { ink_segment(x, y, x, y, r, tone); }
 
-static void ink_mark_fill(int x, int y, int w, int h, u32 colour) { ink_fill(x, y, x + w, y + h, colour, 256U); }
+BAR_PUT(fantail_mark_put, ink_fill(x, y, x + 1, y + 1, colour, share))
 
 /* The time, the battery and the marks, ending at x, their middle at y. Returns the left end. */
 static int ink_status(int x, int y, u32 tone) {
@@ -838,7 +838,7 @@ static int ink_status(int x, int y, u32 tone) {
             x -= 8;
         }
     }
-    return draw_bar_marks(ink_mark_fill, x - 4, y - 9, tone);
+    return draw_bar_smooth(fantail_mark_put, x - 4, y - 9, tone, BAR_REGULAR);
 }
 
 /* A sheet (search, "Add to" or the Start page) into `to`, INK_W by `height`. */

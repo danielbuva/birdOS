@@ -544,7 +544,7 @@ static void mp_place(u32 i, u32 count) {
 
 /* ---- what stands round every screen ---- */
 
-static void mp_mark_fill(int x, int y, int w, int h, u32 colour) { mp_fill(x, y, w, h, colour); }
+BAR_PUT(magpie_mark_put, mp_dot(x, y, colour, share))
 
 static void mp_battery(void) {
     char text[8];
@@ -554,7 +554,7 @@ static void mp_battery(void) {
         int wide = !!(menu_marks & MARK_WIFI) * 28 + !!(menu_marks & MARK_BLUETOOTH) * 18;
         int end = shown ? 606 : 712;
         mp_box(end - wide - 12, 8, wide + 12, 28, 12, MP_INK, 0U);
-        (void)draw_bar_marks(mp_mark_fill, end - 6, 13, MP_WHITE);
+        (void)draw_bar_smooth(magpie_mark_put, end - 6, 13, MP_WHITE, BAR_BOLD);
     }
     if (!shown) return;
     u32 tone = charging_state == 1 ? 0x7fe0a0U : battery_percent <= 15 ? 0xff8a70U : MP_WHITE;

@@ -732,7 +732,7 @@ static void ln_footer(u32 level) {
     }
 }
 
-static void ln_mark_fill(int x, int y, int w, int h, u32 colour) { ln_fill(x, y, w, h, colour, 256U); }
+BAR_PUT(linnet_mark_put, ln_fill(x, y, 1, 1, colour, share))
 
 static void ln_status(void) {
     char text[16];
@@ -746,7 +746,7 @@ static void ln_status(void) {
         (void)ln_text(&ln_note, x, 54, text, charging_state == 1 ? 0x3f6a1eU : LN_FADED, 60);
         x -= 8;
     }
-    (void)draw_bar_marks(ln_mark_fill, x, 45, LN_FADED);
+    (void)draw_bar_smooth(linnet_mark_put, x, 45, LN_FADED, BAR_REGULAR);
 }
 
 /* The letter the lit row begins with, on a scrap of tape beside the heading. */

@@ -906,6 +906,8 @@ static void xmb_category_row(int cat_q8) {
 }
 
 /* The date, the hour and the battery, top right. */
+BAR_PUT(xmbird_mark_put, { if (x >= 0 && x < XW && y >= 0 && y < XH) xmb_back[(u32)y * XW + x] = xmb_mix(xmb_back[(u32)y * XW + x], colour, share); })
+
 static void xmb_status(void) {
     char text[24];
     struct xmb_date now = xmb_now();
@@ -931,7 +933,7 @@ static void xmb_status(void) {
         }
         x -= 22;
     }
-    x = draw_bar_marks(rectangle, x + 8, y - 9, 0xffffffU) - 8;
+    x = draw_bar_smooth(xmbird_mark_put, x + 8, y - 9, 0xffffffU, BAR_REGULAR) - 8;
     length = append_number(text, 0U, now.month);
     text[length++] = '/';
     length = append_number(text, length, now.day);

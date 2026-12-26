@@ -1313,7 +1313,7 @@ static const char *cr_place(u32 root, char *out, u32 size) {
     return cr_title(menu_node[node].label, out, size);
 }
 
-static void cr_mark_fill(int x, int y, int w, int h, u32 colour) { cr_fill(x, y, x + w, y + h, colour); }
+BAR_PUT(courser_mark_put, cr_dot(x, y, colour, share))
 
 static void cr_draw_bar(u32 root, u32 level) {
     int x = 12, status;
@@ -1360,7 +1360,7 @@ static void cr_draw_bar(u32 root, u32 level) {
             status -= 8;
         }
     }
-    status = draw_bar_marks(cr_mark_fill, status - 2, 13, CWHITE);
+    status = draw_bar_smooth(courser_mark_put, status - 2, 13, CWHITE, BAR_REGULAR);
     if (cr_at_home()) {
 #ifdef BIRD_GOODBYE
         (void)cr_text(&cr_big, x, 22, LOOK_UNSAID(""), CWHITE, 200);

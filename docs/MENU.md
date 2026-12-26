@@ -168,13 +168,16 @@ button and delays none. Written and run on a computer, **on no unit** ([bird-toa
 
 Settings > Appearance > Top bar chooses what the top bar shows: the battery as icon and percent, one of the two, or hidden, and a
 mark for Wi-Fi (while joined) and for Bluetooth (while on). A hidden battery comes back from 15% down. The choices are
-one word each in `Bird/state/bar-battery`, `bar-wifi` and `bar-bluetooth`, read behind the menu once the card is there
+one word each in `Bird/state/bar-battery`, `bar-wifi`, `bar-bluetooth` and `bar-clock`, read behind the menu once the card is there
 and with every battery reading, so they cost the first picture nothing.
 
-The marks are one list and one drawing function ([bird-marks.h](../launcher/bird-marks.h)). A look keeps its own
-battery, asks `bar_battery_icon()` and `bar_battery_percent()` what to draw of it, and calls `draw_bar_marks` with its
-own fill. Done: the plain menu, xmbird, wheelbird and kingfisher. **The other looks still draw as before.** Not built:
-a clock, download or music mark, and the order of the marks.
+The marks are one list with two drawings ([bird-marks.h](../launcher/bird-marks.h)). A look keeps its own battery,
+asks `bar_battery_icon()` and `bar_battery_percent()` what to draw of it, and calls one of them. A look with smooth text
+calls `draw_bar_smooth`, with antialiased icons in three weights, drawn ahead of time by
+[tools/mark-icons.py](../tools/mark-icons.py). A look whose text is pixels, and the plain menu, call `draw_bar_marks`.
+Every look that shows a battery has them. Avocet, Cormorant, Egret, Heron, Merlin, Oriole, Plover, Puffin, Sandpiper,
+Siskin and Toucan show no status. Looks with a clock also have a row for it. Not built: a download or music mark, and
+the order of the marks.
 
 ## The level bar
 

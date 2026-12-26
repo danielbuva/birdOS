@@ -1013,7 +1013,7 @@ static void pk_footer(void) {
 
 /* Where you are on the left, the place in the row and the battery on the right.
  * Something queued, or a question about it, takes the whole line. */
-static void pk_mark_fill(int x, int y, int w, int h, u32 colour) { pk_box(x, y, w, h, 0, colour, 256U); }
+BAR_PUT(peacock_mark_put, pk_fill(x, y, x + 1, y + 1, colour, share))
 
 static void pk_header(void) {
     char text[24], words[96];
@@ -1046,7 +1046,7 @@ static void pk_header(void) {
         end -= 18;
     }
     if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH))
-        end = draw_bar_marks(pk_mark_fill, end + 8, 14, KINK) - 14;
+        end = draw_bar_smooth(peacock_mark_put, end + 8, 14, KINK, BAR_REGULAR) - 14;
     if (view != VIEW_CHOICES && !(view == VIEW_SEARCH && selection == SEARCH_KEYS) && count > 1U &&
         selection < count) {
         length = append_number(text, 0U, selection + 1U);

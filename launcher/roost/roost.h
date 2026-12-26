@@ -289,7 +289,7 @@ static void roost_trail(void) {
     }
 }
 
-static void roost_mark_fill(int x, int y, int w, int h, u32 colour) { roost_shade(x, y, w, h, colour, 256U); }
+BAR_PUT(roost_mark_put, roost_shade(x, y, 1, 1, colour, share))
 
 static void roost_status(void) {
     char text[8];
@@ -304,7 +304,7 @@ static void roost_status(void) {
                          charging_state == 1 ? 0xa8e8a0U : 0xffffffU, 220U, 60);
         x -= 8;
     }
-    (void)draw_bar_marks(roost_mark_fill, x, 21, 0xffffffU);
+    (void)draw_bar_smooth(roost_mark_put, x, 21, 0xffffffU, BAR_REGULAR);
 }
 
 /* The list, with the lit row marked. */

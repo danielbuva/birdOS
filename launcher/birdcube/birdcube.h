@@ -556,7 +556,7 @@ static void cube_grid(u32 tone, u32 alpha) {
 
 /* ---- the corners and the foot ---- */
 
-static void cube_mark_fill(int x, int y, int w, int h, u32 colour) { cube_fill(x, y, w, h, colour, 256U); }
+BAR_PUT(birdcube_mark_put, cube_fill(x, y, 1, 1, colour, share))
 
 static void cube_status(void) {
     char text[24];
@@ -580,7 +580,7 @@ static void cube_status(void) {
             x -= 8;
         }
     }
-    (void)draw_bar_marks(cube_mark_fill, x, 15, 0xc0c0d0U);
+    (void)draw_bar_smooth(birdcube_mark_put, x, 15, 0xc0c0d0U, BAR_REGULAR);
 }
 
 static void cube_dot(int x, int y, int w, int h, u32 tone) { cube_fill(x, y, w, h, tone, 256U); }

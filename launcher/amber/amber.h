@@ -708,7 +708,7 @@ static int am_push(void) {
 
 /* ---- the frame's edges ---- */
 
-static void am_mark_fill(int x, int y, int w, int h, u32 colour) { am_fill(x, y, w, h, colour, 256U); }
+BAR_PUT(amber_mark_put, am_fill(x, y, 1, 1, colour, share))
 
 static void am_header(void) {
     char text[32];
@@ -749,7 +749,7 @@ static void am_header(void) {
             right -= 8;
         }
     }
-    (void)draw_bar_marks(am_mark_fill, right, 12, 0xffffffU);
+    (void)draw_bar_smooth(amber_mark_put, right, 12, 0xffffffU, BAR_REGULAR);
 }
 
 static void am_key_dot(int x, int y, int w, int h, u32 tone) { am_round(x, y, w, h, 0, tone, tone, 256U); }

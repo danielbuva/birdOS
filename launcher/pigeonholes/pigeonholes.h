@@ -683,7 +683,7 @@ static int pg_hint_left(int x, const char *button, const char *word) {
 }
 
 /* The perch, the little bird on it, the time, the date and the battery. */
-static void pg_mark_fill(int x, int y, int w, int h, u32 colour) { pg_round((struct pg_rect){x, y, w, h}, 0, colour, colour, 256U); }
+BAR_PUT(pigeonholes_mark_put, pg_round((struct pg_rect){x, y, 1, 1}, 0, colour, colour, share))
 
 static void pg_foot(void) {
     static const char day[7][4] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
@@ -736,7 +736,7 @@ static void pg_foot(void) {
             x -= 8;
         }
     }
-    (void)draw_bar_marks(pg_mark_fill, x, 9, PG_FAINT);
+    (void)draw_bar_smooth(pigeonholes_mark_put, x, 9, PG_FAINT, BAR_BOLD);
 }
 
 static void pg_paper(void) {

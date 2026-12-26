@@ -1056,7 +1056,7 @@ static void tern_focus(struct tern_slot *slot, u32 root) {
 
 /* The map of the strip, the time and the battery. The mark slides with the
  * columns. */
-static void tern_mark_fill(int x, int y, int w, int h, u32 colour) { tern_fill(x, y, x + w, y + h, colour, 256U); }
+BAR_PUT(tern_mark_put, tern_fill(x, y, x + 1, y + 1, colour, share))
 
 static void tern_draw_bar(const u8 *row, u32 count, int focus, int pos) {
     int x = 12, status, mark;
@@ -1115,7 +1115,7 @@ static void tern_draw_bar(const u8 *row, u32 count, int focus, int pos) {
             status -= 8;
         }
     }
-    status = draw_bar_marks(tern_mark_fill, status - 2, 11, TINK);
+    status = draw_bar_smooth(tern_mark_put, status - 2, 11, TINK, BAR_REGULAR);
     (void)tern_text(&tern_small, x, 19, name, TSOFT, status - x - 12);
 }
 

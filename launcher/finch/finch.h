@@ -651,7 +651,7 @@ static void fn_window(int x, int y, int w, int h, int bird_hop) {
 }
 
 /* A pill with the battery's level. */
-static void fn_mark_fill(int x, int y, int w, int h, u32 colour) { fn_box(x, y, w, h, colour, 256U); }
+BAR_PUT(finch_mark_put, fn_box(x, y, 1, 1, colour, share))
 
 static void fn_battery(int x, int y) {
     char text[8];
@@ -682,7 +682,7 @@ static void fn_battery(int x, int y) {
     int marks = !!(menu_marks & MARK_WIFI) * 28 + !!(menu_marks & MARK_BLUETOOTH) * 18;
     if (!marks) return;
     fn_round(x - marks - 16, y, marks + 12, 24, 12, FN_CREAM, 236U);
-    (void)draw_bar_marks(fn_mark_fill, x - 10, y + 3, FN_INK);
+    (void)draw_bar_smooth(finch_mark_put, x - 10, y + 3, FN_INK, BAR_BOLD);
 }
 
 /* ---- treats ---- */

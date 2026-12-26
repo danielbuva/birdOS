@@ -323,7 +323,7 @@ static const char *lo_value(u32 item, const char **name, int *changes) {
 
 /* ---- the header and the footer ---- */
 
-static void lo_mark_fill(int x, int y, int w, int h, u32 colour) { lo_fill(x, y, w, h, colour); }
+BAR_PUT(lorikeet_mark_put, { if (x >= lo_x0 && x < lo_x1 && y >= lo_y0 && y < lo_y1) lo_canvas[y * LO_W + x] = lo_mix(lo_canvas[y * LO_W + x], colour, share); })
 
 static void lo_header(u32 colour) {
     u32 ink = lo_ink_on(colour), count = current_count(), length = 0U;
@@ -365,7 +365,7 @@ static void lo_header(u32 colour) {
     lo_fill(0, 0, LO_W, LO_HEAD, colour);
     end -= lo_width(LO_ROW, charge, charge_length);
     (void)lo_put(LO_ROW, end, 18, charge, charge_length, ink);
-    end = draw_bar_marks(lo_mark_fill, end - 8, 15, ink);
+    end = draw_bar_smooth(lorikeet_mark_put, end - 8, 15, ink, BAR_BOLD);
     if (length) {
         end -= lo_width(LO_ROW, at, length) + 22;
         (void)lo_put(LO_ROW, end, 18, at, length, ink);

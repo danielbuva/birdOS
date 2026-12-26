@@ -483,7 +483,7 @@ static const char *rb_title(void) {
     return menu_node[node].label;
 }
 
-static void rb_mark_fill(int x, int y, int w, int h, u32 colour) { rb_rect(x, y, x + w, y + h, colour, 256U); }
+BAR_PUT(robin_mark_put, rb_rect(x, y, x + 1, y + 1, colour, share))
 
 static void rb_header(void) {
     char text[8], shown[64];
@@ -497,7 +497,7 @@ static void rb_header(void) {
     if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH)) {
         u32 *was = rb_to;
         rb_to = rb_frame;
-        end = draw_bar_marks(rb_mark_fill, end + 4, 35, RB_QUIET) - 8;
+        end = draw_bar_smooth(robin_mark_put, end + 4, 35, RB_QUIET, BAR_REGULAR) - 8;
         rb_to = was;
     }
     const char *title = rb_title();

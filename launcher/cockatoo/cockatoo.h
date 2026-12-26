@@ -587,9 +587,11 @@ static void ckt_title(u32 node, char *out, u32 room) {
     ckt_case(out, room, text, name);
 }
 
+BAR_PUT(cockatoo_mark_put, ckt_blend(x, y, colour, share))
+
 static void ckt_battery(void) {
     int x = 648, y = 18;
-    (void)draw_bar_marks(ckt_box, x - 12, y + 3, CKT_INK);
+    (void)draw_bar_smooth(cockatoo_mark_put, x - 12, y + 3, CKT_INK, BAR_BOLD);
     if (battery_percent < 0 || battery_percent > 100 || !bar_battery()) return;
     ckt_panel(x - 4, y - 6, 66, 36, 18, 3, CKT_PAPER, CKT_INK);
     ckt_panel(x + 6, y + 3, 40, 18, 4, 3, 0xffffffU, CKT_INK);

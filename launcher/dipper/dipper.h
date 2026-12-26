@@ -713,7 +713,7 @@ static void dp_list(u32 root, u32 tile, int level) {
         dp_told(&told, 574, 338);
 }
 
-static void dp_mark_fill(int x, int y, int w, int h, u32 colour) { dp_fill(x, y, w, h, colour, 256U); }
+BAR_PUT(dipper_mark_put, dp_fill(x, y, 1, 1, colour, share))
 
 static void dp_status(int home) {
     char text[8];
@@ -729,7 +729,7 @@ static void dp_status(int home) {
         (void)dp_text(&dp_small, x, 19, text, tone, 256U, 60);
         x -= 6;
     }
-    (void)draw_bar_marks(dp_mark_fill, x, 10, DP_CREAM);
+    (void)draw_bar_smooth(dipper_mark_put, x, 10, DP_CREAM, BAR_REGULAR);
 }
 
 /* ---- the frame ---- */

@@ -660,7 +660,7 @@ static void shrike_footer(void) {
 }
 
 /* Where you are on a white tab, the place in the list beside it, the battery. */
-static void shrike_mark_fill(int x, int y, int w, int h, u32 colour) { shrike_quad(y, y + h, x, x, x + w, x + w, colour); }
+BAR_PUT(shrike_mark_put, { if (x >= 0 && x < SHRIKE_W && y >= 0 && y < SHRIKE_H) shrike_buffer[y * SHRIKE_W + x] = shrike_mix(shrike_buffer[y * SHRIKE_W + x], colour, share); })
 
 static void shrike_header(void) {
     char text[24];
@@ -683,13 +683,13 @@ static void shrike_header(void) {
         if (charging_state == 1) text[length++] = '+';
         int width = shrike_width(SHRIKE_S, text, length);
         shrike_quad(12, 46, 700 - width - marks - 12, 700 - width - marks - 20, 716, 708, SHRIKE_INK);
-        (void)draw_bar_marks(shrike_mark_fill, 696 - width, 20, SHRIKE_PAPER);
+        (void)draw_bar_smooth(shrike_mark_put, 696 - width, 20, SHRIKE_PAPER, BAR_BOLD);
         (void)shrike_put(SHRIKE_S, 700 - width, 18, shrike_keep(text, length), length,
                          battery_percent <= 15 && charging_state != 1 ? 0xff8a7aU
                                                                       : SHRIKE_PAPER);
     } else if (marks) {
         shrike_quad(12, 46, 700 - marks - 12, 700 - marks - 20, 716, 708, SHRIKE_INK);
-        (void)draw_bar_marks(shrike_mark_fill, 708, 20, SHRIKE_PAPER);
+        (void)draw_bar_smooth(shrike_mark_put, 708, 20, SHRIKE_PAPER, BAR_BOLD);
     }
     title = view == VIEW_CHOICES ? item_name(choices.item)
             : view == VIEW_SEARCH ? menu_node[view_node()].label

@@ -662,7 +662,7 @@ static void ng_moon_draw(int cx, int cy, const u8 *face, int size, long angle) {
 }
 
 /* The clock at x and the battery ending at end. */
-static void ng_mark_fill(int x, int y, int w, int h, u32 colour) { ng_blend(x, y, w, h, colour, 256U); }
+BAR_PUT(nightingale_mark_put, ng_blend(x, y, 1, 1, colour, share))
 
 static void ng_status(int x, int end, int y) {
     char text[16];
@@ -697,7 +697,7 @@ static void ng_status(int x, int end, int y) {
             right -= ng_width(&ng_small_font, text) + 8;
         }
     }
-    (void)draw_bar_marks(ng_mark_fill, right, y - 9, NG_MUTED);
+    (void)draw_bar_smooth(nightingale_mark_put, right, y - 9, NG_MUTED, BAR_REGULAR);
 }
 
 /* ---- constellations ---- */

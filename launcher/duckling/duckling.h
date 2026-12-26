@@ -489,10 +489,10 @@ static void duck_text(int y, const char *text, int scale) {
     fb = screen;
 }
 
-static void duck_mark_fill(int x, int y, int w, int h, u32 colour) { duck_box(x, y, w, h, 0, colour, 256U); }
+BAR_PUT(duckling_mark_put, duck_box(x, y, 1, 1, 0, colour, share))
 
 static void duck_battery(void) {
-    (void)draw_bar_marks(duck_mark_fill, 646, 16, 0x5d7286U);
+    (void)draw_bar_smooth(duckling_mark_put, 646, 16, 0x5d7286U, BAR_BOLD);
     if (battery_percent < 0 || battery_percent > 100 || !bar_battery()) return;
     u32 tone = charging_state == 1 ? 0x4f9a5cU : battery_percent <= 15 ? 0xd9624fU : 0x5d7286U;
     duck_box(654, 14, 44, 22, 5, tone, 256U);

@@ -789,7 +789,7 @@ static void chorus_heading(u32 root, u32 level) {
 }
 
 /* The name of the set, the date, the hour and the battery. */
-static void chorus_mark_fill(int x, int y, int w, int h, u32 colour) { ch_blend(x, y, w, h, colour, 256U); }
+BAR_PUT(chorus_mark_put, ch_blend(x, y, 1, 1, colour, share))
 
 static void chorus_status(void) {
     char text[24];
@@ -820,7 +820,7 @@ static void chorus_status(void) {
             x -= 8;
         }
     }
-    x = draw_bar_marks(chorus_mark_fill, x, y - 9, CCREAM) - 14;
+    x = draw_bar_smooth(chorus_mark_put, x, y - 9, CCREAM, BAR_REGULAR) - 14;
     if (!bar_clock()) return;
     length = append_number(text, 0U, now.month);
     text[length++] = '/';

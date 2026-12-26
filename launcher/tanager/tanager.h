@@ -944,7 +944,7 @@ static const char *tn_heading(char *title, u32 size) {
     return tn_case(menu_node[node].label, title, size, 0);
 }
 
-static void tn_mark_fill(int x, int y, int w, int h, u32 colour) { tn_round((struct tn_rect){x, y, w, h}, 0, colour, 256U); }
+BAR_PUT(tanager_mark_put, tn_dot(x, y, colour, share))
 
 static void tn_head(void) {
     char title[96], text[16];
@@ -971,7 +971,7 @@ static void tn_head(void) {
             x -= 14;
         }
     }
-    x = draw_bar_marks(tn_mark_fill, x, 18, TN_WHITE);
+    x = draw_bar_smooth(tanager_mark_put, x, 18, TN_WHITE, BAR_BOLD);
     if (bar_clock()) {
         struct tn_date now = tn_now();
         tn_hhmm(text, &now);
@@ -1038,7 +1038,7 @@ static void tn_widgets(void) {
         if (bar_battery_percent())
             (void)tn_text(&tn_mid, bar_battery_icon() ? 108 : 98, 405, text, TN_WHITE, 256U, 100);
     }
-    (void)draw_bar_marks(tn_mark_fill, 214, 396, TN_WHITE);
+    (void)draw_bar_smooth(tanager_mark_put, 214, 396, TN_WHITE, BAR_BOLD);
 }
 
 static void tn_key_dot(int x, int y, int w, int h, u32 tone) { tn_round((struct tn_rect){x, y, w, h}, 0, tone, 256U); }

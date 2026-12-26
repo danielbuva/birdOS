@@ -42,7 +42,7 @@
 
 #define WX_FRAME_MS 30U
 
-enum { WX_BOX, WX_WORDS, WX_SYMBOL, WX_PIXELS };
+enum { WX_BOX, WX_WORDS, WX_SYMBOL, WX_PIXELS, WX_MARK };
 
 struct wx_op {
     const char *text; /* WX_SYMBOL: its runs, WX_PIXELS: the pixels */
@@ -105,6 +105,13 @@ static void wx_box(int x, int y, int w, int h, int corner, u32 colour) {
     struct wx_op *op = wx_new();
     *op = (struct wx_op){0, colour, colour, (short)x, (short)y, (short)w, (short)h, 0, WX_BOX,
                          (u8)corner};
+}
+
+/* A smooth mark (bird-marks.h). back says which shape, for the strip's sum. */
+static void wx_mark_put(int x, int y, const u8 *mask, int w, int h, u32 colour) {
+    struct wx_op *op = wx_new();
+    *op = (struct wx_op){(const char *)mask, colour, (u32)(u64)mask, (short)x, (short)y, (short)w,
+                         (short)h, 0, WX_MARK, 0};
 }
 
 static void wx_symbol(int x, int y, u32 icon, u32 layer, u32 colour) {
@@ -311,6 +318,13 @@ static __attribute__((noinline)) void wx_strip_draw(u32 top) {
                 wx_glyph_rows(op, top, WX_STRIP);
         } else if (op->y >= (int)top + WX_STRIP || op->y + op->h <= (int)top) {
             continue;
+        } else if (op->kind == WX_MARK) {
+            for (int y = 0; y < op->h; y++) {
+                int row = op->y + y - (int)top;
+                if (row >= 0 && row < WX_STRIP)
+                    bar_blend_row(wx_strip + row * WX_W + op->x,
+                                  (const u8 *)op->text + y * op->w, op->w, op->colour);
+            }
         } else if (op->kind == WX_BOX) {
             wx_box_rows(op, top);
         } else if (op->kind == WX_SYMBOL) {
@@ -618,8 +632,6 @@ static void wx_footer(void) {
 }
 
 /* Where you are on the left, the battery on the right. */
-static void wx_mark_fill(int x, int y, int w, int h, u32 colour) { wx_box(x, y, w, h, 0, colour); }
-
 static void wx_header(void) {
     int x, end = 696, percent = battery_percent;
     if (pending_launch.kind != PENDING_LAUNCH_NONE) {
@@ -650,7 +662,7 @@ static void wx_header(void) {
             end -= 10;
         }
     }
-    (void)draw_bar_marks(wx_mark_fill, end, 17, WX_INK);
+    (void)draw_bar_smooth(wx_mark_put, end, 17, WX_INK, BAR_BOLD);
     if (view == VIEW_CHOICES || wx_home()) return;
     const char *title = view == VIEW_SEARCH ? menu_node[view_node()].label
                         : view == VIEW_MENU ? menu_node[menu_page].label : current_sidebar_label();

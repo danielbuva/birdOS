@@ -138,6 +138,59 @@ static __attribute__((noinline, minsize, unused)) int draw_bar_marks(bar_fill_fn
 
 #ifndef LOOK_DRAWS_MARKS
 /* The marks end at right, and sit on the battery's baseline. */
+/* The same marks, smooth, for a look whose text is smooth: the shapes are made
+ * beforehand (tools/mark-icons.py), so a look only blends them. put lays one
+ * mask of wide by high points, 0 to 15, at x, y. */
+#include "bird-mark-icons.generated.h"
+typedef void (*bar_put_fn)(int x, int y, const u8 *mask, int wide, int high, u32 colour);
+
+/* put for a look that can lay one point: dot sees x, y, colour and share, 1 to 256. */
+#define BAR_PUT(name, dot) \
+    static void name(int left, int top, const u8 *mask, int wide, int high, u32 colour) { \
+        for (int row = 0; row < high; row++) \
+            for (int column = 0; column < wide; column++) { \
+                u32 share = mask[row * wide + column] * 17U; \
+                int x = left + column, y = top + row; \
+                share += share >> 7; \
+                if (share) dot; \
+            } \
+    }
+
+/* One row of a mask over pixels, for a look that draws from a list. */
+static inline __attribute__((unused)) void bar_blend_row(u32 *to, const u8 *mask, int count, u32 colour) {
+    for (int at = 0; at < count; at++) {
+        u32 share = mask[at] * 17U;
+        if (!share) continue;
+        share += share >> 7;
+        u32 keep = 256U - share;
+        u32 rb = ((to[at] & 0xff00ffU) * keep + (colour & 0xff00ffU) * share) >> 8;
+        u32 g = ((to[at] & 0x00ff00U) * keep + (colour & 0x00ff00U) * share) >> 8;
+        to[at] = (to[at] & 0xff000000U) | (rb & 0xff00ffU) | (g & 0x00ff00U);
+    }
+}
+
+/* As draw_bar_marks: ends at right, y is the top of an 18 point row, and what
+ * each mark takes of the line is the same. style: BAR_REGULAR, BAR_BOLD, or
+ * BAR_LARGE for large text, which takes a little more. */
+static __attribute__((noinline, unused)) int draw_bar_smooth(bar_put_fn put, int right, int y,
+                                                             u32 colour, u32 style) {
+    int wide = bar_icons[style].wide, high = bar_icons[style].high;
+    int narrow = bar_icons[style].narrow;
+    y -= (high - 18) / 2;
+    if (menu_marks & MARK_WIFI) {
+        u32 strength = menu_marks >> MARK_STRENGTH & 3U;
+        right -= wide;
+        put(right, y, bar_icons[style].fan[strength ? strength - 1U : 0U], wide, high, colour);
+        right -= 8;
+    }
+    if (menu_marks & MARK_BLUETOOTH) {
+        right -= narrow;
+        put(right, y, bar_icons[style].rune, narrow, high, colour);
+        right -= 8;
+    }
+    return right;
+}
+
 static __attribute__((noinline, minsize)) void draw_menu_marks(int right, int y, u32 colour) {
     (void)draw_bar_marks(rectangle, right, y - 2, colour); /* y: the battery's body */
 }

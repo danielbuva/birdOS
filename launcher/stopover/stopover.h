@@ -330,8 +330,7 @@ static int sp_hint(int x, const char *button, const char *word) {
 
 /* Under the header: where we are, the page, the battery. At the foot: what the
  * buttons do, and what is queued or worth knowing. */
-static void sp_mark_fill(int x, int y, int w, int h, u32 colour) { for (int row = y < 0 ? 0 : y; row < y + h && row < SP_H; row++)
-        for (int at = x < 0 ? 0 : x; at < x + w && at < SP_W; at++) sp_back[row * SP_W + at] = colour; }
+BAR_PUT(stopover_mark_put, { if (x >= 0 && x < SP_W && y >= 0 && y < SP_H) sp_back[y * SP_W + x] = sp_mix(sp_back[y * SP_W + x], colour, share); })
 
 static void sp_print(void) {
     char text[160];
@@ -347,7 +346,7 @@ static void sp_print(void) {
         x -= 18;
     }
     if (menu_marks & (MARK_WIFI | MARK_BLUETOOTH))
-        x = draw_bar_marks(sp_mark_fill, x + 8, SP_LABEL_Y - 9, 0x98948aU) - 14;
+        x = draw_bar_smooth(stopover_mark_put, x + 8, SP_LABEL_Y - 9, 0x98948aU, BAR_REGULAR) - 14;
     if (count > SP_PAGE && view != VIEW_ADD && view != VIEW_SEARCH && view != VIEW_CHOICES) {
         length = append_number(text, 0U, selection / SP_PAGE + 1U);
         text[length++] = '/';

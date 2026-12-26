@@ -479,6 +479,8 @@ static int wb_bar(char *out, u32 size) {
 
 /* ---- the title bar, the list and the panel ---- */
 
+BAR_PUT(wheelbird_mark_put, { if (x >= wb_left && x < wb_right && y >= wb_top && y < wb_bottom) wb_to[y * wb_stride + x] = wb_mix(wb_to[y * wb_stride + x], colour, share); })
+
 static void wb_title_bar(void) {
     char title[64];
     int right = WW - 12;
@@ -518,7 +520,7 @@ static void wb_title_bar(void) {
             wb_centred(&wb_big, right + 36, WB_TITLE / 2, percent, WB_INK, 72);
         }
     }
-    right = draw_bar_marks(wb_fill, right - 8, 15, 0x55585cU);
+    right = draw_bar_smooth(wheelbird_mark_put, right - 8, 15, 0x55585cU, BAR_LARGE);
     if (wb_game_view() && !wb_covers && current_count()) { /* covers are at the right */
         right -= 40;
         wb_fill(right, 18, 6, 13, 0x6a6d72U);

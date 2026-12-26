@@ -495,7 +495,7 @@ static void hy_read_clock(void) {
     }
 }
 
-static void hy_mark_fill(int x, int y, int w, int h, u32 colour) { hy_blend(x, y, w, h, colour, 256U); }
+BAR_PUT(halcyon_mark_put, hy_blend(x, y, 1, 1, colour, share))
 
 /* The clock and the battery, ending at x. Not redrawn by themselves: nothing
  * wakes for them. */
@@ -513,7 +513,7 @@ static void hy_status(int clock_x, int battery_end, int y, u32 alpha) {
     text[length] = 0;
     if (bar_clock()) (void)hy_text(&hy_small, clock_x, y, text, HY_MUTED, alpha, 80);
     if (battery_percent < 0 || battery_percent > 100) {
-        (void)draw_bar_marks(hy_mark_fill, battery_end, y - 9, HY_MUTED);
+        (void)draw_bar_smooth(halcyon_mark_put, battery_end, y - 9, HY_MUTED, BAR_REGULAR);
         return;
     }
     u32 tone = charging_state == 1 ? HY_TEAL : battery_percent <= 15 ? HY_ORANGE : HY_MUTED;
@@ -535,7 +535,7 @@ static void hy_status(int clock_x, int battery_end, int y, u32 alpha) {
         hy_right(&hy_small, x, y, text, tone, alpha);
         x -= hy_width(&hy_small, text) + 8;
     }
-    (void)draw_bar_marks(hy_mark_fill, x, y - 9, HY_MUTED);
+    (void)draw_bar_smooth(halcyon_mark_put, x, y - 9, HY_MUTED, BAR_REGULAR);
 }
 
 static void hy_kingfisher(int x, int y, u32 alpha) {

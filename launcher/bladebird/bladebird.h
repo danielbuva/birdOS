@@ -916,7 +916,7 @@ static void blade_picture(int right, int bottom) {
 /* ---- header and footer ---- */
 
 /* The time and the battery, ending at right. Returns where they start. */
-static void blade_mark_fill(int x, int y, int w, int h, u32 colour) { blade_fill(x, y, x + w, y + h, colour, 256U); }
+BAR_PUT(bladebird_mark_put, blade_fill(x, y, x + 1, y + 1, colour, share))
 
 static int blade_status(int right, u32 ink) {
     char text[24];
@@ -958,7 +958,7 @@ static int blade_status(int right, u32 ink) {
             x -= 7;
         }
     }
-    return draw_bar_marks(blade_mark_fill, x - 3, y - 9, ink);
+    return draw_bar_smooth(bladebird_mark_put, x - 3, y - 9, ink, BAR_REGULAR);
 }
 
 static void blade_dot(int x, int y, int w, int h, u32 tone) { blade_fill(x, y, x + w, y + h, tone, 256U); }

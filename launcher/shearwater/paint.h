@@ -75,6 +75,8 @@ static u32 pt_mix(u32 under, u32 over, u32 part) { /* part of 256 */
     return rb | g;
 }
 
+BAR_PUT(shearwater_mark_put, { if (x >= pt_x0 && x < pt_x1 && y >= pt_y0 && y < pt_y1) pt_to[y * pt_stride + x] = pt_mix(pt_to[y * pt_stride + x], colour, share); })
+
 static int pt_advance(u32 size, u8 c) {
     if (language_byte((char)c)) {
         if (c < 0x20U) return c > menu_glyphs[0] ? 0 : (int)(pt_cap[size] / 7U) * 6;

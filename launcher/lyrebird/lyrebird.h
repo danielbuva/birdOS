@@ -1113,7 +1113,7 @@ static void lb_list(void) {
     }
 }
 
-static void lb_mark_fill(int x, int y, int w, int h, u32 colour) { lb_fill(x, y, w, h, colour, 256U); }
+BAR_PUT(lyrebird_mark_put, lb_fill(x, y, 1, 1, colour, share))
 
 static void lb_status(void) {
     char text[8];
@@ -1128,7 +1128,7 @@ static void lb_status(void) {
     if (!number && !marks) return;
     int x = 704 - number - (number && marks ? 6 : 0) - marks;
     lb_round(x - 14, 12, 704 - x + 22, 26, 12, lb_paper(), 200U);
-    (void)draw_bar_marks(lb_mark_fill, x - 4 + marks, 16, lb_ink());
+    (void)draw_bar_smooth(lyrebird_mark_put, x - 4 + marks, 16, lb_ink(), BAR_REGULAR);
     if (number)
         (void)lb_text(&lb_small, 700 - number, 25, text, charging_state == 1 ? lb_mark() : lb_ink(), 256U, 60);
 }

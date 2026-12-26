@@ -263,6 +263,8 @@ static u32 fam_system(const char *name, const char **short_name) {
 
 /* ---- the two bars ---- */
 
+BAR_PUT(familiar_mark_put, fam_blend(x, y, colour, share))
+
 static void fam_battery(int right, int y) {
     char text[8];
     u32 length;
@@ -285,7 +287,7 @@ static void fam_battery(int right, int y) {
             x -= fam_width(&fam_font_small, text) + 8;
         }
     }
-    (void)draw_bar_marks(fam_fill, x - 2, y - 9, FAM_WHITE);
+    (void)draw_bar_smooth(familiar_mark_put, x - 2, y - 9, FAM_WHITE, BAR_REGULAR);
 }
 
 /* The title at the left, the time in the middle, the battery at the right. */

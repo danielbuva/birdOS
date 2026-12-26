@@ -702,8 +702,8 @@ static void kf_capsule(int x, int y, int w, int h) {
 
 /* The clock and the battery, ending at x. Not redrawn by themselves: nothing
  * wakes for them. */
-static void kf_mark_fill(int x, int y, int w, int h, u32 colour) { kf_blend(x, y, w, h, colour, 256U); }
-static void kf_no_fill(int x, int y, int w, int h, u32 colour) { (void)x, (void)y, (void)w, (void)h, (void)colour; }
+BAR_PUT(kingfisher_mark_put, kf_blend(x, y, 1, 1, colour, share))
+static void kf_no_put(int x, int y, const u8 *mask, int w, int h, u32 colour) { (void)x, (void)y, (void)mask, (void)w, (void)h, (void)colour; }
 
 /* Returns the left end. Without draw it only measures. */
 static int kf_status(int end, int y, u32 ink, u32 quiet, int draw) {
@@ -739,7 +739,7 @@ static int kf_status(int end, int y, u32 ink, u32 quiet, int draw) {
         }
         end -= 14;
     }
-    end = draw_bar_marks(draw ? kf_mark_fill : kf_no_fill, end + 4, y - 9, ink) - 8;
+    end = draw_bar_smooth(draw ? kingfisher_mark_put : kf_no_put, end + 4, y - 9, ink, BAR_BOLD) - 8;
     if (!bar_clock()) return end + 8;
     end -= kf_width(&kf_small, text);
     if (draw) (void)kf_text(&kf_small, end, y, text, quiet, 256U, 80);

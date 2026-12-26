@@ -662,12 +662,7 @@ static void nj_read_clock(void) {
 }
 
 /* The hour and the battery, top right. */
-static void nj_blend_mark(int x, int y, int w, int h, u32 colour) {
-    for (int row = 0; row < h; row++)
-        for (int at = 0; at < w; at++) nj_dot(x + at, y + row, colour, 256U);
-}
-
-static void nj_mark_fill(int x, int y, int w, int h, u32 colour) { nj_blend_mark(x, y, w, h, colour); }
+BAR_PUT(nightjar_mark_put, nj_dot(x, y, colour, share))
 
 static void nj_status(void) {
     struct timespec clock = {0, 0};
@@ -685,7 +680,7 @@ static void nj_status(void) {
         nj_light(x, 28, 7, tone, 256U);
         x -= 20;
     }
-    x = draw_bar_marks(nj_mark_fill, x + 6, 19, NJ_GREY) - 16;
+    x = draw_bar_smooth(nightjar_mark_put, x + 6, 19, NJ_GREY, BAR_REGULAR) - 16;
     if (!bar_clock()) return;
     (void)syscall6(113, 0 /* CLOCK_REALTIME */, (long)&clock, 0, 0, 0, 0);
     struct nj_date now = nj_date_of((long)clock.sec + nj_offset((long)clock.sec));

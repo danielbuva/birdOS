@@ -780,6 +780,8 @@ static void gos_cells(int x, int y, int cell, int parts, u32 colour) {
 }
 
 /* The reactor (battery) and the clock, on the right of the top bar. */
+BAR_PUT(goshawk_mark_put, { if (x >= 0 && x < GOS_W && y >= 0 && y < GOS_H) gos_buffer[y * GOS_W + x] = gos_mix(gos_buffer[y * GOS_W + x], colour, share); })
+
 static void gos_top_instruments(void) {
     char text[16];
     u32 length;
@@ -799,7 +801,7 @@ static void gos_top_instruments(void) {
             gos_cells(574, 36, 12, battery_percent * (int)gos_power / (int)GOS_POWER, colour);
         left = 560;
     }
-    (void)draw_bar_marks(gos_box, bar_clock() ? 446 : left - 10, 20, GOS_SOFT);
+    (void)draw_bar_smooth(goshawk_mark_put, bar_clock() ? 446 : left - 10, 20, GOS_SOFT, BAR_BOLD);
     if (!bar_clock()) return;
     if (!gos_card.zone[0]) return;
     (void)syscall6(113, 0 /* CLOCK_REALTIME */, (long)&now, 0, 0, 0, 0);

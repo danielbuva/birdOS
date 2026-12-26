@@ -824,7 +824,7 @@ static void lk_heading(void) {
     }
 }
 
-static void lk_mark_fill(int x, int y, int w, int h, u32 colour) { lk_band(x, y, w, h, colour, 210U); }
+BAR_PUT(lookout_mark_put, lk_band(x, y, 1, 1, colour, share * 210U >> 8))
 
 static void lk_status(void) {
     char text[8];
@@ -848,7 +848,7 @@ static void lk_status(void) {
             x -= 8;
         }
     }
-    (void)draw_bar_marks(lk_mark_fill, x, y - 9, 0xffffffU);
+    (void)draw_bar_smooth(lookout_mark_put, x, y - 9, 0xffffffU, BAR_REGULAR);
 }
 
 static void lk_dot(int x, int y, int w, int h, u32 tone) { lk_band(x, y, w, h, tone, 256U); }

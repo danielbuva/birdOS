@@ -886,7 +886,7 @@ static void hb_list(u32 root, int level) {
 }
 
 /* The hummingbird, and the battery beside a little heart. */
-static void hb_mark_fill(int x, int y, int w, int h, u32 colour) { hb_fill(x, y, w, h, colour, 256U); }
+BAR_PUT(hummingbird_mark_put, hb_fill(x, y, 1, 1, colour, share))
 
 static void hb_status(void) {
     char text[8];
@@ -902,7 +902,7 @@ static void hb_status(void) {
         (void)hb_text(&hb_small, x, 24, text, tone, 256U, 60);
         x -= 8;
     }
-    (void)draw_bar_marks(hb_mark_fill, x, 15, HB_INK);
+    (void)draw_bar_smooth(hummingbird_mark_put, x, 15, HB_INK, BAR_REGULAR);
 }
 
 /* ---- the frame ---- */

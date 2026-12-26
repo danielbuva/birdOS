@@ -35,7 +35,7 @@
 #define CONDOR_LINE 0x3a3a3aU
 #define CONDOR_YELLOW 0xffd400U
 
-enum { CONDOR_BOX, CONDOR_WORDS };
+enum { CONDOR_BOX, CONDOR_WORDS, CONDOR_MARK };
 
 struct condor_op {
     const char *text;
@@ -94,6 +94,13 @@ static void condor_box(int x, int y, int w, int h, u32 colour) {
     struct condor_op *op = condor_new();
     *op = (struct condor_op){0, colour, colour, (short)x, (short)y, (short)w, (short)h, 0,
                              CONDOR_BOX, 0};
+}
+
+/* A smooth mark (bird-marks.h). back says which shape, for the strip's sum. */
+static void condor_mark_put(int x, int y, const u8 *mask, int w, int h, u32 colour) {
+    struct condor_op *op = condor_new();
+    *op = (struct condor_op){(const char *)mask, colour, (u32)(u64)mask, (short)x, (short)y,
+                             (short)w, (short)h, 0, CONDOR_MARK, 0};
 }
 
 /* Text made here must outlive the frame's description. */
@@ -311,6 +318,13 @@ static __attribute__((noinline)) void condor_strip_draw(u32 top) {
             for (int y = from; y < to; y++)
                 for (int x = op->x; x < op->x + op->w; x++)
                     condor_strip[y * CONDOR_W + x] = op->colour;
+        } else if (op->kind == CONDOR_MARK) {
+            for (int y = 0; y < op->h; y++) {
+                int row = op->y + y - (int)top;
+                if (row >= 0 && row < CONDOR_STRIP)
+                    bar_blend_row(condor_strip + row * CONDOR_W + op->x,
+                                  (const u8 *)op->text + y * op->w, op->w, op->colour);
+            }
         } else {
             /* Marks stand above the capitals, tails of , and ( below. */
             int cap = condor_cap[op->size];
@@ -326,9 +340,9 @@ static __attribute__((noinline)) u32 condor_sum(u32 top) {
 #define CONDOR_MIX(v) (sum = (sum ^ (u32)(v)) * 16777619U)
     for (u32 i = 0U; i < condor_op_count; i++) {
         const struct condor_op *op = &condor_op[i];
-        int cap = op->kind == CONDOR_BOX ? 0 : condor_cap[op->size];
+        int cap = op->kind != CONDOR_WORDS ? 0 : condor_cap[op->size];
         int low = op->y - cap / 2;
-        int high = op->kind == CONDOR_BOX ? op->y + op->h : op->y + cap * 3 / 2;
+        int high = op->kind != CONDOR_WORDS ? op->y + op->h : op->y + cap * 3 / 2;
         if (high <= (int)top || low >= (int)top + CONDOR_STRIP) continue;
         CONDOR_MIX((u32)(u16)op->x | (u32)(u16)op->y << 16);
         CONDOR_MIX((u32)(u16)op->w | (u32)(u16)op->h << 16);
@@ -694,7 +708,7 @@ static void condor_header(u32 colour) {
                          CONDOR_BLACK);
         end -= 28;
     }
-    end = draw_bar_marks(condor_box, end + 12, 16, CONDOR_WHITE) - 16;
+    end = draw_bar_smooth(condor_mark_put, end + 12, 16, CONDOR_WHITE, BAR_LARGE) - 16;
     count = current_count();
     if (view != VIEW_CHOICES && !(view == VIEW_SEARCH && selection == SEARCH_KEYS) && count > 1U &&
         selection < count) {

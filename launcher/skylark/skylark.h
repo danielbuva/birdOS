@@ -572,7 +572,7 @@ static void sk_middle(const struct sk_font *font, int x, int y, const char *text
 
 /* ---- the battery and the time ---- */
 
-static void sk_mark_fill(int x, int y, int w, int h, u32 colour) { sk_blend(x, y, w, h, colour, 256U); }
+BAR_PUT(skylark_mark_put, sk_blend(x, y, 1, 1, colour, share))
 
 static void sk_status(void) {
     char text[16];
@@ -598,7 +598,7 @@ static void sk_status(void) {
         sk_word(&sk_small, x, 26, text, tone, 80);
         x -= 10;
     }
-    (void)draw_bar_marks(sk_mark_fill, x, 17, SK_SOFT);
+    (void)draw_bar_smooth(skylark_mark_put, x, 17, SK_SOFT, BAR_REGULAR);
 }
 
 static void sk_header(void) {

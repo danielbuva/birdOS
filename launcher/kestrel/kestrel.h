@@ -58,7 +58,7 @@
 #define KES_ROW_H 34
 #define KES_SIDE_W 214
 
-enum { KES_BOX, KES_FRAME, KES_WORDS };
+enum { KES_BOX, KES_FRAME, KES_WORDS, KES_MARK };
 
 struct kes_op {
     const char *text;
@@ -103,6 +103,13 @@ static struct kes_op *kes_new(void) {
 static void kes_box(int x, int y, int w, int h, u32 colour) {
     struct kes_op *op = kes_new();
     *op = (struct kes_op){0, colour, (short)x, (short)y, (short)w, (short)h, 0, KES_BOX, 0};
+}
+
+/* A smooth mark (bird-marks.h). size says which shape, for the piece's sum. */
+static void kes_mark_put(int x, int y, const u8 *mask, int w, int h, u32 colour) {
+    struct kes_op *op = kes_new();
+    *op = (struct kes_op){(const char *)mask, colour, (short)x, (short)y, (short)w, (short)h, 0,
+                          KES_MARK, (u8)(menu_marks >> MARK_STRENGTH & 3U)};
 }
 
 static void kes_frame_op(int x, int y, int w, int h, int draws) {
@@ -372,6 +379,14 @@ static void kes_piece_draw(u32 top, int left) {
         } else if (op->kind == KES_FRAME) {
             if (op->x - 1 < s.right && op->x + op->w + 1 > left)
                 kes_outline(&s, op, 0U, op->size ? kes_part : 256U);
+        } else if (op->kind == KES_MARK) {
+            for (int y = 0; y < op->h; y++) {
+                int row = op->y + y - s.top, from = op->x < s.left ? s.left - op->x : 0;
+                int to = op->x + op->w > s.right ? s.right - op->x : op->w;
+                if (row >= 0 && op->y + y < s.bottom && to > from)
+                    bar_blend_row(kes_strip + row * KES_W + op->x + from,
+                                  (const u8 *)op->text + y * op->w + from, to - from, op->colour);
+            }
         } else if (op->x < s.right && op->x + op->w + 4 > left) {
             kes_words(&s, op);
         }
@@ -622,7 +637,7 @@ static void kes_readouts(void) {
     } else {
         kes_word(KES_XL, x + 10, y + 28, "--", KES_FAINT);
     }
-    (void)draw_bar_marks(kes_box, x + 118, y + 2, KES_INK);
+    (void)draw_bar_smooth(kes_mark_put, x + 118, y + 2, KES_INK, BAR_REGULAR);
 
     x += 222;
     kes_block(x, y, KES_RIGHT - x, KES_TOP_H, "CARD", 0);

@@ -43,7 +43,7 @@ static const struct sw_deck sw_decks[] = {
 
 /* ---- a frame, written down ---- */
 
-enum { SW_BOX, SW_WORDS, SW_PICT, SW_PATTERN };
+enum { SW_BOX, SW_WORDS, SW_PICT, SW_PATTERN, SW_MARK };
 
 struct sw_op {
     const char *text;
@@ -102,6 +102,11 @@ static struct sw_op *sw_new(u32 kind, int x, int y, int w, int h, u32 colour) {
 
 static void sw_box(int x, int y, int w, int h, u32 colour) {
     if (w > 0 && h > 0) (void)sw_new(SW_BOX, x, y, w, h, colour);
+}
+
+/* A smooth mark (bird-marks.h). */
+static void sw_mark_put(int x, int y, const u8 *mask, int w, int h, u32 colour) {
+    sw_new(SW_MARK, x, y, w, h, colour)->text = (const char *)mask;
 }
 
 static void sw_slab(int x, int y, int w, int h, int skew, u32 colour) {
@@ -470,6 +475,14 @@ static void sw_compose(void) {
         if (op->kind == SW_BOX) sw_draw_box(op);
         else if (op->kind == SW_PICT) sw_draw_sprite(op);
         else if (op->kind == SW_WORDS) sw_draw_words(op);
+        else if (op->kind == SW_MARK) {
+            for (int y = 0; y < op->h; y++) {
+                int row = op->y + y - sw_top;
+                if (row >= 0 && row < SW_STRIP)
+                    bar_blend_row(sw_strip + row * SW_W + op->x,
+                                  (const u8 *)op->text + y * op->w, op->w, op->colour);
+            }
+        }
         else sw_draw_pattern(op);
     }
 }
@@ -850,7 +863,7 @@ static void sw_status_bar(int right_only) {
             end -= sw_width(SW_S, text) + 10;
         }
     }
-    (void)draw_bar_marks(sw_box, end, 15, SW_WHITE);
+    (void)draw_bar_smooth(sw_mark_put, end, 15, SW_WHITE, BAR_BOLD);
     if (right_only) return;
     sw_slab(10, 8, 116, 32, 8, sw_decks[sw_wall.deck].accent);
 #ifdef BIRD_GOODBYE
