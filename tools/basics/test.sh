@@ -1,0 +1,26 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# A basics look: its package builds, and the real menu runs on a computer with
+# each Home style. A on the first tile then opens a game only where games come
+# first. usage: test.sh NAME
+set -eu
+ROOT=$(CDPATH= cd -- "$(dirname "$0")/../.." && pwd)
+name=${1:?usage: test.sh NAME}
+command -v clang >/dev/null && command -v ld.lld >/dev/null || { echo "SKIP: needs clang and lld"; exit 77; }
+[ "$(uname -s)" = Linux ] || { echo "SKIP: the film runner needs Linux"; exit 77; }
+TMP=$(mktemp -d "${TMPDIR:-/tmp}/bird-$name.XXXXXX")
+trap 'rm -rf "$TMP"' EXIT INT TERM HUP
+sh "$ROOT/apps/$name/build.sh" "$TMP/theme"
+grep -q "$name" "$TMP/theme/early/menu"
+python3 -c 'import PIL' 2>/dev/null && command -v ffmpeg >/dev/null ||
+	{ echo "skip - no Pillow or ffmpeg, the menu did not run"; exit 0; }
+printf '1500 a\n1500 p after\n' >"$TMP/script"
+for style in everything games systems; do
+	BIRD_HOME_STYLE=$([ $style = everything ] || echo $style) \
+		python3 -B "$ROOT/tools/look/demo.py" "$name" "$TMP/$style" "$TMP/script" >"$TMP/$style.log" 2>&1 || true
+done
+grep -q 'menu left with 10' "$TMP/games.log" || { tail -5 "$TMP/games.log"; echo "$name: A did not open the first game"; exit 1; }
+for style in everything systems; do
+	grep -q 'frame .* after' "$TMP/$style.log" || { tail -5 "$TMP/$style.log"; echo "$name: $style did not finish"; exit 1; }
+done
+echo "$name: ok"

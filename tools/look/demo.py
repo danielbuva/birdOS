@@ -94,6 +94,8 @@ def make_card(card):
     at = lambda paths: "".join(f"/storage/{path}\n" for path in paths)
     (state / "recent.txt").write_text(at(RECENT))
     (state / "favorites.txt").write_text(at(FAVORITES))
+    if os.environ.get("BIRD_HOME_STYLE"):  # games or systems (docs/MENU.md)
+        (state / "home-style").write_text(os.environ["BIRD_HOME_STYLE"] + "\n")
     (state / "collections").mkdir()
     for name, paths in COLLECTIONS.items():
         (state / "collections" / f"{name}.txt").write_text(at(paths))

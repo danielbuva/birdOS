@@ -737,6 +737,8 @@ static void clip_stop(void);
 __attribute__((unused)) static const char *selected_status = "DIRECT FRAMEBUFFER READY";
 
 #define MENU_SEARCH_IN_PANEL 1
+#define MENU_HOME_STYLE
+static u8 home_made; /* Home was made from the card (bird-home-style.h) */
 #include "bird-menu-tree.h"
 
 /* The page of the tree on screen (docs/MENU.md). Its rows are the nodes that
@@ -3298,6 +3300,7 @@ __attribute__((noinline, minsize)) static void load_favorites(void) {
 #include "bird-collections.h"
 static int item_can_be_favorite(u32 item);
 #include "bird-home.h"
+#include "bird-home-style.h"
 static void choices_behind(u32 *under_view, u32 *under_selection);
 
 __attribute__((noinline, minsize)) static void capture_ui_resume_state(struct ui_resume_state *state) {
@@ -6725,6 +6728,8 @@ static __attribute__((noinline, minsize)) void change_setting(int direction) {
     } else if (setting_is_tile(index)) {
         remember_home_tiles();
 #endif
+    } else if (index == SETTING_HOME_STYLE) {
+        read_home_tiles();
     } else if (index == SETTING_PICTURES) {
         pictures_mode = value;
     } else if (index == SETTING_MENU_SOUND) {
@@ -7052,7 +7057,8 @@ static __attribute__((noinline, minsize)) void refresh_menu(void) {
     }
     if (home_change_waits()) return;
     for (u32 row = 0U; row < count; row++) before[row] = menu_row[row];
-    same = !go_to_menu_page(page, menu_row[selection]);
+    /* A made Home puts a game where Play was: the first tile stays chosen. */
+    same = !go_to_menu_page(page, home_made && !page && !selection ? 0U : menu_row[selection]);
     if (menu_page != page) {
         show_view();
         return;
@@ -9101,9 +9107,10 @@ static void probe_storage(void) {
 }
 
 __attribute__((noinline, minsize)) static void load_favorites_and_update_view(void) {
+    int had = favorites_loaded; /* a made Home reads them early */
     if (!storage_ready) return;
     read_card_menu();
-    if (favorites_loaded) return;
+    if (had) return;
     load_favorites();
     if (favorites_loaded && view == VIEW_FAVORITES && favorite_rows()) {
         if (selection >= favorite_rows()) selection = favorite_rows() - 1U;

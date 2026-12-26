@@ -1,0 +1,11 @@
+birdapp	1
+id	bunting
+number	1
+version	0.1
+name	bunting
+about	Rounded covers in a grid with a small dock
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	BUNTING
+menu	1

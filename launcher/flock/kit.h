@@ -29,6 +29,10 @@ struct fk {
 
 static void lk_draw(const struct fk *s);
 static void lk_start(void); /* the picture before the buttons work */
+#ifdef LK_IDLE /* work for when no press waits: 1 while there is some */
+static int lk_idle_wanted(void);
+static void lk_idle(void);
+#endif
 
 static u32 fk_back[2][FW * FH] __attribute__((aligned(16)));
 static union {
@@ -417,6 +421,9 @@ static void look_input(void) {}
 static u64 look_poll_timeout(u64 timeout_ms) {
     u64 now = boot_ms(), wait;
     timeout_ms = look_hold_timeout(now, timeout_ms);
+#ifdef LK_IDLE
+    if (fk_at.shown && lk_idle_wanted()) return 0U;
+#endif
     if ((!fk_at.started && !fk_at.entered) || saver || menu_dim_level) return timeout_ms;
     wait = fk_at.next > now ? fk_at.next - now : 0U;
     return wait < timeout_ms ? wait : timeout_ms;
@@ -426,6 +433,13 @@ static void look_service(void) {
     u64 now = boot_ms();
     int unused = 0;
     (void)look_hold_over(now);
+#ifdef LK_IDLE
+    if (fk_at.shown && lk_idle_wanted()) {
+        lk_idle();
+        fk_frame_at(now);
+        return;
+    }
+#endif
     if ((!fk_at.started && !fk_at.entered) || saver || menu_dim_level || now < fk_at.next) return;
     fk_at.next = now + LK_FRAME_MS;
     (void)sys_ioctl(fb_fd, INK_VSYNC, &unused);
@@ -438,7 +452,7 @@ static int look_press(u32 code, int *redraw) {
     return 0;
 }
 
-#ifdef LOOK_MOVES
+#if defined(LOOK_MOVES) && !defined(LK_OWN_MOVES)
 static u32 lk_columns(void); /* of the grid on screen; 0: a list */
 static int look_move(u32 code, int *direction, u32 *steps) {
     u32 columns, count = current_count(), at = selection, target = at;

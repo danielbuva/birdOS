@@ -358,6 +358,33 @@ order. Up to 128 places, any number of games. B from something opened there lead
 A row asks before it restarts with that menu, and in the theme that is in use it leads back to ours. So a theme must
 show this page like any other.
 
+## Home style
+
+State: in the source, on a branch, host runs only, on no unit. Asked for on 2026-12-26: a person who only plays
+games should not have to go through Play.
+
+**Manage > Appearance > Home** is Everything, Games or Systems. A new and an existing card have Everything.
+
+| Value | Home holds |
+| --- | --- |
+| Everything | The person's own [tiles](#tiles), the nine roots as a card comes |
+| Games | Games played last, then favorite games, then games from each system in turn, then the dock |
+| Systems | Each system with games, then the dock |
+
+The dock is Play, Listen, Read, Watch and Tools where they hold something, then Manage and Quit. A theme may draw
+it small ([Bunting](../apps/bunting/README.md), Wagtail, Sparrow); any other draws it as the last tiles.
+
+- It is made in [bird-home-style.h](../launcher/bird-home-style.h) as the same lines as a tiles file, so every look
+  draws it with no code of its own, and a game on Home is that game, with its picture and facts.
+- `Bird/state/home-style` holds `games` or `systems`; without the file it is Everything. The tiles file is not touched.
+- Changing a tile with Y writes what is on screen as the person's tiles and goes back to Everything.
+- At most 18 tiles. What doesn't fit is under Play.
+- **A cold start shows Everything until the card is read**, like any changed Home. The first tile stays chosen when
+  the made Home arrives.
+- Looks built around the roots show the games but were not designed for them: bladebird, chorus, jotter, lifelist,
+  linnet, tern and xmbird. Each needs work of its own.
+- On a handheld: not tried. To check there: how long the first Home takes to change, and recent order after a game.
+
 ## Tiles
 
 Home holds 2 to 18 tiles. A tile is a root, a system or a game. It starts as the nine roots above.

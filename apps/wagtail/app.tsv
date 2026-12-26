@@ -1,0 +1,11 @@
+birdapp	1
+id	wagtail
+number	1
+version	0.1
+name	wagtail
+about	A row of large tiles under the day and time
+license	GPL-2.0-or-later
+source	https://github.com/danielbuva/birdOS
+start	screen	bin/menu
+row	manage.appearance.themes	WAGTAIL
+menu	1

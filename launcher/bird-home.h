@@ -11,6 +11,7 @@
 #define HOME_NEW 255U  /* in a list to write: the thing being added */
 
 static int store_setting(const char *temp, const char *path, const char *text);
+static u32 read_setting(u32 index);
 
 static u8 add_head[3];  /* the page's Home rows */
 static u32 add_heads;
@@ -64,7 +65,11 @@ static __attribute__((noinline, minsize)) int write_home(const u8 *tile, u32 cou
         was_root = root;
     }
     (void)append_text(text, length, "\n");
-    return store_setting(setting->temp, setting->path, text);
+    if (store_setting(setting->temp, setting->path, text)) return 1;
+    /* A changed tile keeps what was on screen and ends a made Home. */
+    const char *style = menu_setting[SETTING_HOME_STYLE].path;
+    if (read_setting(SETTING_HOME_STYLE)) (void)fixed_unlink(style);
+    return 0;
 }
 
 /* The rows of the "Add to" page: Favorites, each collection, a new one, and

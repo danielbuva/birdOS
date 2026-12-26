@@ -1,0 +1,11 @@
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+/* bunting as a look (launcher/basics/basics.h). A grid or a row with a dock under
+ * it, so the D-pad is its own. */
+#define LOOK_NAME "bunting"
+#define LOOK_CODE "basics/basics.h"
+#define BASICS 1
+#define LOOK_PICTURES 2
+#define LOOK_MOVES 1
+#define LOOK_OWNS_LEFT_RIGHT (view != VIEW_CHOICES)
+#define LOOK_PANEL 1
+#define LOOK_FILM_COST(wave) ((void)(wave), fk_frame_at(boot_ms()))

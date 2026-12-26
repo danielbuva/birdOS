@@ -49,6 +49,7 @@ manage.software.applications.store	APP STORE	later
 manage.software.updates	UPDATES	open	update
 manage.software.emulators	ADD OR DELETE	open	emulators
 manage.appearance	APPEARANCE	page
+manage.appearance.home	HOME	setting	home-style
 manage.appearance.tiles	HOME TILES	page
 manage.appearance.tiles.1	1	setting	tile-1
 manage.appearance.tiles.2	2	setting	tile-2
@@ -186,6 +187,9 @@ ds-3d	word	DS SIZE		AS SHARP AS ON A REAL DS
 ds-3d	word	SHARPER	sharper	HEAVY GAMES MAY DROP PICTURES
 game-clips	word	OFF		ONLY THE PICTURE
 game-clips	word	ON	on	A SHORT VIDEO BESIDE THE LIST
+home-style	word	EVERYTHING		PLAY, LISTEN, READ AND MORE
+home-style	word	GAMES	games	YOUR GAMES FIRST
+home-style	word	SYSTEMS	systems	YOUR CONSOLES FIRST
 tile-1	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
 tile-2	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
 tile-3	tiles	-	-	SWAPS PLACES IF IT HAS A TILE
