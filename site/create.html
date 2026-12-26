@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data: blob:; connect-src 'self' data:; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src data: blob:; font-src 'self' data: blob:; connect-src 'self' data:; object-src 'none'; base-uri 'none'">
 <title>Make your own theme - birdOS</title>
 <meta name="description" content="Make a theme for the handheld: start from one of ours or from an empty screen, and press the buttons as you go.">
 <meta name="color-scheme" content="light dark">
@@ -53,7 +53,7 @@
     <div class="tabs" role="tablist">
       <button type="button" role="tab" data-tab="parts">Parts</button>
       <button type="button" role="tab" data-tab="settings">Colours &amp; values</button>
-      <button type="button" role="tab" data-tab="pictures">Pictures &amp; letters</button>
+      <button type="button" role="tab" data-tab="pictures">Pictures, letters &amp; sounds</button>
       <button type="button" role="tab" data-tab="code">Code</button>
     </div>
 
@@ -94,6 +94,9 @@
       <p class="note">A .ttf or .otf file you are allowed to use.</p>
       <p><label class="btn quiet">Add a font<input type="file" id="fonts" accept=".ttf,.otf" multiple hidden></label></p>
       <ul id="font-list" class="mk-files"></ul>
+      <h2>Button sounds</h2>
+      <p class="note">Short sounds of your own, heard here as you press. On the handheld, only with menu sounds on.</p>
+      <ul id="sound-list" class="mk-files"></ul>
     </div>
 
     <div class="pane" data-pane="code" hidden>

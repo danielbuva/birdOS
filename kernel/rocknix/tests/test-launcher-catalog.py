@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import importlib.util
 import pathlib
+import re
 import sys
 import tempfile
 import unittest
@@ -113,13 +114,21 @@ class CatalogPathLookupTests(unittest.TestCase):
 
 
 class MediaCatalogTests(unittest.TestCase):
-    def test_read_discovers_only_epub_and_pdf_for_koreader(self) -> None:
+    def test_the_starter_takes_every_book_the_menu_lists(self) -> None:
+        starter = (ROOT / "tools/system/bird-run.h").read_text()
+        ends = starter.split("static bool book_file")[1].split("};", 1)[0]
+        kind = next(kind for kind in CATALOG.MEDIA_KINDS if kind.directory == "READ")
+        self.assertEqual(tuple(re.findall(r'"(\.[a-z0-9]+)"', ends)), kind.extensions)
+
+    def test_read_discovers_books_and_comics_for_koreader(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             media_root = pathlib.Path(directory)
             read_root = media_root / "READ"
             read_root.mkdir()
             (read_root / "Book One.epub").write_bytes(b"epub")
             (read_root / "Paper.PDF").write_bytes(b"pdf")
+            (read_root / "Comic.cbz").write_bytes(b"cbz")
+            (read_root / "Old Comic.CBR").write_bytes(b"cbr")
             (read_root / "notes.txt").write_bytes(b"text")
             (read_root / "._Book One.epub").write_bytes(b"appledouble")
             hidden = read_root / ".sources"
@@ -140,14 +149,14 @@ class MediaCatalogTests(unittest.TestCase):
             self.assertEqual(category.kind.core, "ext-koreader")
             self.assertEqual(
                 [entry.relative for entry in category.entries],
-                ["READ/Book One.epub", "READ/Paper.PDF"],
+                ["READ/Book One.epub", "READ/Comic.cbz", "READ/Old Comic.CBR", "READ/Paper.PDF"],
             )
 
             rendered = CATALOG.render([], categories)
             self.assertIn("#define CATALOG_LAUNCH_KOREADER 7", rendered)
             self.assertIn("CATALOG_LAUNCH_KOREADER", rendered)
             self.assertIn("#define CATALOG_READ_CATEGORY_COUNT 1U", rendered)
-            self.assertIn("#define CATALOG_MEDIA_ENTRY_COUNT 2U", rendered)
+            self.assertIn("#define CATALOG_MEDIA_ENTRY_COUNT 4U", rendered)
 
     def test_decomposed_media_name_is_emitted_composed(self) -> None:
         with tempfile.TemporaryDirectory() as directory:

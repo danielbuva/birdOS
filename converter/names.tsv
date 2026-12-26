@@ -255,7 +255,7 @@ part	core-x1	X1	core-x1|Sharp X1
 part	core-vice-xvic	VIC20	core-vice-xvic|VIC-20
 part	core-ecwolf	WOLF	core-ecwolf|Wolfenstein 3D
 media	LISTEN	.aac .flac .m3u .m3u8 .m4a .mp3 .ogg .opus .song .wav	music|audio|songs|podcasts|audiobooks
-media	READ	.epub .pdf	books|ebooks|e-books
+media	READ	.cbr .cbt .cbz .epub .fb2 .mobi .pdf	books|ebooks|e-books
 media	WATCH	.avi .m2ts .m4v .mkv .mov .mp4 .mpeg .mpg .ts .webm	video|videos|movies|films|tv|shows
 makers			^(?:nintendo|sega|sony|nec|atari|snk|bandai|commodore|sinclair|mattel|gce|coleco|amstrad)(?: - | )
 starts	32X		picodrive
