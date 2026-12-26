@@ -133,6 +133,47 @@ def build_film(look, tmp):
     return tmp / "film"
 
 
+def record(program, tmp, script, video):
+    # Save the menu log separately so a full pipe can never block the next frame.
+    with tempfile.TemporaryFile() as log:
+        with subprocess.Popen([program, tmp, script], stdout=subprocess.PIPE, stderr=log) as film:
+            encoder = subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt",
+                                      "bgr0", "-s", "720x480", "-r", "30", "-i", "-", "-pix_fmt", "yuv420p",
+                                      "-crf", os.environ.get("BIRD_FILM_CRF", "20"), video], stdin=film.stdout)
+        log.seek(0)
+        said = log.read().decode()
+    print(said, end="")
+    if film.returncode:
+        raise subprocess.CalledProcessError(film.returncode, film.args)
+    encoder.check_returncode()
+    return said
+
+
+def pictures(video, said):
+    marks = []
+    for line in said.splitlines():
+        words = line.split()
+        if words and words[0] == "frame":
+            marks.append((int(words[1]), video.parent / f"{words[2]}.png"))
+    if not marks:
+        return
+
+    # Decode once. One picture can have several names, and a later mark can
+    # replace an earlier one with the same name. Publish in the original order.
+    numbers = sorted({number for number, _ in marks})
+    select = "+".join(f"eq(n,{number})" for number in numbers)
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = pathlib.Path(tmp)
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-threads", "1", "-i", video, "-vf", f"select='{select}'",
+                        "-fps_mode", "passthrough", "-frames:v", str(len(numbers)), "-threads", "1",
+                        "-start_number", "0", folder / "%d.png"], check=True)
+        if len(list(folder.glob("*.png"))) != len(numbers):
+            raise ValueError(f"{video.name} did not contain every marked frame")
+        images = {number: folder / f"{i}.png" for i, number in enumerate(numbers)}
+        for number, output in marks:
+            shutil.copyfile(images[number], output)
+
+
 def main():
     look = sys.argv[1]
     out = pathlib.Path(sys.argv[2]).resolve()
@@ -162,19 +203,9 @@ def main():
             (tmp / "opt/bird/theme").mkdir(parents=True, exist_ok=True)
             (tmp / "opt/bird/theme/home").write_text(os.environ["BIRD_HOME_BUILT"] + "\n")
         program = build_film(look, tmp)
-        film = subprocess.Popen([program, tmp, script], stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         video = out / f"{look}.mp4"
-        subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "bgr0", "-s",
-                        "720x480", "-r", "30", "-i", "-", "-pix_fmt", "yuv420p", "-crf", os.environ.get("BIRD_FILM_CRF", "20"), video],
-                       stdin=film.stdout, check=True)
-        said = film.stderr.read().decode()
-        film.wait()
-        print(said, end="")
-    for line in said.splitlines():
-        words = line.split()
-        if words[0] == "frame":
-            subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", str(int(words[1]) / 30), "-i", video,
-                            "-frames:v", "1", out / f"{words[2]}.png"], check=True)
+        said = record(program, tmp, script, video)
+    pictures(video, said)
 
 
 if __name__ == "__main__":
