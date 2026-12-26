@@ -217,7 +217,7 @@ int main(int argc, char **argv)
         for called in ("game", "nobody"):
             (tmp / "other.save").unlink(missing_ok=True)
             code, took, _ = chord("", port=f'"{other}" "{tmp}/other" 0 &\n"{keys}" -1 {called} -c x &\n'
-                                  f'"{program}" "{tmp}/ready" 0\n[ -e "{tmp}/other.save" ] || echo alone >"{rest}"\n')
+                                  f'"{program}" "{tmp}/ready" 0\nsleep 0.5\n[ -e "{tmp}/other.save" ] || echo alone >"{rest}"\n')  # asked at once, either may be first
             assert code == 0 and save.read_text() == "end" and "action=kill" not in log.read_text(), (called, code, took)
             assert (rest.exists(), took > 1) == ((True, True) if called == "game" else (False, True)), (called, took)
             save.unlink()
