@@ -519,6 +519,12 @@ provokes it on a handheld.
 idle waited 70 ms for a clock that is off, with the whole clock tree locked, and left a
 warning in the kernel's log. Closing the lid does that. In no build yet.
 
+### Pins asked for too early
+
+[sunxi-pin-ready.patch](sunxi-pin-ready.patch): a driver that asked for a pin while the pin
+driver was still starting got it without the bank's supply being counted, and giving it back
+left the count one short. It is told to come again instead. In no build yet.
+
 ### H700 gamepad
 
 The original [GPL driver](https://github.com/ROCKNIX/rocknix-joypad/tree/7647fdb0fc89cd69b284903bf7707e861df5dc7e)

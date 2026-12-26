@@ -258,6 +258,9 @@ CHOICES = "Bird/choices.txt"
 CHOICES_LIMIT = 4096  # For every reader: a longer file counts as damaged.
 # Comes with the parts that need it and goes with the last of them. No one chooses it.
 AUTOMATIC = {"retroarch"}
+# {file of a build: part that now holds what SYSTEM had before it}. The file is
+# in the signed boot list, which every updater and the rescue tool already read.
+MOVED = {"update/lib32-in-part": "compat32"}  # usr/lib32, after build 22.
 
 
 def pack_file(name):
@@ -321,7 +324,14 @@ def wanted_packs(data, desc, running_runtime, running=None, add=()):
     if read is None:
         default -= set((running or desc).get("packs", {}))
     held = present_packs(desc, running_runtime)
-    return closure(needs, (chosen | set(add) | ((default | held) - left)) - AUTOMATIC)
+    wanted = closure(needs, (chosen | set(add) | ((default | held) - left)) - AUTOMATIC)
+    # What the running build still had in SYSTEM comes along with the part that
+    # used it, also onto a card that left the new part out while it cost nothing.
+    for file, part in MOVED.items():
+        if (file in desc.get("boot", {}) and file not in (running or desc).get("boot", {})
+                and needs.get(part) and needs[part][0] in wanted):
+            wanted = closure(needs, wanted | {part})
+    return wanted
 
 
 def new_packs(data, desc, running):

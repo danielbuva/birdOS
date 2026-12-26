@@ -478,7 +478,15 @@ static void ow_compose(void) {
         (void)ow_text(12, OW_LIST_Y + 1, item_name(add_item), OW_QUIET, 22);
         ow_list(OW_LIST_Y + 14, 8U, end);
     } else {
-        ow_list(OW_LIST_Y + 1, OW_ROWS, end);
+        /* What is known of the game takes the last two rows' place. */
+        struct look_lines told;
+        if (!look_lines(&told, 0)) ow_list(OW_LIST_Y + 1, OW_ROWS, end);
+        else {
+            u32 rows = (u32)((116 - OW_LIST_Y) / OW_PITCH);
+            ow_list(OW_LIST_Y + 1, rows, end);
+            (void)ow_text(12, 118, told.who, OW_TEXT, (end - 12) / 6);
+            (void)ow_text(12, 128, told.what, OW_QUIET, (end - 12) / 6);
+        }
     }
     ow_footer();
 }

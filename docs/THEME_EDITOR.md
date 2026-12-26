@@ -28,7 +28,7 @@ most can glide to a new value. The same program can be edited as code.
 
 Measured on a computer. Nothing is measured on a handheld.
 
-* The menu program, packed: 0.4 KB more without programs (paint.h grew), about 10 KB more with them.
+* The menu program, packed: nothing more without programs, about 14 KB more with them.
 * Three remakes against the looks they copy, over one walk of the menu:
 
 | | Instructions to draw, original / remake | Start files packed, original / remake |
@@ -57,14 +57,22 @@ needs a new shape or a new fact in the machine first.
 
 ## Safety
 
-The menu runs as root and a theme can come from a stranger. The machine checks each step's kind when loading,
-every index when running, and stops a frame that takes too many steps. A program that fails is replaced by a
-plain list. The start's safeguards for a person's own file apply ([ES_THEMES](ES_THEMES.md#a-persons-own-theme-in-the-start)).
-Tried with 300,000 random programs under the address and behaviour checkers on 2026-12-26 with no fault;
-`test-plumage.sh` tries 3,000 each run. That is not a review: one is owed before a build carries it.
+The menu runs as root and a theme can come from a stranger. When a program is loaded, every step, jump and call
+of the menu's functions is checked, and a version number refuses one made for a newer menu. When it runs,
+every index is checked, and a frame ends after a set number of steps or 100 ms. A theme that fails or draws
+nothing gives way to a plain list. The panel on the Menu button and the menu's messages have room a theme
+cannot fill. Nothing a theme moves goes on 60 seconds after the last press. The start's safeguards for a
+person's own file apply ([ES_THEMES](ES_THEMES.md#a-persons-own-theme-in-the-start)).
+
+A separate review on 2026-12-26 found no way to read or write memory or files. It found that a frame's time was
+not bounded and that the trial before a theme is chosen is easy to pass: both limits above answer the first.
+The trial is only a filter. Random programs go through the address and behaviour checkers
+(`test-plumage.sh`). The supervisor's reading of `script.h` is owed before a build carries it.
+
+A theme can still be ugly or unreadable. Holding L2 and R2 at a start leads back to our menu.
 
 ## Owed
 
 * The owner's and the coordinator's word on the price before a handheld build carries it.
 * The `plumage` package on a card: no download installs it.
-* A review of `script.h`, a fuzzer that follows coverage, and a run on a handheld.
+* A second reading of `script.h`, a fuzzer that follows coverage, and a run on a handheld, with the time a frame takes.

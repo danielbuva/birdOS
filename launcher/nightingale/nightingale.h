@@ -1087,6 +1087,13 @@ static void ng_beside(int room) {
     u32 item = current_count() ? item_on_row(selection) : ITEM_NONE;
     const char *name = item != ITEM_NONE ? item_name(item) : 0;
     ng_status(486, 694, 38);
+    struct look_lines told;
+    if (view == VIEW_ADD || !look_lines(&told, in_small)) told.who[0] = told.what[0] = 0;
+    else {
+        /* The words sit at the foot of this side, under whatever is there. */
+        ng_centred(&ng_note, 590, 398, told.who, NG_MUTED, 256U, 260);
+        ng_centred(&ng_note, 590, 420, told.what, NG_MUTED, 200U, 260);
+    }
     if (ng_has_picture()) {
         int w = (int)picture_width, h = (int)picture_height;
         int x = ng_frame_left(w, room), y = 68;
@@ -1094,7 +1101,7 @@ static void ng_beside(int room) {
         if (x >= ng_x0 && x + w <= ng_x1 && y >= ng_y0 && y + h <= ng_y1)
             art_draw(ng_back + (u32)y * NG_W + (u32)x, NG_W, picture_blocks, picture_width,
                      picture_height);
-        if (name && y + h + 40 < 420)
+        if (name && y + h + 40 < (told.who[0] ? 396 : 420))
             ng_wrapped(&ng_note, x + w / 2, y + h + 32, ng_name(name, title, sizeof(title)),
                        NG_MUTED, w < 200 ? 200 : w);
         return;

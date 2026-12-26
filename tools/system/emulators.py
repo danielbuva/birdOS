@@ -27,7 +27,7 @@ BIG = ("ppsspp", "ds", "arcade", "scummvm", "scummvm-cjk", "scummvm-ultima",
 # What stays when one without save folders of its own goes.
 STAYS = {"ppsspp": "Your games and its saves stay.", "ds": "Your games and its saves stay.",
          "portmaster-runtime": "32-bit ports go with it. Your ports and saves stay.",
-         "compat32": "Your ports and saves stay.", "koreader": "Your books stay.",
+         "compat32": "32-bit ports won't start. Your ports and saves stay.", "koreader": "Your books stay.",
          "scummvm-cjk": "Some ScummVM games then show no text or don't start.",
          "scummvm-ultima": "The Ultima games in ScummVM then don't start."}
 WITH = {"scummvm": ("scummvm-cjk", "scummvm-ultima")}  # its data goes with it
