@@ -243,7 +243,7 @@ static void menu_rows(const struct menu_host *m)
             snprintf(slot, sizeof(slot), "%d", number);
         if (exists) {
             menu_age(note, sizeof(note), "SAVED", st.st_mtime);
-            menu_age(old, sizeof(old), "REPLACES THE CURRENT SAVE", st.st_mtime);
+            menu_replaces(old, sizeof(old), st.st_mtime);
         }
         menu_row(m, "save", "SAVE STATE", fresh ? "NEW" : slot, fresh ? "k" : "k<",
                  fresh ? "OLDER SAVES ARE KEPT" : exists ? old : "THIS SLOT IS EMPTY");

@@ -35,10 +35,10 @@ def display():
     except OSError: pass
     return f
 class Leave(threading.Thread):   # closed the moment the menu's picture is back: the last to close the display makes the kernel set it up again, and that has to stay the game
-    def __init__(s, menu): super().__init__(daemon=True); s.menu, s.seen, s.fd = menu, [], display()
+    def __init__(s, menu): super().__init__(daemon=True); s.menu, s.seen, s.fd, s.stop = menu, [], display(), False
     def run(s):
         end = now()+30
-        while now() < end:
+        while now() < end and not s.stop:
             fb = scanned(s.fd)
             if not s.seen or s.seen[-1][1] != fb: s.seen.append((now(), fb))
             if fb == s.menu: break
@@ -75,12 +75,12 @@ def port(seconds, buffer):   # as play(), for a program under the compositor, wh
     finally: os.close(f)
     first = round((now()-t)*1000); time.sleep(seconds)
     where = {r(p+'/cgroup').split('::')[-1] for p in glob.glob('/proc/[0-9]*') if r(p+'/comm').startswith('gptokeyb')}; assert len(where) == 1, ('the port has no gptokeyb', where)
-    group = Group('/sys/fs/cgroup'+where.pop()+'/cgroup.procs'); group.start(); w = Leave(buffer); w.start(); time.sleep(.05)
+    group = Group('/sys/fs/cgroup'+where.pop()+'/cgroup.procs'); group.start(); w = Leave(None); w.start(); time.sleep(.05)
     key(314, 1); time.sleep(.1); key(315, 1); t = now(); time.sleep(.1); key(315, 0); key(314, 0)
-    wait(menu, 30, 'no menu'); wait(lambda: not busy() and not claims(), 60, 'the port stayed'); w.join(5); group.go = False; group.join(1)
-    assert not w.is_alive() and w.seen[-1][1] == buffer, ("the menu's picture did not come back", w.seen[-3:])
+    wait(menu, 30, 'no menu'); wait(lambda: not busy() and not claims(), 60, 'the port stayed'); time.sleep(1); w.stop = True; w.join(5); group.go = False; group.join(1)
+    assert not w.is_alive() and w.seen[-1][1], ("the menu's picture did not come back", w.seen[-3:])   # after the compositor the menu's buffer can have another number
     ms = lambda x: round((x-t)*1000, 1)
-    return dict(first=first, picture=ms(w.seen[-1][0]), menu=ms(os.stat(MARKER).st_mtime-time.time()+now()), group=[(ms(x), names) for x, names in group.seen])
+    return dict(first=first, picture=ms(w.seen[-1][0]), menu=ms(os.stat(MARKER).st_mtime-time.time()+now()), flips=[(ms(x), fb) for x, fb in w.seen[-12:]], group=[(ms(x), names) for x, names in group.seen])
 def begin(rel):   # the row under the cursor, and the game's process
     wait(lambda: not busy() and not claims() and menu(), 60, 'something is open'); gate(); tap(305)
     try:

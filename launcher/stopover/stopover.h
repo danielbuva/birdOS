@@ -316,11 +316,15 @@ static void sp_band(int top, int end) {
     for (u32 i = (u32)top * SP_W; i < (u32)end * SP_W; i++) sp_back[i] = SP_BOARD;
 }
 
+static void sp_dot(int x, int y, int w, int h, u32 tone) { for (int row = y < 0 ? 0 : y; row < y + h && row < SP_H; row++)
+        for (int column = x < 0 ? 0 : x; column < x + w && column < SP_W; column++)
+            sp_back[row * SP_W + column] = tone; }
 static int sp_hint(int x, const char *button, const char *word) {
     x -= sp_small_width(word);
     (void)sp_small(x, SP_FOOT_Y, word, 0x98948aU, 200);
     x -= sp_small_width(button) + 6;
-    (void)sp_small(x, SP_FOOT_Y, button, 0xffd35aU, 40);
+    (void)sp_small(x, SP_FOOT_Y, bird_key_mark(button), 0xffd35aU, 40);
+    bird_key_over(button, x + sp_small_width(button) / 2, SP_FOOT_Y, 14, 0xffd35aU, sp_dot);
     return x - 16;
 }
 

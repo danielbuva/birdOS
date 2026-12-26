@@ -716,6 +716,7 @@ static void kes_home(void) {
         u32 ink = lit ? KES_LIT_INK : muted ? KES_FAINT : KES_INK;
         if (!name) continue;
         kes_frame_op(x, y, w, h, 1);
+        if (lit) look_chosen(y, y + h);
         if (lit) kes_chosen(x + 4, y + 4, w - 8, h - 8);
         kes_word(KES_S, x + 12, y + 12, kes_number(i + 1U, ""), lit ? KES_LIT_INK : KES_SOFT);
         u32 size = KES_L;
@@ -883,8 +884,9 @@ static void kes_choices(void) {
 static int kes_hint(int x, const char *button, const char *word) {
     int y = KES_FOOT_Y + 5;
     if (x + 30 + kes_width(KES_S, word) > KES_RIGHT) return x;
-    kes_box(x, y - 2, 18, 17, KES_LINE);
-    kes_word(KES_S, x + 5, y, button, KES_LIT_INK);
+    kes_box(x, y - 2, 18, 17, bird_key_fill(button, KES_LINE));
+    kes_word(KES_S, x + 5, y, bird_key_mark(button), bird_key_ink(button, KES_LIT_INK));
+    bird_key_over(button, x + 9, y + 6, 16, bird_key_ink(button, KES_LIT_INK), kes_box);
     kes_word(KES_S, x + 26, y, word, KES_INK);
     return x + 26 + kes_width(KES_S, word) + 22;
 }

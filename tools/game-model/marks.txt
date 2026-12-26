@@ -1,11 +1,11 @@
-9eb5b005cd38f166  apps/kit/bird-kit.c:try_grab
+618704910c7e5654  apps/kit/bird-kit.c:try_grab
 b30311e47c69714c  apps/kit/bird-kit.c:fill_queue
 4446bcee2d13d811  apps/kit/bird-kit.c:in_standby
 ae1cc45759a48ba4  tools/system/bird-run.h:wait_empty
 91a5e55378682ea4  tools/system/bird-run.h:clip_start
 ee30db2d0312d364  tools/system/bird-run.h:clip_gone
 535bab5253ac75fb  tools/system/bird-run.h:clip_stop
-3020b4a973021390  tools/system/bird-run.h:run_game
+02501d63ef3aed55  tools/system/bird-run.h:run_game
 1d9eb774b101027d  tools/system/bird-switch.h:switch_limit
 174be6f0c67ec965  tools/system/bird-switch.h:confirm_switch
 0a90b2e53f2c4475  tools/system/bird-save-queue.h:write_films
@@ -31,7 +31,7 @@ d1465dda144a682e  tools/system/bird-linkd.c:find
 dc30c178e155d5f2  tools/system/bird-link.sh:saves_written
 44f1f504f66e73d5  tools/system/bird-link.sh:resume_back
 bbf0d498cc2f36e4  tools/system/bird-link.sh:session
-e649865ebbfd2c62  tools/system/bird-link.sh:stop
+3509a20cc78c1b1e  tools/system/bird-link.sh:stop
 e6969646d1c83fba  tools/system/bird-link.sh:relay
 beea8a589e34dc8d  tools/system/bird-link.sh:bt_wait
 1752ce9fd1c53f7a  kernel/rocknix/stock-root/run-content.sh:retroarch_netplay

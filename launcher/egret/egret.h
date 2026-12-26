@@ -116,6 +116,7 @@ static void eg_list(const struct fk *s) {
         int y = 226 + (int)i * 37, lit = first + i == s->sel;
         if (!fk_row(first + i, &line)) continue;
         u32 ink = lit ? INK_PAPER : line.muted ? INK_SOFT : INK_TEXT;
+        if (lit) look_chosen(y - 18, y + 17);
         if (lit) ink_fill(EG_M, y - 18, FW - EG_M, y + 17, INK_TEXT, 256U);
         (void)ink_text(&egret_note, EG_M + 10, y, fk_number(number, first + i + 1U, 1), ink, 52);
         int right = FW - EG_M - 10;

@@ -127,6 +127,43 @@ A second tap, pressed within 400 ms of the first, opens [Recent](RECENT_GAMES.md
 - **Cost:** nothing while closed. Opening copies the screen once (720 x 480 read from the framebuffer; not timed on a
   unit). The menu program is 3.7 KB larger in both copies, about 1.6 KB compressed: an estimated 0.07 ms of each start.
 
+## A game that still closes
+
+Written and run on a computer, **on no unit, and nothing uses it yet**: today the menu comes back when the game is gone.
+When a game closes behind the menu, the file `/run/bird/closing-game` says which one, and the menu
+([bird-closing.h](../launcher/bird-closing.h)) works as always:
+
+- **A [toast](#the-toast)** says "Closing Celeste Classic" once it has taken a second, for three seconds. A game that
+  closes in less is never spoken of.
+- **What would leave the menu waits:** a game, also the same one, an app, a restart. The toast says so after 0.3 s, "Alter
+  Ego opens next", and stays. It starts within 20 ms of the other game's end. Sleep never waits.
+- **Taking it back:** B, or moving on. Another choice replaces it. A restart or power off is taken back by B only.
+- **Cost:** one failed `open` when the menu starts, and nothing after that. While a game closes, one `open` every
+  100 ms, or 20 ms while something waits.
+
+## The toast
+
+One line of text in a small box that slides up just above the button hints, stays about three seconds and goes. It takes no
+button and delays none. Written and run on a computer, **on no unit** ([bird-toast.h](../launcher/bird-toast.h)).
+
+- **In the menu:** `toast_say(TOAST_NOTICE, 3000, text)`. A stay of 0 is until `toast_end()`.
+- **From another program:** `bird_notice("notice", 3000, "box-art-finished")`
+  ([bird-notice.h](../launcher/bird-notice.h)). The names it knows are `update-available`, `download-finished`,
+  `wifi-disconnected` and `box-art-finished`; a new one is a word in [menu.tsv](../launcher/menu.tsv) and a line in
+  `toast_receive`. Each is said once until the handheld is switched off. **No program sends one yet.**
+- **When:** never during a game, never before applications are ready: the message waits in its file. Not while a game
+  still closes, and not in the kids' menu.
+- **One at a time,** and the newest wins, but a notice waits behind a warning. The volume bar and the quick panel take its
+  place at once; a message that could not be read yet comes back.
+- **Every look has it** in its quick panel's colors and letters, or in its own (`LOOK_TOAST_...` in its `look.h`). It never
+  covers the chosen row or the hints: a look whose rows go down that far says where the chosen one is (`look_chosen`),
+  and the toast stands above it. Egret's doesn't slide, Duckling shows none.
+- **Cost:** a menu frame without a toast does nothing more, counted in the plain menu and Shrike; when the menu starts,
+  about 4,000 instructions once. While it slides, only its own strip is drawn, 34 rows and as wide as the text, every
+  16 ms for 0.15 s. While it stands still nothing runs, and a press costs one copy of the screen from memory more, about
+  450,000 instructions. Before it comes the screen is read into that copy, in 12 pieces of about 0.8 ms (the whole
+  screen takes 9 ms on C), so that a press waits for one piece at most. The menu grows by 3.4 KB at the start and 6.0 KB afterward, 2.4 and 4.0 KB packed.
+
 ## The top bar
 
 The plain menu shows the battery and, while joined to a network, a Wi-Fi mark beside it. The marks are one list and one
@@ -282,7 +319,7 @@ Three rows under **Settings > Screen & sound** and **Appearance**, all off on a 
 datagram after the picture is drawn, and never waits. With the setting off the menu sends nothing and the supervisor
 skips the service. It starts after applications are ready ([the first press](#the-first-press) covers the time before), and lets go of the sound device when a game starts, in
 standby, and after 8 seconds without a click when there is no music. Music is the files in `Bird/music`, shuffled, or
-our own tune when there are none. The tune and the clicks are made by the program from numbers
+our own tune when there are none. It is silent while sound from Listen or the radio is kept, also a paused one. The tune and the clicks are made by the program from numbers
 (`tools/system/bird-tune.h`), so nothing recorded or borrowed ships.
 
 ### The first press
