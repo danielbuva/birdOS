@@ -790,7 +790,8 @@ static void am_message(const char *first, const char *second) {
     }
 }
 
-static int am_at_home(void) { return view == VIEW_MENU && !menu_page; }
+/* Home as its grid of tiles. Select shows it as a list, as every other page. */
+static int am_at_home(void) { return view == VIEW_MENU && !menu_page && !look_view; }
 
 static void am_footer(void) {
     char words[64];
@@ -803,7 +804,8 @@ static void am_footer(void) {
         int setting = view == VIEW_MENU && menu_page && selected_kind() == MENU_KIND_SETTING;
         if (setting) x = am_hint(x, '+', "CHANGE");
         else if (action) x = am_hint(x, 'A', action);
-        if (view == VIEW_ADD || view == VIEW_CHOICES || view == VIEW_SEARCH || !am_at_home())
+        if (view == VIEW_ADD || view == VIEW_CHOICES || view == VIEW_SEARCH || view != VIEW_MENU ||
+            menu_page) /* Home as a list has nowhere to go back to */
             x = am_hint(x, 'B', menu_word[view == VIEW_SEARCH && search_length &&
                                           selection == SEARCH_KEYS ? WORD_ERASE : WORD_BACK]);
         if (selected_can_be_favorite() && !am_at_home())
@@ -1328,9 +1330,20 @@ static u32 am_tile_to(u32 code, u32 count) {
     return best;
 }
 
-/* On Home the four directions walk the grid. */
+/* On Home the four directions walk the grid, and Select changes between the
+ * grid and a list. With the four shoulders it is the menu's lock instead. */
 static int look_press(u32 code, int *redraw) {
     *redraw = 0;
+    if (code == BTN_SELECT && view == VIEW_MENU && !menu_page && !code_state) {
+        u64 held[12] = {0};
+        if (sys_ioctl(input_fd, EVIOCGKEY_HELD, held) >= 0 &&
+            held[H700_BTN_TL / 64] & 15UL << (H700_BTN_TL % 64))
+            return 0;
+        look_choose_view(look_view ^ 1U);
+        am.valid = 0;
+        *redraw = 1;
+        return 1;
+    }
     if (!am_at_home() || code_state) return 0;
     if (code != BTN_DPAD_LEFT && code != BTN_DPAD_RIGHT && code != BTN_DPAD_UP &&
         code != BTN_DPAD_DOWN)
