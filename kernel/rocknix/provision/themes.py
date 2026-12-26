@@ -69,9 +69,16 @@ STATE = "Bird/state"
 CHOSEN_LOOK = f"{STATE}/start-look"
 STAGED = f"{STATE}/{PICTURE}-new.rgb"  # What the Photos app leaves: the screen as RGB.
 WALL = "opt/bird/launcher-base.xrgb"
-# A theme the person converted themselves, for the package that draws such files.
+# A theme the person brings themselves, unsigned, for the package that draws such
+# files: one they converted, or one made with the theme maker, whose program has a
+# package of its own so that converted themes pay nothing for it. Both names match
+# the supervisor's own-theme-*.
 OWN, OWN_APP = "own-theme", "plumage"
+MADE, MADE_APP = "own-theme-made", "wren"
+OWNERS = {OWN: OWN_APP, MADE: MADE_APP}
 OWN_FILE = f"Bird/app-files/{OWN_APP}/start.bird"
+MADE_FILE = f"Bird/app-files/{MADE_APP}/start.bird"
+FILES_OF = {OWN: OWN_FILE, MADE: MADE_FILE}
 OWN_LIMIT = 512 << 10
 TRY_SECONDS = 8  # The program stops itself after five.
 REFUSED = {1: "it is not a converted theme", 2: "it draws too much at once"}
@@ -474,9 +481,9 @@ def installed(data, theme):
     if theme == PICTURE:
         found = pictures(data)
         return found[0].stem.rsplit("-", 1)[1] if found else None
-    if theme == OWN:
+    if theme in OWNERS:
         try:
-            return own_number(data, own(data))
+            return own_number(data, own(data, theme), theme)
         except (OSError, ValueError):
             return None
     try:
@@ -494,16 +501,16 @@ def mounted(theme):
 
 
 # ---- what the person puts into a theme's start ----
-def own(data):
-    """The start file the person's converter wrote."""
-    path = u.regular(data/OWN_FILE)
+def own(data, theme=OWN):
+    """The start file the person's converter or theme maker wrote."""
+    path = u.regular(data/FILES_OF[theme])
     u.require(64 <= path.stat().st_size <= OWN_LIMIT, REFUSED[1])
     return path.read_bytes()
 
 
-def own_number(data, body):
+def own_number(data, body, theme=OWN):
     """Of the file and of the program that draws it: another of either is new."""
-    app = installed(data, OWN_APP)
+    app = installed(data, OWNERS[theme])
     return number_of(app.encode() + b"\n" + body) if app else None
 
 
@@ -547,8 +554,8 @@ def built_choice(flash):
 def outdated(flash, data):
     """The start still shows an older file or older digits than the card has."""
     theme, number = chosen(flash)
-    if theme == OWN:
-        return installed(data, OWN) not in (None, number)
+    if theme in OWNERS:
+        return installed(data, theme) not in (None, number)
     try:
         return choice(data, theme) not in (None, built_choice(flash))
     except (OSError, ValueError, zlib.error):  # Damaged: its row must still lead back to ours.
@@ -602,9 +609,9 @@ def use(flash, data, release, theme, work, *, folder=mounted):
     on the card before the selector names it, so a cut leaves the old choice."""
     boot, desc = signed(flash, data, release)
     app, package, body = theme, None, None
-    if theme == OWN:
-        app, body = OWN_APP, own(data)
-    number = own_number(data, body) if body else installed(data, theme)
+    if theme in OWNERS:
+        app, body = OWNERS[theme], own(data, theme)
+    number = own_number(data, body, theme) if body else installed(data, theme)
     u.require(number, "the theme is not installed")
     if theme == PICTURE:
         base = u.regular(kept(data, number)).read_bytes()
@@ -758,7 +765,7 @@ def run(card, argv):
             u.erase([card.data/CHOSEN_LOOK])
         now = chosen(card.flash)
         if theme == "failed":
-            if not now or now[0] != OWN:
+            if not now or now[0] not in OWNERS:
                 return 1
             card.change(leave, card.running, work)
             print("bird theme: the person's own is left", flush=True)
@@ -778,10 +785,11 @@ def run(card, argv):
         lines = (card.data/"Bird/apps/installed.tsv").read_text().splitlines()
         name = next(f[5] for f in (line.split("\t") for line in lines) if f[:2] == ["app", theme])
         # One package draws the converted theme it brings, or the person's own.
-        pick = OWN if theme == OWN_APP and os.path.lexists(card.data/OWN_FILE) else theme
-        here = now and now[0] in (theme, OWN if theme == OWN_APP else theme)
+        kind = next((k for k, app in OWNERS.items() if app == theme), None)
+        pick = kind if kind and os.path.lexists(card.data/FILES_OF[kind]) else theme
+        here = now and now[0] in (theme, kind)
         if here and (now[0] == theme != pick or outdated(card.flash, card.data)):
-            what = "THE NEW THEME FILE" if pick == OWN else "YOUR CHOICES IN "+name
+            what = "THE NEW THEME FILE" if pick in OWNERS else "YOUR CHOICES IN "+name
             if console.ask(f"START WITH {what}?", "", "THE NEXT START SHOWS IT", "", "A  USE IT", "B  NEXT"):
                 u.require(card.charged(), "charge the battery first")
                 console.show("ONE MOMENT", "DO NOT TURN OFF")

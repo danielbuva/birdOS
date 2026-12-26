@@ -80,6 +80,7 @@ A theme can still be ugly or unreadable. Holding L2 and R2 at a start leads back
 ## Owed
 
 * The owner's and the coordinator's word on the price before a handheld build carries it.
-* The `wren` package on a card: no download installs it, and the start cannot take a made theme until
-  `themes.py` knows that package (a change to the start, waiting for review).
+* The `wren` package on a card: no download installs it, and its files go to
+  `Bird/app-files/wren/`. `themes.py` takes them as it takes a converted theme, under the name `own-theme-made`,
+  with the same size limit, trial and way back ([ES_THEMES](ES_THEMES.md#a-persons-own-theme-in-the-start)).
 * A second reading of `script.h`, a fuzzer that follows coverage, and a run on a handheld, with the time a frame takes.

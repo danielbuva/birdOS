@@ -545,6 +545,23 @@ class Themes(console.Handheld):
         self.assertEqual(self.choose(True, argv=(t.OWN_APP,))[0], h.RESTART)
         self.assertEqual(self.started(), (t.OWN_APP, "2"))
 
+    def test_a_theme_made_with_the_theme_maker(self):
+        """Its program is another package's, so its file and its name are its own."""
+        converted, made = os.urandom(3000), os.urandom(3000)
+        self.own(converted)
+        folder = self.theme(t.MADE_APP, 1)
+        (folder/"bin/menu").write_text("#!/bin/sh\nexit 0\n")
+        put(self.data, t.MADE_FILE, made)
+        status, shown = self.choose(True, argv=(t.MADE_APP,))
+        self.assertEqual(status, h.RESTART, shown)
+        theme, number = self.started()
+        self.assertEqual((theme, number), (t.MADE, t.installed(self.data, t.MADE)))
+        self.assertEqual(self.in_the_start()["start.bird"], made)
+        self.assertNotEqual(number, t.installed(self.data, t.OWN))
+        # A crash of it gives the start our menu back, like a converted one.
+        self.assertEqual(self.choose(argv=("failed",))[0], 0)
+        self.assertIsNone(self.started())
+
     def test_a_converted_theme_that_is_refused(self):
         self.own()
         with patch.object(t, "PICTURE_ROOM", 0):
