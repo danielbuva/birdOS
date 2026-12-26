@@ -528,16 +528,25 @@ static __attribute__((noinline)) void sk_paint(u32 minute) {
         int from = SK_HORIZON - 1 - depth * 2;
         u32 shade = 70U + (u32)depth * 90U / (SK_H - SK_HORIZON);
         int ripple = (int)(sk_noise((u32)(depth * 5 / (4 + depth / 16)) + 7U) % 9U) - 4;
-        for (int x = 0; x < SK_W; x++) {
-            int at = x + ripple * (1 + depth / 24);
-            at = at < 0 ? 0 : at >= SK_W ? SK_W - 1 : at;
-            u32 tone = sk_mix(sk_sky[(from < 0 ? 0 : from) * SK_W + at], 0x07071cU, shade);
+        /* A row is a shifted reflection, clamped only at its ends.
+         * Keep the middle contiguous and add the sunlight only where it
+         * can fall. Every dot keeps the same two rounded blends. */
+        int shift = ripple * (1 + depth / 24);
+        int first = shift < 0 ? -shift : 0, last = shift > 0 ? SK_W - shift : SK_W;
+        const u32 *line = sk_sky + (from < 0 ? 0 : from) * SK_W;
+        u32 *out = sk_sky + y * SK_W;
+        for (int x = 0; x < first; x++) out[x] = sk_mix(line[0], 0x07071cU, shade);
+        for (int x = first; x < last; x++) out[x] = sk_mix(line[x + shift], 0x07071cU, shade);
+        for (int x = last; x < SK_W; x++) out[x] = sk_mix(line[SK_W - 1], 0x07071cU, shade);
+        int reach = 20 + depth / 2;
+        int left = sx - reach + 1, right = sx + reach;
+        if (left < 0) left = 0;
+        if (right > SK_W) right = SK_W;
+        for (int x = left; x < right; x++) {
             int off = x - sx;
             if (off < 0) off = -off;
-            if (off < 20 + depth / 2 && (sk_noise((u32)(y / 3 * 97 + x / (9 + depth / 12))) & 3U) == 0U)
-                tone = sk_mix(tone, sun, (u32)((20 + depth / 2 - off) * (up ? 150 : 70) /
-                                               (20 + depth / 2)));
-            sk_sky[y * SK_W + x] = tone;
+            if ((sk_noise((u32)(y / 3 * 97 + x / (9 + depth / 12))) & 3U) == 0U)
+                out[x] = sk_mix(out[x], sun, (u32)((reach - off) * (up ? 150 : 70) / reach));
         }
     }
     for (int x = 0; x < SK_W; x++)
