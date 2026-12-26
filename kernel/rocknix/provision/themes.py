@@ -29,11 +29,10 @@ that reads it draws all of it once, as nobody, before it is taken. The other is
 card keeps them. With our own menu, that note alone is added after the signed
 archive, under the name "home-style".
 
-Our archive and the build's folder are never written. A theme's row ends with
-exit 11: the supervisor starts the chosen menu at once, from the note in
-/run/bird/theme-switch ("menu pick back", "-" for ours), and has `write pick`
-done behind it once it has drawn. `back` is what to write again when the new menu
-stops. Exit 10 asks for a restart (the picture behind our menu).
+Our archive and the build's folder are never written. A row that changes the menu
+or the picture behind it ends with exit 11: the supervisor shows the choice at
+once, from the note in /run/bird/theme-switch (ask_switch), and has `write pick`
+done behind the menu once it has drawn.
 """
 import gzip
 import contextlib
@@ -895,8 +894,24 @@ def switch_to(card, theme):
     if theme == MADE:
         tried.with_suffix(".new").write_bytes(body)
         os.replace(tried.with_suffix(".new"), tried)
-    (note/"theme-switch").write_text(f"{app} {theme} {now[0] if now else '-'}\n")
+    return ask_switch(card, app, theme, now)
+
+
+def ask_switch(card, menu, pick, now, wall="-"):
+    """For the supervisor: "menu pick back wall was". `back` is what the start
+    names now; `wall` and `was` are the pictures behind our menu, the new one and
+    that one: a kept picture's number, or "-" for the built-in one."""
+    back, was = now or ("-", "-")
+    note = card.work.parent/"bird"
+    note.mkdir(exist_ok=True)
+    (note/"theme-switch").write_text(f"{menu} {pick} {back} {wall} {was if back == PICTURE else '-'}\n")
     return SWITCH
+
+
+def ask_picture(card, now, number):
+    """The built-in menu with this kept picture behind it ("-": with its own)."""
+    keep_sounds(card.data, card.work)  # A look's sounds go with it.
+    return ask_switch(card, "-", "-" if number == "-" else PICTURE, now, number)
 
 
 def chosen_sounds(card):
@@ -941,8 +956,12 @@ def write_choice(card, theme):
         check_loader(card.disk)
         if theme == "-":
             card.change(leave, card.running, card.work)
+            if now and now[0] == PICTURE:
+                forget(card.data)  # The built-in picture was chosen.
         else:
             card.change(use, card.running, theme, card.work)
+            if theme == PICTURE:
+                forget(card.data, kept(card.data, chosen(card.flash)[1]))
         return 0
     except (OSError, ValueError, KeyError, UnicodeError, StopIteration, zlib.error,
             subprocess.SubprocessError) as error:
@@ -950,6 +969,11 @@ def write_choice(card, theme):
         with contextlib.suppress(OSError, ValueError, KeyError, StopIteration, subprocess.SubprocessError):
             why.parent.mkdir(exist_ok=True)
             why.write_text(f"{error}\n".upper())
+            if theme == PICTURE and (found := pictures(card.data)):
+                # The refused one goes, so that the one before is the newest again.
+                now = chosen(card.flash)
+                if not (now and now[0] == PICTURE and found[0] == kept(card.data, now[1])):
+                    u.erase(found[:1])
             chosen_sounds(card)
         return 1
     finally:
@@ -973,19 +997,18 @@ def choose_picture(card, desc_boot):
         choices.append(("THE BUILT-IN PICTURE", None))
     for name, rgb in choices:
         if rgb is None:
-            if not console.ask("USE THE BUILT-IN PICTURE BEHIND THE MENU?", "", "THE HANDHELD RESTARTS", "",
-                               "A  USE IT", "B  SHOW ANOTHER"):
+            if not console.ask("USE THE BUILT-IN PICTURE BEHIND THE MENU?", "", "A  USE IT", "B  SHOW ANOTHER"):
                 continue
-            return lambda: card.change(back_to_ours, card.running, card.work)
+            return lambda: ask_picture(card, now, "-")
         photo = name == "YOUR PHOTO"
         shade = name != "DARK BLUE"
         # What is on the screen already is not offered. A photo still is, for
         # its colours.
         if not photo and now == (PICTURE, number_of(fitted(signed_archive, rgb, shade=shade)[0])):
             continue
-        note = "THE CHOSEN MENU THEME IS LEFT" if now and now[0] != PICTURE else "THE HANDHELD RESTARTS"
+        note = ("THE CHOSEN MENU THEME IS LEFT",) if now and now[0] != PICTURE else ()
         hint = () if staged.is_file() else ("FOR YOUR OWN: OPEN IT IN PHOTOS, PRESS SELECT",)
-        if not console.ask(f"USE {name} BEHIND THE MENU?", "", note, *hint, "", "A  USE IT", "B  SHOW ANOTHER"):
+        if not console.ask(f"USE {name} BEHIND THE MENU?", "", *note, *hint, "", "A  USE IT", "B  SHOW ANOTHER"):
             continue
         # Off unless asked for, and only a photo has colours to give. They come
         # from the photo as it is, not from the plainer one the start shows.
@@ -997,18 +1020,10 @@ def choose_picture(card, desc_boot):
         if now == (PICTURE, number_of(base)):
             break
 
-        def take(base=base):
-            number = keep_picture(card.data, base, card.work)
-            card.change(use, card.running, PICTURE, card.work)
-            forget(card.data, kept(card.data, number))
-        return take
+        # Kept now: the menu reads it from there, and the start is made from it.
+        return lambda base=base: ask_picture(card, now, keep_picture(card.data, base, card.work))
     console.tell("NOTHING CHANGED")
     return None
-
-
-def back_to_ours(flash, data, release, work):
-    leave(flash, data, release, work)
-    forget(data)
 
 
 def start_look(card):
@@ -1031,7 +1046,7 @@ def start_look(card):
 
 
 def run(card, argv):
-    from handheld import RESTART, check_files, check_loader
+    from handheld import check_files, check_loader
     console, work = card.console, card.work
     name = "THE THEME"
     try:
@@ -1062,17 +1077,12 @@ def run(card, argv):
             print("bird theme: the person's own is left", flush=True)
             return 0
         if theme == "picture":
-            check_files(card.volume, card.data)
-            check_loader(card.disk)
             name = "THE PICTURE"
             act = choose_picture(card, card.flash/"bird-releases"/card.running)
             if not act:
                 return 0
             u.require(card.charged(), "charge the battery first")
-            console.show("ONE MOMENT", "DO NOT TURN OFF")
-            act()
-            console.show("RESTARTING")
-            return RESTART
+            return act()
         lines = (card.data/"Bird/apps/installed.tsv").read_text().splitlines()
         name = next(f[5] for f in (line.split("\t") for line in lines) if f[:2] == ["app", theme])
         # One package draws the converted theme it brings, or the person's own.

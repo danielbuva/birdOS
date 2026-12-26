@@ -468,12 +468,12 @@ class Themes(console.Handheld):
         self.assertIsNone(self.started())
         status, shown = self.choose(True)
         self.assertEqual((status, shown), (t.SWITCH, ["USE PLAIN? / A  USE IT / B  CANCEL"]))  # Nothing after it.
-        self.assertEqual(self.switched, ["plain", "plain", "-"])
+        self.assertEqual(self.switched, ["plain", "plain", "-", "-", "-"])
         self.assertEqual(self.started(), ("plain", "1"))
         self.assertEqual(self.choose(False)[0], 0)
         self.assertEqual(self.started(), ("plain", "1"))
         self.assertEqual(self.choose(True)[0], t.SWITCH)
-        self.assertEqual(self.switched, ["-", "-", "plain"])
+        self.assertEqual(self.switched, ["-", "-", "plain", "-", "-"])
         self.assertIsNone(self.started())
         put(self.root, "power/capacity", b"5\n")
         status, shown = self.choose(True)
@@ -522,6 +522,41 @@ class Themes(console.Handheld):
         self.faults.append(("cross", "a", "b"))
         self.assertEqual(self.write_behind("plain"), 1)
 
+    def test_the_menus_background(self):
+        """Settings > Appearance > Menu background: up at once, the start written behind."""
+        kept = lambda: [t.number_of(p.read_bytes()) for p in t.pictures(self.data)]
+        status, shown = self.choose(True, argv=("picture",))  # Dark blue.
+        self.assertEqual((status, shown), (t.SWITCH, ["USE DARK BLUE BEHIND THE MENU? / FOR YOUR OWN: OPEN IT IN PHOTOS, "
+                                                      "PRESS SELECT / A  USE IT / B  SHOW ANOTHER"]))
+        blue = self.started()[1]
+        self.assertEqual((self.switched, kept()), (["-", "start-picture", "-", blue, "-"], [blue]))
+        # Black: the one before is named, and kept until the start has the new one.
+        card = self.card(True)
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(t.run(card, ["picture"]), t.SWITCH)
+        note = self.noted()
+        black = note[3]
+        self.assertEqual((note, sorted(kept())), (["-", "start-picture", "start-picture", black, blue], sorted([blue, black])))
+        # A start that can't be written keeps the old one, and its file only.
+        self.faults.append(("cross", "a", "b"))
+        self.assertEqual(self.write_behind("start-picture"), 1)
+        self.assertEqual((self.started(), kept()), (("start-picture", blue), [blue]))
+        self.faults.clear()
+        self.assertEqual(self.choose(True, argv=("picture",))[0], t.SWITCH)
+        self.assertEqual((self.started(), kept()), (("start-picture", black), [black]))
+        # A theme from a picture: a failed one gets the picture back.
+        self.theme()
+        self.assertEqual(self.choose(True)[0], t.SWITCH)
+        self.assertEqual(self.switched, ["plain", "plain", "start-picture", "-", black])
+        self.assertEqual(self.choose(True)[0], t.SWITCH)  # Back to the built-in menu.
+        self.assertEqual((self.started(), kept()), (None, [black]))
+        # The built-in picture.
+        self.assertEqual(self.choose(True, argv=("picture",))[0], t.SWITCH)  # Dark blue again.
+        status, shown = self.choose(False, True, argv=("picture",))  # Not black: ours.
+        self.assertEqual(status, t.SWITCH, shown)
+        self.assertEqual(self.switched, ["-", "-", "start-picture", "-", blue])
+        self.assertEqual((self.started(), kept()), (None, []))
+
     def test_a_menu_that_stopped_before_anything_was_written(self):
         """The supervisor then asks for the one before again: nothing to do."""
         self.theme()
@@ -534,7 +569,7 @@ class Themes(console.Handheld):
                 self.assertEqual(self.write_behind(before), 0)
         # Written already: then it is written back.
         self.assertEqual(self.choose(True, argv=("other",))[0], t.SWITCH)
-        self.assertEqual((self.switched, self.started()), (["other", "other", "plain"], ("other", "7")))
+        self.assertEqual((self.switched, self.started()), (["other", "other", "plain", "-", "-"], ("other", "7")))
         self.assertEqual(self.write_behind("plain"), 0)
         self.assertEqual(self.started(), ("plain", "1"))
         self.assertFalse((self.root/t.HOME_WORK).exists(), "bird-update.py would wait for ever")
@@ -651,7 +686,7 @@ class Themes(console.Handheld):
         put(self.data, t.MADE_FILE, made)
         status, shown = self.choose(True, argv=(t.MADE_APP,))
         self.assertEqual(status, t.SWITCH, shown)
-        self.assertEqual(self.switched, [t.MADE_APP, t.MADE, "-"])
+        self.assertEqual(self.switched, [t.MADE_APP, t.MADE, "-", "-", "-"])
         # The menu that starts now finds its program where the tried bytes wait.
         waiting = self.root/f"bird/theme-start-{t.MADE_APP}.bird"
         self.assertEqual(waiting.read_bytes(), made)
@@ -688,7 +723,7 @@ class Themes(console.Handheld):
         self.assertTrue(waiting.exists())
         (self.data/t.MADE_FILE).unlink()
         self.assertEqual(self.choose(True, argv=(t.MADE_APP,))[0], t.SWITCH)
-        self.assertEqual(self.switched, [t.MADE_APP, t.MADE_APP, "-"])
+        self.assertEqual(self.switched, [t.MADE_APP, t.MADE_APP, "-", "-", "-"])
         self.assertFalse(waiting.exists())
 
     def test_a_converted_theme_that_is_refused(self):

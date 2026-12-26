@@ -1117,8 +1117,6 @@ request_reboot() { echo reboot >>"$CALLS"; }
 export CALLS
 echo 0 >"$THEMES.answer"
 app plain 'themes plain;'
-echo 10 >"$THEMES.answer"
-app plain 'themes plain;reboot;'
 # Another menu takes over at once: no restart. A refusal gives the screen's
 # colors back to the menu that is up.
 printf '%s\n' '#!/bin/sh' '[ "$1" != app ] || exit 24' '[ "$1" != menu ] || echo "client $*" >>"$CALLS"' >"$CONTENT_CLIENT"
@@ -1137,11 +1135,11 @@ unset -f timeout app
 # the start is written behind it once it has drawn, and it gives way to the one
 # before when it stops or the start can not take it.
 (
-	eval "$(sed -n '/^use_menu() {$/,/^}$/p;/^own_look() {$/,/^}$/p;/^switch_menu() {$/,/^}$/p;/^theme_write_start() {$/,/^}$/p;/^drop_wall() {$/,/^}$/p;/^theme_write_again() {$/,/^}$/p;/^theme_refused() {/,/^}$/p;/^home_write_wait() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#notice#')"
+	eval "$(sed -n '/^use_menu() {$/,/^}$/p;/^own_look() {$/,/^}$/p;/^switch_menu() {$/,/^}$/p;/^theme_write_start() {$/,/^}$/p;/^drop_wall() {$/,/^}$/p;/^show_wall() {$/,/^}$/p;/^theme_write_again() {$/,/^}$/p;/^theme_refused() {/,/^}$/p;/^home_write_wait() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#notice#')"
 	eval "$(sed -n '/^menu_crashed() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#notice#')"
 	CALLS=$TMP/switch-calls THEMES=$TMP/write.py CONTENT_CLIENT=$TMP/theme-client
 	THEME_PLAYED=$TMP/theme-played THEME_SWITCH=$TMP/theme-switch THEME_WHY=$TMP/theme-why START_WALL=$TMP/wall CARD_SILENT=$TMP/no-silent WALL_OURS=$TMP/wall-ours
-	OUR_LAUNCHER=/ours LAUNCHER=/ours MENU_NAME= MENU_PROGRAM= HOME_WRITER= THEME_WRITE= THEME_BACK= THEME_UP= INPUT_TESTER=screen
+	OUR_LAUNCHER=/ours LAUNCHER=/ours MENU_NAME= MENU_PROGRAM= HOME_WRITER= THEME_WRITE= THEME_BACK= THEME_UP= THEME_WALL= INPUT_TESTER=screen
 	HEALTH_REASON= LAUNCHER_RESULT=139 MENU_CRASHES=0 MENU_CRASHED_AT=0
 	printf '#!/bin/sh\n[ -x "%s/menu-$2" ] && echo "%s/menu-$2"\n' "$TMP" "$TMP" >"$CONTENT_CLIENT"
 	for name in shelf other; do printf '#!/bin/sh\n' >"$TMP/menu-$name"; done
@@ -1156,7 +1154,7 @@ unset -f timeout app
 	told() { [ "$(cat "$CALLS")" = "$1" ]; : >"$CALLS"; }
 	: >"$CALLS"
 	# To a theme: nothing is written until it has drawn.
-	chosen 'shelf shelf -'
+	chosen 'shelf shelf - - -'
 	[ "$LAUNCHER:$MENU_NAME:$THEME_WRITE:$THEME_BACK:$THEME_BACK_NAME" = "$TMP/menu-shelf:shelf:shelf:-:" ]
 	told ''
 	theme_write_start
@@ -1166,7 +1164,7 @@ unset -f timeout app
 	# A game ran beside it and the card could not be judged: written again.
 	cp "$THEMES" "$THEMES.keep"
 	printf '%s\n' 'import sys' 'sys.exit(3)' >"$THEMES"
-	chosen 'shelf shelf -'
+	chosen 'shelf shelf - - -'
 	theme_write_start
 	[ "$THEME_WRITING" = shelf ]
 	home_write_wait
@@ -1179,12 +1177,12 @@ unset -f timeout app
 	theme_write_again
 	told ''
 	# To ours, with nothing of ours over the background: the start's own mount stays.
-	chosen '- - shelf'
+	chosen '- - shelf - -'
 	told ''
-	chosen 'shelf shelf -'; theme_write_start; home_write_wait; : >"$CALLS"
+	chosen 'shelf shelf - - -'; theme_write_start; home_write_wait; : >"$CALLS"
 	# To ours: a picture behind our menu goes with the start that held it.
 	: >"$WALL_OURS"
-	chosen '- - shelf'
+	chosen '- - shelf - -'
 	[ ! -e "$WALL_OURS" ]
 	[ "$LAUNCHER:$MENU_NAME:$THEME_BACK_NAME" = /ours::shelf ]
 	told 'umount;'
@@ -1197,7 +1195,7 @@ unset -f timeout app
 	[ "$LAUNCHER" = /ours ]
 	: >"$CALLS"; THEME_WRITE=
 	# The start can not take it: the one before is up again, told why, once.
-	chosen 'other other -'
+	chosen 'other other - - -'
 	: >"$THEMES.why"
 	theme_write_start
 	home_write_wait
@@ -1209,34 +1207,59 @@ unset -f timeout app
 	told 'notice NO ROOM ON THE BOOT DRIVE
 THE MENU BEFORE IT IS BACK.;'
 	# A power off is not held up by the message.
-	chosen 'other other -'; theme_write_start; home_write_wait; : >"$CALLS"
+	chosen 'other other - - -'; theme_write_start; home_write_wait; : >"$CALLS"
 	theme_refused 11
 	[ "$LAUNCHER" = /ours ]
 	told ''
 	# The theme of the early menu, not yet settled, is the one before.
 	MENU_NAME=shelf
 	exec {MENU_PROGRAM}< <(echo "$TMP/menu-shelf")
-	chosen 'other other shelf'
+	chosen 'other other shelf - -'
 	[ "$THEME_BACK_NAME:$MENU_PROGRAM:$LAUNCHER" = "shelf::$TMP/menu-other" ]
 	# No program, or a note that is not one: nothing changes.
 	THEME_WRITE= THEME_BACK=
-	for note in 'gone gone -' '../x x -' 'shelf shelf' ''; do
+	for note in 'gone gone - - -' '../x x - - -' 'shelf shelf - -' ''; do
 		chosen "$note"
 		[ "$LAUNCHER:$THEME_WRITE:$THEME_BACK" = "$TMP/menu-other::" ]
 	done
-	# A choice the start never got (a game, then another choice): that one is
-	# what comes back, not what the start still shows.
-	MENU_NAME= LAUNCHER=$OUR_LAUNCHER THEME_UP= THEME_WRITE= THEME_BACK=
+	# A picture behind our menu: up at once, over our own mount only.
+	rm -f "$THEMES.why" "$WALL_OURS"
+	START_STATE=$TMP/pictures LAUNCHER=/ours MENU_NAME=
+	mount() { printf 'mount %s;' "${2##*/}" >>"$CALLS"; }
+	: >"$CALLS"
+	chosen '- start-picture - 5 -'
+	[ -e "$WALL_OURS" ]
+	told 'mount start-picture-5.xrgb;'
+	chosen '- start-picture start-picture 7 5'
+	told 'umount;mount start-picture-7.xrgb;'
+	# The start can not take it: the one before is behind the menu again.
+	: >"$THEMES.why"
+	theme_write_start; home_write_wait; : >"$CALLS"
+	theme_refused 10
+	told 'umount;mount start-picture-5.xrgb;notice NO ROOM ON THE BOOT DRIVE
+THE ONE BEFORE IT IS BACK.;'
 	rm -f "$THEMES.why"
-	chosen 'shelf shelf -'
-	chosen 'other other -'
+	# A menu that stops is not put down to its picture.
+	chosen '- start-picture start-picture 7 5'; : >"$CALLS"
+	menu_crashed >/dev/null
+	told ''
+	[ "$THEME_WRITE" = start-picture ]
+	# The built-in picture: only ours comes off.
+	chosen '- - start-picture - 7'
+	told 'umount;'
+	[ ! -e "$WALL_OURS" ]
+	# What is on the screen is what comes back.
+	rm -f "$THEMES.why"
+	THEME_UP= THEME_WALL= MENU_NAME= LAUNCHER=$OUR_LAUNCHER THEME_WRITE= THEME_BACK=
+	chosen 'shelf shelf - - -'
+	chosen 'other other - - -'
 	[ "$THEME_BACK:$THEME_UP" = shelf:other ]
 	menu_crashed >/dev/null
 	[ "$LAUNCHER:$THEME_WRITE:$THEME_UP" = "$TMP/menu-shelf:shelf:shelf" ]
 	# A write put off for a game does not undo a choice made since.
 	cp "$THEMES" "$THEMES.keep"
 	printf '%s\n' 'import sys' 'sys.exit(3)' >"$THEMES"
-	chosen 'other other -'
+	chosen 'other other - - -'
 	theme_write_start
 	THEME_WRITE=shelf
 	home_write_wait
@@ -1256,7 +1279,7 @@ THE MENU BEFORE IT IS BACK.;'
 	menu_crashed() { echo crashed >>"$TMP/stopped"; }
 	use_menu() { LAUNCHER=/packages/wren; }
 	notice() { :; }
-	THEME_WHY=$TMP/no-why INPUT_TESTER=screen
+	THEME_WHY=$TMP/no-why INPUT_TESTER=screen THEME_PICK=own-theme-made THEME_WAS=- OUR_LAUNCHER=/ours
 	refused() { # result
 		: >"$TMP/stopped"
 		LAUNCHER=/packages/wren STOPPED=/packages/wren RESULT=$1 THEME_FAILED=1
