@@ -282,7 +282,7 @@ static int read_pages(const char *path)
         case SEARCH:
         case NEXT: {
             char request[96];
-            int hit, down;
+            int hit, down, at;
             if ((a == SEARCH || !*find) && !kit_ask("Search", "Search this guide", find, sizeof(find), 0))
                 break;
             if (!*find)
@@ -293,7 +293,8 @@ static int read_pages(const char *path)
                 failed = true;
             else if (!strcmp(p.reply, "none"))
                 note = "NOT FOUND";
-            else if (sscanf(p.reply, "at %d %d", &hit, &down) == 2 && hit >= 0 && hit < p.count && down >= 0) {
+            else if (sscanf(p.reply, "at %d %d%n", &hit, &down, &at) == 2 && !p.reply[at] &&
+                     hit >= 0 && hit < p.count && down >= 0) {
                 p.page = hit;
                 p.y = down > 8192 ? 8192 : down * zoom_width[p.zoom] / KIT_W - 40;
                 note = "SELECT NEXT";

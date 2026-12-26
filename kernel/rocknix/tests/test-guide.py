@@ -416,6 +416,59 @@ for command, pieces in {steps!r}:
         self.assertEqual(page_error, error(count, ("show 0 720", [short])))
         self.assertEqual(page_error, error(count, ("show 0 720", [short, 5, bytes(18)])))
 
+    def test_buttons_are_kept_while_the_drawer_works(self):
+        page = b"page 1 1\n" + bytes(4)
+        app = self.with_drawer(("count", [b"count 3\n"]), ("show 0 720", [page]),
+                               ("show 1 720", [0.3, page]), ("show 2 720", [0.3, page]))
+        # Both the next page and B arrive while the first turn is busy.
+        app.press("r2")
+        app.press("r2")
+        app.press("b")
+        self.assertEqual(app.end(), 0)
+        self.assertEqual(self.places()[str(self.game.with_suffix(".pdf"))], ["200000", "0"])
+
+    def test_a_page_search_hit_miss_and_bad_reply(self):
+        app = self.with_drawer(("count", [b"count 2\n"]),
+                               ("show 0 720", [b"page 1 1\n" + bytes(4)]),
+                               ("find 1 1", [b"at 1 0\n"]),
+                               ("show 1 720", [b"page 1 1\n\xab\xcd\xef\0"]),
+                               ("find 0 1", [b"none\n"]),
+                               ("find 0 1", [b"at 0 0?\n"]))
+        for key in ("y", "a", "start"):     # type 1
+            app.press(key, settle=0.1)
+        hit = app.pixels()
+        app.send(1, KEYS["select"], 1)
+        time.sleep(0.1)
+        miss = app.pixels()
+        app.send(1, KEYS["select"], 0)
+        time.sleep(0.1)
+        cleared = app.pixels()
+        app.press("select", settle=0.1)
+        error = app.pixels()
+        app.press("a")
+        self.assertEqual(app.end(), 0)
+        self.assertEqual(self.places()[str(self.game.with_suffix(".pdf"))], ["100000", "0"])
+        self.assertIn(b"\xab\xcd\xef\0", hit)
+        self.assertEqual(hit, cleared)
+        footer = 456 * 720 * 4
+        self.assertEqual(hit[:footer], miss[:footer])
+        self.assertNotEqual(hit[footer:], miss[footer:])
+        self.assertNotEqual(hit[:footer], error[:footer])
+
+    def test_an_incomplete_outline_shows_an_error(self):
+        app = self.with_drawer(("count", [b"count 1\n"]), ("show 0 720", [b"page 1 1\n" + bytes(4)]),
+                               ("outline", [b"entry 0 One\n", 5, b"end\n"]))
+        page = app.pixels()
+        app.press("x")
+        for _ in range(50):
+            if app.pixels() != page:
+                break
+            time.sleep(0.05)
+        error = app.pixels()
+        app.press("a")
+        self.assertEqual(app.end(), 0)
+        self.assertNotEqual(page, error)
+
     def test_a_pdf_guide(self):
         if not (WORK / "bird-page").exists():
             self.skipTest("MuPDF isn't installed")
