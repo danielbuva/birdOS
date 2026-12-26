@@ -54,7 +54,7 @@ have changed with them. A look that can't be built stops it, and the page that i
 
 - **Choices** live in one short text, `#p=standard&add=...`, in the browser and in every shared link.
 - **Every choice works at once** and moves nothing. No message lies over the page, and there is no Undo.
-- **Somebody's link** opens the summary with their build and leaves one's own alone until Make it mine or the first change.
+- **Somebody's link** opens the summary with their build and leaves one's own alone until "Change this setup" or the first change.
 - **Old addresses** still work: `OLD` in `app.js`.
 - **Addresses other tools read** keep their place and form: `catalog.json`, `codes.json` and `card/` (the
   [converter](../docs/CONVERTER.md)), `update/newest` and `update/languages` (the handheld).
