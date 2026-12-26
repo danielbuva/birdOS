@@ -12,40 +12,65 @@ index e1573dd7..740267a5 100644
    // A level source (GX FIFO) re-requests every poll; skip the redundant
    // recompute when the bit's already set and the CPU is running.
 diff --git a/src/core/spu/spu.cpp b/src/core/spu/spu.cpp
-index 75e783d4..41039113 100644
+index 75e783d4..f13b4856 100644
 --- a/src/core/spu/spu.cpp
 +++ b/src/core/spu/spu.cpp
-@@ -71,8 +71,40 @@ void Spu::cap_set_cnt(Capture& cp, u8 v) {
+@@ -36,7 +36,7 @@ void Spu::reset() {
+   for (auto& c : ch_) c = Channel{};
+   for (auto& cp : cap_) cp = Capture{};
+   cnt_ = 0; bias_ = 0; master_ = 0; muted_ = true;
+-  known_ = false;
++  known_ = false; quiet_for_ = ~u64{0};
+   rd_ = wr_ = 0; silence_cycles_ = 0;
+   mix_period_ = MIX_PERIOD; timer_step_ = TIMER_STEP;
+   batch_ = nds_.dsi ? 1 : 16;   // DSi: slice-aligned mix events
+@@ -71,8 +71,56 @@ void Spu::cap_set_cnt(Capture& cp, u8 v) {
    if ((v & 0x03) && !cap_warned_) { cap_warned_ = true; std::fprintf(stderr, "[spu] capture add/channel source modes not implemented (cnt %02x)\n", v); }
  }
  
 +// ---- does anyone see that samples are due ------------------------------------
 +// Sound drivers ask for a channel's state twenty times a picture and a 3D game has fifty interrupts in one: catching
-+// up at each cut the mixer into pieces of two or three samples (Mario Kart DS, 160 a picture instead of 34). Only two
-+// things of a sample that is due show before the mixer's own event: words a capture writes, and a busy bit that clears.
++// up at each cut the mixer into pieces of two or three samples (Mario Kart DS, 160 a picture instead of 34). Before the
++// mixer's own event a sample that is due shows only by what it does to RAM -- a capture writes, a channel reads what
++// the program may be about to write over -- and by a busy bit that clears.
 +
-+u32 Spu::due() const {
-+  const u64 now = nds_.sched.now();
-+  return mix_at_ <= now ? static_cast<u32>(std::min<u64>((now - mix_at_) / mix_period_ + 1, 1u << 16)) : 0;
++// How many samples from the next one on leave RAM alone.
++u32 Spu::quiet() {
++  if (nds_.dsi) return 0;
++  if (!(cnt_ & 0x8000)) return 1u << 16;
++  if (!known_) look();
++  u64 least = 1u << 16;
++  const auto turns = [&](u32 timer, u32 reload, u32 most) {   // samples until the timer has turned more often than that
++    const u64 ticks = 0x10000 + u64{most} * (0x10000u - reload);
++    least = std::min<u64>(least, timer >> 16 || ticks <= timer ? 0 : (ticks - timer - 1) / timer_step_);
++  };
++  for (const Capture& cp : cap_) {   // a write at 16 bytes and at the buffer's end
++    if (!(cp.cnt & 0x80)) continue;
++    if ((cp.cnt & 0x04) || cp.fifo_level >= 16 || cp.pos >= cp.len) return 0;   // a single run clears its busy bit
++    turns(cp.timer, cp.timer_reload, (std::min(16 - cp.fifo_level, cp.len - cp.pos) - 1) >> (cp.cnt & 0x08 ? 0 : 1));
++  }
++  for (u32 m = on_; m && least; m &= m - 1) {   // a read when 16 bytes are left
++    const Channel& c = ch_[static_cast<u32>(__builtin_ctz(m))];
++    if (c.format() == 3) continue;
++    if (c.key_on || c.fifo_level <= 16 || c.fifo_level > 32 || (c.format() == 2 && c.pos < 8)) return 0;
++    const u32 left = c.fifo_level - 17;
++    turns(c.timer, c.timer_reload, c.format() == 0 ? left : c.format() == 1 ? left >> 1 : left * 2);
++  }
++  return static_cast<u32>(least);
 +}
 +
-+bool Spu::writes_due() const {
-+  const u32 n = due();
-+  if (!n) return false;
-+  for (const Capture& cp : cap_) {
-+    if (!(cp.cnt & 0x80)) continue;
-+    if ((cp.cnt & 0x04) || cp.timer >> 16 || cp.fifo_level >= 16 || cp.pos >= cp.len) return true;   // a single run clears its busy bit
-+    const u64 last = cp.timer + u64{n} * timer_step_, period = 0x10000u - cp.timer_reload;
-+    const u64 bytes = last < 0x10000 ? 0 : (1 + (last - 0x10000) / period) * (cp.cnt & 0x08 ? 1 : 2);
-+    if (cp.fifo_level + bytes >= 16 || cp.pos + bytes >= cp.len) return true;
-+  }
-+  return false;
++bool Spu::ram_due() {
++  const u64 now = nds_.sched.now();
++  if (mix_at_ > now) return false;
++  if (quiet_for_ != mix_at_) { quiet_for_ = mix_at_; quiet_until_ = mix_at_ + u64{quiet()} * mix_period_; }
++  return now >= quiet_until_;
 +}
 +
 +bool Spu::ends_by_now(const Channel& c) const {
 +  if (!(c.cnt & 0x80000000u) || !(c.repeat() & 2) || (c.repeat() & 1) || c.format() == 3) return false;
 +  if (c.key_on || c.timer >> 16) return true;   // not worked out here
-+  const u64 last = c.timer + u64{due()} * timer_step_, period = 0x10000u - c.timer_reload;
++  const u64 now = nds_.sched.now(), due = mix_at_ <= now ? (now - mix_at_) / mix_period_ + 1 : 0;
++  const u64 last = c.timer + due * timer_step_, period = 0x10000u - c.timer_reload;
 +  const s64 next = s64{c.pos} + (last < 0x10000 ? 0 : static_cast<s64>(1 + (last - 0x10000) / period));
 +  return (c.format() == 0 ? next : c.format() == 1 ? next * 2 : next >> 1) >= s64{c.loop} + c.len;
 +}
@@ -53,11 +78,20 @@ index 75e783d4..41039113 100644
  u32 Spu::read(u32 addr, u32 width) {
 -  catch_up();                             // SOUNDxCNT.31 / capture busy clear as samples end
 +  // SOUNDxCNT.31 / capture busy clear as samples end
-+  if (nds_.dsi || writes_due() || (addr < 0x04000500 && !(addr & 0xC) && ends_by_now(ch_[(addr >> 4) & 0xF]))) catch_up();
++  if (nds_.dsi || ram_due() || (addr < 0x04000500 && !(addr & 0xC) && ends_by_now(ch_[(addr >> 4) & 0xF]))) catch_up();
    u32 v = 0;
    if (addr < 0x04000500) {
      const Channel& c = ch_[(addr >> 4) & 0xF];
-@@ -386,8 +418,8 @@ void Spu::ev_mix(NDS& nds, u32) {
+@@ -95,7 +143,7 @@ u32 Spu::read(u32 addr, u32 width) {
+ 
+ void Spu::write(u32 addr, u32 width, u32 value) {
+   catch_up();
+-  known_ = false;
++  known_ = false; quiet_for_ = ~u64{0};
+   if (dbg_ && (addr >= 0x04000500 || (width == 32 && (addr & 0xC) == 0 && (value & 0x80000000u)))) std::fprintf(stderr, "[spu] mix %llu f%llu line %u w%u %08x = %08x\n", (unsigned long long)(mix_at_ / mix_period_), (unsigned long long)nds_.frame_count, nds_.gpu.line(), width, addr, value);
+   // Merge narrower writes into the 32-bit register image first; the side
+   // effects below see the whole word.
+@@ -386,8 +434,8 @@ void Spu::ev_mix(NDS& nds, u32) {
    s.run_to(nds.sched.event_time());
    // Capture writes ARM7 RAM. Mixing one sample an event while one runs keeps those writes on their cycle (about 550
    // events a frame in Golden Sun: Dark Dawn against 35), and that is DS_SPU_CAP_BATCH=0. The default keeps the batch
@@ -68,31 +102,41 @@ index 75e783d4..41039113 100644
    // that capture, inaudibly in Golden Sun's reverb, and a game can see the difference (Mario Kart DS's attract
    // mode loads a frame sooner and draws another demo; from a state in a race its frames are the same for 3,000).
    // DS_SPU_CAP_BATCH=1: the batch kept without the catch-up.
+@@ -863,7 +911,7 @@ template <class S> void Spu::sync_state(S& s) {
+     if (mix_period_ != MIX_PERIOD && mix_period_ != MIX_PERIOD_47K) { mix_period_ = MIX_PERIOD; s.fail("sound mix period"); return; }
+     batch_ = std::clamp<u32>(batch_, 1, 16);
+   }
+-  if constexpr (S::reading) { timer_step_ = mix_period_ / 4; known_ = false; }
++  if constexpr (S::reading) { timer_step_ = mix_period_ / 4; known_ = false; quiet_for_ = ~u64{0}; }
+   if constexpr (S::reading) { rd_ = wr_ = 0; silence_cycles_ = 0; nds_.sched.rebind(EventId::Spu, ev_mix); }
+ }
+ template void Spu::sync_state<state::Writer>(state::Writer&);
 diff --git a/src/core/spu/spu.h b/src/core/spu/spu.h
-index e1370c9f..42c71f89 100644
+index e1370c9f..d8f2b0c2 100644
 --- a/src/core/spu/spu.h
 +++ b/src/core/spu/spu.h
 @@ -49,6 +49,8 @@ public:
    // as melonDS does. The DS only (no SOUNDBIAS stage on the DSi); captures keep their 16 bits. Not saved.
    void set_ten_bit(bool on) { ten_bit_ = on; }
    void catch_up();
-+  // The same only if a capture has words for RAM by now: what an interrupt handler could look at.
-+  void catch_up_ram() { if (writes_due()) catch_up(); }
++  // The same only if a sample that is due reads or writes RAM: an interrupt handler looks there, and writes there.
++  void catch_up_ram() { if (ram_due()) catch_up(); }
    // A capture is running under the kept batch (ev_mix; DS_SPU_CAP_BATCH): an interrupt request catches the mixer up first.
    bool cap_lazy() const { return cap_lazy_on_ && ((cap_[0].cnt | cap_[1].cnt) & 0x80); }
    bool cap_lazy_on_ = false;
-@@ -133,6 +135,9 @@ private:
+@@ -133,6 +135,10 @@ private:
    template <typename T> void fifo_take(Channel& c, T* to, u32 n);
    // Worked out by look() from the registers, and again once known_ is false.
    void look();
-+  u32  due() const;                                // samples whose time has come
-+  bool writes_due() const;
++  u32  quiet();
++  bool ram_due();
++  u64  quiet_for_ = ~u64{0}, quiet_until_ = 0;     // worked out for the next sample at that time
 +  bool ends_by_now(const Channel& c) const;
    bool known_ = false, plain_ = false;             // plain: by blocks at all
    u32  on_ = 0;                                    // the channels that run, a bit each
    u32  cap_near_[2] = {};                          // the running channels that may play from a capture's buffer
 diff --git a/tests/spu_test.cpp b/tests/spu_test.cpp
-index 999a1323..651d83f1 100644
+index 999a1323..eb84f629 100644
 --- a/tests/spu_test.cpp
 +++ b/tests/spu_test.cpp
 @@ -182,13 +182,15 @@ void test_mute_and_master() {
@@ -113,23 +157,26 @@ index 999a1323..651d83f1 100644
      for (NDS* n : both) n->cpu(Cpu::ARM9).halted = n->cpu(Cpu::ARM7).halted = true;   // no program
      constexpr u32 BASE = 0x02100000, SIZE = 0x4000;
      auto w = [&](u32 addr, u32 v) { for (NDS* n : both) n->bus.dma_write32(Cpu::ARM7, addr, v); };
-@@ -229,6 +231,23 @@ static void test_blocks(u32 seed0, u32 seeds) {
+@@ -229,6 +231,26 @@ static void test_blocks(u32 seed0, u32 seeds) {
      };
      for (u32 i = 0; i < 16; ++i) if (rnd(3)) channel(i);
      for (u32 step = 0; step < 300; ++step) {
 +      if (lazy) {
-+        b.spu.catch_up();
++        // `b` catches up at every look, as the mixer did before; `a` only where it finds it has to. After a look the
++        // program may write anywhere, over sound that is still to be played too (a stream's next piece).
 +        for (u32 looks = rnd(4); looks; --looks) {
++          b.spu.catch_up();
 +          if (rnd(2)) {
 +            const u32 r = rnd(4) ? 0x04000400 + rnd(16) * 16 : 0x04000508;
 +            CHECK(a.bus.dma_read32(Cpu::ARM7, r) == b.bus.dma_read32(Cpu::ARM7, r)); ++seen;
-+          } else {   // an interrupt: what a handler finds in RAM
++          } else if (a.spu.cap_lazy()) {   // an interrupt: what a handler finds in RAM
 +            for (NDS* n : both) n->io.request_irq(rnd(2) ? Cpu::ARM7 : Cpu::ARM9, 3);
-+            if (a.spu.cap_lazy()) { CHECK(!std::memcmp(a.cpu(Cpu::ARM7).page_table.read_ptr(BASE), b.cpu(Cpu::ARM7).page_table.read_ptr(BASE), 0x800)); for (u32 i = 0; i < SIZE; i += 4) CHECK(a.bus.dma_read32(Cpu::ARM7, BASE + i) == b.bus.dma_read32(Cpu::ARM7, BASE + i)); ++irqs; }
-+          }
++            for (u32 i = 0; i < SIZE; i += 4) CHECK(a.bus.dma_read32(Cpu::ARM7, BASE + i) == b.bus.dma_read32(Cpu::ARM7, BASE + i));
++            ++irqs;
++          } else settle();
++          if (rnd(2)) for (u32 n = rnd(200), at = rnd(SIZE) & ~3u; n; --n, at = (at + 4) % SIZE) w(BASE + at, rnd(0x7FFFFFFF) * 3);
 +          const u64 t = a.sched.now() + rnd(9000);
 +          for (NDS* n : both) n->sched.run_until(t);
-+          b.spu.catch_up();
 +        }
 +        if (rnd(3) == 0) continue;
 +        settle();
@@ -137,7 +184,7 @@ index 999a1323..651d83f1 100644
        switch (rnd(14)) {
        case 12: case 13: echo(rnd(2)); break;
        case 0: case 1: channel(rnd(16)); break;
-@@ -241,20 +260,25 @@ static void test_blocks(u32 seed0, u32 seeds) {
+@@ -241,20 +263,25 @@ static void test_blocks(u32 seed0, u32 seeds) {
        default: break;
        }
        const u64 t = a.sched.now() + 200 + rnd(60000);
