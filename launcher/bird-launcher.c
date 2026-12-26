@@ -8965,7 +8965,6 @@ static __attribute__((noinline, minsize)) int remap_place(
  * path, so the same row stays selected even if rows came in above it. */
 static __attribute__((noinline, minsize)) void follow_catalog_change(
     const struct catalog_view *c, u32 listed, u32 origin_listed) {
-    choices_leave(); /* the numbers of its list are about to change */
     struct menu_place here = { view, selection, active_system,
                                active_media_category, media_section, menu_page };
     int retained;
@@ -9007,6 +9006,8 @@ static __attribute__((noinline, minsize)) void follow_catalog_change(
         (void)load_open_collection();
     retained = remap_place(c, &here, listed);
     (void)remap_place(c, &recent_origin, origin_open ? origin_listed : ITEM_NONE);
+    /* A on the game's page plays the highlighted row underneath it. */
+    if (!retained && saver == SAVER_DETAILS) stop_saver();
     /* The page B leads back from may have another number now. */
     favorite_exit = 0U;
     if (here.view == VIEW_MENU && view != VIEW_MENU) {
@@ -9068,7 +9069,6 @@ static void adopt_card_catalog_after_storage(void) {
 /* The card's list was replaced behind the open menu. The one on the screen
  * stays in use until the new one has passed every check. */
 static __attribute__((noinline, minsize)) void refresh_card_catalog(void) {
-    choices_leave();
     static struct catalog_view previous;
     struct catalog_view next;
     const u64 *from = (const u64 *)&catalog;
@@ -9087,6 +9087,7 @@ static __attribute__((noinline, minsize)) void refresh_card_catalog(void) {
         return;
     }
     int moving = move_end(); /* first: its numbers are the old list's */
+    choices_leave(); /* after validation, before looking up the old row */
     if (view == VIEW_ADD) close_add();
     const struct menu_place here = { view, selection, 0U, 0U, 0U, 0U };
     listed = place_listed_item(&here);

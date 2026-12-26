@@ -177,6 +177,10 @@ number or the last row. In Search it goes back to the keyboard if the row
 is gone. The old buffer's memory is given back. Pages without library rows
 are not redrawn.
 
+A game's page stays open if the same game is still selected. Otherwise it
+closes so A can't start a different game from that page. The emulator and
+power choices close only after the new list passes its checks.
+
 The cost is two system calls when the card becomes ready, a short wake when
 another file in that folder is renamed (saving a favorite) and 2.5 KB of launcher.
 The watch starts before the early menu loses the path at `switch_root`; if it

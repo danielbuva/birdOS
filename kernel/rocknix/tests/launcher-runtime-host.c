@@ -7590,6 +7590,44 @@ static int run_card_catalog_tests(void) {
                         fake_payload_offset == CATALOG_BINARY_HEADER_BYTES,
                     "an unchanged list was read whole");
 
+        /* A page on top must agree with the next press of A. Leave
+         * Choices open until a different list actually passes its checks. */
+        setup_test_framebuffer(1U, fake_framebuffer);
+        reset_fake_file(-ENOENT, 0, 0);
+        choices_open();
+        ok &= check(view == VIEW_CHOICES, "Choices did not open");
+        reset_fake_file(FAKE_FD, 0, 0);
+        fake_payload = grown;
+        fake_payload_bytes = grown_bytes;
+        refresh_card_catalog();
+        ok &= check(view == VIEW_CHOICES, "the same list silently closed Choices");
+        reset_fake_file(FAKE_FD, 0, 0);
+        fake_payload = card;
+        fake_payload_bytes = card_bytes - 1U;
+        refresh_card_catalog();
+        ok &= check(view == VIEW_CHOICES, "a torn list silently closed Choices");
+        refresh_with_list(card, card_bytes, "");
+        ok &= check(view == VIEW_GAMES && item_on_row(selection) == old_beta,
+                    "the game behind Choices did not follow the new list");
+
+        reset_fake_file(-ENOENT, 0, 0);
+        details_open();
+        ok &= check(saver == SAVER_DETAILS, "the game page did not open");
+        refresh_with_list(grown, grown_bytes, "");
+        ok &= check(saver == SAVER_DETAILS &&
+                    !strcmp(catalog_entry_path(item_on_row(selection)), beta),
+                    "the game page lost the game when its number changed");
+        stop_saver();
+        selection = 0U; /* Aardvark will be gone. */
+        reset_fake_file(-ENOENT, 0, 0);
+        details_open();
+        ok &= check(saver == SAVER_DETAILS, "the second game page did not open");
+        refresh_with_list(card, card_bytes, "");
+        ok &= check(!saver && fb == fake_framebuffer && view == VIEW_GAMES &&
+                    !strcmp(catalog_entry_name(item_on_row(selection)), "ALPHA"),
+                    "a missing game's page could start a different game");
+        stop_saver();
+
         /* A new list while a row is held: the move is over first, what was
          * held is back in its place and nothing is written. */
         {
