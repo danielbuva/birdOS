@@ -426,6 +426,13 @@ static void hook_quiet(const char *id)
     hook_stop(name);
 }
 
+/* The two events that may run without a file, with the flag "-": neither comes
+ * from playing or starting, and the program looks for itself. */
+static bool hook_unflagged(const char *event, const char *flag)
+{
+    return !strcmp(flag, "-") && (!strcmp(event, "fetch") || !strcmp(event, "ask"));
+}
+
 /* on ID EVENT FLAG PROGRAM, while the app keeps the file HOME/FLAG. Without it
  * the app isn't set up, and nothing of it is opened or mounted. Nor is an older
  * package's line without a flag. */
@@ -435,7 +442,7 @@ static bool hook_marked(char *const *f, const char *event)
     if (strcmp(f[2], event) || !f[4] || !app_id_ok(f[1]) || !app_path_ok(f[3]) || !app_path_ok(f[4]))
         return false;
     snprintf(path, sizeof(path), APP_HOMES "/%s/%s", f[1], f[3]);
-    return !access(path, F_OK);
+    return hook_unflagged(event, f[3]) || !access(path, F_OK);
 }
 
 /* One program after the other, each with its own limit. In the group, and with
@@ -475,15 +482,22 @@ static _Noreturn void hook_programs(const char *event, const char *argument, int
     _exit(0);
 }
 
-/* bird-scope hook start|online|after-game [ADDRESS]|waiting|wifi, or hook stop EVENT, where
+/* bird-scope hook start|online|after-game [ADDRESS]|ask|waiting|wifi, or hook stop EVENT, where
  * the store says app-ID for the programs of one app that stay.
  * Without an installed app this opens one missing file, and without one that is
  * set up for the event it only looks for their flags. */
+static int hook_done(pid_t beside, int result)
+{
+    if (beside > 0)
+        waitpid(beside, NULL, 0);
+    return result;
+}
+
 static int hook(const char *event, const char *argument)
 {
     static char list[APP_LIST_TEXT + 1];
     static const struct { const char *name; int seconds; } known[] = {
-        { "start", 10 }, { "online", 60 }, { "after-game", 60 },
+        { "start", 10 }, { "online", 60 }, { "after-game", 60 }, { "ask", 90 }, { "fetch", 75 },
     };
     char line[600], *f[APP_FIELDS];
     const char *at = list;
@@ -517,18 +531,29 @@ static int hook(const char *event, const char *argument)
             seconds = known[i].seconds;
     if (!seconds)
         return 2;
+    /* What fetches for itself on a new connection runs beside the online programs
+     * in a group of its own, so that a game can end it and nothing else
+     * (supervisor.sh art_stop). The connection waits for both. */
+    pid_t beside = 0;
+    if (!strcmp(event, "online")) {
+        fflush(stdout);
+        beside = fork();
+        if (!beside)
+            _exit(hook("fetch", NULL));
+    }
     if (!app_list(list))
-        return 0;
+        return hook_done(beside, 0);
     if (!strcmp(event, "start"))
         hook_waiting(NULL);
     while (app_line(&at, "on", line, sizeof(line), f))
         wanted |= hook_marked(f, event);
     if (!wanted || !hook_group(event))
-        return 0;
+        return hook_done(beside, 0);
     fflush(stdout);
     pid_t pid = fork();
     if (!pid) {
-        hook_child(event, true);
+        /* A question is on the screen while somebody waits for it. */
+        hook_child(event, strcmp(event, "ask") != 0);
         hook_programs(event, argument, seconds);
     }
     int status = 0;
@@ -537,7 +562,7 @@ static int hook(const char *event, const char *argument)
     hook_write(event, "cgroup.kill", "1");
     hook_remove(event);
     /* Ended from outside before all had their turn. */
-    return WIFSIGNALED(status) ? 75 : 0;
+    return hook_done(beside, WIFSIGNALED(status) ? 75 : 0);
 }
 
 /* Standby froze or is about to release the foreground. If that is an app with

@@ -354,6 +354,23 @@ class Start(unittest.TestCase):
     def hook(self, *args, expect=0):
         self.assertEqual(subprocess.run([SCOPE, "hook", *args], timeout=20).returncode, expect)
 
+    def test_a_hook_without_a_flag_needs_no_file(self):
+        saved = (APPS/"installed.tsv").read_text()
+        text = saved.splitlines()
+        more = [f"on\tclock\t{event}\t-\tbin/hook" for event in ("ask", "fetch", "after-game")]
+        (APPS/"installed.tsv").write_text("\n".join([*text[:-1], *more, f"end\t{len(text) + 1}"]) + "\n")
+        try:
+            self.hook("ask")
+            self.assertEqual(self.hooks(), "hook \n")
+            # A new connection runs what fetches, beside the online programs.
+            self.hook("online")
+            self.assertEqual(self.hooks(), "hook \nhook \n")
+            # No other event may do without its file, even if the list says so.
+            self.hook("after-game", "x")
+            self.assertEqual(self.hooks(), "hook \nhook \n")
+        finally:
+            (APPS/"installed.tsv").write_text(saved)
+
     def test_flagged_hooks(self):
         self.hook("start")
         self.hook("online")
