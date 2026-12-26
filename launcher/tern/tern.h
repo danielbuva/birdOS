@@ -857,6 +857,11 @@ static void tern_rows(struct tern_slot *slot, u32 root, u32 lit, int live) {
             if (item < ITEM_MEDIA)
                 note = system = catalog_system_name(catalog_entry_system(item));
         }
+        struct look_lines told;
+        char line[120];
+        /* A game's details, under its list. */
+        if (live && count && (!note || system) && view != VIEW_ADD && look_lines(&told, 0))
+            note = system = join_facts(line, sizeof(line), told.who, " - ", told.what);
         key = tern_hash_text(1469598103934665603UL, note);
         {
             u32 facts[3] = {count, first, picture ? picture_item + 1U : 0U};
@@ -878,7 +883,7 @@ static void tern_rows(struct tern_slot *slot, u32 root, u32 lit, int live) {
                 (void)tern_text(&tern_small, TSPINE + 16, TTAIL + 10,
                                 system ? tern_system(note, words, sizeof(words))
                                        : tern_note(note, words, sizeof(words)),
-                                TSOFT, TINNER - 120);
+                                TSOFT, count > TROWS ? TINNER - 120 : TINNER - 32);
             }
         }
     }

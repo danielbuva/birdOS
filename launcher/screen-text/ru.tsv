@@ -667,10 +667,8 @@ The date is wrong, so no server can be trusted.	ДАТА НЕВЕРНА, СЕР�
 No connection. What is done is kept.	НЕТ СВЯЗИ. СДЕЛАННОЕ СОХРАНЕНО.
 The picture server asks for a short break.	СЕРВЕР КАРТИНОК ПРОСИТ КОРОТКУЮ ПАУЗУ.
 Connecting to Wi-Fi	ПОДКЛЮЧЕНИЕ WI-FI
-X SHOW THEM   B BACK	X ПОКАЗАТЬ   B НАЗАД
 A JOIN WI-FI   B BACK	A ПОДКЛЮЧИТЬ WI-FI   B НАЗАД
 A TRY AGAIN   B BACK	A ЕЩЕ РАЗ   B НАЗАД
-B STOP, KEEPS WHAT IS DONE	B СТОП, СДЕЛАННОЕ ОСТАНЕТСЯ
 A part of this app is damaged. Add it again.	ЧАСТЬ ПРОГРАММЫ ПОВРЕЖДЕНА. ДОБАВЬТЕ ЕЕ СНОВА.
 The list of games isn't ready yet. Go back to the menu and try again in a minute.	СПИСОК ИГР ЕЩЕ НЕ ГОТОВ. ВЕРНИТЕСЬ В МЕНЮ И ПОПРОБУЙТЕ ЧЕРЕЗ МИНУТУ.
 One moment	МИНУТКУ
@@ -1092,3 +1090,19 @@ PICTURE, BUTTONS, CHEATS, THIS GAME'S OPTIONS	КАРТИНКА, КНОПКИ, Ч
 DRASTIC'S MENU: SAVE STATES, SCREENS, BUTTONS	МЕНЮ DRASTIC: СОСТОЯНИЯ, ЭКРАНЫ, КНОПКИ
 NEXT 	ДАЛЕЕ: 
 STAY 	ОСТАТЬСЯ 
+NOT CHECKED BY A READER YET	ЕЩЕ НЕ ПРОВЕРЕНО ЧИТАТЕЛЕМ
+ADD IT IN MANAGE, SOFTWARE	ДОБАВЬТЕ: УПРАВЛЕНИЕ, ПРОГРАММЫ
+Y AUTO PICTURES: ON   B BACK	Y АВТОКАРТИНКИ: ДА   B НАЗАД
+Y AUTO PICTURES: OFF   B BACK	Y АВТОКАРТИНКИ: НЕТ   B НАЗАД
+X SHOW THEM   Y AUTO PICTURES: ON   B BACK	X ПОКАЗАТЬ   Y АВТОКАРТИНКИ: ДА   B НАЗАД
+X SHOW THEM   Y AUTO PICTURES: OFF   B BACK	X ПОКАЗАТЬ   Y АВТОКАРТИНКИ: НЕТ   B НАЗАД
+Y AUTO PICTURES: ON   B STOP, KEEPS WHAT IS DONE	Y АВТОКАРТИНКИ: ДА   B СТОП
+Y AUTO PICTURES: OFF   B STOP, KEEPS WHAT IS DONE	Y АВТОКАРТИНКИ: НЕТ   B СТОП
+Shall I find pictures for new games, whenever Wi-Fi is on?	ИСКАТЬ КАРТИНКИ ДЛЯ НОВЫХ ИГР, КОГДА ЕСТЬ WI-FI?
+PICTURES FOR YOUR GAMES	КАРТИНКИ ДЛЯ ВАШИХ ИГР
+Get pictures for new	ЗАГРУЖАТЬ КАРТИНКИ
+games by themselves?	НОВЫХ ИГР САМИМ?
+Only while Wi-Fi is on anyway.	ТОЛЬКО КОГДА WI-FI УЖЕ ВКЛЮЧЕН.
+Never while you play.	НИКОГДА ВО ВРЕМЯ ИГРЫ.
+A YES   B NO	A ДА   B НЕТ
+New games get theirs while Wi-Fi is on.	НОВЫЕ ИГРЫ ПОЛУЧАТ ИХ ПО WI-FI.

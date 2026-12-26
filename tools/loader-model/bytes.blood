@@ -10,11 +10,12 @@ pub struct Bytes {
     /// Core 0 has seen the end of the read, or a fault in it.
     pub ended: bool,
     pub done: bool,
+    pub rejected: bool,
     pub bad: bool,
 }
 
 @derive(Eq, Ord, Hash, Copy)
-pub enum Bite { Comes, Fails, Unpack { need: u8 }, Ends, Over }
+pub enum Bite { Comes, Fails, Unpack { need: u8 }, Ends, DecodeFails, Over }
 
 @derive(Copy)
 pub struct Eats {
@@ -30,17 +31,18 @@ impl verify.Named<Bite> for Eats {
             Bite.Comes => "a piece comes",
             Bite.Fails => "the read fails",
             Bite.Unpack { need } => "a block of ${need} is unpacked",
-            Bite.Ends => "all is unpacked",
-            Bite.Over => "Linux, or U-Boot",
+            Bite.Ends => "decoder requests no more input",
+            Bite.DecodeFails => "decoder fails or still needs input at EOF",
+            Bite.Over => "return result to START",
         }
     }
 }
 
 impl verify.Model<Bytes, Bite> for Eats {
-    fn init(m: Self, mut out: Vec<Bytes>) { out.push(Bytes { there: 0u8, used: m.mark, ended: false, done: false, bad: false }) }
+    fn init(m: Self, mut out: Vec<Bytes>) { out.push(Bytes { there: 0u8, used: m.mark, ended: false, done: false, rejected: false, bad: false }) }
 
     fn actions(m: Self, s: Bytes, mut out: Vec<Bite>) {
-        if s.done || s.ended {
+        if s.ended || s.done && s.there == m.whole {
             out.push(Bite.Over)
             return
         }
@@ -48,14 +50,16 @@ impl verify.Model<Bytes, Bite> for Eats {
             out.push(Bite.Comes)
             out.push(Bite.Fails)
         }
-        if s.used == m.whole { out.push(Bite.Ends) }
+        if s.done { return }
+        out.push(Bite.Ends)
+        if s.there > s.used || s.there == m.whole { out.push(Bite.DecodeFails) }
         for need: u8 in 1..3 {
             let waits = if m.adds || s.there >= s.used { s.there < s.used + need } else { false }
             if s.used + need <= m.whole && !waits { out.push(Bite.Unpack { need }) }
         }
     }
 
-    fn step(_m: Self, s: Bytes, a: Bite) -> Option<Bytes> {
+    fn step(m: Self, s: Bytes, a: Bite) -> Option<Bytes> {
         let t = s
         match (a) {
             Bite.Comes => { t.there = s.there + 1u8 },
@@ -64,13 +68,23 @@ impl verify.Model<Bytes, Bite> for Eats {
                 t.used = s.used + need
                 if t.used > s.there { t.bad = true }
             },
-            Bite.Ends => { t.done = true },
+            Bite.Ends => {
+                t.done = true
+                t.rejected = s.used != m.whole
+            },
+            Bite.DecodeFails => {
+                t.done = true
+                t.rejected = true
+            },
             Bite.Over => {},
         }
         Option.Some { value: t }
     }
 
-    fn check(_m: Self, s: Bytes, mut broken: Vec<verify.FailureId>) {
+    fn check(m: Self, s: Bytes, mut broken: Vec<verify.FailureId>) {
+        if s.done && !s.rejected && s.used != m.whole {
+            broken.push(verify.FailureId.invariant("short-frame", verify.FailureKind.Custom("decoder accepted only part of the file")))
+        }
         if s.bad { broken.push(verify.FailureId.invariant("early-bytes", verify.FailureKind.Custom("bytes are unpacked that have not come"))) }
     }
 }

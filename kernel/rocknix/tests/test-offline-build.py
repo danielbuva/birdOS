@@ -746,6 +746,25 @@ class OneBuild(BuildFixture):
         u.drop_spare(self.flash)
         self.assertFalse(spare.exists())
 
+    def test_going_back_leaves_only_a_build_that_ran_as_the_spare(self):
+        words = b" bird.unfinished=1 bird.start=1\n"
+        spare, second = self.flash/u.SPARE_SELECTOR, self.flash/u.SECOND
+        u.install_build(self.flash, self.data, self.bundle("v2", 2, 1), self.pub)
+        new, stale = (self.flash/u.SELECTOR).read_bytes()[:-1]+words, b"names v1"
+        for running, fallback, left in (("v2", True, new), ("v1", True, None), (None, True, None), ("v2", False, None)):
+            with self.subTest(running=running, fallback=fallback):
+                put(self.flash, u.SELECTOR, new)
+                put(self.flash, u.SPARE_SELECTOR, stale)
+                second.unlink(missing_ok=True)
+                if fallback:
+                    put(self.flash, u.SECOND, new)
+                u.spare_for_going_back(self.flash, running)
+                self.assertEqual(spare.read_bytes() if spare.exists() else None, left)
+        put(self.flash, u.SPARE_SELECTOR, stale)
+        with patch.object(u, "erase", side_effect=OSError("read error")), contextlib.redirect_stdout(io.StringIO()):
+            u.spare_for_going_back(self.flash, "v2")  # Going back goes on.
+        self.assertEqual(spare.read_bytes(), stale)
+
     def test_install_accept(self):
         v2 = self.bundle("v2", 2, 1, options=("portmaster", "sys-gb"))
         result = u.install_build(self.flash, self.data, v2, self.pub)

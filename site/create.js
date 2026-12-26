@@ -125,11 +125,11 @@ async function build() {
       fonts: new Map([...fonts].map(([n, f]) => [n, f.data])),
     });
     made = result;
-    const files = [[START_PATH, result.theme], [CARD_PATH, result.theme]];
+    const files = [[START_PATH, result.start], [CARD_PATH, result.theme]];
     if (!menu) menu = await load('plumage', $('screen'), { base: new URL('looks-live/', location.href), files, onopen: opened });
     else menu.reload(files);
     for (const key of pressed) press(key);
-    const size = `${Math.ceil(result.theme.length / 1024)} of ${START_MOST >> 10} KB`;
+    const size = `${Math.ceil(result.start.length / 1024)} of ${START_MOST >> 10} KB`;
     if (code === null && !project.parts.length) say('An empty screen. Add a part below: "One for each row" is the menu.');
     else say([result.fits ? `Ready. ${size}.` : `Too big to start with: ${size}. Use smaller pictures or fewer letter sizes.`, ...result.notes].join(' '), !result.fits);
     try { localStorage.setItem(KEPT, JSON.stringify(saved())); } catch { say(`Ready. Too big to keep in this browser: use Save.`); }
@@ -418,7 +418,7 @@ $('open').addEventListener('change', async (e) => {
 });
 $('card').addEventListener('click', () => {
   if (!made?.fits) { say('Fix what is said here first.', true); return; }
-  download('theme-for-the-card.zip', zip([['Bird/app-files/plumage/theme.bird', made.theme], ['Bird/app-files/plumage/start.bird', made.theme]]), 'application/zip');
+  download('theme-for-the-card.zip', zip([['Bird/app-files/wren/theme.bird', made.theme], ['Bird/app-files/wren/start.bird', made.start]]), 'application/zip');
   $('card-help').showModal();
 });
 $('soon-close').addEventListener('click', () => { $('soon').hidden = true; try { localStorage.setItem('birdos-soon', 'closed'); } catch { /* no storage */ } });

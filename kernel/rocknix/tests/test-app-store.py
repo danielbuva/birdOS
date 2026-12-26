@@ -468,8 +468,10 @@ class Store(unittest.TestCase):
         table = screen.split("released[] = {")[1].split("};")[0]
         import re
         menu = (ROOT/"launcher/menu.tsv").read_text()
-        choices = [(v, label) for label, v in re.findall(r"^language\tword\t([^\t]+)\t([^\t]*)\t", menu, re.M)]
-        self.assertEqual(re.findall(r'\{ "(\w*)", "([^"]+)" \}', table), choices)
+        choices = [(v, label, "true" if note == "NOT CHECKED BY A READER YET" else "false")
+                   for label, v, note in re.findall(r"^language\tword\t([^\t]+)\t([^\t]*)\t(.*)$", menu, re.M)]
+        # The screen offers what the menu does, and marks the same ones unread.
+        self.assertEqual(re.findall(r'\{ "(\w*)", "([^"]+)", (true|false) \}', table), choices)
 
     def test_screen_languages(self):
         self.language()

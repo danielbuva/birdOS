@@ -37,7 +37,8 @@ enum { S_FILL, S_GRAD, S_CIRCLE, S_TRI, S_QUAD, S_LINE, S_PIC, S_PICSIZE, S_PICW
        S_COUNT, S_SEL, S_KIND, S_DEPTH, S_HOME, S_ROWNAME, S_ROWVALUE, S_ROWFAV, S_ROWPIC, S_ROWGAMES, S_TITLE, S_ROOT, S_DETAIL, S_POSITION,
        S_EASE, S_SNAP, S_WAKE, S_AGE, S_TIME, S_DIR, S_PLACE,
        S_HOUR, S_MINUTE, S_MONTH, S_DAY, S_WEEKDAY, S_BATTERY, S_CHARGING,
-       S_SIN, S_COS, S_SQRT, S_RAND, S_ABS, S_MIN, S_MAX, S_CLAMP, S_MIX, S_ALPHA, S_DOTS, S_CHAR, S_LEN, S_CHAROF, S_SYSTEMS };
+       S_SIN, S_COS, S_SQRT, S_RAND, S_ABS, S_MIN, S_MAX, S_CLAMP, S_MIX, S_ALPHA, S_DOTS, S_CHAR, S_LEN, S_CHAROF, S_SYSTEMS,
+       S_TURN, S_PICCORNERS, S_GAMECORNERS };
 
 static u8 ms_room[MS_BYTES] __attribute__((aligned(4)));
 static struct {
@@ -73,8 +74,9 @@ static const u8 ms_arity[] = {6, 6, 4, 7, 9, 6, 4, 6, 1, 1, 7, 2, 1, 8,
                               0, 0, 0, 0, 0, 1, 1, 1, 1, 1, 0, 0, 1, 0,
                               3, 2, 1, 0, 0, 0, 0,
                               0, 0, 0, 0, 0, 0, 0,
-                              1, 1, 1, 1, 1, 2, 2, 3, 3, 2, 2, 2, 1, 2, 0};
-_Static_assert(sizeof(ms_arity) == S_SYSTEMS + 1, "one for each");
+                              1, 1, 1, 1, 1, 2, 2, 3, 3, 2, 2, 2, 1, 2, 0,
+                              5, 10, 12};
+_Static_assert(sizeof(ms_arity) == S_GAMECORNERS + 1, "one for each");
 
 static int ms_load(const u8 *blob, u32 bytes) {
     const struct ms_head *h = (const struct ms_head *)(const void *)blob;
@@ -181,6 +183,17 @@ static int ms_sin(int a) {
     return at & 512U ? -value : value;
 }
 
+/* What comes after is drawn turned and stretched round one spot, until the
+ * program says otherwise or the frame ends. */
+static struct { int x, y, cos, sin, sx, sy, on; } ms_way;
+
+static void ms_turn(int x, int y, int angle, int sx, int sy) {
+    ms_way.x = x, ms_way.y = y, ms_way.cos = ms_sin((int)((u32)angle + 256U)), ms_way.sin = ms_sin(angle);
+    ms_way.sx = sx < -1024 ? -1024 : sx > 1024 ? 1024 : sx;
+    ms_way.sy = sy < -1024 ? -1024 : sy > 1024 ? 1024 : sy;
+    ms_way.on = (angle & 1023) || ms_way.sx != 256 || ms_way.sy != 256;
+}
+
 static int ms_sqrt(int v) {
     u32 x = v > 0 ? (u32)v : 0U, root = 0U, bit = 1U << 30;
     while (bit > x) bit >>= 2;
@@ -248,14 +261,110 @@ static int ms_detail(int what) {
     return ms_keep(pl_bound(bind[what], out, sizeof(out), 0U));
 }
 
+/* Where a point lands, in 1/16 of a pixel. */
+static void ms_at(int x, int y, int *out_x, int *out_y) {
+    if (ms_way.on) {
+        s64 dx = (s64)(x - ms_way.x) * ms_way.sx, dy = (s64)(y - ms_way.y) * ms_way.sy; /* in 1/256 */
+        *out_x = ms_way.x * 16 + (int)((dx * ms_way.cos - dy * ms_way.sin) / (1024 * 16));
+        *out_y = ms_way.y * 16 + (int)((dx * ms_way.sin + dy * ms_way.cos) / (1024 * 16));
+    } else *out_x = x * 16, *out_y = y * 16;
+}
+
+/* Into four corners, clockwise from its own top left, in 1/16. A thing seen
+ * from behind is drawn as its mirror. */
+static void ms_lay(struct pl_thing *t, const int *p, u64 id) {
+    int x0 = p[0], y0 = p[1], x1 = p[0], y1 = p[1], area;
+    for (int i = 0; i < 8; i++) {
+        id = pl_mark(id, (u64)(u32)p[i]);
+        if (i & 1) y0 = pl_least(y0, p[i]), y1 = pl_most(y1, p[i]);
+        else x0 = pl_least(x0, p[i]), x1 = pl_most(x1, p[i]);
+    }
+    t->kind = PL_TURNED;
+    t->box.x0 = x0 >> 4, t->box.y0 = y0 >> 4, t->box.x1 = (x1 + 15) >> 4, t->box.y1 = (y1 + 15) >> 4;
+    t->x = p[0], t->y = p[1], t->w = p[2], t->h = p[3], t->extra = p[4], t->corner = p[5], t->x3 = p[6], t->y3 = p[7];
+    area = (pl_least(t->box.x1, PLW) - pl_most(t->box.x0, 0)) * (pl_least(t->box.y1, PLH) - pl_most(t->box.y0, 0));
+    if (area > 0) pl_page.left -= 3 * area; /* four points are read for each */
+    pl_add(t, id);
+}
+
+/* The corners of a box, turned as asked. */
+static void ms_box_corners(int x, int y, int w, int h, int *p) {
+    ms_at(x, y, &p[0], &p[1]), ms_at(x + w, y, &p[2], &p[3]);
+    ms_at(x + w, y + h, &p[4], &p[5]), ms_at(x, y + h, &p[6], &p[7]);
+}
+
+static void ms_picture_into(int id, const int *p, u32 share) {
+    const struct pl_slot *slot = pl_get(id);
+    struct pl_thing t = {.sides = PL_FROM_PICTURE, .tone = share};
+    if (!slot || !share) return;
+    t.what = slot, t.picture = &pl_pack.pics[id];
+    ms_lay(&t, p, pl_slot_mark(slot));
+}
+
+/* made: the size the game's picture is made at. It should stay the same while
+ * the corners move, or the picture is made again each time. */
+static int ms_game_into(int row, int w, int h, int fit, const int *p, u32 share) {
+    const struct pl_slot *slot;
+    struct pl_thing t = {.sides = PL_FROM_GAME, .tone = share};
+    u32 item;
+    if (!ms_row(row) || pl_kind() == 0U || w <= 0 || h <= 0 || w > PLW || h > PLH || !share) return 0;
+    item = item_on_row((u32)row);
+    slot = item < ITEM_MEDIA ? pl_game_picture(item, w, h, fit, 0) : 0;
+    if (!slot) return 0;
+    t.what = slot;
+    ms_lay(&t, p, pl_slot_mark(slot));
+    return 1;
+}
+
+/* Words one letter at a time, each in its own four corners. Our own lettering
+ * for other scripts stays straight. */
+static void ms_turned_words(const struct pl_font *font, const char *text, int x, int base, u32 tone, int limit) {
+    int pen = x * 16;
+    while (*text && !pl_enough()) {
+        const struct pl_glyph *g = pl_letter(font, &text);
+        struct pl_thing t = {.sides = (int)(PL_FROM_LETTER | (u32)g->w << 8 | (u32)g->h << 20), .tone = tone, .what = font->bits + g->at};
+        int p[8];
+        if (pen + g->advance > (x + limit) * 16 + 16) break;
+        pl_page.left -= 100;
+        if (g->w && g->h) {
+            ms_box_corners((pen >> 4) + g->left, base + g->top, g->w, g->h, p);
+            ms_lay(&t, p, pl_mark((u64)pl_pack.serial << 32, (u64)(font - pl_fonts) << 32 | g->at));
+        }
+        pen += g->advance;
+    }
+}
+
 static int ms_call_out(u32 id, const int *a, u64 now) {
     static char out[160];
     struct pl_words w;
     const char *value = 0;
     switch (id) {
-    case S_FILL: pl_fill(ms_c(a[0]), ms_c(a[1]), ms_c(a[2]), ms_c(a[3]), ms_c(a[5]), (u32)a[4]); break;
+    case S_FILL:
+        if (ms_way.on) { /* turned, its corners are sharp */
+            int x = ms_c(a[0]), y = ms_c(a[1]), w_ = ms_c(a[2]), h_ = ms_c(a[3]), p[8];
+            if (w_ <= 0 || h_ <= 0) break;
+            ms_box_corners(x, y, w_, h_, p);
+            for (int i = 0; i < 8; i++) p[i] = (p[i] + 8) >> 4;
+            ms_shape(4, p, (u32)a[4]);
+        } else pl_fill(ms_c(a[0]), ms_c(a[1]), ms_c(a[2]), ms_c(a[3]), ms_c(a[5]), (u32)a[4]);
+        break;
     case S_GRAD: ms_grad(ms_c(a[0]), ms_c(a[1]), ms_c(a[2]), ms_c(a[3]), (u32)a[4], (u32)a[5]); break;
-    case S_CIRCLE: { int r = ms_c(a[2]) > PLH / 2 ? PLH / 2 : ms_c(a[2]); pl_fill(ms_c(a[0]) - r, ms_c(a[1]) - r, r * 2, r * 2, r, (u32)a[3]); } break;
+    case S_CIRCLE: { /* turned, it stays round */
+        int r = ms_c(a[2]) > PLH / 2 ? PLH / 2 : ms_c(a[2]), x, y;
+        ms_at(ms_c(a[0]), ms_c(a[1]), &x, &y);
+        pl_fill(ms_c((x + 8) >> 4) - r, ms_c((y + 8) >> 4) - r, r * 2, r * 2, r, (u32)a[3]);
+    } break;
+    case S_TURN: ms_turn(ms_c(a[0]), ms_c(a[1]), a[2], ms_c(a[3]), ms_c(a[4])); break;
+    case S_PICCORNERS: {
+        int p[8];
+        for (int i = 0; i < 4; i++) ms_at(ms_c(a[1 + i * 2]), ms_c(a[2 + i * 2]), &p[i * 2], &p[i * 2 + 1]);
+        ms_picture_into(a[0], p, (u32)(a[9] < 0 ? 0 : a[9] > 256 ? 256 : a[9]));
+    } break;
+    case S_GAMECORNERS: {
+        int p[8];
+        for (int i = 0; i < 4; i++) ms_at(ms_c(a[3 + i * 2]), ms_c(a[4 + i * 2]), &p[i * 2], &p[i * 2 + 1]);
+        return ms_game_into(a[0], a[1], a[2], 1, p, (u32)(a[11] < 0 ? 0 : a[11] > 256 ? 256 : a[11]));
+    }
     case S_TRI: ms_shape(3, a, (u32)a[6]); break;
     case S_QUAD: ms_shape(4, a, (u32)a[8]); break;
     case S_LINE: {
@@ -267,14 +376,26 @@ static int ms_call_out(u32 id, const int *a, u64 now) {
         const int p[8] = {x0 - nx / 2, y0 - ny / 2, x0 + (nx - nx / 2), y0 + (ny - ny / 2), x1 + (nx - nx / 2), y1 + (ny - ny / 2), x1 - nx / 2, y1 - ny / 2};
         ms_shape(4, p, (u32)a[5]);
     } break;
-    case S_PIC: pl_draw(a[0], ms_c(a[1]), ms_c(a[2]), (u32)(a[3] < 0 ? 0 : a[3] > 256 ? 256 : a[3])); break;
+    case S_PIC: {
+        u32 share = (u32)(a[3] < 0 ? 0 : a[3] > 256 ? 256 : a[3]);
+        if (ms_way.on && a[0] >= 0 && (u32)a[0] < pl_pack.pic_count) {
+            const struct pl_picture *q = &pl_pack.pics[a[0]];
+            int p[8];
+            ms_box_corners(ms_c(a[1]), ms_c(a[2]), q->w, q->h, p);
+            ms_picture_into(a[0], p, share);
+        } else pl_draw(a[0], ms_c(a[1]), ms_c(a[2]), share);
+    } break;
     case S_PICSIZE: {
         const struct pl_slot *slot = pl_get(a[0]);
         int w_ = ms_c(a[3]), h_ = ms_c(a[4]);
         if (slot && w_ > 0 && h_ > 0 && w_ <= 2 * PLW && h_ <= 2 * PLH) {
             /* a scaled point is several times the work of a copied one */
             pl_page.left -= 3 * (w_ > PLW ? PLW : w_) * (h_ > PLH ? PLH : h_);
-            pl_put_scaled(slot, &pl_pack.pics[a[0]], ms_c(a[1]), ms_c(a[2]), w_, h_, (u32)(a[5] < 0 ? 0 : a[5] > 256 ? 256 : a[5]));
+            if (ms_way.on) {
+                int p[8];
+                ms_box_corners(ms_c(a[1]), ms_c(a[2]), w_, h_, p);
+                ms_picture_into(a[0], p, (u32)(a[5] < 0 ? 0 : a[5] > 256 ? 256 : a[5]));
+            } else pl_put_scaled(slot, &pl_pack.pics[a[0]], ms_c(a[1]), ms_c(a[2]), w_, h_, (u32)(a[5] < 0 ? 0 : a[5] > 256 ? 256 : a[5]));
         }
     } break;
     case S_PICW: return a[0] >= 0 && (u32)a[0] < pl_pack.pic_count ? pl_pack.pics[a[0]].w : 0;
@@ -288,6 +409,10 @@ static int ms_call_out(u32 id, const int *a, u64 now) {
         if (wide > limit) wide = limit;
         if (a[6] == 1) x -= wide / 2;
         if (a[6] == 2) x -= wide;
+        if (ms_way.on && !pl_coded(text)) {
+            ms_turned_words(font, text, x, ms_c(a[3]), (u32)a[4], limit);
+            return x + wide;
+        }
         return pl_say(font, x, ms_c(a[3]), text, 0, (u32)a[4], limit, 0);
     }
     case S_TEXTW: { const char *s = ms_string(a[1]); return ms_length(s) < MS_STRING ? pl_width(pl_font_of(a[0]), s) : 0; }
@@ -296,6 +421,11 @@ static int ms_call_out(u32 id, const int *a, u64 now) {
         const struct pl_slot *slot;
         u32 item;
         int x = ms_c(a[1]), y = ms_c(a[2]), w_ = ms_c(a[3]), h_ = ms_c(a[4]);
+        if (ms_way.on) {
+            int p[8];
+            ms_box_corners(x, y, w_, h_, p);
+            return ms_game_into(a[0], w_, h_, a[5] >= 0 && a[5] <= 2 ? a[5] : 0, p, (u32)(a[7] < 0 ? 0 : a[7] > 256 ? 256 : a[7]));
+        }
         if (!ms_row(a[0]) || pl_kind() == 0U || w_ <= 0 || h_ <= 0 || w_ > PLW || h_ > PLH) return 0;
         item = item_on_row((u32)a[0]);
         slot = item < ITEM_MEDIA ? pl_game_picture(item, w_, h_, a[5] >= 0 && a[5] <= 2 ? a[5] : 0, 0) : 0;
@@ -388,14 +518,15 @@ static int ms_run(u32 pc, u64 now) {
     static struct { u32 pc, base; } call[MS_CALLS];
     u32 sp = 0U, base = 0U, depth = 0U;
     u32 tick = 0U;
+    int fuel = ms_fuel; /* kept here while it runs: it is counted at every step */
 #define MS_NEED(n) do { if (sp < (n)) return 0; } while (0)
 #define MS_PUSHV(v) do { int value_ = (v); if (sp >= MS_STACK) return 0; stack[sp++] = value_; } while (0)
 #define MS_BINARY(expr) do { MS_NEED(2U); int b = stack[--sp], a = stack[sp - 1U]; stack[sp - 1U] = (expr); } while (0)
     for (;;) {
         u32 word, op;
         int arg;
-        if (pc >= ms.words || --ms_fuel < 0) return 0;
-        if (!(++tick & 255U) && boot_ms() > ms_deadline) return 0;
+        if (pc >= ms.words || --fuel < 0) return 0;
+        if (!(++tick & 1023U) && boot_ms() > ms_deadline) return 0;
         word = ms.code[pc++], op = word & 255U, arg = (int)word >> 8;
         switch (op) {
         case MS_PUSH: MS_PUSHV(arg); break;
@@ -453,7 +584,7 @@ static int ms_run(u32 pc, u64 now) {
             int result;
             MS_NEED(1U);
             result = stack[sp - 1U];
-            if (!depth) return 1;
+            if (!depth) return ms_fuel = fuel, 1;
             sp = base, depth--, pc = call[depth].pc, base = call[depth].base;
             MS_PUSHV(result);
         } break;
@@ -462,9 +593,10 @@ static int ms_run(u32 pc, u64 now) {
             u32 id = (u32)arg & 255U, count = (u32)arg >> 8;
             int result;
             if (id >= sizeof(ms_arity) || count != ms_arity[id] || sp < count) return 0;
-            sp -= count, ms_fuel -= 40, tick += 32U;
+            sp -= count, ms_fuel = fuel - 40;
             result = ms_call_out(id, stack + sp, now);
-            if (!(tick & 255U) && boot_ms() > ms_deadline) return 0;
+            fuel = ms_fuel; /* it takes what it cost */
+            if (!(++tick & 63U) && boot_ms() > ms_deadline) return 0;
             MS_PUSHV(result);
         } break;
         default: return 0;
@@ -479,6 +611,7 @@ static int ms_run(u32 pc, u64 now) {
 static int ms_frame(u64 now) {
     ms_dynamic_used = 0U, ms_wake_at = 0U, ms_moving = 0;
     ms_fuel = MS_FUEL, ms_deadline = boot_ms() + MS_FRAME_MOST_MS; /* for init and the frame together */
+    ms_way.on = 0;
     if (!ms.started) {
         ms.started = 1;
         if (!ms_run(ms.init, now)) ms.failed = 1;

@@ -798,7 +798,8 @@ static bool known_profile(void)
 /* Built-in KOReader opens SDL video, events and controllers. A book
  * neither consumes an audio route nor authorizes a change to its mute. */
 static bool package_sound(const struct package *p);
-/* Our own player for the light consoles (apps/player/README.md), off without its file. It
+/* Our own player for the light consoles (apps/player/README.md), off without its file and
+ * where a person chose OPENS: WITH ALL EXTRAS (generate-launcher-emulators.py reads the list). It
  * takes RetroArch's arguments, and becomes RetroArch where it can't do what RetroArch would. */
 #define SMALL_PLAYER "/usr/bin/bird-play"
 /* A game that starts beside the sound server (sound_late, join_sound). */
@@ -810,7 +811,7 @@ static bool small_player(const struct game *g)
     bool light = false;
     for (size_t i = 0; i < sizeof(cores) / sizeof(*cores); i++)
         light |= !strcmp(g->tuple->core, cores[i]);
-    return native && !g->app && !*g->song && light && !access(DATA "/Bird/dev/small-player", F_OK) &&
+    return native && !g->app && !*g->song && light && !all_extras && !access(DATA "/Bird/dev/small-player", F_OK) &&
            !access(SMALL_PLAYER, X_OK);
 }
 
