@@ -206,6 +206,24 @@ void __wrap_mpv_render_context_free(mpv_render_context *render) {{ note("free");
     subprocess.run(["sh", "-c", f'"{program}" 2>/dev/null & sleep 1.5'], env=environment, check=True)
     until(lambda: not paths["BIRD_PIP_FILE"].exists(), "the player outlived its game")
 
+    # A file's own subtitle look is left alone: a sign it places high stays whole
+    # inside the window, where an enlarged one would run out of the top.
+    styled = top / "styled.mp4"
+    styled.write_bytes(video.read_bytes())
+    (top / "styled.ass").write_text(
+        "[Script Info]\nScriptType: v4.00+\nPlayResX: 640\nPlayResY: 360\n\n[V4+ Styles]\n"
+        "Format: Name, Fontname, Fontsize, PrimaryColour, Alignment\nStyle: Default,sans,40,&H0000FFFF,2\n\n"
+        "[Events]\nFormat: Layer, Start, End, Style, Text\n"
+        "Dialogue: 0,0:00:00.00,0:02:00.00,Default,{\\pos(320,50)}A SIGN AT THE TOP\n")
+    player = subprocess.Popen([str(program), str(styled)], env=environment, stderr=subprocess.DEVNULL)
+    until(lambda: shared().get("w") and bright() > 40, "no styled subtitle")
+    s, data = read()
+    start = HEAD.size + BAR * 2 + s["front"] * PX * 2
+    top_rows = memoryview(data)[start:start + s["w"] * 3 * 2].cast("H")
+    assert not any((p >> 12) > 9 and (p >> 8 & 15) > 9 for p in top_rows), "the sign ran out of the window"
+    player.send_signal(signal.SIGTERM)
+    player.wait(10)
+
     # Nothing to play, or a broken file: it says so and leaves nothing behind.
     (top / "bad.mp4").write_text("not a video")
     bad = subprocess.run([str(program), str(top / "bad.mp4")], env=environment, timeout=20,
