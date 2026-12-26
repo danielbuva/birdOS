@@ -15,3 +15,5 @@
 #define LOOK_TOAST_BEGIN gn_x0 = 0, gn_x1 = GN_W, gn_y0 = 0, gn_y1 = GN_H
 #define LOOK_TOAST_NAME gn_name
 #define LOOK_TOAST_WORDS(words, out, size) gn_case(words, out, size, 1)
+#define LOOK_LEVEL_COLOURS 0x0b1c3cU, 0x2392bcU, 0xd5f5ffU, 0x0e3366U, 0xffffffU
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

@@ -16,3 +16,5 @@
 #define LOOK_TOAST_INTO cube_back
 #define LOOK_TOAST_NAME cube_title
 #define LOOK_TOAST_WORDS toast_sentence
+#define LOOK_LEVEL_COLOURS 0x000000U, 0x5b60acU, 0xff6b78U, 0x101342U, 0xe8e8f0U
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

@@ -10,3 +10,4 @@
 #define LOOK_PICTURES 2
 #define LOOK_FILM_COST(wave) lb_compose((wave) ? lb_step_box : lb_full)
 #define LOOK_PANEL 1 /* the quick panel in its colours and letters */
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

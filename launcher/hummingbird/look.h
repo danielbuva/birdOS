@@ -18,3 +18,5 @@
 #define LOOK_TOAST_BEGIN hb_clip = (struct hb_box){0, 0, HW, HH}
 #define LOOK_TOAST_NAME hb_title
 #define LOOK_TOAST_WORDS toast_sentence
+#define LOOK_LEVEL_COLOURS 0xfbeef8U, 0xd42c78U, 0xd42c78U, 0xdccff4U, 0x6b2a5cU
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

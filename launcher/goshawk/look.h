@@ -13,3 +13,5 @@
 #define LOOK_TOAST_WIDTH(text) gos_width(GOS_S, text, (u32)string_length(text))
 #define LOOK_TOAST_TEXT(x, mid, text, colour) gos_word(GOS_S, x, (mid) - (int)gos_cap[GOS_S] / 2, text, colour)
 #define LOOK_TOAST_INTO gos_buffer
+#define LOOK_LEVEL_COLOURS 0x131c47U, 0x5aeafeU, 0xfe394cU, 0x3b367cU, 0xf2f5feU
+#define LOOK_LEVEL_Y 388 /* the title is at the top */

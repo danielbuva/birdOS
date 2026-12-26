@@ -17,3 +17,4 @@
 #define LOOK_TOAST_WORDS toast_sentence
 #define LOOK_TOAST_MID 385
 #define LOOK_TOAST_HIGH 28
+#define LOOK_LEVEL_COLOURS 0x0c1c1cU, 0xffffffU, 0xffffffU, 0x46575aU, 0xffffffU
