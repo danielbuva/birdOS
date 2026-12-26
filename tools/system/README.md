@@ -1245,8 +1245,11 @@ boot it runs `prepare-ports.sh` beside the display's and the sound's start
 ([bird-port-ready.h](bird-port-ready.h)); only the first copy of PortMaster to
 a card goes through the script. Builds up to 21 sent every port there: the menu
 writes `ports`, the table below `Ports` (found on C, 2026-12-25). Stardew Valley keeps its own script
-path. `gptokeyb` turns the pad into keys and sleeps 1 s when asked to stop, so
-the owner kills it once nothing else is left in the scope.
+path. `gptokeyb` turns the pad into keys. When it is asked to stop it sleeps
+for 1 s, and for 3 s after it saw Select+Start and ended the game itself, so
+the owner kills it once nothing else is left in the scope. With build 21 the
+menu waited for it: 3.06 of the 3.20 s from the buttons to the menu, twice (C,
+2026-12-26).
 
 Every port sources PortMaster's `control.txt`.
 [portmaster-control.txt](portmaster-control.txt) replaces ROCKNIX's copy. It
