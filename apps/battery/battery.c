@@ -112,7 +112,7 @@ static void draw_now(void)
 {
     char text[64];
     if (percent < 0) {
-        kit_text_center(200, 3, KIT_TEXT, "THE BATTERY CAN NOT BE READ");
+        kit_text_center(200, 3, KIT_TEXT, "CAN'T READ THE BATTERY");
         return;
     }
     snprintf(text, sizeof(text), "%d%%%s", percent, cable ? " ON THE CABLE" : "");
@@ -125,11 +125,11 @@ static void draw_now(void)
         int lost = history.asleep.percent < 0 ? 0 : history.asleep.percent;
         snprintf(text, sizeof(text), kit_word("%d%% IN %ld H"), lost, history.asleep.seconds / 3600);
     } else {
-        snprintf(text, sizeof(text), "NOT ENOUGH USE YET");
+        snprintf(text, sizeof(text), "NOT USED ENOUGH YET");
     }
-    line(280, "LOST WHILE ASLEEP", text);
+    line(280, "USED WHILE ASLEEP", text);
     kit_text_wrap(40, 350, 640, 2, KIT_QUIET,
-                  "ESTIMATES FROM HOW FAST THE PERCENT FELL LATELY. THIS HANDHELD CAN NOT MEASURE ITS CURRENT.");
+                  "ESTIMATED FROM HOW FAST THE BATTERY DRAINED RECENTLY. THIS HANDHELD CAN'T MEASURE ITS POWER USE.");
 }
 
 /* The percent over the last 24 hours. Green: on the cable. Nothing where the

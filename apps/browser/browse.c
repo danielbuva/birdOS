@@ -797,7 +797,7 @@ static gboolean on_chooser(WebKitWebView *v, WebKitFileChooserRequest *request, 
 {
     (void)v, (void)data;
     webkit_file_chooser_request_cancel(request);
-    explain("NOT POSSIBLE HERE", g_strdup("The browser can't see the files on your card, so it can't send one."));
+    explain("NOT POSSIBLE HERE", g_strdup("The browser can't see the files on your card, so it can't upload one."));
     return TRUE;
 }
 
@@ -950,7 +950,7 @@ static void file_finished(GObject *source, GAsyncResult *result, gpointer data)
 {
     (void)source;
     bool ok = g_task_propagate_boolean(G_TASK(result), NULL);
-    load_ends(data, ok ? SAVED : FAILED, ok ? NULL : "The card could not store it.");
+    load_ends(data, ok ? SAVED : FAILED, ok ? NULL : "Couldn't save it to the card.");
 }
 
 static void load_done(WebKitDownload *download, gpointer data)
@@ -972,7 +972,7 @@ static void load_failed(WebKitDownload *download, GError *error, gpointer data)
     struct load *l = load_of(download);
     if (l)
         load_ends(l, FAILED, g_error_matches(error, WEBKIT_DOWNLOAD_ERROR, WEBKIT_DOWNLOAD_ERROR_CANCELLED_BY_USER) ?
-            "You stopped it." : "The connection broke off.");
+            "You stopped it." : "The connection was lost.");
 }
 
 static void load_grows(GObject *o, GParamSpec *p, gpointer data)
@@ -1177,7 +1177,7 @@ static void show_downloads(void)
 static void show_buttons(void)
 {
     static const char *const lines[][2] = { { "D-PAD", "Jump to the next link or field" }, { "LEFT STICK", "Move the pointer" },
-        { "RIGHT STICK", "Scroll" }, { "A", "Press what has the ring" }, { "B", "Back, or stop loading" },
+        { "RIGHT STICK", "Scroll" }, { "A", "Select what's highlighted" }, { "B", "Back, or stop loading" },
         { "X", "Type an address or search" }, { "Y", "Your pages" }, { "L1  R1", "Text smaller, bigger" },
         { "L2  R2", "A page up, down" }, { "START", "Menu" } };
     kit_page("BUTTONS");
@@ -1204,7 +1204,7 @@ static void start_again(bool same_page)
 
 static bool may_leave(void)
 {
-    return !running() || kit_confirm("STOP THE DOWNLOAD?", "A download is still running. Leaving ends it.", "LEAVE", "STAY");
+    return !running() || kit_confirm("STOP THE DOWNLOAD?", "A download is still running. If you leave, it stops.", "LEAVE", "STAY");
 }
 
 static int page_kept(const char *uri)
@@ -1258,7 +1258,7 @@ static void show_menu(void)
         kit_page(host);
         g_free(host);
         kit_list_draw(&list);
-        kit_status(list.selected == stay ? "OFF: EVERYTHING IS FORGOTTEN WHEN YOU LEAVE" : list.selected == ads ? "FASTER PAGES, FEWER TRACKERS" :
+        kit_status(list.selected == stay ? "OFF: SIGNS YOU OUT WHEN YOU LEAVE" : list.selected == ads ? "FASTER PAGES, FEWER TRACKERS" :
             list.selected == run ? "OFF: LIGHTER, BUT MANY SITES NEED THEM" : "");
         kit_help("A OPEN   B BACK TO THE PAGE");
         struct kit_event e = kit_wait_press(-1);
@@ -1531,7 +1531,7 @@ static void answer_page(void)
         due.crashed = false;
         panel_in();
         kit_page("BROWSER");
-        bool again = kit_confirm("THIS PAGE STOPPED", "It needed more memory than there is, or made a mistake. Everything else is fine.", "LOAD AGAIN", "YOUR PAGES");
+        bool again = kit_confirm("THIS PAGE STOPPED", "It ran out of memory or crashed. Everything else is fine.", "LOAD AGAIN", "YOUR PAGES");
         panel_out();
         if (again)
             webkit_web_view_reload(view);
