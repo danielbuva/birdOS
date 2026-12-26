@@ -223,22 +223,6 @@ static __attribute__((noinline, minsize)) int collection_holds(
     return edit.found;
 }
 
-/* The rows of the "Add to" page: Favorites, each collection, a new one. */
-static u32 add_rows(void) {
-    return collection_count + 2U;
-}
-
-static u32 add_item_on_row(u32 row) {
-    if (!row) return ITEM_NODE | MENU_NODE_FAVORITES;
-    if (row <= collection_count) return ITEM_COLLECTION | (row - 1U);
-    return row == collection_count + 1U ? ITEM_NEW_COLLECTION : ITEM_NONE;
-}
-
-static int add_row_is_member(u32 row) {
-    if (!row) return is_item_favorite(add_item);
-    return row <= collection_count && (add_members >> (row - 1U) & 1U);
-}
-
 /* What the keyboard screen is asked to do, in the launch request: "new" and an
  * address, or "edit" and a name. */
 static __attribute__((noinline, minsize)) int write_collection_request(

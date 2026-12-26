@@ -656,6 +656,7 @@ static u32 favorites_retry_count;
 #define ITEM_CATEGORY (4U << 24)
 #define ITEM_COLLECTION (5U << 24)
 #define ITEM_NEW_COLLECTION (6U << 24)
+#define ITEM_HOME (7U << 24) /* a Home row of the "Add to" page */
 #define ITEM_INDEX 0xffffffU
 #define ITEM_NONE 0xffffffffU
 /* Favorites that aren't games. */
@@ -2951,7 +2952,10 @@ static __attribute__((noinline, minsize)) int item_exists(u32 item) {
     switch (item >> 24) {
     case 0U: return index < catalog.entry_count;
     case ITEM_MEDIA >> 24: return index < catalog.media_entry_count;
-    case ITEM_NODE >> 24: return index && index < menu_node_count;
+    case ITEM_NODE >> 24:
+        return (index && index < menu_node_count) ||
+               (index >= HOME_TILE_FIRST && index < MENU_NODES_ALL);
+    case ITEM_HOME >> 24: return index < 3U;
     case ITEM_SYSTEM >> 24: return index < catalog.system_count;
     case ITEM_CATEGORY >> 24: return index < catalog.media_category_count;
     case ITEM_COLLECTION >> 24: return index < collection_count;
@@ -2971,6 +2975,9 @@ static const char *item_name(u32 item) {
     if (item < ITEM_CATEGORY) return catalog_system_name(index);
     if (item < ITEM_COLLECTION) return catalog_media_category_name(index);
     if (item < ITEM_NEW_COLLECTION) return collection_label[index];
+    if (item >= ITEM_HOME)
+        return index ? menu_word[index == 1U ? WORD_MOVE_EARLIER : WORD_MOVE_LATER]
+                     : menu_node[MENU_NODE_HOME].label;
     return menu_word[WORD_NEW_COLLECTION];
 }
 
@@ -3286,6 +3293,8 @@ __attribute__((noinline, minsize)) static void load_favorites(void) {
 }
 
 #include "bird-collections.h"
+static int item_can_be_favorite(u32 item);
+#include "bird-home.h"
 static void choices_behind(u32 *under_view, u32 *under_selection);
 
 __attribute__((noinline, minsize)) static void capture_ui_resume_state(struct ui_resume_state *state) {
@@ -5572,7 +5581,8 @@ static CHARGER_SMALL const char *selected_action(void) {
     if (current_selection_matches_pending()) return menu_word[WORD_CANCEL];
     if (item_is_locked(item)) return 0;
     if (view == VIEW_ADD)
-        return menu_word[item == ITEM_NEW_COLLECTION ? WORD_SELECT
+        return menu_word[item == ITEM_NEW_COLLECTION || item > (ITEM_HOME | HOME_ROW_ON)
+                             ? WORD_SELECT
                          : add_row_is_member(selection) ? WORD_REMOVE : WORD_ADD];
     if (view == VIEW_SEARCH && selection == SEARCH_KEYS)
         return menu_word[WORD_TYPE];
@@ -5593,6 +5603,10 @@ static __attribute__((noinline, minsize)) int selected_can_be_favorite(void) {
     return view == VIEW_GAMES || view == VIEW_FAVORITES ||
            view == VIEW_COLLECTION ||
            item_can_be_favorite(item_on_row(selection));
+}
+
+static __attribute__((noinline, minsize)) int selected_can_go_home(void) {
+    return !menu_lock && view == VIEW_MENU && item_can_be_home(item_on_row(selection));
 }
 
 #define RANDOM_NONE 0U
@@ -6385,7 +6399,8 @@ static __attribute__((noinline, minsize)) u32 read_setting(u32 index) {
     long count;
     if (index == SETTING_RECENT_GAMES) return read_recent_limit();
     if (index == SETTING_LOCK_CODE) return read_lock_code(text);
-    if (setting_is_tile(index)) return home_tile[index - SETTING_TILE_1];
+    if (setting_is_tile(index))
+        return index - SETTING_TILE_1 < home_count ? home_tile[index - SETTING_TILE_1] : 0U;
     if (index == SETTING_CHARGE_LIMIT || index == SETTING_PASSTHROUGH) {
         if (!read_battery_settings(&battery)) return SETTING_UNKNOWN;
         return index == SETTING_CHARGE_LIMIT ? battery.limit
@@ -6429,7 +6444,7 @@ static __attribute__((noinline, minsize)) int set_setting_value(u32 node, u32 va
     length = append_text(text, 0U, menu_node[node].label);
     length = append_text(text, length, "  "); /* room for a chevron */
     if (setting_is_tile(index))
-        (void)append_text(text, length, menu_node[value].label);
+        (void)append_text(text, length, value ? menu_node[value].label : "-");
     else if (index == SETTING_CHARGE_LIMIT)
         (void)append_text(text, append_number(text, length, value), "%");
     else if (index == SETTING_PASSTHROUGH)
@@ -6467,6 +6482,10 @@ static u32 step_value(u32 value, u32 count, int direction) {
 static __attribute__((noinline, minsize)) u32 next_tile_root(u32 tile, int direction) {
     static u8 base[HOME_MAX];
     u32 root = home_tile[tile], other;
+    /* A row past the last tile, or one that holds a console or a game: Y on
+     * Home changes those, and this page must not drop them. */
+    if (tile >= home_count) return 0U;
+    if (root > MENU_ROOTS) return root;
     if (!tile_base_ready) {
         for (u32 i = 0U; i < home_count; i++) base[i] = home_tile[i];
         tile_base_ready = 1;
@@ -6499,30 +6518,8 @@ static __attribute__((noinline, minsize)) u32 next_setting_value(u32 index, u32 
 
 static __attribute__((noinline, minsize)) int write_setting(u32 index, u32 value) {
     const struct menu_setting *setting = &menu_setting[index];
-    static char text[HOME_TEXT_MAX];
-    u32 length = 0U;
-    if (setting_is_tile(index)) {
-        for (u32 i = 0U; i < home_count; i++) {
-            u32 node = home_tile[i];
-            /* A root's id is its key without menu-. */
-            const char *id = node < HOME_TILE_FIRST ? menu_node[node].key + 5
-                                                    : menu_node[node].app;
-            if (length + string_length(id) + MENU_TEXT_MAX + 3U > sizeof(text))
-                return 1;
-            /* Roots share a line, as older builds wrote them. */
-            if (i)
-                length = append_text(text, length,
-                                     node < HOME_TILE_FIRST && home_tile[i - 1U] < HOME_TILE_FIRST
-                                         ? " " : "\n");
-            length = append_text(text, length, id);
-            if (node >= HOME_TILE_FIRST) {
-                length = append_text(text, length, "\t");
-                length = append_text(text, length, menu_node[node].label);
-            }
-        }
-        (void)append_text(text, length, "\n");
-        return store_setting(setting->temp, setting->path, text);
-    }
+    char text[8];
+    if (setting_is_tile(index)) return write_home(home_tile, home_count, 0, 0);
     if (index == SETTING_CHARGE_LIMIT || index == SETTING_PASSTHROUGH) {
         text[0] = 'B';
         text[1] = '1';
@@ -7238,7 +7235,15 @@ static __attribute__((noinline, minsize)) void close_add(void) {
 static __attribute__((noinline, minsize)) void open_add(void) {
     char line[CATALOG_PATH_MAX_BYTES + 1U];
     u32 item = item_on_row(selection), length;
-    if (!item_can_be_favorite(item)) {
+    u32 tile = HOME_MAX;
+    if (view == VIEW_MENU && !menu_page && selection < menu_row_count) {
+        u32 node = menu_row[selection];
+        for (tile = 0U; tile < home_count && home_tile[tile] != node; tile++) {}
+        if (tile == home_count) tile = HOME_MAX;
+        /* A tile whose game is gone can still be moved and taken off. */
+        if (node >= HOME_TILE_FIRST && !item_exists(item)) item = ITEM_NODE | node;
+    }
+    if (tile == HOME_MAX && !item_can_be_home(item)) {
         draw_status_with("NO FAVORITE SELECTED");
         return;
     }
@@ -7246,16 +7251,18 @@ static __attribute__((noinline, minsize)) void open_add(void) {
         draw_status_with("WAITING FOR FAVORITES STORAGE");
         return;
     }
-    length = item_line(item, line);
-    if (!length) {
+    add_home_rows(item, tile, selection, menu_row_count);
+    length = add_listable ? item_line(item, line) : 0U;
+    if (add_listable && !length) {
         draw_status_with("UNSUPPORTED FAVORITE PATH");
         return;
     }
+    if (!add_rows()) return;
     line[length] = 0;
-    read_collections();
+    if (add_listable) read_collections();
     add_item = item;
     add_members = 0U;
-    for (u32 i = 0U; i < collection_count; i++)
+    for (u32 i = 0U; add_listable && i < collection_count; i++)
         if (collection_holds(collection_file[i], line)) add_members |= 1U << i;
     add_view = view;
     add_selection = selection;
@@ -7266,16 +7273,46 @@ static __attribute__((noinline, minsize)) void open_add(void) {
 
 /* A on the "Add to" page: one choice, then back to the list. The answer shows
  * before the card is written. */
+/* A on a HOME, MOVE EARLIER or MOVE LATER row. */
+static __attribute__((noinline, minsize)) void choose_home(u32 what) {
+    u32 under = add_view, row = add_selection, count;
+    int place;
+    view = add_view;
+    selection = add_selection;
+    selected_status = "DIRECT EVDEV INPUT READY";
+    place = change_home(what, row);
+    if (place >= 0 && under == VIEW_MENU) {
+        u32 node = menu_page ? menu_row[row] : 0U;
+        (void)go_to_menu_page(menu_page, node);
+        if (!menu_page) {
+            count = menu_row_count;
+            /* A moved tile stays lit; else the row keeps its place. */
+            selection = row < count ? row : count - 1U;
+            for (u32 i = 0U; place < (int)HOME_MAX && i < count; i++)
+                if (menu_row[i] == home_tile[place]) selection = i;
+        }
+    }
+    log_text(place < 0 ? "home_tiles result=failed\n" : "home_tiles result=saved\n");
+    show_view();
+    if (place < 0) draw_status_with(menu_word[WORD_NOT_SAVED]);
+    preserve_early_handoff_state();
+}
+
 static __attribute__((noinline, minsize)) int choose_add(void) {
     char line[CATALOG_PATH_MAX_BYTES + 1U];
-    u32 row = selection, length;
-    u32 new_row = row == collection_count + 1U;
-    int add = !add_row_is_member(row);
-    if (!row) {
+    u32 chosen = add_item_on_row(selection), row, length;
+    u32 new_row = chosen == ITEM_NEW_COLLECTION;
+    int add = !add_row_is_member(selection);
+    if (chosen >= ITEM_HOME && chosen != ITEM_NONE) {
+        choose_home(chosen & ITEM_INDEX);
+        return ACTION_NONE;
+    }
+    if (chosen == (ITEM_NODE | MENU_NODE_FAVORITES)) {
         close_add();
         toggle_current_favorite();
         return ACTION_NONE;
     }
+    row = (chosen & ITEM_INDEX) + 1U; /* of a collection */
     length = item_line(add_item, line);
     line[length] = 0;
     if (new_row) {
@@ -7833,7 +7870,7 @@ static int input_event_is_action_boundary(const struct input_event *event) {
         return 1;
     if (event->code == BTN_WEST) return random_scope() != RANDOM_NONE;
     return event->code == BTN_NORTH &&
-           (view == VIEW_ADD || selected_can_be_favorite());
+           (view == VIEW_ADD || selected_can_be_favorite() || selected_can_go_home());
 }
 
 #ifdef BIRD_PROFILE
@@ -7919,7 +7956,8 @@ static int handle_event(const struct input_event *event) {
                 preserve_early_handoff_state();
                 return 0;
             }
-            return selected_can_be_favorite() ? press_add() : 0;
+            return selected_can_be_favorite() || selected_can_go_home() ? press_add()
+                                                                        : 0;
         }
         if (event->code == BTN_WEST) { /* X */
             press_random();

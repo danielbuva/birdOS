@@ -175,6 +175,8 @@ RANDOM	СЛУЧ
 ADD	ДОБ
 REMOVE	УДАЛ
 NEW COLLECTION	НОВАЯ ПОДБОРКА
+MOVE EARLIER	РАНЬШЕ
+MOVE LATER	ПОЗЖЕ
 1	1
 2	2
 3	3

@@ -207,6 +207,8 @@ random	RANDOM
 add	ADD
 remove	REMOVE
 new-collection	NEW COLLECTION
+move-earlier	MOVE EARLIER
+move-later	MOVE LATER
 type	TYPE
 erase	ERASE
 space	SPC

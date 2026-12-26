@@ -175,6 +175,8 @@ RANDOM	ランダム
 ADD	追加
 REMOVE	外す
 NEW COLLECTION	新規作成
+MOVE EARLIER	前へ移動
+MOVE LATER	後ろへ移動
 1	1
 2	2
 3	3

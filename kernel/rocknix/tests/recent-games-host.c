@@ -1400,7 +1400,7 @@ static void in_rpg(void) {
 }
 static void add_page_in_rpg(void) {
     expect(view == VIEW_ADD && add_item == games[1] && add_members == 1U && !selection &&
-               add_rows() == 3U, "Y did not open Add to");
+               add_rows() == 4U, "Y did not open Add to");
     shot("add-to");
 }
 static void one_left(void) {
@@ -1415,7 +1415,7 @@ static void added(void) {
     expect(view == VIEW_GAMES, "adding did not go back to the list");
 }
 static void on_new_row(void) {
-    expect(view == VIEW_ADD && selection == add_rows() - 1U, "not on New collection");
+    expect(view == VIEW_ADD && selection == add_rows() - 2U, "not on New collection");
     shot("add-to-new");
 }
 static void on_the_game(void) {

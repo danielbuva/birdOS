@@ -175,6 +175,8 @@ RANDOM	무작위
 ADD	추가
 REMOVE	빼기
 NEW COLLECTION	새 모음
+MOVE EARLIER	앞으로 이동
+MOVE LATER	뒤로 이동
 1	1
 2	2
 3	3
