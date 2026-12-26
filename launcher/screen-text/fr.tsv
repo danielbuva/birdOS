@@ -1087,12 +1087,6 @@ NEXT 	SUIVANT :
 STAY 	RESTER 
 NOT CHECKED BY A READER YET	PAS ENCORE VÉRIFIÉ PAR UN LECTEUR
 ADD IT IN MANAGE, SOFTWARE	AJOUTER DANS RÉGLAGES, LOGICIELS
-Y AUTO PICTURES: ON   B BACK	Y IMAGES AUTO: OUI   B RETOUR
-Y AUTO PICTURES: OFF   B BACK	Y IMAGES AUTO: NON   B RETOUR
-X SHOW THEM   Y AUTO PICTURES: ON   B BACK	X LES VOIR   Y IMAGES AUTO: OUI   B RETOUR
-X SHOW THEM   Y AUTO PICTURES: OFF   B BACK	X LES VOIR   Y IMAGES AUTO: NON   B RETOUR
-Y AUTO PICTURES: ON   B STOP, SAVE AND QUIT	Y IMAGES AUTO: OUI   B STOP, GARDER ET QUITTER
-Y AUTO PICTURES: OFF   B STOP, SAVE AND QUIT	Y IMAGES AUTO: NON   B STOP, GARDER ET QUITTER
 Shall I find pictures for new games, whenever Wi-Fi is on?	Je cherche les images des nouveaux jeux en Wi-Fi ?
 PICTURES FOR YOUR GAMES	DES IMAGES POUR VOS JEUX
 Get pictures for new	Chercher seul les
@@ -1101,5 +1095,38 @@ Only while Wi-Fi is on anyway.	Seulement si le Wi-Fi est activé.
 Never while you play.	Jamais pendant que vous jouez.
 A YES   B NO	A OUI   B NON
 New games get theirs while Wi-Fi is on.	Les nouveaux jeux les reçoivent en Wi-Fi.
-SELECT SCREENSHOTS: ON	SELECT CAPTURES: OUI
-SELECT SCREENSHOTS: OFF	SELECT CAPTURES: NON
+START SETTINGS   B BACK	START RÉGLAGES   B RETOUR
+X SHOW THEM   START SETTINGS   B BACK	X LES VOIR   START RÉGLAGES   B RETOUR
+START SETTINGS   B STOP, SAVE AND QUIT	START RÉGLAGES   B STOP, GARDER ET QUITTER
+ARCADE DATABASE	BASE ARCADE
+SOURCES	SOURCES
+BOX ART	JAQUETTES
+SCREENSHOTS	CAPTURES
+DESCRIPTIONS	DESCRIPTIONS
+REGION	RÉGION
+REPLACE OLD ART	REMPLACER LES IMAGES
+SYSTEMS	SYSTÈMES
+GET ART AUTOMATICALLY	IMAGES AUTOMATIQUES
+EUROPE	EUROPE
+JAPAN	JAPON
+ALL	TOUS
+Make a Client ID and a Client Secret at dev.twitch.tv	Créez un Client ID et un Client Secret sur dev.twitch.tv
+Your key is in your SteamGridDB preferences	Votre clé est dans vos préférences SteamGridDB
+USE YOUR PHONE	AVEC VOTRE TÉLÉPHONE
+TYPE IT HERE	TAPER ICI
+CLIENT ID	CLIENT ID
+From dev.twitch.tv, under your application	Sur dev.twitch.tv, dans votre application
+CLIENT SECRET	CLIENT SECRET
+From the same page	Sur la même page
+API KEY	CLÉ API
+From your SteamGridDB preferences	Dans vos préférences SteamGridDB
+SIGN IN AGAIN	SE RECONNECTER
+This one can't be used yet.	Celle-ci n'est pas encore disponible.
+Arcade games only. By motoschifo, adb.arcadeitalia.net	Arcade seulement. Par motoschifo, adb.arcadeitalia.net
+Sources are tried from the top.	Les sources sont essayées de haut en bas.
+A PUT IT HERE   B CANCEL	A POSER ICI   B ANNULER
+X MOVE   B BACK	X DÉPLACER   B RETOUR
+A SIGN IN   X MOVE   Y ON/OFF   B BACK	A CONNEXION  X DÉPLACER  Y OUI/NON  B RETOUR
+A MOVE   Y ON/OFF   B BACK	A DÉPLACER   Y OUI/NON   B RETOUR
+SCRAPER SETTINGS	RÉGLAGES DES JAQUETTES
+A CHANGE   B BACK	A CHANGER   B RETOUR

@@ -1087,12 +1087,6 @@ NEXT 	다음:
 STAY 	유지 
 NOT CHECKED BY A READER YET	아직 원어민 확인을 받지 않음
 ADD IT IN MANAGE, SOFTWARE	관리의 소프트웨어에서 추가하세요
-Y AUTO PICTURES: ON   B BACK	Y 그림 자동: 켬   B 뒤로
-Y AUTO PICTURES: OFF   B BACK	Y 그림 자동: 끔   B 뒤로
-X SHOW THEM   Y AUTO PICTURES: ON   B BACK	X 보기   Y 그림 자동: 켬   B 뒤로
-X SHOW THEM   Y AUTO PICTURES: OFF   B BACK	X 보기   Y 그림 자동: 끔   B 뒤로
-Y AUTO PICTURES: ON   B STOP, SAVE AND QUIT	Y 그림 자동: 켬   B 중지, 저장하고 종료
-Y AUTO PICTURES: OFF   B STOP, SAVE AND QUIT	Y 그림 자동: 끔   B 중지, 저장하고 종료
 Shall I find pictures for new games, whenever Wi-Fi is on?	Wi-Fi가 켜지면 새 게임 그림을 찾아 줄까?
 PICTURES FOR YOUR GAMES	게임 그림
 Get pictures for new	새 게임의 그림을
@@ -1101,5 +1095,38 @@ Only while Wi-Fi is on anyway.	Wi-Fi가 켜져 있을 때만 받아요.
 Never while you play.	게임 중에는 받지 않아요.
 A YES   B NO	A 예   B 아니요
 New games get theirs while Wi-Fi is on.	새 게임은 Wi-Fi로 그림을 받아요.
-SELECT SCREENSHOTS: ON	SELECT 스크린샷: 켬
-SELECT SCREENSHOTS: OFF	SELECT 스크린샷: 끔
+START SETTINGS   B BACK	START 설정   B 뒤로
+X SHOW THEM   START SETTINGS   B BACK	X 보기   START 설정   B 뒤로
+START SETTINGS   B STOP, SAVE AND QUIT	START 설정   B 중지, 저장하고 종료
+ARCADE DATABASE	아케이드 DB
+SOURCES	출처
+BOX ART	게임 표지
+SCREENSHOTS	스크린샷
+DESCRIPTIONS	설명
+REGION	지역
+REPLACE OLD ART	기존 그림 교체
+SYSTEMS	기종
+GET ART AUTOMATICALLY	그림 자동 받기
+EUROPE	유럽
+JAPAN	일본
+ALL	전체
+Make a Client ID and a Client Secret at dev.twitch.tv	dev.twitch.tv에서 Client ID와 Secret 만들기
+Your key is in your SteamGridDB preferences	키는 SteamGridDB 설정에 있어요
+USE YOUR PHONE	휴대전화 사용
+TYPE IT HERE	여기에 입력
+CLIENT ID	CLIENT ID
+From dev.twitch.tv, under your application	dev.twitch.tv의 내 앱에서
+CLIENT SECRET	CLIENT SECRET
+From the same page	같은 페이지에서
+API KEY	API 키
+From your SteamGridDB preferences	SteamGridDB 설정에서
+SIGN IN AGAIN	다시 로그인
+This one can't be used yet.	아직 사용할 수 없어요.
+Arcade games only. By motoschifo, adb.arcadeitalia.net	아케이드 전용. motoschifo, adb.arcadeitalia.net
+Sources are tried from the top.	위에서부터 차례로 찾아요.
+A PUT IT HERE   B CANCEL	A 여기에 놓기   B 취소
+X MOVE   B BACK	X 이동   B 뒤로
+A SIGN IN   X MOVE   Y ON/OFF   B BACK	A 로그인   X 이동   Y 켬/끔   B 뒤로
+A MOVE   Y ON/OFF   B BACK	A 이동   Y 켬/끔   B 뒤로
+SCRAPER SETTINGS	스크레이퍼 설정
+A CHANGE   B BACK	A 바꾸기   B 뒤로
