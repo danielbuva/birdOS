@@ -890,7 +890,7 @@ static void ckt_typing(void) {
 
 /* A game's or a system's emulator and power. A grown-up's page. */
 static void ckt_choices(void) {
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int y = 76 + (int)row * 146, lit = row == selection;
         char head[32], value[64];
         ckt_case(head, sizeof(head), menu_word[row ? WORD_POWER : WORD_EMULATOR], 0);
@@ -1157,6 +1157,12 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
         u32 what = v->what[row];
         if (what == QUICK_BRIGHTNESS) {
             ckt_sun(cx, cy, icon / 2 - 4);
+        } else if (what == QUICK_VOLUME) {
+            /* A speaker: its box, its cone and two waves. */
+            ckt_panel(cx - 18, cy - 9, 12, 18, 3, 3, CKT_GOLD, CKT_INK);
+            ckt_panel(cx - 8, cy - 18, 12, 36, 4, 3, CKT_GOLD, CKT_INK);
+            ckt_panel(cx + 9, cy - 9, 6, 18, 2, 2, CKT_INK, CKT_INK);
+            ckt_panel(cx + 19, cy - 15, 6, 30, 2, 2, CKT_INK, CKT_INK);
         } else if (what == QUICK_RANDOM) {
             ckt_friend("?", cx, cy, icon);
         } else {
@@ -1166,7 +1172,7 @@ static struct quick_rect look_panel_draw(const struct quick_view *v) {
             ckt_sprite_draw(CKT_ICON(sprite, 0), cx - CKT_ICON_SMALL / 2, cy - CKT_ICON_SMALL / 2);
         }
         ckt_case(text, sizeof(text), v->label[row], 0);
-        int value = what == QUICK_BRIGHTNESS;
+        int value = what == QUICK_BRIGHTNESS || what == QUICK_VOLUME;
         ckt_words(text, value ? x0 + 222 : x0 + 260, cy, value ? 160 : 270, row_h - 16,
                   row_h > 80 ? CKT_L : CKT_M, CKT_XS, CKT_INK);
         if (value) ckt_words(v->value, x1 - 66, cy, 90, row_h - 16, CKT_M, CKT_XS, CKT_INK);

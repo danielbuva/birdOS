@@ -1031,7 +1031,7 @@ static void lb_list(void) {
                         : view == VIEW_ADD ? item_name(add_item) : lb_place();
     const char *note;
     int side, width, top = 90;
-    if (view == VIEW_CHOICES) count = CHOICES_ROWS;
+    if (view == VIEW_CHOICES) count = current_count();
     if (view == VIEW_ADD) count = add_rows();
     if (view == VIEW_SEARCH) {
         u32 length = 0U;
@@ -1189,7 +1189,7 @@ static struct lb_box lb_target(void) {
         if (!count) return none;
         return lb_root_box(chosen, count);
     }
-    u32 count = view == VIEW_CHOICES ? CHOICES_ROWS : view == VIEW_ADD ? add_rows()
+    u32 count = view == VIEW_CHOICES ? current_count() : view == VIEW_ADD ? add_rows()
                 : view == VIEW_SEARCH ? search_count : current_count();
     u32 shown = view == VIEW_SEARCH ? 4U : LB_ROWS, chosen = selection, first;
     if (chosen >= count) return none;

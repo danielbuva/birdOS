@@ -13,10 +13,10 @@ c093d0adfef623b0  kernel/rocknix/stock-root/bird-fixed-controls.c:handle_with_me
 c00d52bf200a5152  kernel/rocknix/stock-root/bird-fixed-controls.c:handle_gamepad
 e4aaab40afdc6e80  kernel/rocknix/stock-root/bird-fixed-controls.c:menu_down
 9ce416fcd20248c7  kernel/rocknix/stock-root/bird-fixed-controls.c:handle_volume
-ff35d4552f0e2aca  launcher/bird-quick.h:quick_open
+6e89c4bba75ddd86  launcher/bird-quick.h:quick_open
 b684a9b506a59c6a  launcher/bird-quick.h:quick_present
 b7e9fe2549a4b981  launcher/bird-quick.h:quick_twice
-487aab17fd4ae018  launcher/bird-quick.h:quick_press
+96e9bb2aebbab5d1  launcher/bird-quick.h:quick_press
 2f3a84f868684f8a  launcher/bird-quick.h:menu_cancel
 2a25b8fbb6284cd3  apps/kit/bird-kit.c:menu_button
 258a7debba05c2c2  apps/kit/bird-kit.c:set_button
@@ -28,7 +28,7 @@ d64d79f8ebd09a0b  apps/game-menu/switcher.h:read_games
 0c486cee3004cb0e  apps/game-menu/switcher.h:switcher
 2d6cd2e04b746784  apps/game-menu/switcher.h:close_music
 8d2e02221e363e1c  apps/game-menu/switcher.h:go_to
-c7d33eab5ab382d0  apps/game-menu/game-menu.c:main
+11c49f655acc0fed  apps/game-menu/game-menu.c:main
 9da068d332fae9d0  tools/system/bird-switch.h:switch_ready
 513863488beb475a  tools/system/bird-switch.h:switch_wait
 fcd37e0565020422  tools/system/bird-switch.h:switch_game

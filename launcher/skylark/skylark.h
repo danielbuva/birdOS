@@ -968,7 +968,7 @@ static void sk_card(void) {
     const char *said = sk_note(note, sizeof(note));
     if (view == VIEW_CHOICES) {
         sk_panel(4);
-        for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+        for (u32 row = 0U; row < current_count(); row++) {
             char words[64], head[32];
             const char *value = sk_case(row ? choices_power_text() : choices_core_text(), words,
                                         sizeof(words), 0);

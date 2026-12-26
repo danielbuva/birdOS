@@ -467,6 +467,46 @@ interrupts patch, on B). From the start even the old core never plays the same t
 every kind of branch, while code is rewritten and mapped to other places: whole memory the same, two planted faults found.
 **Owed on C** after build 20: the N64 list with the switch on.
 
+## Pauses while a game is translated
+
+What a game does for the first time is first turned into the handheld's own code. When a level or a page begins, many new pieces come at
+once, and the picture stands still for 0.1 to 0.5 seconds. Measured on B (December 26): in six games the translator has 55 to 65 % of every
+such pause. Graphics programs that aren't in the cache yet are not the cause: a full cache against an empty one changes 3 %.
+
+Upstream's translator goes over each piece about ten times, and at every step looks through the 29 registers one after the other, often once
+for each of them. [parallel-translate.patch](../../system/parallel-translate.patch) (`n64_translate=0`, **off on main**) asks one question about
+all 29 at once: which of them hold this, which are the same in both lists. `regmaps.h`, new in the patch, has the six questions. The code that comes
+out is the same, instruction for instruction, over four pieces of made-up program (emulated). The work for it goes from
+7,407 to 1,597 million instructions (counted).
+
+[check-n64-jumps.py](../../cloud/check-n64-jumps.py), three times each of its two programs, 900 pictures: the console's whole memory is the
+same to the byte, with 40,738 pages of code rewritten while they run (emulated).
+
+Measured on B (December 26), the opening and the first minutes of six games, 5,400 pictures, keys by the picture's number, two rounds, today's
+translator and then the new one:
+
+| Game | Pictures over 100 ms | over 60 ms | Time beyond 25 ms a picture, together | The game's thread, a picture |
+| --- | --- | --- | --- | --- |
+| KC | 5, 5 → **2, 2** | 6, 8 → **3, 3** | 2.8 → **1.9 s** | 6.94 → 6.90 ms |
+| MT | 10, 10 → **4, 4** | 25, 27 → 19, 20 | 20.7 → 20.3 s | 17.73 → 17.55 ms |
+| BN | 10, 9 → **2, 2** | 951, 949 → 945, 958 | 89.5 → 88.0 s | 32.61 → 32.42 ms |
+| SR | 3, 4 → 2, 2 | 14, 14 → **4, 4** | 24.2 → 23.4 s | 9.82 → 9.79 ms |
+| WD | 2, 2 → 2, 2 | 11, 9 → **3, 3** | 25.3 → 24.2 s | 18.99 → 18.94 ms |
+| RS | 77, 78 → 80, 74 | 450, 446 → 433, 433 | 49.5 → 48.6 s | 23.97 → 23.85 ms |
+
+So the long pauses become fewer, and the speed between them stays. RS's have another cause. The new one always ran after the old one,
+so a part of the difference could be the order. The memory of the six games says less: only WD leaves the same memory
+twice with today's translator, and the new one leaves that too (99 sums). The other five differ from themselves already.
+**Owed:** what of the five games' memory differs only with the new one, and the pictures on C.
+
+## Repeated textures
+
+A small tile that repeats can be asked for as a texture of up to 1,024 dots a row, and each dot was looked up by itself.
+[parallel-tiles.patch](../../system/parallel-tiles.patch) (`n64_tiles=0`, **off on main**) looks the first repeat up and copies it. Mirrored tiles
+repeat after two, and what lies past the clamp is filled as before.
+[check-n64-tiles.py](../../cloud/check-n64-tiles.py) decodes 20,000 textures by dice both ways: 240,165 rows made by copying, none different,
+four planted faults found (emulated). **Owed on B:** the time.
+
 ## Leaving in the middle of a picture
 
 Until December 25 the core played one more picture when a game was left, from the time when it had a thread of its own to bring to
@@ -706,12 +746,12 @@ fits with it because the GPL parts say "or later", `rsp-hle` in every source but
 
 Build 21 has build 20's Nintendo 64 emulator and one line more: Yoshi's Story goes to GLideN64 (`65556cf0`, played on C). What was
 written after it has a switch each in
-[cores.sh](../../system/cores.sh), all off: `n64_second`, `n64_area`, `n64_sky`, `n64_mask`, `n64_nearer`, `n64_left`, `n64_boss`, `n64_page` and
-`n64_shorter`. One goes on per build, when C has played the games it changes beside the day's build
+[cores.sh](../../system/cores.sh), all off: `n64_second`, `n64_area`, `n64_sky`, `n64_mask`, `n64_nearer`, `n64_left`, `n64_boss`, `n64_page`,
+`n64_shorter`, `n64_translate` and `n64_tiles`. One goes on per build, when C has played the games it changes beside the day's build
 (which games). Then its switch goes away and its patch is an ordinary line
 of the recipe.
 
-[check-n64-switches.py](../../cloud/check-n64-switches.py) runs the recipe on the locked source: all 512 mixes apply, and with all off
+[check-n64-switches.py](../../cloud/check-n64-switches.py) runs the recipe on the locked source: all 2,048 mixes apply, and with all off
 the source is build 21's, byte for byte.
 
 ### A second picture with a byte for each point

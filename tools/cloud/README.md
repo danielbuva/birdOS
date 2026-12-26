@@ -335,6 +335,10 @@ python3 -B tools/cloud/check-update-writes.py \
     IMAGE PYTHON_ROOT BUSYBOX
 ```
 
+[check-system-place.py](check-system-place.py) `IMAGE PYTHON_ROOT BUSYBOX [ROUNDS]` installs on
+exFAT cards full of holes and counts the pieces SYSTEM ends up in: with a save written meanwhile,
+with little room, with no hole that fits, and after power cuts.
+
 IMAGE is Linux 7.0.11 from allnoconfig with [grow-guest.config](grow-guest.config) and
 [update-guest.config](update-guest.config), everything built in. It also serves the two guests
 above. BOARD_IMAGE adds [board-guest.config](board-guest.config). QEMU and UBOOT_DIRECTORY are

@@ -173,15 +173,21 @@ The person waits only for what decides whether the menu is accepted. Writing the
 | --- | --- | --- |
 | 1. Refusals | `themes.py ID`, in the foreground | Battery, the build's signed start, the package's signed list and menu tree, a converted theme's trial. It leaves `menu pick back` in `/run/bird/theme-switch` and exits 11 |
 | 2. The new menu | `supervisor.sh` | It starts that package's `bin/menu`, or ours, as it does after any app. Menus keep their place in the same format, so it opens where the old one was |
-| 3. The next start | `themes.py write pick`, beside the menu | Only once the new menu has drawn: the card is looked at, then the start archive and selector are written in the same order as before. Whatever is chosen next in the menu waits for it |
+| 3. The next start | `themes.py write pick`, beside the menu | Only once the new menu has drawn: the card is looked at, then the start archive and selector are written in the same order as before. A game starts at once, with the writing going on beside it; anything else chosen next waits for it. If the card check finds something after a game has started, nothing is written and it is checked again behind the menu (or before switching off) |
 
 * **A new menu that stops** (crashes, or never draws) gives way to the one before, with a message, and the start is
   given the old choice again. This holds until the next start.
 * **A start that can't be written** (too big, no room, the card needs checking) brings the menu before it back, with
   the reason, the next time something is chosen. At power off nothing is shown, and the next start has the old menu.
 * **A power cut** before the write has finished starts the menu before it.
-* A picture behind our menu is taken off the screen's menu when ours is chosen, as the start no longer has it.
-  Choosing a [picture](START_PICTURE.md) still restarts.
+* **A [menu background](START_PICTURE.md)** goes the same way. The kept picture is mounted over the menu's
+  background file, and only that mount is ever taken off: the build's own picture can be a mount under it. A picture
+  behind our menu is taken off when ours is chosen from a theme, as the start no longer has it. A menu that stops
+  is not put down to its picture.
+* **A theme made in the maker** reads its program from a tried start file alone. Its start is not in the running
+  system yet, so `themes.py` leaves the tried bytes in `/run/bird/theme-start-wren.bird` for the menu that starts now
+  ([THEME_EDITOR](THEME_EDITOR.md)).
+* **Sounds** follow the menu that is up, and come back with the menu before if the new one never draws.
 * **Not proven by the switch:** the menu's program for the early start. It runs first at the next start, with the
   rules below for one that crashes or hangs there.
 

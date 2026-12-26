@@ -949,7 +949,7 @@ static void tern_add(u32 hue) {
 
 static void tern_choices(u32 hue) {
     int left = TSPINE + 16, right = TCOL_W - TSPINE - 16;
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = tern_title(row ? choices_power_text() : choices_core_text(),
                                        words, sizeof(words));

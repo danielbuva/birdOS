@@ -16,4 +16,10 @@ bool patches_has(const char *game);
  * PATCHES_TO_GAME. */
 int patches_open(const char *game);
 
+/* The standalone app can supply the lines while checking the package against
+ * the installed copy. The menu calls patches_open and reads the card. */
+enum { PATCHES_LINE = 512 };
+typedef void (*patches_row)(char *line);
+int patches_open_from(const char *game, bool (*read_list)(patches_row));
+
 #endif

@@ -531,7 +531,7 @@ static void dk_row(void) {
 static void dk_choices(void) {
     const char *name = item_name(choices.item), *note = choices_note();
     if (name) dk_text_middle(DK_L, 24, 70, DK_W - 48, name, DK_WHITE, DK_BLACK);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int top = 130 + (int)row * 126, lit = row == selection;
         int fixed = !row && !choices.emulators;
         u32 back = lit ? DK_WHITE : DK_FACE;

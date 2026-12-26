@@ -1098,7 +1098,7 @@ static void xmb_choices(void) {
     int width = xmb_width(&xmb_mid, name);
     if (width > 300) width = 300;
     (void)xmb_text(&xmb_mid, XCAT_X - width / 2, XSEL_Y + 24, name, 230U, 304, 0);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char words[64], head[32];
         const char *value = xmb_title(row ? choices_power_text() : choices_core_text(),
                                       words, sizeof(words));

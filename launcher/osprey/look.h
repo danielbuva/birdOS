@@ -3,6 +3,9 @@
  * console in a game list; the D-pad moves in the grid.
  * Home is the consoles unless the person chose otherwise. */
 #define LOOK_NAME "osprey"
+#define LOOK_THEMES 3
+#define LOOK_VIEWS 2
+#define LOOK_THEME_NAMES "NIGHT", "PAPER", "DEEP SEA"
 #define LOOK_CODE "harrier/harrier.h"
 #define CLASSIC 2
 #define LOOK_PICTURES 2

@@ -882,7 +882,7 @@ static void kes_choices(void) {
     kes_frame_op(KES_LEFT, KES_PAGE_Y, w, KES_PAGE_H, 1);
     kes_word(KES_S, KES_LEFT + 14, KES_PAGE_Y + 12, menu_node[view_node()].label, KES_SOFT);
     if (name) (void)kes_line(KES_L, KES_LEFT + 14, KES_PAGE_Y + 32, name, w - 28, KES_INK);
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int y = KES_PAGE_Y + 76 + (int)row * 104, lit = row == selection;
         int fixed = !row && !choices.emulators;
         u32 ink = lit ? KES_LIT_INK : fixed ? KES_FAINT : KES_INK;

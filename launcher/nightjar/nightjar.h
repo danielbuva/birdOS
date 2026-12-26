@@ -377,22 +377,26 @@ static void nj_make_fog(void) {
 
 /* The ground: a gradient with slow clouds in it. Each cloud cell is 32 pixels. */
 static void nj_ground(u32 top, u32 bottom, u32 cloud, u32 t) {
-    u32 tone[65];
+    u32 tone[65], previous = ~0U;
     if (!nj_fog_made) nj_make_fog();
     u32 across = t / 90U, down = t / 210U;
     for (u32 y = 0U; y < NH; y++) {
         u32 base = nj_mix(top, bottom, y * 256U / NH);
-        for (u32 i = 0U; i <= 64U; i++) tone[i] = nj_mix(base, cloud, i);
+        /* Several adjacent rows have the same quantized gradient color. */
+        if (base != previous) {
+            for (u32 i = 0U; i <= 64U; i++) tone[i] = nj_mix(base, cloud, i);
+            previous = base;
+        }
         u32 v = y + down, row = v >> 5 & (NJ_FOG - 1U), fy = v & 31U;
         const u8 *upper = nj_fog + row * NJ_FOG;
         const u8 *lower = nj_fog + ((row + 1U) & (NJ_FOG - 1U)) * NJ_FOG;
         u32 *out = nj_back + y * NW;
         u32 u = across & 31U, column = across >> 5;
-        u32 x = 0U;
+        u32 x = 0U, a = column & (NJ_FOG - 1U);
+        u32 left = upper[a] * (32U - fy) + lower[a] * fy;
         while (x < NW) {
-            u32 a = column & (NJ_FOG - 1U), b = (column + 1U) & (NJ_FOG - 1U);
+            u32 b = (column + 1U) & (NJ_FOG - 1U);
             /* In 1/1024 of a cell's value, stepped along the row. */
-            u32 left = upper[a] * (32U - fy) + lower[a] * fy;
             u32 right = upper[b] * (32U - fy) + lower[b] * fy;
             u32 value = left * (32U - u) + right * u;
             int step = (int)right - (int)left;
@@ -407,6 +411,7 @@ static void nj_ground(u32 top, u32 bottom, u32 cloud, u32 t) {
             }
             for (; x < end; x++, value += advance) out[x] = tone[value >> 12];
             u = 0U;
+            left = right; /* The next cell starts on this same edge. */
             column++;
         }
     }
@@ -1032,7 +1037,7 @@ static void nj_options(u32 t) {
         }
         return;
     }
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         char head[32];
         const char *value = nj_case(row ? choices_power_text() : choices_core_text(),
                                     words, sizeof(words), 0);

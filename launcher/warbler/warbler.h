@@ -326,7 +326,7 @@ static __attribute__((noinline, minsize)) void wb_rows(int width) {
 
 /* A game's or a system's emulator and power. */
 static __attribute__((noinline, minsize)) void wb_choose(int width) {
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         u32 color = !row && !choices.emulators ? wb_faint(wb_skin.text)
                     : row == selection ? wb_skin.current : wb_skin.text;
         wb_line((int)row * 2, menu_word[row ? WORD_POWER : WORD_EMULATOR],

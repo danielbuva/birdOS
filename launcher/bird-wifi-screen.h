@@ -656,7 +656,11 @@ static u16 wifi_wait_press(struct wifi_screen *screen) {
         } else {
             wifi_grow_list(screen);
             if (screen->count && wifi_networks[0].in_use) radio->link_until = 0;
-            if (radio_now() > radio->link_until) radio->link_until = 0;
+            if (radio->link_until && radio_now() > radio->link_until) {
+                /* Given up: the line stops saying that it is connecting. */
+                radio->link_until = 0;
+                if (screen->view == WIFI_VIEW_LIST) wifi_list_status(screen);
+            }
         }
     }
 }

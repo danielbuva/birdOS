@@ -73,15 +73,24 @@ static int by_name(const void *a, const void *b)
     return strverscmp(((const struct entry *)a)->name, ((const struct entry *)b)->name);
 }
 
+static struct dirent *next_file(DIR *dir, int *error)
+{
+    errno = 0;
+    struct dirent *e = readdir(dir);
+    if (!e && errno)
+        *error = DAMAGED;
+    return e;
+}
+
 /* Only names are read here, so thousands of pictures cost one directory each. */
-static void find_albums(const char *folder, const char *title, int deeper)
+static int find_albums(const char *folder, const char *title, int deeper)
 {
     DIR *dir = opendir(folder);
     struct dirent *e;
-    int pictures = 0;
+    int pictures = 0, error = 0;
     if (!dir)
-        return;
-    while ((e = readdir(dir))) {
+        return errno == ENOENT ? 0 : DAMAGED;
+    while ((e = next_file(dir, &error))) {
         if (*e->d_name == '.')
             continue;
         char path[1024];
@@ -89,21 +98,36 @@ static void find_albums(const char *folder, const char *title, int deeper)
             continue;
         int kind = e->d_type;
         struct stat st;
-        if (kind == DT_UNKNOWN && !stat(path, &st))
+        if (kind == DT_UNKNOWN) {
+            if (stat(path, &st)) {
+                if (errno != ENOENT)
+                    error = DAMAGED;
+                continue;
+            }
             kind = S_ISDIR(st.st_mode) ? DT_DIR : S_ISREG(st.st_mode) ? DT_REG : DT_UNKNOWN;
-        if (kind == DT_DIR && deeper)
-            find_albums(path, e->d_name, deeper - 1);
-        else if (kind == DT_REG && picture_name(e->d_name))
+        }
+        if (kind == DT_DIR && deeper) {
+            int problem = find_albums(path, e->d_name, deeper - 1);
+            if (problem)
+                error = problem;
+        } else if (kind == DT_REG && picture_name(e->d_name))
             pictures++;
     }
     closedir(dir);
     if (!pictures)
-        return;
+        return error;
     struct album *more = realloc(albums, sizeof(*albums) * (size_t)(album_count + 1));
     if (!more)
-        return;
+        return TOO_BIG;
     albums = more;
-    albums[album_count++] = (struct album){ strdup(folder), strdup(title), pictures };
+    struct album a = { strdup(folder), strdup(title), pictures };
+    if (!a.folder || !a.title) {
+        free(a.folder);
+        free(a.title);
+        return TOO_BIG;
+    }
+    albums[album_count++] = a;
+    return error;
 }
 
 /* ---- Memory shared with the workers ---- */
@@ -117,39 +141,48 @@ struct place {
 };
 static struct place thumb[THUMBS], fit[FITS], zoom[2];
 static unsigned now_used;
-static int thumbs_file = -1;
 
-static int memory(size_t size)
-{
-    int fd = memfd_create("photos", MFD_CLOEXEC);
-    if (fd >= 0 && ftruncate(fd, (off_t)size)) {
-        close(fd);
-        fd = -1;
-    }
-    return fd;
-}
-
-static bool place_open(struct place *p, int file, off_t offset, int w, int h)
+/* The thumbnails already share one file. Map it once, keeping each worker's
+ * page-aligned offset and length. Larger pictures still have a file apiece. */
+static bool place_open(struct place *p, int n, int w, int h)
 {
     size_t size = (ROOM(w, h) + 4095) & ~(size_t)4095;
-    void *at = mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_SHARED, file, offset);
-    *p = (struct place){ .picture = at, .file = file, .entry = NOTHING, .box_w = w, .box_h = h,
-                         .offset = offset, .size = size };
-    return at != MAP_FAILED;
+    size_t total = size * (size_t)n;
+    int fd = memfd_create("photos", MFD_CLOEXEC);
+    if (fd < 0)
+        return false;
+    void *at = ftruncate(fd, (off_t)total) ? MAP_FAILED :
+               mmap(NULL, total, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
+    if (at == MAP_FAILED) {
+        close(fd);
+        return false;
+    }
+    for (int i = 0; i < n; i++) {
+        size_t offset = size * (size_t)i;
+        p[i] = (struct place){ .picture = (struct picture *)((char *)at + offset), .file = fd,
+                               .entry = NOTHING, .box_w = w, .box_h = h, .offset = (off_t)offset, .size = size };
+    }
+    return true;
+}
+
+static void place_close(struct place *p, int n)
+{
+    if (!p->picture)
+        return;
+    munmap(p->picture, p->size * (size_t)n);
+    close(p->file);
+    p->picture = NULL;
 }
 
 static bool places_open(void)
 {
-    size_t size = (ROOM(CELL_W, CELL_H) + 4095) & ~(size_t)4095;
-    bool ok = (thumbs_file = memory(size * THUMBS)) >= 0;
-    for (int i = 0; ok && i < THUMBS; i++)
-        ok = place_open(&thumb[i], thumbs_file, (off_t)(size * (size_t)i), CELL_W, CELL_H);
+    bool ok = place_open(thumb, THUMBS, CELL_W, CELL_H);
     /* None of this takes memory before a picture is written into it. */
     for (int i = 0; ok && i < FITS; i++)
-        ok = place_open(&fit[i], memory(ROOM(KIT_W, KIT_H) + 4096), 0, KIT_W, KIT_H);
+        ok = place_open(&fit[i], 1, KIT_W, KIT_H);
     for (int i = 0; ok && i < 2; i++) {
         int w = KIT_W * (2 << i), h = KIT_H * (2 << i);
-        ok = place_open(&zoom[i], memory(ROOM(w, h) + 4096), 0, w, h);
+        ok = place_open(&zoom[i], 1, w, h);
     }
     return ok;
 }
@@ -174,11 +207,15 @@ static void work(struct place *p)
     char path[1200];
     prctl(PR_SET_PDEATHSIG, SIGKILL);
     signal(SIGTERM, SIG_DFL);
+    /* Even a decoder that never returns gives its slot back. The alarm
+     * follows the HEIC helper across exec, and the pipe closes on exit. */
+    signal(SIGALRM, SIG_DFL);
+    alarm(60);
     if (snprintf(path, sizeof(path), "%s/%s", album->folder, entry[p->entry].name) >= (int)sizeof(path))
         _exit(1);
-    int file = open(path, O_RDONLY | O_CLOEXEC);
+    int file = open(path, O_RDONLY | O_CLOEXEC | O_NONBLOCK);
     struct stat st;
-    if (file < 0 || fstat(file, &st) || st.st_size <= 0)
+    if (file < 0 || fstat(file, &st) || !S_ISREG(st.st_mode) || st.st_size <= 0)
         _exit(1);
     /* Files come from anywhere. This process keeps the one it reads, some memory and no rights. */
     const char *app = getenv("BIRD_APP");
@@ -322,6 +359,8 @@ static void want_zoom(void)
         wanted[wanted_count++] = p;
 }
 
+static void draw_change(const struct place *p);
+
 static void schedule(void)
 {
     wanted_count = 0;
@@ -377,6 +416,11 @@ static void schedule(void)
             if (!worker[i].pid) {
                 if (start(i, wanted[k]))
                     idle--;
+                else {
+                    /* No worker will post a reply. Finish this cell here. */
+                    wanted[k]->picture->state = TOO_BIG;
+                    draw_change(wanted[k]);
+                }
                 break;
             }
     }
@@ -588,6 +632,14 @@ static void offer_start_picture(void)
     draw_picture();
 }
 
+static void draw_change(const struct place *p)
+{
+    if (view == GRID && p->box_w == CELL_W)
+        draw_cell(p->entry);
+    else if (view == VIEW && p->entry == chosen && p->box_w != CELL_W)
+        draw_picture();
+}
+
 /* Something was written into shared memory, or a worker ended. */
 static void ready(void *unused)
 {
@@ -600,6 +652,8 @@ static void ready(void *unused)
         struct place *p = worker[i].place;
         pipes[i].revents = 0;
         ssize_t n = read(pipes[i].fd, text, sizeof(text));
+        if (n < 0 && errno == EINTR)
+            continue;
         if (n <= 0) {
             while (waitpid(worker[i].pid, NULL, 0) < 0 && errno == EINTR) {}
             close(pipes[i].fd);
@@ -611,10 +665,7 @@ static void ready(void *unused)
             else
                 continue;                       /* it was drawn when it said so */
         }
-        if (view == GRID && p->box_w == CELL_W)
-            draw_cell(p->entry);
-        else if (view == VIEW && p->entry == chosen && p->box_w != CELL_W)
-            draw_picture();
+        draw_change(p);
     }
     if (more)
         schedule();
@@ -656,7 +707,9 @@ static void look(bool show)
     while (!quit) {
         int64_t left = next - kit_now();
         /* The line below goes by itself after a while, X brings it back. */
-        struct kit_event e = kit_wait_press(show ? left > 0 ? (int)left : 0 : info && !asked ? 3000 : -1);
+        /* A show of one picture can only change on a button or a worker reply. */
+        int delay = count == 1 ? -1 : left > 0 ? (int)left : 0;
+        struct kit_event e = kit_wait_press(show ? delay : info && !asked ? 3000 : -1);
         if (!show && e.type == KIT_TIME && info && !asked) {
             info = false;
             draw_picture();
@@ -668,7 +721,7 @@ static void look(bool show)
         if (show) {
             if (e.type == KIT_TIME && kit_now() >= next) {
                 int at = (chosen + 1) % count, place = entry[at].fit;
-                if (count == 1 || (place != NOTHING && fit[place].picture->state < DONE && fit[place].picture->state >= 0)) {
+                if (place != NOTHING && fit[place].picture->state < DONE && fit[place].picture->state >= 0) {
                     next = kit_now() + 200;     /* not ready: the old one stays a little longer */
                     continue;
                 }
@@ -761,26 +814,39 @@ static bool open_album(struct album *a)
     struct dirent *e;
     album = a;
     count = chosen = top = 0;
-    if (!dir)
+    if (!dir) {
+        kit_message("PHOTOS", reason(DAMAGED));
         return false;
+    }
     entry = NULL;
-    int room = 0;
-    while ((e = readdir(dir))) {
+    int room = 0, error = 0;
+    while ((e = next_file(dir, &error))) {
         if (!picture_name(e->d_name) || e->d_type == DT_DIR)
             continue;
         if (count == room) {
             room = room ? room * 2 : 256;
             struct entry *more = realloc(entry, sizeof(*entry) * (size_t)room);
-            if (!more)
+            if (!more) {
+                error = TOO_BIG;
                 break;
+            }
             entry = more;
         }
-        entry[count++] = (struct entry){ strdup(e->d_name), NOTHING, NOTHING, 0 };
+        char *name = strdup(e->d_name);
+        if (!name) {
+            error = TOO_BIG;
+            break;
+        }
+        entry[count++] = (struct entry){ name, NOTHING, NOTHING, 0 };
     }
     closedir(dir);
-    if (count)
-        qsort(entry, (size_t)count, sizeof(*entry), by_name);
-    return count > 0;
+    if (error || !count || !places_open()) {
+        kit_message("PHOTOS", reason(error ? error : count ? TOO_BIG : DAMAGED));
+        return false;
+    }
+    qsort(entry, (size_t)count, sizeof(*entry), by_name);
+    kit_watch(pipes, JOBS, ready, NULL);
+    return true;
 }
 
 static void close_album(void)
@@ -788,11 +854,12 @@ static void close_album(void)
     for (int i = 0; i < JOBS; i++)
         if (worker[i].pid)
             stop(i);
-    for (int i = 0; i < THUMBS; i++)
-        thumb[i].entry = NOTHING;
+    kit_watch(NULL, 0, NULL, NULL);
+    place_close(thumb, THUMBS);
     for (int i = 0; i < FITS; i++)
-        fit[i].entry = NOTHING;
-    zoom[0].entry = zoom[1].entry = NOTHING;
+        place_close(&fit[i], 1);
+    for (int i = 0; i < 2; i++)
+        place_close(&zoom[i], 1);
     for (int i = 0; i < count; i++)
         free(entry[i].name);
     free(entry);
@@ -911,11 +978,10 @@ int main(int argc, char **argv)
     const char *media = getenv("BIRD_MEDIA"), *roms = getenv("BIRD_ROMS");
     for (int i = 0; i < JOBS; i++)
         pipes[i].fd = -1;
-    if (!kit_open(0) || !places_open()) {
+    if (!kit_open(0)) {
         fputs("photos: no panel, no buttons or no memory\n", stderr);
         return 1;
     }
-    kit_watch(pipes, JOBS, ready, NULL);
     char *slash = argc > 1 ? strrchr(argv[1], '/') : NULL;
     if (slash) {                        /* one picture, and its neighbours */
         static struct album one;
@@ -923,24 +989,31 @@ int main(int argc, char **argv)
         char *name = strrchr(argv[1], '/');
         one = (struct album){ *argv[1] ? argv[1] : "/", name ? name + 1 : argv[1], 0 };
         if (open_album(&one)) {
-            for (int i = 0; i < count; i++)
-                if (!strcmp(entry[i].name, slash + 1))
-                    chosen = i;
-            look(false);
+            while (chosen < count && strcmp(entry[chosen].name, slash + 1))
+                chosen++;
+            if (chosen < count)
+                look(false);
+            else
+                kit_message("PHOTOS", reason(DAMAGED));
         }
         close_album();
     } else {
         snprintf(path, sizeof(path), "%s/Photos", media ? media : ".");
-        find_albums(path, "Photos", 3);
+        int error = find_albums(path, "Photos", 3);
         if (album_count)
             qsort(albums, (size_t)album_count, sizeof(*albums), by_title);
         if (roms) {
             snprintf(path, sizeof(path), "%s/screenshots", roms);
-            find_albums(path, "Screenshots", 1);
+            int problem = find_albums(path, "Screenshots", 1);
+            if (problem)
+                error = problem;
         }
-        if (!album_count)
-            nothing();
-        else if (album_count > 1)
+        if (error)
+            kit_message("PHOTOS", reason(error));
+        if (!album_count) {
+            if (!error)
+                nothing();
+        } else if (album_count > 1)
             folders();
         else {
             if (open_album(&albums[0]))

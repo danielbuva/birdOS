@@ -568,7 +568,7 @@ static void ttx_search(void) {
 static void ttx_choices(void) {
     const char *note = choices_note();
     ttx_banner(menu_node[view_node()].label, item_name(choices.item));
-    for (u32 row = 0U; row < CHOICES_ROWS; row++) {
+    for (u32 row = 0U; row < current_count(); row++) {
         int top = 6 + (int)row * 6, lit = row == selection;
         int fixed = !row && !choices.emulators;
         u32 back = lit ? TTX_CYAN : TTX_BLACK;
