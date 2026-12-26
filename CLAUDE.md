@@ -33,6 +33,7 @@ only what the task needs:
 | Warbler: the menu as a classic music player, its Listen player, and skins (.wsz) | [warbler](apps/warbler/README.md) |
 | Art Book Next as a look: layouts, the art pack made from the author's files, credits and terms | [artbook](apps/artbook/README.md) |
 | Peacock, one level at a time in very large cards of art: how a press never waits, its cost | [peacock](apps/peacock/README.md) |
+| Pipit, the menu as a little game store walked in first person: buttons, its cost | [pipit](apps/pipit/README.md) |
 | Lifelist, the bird book theme: plates, sightings from Playtime, its legal points | [lifelist](apps/lifelist/README.md) |
 | Linnet, the pressed-flower journal theme: plants, page turn, game cards, cost | [linnet](apps/linnet/README.md) |
 | Birdtext, the television text theme: page numbers, pages that write in, its cost | [birdtext](apps/birdtext/README.md) |
@@ -158,6 +159,7 @@ only what the task needs:
 | Sound: the one audio process, routes and volume | [AUDIO_SESSION](docs/AUDIO_SESSION.md) |
 | HDMI out: TV mode, sound route, device checks | [HDMI](docs/HDMI.md) |
 | Languages: one optional file each, adding a text, releasing one | [LANGUAGES](docs/LANGUAGES.md) |
+| Writing any text a person reads: screens, menu, website, docs | [WORDING](docs/WORDING.md) |
 | The menu's tree: roots, rows, settings, home tiles, favorites, for every frontend | [MENU](docs/MENU.md) |
 | Collections, "Add to" on Y, the random game on X | [COLLECTIONS](docs/COLLECTIONS.md) |
 | Carrying an in-game save to another emulator after a switch: which pairs can, when it asks, safety | [SAVE_CARRY](docs/SAVE_CARRY.md) |

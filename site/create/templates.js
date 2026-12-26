@@ -122,9 +122,10 @@ export const TEMPLATES = {
     label: 'Bonsai in characters', make: () => theme('Bonsai', [
       color('back', 'Background', '#000000'), color('wood', 'Wood', '#b08050'), color('leaf', 'Leaves', '#5fbf5f'), color('young', 'Young leaves', '#b8e06a'),
       color('flower', 'Blossom', '#ff9ac0'), color('pot', 'Pot', '#7a8aa8'), color('ink', 'Letters', '#e8e8e0'), color('mark', 'Chosen', '#ffd34d'),
-      count('leaves', 'Leaves on a branch tip', 90, 0, 220), count('blossoms', 'Blossoms in a hundred', 8, 0, 40), count('grow', 'Growing time, ms', 700, 1, 2000),
+      count('leaves', 'Most leaves on a branch tip', 90, 0, 220), count('blossoms', 'Blossoms in a hundred', 8, 0, 40), count('grow', 'Growing time, ms', 700, 1, 2000),
     ], [
       { id: 'shown', formula: 'clamp(arrived * 256 / grow, 0, 256)' },
+      { id: 'full', formula: 'min(leaves, 20 + sqrt(playedAll() * 3))' },
     ], [
       box({ x: 0, y: 0, w: 720, h: 480, color: 'back', radius: 0 }),
       trail({ show: 'home', x: 360, y: 420, x1: 344, y1: 300, grown: 'shown', color: 'wood' }),
@@ -140,7 +141,7 @@ export const TEMPLATES = {
         ],
         children: [
           trail({ x: 352, y: 'by + 36', x1: 'bx', y1: 'by', grown: 'shown', color: 'wood' }),
-          scatter({ x: 'bx', y: 'by - 14', w: 60, h: 30, count: 'leaves * shown / 256', chars: '@&', seed: 'i + 1', color: 'leaf', color2: 'young', color3: 'flower', share3: 'blossoms' }),
+          scatter({ x: 'bx', y: 'by - 14', w: 60, h: 30, count: 'full * shown / 256', chars: '@&', seed: 'i + 1', color: 'leaf', color2: 'young', color3: 'flower', share3: 'blossoms' }),
           box({ x: 'bx - bw / 2', y: 'by - 2', w: 'bw', h: 28, color: 'lit ? mark : alpha(back, 200)', radius: 6 }),
           words({ content: 'rowName(i)', x: 'bx', y: 'by + 20', w: 200, size: 22, color: 'lit ? back : ink' }),
           words({ show: 'lit', content: '">o)"', x: 'bx + bw / 2 + 18', y: 'by + 18', w: 80, size: 18, color: 'mark' }),
@@ -160,7 +161,7 @@ export const TEMPLATES = {
         ],
       }),
       cover({ show: 'games', x: 500, y: 100, w: 200, h: 260, radius: 4 }),
-      scatter({ show: 'lists', x: 610, y: 200, w: 60, h: 30, count: 'leaves * shown / 256', chars: '@&', seed: 7, color: 'leaf', color2: 'young', color3: 'flower', share3: 'blossoms' }),
+      scatter({ show: 'lists', x: 610, y: 200, w: 60, h: 30, count: 'full * shown / 256', chars: '@&', seed: 7, color: 'leaf', color2: 'young', color3: 'flower', share3: 'blossoms' }),
     ]),
   },
 };

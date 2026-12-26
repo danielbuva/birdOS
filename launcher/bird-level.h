@@ -16,8 +16,8 @@ static u64 level_until_ms;
 static struct quick_rect level_at;
 
 static __attribute__((noinline, minsize)) void level_open(void) {
-    /* An abstract name: a zero, then its bytes without an end. */
-    static const struct { u16 family; char name[sizeof(LEVEL_SOCKET)]; } address = {
+    /* An abstract name: a zero, then its bytes. The end that C adds isn't sent. */
+    static const struct { u16 family; char name[sizeof(LEVEL_SOCKET) + 1]; } address = {
         1, "\0" "bird-menu-level"};
     int fd = (int)sys_socket(1, 2 | O_CLOEXEC | O_NONBLOCK, 0);
     level_fd = -2;

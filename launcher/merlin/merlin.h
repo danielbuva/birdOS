@@ -14,6 +14,7 @@
 #include "../flock/kit.h"
 #include "assets.generated.h"
 #include "parts.generated.h" /* jacks, knob, screws, plug and lamps */
+#include "../bird-level-draw.h"
 
 #define ME_CABLE 0xf26a1bU
 #define ME_LCD 0x1c2b1cU
@@ -306,6 +307,62 @@ static void me_list(const struct fk *s) {
         me_part(338, lit, me_jack_small, ME_JACK_SMALL);
         me_cable(338, lit, x - 2, 298, 36);
     }
+}
+
+/* The knob a screen has, told by a few pixels of its cap that the white line
+ * never crosses: anything else there (search, the details page) has none. */
+static int me_knob_at(const u32 *under, int cx, int cy) {
+    static const signed char at[4][2] = {{0, 0}, {0, -34}, {0, 34}, {-34, 0}};
+    for (int k = 0; k < 4; k++) {
+        u32 part = me_knob[(ME_KNOB / 2 + at[k][1]) * ME_KNOB + ME_KNOB / 2 + at[k][0]];
+        u32 seen = under[(cy + at[k][1]) * (int)RG34XX_FB_WIDTH + INK_SX + cx + at[k][0]];
+        if ((part >> 24) != 255U || ((part ^ seen) & 0xffffffU)) return 0;
+    }
+    return 1;
+}
+
+static void me_rect(void *to, int x, int y, int w, int h, unsigned colour) {
+    (void)to;
+    rectangle(x, y, w, h, colour);
+}
+
+/* A volume or brightness press turns the knob to the new level, renames its
+ * label and writes the number on the green screen beside it, straight onto the
+ * screen; the launcher puts the screen back after about a second. */
+static struct quick_rect look_level(const struct level_view *v) {
+    int list = me_knob_at(v->under, 438, 362);
+    if (!list && !me_knob_at(v->under, 84, 112)) {
+        static const struct bird_level_colours plain = {INK_BACK, INK_TEXT, INK_HUE, INK_PAPER, INK_TEXT};
+        struct quick_rect bar = {((int)RG34XX_FB_WIDTH - BIRD_LEVEL_W) / 2, BIRD_LEVEL_TOP,
+                                 ((int)RG34XX_FB_WIDTH + BIRD_LEVEL_W) / 2,
+                                 BIRD_LEVEL_TOP + BIRD_LEVEL_H};
+        bird_level_draw(me_rect, 0, bar.x0, bar.y0, v->kind, v->percent, &plain);
+        return bar;
+    }
+    ink_into((u32 *)(void *)fb, (int)RG34XX_FB_WIDTH, FH);
+    int cx = INK_SX + (list ? 438 : 84), cy = list ? 362 : 112;
+    int turn = 24576 + 49150 * (int)v->percent / 100; /* the printed scale's ends */
+    me_dial(cx, cy, turn, "");
+    for (int k = 0; k <= 10; k++) { /* the scale fills up to the level */
+        if (k * 10 > (int)v->percent) break;
+        int a = 24576 + k * 4915;
+        fk_line(cx + fk_cos(a) * 47 / 32768, cy + fk_sin(a) * 47 / 32768,
+                cx + fk_cos(a) * 54 / 32768, cy + fk_sin(a) * 54 / 32768, 3, ME_CABLE);
+    }
+    char words[96];
+    me_label(&merlin_note, cx, cy + 64,
+             ink_note(v->kind ? "BRIGHTNESS" : "VOLUME", words, sizeof(words)), 1, 130);
+    char number[8];
+    fk_number(number, v->percent, 1);
+    if (list) { /* the row counter's screen reads the level meanwhile */
+        int x = INK_SX + 392 + 112, right = INK_SX + FW - 36;
+        me_screen(x, 334, right, 364);
+        (void)fk_text_c(&merlin_lcd, (x + right) / 2, 349, number, ME_GREEN, right - x);
+        return (struct quick_rect){cx - 60, 304, right + 8, FH};
+    }
+    me_screen(INK_SX + 52, 194, INK_SX + 118, 228);
+    (void)fk_text_c(&merlin_lcd, INK_SX + 85, 211, number, ME_GREEN, 60);
+    return (struct quick_rect){cx - 68, cy - 58, cx + 68, 236};
 }
 
 static void lk_draw(const struct fk *s) {
