@@ -150,16 +150,16 @@ while its hotkey button is held, so the brightness line and [zoom](ZOOM.md) wait
 always one, and the game and the hotkeys read the same in all 68 runs (host). Owed: the name seen on C with a build that has it.
 
 **Tried again on 2026-12-26 with build 22,** a DS game and a Game Boy game, twice each way, sound muted. Every game went on where it was left. In ms after
-Menu is let go, and for the way over the menu after Select + Start:
+Menu is let go, and over the menu after Start of Select + Start. Over the menu the test asks for the game half a second after the menu is there, faster than a person finds it:
 
-| | Old game gone | New picture | New sound |
-| --- | --- | --- | --- |
-| DS to Game Boy, by the switch | 87 | 183 | 262 |
-| Game Boy to DS, by the switch | 55 | 604 | 288 |
-| DS to Game Boy, over the menu | 641 | 842 | 839 |
-| Game Boy to DS, over the menu | 642 | 1229 | 892 |
+| | New picture | New sound |
+| --- | --- | --- |
+| DS to Game Boy, by the switch | 183 | 262 |
+| Game Boy to DS, by the switch | 604 | 288 |
+| DS to Game Boy, over the menu | 842 | 839 |
+| Game Boy to DS, over the menu | 1229 | 892 |
 
-The way over the menu holds the presses that the test made, with no time to look for the game. A DS game's own first picture is most of the 604.
+By the switch the old game was gone after 87 ms (DS) and 55 ms (Game Boy). Most of the 604 is the DS game's own first picture.
 
 `touch /run/bird/game-switch` after each start. Leave `quick-close` off.
 
