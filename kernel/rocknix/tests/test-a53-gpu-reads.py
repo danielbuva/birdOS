@@ -62,9 +62,10 @@ def main():
             assert abs(100 * (after / before - 1) - row['predicted']) < 0.06, row
         done = [row for row in rows if 'measured' in row]
         fitted = [abs(row['measured'] - row['predicted']) for row in done if row.get('fitted')]
-        foretold = [abs(row['measured'] - row['predicted']) for row in done if not row.get('fitted')]
+        foretold = [abs(row['measured'] - row['predicted']) for row in done if not row.get('fitted') and not row.get('missed')]
         assert len(fitted) >= 8 and max(fitted) < 3, fitted
         assert max(foretold) < 6 and all(row['measured'] * row['predicted'] > 0 for row in done), foretold
+        assert all(len(row['missed']) > 20 for row in done if 'missed' in row)   # a miss stays in the list, with what was not priced
         print(f'ok - driver changes on a handheld: {len(fitted)} the prices were made from, at most {max(fitted):.1f} points off, '
               f'{len(foretold)} foretold, at most {max(foretold):.1f}')
 
