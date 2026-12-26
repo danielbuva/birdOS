@@ -72,6 +72,11 @@ The reader takes up to 8 MiB of text and cleans it in the same buffer. It
 only makes room for extra spaces when the text contains tabs. A failed
 read or a line index that won't fit brings up the file error.
 
+For PDF, EPUB and pictures, the screen keeps the last view while the
+reader frees the old page and asks for the next one. The page drawer has
+a minute to answer each request. If it stops halfway through an answer,
+the reader closes it and shows the file or page error.
+
 ## For the in-game menu
 
 `guide.h` is the whole contract: `guide_has`, `guide_open`, `guide_find`, each

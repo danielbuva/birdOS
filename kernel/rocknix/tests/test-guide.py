@@ -156,7 +156,7 @@ def setUpModule():
     phone.write_text("#!/bin/sh\necho 'ready 127.0.0.1 locked'\nexec cat\n")
     phone.chmod(0o755)
     subprocess.run([CC, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-g", "-O1", "-fsanitize=address,undefined",
-                    f'-DBIRD_PHONE="{phone}"', "-I", str(WORK), "-I", str(ROOT / "apps/kit"),
+                    f'-DBIRD_PHONE="{phone}"', "-DGUIDE_PAGE_TIMEOUT_MS=1250", "-I", str(WORK), "-I", str(ROOT / "apps/kit"),
                     "-o", str(WORK / "bird-guide"), str(GUIDE / "guide-main.c"), str(GUIDE / "guide.c"),
                     str(ROOT / "apps/kit/bird-kit.c"), str(ROOT / "apps/kit/qrcodegen.c"), "-lm"], check=True)
     # The page drawer with the computer's own MuPDF, which lists its parts apart.
@@ -339,6 +339,66 @@ class Reader(unittest.TestCase):
         time.sleep(0.5)
         app.press("b")
         app.end()
+
+    def with_drawer(self, *steps):
+        """A page drawer that can send a reply in pieces or stop in the middle."""
+        self.game.with_suffix(".pdf").touch()
+        drawer = self.share / "bird-page"
+        drawer.write_text(f"""#!{sys.executable}
+import sys, time
+for command, pieces in {steps!r}:
+    assert sys.stdin.readline().rstrip() == command
+    for piece in pieces:
+        if isinstance(piece, bytes):
+            sys.stdout.buffer.write(piece)
+            sys.stdout.buffer.flush()
+        else:
+            time.sleep(piece)
+""")
+        drawer.chmod(0o755)
+        return self.start(env={"BIRD_PAGE": str(drawer)})
+
+    def test_pages_and_contents_without_mupdf(self):
+        one, two = b"\x23\x56\x87\0" * 64, b"\x11\x34\x77\0" * 64
+        app = self.with_drawer(("count", [b"cou", 0.03, b"nt 2\n"]),
+                               ("show 0 720", [b"page 64 1\n" + one[:31], 0.03, one[31:]]),
+                               ("outline", [b"entry 0 One\nentry 1 Two\nend\n"]),
+                               ("show 1 720", [b"page 64 1\n" + two]))
+        # A single row, centered in the 720 by 456 reading area.
+        start = (227 * 720 + 328) * 4
+        before = app.pixels()[start:start + len(one)]
+        app.press("x")
+        app.press("down")
+        app.press("a", settle=0.2)
+        after = app.pixels()[start:start + len(two)]
+        app.press("b")
+        self.assertEqual(app.end(), 0)
+        self.assertEqual((before, after), (one, two))
+        self.assertEqual(self.places()[str(self.game.with_suffix(".pdf"))], ["100000", "0"])
+
+    def test_a_stalled_drawer_shows_the_same_errors_as_a_broken_file_or_page(self):
+        def error(*steps):
+            app = self.with_drawer(*steps)
+            for _ in range(50):
+                if any(app.pixels()[:4096]):
+                    break
+                time.sleep(0.05)
+            time.sleep(0.05)
+            pixels = app.pixels()
+            app.press("a")
+            self.assertEqual(app.end(), 0)
+            self.assertTrue(any(pixels))
+            return pixels
+
+        count = ("count", [b"count 1\n"])
+        file_error = error(("count", []))
+        self.assertEqual(file_error, error(("count", [b"count 1?\n"])))
+        self.assertEqual(file_error, error(("count", [b"count ", 5, b"1\n"])))
+        page_error = error(count, ("show 0 720", [b"page 0 3\n"]))
+        self.assertNotEqual(file_error, page_error)
+        short = b"page 2 3\n" + bytes(6)
+        self.assertEqual(page_error, error(count, ("show 0 720", [short])))
+        self.assertEqual(page_error, error(count, ("show 0 720", [short, 5, bytes(18)])))
 
     def test_a_pdf_guide(self):
         if not (WORK / "bird-page").exists():
