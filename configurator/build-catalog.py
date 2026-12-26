@@ -143,6 +143,9 @@ def title(name: str) -> str:
         "Wolfenstein 3d", "Wolfenstein 3D").replace("Onscripter", "ONScripter").replace("Java Phone", "Java phone games")
 
 
+ALSO = ("arq_gba",)
+
+
 def core_pack(core: str) -> str:
     return "core-" + core.replace("_", "-")
 
@@ -152,6 +155,11 @@ def build_model() -> dict:
     tuples = dispatcher_tuples()
     names = display_names()
     packs: dict[str, list[str]] = dict(src["packs"])
+    # A second emulator for a system's games (other_cores in run-content.sh) that no system has as
+    # its usual one, so no option names it. It is in SYSTEM, on every card.
+    for core in ALSO:
+        packs.setdefault(core_pack(core), [f"usr/lib/libretro/{core}_libretro.so",
+                                           f"usr/lib/libretro/{core}_libretro.info"])
     options = []
     for directory, (_platform, emulator, core) in sorted(tuples.items(), key=lambda kv: kv[0].lower()):
         if emulator != "retroarch":

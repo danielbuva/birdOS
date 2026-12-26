@@ -285,7 +285,7 @@ python3 -B tools/a53/gpu_reads.py report "$out/run" --less "$out/start" --per 48
 ```
 
 2026-12-26: the Vulkan driver read 6 to 39 times a draw (descriptors out of their sets), now never.
-The OpenGL ES driver reads only the indices of draws that name no range, 8 times a draw.
+The OpenGL ES driver reads only the indices of draws that name no range: 36 times a draw today, 6 with `mesa_counted`.
 [test-a53-gpu-reads.py](../../kernel/rocknix/tests/test-a53-gpu-reads.py) checks both parts.
 
 ## Trying many forms of one function

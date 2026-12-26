@@ -1,0 +1,190 @@
+From: birdOS
+Subject: [PATCH] panfrost: read indices in wide loads, remember their range right
+
+Draws that don't say which vertices they use make the driver look through the
+indices, in memory that the processor doesn't cache. Read them 16 bytes at a
+time on ARM64 (the compiler does so only sometimes).
+
+The remembered ranges were kept in indices but thrown away in bytes, so new
+16 or 32 bit indices could leave an old range in use, and vertices of the draw
+undefined. Keep them in bytes, and only for one size of index and one restart
+index at a time. Later Mesa keeps bytes too. Compared with the malisx2 driver's
+way (MIT, ARMSX2) and written for 24.0.9.
+
+--- a/src/gallium/auxiliary/util/u_vbuf.c
++++ b/src/gallium/auxiliary/util/u_vbuf.c
+@@ -1293,6 +1293,86 @@
+             mgr->ve->nonzero_stride_vb_mask)) != 0;
+ }
+ 
++#if defined(__aarch64__) && defined(__ARM_NEON)
++#include <arm_neon.h>
++
++/* The indices often lie in memory that the CPU doesn't cache, where each load
++ * is a trip to RAM: take as many as possible with one. The last blocks may
++ * overlap, which changes neither the lowest nor the highest index. Returns
++ * false for the few indices that are not worth it.
++ */
++#define MINMAX_BLOCK(sz, q, n, at)                                           \
++   do {                                                                      \
++      uint##sz##x##n##_t v_ = vld1##q##_u##sz(at);                           \
++      uint##sz##x##n##_t skip_ = vceq##q##_u##sz(v_, token##q);              \
++      lo##q = vmin##q##_u##sz(lo##q, vorr##q##_u##sz(v_, skip_));            \
++      hi##q = vmax##q##_u##sz(hi##q, vbic##q##_u##sz(v_, skip_));            \
++   } while (0)
++
++/* half: indices in 8 bytes, full: in 16 */
++#define MINMAX_SCAN(sz, half, full)                                          \
++static bool                                                                  \
++minmax_scan_##sz(const uint##sz##_t *p, unsigned count, bool restart,        \
++                 uint##sz##_t restart_index, unsigned *min, unsigned *max)   \
++{                                                                            \
++   if (count < half)                                                         \
++      return false;                                                          \
++                                                                             \
++   if (count < full) {                                                       \
++      uint##sz##x##half##_t token = vdup_n_u##sz(restart_index);             \
++      uint##sz##x##half##_t lo = vdup_n_u##sz(UINT##sz##_MAX);               \
++      uint##sz##x##half##_t hi = vdup_n_u##sz(0);                            \
++                                                                             \
++      if (restart) {                                                         \
++         MINMAX_BLOCK(sz, , half, p);                                        \
++         MINMAX_BLOCK(sz, , half, p + count - half);                         \
++      } else {                                                               \
++         uint##sz##x##half##_t a = vld1_u##sz(p);                            \
++         uint##sz##x##half##_t b = vld1_u##sz(p + count - half);             \
++         lo = vmin_u##sz(a, b);                                              \
++         hi = vmax_u##sz(a, b);                                              \
++      }                                                                      \
++      *min = vminv_u##sz(lo);                                                \
++      *max = vmaxv_u##sz(hi);                                                \
++      return true;                                                           \
++   }                                                                         \
++                                                                             \
++   const uint##sz##_t *end = p + count;                                      \
++   uint##sz##x##full##_t tokenq = vdupq_n_u##sz(restart_index);              \
++   uint##sz##x##full##_t loq = vdupq_n_u##sz(UINT##sz##_MAX);                \
++   uint##sz##x##full##_t hiq = vdupq_n_u##sz(0);                             \
++                                                                             \
++   if (restart) {                                                            \
++      for (; end - p > full; p += full)                                      \
++         MINMAX_BLOCK(sz, q, full, p);                                       \
++      MINMAX_BLOCK(sz, q, full, end - full);                                 \
++   } else {                                                                  \
++      while (end - p > 2 * full) {                                           \
++         uint##sz##x##full##_t a = vld1q_u##sz(p);                           \
++         uint##sz##x##full##_t b = vld1q_u##sz(p + full);                    \
++         loq = vminq_u##sz(loq, vminq_u##sz(a, b));                          \
++         hiq = vmaxq_u##sz(hiq, vmaxq_u##sz(a, b));                          \
++         /* from here on at a multiple of 32 bytes */                        \
++         p = (const uint##sz##_t *)(((uintptr_t)p + 32) & ~(uintptr_t)31);   \
++      }                                                                      \
++      if (end - p > full) {                                                  \
++         uint##sz##x##full##_t a = vld1q_u##sz(p);                           \
++         loq = vminq_u##sz(loq, a);                                          \
++         hiq = vmaxq_u##sz(hiq, a);                                          \
++      }                                                                      \
++      uint##sz##x##full##_t a = vld1q_u##sz(end - full);                     \
++      loq = vminq_u##sz(loq, a);                                             \
++      hiq = vmaxq_u##sz(hiq, a);                                             \
++   }                                                                         \
++   *min = vminvq_u##sz(loq);                                                 \
++   *max = vmaxvq_u##sz(hiq);                                                 \
++   return true;                                                              \
++}
++
++MINMAX_SCAN(16, 4, 8)
++MINMAX_SCAN(32, 2, 4)
++#endif
++
+ static void
+ u_vbuf_get_minmax_index_mapped(const struct pipe_draw_info *info,
+                                unsigned count,
+@@ -1305,6 +1385,19 @@
+       return;
+    }
+ 
++#if defined(__aarch64__) && defined(__ARM_NEON)
++   if (info->index_size == 2 &&
++       minmax_scan_16(indices, count,
++                      info->primitive_restart &&
++                         info->restart_index <= UINT16_MAX,
++                      info->restart_index, out_min_index, out_max_index))
++      return;
++   if (info->index_size == 4 &&
++       minmax_scan_32(indices, count, info->primitive_restart,
++                      info->restart_index, out_min_index, out_max_index))
++      return;
++#endif
++
+    switch (info->index_size) {
+    case 4: {
+       const unsigned *ui_indices = (const unsigned*)indices;
+--- a/src/gallium/drivers/panfrost/pan_helpers.c
++++ b/src/gallium/drivers/panfrost/pan_helpers.c
+@@ -126,6 +126,8 @@
+    struct panfrost_resource *rsrc = pan_resource(info->index.resource);
+    struct panfrost_context *ctx = batch->ctx;
+    bool needs_indices = true;
++   struct panfrost_minmax_cache *cache = NULL;
++   unsigned start_B = 0, count_B = 0;
+ 
+    /* Note: if index_bounds_valid is set but the bounds are wrong, page faults
+     * (at least on Mali-G52) can be triggered an underflow reading varyings.
+@@ -138,18 +140,36 @@
+       *max_index = info->max_index;
+       needs_indices = false;
+    } else if (!info->has_user_indices) {
+-      /* Check the cache */
+-      needs_indices = !panfrost_minmax_cache_get(
+-         rsrc->index_cache, draw->start, draw->count, min_index, max_index);
++      /* Transfer boxes passed to cache invalidation are in bytes.
++       * Do not truncate a range that cannot fit the cache key. */
++      uint64_t start = (uint64_t)draw->start * info->index_size;
++      uint64_t count = (uint64_t)draw->count * info->index_size;
++      if (start + count <= UINT32_MAX && rsrc->index_cache) {
++         cache = rsrc->index_cache;
++         start_B = start;
++         count_B = count;
++         if (cache->index_size != info->index_size ||
++             cache->primitive_restart != info->primitive_restart ||
++             (info->primitive_restart &&
++              cache->restart_index != info->restart_index)) {
++            cache->size = cache->index = 0;
++            cache->index_size = info->index_size;
++            cache->primitive_restart = info->primitive_restart;
++            cache->restart_index =
++               info->primitive_restart ? info->restart_index : 0;
++         }
++         needs_indices = !panfrost_minmax_cache_get(
++            cache, start_B, count_B, min_index, max_index);
++      }
+    }
+ 
+    if (needs_indices) {
+       /* Fallback */
+       u_vbuf_get_minmax_index(&ctx->base, info, draw, min_index, max_index);
+ 
+-      if (!info->has_user_indices)
+-         panfrost_minmax_cache_add(rsrc->index_cache, draw->start, draw->count,
+-                                   *min_index, *max_index);
++      if (cache)
++         panfrost_minmax_cache_add(cache, start_B, count_B, *min_index,
++                                   *max_index);
+    }
+ 
+    return panfrost_get_index_buffer(batch, info, draw);
+--- a/src/panfrost/shared/pan_minmax_cache.h
++++ b/src/panfrost/shared/pan_minmax_cache.h
+@@ -36,6 +36,11 @@
+    uint64_t values[PANFROST_MINMAX_SIZE];
+    unsigned size;
+    unsigned index;
++
++   /* Panfrost keeps one interpretation per resource at a time. */
++   unsigned index_size;
++   unsigned restart_index;
++   bool primitive_restart;
+ };
+ 
+ bool panfrost_minmax_cache_get(struct panfrost_minmax_cache *cache,

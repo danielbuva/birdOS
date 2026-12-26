@@ -23,7 +23,10 @@ the screens over it, and writes the lines that differ.
 
 | Measured on a computer, x86 instructions under callgrind (**not the handheld's processor**) | |
 | --- | --- |
-| A frame composed, on average over the look's frames | 2.1 million |
+| A frame composed, on average over the look's frames | 3.1 million (2.1 before it was finished) |
+| Everything up to the first picture at rest, the backgrounds painted once | about 34 million (10) |
+| The early-start program, packed | 233 KB (226) |
+| Memory set aside for kept drawings | 2.5 MB more |
 | Fantail's moving frame, a heavy look, for scale | 6.1 million |
 
 **Never measured on a handheld.**

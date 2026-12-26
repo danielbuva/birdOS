@@ -1,5 +1,6 @@
 # Names of ours that a card may have written down (docs/ONE_BUILD_UPDATE.md, test-kept-names.py).
 # kind	name	once it is gone: what carries an old card over, or why nothing is lost
+core	arq_gba
 core	fbneo
 core	genesis_plus_gx
 core	mame2003_plus

@@ -216,8 +216,20 @@ static const char *choices_power_text(void) {
                : menu_word[WORD_DEFAULT];
 }
 
+/* The GBA page: two emulators, and what a person weighs between them. */
+static int choices_pair(void) {
+    return choices.emulators && choices.emulators->cores[1] == PLAY_CORE_ARQ_GBA;
+}
+
+/* How it opens: a matter of our small player, which can't run arqGBA. */
+static int choices_opens(void) {
+    u32 own = (u32)choices_of_game();
+    return choices.small && !(choices_pair() && choices.core >= own &&
+           choices.emulators->cores[choices.core - own] == PLAY_CORE_ARQ_GBA);
+}
+
 static int choices_row(u32 row) {
-    return row ? row == 1U || choices.small : choices.emulators != 0;
+    return row ? row == 1U || choices_opens() : choices.emulators != 0;
 }
 
 static const char *selected_choice_action(void) {
@@ -233,8 +245,9 @@ static void choices_behind(u32 *under_view, u32 *under_selection) {
 static const char *choices_note(void) {
     if (choices.failed) return menu_word[WORD_NOT_SAVED];
     if (!selection) {
-        /* DraStic and DSperate play on one save, so there is nothing to say. */
-        if (!choices.emulators || choices.emulators->cores[0] == PLAY_CORE_DRASTIC)
+        /* DraStic and DSperate play on one save, and the GBA page says more above. */
+        if (!choices.emulators || choices.emulators->cores[0] == PLAY_CORE_DRASTIC ||
+            choices_pair())
             return 0;
         return menu_word[choices.emulators->arcade ? WORD_ROM_SET_NOTE
                                                    : WORD_SAVES_NOTE];
@@ -245,6 +258,22 @@ static const char *choices_note(void) {
                : menu_word[choices_of_game() ? WORD_AS_ITS_SYSTEM : WORD_AS_SETTINGS];
 }
 
+/* Under the one that is shown; nothing under a game's AS SYSTEM. Only what was measured. */
+static __attribute__((noinline, minsize)) void choices_weigh(
+    const struct launcher_palette *palette, int top) {
+    u32 own = (u32)choices_of_game(), first, count;
+    if (choices.core < own) return;
+    count = choices_opens() ? 1U : 2U; /* no room for the second over three rows */
+    first = WORD_MGBA_MOST;
+    if (choices.emulators->cores[choices.core - own] == PLAY_CORE_ARQ_GBA) {
+        count = 4U;
+        first = WORD_ARQGBA_CPU;
+    }
+    for (u32 i = 0U; i < count; i++)
+        draw_text(MENU_TEXT_X, top + 6 + (int)i * 20, menu_word[first + i],
+                  MENU_LABEL_SCALE, palette->muted);
+}
+
 /* The name, then each choice under its own heading. */
 static __attribute__((noinline, minsize)) void choices_draw(
     const struct launcher_palette *palette) {
@@ -252,14 +281,19 @@ static __attribute__((noinline, minsize)) void choices_draw(
     int y = MENU_CONTENT_Y + 5;
     if (name) draw_item_text_limited(MENU_TEXT_X, y, name, palette->primary,
                                      MENU_LIST_TEXT_LIMIT);
-    for (u32 row = 0U; row < CHOICES_ROWS - !choices.small; row++) {
+    for (u32 row = 0U; row < CHOICES_ROWS - !choices_opens(); row++) {
         static const unsigned char heading[CHOICES_ROWS] = {
             WORD_EMULATOR, WORD_POWER, WORD_OPENS};
         const char *value = !row ? choices_core_text()
             : row == 1U ? choices_power_text()
             : menu_word[choices.extras ? WORD_ALL_EXTRAS : WORD_FASTEST];
-        int top = MENU_CONTENT_Y + MENU_ROW_SPACING *
-                  (int)(choices.small ? 2U + row * 2U : 3U + row * 3U);
+        /* The GBA page makes room under its first row for the lines, and with
+         * three rows closes up what is below them. */
+        static const short pair[2][CHOICES_ROWS] = {{64, 234, 0}, {64, 144, 206}};
+        int top = MENU_CONTENT_Y +
+                  (choices_pair() ? pair[choices_opens()][row]
+                   : MENU_ROW_SPACING *
+                     (int)(choices_opens() ? 2U + row * 2U : 3U + row * 3U));
         int lit = row == selection;
         int fixed = !row && !choices.emulators;
         u32 tone = fixed ? palette->inert : lit ? palette->ink : palette->primary;
@@ -272,6 +306,7 @@ static __attribute__((noinline, minsize)) void choices_draw(
                       palette->selected);
         draw_item_text(MENU_TEXT_X + 18, top + 5, value, tone);
         if (fixed) continue;
+        if (!row && choices_pair()) choices_weigh(palette, top + MENU_ROW_H);
         for (int i = 0; i < 5; i++) {
             int in = 3 * (i < 3 ? i : 4 - i);
             rectangle(MENU_TEXT_X + 6 - in, top + 8 + i * 3, 3, 3, tone);
