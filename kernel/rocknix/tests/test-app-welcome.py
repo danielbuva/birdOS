@@ -128,9 +128,20 @@ with tempfile.TemporaryDirectory() as folder:
     catalog.write_bytes(b"not a list")
     assert run([], path)[0] == 0
     env["WELCOME_CATALOG"] = str(folder / "no-list")
-    # The language on the first line: printed with the reply.
-    assert run(["--language"], ["right", "a"])[1] == "language es\n"
-    assert run(["--language"], ["a"])[1] == "language \n"
+    # Nobody asked for a language yet: a list before the quail comes. A takes the marked one,
+    # English at first, B takes English, and the talk begins.
+    for presses, code in ((["a"], ""), (["down", "a"], "es"), (["down", "b"], ""), (["up", "a"], "ko")):
+        status, said, shots = run(["--language"], presses)
+        assert said == f"language {code}\n" and status is None and shots[-1] != shots[0], (presses, said)
+    assert run(["--language"], ["skip"])[:2] == (0, "")
+    # Where Tangi's lines are filed he talks; where only a welcome is, one word of it and no English.
+    english = run([], [])[2][0]
+    for code in ("es", "pt", "fr", "de", "it", "ru", "zh", "ja", "ko"):
+        env["KIT_LANGUAGE"] = code
+        status, _, shots = run(["--has", "wifi", "--wifi-screen", "true"], ["a"])
+        assert shots[0] != english, code
+        assert (status is None) == (code in ("es", "pt")) and status in (None, 0), (code, status)
+    env["KIT_LANGUAGE"] = ""
     # Skip is SELECT + START, neither one alone.
     assert run([], ["skip"])[:2] == (0, "")
     assert run([], ["start", "select"])[0] is None

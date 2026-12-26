@@ -15,7 +15,7 @@ welcome [--language] [--child] [--has PART,PART] [--wifi-screen COMMAND] [--agai
 
 | Flag | Meaning |
 | --- | --- |
-| `--language` | Left and right on the first line change the language, when the card holds one besides English. Prints `language CODE`; the caller writes the setting |
+| `--language` | For a card with no language chosen: before Tangi flies in, a list of the card's languages in their own names, when it holds one besides English. A takes the marked one (English at first), B takes English. Prints `language CODE`; the caller writes the setting |
 | `--child` | Adds how to lock the menu |
 | `--has` | What was chosen for this card: `wifi`, `bluetooth`, `books`, `store`, `sharing`, `wifi-update`, `scraper`. A part not named is never mentioned, and without `wifi` nothing that goes over it. `store` only while the store's row is live in the menu |
 | `--wifi-screen` | A shell command that opens the Wi-Fi screen and exits 0 when connected. With `--has wifi`, Tangi asks, and Yes runs it |
@@ -30,6 +30,9 @@ Nothing is half set: the language is printed only when answered, and Wi-Fi is it
   else: it chirps whatever stands on the screen. The Spanish and Portuguese are filed under the English words, so a
   changed line shows in English there until filed again. They are unread by a native speaker. What it admits to is
   tied to [ALPHA](../../docs/ALPHA.md): the test fails when the words there are gone.
+- **Other languages**: Tangi's lines are filed in Spanish and Portuguese. In a language where they are not, he flies in,
+  says one word of welcome in it, and A goes on; nothing is asked and no English is spoken. Lines break between
+  Chinese and Japanese letters, which have no spaces.
 - **The words type in** as Tangi speaks. A press shows them all, the next one goes on. B goes back a line, quiet.
 - **The perches** are a table in `welcome.c` (`spots`, `stands`), which also places the words, beside or below it and
   never over its head.

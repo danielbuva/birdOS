@@ -7,7 +7,9 @@
  *   welcome [--language] [--child] [--has PART,PART] [--wifi-screen COMMAND]
  *           [--again] [--flat]
  *
- * --language  nobody has asked yet: left and right on the first line change it
+ * --language  nobody has asked yet: before the quail comes, a list of the card's languages,
+ *             each in its own name, when the card holds one besides English. A takes the one
+ *             marked, English at first; B takes English
  * --child     the chosen look is for children: say how to lock the menu
  * --has       what was chosen for this card: wifi, bluetooth, books, store, sharing,
  *             wifi-update, scraper. A part not named here is never mentioned, and without wifi
@@ -42,6 +44,7 @@
 
 struct card_line { const char *needs, *text; };
 #include "cards.h"
+#include "../../tools/system/language-names.generated.h"
 #include "../scraper/auto-words.h"      /* SAY_PICTURES: one place for those lines */
 
 static const char *parts = "";
@@ -67,8 +70,10 @@ static bool has(const char *part)
 static const struct { const char *code, *name; } languages[] = {
     { "", "ENGLISH" }, { "es", "ESPAÑOL" }, { "pt", "PORTUGUÊS" },
     { "fr", "FRANÇAIS" }, { "de", "DEUTSCH" }, { "it", "ITALIANO" },
+    { "ru", "" }, { "zh", "" }, { "ja", "" }, { "ko", "" },    /* drawn as pictures of their names */
 };
 static int held[COUNT(languages)], holding;
+static bool plain;              /* Tangi's lines are not in this language: one word of welcome */
 
 static void find_languages(void)
 {
@@ -81,6 +86,62 @@ static void find_languages(void)
         snprintf(path, sizeof(path), "%s/%s.birdlang", folder, languages[i].code);
         if (!access(path, R_OK))
             held[holding++] = i;
+    }
+}
+
+/* A language's own name, centred: letters of ours, or the small picture of it. */
+static void name_of(int i, int y, uint32_t color)
+{
+    for (size_t n = 0; n < COUNT(language_names); n++) {
+        if (strcmp(languages[i].code, language_names[n].code))
+            continue;
+        unsigned long long used = 0;
+        for (int row = 0; row < LANGUAGE_NAME_ROWS; row++)
+            used |= language_names[n].row[row];
+        int wide = 64;
+        while (wide > 0 && !(used >> (64 - wide) & 1))
+            wide--;
+        for (int row = 0; row < LANGUAGE_NAME_ROWS; row++)
+            for (int x = 0; x < wide; x++)
+                if (language_names[n].row[row] >> (63 - x) & 1)
+                    kit_fill((KIT_W - 2 * wide) / 2 + 2 * x, y + 2 * row, 2, 2, color);
+        return;
+    }
+    kit_text_center(y + 1, 3, color, languages[i].name);
+}
+
+/* The question before the first word, where nobody has answered it. Nothing of any language is
+ * read until one is taken. False: the person left, with *status to say how. */
+static bool pick_language(int *status)
+{
+    int at = 0, step = holding > 8 ? 36 : 44;
+    for (;;) {
+        kit_fill(0, 0, KIT_W, KIT_H, KIT_BACK);
+        int top = (424 - holding * step) / 2 + 8;
+        for (int i = 0; i < holding; i++) {
+            name_of(held[i], top + i * step, i == at ? KIT_ACTIVE : KIT_QUIET);
+            if (i == at)
+                kit_text(200, top + i * step + 1, 3, KIT_ACTIVE, ">");
+        }
+        kit_hint((KIT_W - kit_text_width("A OK", 2)) / 2, 440, KIT_BAR, KIT_BACK, "A OK");
+        struct kit_event e = kit_wait_press(-1);
+        *status = 1;
+        if (e.type == KIT_QUIT)
+            return false;
+        if (e.type != KIT_PRESS && e.type != KIT_REPEAT)
+            continue;
+        *status = 0;
+        if ((e.code == KIT_START && kit_held(KIT_SELECT)) || (e.code == KIT_SELECT && kit_held(KIT_START)))
+            return false;
+        if (e.code == KIT_UP || e.code == KIT_DOWN)
+            at = (at + (e.code == KIT_UP ? holding - 1 : 1)) % holding;
+        else if (e.type == KIT_PRESS && (e.code == KIT_A || e.code == KIT_B)) {
+            int taken = e.code == KIT_A ? held[at] : 0;
+            printf("language %s\n", languages[taken].code);
+            fflush(stdout);
+            kit_language(languages[taken].code);
+            return true;
+        }
     }
 }
 
@@ -123,19 +184,21 @@ static void say(int x, int y, int scale, uint32_t color, const char *text)
     if (x < 0)
         x = (KIT_W - kit_text_width(words, scale) + scale) / 2;
     int left = shown == INT_MAX ? INT_MAX : shown - told;
-    char plain[128];
-    snprintf(plain, sizeof(plain), "%s", words);
-    char *key = strstr(plain, "(M)");
+    char plain_words[192];
+    snprintf(plain_words, sizeof(plain_words), "%s", words);
+    char *key = strstr(plain_words, "(M)");
     if (key) {
         key[0] = 'M';
         memmove(key + 1, key + 3, strlen(key + 3) + 1);
         int before = 0;
-        for (const char *c = plain; c < key; c++)
+        for (const char *c = plain_words; c < key; c++)
             before += (*c & 0xc0) != 0x80;
+        char upto[192];
+        snprintf(upto, sizeof(upto), "%.*s", (int)(key - plain_words), plain_words);
         if (left > before)
-            round_key(x + before * 6 * scale + 5 * scale / 2, y + 7 * scale / 2, 5 * scale);
+            round_key(x + kit_text_width(upto, scale) + 5 * scale / 2, y + 7 * scale / 2, 5 * scale);
     }
-    words = plain;
+    words = plain_words;
     told += kit_text_typed(x, y, scale, color, words, left > 0 ? left : 0);
     snprintf(speech + at, sizeof(speech) - at, "%s\n", words);
 }
@@ -202,6 +265,8 @@ static long games_on_card(void)
 /* What the quail says, and the replies to it, on this card. The words are in talk.tsv. */
 static struct said words_of_turn(enum turn turn)
 {
+    if (plain)
+        return (struct said){ "Hello there!", NULL, NULL, QUAIL_GLAD };
     switch (turn) {
     case HELLO:  return (struct said){ SAY_HELLO, NULL, NULL, QUAIL_GLAD };
     case TRY:    return (struct said){ SAY_TRY, NULL, NULL, QUAIL_LOOK };
@@ -229,6 +294,8 @@ static struct said words_of_turn(enum turn turn)
 static enum turn after(enum turn turn, int reply)
 {
     enum turn next = turn + 1;
+    if (plain)
+        return END;
     switch (turn) {
     case TRY:    return HOME;
     case MEDIA:  next = WIFI; break;
@@ -279,19 +346,52 @@ static bool connect_wifi(bool *lost)
     return pid > 0 && WIFEXITED(status) && !WEXITSTATUS(status);
 }
 
-/* The words broken into lines of at most `room` letters. Returns how many. */
-static int wrap(const char *text, int room, char line[][96], int most)
+/* One letter's bytes, how many columns it takes, and whether a line may break beside it: a wide
+ * one of Chinese or Japanese, which write without spaces (Korean has them). */
+static int letter(const char *at, int *columns, bool *free_break)
+{
+    const unsigned char *u = (const unsigned char *)at;
+    int bytes = *u < 0x80 ? 1 : *u < 0xe0 ? 2 : *u < 0xf0 ? 3 : 4;
+    char one[5] = { 0 };
+    for (int i = 0; i < bytes && at[i]; i++)
+        one[i] = at[i];
+    *columns = kit_text_width(one, 1) / 6;
+    unsigned c = bytes == 3 ? (u[0] & 15u) << 12 | (u[1] & 63u) << 6 | (u[2] & 63u) : 0;
+    *free_break = *columns == 2 && (c < 0xac00 || c > 0xd7af);
+    return bytes;
+}
+
+/* No line begins with one of these. */
+static bool closes(const char *at)
+{
+    static const char *const marks[] = { "。", "、", "！", "？", "，", "：", "）", "」", "っ", "ー" };
+    for (int i = 0; i < COUNT(marks); i++)
+        if (!strncmp(at, marks[i], strlen(marks[i])))
+            return true;
+    return false;
+}
+
+/* The words broken into lines of at most `room` columns. Returns how many. */
+static int wrap(const char *text, int room, char line[][192], int most)
 {
     int lines = 0;
     while (*text && lines < most) {
-        const char *at = text, *space = NULL;
-        int letters = 0;
-        for (; *at && letters <= room; at++) {
-            if (*at == ' ')
-                space = at;
-            letters += (*at & 0xc0) != 0x80;
+        const char *at = text, *cut = NULL;
+        int used = 0;
+        bool before_wide = false;
+        while (*at) {
+            int columns;
+            bool free_break;
+            int bytes = letter(at, &columns, &free_break);
+            if (at > text && (*at == ' ' || ((free_break || before_wide) && !closes(at))))
+                cut = at;
+            if (used + columns > room)
+                break;
+            used += columns;
+            before_wide = free_break;
+            at += bytes;
         }
-        const char *end = !*at && letters <= room ? at : space ? space : at;
+        const char *end = !*at || !cut ? at : cut;
         snprintf(line[lines++], sizeof(line[0]), "%.*s", (int)(end - text), text);
         for (text = end; *text == ' '; text++) {}
     }
@@ -320,7 +420,7 @@ static const uint8_t stands[END] = {
     [EGG] = CENTRE, [SAVE] = CENTRE, [CHILD] = LEFT, [GAMES] = RIGHT, [STEPS] = CORNER, [BYE] = CENTRE,
 };
 
-struct state { enum turn turn; int chosen, pick; };
+struct state { enum turn turn; int pick; };
 
 /* A line of the list, small when a translation is too long for the menu's size. */
 static void step(int x, int y, uint32_t color, const char *text)
@@ -360,7 +460,7 @@ static void steps(void)
 static void draw(const struct state *st, bool flying)
 {
     struct said now = words_of_turn(st->turn);
-    char words[256], line[6][96];
+    char words[256], line[6][192];
     /* The format is ours or its translation, which holds the same one %s or none. */
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wformat-security"
@@ -383,11 +483,6 @@ static void draw(const struct state *st, bool flying)
     if (st->turn == STEPS && shown >= told && !flying)
         steps();
     draw_bird(now.move == QUAIL_GLAD, at->x - QUAIL_SIZE / 2, at->y - QUAIL_SIZE);
-    if (st->turn == HELLO && holding > 1) {
-        char name[64];
-        snprintf(name, sizeof(name), "<  %s  >", languages[held[st->chosen]].name);
-        kit_text(590 - kit_text_width(name, 2) / 2, 130, 2, KIT_QUIET, name);
-    }
     if (shown >= told && now.other && !flying) {
         const char *reply[2] = { now.answer, now.other };
         for (int i = 0; i < 2 && reply[i]; i++) {
@@ -399,7 +494,8 @@ static void draw(const struct state *st, bool flying)
             kit_text(x, reply_y, 3, lit ? KIT_ACTIVE : KIT_QUIET, said);
         }
     }
-    help(st->turn == HELLO ? "A NEXT  SELECT + START SKIP INTRODUCTION"
+    help(plain ? "A OK"
+         : st->turn == HELLO ? "A NEXT  SELECT + START SKIP INTRODUCTION"
                   : now.other ? "A ANSWER  B BACK  SELECT + START SKIP INTRODUCTION"
                               : "A NEXT  B BACK  SELECT + START SKIP INTRODUCTION");
 }
@@ -432,7 +528,7 @@ static bool move_bird(const struct state *st, int64_t now)
 static int talk(void)
 {
     const char *pace = getenv("WELCOME_STILL");     /* tests: no typing, and the flat quail */
-    struct state st = { HELLO, 0, 0 };
+    struct state st = { HELLO, 0 };
     enum turn past[32];
     int said = 0;
     int64_t began = 0;
@@ -513,18 +609,10 @@ static int talk(void)
             continue;
         }
         enum turn next = st.turn;
-        if (st.turn == HELLO && holding > 1 && (e.code == KIT_LEFT || e.code == KIT_RIGHT)) {
-            st.chosen = (st.chosen + (e.code == KIT_LEFT ? holding - 1 : 1)) % holding;
-            kit_language(languages[held[st.chosen]].code);
-            speak = move = true;
-        } else if (st.turn == TRY && e.code == KIT_MENU) {
+        if (st.turn == TRY && e.code == KIT_MENU) {
             next = SEEN;
         } else if (acting && q.flying && e.type == KIT_PRESS && e.code == KIT_A && !now.other && st.turn != STEPS) {      /* a list is not passed unseen */
             /* Nobody waits for the quail: A goes on, also while it flies. */
-            if (st.turn == HELLO && holding > 1) {
-                printf("language %s\n", languages[held[st.chosen]].code);
-                fflush(stdout);
-            }
             next = after(st.turn, 0);
             unsaid = false;
             voice_hush();
@@ -540,10 +628,6 @@ static int talk(void)
             st.pick = e.code == KIT_RIGHT;
             repaint = true;
         } else if (e.type == KIT_PRESS && e.code == KIT_A) {
-            if (st.turn == HELLO && holding > 1) {
-                printf("language %s\n", languages[held[st.chosen]].code);
-                fflush(stdout);
-            }
             if (st.turn == PICTURES) {     /* the caller writes it, as the language */
                 printf("pictures %s\n", st.pick ? "off" : "on");
                 fflush(stdout);
@@ -635,7 +719,12 @@ int main(int argc, char **argv)
         return 1;
     if (ask)
         find_languages();
-    int status = read ? again() : talk();
+    int status = 0;
+    if (!ask || read || holding < 2 || pick_language(&status)) {
+        /* In a language Tangi's lines are not filed in, but a welcome is: that, not English. */
+        plain = strcmp(kit_word("Hello there!"), "Hello there!") && !strcmp(kit_word(SAY_HELLO), SAY_HELLO);
+        status = read ? again() : talk();
+    }
     kit_close();
     return status;
 }

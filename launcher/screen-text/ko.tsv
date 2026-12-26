@@ -1055,7 +1055,7 @@ SAVE LAST 30 SECONDS	지난 30초 저장
 AS A FILM IN WATCH	보기의 영상으로
 GUIDE	공략
 DOWNLOAD GUIDE	공략 다운로드
-MENU + Y OPENS IT FROM THE GAME	게임 중 MENU + Y로 열기
+M + Y OPENS IT FROM THE GAME	게임 중 M + Y로 열기
 FROM STRATEGYWIKI, OVER WI-FI	STRATEGYWIKI에서 WI-FI로
 WHAT YOU WROTE ABOUT THIS GAME	이 게임에 적은 메모
 PATCHES	패치
@@ -1106,3 +1106,4 @@ Only while Wi-Fi is on anyway.	Wi-Fi가 켜져 있을 때만 받아요.
 Never while you play.	게임 중에는 받지 않아요.
 A YES   B NO	A 예   B 아니요
 New games get theirs while Wi-Fi is on.	새 게임은 Wi-Fi로 그림을 받아요.
+Hello there!	환영합니다!
