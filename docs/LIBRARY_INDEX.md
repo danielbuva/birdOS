@@ -66,6 +66,11 @@ list (`Bird/library/unknown-folders`), the screen writes the choices (`Bird/stat
 before anything the files say. A change rebuilds the list before the menu is back. The menu names each new folder
 once in a short note (`Bird/state/folders-told`), which follows the Notifications switch.
 
+A card in the second slot is listed as it is. Nothing on it is renamed or
+moved ([SECOND_CARD](SECOND_CARD.md)). The 4,095-byte path limit includes
+the entire address the menu uses. The report names files whose addresses
+are too long. The other files still show up in the menu.
+
 **What ES-DE kept comes with its games** when `ES-DE/downloaded_media` and `ES-DE/gamelists` (or the two folders
 alone) are copied to the games drive.
 

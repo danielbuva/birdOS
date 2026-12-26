@@ -304,6 +304,32 @@ class IndexerTests(unittest.TestCase):
         run_index(self.second_card(other), str(self.card))
         self.assertEqual(self.said(), "same")
 
+    def test_one_long_address_does_not_hide_the_second_card(self) -> None:
+        # A short limit lets the real files fit on hosts with shorter paths.
+        limit = 70
+        touch(self.card / "ROMS/GBA/First.gba")
+        roots, included, skipped = [], [], []
+        for root, folder, suffix in (("ROMS", "GBA", ".gba"), ("MEDIA", "LISTEN", ".mp3")):
+            top = self.card.parent / "other" / root / folder
+            roots.append([root, folder, "slot", str(top), []])
+            prefix = f"/storage/{root.lower()}/{folder}/.sd2/slot/"
+            edge = "日" + "a" * (limit - len((prefix + "日" + suffix).encode())) + suffix
+            for name in ("Short" + suffix, edge, "x" + edge):
+                touch(top / name)
+                address = (prefix + name).encode()
+                (included if len(address) <= limit else skipped).append(address)
+        facts = self.card.parent / "second-card.json"
+        facts.write_text(json.dumps({"id": "other", "roots": roots}))
+        with patch.object(CATALOG, "CATALOG_PATH_MAX_BYTES", limit):
+            run_index("--second", str(facts), str(self.card))
+        catalog = self.catalog.read_bytes()
+        self.assertIn(b"/storage/roms/GBA/First.gba", catalog)
+        for address in included:
+            self.assertIn(address, catalog)
+        for address in skipped:
+            self.assertNotIn(address, catalog)
+        self.assertEqual(self.said(), "some 4")
+
     def test_two_cards_too_large_together(self) -> None:
         other = self.card.parent / "other"
         touch(self.card / "ROMS/SNES/A.sfc")

@@ -400,6 +400,7 @@ class SecondCard:
             return os.path.splitext(name.rsplit("/", 1)[-1])[0] if by_name else name
 
         first = {key(name): path for name, path in taken.items()}
+        prefix = f"/storage/{root.lower()}/{directory}/"
         second: set[str] = set()
         for at_root, at_directory, label, top, files in self.found:
             if (at_root, at_directory) != (root, directory):
@@ -407,9 +408,9 @@ class SecondCard:
             for path in files:
                 rest = path.relative_to(top).as_posix()
                 name = key(rest)
-                where = f"{root}/{directory}/.sd2/{label}/{rest}"
+                inside = f".sd2/{label}/{rest}"
                 try:
-                    CATALOG.checked_catalog_path(where, "second card")
+                    CATALOG.checked_catalog_path(prefix + inside, "second card")
                     if name in second:
                         self.unlisted.append(f"{label}/{rest} (this card has it twice)")
                         continue
@@ -424,7 +425,7 @@ class SecondCard:
                     continue
                 second.add(name)
                 self.listed += 1
-                yield path, f".sd2/{label}/{rest}", name in first
+                yield path, inside, name in first
 
 
 def schema_digest() -> str:
