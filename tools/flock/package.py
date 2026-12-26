@@ -57,6 +57,10 @@ LOOKS = {
                "A floor of tiles with a little thing for each part; a red pointer hops between them",
                "places", ["colourful", "light"], "isometric miniature diorama cute tiles toys 3d blocks", "",
                False, ("nunito",)),
+    "avocet": ("The menu in lines of light: a ring of wire things",
+               "Vector lines in the dark: a ring of wire things over a grid swings to your choice",
+               "tech", ["dark", "old"], "vector wireframe arcade 1980s neon grid retro space lines", "",
+               False, ("ibm-plex-mono",)),
 }
 
 

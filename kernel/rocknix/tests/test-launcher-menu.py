@@ -71,7 +71,7 @@ refused("setting\tmenu-dim", "setting\tcharge-limit", "exactly one row")
 english = menu.texts(order, settings, words)
 names = menu.slots(order, settings, words)
 key = menu.keys(names, english)
-assert set(languages) == {"es", "pt"} and all(len(t) == len(english) for t in languages.values())
+assert set(languages) == {"es", "pt", "fr", "de", "it", "ru", "zh", "ja", "ko"} and all(len(t) == len(english) for t in languages.values())
 
 
 def parts(data):
@@ -90,7 +90,7 @@ def parts(data):
 
 for name, own in languages.items():
     texts, glyphs = parts(menu.language_file(key, own, menu.screen_words(name)))
-    assert texts.isascii() and not glyphs, name
+    assert (texts.isascii() and not glyphs) or name in ("ru", "zh", "ja", "ko"), name
     assert [t for t, e in zip(own, english) if bool(t) != bool(e)] == [], name
 # A changed English text changes its own key and no other.
 changed = menu.keys(names, english[:-1] + ["X"])

@@ -702,6 +702,20 @@
     "moves": true,
     "about": "Rounded tiles over a slowly turning disk of dust, with amber lists"
    },
+   "avocet": {
+    "picture": "looks/avocet.jpg",
+    "clip": "looks/avocet.mp4",
+    "kind": "tech",
+    "tags": [
+     "dark",
+     "old"
+    ],
+    "words": "vector wireframe arcade 1980s neon grid retro space lines",
+    "measured": null,
+    "like": "",
+    "moves": false,
+    "about": "Vector lines in the dark: a ring of wire things over a grid swings to your choice"
+   },
    "bellbird": {
     "picture": "looks/bellbird.jpg",
     "clip": "looks/bellbird.mp4",
@@ -2081,7 +2095,14 @@
   ],
   "languages": [
    "es",
-   "pt"
+   "pt",
+   "fr",
+   "de",
+   "it",
+   "ru",
+   "zh",
+   "ja",
+   "ko"
   ]
  },
  "groups": [

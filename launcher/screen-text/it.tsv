@@ -667,10 +667,8 @@ The date is wrong, so no server can be trusted.	LA DATA È SBAGLIATA: NESSUN SER
 No connection. What is done is kept.	NESSUNA CONNESSIONE. IL FATTO RESTA.
 The picture server asks for a short break.	IL SERVER DELLE IMMAGINI CHIEDE UNA PAUSA.
 Connecting to Wi-Fi	MI CONNETTO AL WI-FI
-X SHOW THEM   B BACK	X MOSTRA   B INDIETRO
 A JOIN WI-FI   B BACK	A COLLEGA IL WI-FI   B INDIETRO
 A TRY AGAIN   B BACK	A RIPROVA   B INDIETRO
-B STOP, KEEPS WHAT IS DONE	B FERMA, TIENE IL FATTO
 A part of this app is damaged. Add it again.	UNA PARTE DELL'APP È ROVINATA. AGGIUNGILA DI NUOVO.
 The list of games isn't ready yet. Go back to the menu and try again in a minute.	LA LISTA DEI GIOCHI NON È PRONTA. TORNA AL MENU E RIPROVA TRA UN MINUTO.
 One moment	UN MOMENTO
@@ -1092,3 +1090,19 @@ PICTURE, BUTTONS, CHEATS, THIS GAME'S OPTIONS	IMMAGINE, TASTI, TRUCCHI, OPZIONI 
 DRASTIC'S MENU: SAVE STATES, SCREENS, BUTTONS	MENU DI DRASTIC: STATI, SCHERMI, TASTI
 NEXT 	POI: 
 STAY 	RESTA 
+NOT CHECKED BY A READER YET	NON ANCORA CONTROLLATO DA UN LETTORE
+ADD IT IN MANAGE, SOFTWARE	AGGIUNGILO IN GESTISCI, SOFTWARE
+Y AUTO PICTURES: ON   B BACK	Y FOTO AUTO: SÌ   B INDIETRO
+Y AUTO PICTURES: OFF   B BACK	Y FOTO AUTO: NO   B INDIETRO
+X SHOW THEM   Y AUTO PICTURES: ON   B BACK	X MOSTRA   Y FOTO AUTO: SÌ   B INDIETRO
+X SHOW THEM   Y AUTO PICTURES: OFF   B BACK	X MOSTRA   Y FOTO AUTO: NO   B INDIETRO
+Y AUTO PICTURES: ON   B STOP, KEEPS WHAT IS DONE	Y FOTO AUTO: SÌ   B FERMA, TIENE IL FATTO
+Y AUTO PICTURES: OFF   B STOP, KEEPS WHAT IS DONE	Y FOTO AUTO: NO   B FERMA, TIENE IL FATTO
+Shall I find pictures for new games, whenever Wi-Fi is on?	Cerco le immagini dei nuovi giochi quando c'è Wi-Fi?
+PICTURES FOR YOUR GAMES	IMMAGINI PER I TUOI GIOCHI
+Get pictures for new	Scaricare da sole le
+games by themselves?	immagini dei nuovi?
+Only while Wi-Fi is on anyway.	Solo se il Wi-Fi è già acceso.
+Never while you play.	Mai mentre giochi.
+A YES   B NO	A SÌ   B NO
+New games get theirs while Wi-Fi is on.	I giochi nuovi le ricevono col Wi-Fi.
