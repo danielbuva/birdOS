@@ -22,7 +22,7 @@
 #include <math.h>
 #include <string.h>
 
-/* How blocky (dani picked the big blocks of three, 2026-12-25): corners around the
+/* How blocky (big blocks, picked of three, 2026-12-25): corners around the
  * body, screen pixels to one of ours, and which of the rings below are used. */
 #define QUAIL_SIDES 4
 #define QUAIL_PIXEL 4

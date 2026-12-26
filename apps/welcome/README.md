@@ -4,8 +4,7 @@ A short talk with Tangi, the quail (said tan-jee). It says one thought at a time
 background. It flies in from the top on beating wings, lands on a perch nobody sees near the top of the screen, and
 flies to another when the talk moves on. A goes on, also while it is in the air. It asks whether to connect to
 Wi-Fi, only on a card set up with it, and on one that also has the Scraper app, whether pictures for new games should be
-fetched by themselves (`pictures on|off`, Yes chosen; the caller writes it to `/storage/.config/bird-apps/scraper/auto`). It is dani's way of 2026-12-25, grown from
-[the plan](https://claude.ai/artifact/Q67z6LGeB615aKyLYRaVjN). The first line is the one place on the handheld that
+fetched by themselves (`pictures on|off`, Yes chosen; the caller writes it to `/storage/.config/bird-apps/scraper/auto`). The first line is the one place on the handheld that
 says birdOS. It takes the colours of the look in use.
 
 **State: the screens only. Nothing opens it, and it is in no build.** Seen and heard on a computer.

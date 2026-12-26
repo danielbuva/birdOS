@@ -60,7 +60,7 @@ int voice_time(const char *text, int n)
 
 /* ---- The chirps ---- */
 
-/* One voice, dani's pick: a round, soft peep that bends up a little, as low as a
+/* One voice, the pick of three: a round, soft peep that bends up a little, as low as a
  * coo. The handheld's speaker gives little below 500 Hz, so overtones carry it:
  * the ear still hears the low note. */
 #define PITCH 470.0f

@@ -34,7 +34,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-/* The quail's name (dani: Tangi, said tan-jee), the same in every language. It introduces itself, and birdOS with it, in
+/* The quail's name (Tangi, said tan-jee), the same in every language. It introduces itself, and birdOS with it, in
  * the first line: the one place on the handheld that says the system's name. */
 #define QUAIL_NAME "Tangi"
 
