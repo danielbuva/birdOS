@@ -8909,6 +8909,15 @@ __attribute__((noinline, minsize)) static void load_recent_and_update_view(void)
     draw_content_and_status_update();
 }
 
+__attribute__((noinline, minsize)) static void load_finished_and_update_view(void) {
+    read_finished();
+    if (!finished_count || (view != VIEW_GAMES && view != VIEW_RECENT &&
+                            view != VIEW_FAVORITES && view != VIEW_COLLECTION))
+        return;
+    BIRD_PROFILE_RENDER(PROFILE_RENDER_STATUS);
+    draw_content_and_status_update();
+}
+
 /* The built-in gamepad is always this node: the kernel numbers it before
  * /init runs and no other device can take the number
  * (docs/KERNEL_SPECIALIZATION.md, "Kernel entry to /init"). */
@@ -9437,7 +9446,7 @@ static u64 idle_background_poll_timeout(int startup_ready, u64 timeout_ms) {
     if ((!STORAGE_READY_SIGNAL[0] && !storage_probe_attempted) ||
         (power_event_fd < 0 && !power_event_disabled &&
          !next_power_event_retry) ||
-        (storage_ready && (!recent_loaded ||
+        (storage_ready && (!recent_loaded || !finished_read ||
                            (!favorites_loaded && !next_favorites_retry))))
         return 0U;
     if (power_event_fd < 0 && !power_event_disabled)
@@ -9577,6 +9586,10 @@ static int service_idle_background_after_input(
     }
     if (storage_ready && !recent_loaded) {
         load_recent_and_update_view();
+        return 1;
+    }
+    if (storage_ready && !finished_read) {
+        load_finished_and_update_view();
         return 1;
     }
     if (power_event_fd < 0 && !power_event_disabled) {

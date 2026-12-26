@@ -91,6 +91,8 @@ driver, after the list in [mesa-start.txt](mesa-start.txt). See
 ([measured on A](../../docs/UPSTREAM_FIXES.md#measure-before-deciding)).
 [mesa-upload.patch](mesa-upload.patch) is in no build: a program's picture goes to the GPU
 [without a copy](../../docs/MESA_UPLOAD.md).
+[mesa-counted.mk](mesa-counted.mk), [mesa-half.patch](mesa-half.patch) and `mesa-counts.tar.xz` are off, in no build:
+the driver [built from counts of real drawing](../../docs/MESA_COUNTED.md), `mesa_counted` in compose.sh.
 
 [sdl2-mappings.patch](sdl2-mappings.patch) indexes SDL's controller mappings by
 GUID. Upstream walks the whole list twice for each line of the controller
@@ -516,6 +518,12 @@ provokes it on a handheld.
 [h700-pll-idle.patch](h700-pll-idle.patch): changing the graphics chip's speed while it was
 idle waited 70 ms for a clock that is off, with the whole clock tree locked, and left a
 warning in the kernel's log. Closing the lid does that. In no build yet.
+
+### Pins asked for too early
+
+[sunxi-pin-ready.patch](sunxi-pin-ready.patch): a driver that asked for a pin while the pin
+driver was still starting got it without the bank's supply being counted, and giving it back
+left the count one short. It is told to come again instead. In no build yet.
 
 ### H700 gamepad
 

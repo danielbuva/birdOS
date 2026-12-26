@@ -9,8 +9,10 @@ State: in the source, **on no unit**. It runs on a computer. Sketched in the res
 
 ## Moving
 
-Every button does what it does in the plain menu. Nothing moves: each press is one new picture, so
-there is no frame after the first to wait for, and nothing to feel sick from.
+Every button does what it does in the plain menu. Moving within a page changes only what changed, at
+once. Opening or leaving a page comes in as soft grain, like a paper screen's refresh: in 0.14 s, cell
+by cell, what differs turns a light paper grey and then into the new picture. Nothing flashes and
+nothing slides; pages opened close together cut straight. At rest nothing moves.
 
 ## Cost
 

@@ -567,10 +567,25 @@ static void pb_battery(void) {
 }
 
 /* A game's own picture, in a gold frame over the painting. */
+static void pb_told(const struct look_lines *told, int y) {
+    const char *word[2] = {told->who, told->what};
+    for (int i = 0; i < 2 && word[i][0]; i++) {
+        int w = dp_width(&dp_small, word[i]);
+        if (w > 290) w = 290;
+        dp_fill(548 - w / 2 - 8, y + i * 24 - 12, w + 16, 24, PB_NIGHT, 190U);
+        (void)dp_text(&dp_small, 548 - w / 2, y + i * 24, word[i], DP_CREAM, 256U, w);
+    }
+}
+
 static void pb_cover(void) {
-    if (!(view_takes_pictures() && picture_width && picture_item == selected_game()) ||
-        view == VIEW_SEARCH || view == VIEW_CHOICES || view == VIEW_ADD)
+    struct look_lines told;
+    if (view == VIEW_SEARCH || view == VIEW_CHOICES || view == VIEW_ADD) return;
+    int known = look_lines(&told, in_small);
+    if (!(view_takes_pictures() && picture_width && picture_item == selected_game())) {
+        if (known) pb_told(&told, 372);
         return;
+    }
+    if (known) pb_told(&told, 240 + (int)picture_height / 2 + 34);
     int x = 548 - (int)picture_width / 2, y = 240 - (int)picture_height / 2;
     dp_fill(x - 10, y - 10, (int)picture_width + 20, (int)picture_height + 20, PB_NIGHT, 180U);
     pb_ornate(x - 16, y - 16, x + (int)picture_width + 16, y + (int)picture_height + 16, PB_ROSE);

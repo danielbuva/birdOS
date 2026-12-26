@@ -18,7 +18,8 @@ import tempfile
 # A new top-level owner needs an explicit root; descendants share that owner.
 PARTS = {
     "koreader": (True, "zstd", (), ("usr/lib/koreader",)),
-    "compat32": (True, "zstd", ("portmaster-runtime",), ("usr/bin/box86", "usr/bin/bash-x86", "usr/share/box86", "usr/bin/box64", "usr/bin/bash-x64", "usr/share/box64")),
+    "compat32": (True, "zstd", ("portmaster-runtime",), ("usr/lib32", "usr/bin/box86", "usr/bin/bash-x86", "usr/share/box86",
+                                                     "usr/bin/box64", "usr/bin/bash-x64", "usr/share/box64")),
     "portmaster-runtime": (True, "zstd", (), ("usr/config/PortMaster",)),
     "ppsspp": (True, "zstd", (), ("usr/bin/ppsspp", "usr/config/ppsspp", "usr/share/ppsspp-defaults")),
     # RetroArch's program. No choice of its own: it comes with the first emulator

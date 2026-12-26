@@ -16,6 +16,7 @@ grep -q "$name" "$TMP/theme/early/menu"
 sh "$ROOT/tools/look/build.sh" "$name" "$TMP/held" -DLOOK_ANIMATE_AFTER_APPS
 if python3 -c 'import PIL' 2>/dev/null; then
 	python3 -B "$ROOT/tools/flock/fonts.py" --check "$name"
+	[ ! -f "$ROOT/tools/$name/parts.py" ] || python3 -B "$ROOT/tools/$name/parts.py" --check
 else
 	echo "skip - no Pillow, the letters were not checked and the tour did not run"
 	exit 0

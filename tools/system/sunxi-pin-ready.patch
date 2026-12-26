@@ -1,0 +1,61 @@
+The pin driver's GPIO chip can be found by other drivers before its pins are known to
+pinctrl. A pin asked for in between is granted without its bank's supply being taken. Its
+first use then fails with -517 (come again later), and giving it back lowers a count that was
+never raised: "refcount_t: underflow" when no other pin of the bank is in use, and otherwise
+a supply given back while its pins still need it. Seen in the emulator with the LEDs' driver,
+with a slower checking kernel. Now such a pin is refused until the chip is ready, with the
+same -517.
+
+--- a/drivers/pinctrl/sunxi/pinctrl-sunxi.c
++++ b/drivers/pinctrl/sunxi/pinctrl-sunxi.c
+@@ -991,6 +991,21 @@
+ 	if (!strcmp(func->name, "gpio_in") || !strcmp(func->name, "irq"))
+ 		return GPIO_LINE_DIRECTION_IN;
+ 	return -EINVAL;
++}
++
++/*
++ * The chip can be found before its pins are known to pinctrl. A pin asked for then is
++ * granted without its bank's supply being taken, fails at its first use, and is given back
++ * as if it had been. Such a driver has to come again, as it would a moment earlier.
++ */
++static int sunxi_pinctrl_gpio_request(struct gpio_chip *chip, unsigned int offset)
++{
++	struct sunxi_pinctrl *pctl = gpiochip_get_data(chip);
++
++	if (!smp_load_acquire(&pctl->ready))
++		return -EPROBE_DEFER;
++
++	return gpiochip_generic_request(chip, offset);
+ }
+ 
+ static int sunxi_pinctrl_gpio_direction_input(struct gpio_chip *chip,
+@@ -1677,7 +1692,7 @@
+ 
+ 	last_pin = pctl->desc->pins[pctl->desc->npins - 1].pin.number;
+ 	pctl->chip->owner = THIS_MODULE;
+-	pctl->chip->request = gpiochip_generic_request;
++	pctl->chip->request = sunxi_pinctrl_gpio_request;
+ 	pctl->chip->free = gpiochip_generic_free;
+ 	pctl->chip->set_config = gpiochip_generic_config;
+ 	pctl->chip->get_direction = sunxi_pinctrl_gpio_get_direction;
+@@ -1767,6 +1782,9 @@
+ 
+ 	sunxi_pinctrl_setup_debounce(pctl, node);
+ 
++	/* Pairs with sunxi_pinctrl_gpio_request(). */
++	smp_store_release(&pctl->ready, true);
++
+ 	dev_info(&pdev->dev, "initialized sunXi PIO driver\n");
+ 
+ 	return 0;
+--- a/drivers/pinctrl/sunxi/pinctrl-sunxi.h
++++ b/drivers/pinctrl/sunxi/pinctrl-sunxi.h
+@@ -181,6 +181,7 @@
+ 	u32				pull_regs_offset;
+ 	u32				dlevel_field_width;
+ 	u32				pow_mod_sel_offset;
++	bool				ready;	/* its pins may be asked for */
+ };
+ 
+ #define SUNXI_PIN(_pin, ...)					\
