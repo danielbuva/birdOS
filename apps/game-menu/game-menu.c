@@ -356,15 +356,20 @@ static void quit_game(void)
 }
 
 /* What was pressed while this was on its way out belongs to the game. */
-static void give_back(void)
+static void press_again(const int *codes, int count)
 {
-    int codes[KIT_BUTTONS], count = kit_ungrab(codes, KIT_BUTTONS);
     struct key keys[2 * KIT_BUTTONS];
     for (int i = 0; i < count; i++) {
         keys[i] = (struct key){ codes[i], 0 };
         keys[count + i] = (struct key){ codes[i], 1 };
     }
     say_keys(keys, 2 * (size_t)count);
+}
+
+static void give_back(void)
+{
+    int codes[KIT_BUTTONS], count = kit_ungrab(codes, KIT_BUTTONS);
+    press_again(codes, count);
 }
 
 static bool save_clip(void)
@@ -396,9 +401,12 @@ static int guide(const char *path)
 }
 #endif
 
+#include "switcher.h"
+
 int main(void)
 {
-    bool quit = false;
+    bool quit = false, twice;
+    const char *to = NULL;
     /* A menu that hangs would keep the buttons. The kernel gives them back when it dies. */
     signal(SIGALRM, SIG_DFL);
     alarm(10);
@@ -406,6 +414,9 @@ int main(void)
     if (!listen_to_host() || !kit_open_on(MENU_PANEL_FD, 0))
         return 1;
     close(MENU_PANEL_FD);
+    /* Only now: a tap from here on waits in the pad's queue for this program. */
+    twice = told_twice();
+    int64_t opened = kit_now();
     name_game();
     kit_grab();
     kit_on_show(shown);
@@ -415,6 +426,10 @@ int main(void)
     if (straight && *game && visit(guide))
         goto out;
 #endif
+    if (twice && !straight && read_others()) {
+        to = switcher(&quit);
+        goto out;
+    }
     draw();
     while (!gone) {
         const struct row *r = rows + selected;
@@ -440,6 +455,9 @@ int main(void)
                 draw();
             else
                 break;
+        } else if (first && e.code == KIT_MENU && kit_now() - opened < TWICE_MS && read_others()) {
+            to = switcher(&quit);
+            break;
         } else if (first && (e.code == KIT_B || e.code == KIT_MENU))
             break;
         else if (first && e.code == KIT_A && !has(r, MENU_NOTHING)) {
@@ -485,14 +503,20 @@ int main(void)
             break;
         }
     }
-#if HAS_GUIDE
 out:
-#endif
-    if (!quit)
+    told_twice(); /* a word for this menu is not for the next one */
+    int codes[KIT_BUTTONS], held_down = 0;
+    if (to)
+        held_down = kit_ungrab(codes, KIT_BUTTONS);
+    else if (quit)
+        say("quit", "");        /* so that no sound and no picture of the game comes back for a moment */
+    else
         give_back();
     kit_on_show(NULL);
     kit_close();
     if (quit)
         quit_game();
+    else if (to && !switch_to(to))
+        press_again(codes, held_down); /* the game goes on: what is held is its own */
     return 0;
 }

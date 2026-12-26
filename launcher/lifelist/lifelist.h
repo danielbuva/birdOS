@@ -35,7 +35,7 @@ static u32 ll_old[LW * LH] __attribute__((aligned(4096)));  /* the page turning 
 static u64 ll_turn_started, ll_next_ms;
 static int ll_turning, ll_turn_back, ll_shown;
 static u32 ll_shown_root = ITEM_NONE;
-static u16 ll_memory[MENU_NODE_COUNT];  /* the row last lit under a plate */
+static u16 ll_memory[MENU_NODES_ALL];  /* the row last lit under a plate */
 
 /* Further down in the launcher. */
 static void move_selection(int direction, u32 steps);

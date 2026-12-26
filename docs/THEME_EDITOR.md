@@ -72,15 +72,19 @@ needs a new shape or a new fact in the machine first.
 
 The menu runs as root and a theme can come from a stranger. When a program is loaded, every step, jump and call
 of the menu's functions is checked, and a version number refuses one made for a newer menu. When it runs,
-every index is checked, and a frame ends after a set number of steps or 100 ms. A theme that fails or draws
-nothing gives way to a plain list. The panel on the Menu button and the menu's messages have room a theme
-cannot fill. Nothing a theme moves goes on 60 seconds after the last press. The start's safeguards for a
+every index is checked, and a frame ends after a set number of steps or 100 ms. A frame that is only late is
+left out; five in a row, too many steps or a failed check stop the program, and a plain list takes its place, as
+it does for a theme that draws nothing. A program is read from the start's copy alone, the one that was tried;
+the card's file brings pictures and letters. The panel on the Menu button is the menu's own and has **Built-in
+menu** ([MENU](MENU.md#the-quick-panel)), so a theme that shows nothing one can use has a way out besides L2+R2.
+The menu's messages have room a theme cannot fill. Nothing a theme moves goes on 60 seconds after the last press. The start's safeguards for a
 person's own file apply ([ES_THEMES](ES_THEMES.md#a-persons-own-theme-in-the-start)).
 
 A separate review on 2026-12-26 found no way to read or write memory or files. It found that a frame's time was
 not bounded and that the trial before a theme is chosen is easy to pass: both limits above answer the first.
 The trial is only a filter. Random programs go through the address and behaviour checkers
 (`test-plumage.sh`). The supervisor's reading of `script.h` is owed before a build carries it.
+[fuzz.c](../tools/plumage/fuzz.c) does the same following coverage, over programs, a pack's tables and whole files.
 
 A theme can still be ugly or unreadable. Holding L2 and R2 at a start leads back to our menu.
 

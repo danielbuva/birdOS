@@ -42,6 +42,7 @@ phase lead keeps this table true.
 | Idle cores that power down ([IDLE_POWER](../../docs/IDLE_POWER.md#idle-cores-that-power-down)) | `--arm rest`, `rest=1` | [core-wake](#core-wake-isolated-lab-only): what a wake costs with the state off, on and held. play-trace: `powered_down_pct`, which must be 0 in a game. `idle_power.py rest=1` for [the draw at the menu](../../docs/IDLE_POWER.md#measuring-it) | Milliwatts in a game |
 | A rest at the lowest voltage between frames ([FRAME_POWER](../../docs/FRAME_POWER.md)), a study: nothing is in a build | `frame-rest --arms top,frame,rest` | [frame-rest](#power-inside-a-frame-isolated-lab-only): the time of every step change, frames that began before the top step was back, the work's own time after a rest, and what each arm saves in busy cores by the chip's thermometer. [frame_power.py](frame_power.py) `read` gives the verdict | Milliwatts, and a real game: it plays a loop of its own |
 | Code for the A53 itself ([CORTEX_A53](../../docs/CORTEX_A53.md)) | `zstd_registers=1`, `only_a53=1`, a compiler flag | [why](#why-a-program-takes-its-cycles) for a core or a program outside a game, [core_model.py](#what-the-core-does-with-short-sequences) for a rule, [cycles.py](#where-a-program-would-lose-cycles) to find the line without a handheld. A complete start decides for the kernel | Kernel code by cause: `why` counts user time |
+| Graphics drivers: a draw's cost ([MESA_COUNTED](../../docs/MESA_COUNTED.md)) | a build | [gpu_reads.py](#where-a-driver-reads-back-from-graphics-memory) for loads from uncached memory, `tools/cloud/mesa-draws.c` for processor time a picture on a unit | Time of the graphics chip |
 | Lid, menu idle, memory | | `tune.py standby`, `power`, `memory` | |
 
 ## Build and review
@@ -268,6 +269,24 @@ about half a minute, so take a few hundred frames.
 
 `test-a53-cycles.py` compares 34 sequences with A's numbers when
 `QEMU_PLUGIN_HEADERS` names the folder with `qemu-plugin.h`.
+
+## Where a driver reads back from graphics memory
+
+Our kernel maps the graphics chip's memory uncached, so one load from it waits for RAM, about
+0.2 µs, as long as 280 instructions. Counts of instructions and the model above don't show that.
+`gpu-reads.c` finds those loads while a program draws with Mesa's stand-in for the chip
+(`-Dtools=drm-shim`), and `gpu_reads.py` names them. Take away a run that only starts and stops.
+
+```sh
+python3 -B tools/a53/gpu_reads.py build "$out/gpu-reads.so" --headers "$qemu/include/qemu"
+"$qemu/build/qemu-aarch64" -plugin "$out/gpu-reads.so,out=$out/start" -E LD_PRELOAD="$shim" ... ./mesa-draws port 0 800
+"$qemu/build/qemu-aarch64" -plugin "$out/gpu-reads.so,out=$out/run" -E LD_PRELOAD="$shim" ... ./mesa-draws port 6 800
+python3 -B tools/a53/gpu_reads.py report "$out/run" --less "$out/start" --per 4800
+```
+
+2026-12-26: the Vulkan driver read 6 to 39 times a draw (descriptors out of their sets), now never.
+The OpenGL ES driver reads only the indices of draws that name no range: 36 times a draw today, 6 with `mesa_counted`.
+[test-a53-gpu-reads.py](../../kernel/rocknix/tests/test-a53-gpu-reads.py) checks both parts.
 
 ## Trying many forms of one function
 

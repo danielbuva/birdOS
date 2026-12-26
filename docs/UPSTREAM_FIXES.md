@@ -57,6 +57,13 @@ the single fixes first.
   does nothing here, because it still unmaps when the kernel supports `madvise`, as ours does.
 - **Mesa tiles uploaded pictures without a copy** (ours, off): [MESA_UPLOAD](MESA_UPLOAD.md). Mesa's own
   main branch had nothing for it on 2026-12-25.
+- **Mesa remembers a wrong index range** (repair ours, off): after a part of a buffer of 16 or 32 bit indices was
+  replaced, 24.0.9 could go on with the old lowest and highest index. In `mesa_counted` with wider loads for the
+  look through the indices, [MESA_COUNTED](MESA_COUNTED.md#what-the-switch-does), item 5. Found while reading the
+  malisx2 driver (MIT, ARMSX2), 2026-12-26.
+- **A varying load on the G31 that overwrites its own sample index** (malisx2, MIT): left out for OpenGL ES. It
+  touches only shaders that ask for one sample's value, which none of our programs does, and it changes the function that
+  hands out registers, so its counts would be lost. Take it with the next counts. The Vulkan driver has its own repair.
 - **Mesa checksums only on shown pictures**, nuubOS Mesa 0009. In God of War the GPU
   was busy 63% before and 47 to 56% after. No change in lighter games.
 - **Saturn texture uploads and dynarec**, nuubOS `libretro-yabasanshiro`
