@@ -253,7 +253,8 @@ a `job` belongs to the writer. RetroArch then ends without deleting the claim.
 `BIRDPSP1`, so one implementation owns each state format. `bird-scope run` starts it in `bird-save.scope` before it
 drops its lease, and never waits for it. `bird-scope recover` starts a missing
 one. One queue ([bird-save-queue.h](../tools/system/bird-save-queue.h)) writes the
-claims oldest first. Each writer works beside the old state, syncs, then
+claims oldest first. A claim is as old as its `0.path`, which gets the time since power-on as its date: by the
+wall clock, set back in between, a state the card had refused could pass for newer than the one after it. Each writer works beside the old state, syncs, then
 renames, so the old state stays until the new one is safe. Only then does it
 rename the claim to `done-ID` in one step and delete it. A killed or stuck
 writer (45 seconds) is run once more. After that `job` becomes `failed`, the

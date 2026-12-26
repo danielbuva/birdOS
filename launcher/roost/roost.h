@@ -503,8 +503,22 @@ static void roost_compose(u32 *shape, int *x, int *y, int *size) {
             roost_list(ROOST_ROW_TOP, ROOST_ROWS, ROOST_LIST_END);
         }
     }
+    struct look_lines told;
+    int known = view != VIEW_SEARCH && view != VIEW_CHOICES && view != VIEW_ADD &&
+                look_lines(&told, in_small);
+    if (known) {
+        int cx = picture ? RW - 24 - (int)picture_width / 2 : 535;
+        const char *word[2] = {told.who, told.what};
+        for (int i = 0; i < 2; i++) {
+            int w = roost_width(&roost_small, word[i]);
+            if (w > 300) w = 300;
+            if (word[i][0]) roost_shade(cx - w / 2 - 8, 367 + i * 24, w + 16, 22, 0x120c20U, 150U);
+            (void)roost_text(&roost_small, cx - w / 2, 378 + i * 24, word[i], i ? 0xc8b8d8U : 0xffffffU,
+                             256U, w);
+        }
+    }
     if (picture && view != VIEW_SEARCH && view != VIEW_CHOICES && view != VIEW_ADD) {
-        int px = RW - 24 - (int)picture_width, py = 400 - (int)picture_height;
+        int px = RW - 24 - (int)picture_width, py = (known ? 358 : 400) - (int)picture_height;
         roost_shade(px - 4, py - 4, (int)picture_width + 8, (int)picture_height + 8, 0x120c20U, 200U);
         art_draw(roost_base + (u32)py * RW + (u32)px, RW, picture_blocks, picture_width,
                  picture_height);

@@ -345,9 +345,9 @@ class Chooser(unittest.TestCase):
         single = [c["id"] for c in self.offer["choices"] if c["part"] in single]
         for fragment, chosen, gone in [
                 ("#p=minimal&add=sys-mame,music", ["arcade"], 0), ("#p=ultra-minimal&add=wifi,hdmi,music,sys-mame", ["arcade"], 2),
-                ("#p=minimal&add=nonsense", [], 1), ("#p=standard&del=wifi", ["books", "arcade", "psp", "nds", "portmaster"], 0),
+                ("#p=minimal&add=nonsense", [], 1), ("#p=standard&del=wifi", ["books", "arcade", "psp", "nds", "portmaster", "port-compat"], 0),
                 ("#p=full&del=sys-mame,sys-gb,psp", ["books", "arcade", "nds", "portmaster", "port-compat", "scummvm", "scummvm-cjk", "scummvm-ultima", *single], 0),
-                ("#p=standard&del=sys-cps1,sys-cps2,sys-cps3,sys-fbneo,sys-hbmame,sys-mame,sys-neogeo", ["books", "psp", "nds", "portmaster"], 0)]:
+                ("#p=standard&del=sys-cps1,sys-cps2,sys-cps3,sys-fbneo,sys-hbmame,sys-mame,sys-neogeo", ["books", "psp", "nds", "portmaster", "port-compat"], 0)]:
             with self.subTest(fragment):
                 self.visit()
                 self.open(fragment + "&to=me")
@@ -509,7 +509,7 @@ class Chooser(unittest.TestCase):
         self.assertFalse([i for i, covers in extras.items() if i not in self.offer["tried"] and set(covers) & set(preset["options"])])
         self.key("p-standard").click()
         # ScummVM is added by whoever wants it (dani): no preset most people take has it.
-        self.assertEqual(self.picked(), ["books", "arcade", "psp", "nds", "portmaster"])
+        self.assertEqual(self.picked(), ["books", "arcade", "psp", "nds", "portmaster", "port-compat"])
         self.visit()
         self.open("#p=full&to=me")
         self.step("games")
@@ -741,7 +741,7 @@ class Chooser(unittest.TestCase):
         self.open(link)
         self.step("prefs")
         self.assertEqual(order(), wanted)
-        parts = {c["part"] for c in self.offer["choices"] if c["id"] in {"books", "arcade", "psp", "nds", "portmaster"}}
+        parts = {c["part"] for c in self.offer["choices"] if c["id"] in {"books", "arcade", "psp", "nds", "portmaster", "port-compat"}}
         self.assert_card(ids, self.plan(), parts, hidden, " ".join(wanted))
         self.step("review")
         expect(self.page.locator("#what-list")).to_contain_text("2 menu entries hidden")

@@ -69,6 +69,7 @@
       "tools/system/h700-dma-position.patch",
       "tools/system/h700-pll-idle.patch",
       "tools/system/h700-pwm-lock.patch",
+      "tools/system/sunxi-pin-ready.patch",
       "tools/system/h700-uart.patch",
       "tools/system/bluetooth-index-list.patch",
       "tools/system/rtw88-sdio-tx-padding.patch",

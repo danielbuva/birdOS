@@ -2,8 +2,9 @@
 
 A theme for the menu as a shelf of tapes. Every row is a spine with a paper label; the chosen tape
 slides out of the stack. Beside it is its inlay card: what is inside, or for a game the picture with
-system, year, genre, maker and players, as far as they are known. Under that is the tape itself, whose
-reels turn with each press. A siskin is a small bright finch with a busy song.
+system, year, genre, maker and players, as far as they are known. Under that is the tape itself, a cassette
+shell with screws, a window and reels that turn with each press, the tape crossing from one to the
+other as you go down the list. A siskin is a small bright finch with a busy song.
 
 State: in the source, **on no unit**. It runs on a computer.
 
@@ -15,13 +16,14 @@ nothing moves.
 
 ## Cost
 
-A frame is composed whole and only the lines that differ are written. Shadows are solid strips, because
-blended ones cost more than everything else together (7.0 million instead of 1.6).
+The cassette's shell is drawn at build time by `tools/siskin/parts.py`; the shelf's wood is painted once
+and kept (about 1.3 MB of memory). A frame copies the wood, draws over it, and writes the lines that
+differ.
 
 | Measured on a computer, x86 instructions under callgrind (**not the handheld's processor**) | |
 | --- | --- |
-| A whole frame composed again (Home) | 1.6 million |
-| Egret, for scale | 3.8 million |
+| A frame composed, on average over the look's frames | 3.4 million |
+| Fantail's moving frame, a heavy look, for scale | 6.1 million |
 
 **Never measured on a handheld.**
 
@@ -30,5 +32,6 @@ blended ones cost more than everything else together (7.0 million instead of 1.6
 | | |
 | --- | --- |
 | `launcher/siskin/` | The [look](../../docs/FRONTENDS.md#adding-a-look). Its letters are Nunito (OFL), made by `tools/flock/fonts.py` |
+| `tools/siskin/parts.py` | The cassette's pictures, written to `launcher/siskin/parts.generated.h` (`--check`) |
 | `launcher/flock/kit.h` | What it shares with the other looks from the same research |
 | `tools/siskin/` | The film's buttons and its made-up card |

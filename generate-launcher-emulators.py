@@ -4,7 +4,8 @@
 system. kernel/rocknix/stock-root/run-content.sh stays the only place that
 says which core a folder uses (rocknix_tuple) and which others it may use
 (other_cores); this only gives each a name. DS has two programs of its own,
-which are no RetroArch cores (tools/system/bird-dsperate.h)."""
+which are no RetroArch cores (tools/system/bird-dsperate.h). Also the systems
+whose usual core our small player runs (small_player() in tools/system/bird-run.h)."""
 
 import pathlib
 import re
@@ -12,6 +13,7 @@ import sys
 
 ROOT = pathlib.Path(__file__).resolve().parent
 SCRIPT = ROOT / "kernel/rocknix/stock-root/run-content.sh"
+PLAYER = ROOT / "tools/system/bird-run.h"
 OUT = ROOT / "launcher/emulators.generated.h"
 LABELS = {
     "drastic": "DRASTIC", "dsperate": "DSPERATE",
@@ -28,7 +30,7 @@ def body(script: str, name: str) -> str:
     return re.search(rf"^{name}\(\) \{{\n(.*?)^\}}$", script, re.M | re.S)[1]
 
 
-def header(script: str) -> str:
+def header(script: str, player: str) -> str:
     usual = dict(re.findall(r"/storage/roms/([^/]+)/\*\)\s+printf '%s %s %s\\n' \S+ retroarch (\S+) ;;",
                             body(script, "rocknix_tuple")))
     rows = list(PROGRAMS.items())
@@ -39,6 +41,9 @@ def header(script: str) -> str:
     most = max(len(cores) for _, cores in rows)
     names = sorted({core for _, cores in rows for core in cores})
     width = max(len(folder) for folder, _ in rows) + 1
+
+    light = re.findall(r'"(\w+)"', re.search(r"small_player\(.*?cores\[\] = \{(.*?)\};", player, re.S)[1])
+    small = sorted(folder for folder, core in usual.items() if core in light)
 
     def quoted(items: list[str]) -> str:
         return ", ".join(f'"{item}"' for item in items)
@@ -61,11 +66,13 @@ def header(script: str) -> str:
     for folder, cores in sorted(rows):
         numbers = ", ".join(f"{names.index(core)}U" for core in cores)
         out.append(f'    {{"{folder}", {len(cores)}U, {int(folder in ARCADE)}U, {{{numbers}}}}},')
-    return "\n".join(out + ["};", ""])
+    out += ["};", "/* The systems of our small player (apps/player), each with a space behind it. */",
+            f'#define PLAY_SMALL "{" ".join(small)} "', ""]
+    return "\n".join(out)
 
 
 def main() -> int:
-    text = header(SCRIPT.read_text())
+    text = header(SCRIPT.read_text(), PLAYER.read_text())
     if "--check" in sys.argv[1:]:
         return 0 if OUT.read_text() == text else 1
     OUT.write_text(text)

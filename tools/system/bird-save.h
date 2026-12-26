@@ -10,10 +10,12 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 #ifdef __APPLE__    /* host checks on a Mac */
 #define st_atim st_atimespec
 #define st_mtim st_mtimespec
+#define CLOCK_BOOTTIME CLOCK_MONOTONIC
 #endif
 
 struct bird_previous {
@@ -305,6 +307,18 @@ static inline bool bird_save_same(const char *from, const char *to)
    if (t >= 0)
       close(t);
    return same && !n;
+}
+
+/* A claim in RAM is as old as its 0.path. That file gets the time since power-on,
+ * which nobody can set back: by the wall clock an older state could pass for the
+ * newer one. No claim outlives a restart. Every comparison uses this date. */
+static inline bool bird_claim_date(const char *path_file)
+{
+   struct timespec now[2];
+   if (clock_gettime(CLOCK_BOOTTIME, &now[0]))
+      return false;
+   now[1] = now[0];
+   return !utimensat(AT_FDCWD, path_file, now, AT_SYMLINK_NOFOLLOW);
 }
 
 static inline bool bird_save_buffer(const char *path, const void *data, size_t length,

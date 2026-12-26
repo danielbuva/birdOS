@@ -69,7 +69,9 @@ def parts():
     names = ("handheld.py", "offline.py", "components.py", "layout.py", "pack-mount.sh", "card_map.py",
              "themes.py", "wireless.py")
     return {**{n: here/n for n in names}, "catalog.json": here.parents[2]/"site/catalog.json",
-            "parts.tsv": here.parents[2]/"tools/system/parts.tsv"}
+            "parts.tsv": here.parents[2]/"tools/system/parts.tsv",
+            # That it is there says the 32-bit libraries are in compat32 (offline.MOVED).
+            "lib32-in-part": here/"lib32-in-part"}
 
 
 # ---- BIRD ----
@@ -536,10 +538,12 @@ def settle(card):
         card.change(u.accept_build, keys)
         card.kept = True
         return None
-    if console.ask("GO BACK TO THE OLD VERSION?", *label(other), "", "A  GO BACK", "B  CANCEL"):
+    stays = os.path.lexists(card.flash/u.SECOND) and u.spare_text(card.flash, card.running)
+    if console.ask("GO BACK TO THE OLD VERSION?", *label(other), "",
+                   *(("THIS ONE STARTS ONLY IF", "THE OLD ONE CAN'T", "") if stays else ()), "A  GO BACK", "B  CANCEL"):
         u.require(card.charged(), "charge the battery first")
         console.show("GOING BACK", "DO NOT TURN OFF")
-        card.change(u.revert_build, keys)
+        card.change(lambda *a: u.revert_build(*a, running=card.running), keys)
         return RESTART
     return 0
 

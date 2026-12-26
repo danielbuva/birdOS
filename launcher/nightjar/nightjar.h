@@ -975,8 +975,19 @@ static void nj_browser(u32 t, u64 now) {
                       nj_title(ITEM_SYSTEM | catalog_entry_system(item), words, sizeof(words)),
                       NJ_WHITE, 220U, 660);
 
+    struct look_lines told;
+    int known = view != VIEW_ADD && look_lines(&told, in_small);
+    if (known) {
+        const char *word[2] = {told.who, told.what};
+        for (int i = 0; i < 2 && word[i][0]; i++) {
+            int w = nj_width(&nj_small, word[i]);
+            if (w > 292) w = 292;
+            (void)nj_text(&nj_small, 560 - w / 2, 394 + i * 22, word[i], NJ_WHITE, i ? 170U : 240U,
+                          w + 4);
+        }
+    }
     if (view_takes_pictures() && picture_width && picture_item == selected_game()) {
-        int x = 560 - (int)picture_width / 2, y = 244 - (int)picture_height / 2;
+        int x = 560 - (int)picture_width / 2, y = (known ? 228 : 244) - (int)picture_height / 2;
         if (x < 412) x = 412;
         if (x + (int)picture_width > NW) x = NW - (int)picture_width;
         art_draw(nj_back + (u32)y * NW + (u32)x, NW, picture_blocks, picture_width, picture_height);
