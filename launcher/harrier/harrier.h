@@ -385,7 +385,7 @@ static void lk_draw(const struct fk *s) {
             (void)fk_text_c(&ink_big, FW / 2, 330, ink_item_title(item, words, sizeof(words)),
                             INK_TEXT, 600);
         }
-        (void)ink_status(FW - 24, 394, INK_TEXT);
+        (void)ink_status(FW - 8, FH - 30, INK_TEXT);
         hr_dock(s, front);
     } else if (view == VIEW_GAMES) hr_games_grid(s);
 #elif CLASSIC == 3
