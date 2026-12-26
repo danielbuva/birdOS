@@ -123,6 +123,8 @@ Flycast to one card a game, which Knulli forces. muOS leaves saves to Syncthing,
   so dates and packing don't matter. A folder is swapped whole: a cut leaves the old one, the new one or, until the app next runs, none.
   Never a mixture. A slot only one side has is never removed, so **a slot deleted inside a game can come back.** Data that a game
   installed, and homebrew without a disc code, stay out.
+  After a cut in the middle of a game's own save, no PSP save syncs until PPSSPP has finished it, at the next start of any PSP game:
+  half of it is new, and PPSSPP would write it over whatever had come from elsewhere.
 - **Dreamcast:** sending the whole card would make two different games on two handhelds a conflict, and one of them would lose. So each
   save travels alone and is put on the card beside the others. The card is checked before and after: if it isn't
   exactly as expected, or is full, nothing is written and the app says why. The old save and the old card are both kept.

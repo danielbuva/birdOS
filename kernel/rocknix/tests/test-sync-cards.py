@@ -355,6 +355,31 @@ class Ways(Handhelds):
         for card in one, two:
             self.assertEqual(self.names(self.go(card)), [[], [], [], []])
 
+    def test_psp_cut_while_the_game_saved(self):
+        """PPSSPP finishes it from its note, over whatever is there then."""
+        one, two = self.card("one"), self.card("two")
+        self.psp(one, "ULUS10064DATA00", 1)
+        self.go(one)
+        self.go(two)
+        note = one.data/"ROMS/PSP/PSP/SAVEDATA/.bird-save-note"
+        note.write_bytes(b"BIRDSET1" + b"the rest")
+        self.psp(one, "ULUS10064DATA00", 2)     # half of it, say
+        half = self.files(one, "ULUS10064DATA00")
+        self.assertEqual(self.names(self.go(one))[:3], [[], [], []])
+        self.psp(two, "ULUS10064DATA00", 3)
+        self.go(two)
+        result = self.go(one)
+        self.assertEqual(self.names(result)[:3], [[], [], []])
+        self.assertIn("Start any PSP game", result.failed[0][1])
+        self.assertEqual(self.files(one, "ULUS10064DATA00"), half)
+        card = self.again(one)
+        with self.assertRaises(ValueError):
+            card.replace(card.look(card.item(RALLY, ".zip")), self.lab.files["/birdOS/saves/PSP/ULUS10064.zip"], 1e9)
+        self.assertEqual(self.files(one, "ULUS10064DATA00"), half)
+        # A finished one that could not be removed says nothing. Both were played: it asks.
+        note.write_bytes(bytes(8) + b"the rest")
+        self.assertEqual(self.names(self.go(one)), [[], [], ["ULUS10064"], []])
+
     def test_psp_damaged_or_foreign(self):
         one = self.card("one")
         self.psp(one, "ULUS10064DATA00", 1)

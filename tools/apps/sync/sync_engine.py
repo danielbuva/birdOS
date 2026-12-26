@@ -472,9 +472,15 @@ class Card:
                     ios.check(top.is_dir() and self.drastic.is_dir() and os.path.samefile(top, self.drastic) or
                               not any(p.suffix == ".dsv" for p in self.drastic.glob("*")),
                               "DraStic keeps its saves in another folder here")
+                elif folder == "PSP":
+                    # A save that was cut off is half new until PPSSPP finishes it from this
+                    # note (bird-psp.h), over whatever is there then. A finished one is zeros.
+                    note = self.data/self.at(PSP_SAVES)/".bird-save-note"
+                    ios.check(not os.path.lexists(note) or not any(note.read_bytes()[:8]),
+                              "A PSP game was cut off while it saved. Start any PSP game, that finishes the save")
             except (OSError, ValueError) as error:
                 why = str(error)
-            if folder not in ("DREAMCAST", "NDS"):
+            if folder not in OTHERS:
                 return None
             self.trouble[folder] = why
         return self.trouble[folder]
@@ -753,6 +759,7 @@ class Card:
             if playing(self.run, self.own) or self.copying():
                 raise Busy
             self.unfinished()
+            ios.check(not self.shut(item.system), self.shut(item.system))
             before = item.here
             if self.look(item).here != before:
                 raise Busy
