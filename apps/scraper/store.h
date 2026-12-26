@@ -77,6 +77,23 @@ static art_u64 store_named_end(const void *table)
     return end;
 }
 
+/* Load an entry in game order. If room is needed for new games, the
+ * surviving entries go through here again so picture links stay valid. */
+static void store_load_entry(struct store *s, struct art_entry e)
+{
+    if (e.width) {
+        s->by_picture[s->pictures].picture = e.picture;
+        s->by_picture[s->pictures++].entry = s->count;
+    }
+    s->entry[s->count++] = e;
+}
+
+static void store_loaded(struct store *s)
+{
+    s->old = s->count;
+    qsort(s->by_picture, s->pictures, sizeof(*s->by_picture), store_picture_order);
+}
+
 static bool store_open(struct store *s, const char *folder, const char *system)
 {
     char name[480];
@@ -114,6 +131,8 @@ static bool store_open(struct store *s, const char *folder, const char *system)
     s->end += !s->end;                  /* nothing is at 0, which means "none" */
     unsigned count = best ? ((struct art_head *)best)->count : 0;
     s->room = count + 256;
+    if (s->room > ART_MAX_ENTRIES)
+        s->room = ART_MAX_ENTRIES;
     s->entry = malloc(s->room * sizeof(*s->entry));
     s->by_picture = malloc((count + 1) * sizeof(*s->by_picture));
     if (!s->entry || !s->by_picture) {
@@ -127,14 +146,9 @@ static bool store_open(struct store *s, const char *folder, const char *system)
             e.about = 0;
         if (e.width > ART_WIDTH || e.height > ART_HEIGHT || (e.width && last > (art_u64)st.st_size))
             continue;           /* its pixels are gone: fetch it again */
-        if (e.width) {
-            s->by_picture[s->pictures].picture = e.picture;
-            s->by_picture[s->pictures++].entry = s->count;
-        }
-        s->entry[s->count++] = e;
+        store_load_entry(s, e);
     }
-    s->old = s->count;
-    qsort(s->by_picture, s->pictures, sizeof(*s->by_picture), store_picture_order);
+    store_loaded(s);
     free(best);
     return true;
 }
@@ -158,6 +172,8 @@ static bool store_set(struct store *s, const struct art_entry *e, int *place)
     struct art_entry *old = *place >= 0 ? &s->entry[*place] : store_find(s, e->game);
     struct art_entry new = *e;
     if (!old) {
+        if (s->count >= ART_MAX_ENTRIES)
+            return false;               /* both readers reject a larger table */
         if (s->count == s->room) {
             struct art_entry *more = realloc(s->entry, (s->room + 1024) * sizeof(*more));
             if (!more)

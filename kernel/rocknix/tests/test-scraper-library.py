@@ -109,7 +109,7 @@ def run(work):
     subprocess.run([match], check=True, cwd=work)
     exe = build(work)
     for case in ("sharing", "completed", "allocations", "local-memory", "queue", "missing",
-                 "blocked", "short"):
+                 "blocked", "short", "capacity"):
         subprocess.run([exe, case], check=True, cwd=work)
         print("ok -", case)
     priorities(work, exe)

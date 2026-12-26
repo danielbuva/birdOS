@@ -499,17 +499,17 @@ static void describe_text(int g, const char *text)
         memset(&about, 0, sizeof(about));
     snprintf(about.text, sizeof(about.text), "%s", text);
     if (!store_add(s, &about, sizeof(about), &at)) {
-        pthread_mutex_lock(&lock);
-        card_full();
-        pthread_mutex_unlock(&lock);
+        write_failed();
         return;
     }
     pthread_mutex_lock(&s->lock);
     e = entry_now(s, g);                            /* its picture may have arrived */
     e.about = at.at;
     memset(e.about_sum, 0, sizeof(e.about_sum));    /* describe() writes it again, with the text */
-    store_set(s, &e, &games[g].place);
+    bool saved = store_set(s, &e, &games[g].place);
     pthread_mutex_unlock(&s->lock);
+    if (!saved)
+        write_failed();
 }
 
 /* The picture's bytes go the same way as libretro's: to the makers. */

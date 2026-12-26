@@ -115,6 +115,14 @@ static void card_full(void)
     stop = true;
 }
 
+/* Release any store lock first. Other workers take lock before the store. */
+static void write_failed(void)
+{
+    pthread_mutex_lock(&lock);
+    card_full();
+    pthread_mutex_unlock(&lock);
+}
+
 static const char *env(const char *name, const char *other)
 {
     const char *value = getenv(name);
@@ -832,9 +840,12 @@ static void want(const struct job *found, int game, int *seen)
     if (known) {
         e.game = games[game].hash, e.about = 0;
         pthread_mutex_lock(&s->lock);
-        store_set(s, &e, &games[game].place);
+        bool saved = store_set(s, &e, &games[game].place);
         pthread_mutex_unlock(&s->lock);
-        settle(game, true);
+        if (saved)
+            settle(game, true);
+        else
+            card_full();
         goto done;
     }
     /* Borrow the path until we know a maker needs it. A missing copy
@@ -906,16 +917,16 @@ static void describe(int g, const char *stem, const struct match_answer *a)
     if (e.about && !memcmp(e.about_sum, &sum, sizeof(e.about_sum)))
         return;
     if (!store_add(s, &about, sizeof(about), &at)) {
-        pthread_mutex_lock(&lock);
-        card_full();
-        pthread_mutex_unlock(&lock);
+        write_failed();
         return;
     }
     e.about = at.at;
     memcpy(e.about_sum, &sum, sizeof(e.about_sum));
     pthread_mutex_lock(&s->lock);
-    store_set(s, &e, &games[g].place);
+    bool saved = store_set(s, &e, &games[g].place);
     pthread_mutex_unlock(&s->lock);
+    if (!saved)
+        write_failed();
 }
 
 /* The same game in play, by the name its box was found by. A server that has
@@ -1021,9 +1032,12 @@ static bool plan_game(int g, struct locals *l, bool deep, int *seen)
         if (stop)
             return true;
         pthread_mutex_lock(&s->lock);
-        if (!old.width)
-            store_set(s, &e, &games[g].place);
+        bool saved = old.width || store_set(s, &e, &games[g].place);
         pthread_mutex_unlock(&s->lock);
+        if (!saved) {
+            write_failed();
+            return true;
+        }
         elsewhere(g, old.width);
         return true;
     }
@@ -1054,6 +1068,46 @@ static bool plan_game(int g, struct locals *l, bool deep, int *seen)
     return true;
 }
 
+/* A full table can outlive many changes of games. Reserve room for the
+ * current catalog before any worker holds an entry number. Only when the
+ * two lists might overflow do we need a bit for each old entry. */
+static bool prepare_store(int system)
+{
+    struct store *s = &systems[system].store;
+    unsigned count = (unsigned)systems[system].count;
+    if (count > ART_MAX_ENTRIES || !store_open(s, files, systems[system].directory))
+        return false;
+    if (s->count + count <= ART_MAX_ENTRIES)
+        return true;
+    unsigned extra = s->count + count - ART_MAX_ENTRIES;
+    uint8_t *present = calloc((s->count + 7) / 8, 1);
+    if (!present)
+        return false;
+    const struct game *current = games + systems[system].first;
+    for (unsigned i = 0; i < count && extra; i++) {
+        const struct art_entry *e = store_find(s, current[i].hash);
+        if (e) {
+            unsigned k = (unsigned)(e - s->entry);
+            present[k / 8] |= 1U << (k % 8);
+            extra--;
+        }
+    }
+    if (extra) {
+        /* Keep game order. The old table and all the pixels it names stay
+         * on the card until the usual publication of the next table. */
+        s->pictures = s->count = 0;
+        for (unsigned i = 0; i < s->old; i++) {
+            if (extra && !(present[i / 8] & (1U << (i % 8))))
+                extra--;
+            else
+                store_load_entry(s, s->entry[i]);
+        }
+        store_loaded(s);
+    }
+    free(present);
+    return extra == 0;
+}
+
 static void *plan(void *unused)
 {
     int *seen = calloc(wanted_buckets(), sizeof(*seen));
@@ -1064,7 +1118,7 @@ static void *plan(void *unused)
     if (!seen || !own || !later)
         goto out;
     for (int s = 0; s < store_count(); s++) {
-        systems[s].open = store_open(&systems[s].store, files, systems[s].directory);
+        systems[s].open = prepare_store(s);
         if (!systems[s].open)
             goto out;
     }
@@ -1130,8 +1184,10 @@ static void finish(struct job *j, const struct art_entry *e, bool failed)
         pthread_mutex_lock(&s->lock);
         old = games[g].place >= 0 ? &s->entry[games[g].place] : store_find(s, mine.game);
         bool keeps = old && old->width;
-        if (!failed && (mine.width || !keeps))
-            store_set(s, &mine, &games[g].place);
+        if (!failed && (mine.width || !keeps) && !store_set(s, &mine, &games[g].place)) {
+            card_full();
+            failed = true;
+        }
         pthread_mutex_unlock(&s->lock);
         if (failed)
             g < game_count ? given_up++ : extras_failed++;
@@ -1180,9 +1236,7 @@ static void *maker(void *unused)
             e.width = (art_u16)p.width, e.height = (art_u16)p.height;
             if (!store_add(&systems[j->system].store, p.blocks, p.size, &e)) {
                 fprintf(stderr, "card: %s\n", strerror(errno));
-                pthread_mutex_lock(&lock);
-                card_full();
-                pthread_mutex_unlock(&lock);
+                write_failed();
                 free(p.blocks);
                 finish(j, &e, true);
                 continue;
@@ -1207,9 +1261,7 @@ static void *keeper(void *unused)
         if (turn % 20 == 0 || last)
             for (int s = 0; s < store_count(); s++)
                 if (systems[s].open && !store_keep(&systems[s].store)) {
-                    pthread_mutex_lock(&lock);
-                    card_full();
-                    pthread_mutex_unlock(&lock);
+                    write_failed();
                     tell_screen();
                 }
         if (last)

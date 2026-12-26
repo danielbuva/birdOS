@@ -231,6 +231,11 @@ In the app's own folder, `Bird/app-files/scraper/`, for each system folder:
 | `SYSTEM.a`, `SYSTEM.b` | The same table in turns, with a serial number and a sum. The newest whole one counts, so a power cut can't lose the older one. Nothing is renamed, because exFAT can't do that safely |
 | `SYSTEM.pix` | All its pictures and details, only ever added to, each on a sector boundary |
 
+Each table holds up to 65,536 entries. If a new list of games would take it over that limit, the scraper
+makes room for the current games by dropping just enough entries for absent games. It uses at most 8 KB
+to mark the entries to keep. The other copy of the table stays intact. No original picture is deleted.
+If the second card was out, some of its pictures may need to be scraped again when it returns.
+
 A picture is at most 288x272, the room beside the menu's list, so the menu never scales. It is stored in BC1 blocks (half a
 byte for each pixel), with the same one at a quarter of the size right behind it. Details are one sector, `struct art_about`:
 year, players, genre, developer, publisher, all short plain text.
