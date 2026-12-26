@@ -5661,7 +5661,8 @@ __attribute__((noinline, minsize)) static struct pending_launch_state launch_of_
         launch.active_index = catalog_media_entry_category(index);
         launch.index = index - catalog_media_category_first(launch.active_index);
     } else if (item < ITEM_SYSTEM && menu_node[index].kind == MENU_KIND_OPEN &&
-               index != MENU_NODE_MANAGE_APPEARANCE_TILES) { /* arranges Home itself */
+               index != MENU_NODE_MANAGE_APPEARANCE_TILES && /* the menu's own */
+               index != MENU_NODE_MANAGE_SCREEN_BRIGHTNESS) {
         launch.kind = PENDING_LAUNCH_TOOL;
         launch.index = index;
     }
@@ -6840,6 +6841,8 @@ static __attribute__((noinline, minsize)) const char *selected_note(void) {
     if (!catalog.system_count && catalog_load_result - 1U < 2U && /* same, adopted */
         (node == &menu_node[MENU_NODE_PLAY] || node->parent == MENU_NODE_PLAY))
         return menu_word[WORD_GAMES_NONE_NOTE];
+    if (node->kind == MENU_KIND_INFO && node->target == MENU_INFO_VERSION)
+        return MENU_VERSION_NOTE;
     if (node->kind == MENU_KIND_INFO)
         return menu_word[node->target == MENU_INFO_RESERVE ? WORD_RESERVE_NOTE :
                          node->target == MENU_INFO_TIME_LEFT ?
@@ -6947,6 +6950,8 @@ static __attribute__((noinline, minsize)) void refresh_page_info(void) {
             u32 mib = info_text[MENU_INFO_RESERVE][0] ? 0U : read_reserve_mib();
             if (!mib || mib > 999U) continue;
             (void)append_text(text, append_number(text, length, mib), " MB");
+        } else if (node->target == MENU_INFO_VERSION) {
+            (void)append_text(text, length, MENU_VERSION);
         } else if (node->target == MENU_INFO_TIME_LEFT) {
             read_time_left(text, length);
         } else {
@@ -7174,6 +7179,7 @@ static __attribute__((noinline, minsize)) int launch_tool(u32 node) {
 }
 
 /* The screen may change the choice, so the menu that comes back reads it again. */
+static void open_brightness_panel(void); /* bird-quick.h */
 static __attribute__((noinline, minsize)) int open_languages(void) {
     u32 shown = language;
     if (write_app_request("languages") < 0) {
@@ -7639,6 +7645,9 @@ static __attribute__((noinline, minsize)) int select_current(void) {
             move_draw();
             rendered = 1;
         }
+    } else if (view == VIEW_MENU && selected_node() == MENU_NODE_MANAGE_SCREEN_BRIGHTNESS) {
+        open_brightness_panel();
+        rendered = 1;
     } else if (on_language_row() && storage_ready) {
         launch = (struct pending_launch_state){PENDING_LAUNCH_TOOL, selected_node(), 0U};
         action = start_launch(&launch);

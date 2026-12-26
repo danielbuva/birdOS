@@ -99,7 +99,7 @@ A second tap, pressed within 400 ms of the first, opens [Recent](RECENT_GAMES.md
 | --- | --- |
 | Search | Opens [Search](#search). B there comes back to where the panel was opened |
 | Random game | A game from the system or the games on the screen, otherwise any game |
-| Brightness | Left and right (or A) change it in the steps of Menu + volume |
+| Brightness | Left and right (or A) change it in the steps of Menu + volume. Settings > Screen & sound > Brightness opens the panel on this row |
 | Wi-Fi | The Wi-Fi screen. Only on a card with Wi-Fi |
 | Settings | The Settings page. Not under a menu lock |
 | Sleep | The same standby as Quit > Sleep |
@@ -270,6 +270,11 @@ by while awake and off the cable ([bird-timeleft.h](../launcher/bird-timeleft.h)
 nearest ten, to `/run/bird/battery-left`. It shows nothing until it has timed five percent, nothing on the cable, and
 from one hour on only whole hours: the chip can't measure what is drawn. The learned rate is kept over a restart
 (`Bird/state/battery-rate`), so a much heavier game than usual is followed only percent by percent.
+
+## Version
+
+Settings > System > About shows the version, from [tools/system/VERSION](../tools/system/VERSION). It is
+fixed when the menu is built, so no start reads anything for it.
 
 ## Start picture
 

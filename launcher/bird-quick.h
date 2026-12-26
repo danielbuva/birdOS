@@ -388,6 +388,14 @@ static __attribute__((noinline, minsize)) int quick_open(int hidden) {
     return 1;
 }
 
+/* Screen & sound's Brightness row: the panel, with its cursor there. */
+static __attribute__((noinline, minsize)) void open_brightness_panel(void) {
+    if (!quick_open(0)) return;
+    quick_twice_until = 0U; /* Menu closes it, as this was no first tap */
+    while (quick_at + 1U < quick_count && quick_row[quick_at] != QUICK_BRIGHTNESS) quick_at++;
+    quick_draw(0);
+}
+
 /* Menu was let go with nothing else pressed: the panel that waits is shown. */
 static __attribute__((noinline, minsize)) void quick_present(void) {
     saver_display = quick_screen;

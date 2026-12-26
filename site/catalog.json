@@ -2056,6 +2056,12 @@
     "depth": 0
    },
    {
+    "id": "menu-manage-screen-brightness",
+    "name": "Brightness",
+    "root": "manage",
+    "depth": 1
+   },
+   {
     "id": "menu-manage-screen-step",
     "name": "Step size",
     "root": "manage",
@@ -2288,6 +2294,12 @@
     "name": "About",
     "root": "manage",
     "depth": 0
+   },
+   {
+    "id": "menu-manage-system-about-version",
+    "name": "Version",
+    "root": "manage",
+    "depth": 1
    },
    {
     "id": "menu-manage-system-about-reserve",

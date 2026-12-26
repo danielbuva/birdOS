@@ -4680,8 +4680,8 @@ static int run_back_and_handoff_tests(void) {
         if (menu_node[node].kind != MENU_KIND_OPEN &&
             menu_node[node].kind != MENU_KIND_POWER)
             continue;
-        if (node == MENU_NODE_MANAGE_APPEARANCE_TILES)
-            continue; /* the menu's own: it arranges Home and leaves nothing */
+        if (node == MENU_NODE_MANAGE_APPEARANCE_TILES || node == MENU_NODE_MANAGE_SCREEN_BRIGHTNESS)
+            continue; /* the menu's own: they arrange Home and open the panel */
         snprintf(wanted, sizeof(wanted), "%02u\n", (unsigned)menu_node[node].target % 100U);
         reset_fake_file(FAKE_FD, 0, 0);
         begin_fake_file_write_capture();
@@ -5396,7 +5396,7 @@ static int run_card_menu_tests(void) {
                     "        high     0\n";
         int storage = storage_dir_fd;
         setup_test_framebuffer(1U, fake_framebuffer);
-        open_test_page(MENU_NODE_MANAGE_SYSTEM_ABOUT, 0U);
+        open_test_page(MENU_NODE_MANAGE_SYSTEM_ABOUT, MENU_NODE_MANAGE_SYSTEM_ABOUT_RESERVE);
         draw_screen();
         info_text[MENU_INFO_RESERVE][0] = 0;
         storage_dir_fd = FAKE_FD;

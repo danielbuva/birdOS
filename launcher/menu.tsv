@@ -36,7 +36,7 @@ manage.network.wifi	WI-FI	open	wifi	wifi
 manage.network.bluetooth	BLUETOOTH	open	bluetooth	bluetooth
 manage.network.sharing	FILE SHARING	later
 manage.screen	SCREEN & SOUND	page
-manage.screen.brightness	BRIGHTNESS	later
+manage.screen.brightness	BRIGHTNESS	open	brightness
 manage.screen.volume	VOLUME	later
 manage.screen.step	STEP SIZE	page
 manage.screen.step.brightness	BRIGHTNESS	setting	brightness-step
@@ -91,7 +91,7 @@ manage.system.menulock.mode	LOCK MODE	setting	lock-mode
 manage.system.menulock.code	UNLOCK CODE	setting	lock-code
 manage.system.reset	RESET SETTINGS	later
 manage.system.about	ABOUT	page
-manage.system.about.version	VERSION	later
+manage.system.about.version	VERSION	info	version
 manage.system.about.reserve	RAM RESERVE	info	reserve
 manage.system.about.licenses	LICENSES	open	licenses
 manage.system.report	REPORT A PROBLEM	open	problem-report

@@ -22,7 +22,7 @@ STATE = "/storage/bird-data/Bird/state"
 KINDS = ("page", "list", "open", "setting", "info", "power", "apps", "later")
 LISTS = ("systems", "ports", "favorites", "recent", "search", "listen", "read", "watch",
          "collections")
-INFOS = ("reserve", "second-card", "time-left")
+INFOS = ("reserve", "second-card", "time-left", "version")
 # How a frontend tells the supervisor what to do next: its exit status.
 ACTIONS = {"launch": 10, "shutdown": 11, "portmaster": 12, "reboot": 14,
            "input-tester": 15, "update": 17, "bluetooth": 18, "import-saves": 19,
@@ -34,7 +34,8 @@ ACTIONS = {"launch": 10, "shutdown": 11, "portmaster": 12, "reboot": 14,
            "players": 27, "start-picture": 28,
            "emulators": 29}
 # Rows the menu acts on itself. It never leaves one for the supervisor.
-OWN_ACTIONS = ("home-tiles",)  # A starts arranging Home
+# home-tiles: A starts arranging Home. brightness: A opens the panel at its row.
+OWN_ACTIONS = ("home-tiles", "brightness")
 STORES = ("word", "battery", "code")  # code: ON with a saved unlock code
 LABELLED = ("word", "code")  # their choices have texts of their own
 HOME_MAX = 18      # the most tiles Home can hold
@@ -439,6 +440,10 @@ def header(order: list[Node], settings: dict[str, Setting], words: dict[str, str
     out += [f"#define ACTION_LAST {max(ACTIONS.values())}", ""]
     out += [f"#define {macro('MENU_INFO_', k)} {i}U" for i, k in enumerate(INFOS)]
     out += [f"#define MENU_INFO_COUNT {len(INFOS)}U", ""]
+    # tools/system/VERSION, as 0.1.0 and ALPHA 1: fixed when the menu is built.
+    version, _, stage = (ROOT / "tools/system/VERSION").read_text().strip().partition("-")
+    out += [f'#define MENU_VERSION "{version}"',
+            f'#define MENU_VERSION_NOTE {text(stage.upper().replace(".", " "))}', ""]
     out += [f"#define {macro('SETTING_', k)} {i}U" for i, k in enumerate(settings)]
     out += [f"#define SETTING_COUNT {len(settings)}U", ""]
     out += [f"#define {macro('MENU_NODE_', n.id or 'home')} {n.index}U" for n in order]
