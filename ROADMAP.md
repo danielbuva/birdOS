@@ -7,8 +7,8 @@ responds to every press right away. After speed come using less memory, longer
 battery life and using less storage, in that order.
 
 There is no public image yet. The first three parts below are sorted by how far
-each thing has got. Most of our development handhelds run build 20. One runs a
-newer build that is still being checked, so what it adds is listed under Coming.
+each thing has got. Two of our three development handhelds run build 20. The
+third runs a newer build, and what that build adds is listed under Coming.
 
 ## In build 20 and used on a handheld
 
@@ -63,12 +63,11 @@ are on the handhelds, but most have not been opened there.
 - **Games first or consoles first:** choose what Home starts with, in any theme.
 - **More themes**, and a theme editor on the website.
 - **Our own volume and brightness bar** in the menu and in games.
-- **The D-pad as a left stick** in games that need one.
 - **A welcome** when you start a new card.
 - **Box art that arrives by itself** when Wi-Fi is on.
 - **Seven more languages.** Native speakers have not checked them yet.
 - **A quick panel** on Menu from anywhere in the menu.
-- **The D-pad as a stick** with Menu + X, for N64 games and ports with a cursor.
+- **The D-pad as a left stick** with Menu + X, for N64 games and ports with a cursor.
 - **Carry on where you left off** after holding Power in a game, or start in your
   last game every time.
 - **Your saves come with you** when you change a game's emulator.
@@ -82,6 +81,14 @@ are on the handhelds, but most have not been opened there.
 - **arqGBA** as a second choice for Game Boy Advance.
 - **Vulkan** for recompiled ports, as an experimental add-on.
 - **Live TV** over Wi-Fi from your own channel lists.
+- **Picture in picture:** a video in a small window over games on lighter systems.
+- **Downloads and box art in the background** while you do something else.
+- **Listen keeps playing** with the lid closed.
+- **Choose what the top bar shows:** battery, clock, Wi-Fi and Bluetooth.
+- **Closing a port in the background,** so the menu comes back right away.
+- **TV output** with picture and sound.
+- **Gameplay clips:** save the last 30 seconds of a game as a video.
+- **Deep sleep:** close the lid and continue days later, using very little battery.
 - **Updates over Wi-Fi**, sending games over Wi-Fi, and reaching the console
   from your computer.
 - **Faster starts and returns**, smoother games and longer battery life.
@@ -91,7 +98,11 @@ are on the handhelds, but most have not been opened there.
 - **A public release** once updates, recovery and other units and cards are
   qualified.
 
+Later:
+
+- **More handhelds:** the Anbernic RG SP and RG35XXSP.
+- **Convert a card** from any supported system to another, not only to birdOS.
+
 ## Not planned
 
-- Support for other handhelds. birdOS is built for the RG34XX-SP only.
 - Features that slow down the menu or games to save memory, battery or space.
