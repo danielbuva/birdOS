@@ -127,13 +127,15 @@ were required" although the password was right, after Wi-Fi had been opened and
 left several times within seconds. Which layer held on to it is not known. One
 answer, not tried on a handheld yet:
 
-- A saved network that is in range and refuses is tried once more after both
-  daemons have started over and the whole wireless stack has been unloaded and
-  loaded again. Binding the driver alone helped once on C but left the radio
-  called `wlan1`; iwd names it after the kernel's radio count, which only
-  starts over when `cfg80211` is loaded anew. A changed password costs
-  that wait once before the screen asks for the new one. Each time, a line goes
-  to `Bird/log/wifi-chip.log`.
+- A login that fails once must not block the next ones. NetworkManager writes
+  "=0" for that network into `/var/lib/NetworkManager/timestamps`, then never
+  joins it by itself and asks for its password again, also after a restart. Those
+  lines are removed before NetworkManager starts. A saved network that is in
+  range and refuses is tried once more after NetworkManager alone has started
+  over. A changed password costs that wait once before the screen asks for the
+  new one. Still not known: why the first login sometimes times out.
+- The rule that leaves joining to NetworkManager covers `wlan*`: the radio gets
+  another number when its driver is bound again.
 
 ## A radio that didn't answer at start
 

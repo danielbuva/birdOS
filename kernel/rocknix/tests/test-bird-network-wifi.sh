@@ -112,10 +112,6 @@ cat >"$TMP/bin/sync" <<'EOF'
 #!/bin/sh
 printf '%s\n' "$*" >>"$BIRD_WIFI_TEST_STATE/sync"
 EOF
-cat >"$TMP/bin/modprobe" <<'EOF'
-#!/bin/sh
-printf '%s\n' "$*" >>"$BIRD_WIFI_TEST_STATE/modprobe"
-EOF
 # A chip that answers only when its controller is bound again: the card and
 # wlan0 appear then, if the case says the chip answers.
 cat >"$TMP/bin/usleep" <<'EOF'
@@ -162,7 +158,7 @@ run() {
 		BIRD_IWCTL_PROGRAM="$TMP/bin/iwctl" \
 		BIRD_RFKILL_PROGRAM="$TMP/bin/rfkill" \
 		BIRD_SYNC_PROGRAM="$TMP/bin/sync" \
-		BIRD_MODPROBE_PROGRAM="$TMP/bin/modprobe" \
+		BIRD_NM_TIMESTAMPS="$CASE/timestamps" \
 		BIRD_LS_PROGRAM=/bin/ls BIRD_HEAD_PROGRAM=head \
 		BIRD_USLEEP_PROGRAM="$TMP/bin/usleep" \
 		"$SCRIPT" "$@" >"$CASE/out" || STATUS=$?
@@ -481,17 +477,20 @@ run connect ready 0 wifi-connect "$(hex Hi)" </dev/null
 [ -f "$TMP/connect/conn/bird-wifi-1.nmconnection" ] || fail 'the profile stays'
 run connect ready 1 wifi-connect "$(hex Other)" </dev/null
 run connect-fail join-fail 1 wifi-connect "$(hex Other)" </dev/null
-# Refused although in range: everything starts over once, then one more try.
-# The whole wireless stack goes, so the radio is wlan0 again afterwards.
+# Refused although in range: NetworkManager starts over once, without the notes
+# of failed logins it holds against a network, then one more try.
 mkdir -p "$TMP/connect-stuck/conn" "$TMP/connect-stuck/state"
 cp "$TMP/connect/conn/bird-wifi-1.nmconnection" "$TMP/connect-stuck/conn/"
 printf '%s\n' "$(hex Hi)" >"$TMP/connect-stuck/state/visible"
+printf '[timestamps]\naaa=0\nbbb=1700000000\nccc=0\n' >"$TMP/connect-stuck/timestamps"
 run connect-stuck join-fail 1 wifi-connect "$(hex Hi)" </dev/null
-[ "$(cat "$TMP/connect-stuck/state/modprobe")" = '-r rtw88_8821cs rtw88_8821c rtw88_sdio rtw88_core mac80211 cfg80211
-rtw88_8821cs' ] || fail 'a refused saved network loads the wireless stack again'
-# Quick failures are tried three times, before the restart and after it.
+[ "$(cat "$TMP/connect-stuck/timestamps")" = '[timestamps]
+bbb=1700000000' ] || fail 'the notes of failed logins are forgotten, the others stay'
+# Quick failures are tried three times, before starting over and after it.
 [ "$(grep -c 'connection up' "$TMP/connect-stuck/state/nmcli")" = 6 ] || fail 'and tries once more'
-grep -q 'step=radio-restart status=0' "$TMP/connect-stuck/wifi-chip.log" || fail 'the restart is noted'
+grep -q 'step=wifi-start-over status=0' "$TMP/connect-stuck/network.log" || fail 'starting over is noted'
+grep -Fxq 'match-device=interface-name:wlan*' "$TMP/connect-stuck/nm-conf.d/90-bird-wifi.conf" ||
+	fail 'the rule holds for a radio of any number'
 mkdir -p "$TMP/connect-gone/conn"
 cp "$TMP/connect/conn/bird-wifi-1.nmconnection" "$TMP/connect-gone/conn/"
 run connect-gone gone 70 wifi-connect "$(hex Hi)" </dev/null

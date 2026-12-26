@@ -32,6 +32,15 @@ LOG=${BIRD_LINK_LOG:-/storage/bird-data/Bird/log/link-latest.log}
 # Tries of 200 ms. Tests make them few.
 TRIES=${BIRD_LINK_TRIES:-150}
 DEV=wlan0
+# The radio has another number after its chip was rescued (bird-network.sh).
+find_dev() {
+	local path
+	[[ ! -d $SYS_NET/$DEV ]] || return 0
+	for path in "$SYS_NET"/wlan[0-9]*; do
+		[[ ! -d $path ]] || { DEV=${path##*/}; return 0; }
+	done
+}
+find_dev
 HOST_ADDRESS=10.42.42.1
 GUEST_ADDRESS=10.42.42.2
 PORT=55435
@@ -79,6 +88,7 @@ radio_up() {
 	[ "$status" -eq 0 ] || return 1
 	for ((i = 0; i < TRIES; i++)); do
 		# iwd removes the kernel's wlan0 as it starts and makes it again.
+		find_dev
 		[[ -d $SYS_NET/$DEV && $("$IWCTL" device list 2>/dev/null) == *$DEV* ]] && return 0
 		sleep 0.2
 	done
