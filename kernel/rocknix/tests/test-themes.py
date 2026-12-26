@@ -723,7 +723,7 @@ class Themes(console.Handheld):
         self.assertFalse(retry.exists())
         card.charged = lambda: True
         card.work = self.root/"run"
-        with patch.object(h, "check_files"), patch.object(h, "check_loader"):
+        with patch.object(h.card_map, "look", return_value=[]), patch.object(h, "check_loader"):
             t.update_home(card)  # A change asks again.
         self.assertEqual(t.built_home(self.flash), b"games\n")
         self.assertFalse(retry.exists())
@@ -733,6 +733,17 @@ class Themes(console.Handheld):
         card.charged = lambda: False
         again()
         self.assertFalse(retry.exists())
+
+    def test_the_start_rewrite_only_looks_at_the_card(self):
+        put(self.data, t.HOME_SETTING, b"games")
+        card = self.home_card()
+        fault = [("broken", "Bird/updates/new.partial")]  # A download being written looks like this.
+        with patch.object(h.card_map, "look", return_value=fault), patch.object(h.card_map, "aside") as aside, \
+                patch.object(h, "check_loader"), contextlib.redirect_stdout(io.StringIO()):
+            t.update_home(card)
+        aside.assert_not_called()
+        self.assertIsNone(self.started())
+        self.assertEqual((self.data/t.HOME_RETRY).read_bytes(), b"0\n")  # A later try.
 
     def test_a_refused_note_and_a_new_build(self):
         # As the installer writes it: 16 bytes, padded with spaces; blank is no file.

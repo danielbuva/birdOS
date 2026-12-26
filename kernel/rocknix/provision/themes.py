@@ -771,8 +771,11 @@ def update_home(card, again=False):
     """`themes.py home`: the menu asks after a change. `home again`: a later
     start, when that could not be done. It runs beside the menu and says nothing
     on the screen: a start that keeps the old note only shows the older Home
-    until the card is read. Its work folder of its own tells bird-update.py."""
-    from handheld import check_files, check_loader
+    until the card is read. Its work folder of its own tells bird-update.py.
+    A download may be writing beside it, so the card is only looked at:
+    check_files() would take half-written files for a fault and move them."""
+    import card_map
+    from handheld import check_loader
     retry = card.data/HOME_RETRY
     card.work = card.work.parent/HOME_WORK
     try:
@@ -781,7 +784,7 @@ def update_home(card, again=False):
         card.work.mkdir(parents=True, exist_ok=True)
         if built_home(card.flash) != home_note(card.data, card.running):
             u.require(card.charged(), "the battery is low")
-            check_files(card.volume, card.data)
+            u.require(not card_map.look(card.volume), "the card needs checking")
             check_loader(card.disk)
             card.change(follow_home, card.running, card.work)
             u.require(built_home(card.flash) == home_note(card.data, card.running), "the note was left out")
