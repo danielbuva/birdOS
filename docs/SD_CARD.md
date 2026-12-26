@@ -186,7 +186,7 @@ and about 40 ms to a game's sound ([how](../tools/system/README.md)).
 
 ## Programs laid out by use
 
-**Development build, not on a unit yet.** A cold Game Boy start on A (build 15) takes 14.4 MB
+**In build 20 and later.** A cold Game Boy start on A (build 15) takes 14.4 MB
 of packed blocks. RetroArch is 3.5 MB of that and Panfrost 2.6 MB, because both keep the code
 of a start in small pieces between code it never runs, and one byte of a block brings all
 128 KiB. English menu words even lay in the translations: the linker folds a word into the

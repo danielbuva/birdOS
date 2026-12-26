@@ -28,8 +28,8 @@ This page lists their options and does not choose.
 
 "Its own recovery" does not mean a second copy on the card. A copy in the
 same files' place cannot help a kernel that fails to start, and a spare
-SYSTEM would cost about 330 MB. The bundle on the owner's computer or the
-release page is the second copy.
+SYSTEM would cost about 330 MB. A copy of the bundle off the card, or the
+release page, is the second copy.
 
 ## What exists today
 

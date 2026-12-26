@@ -31,7 +31,7 @@ with tarfile.open(SYSTEM / "mesa-counts.tar.xz") as tar:
         assert magic == b"adcg" and version == b"*44B", (m.name, version)
 
 # The switched-on part, run on a stand-in for Buildroot's package.
-part = compose[compose.index("    # The driver laid out by use"):compose.index("    cp /recipe/sdl2-wayland.patch")]
+part = compose[compose.index("    # The driver laid out by use"):compose.index("    if [[ $mesa_repairs = 1 ]]; then\n        for")]
 with tempfile.TemporaryDirectory() as d:
     package = Path(d) / "fresh/package/mesa3d"
     package.mkdir(parents=True)

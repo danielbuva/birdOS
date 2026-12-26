@@ -233,3 +233,21 @@ static void px_label(float wx, float wy, float wz, const char *text, u32 tone, i
             }
         }
 }
+/* The picture onto a 720 x 480 screen, each dot four times: only the rows
+ * that differ from "shown", all of them while "right" is zero. */
+__attribute__((unused)) static void px_show(volatile u8 *screen, u32 stride, u32 *shown, u8 *right) {
+    for (u32 y = 0U; y < PX_H; y++) {
+        const u32 *line = px_screen + y * PX_W;
+        u32 *kept = shown + y * PX_W, changed = !*right;
+        for (u32 x = 0U; x < PX_W && !changed; x++) changed = line[x] != kept[x];
+        if (!changed) continue;
+        unsigned long long *to = (unsigned long long *)(screen + (unsigned long long)(y * 2U) * stride);
+        unsigned long long *under = (unsigned long long *)(screen + (unsigned long long)(y * 2U + 1U) * stride);
+        for (u32 x = 0U; x < PX_W; x++) {
+            unsigned long long two = (unsigned long long)line[x] | (unsigned long long)line[x] << 32;
+            to[x] = two, under[x] = two;
+            kept[x] = line[x];
+        }
+    }
+    *right = 1U;
+}

@@ -324,7 +324,7 @@ public halves, release first. A build for other people gets that file in its key
 repository, and nothing is signed with them until the owner says so.
 
 **Decided (2026-12-24):** builds for our own units, from build 20 on, trust one **test apps key**. It lies beside the test
-signing key (`apps.pem`, `apps.pub`), its private half only on the Mac. `release.sh` refuses it in a build for other people.
+signing key (`apps.pem`, `apps.pub`), its private half outside the repository. `release.sh` refuses it in a build for other people.
 
 ## The store
 

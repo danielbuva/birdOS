@@ -223,6 +223,8 @@ static bool extension(const char *name)
 }
 int main(int argc, char **argv)
 {
+   /* A crash must not take the lines before it along. */
+   setvbuf(stdout,NULL,_IOLBF,0);
    int fd = open(argc == 2 ? argv[1] : "/dev/dri/renderD128", O_RDWR);
    require(fd >= 0 && argc <= 2,"render node");
    struct gbm_device *gbm = gbm_create_device(fd);

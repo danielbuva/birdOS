@@ -239,7 +239,6 @@ table, and packed v20 and v22 through the catalog writer. With the same
 Debian GCC 14.2.0-19cross1, binutils 2.44 and locked metadata, `cmp` matched
 six files: stripped ELF, .info, both packs and their manifests. Both ARM
 ELFs loaded in Cortex-A53 QEMU user mode. No game or complete OS was started.
-See the component experiment.
 
 One practical drift input: the upstream Makefile can inherit the Git
 revision of an enclosing checkout when source was extracted from an archive
