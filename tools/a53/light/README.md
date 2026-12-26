@@ -66,3 +66,30 @@ mismatch for each fault.
 For a single comparison, run `compare OLD.so NEW.so ROM FRAMES` in a new
 scratch directory. Add `--active`, `--plain` or `--reload` as needed.
 `--set KEY=VALUE` requires a listed option that the core actually reads.
+
+## Count the work
+
+Use AArch64 Linux with a plugin-enabled `qemu-aarch64` and its matching
+`qemu-plugin.h`. Set `QEMU` to the executable and `HEADERS` to the
+directory containing the header. The plugin build also needs the GLib
+headers. For example, to measure the first Game Boy run after warmup,
+use the following commands.
+
+```sh
+python3 -B tools/a53/cycles.py build "$lab/cycles.so" --headers "$HEADERS"
+gcc -O2 -mcpu=cortex-a53 -rdynamic -I"$lab/old" -Wall -Wextra -Werror \
+    "$src/play.c" -ldl -o "$lab/play"
+python3 -B "$src/measure.py" "$QEMU" "$lab/cycles.so" "$lab/play" \
+    "$lab/old/gambatte_libretro.so" "$lab/old/games/Frame.gb" 120 120 "$lab/profile"
+python3 -B tools/a53/cycles.py report "$lab/profile/run" --top 10
+```
+
+The two numbers are frames to skip and frames to count. Only the play
+loop is inside the markers. The cartridges have warmed up, and the
+model starts the counted interval with empty caches. There is no state
+capture or frame comparison during counting. The driver requires that
+every instruction and model cycle map back to a file. In `profile.json`,
+each instruction belongs to its containing function, including inlined
+work. Brackets group code outside the core by library. The share is a
+percentage of modeled cycles. Instruction counts and model estimates
+cannot establish a speedup on a Cortex-A53.
