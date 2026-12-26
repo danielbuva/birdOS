@@ -2,8 +2,7 @@
 /* DSperate, the open emulator for DS games, beside the person's own DraStic or without
  * it (docs/DSPERATE.md). Part of bird-run.h.
  *
- * It is a part of its own that people add, and the switch is the program: no build has
- * it yet, and without it nothing here does anything. It flips its own pages, as RetroArch does, so no compositor starts. Both
+ * It is a part of its own that people add, and the switch is the program: without it nothing here does anything. It flips its own pages, as RetroArch does, so no compositor starts. Both
  * emulators use the same save file, in the same folder. */
 #include "bird-ds-saves.h"
 #define DSPERATE_DEFAULTS "/usr/share/dsperate/birdos.ini"

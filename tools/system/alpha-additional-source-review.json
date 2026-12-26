@@ -186,6 +186,30 @@
     "restriction": "unknown",
     "sha256": "d1f2ce2494060a130fa1e0e65a67ab713d887c60a91ca7077cd053b6e03cd3b6"
   },
+  "providers/dsperate-6e87946d.tar.gz": {
+    "evidence": [
+      "tools/system/dsperate.sh: the pinned archive, birdOS's patches in the order of tools/dsperate/series, and the build's options",
+      "providers/dsperate-6e87946d.tar.gz:README.md, sha256:b615ff13d25c884ec0d96d6d114bebde46576b477c28c7f50c0f47c4363c06f6",
+      "providers/dsperate-6e87946d.tar.gz:LICENSE, sha256:8ceb4b9ee5adedde47b31e975c1d90c73ad27b6b165a1dcd80c7c545eb65b903",
+      "providers/dsperate-6e87946d.tar.gz:src/cheevos/rcheevos/LICENSE, sha256:bf820c034966a3b6be050bb85f94ec841a0b972bd5d477e362337d0574b5c219",
+      "providers/dsperate-6e87946d.tar.gz:src/core/bios/LICENSE.freebios, sha256:1ca9306006c4a678a9e8fda49de9ef4fb9078ff616df34d964bf6f9afc9a97fe",
+      "providers/dsperate-6e87946d.tar.gz:src/core/cart/miniz/LICENSE, sha256:0115478d567121238cf6cc1c0c361926cf07a49d9e4c9e66da97fac6a01646b3",
+      "providers/dsperate-6e87946d.tar.gz:src/core/dsp/faad2/COPYING, sha256:d3baf3a54943cf12a994c85867a18dec84f810901b2f2878ddfd77efcc3c150f",
+      "providers/dsperate-6e87946d.tar.gz:src/core/dsp/faad2/README, sha256:1f4c7ff64ad2a330f5609471d583f88c6d573b71f23547e38f6f88d32170d918",
+      "providers/dsperate-6e87946d.tar.gz:src/core/dsp/teakra/LICENSE, sha256:84ac887a2ae105eacfb5aeb1921502ef91e0bd230bb2e6de3e8507f79177adf5",
+      "providers/dsperate-6e87946d.tar.gz:src/core/io/dsi_font/LICENSE-NotoSans-OFL-1.1.txt, sha256:2803b3d7279daa4bee3cadacdbfd9b93a314e3ec1d530ac297281d38d10baa11",
+      "providers/dsperate-6e87946d.tar.gz:src/core/io/dsi_font/LICENSE-WenQuanYi-MicroHei.txt, sha256:661257840d54ac024ac94432b495f2fd2228d70fdb62acbbfca10033c3b8cef0",
+      "providers/dsperate-6e87946d.tar.gz:src/net/enet/LICENSE, sha256:a29cd246638974da7c6edf423a0a69d4a6f7d759940b7cfa9a2bc3442ac3834c",
+      "providers/dsperate-6e87946d.tar.gz:src/net/slirp/LICENSE, sha256:51f17bd7051622101fd3ce477ba3eca5e8f0705a523f3426dfbbddf9973a80bd",
+      "src/core/dsp/faad2/README asks for the line \"Code from FAAD2 is copyright (c) Nero AG, www.nero.com\": tools/system/credits.txt has it"
+    ],
+    "license": "GPL-3.0-or-later project; components MIT (rcheevos, miniz, teakra, ENet), BSD-3-Clause (libslirp), BSD-2-Clause (the free replacement for the console's BIOS), GPL-2.0-or-later (FAAD2), OFL-1.1 (Noto Sans) and GPL-3.0-or-later with font exception (WenQuanYi Micro Hei)",
+    "patches": [
+      "tools/dsperate/save-writer.patch and the patches named in tools/dsperate/series, in that order"
+    ],
+    "restriction": "none-recorded",
+    "sha256": "542359f3fd4646e389ad14e1d57c869947b163067ac4b2784ad2df7f2e048a2c"
+  },
   "providers/ko.tgz": {
     "evidence": [
       "tools/system/reader.sh: pinned source recipe",
