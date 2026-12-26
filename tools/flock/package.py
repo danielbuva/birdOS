@@ -41,6 +41,10 @@ LOOKS = {
                   "A clear blue pocket player: dot letters on a green screen and a jog wheel",
                   "tech", ["colourful", "old"], "y2k player lcd clear blue jog wheel minidisc mp3 2001", "",
                   False, ("silkscreen",)),
+    "oriole": ("The menu as a card catalog: tabbed index cards in a drawer",
+               "A card catalog drawer: leaf through tabbed index cards",
+               "cards", ["old", "calm"], "library card catalog index drawer typewriter paper wood", "",
+               False, ("eb-garamond", "ibm-plex-mono")),
 }
 
 
