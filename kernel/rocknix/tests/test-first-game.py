@@ -42,6 +42,12 @@ SOURCE = r'''
 #include <time.h>
 #include <unistd.h>
 #define pidfd_open(pid, flags) (int)syscall(434, pid, flags)
+#define BIRD_RUN "."
+#define FIRST_PID "./pid"
+#define FIRST_APPS "./apps"
+#define FIRST_HOMES "./homes"
+#define FIRST_STATE "./state"
+#define FIRST_PSP "./psp"
 #define GOVERNOR BIRD_RUN "/governor"
 ''' + helpers + r'''
 #define SECOND_MARK "/.sd2/"
@@ -80,7 +86,7 @@ run_content() {
 
 
 with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
-    tmp = Path(tmp)
+    tmp = Path(tmp).resolve()
     (tmp / "first.c").write_text(SOURCE)
     (tmp / "shell.sh").write_text(BENCH + "first_game\n")
     # A shell that starts again, and one that is told to end.
@@ -94,20 +100,17 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
     other = tmp / "other"
     shutil.copy(menu, other)
 
-    def build(run, wait=1500):
-        out = run / "first"
-        subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-o", out, tmp / "first.c",
-                        f"-I{ROOT / 'tools/system'}", f'-DBIRD_RUN="{run}"', f'-DFIRST_PID="{run}/pid"',
-                        f'-DFIRST_LAUNCHER="{menu}"', f'-DFIRST_APPS="{run}/apps"',
-                        f'-DFIRST_HOMES="{run}/homes"', f'-DFIRST_STATE="{run}/state"', f'-DFIRST_PSP="{run}/psp"'], check=True, timeout=300)
-        return out
+    # Each child runs the same program in its own folder. Only the menu needs
+    # an absolute path because the program compares it with /proc/PID/exe.
+    binary = tmp / "first"
+    subprocess.run([cc, "-std=gnu11", "-Wall", "-Wextra", "-Werror", "-o", binary, tmp / "first.c",
+                    f"-I{ROOT / 'tools/system'}", f'-DFIRST_LAUNCHER="{menu}"'], check=True, timeout=300)
 
     def scene(name, action="10\n", kind=1, frame="", apps=None, claim=None, pid=None, program=menu,
-              menu_s=0.2, game_ms=0, status=0, shells=0, binary=None, there=None, switch=None,
+              menu_s=0.2, game_ms=0, status=0, shells=0, there=None, switch=None,
               game="/storage/roms/GB/a.gb", black=None):
         run = tmp / name
         (run / "state").mkdir(parents=True)
-        binary = binary or build(run)
         if there:
             (run / there).parent.mkdir(parents=True, exist_ok=True)
             (run / there).symlink_to("nowhere")
@@ -129,7 +132,7 @@ with tempfile.TemporaryDirectory(prefix="bird-first.") as tmp:
         (run / "pid").write_text(f"{early.pid}\n" if pid is None else pid)
         env = dict(os.environ, RUN=str(run), GAME_MS=str(game_ms), STATUS=str(status))
         started = time.monotonic()
-        ours = subprocess.Popen([binary], env=env)
+        ours = subprocess.Popen([binary], cwd=run, env=env)
         results = []
         try:
             if shells:
