@@ -180,7 +180,7 @@ static inline void history_range(char *out, size_t size, struct use use, int per
     char low[24], high[24];
     long least, most;
     if (!history_enough(use)) {
-        snprintf(out, size, "NOT ENOUGH USE YET");
+        snprintf(out, size, "NOT USED ENOUGH YET");
         return;
     }
     history_lasts(use, percent, &least, &most);

@@ -2306,6 +2306,56 @@
    "zh",
    "ja",
    "ko"
+  ],
+  "homes": [
+   "games",
+   "systems"
+  ],
+  "controllers": [
+   {
+    "id": "nintendo",
+    "styles": [
+     "plain",
+     "colour",
+     "purple",
+     "no-letters"
+    ]
+   },
+   {
+    "id": "xbox",
+    "styles": [
+     "plain",
+     "colour"
+    ]
+   },
+   {
+    "id": "playstation",
+    "styles": [
+     "plain",
+     "colour"
+    ]
+   },
+   {
+    "id": "dreamcast",
+    "styles": [
+     "colour",
+     "plain"
+    ]
+   },
+   {
+    "id": "gamecube",
+    "styles": [
+     "colour",
+     "plain"
+    ]
+   },
+   {
+    "id": "neogeo",
+    "styles": [
+     "colour",
+     "plain"
+    ]
+   }
   ]
  },
  "groups": [
@@ -4265,6 +4315,10 @@
   "core-arduous": {
    "bytes": 203536,
    "download_bytes": 73728
+  },
+  "core-arq-gba": {
+   "bytes": 1752608,
+   "download_bytes": 761856
   },
   "core-atari800": {
    "bytes": 1002721,

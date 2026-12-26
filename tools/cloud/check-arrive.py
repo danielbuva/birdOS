@@ -70,6 +70,11 @@ int main(int count, char **word)
         for (int i = 0; i < 3; i++) pthread_join(t[i], NULL);
         assert(!memcmp(data, want, size));
         data[0] ^= 1;   /* a core may write */
+        /* A .gba has the whole cartridge space behind it, for arqGBA. */
+        char *meta = bird_arrive_meta(data);
+        assert(strstr(meta, " whole") && !data[BIRD_ARRIVE_GBA - 1] && !data[(size + 0x3fff) & ~0x3fff]);
+        data[BIRD_ARRIVE_GBA - 1] = 1;
+        free(meta);
     }
     assert(bird_arrive_free(data) && !bird_arrival.base);
     return free(want), 0;
