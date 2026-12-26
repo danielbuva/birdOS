@@ -4266,6 +4266,10 @@
    "bytes": 203536,
    "download_bytes": 73728
   },
+  "core-arq-gba": {
+   "bytes": 1752608,
+   "download_bytes": 761856
+  },
   "core-atari800": {
    "bytes": 1002721,
    "download_bytes": 364544

@@ -1054,6 +1054,8 @@ BACK TO THE MENU	VOLVER AL MENÚ
 START THE GAME	INICIAR EL JUEGO
 Saved positions and what is on the backup cartridge do not come along.	Las posiciones guardadas y lo que hay en el cartucho de memoria no se llevan.
 Saved positions stay with the emulator that made them.	Las posiciones guardadas se quedan con el emulador que las hizo.
+SAVED POSITIONS STAY BEHIND	LAS POSICIONES SE QUEDAN
+Saved positions made with %s don't work in %s. They stay there, and come back when you switch back.	Las posiciones guardadas con %s no sirven en %s. Se quedan allí y vuelven cuando cambies otra vez.
 A CHOOSE   B BACK TO THE MENU	A ELEGIR   B VOLVER AL MENÚ
 The card is full or could not be written. Your saves are as they were. Make room on it, then start the game again.	La tarjeta está llena o no se pudo escribir en ella. Tus partidas siguen como estaban. Libera espacio y vuelve a iniciar el juego.
 SAVES	PARTIDAS

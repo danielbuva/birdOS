@@ -48,6 +48,7 @@ static char skins[SKINS_MAX][PATH_SIZE];
 static int skin_count, skin_now = -1;   /* -1: our own */
 static struct wb_now now = {.title = "WARBLER", .minutes = -1, .position = -1, .kbps = -1, .khz = -1};
 static int gain[WB_BANDS + 1], eq_on, lit = 1, eq_view, volume = 80, repeat_all, shuffle;
+static int helping;
 static int spectrum_wanted = 1, watching, paused, idle = 1, leaving;
 static double position, duration;
 static char title[320], said[96], artist[120], song_name[320];
@@ -682,9 +683,11 @@ static void draw_rows(void)
     wb_list(fb, &skin);
     if (cursor < top)
         top = cursor;
-    if (cursor >= top + WB_ROWS)
-        top = cursor - WB_ROWS + 1;
-    for (int row = 0; row < WB_ROWS && top + row < songs; row++) {
+    if (cursor >= top + WB_ROWS - 1)
+        top = cursor - WB_ROWS + 2;
+    /* The last row says where the buttons are written. */
+    kit_text(WB_ROW_X, WB_ROW_Y + (WB_ROWS - 1) * WB_ROW_H, 2, skin.current, "PRESS START TO SEE THE BUTTONS");
+    for (int row = 0; row < WB_ROWS - 1 && top + row < songs; row++) {
         int i = top + row, y = WB_ROW_Y + row * WB_ROW_H;
         char name[256], text[300];
         u32 color = i == playing && !idle ? skin.current : skin.text;
@@ -715,10 +718,37 @@ static void set_now(void)
     now.eq_on = eq_on;
 }
 
+/* What it is for and what every button does: at the first start, then on Start. */
+static void draw_help(void)
+{
+    static const char *const lines[] = {
+        "DPAD Up and down pick a song. Left, right skip",
+        "A Play or pause",
+        "X Stop",
+        "L1 R1 Previous or next song",
+        "L2 R2 Music volume",
+        "Y Equalizer, to change how it sounds",
+        "SELECT In order, repeat all or shuffle",
+        "B Leave. The music stops",
+    };
+    kit_fill(0, 0, WB_W, WB_H, KIT_BACK);
+    kit_text(40, 22, 3, KIT_TEXT, "WARBLER DECK");
+    kit_text(40, 60, 2, KIT_QUIET, "Plays the music in your LISTEN folder.");
+    for (size_t i = 0; i < sizeof(lines) / sizeof(*lines); i++)
+        kit_hint(48, 100 + (int)i * 34, KIT_TEXT, KIT_BACK, lines[i]);
+    kit_text(40, 386, 2, KIT_QUIET, "New looks: copy a .wsz skin to LISTEN/Warbler.");
+    kit_hint(48, 420, KIT_TEXT, KIT_BACK, "X Try the next skin  A Close this");
+    kit_changed(0, 0, WB_W, WB_H);
+}
+
 /* Everything, after a press or a change. */
 static void draw(void)
 {
     u32 *fb = kit_canvas();
+    if (helping) {
+        draw_help();
+        return;
+    }
     set_now();
     wb_fill(fb, 0, 0, WB_X, WB_H, 0);
     wb_fill(fb, WB_W - WB_X, 0, WB_X, WB_H, 0);
@@ -726,6 +756,7 @@ static void draw(void)
     wb_main(fb, &skin, &now);
     if (eq_view) {
         wb_eq(fb, &skin, eq_on, gain, lit);
+        kit_text(WB_X, WB_UNDER_Y + 234, 2, KIT_QUIET, "LEFT RIGHT PICK  UP DOWN CHANGE  B GO BACK");
     } else {
         wb_eq_shut(fb, &skin);
         draw_rows();
@@ -851,6 +882,13 @@ static void eq_press(int button)
 static void press(int button)
 {
     char text[64];
+    if (helping) {
+        helping = 0;
+        write_whole("help-seen", "1\n");
+        if (button == KIT_X)
+            next_skin();
+        return;
+    }
     switch (button) {
     case KIT_L1:
     case KIT_R1:
@@ -867,7 +905,7 @@ static void press(int button)
         save_state();
         return;
     case KIT_START:
-        next_skin();
+        helping = 1;
         return;
     case KIT_Y:
         eq_view = !eq_view;
@@ -977,6 +1015,8 @@ int main(int argc, char **argv)
     }
     if (last[0] && access(last, R_OK) == 0)
         cursor = gather(last);
+    snprintf(path, sizeof(path), "%s/help-seen", home);
+    helping = access(path, F_OK) != 0;
     if (!kit_open(0))
         return 1;
     draw();
@@ -1028,7 +1068,8 @@ int main(int argc, char **argv)
                 last_state = idle ? 0 : 1;
                 draw();
             }
-            tick();
+            if (!helping)
+                tick();
         }
     }
     save_state();
