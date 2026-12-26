@@ -206,6 +206,21 @@ def main():
                 screen.press(name, settle=.25)
 
         shots = os.environ.get("SHOTS")
+        screen = start()
+        rows = screen.pixels()[80 * 720 * 4:]
+        press(screen, "a")
+        check("the first folder opens", screen.pixels()[80 * 720 * 4:] != rows)
+        press(screen, "b")
+        check("the same top rows return", screen.pixels()[80 * 720 * 4:] == rows)
+        press(screen, "b")
+        check("the top list closes", screen.end() == 0)
+        screen = start("MEDIA/Missing/Test.txt")
+        warning = screen.pixels()
+        press(screen, "b")
+        check("a folder that disappeared reports an error", warning != screen.pixels())
+        check("after the error the top rows work", screen.pixels()[80 * 720 * 4:] == rows)
+        press(screen, "b")
+        check("B leaves after the error", screen.end() == 0)
         screen = start(str(card / "ROMS/GBA/One.gba"))
         if shots:
             screen.shot(f"{shots}/1.png")

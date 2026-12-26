@@ -442,13 +442,14 @@ static int job(int argc, char **argv)
 /* ---- The screen ---- */
 
 struct entry {
-    char *name;
+    const char *name;
     uint64_t size;
     int64_t time;
     bool folder, marked;
 };
 
-static struct entry *entries;
+/* Only real folders need a growable list and copies of the names from readdir. */
+static struct entry top[sizeof(files_tops) / sizeof(*files_tops)], *entries;
 static int entry_count, root = -1;
 static char here[FILES_PATH]; /* "" is the top */
 static struct kit_list list;
@@ -484,21 +485,26 @@ static const char *amount(unsigned long long n)
     return out;
 }
 
-static void add_entry(int folder, const char *name)
+static bool add_entry(int folder, const char *name)
 {
     struct stat info;
     /* A path cut short could name another file, so such a name isn't shown. */
     if (strlen(here) + strlen(name) + 2 > FILES_PATH)
-        return;
+        return true;
     if (fstatat(folder, name, &info, AT_SYMLINK_NOFOLLOW) || (!S_ISDIR(info.st_mode) && !S_ISREG(info.st_mode)))
-        return;
-    if (entry_count % 256 == 0) {
-        struct entry *more = realloc(entries, (size_t)(entry_count + 256) * sizeof(*entries));
-        if (!more)
-            return;
-        entries = more;
+        return true;
+    if (entries != top) {
+        if (entry_count % 256 == 0) {
+            struct entry *more = realloc(entries, (size_t)(entry_count + 256) * sizeof(*entries));
+            if (!more)
+                return false;
+            entries = more;
+        }
+        if (!(name = strdup(name)))
+            return false;
     }
-    entries[entry_count++] = (struct entry){strdup(name), (uint64_t)info.st_size, info.st_mtime, S_ISDIR(info.st_mode), false};
+    entries[entry_count++] = (struct entry){name, (uint64_t)info.st_size, info.st_mtime, S_ISDIR(info.st_mode), false};
+    return true;
 }
 
 static void path_of(int row, char out[FILES_PATH])
@@ -506,12 +512,22 @@ static void path_of(int row, char out[FILES_PATH])
     snprintf(out, FILES_PATH, "%s%s%s", here, *here ? "/" : "", entries[row].name);
 }
 
+static void clear_entries(void)
+{
+    if (entries && entries != top) {
+        for (int i = 0; i < entry_count; i++)
+            free((void *)entries[i].name);
+        free(entries);
+    }
+    entries = NULL;
+    entry_count = 0;
+}
+
 static void read_folder(const char *select)
 {
-    for (int i = 0; i < entry_count; i++)
-        free(entries[i].name);
-    entry_count = 0;
+    clear_entries();
     if (!*here) {
+        entries = top;
         for (size_t i = 0; i < sizeof(files_tops) / sizeof(*files_tops); i++)
             add_entry(root, files_tops[i]);
     } else {
@@ -521,11 +537,27 @@ static void read_folder(const char *select)
         DIR *dir = fd < 0 ? NULL : fdopendir(fd);
         if (parent >= 0)
             close(parent);
-        for (struct dirent *entry; dir && (entry = readdir(dir));)
-            if (entry->d_name[0] != '.')
-                add_entry(fd, entry->d_name);
-        if (dir)
+        bool failed = !dir;
+        if (dir) {
+            for (;;) {
+                errno = 0;
+                struct dirent *entry = readdir(dir);
+                if (!entry) {
+                    failed = errno != 0;
+                    break;
+                }
+                if (entry->d_name[0] != '.' && !add_entry(fd, entry->d_name)) {
+                    failed = true;
+                    break;
+                }
+            }
             closedir(dir);
+        } else if (fd >= 0)
+            close(fd);
+        if (failed) {
+            clear_entries();
+            kit_message("FILES", "Couldn't open it.");
+        }
         if (entry_count)
             qsort(entries, (size_t)entry_count, sizeof(*entries), by_name);
     }
@@ -1017,14 +1049,23 @@ static void start_at(const char *start)
 
 static int screen(const char *start)
 {
-    if ((root = open(FILES_ROOT, O_RDONLY | O_DIRECTORY | O_CLOEXEC)) < 0 || !kit_open(0)) {
+    if (!kit_open(0)) {
         fputs("files: no card, no panel or no buttons\n", stderr);
         return 1;
+    }
+    if ((root = open(FILES_ROOT, O_RDONLY | O_DIRECTORY | O_CLOEXEC)) < 0) {
+        kit_page("FILES");
+        kit_message("FILES", "Couldn't open it.");
+        kit_close();
+        return 0;
     }
     signal(SIGPIPE, SIG_IGN);
     mkdirat(root, "Downloads", 0755);
     list = (struct kit_list){.label = row_label, .value = row_value};
-    start_at(start);
+    if (*start)
+        start_at(start);
+    else
+        read_folder(NULL);
     draw();
     for (;;) {
         struct kit_event e = kit_wait_press(-1);
@@ -1053,6 +1094,9 @@ static int screen(const char *start)
             status();
         }
     }
+    clear_entries();
+    forget();
+    close(root);
     kit_close();
     return 0;
 }
