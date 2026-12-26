@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import socket
 import subprocess
+from host_wait import process_read
 import sys
 import tempfile
 import time
@@ -102,7 +103,7 @@ with tempfile.TemporaryDirectory(prefix="bird-dsperate.") as tmp:
     said = (b"Volume 40\n", b"garbage\n", b"Brightness 250\n", b"Volume -3\n", b"Gamma 4\n", b"NEXT TETRIS DS\n", b"x" * 63,
             b"MENU\n", b"GUIDE\n")
     child = subprocess.Popen([top / "host", "6"], stdout=subprocess.PIPE, text=True)
-    assert child.stdout.readline() == "listens 1 second 0\n"
+    assert process_read(child, child.stdout.readline, "DSperate service listening line") == "listens 1 second 0\n"
     service = socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM)
     for word in said:
         service.sendto(word, "\0" + name)       # exactly the service's address, with nothing after the name

@@ -11,6 +11,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+from host_wait import process_read
 import sys
 import tempfile
 import threading
@@ -380,7 +381,7 @@ class Store(unittest.TestCase):
         if self.app.process.returncode is None:
             self.app.press("b")
             self.app.press("b")
-            self.assertEqual(self.app.end(), 0, self.app.process.stderr.read())
+            self.assertEqual(self.app.end(), 0, process_read(self.app.process, self.app.process.stderr.read, "app-store stderr EOF"))
         self.app.process.stderr.close()
 
     def look(self, name):

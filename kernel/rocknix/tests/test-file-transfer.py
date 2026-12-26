@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+from host_wait import process_read
 import sys
 import tempfile
 import time
@@ -106,7 +107,7 @@ class Server:
     def __init__(self, program, root):
         self.process = subprocess.Popen([program, "serve", root, "127.0.0.1", "0"], stdin=subprocess.PIPE,
                                         stdout=subprocess.PIPE, text=True)
-        line = self.process.stdout.readline().split()
+        line = process_read(self.process, self.process.stdout.readline, "file-transfer server code").split()
         check("the server says its code", line and line[0] == "code")
         self.code, self.port = line[1], int(line[2].split(":")[1])
 
