@@ -1,0 +1,193 @@
+/* The real bird-chime (tools/system/bird-chime.c), its own functions, with a sound process that only counts and
+ * a player that only sleeps. Prints each run as a Blood test that asks menu.blood for the same. Built and run
+ * by menu-replay.py. */
+/* SPDX-License-Identifier: GPL-2.0-or-later */
+#define main chime_main
+#include "../system/bird-chime.c"
+#undef main
+
+/* ---- the sound process ---- */
+static pa_context_state_t line = PA_CONTEXT_CONNECTING;
+static int streams;
+static char a_stream, a_context, an_event;
+static bool idle_set, second_look;
+
+pa_context *pa_context_new(pa_mainloop_api *a, const char *name) { (void)a, (void)name; return (pa_context *)&a_context; }
+void pa_context_set_state_callback(pa_context *c, pa_context_notify_cb_t f, void *u) { (void)c, (void)f, (void)u; }
+void pa_context_disconnect(pa_context *c) { (void)c; }
+void pa_context_unref(pa_context *c) { (void)c; }
+int pa_context_connect(pa_context *c, const char *s, pa_context_flags_t f, const pa_spawn_api *a) { (void)c, (void)s, (void)f, (void)a; return 0; }
+pa_context_state_t pa_context_get_state(const pa_context *c) { (void)c; return line; }
+pa_operation *pa_context_get_server_info(pa_context *c, pa_server_info_cb_t f, void *u) { (void)c, (void)f, (void)u; return NULL; }
+void pa_operation_unref(pa_operation *o) { (void)o; }
+pa_stream *pa_stream_new(pa_context *c, const char *n, const pa_sample_spec *s, const pa_channel_map *m)
+{ (void)c, (void)n, (void)s, (void)m; streams++; return (pa_stream *)&a_stream; }
+void pa_stream_set_write_callback(pa_stream *s, pa_stream_request_cb_t f, void *u) { (void)s, (void)f, (void)u; }
+int pa_stream_disconnect(pa_stream *s) { (void)s; streams--; return 0; }
+void pa_stream_unref(pa_stream *s) { (void)s; }
+int pa_stream_connect_playback(pa_stream *s, const char *d, const pa_buffer_attr *b, pa_stream_flags_t f, const pa_cvolume *v, pa_stream *o)
+{ (void)s, (void)d, (void)b, (void)f, (void)v, (void)o; return 0; }
+int pa_stream_write(pa_stream *s, const void *d, size_t n, pa_free_cb_t f, int64_t o, pa_seek_mode_t m)
+{ (void)s, (void)d, (void)n, (void)f, (void)o, (void)m; return 0; }
+struct timeval *pa_gettimeofday(struct timeval *t) { gettimeofday(t, NULL); return t; }
+struct timeval *pa_timeval_add(struct timeval *t, pa_usec_t v) { (void)v; return t; }
+pa_mainloop *pa_mainloop_new(void) { return NULL; }
+pa_mainloop_api *pa_mainloop_get_api(pa_mainloop *m) { (void)m; return NULL; }
+int pa_mainloop_run(pa_mainloop *m, int *r) { (void)m, (void)r; return 0; }
+int pa_signal_init(pa_mainloop_api *a) { (void)a; return 0; }
+pa_signal_event *pa_signal_new(int s, pa_signal_cb_t f, void *u) { (void)s, (void)f, (void)u; return NULL; }
+
+static pa_time_event *time_new(pa_mainloop_api *a, const struct timeval *t, pa_time_event_cb_t f, void *u)
+{
+    (void)a, (void)t, (void)u;
+    idle_set |= f == on_idle;
+    second_look |= f == on_second_look;
+    return (pa_time_event *)&an_event;
+}
+static void time_restart(pa_time_event *e, const struct timeval *t) { (void)e, (void)t; idle_set = true; }
+static void time_free(pa_time_event *e) { (void)e; }
+static pa_io_event *io_new(pa_mainloop_api *a, int fd, pa_io_event_flags_t f, pa_io_event_cb_t cb, void *u)
+{ (void)a, (void)fd, (void)f, (void)cb, (void)u; return NULL; }
+static pa_mainloop_api loop = { .time_new = time_new, .time_restart = time_restart, .time_free = time_free, .io_new = io_new };
+
+/* ---- the runs ---- */
+static int one_of(int n) { return rand() / 7 % n; }
+static const char *yes(bool b) { return b ? "true" : "false"; }
+
+static void put(const char *path, const char *text)
+{
+    FILE *f = text ? fopen(path, "w") : NULL;
+    if (!text)
+        unlink(path);
+    else if (!f || fputs(text, f) < 0 || fclose(f))
+        exit(2);
+}
+static void menu_there(bool there) { put(PROCESSES "/123/comm", there ? "bird-launcher\n" : "retroarch\n"); }
+static void say(int from, char what)
+{
+    if (sendto(from, &what, 1, 0, (struct sockaddr *)&address, ADDRESS_BYTES) != 1)
+        exit(2);
+    on_datagram(&loop, NULL, menu_socket, PA_IO_EVENT_INPUT, NULL);
+}
+static void see(void)
+{
+    printf("    assert c.stream == %s && c.player == %s\n", yes(stream && streams == 1), yes(player && !kill(player, 0)));
+    if (streams != !!stream)
+        exit(2);
+}
+
+static void run(int number)
+{
+    static const char *const choice[] = { "clicks", "music", "both" };
+    int what = one_of(3), out = socket(AF_UNIX, SOCK_DGRAM, 0);
+    bool there = one_of(4), sleeping = !one_of(5), sound = !one_of(5), songs = one_of(2), up = false;
+    put(SETTING, choice[what]);
+    put(STANDBY, sleeping ? "x" : NULL);
+    put(KEPT, sound ? "x" : NULL);
+    put(MUSIC "/song.ogg", songs ? "x" : NULL);
+    menu_there(there);
+    printf("test \"run %d\" {\n    let c = begin(%s, %s, %s, %s, %s, %s)\n", number, yes(what != 1), yes(what), yes(there),
+           yes(sleeping), yes(sound), yes(songs));
+    api = &loop;
+    memcpy(address.sun_path + 1, ADDRESS, sizeof(ADDRESS) - 1);
+    menu_socket = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
+    int watch = open("/dev/null", O_RDONLY);
+    /* As main() does. */
+    if (!chosen())
+        exit(2);
+    asleep = !access(STANDBY, F_OK);
+    kept = !access(KEPT, F_OK);
+    connect_sound();
+    take_socket();
+    see();
+    for (int i = 0; i < 30; i++) {
+        switch (one_of(13)) {
+        case 0: menu_there(true); say(out, 'h'); puts("    c = step(c, .Here)"); break;
+        case 1: case 2: case 3: say(out, "msb"[one_of(3)]); puts("    c = step(c, .Press)"); break;
+        case 4: say(out, 'g'); puts("    c = step(c, .Leaves)"); break;
+        case 5:
+            sleeping = !sleeping;
+            put(STANDBY, sleeping ? "x" : NULL);
+            on_run_changed(&loop, NULL, watch, PA_IO_EVENT_INPUT, NULL);
+            printf("    c = step(c, .%s)\n", sleeping ? "Sleep" : "Wake");
+            break;
+        case 6: case 7:
+            sound = !sound;
+            put(KEPT, sound ? "x" : NULL);
+            on_run_changed(&loop, NULL, watch, PA_IO_EVENT_INPUT, NULL);
+            printf("    c = step(c, .%s)\n", sound ? "Kept" : "KeptEnds");
+            break;
+        case 8:
+            if (!idle_set)
+                continue;
+            idle_set = false;
+            on_idle(&loop, NULL, NULL, NULL);
+            puts("    c = step(c, .Idle)");
+            break;
+        case 9:
+            if (second_look) {
+                second_look = false;
+                there = one_of(2);
+                menu_there(there);
+                on_second_look(&loop, NULL, NULL, NULL);
+                printf("    c = step(c, .SecondLook(%s))\n", yes(there));
+            } else {
+                if (player) {
+                    siginfo_t gone;
+                    kill(player, SIGKILL);
+                    waitid(P_PID, (id_t)player, &gone, WEXITED | WNOWAIT);
+                }
+                on_child(&loop, NULL, SIGCHLD, NULL);
+                puts("    c = step(c, .PlayerEnds)");
+            }
+            break;
+        case 10: case 11:
+            if (up && one_of(3)) {
+                if (stream)
+                    on_room(stream, 48000 * 4, NULL);
+                puts("    c = step(c, .Rendered)");
+                break;
+            }
+            up = !up;
+            line = up ? PA_CONTEXT_READY : PA_CONTEXT_FAILED;
+            on_context(context, NULL);
+            printf("    c = step(c, .Sound%s)\n", up ? "Up" : "Gone");
+            break;
+        default:
+            songs = !songs;
+            put(MUSIC "/song.ogg", songs ? "x" : NULL);
+            printf("    c = step(c, .Songs(%s))\n", yes(songs));
+        }
+        see();
+        /* The tune's own samples move only while it is heard. */
+        if (stream) {
+            struct tune before = tune;
+            on_room(stream, 4, NULL);
+            bool heard_tune = memcmp(&before, &tune, sizeof(tune)) != 0;
+            printf("    assert tune(c) == %s\n", yes(heard_tune));
+        }
+    }
+    puts("}");
+    fflush(stdout);
+    stop_player();
+}
+
+int main(int argc, char **argv)
+{
+    if (argc != 3)
+        return 2;
+    puts("// SPDX-License-Identifier: GPL-2.0-or-later\nnamespace menumusic\n");
+    for (int i = 0; i < atoi(argv[1]); i++) {
+        int status;
+        fflush(stdout);
+        pid_t pid = fork();
+        if (!pid) {
+            srand((unsigned)(atoi(argv[2]) * 100003 + i));
+            run(i);
+            _exit(0);
+        }
+        if (waitpid(pid, &status, 0) != pid || status)
+            return 1;
+    }
+    return 0;
+}

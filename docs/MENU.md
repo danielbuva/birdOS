@@ -319,7 +319,7 @@ Three rows under **Settings > Screen & sound** and **Appearance**, all off on a 
 datagram after the picture is drawn, and never waits. With the setting off the menu sends nothing and the supervisor
 skips the service. It starts after applications are ready ([the first press](#the-first-press) covers the time before), and lets go of the sound device when a game starts, in
 standby, and after 8 seconds without a click when there is no music. Music is the files in `Bird/music`, shuffled, or
-our own tune when there are none. The tune and the clicks are made by the program from numbers
+our own tune when there are none. It is silent while sound from Listen or the radio is kept, also a paused one. The tune and the clicks are made by the program from numbers
 (`tools/system/bird-tune.h`), so nothing recorded or borrowed ships.
 
 ### The first press
