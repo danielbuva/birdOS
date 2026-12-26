@@ -6,7 +6,8 @@ unit. For build 20.
 
 In Photos, open a picture, press SELECT and choose **Start picture**. Then open the
 row. A takes a choice, B shows the next one: your photo, dark blue, black,
-and, once something else is chosen, the birdOS picture. The handheld restarts.
+and, once something else is chosen, the birdOS picture. The picture is behind the menu at once, with no restart,
+and the start is written behind it ([how](FRONTENDS.md#switching-without-a-restart)).
 
 Dark blue is a flat `#0A0E14`, the color the menu fills in without a picture and our apps and other screens
 stand on (`FLAT` in [themes.py](../kernel/rocknix/provision/themes.py)). The menu's own colors stay. Unlike a
@@ -81,7 +82,7 @@ With a picture chosen:
 
 - **SP7** Choose dark blue: one color from edge to edge at the first picture and after a game, with no
   darker strip behind the help line.
-- **SP1** Choose a photo. After the restart it is behind the menu, the text is
+- **SP1** Choose a photo. It is behind the menu at once, and after a restart too, the text is
   readable, and the menu after a game shows the same picture.
 - **SP2** Eight starts with the birdOS picture, eight with a photo and eight with
   black: time to the usable menu, not only to the first

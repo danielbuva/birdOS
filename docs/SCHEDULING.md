@@ -127,7 +127,7 @@ On A (device; God of War, OpenGL, skipping, 50 s, recorded behind the server; ho
 
 Pictures a second, processor time and button to picture stayed the same. The threads together use about 5% of a core.
 
-**What the build does (from 24, on no unit as a build yet):**
+**What the build does (from 24, on no handheld as a build yet):**
 
 - [pulse-thread.patch](../tools/system/pulse-thread.patch): the Pulse library puts its own thread at round-robin 5, and
   with it the thread that hands over sound, if that one asked for nice -20. SDL's sound thread does. A program's main
@@ -143,10 +143,19 @@ Pictures a second, processor time and button to picture stayed the same. The thr
 | As it was | 69, 99 | 256, 383 ms |
 | The server and `PulseMainloop` raised, `SDLAudioP…` at nice -20 | 15, 20 | 68, 77 ms |
 | `SDLAudioP…` at round-robin 5 too, by hand | 0, 0 | 0 |
+| **The library as it is on `main`, nothing by hand** (A, build 23) | **0, 0** | 0 |
 
-A computer had called the middle row enough (no holes in twelve runs of 7 s), so the handheld decides here. The library
-does the last step by itself now. On a computer it raises SDL's thread and leaves children and other threads alone. A
-has to run it once more.
+A computer had called the second row enough (no holes in twelve runs of 7 s), so the handheld decides here. The library
+does the last step by itself now, and leaves children and other threads alone. The same files on A with build 23
+(2026-12-26):
+
+- A port has no holes either way, and the same processor time and memory.
+- A DS game has 11 short gaps in 40 s in all four runs, at the same moments with and without the files: its own.
+- After the Menu button the sound comes back, and the threads keep their priority.
+- With another program looping at the same priority for 5 s, a volume press works and Select + Start is back in the menu in 0.6 s.
+- Five seconds after the game the server's thread is at normal priority again.
+
+The 32-bit library for older ports has the same change and has not run on a handheld.
 
 RetroArch uses PipeWire directly, with a thread of its own at fifo 83, so nothing changes for it.
 

@@ -127,6 +127,25 @@ in order, so the file lands there. The data is written once, afterward.
 - Emulated only, 2026-12-22: 12 MB free in 256 KiB holes and one hole that fits gives
   one piece, for an install, a repair, and after power cuts. Not yet on a handheld.
 
+**Placing SYSTEM.** A SYSTEM in many pieces costs time at every start
+([SD_CARD](SD_CARD.md)). `place_data()` in `offline.py` does the same on BIRD-DATA, with
+two differences, because a save or a download may write there meanwhile:
+
+- It never takes all free clusters. It reads the card's own map of free clusters and
+  holds only those before the chosen place, for a moment, under the same name.
+- With less than 64 MB left beside SYSTEM and the held clusters, it skips the step and
+  writes as before. Another program that writes at that very moment can move the
+  place. SYSTEM is then split, which is only slower.
+
+- **Known limit.** Power lost after the held clusters are given back, but before the sync
+  that directly follows, costs their free space (171 MB in the check). A computer's disk
+  check brings it back; copy the saves off first. Giving them back before the name is off the
+  card would save the space, but a save written meanwhile could get clusters that the old
+  name still claims.
+
+The updater reports `SYSTEM pieces: N`. The rescue tool doesn't place SYSTEM.
+[check-system-place.py](../tools/cloud/check-system-place.py) tries it on emulated cards.
+
 **Accepting is always explicit.** Deleting the old build cannot be undone, and
 a menu frame alone proves too little. For development, accept after cold and
 warm starts, controls, one launch and return per provider, a save and reload,
@@ -1075,7 +1094,7 @@ before any handheld gets it. `KERNEL` in the build must start with the bytes `28
    - `grep 'bird update' /storage/bird-data/Bird/log/stock-root-supervisor-*.log` says
      `kernel pieces: 1` and `result=10`. More pieces is only slower, not a fault.
    - The same count, read again from the card:
-     `cd /flash/bird-releases/RELEASE/update && python3 -B -c 'import offline, pathlib; print(offline.kernel_pieces(pathlib.Path("..")))'`
+     `cd /flash/bird-releases/RELEASE/update && python3 -B -c 'import offline, pathlib; print(offline.pieces(pathlib.Path("../KERNEL")))'`
    - Only the old and the new build are in `Bird/runtime` and `bird-releases`, no
      `.installing` folder, no `Bird/incoming/update`, and the update file is gone.
    - Saves and settings are the same as before, and `bird-bench.py boot` is no slower.

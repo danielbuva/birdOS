@@ -124,8 +124,8 @@ row	manage-appearance-topbar-bluetooth
 row	manage-appearance-topbar-clock
 row	manage-appearance-topbar-wifi
 row	manage-applications
-row	manage-applications-emulators
 row	manage-applications-downloads
+row	manage-applications-emulators
 row	manage-battery
 row	manage-battery-auto
 row	manage-battery-left
@@ -186,6 +186,7 @@ row	manage-screen-sound
 row	manage-screen-step
 row	manage-screen-step-brightness
 row	manage-screen-step-volume
+row	manage-screen-volume
 row	manage-software	moved to manage-applications; nothing is released, so at most a hidden row shows again
 row	manage-software-emulators	moved to manage-applications-emulators; nothing is released, so at most a hidden row shows again
 row	manage-software-updates	moved to manage-system-updates; nothing is released, so at most a hidden row shows again
@@ -213,6 +214,7 @@ row	manage-system-report
 row	manage-system-storage
 row	manage-system-storage-cards
 row	manage-system-updates
+row	manage-system-welcome
 row	play-ports
 row	play-ports-installed
 row	play-ports-portmaster

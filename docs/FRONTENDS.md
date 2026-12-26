@@ -180,8 +180,10 @@ The person waits only for what decides whether the menu is accepted. Writing the
 * **A start that can't be written** (too big, no room, the card needs checking) brings the menu before it back, with
   the reason, the next time something is chosen. At power off nothing is shown, and the next start has the old menu.
 * **A power cut** before the write has finished starts the menu before it.
-* A picture behind our menu is taken off the screen's menu when ours is chosen, as the start no longer has it.
-  Choosing a [picture](START_PICTURE.md) still restarts.
+* **A [menu background](START_PICTURE.md)** goes the same way. The kept picture is mounted over the menu's
+  background file, and only that mount is ever taken off: the build's own picture can be a mount under it. A picture
+  behind our menu is taken off when ours is chosen from a theme, as the start no longer has it. A menu that stops
+  is not put down to its picture.
 * **A theme made in the maker** reads its program from a tried start file alone. Its start is not in the running
   system yet, so `themes.py` leaves the tried bytes in `/run/bird/theme-start-wren.bird` for the menu that starts now
   ([THEME_EDITOR](THEME_EDITOR.md)).

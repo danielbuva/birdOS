@@ -180,7 +180,7 @@ exit {status}
         self.assertEqual((status, (self.root/"jobs/update").exists()), (0, True), shown)
         self.assertEqual(self.job(), 0, self.said)
         (self.root/"jobs/update").unlink()
-        return self.press(True, *more)
+        return self.press(*(more or (True,)))  # One question, also about what is new.
 
     # ---- the whole way ----
     def test_look_download_and_install_later(self):
@@ -494,7 +494,7 @@ exit {status}
             self.publish(release, number, number-1, needs=needs, extras=extras)
             status, shown = self.over_wifi(*answers)
             self.assertEqual(status, h.RESTART, shown)
-            said = [n for n, text in enumerate(shown) if text.startswith("NEW IN THIS VERSION")]
+            said = [n for n, text in enumerate(shown) if "NEW IN THIS VERSION" in text]
             self.assertEqual(len(said), len(answers), shown)
             if answers:
                 self.assertIn({"v3": "Nintendo DS", "v4": "Arcade"}[release], shown[said[0]])
