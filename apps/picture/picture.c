@@ -65,7 +65,7 @@ static const struct choice { const char *label, *value, *note; } choice[SETTINGS
 #define OTHER 3 /* set by hand to something this app doesn't offer */
 #define MIXED 4
 
-struct text { char *data; size_t size; };
+struct text { char *data; char common[SETTINGS][32]; };
 static char config[512], usual_config[512], folder_of[512];
 static struct text now, usual;
 static int shown[ALL], systems; /* those with games */
@@ -99,7 +99,7 @@ static bool read_text(const char *path, struct text *text, bool optional)
     }
     data[have] = 0;
     free(text->data);
-    *text = (struct text){ data, have };
+    *text = (struct text){ .data = data };
     return true;
 }
 
@@ -119,35 +119,41 @@ static const char *line_of(const struct text *text, const char *name, size_t *le
 }
 
 /* A game start asks for these in this order and takes the first that isn't empty. */
-static void value_of(const struct text *text, int system, int setting, char *value, size_t size)
+static const char *value_of(struct text *text, int system, int setting, char value[32])
 {
-    static const char *const before[] = {NULL, "system.", "", "global."};
+    static const char *const before[] = {"system.", "", "global."};
     char name[64];
     size_t length;
-    for (int i = 0; i < 4; i++) {
-        snprintf(name, sizeof(name), "%s%s%s", i ? before[i] : all[system].name, i ? "" : ".", key[setting]);
-        const char *found = line_of(text, name, &length);
-        if (found && length) {
-            snprintf(value, size, "%.*s", (int)length, found);
-            return;
-        }
+    snprintf(name, sizeof(name), "%s.%s", all[system].name, key[setting]);
+    const char *found = line_of(text, name, &length);
+    if (found && length) {
+        snprintf(value, 32, "%.*s", (int)length, found);
+        return value;
     }
-    snprintf(value, size, "%s", setting == SHAPE ? "core" : "0");
+    /* Every system falls back to the same three keys until this file changes. */
+    char *common = text->common[setting];
+    if (!*common) {
+        for (int i = 0; i < 3; i++) {
+            snprintf(name, sizeof(name), "%s%s", before[i], key[setting]);
+            found = line_of(text, name, &length);
+            if (found && length) {
+                snprintf(common, 32, "%.*s", (int)length, found);
+                return common;
+            }
+        }
+        strcpy(common, setting == SHAPE ? "core" : "0");
+    }
+    return common;
 }
 
 static int chosen_for(int system, int setting)
 {
-    char value[32], first[32];
-    value_of(&now, system, setting, value, sizeof(value));
-    if (setting == SHAPE) {
-        if (!strcmp(value, "core"))
-            return 0;
-        value_of(&usual, system, setting, first, sizeof(first));
-        if (!strcmp(value, first))
-            return 0;
-    }
+    char local[32], first[32];
+    const char *value = value_of(&now, system, setting, local);
+    if (setting == SHAPE && (!strcmp(value, "core") || !strcmp(value, value_of(&usual, system, setting, first))))
+        return 0;
     if (!strcmp(value, "false") || !strcmp(value, "none"))
-        strcpy(value, "0");
+        value = "0";
     for (int i = 0; i < 3 && choice[setting][i].label; i++)
         if (choice[setting][i].value && !strcmp(value, choice[setting][i].value))
             return i;
