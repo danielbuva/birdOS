@@ -2344,9 +2344,12 @@ menu_crashed() {
 		printf 'bird menu=%s stopped, back to ours\n' "${MENU_NAME:-}"
 		LAUNCHER=$OUR_LAUNCHER
 		rm -f /run/bird/look
-		# And a choice the start has yet to get is ours now.
+		# Ours, with its own picture, is what is up now: the next choice goes back
+		# to that, and a choice the start has yet to get is it too.
+		drop_wall
+		THEME_UP=- THEME_WALL=-
 		home_write_wait
-		[ -z "${THEME_WRITE:-}" ] || THEME_WRITE=- THEME_UP=-
+		[ -z "${THEME_WRITE:-}" ] || THEME_WRITE=-
 		leave_own_theme ||
 			/usr/bin/timeout 60s "$INPUT_TESTER" --notice 'THE MENU STOPPED' \
 				'YOU GET THE BUILT-IN MENU UNTIL THE NEXT START.' || :

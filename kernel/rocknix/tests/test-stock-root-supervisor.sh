@@ -680,7 +680,8 @@ CONTENT_CLIENT=$TMP/client
 # last, shows the message and switches off. check-menu-crash-guest.sh runs it.
 START_SELECTOR=$TMP/selector
 HOME_WRITER=
-eval "$(sed -n '/^menu_crashed() {$/,/^}$/p;/^leave_own_theme() {$/,/^}$/p;/^home_write_wait() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#timeout 60s#')"
+WALL_OURS=$TMP/no-wall
+eval "$(sed -n '/^menu_crashed() {$/,/^}$/p;/^leave_own_theme() {$/,/^}$/p;/^home_write_wait() {$/,/^}$/p;/^drop_wall() {$/,/^}$/p' "$SUPERVISOR" | sed 's#/usr/bin/timeout 60s#timeout 60s#')"
 MENU_CRASH_TEXT=text INPUT_TESTER=screen LAUNCHER=/ours OUR_LAUNCHER=/ours
 timeout() { echo "screen $1 $3" >>"$CALLS"; }
 request_poweroff() { echo off >>"$CALLS"; return 74; }
@@ -1270,6 +1271,16 @@ THE ONE BEFORE IT IS BACK.;'
 	leave_own_theme() { return 0; }
 	menu_crashed >/dev/null
 	[ "$LAUNCHER:$THEME_WRITE:$THEME_UP" = /ours:-:- ]
+	# The same with no write due: the menu that stopped is not gone back to.
+	THEME_WRITE= THEME_BACK= THEME_UP=shelf THEME_WALL= MENU_NAME=shelf LAUNCHER=$TMP/menu-shelf
+	: >"$WALL_OURS"
+	: >"$CALLS"
+	menu_crashed >/dev/null
+	[ "$LAUNCHER:$THEME_WRITE:$THEME_UP:$THEME_WALL" = /ours::-:- ]
+	[ ! -e "$WALL_OURS" ]
+	MENU_NAME=
+	chosen 'other other shelf - -'
+	[ "$THEME_BACK" = - ]
 )
 # A refused write and a new menu that stops, at once: the menu brought back stays,
 # also where both run the same program (a made theme and its package without one).
